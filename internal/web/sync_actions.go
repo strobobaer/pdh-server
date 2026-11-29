@@ -61,12 +61,22 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Bitte Ticket oder Störmeldung wählen")
 		return
 	}
+	// Vorlage (Entwurf 3.8): Sie bestimmt das Ziel selbst – „Störmeldung mit
+	// Anlage, Anlagenteil, Grund, Art und Kommentaren“ ist eine Störmeldung.
+	template := r.FormValue("template")
+	if template != "" && syncTemplateLabels[template] == "" {
+		fail("Unbekannte Vorlage")
+		return
+	}
+	if template == syncTemplateFault {
+		target = "fault"
+	}
 	dept := r.FormValue("department_id")
 	if !h.syncDeptAllowed(r, dept) {
 		fail("Für diese Abteilung fehlt dir das Recht")
 		return
 	}
-	p := &extsync.Profile{Name: name, ConnectionID: connID, TargetType: target}
+	p := &extsync.Profile{Name: name, ConnectionID: connID, TargetType: target, Template: template}
 	if dept != "" {
 		p.DepartmentID = &dept
 	}
@@ -78,7 +88,20 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 		fail(syncUserMessage(err))
 		return
 	}
-	http.Redirect(w, r, syncBack(p.ID, "source", "Profil angelegt – jetzt die Quelle wählen", ""), http.StatusSeeOther)
+	msg := "Profil angelegt – jetzt die Quelle wählen"
+	if template != "" {
+		msg = "Profil „" + syncTemplateLabels[template] + "“ angelegt – jetzt Tabelle und Spalten wählen"
+	}
+	http.Redirect(w, r, syncBack(p.ID, "source", msg, ""), http.StatusSeeOther)
+}
+
+// syncTemplateFault: Vorlage „Störmeldung mit Anlage, Anlagenteil, Grund, Art
+// und Kommentaren“ (Entwurf 3.8) – dieselbe Kennung wie in extsync.
+const syncTemplateFault = extsync.TemplateFault
+
+// syncTemplateLabels: die wählbaren Vorlagen beim Anlegen eines Profils.
+var syncTemplateLabels = map[string]string{
+	syncTemplateFault: "Störmeldung mit Anlage, Anlagenteil, Grund, Art und Kommentaren",
 }
 
 // SyncSourceWeb: POST /sync/{id}/source-web – Verbindung, Tabelle, Schlüssel,
@@ -112,7 +135,7 @@ func (h *Handler) SyncSourceWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Bitte eine Tabelle wählen")
 		return
 	}
-	t, d, _, closeFn, err := h.syncDescribeChosen(r.Context(), p.ConnectionID, key)
+	t, d, rd, closeFn, err := h.syncDescribeChosen(r.Context(), p.ConnectionID, key)
 	defer closeFn()
 	if err != nil {
 		fail(err.Error())
@@ -136,7 +159,20 @@ func (h *Handler) SyncSourceWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
+	if err := extsync.CheckRowTarget(t, p); err != nil {
+		fail(err.Error())
+		return
+	}
+	lookups, err := syncLookupsFromForm(r.Context(), rd, t, r)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
 	if err := h.syncStore().SaveProfile(r.Context(), p, getUser(r).ID); err != nil {
+		fail(syncUserMessage(err))
+		return
+	}
+	if err := h.syncStore().ReplaceLookups(r.Context(), p.ID, lookups); err != nil {
 		fail(syncUserMessage(err))
 		return
 	}
@@ -165,16 +201,39 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	fail := func(msg string) { http.Redirect(w, r, syncBack(p.ID, "target", "", msg), http.StatusSeeOther) }
 	oldTarget := p.TargetType
-	if t := r.FormValue("target_type"); t != "" && t != p.TargetType {
-		if syncTargetLabels[t] == "" {
-			fail("Bitte Ticket oder Störmeldung wählen")
+	// „Aus einer Meldung wird“: Ticket, Störmeldung oder je nach Spalte (Entwurf 3.2).
+	kind := r.FormValue("target_kind")
+	if kind == "" {
+		kind = r.FormValue("target_type")
+	}
+	switch kind {
+	case "", extsync.RefTicket, extsync.RefFault:
+		if kind != "" && kind != p.TargetType {
+			if h.syncLocked(ctx, p.ID) {
+				fail("Das Ziel kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
+				return
+			}
+			p.TargetType = kind
+		}
+		p.RowTargetColumn, p.RowTargetFaultValue = "", ""
+	case "column":
+		col := strings.TrimSpace(r.FormValue("row_target_column"))
+		val := strings.TrimSpace(r.FormValue("row_target_fault_value"))
+		if val == "" {
+			val = "true"
+		}
+		if h.syncLocked(ctx, p.ID) && p.RowTargetColumn != col {
+			fail("Das Ziel je Zeile kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
 			return
 		}
-		if h.syncLocked(ctx, p.ID) {
-			fail("Das Ziel kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
-			return
-		}
-		p.TargetType = t
+		p.RowTargetColumn, p.RowTargetFaultValue = col, val
+	default:
+		fail("Bitte wählen, was aus einer Meldung wird")
+		return
+	}
+	if err := h.syncCheckRowTarget(ctx, p); err != nil {
+		fail(err.Error())
+		return
 	}
 	dept := r.FormValue("department_id")
 	cur := ""
@@ -192,7 +251,7 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	defaults := map[string]string{}
-	for _, f := range extsync.Fields(p.TargetType) {
+	for _, f := range extsync.CheckFields(p) {
 		v := strings.TrimSpace(r.FormValue("def_" + f.Key))
 		if v == "" {
 			continue
@@ -228,7 +287,7 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 	// Schweregrad), entfallen.
 	if p.TargetType != oldTarget {
 		valid := map[string]bool{}
-		for _, f := range extsync.Fields(p.TargetType) {
+		for _, f := range extsync.CheckFields(p) {
 			valid[f.Key] = true
 		}
 		maps, err := store.ListMaps(ctx, p.ID)
@@ -250,9 +309,9 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 // syncMapsFromForm liest die Zuordnungstabelle: je PDH-Feld Spalte, Richtung,
 // fester Wert und Übersetzungspaare. Felder ohne Spalte und ohne festen Wert
 // sind nicht zugeordnet.
-func syncMapsFromForm(r *http.Request, target string) []extsync.FieldMap {
+func syncMapsFromForm(r *http.Request, p *extsync.Profile) []extsync.FieldMap {
 	var maps []extsync.FieldMap
-	for i, f := range extsync.Fields(target) {
+	for i, f := range extsync.CheckFields(p) {
 		col := strings.TrimSpace(r.FormValue("col_" + f.Key))
 		fixed := strings.TrimSpace(r.FormValue("fixed_" + f.Key))
 		if col == "" && fixed == "" {
@@ -308,7 +367,7 @@ func (h *Handler) SyncMapsWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Tabelle " + syncTableKey(p.SourceSchema, p.SourceTable) + " nicht lesbar: " + err.Error())
 		return
 	}
-	maps := syncMapsFromForm(r, p.TargetType)
+	maps := syncMapsFromForm(r, p)
 	var comments *extsync.TableInfo
 	p.CommentTable = nil
 	if key := r.FormValue("ct_table"); key != "" {
@@ -342,6 +401,10 @@ func (h *Handler) SyncMapsWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := store.ReplaceMaps(ctx, p.ID, maps); err != nil {
 		fail(syncUserMessage(err))
+		return
+	}
+	if err := h.syncApplyMapEntries(ctx, p.ID, r); err != nil {
+		fail("Zuordnungslisten: " + err.Error())
 		return
 	}
 	notice := "Zuordnungen gespeichert"

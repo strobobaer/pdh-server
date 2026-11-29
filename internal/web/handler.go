@@ -62,51 +62,51 @@ type BaseData struct {
 	UserAvatar    string // eigenes Profilbild (avatar.go), "" = Symbol
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
-	IsSystemUser           bool       // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
-	IsOverrideSession      bool       // aktuell per Override auf einem Systemnutzer angemeldet
-	IsBoardVisit           bool       // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
-	IdleTimeoutMinutes     int        // globale Auto-Logout-Zeit (Minuten)
-	OverrideTimeoutMinutes int        // Zeit bis zur automatischen Rückkehr zum Systemnutzer
-	IsAdmin                bool       // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
-	CanManageUsers         bool       // Benutzerverwaltung anzeigen
-	CanManageRoles         bool       // Nav-Link "Rollen & Berechtigungen" anzeigen
-	CanManageLeitstand     bool       // Nav-Link "Leitstände" (leitstand_boards.go)
-	CanImport              bool       // Nav-Link "Import" anzeigen
-	CanSync                bool       // Nav-Link "Abgleich" anzeigen (sync.view)
-	CanDataNet             bool       // Nav-Link "Datennetz" anzeigen (datanet.view)
-	CanExport              bool       // Nav-Link "Export" anzeigen
-	CanChat                bool       // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
-	CanBackup              bool       // Nav-Link "Datensicherung"
-	CanPrinters            bool       // Nav-Link "Drucker" (printers.manage)
-	CanKioskTerminals      bool       // Nav-Link "Kiosk-Terminals" (hmi.manage)
-	CanAppUse              bool       // app.use
-	AppStoreSet            bool       // mindestens eine Store-Adresse der App ist eingetragen (nur bei CanAppUse gefüllt)
-	CanPrint               bool       // direkt auf eingerichtete Drucker drucken (printers.use)
-	CanCleanup             bool       // Nav-Link "Bereinigung"
-	CanServerConfig        bool       // Nav-Link "Server-Einstellungen" (nur Admins)
-	Brand                  Branding   // Name und Logos (Erscheinungsbild)
+	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
+	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
+	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
+	IdleTimeoutMinutes     int          // globale Auto-Logout-Zeit (Minuten)
+	OverrideTimeoutMinutes int          // Zeit bis zur automatischen Rückkehr zum Systemnutzer
+	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
+	CanManageUsers         bool         // Benutzerverwaltung anzeigen
+	CanManageRoles         bool         // Nav-Link "Rollen & Berechtigungen" anzeigen
+	CanManageLeitstand     bool         // Nav-Link "Leitstände" (leitstand_boards.go)
+	CanImport              bool         // Nav-Link "Import" anzeigen
+	CanSync                bool         // Nav-Link "Abgleich" anzeigen (sync.view)
+	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
+	CanExport              bool         // Nav-Link "Export" anzeigen
+	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
+	CanBackup              bool         // Nav-Link "Datensicherung"
+	CanPrinters            bool         // Nav-Link "Drucker" (printers.manage)
+	CanKioskTerminals      bool         // Nav-Link "Kiosk-Terminals" (hmi.manage)
+	CanAppUse              bool         // app.use
+	AppStoreSet            bool         // mindestens eine Store-Adresse der App ist eingetragen (nur bei CanAppUse gefüllt)
+	CanPrint               bool         // direkt auf eingerichtete Drucker drucken (printers.use)
+	CanCleanup             bool         // Nav-Link "Bereinigung"
+	CanServerConfig        bool         // Nav-Link "Server-Einstellungen" (nur Admins)
+	Brand                  Branding     // Name und Logos (Erscheinungsbild)
 	CompanyPrint           companyPrint // Firma im Druckkopf (Firmenstammdaten)
-	CanEditInfra           bool       // Infrastruktur anlegen/bearbeiten (infrastructure.edit)
-	CanViewInfra           bool       // Infrastruktur ansehen: Nav-Link, Stammkarte (infrastructure.view)
-	CanProcurement         bool       // Beschaffung & Einkauf (procurement.view)
-	CanPlanner             bool       // Planer: Schichten, Urlaub, Wartung (shifts.view)
-	CanVPN                 bool       // VPN ins Maschinennetz (vpn.use / vpn.manage)
-	CanMS                  bool       // Managementsysteme (ms.view)
-	CanInfraObligations    bool       // Prüfpflichten pflegen/erledigen (infrastructure.obligations)
-	CanTrainings           bool       // Schulungen & Qualifikationen verwalten (trainings.manage)
-	CanCostCenters         bool       // Core → Kostenstellen (costcenters.manage, costcenters_web.go)
-	CanStatistics          bool       // Statistik mit Grafana-Dashboards (statistics.view, grafana.go)
-	CanEnergy              bool       // Energiedaten: Messstellen (energy.view / energy.edit, energy_meters.go)
-	CanESPPDH              bool       // Import → ESPPDH: Navigation und Verweis auf der Import-Seite (esppdh.view / esppdh.edit, esppdh.go)
-	IsBroker               bool       // Broker fuer mind. eine Vorgangsart: Nav-Link "Zuweisung"
-	TerminalInfraID        string     // Standort des Terminals: Infra-Picker klappt bis hierhin auf
-	Look                   Appearance // Farbschema, Schrift und Groesse dieses Benutzers
-	Lang                   string     // Sprache der Oberflaeche (i18n.go)
-	LiveTranslate          string     // Zielsprache der Live-Uebersetzung, "" = aus (live_translate.go)
-	LiveTranslateOn        bool       // im Benutzerstamm eingeschaltet (auch ohne Dienst)
-	PushEnabled            bool       // Push-Benachrichtigungen an (push.go): Alarm-Vollbild in der App
-	LiveTranslateAvail     bool       // Uebersetzungsdienst eingerichtet
-	Nav                    []navGroup // linke Navigation (nav.go)
+	CanEditInfra           bool         // Infrastruktur anlegen/bearbeiten (infrastructure.edit)
+	CanViewInfra           bool         // Infrastruktur ansehen: Nav-Link, Stammkarte (infrastructure.view)
+	CanProcurement         bool         // Beschaffung & Einkauf (procurement.view)
+	CanPlanner             bool         // Planer: Schichten, Urlaub, Wartung (shifts.view)
+	CanVPN                 bool         // VPN ins Maschinennetz (vpn.use / vpn.manage)
+	CanMS                  bool         // Managementsysteme (ms.view)
+	CanInfraObligations    bool         // Prüfpflichten pflegen/erledigen (infrastructure.obligations)
+	CanTrainings           bool         // Schulungen & Qualifikationen verwalten (trainings.manage)
+	CanCostCenters         bool         // Core → Kostenstellen (costcenters.manage, costcenters_web.go)
+	CanStatistics          bool         // Statistik mit Grafana-Dashboards (statistics.view, grafana.go)
+	CanEnergy              bool         // Energiedaten: Messstellen (energy.view / energy.edit, energy_meters.go)
+	CanESPPDH              bool         // Import → ESPPDH: Navigation und Verweis auf der Import-Seite (esppdh.view / esppdh.edit, esppdh.go)
+	IsBroker               bool         // Broker fuer mind. eine Vorgangsart: Nav-Link "Zuweisung"
+	TerminalInfraID        string       // Standort des Terminals: Infra-Picker klappt bis hierhin auf
+	Look                   Appearance   // Farbschema, Schrift und Groesse dieses Benutzers
+	Lang                   string       // Sprache der Oberflaeche (i18n.go)
+	LiveTranslate          string       // Zielsprache der Live-Uebersetzung, "" = aus (live_translate.go)
+	LiveTranslateOn        bool         // im Benutzerstamm eingeschaltet (auch ohne Dienst)
+	PushEnabled            bool         // Push-Benachrichtigungen an (push.go): Alarm-Vollbild in der App
+	LiveTranslateAvail     bool         // Uebersetzungsdienst eingerichtet
+	Nav                    []navGroup   // linke Navigation (nav.go)
 
 	Mirror *MirrorBanner // Band „Spiegel – nur lesen“, nil außerhalb des Spiegels (mirror.go)
 	// Neuer Rahmen (ui_frame.go): eigene Wahl ('' wie Firma, classic, new) und Ergebnis
@@ -211,6 +211,9 @@ type TicketView struct {
 	BlinkClass       string
 	DueDate          string
 	DueDateISO       string
+	// ReporterName: „Gemeldet von“, wenn das Fremdsystem einen Meldenden als
+	// Text mitgibt und er keinem PDH-Benutzer zugeordnet werden konnte.
+	ReporterName string
 	// Alarm-Ticket: Erledigen/Schließen nur mit beschriebener Ursache
 	RequiresRootCause bool
 }
@@ -375,7 +378,7 @@ type Handler struct {
 	mqttBrokers        *mqttbroker.Manager
 	topicSrc           topicSource // nur Tests: ersetzt den Broker für die ESPPDH-Werte (esppdh_values.go)
 	mqttImport         *mqttimport.Manager
-	calcEngine         atomic.Pointer[calc.Engine] // Rechenwerk der berechneten Werte (calc_wire.go); leer am Spiegel und in Tests
+	calcEngine         atomic.Pointer[calc.Engine]          // Rechenwerk der berechneten Werte (calc_wire.go); leer am Spiegel und in Tests
 	energyRecalc       atomic.Pointer[energie.Recalculator] // Neurechnung der Energie-Messstellen (energy_wire.go); leer am Spiegel und in Tests
 	exportCron         *scheduler.CronManager
 	importPoll         *scheduler.IntervalManager
@@ -391,15 +394,15 @@ type Handler struct {
 	streamsDone      bool               // CloseStreams gerufen: kein neuer Kontext mehr
 	termEvents       *terminalEventHub  // Verteiler der Terminal-Ereignisse (terminal_events.go)
 	termEventsOnce   sync.Once
-	mlock            maintLock    // Wartungssperre während eines Updates (maint_lock.go)
-	sessionNotBefore atomic.Int64 // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
+	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
+	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool
 	assetGuardHook  func(r *http.Request, perm, infraID string) bool // nur Tests: Abteilungsprüfung der Anlage (assetGuardFor)
-	companyC        companyCacheState // Firmenstammdaten zwischengespeichert (company.go)
-	companyEditHook func(*http.Request) bool // Tests: company.edit überall?
+	companyC        companyCacheState                                // Firmenstammdaten zwischengespeichert (company.go)
+	companyEditHook func(*http.Request) bool                         // Tests: company.edit überall?
 	viewDeptErr     error
 	kioskPermHook   func(r *http.Request, perm, infraID string) bool // Tests: Rechte je Anlage ("" = ohne Abteilungsbegrenzung), kiosk_terminals.go
 	updateCheckHook func(context.Context) storedUpdateCheck
@@ -646,12 +649,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/plant-watch/{id}/toggle", h.PlantWatchToggleWeb)
 	r.Get("/infrastructure/{id}", h.InfraDetail)
 	r.Get("/infrastructure/{id}/esppdh", h.InfraESPPDHWeb) // Reiter „ESPPDH“ (htmx, alle 10 s)
-	r.Get("/infrastructure/company", h.CompanyPanelWeb)   // Reiter „Firma“: Firmenstammdaten
+	r.Get("/infrastructure/company", h.CompanyPanelWeb)    // Reiter „Firma“: Firmenstammdaten
 	r.Post("/infrastructure/company", h.CompanySaveWeb)
-	h.hmiRoutes(r)                                         // HMI-Fernzugriff (VNC) aus der Anlage
-	h.kioskRoutes(r)                                       // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
-	h.terminalRoutes(r)                                    // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
-	r.Post("/infrastructure/{id}/edit", h.InfraUpdate)     // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	h.hmiRoutes(r)                                     // HMI-Fernzugriff (VNC) aus der Anlage
+	h.kioskRoutes(r)                                   // Kiosk-Terminals: HMI am Terminal zeigen (kiosk_terminals.go)
+	h.terminalRoutes(r)                                // Anlagenterminal: Schoner, Störungsinfo, Neu (terminal_page.go)
+	r.Post("/infrastructure/{id}/edit", h.InfraUpdate) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
 	r.Get("/infrastructure/{id}/history", h.InfraHistoryWeb)
 	r.Get("/infrastructure/{id}/history.csv", h.InfraHistoryCSV)
 	r.Post("/infrastructure/{id}/comments", h.InfraCommentAddWeb)
@@ -733,7 +736,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/storage/{id}/children-web", h.StorageAddChild)
 	r.Post("/storage/bulk", h.StorageBulkWeb)
 	r.Post("/storage/{id}/copy", h.StorageCopyWeb)
-	r.Post("/storage/{id}/move", h.StorageMoveWeb) // per Ziehen umhängen (tree_move.go)
+	r.Post("/storage/{id}/move", h.StorageMoveWeb)         // per Ziehen umhängen (tree_move.go)
 	r.Post("/storage/{id}/edit-web", h.StorageEditWeb)     // Name, Art, Lage im Baum (storage_edit.go)
 	r.Post("/storage/{id}/delete-web", h.StorageDeleteWeb) // löschen bzw. ausblenden
 	r.Get("/checklists", h.ChecklistsPage)
@@ -1078,7 +1081,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings", h.CoreSettingsPage)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
-	r.Get("/admin/gestaltung", h.UICatalogPage) // Bausteinkatalog (ui_catalog.go)
+	r.Get("/admin/gestaltung", h.UICatalogPage)                // Bausteinkatalog (ui_catalog.go)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb) // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb) // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Get("/admin/icons/names", h.IconNamesWeb)
@@ -1181,7 +1184,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/energy/meters/save-web", h.EnergyMeterSaveWeb)
 	r.Post("/energy/settings-web", h.EnergySettingsWeb)
 	r.Post("/energy/meters/{id}/delete-web", h.EnergyMeterDeleteWeb)
-	r.Get("/energy/meters/{id}/versions", h.EnergyMeterVersionsWeb)                       // Fassungen der Formel (Fragment)
+	r.Get("/energy/meters/{id}/versions", h.EnergyMeterVersionsWeb)                        // Fassungen der Formel (Fragment)
 	r.Post("/energy/meters/{id}/versions/preview", h.EnergyMeterVersionPreviewWeb)         // was „Neu rechnen“ bewirkt
 	r.Post("/energy/meters/{id}/versions/save-web", h.EnergyMeterVersionSaveWeb)           // Fassung anlegen/ändern (JSON)
 	r.Post("/energy/meters/{id}/versions/{vid}/delete-web", h.EnergyMeterVersionDeleteWeb) // geplante Fassung löschen
@@ -1253,10 +1256,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/import/mappings", h.ImportMappingsOverviewPage)
 	// Berechnete Werte (virtuelle Messwerte) an der eingebauten Verbindung (calc_values.go)
 	r.Get("/import/calc", h.CalcRedirectWeb)
-	r.Get("/import/calc/inputs", h.CalcInputsWeb)                                // wählbare Eingangswerte (Suche)
-	r.Post("/import/calc/check", h.CalcCheckWeb)                                 // Formel prüfen, Probe mit den Werten von jetzt
-	r.Post("/import/calc/values", h.CalcSaveWeb)                                 // anlegen oder ändern (JSON)
-	r.Post("/import/calc/values/{id}/delete", h.CalcDeleteWeb)                   // berechneten Wert löschen
+	r.Get("/import/calc/inputs", h.CalcInputsWeb)                                    // wählbare Eingangswerte (Suche)
+	r.Post("/import/calc/check", h.CalcCheckWeb)                                     // Formel prüfen, Probe mit den Werten von jetzt
+	r.Post("/import/calc/values", h.CalcSaveWeb)                                     // anlegen oder ändern (JSON)
+	r.Post("/import/calc/values/{id}/delete", h.CalcDeleteWeb)                       // berechneten Wert löschen
 	r.Post("/import/calc/values/{id}/versions/{vid}/delete", h.CalcVersionDeleteWeb) // geplante Fassung löschen
 	// ESPPDH: eigene Mess- und Zählgeräte auf ESP-Basis (esppdh.go)
 	r.Get("/import/esppdh", h.EsppdhPage)
@@ -1618,7 +1621,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
 	}
-	b.UserAvatar =h.userAvatarURL(r.Context(), u.ID)
+	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
 	if b.CanAppUse && h.db != nil {
 		b.AppStoreSet = h.appStoreConfigured(r.Context())
 	}
@@ -1917,7 +1920,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	// Inhalt kommt aus den Widgets (dashboard_widgets.go); hier nur Kopf,
 	// rechte Seitenleiste und die Vorgänge für Tabelle und Zeitstrahl.
 	data := DashboardData{
-		BaseData: h.baseData(r, "dashboard", "Dashboard", "Offene Tickets"),
+		BaseData:    h.baseData(r, "dashboard", "Dashboard", "Offene Tickets"),
 		Greeting:    greeting(),
 		DateStr:     longDate(h.requestLang(r), now),
 		CompanyLine: companyHeadline(h.company(ctx)),
@@ -2191,7 +2194,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	// Copilot mit PDH-Daten (copilot_data.go): liest mit den Rechten der fragenden Person
 	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.hasPerm(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
-	d.limitProjects(r) // Projekte nur mit Ansichtsrecht oder als Beteiligte
+	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
 	reply, sources, links, err := h.askCopilot(ctx, d, strings.TrimSpace(u.FirstName+" "+u.LastName), q, fid)
 	if err != nil {
 		componentLog("copilot").Error().Err(err).Msg("frage fehlgeschlagen")
@@ -2919,19 +2922,22 @@ type FaultDetailData struct {
 }
 
 type FaultDetailView struct {
-	ID               string
-	TicketPending    bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
-	Title            string
-	Description      string
-	Symptoms         []string
-	Status           string
-	StatusLabel      string
-	StatusClass      string
-	Severity         string
-	SeverityClass    string
-	InfraID          string
-	InfraName        string
-	DetectedAgo      string
+	ID            string
+	TicketPending bool // automatisches Ticket wartet auf die Zuweisung (migrations/111)
+	Title         string
+	Description   string
+	Symptoms      []string
+	Status        string
+	StatusLabel   string
+	StatusClass   string
+	Severity      string
+	SeverityClass string
+	InfraID       string
+	InfraName     string
+	DetectedAgo   string
+	// ReporterName: „Gemeldet von“ aus dem Fremdsystem, wenn der Meldende
+	// keinem PDH-Benutzer zugeordnet werden konnte.
+	ReporterName     string
 	Resolution       string
 	RootCause        string
 	AssignedID       string
@@ -2984,6 +2990,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 			SeverityClass:    severityClass(string(fault.Severity)),
 			InfraName:        h.infraName(ctx, fault.InfrastructureID),
 			DetectedAgo:      timeAgo(fault.DetectedAt),
+			ReporterName:     fault.ReporterName,
 			AssignedID:       people.AssignedID,
 			ResponsibleID:    people.ResponsibleID,
 			AssignedName:     people.AssignedName,
@@ -3136,6 +3143,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 			CreatedAgo:       timeAgo(t.CreatedAt),
 			CostCenterNumber: t.CostCenterNumber,
 			CostCenterName:   t.CostCenterName,
+			ReporterName:     t.ReporterName,
 
 			RequiresRootCause: t.RequiresRootCause,
 		},

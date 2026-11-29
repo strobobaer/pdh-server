@@ -51,6 +51,9 @@ type Fault struct {
 
 	// Pflichtangaben beim Lösen: Maßnahmen-Verlauf + Ersatzteilverwendung
 	NoPartsNeeded bool `json:"no_parts_needed,omitempty"`
+
+	// ReporterName: externer Meldender aus dem Abgleich (Migration 228), "" = keiner.
+	ReporterName string `json:"reporter_name,omitempty"`
 }
 
 // Copilot-Analyse
@@ -112,6 +115,8 @@ type CreateFaultInput struct {
 	OriginLabel string `json:"-"`
 	// ID: vorgegebene Kennung (UUIDv7), z. B. vom Telefon der PDH-App; leer: der Server vergibt sie.
 	ID *string `json:"-"`
+	// ReporterName: externer Meldender (Abgleich, Migration 228). Nur intern.
+	ReporterName string `json:"-"`
 }
 
 type ResolveInput struct {

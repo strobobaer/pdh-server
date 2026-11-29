@@ -135,6 +135,13 @@ type Dialect interface {
 	UpdateRow(t *TableInfo, keyCols, keyVals []string, set map[string]any) (Stmt, error)
 	// InsertChild hängt eine Zeile an die Nebentabelle (nie an die Quelltabelle).
 	InsertChild(source, child *TableInfo, values map[string]any) (Stmt, error)
+	// SelectComments liest die Kommentare einer Seite (Entwurf 3.7): EINE
+	// Abfrage für alle Nummern der Seite, nie eine je Zeile. Geliefert werden
+	// die Spalten des Kommentars unverändert (Fremdschlüssel, Text, Verfasser,
+	// Zeit) sowie – wenn die Tabelle einen eindeutigen Schlüssel hat – dessen
+	// Spalten; daraus bildet der Aufrufer den Schlüssel für „jeder Kommentar
+	// genau einmal“. Sortiert nach Zeit, soweit es eine Zeitspalte gibt.
+	SelectComments(child *TableInfo, ct *CommentTable, keys []string) (Stmt, error)
 	// Quote setzt einen Bezeichner in die Anführung der Datenbankart.
 	Quote(name string) string
 	// TimeColumn sagt, ob die Spalte ein Datum oder eine Zeit OHNE Zone hält, die

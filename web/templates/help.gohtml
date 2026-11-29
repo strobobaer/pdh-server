@@ -429,6 +429,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <br>Der Copilot sieht nur, was du auch sehen darfst (deine Rechte und Abteilungs-Sicht), und ändert nichts. Er hat keinen Internetzugang; allgemeines Fachwissen kennzeichnet er als solches. Einzige Ausnahme ist die Seite einer Verbindung: Dort schlägt er <a href="#connections">Zuordnungen</a> vor (angelegt wird erst mit „Übernehmen“). Im Internet nach einer Vorlage sucht er nur, wenn du es dort anhakst – getrennt von den PDH-Daten. Das selbstständige Nachschlagen gibt es mit Claude (Anthropic-Schlüssel); mit Ollama bekommt er vorab die Suchtreffer zur Frage.</div>
   <div class="hb-howto"><b><i class="ti ti-users"></i> Verantwortlich und Zugewiesen</b>Jeder Vorgang hat zwei Zuständigkeiten: <b>Verantwortlich</b> – wer dafür geradesteht und den Überblick behält – und <b>Zugewiesen</b> – wer die Arbeit macht. Das gilt einheitlich für Tickets, Störungen, Wartungspläne und -aufträge, Aufgaben (hier auch mehrere Zugewiesene), Projekte und IT-Assets. Aufträge aus einem Wartungsplan übernehmen beide Personen und die Gruppe aus dem Plan. Zusätzlich lässt sich eine <b>Gruppe</b> zuweisen (Feld „Zugewiesene Gruppe“): Alle Mitglieder sehen den Vorgang im Dashboard unter <b>Mir zugewiesen</b> und bekommen die Änderungshinweise im Chat. Auf der Seite <b>Neu anlegen</b> stehen im Feld „Zugewiesen an“ unter den Personen auch die <b>Gruppen</b> – so landet ein neuer Auftrag direkt bei einem Team.</div>
   <p>Die <b>Maßnahmen</b> einer Störung lassen sich über der Liste sortieren, z. B. nach Person oder „Häufigste zuerst“ (<a href="#sort">mehr</a>).</p>
+  <h3 id="hb-fault-comments"><i class="ti ti-message"></i> Kommentare an der Störmeldung</h3>
+  <p>Die Störmeldung hat den Reiter <b>Kommentare</b> – wie das Ticket. Kurze Zwischenstände, Rückfragen und Absprachen stehen dort in der Reihenfolge, in der sie geschrieben wurden; die Leiste <b>Sortieren:</b> über den Kommentaren ordnet sie um (z. B. <b>Nach Person</b> oder <b>Gleiches zusammen</b>, <a href="#sort">mehr</a>).</p>
+  <div class="hb-howto"><b><i class="ti ti-message-plus"></i> So schreibst du einen Kommentar an die Störung</b>
+    <ol class="hb-steps">
+      <li>Störung öffnen → Reiter <b>Kommentare</b>.</li>
+      <li>Text ins Feld schreiben (bis 4000 Zeichen) und <b>Kommentar speichern</b> antippen.</li>
+      <li>Der Kommentar erscheint sofort mit deinem Namen und der Uhrzeit; die Seite muss nicht neu geladen werden. Er steht auch in der Historie der Anlage.</li>
+    </ol>
+    Kommentare dürfen alle schreiben, die die Störung sehen – auch ohne Bearbeiten-Recht. Gespeicherte Kommentare lassen sich nicht ändern, nur lesen; korrigiere dich im nächsten Kommentar.</div>
+  <p><b>Kommentare aus dem Fremdsystem:</b> Ist ein <a href="#abgleich">Abgleich</a> eingerichtet und liest er Kommentare mit, erscheinen sie hier mit Verfasser und Zeitpunkt aus dem Fremdsystem, jeweils mit dem Vermerk <b>PDH</b> als Absender der Übertragung. Jeder Kommentar kommt genau einmal an (<a href="#hb-sync-kommentare">mehr</a>).</p>
   {{template "hb-shots" (dict "Ref" (index $s "faults") "Can" $can)}}
 </section>
 
@@ -3309,6 +3319,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="abgleich" data-title="Abgleich mit Fremdsystemen" data-pages="sync">
   <h2><i class="ti ti-arrows-exchange"></i> Abgleich mit Fremdsystemen</h2>
+  <p>Drei Dinge lassen sich beim Einrichten zusätzlich festlegen: <b>Nachschlagen</b> (aus einer Nummer wird ein Text), das <b>Ziel je Zeile</b> (Ticket oder Störmeldung je nach Spalte) und der <b>Meldende</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-search"></i> So löst du Nummern über eine Nachschlagetabelle in Text auf</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Quelle</b> zur Karte <b>Nachschlagen</b> scrollen und eine Zeile ausfüllen: <b>Bezeichnung</b> (z. B. „Anlage“), die <b>Spalte der Meldung</b> mit der Nummer, die <b>Tabelle</b> im Fremdsystem sowie deren <b>Nummernspalte</b> und <b>Textspalte</b>.</li>
+      <li><b>Quelle speichern</b>. Danach schlägt das Formular die Spalten der gewählten Tabelle vor; jede Angabe wird beim Speichern gegen die Datenbank geprüft.</li>
+      <li>Im Schritt <b>Zuordnungen</b> steht der aufgelöste Text als eigene Spalte zur Wahl, gekennzeichnet mit <b>aufgelöst:</b> (z. B. „aufgelöst: Anlage.Bezeichnung“). So kann der Anlagenname im Titel oder in der Beschreibung landen.</li>
+    </ol>
+    Gelesen wird <b>einmal je Seite</b>, nicht je Zeile; je Nachschlagetabelle sind bis zu acht Nummern-Spalten möglich. Fehlt eine Nummer in der Nachschlagetabelle, bleibt der Text leer und der Lauf nennt die Nummer <b>einmal</b> als Hinweis – die Zeile gilt dabei nicht als fehlgeschlagen.</div>
+  <div class="hb-howto"><b><i class="ti ti-target-arrow"></i> So entscheidet eine Spalte, ob Ticket oder Störmeldung entsteht</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> die Möglichkeit <b>je nach Spalte (Ticket oder Störmeldung)</b> wählen.</li>
+      <li>Die <b>Ja/Nein-Spalte der Meldung</b> wählen und den <b>Wert, der eine Störmeldung bedeutet</b> eintragen (z. B. <code>true</code>).</li>
+      <li><b>Ziel speichern</b>. Leere oder fehlende Werte ergeben ein Ticket.</li>
+    </ol>
+    Verglichen wird ohne Groß/Klein und ohne Leerzeichen am Rand; <code>true</code>, <code>1</code>, <code>ja</code> und <code>wahr</code> bedeuten dasselbe. Im Schritt <b>Zuordnungen</b> dürfen dann <b>beide</b> Feldsätze zugeordnet werden (Priorität fürs Ticket, Schweregrad für die Störmeldung); je Zeile gilt nur der passende. Ein <b>Trockenlauf</b> zeigt Ziel, aufgelöste Texte und den Meldenden je Zeile.</div>
+  <div class="hb-howto"><b><i class="ti ti-user"></i> So kommt der Meldende an den Vorgang</b>
+    Gibt das Fremdsystem einen Namen oder eine Adresse mit (Feld <b>Gemeldet von</b>), sucht das PDH beim Anlegen nach genau einer passenden aktiven Person – über Benutzername, Vor- und Nachname (auch umgekehrt) und E-Mail-Adresse. Passt genau eine, wird sie der <b>Ersteller</b> und bekommt die Benachrichtigung; der Text steht zusätzlich am Datensatz. Passen keine oder mehrere, bleibt es beim Text als <b>externem Meldenden</b>. Der Name steht dann in der Detailansicht unter <b>Gemeldet von</b>.</div>
   <p>Unter <b>Abgleich</b> (Navigation → Daten) holt das PDH Meldungen aus einer fremden SQL-Server-Datenbank und macht daraus <b>Tickets</b> oder <b>Störmeldungen</b>. Was du im PDH an einer solchen Meldung änderst, kann zurück in die fremde Zeile geschrieben werden. Der Abgleich ist ein Zusatz: Ohne Profil ändert sich am PDH nichts.</p>
   {{template "hb-fig-abgleich"}}
   <p><b>Was der Abgleich nie tut:</b> Er löscht nichts im Fremdsystem und legt dort keine Meldungen an. Geschrieben wird nur eine vorhandene Zeile über ihren Schlüssel und – wenn eingerichtet – ein neuer Kommentar in eine Nebentabelle.</p>
@@ -3389,6 +3416,32 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Ausfallschutz:</b> Der Abgleich läuft nur am aktiven Server. Verknüpfungen, Warteliste und Läufe liegen in der Datenbank des PDH. Nach einem Rollentausch arbeitet der neue aktive Server dort weiter – nichts wird doppelt angelegt. Ein VPN-Tunnel steht nach einem Tausch nicht sicher; dann wird der Lauf übersprungen und gemeldet. Während eines Updates (Wartungssperre) ruht der Abgleich.</p>
   <p><b>Rechte:</b> sehen – <b>Abgleich: Profile, Läufe und Herkunft sehen</b>; einrichten und testen – <b>Profile einrichten und testen</b>; scharf schalten, anhalten, erneut versuchen – das gleichnamige Recht. Löschen darf nur der Bereichsadministrator des Abgleichs; dabei bleiben die Tickets im PDH und alle Daten im Fremdsystem. Die Rechte gelten überall oder nur in einer Abteilung.</p>
   <p>Das Protokoll der Läufe lässt sich sortieren – ebenso die Läufe des Efficio-Exports (<a href="#sort">mehr</a>).</p>
+  <h3 id="hb-sync-mehrere-tabellen"><i class="ti ti-table"></i> Mehrere Tabellen nutzen</h3>
+  <p>Eine Fremdtabelle liefert oft nur Nummern: Anlage 4711, Kategorie 12, Stillstandsgrund 3. Das PDH löst diese Nummern während des Abgleichs auf und legt daraus die Störmeldung oder das Ticket an. Dafür gibt es drei Bausteine im Profil: <b>Nachschlagetabellen</b> (aus einer Nummer wird ein Text), das <b>Ziel je Zeile</b> (Störmeldung oder Ticket je nach Spalte) und die <b>Zuordnungslisten</b> von der Nummer des Fremdsystems auf den PDH-Eintrag.</p>
+  <p><b>Nachschlagen.</b> Je Zahlenspalte der Quelle gehört eine Nachschlagetabelle in den Schritt <b>Quelle</b>: die Tabelle im Fremdsystem, ihre Nummernspalte und ihre Textspalte, dazu eine Bezeichnung. Höchstens acht Nachschlagetabellen hat ein Profil. Der aufgelöste Text steht im Schritt <b>Zuordnungen</b> danach wie eine eigene Spalte zur Verfügung, z. B. „Anlage.Name“, und ist überall wählbar – auch im <b>Trockenlauf</b>. Ist eine Nummer in der Nachschlagetabelle nicht vorhanden, bleibt der Text leer; die Meldung kommt trotzdem herein, und im Lauf steht dazu ein Hinweis.</p>
+  <p><b>Ziel je Zeile.</b> Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> die Möglichkeit <b>Je nach Spalte</b> wählen; dazu gehören die <b>Ja/Nein-Spalte</b> der Meldung und der <b>Wert, der eine Störmeldung bedeutet</b>. Alles andere – auch ein leerer Wert – wird ein Ticket. Ändert sich der Wert später, wird nichts umgewandelt: Der neue Stand steht nur als Vermerk am vorhandenen Vorgang.</p>
+  <p><b>Gemeldet von.</b> Gibt die Quelle einen Namen oder eine Nummer mit, ordnest du diese Textspalte dem Feld <b>Gemeldet von</b> zu. Passt der Text auf genau einen Benutzer – über Benutzername, Vor- und Nachnamen oder Personalnummer –, wird diese Person der Meldende und bekommt die Benachrichtigung. Sonst steht der Name als <b>externer Meldender</b> am Vorgang. Mehrere Treffer gelten als nicht erkannt.</p>
+  <p><b>Anlage, Anlagenteil, Kategorie und Stillstandsgrund.</b> Für jedes dieser Felder gibt es eine eigene <b>Zuordnungsliste</b>: links die Nummer aus dem Fremdsystem, rechts der PDH-Eintrag. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage. Nicht zugeordnete Nummern stehen als „nicht zugeordnet“ in der Liste; die Meldung kommt dann ohne Anlage, Kategorie bzw. Grund herein. Den <b>Stillstandsgrund</b> gibt es nur an der Störmeldung – beim Ticket bleibt der gelieferte Text in der Beschreibung. Als Anlage sind nur die Anlagen wählbar, die du bearbeiten darfst.</p>
+  <p><b>Vorschlag nach dem Namen.</b> Bringt die Quelle zu einer Nummer einen Namen mit – als eigene Textspalte oder über eine Nachschlagetabelle –, sucht das PDH den passenden Eintrag und wählt ihn in der Liste vor. Der Name muss ganz oder als letzter Abschnitt des Pfades passen; Groß- und Kleinschreibung sowie zusätzliche Leerzeichen zählen nicht. Passen mehrere Einträge gleich gut, wird nichts vorgeschlagen und du wählst selbst. Der Vorschlag ist gekennzeichnet – gespeichert wird er erst mit <b>Zuordnungen speichern</b>.</p>
+  <p><b>Kategorie gleich anlegen.</b> Fehlt zu einer Nummer die Kategorie, schreibst du den Namen einfach in das Feld <b>Kategorie neu anlegen</b> neben der Zeile. Das PDH legt sie an und ordnet sie zu; gibt es den Namen schon, wird die vorhandene Kategorie genommen. Dafür brauchst du das Recht <i>Kategorien verwalten</i>.</p>
+  <p><b>Vorlage beim Anlegen.</b> Beim neuen Profil lässt sich die Vorlage <b>„Störmeldung mit Anlage, Anlagenteil, Grund, Art und Kommentaren“</b> wählen. Sie setzt das Ziel auf <b>Störmeldung</b> und stellt im Schritt <b>Quelle</b> die vier üblichen Nachschlagetabellen als Zeilen bereit – du wählst dort nur noch die Tabelle und ihre Spalten. Zeilen, in denen du nichts auswählst, werden beim Speichern übergangen. Ohne Vorlage beginnst du mit einem leeren Profil und wählst Ziel und Tabellen von Hand.</p>
+  <div class="hb-howto"><b><i class="ti ti-table"></i> So geht's: mehrere Tabellen nutzen</b>
+    <ol class="hb-steps">
+      <li>Spalten der Quelle prüfen: Welche Spalte bringt eine Nummer, welche einen Text?</li>
+      <li>Im Schritt <b>Quelle</b> die <b>Nachschlagetabellen</b> eintragen – je Zahlenspalte eine, mit Tabelle, Nummernspalte und Textspalte.</li>
+      <li>Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> „Je nach Spalte“ wählen, dazu die Ja/Nein-Spalte und den Wert, der eine Störmeldung bedeutet.</li>
+      <li>Im Schritt <b>Zuordnungen</b> die Felder <b>Anlage</b>, <b>Anlagenteil</b>, <b>Kategorie</b> und <b>Stillstandsgrund</b> zuweisen, dazu das Feld <b>Gemeldet von</b>.</li>
+      <li>Die <b>Zuordnungslisten</b> ausfüllen: je Zeile die Nummer des Fremdsystems und den passenden PDH-Eintrag.</li>
+      <li><b>Trockenlauf</b> prüfen – er zeigt je Zeile das Ziel, die aufgelösten Texte, Anlage, Kategorie, Grund und den Meldenden.</li>
+    </ol>
+  </div>
+  <p>Nachschlagetabellen und Zuordnungslisten liest das PDH <b>einmal je Lauf</b>, nicht je Zeile; sie bremsen den Abgleich deshalb auch bei vielen Meldungen nicht.</p>
+  <h3 id="hb-sync-kommentare"><i class="ti ti-message"></i> Kommentare mitlesen</h3>
+  <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in den Reiter <b>Kommentare</b> des Tickets bzw. der Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
+  <p>Im Schritt <b>Quelle</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
+  <p><b>Woran das PDH einen Kommentar wiedererkennt:</b> Hat die Kommentartabelle einen eindeutigen Schlüssel (Nummer der Kommentarzeile), ist das der Schlüssel. Sonst bildet das PDH einen Prüfwert aus Text, Verfasser und Zeit – gleicher Inhalt gilt dann als derselbe Kommentar.</p>
+  <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, trägt den Verfasser <b>PDH</b> und wird beim Einlesen übergangen. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
+  <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird auch hier <b>einmal je Seite</b> für alle Nummern der Seite.</p>
   {{template "hb-shots" (dict "Ref" (index $s "abgleich") "Can" $can)}}
 </section>
 

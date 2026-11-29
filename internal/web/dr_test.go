@@ -6,9 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -108,12 +106,27 @@ func TestDRAlerts(t *testing.T) {
 		t.Fatalf("ausgeschaltet: %v", a)
 	}
 	cases := map[string]func(*drStatus) (time.Time, string){
-		"fehler":   func(s *drStatus) (time.Time, string) { s.Error = "Netzlaufwerk nicht erreichbar"; return time.Time{}, "Fehler: Netzlaufwerk nicht erreichbar" },
-		"spool":    func(s *drStatus) (time.Time, string) { s.SpoolBytes, s.SpoolFiles = 3<<30, 190; return time.Time{}, "WAL-Dateien stauen sich (190 Dateien)" },
-		"spoolalt": func(s *drStatus) (time.Time, string) { s.SpoolFiles, s.SpoolOldest = 2, now.Add(-61*time.Minute); return time.Time{}, "WAL-Dateien stauen sich (2 Dateien)" },
-		"base":     func(s *drStatus) (time.Time, string) { s.LastBase = now.Add(-27 * time.Hour); return time.Time{}, "Letzte Grundsicherung ist älter als 26 Stunden" },
-		"files":    func(s *drStatus) (time.Time, string) { s.LastFileSync = now.Add(-181 * time.Minute); return time.Time{}, "Dateiabgleich hängt seit" },
-		"vm":       func(s *drStatus) (time.Time, string) { return now.AddDate(0, 0, -8), "VM-Sicherung ist 8 Tage alt" },
+		"fehler": func(s *drStatus) (time.Time, string) {
+			s.Error = "Netzlaufwerk nicht erreichbar"
+			return time.Time{}, "Fehler: Netzlaufwerk nicht erreichbar"
+		},
+		"spool": func(s *drStatus) (time.Time, string) {
+			s.SpoolBytes, s.SpoolFiles = 3<<30, 190
+			return time.Time{}, "WAL-Dateien stauen sich (190 Dateien)"
+		},
+		"spoolalt": func(s *drStatus) (time.Time, string) {
+			s.SpoolFiles, s.SpoolOldest = 2, now.Add(-61*time.Minute)
+			return time.Time{}, "WAL-Dateien stauen sich (2 Dateien)"
+		},
+		"base": func(s *drStatus) (time.Time, string) {
+			s.LastBase = now.Add(-27 * time.Hour)
+			return time.Time{}, "Letzte Grundsicherung ist älter als 26 Stunden"
+		},
+		"files": func(s *drStatus) (time.Time, string) {
+			s.LastFileSync = now.Add(-181 * time.Minute)
+			return time.Time{}, "Dateiabgleich hängt seit"
+		},
+		"vm": func(s *drStatus) (time.Time, string) { return now.AddDate(0, 0, -8), "VM-Sicherung ist 8 Tage alt" },
 	}
 	for name, mod := range cases {
 		st := fresh
@@ -200,9 +213,11 @@ func TestDRAgentMismatch(t *testing.T) {
 func TestVMPrepareScript(t *testing.T) {
 	s := pdh.VMPrepareScript
 	if bash, err := exec.LookPath("bash"); err == nil {
-		f := filepath.Join(t.TempDir(), "vm.sh")
-		_ = os.WriteFile(f, []byte(s), 0o644)
-		if out, err := exec.Command(bash, "-n", f).CombinedOutput(); err != nil {
+		// Über die Standardeingabe prüfen, nicht über einen Dateipfad: unter
+		// Windows ist bash ein WSL-Programm und versteht keinen Windows-Pfad.
+		cmd := exec.Command(bash, "-n")
+		cmd.Stdin = strings.NewReader(s)
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("Syntaxfehler %v %s", err, out)
 		}
 	}

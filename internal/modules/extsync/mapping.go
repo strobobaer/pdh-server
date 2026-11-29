@@ -22,6 +22,10 @@ const wildcardKey = "*"
 const (
 	fieldKindEnum = "enum"
 	fieldKindTime = "time"
+	// fieldKindRef: der Wert ist die Nummer des Fremdsystems und wird über eine
+	// Zuordnungsliste in eine PDH-Kennung übersetzt (Anlage, Anlagenteil,
+	// Kategorie, Stillstandsgrund; siehe PDHField.RefKind).
+	fieldKindRef = "ref"
 )
 
 func fieldIndex(fields []PDHField) map[string]PDHField {

@@ -81,9 +81,11 @@ func TestNextcloudThemingScript(t *testing.T) {
 		}
 	}
 	if bash, err := exec.LookPath("bash"); err == nil {
-		f := filepath.Join(t.TempDir(), "s.sh")
-		_ = os.WriteFile(f, []byte(s), 0o644)
-		if out, err := exec.Command(bash, "-n", f).CombinedOutput(); err != nil {
+		// Über die Standardeingabe prüfen: unter Windows ist bash ein
+		// WSL-Programm und versteht keinen Windows-Pfad.
+		cmd := exec.Command(bash, "-n")
+		cmd.Stdin = strings.NewReader(s)
+		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("Syntaxfehler im Skript: %v %s", err, out)
 		}
 	}

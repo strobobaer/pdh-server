@@ -41,6 +41,14 @@ var commentModules = map[string]commentModule{
 			_, err := h.tickets.AddComment(ctx, id, uid, text)
 			return err
 		}},
+	"fault": {"faults", "fault_comments", "fault_id",
+		func(h *Handler, ctx context.Context, id, uid, text string) error {
+			// Störmeldungen haben seit Migration 231 eigene Kommentare; der
+			// Auslöser stellt sie in die Warteliste des Abgleichs.
+			_, err := h.db.Exec(ctx, `INSERT INTO fault_comments (fault_id, user_id, text)
+				VALUES ($1::uuid, $2::uuid, $3)`, id, uid, text)
+			return err
+		}},
 	"kvp": {"kvp_ideas", "kvp_comments", "idea_id",
 		func(h *Handler, ctx context.Context, id, uid, text string) error {
 			_, err := h.db.Exec(ctx, `INSERT INTO kvp_comments (idea_id, user_id, text) VALUES ($1::uuid, $2, $3)`, id, nullID(uid), text)

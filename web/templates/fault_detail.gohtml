@@ -18,6 +18,7 @@
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
+  <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare</a>
   <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>{{len .TimeEntries}}</b></a>
   <a class="rec-tab" data-tab="copilot" href="?tab=copilot"><i class="ti ti-brain"></i> Copilot</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
@@ -69,6 +70,7 @@
         <dt>Infrastruktur</dt><dd>{{if $f.InfraName}}{{$f.InfraName}}{{else}}–{{end}}</dd>
         <dt>Kostenstelle</dt><dd>{{if $f.CostCenterNumber}}{{$f.CostCenterNumber}} – {{$f.CostCenterName}}{{else}}–{{end}}</dd>
         <dt>Erkannt</dt><dd>{{$f.DetectedAgo}}</dd>
+        {{if $f.ReporterName}}<dt>Gemeldet von</dt><dd>{{$f.ReporterName}}</dd>{{end}}
       </dl>
     </div>
     <div class="card">
@@ -211,6 +213,13 @@
     {{if not .Fault.Resolution}}
     {{template "work-part-dialog" (dict "ID" "fault-part-modal" "P" "fa" "Filter" "filterFaultParts" "Book" "bookFaultPart" "Close" "closeFaultPartModal")}}
     {{end}}
+</div>
+
+<!-- ── Kommentare (Migration 231) ── -->
+<div class="rec-pane" data-pane="comments">
+  <div class="card">
+    {{template "record-comments-slot" (dict "Module" "fault" "ID" .Fault.ID)}}
+  </div>
 </div>
 
 <!-- ── Feldsätze ── -->

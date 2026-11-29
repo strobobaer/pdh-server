@@ -9,10 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/rs/zerolog/log"
 	"pdh/internal/core/addins"
 	"pdh/internal/core/origin"
 	"pdh/internal/core/synclink"
@@ -20,6 +16,11 @@ import (
 	"pdh/pkg/appsettings"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 )
 
 // Priorität und Status
@@ -75,6 +76,9 @@ type Ticket struct {
 	// Herkunft (Migration 202, Paket origin): web, easy, terminal, app, sync, alarm, system; "" = unbekannt
 	Origin      string `json:"origin,omitempty"`
 	OriginLabel string `json:"origin_label,omitempty"`
+
+	// ReporterName: externer Meldender aus dem Abgleich (Migration 228), "" = keiner.
+	ReporterName string `json:"reporter_name,omitempty"`
 }
 
 // Kommentar zu einem Ticket
@@ -106,6 +110,8 @@ type CreateInput struct {
 	// nie aus der JSON-Schnittstelle.
 	Origin      string `json:"-"`
 	OriginLabel string `json:"-"`
+	// ReporterName: externer Meldender (Abgleich, Migration 228). Nur intern.
+	ReporterName string `json:"-"`
 }
 
 // ErrRootCauseRequired: Ein Alarm-Ticket ohne Ursache soll erledigt,
@@ -139,13 +145,13 @@ func insertTicket(ctx context.Context, q rowQuerier, t *Ticket) error {
 	tags, _ := json.Marshal(t.Tags)
 	query := `
 		INSERT INTO tickets (id, title, description, priority, status, assigned_to, responsible_to, created_by, infrastructure_id, due_date, tags, cost_center_id,
-			assigned_group_id, requires_root_cause, origin, origin_label)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, 'open', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+			assigned_group_id, requires_root_cause, origin, origin_label, reporter_name)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, 'open', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NULLIF($15, ''))
 		RETURNING id, created_at, updated_at`
 	return q.QueryRow(ctx, query,
 		t.Title, t.Description, t.Priority,
 		t.AssignedTo, t.ResponsibleTo, t.CreatedBy, t.InfrastructureID, t.DueDate, tags, t.CostCenterID,
-		t.AssignedGroupID, t.RequiresRootCause, t.Origin, t.OriginLabel,
+		t.AssignedGroupID, t.RequiresRootCause, t.Origin, t.OriginLabel, t.ReporterName,
 	).Scan(&t.ID, &t.CreatedAt, &t.UpdatedAt)
 }
 
@@ -154,7 +160,8 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Ticket, error) {
 	var tags []byte
 	query := `SELECT t.id, t.title, COALESCE(t.description, ''), t.priority, t.status, t.assigned_to, t.responsible_to,
 		t.created_by, t.infrastructure_id, t.record_image_attachment_id, t.due_date, t.resolved_at, t.archived_at, t.created_at, t.updated_at, t.tags,
-		t.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), t.assigned_group_id::text, t.requires_root_cause
+		t.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), t.assigned_group_id::text, t.requires_root_cause,
+		COALESCE(t.reporter_name, '')
 		FROM tickets t
 		LEFT JOIN cost_centers cc ON t.cost_center_id = cc.id
 		WHERE t.id = $1`
@@ -163,6 +170,7 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Ticket, error) {
 		&t.AssignedTo, &t.ResponsibleTo, &t.CreatedBy, &t.InfrastructureID,
 		&t.RecordImageID, &t.DueDate, &t.ResolvedAt, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt, &tags,
 		&t.CostCenterID, &t.CostCenterNumber, &t.CostCenterName, &t.AssignedGroupID, &t.RequiresRootCause,
+		&t.ReporterName,
 	)
 	if err != nil {
 		return nil, err
@@ -174,7 +182,8 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Ticket, error) {
 func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error) {
 	query := `SELECT t.id, t.title, COALESCE(t.description, ''), t.priority, t.status, t.assigned_to, t.responsible_to,
 		t.created_by, t.infrastructure_id, t.due_date, t.archived_at, t.created_at, t.updated_at, t.tags,
-		t.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), t.assigned_group_id::text, t.requires_root_cause
+		t.cost_center_id, COALESCE(cc.number,''), COALESCE(cc.name,''), t.assigned_group_id::text, t.requires_root_cause,
+		COALESCE(t.reporter_name, '')
 		FROM tickets t
 		LEFT JOIN cost_centers cc ON t.cost_center_id = cc.id`
 	args := []interface{}{}
@@ -203,6 +212,7 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error)
 			&t.AssignedTo, &t.ResponsibleTo, &t.CreatedBy, &t.InfrastructureID, &t.DueDate, &t.ArchivedAt,
 			&t.CreatedAt, &t.UpdatedAt, &tags,
 			&t.CostCenterID, &t.CostCenterNumber, &t.CostCenterName, &t.AssignedGroupID, &t.RequiresRootCause,
+			&t.ReporterName,
 		)
 		if err != nil {
 			return nil, err
@@ -484,6 +494,7 @@ func (s *Service) newTicket(ctx context.Context, in *CreateInput, createdBy stri
 		RequiresRootCause: in.RequiresRootCause,
 		Origin:            o,
 		OriginLabel:       label,
+		ReporterName:      in.ReporterName,
 	}
 }
 

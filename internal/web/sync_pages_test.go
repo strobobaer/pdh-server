@@ -240,6 +240,31 @@ func TestSyncNewValidatesInput(t *testing.T) {
 	}
 }
 
+// Vorlage (Entwurf 3.8): „Störmeldung mit Anlage, Anlagenteil, Grund, Art und
+// Kommentaren“ setzt das Ziel auf Störmeldung – auch wenn im Formular Ticket
+// gewählt war. Eine unbekannte Vorlage wird abgelehnt.
+func TestSyncNewVorlageSetztStoermeldung(t *testing.T) {
+	h, connID := syncTestHandler(t, true)
+	w := syncDo(h.SyncNewWeb, "POST", "/sync/new-web", "", url.Values{
+		"name": {"zz-sync-vorlage"}, "connection_id": {connID},
+		"target_type": {"ticket"}, "template": {"sturmeldung"}}, false)
+	loc := syncLocation(t, w)
+	if !strings.HasPrefix(loc, "/sync/") || !strings.Contains(loc, "tab=source") {
+		t.Fatalf("nach dem Anlegen: %s", loc)
+	}
+	id := strings.SplitN(strings.TrimPrefix(loc, "/sync/"), "?", 2)[0]
+	t.Cleanup(func() { _, _ = h.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1`, id) })
+	if p := syncGet(t, h, id); p.TargetType != extsync.RefFault {
+		t.Fatalf("Ziel %q, erwartet Störmeldung", p.TargetType)
+	}
+	bad := syncLocation(t, syncDo(h.SyncNewWeb, "POST", "/sync/new-web", "", url.Values{
+		"name": {"zz-sync-vorlage-2"}, "connection_id": {connID},
+		"target_type": {"ticket"}, "template": {"gibtsnicht"}}, false))
+	if !strings.HasPrefix(bad, "/sync?") || !strings.Contains(bad, "err=") {
+		t.Errorf("unbekannte Vorlage: %s", bad)
+	}
+}
+
 func TestSyncSourceRejectsUnknownTable(t *testing.T) {
 	h, connID := syncTestHandler(t, true)
 	id := syncNewProfile(t, h, connID)
@@ -407,7 +432,7 @@ func TestSyncMapsLocksOutboundWithoutWrite(t *testing.T) {
 	maps, _ := h.syncStore().ListMaps(context.Background(), id)
 	tables := syncTestTables()
 	d := SyncProfileData{P: p, Tab: "maps", CanEdit: true, AllowWrite: false, TargetLabel: "Ticket",
-		Maps: syncMapsView(p, maps, tables[0], []extsync.TableInfo{*tables[0], *tables[1]}, false)}
+		Maps: syncMapsView(p, maps, tables[0], []extsync.TableInfo{*tables[0], *tables[1]}, nil, false)}
 	out := renderPage(t, loadTestTemplates(t), "sync_profile", d)
 	for _, want := range []string{
 		"Schreiben ist an der Verbindung nicht erlaubt",
@@ -496,7 +521,7 @@ func TestSyncMapsMarksMissingRequired(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	render := func(maps []extsync.FieldMap) string {
 		return renderPage(t, tmpl, "sync_profile", SyncProfileData{P: p, Tab: "maps", CanEdit: true, AllowWrite: true, TargetLabel: "Ticket",
-			Maps: syncMapsView(p, maps, tables[0], all, true)})
+			Maps: syncMapsView(p, maps, tables[0], all, nil, true)})
 	}
 	out := render([]extsync.FieldMap{{PDHField: "priority", ForeignColumn: "Prio", Direction: extsync.DirIn}})
 	if strings.Count(out, "Pflichtfeld ohne Zuordnung") != 1 || !strings.Contains(out, "sy-map sy-map-missing") {
@@ -571,13 +596,13 @@ func TestSyncTemplatesRender(t *testing.T) {
 						d.Source.Cols = syncColumnsView(dialect, table, p.KeyColumns, p.ChangeKind, p.ChangeColumn, p.CreatedColumn, false)
 					}
 				case "target":
-					d.Target = h.syncTargetView(req, p)
+					d.Target = h.syncTargetView(req, p, table)
 				case "maps":
 					var m []extsync.FieldMap
 					if p == full {
 						m = maps
 					}
-					d.Maps = syncMapsView(p, m, table, all, true)
+					d.Maps = syncMapsView(p, m, table, all, nil, true)
 				}
 				out := renderPage(t, tmpl, "sync_profile", d)
 				if !strings.Contains(out, p.Name) || !strings.Contains(out, `?tab=maps"`) {
@@ -610,7 +635,7 @@ func TestSyncTemplatesRender(t *testing.T) {
 			t.Errorf("Quelle (fest) ohne %q", want)
 		}
 	}
-	mp := SyncProfileData{P: full, Tab: "maps", CanEdit: true, AllowWrite: true, TargetLabel: "Störmeldung", Maps: syncMapsView(full, maps, tables[0], all, true)}
+	mp := SyncProfileData{P: full, Tab: "maps", CanEdit: true, AllowWrite: true, TargetLabel: "Störmeldung", Maps: syncMapsView(full, maps, tables[0], all, nil, true)}
 	out = renderPage(t, tmpl, "sync_profile", mp)
 	for _, want := range []string{
 		"Schweregrad",
@@ -628,7 +653,7 @@ func TestSyncTemplatesRender(t *testing.T) {
 	}
 	// Fremddatenbank nicht lesbar: Hinweis, Speichern gesperrt.
 	mp.ReadErr = "Datenbank nicht erreichbar: Zeitüberschreitung"
-	mp.Maps = syncMapsView(full, maps, nil, nil, true)
+	mp.Maps = syncMapsView(full, maps, nil, nil, nil, true)
 	out = renderPage(t, tmpl, "sync_profile", mp)
 	if !strings.Contains(out, "gerade nicht lesbar") || !strings.Contains(out, `type="submit" disabled`) || !strings.Contains(out, `<option value="Titel" selected>`) {
 		t.Error("Zuordnungen ohne Verbindung: Hinweis, gesperrtes Speichern oder gespeicherte Spalte fehlt")

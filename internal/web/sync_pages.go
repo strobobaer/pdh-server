@@ -381,11 +381,26 @@ type SyncColumnsView struct {
 	ReadOnly bool
 }
 
+// syncLookupRow ist eine Zeile der Karte „Nachschlagen“ im Schritt Quelle.
+type syncLookupRow struct {
+	Label, Column, Table, Key, Text string
+	// Tables: alle Tabellen der Fremddatenbank (Auswahl).
+	Tables []string
+	// Columns: Spalten der Quelle (Auswahl für die Nummernspalte).
+	Columns []string
+	// KeyColumns/TextColumns: Spalten der gewählten Nachschlagetabelle
+	// (Vorschläge für Nummern- und Textspalte).
+	KeyColumns, TextColumns []string
+}
+
 type SyncSourceView struct {
 	Tables    []string
 	Table     string
 	Cols      *SyncColumnsView
 	TimeZones []syncOption
+	// Lookups: Nachschlagetabellen (Entwurf 3.1), gespeicherte und leere Zeilen.
+	Lookups []syncLookupRow
+	Columns []string
 }
 
 type syncDefaultRow struct {
@@ -400,6 +415,13 @@ type SyncTargetView struct {
 	AllowGlobal bool
 	Department  string
 	Defaults    []syncDefaultRow
+	// Ziel je Zeile (Entwurf 3.2): RowMode ist "ticket", "fault" oder "column"
+	// (Spalte entscheidet). RowColumn/RowFaultValue gelten nur bei "column".
+	RowMode       string
+	RowColumn     string
+	RowFaultValue string
+	// Columns: Spalten der Quelle für die Ja/Nein-Spalte.
+	Columns []string
 }
 
 type syncPair struct{ Foreign, PDH string }
@@ -418,7 +440,9 @@ type syncMapRow struct {
 }
 
 type SyncMapsView struct {
-	Columns     []string
+	// Columns: Spalten der Quelle, die zugeordnet werden können – echte Spalten
+	// und die aufgelösten Texte der Nachschlagetabellen (Value = Feldwert).
+	Columns     []syncOption
 	Rows        []syncMapRow
 	Dirs        []syncOption
 	Tables      []string
@@ -426,6 +450,8 @@ type SyncMapsView struct {
 	HasComments bool
 	CommentsOff string // Grund, warum Kommentare nicht möglich sind
 	Missing     int
+	// Kinds: Zuordnungslisten (Anlage, Anlagenteil, Kategorie, Stillstandsgrund).
+	Kinds []syncMapKindView
 }
 
 type SyncProfileData struct {
@@ -603,13 +629,17 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	var table *extsync.TableInfo
 	var tables []extsync.TableInfo
 	var dialect extsync.Dialect
-	if d.CanEdit && (d.Tab == "source" || d.Tab == "maps") {
-		rd, dl, cfg, closeFn, err := h.syncOpenReader(ctx, p.ConnectionID)
+	var rd syncReader
+	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps") {
+		var cfg map[string]string
+		var closeFn func()
+		var err error
+		rd, dialect, cfg, closeFn, err = h.syncOpenReader(ctx, p.ConnectionID)
 		d.AllowWrite = cfg["allow_write"] == "true"
 		if err != nil {
+			rd = nil
 			d.ReadErr = err.Error()
 		} else {
-			dialect = dl
 			if tables, err = rd.Tables(ctx); err != nil {
 				d.ReadErr = "Tabellen nicht lesbar: " + err.Error()
 			}
@@ -619,9 +649,15 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 				}
 			}
 		}
-		closeFn()
+		// Der Leser bleibt bis nach dem Aufbau der Ansicht offen: die Karte
+		// „Nachschlagen“ braucht Spalten der Nachschlagetabellen.
+		defer closeFn()
 	} else {
 		d.AllowWrite = syncAllowWrite(h.syncConnConfig(ctx, p.ConnectionID))
+	}
+	lookups, lerr := h.syncStore().Lookups(ctx, p.ID)
+	if lerr != nil {
+		componentLog("abgleich").Error().Err(lerr).Str("profil", p.ID).Msg("nachschlagetabellen laden")
 	}
 
 	switch d.Tab {
@@ -633,12 +669,17 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		if table != nil {
 			sv.Cols = syncColumnsView(dialect, table, p.KeyColumns, p.ChangeKind, p.ChangeColumn, p.CreatedColumn, false)
 			sv.Cols.ReadOnly = d.Locked
+			for _, c := range table.Columns {
+				sv.Columns = append(sv.Columns, c.Name)
+			}
 		}
+		sv.Lookups = syncLookupsView(ctx, rd, table, tables, lookups, p.Template)
 		d.Source = sv
 	case "target":
-		d.Target = h.syncTargetView(r, p)
+		d.Target = h.syncTargetView(r, p, table)
 	case "maps":
-		d.Maps = syncMapsView(p, maps, table, tables, d.AllowWrite)
+		d.Maps = syncMapsView(p, maps, table, tables, lookups, d.AllowWrite)
+		d.Maps.Kinds = h.syncMapKinds(ctx, r, p)
 	case "test":
 		d.Test = h.syncTestView(ctx, p, maps, d.AllowWrite, d.CanEdit)
 	case "ops":
@@ -652,16 +693,26 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	return d
 }
 
-func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile) *SyncTargetView {
+func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile, table *extsync.TableInfo) *SyncTargetView {
 	tv := &SyncTargetView{Types: []syncOption{
 		{Value: extsync.RefTicket, Label: syncTargetLabels[extsync.RefTicket]},
 		{Value: extsync.RefFault, Label: syncTargetLabels[extsync.RefFault]},
+		{Value: "column", Label: "je nach Spalte (Ticket oder Störmeldung)"},
 	}}
+	tv.RowMode, tv.RowColumn, tv.RowFaultValue = p.TargetType, p.RowTargetColumn, p.RowTargetFaultValue
+	if p.RowTargetColumn != "" {
+		tv.RowMode = "column"
+	}
+	if table != nil {
+		for _, c := range table.Columns {
+			tv.Columns = append(tv.Columns, c.Name)
+		}
+	}
 	tv.Departments, tv.AllowGlobal = h.syncDeptOptions(r, permSyncEdit)
 	if p.DepartmentID != nil {
 		tv.Department = *p.DepartmentID
 	}
-	for _, f := range extsync.Fields(p.TargetType) {
+	for _, f := range extsync.CheckFields(p) {
 		if f.Kind == "time" || f.Key == "resolution" || f.Key == "root_cause" {
 			continue // Vorgaben nur für Titel, Beschreibung, Stufe und Status
 		}
@@ -677,18 +728,28 @@ func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile) *SyncTarge
 // syncPairSlots: so viele leere Zeilen für neue Übersetzungen zeigt das Formular.
 const syncPairSlots = 3
 
-func syncMapsView(p *extsync.Profile, maps []extsync.FieldMap, table *extsync.TableInfo, tables []extsync.TableInfo, allowWrite bool) *SyncMapsView {
+func syncMapsView(p *extsync.Profile, maps []extsync.FieldMap, table *extsync.TableInfo, tables []extsync.TableInfo, lookups []extsync.Lookup, allowWrite bool) *SyncMapsView {
 	mv := &SyncMapsView{Dirs: syncDirOptions}
 	if table != nil {
 		for _, c := range table.Columns {
-			mv.Columns = append(mv.Columns, c.Name)
+			mv.Columns = append(mv.Columns, syncOption{Value: c.Name, Label: c.Name})
+		}
+		// Virtuelle Spalten der Nachschlagetabellen: sie stehen wie eine Spalte
+		// der Quelle zur Verfügung und werden über ihren Anzeigenamen angeboten.
+		for _, l := range lookups {
+			mv.Columns = append(mv.Columns, syncOption{
+				Value: l.FieldKey(), Label: "aufgelöst: " + l.DisplayName()})
 		}
 	} else {
 		// Aufbau nicht gelesen (nur Ansicht oder Datenbank nicht erreichbar): die
 		// gespeicherten Spalten anzeigen.
 		for _, m := range maps {
 			if m.ForeignColumn != "" {
-				mv.Columns = append(mv.Columns, m.ForeignColumn)
+				l := m.ForeignColumn
+				if strings.HasPrefix(l, extsync.LookupFieldPrefix) {
+					l = "aufgelöst: " + strings.TrimPrefix(l, extsync.LookupFieldPrefix)
+				}
+				mv.Columns = append(mv.Columns, syncOption{Value: m.ForeignColumn, Label: l})
 			}
 		}
 	}
@@ -707,7 +768,7 @@ func syncMapsView(p *extsync.Profile, maps []extsync.FieldMap, table *extsync.Ta
 		missing[f.Key] = true
 	}
 	mv.Missing = len(missing)
-	for _, f := range extsync.Fields(p.TargetType) {
+	for _, f := range extsync.CheckFields(p) {
 		m := byField[f.Key]
 		row := syncMapRow{Key: f.Key, Label: f.Label, Required: f.Required, Missing: missing[f.Key],
 			Column: m.ForeignColumn, Direction: m.Direction}
@@ -734,7 +795,7 @@ func syncMapsView(p *extsync.Profile, maps []extsync.FieldMap, table *extsync.Ta
 		row.OutLocked = extsync.OutLockReason(table, p, m.ForeignColumn, allowWrite)
 		row.ColumnExists = m.ForeignColumn == ""
 		for _, c := range mv.Columns {
-			if c == m.ForeignColumn {
+			if c.Value == m.ForeignColumn {
 				row.ColumnExists = true
 			}
 		}

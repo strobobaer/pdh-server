@@ -811,3 +811,88 @@ func (d *mssqlDialect) InsertChild(source, child *TableInfo, values map[string]a
 		Args: args,
 	}, nil
 }
+
+// SelectLookup liest die Texte zu einer Liste von Nummern aus einer
+// Nachschlagetabelle (Entwurf 3.1): EINE Abfrage für alle Nummern eines Stapels,
+// nie eine je Zeile. Beide Seiten werden als Text verglichen (links
+// umgewandelt), damit auch eine Textspalte als Nummernquelle dient und eine nicht
+// ganzzahlige Nummer den Lauf nicht mit einem Umwandlungsfehler beendet. Die
+// Nachschlagetabellen sind klein (bis 20 000 Zeilen), der fehlende Index-Zugriff
+// fällt nicht ins Gewicht. Ergebnis: zwei Spalten k (Nummer als Text) und v (Text).
+func (d *mssqlDialect) SelectLookup(t *TableInfo, keyCol, textCol string, keys []string) (Stmt, error) {
+	if err := checkTable(t); err != nil {
+		return Stmt{}, err
+	}
+	if _, err := requireColumns(t, []string{keyCol, textCol}, "Nachschlagen"); err != nil {
+		return Stmt{}, err
+	}
+	if len(keys) == 0 {
+		return Stmt{}, errors.New("Nachschlagen: keine Nummern")
+	}
+	keyExpr := "CAST(" + d.Quote(keyCol) + " AS nvarchar(4000))"
+	parts := make([]string, 0, len(keys))
+	args := make([]any, 0, len(keys))
+	for _, k := range keys {
+		args = append(args, k)
+		parts = append(parts, keyExpr+"=CAST(@p"+strconv.Itoa(len(args))+" AS nvarchar(4000))")
+	}
+	list := keyExpr + " AS " + d.Quote(lookupKeyAlias) + ", CAST(" + d.Quote(textCol) + " AS nvarchar(4000)) AS " + d.Quote(lookupTextAlias)
+	return Stmt{SQL: "SELECT " + list + " FROM " + d.qualified(t) + " WHERE " + strings.Join(parts, " OR "), Args: args}, nil
+}
+
+// SelectComments liest die Kommentare einer Seite (Entwurf 3.7): EINE Abfrage
+// für alle Nummern der Seite, nie eine je Zeile. Der Vergleich läuft wie beim
+// Nachschlagen über Text, damit eine Zahlenspalte mit Textschlüssel genauso
+// funktioniert wie eine GUID. Geliefert werden der Fremdschlüssel, der Text und
+// – soweit die Kommentartabelle sie nennt – Verfasser und Zeit, dazu die
+// Spalten des ersten eindeutigen Schlüssels (daraus bildet der Aufrufer den
+// Schlüssel für „jeder Kommentar genau einmal“).
+func (d *mssqlDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string) (Stmt, error) {
+	if err := checkTable(child); err != nil {
+		return Stmt{}, err
+	}
+	if ct == nil {
+		return Stmt{}, errors.New("Kommentare: Kommentartabelle fehlt")
+	}
+	want := []string{ct.FKColumn, ct.TextColumn}
+	if ct.AuthorColumn != "" {
+		want = append(want, ct.AuthorColumn)
+	}
+	if ct.TimeColumn != "" {
+		want = append(want, ct.TimeColumn)
+	}
+	if _, err := requireColumns(child, want, "Kommentare"); err != nil {
+		return Stmt{}, err
+	}
+	if len(keys) == 0 {
+		return Stmt{}, errors.New("Kommentare: keine Nummern")
+	}
+	cols := append([]string{}, want...)
+	if len(child.UniqueKeys) > 0 {
+		for _, k := range child.UniqueKeys[0] {
+			if !containsStr(cols, k) {
+				cols = append(cols, k)
+			}
+		}
+	}
+	quoted := make([]string, 0, len(cols))
+	for _, c := range cols {
+		if _, ok := findColumn(child, c); !ok {
+			return Stmt{}, fmt.Errorf("Kommentare: Spalte %q gibt es nicht", c)
+		}
+		quoted = append(quoted, d.Quote(c))
+	}
+	fkExpr := "CAST(" + d.Quote(ct.FKColumn) + " AS nvarchar(4000))"
+	parts := make([]string, 0, len(keys))
+	args := make([]any, 0, len(keys))
+	for _, k := range keys {
+		args = append(args, k)
+		parts = append(parts, fkExpr+"=CAST(@p"+strconv.Itoa(len(args))+" AS nvarchar(4000))")
+	}
+	sql := "SELECT " + strings.Join(quoted, ", ") + " FROM " + d.qualified(child) +
+		" WHERE " + strings.Join(parts, " OR ")
+	if ct.TimeColumn != "" {
+		sql += " ORDER BY " + d.Quote(ct.TimeColumn)
+	}
+	return Stmt{SQL: sql, Args: args}, nil
+}

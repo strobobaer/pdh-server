@@ -110,6 +110,41 @@
     <div id="sy-sample"></div>
   </div>
 
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-title"><span><i class="ti ti-list-search"></i> Nachschlagen</span></div>
+    <div class="sy-note" style="margin-bottom:10px">Steht in der Meldung nur eine Nummer (z. B. die Anlage), holt das PDH den Text aus einer Nachschlagetabelle – einmal je Seite, nicht je Zeile. Der Text steht danach in den Zuordnungen als eigene Spalte zur Verfügung.</div>
+    <div class="sy-note" style="margin-bottom:10px"><i class="ti ti-info-circle"></i> <b>Vorlage „Störmeldung mit Anlage, Anlagenteil, Grund, Art und Kommentaren“:</b> Bei einem so angelegten Profil stehen die vier Zeilen <b>Anlage</b>, <b>Anlagenteil</b>, <b>Grund</b> und <b>Art</b> schon da – wähle je Zeile nur noch die Spalte der Meldung, die Tabelle und ihre Nummern- und Textspalte. Zeilen, in denen du nichts wählst, werden beim Speichern übergangen. Die Kommentartabelle trägst du im Schritt <b>Zuordnungen</b> ein.</div>
+    {{if .ReadErr}}<div class="sy-warn" role="alert"><i class="ti ti-plug-connected-x"></i> Ohne Verbindung lässt sich das Nachschlagen nicht ändern.</div>
+    {{else if not $p.SourceTable}}<div class="rec-sub">Wähle zuerst oben eine Tabelle.</div>
+    {{else}}
+    <div class="sy-wrap">
+      <table class="sy-tbl">
+        <thead><tr><th>Bezeichnung</th><th>Spalte der Meldung</th><th>Tabelle</th><th>Nummernspalte</th><th>Textspalte</th></tr></thead>
+        <tbody>
+        {{range $i, $r := .Source.Lookups}}
+          <tr>
+            <td><input class="form-input" name="lk_label" value="{{$r.Label}}" placeholder="z. B. Anlage" aria-label="Bezeichnung"></td>
+            <td><select class="form-input" name="lk_column" aria-label="Spalte der Meldung">
+              <option value="">– keine –</option>
+              {{range $r.Columns}}<option value="{{.}}" {{if eq . $r.Column}}selected{{end}}>{{.}}</option>{{end}}
+            </select></td>
+            <td><select class="form-input" name="lk_table" aria-label="Nachschlagetabelle">
+              <option value="">– keine –</option>
+              {{range $r.Tables}}<option value="{{.}}" {{if eq . $r.Table}}selected{{end}}>{{.}}</option>{{end}}
+            </select></td>
+            <td><input class="form-input" name="lk_key" value="{{$r.Key}}" list="sy-lk-key-{{$i}}" placeholder="Nummer" aria-label="Nummernspalte">
+              <datalist id="sy-lk-key-{{$i}}">{{range $r.KeyColumns}}<option value="{{.}}">{{end}}</datalist></td>
+            <td><input class="form-input" name="lk_text" value="{{$r.Text}}" list="sy-lk-text-{{$i}}" placeholder="Text" aria-label="Textspalte">
+              <datalist id="sy-lk-text-{{$i}}">{{range $r.TextColumns}}<option value="{{.}}">{{end}}</datalist></td>
+          </tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="sy-note">Nummern- und Textspalte gehören zur gewählten Nachschlagetabelle; nach dem Speichern schlägt das Formular ihre Spalten vor.</div>
+    {{end}}
+  </div>
+
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="btn btn-primary" type="submit" {{if .ReadErr}}disabled{{end}}><i class="ti ti-device-floppy"></i> Quelle speichern</button>
     <span class="sy-note">Eine geänderte Quelle setzt das Profil auf „Entwurf“; es muss danach neu getestet werden.</span>

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -33,6 +34,16 @@ const (
 	RefTicket = "ticket"
 	RefFault  = "fault"
 )
+
+// TemplateFault ist die Vorlage „Störmeldung mit Anlage, Anlagenteil, Grund,
+// Art und Kommentaren“ (Entwurf 3.8). Sie wird beim Anlegen eines Profils
+// gewählt und bestimmt, welche Nachschlagetabellen der Schritt Quelle
+// vorbereitet anbietet.
+const TemplateFault = "sturmeldung"
+
+// TemplateLookupLabels: die Nachschlagetabellen, die die Vorlage TemplateFault
+// vorbereitet – in dieser Reihenfolge, mit ihrer Bezeichnung.
+var TemplateLookupLabels = []string{"Anlage", "Anlagenteil", "Grund", "Art"}
 
 // Standardwerte eines neuen Profils.
 const (
@@ -70,11 +81,21 @@ type Profile struct {
 	ID, Name, ConnectionID string
 	DepartmentID           *string
 	TargetType             string
-	SourceSchema           string
-	SourceTable            string
-	KeyColumns             []string
-	ChangeColumn           string
-	ChangeKind             string // none | timestamp | rowversion
+	// RowTargetColumn: Ja/Nein-Spalte der Quelle, die JE ZEILE entscheidet, ob eine
+	// Störung (Wert gleich RowTargetFaultValue) oder ein Ticket entsteht (Entwurf
+	// 3.2). Leer = TargetType gilt für alle Zeilen. Ist sie gesetzt, gilt TargetType
+	// weiter als Grundziel (Vorgabe für Vorgaben und Pflichtfelder), erzeugt aber
+	// nur dann Datensätze, wenn die Spalte fehlt oder leer ist.
+	RowTargetColumn, RowTargetFaultValue string
+	// Template: die beim Anlegen gewählte Vorlage (Entwurf 3.8), z. B.
+	// TemplateFault. Sie bestimmt, welche Nachschlagetabellen der Schritt
+	// Quelle vorbereitet anbietet. Leer = ohne Vorlage angelegt.
+	Template     string
+	SourceSchema string
+	SourceTable  string
+	KeyColumns   []string
+	ChangeColumn string
+	ChangeKind   string // none | timestamp | rowversion
 	// CreatedColumn: Anlagedatum-Spalte der Fremdtabelle (Datum oder Zeit, leer =
 	// keine). Neue Zeilen mit Anlagedatum vor NotifyFrom sind rückwirkend (Spec
 	// 4.10, R24). Kein zugeordnetes Feld, nie Teil von seen_values.
@@ -109,6 +130,39 @@ type Profile struct {
 // CommentTable beschreibt die Kommentartabelle im Fremdsystem.
 type CommentTable struct {
 	Schema, Table, FKColumn, TextColumn, AuthorColumn, TimeColumn string
+}
+
+// MaxLookups: so viele Nachschlagetabellen darf ein Profil haben (Entwurf 3.1).
+const MaxLookups = 8
+
+// LookupFieldPrefix leitet die virtuelle Spalte einer Nachschlagetabelle ein.
+// FieldMap.ForeignColumn trägt "<Präfix><Fremdspalte der Quelle>"; gelesen wird
+// je Seite einmal aus der Nachschlagetabelle, nicht je Zeile.
+const LookupFieldPrefix = "nachschlag:"
+
+// Lookup löst die Werte einer Zahlenspalte der Quelle über eine Nachschlagetabelle
+// in Text auf: Zahl in KeyColumn → Text aus TextColumn (Entwurf 3.1).
+type Lookup struct {
+	ID, ProfileID string
+	Position      int
+	// Label ist der Anzeigename (z. B. „Anlage“); leer = Tabellenname.
+	Label string
+	// ForeignColumn ist die Spalte der QUELLE mit der Nummer.
+	ForeignColumn string
+	// Schema/Table/KeyColumn/TextColumn benennen die Nachschlagetabelle.
+	Schema, Table, KeyColumn, TextColumn string
+}
+
+// FieldKey ist der Wert, der in FieldMap.ForeignColumn steht (virtuelle Spalte).
+func (l Lookup) FieldKey() string { return LookupFieldPrefix + l.ForeignColumn }
+
+// DisplayName ist der Name der virtuellen Spalte in der Oberfläche: „Anlage.Name“.
+func (l Lookup) DisplayName() string {
+	label := strings.TrimSpace(l.Label)
+	if label == "" {
+		label = l.Table
+	}
+	return label + "." + l.TextColumn
 }
 
 // FieldMap ordnet eine Fremdspalte einem PDH-Feld zu.
@@ -180,8 +234,12 @@ type PDHField struct {
 	Key, Label string
 	Required   bool
 	MaxLen     int    // 0 = unbegrenzt
-	Kind       string // text | enum | time
+	Kind       string // text | enum | time | ref
 	Values     []string
+	// RefKind nennt bei Kind „ref“ die Zuordnungsliste, über die die Nummer des
+	// Fremdsystems in eine PDH-Kennung übersetzt wird (KindAsset, KindAssetPart,
+	// KindCategory, KindDowntimeReason).
+	RefKind string
 }
 
 var (
@@ -206,7 +264,7 @@ func Fields(targetType string) []PDHField {
 	default:
 		return nil
 	}
-	return []PDHField{
+	return appendFaultOnly([]PDHField{
 		{Key: "title", Label: "Titel", Required: true, MaxLen: 255, Kind: "text"},
 		{Key: "description", Label: "Beschreibung", Kind: "text"},
 		level,
@@ -214,7 +272,49 @@ func Fields(targetType string) []PDHField {
 		{Key: "due_date", Label: "Fällig am", Kind: "time"},
 		{Key: "resolution", Label: "Lösung", Kind: "text"},
 		{Key: "root_cause", Label: "Ursache", Kind: "text"},
+		{Key: "reporter_name", Label: "Gemeldet von", MaxLen: 255, Kind: "text"},
+		{Key: "infrastructure_id", Label: "Anlage", Kind: "ref", RefKind: KindAsset},
+		{Key: "asset_part_id", Label: "Anlagenteil", Kind: "ref", RefKind: KindAssetPart},
+		{Key: "category_id", Label: "Kategorie", Kind: "ref", RefKind: KindCategory},
+	}, targetType)
+}
+
+// appendFaultOnly ergänzt Felder, die es nur an der Störung gibt: den
+// Stillstandsgrund (Katalog downtime_reasons). Am Ticket bleibt der Grund ein
+// Text in der Beschreibung (Entwurf 3.5).
+func appendFaultOnly(fields []PDHField, targetType string) []PDHField {
+	if targetType != RefFault {
+		return fields
 	}
+	return append(fields, PDHField{Key: "downtime_reason_id", Label: "Stillstandsgrund",
+		Kind: "ref", RefKind: KindDowntimeReason})
+}
+
+// CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne „Ziel je
+// Zeile“ die des Profilziels, mit Spalte die Vereinigung beider Zielarten (eine
+// Zeile kann Ticket oder Störung werden, also darf beides zugeordnet sein).
+func CheckFields(p *Profile) []PDHField {
+	if p == nil {
+		return nil
+	}
+	out := Fields(p.TargetType)
+	if strings.TrimSpace(p.RowTargetColumn) == "" {
+		return out
+	}
+	seen := fieldIndex(out)
+	for _, f := range Fields(RefTicket) {
+		if _, ok := seen[f.Key]; !ok {
+			out = append(out, f)
+			seen[f.Key] = f
+		}
+	}
+	for _, f := range Fields(RefFault) {
+		if _, ok := seen[f.Key]; !ok {
+			out = append(out, f)
+			seen[f.Key] = f
+		}
+	}
+	return out
 }
 
 // EncodeKey bildet die Schlüsselwerte einer Fremdzeile eindeutig als JSON-Feld ab,

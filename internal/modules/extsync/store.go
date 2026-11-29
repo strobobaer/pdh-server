@@ -61,17 +61,21 @@ func notFound(err error, what string) error {
 // ── Profile ──────────────────────────────────────────────────────────────
 
 const profileCols = `id::text, name, connection_id::text, department_id::text, target_type,
+	row_target_column, row_target_fault_value,
 	source_schema, source_table, key_columns, COALESCE(change_column, ''), change_kind, created_column,
 	filter_sql, window_days, defaults, comment_table, interval_minutes, max_new,
-	state, state_note, test_dry_at, test_write_at, next_run_at, cursor, fail_count, notify_from, time_zone`
+	state, state_note, test_dry_at, test_write_at, next_run_at, cursor, fail_count, notify_from, time_zone,
+	template`
 
 func scanProfile(row pgx.Row) (*Profile, error) {
 	var p Profile
 	var defaults, comment []byte
 	if err := row.Scan(&p.ID, &p.Name, &p.ConnectionID, &p.DepartmentID, &p.TargetType,
+		&p.RowTargetColumn, &p.RowTargetFaultValue,
 		&p.SourceSchema, &p.SourceTable, &p.KeyColumns, &p.ChangeColumn, &p.ChangeKind, &p.CreatedColumn,
 		&p.FilterSQL, &p.WindowDays, &defaults, &comment, &p.IntervalMinutes, &p.MaxNew,
-		&p.State, &p.StateNote, &p.TestDryAt, &p.TestWriteAt, &p.NextRunAt, &p.Cursor, &p.FailCount, &p.NotifyFrom, &p.TimeZone); err != nil {
+		&p.State, &p.StateNote, &p.TestDryAt, &p.TestWriteAt, &p.NextRunAt, &p.Cursor, &p.FailCount, &p.NotifyFrom, &p.TimeZone,
+		&p.Template); err != nil {
 		return nil, err
 	}
 	var err error
@@ -173,12 +177,14 @@ func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) erro
 		err := s.db.QueryRow(ctx, `INSERT INTO sync_profiles
 			(name, connection_id, department_id, target_type, source_schema, source_table, key_columns,
 			 change_column, change_kind, filter_sql, window_days, defaults, comment_table,
-			 interval_minutes, max_new, created_by, created_column, time_zone)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16,$17,$18)
+			 interval_minutes, max_new, created_by, created_column, time_zone,
+			 row_target_column, row_target_fault_value, template)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21)
 			RETURNING id::text`,
 			p.Name, p.ConnectionID, p.DepartmentID, p.TargetType, p.SourceSchema, p.SourceTable, keys,
 			nilIfEmpty(p.ChangeColumn), p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
-			p.IntervalMinutes, p.MaxNew, nilIfEmpty(userID), p.CreatedColumn, p.TimeZone).Scan(&p.ID)
+			p.IntervalMinutes, p.MaxNew, nilIfEmpty(userID), p.CreatedColumn, p.TimeZone,
+			p.RowTargetColumn, p.RowTargetFaultValue, p.Template).Scan(&p.ID)
 		if err != nil {
 			return fmt.Errorf("abgleich: profil anlegen: %w", err)
 		}
@@ -188,10 +194,11 @@ func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) erro
 	// Rechte Seite eines UPDATE sieht immer die alten Werte: der Vergleich
 	// "alt IS DISTINCT FROM neu" erkennt Änderungen an Quelle/Ziel.
 	const changed = `(connection_id, department_id, target_type, source_schema, source_table, key_columns,
-			COALESCE(change_column, ''), change_kind, filter_sql, window_days, defaults, comment_table, created_column, time_zone)
+			COALESCE(change_column, ''), change_kind, filter_sql, window_days, defaults, comment_table, created_column, time_zone,
+			row_target_column, row_target_fault_value, template)
 		IS DISTINCT FROM
 		($2::uuid, $3::uuid, $4::text, $5::text, $6::text, $7::text[], $8::text, $9::text, $10::text, $11::int,
-			$12::jsonb, $13::jsonb, $17::text, $18::text)`
+			$12::jsonb, $13::jsonb, $17::text, $18::text, $19::text, $20::text, $21::text)`
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
@@ -227,11 +234,13 @@ func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) erro
 			source_table = $6, key_columns = $7, change_column = NULLIF($8, ''), change_kind = $9,
 			filter_sql = $10, window_days = $11, defaults = $12::jsonb, comment_table = $13::jsonb,
 			name = $14, interval_minutes = $15, max_new = $16, created_column = $17, time_zone = $18,
+			row_target_column = $19, row_target_fault_value = $20, template = $21,
 			updated_at = now()
 		WHERE id = $1`,
 		p.ID, p.ConnectionID, p.DepartmentID, p.TargetType, p.SourceSchema, p.SourceTable, keys,
 		p.ChangeColumn, p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
-		p.Name, p.IntervalMinutes, p.MaxNew, p.CreatedColumn, p.TimeZone)
+		p.Name, p.IntervalMinutes, p.MaxNew, p.CreatedColumn, p.TimeZone,
+		p.RowTargetColumn, p.RowTargetFaultValue, p.Template)
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}

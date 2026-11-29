@@ -10,6 +10,37 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.74] – 2026-11-29
+
+### Neu
+
+- **Abgleich: Kommentare einlesen.** Hat ein Profil eine Kommentartabelle, übernimmt der Abgleich die Kommentare ins PDH – mit Verfasser und Zeit aus dem Fremdsystem. Jeder Kommentar kommt genau einmal herein: der Schlüssel ist der Zeilenschlüssel der Kommentartabelle, sonst ein Prüfwert aus Text, Verfasser und Zeit. Gelesen wird einmal je Seite für alle Nummern der Seite, nicht je Zeile; ein Fehler dabei hält den Lauf nicht an, sondern steht als Hinweis im Lauf.
+- **Kommentare an der Störmeldung.** Die Störmeldung hat jetzt denselben Kommentar-Reiter wie das Ticket (Lesen, Schreiben, Sortieren). Bisher gab es Kommentare nur am Ticket, an der Störmeldung war der einzige Ort die Anlagen-Historie.
+- **Abgleich: Vorlage beim Anlegen.** Beim neuen Profil lässt sich die Vorlage „Störmeldung mit Anlage, Anlagenteil, Grund, Art und Kommentaren“ wählen. Sie setzt das Ziel auf Störmeldung und stellt im Schritt Quelle die vier üblichen Nachschlagetabellen als Zeilen bereit – gewählt werden nur noch Tabelle und Spalten. Zeilen ohne Tabelle werden beim Speichern übergangen, es entstehen also keine leeren Einträge.
+- Kommentare, die im PDH geschrieben und ins Fremdsystem übertragen wurden, kommen nicht als fremde Kommentare zurück: der eigene Verfasser („PDH“) wird übergangen, und ein eingelesener Kommentar geht nicht wieder hinaus.
+
+### Geändert
+
+- Datenbank (Migration 230 bis 232, nur hinzufügend): Tabellen `sync_comment_imports` und `fault_comments` samt Auslöser für die Warteliste des Abgleichs, Spalte `sync_profiles.template` für die Vorlage. Kein neues Recht.
+- Der Lauf nennt am Ende, wie viele Kommentare er übernommen hat.
+
+## [0.82.73] – 2026-11-27
+
+### Neu
+
+- **Abgleich: Nachschlagen.** Steht in einer Meldung nur eine Nummer (z. B. die Anlage), holt das PDH den Text aus einer Nachschlagetabelle – einmal je Seite, nicht je Zeile. Bis zu acht Tabellen je Profil; der aufgelöste Text steht in den Zuordnungen als eigene Spalte („aufgelöst: Anlage.Bezeichnung“) für Titel, Beschreibung und weitere Felder bereit. Fehlt eine Nummer, bleibt der Text leer und der Lauf nennt sie einmal als Hinweis.
+- **Abgleich: Ziel je Zeile.** Eine Ja/Nein-Spalte der Quelle entscheidet, ob aus einer Meldung ein Ticket oder eine Störmeldung wird. Verglichen wird ohne Groß/Klein; `true`, `1`, `ja` und `wahr` bedeuten dasselbe. Beide Feldsätze dürfen zugeordnet werden – je Zeile gilt der passende.
+- **Abgleich: Gemeldet von.** Gibt das Fremdsystem einen Meldenden mit, sucht das PDH nach genau einer passenden aktiven Person (Benutzername, Vor- und Nachname, E-Mail). Passt genau eine, wird sie Ersteller und bekommt die Benachrichtigung; sonst steht der Text als externer Meldender am Datensatz und in der Detailansicht unter „Gemeldet von“.
+- **Abgleich: Zuordnungslisten.** Für Anlage, Anlagenteil, Kategorie und Stillstandsgrund wird die Nummer des Fremdsystems einmal je Profil einem PDH-Eintrag zugeordnet; ein Lauf liest die Listen einmal, nicht je Zeile. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage. Nicht zugeordnete Nummern stehen als „nicht zugeordnet“ in der Liste – die Meldung kommt ohne Anlage, Kategorie bzw. Grund herein und der Lauf nennt die Nummer einmal als Hinweis.
+- **Abgleich: Vorschlag nach dem Namen.** Liefert das Fremdsystem zu einer Nummer einen Namen (eigene Spalte oder Nachschlagetabelle), schlägt das PDH den passenden PDH-Eintrag vor – der Name muss ganz oder als letzter Pfadabschnitt passen, Groß- und Kleinschreibung sowie Leerzeichen zählen nicht. Bei mehreren gleichnamigen Einträgen wird nichts vorgeschlagen. Der Vorschlag ist in der Liste vorausgewählt und als Vorschlag gekennzeichnet; gespeichert wird er erst mit „Zuordnungen speichern“.
+- **Abgleich: Kategorie gleich anlegen.** Fehlt zu einer Nummer die Kategorie, lässt sie sich in der Zuordnungsliste neu anlegen (Name bis 60 Zeichen, Recht „Kategorien verwalten“). Gibt es den Namen schon, wird die vorhandene Kategorie verwendet.
+- **Abgleich: Anlagen nur nach Recht.** Als Ziel einer Zuordnung stehen nur Anlagen zur Wahl, die die Person bearbeiten darf (`infrastructure.edit` in der Abteilung der Anlage).
+- **Handbuch:** Kapitel „Abgleich mit Fremdsystemen“ um Nachschlagen, Ziel je Zeile, den Meldenden und den Abschnitt „Mehrere Tabellen nutzen“ ergänzt.
+
+### Geändert
+
+- Datenbank (Migration 228 und 229, nur hinzufügend): Tabellen `sync_lookups` und `sync_map_entries`, Spalten `sync_profiles.row_target_column`, `sync_profiles.row_target_fault_value`, `tickets.reporter_name`, `faults.reporter_name`.
+
 ## [0.82.72] – 2026-11-26
 
 ### Neu

@@ -63,6 +63,12 @@
           <option value="ticket">Ticket</option>
           <option value="fault">Störmeldung</option>
         </select></div>
+      <div class="form-group"><label class="form-label" for="sy-new-template">Vorlage</label>
+        <select id="sy-new-template" name="template" class="form-input">
+          <option value="">Ohne Vorlage</option>
+          <option value="sturmeldung">Störmeldung mit Anlage, Anlagenteil, Grund, Art und Kommentaren</option>
+        </select>
+        <div class="sy-note">Die Vorlage setzt das Ziel auf <b>Störmeldung</b> und stellt die vier üblichen Nachschlagetabellen bereit; Tabellen und Spalten wählst du danach im Schritt <b>Quelle</b>.</div></div>
       <div class="form-group"><label class="form-label" for="sy-new-dept">Abteilung</label>
         <select id="sy-new-dept" name="department_id" class="form-input">
           {{if .AllowGlobal}}<option value="">– alle Abteilungen –</option>{{end}}

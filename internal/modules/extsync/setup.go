@@ -101,6 +101,30 @@ func TimeColumns(d Dialect, t *TableInfo) []string {
 	return out
 }
 
+// CheckRowTarget prüft die Einstellung „Ziel je Zeile“ gegen die Quelltabelle
+// (Entwurf 3.2): Ohne Spalte ist alles wie bisher; mit Spalte muss sie eine
+// Ja/Nein-Spalte der Quelle sein, und es muss einen Wert geben, der eine
+// Störung bedeutet.
+func CheckRowTarget(t *TableInfo, p *Profile) error {
+	if p == nil {
+		return fmt.Errorf("Profil fehlt")
+	}
+	col := strings.TrimSpace(p.RowTargetColumn)
+	if col == "" {
+		return nil
+	}
+	if t == nil {
+		return fmt.Errorf("Aufbau der Tabelle ist nicht gelesen")
+	}
+	if _, ok := findColumn(t, col); !ok {
+		return fmt.Errorf("Spalte für das Ziel ‚%s‘ gibt es in der Tabelle nicht", col)
+	}
+	if strings.TrimSpace(p.RowTargetFaultValue) == "" {
+		return fmt.Errorf("Bitte den Wert angeben, der eine Störmeldung bedeutet")
+	}
+	return nil
+}
+
 // OutLockReason sagt, warum die Fremdspalte col nicht zurückgeschrieben werden
 // darf ("" = erlaubt): Schreiben an der Verbindung aus, Schlüsselspalte,
 // berechnete Spalte, rowversion oder fortlaufende Nummer.
@@ -146,7 +170,7 @@ func MissingRequired(p *Profile, maps []FieldMap) []PDHField {
 		}
 	}
 	var out []PDHField
-	for _, f := range Fields(p.TargetType) {
+	for _, f := range CheckFields(p) {
 		if f.Required && !mapped[f.Key] && strings.TrimSpace(p.Defaults[f.Key]) == "" {
 			out = append(out, f)
 		}
@@ -167,7 +191,7 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 	if t == nil || p == nil {
 		return []RunError{{Message: "Aufbau der Tabelle ist nicht gelesen"}}
 	}
-	fields := fieldIndex(Fields(p.TargetType))
+	fields := fieldIndex(CheckFields(p))
 	seen := map[string]bool{}
 	for _, m := range maps {
 		f, ok := fields[m.PDHField]
@@ -202,6 +226,14 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 			}
 		}
 		if m.ForeignColumn != "" {
+			// Virtuelle Spalte (Nachschlagetabelle): keine Spalte der Quelle; sie
+			// wird geprüft, wo die Nachschlagetabellen geprüft werden.
+			if strings.HasPrefix(m.ForeignColumn, LookupFieldPrefix) {
+				if m.Direction == DirOut || m.Direction == DirBoth {
+					bad(m.PDHField, "%s: ein aufgelöster Text lässt sich nicht zurückschreiben", f.Label)
+				}
+				continue
+			}
 			if _, ok := findColumn(t, m.ForeignColumn); !ok {
 				bad(m.PDHField, "%s: Spalte ‚%s‘ gibt es in der Tabelle nicht", f.Label, m.ForeignColumn)
 				continue

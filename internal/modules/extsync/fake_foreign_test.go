@@ -219,6 +219,30 @@ func (fakeDialect) InsertChild(source, child *TableInfo, values map[string]any) 
 	return Stmt{SQL: "insert", Args: []any{fakeInsert{table: fakeTableName(child), values: cp}}}, nil
 }
 
+// fakeComments ist der Befehl von SelectComments.
+type fakeComments struct {
+	table string
+	fk    string
+	keys  []string
+}
+
+// SelectComments liefert die Kommentare der Attrappe zu einer Liste von Nummern.
+func (fakeDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string) (Stmt, error) {
+	if child == nil || ct == nil {
+		return Stmt{}, errors.New("Kommentartabelle fehlt")
+	}
+	for _, c := range []string{ct.FKColumn, ct.TextColumn} {
+		if _, ok := fakeCol(child, c); !ok {
+			return Stmt{}, fmt.Errorf("Spalte %q gibt es nicht", c)
+		}
+	}
+	if len(keys) == 0 {
+		return Stmt{}, errors.New("Kommentare: keine Nummern")
+	}
+	return Stmt{SQL: "comments", Args: []any{fakeComments{table: fakeTableName(child), fk: ct.FKColumn,
+		keys: append([]string{}, keys...)}}}, nil
+}
+
 // recDialect merkt sich jeden Befehl, den UpdateRow und InsertChild des
 // umhüllten Dialekts erzeugt haben. Damit lässt sich prüfen, dass Exec nur
 // solche Befehle bekommt.
@@ -617,6 +641,28 @@ func (f *fakeForeign) Query(_ context.Context, st Stmt) ([]map[string]any, error
 			}
 		}
 		return nil, nil
+	}
+	if st.SQL == "comments" && len(st.Args) == 1 {
+		cm, ok := st.Args[0].(fakeComments)
+		if !ok {
+			return nil, errors.New("attrappe: Kommentarbefehl unlesbar")
+		}
+		c := f.children[cm.table]
+		if c == nil {
+			return nil, nil
+		}
+		var out []map[string]any
+		for _, r := range c.rows {
+			if !containsStr(cm.keys, fmt.Sprint(r[cm.fk])) {
+				continue
+			}
+			cp := map[string]any{}
+			for k, v := range r {
+				cp[k] = v
+			}
+			out = append(out, cp)
+		}
+		return out, nil
 	}
 	if st.SQL != "page" || len(st.Args) != 1 {
 		return nil, errors.New("attrappe: unbekannter Befehl")

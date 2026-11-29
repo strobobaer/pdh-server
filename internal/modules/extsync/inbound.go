@@ -190,6 +190,9 @@ type Preview struct {
 	Values     map[string]string
 	Errors     []RunError
 	IsNew      bool
+	// Reporter: Anzeigename des erkannten Meldenden ("" = keiner erkannt); der
+	// Lauf trägt ihn als Ersteller ein und benachrichtigt ihn.
+	Reporter string
 	// Backfill: neue Zeile, die still als rückwirkende Meldung angelegt würde.
 	// Archive: davon gleich erledigt und archiviert (Status abgeschlossen).
 	Backfill bool
@@ -285,6 +288,9 @@ type candidate struct {
 	// backfill: rückwirkende Meldung (still anlegen); created ist dann ihr Anlagezeitpunkt.
 	backfill bool
 	created  time.Time
+	// target: Zielart dieser Zeile (RefTicket/RefFault). Ohne Ziel je Zeile immer
+	// die des Profils.
+	target string
 }
 
 type inboundRun struct {
@@ -305,12 +311,12 @@ type inboundRun struct {
 	paused    bool
 	// Rückwirkende Meldungen: Uhr, Ort und Stichtag des Laufs (einmal festgelegt),
 	// Art der Anlagedatum-Spalte und Zahl der in diesem Lauf zum Anlegen vorgemerkten.
-	now         time.Time
-	loc         *time.Location
-	cutoff      time.Time
+	now          time.Time
+	loc          *time.Location
+	cutoff       time.Time
 	createdDate  bool // Anlagedatum-Spalte ist reines Datum
 	createdZoned bool // Anlagedatum-Spalte trägt ihre Zone selbst (datetimeoffset)
-	fLoc        *time.Location
+	fLoc         *time.Location
 	// wallCols: umzurechnende Spalten zugeordneter Zeitfelder – zonenlose
 	// Datums-/Zeitspalten und date (Mitternacht am Ort des Fremdsystems);
 	// datetimeoffset, time, Text und fehlende Spalten nie (siehe wallColumns).
@@ -319,6 +325,191 @@ type inboundRun struct {
 	// truncCols: Feld -> Fremdspalte (mit Höchstlänge) für Felder, die das
 	// Hinausschreiben kürzen kann (siehe truncatableFields, foldTruncated).
 	truncCols map[string]Column
+	// lookups: Nachschlagetabellen des Profils (einmal je Lauf geladen).
+	lookups []Lookup
+	// perRow: eine Ja/Nein-Spalte entscheidet je Zeile über das Ziel (Entwurf 3.2).
+	perRow bool
+	// fieldsByTarget/mapsByTarget: Feldsatz und Zuordnungen je Zielart. Ohne
+	// „Ziel je Zeile“ gibt es nur die eine Art des Profils.
+	fieldsByTarget map[string][]PDHField
+	mapsByTarget   map[string][]FieldMap
+	// lookupMissing merkt fehlende Nummern, damit der Hinweis je Nummer einmal
+	// im Lauf steht (nicht je Zeile).
+	lookupMissing map[string]bool
+	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> PDH-Kennung),
+	// einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
+	mapTargets map[string]map[string]string
+	// curTarget ist die Zielart der gerade bearbeiteten Zeile.
+	curTarget string
+	// commentChild ist der Aufbau der Kommentartabelle, einmal je Lauf gelesen
+	// (Entwurf 3.7); nil = keine Kommentartabelle oder nicht lesbar.
+	commentChild *TableInfo
+	commentsIn   int // übernommene Kommentare (für den Hinweis am Ende)
+}
+
+// hint nimmt einen Hinweis in den Lauf (z. B. eine Nummer ohne Eintrag in der
+// Nachschlagetabelle). Er zählt NICHT als fehlgeschlagene Zeile.
+func (r *inboundRun) hint(field, msg string) {
+	r.run.Errors = append(r.run.Errors, RunError{Field: field, Message: msg})
+}
+
+// resolveLookups setzt die aufgelösten Texte in die Zeilen einer Seite und merkt
+// fehlende Nummern einmal im Lauf (Entwurf 3.1). Fehler beenden den Lauf.
+func (r *inboundRun) resolveLookups(ctx context.Context, f Foreign, rows []map[string]any) error {
+	if len(r.lookups) == 0 || len(rows) == 0 {
+		return nil
+	}
+	missing, err := ResolveLookups(ctx, f, r.d, r.lookups, rows)
+	if err != nil {
+		return err
+	}
+	for _, m := range missing {
+		if r.lookupMissing[m] {
+			continue
+		}
+		r.lookupMissing[m] = true
+		r.hint("lookup", "Nachschlagetabelle: "+m+" ist nicht eingetragen – der Text bleibt leer")
+	}
+	return nil
+}
+
+// resolveRefs übersetzt die Nummern der Zuordnungsfelder (Anlage, Anlagenteil,
+// Kategorie, Stillstandsgrund) in PDH-Kennungen. Eine Nummer ohne Zuordnung ist
+// kein Fehler: das Feld bleibt leer (die Meldung kommt ohne Anlage/Kategorie/
+// Grund), der Lauf nennt die Nummer einmal und sie erscheint in der Liste „nicht
+// zugeordnet“. Ein zugeordnetes Anlagenteil hat Vorrang vor der Anlage (Entwurf
+// 3.3): die Meldung hängt dann an der Unteranlage.
+func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) {
+	if len(r.mapTargets) == 0 {
+		return
+	}
+	unmapped := map[string][]string{}
+	for _, f := range r.fields {
+		if f.Kind != fieldKindRef {
+			continue
+		}
+		raw := strings.TrimSpace(mapped[f.Key])
+		if raw == "" {
+			continue
+		}
+		if id := r.mapTargets[f.RefKind][raw]; id != "" {
+			mapped[f.Key] = id
+			continue
+		}
+		delete(mapped, f.Key)
+		unmapped[f.RefKind] = append(unmapped[f.RefKind], raw)
+		key := "ref:" + f.RefKind + ":" + raw
+		if r.lookupMissing[key] {
+			continue
+		}
+		r.lookupMissing[key] = true
+		r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Meldung kommt ohne %s",
+			MapKindLabel(f.RefKind), raw, MapKindLabel(f.RefKind)))
+	}
+	// Anlagenteil gewinnt gegen die Anlage; die Anlage bleibt als Rückfall.
+	if part := strings.TrimSpace(mapped["asset_part_id"]); part != "" {
+		mapped["infrastructure_id"] = part
+	}
+	delete(mapped, "asset_part_id")
+	if r.opt.Dry {
+		return
+	}
+	for kind, keys := range unmapped {
+		r.in.Store.NoteMapSeen(ctx, r.p.ID, kind, keys)
+	}
+}
+
+// fieldsOf liefert den Feldsatz einer Zielart (Rückfall: der des Profils).
+func (r *inboundRun) fieldsOf(target string) []PDHField {
+	if f := r.fieldsByTarget[target]; f != nil {
+		return f
+	}
+	return r.fields
+}
+
+// mapsOf liefert die Zuordnungen einer Zielart (Rückfall: die des Profils).
+func (r *inboundRun) mapsOf(target string) []FieldMap {
+	if m := r.mapsByTarget[target]; m != nil {
+		return m
+	}
+	return r.maps
+}
+
+// targetOf liefert das Ziel einer Zielart.
+func (r *inboundRun) targetOf(target string) Target {
+	if t := r.in.Targets[target]; t != nil {
+		return t
+	}
+	return r.target
+}
+
+// rowTarget sagt, ob eine Zeile eine Störung oder ein Ticket ergibt (Entwurf
+// 3.2): ohne Ziel-Spalte das Ziel des Profils; mit Spalte Störung genau dann,
+// wenn der Wert dem festgelegten entspricht, sonst Ticket – auch bei leerem
+// Wert.
+func (r *inboundRun) rowTarget(row map[string]any) string {
+	if !r.perRow {
+		return r.p.TargetType
+	}
+	want := strings.TrimSpace(r.p.RowTargetFaultValue)
+	if want == "" {
+		want = "true"
+	}
+	if sameFlagValue(row[r.p.RowTargetColumn], want) {
+		return RefFault
+	}
+	return RefTicket
+}
+
+// Ja/Nein-Werte der Quelle: SQL Server liefert bit als bool (foreignText macht
+// daraus „1“/„0“), andere Spalten tragen Text oder Zahlen. Verglichen wird
+// deshalb über eine gemeinsame Normalform – „true“, „1“, „ja“ und „wahr“
+// bedeuten dasselbe, ebenso „false“, „0“, „nein“ und „falsch“.
+var (
+	flagTrueWords  = []string{"true", "1", "ja", "yes", "wahr", "x"}
+	flagFalseWords = []string{"false", "0", "nein", "no", "falsch"}
+)
+
+func sameFlagValue(v any, want string) bool {
+	got := strings.ToLower(strings.TrimSpace(foreignText(v)))
+	want = strings.ToLower(strings.TrimSpace(want))
+	if got == want {
+		return true
+	}
+	if containsStr(flagTrueWords, want) {
+		return containsStr(flagTrueWords, got)
+	}
+	if containsStr(flagFalseWords, want) {
+		return containsStr(flagFalseWords, got)
+	}
+	return false
+}
+
+// keepRowFields entfernt Zuordnungen, deren PDH-Feld es im Ziel dieser Zeile nicht
+// gibt: bei „Ziel je Zeile“ steht z. B. „Priorität“ nur am Ticket, „Schweregrad“
+// nur an der Störung – die jeweils andere Zuordnung gilt für diese Zeile nicht.
+func keepRowFields(maps []FieldMap, fields []PDHField) []FieldMap {
+	idx := fieldIndex(fields)
+	out := make([]FieldMap, 0, len(maps))
+	for _, m := range maps {
+		if _, ok := idx[m.PDHField]; ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// applyRow stellt Feldsatz, Zuordnungen und Ziel auf die Zielart dieser Zeile um.
+// Alle weiteren Schritte (ToPDH, Decide, Pflichtfelder, Vorgaben, Verlauf) arbeiten
+// danach mit genau dem Feldsatz, der für die Zeile gilt.
+func (r *inboundRun) applyRow(c candidate) {
+	if c.target == "" {
+		return
+	}
+	r.curTarget = c.target
+	r.target = r.targetOf(c.target)
+	r.maps = r.mapsOf(c.target)
+	r.fields = r.fieldsOf(c.target)
 }
 
 // lockKey bildet aus der Profil-ID die Nummer der Postgres-Beratungssperre.
@@ -473,8 +664,39 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	if r.target == nil {
 		return fmt.Errorf("Ziel %q ist nicht eingerichtet", p.TargetType)
 	}
+	// Ziel je Zeile (Entwurf 3.2): beide Feldsätze und ihre Zuordnungen bereitstellen.
+	r.perRow = strings.TrimSpace(p.RowTargetColumn) != ""
+	if r.perRow {
+		for _, tt := range []string{RefTicket, RefFault} {
+			if r.in.Targets[tt] == nil {
+				return fmt.Errorf("Ziel %q ist nicht eingerichtet", tt)
+			}
+			fs := Fields(tt)
+			if r.fieldsByTarget == nil {
+				r.fieldsByTarget = map[string][]PDHField{}
+				r.mapsByTarget = map[string][]FieldMap{}
+			}
+			r.fieldsByTarget[tt] = fs
+			r.mapsByTarget[tt] = keepRowFields(r.maps, fs)
+		}
+	}
+	if r.lookupMissing == nil {
+		r.lookupMissing = map[string]bool{}
+	}
 	if !r.opt.Dry && r.in.SystemUser == "" {
 		return errors.New("Systembenutzer fehlt")
+	}
+	lookups, err := r.in.Store.Lookups(ctx, p.ID)
+	if err != nil {
+		return err
+	}
+	r.lookups = lookups
+	// Zuordnungslisten einmal je Lauf (Entwurf 3.9).
+	if r.mapTargets, err = r.in.Store.MapTargets(ctx, p.ID); err != nil {
+		return err
+	}
+	if r.curTarget == "" {
+		r.curTarget = p.TargetType
 	}
 	t, err := f.Describe(ctx, p.SourceSchema, p.SourceTable)
 	if err != nil {
@@ -550,6 +772,10 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			rows = rows[:pageSize]
 			r.run.CountTruncated = true
 		}
+		// Nachschlagetabellen: eine Abfrage je Tabelle und Seite (Entwurf 3.1).
+		if err := r.resolveLookups(ctx, f, rows); err != nil {
+			return err
+		}
 		for _, row := range rows {
 			if err := stopped(ctx); err != nil {
 				if r.opt.Dry {
@@ -564,6 +790,11 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			if r.paused {
 				break
 			}
+		}
+		// Kommentare dieser Seite (Entwurf 3.7): EINE Abfrage für alle Nummern,
+		// keine je Zeile. Ein Fehler dabei hält den Lauf nicht an.
+		if !r.opt.Dry {
+			_ = r.importComments(ctx, f, rows)
 		}
 		read += len(rows)
 		if r.paused || len(rows) < pageSize || onePage {
@@ -594,6 +825,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			return err
 		}
 		r.setState(c.pos, rowOK)
+	}
+	if r.commentsIn > 0 {
+		r.hint("comment", fmt.Sprintf("%d Kommentar(e) aus dem Fremdsystem übernommen", r.commentsIn))
 	}
 	return nil
 }
@@ -657,6 +891,9 @@ func (r *inboundRun) retryLinks(ctx context.Context, f Foreign, cols []string, l
 		if err != nil {
 			return fmt.Errorf("Fremddatenbank lesen: %w", err)
 		}
+		if err := r.resolveLookups(ctx, f, rows); err != nil {
+			return err
+		}
 		r.done[l.ForeignKey] = true
 		if len(rows) == 0 {
 			if err := r.terminal(ctx, l.ID, l.ForeignKey, nil, LinkErrForeignGone); err != nil {
@@ -711,6 +948,10 @@ func inboundColumns(maps []FieldMap) []string {
 	var cols []string
 	for _, m := range maps {
 		if m.FixedValue != nil || m.ForeignColumn == "" || (m.Direction != DirIn && m.Direction != DirBoth) {
+			continue
+		}
+		// Virtuelle Spalte einer Nachschlagetabelle: keine Spalte der Quelle.
+		if strings.HasPrefix(m.ForeignColumn, LookupFieldPrefix) {
 			continue
 		}
 		if !seen[m.ForeignColumn] {
@@ -811,12 +1052,17 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	if err != nil {
 		return err
 	}
-	c := candidate{pos: pos, keyVals: kv, fk: EncodeKey(kv)}
+	c := candidate{pos: pos, keyVals: kv, fk: EncodeKey(kv), target: r.rowTarget(row)}
 	if !retried && r.done[c.fk] {
 		r.setState(pos, rowOK) // schon in der Wiederholung bearbeitet
 		return nil
 	}
+	// Feldsatz und Zuordnungen dieser Zeile (bei „Ziel je Zeile“ zwei Sätze).
+	r.applyRow(c)
 	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
+	// Nummern der Zuordnungslisten in PDH-Kennungen übersetzen (Anlage,
+	// Anlagenteil, Kategorie, Stillstandsgrund).
+	r.resolveRefs(ctx, c.mapped)
 	var changeVal any
 	if p.ChangeColumn != "" {
 		changeVal = row[p.ChangeColumn]
@@ -863,7 +1109,7 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	}
 	// Neu (oder reserviert ohne Datensatz).
 	if r.opt.Dry {
-		r.previewNew(c)
+		r.previewNew(ctx, c)
 		return nil
 	}
 	if c.backfill {
@@ -891,7 +1137,7 @@ func (r *inboundRun) park(ctx context.Context, c candidate, link *Link) error {
 	if link == nil {
 		err := r.hook("park", c.fk)
 		if err == nil {
-			_, err = r.in.Store.ParkLink(ctx, r.p.ID, c.fk, r.p.TargetType)
+			_, err = r.in.Store.ParkLink(ctx, r.p.ID, c.fk, c.target)
 		}
 		if err != nil {
 			return fmt.Errorf("Rückwirkende Meldung %s nicht vorgemerkt: %w", c.fk, err)
@@ -1149,7 +1395,7 @@ func (r *inboundRun) planCreate(values map[string]string) (vals, intended map[st
 		intended[k] = v
 	}
 	if strings.TrimSpace(vals["status"]) == "" {
-		intended["status"] = defaultStatusOf(r.p.TargetType)
+		intended["status"] = defaultStatusOf(r.curTarget)
 	}
 	return vals, intended
 }
@@ -1211,11 +1457,13 @@ func (r *inboundRun) originNote(c candidate) string {
 // Fehler als Rückgabe beendet den Lauf.
 func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	st := r.in.Store
+	// Zielart und Feldsatz dieser Zeile (bei „Ziel je Zeile“ je Zeile anders).
+	r.applyRow(c)
 	err := r.hook("reserve", c.fk)
 	var link *Link
 	var created bool
 	if err == nil {
-		link, created, err = st.ReserveLink(ctx, r.p.ID, c.fk, r.p.TargetType)
+		link, created, err = st.ReserveLink(ctx, r.p.ID, c.fk, r.curTarget)
 	}
 	if err != nil {
 		return fmt.Errorf("Verknüpfung für %s nicht reserviert: %w", c.fk, err)
@@ -1247,6 +1495,19 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 		return r.rowFailed(ctx, link.ID, c.fk, errs...)
 	}
 	vals, intended := r.planCreate(values)
+	// Meldender erkennen (Entwurf 3.6): Passt der Text auf genau einen aktiven
+	// Benutzer, wird er der Ersteller des Vorgangs; der Text steht in jedem Fall
+	// als „Gemeldet von“ am Datensatz. Ein Fehler beim Suchen hält den Lauf
+	// nicht an – der Text bleibt dann als externer Meldender stehen.
+	if name := strings.TrimSpace(vals["reporter_name"]); name != "" {
+		uid, ok, rerr := FindReporter(ctx, r.in.Store.db, name)
+		switch {
+		case rerr != nil:
+			r.hint("reporter_name", "Meldender ‚"+name+"‘ nicht geprüft: "+rerr.Error())
+		case ok:
+			vals["reporter_user"] = uid
+		}
+	}
 	ahead := r.deviations(intended, c.mapped)
 	if err := r.writeAhead(ctx, link.ID, ahead); err != nil {
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
@@ -1301,6 +1562,8 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link) error {
 	st := r.in.Store
 	user := r.in.SystemUser
+	// Zielart und Feldsatz dieser Zeile (bei „Ziel je Zeile“ je Zeile anders).
+	r.applyRow(c)
 	if len(c.errs) > 0 {
 		return r.rowFailed(ctx, link.ID, c.fk, c.errs...)
 	}
@@ -1389,7 +1652,8 @@ func withKey(fk string, errs []RunError) []RunError {
 	return out
 }
 
-func (r *inboundRun) previewNew(c candidate) {
+func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
+	r.applyRow(c)
 	values, errs := c.mapped, c.errs
 	if len(errs) == 0 {
 		values, errs = r.complete(c.mapped)
@@ -1407,11 +1671,21 @@ func (r *inboundRun) previewNew(c candidate) {
 			r.run.Archived++
 		}
 	}
+	// Meldender zeigen (Entwurf 3.6): Wen der Lauf als Ersteller eintragen würde.
+	var reporter string
+	if len(errs) == 0 {
+		if name := strings.TrimSpace(values["reporter_name"]); name != "" {
+			if label, rerr := ReporterLabel(ctx, r.in.Store.db, name); rerr == nil {
+				reporter = label
+			}
+		}
+	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: values, Errors: withKey(c.fk, errs), IsNew: true,
-		Backfill: c.backfill, Archive: archive})
+		Backfill: c.backfill, Archive: archive, Reporter: reporter})
 }
 
 func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link) error {
+	r.applyRow(c)
 	errs := c.errs
 	var apply map[string]string
 	if len(errs) == 0 {

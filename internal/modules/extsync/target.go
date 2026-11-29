@@ -8,11 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tickets"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Target ist das Ziel im PDH (Ticket oder Störmeldung). Alle Werte stehen in
@@ -35,6 +36,12 @@ type Target interface {
 	Apply(ctx context.Context, id string, values, notes map[string]string, systemUser string) error
 	// Note schreibt einen Verlaufseintrag.
 	Note(ctx context.Context, id, action, field, oldV, newV, message, systemUser string) error
+	// AddImportedComment trägt einen Kommentar aus dem Fremdsystem ein (Entwurf
+	// 3.7) und liefert dessen Kennung (leer, wenn der Eintrag keine liefert). Der
+	// Verfasser steht im Text, weil ein fremder Verfasser kein PDH-Benutzer ist.
+	// Der Eintrag läuft mit pdh.sync_origin = '1': der Auslöser stellt ihn NICHT
+	// in die Warteliste, sonst ginge er als eigener Kommentar zurück.
+	AddImportedComment(ctx context.Context, id, text, author string, at time.Time, systemUser string) (commentID string, err error)
 	// FindOrigin sucht den Datensatz mit dem Herkunftseintrag "<profileID>|<foreignKey>|…".
 	FindOrigin(ctx context.Context, profileID, foreignKey string) (id string, found bool, err error)
 }
@@ -116,14 +123,23 @@ func NewTicketTarget(db *pgxpool.Pool, svc *tickets.Service) Target {
 				return "", nil, errors.New("Priorität fehlt")
 			}
 			in := &tickets.CreateInput{
-				Title:       v["title"],
-				Description: v["description"],
-				Priority:    tickets.Priority(v["priority"]),
-				Tags:        []string{},
-				Origin:      recorigin.Sync,
+				Title:        v["title"],
+				Description:  v["description"],
+				Priority:     tickets.Priority(v["priority"]),
+				Tags:         []string{},
+				Origin:       recorigin.Sync,
+				ReporterName: v["reporter_name"],
+			}
+			if infra := strings.TrimSpace(v["infrastructure_id"]); infra != "" {
+				in.InfrastructureID = &infra
 			}
 			if due, ok := parseTime(v["due_date"]); ok {
 				in.DueDate = &due
+			}
+			// Erkannter Meldender: er wird der Ersteller (und bekommt die
+			// Benachrichtigung), der Systembenutzer bleibt sonst Akteur.
+			if ru := strings.TrimSpace(v["reporter_user"]); ru != "" {
+				user = ru
 			}
 			t, err := svc.CreateInTx(ctx, tx, in, user)
 			if err != nil {
@@ -144,13 +160,21 @@ func NewFaultTarget(db *pgxpool.Pool, svc *faults.Service) Target {
 			if v["severity"] == "" {
 				return "", nil, errors.New("Schweregrad fehlt")
 			}
-			f, err := svc.CreateInTx(ctx, tx, &faults.CreateFaultInput{
-				Title:       v["title"],
-				Description: v["description"],
-				Symptoms:    []string{},
-				Severity:    faults.Severity(v["severity"]),
-				Origin:      recorigin.Sync,
-			}, user)
+			if ru := strings.TrimSpace(v["reporter_user"]); ru != "" {
+				user = ru // erkannter Meldender wird der Ersteller
+			}
+			in := &faults.CreateFaultInput{
+				Title:        v["title"],
+				Description:  v["description"],
+				Symptoms:     []string{},
+				Severity:     faults.Severity(v["severity"]),
+				Origin:       recorigin.Sync,
+				ReporterName: v["reporter_name"],
+			}
+			if infra := strings.TrimSpace(v["infrastructure_id"]); infra != "" {
+				in.InfrastructureID = &infra
+			}
+			f, err := svc.CreateInTx(ctx, tx, in, user)
 			if err != nil {
 				return "", nil, err
 			}
@@ -201,9 +225,15 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	if err := t.note(ctx, tx, id, actionOrigin, "", "", "", origin, systemUser); err != nil {
 		return "", err
 	}
+	// Externer Meldender: im Verlauf sichtbar machen (der Datensatz trägt ihn).
+	if name := strings.TrimSpace(values["reporter_name"]); name != "" {
+		if err := t.note(ctx, tx, id, actionSync, "reporter_name", "", name, "Gemeldet von "+name, systemUser); err != nil {
+			return "", err
+		}
+	}
 	// Was der Dienst beim Anlegen nicht setzt, ohne eigene Verlaufseinträge.
 	rest := map[string]string{}
-	for _, k := range []string{"resolution", "root_cause"} {
+	for _, k := range []string{"resolution", "root_cause", "category_id", "downtime_reason_id"} {
 		if v := values[k]; v != "" {
 			rest[k] = v
 		}
@@ -241,8 +271,19 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 }
 
 func (t *recordTarget) selectSQL(lock bool) string {
+	// Stillstandsgrund gibt es nur an der Störung (Migration 229).
+	reason := `''::text`
+	if t.refType == RefFault {
+		reason = `COALESCE(downtime_reason_id::text, '')`
+	}
+	// Die Kategorie hängt in record_categories (Modul = refType), nicht als Spalte.
 	q := `SELECT title, COALESCE(description, ''), ` + t.levelField + `::text, status::text, due_date,
-		COALESCE(resolution, ''), COALESCE(root_cause, '') FROM ` + t.table + ` WHERE id = $1`
+		COALESCE(resolution, ''), COALESCE(root_cause, ''), COALESCE(reporter_name, ''),
+		COALESCE(infrastructure_id::text, ''),
+		COALESCE((SELECT rc.category_id::text FROM record_categories rc
+			WHERE rc.module = '` + t.refType + `' AND rc.record_id = ` + t.table + `.id
+			ORDER BY rc.category_id LIMIT 1), ''),
+		` + reason + ` FROM ` + t.table + ` WHERE id = $1`
 	if lock {
 		q += ` FOR UPDATE`
 	}
@@ -250,9 +291,11 @@ func (t *recordTarget) selectSQL(lock bool) string {
 }
 
 func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
-	var title, desc, level, status, resolution, rootCause string
+	var title, desc, level, status, resolution, rootCause, reporter string
+	var infra, category, reason string
 	var due *time.Time
-	if err := row.Scan(&title, &desc, &level, &status, &due, &resolution, &rootCause); err != nil {
+	if err := row.Scan(&title, &desc, &level, &status, &due, &resolution, &rootCause, &reporter,
+		&infra, &category, &reason); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -260,7 +303,8 @@ func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
 	}
 	v := map[string]string{
 		"title": title, "description": desc, t.levelField: level, "status": normalizeStatus(status),
-		"due_date": "", "resolution": resolution, "root_cause": rootCause,
+		"due_date": "", "resolution": resolution, "root_cause": rootCause, "reporter_name": reporter,
+		"infrastructure_id": infra, "category_id": category, "downtime_reason_id": reason,
 	}
 	if due != nil {
 		v["due_date"] = canonTime(*due)
@@ -364,6 +408,25 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 			}
 		case "resolution", "root_cause":
 			set = k + " = NULLIF($2, '')"
+		case "reporter_name":
+			set = "reporter_name = NULLIF($2, '')"
+		case "infrastructure_id", "downtime_reason_id":
+			set = k + " = NULLIF($2, '')::uuid"
+			if nv == "" {
+				arg = nil
+			}
+		case "category_id":
+			// Kategorie hängt in record_categories: ersetzen statt Spalte setzen.
+			if err := t.setCategoryTx(ctx, tx, id, nv, user); err != nil {
+				return applyResult{}, err
+			}
+			if history {
+				if err := t.note(ctx, tx, id, actionSync, k, ov, nv, noteFor(notes, k), user); err != nil {
+					return applyResult{}, err
+				}
+			}
+			cur[k] = nv
+			continue
 		case "status":
 			if nv == "" {
 				continue
@@ -390,6 +453,26 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 		cur[k] = nv
 	}
 	return applyResult{cur: cur, resolve: resolve}, nil
+}
+
+// setCategoryTx setzt die Kategorie des Datensatzes: record_categories trägt je
+// Modul (ticket/fault) genau die Kategorien, die Oberfläche und Auswertung lesen.
+// Eine vorhandene Zuordnung wird ersetzt (das Fremdsystem liefert eine), leere
+// Kennung entfernt sie.
+func (t *recordTarget) setCategoryTx(ctx context.Context, tx pgx.Tx, id, categoryID, user string) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM record_categories WHERE module = $1 AND record_id = $2::uuid`,
+		t.refType, id); err != nil {
+		return fmt.Errorf("abgleich: %s ändern (category_id): %w", t.refType, err)
+	}
+	if categoryID == "" {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO record_categories (module, record_id, category_id, created_by)
+		VALUES ($1, $2::uuid, $3::uuid, $4) ON CONFLICT DO NOTHING`,
+		t.refType, id, categoryID, nilIfEmpty(user)); err != nil {
+		return fmt.Errorf("abgleich: %s ändern (category_id): %w", t.refType, err)
+	}
+	return nil
 }
 
 // finishResolve schließt nach dem Commit über QuickResolve ab (eigene
@@ -456,6 +539,59 @@ func (t *recordTarget) Note(ctx context.Context, id, action, field, oldV, newV, 
 		return fmt.Errorf("abgleich: verlauf schreiben: %w", err)
 	}
 	return nil
+}
+
+// AddImportedComment trägt einen Kommentar aus dem Fremdsystem ein. Ticket und
+// Störmeldung haben je eine eigene Tabelle (Migration 231 ergänzt die der
+// Störmeldung); beide führen user_id als Pflichtfeld, deshalb ist der
+// Systembenutzer der Verfasser und der fremde Name steht im Text.
+func (t *recordTarget) AddImportedComment(ctx context.Context, id, text, author string, at time.Time, systemUser string) (string, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return "", nil
+	}
+	if systemUser == "" {
+		return "", errors.New("abgleich: Kommentar ohne Benutzer")
+	}
+	table, fk, ref := "ticket_comments", "ticket_id", RefTicket
+	if t.refType == RefFault {
+		table, fk, ref = "fault_comments", "fault_id", RefFault
+	}
+	body := text
+	if a := strings.TrimSpace(author); a != "" {
+		body = a + ": " + text
+	}
+	tx, err := t.db.Begin(ctx)
+	if err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`); err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+	}
+	var cid string
+	if err := tx.QueryRow(ctx, `INSERT INTO `+table+` (`+fk+`, user_id, text, created_at)
+		VALUES ($1::uuid, $2::uuid, $3, COALESCE($4::timestamptz, now())) RETURNING id::text`,
+		id, systemUser, body, atOrNil(at)).Scan(&cid); err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+	}
+	// Der Kommentar steht im Verlauf des Datensatzes – sichtbar, woher er kommt.
+	if _, err := tx.Exec(ctx, noteSQL, ref, id, actionSync, "comment", "", text,
+		"Kommentar aus dem Fremdsystem übernommen", systemUser); err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+	}
+	return cid, nil
+}
+
+// atOrNil: nil statt des Nullzeitpunkts, damit COALESCE den aktuellen Zeitpunkt setzt.
+func atOrNil(at time.Time) any {
+	if at.IsZero() {
+		return nil
+	}
+	return at
 }
 
 // FindOrigin sucht über den Herkunftseintrag; der Datensatz muss noch existieren.

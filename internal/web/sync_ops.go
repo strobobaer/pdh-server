@@ -137,7 +137,9 @@ type syncSampleField struct {
 
 type syncPreviewRow struct {
 	Key, Kind, Values string
-	Errors            []string
+	// Reporter: erkannter Meldender, der Ersteller würde ("" = keiner erkannt).
+	Reporter string
+	Errors   []string
 }
 
 // SyncDryView: Ergebnis des Trockenlaufs (Stufe 1).
@@ -285,7 +287,8 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 			kind = "neu"
 		}
 		v.Previews = append(v.Previews, syncPreviewRow{Key: syncKeyText(pv.ForeignKey), Kind: kind,
-			Values: syncValuesText(p.TargetType, pv.Values), Errors: syncErrTexts(p.TargetType, pv.Errors)})
+			Values: syncValuesText(p.TargetType, pv.Values), Errors: syncErrTexts(p.TargetType, pv.Errors),
+			Reporter: pv.Reporter})
 	}
 	if o := res.Outbound; o != nil {
 		v.OutSQL, v.OutParams, v.OutTruncated = o.SQL, o.Params, o.Truncated

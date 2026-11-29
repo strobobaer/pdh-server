@@ -21,7 +21,7 @@
           <select id="sy-col-{{.Key}}" name="col_{{.Key}}" class="form-input" {{if not $edit}}disabled{{end}}>
             <option value="">– nicht zugeordnet –</option>
             {{if not .ColumnExists}}<option value="{{.Column}}" selected>{{.Column}} (nicht mehr vorhanden)</option>{{end}}
-            {{range $m.Columns}}<option value="{{.}}" {{if eq . $row.Column}}selected{{end}}>{{.}}</option>{{end}}
+            {{range $m.Columns}}<option value="{{.Value}}" {{if eq .Value $row.Column}}selected{{end}}>{{.Label}}</option>{{end}}
           </select></div>
         <div class="form-group"><label class="form-label" for="sy-dir-{{.Key}}">Richtung</label>
           <select id="sy-dir-{{.Key}}" name="dir_{{.Key}}" class="form-input" {{if not $edit}}disabled{{end}}>
@@ -85,6 +85,41 @@
         <input id="sy-ct-time" name="ct_time" class="form-input" value="{{$ct.TimeColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
     </div>
   </div>
+
+  {{if $m.Kinds}}
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-title"><span><i class="ti ti-table"></i> Zuordnungslisten</span><span class="sy-note">Nummer des Fremdsystems → Eintrag im PDH</span></div>
+    <div class="sy-info"><i class="ti ti-info-circle"></i> Jede Nummer wird einmal zugeordnet und gilt für alle Läufe. Eine Nummer ohne Zuordnung ist kein Fehler: die Meldung kommt ohne Anlage, Kategorie bzw. Grund herein. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage.</div>
+    {{range $k := $m.Kinds}}
+    <input type="hidden" name="m_n_{{$k.Kind}}" value="{{$k.Count}}">
+    <h3 style="margin-top:16px"><i class="ti ti-link"></i> {{$k.Label}}{{if $k.Unmapped}} <span class="sy-note">– {{$k.Unmapped}} nicht zugeordnet</span>{{end}}</h3>
+    <div class="sy-grid">
+      {{range $i, $row := $k.Rows}}
+      <div class="form-group">
+        <label class="form-label" for="sy-mk-{{$k.Kind}}-{{$i}}">{{if $row.New}}{{if $k.CanCreate}}Nummer oder Name{{else}}Neue Nummer eintragen{{end}}{{else}}Nummer im Fremdsystem{{end}}</label>
+        <input id="sy-mk-{{$k.Kind}}-{{$i}}" name="m_key_{{$k.Kind}}_{{$i}}" class="form-input" value="{{$row.Foreign}}" maxlength="128" {{if not $edit}}disabled{{end}}{{if not $row.New}} readonly{{end}}>
+        <select name="m_tgt_{{$k.Kind}}_{{$i}}" class="form-input" aria-label="{{$k.Label}}: Eintrag im PDH" style="margin-top:6px" {{if not $edit}}disabled{{end}}>
+          <option value="">– nicht zugeordnet –</option>
+          {{range $k.Targets}}<option value="{{.Value}}" {{if or (eq .Value $row.Target) (and (not $row.Target) (eq .Value $row.Suggested))}}selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        {{if and $row.Suggested (not $row.Target)}}
+        <div class="sy-note" style="margin-top:4px"><i class="ti ti-bulb"></i> Vorschlag nach dem Namen: <b>{{$row.SuggestedLabel}}</b>{{if not $row.SuggestedIsExact}} (ähnlich){{end}} – bitte prüfen und speichern.</div>
+        {{end}}
+        {{if $k.CanCreate}}
+        <input name="m_new_{{$k.Kind}}_{{$i}}" class="form-input" style="margin-top:6px" maxlength="60" placeholder="oder Kategorie neu anlegen" aria-label="Neue Kategorie für diese Nummer" {{if not $edit}}disabled{{end}}>
+        {{end}}
+        {{if not $row.New}}
+        <label class="sy-note" style="display:flex;gap:6px;align-items:center;margin-top:6px">
+          <input type="checkbox" name="m_del_{{$k.Kind}}_{{$i}}" value="1" {{if not $edit}}disabled{{end}}>
+          <span>entfernen{{if $row.SeenAt}} · zuletzt gesehen {{$row.SeenAt}}{{end}}</span>
+        </label>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+    {{end}}
+  </div>
+  {{end}}
 
   {{if .CanEdit}}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">

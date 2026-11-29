@@ -53,6 +53,7 @@
         <dt>Infrastruktur</dt><dd>{{if $t.InfraName}}{{$t.InfraName}}{{else}}–{{end}}</dd>
         <dt>Kostenstelle</dt><dd>{{if $t.CostCenterNumber}}{{$t.CostCenterNumber}} – {{$t.CostCenterName}}{{else}}–{{end}}</dd>
         <dt>Erstellt</dt><dd>{{$t.CreatedAgo}}</dd>
+        {{if $t.ReporterName}}<dt>Gemeldet von</dt><dd>{{$t.ReporterName}}</dd>{{end}}
       </dl>
     </div>
     <div class="card">

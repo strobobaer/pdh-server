@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/addins"
 	"pdh/internal/core/origin"
 	"pdh/internal/core/synclink"
@@ -17,6 +15,9 @@ import (
 	"pdh/pkg/appsettings"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // Service
@@ -111,6 +112,7 @@ func (s *Service) newFault(ctx context.Context, in *CreateFaultInput, userID str
 		ResponsibleTo:    in.ResponsibleTo,
 		CreatedBy:        userID,
 		CostCenterID:     in.CostCenterID,
+		ReporterName:     in.ReporterName,
 	}
 	f.Origin, f.OriginLabel = origin.Clean(in.Origin, in.OriginLabel)
 	if in.ID != nil { // vorgegebene Kennung (insertFault nimmt sie statt pdh_uuid_v7())

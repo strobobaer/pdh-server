@@ -5,12 +5,24 @@
 <form method="POST" action="/sync/{{$p.ID}}/target-web">
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-target-arrow"></i> Was entsteht im PDH?</span></div>
+    {{$tv := .Target}}
     <div class="sy-grid">
       <div class="form-group"><label class="form-label" for="sy-target">Aus einer Meldung wird</label>
-        <select id="sy-target" name="target_type" class="form-input" {{if .Locked}}disabled{{end}}>
-          {{range .Target.Types}}<option value="{{.Value}}" {{if eq .Value $p.TargetType}}selected{{end}}>{{.Label}}</option>{{end}}
+        {{$mode := $tv.RowMode}}
+        <select id="sy-target" name="target_kind" class="form-input" {{if .Locked}}disabled{{end}}>
+          {{range $tv.Types}}<option value="{{.Value}}" {{if eq .Value $mode}}selected{{end}}>{{.Label}}</option>{{end}}
         </select>
-        {{if .Locked}}<input type="hidden" name="target_type" value="{{$p.TargetType}}"><div class="sy-note"><i class="ti ti-lock"></i> Fest, weil bereits Meldungen verknüpft sind.</div>{{end}}</div>
+        {{if .Locked}}<input type="hidden" name="target_kind" value="{{$tv.RowMode}}"><div class="sy-note"><i class="ti ti-lock"></i> Fest, weil bereits Meldungen verknüpft sind.</div>{{end}}
+        <div class="sy-note">„Je nach Spalte“: Eine Ja/Nein-Spalte der Meldung entscheidet Zeile für Zeile – z. B. Störung bei „true“, sonst Ticket.</div></div>
+      <div class="form-group"><label class="form-label" for="sy-rt-col">Ja/Nein-Spalte der Meldung</label>
+        <select id="sy-rt-col" name="row_target_column" class="form-input">
+          <option value="">– keine Spalte –</option>
+          {{range $tv.Columns}}<option value="{{.}}" {{if eq . $tv.RowColumn}}selected{{end}}>{{.}}</option>{{end}}
+        </select>
+        <div class="sy-note">Nur bei „je nach Spalte“ nötig. Leere oder fehlende Werte ergeben ein Ticket.</div></div>
+      <div class="form-group"><label class="form-label" for="sy-rt-val">Wert, der eine Störmeldung bedeutet</label>
+        <input id="sy-rt-val" name="row_target_fault_value" class="form-input" value="{{$tv.RowFaultValue}}" maxlength="50" placeholder="true">
+        <div class="sy-note">Verglichen ohne Groß/Klein und ohne Leerzeichen am Rand.</div></div>
       <div class="form-group"><label class="form-label" for="sy-dept">Abteilung des Profils</label>
         {{$dep := .Target.Department}}
         <select id="sy-dept" name="department_id" class="form-input">
@@ -65,7 +77,7 @@
 <div class="card">
   <div class="card-title"><span><i class="ti ti-target-arrow"></i> Ziel</span></div>
   <dl class="sy-kv">
-    <dt>Im PDH entsteht</dt><dd>{{.TargetLabel}}</dd>
+    <dt>Im PDH entsteht</dt><dd>{{if $p.RowTargetColumn}}je Zeile: Störmeldung bei „{{$p.RowTargetColumn}}“ = „{{$p.RowTargetFaultValue}}“, sonst {{.TargetLabel}}{{else}}{{.TargetLabel}}{{end}}</dd>
     <dt>Filter</dt><dd class="sy-mono">{{if $p.FilterSQL}}{{$p.FilterSQL}}{{else}}–{{end}}</dd>
     <dt>Zeitfenster</dt><dd>{{if $p.WindowDays}}{{$p.WindowDays}} Tage{{else}}alles{{end}}</dd>
     <dt>Höchstens neu je Lauf</dt><dd>{{$p.MaxNew}}</dd>

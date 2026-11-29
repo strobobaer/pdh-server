@@ -59,7 +59,7 @@
       <tbody>
       {{range .Previews}}
         <tr><td class="sy-mono">{{.Key}}</td><td>{{.Kind}}</td>
-          <td>{{.Values}}{{range .Errors}}<div style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.}}</div>{{end}}</td></tr>
+          <td>{{.Values}}{{if .Reporter}}<div class="sy-note"><i class="ti ti-user-check"></i> Meldender erkannt: <b>{{.Reporter}}</b> wird Ersteller und bekommt die Benachrichtigung.</div>{{end}}{{range .Errors}}<div style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.}}</div>{{end}}</td></tr>
       {{end}}
       </tbody>
     </table>
