@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.76] – 2026-11-29
+
+### Neu
+
+- **Dashboard: Raster mit zwölf Spalten.** Jede Kachel hat jetzt einen festen Platz: Spalte 1–12 und Zeile 1–40, dazu Breite (1–12 Spalten) und Höhe (1–6 Zeilen à 88 px). Am Griff ziehen verschiebt (Maus und Finger), auf eine andere Kachel ziehen tauscht die Plätze, an der Ecke unten rechts oder im Menü ändert sich die Größe in Rasterstufen. Mit der Tastatur: Griff mit Tab anwählen, Pfeiltasten verschieben, Strg+Pfeile ändern die Größe, Enter öffnet die Einstellungen. Jede Bewegung meldet die Statusleiste („Widget ‚Offene Tickets‘ an Platz 3, 6 Spalten“).
+- **Was man ablegt, rastet ein.** Kacheln überlappen nie und passen nie über den Rand; Lücken schließen sich beim Ablegen. Höchstens 40 Widgets je Dashboard.
+
+### Geändert
+
+- Die Lage einer Kachel wird mitgespeichert (`col`, `row`, `span`, `height`); die bisherige Breite (`size` 1–4) bleibt gültig und wird weitergeschrieben, damit alte Sicherungen und Firmenvorgaben unverändert funktionieren. Ein alter Stand ohne Lage wird beim Anzeigen einmalig eingerastet.
+- Die Firmenvorgabe (Core-Einstellungen → Standards für alle → Dashboard) nimmt die Rasterlage mit – sie ist die Vorlage für den Bereich Start.
+- Auf schmalen Bildschirmen (bis 900 px) steht jede Kachel in einer Spalte über die volle Breite, die Höhe folgt dem Inhalt; Ziehen ordnet dort die Reihenfolge.
+
 ## [0.82.75] – 2026-11-29
 
 ### Neu

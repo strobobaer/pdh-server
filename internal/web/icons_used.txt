@@ -22,6 +22,7 @@ ti-arrow-left
 ti-arrow-right
 ti-arrow-right-circle
 ti-arrow-up
+ti-arrows-diagonal
 ti-arrows-exchange
 ti-arrows-exchange-2
 ti-arrows-horizontal

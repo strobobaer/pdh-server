@@ -22,10 +22,16 @@ import (
 // Berechtigung erscheinen nur, wenn der Benutzer sie hat.
 
 // WidgetInstance: ein Widget auf dem Dashboard eines Benutzers.
+// Size (1–4) ist die alte Breitenangabe und bleibt gültig; Col/Row/Span/Height
+// sind die Lage im Zwölf-Spalten-Raster (widget_grid.go), 0 = automatisch.
 type WidgetInstance struct {
 	ID     string            `json:"id"`
 	Type   string            `json:"type"`
-	Size   int               `json:"size"` // Spalten 1–4
+	Size   int               `json:"size"`             // Spalten 1–4 (alte Angabe)
+	Col    int               `json:"col,omitempty"`    // Rasterspalte 1–12
+	Row    int               `json:"row,omitempty"`    // Rasterzeile 1–40
+	Span   int               `json:"span,omitempty"`   // Breite in Spalten 1–12
+	Height int               `json:"height,omitempty"` // Höhe in Zeilen 1–6
 	Config map[string]string `json:"config,omitempty"`
 }
 
@@ -45,7 +51,7 @@ const (
 	catStats    = "Kennzahlen"
 	catLists    = "Listen"
 	catPersonal = "Persönlich"
-	maxWidgets  = 30
+	maxWidgets  = 40
 )
 
 var widgetCategories = []string{catQuick, catStats, catLists, catPersonal}
@@ -122,11 +128,12 @@ func (h *Handler) userWidgets(ctx context.Context, uid string) []WidgetInstance 
 	if len(raw) == 0 || json.Unmarshal(raw, &list) != nil {
 		// nichts Eigenes: Firmenstandard (user_defaults.go), sonst Vorgabe
 		if c := h.companyWidgets(ctx); c != nil {
-			return c
+			// Alte Stände ohne Lage werden beim Lesen eingerastet (widget_grid.go).
+			return layoutWidgets(c)
 		}
-		return defaultWidgets()
+		return layoutWidgets(defaultWidgets())
 	}
-	return list
+	return layoutWidgets(list)
 }
 
 // sanitizeWidgets prueft eine vom Browser gesendete Zusammenstellung.
@@ -185,7 +192,8 @@ func sanitizeWidgets(in []WidgetInstance) ([]WidgetInstance, error) {
 		}
 		out = append(out, w)
 	}
-	return out, nil
+	// Lage im Zwölf-Spalten-Raster: prüfen, einrasten, Lücken schließen.
+	return layoutWidgets(out), nil
 }
 
 // widgetLink: ein Eintrag aus "Eigene Links".

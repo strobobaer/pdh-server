@@ -1,4 +1,7 @@
 {
+ "Widget verschieben": "Move widget",
+ "Ziehen zum Verschieben (Pfeiltasten verschieben, Strg+Pfeile ändern die Größe)": "Drag to move (arrow keys move, Ctrl+arrows resize)",
+ "Ziehen zum Ändern der Größe": "Drag to resize",
  "Berechnete Werte": "Calculated values",
  "Verbindung": "Connection",
  "ESPPDH": "ESPPDH",

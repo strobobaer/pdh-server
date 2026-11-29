@@ -11,9 +11,20 @@
 .dw-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .dw-bar .grow{flex:1}
 #dw-root:not(.dw-edit-on) .dw-bar{display:none} /* „Dashboard anpassen“ steht im Benutzermenue */
-.dw-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px;min-height:60px}
-.dw{background:var(--bg2);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;min-width:0;min-height:110px;overflow:hidden}
-.dw[data-size="1"]{grid-column:span 1}.dw[data-size="2"]{grid-column:span 2}.dw[data-size="3"]{grid-column:span 3}.dw[data-size="4"]{grid-column:span 4}
+/* Raster: zwölf Spalten, Zeilen à 88 px (widget_grid.go). Die Lage jeder Kachel
+   steht als Inline-Stil daran (grid-column/grid-row) – hier nur das Raster. */
+.dw-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));grid-auto-rows:88px;gap:12px;margin-bottom:14px;min-height:96px;position:relative}
+.dw{background:var(--bg2);border:1px solid var(--border);border-radius:12px;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+.dw.dw-drop{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 45%,transparent)}
+.dw.dw-moving{opacity:.55;z-index:3;cursor:grabbing}
+/* Griff zum Verschieben und Ecke zum Größeändern (nur im Anpassen-Modus) */
+.dw-grip{display:none;position:absolute;top:4px;left:4px;z-index:2;width:22px;height:22px;padding:0;border:0;border-radius:5px;
+  background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);cursor:grab;align-items:center;justify-content:center;font-size:13px;touch-action:none}
+.dw-grip:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.dw-resize{display:none;position:absolute;right:2px;bottom:2px;z-index:2;width:18px;height:18px;cursor:nwse-resize;touch-action:none;
+  color:var(--muted);font-size:13px;align-items:center;justify-content:center}
+.dw-edit .dw-grip,.dw-edit .dw-resize{display:flex}
+.dw-edit .dw-head{padding-left:30px}
 .dw-head{display:flex;align-items:center;gap:8px;padding:10px 12px 0;font-size:12px;font-weight:600;color:var(--muted)}
 .dw-head > i{font-size:15px;color:var(--accent)}
 .dw-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -135,15 +146,15 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 .dw-shifts .d.today{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 .dw-shifts .sh{font-size:15px;font-weight:700;margin:3px 0}
 .dw-shifts .tm{font-size:9.5px;color:var(--muted)}
-@media (max-width:1180px){
-  .dw-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .dw[data-size="3"],.dw[data-size="4"]{grid-column:span 2}
+/* Schmal (Tablet/Handy): eine Spalte, Höhe nach Inhalt – die Rasterlage aus dem
+   Stil der Kachel wird dabei aufgehoben; Ziehen ordnet dann nur die Reihenfolge. */
+@media (max-width:900px){
+  .dw-grid{grid-template-columns:1fr;grid-auto-rows:auto;gap:10px}
+  .dw{grid-column:1/-1!important;grid-row:auto!important;min-height:110px}
+  .dw-resize{display:none!important}
+  .dw-edit .dw{gap:0}
 }
 @media (max-width:760px){
-  /* Handy: kleine Kennzahlen zu zweit, alles andere ueber die volle Breite */
-  .dw-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  .dw[data-size]{grid-column:span 2}
-  .dw[data-size="1"]{grid-column:span 1}
   .dw-stat .v{font-size:26px}
   .dw-shifts{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
@@ -177,7 +188,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
 </div>
 
 <template id="dw-watch-opts"><option value="">{{t "Erste verfügbare"}}</option>{{range .WatchBoards}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</template>
-<template id="dw-tpl">{{template "dw-card" (dict "ID" "" "Type" "" "Size" 1 "Title" "" "Def" (dict "Name" "" "Icon" "" "Refresh" 0 "Config" "") "Config" nil)}}</template>
+<template id="dw-tpl">{{template "dw-card" gridCard}}</template>
 
 <script src="{{vendorURL "sortablejs/Sortable.min.js"}}"></script>
 <script>
@@ -219,6 +230,9 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     const el = document.getElementById('dw-tpl').content.firstElementChild.cloneNode(true);
     el.dataset.id = newId(); el.dataset.type = item.dataset.type; el.dataset.size = item.dataset.size;
     el.dataset.refresh = item.dataset.refresh; el.dataset.cfgkind = item.dataset.config; el.dataset.saved = '0';
+    // neue Kachel ohne eigene Lage: packGrid setzt sie an den ersten freien Platz
+    el.dataset.col = '0'; el.dataset.row = '0'; el.dataset.span = '0';
+    el.dataset.height = String(TALL[item.dataset.type] || DEFH);
     el.querySelector('.dw-head > i').className = 'ti ' + item.dataset.icon;
     el.querySelector('.dw-title').textContent = item.dataset.name;
     el.querySelector('.dw-title').dataset.default = item.dataset.name;
@@ -239,7 +253,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     if(have){ have.scrollIntoView({behavior: 'smooth', block: 'center'}); have.animate([{outline: '3px solid var(--accent)'}, {outline: '3px solid transparent'}], {duration: 1200}); return; }
     const el = makeCard(item);
     const empty = document.getElementById('dw-empty'); if(empty) empty.remove();
-    grid.appendChild(el); load(el);
+    grid.appendChild(el); load(el); packGrid();
     el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
     dwStep('Widget hinzugefügt', () => el.remove());
   };
@@ -252,16 +266,16 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     if(on && window.pdhEdit && !window.pdhEdit.active()) window.pdhEdit.begin({name: 'Dashboard', save: dwSaveOnly, discard: () => {}});
     if(!on && window.pdhEdit && window.pdhEdit.active()) window.pdhEdit.cancel();
     if(!on || !window.Sortable) return;
-    sortGrid = Sortable.create(grid, {group: {name: 'dw', pull: false, put: true}, animation: 150, ghostClass: 'dw-ghost', delay: 180, delayOnTouchOnly: true, filter: '.dw-tools button, .dw-cfg, .dw-note', preventOnFilter: false,
+    // Im Raster wird am Griff gezogen (startDrag, zweidimensional, einrasten).
+    // Sortable bleibt nur für den Katalog und für Ablagen in das Raster; mit
+    // sort:false sortiert es die Kacheln nicht an der Rasterlogik vorbei um.
+    sortGrid = Sortable.create(grid, {group: {name: 'dw', pull: false, put: true}, sort: false, animation: 0, filter: '.dw-tools button, .dw-cfg, .dw-note, .dw-grip', preventOnFilter: false,
       onAdd: function(e){
         const el = makeCard(e.item); e.item.replaceWith(el); load(el);
         const empty = document.getElementById('dw-empty'); if(empty) empty.remove();
+        packGrid();
+        el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
         dwStep('Widget hinzugefügt', () => el.remove());
-      },
-      onEnd: function(e){
-        if(e.from !== e.to || e.oldIndex === e.newIndex) return;
-        const it = e.item, from = e.oldIndex;
-        dwStep('Widget verschoben', () => { it.remove(); grid.insertBefore(it, grid.children[from] || null); });
       }});
     document.querySelectorAll('[data-dw-catalog]').forEach(list => sortCats.push(Sortable.create(list, {group: {name: 'dw', pull: 'clone', put: false}, sort: false, animation: 150, delay: 180, delayOnTouchOnly: true, filter: '.add', preventOnFilter: false})));
   };
@@ -274,7 +288,14 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     const btn = e.target.closest('[data-dw-act]'); if(!btn) return;
     const el = btn.closest('.dw'); const act = btn.dataset.dwAct;
     if(act === 'remove'){ const parent = el.parentNode, next = el.nextSibling; el.remove(); dwStep('Widget entfernt', () => parent.insertBefore(el, next)); }
-    if(act === 'size'){ const old = el.dataset.size; el.dataset.size = String((+el.dataset.size % 4) + 1); dwStep('Breite geändert', () => { el.dataset.size = old; }); }
+    if(act === 'size'){ // Breite in Rasterstufen: 3 → 6 → 9 → 12 → 3 Spalten
+      const oldSpan = spanOf(el);
+      const span = oldSpan >= COLS ? 3 : Math.min(COLS, oldSpan + 3);
+      el.dataset.span = span; el.dataset.size = String(Math.round(span / 3));
+      packGrid();
+      dwStep('Breite geändert', () => { el.dataset.span = oldSpan; packGrid(); });
+      melde(el, label(el) + ' an Platz ' + (+el.dataset.col) + ', ' + span + ' Spalten');
+    }
     if(act === 'cfg') el.classList.toggle('cfg-open');
   });
   // Notizzettel: immer beschreibbar, speichert kurz nach der letzten Eingabe
@@ -314,9 +335,187 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
         if(box && box.style.display === 'none') return; // gehoert zu einer anderen Widget-Art
         if(f.value.trim() !== '') cfg[f.dataset.cfg] = f.value;
       });
-      return {id: el.dataset.id, type: el.dataset.type, size: +el.dataset.size, config: cfg};
+      return {id: el.dataset.id, type: el.dataset.type, size: +el.dataset.size,
+              col: +el.dataset.col || 0, row: +el.dataset.row || 0,
+              span: +el.dataset.span || 0, height: +el.dataset.height || 0, config: cfg};
     });
   }
+  // ── Raster (Entwurf 13.1): Lage je Kachel, Packen wie auf dem Server ──
+  const COLS = 12, MAXROWS = 40, MAXH = 6, DEFH = 2;
+  const TALL = {vg_table: 4, vg_timeline: 4};
+  // Absichtlich dieselben Regeln wie widget_grid.go (layoutWidgets): eine
+  // gültige, freie Lage bleibt; sonst der erste freie Platz von oben links.
+  function spanOf(el){ const s = +el.dataset.span; if(s >= 1 && s <= COLS) return s; const z = Math.min(4, Math.max(1, +el.dataset.size || 1)); return z * 3; }
+  function heightOf(el){ const h = +el.dataset.height; if(h >= 1 && h <= MAXH) return h; return TALL[el.dataset.type] || DEFH; }
+  function applyLayout(el){
+    const col = +el.dataset.col || 1, row = +el.dataset.row || 1;
+    el.style.gridColumn = col + ' / span ' + spanOf(el);
+    el.style.gridRow = row + ' / span ' + heightOf(el);
+  }
+  function fits(used, row, col, span, height){
+    if(row < 1 || col < 1 || span < 1 || height < 1) return false;
+    if(col + span - 1 > COLS || row + height - 1 > MAXROWS) return false;
+    for(let r = row; r < row + height; r++) for(let c = col; c < col + span; c++) if(used.has(r + ':' + c)) return false;
+    return true;
+  }
+  function take(used, row, col, span, height){
+    for(let r = row; r < row + height; r++) for(let c = col; c < col + span; c++) used.add(r + ':' + c);
+  }
+  function firstFree(used, span, height){
+    for(let r = 1; r + height - 1 <= MAXROWS; r++) for(let c = 1; c + span - 1 <= COLS; c++) if(fits(used, r, c, span, height)) return [r, c];
+    return [1, 1];
+  }
+  function packGrid(){
+    const used = new Set();
+    grid.querySelectorAll('.dw').forEach(el => {
+      const span = spanOf(el), height = heightOf(el);
+      el.dataset.span = span; el.dataset.height = height;
+      let row = +el.dataset.row || 0, col = +el.dataset.col || 0;
+      if(!fits(used, row, col, span, height)){ [row, col] = firstFree(used, span, height); el.dataset.row = row; el.dataset.col = col; }
+      take(used, row, col, span, height);
+      applyLayout(el);
+    });
+  }
+  // Platz der Kachel unter dem Zeiger (ohne die gezogene selbst)
+  function tileAt(x, y, skip){
+    let hit = null;
+    grid.querySelectorAll('.dw').forEach(el => {
+      if(el === skip) return;
+      const r = el.getBoundingClientRect();
+      if(x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) hit = el;
+    });
+    return hit;
+  }
+  // Rasterzelle unter dem Zeiger
+  function cellAt(x, y){
+    const box = grid.getBoundingClientRect();
+    const inner = box.width - 11 * 12; // 12 Spalten, 11 Zwischenräume à 12 px
+    const cw = inner / COLS;
+    const col = Math.floor((x - box.left) / (cw + 12)) + 1;
+    const row = Math.floor((y - box.top) / (88 + 12)) + 1;
+    return [Math.min(MAXROWS, Math.max(1, row)), Math.min(COLS, Math.max(1, col))];
+  }
+  function label(el){ return el.querySelector('.dw-title').textContent.trim(); }
+  function melde(el, extra){
+    const t = label(el);
+    const msg = extra || (t + ': Platz ' + (+el.dataset.col) + '/' + (+el.dataset.row) + ', ' + (+el.dataset.span) + ' Spalten, ' + (+el.dataset.height) + ' Zeilen');
+    if(window.setGlobalStatus) setGlobalStatus('ok', msg, 100, 'Keine Fehler');
+  }
+  // Tausch zweier Kacheln (wie swapWidgets): gleiche Größe → Plätze tauschen,
+  // sonst bekommt die gezogene den Platz der anderen und alles wird gepackt.
+  function swap(a, b){
+    const ac = a.dataset.col, ar = a.dataset.row, bc = b.dataset.col, br = b.dataset.row;
+    a.dataset.col = bc; a.dataset.row = br; b.dataset.col = ac; b.dataset.row = ar;
+    if(spanOf(a) === spanOf(b) && heightOf(a) === heightOf(b)){ applyLayout(a); applyLayout(b); }
+    else packGrid();
+  }
+  // Kachel an eine Zelle legen (Ziel frei) – rastet ein, Lücken schließen sich
+  function placeAt(el, row, col){
+    el.dataset.row = row; el.dataset.col = col;
+    packGrid();
+  }
+  // Ziehen am Griff: Maus und Finger (Pointer Events)
+  function startDrag(el, ev){
+    ev.preventDefault();
+    const rect = el.getBoundingClientRect();
+    el.classList.add('dw-moving');
+    let target = null;
+    const move = e => {
+      const t = tileAt(e.clientX, e.clientY, el);
+      if(t !== target){
+        if(target) target.classList.remove('dw-drop');
+        target = t;
+        if(target) target.classList.add('dw-drop');
+      }
+    };
+    const up = e => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      el.classList.remove('dw-moving');
+      if(target) target.classList.remove('dw-drop');
+      if(target && target !== el){
+        swap(el, target);
+        dwStep('Widget getauscht', () => { swap(el, target); });
+        melde(el, label(el) + ' ↔ ' + label(target));
+        return;
+      }
+      const [row, col] = cellAt(e.clientX, e.clientY);
+      if(row !== +el.dataset.row || col !== +el.dataset.col){
+        const oldRow = el.dataset.row, oldCol = el.dataset.col;
+        placeAt(el, row, col);
+        dwStep('Widget verschoben', () => placeAt(el, +oldRow, +oldCol));
+        melde(el);
+      }
+      void rect;
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  }
+  // Größe an der Ecke ziehen (in Rasterstufen)
+  function startResize(el, ev){
+    ev.preventDefault();
+    const col = +el.dataset.col || 1, row = +el.dataset.row || 1;
+    const oldSpan = spanOf(el), oldHeight = heightOf(el);
+    const box = grid.getBoundingClientRect();
+    const cw = (box.width - 11 * 12) / COLS;
+    const start = {x: ev.clientX, y: ev.clientY};
+    const move = e => {
+      const span = Math.max(1, Math.min(COLS - col + 1, oldSpan + Math.round((e.clientX - start.x) / (cw + 12))));
+      const height = Math.max(1, Math.min(MAXH, oldHeight + Math.round((e.clientY - start.y) / (88 + 12))));
+      el.dataset.span = span; el.dataset.height = height;
+      applyLayout(el);
+    };
+    const up = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
+      const span = +el.dataset.span, height = +el.dataset.height;
+      packGrid();
+      if(span !== oldSpan || height !== oldHeight){
+        dwStep('Größe geändert', () => { el.dataset.span = oldSpan; el.dataset.height = oldHeight; packGrid(); });
+        melde(el, label(el) + ' an Platz ' + (+el.dataset.col) + ', ' + span + ' Spalten');
+      }
+      void row;
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
+  }
+  grid.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('[data-dw-grip]');
+    if(grip && grid.classList.contains('dw-edit')){ startDrag(grip.closest('.dw'), e); return; }
+    const corner = e.target.closest('[data-dw-resize]');
+    if(corner && grid.classList.contains('dw-edit')) startResize(corner.closest('.dw'), e);
+  });
+  // Tastatur: Griff mit Tab anwählen, Pfeile verschieben, Strg+Pfeile Größe, Enter Einstellungen
+  grid.addEventListener('keydown', e => {
+    const grip = e.target.closest('[data-dw-grip]');
+    if(!grip || !grid.classList.contains('dw-edit')) return;
+    const el = grip.closest('.dw');
+    const rows = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+    const cols = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+    if(e.key === 'Enter'){ e.preventDefault(); el.classList.toggle('cfg-open'); const f = el.querySelector('.dw-cfg [data-cfg="title"]'); if(f) f.focus(); return; }
+    if(!rows && !cols) return;
+    e.preventDefault();
+    if(e.ctrlKey || e.metaKey){ // Größe in Stufen
+      const oldSpan = spanOf(el), oldHeight = heightOf(el);
+      const span = Math.max(1, Math.min(COLS, oldSpan + cols * 3));
+      const height = Math.max(1, Math.min(MAXH, oldHeight + rows));
+      el.dataset.span = span; el.dataset.height = height;
+      packGrid();
+      dwStep('Größe geändert', () => { el.dataset.span = oldSpan; el.dataset.height = oldHeight; packGrid(); });
+      melde(el, label(el) + ' an Platz ' + (+el.dataset.col) + ', ' + span + ' Spalten');
+      return;
+    }
+    const oldRow = +el.dataset.row, oldCol = +el.dataset.col;
+    const row = Math.max(1, Math.min(MAXROWS, oldRow + rows));
+    const col = Math.max(1, Math.min(COLS - spanOf(el) + 1, oldCol + cols));
+    placeAt(el, row, col);
+    dwStep('Widget verschoben', () => placeAt(el, oldRow, oldCol));
+    melde(el);
+  });
   async function post(payload){
     const res = await fetch('/dashboard/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), credentials: 'same-origin'});
     const json = await res.json().catch(() => ({}));
@@ -339,12 +538,14 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     catch(e){ alert(e.message); }
   };
   grid.querySelectorAll('.dw').forEach(el => { prepCfg(el); load(el); });
+  packGrid(); // alte Stände (nur Size) rasten beim Anzeigen ein
 })();
 </script>
 {{end}}
 
 {{define "dw-card"}}
-<div class="dw{{with .Bg}} dw-bg-{{.}}{{end}}" data-id="{{.ID}}" data-type="{{.Type}}" data-size="{{.Size}}" data-refresh="{{.Def.Refresh}}" data-cfgkind="{{.Def.Config}}" data-saved="1">
+<div class="dw{{with .Bg}} dw-bg-{{.}}{{end}}" style="{{.GridStyle}}" data-id="{{.ID}}" data-type="{{.Type}}" data-size="{{.Size}}" data-refresh="{{.Def.Refresh}}" data-col="{{.Col}}" data-row="{{.Row}}" data-span="{{.Span}}" data-height="{{.Height}}" data-cfgkind="{{.Def.Config}}" data-saved="1">
+  <button type="button" class="dw-grip" data-dw-grip title="{{t "Ziehen zum Verschieben (Pfeiltasten verschieben, Strg+Pfeile ändern die Größe)"}}" aria-label="{{t "Widget verschieben"}}"><i class="ti ti-grip-vertical" aria-hidden="true"></i></button>
   <div class="dw-head">
     <i class="ti {{.Def.Icon}}"></i><span class="dw-title" data-default="{{.Def.Name}}">{{.Title}}</span>
     <span class="dw-tools">
@@ -370,6 +571,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     <div data-cfg-kind="note" class="dw-note-store"><textarea data-cfg="note" maxlength="2000" hidden>{{with .Config}}{{index . "note"}}{{end}}</textarea></div>
   </div>
   <div class="dw-body"><span class="dw-loading">{{t "Lädt…"}}</span></div>
+  <span class="dw-resize" data-dw-resize title="{{t "Ziehen zum Ändern der Größe"}}" aria-hidden="true"><i class="ti ti-arrows-diagonal"></i></span>
 </div>
 {{end}}
 
