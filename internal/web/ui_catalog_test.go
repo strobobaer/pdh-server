@@ -37,3 +37,52 @@ func TestUICatalogPerm(t *testing.T) {
 		t.Error("Menüeintrag hängt nicht am Recht system.ui_defaults")
 	}
 }
+
+// Karte „Menü zuordnen“ (nav_assignment.go): je Bereich seine Einträge als
+// Auswahl, dazu die Zeilen ohne Bereich.
+func TestUICatalogMenueZuordnenRendert(t *testing.T) {
+	h := &Handler{tmpl: loadTestTemplates(t)}
+	d := UICatalogData{BaseData: BaseData{Lang: "de", NewFrame: true}, FirmFrame: "new"}
+	d.NavAreas, d.NavOutside, d.NavAreaOptions = h.navAssignViews(&d.BaseData, defaultNavAssignment())
+
+	if len(d.NavAreas) != len(navAreaDefs) {
+		t.Fatalf("%d Bereiche, erwartet %d", len(d.NavAreas), len(navAreaDefs))
+	}
+	html := renderPage(t, h.tmpl, "ui_catalog", d)
+	for _, want := range []string{
+		"Menü zuordnen",
+		`action="/admin/gestaltung/zuordnen"`,
+		`name="area.start"`,
+		`name="item.faults.area"`,
+		`name="item.faults.pos"`,
+		"Zuordnung speichern",
+		`action="/admin/gestaltung/zuordnen/reset"`,
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("%q fehlt in der Seite", want)
+		}
+	}
+	// Jeder Menüeintrag steht genau einmal als Auswahl im Formular (geteilte
+	// Einträge wie die Zeiterfassung entsprechend öfter).
+	for _, def := range navDefs {
+		want := 1
+		if navSharedItems[def.Key] {
+			want = 2
+		}
+		if got := strings.Count(html, `name="item.`+def.Key+`.area"`); got != want {
+			t.Errorf("%s: %d Auswahlen, erwartet %d", def.Key, got, want)
+		}
+	}
+}
+
+// Ohne Einträge außerhalb der Bereiche entfällt der Block „Ohne Bereich“.
+func TestUICatalogOhneBereichNurBeiBedarf(t *testing.T) {
+	h := &Handler{tmpl: loadTestTemplates(t)}
+	d := UICatalogData{BaseData: BaseData{Lang: "de", NewFrame: true}}
+	d.NavAreas, d.NavOutside, d.NavAreaOptions = h.navAssignViews(&d.BaseData, navAssignment{
+		Areas: []navAssignedArea{{Key: "start", Items: []string{"dashboard"}}},
+	})
+	if html := renderPage(t, h.tmpl, "ui_catalog", d); strings.Contains(html, "Ohne Bereich") {
+		t.Error("Block „Ohne Bereich“ ohne solche Einträge")
+	}
+}

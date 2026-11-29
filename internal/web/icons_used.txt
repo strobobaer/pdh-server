@@ -213,6 +213,7 @@ ti-flag
 ti-flag-check
 ti-flask
 ti-folder
+ti-folder-cog
 ti-folder-off
 ti-folder-open
 ti-folder-plus

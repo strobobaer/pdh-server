@@ -656,3 +656,70 @@ Vorlage hat.
 6. ~~Zuordnen~~ – entschieden: die Firma legt fest.
 7. ~~Vorlagenliste~~ – ergänzt um Aktion, Druck, Tabelle/Zuordnung; weitere
    entstehen im Lauf der Umstellung.
+
+## 13. Nachtrag 29.11.2026 – Zuordnen, Raster und tauschbare Widgets
+
+Vorgabe des Anwenders (29.11.2026): „alles wie besprochen mit Vorlagen und
+tauschbaren Widgets, positionierbar in eine Art Rastersystem“. Damit werden die
+in 12.4 offenen Schritte 2 bis 4 in dieser Reihenfolge gebaut: **Zuordnen**
+(A), **Raster mit tauschbaren Widgets** (B), **Vorgänge als Liste und Detail**
+(C). Jedes Paket ist eine eigene Korrekturversion mit Plan, Handbuch, CHANGELOG
+und Tests.
+
+### 13.1 Rastersystem
+
+- Jede Seite der Vorlage **Cockpit** ist ein **Raster aus 12 Spalten**. Ein
+  Widget belegt eine **Spalte, eine Zeile und eine Spannweite** (Breite 1–12,
+  Höhe 1–6 Zeilen à 88 px). Es gibt keine freien Pixel und keine Überlappung:
+  Kacheln rasten ein, Lücken schließen sich beim Ablegen.
+- **Positionieren:** am Griff ziehen (Maus wie Finger), Vorschau zeigt das
+  Zielfeld; **Tauschen:** eine Kachel auf eine andere ziehen, die beiden Plätze
+  tauschen. Auf dem Handy eine Spalte, Reihenfolge durch Ziehen am Griff; die
+  Spannweite entfällt dort.
+- **Größe:** an der Ecke ziehen oder im Menü „Breite … / Höhe …“; die Spannweite
+  wird in Rasterstufen angegeben, nicht in Pixeln.
+- **Tastatur:** Kachel mit Tab anwählen, mit Pfeiltasten verschieben (mit
+  Strg in der Größe ändern), Enter öffnet die Einstellungen. Jede Bewegung
+  meldet die Statusleiste („Widget „Offene Tickets“ an Platz 3, 4 Spalten“).
+- Ein Widget ist ein **Inhaltstyp** (Kennzahl, Liste, Tabelle, Kalender,
+  Dokumente, Webseite, Text, Bild, Verlauf) mit seinen Einstellungen
+  (Überschrift, Datenquelle, Filter, Zeitraum, Hintergrund). **Tauschen**
+  heißt: der Platz bleibt, der Inhalt wechselt – der Katalog bietet dieselben
+  Typen wie bisher (`dashboard_widgets.go`, 25 Arten) und zusätzlich die
+  Bausteine der Bereiche (offene Vorgänge, Wartung, Lager, Kennzahlen).
+- **Vorlagen im Raster:** Die Firma legt je Bereich eine Rastervorlage fest;
+  ein Benutzer darf seine Startseite abweichend anordnen und mit „Auf Vorgabe
+  zurücksetzen“ zurück. Der Leitstand folgt derselben Rastervorlage, seine
+  Vorlage setzt `leitstand.manage`.
+- **Grenzen:** höchstens 40 Widgets je Seite, 12 Spalten × 40 Zeilen, Ladezeit
+  je Kachel unabhängig (eine langsame Kachel hält die Seite nicht auf).
+
+### 13.2 Zuordnen (Firma)
+
+- Verwaltungsseite unter **Ansicht › Zuordnen** (Recht `system.ui_defaults`),
+  wie „Menüband anpassen“ bei Microsoft: links alles, was es an Seiten und
+  Funktionen gibt, rechts die Bereiche mit ihren Bändern und die Vorlage je
+  Seite; zuordnen per Ziehen oder mit Pfeilen, umbenennen, ordnen,
+  **Zurücksetzen** auf die Vorgabe des PDH.
+- Gespeichert in `app_settings` (Schlüssel `defaults.nav_assignment`), gelesen
+  beim Aufbau der Bereichsleiste; Rechte gehen vor – eine Zuordnung kann
+  niemandem Zugriff geben. Ohne Zuordnung gilt die Tabelle aus 5.2 und 12.2.
+- Der einzelne Benutzer ändert weiter nur Reihenfolge und Favoriten (10.3).
+
+### 13.3 Vorgänge als Liste und Detail
+
+- Vorlage **Liste** nach 5.3: Filter-Reiter mit Anzahl, Anlagenbaum links,
+  „Gruppieren: Infrastruktur“, Detail rechts (am Handy eigene Seite), Aktionen
+  im Menüband. Erste Seiten: Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten.
+- Vorlage **Detail** nach 5.3 mit den vorhandenen `record-*`-Bausteinen.
+- Kein neues Recht; die vorhandenen Rechte der Vorgänge gelten.
+
+### 13.4 Reihenfolge und Prüfung
+
+1. **A – Zuordnen** samt Verwaltungsseite und Zurücksetzen.
+2. **B – Raster** mit Positionieren, Tauschen, Größe, Tastatur, Vorlagen je
+   Bereich; Dashboard und Leitstand zuerst darauf umgestellt.
+3. **C – Vorgänge** mit Liste und Detail; danach die übrigen Bereiche.
+
+Jedes Paket wird in beiden Stilen × hell/dunkel × 320/390/768/1024/1366 px im
+Browser geprüft; Rasterbewegungen zusätzlich mit Tastatur und am Finger.

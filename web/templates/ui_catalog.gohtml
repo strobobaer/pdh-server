@@ -13,6 +13,15 @@
 .uc-bar{height:12px;background:var(--accent);border-radius:var(--r-s)}
 .uc-box{width:96px;height:56px;background:var(--bg2);border:1px solid var(--border)}
 .uc-demo{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
+.uc-maparea{border:1px solid var(--border);border-radius:var(--r-m);padding:var(--sp-3);margin:0 0 var(--sp-3);background:var(--bg2)}
+.uc-maphead{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0 0 var(--sp-2)}
+.uc-maphead input{max-width:260px}
+.uc-maptbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.uc-maptbl th{text-align:left;color:var(--muted);font-weight:600;padding:var(--sp-1) var(--sp-2)}
+.uc-maptbl td{padding:var(--sp-1) var(--sp-2);border-top:1px solid var(--border)}
+.uc-maptbl select{max-width:280px}
+.uc-maptbl input[type=number]{width:80px}
+.uc-saved{color:var(--ok);font-size:var(--fs-sm);margin:0 0 var(--sp-2)}
 </style>
 <div class="rec-head">
   <div class="t"><h1>Gestaltung</h1>
@@ -27,6 +36,66 @@
       <label><input type="radio" name="frame" value="classic"{{if ne .FirmFrame "new"}} checked{{end}}> Klassisch</label>
       <label><input type="radio" name="frame" value="new"{{if eq .FirmFrame "new"}} checked{{end}}> Neu (Bereiche, Menüband, Strg+K)</label>
       <button type="submit" class="btn btn-primary">Speichern</button>
+    </form>
+  </section>
+  <section class="card" id="zuordnen">
+    <h2>Menü zuordnen</h2>
+    <p class="rule">Die Firma legt fest, in welchem Bereich eine Seite steht, wie der Bereich heißt und in welcher Reihenfolge die Einträge stehen. Rechte gehen vor: ein Eintrag erscheint nur bei denen, die ihn sehen dürfen.</p>
+    {{if .NavSaved}}<p class="uc-saved"><i class="ti ti-check"></i> Zuordnung gespeichert.</p>{{end}}
+    <form method="post" action="/admin/gestaltung/zuordnen">
+      {{range .NavAreas}}
+      <div class="uc-maparea">
+        <div class="uc-maphead">
+          <i class="ti {{.Icon}}"></i>
+          <label class="form-label" for="area-{{.Key}}">Name des Bereichs „{{.DefaultLabel}}“</label>
+          <input id="area-{{.Key}}" class="form-input" name="area.{{.Key}}" value="{{.Label}}" placeholder="{{.DefaultLabel}}" maxlength="40">
+        </div>
+        <table class="uc-maptbl">
+          <thead><tr><th>Eintrag</th><th>Bereich</th><th>Position</th></tr></thead>
+          <tbody>
+          {{range .Items}}{{$it := .}}
+            <tr>
+              <td>{{.Label}}</td>
+              <td>
+                <select class="form-input" name="item.{{.Key}}.area" aria-label="Bereich für {{.Label}}">
+                  {{range $.NavAreaOptions}}<option value="{{.Value}}"{{if eq .Value $it.Area}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+              </td>
+              <td><input class="form-input" type="number" min="1" max="99" name="item.{{.Key}}.pos" value="{{.Pos}}" aria-label="Position von {{.Label}}"></td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{end}}
+      {{if .NavOutside}}
+      <div class="uc-maparea">
+        <div class="uc-maphead"><i class="ti ti-eye-off"></i><b>Ohne Bereich</b>
+          <span class="rule" style="margin:0">Erreichbar über Menüband, Strg+K oder Seitenleiste.</span></div>
+        <table class="uc-maptbl">
+          <thead><tr><th>Eintrag</th><th>Bereich</th><th>Position</th></tr></thead>
+          <tbody>
+          {{range .NavOutside}}{{$it := .}}
+            <tr>
+              <td>{{.Label}}</td>
+              <td>
+                <select class="form-input" name="item.{{.Key}}.area" aria-label="Bereich für {{.Label}}">
+                  {{range $.NavAreaOptions}}<option value="{{.Value}}"{{if eq .Value $it.Area}} selected{{end}}>{{.Label}}</option>{{end}}
+                </select>
+              </td>
+              <td><input class="form-input" type="number" min="1" max="99" name="item.{{.Key}}.pos" value="{{.Pos}}" aria-label="Position von {{.Label}}"></td>
+            </tr>
+          {{end}}
+          </tbody>
+        </table>
+      </div>
+      {{end}}
+      <button type="submit" class="btn btn-primary">Zuordnung speichern</button>
+    </form>
+    <form method="post" action="/admin/gestaltung/zuordnen/reset" style="margin-top:var(--sp-3)"
+          onsubmit="return confirm('Zuordnung auf die Vorgabe des PDH zurücksetzen?')">
+      <button type="submit" class="btn">Zurücksetzen auf die Vorgabe</button>
+      <span class="rule" style="margin:0">Die Bereiche und ihre Einträge gelten danach wieder so, wie das PDH sie mitbringt.</span>
     </form>
   </section>
   <section class="card">

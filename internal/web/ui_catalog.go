@@ -7,15 +7,69 @@ import (
 
 // Bausteinkatalog (0.90.0 Teil 1): zeigt die Gestaltungswerte aus
 // web/static/ui/tokens.css und die Grundbausteine der Oberfläche – nur ansehen.
-// Das Recht system.ui_defaults (Migration 224) gilt später auch für die Vorgaben
-// der Oberfläche für Firma und Rollen.
+// Dazu seit Paket A (Entwurf 12.3) die Karte „Menü zuordnen“: dort legt die
+// Firma fest, in welchem Bereich eine Seite steht, wie der Bereich heißt und in
+// welcher Reihenfolge die Einträge stehen (nav_assignment.go).
 
 const permUIDefaults = "system.ui_defaults"
+
+// navAssignItemView: eine Zeile der Karte „Menü zuordnen“.
+type navAssignItemView struct {
+	Key   string
+	Label string
+	Area  string
+	Pos   int
+}
+
+// navAssignAreaView: ein Bereich mit seinen Einträgen.
+type navAssignAreaView struct {
+	Key, Label, DefaultLabel, Icon string
+	Items                          []navAssignItemView
+}
+
+// navAssignOption: Auswahl eines Bereichs im Formular.
+type navAssignOption struct {
+	Value, Label string
+}
 
 // UICatalogData: die Seite braucht nur den Rahmen; Werte kommen live aus var(--…).
 type UICatalogData struct {
 	BaseData
 	FirmFrame string // Firmenvorgabe des Rahmens: classic oder new (ui_frame.go)
+	// Menü zuordnen (nav_assignment.go): Bereiche mit ihren Einträgen, die
+	// Einträge ohne Bereich und die Auswahl aller Bereiche.
+	NavAreas       []navAssignAreaView
+	NavOutside     []navAssignItemView
+	NavAreaOptions []navAssignOption
+	NavSaved       bool // gerade gespeichert (?saved=map)
+}
+
+// navAssignViews: Zuordnung für die Anzeige – je Zeile der Name des Eintrags in
+// der Sprache des Benutzers und die Auswahl aller Bereiche.
+func (h *Handler) navAssignViews(b *BaseData, asg navAssignment) (areas []navAssignAreaView, outsideItems []navAssignItemView, opts []navAssignOption) {
+	label := func(key string) string {
+		if d, ok := navDefByKey(key); ok {
+			return tr(b.Lang, d.Label)
+		}
+		return key
+	}
+	for _, a := range asg.Areas {
+		va := navAssignAreaView{Key: a.Key, Label: a.Label, DefaultLabel: navAreaDefaultLabel(a.Key),
+			Icon: navAreaIcon(a.Key)}
+		for i, k := range a.Items {
+			va.Items = append(va.Items, navAssignItemView{Key: k, Label: label(k), Area: a.Key, Pos: i + 1})
+		}
+		areas = append(areas, va)
+	}
+	for i, k := range asg.Outside {
+		outsideItems = append(outsideItems, navAssignItemView{Key: k, Label: label(k), Area: areaOutside, Pos: i + 1})
+	}
+	for _, k := range navAreaOrder() {
+		opts = append(opts, navAssignOption{Value: k, Label: navAreaDefaultLabel(k)})
+	}
+	opts = append(opts, navAssignOption{Value: areaOutside,
+		Label: "ohne Bereich (nur über Band, Strg+K oder Seitenleiste)"})
+	return areas, outsideItems, opts
 }
 
 // uiToken: ein Gestaltungswert für die Anzeige. html/template lässt „--“ in
@@ -54,5 +108,8 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	h.render(w, "ui_catalog", UICatalogData{BaseData: h.baseData(r, "ui-catalog", "Gestaltung", "Gestaltung"), FirmFrame: h.firmUIFrame(r.Context())})
+	d := UICatalogData{BaseData: h.baseData(r, "ui-catalog", "Gestaltung", "Gestaltung"),
+		FirmFrame: h.firmUIFrame(r.Context()), NavSaved: r.URL.Query().Get("saved") == "map"}
+	d.NavAreas, d.NavOutside, d.NavAreaOptions = h.navAssignViews(&d.BaseData, h.navAssignment(r.Context()))
+	h.render(w, "ui_catalog", d)
 }

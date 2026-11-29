@@ -1081,9 +1081,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings", h.CoreSettingsPage)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
-	r.Get("/admin/gestaltung", h.UICatalogPage)                // Bausteinkatalog (ui_catalog.go)
-	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb) // Firmenvorgabe des Rahmens (ui_frame.go)
-	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb) // Firmenvorgabe der Bereiche (nav_areas.go)
+	r.Get("/admin/gestaltung", h.UICatalogPage)                         // Bausteinkatalog (ui_catalog.go)
+	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)          // Firmenvorgabe des Rahmens (ui_frame.go)
+	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)          // Firmenvorgabe der Bereiche (nav_areas.go)
+	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)        // Menü zuordnen (nav_assignment.go)
+	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb) // zurück auf die Vorgabe
 	r.Get("/admin/icons/names", h.IconNamesWeb)
 	r.Post("/admin/icons", h.IconsSaveWeb)
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)
@@ -1616,7 +1618,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
 	}
 	if b.NewFrame {
-		b.Rail = buildAreasIn(&b, h.areaPrefs(r.Context(), areasUID), r.URL.Query().Get("bereich"))
+		b.Rail = buildAreasAssigned(&b, h.areaPrefs(r.Context(), areasUID), r.URL.Query().Get("bereich"),
+			h.navAssignment(r.Context()))
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())

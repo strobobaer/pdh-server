@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.75] – 2026-11-29
+
+### Neu
+
+- **Oberfläche: Menü zuordnen.** Unter Verwaltung → Gestaltung legt die Firma fest, in welchem Bereich eine Seite steht, wie der Bereich heißt (z. B. „Werkstatt“ statt „Start“) und in welcher Reihenfolge die Einträge stehen – auch Einträge ohne Bereich wie Chat oder Handbuch lassen sich wieder in einen Bereich holen. Ein Knopf setzt alles auf die Vorgabe des PDH zurück. Die Änderung gilt sofort für alle, die in der neuen Oberfläche arbeiten.
+- **Rechte gehen vor.** Eine Zuordnung kann niemandem Zugriff geben: ein Eintrag erscheint weiterhin nur bei denen, die ihn sehen dürfen.
+
+### Geändert
+
+- Die Zuordnung liegt in `app_settings` (Schlüssel `defaults.nav_assignment`); ohne Eintrag gilt die Vorgabe im Code. Kein neues Recht, keine Datenbank-Änderung: die Karte und beide Wege brauchen „Oberfläche: Vorgaben für Firma und Rollen“ (`system.ui_defaults`).
+- Gespeichert wird immer die ganze, geprüfte Zuordnung: unbekannte Bereiche und Menüeinträge fallen weg, fehlende Einträge kommen in ihren Bereich, Bereichenamen höchstens 40 Zeichen.
+
 ## [0.82.74] – 2026-11-29
 
 ### Neu

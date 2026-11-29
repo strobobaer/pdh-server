@@ -105,12 +105,23 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 }
 
 // buildAreas: Bereiche mit sichtbaren Einträgen in der gewünschten Reihenfolge, der
-// Bereich der aktuellen Seite mit seinen Reitern und die sichtbaren Favoriten.
-func buildAreas(b *BaseData, prefs uiAreaPrefs) areaView { return buildAreasIn(b, prefs, "") }
+// Bereich der aktuellen Seite mit seinen Reitern und die sichtbaren Favoriten –
+// nach der Vorgabe im Code (navAreaDefs).
+func buildAreas(b *BaseData, prefs uiAreaPrefs) areaView {
+	return buildAreasAssigned(b, prefs, "", defaultNavAssignment())
+}
 
 // buildAreasIn wie buildAreas; want ist der Bereich aus ?bereich= – er gilt nur, wenn er
 // die aktuelle Seite enthält, sonst der erste Bereich mit dieser Seite.
 func buildAreasIn(b *BaseData, prefs uiAreaPrefs, want string) areaView {
+	return buildAreasAssigned(b, prefs, want, defaultNavAssignment())
+}
+
+// buildAreasAssigned: wie buildAreas, aber mit der Zuordnung der Firma
+// (nav_assignment.go, Entwurf 12.3): welche Seite in welchem Bereich steht, wie
+// der Bereich heißt und in welcher Reihenfolge seine Einträge stehen. Sichtbar
+// bleibt nur, was navDef.show erlaubt – eine Zuordnung gibt niemandem Zugriff.
+func buildAreasAssigned(b *BaseData, prefs uiAreaPrefs, want string, asg navAssignment) areaView {
 	prefs = sanitizeAreaPrefs(prefs)
 	visible := func(key string) (navItem, bool) {
 		d, ok := navDefByKey(key)
@@ -120,8 +131,12 @@ func buildAreasIn(b *BaseData, prefs uiAreaPrefs, want string) areaView {
 		return navItemFor(b, d), true
 	}
 	byKey := map[string]navArea{}
-	for _, def := range navAreaDefs {
-		a := navArea{Key: def.Key, Label: tr(b.Lang, def.Label), Icon: def.Icon}
+	for _, def := range asg.Areas {
+		label := def.Label
+		if label == "" {
+			label = navAreaDefaultLabel(def.Key)
+		}
+		a := navArea{Key: def.Key, Label: tr(b.Lang, label), Icon: navAreaIcon(def.Key)}
 		for _, k := range def.Items {
 			if it, ok := visible(k); ok {
 				if navSharedItems[k] && !it.External {
@@ -149,7 +164,7 @@ func buildAreasIn(b *BaseData, prefs uiAreaPrefs, want string) areaView {
 	for _, k := range prefs.Order {
 		add(k)
 	}
-	for _, def := range navAreaDefs {
+	for _, def := range asg.Areas {
 		add(def.Key)
 	}
 	for _, a := range v.Areas {
