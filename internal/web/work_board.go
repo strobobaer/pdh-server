@@ -209,6 +209,11 @@ type workArea struct {
 	Tab, Chip                    string
 	Chips                        []workChip
 	Items                        []workCard
+	Groups                       []workGroup // Liste nach Anlage gruppiert (?group=infra)
+	Group                        string
+	AllURL                       string // Liste ohne Anlagenfilter
+	GroupFlatURL                 string // Liste ohne Gruppierung
+	GroupInfraURL                string // Liste nach Infrastruktur gruppiert
 	Q, Prio, Infra, Project      string
 	ProjectName                  string
 	Filtered                     bool
@@ -217,7 +222,9 @@ type workArea struct {
 	Board                        []workCol
 	RecentDone                   []workCard
 	Archive                      workArchive
-	Extra                        []workLink // weitere Reiter (Wartung: Jahresplan …)
+	InfraTree                    []infraTreeRow  // Baum links in der Liste (5.3)
+	InfraSet                     map[string]bool // gewaehlte Anlage mit Unteranlagen
+	Extra                        []workLink      // weitere Reiter (Wartung: Jahresplan …)
 	ExtraActive                  string
 	DueDays                      int
 	Brokers                      string
@@ -312,6 +319,9 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 	if tab != "" {
 		a.Tab = tab
 	}
+	if q.Get("group") == "infra" { // „Gruppieren: Infrastruktur“ (Entwurf 5.3)
+		a.Group = "infra"
+	}
 	a.Filtered = a.Q != "" || a.Prio != "" || a.Infra != "" || a.Project != ""
 	if h.db == nil {
 		return a
@@ -324,15 +334,27 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 	case "dashboard":
 		a.Dash = h.workDashboard(ctx, r, k, open, &a)
 	case "items":
+		// Baum einmal laden: er filtert (mit Unteranlagen) und wird links angezeigt
+		tree := h.infraTreeViews(ctx)
+		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.buildChips(open)
+		a.AllURL, a.GroupFlatURL, a.GroupInfraURL = a.infraURL(""), a.groupURL(""), a.groupURL("infra")
 		if a.Chip == "archive" {
 			if k.Key != "maintenance" {
 				h.workArchiveRows(r, &a)
 			}
 		} else {
 			a.Items = a.filterItems(open)
+			a.InfraTree = infraTreeRows(tree, infraCounts(a.Items), a.Infra)
+			for i := range a.InfraTree { // Adresse je Anlage (Vorlage braucht keine Methoden)
+				a.InfraTree[i].URL = a.infraURL(a.InfraTree[i].ID)
+			}
+			if a.Group == "infra" {
+				a.groupItems(tree)
+			}
 		}
 	case "board":
+		a.InfraSet = infraSubtreeIDs(h.infraTreeViews(ctx), a.Infra)
 		a.buildBoard(open)
 		a.RecentDone = h.workRecentDone(ctx, r, k)
 	case "rules":
@@ -518,7 +540,7 @@ func (a *workArea) chipURL(chip string) string {
 	v.Set("tab", "items")
 	v.Set("chip", chip)
 	if chip != "archive" {
-		for key, val := range map[string]string{"q": a.Q, "prio": a.Prio, "infra": a.Infra, "project": a.Project} {
+		for key, val := range map[string]string{"q": a.Q, "prio": a.Prio, "infra": a.Infra, "project": a.Project, "group": a.Group} {
 			if val != "" {
 				v.Set(key, val)
 			}
@@ -578,7 +600,44 @@ func (a *workArea) filterItems(open []workCard) []workCard {
 }
 
 func (a *workArea) passes(c workCard) bool {
-	return (a.Prio == "" || c.Priority == a.Prio) && (a.Infra == "" || c.InfraID == a.Infra) && (a.Project == "" || c.ProjectID == a.Project)
+	return (a.Prio == "" || c.Priority == a.Prio) && (a.InfraSet == nil || a.InfraSet[c.InfraID]) && (a.Project == "" || c.ProjectID == a.Project)
+}
+
+// infraURL: Adresse der Liste mit gewaehlter Anlage (leer = alle Anlagen);
+// Suche, Prioritaet, Projekt und Filter-Chip bleiben erhalten.
+func (a workArea) infraURL(id string) string {
+	v := url.Values{}
+	v.Set("tab", "items")
+	if a.Chip != "" {
+		v.Set("chip", a.Chip)
+	}
+	for key, val := range map[string]string{"q": a.Q, "prio": a.Prio, "project": a.Project, "group": a.Group} {
+		if val != "" {
+			v.Set(key, val)
+		}
+	}
+	if id != "" {
+		v.Set("infra", id)
+	}
+	return a.Kind.Base + "?" + v.Encode()
+}
+
+// groupURL: dieselbe Liste, aber nach Anlage gruppiert (leer = flache Liste).
+func (a workArea) groupURL(mode string) string {
+	v := url.Values{}
+	v.Set("tab", "items")
+	if a.Chip != "" {
+		v.Set("chip", a.Chip)
+	}
+	for key, val := range map[string]string{"q": a.Q, "prio": a.Prio, "infra": a.Infra, "project": a.Project} {
+		if val != "" {
+			v.Set(key, val)
+		}
+	}
+	if mode != "" {
+		v.Set("group", mode)
+	}
+	return a.Kind.Base + "?" + v.Encode()
 }
 
 func (a *workArea) options(open []workCard) {
@@ -901,7 +960,19 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 		where = append(where, "("+title+" ILIKE "+p+" OR COALESCE("+desc+",'') ILIKE "+p+" OR COALESCE(i.name,'') ILIKE "+p+" OR COALESCE("+resolution+",'') ILIKE "+p+")")
 	}
 	if a.Infra != "" {
-		where = append(where, "r.infrastructure_id::text = "+arg(a.Infra))
+		// wie in der Liste: die gewaehlte Anlage mit allen Unteranlagen
+		if area.InfraSet != nil {
+			ids := make([]string, 0, len(area.InfraSet))
+			for id, ok := range area.InfraSet {
+				if ok {
+					ids = append(ids, id)
+				}
+			}
+			sort.Strings(ids)
+			where = append(where, "r.infrastructure_id::text = ANY("+arg(ids)+"::text[])")
+		} else {
+			where = append(where, "r.infrastructure_id::text = "+arg(a.Infra))
+		}
 	}
 	if area.Project != "" && k.Key == "task" {
 		where = append(where, "r.project_id::text = "+arg(area.Project))

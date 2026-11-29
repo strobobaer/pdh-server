@@ -502,6 +502,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/leitstand", h.LeitstandFramePage) // Leitstand im neuen Rahmen (leitstand_frame.go)
 	r.Post("/assignments/{ref}/{id}", h.AssignmentBoardAssign)
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
+	r.Get("/work/{kind}/{id}/peek", h.WorkPeek) // Vorschau rechts in der Liste (Entwurf 5.3)
 	r.Get("/account", h.AccountPage)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)

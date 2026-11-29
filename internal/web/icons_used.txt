@@ -67,6 +67,7 @@ ti-building
 ti-building-bank
 ti-building-factory
 ti-building-factory-2
+ti-building-off
 ti-building-store
 ti-building-warehouse
 ti-bulb
@@ -145,6 +146,7 @@ ti-coffee
 ti-coin
 ti-coin-euro
 ti-color-swatch
+ti-columns
 ti-columns-3
 ti-confetti
 ti-copy
@@ -331,6 +333,7 @@ ti-plug-x
 ti-plus
 ti-point
 ti-point-filled
+ti-pointer
 ti-power
 ti-presentation
 ti-printer

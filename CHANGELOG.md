@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.77] – 2026-11-29
+
+### Neu
+
+- **Vorgänge: Anlagenbaum links in der Liste.** Die Liste der Tickets, Störungen, Aufgaben, Wartungen und Rüstzeiten zeigt links den Anlagenbaum mit der Zahl der Vorgänge je Anlage (einschließlich Unteranlagen). Ein Klick auf eine Anlage filtert die Liste auf sie und alles darunter – eine Halle zeigt also auch die Vorgänge ihrer Maschinen. „Alle Anlagen“ hebt den Filter wieder auf. Unter 1100 px Breite entfällt der Baum, die Auswahl „Anlage“ im Filter bleibt.
+- **Vorgänge: nach Infrastruktur gruppieren.** Der Umschalter „Liste | Infrastruktur“ über der Tabelle gruppiert die Vorgänge nach Anlage – in der Reihenfolge des Anlagenbaums, Unteranlagen eingerückt unter ihrer Anlage, Vorgänge ohne Anlage zuletzt. Jeder Gruppenkopf nennt Pfad und Anzahl und führt auf Wunsch auf genau diese Anlage.
+- **Vorgänge: Vorschau rechts.** Ab 1400 px Breite steht rechts eine Spalte mit der Vorschau des angeklickten Vorgangs: Art, Titel, Status, Priorität und Überfälligkeit, dazu Anlage, Zuständige/r, Gemeldet und Termin sowie der Knopf „Öffnen“ zur Detailseite. Ohne JavaScript bleibt der Titel ein gewöhnlicher Link zum Vorgang.
+
+### Geändert
+
+- **Jeder Anlagenfilter schließt die Unteranlagen ein**, auch im Archiv von Tickets, Störungen und Aufgaben.
+- Kein neues Recht: Baum, Gruppierung und Vorschau gelten für alle, die die Liste sehen dürfen – die Abteilungs-Sichtbarkeit des Moduls bleibt unverändert (eine Vorschau auf einen nicht sichtbaren Vorgang antwortet mit „nicht gefunden“).
+
 ## [0.82.76] – 2026-11-29
 
 ### Neu

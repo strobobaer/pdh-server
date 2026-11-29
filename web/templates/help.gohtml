@@ -220,7 +220,29 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <tr><td><b>Historie</b></td><td>wer hat wann was geändert</td></tr>
   </table>
   <p><b>Listen</b> haben oben ebenfalls Reiter (z. B. nach Status oder Kategorie) mit der Anzahl der Einträge. Die Kennzahl-Kacheln sind anklickbar und filtern die Liste. Darunter filtern die <b>#-Schlagworte</b> nach <a href="#categories">Kategorie</a>.</p>
-  <h3><i class="ti ti-hash"></i> Kopfleiste: Kategorien und Status</h3>
+  <h3><i class="ti ti-hash"></i> <h3 id="work-list"><i class="ti ti-columns"></i> Vorgänge als Liste: Baum, Gruppen, Vorschau</h3>
+  <p>Die Listen von Tickets, Störungen, Aufgaben, Aufträgen und Rüstzeiten arbeiten alle gleich: links der Anlagenbaum als Filter, oben der Umschalter für die Gruppierung, rechts auf breiten Bildschirmen die Vorschau.</p>
+  <div class="hb-howto"><b><i class="ti ti-building-factory-2"></i> So filterst du eine Liste nach Anlage</b>
+    <ol class="hb-steps">
+      <li>Links im Kasten <b>Anlagen</b> eine Anlage antippen. Die Liste zeigt nur ihre Vorgänge.</li>
+      <li>Eine <b>Halle</b> oder <b>Linie</b> zeigt immer auch die Vorgänge aller Maschinen darunter – die Zahl neben dem Namen sagt, wie viele es samt Unteranlagen sind.</li>
+      <li><b>Alle Anlagen</b> ganz oben hebt den Filter wieder auf. Die Auswahl <b>Anlage</b> im Filterfeld tut dasselbe, wenn der Baum auf schmalen Bildschirmen ausgeblendet ist.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-list"></i> So gruppierst du nach Infrastruktur</b>
+    <ol class="hb-steps">
+      <li>Über der Tabelle auf <b>Infrastruktur</b> tippen. Die Zeilen stehen jetzt unter Anlagen-Überschriften, in der Reihenfolge des Anlagenbaums; Unteranlagen sind eingerückt.</li>
+      <li>Der Kopf jeder Gruppe nennt den Pfad (z. B. „Halle A › Linie 1 › Presse“) und die Anzahl. Ein Klick auf die Zahl filtert die ganze Liste auf diese Anlage.</li>
+      <li>Vorgänge <b>ohne Anlage</b> stehen am Ende in einer eigenen Gruppe.</li>
+      <li><b>Liste</b> schaltet zurück auf eine einzige Tabelle.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-layout-sidebar-right"></i> So nutzt du die Vorschau rechts</b>
+    <ol class="hb-steps">
+      <li>Auf einem breiten Bildschirm (ab 1400 Pixel) steht rechts ein Kasten. Einen <b>Titel</b> in der Liste anklicken – der Vorgang erscheint dort mit Status, Priorität, Anlage, Zuständigen, Meldedatum und Termin.</li>
+      <li><b>Öffnen</b> führt auf die Detailseite, wo du Kommentare, Zeiten, Material und Verlauf bearbeitest. <b>×</b> schließt die Vorschau.</li>
+      <li>Auf schmalen Bildschirmen und ohne JavaScript öffnet der Klick auf den Titel direkt den Vorgang.</li>
+    </ol>
+    Was in der Vorschau steht, darfst du auch in der Liste sehen: Vorgänge anderer Abteilungen erscheinen dort nicht.</div>
+  Kopfleiste: Kategorien und Status</h3>
   {{template "hb-fig-meta"}}
   <p>Direkt über den Reitern stehen die <a href="#categories">Kategorien</a> (#Energie, #Optimierung …) – antippen setzt oder entfernt sie. Bei <b>Stammdaten</b> (Anlagen, Ersatzteile, Lagerplätze, Hersteller &amp; Lieferanten) zeigt die Leiste außerdem, ob der Datensatz <b>gesperrt</b>, <b>deaktiviert</b> oder <b>zum Löschen vorgemerkt</b> ist. Über <b>Status</b> änderst du das (<a href="#cleanup">mehr</a>).</p>
   <h3 id="sort"><i class="ti ti-arrows-sort"></i> Listen sortieren</h3>

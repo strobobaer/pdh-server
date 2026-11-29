@@ -1,0 +1,93 @@
+package web
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+)
+
+// Vorschau eines Vorgangs fuer die Liste (Entwurf 5.3: „Am breiten Bildschirm
+// Detail rechts daneben“). Sie zeigt Kopf, Schilder und Eckdaten; gearbeitet
+// wird auf der Detailseite, die der Knopf „Öffnen“ oeffnet. Kein neues Recht:
+// die Abteilungs-Sichtbarkeit des Moduls gilt wie in der Liste.
+
+type workPeekData struct {
+	Kind                                   workKind
+	ID, Title                              string
+	Status, StatusLabel, StatusClass       string
+	Priority, PriorityLabel, PriorityClass string
+	InfraName, Who, Created, Due           string
+	Overdue, HasPrio, HasDue               bool
+	URL                                    string // Detailseite
+}
+
+// workPeekRow: die Eckdaten eines Vorgangs (Art-unabhaengig, ohne Statusfilter).
+func (h *Handler) workPeekRow(r *http.Request, k workKind, id string) (workPeekData, error) {
+	d := workPeekData{Kind: k, ID: id, HasPrio: !k.NoPrio, HasDue: !k.NoDue, URL: k.Detail + id}
+	group := exprOr(k.GroupExpr, `r.assigned_group_id`)
+	who := `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), g.name, '')`
+	userJoin := `r.assigned_to`
+	switch k.Key {
+	case "task":
+		userJoin = `NULL::uuid`
+		who = `COALESCE((SELECT string_agg(TRIM(au.first_name || ' ' || au.last_name), ', ' ORDER BY au.last_name)
+		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), g.name, '')`
+	case "setup":
+		userJoin = `COALESCE(r.assigned_to, r.created_by)`
+	}
+	var due *time.Time
+	var created time.Time
+	err := h.db.QueryRow(r.Context(), `
+		SELECT r.id::text, COALESCE(`+exprOr(k.TitleExpr, `r.title`)+`, ''), r.status::text,
+		       `+k.PrioExpr+`, `+exprOr(k.DueExpr, `r.due_date`)+`, COALESCE(i.name, ''), `+who+`, r.created_at
+		  FROM `+k.Table+` r
+		  LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
+		  LEFT JOIN users u ON u.id = `+userJoin+`
+		  LEFT JOIN user_groups g ON g.id = `+group+`
+		 WHERE r.id = $1::uuid`, id).Scan(&d.ID, &d.Title, &d.Status, &d.Priority, &due, &d.InfraName, &d.Who, &created)
+	if err != nil {
+		return d, err
+	}
+	d.StatusLabel, d.StatusClass = k.statusText(d.Status), statusClass(d.Status)
+	if k.Key == "maintenance" && d.Status == "open" {
+		d.StatusLabel = "Anstehend"
+	}
+	if d.HasPrio {
+		d.PriorityLabel = severityWord(d.Priority)
+		if k.Key == "fault" {
+			d.PriorityClass = severityClass(d.Priority)
+		} else {
+			d.PriorityClass = priorityClass(d.Priority)
+		}
+	}
+	if due != nil {
+		now := time.Now()
+		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+		dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
+		d.Due, d.Overdue = dl.Format("02.01.2006"), dl.Before(today)
+	}
+	d.Created = timeAgo(created)
+	return d, nil
+}
+
+// WorkPeek: GET /work/{kind}/{id}/peek – Vorschau fuer die rechte Spalte.
+func (h *Handler) WorkPeek(w http.ResponseWriter, r *http.Request) {
+	k, ok := workKinds[chi.URLParam(r, "kind")]
+	if !ok || h.db == nil {
+		http.NotFound(w, r)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	// Abteilungs-Sichtbarkeit wie in der Liste: unsichtbar = nicht vorhanden
+	if scope := h.scopeAllowedIDs(r, k.Module); scope != nil && !scope[id] {
+		http.NotFound(w, r)
+		return
+	}
+	d, err := h.workPeekRow(r, k, id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	h.renderFragment(w, "wa-peek", d)
+}

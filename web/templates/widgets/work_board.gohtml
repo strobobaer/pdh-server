@@ -105,8 +105,32 @@
   {{end}}
 {{end}}
 
+{{/* Eine Zeile der Liste – dieselbe in der flachen Tabelle und in den Gruppen.
+     (dict "C" workCard "K" workKind) */}}
+{{define "wa-row"}}
+{{$c := .C}}{{$k := .K}}
+<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}"
+    data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not $k.NoCompletion}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>
+  <td><div class="wa-main">
+    <div class="wa-title">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}"></span>{{end}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}" hx-get="/work/{{$k.Key}}/{{$c.ID}}/peek" hx-target="#wa-peek" hx-swap="innerHTML" hx-push-url="false" title="Vorschau rechts">{{$c.Title}}</a></div>
+    <div class="rec-sub">{{with $c.Origin}}<span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span> {{end}}{{if $c.InfraName}}<span style="color:var(--accent)">{{$c.InfraName}}</span> · {{end}}{{if $c.ProjectName}}<i class="ti ti-timeline"></i> {{$c.ProjectName}} · {{end}}{{$c.CreatedAgo}}</div></div></td>
+  <td style="font-size:12px">{{if $c.Who}}{{$c.Who}}{{else}}<span style="color:var(--amber)"><i class="ti ti-inbox"></i> niemand</span>{{end}}</td>
+  <td><span class="badge {{$c.StatusClass}}">{{$c.StatusLabel}}</span></td>
+  {{if not $k.NoPrio}}<td><span class="badge {{$c.PriorityClass}}">{{$c.PriorityLabel}}</span></td>{{end}}
+  {{if not $k.NoDue}}<td style="font-size:12px;white-space:nowrap">{{if $c.Due}}<span class="{{if $c.Overdue}}mt-red{{end}}">{{$c.Due}}</span>{{else}}<span class="mt-muted">–</span>{{end}}</td>{{end}}
+  {{if $k.DoPath}}<template class="rx-more"><form method="post" action="{{$k.DoURL $c.ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form></template>{{end}}
+</tr>
+{{end}}
+
 {{define "wa-items"}}
-{{$k := .Kind}}
+{{$a := .}}{{$k := .Kind}}
+<div class="wa-split">
+{{if .InfraTree}}<aside class="wa-tree" aria-label="Anlagen">
+  <div class="wa-tree-head"><i class="ti ti-building-factory-2"></i> Anlagen</div>
+  <a class="wa-tree-row{{if not .Infra}} on{{end}}" href="{{.AllURL}}"><i class="ti ti-list"></i> <span class="n">Alle Anlagen</span></a>
+  {{range .InfraTree}}<a class="wa-tree-row{{if .Active}} on{{end}}" href="{{.URL}}" style="padding-left:{{.Pad}}px" title="{{.Path}}"><i class="ti {{if .Icon}}{{.Icon}}{{else}}ti-point{{end}}"></i> <span class="n">{{.Name}}</span>{{if .Subtree}}<b>{{.Subtree}}</b>{{end}}</a>{{end}}
+</aside>{{end}}<aside class="wa-peek" id="wa-peek" aria-live="polite"><div class="wa-peek-empty"><i class="ti ti-pointer"></i> Vorgang im Titel anklicken – die Vorschau erscheint hier.</div></aside>
+<div class="wa-list">
 <form class="mt-filter" method="get" action="{{$k.Base}}">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">
   <input type="search" name="q" class="form-input wa-q" value="{{.Q}}" placeholder="Suchen: Titel, Beschreibung, Anlage, Zuständige …" aria-label="Suchen">
@@ -114,28 +138,32 @@
   <button class="btn" type="submit" aria-label="Suchen"><i class="ti ti-search"></i></button>
   {{if .Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip={{.Chip}}"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
   {{template "category-filter-slot" (dict "Module" $k.Module)}}
+  <span class="wa-grp-switch" role="group" aria-label="Gruppieren">
+    <a class="wa-grp-btn{{if not .Group}} on{{end}}" href="{{.GroupFlatURL}}" title="Eine Liste ohne Gruppierung"><i class="ti ti-list"></i> Liste</a>
+    <a class="wa-grp-btn{{if eq .Group "infra"}} on{{end}}" href="{{.GroupInfraURL}}" title="Nach Infrastruktur gruppieren"><i class="ti ti-building-factory-2"></i> Infrastruktur</a>
+  </span>
 </form>
 <div class="card" style="padding:0;margin-top:8px">
   <table class="wa-table">
     <thead><tr><th>{{$k.Label}}</th><th>Zuständig</th><th>Status</th>{{if not $k.NoPrio}}<th>{{if eq $k.Key "fault"}}Schweregrad{{else}}Priorität{{end}}</th>{{end}}{{if not $k.NoDue}}<th>Termin</th>{{end}}</tr></thead>
     <tbody>
-    {{range .Items}}
-    <tr class="{{if .Overdue}}wa-overdue{{end}}{{if .New}} wa-new{{end}}" data-rx data-rx-title="{{.Title}}" data-rx-desc="{{.Description}}"
-        data-rx-view="{{$k.Detail}}{{.ID}}" data-rx-edit="{{$k.Detail}}{{.ID}}"{{if not $k.NoCompletion}} data-rx-done="{{$k.Key}}:{{.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>
-      <td><div class="wa-main">
-        <div class="wa-title">{{if not $k.NoPrio}}<span class="act-dot {{.PriorityDot}}"></span>{{end}}{{.Title}}</div>
-        <div class="rec-sub">{{with .Origin}}<span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span> {{end}}{{if .InfraName}}<span style="color:var(--accent)">{{.InfraName}}</span> · {{end}}{{if .ProjectName}}<i class="ti ti-timeline"></i> {{.ProjectName}} · {{end}}{{.CreatedAgo}}</div></div></td>
-      <td style="font-size:12px">{{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)"><i class="ti ti-inbox"></i> niemand</span>{{end}}</td>
-      <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
-      {{if not $k.NoPrio}}<td><span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span></td>{{end}}
-      {{if not $k.NoDue}}<td style="font-size:12px;white-space:nowrap">{{if .Due}}<span class="{{if .Overdue}}mt-red{{end}}">{{.Due}}</span>{{else}}<span class="mt-muted">–</span>{{end}}</td>{{end}}
-      {{if $k.DoPath}}<template class="rx-more"><form method="post" action="{{$k.DoURL .ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form></template>{{end}}
-    </tr>
+    {{if .Groups}}
+    {{range .Groups}}
+    <tr class="wa-grp"><th colspan="{{if and $k.NoPrio $k.NoDue}}3{{else if or $k.NoPrio $k.NoDue}}4{{else}}5{{end}}" style="padding-left:calc(8px + {{.Pad}}px)">
+      <i class="ti {{if .Icon}}{{.Icon}}{{else}}ti-building-factory-2{{end}}"></i> <b>{{.Path}}</b>
+      {{if .URL}}<a class="wa-grp-n" href="{{.URL}}" title="Nur diese Anlage zeigen">{{.Count}} <i class="ti ti-filter"></i></a>{{else}}<span class="wa-grp-n">{{.Count}}</span>{{end}}
+    </th></tr>
+    {{range .Items}}{{template "wa-row" (dict "C" . "K" $k)}}{{end}}
+    {{end}}
     {{else}}
+    {{range .Items}}{{template "wa-row" (dict "C" . "K" $k)}}{{else}}
     <tr><td colspan="{{if and $k.NoPrio $k.NoDue}}3{{else if or $k.NoPrio $k.NoDue}}4{{else}}5{{end}}" style="text-align:center;color:var(--muted);padding:24px">Keine {{$k.Plural}} für diesen Filter.</td></tr>
+    {{end}}
     {{end}}
     </tbody>
   </table>
+</div>
+</div>
 </div>
 {{end}}
 
@@ -301,6 +329,30 @@
 .wa-year{display:flex;gap:10px;align-items:center;justify-content:flex-end;margin-bottom:8px;font-size:13px}
 .kvp-kpis.wa-kpis{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
 .wa-q{flex:1;min-width:200px;max-width:none!important}
+/* Liste mit Anlagenbaum links (Entwurf 5.3): der Baum filtert mit Unteranlagen */
+.wa-split{display:grid;grid-template-columns:230px minmax(0,1fr);gap:12px;align-items:start}
+.wa-list{min-width:0}
+.wa-tree{border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:8px;position:sticky;top:8px;max-height:calc(100vh - 150px);overflow:auto}
+.wa-tree-head{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);padding:2px 6px 6px}
+.wa-tree-row{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;color:var(--text);text-decoration:none;font-size:12.5px;min-width:0}
+.wa-tree-row:hover{background:var(--bg3)}
+.wa-tree-row.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+.wa-tree-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wa-tree-row b{font-size:10.5px;font-weight:500;background:var(--bg3);border-radius:999px;padding:0 6px;color:var(--muted)}
+.wa-tree-row i{font-size:14px;color:var(--muted);flex:none}
+.wa-tree-row.on i{color:var(--accent)}
+@media (max-width:1100px){.wa-split{grid-template-columns:1fr}.wa-tree{display:none}}
+/* Gruppieren: Infrastruktur | keine (Entwurf 5.3) */
+.wa-grp-switch{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:var(--bg2)}
+.wa-grp-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;font-size:12.5px;color:var(--muted);text-decoration:none}
+.wa-grp-btn + .wa-grp-btn{border-left:1px solid var(--border)}
+.wa-grp-btn:hover{background:var(--bg3);color:var(--text)}
+.wa-grp-btn.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent);font-weight:600}
+.wa-table tr.wa-grp th{text-align:left;font-weight:600;font-size:12.5px;background:var(--bg3);border-top:1px solid var(--border);white-space:nowrap}
+.wa-table tr.wa-grp th i{color:var(--muted);margin-right:4px}
+.wa-table tr.wa-grp:first-child th{border-top:0}
+.wa-grp-n{display:inline-flex;align-items:center;gap:4px;margin-left:8px;font-weight:500;font-size:11px;color:var(--muted);text-decoration:none;background:var(--bg2);border:1px solid var(--border);border-radius:999px;padding:0 7px}
+a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 .wa-table td{vertical-align:middle}
 .wa-main{display:block;color:inherit;text-decoration:none}
 .wa-title{font-weight:500;display:flex;gap:8px;align-items:center}
@@ -312,7 +364,20 @@
 .wa-card.overdue{border-color:rgba(239,68,68,.55)}
 .wa-card.new{box-shadow:inset 3px 0 0 var(--amber)}
 .wa-card .btn{align-self:flex-start}
-.wa-done-col{opacity:.85}
+.wa-done-col{opacity:.85}.wa-peek{display:none}
+@media (min-width:1400px){.wa-split{grid-template-columns:230px minmax(0,1fr) 340px}.wa-peek{display:block;position:sticky;top:8px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:14px}}
+.wa-peek-empty{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
+.wa-peek-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.wa-peek-kind{font-size:11px;text-transform:uppercase;letter-spacing:.7px;color:var(--muted)}
+.wa-peek-x{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:2px;border-radius:4px}
+.wa-peek-x:hover{background:var(--bg3);color:var(--text)}
+.wa-peek-title{font-size:16px;font-weight:600;margin:6px 0 8px;line-height:1.3}
+.wa-peek-flags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.wa-peek-props{margin-bottom:10px}
+.wa-peek-actions{margin-top:10px}
+.wa-peek-actions .btn{width:100%;justify-content:center}
+.wa-title-link{color:inherit;text-decoration:none}
+.wa-title-link:hover{color:var(--accent);text-decoration:underline}
 /* Detailseiten: „Durchfuehren“-Karte wie beim Wartungsauftrag */
 .md-do{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),.45)}
 .md-do-text{flex:1;min-width:220px;display:grid;gap:3px}

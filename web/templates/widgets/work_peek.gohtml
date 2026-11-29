@@ -1,0 +1,27 @@
+{{/*
+  Vorschau eines Vorgangs für die rechte Spalte der Liste (Entwurf 5.3).
+  Geladen von /work/{kind}/{id}/peek über htmx in #wa-peek (work_peek.go).
+*/}}
+{{define "wa-peek"}}
+{{$k := .Kind}}
+<div class="wa-peek-head">
+  <span class="wa-peek-kind"><i class="ti {{$k.Icon}}"></i> {{$k.Label}}</span>
+  <button type="button" class="wa-peek-x" onclick="document.getElementById('wa-peek').innerHTML=''" aria-label="Vorschau schließen"><i class="ti ti-x"></i></button>
+</div>
+<h2 class="wa-peek-title">{{.Title}}</h2>
+<div class="wa-peek-flags">
+  <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+  {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
+  {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm"></i> überfällig</span>{{end}}
+</div>
+<dl class="w11-props wa-peek-props">
+  <dt>Anlage</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">keine</span>{{end}}</dd>
+  <dt>Zuständig</dt><dd>{{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}</dd>
+  <dt>Gemeldet</dt><dd>{{.Created}}</dd>
+  {{if .HasDue}}<dt>Termin</dt><dd{{if .Overdue}} style="color:var(--red);font-weight:600"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">kein Termin</span>{{end}}</dd>{{end}}
+</dl>
+<p class="rec-sub">Bearbeitet wird auf der Detailseite – Kommentare, Zeiten, Material und Verlauf stehen dort.</p>
+<div class="wa-peek-actions">
+  <a class="btn btn-primary" href="{{.URL}}"><i class="ti ti-arrow-right"></i> Öffnen</a>
+</div>
+{{end}}
