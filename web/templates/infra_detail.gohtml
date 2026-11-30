@@ -166,13 +166,15 @@
       <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" value="{{$n.Name}}" required maxlength="255"></div>
       <div class="form-group"><label class="form-label">Typ *</label>
         <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key $n.Type}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
-      <div class="form-group"><label class="form-label">Übergeordnet</label>
-        <select name="parent_id" class="form-input">
-          <option value="">– oberste Ebene –</option>
-          {{range .ParentOptions}}<option value="{{.ID}}" {{if eq .ID $n.ParentID}}selected{{end}}>{{.Path}}</option>{{end}}
-        </select></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" value="{{$n.Location}}" maxlength="255" placeholder="z. B. Halle A"></div>
     </div>
+    <div class="form-group" id="infra-parent-pick">
+      {{/* das Element selbst und seine Unteranlagen sind nicht wählbar (der Server prüft auch) */}}
+      {{if .ParentExclude}}<style>{{range $i, $x := .ParentExclude}}{{if $i}},{{end}}#infra-parent-pick [data-infra-node="{{$x}}"]{{end}}{display:none}</style>{{end}}
+      {{template "infra-tree-picker" (dict "TargetID" "infra-edit-parent-id" "SelectedLabelID" "infra-edit-parent-label" "Label" "Übergeordnet" "Name" "parent_id" "Value" $n.ParentID "SelectedLabel" (or .ParentPath "– oberste Ebene –"))}}
+      <div class="rec-sub">{{t "Leer lassen = oberste Ebene"}}</div>
+      {{/* Übergeordnet beim Laden: der Server übernimmt parent_id nur, wenn es geändert wurde */}}
+      <input type="hidden" name="parent_from" value="{{$n.ParentID}}"></div>
     <div class="form-group"><label class="form-label">Beschreibung</label><textarea name="description" class="form-input" rows="3" placeholder="Zweck, Besonderheiten, Hinweise für die Instandhaltung …">{{$n.Description}}</textarea></div>
 
     <div class="rec-sec">Technik</div>

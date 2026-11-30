@@ -1372,5 +1372,22 @@
  "zuletzt genutzt": "last used",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Revoke access key? Programs using it lose access immediately.",
  "Zurückziehen": "Revoke",
- "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "This address is unencrypted (http) and only works within the company network. From outside, use only the PDH https address."
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "This address is unencrypted (http) and only works within the company network. From outside, use only the PDH https address.",
+ "Anlage der Zuordnung geändert": "Asset of the mapping changed",
+ "Anlage gespeichert": "Asset saved",
+ "Anlage konnte nicht geändert werden": "Asset could not be changed",
+ "Anlage ändern": "Change asset",
+ "Ast ein- oder ausklappen": "Expand or collapse branch",
+ "Diese Anlage gibt es nicht.": "This asset does not exist.",
+ "Im Baum wählen": "Choose in tree",
+ "Keine Anlage ausgewählt": "No asset selected",
+ "Keine Infrastruktur ausgewählt": "No infrastructure selected",
+ "Leer lassen = oberste Ebene": "Leave empty = top level",
+ "Neue Anlage für die markierte Station im Baum wählen.": "Choose the new asset for the marked station in the tree.",
+ "Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten.": "Source, label, last value and references in formulas and exports are kept.",
+ "nicht in deiner Auswahl – bleibt erhalten": "not in your selection – is kept",
+ "Keine Berechtigung für diese Anlage": "No permission for this asset",
+ "Wartungsauftrag nicht gefunden": "Maintenance order not found",
+ "Anlage oder Anlagenteil der Station": "Asset or asset part of the station",
+ "Gewählte Anlage": "Selected asset"
 }

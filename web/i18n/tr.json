@@ -1372,5 +1372,22 @@
  "zuletzt genutzt": "son kullanım",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Erişim anahtarı geri çekilsin mi? Onu kullanan programlar erişimi hemen kaybeder.",
  "Zurückziehen": "Geri çek",
- "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Bu adres şifrelenmemiştir (http) ve yalnızca şirket ağında çalışır. Dışarıdan yalnızca PDH'nin https adresini kullanın."
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Bu adres şifrelenmemiştir (http) ve yalnızca şirket ağında çalışır. Dışarıdan yalnızca PDH'nin https adresini kullanın.",
+ "Anlage der Zuordnung geändert": "Eşlemenin tesisi değiştirildi",
+ "Anlage gespeichert": "Tesis kaydedildi",
+ "Anlage konnte nicht geändert werden": "Tesis değiştirilemedi",
+ "Anlage ändern": "Tesisi değiştir",
+ "Ast ein- oder ausklappen": "Dalı aç veya kapat",
+ "Diese Anlage gibt es nicht.": "Bu tesis mevcut değil.",
+ "Im Baum wählen": "Ağaçta seç",
+ "Keine Anlage ausgewählt": "Tesis seçilmedi",
+ "Keine Infrastruktur ausgewählt": "Altyapı seçilmedi",
+ "Leer lassen = oberste Ebene": "Boş bırakın = en üst seviye",
+ "Neue Anlage für die markierte Station im Baum wählen.": "İşaretli istasyon için yeni tesisi ağaçta seçin.",
+ "Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten.": "Kaynak, ad, son değer ve formül ile dışa aktarımlardaki referanslar korunur.",
+ "nicht in deiner Auswahl – bleibt erhalten": "seçiminizde değil – korunur",
+ "Keine Berechtigung für diese Anlage": "Bu tesis için yetki yok",
+ "Wartungsauftrag nicht gefunden": "Bakım emri bulunamadı",
+ "Anlage oder Anlagenteil der Station": "İstasyonun tesisi veya tesis parçası",
+ "Gewählte Anlage": "Seçilen tesis"
 }

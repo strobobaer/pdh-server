@@ -28,6 +28,14 @@ type syncMapEntryRow struct {
 	Target  string // PDH-Kennung; leer = nicht zugeordnet
 	SeenAt  string // „zuletzt gesehen am …“, leer wenn nie gesehen
 	New     bool   // leere Zeile zum Nachtragen
+	// Current: der Wert, den das Formular ohne Eingriff zurückschickt (die
+	// gespeicherte Zuordnung oder der Vorschlag); CurrentLabel sein Anzeigename.
+	Current      string
+	CurrentLabel string
+	// TargetMissing: die gespeicherte Zuordnung steht nicht in der Auswahl (z. B.
+	// ausgeblendete Anlage, Anlage einer fremden Abteilung, inaktive Kategorie).
+	// Sie wird trotzdem als gewählt angezeigt und beim Speichern nicht verworfen.
+	TargetMissing bool
 	// Suggested: Vorschlag nach dem Namen (Entwurf 3.3/3.4). Nur gesetzt, wenn
 	// die Zeile noch nicht zugeordnet ist und genau ein Eintrag passt.
 	Suggested        string
@@ -48,6 +56,14 @@ type syncMapKindView struct {
 	// CanCreate: in dieser Liste darf ein fehlender Eintrag gleich angelegt
 	// werden (nur Kategorie, Recht „Kategorien verwalten“).
 	CanCreate bool
+	// Tree: Auswahl über den Infrastruktur-Baum (Anlage, Anlagenteil) statt
+	// über eine flache Liste.
+	Tree bool
+}
+
+// syncMapIsAsset: Arten, deren Ziel eine Anlage im Infrastruktur-Baum ist.
+func syncMapIsAsset(kind string) bool {
+	return kind == extsync.KindAsset || kind == extsync.KindAssetPart
 }
 
 // syncMapKinds baut die vier Zuordnungslisten des Profils. Ohne Datenbank (Tests)
@@ -66,10 +82,19 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 	if canCreateCategory {
 		canCreateCategory = h.canManageCategories(r)
 	}
+	// Pfade aller zugeordneten Anlagen – auch solcher, die nicht in der Auswahl
+	// stehen; sonst sähe der Anwender seine Zuordnung nicht.
+	var assetIDs []string
+	for _, e := range entries {
+		if syncMapIsAsset(e.Kind) && e.Mapped() {
+			assetIDs = append(assetIDs, *e.TargetID)
+		}
+	}
+	assetLabels := h.syncMapAssetLabels(ctx, assetIDs)
 	out := make([]syncMapKindView, 0, len(extsync.MapKinds))
 	for _, kind := range extsync.MapKinds {
 		v := syncMapKindView{Kind: kind, Label: extsync.MapKindLabel(kind), Targets: targets[kind],
-			CanCreate: kind == extsync.KindCategory && canCreateCategory}
+			CanCreate: kind == extsync.KindCategory && canCreateCategory, Tree: syncMapIsAsset(kind)}
 		for _, e := range entries {
 			if e.Kind != kind {
 				continue
@@ -77,9 +102,19 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 			row := syncMapEntryRow{Foreign: e.ForeignKey}
 			if e.Mapped() {
 				row.Target = *e.TargetID
+				row.Current = row.Target
+				label, inList := syncOptionFind(v.Targets, row.Target)
+				if !inList && v.Tree {
+					label = assetLabels[row.Target]
+				}
+				if label == "" {
+					label = syncMapUnknownLabel
+				}
+				row.CurrentLabel, row.TargetMissing = label, !inList
 			} else {
 				v.Unmapped++
 				row.Suggested, row.SuggestedLabel, row.SuggestedIsExact = syncMapSuggest(e.ForeignKey, v.Targets)
+				row.Current, row.CurrentLabel = row.Suggested, row.SuggestedLabel
 			}
 			if e.SeenAt != nil {
 				row.SeenAt = e.SeenAt.Local().Format("02.01.2006 15:04")
@@ -91,6 +126,41 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 		}
 		v.Count = len(v.Rows)
 		out = append(out, v)
+	}
+	return out
+}
+
+// syncMapUnknownLabel: Anzeige einer Zuordnung, deren Ziel es nicht mehr gibt.
+const syncMapUnknownLabel = "unbekannter Eintrag"
+
+// syncOptionFind: Anzeigename der Kennung und ob sie in der Auswahl steht.
+func syncOptionFind(opts []syncOption, value string) (string, bool) {
+	for _, o := range opts {
+		if o.Value == value {
+			return o.Label, true
+		}
+	}
+	return "", false
+}
+
+// syncMapAssetLabels liest die Pfade der angegebenen Anlagen (auch ausgeblendeter).
+func (h *Handler) syncMapAssetLabels(ctx context.Context, ids []string) map[string]string {
+	out := map[string]string{}
+	if h.db == nil || len(ids) == 0 {
+		return out
+	}
+	rows, err := h.db.Query(ctx, `SELECT i.id::text, `+assetPathExpr("i.id")+`
+		FROM infrastructure i WHERE i.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		componentLog("abgleich").Error().Err(err).Msg("zuordnungsziele (Anlagenpfade) laden")
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, label string
+		if rows.Scan(&id, &label) == nil {
+			out[id] = label
+		}
 	}
 	return out
 }
@@ -183,6 +253,8 @@ func (h *Handler) syncMapAssets(ctx context.Context, r *http.Request) []syncOpti
 			switch {
 			case !check:
 				ok = true
+			case h.hasPermHook != nil: // nur Tests: kein Rechtedienst für Abteilungen
+				ok = h.hasPermHook(r, "infrastructure.edit")
 			case depts == "":
 				ok = h.hasPerm(r, "infrastructure.edit")
 			default:
@@ -225,6 +297,15 @@ type syncMapChange struct {
 	Target    string
 	NewTarget string
 	Delete    bool
+	// Old: der beim Aufbau des Formulars gespeicherte Wert (verstecktes Feld
+	// m_old_…); HasOld, wenn das Feld mitkam. Gleich Target = unverändert.
+	Old    string
+	HasOld bool
+}
+
+// Unchanged: der Anwender hat an der Zeile nichts geändert.
+func (c syncMapChange) Unchanged() bool {
+	return !c.Delete && c.NewTarget == "" && c.HasOld && c.Old == c.Target
 }
 
 // syncMapChangesFromForm liest die Zuordnungslisten aus dem Formular. Leere
@@ -244,16 +325,23 @@ func syncMapChangesFromForm(r *http.Request) []syncMapChange {
 			if key == "" {
 				continue // leere Zeile
 			}
-			target := strings.TrimSpace(r.FormValue("m_tgt" + at))
+			// m_tgt_… kommt aus der Auswahl; beim Baum nur, wenn er geöffnet
+			// wurde – sonst gilt m_cur_… (der angezeigte Wert).
+			target := strings.TrimSpace(r.FormValue("m_cur" + at))
+			if _, ok := r.Form["m_tgt"+at]; ok {
+				target = strings.TrimSpace(r.FormValue("m_tgt" + at))
+			}
 			if target != "" && !bareUUIDRe.MatchString(target) {
 				continue
 			}
+			_, hasOld := r.Form["m_old"+at]
+			old := strings.TrimSpace(r.FormValue("m_old" + at))
 			newTarget := ""
 			if kind == extsync.KindCategory {
 				newTarget = strings.TrimSpace(r.FormValue("m_new" + at))
 			}
 			out = append(out, syncMapChange{Kind: kind, Key: key, Target: target,
-				NewTarget: newTarget, Delete: r.FormValue("m_del"+at) != ""})
+				NewTarget: newTarget, Delete: r.FormValue("m_del"+at) != "", Old: old, HasOld: hasOld})
 		}
 	}
 	return out
@@ -261,10 +349,45 @@ func syncMapChangesFromForm(r *http.Request) []syncMapChange {
 
 // syncApplyMapEntries speichert die Zuordnungslisten aus dem Formular: je Art und
 // Zeile die Nummer, der gewählte PDH-Eintrag und – wenn angekreuzt – „entfernen“.
-// Eine Nummer ohne PDH-Eintrag bleibt als „nicht zugeordnet“ stehen.
+// Eine Nummer ohne PDH-Eintrag bleibt als „nicht zugeordnet“ stehen. Nur Zeilen,
+// die der Anwender geändert hat, werden geschrieben – eine Zuordnung, deren Ziel
+// nicht in seiner Auswahl steht, bleibt so unangetastet. Bei Anlage und
+// Anlagenteil muss die Person sowohl die neu gewählte als auch die bisherige
+// Anlage bearbeiten dürfen (Abteilung der Anlage): wer nur das Profil bearbeiten
+// darf, kann eine Zuordnung auf eine fremde Anlage weder entfernen noch leeren
+// noch umhängen. Alle Zeilen werden vor dem ersten Schreiben geprüft, damit eine
+// abgelehnte Zeile nichts halb gespeichert zurücklässt.
 func (h *Handler) syncApplyMapEntries(ctx context.Context, profileID string, r *http.Request) error {
 	store := h.syncStore()
+	entries, err := store.ListMapEntries(ctx, profileID, "")
+	if err != nil {
+		return err
+	}
+	stored := map[[2]string]string{}
+	for _, e := range entries {
+		t := ""
+		if e.Mapped() {
+			t = *e.TargetID
+		}
+		stored[[2]string{e.Kind, e.ForeignKey}] = t
+	}
+	type pending struct {
+		c   syncMapChange
+		cur string
+	}
+	var todo []pending
 	for _, c := range syncMapChangesFromForm(r) {
+		cur, exists := stored[[2]string{c.Kind, c.Key}]
+		if !syncMapNeedsWrite(c, cur, exists) {
+			continue
+		}
+		if err := h.syncMayChangeAssetEntry(ctx, r, c, cur); err != nil {
+			return err
+		}
+		todo = append(todo, pending{c: c, cur: cur})
+	}
+	for _, p := range todo {
+		c := p.c
 		if c.Delete {
 			if err := store.DeleteMapEntry(ctx, profileID, c.Kind, c.Key); err != nil {
 				return err
@@ -287,6 +410,92 @@ func (h *Handler) syncApplyMapEntries(ctx context.Context, profileID string, r *
 		}
 	}
 	return nil
+}
+
+// syncMayChangeAssetEntry prüft eine geänderte Zeile der Listen Anlage und
+// Anlagenteil, bevor sie geschrieben wird: die bisherige Anlage (cur, sofern
+// gesetzt und nicht gleich dem neuen Ziel) braucht „Infrastruktur bearbeiten“ in
+// ihrer Abteilung – das gilt auch für Entfernen und Leeren –, die neu gewählte
+// Anlage zusätzlich vorhanden und nicht ausgeblendet (syncMayMapAsset). Andere
+// Arten (Kategorie, Stillstandsgrund) sind nicht an eine Abteilung gebunden.
+func (h *Handler) syncMayChangeAssetEntry(ctx context.Context, r *http.Request, c syncMapChange, cur string) error {
+	if !syncMapIsAsset(c.Kind) {
+		return nil
+	}
+	target := c.Target
+	if c.Delete {
+		target = ""
+	}
+	if target == cur {
+		return nil
+	}
+	if cur != "" && !h.syncMayEditAsset(r, cur) {
+		return errSyncMapAssetOld
+	}
+	if target != "" {
+		return h.syncMayMapAsset(ctx, r, target)
+	}
+	return nil
+}
+
+// syncMapNeedsWrite: muss die Zeile geschrieben werden? Nein, wenn der Anwender
+// nichts geändert hat oder der Wert schon so gespeichert ist. So setzt ein
+// Speichern nie eine Zuordnung auf „nicht zugeordnet“, nur weil ihr Ziel nicht in
+// der Auswahl stand.
+func syncMapNeedsWrite(c syncMapChange, cur string, exists bool) bool {
+	if c.Delete {
+		return exists
+	}
+	if c.NewTarget != "" {
+		return true
+	}
+	if c.Unchanged() {
+		return false
+	}
+	return !exists || cur != c.Target
+}
+
+// errSyncMapAsset: Meldung, wenn eine Anlage nicht als Ziel taugt.
+var errSyncMapAsset = errors.New("die gewählte Anlage gibt es nicht, sie ist ausgeblendet oder du darfst sie nicht bearbeiten")
+
+// errSyncMapAssetOld: Meldung, wenn die bisher zugeordnete Anlage in einer
+// Abteilung liegt, in der die Person nicht bearbeiten darf.
+var errSyncMapAssetOld = errors.New("die bisher zugeordnete Anlage darfst du nicht bearbeiten – die Zuordnung bleibt, wie sie ist")
+
+// syncMayMapAsset prüft eine neu gewählte Anlage: vorhanden, nicht ausgeblendet
+// und mit „Infrastruktur bearbeiten“ in ihrer Abteilung (Entwurf 3.3). Der Baum
+// zeigt alle Anlagen, deshalb entscheidet der Server.
+func (h *Handler) syncMayMapAsset(ctx context.Context, r *http.Request, id string) error {
+	if h.db != nil {
+		var ok bool
+		if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure
+			WHERE id = $1::uuid AND hidden_at IS NULL)`, id).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return errSyncMapAsset
+		}
+	}
+	if !h.syncMayEditAsset(r, id) {
+		return errSyncMapAsset
+	}
+	return nil
+}
+
+// syncMayEditAsset: darf die Person die Anlage bearbeiten („Infrastruktur
+// bearbeiten“ in der Abteilung der Anlage)? Eine Anlage, die es nicht mehr gibt,
+// hat keine Abteilung – dann reicht das Recht in irgendeiner Abteilung, damit
+// verwaiste Zuordnungen aufgeräumt werden können.
+func (h *Handler) syncMayEditAsset(r *http.Request, id string) bool {
+	switch {
+	case h.assetGuardHook != nil: // nur Tests: Prüfung je Anlage
+		return h.assetGuardHook(r, "infrastructure.edit", id)
+	case h.hasPermHook != nil: // nur Tests
+		return h.hasPermHook(r, "infrastructure.edit")
+	case h.rbac != nil:
+		return h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
+	}
+	return true
 }
 
 // syncMapNewCategory legt eine Kategorie aus der Zuordnungsliste an (Entwurf 3.4:

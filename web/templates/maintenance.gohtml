@@ -105,7 +105,8 @@
 <form class="mt-arch-filter" method="get" action="/maintenance">
   <input type="hidden" name="view" value="archive">
   <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Anlage, Plan, Bemerkung" aria-label="Suche">
-  <select name="infra" class="form-input" aria-label="Anlage"><option value="">Alle Anlagen</option>{{range .InfraOptions}}<option value="{{.ID}}" {{if eq .ID $.Archive.Infra}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  {{$infraLabel := ""}}{{range .InfraOptions}}{{if eq .ID $.Archive.Infra}}{{$infraLabel = .Name}}{{end}}{{end}}
+  {{template "infra-tree-picker" (dict "Compact" true "TargetID" "mt-arch-infra" "SelectedLabelID" "mt-arch-infra-label" "Label" (t "Anlage") "Name" "infra" "Value" .Archive.Infra "SelectedLabel" $infraLabel)}}
   <select name="plan" class="form-input" aria-label="Plan"><option value="">Alle Pläne</option>{{range .Archive.PlanOptions}}<option value="{{.ID}}" {{if eq .ID $.Archive.Plan}}selected{{end}}>{{.Name}}</option>{{end}}</select>
   <label class="mt-arch-date">von <input type="date" name="from" class="form-input" value="{{.Archive.From}}"></label>
   <label class="mt-arch-date">bis <input type="date" name="to" class="form-input" value="{{.Archive.To}}"></label>

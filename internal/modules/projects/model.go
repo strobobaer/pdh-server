@@ -60,6 +60,9 @@ type UpdateProjectInput struct {
 	ResponsibleTo    *string `json:"responsible_to,omitempty"`
 	InfrastructureID *string `json:"infrastructure_id,omitempty"`
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
+	// InfrastructureSet: Feld „infrastructure_id“ kam in der Anfrage vor (auch als
+	// null oder ""). Fehlt es, bleibt die bisherige Anlage (Repository.Update).
+	InfrastructureSet bool `json:"-"`
 }
 
 type Repository struct{ db *pgxpool.Pool }
@@ -132,7 +135,18 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Project, error
 	return out, rows.Err()
 }
 
+// Update schreibt die Felder des Projekts. Die Anlage nur, wenn sie angegeben
+// war (in.InfrastructureSet) – sonst bleibt die bisherige.
 func (r *Repository) Update(ctx context.Context, id string, in *UpdateProjectInput) error {
+	if !in.InfrastructureSet {
+		_, err := r.db.Exec(ctx, `
+			UPDATE projects SET name=$1, description=$2, start_date=$3, end_date=$4, status=$5,
+				responsible_to=$6, cost_center_id=$7, updated_at=NOW()
+			WHERE id=$8`,
+			in.Name, in.Description, nullDate(in.StartDate), nullDate(in.EndDate), in.Status,
+			in.ResponsibleTo, in.CostCenterID, id)
+		return err
+	}
 	_, err := r.db.Exec(ctx, `
 		UPDATE projects SET name=$1, description=$2, start_date=$3, end_date=$4, status=$5,
 			responsible_to=$6, infrastructure_id=$7, cost_center_id=$8, updated_at=NOW()
@@ -140,6 +154,17 @@ func (r *Repository) Update(ctx context.Context, id string, in *UpdateProjectInp
 		in.Name, in.Description, nullDate(in.StartDate), nullDate(in.EndDate), in.Status,
 		in.ResponsibleTo, in.InfrastructureID, in.CostCenterID, id)
 	return err
+}
+
+// SetInfrastructure ändert nur die Anlage eines Projekts – die übrigen Felder
+// bleiben unberührt (Update setzt immer alle Felder). nil = keine Anlage.
+// Liefert false, wenn es das Projekt nicht gibt.
+func (r *Repository) SetInfrastructure(ctx context.Context, id string, infraID *string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE projects SET infrastructure_id=$1, updated_at=NOW() WHERE id=$2`, infraID, id)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func nullDate(s string) interface{} {

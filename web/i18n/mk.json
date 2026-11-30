@@ -1372,5 +1372,22 @@
  "zuletzt genutzt": "последно користен",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Да се повлече клучот за пристап? Програмите што го користат веднаш го губат пристапот.",
  "Zurückziehen": "Повлечи",
- "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Оваа адреса е нешифрирана (http) и работи само во мрежата на фирмата. Однадвор само преку https-адресата на PDH."
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Оваа адреса е нешифрирана (http) и работи само во мрежата на фирмата. Однадвор само преку https-адресата на PDH.",
+ "Anlage der Zuordnung geändert": "Постројката на доделувањето е променета",
+ "Anlage gespeichert": "Постројката е зачувана",
+ "Anlage konnte nicht geändert werden": "Постројката не можеше да се промени",
+ "Anlage ändern": "Промени постројка",
+ "Ast ein- oder ausklappen": "Отвори или затвори гранка",
+ "Diese Anlage gibt es nicht.": "Оваа постројка не постои.",
+ "Im Baum wählen": "Избери во стеблото",
+ "Keine Anlage ausgewählt": "Не е избрана постројка",
+ "Keine Infrastruktur ausgewählt": "Не е избрана инфраструктура",
+ "Leer lassen = oberste Ebene": "Остави празно = највисоко ниво",
+ "Neue Anlage für die markierte Station im Baum wählen.": "Избери ја новата постројка за означената станица во стеблото.",
+ "Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten.": "Изворот, ознаката, последната вредност и врските во формули и извози остануваат.",
+ "nicht in deiner Auswahl – bleibt erhalten": "не е во твојот избор – останува",
+ "Keine Berechtigung für diese Anlage": "Нема дозвола за оваа постројка",
+ "Wartungsauftrag nicht gefunden": "Налогот за одржување не е најден",
+ "Anlage oder Anlagenteil der Station": "Постројка или дел од постројка на станицата",
+ "Gewählte Anlage": "Избрана постројка"
 }

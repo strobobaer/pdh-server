@@ -33,11 +33,9 @@
   <div class="card-title"><span><i class="ti ti-stack-push"></i> Sammelanlegen</span></div>
   <p class="rec-sub" style="margin:-4px 0 10px">Übergeordnetes Element wählen, dann je Ebene einen Bereich „von–bis“. Vorhandene Elemente gleichen Namens werden übernommen; neue erben Standort, Kostenstelle und Abteilung.</p>
   <form method="post" action="/infrastructure/bulk" id="infra-bulk-form" onsubmit="return confirm(document.getElementById('ib-total').textContent + ' – jetzt anlegen?')">
-    <div class="form-group"><label class="form-label">Übergeordnet</label>
-      <select name="parent_id" class="form-input">
-        <option value="">– oberste Ebene –</option>
-        {{range .AllNodes}}<option value="{{.ID}}">{{.Path}}</option>{{end}}
-      </select></div>
+    <div class="form-group">
+      {{template "infra-tree-picker" (dict "TargetID" "ib-parent-id" "SelectedLabelID" "ib-parent-label" "Label" "Übergeordnet" "Name" "parent_id" "SelectedLabel" "– oberste Ebene –")}}
+      <div class="rec-sub">{{t "Leer lassen = oberste Ebene"}}</div></div>
     <div class="br-level">
       <div class="br-level-h">Ebene 1 <select name="l1_type" class="form-input">{{range .Types}}<option value="{{.Key}}" {{if eq .Key "plant"}}selected{{end}}>{{.Label}}</option>{{end}}</select></div>
       {{template "bulk-range" (dict "Key" "l1" "Placeholder" "z. B. Presse ")}}
@@ -58,11 +56,10 @@
 <div id="infra-copy" style="display:none" class="card">
   <div class="card-title"><span><i class="ti ti-copy"></i> <span id="ic-title">Kopieren</span></span></div>
   <form method="post" id="infra-copy-form">
-    <div class="form-group"><label class="form-label">Ziel (übergeordnet)</label>
-      <select name="target_id" class="form-input">
-        <option value="">– oberste Ebene –</option>
-        {{range .AllNodes}}<option value="{{.ID}}">{{.Path}}</option>{{end}}
-      </select></div>
+    <div class="form-group" id="ic-target-box">
+      <style id="ic-target-exclude"></style>
+      {{template "infra-tree-picker" (dict "TargetID" "ic-target-id" "SelectedLabelID" "ic-target-label" "Label" "Ziel (übergeordnet)" "Name" "target_id" "SelectedLabel" "– oberste Ebene –")}}
+      <div class="rec-sub">{{t "Leer lassen = oberste Ebene"}}</div></div>
     <div class="br-level">
       <div class="br-level-h">Name der Kopie – oder Reihe „von–bis“ für mehrere Kopien</div>
       {{template "bulk-range" (dict "Key" "c" "Label" "Name / Präfix")}}
@@ -102,13 +99,11 @@
       <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" required maxlength="255" placeholder="z. B. Presse 3"></div>
       <div class="form-group"><label class="form-label">Typ *</label>
         <select name="type" class="form-input">{{range .Types}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></div>
-      <div class="form-group"><label class="form-label">Übergeordnet</label>
-        <select name="parent_id" class="form-input">
-          <option value="">– oberste Ebene –</option>
-          {{range .AllNodes}}<option value="{{.ID}}">{{.Path}}</option>{{end}}
-        </select></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" maxlength="255" placeholder="z. B. Halle A"></div>
     </div>
+    <div class="form-group">
+      {{template "infra-tree-picker" (dict "TargetID" "nn-parent-id" "SelectedLabelID" "nn-parent-label" "Label" "Übergeordnet" "Name" "parent_id" "SelectedLabel" "– oberste Ebene –")}}
+      <div class="rec-sub">{{t "Leer lassen = oberste Ebene"}}</div></div>
     <p class="rec-sub" style="margin:2px 0 10px"><i class="ti ti-info-circle"></i> Hersteller, Modell, Seriennummer, Partner, Kostenstelle und Abteilung ergänzt du direkt danach im Reiter „Stammdaten“.</p>
     <div style="display:flex;justify-content:flex-end;gap:8px">
       <button type="button" class="btn" onclick="document.getElementById('new-node-form').style.display='none'">Abbrechen</button>
@@ -267,12 +262,24 @@ function openNewNode(parentId) {
   const box = document.getElementById('new-node-form');
   if(!box){ alert('Zum Anlegen fehlt die Berechtigung „Infrastruktur anlegen, bearbeiten & deaktivieren“.'); return; }
   box.style.display = 'block';
-  const sel = box.querySelector('select[name="parent_id"]');
-  if(sel) sel.value = parentId || '';
+  setParentPicker('nn-parent-id', parentId);
   box.scrollIntoView({behavior:'smooth', block:'start'});
   box.querySelector('input[name="name"]').focus({preventScroll:true});
 }
 function addChildNode(parentId) { openNewNode(parentId); }
+// Pfade aller Elemente (auch der vom Kategorie-Filter ausgeblendeten) für die Anzeige im Picker
+const infraPaths = { {{range $i, $n := .AllNodes}}{{if $i}},{{end}}{{$n.ID}}: {{$n.Path}}{{end}} };
+// Übergeordnet-Picker vorbelegen (Knopf am Knoten, Sammelanlegen, Kopieren); "" = oberste Ebene
+function setParentPicker(targetId, id) {
+  const input = document.getElementById(targetId);
+  if (!input) return;
+  const root = document.querySelector('[data-infra-picker][data-target="' + targetId + '"]');
+  input.value = id || '';
+  input.dataset.initial = input.value;
+  const label = root && document.getElementById(root.dataset.selectedLabel);
+  if (label) label.textContent = id ? (infraPaths[id] || id) : '– oberste Ebene –';
+  if (root && root.__infraTree && typeof infraPickerReset === 'function') infraPickerReset(root); // bis zur Auswahl aufklappen
+}
 const noInfraPerm = 'Zum Anlegen fehlt die Berechtigung „Infrastruktur anlegen, bearbeiten & deaktivieren“.';
 let infraBulkUpd, infraCopyUpd;
 function infraBulkSync(f) {
@@ -285,7 +292,7 @@ function infraBulkSync(f) {
 function openInfraBulk(parentId) {
   const box = document.getElementById('infra-bulk'), f = document.getElementById('infra-bulk-form');
   if (!box) { alert(noInfraPerm); return; }
-  f.elements.parent_id.value = parentId || '';
+  setParentPicker('ib-parent-id', parentId);
   box.style.display = 'block';
   if (!infraBulkUpd) infraBulkUpd = pdhRangeBind(f, infraBulkSync); else infraBulkUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
@@ -296,11 +303,12 @@ function openInfraCopy(id, name, parentId) {
   f.action = '/infrastructure/' + id + '/copy';
   document.getElementById('ic-title').textContent = '„' + name + '“ kopieren';
   f.elements.c_prefix.value = name + ' (Kopie)'; f.elements.c_from.value = ''; f.elements.c_to.value = ''; f.elements.c_suffix.value = '';
-  // Quelle und ihre Unteranlagen sind als Ziel nicht möglich
+  // Quelle und ihre Unteranlagen sind als Ziel nicht möglich – im Picker ausgeblendet (der Server prüft auch)
   const inside = new Set([id]);
   document.querySelectorAll('.infra-node[data-id="' + id + '"] .infra-node').forEach(n => inside.add(n.dataset.id));
-  Array.from(f.elements.target_id.options).forEach(o => { o.hidden = o.disabled = inside.has(o.value); });
-  f.elements.target_id.value = parentId || '';
+  document.getElementById('ic-target-exclude').textContent = Array.from(inside)
+    .map(x => '#ic-target-box [data-infra-node="' + CSS.escape(x) + '"]').join(',') + '{display:none}';
+  setParentPicker('ic-target-id', parentId);
   box.style.display = 'block';
   if (!infraCopyUpd) infraCopyUpd = pdhRangeBind(f); else infraCopyUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});

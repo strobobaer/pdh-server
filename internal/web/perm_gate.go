@@ -216,6 +216,7 @@ var gateRules = []gateRule{
 	gr(wPost, "export.write", "", false, `^/export/connections/fingerprint$`),
 	// ── Zuordnungen: Sammel-Anlage (Vorschläge übernehmen) wie Verbindung bearbeiten; Abteilung je Anlage im Handler ──
 	gr(wPost, "import.write", "", false, `^/import/connections`+gID+`/mappings/bulk$`),
+	gr(wPost, "import.write", "", false, `^/import/connections`+gID+`/mappings`+gID+`/infrastructure$`),
 	gr(wPost, "export.write", "", false, `^/export/connections`+gID+`/mappings/bulk$`),
 	// Vorschläge zum Abhaken lesen Quellwerte (Broker, Datei, Server) – wie Verbindung bearbeiten
 	gr("GET", "import.write", "", false, `^/import/connections`+gID+`/suggestions$`),
@@ -264,6 +265,7 @@ var gateRules = []gateRule{
 	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions|pending-parts)`+gAny),
 	gr(wPost, "projects.edit", "", false, apiV1+`/projects/?$`),
 	gr(wPost, "projects.edit", "project", true, apiV1+`/projects`+gID+`/edit$`),
+	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/infrastructure$`),
 	// ── IT ──
 	gr(wPost, "it.edit", "", false, `^(?:/api/v1)?/it/?$`),
 	gr(wAll, "it.edit", "it_asset", true, `^(?:/api/v1)?/it`+gID+`/(?:edit-web|status-web|status)$`),

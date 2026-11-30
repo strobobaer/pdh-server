@@ -98,10 +98,26 @@
       <div class="form-group">
         <label class="form-label" for="sy-mk-{{$k.Kind}}-{{$i}}">{{if $row.New}}{{if $k.CanCreate}}Nummer oder Name{{else}}Neue Nummer eintragen{{end}}{{else}}Nummer im Fremdsystem{{end}}</label>
         <input id="sy-mk-{{$k.Kind}}-{{$i}}" name="m_key_{{$k.Kind}}_{{$i}}" class="form-input" value="{{$row.Foreign}}" maxlength="128" {{if not $edit}}disabled{{end}}{{if not $row.New}} readonly{{end}}>
+        {{/* m_old: gespeicherter Wert – unveränderte Zeilen schreibt der Server nicht (sync_mapentries.go). */}}
+        {{if not $row.New}}<input type="hidden" name="m_old_{{$k.Kind}}_{{$i}}" value="{{$row.Target}}">{{end}}
+        {{if $k.Tree}}
+        {{/* Anlage/Anlagenteil: Auswahl im Infrastruktur-Baum. m_cur trägt den angezeigten Wert;
+             der Baum (m_tgt) entsteht erst beim Aufklappen, damit nicht jede Zeile den Baum lädt. */}}
+        <input type="hidden" name="m_cur_{{$k.Kind}}_{{$i}}" value="{{$row.Current}}">
+        <div class="sy-note" style="margin-top:6px"><i class="ti ti-sitemap"></i> {{if $row.Current}}{{$row.CurrentLabel}}{{if $row.TargetMissing}} <span>({{t "nicht in deiner Auswahl – bleibt erhalten"}})</span>{{end}}{{else}}– nicht zugeordnet –{{end}}</div>
+        {{if $edit}}
+        <details class="sy-map-pick" style="margin-top:6px" ontoggle="pdhSyncMapPick(this)">
+          <summary>{{t "Im Baum wählen"}}</summary>
+          <template>{{template "infra-tree-picker" (dict "TargetID" (printf "sy-mt-%s-%d" $k.Kind $i) "SelectedLabelID" (printf "sy-ml-%s-%d" $k.Kind $i) "Label" (printf "%s: Eintrag im PDH" $k.Label) "Name" (printf "m_tgt_%s_%d" $k.Kind $i) "Value" $row.Current "SelectedLabel" $row.CurrentLabel)}}</template>
+        </details>
+        {{end}}
+        {{else}}
         <select name="m_tgt_{{$k.Kind}}_{{$i}}" class="form-input" aria-label="{{$k.Label}}: Eintrag im PDH" style="margin-top:6px" {{if not $edit}}disabled{{end}}>
           <option value="">– nicht zugeordnet –</option>
+          {{if $row.TargetMissing}}<option value="{{$row.Target}}" selected>{{$row.CurrentLabel}} ({{t "nicht in deiner Auswahl – bleibt erhalten"}})</option>{{end}}
           {{range $k.Targets}}<option value="{{.Value}}" {{if or (eq .Value $row.Target) (and (not $row.Target) (eq .Value $row.Suggested))}}selected{{end}}>{{.Label}}</option>{{end}}
         </select>
+        {{end}}
         {{if and $row.Suggested (not $row.Target)}}
         <div class="sy-note" style="margin-top:4px"><i class="ti ti-bulb"></i> Vorschlag nach dem Namen: <b>{{$row.SuggestedLabel}}</b>{{if not $row.SuggestedIsExact}} (ähnlich){{end}} – bitte prüfen und speichern.</div>
         {{end}}
@@ -118,6 +134,18 @@
       {{end}}
     </div>
     {{end}}
+    <script>
+    // Baum erst beim Aufklappen einsetzen und laden (loadInfraPicker in pdh-app.js).
+    function pdhSyncMapPick(d){
+      if(!d.open || d.dataset.loaded) return;
+      var tpl = d.querySelector('template');
+      if(!tpl) return;
+      d.dataset.loaded = '1';
+      d.appendChild(tpl.content.cloneNode(true));
+      var root = d.querySelector('[data-infra-picker]');
+      if(root && typeof loadInfraPicker === 'function') loadInfraPicker(root);
+    }
+    </script>
   </div>
   {{end}}
 

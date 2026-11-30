@@ -23,11 +23,12 @@
         <th style="text-align:left;padding:6px 10px;border-bottom:1px solid var(--border)">Zuordnung</th>
         <th style="text-align:left;padding:6px 10px;border-bottom:1px solid var(--border)">Letzter Wert</th>
         <th style="text-align:left;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap">Aktualisiert</th>
+        {{if $.CanWrite}}<th style="padding:6px 10px;border-bottom:1px solid var(--border)"></th>{{end}}
       </tr>
     </thead>
     <tbody>
       {{range .ImportMappings}}
-      <tr data-mapping-id="{{.ID}}" data-mapping-name="{{.Name}}" data-conn-id="{{.ConnectionID}}" data-conn-path="{{.ConnectionPath}}" data-can-write="{{$.CanWrite}}"
+      <tr data-mapping-id="{{.ID}}" data-mapping-name="{{.Name}}" data-conn-id="{{.ConnectionID}}" data-conn-path="{{.ConnectionPath}}" data-can-write="{{$.CanWrite}}" data-can-infra="{{.CanChangeInfra}}" data-infra-name="{{.InfrastructureName}}" data-infra-id="{{.InfrastructureID}}"
           oncontextmenu="showContextMenu(event, overviewMappingContextItems(this, 'import')); return false;">
         <td style="padding:6px 10px;border-bottom:1px solid var(--border)">{{.ConnectionName}} <span style="color:var(--muted)">({{.ConnectionKindLabel}})</span></td>
         <td style="padding:6px 10px;border-bottom:1px solid var(--border);word-break:break-all;font-family:monospace">{{.SourceRef}}</td>
@@ -36,10 +37,12 @@
         <td style="padding:6px 10px;border-bottom:1px solid var(--border)">{{.Note}}</td>
         <td style="padding:6px 10px;border-bottom:1px solid var(--border);font-family:monospace;word-break:break-all">{{if .LastValue}}{{.LastValue}}{{else}}<span style="color:var(--muted)">–</span>{{end}}</td>
         <td style="padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap">{{if .LastReceivedAt}}{{.LastReceivedAt}}{{else}}<span style="color:var(--muted)">noch kein Wert</span>{{end}}</td>
+        {{if $.CanWrite}}<td style="padding:6px 10px;border-bottom:1px solid var(--border)">{{if .CanChangeInfra}}<button type="button" class="btn btn-icon" data-mapping-infra-edit onclick="mappingInfraOpen(this.closest('tr'))" title="{{t "Anlage ändern"}}" aria-label="{{t "Anlage ändern"}}"><i class="ti ti-replace" aria-hidden="true"></i></button>{{end}}</td>{{end}}
       </tr>
       {{end}}
     </tbody>
   </table>
+  {{if .CanWrite}}{{template "import-mapping-infra-dialog" (dict "Back" "overview")}}{{end}}
   {{else}}
   <div style="font-size:12px;color:var(--muted);padding:10px 0">Noch keine Werte markiert.</div>
   {{end}}
@@ -62,6 +65,9 @@ function overviewMappingContextItems(row, direction){
     window.location = '/' + direction + '/connections/' + row.dataset.connId + row.dataset.connPath;
   }});
   if(canWrite){
+    if(direction === 'import' && row.dataset.canInfra === 'true' && typeof mappingInfraOpen === 'function'){
+      items.push({label: {{t "Anlage ändern"}}, icon: 'ti-replace', onClick: function(){ mappingInfraOpen(row); }});
+    }
     items.push({separator: true});
     items.push({label: 'Löschen', icon: 'ti-trash', danger: true, onClick: function(){
       if(!confirm('Zuordnung "' + row.dataset.mappingName + '" wirklich löschen?')) return;

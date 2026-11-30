@@ -14,7 +14,95 @@ Optionen der Tabelle: "Intro" (Hinweis oben), "ReceivedLabel" (Standard
 Option des Skripts: "NoReload" (nach dem Speichern Dialog schliessen, Meldung
 zeigen und das Ereignis "pdh:mapping-created" senden, statt die Seite neu zu
 laden - der Explorer behaelt so seine laufende Sitzung).
+
+Anlage einer bestehenden Zuordnung ändern (mapping_infra_edit.go):
+
+  {{template "import-mapping-infra-dialog" (dict "Back" "page")}}
+
+einmal je Seite; ein Knopf/eine Zeile ruft mappingInfraOpen(el) mit
+data-conn-id, data-mapping-id, data-mapping-name, data-infra-id (optional)
+und data-infra-name auf. "Back" (Rücksprung, wenn ohne Skript abgeschickt
+wird): "page" (Verbindungsseite, Reiter Zuordnungen), "overview" (Übersicht
+aller Zuordnungen) oder "preview" (Vorschau der Verbindung). Mit Skript
+speichert der Dialog im Hintergrund ohne "back" und lädt danach neu.
 */}}
+
+{{define "import-mapping-infra-dialog"}}
+<dialog id="mapping-infra-dlg" aria-labelledby="mapping-infra-h" style="margin:auto;width:min(560px, calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);padding:var(--sp-4);box-shadow:var(--shadow-card)">
+  <form method="POST" id="mapping-infra-form" action="" data-none-label="{{t "Keine Infrastruktur ausgewählt"}}">
+    <input type="hidden" name="back" value="{{.Back}}">
+    <h3 id="mapping-infra-h" style="margin:0 0 var(--sp-1);font-size:var(--fs-lg)">{{t "Anlage ändern"}}</h3>
+    <p style="margin:0 0 var(--sp-3);font-size:var(--fs-sm)"><b id="mapping-infra-name"></b></p>
+    {{template "infra-tree-picker" (dict "TargetID" "mapping-infra-id" "SelectedLabelID" "mapping-infra-selected" "Label" (t "Anlage") "Required" true)}}
+    <p style="margin:var(--sp-2) 0 0;font-size:var(--fs-xs);color:var(--muted)">{{t "Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten."}}</p>
+    <p id="mapping-infra-error" role="alert" style="margin:var(--sp-2) 0 0;font-size:var(--fs-xs);color:var(--err)"></p>
+    <div style="display:flex;gap:var(--sp-2);justify-content:flex-end;margin-top:var(--sp-3)">
+      <button type="button" class="btn" onclick="this.closest('dialog').close()">{{t "Abbrechen"}}</button>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-map-pin" aria-hidden="true"></i> {{t "Speichern"}}</button>
+    </div>
+  </form>
+</dialog>
+<script>
+// Anlage einer Zuordnung ändern: ein Dialog je Seite, der Baum lädt nur einmal.
+function mappingInfraOpen(el){
+  const dlg = document.getElementById('mapping-infra-dlg');
+  if(!dlg || !el) return;
+  const form = document.getElementById('mapping-infra-form');
+  const target = document.getElementById('mapping-infra-id');
+  const label = document.getElementById('mapping-infra-selected');
+  const root = dlg.querySelector('[data-infra-picker]');
+  form.action = '/import/connections/' + encodeURIComponent(el.dataset.connId) + '/mappings/' + encodeURIComponent(el.dataset.mappingId) + '/infrastructure';
+  document.getElementById('mapping-infra-name').textContent = el.dataset.mappingName || '';
+  document.getElementById('mapping-infra-error').textContent = '';
+  target.value = el.dataset.infraId || '';
+  target.dataset.initial = target.value;
+  // Ohne Kennung der heutigen Anlage ist im Baum nichts gewählt – dann auch
+  // keinen Namen als „gewählt“ zeigen, sonst meldet Speichern „bitte auswählen“.
+  if(label) label.textContent = (target.value && el.dataset.infraName) || form.dataset.noneLabel;
+  const filter = root && root.querySelector('[data-infra-filter]');
+  if(filter) filter.value = '';
+  if(root && root.__infraTree && typeof infraPickerReset === 'function') infraPickerReset(root);
+  dlg.showModal();
+}
+document.addEventListener('DOMContentLoaded', function(){
+  const form = document.getElementById('mapping-infra-form');
+  if(!form) return;
+  // Enter im Suchfeld des Baums schickt das Formular nicht ab
+  form.addEventListener('keydown', function(ev){
+    if(ev.key === 'Enter' && ev.target.matches('[data-infra-filter]')) ev.preventDefault();
+  });
+  // Mit Skript: im Hintergrund speichern, Fehler bleiben im Dialog stehen.
+  // Ohne Skript schickt das Formular normal ab (Rücksprung über "back").
+  form.addEventListener('submit', async function(ev){
+    ev.preventDefault();
+    const target = document.getElementById('mapping-infra-id');
+    const err = document.getElementById('mapping-infra-error');
+    const dlg = form.closest('dialog');
+    err.textContent = '';
+    if(!target.value){ err.textContent = {{t "Bitte eine Infrastruktur auswählen"}}; return; }
+    if(target.dataset.initial && target.value === target.dataset.initial){ dlg.close(); return; }
+    const btn = form.querySelector('button[type=submit]');
+    btn.disabled = true;
+    try{
+      const res = await fetch(form.action, {method: 'POST', body: new URLSearchParams({infrastructure_id: target.value})});
+      if(!res.ok) throw new Error((await res.text()).trim() || {{t "Anlage konnte nicht geändert werden"}});
+      if(form.elements.back.value === 'page'){
+        const u = new URL(location.href);
+        u.searchParams.set('tab', 'mappings');
+        u.searchParams.delete('err');
+        u.searchParams.set('notice', {{t "Anlage der Zuordnung geändert"}});
+        location.href = u.toString();
+      } else {
+        location.reload();
+      }
+    }catch(e){
+      err.textContent = e.message;
+      btn.disabled = false;
+    }
+  });
+});
+</script>
+{{end}}
 
 {{define "import-mark-panel"}}
 <div class="card" id="mark-panel" style="{{if .Style}}{{css .Style}}{{else}}margin-bottom:14px{{end}}" hidden>
@@ -56,12 +144,13 @@ laden - der Explorer behaelt so seine laufende Sitzung).
         <th style="{{css $th}}">Letzter Wert</th>
         <th style="{{css $th}};white-space:nowrap">{{or .ReceivedLabel "Aktualisiert"}}</th>
         {{if .ShowCreated}}<th style="{{css $th}};white-space:nowrap">Angelegt</th>{{end}}
+        {{if .CanWrite}}<th style="{{css $th}}"></th>{{end}}
       </tr>
     </thead>
     <tbody>
       {{$d := .}}
       {{range .Mappings}}
-      <tr data-mapping-id="{{.ID}}" data-mapping-name="{{.Name}}"
+      <tr data-mapping-id="{{.ID}}" data-mapping-name="{{.Name}}" data-infra-id="{{.InfrastructureID}}" data-infra-name="{{.InfrastructureName}}"
           {{if $d.CanWrite}}oncontextmenu="showContextMenu(event, mappingContextItems(this)); return false;"{{end}}>
         <td style="{{css $td}};word-break:break-all{{if $d.Mono}};font-family:monospace{{end}}">{{.SourceRef}}</td>
         <td style="{{css $td}}">{{.Name}}</td>
@@ -70,10 +159,12 @@ laden - der Explorer behaelt so seine laufende Sitzung).
         <td style="{{css $td}};font-family:monospace;word-break:break-all">{{if .LastValue}}{{.LastValue}}{{else}}<span style="color:var(--muted)">–</span>{{end}}</td>
         <td style="{{css $td}};white-space:nowrap">{{if .LastReceivedAt}}{{.LastReceivedAt}}{{else}}<span style="color:var(--muted)">noch kein Wert</span>{{end}}</td>
         {{if $d.ShowCreated}}<td style="{{css $td}};white-space:nowrap">{{.CreatedAt}}</td>{{end}}
+        {{if $d.CanWrite}}<td style="{{css $td}};white-space:nowrap"><button type="button" class="btn btn-icon" data-mapping-infra-edit onclick="importMappingInfraOpen(this.closest('tr'))" title="{{t "Anlage ändern"}}" aria-label="{{t "Anlage ändern"}}"><i class="ti ti-replace" aria-hidden="true"></i></button></td>{{end}}
       </tr>
       {{end}}
     </tbody>
   </table>
+  {{if .CanWrite}}{{template "import-mapping-infra-dialog" (dict "Back" "preview")}}{{end}}
   {{else}}
   <div style="font-size:12px;color:var(--muted);padding:10px 0">{{.Empty}}</div>
   {{end}}
@@ -142,9 +233,17 @@ document.addEventListener('DOMContentLoaded', function(){
   });
 });
 
+// Anlage ändern aus der Zuordnungsliste der Vorschau (Dialog aus "import-mappings-table")
+function importMappingInfraOpen(row){
+  if(!row || typeof mappingInfraOpen !== 'function') return;
+  row.dataset.connId = '{{.ConnectionID}}';
+  mappingInfraOpen(row);
+}
+
 function mappingContextItems(row){
   return [
     {heading: row.dataset.mappingName},
+    {label: {{t "Anlage ändern"}}, icon: 'ti-replace', onClick: function(){ importMappingInfraOpen(row); }},
     {label: 'Löschen', icon: 'ti-trash', danger: true, onClick: function(){
       if(!confirm('Zuordnung "' + row.dataset.mappingName + '" wirklich löschen?')) return;
       const form = document.createElement('form');

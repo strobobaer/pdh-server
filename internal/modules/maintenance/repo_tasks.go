@@ -196,6 +196,9 @@ func (r *Repository) createTaskRow(ctx context.Context, t *MaintenanceTask) erro
 }
 
 // UpdateTask: Titel, Beschreibung, Anlage, Prioritaet, Termin, Bemerkung, Kostenstelle.
+// Ein Wartungsauftrag hat immer eine Anlage (wie beim Anlegen): eine leere
+// Anlage laesst die bisherige stehen. Die Kostenstelle aendert sich nur, wenn
+// CostCenterID gesetzt ist (nil = Feld nicht gesendet, behalten; "" = leeren).
 func (r *Repository) UpdateTask(ctx context.Context, id string, in *UpdateTaskInput) error {
 	var due *time.Time
 	if d, err := time.ParseInLocation("2006-01-02", in.DueDate, time.Local); err == nil {
@@ -205,9 +208,10 @@ func (r *Repository) UpdateTask(ctx context.Context, id string, in *UpdateTaskIn
 	err := r.db.QueryRow(ctx, `WITH old AS (SELECT due_date::date AS d FROM maintenance_tasks WHERE id=$1::uuid)
 		UPDATE maintenance_tasks SET title=$2, description=$3,
 			infrastructure_id=COALESCE(NULLIF($4,'')::uuid, infrastructure_id), priority=$5, due_date=COALESCE($6, due_date),
-			notes=$7, cost_center_id=$8::uuid, updated_at=NOW()
+			notes=$7, cost_center_id=CASE WHEN $8::boolean THEN $9::uuid ELSE cost_center_id END, updated_at=NOW()
 		WHERE id=$1::uuid RETURNING due_date::date IS DISTINCT FROM (SELECT d FROM old)`,
-		id, in.Title, in.Description, in.InfrastructureID, in.Priority, due, in.Notes, nullID(in.CostCenterID)).Scan(&changed)
+		id, in.Title, in.Description, strings.TrimSpace(in.InfrastructureID), in.Priority, due, in.Notes,
+		in.CostCenterID != nil, nullID(in.CostCenterID)).Scan(&changed)
 	if err != nil || !changed {
 		return ignoreNoRows(err)
 	}

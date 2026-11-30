@@ -270,6 +270,9 @@
           {{range .Activities}}<optgroup label="{{.Label}}">{{range .Items}}<option value="{{.ID}}">{{.Label}}</option>{{end}}</optgroup>{{end}}
         </select>
       </div>{{end}}
+      {{/* Anlage der Buchung: bei „Anlage“ das Ziel selbst, sonst die Kostenstelle; bei IT-Assets kommt sie vom Asset (ausgeblendet) */}}
+      <div class="form-group" id="edit-plant-grp" style="display:none">{{template "infra-tree-picker" (dict "TargetID" "edit-plant-id" "SelectedLabelID" "edit-plant-selected" "Label" "Anlage" "Required" true)}}</div>
+      <div id="edit-cc-grp" style="display:none">{{template "infra-tree-picker" (dict "TargetID" "edit-infra-id" "SelectedLabelID" "edit-infra-selected" "Label" "Kostenstelle (optional)")}}</div>
       <div class="grid2">
         <div class="form-group"><label class="form-label">Start</label><input type="datetime-local" id="edit-start" class="form-input" required></div>
         <div class="form-group"><label class="form-label">Ende</label><input type="datetime-local" id="edit-end" class="form-input"></div>
@@ -865,6 +868,38 @@ document.getElementById('manual-form').addEventListener('submit', async function
 
 // ── Tätigkeit (Kostenstellen) ───────────────────────────────
 window.teAct = { {{range .Entries}}{{if .ActivityID}}"{{.ID}}": "{{.ActivityID}}", {{end}}{{end}}{{range .PendingEntries}}{{if .ActivityID}}"{{.ID}}": "{{.ActivityID}}", {{end}}{{end}} };
+// ── Anlage/Kostenstelle im Fenster „Eintrag bearbeiten“ ──────
+// k = Art des Ziels (plant, it_asset, other, leer = Vorgang), i = Anlage, n = Name der Anlage
+window.teInfra = { {{range .Entries}}"{{.ID}}": {k: "{{.TargetKind}}", i: "{{.InfraID}}", n: "{{.InfraName}}"}, {{end}}{{range .PendingEntries}}"{{.ID}}": {k: "{{.TargetKind}}", i: "{{.InfraID}}", n: "{{.InfraName}}"}, {{end}} };
+var teEditKind = null;
+function teEditPickerSet(targetId, inf){
+  var t = document.getElementById(targetId);
+  if(!t) return;
+  var root = document.querySelector('[data-infra-picker][data-target="'+targetId+'"]');
+  var v = inf ? (inf.i || '') : '';
+  t.value = v;
+  t.dataset.initial = v;
+  if(!v){ if(root) clearInfraPicker(root); }
+  else if(root){ var lbl = document.getElementById(root.dataset.selectedLabel); if(lbl) lbl.textContent = inf.n || v; }
+  if(root && root.__infraTree) infraPickerReset(root);
+}
+function teEditInfraOpen(id){
+  var inf = (window.teInfra || {})[id];
+  teEditKind = inf ? inf.k : null; // unbekannter Eintrag (z. B. laufend): Anlage nicht anfassen
+  teShow('edit-plant-grp', teEditKind === 'plant');
+  teShow('edit-cc-grp', inf != null && teEditKind !== 'plant' && teEditKind !== 'it_asset');
+  teEditPickerSet('edit-plant-id', teEditKind === 'plant' ? inf : null);
+  teEditPickerSet('edit-infra-id', inf && teEditKind !== 'plant' && teEditKind !== 'it_asset' ? inf : null);
+}
+// Hängt die Anlage nur an, wenn sie geändert wurde; liefert eine Fehlermeldung oder ''.
+function teEditInfraAppend(fd){
+  if(teEditKind === null || teEditKind === 'it_asset') return '';
+  var t = document.getElementById(teEditKind === 'plant' ? 'edit-plant-id' : 'edit-infra-id');
+  if(!t) return '';
+  if(teEditKind === 'plant' && !t.value) return 'Bitte eine Anlage wählen.';
+  if(t.value !== (t.dataset.initial || '')) fd.append('infrastructure_id', t.value);
+  return '';
+}
 function teAppendActivity(fd, prefix) {
   var sel = document.getElementById(prefix + '-activity-id');
   if (!sel) return;
@@ -881,6 +916,7 @@ function openEditEntry(id, desc, startISO, endISO){
   document.getElementById('edit-start').value = startISO;
   document.getElementById('edit-end').value = endISO || '';
   var ea = document.getElementById('edit-activity-id'); if (ea) ea.value = (window.teAct || {})[id] || '';
+  teEditInfraOpen(id);
   document.getElementById('edit-error').style.display = 'none';
   updateEditDuration();
   document.getElementById('edit-modal').style.display = 'flex';
@@ -905,6 +941,13 @@ document.getElementById('edit-form').addEventListener('submit', async function(e
   fd.append('started_at', document.getElementById('edit-start').value);
   fd.append('ended_at', document.getElementById('edit-end').value);
   teAppendActivity(fd, 'edit');
+  var infraErr = teEditInfraAppend(fd);
+  if(infraErr){
+    var ie = document.getElementById('edit-error');
+    ie.textContent = infraErr;
+    ie.style.display = 'block';
+    return;
+  }
   var res = await fetch('/time/'+id+'/edit-web', {method:'POST', body:fd});
   var text = await res.text();
   if(res.ok){ location.reload(); }

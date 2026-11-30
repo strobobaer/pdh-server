@@ -320,6 +320,8 @@ func main() {
 	// Web Handler
 	webHandler := web.NewHandler(db.Pool, tmpl, userSvc, shiftSvc, storageSvc, infraSvc, ticketSvc, faultSvc, maintSvc, invSvc, itSvc, timeSvc, checkSvc, taskSvc, projectSvc, rbacSvc, cfg.Auth.JWTSecret)
 	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                                   // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
+	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
+	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
 	taskHandler.ProjectAllowed = webHandler.MayLinkProject                                          // Aufgabe nur mit einem Projekt verknüpfen, das man sehen darf
 	webHandler.SetMirror(web.MirrorInfo{On: mirrorOn, Restricted: restricted, Reason: mirrorReason}) // vor Routes(), danach unveränderlich
 	webHandler.RegisterMaintenanceProtocol()                                                         // Wartungsprotokoll (PDF) an der Anlage

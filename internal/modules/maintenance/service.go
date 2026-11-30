@@ -176,7 +176,17 @@ func (s *Service) CreateTask(ctx context.Context, in *CreateTaskInput, userID st
 	return t, nil
 }
 
+// UpdateTask: Auftrag aendern. Wie beim Anlegen braucht er eine Anlage;
+// Leeren der Anlage wird abgewiesen statt still uebergangen.
 func (s *Service) UpdateTask(ctx context.Context, id string, in *UpdateTaskInput) error {
+	in.Title = strings.TrimSpace(in.Title)
+	if in.Title == "" {
+		return inputErr("Bitte einen Titel angeben")
+	}
+	in.InfrastructureID = strings.TrimSpace(in.InfrastructureID)
+	if in.InfrastructureID == "" {
+		return inputErr("Bitte eine Anlage wählen")
+	}
 	if in.Priority == "" {
 		in.Priority = PrioMedium
 	}

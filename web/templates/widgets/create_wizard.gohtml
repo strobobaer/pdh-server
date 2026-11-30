@@ -42,6 +42,24 @@
 .crw-pick input{width:18px;height:18px;accent-color:var(--accent)}
 .crw-pick .dept{margin-left:auto;font-size:11px;color:var(--muted)}
 .crw-pick .grp{color:var(--accent)}
+/* Leitstand: Anlagenbaum zum Tippen (Zeilen mindestens 44 px hoch) */
+.crw-infra-sel{display:flex;align-items:center;gap:var(--sp-2,8px);margin-bottom:var(--sp-2,8px);color:var(--accent);font-size:13px;font-weight:600;min-width:0}
+.crw-infra-sel span{flex:1;min-width:0;overflow-wrap:anywhere}
+.crw-infra-sel span:empty::before{content:attr(data-empty);color:var(--muted);font-weight:400}
+.crw-tree{max-height:320px;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
+.crw-tree .crw-node{display:flex;align-items:stretch;border-bottom:1px solid var(--border);padding-left:calc(var(--d,0) * var(--sp-4,16px))}
+.crw-tree .crw-node:last-child{border-bottom:0}
+.crw-tree button{border:0;background:none;color:var(--text);font-family:var(--font);cursor:pointer;min-height:44px;touch-action:manipulation}
+.crw-tree .crw-tg{flex:0 0 44px;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:18px}
+.crw-tree .crw-tg i{transition:transform .15s}
+.crw-tree .crw-tg[aria-expanded="true"] i,.crw-tree .crw-tg.is-open i{transform:rotate(90deg)}
+.crw-tree .crw-sp{flex:0 0 44px}
+.crw-tree .crw-pk{flex:1;min-width:0;text-align:left;padding:var(--sp-2,8px) var(--sp-3,12px) var(--sp-2,8px) 0;font-size:14px;overflow-wrap:anywhere}
+.crw-tree .crw-pk small{display:block;color:var(--muted);font-size:11.5px}
+.crw-tree .crw-pk:hover{background:var(--bg3)}
+.crw-tree .crw-node.on{background:color-mix(in srgb, var(--accent) 12%, transparent)}
+.crw-tree .crw-node.on .crw-pk{color:var(--accent);font-weight:600}
+.crw-tree .crw-empty{padding:var(--sp-3,12px);color:var(--muted)}
 @media (max-width:760px){.crw-types{grid-template-columns:1fr}}
 </style>
 <div class="cw-overlay" id="crw" role="dialog" aria-modal="true" aria-labelledby="crw-title">
@@ -101,9 +119,17 @@
         <h3><i class="ti ti-hierarchy-2"></i> {{t "Wo? Welche Anlage ist betroffen?"}}</h3>
         <p class="hint" id="crw-where-hint">{{t "Die Anlage bestimmt auch, welche Abteilung den Vorgang sieht. Ohne Anlage einfach weiter."}}</p>
         {{if .Board}}
-        <input type="hidden" id="crw-infra-id"><div class="sc-sub" id="crw-infra-label" style="font-size:12.5px;margin-bottom:8px;color:var(--accent)"></div>
+        {{/* Leitstand: Anlagenbaum wie der Infra-Picker, aber aus den Daten des
+             Leitstands (/global/data, ohne Anmeldung) – /api/v1/infrastructure/tree
+             verlangt eine Anmeldung. Gross genug zum Tippen am Wandbildschirm. */}}
+        <input type="hidden" id="crw-infra-id">
+        <div class="crw-infra-sel">
+          <i class="ti ti-map-pin" aria-hidden="true"></i>
+          <span id="crw-infra-label" data-empty="{{t "Keine Anlage ausgewählt"}}"></span>
+          <button type="button" class="btn btn-small" id="crw-infra-clear"><i class="ti ti-x"></i> {{t "Entfernen"}}</button>
+        </div>
         <input class="form-input" id="crw-infra-q" placeholder="{{t "Anlage suchen: Gebäude, Linie, Anlage …"}}" style="margin-bottom:8px" autocomplete="off">
-        <div class="cw-list cw-people crw-pick" id="crw-infra-list" style="max-height:300px;overflow:auto"></div>
+        <div class="cw-list crw-tree" id="crw-infra-list" role="tree" aria-label="{{t "Anlage"}}"></div>
         {{else}}
         {{template "infra-tree-picker" (dict "TargetID" "crw-infra-id" "SelectedLabelID" "crw-infra-label" "Label" (t "Anlage"))}}
         {{end}}
@@ -352,11 +378,77 @@
     const p = opts.people.find(x => x.id === st.who); return p ? p.name : st.who;
   }
 
+  // Leitstand: Anlagenbaum aus opts.infra ({id, name = Pfad „A › B › C“}).
+  // Gleich benannte Anlagenteile unterscheiden sich so durch ihren Ast.
+  const INFRA_SEP = ' › ';
+  let infraSrc = null, infraRoots = [], infraById = new Map(), infraOpen = new Set();
+  function buildInfraTree(list){
+    infraRoots = []; infraById = new Map();
+    const byPath = new Map(), depth = x => String(x.name || '').split(INFRA_SEP).length;
+    // nach Tiefe (stabil): der Elternknoten steht immer vor seinen Kindern
+    [...list].sort((a, b) => depth(a) - depth(b)).forEach(x => {
+      const path = String(x.name || ''), parts = path.split(INFRA_SEP);
+      const parent = parts.length > 1 ? byPath.get(parts.slice(0, -1).join(INFRA_SEP)) : null;
+      // Elternpfad unbekannt (z. B. „›“ im Namen): mit ganzem Pfad oben einordnen
+      const node = {id: String(x.id), name: parent ? parts[parts.length - 1] : path, path, parent: parent || null, children: []};
+      (parent ? parent.children : infraRoots).push(node);
+      if(!byPath.has(path)) byPath.set(path, node);
+      infraById.set(node.id, node);
+    });
+    infraSrc = list;
+  }
+  // Aeste bis zur Auswahl aufklappen
+  function openInfraPath(id){
+    for(let n = (infraById.get(id) || {}).parent; n; n = n.parent) infraOpen.add(n.id);
+  }
   function renderInfra(){
+    const list = opts.infra || [];
+    if(list !== infraSrc){
+      buildInfraTree(list); openInfraPath($('crw-infra-id').value);
+      const n = infraById.get($('crw-infra-id').value);
+      if(n && !$('crw-infra-label').textContent.trim()) $('crw-infra-label').textContent = n.path; // Vorbelegung ohne Text
+    }
     const q = $('crw-infra-q').value.trim().toLowerCase(), cur = $('crw-infra-id').value;
-    const list = (opts.infra || []).filter(x => !q || x.name.toLowerCase().includes(q)).slice(0, 300);
-    $('crw-infra-list').innerHTML = list.map(x => '<label><input type="radio" name="crw-infra" value="' + escapeHtml(x.id) + '"' + (x.id === cur ? ' checked' : '') + '><span>' + escapeHtml(x.name) + '</span></label>').join('')
-      || '<div class="cw-empty">' + {{t "Keine Anlage gefunden"}} + '</div>';
+    // Suche: Treffer im Namen oder Pfad samt Vorfahren, alles aufgeklappt
+    const hit = n => !q || n.path.toLowerCase().includes(q);
+    const keep = n => hit(n) || n.children.some(keep);
+    const rows = [];
+    const walk = (nodes, d) => nodes.forEach(n => {
+      if(q && !keep(n)) return;
+      const kids = q ? n.children.filter(keep) : n.children, open = kids.length && (!!q || infraOpen.has(n.id));
+      // Waehrend der Suche sind alle Aeste offen und lassen sich nicht zuklappen:
+      // dann nur ein offener Pfeil ohne Knopf, damit nichts „Zuklappen“ anbietet
+      const tg = !kids.length ? '<span class="crw-sp"></span>'
+        : q ? '<span class="crw-tg is-open" aria-hidden="true"><i class="ti ti-chevron-right"></i></span>'
+        : '<button type="button" class="crw-tg" data-tg="' + escapeHtml(n.id) + '" aria-expanded="' + !!open + '" aria-label="' + escapeHtml({{t "Ast ein- oder ausklappen"}} + ': ' + n.name) + '"><i class="ti ti-chevron-right"></i></button>';
+      const sub = q && n.parent ? '<small>' + escapeHtml(n.parent.path) + '</small>' : '';
+      rows.push('<div class="crw-node' + (n.id === cur ? ' on' : '') + '" role="treeitem" aria-selected="' + (n.id === cur) + '"' + (kids.length ? ' aria-expanded="' + !!open + '"' : '') + ' style="--d:' + d + '">' + tg +
+        '<button type="button" class="crw-pk" data-pick="' + escapeHtml(n.id) + '">' + escapeHtml(n.name) + sub + '</button></div>');
+      if(open) walk(kids, d + 1);
+    });
+    walk(infraRoots, 0);
+    // Tastatur: lag der Fokus auf einem Knopf im Baum, nach dem Neuzeichnen denselben Knopf fokussieren
+    const box = $('crw-infra-list'), act = typeof document !== 'undefined' ? document.activeElement : null;
+    let refocus = '';
+    if(act && box.contains && box.contains(act)){
+      if(act.dataset && act.dataset.tg) refocus = '[data-tg="' + CSS.escape(act.dataset.tg) + '"]';
+      else if(act.dataset && act.dataset.pick) refocus = '[data-pick="' + CSS.escape(act.dataset.pick) + '"]';
+    }
+    box.innerHTML = rows.join('') || '<div class="crw-empty">' + {{t "Keine Anlage gefunden"}} + '</div>';
+    if(refocus){
+      const again = box.querySelector(refocus);
+      if(again) again.focus();
+    }
+  }
+  function pickInfra(id){
+    const el = $('crw-infra-id'), n = infraById.get(id);
+    if(el.value !== (id || '')){
+      el.value = id || '';
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+      el.dispatchEvent(new Event('change', {bubbles: true}));
+    }
+    $('crw-infra-label').textContent = n ? n.path : '';
+    renderInfra();
   }
 
   function renderReporters(){
@@ -484,7 +576,7 @@
     if($('crw-reason')) $('crw-reason').querySelectorAll('button').forEach(b => b.classList.remove('on'));
     if($('crw-resp')) $('crw-resp').value = '';
     $('crw-stopped').checked = false;
-    if(BOARD) $('crw-infra-label').textContent = '';
+    if(BOARD){ $('crw-infra-label').textContent = ''; infraOpen = new Set(); infraSrc = null; } // Baum beim naechsten Oeffnen neu aufbauen
     $('crw-similar').style.display = 'none';
     document.querySelectorAll('#crw-types button').forEach(b => b.classList.toggle('on', b.dataset.type === type));
     $('crw-prio').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === 'medium'));
@@ -694,11 +786,22 @@
   $('crw-due').addEventListener('input', e => { st.due = e.target.value; st.dueTouched = true; $('crw-due-quick').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.d === st.due)); });
   if(BOARD){
     $('crw-infra-q').addEventListener('input', renderInfra);
-    $('crw-infra-list').addEventListener('change', e => {
-      if(e.target.name !== 'crw-infra') return;
-      $('crw-infra-id').value = e.target.value;
-      $('crw-infra-label').textContent = e.target.closest('label').textContent.trim();
+    $('crw-infra-list').addEventListener('click', e => {
+      const tg = e.target.closest('[data-tg]');
+      if(tg){
+        const id = tg.dataset.tg;
+        if(infraOpen.has(id)) infraOpen.delete(id); else infraOpen.add(id);
+        renderInfra();
+        return;
+      }
+      const pk = e.target.closest('[data-pick]');
+      if(pk){
+        const n = infraById.get(pk.dataset.pick);
+        if(n && n.children.length) infraOpen.add(n.id); // Anlage gewaehlt: Anlagenteile gleich zeigen
+        pickInfra(pk.dataset.pick);
+      }
     });
+    $('crw-infra-clear').addEventListener('click', () => pickInfra(''));
     $('crw-rep-q').addEventListener('input', renderReporters);
     $('crw-rep').addEventListener('change', e => { if(e.target.name === 'crw-rep') st.rep = e.target.value; });
   } else {

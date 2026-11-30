@@ -1372,5 +1372,22 @@
  "zuletzt genutzt": "folosită ultima dată",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Revoci cheia de acces? Programele care o folosesc pierd imediat accesul.",
  "Zurückziehen": "Revocare",
- "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Această adresă este necriptată (http) și funcționează doar în rețeaua firmei. Din exterior, folosește doar adresa https a PDH."
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Această adresă este necriptată (http) și funcționează doar în rețeaua firmei. Din exterior, folosește doar adresa https a PDH.",
+ "Anlage der Zuordnung geändert": "Instalația asocierii a fost modificată",
+ "Anlage gespeichert": "Instalație salvată",
+ "Anlage konnte nicht geändert werden": "Instalația nu a putut fi modificată",
+ "Anlage ändern": "Schimbare instalație",
+ "Ast ein- oder ausklappen": "Extinde sau restrânge ramura",
+ "Diese Anlage gibt es nicht.": "Această instalație nu există.",
+ "Im Baum wählen": "Alege în arbore",
+ "Keine Anlage ausgewählt": "Nicio instalație selectată",
+ "Keine Infrastruktur ausgewählt": "Nicio infrastructură selectată",
+ "Leer lassen = oberste Ebene": "Lasă gol = nivelul cel mai de sus",
+ "Neue Anlage für die markierte Station im Baum wählen.": "Alege în arbore noua instalație pentru stația marcată.",
+ "Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten.": "Sursa, denumirea, ultima valoare și referințele din formule și exporturi se păstrează.",
+ "nicht in deiner Auswahl – bleibt erhalten": "nu este în selecția ta – se păstrează",
+ "Keine Berechtigung für diese Anlage": "Nicio permisiune pentru această instalație",
+ "Wartungsauftrag nicht gefunden": "Comanda de mentenanță nu a fost găsită",
+ "Anlage oder Anlagenteil der Station": "Instalația sau partea de instalație a stației",
+ "Gewählte Anlage": "Instalația aleasă"
 }

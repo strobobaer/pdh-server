@@ -10,6 +10,53 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.92] – 2026-11-30
+
+### Neu
+
+- Import-Zuordnungen: „Anlage ändern“ stellt die Anlage um, ohne die Zuordnung zu löschen.
+- Import-Zuordnungen: Beim Umstellen der Anlage bleiben Quelle, letzter Wert und Bezüge in Formeln und Exporten erhalten.
+- Projekte: Die Anlage lässt sich jetzt beim Anlegen und auf der Projektseite in der Karte „Anlage“ festlegen und ändern.
+
+### Geändert
+
+- Im Leitstand wählt „Neu anlegen“ die Anlage aus einem aufklappbaren Anlagenbaum mit Pfad – auch gleich benannte Anlagenteile sind unterscheidbar und am Touch-Bildschirm gut zu treffen.
+- Der Filter „Anlage“ in Vorgangsliste, Board und Archiven von Vorgängen und Wartung wählt die Anlage aus dem Anlagenbaum mit Pfad und Suche.
+- „Übergeordnet“ in der Infrastruktur (Hinzufügen, Sammelanlegen, Kopieren, Stammdaten) wird im Anlagenbaum gewählt; leer heißt oberste Ebene.
+- Rundgang-Stationen werden im Anlagenbaum gewählt (auch Anlagenteile, mit Pfad) und lassen sich über den Stift „Anlage ändern“ nachträglich umhängen.
+- Enter im Suchfeld des Anlagenbaums in Formularen und Filtern wählt den ersten Treffer und schickt das Formular nicht mehr ab.
+
+### Behoben
+
+- Ticket, Störung und Aufgabe: Eine im Reiter „Bearbeiten“ geänderte Anlage wird wieder gespeichert; vorher kam „Keine Änderungen“.
+- Wartungsauftrag bearbeiten: Eine geänderte Anlage wird übernommen.
+- Wartungsauftrag bearbeiten: Die Anlage ist Pflicht – das Leeren meldete vorher „Gespeichert“, ohne etwas zu ändern.
+- Wartungsauftrag bearbeiten: Die Kostenstelle bleibt beim Speichern erhalten.
+- Zeiterfassung: Im Fenster „Eintrag bearbeiten“ lässt sich die Anlage einer Buchung jetzt ändern, und Fehler werden im Fenster angezeigt.
+- Zeiterfassung: Zeiten, Text, Anlage und Tätigkeit einer Buchung werden zusammen oder gar nicht gespeichert.
+- Gleichzeitige Änderungen an Stammdaten der Infrastruktur, Import-Zuordnungen und Zeitbuchungen melden „Inzwischen geändert – bitte neu laden“, statt fremde Änderungen zu überschreiben.
+- Zuordnungslisten im Abgleich: Speichern verwirft keine gespeicherte Zuordnung mehr, die nicht in der Auswahl steht (ausgeblendete Anlage, fremde Abteilung, inaktive Kategorie).
+- Zuordnungslisten im Abgleich: Anlage und Anlagenteil wählt man über „Im Baum wählen“.
+- Infrastruktur: Das Speichern der Stammdaten verschiebt ein inzwischen umgehängtes Element nicht mehr zurück.
+- Infobildschirm und Efficio-Export: Eine im Baum gewählte Anlage wird sofort übernommen; vorher ging sie ohne den Knopf „Anlage hinzufügen“ beim Speichern verloren.
+- Die Historie von Ticket, Störung und Projekt zeigt beim Wechsel der Anlage den alten und neuen Anlagenpfad statt einer Kennung.
+
+### Sicherheit
+
+- Ticket und Störung: Auf eine andere Anlage wechseln darf nur, wer das Bearbeiten-Recht auch in der Abteilung der neuen Anlage hat.
+- Ticket und Störung: Wer nur beteiligt ist, wählt eine Anlage, für die er „Infrastruktur ansehen“ in ihrer Abteilung hat.
+- Ticket, Störung und Projekt: Die Anlage ganz entfernen darf nur, wer das Bearbeiten-Recht in allen Abteilungen hat oder wessen Vorgang über die Gruppe in einer Abteilung bleibt.
+- Wartungsauftrag: Die Anlage lässt sich nur noch auf eine Anlage wechseln, für die man in deren Abteilung berechtigt ist.
+- Infrastruktur: Anlegen, Speichern und Sammelanlegen prüfen „Infrastruktur bearbeiten“ am Element und am Übergeordneten, jeweils in dessen Abteilung, die oberste Ebene nur mit dem Recht überall.
+- Infrastruktur: Sammelanlegen unter einem vorhandenen, gleichnamigen Element braucht das Bearbeiten-Recht an diesem Element.
+- Infrastruktur: Kopieren braucht Ansehen an der Quelle und Bearbeiten am Ziel und in jeder Abteilung, die die Kopie übernimmt.
+- Projekte: Ein Projekt an eine Anlage hängen – beim Anlegen oder später – darf nur, wer „Projekte bearbeiten“ in der Abteilung dieser Anlage hat, beim Ändern auch am Projekt.
+- Import-Zuordnungen: „Anlage ändern“ braucht „Import verwalten“ an der bisherigen und an der neuen Anlage.
+- Abgleich: Neue Anlagen in den Zuordnungslisten brauchen „Infrastruktur bearbeiten“ in ihrer Abteilung.
+- Abgleich: Eine Zuordnung auf eine Anlage einer fremden Abteilung lässt sich nicht mehr entfernen, leeren oder umhängen.
+- Zeiterfassung: Die Anlage einer Buchung lässt sich nur auf Anlagen ändern, die man in deren Abteilung sehen darf (fremde Buchungen: „Zeiten aller sehen“ dort).
+- Zeiterfassung: Eine fremde oder gelöschte Buchung bekommt immer dieselbe Meldung „Eintrag nicht gefunden oder keine Berechtigung.“
+
 ## [0.82.91] – 2026-11-30
 
 ### Neu

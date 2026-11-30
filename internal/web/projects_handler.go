@@ -2,11 +2,19 @@ package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"html"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"pdh/internal/core/users"
 	"pdh/internal/modules/projects"
+	"pdh/pkg/middleware"
 )
 
 type ProjectView struct {
@@ -224,6 +232,8 @@ type ProjectDetailData struct {
 	Tasks   []TaskView
 	Groups  []projectTaskGroup
 	Users   []UserOption
+	// CanEdit: Anlage des Projekts ändern (projects.edit für die Abteilung des Projekts)
+	CanEdit bool
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -245,6 +255,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "projects", p.Name, "Projekt"),
 		Project:  projectView(p),
 		Users:    h.userOptions(ctx),
+		CanEdit:  h.hasPermRec(r, "projects.edit", "project", id),
 	}
 
 	if tl, err := h.tasks.List(ctx, "", id, false); err == nil {
@@ -282,4 +293,146 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 	}
 
 	h.render(w, "project_detail", data)
+}
+
+// MayUseProjectAsset: darf die Person einer Schnittstellen-Anfrage (Benutzer aus
+// middleware.Auth) ein Projekt an diese Anlage hängen? projects.edit für die
+// Abteilung der Anlage (projects.Handler.AssetAllowed, eingehängt in cmd/server/main.go).
+func (h *Handler) MayUseProjectAsset(r *http.Request, infraID string) bool {
+	if !uuidInPathRe.MatchString(infraID) || len(infraID) != 36 {
+		return false
+	}
+	if _, ok := r.Context().Value("user").(*users.User); !ok {
+		uid, _ := r.Context().Value(middleware.UserIDKey).(string)
+		if uid == "" || (h.users == nil && h.userByIDFn == nil) {
+			return false
+		}
+		u, err := h.userByID(r.Context(), uid)
+		if err != nil || u == nil {
+			return false
+		}
+		r = r.WithContext(context.WithValue(r.Context(), "user", u))
+	}
+	return h.assetGuardFor(r, "projects.edit")(infraID)
+}
+
+// projectInfraMsg: kurze Rückmeldung im Feld unter der Anlagen-Auswahl. htmx tauscht
+// Antworten mit 4xx/5xx nicht aus – bei einer htmx-Anfrage kommt die Meldung deshalb
+// immer mit 200, damit sie im Feld erscheint; der eigentliche Status steht dann in
+// X-PDH-Status. Andere Aufrufer bekommen den echten Status.
+func projectInfraMsg(w http.ResponseWriter, r *http.Request, status int, ok bool, msg string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if r.Header.Get("HX-Request") == "true" && status != http.StatusOK {
+		w.Header().Set("X-PDH-Status", strconv.Itoa(status))
+		status = http.StatusOK
+	}
+	w.WriteHeader(status)
+	if ok {
+		fmt.Fprintf(w, `<span style="color:var(--ok);font-size:var(--fs-xs)"><i class="ti ti-check"></i> %s</span>`, html.EscapeString(msg))
+		return
+	}
+	fmt.Fprintf(w, `<span style="color:var(--err);font-size:var(--fs-xs)"><i class="ti ti-alert-triangle"></i> %s</span>`, html.EscapeString(msg))
+}
+
+// projectKeepsDepartment: bleibt das Projekt ohne Anlage über seine Gruppe einer
+// Abteilung zugeordnet?
+func (h *Handler) projectKeepsDepartment(ctx context.Context, id string) bool {
+	if h.db == nil {
+		return false
+	}
+	var ok bool
+	_ = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects r JOIN user_groups g ON g.id = r.assigned_group_id
+		WHERE r.id = $1::uuid AND g.department_id IS NOT NULL)`, id).Scan(&ok)
+	return ok
+}
+
+// mayClearProjectInfra: Anlage entfernen. Ohne Anlage (und ohne Gruppe mit
+// Abteilung) gilt das Projekt als keiner Abteilung zugeordnet und wäre für
+// Bearbeiter aller Abteilungen offen – das darf nur, wer projects.edit überall hat.
+// MayClearProjectAsset: dieselbe Regel für die Schnittstelle /api/v1/projects/{id}/edit
+// (projects.Handler.ClearAllowed, gesetzt in cmd/server/main.go).
+func (h *Handler) MayClearProjectAsset(r *http.Request, id string) bool { return h.mayClearProjectInfra(r, id) }
+
+func (h *Handler) mayClearProjectInfra(r *http.Request, id string) bool {
+	if h.rbac == nil {
+		return false
+	}
+	u := getUser(r)
+	if all, _ := h.rbac.Scope(u.ID, string(u.Role), "projects.edit"); all {
+		return true
+	}
+	return h.projectKeepsDepartment(r.Context(), id)
+}
+
+// ProjectInfraWeb: POST /projects/{id}/infrastructure – ändert nur die Anlage des
+// Projekts (Karte „Anlage“ auf der Projektseite). Recht projects.edit für die
+// Abteilung des Projekts und – bei einer neuen Anlage – für die Abteilung der
+// Anlage; die Anlage bestimmt danach die Abteilung des Projekts.
+func (h *Handler) ProjectInfraWeb(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	id := chi.URLParam(r, "id")
+	if !uuidInPathRe.MatchString(id) || len(id) != 36 {
+		projectInfraMsg(w, r, http.StatusBadRequest, false, tr(lang, "Vorgang nicht gefunden"))
+		return
+	}
+	if !h.hasPermRec(r, "projects.edit", "project", id) {
+		projectInfraMsg(w, r, http.StatusForbidden, false, tr(lang, "Keine Berechtigung"))
+		return
+	}
+	_ = r.ParseForm()
+	infra := strings.TrimSpace(r.FormValue("infrastructure_id"))
+	if infra != "" && (!uuidInPathRe.MatchString(infra) || len(infra) != 36) {
+		projectInfraMsg(w, r, http.StatusBadRequest, false, tr(lang, "Diese Anlage gibt es nicht."))
+		return
+	}
+	cur, err := h.projects.GetByID(r.Context(), id)
+	if err != nil {
+		projectInfraMsg(w, r, http.StatusNotFound, false, tr(lang, "Vorgang nicht gefunden"))
+		return
+	}
+	old := ""
+	if cur.InfrastructureID != nil {
+		old = *cur.InfrastructureID
+	}
+	if strings.EqualFold(old, infra) {
+		projectInfraMsg(w, r, http.StatusOK, true, tr(lang, "Anlage gespeichert"))
+		return
+	}
+	if infra != "" && !h.assetGuardFor(r, "projects.edit")(infra) {
+		projectInfraMsg(w, r, http.StatusForbidden, false, tr(lang, "Keine Berechtigung für diese Anlage."))
+		return
+	}
+	if infra == "" && !h.mayClearProjectInfra(r, id) {
+		projectInfraMsg(w, r, http.StatusForbidden, false, tr(lang, "Keine Berechtigung"))
+		return
+	}
+	found, err := h.projects.SetInfrastructure(r.Context(), id, &infra)
+	var pgErr *pgconn.PgError
+	switch {
+	case errors.As(err, &pgErr) && pgErr.Code == "23503": // Fremdschlüssel: Anlage gibt es nicht
+		projectInfraMsg(w, r, http.StatusBadRequest, false, tr(lang, "Diese Anlage gibt es nicht."))
+		return
+	case err != nil:
+		componentLog("projekte").Error().Err(err).Str("projekt", id).Msg("anlage speichern")
+		projectInfraMsg(w, r, http.StatusInternalServerError, false, tr(lang, "Nicht gespeichert"))
+		return
+	case !found:
+		projectInfraMsg(w, r, http.StatusNotFound, false, tr(lang, "Vorgang nicht gefunden"))
+		return
+	}
+	// Historie mit lesbarem Anlagenpfad statt Kennung
+	oldName, newName := h.projectInfraLabel(r.Context(), old), h.projectInfraLabel(r.Context(), infra)
+	h.addHistory(r.Context(), "project", id, "update", "infrastructure_id", oldName, newName, "Anlage geändert", getUser(r).ID)
+	projectInfraMsg(w, r, http.StatusOK, true, tr(lang, "Anlage gespeichert"))
+}
+
+// projectInfraLabel: Anlagenpfad für die Historie (Kennung, wenn der Pfad fehlt).
+func (h *Handler) projectInfraLabel(ctx context.Context, id string) string {
+	if id == "" || h.db == nil {
+		return ""
+	}
+	if p := h.infraPath(ctx, id); p != "" {
+		return p
+	}
+	return id
 }

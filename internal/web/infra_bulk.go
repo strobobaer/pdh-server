@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -45,8 +46,22 @@ func (h *Handler) InfraBulkWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var parent *string
-	if p := r.FormValue("parent_id"); p != "" {
+	p := strings.TrimSpace(r.FormValue("parent_id"))
+	if p != "" {
 		parent = &p
+	}
+	// Recht am übergeordneten Element (mit Abteilung), oberste Ebene nur mit dem Recht überall
+	if err := h.infraParentAllowed(r, p); err != nil {
+		infraRedirect(w, r, "/infrastructure", "", err)
+		return
+	}
+	// Unter einem schon vorhandenen Element der Ebene 1 entsteht Ebene 2 in dessen Abteilung –
+	// dort muss man ebenfalls bearbeiten dürfen
+	if len(n2) > 0 {
+		if err := h.infraBulkReuseAllowed(r, p, n1); err != nil {
+			infraRedirect(w, r, "/infrastructure", "", err)
+			return
+		}
 	}
 	res, err := h.infra.BulkCreate(r.Context(), parent,
 		infrastructure.BulkLevel{Type: infrastructure.InfraType(r.FormValue("l1_type")), Names: n1},
@@ -78,10 +93,25 @@ func (h *Handler) InfraCopyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var target *string
-	if t := r.FormValue("target_id"); t != "" {
+	t := strings.TrimSpace(r.FormValue("target_id"))
+	if t != "" {
 		target = &t
 	}
 	id := chi.URLParam(r, "id")
+	// Quelle ansehen dürfen (in ihrer Abteilung), am Ziel bearbeiten dürfen
+	if !h.hasPermRec(r, "infrastructure.edit", "infrastructure", id) && !h.hasPermRec(r, "infrastructure.view", "infrastructure", id) {
+		http.Error(w, "keine berechtigung (Anlage ansehen)", http.StatusForbidden)
+		return
+	}
+	if err := h.infraParentAllowed(r, t); err != nil {
+		infraRedirect(w, r, "/infrastructure", "", err)
+		return
+	}
+	// Die Kopien behalten eine eigene Abteilung der Quelle – dort muss man bearbeiten dürfen
+	if err := h.infraCopyDeptsAllowed(r, id, r.FormValue("children") == "1"); err != nil {
+		infraRedirect(w, r, "/infrastructure", "", err)
+		return
+	}
 	res, err := h.infra.Copy(r.Context(), id, target, names, r.FormValue("children") == "1")
 	if err == nil {
 		h.addHistory(r.Context(), "infrastructure", id, "update", "", "", "", infraBulkMsg("Kopiert", res), getUser(r).ID)
@@ -91,4 +121,77 @@ func (h *Handler) InfraCopyWeb(w http.ResponseWriter, r *http.Request) {
 		dest += "?open=" + *target
 	}
 	infraRedirect(w, r, dest, infraBulkMsg("Kopiert", res), err)
+}
+
+// infraBulkReuseAllowed: Sammelanlegen nimmt ein vorhandenes, gleichnamiges Element der
+// Ebene 1 und legt Ebene 2 darunter an (erbt dessen Abteilung). Für jedes so genutzte
+// Element gilt dasselbe Recht wie für ein Übergeordnetes.
+func (h *Handler) infraBulkReuseAllowed(r *http.Request, parentID string, names []string) error {
+	lower := make([]string, 0, len(names))
+	for _, n := range names {
+		lower = append(lower, strings.ToLower(strings.TrimSpace(n)))
+	}
+	rows, err := h.db.Query(r.Context(), `SELECT id::text, name FROM infrastructure
+		WHERE parent_id IS NOT DISTINCT FROM NULLIF($1, '')::uuid AND active AND lower(name) = ANY($2::text[])`, parentID, lower)
+	if err != nil {
+		return err
+	}
+	type node struct{ id, name string }
+	var found []node
+	for rows.Next() {
+		var n node
+		if err := rows.Scan(&n.id, &n.name); err != nil {
+			rows.Close()
+			return err
+		}
+		found = append(found, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, n := range found {
+		if !h.hasPermRec(r, "infrastructure.edit", "infrastructure", n.id) {
+			return fmt.Errorf("Keine Berechtigung für das vorhandene Element „%s“", n.name)
+		}
+	}
+	return nil
+}
+
+// infraCopyDeptsAllowed: Kopien übernehmen die eigene Abteilung der Quelle (und beim Kopieren
+// mit Unteranlagen die jeder kopierten Unteranlage). Ohne eigene Abteilung erben sie vom Ziel,
+// das schon geprüft ist. Jede übernommene Abteilung verlangt das Bearbeiten-Recht dort –
+// sonst könnte man über das Kopieren Anlagen in fremden Abteilungen anlegen.
+func (h *Handler) infraCopyDeptsAllowed(r *http.Request, srcID string, withChildren bool) error {
+	q := `SELECT DISTINCT department_id::text FROM infrastructure WHERE id::text = $1 AND department_id IS NOT NULL`
+	if withChildren {
+		// wie copyInfra (infrastructure/bulk.go): nur aktive Unteranlagen, rekursiv
+		q = `WITH RECURSIVE sub AS (
+			SELECT id, department_id FROM infrastructure WHERE id::text = $1
+			UNION ALL SELECT i.id, i.department_id FROM infrastructure i JOIN sub ON i.parent_id = sub.id WHERE i.active)
+		SELECT DISTINCT department_id::text FROM sub WHERE department_id IS NOT NULL`
+	}
+	rows, err := h.db.Query(r.Context(), q, srcID)
+	if err != nil {
+		return err
+	}
+	var depts []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			rows.Close()
+			return err
+		}
+		depts = append(depts, d)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, d := range depts {
+		if !h.hasPermIn(r, "infrastructure.edit", []string{d}) {
+			return errors.New("Keine Berechtigung: Die Quelle oder eine ihrer Unteranlagen gehört zu einer Abteilung, in der du nicht bearbeiten darfst")
+		}
+	}
+	return nil
 }
