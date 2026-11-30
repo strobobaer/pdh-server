@@ -59,6 +59,7 @@ var widgetCategories = []string{catQuick, catStats, catLists, catPersonal}
 var widgetDefs = []WidgetDef{
 	{Type: "quick_actions", Name: "Schnellaktionen", Icon: "ti-bolt", Category: catQuick, Size: 2, Desc: "Große Knöpfe für das, was du oft brauchst: melden, Zeit erfassen, Ersatzteil suchen …", load: loadQuickActions},
 	{Type: "scan", Name: "Scannen", Icon: "ti-scan", Category: catQuick, Size: 1, Desc: "QR-Code oder Barcode mit der Handy-Kamera scannen – öffnet Anlage, Ersatzteil oder Kanban-Karte; auch für Handscanner", load: loadScan},
+	{Type: "quickstart", Name: "Schnellstart", Icon: "ti-bolt", Category: catQuick, Size: 2, Config: "qarea", Desc: "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar", load: loadQuickstartTiles},
 	{Type: "quick_links", Name: "Eigene Links", Icon: "ti-link", Category: catQuick, Size: 1, Config: "links", Desc: "Deine Lesezeichen – Seiten im PDH oder im Netz", load: loadQuickLinks},
 	{Type: "stat_tickets", Name: "Offene Tickets", Icon: "ti-ticket", Category: catStats, Size: 1, Perm: "tickets.view", Refresh: 60, Desc: "Anzahl offener Tickets, davon kritisch", load: loadStatTickets},
 	{Type: "stat_faults", Name: "Aktive Störungen", Icon: "ti-alert-triangle", Category: catStats, Size: 1, Perm: "faults.view", Refresh: 30, Desc: "Störungen, die noch nicht behoben sind, davon neu gemeldet", load: loadStatFaults},
@@ -175,6 +176,10 @@ func sanitizeWidgets(in []WidgetInstance) ([]WidgetInstance, error) {
 			cfg["note"] = note
 		case "docs":
 			cleanDocConfig(w.Config, cfg)
+		case "qarea":
+			if a := strings.TrimSpace(w.Config["area"]); quickAreaKnown(a) {
+				cfg["area"] = a
+			}
 		case "watch":
 			if b := strings.TrimSpace(w.Config["board"]); b != "" && len(b) <= 40 && strings.Trim(b, "0123456789abcdef-") == "" {
 				cfg["board"] = b
@@ -368,7 +373,12 @@ func (h *Handler) DashboardWidgetWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderFragment(w, "dw-body", widgetBody{Def: d, Err: tr(h.requestLang(r), "Keine Berechtigung."), Lang: h.requestLang(r)})
 		return
 	}
-	data, err := d.load(h, r.Context(), uid, *inst, can)
+	ctx := r.Context()
+	if inst.Type == "quickstart" { // Kacheln sehen wie das Menü: mit allen Merkmalen des Rahmens (quickstart.go)
+		base := h.baseData(r, "dashboard", "", "")
+		ctx = context.WithValue(ctx, quickBaseKey{}, &base)
+	}
+	data, err := d.load(h, ctx, uid, *inst, can)
 	b := widgetBody{Def: d, Inst: *inst, Data: data, Lang: h.requestLang(r)}
 	if err != nil {
 		b.Err = tr(b.Lang, "Konnte nicht geladen werden.")

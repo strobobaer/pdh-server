@@ -272,3 +272,64 @@ func TestQuickNewIconsDistinct(t *testing.T) {
 		seen[ic] = a.Type
 	}
 }
+
+// Widget „Schnellstart“ (0.82.86): Kacheln der geltenden Auswahl eines Bereichs, nur mit
+// Recht; die Einstellung „Bereich“ wird geprüft.
+func TestQuickstartWidget(t *testing.T) {
+	ctx := context.Background()
+	h := &Handler{hasPermHook: func(*http.Request, string) bool { return false }}
+	can := func(p string) bool { return p != "tasks.edit" && p != "maintenance.edit" }
+	data, err := loadQuickstartTiles(h, ctx, "u1", WidgetInstance{Type: "quickstart", Config: map[string]string{"area": "vorgaenge"}}, can)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qt := data.(quickTiles)
+	if qt.Area != "vorgaenge" || len(qt.Items) != 2 || qt.Items[0].Create != "fault" || qt.Items[0].URL != "/faults?create=fault" {
+		t.Fatalf("Kacheln: %+v", qt)
+	}
+	// Eigene Auswahl gilt auch im Widget; ohne Bereich gilt Start.
+	_ = h.updateOwnQuick(ctx, "u1", func(m map[string][]string) { m["start"] = []string{"page:tickets"} })
+	data, _ = loadQuickstartTiles(h, ctx, "u1", WidgetInstance{Type: "quickstart"}, func(string) bool { return true })
+	if qt = data.(quickTiles); qt.Area != "start" || len(qt.Items) != 1 || qt.Items[0].URL != "/tickets" || qt.Items[0].Create != "" {
+		t.Errorf("eigene Auswahl Start: %+v", qt)
+	}
+	// Einstellung: nur bekannte Bereiche.
+	out, err := sanitizeWidgets([]WidgetInstance{{ID: "a", Type: "quickstart", Config: map[string]string{"area": "material"}},
+		{ID: "b", Type: "quickstart", Config: map[string]string{"area": "nirgends"}}})
+	if err != nil || len(out) != 2 || out[0].Config["area"] != "material" || out[1].Config["area"] != "" {
+		t.Errorf("Einstellung: %+v %v", out, err)
+	}
+	// Darstellung: Kacheln mit data-create und Anpassen-Kachel zum Bereich.
+	d, _ := widgetDef("quickstart")
+	html := renderWidgetBody(t, widgetBody{Def: d, Inst: WidgetInstance{ID: "x", Type: "quickstart"},
+		Data: quickTiles{Area: "material", Items: []quickAction{{Name: "Störung melden", Icon: "ti-alert-triangle", URL: "/faults?create=fault", Color: "accent", Create: "fault"}}}})
+	for _, want := range []string{`data-create="fault"`, `href="/quickstart?bereich=material"`, "Störung melden"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("Widget ohne %q", want)
+		}
+	}
+}
+
+// Codex 0.82.86: eine Seite ohne Recht fehlt auch im Widget; mit Rahmen-Daten im Kontext
+// gelten deren Merkmale (wie im Menü).
+func TestQuickstartWidgetPageRights(t *testing.T) {
+	ctx := context.Background()
+	h := &Handler{}
+	_ = h.updateOwnQuick(ctx, "u1", func(m map[string][]string) { m["material"] = []string{"page:inventory", "page:purchases"} })
+	w := WidgetInstance{Type: "quickstart", Config: map[string]string{"area": "material"}}
+	data, _ := loadQuickstartTiles(h, ctx, "u1", w, func(string) bool { return false })
+	if qt := data.(quickTiles); len(qt.Items) != 0 {
+		t.Errorf("ohne Rechte sichtbar: %+v", qt.Items)
+	}
+	// Minimal: Bestellvorgänge hängen am Merkmal CanProcurement – ohne Rahmen-Daten fehlen sie.
+	data, _ = loadQuickstartTiles(h, ctx, "u1", w, func(string) bool { return true })
+	if qt := data.(quickTiles); len(qt.Items) != 1 || qt.Items[0].URL != "/inventory" {
+		t.Errorf("ohne Rahmen-Daten: %+v", qt.Items)
+	}
+	// Mit Rahmen-Daten (wie im Widget-Endpunkt) erscheinen sie wie im Menü.
+	b := &BaseData{navCan: func(string) bool { return true }, CanProcurement: true}
+	data, _ = loadQuickstartTiles(h, context.WithValue(ctx, quickBaseKey{}, b), "u1", w, func(string) bool { return true })
+	if qt := data.(quickTiles); len(qt.Items) != 2 {
+		t.Errorf("mit Rahmen-Daten: %+v", qt.Items)
+	}
+}

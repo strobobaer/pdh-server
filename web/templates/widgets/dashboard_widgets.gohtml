@@ -562,6 +562,10 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       <span class="dw-bgsw">{{range dwBgColors}}<button type="button" class="dw-bg-{{.Key}}{{if eq .Key $bg}} on{{end}}" data-bg="{{.Key}}" title="{{t .Name}}" aria-label="{{t .Name}}" aria-pressed="{{if eq .Key $bg}}true{{else}}false{{end}}"></button>{{end}}</span>
     </div>
     <div data-cfg-kind="links" style="display:flex;flex-direction:column;gap:4px"><label>{{th "Links – je Zeile <code>Name | Adresse</code>, z. B. <code>Presse 2 | /infrastructure/…</code> oder <code>Wetter | https://…</code>"}}</label><textarea class="form-input" data-cfg="links">{{with .Config}}{{index . "links"}}{{end}}</textarea></div>
+    <div data-cfg-kind="qarea" style="display:flex;flex-direction:column;gap:4px">
+      {{$qa := "start"}}{{with .Config}}{{with index . "area"}}{{$qa = .}}{{end}}{{end}}
+      <label>{{t "Schnellstart des Bereichs"}}</label><select class="form-input" data-cfg="area">{{range quickAreas}}<option value="{{.Key}}"{{if eq .Key $qa}} selected{{end}}>{{t .Label}}</option>{{end}}</select>
+    </div>
     <div data-cfg-kind="watch" style="display:flex;flex-direction:column;gap:4px">
       <label>{{t "Übersicht"}}</label><select class="form-input" data-cfg="board" data-val="{{with .Config}}{{index . "board"}}{{end}}"></select>
       <label>{{t "Anzeigen"}}</label><select class="form-input" data-cfg="only"><option value="">{{t "Alle Anlagen"}}</option><option value="1"{{with .Config}}{{if eq (index . "only") "1"}} selected{{end}}{{end}}>{{t "Nur Auffälliges"}}</option></select>
@@ -585,6 +589,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   {{else}}<div class="dw-none"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{t "Nichts offen – alles erledigt."}}</div>{{end}}</div>
 {{else if eq .Def.Type "quick_actions"}}
   <div class="dw-qa">{{range .Data}}<a class="q-{{.Color}}" href="{{.URL}}"{{if .Create}} data-create="{{.Create}}"{{end}}><i class="ti {{.Icon}}"></i>{{.Name}}</a>{{end}}</div>
+{{else if eq .Def.Type "quickstart"}}
+  <div class="dw-qa">{{range .Data.Items}}<a class="q-{{.Color}}" href="{{.URL}}"{{if .Create}} data-create="{{.Create}}"{{end}}><i class="ti {{.Icon}}"></i>{{.Name}}</a>{{end}}<a class="q-muted" href="/quickstart?bereich={{.Data.Area}}"><i class="ti ti-adjustments"></i>{{t "Anpassen"}}</a></div>
 {{else if eq .Def.Type "quick_links"}}
   <div class="dw-links">{{range .Data}}<a href="{{.URL}}"{{if not (hasPrefix .URL "/")}} target="_blank" rel="noopener"{{end}}><i class="ti {{if hasPrefix .URL "/"}}ti-arrow-right{{else}}ti-external-link{{end}}"></i>{{.Name}}</a>
   {{else}}<div class="dw-none">{{th "Noch keine Links – unter <b>Dashboard anpassen</b> → <i class='ti ti-settings'></i> eintragen."}}</div>{{end}}</div>

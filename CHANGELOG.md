@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.86] – 2026-11-30
+
+### Neu
+
+- **Widget „Schnellstart“ für die Startseite.** Es zeigt die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, mit deiner eigenen Auswahl oder der Vorgabe der Firma. In den Einstellungen des Widgets wählst du den Bereich; die Kachel „Anpassen“ führt zur Auswahl. Zusammen mit der Startseite je Rolle bekommt so jede Rolle ihre Schnellstart-Kacheln oben auf der Startseite.
+
 ## [0.82.85] – 2026-11-30
 
 ### Neu

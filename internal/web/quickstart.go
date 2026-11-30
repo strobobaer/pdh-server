@@ -481,3 +481,70 @@ func keepHiddenQuick(stored, chosen []string, visible func(string) bool) []strin
 	}
 	return out
 }
+
+// ── Widget „Schnellstart“ (0.82.86) ─────────────────────────────────────────
+
+// quickAreaChoice: Bereich zur Auswahl im Widget (Name auf Deutsch; die Vorlage übersetzt).
+type quickAreaChoice struct{ Key, Label string }
+
+func quickAreaChoices() []quickAreaChoice {
+	out := make([]quickAreaChoice, 0, len(navAreaDefs))
+	for _, a := range navAreaDefs {
+		out = append(out, quickAreaChoice{a.Key, a.Label})
+	}
+	return out
+}
+
+// quickNewURL: Ziel einer Neu-Art ohne JavaScript (der Neu-anlegen-Assistent fängt
+// data-create ab und öffnet sich stattdessen).
+var quickNewURL = map[string]string{"fault": "/faults?create=fault", "ticket": "/tickets?create=ticket",
+	"task": "/tasks?create=task", "maintenance": "/maintenance?create=maintenance"}
+
+// loadQuickstartTiles: die geltende Schnellstart-Auswahl des gewählten Bereichs (eigene,
+// sonst Firma, sonst Code) als Kacheln – mit den Rechten der betrachtenden Person.
+// Seiten, deren Sichtbarkeit an Merkmalen des Rahmens hängt, fehlen hier eher, als
+// dass sie zu viel zeigen (geprüft wird nur über die Rechte).
+func loadQuickstartTiles(h *Handler, ctx context.Context, uid string, w WidgetInstance, can func(string) bool) (any, error) {
+	area := "start"
+	if a := w.Config["area"]; quickAreaKnown(a) {
+		area = a
+	}
+	keys, _ := quickFor(area, h.ownQuick(ctx, uid), h.firmQuick(ctx))
+	b, _ := ctx.Value(quickBaseKey{}).(*BaseData)
+	if b == nil {
+		// Ohne Rahmen-Daten (Aufruf ohne Widget-Endpunkt): keine Seite, nur die
+		// Prüfung über die Rechte – Merkmale des Rahmens sind dann falsch, Einträge
+		// fehlen eher, als dass sie zu viel zeigen (alle navDef.show fragen positiv).
+		var only BaseData
+		only.Lang, only.navCan = ctxLang(ctx), can
+		b = &only
+	}
+	var out []quickAction
+	for _, k := range keys {
+		if len(out) >= maxQuickItems {
+			break
+		}
+		it, ok := quickItem(b, k)
+		if !ok {
+			continue
+		}
+		qa := quickAction{Name: it.Label, Icon: it.Icon, URL: it.Href, Color: "accent"}
+		if it.Action == "create" {
+			qa.Create, qa.URL = it.Arg, quickNewURL[it.Arg]
+			if qa.URL == "" {
+				qa.URL = "/assignments/new"
+			}
+		}
+		out = append(out, qa)
+	}
+	return quickTiles{Items: out, Area: area}, nil
+}
+
+// quickBaseKey: Kontext-Schlüssel für die Rahmen-Daten der Anfrage (Widget-Endpunkt).
+type quickBaseKey struct{}
+
+// quickTiles: Daten des Widgets (Kacheln und der Bereich für „Anpassen“).
+type quickTiles struct {
+	Items []quickAction
+	Area  string
+}

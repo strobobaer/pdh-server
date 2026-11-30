@@ -71,7 +71,7 @@ ausgewählt werden können.**
   aus 10.6 – bisher Firmenvorgabe bzw. Code. Ursprünglich:
   (Entwurf 5.4/10.6: Vorgabe der Rolle, sonst der Firma; Vorschläge für Instandhalter,
   Schichtleiter, Einkauf, Administrator; „Auf Vorgabe meiner Rolle zurücksetzen“).
-- [ ] Schnellstart-Kacheln je Rolle oben auf der Startseite (5.4).
+- [x] Schnellstart-Kacheln je Rolle oben auf der Startseite (5.4) – Widget „Schnellstart“ (0.82.86) in der Startseite je Rolle (0.82.85).
 - [ ] Leitstand auf demselben Raster (13.1, Vorlage setzt `leitstand.manage`).
 - [ ] Rastervorlage je Bereich (Übersichtsseiten der Bereiche mit Widgets, 13.1).
 - [ ] Widgets der Bereiche im Katalog (offene Vorgänge, Wartung, Lager, Kennzahlen).
