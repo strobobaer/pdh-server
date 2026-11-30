@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.90] – 2026-11-30
+
+### Neu
+
+- **Dienste im mittleren Feld.** Zusatzdienste wie Grafana, Nextcloud oder das Intranet trägt man unter Verwaltung → Dienste verwalten ein (Name, Adresse, Symbol, einbetten ja/nein, welche Rollen sie sehen). Der Bereich Dienste zeigt sie als Kacheln; ein Klick öffnet den Dienst im mittleren Feld, Kopfzeile, Bereiche, Menüband und Statusleiste bleiben vom PDH. Im Menüband stehen „Neu laden“ und „In neuem Fenster öffnen“. Ohne eingetragenen Dienst gibt es den Eintrag nicht (Migration 236).
+
+### Sicherheit
+
+- Neue Rechte „Dienste: Bereich Dienste sehen“ (alle Rollen, wie bisher der Nextcloud-Eintrag) und „Dienste: anlegen, ändern, löschen“ (Bereichsadministrator; Rollen mit systemweiter Rollenverwaltung). Adressen nur mit https/http oder als eigener Pfad, keine Zugangsdaten in der Adresse; das PDH ruft sie nie selbst ab, sie öffnen sich nur im Browser.
+
 ## [0.82.89] – 2026-11-30
 
 ### Behoben

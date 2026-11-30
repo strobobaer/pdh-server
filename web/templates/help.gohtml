@@ -2501,7 +2501,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog pki core-settings">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog pki core-settings services service services-admin">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <ul>
     <li><b>Rollen &amp; Rechte</b> – was welche Rolle darf; Ausnahmen je Person unter Einzelrechte im Benutzerstamm (siehe unten).</li>
@@ -2649,6 +2649,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Reihenfolge der Bereiche für alle:</b> in der neuen Oberfläche die Bereiche so ordnen, wie sie alle sehen sollen, dann Menüband → <b>Anpassen</b> → <b>Als Firmenvorgabe speichern</b>. Es geht nur die Reihenfolge an alle, deine Favoriten bleiben deine. Wer selbst geordnet hat, behält seine Reihenfolge.</li>
     </ol>
     Beides braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.</div>
+  <div class="hb-howto"><b><i class="ti ti-apps"></i> So bindest du Dienste wie Grafana oder das Intranet ein</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → Dienste verwalten</b> öffnen (Recht „Dienste: anlegen, ändern, löschen“).</li>
+      <li>Unter <b>Dienst hinzufügen</b> Name, Adresse (<code>https://…</code> oder ein eigener Pfad wie <code>/grafana</code>) und ein Symbol (z. B. <code>ti-chart-line</code>) eintragen.</li>
+      <li><b>Im mittleren Feld einbetten</b> lassen, wenn der Dienst das erlaubt; sonst den Haken entfernen – dann öffnet er sich in einem neuen Fenster.</li>
+      <li>Bei <b>Wer sieht den Dienst?</b> Rollen ankreuzen oder leer lassen (alle mit Recht) und <b>Speichern</b>.</li>
+    </ol>
+    Der Bereich <b>Dienste</b> zeigt alle Dienste als Kacheln; ein Klick öffnet den Dienst im mittleren Feld, Kopfzeile, Bereiche, Menüband und Statusleiste bleiben vom PDH. Im Menüband stehen <b>Neu laden</b> und <b>In neuem Fenster öffnen</b>. Bleibt das Feld leer, verweigert der Dienst das Einbetten (viele Dienste erlauben es nur ausgewählten Adressen) – dann „In neuem Fenster öffnen“. Ohne eingetragenen Dienst gibt es den Eintrag „Dienste“ nicht. Das PDH ruft die Adresse nie selbst ab; sie öffnet sich nur in deinem Browser.</div>
   <div class="hb-howto"><b><i class="ti ti-users-group"></i> So legst du die Startseite je Rolle fest</b>
     <ol class="hb-steps">
       <li>Deine eigene Startseite (Dashboard) so einrichten, wie sie die Rolle bekommen soll: im Band <b>Dashboard</b> → <b>Bearbeiten</b>, Widgets hinzufügen, verschieben, in der Größe ändern, <b>Speichern</b>.</li>

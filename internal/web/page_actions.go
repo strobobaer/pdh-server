@@ -46,6 +46,11 @@ func pageActions(b *BaseData) pageActs {
 			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: firm})
 		}
 		return a
+	case "service": // Vorlage Dienst (Entwurf 12.1): neu laden, in neuem Fenster öffnen
+		return pageActs{Band: []ribbonGroup{{Label: l("Dienst"), Items: []ribbonItem{
+			it("service-reload", "Neu laden", "ti-refresh", ""),
+			{Key: "service-open", Label: l("In neuem Fenster öffnen"), Icon: "ti-external-link", Action: "service-open"},
+		}}}}
 	case "leitstand": // Vorlage Cockpit; die Bausteine bearbeitet die Verwaltungsseite des Leitstands
 		var a pageActs
 		if b.CanManageLeitstand && b.LeitstandID != "" {

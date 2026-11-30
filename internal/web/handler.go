@@ -80,6 +80,9 @@ type BaseData struct {
 	CanManageLeitstand     bool         // Nav-Link "Leitstände" (leitstand_boards.go)
 	CanImport              bool         // Nav-Link "Import" anzeigen
 	CanSync                bool         // Nav-Link "Abgleich" anzeigen (sync.view)
+	CanServices            bool         // Bereich „Dienste“ (services.view, services.go)
+	HasServices            bool         // mindestens ein Dienst für die Rolle eingetragen
+	CanServicesAdmin       bool         // Dienste verwalten (services.admin)
 	CanDataNet             bool         // Nav-Link "Datennetz" anzeigen (datanet.view)
 	CanExport              bool         // Nav-Link "Export" anzeigen
 	CanChat                bool         // Chat-Navigation, Ungelesen-Zaehler und "Im Chat teilen"
@@ -520,6 +523,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
 	r.Get("/quickstart", h.QuickstartPage)        // Schnellstart je Bereich auswählen (quickstart.go)
+	r.Get("/dienste", h.ServicesPage)             // Dienste im Mittelrahmen (services.go)
+	r.Get("/dienste/{id}", h.ServicePage)
+	r.Get("/admin/dienste", h.ServicesAdminPage)
+	r.Post("/admin/dienste", h.ServicesSaveWeb)
+	r.Post("/admin/dienste/{id}/delete", h.ServicesDeleteWeb)
 	r.Post("/quickstart", h.QuickstartSaveWeb)
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
 	r.Post("/account/microsoft/connect-teams", h.MicrosoftTeamsConnectStart)
@@ -1589,6 +1597,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		CanManageLeitstand:     h.rbac.HasPermissionForUser(u.ID, string(u.Role), permLeitstand),
 		CanImport:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), "import.read"),
 		CanSync:                h.rbac.HasPermissionForUser(u.ID, string(u.Role), permSyncView),
+		CanServices:            h.rbac.HasPermissionForUser(u.ID, string(u.Role), permServicesView),
+		CanServicesAdmin:       h.rbac.HasPermissionForUser(u.ID, string(u.Role), permServicesAdmin),
 		CanDataNet:             h.rbac.HasPermissionForUser(u.ID, string(u.Role), permDataNetView),
 		CanExport:              h.rbac.HasPermissionForUser(u.ID, string(u.Role), "export.read"),
 		CanChat:                u.ID != "" && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "chat.use"),
@@ -1617,6 +1627,9 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		IsBroker:               h.isBroker(r.Context(), u.ID),
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	if b.CanServices {
+		b.HasServices = h.hasVisibleServices(r.Context(), string(u.Role))
+	}
 	b.Nav = buildNav(&b, h.userNavLayout(r.Context(), u.ID))
 	b.Mirror = h.mirrorBanner(r)
 	areasUID := u.ID

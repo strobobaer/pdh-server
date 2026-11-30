@@ -1,0 +1,35 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Dienste im Mittelrahmen (services.go, 0.82.90): Übersicht oder ein Dienst. Vorlage Dienst. */}}
+<style>
+.svc-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:var(--sp-3)}
+.svc-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-2);min-height:110px;padding:var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);text-decoration:none;text-align:center}
+.svc-tile:hover{border-color:var(--accent)}
+.svc-tile i{font-size:var(--fs-xl);color:var(--accent)}
+.svc-note{font-size:var(--fs-sm);color:var(--muted)}
+.svc-frame{display:block;width:100%;height:calc(100vh - 220px);min-height:420px;border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+.svc-head{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;justify-content:space-between;margin-bottom:var(--sp-3)}
+.svc-head h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+</style>
+{{if .Service}}{{with .Service}}
+<div class="svc-head">
+  <h1><i class="ti {{.Icon}}"></i> {{.Name}}</h1>
+  <a class="btn btn-small" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><i class="ti ti-external-link"></i> {{t "In neuem Fenster öffnen"}}</a>
+</div>
+{{if .Embed}}
+<iframe id="svc-frame" class="svc-frame" src="{{.URL}}" data-url="{{.URL}}" title="{{.Name}}" referrerpolicy="no-referrer" allow="fullscreen"></iframe>
+<p class="svc-note">{{t "Bleibt das Feld leer, verweigert der Dienst das Einbetten – dann „In neuem Fenster öffnen“."}}</p>
+{{else}}
+<div id="svc-frame" data-url="{{.URL}}" class="card"><p>{{t "Dieser Dienst öffnet sich in einem eigenen Fenster."}}</p>
+  <a class="btn btn-primary" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><i class="ti ti-external-link"></i> {{t "In neuem Fenster öffnen"}}</a></div>
+{{end}}
+{{end}}{{else}}
+<div class="svc-head"><h1><i class="ti ti-apps"></i> {{t "Dienste"}}</h1>
+  {{if .CanAdmin}}<a class="btn btn-small" href="/admin/dienste"><i class="ti ti-settings"></i> {{t "Dienste verwalten"}}</a>{{end}}</div>
+{{if .Services}}
+<div class="svc-tiles">
+  {{range .Services}}<a class="svc-tile" href="{{if .Embed}}/dienste/{{.ID}}{{else}}{{.URL}}{{end}}"{{if not .Embed}} target="_blank" rel="noopener noreferrer"{{end}}><i class="ti {{.Icon}}"></i><span>{{.Name}}</span></a>{{end}}
+</div>
+{{else}}<p class="svc-note">{{t "Noch kein Dienst eingetragen."}}</p>{{end}}
+{{end}}
+{{end}}
