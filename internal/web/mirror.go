@@ -43,7 +43,8 @@ func mirrorAllowedWrite(path string) bool {
 	switch path {
 	case "/login", "/login/rfid", "/logout", "/lang", "/api/v1/users/login", "/admin/server-config/esppdh/install",
 		"/admin/server-config/esppdh/check", "/admin/server-config/esppdh/rollback",
-		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/confirm":
+		"/admin/network/server/fix", "/admin/network/server/dns", "/admin/network/server/confirm",
+		"/mcp": // KI-Zugang: nur lesende Werkzeuge (mcp.go), am Spiegel ohne „zuletzt genutzt“
 		return true
 	}
 	return strings.HasPrefix(path, "/admin/server-config/ha/") || mirrorTIACheckRe.MatchString(path)

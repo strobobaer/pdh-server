@@ -294,7 +294,8 @@ func (d *copilotData) search(ctx context.Context, q string, types []string, limi
 			text += " || ' ' || coalesce(r.resolution,'') || ' ' || coalesce(r.root_cause,'')"
 		}
 		if k.Key == "fault" {
-			text += " || ' ' || coalesce(array_to_string(r.symptoms, ' '),'')"
+			// symptoms ist jsonb (Liste von Texten), kein Array – array_to_string scheiterte.
+			text += " || ' ' || coalesce((SELECT string_agg(x, ' ') FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(r.symptoms) = 'array' THEN r.symptoms ELSE '[]'::jsonb END) x),'')"
 		}
 		if k.Key == "maintenance" {
 			text += " || ' ' || coalesce(r.notes,'')"

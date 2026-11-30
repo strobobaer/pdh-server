@@ -1,0 +1,80 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* KI-Zugang (MCP) – Zugangsschlüssel (mcp_tokens.go, 0.82.91). Vorlage Einstellungen. */}}
+<style>
+.mcp{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.mcp h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.mcp-note{font-size:var(--fs-sm);color:var(--muted)}
+.mcp-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+.mcp-new{border:1px solid var(--ok);background:var(--ok-soft);border-radius:var(--r-m);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2)}
+.mcp-key{display:flex;gap:var(--sp-2);flex-wrap:wrap}
+.mcp-key input{flex:1 1 260px;min-width:0;font-family:monospace}
+.mcp-code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace;font-size:var(--fs-sm);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3)}
+.mcp-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.mcp-row:last-child{border-bottom:0}
+.mcp-name{flex:1 1 240px;min-width:0;display:flex;flex-direction:column}
+.mcp-name span{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.mcp-off{opacity:.6}
+.mcp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
+</style>
+<div class="mcp">
+  <h1><i class="ti ti-plug-connected"></i> {{t "KI-Zugang (MCP)"}}</h1>
+  <p class="mcp-note">{{t "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst, und können nichts ändern."}}</p>
+  {{if .Msg}}<div class="mcp-msg" role="status">{{.Msg}}</div>{{end}}
+  {{if .ReadErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
+
+  {{if .NewToken}}
+  <div class="mcp-new" role="status">
+    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}}</b>
+    <div class="mcp-key"><input id="mcp-token" class="form-input" readonly value="{{.NewToken}}" aria-label="{{t "Zugangsschlüssel"}}">
+      <button type="button" class="btn btn-small" onclick="var i=document.getElementById('mcp-token');i.select();if(navigator.clipboard)navigator.clipboard.writeText(i.value);"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button></div>
+    <span class="mcp-note">{{t "Nur jetzt sichtbar – das PDH speichert den Schlüssel nicht lesbar. Wie ein Kennwort behandeln und nicht weitergeben."}}</span>
+  </div>
+  {{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-settings"></i> {{t "So richtest du den Zugang ein"}}</span></div>
+    <ol class="hb-steps">
+      <li>{{t "Unten einen Zugangsschlüssel anlegen und kopieren."}}</li>
+      <li>{{t "Claude Code: im Terminal eingeben"}}<code class="mcp-code">claude mcp add --transport http pdh {{.Endpoint}} --header "Authorization: Bearer {{if .NewToken}}{{.NewToken}}{{else}}pdhmcp_…{{end}}"</code></li>
+      <li>{{t "Claude Desktop und andere Programme: in der MCP-Einstellung (z. B. claude_desktop_config.json) eintragen"}}<code class="mcp-code">{"mcpServers": {"pdh": {"command": "npx", "args": ["mcp-remote", "{{.Endpoint}}", "--header", "Authorization: Bearer {{if .NewToken}}{{.NewToken}}{{else}}pdhmcp_…{{end}}"]}}}</code></li>
+      <li>{{t "Fragen stellen, z. B. „Welche Störungen sind an Presse 3 offen?“"}}</li>
+    </ol>
+    <p class="mcp-note">{{t "Adresse des Endpunkts"}}: <code>{{.Endpoint}}</code> · {{t "höchstens 60 Abfragen je Minute"}}</p>
+    {{if .Plain}}<p class="mcp-note"><i class="ti ti-alert-triangle"></i> {{t "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH."}}</p>{{end}}
+  </section>
+
+  <form method="post" action="/mcp-zugang" class="card">
+    <div class="card-title"><span><i class="ti ti-plus"></i> {{t "Zugangsschlüssel anlegen"}}</span></div>
+    <div class="mcp-grid">
+      <div class="form-group"><label class="form-label" for="mcp-name">{{t "Name"}}</label><input id="mcp-name" class="form-input" name="name" maxlength="80" placeholder="{{t "z. B. Claude Desktop Büro"}}"></div>
+      <div class="form-group"><label class="form-label" for="mcp-days">{{t "Gültig"}}</label>
+        <select id="mcp-days" class="form-input" name="days">
+          <option value="30">{{t "30 Tage"}}</option><option value="90" selected>{{t "90 Tage"}}</option>
+          <option value="180">{{t "180 Tage"}}</option><option value="365">{{t "365 Tage"}}</option></select></div>
+    </div>
+    <div style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-key"></i> {{t "Anlegen"}}</button></div>
+  </form>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-list"></i> {{t "Meine Zugangsschlüssel"}}</span></div>
+    {{range .Tokens}}{{template "mcp-token-row" .}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
+  </section>
+
+  {{if .IsAdmin}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-users"></i> {{t "Alle Zugangsschlüssel"}}</span></div>
+    {{range .All}}{{template "mcp-token-row" .}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}
+
+{{define "mcp-token-row"}}
+<div class="mcp-row{{if not .Active}} mcp-off{{end}}">
+  <i class="ti ti-key" aria-hidden="true"></i>
+  <div class="mcp-name"><b>{{.Name}}</b>
+    <span>{{.UserName}} · {{.Prefix}}… · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
+  {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
+</div>
+{{end}}

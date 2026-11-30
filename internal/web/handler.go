@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -410,6 +411,7 @@ type Handler struct {
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool
+	mcpToolFn       func(r *http.Request, name string, args json.RawMessage) (string, error) // nur Tests: Werkzeug des KI-Zugangs (mcp.go)
 	assetGuardHook  func(r *http.Request, perm, infraID string) bool // nur Tests: Abteilungsprüfung der Anlage (assetGuardFor)
 	companyC        companyCacheState                                // Firmenstammdaten zwischengespeichert (company.go)
 	companyEditHook func(*http.Request) bool                         // Tests: company.edit überall?
@@ -529,6 +531,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/dienste", h.ServicesSaveWeb)
 	r.Post("/admin/dienste/{id}/delete", h.ServicesDeleteWeb)
 	r.Post("/quickstart", h.QuickstartSaveWeb)
+	r.Get("/mcp-zugang", h.MCPAccessPage) // KI-Zugang (MCP): Zugangsschlüssel (mcp_tokens.go)
+	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
+	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
 	r.Post("/account/microsoft/connect-teams", h.MicrosoftTeamsConnectStart)
 	r.Get("/account/microsoft/callback", h.MicrosoftConnectCallback)
@@ -2860,6 +2865,11 @@ func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 		// Easy-Mode: Meldeseite per QR für jedermann (easy_mode.go, abschaltbar)
 		if strings.HasPrefix(r.URL.Path, "/e/") {
 			next.ServeHTTP(w, r)
+			return
+		}
+		// KI-Zugang (MCP): Zugangsschlüssel statt Sitzung, nie das Cookie (mcp.go)
+		if r.URL.Path == "/mcp" {
+			h.MCPServe(w, r)
 			return
 		}
 		// Ereigniskanal der Terminal-Software: Geräte-Geheimnis statt Sitzung (terminal_functions.go)
