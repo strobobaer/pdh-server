@@ -47,3 +47,26 @@ Migration 237 `mcp_tokens`: `id uuid` (pdh_uuid_v7), `user_id`, `name`, `token_h
 
 OAuth-Anmeldung (für claude.ai-Connectors nötig), schreibende Werkzeuge, Ressourcen und
 Prompts.
+
+## Umsetzung und Prüfung (0.82.91, 30.11.2026)
+
+Gebaut wie oben, mit diesen Ergänzungen aus der Codex-Prüfung (drei Runden):
+
+- Klartext-http nur aus dem Firmennetz (private Adressen), sonst nur über https.
+  Weitergereichte Kopfzeilen (`X-Forwarded-Proto`, `X-Forwarded-For`) zählen nur vom
+  Proxy auf demselben Rechner (nginx, Cloudflare-Tunnel); die nginx-Vorlage
+  `scripts/configure-pdh-nginx-websockets.sh` setzt `X-Forwarded-Proto $scheme` und hängt
+  die echte Adresse an `X-Forwarded-For` an. **Bekannte Grenze (Entscheidung):** Ein Proxy
+  auf einem *anderen* Rechner mit privater Adresse, der Anfragen aus dem Internet per
+  http weiterreicht, gilt als Firmennetz – wie die Anmeldung des PDH selbst.
+- Anfragen mit `Origin` (aus einem Browser) werden immer abgelehnt.
+- Protokoll: 2025-06-18 und 2025-03-26 (Sammelanfragen nur dort), 2024-11-05 entfällt
+  (Ereignisstrom), unbekannte `MCP-Protocol-Version` → 400.
+- „Alle Zugangsschlüssel“ nur mit `mcp.admin` in allen Abteilungen.
+- Höchstzahl 20 gültige Schlüssel je Person, gezählt unter einer Sperre der Person.
+- Fehler an das KI-Werkzeug ohne Einzelheiten der Datenbank; im Server-Protokoll voll.
+- Mit behoben: Die Copilot-Suche scheiterte an `faults.symptoms` (jsonb statt Array).
+
+Vom Anwender noch zu bestätigen: Rechte nur für Rollen mit systemweiter Rollenverwaltung,
+Laufzeit 90/365 Tage, 60 Abfragen je Minute, Stufe 2 (schreibende Werkzeuge) und OAuth
+für claude.ai-Connectors als eigene Pakete.
