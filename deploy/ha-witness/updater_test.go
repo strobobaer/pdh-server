@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -109,9 +110,13 @@ func newEnv(t *testing.T, before, after scene) *env {
 	stub("git", "echo \"git $*\" >> \"$PDH_TEST_LOG\"\n"+
 		"case \"$*\" in *rev-parse*) echo "+commitY+" ;; esac\nexit 0")
 	stub("sleep", "echo \"sleep $*\" >> \"$PDH_TEST_LOG\"; exit 0")
-	if _, err := exec.LookPath("jq"); err != nil {
+	if jq, err := exec.LookPath("jq"); err != nil {
 		// Ersatz für jq: gibt den vorbereiteten Stand aus (der Filter selbst wird nicht geprüft)
 		stub("jq", pick+"cat >/dev/null\ncat \"$PDH_TEST_DIR/$s.txt\"")
+	} else if runtime.GOOS == "windows" {
+		// jq für Windows schreibt CRLF; im Container (Linux) gibt es das nicht.
+		// Ohne Umhüllung hinge an jedem gelesenen Wert ein \r.
+		stub("jq", "set -o pipefail\n\""+filepath.ToSlash(jq)+"\" \"$@\" | tr -d '\\r'")
 	}
 	return e
 }

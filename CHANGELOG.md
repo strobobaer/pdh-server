@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.79] – 2026-11-30
+
+### Behoben
+
+- **Abgleich in Störmeldungen lief nicht.** Seit 0.82.74 scheiterte jede Zeile, die eine Störmeldung anlegen oder ändern sollte, mit „column downtime_reason_id does not exist“: Die Spalte für den Stillstandsgrund an der Störmeldung fehlte in der Datenbank. Sie wird jetzt angelegt (Migration 233). Zeilen, die deshalb als fehlgeschlagen stehen, holt der nächste Lauf nach.
+
 ## [0.82.78] – 2026-11-30
 
 ### Neu
