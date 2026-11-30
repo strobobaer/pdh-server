@@ -256,3 +256,19 @@ func TestQuickstartSaveKeeps(t *testing.T) {
 		t.Errorf("unbekannt gewordene Auswahl bleibt als leer: %v", m)
 	}
 }
+
+// Jede Neu-Art hat ein eigenes Symbol (Browserprüfung 0.82.83: bei engem Band fielen
+// die Beschriftungen weg, vier gleiche „+“).
+func TestQuickNewIconsDistinct(t *testing.T) {
+	seen := map[string]string{}
+	for _, a := range paletteActions {
+		ic := quickNewIcons[a.Type]
+		if ic == "" || ic == "ti-plus" {
+			t.Errorf("Neu-Art %s ohne eigenes Symbol", a.Type)
+		}
+		if o, ok := seen[ic]; ok {
+			t.Errorf("%s und %s haben dasselbe Symbol %s", o, a.Type, ic)
+		}
+		seen[ic] = a.Type
+	}
+}
