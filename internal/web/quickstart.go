@@ -23,8 +23,9 @@ import (
 const (
 	keyDefaultQuickstart = "defaults.quickstart"
 	maxQuickItems        = 8 // so viele zeigt die Gruppe und wählt man aus
-	// maxQuickStored: so viele werden je Bereich gespeichert – Platz für
-	// Funktionen, für die gerade das Recht fehlt (sie bleiben erhalten).
+	// maxQuickStored: so viele werden je Bereich gespeichert – Platz für bis zu acht
+	// Funktionen, für die gerade das Recht fehlt (sie bleiben neben acht sichtbaren
+	// erhalten; wer noch mehr Rechte verliert, verliert die ältesten davon).
 	maxQuickStored = 16
 	quickNewPrefix       = "new:"
 	quickPagePrefix      = "page:"

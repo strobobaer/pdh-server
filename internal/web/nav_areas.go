@@ -284,11 +284,14 @@ func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs
 	if h.db == nil {
 		return h.setUpdateSetting(ctx, "users."+uid+".ui_areas", val)
 	}
-	if val == "" {
-		_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULL WHERE id = $1::uuid`, uid)
-		return err
-	}
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = $2::jsonb WHERE id = $1::uuid`, uid, val)
+	// Die Schnellstart-Auswahl (Schlüssel quick) bleibt so, wie sie in der Datenbank
+	// steht – sie hat einen eigenen Schreibweg (updateOwnQuick, quickstart.go). So
+	// überschreibt das Speichern von Favoriten nie eine gleichzeitig gespeicherte
+	// Schnellstart-Auswahl.
+	p.Quick = nil
+	b, _ := json.Marshal(p)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick')), '{}'::jsonb)
+		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }
 
