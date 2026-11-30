@@ -126,6 +126,7 @@ html.frame-ui #global-status-footer:focus-visible{outline:2px solid var(--accent
 html.frame-ui #footer-status-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html.frame-ui .footer-progress{max-width:420px;justify-self:center;width:100%}
 html.frame-ui .footer-progress-label{display:block;line-height:22px;text-align:center} /* Block statt Flex: „…“ am Ende statt beidseitig abgeschnitten */
+html.frame-ui .footer-progress-label b{margin-left:var(--sp-1)} /* als Block gilt gap nicht: sonst „Fertig100 %“ */
 /* Fenster hängen am Body mit zoom (Größe): vw/vh durch --ui-scale teilen wie pdh.css */
 /* breiter Bildschirm: Warnfeld als eigene dritte Spalte vor den Fehlern (pdh.css hat 3 Spalten);
    Mindestbreiten als Anteil, damit die Leiste auch bei 768 px und Größe 160 % passt */

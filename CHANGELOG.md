@@ -10,6 +10,16 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.84] – 2026-11-30
+
+### Geändert
+
+- **Schnellstart:** Die Neu-Knöpfe tragen das Symbol ihrer Vorgangsart (Störung, Ticket, Aufgabe, Wartung) statt eines Pluszeichens. Ist das Band Start eng und die Beschriftungen fallen weg, bleiben sie so unterscheidbar.
+
+### Behoben
+
+- Neue Oberfläche: In der Statusleiste stand „Fertig100 %“ ohne Abstand – jetzt „Fertig 100 %“.
+
 ## [0.82.83] – 2026-11-30
 
 ### Neu

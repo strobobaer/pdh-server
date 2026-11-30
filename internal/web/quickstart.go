@@ -123,6 +123,10 @@ func quickFor(area string, own, firm map[string][]string) (keys []string, source
 	return quickDefaults[area], "code"
 }
 
+// quickNewIcons: Symbol je Neu-Art – wie die Seite der Vorgangsart. Ist das Band eng,
+// fallen die Beschriftungen weg; die Knöpfe müssen dann am Symbol erkennbar bleiben.
+var quickNewIcons = map[string]string{"fault": "ti-alert-triangle", "ticket": "ti-ticket", "task": "ti-list-check", "maintenance": "ti-tool"}
+
 // quickItem: Funktion als Knopf des Menübands, nur mit Recht (sonst ok=false).
 func quickItem(b *BaseData, key string) (ribbonItem, bool) {
 	can := func(p string) bool { return p == "" || (b.navCan != nil && b.navCan(p)) }
@@ -131,7 +135,11 @@ func quickItem(b *BaseData, key string) (ribbonItem, bool) {
 		t := strings.TrimPrefix(key, quickNewPrefix)
 		for _, a := range paletteActions {
 			if a.Type == t && can(a.Perm) {
-				return ribbonItem{Key: "q-" + key, Label: tr(b.Lang, a.Label), Icon: "ti-plus", Action: "create", Arg: t}, true
+				icon := quickNewIcons[t]
+				if icon == "" {
+					icon = "ti-plus"
+				}
+				return ribbonItem{Key: "q-" + key, Label: tr(b.Lang, a.Label), Icon: icon, Action: "create", Arg: t}, true
 			}
 		}
 	case strings.HasPrefix(key, quickPagePrefix):

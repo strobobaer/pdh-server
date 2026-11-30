@@ -101,3 +101,9 @@ ausgewählt werden können.**
   aus Widgets, anpassbar je Benutzer, Vorgabe je Rolle und Firma (siehe B).
 - [ ] **„Glänzt im neuen Design“:** Abnahme aller Seiten im neuen Rahmen ohne Überlauf und
   Konsolenfehler in allen Ansichten; Kleinbefunde aus A2 behoben.
+- [~] **Band Start bei 1366 px mit rechter Leiste knapp zu breit** (Browserprüfung 0.82.83): alle
+  Beschriftungen stehen, nur „Im Chat teilen“ ragt hinaus (das Band ist seitlich verschiebbar).
+  Vorschlag: Mitteilungen (Chat, Im Chat teilen) als ein Dropdown. Die Neu-Knöpfe tragen seit
+  0.82.84 eigene Symbole.
+- [x] **Balkenbeschriftung „Fertig100 %“** (0.82.84 behoben) in der Statusleiste ohne Abstand (seit 0.82.65 bekannt,
+  im Bild der Prüfung vom 30.11.2026 weiter zu sehen).
