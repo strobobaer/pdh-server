@@ -54,7 +54,70 @@ func paletteAssets(nodes []*infrastructure.Infrastructure, allow func(id string)
 
 // paletteItems: Treffer für q. Unter 2 Zeichen nur Aktionen und Favoriten.
 
-func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset) []paletteItem {
+// paletteRecord: gefundener Vorgang (schon nach Recht am Datensatz gefiltert).
+type paletteRecord struct{ Kind, ID, Title, Status string }
+
+// paletteRecordMax: höchstens so viele Vorgänge je Art (je Treffer eine Rechteprüfung).
+const paletteRecordMax = 5
+
+var paletteRecordKinds = []struct{ Kind, Table, Label, Href string }{
+	{"fault", "faults", "Störung", "/faults/"},
+	{"ticket", "tickets", "Ticket", "/tickets/"},
+}
+
+// paletteRecords: Störungen und Tickets, deren Titel q enthält – offene zuerst, dann
+// die neuesten; nur, was die Person am Datensatz sehen darf (Ansichtsrecht in der
+// Abteilung des Vorgangs oder beteiligt, wie bei der App).
+func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
+	if h.db == nil || len([]rune(q)) < 2 {
+		return nil
+	}
+	ctx := r.Context()
+	u := getUser(r)
+	var out []paletteRecord
+	// LIKE-Platzhalter im Suchtext wörtlich nehmen (Standard-Escape ist der Backslash).
+	pat := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
+	var scope *deptScope
+	if u != nil {
+		scope = h.scopeForUserID(ctx, u.ID)
+	}
+	for _, k := range paletteRecordKinds {
+		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
+		// gesperrte Vorgänge verdrängen keine sichtbaren, und die Rechteprüfung am
+		// Datensatz läuft nur für wenige Kandidaten.
+		cond, extra := scopeSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
+		args := append([]any{pat}, extra...)
+		rows, err := h.db.Query(ctx, `SELECT r.id::text, r.title, r.status::text FROM `+k.Table+` r
+			WHERE r.title ILIKE $1`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)
+		if err != nil {
+			componentLog("system").Warn().Err(err).Str("art", k.Kind).Msg("strg+k vorgänge")
+			continue
+		}
+		var cand []paletteRecord
+		for rows.Next() {
+			var rec paletteRecord
+			if rows.Scan(&rec.ID, &rec.Title, &rec.Status) == nil {
+				rec.Kind = k.Kind
+				cand = append(cand, rec)
+			}
+		}
+		rows.Close()
+		n := 0
+		for _, rec := range cand {
+			if n >= paletteRecordMax {
+				break
+			}
+			ref := myWorkKind[k.Kind].scopeRef
+			if h.hasPermRec(r, appViewPerm[k.Kind], ref, rec.ID) || (u != nil && h.recordInvolved(ctx, u.ID, ref, rec.ID)) {
+				out = append(out, rec)
+				n++
+			}
+		}
+	}
+	return out
+}
+
+func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, records ...paletteRecord) []paletteItem {
 	q = strings.TrimSpace(q)
 	lq := strings.ToLower(q)
 	long := len([]rune(q)) >= 2
@@ -93,7 +156,29 @@ func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset) []pa
 			push(paletteItem{Kind: "asset", Label: n.Name, Href: "/infrastructure/" + n.ID, Hint: hint})
 		}
 	}
+	for _, rec := range records { // Vorgänge (paletteRecords, schon nach Recht gefiltert)
+		for _, k := range paletteRecordKinds {
+			if k.Kind == rec.Kind {
+				push(paletteItem{Kind: "record", Label: rec.Title, Href: k.Href + rec.ID, Hint: tr(b.Lang, k.Label) + " · " + tr(b.Lang, statusWordFor(rec.Status))})
+			}
+		}
+	}
 	return out
+}
+
+// statusWordFor: Status eines Vorgangs als Wort (für den Hinweis in Strg+K).
+func statusWordFor(s string) string {
+	switch s {
+	case "open", "detected":
+		return "Offen"
+	case "analyzing", "in_progress":
+		return "In Arbeit"
+	case "pending":
+		return "Wartet"
+	case "resolved", "closed":
+		return "Erledigt"
+	}
+	return s
 }
 
 // PaletteWeb: GET /api/palette?q= – Treffer der Befehlszeile als JSON.
@@ -127,5 +212,5 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 			assets[i].Path = paths[assets[i].ID]
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": paletteItems(&b, v, q, assets)})
+	writeJSON(w, http.StatusOK, map[string]any{"items": paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)})
 }

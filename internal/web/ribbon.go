@@ -44,7 +44,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
-	"undo", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset"}
+	"undo", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -100,7 +100,15 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	cop := act("copilot", "Copilot", "ti-brain", "toggle-right", "copilot")
 	search := act("search", "Suchen", "ti-search", "search", "")
 	search.Tip = l("Suchen (Strg+K)")
-	start.Groups = append(start.Groups, ribbonGroup{Label: l("Finden"), Items: []ribbonItem{search, cop}})
+	// Geöffnete Vorgänge (Entwurf 11.8 Nr. 1): die Liste füllt pdh-frame.js aus dem Browser.
+	opened := act("opened", "Geöffnet", "ti-stack-2", "", "")
+	opened.Tip = l("Zuletzt geöffnete Vorgänge")
+	opened.Menu = []ribbonItem{{Key: "opened-none", Label: l("Noch nichts geöffnet"), Icon: "ti-info-circle", Action: "noop", Disabled: true}}
+	finden := []ribbonItem{search, cop}
+	if !b.IsSystemUser {
+		finden = append(finden, opened)
+	}
+	start.Groups = append(start.Groups, ribbonGroup{Label: l("Finden"), Items: finden})
 	if b.CanChat && b.Page != "chat" {
 		start.Groups = append(start.Groups, ribbonGroup{Label: l("Mitteilungen"), Items: []ribbonItem{
 			act("chat", "Chat", "ti-messages", "toggle-right", "chat"),

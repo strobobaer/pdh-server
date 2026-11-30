@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,6 +68,7 @@ type roleDashRow struct {
 	Set        bool
 	Info       string // wann und von wem zuletzt gesetzt
 	Count      int    // Zahl der Kacheln der Vorgabe
+	Proposal   bool   // das PDH bringt für diese Rolle einen Vorschlag mit (übernehmbar)
 }
 
 // roleDashRows: alle Rollen mit dem Stand ihrer Vorgabe; ok=false bei einem Lesefehler.
@@ -101,6 +103,7 @@ func (h *Handler) roleDashRows(ctx context.Context) (out []roleDashRow, ok bool)
 		if out[i].Set {
 			out[i].Info = h.getUpdateSetting(ctx, roleWidgetsInfoKey(out[i].Key), "")
 		}
+		out[i].Proposal = roleProposal(out[i].Key) != nil
 	}
 	return out, true
 }
@@ -179,6 +182,15 @@ func (h *Handler) DashboardRoleDefaultWeb(w http.ResponseWriter, r *http.Request
 		b, _ := json.Marshal(layoutWidgets(list))
 		info := time.Now().Format("02.01.2006 15:04") + " von " + strings.TrimSpace(u.FirstName+" "+u.LastName)
 		err = h.saveRoleWidgets(ctx, role, string(b), info)
+	case "proposal": // Vorschlag des PDH für die Rolle übernehmen
+		p := roleProposal(role)
+		if p == nil {
+			back("Für diese Rolle bringt das PDH keinen Vorschlag mit")
+			return
+		}
+		b, _ := json.Marshal(layoutWidgets(p))
+		info := time.Now().Format("02.01.2006 15:04") + " von " + strings.TrimSpace(u.FirstName+" "+u.LastName) + " (Vorschlag des PDH)"
+		err = h.saveRoleWidgets(ctx, role, string(b), info)
 	case "reset":
 		err = h.saveRoleWidgets(ctx, role, "", "")
 	default:
@@ -196,4 +208,34 @@ func (h *Handler) DashboardRoleDefaultWeb(w http.ResponseWriter, r *http.Request
 	}
 	componentLog("gestaltung").Info().Str("rolle", role).Str("aktion", action).Str("user", u.ID).Msg("startseite je rolle")
 	back("gespeichert")
+}
+
+// roleProposals: mitgelieferte Startseiten je Rolle (Entwurf 10.6, 0.82.87). Sie wirken
+// nie von selbst – ein Update ändert also keine Startseite. Wer die Gestaltung verwalten
+// darf, übernimmt den Vorschlag für eine Rolle mit einem Knopf (action=proposal); danach
+// ist er eine gewöhnliche Vorgabe der Rolle und lässt sich ändern oder zurücksetzen.
+var roleProposals = map[string][]string{
+	"technician":    {"quickstart", "list_mine", "stat_faults", "list_faults", "list_maintenance", "my_shifts", "stat_my_hours"},
+	"manager":       {"quickstart", "stat_tickets", "stat_faults", "stat_maintenance", "vg_table", "team_shifts", "chart_trend"},
+	"asset_manager": {"quickstart", "stat_faults", "plant_watch", "list_faults", "list_maintenance", "chart_trend"},
+	"worker":        {"quickstart", "list_mine", "stat_my_tasks", "my_shifts", "stat_kvp"},
+	"viewer":        {"stat_tickets", "stat_faults", "chart_trend", "vg_timeline"},
+	"admin":         {"quickstart", "stat_tickets", "stat_faults", "stat_maintenance", "stat_stock", "vg_table", "chart_trend"},
+}
+
+// roleProposal: Vorschlag des PDH für die Rolle als Widgets (nil = keiner).
+func roleProposal(role string) []WidgetInstance {
+	types := roleProposals[role]
+	if len(types) == 0 {
+		return nil
+	}
+	out := make([]WidgetInstance, 0, len(types))
+	for i, t := range types {
+		d, ok := widgetDef(t)
+		if !ok {
+			continue
+		}
+		out = append(out, WidgetInstance{ID: "p" + strconv.Itoa(i+1), Type: t, Size: d.Size})
+	}
+	return out
 }

@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.88] – 2026-11-30
+
+### Neu
+
+- **Dropdown „Geöffnet“ (neue Oberfläche).** Im Band Start, Gruppe Finden, stehen die zehn zuletzt geöffneten Vorgänge (Störungen, Tickets, Aufgaben, Wartungen, Rüstzeiten, Projekte, KVP) zum schnellen Zurückspringen. Mit × nimmt man einen heraus, „Alle schließen“ leert die Liste. Die Liste liegt nur im Browser und ist je Person getrennt – an einem gemeinsam genutzten Rechner sieht niemand die Liste eines anderen.
+
+## [0.82.87] – 2026-11-30
+
+### Neu
+
+- **Strg+K findet Störungen und Tickets.** Die Befehlszeile sucht jetzt auch im Titel von Störungen und Tickets – offene zuerst, je Art höchstens fünf, mit Art und Status als Hinweis. Gezeigt wird nur, was du am Vorgang sehen darfst; die Abteilungsbegrenzung gilt schon bei der Suche.
+- **Startseiten-Vorschläge je Rolle.** Für die eingebauten Rollen (Instandhalter, Manager, Anlagenverantwortliche, Mitarbeiter, Betrachter, Administrator) bringt das PDH einen passenden Vorschlag für die Startseite mit. Unter Verwaltung → Gestaltung → Startseite je Rolle übernimmt man ihn mit „Vorschlag des PDH übernehmen“; danach ist er eine gewöhnliche Vorgabe der Rolle. Von selbst ändert sich keine Startseite.
+
 ## [0.82.86] – 2026-11-30
 
 ### Neu

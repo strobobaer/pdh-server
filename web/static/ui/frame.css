@@ -88,6 +88,14 @@ html.rail-narrow .rail-area span{display:none}}
 .ribbon-menu[hidden]{display:none}
 .ribbon-menu .ribbon-item{flex-direction:row;justify-content:flex-start;gap:var(--sp-2);width:100%;min-height:36px;font-size:var(--fs-sm);text-align:left}
 .ribbon-menu .ribbon-item i{font-size:var(--fs-md)}
+/* Dropdown „Geöffnet“ (0.82.88): Eintrag mit Schließen-Knopf */
+.opened-row{display:flex;align-items:center;gap:var(--sp-1)}
+.opened-row .ribbon-item{flex:1;min-width:0}
+.opened-row .ribbon-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ribbon-menu{max-width:min(420px,calc(100vw - 16px))}
+.opened-close{flex:none;width:32px;height:32px;border:0;border-radius:var(--r-m);background:none;color:var(--muted);cursor:pointer}
+.opened-close:hover{background:var(--fill-hover);color:var(--text)}
+.opened-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .ribbon-form{display:contents}
 html:not(.pdh-editing) [data-when="editing"],html.pdh-editing [data-when="idle"]{display:none}
 html.pdh-embedded .ribbon{display:none}

@@ -53,6 +53,7 @@
         <input type="hidden" name="role" value="{{.Key}}">
         <div class="uc-role-name"><b>{{.Label}}</b><span class="rule">{{if .Set}}Vorgabe mit {{.Count}} Kacheln{{with .Info}} · {{.}}{{end}}{{else}}keine eigene Vorgabe – es gilt die der Firma{{end}}</span></div>
         <button type="submit" class="btn btn-small" name="action" value="set"><i class="ti ti-layout-dashboard"></i> Meine Startseite übernehmen</button>
+        {{if .Proposal}}<button type="submit" class="btn btn-small" name="action" value="proposal"><i class="ti ti-wand"></i> Vorschlag des PDH übernehmen</button>{{end}}
         {{if .Set}}<button type="submit" class="btn btn-small" name="action" value="reset"><i class="ti ti-restore"></i> Zurücksetzen</button>{{end}}
       </form>
       {{end}}

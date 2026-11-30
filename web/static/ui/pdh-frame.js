@@ -95,6 +95,7 @@
     // Band „Speichern“/„Abbrechen“: erst speichern bzw. verwerfen, dann die Seite neu (Bearbeiten endet)
     'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
     'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); location.reload(); } },
+    'noop': function () {}, // Platzhalter (z. B. „Noch nichts geöffnet“)
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
@@ -213,6 +214,7 @@
   }
   function menuToggle(btn) {
     var dd = btn.closest('.ribbon-dd'), m = $('.ribbon-menu', dd), open = m.hidden;
+    if (open && dd.hasAttribute('data-opened')) openedRender(dd);
     menuClose(dd);
     m.hidden = !open;
     btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -224,6 +226,60 @@
       m.style.left = Math.round(Math.max(8, Math.min(r.left / z, window.innerWidth / z - w - 8))) + 'px';
     }
     if (open) { var first = $('.ribbon-item', m); if (first) first.focus(); }
+  }
+
+  // ── Geöffnete Vorgänge (Dropdown „Geöffnet“ im Band Start, Entwurf 11.8 Nr. 1) ──
+  // Gemerkt im Browser je Person (PDH_BOOT.userKey), höchstens 10, neueste zuerst.
+  var OPENED_MAX = 10;
+  var OPENED_KINDS = [
+    { re: /^\/faults\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-alert-triangle', label: 'Störung' },
+    { re: /^\/tickets\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-ticket', label: 'Ticket' },
+    { re: /^\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-list-check', label: 'Aufgabe' },
+    { re: /^\/maintenance\/tasks\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-tool', label: 'Wartung' },
+    { re: /^\/setup\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-arrows-exchange-2', label: 'Rüstzeit' },
+    { re: /^\/projects\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-briefcase', label: 'Projekt' },
+    { re: /^\/kvp\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, icon: 'ti-bulb', label: 'KVP' }
+  ];
+  function openedKey() { var k = (window.PDH_BOOT || {}).userKey; return k ? 'pdh_opened_' + k : ''; }
+  function openedLoad() {
+    var k = openedKey(); if (!k) return [];
+    try { var v = JSON.parse(localStorage.getItem(k) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+  }
+  function openedStore(list) { var k = openedKey(); if (k) try { localStorage.setItem(k, JSON.stringify(list.slice(0, OPENED_MAX))); } catch (e) {} }
+  function openedKind(path) { for (var i = 0; i < OPENED_KINDS.length; i++) if (OPENED_KINDS[i].re.test(path)) return OPENED_KINDS[i]; return null; }
+  (function openedRemember() {
+    var path = location.pathname, kind = openedKind(path);
+    if (!kind || !openedKey()) return;
+    // Titel aus dem Inhalt, nicht aus der Kopfzeile (.ft-title zeigt den Seitentitel)
+    var h1 = document.querySelector('main h1, .content h1') || document.querySelector('h1:not(.ft-title)');
+    var title = ((h1 && h1.textContent) || document.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    var list = openedLoad().filter(function (x) { return x && x.h !== path; });
+    list.unshift({ h: path, t: title || T(kind.label), at: Date.now() });
+    openedStore(list);
+  })();
+  function openedRender(dd) {
+    var m = $('.ribbon-menu', dd); if (!m) return;
+    // Nur Einträge, deren Pfad ein Vorgang ist – nie fremde Adressen oder javascript:
+    var list = openedLoad().filter(function (x) { return x && typeof x.h === 'string' && openedKind(x.h); });
+    m.textContent = '';
+    if (!list.length) {
+      var none = document.createElement('div'); none.className = 'ribbon-item'; none.setAttribute('aria-disabled', 'true');
+      none.innerHTML = '<i class="ti ti-info-circle"></i>'; none.appendChild(document.createTextNode(T('Noch nichts geöffnet')));
+      m.appendChild(none); return;
+    }
+    list.forEach(function (x) {
+      var kind = openedKind(x.h) || { icon: 'ti-file', label: '' };
+      var row = document.createElement('div'); row.className = 'opened-row';
+      var a = document.createElement('a'); a.className = 'ribbon-item'; a.href = x.h; a.setAttribute('role', 'menuitem');
+      a.title = T(kind.label) + ': ' + String(x.t || '');
+      var i = document.createElement('i'); i.className = 'ti ' + kind.icon; a.appendChild(i);
+      var s = document.createElement('span'); s.textContent = String(x.t || ''); a.appendChild(s);
+      var c = document.createElement('button'); c.type = 'button'; c.className = 'opened-close'; c.dataset.openedClose = x.h; c.setAttribute('role', 'menuitem');
+      c.setAttribute('aria-label', T('Schließen') + ': ' + x.t); c.title = T('Schließen'); c.innerHTML = '<i class="ti ti-x"></i>';
+      row.appendChild(a); row.appendChild(c); m.appendChild(row);
+    });
+    var all = document.createElement('button'); all.type = 'button'; all.className = 'ribbon-item'; all.dataset.openedClear = '1'; all.setAttribute('role', 'menuitem');
+    all.innerHTML = '<i class="ti ti-x"></i>'; all.appendChild(document.createTextNode(T('Alle schließen'))); m.appendChild(all);
   }
 
   // ── Befehlszeile Strg+K ────────────────────────────────────────
@@ -403,6 +459,24 @@
     if (pal && !t.closest('.frame-palette')) palClose();
     if (t.closest('[data-rail-more]')) { railToggle(!$('.rail').classList.contains('open')); return; }
     if (!t.closest('.rail')) railToggle(false);
+    var oc = t.closest('[data-opened-close]');
+    if (oc) { // einen geöffneten Vorgang aus der Liste nehmen; das Menü bleibt offen
+      var h = oc.dataset.openedClose, odd = oc.closest('.ribbon-dd');
+      var idx = $$('[data-opened-close]', odd).indexOf(oc);
+      openedStore(openedLoad().filter(function (x) { return x && x.h !== h; }));
+      openedRender(odd);
+      var rest = $$('[data-opened-close]', odd); // Fokus zum nächsten Eintrag (Tastatur)
+      var next = rest[Math.min(idx, rest.length - 1)] || $('.ribbon-item', $('.ribbon-menu', odd)) || $('[data-ribbon-menu]', odd);
+      if (next) next.focus();
+      return;
+    }
+    if (t.closest('[data-opened-clear]')) {
+      var cdd = t.closest('.ribbon-dd'); openedStore([]); openedRender(cdd);
+      var b0 = $('[data-ribbon-menu]', cdd); if (b0) b0.focus();
+      return;
+    }
+    // Abmelden: die Liste der Person im Browser leeren (gemeinsam genutzte Rechner)
+    if (t.closest('a[href="/logout"]')) openedStore([]);
     var mb = t.closest('[data-ribbon-menu]');
     if (mb) { menuToggle(mb); return; }
     if (!t.closest('.ribbon-menu')) menuClose(null);

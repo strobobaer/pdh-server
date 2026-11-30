@@ -2,6 +2,8 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -62,6 +64,9 @@ type BaseData struct {
 	CopilotConn   string // "import:<id>" / "export:<id>": Copilot kennt die Verbindung der Seite (copilot_mapping.go)
 	CopilotNoWeb  bool   // Seite ohne den Haken „Im Internet nach einer Vorlage suchen“ (Berechnete Werte)
 	UserAvatar    string // eigenes Profilbild (avatar.go), "" = Symbol
+	// UserKey: Kürzel der Person für Ablagen im Browser (Liste „Geöffnet“), nicht
+	// umkehrbar – getrennt je Person an gemeinsam genutzten Rechnern.
+	UserKey string
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
@@ -1634,6 +1639,10 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
 	}
 	b.UserAvatar = h.userAvatarURL(r.Context(), u.ID)
+	if u.ID != "" {
+		sum := sha256.Sum256([]byte("pdh-opened:" + u.ID))
+		b.UserKey = hex.EncodeToString(sum[:6])
+	}
 	if b.CanAppUse && h.db != nil {
 		b.AppStoreSet = h.appStoreConfigured(r.Context())
 	}

@@ -24,8 +24,8 @@ ausgewählt werden können.**
 - [~] Statusleiste: Meldungen und Update-Stand da; am Handy ohne Text (Entwurf 5.2 verlangt Text),
   „Update läuft“ schon in der Nachfrage-Phase, gleiche Fehler nicht zusammengefasst.
 - [x] Untere Leiste am Handy (4 Bereiche + „Mehr“ + Benutzer) – vorhanden, am 30.11.2026 im Browser gesehen.
-- [ ] Dropdown „Geöffnet“ im Band Start (geöffnete Vorgänge, Entscheidung 11.8 Nr. 1).
-- [~] Strg+K: Aktionen, Seiten, Anlagen – **Vorgänge (Nummer/Titel) fehlen**; kein „Lädt …“/Zeitlimit.
+- [x] Dropdown „Geöffnet“ im Band Start (0.82.88, im Browser je Person gemerkt).
+- [~] Strg+K: Aktionen, Seiten, Anlagen und seit 0.82.87 Störungen und Tickets (Titel); offen: Aufgaben, Wartung, „Lädt …“/Zeitlimit.
 - [~] Rückgängig/Verwerfen (11.12): nur beim Bearbeiten des Dashboards; nicht in Listen,
   Detail, Einstellungen, Zuordnungen.
 - [~] PDH als App (11.11): Knopf da; Abnahme über HTTPS (202) offen.
@@ -66,9 +66,8 @@ ausgewählt werden können.**
 
 ## B. Grundeinstellung mit Widgets (5.4, 13.1)
 - [~] Raster mit zwölf Spalten, Tauschen, Größe, Tastatur – fürs Dashboard da (0.82.76).
-- [x] Vorgabe je Rolle (0.82.85, `dashboard_roles.go`, Gestaltung → Startseite je Rolle); offen davon nur
-  die mitgelieferten Vorschläge je Rolle (Instandhalter, Schichtleiter, Einkauf, Administrator)
-  aus 10.6 – bisher Firmenvorgabe bzw. Code. Ursprünglich:
+- [x] Vorgabe je Rolle (0.82.85, `dashboard_roles.go`, Gestaltung → Startseite je Rolle) und
+  mitgelieferte Vorschläge für die eingebauten Rollen (0.82.87; eine Rolle „Einkauf“ gibt es nicht). Ursprünglich:
   (Entwurf 5.4/10.6: Vorgabe der Rolle, sonst der Firma; Vorschläge für Instandhalter,
   Schichtleiter, Einkauf, Administrator; „Auf Vorgabe meiner Rolle zurücksetzen“).
 - [x] Schnellstart-Kacheln je Rolle oben auf der Startseite (5.4) – Widget „Schnellstart“ (0.82.86) in der Startseite je Rolle (0.82.85).
@@ -109,3 +108,5 @@ ausgewählt werden können.**
   0.82.84 eigene Symbole.
 - [x] **Balkenbeschriftung „Fertig100 %“** (0.82.84 behoben) in der Statusleiste ohne Abstand (seit 0.82.65 bekannt,
   im Bild der Prüfung vom 30.11.2026 weiter zu sehen).
+- [ ] **Strg+K, Randfall** (Codex 0.82.87): Lehnt die zweite Rechteprüfung innerhalb der eigenen
+  Abteilung Kandidaten ab, können Treffer ab Rang 11 fehlen (Abteilungsfilter steht schon in der Abfrage).

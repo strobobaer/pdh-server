@@ -1314,5 +1314,10 @@
  "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar": "Funcțiile de pornire rapidă ale unei zone ca plăci mari – aceleași ca în panglică, alese separat pentru fiecare zonă",
  "Schnellstart des Bereichs": "Pornire rapidă a zonei",
  "Als Vorgabe für eine Rolle …": "Ca valoare implicită pentru un rol …",
- "Die jetzige Startseite als Vorgabe einer Rolle übernehmen": "Preia pagina de start actuală ca valoare implicită a unui rol"
+ "Die jetzige Startseite als Vorgabe einer Rolle übernehmen": "Preia pagina de start actuală ca valoare implicită a unui rol",
+ "Geöffnet": "Deschise",
+ "Zuletzt geöffnete Vorgänge": "Înregistrări deschise recent",
+ "Noch nichts geöffnet": "Nimic deschis încă",
+ "Alle schließen": "Închide toate",
+ "Schließen": "Închide"
 }
