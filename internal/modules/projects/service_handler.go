@@ -3,6 +3,7 @@ package projects
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -50,9 +51,10 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdateProjectInput)
 	return s.repo.Update(ctx, id, in)
 }
 
-// SetInfrastructure ändert nur die Anlage (siehe Repository.SetInfrastructure).
-func (s *Service) SetInfrastructure(ctx context.Context, id string, infraID *string) (bool, error) {
-	return s.repo.SetInfrastructure(ctx, id, NormalizeInfraID(infraID))
+// SetInfrastructure ändert nur die Anlage, wenn sie noch oldID ist
+// (siehe Repository.SetInfrastructure).
+func (s *Service) SetInfrastructure(ctx context.Context, id string, oldID, infraID *string) (bool, error) {
+	return s.repo.SetInfrastructure(ctx, id, NormalizeInfraID(oldID), NormalizeInfraID(infraID))
 }
 
 // NormalizeInfraID: leere Angabe = keine Anlage (nil), sonst ohne Leerzeichen.
@@ -194,8 +196,14 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			response.Error(w, 403, "Die Anlage entfernen darf nur, wer Projekte in allen Abteilungen bearbeiten darf.")
 			return
 		}
+		// nur speichern, wenn die Anlage noch die eben geprüfte ist
+		in.InfrastructureCheck, in.InfrastructureOld = true, NormalizeInfraID(cur.InfrastructureID)
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), in); err != nil {
+		if errors.Is(err, ErrInfraChanged) {
+			response.Error(w, 409, "Inzwischen geändert – bitte neu laden")
+			return
+		}
 		response.Error(w, 500, err.Error())
 		return
 	}

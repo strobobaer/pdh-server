@@ -4687,9 +4687,43 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
-	isAdmin := h.hasPerm(r, "timetracking.view_all")
-	if err := h.time.Delete(r.Context(), chi.URLParam(r, "id"), u.ID, isAdmin); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	entryID := chi.URLParam(r, "id")
+	if h.db == nil { // ohne Datenbank (nur Tests): bisheriger Weg
+		isAdmin := h.hasPerm(r, "timetracking.view_all")
+		if err := h.time.Delete(r.Context(), entryID, u.ID, isAdmin); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !isUUIDString(entryID) {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	ctx := r.Context()
+	cur, err := readTimeEntryCur(ctx, h.db, entryID, false)
+	if err != nil {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	// Fremde Buchung löschen: wie beim Ändern nur mit „Zeiten aller sehen“ in der
+	// Abteilung der Buchung (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“.
+	if cur.UserID != u.ID && !h.mayEditOtherTime(r, cur) {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	// Nur löschen, wenn Person und Anlage noch dem geprüften Stand entsprechen –
+	// sonst könnte eine inzwischen in eine fremde Abteilung verschobene Buchung
+	// gelöscht werden.
+	tag, err := h.db.Exec(ctx, `DELETE FROM time_entries WHERE id = $1::uuid AND user_id = $2::uuid
+		AND COALESCE(infrastructure_id::text,'') = $3`, entryID, cur.UserID, cur.InfraID)
+	if err != nil {
+		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		http.Error(w, "Eintrag wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -4748,7 +4782,10 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := cur.UserID == u.ID
-	if !own && !isAdmin { // gleiche Antwort wie „nicht gefunden“: verrät nichts über fremde Einträge
+	// Fremde Buchung: „Zeiten aller sehen“ muss in der Abteilung der Buchung gelten
+	// (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“: verrät nichts über
+	// fremde Einträge.
+	if !own && !h.mayEditOtherTime(r, cur) {
 		fail(http.StatusNotFound, errTimeEntryHidden)
 		return
 	}
@@ -4774,6 +4811,9 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
+	if timeEditBeforeLock != nil {
+		timeEditBeforeLock()
+	}
 	locked, err := readTimeEntryCur(ctx, tx, entryID, true)
 	if err != nil {
 		fail(http.StatusNotFound, errTimeEntryHidden)
@@ -4812,22 +4852,74 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 // errTimeEntryHidden: Antwort für nicht vorhandene und fremde Zeitbuchungen – beide gleich.
 const errTimeEntryHidden = "Eintrag nicht gefunden oder keine Berechtigung."
 
+// timeEditBeforeLock: nur für Tests – läuft in TimeEditWeb zwischen der Prüfung und
+// dem gesperrten Neulesen (dort ändert ein Test die Buchung „gleichzeitig“).
+var timeEditBeforeLock func()
+
 // timeEntryCur: gespeicherter Stand einer Zeitbuchung (gesperrt gelesen in TimeEditWeb).
+// Enthält alle Felder, die das Formular ändert: Weicht der gesperrt gelesene Stand
+// davon ab, hat jemand anderes die Buchung inzwischen geändert und es wird nichts
+// gespeichert (sonst ginge dessen Änderung verloren). Zeiten als Text, damit der
+// Vergleich nicht an der Zeitzone des gelesenen Werts hängt.
 type timeEntryCur struct {
 	UserID, Kind, InfraID, Desc string
+	Started, Ended, Duration    string
+	ActivityID                  string
 }
 
 // readTimeEntryCur liest den gespeicherten Stand einer Zeitbuchung; mit lock als
 // FOR UPDATE innerhalb einer Transaktion.
 func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
-	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,'')
+	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
+		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,'')
 		FROM time_entries WHERE id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var cur timeEntryCur
-	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc)
+	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID)
 	return cur, err
+}
+
+// timeEntryDepts: Abteilung(en) einer Zeitbuchung – über ihre Anlage
+// (infrastructure_department); ohne Anlage die Abteilung der buchenden Person.
+// Leer = keiner Abteilung zugeordnet, dann gilt ein abteilungsbegrenztes Recht
+// wie überall (wie recordDepartments). ok = false: Abteilung nicht lesbar.
+func (h *Handler) timeEntryDepts(ctx context.Context, cur timeEntryCur) (depts []string, ok bool) {
+	if cur.InfraID != "" {
+		return h.recordDepartments(ctx, "infrastructure", cur.InfraID), true
+	}
+	if h.db == nil {
+		return nil, true
+	}
+	var d string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(department_id::text,'') FROM users WHERE id = $1::uuid`, cur.UserID).Scan(&d); err != nil {
+		return nil, false
+	}
+	if d == "" {
+		return nil, true
+	}
+	return []string{d}, true
+}
+
+// mayEditOtherTime: darf die Person die Zeitbuchung eines anderen ändern? Dafür muss
+// „Zeiten aller sehen“ (timetracking.view_all) in der Abteilung der Buchung gelten
+// (timeEntryDepts). Wer das Recht überall hat, darf wie bisher jede Buchung ändern.
+func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
+	if !h.hasPerm(r, "timetracking.view_all") {
+		return false
+	}
+	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
+		return true
+	}
+	depts, ok := h.timeEntryDepts(r.Context(), cur)
+	if !ok { // Abteilung unbekannt: nur wer das Recht überall hat
+		u := getUser(r)
+		all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all")
+		return all
+	}
+	return h.hasPermIn(r, "timetracking.view_all", depts)
 }
 
 // timeInfraChange: geprüfte Änderung der Anlage/Kostenstelle einer Zeitbuchung.

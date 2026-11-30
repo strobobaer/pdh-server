@@ -406,9 +406,13 @@ func (h *Handler) ProjectInfraWeb(w http.ResponseWriter, r *http.Request) {
 		projectInfraMsg(w, r, http.StatusForbidden, false, tr(lang, "Keine Berechtigung"))
 		return
 	}
-	found, err := h.projects.SetInfrastructure(r.Context(), id, &infra)
+	// nur speichern, wenn die Anlage noch die eben geprüfte ist
+	found, err := h.projects.SetInfrastructure(r.Context(), id, cur.InfrastructureID, &infra)
 	var pgErr *pgconn.PgError
 	switch {
+	case errors.Is(err, projects.ErrInfraChanged):
+		projectInfraMsg(w, r, http.StatusConflict, false, tr(lang, "Inzwischen geändert – bitte neu laden"))
+		return
 	case errors.As(err, &pgErr) && pgErr.Code == "23503": // Fremdschlüssel: Anlage gibt es nicht
 		projectInfraMsg(w, r, http.StatusBadRequest, false, tr(lang, "Diese Anlage gibt es nicht."))
 		return

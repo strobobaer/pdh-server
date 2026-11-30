@@ -34,6 +34,8 @@ im Kapitel „Versionen & Updates“ an.
 - Wartungsauftrag bearbeiten: Die Kostenstelle bleibt beim Speichern erhalten.
 - Zeiterfassung: Im Fenster „Eintrag bearbeiten“ lässt sich die Anlage einer Buchung jetzt ändern, und Fehler werden im Fenster angezeigt.
 - Zeiterfassung: Zeiten, Text, Anlage und Tätigkeit einer Buchung werden zusammen oder gar nicht gespeichert.
+- Zeiterfassung: Lehnt der Server das Löschen ab, bleibt die Zeile stehen und der Grund erscheint.
+- Infrastruktur: Schlägt das Speichern der Stammdaten fehl, wird nichts davon gespeichert – die Anlage wird auch nicht schon verschoben.
 - Gleichzeitige Änderungen an Stammdaten der Infrastruktur, Import-Zuordnungen und Zeitbuchungen melden „Inzwischen geändert – bitte neu laden“, statt fremde Änderungen zu überschreiben.
 - Zuordnungslisten im Abgleich: Speichern verwirft keine gespeicherte Zuordnung mehr, die nicht in der Auswahl steht (ausgeblendete Anlage, fremde Abteilung, inaktive Kategorie).
 - Zuordnungslisten im Abgleich: Anlage und Anlagenteil wählt man über „Im Baum wählen“.
@@ -56,6 +58,8 @@ im Kapitel „Versionen & Updates“ an.
 - Abgleich: Eine Zuordnung auf eine Anlage einer fremden Abteilung lässt sich nicht mehr entfernen, leeren oder umhängen.
 - Zeiterfassung: Die Anlage einer Buchung lässt sich nur auf Anlagen ändern, die man in deren Abteilung sehen darf (fremde Buchungen: „Zeiten aller sehen“ dort).
 - Zeiterfassung: Eine fremde oder gelöschte Buchung bekommt immer dieselbe Meldung „Eintrag nicht gefunden oder keine Berechtigung.“
+- Zeiterfassung: Die Buchung einer anderen Person ändern oder löschen darf nur, wer „Zeiten aller sehen“ in deren Abteilung hat.
+- Abgleich: Eine Zuordnung auf eine Anlage einer Abteilung, die man nicht sehen darf, zeigt nur „Anlage einer anderen Abteilung – bleibt erhalten“ statt des Pfades.
 
 ## [0.82.91] – 2026-11-30
 

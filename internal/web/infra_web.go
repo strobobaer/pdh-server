@@ -547,13 +547,29 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 			return errors.New("Übergeordnet darf weder das Element selbst noch eine seiner Unteranlagen sein")
 		}
 	}
-	// Typ, Übergeordnet, Datum zuerst und nur, wenn das Übergeordnete seit der Prüfung gleich
-	// geblieben ist. Die Sperre (withTreeLock in InfraUpdate) schützt nur diesen Server;
-	// die Bedingung schützt auch gegen andere Schreibwege und den zweiten Server.
+	// Kiosk-Terminal nur mit hmi.manage für diese Anlage – Rechte vor dem Schreiben prüfen
+	_, kioskSent := r.Form["kiosk_terminal_id"]
+	kioskSent = kioskSent && h.kioskPerm(r, permHMIManage, id)
+	kioskID := strings.TrimSpace(r.FormValue("kiosk_terminal_id"))
+	if kioskSent && kioskID != "" && !kioskUUIDRe.MatchString(kioskID) {
+		return errors.New("Unbekanntes Kiosk-Terminal")
+	}
 	if hook := infraMasterBeforeWrite; hook != nil {
 		hook(id)
 	}
-	tag, err := h.db.Exec(ctx, `UPDATE infrastructure SET type = $1::infra_type, parent_id = $2::uuid, installed_at = NULLIF($3, '')::date
+	// Alles in einer Transaktion: scheitert ein Schritt (z. B. unbekannter Lieferant),
+	// bleibt nichts gespeichert – auch nicht Typ, Übergeordnet und Datum. Kein halbes
+	// Speichern, bei dem die Anlage trotz Fehlermeldung schon verschoben ist.
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) // nach Commit ohne Wirkung
+	// Typ, Übergeordnet, Datum nur, wenn das Übergeordnete seit der Prüfung gleich geblieben
+	// ist. Die Sperre (withTreeLock in InfraUpdate) schützt nur diesen Server; die Bedingung
+	// schützt auch gegen andere Schreibwege und den zweiten Server. Das UPDATE sperrt die Zeile
+	// bis zum Ende der Transaktion.
+	tag, err := tx.Exec(ctx, `UPDATE infrastructure SET type = $1::infra_type, parent_id = $2::uuid, installed_at = NULLIF($3, '')::date
 		WHERE id = $4::uuid AND parent_id IS NOT DISTINCT FROM NULLIF($5, '')::uuid`,
 		t.Key, nullID(parentID), installed, id, seenParent)
 	if err != nil {
@@ -562,33 +578,51 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 	if tag.RowsAffected() == 0 {
 		return errors.New("Inzwischen geändert – bitte neu laden")
 	}
-	in := &infrastructure.UpdateInput{
-		Name:           name,
-		Description:    strings.TrimSpace(r.FormValue("description")),
-		Location:       strings.TrimSpace(r.FormValue("location")),
-		SerialNo:       strings.TrimSpace(r.FormValue("serial_no")),
-		Manufacturer:   strings.TrimSpace(r.FormValue("manufacturer")), // bisheriger Freitext bleibt erhalten
-		ManufacturerID: optionalID(r.FormValue("manufacturer_id")),
-		Model:          strings.TrimSpace(r.FormValue("model")),
-		CostCenterID:   optionalID(r.FormValue("cost_center_id")),
-	}
-	if err := h.infra.Update(ctx, id, in); err != nil {
+	// übrige Stammdaten (wie infrastructure.Repository.Update; der bisherige Freitext
+	// „Hersteller“ bleibt erhalten)
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure SET name=$1, description=$2, location=$3,
+		serial_no=$4, manufacturer=$5, manufacturer_id=$6, model=$7, cost_center_id=$8, updated_at=NOW() WHERE id=$9::uuid`,
+		name, strings.TrimSpace(r.FormValue("description")), strings.TrimSpace(r.FormValue("location")),
+		strings.TrimSpace(r.FormValue("serial_no")), strings.TrimSpace(r.FormValue("manufacturer")),
+		optionalID(r.FormValue("manufacturer_id")), strings.TrimSpace(r.FormValue("model")),
+		optionalID(r.FormValue("cost_center_id")), id); err != nil {
 		return err
 	}
-	if err := h.saveInfraPartnerRoles(ctx, r, id); err != nil {
-		return err
+	// Lieferant und Servicepartner (wie saveInfraPartnerRoles)
+	if _, ok := r.Form["supplier_id"]; ok {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure SET supplier_id = NULLIF($1, '')::uuid, service_partner_id = NULLIF($2, '')::uuid
+			WHERE id = $3::uuid`, strings.TrimSpace(r.FormValue("supplier_id")), strings.TrimSpace(r.FormValue("service_partner_id")), id); err != nil {
+			return err
+		}
 	}
 	if _, ok := r.Form["department_id"]; ok {
-		if _, err := h.db.Exec(ctx, `UPDATE infrastructure SET department_id = $1 WHERE id = $2::uuid`, nullID(r.FormValue("department_id")), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure SET department_id = $1 WHERE id = $2::uuid`, nullID(r.FormValue("department_id")), id); err != nil {
 			return err
 		}
 	}
 	if _, ok := r.Form["responsible_to"]; ok {
-		if _, err := h.db.Exec(ctx, `UPDATE infrastructure SET responsible_to = $1 WHERE id = $2::uuid`, nullID(r.FormValue("responsible_to")), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure SET responsible_to = $1 WHERE id = $2::uuid`, nullID(r.FormValue("responsible_to")), id); err != nil {
 			return err
 		}
 	}
-	return h.saveInfraKioskTerminal(ctx, r, id)
+	// Kiosk-Terminal (wie saveInfraKioskTerminal)
+	if kioskSent {
+		if kioskID == "" {
+			if _, err := tx.Exec(ctx, `UPDATE infrastructure SET kiosk_terminal_id = NULL WHERE id = $1::uuid`, id); err != nil {
+				return err
+			}
+		} else {
+			tag, err := tx.Exec(ctx, `UPDATE infrastructure SET kiosk_terminal_id = $2::uuid WHERE id = $1::uuid
+				AND (kiosk_terminal_id = $2::uuid OR EXISTS (SELECT 1 FROM kiosk_terminals WHERE id = $2::uuid AND active))`, id, kioskID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errors.New("Kiosk-Terminal nicht gefunden oder inaktiv")
+			}
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // infraMasterParent: welches Übergeordnete soll gespeichert werden? Das Formular schickt das

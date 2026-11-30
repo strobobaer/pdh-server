@@ -104,11 +104,11 @@
         {{/* Anlage/Anlagenteil: Auswahl im Infrastruktur-Baum. m_cur trägt den angezeigten Wert;
              der Baum (m_tgt) entsteht erst beim Aufklappen, damit nicht jede Zeile den Baum lädt. */}}
         <input type="hidden" name="m_cur_{{$k.Kind}}_{{$i}}" value="{{$row.Current}}">
-        <div class="sy-note" style="margin-top:6px"><i class="ti ti-sitemap"></i> {{if $row.Current}}{{$row.CurrentLabel}}{{if $row.TargetMissing}} <span>({{t "nicht in deiner Auswahl – bleibt erhalten"}})</span>{{end}}{{else}}– nicht zugeordnet –{{end}}</div>
+        <div class="sy-note" style="margin-top:6px"><i class="ti ti-sitemap"></i> {{if $row.Current}}{{if $row.TargetForeign}}{{t "Anlage einer anderen Abteilung – bleibt erhalten"}}{{else}}{{$row.CurrentLabel}}{{if $row.TargetMissing}} <span>({{t "nicht in deiner Auswahl – bleibt erhalten"}})</span>{{end}}{{end}}{{else}}– nicht zugeordnet –{{end}}</div>
         {{if $edit}}
         <details class="sy-map-pick" style="margin-top:6px" ontoggle="pdhSyncMapPick(this)">
           <summary>{{t "Im Baum wählen"}}</summary>
-          <template>{{template "infra-tree-picker" (dict "TargetID" (printf "sy-mt-%s-%d" $k.Kind $i) "SelectedLabelID" (printf "sy-ml-%s-%d" $k.Kind $i) "Label" (printf "%s: Eintrag im PDH" $k.Label) "Name" (printf "m_tgt_%s_%d" $k.Kind $i) "Value" $row.Current "SelectedLabel" $row.CurrentLabel)}}</template>
+          <template>{{template "infra-tree-picker" (dict "TargetID" (printf "sy-mt-%s-%d" $k.Kind $i) "SelectedLabelID" (printf "sy-ml-%s-%d" $k.Kind $i) "Label" (printf "%s: Eintrag im PDH" $k.Label) "Name" (printf "m_tgt_%s_%d" $k.Kind $i) "Value" $row.Current "SelectedLabel" (or (and $row.TargetForeign (t "Anlage einer anderen Abteilung – bleibt erhalten")) $row.CurrentLabel))}}</template>
         </details>
         {{end}}
         {{else}}

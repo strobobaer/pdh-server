@@ -1389,5 +1389,7 @@
  "Keine Berechtigung für diese Anlage": "Нема дозвола за оваа постројка",
  "Wartungsauftrag nicht gefunden": "Налогот за одржување не е најден",
  "Anlage oder Anlagenteil der Station": "Постројка или дел од постројка на станицата",
- "Gewählte Anlage": "Избрана постројка"
+ "Gewählte Anlage": "Избрана постројка",
+ "Anlage einer anderen Abteilung – bleibt erhalten": "Постројка на друг оддел – останува",
+ "Inzwischen geändert – bitte neu laden": "Во меѓувреме променето – вчитај повторно"
 }

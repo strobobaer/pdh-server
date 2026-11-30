@@ -73,7 +73,7 @@
     <div style="flex:1;min-width:0"><div style="font-weight:500">{{.Title}}</div><div style="font-size:11px;color:var(--muted)">{{.RefTypeLabel}} · {{.StartedStr}} – {{.EndedStr}} · <b>{{.DurationStr}}</b>{{if .PendingFrom}} · eingetragen von {{.PendingFrom}}{{end}}</div></div>
     <button type="button" class="btn te-ok" onclick="confirmTimeEntry('{{.ID}}')" title="Stimmt – bestätigen"><i class="ti ti-check"></i> Bestätigen</button>
     <button type="button" class="btn btn-icon" style="width:36px;height:36px" title="Bearbeiten" onclick="openEditEntry('{{.ID}}','{{.Description}}','{{.StartedISO}}','{{.EndedISO}}')"><i class="ti ti-edit"></i></button>
-    <button type="button" class="btn btn-icon" style="width:36px;height:36px;color:var(--muted)" title="Nicht dabei gewesen – löschen" onclick="if(confirm('Eintrag löschen? Du warst nicht dabei.')){fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(()=>{document.getElementById('pend-{{.ID}}')?.remove();document.getElementById('entry-{{.ID}}')?.remove();})}"><i class="ti ti-trash"></i></button>
+    <button type="button" class="btn btn-icon" style="width:36px;height:36px;color:var(--muted)" title="Nicht dabei gewesen – löschen" onclick="if(confirm('Eintrag löschen? Du warst nicht dabei.')){fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){pdhTimeDeleteFailed(res);return;}document.getElementById('pend-{{.ID}}')?.remove();document.getElementById('entry-{{.ID}}')?.remove();})}"><i class="ti ti-trash"></i></button>
   </div>
   {{end}}
 </div>
@@ -98,7 +98,7 @@
         {{if and .Pending .Mine}}<button type="button" class="btn btn-small te-ok" onclick="confirmTimeEntry('{{.ID}}')"><i class="ti ti-check"></i> Bestätigen</button>{{end}}
         {{if not .Running}}
         <button type="button" class="btn btn-small" onclick="openEditEntry('{{.ID}}','{{.Description}}','{{.StartedISO}}','{{.EndedISO}}')"><i class="ti ti-edit"></i> Bearbeiten</button>
-        <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(()=>{const r=document.getElementById('entry-{{.ID}}');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/{{.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-{{.ID}}');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
         {{end}}
       </template>
     </tr>
@@ -717,11 +717,19 @@ document.querySelectorAll('[data-delete-id]').forEach(btn => {
   btn.addEventListener('click', async function(){
     if(!confirm('Eintrag löschen?')) return;
     this.disabled=true;
-    await fetch(`/time/${this.dataset.deleteId}/delete-web`, {method:'DELETE'});
+    const res = await fetch(`/time/${this.dataset.deleteId}/delete-web`, {method:'DELETE'});
+    if(!res.ok){ this.disabled=false; pdhTimeDeleteFailed(res); return; }
     const row = document.getElementById('entry-'+this.dataset.deleteId);
     if(row){ row.style.transition='opacity .25s'; row.style.opacity='0'; setTimeout(()=>row.remove(),250); }
   });
 });
+
+// Löschen abgelehnt (keine Berechtigung, inzwischen geändert): Zeile bleibt, Grund melden
+async function pdhTimeDeleteFailed(res){
+  let msg = '';
+  try { msg = (await res.text()).replace(/<[^>]*>/g, '').trim(); } catch(e) {}
+  alert(msg || ('Nicht gelöscht (HTTP ' + res.status + ')'));
+}
 
 // ── API laden ────────────────────────────────────────────────
 async function fetchRefs(type) {

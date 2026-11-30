@@ -1389,5 +1389,7 @@
  "Keine Berechtigung für diese Anlage": "Nicio permisiune pentru această instalație",
  "Wartungsauftrag nicht gefunden": "Comanda de mentenanță nu a fost găsită",
  "Anlage oder Anlagenteil der Station": "Instalația sau partea de instalație a stației",
- "Gewählte Anlage": "Instalația aleasă"
+ "Gewählte Anlage": "Instalația aleasă",
+ "Anlage einer anderen Abteilung – bleibt erhalten": "Instalația altui departament – se păstrează",
+ "Inzwischen geändert – bitte neu laden": "Modificat între timp – reîncarcă"
 }

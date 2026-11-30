@@ -1389,5 +1389,7 @@
  "Keine Berechtigung für diese Anlage": "Bu tesis için yetki yok",
  "Wartungsauftrag nicht gefunden": "Bakım emri bulunamadı",
  "Anlage oder Anlagenteil der Station": "İstasyonun tesisi veya tesis parçası",
- "Gewählte Anlage": "Seçilen tesis"
+ "Gewählte Anlage": "Seçilen tesis",
+ "Anlage einer anderen Abteilung – bleibt erhalten": "Başka bir bölümün tesisi – korunur",
+ "Inzwischen geändert – bitte neu laden": "Bu arada değiştirildi – lütfen yeniden yükleyin"
 }

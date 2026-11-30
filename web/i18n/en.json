@@ -1389,5 +1389,7 @@
  "Keine Berechtigung für diese Anlage": "No permission for this asset",
  "Wartungsauftrag nicht gefunden": "Maintenance order not found",
  "Anlage oder Anlagenteil der Station": "Asset or asset part of the station",
- "Gewählte Anlage": "Selected asset"
+ "Gewählte Anlage": "Selected asset",
+ "Anlage einer anderen Abteilung – bleibt erhalten": "Asset of another department – is kept",
+ "Inzwischen geändert – bitte neu laden": "Changed in the meantime – please reload"
 }
