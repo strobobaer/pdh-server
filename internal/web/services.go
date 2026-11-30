@@ -81,6 +81,14 @@ func serviceURL(raw string) (string, bool) {
 // oder ein ASCII-Name (Punycode als xn--…) mit nicht rein numerischem letztem Teil.
 // So ist der Vergleich mit dem eigenen Host eindeutig (kein Unicode, keine 0x0a.1-Formen).
 func serviceHostOK(host string) bool {
+	// Erst ASCII prüfen, dann klein schreiben: ToLower machte sonst z. B. aus dem
+	// Kelvin-Zeichen ein „k“, das der Browser anders auflöst.
+	for i := 0; i < len(host); i++ {
+		c := host[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '.' || c == ':') {
+			return false
+		}
+	}
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if host == "" {
 		return false
@@ -90,17 +98,19 @@ func serviceHostOK(host string) bool {
 	}
 	labels := strings.Split(host, ".")
 	for _, l := range labels {
-		if l == "" || len(l) > 63 {
+		if l == "" || len(l) > 63 || strings.Contains(l, ":") {
 			return false
 		}
-		for _, c := range l {
-			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
-				return false
-			}
-		}
 	}
+	// Endet der Name auf eine Zahl (auch 0x…), liest der Browser ihn als IPv4-Adresse.
 	last := labels[len(labels)-1]
-	return strings.Trim(last, "0123456789") != ""
+	if strings.Trim(last, "0123456789") == "" {
+		return false
+	}
+	if strings.HasPrefix(last, "0x") && strings.Trim(last[2:], "0123456789abcdef") == "" {
+		return false
+	}
+	return true
 }
 
 // sameHost: zeigt die Adresse auf den Server, über den die Seite gerade läuft?
@@ -110,7 +120,11 @@ func sameHost(serviceURL, reqHost string) bool {
 		return false
 	}
 	norm := func(h string) string {
-		return strings.TrimSuffix(strings.Trim(strings.ToLower(h), "[]"), ".")
+		h = strings.TrimSuffix(strings.Trim(strings.ToLower(h), "[]"), ".")
+		if ip := net.ParseIP(h); ip != nil {
+			return ip.String() // eine Schreibweise je Adresse (IPv6 ausgeschrieben oder kurz)
+		}
+		return h
 	}
 	return norm(u.Hostname()) == norm(hostOnly(reqHost))
 }
