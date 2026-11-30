@@ -1599,8 +1599,15 @@ und 3 drückt bis auf Weiteres der Anwender.
     Restfenster zwischen Prüfung `import.read` und INSERT einer Export-Zuordnung (eine Zeile, ganz
     schließen nur mit `FOR SHARE` in `bulkExportMappings`); Sichtprüfung im Zweifel zu streng, keine
     Tabellenwertfunktionen/Synonyme; Geheimnisse anderer Quellverbindungen in `export_sources`;
-    kein Labor-MySQL (MySQL-Regeln nur per Unit-Test). Offen: Abnahme mit echtem Claude Desktop/Code,
-    10.10.0.202 (Anwender, mit Sicherung).
+    kein Labor-MySQL (MySQL-Regeln nur per Unit-Test). Mit behoben: Farbvergabe der Anlagen
+    (`plantColors`) suchte ab rund 300 Anlagen endlos – Leitstand und Kennzahlen-Folien hingen
+    (`TestTerminalStatsSlides` hing auf `main`). **Auf `main`** (Merge `3c9a84de`) und dem
+    Testverbund (beide 0.82.94, Migration 239, Rechte da, aktiv `pdh-server` .17); abgenommen
+    (Schlüssel „nur lesen“ 27 Werkzeuge, „lesen und schreiben“ 36; Leseschlüssel lehnt
+    `fieldset_propose` ab; Vorschlag über `/ki-vorschlag/{id}` angesehen und verworfen; Knopf „Als
+    Vorlage speichern“ am Profil; Protokoll ohne Klartext der Angaben; 80 Ansichten ohne Überlauf und
+    Konsolenfehler; Schlüssel zurückgezogen → 401, Prüfkonto gesperrt). Offen: Abnahme mit echtem
+    Claude Desktop/Code, 10.10.0.202 (Anwender, mit Sicherung).
 41. **Paket „Vorlagen und Buchung“** (Anwender 30.11.2026: „Vorlagenliste und Buchungsseite –
     alles zusammen“, Schnitt in acht Teilpakete ab 0.82.95 „Passt“; „Funktion und Optik … an das
     PDH 0.90.0 Artefakt halten“): Seitenaufbau-Liste, Baustein Liste mit Lagerbewegungen und
