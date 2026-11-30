@@ -286,8 +286,27 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		case pv.IsNew:
 			kind = "neu"
 		}
+		target := p.TargetType
+		if pv.Target != "" {
+			target = pv.Target
+		}
+		// Ziel je Zeile: welche Zielart und welche Gruppe der Störungsregel (Entwurf 3.2).
+		if p.PerRowTarget() {
+			kind += " · " + syncTargetLabels[target]
+			if pv.Kept {
+				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet"
+				if pv.RuleGroup > 0 {
+					kind += fmt.Sprintf(": Gruppe %d trifft zu", pv.RuleGroup)
+				}
+				kind += ")"
+			} else if pv.RuleGroup > 0 {
+				kind += fmt.Sprintf(" (Regel: Gruppe %d)", pv.RuleGroup)
+			} else if target == extsync.RefTicket {
+				kind += " (keine Gruppe trifft zu)"
+			}
+		}
 		v.Previews = append(v.Previews, syncPreviewRow{Key: syncKeyText(pv.ForeignKey), Kind: kind,
-			Values: syncValuesText(p.TargetType, pv.Values), Errors: syncErrTexts(p.TargetType, pv.Errors),
+			Values: syncValuesText(target, pv.Values), Errors: syncErrTexts(target, pv.Errors),
 			Reporter: pv.Reporter})
 	}
 	if o := res.Outbound; o != nil {

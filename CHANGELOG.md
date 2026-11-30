@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.80] – 2026-11-30
+
+### Neu
+
+- **Abgleich: Störungsregel mit UND und ODER.** Ob aus einer Zeile eine Störmeldung oder ein Ticket wird, entscheidet jetzt eine Regel aus Gruppen statt einer einzigen Ja/Nein-Spalte: Bedingungen einer Gruppe gelten mit UND, Gruppen untereinander mit ODER – z. B. „IstStoerung ist wahr UND Grund ist eins von Ölmangel, Werkzeugbruch“ ODER „Art ist eins von elektrisch“.
+- Eine Bedingung prüft eine Spalte der Meldung oder einen aufgelösten Text aus einer Nachschlagetabelle: ist wahr, ist falsch, ist eins von, ist keins von, ist leer, ist nicht leer.
+- **Mehrfachauswahl der Werte:** „Werte aus der Quelle laden“ zeigt die vorkommenden Werte bzw. die Texte der Nachschlagetabelle zum Ankreuzen; fehlende Werte lassen sich von Hand ergänzen.
+- Unter der Karte steht die Regel als lesbarer Satz; der Probelauf nennt je Zeile, welche Gruppe zugetroffen hat.
+
+### Geändert
+
+- Profile mit der bisherigen Ja/Nein-Spalte entscheiden unverändert; ihre Einstellung erscheint als Regel mit einer Bedingung.
+
+### Behoben
+
+- Wechselte eine schon verknüpfte Zeile die Art (z. B. aus Ticket wird Störmeldung), suchte der Abgleich den Vorgang im falschen Bestand und meldete ihn als gelöscht. Jetzt bleibt der Vorgang, was er ist, wird weiter abgeglichen, und der Lauf nennt die Zeile als Hinweis.
+
 ## [0.82.79] – 2026-11-30
 
 ### Behoben

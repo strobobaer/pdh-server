@@ -224,6 +224,7 @@ ti-folders
 ti-forms
 ti-gauge
 ti-gavel
+ti-git-branch
 ti-git-fork
 ti-grid-dots
 ti-grip-vertical

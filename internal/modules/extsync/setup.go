@@ -101,28 +101,39 @@ func TimeColumns(d Dialect, t *TableInfo) []string {
 	return out
 }
 
-// CheckRowTarget prüft die Einstellung „Ziel je Zeile“ gegen die Quelltabelle
-// (Entwurf 3.2): Ohne Spalte ist alles wie bisher; mit Spalte muss sie eine
-// Ja/Nein-Spalte der Quelle sein, und es muss einen Wert geben, der eine
-// Störung bedeutet.
-func CheckRowTarget(t *TableInfo, p *Profile) error {
+// CheckRowTarget prüft die Störungsregel (Entwurf 3.2, 0.82.80) gegen die
+// Quelltabelle: Ohne Regel ist alles wie bisher; sonst muss jede Spalte der
+// Regel eine Spalte der Quelle oder eine Nachschlagetabelle des Profils sein
+// (lookups), und „eins von“/„keins von“ brauchen mindestens einen Wert.
+func CheckRowTarget(t *TableInfo, p *Profile, lookups ...Lookup) error {
 	if p == nil {
 		return fmt.Errorf("Profil fehlt")
 	}
-	col := strings.TrimSpace(p.RowTargetColumn)
-	if col == "" {
+	rule := p.EffectiveRowRule()
+	if rule.Empty() {
 		return nil
 	}
 	if t == nil {
 		return fmt.Errorf("Aufbau der Tabelle ist nicht gelesen")
 	}
-	if _, ok := findColumn(t, col); !ok {
-		return fmt.Errorf("Spalte für das Ziel ‚%s‘ gibt es in der Tabelle nicht", col)
+	names := map[string]string{}
+	for _, l := range lookups {
+		names[l.FieldKey()] = l.DisplayName()
 	}
-	if strings.TrimSpace(p.RowTargetFaultValue) == "" {
-		return fmt.Errorf("Bitte den Wert angeben, der eine Störmeldung bedeutet")
+	known := func(col string) bool {
+		if _, ok := names[col]; ok {
+			return true
+		}
+		_, ok := findColumn(t, col)
+		return ok
 	}
-	return nil
+	name := func(col string) string {
+		if n, ok := names[col]; ok {
+			return n
+		}
+		return col
+	}
+	return rule.Validate(known, name)
 }
 
 // OutLockReason sagt, warum die Fremdspalte col nicht zurückgeschrieben werden

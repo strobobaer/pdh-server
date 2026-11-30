@@ -197,6 +197,12 @@ type Preview struct {
 	// Archive: davon gleich erledigt und archiviert (Status abgeschlossen).
 	Backfill bool
 	Archive  bool
+	// Target: Zielart dieser Zeile; RuleGroup: zutreffende Gruppe der
+	// Störungsregel (ab 1, 0 = keine oder ohne Regel).
+	Target    string
+	RuleGroup int
+	// Kept: Zielart der Verknüpfung beibehalten, obwohl die Regel anders entscheidet.
+	Kept bool
 }
 
 // DayStart liefert den Beginn des Tages von now am Ort loc (nil = time.Local),
@@ -289,8 +295,13 @@ type candidate struct {
 	backfill bool
 	created  time.Time
 	// target: Zielart dieser Zeile (RefTicket/RefFault). Ohne Ziel je Zeile immer
-	// die des Profils.
-	target string
+	// die des Profils. ruleGroup: zutreffende Gruppe der Störungsregel (ab 1, 0 =
+	// keine), für die Vorschau des Probelaufs.
+	target    string
+	ruleGroup int
+	// kept: schon verknüpft, die Regel ergäbe die andere Zielart; target ist die
+	// der Verknüpfung (ruleGroup bleibt die zutreffende Gruppe).
+	kept bool
 }
 
 type inboundRun struct {
@@ -327,8 +338,9 @@ type inboundRun struct {
 	truncCols map[string]Column
 	// lookups: Nachschlagetabellen des Profils (einmal je Lauf geladen).
 	lookups []Lookup
-	// perRow: eine Ja/Nein-Spalte entscheidet je Zeile über das Ziel (Entwurf 3.2).
+	// perRow: die Störungsregel rule entscheidet je Zeile über das Ziel (Entwurf 3.2).
 	perRow bool
+	rule   RowRule
 	// fieldsByTarget/mapsByTarget: Feldsatz und Zuordnungen je Zielart. Ohne
 	// „Ziel je Zeile“ gibt es nur die eine Art des Profils.
 	fieldsByTarget map[string][]PDHField
@@ -444,21 +456,17 @@ func (r *inboundRun) targetOf(target string) Target {
 }
 
 // rowTarget sagt, ob eine Zeile eine Störung oder ein Ticket ergibt (Entwurf
-// 3.2): ohne Ziel-Spalte das Ziel des Profils; mit Spalte Störung genau dann,
-// wenn der Wert dem festgelegten entspricht, sonst Ticket – auch bei leerem
-// Wert.
-func (r *inboundRun) rowTarget(row map[string]any) string {
+// 3.2): ohne Störungsregel das Ziel des Profils; sonst Störung genau dann, wenn
+// eine Gruppe der Regel zutrifft (group = deren Nummer ab 1), sonst Ticket –
+// auch bei leeren Werten.
+func (r *inboundRun) rowTarget(row map[string]any) (target string, group int) {
 	if !r.perRow {
-		return r.p.TargetType
+		return r.p.TargetType, 0
 	}
-	want := strings.TrimSpace(r.p.RowTargetFaultValue)
-	if want == "" {
-		want = "true"
+	if ok, g := r.rule.Match(row); ok {
+		return RefFault, g
 	}
-	if sameFlagValue(row[r.p.RowTargetColumn], want) {
-		return RefFault
-	}
-	return RefTicket
+	return RefTicket, 0
 }
 
 // Ja/Nein-Werte der Quelle: SQL Server liefert bit als bool (foreignText macht
@@ -665,7 +673,8 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 		return fmt.Errorf("Ziel %q ist nicht eingerichtet", p.TargetType)
 	}
 	// Ziel je Zeile (Entwurf 3.2): beide Feldsätze und ihre Zuordnungen bereitstellen.
-	r.perRow = strings.TrimSpace(p.RowTargetColumn) != ""
+	r.rule = p.EffectiveRowRule()
+	r.perRow = !r.rule.Empty()
 	if r.perRow {
 		for _, tt := range []string{RefTicket, RefFault} {
 			if r.in.Targets[tt] == nil {
@@ -1052,10 +1061,28 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	if err != nil {
 		return err
 	}
-	c := candidate{pos: pos, keyVals: kv, fk: EncodeKey(kv), target: r.rowTarget(row)}
+	c := candidate{pos: pos, keyVals: kv, fk: EncodeKey(kv)}
+	c.target, c.ruleGroup = r.rowTarget(row)
 	if !retried && r.done[c.fk] {
 		r.setState(pos, rowOK) // schon in der Wiederholung bearbeitet
 		return nil
+	}
+	if link == nil {
+		link, err = r.in.Store.LinkByKey(ctx, p.ID, c.fk)
+		if errors.Is(err, ErrNotFound) {
+			link = nil
+		} else if err != nil {
+			return err
+		}
+	}
+	// Schon verknüpft, aber die Regel ergibt jetzt die andere Zielart (Wert im
+	// Fremdsystem oder Regel geändert): Der Vorgang bleibt, was er ist – sonst
+	// würde er im falschen Bestand gesucht und als gelöscht gemeldet. Das PDH
+	// legt nichts doppelt an und nennt die Zeile als Hinweis (Entwurf 3.2).
+	if r.perRow && link != nil && link.RefID != nil && link.RefType != "" && link.RefType != c.target {
+		r.hint("", fmt.Sprintf("Zeile %s: nach der Störungsregel jetzt %s, bleibt aber %s (schon verknüpft)",
+			c.fk, refTypeLabel(c.target), refTypeLabel(link.RefType)))
+		c.target, c.kept = link.RefType, true
 	}
 	// Feldsatz und Zuordnungen dieser Zeile (bei „Ziel je Zeile“ zwei Sätze).
 	r.applyRow(c)
@@ -1079,14 +1106,6 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 		}
 	}
 
-	if link == nil {
-		link, err = r.in.Store.LinkByKey(ctx, p.ID, c.fk)
-		if errors.Is(err, ErrNotFound) {
-			link = nil
-		} else if err != nil {
-			return err
-		}
-	}
 	if link != nil && link.RefID != nil {
 		unchanged := link.SeenMark == c.mark
 		switch {
@@ -1681,7 +1700,7 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 		}
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: values, Errors: withKey(c.fk, errs), IsNew: true,
-		Backfill: c.backfill, Archive: archive, Reporter: reporter})
+		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, RuleGroup: c.ruleGroup, Kept: c.kept})
 }
 
 func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link) error {
@@ -1709,6 +1728,7 @@ func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link
 	} else {
 		r.run.Changed++
 	}
-	r.addPreview(Preview{ForeignKey: c.fk, Values: apply, Errors: withKey(c.fk, errs), IsNew: false})
+	r.addPreview(Preview{ForeignKey: c.fk, Values: apply, Errors: withKey(c.fk, errs), IsNew: false,
+		Target: c.target, RuleGroup: c.ruleGroup, Kept: c.kept})
 	return nil
 }

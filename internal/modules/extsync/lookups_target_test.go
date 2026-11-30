@@ -153,8 +153,8 @@ func TestRowTargetDecision(t *testing.T) {
 			map[string]any{"ist_stoerung": []byte("TRUE")}, RefFault, true},
 	}
 	for _, c := range cases {
-		r := &inboundRun{p: c.p, perRow: c.perRow}
-		if got := r.rowTarget(c.row); got != c.want {
+		r := &inboundRun{p: c.p, perRow: c.perRow, rule: c.p.EffectiveRowRule()}
+		if got, _ := r.rowTarget(c.row); got != c.want {
 			t.Errorf("%s: %q, erwartet %q", c.name, got, c.want)
 		}
 	}
@@ -189,7 +189,6 @@ func TestCheckRowTarget(t *testing.T) {
 	}
 	for name, p := range map[string]*Profile{
 		"Spalte unbekannt":  {RowTargetColumn: "Gibtsnicht", RowTargetFaultValue: "true"},
-		"Wert fehlt":        {RowTargetColumn: "ist_stoerung"},
 		"Tabelle unbekannt": {RowTargetColumn: "ist_stoerung", RowTargetFaultValue: "true"},
 	} {
 		tab := table

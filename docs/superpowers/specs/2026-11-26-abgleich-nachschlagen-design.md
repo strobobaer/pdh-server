@@ -53,9 +53,25 @@ Die echten Spaltennamen liefert der Anwender (Vorlage „Spalten einer Tabelle�
 
 ### 3.2 Ziel je Zeile: Störung oder Ticket
 
-- Im Schritt **2 Ziel** neu: **„Je nach Spalte“** – Ja/Nein-Spalte wählen und
-  festlegen, welcher Wert eine **Störung** ist; der andere wird ein **Ticket**
-  (Ja/Nein, 1/0, true/false; leer → Ticket, *Vorschlag*).
+- Anwender 26.11.2026: „Störung oder Ticket wird anhand des Grundes und der
+  True/False-Markierung erkannt, es sollen Mehrfachauswahlen möglich sein, als
+  boolesche Verknüpfung.“
+- Im Schritt **2 Ziel** neu: **„Je nach Regel“** – eine **Störungsregel** aus
+  Bedingungen; trifft sie zu, wird die Zeile eine **Störung**, sonst ein **Ticket**.
+  - Eine Bedingung: Spalte der Quelle oder einer Nachschlagetabelle (z. B. `IstStoerung`,
+    `lk.Grund`), Prüfung **ist wahr / ist falsch / ist eins von {…} / ist keins von {…}
+    / ist leer / ist nicht leer**. Bei „eins von“ **Mehrfachauswahl** der Werte – aus
+    den vorhandenen Werten der Spalte bzw. den Texten der Nachschlagetabelle (z. B.
+    alle Stillstandsgründe), Eingabe von Hand möglich.
+  - Verknüpfung: Bedingungen einer **Gruppe** mit **UND**, Gruppen untereinander mit
+    **ODER** (z. B. „IstStoerung ist wahr UND Grund ist eins von {Ölmangel,
+    Werkzeugbruch}“ ODER „Art ist eins von {elektrisch}“). Das deckt jede boolesche
+    Verknüpfung ab, ohne Klammern eingeben zu müssen; die Regel steht zusätzlich als
+    Satz lesbar darunter.
+  - Wahr/falsch versteht 1/0, true/false, ja/nein, wahr/falsch (ohne Groß/Klein).
+  - Gespeichert als `target_rule JSONB` am Profil (ersetzt `target_column` und
+    `target_fault_value` aus dem ersten Plan).
+  - Der Trockenlauf zeigt je Zeile, welche Gruppe zugetroffen hat.
 - Ein Profil, zwei Feldsätze: Zuordnungen für Störung und Ticket getrennt, wo die
   Felder abweichen (Schweregrad ↔ Priorität, Status-Werte); gemeinsame Felder einmal.
 - **Wechselt** der Wert später (aus Ticket wird Störung): das PDH legt nichts doppelt
@@ -86,9 +102,21 @@ Die echten Spaltennamen liefert der Anwender (Vorlage „Spalten einer Tabelle�
 
 ### 3.5 Stillstandsgrund
 
-- Neues Zielfeld **„Stillstandsgrund“** (entschieden: Katalog des PDH,
-  `downtime_reasons`), Zuordnungsliste Fremd-Nummer → Grund mit Vorschlag nach Namen.
-- Nur bei Störungen; beim Ticket steht der Grund als Text in der Beschreibung.
+- Zuordnungsliste Fremd-Nummer → Grund aus dem Katalog des PDH (`downtime_reasons`),
+  mit Vorschlag nach Namen.
+- Anwender 26.11.2026: „Der Stillstand wird erfasst mit Grund und Zeiten in der
+  bisherigen Stillstandserfassung der Anlage.“ – Neue Zielfelder **Stillstand Beginn**
+  und **Stillstand Ende** (Zeitspalten der Quelle, auch `datetimeoffset`). Ein Eintrag
+  in `downtimes` an der Anlage mit Grund, Beginn und Ende; ändert sich das Ende im
+  Fremdsystem, wird derselbe Eintrag nachgeführt (nicht doppelt). Ohne Beginn kein
+  Eintrag; ohne Ende bleibt der Stillstand offen.
+- Anwender 26.11.2026: „Stillstandsgrund ist auch keine Störung, wird nur erfasst.“ –
+  Der Grund entscheidet **nicht** über Störung oder Ticket (das tut allein die
+  Ja/Nein-Spalte, 3.2). Er wird nur **erfasst**: als Eintrag in der
+  Stillstandserfassung des PDH (`downtimes`) an der Anlage, verknüpft mit der Meldung
+  (Lesart von Claude; Alternative wäre nur Text an der Meldung). Ohne zugeordnete
+  Anlage kein Stillstandseintrag (`downtimes.infrastructure_id` ist Pflicht), dann
+  nur als Text in der Beschreibung.
 
 ### 3.6 Meldender
 
@@ -102,9 +130,13 @@ Die echten Spaltennamen liefert der Anwender (Vorlage „Spalten einer Tabelle�
 ### 3.7 Kommentare einlesen
 
 - Die Kommentartabelle (Tabelle, Spalte Störungsnummer, Text, Verfasser, Zeit) wird
-  zusätzlich **gelesen**: neue Kommentare erscheinen an der Störung bzw. dem Ticket
-  mit Verfasser und Zeit aus dem Fremdsystem; jeder Kommentar genau einmal (Schlüssel
-  des Kommentars bzw. Prüfwert aus Text und Zeit).
+  zusätzlich **gelesen**: Anwender 26.11.2026: „Dann schreibe die Kommentare weiterhin
+  in die Anlage.“ – Eingelesene Kommentare werden wie heute Kommentare zu Störungen
+  als **Kommentar an der Anlage** gespeichert (`infrastructure_comments` mit Verweis
+  auf die Störung bzw. das Ticket), mit Verfasser und Zeit aus dem Fremdsystem; jeder
+  Kommentar genau einmal (Schlüssel des Kommentars bzw. Prüfwert aus Text und Zeit).
+  Ohne zugeordnete Anlage: Kommentar am Vorgang selbst (Ticket-Kommentar) bzw. erst,
+  wenn die Anlage zugeordnet ist (Vorschlag).
 - Zurückschreiben bleibt wie heute (Schalter „Schreiben erlaubt“). Kommentare, die
   das PDH selbst hinausgeschrieben hat, kommen nicht doppelt herein.
 
@@ -125,7 +157,14 @@ Regeln:
 - **Zuordnungslisten, Benutzer und Kategorien** liegen je Lauf im Speicher.
 - **Im PDH je Seite statt je Zeile:** die Verknüpfungen (`sync_links`) einer Seite mit
   einer Abfrage lesen; Anlegen und Ändern einer Seite in einer Transaktion.
-- Folgeläufe lesen dank Änderungsspalte nur geänderte Zeilen.
+- **Nach dem Erstimport** (Anwender 26.11.2026: „er muss nur immer die neuesten 200
+  Zeilen lesen nach dem Erstimport“): Ein Folgelauf liest nur Zeilen nach dem
+  gemerkten Stand der Änderungsspalte, **eine Seite mit höchstens 200 Zeilen**; eine
+  weitere Seite nur, wenn wirklich mehr geändert wurde (sonst gingen bei mehr als 200
+  Änderungen zwischen zwei Läufen Zeilen verloren). Nachschlagen und Kommentare
+  gelten dann auch nur für diese Zeilen.
+- Gebaut wird der Code von **Codex**, eingesetzt, getestet und geprüft von Claude
+  (Anwender 26.11.2026: „Codex schreibt, Claude setzt ein“).
 - Über VPN oder Datennetz gilt wie heute eigener Takt und eigene Zeitgrenze.
 
 Ziele (gemessen im Labor mit 10 000 Zeilen in `Fault`, 5 Nachschlagetabellen und

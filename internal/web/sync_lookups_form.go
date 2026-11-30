@@ -12,10 +12,11 @@ import (
 // syncLookupSlots: so viele leere Zeilen zeigt die Karte zum Anlegen.
 const syncLookupSlots = 2
 
-// syncCheckRowTarget prüft „Ziel je Zeile“ gegen die Quelltabelle. Ist keine
-// Spalte gesetzt, geschieht nichts; sonst wird die Tabelle einmal gelesen.
+// syncCheckRowTarget prüft die Störungsregel gegen die Quelltabelle und die
+// Nachschlagetabellen des Profils. Ohne Regel geschieht nichts; sonst wird die
+// Tabelle einmal gelesen.
 func (h *Handler) syncCheckRowTarget(ctx context.Context, p *extsync.Profile) error {
-	if strings.TrimSpace(p.RowTargetColumn) == "" {
+	if !p.PerRowTarget() {
 		return nil
 	}
 	if p.SourceTable == "" {
@@ -30,7 +31,11 @@ func (h *Handler) syncCheckRowTarget(ctx context.Context, p *extsync.Profile) er
 	if err != nil {
 		return fmt.Errorf("Tabelle %s nicht lesbar: %w", syncTableKey(p.SourceSchema, p.SourceTable), err)
 	}
-	return extsync.CheckRowTarget(t, p)
+	lookups, err := h.syncStore().Lookups(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("Nachschlagetabellen nicht lesbar: %w", err)
+	}
+	return extsync.CheckRowTarget(t, p, lookups...)
 }
 
 // syncLookupsFromForm liest die Karte „Nachschlagen“ aus dem Quellen-Formular

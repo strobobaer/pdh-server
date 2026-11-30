@@ -87,6 +87,10 @@ type Profile struct {
 	// weiter als Grundziel (Vorgabe für Vorgaben und Pflichtfelder), erzeugt aber
 	// nur dann Datensätze, wenn die Spalte fehlt oder leer ist.
 	RowTargetColumn, RowTargetFaultValue string
+	// RowRule: Störungsregel (0.82.80) – Gruppen mit UND, untereinander ODER.
+	// Ist sie gesetzt, gilt sie statt RowTargetColumn/RowTargetFaultValue; die
+	// geltende Regel liefert EffectiveRowRule.
+	RowRule RowRule
 	// Template: die beim Anlegen gewählte Vorlage (Entwurf 3.8), z. B.
 	// TemplateFault. Sie bestimmt, welche Nachschlagetabellen der Schritt
 	// Quelle vorbereitet anbietet. Leer = ohne Vorlage angelegt.
@@ -298,7 +302,7 @@ func CheckFields(p *Profile) []PDHField {
 		return nil
 	}
 	out := Fields(p.TargetType)
-	if strings.TrimSpace(p.RowTargetColumn) == "" {
+	if !p.PerRowTarget() {
 		return out
 	}
 	seen := fieldIndex(out)

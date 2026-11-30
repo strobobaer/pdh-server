@@ -1,0 +1,68 @@
+{{/* Abgleich – Störungsregel im Schritt „Ziel“ (Entwurf 3.2, 0.82.80).
+     Gruppen: alle Bedingungen einer Gruppe müssen zutreffen (UND); trifft eine
+     Gruppe zu, wird die Zeile eine Störmeldung (ODER zwischen den Gruppen). */}}
+{{define "sync-rule-edit"}}
+{{$p := .P}}{{$rule := .Rule}}
+<style>
+.sy-rule-groups{display:flex;flex-direction:column;gap:8px}
+.sy-rule-or{font-size:12px;font-weight:600;color:var(--muted);padding-left:4px}
+.sy-rule-group{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg2)}
+.sy-rule-group > summary{cursor:pointer;color:var(--accent);font-size:12.5px}
+.sy-rule-gtitle{font-size:12.5px;font-weight:600;margin:6px 0}
+.sy-rc{display:grid;grid-template-columns:minmax(160px,1.2fr) minmax(140px,.8fr) 2fr;gap:8px 10px;align-items:start;padding:6px 0;border-top:1px dashed var(--border)}
+.sy-rule-gtitle + .sy-rc{border-top:0}
+.sy-rc .form-group{margin-bottom:0}
+.sy-rc-and{font-size:11.5px;color:var(--muted);grid-column:1/-1}
+.sy-rc-vals{display:none}
+.sy-rc:has(.sy-rc-op option[value="in"]:checked) .sy-rc-vals,
+.sy-rc:has(.sy-rc-op option[value="not_in"]:checked) .sy-rc-vals{display:block}
+.sy-rv{display:flex;flex-wrap:wrap;gap:4px 12px;max-height:180px;overflow-y:auto;margin:4px 0;font-size:12.5px}
+.sy-rv label{display:inline-flex;gap:5px;align-items:center;max-width:100%;overflow-wrap:anywhere}
+.sy-rule-sentence{font-size:12.5px;margin:8px 0 4px}
+@media(max-width:760px){.sy-rc{grid-template-columns:1fr}}
+</style>
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-git-branch"></i> Störungsregel</span></div>
+  <div class="sy-note" style="margin-bottom:8px">Gilt nur bei „je nach Regel“. Alle Bedingungen einer Gruppe müssen zutreffen (UND). Trifft eine der Gruppen zu, wird die Zeile eine <b>Störmeldung</b> (ODER), sonst ein <b>Ticket</b>. Wahr/falsch versteht 1/0, true/false, ja/nein.</div>
+  {{if $rule.Unknown}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>Diese Spalten der Regel gibt es in der Quelle nicht mehr: {{range $i, $u := $rule.Unknown}}{{if $i}}, {{end}}„{{$u}}“{{end}}. Bitte die Bedingung anpassen.</span></div>{{end}}
+  <div class="sy-rule-groups">
+  {{range $gi, $g := $rule.Groups}}
+    {{if $gi}}<div class="sy-rule-or">ODER</div>{{end}}
+    {{if $g.Blank}}<details class="sy-rule-group" {{if eq $gi 0}}open{{end}}><summary><i class="ti ti-plus"></i> {{if eq $gi 0}}Erste Gruppe anlegen{{else}}Weitere Gruppe (ODER){{end}}</summary>{{else}}<div class="sy-rule-group">{{end}}
+      <div class="sy-rule-gtitle">Gruppe {{$g.N}}</div>
+      {{range $ci, $c := $g.Conds}}
+      <div class="sy-rc">
+        {{if $ci}}<div class="sy-rc-and">UND{{if $c.Blank}} – weitere Bedingung (leer lassen, wenn nicht nötig){{end}}</div>{{end}}
+        <div class="form-group"><label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-col">Spalte</label>
+          <select id="sy-rc-{{$c.G}}-{{$c.C}}-col" name="rg{{$c.G}}_c{{$c.C}}_col" class="form-input" hx-get="/sync/{{$p.ID}}/rule-values?g={{$c.G}}&amp;c={{$c.C}}" hx-trigger="change" hx-target="#sy-rv-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML">
+            <option value="">– keine –</option>
+            {{range $rule.Columns}}<option value="{{.Value}}" {{if eq .Value $c.Column}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select></div>
+        <div class="form-group"><label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-op">Prüfung</label>
+          <select id="sy-rc-{{$c.G}}-{{$c.C}}-op" name="rg{{$c.G}}_c{{$c.C}}_op" class="form-input sy-rc-op">
+            {{range $rule.Ops}}<option value="{{.Value}}" {{if eq .Value $c.Op}}selected{{end}}>{{.Label}}</option>{{end}}
+          </select></div>
+        <div class="form-group sy-rc-vals"><span class="form-label">Werte</span>
+          {{template "sync-rule-values" $c.Chosen}}
+          <button class="btn btn-small" type="button" hx-get="/sync/{{$p.ID}}/rule-values?g={{$c.G}}&amp;c={{$c.C}}" hx-include="closest .sy-rc" hx-target="#sy-rv-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML"><i class="ti ti-list-search"></i> Werte aus der Quelle laden</button>
+          <label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-more" style="margin-top:6px">Weitere Werte (einer je Zeile)</label>
+          <textarea id="sy-rc-{{$c.G}}-{{$c.C}}-more" name="rg{{$c.G}}_c{{$c.C}}_more" class="form-input" rows="2" maxlength="4000" placeholder="z. B. Ölmangel"></textarea></div>
+      </div>
+      {{end}}
+    {{if $g.Blank}}</details>{{else}}</div>{{end}}
+  {{end}}
+  </div>
+  {{if $rule.Sentence}}<div class="sy-rule-sentence"><i class="ti ti-info-circle"></i> {{$rule.Sentence}}</div>{{end}}
+  <div class="sy-note">Ändert sich die Regel, behalten schon verknüpfte Vorgänge ihre Art; der Lauf nennt solche Zeilen als Hinweis. Der Probelauf zeigt je Zeile, welche Gruppe zutrifft.</div>
+</div>
+{{end}}
+
+{{/* Werte zum Ankreuzen einer Bedingung (auch Antwort von /sync/{id}/rule-values). */}}
+{{define "sync-rule-values"}}
+<div id="sy-rv-{{.G}}-{{.C}}">
+  {{if .Err}}<div class="sy-note" style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
+  {{if .Values}}<div class="sy-rv">{{range .Values}}<label><input type="checkbox" name="rg{{$.G}}_c{{$.C}}_v" value="{{.Value}}" {{if .On}}checked{{end}}> {{.Value}}</label>{{end}}</div>
+  {{else if not .Initial}}{{if not .Err}}<div class="sy-note">Keine Werte gefunden.</div>{{end}}{{end}}
+  {{if .Note}}<div class="sy-note">{{.Note}}</div>{{end}}
+</div>
+{{end}}
