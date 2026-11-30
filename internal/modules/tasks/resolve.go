@@ -223,8 +223,22 @@ var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu 
 // archiviert ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
 // gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben.
 func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen bool, resolution, rootCause string, noPartsNeeded bool) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := resolveFromTx(ctx, tx, id, from, onlyOpen, resolution, rootCause, noPartsNeeded); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// resolveFromTx: Abschluss-Update in der Transaktion des Aufrufers
+// (Service.resolveFrom bucht in derselben Transaktion die vorgemerkten Teile).
+func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen bool, resolution, rootCause string, noPartsNeeded bool) error {
 	guard := onlyOpen || from != ""
-	tag, err := r.db.Exec(ctx,
+	tag, err := tx.Exec(ctx,
 		`UPDATE tasks SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$3,
 		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), updated_at=NOW()
 		WHERE id=$4 AND (NOT $6::bool OR archived_at IS NULL) AND ($5::text = '' OR status::text = $5::text)`,
@@ -263,24 +277,16 @@ func (r *Repository) checkOpen(ctx context.Context, id, from string) error {
 	return nil
 }
 
-// claimPendingPart nimmt einen nicht reservierten Eintrag der Merkliste an sich
-// (löscht ihn). true nur für den Aufrufer, der ihn wirklich entfernt hat – nur der
-// bucht das Teil.
-func (r *Repository) claimPendingPart(ctx context.Context, id string) (bool, error) {
-	tag, err := r.db.Exec(ctx, `DELETE FROM task_pending_parts WHERE id=$1::uuid AND NOT reserved`, id)
+// claimPendingPart nimmt einen nicht reservierten Eintrag der Merkliste in der
+// Abschluss-Transaktion an sich (löscht ihn). true nur für den Aufrufer, der ihn
+// wirklich entfernt hat – nur der bucht das Teil. Ein paralleler Abschluss wartet auf
+// die gesperrte Zeile; scheitert die Buchung, bleibt der Eintrag mit dem Rollback da.
+func claimPendingPart(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
+	tag, err := tx.Exec(ctx, `DELETE FROM task_pending_parts WHERE id=$1::uuid AND NOT reserved`, id)
 	if err != nil {
 		return false, err
 	}
 	return tag.RowsAffected() == 1, nil
-}
-
-// restorePendingPart legt einen an sich genommenen Eintrag nach einer
-// gescheiterten Buchung wieder an (gleiche Kennung).
-func (r *Repository) restorePendingPart(ctx context.Context, p *PendingPart) error {
-	_, err := r.db.Exec(ctx, `INSERT INTO task_pending_parts (id, task_id, part_id, storage_node_id, qty, created_by, created_at)
-		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7) ON CONFLICT (id) DO NOTHING`,
-		p.ID, p.TaskID, p.PartID, p.StorageNodeID, p.Qty, p.CreatedBy, p.CreatedAt)
-	return err
 }
 
 func (r *Repository) GetLinkedFaultID(ctx context.Context, taskID string) (string, error) {
@@ -433,40 +439,54 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 	if !noPartsNeeded && len(pendingParts) == 0 {
 		return fmt.Errorf(`bitte verwendete ersatzteile erfassen oder "keine teile benötigt" bestätigen`)
 	}
-	// Jeder Eintrag wird vor dem Buchen aus der Merkliste genommen (claimPendingPart):
-	// nur wer ihn entfernt hat, bucht ihn – zwei gleichzeitige Abschlüsse (Board und
-	// Assistent, beide Server) buchen ein Teil so nie doppelt. Scheitert die Buchung,
-	// kommt der Eintrag zurück.
+	// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
+	// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 	if invService != nil {
-		// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
-		// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 		if err := invService.ConsumeReservations(ctx, "task", taskID); err != nil {
 			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
 		}
+	}
+	// Merkliste leeren, Teile buchen (Warenausgang) und die Aufgabe abschließen in EINER
+	// Transaktion: ganz oder gar nicht. Nur wer einen Eintrag entfernt hat, bucht ihn –
+	// zwei gleichzeitige Abschlüsse (Board und Assistent, beide Server) buchen ein Teil
+	// so nie doppelt; der zweite wartet, bis der erste fertig ist. Scheitert eine
+	// Buchung oder das Abschluss-Update, bleibt die Merkliste unverändert und der
+	// Vorgang offen.
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var booked []*inventory.StockMovement
+	if invService != nil {
 		for _, pp := range pendingParts {
 			if pp.Reserved {
 				continue
 			}
-			claimed, cerr := s.repo.claimPendingPart(ctx, pp.ID)
+			claimed, cerr := claimPendingPart(ctx, tx, pp.ID)
 			if cerr != nil {
 				return cerr
 			}
 			if !claimed {
 				continue // schon von einem anderen Abschluss gebucht
 			}
-			_, bookErr := invService.Book(ctx, &inventory.BookMovementInput{
+			m, bookErr := invService.BookInTx(ctx, tx, &inventory.BookMovementInput{
 				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty,
 				StorageNodeID: pp.StorageNodeID, Reference: "Aufgabe " + taskID, TaskID: taskID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
-				_ = s.repo.restorePendingPart(context.WithoutCancel(ctx), pp)
 				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
+			booked = append(booked, m)
 		}
 	}
-	if err := s.repo.resolveFrom(ctx, taskID, from, true, resolution, rootCause, noPartsNeeded); err != nil {
+	if err := resolveFromTx(ctx, tx, taskID, from, true, resolution, rootCause, noPartsNeeded); err != nil {
 		return err
 	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	inventory.PublishBooked(booked...)
 	if taskLinker != nil {
 		taskLinker.OnTaskStatusChanged(ctx, taskID, "resolved", userID)
 	}

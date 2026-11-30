@@ -27,6 +27,10 @@ im Kapitel „Versionen & Updates“ an.
 - Unter „Rollen & Rechte“ gibt es die neue Gruppe „Vorgänge“, ganz oben.
 
 ### Behoben
+- Schlägt beim Abschließen die Buchung eines vorgemerkten Ersatzteils fehl, bleibt der Vorgang offen, und kein Teil geht verloren oder wird nur teilweise gebucht.
+- Scheitert das Speichern im Fertigstellen-Assistenten, nimmt er die schon gebuchte Zeit zurück; erneutes Absenden bucht sie nur einmal, Mitwirkende werden erst danach benachrichtigt.
+- Eine anstehende Wartung lässt sich auch über den Assistenten nicht in eine offene Spalte verschieben.
+- Bricht beim Ziehen die Verbindung ab, lädt das Board den Stand vom Server neu, statt die Karte zurückzulegen.
 
 - Während des Speicherns schließen Esc und „Abbrechen“ den Abschluss-Assistenten nicht mehr – sonst würde nur halb gespeichert.
 - Wurde ein Vorgang gerade anderswo abgeschlossen (Board, anderer Server), schließen Abschluss-Assistent, Leitstand und Detailseite ihn nicht ein zweites Mal, sondern melden, dass er schon abgeschlossen bzw. inzwischen geändert ist – Lösung, Ursache und Historie bleiben unverändert.

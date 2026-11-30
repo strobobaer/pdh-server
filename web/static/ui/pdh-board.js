@@ -146,7 +146,10 @@
         return res.ok ? unclearResult() : { success: false, error: T('Nicht verschoben') + ' (HTTP ' + res.status + ')' };
       });
     }, function () {
-      return { success: false, error: T('Keine Verbindung – nicht verschoben.') };
+      // Keine Antwort (Verbindung abgebrochen): Die Anfrage kann den Server erreicht und
+      // gespeichert haben – bei mehreren Karten auch nur ein Teil. Karte nicht zurücklegen,
+      // sondern den Stand vom Server laden. Zurückgelegt wird nur bei einer Fehlerantwort.
+      return unclearResult();
     }).then(null, unclearResult);
   }
 

@@ -11,7 +11,8 @@ import (
 // Offener Ausgang beim Verschieben (Codex-Befund 6): Scheitert das Lesen der Antwort
 // oder das Auswerten, muss das Board trotzdem entsperrt werden und den Stand vom
 // Server neu laden – sonst bleibt es gesperrt und die Karte in der Zielspalte, obwohl
-// der Server vielleicht gespeichert hat.
+// der Server vielleicht gespeichert hat. Dasselbe gilt, wenn fetch ohne Antwort
+// abgelehnt wird (Verbindung abgebrochen): zurückgelegt wird nur bei einer Fehlerantwort.
 func TestPdhBoardUnclearResult(t *testing.T) {
 	js := uiFile(t, "pdh-board.js")
 	for _, want := range []string{"settle(post(", "reloadState", "location.reload()", "T('Ergebnis unklar – der Stand wird neu geladen.')"} {
@@ -39,8 +40,13 @@ async function probe(name, fetchImpl, handle){
   await probe('auswerten', ()=>Promise.resolve(res(true,200,Promise.resolve('{"success":true}'))), ()=>{ throw new Error('kaputt'); });
   // fetch wirft synchron → keine Verbindung, kein Neuladen
   await probe('sync', ()=>{ throw new Error('weg'); });
-  // fetch abgelehnt → keine Verbindung
+  // fetch abgelehnt (Verbindung abgebrochen, keine Antwort) → offen, neu laden:
+  // der Server kann gespeichert haben, die Karte darf nicht zurückgelegt werden
   await probe('netz', ()=>Promise.reject(new Error('offline')));
+  // dasselbe beim Verschieben mehrerer Karten
+  globalThis.fetch=()=>Promise.reject(new Error('offline'));
+  { let u=null, h=null; await settle(post('/work/x/move',{status:'open',ids:['1','2']}), j=>{ h=j; }, ()=>{}, m=>{ u=m||'(leer)'; });
+    out.push('mehrere:'+(u==='Ergebnis unklar – der Stand wird neu geladen.'?'neu':'-')+':'+(h?'handled':'-')); }
   // normaler Erfolg
   await probe('gut', ()=>Promise.resolve(res(true,200,Promise.resolve('{"success":true}'))));
   // Text bei 500 nicht lesbar → nicht verschoben (Server meldet Fehler)
@@ -56,7 +62,7 @@ async function probe(name, fetchImpl, handle){
 	if err != nil {
 		t.Fatalf("node: %v\n%s", err, out)
 	}
-	want := "lesen:1:neu:-,auswerten:1:neu:ok,sync:1:-:err,netz:1:-:err,gut:1:-:ok,fehler:1:-:err"
+	want := "lesen:1:neu:-,auswerten:1:neu:ok,sync:1:-:err,netz:1:neu:-,mehrere:neu:-,gut:1:-:ok,fehler:1:-:err"
 	if got := strings.TrimSpace(string(out)); got != want {
 		t.Errorf("Ergebnis\n got %q\nwant %q", got, want)
 	}
