@@ -106,5 +106,5 @@ ausgewählt werden können.**
   Beschriftungen fallen weg. Mit 0.82.84 tragen die Neu-Knöpfe eigene Symbole; offen: Gruppen
   sinnvoll zusammenfassen (z. B. Zeiterfassung und Mitteilungen als Dropdown), damit die
   Beschriftungen ab 1366 px stehen bleiben.
-- [ ] **Balkenbeschriftung „Fertig100 %“** in der Statusleiste ohne Abstand (seit 0.82.65 bekannt,
+- [x] **Balkenbeschriftung „Fertig100 %“** (0.82.84 behoben) in der Statusleiste ohne Abstand (seit 0.82.65 bekannt,
   im Bild der Prüfung vom 30.11.2026 weiter zu sehen).
