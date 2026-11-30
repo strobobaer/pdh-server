@@ -1,4 +1,4 @@
-# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.86)
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.89)
 
 Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
 Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` und der Code von `main`.
