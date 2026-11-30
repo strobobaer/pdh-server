@@ -54,6 +54,8 @@ type BaseData struct {
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
+	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
+	reqQuery      url.Values             // Abfrage der Adresse (z. B. gewählte Vorlage auf „Seitenaufbau“)
 	Title         string
 	Page          string
 	ContextTitle  string
@@ -615,7 +617,6 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/purchases/{id}/delivery", h.PurchaseDeliveryWeb)
 	r.Post("/purchases/{id}/invoice", h.PurchaseInvoiceWeb)
 	r.Post("/purchases/{id}/delete", h.PurchaseDeleteWeb)
-	r.Post("/inventory/book-web", h.InventoryBookWeb)
 	r.Get("/tasks", h.TasksPage)
 	r.Get("/tasks/{id}", h.TaskDetail)
 	r.Post("/tasks/{id}/time/start", h.TaskStartTime)
@@ -1111,6 +1112,7 @@ func (h *Handler) Routes() chi.Router {
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
+	r.Get("/admin/gestaltung/seitenaufbau", h.UILayoutPage)                 // Seitenvorlagen und ihre Seiten (ui_layout.go)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
@@ -1655,6 +1657,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if b.NewFrame && !u.IsSystemUser {
 		b.TimeRunning = h.timeRunningFor(r.Context(), u.ID)
 	}
+	b.reqPath, b.reqQuery = r.URL.Path, r.URL.Query()
 	if b.NewFrame {
 		b.Rail = buildAreasAssigned(&b, h.areaPrefs(r.Context(), areasUID), r.URL.Query().Get("bereich"),
 			h.navAssignment(r.Context()))
@@ -3392,44 +3395,6 @@ func (h *Handler) TicketStartTime(w http.ResponseWriter, r *http.Request) {
 }
 
 // ── Inventory Detail ──────────────────────────────────────────
-
-func (h *Handler) InventoryBookWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseForm()
-	typ := inventory.MovementType(r.FormValue("type"))
-	allowed := h.canBookParts(r)
-	if typ == inventory.MovementCorrect || typ == inventory.MovementInventory {
-		allowed = h.canCorrectParts(r) || h.canEditParts(r)
-	}
-	if !allowed {
-		w.Header().Set("Content-Type", "text/html")
-		w.WriteHeader(http.StatusForbidden)
-		fmt.Fprint(w, `<div style="color:var(--red)">Keine Berechtigung zum Buchen</div>`)
-		return
-	}
-	defer h.kanbanSync(context.WithoutCancel(r.Context()), r.FormValue("part_id"))
-	u := getUser(r)
-	qty, _ := strconv.ParseFloat(r.FormValue("qty"), 64)
-	in := &inventory.BookMovementInput{
-		PartID:        r.FormValue("part_id"),
-		Type:          inventory.MovementType(r.FormValue("type")),
-		Qty:           qty,
-		StorageNodeID: r.FormValue("storage_node_id"),
-		Reference:     r.FormValue("reference"),
-		Notes:         r.FormValue("notes"),
-	}
-	mv, err := h.inv.Book(r.Context(), in, u.ID)
-	err = triggerError(err)
-	w.Header().Set("Content-Type", "text/html")
-	if err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(err.Error()))
-		return
-	}
-	typeLabel := map[inventory.MovementType]string{"in": "Zugang", "out": "Abgang", "correction": "Korrektur", "inventory": "Inventur"}
-	fmt.Fprintf(w, `<div style="display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px">
-		<div style="font-weight:500;flex:1">%s · Bestand: %.2f</div>
-		<div style="font-weight:600;color:var(--green)">%.2f</div></div>`,
-		typeLabel[mv.Type], mv.QtyAfter, mv.Qty)
-}
 
 // Infrastruktur-Seiten: infra_web.go
 

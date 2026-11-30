@@ -27,38 +27,196 @@ const (
 	tplTabelle pageTemplate = "tabelle"
 )
 
-var pageTemplateLabels = map[pageTemplate]string{
-	tplCockpit: "Cockpit", tplListe: "Liste", tplDetail: "Detail", tplEinst: "Einstellungen",
-	tplPlanung: "Planung", tplBaum: "Baum", tplDienst: "Dienst", tplAktion: "Aktion",
-	tplDruck: "Druck", tplTabelle: "Tabelle/Zuordnung",
+// pageTplDef: eine Seitenvorlage – Name, Zweck, Symbol und die Tasten, die ihr Menüband
+// trägt (je nach Recht). Diese Liste ist die Tabelle 12.1 des Oberflächen-Entwurfs;
+// sie steht nur noch hier (Seite Verwaltung → Seitenaufbau).
+type pageTplDef struct {
+	Key     pageTemplate
+	Label   string
+	Purpose string
+	Icon    string
+	Buttons []string
+}
+
+var pageTemplateDefs = []pageTplDef{
+	{tplCockpit, "Cockpit", "Kacheln und Widgets im Raster: Dashboard, Leitstand, Schnellübersicht, Statistik.", "ti-layout-dashboard",
+		[]string{"Bearbeiten", "Speichern", "Als Standard für alle setzen", "Widget hinzufügen"}},
+	{tplListe, "Liste", "Listen mit Filter, Gruppen nach Infrastruktur und Detail daneben: Vorgänge, Ersatzteile, IT-Assets, Benutzer.", "ti-list",
+		[]string{"Neu", "Öffnen", "Zuweisen", "Exportieren", "Drucken", "Spalten"}},
+	{tplDetail, "Detail", "Ein Vorgang oder Datensatz: Kopf mit den wichtigsten Angaben, Reiter darunter.", "ti-file-description",
+		[]string{"Speichern", "Zuweisen", "Warten", "Fertigstellen", "Drucken"}},
+	{tplEinst, "Einstellungen", "Optionen in Abschnitten: Core- und Server-Einstellungen, Regeln, eigene Vorgaben.", "ti-settings",
+		[]string{"Speichern", "Zurücksetzen", "Testen"}},
+	{tplPlanung, "Planung", "Kalender, Planer, Zeitstrahl, Jahresplan und Schichtplan.", "ti-calendar",
+		[]string{"Heute", "Tag/Woche/Monat", "Neu", "Besetzen"}},
+	{tplBaum, "Baum", "Baum links, Detail rechts: Infrastruktur, Lagerorte, Organigramm.", "ti-hierarchy-2",
+		[]string{"Neu", "Unterknoten", "Verschieben"}},
+	{tplDienst, "Dienst", "Ein Zusatzdienst im mittleren Feld, angemeldet mit dem PDH-Konto.", "ti-apps",
+		[]string{"Neu laden", "In neuem Fenster öffnen"}},
+	{tplAktion, "Aktion", "Eine Tätigkeit ausführen: große Flächen, wenige Felder, auch am Terminal – Material buchen, Rüstzeit, Neu anlegen.", "ti-hand-click",
+		[]string{"Buchen", "Abbrechen", "Nachtragen"}},
+	{tplDruck, "Druck", "Drucken mit Vorschau: Etiketten, Kanban-Karten, Berichte.", "ti-printer",
+		[]string{"Drucken", "Drucker wählen", "Format", "PDF"}},
+	{tplTabelle, "Tabelle/Zuordnung", "Tabellen- und Zuordnungsvorschau bearbeiten: Import, Export, Abgleich.", "ti-table",
+		[]string{"Vorschau", "Spalte zuordnen", "Prüfen", "Übernehmen"}},
+}
+
+// pageTemplateDef: Beschreibung einer Vorlage (ok = bekannt).
+func pageTemplateDef(t pageTemplate) (pageTplDef, bool) {
+	for _, d := range pageTemplateDefs {
+		if d.Key == t {
+			return d, true
+		}
+	}
+	return pageTplDef{}, false
 }
 
 // pageTemplateLabel: Name der Vorlage für Anwender.
-func pageTemplateLabel(t pageTemplate) string { return pageTemplateLabels[t] }
+func pageTemplateLabel(t pageTemplate) string {
+	d, _ := pageTemplateDef(t)
+	return d.Label
+}
 
-// pageTemplateOf: Vorlage je Menüeintrag (Schlüssel aus navAreaDefs). Was nicht
-// besonders genannt ist, ist eine Liste.
-var pageTemplateOf = func() map[string]pageTemplate {
-	special := map[string]pageTemplate{
-		"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "statistics": tplCockpit,
-		"infrastructure": tplBaum, "storage": tplBaum, "orgchart": tplBaum,
-		"shifts": tplPlanung, "calendar": tplPlanung,
-		"import": tplTabelle, "export": tplTabelle, "sync": tplTabelle,
-		"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "backup": tplEinst, "roles": tplEinst,
-		"nextcloud": tplDienst,
+// pageTemplateOf: Vorlage je Menüeintrag (Schlüssel aus navDefs) – jeder Eintrag steht
+// ausdrücklich hier, ohne stillen Rückfall (TestEveryPageExactlyOneTemplate).
+var pageTemplateOf = map[string]pageTemplate{
+	// Cockpit
+	"dashboard": tplCockpit, "leitstand": tplCockpit, "plantwatch": tplCockpit, "statistics": tplCockpit,
+	// Liste
+	"assignments": tplListe, "chat": tplListe, "tickets": tplListe, "faults": tplListe, "maintenance": tplListe,
+	"tasks": tplListe, "projects": tplListe, "kvp": tplListe, "setup": tplListe, "downtime": tplListe, "time": tplListe,
+	"attendance": tplListe, "inventory": tplListe, "it": tplListe, "vpn": tplListe, "directory": tplListe,
+	"procurement": tplListe, "purchases": tplListe, "m365": tplListe, "users": tplListe, "trainings": tplListe,
+	"orgunits": tplListe, "leitstaende": tplListe, "costcenters": tplListe, "icons": tplListe, "categories": tplListe,
+	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
+	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe,
+	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
+	"mcp": tplListe, "ui-layout": tplListe,
+	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
+	"help": tplDetail,
+	// Einstellungen
+	"core": tplEinst, "serverconfig": tplEinst, "network": tplEinst, "backup": tplEinst, "roles": tplEinst,
+	"cleanup": tplEinst, "ui-catalog": tplEinst,
+	// Planung
+	"shifts": tplPlanung, "calendar": tplPlanung,
+	// Baum
+	"infrastructure": tplBaum, "storage": tplBaum, "orgchart": tplBaum,
+	// Dienst
+	"nextcloud": tplDienst,
+	// Aktion
+	"assign": tplAktion,
+	// Tabelle/Zuordnung
+	"import": tplTabelle, "export": tplTabelle, "sync": tplTabelle,
+}
+
+// pageUse: eine Seite ohne eigenen Menüeintrag – Detail-, Aktions- und Druckseiten und
+// Seiten, die man über andere Seiten erreicht. Parent ist der Menüeintrag, zu dessen
+// Bereich sie gehört ("" = ohne Bereich, z. B. Benutzermenü).
+type pageUse struct {
+	Key, Label, Page, Href, Parent string
+	Tpl                            pageTemplate
+}
+
+var pageExtraUses = []pageUse{
+	// Detail
+	{"fault-detail", "Störung", "faults", "/faults/{id}", "faults", tplDetail},
+	{"ticket-detail", "Ticket", "tickets", "/tickets/{id}", "tickets", tplDetail},
+	{"task-detail", "Aufgabe", "tasks", "/tasks/{id}", "tasks", tplDetail},
+	{"project-detail", "Projekt", "projects", "/projects/{id}", "projects", tplDetail},
+	{"kvp-detail", "KVP-Vorschlag", "kvp", "/kvp/{id}", "kvp", tplDetail},
+	{"setup-detail", "Rüstvorgang", "setup", "/setup/{id}", "setup", tplDetail},
+	{"infra-detail", "Anlage", "infrastructure", "/infrastructure/{id}", "infrastructure", tplDetail},
+	{"asset-info", "Anlagen-Info (QR)", "asset-info", "/a/{id}", "infrastructure", tplDetail},
+	{"it-detail", "IT-Asset", "it", "/it/{id}", "it", tplDetail},
+	{"part-detail", "Ersatzteil", "inventory", "/inventory/{id}", "inventory", tplDetail},
+	{"purchase-detail", "Bestellvorgang", "purchase", "/purchases/{id}", "purchases", tplDetail},
+	{"user-detail", "Benutzer", "users", "/users/{id}", "users", tplDetail},
+	{"ms-doc", "Dokument", "ms-doc", "/ms/{id}", "ms", tplDetail},
+	{"maintenance-plan-new", "Wartungsplan anlegen", "maintenance", "/maintenance/plans/new", "maintenance", tplDetail},
+	{"maintenance-plan", "Wartungsplan", "maintenance", "/maintenance/plans/{id}", "maintenance", tplDetail},
+	{"app-request", "Anfrage eines App-Geräts", "app_request", "/app/requests/{id}", "appdevices", tplDetail},
+	{"maintenance-detail", "Wartungsauftrag", "maintenance", "/maintenance/tasks/{id}", "maintenance", tplDetail},
+	{"storage-detail", "Lagerort", "storage", "/storage/{id}", "storage", tplDetail},
+	{"partner-detail", "Hersteller oder Lieferant", "directory", "/directory/{id}", "directory", tplDetail},
+	{"scan-detail", "Gescannter Lieferschein", "inventory-scan", "/inventory/scan/{id}", "inventory", tplAktion},
+	// Aktion
+	{"part-booking", "Material buchen (QR)", "inventory", "/inventory/{id}/booking", "inventory", tplAktion},
+	{"inventory-scan", "Lieferschein scannen", "inventory-scan", "/inventory/scan", "inventory", tplAktion},
+	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
+	// Druck
+	{"part-labels", "Etiketten Ersatzteile", "inventory", "/inventory/labels", "inventory", tplDruck},
+	{"labels-designer", "Etiketten-Designer", "labels-designer", "/inventory/labels/designer", "inventory", tplDruck},
+	{"asset-labels", "Etiketten Anlagen", "infrastructure", "/a/labels", "infrastructure", tplDruck},
+	{"kanban-print", "Kanban-Karte", "procurement", "/procurement/kanban/{id}/print", "procurement", tplDruck},
+	{"kvp-print", "KVP-Vorschlag drucken", "kvp", "/kvp/{id}/print", "kvp", tplDruck},
+	{"setup-report", "Rüstzeiten-Auswertung", "setup-report", "/setup/report", "setup", tplCockpit},
+	{"purchase-report", "Bestellvorschlag", "directory", "/directory/purchase-report", "directory", tplListe},
+	// Weitere Seiten
+	{"account", "Mein Konto", "account", "/account", "", tplEinst},
+	{"app-install", "App installieren", "app_install", "/app/install", "", tplAktion},
+	{"quickstart", "Schnellstart anpassen", "quickstart", "/quickstart", "", tplEinst},
+	{"pki", "Zertifikate (PKI)", "pki", "/core/settings/pki", "core", tplEinst},
+	{"server-logs", "Server-Protokoll", "server-logs", "/admin/server-config/logs", "serverconfig", tplListe},
+	{"checklists", "Checklisten", "checklists", "/checklists", "maintenance", tplListe},
+	{"it-categories", "IT-Kategorien", "it-categories", "/it/categories", "it", tplListe},
+	{"it-net", "Netz-Abgleich", "it-net", "/it/net", "it", tplListe},
+	{"hmi", "HMI-Ansicht", "hmi", "/infrastructure/{id}/hmi/{hmiID}", "infrastructure", tplDienst},
+	{"service", "Dienst im Rahmen", "service", "/dienste/{id}", "services", tplDienst},
+}
+
+// useMatches: passt die aufgerufene Adresse auf das Muster einer weiteren Seite
+// ({id} und andere Platzhalter stehen für genau einen Pfadabschnitt)?
+func useMatches(pattern, path string) bool {
+	ps, xs := strings.Split(strings.Trim(pattern, "/"), "/"), strings.Split(strings.Trim(path, "/"), "/")
+	if len(ps) != len(xs) {
+		return false
 	}
-	m := map[string]pageTemplate{}
-	for _, a := range navAreaDefs {
-		for _, k := range a.Items {
-			if t, ok := special[k]; ok {
-				m[k] = t
-			} else {
-				m[k] = tplListe
+	for i, p := range ps {
+		if strings.HasPrefix(p, "{") && strings.HasSuffix(p, "}") {
+			if xs[i] == "" {
+				return false
+			}
+			continue
+		}
+		if p != xs[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// templateForRequest: Vorlage der aufgerufenen Seite. Detail-, Aktions- und Druckseiten
+// teilen oft die Kennung ihrer Liste (z. B. „inventory“) – deshalb zählt zuerst die
+// Adresse: feste Adressen vor Mustern, dann der Menüeintrag, dann die Kennung.
+func templateForRequest(path, page string) (pageTemplate, bool) {
+	if path != "" {
+		for _, fixed := range []bool{true, false} {
+			for _, u := range pageExtraUses {
+				if strings.Contains(u.Href, "{") == fixed {
+					continue
+				}
+				if useMatches(u.Href, path) {
+					return u.Tpl, true
+				}
 			}
 		}
 	}
-	return m
-}()
+	return templateForPage(page)
+}
+
+// templateForPage: Vorlage einer Seite nach ihrer BaseData.Page-Kennung – der Menüeintrag
+// geht vor, sonst die erste weitere Seite mit dieser Kennung.
+func templateForPage(page string) (pageTemplate, bool) {
+	if t, ok := pageTemplateOf[navKeyForPage(page)]; ok {
+		return t, true
+	}
+	for _, u := range pageExtraUses {
+		if u.Page == page {
+			return u.Tpl, true
+		}
+	}
+	return "", false
+}
 
 // keyUIMeta: wer eine Vorgabe der Firma zuletzt angepasst hat und wann, je Seite.
 const keyUIMeta = "defaults.ui_meta"
@@ -125,10 +283,13 @@ func (h *Handler) templateTipFor(ctx context.Context, b *BaseData) string {
 	if b.navCan == nil || !b.navCan(permUIDefaults) {
 		return ""
 	}
-	k := navKeyForPage(b.Page)
-	t, ok := pageTemplateOf[k]
+	t, ok := templateForRequest(b.reqPath, b.Page)
 	if !ok {
 		return ""
+	}
+	k := navKeyForPage(b.Page)
+	if k == "" {
+		k = b.Page
 	}
 	m, has := h.uiMetaFor(ctx, k)
 	return templateTip(t, m, has)

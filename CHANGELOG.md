@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.95] – 2026-11-30
+
+### Neu
+
+- Neue Seite „Seitenaufbau“ unter Verwaltung (auch Ansicht → Oberfläche im Menüband): Sie zeigt die zehn Seitenvorlagen mit Zweck und Tasten und alle Seiten, die sie nutzen, samt Bereich.
+
+### Geändert
+
+- Jede Seite gehört jetzt ausdrücklich zu genau einer Seitenvorlage, auch Detail-, Druck- und Aktionsseiten; der Hinweis über dem Seitentitel nennt sie auch dort.
+
+### Sicherheit
+
+- Der alte, ungenutzte Buchungsweg für Ersatzteile ist entfernt – er prüfte die Abteilung nicht.
+
 ## [0.82.94] – 2026-11-30
 
 ### Neu

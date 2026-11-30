@@ -2573,7 +2573,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog pki core-settings services service services-admin mcp">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <ul>
     <li><b>Rollen &amp; Rechte</b> – was welche Rolle darf; Ausnahmen je Person unter Einzelrechte im Benutzerstamm (siehe unten).</li>
@@ -2733,6 +2733,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Reihenfolge der Bereiche für alle:</b> in der neuen Oberfläche die Bereiche so ordnen, wie sie alle sehen sollen, dann Menüband → <b>Anpassen</b> → <b>Als Firmenvorgabe speichern</b>. Es geht nur die Reihenfolge an alle, deine Favoriten bleiben deine. Wer selbst geordnet hat, behält seine Reihenfolge.</li>
     </ol>
     Beides braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.</div>
+  <h3 id="ui-layout"><i class="ti ti-layout"></i> Seitenaufbau</h3>
+  <p>Jede Seite des PDH ist nach einer von zehn <b>Seitenvorlagen</b> gebaut: Cockpit, Liste, Detail, Einstellungen, Planung, Baum, Dienst, Aktion, Druck und Tabelle/Zuordnung. Die Vorlage legt fest, wie das mittlere Feld aussieht und welche Tasten das Menüband trägt – so findest du auf allen Seiten derselben Art alles an derselben Stelle. Die Seite <b>Verwaltung → Seitenaufbau</b> zeigt alle Vorlagen und welche Seiten sie nutzen. Sie ändert nichts.</p>
+  <div class="hb-howto"><b><i class="ti ti-layout"></i> So siehst du, welche Seiten eine Vorlage nutzen</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → Seitenaufbau</b> öffnen – in der neuen Oberfläche auch im Menüband <b>Ansicht → Oberfläche → Seitenaufbau</b> (Recht „Oberfläche: Vorgaben für Firma und Rollen“).</li>
+      <li>Links eine Vorlage wählen. Rechts stehen ihr Zweck, die Tasten im Menüband und alle Seiten mit Bereich und Adresse. Seiten mit einer festen Adresse öffnest du mit einem Klick.</li>
+      <li>In der neuen Oberfläche schaltest du im Band <b>Seitenaufbau</b> zwischen <b>Detail daneben</b> und <b>Nur Liste</b> um.</li>
+    </ol>
+    Der Bereich richtet sich nach <b>Menü zuordnen</b> auf der Seite <b>Gestaltung</b>. In der neuen Oberfläche zeigt der Seitentitel die Vorlage beim Darüberfahren mit der Maus (am Touchgerät nicht).</div>
   <h3 id="hb-mcp"><i class="ti ti-plug-connected"></i> KI-Zugang (MCP)</h3>
   <p>Über den KI-Zugang fragen Claude Desktop, Claude Code oder andere KI-Werkzeuge das PDH ab. Sie sehen genau das, was du im PDH sehen darfst (Rechte und Abteilung). Die Fragen und Antworten verarbeitet das KI-Werkzeug bei seinem Anbieter – nur Daten freigeben, die dorthin dürfen. Einstellungen der Verbindungen wie Rechner, Benutzernamen, Pfade und Abfragetexte gehen mit an den Anbieter, Kennwörter nie.</p>
   <div class="hb-howto"><b><i class="ti ti-plug-connected"></i> So fragst du das PDH aus Claude oder einem anderen KI-Werkzeug ab (KI-Zugang, MCP)</b>
