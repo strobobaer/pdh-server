@@ -1293,5 +1293,22 @@
   "ganz nach oben": "на највисоко ниво",
   "Bisher": "Досега",
   "Ziel suchen …": "Барај цел …",
-  "Nicht verschoben": "Не е преместено"
+  "Nicht verschoben": "Не е преместено",
+ "Auf Vorgabe des PDH zurücksetzen": "Врати на стандардот на PDH",
+ "Bearbeiten:": "Уреди:",
+ "Bereich": "Област",
+ "Gilt: deine eigene Auswahl für diesen Bereich.": "Важи: твојот сопствен избор за оваа област.",
+ "Gilt: die Vorgabe der Firma für diesen Bereich.": "Важи: стандардот на фирмата за оваа област.",
+ "Gilt: die Vorgabe des PDH für diesen Bereich.": "Важи: стандардот на PDH за оваа област.",
+ "Höchstens acht Funktionen. Die Nummer legt die Reihenfolge fest (1 = links). Du siehst nur, wofür du das Recht hast.": "Најмногу осум функции. Бројот го одредува редоследот (1 = лево). Гледаш само она за што имаш право.",
+ "Im Menüband steht im Band Start jedes Bereichs die Gruppe Schnellstart. Hier wählst du für jeden Bereich eigens, welche Funktionen dort stehen und in welcher Reihenfolge.": "Во лентата, појасот Старт на секоја област ја има групата Брз старт. Тука за секоја област избираш кои функции стојат таму и по кој редослед.",
+ "Meine Auswahl": "Мој избор",
+ "Nichts ankreuzen und speichern lässt die Gruppe in diesem Bereich leer.": "Зачувување без ништо штиклирано ја остава групата празна во оваа област.",
+ "Platz": "Место",
+ "Schnellstart": "Брз старт",
+ "Schnellstart anpassen": "Прилагоди брз старт",
+ "Schnellstart dieses Bereichs auswählen": "Избери брз старт за оваа област",
+ "Seite dieses Bereichs": "Страница од оваа област",
+ "Vorgabe der Firma": "Стандард на фирмата",
+ "Weitere Seite": "Друга страница"
 }
