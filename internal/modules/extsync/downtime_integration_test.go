@@ -125,6 +125,19 @@ func TestInboundFaultDowntime(t *testing.T) {
 		t.Errorf("Vermerk laufender Stillstand: %d", n)
 	}
 
+	// Nachholen: Der Terminal-Stillstand an B endet, die Zeile ändert sich im
+	// Fremdsystem – jetzt wird der Stillstand der Störmeldung erfasst.
+	_, err = pool.Exec(ctx, `UPDATE downtimes SET ended_at = now() + interval '1 second' WHERE infrastructure_id = $1::uuid AND fault_id IS NULL`, infra2)
+	must(t, err)
+	f.ff.set(4, "Titel", "Zweiter laufend neu "+f.tag)
+	r = f.run(RunOptions{})
+	if r.Failed != 0 {
+		t.Fatalf("Lauf Nachholen: %+v", r)
+	}
+	if d, ok := read(k(4)); !ok || d.infra != infra2 || !d.start.Equal(begin) {
+		t.Errorf("Stillstand nicht nachgeholt: %v %+v", ok, d)
+	}
+
 	// Am Terminal beendet, Fremdsystem kennt kein Ende: der nächste Lauf öffnet
 	// den Stillstand nicht wieder.
 	put(6, "Am Terminal beendet", int64(7), begin.Add(2*time.Hour), nil)
@@ -142,6 +155,29 @@ func TestInboundFaultDowntime(t *testing.T) {
 	}
 	if d, _ := read(k(6)); d.end == nil || !d.end.Equal(begin.Add(150*time.Minute)) {
 		t.Errorf("am Terminal gesetztes Ende verloren: %+v", d)
+	}
+	// Beginn hinter das vorhandene Ende verschoben, ohne neues Ende: bleibt beendet.
+	f.ff.set(6, "Beginn", begin.Add(10*time.Hour))
+	r = f.run(RunOptions{})
+	if r.Failed != 0 {
+		t.Fatalf("Lauf Beginn hinter Ende: %+v", r)
+	}
+	if d, _ := read(k(6)); d.end == nil || !d.start.Before(*d.end) {
+		t.Errorf("Stillstand wieder geöffnet oder ungültig: %+v", d)
+	}
+	// Archiviert: wird nicht mehr geändert und nicht neu angelegt.
+	_, err = pool.Exec(ctx, `UPDATE downtimes SET archived_at = now() WHERE fault_id = $1`, id6)
+	must(t, err)
+	f.ff.set(6, "Ende", begin.Add(11*time.Hour))
+	r = f.run(RunOptions{})
+	if r.Failed != 0 {
+		t.Fatalf("Lauf archiviert: %+v", r)
+	}
+	var n int
+	var end time.Time
+	must(t, pool.QueryRow(ctx, `SELECT count(*), max(ended_at) FROM downtimes WHERE fault_id = $1`, id6).Scan(&n, &end))
+	if n != 1 || !end.Equal(begin.Add(150*time.Minute)) {
+		t.Errorf("archivierter Stillstand geändert: %d Einträge, Ende %v", n, end)
 	}
 
 	// Ende vor dem Beginn: Ende wird nicht übernommen (Vermerk), Beginn bleibt.

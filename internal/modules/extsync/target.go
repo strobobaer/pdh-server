@@ -276,9 +276,14 @@ func (t *recordTarget) selectSQL(lock bool) string {
 	reason := `''::text, NULL::timestamptz, NULL::timestamptz`
 	if t.refType == RefFault {
 		// Stillstand Beginn/Ende aus der Stillstandserfassung (0.82.81, Migration 235).
+		// Gibt es einen (nicht archivierten) Stillstand zur Störmeldung, gelten
+		// seine Zeiten (auch ein am Terminal gesetztes Ende); sonst die gewünschten
+		// aus dem Fremdsystem, die noch nicht erfasst werden konnten.
 		reason = `COALESCE(downtime_reason_id::text, ''),
-			(SELECT d.started_at FROM downtimes d WHERE d.fault_id = faults.id),
-			(SELECT d.ended_at FROM downtimes d WHERE d.fault_id = faults.id)`
+			COALESCE((SELECT d.started_at FROM downtimes d WHERE d.fault_id = faults.id AND d.archived_at IS NULL), sync_downtime_start),
+			CASE WHEN EXISTS (SELECT 1 FROM downtimes d WHERE d.fault_id = faults.id AND d.archived_at IS NULL)
+				THEN (SELECT d.ended_at FROM downtimes d WHERE d.fault_id = faults.id AND d.archived_at IS NULL)
+				ELSE sync_downtime_end END`
 	}
 	// Die Kategorie hängt in record_categories (Modul = refType), nicht als Spalte.
 	q := `SELECT title, COALESCE(description, ''), ` + t.levelField + `::text, status::text, due_date,
@@ -441,15 +446,18 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 					return applyResult{}, fmt.Errorf("Wert ‚%s‘ für Feld ‚%s‘ ist kein gültiger Zeitpunkt", nv, downtimeFieldLabel(k))
 				}
 			}
-			// Kein Feld der Störmeldung: steht in downtimes (syncDowntimeTx).
-			if history {
-				if err := t.note(ctx, tx, id, actionSync, k, ov, nv, noteFor(notes, k), user); err != nil {
-					return applyResult{}, err
-				}
+			// Der gewünschte Zeitpunkt steht an der Störmeldung (Migration 235);
+			// der Eintrag in downtimes folgt in syncDowntimeTx. So bleibt er
+			// erhalten, auch wenn der Stillstand gerade nicht erfasst werden kann,
+			// und wird beim nächsten Abgleich der Zeile nachgeholt.
+			set = "sync_" + k + " = $2"
+			if nv == "" {
+				arg = nil
+			} else {
+				tm, _ := parseTime(nv)
+				arg = tm
 			}
-			cur[k] = nv
 			downtime = true
-			continue
 		case "category_id":
 			// Kategorie hängt in record_categories: ersetzen statt Spalte setzen.
 			if err := t.setCategoryTx(ctx, tx, id, nv, user); err != nil {
@@ -487,7 +495,9 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 		}
 		cur[k] = nv
 	}
-	if downtime && t.refType == RefFault {
+	// Bei jedem Abgleich einer Störmeldung mit Stillstand: nachführen bzw. einen
+	// bisher nicht erfassten Stillstand nachholen.
+	if t.refType == RefFault && (downtime || cur["downtime_start"] != "") {
 		if err := t.syncDowntimeTx(ctx, tx, id, cur, user); err != nil {
 			return applyResult{}, err
 		}
@@ -507,18 +517,38 @@ const (
 	noteDowntimeNoAsset = "Stillstand nicht erfasst: der Störmeldung ist keine Anlage zugeordnet"
 	noteDowntimeRunning = "Stillstand nicht erfasst: an der Anlage läuft bereits ein Stillstand"
 	noteDowntimeEnd     = "Stillstand-Ende liegt nicht nach dem Beginn und wurde nicht übernommen"
+	noteDowntimeFailed  = "Stillstand nicht erfasst: "
 )
 
 // syncDowntimeTx führt den Stillstand der Störmeldung in der Stillstandserfassung
 // (downtimes, je Störmeldung eine Zeile über fault_id) nach dem Stand cur:
-// Anlage, Grund (mit Namen aus dem Katalog), Beginn und Ende. Ohne Beginn
-// geschieht nichts – eine vorhandene Zeile bleibt (das PDH löscht keine
-// erfassten Stillstände). Ohne Anlage oder wenn an der Anlage schon ein
-// Stillstand läuft, steht ein Vermerk am Verlauf; die Störmeldung selbst wird
-// trotzdem abgeglichen (Sicherungspunkt).
+// Anlage, Grund (mit Namen aus dem Katalog), Beginn und Ende.
+//
+//   - Ohne Beginn geschieht nichts; eine vorhandene Zeile bleibt (das PDH
+//     löscht keine erfassten Stillstände). Ohne Anlage ebenso, mit Vermerk.
+//   - Ein archivierter Stillstand der Störmeldung wird weder geändert noch neu
+//     angelegt (archiviert hat ihn jemand bewusst).
+//   - Ein gesetztes Ende (z. B. am Terminal beendet) wird nie geleert, und ein
+//     Beginn hinter einem vorhandenen Ende ohne neues Ende verschiebt den Beginn
+//     nicht – sonst öffnete der Lauf den Stillstand wieder.
+//   - Scheitert das Schreiben (laufender Stillstand an der Anlage, Prüfregel,
+//     Verweis), nimmt ein Sicherungspunkt nur diesen Schritt zurück; der Verlauf
+//     nennt den Grund, die Störmeldung selbst wird abgeglichen. Beim nächsten
+//     Abgleich der Zeile wird der Stillstand nachgeholt.
 func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, user string) error {
 	start, ok := parseTime(cur["downtime_start"])
 	if !ok {
+		return nil
+	}
+	// PostgreSQL speichert Mikrosekunden: vorher kürzen, damit „Ende nach
+	// Beginn“ hier und in der Prüfregel dasselbe heißt.
+	start = start.Truncate(time.Microsecond)
+	var archived bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NOT NULL)`,
+		id).Scan(&archived); err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	if archived {
 		return nil
 	}
 	infra := strings.TrimSpace(cur["infrastructure_id"])
@@ -527,7 +557,7 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 	}
 	var end any
 	if e, ok := parseTime(cur["downtime_end"]); ok {
-		if e.After(start) {
+		if e = e.Truncate(time.Microsecond); e.After(start) {
 			end = e
 		} else if err := t.note(ctx, tx, id, actionSync, "downtime_end", "", cur["downtime_end"], noteDowntimeEnd, user); err != nil {
 			return err
@@ -538,14 +568,12 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 		return fmt.Errorf("abgleich: stillstand: %w", err)
 	}
 	// Grund mit Namen aus dem Katalog (reason_name bleibt lesbar, auch wenn der
-	// Grund später gelöscht wird). Ein schon gesetztes Ende (z. B. am Terminal
-	// beendet) wird nie wieder geleert – sonst öffnete der nächste Lauf den
-	// Stillstand erneut, solange das Fremdsystem kein Ende kennt.
+	// Grund später gelöscht wird).
 	const upd = `UPDATE downtimes SET infrastructure_id = $2::uuid, reason_id = NULLIF($3, '')::uuid,
 			reason_name = COALESCE((SELECT left(name, 80) FROM downtime_reasons WHERE id = NULLIF($3, '')::uuid), ''),
-			started_at = $4, ended_at = CASE WHEN $5::timestamptz IS NOT NULL THEN $5::timestamptz
-				WHEN ended_at > $4 THEN ended_at END
-		WHERE fault_id = $1::uuid`
+			started_at = CASE WHEN $5::timestamptz IS NULL AND ended_at IS NOT NULL AND ended_at <= $4 THEN started_at ELSE $4 END,
+			ended_at = COALESCE($5::timestamptz, ended_at)
+		WHERE fault_id = $1::uuid AND archived_at IS NULL`
 	tag, err := tx.Exec(ctx, upd, id, infra, reason, start, end)
 	if err == nil && tag.RowsAffected() == 0 {
 		_, err = tx.Exec(ctx, `INSERT INTO downtimes (infrastructure_id, reason_id, reason_name, started_at, ended_at,
@@ -555,11 +583,19 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 				$4, $5, 'sync', NULLIF($6, '')::uuid, $1::uuid)`, id, infra, reason, start, end, user)
 	}
 	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "23505" && pe.ConstraintName == "uq_downtimes_running" {
+	if errors.As(err, &pe) {
+		// Nur dieser Schritt wird zurückgenommen; der Sicherungspunkt wird danach freigegeben.
 		if _, rerr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT pdh_downtime`); rerr != nil {
 			return fmt.Errorf("abgleich: stillstand: %w", rerr)
 		}
-		return t.note(ctx, tx, id, actionSync, "downtime_start", "", cur["downtime_start"], noteDowntimeRunning, user)
+		if _, rerr := tx.Exec(ctx, `RELEASE SAVEPOINT pdh_downtime`); rerr != nil {
+			return fmt.Errorf("abgleich: stillstand: %w", rerr)
+		}
+		msg := noteDowntimeFailed + pe.Message
+		if pe.Code == "23505" && pe.ConstraintName == "uq_downtimes_running" {
+			msg = noteDowntimeRunning
+		}
+		return t.note(ctx, tx, id, actionSync, "downtime_start", "", cur["downtime_start"], msg, user)
 	}
 	if err != nil {
 		return fmt.Errorf("abgleich: stillstand: %w", err)
