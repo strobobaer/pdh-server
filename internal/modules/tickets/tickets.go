@@ -759,3 +759,24 @@ func (h *Handler) AddComment(w http.ResponseWriter, r *http.Request) {
 	}
 	response.JSON(w, http.StatusCreated, comment)
 }
+
+// UpdateStatusFrom wechselt zwischen offenen Status nur, wenn der Status noch
+// „from“ ist und das Ticket nicht archiviert (Board per Ziehen, Wettlaufschutz).
+// changed = false: inzwischen geändert, nichts geschrieben. Danach Verlauf und
+// Abgleich verknüpfter Vorgänge wie UpdateStatus. Abschließen nur über Resolve.
+func (s *Service) UpdateStatusFrom(ctx context.Context, id, from string, status Status, userID string) (bool, error) {
+	if status == StatusResolved || status == StatusClosed {
+		return false, fmt.Errorf(`bitte das Ticket über "Ticket lösen" abschließen, nicht über die Status-Auswahl`)
+	}
+	tag, err := s.repo.db.Exec(ctx, `UPDATE tickets SET status=$1, updated_at=NOW()
+		WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`, status, id, from)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false, err
+	}
+	_, _ = s.repo.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, created_by, message)
+		VALUES ('ticket', $1, 'status', 'status', $2, $3, $4, 'Status geändert')`, id, from, string(status), userID)
+	if userID != "" {
+		notifyTicketLinkerStatus(ctx, id, string(status), userID)
+	}
+	return true, nil
+}

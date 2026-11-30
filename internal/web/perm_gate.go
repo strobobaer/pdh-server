@@ -74,6 +74,39 @@ func (h *Handler) recordDepartments(ctx context.Context, refType, id string) []s
 	return out
 }
 
+// recordDepartmentsBatch: Abteilungen vieler Datensätze in einer Abfrage (wie
+// recordDepartments, nur für Typen aus recordDeptSource; z. B. alle Karten eines Boards).
+// ok = false: Typ nicht unterstützt oder Datenbankfehler – dann je Datensatz prüfen.
+func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, ids []string) (map[string][]string, bool) {
+	src, ok := recordDeptSource[refAlias(refType)]
+	if h.db == nil || !ok {
+		return nil, false
+	}
+	out := make(map[string][]string, len(ids))
+	if len(ids) == 0 {
+		return out, true
+	}
+	q := `SELECT r.id::text, idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = ANY($1::uuid[])`
+	if src.group {
+		q += ` UNION SELECT r.id::text, g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = ANY($1::uuid[]) AND g.department_id IS NOT NULL`
+	}
+	rows, err := h.db.Query(ctx, q, ids)
+	if err != nil {
+		return nil, false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, d string
+		if rows.Scan(&id, &d) == nil && d != "" {
+			out[id] = append(out[id], d)
+		}
+	}
+	if rows.Err() != nil {
+		return nil, false
+	}
+	return out, true
+}
+
 // refAlias: Modulnamen aus Pfaden und Feldsätzen auf die Datensatz-Typen.
 func refAlias(t string) string {
 	switch t {
@@ -316,6 +349,11 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "infrastructure", false, `^/infrastructure`+gID+`/move$`),
 	gr(wPost, "inventory.edit", "storage", false, `^/storage`+gID+`/move$`),
 	gr(wPost, permCompanyEdit, "", false, `^/infrastructure/company$`), // überall: canEditCompany
+	// ── Vorgänge-Board per Ziehen (work_move.go): einzeln wie Bearbeiten (Beteiligte dürfen –
+	// ohne work.board_move öffnet dann der Assistent), mehrere nur mit work.board_move;
+	// der Handler prüft je Vorgang Sicht, Status und das Recht in der Abteilung ──
+	gr(wPost, "edit", "*", true, `^/work/(ticket|fault|task|maintenance)`+gID+`/move$`),
+	gr(wPost, permWorkBoardMove, "", false, `^/work/(?:ticket|fault|task|maintenance)/move$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)

@@ -224,33 +224,54 @@ function waToggleGroup(btn){
 {{end}}
 
 {{define "wa-board"}}
-{{$k := .Kind}}
+{{$a := .}}{{$k := .Kind}}
 <form class="mt-filter" method="get" action="{{$k.Base}}">
   <input type="hidden" name="tab" value="board">
   {{template "wa-filter" .}}
 </form>
-<div class="kvp-board wa-board">
+{{/* Board per Ziehen (pdh-board.js, Server work_move.go): data-move="direct" verschiebt
+     sofort (Recht work.board_move), "wizard" öffnet den Fertigstellen-Assistenten mit dem Ziel. */}}
+{{if .MoveOK}}
+<p class="rec-sub wa-board-hint">{{if .CanMoveAll}}<i class="ti ti-hand-move"></i> Karte in eine andere Spalte ziehen – sie wird sofort verschoben und 1 h gebucht. Mit den Kästchen mehrere auswählen.{{if .MoveLimited}} Das gilt nur in deinen Abteilungen – andere Karten nur, wenn es deine Vorgänge sind; dann fragt der Assistent.{{end}}{{else}}<i class="ti ti-hand-move"></i> Eigene Vorgänge in eine andere Spalte ziehen – der Assistent fragt Zeit und Text ab.{{end}}</p>
+{{if .CanMoveAll}}
+<div class="wa-bulk" data-wa-bulk hidden role="region" aria-label="Auswahl verschieben">
+  <b class="wa-bulk-n" aria-live="polite">0 ausgewählt</b>
+  <select class="form-input wa-bulk-to" aria-label="Verschieben nach …">
+    <option value="">Verschieben nach …</option>
+    {{range .Board}}<option value="{{.Key}}">{{.Label}}</option>{{end}}
+    <option value="done">Erledigt</option>
+  </select>
+  <button type="button" class="btn btn-small btn-primary wa-bulk-go"><i class="ti ti-arrows-move"></i> Verschieben</button>
+  <button type="button" class="btn btn-small wa-bulk-clear"><i class="ti ti-x"></i> Auswahl aufheben</button>
+</div>
+{{end}}
+<div class="wa-board-msg" role="status" aria-live="polite" hidden></div>
+{{end}}
+<div class="kvp-board wa-board"{{if .MoveOK}} data-wa-board="{{$k.Key}}" data-sortable="{{vendorURL "sortablejs/Sortable.min.js"}}"{{end}}>
   {{range .Board}}
-  <div class="col">
-    <div class="ch"><i class="ti {{.Icon}}"></i> {{.Label}} <b>{{len .Cards}}{{if .More}}+{{.More}}{{end}}</b><div class="rec-sub">{{.Hint}}</div></div>
+  <div class="col" data-col="{{.Key}}" data-label="{{.Label}}">
+    <div class="ch"><i class="ti {{.Icon}}"></i> {{.Label}} <b class="wa-col-n" data-more="{{.More}}">{{len .Cards}}{{if .More}}+{{.More}}{{end}}</b><div class="rec-sub">{{.Hint}}</div></div>
     {{range .Cards}}
-    <div class="kvp-card wa-card{{if .Overdue}} overdue{{end}}{{if .New}} new{{end}}">
-      <a href="{{$k.Detail}}{{.ID}}" class="wa-card-link">
+    <div class="kvp-card wa-card{{if .Overdue}} overdue{{end}}{{if .New}} new{{end}}" data-id="{{.ID}}" data-kind="{{$k.Key}}" data-status="{{.Status}}"{{if .Movable}} data-move="{{if .MoveDirect}}direct{{else}}wizard{{end}}"{{else if $a.MoveOK}} title="{{if .Upcoming}}Anstehende Wartungen lassen sich nicht verschieben.{{else if $a.CanMoveAll}}Nicht in deiner Abteilung – verschieben nur, wenn es dein Vorgang ist{{else}}Nur eigene Vorgänge – dir oder deiner Gruppe zugewiesen oder von dir verantwortet{{end}}"{{end}}>
+      <div class="wa-card-top">
+      {{if and $a.CanMoveAll .MoveDirect}}<label class="wa-sel"><input type="checkbox" class="wa-sel-box" aria-label="Auswählen: {{.Title}}"></label>{{end}}
+      <a href="{{$k.Detail}}{{.ID}}" class="wa-card-link"{{if .Movable}} draggable="false"{{end}}>
         <div class="rec-sub">{{if not $k.NoPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{if .InfraName}} · {{end}}{{end}}{{.InfraName}}{{with .Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>
         <div class="t">{{.Title}}</div>
         <div class="rec-sub"><i class="ti ti-user"></i> {{if .Who}}{{.Who}}{{else}}<span style="color:var(--amber)">niemand</span>{{end}}{{if .Due}} · <span {{if .Overdue}}style="color:var(--red)"{{end}}>bis {{.Due}}</span>{{end}}</div>
       </a>
+      </div>
       {{if $k.DoPath}}<form method="post" action="{{$k.DoURL .ID}}"><button type="submit" class="btn btn-small cw-finish"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button></form>{{else}}<button type="button" class="btn btn-small cw-finish" onclick="pdhComplete('{{$k.Key}}','{{.ID}}')"><i class="ti {{$k.DoIcon}}"></i> {{$k.DoLabel}}</button>{{end}}
     </div>
-    {{else}}<div class="rec-sub" style="padding:8px">–</div>{{end}}
+    {{end}}<div class="rec-sub wa-empty" style="padding:8px"{{if .Cards}} hidden{{end}}>–</div>
     {{if .More}}<a class="rec-sub" style="padding:6px 8px;display:block;color:var(--accent)" href="{{$k.Base}}?tab=items&amp;chip=s:{{.Key}}">… {{.More}} weitere in der Liste</a>{{end}}
   </div>
   {{end}}
-  <div class="col wa-done-col">
-    <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b>{{len .RecentDone}}</b><div class="rec-sub">letzte 7 Tage</div></div>
+  <div class="col wa-done-col" data-col="done" data-label="Erledigt">
+    <div class="ch"><i class="ti ti-circle-check"></i> Erledigt <b class="wa-col-n" data-more="0">{{len .RecentDone}}</b><div class="rec-sub">letzte 7 Tage</div></div>
     {{range .RecentDone}}
     <a class="kvp-card" href="{{$k.Detail}}{{.ID}}"><div class="t">{{.Title}}</div><div class="rec-sub">{{if .InfraName}}{{.InfraName}} · {{end}}{{.StatusLabel}} {{.Due}}</div></a>
-    {{else}}<div class="rec-sub" style="padding:8px">–</div>{{end}}
+    {{end}}<div class="rec-sub wa-empty" style="padding:8px"{{if .RecentDone}} hidden{{end}}>–</div>
   </div>
 </div>
 {{end}}
@@ -376,6 +397,26 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 .wa-card.overdue{border-color:rgba(239,68,68,.55)}
 .wa-card.new{box-shadow:inset 3px 0 0 var(--amber)}
 .wa-card .btn{align-self:flex-start}
+/* Board per Ziehen (pdh-board.js) */
+.wa-card-top{display:flex;gap:var(--sp-2);align-items:flex-start;min-width:0}
+.wa-card-top .wa-card-link{flex:1;min-width:0}
+.wa-card[data-move]{cursor:grab;touch-action:manipulation}
+.wa-card[data-move] .wa-card-link{-webkit-user-drag:none}
+.wa-card.wa-selected{outline:2px solid var(--accent);outline-offset:-1px}
+.wa-card.wa-moving{opacity:.6;pointer-events:none}
+.wa-ghost{opacity:.4}
+.wa-sel{flex:none;display:flex;align-items:center;justify-content:center;min-width:24px;min-height:24px;margin:-2px 0 0 -2px;cursor:pointer}
+.wa-sel input{width:18px;height:18px;margin:0;accent-color:var(--accent);cursor:pointer}
+.wa-board-hint{margin:-4px 0 8px;display:flex;gap:6px;align-items:center}
+.wa-bulk{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);border:1px solid var(--accent);border-radius:var(--r-m);background:color-mix(in srgb,var(--accent) 8%,var(--bg2));position:sticky;top:0;z-index:3}
+.wa-bulk[hidden],.wa-board-msg[hidden],.wa-empty[hidden]{display:none}
+.wa-bulk .form-input{width:auto;max-width:220px}
+.wa-bulk-n{font-size:var(--fs-sm)}
+.wa-board-msg{font-size:var(--fs-sm);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2)}
+.wa-board-msg.ok{border-color:var(--ok);background:var(--ok-soft)}
+.wa-board-msg.err{border-color:var(--err);background:var(--err-soft)}
+.wa-board-msg ul{margin:var(--sp-1) 0 0 var(--sp-4);padding:0}
+@media (max-width:600px){.wa-sel{min-width:32px;min-height:32px}.wa-sel input{width:22px;height:22px}.wa-bulk .form-input{max-width:none;flex:1 1 100%}}
 .wa-done-col{opacity:.85}.wa-peek{display:none}
 @media (min-width:1400px){.wa-split{grid-template-columns:230px minmax(0,1fr) 340px}.wa-peek{display:block;position:sticky;top:8px;border:1px solid var(--border);border-radius:12px;background:var(--bg2);padding:14px}}
 .wa-peek-empty{font-size:12.5px;color:var(--muted);display:flex;gap:8px;align-items:flex-start}
