@@ -93,10 +93,8 @@
     <option value="low" {{if eq .Prio "low"}}selected{{end}}>niedrig</option>
   </select>
   {{end}}
-  <select name="infra" class="form-input" onchange="this.form.submit()" aria-label="Anlage">
-    <option value="">Alle Anlagen</option>
-    {{range .InfraOptions}}<option value="{{.ID}}" {{if eq .ID $a.Infra}}selected{{end}}>{{.Name}}</option>{{end}}
-  </select>
+  {{/* Anlage aus dem Infrastruktur-Baum (mit Unteranlagen); Auswahl schickt den Filter ab */}}
+  {{template "infra-tree-picker" (dict "Compact" true "Submit" true "TargetID" (printf "wa-filter-infra-%s" $k.Key) "SelectedLabelID" (printf "wa-filter-infra-%s-label" $k.Key) "Label" (t "Anlage") "Name" "infra" "Value" .Infra "SelectedLabel" .InfraLabel)}}
   {{if eq $k.Key "task"}}
   <select name="project" class="form-input" onchange="this.form.submit()" aria-label="Projekt">
     <option value="">Alle Projekte</option>
@@ -186,7 +184,7 @@ function waToggleGroup(btn){
 <form class="mt-arch-filter" method="get" action="{{$k.Base}}">
   <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
   <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
-  <select name="infra" class="form-input" aria-label="Anlage"><option value="">Alle Anlagen</option>{{range .InfraOptions}}<option value="{{.ID}}" {{if eq .ID $a.Archive.Infra}}selected{{end}}>{{.Name}}</option>{{end}}</select>
+  {{template "infra-tree-picker" (dict "Compact" true "TargetID" (printf "wa-arch-infra-%s" $k.Key) "SelectedLabelID" (printf "wa-arch-infra-%s-label" $k.Key) "Label" (t "Anlage") "Name" "infra" "Value" .Archive.Infra "SelectedLabel" .InfraLabel)}}
   <label class="mt-arch-date">von <input type="date" name="from" class="form-input" value="{{.Archive.From}}"></label>
   <label class="mt-arch-date">bis <input type="date" name="to" class="form-input" value="{{.Archive.To}}"></label>
   {{if .Project}}<input type="hidden" name="project" value="{{.Project}}">{{end}}
@@ -542,6 +540,9 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   // Ausgangswert aus dem HTML: Kostenstellen-Auswahl merkt ihn in data-selected,
   // nachgeladene Optionen (Gruppe) tragen das selected-Attribut.
   function initial(el){
+    // Versteckte Felder (Anlagen-Auswahl): .value ändert auch defaultValue, deshalb
+    // der Ausgangswert aus data-initial.
+    if(el.dataset.initial !== undefined) return el.dataset.initial;
     if(el.tagName !== 'SELECT') return el.defaultValue;
     if(el.dataset.selected !== undefined) return el.dataset.selected;
     const def = Array.from(el.options).filter(o => o.defaultSelected).map(o => o.value);

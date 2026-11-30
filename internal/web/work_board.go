@@ -215,6 +215,7 @@ type workArea struct {
 	GroupFlatURL                 string // Liste ohne Gruppierung
 	GroupInfraURL                string // Liste nach Infrastruktur gruppiert
 	Q, Prio, Infra, Project      string
+	InfraLabel                   string // Pfad der gefilterten Anlage (Knopf des Anlagenfilters)
 	ProjectName                  string
 	Filtered                     bool
 	InfraOptions, ProjectOptions []UserOption
@@ -337,6 +338,7 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 		// Baum einmal laden: er filtert (mit Unteranlagen) und wird links angezeigt
 		tree := h.infraTreeViews(ctx)
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
+		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
 		a.buildChips(open)
 		a.AllURL, a.GroupFlatURL, a.GroupInfraURL = a.infraURL(""), a.groupURL(""), a.groupURL("infra")
 		if a.Chip == "archive" {
@@ -355,7 +357,9 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 			}
 		}
 	case "board":
-		a.InfraSet = infraSubtreeIDs(h.infraTreeViews(ctx), a.Infra)
+		tree := h.infraTreeViews(ctx)
+		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
+		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
 		a.buildBoard(open)
 		a.RecentDone = h.workRecentDone(ctx, r, k)
 	case "rules":
@@ -639,6 +643,23 @@ func (a workArea) groupURL(mode string) string {
 		v.Set("group", mode)
 	}
 	return a.Kind.Base + "?" + v.Encode()
+}
+
+// workInfraLabel: Beschriftung des Anlagenfilters – Pfad aus dem Baum, sonst
+// der Name aus der Auswahlliste (z. B. Anlage nicht mehr im Baum).
+func workInfraLabel(tree []InfraNodeView, id string, opts []UserOption) string {
+	if id == "" {
+		return ""
+	}
+	if p := infraPathByID(tree)[id]; p != "" {
+		return p
+	}
+	for _, o := range opts {
+		if o.ID == id {
+			return o.Name
+		}
+	}
+	return ""
 }
 
 func (a *workArea) options(open []workCard) {

@@ -165,8 +165,9 @@
       <div class="form-group"><span class="form-label">Anlagen <span style="color:var(--muted);font-weight:400">(mit Unteranlagen; leer = alle)</span></span>
         <input type="hidden" id="sf-infra-ids" name="infra_ids" value="{{.InfraCSV}}">
         <div id="sf-infra-chips" class="sf-chips"></div>
+        {{/* Wahl im Baum wird sofort als Chip übernommen (change am versteckten Feld);
+             der Server liest sf_infra_pick zusätzlich, falls das Skript nicht lief. */}}
         {{template "infra-tree-picker" (dict "TargetID" "sf-infra-pick" "SelectedLabelID" "sf-infra-pick-label" "Label" "Anlage wählen" "Name" "sf_infra_pick")}}
-        <button type="button" class="btn btn-small" onclick="sfInfraAdd()"><i class="ti ti-plus" aria-hidden="true"></i> Anlage hinzufügen</button>
         <div id="sf-infra-labels" data-labels="{{.InfraLabels}}" hidden></div></div>
       <div data-sf-kind="vorgaenge"><label class="sf-check"><input type="checkbox" name="show_faults" value="1"{{if .Slide.ShowFaults}} checked{{end}}><span>Störungen zeigen</span></label>
       <label class="sf-check"><input type="checkbox" name="show_tickets" value="1"{{if .Slide.ShowTickets}} checked{{end}}><span>Tickets zeigen</span></label>
@@ -227,10 +228,12 @@ function sfInfraRender(){
     box.appendChild(chip);
   });
 }
-function sfInfraAdd(){
+// Übernimmt die im Baum gewählte Anlage als Chip und leert den Baum wieder.
+// name: Anzeigename (sonst aus der Anzeige des Pickers).
+function sfInfraAdd(name){
   const id = document.getElementById('sf-infra-pick').value;
   if(!id) return;
-  sfInfraNames[id] = document.getElementById('sf-infra-pick-label').textContent.trim();
+  sfInfraNames[id] = name || document.getElementById('sf-infra-pick-label').textContent.trim();
   const ids = sfInfraIds();
   if(ids.indexOf(id) === -1) ids.push(id);
   document.getElementById('sf-infra-ids').value = ids.join(',');
@@ -268,6 +271,18 @@ function sfPreview(){
   f.src = u.href;
   wrap.appendChild(f);
 }
+// Wahl im Baum sofort übernehmen: selectInfra meldet change, setzt die Anzeige aber erst
+// danach – deshalb den Namen am gewählten Knopf lesen bzw. kurz warten.
+(function(){
+  const pick = document.getElementById('sf-infra-pick');
+  if(!pick) return;
+  pick.addEventListener('change', function(){
+    if(!pick.value) return;
+    const btn = document.querySelector('#sf-infra-box [data-infra-picker] [data-infra-id="' + CSS.escape(pick.value) + '"]');
+    const name = btn ? (btn.dataset.infraName || '') : '';
+    setTimeout(function(){ sfInfraAdd(name); }, 0);
+  });
+})();
 sfKind();
 sfInfraRender();
 </script>

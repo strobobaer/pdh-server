@@ -46,9 +46,25 @@
           <label class="form-label">Zugewiesene Gruppe</label>
           <select name="assigned_group_id" class="form-input" hx-get="/records/project/{{.Project.ID}}/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select>
         </div>
-    <div id="people-result-project" style="font-size:12px;margin-bottom:8px"></div>
+    <div id="people-result-project" style="font-size:var(--fs-xs);margin-bottom:var(--sp-2)"></div>
     {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
   </form>
+</div>
+
+{{/* Anlage des Projekts: nur die Anlage speichern (POST /projects/{id}/infrastructure),
+     die übrigen Felder bleiben unberührt */}}
+<div class="card" id="project-infra-card">
+  <div class="card-title">{{t "Anlage"}}</div>
+  {{if .CanEdit}}
+  {{/* Enter im Suchfeld des Pickers filtert nur, es speichert nicht */}}
+  <form hx-post="/projects/{{.Project.ID}}/infrastructure" hx-target="#project-infra-result" hx-swap="innerHTML" onkeydown="if(event.key==='Enter'&&event.target.matches('[data-infra-filter]'))event.preventDefault()">
+    {{template "infra-tree-picker" (dict "TargetID" "project-infra-id" "SelectedLabelID" "project-infra-label" "Label" (t "Anlage") "Value" .Project.InfraID "SelectedLabel" .Project.InfraName)}}
+    <div id="project-infra-result" style="font-size:var(--fs-xs);margin-bottom:var(--sp-2)"></div>
+    {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit")}}
+  </form>
+  {{else}}
+  <div class="mt-card-sub">{{if .Project.InfraName}}<i class="ti ti-building-factory-2"></i> {{.Project.InfraName}}{{else}}–{{end}}</div>
+  {{end}}
 </div>
 
 {{if .Project.Description}}

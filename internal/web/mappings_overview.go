@@ -19,6 +19,7 @@ type ImportMappingOverviewView struct {
 	ConnectionPath      string
 	SourceRef           string
 	InfrastructureName  string
+	InfrastructureID    string // für „Anlage ändern“ (Baum klappt bis zur heutigen Anlage auf)
 	Name                string
 	Note                string
 	LastValue           string
@@ -74,7 +75,7 @@ func (h *Handler) allImportMappings(ctx context.Context) ([]ImportMappingOvervie
 			UNION ALL
 			SELECT i.id, tree.path || ' › ' || i.name FROM infrastructure i JOIN tree ON i.parent_id = tree.id
 		)
-		SELECT m.id::text, m.connection_id::text, c.name, c.kind, m.source_ref, COALESCE(t.path, ''), m.name, m.note,
+		SELECT m.id::text, m.connection_id::text, c.name, c.kind, m.source_ref, COALESCE(t.path, ''), COALESCE(m.infrastructure_id::text, ''), m.name, m.note,
 		       COALESCE(m.last_value, ''), COALESCE(to_char(m.last_received_at, 'DD.MM.YYYY HH24:MI:SS'), ''),
 		       to_char(m.created_at, 'DD.MM.YYYY HH24:MI'),
 		       COALESCE(`+heartbeatSilentSQL+`, false)
@@ -90,7 +91,7 @@ func (h *Handler) allImportMappings(ctx context.Context) ([]ImportMappingOvervie
 	for rows.Next() {
 		var v ImportMappingOverviewView
 		var kind string
-		if err := rows.Scan(&v.ID, &v.ConnectionID, &v.ConnectionName, &kind, &v.SourceRef, &v.InfrastructureName, &v.Name, &v.Note,
+		if err := rows.Scan(&v.ID, &v.ConnectionID, &v.ConnectionName, &kind, &v.SourceRef, &v.InfrastructureName, &v.InfrastructureID, &v.Name, &v.Note,
 			&v.LastValue, &v.LastReceivedAt, &v.CreatedAt, &v.Silent); err != nil {
 			return nil, err
 		}

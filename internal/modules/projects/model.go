@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -60,7 +61,18 @@ type UpdateProjectInput struct {
 	ResponsibleTo    *string `json:"responsible_to,omitempty"`
 	InfrastructureID *string `json:"infrastructure_id,omitempty"`
 	CostCenterID     *string `json:"cost_center_id,omitempty"`
+	// InfrastructureSet: Feld „infrastructure_id“ kam in der Anfrage vor (auch als
+	// null oder ""). Fehlt es, bleibt die bisherige Anlage (Repository.Update).
+	InfrastructureSet bool `json:"-"`
+	// InfrastructureCheck: nur speichern, wenn die Anlage noch InfrastructureOld
+	// ist (die geprüfte, nil = keine) – sonst ErrInfraChanged.
+	InfrastructureCheck bool    `json:"-"`
+	InfrastructureOld   *string `json:"-"`
 }
+
+// ErrInfraChanged: die Anlage des Projekts wurde inzwischen von jemand anderem
+// geändert – die Rechteprüfung galt dem alten Stand, deshalb nichts gespeichert.
+var ErrInfraChanged = errors.New("anlage inzwischen geändert")
 
 type Repository struct{ db *pgxpool.Pool }
 
@@ -132,14 +144,65 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Project, error
 	return out, rows.Err()
 }
 
+// Update schreibt die Felder des Projekts. Die Anlage nur, wenn sie angegeben
+// war (in.InfrastructureSet) – sonst bleibt die bisherige.
 func (r *Repository) Update(ctx context.Context, id string, in *UpdateProjectInput) error {
-	_, err := r.db.Exec(ctx, `
+	if !in.InfrastructureSet {
+		_, err := r.db.Exec(ctx, `
+			UPDATE projects SET name=$1, description=$2, start_date=$3, end_date=$4, status=$5,
+				responsible_to=$6, cost_center_id=$7, updated_at=NOW()
+			WHERE id=$8`,
+			in.Name, in.Description, nullDate(in.StartDate), nullDate(in.EndDate), in.Status,
+			in.ResponsibleTo, in.CostCenterID, id)
+		return err
+	}
+	// Mit InfrastructureCheck nur, wenn die Anlage noch die geprüfte ist
+	// (sonst bliebe die Prüfung der Abteilung ohne Wirkung).
+	tag, err := r.db.Exec(ctx, `
 		UPDATE projects SET name=$1, description=$2, start_date=$3, end_date=$4, status=$5,
 			responsible_to=$6, infrastructure_id=$7, cost_center_id=$8, updated_at=NOW()
-		WHERE id=$9`,
+		WHERE id=$9 AND (NOT $10::bool OR infrastructure_id IS NOT DISTINCT FROM $11::uuid)`,
 		in.Name, in.Description, nullDate(in.StartDate), nullDate(in.EndDate), in.Status,
-		in.ResponsibleTo, in.InfrastructureID, in.CostCenterID, id)
-	return err
+		in.ResponsibleTo, in.InfrastructureID, in.CostCenterID, id, in.InfrastructureCheck, in.InfrastructureOld)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 && in.InfrastructureCheck {
+		if ok, err := r.exists(ctx, id); err != nil {
+			return err
+		} else if ok {
+			return ErrInfraChanged
+		}
+	}
+	return nil
+}
+
+// SetInfrastructure ändert nur die Anlage eines Projekts – die übrigen Felder
+// bleiben unberührt (Update setzt immer alle Felder). nil = keine Anlage.
+// Gespeichert wird nur, wenn die Anlage noch oldID ist (die vom Aufrufer
+// geprüfte, nil = keine); sonst ErrInfraChanged. Liefert false, wenn es das
+// Projekt nicht gibt.
+func (r *Repository) SetInfrastructure(ctx context.Context, id string, oldID, infraID *string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `UPDATE projects SET infrastructure_id=$1, updated_at=NOW()
+		WHERE id=$2 AND infrastructure_id IS NOT DISTINCT FROM $3::uuid`, infraID, id, oldID)
+	if err != nil {
+		return false, err
+	}
+	if tag.RowsAffected() > 0 {
+		return true, nil
+	}
+	ok, err := r.exists(ctx, id)
+	if err != nil || !ok {
+		return false, err
+	}
+	return true, ErrInfraChanged
+}
+
+// exists: gibt es das Projekt?
+func (r *Repository) exists(ctx context.Context, id string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1)`, id).Scan(&ok)
+	return ok, err
 }
 
 func nullDate(s string) interface{} {

@@ -3,7 +3,10 @@ package projects
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"pdh/pkg/middleware"
@@ -48,15 +51,48 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdateProjectInput)
 	return s.repo.Update(ctx, id, in)
 }
 
+// SetInfrastructure ändert nur die Anlage, wenn sie noch oldID ist
+// (siehe Repository.SetInfrastructure).
+func (s *Service) SetInfrastructure(ctx context.Context, id string, oldID, infraID *string) (bool, error) {
+	return s.repo.SetInfrastructure(ctx, id, NormalizeInfraID(oldID), NormalizeInfraID(infraID))
+}
+
+// NormalizeInfraID: leere Angabe = keine Anlage (nil), sonst ohne Leerzeichen.
+func NormalizeInfraID(infraID *string) *string {
+	if infraID == nil {
+		return nil
+	}
+	v := strings.TrimSpace(*infraID)
+	if v == "" {
+		return nil
+	}
+	return &v
+}
+
 func (s *Service) Delete(ctx context.Context, id string) error {
 	return s.repo.Delete(ctx, id)
 }
 
 // ── Handler ──────────────────────────────────────────────────
 
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	// AssetAllowed: darf die anfragende Person ein Projekt an diese Anlage hängen
+	// (projects.edit für die Abteilung der Anlage)? Eingehängt in cmd/server/main.go;
+	// nil = keine Prüfung (Tests).
+	AssetAllowed func(r *http.Request, infraID string) bool
+	// ClearAllowed: darf die Person die Anlage des Projekts entfernen (nil = keine Prüfung)
+	ClearAllowed func(r *http.Request, id string) bool
+}
+
+// assetDenied: neue Anlage angegeben, aber nicht erlaubt?
+func (h *Handler) assetDenied(r *http.Request, infraID *string) bool {
+	return infraID != nil && h.AssetAllowed != nil && !h.AssetAllowed(r, *infraID)
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
+
+const errAssetDenied = "kein zugriff: projects.edit für diese anlage fehlt"
 
 func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r := chi.NewRouter()
@@ -93,6 +129,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "name ist pflicht")
 		return
 	}
+	in.InfrastructureID = NormalizeInfraID(in.InfrastructureID)
+	if h.assetDenied(r, in.InfrastructureID) {
+		response.Error(w, 403, errAssetDenied)
+		return
+	}
 	p, err := h.svc.Create(r.Context(), &in, uid(r))
 	if err != nil {
 		response.Error(w, 500, err.Error())
@@ -110,13 +151,59 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, 200, p)
 }
 
-func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+// DecodeUpdateInput liest die Eingabe für „Projekt bearbeiten“ und merkt sich,
+// ob „infrastructure_id“ überhaupt vorkam: fehlt das Feld, bleibt die Anlage;
+// null oder "" entfernt sie.
+func DecodeUpdateInput(body io.Reader) (*UpdateProjectInput, error) {
+	raw, err := io.ReadAll(body)
+	if err != nil {
+		return nil, err
+	}
 	var in UpdateProjectInput
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	_, in.InfrastructureSet = fields["infrastructure_id"]
+	in.InfrastructureID = NormalizeInfraID(in.InfrastructureID)
+	return &in, nil
+}
+
+func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	in, err := DecodeUpdateInput(r.Body)
+	if err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
+	// Anlage nur prüfen, wenn sie angegeben ist – ohne Feld bleibt die bisherige.
+	// Neue Anlage nur mit Recht für deren Abteilung; die bisherige bleibt erlaubt.
+	if in.InfrastructureSet {
+		cur, err := h.svc.GetByID(r.Context(), chi.URLParam(r, "id"))
+		if err != nil {
+			response.Error(w, 404, "projekt nicht gefunden")
+			return
+		}
+		if in.InfrastructureID != nil {
+			if (cur.InfrastructureID == nil || *cur.InfrastructureID != *in.InfrastructureID) && h.assetDenied(r, in.InfrastructureID) {
+				response.Error(w, 403, errAssetDenied)
+				return
+			}
+		} else if cur.InfrastructureID != nil && h.ClearAllowed != nil && !h.ClearAllowed(r, chi.URLParam(r, "id")) {
+			// ausdrücklich null oder "": Anlage entfernen (wie die Karte „Anlage“ prüfen)
+			response.Error(w, 403, "Die Anlage entfernen darf nur, wer Projekte in allen Abteilungen bearbeiten darf.")
+			return
+		}
+		// nur speichern, wenn die Anlage noch die eben geprüfte ist
+		in.InfrastructureCheck, in.InfrastructureOld = true, NormalizeInfraID(cur.InfrastructureID)
+	}
+	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), in); err != nil {
+		if errors.Is(err, ErrInfraChanged) {
+			response.Error(w, 409, "Inzwischen geändert – bitte neu laden")
+			return
+		}
 		response.Error(w, 500, err.Error())
 		return
 	}

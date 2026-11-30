@@ -609,7 +609,9 @@ func (d *copilotData) assetOverview(ctx context.Context, q string) (string, erro
 			out["letzte_geloeste_stoerungen"] = done
 		}
 	}
-	if vals, err := d.importValuesFor(ctx, "", sub); err == nil && len(vals) > 0 {
+	if !d.can("import.read") {
+		// Messwerte nur mit dem Leserecht für Importe
+	} else if vals, err := d.importValuesFor(ctx, "", sub); err == nil && len(vals) > 0 {
 		out["messwerte"] = vals
 	}
 	if d.can("inventory.view") {
@@ -774,6 +776,11 @@ func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []
 		args = append(args, assetIDs)
 		where += fmt.Sprintf(" AND m.infrastructure_id::text = ANY($%d)", len(args))
 	}
+	// Abteilungssicht wie in den Listen: Werte an Anlagen fremder Abteilungen bleiben verborgen
+	if d.scope != nil {
+		where += " AND " + scopeCond(scopeTable{table: "import_mappings", people: "FALSE"}, "m", len(args)+1, len(args)+2)
+		args = append(args, d.scope.UserID, d.scope.Departments)
+	}
 	rows, err := d.h.db.Query(ctx, `SELECT m.name, coalesce(i.name,''), coalesce(m.last_value,''), coalesce(to_char(m.last_received_at,'DD.MM.YYYY HH24:MI'),'noch kein Wert'), c.name
 		FROM import_mappings m JOIN import_export_connections c ON c.id = m.connection_id LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE `+where+` ORDER BY i.name, m.name LIMIT 60`, args...)
@@ -792,6 +799,10 @@ func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []
 }
 
 func (d *copilotData) importValues(ctx context.Context, q string) (string, error) {
+	// Messwerte nur mit dem Leserecht für Importe (wie die Seite der Verbindungen)
+	if d.can != nil && !d.can("import.read") {
+		return "", errors.New("keine Berechtigung für Import-Werte")
+	}
 	list, err := d.importValuesFor(ctx, q, nil)
 	if err != nil {
 		return "", err

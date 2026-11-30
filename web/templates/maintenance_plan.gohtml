@@ -92,10 +92,17 @@
     {{end}}
     <div id="mp-lists"></div>
     <div class="mp-addlist">
-      {{if .Plan.IsRound}}<select id="mp-add-infra" class="form-input" aria-label="Anlage der Station" onfocus="mpStationOpts()"></select>{{end}}
+      {{if .Plan.IsRound}}
+      {{/* Station aus dem Baum (Anlage oder Anlagenteil, mit Pfad); dient auch zum Ändern einer vorhandenen Station */}}
+      <div class="mp-station-pick" id="mp-station-pick">
+        {{template "infra-tree-picker" (dict "TargetID" "mp-add-infra" "SelectedLabelID" "mp-add-infra-label" "Label" (t "Anlage oder Anlagenteil der Station"))}}
+        <div id="mp-edit-note" class="mp-edit-note" hidden><i class="ti ti-pencil"></i> <span>{{t "Neue Anlage für die markierte Station im Baum wählen."}}</span>
+          <button type="button" class="btn btn-small" onclick="mpEditStop()">{{t "Abbrechen"}}</button></div>
+      </div>
+      {{end}}
       <select id="mp-add-tpl" class="form-input" aria-label="Checkliste"></select>
-      <button type="button" class="btn" onclick="mpAddList()"><i class="ti ti-plus"></i> {{if .Plan.IsRound}}Station hinzufügen{{else}}Checkliste hinzufügen{{end}}</button>
-      {{if .Plan.IsRound}}<button type="button" class="btn" onclick="mpAddAll()" title="Alle Anlagen direkt unter dem Bereich mit der gewählten Checkliste als Stationen übernehmen"><i class="ti ti-list-tree"></i> Alle Unteranlagen</button>{{end}}
+      <button type="button" class="btn" id="mp-add-btn" onclick="mpAddList()"><i class="ti ti-plus"></i> {{if .Plan.IsRound}}Station hinzufügen{{else}}Checkliste hinzufügen{{end}}</button>
+      {{if .Plan.IsRound}}<button type="button" class="btn" id="mp-add-all" onclick="mpAddAll()" title="Alle Anlagen direkt unter dem Bereich mit der gewählten Checkliste als Stationen übernehmen"><i class="ti ti-list-tree"></i> Alle Unteranlagen</button>{{end}}
     </div>
   </div>
 </div>
@@ -136,6 +143,13 @@
 .mp-addlist{display:flex;gap:8px;margin-top:6px}
 .mp-addlist{flex-wrap:wrap}
 .mp-addlist .form-input{max-width:360px}
+.mp-station-pick{flex:1 1 100%;min-width:0}
+.mp-station-pick .form-input{max-width:none}
+.mp-edit-note{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--accent);margin-top:6px}
+.mp-edit-note[hidden]{display:none}
+.mp-list.is-edit{border-color:var(--accent)}
+.mp-list .name .path{color:var(--muted);font-weight:400}
+.mp-list .name .chg{border:0;background:none;color:var(--accent);cursor:pointer;padding:0 4px;font-size:13px}
 .mp-list .name .st{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:700;margin-right:6px}
 .mp-save{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:12px;position:sticky;bottom:0;background:var(--bg);padding:10px 0}
 #mp-msg{font-size:12px;margin-right:auto}
@@ -167,23 +181,43 @@ function mpPreview(){
 }
 // Checklisten des Plans
 let mpLists = (MP_PLAN.checklists || []).map(c => ({template_id: c.template_id, infrastructure_id: c.infrastructure_id || '', infra_name: c.infra_name || '', rhythm_unit: c.rhythm_unit || 'always', rhythm_count: c.rhythm_count || 1, last_done_at: c.last_done_at, next_from: c.next_from}));
-// Rundgang: Anlagen unterhalb des Bereichs (inkl. Bereich) zuerst, sonst alle
-function mpBelow(){
-  const area = document.getElementById('mp-infra').value;
-  if(!area) return MP_INFRAS;
-  const ids = new Set([area]);
-  let grew = true;
-  while(grew){ grew = false; MP_INFRAS.forEach(i => { if(!ids.has(i.id) && ids.has(i.parent_id)){ ids.add(i.id); grew = true; } }); }
-  const sub = MP_INFRAS.filter(i => ids.has(i.id));
-  return sub.length > 1 ? sub : MP_INFRAS;
+// Rundgang: Station wird im Infra-Picker (#mp-add-infra) gewählt – Anlage oder Anlagenteil mit Pfad.
+// mpEdit >= 0: die gewählte Anlage ersetzt die Anlage dieser Station statt eine neue anzulegen.
+let mpEdit = -1;
+const MP_TX = {change: {{t "Anlage ändern"}}};
+// Pfad der Anlage, ohne den Bereich des Rundgangs davor („Linie 1 › Presse 3“)
+function mpStationPath(id, fallback){
+  const p = infraOf(id).path, area = infraOf(document.getElementById('mp-infra').value).path || '';
+  if(!p) return fallback || '–';
+  return area && p.startsWith(area + ' › ') ? p.slice(area.length + 3) : p;
 }
-function mpStationOpts(){
-  const sel = document.getElementById('mp-add-infra'); if(!sel) return;
-  const cur = sel.value, area = infraOf(document.getElementById('mp-infra').value).path || '';
-  sel.innerHTML = '<option value="">– Anlage der Station –</option>' + mpBelow().map(i => {
-    const p = area && i.path.startsWith(area + ' › ') ? i.path.slice(area.length + 3) : i.path;
-    return '<option value="' + mpEsc(i.id) + '"' + (i.id === cur ? ' selected' : '') + '>' + mpEsc(p) + '</option>';
-  }).join('');
+function mpPickerRoot(){ return document.querySelector('[data-infra-picker][data-target="mp-add-infra"]'); }
+// Picker der Station vorbelegen; leer = Baum am Bereich des Rundgangs aufklappen
+function mpPickerSet(id, label){
+  const target = document.getElementById('mp-add-infra'), lab = document.getElementById('mp-add-infra-label'), root = mpPickerRoot();
+  if(!target) return;
+  target.value = id || '';
+  if(lab) lab.textContent = label || 'Keine Infrastruktur ausgewählt';
+  if(!root || !root.__infraTree || typeof infraPickerRender !== 'function') return;
+  const focus = id || document.getElementById('mp-infra').value;
+  const path = focus ? findInfraPath(infraView(root), focus) : null;
+  root.__infraExpanded = new Set(path || []);
+  root.__infraFocus = id || '';
+  infraPickerRender(root);
+  if(id && typeof scrollInfraFocus === 'function') scrollInfraFocus(root);
+}
+function mpEditStation(k){
+  const c = mpLists[k]; if(!c) return;
+  mpEdit = k; mpMsg('');
+  mpPickerSet(c.infrastructure_id, mpStationPath(c.infrastructure_id, c.infra_name));
+  mpRenderLists();
+  const pick = document.getElementById('mp-station-pick');
+  if(pick && pick.scrollIntoView) pick.scrollIntoView({block: 'nearest'});
+}
+function mpEditStop(){ mpEdit = -1; mpPickerSet('', ''); mpRenderLists(); }
+function mpStationLabel(id){
+  const lab = document.getElementById('mp-add-infra-label');
+  return infraOf(id).name || (lab ? lab.textContent.trim() : '');
 }
 const tplName = id => (MP_TEMPLATES.find(t => t.id === id) || {}).name || '(gelöschte Checkliste)';
 const tplCount = id => (MP_TEMPLATES.find(t => t.id === id) || {}).item_count || 0;
@@ -193,32 +227,58 @@ function mpRenderLists(){
     const info = [tplCount(c.template_id) + ' Punkte'];
     if(c.last_done_at) info.push('zuletzt ' + mpDate(new Date(c.last_done_at)));
     if(c.next_from && c.rhythm_unit !== 'always') info.push('wieder fällig ab ' + mpDate(new Date(c.next_from)));
-    const station = MP_ROUND ? (c.infra_name || infraOf(c.infrastructure_id).name || '–') : '';
+    const station = MP_ROUND ? mpStationPath(c.infrastructure_id, c.infra_name) : '';
     if(MP_ROUND) info.unshift(tplName(c.template_id));
-    return '<div class="mp-list">'
+    const chg = MP_ROUND ? '<button type="button" class="chg" title="' + mpEsc(MP_TX.change) + '" aria-label="' + mpEsc(MP_TX.change) + '" onclick="mpEditStation(' + k + ')"><i class="ti ti-pencil"></i></button>' : '';
+    return '<div class="mp-list' + (MP_ROUND && k === mpEdit ? ' is-edit' : '') + '">'
       + '<div class="mp-move"><button type="button" title="nach oben" onclick="mpMove(' + k + ',-1)"' + (k === 0 ? ' disabled' : '') + '><i class="ti ti-chevron-up"></i></button><button type="button" title="nach unten" onclick="mpMove(' + k + ',1)"' + (k === mpLists.length - 1 ? ' disabled' : '') + '><i class="ti ti-chevron-down"></i></button></div>'
-      + '<div class="name"><b>' + (MP_ROUND ? '<span class="st">' + (k + 1) + '</span>' + mpEsc(station) : mpEsc(tplName(c.template_id))) + '</b><small>' + mpEsc(info.join(' · ')) + '</small></div>'
+      + '<div class="name"><b>' + (MP_ROUND ? '<span class="st">' + (k + 1) + '</span>' + mpEsc(station) + chg : mpEsc(tplName(c.template_id))) + '</b><small>' + mpEsc(info.join(' · ')) + '</small></div>'
       + '<div class="mp-rhythm">' + (c.rhythm_unit === 'always' ? '' : '<span>alle</span><input type="number" min="1" max="1000" class="form-input" value="' + c.rhythm_count + '" onchange="mpLists[' + k + '].rhythm_count=Math.max(1,+this.value||1)">')
       + '<select class="form-input" onchange="mpLists[' + k + '].rhythm_unit=this.value;mpRenderLists()">'
       + [['always','bei jedem Termin'],['day','Tage'],['week','Wochen'],['month','Monate'],['year','Jahre']].map(o => '<option value="' + o[0] + '"' + (o[0] === c.rhythm_unit ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>'
-      + '<button type="button" class="btn btn-danger mp-del" title="' + (MP_ROUND ? 'Station entfernen' : 'Checkliste vom Plan entfernen') + '" onclick="mpLists.splice(' + k + ',1);mpRenderLists()"><i class="ti ti-x"></i></button>'
+      + '<button type="button" class="btn btn-danger mp-del" title="' + (MP_ROUND ? 'Station entfernen' : 'Checkliste vom Plan entfernen') + '" onclick="mpDel(' + k + ')"><i class="ti ti-x"></i></button>'
       + '</div>';
   }).join('') : '<div class="mp-hint" style="margin:0 0 8px">' + (MP_ROUND ? 'Noch keine Station – unten Anlage und Checkliste wählen.' : 'Noch keine Checkliste – der Auftrag hat dann nur Material, Zeit und Kommentar.') + '</div>';
   const sel = document.getElementById('mp-add-tpl');
   const keep = sel.value;
   const free = MP_ROUND ? MP_TEMPLATES : MP_TEMPLATES.filter(t => !mpLists.some(c => c.template_id === t.id));
   sel.innerHTML = free.length ? free.map(t => '<option value="' + mpEsc(t.id) + '"' + (t.id === keep ? ' selected' : '') + '>' + mpEsc(t.name) + ' (' + t.item_count + ' Punkte)</option>').join('') : '<option value="">– alle Checklisten zugeordnet –</option>';
-  mpStationOpts();
+  // Änderungsmodus: der Baum gehört der markierten Station – Hinzufügen ist gesperrt,
+  // bis „Abbrechen“ oder eine Auswahl im Baum den Modus beendet
+  const editing = MP_ROUND && mpEdit >= 0 && mpEdit < mpLists.length;
+  if(MP_ROUND && !editing) mpEdit = -1;
+  const note = document.getElementById('mp-edit-note');
+  if(note) note.hidden = !editing;
+  ['mp-add-btn', 'mp-add-all'].forEach(id => { const b = document.getElementById(id); if(b) b.disabled = editing; });
 }
 function mpMsg(t){ document.getElementById('mp-msg').innerHTML = t ? '<span style="color:var(--red)">' + mpEsc(t) + '</span>' : ''; }
 function mpAddStation(infra, tpl){
   if(mpLists.some(c => c.template_id === tpl && c.infrastructure_id === infra)) return false;
-  mpLists.push({template_id: tpl, infrastructure_id: infra, infra_name: infraOf(infra).name || '', rhythm_unit: 'always', rhythm_count: 1});
+  mpLists.push({template_id: tpl, infrastructure_id: infra, infra_name: mpStationLabel(infra), rhythm_unit: 'always', rhythm_count: 1});
   return true;
+}
+// Anlage einer vorhandenen Station ersetzen (nach „Anlage ändern“ und Auswahl im Baum)
+function mpChangeStation(k, infra){
+  const c = mpLists[k]; if(!c || !infra) return false;
+  if(mpLists.some((o, j) => j !== k && o.template_id === c.template_id && o.infrastructure_id === infra)){
+    // Änderungsmodus bleibt: Baum zurück auf die Anlage der Station, damit die nächste Wahl wieder zählt
+    mpMsg('Diese Station gibt es schon.');
+    mpPickerSet(c.infrastructure_id, mpStationPath(c.infrastructure_id, c.infra_name));
+    return false;
+  }
+  c.infrastructure_id = infra; c.infra_name = mpStationLabel(infra);
+  mpEdit = -1; mpMsg(''); mpPickerSet('', ''); mpRenderLists();
+  return true;
+}
+function mpDel(k){
+  mpLists.splice(k, 1);
+  if(mpEdit === k){ mpEdit = -1; mpPickerSet('', ''); } else if(mpEdit > k) mpEdit--;
+  mpRenderLists();
 }
 function mpAddList(){
   const id = document.getElementById('mp-add-tpl').value; if(!id) return;
   if(MP_ROUND){
+    if(mpEdit >= 0) return; // im Änderungsmodus gesperrt (Knopf ist dann aus)
     const infra = document.getElementById('mp-add-infra').value;
     if(!infra){ mpMsg('Bitte die Anlage der Station wählen.'); return; }
     if(!mpAddStation(infra, id)){ mpMsg('Diese Station gibt es schon.'); return; }
@@ -228,6 +288,7 @@ function mpAddList(){
 }
 // alle Anlagen direkt unter dem Bereich als Stationen (gewaehlte Checkliste)
 function mpAddAll(){
+  if(mpEdit >= 0) return; // im Änderungsmodus gesperrt
   const area = document.getElementById('mp-infra').value, tpl = document.getElementById('mp-add-tpl').value;
   if(!area){ mpMsg('Bitte zuerst den Bereich wählen.'); return; }
   if(!tpl){ mpMsg('Bitte eine Checkliste wählen.'); return; }
@@ -237,7 +298,29 @@ function mpAddAll(){
   mpMsg(''); mpRenderLists();
   document.getElementById('mp-msg').innerHTML = '<span style="color:var(--green)">' + n + ' Station(en) übernommen.</span>';
 }
-function mpMove(k, d){ const j = k + d; if(j < 0 || j >= mpLists.length) return; [mpLists[k], mpLists[j]] = [mpLists[j], mpLists[k]]; mpRenderLists(); }
+function mpMove(k, d){
+  const j = k + d; if(j < 0 || j >= mpLists.length) return;
+  [mpLists[k], mpLists[j]] = [mpLists[j], mpLists[k]];
+  if(mpEdit === k) mpEdit = j; else if(mpEdit === j) mpEdit = k;
+  mpRenderLists();
+}
+if(MP_ROUND){
+  // Auswahl im Baum: im Änderungsmodus gleich an der markierten Station übernehmen
+  document.getElementById('mp-add-infra')?.addEventListener('change', e => { if(mpEdit >= 0 && e.target.value) mpChangeStation(mpEdit, e.target.value); });
+  // Bereich gewechselt: Stationspfade neu kürzen, Baum der Station am Bereich aufklappen
+  document.getElementById('mp-infra')?.addEventListener('change', () => { if(!document.getElementById('mp-add-infra').value) mpPickerSet('', ''); mpRenderLists(); });
+  // Erst nach dem Laden des Baums (pdh-app.js) am Bereich aufklappen – einmalig
+  const box = mpPickerRoot()?.querySelector('[data-infra-tree]');
+  if(box && typeof MutationObserver === 'function'){
+    const obs = new MutationObserver(() => {
+      const root = mpPickerRoot();
+      if(!root || !root.__infraTree) return;
+      obs.disconnect();
+      if(!document.getElementById('mp-add-infra').value) mpPickerSet('', '');
+    });
+    obs.observe(box, {childList: true});
+  }
+}
 async function mpSave(){
   const msg = document.getElementById('mp-msg'), $ = id => document.getElementById(id);
   const body = {

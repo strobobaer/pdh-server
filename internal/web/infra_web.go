@@ -219,6 +219,27 @@ func infraRedirect(w http.ResponseWriter, r *http.Request, target, msg string, e
 	http.Redirect(w, r, target, http.StatusSeeOther)
 }
 
+// infraParentAllowed: darf die Person unter diesem Element anlegen bzw. ein Element
+// dorthin hängen? Wie beim Verschieben (tree_move.go): Recht infrastructure.edit am Ziel
+// in dessen Abteilung; die oberste Ebene ("") nur mit dem Recht überall.
+func (h *Handler) infraParentAllowed(r *http.Request, parentID string) error {
+	const perm = "infrastructure.edit"
+	if h.rbac == nil {
+		return errors.New("Keine Berechtigung für das übergeordnete Element")
+	}
+	if parentID == "" {
+		u := getUser(r)
+		if all, _ := h.rbac.Scope(u.ID, string(u.Role), perm); !all {
+			return errors.New("Auf die oberste Ebene darf nur, wer die Infrastruktur überall bearbeiten darf")
+		}
+		return nil
+	}
+	if !h.hasPermRec(r, perm, "infrastructure", parentID) {
+		return errors.New("Keine Berechtigung für das übergeordnete Element")
+	}
+	return nil
+}
+
 // InfraCreate: POST /infrastructure – legt das Element an und oeffnet es im
 // Reiter „Stammdaten“, damit alle weiteren Angaben sofort ergaenzt werden.
 func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +280,11 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		in.ParentID = &parentID
 	}
+	// Recht am übergeordneten Element (mit Abteilung), oberste Ebene nur mit dem Recht überall
+	if err := h.infraParentAllowed(r, parentID); err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
 	node, err := h.infra.Create(ctx, in)
 	if err != nil {
 		componentLog("infrastruktur").Error().Err(err).Msg("anlegen")
@@ -275,7 +301,8 @@ type InfraDetailData struct {
 	Node             InfraNodeView
 	Children         []InfraNodeView
 	Parent           *InfraNodeView
-	ParentOptions    []InfraNodeView // erlaubte Übergeordnete (ohne sich selbst und eigene Unteranlagen)
+	ParentPath       string   // Pfad des Übergeordneten (Anzeige im Picker)
+	ParentExclude    []string // als Übergeordnetes nicht wählbar: das Element selbst und seine Unteranlagen
 	Types            []infraTypeOption
 	HistoryModules   []infraHistoryModule
 	CommentRefs      []InfraCommentRefOption
@@ -384,7 +411,14 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.CanEditInfra {
 		data.Departments = h.loadDepartments(ctx)
-		data.ParentOptions = flattenNodes(h.infraTreeViews(ctx), "", id)
+		// als Übergeordnetes nicht wählbar: das Element selbst und seine Unteranlagen
+		for sid := range infraSubtreeIDs(h.infraTreeViews(ctx), id) {
+			data.ParentExclude = append(data.ParentExclude, sid)
+		}
+		sort.Strings(data.ParentExclude)
+		if node.ParentID != nil {
+			data.ParentPath = h.infraPath(ctx, *node.ParentID)
+		}
 		data.CanKioskAssign = h.kioskPerm(r, permHMIManage, id)
 		if data.CanKioskAssign { // Auswahl „Kiosk-Terminal“ (kiosk_terminals.go)
 			_ = h.db.QueryRow(ctx, `SELECT COALESCE(kiosk_terminal_id::text, '') FROM infrastructure WHERE id = $1::uuid`, id).Scan(&data.KioskTerminalID)
@@ -439,6 +473,11 @@ func (h *Handler) InfraUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	// Recht an genau diesem Element (in seiner Abteilung)
+	if !h.hasPermRec(r, "infrastructure.edit", "infrastructure", id) {
+		http.Error(w, "keine berechtigung (Infrastruktur bearbeiten in dieser Abteilung)", http.StatusForbidden)
+		return
+	}
 	back := "/infrastructure/" + id + "?tab=master"
 	r.ParseForm()
 	// Übergeordnet und Abteilung ändern: nicht zugleich mit einer Verschiebung (tree_move.go)
@@ -449,6 +488,10 @@ func (h *Handler) InfraUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	infraRedirect(w, r, back, "Stammdaten gespeichert", nil)
 }
+
+// infraMasterBeforeWrite: nur für Tests – läuft zwischen Prüfung und Schreiben der
+// Stammdaten (stellt eine gleichzeitige Verschiebung nach). Im Betrieb nil.
+var infraMasterBeforeWrite func(id string)
 
 func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id string) error {
 	before, err := h.infraHistoryFields(ctx, id)
@@ -482,7 +525,15 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 			return errors.New("Ungültiges Datum der Inbetriebnahme")
 		}
 	}
-	parentID := strings.TrimSpace(r.FormValue("parent_id"))
+	// seenParent: das Übergeordnete, gegen das geprüft wird (Rechte, Schleife). Gespeichert
+	// wird nur, wenn es beim Schreiben noch dasselbe ist (siehe UPDATE unten).
+	parentID, seenParent, err := h.infraMasterParent(ctx, r, id)
+	if err != nil {
+		return err
+	}
+	if err := h.infraMasterAllowed(ctx, r, id, parentID); err != nil {
+		return err
+	}
 	if parentID != "" {
 		// weder sich selbst noch eine eigene Unteranlage als Übergeordnetes
 		var loop bool
@@ -496,37 +547,163 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 			return errors.New("Übergeordnet darf weder das Element selbst noch eine seiner Unteranlagen sein")
 		}
 	}
-	in := &infrastructure.UpdateInput{
-		Name:           name,
-		Description:    strings.TrimSpace(r.FormValue("description")),
-		Location:       strings.TrimSpace(r.FormValue("location")),
-		SerialNo:       strings.TrimSpace(r.FormValue("serial_no")),
-		Manufacturer:   strings.TrimSpace(r.FormValue("manufacturer")), // bisheriger Freitext bleibt erhalten
-		ManufacturerID: optionalID(r.FormValue("manufacturer_id")),
-		Model:          strings.TrimSpace(r.FormValue("model")),
-		CostCenterID:   optionalID(r.FormValue("cost_center_id")),
+	// Kiosk-Terminal nur mit hmi.manage für diese Anlage – Rechte vor dem Schreiben prüfen
+	_, kioskSent := r.Form["kiosk_terminal_id"]
+	kioskSent = kioskSent && h.kioskPerm(r, permHMIManage, id)
+	kioskID := strings.TrimSpace(r.FormValue("kiosk_terminal_id"))
+	if kioskSent && kioskID != "" && !kioskUUIDRe.MatchString(kioskID) {
+		return errors.New("Unbekanntes Kiosk-Terminal")
 	}
-	if err := h.infra.Update(ctx, id, in); err != nil {
+	if hook := infraMasterBeforeWrite; hook != nil {
+		hook(id)
+	}
+	// Alles in einer Transaktion: scheitert ein Schritt (z. B. unbekannter Lieferant),
+	// bleibt nichts gespeichert – auch nicht Typ, Übergeordnet und Datum. Kein halbes
+	// Speichern, bei dem die Anlage trotz Fehlermeldung schon verschoben ist.
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	if _, err := h.db.Exec(ctx, `UPDATE infrastructure SET type = $1::infra_type, parent_id = $2::uuid, installed_at = NULLIF($3, '')::date WHERE id = $4::uuid`,
-		t.Key, nullID(parentID), installed, id); err != nil {
+	defer tx.Rollback(ctx) // nach Commit ohne Wirkung
+	// Typ, Übergeordnet, Datum nur, wenn das Übergeordnete seit der Prüfung gleich geblieben
+	// ist. Die Sperre (withTreeLock in InfraUpdate) schützt nur diesen Server; die Bedingung
+	// schützt auch gegen andere Schreibwege und den zweiten Server. Das UPDATE sperrt die Zeile
+	// bis zum Ende der Transaktion.
+	tag, err := tx.Exec(ctx, `UPDATE infrastructure SET type = $1::infra_type, parent_id = $2::uuid, installed_at = NULLIF($3, '')::date
+		WHERE id = $4::uuid AND parent_id IS NOT DISTINCT FROM NULLIF($5, '')::uuid`,
+		t.Key, nullID(parentID), installed, id, seenParent)
+	if err != nil {
 		return err
 	}
-	if err := h.saveInfraPartnerRoles(ctx, r, id); err != nil {
+	if tag.RowsAffected() == 0 {
+		return errors.New("Inzwischen geändert – bitte neu laden")
+	}
+	// übrige Stammdaten (wie infrastructure.Repository.Update; der bisherige Freitext
+	// „Hersteller“ bleibt erhalten)
+	if _, err := tx.Exec(ctx, `UPDATE infrastructure SET name=$1, description=$2, location=$3,
+		serial_no=$4, manufacturer=$5, manufacturer_id=$6, model=$7, cost_center_id=$8, updated_at=NOW() WHERE id=$9::uuid`,
+		name, strings.TrimSpace(r.FormValue("description")), strings.TrimSpace(r.FormValue("location")),
+		strings.TrimSpace(r.FormValue("serial_no")), strings.TrimSpace(r.FormValue("manufacturer")),
+		optionalID(r.FormValue("manufacturer_id")), strings.TrimSpace(r.FormValue("model")),
+		optionalID(r.FormValue("cost_center_id")), id); err != nil {
 		return err
+	}
+	// Lieferant und Servicepartner (wie saveInfraPartnerRoles)
+	if _, ok := r.Form["supplier_id"]; ok {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure SET supplier_id = NULLIF($1, '')::uuid, service_partner_id = NULLIF($2, '')::uuid
+			WHERE id = $3::uuid`, strings.TrimSpace(r.FormValue("supplier_id")), strings.TrimSpace(r.FormValue("service_partner_id")), id); err != nil {
+			return err
+		}
 	}
 	if _, ok := r.Form["department_id"]; ok {
-		if _, err := h.db.Exec(ctx, `UPDATE infrastructure SET department_id = $1 WHERE id = $2::uuid`, nullID(r.FormValue("department_id")), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure SET department_id = $1 WHERE id = $2::uuid`, nullID(r.FormValue("department_id")), id); err != nil {
 			return err
 		}
 	}
 	if _, ok := r.Form["responsible_to"]; ok {
-		if _, err := h.db.Exec(ctx, `UPDATE infrastructure SET responsible_to = $1 WHERE id = $2::uuid`, nullID(r.FormValue("responsible_to")), id); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE infrastructure SET responsible_to = $1 WHERE id = $2::uuid`, nullID(r.FormValue("responsible_to")), id); err != nil {
 			return err
 		}
 	}
-	return h.saveInfraKioskTerminal(ctx, r, id)
+	// Kiosk-Terminal (wie saveInfraKioskTerminal)
+	if kioskSent {
+		if kioskID == "" {
+			if _, err := tx.Exec(ctx, `UPDATE infrastructure SET kiosk_terminal_id = NULL WHERE id = $1::uuid`, id); err != nil {
+				return err
+			}
+		} else {
+			tag, err := tx.Exec(ctx, `UPDATE infrastructure SET kiosk_terminal_id = $2::uuid WHERE id = $1::uuid
+				AND (kiosk_terminal_id = $2::uuid OR EXISTS (SELECT 1 FROM kiosk_terminals WHERE id = $2::uuid AND active))`, id, kioskID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errors.New("Kiosk-Terminal nicht gefunden oder inaktiv")
+			}
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// infraMasterParent: welches Übergeordnete soll gespeichert werden? Das Formular schickt das
+// Übergeordnete beim Laden als parent_from mit. Unverändert gelassen bleibt das jetzige –
+// so holt das Speichern anderer Stammdaten ein inzwischen verschobenes Element nicht zurück.
+// Geändert, obwohl jemand anderes es inzwischen verschoben hat: „Inzwischen geändert“.
+// Ohne parent_from (ältere Formulare) muss parent_id dem jetzigen Übergeordneten entsprechen,
+// sonst „Inzwischen geändert“ (Umhängen geht nur mit dem aktuellen Formular).
+// Zweiter Wert: das jetzige Übergeordnete, wie es eben gelesen wurde ("" = oberste Ebene) –
+// das Speichern setzt voraus, dass es beim Schreiben noch so ist.
+func (h *Handler) infraMasterParent(ctx context.Context, r *http.Request, id string) (string, string, error) {
+	parentID := strings.TrimSpace(r.FormValue("parent_id"))
+	var curParent string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(parent_id::text, '') FROM infrastructure WHERE id = $1::uuid`, id).Scan(&curParent); err != nil {
+		return "", "", errors.New("Element nicht gefunden")
+	}
+	if _, ok := r.Form["parent_from"]; !ok {
+		// Ältere Formulare ohne parent_from: ob das Element inzwischen verschoben wurde, ist
+		// nicht erkennbar. Weicht parent_id vom jetzigen Übergeordneten ab, deshalb nicht
+		// schreiben – sonst würde eine Verschiebung von jemand anderem still zurückgeholt.
+		if parentID != curParent {
+			return "", "", errors.New("Inzwischen geändert – bitte neu laden")
+		}
+		return curParent, curParent, nil
+	}
+	from := strings.TrimSpace(r.FormValue("parent_from"))
+	if parentID == from {
+		return curParent, curParent, nil
+	}
+	if from != curParent {
+		return "", "", errors.New("Inzwischen geändert – bitte neu laden")
+	}
+	return parentID, curParent, nil
+}
+
+// infraMasterAllowed: Rechte für Übergeordnet und Abteilung, bevor etwas gespeichert wird.
+// Neues Übergeordnetes nur mit Recht dort (wie beim Verschieben, oberste Ebene nur mit dem
+// Recht überall); eine andere Abteilung nur, wenn man dort selbst bearbeiten darf –
+// „erben“ wie beim neuen Übergeordneten.
+func (h *Handler) infraMasterAllowed(ctx context.Context, r *http.Request, id, parentID string) error {
+	var curParent, curDept string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(parent_id::text, ''), COALESCE(department_id::text, '') FROM infrastructure WHERE id = $1::uuid`, id).Scan(&curParent, &curDept); err != nil {
+		return errors.New("Element nicht gefunden")
+	}
+	if parentID != curParent {
+		if parentID != "" {
+			var exists bool
+			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE id::text = $1)`, parentID).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return errors.New("Das übergeordnete Element gibt es nicht (mehr)")
+			}
+		}
+		if err := h.infraParentAllowed(r, parentID); err != nil {
+			return err
+		}
+		if curParent == "" && parentID != "" {
+			// der einzige oberste Knoten (Firmenstammdaten) bleibt oben – wie beim Verschieben
+			var roots int
+			if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM infrastructure WHERE parent_id IS NULL`).Scan(&roots); err != nil {
+				return err
+			}
+			if roots <= 1 {
+				return errors.New("Der oberste Knoten bleibt oben")
+			}
+		}
+	}
+	if _, ok := r.Form["department_id"]; ok {
+		if dept := strings.TrimSpace(r.FormValue("department_id")); dept != curDept {
+			if dept != "" && !h.hasPermIn(r, "infrastructure.edit", []string{dept}) {
+				return errors.New("Keine Berechtigung, die Anlage dieser Abteilung zuzuordnen")
+			}
+			if dept == "" {
+				if err := h.infraParentAllowed(r, parentID); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 type infraField struct{ Label, Value string }

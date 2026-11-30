@@ -15,12 +15,20 @@ bis zum Terminal-Standort (BaseData.TerminalInfraID), sonst ganz.
 
 The widget is configured via data attributes so it can be embedded in tickets,
 faults, maintenance plans and future dashboard widgets without custom JS per form.
+
+Kompakt für Filterleisten: "Compact" true zeigt nur einen Knopf mit dem Pfad der
+gewählten Anlage (leer: "EmptyLabel", Standard „Alle Anlagen“); er öffnet den
+Baum mit Suche als Aufklappfeld. Der Baum lädt erst beim ersten Öffnen. "Submit"
+true schickt das Formular nach jeder Auswahl ab (wie ein Auswahlfeld mit
+onchange). Esc schließt das Feld.
 */}}
 
 {{define "infra-tree-picker"}}
+{{if .Compact}}{{template "infra-tree-picker-compact" .}}{{else}}
 <div class="widget-field infra-picker-widget">
   <label class="form-label">{{.Label}}</label>
-  <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" {{if .Required}}required{{end}}>
+  {{/* data-initial: Ausgangswert für „geändert?“ – bei type=hidden ändert .value auch defaultValue */}}
+  <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" data-initial="{{.Value}}" {{if .Required}}required{{end}}>
   <div class="infra-picker"
        data-infra-picker
        data-target="{{.TargetID}}"
@@ -31,6 +39,14 @@ faults, maintenance plans and future dashboard widgets without custom JS per for
       </div>
       {{if not .Required}}{{template "icon-button" (dict "Action" "cancel" "ShowLabel" true "Label" "Leeren" "Class" "btn-small" "OnClick" "clearInfraPicker(this.closest('[data-infra-picker]'))")}}{{end}}
     </div>
+    {{template "infra-picker-body"}}
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{/* Suche, Ansicht und Baum – gemeinsam für die normale und die kompakte Form. */}}
+{{define "infra-picker-body"}}
     <div class="infra-picker-search">
       <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
       <div class="infra-picker-mode" role="group" aria-label="Ansicht">
@@ -40,6 +56,29 @@ faults, maintenance plans and future dashboard widgets without custom JS per for
     </div>
     <div class="infra-picker-tree" data-infra-tree>
       <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+{{end}}
+
+{{/* Kompakte Form für Filterleisten: Knopf mit Pfad, Baum im Aufklappfeld. */}}
+{{define "infra-tree-picker-compact"}}
+{{$empty := or .EmptyLabel (t "Alle Anlagen")}}
+{{/* Gefiltert, aber Anlage ohne Beschriftung (z. B. deaktiviert): nie „Alle Anlagen“ zeigen */}}
+{{$shown := $empty}}{{if .Value}}{{$shown = or .SelectedLabel (t "Gewählte Anlage")}}{{end}}
+<div class="infra-compact" data-infra-compact>
+  <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" data-initial="{{.Value}}"{{if .Submit}} data-infra-submit{{end}}>
+  <button type="button" class="form-input infra-compact-btn" data-infra-compact-btn aria-haspopup="dialog" aria-expanded="false" aria-controls="{{.TargetID}}-panel" title="{{.Label}}: {{$shown}}" onclick="toggleInfraCompact(this)">
+    <i class="ti ti-building-factory-2" aria-hidden="true"></i>
+    <span class="infra-compact-label"><span class="sr-only">{{.Label}}: </span><span id="{{.SelectedLabelID}}">{{$shown}}</span></span>
+    <i class="ti ti-chevron-down infra-compact-caret" aria-hidden="true"></i>
+  </button>
+  <div class="infra-compact-panel" id="{{.TargetID}}-panel" role="dialog" aria-label="{{.Label}}" hidden>
+    <div class="infra-picker" data-infra-picker data-infra-lazy data-path-label data-target="{{.TargetID}}" data-selected-label="{{.SelectedLabelID}}" data-empty-label="{{$empty}}">
+      <div class="infra-picker-head">
+        <button type="button" class="btn btn-small" onclick="clearInfraPicker(this.closest('[data-infra-picker]'))"><i class="ti ti-list" aria-hidden="true"></i> {{$empty}}</button>
+        <span class="infra-compact-gap"></span>
+        <button type="button" class="btn btn-small" aria-label="{{t "Schließen"}}" title="{{t "Schließen"}}" onclick="closeInfraCompact(this.closest('[data-infra-compact]'), true)"><i class="ti ti-x" aria-hidden="true"></i></button>
+      </div>
+      {{template "infra-picker-body"}}
     </div>
   </div>
 </div>

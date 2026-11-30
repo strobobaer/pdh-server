@@ -702,19 +702,90 @@ func (h *Handler) MaintenanceTaskEditWeb(w http.ResponseWriter, r *http.Request)
 	in := &maintenance.UpdateTaskInput{
 		Title: strings.TrimSpace(r.FormValue("title")), Description: r.FormValue("description"),
 		InfrastructureID: strings.TrimSpace(r.FormValue("infrastructure_id")), Priority: maintenance.Priority(r.FormValue("priority")),
-		DueDate: r.FormValue("due_date"), Notes: r.FormValue("notes"), CostCenterID: optionalID(r.FormValue("cost_center_id")),
+		DueDate: r.FormValue("due_date"), Notes: r.FormValue("notes"),
+	}
+	// Kostenstelle nur ändern, wenn das Formular das Feld wirklich sendet –
+	// sonst bliebe sie bei jedem Speichern ohne dieses Feld leer.
+	if _, sent := r.PostForm["cost_center_id"]; sent {
+		cc := strings.TrimSpace(r.PostForm.Get("cost_center_id"))
+		in.CostCenterID = &cc
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if in.Title == "" {
 		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Bitte einen Titel angeben</span>`)
 		return
 	}
-	if err := h.maint.UpdateTask(r.Context(), chi.URLParam(r, "id"), in); err != nil {
+	// Ein Wartungsauftrag hat immer eine Anlage (wie beim Anlegen).
+	if in.InfrastructureID == "" {
+		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Bitte eine Anlage wählen</span>`)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	// Neue Anlage: nur eine, an der man Wartungen bearbeiten (oder als
+	// Beteiligter sehen) darf – Abteilung zählt. Ohne lesbaren Auftrag wird
+	// nicht gespeichert (keine Prüfung, die bei Fehlern still entfällt).
+	old, err := h.maint.GetTaskByID(r.Context(), id)
+	if err != nil || old == nil {
+		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Wartungsauftrag nicht gefunden</span>`)
+		return
+	}
+	if old.InfrastructureID != in.InfrastructureID && !h.maintTaskInfraAllowed(r, id, old.InfrastructureID, in.InfrastructureID) {
+		fmt.Fprint(w, `<span style="color:var(--red);font-size:12px">Keine Berechtigung für diese Anlage</span>`)
+		return
+	}
+	if err := h.maint.UpdateTask(r.Context(), id, in); err != nil {
 		fmt.Fprintf(w, `<span style="color:var(--red);font-size:12px">Fehler: %s</span>`, esc(err.Error()))
 		return
 	}
 	w.Header().Set("HX-Refresh", "true")
 	fmt.Fprint(w, `<span style="color:var(--green);font-size:12px">Gespeichert</span>`)
+}
+
+// maintTaskInfraAllowed: darf die Person den Wartungsauftrag taskID von der
+// Anlage oldID an die Anlage newID hängen? Erlaubt ist es, wenn einer der
+// beiden Wege es zulässt – nie strenger als jeder Weg für sich:
+//   - Bearbeiten-Recht: maintenance.edit gilt an der neuen Anlage (Abteilung).
+//   - Beteiligte (zugewiesen, verantwortlich, angelegt, Gruppe – wie die
+//     Rechte-Regel in perm_gate.go): Sie dürfen den Auftrag bearbeiten und
+//     sollen durch das Update nicht ausgesperrt werden. Sie dürfen ihn an
+//     Anlagen hängen, deren Wartungen sie in deren Abteilung sehen oder
+//     abschließen dürfen, oder an eine Anlage, die in keiner anderen
+//     Abteilung liegt als die bisherige.
+//
+// Wer maintenance.edit nur in einer dritten Abteilung hat, aber beteiligt ist,
+// kommt so über den Weg der Beteiligten.
+func (h *Handler) maintTaskInfraAllowed(r *http.Request, taskID, oldID, newID string) bool {
+	if h.hasPermRec(r, "maintenance.edit", "infrastructure", newID) {
+		return true
+	}
+	u := getUser(r)
+	if u == nil || u.ID == "" || !h.recordInvolved(r.Context(), u.ID, "maintenance_task", taskID) {
+		return false
+	}
+	if h.hasPermRec(r, "maintenance.view", "infrastructure", newID) ||
+		h.hasPermRec(r, "maintenance.complete", "infrastructure", newID) {
+		return true
+	}
+	return deptsWithin(h.recordDepartments(r.Context(), "infrastructure", newID),
+		h.recordDepartments(r.Context(), "infrastructure", oldID))
+}
+
+// deptsWithin: liegen alle Abteilungen von inner auch in outer? Ohne Abteilung
+// (leer) passt inner nur, wenn auch outer ohne Abteilung ist.
+func deptsWithin(inner, outer []string) bool {
+	if len(inner) == 0 {
+		return len(outer) == 0
+	}
+	in := make(map[string]bool, len(outer))
+	for _, d := range outer {
+		in[d] = true
+	}
+	for _, d := range inner {
+		if !in[d] {
+			return false
+		}
+	}
+	return true
 }
 
 func (h *Handler) MaintenanceTaskDeleteWeb(w http.ResponseWriter, r *http.Request) {

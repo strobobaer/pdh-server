@@ -11,7 +11,8 @@
 {{if .CanCreate}}
 <div id="new-project-form" style="display:none" class="card">
   <div class="card-title">Projekt erstellen</div>
-  <form onsubmit="submitProjectForm(this); return false">
+  {{/* Enter im Suchfeld der Anlagen-Auswahl filtert nur, es legt kein Projekt an */}}
+  <form onsubmit="submitProjectForm(this); return false" onkeydown="if(event.key==='Enter'&&event.target.matches('[data-infra-filter]'))event.preventDefault()">
     <div class="grid2">
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Name</label><input name="name" class="form-input" required></div>
       <div class="form-group"><label class="form-label">Start</label><input name="start_date" type="date" class="form-input"></div>
@@ -29,11 +30,15 @@
         </select>
       </div>
     </div>
+    {{/* Anlage oder Anlagenteil des Projekts – bestimmt auch die Abteilung, die es sieht */}}
+    <div class="form-group">
+      {{template "infra-tree-picker" (dict "TargetID" "project-create-infra" "SelectedLabelID" "project-create-infra-label" "Label" (t "Anlage"))}}
+    </div>
     <div class="form-group">
       <label class="form-label">Beschreibung</label>
       <input name="description" class="form-input" placeholder="Kurzbeschreibung">
     </div>
-    <div id="project-create-result" style="font-size:12px;margin-bottom:8px"></div>
+    <div id="project-create-result" style="font-size:var(--fs-xs);margin-bottom:var(--sp-2)"></div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button type="button" class="btn" onclick="document.getElementById('new-project-form').style.display='none'">Abbrechen</button>
       <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Erstellen</button>
@@ -88,6 +93,7 @@ async function submitProjectForm(form){
   const payload={name:fd.get('name'),description:fd.get('description'),start_date:fd.get('start_date'),end_date:fd.get('end_date')};
   if(fd.get('responsible_to')) payload.responsible_to=fd.get('responsible_to');
   if(fd.get('assigned_to')) payload.assigned_to=fd.get('assigned_to');
+  if(fd.get('infrastructure_id')) payload.infrastructure_id=fd.get('infrastructure_id');
   const result=document.getElementById('project-create-result'); result.textContent='Speichere...';
   try{
     const res=await fetch('/api/v1/projects/',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+pdhToken()},body:JSON.stringify(payload)});

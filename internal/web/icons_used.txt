@@ -278,6 +278,7 @@ ti-loader
 ti-loader-2
 ti-lock
 ti-lock-access
+ti-lock-check
 ti-lock-exclamation
 ti-lock-open
 ti-lock-question

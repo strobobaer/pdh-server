@@ -297,10 +297,13 @@ func slideInfraSummary(n int) string {
 }
 
 // slideInfraFromForm liest die Anlagenauswahl (infra_ids, kommagetrennt, ohne Doppelte).
+// Dazu kommt die Anlage, die im Baum gewählt, aber noch nicht als Chip übernommen
+// ist (sf_infra_pick) – sonst ginge die Wahl beim Speichern verloren.
 func slideInfraFromForm(r *http.Request, msg string) ([]string, string) {
 	var out []string
 	seen := map[string]bool{}
-	for _, id := range strings.FieldsFunc(r.FormValue("infra_ids"), func(c rune) bool { return c == 44 || c == 59 || c == 32 || c == 10 || c == 9 }) {
+	raw := r.FormValue("infra_ids") + "," + r.FormValue("sf_infra_pick")
+	for _, id := range strings.FieldsFunc(raw, func(c rune) bool { return c == ',' || c == ';' || c == ' ' || c == '\n' || c == '\t' }) {
 		id = strings.ToLower(id)
 		if !seen[id] {
 			seen[id] = true
@@ -480,17 +483,7 @@ func slideFromRequest(w http.ResponseWriter, r *http.Request) (terminalSlide, st
 	case slideKindVorgaenge:
 		s.ShowFaults = r.FormValue("show_faults") != ""
 		s.ShowTickets = r.FormValue("show_tickets") != ""
-		seen := map[string]bool{}
-		for _, id := range strings.FieldsFunc(r.FormValue("infra_ids"), func(c rune) bool { return c == ',' || c == ';' || c == ' ' || c == '\n' || c == '\t' }) {
-			id = strings.ToLower(id)
-			if !seen[id] {
-				seen[id] = true
-				s.InfraIDs = append(s.InfraIDs, id)
-			}
-		}
-		if len(s.InfraIDs) > slideMaxInfra && msg == "" {
-			msg = fmt.Sprintf("Bitte höchstens %d Anlagen wählen", slideMaxInfra)
-		}
+		s.InfraIDs, msg = slideInfraFromForm(r, msg)
 	case slideKindImage:
 		f, _, err := r.FormFile("image")
 		if err == nil {

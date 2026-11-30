@@ -8,9 +8,10 @@ import (
 func TestInfraDetailRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	d := InfraDetailData{
-		Node:          InfraNodeView{ID: "n1", Name: "Presse 3", Type: "plant", TypeLabel: "Anlage", Model: "HP-400", Description: "Hydraulik", InstalledAt: "2021-04-01"},
+		Node:          InfraNodeView{ID: "n1", Name: "Presse 3", Type: "plant", TypeLabel: "Anlage", Model: "HP-400", Description: "Hydraulik", InstalledAt: "2021-04-01", ParentID: "h1"},
 		Types:         infraTypes,
-		ParentOptions: []InfraNodeView{{ID: "h1", Path: "Halle A"}},
+		ParentPath:    "Werk › Halle A",
+		ParentExclude: []string{"n1", "c1"},
 		Message:       "Stammdaten gespeichert",
 	}
 	d.CanEditInfra = true
@@ -18,12 +19,18 @@ func TestInfraDetailRender(t *testing.T) {
 	checkTabs(t, "infra_detail", out, "overview", "master", "events", "fields", "docs", "links", "history")
 	for _, want := range []string{
 		`action="/infrastructure/n1/edit"`, `value="HP-400"`, ">Hydraulik</textarea>", `value="2021-04-01"`,
-		`<option value="plant" selected>`, `<option value="h1" >`, "01.04.2021", "Stammdaten gespeichert",
+		`<option value="plant" selected>`, "01.04.2021", "Stammdaten gespeichert",
+		// Übergeordnet über den Infra-Picker, vorbelegt; das Element selbst und seine Unteranlagen ausgeblendet
+		`id="infra-edit-parent-id" name="parent_id" value="h1" data-initial="h1"`, `name="parent_from" value="h1"`, "Werk › Halle A",
+		`#infra-parent-pick [data-infra-node="n1"],#infra-parent-pick [data-infra-node="c1"]{display:none}`,
 		`<input type="hidden" name="from" value="detail">`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Detailseite ohne %q", want)
 		}
+	}
+	if strings.Contains(out, `<select name="parent_id"`) {
+		t.Error("Übergeordnet noch als lange Auswahlliste statt Infra-Picker")
 	}
 	if strings.Contains(out, "hx-post=\"/infrastructure\"") || strings.Contains(out, `hx-post="/infrastructure/n1/edit"`) {
 		t.Error("Anlegen/Speichern sollen ohne htmx-Austausch laufen")
@@ -79,5 +86,24 @@ func TestFaultTicketPendingNotice(t *testing.T) {
 	d.Fault.TicketPending = false
 	if strings.Contains(renderPage(t, tmpl, "fault_detail", d), "Ticket wird angelegt, sobald") {
 		t.Error("Hinweis ohne Vormerkung")
+	}
+}
+
+// Übersicht: Hinzufügen, Sammelanlegen und Kopieren wählen das Übergeordnete über den Infra-Picker
+func TestInfraParentPickersRender(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	d := InfraPageData{Types: infraTypes, AllNodes: []InfraNodeView{{ID: "i1", Name: "Halle", Path: "Werk › Halle"}},
+		Tree: []InfraNodeView{{ID: "i1", Name: "Halle", Type: "building"}}}
+	d.CanEditInfra = true
+	out := renderPage(t, tmpl, "infrastructure", d)
+	mustContain(t, "Infrastruktur", out,
+		`id="nn-parent-id" name="parent_id"`, `data-target="nn-parent-id"`,
+		`id="ib-parent-id" name="parent_id"`, `data-target="ib-parent-id"`,
+		`id="ic-target-id" name="target_id"`, `data-target="ic-target-id"`, `id="ic-target-exclude"`,
+		`setParentPicker('nn-parent-id', parentId)`, `"i1": "Werk › Halle"`, "Leer lassen = oberste Ebene")
+	for _, bad := range []string{`<select name="parent_id"`, `<select name="target_id"`} {
+		if strings.Contains(out, bad) {
+			t.Errorf("noch lange Auswahlliste: %s", bad)
+		}
 	}
 }

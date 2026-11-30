@@ -3,9 +3,12 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/extsync"
 )
@@ -28,6 +31,18 @@ type syncMapEntryRow struct {
 	Target  string // PDH-Kennung; leer = nicht zugeordnet
 	SeenAt  string // „zuletzt gesehen am …“, leer wenn nie gesehen
 	New     bool   // leere Zeile zum Nachtragen
+	// Current: der Wert, den das Formular ohne Eingriff zurückschickt (die
+	// gespeicherte Zuordnung oder der Vorschlag); CurrentLabel sein Anzeigename.
+	Current      string
+	CurrentLabel string
+	// TargetMissing: die gespeicherte Zuordnung steht nicht in der Auswahl (z. B.
+	// ausgeblendete Anlage, Anlage einer fremden Abteilung, inaktive Kategorie).
+	// Sie wird trotzdem als gewählt angezeigt und beim Speichern nicht verworfen.
+	TargetMissing bool
+	// TargetForeign: die gespeicherte Anlage liegt in einer Abteilung, in der die
+	// Person die Infrastruktur nicht sehen darf. Gezeigt wird dann nur ein
+	// neutraler Hinweis statt des Pfades; die Kennung bleibt erhalten.
+	TargetForeign bool
 	// Suggested: Vorschlag nach dem Namen (Entwurf 3.3/3.4). Nur gesetzt, wenn
 	// die Zeile noch nicht zugeordnet ist und genau ein Eintrag passt.
 	Suggested        string
@@ -48,6 +63,14 @@ type syncMapKindView struct {
 	// CanCreate: in dieser Liste darf ein fehlender Eintrag gleich angelegt
 	// werden (nur Kategorie, Recht „Kategorien verwalten“).
 	CanCreate bool
+	// Tree: Auswahl über den Infrastruktur-Baum (Anlage, Anlagenteil) statt
+	// über eine flache Liste.
+	Tree bool
+}
+
+// syncMapIsAsset: Arten, deren Ziel eine Anlage im Infrastruktur-Baum ist.
+func syncMapIsAsset(kind string) bool {
+	return kind == extsync.KindAsset || kind == extsync.KindAssetPart
 }
 
 // syncMapKinds baut die vier Zuordnungslisten des Profils. Ohne Datenbank (Tests)
@@ -66,10 +89,34 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 	if canCreateCategory {
 		canCreateCategory = h.canManageCategories(r)
 	}
+	// Pfade der zugeordneten Anlagen, die nicht in der Auswahl stehen – aber nur
+	// solcher, die die Person sehen darf. Pfade fremder Abteilungen werden gar
+	// nicht erst gelesen; die Zeile zeigt dann einen neutralen Hinweis.
+	inAssetList := map[string]bool{}
+	for _, o := range targets[extsync.KindAsset] {
+		inAssetList[o.Value] = true
+	}
+	foreign := map[string]bool{}
+	var assetIDs []string
+	for _, e := range entries {
+		if !syncMapIsAsset(e.Kind) || !e.Mapped() {
+			continue
+		}
+		id := *e.TargetID
+		if inAssetList[id] || foreign[id] {
+			continue
+		}
+		if !h.syncMayViewAsset(r, id) {
+			foreign[id] = true
+			continue
+		}
+		assetIDs = append(assetIDs, id)
+	}
+	assetLabels := h.syncMapAssetLabels(ctx, assetIDs)
 	out := make([]syncMapKindView, 0, len(extsync.MapKinds))
 	for _, kind := range extsync.MapKinds {
 		v := syncMapKindView{Kind: kind, Label: extsync.MapKindLabel(kind), Targets: targets[kind],
-			CanCreate: kind == extsync.KindCategory && canCreateCategory}
+			CanCreate: kind == extsync.KindCategory && canCreateCategory, Tree: syncMapIsAsset(kind)}
 		for _, e := range entries {
 			if e.Kind != kind {
 				continue
@@ -77,9 +124,23 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 			row := syncMapEntryRow{Foreign: e.ForeignKey}
 			if e.Mapped() {
 				row.Target = *e.TargetID
+				row.Current = row.Target
+				label, inList := syncOptionFind(v.Targets, row.Target)
+				if !inList && v.Tree {
+					if foreign[row.Target] {
+						label, row.TargetForeign = syncMapForeignLabel, true
+					} else {
+						label = assetLabels[row.Target]
+					}
+				}
+				if label == "" {
+					label = syncMapUnknownLabel
+				}
+				row.CurrentLabel, row.TargetMissing = label, !inList
 			} else {
 				v.Unmapped++
 				row.Suggested, row.SuggestedLabel, row.SuggestedIsExact = syncMapSuggest(e.ForeignKey, v.Targets)
+				row.Current, row.CurrentLabel = row.Suggested, row.SuggestedLabel
 			}
 			if e.SeenAt != nil {
 				row.SeenAt = e.SeenAt.Local().Format("02.01.2006 15:04")
@@ -91,6 +152,60 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 		}
 		v.Count = len(v.Rows)
 		out = append(out, v)
+	}
+	return out
+}
+
+// syncMapUnknownLabel: Anzeige einer Zuordnung, deren Ziel es nicht mehr gibt.
+const syncMapUnknownLabel = "unbekannter Eintrag"
+
+// syncMapForeignLabel: Anzeige einer Zuordnung auf eine Anlage, die die Person
+// nicht sehen darf (Abteilung). Die Vorlage übersetzt den Text mit {{t}}.
+const syncMapForeignLabel = "Anlage einer anderen Abteilung – bleibt erhalten"
+
+// syncMayViewAsset: darf die Person die Anlage sehen („Infrastruktur ansehen“
+// oder „bearbeiten“ in der Abteilung der Anlage)? Sonst bleibt ihr Pfad verborgen.
+func (h *Handler) syncMayViewAsset(r *http.Request, id string) bool {
+	switch {
+	case h.assetGuardHook != nil: // nur Tests: Prüfung je Anlage
+		return h.assetGuardHook(r, "infrastructure.view", id) || h.assetGuardHook(r, "infrastructure.edit", id)
+	case h.hasPermHook != nil: // nur Tests
+		return h.hasPermHook(r, "infrastructure.view") || h.hasPermHook(r, "infrastructure.edit")
+	case h.rbac != nil:
+		return h.hasPermRec(r, "infrastructure.view", "infrastructure", id) ||
+			h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
+	}
+	return true
+}
+
+// syncOptionFind: Anzeigename der Kennung und ob sie in der Auswahl steht.
+func syncOptionFind(opts []syncOption, value string) (string, bool) {
+	for _, o := range opts {
+		if o.Value == value {
+			return o.Label, true
+		}
+	}
+	return "", false
+}
+
+// syncMapAssetLabels liest die Pfade der angegebenen Anlagen (auch ausgeblendeter).
+func (h *Handler) syncMapAssetLabels(ctx context.Context, ids []string) map[string]string {
+	out := map[string]string{}
+	if h.db == nil || len(ids) == 0 {
+		return out
+	}
+	rows, err := h.db.Query(ctx, `SELECT i.id::text, `+assetPathExpr("i.id")+`
+		FROM infrastructure i WHERE i.id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		componentLog("abgleich").Error().Err(err).Msg("zuordnungsziele (Anlagenpfade) laden")
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, label string
+		if rows.Scan(&id, &label) == nil {
+			out[id] = label
+		}
 	}
 	return out
 }
@@ -183,6 +298,8 @@ func (h *Handler) syncMapAssets(ctx context.Context, r *http.Request) []syncOpti
 			switch {
 			case !check:
 				ok = true
+			case h.hasPermHook != nil: // nur Tests: kein Rechtedienst für Abteilungen
+				ok = h.hasPermHook(r, "infrastructure.edit")
 			case depts == "":
 				ok = h.hasPerm(r, "infrastructure.edit")
 			default:
@@ -225,6 +342,15 @@ type syncMapChange struct {
 	Target    string
 	NewTarget string
 	Delete    bool
+	// Old: der beim Aufbau des Formulars gespeicherte Wert (verstecktes Feld
+	// m_old_…); HasOld, wenn das Feld mitkam. Gleich Target = unverändert.
+	Old    string
+	HasOld bool
+}
+
+// Unchanged: der Anwender hat an der Zeile nichts geändert.
+func (c syncMapChange) Unchanged() bool {
+	return !c.Delete && c.NewTarget == "" && c.HasOld && c.Old == c.Target
 }
 
 // syncMapChangesFromForm liest die Zuordnungslisten aus dem Formular. Leere
@@ -244,16 +370,23 @@ func syncMapChangesFromForm(r *http.Request) []syncMapChange {
 			if key == "" {
 				continue // leere Zeile
 			}
-			target := strings.TrimSpace(r.FormValue("m_tgt" + at))
+			// m_tgt_… kommt aus der Auswahl; beim Baum nur, wenn er geöffnet
+			// wurde – sonst gilt m_cur_… (der angezeigte Wert).
+			target := strings.TrimSpace(r.FormValue("m_cur" + at))
+			if _, ok := r.Form["m_tgt"+at]; ok {
+				target = strings.TrimSpace(r.FormValue("m_tgt" + at))
+			}
 			if target != "" && !bareUUIDRe.MatchString(target) {
 				continue
 			}
+			_, hasOld := r.Form["m_old"+at]
+			old := strings.TrimSpace(r.FormValue("m_old" + at))
 			newTarget := ""
 			if kind == extsync.KindCategory {
 				newTarget = strings.TrimSpace(r.FormValue("m_new" + at))
 			}
 			out = append(out, syncMapChange{Kind: kind, Key: key, Target: target,
-				NewTarget: newTarget, Delete: r.FormValue("m_del"+at) != ""})
+				NewTarget: newTarget, Delete: r.FormValue("m_del"+at) != "", Old: old, HasOld: hasOld})
 		}
 	}
 	return out
@@ -261,52 +394,246 @@ func syncMapChangesFromForm(r *http.Request) []syncMapChange {
 
 // syncApplyMapEntries speichert die Zuordnungslisten aus dem Formular: je Art und
 // Zeile die Nummer, der gewählte PDH-Eintrag und – wenn angekreuzt – „entfernen“.
-// Eine Nummer ohne PDH-Eintrag bleibt als „nicht zugeordnet“ stehen.
+// Eine Nummer ohne PDH-Eintrag bleibt als „nicht zugeordnet“ stehen. Nur Zeilen,
+// die der Anwender geändert hat, werden geschrieben – eine Zuordnung, deren Ziel
+// nicht in seiner Auswahl steht, bleibt so unangetastet. Bei Anlage und
+// Anlagenteil muss die Person sowohl die neu gewählte als auch die bisherige
+// Anlage bearbeiten dürfen (Abteilung der Anlage): wer nur das Profil bearbeiten
+// darf, kann eine Zuordnung auf eine fremde Anlage weder entfernen noch leeren
+// noch umhängen. Alle Zeilen werden vor dem ersten Schreiben geprüft, damit eine
+// abgelehnte Zeile nichts halb gespeichert zurücklässt; geschrieben wird in einer
+// Transaktion und nur, solange jede Zeile noch dem geprüften Stand entspricht
+// (syncWriteMapEntries).
 func (h *Handler) syncApplyMapEntries(ctx context.Context, profileID string, r *http.Request) error {
 	store := h.syncStore()
+	entries, err := store.ListMapEntries(ctx, profileID, "")
+	if err != nil {
+		return err
+	}
+	stored := map[[2]string]string{}
+	for _, e := range entries {
+		t := ""
+		if e.Mapped() {
+			t = *e.TargetID
+		}
+		stored[[2]string{e.Kind, e.ForeignKey}] = t
+	}
+	var todo []syncMapPending
 	for _, c := range syncMapChangesFromForm(r) {
-		if c.Delete {
-			if err := store.DeleteMapEntry(ctx, profileID, c.Kind, c.Key); err != nil {
-				return err
-			}
+		cur, exists := stored[[2]string{c.Kind, c.Key}]
+		if !syncMapNeedsWrite(c, cur, exists) {
 			continue
 		}
-		target := c.Target
-		if c.NewTarget != "" {
-			id, err := h.syncMapNewCategory(ctx, r, c.NewTarget)
+		if err := h.syncMayChangeAssetEntry(ctx, r, c, cur); err != nil {
+			return err
+		}
+		todo = append(todo, syncMapPending{c: c, cur: cur, exists: exists})
+	}
+	return h.syncWriteMapEntries(ctx, r, profileID, todo)
+}
+
+// syncMapPending: eine geprüfte Zeile samt dem Stand, gegen den sie geprüft wurde.
+type syncMapPending struct {
+	c      syncMapChange
+	cur    string // geprüfte bisherige Zuordnung („“ = nicht zugeordnet)
+	exists bool   // die Nummer stand schon in der Liste
+}
+
+// errSyncMapChanged: eine Zeile wurde zwischen Prüfen und Schreiben von jemand
+// anderem geändert (z. B. auf eine Anlage einer fremden Abteilung umgehängt).
+// Der Text nennt nur die Zuordnungslisten: Profil und Feldzuordnungen speichert
+// SyncMapsWeb schon vorher (außerhalb dieser Transaktion) – „nichts gespeichert“
+// wäre falsch.
+var errSyncMapChanged = errors.New("Inzwischen geändert – bitte neu laden. Die Zuordnungslisten wurden nicht gespeichert, die übrigen Angaben schon")
+
+// syncMapQuerier: was syncMapNewCategory braucht (Pool oder Transaktion).
+type syncMapQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// syncWriteMapEntries schreibt die geprüften Zeilen in einer Transaktion. Jede
+// Zeile wird nur geschrieben, wenn ihre Zuordnung noch der geprüften entspricht
+// (… AND target_id IS NOT DISTINCT FROM <geprüft>). Hat sich eine Zeile
+// inzwischen geändert, wird keine Zeile der Listen gespeichert (errSyncMapChanged) – sonst könnte
+// eine Zuordnung überschrieben oder gelöscht werden, die die Person in ihrem
+// neuen Stand gar nicht ändern dürfte.
+func (h *Handler) syncWriteMapEntries(ctx context.Context, r *http.Request, profileID string, todo []syncMapPending) error {
+	if len(todo) == 0 {
+		return nil
+	}
+	if h.db == nil {
+		return errors.New("keine Datenbank")
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	for _, p := range todo {
+		c := p.c
+		var old any
+		if p.cur != "" {
+			old = p.cur
+		}
+		var n int64
+		if c.Delete {
+			tag, err := tx.Exec(ctx, `DELETE FROM sync_map_entries
+				WHERE profile_id = $1::uuid AND kind = $2 AND foreign_key = $3
+				AND target_id IS NOT DISTINCT FROM $4::uuid`, profileID, c.Kind, c.Key, old)
 			if err != nil {
 				return err
 			}
-			if id == "" {
-				return errors.New("Kategorie „" + c.NewTarget + "“ ließ sich nicht anlegen")
+			n = tag.RowsAffected()
+		} else {
+			target := c.Target
+			if c.NewTarget != "" {
+				id, err := h.syncMapNewCategory(ctx, tx, r, c.NewTarget)
+				if err != nil {
+					return err
+				}
+				if id == "" {
+					return errors.New("Kategorie „" + c.NewTarget + "“ ließ sich nicht anlegen")
+				}
+				target = id
 			}
-			target = id
+			var tgt any
+			if target != "" {
+				tgt = target
+			}
+			if p.exists {
+				tag, err := tx.Exec(ctx, `UPDATE sync_map_entries
+					SET target_id = $4::uuid, seen_at = now(), updated_at = now()
+					WHERE profile_id = $1::uuid AND kind = $2 AND foreign_key = $3
+					AND target_id IS NOT DISTINCT FROM $5::uuid`, profileID, c.Kind, c.Key, tgt, old)
+				if err != nil {
+					return err
+				}
+				n = tag.RowsAffected()
+			} else {
+				// Neue Nummer: legt ein Lauf sie inzwischen als „gesehen“ an (ohne
+				// Zuordnung), gilt das noch als derselbe Stand.
+				tag, err := tx.Exec(ctx, `INSERT INTO sync_map_entries (profile_id, kind, foreign_key, target_id, seen_at)
+					VALUES ($1::uuid, $2, $3, $4::uuid, now())
+					ON CONFLICT (profile_id, kind, foreign_key) DO UPDATE
+					SET target_id = EXCLUDED.target_id, seen_at = now(), updated_at = now()
+					WHERE sync_map_entries.target_id IS NULL`, profileID, c.Kind, c.Key, tgt)
+				if err != nil {
+					return err
+				}
+				n = tag.RowsAffected()
+			}
 		}
-		if err := store.SetMapEntry(ctx, profileID, c.Kind, c.Key, target); err != nil {
-			return err
+		if n == 0 {
+			return fmt.Errorf("Nummer „%s“: %w", c.Key, errSyncMapChanged)
 		}
 	}
+	return tx.Commit(ctx)
+}
+
+// syncMayChangeAssetEntry prüft eine geänderte Zeile der Listen Anlage und
+// Anlagenteil, bevor sie geschrieben wird: die bisherige Anlage (cur, sofern
+// gesetzt und nicht gleich dem neuen Ziel) braucht „Infrastruktur bearbeiten“ in
+// ihrer Abteilung – das gilt auch für Entfernen und Leeren –, die neu gewählte
+// Anlage zusätzlich vorhanden und nicht ausgeblendet (syncMayMapAsset). Andere
+// Arten (Kategorie, Stillstandsgrund) sind nicht an eine Abteilung gebunden.
+func (h *Handler) syncMayChangeAssetEntry(ctx context.Context, r *http.Request, c syncMapChange, cur string) error {
+	if !syncMapIsAsset(c.Kind) {
+		return nil
+	}
+	target := c.Target
+	if c.Delete {
+		target = ""
+	}
+	if target == cur {
+		return nil
+	}
+	if cur != "" && !h.syncMayEditAsset(r, cur) {
+		return errSyncMapAssetOld
+	}
+	if target != "" {
+		return h.syncMayMapAsset(ctx, r, target)
+	}
 	return nil
+}
+
+// syncMapNeedsWrite: muss die Zeile geschrieben werden? Nein, wenn der Anwender
+// nichts geändert hat oder der Wert schon so gespeichert ist. So setzt ein
+// Speichern nie eine Zuordnung auf „nicht zugeordnet“, nur weil ihr Ziel nicht in
+// der Auswahl stand.
+func syncMapNeedsWrite(c syncMapChange, cur string, exists bool) bool {
+	if c.Delete {
+		return exists
+	}
+	if c.NewTarget != "" {
+		return true
+	}
+	if c.Unchanged() {
+		return false
+	}
+	return !exists || cur != c.Target
+}
+
+// errSyncMapAsset: Meldung, wenn eine Anlage nicht als Ziel taugt.
+var errSyncMapAsset = errors.New("die gewählte Anlage gibt es nicht, sie ist ausgeblendet oder du darfst sie nicht bearbeiten")
+
+// errSyncMapAssetOld: Meldung, wenn die bisher zugeordnete Anlage in einer
+// Abteilung liegt, in der die Person nicht bearbeiten darf.
+var errSyncMapAssetOld = errors.New("die bisher zugeordnete Anlage darfst du nicht bearbeiten – die Zuordnung bleibt, wie sie ist")
+
+// syncMayMapAsset prüft eine neu gewählte Anlage: vorhanden, nicht ausgeblendet
+// und mit „Infrastruktur bearbeiten“ in ihrer Abteilung (Entwurf 3.3). Der Baum
+// zeigt alle Anlagen, deshalb entscheidet der Server.
+func (h *Handler) syncMayMapAsset(ctx context.Context, r *http.Request, id string) error {
+	if h.db != nil {
+		var ok bool
+		if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure
+			WHERE id = $1::uuid AND hidden_at IS NULL)`, id).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok {
+			return errSyncMapAsset
+		}
+	}
+	if !h.syncMayEditAsset(r, id) {
+		return errSyncMapAsset
+	}
+	return nil
+}
+
+// syncMayEditAsset: darf die Person die Anlage bearbeiten („Infrastruktur
+// bearbeiten“ in der Abteilung der Anlage)? Eine Anlage, die es nicht mehr gibt,
+// hat keine Abteilung – dann reicht das Recht in irgendeiner Abteilung, damit
+// verwaiste Zuordnungen aufgeräumt werden können.
+func (h *Handler) syncMayEditAsset(r *http.Request, id string) bool {
+	switch {
+	case h.assetGuardHook != nil: // nur Tests: Prüfung je Anlage
+		return h.assetGuardHook(r, "infrastructure.edit", id)
+	case h.hasPermHook != nil: // nur Tests
+		return h.hasPermHook(r, "infrastructure.edit")
+	case h.rbac != nil:
+		return h.hasPermRec(r, "infrastructure.edit", "infrastructure", id)
+	}
+	return true
 }
 
 // syncMapNewCategory legt eine Kategorie aus der Zuordnungsliste an (Entwurf 3.4:
 // „fehlt eine Kategorie, kann sie dort gleich angelegt werden“). Gibt es sie
 // schon, wird sie verwendet statt einen Fehler zu melden. Ohne das Recht
 // „Kategorien verwalten“ bleibt es beim Fehler.
-func (h *Handler) syncMapNewCategory(ctx context.Context, r *http.Request, name string) (string, error) {
+func (h *Handler) syncMapNewCategory(ctx context.Context, q syncMapQuerier, r *http.Request, name string) (string, error) {
 	name = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(name), "#"))
 	if name == "" || len([]rune(name)) > 60 {
 		return "", errors.New("Name der Kategorie: 1 bis 60 Zeichen")
 	}
 	var id string
-	err := h.db.QueryRow(ctx, `SELECT id::text FROM categories WHERE lower(name) = lower($1) LIMIT 1`, name).Scan(&id)
+	err := q.QueryRow(ctx, `SELECT id::text FROM categories WHERE lower(name) = lower($1) LIMIT 1`, name).Scan(&id)
 	if err == nil {
 		return id, nil
 	}
 	if !h.canManageCategories(r) {
 		return "", errors.New("Für „Kategorie anlegen“ fehlt das Recht „Kategorien verwalten“")
 	}
-	err = h.db.QueryRow(ctx, `INSERT INTO categories (name, color, icon, sort_order) VALUES ($1, '#6366f1', 'ti-hash', 100) RETURNING id::text`,
+	err = q.QueryRow(ctx, `INSERT INTO categories (name, color, icon, sort_order) VALUES ($1, '#6366f1', 'ti-hash', 100) RETURNING id::text`,
 		name).Scan(&id)
 	if err != nil {
 		return "", err

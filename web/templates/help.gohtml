@@ -227,8 +227,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Links im Kasten <b>Anlagen</b> eine Anlage antippen. Die Liste zeigt nur ihre Vorgänge.</li>
       <li>Eine <b>Halle</b> oder <b>Linie</b> zeigt immer auch die Vorgänge aller Maschinen darunter – die Zahl neben dem Namen sagt, wie viele es samt Unteranlagen sind.</li>
-      <li><b>Alle Anlagen</b> ganz oben hebt den Filter wieder auf. Die Auswahl <b>Anlage</b> im Filterfeld tut dasselbe, wenn der Baum auf schmalen Bildschirmen ausgeblendet ist.</li>
+      <li><b>Alle Anlagen</b> ganz oben hebt den Filter wieder auf. Der Knopf mit dem Fabrik-Symbol <i class="ti ti-building-factory-2"></i> im Filterfeld tut dasselbe, wenn der Baum auf schmalen Bildschirmen ausgeblendet ist (siehe unten).</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-filter"></i> So nutzt du den Filter „Anlage“</b> (Liste, Board und Archiv der Vorgänge, Archiv der Wartung)
+    <ol class="hb-steps">
+      <li>Im Filterfeld auf den Knopf mit dem Fabrik-Symbol <i class="ti ti-building-factory-2"></i> tippen – er zeigt „Alle Anlagen“ oder den Pfad der gefilterten Anlage.</li>
+      <li>Im Baum aufklappen oder oben suchen. <b>Enter</b> im Suchfeld wählt den ersten Treffer.</li>
+      <li>Anlage antippen – sie gilt mit allen Unteranlagen. In Liste und Board filtert die Auswahl sofort, im Archiv erst mit <b>Filtern</b>.</li>
+      <li><b>Alle Anlagen</b> hebt den Filter auf, <b>Esc</b> schließt das Feld ohne Änderung.</li>
+    </ol>
+    Ist eine gefilterte Anlage inzwischen deaktiviert, steht auf dem Knopf „Gewählte Anlage“. Gespeicherte Links mit Anlagenfilter gelten weiter.</div>
   <div class="hb-howto"><b><i class="ti ti-list"></i> So gruppierst du nach Infrastruktur</b>
     <ol class="hb-steps">
       <li>Über der Tabelle auf <b>Infrastruktur</b> tippen. Die Zeilen stehen jetzt unter Anlagen-Überschriften, in der Reihenfolge des Anlagenbaums; Unteranlagen sind eingerückt.</li>
@@ -363,7 +371,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Die Kachel <b>Neue Störung</b> oder <b>Neues Ticket</b> antippen. Administratoren und Manager sehen auch <b>Neue Aufgabe</b> und <b>Neue Wartung</b>; bei Wartungen zeigt der Leitstand zuerst die geplanten zum Starten, „+ Neue Wartung anlegen“ öffnet den Assistenten.</li>
       <li><b>Was?</b> Kurzen <b>Titel</b> und eine <b>Beschreibung</b> mit mehr als drei Wörtern, Priorität bzw. Schweregrad (bei Störungen auch Symptome, bei Wartungen die Art).</li>
-      <li><b>Wo?</b> Die <b>Anlage</b> suchen und antippen – Pflicht, nur bei Aufgaben optional.</li>
+      <li><b>Wo?</b> Die <b>Anlage</b> im Anlagenbaum wählen – Pflicht, nur bei Aufgaben optional. Der <b>Pfeil</b> klappt einen Ast auf; beim Suchen steht unter jedem Treffer, wo er liegt (z. B. „Halle 1 › Linie 2“), so sind auch gleich benannte Anlagenteile zu unterscheiden. Eine Anlage antippen zeigt gleich ihre Anlagenteile. Über der Liste steht die gewählte Anlage mit vollem Pfad, <b>Entfernen</b> leert die Auswahl.</li>
       <li><b>Wer meldet?</b> Dich selbst auswählen. Meldet jemand ohne PDH-Konto (z. B. Besucher), zusätzlich den Namen unter „Abweichender Melder“ eintragen.</li>
       <li><b>Wann?</b> (nicht bei Störungen) Fälligkeit per Schnellwahl oder Datum.</li>
       <li><b>Anlegen</b> – der Assistent zeigt, an welche Broker die Meldung ging, und schließt sich. <b>Anlegen &amp; nächster</b> beginnt gleich die nächste Meldung derselben Art.</li>
@@ -512,9 +520,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Reiter <b>Bearbeiten</b> öffnen. Oder in der Karte <b>Details</b> auf <i class="ti ti-edit"></i> <b>Bearbeiten</b> tippen.</li>
       <li>Felder ändern – auch mehrere auf einmal. Jede Einstellung steht wie in den Windows-Einstellungen in einer eigenen Zeile: links, worum es geht, rechts das Feld.</li>
-      <li>Unten rechts <b>Speichern</b> antippen. Links daneben erscheint die Meldung, ob es geklappt hat. Gespeichert wird nur, was du geändert hast. Jede Änderung steht danach in der <b>Historie</b>.</li>
+      <li>Die <b>Anlage</b> wählst du im Anlagenbaum: aufklappen oder suchen und antippen. <b>Enter</b> im Suchfeld wählt den ersten Treffer und speichert noch nicht.</li>
+      <li>Unten rechts <b>Speichern</b> antippen. Links daneben erscheint die Meldung, ob es geklappt hat. Gespeichert wird nur, was du geändert hast. Jede Änderung steht danach in der <b>Historie</b> – beim Wechsel der Anlage mit altem und neuem Anlagenpfad.</li>
     </ol>
-    Den Status <b>Gelöst</b> oder <b>Geschlossen</b> setzt du nicht hier, sondern mit dem Abschluss-Assistenten.</div>
+    Den Status <b>Gelöst</b> oder <b>Geschlossen</b> setzt du nicht hier, sondern mit dem Abschluss-Assistenten. Auf eine andere Anlage wechseln darf, wer den Vorgang bearbeiten darf und das Bearbeiten-Recht auch in der Abteilung der neuen Anlage hat. Wer nur beteiligt ist (zugewiesen, verantwortlich), wählt eine Anlage, für die er „Infrastruktur ansehen“ in ihrer Abteilung hat. Die Anlage ganz entfernen darf nur, wer den Vorgang in allen Abteilungen bearbeiten darf – oder wenn der Vorgang über seine Gruppe einer Abteilung zugeordnet bleibt.</div>
   <div class="hb-howto"><b><i class="ti ti-circle-check"></i> So schließt du ein Ticket ab</b>
     <b>Bearbeiten &amp; abschließen</b> antippen – in der Karte oben in der Übersicht oder in der Liste (Zeile aufklappen → <b>Abschließen</b>). Der <a href="#completion">Abschluss-Assistent</a> fragt nacheinander Material, Zeit, wer dabei war und den Kommentar ab. Am Ende <b>Fertig</b> oder <b>Geht noch weiter</b>.</div>
   <div class="hb-howto"><b><i class="ti ti-bell-ringing"></i> Alarm-Tickets (Schwellwerte)</b>
@@ -541,6 +550,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Die Aufgaben stehen darunter als Karten, gruppiert nach <b>Überfällig</b>, <b>In Arbeit</b>, <b>Offen</b>, <b>Wartet</b> und <b>Erledigt</b> – jede mit <b>Erledigen</b>.</li>
       <li><b>Anstehend</b> öffnet die Aufgaben-Liste gefiltert auf dieses Projekt.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-building-factory-2"></i> So legst du die Anlage eines Projekts fest</b>
+    <ol class="hb-steps">
+      <li>Beim Anlegen: im Formular <b>Projekt erstellen</b> unter <b>Anlage</b> die Anlage oder den Anlagenteil im Baum wählen. Die Anlage bestimmt auch, welche Abteilung das Projekt sieht.</li>
+      <li>Später: das Projekt öffnen, Karte <b>Anlage</b>, im Baum die neue Anlage wählen und <b>Speichern</b>. Gespeichert wird nur die Anlage, die übrigen Angaben bleiben.</li>
+      <li>Unter der Auswahl steht, ob es geklappt hat. Die Änderung steht mit dem Anlagenpfad in der Historie.</li>
+    </ol>
+    <b>Enter</b> im Suchfeld der Auswahl wählt nur den Treffer – es speichert nicht und legt kein Projekt an.</div>
   <p>Zusätzlich zeigt das Projekt seine Aufgaben im <b>Zeitstrahl</b>. Ein Doppelklick auf eine Aufgabe im Zeitstrahl öffnet sie zur Bearbeitung. Der Rand der Balken zeigt, ob eine Aufgabe läuft, fällig, überfällig, nicht zugewiesen oder beendet ist (<a href="#timeline-style">Zeitstrahl-Darstellung</a>).</p>
   <p>Die <b>Maßnahmen</b> einer Aufgabe lassen sich über der Liste sortieren (<a href="#sort">mehr</a>).</p>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Wer welche Projekte sieht</b>
@@ -548,6 +564,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Alle Projekte sieht, wer das Recht <b>„Projekte: ansehen“</b> hat – auch auf eine Abteilung begrenzt. Dann gilt die Abteilung der Anlage oder der zugewiesenen Gruppe.</li>
       <li>Ohne dieses Recht fehlt der Menüpunkt <b>Projekte</b>. Die Projektübersicht zeigt dann nur <b>Meine Projekte</b>: Projekte, die du angelegt hast, für die du verantwortlich oder zugewiesen bist oder die deiner Gruppe zugewiesen sind.</li>
       <li>Den Knopf <b>Neues Projekt</b> gibt es nur mit dem Recht <b>Projekte bearbeiten</b> (<code>projects.edit</code>).</li>
+      <li>Ein Projekt an eine <b>Anlage</b> hängen – beim Anlegen oder später – darf nur, wer <b>Projekte bearbeiten</b> in der Abteilung dieser Anlage hat; beim Ändern auch am Projekt.</li>
+      <li>Die Anlage eines Projekts (Karte <b>Anlage</b> oder Schnittstelle) darf nur entfernen, wer Projekte in allen Abteilungen bearbeiten darf – oder wenn das Projekt über seine Gruppe einer Abteilung zugeordnet bleibt.</li>
       <li>Wer an einem Projekt beteiligt ist, sieht es immer. Der Projektname an einer Aufgabe bleibt für alle sichtbar.</li>
       <li>Zähler – die Reiter der Projektübersicht, Kategorien und die Vorgänge eines Partners – zählen nur Projekte, die du sehen darfst.</li>
       <li>Aufgaben, Partner und Anlagen-Kommentare verknüpfst du nur mit Projekten, die du sehen darfst. Ein schon verknüpftes Projekt bleibt beim Speichern erhalten.</li>
@@ -707,6 +725,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Rückmeldung im Chat</b> an Verantwortliche, Zugewiesene und wer den Auftrag angelegt hat: wer erledigt hat, ob alles in Ordnung war (⚠ bei Abweichungen), nächster Termin und Links. Wer selbst erledigt hat, bekommt keine Nachricht.</li>
       <li>Der Auftrag zeigt danach das Ergebnis je Checkliste mit Werten, Fotos, Protokoll und den nächsten Termin – mit Link, sobald der Folgeauftrag da ist, sonst „Auftrag entsteht am …“.</li>
     </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-edit"></i> So änderst du einen Wartungsauftrag</b>
+    <ol class="hb-steps">
+      <li>Auftrag öffnen und oben auf <i class="ti ti-edit"></i> <b>Bearbeiten</b> tippen. Die Karte <b>Auftrag bearbeiten</b> klappt auf.</li>
+      <li>Titel, Priorität, Fälligkeit, Beschreibung oder Bemerkung ändern. Die <b>Anlage *</b> ist Pflicht: im Baum eine andere wählen, leeren geht nicht.</li>
+      <li><b>Speichern</b>. Die Kostenstelle des Auftrags bleibt dabei erhalten.</li>
+    </ol>
+    Auf eine andere Anlage wechseln darf, wer „Wartung bearbeiten“ auch in der Abteilung der neuen Anlage hat. Wer ohne dieses Recht beteiligt ist (zugewiesen, verantwortlich, angelegt), darf an eine Anlage wechseln, deren Wartungen er sehen oder abschließen darf, oder an eine Anlage, die zu keiner anderen Abteilung gehört als die bisherige.</div>
   <div class="hb-howto"><b><i class="ti ti-lock-open"></i> Wer darf eine Wartung fertig melden?</b>Wer dem Auftrag <b>zugewiesen</b> ist, ihn <b>verantwortet</b> oder zur <b>zugewiesenen Gruppe</b> gehört – auch ohne die Rollenrechte „Wartung bearbeiten/abschließen“. Ist niemand zugewiesen, darf ihn jeder übernehmen (außer Betrachtern). Andere brauchen die Rollenrechte. Am Leitstand genügt die Karte (Instandhaltung/IT). Die Arbeitszeit fragt der Assistent ab – eine eigene Zeiterfassung im Auftrag gibt es nicht.</div>
   {{template "hb-fig-maintenance"}}
   <div class="hb-howto"><b><i class="ti ti-calendar-plus"></i> So legst du einen Wartungsplan an</b>
@@ -723,7 +748,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-archive"></i> Erledigte Checklisten im Archiv ansehen</b>
     <ol class="hb-steps">
       <li>Unter <b>Aufträge</b> den Chip <b>Archiv</b> öffnen. Die neuesten Wartungen stehen oben, je Seite 50 – mit „Ältere“ blätterst du weiter.</li>
-      <li>Eingrenzen mit <b>Suche</b> (Titel, Anlage, Plan, Bemerkung), <b>Anlage</b> (inklusive Unteranlagen und Rundgang-Stationen), <b>Plan</b>, Zeitraum <b>von/bis</b>, <b>erledigt/übersprungen</b> und <b>nur mit Abweichungen</b> – dann <b>Filtern</b>.</li>
+      <li>Eingrenzen mit <b>Suche</b> (Titel, Anlage, Plan, Bemerkung), <b>Anlage</b> (Knopf mit Anlagenbaum und Suche, inklusive Unteranlagen und Rundgang-Stationen, <a href="#work-list">mehr</a>), <b>Plan</b>, Zeitraum <b>von/bis</b>, <b>erledigt/übersprungen</b> und <b>nur mit Abweichungen</b> – dann <b>Filtern</b>.</li>
       <li>Jede Zeile zeigt, wer die Wartung ausgeführt hat, Abweichungen (⚠ außerhalb Min/Max, nicht abgehakt), die Zahl der Fotos und das Protokoll-PDF.</li>
       <li>Auf <i class="ti ti-chevron-right"></i> oder <b>Punkte</b> tippen: Die Checkliste klappt auf – jeder Punkt mit Wert, Vorgabe, wer ihn wann erfasst hat und den Fotos. Bei Rundgängen nach Stationen gegliedert.</li>
     </ol></div>
@@ -731,7 +756,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Reiter <b>Rundgänge</b> → <b>Neuer Rundgang</b>.</li>
       <li>Name und <b>Bereich</b> wählen (Halle, Linie …) – die Stationen liegen darunter. Intervall, Vorlauf und Zuständige wie bei einem Plan.</li>
-      <li>Stationen hinzufügen: <b>Anlage</b> und <b>Checkliste</b> wählen, <b>Station hinzufügen</b>. <b>Alle Unteranlagen</b> übernimmt alle Anlagen direkt unter dem Bereich mit der gewählten Checkliste auf einmal. Die gleiche Checkliste darf an vielen Anlagen stehen.</li>
+      <li>Stationen hinzufügen: die <b>Anlage</b> im Anlagenbaum wählen – auch ein Anlagenteil geht; der Baum ist am Bereich des Rundgangs schon aufgeklappt. Dann die <b>Checkliste</b> wählen und <b>Station hinzufügen</b>. <b>Alle Unteranlagen</b> übernimmt alle Anlagen direkt unter dem Bereich mit der gewählten Checkliste auf einmal. Die gleiche Checkliste darf an vielen Anlagen stehen. Jede Station zeigt ihren Pfad ohne den Bereich davor (z. B. „Linie 1 › Presse 3“).</li>
+      <li>Station umhängen: an der Station auf den Stift <i class="ti ti-pencil"></i> <b>Anlage ändern</b> tippen. Die Zeile wird markiert, der Baum springt auf die bisherige Anlage; die nächste Wahl im Baum wird sofort übernommen. Dieselbe Anlage mit derselben Checkliste nimmt PDH nicht doppelt („Diese Station gibt es schon.“). <b>Abbrechen</b> beendet das Umhängen. Gültig wird es mit <b>Speichern</b> des Plans.</li>
       <li>Mit den Pfeilen die <b>Reihenfolge</b> festlegen – so wird der Rundgang abgefragt. Jede Station kann ihren eigenen Takt haben (z. B. der Kran nur monatlich); nicht fällige Stationen fallen beim Termin weg.</li>
       <li>Durchführen: im Reiter <b>Rundgänge</b> auf <b>Rundgang starten</b> (oder unter Aufträge, am Leitstand). Oben steht <b>Station 2 von 5</b> mit dem Namen der Anlage.</li>
       <li>Ist an einer Station etwas nicht in Ordnung: <i class="ti ti-alert-triangle"></i> <b>Mangel melden</b>. Die Störung wird mit dieser Anlage angelegt, danach geht es im Rundgang weiter.</li>
@@ -759,14 +785,23 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Der Anlagenbaum bildet euren Betrieb ab: Gebäude → Linien → Anlagen → Geräte. Er startet zugeklappt; mit dem Pfeil klappst du einen Ast auf, die übrigen Äste klappen dabei zu. Kommst du zurück, ist der zuletzt geöffnete Ast wieder offen. <b>Alle aufklappen</b> zeigt den ganzen Baum. In der Anlagenauswahl (z. B. beim Melden) gilt das genauso; beim Suchen werden alle Treffer aufgeklappt.</p>
   <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Wer darf was bei der Infrastruktur?</b>Unter <b>Rollen &amp; Rechte</b> (Gruppe „Infrastruktur &amp; Anlagen“) gibt es drei Rechte:
     <ul>
-      <li><b>Infrastruktur ansehen</b> – Anlagenbaum, Stammkarte, Historie und Kommentare. Ohne dieses Recht fehlt der Menüpunkt. Die Anlagenauswahl beim Melden von Tickets oder Störungen funktioniert trotzdem.</li>
-      <li><b>Infrastruktur anlegen, bearbeiten &amp; deaktivieren</b> – Stammdaten, Unteranlagen, Kopieren, Massenbearbeitung, Bauteile und Meldetexte. Schließt Ansehen und Prüfpflichten ein.</li>
+      <li><b>Infrastruktur ansehen</b> – Anlagenbaum, Stammkarte, Historie und Kommentare. Ohne dieses Recht fehlt der Menüpunkt. Die Anlagenauswahl beim Melden von Tickets oder Störungen funktioniert trotzdem. Wer an einem Ticket oder einer Störung nur beteiligt ist, braucht es aber in der Abteilung der neuen Anlage, um die Anlage zu wechseln.</li>
+      <li><b>Infrastruktur anlegen, bearbeiten &amp; deaktivieren</b> – Stammdaten, Unteranlagen, Kopieren, Massenbearbeitung, Bauteile und Meldetexte. Schließt Ansehen und Prüfpflichten ein. Was PDH dabei prüft, steht im nächsten Kasten.</li>
       <li><b>Prüfpflichten &amp; Gefährdungsbeurteilungen pflegen und erledigen</b> – im Reiter <b>Prüfungen &amp; GBU</b> anlegen, ändern und Durchführungen erfassen, ohne die Stammdaten der Anlage zu ändern.</li>
     </ul>
     Die Rolle <b>Anlagenverantwortliche/r</b> hat alle drei Rechte und dazu alles, was Techniker dürfen, außerdem Tickets, Störungen und Wartung bearbeiten und abschließen. Sie steht im Rang zwischen Techniker und Manager. Rechte und Rolle lassen sich unter <b>Rollen &amp; Rechte</b> anpassen, einzelne Personen über <b>Einzelrechte</b> im Benutzerstamm.</div>
+  <div class="hb-howto"><b><i class="ti ti-lock-check"></i> Was PDH beim Anlegen, Speichern und Kopieren prüft</b>Geprüft wird das Recht „Infrastruktur bearbeiten“, jeweils in der Abteilung des Elements:
+    <ul>
+      <li>Anlegen, Speichern der Stammdaten und Sammelanlegen: am Element und am Übergeordneten – wie beim Verschieben.</li>
+      <li>Oberste Ebene: nur mit dem Recht überall.</li>
+      <li>Andere Abteilung zuordnen: nur, wer dort selbst bearbeiten darf.</li>
+      <li>Abteilung leeren (vom Übergeordneten erben): dasselbe Recht wie am Übergeordneten, auf oberster Ebene nur mit dem Recht überall.</li>
+      <li>Sammelanlegen unter einem vorhandenen, gleichnamigen Element der Ebene 1: Bearbeiten-Recht an diesem Element.</li>
+      <li>Kopieren: Ansehen an der Quelle reicht. Hat die Quelle oder eine kopierte Unteranlage eine eigene Abteilung, braucht es dort das Bearbeiten-Recht.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-stack-push"></i> So legst du viele Anlagen auf einmal an</b>
     <ol class="hb-steps">
-      <li>Oben auf <b>Sammelanlegen</b> tippen – oder eine Anlage antippen und unten <b>Sammelanlegen</b> wählen, dann ist sie schon als übergeordnetes Element gewählt.</li>
+      <li>Oben auf <b>Sammelanlegen</b> tippen – oder eine Anlage antippen und unten <b>Sammelanlegen</b> wählen, dann ist sie schon als übergeordnetes Element gewählt. Sonst das übergeordnete Element im Anlagenbaum wählen; leer heißt oberste Ebene.</li>
       <li><b>Ebene 1</b>: Typ wählen (z. B. Anlage), dazu Präfix, von und bis – z. B. „Presse “ von 1 bis 6.</li>
       <li><b>Ebene 2</b> (optional): z. B. Geräte „Motor “ von 1 bis 3 unter jeder Presse. Mit „Namen der Ebene 1 voranstellen“ heißen sie „Presse 1 Motor 1“ usw.</li>
       <li><b>Anlegen</b>. Neue Elemente übernehmen Standort, Kostenstelle und Abteilung des übergeordneten Elements; den Rest ergänzt du in den Stammdaten.</li>
@@ -782,10 +817,10 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-copy"></i> So kopierst du eine Anlage</b>
     <ol class="hb-steps">
       <li>Die Anlage im Baum antippen und unten <b>Kopieren</b> wählen.</li>
-      <li><b>Ziel</b> (übergeordnetes Element) und <b>Name</b> wählen – für mehrere Kopien Präfix, von und bis, z. B. „Linie “ von 2 bis 4.</li>
+      <li><b>Ziel</b> (übergeordnetes Element) im Anlagenbaum und <b>Name</b> wählen – für mehrere Kopien Präfix, von und bis, z. B. „Linie “ von 2 bis 4. Ohne Ziel landet die Kopie auf der obersten Ebene.</li>
       <li>„mit allen Unteranlagen“ kopiert den ganzen Ast mit.</li>
     </ol>
-    Kopiert werden Typ, Beschreibung, Standort, Hersteller, Modell, Partner, Kostenstelle, Abteilung und bei Trockenkammern die Bauteil-Positionen. Seriennummer, Inbetriebnahme, Vorgänge und Historie bleiben leer.</div>
+    Kopiert werden Typ, Beschreibung, Standort, Hersteller, Modell, Partner, Kostenstelle, Abteilung und bei Trockenkammern die Bauteil-Positionen. Seriennummer, Inbetriebnahme, Vorgänge und Historie bleiben leer. Kopien ohne eigene Abteilung bekommen die Abteilung des Ziels.</div>
   <p>Zu jeder Anlage gibt es:</p>
   <ul>
     <li><b>Übersicht</b> – die wichtigsten Stammdaten auf einen Blick und die Unteranlagen (anklickbar).</li>
@@ -797,16 +832,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du eine Anlage an</b>
     <ol class="hb-steps">
       <li><b>Infrastruktur</b> → <b>Hinzufügen</b>. Für eine Unteranlage geht es schneller über das <b>+</b> in der Zeile im Baum oder auf der Anlage über <b>Untergeordnete Anlagen → Hinzufügen</b>.</li>
-      <li><b>Name</b>, <b>Typ</b> und – falls nötig – <b>Übergeordnet</b> und <b>Standort</b> eintragen → <b>Anlegen &amp; weiter</b>.</li>
+      <li><b>Name</b>, <b>Typ</b> und <b>Standort</b> eintragen. <b>Übergeordnet</b> im Anlagenbaum wählen (aufklappen oder suchen und antippen); bleibt es leer, kommt die Anlage auf die oberste Ebene. → <b>Anlegen &amp; weiter</b>.</li>
       <li>Die neue Anlage öffnet sich im Reiter <b>Stammdaten</b>. Hersteller, Modell, Seriennummer, Partner, Kostenstelle und Abteilung ergänzen → <b>Speichern</b>.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So änderst du eine Anlage</b>
     <ol class="hb-steps">
       <li>Anlage öffnen → Reiter <b>Stammdaten</b> (oder auf der Übersicht <b>Bearbeiten</b>).</li>
-      <li>Felder ändern. Über <b>Typ</b> und <b>Übergeordnet</b> lässt sich eine Anlage auch umordnen, z. B. an eine andere Linie hängen – mit allen Unteranlagen.</li>
+      <li>Felder ändern. Über <b>Typ</b> und <b>Übergeordnet</b> lässt sich eine Anlage auch umordnen, z. B. an eine andere Linie hängen – mit allen Unteranlagen. <b>Übergeordnet</b> wählst du im Anlagenbaum; die Anlage selbst und ihre Unteranlagen stehen dort nicht zur Wahl.</li>
       <li><b>Speichern</b>. Die Änderung steht im Reiter <b>Änderungen</b>.</li>
     </ol>
-    Eine Anlage kann nicht unter sich selbst oder unter eine ihrer eigenen Unteranlagen gehängt werden.</div>
+    Eine Anlage kann nicht unter sich selbst oder unter eine ihrer eigenen Unteranlagen gehängt werden. Speicherst du nur andere Stammdaten, bleibt die Anlage dort, wo sie gerade ist – auch wenn jemand sie inzwischen verschoben hat. Änderst du <b>Übergeordnet</b> und die Anlage wurde inzwischen verschoben, meldet PDH „Inzwischen geändert – bitte neu laden“. Der einzige oberste Knoten bleibt oben.</div>
   <h3 id="obligations"><i class="ti ti-clipboard-check"></i> Prüfpflichten &amp; Gefährdungsbeurteilungen</h3>
   <p>Im Reiter <b>Prüfungen &amp; GBU</b> jeder Anlage stehen wiederkehrende <b>Prüfpflichten</b> (z. B. DGUV V3, UVV, Druckbehälter, Leitern) und <b>Gefährdungsbeurteilungen</b> nach ArbSchG §5. Bald Fälliges ist gelb, Überfälliges rot; die Zahl am Reiter zeigt, wie viele anstehen. Oben auf der Seite <b>Infrastruktur</b> stehen alle fälligen Einträge über alle Anlagen.</p>
   <div class="hb-howto"><b><i class="ti ti-clock-hour-4"></i> So pflegst du die Arbeitszeiten einer Anlage</b>
@@ -1205,7 +1240,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <ul>
     <li><b>Bild</b> – eine Datei als JPEG, PNG oder WebP, höchstens 5 MB. Der Titel ist freiwillig. Beim Bearbeiten bleibt das jetzige Bild, wenn du keine neue Datei wählst.</li>
     <li><b>Text</b> – Titel und Text, zusammen mindestens eines von beiden. Der Text hat höchstens 2000 Zeichen; Zeilenumbrüche bleiben erhalten. Es ist reiner Text, Formatierungen oder HTML werden nicht ausgeführt.</li>
-    <li><b>Vorgänge</b> – die offenen Störungen und Tickets. Wähle eine oder mehrere <b>Anlagen</b> (jeweils mit ihren Unteranlagen); ohne Auswahl gelten alle. Mit den beiden Kästchen schaltest du <b>Störungen</b> und <b>Tickets</b> einzeln ab. Das Terminal zeigt höchstens 12 je Art und nur, was der Terminal-Benutzer sehen darf.</li>
+    <li><b>Vorgänge</b> – die offenen Störungen und Tickets. Wähle eine oder mehrere <b>Anlagen</b> (jeweils mit ihren Unteranlagen); ohne Auswahl gelten alle. Eine im Baum gewählte Anlage erscheint sofort als Schild darüber, das Kreuz entfernt sie wieder. Mit den beiden Kästchen schaltest du <b>Störungen</b> und <b>Tickets</b> einzeln ab. Das Terminal zeigt höchstens 12 je Art und nur, was der Terminal-Benutzer sehen darf.</li>
     <li><b>Statistik Störungen / Tickets / Rüstzeiten</b> – Kennzahlen und ein Säulendiagramm für die gewählten Anlagen samt Unteranlagen (ohne Auswahl alle). Bei Rüstzeiten kommt ein <b>Kreisdiagramm</b> mit dem Anteil der Anlagen an der Rüstdauer dazu (jede Anlage in ihrer festen Farbe, Legende mit Dauer, Anteil und Anzahl). Zeitraum <b>7 Tage</b> (je Tag) oder <b>letzte 5 Wochen</b> (je Kalenderwoche, die laufende eingeschlossen). Die Zahlen erneuern sich, wenn die Folie erscheint (höchstens einmal pro Minute neu berechnet). Störungen: offene, neue und erledigte, dazu die mittlere Dauer bis zur Lösung (Stillstände wertet die Folie Statistik Stillstände aus). Tickets: offene je Status, neue und erledigte. Rüstzeiten: laufende, Anzahl und mittlere Dauer. Gezählt wird nur, was der Terminal-Benutzer ansehen darf (Störungen, Tickets, Rüstzeiten ansehen, je Abteilung der Anlage).</li>
     <li><b>Statistik Stillstände</b> – Kennzahlen (laufende Stillstände, Anzahl, Gesamtdauer) und ein Säulendiagramm mit den Minuten je Stillstandsgrund (die acht längsten), für die gewählten Anlagen samt Unteranlagen und den Zeitraum wie bei den anderen Statistiken. Der Terminal-Benutzer braucht <code>downtime.view</code>.</li>
     <li><b>Grafana-Dashboard</b> – bettet ein Dashboard ein: ein Vorschlag aus der Statistik, ein Pfad unter <code>/grafana/…</code> oder eine volle https-Adresse (http nur für localhost; keine Platzhalter oder Zugangsdaten). Der Bildschirm darf nur PDH selbst und diese Adresse einbetten; kommt eine neue Adresse hinzu, lädt der Bildschirm einmal neu. Der Terminal-Benutzer braucht das Recht <b>Statistik ansehen</b> (die Rolle Terminal hat es nicht, weil Grafana nicht nach Anlagen getrennt ist), sonst bleibt die Fläche leer; die Verwaltung weist darauf hin.</li>
@@ -1598,6 +1633,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Wenn du magst, wählst du noch eine <b>Tätigkeit</b>; dann zählt die Zeit auf deren Kostenstelle, sonst auf die der Anlage.</li>
     </ol>
     In Liste, Zeitstrahl und CSV-Export stehen diese Zeiten als „Anlage: …“, „IT-Asset: …“ und „Sonstiges: …“. IT-Assets siehst du nur mit dem Recht <b>IT-Infrastruktur ansehen</b> (und nur die deiner Abteilung); die Anlage eines IT-Assets wird als Ort der Zeit mitgebucht. Auch die REST-Schnittstelle <code>/api/v1/time</code> nimmt dafür die optionalen Felder <code>target_kind</code> (<code>plant</code>, <code>it_asset</code>, <code>other</code>) und <code>it_asset_id</code>; ohne sie verhält sie sich wie bisher.</div>
+  <div class="hb-howto"><b><i class="ti ti-edit"></i> So änderst du die Anlage einer Buchung</b>
+    <ol class="hb-steps">
+      <li>In der Liste beim Eintrag auf <i class="ti ti-edit"></i> tippen. Das Fenster <b>Eintrag bearbeiten</b> öffnet sich.</li>
+      <li>Bei einer Buchung auf eine Anlage steht dort das Pflichtfeld <b>Anlage</b>, sonst <b>Kostenstelle (optional)</b>. Im Baum die neue Anlage wählen.</li>
+      <li><b>Speichern</b>. Bei einer Buchung auf eine Anlage passt PDH auch den Anfang „Anlage: …“ der Beschreibung an. Klappt etwas nicht, steht der Grund im Fenster.</li>
+    </ol>
+    Die neue Anlage muss in einer Abteilung liegen, in der du Anlagen sehen darfst – Buchungen anderer ändern oder löschen darfst du nur mit „Zeiten aller sehen“ in deren Abteilung. Zeiten, Text, Anlage und Tätigkeit werden zusammen gespeichert oder gar nicht. Hat jemand die Buchung inzwischen geändert, kommt „Eintrag wurde inzwischen geändert. Bitte neu laden.“
+    Bei Buchungen auf ein IT-Asset fehlt das Feld – dort kommt die Anlage vom Asset. Welche Kostenstelle die Zeit zählt: Mit Tätigkeit die der Tätigkeit. Ohne Tätigkeit bei Zeit ohne Vorgang die der neuen Anlage. Bei Zeit auf einem Vorgang ohne Tätigkeit bleibt die gespeicherte Kostenstelle unverändert.</div>
   <p><i class="ti ti-tool"></i> <b>Tätigkeit</b>: Beim Starten, beim manuellen Erfassen und beim Bearbeiten wählst du optional eine Tätigkeit (z. B. Rüsten, Reinigung). Die Zeit zählt dann auf die Kostenstelle der Tätigkeit; in der Liste steht die Tätigkeit unter der Beschreibung. Die Tätigkeiten pflegt die Verwaltung unter <a href="#costcenters">Kostenstellen</a>.</p>
   {{template "hb-shots" (dict "Ref" (index $s "time") "Can" $can)}}
 </section>
@@ -2512,6 +2555,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Netz-Abgleich (IT-Assets)</b> – das Recht <code>it.netsync</code> „Netz-Abgleich einrichten und Vorschläge übernehmen“ steht in der Gruppe „IT“ und liegt bei allen Rollen mit „IT-Assets bearbeiten“; die Verbindung zu UniFi braucht <code>system.unifi</code>, die zu Omada <code>system.omada</code>, die SNMP-Zugangsprofile <code>system.snmp</code>. Die SNMP-Geräteliste pflegt, wer <code>it.netsync</code> hat; ein Gerät aus der Liste entfernen darf nur der Bereichsadministrator IT (<code>it.admin</code>) (<a href="#it-net">mehr</a>).</li>
     <li><b>IT-Kategorien</b> – das Recht <code>it.categories</code> „IT-Kategorien pflegen“ steht in der Gruppe „IT“ und liegt bei allen Rollen mit „IT: Bereichsadministrator“ (<code>it.admin</code>), mit deren Abteilung; die Seite ansehen darf, wer „IT-Infrastruktur ansehen“ hat. Eine Kategorie endgültig löschen darf nur der Bereichsadministrator IT (<a href="#it-categories">mehr</a>).</li>
     <li><b>Abgleich</b> – Meldungen aus einer fremden Datenbank als Tickets oder Störmeldungen übernehmen und Änderungen zurückschreiben; Profile löscht nur der Bereichsadministrator des Abgleichs (<a href="#abgleich">mehr</a>).</li>
+    <li><b>Anlage wechseln</b> – wer eine andere Anlage wählt, braucht das passende Recht auch in der Abteilung der neuen Anlage:
+      <ul>
+        <li>Tickets und Störungen: das Bearbeiten-Recht des Vorgangs. Wer nur beteiligt ist, wählt eine Anlage, für die er „Infrastruktur ansehen“ in ihrer Abteilung hat.</li>
+        <li>Wartungsaufträge: „Wartung bearbeiten“.</li>
+        <li>Projekte: „Projekte bearbeiten“ – auch beim Anlegen.</li>
+        <li>Import-Zuordnungen: „Import verwalten“ an der bisherigen und an der neuen Anlage.</li>
+        <li>Zuordnungslisten des Abgleichs: „Infrastruktur bearbeiten“.</li>
+        <li>Infrastruktur (Anlegen, Kopieren, Umhängen): „Infrastruktur bearbeiten“, die oberste Ebene nur mit dem Recht überall.</li>
+      </ul>
+      Wer ein Recht in allen Abteilungen hat, ist nicht eingeschränkt (<a href="#infrastructure">mehr</a>).</li>
     <li><b>App-Zugang</b> – die Rechte <code>app.use</code> „App: nutzen“, <code>app.create</code> „App: Vorgänge anlegen“, <code>app.cockpit</code> „App: Cockpits verwalten“, <code>app.sensors.view</code> „App: Telefon-Sensoren ansehen“ und <code>app.admin</code> „App: Geräte freigeben und sperren (Bereichsadministrator)“ stehen in der Gruppe „App“. „App: nutzen“ haben alle Rollen, <code>app.create</code> und <code>app.admin</code> Administrator und Manager. Die Gruppe <b>App-Administratoren</b> bekommt die APP-Tickets; wer dort Mitglied ist, prüft und gibt Telefone frei (<a href="#pdh-app">mehr</a>).</li>
     <li><b>Betriebssystem aktualisieren</b> – das Recht <code>system.os_update</code> „Betriebssystem aktualisieren“ steht in der Gruppe „System &amp; Sicherheit“. Es gilt überall, nicht je Abteilung, und liegt bei allen Rollen, die Rollen verwalten dürfen. Wer es hat, prüft und aktualisiert das Betriebssystem in den Core-Einstellungen und setzt den Haken beim PDH-Update – zusätzlich braucht man „Rollen &amp; Berechtigungen verwalten“, ebenfalls überall (<a href="#versions">mehr</a>).</li>
     <li><b>Drucker</b> – Etiketten- und Netzwerkdrucker einrichten, prüfen und testen (<a href="#printers">mehr</a>).</li>
@@ -2764,6 +2817,12 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Schneller zum Durchblättern: in der Liste der Verbindungen das Menü der Zeile › <b>Datenbank durchsuchen</b> – Tabellen und Sichten als Knöpfe, je 20 Zeilen Vorschau. Das PDH liest dabei nur.</div>
   <div class="hb-howto"><b><i class="ti ti-copy"></i> Mehrere gleiche Maschinen</b>Eine Maschine fertig einrichten, im Reiter <b>Vorlagen</b> als Vorlage speichern und auf der Verbindungsseite der nächsten Maschine <b>anwenden</b>. Abfragen und Zuordnungen entstehen dort genauso; schon Vorhandenes wird nicht doppelt angelegt.</div>
+  <div class="hb-howto"><b><i class="ti ti-map-pin"></i> So änderst du die Anlage einer Zuordnung</b> (Recht „Import verwalten“ an der bisherigen und an der neuen Anlage)
+    <ol class="hb-steps">
+      <li>In der Zeile der Zuordnung auf das Symbol <i class="ti ti-replace"></i> <b>Anlage ändern</b> tippen – auf der Verbindungsseite, in den Vorschauen (Excel/CSV, SQL, Web/REST) oder in der Übersicht aller Zuordnungen; in Vorschau und Übersicht auch per Rechtsklick.</li>
+      <li>Im Baum die neue Anlage wählen und <b>Speichern</b> tippen.</li>
+    </ol>
+    Quelle, Bezeichnung, letzter Wert und Bezüge in Formeln und Exporten bleiben erhalten – die Zuordnung muss nicht mehr gelöscht und neu angelegt werden. Gibt es dieselbe Quelle an der neuen Anlage schon, meldet PDH das. Berechnete Werte ändert man auf ihrer eigenen Seite.</div>
   {{template "hb-fig-zuordnen"}}
   <div class="hb-howto"><b><i class="ti ti-wand"></i> So lässt du Zuordnungen vorschlagen</b>
     <ol class="hb-steps">
@@ -3353,7 +3412,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Wert je Zeile</b> wählen: <b>Wert zum Ende des Intervalls</b> schreibt den Zählerstand bzw. Momentanwert am Intervallende und bei Verbrauch die Summe im Intervall. <b>Zuwachs im Intervall</b> schreibt bei Zählerständen den Unterschied zum vorigen Intervall; fehlt der vorige Wert oder ist der Stand gesunken, fehlt die Zeile.</li>
       <li><b>Zeitbezug</b> wählen: <b>Ortszeit</b> (Vorgabe), <b>UTC</b> oder <b>Ortszeit mit Zeitzonenangabe</b> (z. B. <code>25.10.2026 02:15 +02:00</code>). Bei UTC beginnen die Tagesdateien um Mitternacht UTC und der Dateiname nutzt UTC. Mit Zeitzonenangabe oder UTC ist auch die doppelte Stunde bei der Zeitumstellung im Herbst eindeutig. Änderst du den Zeitbezug, beginnt beim nächsten Lauf eine neue Datei.</li>
       <li>Bei <b>Ablage</b> wählen: <b>Zum Abholen im PDH</b> (die Dateien liegen im PDH und bleiben die eingestellte <b>Aufbewahrung</b>, Vorgabe 30 Tage, einstellbar), <b>Netzlaufwerk</b> (ein Laufwerk mit „Import &amp; Export“ und optional ein Ordner darauf, der schon vorhanden sein muss) oder <b>FTP</b> bzw. <b>SFTP</b> mit Server, Port, Benutzer, Kennwort und Zielordner. Bei SFTP wählst du unter <b>Anmeldung</b> zwischen <b>Kennwort</b> und <b>Schlüssel</b>.</li>
-      <li>Wer nur bestimmte Anlagen exportieren will, wählt sie im Anlagenbaum unter <b>Nur diese Anlagen</b> aus und drückt <b>Anlage hinzufügen</b> (mit Unteranlagen; die gewählten Anlagen erscheinen mit Namen und lassen sich mit dem Kreuz wieder entfernen). Einzelne Messstellen trägt man unter <b>Nur diese Messstellen</b> ein. Leer heißt alle Messstellen mit „Exportieren“.</li>
+      <li>Wer nur bestimmte Anlagen exportieren will, wählt sie im Anlagenbaum unter <b>Nur diese Anlagen</b> aus – die gewählte Anlage wird sofort übernommen, der Knopf <b>Anlage hinzufügen</b> ist nicht mehr nötig (mit Unteranlagen; die gewählten Anlagen erscheinen mit Namen und lassen sich mit dem Kreuz wieder entfernen). Einzelne Messstellen trägt man unter <b>Nur diese Messstellen</b> ein. Leer heißt alle Messstellen mit „Exportieren“.</li>
       <li>Speichern. Die Verbindung öffnen und <b>Dateien &amp; Protokoll</b> wählen.</li>
       <li><b>Verbindung testen</b> prüft die Ablage mit einer kleinen Testdatei. Bei <b>SFTP</b> zeigt das PDH dabei den <b>Fingerabdruck</b> des Servers. Vergleiche ihn mit dem Fingerabdruck, den dir die Betreiber nennen, und bestätige ihn – erst dann verbindet das PDH. Ändert sich der Fingerabdruck später, verbindet es nicht mehr, bis du den neuen bestätigst.</li>
       <li>Nur bei SFTP mit <b>Schlüssel</b>: In der Karte <b>Anmeldung mit Schlüssel</b> auf <b>Schlüssel erzeugen</b> drücken. Das PDH zeigt den <b>öffentlichen Schlüssel</b> – mit <b>Kopieren</b> übernehmen und beim Benutzer am SFTP-Server hinterlegen (Datei <code>authorized_keys</code>) oder den Betreibern des Servers schicken. Danach <b>Verbindung testen</b>. <b>Neuen Schlüssel erzeugen</b> ersetzt den bisherigen; der neue muss dann wieder am Server hinterlegt werden.</li>
@@ -3490,7 +3549,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Nachschlagen.</b> Je Zahlenspalte der Quelle gehört eine Nachschlagetabelle in den Schritt <b>Quelle</b>: die Tabelle im Fremdsystem, ihre Nummernspalte und ihre Textspalte, dazu eine Bezeichnung. Höchstens acht Nachschlagetabellen hat ein Profil. Der aufgelöste Text steht im Schritt <b>Zuordnungen</b> danach wie eine eigene Spalte zur Verfügung, z. B. „Anlage.Name“, und ist überall wählbar – auch im <b>Trockenlauf</b>. Ist eine Nummer in der Nachschlagetabelle nicht vorhanden, bleibt der Text leer; die Meldung kommt trotzdem herein, und im Lauf steht dazu ein Hinweis.</p>
   <p><b>Ziel je Zeile.</b> Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> die Möglichkeit <b>je nach Regel</b> wählen und die <b>Störungsregel</b> festlegen (siehe oben): Bedingungen einer Gruppe gelten mit UND, Gruppen untereinander mit ODER. Trifft keine Gruppe zu, wird ein Ticket daraus. Ändert sich später ein Wert oder die Regel, wird nichts umgewandelt: Der vorhandene Vorgang bleibt, was er ist, wird weiter abgeglichen, und der Lauf nennt die Zeile als <b>Hinweis</b>.</p>
   <p><b>Gemeldet von.</b> Gibt die Quelle einen Namen oder eine Nummer mit, ordnest du diese Textspalte dem Feld <b>Gemeldet von</b> zu. Passt der Text auf genau einen Benutzer – über Benutzername, Vor- und Nachnamen oder Personalnummer –, wird diese Person der Meldende und bekommt die Benachrichtigung. Sonst steht der Name als <b>externer Meldender</b> am Vorgang. Mehrere Treffer gelten als nicht erkannt.</p>
-  <p><b>Anlage, Anlagenteil, Kategorie und Stillstandsgrund.</b> Für jedes dieser Felder gibt es eine eigene <b>Zuordnungsliste</b>: links die Nummer aus dem Fremdsystem, rechts der PDH-Eintrag. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage. Nicht zugeordnete Nummern stehen als „nicht zugeordnet“ in der Liste; die Meldung kommt dann ohne Anlage, Kategorie bzw. Grund herein. Den <b>Stillstandsgrund</b> gibt es nur an der Störmeldung – beim Ticket bleibt der gelieferte Text in der Beschreibung. Als Anlage sind nur die Anlagen wählbar, die du bearbeiten darfst.</p>
+  <p><b>Anlage, Anlagenteil, Kategorie und Stillstandsgrund.</b> Für jedes dieser Felder gibt es eine eigene <b>Zuordnungsliste</b>: links die Nummer aus dem Fremdsystem, rechts der PDH-Eintrag. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage. Nicht zugeordnete Nummern stehen als „nicht zugeordnet“ in der Liste; die Meldung kommt dann ohne Anlage, Kategorie bzw. Grund herein. Den <b>Stillstandsgrund</b> gibt es nur an der Störmeldung – beim Ticket bleibt der gelieferte Text in der Beschreibung. <b>Anlage</b> und <b>Anlagenteil</b> wählst du je Zeile über <b>Im Baum wählen</b> im Anlagenbaum; neu wählen kannst du nur Anlagen, die nicht ausgeblendet sind und für deren Abteilung du „Infrastruktur bearbeiten“ hast. Eine schon gespeicherte Zuordnung steht immer da. Steht sie nicht in deiner Auswahl (ausgeblendete Anlage, fremde Abteilung, inaktive Kategorie), trägt sie den Zusatz „nicht in deiner Auswahl – bleibt erhalten“ und bleibt beim Speichern erhalten. Eine Zuordnung auf eine Anlage entfernen, leeren oder umhängen darfst du nur, wenn du „Infrastruktur bearbeiten“ auch in der Abteilung der bisherigen Anlage hast. Liegt die Anlage in einer Abteilung, die du nicht sehen darfst, steht dort nur „Anlage einer anderen Abteilung – bleibt erhalten“. Hat jemand die Listen inzwischen geändert, speichert PDH die Zuordnungslisten nicht und bittet, neu zu laden. Gespeichert werden nur die Zeilen, die du geändert hast.</p>
   <p><b>Stillstand mit Beginn und Ende.</b> Liefert die Quelle die Zeiten eines Stillstands, ordnest du sie den Feldern <b>Stillstand Beginn</b> und <b>Stillstand Ende</b> der Störmeldung zu. Das PDH trägt den Stillstand dann in die <b>Stillstandserfassung der Anlage</b> ein – mit dem Stillstandsgrund aus der Zuordnungsliste – und verknüpft ihn mit der Störmeldung. Kommt das Ende später, wird derselbe Eintrag ergänzt, nie ein zweiter angelegt. Ohne Ende bleibt der Stillstand offen. Ohne Beginn oder ohne Anlage entsteht kein Stillstand; im zweiten Fall steht ein Vermerk im Verlauf der Störmeldung. Läuft an der Anlage schon ein Stillstand (z. B. vom Terminal), legt das PDH keinen zweiten an und vermerkt das ebenfalls. Die Zeiten bleiben an der Störmeldung gespeichert: Ändert sich die Zeile im Fremdsystem wieder, holt der Abgleich den Stillstand nach. Ein am Terminal gesetztes Ende bleibt erhalten, archivierte Stillstände ändert der Abgleich nicht mehr, und erfasste Stillstände löscht er nie.</p>
   <p><b>Vorschlag nach dem Namen.</b> Bringt die Quelle zu einer Nummer einen Namen mit – als eigene Textspalte oder über eine Nachschlagetabelle –, sucht das PDH den passenden Eintrag und wählt ihn in der Liste vor. Der Name muss ganz oder als letzter Abschnitt des Pfades passen; Groß- und Kleinschreibung sowie zusätzliche Leerzeichen zählen nicht. Passen mehrere Einträge gleich gut, wird nichts vorgeschlagen und du wählst selbst. Der Vorschlag ist gekennzeichnet – gespeichert wird er erst mit <b>Zuordnungen speichern</b>.</p>
   <p><b>Kategorie gleich anlegen.</b> Fehlt zu einer Nummer die Kategorie, schreibst du den Namen einfach in das Feld <b>Kategorie neu anlegen</b> neben der Zeile. Das PDH legt sie an und ordnet sie zu; gibt es den Namen schon, wird die vorhandene Kategorie genommen. Dafür brauchst du das Recht <i>Kategorien verwalten</i>.</p>
@@ -3501,7 +3560,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Im Schritt <b>Quelle</b> die <b>Nachschlagetabellen</b> eintragen – je Zahlenspalte eine, mit Tabelle, Nummernspalte und Textspalte.</li>
       <li>Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> „je nach Regel“ wählen und die Störungsregel festlegen – z. B. eine Ja/Nein-Spalte <i>ist wahr</i> und den aufgelösten Grund <i>ist eins von</i> mit den angekreuzten Gründen.</li>
       <li>Im Schritt <b>Zuordnungen</b> die Felder <b>Anlage</b>, <b>Anlagenteil</b>, <b>Kategorie</b> und <b>Stillstandsgrund</b> zuweisen, dazu <b>Gemeldet von</b> und – wenn die Quelle Zeiten liefert – <b>Stillstand Beginn</b> und <b>Stillstand Ende</b>.</li>
-      <li>Die <b>Zuordnungslisten</b> ausfüllen: je Zeile die Nummer des Fremdsystems und den passenden PDH-Eintrag.</li>
+      <li>Die <b>Zuordnungslisten</b> ausfüllen: je Zeile die Nummer des Fremdsystems und den passenden PDH-Eintrag – bei Anlage und Anlagenteil über <b>Im Baum wählen</b>.</li>
       <li><b>Trockenlauf</b> prüfen – er zeigt je Zeile das Ziel, die aufgelösten Texte, Anlage, Kategorie, Grund und den Meldenden.</li>
     </ol>
   </div>

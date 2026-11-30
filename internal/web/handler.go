@@ -616,6 +616,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/tasks/{id}/time/start", h.TaskStartTime)
 	r.Get("/projects", h.ProjectsPage)
 	r.Get("/projects/{id}", h.ProjectDetail)
+	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)     // Wartung (maintenance_web.go)
 	r.Get("/shifts", h.Shifts) // → Planer
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
@@ -1272,6 +1273,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/import/connections/{id}/mappings/bulk", h.ImportMappingBulkWeb)
 	r.Get("/import/connections/{id}/suggestions", h.ImportSuggestionsWeb)
 	r.Post("/import/connections/{id}/mappings/{mappingId}/delete-web", h.ImportMappingDeleteWeb)
+	r.Post("/import/connections/{id}/mappings/{mappingId}/infrastructure", h.ImportMappingInfraWeb) // Anlage einer Zuordnung ändern (mapping_infra_edit.go)
 	r.Get("/import/connections/{id}/preview", h.ExcelPreviewPage)
 	r.Post("/import/connections/{id}/preview/refresh", h.ExcelRefreshValuesWeb)
 	r.Get("/import/connections/{id}/browse", h.SQLBrowsePage)
@@ -1788,6 +1790,33 @@ func (h *Handler) recordImageURL(ctx context.Context, refType, id string) string
 	return "/uploads/" + *path
 }
 
+// mayClearRecordInfra: Anlage eines Vorgangs entfernen. Ohne Anlage (und ohne Gruppe mit
+// Abteilung) gehört der Vorgang keiner Abteilung mehr und wäre für Bearbeiter aller
+// Abteilungen offen – das darf nur, wer das Bearbeiten-Recht überall hat (wie bei Projekten).
+func (h *Handler) mayClearRecordInfra(r *http.Request, refType, table, id string) bool {
+	perm := recordPerms[refAlias(refType)][0]
+	if perm == "" {
+		return false
+	}
+	if h.hasPermHook != nil {
+		return h.hasPermHook(r, perm)
+	}
+	if h.rbac == nil || h.db == nil {
+		return false
+	}
+	u := getUser(r)
+	if all, _ := h.rbac.Scope(u.ID, string(u.Role), perm); all {
+		return true
+	}
+	if src, ok := recordDeptSource[refAlias(refType)]; !ok || !src.group {
+		return false
+	}
+	var keeps bool
+	_ = h.db.QueryRow(r.Context(), fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %s r JOIN user_groups g ON g.id = r.assigned_group_id
+		WHERE r.id = $1::uuid AND g.department_id IS NOT NULL)`, table), id).Scan(&keeps)
+	return keeps
+}
+
 func (h *Handler) updateInfrastructureWeb(w http.ResponseWriter, r *http.Request, refType string) {
 	table, ok := recordTable(refType)
 	if !ok || h.db == nil {
@@ -1797,24 +1826,70 @@ func (h *Handler) updateInfrastructureWeb(w http.ResponseWriter, r *http.Request
 	id := chi.URLParam(r, "id")
 	r.ParseForm()
 	infraID := strings.TrimSpace(r.FormValue("infrastructure_id"))
+	w.Header().Set("Content-Type", "text/html")
+	fail := func(code int, msg string) {
+		w.WriteHeader(code)
+		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">%s</div>`, esc(msg))
+	}
+	if infraID != "" {
+		if !h.infraExists(r.Context(), infraID) {
+			fail(http.StatusBadRequest, "Die gewählte Anlage wurde nicht gefunden.")
+			return
+		}
+		if !h.mayAssignInfra(r, refType, id, infraID) {
+			fail(http.StatusForbidden, errAssetDenied)
+			return
+		}
+	}
+	var oldID string
+	_ = h.db.QueryRow(r.Context(), fmt.Sprintf(`SELECT COALESCE(infrastructure_id::text,'') FROM %s WHERE id=$1`, table), id).Scan(&oldID)
+	if infraID == "" && oldID != "" && !h.mayClearRecordInfra(r, refType, table, id) {
+		fail(http.StatusForbidden, "Die Anlage entfernen darf nur, wer das Recht in allen Abteilungen hat – sonst gehört der Vorgang keiner Abteilung mehr.")
+		return
+	}
 	query := fmt.Sprintf(`UPDATE %s SET infrastructure_id=NULLIF($1,'')::uuid, updated_at=NOW() WHERE id=$2`, table)
 	if _, err := h.db.Exec(r.Context(), query, infraID, id); err != nil {
-		w.Header().Set("Content-Type", "text/html")
 		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">Fehler: %s</div>`, esc(err.Error()))
 		return
 	}
-	label := "Keine Infrastruktur"
-	if infraID != "" && h.infra != nil {
-		if node, err := h.infra.GetByID(r.Context(), infraID); err == nil && node != nil {
-			label = node.Name
+	// Historie mit Anlagenpfad statt Kennung, alter Wert inklusive
+	pathOf := func(infra string) string {
+		if infra == "" {
+			return ""
 		}
+		if p := h.infraPath(r.Context(), infra); p != "" {
+			return p
+		}
+		return infra
 	}
-	u := getUser(r)
-	_, _ = h.db.Exec(r.Context(), `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
-		VALUES ($1, $2, 'update', 'infrastructure_id', $3, $4, 'Infrastruktur geändert')`,
-		refType, id, infraID, u.ID)
-	w.Header().Set("Content-Type", "text/html")
-	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert: %s</div>`, esc(label))
+	newLabel := pathOf(infraID)
+	if oldID != infraID { // unverändert: kein Eintrag in der Historie
+		h.addHistory(r.Context(), refType, id, "update", "infrastructure_id", pathOf(oldID), newLabel, "Infrastruktur geändert", getUser(r).ID)
+	}
+	if newLabel == "" {
+		newLabel = "Keine Infrastruktur"
+	}
+	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert: %s</div>`, esc(newLabel))
+}
+
+// mayAssignInfra: darf die Person den Vorgang dieser Anlage zuordnen?
+// Mit dem Bearbeiten-Recht am Vorgang muss das Recht auch für die Abteilung der
+// neuen Anlage gelten – sonst ließe sich ein Vorgang in eine fremde Abteilung
+// schieben. Wer nur als Beteiligter bearbeitet (ohne das Recht am Vorgang),
+// darf Anlagen wählen, die er sehen darf (infrastructure.view samt Abteilung).
+// Wer das Recht überall hat, wird nie eingeschränkt.
+func (h *Handler) mayAssignInfra(r *http.Request, refType, recordID, infraID string) bool {
+	perm := recordPerms[refType][0]
+	if perm == "" {
+		return false
+	}
+	if h.assetGuardFor(r, perm)(infraID) {
+		return true
+	}
+	if h.hasPermRec(r, perm, refType, recordID) {
+		return false // Recht am Vorgang, aber nicht in der Abteilung der neuen Anlage
+	}
+	return h.assetGuardFor(r, "infrastructure.view")(infraID)
 }
 
 // queryHistory liest bis zu limit Historieneinträge eines Datensatzes, neueste
@@ -2344,6 +2419,7 @@ type TimeEntryView struct {
 	DurationStr  string
 	Running      bool
 	InfraName    string
+	InfraID      string // Anlage/Kostenstelle der Buchung (Fenster „Eintrag bearbeiten“)
 	ActivityID   string // Tätigkeit (cost_activities)
 	ActivityName string
 	UserName     string
@@ -2419,6 +2495,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		StartedISO:   startedLocal.Format("2006-01-02T15:04"),
 		Running:      e.EndedAt == nil,
 		InfraName:    e.InfraName,
+		InfraID:      derefStr(e.InfrastructureID),
 		UserName:     e.UserName,
 		Pending:      e.Pending,
 		PendingFrom:  e.PendingFrom,
@@ -4610,9 +4687,63 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
-	isAdmin := h.hasPerm(r, "timetracking.view_all")
-	if err := h.time.Delete(r.Context(), chi.URLParam(r, "id"), u.ID, isAdmin); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	entryID := chi.URLParam(r, "id")
+	if h.db == nil { // ohne Datenbank (nur Tests): bisheriger Weg
+		isAdmin := h.hasPerm(r, "timetracking.view_all")
+		if err := h.time.Delete(r.Context(), entryID, u.ID, isAdmin); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if !isUUIDString(entryID) {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	ctx := r.Context()
+	cur, err := readTimeEntryCur(ctx, h.db, entryID, false)
+	if err != nil {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
+	// Fremde Buchung löschen: wie beim Ändern nur mit „Zeiten aller sehen“ in der
+	// Abteilung der Buchung (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“.
+	// Die hier geprüfte Abteilungsmenge geht unverändert in das DELETE (needDept), damit ein
+	// Abteilungswechsel zwischen Prüfung und Löschen nicht durchrutscht.
+	checkDepts, needDept := "", false
+	if cur.UserID != u.ID {
+		if !h.hasPerm(r, "timetracking.view_all") {
+			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+			return
+		}
+		if h.rbac != nil {
+			if all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); !all {
+				depts, ok := h.timeEntryDepts(ctx, cur)
+				if !ok || !h.hasPermIn(r, "timetracking.view_all", depts) {
+					http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+					return
+				}
+				sort.Strings(depts)
+				checkDepts, needDept = strings.Join(depts, ","), true
+			}
+		}
+	}
+	// Nur löschen, wenn Person und Anlage noch dem geprüften Stand entsprechen –
+	// sonst könnte eine inzwischen in eine fremde Abteilung verschobene Buchung
+	// gelöscht werden.
+	tag, err := h.db.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+		AND COALESCE(te.infrastructure_id::text,'') = $3
+		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
+			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
+			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
+		entryID, cur.UserID, cur.InfraID, needDept, checkDepts)
+	if err != nil {
+		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		http.Error(w, "Eintrag wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -4637,17 +4768,277 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "text/html")
-	if err := h.time.Update(r.Context(), chi.URLParam(r, "id"), u.ID, isAdmin, in); err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">%s</div>`, esc(err.Error()))
+	fail := func(code int, msg string) {
+		w.WriteHeader(code) // sonst lädt das Formular neu und verschweigt den Fehler
+		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">%s</div>`, esc(msg))
+	}
+	entryID := chi.URLParam(r, "id")
+	_, infraSent := r.Form["infrastructure_id"]
+	_, activitySent := r.Form["activity_id"]
+	if h.db == nil { // ohne Datenbank (nur Tests): nur Zeiten und Text
+		if infraSent || activitySent {
+			fail(http.StatusNotFound, errTimeEntryHidden)
+			return
+		}
+		if err := h.time.Update(r.Context(), entryID, u.ID, isAdmin, in); err != nil {
+			fail(http.StatusBadRequest, err.Error())
+			return
+		}
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
 		return
 	}
-	if _, ok := r.Form["activity_id"]; ok { // Update hat die Berechtigung schon geprüft
-		if err := h.setTimeActivity(r.Context(), chi.URLParam(r, "id"), r.FormValue("activity_id")); err != nil {
-			fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px">%s</div>`, esc(err.Error()))
+	if !isUUIDString(entryID) {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
+	ctx := r.Context()
+	// Erst ohne Sperre lesen und alle Prüfungen machen: Rechte und Anlage brauchen
+	// eigene Abfragen über den Verbindungspool. Liefen sie in der offenen
+	// Transaktion, hielte jede Anfrage eine Verbindung samt Zeilensperre und
+	// wartete auf eine zweite – bei vielen gleichzeitigen Änderungen liefe der Pool leer.
+	cur, err := readTimeEntryCur(ctx, h.db, entryID, false)
+	if err != nil {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
+	own := cur.UserID == u.ID
+	// Fremde Buchung: „Zeiten aller sehen“ muss in der Abteilung der Buchung gelten
+	// (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“: verrät nichts über
+	// fremde Einträge.
+	if !own && !h.mayEditOtherTime(r, cur) {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
+	// Anlage/Kostenstelle der Buchung: nur, wenn das Formular sie mitschickt
+	// (Verschieben im Zeitstrahl schickt sie nicht und lässt sie unverändert).
+	var infra *timeInfraChange
+	if infraSent {
+		c, code, msg := h.prepareTimeInfra(r, cur, own, strings.TrimSpace(r.FormValue("infrastructure_id")))
+		if code != 0 {
+			fail(code, msg)
+			return
+		}
+		infra = c
+		in.Description = c.description(in.Description)
+	}
+	// Alles in einer Transaktion: Zeiten, Text, Anlage/Kostenstelle und Tätigkeit
+	// werden zusammen gespeichert oder gar nicht. In der Transaktion laufen nur
+	// Abfragen über tx. Die Zeile wird gesperrt neu gelesen; hat sie sich seit der
+	// Prüfung geändert, wird nichts gespeichert.
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		fail(http.StatusInternalServerError, "Speichern nicht möglich.")
+		return
+	}
+	defer tx.Rollback(ctx)
+	if timeEditBeforeLock != nil {
+		timeEditBeforeLock()
+	}
+	locked, err := readTimeEntryCur(ctx, tx, entryID, true)
+	if err != nil {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
+	if locked != cur {
+		fail(http.StatusConflict, "Eintrag wurde inzwischen geändert. Bitte neu laden.")
+		return
+	}
+	if _, err := tx.Exec(ctx, `UPDATE time_entries
+		SET description=COALESCE(NULLIF($1,''), description), started_at=$2, ended_at=$3,
+		    duration_min=CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM ($3::timestamptz - $2::timestamptz))/60 END
+		WHERE id=$4::uuid`, in.Description, in.StartedAt, in.EndedAt, entryID); err != nil {
+		fail(http.StatusBadRequest, "Speichern nicht möglich.")
+		return
+	}
+	if infra != nil {
+		if err := applyTimeInfraQ(ctx, tx, entryID, infra.NewID); err != nil {
+			fail(http.StatusInternalServerError, "Anlage konnte nicht gespeichert werden.")
 			return
 		}
 	}
+	if activitySent {
+		if err := setTimeActivityQ(ctx, tx, entryID, r.FormValue("activity_id")); err != nil {
+			fail(http.StatusBadRequest, "Tätigkeit konnte nicht gespeichert werden.")
+			return
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		fail(http.StatusInternalServerError, "Speichern nicht möglich.")
+		return
+	}
 	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
+}
+
+// errTimeEntryHidden: Antwort für nicht vorhandene und fremde Zeitbuchungen – beide gleich.
+const errTimeEntryHidden = "Eintrag nicht gefunden oder keine Berechtigung."
+
+// timeEditBeforeLock: nur für Tests – läuft in TimeEditWeb zwischen der Prüfung und
+// dem gesperrten Neulesen (dort ändert ein Test die Buchung „gleichzeitig“).
+var timeEditBeforeLock func()
+
+// timeEntryCur: gespeicherter Stand einer Zeitbuchung (gesperrt gelesen in TimeEditWeb).
+// Enthält alle Felder, die das Formular ändert: Weicht der gesperrt gelesene Stand
+// davon ab, hat jemand anderes die Buchung inzwischen geändert und es wird nichts
+// gespeichert (sonst ginge dessen Änderung verloren). Zeiten als Text, damit der
+// Vergleich nicht an der Zeitzone des gelesenen Werts hängt.
+type timeEntryCur struct {
+	UserID, Kind, InfraID, Desc string
+	Started, Ended, Duration    string
+	ActivityID                  string
+}
+
+// readTimeEntryCur liest den gespeicherten Stand einer Zeitbuchung; mit lock als
+// FOR UPDATE innerhalb einer Transaktion.
+func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
+	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
+		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,'')
+		FROM time_entries WHERE id = $1::uuid`
+	if lock {
+		sql += ` FOR UPDATE`
+	}
+	var cur timeEntryCur
+	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID)
+	return cur, err
+}
+
+// timeEntryDepts: Abteilung(en) einer Zeitbuchung – über ihre Anlage
+// (infrastructure_department); ohne Anlage die Abteilung der buchenden Person.
+// Leer = keiner Abteilung zugeordnet, dann gilt ein abteilungsbegrenztes Recht
+// wie überall (wie recordDepartments). ok = false: Abteilung nicht lesbar.
+func (h *Handler) timeEntryDepts(ctx context.Context, cur timeEntryCur) (depts []string, ok bool) {
+	if h.db == nil {
+		return nil, true
+	}
+	if cur.InfraID != "" {
+		// Eigene Abfrage statt recordDepartments: ein Datenbankfehler darf nicht als
+		// „keine Abteilung“ (= keine Einschränkung) gelten.
+		rows, err := h.db.Query(ctx, `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`, cur.InfraID)
+		if err != nil {
+			return nil, false
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var d string
+			if err := rows.Scan(&d); err != nil {
+				return nil, false
+			}
+			depts = append(depts, d)
+		}
+		return depts, rows.Err() == nil
+	}
+	var d string
+	if err := h.db.QueryRow(ctx, `SELECT COALESCE(department_id::text,'') FROM users WHERE id = $1::uuid`, cur.UserID).Scan(&d); err != nil {
+		return nil, false
+	}
+	if d == "" {
+		return nil, true
+	}
+	return []string{d}, true
+}
+
+// mayEditOtherTime: darf die Person die Zeitbuchung eines anderen ändern? Dafür muss
+// „Zeiten aller sehen“ (timetracking.view_all) in der Abteilung der Buchung gelten
+// (timeEntryDepts). Wer das Recht überall hat, darf wie bisher jede Buchung ändern.
+func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
+	if !h.hasPerm(r, "timetracking.view_all") {
+		return false
+	}
+	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
+		return true
+	}
+	depts, ok := h.timeEntryDepts(r.Context(), cur)
+	if !ok { // Abteilung unbekannt: nur wer das Recht überall hat
+		u := getUser(r)
+		all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all")
+		return all
+	}
+	return h.hasPermIn(r, "timetracking.view_all", depts)
+}
+
+// timeInfraChange: geprüfte Änderung der Anlage/Kostenstelle einer Zeitbuchung.
+type timeInfraChange struct {
+	Kind    string // target_kind der Buchung (plant, other oder leer = Vorgang)
+	OldID   string
+	NewID   string
+	OldPath string
+	NewPath string
+	OldDesc string
+}
+
+// description passt bei einer Buchung auf eine Anlage den Anfang „Anlage: <Pfad>“
+// der Beschreibung an die neue Anlage an; der Zusatztext dahinter bleibt.
+func (c *timeInfraChange) description(cur string) string {
+	if c.Kind != timetracking.TargetPlant || c.OldID == c.NewID || c.OldPath == "" {
+		return cur
+	}
+	if cur == "" {
+		cur = c.OldDesc
+	}
+	if pre := zeitDescription(timetracking.TargetPlant, c.OldPath, ""); strings.HasPrefix(cur, pre) {
+		return zeitDescription(timetracking.TargetPlant, c.NewPath, "") + cur[len(pre):]
+	}
+	return cur
+}
+
+// mayBookTimeInfra: darf die Person eine Zeitbuchung auf diese Anlage legen?
+// Mit „Zeiten aller sehen“ muss das Recht auch in der Abteilung der neuen Anlage
+// gelten – sonst ließe sich eine Buchung samt Kostenstelle in eine fremde
+// Abteilung schieben. Wer die eigene Buchung ändert, darf jede Anlage wählen, die
+// er sehen darf (infrastructure.view samt Abteilung).
+func (h *Handler) mayBookTimeInfra(r *http.Request, own bool, infraID string) bool {
+	if h.assetGuardFor(r, "timetracking.view_all")(infraID) {
+		return true
+	}
+	return own && h.assetGuardFor(r, "infrastructure.view")(infraID)
+}
+
+// prepareTimeInfra prüft die neue Anlage einer Zeitbuchung, bevor etwas gespeichert
+// wird. Aufruf erst nach der Prüfung, dass die Person den Eintrag ändern darf. Bei
+// IT-Assets kommt die Anlage vom Asset und ist hier nicht änderbar; eine Buchung auf
+// eine Anlage braucht eine Anlage; eine neue Anlage muss die Person buchen dürfen
+// (mayBookTimeInfra). Bleibt die Anlage gleich, wird nichts geprüft – niemand wird
+// beim Ändern von Zeit oder Text ausgesperrt. Rückgabe: Status ungleich 0 bei Ablehnung.
+func (h *Handler) prepareTimeInfra(r *http.Request, cur timeEntryCur, own bool, infraID string) (*timeInfraChange, int, string) {
+	ctx := r.Context()
+	c := &timeInfraChange{Kind: cur.Kind, OldID: cur.InfraID, NewID: infraID, OldDesc: cur.Desc}
+	switch {
+	case c.Kind == timetracking.TargetITAsset:
+		if infraID != c.OldID {
+			return nil, http.StatusBadRequest, "Bei einem IT-Asset kommt die Anlage vom Asset."
+		}
+	case c.Kind == timetracking.TargetPlant && infraID == "":
+		return nil, http.StatusBadRequest, "Bitte eine Anlage wählen."
+	}
+	if infraID != "" && infraID != c.OldID {
+		if !h.infraExists(ctx, infraID) {
+			return nil, http.StatusBadRequest, "Die gewählte Anlage oder Kostenstelle wurde nicht gefunden."
+		}
+		if !h.mayBookTimeInfra(r, own, infraID) {
+			return nil, http.StatusForbidden, "Keine Berechtigung für diese Anlage."
+		}
+	}
+	if c.Kind == timetracking.TargetPlant && infraID != c.OldID {
+		c.OldPath, c.NewPath = h.infraPath(ctx, c.OldID), h.infraPath(ctx, infraID)
+	}
+	return c, 0, ""
+}
+
+// applyTimeInfraQ speichert die Anlage einer Zeitbuchung (auch in einer Transaktion).
+// Bei einer Buchung auf eine Anlage zeigt auch der Bezug (ref_id) auf sie. Die
+// Kostenstelle folgt wie beim Anlegen: Tätigkeit vor Anlage – aber nur, wo sie bisher
+// schon so ermittelt wurde (Tätigkeit gesetzt oder Zeit ohne Vorgang); sonst bleibt
+// sie unverändert.
+func applyTimeInfraQ(ctx context.Context, q execQ, entryID, infraID string) error {
+	_, err := q.Exec(ctx, `UPDATE time_entries te SET
+		infrastructure_id = $2::uuid,
+		ref_id = CASE WHEN te.target_kind = 'plant' AND $2::uuid IS NOT NULL THEN $2::uuid ELSE te.ref_id END,
+		cost_center_id = CASE WHEN te.activity_id IS NOT NULL OR te.target_kind IS NOT NULL
+			THEN COALESCE((SELECT cost_center_id FROM cost_activities WHERE id = te.activity_id),
+			              (SELECT cost_center_id FROM infrastructure WHERE id = $2::uuid))
+			ELSE te.cost_center_id END
+		WHERE te.id = $1::uuid`, entryID, nullIfEmpty(infraID))
+	return err
 }
 
 func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {

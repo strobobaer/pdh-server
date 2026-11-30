@@ -40,7 +40,7 @@
           <option value="critical" {{if eq .Task.Priority "critical"}}selected{{end}}>kritisch</option>
         </select></div>
       <div class="form-group"><label class="form-label">Fällig am</label><input name="due_date" type="date" class="form-input" value="{{.Task.DueDateISO}}"></div>
-      {{template "infra-tree-picker" (dict "TargetID" "md-infra" "SelectedLabelID" "md-infra-label" "Label" "Anlage" "Value" .Task.InfraID "SelectedLabel" .Task.InfraName)}}
+      {{template "infra-tree-picker" (dict "TargetID" "md-infra" "SelectedLabelID" "md-infra-label" "Label" "Anlage *" "Value" .Task.InfraID "SelectedLabel" .Task.InfraName "Required" true)}}
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><textarea name="description" class="form-input" rows="3">{{.Task.Description}}</textarea></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Bemerkung</label><textarea name="notes" class="form-input" rows="2">{{.Task.Notes}}</textarea></div>
     </div>

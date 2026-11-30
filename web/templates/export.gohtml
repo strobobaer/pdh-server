@@ -285,6 +285,8 @@ function efficioInfraAdd(){
   if(picker && typeof clearInfraPicker === 'function') clearInfraPicker(picker);
   efficioInfraRender();
 }
+// Eine im Baum gewählte Anlage gleich übernehmen – ohne Knopf ging sie beim Speichern verloren
+document.getElementById('efficio-infra-pick')?.addEventListener('change', function(){ if(this.value) efficioInfraAdd(); });
 function connFormSync(){ opcuaAuthModeChanged(); efficioTargetChanged(); efficioInfraRender(); }
 function connPageItems(row){
   if(row.dataset.connKind === 'efficio') return [{label: 'Dateien & Protokoll', icon: 'ti-files', onClick: function(){

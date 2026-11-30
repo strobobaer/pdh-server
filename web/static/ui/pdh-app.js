@@ -407,24 +407,142 @@ const PDH_ICONS = PDH_BOOT.icons;
 function infraIcon(type){return '<i class="ti ' + (PDH_ICONS['infra.' + type] || 'ti-point') + '"></i>'}
 // Typ nur als Symbol im Baum; der Name steht im Tooltip (title) und für Screenreader im aria-label
 const INFRA_TYPE_LABEL = {building:'Gebäude', line:'Linie', plant:'Anlage', device:'Gerät'};
+// Versteckte Felder melden eine Änderung nicht von selbst – Formulare mit automatischem
+// Speichern oder eigener Logik hören auf input/change.
+function infraPickerChanged(target){
+  if(!target) return;
+  target.dispatchEvent(new Event('input', {bubbles:true}));
+  target.dispatchEvent(new Event('change', {bubbles:true}));
+}
+// Text ohne Auswahl: kompakte Filter zeigen „Alle Anlagen“ (data-empty-label).
+function infraPickerEmptyLabel(root){return root.dataset.emptyLabel || 'Keine Infrastruktur ausgewählt'}
+// Namen von der Wurzel bis zum Knoten id (immer aus dem Standort-Baum, auch in der Kostenstellen-Ansicht).
+function infraPathNames(nodes, id){
+  for(const n of (nodes||[])){
+    if(n.id===id) return [n.name];
+    const sub=infraPathNames(n.children, id);
+    if(sub) return [n.name, ...sub];
+  }
+  return null;
+}
+// Beschriftung der Auswahl setzen; data-path-label zeigt den ganzen Pfad.
+function infraPickerSetLabel(root, id, name){
+  const label=document.getElementById(root.dataset.selectedLabel);
+  let text=name || infraPickerEmptyLabel(root);
+  if(id && root.dataset.pathLabel!==undefined){ const p=infraPathNames(root.__infraTree, id); if(p) text=p.join(' › '); }
+  if(label) label.textContent=text;
+  const box=root.closest('[data-infra-compact]');
+  const btn=box && box.querySelector('[data-infra-compact-btn]');
+  if(btn) btn.title=(btn.getAttribute('aria-label') || box.querySelector('.infra-compact-panel')?.getAttribute('aria-label') || '') + ': ' + text;
+}
 function selectInfra(btn){
   const root=btn.closest('[data-infra-picker]');
   if(!root) return;
   const target=document.getElementById(root.dataset.target);
-  const label=document.getElementById(root.dataset.selectedLabel);
-  if(target) target.value=btn.dataset.infraId || '';
-  if(label) label.textContent=btn.dataset.infraName || 'Keine Infrastruktur ausgewählt';
-  root.__infraFocus=btn.dataset.infraId || '';
+  const id=btn.dataset.infraId || '';
+  infraPickerSetLabel(root, id, btn.dataset.infraName);
+  root.__infraFocus=id;
   root.querySelectorAll('.infra-picker-row.is-focus').forEach(r=>r.classList.remove('is-focus'));
   btn.closest('.infra-picker-row')?.classList.add('is-focus');
+  const box=root.closest('[data-infra-compact]');
+  if(box) closeInfraCompact(box, true);
+  if(target && target.value!==id){ target.value=id; infraPickerChanged(target); }
 }
 function clearInfraPicker(root){
   if(!root) return;
   const target=document.getElementById(root.dataset.target);
-  const label=document.getElementById(root.dataset.selectedLabel);
-  if(target) target.value='';
-  if(label) label.textContent='Keine Infrastruktur ausgewählt';
+  infraPickerSetLabel(root, '', '');
+  root.__infraFocus='';
+  root.querySelectorAll('.infra-picker-row.is-focus').forEach(r=>r.classList.remove('is-focus'));
+  const box=root.closest('[data-infra-compact]');
+  if(box) closeInfraCompact(box, true);
+  if(target && target.value!==''){ target.value=''; infraPickerChanged(target); }
 }
+// ── Kompakte Form (Filterleisten): Knopf öffnet den Baum als Aufklappfeld ──
+function toggleInfraCompact(btn){
+  const box=btn.closest('[data-infra-compact]');
+  if(!box) return;
+  if(box.classList.contains('is-open')) closeInfraCompact(box, true); else openInfraCompact(box);
+}
+function openInfraCompact(box){
+  document.querySelectorAll('[data-infra-compact].is-open').forEach(b=>{ if(b!==box) closeInfraCompact(b, false); });
+  const panel=box.querySelector('.infra-compact-panel');
+  const btn=box.querySelector('[data-infra-compact-btn]');
+  const root=panel && panel.querySelector('[data-infra-picker]');
+  if(!panel) return;
+  panel.hidden=false;
+  box.classList.add('is-open');
+  if(btn) btn.setAttribute('aria-expanded','true');
+  placeInfraCompact(box);
+  // Baum erst beim ersten Öffnen laden – Filterleisten bleiben schnell
+  if(root && !root.__infraTree && !root.__infraLoading){
+    root.__infraLoading=true;
+    loadInfraPicker(root).finally(()=>{ root.__infraLoading=false; placeInfraCompact(box); scrollInfraFocus(root); });
+  }
+  panel.querySelector('[data-infra-filter]')?.focus();
+}
+function closeInfraCompact(box, focusButton){
+  if(!box) return;
+  const panel=box.querySelector('.infra-compact-panel');
+  const btn=box.querySelector('[data-infra-compact-btn]');
+  if(panel) panel.hidden=true;
+  box.classList.remove('is-open');
+  if(btn){ btn.setAttribute('aria-expanded','false'); if(focusButton) btn.focus(); }
+}
+// Aufklappfeld im Fenster halten: waagerecht verschieben, oben oder unten öffnen.
+// Der Rahmen vergrößert per zoom (--ui-scale): Bildschirmmaße durch den Faktor teilen.
+function placeInfraCompact(box){
+  const panel=box.querySelector('.infra-compact-panel');
+  if(!panel || panel.hidden) return;
+  const scale=parseFloat(getComputedStyle(document.body).getPropertyValue('--ui-scale')) || 1;
+  const r=box.getBoundingClientRect();
+  const vw=document.documentElement.clientWidth, vh=window.innerHeight, gap=8;
+  const width=Math.min(380*scale, vw-2*gap);
+  const left=Math.max(gap, Math.min(r.left, vw-width-gap));
+  const below=vh-r.bottom-gap, above=r.top-gap;
+  const up=below<260 && above>below;
+  panel.style.width=(width/scale)+'px';
+  panel.style.left=((left-r.left)/scale)+'px';
+  panel.classList.toggle('is-up', up);
+  panel.style.maxHeight=(Math.max(180, Math.min(440*scale, (up?above:below)-4))/scale)+'px';
+}
+// Erster sichtbarer Suchtreffer. Seiten blenden nicht wählbare Knoten per CSS aus
+// (z. B. das Element selbst und seine Unteranlagen als „Übergeordnet“) – ein
+// ausgeblendeter Knopf hat keine Rechtecke und zählt nicht.
+function infraPickerFirstHit(root){
+  if(!root) return null;
+  for(const b of root.querySelectorAll('[data-infra-tree] .infra-picker-select[data-infra-hit]')){
+    if(!b.disabled && b.getClientRects().length) return b;
+  }
+  return null;
+}
+document.addEventListener('keydown', event => {
+  // Enter im Suchfeld eines Anlagen-Pickers: ersten Treffer wählen statt das umgebende
+  // Formular abzuschicken (kompakter Filter wie normale Formulare)
+  if(event.key==='Enter' && event.target.matches?.('[data-infra-picker] [data-infra-filter]')){
+    event.preventDefault();
+    // nur ein eigener Treffer zählt, nicht ein Vorfahr, der wegen eines Treffers darunter sichtbar ist
+    const hit=infraPickerFirstHit(event.target.closest('[data-infra-picker]'));
+    if(hit && event.target.value.trim()) selectInfra(hit);
+    return;
+  }
+  if(event.key!=='Escape') return;
+  const box=event.target.closest?.('[data-infra-compact].is-open') || document.querySelector('[data-infra-compact].is-open');
+  if(box){ event.preventDefault(); event.stopPropagation(); closeInfraCompact(box, true); }
+}, true);
+document.addEventListener('pointerdown', event => {
+  document.querySelectorAll('[data-infra-compact].is-open').forEach(b=>{ if(!b.contains(event.target)) closeInfraCompact(b, false); });
+});
+document.addEventListener('focusin', event => {
+  document.querySelectorAll('[data-infra-compact].is-open').forEach(b=>{ if(!b.contains(event.target)) closeInfraCompact(b, false); });
+});
+window.addEventListener('resize', ()=>document.querySelectorAll('[data-infra-compact].is-open').forEach(placeInfraCompact));
+// Filter mit „Submit“: nach der Auswahl abschicken wie ein Auswahlfeld mit onchange
+document.addEventListener('change', event => {
+  const el=event.target;
+  if(!el.matches || !el.matches('input[data-infra-submit]') || !el.form) return;
+  if(el.form.requestSubmit) el.form.requestSubmit(); else el.form.submit();
+});
 async function loadInfraPicker(root){
   if(!root) return;
   const box=root.querySelector('[data-infra-tree]');
@@ -519,7 +637,8 @@ function scrollInfraFocus(root){
 }
 function renderInfraNodes(root, nodes, depth){
   const expanded=root.__infraExpanded||new Set();
-  const filtering=!!(root.querySelector('[data-infra-filter]')?.value||'').trim(); // Suchtreffer immer sichtbar
+  const q=(root.querySelector('[data-infra-filter]')?.value||'').toLowerCase().trim();
+  const filtering=!!q; // Suchtreffer immer sichtbar
   return (nodes||[]).map(n=>{
     const children=n.children||[];
     const hasChildren=children.length>0;
@@ -530,7 +649,7 @@ function renderInfraNodes(root, nodes, depth){
     // Kostenstellen-Gruppe: nur auf- und zuklappen, nicht auswählbar
     const label=n.group
       ? `<button type="button" class="infra-picker-group" data-infra-toggle="${escapeHtml(n.id)}" onclick="toggleInfraBranch(event,this)" aria-expanded="${open}"><span class="infra-picker-ic" aria-hidden="true"><i class="ti ${n.none?'ti-circle-dashed':'ti-building-bank'}"></i></span> ${escapeHtml(n.name)}<span class="n">${n.count}</span></button>`
-      : `<button type="button" class="infra-picker-select" data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
+      : `<button type="button" class="infra-picker-select"${filtering && infraNodeMatches(n, q) ? ' data-infra-hit' : ''} data-infra-id="${escapeHtml(n.id)}" data-infra-name="${escapeHtml(n.name)}" onclick="selectInfra(this)" aria-label="${escapeHtml((INFRA_TYPE_LABEL[n.type]||n.type)+': '+n.name)}"><span class="infra-picker-ic" title="${escapeHtml(INFRA_TYPE_LABEL[n.type]||n.type)}" aria-hidden="true">${infraIcon(n.type)}</span> ${escapeHtml(n.name)}${n.path?`<span class="infra-picker-sub">in ${escapeHtml(n.path)}</span>`:''}</button>`;
     return `<div class="infra-picker-node" data-infra-node="${escapeHtml(n.id)}" style="--depth:${depth*12}px"><div class="infra-picker-row${root.__infraFocus===n.id?' is-focus':''}">${toggle}${label}</div>${hasChildren?`<div data-infra-children="${escapeHtml(n.id)}" style="display:${open?'block':'none'}">${renderInfraNodes(root, children, depth+1)}</div>`:''}</div>`;
   }).join('');
 }
@@ -542,15 +661,22 @@ function toggleInfraBranch(event, btn){
   // nur ein Ast offen: beim Öffnen bleiben nur der Knoten und seine Vorfahren aufgeklappt
   const path=findInfraPath(infraView(root), id)||[id];
   if(root.__infraExpanded.has(id)) root.__infraExpanded=new Set(path.slice(0,-1)); else root.__infraExpanded=new Set(path);
+  const hadFocus=document.activeElement===btn;
+  // Pfeil und Gruppen-Beschriftung tragen dieselbe Kennung: denselben Knopf wieder fokussieren
+  const kind=btn.classList.contains('infra-picker-group')?'.infra-picker-group':'.infra-picker-toggle';
   infraPickerRender(root);
+  // Tastatur: nach dem Neuzeichnen bleibt der Fokus auf dem Ast
+  if(hadFocus) root.querySelector(kind+'[data-infra-toggle="'+CSS.escape(id)+'"]')?.focus();
 }
 // Treffer in Name, Typ oder Kostenstelle; trifft eine Kostenstellen-Gruppe, bleibt sie ganz sichtbar
-function filterInfraTree(nodes, q){return (nodes||[]).map(n=>{const text=[n.name, n.type, n.cost_center_number, n.cost_center_name].join(' ').toLowerCase(); if(n.group && text.includes(q)) return n; const children=filterInfraTree(n.children||[],q); return text.includes(q)||children.length?{...n,children}:null}).filter(Boolean)}
+function infraNodeMatches(n, q){return [n.name, n.type, n.cost_center_number, n.cost_center_name].join(' ').toLowerCase().includes(q)}
+function filterInfraTree(nodes, q){return (nodes||[]).map(n=>{const own=infraNodeMatches(n, q); if(n.group && own) return n; const children=filterInfraTree(n.children||[],q); return own||children.length?{...n,children}:null}).filter(Boolean)}
 function filterInfraPicker(input){const root=input.closest('[data-infra-picker]'); if(root) infraPickerRender(root)}
 document.addEventListener('input', event => {
   if(event.target.matches('[data-infra-filter]')) filterInfraPicker(event.target);
 });
-document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-infra-picker]').forEach(loadInfraPicker));
+// Kompakte Picker (data-infra-lazy) laden erst beim Öffnen
+document.addEventListener('DOMContentLoaded',()=>document.querySelectorAll('[data-infra-picker]:not([data-infra-lazy])').forEach(loadInfraPicker));
 
 let globalStatusTimer = null;
 let selectedListItem = null;
