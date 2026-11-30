@@ -16,9 +16,13 @@ im Kapitel „Versionen & Updates“ an.
 
 - **KI-Zugang (MCP).** KI-Werkzeuge wie Claude Desktop oder Claude Code fragen das PDH über das Model Context Protocol ab: suchen, Vorgänge und Anlagen lesen, Bestände, Kennzahlen, Messwerte und fällige Wartungen. Den persönlichen Zugangsschlüssel legt man unter Verwaltung → KI-Zugang (MCP) an; die Seite zeigt die fertige Einrichtungszeile für Claude Code und Claude Desktop (Migration 237).
 
+### Behoben
+
+- Die Suche des Copilot über alle Vorgangsarten scheiterte an den Symptomen der Störungen und lieferte keinen Treffer; sie durchsucht die Symptome jetzt mit.
+
 ### Sicherheit
 
-- Neue Rechte „KI-Zugang (MCP): eigene Zugangsschlüssel anlegen und nutzen“ und „… alle Zugangsschlüssel sehen und zurückziehen“ (Bereichsadministrator), beide zunächst nur für Rollen mit systemweiter Rollenverwaltung. Das KI-Werkzeug sieht nur, was die Person sehen darf, und kann nichts ändern; der Schlüssel wird nur als Prüfsumme (SHA-256) gespeichert, gilt höchstens 365 Tage, sofort nicht mehr nach Zurückziehen oder Sperren des Benutzers, und nie über das Anmelde-Cookie. Höchstens 60 Abfragen je Minute und Schlüssel, jede Abfrage im Server-Protokoll.
+- Neue Rechte „KI-Zugang (MCP): eigene Zugangsschlüssel anlegen und nutzen“ und „… alle Zugangsschlüssel sehen und zurückziehen“ (Bereichsadministrator), beide zunächst nur für Rollen mit systemweiter Rollenverwaltung. Das KI-Werkzeug sieht nur, was die Person sehen darf, und kann nichts ändern; der Schlüssel wird nur als Prüfsumme (SHA-256) gespeichert, gilt höchstens 365 Tage, sofort nicht mehr nach Zurückziehen oder Sperren des Benutzers, und nie über das Anmelde-Cookie. Höchstens 60 Abfragen je Minute und Schlüssel, jede Abfrage im Server-Protokoll. Über unverschlüsseltes http nur aus dem Firmennetz, nie aus einem Browser (Webseiten); alle Schlüssel sehen und zurückziehen nur mit dem Recht in allen Abteilungen.
 
 ## [0.82.90] – 2026-11-30
 

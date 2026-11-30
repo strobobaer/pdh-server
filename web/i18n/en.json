@@ -1371,5 +1371,6 @@
  "abgelaufen": "expired",
  "zuletzt genutzt": "last used",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Revoke access key? Programs using it lose access immediately.",
- "Zurückziehen": "Revoke"
+ "Zurückziehen": "Revoke",
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "This address is unencrypted (http) and only works within the company network. From outside, use only the PDH https address."
 }

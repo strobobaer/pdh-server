@@ -28,6 +28,7 @@ func mcpTestHandler(t *testing.T, e *atEnv) *Handler {
 func mcpCall(h *Handler, key, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "127.0.0.1:5000"
 	if key != "" {
 		req.Header.Set("Authorization", "Bearer "+key)
 	}
@@ -39,6 +40,7 @@ func mcpCall(h *Handler, key, body string) *httptest.ResponseRecorder {
 func TestMCPEndToEndIntegration(t *testing.T) {
 	e := newATEnv(t)
 	h := mcpTestHandler(t, e)
+	h2 := mcpTestHandler(t, e) // vor dem Ordnerwechsel (Vorlagen)
 	admin := e.user("mcp-admin", "admin", false)
 	viewer := e.user("mcp-viewer", "viewer", false)
 	e.warm()
@@ -50,6 +52,7 @@ func TestMCPEndToEndIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Anlegen über die Seite: Schlüssel steht einmal in der Antwort, gespeichert nur der Hash.
+	t.Chdir("../..") // render liest web/templates/… relativ zum Arbeitsordner
 	form := url.Values{"name": {"Test Claude"}, "days": {"30"}}
 	req := httptest.NewRequest("POST", "/mcp-zugang", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -58,7 +61,7 @@ func TestMCPEndToEndIntegration(t *testing.T) {
 	h.MCPTokenCreateWeb(rec, req)
 	key := regexp.MustCompile(`pdhmcp_[A-Za-z0-9_-]{40,}`).FindString(rec.Body.String())
 	if rec.Code != http.StatusOK || key == "" {
-		t.Fatalf("Anlegen: %d, kein Schlüssel in der Seite", rec.Code)
+		t.Fatalf("Anlegen: %d, kein Schlüssel in der Seite: %.300s", rec.Code, rec.Body.String())
 	}
 	var stored int
 	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM mcp_tokens WHERE user_id = $1::uuid AND token_hash = $2 AND expires_at < now() + interval '31 days'`, admin, mcpHash(key)).Scan(&stored))
@@ -122,7 +125,6 @@ func TestMCPEndToEndIntegration(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM mcp_tokens WHERE token_hash = $1`, mcpHash(key)).Scan(&id))
 	// Fremder Schlüssel: ohne mcp.admin nicht zurückziehbar.
 	vu, _ := h.userByID(e.ctx, viewer)
-	h2 := mcpTestHandler(t, e)
 	h2.hasPermHook = func(r *http.Request, p string) bool { return p == permMCPUse }
 	req = httptest.NewRequest("POST", "/mcp-zugang/"+id+"/revoke", nil)
 	req = req.WithContext(context.WithValue(req.Context(), "user", vu))

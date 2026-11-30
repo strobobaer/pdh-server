@@ -1371,5 +1371,6 @@
  "abgelaufen": "истечен",
  "zuletzt genutzt": "последно користен",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Да се повлече клучот за пристап? Програмите што го користат веднаш го губат пристапот.",
- "Zurückziehen": "Повлечи"
+ "Zurückziehen": "Повлечи",
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Оваа адреса е нешифрирана (http) и работи само во мрежата на фирмата. Однадвор само преку https-адресата на PDH."
 }

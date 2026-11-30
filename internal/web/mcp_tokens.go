@@ -102,6 +102,7 @@ type MCPAccessData struct {
 	NewToken string // nur direkt nach dem Anlegen
 	NewName  string
 	Endpoint string // https://…/mcp
+	Plain    bool   // Seite über http – Hinweis: nur im Firmennetz
 	Msg      string
 	ReadErr  bool
 }
@@ -147,9 +148,24 @@ func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken,
 	return out, rows.Err()
 }
 
+// mcpAdminAll: Alle Schlüssel sehen und zurückziehen nur mit mcp.admin überall – ein Recht
+// nur in einer Abteilung reicht nicht (Schlüssel gehören Personen, nicht Abteilungen).
+func (h *Handler) mcpAdminAll(r *http.Request) bool {
+	if h.hasPermHook != nil {
+		return h.hasPermHook(r, permMCPAdmin)
+	}
+	if h.rbac == nil {
+		return false
+	}
+	u := getUser(r)
+	all, _ := h.rbac.Scope(u.ID, string(u.Role), permMCPAdmin)
+	return all
+}
+
 func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 	d := MCPAccessData{BaseData: h.baseData(r, "mcp", "KI-Zugang (MCP)", "KI-Zugang (MCP)"),
-		IsAdmin: h.hasPerm(r, permMCPAdmin), Endpoint: mcpEndpoint(r)}
+		IsAdmin: h.mcpAdminAll(r), Endpoint: mcpEndpoint(r)}
+	d.Plain = strings.HasPrefix(d.Endpoint, "http://")
 	var err error
 	if d.Tokens, err = h.listMCPTokens(r.Context(), getUser(r).ID); err != nil {
 		d.ReadErr = true
@@ -164,7 +180,7 @@ func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 
 // MCPAccessPage: GET /mcp-zugang.
 func (h *Handler) MCPAccessPage(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permMCPUse) && !h.hasPerm(r, permMCPAdmin) {
+	if !h.hasPerm(r, permMCPUse) && !h.mcpAdminAll(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -176,7 +192,7 @@ func (h *Handler) MCPAccessPage(w http.ResponseWriter, r *http.Request) {
 // MCPTokenCreateWeb: POST /mcp-zugang – neuen eigenen Schlüssel anlegen. Die Seite wird
 // direkt gezeigt (nicht weitergeleitet), damit der Schlüssel nie in einer Adresse steht.
 func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permMCPUse) {
+	if !h.hasPerm(r, permMCPUse) || foreignSite(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -210,17 +226,15 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 		fail(mcpMsgs["error"])
 		return
 	}
-	// Höchstzahl und Anlegen in einer Anweisung: gleichzeitiges Anlegen überschreitet sie nicht.
-	tag, err := h.db.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, expires_at)
-		SELECT $1::uuid, $2, $3, $4, now() + make_interval(days => $5)
-		WHERE (SELECT count(*) FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()) < $6`,
-		u.ID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], days, mcpMaxActive)
+	// Zählen und Anlegen unter der Sperre der Person: gleichzeitiges Anlegen überschreitet
+	// die Höchstzahl nicht.
+	added, err := h.mcpInsertToken(ctx, u.ID, name, secret, days)
 	if err != nil {
 		componentLog("mcp").Error().Err(err).Msg("zugangsschlüssel anlegen")
 		fail(mcpMsgs["error"])
 		return
 	}
-	if tag.RowsAffected() == 0 {
+	if !added {
 		fail("Höchstens " + strconv.Itoa(mcpMaxActive) + " gültige Zugangsschlüssel – bitte erst einen zurückziehen.")
 		return
 	}
@@ -231,11 +245,36 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "mcp_access", d)
 }
 
-// MCPTokenRevokeWeb: POST /mcp-zugang/{id}/revoke – eigenen Schlüssel oder (mcp.admin)
-// jeden Schlüssel zurückziehen.
+func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret string, days int) (bool, error) {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx)
+	var one int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM users WHERE id = $1::uuid FOR UPDATE`, userID).Scan(&one); err != nil {
+		return false, err
+	}
+	var n int
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()`, userID).Scan(&n); err != nil {
+		return false, err
+	}
+	if n >= mcpMaxActive {
+		return false, nil
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, expires_at)
+		VALUES ($1::uuid, $2, $3, $4, now() + make_interval(days => $5))`,
+		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], days); err != nil {
+		return false, err
+	}
+	return true, tx.Commit(ctx)
+}
+
+// MCPTokenRevokeWeb: POST /mcp-zugang/{id}/revoke – eigenen Schlüssel oder (mcp.admin
+// überall) jeden Schlüssel zurückziehen.
 func (h *Handler) MCPTokenRevokeWeb(w http.ResponseWriter, r *http.Request) {
-	isAdmin := h.hasPerm(r, permMCPAdmin)
-	if !h.hasPerm(r, permMCPUse) && !isAdmin {
+	isAdmin := h.mcpAdminAll(r)
+	if (!h.hasPerm(r, permMCPUse) && !isAdmin) || foreignSite(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

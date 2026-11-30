@@ -1371,5 +1371,6 @@
  "abgelaufen": "süresi doldu",
  "zuletzt genutzt": "son kullanım",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Erişim anahtarı geri çekilsin mi? Onu kullanan programlar erişimi hemen kaybeder.",
- "Zurückziehen": "Geri çek"
+ "Zurückziehen": "Geri çek",
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Bu adres şifrelenmemiştir (http) ve yalnızca şirket ağında çalışır. Dışarıdan yalnızca PDH'nin https adresini kullanın."
 }

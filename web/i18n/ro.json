@@ -1371,5 +1371,6 @@
  "abgelaufen": "expirată",
  "zuletzt genutzt": "folosită ultima dată",
  "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang.": "Revoci cheia de acces? Programele care o folosesc pierd imediat accesul.",
- "Zurückziehen": "Revocare"
+ "Zurückziehen": "Revocare",
+ "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH.": "Această adresă este necriptată (http) și funcționează doar în rețeaua firmei. Din exterior, folosește doar adresa https a PDH."
 }

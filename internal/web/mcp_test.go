@@ -47,7 +47,7 @@ func TestMCPOrigin(t *testing.T) {
 	for _, c := range []struct {
 		origin string
 		ok     bool
-	}{{"", true}, {"https://pdh.example", true}, {"https://evil.example", false}, {"null", false}} {
+	}{{"", true}, {"https://pdh.example", false}, {"https://evil.example", false}, {"null", false}} {
 		r := httptest.NewRequest("POST", "https://pdh.example/mcp", nil)
 		r.Host = "pdh.example"
 		if c.origin != "" {
@@ -58,6 +58,58 @@ func TestMCPOrigin(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPSecure(t *testing.T) {
+	for _, c := range []struct {
+		remote, xfp, xff string
+		tls, ok          bool
+	}{{"203.0.113.5:4000", "", "", false, false}, {"203.0.113.5:4000", "", "", true, true}, {"10.1.2.3:4000", "", "", false, true},
+		{"127.0.0.1:4000", "https", "", false, true}, {"127.0.0.1:4000", "", "203.0.113.9", false, false},
+		{"127.0.0.1:4000", "", "192.168.1.20, 10.0.0.1", false, true}, {"[::1]:4000", "", "", false, true}} {
+		r := httptest.NewRequest("POST", "/mcp", nil)
+		r.RemoteAddr = c.remote
+		if c.xfp != "" {
+			r.Header.Set("X-Forwarded-Proto", c.xfp)
+		}
+		if c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		if c.tls {
+			r = httptest.NewRequest("POST", "https://pdh.example/mcp", nil)
+			r.RemoteAddr = c.remote
+		}
+		if mcpSecure(r) != c.ok {
+			t.Errorf("%+v", c)
+		}
+	}
+}
+
+func TestMCPBatchAndVersionHeader(t *testing.T) {
+	h := &Handler{}
+	tok := mcpToken{ID: "t-batch"}
+	r := httptest.NewRequest("POST", "/mcp", nil)
+	if resp := h.mcpHandleOne(r, tok, json.RawMessage(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)); resp != nil {
+		t.Error("Mitteilung bekommt Antwort")
+	}
+	if resp := h.mcpHandleOne(r, tok, json.RawMessage(`{"jsonrpc":"2.0","id":7,"method":"ping"}`)); resp == nil || string(resp.ID) != "7" || resp.Error != nil {
+		t.Errorf("ping: %+v", resp)
+	}
+	r.Header.Set("MCP-Protocol-Version", "2024-11-05")
+	if mcpVersionHeaderOK(r) {
+		t.Error("alte Version angenommen")
+	}
+	r.Header.Set("MCP-Protocol-Version", "2025-06-18")
+	if !mcpVersionHeaderOK(r) {
+		t.Error("aktuelle Version abgelehnt")
+	}
+	if mcpErrText(errorString("ERROR: relation x (SQLSTATE 42P01)")) != "Abfrage fehlgeschlagen" || mcpErrText(errorString("unbekannte Art")) != "unbekannte Art" {
+		t.Error("Fehlertext")
+	}
+}
+
+type errorString string
+
+func (e errorString) Error() string { return string(e) }
 
 func TestMCPLimiter(t *testing.T) {
 	l := &mcpLimiter{win: map[string]*mcpWindow{}}
@@ -85,6 +137,7 @@ func TestMCPServeRefuses(t *testing.T) {
 	// Ohne Schlüssel – auch ein Sitzungs-Cookie zählt nicht.
 	req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	req.AddCookie(&http.Cookie{Name: "pdh_token", Value: "x"})
+	req.RemoteAddr = "127.0.0.1:5000"
 	rec = httptest.NewRecorder()
 	h.MCPServe(rec, req)
 	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Header().Get("WWW-Authenticate"), "Bearer") {
@@ -167,11 +220,17 @@ func TestMCPBeforeSessionCheck(t *testing.T) {
 	reached := false
 	rec := httptest.NewRecorder()
 	h.authMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true })).
-		ServeHTTP(rec, httptest.NewRequest("POST", "/mcp", strings.NewReader(`{}`)))
+		ServeHTTP(rec, mcpLocalReq())
 	if reached || rec.Code != http.StatusUnauthorized {
 		t.Errorf("/mcp: %d, weitergereicht=%v", rec.Code, reached)
 	}
 	if !mirrorAllowedWrite("/mcp") {
 		t.Error("am Spiegel muss /mcp lesen dürfen")
 	}
+}
+
+func mcpLocalReq() *http.Request {
+	r := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{}`))
+	r.RemoteAddr = "127.0.0.1:5000"
+	return r
 }

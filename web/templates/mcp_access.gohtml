@@ -41,6 +41,7 @@
       <li>{{t "Fragen stellen, z. B. „Welche Störungen sind an Presse 3 offen?“"}}</li>
     </ol>
     <p class="mcp-note">{{t "Adresse des Endpunkts"}}: <code>{{.Endpoint}}</code> · {{t "höchstens 60 Abfragen je Minute"}}</p>
+    {{if .Plain}}<p class="mcp-note"><i class="ti ti-alert-triangle"></i> {{t "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH."}}</p>{{end}}
   </section>
 
   <form method="post" action="/mcp-zugang" class="card">

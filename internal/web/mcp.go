@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	pdh "pdh"
 )
@@ -28,10 +30,12 @@ const (
 	mcpMaxBody   = 1 << 20 // 1 MB je Anfrage
 	mcpPerMinute = 60      // Werkzeugaufrufe je Schlüssel und Minute
 	mcpToolLimit = 30 * time.Second
+	mcpMaxBatch  = 20 // Anfragen je Sammelanfrage (2025-03-26)
 )
 
-// Unterstützte Protokollversionen, neueste zuerst.
-var mcpProtocolVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
+// Unterstützte Protokollversionen (Streamable HTTP), neueste zuerst. 2024-11-05 nutzte
+// noch HTTP mit Ereignisstrom und wird nicht angeboten.
+var mcpProtocolVersions = []string{"2025-06-18", "2025-03-26"}
 
 const mcpInstructions = "PDH – Pulse Data Hub: Instandhaltung, Störungen, Tickets, Aufgaben, Wartung, Projekte, Anlagen und Ersatzteile eines Betriebs. " +
 	"Alle Werkzeuge lesen nur und zeigen nur, was die angemeldete Person im PDH sehen darf. " +
@@ -96,18 +100,50 @@ func mcpPickVersion(want string) string {
 	return mcpProtocolVersions[0]
 }
 
-// mcpOriginOK: Browser schicken Origin mit – nur die eigene Adresse ist erlaubt (Schutz
-// gegen fremde Webseiten und DNS-Rebinding). Clients ohne Browser schicken keinen.
+// mcpOriginOK: Der KI-Zugang ist für Programme (Claude Desktop, Claude Code …), nicht für
+// Webseiten. Browser schicken Origin mit – solche Anfragen lehnt das PDH immer ab (Schutz
+// gegen fremde Webseiten und DNS-Rebinding, bei dem Origin und Host gleich aussehen).
 func mcpOriginOK(r *http.Request) bool {
-	o := strings.TrimSpace(r.Header.Get("Origin"))
-	if o == "" {
+	return strings.TrimSpace(r.Header.Get("Origin")) == ""
+}
+
+// mcpSecure: Der Schlüssel geht nur verschlüsselt (https am Server oder am Proxy davor)
+// oder im eigenen Netz (Loopback, private Adressen) über die Leitung – nie im Klartext
+// durchs Internet. Hinter einem Proxy zählt die Adresse, die er weiterreicht.
+func mcpSecure(r *http.Request) bool {
+	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
 		return true
 	}
-	u, err := url.Parse(o)
-	if err != nil || u.Host == "" {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
 		return false
 	}
-	return strings.EqualFold(u.Host, r.Host)
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" && (ip.IsLoopback() || ip.IsPrivate()) {
+		first := strings.TrimSpace(strings.Split(xff, ",")[0])
+		if ip = net.ParseIP(first); ip == nil {
+			return false
+		}
+	}
+	return ip.IsLoopback() || ip.IsPrivate()
+}
+
+// mcpVersionHeaderOK: Ab 2025-06-18 schickt der Client MCP-Protocol-Version mit; eine
+// unbekannte Version wird mit 400 abgelehnt. Ohne Kopfzeile gilt sie als passend.
+func mcpVersionHeaderOK(r *http.Request) bool {
+	v := strings.TrimSpace(r.Header.Get("MCP-Protocol-Version"))
+	if v == "" {
+		return true
+	}
+	for _, s := range mcpProtocolVersions {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }
 
 // ── Begrenzung je Schlüssel ─────────────────────────────────
@@ -160,7 +196,15 @@ func (h *Handler) MCPServe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !mcpOriginOK(r) {
-		http.Error(w, "Fremde Herkunft", http.StatusForbidden)
+		http.Error(w, "Der KI-Zugang ist nur für Programme, nicht für Webseiten", http.StatusForbidden)
+		return
+	}
+	if !mcpSecure(r) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Von außerhalb des Firmennetzes nur über https."})
+		return
+	}
+	if !mcpVersionHeaderOK(r) {
+		http.Error(w, "Nicht unterstützte MCP-Protocol-Version", http.StatusBadRequest)
 		return
 	}
 	tok, user, ok := h.mcpAuth(r)
@@ -180,35 +224,62 @@ func (h *Handler) MCPServe(w http.ResponseWriter, r *http.Request) {
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, mcpMaxBody+1))
 	if err != nil || len(body) > mcpMaxBody {
-		mcpWrite(w, nil, nil, &mcpError{Code: -32600, Message: "Anfrage zu groß oder nicht lesbar"})
+		mcpSend(w, mcpResp(nil, nil, &mcpError{Code: -32600, Message: "Anfrage zu groß oder nicht lesbar"}))
 		return
 	}
+	// Sammelanfrage (2025-03-26): jede Anfrage einzeln, Antworten als Liste.
 	if strings.HasPrefix(strings.TrimSpace(string(body)), "[") {
-		mcpWrite(w, nil, nil, &mcpError{Code: -32600, Message: "Sammelanfragen werden nicht unterstützt"})
+		var items []json.RawMessage
+		if err := json.Unmarshal(body, &items); err != nil {
+			mcpSend(w, mcpResp(nil, nil, &mcpError{Code: -32700, Message: "Kein gültiges JSON"}))
+			return
+		}
+		if len(items) == 0 || len(items) > mcpMaxBatch {
+			mcpSend(w, mcpResp(nil, nil, &mcpError{Code: -32600, Message: "Sammelanfrage leer oder zu groß"}))
+			return
+		}
+		var out []mcpResponse
+		for _, it := range items {
+			if resp := h.mcpHandleOne(r, tok, it); resp != nil {
+				out = append(out, *resp)
+			}
+		}
+		if len(out) == 0 { // nur Mitteilungen
+			w.WriteHeader(http.StatusAccepted)
+			return
+		}
+		mcpSend(w, out)
 		return
 	}
-	var req mcpRequest
-	if err := json.Unmarshal(body, &req); err != nil {
-		mcpWrite(w, nil, nil, &mcpError{Code: -32700, Message: "Kein gültiges JSON"})
-		return
-	}
-	if req.JSONRPC != "2.0" || req.Method == "" {
-		mcpWrite(w, req.ID, nil, &mcpError{Code: -32600, Message: "Keine gültige JSON-RPC-2.0-Anfrage"})
-		return
-	}
-	if len(req.ID) == 0 || string(req.ID) == "null" { // Mitteilung: keine Antwort
+	resp := h.mcpHandleOne(r, tok, body)
+	if resp == nil { // Mitteilung: keine Antwort
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}
-	result, rerr := h.mcpDispatch(r, tok, req)
-	mcpWrite(w, req.ID, result, rerr)
+	mcpSend(w, resp)
 }
 
-func mcpWrite(w http.ResponseWriter, id json.RawMessage, result any, e *mcpError) {
+// mcpHandleOne: eine JSON-RPC-Nachricht; nil bei einer Mitteilung (ohne id).
+func (h *Handler) mcpHandleOne(r *http.Request, tok mcpToken, raw json.RawMessage) *mcpResponse {
+	var req mcpRequest
+	if err := json.Unmarshal(raw, &req); err != nil {
+		return mcpResp(nil, nil, &mcpError{Code: -32700, Message: "Kein gültiges JSON"})
+	}
+	if req.JSONRPC != "2.0" || req.Method == "" {
+		return mcpResp(req.ID, nil, &mcpError{Code: -32600, Message: "Keine gültige JSON-RPC-2.0-Anfrage"})
+	}
+	if len(req.ID) == 0 || string(req.ID) == "null" {
+		return nil
+	}
+	result, rerr := h.mcpDispatch(r, tok, req)
+	return mcpResp(req.ID, result, rerr)
+}
+
+func mcpResp(id json.RawMessage, result any, e *mcpError) *mcpResponse {
 	if len(id) == 0 {
 		id = json.RawMessage("null")
 	}
-	resp := mcpResponse{JSONRPC: "2.0", ID: id}
+	resp := &mcpResponse{JSONRPC: "2.0", ID: id}
 	if e != nil {
 		resp.Error = e
 	} else {
@@ -217,9 +288,23 @@ func mcpWrite(w http.ResponseWriter, id json.RawMessage, result any, e *mcpError
 		}
 		resp.Result = result
 	}
+	return resp
+}
+
+func mcpSend(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(resp)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// mcpErrText: Fehlertext für das KI-Werkzeug ohne Einzelheiten der Datenbank.
+func mcpErrText(err error) string {
+	var pg *pgconn.PgError
+	msg := err.Error()
+	if errors.As(err, &pg) || strings.Contains(msg, "SQLSTATE") || len(msg) > 300 {
+		return "Abfrage fehlgeschlagen"
+	}
+	return msg
 }
 
 func (h *Handler) mcpDispatch(r *http.Request, tok mcpToken, req mcpRequest) (any, *mcpError) {
@@ -261,11 +346,11 @@ func (h *Handler) mcpDispatch(r *http.Request, tok mcpToken, req mcpRequest) (an
 		out, err := h.mcpRunTool(r, p.Name, args)
 		ev := componentLog("mcp").Info()
 		if err != nil {
-			ev = componentLog("mcp").Warn().Str("fehler", err.Error())
+			ev = componentLog("mcp").Warn().Err(err) // nur im Server-Protokoll, das KI-Werkzeug bekommt mcpErrText
 		}
 		ev.Str("user", tok.UserID).Str("schluessel", tok.Prefix).Str("werkzeug", p.Name).Dur("dauer", time.Since(start)).Msg("mcp werkzeug")
 		if err != nil {
-			return mcpToolResult("Fehler: "+err.Error(), true), nil
+			return mcpToolResult("Fehler: "+mcpErrText(err), true), nil
 		}
 		return mcpToolResult(out, false), nil
 	}
