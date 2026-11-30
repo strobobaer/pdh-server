@@ -96,6 +96,9 @@
     'save-edit': function () { if (window.pdhEdit) window.pdhEdit.save().then(function (ok) { if (ok) location.reload(); }); },
     'cancel-edit': function () { if (window.pdhEdit) { window.pdhEdit.cancel(); location.reload(); } },
     'noop': function () {}, // Platzhalter (z. B. „Noch nichts geöffnet“)
+    // Dienst im Mittelrahmen (services.go): Rahmen neu laden bzw. die Adresse in neuem Fenster
+    'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
+    'service-open': function () { var f = document.getElementById('svc-frame'); var u = f ? f.dataset.url : ''; if (u) window.open(u, '_blank', 'noopener'); },
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)

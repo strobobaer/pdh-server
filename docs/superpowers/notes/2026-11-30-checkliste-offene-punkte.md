@@ -56,7 +56,7 @@ ausgewählt werden können.**
   `docs/superpowers/notes/2026-11-24-stammdaten-bestandsaufnahme.md`).
 
 ### A6 Dienste im Mittelrahmen (Teil 5)
-- [ ] Bereich „Dienste“ mit Einträgen (Name, Adresse, Symbol, wer sieht), Rechte `services.view`
+- [~] (0.82.90 gebaut; offen: `frame-src` erst mit einer Content-Security-Policy, Punkt 13) Bereich „Dienste“ mit Einträgen (Name, Adresse, Symbol, wer sieht), Rechte `services.view`
   und `services.admin`, `frame-src` aus den Diensten, Grafana über `/grafana`, Nextcloud mit
   „In neuem Fenster öffnen“ als Rückfall.
 

@@ -1,0 +1,53 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Dienste verwalten (services.go, 0.82.90). Vorlage Einstellungen. */}}
+<style>
+.sva{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.sva h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sva-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.sva-row:last-child{border-bottom:0}
+.sva-name{flex:1 1 240px;min-width:0;display:flex;flex-direction:column}
+.sva-name span{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.sva-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
+.sva-roles{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm)}
+.sva-note{font-size:var(--fs-sm);color:var(--muted)}
+.sva-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+</style>
+<div class="sva">
+  <h1><i class="ti ti-apps"></i> {{t "Dienste verwalten"}}</h1>
+  <p class="sva-note">{{t "Dienste wie Grafana, Nextcloud oder das Intranet erscheinen im Bereich Dienste im mittleren Feld des PDH. Das PDH öffnet die Adresse nur im Browser. Verweigert ein Dienst das Einbetten, öffnet er sich in einem neuen Fenster."}}</p>
+  {{if .Msg}}<div class="sva-msg" role="status">{{.Msg}}</div>{{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-list"></i> {{t "Eingetragene Dienste"}}</span></div>
+    {{range .Services}}
+    <div class="sva-row">
+      <i class="ti {{.Icon}}" aria-hidden="true"></i>
+      <div class="sva-name"><b>{{.Name}}</b><span>{{.URL}}{{if not .Embed}} · {{t "nur in neuem Fenster"}}{{end}}{{if .Roles}} · {{t "Rollen:"}} {{range $i, $r := .Roles}}{{if $i}}, {{end}}{{$r}}{{end}}{{end}}</span></div>
+      <a class="btn btn-small" href="/admin/dienste?edit={{.ID}}"><i class="ti ti-edit"></i> {{t "Bearbeiten"}}</a>
+      <form method="post" action="/admin/dienste/{{.ID}}/delete" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Dienst endgültig löschen?"}}"><button type="submit" class="btn btn-small"><i class="ti ti-trash"></i> {{t "Löschen"}}</button></form>
+    </div>
+    {{else}}<p class="sva-note">{{t "Noch kein Dienst eingetragen."}}</p>{{end}}
+  </section>
+
+  {{$e := .Edit}}
+  <form method="post" action="/admin/dienste" class="card">
+    <div class="card-title"><span><i class="ti {{if $e}}ti-edit{{else}}ti-plus{{end}}"></i> {{if $e}}{{t "Dienst bearbeiten"}}{{else}}{{t "Dienst hinzufügen"}}{{end}}</span></div>
+    {{if $e}}<input type="hidden" name="id" value="{{$e.ID}}">{{end}}
+    <div class="sva-grid">
+      <div class="form-group"><label class="form-label" for="sva-name">{{t "Name"}}</label><input id="sva-name" class="form-input" name="name" maxlength="80" required value="{{if $e}}{{$e.Name}}{{end}}" placeholder="Grafana"></div>
+      <div class="form-group"><label class="form-label" for="sva-url">{{t "Adresse"}}</label><input id="sva-url" class="form-input" name="url" maxlength="2000" required value="{{if $e}}{{$e.URL}}{{end}}" placeholder="https://… oder /grafana"></div>
+      <div class="form-group"><label class="form-label" for="sva-icon">{{t "Symbol"}}</label><input id="sva-icon" class="form-input" name="icon" maxlength="60" value="{{if $e}}{{$e.Icon}}{{else}}ti-apps{{end}}" placeholder="ti-chart-line"></div>
+      <div class="form-group"><label class="form-label" for="sva-sort">{{t "Reihenfolge"}}</label><input id="sva-sort" class="form-input" type="number" name="sort" value="{{if $e}}{{$e.Sort}}{{else}}0{{end}}"></div>
+    </div>
+    <label style="display:flex;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0"><input type="checkbox" name="embed" value="1"{{if or (not $e) $e.Embed}} checked{{end}}> {{t "Im mittleren Feld einbetten (sonst nur in neuem Fenster)"}}</label>
+    {{if .Roles}}<input type="hidden" name="roles_shown" value="1">
+    <div class="form-group"><span class="form-label">{{t "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)"}}</span>
+      <div class="sva-roles">{{range .Roles}}<input type="hidden" name="roles_offered" value="{{.Key}}"><label><input type="checkbox" name="roles" value="{{.Key}}"{{if $.RoleOn .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></div>{{end}}
+    <div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3)">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+      {{if $e}}<a class="btn" href="/admin/dienste">{{t "Abbrechen"}}</a>{{end}}
+    </div>
+  </form>
+</div>
+{{end}}

@@ -31,8 +31,8 @@ var navAreaDefs = []struct {
 	{"planung", "Planung", "ti-calendar", []string{"time", "shifts", "calendar", "attendance"}},
 	{"wissen", "Wissen", "ti-books", []string{"ms", "ms-handbook", "ms-process", "ms-instruction", "ms-form", "m365", "trainings"}},
 	{"daten", "Daten", "ti-chart-bar", []string{"statistics", "import", "export", "sync", "datanet"}},
-	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog"}},
-	{"dienste", "Dienste", "ti-apps", []string{"nextcloud"}},
+	{"verwaltung", "Verwaltung", "ti-settings", []string{"users", "orgunits", "orgchart", "roles", "core", "serverconfig", "network", "backup", "cleanup", "printers", "appdevices", "kiosk", "leitstaende", "terminal-slides", "costcenters", "categories", "icons", "ui-catalog", "services-admin"}},
+	{"dienste", "Dienste", "ti-apps", []string{"services", "nextcloud"}},
 }
 
 // navOutsideAreas: Einträge außerhalb der Bereiche – „Neu anlegen“ (Menüband, Strg+K),

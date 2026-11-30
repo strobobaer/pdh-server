@@ -123,6 +123,9 @@ var navDefs = []navDef{
 	{navItem{"esppdh", "/import/esppdh", "ti-cpu", "ESPPDH", "esppdh", false}, "data", func(b *BaseData) bool { return b.CanESPPDH }},
 
 	{navItem{"help", "/help", "ti-book", "Handbuch", "help", false}, "links", always},
+	// Dienste im Mittelrahmen (services.go): nur mit Recht und eingetragenem Dienst
+	{navItem{"services", "/dienste", "ti-apps", "Dienste", "services", false}, "links", func(b *BaseData) bool { return b.CanServices && b.HasServices }},
+	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	// Adresse aus Server-Einstellungen → Nextcloud (buildNav setzt sie ein); ohne Adresse kein Eintrag
 	{navItem{"nextcloud", "", "ti-cloud", "Nextcloud", "", true}, "links", func(*BaseData) bool { return nextcloudLink() != "" }},
 }
