@@ -143,3 +143,23 @@ Dateien:
 Abnahme: `go build ./...`, `go vet ./internal/web` und
 `go test ./internal/web` grün; die gezielten Tests
 (`TestWorkItems*`, `TestWorkPeek*`, `TestGroupByInfra*`, `TestInfra*`) grün.
+
+## 9. Nachtrag 30.11.2026, Version 0.82.78 – Zeile und Gruppen nach dem Entwurf
+
+Beim Abgleich mit 5.3 und 11.10 fehlten drei Punkte; sie sind jetzt umgesetzt:
+
+1. **Zeile** (5.3, 11.10): oben Anlage **mit Pfad** und Priorität, darunter Titel und
+   Zeit. Der Pfad kommt aus dem Baum (`applyInfraPaths`, `internal/web/work_infra_path.go`),
+   am Handy wird er vorn gekürzt (CSS `direction:rtl` + `unicode-bidi:plaintext`).
+   Zuständig, Status und Termin bleiben eigene Spalten. Eine eigene **Nummer** je
+   Zeile gibt es nicht: Tickets, Störungen, Aufgaben und Wartungen führen in diesem
+   System keine Nummer, nur Rüstzeiten („RZ-0001“, steht im Titel).
+2. **Gruppen aufklappbar** (5.3): je Gruppe ein eigenes `<tbody class="wa-grp-set">`,
+   der Pfeil im Kopf schaltet `wa-closed` (`waToggleGroup`), die Anzahl bleibt stehen.
+3. **Innerhalb einer Anlage nach Priorität** (11.10): `sortByPriority`
+   (`internal/web/work_grouping.go`) – überfällig zuerst, dann Rang der Priorität,
+   bei Gleichstand die bisherige Reihenfolge (Termin).
+
+Darstellung: `web/templates/widgets/work_board.gohtml` (`wa-row`, `wa-items`),
+CSS in `work-style`. Vergleichsbilder der vier Arten neu geschrieben
+(`internal/web/testdata/work_render_*.html`).

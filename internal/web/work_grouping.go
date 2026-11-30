@@ -49,7 +49,7 @@ func groupByInfra(items []workCard, nodes []InfraNodeView) []workGroup {
 		delete(byInfra, n.ID)
 		groups = append(groups, workGroup{
 			Key: n.ID, Label: n.Name, Path: n.Path, Icon: n.TypeIcon,
-			Depth: depths[n.ID], Count: len(cards), Items: cards,
+			Depth: depths[n.ID], Count: len(cards), Items: sortByPriority(cards),
 		})
 	}
 	// Anlagen ausserhalb des Baums (geloescht oder Baum nicht geladen)
@@ -62,13 +62,32 @@ func groupByInfra(items []workCard, nodes []InfraNodeView) []workGroup {
 		cards := byInfra[id]
 		groups = append(groups, workGroup{
 			Key: id, Label: cards[0].InfraName, Path: cards[0].InfraName,
-			Icon: "ti-building-factory-2", Count: len(cards), Items: cards,
+			Icon: "ti-building-factory-2", Count: len(cards), Items: sortByPriority(cards),
 		})
 	}
 	if len(without) > 0 {
-		groups = append(groups, workGroup{Label: "Ohne Anlage", Path: "Ohne Anlage", Icon: "ti-building-off", Count: len(without), Items: without})
+		groups = append(groups, workGroup{Label: "Ohne Anlage", Path: "Ohne Anlage", Icon: "ti-building-off", Count: len(without), Items: sortByPriority(without)})
 	}
 	return groups
+}
+
+// sortByPriority: innerhalb einer Anlage das Wichtigste zuerst
+// (Entwurf 11.10: „innerhalb einer Anlage nach Priorität sortiert“).
+// Ueberfaelliges bleibt vorn, danach Rang der Prioritaet, dann der Termin –
+// die Reihenfolge der Abfrage bleibt bei Gleichstand erhalten.
+func sortByPriority(cards []workCard) []workCard {
+	if len(cards) < 2 {
+		return cards
+	}
+	out := make([]workCard, len(cards))
+	copy(out, cards)
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Overdue != out[j].Overdue {
+			return out[i].Overdue
+		}
+		return prioRank(out[i].Priority) < prioRank(out[j].Priority)
+	})
+	return out
 }
 
 // infraDepths: Anzahl der Vorfahren je Anlage (Einrueckung der Gruppen).

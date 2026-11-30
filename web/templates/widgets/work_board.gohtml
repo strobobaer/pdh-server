@@ -112,8 +112,10 @@
 <tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}"
     data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not $k.NoCompletion}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>
   <td><div class="wa-main">
-    <div class="wa-title">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}"></span>{{end}}<a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}" hx-get="/work/{{$k.Key}}/{{$c.ID}}/peek" hx-target="#wa-peek" hx-swap="innerHTML" hx-push-url="false" title="Vorschau rechts">{{$c.Title}}</a></div>
-    <div class="rec-sub">{{with $c.Origin}}<span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span> {{end}}{{if $c.InfraName}}<span style="color:var(--accent)">{{$c.InfraName}}</span> · {{end}}{{if $c.ProjectName}}<i class="ti ti-timeline"></i> {{$c.ProjectName}} · {{end}}{{$c.CreatedAgo}}</div></div></td>
+    {{/* Entwurf 11.10: ganz oben Anlage (Infrastruktur) und Prioritaet, darunter Titel und Zeit. */}}
+    <div class="rec-sub wa-row-top">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}" title="Prioritaet: {{$c.PriorityLabel}}"></span>{{end}}{{if $c.InfraPath}}<span class="wa-row-infra" title="{{$c.InfraPath}}">{{$c.InfraPath}}</span>{{end}}{{with $c.Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>
+    <div class="wa-title"><a class="wa-title-link" href="{{$k.Detail}}{{$c.ID}}" hx-get="/work/{{$k.Key}}/{{$c.ID}}/peek" hx-target="#wa-peek" hx-swap="innerHTML" hx-push-url="false" title="Vorschau rechts">{{$c.Title}}</a></div>
+    <div class="rec-sub">{{if $c.ProjectName}}<i class="ti ti-timeline"></i> {{$c.ProjectName}} · {{end}}{{$c.CreatedAgo}}</div></div></td>
   <td style="font-size:12px">{{if $c.Who}}{{$c.Who}}{{else}}<span style="color:var(--amber)"><i class="ti ti-inbox"></i> niemand</span>{{end}}</td>
   <td><span class="badge {{$c.StatusClass}}">{{$c.StatusLabel}}</span></td>
   {{if not $k.NoPrio}}<td><span class="badge {{$c.PriorityClass}}">{{$c.PriorityLabel}}</span></td>{{end}}
@@ -124,6 +126,14 @@
 
 {{define "wa-items"}}
 {{$a := .}}{{$k := .Kind}}
+<script>
+// Gruppenkopf klappt die Zeilen seiner Gruppe zu (Entwurf 5.3: aufklappbar).
+function waToggleGroup(btn){
+  var set = btn.closest('tbody.wa-grp-set'); if(!set) return;
+  var closed = set.classList.toggle('wa-closed');
+  btn.setAttribute('aria-expanded', closed ? 'false' : 'true');
+}
+</script>
 <div class="wa-split">
 {{if .InfraTree}}<aside class="wa-tree" aria-label="Anlagen">
   <div class="wa-tree-head"><i class="ti ti-building-factory-2"></i> Anlagen</div>
@@ -146,21 +156,25 @@
 <div class="card" style="padding:0;margin-top:8px">
   <table class="wa-table">
     <thead><tr><th>{{$k.Label}}</th><th>Zuständig</th><th>Status</th>{{if not $k.NoPrio}}<th>{{if eq $k.Key "fault"}}Schweregrad{{else}}Priorität{{end}}</th>{{end}}{{if not $k.NoDue}}<th>Termin</th>{{end}}</tr></thead>
-    <tbody>
     {{if .Groups}}
     {{range .Groups}}
+    {{/* Eine Gruppe je tbody: der Kopf klappt genau ihre Zeilen zu (Entwurf 5.3). */}}
+    <tbody class="wa-grp-set">
     <tr class="wa-grp"><th colspan="{{if and $k.NoPrio $k.NoDue}}3{{else if or $k.NoPrio $k.NoDue}}4{{else}}5{{end}}" style="padding-left:calc(8px + {{.Pad}}px)">
+      <button type="button" class="wa-grp-toggle" aria-expanded="true" title="Gruppe zu- oder aufklappen" onclick="waToggleGroup(this)"><i class="ti ti-chevron-down"></i></button>
       <i class="ti {{if .Icon}}{{.Icon}}{{else}}ti-building-factory-2{{end}}"></i> <b>{{.Path}}</b>
       {{if .URL}}<a class="wa-grp-n" href="{{.URL}}" title="Nur diese Anlage zeigen">{{.Count}} <i class="ti ti-filter"></i></a>{{else}}<span class="wa-grp-n">{{.Count}}</span>{{end}}
     </th></tr>
     {{range .Items}}{{template "wa-row" (dict "C" . "K" $k)}}{{end}}
+    </tbody>
     {{end}}
     {{else}}
+    <tbody>
     {{range .Items}}{{template "wa-row" (dict "C" . "K" $k)}}{{else}}
     <tr><td colspan="{{if and $k.NoPrio $k.NoDue}}3{{else if or $k.NoPrio $k.NoDue}}4{{else}}5{{end}}" style="text-align:center;color:var(--muted);padding:24px">Keine {{$k.Plural}} für diesen Filter.</td></tr>
     {{end}}
-    {{end}}
     </tbody>
+    {{end}}
   </table>
 </div>
 </div>
@@ -378,6 +392,17 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 .wa-peek-actions .btn{width:100%;justify-content:center}
 .wa-title-link{color:inherit;text-decoration:none}
 .wa-title-link:hover{color:var(--accent);text-decoration:underline}
+/* Zeile nach Entwurf 11.10: Anlage (Infrastruktur) und Prioritaet oben,
+   darunter Titel und Zeit; am Handy wird der Pfad vorn gekuerzt. */
+.wa-row-top{display:flex;align-items:center;gap:6px;min-width:0;margin-bottom:1px}
+.wa-row-infra{color:var(--accent);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;unicode-bidi:plaintext;text-align:left}
+.wa-row-top .act-dot{flex:none}
+/* Gruppenkoepfe aufklappbar (Entwurf 5.3): ein tbody je Gruppe */
+.wa-grp-toggle{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 4px 0 0;vertical-align:middle}
+.wa-grp-toggle:hover{color:var(--accent)}
+.wa-grp-toggle i{display:inline-block;transition:transform .12s ease-out}
+.wa-grp-set.wa-closed .wa-grp-toggle i{transform:rotate(-90deg)}
+.wa-grp-set.wa-closed tr:not(.wa-grp){display:none}
 /* Detailseiten: „Durchfuehren“-Karte wie beim Wartungsauftrag */
 .md-do{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-color:rgba(var(--accent-rgb),.45)}
 .md-do-text{flex:1;min-width:220px;display:grid;gap:3px}

@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.78] – 2026-11-30
+
+### Neu
+
+- **Vorgangsliste: jede Zeile beginnt mit der Anlage.** Oben in der Zeile stehen Anlage mit vollem Pfad (z. B. „Halle A › Linie 1 › Presse“) und die Priorität, darunter Titel und darunter die Zeit – so, wie es der Entwurf für die Vorgangslisten vorsieht. Auf schmalen Bildschirmen wird der Pfad vorn gekürzt, damit die Maschine sichtbar bleibt.
+- **Gruppen lassen sich zuklappen.** In der nach Infrastruktur gruppierten Liste klappt ein Klick auf den Pfeil im Gruppenkopf die Zeilen dieser Anlage zu und wieder auf; die Anzahl bleibt am Kopf stehen.
+- **Innerhalb einer Anlage zählt die Priorität.** Wurde nach Infrastruktur gruppiert, stehen Überfälliges und Dringendes je Anlage oben – bisher galt überall nur der Termin.
+
+### Geändert
+
+- Die Zeile der Vorgangsliste ist umgebaut: der Anlagenname stand vorher klein unter dem Titel, jetzt steht er mit Pfad über dem Titel. Der Zuständige, der Status und der Termin bleiben eigene Spalten.
 ## [0.82.77] – 2026-11-29
 
 ### Neu

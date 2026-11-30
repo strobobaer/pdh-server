@@ -146,12 +146,12 @@ func (k workKind) DoURL(id string) string { return strings.ReplaceAll(k.DoPath, 
 func quotedList(vals []string) string { return "'" + strings.Join(vals, "','") + "'" }
 
 type workCard struct {
-	ID, Title, Description, InfraID, InfraName, ProjectID, ProjectName string
-	Due, Status, StatusLabel, StatusClass                              string
-	Priority, PriorityLabel, PriorityClass, PriorityDot, Who           string
-	Overdue, DueNow, Unassigned, New, Mine, Upcoming                   bool // DueNow: faellig bis heute
-	CreatedAgo                                                         string
-	Origin                                                             string // Herkunft (Tickets, Störungen; record_origin.go)
+	ID, Title, Description, InfraID, InfraName, InfraPath, ProjectID, ProjectName string
+	Due, Status, StatusLabel, StatusClass                                         string
+	Priority, PriorityLabel, PriorityClass, PriorityDot, Who                      string
+	Overdue, DueNow, Unassigned, New, Mine, Upcoming                              bool // DueNow: faellig bis heute
+	CreatedAgo                                                                    string
+	Origin                                                                        string // Herkunft (Tickets, Störungen; record_origin.go)
 }
 
 type workChip struct {
@@ -345,6 +345,7 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 			}
 		} else {
 			a.Items = a.filterItems(open)
+			applyInfraPaths(a.Items, tree) // Anlagenpfad fuer die Zeile (5.3)
 			a.InfraTree = infraTreeRows(tree, infraCounts(a.Items), a.Infra)
 			for i := range a.InfraTree { // Adresse je Anlage (Vorlage braucht keine Methoden)
 				a.InfraTree[i].URL = a.infraURL(a.InfraTree[i].ID)
