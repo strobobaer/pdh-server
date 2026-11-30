@@ -2,12 +2,14 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -94,19 +96,29 @@ func (r *Repository) UpdateRoleLevel(ctx context.Context, id string, level int) 
 // Mit der Rolle verschwindet ihre Startseiten-Vorgabe (app_settings, Schlüssel wie
 // internal/web/dashboard_roles.go) – sonst erbte eine später gleich benannte Rolle sie.
 func (r *Repository) DeleteRole(ctx context.Context, id string) error {
-	var n int
-	err := r.db.QueryRow(ctx, `WITH d AS (DELETE FROM roles WHERE id=$1 AND is_builtin=false RETURNING key),
-		s AS (DELETE FROM app_settings WHERE key IN (
-			SELECT 'defaults.dashboard_widgets.role.' || key FROM d
-			UNION ALL SELECT 'defaults.dashboard_role.' || key || '.info' FROM d))
-		SELECT count(*) FROM d`, id).Scan(&n)
+	// Erst die Rolle sperren, dann in eigenen Anweisungen löschen: so sieht das
+	// Löschen der Einstellungen auch Schlüssel, die eine gleichzeitige Speicherung der
+	// Vorgabe (sie sperrt dieselbe Rolle) gerade geschrieben hat.
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if n == 0 {
-		return fmt.Errorf("eingebaute Rollen können nicht gelöscht werden")
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var key string
+	if err := tx.QueryRow(ctx, `SELECT key FROM roles WHERE id=$1 AND is_builtin=false FOR UPDATE`, id).Scan(&key); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("eingebaute Rollen können nicht gelöscht werden")
+		}
+		return err
 	}
-	return nil
+	if _, err := tx.Exec(ctx, `DELETE FROM roles WHERE id=$1`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM app_settings WHERE key IN ($1, $2)`,
+		"defaults.dashboard_widgets.role."+key, "defaults.dashboard_role."+key+".info"); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *Repository) ListPermissions(ctx context.Context) ([]*Permission, error) {
