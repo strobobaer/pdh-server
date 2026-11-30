@@ -1560,11 +1560,28 @@ und 3 drückt bis auf Weiteres der Anwender.
 39. **0.82.93 Board per Ziehen** (Wunsch 30.11.2026; Entscheidungen „1 h bei jedem
     Verschieben“, neues Recht `work.board_move` für Admin und Manager, eigene = zugewiesen/
     verantwortlich/Gruppe, Abfrage: Text und Zeit Pflicht, Material beim Abschließen):
-    Entwurf `docs/superpowers/specs/2026-11-30-board-ziehen-design.md`. Nächstes Paket.
+    Entwurf `docs/superpowers/specs/2026-11-30-board-ziehen-design.md`. Migration 238,
+    Routen `/work/{kind}/{id}/move` und `/work/{kind}/move` (`work_move.go`),
+    `pdh-board.js`, Assistent mit Ziel (`completion.go`), bedingter Abschluss
+    `ResolveFrom`/`ErrAlreadyClosed`, Ersatzteile in einer Transaktion
+    (`inventory.BookInTx`) und fester Reihenfolge. Codex vier Runden. **Auf `main`**
+    (Merge `ba8cdea6`) und dem Testverbund (beide 0.82.93, aktiv `pdh-server` .17, Recht
+    bei admin und manager); abgenommen (Ziehen nach „In Arbeit“, Mehrfachauswahl zweier
+    Karten nach „Wartet“, je 1 h gebucht = 180 min, 20 Ansichten ohne Überlauf und
+    Konsolenfehler; Testdaten entfernt). Nicht im Browser gesehen: Weg ohne Recht über den
+    Assistenten und Ziehen nach „Erledigt“ (nur automatisch getestet), Touch an echtem
+    Gerät. Bekannte Grenzen: Sperre je Prozess, ConsumeReservations in eigener
+    Transaktion, Kopien der Board-Maßnahme in verknüpften Vorgängen bleiben bei einer
+    Rücknahme. Tests auf `main` rot (Integration, nicht aus diesem Paket):
+    `TestTerminalPlanMaintenance*`, `TestTerminalRolePermissions`. Offen: 10.10.0.202.
 40. **MCP hilft bei Import/Export** (Wunsch 30.11.2026): Bestandsaufnahme fertig (Werkzeuge
     der Verbindungsseite, Vorschläge mit „Übernehmen“ im PDH, Schwärzen der Zugangsdaten).
-    Vorschlag: nur lesen und Vorschläge anlegen, kein direktes Schreiben – Frage an den
-    Anwender offen. Danach Entwurf.
+    Entschieden (Anwender 30.11.2026): Zuordnungen direkt anlegen, Fremddatenbank lesen
+    (freies SELECT nur mit Nur-lesen-Login), Abgleich-Vorlage für beide Richtungen mit
+    Vorschlägen, Trockenlauf und Schreibversuch (außer Fremd-Trigger), Scharfschalten durch
+    einen Menschen im PDH; neue Zeilen im Fremdsystem später; keine Tabellen durch die KI,
+    stattdessen Feldsätze vorschlagen (benannt nach dem Fremdsystem) und Feldwerte setzen.
+    Entwurf `docs/superpowers/specs/2026-11-30-mcp-abgleich-design.md` = 0.82.94. Nächstes.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
