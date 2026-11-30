@@ -159,12 +159,14 @@ func (h *Handler) SyncSourceWeb(w http.ResponseWriter, r *http.Request) {
 		fail(err.Error())
 		return
 	}
-	if err := extsync.CheckRowTarget(t, p); err != nil {
+	lookups, err := syncLookupsFromForm(r.Context(), rd, t, r)
+	if err != nil {
 		fail(err.Error())
 		return
 	}
-	lookups, err := syncLookupsFromForm(r.Context(), rd, t, r)
-	if err != nil {
+	// Die Störungsregel darf nur Spalten der Quelle und vorhandene
+	// Nachschlagetabellen nennen (auch nach dem Entfernen einer Tabelle).
+	if err := extsync.CheckRowTarget(t, p, lookups...); err != nil {
 		fail(err.Error())
 		return
 	}
@@ -215,18 +217,25 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 			}
 			p.TargetType = kind
 		}
-		p.RowTargetColumn, p.RowTargetFaultValue = "", ""
-	case "column":
-		col := strings.TrimSpace(r.FormValue("row_target_column"))
-		val := strings.TrimSpace(r.FormValue("row_target_fault_value"))
-		if val == "" {
-			val = "true"
-		}
-		if h.syncLocked(ctx, p.ID) && p.RowTargetColumn != col {
-			fail("Das Ziel je Zeile kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
+		if p.PerRowTarget() && h.syncLocked(ctx, p.ID) {
+			fail("Das Ziel je Zeile kann nicht mehr abgeschaltet werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
 			return
 		}
-		p.RowTargetColumn, p.RowTargetFaultValue = col, val
+		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", extsync.RowRule{}
+	case "column":
+		// Störungsregel (Entwurf 3.2, 0.82.80): Gruppen mit UND, untereinander ODER.
+		rule := syncRuleFromForm(r)
+		if rule.Empty() {
+			fail("Bitte mindestens eine Bedingung für die Störungsregel angeben")
+			return
+		}
+		// Einschalten nur ohne Verknüpfungen; eine vorhandene Regel darf sich
+		// ändern – schon verknüpfte Vorgänge behalten ihre Art (Hinweis im Lauf).
+		if !p.PerRowTarget() && h.syncLocked(ctx, p.ID) {
+			fail("Das Ziel je Zeile kann nicht mehr eingeschaltet werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
+			return
+		}
+		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", rule
 	default:
 		fail("Bitte wählen, was aus einer Meldung wird")
 		return

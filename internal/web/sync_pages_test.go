@@ -141,6 +141,7 @@ func TestSyncPagesRequirePermission(t *testing.T) {
 		{"Tabellen", h.SyncTablesFragment, "GET", "/sync/" + id + "/tables", permSyncEdit},
 		{"Spalten", h.SyncColumnsFragment, "GET", "/sync/" + id + "/columns", permSyncEdit},
 		{"Beispielzeilen", h.SyncSampleFragment, "GET", "/sync/" + id + "/sample", permSyncEdit},
+		{"Werte der Störungsregel", h.SyncRuleValuesFragment, "GET", "/sync/" + id + "/rule-values", permSyncEdit},
 	}
 	for _, c := range cases {
 		asked = nil
@@ -596,7 +597,7 @@ func TestSyncTemplatesRender(t *testing.T) {
 						d.Source.Cols = syncColumnsView(dialect, table, p.KeyColumns, p.ChangeKind, p.ChangeColumn, p.CreatedColumn, false)
 					}
 				case "target":
-					d.Target = h.syncTargetView(req, p, table)
+					d.Target = h.syncTargetView(req, p, table, nil)
 				case "maps":
 					var m []extsync.FieldMap
 					if p == full {

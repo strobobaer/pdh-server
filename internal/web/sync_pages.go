@@ -416,12 +416,9 @@ type SyncTargetView struct {
 	Department  string
 	Defaults    []syncDefaultRow
 	// Ziel je Zeile (Entwurf 3.2): RowMode ist "ticket", "fault" oder "column"
-	// (Spalte entscheidet). RowColumn/RowFaultValue gelten nur bei "column".
-	RowMode       string
-	RowColumn     string
-	RowFaultValue string
-	// Columns: Spalten der Quelle für die Ja/Nein-Spalte.
-	Columns []string
+	// (die Störungsregel entscheidet, 0.82.80). Rule ist der Regel-Editor.
+	RowMode string
+	Rule    *syncRuleEditView
 }
 
 type syncPair struct{ Foreign, PDH string }
@@ -676,7 +673,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		sv.Lookups = syncLookupsView(ctx, rd, table, tables, lookups, p.Template)
 		d.Source = sv
 	case "target":
-		d.Target = h.syncTargetView(r, p, table)
+		d.Target = h.syncTargetView(r, p, table, lookups)
 	case "maps":
 		d.Maps = syncMapsView(p, maps, table, tables, lookups, d.AllowWrite)
 		d.Maps.Kinds = h.syncMapKinds(ctx, r, p)
@@ -693,21 +690,17 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	return d
 }
 
-func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile, table *extsync.TableInfo) *SyncTargetView {
+func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile, table *extsync.TableInfo, lookups []extsync.Lookup) *SyncTargetView {
 	tv := &SyncTargetView{Types: []syncOption{
 		{Value: extsync.RefTicket, Label: syncTargetLabels[extsync.RefTicket]},
 		{Value: extsync.RefFault, Label: syncTargetLabels[extsync.RefFault]},
-		{Value: "column", Label: "je nach Spalte (Ticket oder Störmeldung)"},
+		{Value: "column", Label: "je nach Regel (Störmeldung oder Ticket)"},
 	}}
-	tv.RowMode, tv.RowColumn, tv.RowFaultValue = p.TargetType, p.RowTargetColumn, p.RowTargetFaultValue
-	if p.RowTargetColumn != "" {
+	tv.RowMode = p.TargetType
+	if p.PerRowTarget() {
 		tv.RowMode = "column"
 	}
-	if table != nil {
-		for _, c := range table.Columns {
-			tv.Columns = append(tv.Columns, c.Name)
-		}
-	}
+	tv.Rule = syncRuleEdit(p, table, lookups)
 	tv.Departments, tv.AllowGlobal = h.syncDeptOptions(r, permSyncEdit)
 	if p.DepartmentID != nil {
 		tv.Department = *p.DepartmentID
