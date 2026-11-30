@@ -65,7 +65,10 @@ func TestMCPSecure(t *testing.T) {
 		tls, ok          bool
 	}{{"203.0.113.5:4000", "", "", false, false}, {"203.0.113.5:4000", "", "", true, true}, {"10.1.2.3:4000", "", "", false, true},
 		{"127.0.0.1:4000", "https", "", false, true}, {"127.0.0.1:4000", "", "203.0.113.9", false, false},
-		{"127.0.0.1:4000", "", "192.168.1.20, 10.0.0.1", false, true}, {"[::1]:4000", "", "", false, true}} {
+		{"127.0.0.1:4000", "", "203.0.113.9, 192.168.1.20", false, true}, {"127.0.0.1:4000", "", "192.168.1.20, 203.0.113.9", false, false},
+		{"[::1]:4000", "", "", false, true},
+		// Kopfzeilen von einem fremden Rechner zählen nicht.
+		{"203.0.113.5:4000", "https", "", false, false}, {"10.1.2.3:4000", "https", "203.0.113.9", false, true}} {
 		r := httptest.NewRequest("POST", "/mcp", nil)
 		r.RemoteAddr = c.remote
 		if c.xfp != "" {

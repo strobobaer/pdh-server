@@ -22,7 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 
-- Neue Rechte „KI-Zugang (MCP): eigene Zugangsschlüssel anlegen und nutzen“ und „… alle Zugangsschlüssel sehen und zurückziehen“ (Bereichsadministrator), beide zunächst nur für Rollen mit systemweiter Rollenverwaltung. Das KI-Werkzeug sieht nur, was die Person sehen darf, und kann nichts ändern; der Schlüssel wird nur als Prüfsumme (SHA-256) gespeichert, gilt höchstens 365 Tage, sofort nicht mehr nach Zurückziehen oder Sperren des Benutzers, und nie über das Anmelde-Cookie. Höchstens 60 Abfragen je Minute und Schlüssel, jede Abfrage im Server-Protokoll. Über unverschlüsseltes http nur aus dem Firmennetz, nie aus einem Browser (Webseiten); alle Schlüssel sehen und zurückziehen nur mit dem Recht in allen Abteilungen.
+- Neue Rechte „KI-Zugang (MCP): eigene Zugangsschlüssel anlegen und nutzen“ und „… alle Zugangsschlüssel sehen und zurückziehen“ (Bereichsadministrator), beide zunächst nur für Rollen mit systemweiter Rollenverwaltung. Das KI-Werkzeug sieht nur, was die Person sehen darf, und kann nichts ändern; der Schlüssel wird nur als Prüfsumme (SHA-256) gespeichert, gilt höchstens 365 Tage, sofort nicht mehr nach Zurückziehen oder Sperren des Benutzers (am Spiegel mit der Verzögerung der Spiegelung), und nie über das Anmelde-Cookie. Höchstens 60 Abfragen je Minute und Schlüssel, jede Abfrage im Server-Protokoll. Über unverschlüsseltes http nur aus dem Firmennetz, nie aus einem Browser (Webseiten); alle Schlüssel sehen und zurückziehen nur mit dem Recht in allen Abteilungen.
 
 ## [0.82.90] – 2026-11-30
 

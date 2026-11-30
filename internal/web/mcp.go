@@ -108,10 +108,12 @@ func mcpOriginOK(r *http.Request) bool {
 }
 
 // mcpSecure: Der Schlüssel geht nur verschlüsselt (https am Server oder am Proxy davor)
-// oder im eigenen Netz (Loopback, private Adressen) über die Leitung – nie im Klartext
-// durchs Internet. Hinter einem Proxy zählt die Adresse, die er weiterreicht.
+// oder im Firmennetz (private Adressen) über die Leitung – nie im Klartext durchs
+// Internet. Weitergereichte Kopfzeilen (X-Forwarded-Proto/-For) zählen nur, wenn der
+// Proxy auf diesem Rechner läuft (nginx, Cloudflare-Tunnel); sonst könnte sie jeder setzen.
+// Dann zählt die Adresse, die der Proxy als letzte (rechts) eingetragen hat.
 func mcpSecure(r *http.Request) bool {
-	if r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+	if r.TLS != nil {
 		return true
 	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
@@ -122,13 +124,19 @@ func mcpSecure(r *http.Request) bool {
 	if ip == nil {
 		return false
 	}
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" && (ip.IsLoopback() || ip.IsPrivate()) {
-		first := strings.TrimSpace(strings.Split(xff, ",")[0])
-		if ip = net.ParseIP(first); ip == nil {
-			return false
-		}
+	if !ip.IsLoopback() {
+		return ip.IsPrivate()
 	}
-	return ip.IsLoopback() || ip.IsPrivate()
+	if strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https") {
+		return true
+	}
+	xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
+	if xff == "" {
+		return true // direkt auf diesem Rechner
+	}
+	parts := strings.Split(xff, ",")
+	client := net.ParseIP(strings.TrimSpace(parts[len(parts)-1]))
+	return client != nil && (client.IsLoopback() || client.IsPrivate())
 }
 
 // mcpVersionHeaderOK: Ab 2025-06-18 schickt der Client MCP-Protocol-Version mit; eine
@@ -227,8 +235,13 @@ func (h *Handler) MCPServe(w http.ResponseWriter, r *http.Request) {
 		mcpSend(w, mcpResp(nil, nil, &mcpError{Code: -32600, Message: "Anfrage zu groß oder nicht lesbar"}))
 		return
 	}
-	// Sammelanfrage (2025-03-26): jede Anfrage einzeln, Antworten als Liste.
+	// Sammelanfrage – nur in 2025-03-26 (ohne Kopfzeile die Rückfallversion); ab
+	// 2025-06-18 gibt es sie nicht mehr.
 	if strings.HasPrefix(strings.TrimSpace(string(body)), "[") {
+		if v := strings.TrimSpace(r.Header.Get("MCP-Protocol-Version")); v != "" && v != "2025-03-26" {
+			mcpSend(w, mcpResp(nil, nil, &mcpError{Code: -32600, Message: "Sammelanfragen gibt es ab 2025-06-18 nicht mehr"}))
+			return
+		}
 		var items []json.RawMessage
 		if err := json.Unmarshal(body, &items); err != nil {
 			mcpSend(w, mcpResp(nil, nil, &mcpError{Code: -32700, Message: "Kein gültiges JSON"}))
