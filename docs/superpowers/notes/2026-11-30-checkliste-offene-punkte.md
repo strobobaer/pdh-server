@@ -66,7 +66,9 @@ ausgewählt werden können.**
 
 ## B. Grundeinstellung mit Widgets (5.4, 13.1)
 - [~] Raster mit zwölf Spalten, Tauschen, Größe, Tastatur – fürs Dashboard da (0.82.76).
-- [~] Firmenvorgabe des Dashboards (Core-Einstellungen → Standards) da; **Vorgabe je Rolle fehlt**
+- [x] Vorgabe je Rolle (0.82.85, `dashboard_roles.go`, Gestaltung → Startseite je Rolle); offen davon nur
+  die mitgelieferten Vorschläge je Rolle (Instandhalter, Schichtleiter, Einkauf, Administrator)
+  aus 10.6 – bisher Firmenvorgabe bzw. Code. Ursprünglich:
   (Entwurf 5.4/10.6: Vorgabe der Rolle, sonst der Firma; Vorschläge für Instandhalter,
   Schichtleiter, Einkauf, Administrator; „Auf Vorgabe meiner Rolle zurücksetzen“).
 - [ ] Schnellstart-Kacheln je Rolle oben auf der Startseite (5.4).
@@ -97,7 +99,7 @@ ausgewählt werden können.**
   „Schnellstart“ mit Funktionen, die für **diesen Bereich eigens ausgewählt** werden (Neu-Arten,
   Seiten, Aktionen). Die Firma legt die Vorgabe je Bereich fest (`system.ui_defaults`), jeder
   Benutzer kann für sich anpassen und auf die Vorgabe zurücksetzen; Rechte gehen vor.
-- [ ] **Grundeinstellung mit Widgets:** Startseite (und Bereichsübersichten) als Grundeinstellung
+- [~] **Grundeinstellung mit Widgets:** (0.82.85: Startseite je Rolle; offen: Bereichsübersichten, Vorschläge je Rolle, Leitstand im Raster) Startseite (und Bereichsübersichten) als Grundeinstellung
   aus Widgets, anpassbar je Benutzer, Vorgabe je Rolle und Firma (siehe B).
 - [ ] **„Glänzt im neuen Design“:** Abnahme aller Seiten im neuen Rahmen ohne Überlauf und
   Konsolenfehler in allen Ansichten; Kleinbefunde aus A2 behoben.

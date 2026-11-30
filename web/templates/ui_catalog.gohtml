@@ -22,6 +22,10 @@
 .uc-maptbl select{max-width:280px}
 .uc-maptbl input[type=number]{width:80px}
 .uc-saved{color:var(--ok);font-size:var(--fs-sm);margin:0 0 var(--sp-2)}
+.uc-roles{display:flex;flex-direction:column}
+.uc-role{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.uc-role:last-child{border-bottom:0}
+.uc-role-name{flex:1 1 240px;display:flex;flex-direction:column;min-width:0}
 </style>
 <div class="rec-head">
   <div class="t"><h1>Gestaltung</h1>
@@ -37,6 +41,24 @@
       <label><input type="radio" name="frame" value="new"{{if eq .FirmFrame "new"}} checked{{end}}> Neu (Bereiche, Menüband, Strg+K)</label>
       <button type="submit" class="btn btn-primary">Speichern</button>
     </form>
+  </section>
+  <section class="card" id="startseite-rollen">
+    <h2>Startseite je Rolle</h2>
+    <p class="rule">Wer seine Startseite nicht selbst angepasst hat, sieht die Vorgabe seiner Rolle – ohne Vorgabe der Rolle die der Firma (Core-Einstellungen → Standards für alle). „Übernehmen“ macht deine jetzige Startseite zur Vorgabe der Rolle. Wer seine Startseite schon angepasst hat, behält sie, bis er im Band Dashboard „Auf Vorgabe zurücksetzen“ drückt.</p>
+    {{if .RoleDashMsg}}<p class="uc-saved"><i class="ti {{if eq .RoleDashMsg "gespeichert"}}ti-check{{else}}ti-alert-circle{{end}}"></i> {{if eq .RoleDashMsg "gespeichert"}}Gespeichert.{{else}}{{.RoleDashMsg}}{{end}}</p>{{end}}
+    {{if .RoleDash}}
+    <div class="uc-roles">
+      {{range .RoleDash}}
+      <form method="post" action="/admin/gestaltung/startseite-rolle" class="uc-role">
+        <input type="hidden" name="role" value="{{.Key}}">
+        <div class="uc-role-name"><b>{{.Label}}</b><span class="rule">{{if .Set}}Vorgabe mit {{.Count}} Kacheln{{with .Info}} · {{.}}{{end}}{{else}}keine eigene Vorgabe – es gilt die der Firma{{end}}</span></div>
+        <button type="submit" class="btn btn-small" name="action" value="set"><i class="ti ti-layout-dashboard"></i> Meine Startseite übernehmen</button>
+        {{if .Set}}<button type="submit" class="btn btn-small" name="action" value="reset"><i class="ti ti-restore"></i> Zurücksetzen</button>{{end}}
+      </form>
+      {{end}}
+    </div>
+    {{else if .RoleDashErr}}<p class="rule"><i class="ti ti-alert-circle"></i> Die Rollen sind gerade nicht lesbar – bitte später noch einmal öffnen.</p>
+    {{else}}<p class="rule">Keine Rollen gefunden.</p>{{end}}
   </section>
   <section class="card" id="zuordnen">
     <h2>Menü zuordnen</h2>

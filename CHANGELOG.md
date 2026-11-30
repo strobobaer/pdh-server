@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.85] – 2026-11-30
+
+### Neu
+
+- **Startseite je Rolle.** Unter Verwaltung → Gestaltung → Startseite je Rolle übernimmt, wer die Gestaltung verwalten darf, seine jetzige Startseite als Vorgabe einer Rolle – mit allen Widgets, ihrer Lage im Raster und ihrer Größe. Im Band Dashboard führt „Als Vorgabe für eine Rolle …“ direkt dorthin.
+- Es gilt die eigene Startseite, sonst die Vorgabe der Rolle, sonst die Vorgabe der Firma. Wer seine Startseite schon angepasst hat, behält sie; „Auf Vorgabe zurücksetzen“ im Band Dashboard holt die Vorgabe der eigenen Rolle.
+- Die Karte zeigt je Rolle, ob es eine Vorgabe gibt, wie viele Kacheln sie hat und wer sie wann gesetzt hat; „Zurücksetzen“ löscht sie wieder.
+
 ## [0.82.84] – 2026-11-30
 
 ### Geändert

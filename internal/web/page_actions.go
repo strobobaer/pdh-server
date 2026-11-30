@@ -34,8 +34,16 @@ func pageActions(b *BaseData) pageActs {
 			}}},
 			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"), save, it("cancel-edit", "Abbrechen", "ti-x", "editing")},
 		}
+		var firm []ribbonItem
 		if can(permDefaults) {
-			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: []ribbonItem{it("dash-standard", "Als Standard für alle setzen", "ti-users", "idle")}})
+			firm = append(firm, it("dash-standard", "Als Standard für alle setzen", "ti-users", "idle"))
+		}
+		if can(permUIDefaults) { // Startseite je Rolle (dashboard_roles.go)
+			firm = append(firm, ribbonItem{Key: "dash-role", Label: l("Als Vorgabe für eine Rolle …"), Icon: "ti-users-group",
+				Href: "/admin/gestaltung#startseite-rollen", When: "idle", Tip: l("Die jetzige Startseite als Vorgabe einer Rolle übernehmen")})
+		}
+		if len(firm) > 0 {
+			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: firm})
 		}
 		return a
 	case "leitstand": // Vorlage Cockpit; die Bausteine bearbeitet die Verwaltungsseite des Leitstands

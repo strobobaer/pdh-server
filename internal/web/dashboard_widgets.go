@@ -121,12 +121,19 @@ func loadNone(*Handler, context.Context, string, WidgetInstance, func(string) bo
 
 func (h *Handler) userWidgets(ctx context.Context, uid string) []WidgetInstance {
 	var raw []byte
+	var role string
 	if h.db != nil && uid != "" {
-		_ = h.db.QueryRow(ctx, `SELECT dashboard_widgets FROM users WHERE id = $1::uuid`, uid).Scan(&raw)
+		_ = h.db.QueryRow(ctx, `SELECT dashboard_widgets, COALESCE(role, '') FROM users WHERE id = $1::uuid`, uid).Scan(&raw, &role)
+	} else if uid != "" { // nur Tests ohne Datenbank
+		role = h.getUpdateSetting(ctx, "users."+uid+".role", "")
 	}
 	var list []WidgetInstance
 	if len(raw) == 0 || json.Unmarshal(raw, &list) != nil {
-		// nichts Eigenes: Firmenstandard (user_defaults.go), sonst Vorgabe
+		// nichts Eigenes: Vorgabe der Rolle (dashboard_roles.go), sonst
+		// Firmenstandard (user_defaults.go), sonst Vorgabe im Code.
+		if rw := h.roleWidgets(ctx, role); rw != nil {
+			return layoutWidgets(rw)
+		}
 		if c := h.companyWidgets(ctx); c != nil {
 			// Alte Stände ohne Lage werden beim Lesen eingerastet (widget_grid.go).
 			return layoutWidgets(c)
