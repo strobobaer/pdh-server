@@ -1504,9 +1504,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     löschen räumt die Vorgabe mit auf). **0.82.86 Widget „Schnellstart“**
     (Schnellstart eines Bereichs als Kacheln). Alle auf `main` und dem
     Testverbund, im Browser geprüft (30.11.2026; Prüfkonto gesperrt, keine
-    Testdaten). Nächstes laut Checkliste: Leitstand im Raster und
-    Bereichsübersichten (B), mitgelieferte Vorschläge je Rolle, Strg+K mit
-    Vorgängen, „Geöffnet“ im Band Start, Rückgängig über das Dashboard hinaus.
+    Testdaten). **0.82.87** Strg+K findet Störungen und Tickets (Abteilungsfilter
+    in der Abfrage), Startseiten-Vorschläge je Rolle (nur per Knopf
+    „Vorschlag des PDH übernehmen“). **0.82.88/0.82.89** Dropdown „Geöffnet“ im
+    Band Start (im Browser je Person, beim Abmelden geleert). Alle auf `main`
+    und dem Testverbund, im Browser geprüft. Nächstes laut Checkliste:
+    Leitstand im Raster und Bereichsübersichten (B), Rückgängig über das
+    Dashboard hinaus, übrige Bereiche auf die Seitenvorlagen, feste Farben.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
