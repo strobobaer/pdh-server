@@ -466,7 +466,9 @@
       openedStore(openedLoad().filter(function (x) { return x && x.h !== h; }));
       openedRender(odd);
       var rest = $$('[data-opened-close]', odd); // Fokus zum nächsten Eintrag (Tastatur)
-      var next = rest[Math.min(idx, rest.length - 1)] || $('.ribbon-item', $('.ribbon-menu', odd)) || $('[data-ribbon-menu]', odd);
+      // nächster Eintrag, sonst „Alle schließen“; ist die Liste leer, der Knopf „Geöffnet“
+      // (der Platzhalter „Noch nichts geöffnet“ ist nicht fokussierbar)
+      var next = rest[Math.min(idx, rest.length - 1)] || $('[data-opened-clear]', odd) || $('[data-ribbon-menu]', odd);
       if (next) next.focus();
       return;
     }

@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.89] – 2026-11-30
+
+### Behoben
+
+- **Geöffnet:** Schloss man mit der Tastatur den letzten Eintrag, ging der Fokus verloren. Jetzt steht er wieder auf dem Knopf „Geöffnet“.
+
 ## [0.82.88] – 2026-11-30
 
 ### Neu
