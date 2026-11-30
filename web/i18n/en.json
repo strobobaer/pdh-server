@@ -1293,5 +1293,22 @@
   "ganz nach oben": "to the top level",
   "Bisher": "Before",
   "Ziel suchen …": "Search target …",
-  "Nicht verschoben": "Not moved"
+  "Nicht verschoben": "Not moved",
+ "Auf Vorgabe des PDH zurücksetzen": "Reset to PDH default",
+ "Bearbeiten:": "Edit:",
+ "Bereich": "Area",
+ "Gilt: deine eigene Auswahl für diesen Bereich.": "In effect: your own selection for this area.",
+ "Gilt: die Vorgabe der Firma für diesen Bereich.": "In effect: the company default for this area.",
+ "Gilt: die Vorgabe des PDH für diesen Bereich.": "In effect: the PDH default for this area.",
+ "Höchstens acht Funktionen. Die Nummer legt die Reihenfolge fest (1 = links). Du siehst nur, wofür du das Recht hast.": "At most eight functions. The number sets the order (1 = left). You only see what you have the permission for.",
+ "Im Menüband steht im Band Start jedes Bereichs die Gruppe Schnellstart. Hier wählst du für jeden Bereich eigens, welche Funktionen dort stehen und in welcher Reihenfolge.": "In the ribbon, the Start band of every area has the Quick start group. Here you choose for each area which functions appear there and in which order.",
+ "Meine Auswahl": "My selection",
+ "Nichts ankreuzen und speichern lässt die Gruppe in diesem Bereich leer.": "Saving with nothing ticked leaves the group empty in this area.",
+ "Platz": "Position",
+ "Schnellstart": "Quick start",
+ "Schnellstart anpassen": "Customise quick start",
+ "Schnellstart dieses Bereichs auswählen": "Choose the quick start of this area",
+ "Seite dieses Bereichs": "Page of this area",
+ "Vorgabe der Firma": "Company default",
+ "Weitere Seite": "Other page"
 }

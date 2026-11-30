@@ -1,0 +1,103 @@
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.82)
+
+Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
+Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` und der Code von `main`.
+Zeichen: `[ ]` offen · `[~]` teilweise umgesetzt (was fehlt, steht dahinter) ·
+`[x]` erledigt (nur bei Punkten, die mit dieser Liste erledigt wurden).
+
+Ziel des Anwenders (30.11.2026): **ein funktionierendes System, das im neuen
+Design glänzt; eine Grundeinstellung, die mit Widgets angepasst werden kann;
+Symbolleisten mit Schnellstart-Funktionen, die für jeden Bereich eigens
+ausgewählt werden können.**
+
+## A. Neues Design (0.90.0)
+
+### A1 Gestaltungsgrundlage (Teil 1, 0.82.62)
+- [~] Feste Farbwerte auf 0 – heute noch **1029** in Vorlagen und `ui/` (Wächter
+  `TestColorLiteralsRatchet` lässt nur sinken). Ausnahmen: E-Mails, Druck, Handbuch-Skizzen.
+- [~] Bausteinkatalog – Seite „Gestaltung“ da; im Design System des Anwenders in Claude noch nicht.
+- [ ] Messung 4× gedrosselt mit `deploy/lab/seitenaufbau/messung.js` nach Teil 1/2 (nicht gemessen).
+- [ ] Zurückgestellte Kleinpunkte (Ledger Teil 1): `pdh-boot` ohne try/catch, Cache-Schlüssel nur
+  Version, Farbwächter zählt `ui/*.js` nicht, `widgets/kvp.gohtml` ganz ausgenommen.
+
+### A2 Rahmen (Teil 2/2b, 0.82.65/0.82.68)
+- [~] Statusleiste: Meldungen und Update-Stand da; am Handy ohne Text (Entwurf 5.2 verlangt Text),
+  „Update läuft“ schon in der Nachfrage-Phase, gleiche Fehler nicht zusammengefasst.
+- [ ] Untere Leiste am Handy (4 Bereiche + „Mehr“, Entwurf 5.2/10.10).
+- [ ] Dropdown „Geöffnet“ im Band Start (geöffnete Vorgänge, Entscheidung 11.8 Nr. 1).
+- [~] Strg+K: Aktionen, Seiten, Anlagen – **Vorgänge (Nummer/Titel) fehlen**; kein „Lädt …“/Zeitlimit.
+- [~] Rückgängig/Verwerfen (11.12): nur beim Bearbeiten des Dashboards; nicht in Listen,
+  Detail, Einstellungen, Zuordnungen.
+- [~] PDH als App (11.11): Knopf da; Abnahme über HTTPS (202) offen.
+- [ ] Kopfleiste des Leitstands zeigt rechts noch den alten Knopf „Anmelden“; Ecke „Anmelden“
+  deckt am Rand die Legende des Zeitstrahls.
+- [ ] Kleinbefunde: Balkenbeschriftung „Fertig100 %“, „Verwaltung“ in der Leiste gekürzt,
+  Neu-anlegen-Assistent nach „Neu“ nicht per Esc schließbar, Schatten der rechten Leiste bis 1024 px,
+  Version/Logo fehlen im neuen Rahmen, feste Ecken/Abstände in `frame.css`.
+- [~] Einstellungen je Bereich (11.3): nur Start und Verwaltung haben Einträge; übrige Bereiche fehlen.
+
+### A3 Seitenvorlagen und Zuordnen (12, 13.2 – 0.82.75)
+- [~] Jede Seite genau eine Vorlage (`page_templates.go`) – Seiten sind zugeordnet, aber nur
+  Dashboard und Leitstand (Cockpit) und die Vorgangslisten (Liste) sind wirklich umgebaut.
+- [ ] Hinweis auf die Vorlage am Seitentitel mit „wer zuletzt wann“ (11.10) – prüfen, ob „wer/wann“ gespeichert wird.
+
+### A4 Vorgänge als Liste und Detail (Teil 3 / 13.3 – 0.82.77/78)
+- [~] Liste: Anlagenbaum, Gruppieren, Vorschau rechts, Zeile mit Anlage und Priorität da;
+  **Filter-Reiter mit Anzahl** (Alle, Offen, In Arbeit, Wartet, Erledigt) prüfen/ergänzen.
+- [ ] Detail nach 5.3 (Kopf mit Eckdaten, Reiter nur mit Inhalt) – Detailseiten unverändert.
+- [ ] Aktionen der Vorgänge ins Menüband (Fertigstellen `pdhComplete`, Zuweisen, Warten, Drucken).
+- [ ] Dieselbe Liste für Ersatzteile, IT-Assets, Benutzer, Bestellungen.
+
+### A5 Übrige Bereiche (Teil 6)
+- [ ] Planung (Vorlage Planung/Kalender), Anlagen/Material (Vorlage Baum), Wissen, Daten
+  (Vorlage Tabelle/Zuordnung), Verwaltung (Vorlage Einstellungen) – Bereich für Bereich.
+- [ ] Auswahlfelder erweitern („… hinzufügen“ im Menüband), erst nach „Stammdaten zusammenführen“.
+- [ ] Stammdaten zusammenführen (Lieferant/Hersteller, Kostenstelle nur einmal; Bestandsaufnahme
+  `docs/superpowers/notes/2026-11-24-stammdaten-bestandsaufnahme.md`).
+
+### A6 Dienste im Mittelrahmen (Teil 5)
+- [ ] Bereich „Dienste“ mit Einträgen (Name, Adresse, Symbol, wer sieht), Rechte `services.view`
+  und `services.admin`, `frame-src` aus den Diensten, Grafana über `/grafana`, Nextcloud mit
+  „In neuem Fenster öffnen“ als Rückfall.
+
+### A7 0.90.0 (Teil 7)
+- [ ] Neuer Rahmen für alle, Schalter und klassischer Rahmen (`base.gohtml`) entfallen, Handbuch
+  vollständig, Abnahme im Browser (Fiori/Fluent × hell/dunkel × 320–1366 px, 120–160 %).
+
+## B. Grundeinstellung mit Widgets (5.4, 13.1)
+- [~] Raster mit zwölf Spalten, Tauschen, Größe, Tastatur – fürs Dashboard da (0.82.76).
+- [~] Firmenvorgabe des Dashboards (Core-Einstellungen → Standards) da; **Vorgabe je Rolle fehlt**
+  (Entwurf 5.4/10.6: Vorgabe der Rolle, sonst der Firma; Vorschläge für Instandhalter,
+  Schichtleiter, Einkauf, Administrator; „Auf Vorgabe meiner Rolle zurücksetzen“).
+- [ ] Schnellstart-Kacheln je Rolle oben auf der Startseite (5.4).
+- [ ] Leitstand auf demselben Raster (13.1, Vorlage setzt `leitstand.manage`).
+- [ ] Rastervorlage je Bereich (Übersichtsseiten der Bereiche mit Widgets, 13.1).
+- [ ] Widgets der Bereiche im Katalog (offene Vorgänge, Wartung, Lager, Kennzahlen).
+- [ ] Grenzen 40 Widgets/Seite, Kachel lädt unabhängig – prüfen.
+
+## C. Fachliche offene Punkte (aus `AGENTS.md`)
+- [ ] 202: 0.82.79–0.82.82 einspielen (Anwender, mit Sicherung); Abgleich in Störmeldungen dort seit 0.82.74 kaputt.
+- [ ] Abgleich: echte Spaltennamen der fünf Fremdtabellen (Anwender), Fragen A/B des Entwurfs,
+  Quelle aus mehreren Tabellen (JOIN/Sicht).
+- [ ] Rundgang/Wartung pausieren und auf anderem Gerät fortsetzen – Entwurf schreiben (Punkt 29).
+- [ ] Bäume per Ziehen Teil B: IT-Netzplan mit Uplink (Punkt 34).
+- [ ] Betriebssystem-Updates Teil B: Verbund (Punkt 26).
+- [ ] Copilot schlägt Fassungen der Messstellen vor (Punkt 24 „Danach“ 1).
+- [ ] ESPPDH Teil 2 (Sensorkatalog), Teil 3 (Plausibilität), Vorlagen für Messaufgaben (16, 17).
+- [ ] PDH-App Paket 3 Teil A (App) und weitere Pakete (22).
+- [ ] Firmenstammdaten Paket B: Bestellung als PDF (19).
+- [ ] Abnahmen an echter Hardware/Systemen (11, 21, 24): UniFi/Omada, SNMP, PLCSIM, ESPPDH, SFTP,
+  Copilot mit Anthropic-Schlüssel.
+- [ ] Tests: `TestITNetRunOnceNotConfigured`, `TestTerminalGlobalSlidesJSON`, `TestUUIDv7Policy`
+  rot; Wackler `TestIntervalManagerStopStopsFiring`, `TestITNetRecipientsFallback`.
+- [ ] Content-Security-Policy (13), UUID-Regel (14), Zeitzone im Docker-Testsystem (12).
+
+## D. Neu (30.11.2026, Ziel des Anwenders)
+- [x] **Schnellstart-Symbolleiste je Bereich** (0.82.83, `quickstart.go`, Seite „Schnellstart anpassen“): im Band „Start“ jedes Bereichs eine Gruppe
+  „Schnellstart“ mit Funktionen, die für **diesen Bereich eigens ausgewählt** werden (Neu-Arten,
+  Seiten, Aktionen). Die Firma legt die Vorgabe je Bereich fest (`system.ui_defaults`), jeder
+  Benutzer kann für sich anpassen und auf die Vorgabe zurücksetzen; Rechte gehen vor.
+- [ ] **Grundeinstellung mit Widgets:** Startseite (und Bereichsübersichten) als Grundeinstellung
+  aus Widgets, anpassbar je Benutzer, Vorgabe je Rolle und Firma (siehe B).
+- [ ] **„Glänzt im neuen Design“:** Abnahme aller Seiten im neuen Rahmen ohne Überlauf und
+  Konsolenfehler in allen Ansichten; Kleinbefunde aus A2 behoben.

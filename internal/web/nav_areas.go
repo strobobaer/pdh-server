@@ -55,6 +55,8 @@ const (
 type uiAreaPrefs struct {
 	Order     []string `json:"order,omitempty"`
 	Favorites []string `json:"favorites,omitempty"`
+	// Quick: eigene Schnellstart-Auswahl je Bereich (quickstart.go, 0.82.83).
+	Quick map[string][]string `json:"quick,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -101,6 +103,7 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 			out.Favorites = append(out.Favorites, k)
 		}
 	}
+	out.Quick = sanitizeQuick(p.Quick)
 	return out
 }
 
@@ -274,18 +277,21 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
 	if h.db == nil {
 		return h.setUpdateSetting(ctx, "users."+uid+".ui_areas", val)
 	}
-	if val == "" {
-		_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULL WHERE id = $1::uuid`, uid)
-		return err
-	}
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = $2::jsonb WHERE id = $1::uuid`, uid, val)
+	// Die Schnellstart-Auswahl (Schlüssel quick) bleibt so, wie sie in der Datenbank
+	// steht – sie hat einen eigenen Schreibweg (updateOwnQuick, quickstart.go). So
+	// überschreibt das Speichern von Favoriten nie eine gleichzeitig gespeicherte
+	// Schnellstart-Auswahl.
+	p.Quick = nil
+	b, _ := json.Marshal(p)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick')), '{}'::jsonb)
+		WHERE id = $1::uuid`, uid, string(b))
 	return err
 }
 
