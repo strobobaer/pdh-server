@@ -2,6 +2,8 @@
   Abschluss-Assistent (completion.go). Jeder gruene Haken zum Fertigsetzen
   ruft pdhComplete(typ, id) auf: ticket | fault | task | maintenance.
   Schritte: (Wartung: Checkliste →) Material → Zeit → Wer war dabei? → Kommentar → Fertig / geht weiter.
+  Board per Ziehen (ohne work.board_move): pdhComplete(typ, id, null, {target, onDone, onCancel}) –
+  Ziel „done“ = Fertig, eine offene Spalte = ohne Material und Checkliste, am Ende „Verschieben“.
 */}}
 {{/* Gemeinsame Optik der Assistenten (Abschluss, Anlegen) – auch im Leitstand */}}
 {{define "wizard-styles"}}
@@ -106,11 +108,11 @@
       <div class="sub" id="cw-sub"></div>
       <div class="cw-steps" id="cw-steps">
         <div class="cw-step" data-step="-1" id="cw-step-ck" style="display:none"><b>1</b><span>{{t "Checkliste"}}</span></div>
-        <div class="cw-step" data-step="0"><b>1</b><span>{{t "Material"}}</span></div>
+        <div class="cw-step" data-step="0" id="cw-step-mat"><b>1</b><span>{{t "Material"}}</span></div>
         <div class="cw-step" data-step="1"><b>2</b><span>{{t "Zeit"}}</span></div>
         <div class="cw-step" data-step="2"><b>3</b><span>{{t "Wer war dabei?"}}</span></div>
         <div class="cw-step" data-step="3"><b>4</b><span>{{t "Kommentar"}}</span></div>
-        <div class="cw-step" data-step="4"><b>5</b><span>{{t "Abschluss"}}</span></div>
+        <div class="cw-step" data-step="4"><b>5</b><span id="cw-step-last">{{t "Abschluss"}}</span></div>
       </div>
     </div>
     <div class="cw-body">
@@ -167,9 +169,10 @@
       </div>
       <!-- 5 Abschluss -->
       <div class="cw-pane" data-step="4">
-        <h3><i class="ti ti-flag-check"></i> {{t "Fertig – oder geht's noch weiter?"}}</h3>
+        <h3><i class="ti ti-flag-check"></i> <span id="cw-last-h">{{t "Fertig – oder geht's noch weiter?"}}</span></h3>
         <dl class="cw-sum" id="cw-sum"></dl>
-        <p class="hint">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
+        <p class="hint" id="cw-hint-finish">{{th "<b>Fertig</b> bucht das Material und schließt den Vorgang ab. <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang bleibt in Bearbeitung."}}</p>
+        <p class="hint" id="cw-hint-move" style="display:none">{{th "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte."}}</p>
       </div>
       <div class="cw-msg" id="cw-msg"></div>
     </div>
@@ -180,6 +183,7 @@
       <button type="button" class="btn btn-primary" id="cw-next" onclick="cwGo(1)">{{t "OK – weiter"}} <i class="ti ti-arrow-right"></i></button>
       <button type="button" class="btn cw-more" id="cw-more" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-player-pause"></i> {{t "Geht noch weiter"}}</button>
       <button type="button" class="btn cw-finish" id="cw-finish" onclick="cwSubmit(true)" style="display:none"><i class="ti ti-check"></i> {{t "Fertig"}}</button>
+      <button type="button" class="btn btn-primary" id="cw-move" onclick="cwSubmit(false)" style="display:none"><i class="ti ti-arrows-move"></i> {{t "Verschieben"}}</button>
     </div>
   </div>
 </div>
@@ -204,11 +208,24 @@
     return p && p.reserved ? ' · ' + {{t "reserviert"}} : '';
   }
 
-  // pdhComplete(type, id, done, opts) – opts (Leitstand): {token, who}
+  // Board: Ziel-Spalte ohne Abschluss – kein Material, keine Checkliste, am Ende „Verschieben“
+  const isMove = () => !!(S && S.target && S.target !== 'done');
+  const firstStep = () => isMove() ? 1 : 0;
+
+  // pdhComplete(type, id, done, opts) – opts (Leitstand): {token, who};
+  // opts (Board per Ziehen): {target, onDone(json), onCancel()} – target = offene
+  // Spalte der Art oder "done"; onCancel beim Abbrechen (Karte zurücklegen).
   window.pdhComplete = async function(type, id, done, opts){
     opts = opts || {};
+    // Noch ein Assistent offen: speichert er gerade, bleibt er (neue Karte zurücklegen);
+    // sonst ist er abgebrochen – seine Karte zurücklegen, bevor der neue S ihn ersetzt
+    if(S && !S.ok){
+      if(S.busy){ if(typeof opts.onCancel === 'function'){ try{ opts.onCancel(); }catch(e){} } return; }
+      if(S.onCancel){ try{ S.onCancel(); }catch(e){} }
+    }
     if(opts.token) partsCache = null; // andere Person, andere Sicht
-    S = {type, id, step: 0, info: null, parts: [], picked: '', done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || []};
+    S = {type, id, step: 0, info: null, parts: [], picked: '', done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || [],
+      target: opts.target || '', onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = ''; $('cw-cause').value = '';
     $('cw-min').value = '0'; $('cw-part-q').value = ''; $('cw-part-sel').textContent = ''; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
@@ -216,23 +233,33 @@
     $('cw').classList.add('open');
     // Copilot: Vorschläge zu Störung/Ticket laden, Seitenleiste über dem Assistenten zeigen (base.gohtml)
     if(window.pdhCopilotFor) window.pdhCopilotFor(type, id, true);
-    S.ck = null; $('cw-step-ck').style.display = 'none'; numberSteps();
-    show(0);
+    S.ck = null; $('cw-step-ck').style.display = 'none';
+    $('cw-step-mat').style.display = isMove() ? 'none' : '';
+    $('cw-step-last').textContent = S.target ? {{t "Verschieben"}} : {{t "Abschluss"}};
+    $('cw-last-h').textContent = isMove() ? {{t "Verschieben?"}} : (S.target ? {{t "Fertig?"}} : {{t "Fertig – oder geht's noch weiter?"}});
+    numberSteps();
+    show(firstStep());
+    // Zustand dieses Aufrufs: nach jedem await prüfen, ob er noch der offene ist –
+    // sonst (geschlossen oder durch einen anderen ersetzt) die Antwort verwerfen
+    const cur = S;
     try{
-      const res = await api('/complete/' + type + '/' + id);
+      const res = await api('/complete/' + type + '/' + id + (cur.target ? '?target=' + encodeURIComponent(cur.target) : ''));
       const json = await res.json();
+      if(S !== cur) return;
       if(!res.ok || !json.success) throw new Error(json.error || {{t "Fehler"}});
-      S.info = json.data;
-    }catch(e){ msg('err', e.message); $('cw-sub').textContent = ''; return; }
-    const i = S.info;
-    $('cw-label').textContent = F({{t "%s abschließen"}}, i.Label);
+      cur.info = json.data;
+    }catch(e){ if(S === cur){ msg('err', e.message); $('cw-sub').textContent = ''; } return; }
+    const i = cur.info;
+    $('cw-label').textContent = S.target ? F({{t "Nach „%s“ verschieben"}}, i.target_label || S.target) : F({{t "%s abschließen"}}, i.Label);
     $('cw-sub').textContent = S.who ? F({{t "%s · Fertigmeldung von %s"}}, i.Title, S.who) : i.Title;
     $('cw-cause-box').style.display = i.root_cause ? '' : 'none';
     // Alarm-Ticket: Ursache ist Pflicht zum Abschließen
     $('cw-cause-label').textContent = i.root_cause_required ? {{t "Ursache (Pflicht bei Alarm-Tickets)"}} : {{t "Ursache (optional)"}};
     $('cw-cause').required = !!i.root_cause_required;
     $('cw-start').value = i.suggest_start;
-    $('cw-booked').innerHTML = i.booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Von dir bereits erfasst: %s – weitere Zeit ist optional."}}, '<b>' + hm(i.booked_min) + '</b>') : '<i class="ti ti-info-circle"></i> ' + {{t "Für diesen Vorgang hast du noch keine Zeit erfasst."}};
+    $('cw-booked').innerHTML = i.booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Von dir bereits erfasst: %s – weitere Zeit ist optional."}}, '<b>' + hm(i.booked_min) + '</b>')
+      : (i.record_booked_min > 0 ? '<i class="ti ti-history"></i> ' + F({{t "Auf dem Vorgang ist schon Zeit erfasst (%s) – weitere Zeit ist optional."}}, '<b>' + hm(i.record_booked_min) + '</b>')
+      : '<i class="ti ti-info-circle"></i> ' + {{t "Für diesen Vorgang hast du noch keine Zeit erfasst."}});
     if(i.running_since){
       $('cw-running').style.display = '';
       $('cw-running').innerHTML = '<i class="ti ti-player-play"></i> ' + F({{t "Dein Timer läuft seit %s (≈ %s) und wird beim Speichern gestoppt."}}, '<b>' + esc(i.running_since) + '</b>', hm(i.running_min));
@@ -240,7 +267,7 @@
     } else { $('cw-running').style.display = 'none'; $('cw-time-inputs').style.display = ''; }
     // Wartung: geplante Dauer vorschlagen, wenn noch keine Zeit erfasst ist
     if(!i.running_since && !i.booked_min && i.default_min > 0) $('cw-min').value = String(i.default_min);
-    if(i.checklist && i.checklist.length){
+    if(i.checklist && i.checklist.length && !isMove()){
       const items = i.checklist.map(c => Object.assign({}, c, {confirmed: c.value, saved: ckKey(c)}));
       let idx = items.findIndex(c => c.required && !ckFilled(c));
       if(idx < 0) idx = items.findIndex(c => !ckFilled(c));
@@ -252,18 +279,29 @@
     loadLocations();
     await loadParts(); // vor dem ersten "weiter" muessen die vorgemerkten Teile bekannt sein
   };
-  window.cwClose = function(){ $('cw').classList.remove('open'); S = null; if(window.pdhCopilotFor) window.pdhCopilotFor(null); };
+  window.cwClose = function(){
+    const s = S;
+    // Während des Speicherns nicht schließen (Esc, X): sonst legt das Board die Karte
+    // zurück, obwohl der Server gleich verschiebt oder abschließt
+    if(s && s.busy && !s.ok){ msg('', {{t "Speichere… bitte warten."}}); return; }
+    $('cw').classList.remove('open'); S = null; if(window.pdhCopilotFor) window.pdhCopilotFor(null);
+    // Abgebrochen (nicht gespeichert): Board legt die Karte zurück
+    if(s && !s.ok && s.onCancel){ try{ s.onCancel(); }catch(e){} }
+  };
   function msg(kind, text){ const m = $('cw-msg'); m.className = 'cw-msg ' + kind; m.textContent = text || ''; }
 
   function show(step){
     S.step = step;
     document.querySelectorAll('#cw .cw-pane').forEach(p => p.classList.toggle('on', +p.dataset.step === step));
     document.querySelectorAll('#cw-steps .cw-step').forEach(s => { const n = +s.dataset.step; s.classList.toggle('on', n === step); s.classList.toggle('ok', n < step); });
-    $('cw-back').style.display = (step > 0 || (step === 0 && S.ck) || (step === -1 && S.ck && S.ck.idx > 0)) ? '' : 'none';
+    $('cw-back').style.display = (step > firstStep() || (step === 0 && S.ck) || (step === -1 && S.ck && S.ck.idx > 0)) ? '' : 'none';
     if(step === -1) ckRender();
     $('cw-next').style.display = step < 4 ? '' : 'none';
-    $('cw-more').style.display = step === 4 ? '' : 'none';
-    $('cw-finish').style.display = step === 4 ? '' : 'none';
+    $('cw-more').style.display = step === 4 && !S.target ? '' : 'none';
+    $('cw-finish').style.display = step === 4 && !isMove() ? '' : 'none';
+    $('cw-move').style.display = step === 4 && isMove() ? '' : 'none';
+    $('cw-hint-finish').style.display = isMove() ? 'none' : '';
+    $('cw-hint-move').style.display = isMove() ? '' : 'none';
     $('cw-finish').disabled = !!(S.info && !S.info.can_finish);
     $('cw-finish').title = S.info && !S.info.can_finish ? {{t "Zum Abschließen fehlt dir die Berechtigung"}} : '';
     if(step === 4) renderSummary();
@@ -277,7 +315,7 @@
     if(step === 1){
       const min = +$('cw-min').value || 0;
       if(min < 0 || min > 1440) return {{t "Die Dauer muss zwischen 0 und 1440 Minuten liegen."}};
-      if(!i.running_since && min === 0 && i.booked_min === 0) return {{t "Bitte die Arbeitszeit angeben."}};
+      if(!i.running_since && min === 0 && i.booked_min === 0 && !(i.record_booked_min > 0)) return {{t "Bitte die Arbeitszeit angeben."}};
     }
     if(step === 2){
       const min = +$('cw-min').value || 0;
@@ -291,17 +329,21 @@
     if(S.step === -1 && S.ck){ ckGo(d); return; }
     if(d < 0 && S.step === 0 && S.ck){ S.ck.idx = S.ck.items.length; show(-1); return; }
     if(d > 0){ const err = check(S.step); if(err){ msg('err', err); return; } }
-    show(Math.max(0, Math.min(4, S.step + d)));
+    show(Math.max(firstStep(), Math.min(4, S.step + d)));
     if(S.step === 3) $('cw-comment').focus();
   };
 
   // ── Material ──
   async function loadParts(){
+    const cur = S; if(!cur || !cur.info) return;
+    let parts;
     try{
-      const res = await api(S.info.parts_url);
+      const res = await api(cur.info.parts_url);
       const json = await res.json();
-      S.parts = json.data || [];
-    }catch(e){ S.parts = []; }
+      parts = json.data || [];
+    }catch(e){ parts = []; }
+    if(S !== cur) return; // inzwischen geschlossen oder anderer Vorgang
+    S.parts = parts;
     $('cw-parts').innerHTML = S.parts.length ? S.parts.map(p => '<div class="cw-row"><i class="ti ti-package"></i><div class="grow">' + esc(p.part_name) + '<small>' + esc(p.part_number || '') + (p.storage_name ? ' · ' + esc(p.storage_name) : '') + reservedTag(p) + '</small></div><b>' + esc(p.qty) + '</b><button type="button" class="btn btn-icon" style="width:32px;height:32px" title="' + {{t "Entfernen"}} + '" onclick="cwDelPart(\'' + esc(p.id) + '\')"><i class="ti ti-x"></i></button></div>').join('') : '<div class="cw-empty">' + {{t "Noch kein Material reserviert."}} + '</div>';
     if(S.parts.length) $('cw-noparts').checked = false;
   }
@@ -311,13 +353,13 @@
     loadParts();
   };
   async function loadLocations(){
-    const sel = $('cw-part-loc');
+    const sel = $('cw-part-loc'), cur = S;
     try{
       const res = await api('/api/v1/storage/');
-      const json = await res.json(); const tree = json.data || json; const out = [];
+      const json = await res.json(); if(S !== cur) return; const tree = json.data || json; const out = [];
       (function walk(nodes, prefix){ (nodes || []).forEach(n => { const l = prefix ? prefix + ' › ' + n.name : n.name; out.push([n.id, l]); walk(n.children, l); }); })(Array.isArray(tree) ? tree : (tree.children || []), '');
       sel.innerHTML = '<option value="">' + {{t "Lagerort wählen…"}} + '</option>' + out.map(o => '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>').join('');
-    }catch(e){ sel.innerHTML = '<option value="">' + {{t "Lagerorte nicht verfügbar"}} + '</option>'; }
+    }catch(e){ if(S === cur) sel.innerHTML = '<option value="">' + {{t "Lagerorte nicht verfügbar"}} + '</option>'; }
   }
   $('cw-part-q').addEventListener('input', async function(){
     const q = this.value.trim().toLowerCase(), box = $('cw-part-results');
@@ -513,7 +555,8 @@
     const i = S.info, min = +$('cw-min').value || 0;
     const names = [...document.querySelectorAll('#cw-people input:checked')].map(x => x.parentElement.textContent.replace(x.parentElement.querySelector('.dept').textContent, '').trim());
     const time = i.running_since ? F({{t "Timer seit %s (wird gestoppt)"}}, i.running_since) : (min ? F({{t "%s ab %s"}}, hm(min), $('cw-start').value.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$3.$2.$1 ')) : F({{t "keine weitere (bisher %s)"}}, hm(i.booked_min)));
-    $('cw-sum').innerHTML = '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(p.qty + ' × ' + p.part_name)).join('<br>') : {{t "kein Material"}}) + '</dd>'
+    $('cw-sum').innerHTML = (S.target ? '<dt>' + {{t "Ziel"}} + '</dt><dd>' + esc(i.target_label || S.target) + '</dd>' : '')
+      + (isMove() ? '' : '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(p.qty + ' × ' + p.part_name)).join('<br>') : {{t "kein Material"}}) + '</dd>')
       + '<dt>' + {{t "Zeit"}} + '</dt><dd>' + esc(time) + '</dd>'
       + '<dt>' + {{t "Dabei"}} + '</dt><dd>' + (names.length ? esc(names.join(', ')) + ' <span style="color:var(--amber)">(' + {{t "gelb, zur Bestätigung"}} + ')</span>' : (S.who ? esc(S.who) : {{t "nur du"}})) + '</dd>'
       + (S.ck ? '<dt>' + {{t "Checkliste"}} + '</dt><dd>' + esc(F({{t "%d von %d erfasst"}}, S.ck.items.filter(ckFilled).length, S.ck.items.length)) + '</dd>' : '')
@@ -531,20 +574,27 @@
     }
     for(let s = 0; s < 4; s++){ const err = check(s); if(err && !(s === 0 && !finish)){ show(s); msg('err', err); return; } }
     if(finish && S.info.root_cause_required && !$('cw-cause').value.trim()){ show(3); msg('err', {{t "Bitte beschreiben, warum der Alarm kam (Feld Ursache)."}}); $('cw-cause').focus(); return; }
-    S.busy = true; $('cw-finish').disabled = true; $('cw-more').disabled = true; msg('', {{t "Speichere…"}});
+    const cur = S; // nach dem await nur cur verwenden (S kann inzwischen ein anderer sein)
+    cur.busy = true; $('cw-finish').disabled = true; $('cw-more').disabled = true; $('cw-move').disabled = true; msg('', {{t "Speichere…"}});
     const body = {no_parts: $('cw-noparts').checked, start: $('cw-start').value, minutes: S.info.running_since ? 0 : (+$('cw-min').value || 0),
-      colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish};
+      colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target};
     try{
-      const res = await api('/complete/' + S.type + '/' + S.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
       const json = await res.json();
       if(!res.ok || !json.success) throw new Error(json.error || {{t "Fehler"}});
+      // gespeichert: kein onCancel mehr; Board bekommt das Ergebnis (auch „gespeichert, nicht verschoben“)
+      cur.ok = true;
+      const done = cur.onDone || cur.done;
+      const finishUp = () => { if(S === cur) cwClose(); if(typeof done === 'function') done(json); else location.reload(); };
+      if(S !== cur){ finishUp(); return; } // Assistent ist schon zu: Ergebnis trotzdem weitergeben
       if(json.warning){ msg('warn', json.warning); }
       else { msg('ok', json.message); }
-      const done = S.done;
       // Erfolg kurz stehen lassen – mit „Nächster Termin“ etwas laenger zum Lesen
-      setTimeout(() => { cwClose(); if(typeof done === 'function') done(json); else location.reload(); }, json.warning ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));
+      setTimeout(finishUp, json.warning ? 3500 : (json.closed && /\d\d\.\d\d\.\d{4}/.test(json.message || '') ? 2500 : 900));
     }catch(e){
-      msg('err', e.message); S.busy = false; $('cw-finish').disabled = !S.info.can_finish; $('cw-more').disabled = false;
+      cur.busy = false;
+      if(S !== cur) return;
+      msg('err', e.message); $('cw-finish').disabled = !cur.info.can_finish; $('cw-more').disabled = false; $('cw-move').disabled = false;
     }
   };
   document.addEventListener('keydown', e => { if(e.key === 'Escape' && S) cwClose(); });

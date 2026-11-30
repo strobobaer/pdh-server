@@ -412,9 +412,9 @@ type Handler struct {
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool
 	mcpToolFn       func(r *http.Request, name string, args json.RawMessage) (string, error) // nur Tests: Werkzeug des KI-Zugangs (mcp.go)
-	assetGuardHook  func(r *http.Request, perm, infraID string) bool // nur Tests: Abteilungsprüfung der Anlage (assetGuardFor)
-	companyC        companyCacheState                                // Firmenstammdaten zwischengespeichert (company.go)
-	companyEditHook func(*http.Request) bool                         // Tests: company.edit überall?
+	assetGuardHook  func(r *http.Request, perm, infraID string) bool                         // nur Tests: Abteilungsprüfung der Anlage (assetGuardFor)
+	companyC        companyCacheState                                                        // Firmenstammdaten zwischengespeichert (company.go)
+	companyEditHook func(*http.Request) bool                                                 // Tests: company.edit überall?
 	viewDeptErr     error
 	kioskPermHook   func(r *http.Request, perm, infraID string) bool // Tests: Rechte je Anlage ("" = ohne Abteilungsbegrenzung), kiosk_terminals.go
 	updateCheckHook func(context.Context) storedUpdateCheck
@@ -514,7 +514,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/leitstand", h.LeitstandFramePage) // Leitstand im neuen Rahmen (leitstand_frame.go)
 	r.Post("/assignments/{ref}/{id}", h.AssignmentBoardAssign)
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
-	r.Get("/work/{kind}/{id}/peek", h.WorkPeek) // Vorschau rechts in der Liste (Entwurf 5.3)
+	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
+	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
+	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
 	r.Get("/account", h.AccountPage)
 	// Profilbilder (avatar.go); "me" = eigenes
 	r.Get("/avatar/{id}", h.AvatarWeb)
@@ -617,8 +619,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/projects", h.ProjectsPage)
 	r.Get("/projects/{id}", h.ProjectDetail)
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
-	h.maintenanceRoutes(r)     // Wartung (maintenance_web.go)
-	r.Get("/shifts", h.Shifts) // → Planer
+	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
+	r.Get("/shifts", h.Shifts)                                 // → Planer
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)
@@ -1105,12 +1107,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/core/settings", h.CoreSettingsPage)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
-	r.Get("/admin/gestaltung", h.UICatalogPage)                         // Bausteinkatalog (ui_catalog.go)
-	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)          // Firmenvorgabe des Rahmens (ui_frame.go)
-	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)          // Firmenvorgabe der Bereiche (nav_areas.go)
+	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)
+	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)              // Firmenvorgabe des Rahmens (ui_frame.go)
+	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)              // Firmenvorgabe der Bereiche (nav_areas.go)
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
-	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)        // Menü zuordnen (nav_assignment.go)
-	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb) // zurück auf die Vorgabe
+	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)            // Menü zuordnen (nav_assignment.go)
+	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb)     // zurück auf die Vorgabe
 	r.Get("/admin/icons/names", h.IconNamesWeb)
 	r.Post("/admin/icons", h.IconsSaveWeb)
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)

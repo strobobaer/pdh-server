@@ -60,6 +60,51 @@ func TestValidateCompletion(t *testing.T) {
 	}
 }
 
+// Board per Ziehen: Ziel-Spalten sind die offenen Spalten der Art plus „done“.
+func TestCompletionTargetLabel(t *testing.T) {
+	for _, c := range []struct {
+		kind, target, want string
+		ok                 bool
+	}{
+		{"ticket", "pending", "Wartet", true},
+		{"ticket", "done", "Erledigt", true},
+		{"fault", "analyzing", "Analysiert", true},
+		{"maintenance", "open", "Anstehend", true},
+		{"task", "in_progress", "In Arbeit", true},
+		{"ticket", "analyzing", "", false}, // Spalte nur bei Störungen
+		{"ticket", "resolved", "", false},  // abgeschlossen nur über „done“
+		{"setup", "running", "", false},    // Rüstzeiten ohne Assistent
+		{"setup", "done", "", false},
+		{"x", "open", "", false},
+	} {
+		got, ok := completionTargetLabel(c.kind, c.target)
+		if got != c.want || ok != c.ok {
+			t.Errorf("%s/%s: %q %v, erwartet %q %v", c.kind, c.target, got, ok, c.want, c.ok)
+		}
+	}
+	// jede Art des Assistenten hat ihre Board-Spalten
+	for typ := range completionKinds {
+		if _, ok := completionTargetLabel(typ, "done"); !ok {
+			t.Errorf("%s: kein Ziel „Erledigt“", typ)
+		}
+	}
+}
+
+// Ziel mit Abschluss-Pflichten: Material nur bei „Erledigt“, Text und Zeit immer.
+func TestValidateCompletionMove(t *testing.T) {
+	move := completionRequest{Comment: "Auf Teile gewartet", Minutes: 15, Target: "pending"}
+	if err := validateCompletion(&move, 0, 0, false); err != nil {
+		t.Fatalf("Verschieben ohne Material abgelehnt: %v", err)
+	}
+	noTime := completionRequest{Comment: "Auf Teile gewartet", Target: "pending"}
+	if err := validateCompletion(&noTime, 0, 0, false); err == nil {
+		t.Fatal("Verschieben ohne Zeit (noch keine gebucht) angenommen")
+	}
+	if err := validateCompletion(&noTime, 0, 30, false); err != nil {
+		t.Fatalf("Verschieben mit schon gebuchter Zeit abgelehnt: %v", err)
+	}
+}
+
 func TestDeptMatches(t *testing.T) {
 	want := []string{"Instandhaltung", "Elektro"}
 	for dept, exp := range map[string]bool{"Instandhaltung": true, "Elektrowerkstatt": true, "ELEKTRO": true, "Verwaltung": false, "": false} {
@@ -80,7 +125,9 @@ func TestCompletionKindsComplete(t *testing.T) {
 func TestWizardInLayout(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	out := renderPage(t, tmpl, "user_detail", UserDetailData{User: UserView{ID: "u1"}})
-	for _, want := range []string{`id="cw"`, "window.pdhComplete", "Wer war dabei?", "Kein Material verwendet", "Geht noch weiter", "cwSubmit(true)", `data-min="60"`} {
+	for _, want := range []string{`id="cw"`, "window.pdhComplete", "Wer war dabei?", "Kein Material verwendet", "Geht noch weiter", "cwSubmit(true)", `data-min="60"`,
+		// Board per Ziehen: Ziel-Spalte, Verschieben-Knopf, Karte zurück beim Abbrechen
+		`id="cw-move"`, "opts.target", "s.onCancel()", "cur.onDone || cur.done", "?target=", "target: cur.target"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Assistent: %q fehlt", want)
 		}

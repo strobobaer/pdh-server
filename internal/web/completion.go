@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -71,6 +72,42 @@ type completionInfo struct {
 	Checklist []*maintenance.TaskStep `json:"checklist,omitempty"`
 	// Wartung: geplante Dauer laut Plan (Minuten) – Vorschlag im Schritt Zeit
 	DefaultMin int `json:"default_min,omitempty"`
+	// Verschieben auf dem Board (?target=…): Ziel-Spalte und ihr Name
+	Target      string `json:"target,omitempty"`
+	TargetLabel string `json:"target_label,omitempty"`
+	// Verschieben: auf dem Vorgang von allen erfasste Zeit (Minuten) – ist schon
+	// welche da, ist weitere Zeit freiwillig (Entwurf Board, Entscheidung 4)
+	RecordBookedMin int `json:"record_booked_min,omitempty"`
+}
+
+// completionRecordBooked: auf dem Vorgang insgesamt erfasste Zeit (alle Personen).
+func (h *Handler) completionRecordBooked(ctx context.Context, k completionKind, id string) int {
+	var n int
+	_ = h.db.QueryRow(ctx, `SELECT COALESCE(SUM(duration_min), 0)::int FROM time_entries
+		WHERE ref_type::text = $1 AND ref_id = $2::uuid AND ended_at IS NOT NULL AND NOT pending`, k.RefType, id).Scan(&n)
+	return n
+}
+
+// completionTargetDone: Ziel „Erledigt“ beim Verschieben auf dem Board.
+const completionTargetDone = "done"
+
+// completionTargetLabel: Name der Ziel-Spalte auf dem Board (deutsch, wie im
+// Board) – „done“ = Erledigt, sonst eine offene Spalte der Art (workKinds.Flow).
+// ok = false, wenn es die Spalte bei dieser Art nicht gibt.
+func completionTargetLabel(kind, target string) (string, bool) {
+	wk, ok := workKinds[kind]
+	if !ok || wk.NoCompletion {
+		return "", false
+	}
+	if target == completionTargetDone {
+		return "Erledigt", true
+	}
+	for _, s := range wk.Flow {
+		if s.Key == target {
+			return s.Label, true
+		}
+	}
+	return "", false
 }
 
 func (h *Handler) completionDepartments(ctx context.Context) []string {
@@ -144,11 +181,26 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	info := completionInfo{Type: k.Type, Label: tr(lang, k.Label), Title: title, Status: status, PartsURL: k.PartsAPI + id + "/pending-parts",
 		RootCause: k.RootCause, CanFinish: h.canFinish(r, k, id), Departments: h.completionDepartments(ctx)}
+	if target := strings.TrimSpace(r.URL.Query().Get("target")); target != "" {
+		lbl, ok := completionTargetLabel(k.Type, target)
+		if !ok {
+			completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "Diese Spalte gibt es für den Vorgang nicht.")})
+			return
+		}
+		if target != completionTargetDone && !h.completionMoveAllowed(r, k, id) {
+			completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, "Du kannst nur Vorgänge verschieben, die dir zugewiesen sind oder die du verantwortest.")})
+			return
+		}
+		info.Target, info.TargetLabel = target, tr(lang, lbl)
+	}
 	if k.Type == "ticket" { // Alarm-Ticket: Ursache ist Pflicht
 		_ = h.db.QueryRow(ctx, `SELECT requires_root_cause FROM tickets WHERE id = $1::uuid`, id).Scan(&info.RootCauseRequired)
 	}
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(SUM(duration_min), 0)::int FROM time_entries
 		WHERE user_id = $1::uuid AND ref_type::text = $2 AND ref_id = $3::uuid AND ended_at IS NOT NULL AND NOT pending`, u.ID, k.RefType, id).Scan(&info.BookedMin)
+	if info.Target != "" {
+		info.RecordBookedMin = h.completionRecordBooked(ctx, k, id)
+	}
 	var running *time.Time
 	_ = h.db.QueryRow(ctx, `SELECT started_at FROM time_entries
 		WHERE user_id = $1::uuid AND ref_type::text = $2 AND ref_id = $3::uuid AND ended_at IS NULL ORDER BY started_at DESC LIMIT 1`, u.ID, k.RefType, id).Scan(&running)
@@ -198,6 +250,10 @@ type completionRequest struct {
 	Comment    string   `json:"comment"`
 	RootCause  string   `json:"root_cause"`
 	Finish     bool     `json:"finish"` // false = "geht noch weiter"
+	// Target: Ziel-Spalte beim Verschieben auf dem Board (Person ohne
+	// work.board_move). „done“ = abschließen wie „Fertig“, eine offene Spalte
+	// = nach Zeit, Mitwirkenden und Kommentar dorthin verschieben. Leer = wie bisher.
+	Target string `json:"target"`
 }
 
 // validateCompletion prueft die Eingaben ohne Datenbank.
@@ -281,26 +337,64 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := getUser(r)
 	lang := ctxLang(ctx)
-	fail := func(status int, err error) {
-		completionJSON(w, status, map[string]any{"success": false, "error": tr(lang, err.Error())})
-	}
 	var in completionRequest
+	var status string // gelesener Status des Vorgangs
+	moved := false    // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
+	fail := func(code int, err error) {
+		if moved {
+			// Buchen gescheitert: Verschieben zurücknehmen (bedingt – nur wenn der
+			// Vorgang noch in der Ziel-Spalte steht)
+			if rerr := h.workSetStatusFrom(context.WithoutCancel(ctx), k.Type, id, in.Target, status, u.ID, "Verschieben zurückgenommen (Speichern fehlgeschlagen)"); rerr != nil {
+				componentLog("arbeitsbereich").Warn().Err(rerr).Str("art", k.Type).Str("id", id).Msg("assistent: verschieben zurücknehmen")
+			}
+			moved = false
+		}
+		completionJSON(w, code, map[string]any{"success": false, "error": tr(lang, err.Error())})
+	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err := json.Unmarshal(body, &in); err != nil {
 		fail(http.StatusBadRequest, uiError("ungültige Daten"))
 		return
 	}
+	in.Target = strings.TrimSpace(in.Target)
+	var targetDE string // Name der Ziel-Spalte (deutsch, für den Verlauf)
+	if in.Target != "" {
+		lbl, ok := completionTargetLabel(k.Type, in.Target)
+		if !ok {
+			fail(http.StatusBadRequest, uiError("Diese Spalte gibt es für den Vorgang nicht."))
+			return
+		}
+		targetDE = lbl
+		in.Finish = in.Target == completionTargetDone // Material nur beim Abschluss
+		// offene Spalte: dieselbe Regel wie auf dem Board (work_move.go) – sonst ließe
+		// sie sich mit einem direkten Aufruf des Assistenten umgehen
+		if !in.Finish && !h.completionMoveAllowed(r, k, id) {
+			fail(http.StatusForbidden, uiError("Du kannst nur Vorgänge verschieben, die dir zugewiesen sind oder die du verantwortest."))
+			return
+		}
+	}
 	if in.Finish && !h.canFinish(r, k, id) {
 		fail(http.StatusForbidden, uiError("Keine Berechtigung, diesen Vorgang abzuschließen."))
 		return
 	}
-	title, status, err := h.completionRecord(ctx, k, id)
+	// Ein Vorgang nacheinander (dieselbe Sperre wie das Board): zwei gleichzeitige
+	// Anfragen würden sonst beide Zeit und Kommentar buchen, aber nur eine verschieben
+	// oder abschließen. Status-Prüfung, Buchen und Statuswechsel laufen unter der Sperre.
+	mu := workMoveLock(k.Type, id)
+	mu.Lock()
+	defer mu.Unlock()
+	title, st, err := h.completionRecord(ctx, k, id)
+	status = st
 	if err != nil {
 		fail(http.StatusNotFound, err)
 		return
 	}
 	if closedStatus[status] {
 		fail(http.StatusConflict, uiError("Der Vorgang ist bereits abgeschlossen."))
+		return
+	}
+	if in.Target != "" && !in.Finish && status == in.Target {
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": tr(lang, "Der Vorgang steht schon in „%s“.", tr(lang, targetDE))})
 		return
 	}
 	parts, err := h.completionPendingParts(ctx, k, id)
@@ -311,6 +405,10 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	var booked int
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(SUM(duration_min), 0)::int FROM time_entries
 		WHERE user_id = $1::uuid AND ref_type::text = $2 AND ref_id = $3::uuid AND ended_at IS NOT NULL AND NOT pending`, u.ID, k.RefType, id).Scan(&booked)
+	if booked == 0 && in.Target != "" {
+		// Board: Zeit ist Pflicht nur, wenn auf dem Vorgang noch keine gebucht ist
+		booked = h.completionRecordBooked(ctx, k, id)
+	}
 	var runID string
 	var runStart time.Time
 	_ = h.db.QueryRow(ctx, `SELECT id::text, started_at FROM time_entries
@@ -338,6 +436,21 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// ── Board: erst bedingt verschieben, dann buchen ──
+	// Hat inzwischen jemand anderes den Status geändert, wird nichts gebucht.
+	// Scheitert das Buchen danach, nimmt fail() das Verschieben zurück.
+	if !in.Finish && in.Target != "" {
+		if err := h.completionSetStatus(ctx, k, id, status, in.Target, u.ID); err != nil {
+			code := http.StatusInternalServerError
+			if errors.Is(err, errCompletionStatusChanged) {
+				code = http.StatusConflict
+			}
+			fail(code, err)
+			return
+		}
+		moved = true
+	}
+
 	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen ──
 	var start, end time.Time
 	desc := k.Label + ": " + title
@@ -349,7 +462,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	case runID != "":
 		start, end = runStart, time.Now()
 		if _, err := h.db.Exec(ctx, `UPDATE time_entries SET ended_at = $1, duration_min = GREATEST(1, EXTRACT(EPOCH FROM ($1 - started_at))::int / 60)
-			WHERE id = $2::uuid`, end, runID); err != nil {
+			WHERE id = $2::uuid AND ended_at IS NULL`, end, runID); err != nil {
 			fail(http.StatusInternalServerError, err)
 			return
 		}
@@ -395,6 +508,15 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if moved {
+		// Board: verschoben (oben, bedingt), Zeit, Mitwirkende und Kommentar gespeichert
+		moved = false
+		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst, auf dem Board nach „"+targetDE+"“ verschoben", u.ID)
+		h.terminalCompletionNote(r, k, id, false)
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "moved": true, "status": in.Target,
+			"message": tr(lang, "Nach „%s“ verschoben.", tr(lang, targetDE))})
+		return
+	}
 	if !in.Finish {
 		_, _ = h.completionInProgress(ctx, k, id)
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst (geht noch weiter)", u.ID)
@@ -428,6 +550,22 @@ func (h *Handler) completionInProgress(ctx context.Context, k completionKind, id
 		return false, err
 	}
 	return tag.RowsAffected() > 0, nil
+}
+
+// errCompletionStatusChanged: der Status wurde zwischen Lesen und Verschieben
+// von jemand anderem geändert.
+var errCompletionStatusChanged = uiError("Der Vorgang wurde inzwischen geändert – bitte die Seite neu laden.")
+
+// completionSetStatus verschiebt einen offenen Vorgang in eine andere offene
+// Spalte (Board mit Abfrage). Bedingt in einem Schritt: nur wenn der Status noch
+// „from“ ist (workSetStatusFrom, kein zweites, unbedingtes Update); danach Verlauf
+// und Abgleich mit verknüpften Vorgängen. Ein Fehler heißt: nichts verschoben.
+func (h *Handler) completionSetStatus(ctx context.Context, k completionKind, id, from, to, uid string) error {
+	err := h.workSetStatusFrom(ctx, k.Type, id, from, to, uid, "Status geändert")
+	if errors.Is(err, errWorkMoveChanged) {
+		return errCompletionStatusChanged
+	}
+	return err
 }
 
 // completionValidColleagues: nur aktive, echte Benutzer (nicht man selbst).
@@ -564,6 +702,22 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 // canFinish: Abschluss-Recht der Person – oder Fertigmeldung per Karte am
 // Leitstand (dort ist sie schon als Instandhaltung/IT geprueft, wie bei den
 // uebrigen Leitstand-Aktionen).
+// completionMoveAllowed: darf die Person den Vorgang über den Assistenten in eine
+// offene Spalte verschieben? Wie auf dem Board (work_move.go): mit work.board_move
+// und dem Bearbeiten-Recht der Art am Vorgang (Abteilung, hasPermRec), sonst nur
+// eigene Vorgänge wie „Meine“ im Board (workMoveMine). Nach „Erledigt“ gilt canFinish.
+func (h *Handler) completionMoveAllowed(r *http.Request, k completionKind, id string) bool {
+	wk, ok := workKinds[k.Type]
+	if !ok || h.db == nil {
+		return false
+	}
+	if h.hasPermRec(r, permWorkBoardMove, wk.Module, id) && h.hasPermRec(r, k.EditPerm, wk.Module, id) {
+		return true
+	}
+	u := getUser(r)
+	return u != nil && h.workMoveMine(r.Context(), wk, id, u.ID)
+}
+
 func (h *Handler) canFinish(r *http.Request, k completionKind, id string) bool {
 	return h.hasPermRec(r, k.DonePerm, k.RefType, id) || boardCompleteFrom(r.Context()) || h.completionInvolved(r, k, id)
 }

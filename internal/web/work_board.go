@@ -152,6 +152,10 @@ type workCard struct {
 	Overdue, DueNow, Unassigned, New, Mine, Upcoming                              bool // DueNow: faellig bis heute
 	CreatedAgo                                                                    string
 	Origin                                                                        string // Herkunft (Tickets, Störungen; record_origin.go)
+	// Board per Ziehen (work_move.go): Movable = Karte lässt sich ziehen,
+	// MoveDirect = ohne Abfrage verschieben (Recht work.board_move am Vorgang).
+	// Movable ohne MoveDirect: eigener Vorgang, der Assistent fragt nach.
+	Movable, MoveDirect bool
 }
 
 type workChip struct {
@@ -230,9 +234,14 @@ type workArea struct {
 	DueDays                      int
 	Brokers                      string
 	CanSettings                  bool
-	Notice                       string
-	OpenCount, OverdueCount      int
-	UnassignedCount              int
+	// Board per Ziehen: MoveOK = die Art lässt sich verschieben (nicht Rüstzeiten),
+	// CanMoveAll = Recht work.board_move irgendwo (Kästchen und Auswahl-Leiste).
+	// MoveLimited = das Recht nur in einzelnen Abteilungen (Hinweis über dem Board).
+	MoveOK, CanMoveAll      bool
+	MoveLimited             bool
+	Notice                  string
+	OpenCount, OverdueCount int
+	UnassignedCount         int
 }
 
 type WorkBoardData struct {
@@ -361,6 +370,7 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
 		a.buildBoard(open)
+		h.workBoardMoveFlags(r, &a)
 		a.RecentDone = h.workRecentDone(ctx, r, k)
 	case "rules":
 		if !k.NoDue {
@@ -700,6 +710,69 @@ func (a *workArea) buildBoard(open []workCard) {
 			col.Cards = col.Cards[:workBoardColLimit]
 		}
 		a.Board = append(a.Board, col)
+	}
+}
+
+// workBoardMoveFlags: wer welche Karte des Boards ziehen darf (Entwurf
+// docs/superpowers/specs/2026-11-30-board-ziehen-design.md). Ohne Abfrage mit dem
+// Recht work.board_move und dem Bearbeiten-Recht der Art am Vorgang (Abteilung) – wie
+// workMoveDirect; sonst nur eigene Vorgänge („Meine“) über den Assistenten. Die
+// Abteilungen aller Karten kommen aus einer Abfrage (nicht je Karte). Der Server prüft
+// beim Verschieben neu (auch das Abschluss-Recht nach „Erledigt“).
+func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
+	if !workMoveKinds[a.Kind.Key] || a.Kind.NoCompletion {
+		return
+	}
+	u := getUser(r)
+	if u == nil || u.ID == "" {
+		return
+	}
+	ck, ok := completionKinds[a.Kind.Key]
+	if !ok {
+		return
+	}
+	a.MoveOK = true
+	some := h.hasPerm(r, permWorkBoardMove) && h.hasPerm(r, ck.EditPerm)
+	// überall: keine Abfrage; ohne rbac (Tests mit hasPermHook) gilt das Recht überall
+	all := some && h.rbac == nil
+	if some && h.rbac != nil {
+		allMove, _ := h.rbac.Scope(u.ID, string(u.Role), permWorkBoardMove)
+		allEdit, _ := h.rbac.Scope(u.ID, string(u.Role), ck.EditPerm)
+		all = allMove && allEdit
+	}
+	a.CanMoveAll = some
+	a.MoveLimited = some && !all
+	var depts map[string][]string
+	batch := false
+	if some && !all {
+		var ids []string
+		for ci := range a.Board {
+			for _, c := range a.Board[ci].Cards {
+				if !c.Upcoming {
+					ids = append(ids, c.ID)
+				}
+			}
+		}
+		depts, batch = h.recordDepartmentsBatch(r.Context(), a.Kind.Module, ids)
+	}
+	for ci := range a.Board {
+		for i := range a.Board[ci].Cards {
+			c := &a.Board[ci].Cards[i]
+			if c.Upcoming {
+				continue
+			}
+			switch {
+			case !some:
+			case all:
+				c.MoveDirect = true
+			case batch:
+				d := depts[c.ID]
+				c.MoveDirect = h.hasPermIn(r, permWorkBoardMove, d) && h.hasPermIn(r, ck.EditPerm, d)
+			default: // Rückfall: je Karte
+				c.MoveDirect = h.hasPermRec(r, permWorkBoardMove, a.Kind.Module, c.ID) && h.hasPermRec(r, ck.EditPerm, a.Kind.Module, c.ID)
+			}
+			c.Movable = c.MoveDirect || c.Mine
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
 )
@@ -207,10 +208,78 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status,
 }
 
 func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, userID string, noPartsNeeded bool) error {
-	_, err := r.db.Exec(ctx,
+	return r.resolveFrom(ctx, id, "", false, resolution, rootCause, noPartsNeeded)
+}
+
+// errStatusChanged: die Aufgabe hat nicht mehr den erwarteten Status (ResolveFrom).
+var errStatusChanged = errors.New("aufgabe inzwischen geändert")
+
+// ErrAlreadyClosed: die Aufgabe ist schon gelöst, verworfen bzw. archiviert (z. B. eben
+// auf dem Board oder am anderen Server) – Service.Resolve schließt nie zweimal ab,
+// nichts wird gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
+var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
+
+// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn die Aufgabe nicht
+// archiviert ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
+// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben.
+func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen bool, resolution, rootCause string, noPartsNeeded bool) error {
+	guard := onlyOpen || from != ""
+	tag, err := r.db.Exec(ctx,
 		`UPDATE tasks SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$3,
-		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), updated_at=NOW() WHERE id=$4`,
-		resolution, rootCause, noPartsNeeded, id)
+		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), updated_at=NOW()
+		WHERE id=$4 AND (NOT $6::bool OR archived_at IS NULL) AND ($5::text = '' OR status::text = $5::text)`,
+		resolution, rootCause, noPartsNeeded, id, from, guard)
+	if err != nil {
+		return err
+	}
+	if guard && tag.RowsAffected() != 1 {
+		if from != "" {
+			return errStatusChanged
+		}
+		return ErrAlreadyClosed
+	}
+	return nil
+}
+
+// checkOpen: Vorprüfung vor dem Abschluss. Schon archiviert → ErrAlreadyClosed;
+// mit from: nicht mehr im Status „from“ (oder nicht gefunden) → errStatusChanged.
+func (r *Repository) checkOpen(ctx context.Context, id, from string) error {
+	var open bool
+	err := r.db.QueryRow(ctx, `SELECT archived_at IS NULL AND ($2::text = '' OR status::text = $2::text)
+		FROM tasks WHERE id=$1::uuid`, id, from).Scan(&open)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if from != "" {
+			return errStatusChanged
+		}
+		return nil // wie bisher: der Fehler kommt aus den folgenden Schritten
+	case err != nil:
+		return err
+	case !open && from != "":
+		return errStatusChanged
+	case !open:
+		return ErrAlreadyClosed
+	}
+	return nil
+}
+
+// claimPendingPart nimmt einen nicht reservierten Eintrag der Merkliste an sich
+// (löscht ihn). true nur für den Aufrufer, der ihn wirklich entfernt hat – nur der
+// bucht das Teil.
+func (r *Repository) claimPendingPart(ctx context.Context, id string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `DELETE FROM task_pending_parts WHERE id=$1::uuid AND NOT reserved`, id)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// restorePendingPart legt einen an sich genommenen Eintrag nach einer
+// gescheiterten Buchung wieder an (gleiche Kennung).
+func (r *Repository) restorePendingPart(ctx context.Context, p *PendingPart) error {
+	_, err := r.db.Exec(ctx, `INSERT INTO task_pending_parts (id, task_id, part_id, storage_node_id, qty, created_by, created_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7) ON CONFLICT (id) DO NOTHING`,
+		p.ID, p.TaskID, p.PartID, p.StorageNodeID, p.Qty, p.CreatedBy, p.CreatedAt)
 	return err
 }
 
@@ -327,6 +396,29 @@ func (s *Service) Discard(ctx context.Context, id, userID string) error {
 }
 
 func (s *Service) Resolve(ctx context.Context, taskID, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	return s.resolveFrom(ctx, taskID, "", resolution, rootCause, userID, noPartsNeeded)
+}
+
+// ResolveFrom wie Resolve, aber nur, wenn die Aufgabe noch den Status „from“ hat und
+// nicht archiviert ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
+// über beide Server). changed = false: inzwischen geändert oder abgeschlossen – dann
+// ist nichts abgeschlossen. Geprüft vor dem Buchen der Teile und im Abschluss-Update.
+func (s *Service) ResolveFrom(ctx context.Context, taskID, from, resolution, rootCause, userID string, noPartsNeeded bool) (bool, error) {
+	if from == "" {
+		return false, fmt.Errorf("erwarteter status fehlt")
+	}
+	err := s.resolveFrom(ctx, taskID, from, resolution, rootCause, userID, noPartsNeeded)
+	if errors.Is(err, errStatusChanged) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	// schon abgeschlossen bzw. nicht mehr im erwarteten Status → nichts tun
+	if err := s.repo.checkOpen(ctx, taskID, from); err != nil {
+		return err
+	}
 	actionCount, err := s.repo.CountActions(ctx, taskID)
 	if err != nil {
 		return err
@@ -341,8 +433,13 @@ func (s *Service) Resolve(ctx context.Context, taskID, resolution, rootCause, us
 	if !noPartsNeeded && len(pendingParts) == 0 {
 		return fmt.Errorf(`bitte verwendete ersatzteile erfassen oder "keine teile benötigt" bestätigen`)
 	}
+	// Jeder Eintrag wird vor dem Buchen aus der Merkliste genommen (claimPendingPart):
+	// nur wer ihn entfernt hat, bucht ihn – zwei gleichzeitige Abschlüsse (Board und
+	// Assistent, beide Server) buchen ein Teil so nie doppelt. Scheitert die Buchung,
+	// kommt der Eintrag zurück.
 	if invService != nil {
 		// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
+		// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 		if err := invService.ConsumeReservations(ctx, "task", taskID); err != nil {
 			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
 		}
@@ -350,21 +447,47 @@ func (s *Service) Resolve(ctx context.Context, taskID, resolution, rootCause, us
 			if pp.Reserved {
 				continue
 			}
+			claimed, cerr := s.repo.claimPendingPart(ctx, pp.ID)
+			if cerr != nil {
+				return cerr
+			}
+			if !claimed {
+				continue // schon von einem anderen Abschluss gebucht
+			}
 			_, bookErr := invService.Book(ctx, &inventory.BookMovementInput{
 				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty,
 				StorageNodeID: pp.StorageNodeID, Reference: "Aufgabe " + taskID, TaskID: taskID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
+				_ = s.repo.restorePendingPart(context.WithoutCancel(ctx), pp)
 				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
-			_ = s.repo.DeletePendingPart(ctx, pp.ID)
 		}
 	}
-	if err := s.repo.Resolve(ctx, taskID, resolution, rootCause, userID, noPartsNeeded); err != nil {
+	if err := s.repo.resolveFrom(ctx, taskID, from, true, resolution, rootCause, noPartsNeeded); err != nil {
 		return err
 	}
 	if taskLinker != nil {
 		taskLinker.OnTaskStatusChanged(ctx, taskID, "resolved", userID)
 	}
 	return nil
+}
+
+// UpdateStatusFrom wechselt zwischen offenen Status nur, wenn der Status noch
+// „from“ ist und die Aufgabe nicht archiviert (Board per Ziehen, Wettlaufschutz).
+// changed = false: inzwischen geändert, nichts geschrieben. Danach Abgleich
+// verknüpfter Vorgänge wie UpdateStatus (den Verlauf schreibt der Aufrufer).
+func (s *Service) UpdateStatusFrom(ctx context.Context, id, from string, status Status, userID string) (bool, error) {
+	if status == StatusResolved || status == StatusClosed {
+		return false, fmt.Errorf(`bitte die Aufgabe über "Aufgabe lösen" abschließen, nicht über die Status-Auswahl`)
+	}
+	tag, err := s.repo.db.Exec(ctx, `UPDATE tasks SET status=$1, updated_at=NOW()
+		WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`, status, id, from)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false, err
+	}
+	if taskLinker != nil && userID != "" {
+		taskLinker.OnTaskStatusChanged(ctx, id, string(status), userID)
+	}
+	return true, nil
 }

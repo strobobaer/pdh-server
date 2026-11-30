@@ -3,6 +3,7 @@ package faults
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -136,6 +137,16 @@ func (s *Service) List(ctx context.Context, status FaultStatus) ([]*Fault, error
 	return s.repo.List(ctx, status)
 }
 
+// UpdateStatus: Wechsel zwischen den offenen Status (z. B. Board per Ziehen) mit
+// Verlauf und Abgleich verknüpfter Vorgänge. Abschließen geht nur über Resolve.
+func (s *Service) UpdateStatus(ctx context.Context, id string, status FaultStatus, userID string) error {
+	switch status {
+	case StatusDetected, StatusAnalyzing, StatusInProgress, StatusPending:
+		return s.repo.UpdateStatus(ctx, id, status, userID)
+	}
+	return fmt.Errorf(`bitte die Störung über "Beheben" abschließen, nicht über die Status-Auswahl`)
+}
+
 func (s *Service) Analyze(ctx context.Context, faultID string) (*CopilotAnalysis, error) {
 	fault, err := s.repo.GetByID(ctx, faultID)
 	if err != nil {
@@ -202,6 +213,92 @@ func (s *Service) Chat(ctx context.Context, faultID, userID, message string, his
 }
 
 func (s *Service) Resolve(ctx context.Context, faultID, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	return s.resolveFrom(ctx, faultID, "", resolution, rootCause, userID, noPartsNeeded)
+}
+
+// errStatusChanged: die Störung hat nicht mehr den erwarteten Status (ResolveFrom).
+var errStatusChanged = errors.New("störung inzwischen geändert")
+
+// ResolveFrom wie Resolve, aber nur, wenn die Störung noch den Status „from“ hat und
+// nicht archiviert ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
+// über beide Server). changed = false: inzwischen geändert oder abgeschlossen – dann
+// ist nichts abgeschlossen. Geprüft vor dem Buchen der Teile und im Abschluss-Update.
+func (s *Service) ResolveFrom(ctx context.Context, faultID, from, resolution, rootCause, userID string, noPartsNeeded bool) (bool, error) {
+	if from == "" {
+		return false, fmt.Errorf("erwarteter status fehlt")
+	}
+	err := s.resolveFrom(ctx, faultID, from, resolution, rootCause, userID, noPartsNeeded)
+	if errors.Is(err, errStatusChanged) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// ErrAlreadyClosed: die Störung ist schon gelöst bzw. archiviert (z. B. eben auf dem
+// Board oder am anderen Server) – Resolve schließt nie zweimal ab, nichts wird
+// gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
+var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
+
+// resolveFromDB: Abschluss-Update mit Verlauf, nur für eine noch offene Störung
+// (nicht archiviert; mit from != "" zusätzlich im Status „from“). Sonst
+// errStatusChanged (from gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben.
+func (s *Service) resolveFromDB(ctx context.Context, id, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	tag, err := s.repo.db.Exec(ctx,
+		`UPDATE faults SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$5,
+		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), archived_by=$4, updated_at=NOW()
+		WHERE id=$3 AND archived_at IS NULL AND ($6::text = '' OR status::text = $6::text)`,
+		resolution, rootCause, id, userID, noPartsNeeded, from)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() != 1 {
+		if from != "" {
+			return errStatusChanged
+		}
+		return ErrAlreadyClosed
+	}
+	_, _ = s.repo.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
+		VALUES ('fault', $1, 'resolved', 'status', 'resolved', $2, 'Störung gelöst und archiviert')`, id, userID)
+	return nil
+}
+
+// claimPendingPart nimmt einen nicht reservierten Eintrag der Merkliste an sich
+// (löscht ihn). true nur für den Aufrufer, der ihn wirklich entfernt hat – nur der
+// bucht das Teil.
+func (r *Repository) claimPendingPart(ctx context.Context, id string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `DELETE FROM fault_pending_parts WHERE id=$1::uuid AND NOT reserved`, id)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// restorePendingPart legt einen an sich genommenen Eintrag nach einer
+// gescheiterten Buchung wieder an (gleiche Kennung).
+func (r *Repository) restorePendingPart(ctx context.Context, p *PendingPart) error {
+	_, err := r.db.Exec(ctx, `INSERT INTO fault_pending_parts (id, fault_id, part_id, storage_node_id, qty, created_by, created_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7) ON CONFLICT (id) DO NOTHING`,
+		p.ID, p.FaultID, p.PartID, p.StorageNodeID, p.Qty, p.CreatedBy, p.CreatedAt)
+	return err
+}
+
+func (s *Service) resolveFrom(ctx context.Context, faultID, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	// Vorprüfung: schon abgeschlossen bzw. nicht mehr im erwarteten Status → nichts tun
+	var open bool
+	switch err := s.repo.db.QueryRow(ctx, `SELECT archived_at IS NULL AND ($2::text = '' OR status::text = $2::text)
+		FROM faults WHERE id=$1::uuid`, faultID, from).Scan(&open); {
+	case errors.Is(err, pgx.ErrNoRows):
+		if from != "" {
+			return errStatusChanged
+		}
+	case err != nil:
+		return err
+	case !open:
+		if from != "" {
+			return errStatusChanged
+		}
+		return ErrAlreadyClosed
+	}
 	actionCount, err := s.repo.CountActions(ctx, faultID)
 	if err != nil {
 		return err
@@ -219,11 +316,13 @@ func (s *Service) Resolve(ctx context.Context, faultID, resolution, rootCause, u
 	}
 
 	// Vorgemerkte Ersatzteile jetzt tatsaechlich buchen (Warenausgang).
-	// Erfolgreich gebuchte Eintraege werden sofort aus der Merkliste
-	// entfernt, damit ein Wiederholungsversuch nach einem Fehler nicht
-	// bereits gebuchte Teile doppelt bucht.
+	// Jeder Eintrag wird vor dem Buchen aus der Merkliste genommen (claimPendingPart):
+	// nur wer ihn entfernt hat, bucht ihn – zwei gleichzeitige Abschlüsse (Board und
+	// Assistent, beide Server) buchen ein Teil so nie doppelt. Scheitert die Buchung,
+	// kommt der Eintrag zurück.
 	if invService != nil {
 		// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
+		// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 		if err := invService.ConsumeReservations(ctx, "fault", faultID); err != nil {
 			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
 		}
@@ -231,18 +330,25 @@ func (s *Service) Resolve(ctx context.Context, faultID, resolution, rootCause, u
 			if pp.Reserved {
 				continue
 			}
+			claimed, cerr := s.repo.claimPendingPart(ctx, pp.ID)
+			if cerr != nil {
+				return cerr
+			}
+			if !claimed {
+				continue // schon von einem anderen Abschluss gebucht
+			}
 			_, bookErr := invService.Book(ctx, &inventory.BookMovementInput{
 				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty,
 				StorageNodeID: pp.StorageNodeID, Reference: "Störung " + faultID, FaultID: faultID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
+				_ = s.repo.restorePendingPart(context.WithoutCancel(ctx), pp)
 				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
-			_ = s.repo.DeletePendingPart(ctx, pp.ID)
 		}
 	}
 
-	err = s.repo.Resolve(ctx, faultID, resolution, rootCause, userID, noPartsNeeded)
+	err = s.resolveFromDB(ctx, faultID, from, resolution, rootCause, userID, noPartsNeeded)
 	if err == nil && eventBus != nil {
 		eventBus.Publish("fault.resolved", map[string]interface{}{
 			"id": faultID, "resolution": resolution, "root_cause": rootCause, "resolved_by": userID,
@@ -472,4 +578,27 @@ func (h *Handler) UpdateCostCenter(w http.ResponseWriter, r *http.Request) {
 func (s *Service) SimilarForText(ctx context.Context, title, description string, infraID *string, limit int) ([]SimilarFault, error) {
 	f := &Fault{ID: "00000000-0000-0000-0000-000000000000", Title: title, Description: description, InfrastructureID: infraID}
 	return s.repo.SimilarFaults(ctx, f, limit)
+}
+
+// UpdateStatusFrom wechselt zwischen offenen Status nur, wenn der Status noch
+// „from“ ist und die Störung nicht archiviert (Board per Ziehen, Wettlaufschutz).
+// changed = false: inzwischen geändert, nichts geschrieben. Danach Verlauf und
+// Abgleich verknüpfter Vorgänge wie UpdateStatus.
+func (s *Service) UpdateStatusFrom(ctx context.Context, id, from string, status FaultStatus, userID string) (bool, error) {
+	switch status {
+	case StatusDetected, StatusAnalyzing, StatusInProgress, StatusPending:
+	default:
+		return false, fmt.Errorf(`bitte die Störung über "Beheben" abschließen, nicht über die Status-Auswahl`)
+	}
+	tag, err := s.repo.db.Exec(ctx, `UPDATE faults SET status=$1, updated_at=NOW()
+		WHERE id=$2::uuid AND status::text=$3 AND archived_at IS NULL`, status, id, from)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false, err
+	}
+	if userID != "" {
+		_, _ = s.repo.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, created_by, message)
+			VALUES ('fault', $1, 'status', 'status', $2, $3, $4, 'Status geändert')`, id, from, string(status), userID)
+		notifyFaultLinkerStatus(ctx, id, string(status), userID)
+	}
+	return true, nil
 }

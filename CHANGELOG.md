@@ -10,6 +10,38 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.93] – 2026-11-30
+
+### Neu
+
+- Board von Tickets, Störungen, Aufgaben und Wartung: Karten lassen sich per Ziehen in eine andere Spalte oder nach „Erledigt“ verschieben – am Touch-Bildschirm Karte kurz halten, dann ziehen.
+- Mit dem Recht „Vorgänge auf dem Board ohne Abfrage verschieben“ wird die Karte sofort verschoben; dazu braucht es das Bearbeiten-Recht und für „Erledigt“ das Abschließen-Recht. Für dich wird je Verschieben 1 Stunde gebucht; läuft dein Timer für diesen Vorgang, wird er gestoppt. Nach „Erledigt“ wird der Vorgang mit einer Maßnahme abgeschlossen; reservierte Teile werden verbraucht, Material wird nicht abgefragt.
+- Alarm-Tickets ohne Ursache und Wartungen mit offener Pflicht-Checkliste schließt das Board nicht ab – das geht im Assistenten.
+- Mit dem Recht lassen sich mehrere Karten über die Kästchen auswählen und mit „Verschieben nach …“ auf einmal verschieben (höchstens 200). Beim Verschieben mehrerer Karten wird je Karte 1 Stunde gebucht. Was nicht geklappt hat, steht danach über dem Board in einer Liste – je Karte mit Titel und Grund.
+- Lässt sich die Zeit nicht buchen, ist die Karte trotzdem verschoben – die Meldung sagt das, die Zeit bitte von Hand nachtragen.
+- Ohne das Recht ziehst du nur eigene Vorgänge (dir oder deiner Gruppe zugewiesen, von dir verantwortet, bei Aufgaben auch als Mitwirkende/r). Dann öffnet der Fertigstellen-Assistent. Er fragt Text und Zeit ab – Zeit nur, wenn auf dem Vorgang noch keine erfasst ist. Wer dabei war, ist freiwillig. Material fragt er nur beim Ziehen nach „Erledigt“ ab. „Abbrechen“ legt die Karte zurück.
+- Rüstzeiten lassen sich nicht ziehen; anstehende Wartungen stehen nicht auf dem Board, sondern in der Liste unter „Geplant“. Eine Karte, die du nicht ziehen darfst, nennt den Grund im Tooltip (andere Abteilung, nur eigene Vorgänge).
+
+### Geändert
+
+- Unter „Rollen & Rechte“ gibt es die neue Gruppe „Vorgänge“, ganz oben.
+
+### Behoben
+
+- Während des Speicherns schließen Esc und „Abbrechen“ den Abschluss-Assistenten nicht mehr – sonst würde nur halb gespeichert.
+- Wurde ein Vorgang gerade anderswo abgeschlossen (Board, anderer Server), schließen Abschluss-Assistent, Leitstand und Detailseite ihn nicht ein zweites Mal, sondern melden, dass er schon abgeschlossen bzw. inzwischen geändert ist – Lösung, Ursache und Historie bleiben unverändert.
+- Werden Tickets, Störungen oder Aufgaben gleichzeitig an zwei Stellen abgeschlossen, wird jedes vorgemerkte Ersatzteil nur einmal aus dem Lager ausgebucht.
+- Hat jemand den Vorgang verschoben, während der Assistent offen war, speichert „Verschieben“ nichts mehr (keine Zeit, kein Text) und meldet, dass die Seite neu zu laden ist; bisher wurde trotzdem gebucht.
+- Ist nach dem Ziehen auf dem Board unklar, ob gespeichert wurde, meldet das Board das und lädt nach etwa 1,5 Sekunden den aktuellen Stand neu, statt gesperrt stehen zu bleiben.
+- Wird der Assistent für einen anderen Vorgang geöffnet, solange der erste noch lädt, zeigt er nicht mehr Daten des ersten an.
+- Eine verworfene Aufgabe lässt sich nicht mehr nachträglich über „Erledigen“, das Terminal oder die Schnittstelle abschließen.
+
+### Sicherheit
+
+- Neues Recht „Vorgänge auf dem Board ohne Abfrage verschieben (auch mehrere)“ (`work.board_move`) für Administrator und Manager, auch auf eine Abteilung begrenzbar; alle anderen verschieben nur eigene Vorgänge und nur über den Assistenten.
+- Auch der Fertigstellen-Assistent verschiebt in eine andere offene Spalte nur mit diesem Recht oder bei eigenen Vorgängen – nicht zugewiesene Vorgänge zählen nicht als eigene.
+- Verschieben ohne Assistent braucht zusätzlich das Bearbeiten-Recht des Vorgangs und nach „Erledigt“ das Abschließen-Recht des Bereichs, jeweils in der Abteilung des Vorgangs.
+
 ## [0.82.92] – 2026-11-30
 
 ### Neu

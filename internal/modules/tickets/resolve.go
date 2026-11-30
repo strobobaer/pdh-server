@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -187,15 +188,81 @@ func (r *Repository) GetPartsUsage(ctx context.Context, ticketID string) ([]*Par
 // Resolve setzt das Ticket auf gelöst. Eine leere Ursache überschreibt eine
 // schon gespeicherte nicht (die zählt für die Ursachen-Pflicht mit).
 func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, userID string, noPartsNeeded bool) error {
-	_, err := r.db.Exec(ctx,
+	return r.resolveFrom(ctx, id, "", false, resolution, rootCause, userID, noPartsNeeded)
+}
+
+// errStatusChanged: das Ticket hat nicht mehr den erwarteten Status (ResolveFrom).
+var errStatusChanged = errors.New("ticket inzwischen geändert")
+
+// ErrAlreadyClosed: das Ticket ist schon gelöst bzw. archiviert (z. B. eben auf dem
+// Board oder am anderen Server) – Service.Resolve schließt nie zweimal ab, nichts
+// wird gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
+var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
+
+// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn das Ticket nicht
+// archiviert ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
+// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben.
+func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen bool, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	guard := onlyOpen || from != ""
+	tag, err := r.db.Exec(ctx,
 		`UPDATE tickets SET status='resolved', resolution=$1,
 		root_cause=CASE WHEN btrim($2::text) = '' THEN root_cause ELSE $2::text END, no_parts_needed=$3,
-		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), archived_by=$5, updated_at=NOW() WHERE id=$4`,
-		resolution, rootCause, noPartsNeeded, id, userID)
-	if err == nil {
-		_, _ = r.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
-			VALUES ('ticket', $1, 'resolved', 'status', 'resolved', $2, 'Ticket gelöst und archiviert')`, id, userID)
+		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), archived_by=$5, updated_at=NOW()
+		WHERE id=$4 AND (NOT $7::bool OR archived_at IS NULL) AND ($6::text = '' OR status::text = $6::text)`,
+		resolution, rootCause, noPartsNeeded, id, userID, from, guard)
+	if err != nil {
+		return err
 	}
+	if guard && tag.RowsAffected() != 1 {
+		if from != "" {
+			return errStatusChanged
+		}
+		return ErrAlreadyClosed
+	}
+	_, _ = r.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
+		VALUES ('ticket', $1, 'resolved', 'status', 'resolved', $2, 'Ticket gelöst und archiviert')`, id, userID)
+	return nil
+}
+
+// checkOpen: Vorprüfung vor dem Abschluss. Schon archiviert → ErrAlreadyClosed;
+// mit from: nicht mehr im Status „from“ (oder nicht gefunden) → errStatusChanged.
+func (r *Repository) checkOpen(ctx context.Context, id, from string) error {
+	var open bool
+	err := r.db.QueryRow(ctx, `SELECT archived_at IS NULL AND ($2::text = '' OR status::text = $2::text)
+		FROM tickets WHERE id=$1::uuid`, id, from).Scan(&open)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		if from != "" {
+			return errStatusChanged
+		}
+		return nil // wie bisher: der Fehler kommt aus den folgenden Schritten
+	case err != nil:
+		return err
+	case !open && from != "":
+		return errStatusChanged
+	case !open:
+		return ErrAlreadyClosed
+	}
+	return nil
+}
+
+// claimPendingPart nimmt einen nicht reservierten Eintrag der Merkliste an sich
+// (löscht ihn). true nur für den Aufrufer, der ihn wirklich entfernt hat – nur der
+// bucht das Teil.
+func (r *Repository) claimPendingPart(ctx context.Context, id string) (bool, error) {
+	tag, err := r.db.Exec(ctx, `DELETE FROM ticket_pending_parts WHERE id=$1::uuid AND NOT reserved`, id)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+// restorePendingPart legt einen an sich genommenen Eintrag nach einer
+// gescheiterten Buchung wieder an (gleiche Kennung).
+func (r *Repository) restorePendingPart(ctx context.Context, p *PendingPart) error {
+	_, err := r.db.Exec(ctx, `INSERT INTO ticket_pending_parts (id, ticket_id, part_id, storage_node_id, qty, created_by, created_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::uuid, $7) ON CONFLICT (id) DO NOTHING`,
+		p.ID, p.TicketID, p.PartID, p.StorageNodeID, p.Qty, p.CreatedBy, p.CreatedAt)
 	return err
 }
 
@@ -212,6 +279,29 @@ func SetInventoryService(inv *inventory.Service) { invService = inv }
 // (Warenausgang, verknüpft mit dem Ticket). Alarm-Tickets brauchen eine
 // Ursache (ErrRootCauseRequired) – geprüft, bevor etwas gebucht wird.
 func (s *Service) Resolve(ctx context.Context, ticketID, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	return s.resolveFrom(ctx, ticketID, "", resolution, rootCause, userID, noPartsNeeded)
+}
+
+// ResolveFrom wie Resolve, aber nur, wenn das Ticket noch den Status „from“ hat und
+// nicht archiviert ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
+// über beide Server). changed = false: inzwischen geändert oder abgeschlossen – dann
+// ist nichts abgeschlossen. Geprüft vor dem Buchen der Teile und im Abschluss-Update.
+func (s *Service) ResolveFrom(ctx context.Context, ticketID, from, resolution, rootCause, userID string, noPartsNeeded bool) (bool, error) {
+	if from == "" {
+		return false, fmt.Errorf("erwarteter status fehlt")
+	}
+	err := s.resolveFrom(ctx, ticketID, from, resolution, rootCause, userID, noPartsNeeded)
+	if errors.Is(err, errStatusChanged) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
+	// schon abgeschlossen bzw. nicht mehr im erwarteten Status → nichts tun
+	if err := s.repo.checkOpen(ctx, ticketID, from); err != nil {
+		return err
+	}
 	if err := s.repo.RequireRootCause(ctx, ticketID, rootCause); err != nil {
 		return err
 	}
@@ -231,8 +321,13 @@ func (s *Service) Resolve(ctx context.Context, ticketID, resolution, rootCause, 
 		return fmt.Errorf(`bitte verwendete ersatzteile erfassen oder "keine teile benötigt" bestätigen`)
 	}
 
+	// Jeder Eintrag wird vor dem Buchen aus der Merkliste genommen (claimPendingPart):
+	// nur wer ihn entfernt hat, bucht ihn – zwei gleichzeitige Abschlüsse (Board und
+	// Assistent, beide Server) buchen ein Teil so nie doppelt. Scheitert die Buchung,
+	// kommt der Eintrag zurück.
 	if invService != nil {
 		// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
+		// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 		if err := invService.ConsumeReservations(ctx, "ticket", ticketID); err != nil {
 			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
 		}
@@ -240,18 +335,25 @@ func (s *Service) Resolve(ctx context.Context, ticketID, resolution, rootCause, 
 			if pp.Reserved {
 				continue
 			}
+			claimed, cerr := s.repo.claimPendingPart(ctx, pp.ID)
+			if cerr != nil {
+				return cerr
+			}
+			if !claimed {
+				continue // schon von einem anderen Abschluss gebucht
+			}
 			_, bookErr := invService.Book(ctx, &inventory.BookMovementInput{
 				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty,
 				StorageNodeID: pp.StorageNodeID, Reference: "Ticket " + ticketID, TicketID: ticketID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
+				_ = s.repo.restorePendingPart(context.WithoutCancel(ctx), pp)
 				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
-			_ = s.repo.DeletePendingPart(ctx, pp.ID)
 		}
 	}
 
-	if err := s.repo.Resolve(ctx, ticketID, resolution, rootCause, userID, noPartsNeeded); err != nil {
+	if err := s.repo.resolveFrom(ctx, ticketID, from, true, resolution, rootCause, userID, noPartsNeeded); err != nil {
 		return err
 	}
 	if eventBus != nil {

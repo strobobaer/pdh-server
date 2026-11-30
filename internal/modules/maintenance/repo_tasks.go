@@ -483,3 +483,22 @@ func (r *Repository) PlanTaskMarks(ctx context.Context, from, to time.Time) ([]T
 	}
 	return out, rows.Err()
 }
+
+// SetStatusFrom wie SetStatus, aber nur, wenn der Status noch „from“ ist (Board
+// per Ziehen, Wettlaufschutz). changed = false: inzwischen geändert.
+func (r *Repository) SetStatusFrom(ctx context.Context, id, from string, status TaskStatus) (bool, error) {
+	switch status {
+	case TaskOpen, TaskInProgress, TaskPending:
+	default:
+		return false, inputErr("Abschließen nur über „Fertig“")
+	}
+	q := `UPDATE maintenance_tasks SET status=$2, updated_at=NOW()`
+	if status == TaskInProgress {
+		q += `, started_at=COALESCE(started_at, NOW())`
+	}
+	tag, err := r.db.Exec(ctx, q+` WHERE id=$1::uuid AND status::text=$3 AND status IN ('open','in_progress','pending')`, id, status, from)
+	if err != nil || tag.RowsAffected() != 1 {
+		return false, err
+	}
+	return true, nil
+}
