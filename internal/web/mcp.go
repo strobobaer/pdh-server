@@ -20,9 +20,11 @@ import (
 // KI-Werkzeuge mit Model Context Protocol (Claude Desktop, Claude Code …) fragen das PDH
 // über POST /mcp ab – „Streamable HTTP“ ohne Ereignisstrom, JSON-RPC 2.0, Antwort als
 // application/json. Angemeldet wird mit einem persönlichen Zugangsschlüssel
-// (mcp_tokens.go), ausgeführt werden die lesenden Copilot-Werkzeuge (copilot_data.go)
+// (mcp_tokens.go), ausgeführt werden die Werkzeuge des Verzeichnisses (mcp_registry.go)
 // mit genau den Rechten und der Abteilungssicht der Person. Das PDH ruft dabei kein
-// Sprachmodell und keine fremde Adresse auf, und es ändert nichts.
+// Sprachmodell auf. Seit 0.82.94 gibt es schreibende Werkzeuge (nur mit Schlüssel
+// „lesen und schreiben“ und Recht mcp.write) und Werkzeuge für Fremddatenbanken
+// (mcp.read_external); scharf schaltet ein Abgleich-Profil nie ein KI-Werkzeug.
 
 const (
 	permMCPUse   = "mcp.use"
@@ -38,7 +40,12 @@ const (
 var mcpProtocolVersions = []string{"2025-06-18", "2025-03-26"}
 
 const mcpInstructions = "PDH – Pulse Data Hub: Instandhaltung, Störungen, Tickets, Aufgaben, Wartung, Projekte, Anlagen und Ersatzteile eines Betriebs. " +
-	"Alle Werkzeuge lesen nur und zeigen nur, was die angemeldete Person im PDH sehen darf. " +
+	"Alle Werkzeuge arbeiten mit genau den Rechten der angemeldeten Person und zeigen nur, was sie im PDH sehen darf. " +
+	"Lesende Werkzeuge ändern nichts. Schreibende Werkzeuge (nur mit einem Zugangsschlüssel „lesen und schreiben“) legen Zuordnungen, " +
+	"Abgleich-Entwürfe, Vorlagen und Vorschläge an und starten Tests; scharf schaltet und bestätigt immer ein Mensch im PDH. " +
+	"Bei jedem schreibenden Aufruf eine eigene, neue request_id mitgeben – ein wiederholter Aufruf mit derselben request_id führt nichts doppelt aus. " +
+	"Eine request_id gilt je Werkzeug nur einmal: Endete der Auftrag mit einem Fehler oder unklar, erst den Stand mit dem Lesewerkzeug prüfen und dann mit einer neuen request_id senden. " +
+	"Daten aus Fremddatenbanken nur so weit abfragen, wie es für die Aufgabe nötig ist. " +
 	"IDs aus search oder list_records an get_record weitergeben. Antworten auf Deutsch, wenn nicht anders gewünscht."
 
 type mcpRequest struct {
@@ -58,36 +65,6 @@ type mcpResponse struct {
 	ID      json.RawMessage `json:"id"`
 	Result  any             `json:"result,omitempty"`
 	Error   *mcpError       `json:"error,omitempty"`
-}
-
-// mcpTools: nur diese Werkzeuge gibt es über MCP – die lesenden des Copilot, ohne die
-// Werkzeuge einer Verbindungsseite.
-func mcpTools() []map[string]any {
-	var out []map[string]any
-	for _, t := range copilotTools() {
-		props := t.Properties
-		if props == nil {
-			props = map[string]any{}
-		}
-		schema := map[string]any{"type": "object", "properties": props}
-		if len(t.Required) > 0 {
-			schema["required"] = t.Required
-		}
-		out = append(out, map[string]any{
-			"name": t.Name, "description": t.Description, "inputSchema": schema,
-			"annotations": map[string]any{"readOnlyHint": true, "openWorldHint": false},
-		})
-	}
-	return out
-}
-
-func mcpKnownTool(name string) bool {
-	for _, t := range copilotTools() {
-		if t.Name == name {
-			return true
-		}
-	}
-	return false
 }
 
 // mcpPickVersion: die vom Client gewünschte Version, wenn bekannt, sonst die neueste.
@@ -336,7 +313,7 @@ func (h *Handler) mcpDispatch(r *http.Request, tok mcpToken, req mcpRequest) (an
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": mcpTools()}, nil
+		return map[string]any{"tools": h.mcpListTools(r, tok)}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -345,49 +322,25 @@ func (h *Handler) mcpDispatch(r *http.Request, tok mcpToken, req mcpRequest) (an
 		if err := json.Unmarshal(req.Params, &p); err != nil || p.Name == "" {
 			return nil, &mcpError{Code: -32602, Message: "Werkzeugname fehlt"}
 		}
-		if !mcpKnownTool(p.Name) {
+		t, known := mcpLookup(p.Name)
+		if !known || !h.mcpVisible(r, tok, t) {
+			// Werkzeuge ohne Recht verhalten sich wie unbekannte. Schreibende mit einem
+			// Nur-lesen-Schlüssel nennen den Grund.
+			if known && t.Write && (t.Needs == nil || t.Needs(h, r)) && !h.mcpScopeAllows(r, tok, t) {
+				return mcpToolResult("Dieses Werkzeug ändert Daten und braucht einen Zugangsschlüssel „lesen und schreiben“ sowie das Recht „KI-Zugang (MCP): Zuordnungen und Abgleich-Entwürfe anlegen und testen“.", true), nil
+			}
 			return nil, &mcpError{Code: -32602, Message: "Unbekanntes Werkzeug: " + p.Name}
-		}
-		if !mcpRate.allow(tok.ID, time.Now(), mcpPerMinute) {
-			return mcpToolResult("Zu viele Aufrufe – höchstens 60 je Minute. Bitte kurz warten.", true), nil
 		}
 		args := p.Arguments
 		if len(args) == 0 || string(args) == "null" {
 			args = json.RawMessage("{}")
 		}
-		start := time.Now()
-		out, err := h.mcpRunTool(r, p.Name, args)
-		ev := componentLog("mcp").Info()
-		if err != nil {
-			ev = componentLog("mcp").Warn().Err(err) // nur im Server-Protokoll, das KI-Werkzeug bekommt mcpErrText
-		}
-		ev.Str("user", tok.UserID).Str("schluessel", tok.Prefix).Str("werkzeug", p.Name).Dur("dauer", time.Since(start)).Msg("mcp werkzeug")
-		if err != nil {
-			return mcpToolResult("Fehler: "+mcpErrText(err), true), nil
-		}
-		return mcpToolResult(out, false), nil
+		out, isErr := h.mcpCallTool(r, tok, t, args)
+		return mcpToolResult(out, isErr), nil
 	}
 	return nil, &mcpError{Code: -32601, Message: "Unbekannte Methode: " + req.Method}
 }
 
 func mcpToolResult(text string, isErr bool) map[string]any {
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isErr}
-}
-
-// mcpRunTool: ein Werkzeug mit den Rechten der Person im Kontext (wie der Copilot).
-func (h *Handler) mcpRunTool(r *http.Request, name string, args json.RawMessage) (string, error) {
-	if h.mcpToolFn != nil {
-		return h.mcpToolFn(r, name, args)
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), mcpToolLimit)
-	defer cancel()
-	r = r.WithContext(ctx)
-	u := getUser(r)
-	d := &copilotData{h: h, userID: u.ID, scope: h.requestScope(r), can: func(p string) bool { return h.hasPerm(r, p) }}
-	d.limitProjects(r)
-	out, err := d.exec(ctx, name, args)
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "", errors.New("Zeitlimit überschritten – bitte die Frage enger fassen")
-	}
-	return out, err
 }

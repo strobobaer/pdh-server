@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gopcua/opcua/ua"
 	"github.com/rs/zerolog/log"
@@ -106,35 +107,174 @@ func isQueryRef(ref string) bool { return strings.HasPrefix(ref, queryRefPrefix)
 // ── Pruefung der Angaben ─────────────────────────────────────
 
 var (
-	sqlLineComment  = regexp.MustCompile(`--[^\n]*`)
-	sqlBlockComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	sqlStringLit    = regexp.MustCompile(`'(?:[^']|'')*'`)
-	opcuaNodeIDRe   = regexp.MustCompile(`^(ns=\d+;|nsu=[^;]+;)?[isgb]=.+$`)
-	sqlForbidden    = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|REPLACE|DROP|ALTER|CREATE|TRUNCATE|RENAME|GRANT|REVOKE|EXEC|EXECUTE|CALL|INTO|ATTACH|DETACH|PRAGMA|VACUUM|LOCK|SET|USE|SHUTDOWN|KILL|BACKUP|RESTORE|DBCC|BULK|OPENROWSET|LOAD_FILE|OUTFILE|DUMPFILE)\b`)
+	opcuaNodeIDRe = regexp.MustCompile(`^(ns=\d+;|nsu=[^;]+;)?[isgb]=.+$`)
+	// Wörter, die in frei geschriebenen Abfragen nie vorkommen dürfen. SQL Server führt
+	// mehrere Anweisungen auch ohne „;“ hintereinander aus („SELECT 1 COMMIT …“) – deshalb
+	// stehen hier auch Steuerwörter wie COMMIT, BEGIN, DECLARE und WAITFOR (0.82.94).
+	sqlForbidden = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|MERGE|UPSERT|REPLACE|DROP|ALTER|CREATE|TRUNCATE|RENAME|GRANT|REVOKE|DENY|EXEC|EXECUTE|CALL|INTO|ATTACH|DETACH|PRAGMA|VACUUM|LOCK|SET|USE|SHUTDOWN|KILL|BACKUP|RESTORE|DBCC|BULK|OPENROWSET|OPENQUERY|OPENDATASOURCE|LOAD_FILE|OUTFILE|DUMPFILE|COMMIT|ROLLBACK|BEGIN|SAVE|DISABLE|ENABLE|WRITETEXT|UPDATETEXT|WAITFOR|CHECKPOINT|RECONFIGURE|DECLARE|GOTO|RAISERROR|SETUSER|REVERT|RECEIVE|SLEEP|BENCHMARK|GET_LOCK|RELEASE_LOCK|RELEASE_ALL_LOCKS|LOAD_EXTENSION)\b`)
+	// Gespeicherte Prozeduren des Systems (xp_cmdshell, sp_configure …).
+	sqlForbiddenProc = regexp.MustCompile(`(?i)\b(xp|sp)_\w*`)
+	// Mehrwortige Befehle: Sperren in MySQL, Service Broker in SQL Server.
+	sqlForbiddenPhrase = regexp.MustCompile(`(?i)\b(FOR\s+SHARE|SEND\s+ON|(MOVE|END|GET)\s+CONVERSATION)\b`)
+	sqlFirstWord       = regexp.MustCompile(`(?i)^(SELECT|WITH)\b`)
 )
 
-// validateSelectSQL: nur lesende Abfragen (SELECT / WITH … SELECT), genau eine
-// Anweisung. Zusaetzlich laeuft jede Abfrage in einer Transaktion, die immer
-// zurueckgerollt wird.
-func validateSelectSQL(q string) error {
-	clean := sqlBlockComment.ReplaceAllString(sqlLineComment.ReplaceAllString(q, " "), " ")
-	clean = sqlStringLit.ReplaceAllString(clean, "''")
-	clean = strings.TrimSpace(clean)
+// sqlLexed: eine Abfrage ohne Kommentare; Zeichenketten stehen als zwei Hochkommas darin, Bezeichner in
+// Anführung ([…], "…", `…`) als _q_. idents hält die Bezeichner in Anführung – für die
+// Prüfung auf ausgeblendete Spalten (mcp_db.go).
+type sqlLexed struct {
+	clean  string
+	idents []string
+}
+
+// sqlLex zerlegt die Abfrage in einem Durchgang von links nach rechts, so wie die Datenbank
+// sie liest. Reguläre Ausdrücke reichen dafür nicht: In „SELECT [a'] DELETE … ['b]“ ist das
+// Hochkomma Teil eines Bezeichners, und in „SELECT '--' DELETE …“ beginnt kein Kommentar.
+// Regeln je Datenbankart (kind leer = SQL Server):
+//   - SQL Server: '…' (Hochkomma verdoppelt), […] (mit ]]), "…" (mit ""), -- bis Zeilenende, /* … */.
+//   - MySQL: '…' und "…" (Zeichenketten; ein \ darin wird abgelehnt, weil es vom Modus des
+//     Servers abhängt, ob es maskiert), `…`, -- mit Leerzeichen danach, #, /* … */;
+//     /*! … */ führt MySQL aus und wird abgelehnt.
+//   - SQLite: '…', "…", […] (ohne Maskierung), `…`, --, /* … */.
+func sqlLex(kind, q string) (sqlLexed, error) {
+	rs := []rune(q)
+	n := len(rs)
+	var b strings.Builder
+	var out sqlLexed
+	// quoted liest bis zum schließenden Zeichen; doubled: verdoppelt = Zeichen selbst.
+	quoted := func(i int, closer rune, doubled bool) (content string, next int, ok bool) {
+		var c strings.Builder
+		for j := i + 1; j < n; j++ {
+			if rs[j] == closer {
+				if doubled && j+1 < n && rs[j+1] == closer {
+					c.WriteRune(closer)
+					j++
+					continue
+				}
+				return c.String(), j + 1, true
+			}
+			c.WriteRune(rs[j])
+		}
+		return "", n, false
+	}
+	mysql := kind == "mysql"
+	for i := 0; i < n; {
+		r := rs[i]
+		next := rune(0)
+		if i+1 < n {
+			next = rs[i+1]
+		}
+		switch {
+		case r == 0:
+			return out, errors.New("Die Abfrage enthält ein Nullzeichen")
+		case r == '\'' || (r == '"' && mysql):
+			content, j, ok := quoted(i, r, true)
+			if !ok {
+				return out, errors.New("Ein Text in Hochkommas ist nicht geschlossen")
+			}
+			if mysql && strings.ContainsRune(content, '\\') {
+				return out, errors.New("Bitte in MySQL-Texten keinen umgekehrten Schrägstrich (\\) verwenden")
+			}
+			if r == '"' { // bei ANSI_QUOTES ein Bezeichner
+				out.idents = append(out.idents, content)
+			}
+			b.WriteString(" '' ")
+			i = j
+		case r == '"' || (r == '[' && !mysql) || (r == '`' && kind != "mssql" && kind != ""):
+			closer, doubled := r, true
+			if r == '[' {
+				closer, doubled = ']', kind != "sqlite"
+			}
+			content, j, ok := quoted(i, closer, doubled)
+			if !ok {
+				return out, errors.New("Ein Name in Anführung ist nicht geschlossen")
+			}
+			out.idents = append(out.idents, content)
+			b.WriteString(" _q_ ")
+			i = j
+		case r == '-' && next == '-':
+			if mysql && i+2 < n && !unicode.IsSpace(rs[i+2]) && !unicode.IsControl(rs[i+2]) {
+				b.WriteString("--") // in MySQL kein Kommentar, sondern zwei Minuszeichen
+				i += 2
+				continue
+			}
+			for i < n && rs[i] != '\n' {
+				i++
+			}
+			b.WriteByte(' ')
+		case r == '#' && mysql:
+			for i < n && rs[i] != '\n' {
+				i++
+			}
+			b.WriteByte(' ')
+		case r == '/' && next == '*':
+			// MySQL führt „/*! … */“ aus, MariaDB zusätzlich „/*M! … */“.
+			if mysql && i+2 < n && (rs[i+2] == '!' || ((rs[i+2] == 'M' || rs[i+2] == 'm') && i+3 < n && rs[i+3] == '!')) {
+				return out, errors.New("„/*! … */“ und „/*M! … */“ sind nicht erlaubt – MySQL bzw. MariaDB würde den Inhalt ausführen")
+			}
+			j := i + 2
+			for j+1 < n && !(rs[j] == '*' && rs[j+1] == '/') {
+				// SQL Server verschachtelt Kommentare: ein weiteres „/*“ öffnet eine neue
+				// Ebene. Damit Prüfung und Datenbank dasselbe Ende sehen, ist es verboten.
+				if rs[j] == '/' && rs[j+1] == '*' {
+					return out, errors.New("Bitte kein „/*“ innerhalb eines Kommentars /* … */")
+				}
+				j++
+			}
+			if j+1 >= n {
+				return out, errors.New("Ein Kommentar /* … */ ist nicht geschlossen")
+			}
+			b.WriteByte(' ')
+			i = j + 2
+		default:
+			b.WriteRune(r)
+			i++
+		}
+	}
+	out.clean = b.String()
+	return out, nil
+}
+
+// validateSelectSQL: wie validateSelectSQLKind mit den Regeln von SQL Server.
+func validateSelectSQL(q string) error { return validateSelectSQLKind("mssql", q) }
+
+// validateSelectSQLKind: nur lesende Abfragen (SELECT / WITH … SELECT), genau eine
+// Anweisung, keine Wörter aus den Sperrlisten außerhalb von Texten und Kommentaren.
+// Zusaetzlich laeuft jede Abfrage in einer Transaktion, die immer zurueckgerollt wird
+// (MySQL: READ ONLY, SQLite: Datei nur lesend).
+func validateSelectSQLKind(kind, q string) error {
+	_, err := lexSelectSQL(kind, q)
+	return err
+}
+
+// lexSelectSQL prüft wie validateSelectSQLKind und liefert die zerlegte Abfrage.
+func lexSelectSQL(kind, q string) (sqlLexed, error) {
+	lx, err := sqlLex(kind, q)
+	if err != nil {
+		return lx, err
+	}
+	clean := strings.TrimSpace(lx.clean)
 	clean = strings.TrimSpace(strings.TrimSuffix(clean, ";"))
 	if clean == "" {
-		return errors.New("Bitte eine SQL-Abfrage eingeben")
+		return lx, errors.New("Bitte eine SQL-Abfrage eingeben")
 	}
-	upper := strings.ToUpper(clean)
-	if !strings.HasPrefix(upper, "SELECT") && !strings.HasPrefix(upper, "WITH") {
-		return errors.New("Nur lesende Abfragen sind erlaubt (SELECT oder WITH … SELECT)")
+	if !sqlFirstWord.MatchString(clean) {
+		return lx, errors.New("Nur lesende Abfragen sind erlaubt (SELECT oder WITH … SELECT)")
 	}
 	if strings.Contains(clean, ";") {
-		return errors.New("Bitte nur eine Anweisung je Abfrage (kein „;“ in der Mitte)")
+		return lx, errors.New("Bitte nur eine Anweisung je Abfrage (kein „;“ in der Mitte)")
 	}
 	if m := sqlForbidden.FindString(clean); m != "" {
-		return fmt.Errorf("„%s“ ist in Abfragen nicht erlaubt – nur lesen", strings.ToUpper(m))
+		return lx, fmt.Errorf("„%s“ ist in Abfragen nicht erlaubt – nur lesen", strings.ToUpper(m))
 	}
-	return nil
+	if m := sqlForbiddenProc.FindString(clean); m != "" {
+		return lx, fmt.Errorf("Prozeduren wie „%s“ sind in Abfragen nicht erlaubt – nur lesen", m)
+	}
+	if m := sqlForbiddenPhrase.FindString(clean); m != "" {
+		return lx, fmt.Errorf("„%s“ ist in Abfragen nicht erlaubt – nur lesen", strings.ToUpper(strings.Join(strings.Fields(m), " ")))
+	}
+	lx.clean = clean
+	return lx, nil
 }
 
 func parseUint(s string, def, max int) (int, error) {
@@ -165,7 +305,7 @@ func normalizeQuerySpec(kind string, in map[string]string) (map[string]string, e
 	switch {
 	case sqlBrowsableKind(kind):
 		spec["sql"] = strings.TrimSpace(in["sql"]) // Zeilenumbrueche behalten
-		if err := validateSelectSQL(spec["sql"]); err != nil {
+		if err := validateSelectSQLKind(kind, spec["sql"]); err != nil {
 			return nil, err
 		}
 	case webBrowsableKind(kind):
@@ -248,7 +388,7 @@ func runConnQuery(ctx context.Context, kind string, config, spec map[string]stri
 }
 
 func runSQLQuery(ctx context.Context, kind string, config, spec map[string]string) (queryResult, error) {
-	if err := validateSelectSQL(spec["sql"]); err != nil {
+	if err := validateSelectSQLKind(kind, spec["sql"]); err != nil {
 		return queryResult{}, err
 	}
 	db, _, err := openSQLConnection(kind, config)

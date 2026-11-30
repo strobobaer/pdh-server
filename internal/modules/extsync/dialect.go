@@ -268,3 +268,49 @@ func ValidateFilter(filter string) error {
 	}
 	return nil
 }
+
+// CheckFilterWords prüft einen schon zerlegten Filter (Texte und Namen in Anführung
+// sind bereits durch Platzhalter ersetzt – nach den Regeln der jeweiligen Datenbank)
+// auf dieselben verbotenen Wörter und Prozeduren wie ValidateFilter und darauf, dass
+// die Klammern zusammenpassen. So kann eine Schreibweise, die ValidateFilter anders
+// liest als die Datenbank (z. B. „#“ in MySQL, „]]“ in SQLite), nichts verstecken.
+func CheckFilterWords(clean string) error {
+	rs := []rune(clean)
+	depth := 0
+	for i := 0; i < len(rs); {
+		r := rs[i]
+		switch {
+		case r == '(':
+			depth++
+			i++
+		case r == ')':
+			depth--
+			if depth < 0 {
+				return errors.New("Filter: Klammern passen nicht zusammen")
+			}
+			i++
+		case unicode.IsLetter(r) || r == '_':
+			j := i
+			for j < len(rs) && (unicode.IsLetter(rs[j]) || unicode.IsDigit(rs[j]) || rs[j] == '_' || rs[j] == '@' || rs[j] == '#' || rs[j] == '$') {
+				j++
+			}
+			w := strings.ToUpper(string(rs[i:j]))
+			if forbiddenFilterWords[w] {
+				return fmt.Errorf("Filter darf das Wort %s nicht enthalten", w)
+			}
+			if strings.HasPrefix(w, "XP_") {
+				return errors.New("Filter darf keine Prozedur xp_… aufrufen")
+			}
+			if strings.HasPrefix(w, "SP_") {
+				return errors.New("Filter darf keine Prozedur sp_… aufrufen")
+			}
+			i = j
+		default:
+			i++
+		}
+	}
+	if depth != 0 {
+		return errors.New("Filter: Klammern passen nicht zusammen")
+	}
+	return nil
+}

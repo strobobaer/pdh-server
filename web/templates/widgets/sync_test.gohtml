@@ -148,6 +148,17 @@
   {{end}}
 </div>
 
-<div class="sy-note">Sind die nötigen Stufen bestanden, steht das Profil auf „Getestet“. Scharf geschaltet wird im Schritt <a href="/sync/{{$p.ID}}?tab=ops" style="color:var(--accent)">Betrieb</a>.</div>
+{{if $t.ArmRequests}}
+<div class="sy-info" id="arm" role="status"><i class="ti ti-sparkles"></i>
+  <div><b>Freigabe angefragt:</b> Über den KI-Zugang wurde gebeten, dieses Profil scharf zu schalten
+    {{with index $t.ArmRequests 0}}({{.At}}{{if .By}}, {{.By}}{{end}}){{end}}.
+    Der KI-Zugang schaltet nie selbst scharf – das entscheidest du. Prüfe die Ergebnisse oben; beim ersten Mal zeigt das PDH vorher, wie viele Meldungen der erste Lauf anlegen würde.
+    {{if $t.ArmBlock}}<div class="sy-note"><i class="ti ti-lock"></i> Gerade nicht möglich: {{$t.ArmBlock}}.</div>
+    {{else if .CanRun}}<form method="POST" action="/sync/{{$p.ID}}/arm-web" style="margin-top:8px" onsubmit="this.querySelector('button').disabled=true">
+      <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-bolt"></i> Prüfen und scharf schalten</button></form>
+    {{else}}<div class="sy-note">Scharf schalten darf, wer das Recht „Abgleich: scharf schalten, anhalten, erneut versuchen“ hat.</div>{{end}}
+  </div></div>
+{{end}}
+<div class="sy-note"{{if not $t.ArmRequests}} id="arm"{{end}}>Sind die nötigen Stufen bestanden, steht das Profil auf „Getestet“. Scharf geschaltet wird im Schritt <a href="/sync/{{$p.ID}}?tab=ops" style="color:var(--accent)">Betrieb</a>.</div>
 {{end}}
 {{end}}

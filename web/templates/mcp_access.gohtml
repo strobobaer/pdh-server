@@ -1,6 +1,6 @@
 {{template "base" .}}
 {{define "content"}}
-{{/* KI-Zugang (MCP) – Zugangsschlüssel (mcp_tokens.go, 0.82.91). Vorlage Einstellungen. */}}
+{{/* KI-Zugang (MCP) – Zugangsschlüssel (mcp_tokens.go, 0.82.91; Art des Schlüssels seit 0.82.94). Vorlage Einstellungen. */}}
 <style>
 .mcp{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
 .mcp h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
@@ -16,16 +16,28 @@
 .mcp-name span{font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
 .mcp-off{opacity:.6}
 .mcp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--sp-3)}
+.mcp-log-row{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.mcp-log-row:last-child{border-bottom:0}
+.mcp-log-time{flex:0 0 auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.mcp-log-main{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1)}
+.mcp-log-main span{color:var(--muted);overflow-wrap:anywhere}
+.mcp-log-tool{font-family:monospace}
+.mcp-log-st{flex:0 0 auto;display:inline-flex;gap:var(--sp-1);align-items:center}
+.mcp-log-st.ok{color:var(--ok)}
+.mcp-log-st.error{color:var(--err)}
+.mcp-log-st.running,.mcp-log-st.aborted{color:var(--muted)}
+.mcp-log-err{color:var(--err);overflow-wrap:anywhere}
 </style>
 <div class="mcp">
   <h1><i class="ti ti-plug-connected"></i> {{t "KI-Zugang (MCP)"}}</h1>
-  <p class="mcp-note">{{t "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst, und können nichts ändern."}}</p>
+  <p class="mcp-note">{{t "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst. Mit einem Schlüssel „nur lesen“ können sie nichts ändern."}}</p>
+  {{if .CanWrite}}<p class="mcp-note">{{t "Mit einem Schlüssel „lesen und schreiben“ dürfen sie zusätzlich Zuordnungen und Abgleich-Entwürfe anlegen und testen – mit deinen Rechten. Scharf schaltet und bestätigt immer ein Mensch im PDH. Jeder schreibende Aufruf wird protokolliert."}}</p>{{end}}
   {{if .Msg}}<div class="mcp-msg" role="status">{{.Msg}}</div>{{end}}
   {{if .ReadErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
 
   {{if .NewToken}}
   <div class="mcp-new" role="status">
-    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}}</b>
+    <b><i class="ti ti-key"></i> {{t "Neuer Zugangsschlüssel"}}: {{.NewName}} · {{if eq .NewScope "write"}}{{t "lesen und schreiben"}}{{else}}{{t "nur lesen"}}{{end}}</b>
     <div class="mcp-key"><input id="mcp-token" class="form-input" readonly value="{{.NewToken}}" aria-label="{{t "Zugangsschlüssel"}}">
       <button type="button" class="btn btn-small" onclick="var i=document.getElementById('mcp-token');i.select();if(navigator.clipboard)navigator.clipboard.writeText(i.value);"><i class="ti ti-copy"></i> {{t "Kopieren"}}</button></div>
     <span class="mcp-note">{{t "Nur jetzt sichtbar – das PDH speichert den Schlüssel nicht lesbar. Wie ein Kennwort behandeln und nicht weitergeben."}}</span>
@@ -40,7 +52,7 @@
       <li>{{t "Claude Desktop und andere Programme: in der MCP-Einstellung (z. B. claude_desktop_config.json) eintragen"}}<code class="mcp-code">{"mcpServers": {"pdh": {"command": "npx", "args": ["mcp-remote", "{{.Endpoint}}", "--header", "Authorization: Bearer {{if .NewToken}}{{.NewToken}}{{else}}pdhmcp_…{{end}}"]}}}</code></li>
       <li>{{t "Fragen stellen, z. B. „Welche Störungen sind an Presse 3 offen?“"}}</li>
     </ol>
-    <p class="mcp-note">{{t "Adresse des Endpunkts"}}: <code>{{.Endpoint}}</code> · {{t "höchstens 60 Abfragen je Minute"}}</p>
+    <p class="mcp-note">{{t "Adresse des Endpunkts"}}: <code>{{.Endpoint}}</code> · {{t "höchstens 60 Abfragen je Minute"}}{{if .CanWrite}}, {{t "davon höchstens 10 schreibende und 20 an Fremddatenbanken"}}{{end}}</p>
     {{if .Plain}}<p class="mcp-note"><i class="ti ti-alert-triangle"></i> {{t "Diese Adresse ist unverschlüsselt (http) und geht nur im Firmennetz. Von außen nur über die https-Adresse des PDH."}}</p>{{end}}
   </section>
 
@@ -52,6 +64,10 @@
         <select id="mcp-days" class="form-input" name="days">
           <option value="30">{{t "30 Tage"}}</option><option value="90" selected>{{t "90 Tage"}}</option>
           <option value="180">{{t "180 Tage"}}</option><option value="365">{{t "365 Tage"}}</option></select></div>
+      {{if .CanWrite}}<div class="form-group"><label class="form-label" for="mcp-scope">{{t "Art"}}</label>
+        <select id="mcp-scope" class="form-input" name="scope">
+          <option value="read" selected>{{t "nur lesen"}}</option>
+          <option value="write">{{t "lesen und schreiben"}}</option></select></div>{{end}}
     </div>
     <div style="margin-top:var(--sp-3)"><button type="submit" class="btn btn-primary"><i class="ti ti-key"></i> {{t "Anlegen"}}</button></div>
   </form>
@@ -66,6 +82,23 @@
     <div class="card-title"><span><i class="ti ti-users"></i> {{t "Alle Zugangsschlüssel"}}</span></div>
     {{range .All}}{{template "mcp-token-row" .}}{{else}}<p class="mcp-note">{{t "Noch kein Zugangsschlüssel angelegt."}}</p>{{end}}
   </section>
+
+  <section class="card" id="mcp-log">
+    <div class="card-title"><span><i class="ti ti-history"></i> {{t "Protokoll"}}</span>{{if .LogFilter}}<a class="btn btn-small" href="/mcp-zugang#mcp-log"><i class="ti ti-filter-off"></i> {{t "Filter aufheben"}}</a>{{end}}</div>
+    <p class="mcp-note">{{t "Schreibende Aufrufe und Abfragen an Fremddatenbanken, neueste zuerst (höchstens 200, aufbewahrt 90 Tage). Angaben und Ergebnisse der Aufrufe zeigt das PDH hier nicht."}}</p>
+    {{if .CallsErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Das Protokoll ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
+    {{range .Calls}}
+    <div class="mcp-log-row">
+      <span class="mcp-log-time">{{.Created.Format "02.01.2006 15:04:05"}}</span>
+      <div class="mcp-log-main">
+        <b><a class="mcp-log-tool" href="/mcp-zugang?werkzeug={{.Tool}}#mcp-log" title="{{t "Nur dieses Werkzeug zeigen"}}">{{.Tool}}</a></b>
+        <span>{{if .UserID}}<a href="/mcp-zugang?person={{.UserID}}#mcp-log" title="{{t "Nur diese Person zeigen"}}">{{.UserName}}</a>{{else}}{{t "gelöschte Person"}}{{end}}{{if .Prefix}} · {{.TokenName}} ({{.Prefix}}…){{end}}{{if .Ref}} · {{.Ref}}{{end}}</span>
+        {{if .Error}}<span class="mcp-log-err">{{.Error}}</span>{{end}}
+      </div>
+      {{$st := .Status}}<span class="mcp-log-st {{$st}}">{{if eq $st "ok"}}<i class="ti ti-check" aria-hidden="true"></i> {{t "ok"}}{{else if eq $st "error"}}<i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Fehler"}}{{else if eq $st "aborted"}}<i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "abgebrochen"}}{{else}}<i class="ti ti-clock" aria-hidden="true"></i> {{t "läuft"}}{{end}}</span>
+    </div>
+    {{else}}{{if not .CallsErr}}<p class="mcp-note">{{t "Noch keine Einträge."}}</p>{{end}}{{end}}
+  </section>
   {{end}}
 </div>
 {{end}}
@@ -74,7 +107,7 @@
 <div class="mcp-row{{if not .Active}} mcp-off{{end}}">
   <i class="ti ti-key" aria-hidden="true"></i>
   <div class="mcp-name"><b>{{.Name}}</b>
-    <span>{{.UserName}} · {{.Prefix}}… · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
+    <span>{{.UserName}} · {{.Prefix}}… · {{if .CanWrite}}<b>{{t "lesen und schreiben"}}</b>{{else}}{{t "nur lesen"}}{{end}} · {{t "angelegt"}} {{.Created.Format "02.01.2006"}} · {{if .Revoked}}{{t "zurückgezogen"}}{{else if .Active}}{{t "gültig bis"}} {{.Expires.Format "02.01.2006"}}{{else}}{{t "abgelaufen"}}{{end}}{{if .LastUsed}} · {{t "zuletzt genutzt"}} {{.LastUsed.Format "02.01.2006 15:04"}}{{end}}</span></div>
   {{if .Active}}<form method="post" action="/mcp-zugang/{{.ID}}/revoke" onsubmit="return confirm(this.dataset.ask)" data-ask="{{t "Zugangsschlüssel zurückziehen? Programme damit verlieren sofort den Zugang."}}"><button type="submit" class="btn btn-small"><i class="ti ti-ban"></i> {{t "Zurückziehen"}}</button></form>{{end}}
 </div>
 {{end}}

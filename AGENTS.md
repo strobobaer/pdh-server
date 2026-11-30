@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 30.11.2026, 0.82.91)
+### Offene Punkte (Stand 30.11.2026, 0.82.94)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1581,7 +1581,34 @@ und 3 drückt bis auf Weiteres der Anwender.
     Vorschlägen, Trockenlauf und Schreibversuch (außer Fremd-Trigger), Scharfschalten durch
     einen Menschen im PDH; neue Zeilen im Fremdsystem später; keine Tabellen durch die KI,
     stattdessen Feldsätze vorschlagen (benannt nach dem Fremdsystem) und Feldwerte setzen.
-    Entwurf `docs/superpowers/specs/2026-11-30-mcp-abgleich-design.md` = 0.82.94. Nächstes.
+    Entwurf `docs/superpowers/specs/2026-11-30-mcp-abgleich-design.md` = **0.82.94**, gebaut auf
+    `feature/mcp-abgleich` (Migration 239 `mcp_write`: Rechte `mcp.write`, `mcp.read_external`,
+    `mcp_tokens.scope`, Tabellen `mcp_calls`, `sync_templates` (ON DELETE CASCADE je Abteilung),
+    `mcp_proposals`, `field_sets.source_ref/source_label`). Werkzeug-Verzeichnis `mcp_registry.go`
+    (jede Datei meldet ihre Werkzeuge per `mcpRegister` an; Sichtbarkeit nach Schlüssel-Art und
+    Rechten, Takt 60/10/20, Protokoll mit Erlaubnisliste aus dem Schema, `request_id` je Person und
+    Werkzeug innerhalb der Aufbewahrung einmalig); `mcp_io.go` (Import/Export, `io_mappings_create`),
+    `mcp_db.go` (Fremddatenbank; freies SQL nur mit bei jedem Aufruf geprüftem Nur-lesen-Login,
+    Sichtprüfung fail-closed), `mcp_sync.go` + `sync_templates.go` (Vorlagen auch in der Oberfläche,
+    Entwurf, Vorschläge, Tests, Freigabe-Anfrage – alles mit Fremd-DB braucht `mcp.read_external`;
+    `Store.Arm` nur aus `sync_ops.go`), `mcp_fieldsets.go` (Vorschlag → Seite `/ki-vorschlag/{id}`,
+    `fieldset_values_set`); Protokollansicht auf `/mcp-zugang` mit `mcp.admin` überall. Codex fünf
+    Runden. Bekannte Grenzen: `request_id` freiwillig; Wiederholung liefert die eigene frühere
+    Antwort ohne neue Datensatzprüfung; Feld `error` von Trockenlauf/Schreibversuch kann
+    Treibermeldungen enthalten; Wartungsbeginn mitten im Stapel (höchstens eine gemeldete Zeile);
+    Restfenster zwischen Prüfung `import.read` und INSERT einer Export-Zuordnung (eine Zeile, ganz
+    schließen nur mit `FOR SHARE` in `bulkExportMappings`); Sichtprüfung im Zweifel zu streng, keine
+    Tabellenwertfunktionen/Synonyme; Geheimnisse anderer Quellverbindungen in `export_sources`;
+    kein Labor-MySQL (MySQL-Regeln nur per Unit-Test). Offen: Abnahme mit echtem Claude Desktop/Code,
+    10.10.0.202 (Anwender, mit Sicherung).
+41. **Paket „Vorlagen und Buchung“** (Anwender 30.11.2026: „Vorlagenliste und Buchungsseite –
+    alles zusammen“, Schnitt in acht Teilpakete ab 0.82.95 „Passt“; „Funktion und Optik … an das
+    PDH 0.90.0 Artefakt halten“): Seitenaufbau-Liste, Baustein Liste mit Lagerbewegungen und
+    Zeitbuchungen, Material buchen, weitere Aktion-Seiten, Vorlagen (Inhalt), Korrektur mit Grund
+    und echtes Umbuchen/Storno, Zuordnen mit „wer und wann“, danach Freigabe der Zeiten, Inventur,
+    Druck, Textbausteine, Ressourcen buchen und Lizenzen (zu entscheiden). Entwurf
+    `docs/superpowers/specs/2026-11-30-vorlagen-buchung-design.md` und klickbare Vorschau im
+    Artefakt „PDH 0.90.0 – klickbare Vorschau“ – Bestätigung des Anwenders offen.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

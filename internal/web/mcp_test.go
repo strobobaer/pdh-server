@@ -160,7 +160,7 @@ func TestMCPDispatch(t *testing.T) {
 	h := &Handler{mcpToolFn: func(r *http.Request, name string, args json.RawMessage) (string, error) {
 		called = name + string(args)
 		return `{"ok":true}`, nil
-	}}
+	}, hasPermHook: func(*http.Request, string) bool { return false }}
 	tok := mcpToken{ID: "t-dispatch", UserID: "u", Prefix: "pdhmcp_x"}
 	r := httptest.NewRequest("POST", "/mcp", nil)
 	call := func(method, params string) (any, *mcpError) {
@@ -172,8 +172,20 @@ func TestMCPDispatch(t *testing.T) {
 	}
 	res, _ = call("tools/list", `{}`)
 	tools := res.(map[string]any)["tools"].([]map[string]any)
-	if len(tools) != len(copilotTools()) || tools[0]["inputSchema"].(map[string]any)["type"] != "object" {
-		t.Errorf("tools/list: %d", len(tools))
+	listed := map[string]bool{}
+	for _, tl := range tools {
+		listed[tl["name"].(string)] = true
+		if tl["inputSchema"].(map[string]any)["type"] != "object" {
+			t.Errorf("tools/list: %v ohne Objekt-Schema", tl["name"])
+		}
+		if wt, ok := mcpLookup(tl["name"].(string)); ok && wt.Write {
+			t.Errorf("Nur-lesen-Schlüssel sieht schreibendes Werkzeug %s", wt.Name)
+		}
+	}
+	for _, ct := range copilotTools() {
+		if !listed[ct.Name] {
+			t.Errorf("tools/list ohne %s", ct.Name)
+		}
 	}
 	res, e = call("tools/call", `{"name":"search","arguments":{"query":"Presse"}}`)
 	if e != nil || called != `search{"query":"Presse"}` || res.(map[string]any)["isError"] != false {

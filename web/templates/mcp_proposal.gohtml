@@ -1,0 +1,86 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* KI-Zugang (MCP): Feldsatz-Vorschlag ansehen, Namen ändern, anlegen oder verwerfen
+     (mcp_fieldsets.go, 0.82.94). Vorlage Detail. Nur Gestaltungswerte aus tokens.css. */}}
+{{$p := .P}}{{$v := $p.Payload}}
+<style>
+.kiv{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.kiv-head{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.kiv-head h1{font-size:var(--fs-xl);margin:0;flex:1 1 240px;min-width:0;display:flex;gap:var(--sp-2);align-items:center}
+.kiv-note{font-size:var(--fs-sm);color:var(--muted)}
+.kiv-msg{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
+.kiv-state{font-size:var(--fs-sm);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);background:var(--bg2)}
+.kiv-state.ok{border-color:var(--ok);background:var(--ok-soft)}
+.kiv-state.warn{border-color:var(--warn);background:var(--warn-soft)}
+.kiv-facts{display:grid;grid-template-columns:max-content 1fr;gap:var(--sp-1) var(--sp-4);font-size:var(--fs-sm);margin:0}
+.kiv-facts dt{color:var(--muted)}
+.kiv-facts dd{margin:0;overflow-wrap:anywhere}
+.kiv-fields{display:flex;flex-direction:column}
+.kiv-field{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}
+.kiv-field:last-child{border-bottom:0}
+.kiv-field b{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.kiv-field .kiv-type{color:var(--muted);flex:0 0 auto}
+.kiv-field .kiv-sub{flex:1 1 100%;color:var(--muted);overflow-wrap:anywhere}
+.kiv-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:flex-end}
+.kiv-actions .form-group{flex:1 1 280px;min-width:0;margin:0}
+</style>
+<div class="kiv">
+  <div class="kiv-head">
+    <h1><i class="ti ti-sparkles"></i> {{t "KI-Vorschlag: Feldsatz"}}</h1>
+    {{if not .Pending}}<span class="kiv-state ok"><i class="ti ti-check"></i> {{t "angelegt"}}</span>
+    {{else if .Expired}}<span class="kiv-state warn"><i class="ti ti-clock"></i> {{t "abgelaufen"}}</span>
+    {{else}}<span class="kiv-state"><i class="ti ti-hourglass"></i> {{t "wartet auf Bestätigung"}}</span>{{end}}
+  </div>
+
+  <p class="kiv-note">{{t "Diesen Vorschlag hat ein KI-Werkzeug über den KI-Zugang gemacht. Angelegt ist noch nichts – erst mit „Anlegen“ entsteht der Feldsatz mit seinen Feldern."}}</p>
+  {{if .Error}}<div class="kiv-msg" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-forms"></i> {{$v.Name}}</span></div>
+    <dl class="kiv-facts">
+      <dt>{{t "Bereich"}}</dt><dd>{{.ModuleLabel}}</dd>
+      {{if $v.SourceLabel}}<dt>{{t "Fremdsystem"}}</dt><dd>{{$v.SourceLabel}}</dd>{{end}}
+      {{if $v.Description}}<dt>{{t "Beschreibung"}}</dt><dd>{{$v.Description}}</dd>{{end}}
+      <dt>{{t "Zuordnung"}}</dt><dd>{{if eq $v.AutoMatch "*"}}{{t "automatisch für alle"}}{{else if $v.AutoMatch}}{{t "automatisch"}}: {{.MatchLabel}} „{{$v.AutoMatch}}“{{else}}{{t "von Hand am Datensatz"}}{{end}}</dd>
+      <dt>{{t "Vorgeschlagen"}}</dt><dd>{{$p.Created.Local.Format "02.01.2006 15:04"}}{{if $p.OwnerName}} · {{$p.OwnerName}}{{end}}</dd>
+      {{if $p.AppliedAt}}<dt>{{t "Angelegt"}}</dt><dd>{{$p.AppliedAt.Local.Format "02.01.2006 15:04"}}{{if $p.AppliedByName}} · {{$p.AppliedByName}}{{end}}</dd>
+      {{else}}<dt>{{t "Gültig bis"}}</dt><dd>{{$p.Expires.Local.Format "02.01.2006 15:04"}}</dd>{{end}}
+    </dl>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-list-details"></i> {{t "Felder"}} ({{len .Fields}})</span></div>
+    <div class="kiv-fields">
+      {{range .Fields}}
+      <div class="kiv-field">
+        <b>{{.Name}}{{if .Unit}} ({{.Unit}}){{end}}{{if .Required}} *{{end}}</b>
+        <span class="kiv-type">{{.TypeLabel}}</span>
+        {{if .Options}}<span class="kiv-sub">{{t "Auswahlwerte"}}: {{range $i, $o := .Options}}{{if $i}}, {{end}}{{$o}}{{end}}</span>{{end}}
+        {{if .Help}}<span class="kiv-sub">{{.Help}}</span>{{end}}
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  {{if .Pending}}
+  <section class="card">
+    {{if .CanApply}}
+    <form method="post" action="/ki-vorschlag/{{$p.ID}}" class="kiv-actions" autocomplete="off">
+      <div class="form-group"><label class="form-label" for="kiv-name">{{t "Name des Feldsatzes"}}</label>
+        <input id="kiv-name" class="form-input" name="name" maxlength="100" required value="{{.Name}}"></div>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Anlegen"}}</button>
+    </form>
+    {{else if not .Expired}}
+    <p class="kiv-note"><i class="ti ti-info-circle"></i> {{t "Anlegen darf, wer Feldsätze verwalten darf. Den Link dieser Seite an diese Person weitergeben."}}</p>
+    {{end}}
+    {{if .CanDiscard}}
+    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" style="margin-top:var(--sp-3)" onsubmit="return confirm({{t "Vorschlag verwerfen?"}})">
+      <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
+    </form>
+    {{end}}
+  </section>
+  {{else}}
+  <p><a class="btn" href="/core/fieldsets?module={{$v.Module}}"><i class="ti ti-settings"></i> {{t "Zu den Feldsätzen"}}</a></p>
+  {{end}}
+</div>
+{{end}}

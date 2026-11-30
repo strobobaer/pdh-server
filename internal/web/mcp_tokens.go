@@ -30,12 +30,16 @@ const (
 
 type mcpToken struct {
 	ID, UserID, UserName, Name, Prefix string
+	Scope                              string // "read" (nur lesen) oder "write" (lesen und schreiben)
 	Created, Expires                   time.Time
 	LastUsed, Revoked                  *time.Time
 }
 
 // Active: weder abgelaufen noch zurückgezogen.
 func (t mcpToken) Active() bool { return t.Revoked == nil && time.Now().Before(t.Expires) }
+
+// CanWrite: Schlüssel „lesen und schreiben“.
+func (t mcpToken) CanWrite() bool { return t.Scope == mcpScopeWrite }
 
 func mcpHash(raw string) string {
 	s := sha256.Sum256([]byte(raw))
@@ -74,9 +78,9 @@ func (h *Handler) mcpAuth(r *http.Request) (mcpToken, *users.User, bool) {
 	ctx := r.Context()
 	var t mcpToken
 	var last *time.Time
-	err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, name, prefix, created_at, expires_at, last_used_at
+	err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, name, prefix, scope, created_at, expires_at, last_used_at
 		FROM mcp_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`, mcpHash(raw)).
-		Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Created, &t.Expires, &last)
+		Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Scope, &t.Created, &t.Expires, &last)
 	if err != nil {
 		return mcpToken{}, nil, false
 	}
@@ -101,11 +105,50 @@ type MCPAccessData struct {
 	IsAdmin  bool
 	NewToken string // nur direkt nach dem Anlegen
 	NewName  string
+	NewScope string // Art des neuen Schlüssels
+	CanWrite bool   // Person hat mcp.write – Art „lesen und schreiben“ wählbar
 	Endpoint string // https://…/mcp
 	Plain    bool   // Seite über http – Hinweis: nur im Firmennetz
 	Msg      string
 	ReadErr  bool
+	// Protokoll (mcp_calls) – nur mit mcp.admin überall.
+	Calls     []mcpCallRow
+	CallsErr  bool
+	LogUser   string // Filter: Person (ID)
+	LogTool   string // Filter: Werkzeug
+	LogFilter bool
 }
+
+// mcpCallRow: eine Zeile des Protokolls. Argumente und Ergebnis zeigt die Seite bewusst
+// nicht (args können Kennungen und den Fingerabdruck _hash enthalten, result Daten).
+type mcpCallRow struct {
+	Created           time.Time
+	UserID, UserName  string
+	Tool              string
+	OK                *bool // nil = läuft (oder abgebrochen)
+	Ref, Error        string
+	TokenName, Prefix string
+	Stale             bool // läuft länger als mcpRunningStale – gilt als abgebrochen
+}
+
+// Status: "ok", "error", "aborted" (läuft seit über 10 min) oder "running".
+func (c mcpCallRow) Status() string {
+	switch {
+	case c.OK == nil && c.Stale:
+		return "aborted"
+	case c.OK == nil:
+		return "running"
+	case *c.OK:
+		return "ok"
+	default:
+		return "error"
+	}
+}
+
+const (
+	mcpLogLimit    = 200 // Zeilen auf der Seite
+	mcpLogErrRunes = 160 // Fehlertext gekürzt
+)
 
 var mcpMsgs = map[string]string{
 	"revoked": "Zugangsschlüssel zurückgezogen.",
@@ -124,7 +167,7 @@ func mcpEndpoint(r *http.Request) string {
 
 func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken, error) {
 	q := `SELECT t.id::text, t.user_id::text, COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username),
-		t.name, t.prefix, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
+		t.name, t.prefix, t.scope, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
 		FROM mcp_tokens t JOIN users u ON u.id = t.user_id`
 	args := []any{}
 	if userID != "" {
@@ -140,7 +183,7 @@ func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken,
 	var out []mcpToken
 	for rows.Next() {
 		var t mcpToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Scope, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -164,7 +207,7 @@ func (h *Handler) mcpAdminAll(r *http.Request) bool {
 
 func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 	d := MCPAccessData{BaseData: h.baseData(r, "mcp", "KI-Zugang (MCP)", "KI-Zugang (MCP)"),
-		IsAdmin: h.mcpAdminAll(r), Endpoint: mcpEndpoint(r)}
+		IsAdmin: h.mcpAdminAll(r), Endpoint: mcpEndpoint(r), CanWrite: h.hasPerm(r, permMCPWrite)}
 	d.Plain = strings.HasPrefix(d.Endpoint, "http://")
 	var err error
 	if d.Tokens, err = h.listMCPTokens(r.Context(), getUser(r).ID); err != nil {
@@ -174,8 +217,60 @@ func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 		if d.All, err = h.listMCPTokens(r.Context(), ""); err != nil {
 			d.ReadErr = true
 		}
+		q := r.URL.Query()
+		if v := strings.TrimSpace(q.Get("person")); v != "" && uuidInPathRe.FindString(v) == v {
+			d.LogUser = v
+		}
+		if v := strings.TrimSpace(q.Get("werkzeug")); v != "" && len(v) <= 80 {
+			d.LogTool = v
+		}
+		d.LogFilter = d.LogUser != "" || d.LogTool != ""
+		if d.Calls, err = h.listMCPCalls(r.Context(), d.LogUser, d.LogTool); err != nil {
+			componentLog("mcp").Warn().Err(err).Msg("mcp protokoll lesen")
+			d.CallsErr = true
+		}
 	}
 	return d
+}
+
+// listMCPCalls: die neuesten Einträge aus mcp_calls (höchstens mcpLogLimit), wahlweise nur
+// einer Person oder eines Werkzeugs. Liest weder args noch result.
+func (h *Handler) listMCPCalls(ctx context.Context, userID, tool string) ([]mcpCallRow, error) {
+	rows, err := h.db.Query(ctx, `SELECT c.created_at, COALESCE(c.user_id::text, ''),
+		COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username, ''),
+		c.tool, c.ok, COALESCE(c.result_ref, ''), COALESCE(c.error, ''), COALESCE(t.name, ''), COALESCE(t.prefix, '')
+		FROM mcp_calls c
+		LEFT JOIN users u ON u.id = c.user_id
+		LEFT JOIN mcp_tokens t ON t.id = c.token_id
+		WHERE ($1 = '' OR c.user_id::text = $1) AND ($2 = '' OR c.tool = $2)
+		ORDER BY c.created_at DESC LIMIT $3`, userID, tool, mcpLogLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []mcpCallRow
+	for rows.Next() {
+		var c mcpCallRow
+		if err := rows.Scan(&c.Created, &c.UserID, &c.UserName, &c.Tool, &c.OK, &c.Ref, &c.Error, &c.TokenName, &c.Prefix); err != nil {
+			return nil, err
+		}
+		out = append(out, mcpLogRow(c, time.Now()))
+	}
+	return out, rows.Err()
+}
+
+// mcpLogRow bereitet eine Zeile für die Anzeige auf: Fehlertexte von Werkzeugen an
+// Fremddatenbanken werden ersetzt (die Meldung der Datenbank kann Zellwerte enthalten),
+// sonst gekürzt; ein Eintrag, der länger als mcpRunningStale „läuft“, gilt als abgebrochen.
+func mcpLogRow(c mcpCallRow, now time.Time) mcpCallRow {
+	if c.Error != "" {
+		if tl, ok := mcpLookup(c.Tool); ok && tl.rateClass() == mcpRateExternal {
+			c.Error = mcpExternalErrText // auch ältere Einträge: Meldung der Datenbank nie zeigen
+		}
+	}
+	c.Error = truncateRunes(c.Error, mcpLogErrRunes)
+	c.Stale = c.OK == nil && now.Sub(c.Created) > mcpRunningStale
+	return c
 }
 
 // MCPAccessPage: GET /mcp-zugang.
@@ -215,6 +310,15 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	if days > mcpMaxDays {
 		days = mcpMaxDays
 	}
+	// Art: „lesen und schreiben“ nur mit mcp.write, sonst immer „nur lesen“.
+	scope := mcpScopeRead
+	if strings.TrimSpace(r.FormValue("scope")) == mcpScopeWrite {
+		if !h.hasPerm(r, permMCPWrite) {
+			http.Error(w, "keine berechtigung", http.StatusForbidden)
+			return
+		}
+		scope = mcpScopeWrite
+	}
 	ctx := r.Context()
 	fail := func(msg string) {
 		d := h.mcpAccessData(r)
@@ -228,7 +332,7 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Zählen und Anlegen unter der Sperre der Person: gleichzeitiges Anlegen überschreitet
 	// die Höchstzahl nicht.
-	added, err := h.mcpInsertToken(ctx, u.ID, name, secret, days)
+	added, err := h.mcpInsertToken(ctx, u.ID, name, secret, scope, days)
 	if err != nil {
 		componentLog("mcp").Error().Err(err).Msg("zugangsschlüssel anlegen")
 		fail(mcpMsgs["error"])
@@ -238,14 +342,17 @@ func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Höchstens " + strconv.Itoa(mcpMaxActive) + " gültige Zugangsschlüssel – bitte erst einen zurückziehen.")
 		return
 	}
-	componentLog("mcp").Info().Str("user", u.ID).Str("name", name).Int("tage", days).Msg("zugangsschlüssel angelegt")
+	componentLog("mcp").Info().Str("user", u.ID).Str("name", name).Str("art", scope).Int("tage", days).Msg("zugangsschlüssel angelegt")
 	d := h.mcpAccessData(r)
-	d.NewToken, d.NewName = secret, name
+	d.NewToken, d.NewName, d.NewScope = secret, name, scope
 	w.Header().Set("Cache-Control", "no-store")
 	h.render(w, "mcp_access", d)
 }
 
-func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret string, days int) (bool, error) {
+func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret, scope string, days int) (bool, error) {
+	if scope != mcpScopeWrite {
+		scope = mcpScopeRead
+	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return false, err
@@ -262,9 +369,9 @@ func (h *Handler) mcpInsertToken(ctx context.Context, userID, name, secret strin
 	if n >= mcpMaxActive {
 		return false, nil
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, expires_at)
-		VALUES ($1::uuid, $2, $3, $4, now() + make_interval(days => $5))`,
-		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], days); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, scope, expires_at)
+		VALUES ($1::uuid, $2, $3, $4, $5, now() + make_interval(days => $6))`,
+		userID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], scope, days); err != nil {
 		return false, err
 	}
 	return true, tx.Commit(ctx)

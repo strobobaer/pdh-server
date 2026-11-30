@@ -34,6 +34,9 @@ func plantColor(id string) string { return plantPalette[plantColorIndex(id)] }
 // (globalInfra.plantColors), damit die Farbe einer Anlage nicht vom gezeigten Ausschnitt abhängt. Die IDs werden sortiert abgearbeitet (die Reihenfolge der
 // Eingabe ändert nichts): Wunschfarbe aus plantColor, ist sie schon vergeben, die nächste freie Palettenfarbe;
 // sind alle Palettenfarben vergeben, eine Farbe im Farbkreis mit dem Goldenen Winkel.
+// plantColorMaxTries: Obergrenze der Suche nach einer freien Ausweichfarbe je Anlage.
+const plantColorMaxTries = 4096
+
 func plantColors(ids []string) map[string]string {
 	uniq := make([]string, 0, len(ids))
 	seen := map[string]bool{}
@@ -57,10 +60,16 @@ func plantColors(ids []string) map[string]string {
 				break
 			}
 		}
-		for color == "" {
+		// Ausweichfarben: Farbton im Goldenen Winkel, Sättigung und Helligkeit wechseln je 360 Versuche. Bei sehr
+		// vielen Anlagen reichen die unterscheidbaren Farben nicht – nach plantColorMaxTries Versuchen wird eine Farbe
+		// doppelt vergeben, statt endlos zu suchen (hing ab rund 300 Anlagen).
+		for tries := 0; color == ""; tries++ {
+			round := overflow / 360
 			hue := math.Mod(float64(overflow)*137.50776405003785, 360)
 			overflow++
-			if c := hslToHex(hue, 0.62, 0.50); !used[c] {
+			sat := [...]float64{0.62, 0.45, 0.78, 0.55}[round%4]
+			light := [...]float64{0.50, 0.38, 0.62, 0.44, 0.56}[(round/4)%5]
+			if c := hslToHex(hue, sat, light); !used[c] || tries >= plantColorMaxTries {
 				color = c
 			}
 		}

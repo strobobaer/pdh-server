@@ -63,6 +63,26 @@ func (s *Store) ReplaceLookups(ctx context.Context, profileID string, lookups []
 		return fmt.Errorf("abgleich: nachschlagetabellen speichern: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+	if err := replaceLookupsTx(ctx, tx, profileID, lookups); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("abgleich: nachschlagetabellen speichern: %w", err)
+	}
+	return nil
+}
+
+// replaceLookupsTx: ReplaceLookups innerhalb einer Transaktion.
+func replaceLookupsTx(ctx context.Context, tx pgx.Tx, profileID string, lookups []Lookup) error {
+	if len(lookups) > MaxLookups {
+		return fmt.Errorf("abgleich: höchstens %d Nachschlagetabellen je Profil", MaxLookups)
+	}
+	// Erst die Zeile des Profils sperren: alle Schreibwege der Einrichtung reihen sich
+	// so hintereinander (WriteProfile vergleicht unter derselben Sperre den Stand).
+	var locked int
+	if err := tx.QueryRow(ctx, `SELECT 1 FROM sync_profiles WHERE id = $1 FOR UPDATE`, profileID).Scan(&locked); err != nil {
+		return notFound(err, "nachschlagetabellen speichern")
+	}
 	old, err := listLookups(ctx, tx, profileID)
 	if err != nil {
 		return err
@@ -87,9 +107,6 @@ func (s *Store) ReplaceLookups(ctx context.Context, profileID string, lookups []
 		if tag.RowsAffected() == 0 {
 			return fmt.Errorf("abgleich: nachschlagetabellen speichern: %w", ErrNotFound)
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("abgleich: nachschlagetabellen speichern: %w", err)
 	}
 	return nil
 }

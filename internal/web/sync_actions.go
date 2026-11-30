@@ -64,6 +64,16 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 	// Vorlage (Entwurf 3.8): Sie bestimmt das Ziel selbst – „Störmeldung mit
 	// Anlage, Anlagenteil, Grund, Art und Kommentaren“ ist eine Störmeldung.
 	template := r.FormValue("template")
+	// Gespeicherte Vorlage (0.82.94): Profil samt Quelle, Regel und Zuordnungen.
+	var saved *syncTemplate
+	if id, ok := strings.CutPrefix(template, syncTemplatePrefix); ok {
+		t, err := h.syncTemplateByID(r.Context(), r, id)
+		if err != nil {
+			fail("Vorlage: " + err.Error())
+			return
+		}
+		saved, template, target = t, "", t.Payload.TargetType
+	}
 	if template != "" && syncTemplateLabels[template] == "" {
 		fail("Unbekannte Vorlage")
 		return
@@ -79,6 +89,23 @@ func (h *Handler) SyncNewWeb(w http.ResponseWriter, r *http.Request) {
 	p := &extsync.Profile{Name: name, ConnectionID: connID, TargetType: target, Template: template}
 	if dept != "" {
 		p.DepartmentID = &dept
+	}
+	if saved != nil {
+		if err := h.syncTemplateDeptForProfile(r, saved, dept); err != nil {
+			fail("Vorlage: " + err.Error())
+			return
+		}
+		res, err := h.syncApplyTemplate(r.Context(), r, p, saved.Payload)
+		if err != nil {
+			fail("Vorlage „" + saved.Name + "“ passt nicht zu dieser Verbindung: " + err.Error())
+			return
+		}
+		msg := "Profil aus der Vorlage „" + saved.Name + "“ angelegt – bitte die Zuordnungen prüfen und testen"
+		if n := syncApplyNotice(res); n != "" {
+			msg += " · " + n
+		}
+		http.Redirect(w, r, syncBack(p.ID, "maps", msg, ""), http.StatusSeeOther)
+		return
 	}
 	if err := h.syncStore().SaveProfile(r.Context(), p, getUser(r).ID); err != nil {
 		if strings.Contains(err.Error(), "sync_profiles_name") || strings.Contains(err.Error(), "duplicate key") {

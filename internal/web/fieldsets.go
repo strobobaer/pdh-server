@@ -93,8 +93,9 @@ type FieldView struct {
 
 type FieldSetView struct {
 	ID, Module, Name, Description, AutoMatch string
-	Assigned                                 bool // manuell zugeordnet
-	Auto                                     bool // gilt automatisch
+	SourceRef, SourceLabel                   string // Fremdsystem (KI-Vorschlag, mcp_fieldsets.go): „Felder aus <SourceLabel>“
+	Assigned                                 bool   // manuell zugeordnet
+	Auto                                     bool   // gilt automatisch
 	SortOrder                                int
 	Active                                   bool
 	Fields                                   []*FieldView
@@ -194,6 +195,7 @@ func (h *Handler) recordMatchValue(ctx context.Context, m fieldModule, id string
 func (h *Handler) loadFieldSets(ctx context.Context, module, recordID, match string, all, includeInactive bool) ([]*FieldSetView, error) {
 	rows, err := h.db.Query(ctx, `
 		SELECT fs.id::text, fs.name, fs.description, fs.auto_match, fs.sort_order, fs.active,
+		       COALESCE(fs.source_ref, ''), COALESCE(fs.source_label, ''),
 		       EXISTS (SELECT 1 FROM record_field_sets r WHERE r.field_set_id = fs.id AND r.module = $1 AND r.record_id::text = $2)
 		FROM field_sets fs
 		WHERE fs.module = $1 AND ($3::bool OR fs.active)
@@ -205,7 +207,7 @@ func (h *Handler) loadFieldSets(ctx context.Context, module, recordID, match str
 	byID := map[string]*FieldSetView{}
 	for rows.Next() {
 		s := &FieldSetView{Module: module}
-		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.AutoMatch, &s.SortOrder, &s.Active, &s.Assigned); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Description, &s.AutoMatch, &s.SortOrder, &s.Active, &s.SourceRef, &s.SourceLabel, &s.Assigned); err != nil {
 			rows.Close()
 			return nil, err
 		}

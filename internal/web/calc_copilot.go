@@ -342,9 +342,14 @@ func (c *copilotConn) runCalc(ctx context.Context, d *copilotData, name string, 
 		}
 		list := []row{}
 		more := 0
+		ids := make([]string, len(values))
+		for i := range values {
+			ids[i] = values[i].InfraID
+		}
+		see := c.readFilter("import.read", ids)
 		for i := range values {
 			v := &values[i]
-			if !matchWords(v.Name+" "+v.InfraPath, ws) {
+			if !see(v.InfraID) || !matchWords(v.Name+" "+v.InfraPath, ws) {
 				continue
 			}
 			if len(list) >= 100 {
@@ -379,9 +384,27 @@ func (c *copilotConn) runCalc(ctx context.Context, d *copilotData, name string, 
 				limit = 200
 			}
 		}
-		cands, err := st.Candidates(ctx, query, limit, "")
+		candLimit := limit
+		if c.ReadAllow != nil {
+			candLimit = 0 // erst nach Abteilung filtern, dann kürzen
+		}
+		cands, err := st.Candidates(ctx, query, candLimit, "")
 		if err != nil {
 			return "", true, err
+		}
+		if c.ReadAllow != nil {
+			ids := make([]string, len(cands))
+			for i, x := range cands {
+				ids[i] = x.InfraID
+			}
+			see := c.readFilter("import.read", ids)
+			kept := cands[:0]
+			for _, x := range cands {
+				if see(x.InfraID) && len(kept) < limit {
+					kept = append(kept, x)
+				}
+			}
+			cands = kept
 		}
 		type row struct {
 			ID          string `json:"id"`

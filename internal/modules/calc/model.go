@@ -99,9 +99,9 @@ func (v *Value) Current() *Version {
 
 // Candidate ist eine Zuordnung, die als Eingangswert wählbar ist.
 type Candidate struct {
-	ID, Name, InfraPath, Connection, Value string
-	ReceivedAt                             *time.Time
-	Calc                                   bool
+	ID, Name, InfraID, InfraPath, Connection, Value string
+	ReceivedAt                                      *time.Time
+	Calc                                            bool
 }
 
 // Usage: wo ein berechneter Wert gebraucht wird.

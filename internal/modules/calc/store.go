@@ -692,7 +692,7 @@ func (s *Store) strings(ctx context.Context, query string, args ...any) ([]strin
 // oder Verbindung vorkommen.
 func (s *Store) Candidates(ctx context.Context, query string, limit int, excludeID string) ([]Candidate, error) {
 	rows, err := s.DB.Query(ctx, treeCTE+`
-		SELECT m.id::text, m.name, COALESCE(t.path, ''), COALESCE(c.name, ''), COALESCE(m.last_value, ''), m.last_received_at,
+		SELECT m.id::text, m.name, COALESCE(m.infrastructure_id::text, ''), COALESCE(t.path, ''), COALESCE(c.name, ''), COALESCE(m.last_value, ''), m.last_received_at,
 		       cv.mapping_id IS NOT NULL
 		FROM import_mappings m
 		LEFT JOIN tree t ON t.id = m.infrastructure_id
@@ -707,7 +707,7 @@ func (s *Store) Candidates(ctx context.Context, query string, limit int, exclude
 	var out []Candidate
 	for rows.Next() {
 		var c Candidate
-		if err := rows.Scan(&c.ID, &c.Name, &c.InfraPath, &c.Connection, &c.Value, &c.ReceivedAt, &c.Calc); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.InfraID, &c.InfraPath, &c.Connection, &c.Value, &c.ReceivedAt, &c.Calc); err != nil {
 			return nil, err
 		}
 		if limit > 0 && len(out) >= limit || strings.EqualFold(c.ID, excludeID) {
