@@ -18,7 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 
-- Neue Rechte „Dienste: Bereich Dienste sehen“ (alle Rollen, wie bisher der Nextcloud-Eintrag) und „Dienste: anlegen, ändern, löschen“ (Bereichsadministrator; Rollen mit systemweiter Rollenverwaltung). Adressen nur mit https/http oder als eigener Pfad, keine Zugangsdaten in der Adresse; das PDH ruft sie nie selbst ab, sie öffnen sich nur im Browser.
+- Neue Rechte „Dienste: Bereich Dienste sehen“ (alle Rollen, wie bisher der Nextcloud-Eintrag) und „Dienste: anlegen, ändern, löschen“ (Bereichsadministrator; Rollen mit systemweiter Rollenverwaltung). Adressen nur mit https/http (fremde Dienste laufen abgeschirmt in ihrem eigenen Bereich, „sandbox“) oder als Pfad zum Grafana des PDH (/grafana), keine Zugangsdaten und keine Leerzeichen in der Adresse; das PDH ruft sie nie selbst ab, sie öffnen sich nur im Browser. Sind die Rollen beim Bearbeiten nicht lesbar, bleibt die gespeicherte Rollenauswahl erhalten.
 
 ## [0.82.89] – 2026-11-30
 

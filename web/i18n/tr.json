@@ -1339,5 +1339,6 @@
  "Rollen:": "Roller:",
  "Symbol": "Simge",
  "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)": "Hizmeti kim görür? (hiçbiri işaretli değil = yetkisi olan herkes)",
- "nur in neuem Fenster": "yalnızca yeni pencerede"
+ "nur in neuem Fenster": "yalnızca yeni pencerede",
+ "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Hizmetler şu anda okunamıyor – lütfen daha sonra tekrar açın."
 }

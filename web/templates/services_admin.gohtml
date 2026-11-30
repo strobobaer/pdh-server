@@ -41,8 +41,9 @@
       <div class="form-group"><label class="form-label" for="sva-sort">{{t "Reihenfolge"}}</label><input id="sva-sort" class="form-input" type="number" name="sort" value="{{if $e}}{{$e.Sort}}{{else}}0{{end}}"></div>
     </div>
     <label style="display:flex;gap:var(--sp-2);align-items:center;margin:var(--sp-2) 0"><input type="checkbox" name="embed" value="1"{{if or (not $e) $e.Embed}} checked{{end}}> {{t "Im mittleren Feld einbetten (sonst nur in neuem Fenster)"}}</label>
+    {{if .Roles}}<input type="hidden" name="roles_shown" value="1">
     <div class="form-group"><span class="form-label">{{t "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)"}}</span>
-      <div class="sva-roles">{{range .Roles}}<label><input type="checkbox" name="roles" value="{{.Key}}"{{if $.RoleOn .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></div>
+      <div class="sva-roles">{{range .Roles}}<label><input type="checkbox" name="roles" value="{{.Key}}"{{if $.RoleOn .Key}} checked{{end}}> {{.Label}}</label>{{end}}</div></div>{{end}}
     <div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3)">
       <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
       {{if $e}}<a class="btn" href="/admin/dienste">{{t "Abbrechen"}}</a>{{end}}

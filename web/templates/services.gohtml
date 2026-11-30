@@ -17,7 +17,8 @@
   <a class="btn btn-small" href="{{.URL}}" target="_blank" rel="noopener noreferrer"><i class="ti ti-external-link"></i> {{t "In neuem Fenster öffnen"}}</a>
 </div>
 {{if .Embed}}
-<iframe id="svc-frame" class="svc-frame" src="{{.URL}}" data-url="{{.URL}}" title="{{.Name}}" referrerpolicy="no-referrer" allow="fullscreen"></iframe>
+{{/* Fremde Dienste laufen in ihrer eigenen Origin, mit sandbox; eigene Pfade (nur /grafana) brauchen die Anmeldung des PDH */}}
+<iframe id="svc-frame" class="svc-frame" src="{{.URL}}" data-url="{{.URL}}" title="{{.Name}}" referrerpolicy="no-referrer" allow="fullscreen"{{if not .Self}} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"{{end}}></iframe>
 <p class="svc-note">{{t "Bleibt das Feld leer, verweigert der Dienst das Einbetten – dann „In neuem Fenster öffnen“."}}</p>
 {{else}}
 <div id="svc-frame" data-url="{{.URL}}" class="card"><p>{{t "Dieser Dienst öffnet sich in einem eigenen Fenster."}}</p>
@@ -30,6 +31,7 @@
 <div class="svc-tiles">
   {{range .Services}}<a class="svc-tile" href="{{if .Embed}}/dienste/{{.ID}}{{else}}{{.URL}}{{end}}"{{if not .Embed}} target="_blank" rel="noopener noreferrer"{{end}}><i class="ti {{.Icon}}"></i><span>{{.Name}}</span></a>{{end}}
 </div>
+{{else if .ReadErr}}<p class="svc-note"><i class="ti ti-alert-circle"></i> {{t "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</p>
 {{else}}<p class="svc-note">{{t "Noch kein Dienst eingetragen."}}</p>{{end}}
 {{end}}
 {{end}}

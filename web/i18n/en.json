@@ -1339,5 +1339,6 @@
  "Rollen:": "Roles:",
  "Symbol": "Icon",
  "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)": "Who sees the service? (nothing ticked = everyone with permission)",
- "nur in neuem Fenster": "only in a new window"
+ "nur in neuem Fenster": "only in a new window",
+ "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Services cannot be read right now – please open again later."
 }

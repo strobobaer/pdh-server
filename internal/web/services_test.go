@@ -10,8 +10,9 @@ import (
 // Dienste im Mittelrahmen (0.82.90).
 
 func TestServiceURL(t *testing.T) {
-	ok := []string{"https://grafana.example.org/d/x", "/grafana", "http://10.0.0.5:3000/"}
-	bad := []string{"", "javascript:alert(1)", "//evil.example", "ftp://x", "https://user:pw@host/", "/a" + string(rune(92)) + "b", "https://"}
+	ok := []string{"https://grafana.example.org/d/x", "/grafana", "/grafana/d/abc?x=1", "http://10.0.0.5:3000/"}
+	bad := []string{"", "javascript:alert(1)", "//evil.example", "ftp://x", "https://user:pw@host/", "/a" + string(rune(92)) + "b", "https://",
+		"/admin/users", "/grafanax", "/" + string(rune(9)) + "/evil.example", "https://ex ample.org"}
 	for _, u := range ok {
 		if _, good := serviceURL(u); !good {
 			t.Errorf("abgelehnt: %q", u)

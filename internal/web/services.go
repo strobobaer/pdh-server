@@ -33,14 +33,31 @@ type uiService struct {
 	Sort                int
 }
 
-// serviceURL: nur https-Adressen (http nur für eigene Netze) oder eigene Pfade „/…“.
+// serviceSelfPaths: eigene Pfade, die als Dienst erlaubt sind. Sie laufen in derselben
+// Origin wie das PDH (mit seiner Anmeldung) – deshalb nur Dienste, die das PDH selbst
+// hinter seiner Anmeldung bereitstellt (Grafana, Entwurf 10.5), keine beliebigen Pfade.
+var serviceSelfPaths = []string{"/grafana"}
+
+// serviceURL: https- oder http-Adressen fremder Server (ohne Zugangsdaten) oder einer der
+// eigenen Pfade aus serviceSelfPaths. Leer- und Steuerzeichen sind nie erlaubt (ein Tab
+// zwischen Schrägstrichen ließe den Browser die Adresse als fremdes Ziel lesen).
 func serviceURL(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || len(raw) > 2000 {
 		return "", false
 	}
-	if strings.HasPrefix(raw, "/") && !strings.HasPrefix(raw, "//") && !strings.ContainsAny(raw, "\\\r\n") {
-		return raw, true
+	for _, c := range raw {
+		if c <= ' ' || c == 0x7f || c == '\\' {
+			return "", false
+		}
+	}
+	if strings.HasPrefix(raw, "/") {
+		for _, p := range serviceSelfPaths {
+			if raw == p || strings.HasPrefix(raw, p+"/") || strings.HasPrefix(raw, p+"?") {
+				return raw, true
+			}
+		}
+		return "", false
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
@@ -48,6 +65,9 @@ func serviceURL(raw string) (string, bool) {
 	}
 	return u.String(), true
 }
+
+// Self: läuft der Dienst unter einem eigenen Pfad (gleiche Origin)?
+func (s uiService) Self() bool { return strings.HasPrefix(s.URL, "/") }
 
 func serviceVisible(s uiService, role string) bool {
 	if len(s.Roles) == 0 {
@@ -82,24 +102,24 @@ func (h *Handler) listServices(ctx context.Context) ([]uiService, error) {
 	return out, rows.Err()
 }
 
-// visibleServices: Dienste, die die Person sieht (Recht services.view und Rolle).
-func (h *Handler) visibleServices(r *http.Request) []uiService {
+// visibleServices: Dienste, die die Person sieht (Recht services.view und Rolle);
+// ok=false, wenn sie nicht lesbar waren.
+func (h *Handler) visibleServices(r *http.Request) (out []uiService, ok bool) {
 	if !h.hasPerm(r, permServicesView) {
-		return nil
+		return nil, true
 	}
 	all, err := h.listServices(r.Context())
 	if err != nil {
 		componentLog("dienste").Error().Err(err).Msg("dienste lesen")
-		return nil
+		return nil, false
 	}
 	role := string(getUser(r).Role)
-	var out []uiService
 	for _, s := range all {
 		if serviceVisible(s, role) {
 			out = append(out, s)
 		}
 	}
-	return out
+	return out, true
 }
 
 // hasVisibleServices: für den Menüeintrag „Dienste“ (eine kurze Abfrage je Seite).
@@ -121,6 +141,7 @@ type ServicesData struct {
 	Roles    []roleDashRow // Auswahl „wer sieht“ (Key, Label)
 	Edit     *uiService
 	Msg      string
+	ReadErr  bool // Dienste oder Rollen nicht lesbar
 }
 
 // ServicesPage: GET /dienste – Übersicht der Dienste als Kacheln.
@@ -129,7 +150,10 @@ func (h *Handler) ServicesPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	d := ServicesData{BaseData: h.baseData(r, "services", "Dienste", "Dienste"), Services: h.visibleServices(r), CanAdmin: h.hasPerm(r, permServicesAdmin)}
+	d := ServicesData{BaseData: h.baseData(r, "services", "Dienste", "Dienste"), CanAdmin: h.hasPerm(r, permServicesAdmin)}
+	var ok bool
+	d.Services, ok = h.visibleServices(r)
+	d.ReadErr = !ok
 	h.render(w, "services", d)
 }
 
@@ -141,7 +165,12 @@ func (h *Handler) ServicePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var svc *uiService
-	for _, s := range h.visibleServices(r) {
+	list, ok := h.visibleServices(r)
+	if !ok {
+		http.Error(w, "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen", http.StatusServiceUnavailable)
+		return
+	}
+	for _, s := range list {
 		if strings.EqualFold(s.ID, id) {
 			s := s
 			svc = &s
@@ -165,9 +194,13 @@ func (h *Handler) ServicesAdminPage(w http.ResponseWriter, r *http.Request) {
 	all, err := h.listServices(r.Context())
 	d := ServicesData{BaseData: h.baseData(r, "services-admin", "Dienste verwalten", "Dienste verwalten"), Services: all, CanAdmin: true, Msg: r.URL.Query().Get("msg")}
 	if err != nil {
-		d.Msg = "Dienste nicht lesbar"
+		d.Msg, d.ReadErr = "Dienste nicht lesbar", true
 	}
-	d.Roles, _ = h.roleDashRows(r.Context())
+	var rolesOK bool
+	d.Roles, rolesOK = h.roleDashRows(r.Context())
+	if !rolesOK {
+		d.Msg, d.ReadErr = "Rollen nicht lesbar – bitte später noch einmal öffnen", true
+	}
 	if id := r.URL.Query().Get("edit"); id != "" {
 		for _, s := range all {
 			if s.ID == id {
@@ -204,6 +237,9 @@ func (h *Handler) ServicesSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if icon == "" || len(icon) > 60 || strings.Trim(icon, "abcdefghijklmnopqrstuvwxyz0123456789-") != "" || !strings.HasPrefix(icon, "ti-") {
 		icon = "ti-apps"
 	}
+	// Die Rollenauswahl gilt nur, wenn das Formular sie angezeigt hat (roles_shown);
+	// sonst bleibt eine gespeicherte Einschränkung erhalten (nie still „für alle“).
+	rolesShown := r.FormValue("roles_shown") == "1"
 	var roles []string
 	for _, rk := range r.Form["roles"] {
 		if roleKeyRe.MatchString(rk) {
@@ -219,8 +255,16 @@ func (h *Handler) ServicesSaveWeb(w http.ResponseWriter, r *http.Request) {
 	id := strings.TrimSpace(r.FormValue("id"))
 	var err error
 	if id == "" {
+		if !rolesShown {
+			back("Rollen nicht lesbar – bitte die Seite neu laden")
+			return
+		}
 		var n int
-		if err = h.db.QueryRow(ctx, `SELECT count(*) FROM ui_services`).Scan(&n); err == nil && n >= maxServices {
+		if err = h.db.QueryRow(ctx, `SELECT count(*) FROM ui_services`).Scan(&n); err != nil {
+			back("Nicht gespeichert")
+			return
+		}
+		if n >= maxServices {
 			back("Höchstens " + strconv.Itoa(maxServices) + " Dienste")
 			return
 		}
@@ -232,8 +276,9 @@ func (h *Handler) ServicesSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var tag interface{ RowsAffected() int64 }
-		tag, err = h.db.Exec(ctx, `UPDATE ui_services SET name=$2, url=$3, icon=$4, embed=$5, roles=$6, sort=$7, updated_at=now() WHERE id=$1::uuid`,
-			id, name, u, icon, embed, roles, sort)
+		tag, err = h.db.Exec(ctx, `UPDATE ui_services SET name=$2, url=$3, icon=$4, embed=$5,
+			roles = CASE WHEN $8 THEN $6 ELSE roles END, sort=$7, updated_at=now() WHERE id=$1::uuid`,
+			id, name, u, icon, embed, roles, sort, rolesShown)
 		if err == nil && tag.RowsAffected() == 0 {
 			err = pgx.ErrNoRows
 		}

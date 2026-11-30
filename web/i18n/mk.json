@@ -1339,5 +1339,6 @@
  "Rollen:": "Улоги:",
  "Symbol": "Икона",
  "Wer sieht den Dienst? (nichts angekreuzt = alle mit Recht)": "Кој ја гледа услугата? (ништо штиклирано = сите со право)",
- "nur in neuem Fenster": "само во нов прозорец"
+ "nur in neuem Fenster": "само во нов прозорец",
+ "Dienste sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Услугите моментално не може да се прочитаат – отвори повторно подоцна."
 }
