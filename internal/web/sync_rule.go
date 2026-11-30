@@ -39,6 +39,9 @@ type syncRuleEditView struct {
 	Ops      []syncOption
 	Sentence string
 	Unknown  []string // Spalten der Regel, die es in der Quelle nicht (mehr) gibt
+	// NoSource: der Aufbau der Quelle ist nicht gelesen (Datenbank nicht
+	// erreichbar oder nur Ansicht) – die Auswahl kennt dann keine Spalten.
+	NoSource bool
 }
 
 func syncRuleField(g, c int, part string) string { return fmt.Sprintf("rg%d_c%d_%s", g, c, part) }
@@ -74,7 +77,7 @@ func syncRuleNamer(lookups []extsync.Lookup) func(string) string {
 // syncRuleEdit baut den Editor aus der geltenden Regel des Profils.
 func syncRuleEdit(p *extsync.Profile, table *extsync.TableInfo, lookups []extsync.Lookup) *syncRuleEditView {
 	rule := p.EffectiveRowRule()
-	ev := &syncRuleEditView{Columns: syncRuleColumns(table, lookups)}
+	ev := &syncRuleEditView{Columns: syncRuleColumns(table, lookups), NoSource: table == nil}
 	for _, o := range extsync.RuleOps {
 		ev.Ops = append(ev.Ops, syncOption{Value: o.Value, Label: o.Label})
 	}

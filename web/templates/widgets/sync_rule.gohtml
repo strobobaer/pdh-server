@@ -23,6 +23,10 @@
 </style>
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-git-branch"></i> Störungsregel</span></div>
+  {{if and .Locked (ne .Mode "column")}}
+  <div class="sy-note">Das Ziel ist fest, weil bereits Meldungen verknüpft sind. Eine Störungsregel lässt sich hier nicht mehr einschalten – dafür bitte ein neues Profil anlegen.</div>
+  {{else}}
+  {{if $rule.NoSource}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>Die Spalten der Quelle sind gerade nicht lesbar (Verbindung prüfen). Bedingungen lassen sich wählen, sobald die Datenbank erreichbar ist; eine gespeicherte Regel gilt weiter.</span></div>{{end}}
   <div class="sy-note" style="margin-bottom:8px">Gilt nur bei „je nach Regel“. Alle Bedingungen einer Gruppe müssen zutreffen (UND). Trifft eine der Gruppen zu, wird die Zeile eine <b>Störmeldung</b> (ODER), sonst ein <b>Ticket</b>. Wahr/falsch versteht 1/0, true/false, ja/nein.</div>
   {{if $rule.Unknown}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>Diese Spalten der Regel gibt es in der Quelle nicht mehr: {{range $i, $u := $rule.Unknown}}{{if $i}}, {{end}}„{{$u}}“{{end}}. Bitte die Bedingung anpassen.</span></div>{{end}}
   <div class="sy-rule-groups">
@@ -54,6 +58,7 @@
   </div>
   {{if $rule.Sentence}}<div class="sy-rule-sentence"><i class="ti ti-info-circle"></i> {{$rule.Sentence}}</div>{{end}}
   <div class="sy-note">Ändert sich die Regel, behalten schon verknüpfte Vorgänge ihre Art; der Lauf nennt solche Zeilen als Hinweis. Der Probelauf zeigt je Zeile, welche Gruppe zutrifft.</div>
+  {{end}}
 </div>
 {{end}}
 

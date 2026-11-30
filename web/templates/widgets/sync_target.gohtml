@@ -24,7 +24,7 @@
     </div>
   </div>
 
-  {{template "sync-rule-edit" dict "P" $p "Rule" $tv.Rule "Mode" $tv.RowMode}}
+  {{template "sync-rule-edit" dict "P" $p "Rule" $tv.Rule "Mode" $tv.RowMode "Locked" .Locked}}
 
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-forms"></i> Vorgabewerte</span></div>
