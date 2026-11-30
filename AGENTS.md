@@ -1630,7 +1630,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     Aktion, Druck; `TestEveryPageExactlyOneTemplate`), Seite Verwaltung → Seitenaufbau
     (`/admin/gestaltung/seitenaufbau`, `ui_layout.go`, Recht `system.ui_defaults`), Menü Ansicht →
     Oberfläche, toter Weg `POST /inventory/book-web` entfernt (`TestNoBookWebRoute`). Keine
-    Migration, kein neues Recht.
+    Migration, kein neues Recht. Vorlage einer Seite nach Adresse (`templateForRequest`,
+    `BaseData.reqPath`); `TestDetailPrintRoutesRegistered` verlangt jede Detail-/Druck-/Buchungsroute
+    im Register. Codex zwei Runden, Workflow-Prüfung (4 Blickwinkel, Gegenprüfung). **Auf `main`**
+    (Merge `cc55ff2a`) und dem Testverbund (beide 0.82.95, aktiv `pdh` .14); abgenommen (60 Ansichten
+    ohne Überlauf und Konsolenfehler, Menüband behält `?v=`, Hinweis Rüstzeiten-Auswertung „Cockpit“;
+    Prüfkonto gesperrt). Nächstes: **Paket 2 = 0.82.96** Baustein Liste, Lagerbewegungen,
+    Zeitbuchungen (Entwurf 4.2).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
