@@ -167,7 +167,7 @@ func TestDeptScopeIntegration(t *testing.T) {
 		keys(h.allowedIDsFor(ctx, s, "ticket"))).Scan(&expected))
 	stat, err := loadStatTickets(h, ctx, pUser, WidgetInstance{}, nil)
 	must(err)
-	if got := stat.(statData).Value; got != itoa(expected) {
+	if got := stat.(statData).Value; got != strconv.Itoa(expected) {
 		t.Fatalf("Kennzahl Tickets: %s statt %d", got, expected)
 	}
 	full, err := loadChartTrend(h, ctx, admin, WidgetInstance{}, func(string) bool { return true })
@@ -214,4 +214,3 @@ func TestDeptScopeIntegration(t *testing.T) {
 	}
 }
 
-func itoa(n int) string { return strconv.Itoa(n) }
