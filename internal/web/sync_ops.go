@@ -294,7 +294,11 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		if p.PerRowTarget() {
 			kind += " · " + syncTargetLabels[target]
 			if pv.Kept {
-				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet)"
+				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet"
+				if pv.RuleGroup > 0 {
+					kind += fmt.Sprintf(": Gruppe %d trifft zu", pv.RuleGroup)
+				}
+				kind += ")"
 			} else if pv.RuleGroup > 0 {
 				kind += fmt.Sprintf(" (Regel: Gruppe %d)", pv.RuleGroup)
 			} else if target == extsync.RefTicket {
