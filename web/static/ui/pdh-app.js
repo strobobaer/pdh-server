@@ -407,12 +407,19 @@ const PDH_ICONS = PDH_BOOT.icons;
 function infraIcon(type){return '<i class="ti ' + (PDH_ICONS['infra.' + type] || 'ti-point') + '"></i>'}
 // Typ nur als Symbol im Baum; der Name steht im Tooltip (title) und für Screenreader im aria-label
 const INFRA_TYPE_LABEL = {building:'Gebäude', line:'Linie', plant:'Anlage', device:'Gerät'};
+// Versteckte Felder melden eine Änderung nicht von selbst – Formulare mit automatischem
+// Speichern oder eigener Logik hören auf input/change.
+function infraPickerChanged(target){
+  if(!target) return;
+  target.dispatchEvent(new Event('input', {bubbles:true}));
+  target.dispatchEvent(new Event('change', {bubbles:true}));
+}
 function selectInfra(btn){
   const root=btn.closest('[data-infra-picker]');
   if(!root) return;
   const target=document.getElementById(root.dataset.target);
   const label=document.getElementById(root.dataset.selectedLabel);
-  if(target) target.value=btn.dataset.infraId || '';
+  if(target && target.value!==(btn.dataset.infraId || '')){ target.value=btn.dataset.infraId || ''; infraPickerChanged(target); }
   if(label) label.textContent=btn.dataset.infraName || 'Keine Infrastruktur ausgewählt';
   root.__infraFocus=btn.dataset.infraId || '';
   root.querySelectorAll('.infra-picker-row.is-focus').forEach(r=>r.classList.remove('is-focus'));
@@ -422,7 +429,7 @@ function clearInfraPicker(root){
   if(!root) return;
   const target=document.getElementById(root.dataset.target);
   const label=document.getElementById(root.dataset.selectedLabel);
-  if(target) target.value='';
+  if(target && target.value!==''){ target.value=''; infraPickerChanged(target); }
   if(label) label.textContent='Keine Infrastruktur ausgewählt';
 }
 async function loadInfraPicker(root){

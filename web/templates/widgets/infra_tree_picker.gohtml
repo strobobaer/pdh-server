@@ -20,7 +20,8 @@ faults, maintenance plans and future dashboard widgets without custom JS per for
 {{define "infra-tree-picker"}}
 <div class="widget-field infra-picker-widget">
   <label class="form-label">{{.Label}}</label>
-  <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" {{if .Required}}required{{end}}>
+  {{/* data-initial: Ausgangswert für „geändert?“ – bei type=hidden ändert .value auch defaultValue */}}
+  <input type="hidden" id="{{.TargetID}}" name="{{or .Name "infrastructure_id"}}" value="{{.Value}}" data-initial="{{.Value}}" {{if .Required}}required{{end}}>
   <div class="infra-picker"
        data-infra-picker
        data-target="{{.TargetID}}"

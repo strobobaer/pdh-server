@@ -542,6 +542,9 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   // Ausgangswert aus dem HTML: Kostenstellen-Auswahl merkt ihn in data-selected,
   // nachgeladene Optionen (Gruppe) tragen das selected-Attribut.
   function initial(el){
+    // Versteckte Felder (Anlagen-Auswahl): .value ändert auch defaultValue, deshalb
+    // der Ausgangswert aus data-initial.
+    if(el.dataset.initial !== undefined) return el.dataset.initial;
     if(el.tagName !== 'SELECT') return el.defaultValue;
     if(el.dataset.selected !== undefined) return el.dataset.selected;
     const def = Array.from(el.options).filter(o => o.defaultSelected).map(o => o.value);
