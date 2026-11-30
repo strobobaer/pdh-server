@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -47,11 +48,16 @@ func serviceURL(raw string) (string, bool) {
 		return "", false
 	}
 	for _, c := range raw {
-		if c <= ' ' || c == 0x7f || c == '\\' {
+		if unicode.IsSpace(c) || unicode.IsControl(c) || c == '\\' || c == 0xfeff {
 			return "", false
 		}
 	}
 	if strings.HasPrefix(raw, "/") {
+		// Keine Pfadteile, die der Browser auflöst (/grafana/../admin), auch nicht kodiert.
+		low := strings.ToLower(raw)
+		if strings.Contains(raw, "/.") || strings.Contains(low, "%2e") || strings.Contains(low, "%2f") || strings.Contains(low, "%5c") {
+			return "", false
+		}
 		for _, p := range serviceSelfPaths {
 			if raw == p || strings.HasPrefix(raw, p+"/") || strings.HasPrefix(raw, p+"?") {
 				return raw, true
@@ -180,6 +186,11 @@ func (h *Handler) ServicePage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// Eine volle Adresse auf diesen Server wäre dieselbe Origin wie das PDH – nie
+	// einbetten (die sandbox schützt dann nicht), nur in neuem Fenster.
+	if u, err := url.Parse(svc.URL); err == nil && u.Host != "" && strings.EqualFold(u.Hostname(), hostOnly(r.Host)) {
+		svc.Embed = false
+	}
 	b := h.baseData(r, "service", svc.Name, svc.Name)
 	d := ServicesData{BaseData: b, Service: svc, CanAdmin: h.hasPerm(r, permServicesAdmin)}
 	h.render(w, "services", d)
@@ -249,6 +260,10 @@ func (h *Handler) ServicesSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if roles == nil {
 		roles = []string{}
 	}
+	offered := map[string]bool{}
+	for _, rk := range r.Form["roles_offered"] {
+		offered[rk] = true
+	}
 	sort, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("sort")))
 	embed := r.FormValue("embed") == "1"
 	ctx := r.Context()
@@ -274,6 +289,22 @@ func (h *Handler) ServicesSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if !uuidInPathRe.MatchString(id) {
 			back("Unbekannter Dienst")
 			return
+		}
+		// Gespeicherte Rollen, die das Formular nicht angeboten hat (z. B. gerade nicht
+		// lesbar), bleiben erhalten – sonst würde der Dienst still für mehr Rollen sichtbar.
+		var stored []string
+		if err = h.db.QueryRow(ctx, `SELECT roles FROM ui_services WHERE id = $1::uuid`, id).Scan(&stored); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				back("Unbekannter Dienst")
+				return
+			}
+			back("Nicht gespeichert")
+			return
+		}
+		for _, rk := range stored {
+			if !offered[rk] {
+				roles = append(roles, rk)
+			}
 		}
 		var tag interface{ RowsAffected() int64 }
 		tag, err = h.db.Exec(ctx, `UPDATE ui_services SET name=$2, url=$3, icon=$4, embed=$5,

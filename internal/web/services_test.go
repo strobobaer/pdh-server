@@ -12,7 +12,8 @@ import (
 func TestServiceURL(t *testing.T) {
 	ok := []string{"https://grafana.example.org/d/x", "/grafana", "/grafana/d/abc?x=1", "http://10.0.0.5:3000/"}
 	bad := []string{"", "javascript:alert(1)", "//evil.example", "ftp://x", "https://user:pw@host/", "/a" + string(rune(92)) + "b", "https://",
-		"/admin/users", "/grafanax", "/" + string(rune(9)) + "/evil.example", "https://ex ample.org"}
+		"/admin/users", "/grafanax", "/" + string(rune(9)) + "/evil.example", "https://ex ample.org",
+		"/grafana/../admin", "/grafana/%2e%2e/admin", "/grafana/x%2Fy", "https://a" + string(rune(0x2028)) + "b.org"}
 	for _, u := range ok {
 		if _, good := serviceURL(u); !good {
 			t.Errorf("abgelehnt: %q", u)
