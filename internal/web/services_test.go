@@ -10,10 +10,12 @@ import (
 // Dienste im Mittelrahmen (0.82.90).
 
 func TestServiceURL(t *testing.T) {
-	ok := []string{"https://grafana.example.org/d/x", "/grafana", "/grafana/d/abc?x=1", "http://10.0.0.5:3000/"}
+	ok := []string{"https://grafana.example.org/d/x", "/grafana", "/grafana/d/abc?x=1", "http://10.0.0.5:3000/",
+		"/grafana/d/x?from=a/.b", "https://xn--ber-goa.example/", "http://[2001:db8::1]:3000/"}
 	bad := []string{"", "javascript:alert(1)", "//evil.example", "ftp://x", "https://user:pw@host/", "/a" + string(rune(92)) + "b", "https://",
 		"/admin/users", "/grafanax", "/" + string(rune(9)) + "/evil.example", "https://ex ample.org",
-		"/grafana/../admin", "/grafana/%2e%2e/admin", "/grafana/x%2Fy", "https://a" + string(rune(0x2028)) + "b.org"}
+		"/grafana/../admin", "/grafana/%2e%2e/admin", "/grafana/x%2Fy", "https://a" + string(rune(0x2028)) + "b.org",
+		"https://" + string(rune(0xfc)) + "ber.example/", "http://0x0a.0.0.15/", "http://167772175/", "https://a..b/"}
 	for _, u := range ok {
 		if _, good := serviceURL(u); !good {
 			t.Errorf("abgelehnt: %q", u)
@@ -22,6 +24,18 @@ func TestServiceURL(t *testing.T) {
 	for _, u := range bad {
 		if _, good := serviceURL(u); good {
 			t.Errorf("angenommen: %q", u)
+		}
+	}
+}
+
+func TestServiceSameHost(t *testing.T) {
+	for _, c := range []struct {
+		u, host string
+		want    bool
+	}{{"https://PDH.example./x", "pdh.example:8090", true}, {"http://[2001:db8::1]:3000/", "[2001:db8::1]:8090", true},
+		{"https://other.example/", "pdh.example", false}, {"/grafana", "pdh.example", false}} {
+		if got := sameHost(c.u, c.host); got != c.want {
+			t.Errorf("sameHost(%q, %q) = %v", c.u, c.host, got)
 		}
 	}
 }

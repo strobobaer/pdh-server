@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -54,8 +55,12 @@ func serviceURL(raw string) (string, bool) {
 	}
 	if strings.HasPrefix(raw, "/") {
 		// Keine Pfadteile, die der Browser auflöst (/grafana/../admin), auch nicht kodiert.
-		low := strings.ToLower(raw)
-		if strings.Contains(raw, "/.") || strings.Contains(low, "%2e") || strings.Contains(low, "%2f") || strings.Contains(low, "%5c") {
+		path := raw
+		if i := strings.IndexAny(path, "?#"); i >= 0 {
+			path = path[:i]
+		}
+		low := strings.ToLower(path)
+		if strings.Contains(path, "/.") || strings.Contains(low, "%2e") || strings.Contains(low, "%2f") || strings.Contains(low, "%5c") {
 			return "", false
 		}
 		for _, p := range serviceSelfPaths {
@@ -66,10 +71,48 @@ func serviceURL(raw string) (string, bool) {
 		return "", false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil {
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || !serviceHostOK(u.Hostname()) {
 		return "", false
 	}
 	return u.String(), true
+}
+
+// serviceHostOK: nur Namen, die der Browser nicht umschreibt – eine gültige IP-Adresse
+// oder ein ASCII-Name (Punycode als xn--…) mit nicht rein numerischem letztem Teil.
+// So ist der Vergleich mit dem eigenen Host eindeutig (kein Unicode, keine 0x0a.1-Formen).
+func serviceHostOK(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if host == "" {
+		return false
+	}
+	if net.ParseIP(host) != nil {
+		return true
+	}
+	labels := strings.Split(host, ".")
+	for _, l := range labels {
+		if l == "" || len(l) > 63 {
+			return false
+		}
+		for _, c := range l {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return false
+			}
+		}
+	}
+	last := labels[len(labels)-1]
+	return strings.Trim(last, "0123456789") != ""
+}
+
+// sameHost: zeigt die Adresse auf den Server, über den die Seite gerade läuft?
+func sameHost(serviceURL, reqHost string) bool {
+	u, err := url.Parse(serviceURL)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	norm := func(h string) string {
+		return strings.TrimSuffix(strings.Trim(strings.ToLower(h), "[]"), ".")
+	}
+	return norm(u.Hostname()) == norm(hostOnly(reqHost))
 }
 
 // Self: läuft der Dienst unter einem eigenen Pfad (gleiche Origin)?
@@ -188,7 +231,7 @@ func (h *Handler) ServicePage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Eine volle Adresse auf diesen Server wäre dieselbe Origin wie das PDH – nie
 	// einbetten (die sandbox schützt dann nicht), nur in neuem Fenster.
-	if u, err := url.Parse(svc.URL); err == nil && u.Host != "" && strings.EqualFold(u.Hostname(), hostOnly(r.Host)) {
+	if sameHost(svc.URL, r.Host) {
 		svc.Embed = false
 	}
 	b := h.baseData(r, "service", svc.Name, svc.Name)
@@ -292,24 +335,17 @@ func (h *Handler) ServicesSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		// Gespeicherte Rollen, die das Formular nicht angeboten hat (z. B. gerade nicht
 		// lesbar), bleiben erhalten – sonst würde der Dienst still für mehr Rollen sichtbar.
-		var stored []string
-		if err = h.db.QueryRow(ctx, `SELECT roles FROM ui_services WHERE id = $1::uuid`, id).Scan(&stored); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				back("Unbekannter Dienst")
-				return
-			}
-			back("Nicht gespeichert")
-			return
-		}
-		for _, rk := range stored {
-			if !offered[rk] {
-				roles = append(roles, rk)
-			}
+		// In einer Anweisung zusammengeführt, damit gleichzeitiges Speichern nichts verliert.
+		offeredList := make([]string, 0, len(offered))
+		for rk := range offered {
+			offeredList = append(offeredList, rk)
 		}
 		var tag interface{ RowsAffected() int64 }
 		tag, err = h.db.Exec(ctx, `UPDATE ui_services SET name=$2, url=$3, icon=$4, embed=$5,
-			roles = CASE WHEN $8 THEN $6 ELSE roles END, sort=$7, updated_at=now() WHERE id=$1::uuid`,
-			id, name, u, icon, embed, roles, sort, rolesShown)
+			roles = CASE WHEN $8 THEN ARRAY(SELECT DISTINCT x FROM unnest($6::text[] ||
+				ARRAY(SELECT o FROM unnest(roles) o WHERE NOT (o = ANY($9::text[])))) x ORDER BY x)
+				ELSE roles END, sort=$7, updated_at=now() WHERE id=$1::uuid`,
+			id, name, u, icon, embed, roles, sort, rolesShown, offeredList)
 		if err == nil && tag.RowsAffected() == 0 {
 			err = pgx.ErrNoRows
 		}
