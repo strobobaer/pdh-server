@@ -1498,8 +1498,15 @@ und 3 drückt bis auf Weiteres der Anwender.
     pflegen; Neues am Ende unter D). **0.82.83 Schnellstart je Bereich**
     (`quickstart.go`, Seite `/quickstart`, eigene Auswahl in `users.ui_areas`
     Feld `quick`, Firmenvorgabe `defaults.quickstart` mit `system.ui_defaults`,
-    keine Migration). Nächstes: Grundeinstellung mit Widgets – Vorgabe je
-    Rolle (Checkliste B).
+    keine Migration). **0.82.84** eigene Symbole je Neu-Art, „Fertig 100 %“.
+    **0.82.85 Startseite je Rolle** (`dashboard_roles.go`; eigene → Rolle → Firma →
+    Code; Gestaltung → Startseite je Rolle, Recht `system.ui_defaults`; Rolle
+    löschen räumt die Vorgabe mit auf). **0.82.86 Widget „Schnellstart“**
+    (Schnellstart eines Bereichs als Kacheln). Alle auf `main` und dem
+    Testverbund, im Browser geprüft (30.11.2026; Prüfkonto gesperrt, keine
+    Testdaten). Nächstes laut Checkliste: Leitstand im Raster und
+    Bereichsübersichten (B), mitgelieferte Vorschläge je Rolle, Strg+K mit
+    Vorgängen, „Geöffnet“ im Band Start, Rückgängig über das Dashboard hinaus.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

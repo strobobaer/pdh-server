@@ -1,4 +1,4 @@
-# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.82)
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.86)
 
 Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
 Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` und der Code von `main`.
@@ -23,7 +23,7 @@ ausgewählt werden können.**
 ### A2 Rahmen (Teil 2/2b, 0.82.65/0.82.68)
 - [~] Statusleiste: Meldungen und Update-Stand da; am Handy ohne Text (Entwurf 5.2 verlangt Text),
   „Update läuft“ schon in der Nachfrage-Phase, gleiche Fehler nicht zusammengefasst.
-- [ ] Untere Leiste am Handy (4 Bereiche + „Mehr“, Entwurf 5.2/10.10).
+- [x] Untere Leiste am Handy (4 Bereiche + „Mehr“ + Benutzer) – vorhanden, am 30.11.2026 im Browser gesehen.
 - [ ] Dropdown „Geöffnet“ im Band Start (geöffnete Vorgänge, Entscheidung 11.8 Nr. 1).
 - [~] Strg+K: Aktionen, Seiten, Anlagen – **Vorgänge (Nummer/Titel) fehlen**; kein „Lädt …“/Zeitlimit.
 - [~] Rückgängig/Verwerfen (11.12): nur beim Bearbeiten des Dashboards; nicht in Listen,
