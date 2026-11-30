@@ -4709,15 +4709,35 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Fremde Buchung löschen: wie beim Ändern nur mit „Zeiten aller sehen“ in der
 	// Abteilung der Buchung (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“.
-	if cur.UserID != u.ID && !h.mayEditOtherTime(r, cur) {
-		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
-		return
+	// Die hier geprüfte Abteilungsmenge geht unverändert in das DELETE (needDept), damit ein
+	// Abteilungswechsel zwischen Prüfung und Löschen nicht durchrutscht.
+	checkDepts, needDept := "", false
+	if cur.UserID != u.ID {
+		if !h.hasPerm(r, "timetracking.view_all") {
+			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+			return
+		}
+		if h.rbac != nil {
+			if all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); !all {
+				depts, ok := h.timeEntryDepts(ctx, cur)
+				if !ok || !h.hasPermIn(r, "timetracking.view_all", depts) {
+					http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+					return
+				}
+				sort.Strings(depts)
+				checkDepts, needDept = strings.Join(depts, ","), true
+			}
+		}
 	}
 	// Nur löschen, wenn Person und Anlage noch dem geprüften Stand entsprechen –
 	// sonst könnte eine inzwischen in eine fremde Abteilung verschobene Buchung
 	// gelöscht werden.
-	tag, err := h.db.Exec(ctx, `DELETE FROM time_entries WHERE id = $1::uuid AND user_id = $2::uuid
-		AND COALESCE(infrastructure_id::text,'') = $3`, entryID, cur.UserID, cur.InfraID)
+	tag, err := h.db.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+		AND COALESCE(te.infrastructure_id::text,'') = $3
+		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
+			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
+			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
+		entryID, cur.UserID, cur.InfraID, needDept, checkDepts)
 	if err != nil {
 		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 		return
@@ -4887,11 +4907,25 @@ func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bo
 // Leer = keiner Abteilung zugeordnet, dann gilt ein abteilungsbegrenztes Recht
 // wie überall (wie recordDepartments). ok = false: Abteilung nicht lesbar.
 func (h *Handler) timeEntryDepts(ctx context.Context, cur timeEntryCur) (depts []string, ok bool) {
-	if cur.InfraID != "" {
-		return h.recordDepartments(ctx, "infrastructure", cur.InfraID), true
-	}
 	if h.db == nil {
 		return nil, true
+	}
+	if cur.InfraID != "" {
+		// Eigene Abfrage statt recordDepartments: ein Datenbankfehler darf nicht als
+		// „keine Abteilung“ (= keine Einschränkung) gelten.
+		rows, err := h.db.Query(ctx, `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`, cur.InfraID)
+		if err != nil {
+			return nil, false
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var d string
+			if err := rows.Scan(&d); err != nil {
+				return nil, false
+			}
+			depts = append(depts, d)
+		}
+		return depts, rows.Err() == nil
 	}
 	var d string
 	if err := h.db.QueryRow(ctx, `SELECT COALESCE(department_id::text,'') FROM users WHERE id = $1::uuid`, cur.UserID).Scan(&d); err != nil {

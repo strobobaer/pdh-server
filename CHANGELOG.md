@@ -59,6 +59,7 @@ im Kapitel „Versionen & Updates“ an.
 - Zeiterfassung: Die Anlage einer Buchung lässt sich nur auf Anlagen ändern, die man in deren Abteilung sehen darf (fremde Buchungen: „Zeiten aller sehen“ dort).
 - Zeiterfassung: Eine fremde oder gelöschte Buchung bekommt immer dieselbe Meldung „Eintrag nicht gefunden oder keine Berechtigung.“
 - Zeiterfassung: Die Buchung einer anderen Person ändern oder löschen darf nur, wer „Zeiten aller sehen“ in deren Abteilung hat.
+- Copilot und KI-Zugang (MCP): Messwerte aus den Import-Verbindungen zeigen sie nur noch mit dem Recht „Import ansehen“ und nur für Anlagen der eigenen Abteilung.
 - Abgleich: Eine Zuordnung auf eine Anlage einer Abteilung, die man nicht sehen darf, zeigt nur „Anlage einer anderen Abteilung – bleibt erhalten“ statt des Pfades.
 
 ## [0.82.91] – 2026-11-30
