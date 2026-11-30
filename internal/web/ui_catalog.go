@@ -42,6 +42,9 @@ type UICatalogData struct {
 	NavOutside     []navAssignItemView
 	NavAreaOptions []navAssignOption
 	NavSaved       bool // gerade gespeichert (?saved=map)
+	// Startseite je Rolle (dashboard_roles.go).
+	RoleDash    []roleDashRow
+	RoleDashMsg string
 }
 
 // navAssignViews: Zuordnung für die Anzeige – je Zeile der Name des Eintrags in
@@ -111,5 +114,6 @@ func (h *Handler) UICatalogPage(w http.ResponseWriter, r *http.Request) {
 	d := UICatalogData{BaseData: h.baseData(r, "ui-catalog", "Gestaltung", "Gestaltung"),
 		FirmFrame: h.firmUIFrame(r.Context()), NavSaved: r.URL.Query().Get("saved") == "map"}
 	d.NavAreas, d.NavOutside, d.NavAreaOptions = h.navAssignViews(&d.BaseData, h.navAssignment(r.Context()))
+	d.RoleDash, d.RoleDashMsg = h.roleDashRows(r.Context()), r.URL.Query().Get("rolle")
 	h.render(w, "ui_catalog", d)
 }

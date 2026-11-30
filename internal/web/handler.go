@@ -1089,6 +1089,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/gestaltung", h.UICatalogPage)                         // Bausteinkatalog (ui_catalog.go)
 	r.Post("/admin/gestaltung/frame", h.UIFrameDefaultSaveWeb)          // Firmenvorgabe des Rahmens (ui_frame.go)
 	r.Post("/admin/gestaltung/areas", h.UIAreasDefaultSaveWeb)          // Firmenvorgabe der Bereiche (nav_areas.go)
+	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
 	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)        // Menü zuordnen (nav_assignment.go)
 	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb) // zurück auf die Vorgabe
 	r.Get("/admin/icons/names", h.IconNamesWeb)
