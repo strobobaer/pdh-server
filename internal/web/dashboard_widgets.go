@@ -139,9 +139,6 @@ func (h *Handler) userWidgets(ctx context.Context, uid string) []WidgetInstance 
 			// Alte Stände ohne Lage werden beim Lesen eingerastet (widget_grid.go).
 			return layoutWidgets(c)
 		}
-		if p := roleProposal(role); p != nil { // Vorschlag des PDH für die Rolle (dashboard_roles.go)
-			return layoutWidgets(p)
-		}
 		return layoutWidgets(defaultWidgets())
 	}
 	return layoutWidgets(list)

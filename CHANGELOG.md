@@ -14,8 +14,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Neu
 
-- **Strg+K findet Störungen und Tickets.** Die Befehlszeile sucht jetzt auch im Titel von Störungen und Tickets – offene zuerst, je Art höchstens fünf, mit Art und Status als Hinweis. Gezeigt wird nur, was du am Vorgang sehen darfst.
-- **Startseiten-Vorschläge je Rolle.** Hat weder die Rolle noch die Firma eine Vorgabe für die Startseite, bekommen die eingebauten Rollen einen passenden Vorschlag (Instandhalter, Manager, Anlagenverantwortliche, Mitarbeiter, Betrachter, Administrator). Eine vorhandene Firmenvorgabe gilt weiter; ändern lässt sich der Vorschlag, indem man für die Rolle eine eigene Vorgabe übernimmt.
+- **Strg+K findet Störungen und Tickets.** Die Befehlszeile sucht jetzt auch im Titel von Störungen und Tickets – offene zuerst, je Art höchstens fünf, mit Art und Status als Hinweis. Gezeigt wird nur, was du am Vorgang sehen darfst; die Abteilungsbegrenzung gilt schon bei der Suche.
+- **Startseiten-Vorschläge je Rolle.** Für die eingebauten Rollen (Instandhalter, Manager, Anlagenverantwortliche, Mitarbeiter, Betrachter, Administrator) bringt das PDH einen passenden Vorschlag für die Startseite mit. Unter Verwaltung → Gestaltung → Startseite je Rolle übernimmt man ihn mit „Vorschlag des PDH übernehmen“; danach ist er eine gewöhnliche Vorgabe der Rolle. Von selbst ändert sich keine Startseite.
 
 ## [0.82.86] – 2026-11-30
 

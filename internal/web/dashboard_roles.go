@@ -68,7 +68,7 @@ type roleDashRow struct {
 	Set        bool
 	Info       string // wann und von wem zuletzt gesetzt
 	Count      int    // Zahl der Kacheln der Vorgabe
-	Proposal   bool   // ohne Vorgabe der Rolle und der Firma gilt der Vorschlag des PDH
+	Proposal   bool   // das PDH bringt für diese Rolle einen Vorschlag mit (übernehmbar)
 }
 
 // roleDashRows: alle Rollen mit dem Stand ihrer Vorgabe; ok=false bei einem Lesefehler.
@@ -97,15 +97,13 @@ func (h *Handler) roleDashRows(ctx context.Context) (out []roleDashRow, ok bool)
 		componentLog("gestaltung").Error().Err(err).Msg("rollen lesen")
 		return nil, false
 	}
-	firmNone := h.companyWidgets(ctx) == nil
 	for i := range out {
 		w := h.roleWidgets(ctx, out[i].Key)
 		out[i].Set, out[i].Count = w != nil, len(w)
 		if out[i].Set {
 			out[i].Info = h.getUpdateSetting(ctx, roleWidgetsInfoKey(out[i].Key), "")
-		} else if firmNone {
-			out[i].Proposal = roleProposal(out[i].Key) != nil
 		}
+		out[i].Proposal = roleProposal(out[i].Key) != nil
 	}
 	return out, true
 }
@@ -184,6 +182,15 @@ func (h *Handler) DashboardRoleDefaultWeb(w http.ResponseWriter, r *http.Request
 		b, _ := json.Marshal(layoutWidgets(list))
 		info := time.Now().Format("02.01.2006 15:04") + " von " + strings.TrimSpace(u.FirstName+" "+u.LastName)
 		err = h.saveRoleWidgets(ctx, role, string(b), info)
+	case "proposal": // Vorschlag des PDH für die Rolle übernehmen
+		p := roleProposal(role)
+		if p == nil {
+			back("Für diese Rolle bringt das PDH keinen Vorschlag mit")
+			return
+		}
+		b, _ := json.Marshal(layoutWidgets(p))
+		info := time.Now().Format("02.01.2006 15:04") + " von " + strings.TrimSpace(u.FirstName+" "+u.LastName) + " (Vorschlag des PDH)"
+		err = h.saveRoleWidgets(ctx, role, string(b), info)
 	case "reset":
 		err = h.saveRoleWidgets(ctx, role, "", "")
 	default:
@@ -203,10 +210,10 @@ func (h *Handler) DashboardRoleDefaultWeb(w http.ResponseWriter, r *http.Request
 	back("gespeichert")
 }
 
-// roleProposals: mitgelieferte Startseiten je Rolle (Entwurf 10.6, 0.82.87). Sie gelten
-// nur, wenn weder die Rolle noch die Firma eine Vorgabe hat – eine vorhandene
-// Firmenvorgabe bleibt also wirksam. Ein Administrator ändert sie, indem er für die
-// Rolle eine eigene Vorgabe übernimmt.
+// roleProposals: mitgelieferte Startseiten je Rolle (Entwurf 10.6, 0.82.87). Sie wirken
+// nie von selbst – ein Update ändert also keine Startseite. Wer die Gestaltung verwalten
+// darf, übernimmt den Vorschlag für eine Rolle mit einem Knopf (action=proposal); danach
+// ist er eine gewöhnliche Vorgabe der Rolle und lässt sich ändern oder zurücksetzen.
 var roleProposals = map[string][]string{
 	"technician":    {"quickstart", "list_mine", "stat_faults", "list_faults", "list_maintenance", "my_shifts", "stat_my_hours"},
 	"manager":       {"quickstart", "stat_tickets", "stat_faults", "stat_maintenance", "vg_table", "team_shifts", "chart_trend"},

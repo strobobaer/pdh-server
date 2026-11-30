@@ -26,12 +26,9 @@ func TestDashboardRoleDefaults(t *testing.T) {
 	h := &Handler{hasPermHook: func(*http.Request, string) bool { return false }}
 	_ = h.setUpdateSetting(ctx, "users.u1.role", "technician")
 	code := layoutWidgets(defaultWidgets())
-	if got := h.userWidgets(ctx, "u1"); len(got) != len(roleProposals["technician"]) || got[0].Type != "quickstart" {
-		t.Fatalf("ohne Vorgabe der Rolle und der Firma gilt der Vorschlag für die Rolle: %+v", got)
-	}
-	_ = h.setUpdateSetting(ctx, "users.u3.role", "eigene_rolle")
-	if got := h.userWidgets(ctx, "u3"); len(got) != len(code) {
-		t.Errorf("Rolle ohne Vorschlag: Vorgabe im Code erwartet, %d", len(got))
+	// Vorschläge wirken nie von selbst (ein Update ändert keine Startseite).
+	if got := h.userWidgets(ctx, "u1"); len(got) != len(code) {
+		t.Fatalf("ohne Vorgabe der Rolle gilt die bisherige Vorgabe: %d", len(got))
 	}
 	// Vorgabe der Rolle gilt vor Firma und Code.
 	_ = h.setUpdateSetting(ctx, roleWidgetsKey("technician"), `[{"id":"r1","type":"note","size":2}]`)
@@ -40,7 +37,7 @@ func TestDashboardRoleDefaults(t *testing.T) {
 	}
 	// Eine andere Rolle sieht sie nicht.
 	_ = h.setUpdateSetting(ctx, "users.u2.role", "viewer")
-	if got := h.userWidgets(ctx, "u2"); len(got) != len(roleProposals["viewer"]) {
+	if got := h.userWidgets(ctx, "u2"); len(got) != len(code) {
 		t.Errorf("fremde Rolle: %d", len(got))
 	}
 	// Setzen nur mit system.ui_defaults.
@@ -61,8 +58,21 @@ func TestDashboardRoleDefaults(t *testing.T) {
 	}
 	// Zurücksetzen: wieder Firma bzw. Code.
 	roleDashPost(t, h, url.Values{"role": {"viewer"}, "action": {"reset"}})
-	if got := h.userWidgets(ctx, "u2"); len(got) != len(roleProposals["viewer"]) {
-		t.Errorf("nach Zurücksetzen gilt wieder der Vorschlag: %d", len(got))
+	if got := h.userWidgets(ctx, "u2"); len(got) != len(code) {
+		t.Errorf("nach Zurücksetzen: %d", len(got))
+	}
+	// Vorschlag des PDH übernehmen: danach gilt er als Vorgabe der Rolle.
+	if rec := roleDashPost(t, h, url.Values{"role": {"viewer"}, "action": {"proposal"}}); !strings.Contains(rec.Header().Get("Location"), "rolle=gespeichert") {
+		t.Fatalf("Vorschlag übernehmen: %s", rec.Header().Get("Location"))
+	}
+	if got := h.userWidgets(ctx, "u2"); len(got) != len(roleProposals["viewer"]) || got[0].Type != roleProposals["viewer"][0] {
+		t.Errorf("Vorschlag nicht übernommen: %+v", got)
+	}
+	if info := h.getUpdateSetting(ctx, roleWidgetsInfoKey("viewer"), ""); !strings.Contains(info, "Vorschlag des PDH") {
+		t.Errorf("Vermerk: %q", info)
+	}
+	if rec := roleDashPost(t, h, url.Values{"role": {"terminal"}, "action": {"proposal"}}); strings.Contains(rec.Header().Get("Location"), "rolle=gespeichert") {
+		t.Error("Rolle ohne Vorschlag angenommen")
 	}
 	// Ungültige Rolle und Aktion.
 	for _, f := range []url.Values{{"role": {"bad role!"}, "action": {"set"}}, {"role": {"viewer"}, "action": {"weg"}}} {
@@ -87,10 +97,10 @@ func TestDecodeRoleWidgets(t *testing.T) {
 func TestRoleDashCardRenders(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	d := UICatalogData{BaseData: frameTestData(false).BaseData, RoleDashMsg: "gespeichert",
-		RoleDash: []roleDashRow{{Key: "technician", Label: "Instandhalter", Set: true, Count: 5, Info: "30.11.2026 08:00 von Anna Beispiel"}, {Key: "viewer", Label: "Betrachter"}}}
+		RoleDash: []roleDashRow{{Key: "technician", Label: "Instandhalter", Set: true, Count: 5, Info: "30.11.2026 08:00 von Anna Beispiel"}, {Key: "viewer", Label: "Betrachter", Proposal: true}}}
 	out := renderPage(t, tmpl, "ui_catalog", d)
 	for _, want := range []string{`id="startseite-rollen"`, `name="role" value="technician"`, "Vorgabe mit 5 Kacheln · 30.11.2026 08:00 von Anna Beispiel",
-		`name="action" value="reset"`, "keine eigene Vorgabe – es gilt die der Firma", "Gespeichert."} {
+		`name="action" value="reset"`, "keine eigene Vorgabe – es gilt die der Firma", "Gespeichert.", `name="action" value="proposal"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Karte ohne %q", want)
 		}

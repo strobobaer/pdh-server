@@ -77,9 +77,18 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 	var out []paletteRecord
 	// LIKE-Platzhalter im Suchtext wörtlich nehmen (Standard-Escape ist der Backslash).
 	pat := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q) + "%"
+	var scope *deptScope
+	if u != nil {
+		scope = h.scopeForUserID(ctx, u.ID)
+	}
 	for _, k := range paletteRecordKinds {
-		rows, err := h.db.Query(ctx, `SELECT id::text, title, status::text FROM `+k.Table+`
-			WHERE title ILIKE $1 ORDER BY (archived_at IS NULL) DESC, created_at DESC LIMIT 40`, pat)
+		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
+		// gesperrte Vorgänge verdrängen keine sichtbaren, und die Rechteprüfung am
+		// Datensatz läuft nur für wenige Kandidaten.
+		cond, extra := scopeSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
+		args := append([]any{pat}, extra...)
+		rows, err := h.db.Query(ctx, `SELECT r.id::text, r.title, r.status::text FROM `+k.Table+` r
+			WHERE r.title ILIKE $1`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)
 		if err != nil {
 			componentLog("system").Warn().Err(err).Str("art", k.Kind).Msg("strg+k vorgänge")
 			continue
