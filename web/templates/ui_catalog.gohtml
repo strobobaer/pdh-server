@@ -57,6 +57,7 @@
       </form>
       {{end}}
     </div>
+    {{else if .RoleDashErr}}<p class="rule"><i class="ti ti-alert-circle"></i> Die Rollen sind gerade nicht lesbar – bitte später noch einmal öffnen.</p>
     {{else}}<p class="rule">Keine Rollen gefunden.</p>{{end}}
   </section>
   <section class="card" id="zuordnen">

@@ -90,12 +90,20 @@ func (r *Repository) UpdateRoleLevel(ctx context.Context, id string, level int) 
 // DeleteRole loescht nur benutzerdefinierte Rollen. Eingebaute Rollen
 // (admin/manager/technician/worker/viewer) koennen nicht geloescht werden,
 // weil zahlreiche RequireRole()-Aufrufe im Code fest darauf verweisen.
+//
+// Mit der Rolle verschwindet ihre Startseiten-Vorgabe (app_settings, Schlüssel wie
+// internal/web/dashboard_roles.go) – sonst erbte eine später gleich benannte Rolle sie.
 func (r *Repository) DeleteRole(ctx context.Context, id string) error {
-	tag, err := r.db.Exec(ctx, `DELETE FROM roles WHERE id=$1 AND is_builtin=false`, id)
+	var n int
+	err := r.db.QueryRow(ctx, `WITH d AS (DELETE FROM roles WHERE id=$1 AND is_builtin=false RETURNING key),
+		s AS (DELETE FROM app_settings WHERE key IN (
+			SELECT 'defaults.dashboard_widgets.role.' || key FROM d
+			UNION ALL SELECT 'defaults.dashboard_role.' || key || '.info' FROM d))
+		SELECT count(*) FROM d`, id).Scan(&n)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	if n == 0 {
 		return fmt.Errorf("eingebaute Rollen können nicht gelöscht werden")
 	}
 	return nil
