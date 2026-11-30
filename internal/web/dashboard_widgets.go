@@ -373,7 +373,12 @@ func (h *Handler) DashboardWidgetWeb(w http.ResponseWriter, r *http.Request) {
 		h.renderFragment(w, "dw-body", widgetBody{Def: d, Err: tr(h.requestLang(r), "Keine Berechtigung."), Lang: h.requestLang(r)})
 		return
 	}
-	data, err := d.load(h, r.Context(), uid, *inst, can)
+	ctx := r.Context()
+	if inst.Type == "quickstart" { // Kacheln sehen wie das Menü: mit allen Merkmalen des Rahmens (quickstart.go)
+		base := h.baseData(r, "dashboard", "", "")
+		ctx = context.WithValue(ctx, quickBaseKey{}, &base)
+	}
+	data, err := d.load(h, ctx, uid, *inst, can)
 	b := widgetBody{Def: d, Inst: *inst, Data: data, Lang: h.requestLang(r)}
 	if err != nil {
 		b.Err = tr(b.Lang, "Konnte nicht geladen werden.")

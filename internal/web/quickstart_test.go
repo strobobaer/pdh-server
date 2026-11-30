@@ -309,3 +309,27 @@ func TestQuickstartWidget(t *testing.T) {
 		}
 	}
 }
+
+// Codex 0.82.86: eine Seite ohne Recht fehlt auch im Widget; mit Rahmen-Daten im Kontext
+// gelten deren Merkmale (wie im Menü).
+func TestQuickstartWidgetPageRights(t *testing.T) {
+	ctx := context.Background()
+	h := &Handler{}
+	_ = h.updateOwnQuick(ctx, "u1", func(m map[string][]string) { m["material"] = []string{"page:inventory", "page:purchases"} })
+	w := WidgetInstance{Type: "quickstart", Config: map[string]string{"area": "material"}}
+	data, _ := loadQuickstartTiles(h, ctx, "u1", w, func(string) bool { return false })
+	if qt := data.(quickTiles); len(qt.Items) != 0 {
+		t.Errorf("ohne Rechte sichtbar: %+v", qt.Items)
+	}
+	// Minimal: Bestellvorgänge hängen am Merkmal CanProcurement – ohne Rahmen-Daten fehlen sie.
+	data, _ = loadQuickstartTiles(h, ctx, "u1", w, func(string) bool { return true })
+	if qt := data.(quickTiles); len(qt.Items) != 1 || qt.Items[0].URL != "/inventory" {
+		t.Errorf("ohne Rahmen-Daten: %+v", qt.Items)
+	}
+	// Mit Rahmen-Daten (wie im Widget-Endpunkt) erscheinen sie wie im Menü.
+	b := &BaseData{navCan: func(string) bool { return true }, CanProcurement: true}
+	data, _ = loadQuickstartTiles(h, context.WithValue(ctx, quickBaseKey{}, b), "u1", w, func(string) bool { return true })
+	if qt := data.(quickTiles); len(qt.Items) != 2 {
+		t.Errorf("mit Rahmen-Daten: %+v", qt.Items)
+	}
+}

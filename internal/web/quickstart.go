@@ -510,7 +510,10 @@ func loadQuickstartTiles(h *Handler, ctx context.Context, uid string, w WidgetIn
 		area = a
 	}
 	keys, _ := quickFor(area, h.ownQuick(ctx, uid), h.firmQuick(ctx))
-	b := &BaseData{Lang: ctxLang(ctx), navCan: can}
+	b, _ := ctx.Value(quickBaseKey{}).(*BaseData)
+	if b == nil { // ohne Rahmen-Daten: nur über die Rechte – eher zu wenig als zu viel
+		b = &BaseData{Lang: ctxLang(ctx), navCan: can}
+	}
 	var out []quickAction
 	for _, k := range keys {
 		if len(out) >= maxQuickItems {
@@ -531,6 +534,9 @@ func loadQuickstartTiles(h *Handler, ctx context.Context, uid string, w WidgetIn
 	}
 	return quickTiles{Items: out, Area: area}, nil
 }
+
+// quickBaseKey: Kontext-Schlüssel für die Rahmen-Daten der Anfrage (Widget-Endpunkt).
+type quickBaseKey struct{}
 
 // quickTiles: Daten des Widgets (Kacheln und der Bereich für „Anpassen“).
 type quickTiles struct {
