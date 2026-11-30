@@ -2501,7 +2501,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog pki core-settings services service services-admin">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog pki core-settings services service services-admin mcp">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <ul>
     <li><b>Rollen &amp; Rechte</b> – was welche Rolle darf; Ausnahmen je Person unter Einzelrechte im Benutzerstamm (siehe unten).</li>
@@ -2649,6 +2649,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Reihenfolge der Bereiche für alle:</b> in der neuen Oberfläche die Bereiche so ordnen, wie sie alle sehen sollen, dann Menüband → <b>Anpassen</b> → <b>Als Firmenvorgabe speichern</b>. Es geht nur die Reihenfolge an alle, deine Favoriten bleiben deine. Wer selbst geordnet hat, behält seine Reihenfolge.</li>
     </ol>
     Beides braucht das Recht „Oberfläche: Vorgaben für Firma und Rollen“.</div>
+  <div class="hb-howto"><b><i class="ti ti-plug-connected"></i> So fragst du das PDH aus Claude oder einem anderen KI-Werkzeug ab (KI-Zugang, MCP)</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → KI-Zugang (MCP)</b> öffnen (Recht „KI-Zugang (MCP): eigene Zugangsschlüssel anlegen und nutzen“).</li>
+      <li>Unter <b>Zugangsschlüssel anlegen</b> einen Namen (z. B. „Claude Desktop Büro“) und die Laufzeit wählen, <b>Anlegen</b>.</li>
+      <li>Den Schlüssel sofort <b>kopieren</b> – er ist nur jetzt sichtbar.</li>
+      <li>Die angezeigte Zeile für <b>Claude Code</b> im Terminal eingeben oder den Eintrag für <b>Claude Desktop</b> in dessen MCP-Einstellung übernehmen (Schlüssel und Adresse stehen schon drin).</li>
+      <li>Im KI-Werkzeug einfach fragen, z. B. „Welche Störungen sind an Presse 3 offen?“ oder „Haben wir noch Lager 6204?“.</li>
+    </ol>
+    Das KI-Werkzeug sieht genau das, was du im PDH sehen darfst (Rechte und Abteilung), und kann nichts ändern: Es sucht, liest Vorgänge, Anlagen, Bestände, Kennzahlen, Messwerte und fällige Wartungen. Höchstens 60 Abfragen je Minute. Ein Schlüssel gilt höchstens 365 Tage; <b>Zurückziehen</b> sperrt ihn sofort, ebenso das Sperren deines Benutzers. Wer „alle Zugangsschlüssel sehen und zurückziehen“ darf, sieht auf derselben Seite alle Schlüssel aller Benutzer. Jede Abfrage steht im Server-Protokoll (Bereich „mcp“, ohne Inhalte). Die Fragen und Antworten verarbeitet das KI-Werkzeug bei seinem Anbieter – nur Daten freigeben, die dorthin dürfen.</div>
   <div class="hb-howto"><b><i class="ti ti-apps"></i> So bindest du Dienste wie Grafana oder das Intranet ein</b>
     <ol class="hb-steps">
       <li><b>Verwaltung → Dienste verwalten</b> öffnen (Recht „Dienste: anlegen, ändern, löschen“).</li>

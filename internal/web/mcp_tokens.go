@@ -1,0 +1,259 @@
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
+)
+
+// Zugangsschlüssel für den KI-Zugang (MCP, mcp.go). Ein Schlüssel gehört einer Person,
+// gilt mit ihren Rechten und endet spätestens nach 365 Tagen. Gespeichert wird nur der
+// SHA-256; der Schlüssel erscheint einmal direkt nach dem Anlegen.
+
+const (
+	mcpTokenPrefix   = "pdhmcp_"
+	mcpMaxActive     = 20  // gleichzeitig gültige Schlüssel je Person
+	mcpDefaultDays   = 90  // Standard-Laufzeit
+	mcpMaxDays       = 365 // längste Laufzeit
+	mcpTouchInterval = time.Minute
+)
+
+type mcpToken struct {
+	ID, UserID, UserName, Name, Prefix string
+	Created, Expires                   time.Time
+	LastUsed, Revoked                  *time.Time
+}
+
+// Active: weder abgelaufen noch zurückgezogen.
+func (t mcpToken) Active() bool { return t.Revoked == nil && time.Now().Before(t.Expires) }
+
+func mcpHash(raw string) string {
+	s := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(s[:])
+}
+
+// mcpNewSecret: pdhmcp_ + 32 Zufallsbytes (base64url ohne Auffüllung).
+func mcpNewSecret() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return mcpTokenPrefix + base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+// mcpBearer: der Schlüssel aus „Authorization: Bearer pdhmcp_…“ ("" ohne).
+func mcpBearer(r *http.Request) string {
+	hd := strings.TrimSpace(r.Header.Get("Authorization"))
+	if len(hd) < 7 || !strings.EqualFold(hd[:7], "bearer ") {
+		return ""
+	}
+	raw := strings.TrimSpace(hd[7:])
+	if !strings.HasPrefix(raw, mcpTokenPrefix) || len(raw) > 200 {
+		return ""
+	}
+	return raw
+}
+
+// mcpAuth: gültiger Schlüssel einer aktiven Person. Gesperrte oder gelöschte Personen
+// lädt userByID nicht – ihr Schlüssel gilt dann sofort nicht mehr.
+func (h *Handler) mcpAuth(r *http.Request) (mcpToken, *users.User, bool) {
+	raw := mcpBearer(r)
+	if raw == "" || h.db == nil {
+		return mcpToken{}, nil, false
+	}
+	ctx := r.Context()
+	var t mcpToken
+	var last *time.Time
+	err := h.db.QueryRow(ctx, `SELECT id::text, user_id::text, name, prefix, created_at, expires_at, last_used_at
+		FROM mcp_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`, mcpHash(raw)).
+		Scan(&t.ID, &t.UserID, &t.Name, &t.Prefix, &t.Created, &t.Expires, &last)
+	if err != nil {
+		return mcpToken{}, nil, false
+	}
+	t.LastUsed = last
+	u, err := h.userByID(ctx, t.UserID)
+	if err != nil || u == nil || !u.Active || u.IsSystemUser {
+		return mcpToken{}, nil, false
+	}
+	// Zuletzt genutzt: höchstens einmal je Minute schreiben, am Spiegel nie.
+	if !h.Mirror().On && (last == nil || time.Since(*last) > mcpTouchInterval) {
+		_, _ = h.db.Exec(ctx, `UPDATE mcp_tokens SET last_used_at = now() WHERE id = $1::uuid`, t.ID)
+	}
+	return t, u, true
+}
+
+// ── Seite „KI-Zugang (MCP)“ ─────────────────────────────────
+
+type MCPAccessData struct {
+	BaseData
+	Tokens   []mcpToken // eigene
+	All      []mcpToken // alle (nur mcp.admin)
+	IsAdmin  bool
+	NewToken string // nur direkt nach dem Anlegen
+	NewName  string
+	Endpoint string // https://…/mcp
+	Msg      string
+	ReadErr  bool
+}
+
+var mcpMsgs = map[string]string{
+	"revoked": "Zugangsschlüssel zurückgezogen.",
+	"unknown": "Diesen Zugangsschlüssel gibt es nicht (mehr).",
+	"error":   "Nicht gespeichert – bitte noch einmal versuchen.",
+}
+
+// mcpEndpoint: Adresse des Endpunkts, wie der Browser das PDH gerade erreicht.
+func mcpEndpoint(r *http.Request) string {
+	scheme := "http"
+	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+		scheme = "https"
+	}
+	return scheme + "://" + r.Host + "/mcp"
+}
+
+func (h *Handler) listMCPTokens(ctx context.Context, userID string) ([]mcpToken, error) {
+	q := `SELECT t.id::text, t.user_id::text, COALESCE(NULLIF(trim(u.first_name || ' ' || u.last_name), ''), u.username),
+		t.name, t.prefix, t.created_at, t.expires_at, t.last_used_at, t.revoked_at
+		FROM mcp_tokens t JOIN users u ON u.id = t.user_id`
+	args := []any{}
+	if userID != "" {
+		q += ` WHERE t.user_id = $1::uuid`
+		args = append(args, userID)
+	}
+	q += ` ORDER BY (t.revoked_at IS NULL AND t.expires_at > now()) DESC, t.created_at DESC LIMIT 500`
+	rows, err := h.db.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []mcpToken
+	for rows.Next() {
+		var t mcpToken
+		if err := rows.Scan(&t.ID, &t.UserID, &t.UserName, &t.Name, &t.Prefix, &t.Created, &t.Expires, &t.LastUsed, &t.Revoked); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
+	d := MCPAccessData{BaseData: h.baseData(r, "mcp", "KI-Zugang (MCP)", "KI-Zugang (MCP)"),
+		IsAdmin: h.hasPerm(r, permMCPAdmin), Endpoint: mcpEndpoint(r)}
+	var err error
+	if d.Tokens, err = h.listMCPTokens(r.Context(), getUser(r).ID); err != nil {
+		d.ReadErr = true
+	}
+	if d.IsAdmin {
+		if d.All, err = h.listMCPTokens(r.Context(), ""); err != nil {
+			d.ReadErr = true
+		}
+	}
+	return d
+}
+
+// MCPAccessPage: GET /mcp-zugang.
+func (h *Handler) MCPAccessPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permMCPUse) && !h.hasPerm(r, permMCPAdmin) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	d := h.mcpAccessData(r)
+	d.Msg = mcpMsgs[r.URL.Query().Get("msg")]
+	h.render(w, "mcp_access", d)
+}
+
+// MCPTokenCreateWeb: POST /mcp-zugang – neuen eigenen Schlüssel anlegen. Die Seite wird
+// direkt gezeigt (nicht weitergeleitet), damit der Schlüssel nie in einer Adresse steht.
+func (h *Handler) MCPTokenCreateWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, permMCPUse) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	u := getUser(r)
+	if u.ID == "" || u.IsSystemUser {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == "" {
+		name = "KI-Zugang"
+	}
+	if len([]rune(name)) > 80 {
+		name = string([]rune(name)[:80])
+	}
+	days, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("days")))
+	if days <= 0 {
+		days = mcpDefaultDays
+	}
+	if days > mcpMaxDays {
+		days = mcpMaxDays
+	}
+	ctx := r.Context()
+	fail := func(msg string) {
+		d := h.mcpAccessData(r)
+		d.Msg = msg
+		h.render(w, "mcp_access", d)
+	}
+	secret, err := mcpNewSecret()
+	if err != nil {
+		fail(mcpMsgs["error"])
+		return
+	}
+	// Höchstzahl und Anlegen in einer Anweisung: gleichzeitiges Anlegen überschreitet sie nicht.
+	tag, err := h.db.Exec(ctx, `INSERT INTO mcp_tokens (user_id, name, token_hash, prefix, expires_at)
+		SELECT $1::uuid, $2, $3, $4, now() + make_interval(days => $5)
+		WHERE (SELECT count(*) FROM mcp_tokens WHERE user_id = $1::uuid AND revoked_at IS NULL AND expires_at > now()) < $6`,
+		u.ID, name, mcpHash(secret), secret[:len(mcpTokenPrefix)+4], days, mcpMaxActive)
+	if err != nil {
+		componentLog("mcp").Error().Err(err).Msg("zugangsschlüssel anlegen")
+		fail(mcpMsgs["error"])
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		fail("Höchstens " + strconv.Itoa(mcpMaxActive) + " gültige Zugangsschlüssel – bitte erst einen zurückziehen.")
+		return
+	}
+	componentLog("mcp").Info().Str("user", u.ID).Str("name", name).Int("tage", days).Msg("zugangsschlüssel angelegt")
+	d := h.mcpAccessData(r)
+	d.NewToken, d.NewName = secret, name
+	w.Header().Set("Cache-Control", "no-store")
+	h.render(w, "mcp_access", d)
+}
+
+// MCPTokenRevokeWeb: POST /mcp-zugang/{id}/revoke – eigenen Schlüssel oder (mcp.admin)
+// jeden Schlüssel zurückziehen.
+func (h *Handler) MCPTokenRevokeWeb(w http.ResponseWriter, r *http.Request) {
+	isAdmin := h.hasPerm(r, permMCPAdmin)
+	if !h.hasPerm(r, permMCPUse) && !isAdmin {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !uuidInPathRe.MatchString(id) {
+		http.Redirect(w, r, "/mcp-zugang?msg=unknown", http.StatusSeeOther)
+		return
+	}
+	tag, err := h.db.Exec(r.Context(), `UPDATE mcp_tokens SET revoked_at = now()
+		WHERE id = $1::uuid AND revoked_at IS NULL AND ($2 OR user_id = $3::uuid)`, id, isAdmin, getUser(r).ID)
+	switch {
+	case err != nil:
+		componentLog("mcp").Error().Err(err).Msg("zugangsschlüssel zurückziehen")
+		http.Redirect(w, r, "/mcp-zugang?msg=error", http.StatusSeeOther)
+	case tag.RowsAffected() == 0:
+		http.Redirect(w, r, "/mcp-zugang?msg=unknown", http.StatusSeeOther)
+	default:
+		componentLog("mcp").Info().Str("user", getUser(r).ID).Str("schluessel", id).Msg("zugangsschlüssel zurückgezogen")
+		http.Redirect(w, r, "/mcp-zugang?msg=revoked", http.StatusSeeOther)
+	}
+}
