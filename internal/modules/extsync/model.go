@@ -291,7 +291,10 @@ func appendFaultOnly(fields []PDHField, targetType string) []PDHField {
 		return fields
 	}
 	return append(fields, PDHField{Key: "downtime_reason_id", Label: "Stillstandsgrund",
-		Kind: "ref", RefKind: KindDowntimeReason})
+		Kind: "ref", RefKind: KindDowntimeReason},
+		// Stillstand in der Stillstandserfassung der Anlage (0.82.81).
+		PDHField{Key: "downtime_start", Label: "Stillstand Beginn", Kind: "time"},
+		PDHField{Key: "downtime_end", Label: "Stillstand Ende", Kind: "time"})
 }
 
 // CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne „Ziel je
