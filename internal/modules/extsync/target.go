@@ -13,6 +13,7 @@ import (
 	"pdh/internal/modules/tickets"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -233,7 +234,7 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	}
 	// Was der Dienst beim Anlegen nicht setzt, ohne eigene Verlaufseinträge.
 	rest := map[string]string{}
-	for _, k := range []string{"resolution", "root_cause", "category_id", "downtime_reason_id"} {
+	for _, k := range []string{"resolution", "root_cause", "category_id", "downtime_reason_id", "downtime_start", "downtime_end"} {
 		if v := values[k]; v != "" {
 			rest[k] = v
 		}
@@ -272,9 +273,19 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 
 func (t *recordTarget) selectSQL(lock bool) string {
 	// Stillstandsgrund gibt es nur an der Störung (Migration 229).
-	reason := `''::text`
+	reason := `''::text, NULL::timestamptz, NULL::timestamptz`
+	join := ""
 	if t.refType == RefFault {
-		reason = `COALESCE(downtime_reason_id::text, '')`
+		// Stillstand Beginn/Ende aus der Stillstandserfassung (0.82.81, Migration 235).
+		// Gibt es einen Stillstand zur Störmeldung (auch archiviert), gelten seine
+		// Zeiten – auch ein am Terminal gesetztes Ende; Archivieren ändert also
+		// nichts an dem, was der Abgleich liest. Ohne Stillstand die gewünschten
+		// Zeiten aus dem Fremdsystem, die noch nicht erfasst werden konnten.
+		reason = `COALESCE(downtime_reason_id::text, ''),
+			CASE WHEN dt.found THEN dt.s ELSE sync_downtime_start END,
+			CASE WHEN dt.found THEN dt.e ELSE sync_downtime_end END`
+		join = ` LEFT JOIN LATERAL (SELECT true AS found, d.started_at AS s, d.ended_at AS e FROM downtimes d
+				WHERE d.fault_id = faults.id ORDER BY d.archived_at NULLS FIRST LIMIT 1) dt ON true`
 	}
 	// Die Kategorie hängt in record_categories (Modul = refType), nicht als Spalte.
 	q := `SELECT title, COALESCE(description, ''), ` + t.levelField + `::text, status::text, due_date,
@@ -283,9 +294,10 @@ func (t *recordTarget) selectSQL(lock bool) string {
 		COALESCE((SELECT rc.category_id::text FROM record_categories rc
 			WHERE rc.module = '` + t.refType + `' AND rc.record_id = ` + t.table + `.id
 			ORDER BY rc.category_id LIMIT 1), ''),
-		` + reason + ` FROM ` + t.table + ` WHERE id = $1`
+		` + reason + ` FROM ` + t.table + join + ` WHERE ` + t.table + `.id = $1`
 	if lock {
-		q += ` FOR UPDATE`
+		// Nur die Zeile des Vorgangs sperren (nicht die verbundene Stillstandszeile).
+		q += ` FOR UPDATE OF ` + t.table
 	}
 	return q
 }
@@ -293,9 +305,9 @@ func (t *recordTarget) selectSQL(lock bool) string {
 func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
 	var title, desc, level, status, resolution, rootCause, reporter string
 	var infra, category, reason string
-	var due *time.Time
+	var due, dtStart, dtEnd *time.Time
 	if err := row.Scan(&title, &desc, &level, &status, &due, &resolution, &rootCause, &reporter,
-		&infra, &category, &reason); err != nil {
+		&infra, &category, &reason, &dtStart, &dtEnd); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -308,6 +320,15 @@ func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
 	}
 	if due != nil {
 		v["due_date"] = canonTime(*due)
+	}
+	if t.refType == RefFault {
+		v["downtime_start"], v["downtime_end"] = "", ""
+		if dtStart != nil {
+			v["downtime_start"] = canonTime(*dtStart)
+		}
+		if dtEnd != nil {
+			v["downtime_end"] = canonTime(*dtEnd)
+		}
 	}
 	return v, nil
 }
@@ -371,6 +392,9 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 	}
 	sort.Strings(keys)
 	resolve := false
+	// downtime: Stillstand Beginn/Ende, Anlage oder Grund geändert – die
+	// Stillstandszeile der Störmeldung wird danach nachgeführt (Entwurf 3.5).
+	downtime := false
 	for _, k := range keys {
 		nv := strings.TrimSpace(values[k])
 		if k == "status" {
@@ -415,6 +439,28 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 			if nv == "" {
 				arg = nil
 			}
+			downtime = true
+		case "downtime_start", "downtime_end":
+			if t.refType != RefFault {
+				continue
+			}
+			if nv != "" {
+				if _, ok := parseTime(nv); !ok {
+					return applyResult{}, fmt.Errorf("Wert ‚%s‘ für Feld ‚%s‘ ist kein gültiger Zeitpunkt", nv, downtimeFieldLabel(k))
+				}
+			}
+			// Der gewünschte Zeitpunkt steht an der Störmeldung (Migration 235);
+			// der Eintrag in downtimes folgt in syncDowntimeTx. So bleibt er
+			// erhalten, auch wenn der Stillstand gerade nicht erfasst werden kann,
+			// und wird beim nächsten Abgleich der Zeile nachgeholt.
+			set = "sync_" + k + " = $2"
+			if nv == "" {
+				arg = nil
+			} else {
+				tm, _ := parseTime(nv)
+				arg = tm
+			}
+			downtime = true
 		case "category_id":
 			// Kategorie hängt in record_categories: ersetzen statt Spalte setzen.
 			if err := t.setCategoryTx(ctx, tx, id, nv, user); err != nil {
@@ -452,7 +498,126 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 		}
 		cur[k] = nv
 	}
+	// Bei jedem Abgleich einer Störmeldung mit Stillstand: nachführen bzw. einen
+	// bisher nicht erfassten Stillstand nachholen.
+	if t.refType == RefFault && (downtime || cur["downtime_start"] != "") {
+		if err := t.syncDowntimeTx(ctx, tx, id, cur, user); err != nil {
+			return applyResult{}, err
+		}
+	}
 	return applyResult{cur: cur, resolve: resolve}, nil
+}
+
+func downtimeFieldLabel(k string) string {
+	if k == "downtime_end" {
+		return "Stillstand Ende"
+	}
+	return "Stillstand Beginn"
+}
+
+// Texte am Verlauf der Störmeldung, wenn der Stillstand nicht erfasst werden kann.
+const (
+	noteDowntimeNoAsset = "Stillstand nicht erfasst: der Störmeldung ist keine Anlage zugeordnet"
+	noteDowntimeRunning = "Stillstand nicht erfasst: an der Anlage läuft bereits ein Stillstand"
+	noteDowntimeEnd     = "Stillstand-Ende liegt nicht nach dem Beginn und wurde nicht übernommen"
+	noteDowntimeFailed  = "Stillstand nicht erfasst: "
+)
+
+// syncDowntimeTx führt den Stillstand der Störmeldung in der Stillstandserfassung
+// (downtimes, je Störmeldung eine Zeile über fault_id) nach dem Stand cur:
+// Anlage, Grund (mit Namen aus dem Katalog), Beginn und Ende.
+//
+//   - Ohne Beginn geschieht nichts; eine vorhandene Zeile bleibt (das PDH
+//     löscht keine erfassten Stillstände). Ohne Anlage ebenso, mit Vermerk.
+//   - Ein archivierter Stillstand der Störmeldung wird weder geändert noch neu
+//     angelegt (archiviert hat ihn jemand bewusst).
+//   - Ein gesetztes Ende (z. B. am Terminal beendet) wird nie geleert, und ein
+//     Beginn hinter einem vorhandenen Ende ohne neues Ende verschiebt den Beginn
+//     nicht – sonst öffnete der Lauf den Stillstand wieder.
+//   - Scheitert das Schreiben (laufender Stillstand an der Anlage, Prüfregel,
+//     Verweis), nimmt ein Sicherungspunkt nur diesen Schritt zurück; der Verlauf
+//     nennt den Grund, die Störmeldung selbst wird abgeglichen. Beim nächsten
+//     Abgleich der Zeile wird der Stillstand nachgeholt.
+func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, user string) error {
+	// Soll sind immer die zuletzt aus dem Fremdsystem übernommenen Zeiten an der
+	// Störmeldung – nicht die gelesenen der Stillstandszeile. Sonst schriebe ein
+	// späterer Lauf nach einem gescheiterten Schritt die alten Zeiten zurück.
+	var want, wantEnd *time.Time
+	if err := tx.QueryRow(ctx, `SELECT sync_downtime_start, sync_downtime_end FROM faults WHERE id = $1::uuid`,
+		id).Scan(&want, &wantEnd); err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	if want == nil {
+		return nil
+	}
+	// PostgreSQL speichert Mikrosekunden: vorher kürzen, damit „Ende nach
+	// Beginn“ hier und in der Prüfregel dasselbe heißt.
+	start := want.Truncate(time.Microsecond)
+	startText, endText := canonTime(*want), ""
+	if wantEnd != nil {
+		endText = canonTime(*wantEnd)
+	}
+	var archived bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NOT NULL)`,
+		id).Scan(&archived); err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	if archived {
+		return nil
+	}
+	infra := strings.TrimSpace(cur["infrastructure_id"])
+	if infra == "" {
+		return t.note(ctx, tx, id, actionSync, "downtime_start", "", startText, noteDowntimeNoAsset, user)
+	}
+	var end any
+	if wantEnd != nil {
+		if e := wantEnd.Truncate(time.Microsecond); e.After(start) {
+			end = e
+		} else if err := t.note(ctx, tx, id, actionSync, "downtime_end", "", endText, noteDowntimeEnd, user); err != nil {
+			return err
+		}
+	}
+	reason := strings.TrimSpace(cur["downtime_reason_id"])
+	if _, err := tx.Exec(ctx, `SAVEPOINT pdh_downtime`); err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	// Grund mit Namen aus dem Katalog (reason_name bleibt lesbar, auch wenn der
+	// Grund später gelöscht wird).
+	const upd = `UPDATE downtimes SET infrastructure_id = $2::uuid, reason_id = NULLIF($3, '')::uuid,
+			reason_name = COALESCE((SELECT left(name, 80) FROM downtime_reasons WHERE id = NULLIF($3, '')::uuid), ''),
+			started_at = CASE WHEN $5::timestamptz IS NULL AND ended_at IS NOT NULL AND ended_at <= $4 THEN started_at ELSE $4 END,
+			ended_at = COALESCE($5::timestamptz, ended_at)
+		WHERE fault_id = $1::uuid AND archived_at IS NULL`
+	tag, err := tx.Exec(ctx, upd, id, infra, reason, start, end)
+	if err == nil && tag.RowsAffected() == 0 {
+		_, err = tx.Exec(ctx, `INSERT INTO downtimes (infrastructure_id, reason_id, reason_name, started_at, ended_at,
+				origin, created_by, fault_id)
+			VALUES ($2::uuid, NULLIF($3, '')::uuid,
+				COALESCE((SELECT left(name, 80) FROM downtime_reasons WHERE id = NULLIF($3, '')::uuid), ''),
+				$4, $5, 'sync', NULLIF($6, '')::uuid, $1::uuid)`, id, infra, reason, start, end, user)
+	}
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		// Nur dieser Schritt wird zurückgenommen; der Sicherungspunkt wird danach freigegeben.
+		if _, rerr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT pdh_downtime`); rerr != nil {
+			return fmt.Errorf("abgleich: stillstand: %w", rerr)
+		}
+		if _, rerr := tx.Exec(ctx, `RELEASE SAVEPOINT pdh_downtime`); rerr != nil {
+			return fmt.Errorf("abgleich: stillstand: %w", rerr)
+		}
+		msg := noteDowntimeFailed + pe.Message
+		if pe.Code == "23505" && pe.ConstraintName == "uq_downtimes_running" {
+			msg = noteDowntimeRunning
+		}
+		return t.note(ctx, tx, id, actionSync, "downtime_start", "", startText, msg, user)
+	}
+	if err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `RELEASE SAVEPOINT pdh_downtime`); err != nil {
+		return fmt.Errorf("abgleich: stillstand: %w", err)
+	}
+	return nil
 }
 
 // setCategoryTx setzt die Kategorie des Datensatzes: record_categories trägt je

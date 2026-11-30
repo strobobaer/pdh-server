@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.81] – 2026-11-30
+
+### Neu
+
+- **Abgleich: Stillstand mit Beginn und Ende.** Die Störmeldung hat zwei neue Zielfelder, Stillstand Beginn und Stillstand Ende. Liefert das Fremdsystem diese Zeiten, trägt das PDH den Stillstand mit dem zugeordneten Grund in die Stillstandserfassung der Anlage ein und verknüpft ihn mit der Störmeldung (Migration 235).
+- Kommt das Ende später, wird derselbe Eintrag ergänzt – nie ein zweiter. Ohne Anlage oder wenn an der Anlage schon ein Stillstand läuft, entsteht kein Eintrag; der Verlauf der Störmeldung nennt den Grund, und beim nächsten Abgleich der Zeile wird der Stillstand nachgeholt. Ein am Terminal gesetztes Ende bleibt erhalten, archivierte Stillstände bleiben unverändert, erfasste Stillstände löscht der Abgleich nie.
+
 ## [0.82.80] – 2026-11-30
 
 ### Neu
