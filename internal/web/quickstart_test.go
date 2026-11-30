@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"pdh/internal/core/users"
 )
 
 // Schnellstart je Bereich (0.82.83).
@@ -43,8 +45,15 @@ func TestSanitizeQuick(t *testing.T) {
 	if v, ok := m["vorgaenge"]; !ok || len(v) != 0 {
 		t.Errorf("bewusst leer muss bleiben: %v %v", v, ok)
 	}
-	if len(m["verwaltung"]) != maxQuickItems {
-		t.Errorf("höchstens %d: %v", maxQuickItems, m["verwaltung"])
+	if len(m["verwaltung"]) != 9 {
+		t.Errorf("bis %d werden gespeichert: %v", maxQuickStored, m["verwaltung"])
+	}
+	var many []string
+	for _, d := range navDefs {
+		many = append(many, "page:"+d.Key)
+	}
+	if got := sanitizeQuick(map[string][]string{"start": many})["start"]; len(got) != maxQuickStored {
+		t.Errorf("höchstens %d gespeichert: %d", maxQuickStored, len(got))
 	}
 	if sanitizeQuick(nil) != nil {
 		t.Error("leer muss nil sein")
@@ -199,5 +208,51 @@ func TestQuickstartPageRenders(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("Seite ohne %q", want)
 		}
+	}
+}
+
+// Codex-Befunde 0.82.83: Speichern erhält Favoriten und Reihenfolge, das Terminal
+// darf nichts Eigenes speichern, ausgeblendete Einträge überleben acht sichtbare,
+// die Firmenvorgabe verliert keine Einträge, die die bearbeitende Person nicht sieht.
+func TestQuickstartSaveKeeps(t *testing.T) {
+	ctx := context.Background()
+	h := &Handler{hasPermHook: func(*http.Request, string) bool { return false }}
+	if rec := jsonPost(t, h.UIAreasSaveWeb, "/account/ui-areas", `{"order":["material","start"]}`, true); rec.Code != http.StatusOK {
+		t.Fatalf("Reihenfolge: %d", rec.Code)
+	}
+	jsonPost(t, h.UIAreasSaveWeb, "/account/ui-areas", `{"fav":"tickets"}`, true)
+	quickPost(t, h, url.Values{"bereich": {"start"}, "q": {"page:faults"}})
+	if p := h.ownAreaPrefs(ctx, "u1"); len(p.Order) != 2 || p.Order[0] != "material" || len(p.Favorites) != 1 || len(p.Quick["start"]) != 1 {
+		t.Errorf("Favoriten/Reihenfolge verloren: %+v", p)
+	}
+	// Terminal des Systembenutzers.
+	req := httptest.NewRequest("POST", "/quickstart", strings.NewReader("bereich=start&q=page%3Afaults"))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: "sys", Role: "terminal", IsSystemUser: true})) //nolint:staticcheck // Schlüssel wie getUser
+	rec := httptest.NewRecorder()
+	h.QuickstartSaveWeb(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("Terminal: %d", rec.Code)
+	}
+	// Acht sichtbare plus zwei ausgeblendete: die ausgeblendeten bleiben gespeichert.
+	vis := []string{"page:users", "page:roles", "page:core", "page:backup", "page:network", "page:printers", "page:kiosk", "page:icons"}
+	h.updateOwnQuick(ctx, "u1", func(m map[string][]string) { m["verwaltung"] = []string{"page:categories", "page:costcenters"} }) //nolint:errcheck
+	form := url.Values{"bereich": {"verwaltung"}, "q": vis, "shown": vis}
+	if rec := quickPost(t, h, form); !strings.Contains(rec.Header().Get("Location"), "gespeichert=1") {
+		t.Fatalf("acht sichtbare: %s", rec.Header().Get("Location"))
+	}
+	if got := h.ownQuick(ctx, "u1")["verwaltung"]; len(got) != 10 || got[8] != "page:categories" {
+		t.Errorf("ausgeblendete verloren: %v", got)
+	}
+	// Firmenvorgabe: ein Eintrag, den die Bearbeiterin nicht sieht, bleibt.
+	h.hasPermHook = func(_ *http.Request, p string) bool { return p == permUIDefaults }
+	quickPost(t, h, url.Values{"bereich": {"daten"}, "fuer": {"firma"}, "q": {"page:sync", "page:export"}, "shown": {"page:sync", "page:export"}})
+	quickPost(t, h, url.Values{"bereich": {"daten"}, "fuer": {"firma"}, "q": {"page:import"}, "shown": {"page:import", "page:export"}})
+	if got := strings.Join(h.firmQuick(ctx)["daten"], ","); got != "page:import,page:sync" {
+		t.Errorf("Firmenvorgabe: %s", got)
+	}
+	// Nur unbekannt gewordene Einträge: gilt als nicht gesetzt (Vorgabe greift).
+	if m := sanitizeQuick(map[string][]string{"start": {"page:weg"}}); m != nil {
+		t.Errorf("unbekannt gewordene Auswahl bleibt als leer: %v", m)
 	}
 }

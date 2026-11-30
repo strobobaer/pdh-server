@@ -22,7 +22,10 @@ import (
 
 const (
 	keyDefaultQuickstart = "defaults.quickstart"
-	maxQuickItems        = 8
+	maxQuickItems        = 8 // so viele zeigt die Gruppe und wählt man aus
+	// maxQuickStored: so viele werden je Bereich gespeichert – Platz für
+	// Funktionen, für die gerade das Recht fehlt (sie bleiben erhalten).
+	maxQuickStored = 16
 	quickNewPrefix       = "new:"
 	quickPagePrefix      = "page:"
 )
@@ -66,7 +69,9 @@ func quickAreaKnown(area string) bool {
 }
 
 // sanitizeQuick: nur bekannte Bereiche und Funktionen, ohne Doppel, höchstens
-// maxQuickItems je Bereich. Ein Bereich mit leerer Liste bleibt (= bewusst leer).
+// maxQuickStored je Bereich. Ein Bereich mit leerer Liste bleibt (= bewusst leer);
+// fällt dagegen alles Gespeicherte weg (unbekannt geworden), gilt der Bereich als
+// nicht gesetzt – sonst unterdrückte ein alter Wert die Vorgabe.
 func sanitizeQuick(m map[string][]string) map[string][]string {
 	if len(m) == 0 {
 		return nil
@@ -80,10 +85,13 @@ func sanitizeQuick(m map[string][]string) map[string][]string {
 		list := []string{}
 		for _, k := range keys {
 			k = strings.TrimSpace(k)
-			if quickKnown(k) && !seen[k] && len(list) < maxQuickItems {
+			if quickKnown(k) && !seen[k] && len(list) < maxQuickStored {
 				seen[k] = true
 				list = append(list, k)
 			}
+		}
+		if len(keys) > 0 && len(list) == 0 {
+			continue
 		}
 		out[area] = list
 	}
@@ -144,6 +152,9 @@ func quickGroup(b *BaseData) (ribbonGroup, bool) {
 	keys, _ := quickFor(area, b.quickOwn, b.quickFirm)
 	g := ribbonGroup{Label: tr(b.Lang, "Schnellstart")}
 	for _, k := range keys {
+		if len(g.Items) >= maxQuickItems {
+			break
+		}
 		if it, ok := quickItem(b, k); ok {
 			g.Items = append(g.Items, it)
 		}
@@ -364,6 +375,13 @@ func (h *Handler) QuickstartSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	// Angezeigt waren nur Funktionen mit Recht (Feld shown); nur sie konnte die
+	// Person abwählen. Alles andere Gespeicherte bleibt erhalten.
+	shown := map[string]bool{}
+	for _, k := range r.Form["shown"] {
+		shown[k] = true
+	}
+	visible := func(k string) bool { return shown[k] }
 	var err error
 	if firm {
 		m := h.firmQuick(ctx)
@@ -373,7 +391,7 @@ func (h *Handler) QuickstartSaveWeb(w http.ResponseWriter, r *http.Request) {
 		if reset {
 			delete(m, area)
 		} else {
-			m[area] = chosen
+			m[area] = keepHiddenQuick(m[area], chosen, visible)
 		}
 		val := ""
 		if m = sanitizeQuick(m); len(m) > 0 {
@@ -382,28 +400,61 @@ func (h *Handler) QuickstartSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		err = h.setUpdateSetting(ctx, keyDefaultQuickstart, val)
 	} else {
-		p := h.ownAreaPrefs(ctx, u.ID)
-		if p.Quick == nil {
-			p.Quick = map[string][]string{}
-		}
-		if reset {
-			delete(p.Quick, area)
-		} else {
-			// Angezeigt waren nur Funktionen mit Recht (Feld shown); nur sie konnte
-			// die Person abwählen.
-			shown := map[string]bool{}
-			for _, k := range r.Form["shown"] {
-				shown[k] = true
+		err = h.updateOwnQuick(ctx, u.ID, func(m map[string][]string) {
+			if reset {
+				delete(m, area)
+			} else {
+				m[area] = keepHiddenQuick(m[area], chosen, visible)
 			}
-			p.Quick[area] = keepHiddenQuick(p.Quick[area], chosen, func(k string) bool { return shown[k] })
-		}
-		err = h.setOwnAreaPrefs(ctx, u.ID, p)
+		})
 	}
 	if err != nil {
 		http.Redirect(w, r, back+"&fehler="+url.QueryEscape("Nicht gespeichert"), http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, back+"&gespeichert=1", http.StatusSeeOther)
+}
+
+// updateOwnQuick ändert nur die eigene Schnellstart-Auswahl (Feld quick in
+// users.ui_areas) – Favoriten und Reihenfolge der Bereiche bleiben unberührt, auch
+// wenn sie gleichzeitig in einem anderen Fenster geändert werden: gelesen wird unter
+// Zeilensperre, geschrieben nur der Schlüssel quick.
+func (h *Handler) updateOwnQuick(ctx context.Context, uid string, mutate func(map[string][]string)) error {
+	if h.db == nil { // nur Tests ohne Datenbank
+		p := h.ownAreaPrefs(ctx, uid)
+		if p.Quick == nil {
+			p.Quick = map[string][]string{}
+		}
+		mutate(p.Quick)
+		return h.setOwnAreaPrefs(ctx, uid, p)
+	}
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(ui_areas->'quick', 'null'::jsonb)::text FROM users WHERE id = $1::uuid FOR UPDATE`,
+		uid).Scan(&raw); err != nil {
+		return err
+	}
+	var m map[string][]string
+	_ = json.Unmarshal(raw, &m)
+	if m = sanitizeQuick(m); m == nil {
+		m = map[string][]string{}
+	}
+	mutate(m)
+	m = sanitizeQuick(m)
+	if len(m) == 0 {
+		_, err = tx.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(COALESCE(ui_areas, '{}'::jsonb) - 'quick', '{}'::jsonb) WHERE id = $1::uuid`, uid)
+	} else {
+		b, _ := json.Marshal(m)
+		_, err = tx.Exec(ctx, `UPDATE users SET ui_areas = jsonb_set(COALESCE(ui_areas, '{}'::jsonb), '{quick}', $2::jsonb) WHERE id = $1::uuid`, uid, string(b))
+	}
+	if err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // keepHiddenQuick: die neue Auswahl, dahinter gespeicherte Funktionen, die die Person
