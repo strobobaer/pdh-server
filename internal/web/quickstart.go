@@ -511,8 +511,13 @@ func loadQuickstartTiles(h *Handler, ctx context.Context, uid string, w WidgetIn
 	}
 	keys, _ := quickFor(area, h.ownQuick(ctx, uid), h.firmQuick(ctx))
 	b, _ := ctx.Value(quickBaseKey{}).(*BaseData)
-	if b == nil { // ohne Rahmen-Daten: nur über die Rechte – eher zu wenig als zu viel
-		b = &BaseData{Lang: ctxLang(ctx), navCan: can}
+	if b == nil {
+		// Ohne Rahmen-Daten (Aufruf ohne Widget-Endpunkt): keine Seite, nur die
+		// Prüfung über die Rechte – Merkmale des Rahmens sind dann falsch, Einträge
+		// fehlen eher, als dass sie zu viel zeigen (alle navDef.show fragen positiv).
+		var only BaseData
+		only.Lang, only.navCan = ctxLang(ctx), can
+		b = &only
 	}
 	var out []quickAction
 	for _, k := range keys {
