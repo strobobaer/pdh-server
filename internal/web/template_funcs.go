@@ -25,6 +25,7 @@ func TemplateFuncs() template.FuncMap {
 		"css":          templateCSS,
 		"grafanaColor": grafanaColorCSS,  // Kachelfarbe Statistik (grafana.go)
 		"dwBgColors":   dwBgColorList,    // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
+		"quickAreas":   quickAreaChoices, // Bereiche für das Widget Schnellstart (quickstart.go)
 		"gridCard":     gridTemplateCard, // leere Kachel für die Rastervorlage (widget_grid.go)
 		"dict":         templateDict,
 		"list":         templateList,

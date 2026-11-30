@@ -1310,5 +1310,9 @@
  "Schnellstart dieses Bereichs auswählen": "Choose the quick start of this area",
  "Seite dieses Bereichs": "Page of this area",
  "Vorgabe der Firma": "Company default",
- "Weitere Seite": "Other page"
+ "Weitere Seite": "Other page",
+ "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar": "The quick start functions of an area as large tiles – the same as in the ribbon, selectable for each area",
+ "Schnellstart des Bereichs": "Quick start of area",
+ "Als Vorgabe für eine Rolle …": "As default for a role …",
+ "Die jetzige Startseite als Vorgabe einer Rolle übernehmen": "Use the current start page as the default of a role"
 }
