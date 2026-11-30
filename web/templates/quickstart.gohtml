@@ -1,0 +1,71 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Schnellstart je Bereich auswählen (quickstart.go, 0.82.83). Vorlage Einstellungen. */}}
+<style>
+.qs{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.qs h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.qs-areas{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.qs-areas a{padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);color:var(--text);text-decoration:none;font-size:var(--fs-sm)}
+.qs-areas a.on{border-color:var(--accent);color:var(--accent);font-weight:600}
+.qs-scope{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm)}
+.qs-list{display:flex;flex-direction:column}
+.qs-row{display:grid;grid-template-columns:auto 1fr auto;gap:var(--sp-3);align-items:center;padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.qs-row:last-child{border-bottom:0}
+.qs-row label{display:flex;gap:var(--sp-2);align-items:center;min-width:0;cursor:pointer}
+.qs-row label span{overflow-wrap:anywhere}
+.qs-kind{font-size:var(--fs-xs);color:var(--muted)}
+.qs-pos{width:64px}
+.qs-note{font-size:var(--fs-sm);color:var(--muted)}
+.qs-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+.qs-msg.ok{border-color:var(--ok)}
+.qs-msg.err{border-color:var(--err)}
+.qs-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-top:var(--sp-3)}
+@media(max-width:560px){.qs-row{grid-template-columns:auto 1fr}.qs-row .qs-pos{grid-column:2}}
+</style>
+<div class="qs">
+  <h1><i class="ti ti-bolt"></i> {{t "Schnellstart anpassen"}}</h1>
+  <p class="qs-note">{{t "Im Menüband steht im Band Start jedes Bereichs die Gruppe Schnellstart. Hier wählst du für jeden Bereich eigens, welche Funktionen dort stehen und in welcher Reihenfolge."}}</p>
+
+  <nav class="qs-areas" aria-label="{{t "Bereich"}}">
+    {{range .Areas}}<a href="/quickstart?bereich={{.Key}}{{if $.Firm}}&amp;fuer=firma{{end}}"{{if .Selected}} class="on" aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+  </nav>
+
+  {{if .CanFirm}}
+  <div class="qs-scope">
+    <span>{{t "Bearbeiten:"}}</span>
+    {{if .Firm}}<a href="/quickstart?bereich={{.Area}}">{{t "Meine Auswahl"}}</a> · <b>{{t "Vorgabe der Firma"}}</b>
+    {{else}}<b>{{t "Meine Auswahl"}}</b> · <a href="/quickstart?bereich={{.Area}}&amp;fuer=firma">{{t "Vorgabe der Firma"}}</a>{{end}}
+  </div>
+  {{end}}
+
+  {{if .Saved}}<div class="qs-msg ok" role="status"><i class="ti ti-check"></i> {{t "Gespeichert."}}</div>{{end}}
+  {{if .Error}}<div class="qs-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
+
+  <form method="POST" action="/quickstart" class="card">
+    <input type="hidden" name="bereich" value="{{.Area}}">
+    {{if .Firm}}<input type="hidden" name="fuer" value="firma">{{end}}
+    <div class="card-title"><span><i class="ti ti-bolt"></i> {{if .Firm}}{{t "Vorgabe der Firma"}}{{else}}{{t "Meine Auswahl"}}{{end}} · {{.AreaLabel}}</span></div>
+    <p class="qs-note">
+      {{if eq .Source "own"}}{{t "Gilt: deine eigene Auswahl für diesen Bereich."}}
+      {{else if eq .Source "firm"}}{{t "Gilt: die Vorgabe der Firma für diesen Bereich."}}
+      {{else}}{{t "Gilt: die Vorgabe des PDH für diesen Bereich."}}{{end}}
+      {{t "Höchstens acht Funktionen. Die Nummer legt die Reihenfolge fest (1 = links). Du siehst nur, wofür du das Recht hast."}}
+    </p>
+    <div class="qs-list">
+      {{range .Options}}
+      <div class="qs-row">
+        <input type="hidden" name="shown" value="{{.Key}}">
+        <input type="checkbox" id="qs-{{.Key}}" name="q" value="{{.Key}}"{{if .On}} checked{{end}}>
+        <label for="qs-{{.Key}}"><i class="ti {{.Icon}}" aria-hidden="true"></i><span>{{.Label}} <span class="qs-kind">· {{.Kind}}</span></span></label>
+        <input class="form-input qs-pos" type="number" min="1" max="99" name="pos_{{.Key}}" value="{{if .Pos}}{{.Pos}}{{end}}" aria-label="{{t "Platz"}} {{.Label}}">
+      </div>
+      {{end}}
+    </div>
+    <div class="qs-actions">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
+      {{if or (and .Firm (eq .Source "firm")) (and (not .Firm) (eq .Source "own"))}}<button type="submit" class="btn" name="zuruecksetzen" value="1"><i class="ti ti-restore"></i> {{if .Firm}}{{t "Auf Vorgabe des PDH zurücksetzen"}}{{else}}{{t "Auf Vorgabe zurücksetzen"}}{{end}}</button>{{end}}
+      <span class="qs-note">{{t "Nichts ankreuzen und speichern lässt die Gruppe in diesem Bereich leer."}}</span>
+    </div>
+  </form>
+</div>
+{{end}}

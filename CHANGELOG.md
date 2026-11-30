@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.83] – 2026-11-30
+
+### Neu
+
+- **Schnellstart je Bereich (neue Oberfläche).** Im Band Start steht in jedem Bereich die Gruppe Schnellstart mit den Funktionen, die man dort am häufigsten braucht – Neu-Arten wie „Störung melden“ oder Seiten wie „Ersatzteile“. Ab Werk hat jeder Bereich eine passende Auswahl.
+- Welche Funktionen dort stehen und in welcher Reihenfolge, wählt jeder für jeden Bereich eigens: in der Gruppe auf „Anpassen“ oder unter Ansicht → Anpassen → Schnellstart anpassen (höchstens acht je Bereich). „Auf Vorgabe zurücksetzen“ holt die Auswahl der Firma zurück.
+- Wer die Gestaltung verwalten darf (Recht „Oberfläche: Vorgaben für Firma und Rollen“), legt auf derselben Seite unter „Vorgabe der Firma“ fest, was in jedem Bereich gilt, solange jemand keine eigene Auswahl hat.
+
+### Sicherheit
+
+- Der Schnellstart zeigt nur Funktionen, für die die Person das Recht hat; eine Auswahl der Firma gibt niemandem Zugriff. Gespeicherte Funktionen, für die gerade das Recht fehlt, bleiben erhalten und erscheinen wieder, wenn das Recht zurückkommt.
+
 ## [0.82.82] – 2026-11-30
 
 ### Geändert

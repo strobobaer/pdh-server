@@ -49,6 +49,8 @@ import (
 
 type BaseData struct {
 	navCan        func(perm string) bool // Rechteprüfung für die Navigation (nav.go); nil = alles zeigen
+	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
+	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	Title         string
 	Page          string
 	ContextTitle  string
@@ -512,6 +514,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/account/nav-layout", h.NavLayoutSaveWeb)
 	r.Post("/account/ui-frame", h.UIFrameSaveWeb) // Schalter „Neue Oberfläche“ (ui_frame.go)
 	r.Post("/account/ui-areas", h.UIAreasSaveWeb) // Bereiche ordnen, Favoriten (nav_areas.go)
+	r.Get("/quickstart", h.QuickstartPage)        // Schnellstart je Bereich auswählen (quickstart.go)
+	r.Post("/quickstart", h.QuickstartSaveWeb)
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
 	r.Post("/account/microsoft/connect-teams", h.MicrosoftTeamsConnectStart)
 	r.Get("/account/microsoft/callback", h.MicrosoftConnectCallback)
@@ -1622,6 +1626,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	if b.NewFrame {
 		b.Rail = buildAreasAssigned(&b, h.areaPrefs(r.Context(), areasUID), r.URL.Query().Get("bereich"),
 			h.navAssignment(r.Context()))
+		b.quickOwn = h.ownQuick(r.Context(), areasUID)
+		b.quickFirm = h.firmQuick(r.Context())
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())

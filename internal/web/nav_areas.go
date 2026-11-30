@@ -55,6 +55,8 @@ const (
 type uiAreaPrefs struct {
 	Order     []string `json:"order,omitempty"`
 	Favorites []string `json:"favorites,omitempty"`
+	// Quick: eigene Schnellstart-Auswahl je Bereich (quickstart.go, 0.82.83).
+	Quick map[string][]string `json:"quick,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -101,6 +103,7 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 			out.Favorites = append(out.Favorites, k)
 		}
 	}
+	out.Quick = sanitizeQuick(p.Quick)
 	return out
 }
 
@@ -274,7 +277,7 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}

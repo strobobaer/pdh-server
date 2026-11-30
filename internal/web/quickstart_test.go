@@ -1,0 +1,203 @@
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+// Schnellstart je Bereich (0.82.83).
+
+func TestQuickDefaultsKnown(t *testing.T) {
+	for area, keys := range quickDefaults {
+		if !quickAreaKnown(area) {
+			t.Errorf("Vorgabe für unbekannten Bereich %q", area)
+		}
+		for _, k := range keys {
+			if !quickKnown(k) {
+				t.Errorf("Bereich %s: unbekannte Funktion %q", area, k)
+			}
+		}
+		if len(keys) > maxQuickItems {
+			t.Errorf("Bereich %s: mehr als %d Funktionen", area, maxQuickItems)
+		}
+	}
+}
+
+func TestSanitizeQuick(t *testing.T) {
+	m := sanitizeQuick(map[string][]string{
+		"start":      {"new:fault", "new:fault", "page:tickets", "page:gibts-nicht", "new:quatsch", " page:faults "},
+		"unbekannt":  {"new:fault"},
+		"vorgaenge":  {},
+		"verwaltung": {"page:users", "page:roles", "page:core", "page:backup", "page:network", "page:printers", "page:kiosk", "page:icons", "page:categories"},
+	})
+	if got := strings.Join(m["start"], ","); got != "new:fault,page:tickets,page:faults" {
+		t.Errorf("start: %s", got)
+	}
+	if _, ok := m["unbekannt"]; ok {
+		t.Error("unbekannter Bereich bleibt")
+	}
+	if v, ok := m["vorgaenge"]; !ok || len(v) != 0 {
+		t.Errorf("bewusst leer muss bleiben: %v %v", v, ok)
+	}
+	if len(m["verwaltung"]) != maxQuickItems {
+		t.Errorf("höchstens %d: %v", maxQuickItems, m["verwaltung"])
+	}
+	if sanitizeQuick(nil) != nil {
+		t.Error("leer muss nil sein")
+	}
+}
+
+func TestQuickForPrecedence(t *testing.T) {
+	own := map[string][]string{"start": {"page:tickets"}, "material": {}}
+	firm := map[string][]string{"start": {"new:task"}, "planung": {"page:calendar"}}
+	cases := []struct{ area, want, src string }{
+		{"start", "page:tickets", "own"},
+		{"material", "", "own"}, // bewusst leer
+		{"planung", "page:calendar", "firm"},
+		{"daten", strings.Join(quickDefaults["daten"], ","), "code"},
+	}
+	for _, c := range cases {
+		k, src := quickFor(c.area, own, firm)
+		if strings.Join(k, ",") != c.want || src != c.src {
+			t.Errorf("%s: %v %s, erwartet %s %s", c.area, k, src, c.want, c.src)
+		}
+	}
+}
+
+// Die Gruppe zeigt nur, wofür das Recht da ist, und am Terminal kein „Anpassen“.
+func TestQuickGroupRights(t *testing.T) {
+	d := frameTestData(true)
+	d.Page = "faults"
+	d.navCan = func(p string) bool { return p != "tasks.edit" && p != "maintenance.edit" }
+	d.Rail = buildAreas(&d.BaseData, uiAreaPrefs{})
+	if d.Rail.Current != "vorgaenge" {
+		t.Fatalf("Bereich der Seite: %q", d.Rail.Current)
+	}
+	g, ok := quickGroup(&d.BaseData)
+	if !ok {
+		t.Fatal("keine Gruppe")
+	}
+	var keys []string
+	for _, it := range g.Items {
+		keys = append(keys, it.Key)
+	}
+	if got := strings.Join(keys, ","); got != "q-new:fault,q-new:ticket,q-adjust" {
+		t.Errorf("Knöpfe: %s", got)
+	}
+	d.IsSystemUser = true
+	g, _ = quickGroup(&d.BaseData)
+	for _, it := range g.Items {
+		if it.Key == "q-adjust" {
+			t.Error("Terminal zeigt Anpassen")
+		}
+	}
+	// Menüband: Gruppe im Band Start, „Schnellstart anpassen“ unter Ansicht › Anpassen.
+	d.IsSystemUser = false
+	d.Ribbon = ribbonFor(&d.BaseData)
+	out := renderFrameForTest(t, "server_config", d)
+	for _, want := range []string{`Schnellstart`, `data-ribbon-action="create" data-ribbon-arg="fault"`, `href="/quickstart?bereich=vorgaenge"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Menüband ohne %q", want)
+		}
+	}
+}
+
+func quickPost(t *testing.T, h *Handler, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest("POST", "/quickstart", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = withTestUser(req)
+	rec := httptest.NewRecorder()
+	h.QuickstartSaveWeb(rec, req)
+	return rec
+}
+
+func TestQuickstartSave(t *testing.T) {
+	ctx := context.Background()
+	h := &Handler{hasPermHook: func(*http.Request, string) bool { return false }}
+	// Reihenfolge über die Nummer, ohne Nummer hinten.
+	rec := quickPost(t, h, url.Values{"bereich": {"material"}, "q": {"page:inventory", "new:fault", "page:storage"},
+		"pos_page:inventory": {"2"}, "pos_new:fault": {"1"}})
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "gespeichert=1") {
+		t.Fatalf("speichern: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if got := strings.Join(h.ownQuick(ctx, "u1")["material"], ","); got != "new:fault,page:inventory,page:storage" {
+		t.Errorf("eigene Auswahl: %s", got)
+	}
+	// Favoriten und Reihenfolge der Bereiche bleiben dabei erhalten.
+	if rec := jsonPost(t, h.UIAreasSaveWeb, "/account/ui-areas", `{"fav":"tickets"}`, true); rec.Code != http.StatusOK {
+		t.Fatalf("Favorit: %d", rec.Code)
+	}
+	if got := h.ownQuick(ctx, "u1")["material"]; len(got) != 3 {
+		t.Errorf("Favorit hat Schnellstart gelöscht: %v", got)
+	}
+	// Alles abwählen, was angezeigt war: der Bereich ist bewusst leer.
+	quickPost(t, h, url.Values{"bereich": {"material"}, "shown": {"page:inventory", "new:fault", "page:storage"}})
+	if got, ok := h.ownQuick(ctx, "u1")["material"]; !ok || len(got) != 0 {
+		t.Errorf("abgewählt: %v %v", got, ok)
+	}
+	// Unbekannte Funktion, zu viele, unbekannter Bereich.
+	if rec := quickPost(t, h, url.Values{"bereich": {"material"}, "q": {"page:gibts-nicht"}}); !strings.Contains(rec.Header().Get("Location"), "fehler=") {
+		t.Error("unbekannte Funktion angenommen")
+	}
+	many := url.Values{"bereich": {"material"}}
+	for _, k := range []string{"page:users", "page:roles", "page:core", "page:backup", "page:network", "page:printers", "page:kiosk", "page:icons", "page:categories"} {
+		many.Add("q", k)
+	}
+	if rec := quickPost(t, h, many); !strings.Contains(rec.Header().Get("Location"), "fehler=") {
+		t.Error("mehr als acht angenommen")
+	}
+	if rec := quickPost(t, h, url.Values{"bereich": {"nirgends"}}); rec.Code != http.StatusBadRequest {
+		t.Errorf("unbekannter Bereich: %d", rec.Code)
+	}
+	// Firmenvorgabe nur mit system.ui_defaults.
+	if rec := quickPost(t, h, url.Values{"bereich": {"daten"}, "fuer": {"firma"}, "q": {"page:sync"}}); rec.Code != http.StatusForbidden {
+		t.Errorf("Firma ohne Recht: %d", rec.Code)
+	}
+	h.hasPermHook = func(_ *http.Request, p string) bool { return p == permUIDefaults }
+	if rec := quickPost(t, h, url.Values{"bereich": {"daten"}, "fuer": {"firma"}, "q": {"page:sync"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("Firma mit Recht: %d", rec.Code)
+	}
+	if k, src := quickFor("daten", h.ownQuick(ctx, "u1"), h.firmQuick(ctx)); src != "firm" || strings.Join(k, ",") != "page:sync" {
+		t.Errorf("Firmenvorgabe gilt nicht: %v %s", k, src)
+	}
+	// Eigene zurücksetzen: Firma gilt wieder; Firma zurücksetzen: Vorgabe des PDH.
+	quickPost(t, h, url.Values{"bereich": {"daten"}, "q": {"page:export"}})
+	quickPost(t, h, url.Values{"bereich": {"daten"}, "zuruecksetzen": {"1"}})
+	if _, src := quickFor("daten", h.ownQuick(ctx, "u1"), h.firmQuick(ctx)); src != "firm" {
+		t.Errorf("nach eigenem Zurücksetzen: %s", src)
+	}
+	quickPost(t, h, url.Values{"bereich": {"daten"}, "fuer": {"firma"}, "zuruecksetzen": {"1"}})
+	if _, src := quickFor("daten", h.ownQuick(ctx, "u1"), h.firmQuick(ctx)); src != "code" {
+		t.Errorf("nach Zurücksetzen der Firma: %s", src)
+	}
+}
+
+func TestKeepHiddenQuick(t *testing.T) {
+	got := keepHiddenQuick([]string{"page:a", "page:hidden", "page:b"}, []string{"page:b"}, func(k string) bool { return k != "page:hidden" })
+	if strings.Join(got, ",") != "page:b,page:hidden" {
+		t.Errorf("ausgeblendete Funktion verloren: %v", got)
+	}
+}
+
+func TestQuickstartPageRenders(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	d := QuickstartData{BaseData: frameTestData(true).BaseData, Area: "material", AreaLabel: "Material", CanFirm: true, Source: "own", Max: maxQuickItems}
+	d.navCan = func(string) bool { return true }
+	d.Areas = []quickAreaTab{{Key: "start", Label: "Start"}, {Key: "material", Label: "Material", Selected: true}}
+	d.Options = quickOptions(&d.BaseData, "material", []string{"page:storage", "new:fault"})
+	if len(d.Options) < 3 || d.Options[0].Key != "page:storage" || d.Options[1].Key != "new:fault" {
+		t.Fatalf("gewählte zuerst in ihrer Reihenfolge: %+v", d.Options[:2])
+	}
+	out := renderPage(t, tmpl, "quickstart", d)
+	for _, want := range []string{`name="q" value="page:storage" checked`, `name="pos_page:storage" value="1"`, `class="on" aria-current="page">Material`,
+		`href="/quickstart?bereich=material&amp;fuer=firma"`, `name="zuruecksetzen"`, "Seite dieses Bereichs"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Seite ohne %q", want)
+		}
+	}
+}

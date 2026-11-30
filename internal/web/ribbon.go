@@ -84,6 +84,9 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		news = append(news, ribbonItem{Key: "assign", Label: l("Zuweisen"), Icon: "ti-inbox", Href: "/assignments", Tip: l("Offene Vorgänge ohne Zuweisung")})
 	}
 	start.Groups = append(start.Groups, ribbonGroup{Label: l("Neu"), Items: news})
+	if g, ok := quickGroup(b); ok { // Schnellstart dieses Bereichs (quickstart.go)
+		start.Groups = append(start.Groups, g)
+	}
 	if len(pa.Start) > 0 {
 		label := b.Title
 		if label == "" {
@@ -149,7 +152,8 @@ func ribbonFor(b *BaseData) []ribbonTab {
 			adjust.Menu = append(adjust.Menu, act("fav", "Als Favorit", "ti-star", "fav", k))
 		}
 		adjust.Menu = append(adjust.Menu, act("areas-order", "Bereiche ordnen", "ti-arrows-sort", "areas-order", ""),
-			act("dashboard-edit", "Startseite anpassen", "ti-layout-dashboard", "dashboard-edit", ""))
+			act("dashboard-edit", "Startseite anpassen", "ti-layout-dashboard", "dashboard-edit", ""),
+			ribbonItem{Key: "quick-adjust", Label: l("Schnellstart anpassen"), Icon: "ti-bolt", Href: "/quickstart?bereich=" + b.Rail.Current})
 		if can(permUIDefaults) {
 			adjust.Menu = append(adjust.Menu, act("areas-firm", "Reihenfolge als Firmenvorgabe", "ti-building", "areas-firm", ""))
 		}
