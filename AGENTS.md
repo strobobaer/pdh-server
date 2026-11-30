@@ -1536,6 +1536,35 @@ und 3 drückt bis auf Weiteres der Anwender.
     Grenze 60/min); Abnahme mit echtem Claude Desktop/Claude Code; 10.10.0.202
     einspielen (mit Sicherung). Später: Stufe 2 schreibende Werkzeuge, OAuth für
     claude.ai-Connectors.
+38. **0.82.92 Anlagen-Auswahl überall** (Meldung des Anwenders 30.11.2026: geänderte
+    Anlage im Ticket wurde nicht übernommen, „prüfe das durchwegs in allen Fenstern“,
+    überall der Infra-Picker): Ursache `type=hidden` + `defaultValue` in `pdhRecSave`
+    (jetzt `data-initial`, Picker meldet `change`). Mit behoben: Wartungsauftrag (Anlage
+    Pflicht, Kostenstelle blieb nicht), Infobildschirm-Folie und Efficio (Wahl ging ohne
+    Knopf verloren), Abgleich-Zuordnungslisten (Speichern löschte Zuordnungen außerhalb der
+    Auswahl), Copilot-Messwerte ohne `import.read`. Picker neu in Rundgang-Stationen,
+    Leitstand „Neu anlegen“ (eigener Baum aus `/global/data`), Infrastruktur
+    (Übergeordnet), Zeiterfassung (Eintrag bearbeiten), Filter „Anlage“ (kompakte Form),
+    Projekte (Karte „Anlage“, `POST /projects/{id}/infrastructure`), Import-Zuordnungen
+    („Anlage ändern“, `POST …/mappings/{mid}/infrastructure`). Rechte der Ziel-Anlage je
+    Abteilung überall; Anlage ganz entfernen nur mit Recht überall oder Gruppe mit
+    Abteilung. Keine Migration. Codex fünf Runden; bekannte Grenzen: `/api/v1`-Wege ohne
+    `treeMoveMu`, Abteilungswechsel im selben Augenblick wie das Löschen einer Zeitbuchung,
+    Abgleich-Profil und Feldzuordnungen außerhalb der Listen-Transaktion, Liste der
+    Zeiterfassung zeigt mit „Zeiten aller sehen“ in einer Abteilung weiter alle Buchungen
+    (Bearbeiten/Löschen fremder Abteilungen wird abgelehnt). **Auf `main`** (Merge
+    `11160ad1`) und dem Testverbund (beide 0.82.92); abgenommen (Anlage im Ticket ändern →
+    gespeichert, Historie mit Pfaden; 9 Seiten × 3 Breiten × Fiori/Fluent × hell/dunkel =
+    108 Ansichten ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt).
+    Offen: 10.10.0.202 (Anwender, mit Sicherung).
+39. **0.82.93 Board per Ziehen** (Wunsch 30.11.2026; Entscheidungen „1 h bei jedem
+    Verschieben“, neues Recht `work.board_move` für Admin und Manager, eigene = zugewiesen/
+    verantwortlich/Gruppe, Abfrage: Text und Zeit Pflicht, Material beim Abschließen):
+    Entwurf `docs/superpowers/specs/2026-11-30-board-ziehen-design.md`. Nächstes Paket.
+40. **MCP hilft bei Import/Export** (Wunsch 30.11.2026): Bestandsaufnahme fertig (Werkzeuge
+    der Verbindungsseite, Vorschläge mit „Übernehmen“ im PDH, Schwärzen der Zugangsdaten).
+    Vorschlag: nur lesen und Vorschläge anlegen, kein direktes Schreiben – Frage an den
+    Anwender offen. Danach Entwurf.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
