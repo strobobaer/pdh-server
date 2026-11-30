@@ -90,3 +90,23 @@ func TestFramePaletteHooks(t *testing.T) {
 		t.Error("Suchzeile im klassischen Rahmen")
 	}
 }
+
+// Strg+K mit Vorgängen (0.82.87): Treffer mit Art und Status, Link zur Detailseite.
+func TestPaletteRecords(t *testing.T) {
+	b := &BaseData{Lang: "de", navCan: func(string) bool { return true }}
+	items := paletteItems(b, areaView{}, "pumpe", nil,
+		paletteRecord{Kind: "fault", ID: "f1", Title: "Pumpe undicht", Status: "detected"},
+		paletteRecord{Kind: "ticket", ID: "t1", Title: "Pumpe tauschen", Status: "resolved"})
+	var got []string
+	for _, it := range items {
+		if it.Kind == "record" {
+			got = append(got, it.Href+"|"+it.Hint)
+		}
+	}
+	if strings.Join(got, ",") != "/faults/f1|Störung · Offen,/tickets/t1|Ticket · Erledigt" {
+		t.Errorf("Vorgänge: %v", got)
+	}
+	if (&Handler{}).paletteRecords(httptest.NewRequest("GET", "/", nil), "x") != nil {
+		t.Error("ein Zeichen oder ohne Datenbank: keine Vorgänge")
+	}
+}

@@ -26,8 +26,12 @@ func TestDashboardRoleDefaults(t *testing.T) {
 	h := &Handler{hasPermHook: func(*http.Request, string) bool { return false }}
 	_ = h.setUpdateSetting(ctx, "users.u1.role", "technician")
 	code := layoutWidgets(defaultWidgets())
-	if got := h.userWidgets(ctx, "u1"); len(got) != len(code) {
-		t.Fatalf("ohne Vorgabe der Rolle gilt die Vorgabe im Code: %d", len(got))
+	if got := h.userWidgets(ctx, "u1"); len(got) != len(roleProposals["technician"]) || got[0].Type != "quickstart" {
+		t.Fatalf("ohne Vorgabe der Rolle und der Firma gilt der Vorschlag für die Rolle: %+v", got)
+	}
+	_ = h.setUpdateSetting(ctx, "users.u3.role", "eigene_rolle")
+	if got := h.userWidgets(ctx, "u3"); len(got) != len(code) {
+		t.Errorf("Rolle ohne Vorschlag: Vorgabe im Code erwartet, %d", len(got))
 	}
 	// Vorgabe der Rolle gilt vor Firma und Code.
 	_ = h.setUpdateSetting(ctx, roleWidgetsKey("technician"), `[{"id":"r1","type":"note","size":2}]`)
@@ -36,7 +40,7 @@ func TestDashboardRoleDefaults(t *testing.T) {
 	}
 	// Eine andere Rolle sieht sie nicht.
 	_ = h.setUpdateSetting(ctx, "users.u2.role", "viewer")
-	if got := h.userWidgets(ctx, "u2"); len(got) != len(code) {
+	if got := h.userWidgets(ctx, "u2"); len(got) != len(roleProposals["viewer"]) {
 		t.Errorf("fremde Rolle: %d", len(got))
 	}
 	// Setzen nur mit system.ui_defaults.
@@ -57,8 +61,8 @@ func TestDashboardRoleDefaults(t *testing.T) {
 	}
 	// Zurücksetzen: wieder Firma bzw. Code.
 	roleDashPost(t, h, url.Values{"role": {"viewer"}, "action": {"reset"}})
-	if got := h.userWidgets(ctx, "u2"); len(got) != len(code) {
-		t.Errorf("nach Zurücksetzen: %d", len(got))
+	if got := h.userWidgets(ctx, "u2"); len(got) != len(roleProposals["viewer"]) {
+		t.Errorf("nach Zurücksetzen gilt wieder der Vorschlag: %d", len(got))
 	}
 	// Ungültige Rolle und Aktion.
 	for _, f := range []url.Values{{"role": {"bad role!"}, "action": {"set"}}, {"role": {"viewer"}, "action": {"weg"}}} {
@@ -112,6 +116,25 @@ func TestRoleDashCardRenders(t *testing.T) {
 			if it.Key == "dash-role" {
 				t.Error("Knopf ohne Recht sichtbar")
 			}
+		}
+	}
+}
+
+// Jeder Vorschlag nennt nur vorhandene Widget-Arten, höchstens einmal je Art.
+func TestRoleProposalsKnown(t *testing.T) {
+	for role, types := range roleProposals {
+		seen := map[string]bool{}
+		for _, ty := range types {
+			if _, ok := widgetDef(ty); !ok {
+				t.Errorf("%s: unbekanntes Widget %q", role, ty)
+			}
+			if seen[ty] {
+				t.Errorf("%s: %q doppelt", role, ty)
+			}
+			seen[ty] = true
+		}
+		if len(roleProposal(role)) != len(types) {
+			t.Errorf("%s: Vorschlag unvollständig", role)
 		}
 	}
 }

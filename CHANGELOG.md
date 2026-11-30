@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.87] – 2026-11-30
+
+### Neu
+
+- **Strg+K findet Störungen und Tickets.** Die Befehlszeile sucht jetzt auch im Titel von Störungen und Tickets – offene zuerst, je Art höchstens fünf, mit Art und Status als Hinweis. Gezeigt wird nur, was du am Vorgang sehen darfst.
+- **Startseiten-Vorschläge je Rolle.** Hat weder die Rolle noch die Firma eine Vorgabe für die Startseite, bekommen die eingebauten Rollen einen passenden Vorschlag (Instandhalter, Manager, Anlagenverantwortliche, Mitarbeiter, Betrachter, Administrator). Eine vorhandene Firmenvorgabe gilt weiter; ändern lässt sich der Vorschlag, indem man für die Rolle eine eigene Vorgabe übernimmt.
+
 ## [0.82.86] – 2026-11-30
 
 ### Neu

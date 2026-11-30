@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -67,6 +68,7 @@ type roleDashRow struct {
 	Set        bool
 	Info       string // wann und von wem zuletzt gesetzt
 	Count      int    // Zahl der Kacheln der Vorgabe
+	Proposal   bool   // ohne Vorgabe der Rolle und der Firma gilt der Vorschlag des PDH
 }
 
 // roleDashRows: alle Rollen mit dem Stand ihrer Vorgabe; ok=false bei einem Lesefehler.
@@ -95,11 +97,14 @@ func (h *Handler) roleDashRows(ctx context.Context) (out []roleDashRow, ok bool)
 		componentLog("gestaltung").Error().Err(err).Msg("rollen lesen")
 		return nil, false
 	}
+	firmNone := h.companyWidgets(ctx) == nil
 	for i := range out {
 		w := h.roleWidgets(ctx, out[i].Key)
 		out[i].Set, out[i].Count = w != nil, len(w)
 		if out[i].Set {
 			out[i].Info = h.getUpdateSetting(ctx, roleWidgetsInfoKey(out[i].Key), "")
+		} else if firmNone {
+			out[i].Proposal = roleProposal(out[i].Key) != nil
 		}
 	}
 	return out, true
@@ -196,4 +201,34 @@ func (h *Handler) DashboardRoleDefaultWeb(w http.ResponseWriter, r *http.Request
 	}
 	componentLog("gestaltung").Info().Str("rolle", role).Str("aktion", action).Str("user", u.ID).Msg("startseite je rolle")
 	back("gespeichert")
+}
+
+// roleProposals: mitgelieferte Startseiten je Rolle (Entwurf 10.6, 0.82.87). Sie gelten
+// nur, wenn weder die Rolle noch die Firma eine Vorgabe hat – eine vorhandene
+// Firmenvorgabe bleibt also wirksam. Ein Administrator ändert sie, indem er für die
+// Rolle eine eigene Vorgabe übernimmt.
+var roleProposals = map[string][]string{
+	"technician":    {"quickstart", "list_mine", "stat_faults", "list_faults", "list_maintenance", "my_shifts", "stat_my_hours"},
+	"manager":       {"quickstart", "stat_tickets", "stat_faults", "stat_maintenance", "vg_table", "team_shifts", "chart_trend"},
+	"asset_manager": {"quickstart", "stat_faults", "plant_watch", "list_faults", "list_maintenance", "chart_trend"},
+	"worker":        {"quickstart", "list_mine", "stat_my_tasks", "my_shifts", "stat_kvp"},
+	"viewer":        {"stat_tickets", "stat_faults", "chart_trend", "vg_timeline"},
+	"admin":         {"quickstart", "stat_tickets", "stat_faults", "stat_maintenance", "stat_stock", "vg_table", "chart_trend"},
+}
+
+// roleProposal: Vorschlag des PDH für die Rolle als Widgets (nil = keiner).
+func roleProposal(role string) []WidgetInstance {
+	types := roleProposals[role]
+	if len(types) == 0 {
+		return nil
+	}
+	out := make([]WidgetInstance, 0, len(types))
+	for i, t := range types {
+		d, ok := widgetDef(t)
+		if !ok {
+			continue
+		}
+		out = append(out, WidgetInstance{ID: "p" + strconv.Itoa(i+1), Type: t, Size: d.Size})
+	}
+	return out
 }

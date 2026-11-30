@@ -51,7 +51,7 @@
       {{range .RoleDash}}
       <form method="post" action="/admin/gestaltung/startseite-rolle" class="uc-role">
         <input type="hidden" name="role" value="{{.Key}}">
-        <div class="uc-role-name"><b>{{.Label}}</b><span class="rule">{{if .Set}}Vorgabe mit {{.Count}} Kacheln{{with .Info}} · {{.}}{{end}}{{else}}keine eigene Vorgabe – es gilt die der Firma{{end}}</span></div>
+        <div class="uc-role-name"><b>{{.Label}}</b><span class="rule">{{if .Set}}Vorgabe mit {{.Count}} Kacheln{{with .Info}} · {{.}}{{end}}{{else if .Proposal}}keine eigene Vorgabe – es gilt der Vorschlag des PDH für diese Rolle{{else}}keine eigene Vorgabe – es gilt die der Firma{{end}}</span></div>
         <button type="submit" class="btn btn-small" name="action" value="set"><i class="ti ti-layout-dashboard"></i> Meine Startseite übernehmen</button>
         {{if .Set}}<button type="submit" class="btn btn-small" name="action" value="reset"><i class="ti ti-restore"></i> Zurücksetzen</button>{{end}}
       </form>
