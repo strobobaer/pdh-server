@@ -1489,6 +1489,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     -tags integration ./internal/web` baute seit 0.82.76 nicht (`itoa` doppelt,
     mit 0.82.81 behoben). Test-Hinweis: `jq` für Windows (seit 27.11.2026 installiert) gibt
     CRLF aus – die Zeugen-Tests nutzen `jq --binary`.
+36. **Ziel des Anwenders (30.11.2026):** „ein funktionierendes System, welches
+    wie beschrieben im neuen Design glänzt, eine Grundeinstellung, die mit
+    Widgets angepasst werden kann, Symbolleisten mit Schnellstart-Funktionen,
+    die für jeden Bereich eigens ausgewählt werden können“. Checkliste aller
+    offenen und teilweise umgesetzten Punkte:
+    `docs/superpowers/notes/2026-11-30-checkliste-offene-punkte.md` (dort
+    pflegen; Neues am Ende unter D). **0.82.83 Schnellstart je Bereich**
+    (`quickstart.go`, Seite `/quickstart`, eigene Auswahl in `users.ui_areas`
+    Feld `quick`, Firmenvorgabe `defaults.quickstart` mit `system.ui_defaults`,
+    keine Migration). Nächstes: Grundeinstellung mit Widgets – Vorgabe je
+    Rolle (Checkliste B).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
