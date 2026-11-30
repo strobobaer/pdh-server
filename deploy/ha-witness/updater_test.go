@@ -115,8 +115,10 @@ func newEnv(t *testing.T, before, after scene) *env {
 		stub("jq", pick+"cat >/dev/null\ncat \"$PDH_TEST_DIR/$s.txt\"")
 	} else if runtime.GOOS == "windows" {
 		// jq für Windows schreibt CRLF; im Container (Linux) gibt es das nicht.
-		// Ohne Umhüllung hinge an jedem gelesenen Wert ein \r.
-		stub("jq", "set -o pipefail\n\""+filepath.ToSlash(jq)+"\" \"$@\" | tr -d '\\r'")
+		// Ohne Umhüllung hinge an jedem gelesenen Wert ein \r; --binary schreibt
+		// LF (nur unter Windows). Der Pfad steht in einfachen Anführungszeichen,
+		// damit Bash darin nichts ersetzt.
+		stub("jq", "exec '"+strings.ReplaceAll(filepath.ToSlash(jq), "'", `'\''`)+"' --binary \"$@\"")
 	}
 	return e
 }

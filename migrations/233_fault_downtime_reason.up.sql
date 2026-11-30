@@ -10,7 +10,10 @@
 -- Nur hinzufügend. Wird ein Grund im Katalog gelöscht, bleibt die Störmeldung
 -- und verliert nur den Verweis (wie bei downtimes.reason_id).
 
+--
+-- Ohne Index: gelesen wird über die Spalte nicht, und ein Index würde beim
+-- Start die ganze Tabelle unter der Sperre des ALTER TABLE lesen. Das seltene
+-- Löschen eines Grundes (downtime.admin) sucht die Verweise dann ohne Index.
+
 ALTER TABLE faults ADD COLUMN IF NOT EXISTS downtime_reason_id uuid
     REFERENCES downtime_reasons(id) ON DELETE SET NULL;
-CREATE INDEX IF NOT EXISTS idx_faults_downtime_reason ON faults (downtime_reason_id)
-    WHERE downtime_reason_id IS NOT NULL;
