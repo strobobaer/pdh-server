@@ -536,6 +536,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/mcp-zugang", h.MCPAccessPage) // KI-Zugang (MCP): Zugangsschlüssel (mcp_tokens.go)
 	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
+	r.Get("/ki-vorschlag/{id}", h.MCPProposalPage)                  // Vorschlag des KI-Zugangs bestätigen (mcp_fieldsets.go)
+	r.Post("/ki-vorschlag/{id}", h.MCPProposalApplyWeb)             // anlegen: fieldsets.manage (auch gateRules)
+	r.Post("/ki-vorschlag/{id}/verwerfen", h.MCPProposalDiscardWeb) // wer ihn gemacht hat oder Feldsätze verwaltet
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
 	r.Post("/account/microsoft/connect-teams", h.MicrosoftTeamsConnectStart)
 	r.Get("/account/microsoft/callback", h.MicrosoftConnectCallback)
@@ -1232,6 +1235,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/target-web", h.SyncTargetWeb)
 	r.Post("/sync/{id}/maps-web", h.SyncMapsWeb)
 	r.Post("/sync/{id}/delete-web", h.SyncDeleteWeb)
+	r.Post("/sync/{id}/template-web", h.SyncTemplateSaveWeb) // „Als Vorlage speichern“ (sync_templates.go)
 	r.Post("/sync/{id}/test-dry-web", h.SyncTestDryWeb)
 	r.Post("/sync/{id}/test-write-web", h.SyncTestWriteWeb)
 	r.Post("/sync/{id}/arm-web", h.SyncArmWeb)
@@ -2287,19 +2291,18 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Ungültige Verbindung."})
 			return
 		}
-		if !h.canConnectionRead(r, m[1]) {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Kein Zugriff auf diese Verbindung."})
+		var err error
+		if conn, err = h.buildCopilotConn(ctx, r, m[1], m[2]); err != nil {
+			status := http.StatusNotFound
+			switch err {
+			case errCopilotConnBad:
+				status = http.StatusBadRequest
+			case errCopilotConnDenied:
+				status = http.StatusForbidden
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error()})
 			return
 		}
-		name, kind, enabled, config, err := h.connectionRow(ctx, m[2], m[1])
-		if err != nil && !isConnSecretErr(err) {
-			writeJSON(w, http.StatusNotFound, map[string]string{"error": "Die Verbindung gibt es nicht mehr."})
-			return
-		}
-		conn = &copilotConn{Direction: m[1], ID: m[2], Kind: kind, Name: name, Enabled: enabled, Config: config,
-			CanWrite:   h.canConnectionWrite(r, m[1]) && !(m[1] == "export" && kind == efficioKind),
-			CanExecute: h.canConnectionExecute(r, m[1]),
-			Allow:      h.assetGuardFor(r, m[1]+".write")}
 	}
 	scope := h.requestScope(r)
 	fid := strings.TrimSpace(r.FormValue("fault"))

@@ -263,7 +263,7 @@ var gateRules = []gateRule{
 	gr(wPost, "export.write", "", false, `^/export/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
 	// ── Abgleich mit Fremdsystemen: löschen nur Bereichsadministrator, einrichten mit sync.edit ──
 	gr(wPost, permSyncAdmin, syncRef, false, `^/sync`+gID+`/delete-web$`),
-	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|test-dry|test-write|interval)-web$`),
+	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|test-dry|test-write|interval|template)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/(?:arm|pause|run)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/outbox/[0-9]+/retry-web$`),
 	gr(wPost, permSyncEdit, "", false, `^/sync/new-web$`),
@@ -357,6 +357,8 @@ var gateRules = []gateRule{
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)
+	// ── KI-Zugang: Feldsatz aus einem Vorschlag anlegen (mcp_fieldsets.go); Verwerfen prüft der Handler ──
+	gr(wPost, "fieldsets.manage", "", false, `^/ki-vorschlag`+gID+`$`),
 	gr(wPost, "edit", "*", true, `^/records/actions/([a-z_]+)`+gID+`$`),
 	gr(wPost, "done", "*", true, `^/records/([a-z_]+)`+gID+`/archive$`),
 }

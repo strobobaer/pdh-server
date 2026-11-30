@@ -188,6 +188,10 @@ type SyncTestView struct {
 	Write       *SyncWriteView
 	AskTriggers bool // vor dem Schreibversuch: Auslöser zeigen und nachfragen
 	Triggers    []string
+	// ArmRequests: Freigabe-Anfragen des KI-Zugangs (sync_templates.go); ArmBlock
+	// nennt, warum Scharfschalten gerade nicht geht ("" = möglich).
+	ArmRequests []syncArmRequest
+	ArmBlock    string
 }
 
 // syncOutFields: Felder mit hinausgehender Zuordnung (für Probewerte).
@@ -254,7 +258,7 @@ func syncHasProbeKey(rows []syncProbeOption, key string) bool {
 func (h *Handler) syncTestView(ctx context.Context, p *extsync.Profile, maps []extsync.FieldMap, allowWrite, canEdit bool) *SyncTestView {
 	tv := &SyncTestView{NeedsWrite: extsync.NeedsWriteTest(maps, p), AllowWrite: allowWrite,
 		Missing: len(extsync.MissingRequired(p, maps)), DryAt: syncTime(p.TestDryAt), WriteAt: syncTime(p.TestWriteAt),
-		OutFields: syncOutFields(p, maps, nil)}
+		OutFields: syncOutFields(p, maps, nil), ArmRequests: h.syncArmRequests(ctx, p), ArmBlock: syncArmBlock(p, maps, allowWrite)}
 	if canEdit && tv.NeedsWrite && p.SourceTable != "" {
 		f, d, _, _, closeFn, err := h.syncOpenForeign(ctx, p.ConnectionID)
 		if err == nil {

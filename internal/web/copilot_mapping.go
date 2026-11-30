@@ -44,6 +44,20 @@ type copilotConn struct {
 	CanExecute                bool // darf die Verbindung ausführen: Gerät live abfragen (wie Explorer)
 	Allow                     assetGuard
 	Proposal                  *mappingProposal // Ergebnis von propose_mappings
+	// ReadAllow: welche Anlagen die Person mit perm (z. B. import.read) sehen darf –
+	// Zeilen anderer Abteilungen fallen aus mappings, export_sources, calc_values und
+	// calc_inputs heraus. nil = keine Einschränkung (Seitenleiste im PDH, wie die Seite).
+	// Der KI-Zugang (MCP) setzt es immer, weil die Daten dort nach außen gehen.
+	ReadAllow func(perm string, ids []string) map[string]bool
+}
+
+// readFilter: Prüfung je Anlage für perm; ohne ReadAllow ist alles erlaubt.
+func (c *copilotConn) readFilter(perm string, ids []string) func(id string) bool {
+	if c == nil || c.ReadAllow == nil {
+		return func(string) bool { return true }
+	}
+	ok := c.ReadAllow(perm, ids)
+	return func(id string) bool { return ok[id] }
 }
 
 func copilotConnTools(direction string, canWrite bool) []faults.CopilotTool {
@@ -105,30 +119,12 @@ var (
 // Geheimfeld stehen: im Benutzerteil einer Adresse, als Adress-Parameter mit
 // verdächtigem Namen und in Anmeldeköpfen.
 func redactSecrets(text string, config map[string]string) string {
-	seen := map[string]bool{}
 	var long, short []string
-	add := func(v string) {
-		if v == "" || seen[v] {
-			return
-		}
-		seen[v] = true
+	for _, v := range secretForms(config) {
 		if len([]rune(v)) >= 4 {
 			long = append(long, v)
 		} else {
 			short = append(short, v)
-		}
-	}
-	for k, v := range config {
-		if !connSecretFields[strings.TrimSuffix(k, "_enc")] || strings.TrimSpace(v) == "" {
-			continue
-		}
-		for _, form := range []string{v, strings.TrimSpace(v)} {
-			add(form)
-			if b, err := json.Marshal(form); err == nil && len(b) >= 2 {
-				add(string(b[1 : len(b)-1])) // wie es in einer JSON-Ausgabe steht
-			}
-			add(url.QueryEscape(form))
-			add(url.PathEscape(form))
 		}
 	}
 	sort.Slice(long, func(i, j int) bool { return len(long[i]) > len(long[j]) })
@@ -145,6 +141,67 @@ func redactSecrets(text string, config map[string]string) string {
 	text = urlUserPassRe.ReplaceAllString(text, "${1}:"+redacted+"@")
 	text = urlSecretParamRe.ReplaceAllString(text, "${1}"+redacted)
 	return authHeaderRe.ReplaceAllString(text, "${1} "+redacted)
+}
+
+// secretForms: jedes Geheimnis der Verbindung in allen Schreibweisen, in denen es in
+// einer Ausgabe stehen kann (roh, ohne Leerraum, wie in JSON, als Adress-Teil).
+func secretForms(config map[string]string) []string {
+	seen := map[string]bool{}
+	var out []string
+	add := func(v string) {
+		if v == "" || seen[v] {
+			return
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	for k, v := range config {
+		if !connSecretFields[strings.TrimSuffix(k, "_enc")] || strings.TrimSpace(v) == "" {
+			continue
+		}
+		for _, form := range []string{v, strings.TrimSpace(v)} {
+			add(form)
+			if b, err := json.Marshal(form); err == nil && len(b) >= 2 {
+				add(string(b[1 : len(b)-1])) // wie es in einer JSON-Ausgabe steht
+			}
+			add(url.QueryEscape(form))
+			add(url.PathEscape(form))
+		}
+	}
+	return out
+}
+
+// redactedSample: Beispielwert ohne Geheimnisse – erst schwärzen, dann kürzen. Andersherum
+// bliebe von einem Geheimnis, das über die Kürzungsgrenze reicht, der Anfang stehen, und
+// den erkennt das spätere Schwärzen nicht mehr.
+func redactedSample(v string, config map[string]string) string {
+	return redactSecretTail(shortSample(redactSecrets(v, config)), config)
+}
+
+// redactSecretTail: für schon gekürzte Werte („…“ am Ende, etwa die Beispielwerte der
+// Quellwerte): endet der Text vor dem „…“ mit dem Anfang eines Geheimnisses (ab zwei
+// Zeichen), wird dieser Anfang geschwärzt. Ungekürzte Texte bleiben, wie sie sind.
+func redactSecretTail(text string, config map[string]string) string {
+	const cut = "…"
+	if !strings.HasSuffix(text, cut) {
+		return text
+	}
+	base := strings.TrimSuffix(text, cut)
+	best := 0
+	for _, f := range secretForms(config) {
+		rs := []rune(f)
+		for k := len(rs) - 1; k >= 2 && k > best; k-- {
+			if strings.HasSuffix(base, string(rs[:k])) {
+				best = k
+				break
+			}
+		}
+	}
+	if best == 0 {
+		return text
+	}
+	rs := []rune(base)
+	return string(rs[:len(rs)-best]) + redacted + cut
 }
 
 // secretLikeKey: Schlüssel einer Abfrage, deren Wert nicht gezeigt wird.
@@ -269,8 +326,8 @@ func proposalRowsFromInput(in map[string]any) ([]proposalRow, error) {
 			reason = string(r[:299]) + "…"
 		}
 		rows = append(rows, proposalRow{
-			Op: strings.ToLower(str("op")), SourceRef: str("source_ref"), ImportMappingID: str("import_mapping_id"), MappingID: str("mapping_id"),
-			InfrastructureID: str("infrastructure_id"), Name: str("name"), Note: str("note"), FieldName: str("field_name"),
+			Op: strings.ToLower(str("op")), SourceRef: str("source_ref"), ImportMappingID: strings.ToLower(str("import_mapping_id")), MappingID: strings.ToLower(str("mapping_id")),
+			InfrastructureID: strings.ToLower(str("infrastructure_id")), Name: str("name"), Note: str("note"), FieldName: str("field_name"),
 			Reason: reason, SourceURL: safeHTTPURL(str("source_url")),
 		})
 	}
@@ -379,9 +436,17 @@ func (c *copilotConn) run(ctx context.Context, d *copilotData, name string, in m
 				Wert     string `json:"letzter_wert,omitempty"`
 				Zeit     string `json:"empfangen,omitempty"`
 			}
+			ids := make([]string, len(ms))
+			for i, m := range ms {
+				ids[i] = m.InfrastructureID
+			}
+			see := c.readFilter("import.read", ids)
 			list := make([]row, 0, len(ms))
 			for _, m := range ms {
-				list = append(list, row{m.ID, m.SourceRef, m.InfrastructureID, m.InfrastructureName, m.Name, m.Note, shortSample(m.LastValue), m.LastReceivedAt})
+				if !see(m.InfrastructureID) {
+					continue
+				}
+				list = append(list, row{m.ID, m.SourceRef, m.InfrastructureID, m.InfrastructureName, m.Name, m.Note, redactedSample(m.LastValue, c.Config), m.LastReceivedAt})
 			}
 			out, err := jsonOut(map[string]any{"zuordnungen": list})
 			return out, true, err
@@ -399,8 +464,16 @@ func (c *copilotConn) run(ctx context.Context, d *copilotData, name string, in m
 			Notiz   string `json:"note,omitempty"`
 			Zuletzt string `json:"zuletzt_exportiert,omitempty"`
 		}
+		ids := make([]string, len(ms))
+		for i, m := range ms {
+			ids[i] = m.InfrastructureID
+		}
+		see := c.readFilter("export.read", ids)
 		list := make([]row, 0, len(ms))
 		for _, m := range ms {
+			if !see(m.InfrastructureID) {
+				continue
+			}
 			list = append(list, row{m.ID, m.ImportMappingID, m.InfrastructureName, m.SourceName, m.FieldName, m.Note, m.LastExportedAt})
 		}
 		out, err := jsonOut(map[string]any{"felder": list})
@@ -435,7 +508,7 @@ func (c *copilotConn) run(ctx context.Context, d *copilotData, name string, in m
 				more++
 				continue
 			}
-			list = append(list, row{s.Ref, s.Label, s.Sample})
+			list = append(list, row{s.Ref, s.Label, redactSecretTail(s.Sample, c.Config)})
 		}
 		out, err := jsonOut(map[string]any{"quellwerte": list, "weitere": more, "hinweise": set.Hints,
 			"erklaerung": "Nur Quellwerte, die noch nicht zugeordnet sind. Schon Zugeordnetes zeigt mappings."})
@@ -469,15 +542,22 @@ func (c *copilotConn) run(ctx context.Context, d *copilotData, name string, in m
 		max := limit(200, maxBulkMappings)
 		list := []row{}
 		more := 0
+		srcIDs := make([]string, len(sources))
+		for i, s := range sources {
+			srcIDs[i] = s.InfrastructureID
+		}
+		// Importwerte aus allen Verbindungen: nur aus Abteilungen, in denen die Person
+		// Importwerte sehen darf.
+		see := c.readFilter("import.read", srcIDs)
 		for _, s := range sources {
-			if !matchWords(s.InfrastructureName+" "+s.Name+" "+s.Note, ws) {
+			if !see(s.InfrastructureID) || !matchWords(s.InfrastructureName+" "+s.Name+" "+s.Note, ws) {
 				continue
 			}
 			if len(list) >= max {
 				more++
 				continue
 			}
-			list = append(list, row{s.ID, s.InfrastructureName, s.Name, s.Note, shortSample(s.LastValue), s.ConnectionName, exported[s.ID]})
+			list = append(list, row{s.ID, s.InfrastructureName, s.Name, s.Note, redactedSample(s.LastValue, c.Config), s.ConnectionName, exported[s.ID]})
 		}
 		out, err := jsonOut(map[string]any{"importwerte": list, "weitere": more})
 		return out, true, err

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -47,7 +48,10 @@ type copilotData struct {
 	scope  *deptScope
 	can    func(string) bool
 	conn   *copilotConn // Frage von einer Verbindungsseite: zusätzliche Werkzeuge (copilot_mapping.go)
-	web    bool         // Person hat „Im Internet nach einer Vorlage suchen“ angehakt (nur mit conn)
+	// assetRead: Prüfung je Anlage (Fachrecht in der Abteilung der Anlage) für Messwerte
+	// (import_values, asset_overview). Der KI-Zugang (MCP) setzt es; nil = wie bisher.
+	assetRead func(perm string, ids []string) map[string]bool
+	web       bool // Person hat „Im Internet nach einer Vorlage suchen“ angehakt (nur mit conn)
 	// Ansichtsrecht für Projekte (limitProjects): Ohne Aufruf sieht der Copilot
 	// keine Projekte (sicherer Ausgangszustand).
 	projAll bool            // Recht überall: nichts zu filtern
@@ -762,7 +766,10 @@ func (d *copilotData) statistics(ctx context.Context, typ, groupBy string, since
 	return jsonOut(map[string]any{"art": k.Label, "zeitraum_tage": sinceDays, "gruppiert_nach": groupBy, "werte": list})
 }
 
-type importValueRow struct{ Bezeichnung, Anlage, Wert, Zeitpunkt, Verbindung string }
+type importValueRow struct {
+	Bezeichnung, Anlage, Wert, Zeitpunkt, Verbindung string
+	infraID                                          string // nur zum Filtern, nicht in der Ausgabe
+}
 
 func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []string) ([]importValueRow, error) {
 	where := "TRUE"
@@ -781,9 +788,14 @@ func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []
 		where += " AND " + scopeCond(scopeTable{table: "import_mappings", people: "FALSE"}, "m", len(args)+1, len(args)+2)
 		args = append(args, d.scope.UserID, d.scope.Departments)
 	}
-	rows, err := d.h.db.Query(ctx, `SELECT m.name, coalesce(i.name,''), coalesce(m.last_value,''), coalesce(to_char(m.last_received_at,'DD.MM.YYYY HH24:MI'),'noch kein Wert'), c.name
+	limit := 60
+	if d.assetRead != nil {
+		limit = 1000 // erst je Anlage filtern, dann auf 60 kürzen
+	}
+	rows, err := d.h.db.Query(ctx, `SELECT m.name, coalesce(i.name,''), coalesce(m.last_value,''), coalesce(to_char(m.last_received_at,'DD.MM.YYYY HH24:MI'),'noch kein Wert'), c.name,
+		coalesce(m.infrastructure_id::text,'')
 		FROM import_mappings m JOIN import_export_connections c ON c.id = m.connection_id LEFT JOIN infrastructure i ON i.id = m.infrastructure_id
-		WHERE `+where+` ORDER BY i.name, m.name LIMIT 60`, args...)
+		WHERE `+where+` ORDER BY i.name, m.name LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
 		return nil, err
 	}
@@ -791,11 +803,30 @@ func (d *copilotData) importValuesFor(ctx context.Context, q string, assetIDs []
 	var list []importValueRow
 	for rows.Next() {
 		var x importValueRow
-		if rows.Scan(&x.Bezeichnung, &x.Anlage, &x.Wert, &x.Zeitpunkt, &x.Verbindung) == nil {
+		if rows.Scan(&x.Bezeichnung, &x.Anlage, &x.Wert, &x.Zeitpunkt, &x.Verbindung, &x.infraID) == nil {
 			list = append(list, x)
 		}
 	}
-	return list, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if d.assetRead != nil {
+		// KI-Zugang: nur Werte an Anlagen, für die die Person import.read in deren
+		// Abteilung hat (Fachrecht je Abteilung, nicht nur irgendwo).
+		ids := make([]string, len(list))
+		for i, x := range list {
+			ids[i] = x.infraID
+		}
+		ok := d.assetRead("import.read", ids)
+		kept := list[:0]
+		for _, x := range list {
+			if ok[x.infraID] && len(kept) < 60 {
+				kept = append(kept, x)
+			}
+		}
+		list = kept
+	}
+	return list, nil
 }
 
 func (d *copilotData) importValues(ctx context.Context, q string) (string, error) {

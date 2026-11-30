@@ -10,6 +10,52 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.94] – 2026-11-30
+
+### Neu
+
+- Zugangsschlüssel für den KI-Zugang (MCP) haben jetzt eine Art: „nur lesen“ (Standard) oder „lesen und schreiben“; vorhandene Schlüssel bleiben „nur lesen“, die Liste zeigt die Art.
+- Der KI-Zugang hilft bei Import und Export: Er liest Verbindungen, Zuordnungen und Quellwerte, holt Vorschläge und legt mit einem Schreib-Schlüssel Zuordnungen direkt an – ändern oder löschen kann er nichts.
+- Der KI-Zugang kann Fremddatenbanken lesen (Tabellen, Aufbau, Beispielzeilen, Werte einer Spalte); freie Leseabfragen gehen nur über eine Anmeldung, die nur lesen darf.
+- Abgleich-Profile lassen sich mit „Als Vorlage speichern“ sichern und beim Anlegen eines neuen Profils unter „Vorlage“ wiederverwenden; Vorlagen einer gelöschten Abteilung löscht das PDH mit.
+- Der KI-Zugang kann Abgleich-Entwürfe anlegen, Zuordnungen vorschlagen, Trockenlauf und Schreibversuch starten und um Freigabe bitten – scharf schaltet immer eine Person im PDH.
+- Bittet der KI-Zugang um Freigabe, steht am Profil im Schritt Test „Freigabe angefragt“, und alle mit „Abgleich: scharf schalten“ in der Abteilung bekommen eine Nachricht mit Link.
+- Der KI-Zugang kann Feldsätze für Anlagen vorschlagen, benannt nach dem Fremdsystem; angelegt werden sie erst, wenn jemand mit „Feldsätze verwalten“ den Vorschlag auf der Seite „KI-Vorschlag“ bestätigt.
+- Der KI-Zugang kann Feldwerte an Anlagen setzen – mit dem Recht „Infrastruktur bearbeiten“ an der Anlage; jede Änderung steht im Verlauf der Anlage.
+- Feldsätze eines Fremdsystems zeigen an der Anlage die Zeile „Felder aus …“ mit dem Namen des Systems.
+- Wer „alle Zugangsschlüssel sehen und zurückziehen“ darf, sieht auf der Seite KI-Zugang (MCP) das Protokoll der schreibenden Aufrufe und der Abfragen an Fremddatenbanken (die letzten 200 Einträge).
+
+### Geändert
+
+- Neue Rechte in der Gruppe „KI-Zugang“: „Zuordnungen und Abgleich-Entwürfe anlegen und testen“ und „Fremddatenbanken lesen – Daten gehen an den KI-Anbieter“; sie liegen bei den Rollen, die Rollen überall verwalten dürfen.
+- Frei geschriebene Abfragen (Verbindungsseite, KI-Zugang): Bei MySQL ist kein Backslash und kein „/*! … */“ mehr erlaubt; Spaltennamen wie Begin, Commit, Save, Enable oder sp_… müssen in Klammern oder Anführungszeichen stehen (z. B. [Enable]) – sonst lehnt das PDH die Abfrage beim Speichern und beim Ausführen ab.
+
+### Behoben
+
+- Leitstand und Infobildschirm-Folien mit Kennzahlen hängen nicht mehr, wenn es sehr viele Anlagen gibt (ab rund 300 suchte die Farbvergabe endlos).
+- Eine Abgleich-Vorlage anwenden speichert alles oder nichts – scheitert ein Schritt, bleibt das Profil wie vorher.
+- Ein Profil, das eine Person inzwischen scharf geschaltet hat, ändert der KI-Zugang nicht mehr.
+- Beginnt beim Anlegen von Zuordnungen über den KI-Zugang eine Wartung, hört das PDH sofort auf und meldet, welche Zeilen schon angelegt sind.
+
+### Sicherheit
+
+- Schreibende KI-Werkzeuge gehen nur mit einem Schreib-Schlüssel und dem eigenen Recht, mit eigenem Takt (10 je Minute, 20 an Fremddatenbanken), mit Protokoll und nie am Spiegel oder während einer Wartung.
+- Zuordnungen über den KI-Zugang prüfen Recht und Abteilung je Anlage, Kennwörter der Verbindungen werden in allen Antworten geschwärzt (auch mit Sonderzeichen und an der Kürzungsgrenze langer Antworten), und direktes Lesen am Gerät ist begrenzt.
+- Frei geschriebene Abfragen werden jetzt so geprüft, wie die Datenbank sie liest: Bei SQL Server ließen sich vorher hinter Hochkommas in Namen oder „--“ in Texten weitere Befehle verstecken, ebenso in verschachtelten Kommentaren und in der MariaDB-Form „/*M! … */“ – das gilt auch für Abfragen der Verbindungsseiten.
+- Schreibversuche an Tabellen mit Auslösern (Trigger) startet der KI-Zugang nie selbst, und scharf geschaltet wird nur auf der Bestätigungsseite im PDH.
+- Die älteren KI-Werkzeuge für Messwerte und Anlagenübersicht (import_values, asset_overview) zeigen Werte nur noch aus Abteilungen, in denen die Person „Import ansehen“ oder „Export ansehen“ hat.
+- Ergebnisse von Abfragen an Fremddatenbanken werden nicht im Protokoll des KI-Zugangs gespeichert.
+- Frei geschriebene Abfragen des KI-Zugangs gehen bei MySQL nur mit einer Anmeldung, die nur SELECT und SHOW VIEW hat; bei SQL Server und MySQL dürfen sie keine anderen Datenbanken desselben Servers nennen. Ob die Anmeldung nur lesen darf, prüft der KI-Zugang bei jeder freien Abfrage neu.
+- Sichten liest der KI-Zugang nur, wenn die Anmeldung ihre Definition sehen darf (SQL Server „VIEW DEFINITION“, MySQL „SHOW VIEW“) und die Sicht keine Kennwort-, Token- oder PIN-Spalte ausgibt; gesperrt sind auch Sichten, die mit „*“ Spalten umbenennen oder „*“ über eine Tabelle mit solcher Spalte lesen.
+- Kennwort-, Token- und PIN-Spalten erkennt der KI-Zugang unabhängig von der Schreibweise (z. B. „UserPin“, „USERPIN“, mit Akzenten oder in voller Zeichenbreite); Objekte aus einer anderen Datenbank oder einem anderen Schema mit gleichem Namen gelten als nicht lesbar; Abfragen und Sichten dürfen nur Tabellen und Sichten lesen, die die Anmeldung sieht – Funktionen als Quelle und Sichten über unsichtbare Objekte sind gesperrt, Binärwerte erscheinen nur als „(Binärwert, N Byte)“.
+- Eine Kennung in Großbuchstaben umgeht die Prüfung auf „Import ansehen“ beim Anlegen von Export-Zuordnungen nicht mehr, und Messwerte werden vor dem Kürzen geschwärzt.
+- Ändert jemand ein Abgleich-Profil, während der KI-Zugang einen Entwurf oder Zuordnungsvorschläge speichert (Abteilung, Zuordnungen), speichert der KI-Zugang nichts und meldet „inzwischen geändert“; Fehler in einer fremden Vorlage verraten ihren Namen nicht, und zu große Vorlagen werden schon beim Speichern abgelehnt.
+- Das Protokoll des KI-Zugangs speichert nur die bekannten Angaben eines Werkzeugs, Werte nur als Art und Länge; Filterbedingungen und Fehlermeldungen von Fremddatenbanken stehen weder dort noch im Server-Protokoll.
+- Eine request_id des KI-Zugangs gilt je Werkzeug nur einmal: Ein fehlgeschlagener oder unklar beendeter Auftrag läuft damit nie ein zweites Mal, damit nichts doppelt geschrieben wird.
+- Die Abgleich-Werkzeuge des KI-Zugangs, die die Fremddatenbank öffnen (Entwurf, Vorschläge, Trockenlauf, Schreibversuch, Freigabe-Anfrage), brauchen zusätzlich „Fremddatenbanken lesen“; ohne das Recht zeigt der KI-Zugang bei Profilen und Vorlagen keine Werte aus der Fremddatenbank und keinen Lese-Filter, Fehler früherer Läufe nur als Anzahl.
+- Eine Abgleich-Vorlage aus einem Profil braucht „Abgleich einrichten“ am Profil und liegt in dessen Abteilung – für andere oder alle Abteilungen nur mit dem Recht überall; das gilt auch für „Als Vorlage speichern“. Anwenden lässt sich die Vorlage einer Abteilung nur in Profilen genau dieser Abteilung, im PDH und über den KI-Zugang.
+- Werte und Zählungen der Import/Export-Werkzeuge des KI-Zugangs kommen nur aus Abteilungen, in denen die Person das passende Ansehen-Recht hat; ein Export-Feld aus einem Importwert legt der KI-Zugang nur an, wenn die Person diesen Importwert sehen darf („Import ansehen“ an seiner Anlage).
+
 ## [0.82.93] – 2026-11-30
 
 ### Neu

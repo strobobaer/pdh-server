@@ -24,6 +24,7 @@ import (
 type ExportMappingView struct {
 	ID                 string `json:"id"`
 	ImportMappingID    string `json:"import_mapping_id"`
+	InfrastructureID   string `json:"infrastructure_id"`
 	InfrastructureName string `json:"infrastructure_name"`
 	SourceName         string `json:"source_name"`
 	SourceValue        string `json:"source_value"`
@@ -85,7 +86,7 @@ func (h *Handler) exportMappings(ctx context.Context, connectionID string) ([]Ex
 			UNION ALL
 			SELECT i.id, tree.path || ' › ' || i.name FROM infrastructure i JOIN tree ON i.parent_id = tree.id
 		)
-		SELECT e.id::text, e.import_mapping_id::text, COALESCE(t.path, ''), im.name,
+		SELECT e.id::text, e.import_mapping_id::text, COALESCE(im.infrastructure_id::text, ''), COALESCE(t.path, ''), im.name,
 		       COALESCE(im.last_value, ''), COALESCE(to_char(im.last_received_at, 'DD.MM.YYYY HH24:MI:SS'), ''),
 		       e.field_name, e.note, COALESCE(to_char(e.last_exported_at, 'DD.MM.YYYY HH24:MI:SS'), ''),
 		       to_char(e.created_at, 'DD.MM.YYYY HH24:MI')
@@ -101,7 +102,7 @@ func (h *Handler) exportMappings(ctx context.Context, connectionID string) ([]Ex
 	list := make([]ExportMappingView, 0)
 	for rows.Next() {
 		var v ExportMappingView
-		if err := rows.Scan(&v.ID, &v.ImportMappingID, &v.InfrastructureName, &v.SourceName,
+		if err := rows.Scan(&v.ID, &v.ImportMappingID, &v.InfrastructureID, &v.InfrastructureName, &v.SourceName,
 			&v.SourceValue, &v.SourceReceivedAt, &v.FieldName, &v.Note, &v.LastExportedAt, &v.CreatedAt); err != nil {
 			return nil, err
 		}

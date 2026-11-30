@@ -113,4 +113,9 @@ ausgewählt werden können.**
 - [~] **KI-Zugang (MCP)** (0.82.91, Auftrag 30.11.2026 „baue einen mcp Agent für das pdh“): Endpunkt
   `/mcp` mit den lesenden Copilot-Werkzeugen und persönlichen Zugangsschlüsseln, auf `main` und dem
   Testverbund abgenommen. Offen: Entwurf bestätigen, Abnahme mit echtem Claude Desktop/Code, 202,
-  Stufe 2 (schreibende Werkzeuge), OAuth für claude.ai-Connectors.
+  OAuth für claude.ai-Connectors. Stufe 2 mit 0.82.94 gebaut (siehe nächster Punkt).
+- [~] **KI-Zugang hilft bei Import/Export und Abgleich** (0.82.94): Zuordnungen anlegen, Fremddatenbank
+  lesen, Abgleich-Vorlagen/Entwürfe/Tests/Freigabe-Anfrage, Feldsätze nach Fremdsystem, Protokoll.
+  Offen: Abnahme mit echtem Claude Desktop/Code an echtem Fremdsystem, 202 (Anwender).
+- [ ] **Vorlagen und Buchung** (Anwender 30.11.2026, acht Teilpakete ab 0.82.95): Entwurf
+  `docs/superpowers/specs/2026-11-30-vorlagen-buchung-design.md` und klickbare Vorschau – Bestätigung offen.

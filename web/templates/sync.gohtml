@@ -66,9 +66,9 @@
       <div class="form-group"><label class="form-label" for="sy-new-template">Vorlage</label>
         <select id="sy-new-template" name="template" class="form-input">
           <option value="">Ohne Vorlage</option>
-          <option value="sturmeldung">Störmeldung mit Anlage, Anlagenteil, Grund, Art und Kommentaren</option>
+          {{range .Templates}}<option value="{{.Value}}">{{.Label}}</option>{{end}}
         </select>
-        <div class="sy-note">Die Vorlage setzt das Ziel auf <b>Störmeldung</b> und stellt die vier üblichen Nachschlagetabellen bereit; Tabellen und Spalten wählst du danach im Schritt <b>Quelle</b>.</div></div>
+        <div class="sy-note">„Störmeldung mit …“ setzt das Ziel auf <b>Störmeldung</b> und stellt die vier üblichen Nachschlagetabellen bereit; Tabellen und Spalten wählst du danach im Schritt <b>Quelle</b>. Eine gespeicherte Vorlage bringt Quelle, Regel und Zuordnungen mit – das PDH prüft sie gegen die gewählte Verbindung.</div></div>
       <div class="form-group"><label class="form-label" for="sy-new-dept">Abteilung</label>
         <select id="sy-new-dept" name="department_id" class="form-input">
           {{if .AllowGlobal}}<option value="">– alle Abteilungen –</option>{{end}}

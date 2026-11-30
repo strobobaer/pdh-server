@@ -152,6 +152,29 @@ func sameStrings(a, b []string) bool {
 // Verknüpfungen geleert: Die Änderungsmarke (Rohwert) bliebe sonst gleich und
 // die mit der alten Zone gelesenen Zeitwerte würden nie berichtigt.
 func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) error {
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("abgleich: profil speichern: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	newID := p.ID == ""
+	if err := saveProfileTx(ctx, tx, p, userID); err != nil {
+		if newID {
+			p.ID = ""
+		}
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		if newID {
+			p.ID = ""
+		}
+		return fmt.Errorf("abgleich: profil speichern: %w", err)
+	}
+	return nil
+}
+
+// saveProfileTx: SaveProfile innerhalb einer Transaktion (WriteProfile).
+func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) error {
 	if p.IntervalMinutes <= 0 {
 		p.IntervalMinutes = DefaultIntervalMinutes
 	}
@@ -179,7 +202,7 @@ func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) erro
 	}
 
 	if p.ID == "" {
-		err := s.db.QueryRow(ctx, `INSERT INTO sync_profiles
+		err := tx.QueryRow(ctx, `INSERT INTO sync_profiles
 			(name, connection_id, department_id, target_type, source_schema, source_table, key_columns,
 			 change_column, change_kind, filter_sql, window_days, defaults, comment_table,
 			 interval_minutes, max_new, created_by, created_column, time_zone,
@@ -204,11 +227,6 @@ func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) erro
 		IS DISTINCT FROM
 		($2::uuid, $3::uuid, $4::text, $5::text, $6::text, $7::text[], $8::text, $9::text, $10::text, $11::int,
 			$12::jsonb, $13::jsonb, $17::text, $18::text, $19::text, $20::text, $21::text, $22::jsonb)`
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return fmt.Errorf("abgleich: profil speichern: %w", err)
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
 	var oldZone, oldConn, oldSchema, oldTable string
 	var oldKeys []string
 	// FOR UPDATE wartet auf Transaktionen, die gerade eine Verknüpfung des Profils
@@ -257,9 +275,6 @@ func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) erro
 		if _, err := tx.Exec(ctx, `UPDATE sync_links SET seen_mark = '', updated_at = now() WHERE profile_id = $1`, p.ID); err != nil {
 			return fmt.Errorf("abgleich: profil speichern: %w", err)
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}
 	return nil
 }
@@ -496,6 +511,17 @@ func (s *Store) ReplaceMaps(ctx context.Context, profileID string, maps []FieldM
 		return fmt.Errorf("abgleich: zuordnung speichern: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
+	if err := replaceMapsTx(ctx, tx, profileID, maps); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("abgleich: zuordnung speichern: %w", err)
+	}
+	return nil
+}
+
+// replaceMapsTx: ReplaceMaps innerhalb einer Transaktion.
+func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []FieldMap) error {
 	tag, err := tx.Exec(ctx, `UPDATE sync_profiles SET state = 'entwurf', state_note = '',
 			test_dry_at = NULL, test_write_at = NULL, updated_at = now() WHERE id = $1`, profileID)
 	if err != nil {
@@ -518,9 +544,6 @@ func (s *Store) ReplaceMaps(ctx context.Context, profileID string, maps []FieldM
 			profileID, m.ForeignColumn, m.PDHField, dir, encodeMap(m.Translate), m.FixedValue, m.Position); err != nil {
 			return fmt.Errorf("abgleich: zuordnung speichern (%s): %w", m.PDHField, err)
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("abgleich: zuordnung speichern: %w", err)
 	}
 	return nil
 }

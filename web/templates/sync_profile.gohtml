@@ -4,7 +4,12 @@
 <style>
 .sy-head{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-bottom:14px}
 .sy-head h1{font-size:19px;font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.sy-actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.sy-actions{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:flex-start}
+.sy-tpl{position:relative}
+.sy-tpl > summary{list-style:none;cursor:pointer}
+.sy-tpl > summary::-webkit-details-marker{display:none}
+.sy-tpl-form{position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:min(340px,calc(100vw - 32px));background:var(--bg);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-card);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2)}
+.sy-tpl-form .form-group{margin-bottom:0}
 .sy-state{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px;white-space:nowrap}
 .sy-state::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
 .sy-wrap{overflow-x:auto}
@@ -52,11 +57,27 @@
     </h1>
     <div class="rec-sub" style="font-size:12px">{{if .ConnName}}{{.ConnName}}{{else}}<span style="color:var(--red)">Verbindung fehlt</span>{{end}}{{if $p.SourceTable}} · {{$p.SourceSchema}}.{{$p.SourceTable}}{{end}} → {{.TargetLabel}}{{if $p.StateNote}} · {{$p.StateNote}}{{end}}</div>
   </div>
-  {{if .CanDelete}}
+  {{if or .CanDelete (and .CanEdit $p.SourceTable)}}
   <div class="sy-actions">
+    {{if and .CanEdit $p.SourceTable}}
+    <details class="sy-tpl">
+      <summary class="btn btn-small" title="Quelle, Regel und Zuordnungen als Vorlage für weitere Profile speichern"><i class="ti ti-template"></i> Als Vorlage speichern</summary>
+      <form method="POST" action="/sync/{{$p.ID}}/template-web" class="sy-tpl-form">
+        <input type="hidden" name="tab" value="{{.Tab}}">
+        <div class="form-group"><label class="form-label" for="sy-tpl-name">Name der Vorlage</label>
+          <input id="sy-tpl-name" name="template_name" class="form-input" minlength="2" maxlength="120" value="{{$p.Name}}" required></div>
+        <div class="form-group"><label class="form-label" for="sy-tpl-desc">Beschreibung</label>
+          <textarea id="sy-tpl-desc" name="template_description" class="form-input" rows="2" maxlength="2000" placeholder="wofür die Vorlage gedacht ist"></textarea></div>
+        <div class="sy-note">Ohne Verbindung und Kennungen – Anlagen stehen mit ihrem Pfad darin. Eine Vorlage gleichen Namens in derselben Abteilung wird ersetzt.</div>
+        <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </form>
+    </details>
+    {{end}}
+    {{if .CanDelete}}
     <form method="POST" action="/sync/{{$p.ID}}/delete-web" onsubmit="return confirm('Profil „{{$p.Name}}“ löschen? Zuordnungen, Verknüpfungen, Warteliste und Läufe werden entfernt. Tickets und Störmeldungen im PDH und alle Daten im Fremdsystem bleiben.')">
       <button class="btn btn-small" type="submit" style="color:var(--red)" title="Profil löschen" aria-label="Profil löschen"><i class="ti ti-trash"></i> Löschen</button>
     </form>
+    {{end}}
   </div>
   {{end}}
 </div>

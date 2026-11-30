@@ -292,6 +292,8 @@ type SyncPageData struct {
 	Departments []syncOption
 	AllowGlobal bool
 	CanEdit     bool
+	// Templates: wählbare Vorlagen beim Anlegen (eingebaute und gespeicherte).
+	Templates   []syncOption
 	Notice, Err string
 }
 
@@ -332,6 +334,7 @@ func (h *Handler) SyncPage(w http.ResponseWriter, r *http.Request) {
 	d.Connections = h.syncConnOptions(ctx)
 	if d.CanEdit {
 		d.Departments, d.AllowGlobal = h.syncDeptOptions(r, permSyncEdit)
+		d.Templates = h.syncTemplateOptions(ctx, r)
 	}
 	store := h.syncStore()
 	profiles, err := store.ListProfiles(ctx)

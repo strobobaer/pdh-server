@@ -56,6 +56,7 @@
     {{range .Sets}}
     <div class="rf-set">
       <h4><i class="ti ti-forms"></i> {{.Name}}</h4>
+      {{if .SourceLabel}}<div class="rf-desc" title="Feldsatz eines Fremdsystems"><i class="ti ti-plug-connected"></i> Felder aus {{.SourceLabel}}</div>{{end}}
       {{if .Description}}<div class="rf-desc">{{.Description}}</div>{{end}}
       {{range .Fields}}
       <div class="form-group" style="margin-bottom:10px">
@@ -89,6 +90,7 @@
   {{range .Sets}}
   <div class="rf-set">
     <h4><i class="ti ti-forms"></i> {{.Name}}{{if .Auto}} <i class="ti ti-bolt" style="color:var(--muted);font-size:12px" title="automatisch zugeordnet"></i>{{end}}</h4>
+    {{if .SourceLabel}}<div class="rf-desc" title="Feldsatz eines Fremdsystems"><i class="ti ti-plug-connected"></i> Felder aus {{.SourceLabel}}</div>{{end}}
     {{if .Description}}<div class="rf-desc">{{.Description}}</div>{{end}}
     {{range .Fields}}
     <div class="rf-row"><div class="l">{{.Name}}</div><div class="v">{{if .Display}}{{if eq .Type "url"}}<a href="{{.Value}}" target="_blank" rel="noopener">{{.Value}}</a>{{else}}{{.Display}}{{end}}{{else}}<span style="color:var(--muted)">—</span>{{end}}</div></div>

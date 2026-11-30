@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"testing"
+	"time"
 )
 
 var hexColor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
@@ -87,6 +88,28 @@ func TestPlantColorsCollisionAndOverflow(t *testing.T) {
 		if c != c2[id] {
 			t.Errorf("%s: nicht deterministisch", id)
 		}
+	}
+	// sehr viele Anlagen (Labor: über 1000) enden, gültig und überwiegend verschieden
+	var many []string
+	for i := 0; i < 3000; i++ {
+		many = append(many, fmt.Sprintf("0190a000-0000-7000-8000-%012d", i))
+	}
+	done := make(chan map[string]string, 1)
+	go func() { done <- plantColors(many) }()
+	select {
+	case cm := <-done:
+		distinct := map[string]bool{}
+		for _, id := range many {
+			if !hexColor.MatchString(cm[id]) {
+				t.Fatalf("%s: Farbe %q", id, cm[id])
+			}
+			distinct[cm[id]] = true
+		}
+		if len(distinct) < 1000 {
+			t.Errorf("nur %d verschiedene Farben für 3000 Anlagen", len(distinct))
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("plantColors endet bei 3000 Anlagen nicht")
 	}
 	// doppelte IDs in der Liste zählen einmal
 	if d := plantColors([]string{"a", "a", "b"}); len(d) != 2 || d["a"] == d["b"] {
