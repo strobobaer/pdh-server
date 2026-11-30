@@ -1,0 +1,61 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Seitenaufbau (ui_layout.go, 0.82.95): Seitenvorlagen links, Detail daneben. Vorlage Liste. */}}
+<style>
+.ul{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1240px}
+.ul h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.ul-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.ul-wrap{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:var(--sp-4);align-items:start}
+.ul-wrap.only{grid-template-columns:minmax(0,1fr)}
+.ul-list{display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);overflow:hidden}
+.ul-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:var(--sp-3);align-items:center;padding:var(--sp-2) var(--sp-3);min-height:48px;border-bottom:1px solid var(--border);color:var(--text);text-decoration:none}
+.ul-row:last-child{border-bottom:0}
+.ul-row:hover{background:var(--bg)}
+.ul-row.on{background:var(--bg);box-shadow:inset var(--sp-1) 0 0 var(--accent)}
+.ul-row b{display:block;font-weight:600}
+.ul-row small{display:block;color:var(--muted);font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ul-only .ul-row small{white-space:normal}
+.ul-cnt{font-size:var(--fs-sm);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ul-det{display:flex;flex-direction:column;gap:var(--sp-3);min-width:0}
+.ul-det h2{font-size:var(--fs-lg);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.ul-btns{display:flex;flex-wrap:wrap;gap:var(--sp-1)}
+.ul-btns span{border:1px solid var(--border);border-radius:var(--r-s);padding:0 var(--sp-2);font-size:var(--fs-sm);line-height:24px;background:var(--bg)}
+.ul-tw{overflow-x:auto;background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m)}
+.ul-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
+.ul-tbl th{text-align:left;color:var(--muted);font-weight:600;padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border);white-space:nowrap}
+.ul-tbl td{padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--border);vertical-align:top}
+.ul-tbl tr:last-child td{border-bottom:0}
+.ul-tbl code{font-size:var(--fs-xs);overflow-wrap:anywhere}
+@media(max-width:900px){.ul-wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.ul-tbl .ul-kind{display:none}.ul-tbl .ul-href code{word-break:break-all}}
+</style>
+<div class="ul">
+  <h1><i class="ti ti-layout"></i> {{t "Seitenaufbau"}}</h1>
+  <p class="ul-note">{{t "Jede Seite des PDH nutzt genau eine Seitenvorlage. Die Vorlage legt fest, wie das mittlere Feld aufgebaut ist und welche Tasten das Menüband trägt. Diese Seite zeigt, welche Seiten welche Vorlage nutzen und in welchem Bereich sie stehen."}} {{.Total}} {{t "Seiten"}}.</p>
+  <div class="ul-wrap{{if .ListOnly}} only ul-only{{end}}">
+    <nav class="ul-list" aria-label="{{t "Seitenvorlagen"}}">
+      {{range .Templates}}<a class="ul-row{{if .Selected}} on{{end}}" href="/admin/gestaltung/seitenaufbau?v={{.Key}}#vorlage"{{if .Selected}} aria-current="true"{{end}}>
+        <i class="ti {{.Icon}}" aria-hidden="true"></i>
+        <span><b>{{.Label}}</b><small>{{.Purpose}}</small></span>
+        <span class="ul-cnt">{{len .Uses}} {{t "Seiten"}}</span></a>{{end}}
+    </nav>
+    {{with .Sel}}{{if not $.ListOnly}}
+    <section class="ul-det" id="vorlage" aria-label="{{.Label}}">
+      <section class="card">
+        <h2><i class="ti {{.Icon}}" aria-hidden="true"></i> {{.Label}}</h2>
+        <p class="ul-note">{{.Purpose}}</p>
+        <div class="card-title" style="margin-top:var(--sp-3)"><span>{{t "Tasten im Menüband (je nach Recht)"}}</span></div>
+        <div class="ul-btns">{{range .Buttons}}<span>{{.}}</span>{{end}}</div>
+      </section>
+      <section class="card" id="seiten">
+        <div class="card-title"><span><i class="ti ti-files"></i> {{t "Seiten mit dieser Vorlage"}} ({{len .Uses}})</span></div>
+        {{if .Uses}}<div class="ul-tw"><table class="ul-tbl">
+          <thead><tr><th>{{t "Seite"}}</th><th>{{t "Bereich"}}</th><th class="ul-kind">{{t "Art"}}</th><th class="ul-href">{{t "Adresse"}}</th></tr></thead>
+          <tbody>{{range .Uses}}<tr><td>{{if .Link}}<a href="{{.Href}}">{{.Label}}</a>{{else}}{{.Label}}{{end}}</td><td>{{.Area}}</td><td class="ul-kind">{{.Kind}}</td><td class="ul-href"><code>{{.Href}}</code></td></tr>{{end}}</tbody>
+        </table></div>{{else}}<p class="ul-note">{{t "Noch keine Seite nutzt diese Vorlage."}}</p>{{end}}
+      </section>
+    </section>
+    {{end}}{{end}}
+  </div>
+</div>
+{{end}}

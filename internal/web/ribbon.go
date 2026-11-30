@@ -167,6 +167,14 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 		viewItems = append(viewItems, adjust)
 	}
+	if can(permUIDefaults) { // Oberfläche der Firma (Gestaltung, Seitenaufbau)
+		ui := act("m-ui", "Oberfläche", "ti-layout", "", "")
+		ui.Menu = []ribbonItem{
+			{Key: "ui-catalog", Label: l("Gestaltung"), Icon: "ti-palette", Href: "/admin/gestaltung"},
+			{Key: "ui-layout", Label: l("Seitenaufbau"), Icon: "ti-layout", Href: "/admin/gestaltung/seitenaufbau"},
+		}
+		viewItems = append(viewItems, ui)
+	}
 	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: []ribbonGroup{
 		{Label: l("Ansicht"), Items: viewItems},
 		{Label: l("Leisten"), Items: []ribbonItem{

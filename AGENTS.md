@@ -1615,7 +1615,22 @@ und 3 drückt bis auf Weiteres der Anwender.
     und echtes Umbuchen/Storno, Zuordnen mit „wer und wann“, danach Freigabe der Zeiten, Inventur,
     Druck, Textbausteine, Ressourcen buchen und Lizenzen (zu entscheiden). Entwurf
     `docs/superpowers/specs/2026-11-30-vorlagen-buchung-design.md` und klickbare Vorschau im
-    Artefakt „PDH 0.90.0 – klickbare Vorschau“ – Bestätigung des Anwenders offen.
+    Artefakt „PDH 0.90.0 – klickbare Vorschau“ (Version 2 mit den neuen Seiten). **Vom Anwender am
+    30.11.2026 bestätigt („Passt“) – alle elf Empfehlungen aus Abschnitt 6 gelten** (ein Weg
+    Material buchen; Terminal mit `inventory.book`; altes Checklisten-Modul entfällt nach
+    Datenübernahme; Umbuchen `inventory.book`, Storno `inventory.correct`; Freigabe der Zeiten
+    später; Zuordnen = Menüeinträge, Bänder, Seitenaufbau je Seite, Schnellstart, „wer und wann“
+    ohne Verlauf; Ressourcen Räume/Fahrzeuge/Geräte/Messmittel ohne Freigabe; Lizenzen =
+    Software-Lizenzen; Vorlagen löscht der Bereichsadministrator der Fachseite, `templates.admin`
+    nur für Office/Signaturen; Bewegungen ohne Anlage für `inventory.view` überall; Nachtragen
+    7 Tage mit `inventory.book`, älter `inventory.correct`, Grund Pflicht). Der Rahmen bleibt wie
+    am 26.11. gebaut, nur die Inhaltsseiten folgen dem Artefakt.
+    **Paket 1 = 0.82.95 Seitenaufbau-Liste** auf Branch `feature/seitenaufbau-liste`: Register
+    `pageTemplateDefs`/`pageTemplateOf`/`pageExtraUses` (jede Seite genau eine Vorlage, auch Detail,
+    Aktion, Druck; `TestEveryPageExactlyOneTemplate`), Seite Verwaltung → Seitenaufbau
+    (`/admin/gestaltung/seitenaufbau`, `ui_layout.go`, Recht `system.ui_defaults`), Menü Ansicht →
+    Oberfläche, toter Weg `POST /inventory/book-web` entfernt (`TestNoBookWebRoute`). Keine
+    Migration, kein neues Recht.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

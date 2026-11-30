@@ -46,6 +46,32 @@ func pageActions(b *BaseData) pageActs {
 			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: firm})
 		}
 		return a
+	case "ui-layout": // Seitenaufbau (ui_layout.go): Vorlage öffnen, ihre Seiten, Ansichten
+		base := "/admin/gestaltung/seitenaufbau"
+		sel := "" // gewählte Vorlage bleibt erhalten (nur bekannte Schlüssel)
+		if v := b.reqQuery.Get("v"); v != "" {
+			if _, ok := pageTemplateDef(pageTemplate(v)); ok {
+				sel = v
+			}
+		}
+		withSel := base
+		if sel != "" {
+			withSel += "?v=" + sel
+		}
+		listOnly := base + "?ansicht=liste"
+		if sel != "" {
+			listOnly += "&v=" + sel
+		}
+		return pageActs{Band: []ribbonGroup{
+			{Label: l("Seitenaufbau"), Items: []ribbonItem{
+				{Key: "ul-open", Label: l("Öffnen"), Icon: "ti-folder-open", Href: withSel + "#vorlage", Tip: l("Gewählte Vorlage anzeigen")},
+				{Key: "ul-pages", Label: l("Seiten anzeigen"), Icon: "ti-files", Href: withSel + "#seiten", Tip: l("Seiten mit der gewählten Vorlage")},
+			}},
+			{Label: l("Ansichten"), Items: []ribbonItem{
+				{Key: "ul-split", Label: l("Detail daneben"), Icon: "ti-layout-sidebar-right", Href: withSel},
+				{Key: "ul-list", Label: l("Nur Liste"), Icon: "ti-list", Href: listOnly},
+			}},
+		}}
 	case "service": // Vorlage Dienst (Entwurf 12.1): neu laden, in neuem Fenster öffnen
 		return pageActs{Band: []ribbonGroup{{Label: l("Dienst"), Items: []ribbonItem{
 			it("service-reload", "Neu laden", "ti-refresh", ""),
