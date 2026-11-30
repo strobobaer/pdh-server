@@ -86,6 +86,8 @@ func TestSyncTargetPageShowsRule(t *testing.T) {
 				`name="rg0_c0_v" value="Störung" checked`, `name="rg0_c0_v" value="Ausfall" checked`,
 				`hx-get="/sync/` + p.ID + `/rule-values?g=0&amp;c=0"`,
 				`name="rg1_c0_col"`, "Weitere Gruppe (ODER)",
+				// Spaltenwechsel lädt die Werte der neuen Spalte (alte Häkchen weg).
+				`name="rg0_c0_col" class="form-input" hx-get="/sync/` + p.ID + `/rule-values?g=0&amp;c=0" hx-trigger="change"`,
 				"Störmeldung, wenn Zustand ist eins von „Störung“, „Ausfall“; sonst Ticket.",
 			} {
 				if !strings.Contains(out, want) {

@@ -34,7 +34,7 @@
       <div class="sy-rc">
         {{if $ci}}<div class="sy-rc-and">UND{{if $c.Blank}} – weitere Bedingung (leer lassen, wenn nicht nötig){{end}}</div>{{end}}
         <div class="form-group"><label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-col">Spalte</label>
-          <select id="sy-rc-{{$c.G}}-{{$c.C}}-col" name="rg{{$c.G}}_c{{$c.C}}_col" class="form-input">
+          <select id="sy-rc-{{$c.G}}-{{$c.C}}-col" name="rg{{$c.G}}_c{{$c.C}}_col" class="form-input" hx-get="/sync/{{$p.ID}}/rule-values?g={{$c.G}}&amp;c={{$c.C}}" hx-trigger="change" hx-target="#sy-rv-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML">
             <option value="">– keine –</option>
             {{range $rule.Columns}}<option value="{{.Value}}" {{if eq .Value $c.Column}}selected{{end}}>{{.Label}}</option>{{end}}
           </select></div>

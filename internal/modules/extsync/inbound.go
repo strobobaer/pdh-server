@@ -201,6 +201,8 @@ type Preview struct {
 	// Störungsregel (ab 1, 0 = keine oder ohne Regel).
 	Target    string
 	RuleGroup int
+	// Kept: Zielart der Verknüpfung beibehalten, obwohl die Regel anders entscheidet.
+	Kept bool
 }
 
 // DayStart liefert den Beginn des Tages von now am Ort loc (nil = time.Local),
@@ -297,6 +299,9 @@ type candidate struct {
 	// keine), für die Vorschau des Probelaufs.
 	target    string
 	ruleGroup int
+	// kept: schon verknüpft, die Regel ergäbe die andere Zielart; target ist die
+	// der Verknüpfung (ruleGroup bleibt die zutreffende Gruppe).
+	kept bool
 }
 
 type inboundRun struct {
@@ -1077,7 +1082,7 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	if r.perRow && link != nil && link.RefID != nil && link.RefType != "" && link.RefType != c.target {
 		r.hint("", fmt.Sprintf("Zeile %s: nach der Störungsregel jetzt %s, bleibt aber %s (schon verknüpft)",
 			c.fk, refTypeLabel(c.target), refTypeLabel(link.RefType)))
-		c.target, c.ruleGroup = link.RefType, 0
+		c.target, c.kept = link.RefType, true
 	}
 	// Feldsatz und Zuordnungen dieser Zeile (bei „Ziel je Zeile“ zwei Sätze).
 	r.applyRow(c)
@@ -1695,7 +1700,7 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 		}
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: values, Errors: withKey(c.fk, errs), IsNew: true,
-		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, RuleGroup: c.ruleGroup})
+		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, RuleGroup: c.ruleGroup, Kept: c.kept})
 }
 
 func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link) error {
@@ -1724,6 +1729,6 @@ func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link
 		r.run.Changed++
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: apply, Errors: withKey(c.fk, errs), IsNew: false,
-		Target: c.target, RuleGroup: c.ruleGroup})
+		Target: c.target, RuleGroup: c.ruleGroup, Kept: c.kept})
 	return nil
 }

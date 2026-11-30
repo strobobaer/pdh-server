@@ -119,9 +119,11 @@ func (c RuleCond) match(row map[string]any) bool {
 	case RuleNotEmpty:
 		return got != ""
 	case RuleIn, RuleNotIn:
+		// Reiner Textvergleich (ohne Groß/Klein, ohne Leerzeichen am Rand): wer
+		// „x“ ankreuzt, meint nicht „ja“ oder „1“. Ja/Nein prüfen ist wahr/falsch.
 		hit := false
 		for _, v := range c.Values {
-			if sameFlagValue(row[c.Column], v) {
+			if got == strings.ToLower(strings.TrimSpace(v)) {
 				hit = true
 				break
 			}

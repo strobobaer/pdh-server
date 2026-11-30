@@ -293,7 +293,9 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		// Ziel je Zeile: welche Zielart und welche Gruppe der Störungsregel (Entwurf 3.2).
 		if p.PerRowTarget() {
 			kind += " · " + syncTargetLabels[target]
-			if pv.RuleGroup > 0 {
+			if pv.Kept {
+				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet)"
+			} else if pv.RuleGroup > 0 {
 				kind += fmt.Sprintf(" (Regel: Gruppe %d)", pv.RuleGroup)
 			} else if target == extsync.RefTicket {
 				kind += " (keine Gruppe trifft zu)"

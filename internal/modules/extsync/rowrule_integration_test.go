@@ -81,6 +81,22 @@ func TestInboundRowRule(t *testing.T) {
 	if !hint {
 		t.Errorf("Hinweis fehlt: %+v", r.Errors)
 	}
+	// Probelauf: beibehaltene Art ist gekennzeichnet, die Gruppe bleibt sichtbar.
+	f.ff.set(2, "Titel", "Zwei neuer "+f.tag)
+	_, prev, err = f.in.Run(ctx, f.p, f.maps, f.ff, f.d, RunOptions{Dry: true})
+	must(t, err)
+	seen := false
+	for _, pv := range prev {
+		if pv.ForeignKey == k(2) {
+			seen = true
+			if !pv.Kept || pv.Target != RefTicket || pv.RuleGroup != 1 {
+				t.Errorf("Probelauf beibehalten: %+v", pv)
+			}
+		}
+	}
+	if !seen {
+		t.Error("Zeile 2 fehlt im Probelauf")
+	}
 	var title string
 	must(t, f.sf.pool.QueryRow(ctx, `SELECT title FROM tickets WHERE id = $1`, *after.RefID).Scan(&title))
 	if title != "Zwei neu "+f.tag {

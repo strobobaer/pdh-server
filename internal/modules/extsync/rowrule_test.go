@@ -54,6 +54,10 @@ func TestRowRuleOps(t *testing.T) {
 		{RuleCond{Column: "d", Op: RuleNotIn, Values: []string{"reinigung", "rüsten"}}, false},
 		{RuleCond{Column: "c", Op: RuleNotIn, Values: []string{"x"}}, true},
 		{RuleCond{Column: "d", Op: "unbekannt"}, false},
+		// „eins von“ vergleicht Text: „x“ trifft nicht „ja“ (Codex-Befund).
+		{RuleCond{Column: "a", Op: RuleIn, Values: []string{"x", "1"}}, false},
+		{RuleCond{Column: "a", Op: RuleNotIn, Values: []string{"x"}}, true},
+		{RuleCond{Column: "a", Op: RuleIn, Values: []string{" JA "}}, true},
 	}
 	for _, c := range cases {
 		if got := c.c.match(row); got != c.want {

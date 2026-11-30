@@ -1459,8 +1459,20 @@ und 3 drückt bis auf Weiteres der Anwender.
     Anwender bestätigt („Ok“): Nachschlagen, Ziel je Zeile, Zuordnungslisten für
     Anlage/Anlagenteil/Kategorie/Stillstandsgrund mit Vorschlag, Meldender
     (`reporter_name`), Kommentare herein, Vorlage, Tempo-Ziele (10 000 Zeilen
-    < 60 s, Folgelauf < 2 s). Drei Teile. Offen: echte Spaltennamen der fünf
-    Tabellen (Anwender); Bauplan Teil 1.
+    < 60 s, Folgelauf < 2 s). Drei Teile – gebaut als **0.82.74** (andere
+    Sitzung, 29.11.2026). **0.82.79** (30.11.2026, Merge `9b11d5ac`): die Spalte
+    `faults.downtime_reason_id` fehlte (Migration 233) – jeder Abgleich in
+    Störmeldungen scheiterte seit 0.82.74; auf 202 vom Anwender einspielen.
+    **0.82.80 Störungsregel** (Branch `feature/abgleich-regel`, Migration 234
+    `row_target_rule`): Gruppen mit UND, untereinander ODER, Prüfungen wahr/
+    falsch/eins von/keins von/leer/nicht leer, Werte zum Ankreuzen über
+    `/sync/{id}/rule-values`; alte Ja/Nein-Profile über `EffectiveRowRule`;
+    verknüpfte Zeilen behalten ihre Art (vorher „gelöscht“). Offen: **Stillstand
+    mit Beginn und Ende** aus dem Fremdsystem in `downtimes` (Entwurf 3.5; braucht
+    Herkunft „sync“ in `downtimes.origin` und Verweis auf die Störmeldung) =
+    nächste Korrekturversion; echte Spaltennamen (Anwender); Frage A/B des
+    Entwurfs. Test-Hinweis: `jq` für Windows (seit 27.11.2026 installiert) gibt
+    CRLF aus – die Zeugen-Tests nutzen `jq --binary`.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
