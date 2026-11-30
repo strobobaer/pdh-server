@@ -50,7 +50,7 @@ func TestInboundFaultDowntime(t *testing.T) {
 			"AnlageNr": anlage, "GrundNr": int64(3), "Beginn": beginn, "Ende": ende})
 	}
 	put(1, "Mit Stillstand", int64(7), begin, nil)          // läuft noch
-	put(2, "Ohne Beginn", int64(7), nil, nil)                // kein Stillstand
+	put(2, "Ohne Beginn", int64(7), nil, nil)               // kein Stillstand
 	put(3, "Ohne Anlage", nil, begin, begin.Add(time.Hour)) // Vermerk statt Stillstand
 	r := f.run(RunOptions{})
 	if r.New != 3 || r.Failed != 0 {
