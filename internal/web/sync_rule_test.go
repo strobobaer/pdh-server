@@ -131,3 +131,26 @@ func TestSyncDistinctValues(t *testing.T) {
 		t.Errorf("Werte: %v", s)
 	}
 }
+
+// Nacharbeit 0.82.82: festes Ziel ohne Regel zeigt nur einen Hinweis; ohne
+// gelesene Quelle steht eine Warnung über dem Editor.
+func TestSyncRuleCardHints(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	h := &Handler{hasPermHook: func(*http.Request, string) bool { return true }}
+	req := httptest.NewRequest("GET", "/sync/x?tab=target", nil)
+	p := &extsync.Profile{ID: "11111111-1111-4111-8111-111111111111", Name: "ERP", TargetType: extsync.RefTicket, ConnectionID: "c1"}
+	d := SyncProfileData{P: p, Tab: "target", CanEdit: true, Locked: true, TargetLabel: "Ticket", Target: h.syncTargetView(req, p, syncTestTables()[0], nil)}
+	out := renderPage(t, tmpl, "sync_profile", d)
+	if !strings.Contains(out, "Eine Störungsregel lässt sich hier nicht mehr einschalten") || strings.Contains(out, `name="rg0_c0_col"`) {
+		t.Error("festes Ziel: Hinweis fehlt oder Editor sichtbar")
+	}
+	d = SyncProfileData{P: p, Tab: "target", CanEdit: true, TargetLabel: "Ticket", Target: h.syncTargetView(req, p, nil, nil)}
+	out = renderPage(t, tmpl, "sync_profile", d)
+	if !strings.Contains(out, "Die Spalten der Quelle sind gerade nicht lesbar") || !strings.Contains(out, `name="rg0_c0_col"`) {
+		t.Error("ohne Quelle: Warnung oder Editor fehlt")
+	}
+	d.Target = h.syncTargetView(req, p, syncTestTables()[0], nil)
+	if out = renderPage(t, tmpl, "sync_profile", d); strings.Contains(out, "gerade nicht lesbar") {
+		t.Error("Warnung trotz gelesener Quelle")
+	}
+}

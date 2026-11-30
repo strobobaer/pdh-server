@@ -10,6 +10,13 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.82] – 2026-11-30
+
+### Geändert
+
+- **Abgleich, Störungsregel:** Ist das Ziel eines Profils schon fest (Meldungen verknüpft) und keine Regel eingeschaltet, zeigt die Karte nur noch den Hinweis, dass dafür ein neues Profil nötig ist – statt eines Editors, dessen Speichern abgelehnt würde.
+- Sind die Spalten der Quelle gerade nicht lesbar, sagt die Karte Störungsregel das jetzt ausdrücklich; eine gespeicherte Regel gilt weiter.
+
 ## [0.82.81] – 2026-11-30
 
 ### Neu
