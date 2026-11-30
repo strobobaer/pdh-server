@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -336,6 +337,14 @@ func (s *Service) resolveFrom(ctx context.Context, faultID, from, resolution, ro
 	defer tx.Rollback(ctx)
 	var booked []*inventory.StockMovement
 	if invService != nil {
+		// Feste Reihenfolge (Teil, Lagerort): gleichzeitige Abschlüsse sperren die Bestände
+		// in derselben Reihenfolge – kein Deadlock zwischen zwei Vorgängen.
+		sort.SliceStable(pendingParts, func(i, j int) bool {
+			if pendingParts[i].PartID != pendingParts[j].PartID {
+				return pendingParts[i].PartID < pendingParts[j].PartID
+			}
+			return pendingParts[i].StorageNodeID < pendingParts[j].StorageNodeID
+		})
 		for _, pp := range pendingParts {
 			if pp.Reserved {
 				continue

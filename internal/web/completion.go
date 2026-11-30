@@ -485,9 +485,13 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			fail(http.StatusInternalServerError, err)
 			return
 		}
-		if tag.RowsAffected() > 0 {
-			booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, end, runDur
+		if tag.RowsAffected() == 0 {
+			// Die Uhr hat inzwischen jemand anderes gestoppt (zweite Anfrage) – nicht mit
+			// fremdem Stand weiterspeichern.
+			fail(http.StatusConflict, errors.New(tr(lang, "Inzwischen geändert – bitte die Seite neu laden.")))
+			return
 		}
+		booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, end, runDur
 	case in.Minutes > 0:
 		start = time.Now().Add(-time.Duration(in.Minutes) * time.Minute)
 		if t, e := time.ParseInLocation("2006-01-02T15:04", in.Start, time.Local); e == nil {

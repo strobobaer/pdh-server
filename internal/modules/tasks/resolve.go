@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -459,6 +460,14 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 	defer tx.Rollback(ctx)
 	var booked []*inventory.StockMovement
 	if invService != nil {
+		// Feste Reihenfolge (Teil, Lagerort): gleichzeitige Abschlüsse sperren die Bestände
+		// in derselben Reihenfolge – kein Deadlock zwischen zwei Vorgängen.
+		sort.SliceStable(pendingParts, func(i, j int) bool {
+			if pendingParts[i].PartID != pendingParts[j].PartID {
+				return pendingParts[i].PartID < pendingParts[j].PartID
+			}
+			return pendingParts[i].StorageNodeID < pendingParts[j].StorageNodeID
+		})
 		for _, pp := range pendingParts {
 			if pp.Reserved {
 				continue
