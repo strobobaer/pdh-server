@@ -180,6 +180,45 @@ func TestInboundFaultDowntime(t *testing.T) {
 		t.Errorf("archivierter Stillstand geändert: %d Einträge, Ende %v", n, end)
 	}
 
+	// Wechsel auf eine Anlage mit laufendem Stillstand scheitert; ein späterer
+	// Lauf, der nur den Titel ändert, holt Anlage und neuen Beginn nach – nicht
+	// die alten Zeiten der Stillstandszeile.
+	var infra3 string
+	must(t, pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "Stillstand C "+f.tag).Scan(&infra3))
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = pool.Exec(c, `DELETE FROM downtimes WHERE infrastructure_id = $1::uuid`, infra3)
+		_, _ = pool.Exec(c, `DELETE FROM infrastructure WHERE id = $1::uuid`, infra3)
+	})
+	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "9", infra3))
+	_, err = pool.Exec(ctx, `INSERT INTO downtimes (infrastructure_id, reason_name, started_at, origin) VALUES ($1::uuid, 'Terminal', now(), 'terminal')`, infra3)
+	must(t, err)
+	// Zeile 6 ist beendet, Anlage A frei: Zeile 7 läuft an A.
+	put(7, "Wechsel", int64(7), begin.Add(3*time.Hour), nil)
+	r = f.run(RunOptions{})
+	if r.Failed != 0 {
+		t.Fatalf("Lauf Zeile 7: %+v", r)
+	}
+	f.ff.set(7, "AnlageNr", int64(9))
+	f.ff.set(7, "Beginn", begin.Add(3*time.Hour+30*time.Minute))
+	r = f.run(RunOptions{})
+	if r.Failed != 0 {
+		t.Fatalf("Lauf Wechsel: %+v", r)
+	}
+	if d, _ := read(k(7)); d.infra != infra {
+		t.Errorf("Wechsel trotz laufendem Stillstand übernommen: %+v", d)
+	}
+	_, err = pool.Exec(ctx, `UPDATE downtimes SET ended_at = now() + interval '1 second' WHERE infrastructure_id = $1::uuid AND fault_id IS NULL`, infra3)
+	must(t, err)
+	f.ff.set(7, "Titel", "Wechsel neu "+f.tag)
+	r = f.run(RunOptions{})
+	if r.Failed != 0 {
+		t.Fatalf("Lauf nach Wechsel: %+v", r)
+	}
+	if d, _ := read(k(7)); d.infra != infra3 || !d.start.Equal(begin.Add(3*time.Hour+30*time.Minute)) {
+		t.Errorf("Soll nach gescheitertem Wechsel nicht nachgeholt: %+v", d)
+	}
+
 	// Ende vor dem Beginn: Ende wird nicht übernommen (Vermerk), Beginn bleibt.
 	put(5, "Ende falsch", int64(7), begin.Add(5*time.Hour), begin.Add(4*time.Hour))
 	f.ff.set(1, "Titel", fmt.Sprintf("Mit Stillstand neu %s", f.tag))
