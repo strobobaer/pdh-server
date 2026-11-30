@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 26.11.2026)
+### Offene Punkte (Stand 30.11.2026)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1473,9 +1473,21 @@ und 3 drückt bis auf Weiteres der Anwender.
     „sync“): Zielfelder Stillstand Beginn/Ende an der Störmeldung, je Störmeldung
     ein Eintrag in `downtimes` (`syncDowntimeTx`), Ende nachgeführt, ein schon
     gesetztes Ende (Terminal) wird nie geleert; ohne Anlage oder bei laufendem
-    Stillstand der Anlage nur Vermerk. Offen: Browserprüfung (Reiter Ziel mit
-    Störungsregel, Zuordnungen mit den neuen Feldern); echte Spaltennamen
-    (Anwender); Frage A/B des Entwurfs. Test-Hinweis: `jq` für Windows (seit 27.11.2026 installiert) gibt
+    Stillstand der Anlage nur Vermerk; die gewünschten Zeiten stehen in
+    `faults.sync_downtime_start/_end` und werden nachgeholt. 0.82.80 und 0.82.81
+    auf `main` (Merge `80547e91`) und dem Testverbund. **0.82.82**: Karte
+    Störungsregel zeigt bei festem Ziel nur einen Hinweis, bei nicht lesbarer
+    Quelle eine Warnung (Merge `9b7c3c44`, Testverbund). Im Browser geprüft
+    (30.11.2026, Reiter Ziel in 20 Ansichten ohne Überlauf und Konsolenfehler;
+    Prüfkonto gesperrt). Am Testverbund ist die Quelle des einzigen Profils nicht
+    lesbar und das Profil ein Ticket-Profil: Editor mit Spalten, „Werte aus der
+    Quelle laden“ und die Felder Stillstand Beginn/Ende sind dort nicht zu sehen –
+    nur automatisch getestet (auch gegen den Labor-SQL-Server). Offen: Abnahme
+    auf 10.10.0.202 mit dem echten Fremdsystem (Anwender, mit Sicherung; dort ist
+    ab 0.82.79 erst der Abgleich in Störmeldungen wieder lauffähig); echte
+    Spaltennamen (Anwender); Frage A/B des Entwurfs. Bekannt: `go vet
+    -tags integration ./internal/web` baute seit 0.82.76 nicht (`itoa` doppelt,
+    mit 0.82.81 behoben). Test-Hinweis: `jq` für Windows (seit 27.11.2026 installiert) gibt
     CRLF aus – die Zeugen-Tests nutzen `jq --binary`.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
