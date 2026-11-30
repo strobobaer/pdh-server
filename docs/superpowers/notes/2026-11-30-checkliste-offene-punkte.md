@@ -1,4 +1,4 @@
-# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.89)
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.91)
 
 Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
 Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` und der Code von `main`.
@@ -56,7 +56,7 @@ ausgewählt werden können.**
   `docs/superpowers/notes/2026-11-24-stammdaten-bestandsaufnahme.md`).
 
 ### A6 Dienste im Mittelrahmen (Teil 5)
-- [~] (0.82.90 gebaut; offen: `frame-src` erst mit einer Content-Security-Policy, Punkt 13) Bereich „Dienste“ mit Einträgen (Name, Adresse, Symbol, wer sieht), Rechte `services.view`
+- [~] (0.82.90 auf `main` und Testverbund, im Browser geprüft; offen: `frame-src` erst mit einer Content-Security-Policy, Punkt 13) Bereich „Dienste“ mit Einträgen (Name, Adresse, Symbol, wer sieht), Rechte `services.view`
   und `services.admin`, `frame-src` aus den Diensten, Grafana über `/grafana`, Nextcloud mit
   „In neuem Fenster öffnen“ als Rückfall.
 
@@ -110,3 +110,7 @@ ausgewählt werden können.**
   im Bild der Prüfung vom 30.11.2026 weiter zu sehen).
 - [ ] **Strg+K, Randfall** (Codex 0.82.87): Lehnt die zweite Rechteprüfung innerhalb der eigenen
   Abteilung Kandidaten ab, können Treffer ab Rang 11 fehlen (Abteilungsfilter steht schon in der Abfrage).
+- [~] **KI-Zugang (MCP)** (0.82.91, Auftrag 30.11.2026 „baue einen mcp Agent für das pdh“): Endpunkt
+  `/mcp` mit den lesenden Copilot-Werkzeugen und persönlichen Zugangsschlüsseln, auf `main` und dem
+  Testverbund abgenommen. Offen: Entwurf bestätigen, Abnahme mit echtem Claude Desktop/Code, 202,
+  Stufe 2 (schreibende Werkzeuge), OAuth für claude.ai-Connectors.

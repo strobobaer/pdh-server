@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 30.11.2026)
+### Offene Punkte (Stand 30.11.2026, 0.82.91)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1508,9 +1508,34 @@ und 3 drückt bis auf Weiteres der Anwender.
     in der Abfrage), Startseiten-Vorschläge je Rolle (nur per Knopf
     „Vorschlag des PDH übernehmen“). **0.82.88/0.82.89** Dropdown „Geöffnet“ im
     Band Start (im Browser je Person, beim Abmelden geleert). Alle auf `main`
-    und dem Testverbund, im Browser geprüft. Nächstes laut Checkliste:
+    und dem Testverbund, im Browser geprüft. **0.82.90 Dienste im Mittelrahmen**
+    (`services.go`, Migration 236, Rechte `services.view`/`services.admin`;
+    Codex vier Runden) auf `main` (Merge `94301306`) und dem Testverbund, im
+    Browser geprüft (anlegen, Bereich Dienste 390/1366 px ohne Überlauf, Dienst
+    im Rahmen, böse Adresse abgewiesen, löschen). Nächstes laut Checkliste:
     Leitstand im Raster und Bereichsübersichten (B), Rückgängig über das
     Dashboard hinaus, übrige Bereiche auf die Seitenvorlagen, feste Farben.
+37. **0.82.91 KI-Zugang (MCP)** (Auftrag des Anwenders 30.11.2026: „baue einen mcp
+    Agent für das pdh“): das PDH ist MCP-Server – `POST /mcp` (Streamable HTTP ohne
+    Ereignisstrom, JSON-RPC, Versionen 2025-06-18 und 2025-03-26) mit den acht
+    lesenden Copilot-Werkzeugen, ausgeführt mit Rechten und Abteilungssicht der
+    Person (`mcp.go`); persönliche Zugangsschlüssel `pdhmcp_…` auf der Seite
+    Verwaltung → KI-Zugang (MCP) (`mcp_tokens.go`, nur SHA-256 gespeichert, 30–365
+    Tage, höchstens 20 je Person, 60 Abfragen/min). Migration 237 `mcp_tokens`,
+    Rechte `mcp.use`, `mcp.admin` (Kategorie „KI-Zugang“, nur Rollen mit
+    `system.manage_roles`). Nur https oder Firmennetz, nie mit `Origin` (Browser).
+    Mit behoben: Copilot-Suche scheiterte an `faults.symptoms` (jsonb). Entwurf
+    `docs/superpowers/specs/2026-11-30-mcp-zugang-design.md` (mit Prüfergebnis
+    und bekannter Grenze: Proxy auf anderem Rechner im Firmennetz). Codex drei
+    Runden. **Auf `main`** (Merge `362f0a7c`) und dem Testverbund (beide Server
+    0.82.91, Migration 237, Rechte bei admin); abgenommen (Seite in 20 Ansichten,
+    Schlüssel anlegen, `initialize`/`tools/list`/`tools/call` über
+    `http://10.10.0.15:8090/mcp`, Origin → 403, alte Version → 400, nach
+    Zurückziehen 401; Testschlüssel entfernt, Prüfkonto gesperrt). Offen
+    (Anwender): Entwurf bestätigen (Rechte nur für admin-Rollen, Laufzeiten,
+    Grenze 60/min); Abnahme mit echtem Claude Desktop/Claude Code; 10.10.0.202
+    einspielen (mit Sicherung). Später: Stufe 2 schreibende Werkzeuge, OAuth für
+    claude.ai-Connectors.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
