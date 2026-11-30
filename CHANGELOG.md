@@ -10,6 +10,12 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.88] – 2026-11-30
+
+### Neu
+
+- **Dropdown „Geöffnet“ (neue Oberfläche).** Im Band Start, Gruppe Finden, stehen die zehn zuletzt geöffneten Vorgänge (Störungen, Tickets, Aufgaben, Wartungen, Rüstzeiten, Projekte, KVP) zum schnellen Zurückspringen. Mit × nimmt man einen heraus, „Alle schließen“ leert die Liste. Die Liste liegt nur im Browser und ist je Person getrennt – an einem gemeinsam genutzten Rechner sieht niemand die Liste eines anderen.
+
 ## [0.82.87] – 2026-11-30
 
 ### Neu

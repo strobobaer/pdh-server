@@ -333,3 +333,27 @@ func TestQuickstartWidgetPageRights(t *testing.T) {
 		t.Errorf("mit Rahmen-Daten: %+v", qt.Items)
 	}
 }
+
+// Dropdown „Geöffnet“ (0.82.88): im Band Start (Gruppe Finden), mit Kennzeichen für
+// pdh-frame.js; am Terminal des Systembenutzers nicht.
+func TestRibbonOpenedDropdown(t *testing.T) {
+	d := frameTestData(true)
+	d.Page = "faults"
+	d.navCan = func(string) bool { return true }
+	d.Rail = buildAreas(&d.BaseData, uiAreaPrefs{})
+	d.Ribbon = ribbonFor(&d.BaseData)
+	out := renderFrameForTest(t, "server_config", d)
+	if !strings.Contains(out, `class="ribbon-dd" data-opened>`) || !strings.Contains(out, "Noch nichts geöffnet") {
+		t.Error("Dropdown Geöffnet fehlt")
+	}
+	d.IsSystemUser = true
+	for _, tab := range ribbonFor(&d.BaseData) {
+		for _, g := range tab.Groups {
+			for _, it := range g.Items {
+				if it.Key == "opened" {
+					t.Error("Terminal zeigt Geöffnet")
+				}
+			}
+		}
+	}
+}

@@ -24,7 +24,7 @@ ausgewählt werden können.**
 - [~] Statusleiste: Meldungen und Update-Stand da; am Handy ohne Text (Entwurf 5.2 verlangt Text),
   „Update läuft“ schon in der Nachfrage-Phase, gleiche Fehler nicht zusammengefasst.
 - [x] Untere Leiste am Handy (4 Bereiche + „Mehr“ + Benutzer) – vorhanden, am 30.11.2026 im Browser gesehen.
-- [ ] Dropdown „Geöffnet“ im Band Start (geöffnete Vorgänge, Entscheidung 11.8 Nr. 1).
+- [x] Dropdown „Geöffnet“ im Band Start (0.82.88, im Browser je Person gemerkt).
 - [~] Strg+K: Aktionen, Seiten, Anlagen und seit 0.82.87 Störungen und Tickets (Titel); offen: Aufgaben, Wartung, „Lädt …“/Zeitlimit.
 - [~] Rückgängig/Verwerfen (11.12): nur beim Bearbeiten des Dashboards; nicht in Listen,
   Detail, Einstellungen, Zuordnungen.
@@ -108,3 +108,5 @@ ausgewählt werden können.**
   0.82.84 eigene Symbole.
 - [x] **Balkenbeschriftung „Fertig100 %“** (0.82.84 behoben) in der Statusleiste ohne Abstand (seit 0.82.65 bekannt,
   im Bild der Prüfung vom 30.11.2026 weiter zu sehen).
+- [ ] **Strg+K, Randfall** (Codex 0.82.87): Lehnt die zweite Rechteprüfung innerhalb der eigenen
+  Abteilung Kandidaten ab, können Treffer ab Rang 11 fehlen (Abteilungsfilter steht schon in der Abfrage).

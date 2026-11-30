@@ -1314,5 +1314,10 @@
  "Die Schnellstart-Funktionen eines Bereichs als große Kacheln – dieselben wie im Menüband, für jeden Bereich eigens auswählbar": "Bir alanın hızlı başlat işlevleri büyük kutucuklar olarak – şeritteki ile aynı, her alan için ayrı seçilebilir",
  "Schnellstart des Bereichs": "Alanın hızlı başlatı",
  "Als Vorgabe für eine Rolle …": "Bir rol için varsayılan olarak …",
- "Die jetzige Startseite als Vorgabe einer Rolle übernehmen": "Mevcut başlangıç sayfasını bir rolün varsayılanı olarak al"
+ "Die jetzige Startseite als Vorgabe einer Rolle übernehmen": "Mevcut başlangıç sayfasını bir rolün varsayılanı olarak al",
+ "Geöffnet": "Açılanlar",
+ "Zuletzt geöffnete Vorgänge": "Son açılan kayıtlar",
+ "Noch nichts geöffnet": "Henüz açılan yok",
+ "Alle schließen": "Tümünü kapat",
+ "Schließen": "Kapat"
 }
