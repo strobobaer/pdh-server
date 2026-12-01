@@ -333,7 +333,7 @@
 <div class="act-item">
   <div class="act-dot {{.RefTypeDot}}"></div>
   <div class="act-text">{{.Title}}</div>
-  <span style="font-size:10px;color:var(--muted)">{{if .Running}}läuft{{else}}{{.DurationStr}}{{end}}</span>
+  <span style="font-size:var(--fs-xs);color:var(--muted)">{{if .Running}}läuft{{else}}{{.DurationStr}}{{end}}</span>
 </div>
 {{end}}{{end}}{{else}}<div style="font-size:var(--fs-xs);color:var(--muted)">{{t "Keine Einträge"}}</div>{{end}}
 {{end}}

@@ -42,6 +42,9 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	boss := e.user("blbo", role, false) // Lager ansehen überall
 	e.grant(boss, "inventory.view", "", true)
 	nobody := e.user("blno", role, false)
+	leadFB := e.user("blfb", role, false) // Lager in A, Störungen nur in B
+	e.grant(leadFB, "inventory.view", deptA, true)
+	e.grant(leadFB, "faults.view", deptB, true)
 	e.warm()
 	part := e.id(`INSERT INTO spare_parts (part_number, name, unit, created_by) VALUES ('BL-'||$1::text, 'Lager 6205', 'Stk', $2::uuid) RETURNING id::text`, e.sfx, other)
 	node := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('Regal BL'||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, other)
@@ -124,6 +127,10 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 		t.Errorf("ohne Störungs-Recht: Titel %q, Verweis %q, verborgen %v", title, url, hidden)
 	}
 	eq("Suche nach dem Störungstitel ohne Recht", load(lead, "q=GEHEIM"), nil)
+	if title, url, hidden := ref(leadFB, "vorgang=fault"); title != "" || url != "" || !hidden {
+		t.Errorf("Störungs-Recht nur in B, Störung in A: Titel %q, Verweis %q, verborgen %v", title, url, hidden)
+	}
+	eq("Suche mit Störungs-Recht nur in B", load(leadFB, "q=GEHEIM"), nil)
 	e.grant(lead, "faults.view", "", true)
 	e.warm()
 	if title, url, _ := ref(lead, "vorgang=fault"); title != "BL-GEHEIM" || url != "/faults/"+fault {
@@ -289,5 +296,11 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("Export Leitung A: %d Testzeilen, erwartet 2\n%s", n, rec.Body.String())
+	}
+	// Export im Reiter „Vergessen“ liefert die vergessene Arbeit, nicht die Buchungen
+	rec = httptest.NewRecorder()
+	h.TimeTracking(rec, withUser(httptest.NewRequest(http.MethodGet, "/time?export=csv&tab=vergessen&person="+ownerA+"&"+twoDays, nil), &users.User{ID: lead, Role: users.Role(role)}))
+	if rows := csvRows(t, rec.Body.String()); rec.Code != http.StatusOK || len(rows) != 1 || rows[0][2] != "BT vergessen" {
+		t.Errorf("Export Vergessen: HTTP %d %v", rec.Code, rows)
 	}
 }

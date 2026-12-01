@@ -104,6 +104,8 @@ type movesFilter struct {
 	deps                                       []string
 	refDeps                                    []string // Abteilungssicht auf Vorgänge (nil = keine Einschränkung)
 	refKinds                                   []string // Vorgangsarten, die die Person ansehen darf
+	refPermDeps                                [4][]string // je Art (fault, ticket, maintenance, task): Abteilungen des Rechts, nil = überall
+	ownOnly                                    bool        // nur eigene Buchungen (ohne Rechtedienst)
 }
 
 // movesFilterFrom liest die Auswahl; ungültige Kennungen fallen weg.
@@ -144,13 +146,19 @@ func movesFilterFrom(q url.Values, nodes []InfraNodeView) movesFilter {
 
 // movesBaseSQL: alle Bewegungen mit Teil, Person, wirksamer Anlage und Vorgang. Feste
 // Platzhalter: $1/$2 Zeitraum, $3 Person, $4 Abteilungssicht auf Vorgänge (NULL = keine
-// Einschränkung), $5 erlaubte Vorgangsarten. ref_ok: Titel und Verweis des Vorgangs dürfen
-// gezeigt werden – Recht für die Art und dieselbe Sicht wie in den Vorgangslisten
-// (Abteilung oder beteiligt, dept_scope.go).
+// Einschränkung), $5 erlaubte Vorgangsarten, $6–$9 je Art die Abteilungen des Rechts
+// (Störung, Ticket, Wartung, Aufgabe; NULL = überall). ref_ok: Titel und Verweis des
+// Vorgangs dürfen gezeigt werden – das Recht für die Art gilt in der Abteilung des
+// Vorgangs (über seine Anlage; ohne Abteilung für alle mit dem Recht, wie
+// HasPermissionInDepartment) und dieselbe Sicht wie in den Vorgangslisten (Abteilung oder
+// beteiligt, dept_scope.go).
 var movesBaseSQL = func() string {
-	ok := func(kind, scope, ref, alias string) string {
-		return fmt.Sprintf(`WHEN sm.%s IS NOT NULL THEN ('%s' = ANY($5::text[]) AND ($4::text[] IS NULL OR %s))`,
-			ref, kind, scopeCond(scopeTables[scope], alias, 3, 4))
+	ok := func(kind, scope, ref, alias string, p int) string {
+		perm := fmt.Sprintf(`($%[1]d::text[] IS NULL OR %[2]s.infrastructure_id IS NULL
+			OR NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[2]s.infrastructure_id)
+			OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[2]s.infrastructure_id AND idp.department_id::text = ANY($%[1]d::text[])))`, p, alias)
+		return fmt.Sprintf(`WHEN sm.%s IS NOT NULL THEN ('%s' = ANY($5::text[]) AND %s AND ($4::text[] IS NULL OR %s))`,
+			ref, kind, perm, scopeCond(scopeTables[scope], alias, 3, 4))
 	}
 	return `WITH m AS (
 	SELECT sm.id, sm.created_at, sm.type::text AS type, sm.qty, sm.qty_before, sm.qty_after,
@@ -162,10 +170,10 @@ var movesBaseSQL = func() string {
 	            WHEN sm.maintenance_task_id IS NOT NULL THEN 'maintenance' WHEN sm.task_id IS NOT NULL THEN 'task' ELSE '' END AS ref_kind,
 	       COALESCE(sm.fault_id, sm.ticket_id, sm.maintenance_task_id, sm.task_id) AS ref_id,
 	       COALESCE(f.title, t.title, mt.title, tk.title, '') AS ref_title,
-	       CASE ` + ok("fault", "fault", "fault_id", "f") + `
-	            ` + ok("ticket", "ticket", "ticket_id", "t") + `
-	            ` + ok("maintenance", "maintenance_task", "maintenance_task_id", "mt") + `
-	            ` + ok("task", "task", "task_id", "tk") + `
+	       CASE ` + ok("fault", "fault", "fault_id", "f", 6) + `
+	            ` + ok("ticket", "ticket", "ticket_id", "t", 7) + `
+	            ` + ok("maintenance", "maintenance_task", "maintenance_task_id", "mt", 8) + `
+	            ` + ok("task", "task", "task_id", "tk", 9) + `
 	            ELSE true END AS ref_ok,
 	       sm.reservation_id IS NOT NULL AS reserved
 	  FROM stock_movements sm
@@ -188,8 +196,12 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 	if kinds == nil {
 		kinds = []string{}
 	}
-	args := []any{f.from, f.to.AddDate(0, 0, 1), f.uid, f.refDeps, kinds}
+	args := []any{f.from, f.to.AddDate(0, 0, 1), f.uid, f.refDeps, kinds,
+		f.refPermDeps[0], f.refPermDeps[1], f.refPermDeps[2], f.refPermDeps[3]}
 	var conds []string
+	if f.ownOnly {
+		conds = append(conds, "m.created_by = $3::uuid")
+	}
 	add := func(cond string, v any) {
 		args = append(args, v)
 		conds = append(conds, strings.ReplaceAll(cond, "$?", "$"+strconv.Itoa(len(args))))
@@ -240,9 +252,17 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 	u := getUser(r)
 	f.uid, f.scopeAll, f.deps = u.ID, false, []string{}
-	for _, k := range movesRefKinds {
-		if perm := appViewPerm[k.Key]; perm == "" || h.hasPerm(r, perm) || h.hasPerm(r, movesRefEditPerm[k.Key]) {
-			f.refKinds = append(f.refKinds, k.Key)
+	for i, k := range movesRefKinds {
+		all, deps, ok, err := h.refPermScope(r, appViewPerm[k.Key], movesRefEditPerm[k.Key])
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		f.refKinds = append(f.refKinds, k.Key)
+		if !all {
+			f.refPermDeps[i] = deps
 		}
 	}
 	if s := h.deptScopeFor(r.Context(), u.ID, string(u.Role)); s != nil {
@@ -256,6 +276,7 @@ func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 		return nil
 	}
 	if h.rbac == nil { // ohne Rechtedienst nur die eigenen Buchungen (fail-closed)
+		f.ownOnly = true
 		return nil
 	}
 	all, roots := h.rbac.Scope(u.ID, string(u.Role), "inventory.view")
@@ -451,4 +472,36 @@ func movesRefTitleCSV(mv MovementRow) string {
 		return "kein Zugriff"
 	}
 	return mv.RefTitle
+}
+
+// refPermScope: wo die Person einen Vorgang dieser Art sehen darf – Ansichts- oder
+// Bearbeiten-Recht, zusammengenommen. ok = irgendwo; all = überall; sonst die
+// Abteilungen samt Unterabteilungen. Ein leeres Ansichtsrecht (Aufgaben) gilt überall.
+func (h *Handler) refPermScope(r *http.Request, perms ...string) (all bool, deps []string, ok bool, err error) {
+	if perms[0] == "" || h.actorIsAdmin(r) {
+		return true, nil, true, nil
+	}
+	if h.rbac == nil {
+		return false, nil, false, nil
+	}
+	u := getUser(r)
+	var roots []string
+	for _, p := range perms {
+		if p == "" {
+			continue
+		}
+		a, d := h.rbac.Scope(u.ID, string(u.Role), p)
+		if a {
+			return true, nil, true, nil
+		}
+		roots = append(roots, d...)
+	}
+	if len(roots) == 0 {
+		return false, nil, false, nil
+	}
+	deps, err = h.deptSubtree(r.Context(), roots)
+	if deps == nil {
+		deps = []string{}
+	}
+	return false, deps, err == nil, err
 }

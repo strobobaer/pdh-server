@@ -475,6 +475,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	}
 
 	today := listToday()
+	timelineFrom := f.from // Beginn des Zeitstrahls (im Reiter „Läuft“ ggf. früher)
 	d := TimePageData{
 		BaseData:     h.baseData(r, "time", "Zeitbuchungen", "Zeitraum"),
 		TodayStr:     today.Format("02.01.2006"),
@@ -561,6 +562,8 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		total, people, err := h.timeSums(ctx, f)
 		if err != nil {
 			componentLog("zeit").Error().Err(err).Msg("summen der zeitbuchungen")
+			d.Error = "Die Summen konnten nicht berechnet werden – die Liste ist vollständig, die Summen fehlen."
+			total, people = 0, nil
 		}
 		d.TotalStr = durationText(total)
 		if d.IsAdmin {
@@ -571,9 +574,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.tab == "laeuft" { // Zeitstrahl ab dem frühesten Beginn der laufenden Zeiten
 			for _, row := range rows {
-				if st := row.e.StartedAt.In(workLocation); st.Before(f.from) {
-					day := time.Date(st.Year(), st.Month(), st.Day(), 0, 0, 0, 0, workLocation)
-					d.RangeFromISO = day.Format("2006-01-02T15:04:05")
+				if st := row.e.StartedAt.In(workLocation); st.Before(timelineFrom) {
+					timelineFrom = time.Date(st.Year(), st.Month(), st.Day(), 0, 0, 0, 0, workLocation)
+					d.RangeFromISO = timelineFrom.Format("2006-01-02T15:04:05")
 				}
 			}
 		}
@@ -601,16 +604,13 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	if d.Capped {
 		info += " · " + fmt.Sprintf(tr(d.Lang, "es werden die neuesten %d gezeigt – Filter enger stellen oder exportieren"), timeShowLimit)
 	}
-	exportURL := ""
-	if f.tab != "vergessen" {
-		exportURL = listURL("/time", q, map[string]string{"export": "csv"})
-	}
+	exportURL := listURL("/time", q, map[string]string{"export": "csv"})
 	d.Tools = listToolsFor(&d.BaseData, "/time", q, d.Grouped, f.tab != "vergessen", exportURL, info)
 
 	// „Einträge heute“: eigene Buchungen von heute – unabhängig von Zeitraum, Reiter und Filter
 	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM time_entries WHERE user_id = $1::uuid AND started_at >= $2 AND started_at < $3`,
 		u.ID, today, today.AddDate(0, 0, 1)).Scan(&d.TodayCount)
-	d.TimelineOff = f.to.Sub(f.from) > timeTimelineMaxDays*24*time.Hour
+	d.TimelineOff = f.to.Sub(timelineFrom) > timeTimelineMaxDays*24*time.Hour
 	if pend, err := h.time.ListPending(ctx, u.ID); err == nil {
 		for _, e := range pend {
 			v := timeEntryView(e)
@@ -671,7 +671,23 @@ func (h *Handler) timeFilterOptions(ctx context.Context, r *http.Request, f time
 // timeCSV: die gefilterte Liste als CSV (ohne Reiter „Vergessen“ – dort gibt es keine Buchungen).
 func (h *Handler) timeCSV(w http.ResponseWriter, r *http.Request, f timeFilter, infraPaths map[string]string) {
 	if f.tab == "vergessen" {
-		f.tab = ""
+		fg, err := h.loadTimeForgotten(r.Context(), f, timeCSVLimit+1)
+		if err != nil {
+			componentLog("zeit").Error().Err(err).Msg("vergessene arbeit exportieren")
+			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
+		if len(fg) > timeCSVLimit {
+			http.Error(w, fmt.Sprintf("Mehr als %d Einträge – bitte den Zeitraum oder Filter enger stellen und erneut exportieren.", timeCSVLimit), http.StatusRequestEntityTooLarge)
+			return
+		}
+		recs := make([][]string, 0, len(fg))
+		for _, x := range fg {
+			recs = append(recs, []string{x.Started, x.UserName, x.Title, firstNonEmpty(infraPaths[x.InfraID], x.InfraName)})
+		}
+		writeListCSV(w, fmt.Sprintf("vergessene_arbeit_%s_%s.csv", f.from.Format("2006-01-02"), f.to.Format("2006-01-02")),
+			[]string{"Beginn", "Person", "Arbeit", "Anlage"}, recs)
+		return
 	}
 	rows, err := h.loadTimeList(r.Context(), f, timeCSVLimit+1)
 	if err != nil {
