@@ -1651,7 +1651,14 @@ und 3 drückt bis auf Weiteres der Anwender.
     alle eingearbeitet). Bekannt: die Gruppe *Buchen* im Menüband der Lagerbewegungen kommt
     mit Paket 3; Herkunft „App“ fehlt (die App bucht keine Zeiten); Sicht auf Vorgänge nutzt
     `deptScopeFor` (bei Datenbankfehler offen, Bestand); `TestAlarmRecipients` ist im vollen
-    Lauf ab und zu rot (einzeln grün, Restdaten). Nächstes: **Paket 3 = 0.82.97** Baustein
+    Lauf ab und zu rot (einzeln grün, Restdaten). **Auf `main`** (01.12.2026, Merge
+    `5bf2663d`, Dauerfreigabe) und dem Testverbund (beide 0.82.96, aktiv jetzt `pdh-server` .17);
+    abgenommen: Zeitbuchungen mit 13 echten Buchungen (Gruppe, Summen, alle Reiter, Zeitstrahl-
+    Hinweis bei einem Jahr, Druckansicht ohne Rahmen), Lagerbewegungen nur leer (am Testverbund
+    keine Ersatzteile – Liste mit Daten, Detail daneben und Verweis von der Teileseite nur
+    automatisch getestet), Spaltenwahl samt Merken und Fokus, Exporte; je 20 Ansichten ohne
+    Überlauf und Konsolenfehler; Prüfkonto gesperrt. Offen: 10.10.0.202 (Anwender, mit
+    Sicherung). Nächstes: **Paket 3 = 0.82.97** Baustein
     Aktion, Material buchen (Entwurf 4.3).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
