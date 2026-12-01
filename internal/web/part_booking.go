@@ -30,9 +30,14 @@ var bookingRefKinds = []struct{ Kind, Label, Table, URL, Open, Closed string }{
 	{"maintenance_task", "Wartung", "maintenance_tasks", "/maintenance/tasks/", "r.status::text IN ('open', 'in_progress', 'pending')", "COALESCE(r.completed_at, r.updated_at)"},
 }
 
-// canBookParts: Buchen verlangt inventory.book (seit 0.82.97 nicht mehr inventory.edit).
-func (h *Handler) canBookParts(r *http.Request) bool    { return h.hasPerm(r, "inventory.book") }
-func (h *Handler) canCorrectParts(r *http.Request) bool { return h.hasPerm(r, "inventory.correct") }
+// canBookParts: Buchen verlangt inventory.book (seit 0.82.97 nicht mehr inventory.edit; Migration 240
+// gibt es allen, die es über inventory.edit hatten) – ein Terminal nur mit Schalter und Karte.
+func (h *Handler) canBookParts(r *http.Request) bool {
+	return h.hasPerm(r, "inventory.book") && h.systemBookOK(r)
+}
+func (h *Handler) canCorrectParts(r *http.Request) bool {
+	return h.hasPerm(r, "inventory.correct") && h.systemBookOK(r)
+}
 
 // movesOrder: ORDER BY der Lagerbewegungen (Alias sm für stock_movements, u für den Benutzer),
 // mit der Zeilenkennung als festem Gleichstand.

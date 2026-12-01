@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 
@@ -41,10 +42,35 @@ type BatchResult struct {
 	ReservationID string
 }
 
-// checkMove: Prüfungen wie Book (ohne Inventursperre, die prüft die Transaktion).
+// MaxQty: größte Menge einer Position (schützt vor Scannercodes im Mengenfeld und Unsinn).
+const MaxQty = 1_000_000
+
+// checkQty: endliche Zahl, nicht größer als MaxQty.
+func checkQty(q float64) error {
+	if math.IsNaN(q) || math.IsInf(q, 0) || math.Abs(q) > MaxQty {
+		return fmt.Errorf("menge ungültig (höchstens %d)", MaxQty)
+	}
+	return nil
+}
+
+// lockPart sperrt das Teil (erste Sperre jeder Buchung, siehe bookTx).
+func lockPart(ctx context.Context, tx pgx.Tx, partID string) error {
+	var x int
+	err := tx.QueryRow(ctx, `SELECT 1 FROM spare_parts WHERE id = $1 FOR UPDATE`, partID).Scan(&x)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errors.New("ersatzteil nicht gefunden")
+	}
+	return err
+}
+
+// checkMove: Prüfungen für Book, BookInTx-Aufrufer über Book und BookBatch (ohne Inventursperre,
+// die prüft die Transaktion).
 func checkMove(in *BookMovementInput) error {
 	if strings.TrimSpace(in.PartID) == "" || strings.TrimSpace(in.StorageNodeID) == "" {
 		return fmt.Errorf("lagerort ist pflicht")
+	}
+	if err := checkQty(in.Qty); err != nil {
+		return err
 	}
 	if in.Type == MovementReserve || in.Type == MovementUnreserve {
 		return fmt.Errorf("reservierungen werden über den vorgang gebucht")
@@ -73,6 +99,9 @@ func checkReserve(in *ReserveInput) error {
 	}
 	if in.RefID == "" {
 		return errors.New("vorgang ist pflicht")
+	}
+	if err := checkQty(in.Qty); err != nil {
+		return err
 	}
 	if in.Qty <= 0 {
 		return errors.New("menge muss größer als 0 sein")
@@ -130,6 +159,16 @@ func (s *Service) BookBatch(ctx context.Context, items []BatchItem, userID strin
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	// alle Teile vorab in fester Reihenfolge sperren (bookTx sperrt Teil vor Lagerplatz)
+	locked := map[string]bool{}
+	for _, i := range order {
+		if p, _ := items[i].key(); !locked[p] {
+			locked[p] = true
+			if err := lockPart(ctx, tx, p); err != nil {
+				return nil, fmt.Errorf("position %d: %w", i+1, err)
+			}
+		}
+	}
 	res := make([]BatchResult, len(items))
 	for _, i := range order {
 		it := items[i]
@@ -175,6 +214,9 @@ func (s *Service) BookBatch(ctx context.Context, items []BatchItem, userID strin
 func reserveTx(ctx context.Context, tx pgx.Tx, in *ReserveInput, userID string) (string, *StockMovement, error) {
 	k, err := kindOf(in.Kind)
 	if err != nil {
+		return "", nil, err
+	}
+	if err := lockPart(ctx, tx, in.PartID); err != nil { // Teil vor Lagerplatz (wie bookTx)
 		return "", nil, err
 	}
 	var free float64

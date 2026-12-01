@@ -30,14 +30,8 @@ func (s *Service) BookInTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput
 	if locked {
 		return nil, fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
 	}
-	if in.Type == MovementReserve || in.Type == MovementUnreserve {
-		return nil, fmt.Errorf("reservierungen werden über den vorgang gebucht")
-	}
-	if (in.Type == MovementIn || in.Type == MovementOut) && in.Qty <= 0 {
-		return nil, fmt.Errorf("menge muss größer als 0 sein")
-	}
-	if (in.Type == MovementCorrect || in.Type == MovementInventory) && in.Qty < 0 {
-		return nil, fmt.Errorf("menge darf nicht negativ sein")
+	if err := checkMove(in); err != nil {
+		return nil, err
 	}
 	m := &StockMovement{
 		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,

@@ -48,8 +48,8 @@
     </section>
     <section class="mb-sec" data-show="correct">
       <h2>{{t "Grund der Korrektur"}}</h2>
-      <div class="mb-reasons">{{range .CorrectReasons}}<label><input type="radio" name="reason" value="{{.}}"> {{t .}}</label>{{end}}</div>
-      <input class="form-input" name="reason_text" maxlength="200" placeholder="{{t "oder eigener Grund"}}" aria-label="{{t "Eigener Grund"}}">
+      <div class="mb-reasons">{{range .CorrectReasons}}<label><input type="radio" name="reason" value="{{.}}"{{if eq . $.Reason}} checked{{end}}> {{t .}}</label>{{end}}</div>
+      <input class="form-input" name="reason_text" maxlength="200" value="{{.ReasonText}}" placeholder="{{t "oder eigener Grund"}}" aria-label="{{t "Eigener Grund"}}">
       <p class="mb-hint">{{t "Bei einer Korrektur trägst du den gezählten Bestand am Lagerort ein."}}</p>
     </section>
 
@@ -69,7 +69,7 @@
     </section>
 
     <section class="mb-sec">
-      <label class="mb-f"><span>{{t "Notiz (freiwillig)"}}</span><textarea class="form-input" name="notes" rows="2" maxlength="1000"></textarea></label>
+      <label class="mb-f"><span>{{t "Notiz (freiwillig)"}}</span><textarea class="form-input" name="notes" rows="2" maxlength="1000">{{.Notes}}</textarea></label>
     </section>
 
     <div class="mb-go">
@@ -78,5 +78,5 @@
     </div>
   </form>
 </div>
-<script type="application/json" id="mb-data">{{dict "prefill" .Prefill "storages" .Storages "device" (and .Terminal .Terminal.Device) "ok" (ne .Message "") "back" (or (and .Terminal "/terminal/neu") "/inventory")}}</script>
+<script type="application/json" id="mb-data">{{dict "prefill" .Prefill "storages" .Storages "device" (and .Terminal .Terminal.Device) "restore" (ne .Error "") "back" (or (and .Terminal "/terminal/neu") "/inventory")}}</script>
 {{end}}

@@ -129,7 +129,7 @@
   <div class="sc-cand">
     <div style="flex:1;min-width:180px"><b>{{.PartNumber}} – {{.Name}}</b><div class="rec-sub">Bestand {{.StockText}}{{if .Unit}} {{.Unit}}{{end}} · {{.Reason}}</div></div>
     <a class="btn btn-small" href="/inventory/{{.ID}}"><i class="ti ti-eye"></i> Öffnen</a>
-    <a class="btn btn-small" href="/inventory/{{.ID}}?tab=stock"><i class="ti ti-arrows-exchange"></i> Buchen</a>
+    <a class="btn btn-small" href="/inventory/book?teil={{.ID}}"><i class="ti ti-arrows-exchange"></i> {{t "Buchen"}}</a>
   </div>
   {{else}}<p class="rec-sub">Kein passendes Teil im Lager gefunden.</p>{{end}}
 </div>

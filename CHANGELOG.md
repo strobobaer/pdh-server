@@ -21,11 +21,14 @@ im Kapitel „Versionen & Updates“ an.
 ### Geändert
 - Etiketten-QR-Code, Kanban-Karte, Ersatzteilliste und Teil öffnen jetzt „Material buchen“; der Buchungsdialog der Ersatzteilliste und das Buchungsformular im Teil entfallen. Gedruckte Etiketten funktionieren weiter und behalten ihren Lagerplatz.
 - Die Art „Sonstiges“ ist in der Korrektur aufgegangen (mit Gründen wie Ausschuss oder Fund).
-- Die Rolle „Terminal“ darf Material buchen (Ersatzteile ein-/ausbuchen und reservieren).
+- Die Rolle „Terminal“ darf Material buchen (Ersatzteile ein-/ausbuchen und reservieren) – nur mit eingeschaltetem Schalter und, bei „Nur mit Karte“, mit Karte.
+- Wer bisher mit „Lager bearbeiten“ buchen durfte, bekommt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ in derselben Abteilung dazu.
+- Rückgaben und Rückbuchungen zählen im Vorgang und im Wartungsprotokoll als Gegenbuchung, nicht mehr als zusätzlicher Verbrauch.
+- Ein eindeutiger Barcode-Treffer und „Buchen“ in der Bauteil-Erkennung öffnen „Material buchen“.
 
 ### Sicherheit
 - Buchen verlangt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ (bisher reichte auch „Lager bearbeiten“) und prüft es je Abteilung – für das Teil und für den Vorgang oder die Anlage, auf die gebucht wird.
-- Die Schnittstelle POST /api/v1/inventory/book verlangt für Korrektur, Inventur und Umlagerung das Korrektur-Recht, prüft die Abteilung je Teil und Bezug und lässt bei einer Entnahme keinen Minusbestand mehr zu.
+- Die Schnittstelle POST /api/v1/inventory/book verlangt für Korrektur, Inventur und Umlagerung zusätzlich das Korrektur-Recht, prüft die Abteilung je Teil und Bezug, lässt bei einer Entnahme keinen Minusbestand und keine ungültigen Mengen mehr zu und nimmt keine Buchungen von Terminals an.
 
 ## [0.82.96] – 2026-12-01
 

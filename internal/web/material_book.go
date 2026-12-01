@@ -98,7 +98,8 @@ type MaterialBookData struct {
 	Target              string          // record | infra
 	RefValue, RefLabel  string
 	Infra, InfraLabel   string
-	Reference           string
+	Reference, Notes    string
+	Reason, ReasonText  string
 	CorrectReasons      []string
 	Terminal            *bookTerminal
 	Once                string
@@ -156,27 +157,36 @@ func (h *Handler) bookTerminalFor(r *http.Request) (*bookTerminal, *users.User, 
 		return nil, nil, true
 	}
 	t := &bookTerminal{Name: strings.TrimSpace(u.FirstName + " " + u.LastName), Device: h.terminalDeviceSession(r)}
-	if h.db != nil {
-		if isTerm, err := h.isTerminalUser(r.Context(), u.ID); err != nil {
-			return nil, nil, false
-		} else if isTerm {
-			set, _, err := h.terminalFunctions(r.Context(), u.ID)
-			if err != nil || !set["material"].Enabled {
-				return nil, nil, false
-			}
-		}
+	if h.db == nil {
+		return nil, nil, false
+	}
+	// Schalter gilt für jeden Systembenutzer (Grundwert aus, fail-closed) – nicht nur für
+	// erkannte Terminals mit Anlage oder Gerät.
+	set, _, err := h.terminalFunctions(r.Context(), u.ID)
+	if err != nil || !set["material"].Enabled {
+		return nil, nil, false
 	}
 	var card *users.User
-	if t.Device && h.db != nil {
+	if t.Device { // Karten gibt es nur in der Gerätesitzung
 		if p, err := h.cardSessionPerson(r.Context(), u.ID); err == nil && p != nil {
 			card = p
 			t.Person = strings.TrimSpace(p.FirstName + " " + p.LastName)
 		}
-		if card == nil && h.terminalVorgaengeModus(r.Context(), u.ID) != vorgModusOhneKarte {
-			t.NeedCard = true
-		}
+	}
+	// „Nur mit Karte“ gilt auch bei einer Passwortsitzung des Systembenutzers (dort gibt es nie eine Karte)
+	if card == nil && h.terminalVorgaengeModus(r.Context(), u.ID) != vorgModusOhneKarte {
+		t.NeedCard = true
 	}
 	return t, card, true
+}
+
+// systemBookOK: darf ein Systembenutzer (Terminal) gerade buchen? Nur mit Schalter und – in der
+// Betriebsart „nur mit Karte“ – mit Karte. Für alle anderen Personen true. Gilt für jeden Weg,
+// der das Recht inventory.book nutzt (Vorgangssuche, Kanban, Teileseite), damit das Recht der
+// Rolle „terminal“ (Migration 240) nicht an Schalter und Karte vorbei wirkt.
+func (h *Handler) systemBookOK(r *http.Request) bool {
+	term, _, ok := h.bookTerminalFor(r)
+	return ok && (term == nil || !term.NeedCard)
 }
 
 // MaterialBookPage: GET /inventory/book
@@ -198,7 +208,8 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 		CanBook:  book, CanCorrect: correct, CanMovements: h.hasPerm(r, "inventory.view"),
 		Target: "record", CorrectReasons: bookingCorrectReasons, Terminal: term,
 		Once: newBookOnce(), Message: q.Get("msg"), Error: q.Get("err"),
-		Reference: truncateRunes(q.Get("reference"), 250),
+		Reference: truncateRunes(q.Get("reference"), 250), Notes: truncateRunes(q.Get("notes"), 1000),
+		Reason: truncateRunes(q.Get("reason"), 200), ReasonText: truncateRunes(q.Get("reason_text"), 200),
 	}
 	for _, a := range bookArts {
 		if (a.Correct && correct) || (!a.Correct && book) {
@@ -241,6 +252,8 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 				p.Loc = loc
 			}
 			d.Prefill = append(d.Prefill, p)
+		} else if d.Error == "" {
+			d.Error = tr(d.Lang, "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.")
 		}
 	}
 	h.render(w, "inventory_book", d)
@@ -459,12 +472,16 @@ func (h *Handler) checkBookTarget(r *http.Request, perm, target, ref, infra stri
 	if !ok || rid == "" {
 		return bookTarget{}, http.StatusBadRequest, errors.New("Bitte den Vorgang auswählen – oder „Anlage“ wählen")
 	}
+	if !uuidInPathRe.MatchString(rid) {
+		return bookTarget{}, http.StatusBadRequest, errors.New("Vorgang ungültig")
+	}
+	// erst Sicht und Recht, dann der Titel – kein Titel fremder Vorgänge in Meldungen
+	if !h.recordInScope(ctx, h.requestScope(r), kind, rid) || !h.hasPermRec(r, perm, kind, rid) {
+		return bookTarget{}, http.StatusForbidden, errors.New("Für diesen Vorgang fehlt das Recht zum Buchen.")
+	}
 	label, err := h.bookRefLabel(ctx, kind, rid, returning)
 	if err != nil {
 		return bookTarget{}, http.StatusBadRequest, err
-	}
-	if !h.recordInScope(ctx, h.requestScope(r), kind, rid) || !h.hasPermRec(r, perm, kind, rid) {
-		return bookTarget{}, http.StatusForbidden, errors.New("Für diesen Vorgang fehlt das Recht zum Buchen.")
 	}
 	return bookTarget{Kind: kind, ID: rid, Label: label}, 0, nil
 }
@@ -533,6 +550,11 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if x := v("infrastructure_id"); isUUIDString(x) && v("target") == "infra" {
 		keep.Set("anlage", x)
+	}
+	for _, k := range []string{"reference", "notes", "reason", "reason_text"} { // nach einem Fehler wieder im Formular
+		if x := v(k); x != "" {
+			keep.Set(k, truncateRunes(x, 300))
+		}
 	}
 	if term != nil && term.NeedCard {
 		bookBack(w, r, art.Key, keep, "", errors.New("Bitte zuerst am Terminal die Karte vorhalten."))
@@ -669,6 +691,9 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 		msg += " – jetzt leer: " + strings.Join(empty, ", ")
 	}
 	componentLog("lager").Info().Str("art", art.Key).Int("positionen", len(items)).Str("bezug", tgt.Label).Str("von", actor).Bool("terminal", term != nil).Msg("material gebucht")
+	for _, k := range []string{"reference", "notes", "reason", "reason_text"} { // nach Erfolg nur Art und Bezug
+		keep.Del(k)
+	}
 	bookBack(w, r, art.Key, keep, msg, nil)
 }
 
@@ -699,6 +724,9 @@ func (h *Handler) PartBookingRedirect(w http.ResponseWriter, r *http.Request) {
 // (Abteilung), ein Vorgang muss offen sein (Zugang mit Bezug: bis 90 Tage abgeschlossen),
 // höchstens ein Bezug.
 func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMovementInput) (int, string) {
+	if u := getUser(r); u != nil && u.IsSystemUser { // Terminals buchen nur über „Material buchen“ (Schalter, Karte)
+		return http.StatusForbidden, "terminals buchen über die seite „material buchen“"
+	}
 	perm := "inventory.book"
 	switch in.Type {
 	case inventory.MovementIn, inventory.MovementOut:

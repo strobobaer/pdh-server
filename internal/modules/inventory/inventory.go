@@ -335,8 +335,13 @@ func (r *Repository) BookMovement(ctx context.Context, m *StockMovement) error {
 // bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer
 // Reservierungen genutzt).
 func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
-	// Zeile sperren: zwei gleichzeitige Buchungen am selben Lagerplatz
-	// würden sonst vom selben Altbestand ausgehen.
+	// Erst das Teil, dann den Lagerplatz sperren – überall in dieser Reihenfolge (keine
+	// Verklemmung mit Mehrfachbuchungen; die Gesamtmenge stock_qty sieht dann alle Buchungen
+	// anderer Transaktionen auf dieses Teil). Der Lagerplatz würde sonst bei zwei gleichzeitigen
+	// Buchungen vom selben Altbestand ausgehen.
+	if err := lockPart(ctx, tx, m.PartID); err != nil {
+		return err
+	}
 	var current float64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(qty,0)::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2 FOR UPDATE`,
 		m.PartID, m.StorageNodeID).Scan(&current); err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -611,14 +616,8 @@ func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string
 	if locked {
 		return nil, fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
 	}
-	if in.Type == MovementReserve || in.Type == MovementUnreserve {
-		return nil, fmt.Errorf("reservierungen werden über den vorgang gebucht")
-	}
-	if (in.Type == MovementIn || in.Type == MovementOut) && in.Qty <= 0 {
-		return nil, fmt.Errorf("menge muss größer als 0 sein")
-	}
-	if (in.Type == MovementCorrect || in.Type == MovementInventory) && in.Qty < 0 {
-		return nil, fmt.Errorf("menge darf nicht negativ sein")
+	if err := checkMove(in); err != nil {
+		return nil, err
 	}
 	m := &StockMovement{
 		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,

@@ -36,13 +36,19 @@
   function save() {
     try { sessionStorage.setItem(KEY, JSON.stringify(rows)); } catch (e) { /* privat: ohne Merken */ }
   }
+  var MAXQ = 1000000; // wie inventory.MaxQty – schützt vor Scannercodes im Mengenfeld
+  // Summe aller Zeilen mit demselben Teil am selben Lagerort (zwei Zeilen dürfen den Bestand nicht überziehen)
+  function sumAt(r) {
+    return rows.reduce(function (s, x) { var q = num(x.qty); return s + (x.part.id === r.part.id && x.loc === r.loc && !isNaN(q) ? q : 0); }, 0);
+  }
   function warnFor(r) {
     var have = stockAt(r.part, r.loc), q = num(r.qty), a = art();
-    if (isNaN(q) || q < 0 || (a !== 'correct' && q <= 0)) return { level: 'err', text: T('Bitte eine gültige Menge eingeben') };
+    if (isNaN(q) || !isFinite(q) || q < 0 || q > MAXQ || (a !== 'correct' && q <= 0)) return { level: 'err', text: T('Bitte eine gültige Menge eingeben') };
     if (!r.loc) return { level: 'err', text: T('Kein Bestand') };
     if (a === 'out' || a === 'reserve') {
-      if (q > have) return { level: 'err', text: T('nicht genug Bestand (vorhanden: %s)').replace('%s', fmt(have)) };
-      if (q === have) return { level: 'warn', text: T('Lagerort wird leer') };
+      var all = sumAt(r);
+      if (all > have) return { level: 'err', text: T('nicht genug Bestand (vorhanden: %s)').replace('%s', fmt(have)) };
+      if (all === have) return { level: 'warn', text: T('Lagerort wird leer') };
     }
     if (a === 'correct' && q === 0) return { level: 'warn', text: T('Lagerort wird leer') };
     return null;
@@ -68,6 +74,7 @@
       sel.setAttribute('aria-label', T('Lagerort'));
       var opts = locOptions(r.part);
       if (!opts.length) { var o0 = el('option', null, T('Kein Bestand')); o0.value = ''; sel.appendChild(o0); r.loc = ''; }
+      if (r.wantLoc && opts.some(function (o) { return o.id === r.wantLoc; })) r.loc = r.wantLoc;
       if (opts.length && !opts.some(function (o) { return o.id === r.loc; })) r.loc = opts[0].id;
       opts.forEach(function (o) {
         var op = el('option', null, o.path + (o.qty ? ' (' + fmt(o.qty) + ')' : ''));
@@ -75,7 +82,7 @@
         if (o.id === r.loc) op.selected = true;
         sel.appendChild(op);
       });
-      sel.addEventListener('change', function () { r.loc = sel.value; render(); });
+      sel.addEventListener('change', function () { r.loc = sel.value; r.wantLoc = sel.value; render(); });
       tl.appendChild(sel);
       tr.appendChild(tl);
       tr.appendChild(el('td', 'mb-num', fmt(stockAt(r.part, r.loc)) + ' ' + (r.part.unit || '')));
@@ -90,7 +97,8 @@
         w.className = 'mb-w' + (x ? ' ' + x.level : '');
         qi.setAttribute('aria-invalid', x && x.level === 'err' ? 'true' : 'false');
       }
-      qi.addEventListener('input', function () { r.qty = qi.value; save(); showWarn(); });
+      qi.addEventListener('input', function () { r.qty = qi.value; save(); render2(); });
+      qi.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); findIn.focus(); } });
       tq.appendChild(qi);
       tq.appendChild(w);
       showWarn();
@@ -108,10 +116,21 @@
     });
     save();
   }
+  // Warnungen aller Zeilen neu (Summe je Teil/Lagerort), ohne die Felder neu zu bauen
+  function render2() {
+    var ws = tbody.querySelectorAll('.mb-w'), qs = tbody.querySelectorAll('.mb-qty');
+    rows.forEach(function (r, i) {
+      var x = warnFor(r);
+      if (!ws[i]) return;
+      ws[i].textContent = x ? x.text : '';
+      ws[i].className = 'mb-w' + (x ? ' ' + x.level : '');
+      qs[i].setAttribute('aria-invalid', x && x.level === 'err' ? 'true' : 'false');
+    });
+  }
   function addPart(p, loc) {
     var has = (p.locs || []).some(function (l) { return l.id === loc; });
     var start = has || (loc && art() !== 'out' && art() !== 'reserve') ? loc : ((p.locs && p.locs[0]) ? p.locs[0].id : '');
-    rows.push({ part: p, loc: start || '', qty: '1' });
+    rows.push({ part: p, loc: start || '', wantLoc: loc || '', qty: '1' });
     active = rows.length - 1;
     render();
     var inputs = tbody.querySelectorAll('.mb-qty');
@@ -120,7 +139,7 @@
   function removeAt(i) {
     if (i < 0 || i >= rows.length) return;
     rows.splice(i, 1);
-    active = Math.min(active, rows.length - 1);
+    active = -1;
     render();
   }
   function showSections() {
@@ -192,6 +211,7 @@
     refHits.textContent = '';
     refIn.value = '';
   }
+  refIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
   refIn.addEventListener('input', function () {
     clearTimeout(rtimer);
     var v = refIn.value.trim();
@@ -251,13 +271,14 @@
   });
 
   // Start: nach einem Erfolg Liste leeren, sonst gemerkte Positionen zurückholen, dann Vorbelegung
-  if (data.ok) {
-    try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
-  } else {
+  if (data.restore) { // nur nach einer abgelehnten Buchung: die Eingaben kommen zurück
     try { rows = JSON.parse(sessionStorage.getItem(KEY) || '[]') || []; } catch (e) { rows = []; }
+    rows = rows.filter(function (r) { return r && r.part && r.part.id; });
+  } else {
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
   }
   (data.prefill || []).forEach(function (p) {
-    if (!rows.some(function (r) { return r.part.id === p.id; })) rows.push({ part: p, loc: p.loc || ((p.locs && p.locs[0]) ? p.locs[0].id : ''), qty: '1' });
+    if (!rows.some(function (r) { return r.part.id === p.id; })) rows.push({ part: p, loc: p.loc || ((p.locs && p.locs[0]) ? p.locs[0].id : ''), wantLoc: p.loc || '', qty: '1' });
   });
   showSections();
   render();
@@ -271,7 +292,10 @@
   // Terminal: Kartensitzung halten, solange die Seite offen ist (sonst endet sie nach 2 Minuten)
   if (data.device) {
     var cardEl = document.getElementById('mb-card');
-    setInterval(function () {
+    var lastPing = 0;
+    var ping = function () {
+      if (Date.now() - lastPing < 20000) return;
+      lastPing = Date.now();
       fetch('/terminal/card/ping', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: '{}' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (d) {
@@ -279,7 +303,10 @@
           cardEl.textContent = d.active ? '· ' + T('Es bucht') + ': ' + d.name : '· ' + T('Keine Karte – bitte am Terminal die Karte vorhalten.');
         })
         .catch(function () { /* offline: Anzeige bleibt */ });
-    }, 30000);
+    };
+    // nur nach Bedienung verlängern (wie terminal.js): eine verlassene Seite hält keine fremde Karte offen
+    document.addEventListener('pointerdown', ping, true);
+    document.addEventListener('keydown', ping, true);
   }
 
   window.pdhBook = {

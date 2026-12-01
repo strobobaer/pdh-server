@@ -622,7 +622,7 @@ func (h *Handler) InventoryLookupWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	hits := h.matchParts(r.Context(), codes, nil, "")
 	if len(hits) == 1 || (len(hits) > 1 && hits[0].Score > hits[1].Score) {
-		http.Redirect(w, r, "/inventory/"+hits[0].ID+"?tab=stock", http.StatusSeeOther)
+		http.Redirect(w, r, "/inventory/book?teil="+url.QueryEscape(hits[0].ID), http.StatusSeeOther) // eindeutiger Treffer: buchen
 		return
 	}
 	http.Redirect(w, r, "/inventory?q="+urlQueryEscapeCode(code), http.StatusSeeOther)

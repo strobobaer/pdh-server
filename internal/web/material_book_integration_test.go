@@ -318,3 +318,114 @@ func TestMaterialBookTerminal(t *testing.T) {
 		t.Errorf("Buchender %s (erwartet die Person mit der Karte %s), Notiz %q", by, x.person, notes)
 	}
 }
+
+// Terminal: Passwortsitzung (kein Gerät) bei „nur mit Karte“, Schnittstelle und andere Wege.
+func TestMaterialBookTerminalOtherWays(t *testing.T) {
+	x := newPDHEnv(t)
+	e := x.e
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_settings WHERE user_id = $1::uuid`, x.term) })
+	x.h.inv = inventory.NewService(inventory.NewRepository(e.pool))
+	e.exec(`INSERT INTO terminal_settings (user_id) VALUES ($1::uuid) ON CONFLICT (user_id) DO NOTHING`, x.term)
+	sys := &users.User{ID: x.term, Role: users.Role("terminal"), IsSystemUser: true}
+	req := func() *http.Request { return withUser(httptest.NewRequest(http.MethodGet, "/inventory/book", nil), sys) }
+	// Schalter aus: kein Buchen über irgendeinen Weg, der canBookParts nutzt (Vorgangssuche, Kanban)
+	e.exec(`UPDATE terminal_settings SET fn_material = false WHERE user_id = $1::uuid`, x.term)
+	if x.h.canBookParts(req()) {
+		t.Error("Schalter aus: canBookParts erlaubt")
+	}
+	// Schalter an, Passwortsitzung (ohne Gerät), Betriebsart nur mit Karte: gesperrt
+	e.exec(`UPDATE terminal_settings SET fn_material = true WHERE user_id = $1::uuid`, x.term)
+	e.must(x.h.saveTerminalVorgaengeModus(e.ctx, x.term, vorgModusNurKarte, x.person))
+	if x.h.canBookParts(req()) {
+		t.Error("nur mit Karte ohne Karte (Passwortsitzung): canBookParts erlaubt")
+	}
+	term, _, ok := x.h.bookTerminalFor(req())
+	if !ok || term == nil || !term.NeedCard {
+		t.Errorf("Passwortsitzung: NeedCard fehlt (%+v %v)", term, ok)
+	}
+	// ohne Karte erlaubt (Betriebsart ohne_karte): Seite ja
+	e.must(x.h.saveTerminalVorgaengeModus(e.ctx, x.term, vorgModusOhneKarte, x.person))
+	if !x.h.canBookParts(req()) {
+		t.Error("ohne_karte: canBookParts gesperrt")
+	}
+	// Schnittstelle: Systembenutzer immer gesperrt
+	in := inventory.BookMovementInput{PartID: x.plant, StorageNodeID: x.plant, Type: inventory.MovementIn, Qty: 1}
+	if code, _ := x.h.InventoryBookAllowed(req(), &in); code != http.StatusForbidden {
+		t.Errorf("Schnittstelle für Terminal: %d", code)
+	}
+}
+
+func TestMaterialBookEdgeCases(t *testing.T) {
+	m := newMBEnv(t)
+	e := m.e
+	// ungültige Mengen
+	for _, q := range []string{"NaN", "Inf", "1e308", "2000000"} {
+		f := pos(url.Values{"art": {"in"}}, m.partA, m.n1, q)
+		if _, er := redirectMsg(t, m.post(m.boss, f)); er == "" {
+			t.Errorf("Menge %s wurde gebucht", q)
+		}
+	}
+	if q := m.stock(m.partA, m.n1); q != 5 {
+		t.Errorf("Bestand nach ungültigen Mengen: %v", q)
+	}
+	// Teil ohne Anlage: Recht nur in Abteilung A genügt (keine Abteilung = gilt für alle mit dem Recht)
+	free := e.id(`INSERT INTO spare_parts (part_number, name, unit, created_by) VALUES ('MBF-'||$1::text, 'Schraube', 'Stk', $2::uuid) RETURNING id::text`, e.sfx, m.boss)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM infrastructure_pending_parts WHERE part_id = $1::uuid`, free)
+		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, free)
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, free)
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, free)
+	})
+	if _, er := redirectMsg(t, m.post(m.booker, pos(url.Values{"art": {"in"}}, free, m.n1, "4"))); er != "" {
+		t.Errorf("Teil ohne Anlage: %q", er)
+	}
+	// Reservierung auf eine Anlage
+	f := pos(url.Values{"art": {"reserve"}, "target": {"infra"}, "infrastructure_id": {m.infraA}}, free, m.n1, "2")
+	if _, er := redirectMsg(t, m.post(m.booker, f)); er != "" {
+		t.Fatalf("Reservierung auf Anlage: %q", er)
+	}
+	var pp int
+	_ = e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM infrastructure_pending_parts WHERE part_id = $1::uuid AND reserved`, free).Scan(&pp)
+	if pp != 1 {
+		t.Errorf("Reservierung auf Anlage: %d Merkposten", pp)
+	}
+	// Lagerort in laufender Inventur: gesperrt, nichts gebucht
+	sess := e.id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, created_by) VALUES ($1::uuid, $1::uuid, $2::uuid) RETURNING id::text`, m.n2, m.boss)
+	e.exec(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid)`, sess, m.n2)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, sess) })
+	f = url.Values{"art": {"in"}}
+	pos(pos(f, m.partA, m.n1, "1"), m.partA, m.n2, "1")
+	if _, er := redirectMsg(t, m.post(m.boss, f)); !strings.Contains(er, "inventur") && !strings.Contains(er, "Inventur") {
+		t.Errorf("Inventursperre: %q", er)
+	}
+	if q := m.stock(m.partA, m.n1); q != 5 {
+		t.Errorf("Teilbuchung trotz Inventursperre: %v", q)
+	}
+	// Rückgabe zählt im Vorgang als Gegenbuchung
+	open := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('MB-Saldo', 'detected'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, m.infraA, m.boss)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE fault_id = $1::uuid`, open)
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE id = $1::uuid`, open)
+	})
+	if _, er := redirectMsg(t, m.post(m.boss, pos(url.Values{"art": {"out"}, "target": {"record"}, "ref": {"fault:" + open}}, m.partA, m.n1, "3"))); er != "" {
+		t.Fatalf("Entnahme: %q", er)
+	}
+	if _, er := redirectMsg(t, m.post(m.boss, pos(url.Values{"art": {"return"}, "target": {"record"}, "ref": {"fault:" + open}}, m.partA, m.n1, "1"))); er != "" {
+		t.Fatalf("Rückgabe: %q", er)
+	}
+	var net float64
+	_ = e.pool.QueryRow(e.ctx, `SELECT SUM(CASE WHEN type::text IN ('in', 'unreserve') THEN -qty ELSE qty END)::float8 FROM stock_movements WHERE fault_id = $1::uuid`, open).Scan(&net)
+	if net != 2 {
+		t.Errorf("Verbrauch nach Rückgabe: %v, erwartet 2", net)
+	}
+	// Fehler bei fremdem Vorgang nennt keinen Titel
+	foreign := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('MB-GEHEIM-B', 'resolved'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, m.infraB, m.boss)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM faults WHERE id = $1::uuid`, foreign) })
+	rec := m.post(m.booker, pos(url.Values{"art": {"out"}, "target": {"record"}, "ref": {"fault:" + foreign}}, m.partA, m.n1, "1"))
+	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "GEHEIM") {
+		t.Errorf("fremder Vorgang: HTTP %d %q", rec.Code, rec.Body.String())
+	}
+}
+

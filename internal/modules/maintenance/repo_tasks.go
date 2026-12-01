@@ -419,7 +419,7 @@ func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
 }
 
 func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {
-	rows, err := r.db.Query(ctx, `SELECT sm.id::text, sm.part_id::text, sp.name, sp.part_number, sm.qty, COALESCE(sm.created_by::text, ''),
+	rows, err := r.db.Query(ctx, `SELECT sm.id::text, sm.part_id::text, sp.name, sp.part_number, CASE WHEN sm.type::text IN ('in', 'unreserve') THEN -sm.qty ELSE sm.qty END, COALESCE(sm.created_by::text, ''),
 			COALESCE(u.first_name||' '||u.last_name,''), sm.created_at
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id LEFT JOIN users u ON u.id = sm.created_by
 		WHERE sm.maintenance_task_id=$1::uuid ORDER BY sm.created_at DESC`, taskID)

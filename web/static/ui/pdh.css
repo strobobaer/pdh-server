@@ -877,6 +877,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 @media print{html:has(table[data-list-cols]) :is(body,.app,.frame-app,.frame-body,.main-wrap,.frame-main,.main){display:block!important;height:auto!important;max-height:none!important;overflow:visible!important}html:has(table[data-list-cols]) :is(.sidebar,.topbar,.context,.ctx-tabs,.rail,.ft-top,.ribbon,.ft-user,.global-footer,.pdh-resizer,.lb-noprint,.frame-dialog){display:none!important}}
 /* Material buchen (inventory_book.gohtml, pdh-book.js): Vorlage Aktion – große Flächen, am Terminal noch größer */
 .mb{display:flex;flex-direction:column;gap:var(--sp-3);max-width:1100px}
+.mb [hidden]{display:none!important}
 .mb-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap}
 .mb-head h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .mb-term{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-md)}
