@@ -873,3 +873,5 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .lb-sums .lb-sumcard b{display:block;font-size:var(--fs-md);font-variant-numeric:tabular-nums}
 @media (max-width:560px){.lb-table td.lb-wrap{min-width:120px}.lb-filter .lb-f{flex:1 1 100%}}
 @media print{.lb-filter,.lb-tools,.list-tabs,.lb-detail,.lb-cols-pop{display:none!important}.lb-grid.has-detail{grid-template-columns:minmax(0,1fr)}.lb-scroll{overflow:visible;border:0}}
+/* Drucken einer Liste (Taste „Drucken“): nur die Liste, ohne Rahmen, über alle Seiten statt nur der Bildschirmhöhe */
+@media print{html:has(table[data-list-cols]) :is(body,.app,.frame-app,.frame-body,.main-wrap,.frame-main,.main){display:block!important;height:auto!important;max-height:none!important;overflow:visible!important}html:has(table[data-list-cols]) :is(.sidebar,.topbar,.context,.ctx-tabs,.rail,.ft-top,.ribbon,.ft-user,.global-footer,.pdh-resizer,.lb-noprint,.frame-dialog){display:none!important}}

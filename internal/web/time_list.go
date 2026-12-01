@@ -28,9 +28,10 @@ import (
 //   - für Vorgesetzte die Zeiten ihrer Unterstellten.
 
 const (
-	timeMaxDays   = 366
-	timeShowLimit = 2000
-	timeCSVLimit  = 50000
+	timeTimelineMaxDays = 62 // längere Zeiträume ohne Zeitstrahl (sonst zehntausende Spalten)
+	timeMaxDays         = 366
+	timeShowLimit       = 2000
+	timeCSVLimit        = 50000
 )
 
 // timeTabDefs: Filter-Reiter. „Läuft“ gilt ohne Zeitraum (eine gestern gestartete
@@ -70,11 +71,11 @@ func timeOriginLabel(via string) string {
 
 // timeFilter: gelesene Auswahl samt Sichtbarkeit.
 type timeFilter struct {
-	from, to                                      time.Time
-	preset                                        string // today, week, month oder leer (frei)
-	tab                                           string
+	from, to                                           time.Time
+	preset                                             string // today, week, month oder leer (frei)
+	tab                                                string
 	person, team, dept, infra, target, cc, act, origin string
-	infraIDs, deptIDs                             []string
+	infraIDs, deptIDs                                  []string
 
 	uid     string
 	viewAll bool     // Zeiten aller überall
@@ -167,8 +168,9 @@ func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 	u := getUser(r)
 	f.uid = u.ID
 	if h.hasPerm(r, "timetracking.view_all") {
-		if h.rbac == nil || h.actorIsAdmin(r) {
+		if h.actorIsAdmin(r) {
 			f.viewAll = true
+		} else if h.rbac == nil { // ohne Rechtedienst keine fremden Abteilungen (fail-closed)
 		} else if all, roots := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); all {
 			f.viewAll = true
 		} else {
@@ -278,16 +280,16 @@ const timeListSelect = `SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.des
 	  LEFT JOIN users pf ON pf.id = te.pending_from
 	  LEFT JOIN cost_activities a ON a.id = te.activity_id`
 
-// timeListRow: Buchung samt Herkunft und Tätigkeit.
+// timeListRow: Buchung samt Herkunft, Tätigkeit und ob die Person sie ändern darf.
 type timeListRow struct {
-	e                *timetracking.TimeEntry
-	origin           string
-	actID, actName   string
+	e              *timetracking.TimeEntry
+	origin         string
+	actID, actName string
+	edit           bool
 }
 
-// loadTimeList: Buchungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“).
-func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]timeListRow, error) {
-	args := []any{f.from, f.to.AddDate(0, 0, 1)}
+// listWhere: Bedingungen der Liste samt Reiter ($1/$2 = Zeitraum; „Läuft“ ohne Zeitraum).
+func (f timeFilter) listWhere(args *[]any) []string {
 	where := []string{"te.started_at >= $1 AND te.started_at < $2"}
 	switch f.tab {
 	case "laeuft":
@@ -295,9 +297,34 @@ func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]
 	case "unbestaetigt":
 		where = append(where, "te.pending")
 	}
-	where = append(where, f.conds("te", &args, true)...)
+	return append(where, f.conds("te", args, true)...)
+}
+
+// editExpr: darf die Person die Buchung ändern? Eigene immer; fremde nur mit „Zeiten
+// aller sehen“ in der Abteilung der Buchung (wie mayEditOtherTime) – Unterstellte allein
+// reichen nicht.
+func (f timeFilter) editExpr(args *[]any) string {
+	if f.viewAll {
+		return "true"
+	}
+	*args = append(*args, f.uid)
+	own := fmt.Sprintf("te.user_id = $%d::uuid", len(*args))
+	if len(f.deps) == 0 {
+		return own
+	}
+	*args = append(*args, f.deps)
+	return "(" + own + " OR " + timeDeptCond("te", len(*args), true) + ")"
+}
+
+// loadTimeList: Buchungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“).
+func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]timeListRow, error) {
+	args := []any{f.from, f.to.AddDate(0, 0, 1)}
+	where := f.listWhere(&args)
+	edit := f.editExpr(&args)
 	args = append(args, limit)
-	rows, err := h.db.Query(ctx, timeListSelect+" WHERE "+strings.Join(where, " AND ")+
+	sel := strings.Replace(timeListSelect, "COALESCE(TRIM(a.number || ' ' || a.name), '')",
+		"COALESCE(TRIM(a.number || ' ' || a.name), ''), "+edit, 1)
+	rows, err := h.db.Query(ctx, sel+" WHERE "+strings.Join(where, " AND ")+
 		" ORDER BY te.started_at DESC, te.id DESC LIMIT $"+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return nil, err
@@ -310,13 +337,47 @@ func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
 			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID,
-			&r.origin, &r.actID, &r.actName); err != nil {
+			&r.origin, &r.actID, &r.actName, &r.edit); err != nil {
 			return nil, err
 		}
 		r.e = e
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// timeSums: Summen über ALLE Buchungen der Auswahl (nicht nur die gezeigten): je Person
+// nach Benutzer-ID, beendete und bestätigte Buchungen; zusammen in Minuten.
+func (h *Handler) timeSums(ctx context.Context, f timeFilter) (total int, people []TimePersonSum, err error) {
+	args := []any{f.from, f.to.AddDate(0, 0, 1)}
+	where := f.listWhere(&args)
+	rows, err := h.db.Query(ctx, `SELECT te.user_id::text, TRIM(u.first_name || ' ' || u.last_name),
+		COUNT(*) FILTER (WHERE te.duration_min IS NOT NULL AND NOT te.pending),
+		COALESCE(SUM(te.duration_min) FILTER (WHERE te.duration_min IS NOT NULL AND NOT te.pending), 0)
+		FROM time_entries te JOIN users u ON u.id = te.user_id LEFT JOIN infrastructure i ON i.id = te.infrastructure_id
+		LEFT JOIN cost_activities a ON a.id = te.activity_id
+		WHERE `+strings.Join(where, " AND ")+` GROUP BY te.user_id, u.first_name, u.last_name`, args...)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p TimePersonSum
+		var id string
+		if err := rows.Scan(&id, &p.Name, &p.Count, &p.min); err != nil {
+			return 0, nil, err
+		}
+		p.Sum = durationText(p.min)
+		total += p.min
+		people = append(people, p)
+	}
+	sort.Slice(people, func(i, j int) bool {
+		if people[i].min != people[j].min {
+			return people[i].min > people[j].min
+		}
+		return people[i].Name < people[j].Name
+	})
+	return total, people, rows.Err()
 }
 
 // timeTabCounts: Anzahl je Reiter unter derselben Auswahl: alle, läuft, unbestätigt, vergessen.
@@ -387,37 +448,11 @@ func (h *Handler) loadTimeForgotten(ctx context.Context, f timeFilter, limit int
 	return out, rows.Err()
 }
 
-// TimePersonSum: Summe je Person im Filter.
+// TimePersonSum: Summe je Person im Filter (Count = beendete, bestätigte Buchungen).
 type TimePersonSum struct {
 	Name, Sum string
 	Count     int
 	min       int
-}
-
-// timePersonSums: Summe der beendeten, bestätigten Buchungen je Person, größte zuerst.
-func timePersonSums(views []TimeEntryView) []TimePersonSum {
-	byName := map[string]*TimePersonSum{}
-	for _, v := range views {
-		s := byName[v.UserName]
-		if s == nil {
-			s = &TimePersonSum{Name: v.UserName}
-			byName[v.UserName] = s
-		}
-		s.Count++
-		s.min += v.minutes
-	}
-	out := make([]TimePersonSum, 0, len(byName))
-	for _, s := range byName {
-		s.Sum = durationText(s.min)
-		out = append(out, *s)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].min != out[j].min {
-			return out[i].min > out[j].min
-		}
-		return out[i].Name < out[j].Name
-	})
-	return out
 }
 
 // TimeTracking: GET /time – Zeitbuchungen.
@@ -433,7 +468,6 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	infraPaths := infraPathByID(nodes)
-	canEditAll := h.hasPerm(r, "timetracking.view_all") // Server prüft die Abteilung beim Ändern (mayEditOtherTime)
 
 	if q.Get("export") == "csv" {
 		h.timeCSV(w, r, f, infraPaths)
@@ -452,6 +486,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		RangeToISO:   f.to.AddDate(0, 0, 1).Format("2006-01-02T15:04:05"),
 		From:         f.from.Format("2006-01-02"),
 		To:           f.to.Format("2006-01-02"),
+		RangeLabel:   f.from.Format("02.01.2006") + " – " + f.to.Format("02.01.2006"),
 		Tab:          f.tab,
 		Grouped:      q.Get("gruppe") != "keine",
 		Filter: TimeFilterView{Person: f.person, Team: f.team, Dept: f.dept, Infra: f.infra, Target: f.target,
@@ -507,10 +542,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		if len(rows) > timeShowLimit {
 			rows, d.Capped = rows[:timeShowLimit], true
 		}
-		total := 0
 		for _, row := range rows {
 			v := timeEntryView(row.e)
-			v.CanEdit = canEditAll || row.e.UserID == u.ID
+			v.CanEdit = row.edit // der Server prüft beim Ändern noch einmal (mayEditOtherTime)
 			v.Mine = row.e.UserID == u.ID
 			v.ActivityID, v.ActivityName = row.actID, row.actName
 			v.Origin = timeOriginLabel(row.origin)
@@ -518,19 +552,30 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			if row.e.DurationMin != nil && !row.e.Pending { // Unbestätigtes zählt nicht in den Summen
 				v.minutes = *row.e.DurationMin
 			}
-			total += v.minutes
 			d.Entries = append(d.Entries, v)
-			if row.e.StartedAt.In(workLocation).Format("2006-01-02") == today.Format("2006-01-02") {
-				d.TodayCount++
-			}
 			if v.Running && v.Mine && d.Running == nil {
 				running := v
 				d.Running = &running
 			}
 		}
+		total, people, err := h.timeSums(ctx, f)
+		if err != nil {
+			componentLog("zeit").Error().Err(err).Msg("summen der zeitbuchungen")
+		}
 		d.TotalStr = durationText(total)
 		if d.IsAdmin {
-			d.PersonSums = timePersonSums(d.Entries)
+			d.PersonSums = people
+		}
+		if d.Capped && d.Grouped {
+			d.GroupSumsPartial = true
+		}
+		if f.tab == "laeuft" { // Zeitstrahl ab dem frühesten Beginn der laufenden Zeiten
+			for _, row := range rows {
+				if st := row.e.StartedAt.In(workLocation); st.Before(f.from) {
+					day := time.Date(st.Year(), st.Month(), st.Day(), 0, 0, 0, 0, workLocation)
+					d.RangeFromISO = day.Format("2006-01-02T15:04:05")
+				}
+			}
 		}
 		if d.Grouped {
 			d.Groups = groupRowsByInfra(d.Entries, func(v TimeEntryView) (string, string) { return v.InfraID, v.InfraName }, nodes)
@@ -562,6 +607,10 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Tools = listToolsFor(&d.BaseData, "/time", q, d.Grouped, f.tab != "vergessen", exportURL, info)
 
+	// „Einträge heute“: eigene Buchungen von heute – unabhängig von Zeitraum, Reiter und Filter
+	_ = h.db.QueryRow(ctx, `SELECT COUNT(*) FROM time_entries WHERE user_id = $1::uuid AND started_at >= $2 AND started_at < $3`,
+		u.ID, today, today.AddDate(0, 0, 1)).Scan(&d.TodayCount)
+	d.TimelineOff = f.to.Sub(f.from) > timeTimelineMaxDays*24*time.Hour
 	if pend, err := h.time.ListPending(ctx, u.ID); err == nil {
 		for _, e := range pend {
 			v := timeEntryView(e)
@@ -624,10 +673,14 @@ func (h *Handler) timeCSV(w http.ResponseWriter, r *http.Request, f timeFilter, 
 	if f.tab == "vergessen" {
 		f.tab = ""
 	}
-	rows, err := h.loadTimeList(r.Context(), f, timeCSVLimit)
+	rows, err := h.loadTimeList(r.Context(), f, timeCSVLimit+1)
 	if err != nil {
 		componentLog("zeit").Error().Err(err).Msg("zeitbuchungen exportieren")
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+		return
+	}
+	if len(rows) > timeCSVLimit {
+		http.Error(w, fmt.Sprintf("Mehr als %d Zeitbuchungen – bitte den Zeitraum oder Filter enger stellen und erneut exportieren.", timeCSVLimit), http.StatusRequestEntityTooLarge)
 		return
 	}
 	recs := make([][]string, 0, len(rows))

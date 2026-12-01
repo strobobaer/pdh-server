@@ -284,6 +284,7 @@ type PartDetailData struct {
 	BaseData
 	Tab, Message, Error  string
 	CanEdit, CanPartners bool
+	CanMovements         bool // Seite Lagerbewegungen (inventory.view)
 	CanPurchasing        bool
 	Part                 PartMaster
 	Manufacturer         *partnerContact
@@ -376,8 +377,9 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	data := PartDetailData{
-		BaseData: h.baseData(r, "inventory", p.Name, "Ersatzteil"),
-		Tab:      q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"),
+		CanMovements: h.hasPerm(r, "inventory.view"),
+		BaseData:     h.baseData(r, "inventory", p.Name, "Ersatzteil"),
+		Tab:          q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"),
 		CanEdit: h.canEditParts(r), CanPartners: h.canEditPartners(r),
 		Part: p,
 	}

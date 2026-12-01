@@ -566,9 +566,9 @@ func (h *Handler) Routes() chi.Router {
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
-	r.Get("/inventory/lookup", h.InventoryLookupWeb)   // Barcode → Teil
-	r.Get("/scan", h.ScanWeb)                          // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
-	r.Get("/inventory/booking/refs", h.BookingRefsWeb) // offene Vorgänge für Ausbuchung/Reservierung
+	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
+	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
+	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
@@ -2414,24 +2414,27 @@ type TimePageData struct {
 	Activities     []activityGroup // Auswahl „Tätigkeit“ (costcenters_web.go)
 
 	// Baustein Liste (time_list.go, 0.82.96)
-	From, To      string // Zeitraum (JJJJ-MM-TT)
-	Presets       []TimePreset
-	Tab           string
-	Tabs          []ListTab
-	Tools         listTools
-	Grouped       bool
-	Groups        []listGroup[TimeEntryView]
-	PersonSums    []TimePersonSum
-	TotalStr      string
-	Forgotten     []TimeForgottenRow
-	Capped        bool
-	Error         string
-	Filter        TimeFilterView
-	Teams, Depts  []partnerOption
-	CostCenters   []partnerOption
-	Targets       []partnerOption
-	Origins       []partnerOption
-	CanAttendance bool
+	From, To         string // Zeitraum (JJJJ-MM-TT)
+	Presets          []TimePreset
+	Tab              string
+	Tabs             []ListTab
+	Tools            listTools
+	Grouped          bool
+	Groups           []listGroup[TimeEntryView]
+	PersonSums       []TimePersonSum
+	TotalStr         string
+	Forgotten        []TimeForgottenRow
+	Capped           bool
+	Error            string
+	Filter           TimeFilterView
+	Teams, Depts     []partnerOption
+	CostCenters      []partnerOption
+	Targets          []partnerOption
+	Origins          []partnerOption
+	CanAttendance    bool
+	GroupSumsPartial bool   // Liste gekappt: Summen der Gruppen nur über die gezeigten Zeilen
+	TimelineOff      bool   // Zeitraum zu lang für den Zeitstrahl
+	RangeLabel       string // Zeitraum für Anwender („01.12.2026 – 07.12.2026“)
 }
 
 // TimePreset: Schnellwahl des Zeitraums (Heute, Diese Woche, Dieser Monat).

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"time"
 )
@@ -125,9 +126,24 @@ func writeListCSV(w http.ResponseWriter, filename string, head []string, rows []
 	cw.Comma = ';'
 	_ = cw.Write(head)
 	for _, rec := range rows {
-		_ = cw.Write(csvSafe(rec))
+		out := make([]string, len(rec))
+		for i, v := range rec {
+			out[i] = listCSVCell(v)
+		}
+		_ = cw.Write(out)
 	}
 	cw.Flush()
+}
+
+// csvNumber: reine Zahl (auch negativ, mit Komma oder Punkt) – bleibt im Export eine Zahl.
+var csvNumber = regexp.MustCompile(`^-?[0-9]+(?:[.,][0-9]+)?$`)
+
+// listCSVCell: Zahlen unverändert, sonst Schutz vor Formeln (csvSafe).
+func listCSVCell(v string) string {
+	if csvNumber.MatchString(v) {
+		return v
+	}
+	return csvSafe([]string{v})[0]
 }
 
 // listURL: Adresse der Liste mit geänderten Parametern (leerer Wert entfernt ihn).

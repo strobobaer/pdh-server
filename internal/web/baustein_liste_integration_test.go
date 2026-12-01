@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 
-	"pdh/internal/core/users"
 	"pdh/internal/core/infrastructure"
+	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
 )
 
@@ -62,6 +62,11 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	mFree := move(other, "in", "", "4 hours") // Zugang ohne Anlage und ohne Vorgang
 	mOwn := move(lead, "in", "", "5 hours")   // eigene Buchung ohne Anlage
 	mOld := move(other, "out", infraA, "40 days")
+	// Bewegung an einer Störung der Anlage A, ohne eigene Anlage: Abteilung über den Vorgang
+	fault := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('BL-GEHEIM', 'detected'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, infraA, other)
+	mFault := e.id(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, fault_id, reference, created_by, created_at)
+		VALUES ($1::uuid, 'out', 1, 4, 3, $2::uuid, $3::uuid, 'BL-Test', $4::uuid, NOW() - interval '6 hours') RETURNING id::text`, part, node, fault, other)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM faults WHERE id = $1::uuid`, fault) })
 
 	h := &Handler{db: e.pool, rbac: e.rb, infra: infrastructure.NewService(infrastructure.NewRepository(e.pool))}
 	load := func(uid, query string) []string {
@@ -90,13 +95,41 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 			t.Errorf("%s: %v, erwartet %v", name, got, want)
 		}
 	}
-	eq("Abteilung A: Anlage A, Unteranlage, eigene", load(lead, ""), set(mA, mSub, mOwn))
-	eq("überall: alle im Zeitraum", load(boss, ""), set(mA, mSub, mB, mFree, mOwn))
+	eq("Abteilung A: Anlage A, Unteranlage, Störung in A, eigene", load(lead, ""), set(mA, mSub, mFault, mOwn))
+	eq("überall: alle im Zeitraum", load(boss, ""), set(mA, mSub, mB, mFree, mOwn, mFault))
 	eq("Reiter Zugang", load(boss, "art=in"), set(mFree, mOwn))
-	eq("Anlage A mit Unteranlagen", load(boss, "anlage="+infraA), set(mA, mSub))
+	eq("Anlage A mit Unteranlagen (auch über den Vorgang)", load(boss, "anlage="+infraA), set(mA, mSub, mFault))
 	eq("ohne Vorgang", load(boss, "vorgang=none"), set(mA, mSub, mB, mFree, mOwn))
-	eq("freier Zeitraum", load(boss, "von="+e.id(`SELECT (NOW() - interval '41 days')::date::text`)), set(mA, mSub, mB, mFree, mOwn, mOld))
-	eq("ungültige Kennungen fallen weg", load(lead, "anlage=x&lagerort=%27"), set(mA, mSub, mOwn))
+	eq("Vorgang Störung", load(boss, "vorgang=fault"), set(mFault))
+	eq("freier Zeitraum", load(boss, "von="+listToday().AddDate(0, 0, -41).Format("2006-01-02")), set(mA, mSub, mB, mFree, mOwn, mFault, mOld))
+	eq("ungültige Kennungen fallen weg", load(lead, "anlage=x&lagerort=%27"), set(mA, mSub, mFault, mOwn))
+
+	// Titel der Störung nur mit Recht für Störungen; die Suche findet ihn sonst auch nicht
+	ref := func(uid, query string) (title, url string, hidden bool) {
+		t.Helper()
+		req := withUser(httptest.NewRequest(http.MethodGet, "/inventory/movements?"+query, nil), &users.User{ID: uid, Role: users.Role(role)})
+		f := movesFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
+		e.must(h.movesScope(req, &f))
+		f.part = part
+		rows, err := h.loadMovements(e.ctx, f, 100, nil, nil)
+		e.must(err)
+		for _, r := range rows {
+			if r.ID == mFault {
+				return r.RefTitle, r.RefURL, r.RefHidden
+			}
+		}
+		return "", "", false
+	}
+	if title, url, hidden := ref(lead, "vorgang=fault"); title != "" || url != "" || !hidden {
+		t.Errorf("ohne Störungs-Recht: Titel %q, Verweis %q, verborgen %v", title, url, hidden)
+	}
+	eq("Suche nach dem Störungstitel ohne Recht", load(lead, "q=GEHEIM"), nil)
+	e.grant(lead, "faults.view", "", true)
+	e.warm()
+	if title, url, _ := ref(lead, "vorgang=fault"); title != "BL-GEHEIM" || url != "/faults/"+fault {
+		t.Errorf("mit Störungs-Recht: Titel %q, Verweis %q", title, url)
+	}
+	eq("Suche nach dem Störungstitel mit Recht", load(lead, "q=GEHEIM"), set(mFault))
 
 	// Export = gefilterte Liste (die Seite rechnet Filter und Abteilung selbst)
 	req := withUser(httptest.NewRequest(http.MethodGet, "/inventory/movements?export=csv&teil="+part, nil), &users.User{ID: lead, Role: users.Role(role)})
@@ -105,8 +138,8 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/csv") {
 		t.Fatalf("Export: HTTP %d %s", rec.Code, rec.Header().Get("Content-Type"))
 	}
-	if n := len(csvRows(t, rec.Body.String())); n != 3 {
-		t.Errorf("Export der Abteilung A: %d Zeilen, erwartet 3", n)
+	if n := len(csvRows(t, rec.Body.String())); n != 4 {
+		t.Errorf("Export der Abteilung A: %d Zeilen, erwartet 4", n)
 	}
 	rec = httptest.NewRecorder()
 	h.InventoryMovementsPage(rec, withUser(httptest.NewRequest(http.MethodGet, "/inventory/movements", nil), &users.User{ID: nobody, Role: users.Role(role)}))
@@ -131,6 +164,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	t.Cleanup(func() {
 		bg := context.Background()
 		ids := []string{ownerA, ownerB, lead, boss}
+		_, _ = e.pool.Exec(bg, `UPDATE users SET manager_id = NULL WHERE id = ANY($1::uuid[])`, ids)
 		_, _ = e.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = ANY($1::uuid[])`, ids)
 		_, _ = e.pool.Exec(bg, `DELETE FROM work_sessions WHERE user_id = ANY($1::uuid[])`, ids)
 	})
@@ -150,8 +184,11 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at, ended_at, forgotten)
 		VALUES ($1::uuid, 'plant', gen_random_uuid(), 'BT vergessen', NOW() - interval '3 hours', NOW() - interval '3 hours', true)`, ownerA)
 
+	chief := e.user("btch", role, false) // Vorgesetzter von Person B, ohne „Zeiten aller sehen“
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, ownerB, chief)
 	h := &Handler{db: e.pool, rbac: e.rb, infra: infrastructure.NewService(infrastructure.NewRepository(e.pool)),
-		time: timetracking.NewService(timetracking.NewRepository(e.pool))}
+		time:  timetracking.NewService(timetracking.NewRepository(e.pool)),
+		users: users.NewService(users.NewRepository(e.pool), "test", 1)}
 	ours := map[string]bool{onA: true, onB: true, freeA: true, freeB: true, runB: true, oldA: true}
 	filter := func(uid, query string) timeFilter {
 		t.Helper()
@@ -185,7 +222,8 @@ func TestBausteinListeTimeScope(t *testing.T) {
 		}
 	}
 	// fester Zeitraum der letzten zwei Tage (ein Lauf kurz nach Mitternacht hätte „heute“ zu knapp)
-	twoDays := "von=" + e.id(`SELECT (NOW() - interval '2 days')::date::text`) + "&bis=" + e.id(`SELECT NOW()::date::text`)
+	today := listToday()
+	twoDays := "von=" + today.AddDate(0, 0, -2).Format("2006-01-02") + "&bis=" + today.Format("2006-01-02")
 	eq("Leitung A: Anlage in A und Person in A ohne Anlage", load(lead, twoDays), set(onA, freeA))
 	eq("überall", load(boss, twoDays), set(onA, onB, freeA, freeB))
 	eq("eigene ohne Recht", load(ownerA, twoDays), set(onB, freeA))
@@ -195,11 +233,37 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	eq("Anlage A", load(boss, twoDays+"&anlage="+infraA), set(onA))
 	eq("Ziel Sonstiges", load(boss, twoDays+"&ziel=other"), set(freeA, freeB))
 	eq("Person per alter Adresse ?user=", load(boss, twoDays+"&user="+ownerB), set(onA, freeB))
-	wide := "von=" + e.id(`SELECT (NOW() - interval '30 days')::date::text`) + "&bis=" + e.id(`SELECT NOW()::date::text`)
+	wide := "von=" + today.AddDate(0, 0, -30).Format("2006-01-02") + "&bis=" + today.Format("2006-01-02")
 	eq("freier Zeitraum", load(lead, wide), set(onA, freeA, oldA))
+	eq("Vorgesetzter sieht die Zeiten seiner Mitarbeiter", load(chief, twoDays), set(onA, freeB))
+
+	// Bearbeiten nur, wo die Abteilung passt (Unterstellte allein reichen nicht)
+	edit := map[string]bool{}
+	for _, uid := range []string{lead, chief} {
+		rows, err := h.loadTimeList(e.ctx, filter(uid, twoDays), 2000)
+		e.must(err)
+		for _, r := range rows {
+			if ours[r.e.ID] {
+				edit[uid+r.e.ID] = r.edit
+			}
+		}
+	}
+	if !edit[lead+onA] || !edit[lead+freeA] || edit[chief+onA] || edit[chief+freeB] {
+		t.Errorf("Bearbeiten: %v", edit)
+	}
+
+	// Summen über alle Buchungen des Filters, je Person nach Kennung; unbestätigte zählen nicht
+	total, people, err := h.timeSums(e.ctx, filter(boss, twoDays+"&person="+ownerB))
+	e.must(err)
+	if total != 60 || len(people) != 1 || people[0].Count != 2 || people[0].min != 60 {
+		t.Errorf("Summe Person B: %d %+v", total, people)
+	}
+	if total, people, _ := h.timeSums(e.ctx, filter(boss, twoDays+"&person="+ownerA+"&ziel=other")); total != 0 || len(people) != 1 || people[0].Count != 0 {
+		t.Errorf("unbestätigte Buchung zählt mit: %d %+v", total, people)
+	}
 
 	// vergessene Arbeit: Leitung A sieht sie (Person in A), Person B nicht
-	f := filter(lead, twoDays+"&tab=vergessen")
+	f := filter(lead, twoDays+"&tab=vergessen&person="+ownerA)
 	fg, err := h.loadTimeForgotten(e.ctx, f, 50)
 	if err != nil || len(fg) != 1 || fg[0].Title != "BT vergessen" {
 		t.Errorf("vergessene Arbeit für Leitung A: %+v %v", fg, err)

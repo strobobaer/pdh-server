@@ -141,8 +141,8 @@ func TestMovesFilter(t *testing.T) {
 	f.uid, f.deps = "u", []string{"d"}
 	f.tab, f.person, f.storage = "reserve", "33333333-3333-3333-3333-333333333333", "44444444-4444-4444-4444-444444444444"
 	where, args := f.where(true)
-	checkPlaceholders(t, where, len(args))
-	if !strings.Contains(where, "m.created_by = $3::uuid") || !strings.Contains(where, "'unreserve'") {
+	checkPlaceholders(t, where, len(args), 6) // $1–$5 stehen in movesBaseSQL
+	if !strings.Contains(where, "m.created_by = $3::uuid") || !strings.Contains(where, "'unreserve'") || !strings.Contains(where, "m.ref_ok AND m.ref_title") {
 		t.Errorf("Bedingung: %s", where)
 	}
 	f.scopeAll = true
@@ -158,7 +158,7 @@ func TestTimeFilter(t *testing.T) {
 	if !f.from.Equal(a) || !f.to.Equal(b) || f.preset != "week" || f.person == "" || f.target != "" || f.origin != "terminal" || f.tab != "vergessen" {
 		t.Errorf("Filter: %+v", f)
 	}
-	if a.Weekday() != time.Monday || b.Sub(a) != 6*24*time.Hour {
+	if a.Weekday() != time.Monday || !a.AddDate(0, 0, 6).Equal(b) { // Kalendertage, nicht Stunden (Zeitumstellung)
 		t.Errorf("Woche: %v – %v", a, b)
 	}
 	f = timeFilterFrom(url.Values{"von": {today.Format("2006-01-02")}, "bis": {today.Format("2006-01-02")}}, nil)
@@ -169,7 +169,8 @@ func TestTimeFilter(t *testing.T) {
 	f.cc, f.act, f.target = "c", "a", "fault"
 	args := []any{f.from, f.to}
 	conds := f.conds("te", &args, true)
-	checkPlaceholders(t, strings.Join(conds, " AND "), len(args))
+	conds = append(conds, f.editExpr(&args))
+	checkPlaceholders(t, strings.Join(conds, " AND "), len(args), 3)
 	if !f.others() || (timeFilter{}).others() {
 		t.Error("others()")
 	}
@@ -182,16 +183,9 @@ func TestTimeFilter(t *testing.T) {
 	}
 }
 
-func TestTimePersonSums(t *testing.T) {
-	s := timePersonSums([]TimeEntryView{{UserName: "B", minutes: 30}, {UserName: "A", minutes: 90}, {UserName: "B", minutes: 30}, {UserName: "C"}})
-	if len(s) != 3 || s[0].Name != "A" || s[1].Name != "B" || s[1].Count != 2 || s[1].Sum != durationText(60) {
-		t.Errorf("Summen: %+v", s)
-	}
-}
-
-// checkPlaceholders: jeder Platzhalter $n hat ein Argument und jedes Argument ab $3
-// einen Platzhalter ($1/$2 = Zeitraum stehen in der Grundabfrage).
-func checkPlaceholders(t *testing.T, sql string, n int) {
+// checkPlaceholders: jeder Platzhalter $n hat ein Argument und jedes Argument ab $first
+// einen Platzhalter (die davor stehen in der Grundabfrage).
+func checkPlaceholders(t *testing.T, sql string, n, first int) {
 	t.Helper()
 	used := map[int]bool{}
 	for _, m := range regexp.MustCompile(`\$(\d+)`).FindAllStringSubmatch(sql, -1) {
@@ -201,7 +195,7 @@ func checkPlaceholders(t *testing.T, sql string, n int) {
 			t.Errorf("Platzhalter $%d ohne Argument (%d Argumente)", k, n)
 		}
 	}
-	for i := 3; i <= n; i++ {
+	for i := first; i <= n; i++ {
 		if !used[i] {
 			t.Errorf("Argument $%d ohne Platzhalter in %s", i, sql)
 		}
@@ -215,8 +209,8 @@ func TestListPagesRender(t *testing.T) {
 		Before: "5", After: "3", InfraID: "a", InfraPath: "Halle › Linie", RefURL: "/faults/f1", RefLabel: "Störung", RefTitle: "Lager defekt", Selected: true}
 	d := MovementsData{BaseData: b, Rows: []MovementRow{row}, Grouped: true, Sel: &row,
 		Groups: []listGroup[MovementRow]{{Key: "a", Path: "Halle › Linie", Count: 1, Items: []MovementRow{row}, URL: "/inventory/movements?anlage=a"}},
-		Tabs: []ListTab{{Label: "Alle", URL: "/inventory/movements", Active: true, Count: 1}},
-		Tools: listTools{Info: "1 Bewegung", ExportURL: "/inventory/movements?export=csv", Buttons: true, GroupOn: "/inventory/movements", GroupOff: "/inventory/movements?gruppe=keine", Grouped: true}}
+		Tabs:   []ListTab{{Label: "Alle", URL: "/inventory/movements", Active: true, Count: 1}},
+		Tools:  listTools{Info: "1 Bewegung", ExportURL: "/inventory/movements?export=csv", Buttons: true, GroupOn: "/inventory/movements", GroupOff: "/inventory/movements?gruppe=keine", Grouped: true}}
 	out := renderPage(t, tpls, "inventory_movements", d)
 	for _, want := range []string{"Lagerbewegungen", `data-list-cols="lagerbewegungen"`, "Halle › Linie", "Lager defekt", `id="lb-detail"`,
 		"Gruppieren: keine", `data-list-action="cols"`, "export=csv", "Alle Bewegungen dieses Teils"} {
@@ -229,8 +223,8 @@ func TestListPagesRender(t *testing.T) {
 	td := TimePageData{BaseData: tb, IsAdmin: true, Entries: []TimeEntryView{v}, Grouped: true, From: "2026-12-01", To: "2026-12-01", FilterRaster: "day",
 		Groups:     []listGroup[TimeEntryView]{{Key: "a", Path: "Halle", Count: 1, Items: []TimeEntryView{v}, Sum: "1 h"}},
 		PersonSums: []TimePersonSum{{Name: "Anna", Sum: "1 h", Count: 1}}, TotalStr: "1 h",
-		Presets:    []TimePreset{{Key: "today", URL: "/time?von=x", Active: true}}, Targets: timeTargets, Origins: timeOrigins,
-		Tabs:       []ListTab{{Label: "Alle", Active: true}}, Tools: listTools{Info: "1 Buchung"}}
+		Presets: []TimePreset{{Key: "today", URL: "/time?von=x", Active: true}}, Targets: timeTargets, Origins: timeOrigins,
+		Tabs: []ListTab{{Label: "Alle", Active: true}}, Tools: listTools{Info: "1 Buchung"}}
 	out = renderPage(t, tpls, "timetracking", td)
 	for _, want := range []string{"Zeitbuchungen", `name="von"`, `name="herkunft"`, `data-list-cols="zeitbuchungen"`, "Summe je Person", "Anna", "Terminal", `id="entry-e1"`} {
 		if !strings.Contains(out, want) {
@@ -250,5 +244,13 @@ func TestMovementsPageNeedsRight(t *testing.T) {
 	h.InventoryMovementsPage(rec, httptest.NewRequest("GET", "/inventory/movements", nil))
 	if rec.Code != http.StatusForbidden {
 		t.Errorf("ohne Recht: HTTP %d", rec.Code)
+	}
+}
+
+func TestListCSVCell(t *testing.T) {
+	for in, want := range map[string]string{"-3": "-3", "-2,5": "-2,5", "12.75": "12.75", "=SUMME(A1)": "'=SUMME(A1)", "-1+1": "'-1+1", "@x": "'@x", "Lager": "Lager"} {
+		if got := listCSVCell(in); got != want {
+			t.Errorf("%q → %q, erwartet %q", in, got, want)
+		}
 	}
 }

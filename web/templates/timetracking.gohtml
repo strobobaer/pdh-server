@@ -64,7 +64,7 @@
 </form>
 
 {{if .Running}}
-<div style="background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);border-radius:10px;padding:14px;margin-bottom:16px;display:flex;align-items:center;gap:12px">
+<div class="lb-noprint" style="background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);border-radius:10px;padding:14px;margin-bottom:16px;display:flex;align-items:center;gap:12px">
   <div style="width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 5px rgba(16,185,129,.15);flex-shrink:0;animation:pulse 1.5s infinite"></div>
   <svg id="live-clock" width="34" height="34" viewBox="0 0 36 36" style="flex-shrink:0" aria-hidden="true">
     <circle cx="18" cy="18" r="16" fill="none" stroke="var(--green)" stroke-width="1.5" opacity="0.35"/>
@@ -83,7 +83,7 @@
 </div>
 {{end}}
 
-<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">
+<div class="stats lb-noprint" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">
   <div class="stat s-blue">
     <div class="stat-label">Heute</div>
     <div class="stat-val">{{.TodayStr}}</div>
@@ -100,7 +100,7 @@
 </div>
 
 {{if .PendingEntries}}
-<div class="card te-confirm-card" id="te-confirm-card">
+<div class="card te-confirm-card lb-noprint" id="te-confirm-card">
   <div class="card-title"><span><i class="ti ti-clock-exclamation" style="color:var(--amber)"></i> Zu bestätigen ({{len .PendingEntries}})</span><span style="font-size:11px;color:var(--muted);font-weight:400">Kollegen haben dich beim Abschluss eines Vorgangs als beteiligt eingetragen</span></div>
   {{range .PendingEntries}}
   <div class="te-confirm-row" id="pend-{{.ID}}">
@@ -117,6 +117,7 @@
 {{template "list-tabs" .Tabs}}
 {{template "list-tools" .Tools}}
 {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+{{if .GroupSumsPartial}}<p class="lb-note" style="font-size:var(--fs-sm);color:var(--muted);margin:0 0 var(--sp-2)">* {{t "Summen der Gruppen nur über die gezeigten Zeilen; „Zusammen“ und die Summen je Person zählen alle."}}</p>{{end}}
 {{if .PersonSums}}<div class="lb-sums" aria-label="{{t "Summe je Person"}}">
   <div class="lb-sumcard"><span>{{t "Zusammen"}}</span><b>{{.TotalStr}}</b></div>
   {{range .PersonSums}}<div class="lb-sumcard"><span>{{.Name}}</span><b>{{.Sum}}</b><small style="color:var(--muted)">{{.Count}} {{t "Buchungen"}}</small></div>{{end}}
@@ -142,18 +143,18 @@
     {{if .Grouped}}
       {{range .Groups}}<tbody>
         <tr class="lb-ghead"><td colspan="{{if $.IsAdmin}}8{{else}}7{{end}}" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
-          {{if .URL}}<a href="{{.URL}}" title="{{t "Nur diese Anlage"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span><span class="lb-sum">{{.Sum}}</span></td></tr>
+          {{if .URL}}<a href="{{.URL}}" title="{{t "Nur diese Anlage"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span><span class="lb-sum"{{if $.GroupSumsPartial}} title="{{t "Nur über die gezeigten Zeilen"}}"{{end}}>{{.Sum}}{{if $.GroupSumsPartial}}*{{end}}</span></td></tr>
         {{range .Items}}{{template "te-row" (dict "E" . "Admin" $.IsAdmin)}}{{end}}
       </tbody>{{end}}
     {{else}}
       <tbody>{{range .Entries}}{{template "te-row" (dict "E" . "Admin" $.IsAdmin)}}{{end}}</tbody>
     {{end}}
   </table>
-  {{if not .Entries}}<div class="lb-empty"><i class="ti ti-clock" style="font-size:32px;display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Zeitbuchungen in diesem Zeitraum und mit diesem Filter."}}</div>{{end}}
+  {{if not .Entries}}<div class="lb-empty"><i class="ti ti-clock" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Zeitbuchungen in diesem Zeitraum und mit diesem Filter."}}</div>{{end}}
 </div>
 {{end}}
 
-<div class="card" style="margin-top:14px">
+<div class="card lb-noprint" style="margin-top:14px">
   <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
     <span>Zeitstrahl</span>
     <div style="display:flex;gap:8px">
@@ -175,7 +176,7 @@
 </div>
 
 <!-- ── Monatsauswertung ── -->
-<div class="card" style="margin-top:24px">
+<div class="card lb-noprint" style="margin-top:24px">
   <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
     <span>Monatsauswertung</span>
     <div style="display:flex;align-items:center;gap:8px">
@@ -327,14 +328,14 @@
 {{end}}
 
 {{define "context-list"}}
-<div style="font-size:11px;color:var(--muted);margin-bottom:8px">{{.From}} – {{.To}}</div>
-{{range .Entries}}
+<div style="font-size:var(--fs-xs);color:var(--muted);margin-bottom:var(--sp-2)">{{.RangeLabel}}</div>
+{{range $i, $e := .Entries}}{{if lt $i 20}}{{with $e}}
 <div class="act-item">
   <div class="act-dot {{.RefTypeDot}}"></div>
   <div class="act-text">{{.Title}}</div>
   <span style="font-size:10px;color:var(--muted)">{{if .Running}}läuft{{else}}{{.DurationStr}}{{end}}</span>
 </div>
-{{else}}<div style="font-size:11px;color:var(--muted)">Keine Einträge</div>{{end}}
+{{end}}{{end}}{{else}}<div style="font-size:var(--fs-xs);color:var(--muted)">{{t "Keine Einträge"}}</div>{{end}}
 {{end}}
 
 {{block "scripts" .}}
@@ -468,6 +469,12 @@ function renderTimeGantt(){
   var header = document.getElementById('timeline-header');
   var rows = document.getElementById('timeline-rows');
   var empty = document.getElementById('timeline-empty');
+  if({{if .TimelineOff}}true{{else}}false{{end}}){
+    scrollBox.style.display = 'none';
+    empty.textContent = {{t "Der Zeitraum ist für den Zeitstrahl zu lang (höchstens zwei Monate). Die Liste oben zeigt alle Buchungen."}};
+    empty.style.display = 'block';
+    return;
+  }
 
   if(!timelineEntries.length){
     scrollBox.style.display = 'none';

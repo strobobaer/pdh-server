@@ -84,6 +84,10 @@ func pageActions(b *BaseData) pageActs {
 		if g, ok := timeGroup(b); ok {
 			a.Band = append(a.Band, g)
 		}
+		if b.reqQuery.Get("tab") == "vergessen" { // vergessene Arbeit: keine Buchungen zum Exportieren, keine Gruppen
+			a.Band = append(a.Band, listBandGroup(b, ""))
+			return a
+		}
 		a.Band = append(a.Band,
 			listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv"})),
 			listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))

@@ -92,7 +92,7 @@
       <div class="rec-f"><div class="rec-l">Angelegt / geändert</div><div class="rec-v">{{$p.CreatedAt}} / {{$p.UpdatedAt}}</div></div>
     </div>
     <div class="card" style="margin:0">
-      <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Letzte Bewegungen</span></div>
+      <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Letzte Bewegungen</span>{{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements?teil={{.Part.ID}}"><i class="ti ti-history"></i> {{t "Alle Bewegungen dieses Teils"}}</a>{{end}}</div>
       {{range $i, $m := .RecentMoves}}{{if lt $i 5}}
       <div class="rec-row"><div class="grow">{{$m.TypeLabel}}{{if $m.RecordLabel}} · <a href="{{$m.RecordURL}}" data-frame data-frame-title="{{$m.RecordLabel}}" style="color:var(--accent)">{{$m.RecordLabel}}</a>{{end}}<div class="rec-sub">{{$m.Date}} · {{$m.User}}</div></div><b>{{$m.Qty}}</b></div>
       {{end}}{{else}}<div class="rec-sub">Keine Bewegungen</div>{{end}}
@@ -196,6 +196,7 @@
       <div style="display:flex;justify-content:flex-end"><button class="btn btn-primary btn-small" type="submit"><i class="ti ti-check"></i> Buchen</button></div>
     </form>
   </div>
+  {{if .CanMovements}}<p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil={{.Part.ID}}"><i class="ti ti-history"></i> {{t "Alle Bewegungen dieses Teils"}}</a></p>{{end}}
   {{if .Movements}}<div style="margin-top:12px">{{template "sort-bar" .MovesBar}}</div>{{end}}
   <div class="card" style="padding:0;overflow-x:auto;margin-top:{{if .Movements}}0{{else}}12px{{end}}">
     <table>

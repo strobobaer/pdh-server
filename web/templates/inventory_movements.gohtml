@@ -59,7 +59,7 @@
           <tbody>{{range .Rows}}{{template "mv-row" .}}{{end}}</tbody>
         {{end}}
       </table>
-      {{if not .Rows}}<div class="lb-empty"><i class="ti ti-package-off" style="font-size:32px;display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Bewegungen in diesem Zeitraum und mit diesem Filter."}}</div>{{end}}
+      {{if not .Rows}}<div class="lb-empty"><i class="ti ti-package-off" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Bewegungen in diesem Zeitraum und mit diesem Filter."}}</div>{{end}}
     </div>
     {{with .Sel}}
     <aside class="lb-detail" id="lb-detail" aria-label="{{t "Bewegung"}}">
@@ -70,13 +70,13 @@
         <dt>{{t "Bestand"}}</dt><dd>{{.Before}} → {{.After}} {{.Unit}}</dd>
         <dt>{{t "Lagerort"}}</dt><dd>{{if .Path}}<a href="/storage/{{.StorageID}}">{{.Path}}</a>{{else}}–{{end}}</dd>
         <dt>{{t "Anlage"}}</dt><dd>{{if .InfraID}}<a href="/a/{{.InfraID}}">{{.InfraPath}}</a>{{else}}–{{end}}</dd>
-        <dt>{{t "Vorgang"}}</dt><dd>{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else}}{{t "ohne Vorgang"}}{{end}}</dd>
+        <dt>{{t "Vorgang"}}</dt><dd>{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else if .RefHidden}}{{t .RefLabel}} ({{t "kein Zugriff"}}){{else}}{{t "ohne Vorgang"}}{{end}}</dd>
         {{if .Reserved}}<dt>{{t "Ursprung"}}</dt><dd>{{t "Reservierung"}}</dd>{{end}}
         <dt>{{t "Person"}}</dt><dd>{{or .User "–"}}</dd>
         {{if .Reference}}<dt>{{t "Referenz"}}</dt><dd>{{.Reference}}</dd>{{end}}
         {{if .Notes}}<dt>{{t "Notiz"}}</dt><dd>{{.Notes}}</dd>{{end}}
       </dl>
-      <p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil={{.PartID}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Alle Bewegungen dieses Teils"}}</a></p>
+      <p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil={{.PartID}}&amp;von={{$.From}}&amp;bis={{$.To}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Alle Bewegungen dieses Teils"}}</a></p>
     </aside>
     {{end}}
   </div>
@@ -91,6 +91,6 @@
   <td class="lb-num" data-col="bestand">{{.Before}} → {{.After}}</td>
   <td class="lb-wrap" data-col="lagerort">{{or .Path "–"}}</td>
   <td class="lb-wrap" data-col="anlage">{{or .InfraPath "–"}}</td>
-  <td class="lb-wrap" data-col="vorgang">{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else}}–{{end}}</td>
+  <td class="lb-wrap" data-col="vorgang">{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else if .RefHidden}}{{t .RefLabel}} ({{t "kein Zugriff"}}){{else}}–{{end}}</td>
   <td data-col="person">{{or .User "–"}}</td>
 </tr>{{end}}

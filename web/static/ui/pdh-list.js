@@ -6,6 +6,7 @@
   'use strict';
   var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
   var KEY = 'pdh_list_cols_';
+  var opener = null; // Taste, die das Fenster geöffnet hat (Fokus kehrt dorthin zurück)
 
   function hidden(name) {
     try { return JSON.parse(localStorage.getItem(KEY + name) || '[]') || []; } catch (e) { return []; }
@@ -19,14 +20,23 @@
       c.classList.toggle('lb-off', off.indexOf(c.getAttribute('data-col')) >= 0);
     });
   }
-  function closePop() {
+  function closePop(keepFocus) {
     var p = document.getElementById('lb-cols-pop');
-    if (p) p.remove();
+    if (!p) return;
+    var back = p.contains(document.activeElement);
+    p.remove();
+    if (opener) {
+      opener.setAttribute('aria-expanded', 'false');
+      if (back && !keepFocus && typeof opener.focus === 'function') opener.focus();
+    }
+    opener = null;
   }
   function cols(anchor) {
     var table = document.querySelector('table[data-list-cols]');
     if (!table) return;
     if (document.getElementById('lb-cols-pop')) { closePop(); return; }
+    opener = anchor || document.activeElement;
+    if (opener && opener.setAttribute) opener.setAttribute('aria-expanded', 'true');
     var name = table.getAttribute('data-list-cols');
     var off = hidden(name);
     var pop = document.createElement('div');
@@ -58,7 +68,7 @@
     done.type = 'button';
     done.className = 'btn btn-small';
     done.textContent = T('Schließen');
-    done.addEventListener('click', closePop);
+    done.addEventListener('click', function () { closePop(); });
     pop.appendChild(done);
     var host = document.querySelector('.lb-tools') || table.parentNode;
     host.appendChild(pop);
@@ -75,7 +85,7 @@
       return;
     }
     var p = document.getElementById('lb-cols-pop');
-    if (p && !p.contains(e.target) && !e.target.closest('[data-ribbon-action="list-cols"]')) closePop();
+    if (p && !p.contains(e.target) && !e.target.closest('[data-ribbon-action="list-cols"]')) closePop(true);
   });
   function init() { document.querySelectorAll('table[data-list-cols]').forEach(apply); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
