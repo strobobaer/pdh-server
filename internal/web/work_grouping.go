@@ -7,66 +7,17 @@ import "sort"
 // eigene Gruppe unter ihrer Anlage, Vorgaenge ohne Anlage zuletzt. Alles ohne
 // Datenbankzugriff, damit es sich ohne DB pruefen laesst.
 
-// workGroup: eine Gruppe der Vorgangsliste.
-type workGroup struct {
-	Key   string // Anlagen-ID ("" = ohne Anlage)
-	Label string // Name der Anlage
-	Path  string // „Halle A › Linie 1 › Presse“
-	Icon  string
-	Depth int // Einrueckung: 0 = oberste Ebene
-	Count int
-	Items []workCard
-	URL   string // Liste, gefiltert auf diese Anlage
-}
-
-// Pad: Einrueckung des Gruppenkopfs in Pixeln.
-func (g workGroup) Pad() int { return 14 * g.Depth }
+// workGroup: eine Gruppe der Vorgangsliste (Baustein Liste, list_block.go).
+type workGroup = listGroup[workCard]
 
 // groupByInfra: Vorgaenge nach Anlage gruppieren. Bekannte Anlagen kommen in
 // der Reihenfolge des Baums (Eltern vor Kindern), Anlagen, die nicht mehr im
-// Baum stehen, danach alphabetisch, „Ohne Anlage“ zuletzt.
+// Baum stehen, danach alphabetisch, „Ohne Anlage“ zuletzt; innerhalb einer
+// Anlage nach Prioritaet.
 func groupByInfra(items []workCard, nodes []InfraNodeView) []workGroup {
-	if len(items) == 0 {
-		return nil
-	}
-	flat := infraFlat(nodes)
-	depths := infraDepths(flat)
-	byInfra := make(map[string][]workCard, len(flat))
-	var without []workCard
-	for _, c := range items {
-		if c.InfraID == "" {
-			without = append(without, c)
-			continue
-		}
-		byInfra[c.InfraID] = append(byInfra[c.InfraID], c)
-	}
-	groups := make([]workGroup, 0, len(byInfra)+1)
-	for _, n := range flat {
-		cards, ok := byInfra[n.ID]
-		if !ok {
-			continue
-		}
-		delete(byInfra, n.ID)
-		groups = append(groups, workGroup{
-			Key: n.ID, Label: n.Name, Path: n.Path, Icon: n.TypeIcon,
-			Depth: depths[n.ID], Count: len(cards), Items: sortByPriority(cards),
-		})
-	}
-	// Anlagen ausserhalb des Baums (geloescht oder Baum nicht geladen)
-	rest := make([]string, 0, len(byInfra))
-	for id := range byInfra {
-		rest = append(rest, id)
-	}
-	sort.Strings(rest)
-	for _, id := range rest {
-		cards := byInfra[id]
-		groups = append(groups, workGroup{
-			Key: id, Label: cards[0].InfraName, Path: cards[0].InfraName,
-			Icon: "ti-building-factory-2", Count: len(cards), Items: sortByPriority(cards),
-		})
-	}
-	if len(without) > 0 {
-		groups = append(groups, workGroup{Label: "Ohne Anlage", Path: "Ohne Anlage", Icon: "ti-building-off", Count: len(without), Items: sortByPriority(without)})
+	groups := groupRowsByInfra(items, func(c workCard) (string, string) { return c.InfraID, c.InfraName }, nodes)
+	for i := range groups {
+		groups[i].Items = sortByPriority(groups[i].Items)
 	}
 	return groups
 }

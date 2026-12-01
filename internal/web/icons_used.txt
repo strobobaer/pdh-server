@@ -6,6 +6,7 @@ ti-adjustments-alt
 ti-adjustments-cog
 ti-adjustments-horizontal
 ti-alarm
+ti-alarm-off
 ti-alert-circle
 ti-alert-octagon
 ti-alert-triangle
@@ -18,10 +19,12 @@ ti-armchair
 ti-arrow-back-up
 ti-arrow-bar-to-up
 ti-arrow-down
+ti-arrow-down-to-arc
 ti-arrow-left
 ti-arrow-right
 ti-arrow-right-circle
 ti-arrow-up
+ti-arrow-up-from-arc
 ti-arrows-diagonal
 ti-arrows-exchange
 ti-arrows-exchange-2
@@ -308,6 +311,7 @@ ti-note
 ti-notes
 ti-package
 ti-package-import
+ti-package-off
 ti-palette
 ti-paperclip
 ti-password

@@ -1,0 +1,96 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Lagerbewegungen (stock_movements_list.go, 0.82.96): Baustein Liste – Filter, Reiter nach Art,
+     Gruppen nach Infrastruktur, Detail daneben. Vorlage Liste. */}}
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  <div>
+    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</h1>
+    <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Jede Buchung im Lager: Zugang, Abgang, Umlagerung, Korrektur, Inventur und Reservierung – mit Teil, Lagerort, Anlage und Vorgang."}}</p>
+  </div>
+
+  <form class="lb-filter" method="get" action="/inventory/movements" aria-label="{{t "Filter"}}">
+    {{with .Part}}<input type="hidden" name="teil" value="{{.}}">{{end}}
+    {{if not .Grouped}}<input type="hidden" name="gruppe" value="keine">{{end}}
+    {{range .Tabs}}{{if and .Active .Key}}<input type="hidden" name="art" value="{{.Key}}">{{end}}{{end}}
+    <label class="lb-f"><span>{{t "Von"}}</span><input class="form-input" type="date" name="von" value="{{.From}}"></label>
+    <label class="lb-f"><span>{{t "Bis"}}</span><input class="form-input" type="date" name="bis" value="{{.To}}"></label>
+    <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" placeholder="{{t "Teil, Referenz, Notiz, Vorgang"}}" maxlength="100"></label>
+    <label class="lb-f"><span>{{t "Lagerort (mit Unterorten)"}}</span>
+      <select class="form-input" name="lagerort"><option value="">{{t "Alle Lagerorte"}}</option>
+        {{range .Storages}}<option value="{{.Value}}"{{if eq .Value $.Storage}} selected{{end}}>{{.Label}}</option>{{end}}
+      </select></label>
+    <div class="lb-f"><span>{{t "Anlage (mit Unteranlagen)"}}</span>
+      {{template "infra-tree-picker" (dict "Compact" true "TargetID" "mv-infra" "SelectedLabelID" "mv-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>
+    <label class="lb-f"><span>{{t "Vorgang"}}</span>
+      <select class="form-input" name="vorgang"><option value="">{{t "Alle"}}</option>
+        {{range .RefKinds}}<option value="{{.Value}}"{{if eq .Value $.RefKind}} selected{{end}}>{{t .Label}}</option>{{end}}
+      </select></label>
+    <label class="lb-f"><span>{{t "Person"}}</span>
+      <select class="form-input" name="person"><option value="">{{t "Alle"}}</option>
+        {{range .People}}<option value="{{.ID}}"{{if eq .ID $.Person}} selected{{end}}>{{.Name}}</option>{{end}}
+      </select></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> {{t "Anwenden"}}</button>
+      <a class="btn" href="{{.ResetURL}}"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</a>
+    </div>
+  </form>
+  {{if .PartLabel}}<p style="margin:0;font-size:var(--fs-sm)"><i class="ti ti-package" aria-hidden="true"></i> {{t "Nur Teil"}}: <a href="/inventory/{{.Part}}">{{.PartLabel}}</a> · <a href="/inventory/movements">{{t "alle Teile"}}</a></p>{{end}}
+
+  {{template "list-tabs" .Tabs}}
+  {{template "list-tools" .Tools}}
+  {{with .Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+
+  <div class="lb-grid{{if .Sel}} has-detail{{end}}">
+    <div class="lb-scroll">
+      <table class="lb-table" data-list-cols="lagerbewegungen">
+        <thead><tr>
+          <th>{{t "Zeitpunkt"}}</th><th data-col="art">{{t "Art"}}</th><th>{{t "Teil"}}</th>
+          <th class="lb-num">{{t "Menge"}}</th><th class="lb-num" data-col="bestand">{{t "Bestand"}}</th>
+          <th data-col="lagerort">{{t "Lagerort"}}</th><th data-col="anlage">{{t "Anlage"}}</th>
+          <th data-col="vorgang">{{t "Vorgang"}}</th><th data-col="person">{{t "Person"}}</th>
+        </tr></thead>
+        {{if .Grouped}}
+          {{range .Groups}}<tbody>
+            <tr class="lb-ghead"><td colspan="9" style="padding-left:calc(var(--sp-3) + {{.Pad}}px)"><i class="ti {{.Icon}}" aria-hidden="true"></i>
+              {{if .URL}}<a href="{{.URL}}" title="{{t "Nur diese Anlage"}}">{{.Path}}</a>{{else}}{{t .Path}}{{end}}<span class="lb-count">{{.Count}}</span></td></tr>
+            {{range .Items}}{{template "mv-row" .}}{{end}}
+          </tbody>{{end}}
+        {{else}}
+          <tbody>{{range .Rows}}{{template "mv-row" .}}{{end}}</tbody>
+        {{end}}
+      </table>
+      {{if not .Rows}}<div class="lb-empty"><i class="ti ti-package-off" style="font-size:32px;display:block;opacity:.4" aria-hidden="true"></i>{{t "Keine Bewegungen in diesem Zeitraum und mit diesem Filter."}}</div>{{end}}
+    </div>
+    {{with .Sel}}
+    <aside class="lb-detail" id="lb-detail" aria-label="{{t "Bewegung"}}">
+      <h2>{{t .TypeLabel}} · {{.Qty}} {{.Unit}}</h2>
+      <dl>
+        <dt>{{t "Zeitpunkt"}}</dt><dd>{{.At}}</dd>
+        <dt>{{t "Teil"}}</dt><dd><a href="/inventory/{{.PartID}}">{{.PartLabel}}</a></dd>
+        <dt>{{t "Bestand"}}</dt><dd>{{.Before}} → {{.After}} {{.Unit}}</dd>
+        <dt>{{t "Lagerort"}}</dt><dd>{{if .Path}}<a href="/storage/{{.StorageID}}">{{.Path}}</a>{{else}}–{{end}}</dd>
+        <dt>{{t "Anlage"}}</dt><dd>{{if .InfraID}}<a href="/a/{{.InfraID}}">{{.InfraPath}}</a>{{else}}–{{end}}</dd>
+        <dt>{{t "Vorgang"}}</dt><dd>{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else}}{{t "ohne Vorgang"}}{{end}}</dd>
+        {{if .Reserved}}<dt>{{t "Ursprung"}}</dt><dd>{{t "Reservierung"}}</dd>{{end}}
+        <dt>{{t "Person"}}</dt><dd>{{or .User "–"}}</dd>
+        {{if .Reference}}<dt>{{t "Referenz"}}</dt><dd>{{.Reference}}</dd>{{end}}
+        {{if .Notes}}<dt>{{t "Notiz"}}</dt><dd>{{.Notes}}</dd>{{end}}
+      </dl>
+      <p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil={{.PartID}}"><i class="ti ti-history" aria-hidden="true"></i> {{t "Alle Bewegungen dieses Teils"}}</a></p>
+    </aside>
+    {{end}}
+  </div>
+</div>
+{{end}}
+
+{{define "mv-row"}}<tr{{if .Selected}} class="lb-sel" aria-current="true"{{end}}>
+  <td><a class="lb-open" href="{{.URL}}">{{.At}}</a></td>
+  <td data-col="art">{{t .TypeLabel}}</td>
+  <td class="lb-wrap"><a href="/inventory/{{.PartID}}">{{.PartLabel}}</a></td>
+  <td class="lb-num">{{.Qty}} {{.Unit}}</td>
+  <td class="lb-num" data-col="bestand">{{.Before}} → {{.After}}</td>
+  <td class="lb-wrap" data-col="lagerort">{{or .Path "–"}}</td>
+  <td class="lb-wrap" data-col="anlage">{{or .InfraPath "–"}}</td>
+  <td class="lb-wrap" data-col="vorgang">{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else}}–{{end}}</td>
+  <td data-col="person">{{or .User "–"}}</td>
+</tr>{{end}}

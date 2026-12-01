@@ -72,6 +72,22 @@ func pageActions(b *BaseData) pageActs {
 				{Key: "ul-list", Label: l("Nur Liste"), Icon: "ti-list", Href: listOnly},
 			}},
 		}}
+	case "inventory-movements": // Lagerbewegungen (stock_movements_list.go): Baustein Liste
+		base := "/inventory/movements"
+		return pageActs{Band: []ribbonGroup{
+			listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv", "sel": ""})),
+			listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"),
+		}}
+	case "time": // Zeitbuchungen (time_list.go): Zeit, dann Baustein Liste
+		base := "/time"
+		var a pageActs
+		if g, ok := timeGroup(b); ok {
+			a.Band = append(a.Band, g)
+		}
+		a.Band = append(a.Band,
+			listBandGroup(b, listURL(base, b.reqQuery, map[string]string{"export": "csv"})),
+			listGroupingGroup(b, base, b.reqQuery.Get("gruppe") != "keine"))
+		return a
 	case "service": // Vorlage Dienst (Entwurf 12.1): neu laden, in neuem Fenster öffnen
 		return pageActs{Band: []ribbonGroup{{Label: l("Dienst"), Items: []ribbonItem{
 			it("service-reload", "Neu laden", "ti-refresh", ""),

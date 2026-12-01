@@ -1,0 +1,15 @@
+{{/* Baustein „Liste“ (list_block.go, pdh-list.js): Werkzeugleiste über einer Liste.
+     {{template "list-tools" .Tools}} – im neuen Rahmen nur der Hinweis (Tasten im Menüband),
+     im klassischen Rahmen dazu Exportieren, Drucken, Spalten und Gruppieren. Die Leiste ist
+     auch der Ort des Spaltenwählers. */}}
+{{define "list-tools"}}
+<div class="lb-tools">
+  <span class="lb-info">{{.Info}}</span>
+  {{if .Buttons}}
+    {{if .GroupOn}}{{if .Grouped}}<a class="btn btn-small" href="{{.GroupOff}}"><i class="ti ti-list" aria-hidden="true"></i> {{t "Gruppieren: keine"}}</a>{{else}}<a class="btn btn-small" href="{{.GroupOn}}"><i class="ti ti-hierarchy-2" aria-hidden="true"></i> {{t "Gruppieren: Infrastruktur"}}</a>{{end}}{{end}}
+    <button type="button" class="btn btn-small" data-list-action="cols" aria-haspopup="dialog"><i class="ti ti-columns" aria-hidden="true"></i> {{t "Spalten"}}</button>
+    <button type="button" class="btn btn-small" data-list-action="print"><i class="ti ti-printer" aria-hidden="true"></i> {{t "Drucken"}}</button>
+    {{if .ExportURL}}<a class="btn btn-small" href="{{.ExportURL}}" title="{{t "Die gefilterte Liste als CSV herunterladen"}}"><i class="ti ti-file-export" aria-hidden="true"></i> {{t "Exportieren"}}</a>{{end}}
+  {{end}}
+</div>
+{{end}}
