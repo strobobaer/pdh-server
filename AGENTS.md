@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 01.12.2026, 0.82.96)
+### Offene Punkte (Stand 01.12.2026, 0.82.97)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1658,8 +1658,40 @@ und 3 drückt bis auf Weiteres der Anwender.
     keine Ersatzteile – Liste mit Daten, Detail daneben und Verweis von der Teileseite nur
     automatisch getestet), Spaltenwahl samt Merken und Fokus, Exporte; je 20 Ansichten ohne
     Überlauf und Konsolenfehler; Prüfkonto gesperrt. Offen: 10.10.0.202 (Anwender, mit
-    Sicherung). Nächstes: **Paket 3 = 0.82.97** Baustein
-    Aktion, Material buchen (Entwurf 4.3).
+    Sicherung).
+    **Paket 3 = 0.82.97 Material buchen** (Entscheidungen 01.12.2026: Nachtragen
+    entfällt; Terminal-Recht, Karte bucht; Dialog weg, Schnittstelle gehärtet;
+    Rückgabe auch bis 90 Tage nach Abschluss): Seite `GET/POST /inventory/book`
+    (`material_book.go`, `pdh-book.js`), Buchungskern `inventory.BookBatch`
+    (alle Positionen in einer Transaktion, Teile in fester Reihenfolge gesperrt,
+    Inventursperre `pg_advisory_xact_lock` gegen den Inventurstart, Einmal-Kennung
+    in `request_once`), Terminal mit Schalter `fn_material` und Karte
+    (`systemBookOK` auf allen Buchungswegen), alte Wege umgeleitet bzw. entfernt,
+    `POST /api/v1/inventory/book` über `InventoryBookAllowed`. Migration 240
+    (`inventory.book` für die Rolle terminal und für Inhaber von `inventory.edit`).
+    Workflow-Prüfung (30 Befunde) und Codex in sechs Runden, alles Wichtige
+    behoben. **Auf `main`** (Merge `d953d3cc`) und dem Testverbund (beide 0.82.97,
+    aktiv jetzt `pdh` .14, Migration 240 und Recht da); abgenommen mit Testteil
+    `ZZ-MB97` (Scan → Zugang 3 gebucht, Entnahme 99 gesperrt, Verlauf zeigt die
+    Buchung; 60 Ansichten ohne Überlauf und Konsolenfehler; Testdaten entfernt,
+    Prüfkonto gesperrt). Nicht im Browser gesehen: Terminal mit Karte, Rückgabe
+    und Reservierung (nur automatisch getestet). Kleinbefunde: die Seite hat noch
+    eine eigene Überschrift; die Statusleiste zeigt eine Warnung mit „100 %“-Balken.
+    Bekannt rot im vollen Lauf, einzeln grün: `TestCategories`,
+    `TestWatchUnknownNoAlarm`. Offen: 10.10.0.202 (Anwender, mit Sicherung).
+    **Danach zuerst (Anwender 01.12.2026, nach Paket 2): Umbau aller Seiten auf
+    „Baum und Detail“** – Entwurf
+    `docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md`,
+    Vorschau-Artefakt „PDH – Seitenaufbau Baum und Detail“: links der Baum der
+    Seite mit den Einträgen als Blättern (Vorgänge → Infrastruktur, Lager →
+    Lagerorte, Core → Einstellgruppen, keine Kacheln), Mitte das Detail
+    (bearbeitbar nach Recht), Menüband mit allen Funktionen (ohne Recht
+    ausgegraut, Bereiche ohne Sicht unsichtbar), Reiter im Band und als Auswahl,
+    Standard immer die Liste, keine doppelte Überschrift, globales Suchfeld im
+    Menüband. Entschieden: Raster umfasst **auch Baum und Detail**; Baum **immer
+    vollständig**, Kürzen nur auf Wunsch; erst dieser Umbau (Pakete 1 Baustein +
+    Vorgänge, 2 Material, 3 Verwaltung, 4 Rastermodus, 5 übrige Bereiche), danach
+    die Pakete 4–8 von „Vorlagen und Buchung“. Nächstes: Plan für Paket 1.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

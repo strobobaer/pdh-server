@@ -136,14 +136,28 @@ ausgewählt werden können.**
   - [x] Paket 1 = 0.82.95 Seitenaufbau-Liste – auf `main` und Testverbund, abgenommen.
   - [x] Paket 2 = 0.82.96 Baustein Liste, Lagerbewegungen, Zeitbuchungen – auf `main` und
     Testverbund, abgenommen (Lagerbewegungen mit Daten nur automatisch getestet).
-  - [~] Paket 3 = 0.82.97 Material buchen (Entscheidungen 01.12.2026: ohne Nachtragen; Terminal
+  - [x] Paket 3 = 0.82.97 Material buchen (Entscheidungen 01.12.2026: ohne Nachtragen; Terminal
     mit Schalter „Material buchen“, Karte bucht; alter Dialog weg, Schnittstelle gehärtet;
-    Rückgabe auch auf abgeschlossene Vorgänge bis 90 Tage) – gebaut auf
-    `feature/material-buchen`, Prüfung mit 30 Befunden eingearbeitet, Tests grün (nur bekannte
-    rote); offen: Codex-Prüfung, Merge, Testverbund, Browser-Abnahme.
-  - [ ] Paket 4 = 0.82.98 Weitere Aktion-Seiten.
+    Rückgabe auch auf abgeschlossene Vorgänge bis 90 Tage) – auf `main` (Merge `d953d3cc`) und
+    Testverbund, abgenommen (Terminal mit Karte, Rückgabe, Reservierung nur automatisch getestet).
+  - [ ] Paket 4 Weitere Aktion-Seiten – rückt hinter den Umbau „Baum und Detail“ (Anwender 01.12.2026).
   - [ ] Paket 5 = 0.82.99 Vorlagen (Inhalt).
   - [ ] Paket 6 = 0.82.100 Korrektur einheitlich, Umbuchen und Storno.
   - [ ] Paket 7 = 0.82.101 Zuordnen und „wer und wann“.
   - [ ] Paket 8 = ab 0.82.102 Freigabe der Zeiten, Inventur, Druck, Textbausteine.
   - [ ] Ressourcen buchen und Lizenzen – zu entscheiden (Entwurf Abschnitt 5).
+
+## E. Umbau aller Seiten auf „Baum und Detail“ (Anwender 01.12.2026)
+
+Entwurf `docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md`, Vorschau-Artefakt
+„PDH – Seitenaufbau Baum und Detail“. Entschieden: Raster auch für Baum und Detail; Baum immer
+vollständig (Kürzen auf Wunsch); erst dieser Umbau, dann „Vorlagen und Buchung“ 4–8; Bereiche ohne
+Sicht unsichtbar, Funktionen ausgegraut.
+- [ ] Paket 1: Baustein „Baum und Detail“ + Vorgänge (Störungen, Tickets, Aufgaben, Wartung,
+  Rüstzeiten): Vorgänge als Blätter im Infrastrukturbaum, Detail in der Mitte, Reiter im Menüband
+  und als Auswahl, Funktionen ausgegraut ohne Recht, Standard Liste, keine doppelte Überschrift,
+  globales Suchfeld im Menüband.
+- [ ] Paket 2: Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen).
+- [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen).
+- [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
+- [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen, Daten, KVP, Projekte, Stillstände).
