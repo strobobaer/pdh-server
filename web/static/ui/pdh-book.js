@@ -240,10 +240,14 @@
     scansOpen++;
     // Zeitgrenze: ein hängender Scan blockiert das Buchen höchstens 10 s
     var ctl = typeof AbortController === 'function' ? new AbortController() : null;
-    var tmo = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : null;
+    var done = false;
+    var finish = function () { if (!done) { done = true; scansOpen--; } };
+    // auch ohne AbortController: nach 10 s gilt der Scan als beendet (eine spätere Antwort fügt nichts mehr ein)
+    var tmo = setTimeout(function () { if (ctl) ctl.abort(); finish(); }, 10000);
     getJSON('/inventory/book/part?code=' + encodeURIComponent(value), ctl ? ctl.signal : undefined)
       .then(function (d) {
         var list = (d && d.results) || [];
+        if (done) return; // Zeitgrenze überschritten
         if (list.length === 1) { addPart(list[0], list[0].loc, true); return; }
         // Trefferliste nur für den jüngsten Scan und nur, wenn nichts Neues getippt wurde
         if (mine === scanSeq && findIn.value.trim() === '') showHits(list);
@@ -251,7 +255,7 @@
       .catch(function () {
         if (mine === scanSeq && findIn.value.trim() === '') { findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.'))); }
       })
-      .then(function () { scansOpen--; if (tmo) clearTimeout(tmo); });
+      .then(function () { clearTimeout(tmo); finish(); });
   }
   function search(param, value, addExact) {
     if (addExact) { scan(value); return; }
@@ -431,7 +435,8 @@
   }
 
   window.pdhBook = {
-    submit: function () { if (form.requestSubmit) form.requestSubmit(); else form.submit(); },
+    // ohne requestSubmit über einen Klick auf den Buchen-Knopf, damit Prüfung und flushDraw laufen
+    submit: function () { if (form.requestSubmit) form.requestSubmit(); else document.getElementById('mb-submit').click(); },
     cancel: cancel,
     focusFind: function () { findIn.focus(); },
     scan: function () { findIn.value = ''; findIn.focus(); },
