@@ -243,7 +243,11 @@
     var done = false;
     var finish = function () { if (!done) { done = true; scansOpen--; } };
     // auch ohne AbortController: nach 10 s gilt der Scan als beendet (eine spätere Antwort fügt nichts mehr ein)
-    var tmo = setTimeout(function () { if (ctl) ctl.abort(); finish(); }, 10000);
+    var tmo = setTimeout(function () {
+      if (ctl) ctl.abort();
+      if (!done && typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', T('Die Suche ist fehlgeschlagen.') + ' (' + value + ')');
+      finish();
+    }, 10000);
     getJSON('/inventory/book/part?code=' + encodeURIComponent(value), ctl ? ctl.signal : undefined)
       .then(function (d) {
         var list = (d && d.results) || [];
