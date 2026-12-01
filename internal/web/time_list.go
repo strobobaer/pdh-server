@@ -566,6 +566,9 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 			total, people = 0, nil
 		}
 		d.TotalStr = durationText(total)
+		if err != nil {
+			d.TotalStr = "–" // keine Nullsumme vortäuschen
+		}
 		if d.IsAdmin {
 			d.PersonSums = people
 		}
