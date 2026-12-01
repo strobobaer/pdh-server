@@ -1647,5 +1647,6 @@
  "Keine Karte – bitte am Terminal die Karte vorhalten.": "Нема картичка – покажете ја картичката на терминалот.",
  "Gescannter Lagerplatz": "Скенирано складишно место",
  "Am gescannten Lagerplatz ist kein Bestand.": "Нема залиха на скенираното складишно место.",
+ "Bestand wird geladen …": "Залихата се вчитува …",
  "Bestand konnte nicht neu geladen werden": "Залихата не можеше повторно да се вчита"
 }

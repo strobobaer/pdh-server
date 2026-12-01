@@ -1647,5 +1647,6 @@
  "Keine Karte – bitte am Terminal die Karte vorhalten.": "Fără card – prezentați cardul la terminal.",
  "Gescannter Lagerplatz": "Loc de depozitare scanat",
  "Am gescannten Lagerplatz ist kein Bestand.": "Nu există stoc la locul de depozitare scanat.",
+ "Bestand wird geladen …": "Se încarcă stocul …",
  "Bestand konnte nicht neu geladen werden": "Stocul nu a putut fi reîncărcat"
 }

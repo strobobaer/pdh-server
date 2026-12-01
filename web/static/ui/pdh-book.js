@@ -51,6 +51,9 @@
     var have = stockAt(r.part, r.loc), q = num(r.qty), a = art();
     if (isNaN(q) || !isFinite(q) || q < 0 || q > MAXQ || (a !== 'correct' && q <= 0)) return { level: 'err', text: T('Bitte eine gültige Menge eingeben') };
     if (!r.loc) return { level: 'err', text: T('Kein Bestand') };
+    // wiederhergestellte Zeilen: erst nach frisch geladenem Bestand buchbar
+    if (r.pending) return { level: 'err', text: T('Bestand wird geladen …') };
+    if (r.stale) return { level: 'err', text: T('Bestand konnte nicht neu geladen werden') };
     if (a === 'out' || a === 'reserve') {
       // gescannter/gewählter Platz ohne Bestand: nicht still wechseln, sondern sperren
       if (!hasStockAt(r.part, r.loc)) return { level: 'err', text: r.scanned ? T('Am gescannten Lagerplatz ist kein Bestand.') : T('Kein Bestand') };
@@ -59,7 +62,6 @@
       if (all === have) return { level: 'warn', text: T('Lagerort wird leer') };
     }
     if (a === 'correct' && q === 0) return { level: 'warn', text: T('Lagerort wird leer') };
-    if (r.stale) return { level: 'warn', text: T('Bestand konnte nicht neu geladen werden') };
     return null;
   }
   function markActive() {
@@ -194,25 +196,43 @@
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); });
   }
   var findReq = latest();
+  function showHits(list) {
+    findHits.textContent = '';
+    if (!list.length) { findHits.appendChild(el('div', 'mb-none', T('Keine Treffer'))); return; }
+    list.forEach(function (p) {
+      var b = el('button', 'mb-hit');
+      b.type = 'button';
+      b.appendChild(el('b', null, p.number));
+      b.appendChild(el('span', null, ' ' + p.name));
+      var total = (p.locs || []).reduce(function (s, l) { return s + l.qty; }, 0);
+      b.appendChild(el('small', null, fmt(total) + ' ' + (p.unit || '')));
+      b.addEventListener('click', function () { findReq.stop(); findHits.textContent = ''; findIn.value = ''; addPart(p, p.loc); });
+      findHits.appendChild(b);
+    });
+  }
+  // Scan (Enter): eigene Anfrage, die keine spätere Eingabe abbricht – jeder gescannte Artikel
+  // kommt in die Liste, auch wenn sofort der nächste Scan folgt. Das Feld ist sofort wieder frei.
+  function scan(value) {
+    findReq.stop();
+    findIn.value = '';
+    findHits.textContent = '';
+    getJSON('/inventory/book/part?code=' + encodeURIComponent(value))
+      .then(function (d) {
+        var list = (d && d.results) || [];
+        if (list.length === 1) { addPart(list[0], list[0].loc); return; }
+        if (findIn.value.trim() === '') showHits(list); // nur zeigen, wenn nichts Neues getippt wurde
+      })
+      .catch(function () {
+        if (findIn.value.trim() === '') { findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.'))); }
+      });
+  }
   function search(param, value, addExact) {
+    if (addExact) { scan(value); return; }
     var my = findReq.next();
     getJSON('/inventory/book/part?' + param + '=' + encodeURIComponent(value), my.signal)
       .then(function (d) {
         if (my.seq !== findReq.seq || findIn.value.trim() !== value) return; // veraltet
-        var list = (d && d.results) || [];
-        findHits.textContent = '';
-        if (addExact && list.length === 1) { findIn.value = ''; addPart(list[0], list[0].loc); return; }
-        if (!list.length) { findHits.appendChild(el('div', 'mb-none', T('Keine Treffer'))); return; }
-        list.forEach(function (p) {
-          var b = el('button', 'mb-hit');
-          b.type = 'button';
-          b.appendChild(el('b', null, p.number));
-          b.appendChild(el('span', null, ' ' + p.name));
-          var total = (p.locs || []).reduce(function (s, l) { return s + l.qty; }, 0);
-          b.appendChild(el('small', null, fmt(total) + ' ' + (p.unit || '')));
-          b.addEventListener('click', function () { findReq.stop(); findHits.textContent = ''; findIn.value = ''; addPart(p, p.loc); });
-          findHits.appendChild(b);
-        });
+        showHits((d && d.results) || []);
       })
       .catch(function (e) {
         if (my.seq !== findReq.seq || (e && e.name === 'AbortError')) return;
@@ -222,6 +242,7 @@
   findIn.addEventListener('input', function () {
     clearTimeout(timer);
     findReq.stop(); // geänderte Eingabe: laufende Suche gilt nicht mehr
+    findHits.textContent = ''; // alte Treffer nicht mehr wählbar
     var v = findIn.value.trim();
     if (v.length < 2) { findHits.textContent = ''; return; }
     timer = setTimeout(function () { search('q', v, false); }, 300);
@@ -253,6 +274,7 @@
   refIn.addEventListener('input', function () {
     clearTimeout(rtimer);
     refReq.stop();
+    refHits.textContent = ''; // alte Treffer nicht mehr wählbar
     var v = refIn.value.trim();
     rtimer = setTimeout(function () {
       var a = art(), my = refReq.next();
@@ -321,6 +343,7 @@
   function refreshRows() {
     var keep = rows.slice(), byID = {};
     if (!keep.length) return;
+    keep.forEach(function (r) { r.pending = true; });
     keep.forEach(function (r) {
       var id = r.part.id;
       if (!byID[id]) {
@@ -334,6 +357,7 @@
     });
     Promise.all(keep.map(function (r) { return byID[r.part.id]; })).then(function (parts) {
       keep.forEach(function (r, i) {
+        r.pending = false;
         if (parts[i]) { r.part = parts[i]; r.stale = false; } else r.stale = true;
       });
       // Fokus im Mengenfeld bei der Neuzeichnung erhalten

@@ -1647,5 +1647,6 @@
  "Keine Karte – bitte am Terminal die Karte vorhalten.": "No card – please present your card at the terminal.",
  "Gescannter Lagerplatz": "Scanned storage location",
  "Am gescannten Lagerplatz ist kein Bestand.": "There is no stock at the scanned storage location.",
+ "Bestand wird geladen …": "Loading stock …",
  "Bestand konnte nicht neu geladen werden": "Stock could not be reloaded"
 }
