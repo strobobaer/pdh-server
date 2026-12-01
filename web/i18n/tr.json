@@ -1644,5 +1644,8 @@
  "Bitte die markierten Positionen prüfen": "Lütfen işaretli satırları kontrol edin",
  "Bitte den Vorgang oder die Anlage wählen": "Lütfen işi veya tesisi seçin",
  "Buche …": "Kaydediliyor …",
- "Keine Karte – bitte am Terminal die Karte vorhalten.": "Kart yok – lütfen kartınızı terminale okutun."
+ "Keine Karte – bitte am Terminal die Karte vorhalten.": "Kart yok – lütfen kartınızı terminale okutun.",
+ "Gescannter Lagerplatz": "Taranan depo yeri",
+ "Am gescannten Lagerplatz ist kein Bestand.": "Taranan depo yerinde stok yok.",
+ "Bestand konnte nicht neu geladen werden": "Stok yeniden yüklenemedi"
 }

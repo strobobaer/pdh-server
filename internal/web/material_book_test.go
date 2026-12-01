@@ -144,3 +144,35 @@ func TestMaterialBookNeedsRight(t *testing.T) {
 		}
 	}
 }
+
+// Einmal-Kennung: je Person und Kennung ein fester Schlüssel in UUID-Form (request_once.token).
+func TestBookOnceToken(t *testing.T) {
+	a := bookOnceToken("u1", "abc")
+	if a != bookOnceToken("u1", "abc") {
+		t.Error("Schlüssel nicht fest")
+	}
+	if a == bookOnceToken("u2", "abc") || a == bookOnceToken("u1", "abd") {
+		t.Error("Schlüssel hängt nicht an Person und Kennung")
+	}
+	if !onceTokenRe.MatchString(a) {
+		t.Errorf("keine UUID-Form: %q", a)
+	}
+}
+
+// Knopf „Buchen“ auf dem Scan-Ergebnis und „Material buchen“ auf der Kanban-Karte nur mit CanBook.
+func TestBookButtonsNeedCanBook(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	for _, can := range []bool{true, false} {
+		p := InventoryScanDetailData{Scan: scanListRow{ID: "s2", Kind: "part", Status: "done"}, CanBook: can,
+			Part:           &partResult{Recognized: true, Name: "Rillenkugellager"},
+			PartCandidates: []partCandidate{{ID: "p9", PartNumber: "6205", Name: "Kugellager", Reason: "Teilenummer"}}}
+		if got := strings.Contains(renderPage(t, tmpl, "inventory_scan_detail", p), `/inventory/book?teil=p9`); got != can {
+			t.Errorf("Scan-Ergebnis mit CanBook=%v: Knopf %v", can, got)
+		}
+		k := testKanbanLoop()
+		out := renderPage(t, tmpl, "kanban_card", KanbanCardPageData{Loop: k, Card: &k.Cards[0], CanBook: can})
+		if got := strings.Contains(out, `/inventory/book?teil=`); got != can {
+			t.Errorf("Kanban-Karte mit CanBook=%v: Knopf %v", can, got)
+		}
+	}
+}

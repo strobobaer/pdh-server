@@ -34,7 +34,7 @@
         <div class="mb-chosen" id="mb-ref-label"{{if not .RefLabel}} hidden{{end}}><i class="ti ti-link" aria-hidden="true"></i> <span>{{.RefLabel}}</span>
           <button type="button" class="btn btn-small" data-mb="ref-clear" aria-label="{{t "Bezug entfernen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></div>
         <input type="search" class="form-input mb-big" id="mb-ref-q" placeholder="{{t "Vorgang suchen: Titel, Anlage oder Nummer"}}" aria-label="{{t "Vorgang suchen"}}">
-        <div class="mb-hits" id="mb-ref-hits" role="listbox" aria-label="{{t "Vorgänge"}}"></div>
+        <div class="mb-hits" id="mb-ref-hits" role="group" aria-label="{{t "Vorgänge"}}"></div>
         <p class="mb-hint" data-show="return">{{t "Bei einer Rückgabe gehen auch Vorgänge, die in den letzten 90 Tagen abgeschlossen wurden."}}</p>
       </div>
       <div class="mb-target" data-target="infra">
@@ -57,7 +57,7 @@
       <h2>{{t "Teile"}}</h2>
       <div class="mb-find">
         <input type="search" class="form-input mb-big" id="mb-find" placeholder="{{t "Code scannen oder Teil suchen (Nummer, Name, EAN)"}}" aria-label="{{t "Teil suchen"}}" enterkeyhint="search">
-        <div class="mb-hits" id="mb-find-hits" role="listbox" aria-label="{{t "Treffer"}}"></div>
+        <div class="mb-hits" id="mb-find-hits" role="group" aria-label="{{t "Treffer"}}"></div>
       </div>
       <div class="mb-scroll">
         <table class="mb-tbl" id="mb-rows">

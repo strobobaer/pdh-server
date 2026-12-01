@@ -332,6 +332,28 @@ func (r *Repository) BookMovement(ctx context.Context, m *StockMovement) error {
 	return tx.Commit(ctx)
 }
 
+// bookMovementChecked: wie BookMovement, prüft aber in der Transaktion unter der geteilten
+// Inventursperre, ob der Lagerort in einer laufenden Inventur liegt (Book). BookMovement
+// selbst bleibt ohne Prüfung – damit bucht die Inventur ihre eigenen Abweichungen.
+func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	locked, err := lockedTx(ctx, tx, m.StorageNodeID)
+	if err != nil {
+		return err
+	}
+	if locked {
+		return fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
+	}
+	if err := bookTx(ctx, tx, m); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer
 // Reservierungen genutzt).
 func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
@@ -609,13 +631,7 @@ func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string
 	if strings.TrimSpace(in.StorageNodeID) == "" {
 		return nil, fmt.Errorf("lagerort ist pflicht")
 	}
-	locked, err := s.repo.IsLocationLocked(ctx, in.StorageNodeID)
-	if err != nil {
-		return nil, err
-	}
-	if locked {
-		return nil, fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
-	}
+	in.PartID, in.StorageNodeID = normID(in.PartID), normID(in.StorageNodeID)
 	if err := checkMove(in); err != nil {
 		return nil, err
 	}
@@ -625,7 +641,7 @@ func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string
 		MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
 		NoNegative: in.NoNegative, CreatedBy: userID,
 	}
-	bookErr := s.repo.BookMovement(ctx, m)
+	bookErr := s.repo.bookMovementChecked(ctx, m)
 	if bookErr == nil && eventBus != nil {
 		eventBus.Publish("inventory.booked", map[string]interface{}{
 			"part_id": m.PartID, "type": string(m.Type), "qty": m.Qty,

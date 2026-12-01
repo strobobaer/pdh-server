@@ -8,6 +8,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -57,6 +58,7 @@ func newMBEnv(t *testing.T) *mbEnv {
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = ANY($1::uuid[])`, parts)
 		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, []string{m.n1, m.n2})
+		_, _ = e.pool.Exec(bg, `DELETE FROM request_once WHERE path = '/inventory/book' AND user_id = ANY($1::uuid[])`, []string{m.booker, m.corrector, m.boss})
 	})
 	inv := inventory.NewService(inventory.NewRepository(e.pool))
 	m.h = &Handler{db: e.pool, rbac: e.rb, inv: inv}
@@ -67,7 +69,14 @@ func newMBEnv(t *testing.T) *mbEnv {
 	return m
 }
 
+// mbOnceN: fortlaufende Einmal-Kennungen für die Testformulare.
+var mbOnceN int
+
 func (m *mbEnv) post(uid string, form url.Values) *httptest.ResponseRecorder {
+	if _, ok := form["once"]; !ok { // das Formular sendet immer eine Einmal-Kennung
+		mbOnceN++
+		form.Set("once", fmt.Sprintf("mb-%s-%d", m.e.sfx, mbOnceN))
+	}
 	req := withUser(httptest.NewRequest(http.MethodPost, "/inventory/book", strings.NewReader(form.Encode())), &users.User{ID: uid, Role: users.Role(m.role)})
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -146,8 +155,32 @@ func TestMaterialBookPositionsAndScope(t *testing.T) {
 	if _, er := redirectMsg(t, m.post(m.booker, f)); er != "" {
 		t.Errorf("Zugang: %q", er)
 	}
-	if _, er := redirectMsg(t, m.post(m.booker, f)); !strings.Contains(er, "schon abgeschickt") || m.stock(m.partA, m.n2) != 3 {
+	if _, er := redirectMsg(t, m.post(m.booker, f)); !strings.Contains(er, "schon ausgeführt") || m.stock(m.partA, m.n2) != 3 {
 		t.Errorf("doppelt abgeschickt: %q Bestand %v", er, m.stock(m.partA, m.n2))
+	}
+	// dauerhaft in der Datenbank (beide Server, auch nach einem Neustart): Eintrag in request_once
+	var onceRows int
+	_ = m.e.pool.QueryRow(m.e.ctx, `SELECT COUNT(*) FROM request_once WHERE token = $1::uuid AND path = '/inventory/book'`, bookOnceToken(m.booker, "mb-once-"+m.e.sfx)).Scan(&onceRows)
+	if onceRows != 1 {
+		t.Errorf("Einmal-Kennung nicht gespeichert: %d", onceRows)
+	}
+	// dieselbe Kennung einer anderen Person ist eine andere Buchung
+	if _, er := redirectMsg(t, m.post(m.boss, f)); er != "" || m.stock(m.partA, m.n2) != 6 {
+		t.Errorf("andere Person, gleiche Kennung: %q Bestand %v", er, m.stock(m.partA, m.n2))
+	}
+	// gescheiterte Buchung: Kennung bleibt frei, der zweite Versuch bucht
+	f = pos(url.Values{"art": {"out"}, "target": {"infra"}, "infrastructure_id": {m.infraA}, "once": {"mb-retry-" + m.e.sfx}}, m.partA, m.n2, "99")
+	if _, er := redirectMsg(t, m.post(m.booker, f)); !strings.Contains(er, "nicht genug") {
+		t.Errorf("zu viel: %q", er)
+	}
+	f.Set("pos_qty", "1")
+	if _, er := redirectMsg(t, m.post(m.booker, f)); er != "" || m.stock(m.partA, m.n2) != 5 {
+		t.Errorf("zweiter Versuch nach Fehler: %q Bestand %v", er, m.stock(m.partA, m.n2))
+	}
+	// ohne Einmal-Kennung (alte Seite): abgelehnt, nichts gebucht
+	f = pos(url.Values{"art": {"in"}, "once": {""}}, m.partA, m.n2, "1")
+	if _, er := redirectMsg(t, m.post(m.booker, f)); !strings.Contains(er, "veraltet") || m.stock(m.partA, m.n2) != 5 {
+		t.Errorf("ohne Einmal-Kennung: %q Bestand %v", er, m.stock(m.partA, m.n2))
 	}
 	// unvollständige Positionsliste
 	bad := url.Values{"art": {"in"}, "pos_part": {m.partA, m.partA}, "pos_loc": {m.n1}, "pos_qty": {"1", "1"}}
@@ -289,8 +322,10 @@ func TestMaterialBookTerminal(t *testing.T) {
 		e.exec(`INSERT INTO terminal_settings (user_id) VALUES ($1::uuid) ON CONFLICT (user_id) DO NOTHING`, x.term)
 		e.exec(`UPDATE terminal_settings SET fn_material = $2, fn_material_at = now() WHERE user_id = $1::uuid`, x.term, on)
 	}
+	n := 0
 	book := func() *httptest.ResponseRecorder {
-		f := pos(url.Values{"art": {"in"}}, part, node, "2")
+		n++
+		f := pos(url.Values{"art": {"in"}, "once": {fmt.Sprintf("mbt-%s-%d", e.sfx, n)}}, part, node, "2")
 		q := httptest.NewRequest(http.MethodPost, "/inventory/book", strings.NewReader(f.Encode()))
 		q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		q.AddCookie(x.devCookie)
@@ -323,11 +358,15 @@ func TestMaterialBookTerminal(t *testing.T) {
 func TestMaterialBookTerminalOtherWays(t *testing.T) {
 	x := newPDHEnv(t)
 	e := x.e
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_settings WHERE user_id = $1::uuid`, x.term) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_settings WHERE user_id = $1::uuid`, x.term)
+	})
 	x.h.inv = inventory.NewService(inventory.NewRepository(e.pool))
 	e.exec(`INSERT INTO terminal_settings (user_id) VALUES ($1::uuid) ON CONFLICT (user_id) DO NOTHING`, x.term)
 	sys := &users.User{ID: x.term, Role: users.Role("terminal"), IsSystemUser: true}
-	req := func() *http.Request { return withUser(httptest.NewRequest(http.MethodGet, "/inventory/book", nil), sys) }
+	req := func() *http.Request {
+		return withUser(httptest.NewRequest(http.MethodGet, "/inventory/book", nil), sys)
+	}
 	// Schalter aus: kein Buchen über irgendeinen Weg, der canBookParts nutzt (Vorgangssuche, Kanban)
 	e.exec(`UPDATE terminal_settings SET fn_material = false WHERE user_id = $1::uuid`, x.term)
 	if x.h.canBookParts(req()) {
@@ -342,6 +381,14 @@ func TestMaterialBookTerminalOtherWays(t *testing.T) {
 	term, _, ok := x.h.bookTerminalFor(req())
 	if !ok || term == nil || !term.NeedCard {
 		t.Errorf("Passwortsitzung: NeedCard fehlt (%+v %v)", term, ok)
+	}
+	// ohne Karte keine Teile und Bestände – weder Suche noch Scan noch Kennung
+	for _, q := range []string{"q=Riemen", "code=4711", "id=" + x.plant} {
+		rec := httptest.NewRecorder()
+		x.h.MaterialBookPartWeb(rec, withUser(httptest.NewRequest(http.MethodGet, "/inventory/book/part?"+q, nil), sys))
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "Karte") {
+			t.Errorf("Teilesuche ohne Karte (%s): HTTP %d %s", q, rec.Code, rec.Body.String())
+		}
 	}
 	// ohne Karte erlaubt (Betriebsart ohne_karte): Seite ja
 	e.must(x.h.saveTerminalVorgaengeModus(e.ctx, x.term, vorgModusOhneKarte, x.person))
@@ -393,7 +440,9 @@ func TestMaterialBookEdgeCases(t *testing.T) {
 	// Lagerort in laufender Inventur: gesperrt, nichts gebucht
 	sess := e.id(`INSERT INTO inventory_sessions (from_node_id, to_node_id, created_by) VALUES ($1::uuid, $1::uuid, $2::uuid) RETURNING id::text`, m.n2, m.boss)
 	e.exec(`INSERT INTO inventory_session_items (session_id, storage_node_id) VALUES ($1::uuid, $2::uuid)`, sess, m.n2)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, sess) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, sess)
+	})
 	f = url.Values{"art": {"in"}}
 	pos(pos(f, m.partA, m.n1, "1"), m.partA, m.n2, "1")
 	if _, er := redirectMsg(t, m.post(m.boss, f)); !strings.Contains(er, "inventur") && !strings.Contains(er, "Inventur") {
@@ -429,3 +478,63 @@ func TestMaterialBookEdgeCases(t *testing.T) {
 	}
 }
 
+// Vorbelegung ?anlage= nur mit Recht an der Anlage, Teil per Kennung (?id=), Scan ohne
+// Buchungsrecht öffnet das Teil statt „Material buchen“.
+func TestMaterialBookPrefillAndLookup(t *testing.T) {
+	m := newMBEnv(t)
+	req := func(uid, target string) *http.Request {
+		return withUser(httptest.NewRequest(http.MethodGet, target, nil), &users.User{ID: uid, Role: users.Role(m.role)})
+	}
+	// Anlage fremder Abteilung: kein Pfad (still weggelassen), eigene Abteilung: Pfad
+	if got := m.h.bookInfraPrefill(req(m.booker, "/inventory/book"), m.infraB, true); got != "" {
+		t.Errorf("Anlage fremder Abteilung vorbelegt: %q", got)
+	}
+	if got := m.h.bookInfraPrefill(req(m.booker, "/inventory/book"), m.infraA, true); !strings.Contains(got, "MB-A") {
+		t.Errorf("eigene Anlage nicht vorbelegt: %q", got)
+	}
+	if got := m.h.bookInfraPrefill(req(m.corrector, "/inventory/book"), m.infraA, false); got != "" {
+		t.Errorf("ohne Buchen-Recht vorbelegt: %q", got)
+	}
+	// Teil per Kennung: gleiche Antwort wie ein eindeutiger Scan, nur in der Abteilung des Rechts
+	byID := func(uid, id string) string {
+		rec := httptest.NewRecorder()
+		m.h.MaterialBookPartWeb(rec, req(uid, "/inventory/book/part?id="+url.QueryEscape(id)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("?id=: HTTP %d", rec.Code)
+		}
+		return rec.Body.String()
+	}
+	if b := byID(m.booker, m.partA); strings.Count(b, `"number":`) != 1 || !strings.Contains(b, `"exact":true`) || !strings.Contains(b, `"qty":5`) {
+		t.Errorf("Teil per Kennung: %s", b)
+	}
+	if b := byID(m.booker, strings.ToUpper(m.partA)); strings.Count(b, `"number":`) != 1 {
+		t.Errorf("Teil per Kennung in Großbuchstaben: %s", b)
+	}
+	if b := byID(m.booker, m.partB); strings.Count(b, `"number":`) != 0 {
+		t.Errorf("Teil fremder Abteilung per Kennung: %s", b)
+	}
+	if b := byID(m.booker, "kein-teil"); strings.Count(b, `"number":`) != 0 {
+		t.Errorf("ungültige Kennung: %s", b)
+	}
+	// Scan: eindeutiger Treffer → buchen nur mit Buchungsrecht, sonst das Teil ansehen
+	nobody := m.e.user("mbsc", m.role, false)
+	m.e.grant(nobody, "inventory.view", "", true)
+	m.e.warm()
+	lookup := func(uid, code string) string {
+		rec := httptest.NewRecorder()
+		m.h.InventoryLookupWeb(rec, req(uid, "/inventory/lookup?code="+url.QueryEscape(code)))
+		return rec.Header().Get("Location")
+	}
+	if loc := lookup(m.boss, "MBA-"+m.e.sfx); !strings.HasPrefix(loc, "/inventory/book?teil="+m.partA) {
+		t.Errorf("Scan mit Buchungsrecht: %q", loc)
+	}
+	if loc := lookup(nobody, "MBA-"+m.e.sfx); loc != "/inventory/"+m.partA+"?tab=stock" {
+		t.Errorf("Scan ohne Buchungsrecht: %q", loc)
+	}
+	if loc := lookup(nobody, "https://pdh.example/inventory/"+m.partA+"/booking?loc="+m.n1); loc != "/inventory/"+m.partA+"?tab=stock" {
+		t.Errorf("eigener QR ohne Buchungsrecht: %q", loc)
+	}
+	if loc := lookup(m.boss, "/inventory/"+m.partA+"?loc="+m.n1); !strings.Contains(loc, "/inventory/book?") || !strings.Contains(loc, "loc="+m.n1) {
+		t.Errorf("eigener QR mit Buchungsrecht: %q", loc)
+	}
+}

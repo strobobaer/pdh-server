@@ -36,6 +36,21 @@ func (it BatchItem) key() (string, string) {
 	return it.Move.PartID, it.Move.StorageNodeID
 }
 
+// normID: Kennungen klein und ohne Leerzeichen – die Sperrreihenfolge (Sortierung nach Teil
+// und Lagerort) muss für dieselbe Kennung in jeder Schreibweise gleich sein.
+func normID(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// normalizeItem vereinheitlicht Teil und Lagerort einer Position (über die Zeiger, also in
+// der Eingabe des Aufrufers).
+func normalizeItem(it BatchItem) {
+	if it.Move != nil {
+		it.Move.PartID, it.Move.StorageNodeID = normID(it.Move.PartID), normID(it.Move.StorageNodeID)
+	}
+	if it.Reserve != nil {
+		it.Reserve.PartID, it.Reserve.StorageNodeID = normID(it.Reserve.PartID), normID(it.Reserve.StorageNodeID)
+	}
+}
+
 // BatchResult: Ergebnis je Position in der Reihenfolge der Eingabe.
 type BatchResult struct {
 	Move          *StockMovement
@@ -109,8 +124,27 @@ func checkReserve(in *ReserveInput) error {
 	return nil
 }
 
-// lockedTx: liegt der Lagerort in einer laufenden Inventur?
+// stocktakeLockName: Name der gemeinsamen Sperre zwischen Buchungen und Inventurstart.
+// Jede Buchung nimmt sie in ihrer Transaktion geteilt (lockedTx, vor der Inventurprüfung),
+// der Inventurstart exklusiv (CreateStocktakeSession). So kann keine Inventur zwischen der
+// Prüfung „Lagerort in laufender Inventur?“ und dem Commit einer Buchung beginnen: der
+// Inventurstart wartet auf laufende Buchungen, eine Buchung nach dem Start sieht die Inventur.
+const stocktakeLockName = "inventory_stocktake"
+
+// lockStocktakeShared nimmt die Inventursperre geteilt (mehrfach in derselben Transaktion
+// unschädlich). Vor den Zeilensperren der Buchung nehmen, sonst kann der Inventurstart
+// (exklusiv, legt Zeilen mit Verweis auf das Teil an) mit ihr verklemmen.
+func lockStocktakeShared(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock_shared(hashtext($1))`, stocktakeLockName)
+	return err
+}
+
+// lockedTx: liegt der Lagerort in einer laufenden Inventur? Nimmt zuerst die geteilte
+// Inventursperre (siehe stocktakeLockName).
 func lockedTx(ctx context.Context, tx pgx.Tx, node string) (bool, error) {
+	if err := lockStocktakeShared(ctx, tx); err != nil {
+		return false, err
+	}
 	var locked bool
 	err := tx.QueryRow(ctx, `
 		SELECT EXISTS(
@@ -121,12 +155,28 @@ func lockedTx(ctx context.Context, tx pgx.Tx, node string) (bool, error) {
 	return locked, err
 }
 
+// BookBatchOpts: Zusätze für BookBatchWith.
+type BookBatchOpts struct {
+	// BeforeBook läuft als Erstes in der Buchungstransaktion (vor Inventursperre und
+	// Zeilensperren), z. B. um eine Einmal-Kennung einzutragen. Ein Fehler bricht die ganze
+	// Buchung ab und wird unverändert zurückgegeben.
+	BeforeBook func(ctx context.Context, tx pgx.Tx) error
+}
+
 // BookBatch bucht alle Positionen in einer Transaktion. Fehlertexte nennen die Position
 // („position 2: …“) in der Reihenfolge der Eingabe. Das Ereignis „inventory.booked“ geht
 // nach dem Commit für jede Bewegung hinaus (wie Book und Reserve).
 func (s *Service) BookBatch(ctx context.Context, items []BatchItem, userID string) ([]BatchResult, error) {
+	return s.BookBatchWith(ctx, items, userID, BookBatchOpts{})
+}
+
+// BookBatchWith: wie BookBatch, mit Zusätzen (BookBatchOpts).
+func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID string, opts BookBatchOpts) ([]BatchResult, error) {
 	if len(items) == 0 {
 		return nil, errors.New("keine position")
+	}
+	for _, it := range items {
+		normalizeItem(it)
 	}
 	for i, it := range items {
 		var err error
@@ -159,6 +209,15 @@ func (s *Service) BookBatch(ctx context.Context, items []BatchItem, userID strin
 		return nil, err
 	}
 	defer tx.Rollback(ctx)
+	if opts.BeforeBook != nil {
+		if err := opts.BeforeBook(ctx, tx); err != nil {
+			return nil, err
+		}
+	}
+	// Inventursperre vor allen Zeilensperren (siehe lockStocktakeShared)
+	if err := lockStocktakeShared(ctx, tx); err != nil {
+		return nil, err
+	}
 	// alle Teile vorab in fester Reihenfolge sperren (bookTx sperrt Teil vor Lagerplatz)
 	locked := map[string]bool{}
 	for _, i := range order {

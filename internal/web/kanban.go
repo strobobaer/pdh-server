@@ -541,6 +541,7 @@ type KanbanCardPageData struct {
 	CanReceive     bool
 	CanCancel      bool
 	CanFull        bool
+	CanBook        bool // Material buchen oder korrigieren (Knopf „Material buchen“)
 	Message, Error string
 }
 
@@ -563,6 +564,7 @@ func (h *Handler) KanbanCardPage(w http.ResponseWriter, r *http.Request) {
 		Loop:     k, Card: c,
 		CanEmpty: h.canBookParts(r) || h.canProcureOrder(r), CanReceive: h.canProcureOrder(r) || h.canBookParts(r),
 		CanCancel: h.canProcureOrder(r), CanFull: h.canKanbanSetup(r),
+		CanBook: h.canBookParts(r) || h.canCorrectParts(r),
 		Message: q.Get("msg"), Error: q.Get("err"),
 	}
 	h.render(w, "kanban_card", d)

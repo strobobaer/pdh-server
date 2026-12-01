@@ -25,6 +25,12 @@
     var l = (part.locs || []).filter(function (x) { return x.id === loc; })[0];
     return l ? l.qty : 0;
   }
+  function hasStockAt(part, loc) { return (part.locs || []).some(function (x) { return x.id === loc; }); }
+  // Pfad eines Lagerplatzes (für einen gescannten Platz ohne Bestand)
+  function locLabel(id) {
+    var s = storages.filter(function (x) { return x.Value === id; })[0];
+    return s ? s.Label : T('Gescannter Lagerplatz');
+  }
   // Lagerorte je Art: Entnahme und Reservierung nur, wo Bestand liegt; sonst alle (mit Bestand vorn)
   function locOptions(part) {
     var withStock = (part.locs || []).map(function (l) { return { id: l.id, path: l.path, qty: l.qty }; });
@@ -46,12 +52,18 @@
     if (isNaN(q) || !isFinite(q) || q < 0 || q > MAXQ || (a !== 'correct' && q <= 0)) return { level: 'err', text: T('Bitte eine gültige Menge eingeben') };
     if (!r.loc) return { level: 'err', text: T('Kein Bestand') };
     if (a === 'out' || a === 'reserve') {
+      // gescannter/gewählter Platz ohne Bestand: nicht still wechseln, sondern sperren
+      if (!hasStockAt(r.part, r.loc)) return { level: 'err', text: r.scanned ? T('Am gescannten Lagerplatz ist kein Bestand.') : T('Kein Bestand') };
       var all = sumAt(r);
       if (all > have) return { level: 'err', text: T('nicht genug Bestand (vorhanden: %s)').replace('%s', fmt(have)) };
       if (all === have) return { level: 'warn', text: T('Lagerort wird leer') };
     }
     if (a === 'correct' && q === 0) return { level: 'warn', text: T('Lagerort wird leer') };
+    if (r.stale) return { level: 'warn', text: T('Bestand konnte nicht neu geladen werden') };
     return null;
+  }
+  function markActive() {
+    Array.prototype.forEach.call(tbody.rows, function (x, j) { x.classList.toggle('mb-on', j === active); });
   }
   function render() {
     tbody.textContent = '';
@@ -60,7 +72,7 @@
     rows.forEach(function (r, i) {
       var tr = el('tr');
       if (i === active) tr.className = 'mb-on';
-      tr.addEventListener('focusin', function () { active = i; });
+      tr.addEventListener('focusin', function () { active = i; markActive(); });
       var td = el('td', 'mb-part');
       td.appendChild(el('b', null, r.part.number));
       td.appendChild(el('span', null, ' ' + r.part.name));
@@ -73,16 +85,19 @@
       sel.name = 'pos_loc';
       sel.setAttribute('aria-label', T('Lagerort'));
       var opts = locOptions(r.part);
+      // gewünschter Platz (Scan, Vorbelegung oder eigene Wahl) bleibt stehen, auch ohne Bestand –
+      // gewechselt wird nur durch eine bewusste Auswahl im Feld
+      if (r.wantLoc && !opts.some(function (o) { return o.id === r.wantLoc; })) opts.unshift({ id: r.wantLoc, path: locLabel(r.wantLoc), qty: 0, none: true });
+      if (r.wantLoc) r.loc = r.wantLoc;
       if (!opts.length) { var o0 = el('option', null, T('Kein Bestand')); o0.value = ''; sel.appendChild(o0); r.loc = ''; }
-      if (r.wantLoc && opts.some(function (o) { return o.id === r.wantLoc; })) r.loc = r.wantLoc;
       if (opts.length && !opts.some(function (o) { return o.id === r.loc; })) r.loc = opts[0].id;
       opts.forEach(function (o) {
-        var op = el('option', null, o.path + (o.qty ? ' (' + fmt(o.qty) + ')' : ''));
+        var op = el('option', null, o.path + (o.qty || o.none ? ' (' + fmt(o.qty) + ')' : ''));
         op.value = o.id;
         if (o.id === r.loc) op.selected = true;
         sel.appendChild(op);
       });
-      sel.addEventListener('change', function () { r.loc = sel.value; r.wantLoc = sel.value; render(); });
+      sel.addEventListener('change', function () { r.loc = sel.value; r.wantLoc = sel.value; r.scanned = false; render(); });
       tl.appendChild(sel);
       tr.appendChild(tl);
       tr.appendChild(el('td', 'mb-num', fmt(stockAt(r.part, r.loc)) + ' ' + (r.part.unit || '')));
@@ -127,14 +142,13 @@
       qs[i].setAttribute('aria-invalid', x && x.level === 'err' ? 'true' : 'false');
     });
   }
+  // neue Zeile; der Fokus bleibt im Suchfeld (bereit für den nächsten Scan), die Menge per Klick/Tab
+  function newRow(p, loc) { return { part: p, loc: loc || '', wantLoc: loc || '', scanned: !!loc, qty: '1' }; }
   function addPart(p, loc) {
-    var has = (p.locs || []).some(function (l) { return l.id === loc; });
-    var start = has || (loc && art() !== 'out' && art() !== 'reserve') ? loc : ((p.locs && p.locs[0]) ? p.locs[0].id : '');
-    rows.push({ part: p, loc: start || '', wantLoc: loc || '', qty: '1' });
+    rows.push(newRow(p, loc));
     active = rows.length - 1;
     render();
-    var inputs = tbody.querySelectorAll('.mb-qty');
-    if (inputs.length) { inputs[inputs.length - 1].focus(); inputs[inputs.length - 1].select(); }
+    findIn.focus();
   }
   function removeAt(i) {
     if (i < 0 || i >= rows.length) return;
@@ -162,30 +176,52 @@
   var findIn = document.getElementById('mb-find');
   var findHits = document.getElementById('mb-find-hits');
   var timer = null;
+  // Jede Suche bekommt eine laufende Nummer; nur die Antwort der jüngsten Suche zählt, und nur,
+  // solange die Eingabe noch dieselbe ist (sonst fügt ein verspäteter Scan-Treffer nichts mehr ein).
+  function latest() {
+    var s = { seq: 0, ctl: null };
+    s.next = function () {
+      s.seq++;
+      if (s.ctl) { try { s.ctl.abort(); } catch (e) { /* egal */ } }
+      s.ctl = typeof AbortController === 'function' ? new AbortController() : null;
+      return { seq: s.seq, signal: s.ctl ? s.ctl.signal : undefined };
+    };
+    s.stop = function () { s.next(); };
+    return s;
+  }
+  function getJSON(url, signal) {
+    return fetch(url, { credentials: 'same-origin', signal: signal })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)); });
+  }
+  var findReq = latest();
   function search(param, value, addExact) {
-    fetch('/inventory/book/part?' + param + '=' + encodeURIComponent(value), { credentials: 'same-origin' })
-      .then(function (r) { return r.json(); })
+    var my = findReq.next();
+    getJSON('/inventory/book/part?' + param + '=' + encodeURIComponent(value), my.signal)
       .then(function (d) {
+        if (my.seq !== findReq.seq || findIn.value.trim() !== value) return; // veraltet
         var list = (d && d.results) || [];
         findHits.textContent = '';
-        if (addExact && list.length === 1) { addPart(list[0], list[0].loc); findIn.value = ''; return; }
+        if (addExact && list.length === 1) { findIn.value = ''; addPart(list[0], list[0].loc); return; }
         if (!list.length) { findHits.appendChild(el('div', 'mb-none', T('Keine Treffer'))); return; }
         list.forEach(function (p) {
           var b = el('button', 'mb-hit');
           b.type = 'button';
-          b.setAttribute('role', 'option');
           b.appendChild(el('b', null, p.number));
           b.appendChild(el('span', null, ' ' + p.name));
           var total = (p.locs || []).reduce(function (s, l) { return s + l.qty; }, 0);
           b.appendChild(el('small', null, fmt(total) + ' ' + (p.unit || '')));
-          b.addEventListener('click', function () { addPart(p, p.loc); findHits.textContent = ''; findIn.value = ''; });
+          b.addEventListener('click', function () { findReq.stop(); findHits.textContent = ''; findIn.value = ''; addPart(p, p.loc); });
           findHits.appendChild(b);
         });
       })
-      .catch(function () { findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.'))); });
+      .catch(function (e) {
+        if (my.seq !== findReq.seq || (e && e.name === 'AbortError')) return;
+        findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.')));
+      });
   }
   findIn.addEventListener('input', function () {
     clearTimeout(timer);
+    findReq.stop(); // geänderte Eingabe: laufende Suche gilt nicht mehr
     var v = findIn.value.trim();
     if (v.length < 2) { findHits.textContent = ''; return; }
     timer = setTimeout(function () { search('q', v, false); }, 300);
@@ -204,7 +240,9 @@
   var refHidden = document.getElementById('mb-ref');
   var refLabel = document.getElementById('mb-ref-label');
   var rtimer = null;
+  var refReq = latest();
   function setRef(value, label) {
+    refReq.stop();
     refHidden.value = value;
     refLabel.querySelector('span').textContent = label;
     refLabel.hidden = !value;
@@ -214,18 +252,19 @@
   refIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
   refIn.addEventListener('input', function () {
     clearTimeout(rtimer);
+    refReq.stop();
     var v = refIn.value.trim();
     rtimer = setTimeout(function () {
-      fetch('/inventory/booking/refs?q=' + encodeURIComponent(v) + '&art=' + encodeURIComponent(art()), { credentials: 'same-origin' })
-        .then(function (r) { return r.json(); })
+      var a = art(), my = refReq.next();
+      getJSON('/inventory/booking/refs?q=' + encodeURIComponent(v) + '&art=' + encodeURIComponent(a), my.signal)
         .then(function (d) {
+          if (my.seq !== refReq.seq || refIn.value.trim() !== v || art() !== a) return; // veraltet
           refHits.textContent = '';
           var list = (d && d.results) || [];
           if (!list.length) { refHits.appendChild(el('div', 'mb-none', T('Keine Treffer'))); return; }
           list.forEach(function (x) {
             var b = el('button', 'mb-hit');
             b.type = 'button';
-            b.setAttribute('role', 'option');
             b.appendChild(el('b', null, x.label));
             b.appendChild(el('small', null, x.sub || ''));
             b.addEventListener('click', function () { setRef(x.value, x.label); });
@@ -242,6 +281,7 @@
     if (b.getAttribute('data-mb') === 'cancel') cancel();
   });
   form.addEventListener('change', function (e) {
+    if (e.target.name === 'art') { refReq.stop(); refHits.textContent = ''; } // Vorgänge hängen an der Art
     if (e.target.name === 'art' || e.target.name === 'target') { showSections(); render(); }
   });
 
@@ -277,8 +317,35 @@
   } else {
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
   }
+  // gemerkte Zeilen tragen den Bestand von damals: Teiledaten (Lagerorte, Bestand) frisch holen
+  function refreshRows() {
+    var keep = rows.slice(), byID = {};
+    if (!keep.length) return;
+    keep.forEach(function (r) {
+      var id = r.part.id;
+      if (!byID[id]) {
+        byID[id] = getJSON('/inventory/book/part?id=' + encodeURIComponent(id))
+          .then(function (d) {
+            var list = (d && d.results) || [];
+            return list.length === 1 && list[0].id === id ? list[0] : null;
+          })
+          .catch(function () { return null; });
+      }
+    });
+    Promise.all(keep.map(function (r) { return byID[r.part.id]; })).then(function (parts) {
+      keep.forEach(function (r, i) {
+        if (parts[i]) { r.part = parts[i]; r.stale = false; } else r.stale = true;
+      });
+      // Fokus im Mengenfeld bei der Neuzeichnung erhalten
+      var ae = document.activeElement, qi = -1;
+      if (ae && ae.classList && ae.classList.contains('mb-qty')) qi = Array.prototype.indexOf.call(tbody.querySelectorAll('.mb-qty'), ae);
+      render();
+      if (qi >= 0) { var q = tbody.querySelectorAll('.mb-qty')[qi]; if (q) q.focus(); }
+    });
+  }
+  if (data.restore) refreshRows();
   (data.prefill || []).forEach(function (p) {
-    if (!rows.some(function (r) { return r.part.id === p.id; })) rows.push({ part: p, loc: p.loc || ((p.locs && p.locs[0]) ? p.locs[0].id : ''), wantLoc: p.loc || '', qty: '1' });
+    if (!rows.some(function (r) { return r.part.id === p.id; })) rows.push(newRow(p, p.loc));
   });
   showSections();
   render();

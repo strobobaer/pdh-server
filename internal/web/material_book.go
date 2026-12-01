@@ -3,14 +3,15 @@ package web
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
-	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
@@ -106,11 +107,21 @@ type MaterialBookData struct {
 	Message, Error      string
 }
 
-// bookOnce: Einmal-Kennungen gegen doppeltes Absenden (Doppelklick, Zurück + erneut senden).
-var bookOnce = struct {
-	sync.Mutex
-	used map[string]time.Time
-}{used: map[string]time.Time{}}
+// Einmal-Kennung gegen doppeltes Absenden (Doppelklick, Zurück + erneut senden, zweiter Server):
+// jede Seite trägt eine zufällige Kennung („once“). Die Buchung trägt „book:<Person>:<Kennung>“
+// (als UUID aus SHA-256) in derselben Transaktion in request_once ein (Migration 122, dauerhaft
+// und für beide Server) – eine zweite Buchung mit derselben Kennung bucht nichts. Scheitert die
+// Buchung, rollt die Transaktion den Eintrag mit zurück: erneutes Absenden ist dann erlaubt.
+// Alte Einträge räumt RequestOnceMiddleware auf (2 Tage).
+
+// errBookDone: dieselbe Einmal-Kennung wurde schon gebucht.
+var errBookDone = errors.New("Diese Buchung wurde schon ausgeführt.")
+
+// errBookStale: Formular ohne Einmal-Kennung (alte Seite aus dem Zwischenspeicher).
+var errBookStale = errors.New("Die Seite ist veraltet. Bitte neu laden.")
+
+// bookOnceMaxLen: längste angenommene Einmal-Kennung.
+const bookOnceMaxLen = 100
 
 func newBookOnce() string {
 	b := make([]byte, 16)
@@ -118,30 +129,32 @@ func newBookOnce() string {
 	return hex.EncodeToString(b)
 }
 
-// bookOnceClaim: true beim ersten Mal; leere Kennung ist erlaubt.
-func bookOnceClaim(k string) bool {
-	if k == "" {
-		return true
-	}
-	bookOnce.Lock()
-	defer bookOnce.Unlock()
-	now := time.Now()
-	for x, t := range bookOnce.used {
-		if now.Sub(t) > 2*time.Hour {
-			delete(bookOnce.used, x)
-		}
-	}
-	if _, ok := bookOnce.used[k]; ok {
-		return false
-	}
-	bookOnce.used[k] = now
-	return true
+// bookOnceToken: Schlüssel in request_once für Person und Einmal-Kennung (UUID-Form aus SHA-256).
+func bookOnceToken(userID, once string) string {
+	s := sha256.Sum256([]byte("book:" + userID + ":" + once))
+	x := hex.EncodeToString(s[:16])
+	return x[0:8] + "-" + x[8:12] + "-" + x[12:16] + "-" + x[16:20] + "-" + x[20:32]
 }
 
-func bookOnceRelease(k string) {
-	bookOnce.Lock()
-	delete(bookOnce.used, k)
-	bookOnce.Unlock()
+// bookOnceClaimTx trägt die Einmal-Kennung in der Buchungstransaktion ein; errBookDone, wenn es
+// sie schon gibt (eine gleichzeitige zweite Buchung wartet auf die erste und bekommt dann
+// errBookDone bzw. darf buchen, wenn die erste gescheitert ist).
+func bookOnceClaimTx(userID, once string) func(ctx context.Context, tx pgx.Tx) error {
+	return func(ctx context.Context, tx pgx.Tx) error {
+		var uid any
+		if isUUIDString(userID) {
+			uid = userID
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, '/inventory/book')
+			ON CONFLICT (token) DO NOTHING`, bookOnceToken(userID, once), uid)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errBookDone
+		}
+		return nil
+	}
 }
 
 // canBookMaterial: darf die Person (bzw. das Terminal) überhaupt buchen oder korrigieren?
@@ -231,7 +244,7 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if a := q.Get("anlage"); isUUIDString(a) {
-		if name := h.infraPath(ctx, a); name != "" {
+		if name := h.bookInfraPrefill(r, a, book); name != "" {
 			d.Infra, d.InfraLabel = a, name
 			if d.RefValue == "" {
 				d.Target = "infra"
@@ -243,7 +256,11 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	loc := q.Get("loc")
-	for _, id := range q["teil"] {
+	teile := q["teil"]
+	if term != nil && term.NeedCard {
+		teile = nil // ohne Karte keine Teiledaten (Bestände) – erst die Karte vorhalten
+	}
+	for _, id := range teile {
 		if len(d.Prefill) >= 20 || !isUUIDString(id) {
 			continue
 		}
@@ -257,6 +274,16 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.render(w, "inventory_book", d)
+}
+
+// bookInfraPrefill: Anlagenpfad für die Vorbelegung ?anlage= – nur für eine Anlage, auf die die
+// Person (bzw. das Terminal) buchen darf (inventory.book in der Abteilung der Anlage). Sonst ""
+// (still weglassen), damit die Adresse keine Anlagenpfade fremder Abteilungen verrät.
+func (h *Handler) bookInfraPrefill(r *http.Request, id string, book bool) string {
+	if !book || !isUUIDString(id) || !h.hasPermRec(r, "inventory.book", "infrastructure", id) {
+		return ""
+	}
+	return h.infraPath(r.Context(), id)
 }
 
 // bookPartVisible: SQL-Bedingung „Teil in den Abteilungen des Rechts“ ($p = Abteilungen, NULL =
@@ -357,16 +384,36 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, erro
 	return out, srows.Err()
 }
 
-// MaterialBookPartWeb: GET /inventory/book/part?q= (Suche) oder ?code= (Scan: Nummer, EAN oder
-// eigener QR-Code /inventory/{id}[/booking][?loc=…]).
+// MaterialBookPartWeb: GET /inventory/book/part?q= (Suche), ?code= (Scan: Nummer, EAN oder
+// eigener QR-Code /inventory/{id}[/booking][?loc=…]) oder ?id= (ein Teil per Kennung, z. B. um
+// nach dem Wiederherstellen der Positionen die Bestände neu zu laden; Antwort wie ein eindeutiger
+// Scan).
 func (h *Handler) MaterialBookPartWeb(w http.ResponseWriter, r *http.Request) {
 	book, correct := h.canBookMaterial(r)
 	if !book && !correct {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung."})
 		return
 	}
-	if _, _, ok := h.bookTerminalFor(r); !ok {
+	term, _, ok := h.bookTerminalFor(r)
+	if !ok {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Am Terminal nicht freigeschaltet."})
+		return
+	}
+	if term != nil && term.NeedCard { // „nur mit Karte“: ohne Karte keine Teile und Bestände
+		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Bitte am Terminal die Karte vorhalten."})
+		return
+	}
+	if id := strings.TrimSpace(r.URL.Query().Get("id")); id != "" {
+		if !isUUIDString(id) {
+			completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{}})
+			return
+		}
+		p, err := h.bookPartByID(r, strings.ToLower(id))
+		if err != nil {
+			completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{}})
+			return
+		}
+		completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{p}, "exact": true})
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -560,6 +607,12 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 		bookBack(w, r, art.Key, keep, "", errors.New("Bitte zuerst am Terminal die Karte vorhalten."))
 		return
 	}
+	// Das Formular sendet immer eine Einmal-Kennung – ohne sie gibt es keinen Schutz gegen doppeltes Buchen.
+	once := v("once")
+	if once == "" || len(once) > bookOnceMaxLen {
+		bookBack(w, r, art.Key, keep, "", errBookStale)
+		return
+	}
 	actor := getUser(r).ID
 	if card != nil {
 		actor = card.ID // am Terminal: die Person mit der Karte bucht, mit dem Recht des Terminals
@@ -649,14 +702,9 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, inventory.BatchItem{Move: in})
 	}
-	once := v("once")
-	if !bookOnceClaim(once) {
-		bookBack(w, r, art.Key, keep, "", errors.New("Diese Buchung wurde schon abgeschickt – bitte die Lagerbewegungen prüfen"))
-		return
-	}
-	res, err := h.inv.BookBatch(ctx, items, actor)
+	// nichts gebucht (auch die Einmal-Kennung nicht): erneutes Absenden ist erlaubt
+	res, err := h.inv.BookBatchWith(ctx, items, actor, inventory.BookBatchOpts{BeforeBook: bookOnceClaimTx(getUser(r).ID, once)})
 	if err != nil {
-		bookOnceRelease(once) // nichts gebucht: erneutes Absenden ist erlaubt
 		bookBack(w, r, art.Key, keep, "", err)
 		return
 	}

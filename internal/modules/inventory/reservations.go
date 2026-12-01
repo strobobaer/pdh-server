@@ -73,24 +73,29 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 	if err != nil {
 		return "", err
 	}
+	partID, storageNodeID = normID(partID), normID(storageNodeID)
 	if partID == "" || storageNodeID == "" {
 		return "", errors.New("ersatzteil und lagerort sind pflicht")
 	}
 	if qty <= 0 {
 		return "", errors.New("menge muss größer als 0 sein")
 	}
-	locked, err := s.repo.IsLocationLocked(ctx, storageNodeID)
-	if err != nil {
+	if err := checkQty(qty); err != nil {
 		return "", err
-	}
-	if locked {
-		return "", errors.New("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
 	}
 	tx, err := s.repo.db.Begin(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer tx.Rollback(ctx)
+	// Inventurprüfung in der Transaktion unter der geteilten Inventursperre (vor den Zeilensperren)
+	locked, err := lockedTx(ctx, tx, storageNodeID)
+	if err != nil {
+		return "", err
+	}
+	if locked {
+		return "", errors.New("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
+	}
 
 	id, m, err := reserveTx(ctx, tx, &ReserveInput{Kind: kind, RefID: refID, PartID: partID, StorageNodeID: storageNodeID, Qty: qty}, userID)
 	if err != nil {

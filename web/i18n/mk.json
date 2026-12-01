@@ -1644,5 +1644,8 @@
  "Bitte die markierten Positionen prüfen": "Проверете ги означените позиции",
  "Bitte den Vorgang oder die Anlage wählen": "Изберете случај или постројка",
  "Buche …": "Се книжи …",
- "Keine Karte – bitte am Terminal die Karte vorhalten.": "Нема картичка – покажете ја картичката на терминалот."
+ "Keine Karte – bitte am Terminal die Karte vorhalten.": "Нема картичка – покажете ја картичката на терминалот.",
+ "Gescannter Lagerplatz": "Скенирано складишно место",
+ "Am gescannten Lagerplatz ist kein Bestand.": "Нема залиха на скенираното складишно место.",
+ "Bestand konnte nicht neu geladen werden": "Залихата не можеше повторно да се вчита"
 }

@@ -1644,5 +1644,8 @@
  "Bitte die markierten Positionen prüfen": "Please check the marked lines",
  "Bitte den Vorgang oder die Anlage wählen": "Please choose the case or the asset",
  "Buche …": "Booking …",
- "Keine Karte – bitte am Terminal die Karte vorhalten.": "No card – please present your card at the terminal."
+ "Keine Karte – bitte am Terminal die Karte vorhalten.": "No card – please present your card at the terminal.",
+ "Gescannter Lagerplatz": "Scanned storage location",
+ "Am gescannten Lagerplatz ist kein Bestand.": "There is no stock at the scanned storage location.",
+ "Bestand konnte nicht neu geladen werden": "Stock could not be reloaded"
 }

@@ -1644,5 +1644,8 @@
  "Bitte die markierten Positionen prüfen": "Verificați pozițiile marcate",
  "Bitte den Vorgang oder die Anlage wählen": "Alegeți cazul sau echipamentul",
  "Buche …": "Se înregistrează …",
- "Keine Karte – bitte am Terminal die Karte vorhalten.": "Fără card – prezentați cardul la terminal."
+ "Keine Karte – bitte am Terminal die Karte vorhalten.": "Fără card – prezentați cardul la terminal.",
+ "Gescannter Lagerplatz": "Loc de depozitare scanat",
+ "Am gescannten Lagerplatz ist kein Bestand.": "Nu există stoc la locul de depozitare scanat.",
+ "Bestand konnte nicht neu geladen werden": "Stocul nu a putut fi reîncărcat"
 }
