@@ -146,11 +146,15 @@
   }
   // neue Zeile; der Fokus bleibt im Suchfeld (bereit für den nächsten Scan), die Menge per Klick/Tab
   function newRow(p, loc) { return { part: p, loc: loc || '', wantLoc: loc || '', scanned: !!loc, qty: '1' }; }
-  function addPart(p, loc) {
+  function addPart(p, loc, late) {
+    // ein verspäteter Scan-Treffer darf keiner laufenden Eingabe den Fokus nehmen
+    var ae = document.activeElement, qi = -1;
+    if (late && ae && ae.classList && ae.classList.contains('mb-qty')) qi = Array.prototype.indexOf.call(tbody.querySelectorAll('.mb-qty'), ae);
     rows.push(newRow(p, loc));
     active = rows.length - 1;
     render();
-    findIn.focus();
+    if (qi >= 0) { var q = tbody.querySelectorAll('.mb-qty')[qi]; if (q) { q.focus(); return; } }
+    if (!late || !ae || ae === document.body || ae === findIn) findIn.focus();
   }
   function removeAt(i) {
     if (i < 0 || i >= rows.length) return;
@@ -212,19 +216,24 @@
   }
   // Scan (Enter): eigene Anfrage, die keine spätere Eingabe abbricht – jeder gescannte Artikel
   // kommt in die Liste, auch wenn sofort der nächste Scan folgt. Das Feld ist sofort wieder frei.
+  var scansOpen = 0, scanSeq = 0;
   function scan(value) {
     findReq.stop();
     findIn.value = '';
     findHits.textContent = '';
+    var mine = ++scanSeq;
+    scansOpen++;
     getJSON('/inventory/book/part?code=' + encodeURIComponent(value))
       .then(function (d) {
         var list = (d && d.results) || [];
-        if (list.length === 1) { addPart(list[0], list[0].loc); return; }
-        if (findIn.value.trim() === '') showHits(list); // nur zeigen, wenn nichts Neues getippt wurde
+        if (list.length === 1) { addPart(list[0], list[0].loc, true); return; }
+        // Trefferliste nur für den jüngsten Scan und nur, wenn nichts Neues getippt wurde
+        if (mine === scanSeq && findIn.value.trim() === '') showHits(list);
       })
       .catch(function () {
-        if (findIn.value.trim() === '') { findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.'))); }
-      });
+        if (mine === scanSeq && findIn.value.trim() === '') { findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.'))); }
+      })
+      .then(function () { scansOpen--; });
   }
   function search(param, value, addExact) {
     if (addExact) { scan(value); return; }
@@ -316,7 +325,8 @@
   var sending = false;
   form.addEventListener('submit', function (e) {
     var msg = '';
-    if (!rows.length) msg = T('Bitte mindestens ein Teil hinzufügen');
+    if (scansOpen > 0) msg = T('Ein Scan wird noch verarbeitet. Bitte kurz warten.');
+    else if (!rows.length) msg = T('Bitte mindestens ein Teil hinzufügen');
     else if (rows.some(function (r) { var x = warnFor(r); return x && x.level === 'err'; })) msg = T('Bitte die markierten Positionen prüfen');
     else if (['out', 'reserve', 'return'].indexOf(art()) >= 0 && target() === 'record' && !refHidden.value) msg = T('Bitte den Vorgang oder die Anlage wählen');
     if (msg || sending) {

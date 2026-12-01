@@ -1647,6 +1647,7 @@
  "Keine Karte – bitte am Terminal die Karte vorhalten.": "Kart yok – lütfen kartınızı terminale okutun.",
  "Gescannter Lagerplatz": "Taranan depo yeri",
  "Am gescannten Lagerplatz ist kein Bestand.": "Taranan depo yerinde stok yok.",
+ "Ein Scan wird noch verarbeitet. Bitte kurz warten.": "Bir tarama hâlâ işleniyor. Lütfen kısa bir süre bekleyin.",
  "Bestand wird geladen …": "Stok yükleniyor …",
  "Bestand konnte nicht neu geladen werden": "Stok yeniden yüklenemedi"
 }
