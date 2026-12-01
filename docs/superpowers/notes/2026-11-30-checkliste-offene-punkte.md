@@ -1,4 +1,4 @@
-# Checkliste: offene und teilweise umgesetzte Punkte (Stand 30.11.2026, 0.82.91)
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 01.12.2026, 0.82.97)
 
 Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
 Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` und der Code von `main`.
@@ -9,6 +9,15 @@ Ziel des Anwenders (30.11.2026): **ein funktionierendes System, das im neuen
 Design glänzt; eine Grundeinstellung, die mit Widgets angepasst werden kann;
 Symbolleisten mit Schnellstart-Funktionen, die für jeden Bereich eigens
 ausgewählt werden können.**
+
+## Ergebnisse zum Ziel (Stand 01.12.2026)
+
+| Teilziel | Stand | Erreicht mit |
+|---|---|---|
+| Schnellstart-Symbolleisten je Bereich | **erledigt** | 0.82.83 Schnellstart je Bereich (Firmenvorgabe + eigene Auswahl), 0.82.84 Symbole je Neu-Art, 0.82.86 Widget „Schnellstart“ |
+| Grundeinstellung mit Widgets | **teilweise** | 0.82.76 Raster, 0.82.85 Startseite je Rolle, 0.82.87 Vorschläge je Rolle; offen: Leitstand im Raster, Bereichsübersichten, Widgets der Bereiche |
+| Funktionierendes System im neuen Design | **teilweise** | 0.82.88/89 „Geöffnet“, 0.82.90 Dienste im Mittelrahmen, 0.82.92 Anlagen-Auswahl überall, 0.82.93 Board per Ziehen, 0.82.95 Seitenaufbau (jede Seite genau eine Vorlage), 0.82.96 Baustein Liste (Lagerbewegungen, Zeitbuchungen), 0.82.97 Baustein Aktion (Material buchen); offen: übrige Bereiche, Detailseiten, Kleinbefunde, 0.90.0 |
+| KI-Zugang (Zusatzauftrag) | **gebaut, Abnahme offen** | 0.82.91 MCP lesend, 0.82.94 Import/Export und Abgleich |
 
 ## A. Neues Design (0.90.0)
 
@@ -37,8 +46,11 @@ ausgewählt werden können.**
 - [~] Einstellungen je Bereich (11.3): nur Start und Verwaltung haben Einträge; übrige Bereiche fehlen.
 
 ### A3 Seitenvorlagen und Zuordnen (12, 13.2 – 0.82.75)
-- [~] Jede Seite genau eine Vorlage (`page_templates.go`) – Seiten sind zugeordnet, aber nur
-  Dashboard und Leitstand (Cockpit) und die Vorgangslisten (Liste) sind wirklich umgebaut.
+- [x] Jede Seite genau eine Vorlage (0.82.95: Register `pageTemplateDefs`, auch Detail, Aktion,
+  Druck; Wächter `TestEveryPageExactlyOneTemplate`; Seite Verwaltung → Seitenaufbau).
+- [~] Seiten wirklich nach ihrer Vorlage umgebaut: Dashboard und Leitstand (Cockpit),
+  Vorgangslisten, Lagerbewegungen und Zeitbuchungen (Liste, 0.82.96), Material buchen
+  (Aktion, 0.82.97); übrige Seiten folgen mit den Paketen 4–7 „Vorlagen und Buchung“.
 - [ ] Hinweis auf die Vorlage am Seitentitel mit „wer zuletzt wann“ (11.10) – prüfen, ob „wer/wann“ gespeichert wird.
 
 ### A4 Vorgänge als Liste und Detail (Teil 3 / 13.3 – 0.82.77/78)
@@ -46,7 +58,8 @@ ausgewählt werden können.**
   **Filter-Reiter mit Anzahl** (Alle, Offen, In Arbeit, Wartet, Erledigt) prüfen/ergänzen.
 - [ ] Detail nach 5.3 (Kopf mit Eckdaten, Reiter nur mit Inhalt) – Detailseiten unverändert.
 - [ ] Aktionen der Vorgänge ins Menüband (Fertigstellen `pdhComplete`, Zuweisen, Warten, Drucken).
-- [ ] Dieselbe Liste für Ersatzteile, IT-Assets, Benutzer, Bestellungen.
+- [~] Dieselbe Liste für weitere Seiten: Baustein Liste (`list_block.go`, 0.82.96) läuft in
+  Lagerbewegungen und Zeitbuchungen; offen: Ersatzteile, IT-Assets, Benutzer, Bestellungen.
 
 ### A5 Übrige Bereiche (Teil 6)
 - [ ] Planung (Vorlage Planung/Kalender), Anlagen/Material (Vorlage Baum), Wissen, Daten
@@ -117,5 +130,20 @@ ausgewählt werden können.**
 - [~] **KI-Zugang hilft bei Import/Export und Abgleich** (0.82.94): Zuordnungen anlegen, Fremddatenbank
   lesen, Abgleich-Vorlagen/Entwürfe/Tests/Freigabe-Anfrage, Feldsätze nach Fremdsystem, Protokoll.
   Offen: Abnahme mit echtem Claude Desktop/Code an echtem Fremdsystem, 202 (Anwender).
-- [ ] **Vorlagen und Buchung** (Anwender 30.11.2026, acht Teilpakete ab 0.82.95): Entwurf
-  `docs/superpowers/specs/2026-11-30-vorlagen-buchung-design.md` und klickbare Vorschau – Bestätigung offen.
+- [~] **Vorlagen und Buchung** (Anwender 30.11.2026, acht Teilpakete ab 0.82.95): Entwurf
+  `docs/superpowers/specs/2026-11-30-vorlagen-buchung-design.md` und klickbare Vorschau –
+  **bestätigt 30.11.2026 („Passt“, alle elf Empfehlungen)**.
+  - [x] Paket 1 = 0.82.95 Seitenaufbau-Liste – auf `main` und Testverbund, abgenommen.
+  - [x] Paket 2 = 0.82.96 Baustein Liste, Lagerbewegungen, Zeitbuchungen – auf `main` und
+    Testverbund, abgenommen (Lagerbewegungen mit Daten nur automatisch getestet).
+  - [~] Paket 3 = 0.82.97 Material buchen (Entscheidungen 01.12.2026: ohne Nachtragen; Terminal
+    mit Schalter „Material buchen“, Karte bucht; alter Dialog weg, Schnittstelle gehärtet;
+    Rückgabe auch auf abgeschlossene Vorgänge bis 90 Tage) – gebaut auf
+    `feature/material-buchen`, Prüfung mit 30 Befunden eingearbeitet, Tests grün (nur bekannte
+    rote); offen: Codex-Prüfung, Merge, Testverbund, Browser-Abnahme.
+  - [ ] Paket 4 = 0.82.98 Weitere Aktion-Seiten.
+  - [ ] Paket 5 = 0.82.99 Vorlagen (Inhalt).
+  - [ ] Paket 6 = 0.82.100 Korrektur einheitlich, Umbuchen und Storno.
+  - [ ] Paket 7 = 0.82.101 Zuordnen und „wer und wann“.
+  - [ ] Paket 8 = ab 0.82.102 Freigabe der Zeiten, Inventur, Druck, Textbausteine.
+  - [ ] Ressourcen buchen und Lizenzen – zu entscheiden (Entwurf Abschnitt 5).

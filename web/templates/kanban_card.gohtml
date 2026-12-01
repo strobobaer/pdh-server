@@ -39,7 +39,7 @@
     {{if and (ne $c.Status "full") .CanFull}}
     <form method="post" action="/procurement/cards/{{$c.ID}}/full" onsubmit="return confirm('Karte ohne Buchung auf voll setzen?')"><button class="btn btn-small" style="width:100%;justify-content:center" type="submit"><i class="ti ti-adjustments"></i> Ohne Buchung auf voll setzen (Korrektur)</button></form>
     {{end}}
-    <a class="btn" style="justify-content:center" href="/inventory/{{$k.PartID}}/booking"><i class="ti ti-arrows-exchange"></i> Teil buchen (Ein-/Ausbuchung, Reservierung)</a>
+    {{if .CanBook}}<a class="btn" style="justify-content:center" href="/inventory/book?teil={{$k.PartID}}"><i class="ti ti-arrows-exchange"></i> {{t "Material buchen"}}</a>{{end}}
   </div>
   {{end}}
 </div>

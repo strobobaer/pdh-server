@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/listsort"
-	"pdh/internal/modules/inventory"
 )
 
 // Ersatzteilstamm: Liste mit Kategorie-Reitern und Detailseite mit Reitern
@@ -110,6 +108,7 @@ type InventoryListData struct {
 	NoSupplier    int
 	TotalValue    string
 	CanEdit       bool
+	CanBook       bool // Taste „Material buchen“
 	Categories    []string
 	LowStockParts []PartView // Kontextleiste
 	Error         string
@@ -121,6 +120,7 @@ func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	data := InventoryListData{
+		CanBook:  h.canBookParts(r) || h.canCorrectParts(r),
 		BaseData: h.baseData(r, "inventory", "Ersatzteillager", "Unter Mindestbestand"),
 		Category: q.Get("cat"), Status: q.Get("status"), Query: strings.TrimSpace(q.Get("q")),
 		CanEdit: h.canEditParts(r), Error: q.Get("err"),
@@ -650,38 +650,6 @@ func (h *Handler) logPartChanges(ctx context.Context, r *http.Request, id string
 			VALUES ('spare_part', $1::uuid, 'update', $2, $3, $4, $5, 'Stammdaten geändert')`,
 			id, c.field, c.o, c.n, nullID(u.ID))
 	}
-}
-
-// PartBookWeb bucht eine Lagerbewegung direkt aus der Detailseite.
-func (h *Handler) PartBookWeb(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	typ := inventory.MovementType(r.FormValue("type"))
-	allowed := h.canBookParts(r)
-	if typ == inventory.MovementCorrect || typ == inventory.MovementInventory {
-		allowed = h.canCorrectParts(r) || h.canEditParts(r)
-	}
-	if !uuidInPathRe.MatchString(id) || !allowed {
-		http.Error(w, "keine berechtigung", http.StatusForbidden)
-		return
-	}
-	r.ParseForm()
-	qty, err := formFloat(r, "qty")
-	uid := getUser(r).ID
-	if err == nil {
-		_, err = h.inv.Book(r.Context(), &inventory.BookMovementInput{
-			PartID: id, Type: typ, Qty: qty, NoNegative: typ == inventory.MovementOut,
-			StorageNodeID: strings.TrimSpace(r.FormValue("storage_node_id")),
-			Reference:     strings.TrimSpace(r.FormValue("reference")), Notes: strings.TrimSpace(r.FormValue("notes")),
-		}, uid)
-	}
-	msg := fmt.Sprintf("Buchung erfasst (%s)", movementTypeLabels[string(typ)])
-	if err == nil && typ == inventory.MovementIn {
-		if n := h.kanbanReceive(r.Context(), id, qty, uid); n > 0 {
-			msg += fmt.Sprintf(" – %d Kanban-Karte(n) wieder voll", n)
-		}
-	}
-	h.kanbanSync(r.Context(), id)
-	partRedirect(w, r, id, "stock", msg, triggerError(err))
 }
 
 // withTab haengt den aktiven Reiter an eine (ggf. schon parametrisierte) URL.

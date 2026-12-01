@@ -566,6 +566,9 @@ func (h *Handler) Routes() chi.Router {
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
+	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
+	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
+	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
@@ -595,9 +598,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/inventory/{id}/documents", h.PartDocTakeWeb)
 	r.Post("/inventory/{id}/documents/{att}/refresh", h.PartDocRefreshWeb)
 	r.Post("/inventory/{id}/master", h.PartMasterSaveWeb)
-	r.Post("/inventory/{id}/book", h.PartBookWeb)
-	r.Get("/inventory/{id}/booking", h.PartBookingPage) // Buchungserfassung (Ziel des Etiketten-QR)
-	r.Post("/inventory/{id}/booking", h.PartBookingSaveWeb)
+	r.Get("/inventory/{id}/booking", h.PartBookingRedirect) // alte Adresse (Etiketten-QR) → Material buchen (material_book.go)
 	r.Post("/inventory/{id}/kanban", h.PartKanbanSaveWeb)
 	// Beschaffung & Einkauf: Kanban, Bestellvorschlag, Rahmenverträge (kanban.go, procurement.go)
 	r.Get("/procurement", h.ProcurementPage)

@@ -75,35 +75,10 @@ func TestPartDetailKanbanTab(t *testing.T) {
 	}
 	// aktiv mit Karten
 	out = renderPage(t, tmpl, "inventory_detail", PartDetailData{Part: p, Tab: "kanban", CanKanbanView: true, CanCardActions: true, Kanban: testKanbanLoop(), CanBook: true})
-	for _, want := range []string{"/procurement/cards/a1/empty", "/procurement/cards/a2/receive", "/procurement/kanban/" + p.ID + "/print", "/inventory/" + p.ID + "/booking"} {
+	for _, want := range []string{"/procurement/cards/a1/empty", "/procurement/cards/a2/receive", "/procurement/kanban/" + p.ID + "/print", "/inventory/book?teil=" + p.ID} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Kanban-Reiter enthält %q nicht", want)
 		}
-	}
-}
-
-func TestPartBookingPageRenders(t *testing.T) {
-	tmpl := loadTestTemplates(t)
-	p := PartMaster{ID: "11111111-1111-7111-8111-111111111111", Name: "Lager 6204", PartNumber: "6204-2RS", Unit: "Stück", Description: "Rillenkugellager", ImageURL: "/uploads/x.jpg"}
-	d := PartBookingData{Part: p, Actions: bookingActions, Action: "out", CanBook: true, CanCorrect: true,
-		OtherReasons: bookingOtherReasons, CorrectReasons: bookingCorrectReasons,
-		StorageOptions: []partnerOption{{Value: "s1", Label: "Halle 1"}}, DefaultStore: "s1",
-		Stock:        []PartStockRow{{NodeID: "s1", Path: "Halle 1", Qty: "4"}},
-		Reservations: []PartReservationRow{{ID: "r1", Kind: "infrastructure", RefID: "i1", RefLabel: "Anlage: Presse 3", QtyRaw: 1, Qty: "1"}},
-		RefValue:     "ticket:33333333-3333-7333-8333-333333333333", RefLabel: "Ticket: Lager tauschen"}
-	out := renderPage(t, tmpl, "inventory_booking", d)
-	for _, want := range []string{`value="out" checked`, `value="reserve"`, `value="other"`, `value="correct"`, `value="in"`,
-		`name="target" value="infra"`, `id="bk-infra"`, "Ticket: Lager tauschen", "Rillenkugellager", `value="s1" selected`,
-		"pdhConsumeReservation(", `action="/inventory/` + p.ID + `/booking"`} {
-		if !strings.Contains(out, want) {
-			t.Errorf("Buchungserfassung enthält %q nicht", want)
-		}
-	}
-	// nur buchen, keine Korrekturen
-	d.CanCorrect = false
-	out = renderPage(t, tmpl, "inventory_booking", d)
-	if strings.Contains(out, `value="correct"`) || strings.Contains(out, `name="action" value="other"`) {
-		t.Error("Korrektur/Sonstiges ohne Recht wählbar")
 	}
 }
 

@@ -103,6 +103,12 @@
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },
+    // Material buchen (pdh-book.js)
+    'book-submit': function () { if (window.pdhBook) window.pdhBook.submit(); },
+    'book-cancel': function () { if (window.pdhBook) window.pdhBook.cancel(); },
+    'book-add': function () { if (window.pdhBook) window.pdhBook.focusFind(); },
+    'book-scan': function () { if (window.pdhBook) window.pdhBook.scan(); },
+    'book-remove': function () { if (window.pdhBook) window.pdhBook.removeRow(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {

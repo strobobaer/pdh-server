@@ -188,21 +188,30 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 		return nil, nil, fmt.Errorf("im gewählten bereich wurden keine lagerorte gefunden")
 	}
 
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback(ctx)
+	// Inventursperre exklusiv: wartet auf laufende Buchungen (die sie geteilt halten), und
+	// jede spätere Buchung sieht die neue Inventur erst nach deren Commit (stocktakeLockName).
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, stocktakeLockName); err != nil {
+		return nil, nil, err
+	}
 	for _, nodeID := range leafNodes {
-		locked, err := r.IsLocationLocked(ctx, nodeID)
-		if err != nil {
+		var locked bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM inventory_session_items isi
+				JOIN inventory_sessions s ON isi.session_id = s.id
+				WHERE isi.storage_node_id = $1 AND s.status = 'open'
+			)`, nodeID).Scan(&locked); err != nil {
 			return nil, nil, err
 		}
 		if locked {
 			return nil, nil, fmt.Errorf("mindestens ein lagerort im gewählten bereich ist bereits durch eine laufende inventur gesperrt")
 		}
 	}
-
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer tx.Rollback(ctx)
 
 	session := &StocktakeSession{FromNodeID: fromNodeID, ToNodeID: toNodeID, Status: StocktakeOpen, CreatedBy: userID}
 	if err := tx.QueryRow(ctx, `

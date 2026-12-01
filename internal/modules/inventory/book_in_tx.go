@@ -18,26 +18,17 @@ func (s *Service) BookInTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput
 	if strings.TrimSpace(in.StorageNodeID) == "" {
 		return nil, fmt.Errorf("lagerort ist pflicht")
 	}
-	var locked bool
-	if err := tx.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM inventory_session_items isi
-			JOIN inventory_sessions s ON isi.session_id = s.id
-			WHERE isi.storage_node_id = $1 AND s.status = 'open'
-		)`, in.StorageNodeID).Scan(&locked); err != nil {
+	in.PartID, in.StorageNodeID = normID(in.PartID), normID(in.StorageNodeID)
+	// geteilte Inventursperre in der Transaktion des Aufrufers (gilt bis zu deren Ende)
+	locked, err := lockedTx(ctx, tx, in.StorageNodeID)
+	if err != nil {
 		return nil, err
 	}
 	if locked {
 		return nil, fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
 	}
-	if in.Type == MovementReserve || in.Type == MovementUnreserve {
-		return nil, fmt.Errorf("reservierungen werden über den vorgang gebucht")
-	}
-	if (in.Type == MovementIn || in.Type == MovementOut) && in.Qty <= 0 {
-		return nil, fmt.Errorf("menge muss größer als 0 sein")
-	}
-	if (in.Type == MovementCorrect || in.Type == MovementInventory) && in.Qty < 0 {
-		return nil, fmt.Errorf("menge darf nicht negativ sein")
+	if err := checkMove(in); err != nil {
+		return nil, err
 	}
 	m := &StockMovement{
 		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,

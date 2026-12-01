@@ -125,6 +125,7 @@ type InventoryScanDetailData struct {
 	ManufacturerHit string
 	ShortCount      int             // Positionen mit Rückstand
 	StillShort      []partCandidate // nach dem Buchen: Teile des Lieferanten noch unter Mindestbestand
+	CanBook         bool            // Material buchen oder korrigieren (Knopf „Buchen“ je Kandidat)
 }
 
 // supplierBelowMin: Teile dieses Lieferanten, die unter Mindestbestand liegen.
@@ -258,6 +259,7 @@ func (h *Handler) InventoryScanDetail(w http.ResponseWriter, r *http.Request) {
 	d := InventoryScanDetailData{
 		BaseData: h.baseData(r, "inventory-scan", "Scan-Ergebnis", "Ersatzteile"),
 		Message:  q.Get("msg"), Err: q.Get("err"), Scan: s, Files: files,
+		CanBook: h.canBookParts(r) || h.canCorrectParts(r),
 	}
 	if s.Status == "done" {
 		switch s.Kind {
@@ -607,8 +609,14 @@ func (h *Handler) InventoryLookupWeb(w http.ResponseWriter, r *http.Request) {
 	if m := ownQRRe.FindStringSubmatch(code); m != nil {
 		if m[1] == "k" {
 			http.Redirect(w, r, "/k/"+m[2], http.StatusSeeOther)
+		} else if !h.canBookParts(r) && !h.canCorrectParts(r) {
+			http.Redirect(w, r, "/inventory/"+strings.ToLower(m[2])+"?tab=stock", http.StatusSeeOther) // ohne Buchungsrecht: Teil ansehen
 		} else {
-			http.Redirect(w, r, "/inventory/"+m[2]+"/booking", http.StatusSeeOther)
+			v := url.Values{"teil": {m[2]}} // Material buchen, Lagerort vom Etikett bleibt
+			if _, loc, ok := bookOwnQR(code); ok && loc != "" {
+				v.Set("loc", loc)
+			}
+			http.Redirect(w, r, "/inventory/book?"+v.Encode(), http.StatusSeeOther)
 		}
 		return
 	}
@@ -618,7 +626,11 @@ func (h *Handler) InventoryLookupWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	hits := h.matchParts(r.Context(), codes, nil, "")
 	if len(hits) == 1 || (len(hits) > 1 && hits[0].Score > hits[1].Score) {
-		http.Redirect(w, r, "/inventory/"+hits[0].ID+"?tab=stock", http.StatusSeeOther)
+		if h.canBookParts(r) || h.canCorrectParts(r) {
+			http.Redirect(w, r, "/inventory/book?teil="+url.QueryEscape(hits[0].ID), http.StatusSeeOther) // eindeutiger Treffer: buchen
+		} else {
+			http.Redirect(w, r, "/inventory/"+url.PathEscape(hits[0].ID)+"?tab=stock", http.StatusSeeOther) // ohne Buchungsrecht: Teil ansehen
+		}
 		return
 	}
 	http.Redirect(w, r, "/inventory?q="+urlQueryEscapeCode(code), http.StatusSeeOther)

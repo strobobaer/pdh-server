@@ -10,6 +10,30 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.97] – 2026-12-01
+
+### Neu
+- Neue Seite „Material buchen“ unter Material (auch im Schnellstart und im Menüband): Entnahme, Zugang, Reservierung, Rückgabe und Korrektur an einer Stelle, mehrere Teile auf einmal – per Scan oder Suche, je Zeile mit Lagerort und Bestand; alle Zeilen werden zusammen gebucht oder gar nicht.
+- Vor dem Buchen warnt die Seite, wenn ein Lagerort leer wird, und lässt nicht mehr entnehmen als vorhanden.
+- Rückgabe: Nicht verbrauchte Teile lassen sich auf einen Vorgang zurückbuchen, auch bis 90 Tage nach dessen Abschluss.
+- Anlagenterminal: neue Kachel „Material buchen“ (Schalter je Terminal, Grundwert aus). Es gilt das Recht des Terminals, als Buchender steht die Person mit der Karte.
+
+### Geändert
+- Etiketten-QR-Code, Kanban-Karte, Ersatzteilliste und Teil öffnen jetzt „Material buchen“; der Buchungsdialog der Ersatzteilliste und das Buchungsformular im Teil entfallen. Gedruckte Etiketten funktionieren weiter und behalten ihren Lagerplatz.
+- Die Art „Sonstiges“ ist in der Korrektur aufgegangen (mit Gründen wie Ausschuss oder Fund).
+- Die Rolle „Terminal“ darf Material buchen (Ersatzteile ein-/ausbuchen und reservieren) – nur mit eingeschaltetem Schalter und, bei „Nur mit Karte“, mit Karte.
+- Wer bisher mit „Lager bearbeiten“ buchen durfte, bekommt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ in derselben Abteilung dazu.
+- Rückgaben und Rückbuchungen zählen im Vorgang und im Wartungsprotokoll als Gegenbuchung, nicht mehr als zusätzlicher Verbrauch.
+- Ein eindeutiger Barcode-Treffer und „Buchen“ in der Bauteil-Erkennung öffnen „Material buchen“ (ohne Buchungsrecht wie bisher das Teil).
+- Beim Scannen bleibt der gescannte Lagerplatz stehen (ist dort nichts, meldet die Zeile das), ein schneller zweiter Scan überschreibt keine Menge, und nach einer abgelehnten Buchung wird der Bestand frisch geladen.
+
+### Sicherheit
+- Buchen verlangt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ (bisher reichte auch „Lager bearbeiten“) und prüft es je Abteilung – für das Teil und für den Vorgang oder die Anlage, auf die gebucht wird.
+- Die Schnittstelle POST /api/v1/inventory/book verlangt für Korrektur, Inventur und Umlagerung zusätzlich das Korrektur-Recht, prüft die Abteilung je Teil und Bezug, lässt bei einer Entnahme keinen Minusbestand und keine ungültigen Mengen mehr zu und nimmt keine Buchungen von Terminals an.
+- Eine Inventur kann nicht mehr mitten in eine laufende Buchung hinein starten; Buchungen in einem Lagerort mit laufender Inventur werden sicher abgewiesen.
+- Ein doppelt abgeschicktes Buchungsformular bucht auch nach einem Neustart oder Serverwechsel nur einmal.
+- Am Terminal mit „Nur mit Karte“ zeigt die Teilesuche ohne Karte keine Teile und Bestände; eine vorbelegte Anlage erscheint nur mit Recht für ihre Abteilung.
+
 ## [0.82.96] – 2026-12-01
 
 ### Neu

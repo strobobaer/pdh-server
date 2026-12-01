@@ -93,7 +93,7 @@ type FaultPartUsage struct {
 
 func (r *Repository) GetPartsUsage(ctx context.Context, faultID string) ([]*FaultPartUsage, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT sm.id, sm.part_id, sp.name, sp.part_number, sm.qty, sm.created_by,
+		SELECT sm.id, sm.part_id, sp.name, sp.part_number, CASE WHEN sm.type::text IN ('in', 'unreserve') THEN -sm.qty ELSE sm.qty END, sm.created_by,
 			u.first_name || ' ' || u.last_name, sm.created_at
 		FROM stock_movements sm
 		JOIN spare_parts sp ON sm.part_id = sp.id

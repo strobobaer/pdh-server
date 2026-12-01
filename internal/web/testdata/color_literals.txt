@@ -27,8 +27,7 @@ web/templates/hmi_viewer.gohtml 1
 web/templates/icons.gohtml 2
 web/templates/infra_detail.gohtml 5
 web/templates/infrastructure.gohtml 5
-web/templates/inventory.gohtml 10
-web/templates/inventory_booking.gohtml 1
+web/templates/inventory.gohtml 6
 web/templates/inventory_detail.gohtml 6
 web/templates/inventory_scan.gohtml 5
 web/templates/inventory_scan_detail.gohtml 4
