@@ -1,0 +1,213 @@
+package inventory
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// Buchungskern für mehrere Positionen (Seite „Material buchen“, 0.82.97, und Lieferschein):
+// alle Positionen – Buchungen und Reservierungen – in einer Transaktion, ganz oder gar nicht.
+// Die Positionen werden nach Teil und Lagerort sortiert gebucht, damit zwei gleichzeitige
+// Mehrfachbuchungen die Bestandszeilen in derselben Reihenfolge sperren (sonst Verklemmung).
+// Die Inventursperre wird in der Transaktion geprüft.
+
+// ReserveInput: eine Reservierung an einem Vorgang oder einer Anlage (wie Reserve).
+type ReserveInput struct {
+	Kind, RefID, PartID, StorageNodeID string
+	Qty                                float64
+}
+
+// BatchItem: eine Position – genau eines von Move und Reserve.
+type BatchItem struct {
+	Move    *BookMovementInput
+	Reserve *ReserveInput
+}
+
+func (it BatchItem) key() (string, string) {
+	if it.Reserve != nil {
+		return it.Reserve.PartID, it.Reserve.StorageNodeID
+	}
+	return it.Move.PartID, it.Move.StorageNodeID
+}
+
+// BatchResult: Ergebnis je Position in der Reihenfolge der Eingabe.
+type BatchResult struct {
+	Move          *StockMovement
+	ReservationID string
+}
+
+// checkMove: Prüfungen wie Book (ohne Inventursperre, die prüft die Transaktion).
+func checkMove(in *BookMovementInput) error {
+	if strings.TrimSpace(in.PartID) == "" || strings.TrimSpace(in.StorageNodeID) == "" {
+		return fmt.Errorf("lagerort ist pflicht")
+	}
+	if in.Type == MovementReserve || in.Type == MovementUnreserve {
+		return fmt.Errorf("reservierungen werden über den vorgang gebucht")
+	}
+	switch in.Type {
+	case MovementIn, MovementOut, MovementTransfer:
+		if in.Qty <= 0 {
+			return fmt.Errorf("menge muss größer als 0 sein")
+		}
+	case MovementCorrect, MovementInventory:
+		if in.Qty < 0 {
+			return fmt.Errorf("menge darf nicht negativ sein")
+		}
+	default:
+		return fmt.Errorf("unbekannte buchungsart %q", string(in.Type))
+	}
+	return nil
+}
+
+func checkReserve(in *ReserveInput) error {
+	if _, err := kindOf(in.Kind); err != nil {
+		return err
+	}
+	if in.PartID == "" || in.StorageNodeID == "" {
+		return errors.New("ersatzteil und lagerort sind pflicht")
+	}
+	if in.RefID == "" {
+		return errors.New("vorgang ist pflicht")
+	}
+	if in.Qty <= 0 {
+		return errors.New("menge muss größer als 0 sein")
+	}
+	return nil
+}
+
+// lockedTx: liegt der Lagerort in einer laufenden Inventur?
+func lockedTx(ctx context.Context, tx pgx.Tx, node string) (bool, error) {
+	var locked bool
+	err := tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM inventory_session_items isi
+			JOIN inventory_sessions s ON isi.session_id = s.id
+			WHERE isi.storage_node_id = $1 AND s.status = 'open'
+		)`, node).Scan(&locked)
+	return locked, err
+}
+
+// BookBatch bucht alle Positionen in einer Transaktion. Fehlertexte nennen die Position
+// („position 2: …“) in der Reihenfolge der Eingabe. Das Ereignis „inventory.booked“ geht
+// nach dem Commit für jede Bewegung hinaus (wie Book und Reserve).
+func (s *Service) BookBatch(ctx context.Context, items []BatchItem, userID string) ([]BatchResult, error) {
+	if len(items) == 0 {
+		return nil, errors.New("keine position")
+	}
+	for i, it := range items {
+		var err error
+		switch {
+		case (it.Move == nil) == (it.Reserve == nil):
+			err = errors.New("ungültige position")
+		case it.Move != nil:
+			err = checkMove(it.Move)
+		default:
+			err = checkReserve(it.Reserve)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("position %d: %w", i+1, err)
+		}
+	}
+	order := make([]int, len(items))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool {
+		pa, na := items[order[a]].key()
+		pb, nb := items[order[b]].key()
+		if pa != pb {
+			return pa < pb
+		}
+		return na < nb
+	})
+	tx, err := s.repo.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	res := make([]BatchResult, len(items))
+	for _, i := range order {
+		it := items[i]
+		_, node := it.key()
+		locked, err := lockedTx(ctx, tx, node)
+		if err != nil {
+			return nil, err
+		}
+		if locked {
+			return nil, fmt.Errorf("position %d: dieser lagerort ist aktuell durch eine laufende inventur gesperrt", i+1)
+		}
+		if it.Reserve != nil {
+			id, m, err := reserveTx(ctx, tx, it.Reserve, userID)
+			if err != nil {
+				return nil, fmt.Errorf("position %d: %w", i+1, err)
+			}
+			res[i] = BatchResult{Move: m, ReservationID: id}
+			continue
+		}
+		in := it.Move
+		m := &StockMovement{
+			PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
+			Reference: in.Reference, Notes: in.Notes, FaultID: in.FaultID, TicketID: in.TicketID,
+			MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
+			NoNegative: in.NoNegative, CreatedBy: userID,
+		}
+		if err := bookTx(ctx, tx, m); err != nil {
+			return nil, fmt.Errorf("position %d: %w", i+1, err)
+		}
+		res[i] = BatchResult{Move: m}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	for _, r := range res {
+		PublishBooked(r.Move)
+	}
+	return res, nil
+}
+
+// reserveTx: Reservierung in der Transaktion des Aufrufers – Bestand frei prüfen, Eintrag in
+// der Merkliste des Vorgangs, Bewegung „reserve“.
+func reserveTx(ctx context.Context, tx pgx.Tx, in *ReserveInput, userID string) (string, *StockMovement, error) {
+	k, err := kindOf(in.Kind)
+	if err != nil {
+		return "", nil, err
+	}
+	var free float64
+	err = tx.QueryRow(ctx, `SELECT qty::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2 FOR UPDATE`,
+		in.PartID, in.StorageNodeID).Scan(&free)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, err
+	}
+	if free < in.Qty {
+		return "", nil, fmt.Errorf("nicht genug bestand am lagerort (frei: %s)", fmtQty(free))
+	}
+	var id string
+	if err := tx.QueryRow(ctx, `INSERT INTO `+k.table+` (id, `+k.refCol+`, part_id, storage_node_id, qty, created_by, reserved)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, true) RETURNING id`,
+		in.RefID, in.PartID, in.StorageNodeID, in.Qty, userID).Scan(&id); err != nil {
+		return "", nil, err
+	}
+	m := &StockMovement{PartID: in.PartID, Type: MovementReserve, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
+		Reference: "Reservierung " + k.label + " " + in.RefID, CreatedBy: userID, ReservationID: id}
+	switch in.Kind {
+	case "fault":
+		m.FaultID = in.RefID
+	case "ticket":
+		m.TicketID = in.RefID
+	case "task":
+		m.TaskID = in.RefID
+	case "maintenance_task":
+		m.MaintenanceTaskID = in.RefID
+	case "infrastructure":
+		m.InfrastructureID = in.RefID
+	}
+	if err := bookTx(ctx, tx, m); err != nil {
+		return "", nil, err
+	}
+	return id, m, nil
+}

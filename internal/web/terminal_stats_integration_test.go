@@ -164,7 +164,7 @@ func TestTerminalRolePermissions(t *testing.T) {
 		}
 		got = append(got, k)
 	}
-	want := "downtime.edit downtime.view faults.edit faults.view hmi.view setup.edit setup.view tickets.edit tickets.view"
+	want := "downtime.edit downtime.view faults.edit faults.view hmi.view inventory.book services.view setup.edit setup.view tickets.edit tickets.view" // services.view (236), inventory.book (240)
 	if strings.Join(got, " ") != want {
 		t.Errorf("Rechte der Rolle terminal: %v", got)
 	}

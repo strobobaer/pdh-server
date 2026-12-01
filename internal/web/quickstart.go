@@ -26,9 +26,9 @@ const (
 	// maxQuickStored: so viele werden je Bereich gespeichert – Platz für bis zu acht
 	// Funktionen, für die gerade das Recht fehlt (sie bleiben neben acht sichtbaren
 	// erhalten; wer noch mehr Rechte verliert, verliert die ältesten davon).
-	maxQuickStored = 16
-	quickNewPrefix       = "new:"
-	quickPagePrefix      = "page:"
+	maxQuickStored  = 16
+	quickNewPrefix  = "new:"
+	quickPagePrefix = "page:"
 )
 
 // quickDefaults: Vorgabe im Code je Bereich.
@@ -36,7 +36,7 @@ var quickDefaults = map[string][]string{
 	"start":      {"new:fault", "new:ticket", "page:faults", "page:tickets"},
 	"vorgaenge":  {"new:fault", "new:ticket", "new:task", "new:maintenance"},
 	"anlagen":    {"new:fault", "page:infrastructure", "page:plantwatch"},
-	"material":   {"page:inventory", "page:storage", "page:purchases"},
+	"material":   {"page:inventory-book", "page:inventory", "page:storage", "page:purchases"},
 	"planung":    {"page:calendar", "page:shifts", "new:maintenance"},
 	"wissen":     {"page:ms", "page:trainings"},
 	"daten":      {"page:statistics", "page:import", "page:export"},

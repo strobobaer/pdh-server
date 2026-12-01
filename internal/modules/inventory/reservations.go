@@ -69,7 +69,7 @@ func fmtQty(q float64) string { return strconv.FormatFloat(q, 'f', -1, 64) }
 // Reserve bucht qty vom Lagerort ab und legt die Reservierung beim Vorgang
 // an. Liefert die ID des Vormerk-Eintrags.
 func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeID string, qty float64, userID string) (string, error) {
-	k, err := kindOf(kind)
+	_, err := kindOf(kind)
 	if err != nil {
 		return "", err
 	}
@@ -92,37 +92,8 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 	}
 	defer tx.Rollback(ctx)
 
-	var free float64
-	err = tx.QueryRow(ctx, `SELECT qty::float8 FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2 FOR UPDATE`,
-		partID, storageNodeID).Scan(&free)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return "", err
-	}
-	if free < qty {
-		return "", fmt.Errorf("nicht genug bestand am lagerort (frei: %s)", fmtQty(free))
-	}
-
-	var id string
-	if err := tx.QueryRow(ctx, `INSERT INTO `+k.table+` (id, `+k.refCol+`, part_id, storage_node_id, qty, created_by, reserved)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, true) RETURNING id`,
-		refID, partID, storageNodeID, qty, userID).Scan(&id); err != nil {
-		return "", err
-	}
-	m := &StockMovement{PartID: partID, Type: MovementReserve, Qty: qty, StorageNodeID: storageNodeID,
-		Reference: "Reservierung " + k.label + " " + refID, CreatedBy: userID, ReservationID: id}
-	switch kind {
-	case "fault":
-		m.FaultID = refID
-	case "ticket":
-		m.TicketID = refID
-	case "task":
-		m.TaskID = refID
-	case "maintenance_task":
-		m.MaintenanceTaskID = refID
-	case "infrastructure":
-		m.InfrastructureID = refID
-	}
-	if err := bookTx(ctx, tx, m); err != nil {
+	id, m, err := reserveTx(ctx, tx, &ReserveInput{Kind: kind, RefID: refID, PartID: partID, StorageNodeID: storageNodeID, Qty: qty}, userID)
+	if err != nil {
 		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {

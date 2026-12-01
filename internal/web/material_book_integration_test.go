@@ -1,0 +1,320 @@
+//go:build integration
+
+// Material buchen (0.82.97): alle Positionen in einer Transaktion, Abteilung je Teil und Bezug,
+// Rückgabe auf abgeschlossene Vorgänge (90 Tage), Reservierung, Korrektur-Recht, doppeltes
+// Absenden, alte Adresse, Schnittstelle und Terminal (Recht des Terminals, Karte bucht).
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run MaterialBook ./internal/web/
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/users"
+	"pdh/internal/modules/inventory"
+)
+
+type mbEnv struct {
+	e                       *atEnv
+	h                       *Handler
+	role                    string
+	deptA, deptB            string
+	infraA, infraB          string
+	partA, partB            string
+	n1, n2                  string
+	booker, corrector, boss string
+}
+
+func newMBEnv(t *testing.T) *mbEnv {
+	e := newATEnv(t)
+	m := &mbEnv{e: e, role: "mbtest" + e.sfx}
+	m.deptA, m.deptB = e.dept("MBA"), e.dept("MBB")
+	m.infraA, m.infraB = e.infra("MB-A ", m.deptA, ""), e.infra("MB-B ", m.deptB, "")
+	m.booker = e.user("mbbo", m.role, false) // Buchen nur in Abteilung A
+	e.grant(m.booker, "inventory.book", m.deptA, true)
+	m.corrector = e.user("mbco", m.role, false)
+	e.grant(m.corrector, "inventory.correct", "", true)
+	m.boss = e.user("mbbs", m.role, false)
+	e.grant(m.boss, "inventory.book", "", true)
+	e.warm()
+	m.partA = e.id(`INSERT INTO spare_parts (part_number, name, unit, created_by, infrastructure_id) VALUES ('MBA-'||$1::text, 'Lager A', 'Stk', $2::uuid, $3::uuid) RETURNING id::text`, e.sfx, m.boss, m.infraA)
+	m.partB = e.id(`INSERT INTO spare_parts (part_number, name, unit, created_by, infrastructure_id) VALUES ('MBB-'||$1::text, 'Lager B', 'Stk', $2::uuid, $3::uuid) RETURNING id::text`, e.sfx, m.boss, m.infraB)
+	m.n1 = e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('MB Regal 1 '||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, m.boss)
+	m.n2 = e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('MB Regal 2 '||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, m.boss)
+	t.Cleanup(func() {
+		bg := context.Background()
+		parts := []string{m.partA, m.partB}
+		for _, tbl := range []string{"fault_pending_parts", "ticket_pending_parts", "task_pending_parts", "maintenance_pending_parts", "infrastructure_pending_parts"} {
+			_, _ = e.pool.Exec(bg, `DELETE FROM `+tbl+` WHERE part_id = ANY($1::uuid[])`, parts)
+		}
+		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = ANY($1::uuid[])`, parts)
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = ANY($1::uuid[])`, parts)
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = ANY($1::uuid[])`, parts)
+		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = ANY($1::uuid[])`, []string{m.n1, m.n2})
+	})
+	inv := inventory.NewService(inventory.NewRepository(e.pool))
+	m.h = &Handler{db: e.pool, rbac: e.rb, inv: inv}
+	for _, p := range []string{m.partA, m.partB} { // Anfangsbestand: je Teil 5 an Regal 1
+		_, err := inv.Book(e.ctx, &inventory.BookMovementInput{PartID: p, Type: inventory.MovementIn, Qty: 5, StorageNodeID: m.n1, Reference: "MB-Start"}, m.boss)
+		e.must(err)
+	}
+	return m
+}
+
+func (m *mbEnv) post(uid string, form url.Values) *httptest.ResponseRecorder {
+	req := withUser(httptest.NewRequest(http.MethodPost, "/inventory/book", strings.NewReader(form.Encode())), &users.User{ID: uid, Role: users.Role(m.role)})
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	m.h.MaterialBookWeb(rec, req)
+	return rec
+}
+
+func (m *mbEnv) stock(part, node string) float64 {
+	var q float64
+	_ = m.e.pool.QueryRow(m.e.ctx, `SELECT COALESCE((SELECT qty::float8 FROM spare_part_stock WHERE part_id = $1::uuid AND storage_node_id = $2::uuid), 0)`, part, node).Scan(&q)
+	return q
+}
+
+// redirectMsg: Meldung und Fehler aus der Weiterleitung (Fehler "" = Erfolg).
+func redirectMsg(t *testing.T, rec *httptest.ResponseRecorder) (msg, errText string) {
+	t.Helper()
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+	u, _ := url.Parse(rec.Header().Get("Location"))
+	return u.Query().Get("msg"), u.Query().Get("err")
+}
+
+func pos(form url.Values, part, node, qty string) url.Values {
+	form.Add("pos_part", part)
+	form.Add("pos_loc", node)
+	form.Add("pos_qty", qty)
+	return form
+}
+
+func TestMaterialBookPositionsAndScope(t *testing.T) {
+	m := newMBEnv(t)
+	// zwei Positionen, die zweite zu viel: nichts wird gebucht
+	f := url.Values{"art": {"out"}, "target": {"infra"}, "infrastructure_id": {m.infraA}}
+	pos(pos(f, m.partA, m.n1, "2"), m.partA, m.n1, "9")
+	if _, er := redirectMsg(t, m.post(m.booker, f)); !strings.Contains(er, "nicht genug") {
+		t.Errorf("zu viel entnommen: %q", er)
+	}
+	if q := m.stock(m.partA, m.n1); q != 5 {
+		t.Errorf("Teilbuchung trotz Fehler: Bestand %v", q)
+	}
+	// Erfolg: zwei Positionen, Bezug Anlage A, Lagerort wird leer
+	f = url.Values{"art": {"out"}, "target": {"infra"}, "infrastructure_id": {m.infraA}}
+	pos(pos(f, m.partA, m.n1, "2"), m.partA, m.n1, "3")
+	msg, er := redirectMsg(t, m.post(m.booker, f))
+	if er != "" || !strings.Contains(msg, "2 Position") || !strings.Contains(msg, "jetzt leer") {
+		t.Errorf("Entnahme: msg %q err %q", msg, er)
+	}
+	var n int
+	_ = m.e.pool.QueryRow(m.e.ctx, `SELECT COUNT(*) FROM stock_movements WHERE part_id = $1::uuid AND type = 'out' AND infrastructure_id = $2::uuid AND created_by = $3::uuid`, m.partA, m.infraA, m.booker).Scan(&n)
+	if n != 2 || m.stock(m.partA, m.n1) != 0 {
+		t.Errorf("Entnahme gebucht: %d Bewegungen, Bestand %v", n, m.stock(m.partA, m.n1))
+	}
+	// Teil der Abteilung B: kein Recht
+	if rec := m.post(m.booker, pos(url.Values{"art": {"in"}}, m.partB, m.n1, "1")); rec.Code != http.StatusForbidden {
+		t.Errorf("Teil fremder Abteilung: HTTP %d", rec.Code)
+	}
+	// Bezug Anlage B: kein Recht
+	f = pos(url.Values{"art": {"return"}, "target": {"infra"}, "infrastructure_id": {m.infraB}}, m.partA, m.n1, "1")
+	if rec := m.post(m.booker, f); rec.Code != http.StatusForbidden {
+		t.Errorf("Bezug fremder Abteilung: HTTP %d", rec.Code)
+	}
+	// Korrektur nur mit Korrektur-Recht, Grund Pflicht
+	f = pos(url.Values{"art": {"correct"}, "reason": {"Zählfehler"}}, m.partA, m.n1, "4")
+	if rec := m.post(m.booker, f); rec.Code != http.StatusForbidden {
+		t.Errorf("Korrektur ohne Recht: HTTP %d", rec.Code)
+	}
+	if _, er := redirectMsg(t, m.post(m.corrector, pos(url.Values{"art": {"correct"}}, m.partA, m.n1, "4"))); !strings.Contains(er, "Grund") {
+		t.Errorf("Korrektur ohne Grund: %q", er)
+	}
+	if _, er := redirectMsg(t, m.post(m.corrector, f)); er != "" || m.stock(m.partA, m.n1) != 4 {
+		t.Errorf("Korrektur: err %q Bestand %v", er, m.stock(m.partA, m.n1))
+	}
+	// Zugang an einen neuen Lagerort, zweimal dieselbe Einmal-Kennung: nur einmal gebucht
+	f = pos(url.Values{"art": {"in"}, "once": {"mb-once-" + m.e.sfx}, "reference": {"LS 4711"}}, m.partA, m.n2, "3")
+	if _, er := redirectMsg(t, m.post(m.booker, f)); er != "" {
+		t.Errorf("Zugang: %q", er)
+	}
+	if _, er := redirectMsg(t, m.post(m.booker, f)); !strings.Contains(er, "schon abgeschickt") || m.stock(m.partA, m.n2) != 3 {
+		t.Errorf("doppelt abgeschickt: %q Bestand %v", er, m.stock(m.partA, m.n2))
+	}
+	// unvollständige Positionsliste
+	bad := url.Values{"art": {"in"}, "pos_part": {m.partA, m.partA}, "pos_loc": {m.n1}, "pos_qty": {"1", "1"}}
+	if _, er := redirectMsg(t, m.post(m.booker, bad)); !strings.Contains(er, "unvollständig") {
+		t.Errorf("unvollständige Liste: %q", er)
+	}
+	// Seite ohne Recht: 403
+	nobody := m.e.user("mbno", m.role, false)
+	m.e.warm()
+	rec := httptest.NewRecorder()
+	m.h.MaterialBookPage(rec, withUser(httptest.NewRequest(http.MethodGet, "/inventory/book", nil), &users.User{ID: nobody, Role: users.Role(m.role)}))
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("Seite ohne Recht: HTTP %d", rec.Code)
+	}
+}
+
+func TestMaterialBookReturnAndReserve(t *testing.T) {
+	m := newMBEnv(t)
+	e := m.e
+	closedRecent := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by, resolved_at) VALUES ('MB-zu-neu', 'resolved'::fault_status, $1::uuid, $2::uuid, now() - interval '10 days') RETURNING id::text`, m.infraA, m.boss)
+	closedOld := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by, resolved_at) VALUES ('MB-zu-alt', 'resolved'::fault_status, $1::uuid, $2::uuid, now() - interval '100 days') RETURNING id::text`, m.infraA, m.boss)
+	open := e.id(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('MB-offen', 'detected'::fault_status, $1::uuid, $2::uuid) RETURNING id::text`, m.infraA, m.boss)
+	ids := []string{closedRecent, closedOld, open}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM fault_pending_parts WHERE fault_id = ANY($1::uuid[])`, ids)
+		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE fault_id = ANY($1::uuid[])`, ids)
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE id = ANY($1::uuid[])`, ids)
+	})
+	ret := func(fault string) string {
+		f := pos(url.Values{"art": {"return"}, "target": {"record"}, "ref": {"fault:" + fault}}, m.partA, m.n1, "1")
+		_, er := redirectMsg(t, m.post(m.boss, f))
+		return er
+	}
+	if er := ret(closedRecent); er != "" {
+		t.Errorf("Rückgabe auf vor 10 Tagen abgeschlossene Störung: %q", er)
+	}
+	if er := ret(closedOld); !strings.Contains(er, "90 Tagen") {
+		t.Errorf("Rückgabe auf vor 100 Tagen abgeschlossene Störung: %q", er)
+	}
+	var in int
+	_ = e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM stock_movements WHERE fault_id = $1::uuid AND type = 'in'`, closedRecent).Scan(&in)
+	if in != 1 {
+		t.Errorf("Rückgabe als Zugang mit Bezug: %d", in)
+	}
+	// Entnahme auf eine abgeschlossene Störung geht nicht
+	f := pos(url.Values{"art": {"out"}, "target": {"record"}, "ref": {"fault:" + closedRecent}}, m.partA, m.n1, "1")
+	if _, er := redirectMsg(t, m.post(m.boss, f)); !strings.Contains(er, "abgeschlossen") {
+		t.Errorf("Entnahme auf abgeschlossene Störung: %q", er)
+	}
+	// Reservierung: zwei Positionen, beide in der Merkliste und als Bewegung
+	f = url.Values{"art": {"reserve"}, "target": {"record"}, "ref": {"fault:" + open}}
+	pos(pos(f, m.partA, m.n1, "2"), m.partB, m.n1, "1")
+	if _, er := redirectMsg(t, m.post(m.boss, f)); er != "" {
+		t.Fatalf("Reservierung: %q", er)
+	}
+	var pp, mv int
+	_ = e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM fault_pending_parts WHERE fault_id = $1::uuid AND reserved`, open).Scan(&pp)
+	_ = e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM stock_movements WHERE fault_id = $1::uuid AND type = 'reserve'`, open).Scan(&mv)
+	if pp != 2 || mv != 2 {
+		t.Errorf("Reservierung: %d Merkposten, %d Bewegungen", pp, mv)
+	}
+	// Reservierung mit zu viel: nichts reserviert (ganz oder gar nicht)
+	f = url.Values{"art": {"reserve"}, "target": {"record"}, "ref": {"fault:" + open}}
+	pos(pos(f, m.partA, m.n1, "1"), m.partB, m.n1, "99")
+	if _, er := redirectMsg(t, m.post(m.boss, f)); !strings.Contains(er, "nicht genug") {
+		t.Errorf("zu viel reserviert: %q", er)
+	}
+	_ = e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM fault_pending_parts WHERE fault_id = $1::uuid`, open).Scan(&pp)
+	if pp != 2 {
+		t.Errorf("Teil-Reservierung trotz Fehler: %d Merkposten", pp)
+	}
+}
+
+func TestMaterialBookOldRouteAndAPI(t *testing.T) {
+	m := newMBEnv(t)
+	r := chi.NewRouter()
+	r.Get("/inventory/{id}/booking", m.h.PartBookingRedirect)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/inventory/"+m.partA+"/booking?loc="+m.n1+"&action=other", nil))
+	loc := rec.Header().Get("Location")
+	if rec.Code != http.StatusFound || !strings.Contains(loc, "/inventory/book?") || !strings.Contains(loc, "loc="+m.n1) ||
+		!strings.Contains(loc, "teil="+m.partA) || !strings.Contains(loc, "art=correct") {
+		t.Errorf("alte Adresse: %d %s", rec.Code, loc)
+	}
+	req := func(uid string) *http.Request {
+		return withUser(httptest.NewRequest(http.MethodPost, "/api/v1/inventory/book", nil), &users.User{ID: uid, Role: users.Role(m.role)})
+	}
+	cases := []struct {
+		name string
+		uid  string
+		in   inventory.BookMovementInput
+		want int
+	}{
+		{"Korrektur nur mit Buchen-Recht", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementCorrect, Qty: 1}, 403},
+		{"Umlagerung nur mit Buchen-Recht", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementTransfer, Qty: 1}, 403},
+		{"Teil fremder Abteilung", m.booker, inventory.BookMovementInput{PartID: m.partB, StorageNodeID: m.n1, Type: inventory.MovementIn, Qty: 1}, 403},
+		{"Bezug fremder Abteilung", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementOut, Qty: 1, InfrastructureID: m.infraB}, 403},
+		{"zwei Bezüge", m.boss, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementOut, Qty: 1, InfrastructureID: m.infraA, TicketID: m.infraA}, 400},
+		{"Reservierung über die Schnittstelle", m.boss, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementReserve, Qty: 1}, 400},
+		{"erlaubt", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementOut, Qty: 1, InfrastructureID: m.infraA}, 0},
+		{"Korrektur mit Korrektur-Recht", m.corrector, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementCorrect, Qty: 3}, 0},
+	}
+	for _, c := range cases {
+		in := c.in
+		if code, msg := m.h.InventoryBookAllowed(req(c.uid), &in); code != c.want {
+			t.Errorf("%s: %d %q, erwartet %d", c.name, code, msg, c.want)
+		}
+	}
+	// Teilesuche: ein Teil der Abteilung B ist für das Recht nur in A nicht zu finden
+	find := func(uid, q string) int {
+		rec := httptest.NewRecorder()
+		m.h.MaterialBookPartWeb(rec, withUser(httptest.NewRequest(http.MethodGet, "/inventory/book/part?q="+url.QueryEscape(q), nil), &users.User{ID: uid, Role: users.Role(m.role)}))
+		return strings.Count(rec.Body.String(), `"number":`)
+	}
+	if find(m.booker, "MBB-"+m.e.sfx) != 0 || find(m.boss, "MBB-"+m.e.sfx) != 1 {
+		t.Errorf("Teilesuche je Abteilung: booker %d, boss %d", find(m.booker, "MBB-"+m.e.sfx), find(m.boss, "MBB-"+m.e.sfx))
+	}
+}
+
+func TestMaterialBookTerminal(t *testing.T) {
+	x := newPDHEnv(t) // Systembenutzer mit Rolle „terminal“ (inventory.book seit Migration 240) und Gerät
+	e := x.e
+	part := e.id(`INSERT INTO spare_parts (part_number, name, unit, created_by) VALUES ('MBT-'||$1::text, 'Riemen', 'Stk', $2::uuid) RETURNING id::text`, e.sfx, x.person)
+	node := e.id(`INSERT INTO storage_nodes (name, type, created_by) VALUES ('MBT Regal '||$1::text, 'regal', $2::uuid) RETURNING id::text`, e.sfx, x.person)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE part_id = $1::uuid`, part)
+		_, _ = e.pool.Exec(bg, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
+		_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, node)
+		_, _ = e.pool.Exec(bg, `DELETE FROM terminal_settings WHERE user_id = $1::uuid`, x.term)
+	})
+	x.h.inv = inventory.NewService(inventory.NewRepository(e.pool))
+	r := chi.NewRouter()
+	r.Use(x.h.authMiddleware)
+	r.Post("/inventory/book", x.h.MaterialBookWeb)
+	setFn := func(on bool) {
+		e.exec(`INSERT INTO terminal_settings (user_id) VALUES ($1::uuid) ON CONFLICT (user_id) DO NOTHING`, x.term)
+		e.exec(`UPDATE terminal_settings SET fn_material = $2, fn_material_at = now() WHERE user_id = $1::uuid`, x.term, on)
+	}
+	book := func() *httptest.ResponseRecorder {
+		f := pos(url.Values{"art": {"in"}}, part, node, "2")
+		q := httptest.NewRequest(http.MethodPost, "/inventory/book", strings.NewReader(f.Encode()))
+		q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		q.AddCookie(x.devCookie)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, q)
+		return rec
+	}
+	setFn(false)
+	if rec := book(); rec.Code != http.StatusForbidden {
+		t.Errorf("Schalter aus: HTTP %d", rec.Code)
+	}
+	setFn(true)
+	e.must(x.h.saveTerminalVorgaengeModus(e.ctx, x.term, vorgModusNurKarte, x.person))
+	if _, er := redirectMsg(t, book()); !strings.Contains(er, "Karte") {
+		t.Errorf("nur mit Karte ohne Karte: %q", er)
+	}
+	// Karte steckt: die Person bucht, mit dem Recht des Terminals (die Person selbst hat kein Lager-Recht)
+	e.must(x.h.cardSessionStart(e.ctx, x.term, x.person))
+	if _, er := redirectMsg(t, book()); er != "" {
+		t.Fatalf("mit Karte: %q", er)
+	}
+	var by, notes string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT created_by::text, COALESCE(notes, '') FROM stock_movements WHERE part_id = $1::uuid ORDER BY created_at DESC LIMIT 1`, part).Scan(&by, &notes))
+	if by != x.person || !strings.Contains(notes, "am Terminal") {
+		t.Errorf("Buchender %s (erwartet die Person mit der Karte %s), Notiz %q", by, x.person, notes)
+	}
+}

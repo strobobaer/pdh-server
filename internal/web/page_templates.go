@@ -92,6 +92,8 @@ var pageTemplateOf = map[string]pageTemplate{
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
 	"mcp": tplListe, "ui-layout": tplListe,
+	// Aktion
+	"inventory-book": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
@@ -140,7 +142,7 @@ var pageExtraUses = []pageUse{
 	{"partner-detail", "Hersteller oder Lieferant", "directory", "/directory/{id}", "directory", tplDetail},
 	{"scan-detail", "Gescannter Lieferschein", "inventory-scan", "/inventory/scan/{id}", "inventory", tplAktion},
 	// Aktion
-	{"part-booking", "Material buchen (QR)", "inventory", "/inventory/{id}/booking", "inventory", tplAktion},
+	{"part-booking", "Material buchen (alte Adresse des Etiketten-QR, leitet weiter)", "inventory-book", "/inventory/{id}/booking", "inventory-book", tplAktion},
 	{"inventory-scan", "Lieferschein scannen", "inventory-scan", "/inventory/scan", "inventory", tplAktion},
 	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
 	// Druck
@@ -190,6 +192,13 @@ func useMatches(pattern, path string) bool {
 // Adresse: feste Adressen vor Mustern, dann der Menüeintrag, dann die Kennung.
 func templateForRequest(path, page string) (pageTemplate, bool) {
 	if path != "" {
+		// feste Adressen der Menüeinträge vor allen Mustern (sonst fängt z. B. /inventory/{id}
+		// auch /inventory/book und /inventory/movements)
+		for _, d := range navDefs {
+			if t, ok := pageTemplateOf[d.Key]; ok && d.Href == path {
+				return t, true
+			}
+		}
 		for _, fixed := range []bool{true, false} {
 			for _, u := range pageExtraUses {
 				if strings.Contains(u.Href, "{") == fixed {

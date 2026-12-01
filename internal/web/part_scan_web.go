@@ -608,7 +608,11 @@ func (h *Handler) InventoryLookupWeb(w http.ResponseWriter, r *http.Request) {
 		if m[1] == "k" {
 			http.Redirect(w, r, "/k/"+m[2], http.StatusSeeOther)
 		} else {
-			http.Redirect(w, r, "/inventory/"+m[2]+"/booking", http.StatusSeeOther)
+			v := url.Values{"teil": {m[2]}} // Material buchen, Lagerort vom Etikett bleibt
+			if _, loc, ok := bookOwnQR(code); ok && loc != "" {
+				v.Set("loc", loc)
+			}
+			http.Redirect(w, r, "/inventory/book?"+v.Encode(), http.StatusSeeOther)
 		}
 		return
 	}

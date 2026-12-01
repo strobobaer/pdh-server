@@ -1,0 +1,82 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Material buchen (material_book.go, pdh-book.js, 0.82.97): Vorlage Aktion – Art, Bezug,
+     Positionen, unten groß Buchen und Abbrechen. Am Terminal mit größeren Flächen. */}}
+<div class="mb{{if .Terminal}} mb-touch{{end}}" id="mb" data-art="{{.Art}}">
+  <div class="mb-head">
+    <h1><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i> {{t "Material buchen"}}</h1>
+    {{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements"><i class="ti ti-history" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</a>{{end}}
+  </div>
+  {{with .Terminal}}<div class="mb-term" role="status">
+    <i class="ti ti-device-desktop" aria-hidden="true"></i> <b>{{.Name}}</b>
+    <span id="mb-card">{{if .Person}}· {{t "Es bucht"}}: <b>{{.Person}}</b>{{else if .NeedCard}}· <span class="mb-warn">{{t "Bitte am Terminal die Karte vorhalten."}}</span>{{else}}· {{t "ohne Karte – es bucht das Terminal"}}{{end}}</span>
+    <a class="btn btn-small" href="/terminal/neu"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück zum Terminal"}}</a>
+  </div>{{end}}
+  {{with .Message}}<div class="rec-msg ok" role="status" id="mb-msg"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert" id="mb-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+
+  <form method="post" action="/inventory/book" id="mb-form" autocomplete="off">
+    <input type="hidden" name="once" value="{{.Once}}">
+    <fieldset class="mb-arts">
+      <legend>{{t "Was möchtest du buchen?"}}</legend>
+      {{range .Arts}}<label class="mb-art"><input type="radio" name="art" value="{{.Key}}"{{if eq .Key $.Art}} checked{{end}}>
+        <span><i class="ti {{.Icon}}" aria-hidden="true"></i><b>{{t .Label}}</b><small>{{t .Hint}}</small></span></label>{{end}}
+    </fieldset>
+
+    <section class="mb-sec" data-show="out reserve return" aria-label="{{t "Bezug"}}">
+      <h2>{{t "Für welchen Vorgang oder welche Anlage?"}}</h2>
+      <div class="mb-seg" role="radiogroup" aria-label="{{t "Bezug"}}">
+        <label><input type="radio" name="target" value="record"{{if eq .Target "record"}} checked{{end}}> {{t "Vorgang"}}</label>
+        <label><input type="radio" name="target" value="infra"{{if eq .Target "infra"}} checked{{end}}> {{t "Anlage"}}</label>
+      </div>
+      <div class="mb-target" data-target="record">
+        <input type="hidden" name="ref" id="mb-ref" value="{{.RefValue}}">
+        <div class="mb-chosen" id="mb-ref-label"{{if not .RefLabel}} hidden{{end}}><i class="ti ti-link" aria-hidden="true"></i> <span>{{.RefLabel}}</span>
+          <button type="button" class="btn btn-small" data-mb="ref-clear" aria-label="{{t "Bezug entfernen"}}"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+        <input type="search" class="form-input mb-big" id="mb-ref-q" placeholder="{{t "Vorgang suchen: Titel, Anlage oder Nummer"}}" aria-label="{{t "Vorgang suchen"}}">
+        <div class="mb-hits" id="mb-ref-hits" role="listbox" aria-label="{{t "Vorgänge"}}"></div>
+        <p class="mb-hint" data-show="return">{{t "Bei einer Rückgabe gehen auch Vorgänge, die in den letzten 90 Tagen abgeschlossen wurden."}}</p>
+      </div>
+      <div class="mb-target" data-target="infra">
+        {{template "infra-tree-picker" (dict "TargetID" "mb-infra" "SelectedLabelID" "mb-infra-label" "Label" (t "Anlage") "Name" "infrastructure_id" "Value" .Infra "SelectedLabel" .InfraLabel)}}
+      </div>
+    </section>
+
+    <section class="mb-sec" data-show="in">
+      <label class="mb-f"><span>{{t "Lieferschein / Referenz (freiwillig)"}}</span>
+        <input class="form-input mb-big" name="reference" maxlength="250" value="{{.Reference}}"></label>
+    </section>
+    <section class="mb-sec" data-show="correct">
+      <h2>{{t "Grund der Korrektur"}}</h2>
+      <div class="mb-reasons">{{range .CorrectReasons}}<label><input type="radio" name="reason" value="{{.}}"> {{t .}}</label>{{end}}</div>
+      <input class="form-input" name="reason_text" maxlength="200" placeholder="{{t "oder eigener Grund"}}" aria-label="{{t "Eigener Grund"}}">
+      <p class="mb-hint">{{t "Bei einer Korrektur trägst du den gezählten Bestand am Lagerort ein."}}</p>
+    </section>
+
+    <section class="mb-sec mb-pos" aria-label="{{t "Positionen"}}">
+      <h2>{{t "Teile"}}</h2>
+      <div class="mb-find">
+        <input type="search" class="form-input mb-big" id="mb-find" placeholder="{{t "Code scannen oder Teil suchen (Nummer, Name, EAN)"}}" aria-label="{{t "Teil suchen"}}" enterkeyhint="search">
+        <div class="mb-hits" id="mb-find-hits" role="listbox" aria-label="{{t "Treffer"}}"></div>
+      </div>
+      <div class="mb-scroll">
+        <table class="mb-tbl" id="mb-rows">
+          <thead><tr><th>{{t "Teil"}}</th><th>{{t "Lagerort"}}</th><th class="mb-num">{{t "Bestand"}}</th><th class="mb-num" id="mb-qty-head">{{t "Menge"}}</th><th><span class="sr-only">{{t "Entfernen"}}</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="mb-empty" id="mb-empty">{{t "Noch kein Teil – oben scannen oder suchen."}}</p>
+    </section>
+
+    <section class="mb-sec">
+      <label class="mb-f"><span>{{t "Notiz (freiwillig)"}}</span><textarea class="form-input" name="notes" rows="2" maxlength="1000"></textarea></label>
+    </section>
+
+    <div class="mb-go">
+      <button type="submit" class="btn btn-primary mb-submit" id="mb-submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
+      <button type="button" class="btn mb-cancel" data-mb="cancel"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</button>
+    </div>
+  </form>
+</div>
+<script type="application/json" id="mb-data">{{dict "prefill" .Prefill "storages" .Storages "device" (and .Terminal .Terminal.Device) "ok" (ne .Message "") "back" (or (and .Terminal "/terminal/neu") "/inventory")}}</script>
+{{end}}

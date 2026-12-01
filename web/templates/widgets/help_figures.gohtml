@@ -233,6 +233,24 @@
 {{end}}
 
 {{/* Datenblatt & Handbuch eines Ersatzteils */}}
+{{/* Material buchen (0.82.97) */}}
+{{define "hb-fig-materialbook"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 190" role="img" aria-label="Material buchen: Art, Bezug, Positionen, Buchen">
+  <rect class="bg3" x="10" y="15" width="620" height="40" rx="8"/>
+  <rect class="acl" x="20" y="22" width="110" height="26" rx="6"/><text x="75" y="40" class="t-c t-b">Entnahme</text>
+  <text x="185" y="40" class="t-c">Zugang</text><text x="295" y="40" class="t-c">Reservierung</text><text x="405" y="40" class="t-c">Rückgabe</text><text x="515" y="40" class="t-c">Korrektur</text>
+  <rect class="bg" x="10" y="65" width="300" height="40" rx="8"/><text x="20" y="90" class="t-m">Für: Störung „Lager Presse 3“</text>
+  <rect class="bg" x="330" y="65" width="300" height="40" rx="8"/><text x="340" y="90" class="t-m">Code scannen oder Teil suchen</text>
+  <rect class="bg" x="10" y="115" width="620" height="36" rx="8"/>
+  <text x="20" y="138" class="t-b">6205-2RS</text><text x="150" y="138">Regal 2 › Fach 3 (4)</text><text x="380" y="138" class="t-b">Menge 4</text><text x="470" y="138" class="t-m">Lagerort wird leer</text>
+  <rect class="gr" x="10" y="160" width="460" height="26" rx="6"/><text x="240" y="178" class="t-c t-b">Buchen</text>
+  <rect class="bg" x="480" y="160" width="150" height="26" rx="6"/><text x="555" y="178" class="t-c">Abbrechen</text>
+</svg>
+<figcaption>Oben die Art, dann der Bezug (Vorgang oder Anlage) und die Teile – gescannt oder gesucht, je Zeile mit Lagerort, Bestand und Menge. Unten groß Buchen; alle Zeilen werden zusammen gebucht.</figcaption>
+</figure>
+{{end}}
+
 {{define "hb-fig-partdocs"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 170" role="img" aria-label="Datenblatt und Handbuch aus dem Internet">

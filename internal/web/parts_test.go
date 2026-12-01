@@ -87,11 +87,11 @@ func TestFieldModulesWhitelist(t *testing.T) {
 func TestPartPagesRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	list := renderPage(t, tmpl, "inventory", InventoryListData{
-		Total: 2, CanEdit: true, Category: "Lager",
+		Total: 2, CanEdit: true, CanBook: true, Category: "Lager",
 		Tabs: []partCategoryTab{{Key: "Lager", Label: "Lager", Count: 1}, {Key: partNoCategory, Label: "Ohne Kategorie", Count: 1}},
 		Rows: []PartListRow{{ID: "s1", Name: "Kugellager", PartNumber: "4711", SupplierID: "p1", Supplier: "ACME", StatusLabel: "OK"}},
 	})
-	for _, want := range []string{"/inventory/s1", "Ohne Kategorie", `class="active">Lager`, "openBookingModal()", "openStocktakeModal"} {
+	for _, want := range []string{"/inventory/s1", "Ohne Kategorie", `class="active">Lager`, `href="/inventory/book"`, "openStocktakeModal"} {
 		if !strings.Contains(list, want) {
 			t.Errorf("Liste enthält %q nicht", want)
 		}

@@ -624,7 +624,7 @@ func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string
 		PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
 		Reference: in.Reference, Notes: in.Notes, FaultID: in.FaultID, TicketID: in.TicketID,
 		MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
-			NoNegative: in.NoNegative, CreatedBy: userID,
+		NoNegative: in.NoNegative, CreatedBy: userID,
 	}
 	bookErr := s.repo.BookMovement(ctx, m)
 	if bookErr == nil && eventBus != nil {
@@ -638,59 +638,32 @@ func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string
 }
 
 // BookMany bucht mehrere Bewegungen in einer Transaktion – ganz oder gar
-// nicht (z. B. alle Positionen eines Lieferscheins). Gleiche Prüfungen wie Book.
+// nicht (z. B. alle Positionen eines Lieferscheins). Gleiche Prüfungen wie Book,
+// gemeinsamer Kern mit der Seite „Material buchen“ (BookBatch).
 func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID string) ([]*StockMovement, error) {
-	var moves []*StockMovement
+	items := make([]BatchItem, len(ins))
 	for i, in := range ins {
-		if strings.TrimSpace(in.StorageNodeID) == "" {
-			return nil, fmt.Errorf("position %d: lagerort ist pflicht", i+1)
-		}
-		locked, err := s.repo.IsLocationLocked(ctx, in.StorageNodeID)
-		if err != nil {
-			return nil, err
-		}
-		if locked {
-			return nil, fmt.Errorf("position %d: lagerort ist durch eine laufende inventur gesperrt", i+1)
-		}
-		if in.Type == MovementReserve || in.Type == MovementUnreserve {
-			return nil, fmt.Errorf("reservierungen werden über den vorgang gebucht")
-		}
-		if (in.Type == MovementIn || in.Type == MovementOut) && in.Qty <= 0 {
-			return nil, fmt.Errorf("position %d: menge muss größer als 0 sein", i+1)
-		}
-		moves = append(moves, &StockMovement{
-			PartID: in.PartID, Type: in.Type, Qty: in.Qty, StorageNodeID: in.StorageNodeID,
-			Reference: in.Reference, Notes: in.Notes, FaultID: in.FaultID, TicketID: in.TicketID,
-			MaintenanceTaskID: in.MaintenanceTaskID, TaskID: in.TaskID, InfrastructureID: in.InfrastructureID,
-			NoNegative: in.NoNegative, CreatedBy: userID,
-		})
+		items[i] = BatchItem{Move: in}
 	}
-	tx, err := s.repo.db.Begin(ctx)
+	res, err := s.BookBatch(ctx, items, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
-	for i, m := range moves {
-		if err := bookTx(ctx, tx, m); err != nil {
-			return nil, fmt.Errorf("position %d: %w", i+1, err)
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
-	}
-	if eventBus != nil {
-		for _, m := range moves {
-			eventBus.Publish("inventory.booked", map[string]interface{}{
-				"part_id": m.PartID, "type": string(m.Type), "qty": m.Qty,
-				"qty_before": m.QtyBefore, "qty_after": m.QtyAfter,
-				"storage_node_id": m.StorageNodeID, "created_by": m.CreatedBy,
-			})
-		}
+	moves := make([]*StockMovement, len(res))
+	for i, r := range res {
+		moves[i] = r.Move
 	}
 	return moves, nil
 }
 
-type Handler struct{ svc *Service }
+// Handler: Schnittstelle /api/v1/inventory. BookAllowed prüft eine Buchung über
+// POST /book über das Recht der Route hinaus (Korrektur-Recht, Abteilung je Teil und
+// Bezug, Bezug offen) – gesetzt von der Weboberfläche (main.go). Ohne Prüfung lehnt die
+// Route jede Buchung ab (fail-closed).
+type Handler struct {
+	svc         *Service
+	BookAllowed func(r *http.Request, in *BookMovementInput) (status int, msg string)
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
@@ -852,6 +825,20 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
+	}
+	if h.BookAllowed == nil {
+		response.Error(w, 503, "buchen über die schnittstelle ist nicht eingerichtet")
+		return
+	}
+	if code, msg := h.BookAllowed(r, &in); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	if in.Type == MovementOut || in.Type == MovementTransfer {
+		in.NoNegative = true // kein Minusbestand über die Schnittstelle
+	}
+	if len([]rune(in.Reference)) > 255 {
+		in.Reference = string([]rune(in.Reference)[:255])
 	}
 	m, err := h.svc.Book(r.Context(), &in, uid(r))
 	if err != nil {

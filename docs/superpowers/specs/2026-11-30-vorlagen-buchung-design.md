@@ -166,6 +166,22 @@ Transaktion, Abteilung je Teil und Ziel, Terminal-Ansicht, Assistenten da.
 
 **Handbuch:** Kapitel „Lager“, Abschnitt „Material buchen“ neu, Skizze.
 
+**Festlegungen zum Bau (Anwender 01.12.2026)**
+- Nachtragen entfällt vorerst (keine Spalte für einen zurückliegenden Zeitpunkt);
+  Tasten Buchen und Abbrechen.
+- Terminal: Recht des Terminals (Rolle `terminal` bekommt `inventory.book`), als
+  Buchender steht die Person mit der Karte (sonst das Terminal; in der Betriebsart
+  „nur mit Karte“ nur mit Karte). Kachel „Material buchen“ am Anlagenterminal mit
+  eigenem Schalter je Terminal, Grundwert aus. Migration 240.
+- Ein Weg: Dialog der Ersatzteilliste und Formular im Reiter Bestand entfallen, sie
+  öffnen die Seite. Die Schnittstelle `POST /api/v1/inventory/book` bleibt für
+  Fremdsysteme, verlangt für Korrektur, Inventur und Umlagerung `inventory.correct`,
+  prüft die Abteilung je Teil und Bezug und lehnt Minusbestand bei Entnahme ab.
+- Rückgabe: Bezug auf offene oder in den letzten 90 Tagen abgeschlossene Vorgänge
+  sowie Anlagen.
+- Buchen verlangt `inventory.book` (bisher reichte auch `inventory.edit`),
+  Korrektur `inventory.correct`; beides am Teil und am Bezug (Abteilung).
+
 ### 4.4 Paket 4 – Weitere Aktion-Seiten (0.82.98)
 
 - **Zeit eintragen** (`/time/new`), **Rüstzeit melden** (`/setup/report`),

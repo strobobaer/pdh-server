@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.97] – 2026-12-01
+
+### Neu
+- Neue Seite „Material buchen“ unter Material (auch im Schnellstart und im Menüband): Entnahme, Zugang, Reservierung, Rückgabe und Korrektur an einer Stelle, mehrere Teile auf einmal – per Scan oder Suche, je Zeile mit Lagerort und Bestand; alle Zeilen werden zusammen gebucht oder gar nicht.
+- Vor dem Buchen warnt die Seite, wenn ein Lagerort leer wird, und lässt nicht mehr entnehmen als vorhanden.
+- Rückgabe: Nicht verbrauchte Teile lassen sich auf einen Vorgang zurückbuchen, auch bis 90 Tage nach dessen Abschluss.
+- Anlagenterminal: neue Kachel „Material buchen“ (Schalter je Terminal, Grundwert aus). Es gilt das Recht des Terminals, als Buchender steht die Person mit der Karte.
+
+### Geändert
+- Etiketten-QR-Code, Kanban-Karte, Ersatzteilliste und Teil öffnen jetzt „Material buchen“; der Buchungsdialog der Ersatzteilliste und das Buchungsformular im Teil entfallen. Gedruckte Etiketten funktionieren weiter und behalten ihren Lagerplatz.
+- Die Art „Sonstiges“ ist in der Korrektur aufgegangen (mit Gründen wie Ausschuss oder Fund).
+- Die Rolle „Terminal“ darf Material buchen (Ersatzteile ein-/ausbuchen und reservieren).
+
+### Sicherheit
+- Buchen verlangt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ (bisher reichte auch „Lager bearbeiten“) und prüft es je Abteilung – für das Teil und für den Vorgang oder die Anlage, auf die gebucht wird.
+- Die Schnittstelle POST /api/v1/inventory/book verlangt für Korrektur, Inventur und Umlagerung das Korrektur-Recht, prüft die Abteilung je Teil und Bezug und lässt bei einer Entnahme keinen Minusbestand mehr zu.
+
 ## [0.82.96] – 2026-12-01
 
 ### Neu
