@@ -223,23 +223,8 @@ var attNotices = map[string]string{
 }
 
 func attRange(r *http.Request) (from, to time.Time) {
-	now := time.Now().In(workLocation)
-	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, workLocation)
-	parse := func(s string, def time.Time) time.Time {
-		if t, err := time.ParseInLocation("2006-01-02", s, workLocation); err == nil {
-			return t
-		}
-		return def
-	}
-	from = parse(r.URL.Query().Get("von"), today.AddDate(0, 0, -13))
-	to = parse(r.URL.Query().Get("bis"), today)
-	if to.Before(from) {
-		from, to = to, from
-	}
-	if to.Sub(from) > attMaxDays*24*time.Hour {
-		from = to.AddDate(0, 0, -attMaxDays)
-	}
-	return from, to
+	today := listToday()
+	return listDateRange(r.URL.Query(), today.AddDate(0, 0, -13), today, attMaxDays)
 }
 
 func (h *Handler) attLoad(r *http.Request, people []attPerson, from, to time.Time) ([]attRow, error) {

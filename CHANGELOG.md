@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.96] – 2026-12-01
+
+### Neu
+- Neue Seite „Lagerbewegungen“ unter Material: jede Buchung im Lager mit Teil, Menge, Bestand, Lagerort, Anlage, Vorgang und Person – mit Reitern nach Art, Zeitraum, Suche und Filtern nach Lagerort, Anlage (jeweils mit Unterorten), Vorgang und Person.
+- Lagerbewegungen und Zeitbuchungen sind nach Anlage gruppiert (Reihenfolge des Anlagenbaums), zeigen eine Buchung im Detail daneben und lassen sich als CSV exportieren, drucken und in den Spalten anpassen.
+- Zeitbuchungen: freier Zeitraum von–bis mit Schnellwahl, Filter nach Person, Team, Abteilung, Anlage mit Unteranlagen, Ziel, Kostenstelle, Tätigkeit und Herkunft, Reiter „Läuft“, „Unbestätigt“ und „Vergessen“ sowie Summen je Anlage und je Person.
+- Im Reiter „Vergessen“ steht vergessene Arbeit vom Terminal; „Prüfen und korrigieren“ führt direkt zu „Anwesenheit & Arbeitszeit“.
+
+### Geändert
+- Der Menüeintrag „Zeiterfassung“ heißt jetzt „Zeitbuchungen“.
+- In der neuen Oberfläche stehen Exportieren, Drucken, Spalten und Gruppieren der Listen im Menüband – genau die Tasten, die der Seitenaufbau für Listen vorsieht.
+
+### Sicherheit
+- Wer „Zeiten aller sehen“ nur in einer Abteilung hat, sieht in der Liste der Zeitbuchungen nur noch die Zeiten dieser Abteilung und ihrer Unterabteilungen (bisher alle).
+
 ## [0.82.95] – 2026-11-30
 
 ### Neu

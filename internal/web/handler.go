@@ -565,9 +565,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory", h.Inventory)
 	// Lieferschein scannen / Bauteil erkennen (part_scan.go, part_scan_web.go)
 	r.Get("/inventory/scan", h.InventoryScanPage)
-	r.Get("/inventory/lookup", h.InventoryLookupWeb)   // Barcode → Teil
-	r.Get("/scan", h.ScanWeb)                          // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
-	r.Get("/inventory/booking/refs", h.BookingRefsWeb) // offene Vorgänge für Ausbuchung/Reservierung
+	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
+	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
+	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
+	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
@@ -2411,6 +2412,40 @@ type TimePageData struct {
 	// (Abschluss-Assistent, "wer war dabei") – unabhaengig vom Zeitraum
 	PendingEntries []TimeEntryView
 	Activities     []activityGroup // Auswahl „Tätigkeit“ (costcenters_web.go)
+
+	// Baustein Liste (time_list.go, 0.82.96)
+	From, To         string // Zeitraum (JJJJ-MM-TT)
+	Presets          []TimePreset
+	Tab              string
+	Tabs             []ListTab
+	Tools            listTools
+	Grouped          bool
+	Groups           []listGroup[TimeEntryView]
+	PersonSums       []TimePersonSum
+	TotalStr         string
+	Forgotten        []TimeForgottenRow
+	Capped           bool
+	Error            string
+	Filter           TimeFilterView
+	Teams, Depts     []partnerOption
+	CostCenters      []partnerOption
+	Targets          []partnerOption
+	Origins          []partnerOption
+	CanAttendance    bool
+	GroupSumsPartial bool   // Liste gekappt: Summen der Gruppen nur über die gezeigten Zeilen
+	TimelineOff      bool   // Zeitraum zu lang für den Zeitstrahl
+	RangeLabel       string // Zeitraum für Anwender („01.12.2026 – 07.12.2026“)
+}
+
+// TimePreset: Schnellwahl des Zeitraums (Heute, Diese Woche, Dieser Monat).
+type TimePreset struct {
+	Key, URL string
+	Active   bool
+}
+
+// TimeFilterView: gewählte Filter der Zeitbuchungen.
+type TimeFilterView struct {
+	Person, Team, Dept, Infra, InfraLabel, Target, CostCenter, Activity, Origin string
 }
 
 type TimeEntryView struct {
@@ -2435,7 +2470,10 @@ type TimeEntryView struct {
 	Pending      bool   // unbestaetigt (gelb)
 	PendingFrom  string // eingetragen von
 	Mine         bool   // eigener Eintrag (darf bestaetigt werden)
+	Origin       string // Herkunft: PDH oder Terminal
+	InfraPath    string // Pfad der Anlage/Kostenstelle
 	userID       string
+	minutes      int // Dauer für Summen (laufend = 0)
 }
 
 func timeRefLabel(t timetracking.RefType) string {
@@ -2518,161 +2556,6 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		v.DurationStr = durationText(*e.DurationMin)
 	}
 	return v
-}
-
-func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	u := getUser(r)
-	now := time.Now()
-	weekStart := now.AddDate(0, 0, -int(now.Weekday())+1)
-	if now.Weekday() == time.Sunday {
-		weekStart = now.AddDate(0, 0, -6)
-	}
-
-	isFullAdmin := h.hasPerm(r, "timetracking.view_all") // Recht „Zeiterfassung: alle sehen“
-	subordinateIDs, _ := h.users.SubordinateIDs(ctx, u.ID)
-	// Wer keine volle Admin/Manager-Rolle hat, aber eigene (direkte oder
-	// indirekte) Unteruser fuehrt, darf trotzdem deren Zeiten zusammen mit
-	// den eigenen auswerten - eingeschraenkt auf den eigenen Team-Umfang.
-	isAdmin := isFullAdmin || len(subordinateIDs) > 0
-	filterUser := r.URL.Query().Get("user")
-	filterRange := r.URL.Query().Get("range")
-	if filterRange == "" {
-		filterRange = "today"
-	}
-	filterRaster := r.URL.Query().Get("raster")
-	if filterRaster == "" {
-		filterRaster = "day"
-	}
-
-	rangeFrom := now.Format("2006-01-02")
-	rangeTo := now.Format("2006-01-02")
-	switch filterRange {
-	case "week":
-		rangeFrom = weekStart.Format("2006-01-02")
-		rangeTo = weekStart.AddDate(0, 0, 6).Format("2006-01-02")
-	case "month":
-		monthStart := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, now.Location())
-		monthEnd := monthStart.AddDate(0, 1, -1)
-		rangeFrom = monthStart.Format("2006-01-02")
-		rangeTo = monthEnd.Format("2006-01-02")
-	}
-
-	rangeFromDate, _ := time.Parse("2006-01-02", rangeFrom)
-	rangeToDate, _ := time.Parse("2006-01-02", rangeTo)
-	rangeToExclusive := rangeToDate.AddDate(0, 0, 1)
-
-	data := TimePageData{
-		BaseData:     h.baseData(r, "time", "Zeiterfassung", "Heute"),
-		TodayStr:     now.Format("02.01.2006"),
-		WeekStr:      weekStart.Format("02.01.") + " - " + weekStart.AddDate(0, 0, 6).Format("02.01."),
-		IsAdmin:      isAdmin,
-		FilterUser:   filterUser,
-		FilterRange:  filterRange,
-		FilterRaster: filterRaster,
-		RangeFromISO: rangeFromDate.Format("2006-01-02T15:04:05"),
-		RangeToISO:   rangeToExclusive.Format("2006-01-02T15:04:05"),
-	}
-
-	if isAdmin {
-		scopeIDs := append([]string{u.ID}, subordinateIDs...)
-		if isFullAdmin {
-			data.Users = h.userOptions(ctx)
-		} else {
-			allOptions := h.userOptions(ctx)
-			scopeSet := make(map[string]bool, len(scopeIDs))
-			for _, id := range scopeIDs {
-				scopeSet[id] = true
-			}
-			for _, opt := range allOptions {
-				if scopeSet[opt.ID] {
-					data.Users = append(data.Users, opt)
-				}
-			}
-			// nicht autorisierter Filterversuch ausserhalb des eigenen
-			// Teams: ignorieren und auf den eigenen Team-Umfang zurueckfallen.
-			if filterUser != "" && !scopeSet[filterUser] {
-				filterUser = ""
-			}
-		}
-		var entries []*timetracking.TimeEntry
-		var err error
-		if filterUser != "" {
-			entries, err = h.time.ListByUser(ctx, filterUser, rangeFrom, rangeTo)
-		} else if isFullAdmin {
-			entries, err = h.time.ListAll(ctx, rangeFrom, rangeTo)
-		} else {
-			entries, err = h.time.ListByUserIDs(ctx, scopeIDs, rangeFrom, rangeTo)
-		}
-		if err == nil {
-			for _, e := range entries {
-				view := timeEntryView(e)
-				// Wer nur ueber Unteruser (nicht per Rolle) Zugriff hat,
-				// darf fremde Zeiten auswerten, aber nicht bearbeiten -
-				// nur eigene Eintraege bleiben editierbar (TimeEditWeb/
-				// TimeDeleteWeb pruefen serverseitig ohnehin unabhaengig).
-				view.CanEdit = isFullAdmin || e.UserID == u.ID
-				data.Entries = append(data.Entries, view)
-				if e.StartedAt.Format("2006-01-02") == now.Format("2006-01-02") {
-					data.TodayCount++
-				}
-				if view.Running && e.UserID == u.ID && data.Running == nil {
-					running := view
-					data.Running = &running
-				}
-			}
-		}
-	} else {
-		if entries, err := h.time.ListByUser(ctx, u.ID, rangeFrom, rangeTo); err == nil {
-			data.TodayCount = len(entries)
-			for _, e := range entries {
-				view := timeEntryView(e)
-				view.CanEdit = true
-				data.Entries = append(data.Entries, view)
-				if view.Running && data.Running == nil {
-					running := view
-					data.Running = &running
-				}
-			}
-		}
-	}
-
-	for i := range data.Entries {
-		data.Entries[i].Mine = data.Entries[i].userID == u.ID
-	}
-	if pending, err := h.time.ListPending(ctx, u.ID); err == nil {
-		for _, e := range pending {
-			v := timeEntryView(e)
-			v.Mine = true
-			data.PendingEntries = append(data.PendingEntries, v)
-		}
-	}
-
-	if running, err := h.time.GetRunning(ctx, u.ID); err == nil && running != nil && data.Running == nil {
-		view := timeEntryView(running)
-		data.Running = &view
-	}
-	data.Activities = h.activityGroups(ctx)
-	var entryIDs []string
-	for _, e := range data.Entries {
-		entryIDs = append(entryIDs, e.ID)
-	}
-	for _, e := range data.PendingEntries {
-		entryIDs = append(entryIDs, e.ID)
-	}
-	if data.Running != nil {
-		entryIDs = append(entryIDs, data.Running.ID)
-	}
-	acts := h.timeActivityNames(ctx, entryIDs)
-	for _, list := range [][]TimeEntryView{data.Entries, data.PendingEntries} {
-		for i := range list {
-			list[i].ActivityID, list[i].ActivityName = acts[list[i].ID][0], acts[list[i].ID][1]
-		}
-	}
-	if data.Running != nil {
-		data.Running.ActivityID, data.Running.ActivityName = acts[data.Running.ID][0], acts[data.Running.ID][1]
-	}
-	h.render(w, "timetracking", data)
 }
 
 func (h *Handler) simplePage(w http.ResponseWriter, r *http.Request, page, title, ctxTitle string) {

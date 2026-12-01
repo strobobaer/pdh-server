@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 30.11.2026, 0.82.94)
+### Offene Punkte (Stand 01.12.2026, 0.82.96)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1635,8 +1635,24 @@ und 3 drückt bis auf Weiteres der Anwender.
     im Register. Codex zwei Runden, Workflow-Prüfung (4 Blickwinkel, Gegenprüfung). **Auf `main`**
     (Merge `cc55ff2a`) und dem Testverbund (beide 0.82.95, aktiv `pdh` .14); abgenommen (60 Ansichten
     ohne Überlauf und Konsolenfehler, Menüband behält `?v=`, Hinweis Rüstzeiten-Auswertung „Cockpit“;
-    Prüfkonto gesperrt). Nächstes: **Paket 2 = 0.82.96** Baustein Liste, Lagerbewegungen,
-    Zeitbuchungen (Entwurf 4.2).
+    Prüfkonto gesperrt).
+    **Paket 2 = 0.82.96** Baustein Liste, Lagerbewegungen, Zeitbuchungen auf Branch
+    `feature/baustein-liste` (keine Migration, kein neues Recht): Baustein `list_block.go`
+    (Zeitraum `listDateRange`, Gruppen `groupRowsByInfra` – auch für die Vorgangsliste –,
+    CSV `writeListCSV` mit Zahlen ohne Formelschutz, Menüband-Gruppe `listBandGroup` mit den
+    Tasten der Vorlage Liste, `pdh-list.js` Spalten/Drucken, Druck ohne Rahmen), Seite
+    `GET /inventory/movements` (`stock_movements_list.go`; Abteilung über die Anlage der
+    Buchung oder ihres Vorgangs, ohne Anlage nur mit Recht überall, eigene immer;
+    Vorgangstitel nur mit Recht für die Art in dessen Abteilung und Vorgangssicht), `/time`
+    neu (`time_list.go`; Sichtbarkeit in der Abfrage, Bearbeiten je Buchung, Summen per SQL
+    über alle Buchungen, Reiter Läuft/Unbestätigt/Vergessen, Export auch der vergessenen
+    Arbeit, Export über 50 000 Zeilen abgewiesen), Menü „Zeitbuchungen“, Verweis auf der
+    Teileseite. Codex drei Runden, Workflow-Prüfung (4 Blickwinkel, 19 bestätigte Befunde,
+    alle eingearbeitet). Bekannt: die Gruppe *Buchen* im Menüband der Lagerbewegungen kommt
+    mit Paket 3; Herkunft „App“ fehlt (die App bucht keine Zeiten); Sicht auf Vorgänge nutzt
+    `deptScopeFor` (bei Datenbankfehler offen, Bestand); `TestAlarmRecipients` ist im vollen
+    Lauf ab und zu rot (einzeln grün, Restdaten). Nächstes: **Paket 3 = 0.82.97** Baustein
+    Aktion, Material buchen (Entwurf 4.3).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

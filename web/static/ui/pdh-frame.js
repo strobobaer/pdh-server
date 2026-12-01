@@ -100,6 +100,9 @@
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
     'service-open': function () { var f = document.getElementById('svc-frame'); var u = f ? f.dataset.url : ''; if (u) window.open(u, '_blank', 'noopener'); },
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
+    // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
+    'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
+    'list-print': function () { window.print(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {
