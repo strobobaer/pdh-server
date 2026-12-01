@@ -1633,6 +1633,7 @@
  "oder eigener Grund": "или сопствена причина",
  "ohne Karte – es bucht das Terminal": "без картичка – книжи терминалот",
  "Bitte eine gültige Menge eingeben": "Внесете важечка количина",
+ "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.": "Резервниот дел не постои или недостасува право за книжење за неговиот оддел.",
  "Kein Bestand": "Нема залиха",
  "nicht genug Bestand (vorhanden: %s)": "нема доволно залиха (достапно: %s)",
  "Lagerort wird leer": "Местото станува празно",

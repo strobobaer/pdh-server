@@ -1633,6 +1633,7 @@
  "oder eigener Grund": "or own reason",
  "ohne Karte – es bucht das Terminal": "without card – the terminal books",
  "Bitte eine gültige Menge eingeben": "Please enter a valid quantity",
+ "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.": "The spare part does not exist, or you lack the booking right for its department.",
  "Kein Bestand": "No stock",
  "nicht genug Bestand (vorhanden: %s)": "not enough stock (available: %s)",
  "Lagerort wird leer": "Location becomes empty",

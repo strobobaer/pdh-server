@@ -1633,6 +1633,7 @@
  "oder eigener Grund": "veya kendi nedeni",
  "ohne Karte – es bucht das Terminal": "kartsız – terminal kaydeder",
  "Bitte eine gültige Menge eingeben": "Lütfen geçerli bir miktar girin",
+ "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.": "Yedek parça mevcut değil veya bölümü için kayıt yetkisi yok.",
  "Kein Bestand": "Stok yok",
  "nicht genug Bestand (vorhanden: %s)": "yetersiz stok (mevcut: %s)",
  "Lagerort wird leer": "Depo yeri boşalır",

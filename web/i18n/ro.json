@@ -1633,6 +1633,7 @@
  "oder eigener Grund": "sau motiv propriu",
  "ohne Karte – es bucht das Terminal": "fără card – înregistrează terminalul",
  "Bitte eine gültige Menge eingeben": "Introduceți o cantitate validă",
+ "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.": "Piesa de schimb nu există sau lipsește dreptul de înregistrare pentru departamentul ei.",
  "Kein Bestand": "Fără stoc",
  "nicht genug Bestand (vorhanden: %s)": "stoc insuficient (disponibil: %s)",
  "Lagerort wird leer": "Locul devine gol",
