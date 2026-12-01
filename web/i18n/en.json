@@ -1648,6 +1648,7 @@
  "Gescannter Lagerplatz": "Scanned storage location",
  "Am gescannten Lagerplatz ist kein Bestand.": "There is no stock at the scanned storage location.",
  "Ein Scan wird noch verarbeitet. Bitte kurz warten.": "A scan is still being processed. Please wait a moment.",
+ "Gescannt": "Scanned",
  "Bestand wird geladen …": "Loading stock …",
  "Bestand konnte nicht neu geladen werden": "Stock could not be reloaded"
 }

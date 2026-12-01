@@ -1648,6 +1648,7 @@
  "Gescannter Lagerplatz": "Скенирано складишно место",
  "Am gescannten Lagerplatz ist kein Bestand.": "Нема залиха на скенираното складишно место.",
  "Ein Scan wird noch verarbeitet. Bitte kurz warten.": "Скенирањето сè уште се обработува. Ве молиме почекајте малку.",
+ "Gescannt": "Скенирано",
  "Bestand wird geladen …": "Залихата се вчитува …",
  "Bestand konnte nicht neu geladen werden": "Залихата не можеше повторно да се вчита"
 }

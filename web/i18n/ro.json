@@ -1648,6 +1648,7 @@
  "Gescannter Lagerplatz": "Loc de depozitare scanat",
  "Am gescannten Lagerplatz ist kein Bestand.": "Nu există stoc la locul de depozitare scanat.",
  "Ein Scan wird noch verarbeitet. Bitte kurz warten.": "O scanare este încă în curs. Vă rugăm să așteptați puțin.",
+ "Gescannt": "Scanat",
  "Bestand wird geladen …": "Se încarcă stocul …",
  "Bestand konnte nicht neu geladen werden": "Stocul nu a putut fi reîncărcat"
 }

@@ -146,16 +146,31 @@
   }
   // neue Zeile; der Fokus bleibt im Suchfeld (bereit für den nächsten Scan), die Menge per Klick/Tab
   function newRow(p, loc) { return { part: p, loc: loc || '', wantLoc: loc || '', scanned: !!loc, qty: '1' }; }
+  // Ein verspäteter Scan-Treffer, während jemand in einer Position arbeitet (Menge, Lagerort):
+  // die Zeile kommt in die Liste, neu gezeichnet wird erst, wenn der Fokus die Positionen
+  // verlässt (oder spätestens beim Absenden) – sonst schlösse sich ein offenes Auswahlfeld.
+  var drawLater = false;
   function addPart(p, loc, late) {
-    // ein verspäteter Scan-Treffer darf keiner laufenden Eingabe den Fokus nehmen
-    var ae = document.activeElement, qi = -1;
-    if (late && ae && ae.classList && ae.classList.contains('mb-qty')) qi = Array.prototype.indexOf.call(tbody.querySelectorAll('.mb-qty'), ae);
+    var ae = document.activeElement;
     rows.push(newRow(p, loc));
+    if (late && ae && tbody.contains(ae)) {
+      drawLater = true;
+      save();
+      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('ok', T('Gescannt') + ': ' + (p.number || p.name || ''));
+      return;
+    }
     active = rows.length - 1;
     render();
-    if (qi >= 0) { var q = tbody.querySelectorAll('.mb-qty')[qi]; if (q) { q.focus(); return; } }
     if (!late || !ae || ae === document.body || ae === findIn) findIn.focus();
   }
+  function flushDraw() {
+    if (!drawLater) return;
+    drawLater = false;
+    render();
+  }
+  tbody.addEventListener('focusout', function () {
+    setTimeout(function () { if (!tbody.contains(document.activeElement)) flushDraw(); }, 0);
+  });
   function removeAt(i) {
     if (i < 0 || i >= rows.length) return;
     rows.splice(i, 1);
@@ -223,7 +238,10 @@
     findHits.textContent = '';
     var mine = ++scanSeq;
     scansOpen++;
-    getJSON('/inventory/book/part?code=' + encodeURIComponent(value))
+    // Zeitgrenze: ein hängender Scan blockiert das Buchen höchstens 10 s
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+    var tmo = ctl ? setTimeout(function () { ctl.abort(); }, 10000) : null;
+    getJSON('/inventory/book/part?code=' + encodeURIComponent(value), ctl ? ctl.signal : undefined)
       .then(function (d) {
         var list = (d && d.results) || [];
         if (list.length === 1) { addPart(list[0], list[0].loc, true); return; }
@@ -233,7 +251,7 @@
       .catch(function () {
         if (mine === scanSeq && findIn.value.trim() === '') { findHits.textContent = ''; findHits.appendChild(el('div', 'mb-none', T('Die Suche ist fehlgeschlagen.'))); }
       })
-      .then(function () { scansOpen--; });
+      .then(function () { scansOpen--; if (tmo) clearTimeout(tmo); });
   }
   function search(param, value, addExact) {
     if (addExact) { scan(value); return; }
@@ -251,6 +269,7 @@
   findIn.addEventListener('input', function () {
     clearTimeout(timer);
     findReq.stop(); // geänderte Eingabe: laufende Suche gilt nicht mehr
+    scanSeq++; // auch Mehrfachtreffer eines noch laufenden Scans gelten nicht mehr
     findHits.textContent = ''; // alte Treffer nicht mehr wählbar
     var v = findIn.value.trim();
     if (v.length < 2) { findHits.textContent = ''; return; }
@@ -324,6 +343,7 @@
   }
   var sending = false;
   form.addEventListener('submit', function (e) {
+    flushDraw(); // zurückgestellte Scan-Zeilen ins Formular, bevor es gesendet wird
     var msg = '';
     if (scansOpen > 0) msg = T('Ein Scan wird noch verarbeitet. Bitte kurz warten.');
     else if (!rows.length) msg = T('Bitte mindestens ein Teil hinzufügen');
