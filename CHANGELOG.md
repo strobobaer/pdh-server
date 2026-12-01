@@ -24,11 +24,15 @@ im Kapitel „Versionen & Updates“ an.
 - Die Rolle „Terminal“ darf Material buchen (Ersatzteile ein-/ausbuchen und reservieren) – nur mit eingeschaltetem Schalter und, bei „Nur mit Karte“, mit Karte.
 - Wer bisher mit „Lager bearbeiten“ buchen durfte, bekommt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ in derselben Abteilung dazu.
 - Rückgaben und Rückbuchungen zählen im Vorgang und im Wartungsprotokoll als Gegenbuchung, nicht mehr als zusätzlicher Verbrauch.
-- Ein eindeutiger Barcode-Treffer und „Buchen“ in der Bauteil-Erkennung öffnen „Material buchen“.
+- Ein eindeutiger Barcode-Treffer und „Buchen“ in der Bauteil-Erkennung öffnen „Material buchen“ (ohne Buchungsrecht wie bisher das Teil).
+- Beim Scannen bleibt der gescannte Lagerplatz stehen (ist dort nichts, meldet die Zeile das), ein schneller zweiter Scan überschreibt keine Menge, und nach einer abgelehnten Buchung wird der Bestand frisch geladen.
 
 ### Sicherheit
 - Buchen verlangt das Recht „Ersatzteile ein-/ausbuchen und reservieren“ (bisher reichte auch „Lager bearbeiten“) und prüft es je Abteilung – für das Teil und für den Vorgang oder die Anlage, auf die gebucht wird.
 - Die Schnittstelle POST /api/v1/inventory/book verlangt für Korrektur, Inventur und Umlagerung zusätzlich das Korrektur-Recht, prüft die Abteilung je Teil und Bezug, lässt bei einer Entnahme keinen Minusbestand und keine ungültigen Mengen mehr zu und nimmt keine Buchungen von Terminals an.
+- Eine Inventur kann nicht mehr mitten in eine laufende Buchung hinein starten; Buchungen in einem Lagerort mit laufender Inventur werden sicher abgewiesen.
+- Ein doppelt abgeschicktes Buchungsformular bucht auch nach einem Neustart oder Serverwechsel nur einmal.
+- Am Terminal mit „Nur mit Karte“ zeigt die Teilesuche ohne Karte keine Teile und Bestände; eine vorbelegte Anlage erscheint nur mit Recht für ihre Abteilung.
 
 ## [0.82.96] – 2026-12-01
 
