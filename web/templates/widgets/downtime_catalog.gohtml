@@ -41,7 +41,15 @@
   </div>
   {{else}}<div class="rec-sub" style="padding:6px 0 10px">Noch keine Stillstandsgründe – z. B. „Material fehlt“, „Kein Personal“.</div>{{end}}
   {{if $edit}}<div class="ih-section" style="margin-top:14px">Neuer Grund</div>
-  {{template "downtime-reason-form" (dict "R" nil "Back" $back "Label" "Anlegen")}}{{end}}
+  {{template "downtime-reason-form" (dict "R" nil "Back" $back "Label" "Anlegen")}}
+  <div class="ih-section" id="downtime-archive" style="margin-top:var(--sp-4)">{{t "Beendete Stillstände archivieren"}}</div>
+  <form class="rec-form et-form" method="post" action="/core/settings/downtime-web">
+    <input type="hidden" name="back" value="catalog">
+    <p class="rec-sub" style="margin:0 0 var(--sp-2)">{{t "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern."}}</p>
+    <div class="form-group"><label class="form-label" for="downtime-archive-days">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}</label>
+      <input id="downtime-archive-days" type="number" min="0" max="3650" name="archive_days" class="form-input" value="{{.C.ArchiveDays}}" required></div>
+    <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+  </form>{{end}}
 </details>
 {{end}}
 

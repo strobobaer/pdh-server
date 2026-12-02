@@ -1938,5 +1938,14 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht aus dem Archiv zurückholen.": "Yetki yok: bu kaydı arşivden geri alamazsınız.",
  "Nicht gespeichert – bitte später erneut versuchen.": "Kaydedilmedi – lütfen daha sonra tekrar deneyin.",
  "Vorgang nicht gefunden.": "Kayıt bulunamadı.",
- "Wartung läuft – bitte später erneut versuchen.": "Bakım sürüyor – lütfen daha sonra tekrar deneyin."
+ "Wartung läuft – bitte später erneut versuchen.": "Bakım sürüyor – lütfen daha sonra tekrar deneyin.",
+ "Beendete Stillstände archivieren": "Biten duruşları arşivle",
+ "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.": "Biten duruşlar ayarlanan gün sayısından sonra arşive taşınır. Orada görünür kalır ve raporlara dahil edilir, ancak yalnızca geri alındıktan sonra değiştirilebilir.",
+ "Stillstände: automatisch archivieren": "Duruşlar: otomatik arşivle",
+ "Suche im Titel …": "Başlıkta ara …",
+ "Alle Arten": "Tüm türler",
+ "Alle Zustände": "Tüm durumlar",
+ "Unteranlagen einbeziehen": "Alt tesisleri dahil et",
+ "lädt …": "yükleniyor …",
+ "Vorgänge werden geladen …": "Kayıtlar yükleniyor …"
 }

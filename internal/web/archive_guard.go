@@ -116,8 +116,13 @@ func (h *Handler) archiveRefOf(ctx context.Context, what, id string) (kind, refI
 
 // ArchivedWriteGuard sperrt Schreibwege (POST, PUT, PATCH, DELETE) an archivierten
 // Vorgängen mit 423 und dem Sperrtext – im Web als Meldung (htmx, fetch) bzw. Text, an
-// der Schnittstelle als JSON. Ausnahme: POST /records/{art}/{id}/reopen. Ohne
-// Anmeldedaten lehnt die Route selbst ab (kein Hinweis auf archivierte Vorgänge).
+// der Schnittstelle als JSON. Ausnahme: POST /records/{art}/{id}/reopen.
+//
+// Die Sperre verrät nichts, was der Anfragende nicht sehen darf: Ohne gültige Anmeldung
+// (kein bestimmbarer Benutzer – wie die Rechte-Sperre bei uid == "") geht die Anfrage an
+// die Route, die selbst ablehnt. 423 gibt es nur, wenn der Benutzer den Vorgang sehen darf
+// (Abteilungssicht wie recordInScope); sonst antwortet die Route mit 403/404 wie bei jedem
+// fremden Vorgang. Das gilt auch für Anhänge und Zeitbuchungen über ihre eigene Kennung.
 func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isWriteMethod(r.Method) || h.db == nil {
@@ -133,7 +138,8 @@ func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if _, present := h.requestCredentials(r); !present {
+		uid, _ := h.requestCredentials(r)
+		if uid == "" {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -149,6 +155,10 @@ func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 				return
 			}
 			kind, id = k, refID
+		}
+		if !h.recordInScope(ctx, h.scopeForUserID(ctx, uid), kind, id) {
+			next.ServeHTTP(w, r) // fremder Vorgang: die Route antwortet wie sonst auch
+			return
 		}
 		archived, err := archive.Archived(ctx, h.db, kind, id)
 		if err != nil {

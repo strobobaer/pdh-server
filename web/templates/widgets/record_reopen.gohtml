@@ -15,8 +15,8 @@
         <span><b>{{t "Wieder öffnen"}}</b><small>{{if .Running}}{{t "Der Eintrag läuft wieder – das Ende wird geleert."}}{{else}}{{t "Der Vorgang bekommt wieder einen offenen Status."}}{{end}}</small></span></label>
       {{with .Blocked}}<p class="rr-note" role="note">{{.}}</p>{{end}}
     </fieldset>
-    {{if .Statuses}}<label class="rr-field" data-reopen-status>{{t "Status beim Wiederöffnen"}}
-      <select name="status">{{range .Statuses}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>{{end}}
+    {{if .Statuses}}<label class="rr-field" data-reopen-status hidden>{{t "Status beim Wiederöffnen"}}
+      <select name="status" disabled>{{range .Statuses}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>{{end}}
     <label class="rr-field">{{t "Grund (Pflicht, steht im Verlauf)"}}
       <textarea name="reason" required maxlength="1000" rows="3"></textarea></label>
     <p class="rr-msg" role="alert" data-reopen-msg></p>

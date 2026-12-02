@@ -93,6 +93,8 @@ func (h *Handler) saveArchiveDays(ctx context.Context, kind, raw string) error {
 
 // DowntimeSettingsWeb: POST /core/settings/downtime-web (archive_days) – Tage bis zum
 // automatischen Archivieren beendeter Stillstände (downtime.edit; die Schranke prüft ebenfalls).
+// Das Feld steht in den Core-Einstellungen und auf der Karte „Stillstandsgründe“
+// (back=catalog: zurück auf /infrastructure; ein anderes Ziel wird nie übernommen).
 func (h *Handler) DowntimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, permDowntimeEdit) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -100,12 +102,21 @@ func (h *Handler) DowntimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	back := "/core/settings?notice="
+	fromCatalog := r.FormValue("back") == "catalog"
 	if err := h.saveArchiveDays(r.Context(), "downtime", r.FormValue("archive_days")); err != nil {
+		if errors.Is(err, errArchiveDaysRange) && fromCatalog {
+			http.Error(w, tr(h.requestLang(r), err.Error()), http.StatusBadRequest)
+			return
+		}
 		if errors.Is(err, errArchiveDaysRange) {
 			http.Redirect(w, r, back+url.QueryEscape(err.Error())+"#downtime", http.StatusSeeOther)
 			return
 		}
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+		return
+	}
+	if fromCatalog {
+		http.Redirect(w, r, downtimeCatalogBack, http.StatusSeeOther)
 		return
 	}
 	http.Redirect(w, r, back+url.QueryEscape("Stillstände: Einstellung gespeichert.")+"#downtime", http.StatusSeeOther)

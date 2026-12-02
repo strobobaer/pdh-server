@@ -337,7 +337,7 @@
 <!-- ── Vorgänge der Anlage (offen, erledigt, archiviert) ── -->
 <div class="rec-pane" data-pane="records">
   <div class="card" id="infra-records">
-    <div class="card-title"><span><i class="ti ti-list-details"></i> Vorgänge</span></div>
+    <div class="card-title"><span><i class="ti ti-list-details"></i> {{t "Vorgänge"}}</span></div>
     <form id="infra-records-filter" class="ih-filter"
           hx-get="/infrastructure/{{.Node.ID}}/records" hx-target="#infra-records-results" hx-swap="innerHTML"
           hx-trigger="load, input delay:350ms, submit" hx-indicator="#infra-records-loading">
@@ -345,33 +345,33 @@
       <div class="ih-filter-row">
         <div class="search-box" style="flex:1;min-width:200px">
           <i class="ti ti-search" style="color:var(--muted)"></i>
-          <input type="search" name="q" placeholder="Suche im Titel …" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
+          <input type="search" name="q" placeholder="{{t "Suche im Titel …"}}" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
         </div>
-        <label class="ih-date">Von <input type="date" name="from" class="form-input"></label>
-        <label class="ih-date">Bis <input type="date" name="to" class="form-input"></label>
-        <select name="kind" class="form-input" style="width:auto" title="Art">
-          <option value="">Alle Arten</option>
-          {{if index .RecordKinds "fault"}}<option value="fault">Störungen</option>{{end}}
-          {{if index .RecordKinds "ticket"}}<option value="ticket">Tickets</option>{{end}}
-          {{if index .RecordKinds "task"}}<option value="task">Aufgaben</option>{{end}}
-          {{if index .RecordKinds "maintenance_task"}}<option value="maintenance_task">Wartung</option>{{end}}
-          {{if index .RecordKinds "setup"}}<option value="setup">Rüstzeiten</option>{{end}}
-          {{if index .RecordKinds "downtime"}}<option value="downtime">Stillstände</option>{{end}}
+        <label class="ih-date">{{t "Von"}} <input type="date" name="from" class="form-input"></label>
+        <label class="ih-date">{{t "Bis"}} <input type="date" name="to" class="form-input"></label>
+        <select name="kind" class="form-input" style="width:auto" title="{{t "Art"}}">
+          <option value="">{{t "Alle Arten"}}</option>
+          {{if index .RecordKinds "fault"}}<option value="fault">{{t "Störungen"}}</option>{{end}}
+          {{if index .RecordKinds "ticket"}}<option value="ticket">{{t "Tickets"}}</option>{{end}}
+          {{if index .RecordKinds "task"}}<option value="task">{{t "Aufgaben"}}</option>{{end}}
+          {{if index .RecordKinds "maintenance_task"}}<option value="maintenance_task">{{t "Wartung"}}</option>{{end}}
+          {{if index .RecordKinds "setup"}}<option value="setup">{{t "Rüstzeiten"}}</option>{{end}}
+          {{if index .RecordKinds "downtime"}}<option value="downtime">{{t "Stillstände"}}</option>{{end}}
         </select>
-        <select name="state" class="form-input" style="width:auto" title="Zustand">
-          <option value="">Alle Zustände</option>
-          <option value="offen">Offen</option>
-          <option value="erledigt">Erledigt</option>
-          <option value="archiviert">Archiviert</option>
+        <select name="state" class="form-input" style="width:auto" title="{{t "Zustand"}}">
+          <option value="">{{t "Alle Zustände"}}</option>
+          <option value="offen">{{t "Offen"}}</option>
+          <option value="erledigt">{{t "Erledigt"}}</option>
+          <option value="archiviert">{{t "Archiviert"}}</option>
         </select>
       </div>
       <div class="ih-filter-row" style="justify-content:space-between">
-        <label class="ih-check"><input type="checkbox" name="children" value="1" checked> <i class="ti ti-subtask"></i> Unteranlagen einbeziehen</label>
-        <span id="infra-records-loading" class="htmx-indicator" style="font-size:11px;color:var(--muted)"><i class="ti ti-loader-2"></i> lädt …</span>
+        <label class="ih-check"><input type="checkbox" name="children" value="1" checked> <i class="ti ti-subtask"></i> {{t "Unteranlagen einbeziehen"}}</label>
+        <span id="infra-records-loading" class="htmx-indicator" style="font-size:11px;color:var(--muted)"><i class="ti ti-loader-2"></i> {{t "lädt …"}}</span>
       </div>
     </form>
     <div id="infra-records-results">
-      <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">Vorgänge werden geladen …</div>
+      <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">{{t "Vorgänge werden geladen …"}}</div>
     </div>
   </div>
 </div>

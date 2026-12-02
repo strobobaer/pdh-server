@@ -1346,21 +1346,37 @@ window.pdhLoadSortable = function (url, cb) {
 };
 
 // Archivierter Vorgang (0.82.102, Vorlage „rec-archived“): Felder und Knöpfe der Reiter nur
-// lesen – auch in nachgeladenen Bausteinen (Maßnahmen, Kommentare, Feldsätze …). Die
-// Historie bleibt bedienbar (Sortieren, Weitere laden); [data-archive-keep] bleibt frei
-// (Zurückholen). Der Server sperrt ohnehin jeden Schreibweg (archive_guard.go).
+// lesen – auch in nachgeladenen Bausteinen (Maßnahmen, Kommentare, Feldsätze …) und in
+// Listen, die ein Skript per fetch zeichnet (Ersatzteile): ein MutationObserver sperrt alles,
+// was neu in die Reiter kommt. Die Historie bleibt bedienbar (Sortieren, Weitere laden);
+// [data-archive-keep] bleibt frei (Zurückholen, Zurückbuchen einer Reservierung, Drucken).
+// Der Server sperrt ohnehin jeden Schreibweg (archive_guard.go).
 (function () {
   'use strict';
   var SEL = '.rec-pane input, .rec-pane select, .rec-pane textarea, .rec-pane button, [data-save] button';
-  function lock(root) {
-    if (!document.querySelector('[data-rec-archived]')) return;
-    [].forEach.call((root && root.querySelectorAll ? root : document).querySelectorAll(SEL), function (el) {
-      if (el.closest('[data-pane="history"]') || el.closest('[data-archive-keep]')) return;
-      el.disabled = true;
-    });
+  function archived() { return !!document.querySelector('[data-rec-archived]'); }
+  function lockEl(el) {
+    if (el.closest('[data-pane="history"]') || el.closest('[data-archive-keep]')) return;
+    el.disabled = true;
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { lock(document); });
-  else lock(document);
+  function lock(root) {
+    if (!archived()) return;
+    var r = root && root.querySelectorAll ? root : document;
+    if (r.matches && r.matches(SEL)) lockEl(r);
+    [].forEach.call(r.querySelectorAll(SEL), lockEl);
+  }
+  window.pdhArchiveLock = lock;
+  function start() {
+    lock(document);
+    if (!archived() || !window.MutationObserver) return;
+    new MutationObserver(function (list) {
+      list.forEach(function (m) {
+        [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) lock(n); });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
   document.addEventListener('htmx:afterSettle', function (e) { lock(e.target && e.target.closest ? (e.target.closest('.rec-pane') || document) : document); });
 })();
 
@@ -1378,10 +1394,14 @@ window.pdhLoadSortable = function (url, cb) {
   }
   function wire(d, url) {
     var form = d.querySelector('[data-reopen-form]'), msg = d.querySelector('[data-reopen-msg]');
-    var status = d.querySelector('[data-reopen-status] select');
+    var statusBox = d.querySelector('[data-reopen-status]');
+    var status = statusBox && statusBox.querySelector('select');
+    // Status nur bei „Wieder öffnen“ – bei „Erledigt lassen“ ausgeblendet und gesperrt
     function sync() {
       var open = form.querySelector('input[name="mode"][value="open"]');
-      if (status) status.disabled = !(open && open.checked);
+      var on = !!(open && open.checked);
+      if (status) status.disabled = !on;
+      if (statusBox) statusBox.hidden = !on;
     }
     form.addEventListener('change', sync);
     sync();

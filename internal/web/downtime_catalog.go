@@ -42,11 +42,15 @@ type downtimeReasonRow struct {
 	Last     bool // Katalog: letzter Eintrag (▼ aus)
 }
 
-// downtimeCatalogView: Gründe für die Karte auf /infrastructure.
-type downtimeCatalogView struct{ Reasons []downtimeReasonRow }
+// downtimeCatalogView: Gründe für die Karte auf /infrastructure; ArchiveDays: Tage bis zum
+// automatischen Archivieren beendeter Stillstände (Feld für downtime.edit, 0.82.102).
+type downtimeCatalogView struct {
+	Reasons     []downtimeReasonRow
+	ArchiveDays int
+}
 
 func (h *Handler) downtimeCatalog(ctx context.Context) downtimeCatalogView {
-	var v downtimeCatalogView
+	v := downtimeCatalogView{ArchiveDays: h.archiveDays(ctx, "downtime")}
 	st := h.downtimeStore()
 	if st == nil {
 		return v

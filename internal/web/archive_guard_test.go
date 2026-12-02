@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/archive"
 	"pdh/internal/core/rbac"
@@ -84,15 +85,30 @@ func newGuardFx(t *testing.T) *guardFx {
 // guard schickt eine Anfrage durch ArchivedWriteGuard; reached: die Route wurde erreicht.
 func (g *guardFx) guard(method, path string, hx bool) (code int, reached bool, body string) {
 	g.t.Helper()
+	return g.guardAs(method, path, hx, g.token(g.uid))
+}
+
+// token: gültige Anmeldung für uid (Geheimnis des Test-Handlers).
+func (g *guardFx) token(uid string) string {
+	g.t.Helper()
+	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).
+		SignedString([]byte(g.h.jwtSecret))
+	g.must(err)
+	return s
+}
+
+// guardAs wie guard, mit der Anmeldung tok.
+func (g *guardFx) guardAs(method, path string, hx bool, tok string) (code int, reached bool, body string) {
+	g.t.Helper()
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusNoContent)
 	})
 	req := httptest.NewRequest(method, path, nil)
 	if strings.HasPrefix(path, "/api/") {
-		req.Header.Set("Authorization", "Bearer x")
+		req.Header.Set("Authorization", "Bearer "+tok)
 	} else {
-		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: "x"})
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 	}
 	if hx {
 		req.Header.Set("HX-Request", "true")
@@ -202,10 +218,15 @@ func TestGuardCompletion(t *testing.T) {
 	g := newGuardFx(t)
 	g.blocked("POST", "/complete/ticket/"+g.arch["ticket"], "/complete/ticket/"+g.done["ticket"])
 	g.blocked("POST", "/complete/maintenance/"+g.arch["maintenance_task"]+"/steps/"+g.arch["ticket"], "")
-	// Der Assistent öffnet an einem archivierten Vorgang gar nicht (completionKind).
+	// Ansehen (GET) geht auch an einem archivierten Vorgang (B2) – gesperrt wird erst das
+	// Schreiben (POST, completionKind).
 	w := g.call(g.h.CompletionInfoWeb, "GET", "/complete/ticket/"+g.arch["ticket"], map[string]string{"type": "ticket", "id": g.arch["ticket"]}, nil, "")
+	if w.Code == http.StatusLocked {
+		t.Errorf("Assistent archiviert ansehen: %d %s", w.Code, w.Body.String())
+	}
+	w = g.call(g.h.CompletionWeb, "POST", "/complete/ticket/"+g.arch["ticket"], map[string]string{"type": "ticket", "id": g.arch["ticket"]}, nil, `{"comment":"x"}`)
 	if w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), guardBlock) {
-		t.Errorf("Assistent archiviert: %d %s", w.Code, w.Body.String())
+		t.Errorf("Assistent archiviert ausführen: %d %s", w.Code, w.Body.String())
 	}
 	if w := g.call(g.h.CompletionInfoWeb, "GET", "/complete/ticket/"+g.done["ticket"], map[string]string{"type": "ticket", "id": g.done["ticket"]}, nil, ""); w.Code == http.StatusLocked {
 		t.Errorf("Assistent erledigt: %d %s", w.Code, w.Body.String())
@@ -585,5 +606,60 @@ func TestGuardReservationConsume(t *testing.T) {
 	}
 	if _, reached, _ := g.guard("POST", "/reservations/ticket/"+g.arch["ticket"]+"/"+g.arch["fault"]+"/return", false); !reached {
 		t.Errorf("Middleware sperrt die Rückgabe")
+	}
+}
+
+// B1: Die Sperre verrät nichts – ohne gültige Anmeldung und an Vorgängen, die man nicht
+// sehen darf (fremde Abteilung, nicht beteiligt), geht die Anfrage an die Route (die dann
+// selbst 401/403/404 antwortet), nicht 423.
+func TestGuardNoLeak(t *testing.T) {
+	g := newGuardFx(t)
+	a := g.arch["ticket"]
+	if code, reached, _ := g.guardAs("POST", "/tickets/"+a+"/status-web", false, "x"); !reached || code == http.StatusLocked {
+		t.Errorf("ungültige Anmeldung: %d erreicht=%v", code, reached)
+	}
+	if code, reached, _ := g.guardAs("POST", "/api/v1/tickets/"+a+"/status", false, "x"); !reached || code == http.StatusLocked {
+		t.Errorf("ungültige Anmeldung (Schnittstelle): %d erreicht=%v", code, reached)
+	}
+	// Anlage in Abteilung B, Benutzer in Abteilung A und nicht beteiligt
+	var depA, depB string
+	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO departments (name) VALUES ('Archiv A '||$1::text) RETURNING id::text`, g.sfx).Scan(&depA))
+	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO departments (name) VALUES ('Archiv B '||$1::text) RETURNING id::text`, g.sfx).Scan(&depB))
+	role := "archa" + g.sfx
+	_, err := g.pool.Exec(g.ctx, `INSERT INTO roles (key, label, department_id) VALUES ($1, 'Archiv A', $2::uuid)`, role, depA)
+	g.must(err)
+	other := g.user()
+	var oldRole string
+	g.must(g.pool.QueryRow(g.ctx, `SELECT role::text FROM users WHERE id = $1::uuid`, other).Scan(&oldRole))
+	_, err = g.pool.Exec(g.ctx, `UPDATE users SET role = $2 WHERE id = $1::uuid`, other, role)
+	g.must(err)
+	_, err = g.pool.Exec(g.ctx, `UPDATE infrastructure SET department_id = $2::uuid WHERE id = $1::uuid`, g.infra, depB)
+	g.must(err)
+	t.Cleanup(func() {
+		c := context.Background()
+		g.pool.Exec(c, `UPDATE infrastructure SET department_id = NULL WHERE id = $1::uuid`, g.infra)
+		g.pool.Exec(c, `UPDATE users SET role = $2 WHERE id = $1::uuid`, other, oldRole)
+		g.pool.Exec(c, `DELETE FROM roles WHERE key = $1`, role)
+		g.pool.Exec(c, `DELETE FROM departments WHERE id IN ($1::uuid, $2::uuid)`, depA, depB)
+	})
+	tok := g.token(other)
+	for _, p := range []string{"/tickets/" + a + "/status-web", "/api/v1/tickets/" + a + "/status", "/records/actions/fault/" + g.arch["fault"]} {
+		if code, reached, _ := g.guardAs("POST", p, false, tok); !reached || code == http.StatusLocked {
+			t.Errorf("fremde Abteilung %s: %d erreicht=%v – erwartet: an die Route", p, code, reached)
+		}
+	}
+	// Anhang über die eigene Kennung (Schnittstelle): ebenso
+	var att string
+	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by)
+		VALUES ('ticket', $1::uuid, 'a.jpg', 'x/a.jpg', $2::uuid) RETURNING id::text`, a, g.uid).Scan(&att))
+	if code, reached, _ := g.guardAs("DELETE", "/api/v1/attachments/"+att, false, tok); !reached || code == http.StatusLocked {
+		t.Errorf("fremder Anhang: %d erreicht=%v", code, reached)
+	}
+	// dieselben Wege für den beteiligten Benutzer: 423
+	if code, _, _ := g.guard("DELETE", "/api/v1/attachments/"+att, false); code != http.StatusLocked {
+		t.Errorf("eigener Anhang am archivierten Vorgang: %d, erwartet 423", code)
+	}
+	if code, _, _ := g.guard("POST", "/tickets/"+a+"/status-web", false); code != http.StatusLocked {
+		t.Errorf("beteiligt: %d, erwartet 423", code)
 	}
 }

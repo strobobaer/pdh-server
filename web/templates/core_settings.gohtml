@@ -206,8 +206,8 @@
 
   {{if .CanDowntimeEdit}}
   <div class="card" id="downtime">
-    <div class="card-title">Stillstände: automatisch archivieren</div>
-    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.</p>
+    <div class="card-title">{{t "Stillstände: automatisch archivieren"}}</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">{{t "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern."}}</p>
     <form method="POST" action="/core/settings/downtime-web">
       <div class="grid2" style="gap:10px">
         <div class="form-group">
@@ -215,7 +215,7 @@
           <input type="number" min="0" max="3650" name="archive_days" class="form-input" value="{{.DowntimeArchiveDays}}" required>
         </div>
       </div>
-      {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
+      {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" (t "Speichern"))}}
     </form>
   </div>
   {{end}}

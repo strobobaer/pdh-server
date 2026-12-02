@@ -950,6 +950,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .rr-way small{color:var(--muted);font-size:var(--fs-sm)}
 .rr-note{margin:0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--warn-soft);font-size:var(--fs-sm)}
 .rr-field{display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3);font-size:var(--fs-sm);color:var(--muted)}
+.rr-field[hidden]{display:none}
 .rr-field select,.rr-field textarea{width:100%;font:inherit;font-size:var(--fs-md);color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2)}
 .rr-msg{min-height:1em;margin:0 0 var(--sp-2);color:var(--err);font-size:var(--fs-sm)}
 .rr-msg:empty{display:none}

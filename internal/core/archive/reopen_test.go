@@ -78,6 +78,14 @@ func TestReopenKeepKeepsStatusAndResolvedAt(t *testing.T) {
 			if after.reopened {
 				t.Fatal("Wartung: nur nachbearbeiten setzt reopened")
 			}
+			// Verlauf ohne Status-Paar „erledigt → erledigt“, nur der Text (C1)
+			var field, oldV, newV *string
+			var msg string
+			must(t, tx.QueryRow(ctx, `SELECT field_name, old_value, new_value, message FROM record_history
+				WHERE ref_type = $1 AND ref_id = $2::uuid AND action = 'unarchive'`, Kinds[kind].HistoryRef, id).Scan(&field, &oldV, &newV, &msg))
+			if field != nil || oldV != nil || newV != nil || msg != HistoryKeepPrefix+"Nachtrag Messwert" {
+				t.Fatalf("Verlauf: Feld %v, %v → %v, %q", field, oldV, newV, msg)
+			}
 		})
 	}
 }

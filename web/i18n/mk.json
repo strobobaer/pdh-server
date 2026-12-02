@@ -1938,5 +1938,14 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht aus dem Archiv zurückholen.": "Нема дозвола: не смеете да го вратите овој случај од архивата.",
  "Nicht gespeichert – bitte später erneut versuchen.": "Не е зачувано – обидете се повторно подоцна.",
  "Vorgang nicht gefunden.": "Случајот не е пронајден.",
- "Wartung läuft – bitte später erneut versuchen.": "Се одвива одржување – обидете се повторно подоцна."
+ "Wartung läuft – bitte später erneut versuchen.": "Се одвива одржување – обидете се повторно подоцна.",
+ "Beendete Stillstände archivieren": "Архивирање на завршени застои",
+ "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.": "Завршените застои по поставениот број денови преминуваат во архива. Таму остануваат видливи и вклучени во извештаите, но може да се менуваат само откако ќе се вратат.",
+ "Stillstände: automatisch archivieren": "Застои: автоматско архивирање",
+ "Suche im Titel …": "Пребарај во насловот …",
+ "Alle Arten": "Сите видови",
+ "Alle Zustände": "Сите состојби",
+ "Unteranlagen einbeziehen": "Вклучи подпостројки",
+ "lädt …": "се вчитува …",
+ "Vorgänge werden geladen …": "Се вчитуваат предметите …"
 }

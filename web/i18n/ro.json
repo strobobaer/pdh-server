@@ -1938,5 +1938,14 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht aus dem Archiv zurückholen.": "Fără permisiune: nu aveți voie să readuceți acest caz din arhivă.",
  "Nicht gespeichert – bitte später erneut versuchen.": "Nu s-a salvat – vă rugăm încercați din nou mai târziu.",
  "Vorgang nicht gefunden.": "Cazul nu a fost găsit.",
- "Wartung läuft – bitte später erneut versuchen.": "Mentenanță în curs – vă rugăm încercați din nou mai târziu."
+ "Wartung läuft – bitte später erneut versuchen.": "Mentenanță în curs – vă rugăm încercați din nou mai târziu.",
+ "Beendete Stillstände archivieren": "Arhivarea opririlor încheiate",
+ "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.": "Opririle încheiate trec în arhivă după numărul de zile setat. Acolo rămân vizibile și incluse în rapoarte, dar pot fi modificate doar după readucere.",
+ "Stillstände: automatisch archivieren": "Opriri: arhivare automată",
+ "Suche im Titel …": "Căutare în titlu …",
+ "Alle Arten": "Toate tipurile",
+ "Alle Zustände": "Toate stările",
+ "Unteranlagen einbeziehen": "Includeți subinstalațiile",
+ "lädt …": "se încarcă …",
+ "Vorgänge werden geladen …": "Se încarcă cazurile …"
 }

@@ -1938,5 +1938,14 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht aus dem Archiv zurückholen.": "No permission: you may not restore this case from the archive.",
  "Nicht gespeichert – bitte später erneut versuchen.": "Not saved – please try again later.",
  "Vorgang nicht gefunden.": "Case not found.",
- "Wartung läuft – bitte später erneut versuchen.": "Maintenance in progress – please try again later."
+ "Wartung läuft – bitte später erneut versuchen.": "Maintenance in progress – please try again later.",
+ "Beendete Stillstände archivieren": "Archive ended downtimes",
+ "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.": "Ended downtimes move to the archive after the set number of days. There they remain visible and included in reports, but can only be changed after restoring them.",
+ "Stillstände: automatisch archivieren": "Downtimes: archive automatically",
+ "Suche im Titel …": "Search in title …",
+ "Alle Arten": "All types",
+ "Alle Zustände": "All states",
+ "Unteranlagen einbeziehen": "Include sub-assets",
+ "lädt …": "loading …",
+ "Vorgänge werden geladen …": "Loading cases …"
 }

@@ -24,7 +24,9 @@ import (
 //
 // In beiden Fällen gilt unarchived_at = Zeitpunkt des Zurückholens: die Frist bis zum
 // erneuten Archivieren zählt ab dann mit voller Tagezahl (Due, Entscheidung 11). Ein
-// Verlaufseintrag „Aus dem Archiv zurückgeholt: <Grund>“ hält alten und neuen Status fest.
+// Verlaufseintrag „Aus dem Archiv zurückgeholt: <Grund>“ hält alten und neuen Status fest;
+// beim Weg „nur nachbearbeiten“ ohne Status-Paar, nur als Text „Aus dem Archiv
+// zurückgeholt (nur nachbearbeiten): <Grund>“ (der Status ändert sich ja nicht).
 // Rechte prüft das Paket nicht (internal/web/record_reopen.go).
 
 // Wege beim Zurückholen.
@@ -40,6 +42,8 @@ const (
 	HistoryReopenAction = "unarchive"
 	// HistoryReopenPrefix: Verlaufstext vor dem Grund.
 	HistoryReopenPrefix = "Aus dem Archiv zurückgeholt: "
+	// HistoryKeepPrefix: Verlaufstext vor dem Grund beim Weg „nur nachbearbeiten“.
+	HistoryKeepPrefix = "Aus dem Archiv zurückgeholt (nur nachbearbeiten): "
 	// StatusRunning: Rüstzeit und Stillstand „laufen wieder“.
 	StatusRunning = "running"
 )
@@ -204,10 +208,14 @@ func Reopen(ctx context.Context, tx pgx.Tx, in ReopenInput) (ReopenResult, error
 		}
 		return ReopenResult{}, err
 	}
+	field, oldV, newV, msg := any("status"), any(res.OldStatus), any(res.NewStatus), HistoryReopenPrefix+reason
+	if in.Mode == ModeKeep { // Status bleibt: kein Paar „erledigt → erledigt“ im Verlauf
+		field, oldV, newV, msg = nil, nil, nil, HistoryKeepPrefix+reason
+	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by, created_at)
-		VALUES ($1, $2::uuid, 'unarchive', 'status', $3, $4, $5, NULLIF($6, '')::uuid, $7)`,
-		k.HistoryRef, in.ID, res.OldStatus, res.NewStatus, HistoryReopenPrefix+reason, in.UserID, now); err != nil {
+		VALUES ($1, $2::uuid, 'unarchive', $3::text, $4::text, $5::text, $6, NULLIF($7, '')::uuid, $8)`,
+		k.HistoryRef, in.ID, field, oldV, newV, msg, in.UserID, now); err != nil {
 		return ReopenResult{}, err
 	}
 	return res, nil
