@@ -76,6 +76,13 @@ var ErrNotArmed = errors.New("Profil ist nicht scharf geschaltet")
 // ErrMaintenance: in der Wartungssperre läuft kein Abgleich.
 var ErrMaintenance = errors.New("Wartungssperre – der Abgleich ruht")
 
+// ErrRetroBusy: auf der Verbindung läuft gerade „Auf alle bisherigen Importe
+// anwenden“ (Exclusive) – „Jetzt abgleichen“ wartet nicht so lange.
+var ErrRetroBusy = errors.New("Auf dieser Verbindung läuft gerade „Auf alle bisherigen Importe anwenden“ – bitte danach erneut versuchen")
+
+// retroClaimRetry: so oft prüft Exclusive, ob der laufende Takt der Verbindung fertig ist.
+const retroClaimRetry = 200 * time.Millisecond
+
 // ConnLoader liest Art und Konfiguration (Klartext, nur im Speicher) einer
 // Verbindung. Ein Fehler (nicht gefunden, deaktiviert, Kennwort nicht lesbar)
 // überspringt den Lauf mit dem Fehlertext als Grund.
@@ -115,6 +122,7 @@ type Runner struct {
 	mu         sync.Mutex
 	connLocks  map[string]*sync.Mutex
 	inFlight   map[string]bool      // Verbindung -> hereinkommender Lauf unterwegs
+	retro      map[string]bool      // Verbindung -> „Auf alle bisherigen Importe anwenden“ läuft (Exclusive)
 	deferSince map[string]time.Time // Profil -> erste Verschiebung ohne bekannten letzten Lauf
 	outPause   map[string]connPause // Verbindung -> Pause der Warteliste
 	lastOut    time.Time            // letzter Durchgang der Warteliste
@@ -134,7 +142,7 @@ type connPause struct {
 // NewRunner baut den Taktgeber; Start setzt ihn in Gang.
 func NewRunner(c RunnerConfig) *Runner {
 	return &Runner{c: c, sem: make(chan struct{}, maxParallelConnections), kick: make(chan struct{}, 1),
-		connLocks: map[string]*sync.Mutex{}, inFlight: map[string]bool{}, deferSince: map[string]time.Time{},
+		connLocks: map[string]*sync.Mutex{}, inFlight: map[string]bool{}, retro: map[string]bool{}, deferSince: map[string]time.Time{},
 		outPause: map[string]connPause{}, now: time.Now}
 }
 
@@ -238,6 +246,32 @@ func (r *Runner) unclaim(connectionID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.inFlight, connectionID)
+}
+
+// claimRetro belegt die Verbindung für Exclusive wie ein hereinkommender Lauf
+// (der Takt überspringt sie) und merkt den Auftrag (RunNow meldet besetzt);
+// falsch, wenn gerade ein Lauf unterwegs ist.
+func (r *Runner) claimRetro(connectionID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.inFlight[connectionID] {
+		return false
+	}
+	r.inFlight[connectionID], r.retro[connectionID] = true, true
+	return true
+}
+
+func (r *Runner) unclaimRetro(connectionID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.inFlight, connectionID)
+	delete(r.retro, connectionID)
+}
+
+func (r *Runner) retroOn(connectionID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.retro[connectionID]
 }
 
 // saveCtx: Zeitplan und Lauf werden auch gespeichert, wenn ctx gerade endet.
@@ -470,6 +504,9 @@ func (r *Runner) RunNow(ctx context.Context, profileID string) (*Run, error) {
 	if p.State != StateArmed {
 		return nil, ErrNotArmed
 	}
+	if r.retroOn(p.ConnectionID) {
+		return nil, ErrRetroBusy
+	}
 	select {
 	case r.sem <- struct{}{}:
 	case <-ctx.Done():
@@ -491,11 +528,24 @@ func (r *Runner) RunNow(ctx context.Context, profileID string) (*Run, error) {
 
 // Exclusive fährt fn unter den Schlössern des Taktgebers – höchstens zwei
 // Verbindungen gleichzeitig, je Verbindung ein Lauf – für das rückwirkende
-// Anwenden (Retro). In der Wartungssperre geschieht nichts: ErrMaintenance.
+// Anwenden (Retro). Die Verbindung ist dabei belegt (claimRetro): der Takt
+// überspringt sie, statt mit einem Platz von sem auf ihr Schloss zu warten,
+// die Warteliste nimmt sie nicht (TryLock), RunNow meldet ErrRetroBusy – die
+// übrigen Verbindungen laufen weiter. Läuft gerade ein Takt dieser
+// Verbindung, wartet Exclusive auf sein Ende. In der Wartungssperre geschieht
+// nichts: ErrMaintenance.
 func (r *Runner) Exclusive(ctx context.Context, connectionID string, fn func(ctx context.Context) error) error {
 	if r.skip() {
 		return ErrMaintenance
 	}
+	for !r.claimRetro(connectionID) {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(retroClaimRetry):
+		}
+	}
+	defer r.unclaimRetro(connectionID)
 	select {
 	case r.sem <- struct{}{}:
 	case <-ctx.Done():

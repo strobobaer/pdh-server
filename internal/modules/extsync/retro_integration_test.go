@@ -2,6 +2,7 @@ package extsync
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -403,5 +404,126 @@ func TestRetroSkipsWhenBusy(t *testing.T) {
 	must(t, err)
 	if r.SkippedReason != SkippedBusy || f.runsCount() != runs {
 		t.Fatalf("Lauf trotz Sperre: %+v", r)
+	}
+}
+
+// Störung → Ticket mit Kommentar und Maßnahme: keine Änderungshinweise, auch
+// nicht aus dem Kommentar-Auslöser der Tickets (Review Focus 4).
+func TestRetroFaultToTicketSilentComments(t *testing.T) {
+	f := newInFix(t, fixOpt{target: RefFault, info: ruleInfo(), maps: retroRuleMaps()})
+	ctx := context.Background()
+	f.p.RowRules = []TargetRule{{Kind: RefTicket, Rule: ruleIn("Art", "T")}}
+	f.p.RowDefault = RefFault
+	must(t, f.s.SaveProfile(ctx, f.p, systemUser))
+	f.reload()
+	f.cleanupMoved()
+	f.artRow(1, "S")
+	f.artRow(2, "S")
+	if r := f.mustRun(); r.New != 2 {
+		t.Fatalf("erster Lauf: %+v", r)
+	}
+	old := *f.link(k(1)).RefID
+	tx, err := f.sf.pool.Begin(ctx)
+	must(t, err)
+	_, err = tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`)
+	must(t, err)
+	_, err = tx.Exec(ctx, `INSERT INTO fault_comments (fault_id, user_id, text) VALUES ($1::uuid, $2::uuid, 'Lager prüfen')`, old, systemUser)
+	must(t, err)
+	_, err = tx.Exec(ctx, `INSERT INTO fault_actions (fault_id, description, created_by) VALUES ($1::uuid, 'Lager getauscht', $2::uuid)`, old, systemUser)
+	must(t, err)
+	must(t, tx.Commit(ctx))
+	f.ff.set(1, "Art", "T")
+	ids := f.refIDs()
+	f.clearQueue(ids)
+	outbox := f.outbox()
+
+	r := f.retro(false)
+	if r.Retro.To[RefTicket] != 1 || r.Retro.Kept != 1 || len(r.Retro.Blocked) != 0 {
+		t.Fatalf("Ergebnis: %+v", r.Retro)
+	}
+	l := f.link(k(1))
+	if l.RefType != RefTicket || *l.RefID == old {
+		t.Fatalf("Verknüpfung: %+v", l)
+	}
+	if n := f.count(`SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid AND text = 'Lager prüfen'`, *l.RefID); n != 1 {
+		t.Fatalf("Kommentar nicht mitgezogen: %d", n)
+	}
+	if n := f.count(`SELECT count(*) FROM ticket_actions WHERE ticket_id = $1::uuid AND description = 'Lager getauscht'`, *l.RefID); n != 1 {
+		t.Fatalf("Maßnahme nicht mitgezogen: %d", n)
+	}
+	all := append(ids, *l.RefID)
+	if n := f.queued(all); n != 0 {
+		t.Fatalf("%d Änderungshinweise (auch Kommentare zählen)", n)
+	}
+	if n := f.count(`SELECT count(*) FROM record_change_queue WHERE record_id = ANY($1::uuid[]) AND kind = 'comment'`, all); n != 0 {
+		t.Fatalf("%d Kommentar-Hinweise", n)
+	}
+	if n := f.outbox(); n != outbox {
+		t.Fatalf("Warteliste %d → %d", outbox, n)
+	}
+}
+
+// Eine abgebrochene Vorschau gilt nicht als vollständig.
+func TestRetroPreviewIncomplete(t *testing.T) {
+	f := newClosedFix(t)
+	for nr := int64(1); nr <= 3; nr++ {
+		f.endRow(nr, fmt.Sprintf("V%d", nr), "offen", nil)
+	}
+	f.mustRun()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r, err := f.in.Retro(ctx, f.p, f.maps, f.ff, f.d, true, func(done, total int) {
+		if done == 1 {
+			cancel()
+		}
+	})
+	if !errors.Is(err, ErrRetroIncomplete) {
+		t.Fatalf("abgebrochene Vorschau: %v (%+v)", err, r)
+	}
+}
+
+// Exclusive belegt nur seine Verbindung: der Takt überspringt sie, die übrigen
+// Verbindungen gleichen weiter ab, „Jetzt abgleichen“ meldet besetzt.
+func TestRunnerExclusiveKeepsOtherConnections(t *testing.T) {
+	a := newInFix(t, fixOpt{})
+	a.row(1, "eins", "hoch", "offen")
+	a.armed()
+	b := newInFix(t, fixOpt{})
+	b.row(1, "zwei", "hoch", "offen")
+	b.armed()
+	rf := newRunFix(t, nil, a, b)
+	ctx := context.Background()
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- rf.r.Exclusive(ctx, a.p.ConnectionID, func(context.Context) error {
+			close(entered)
+			<-release
+			return nil
+		})
+	}()
+	<-entered
+	passed := make(chan struct{})
+	go func() { rf.in(); close(passed) }()
+	select {
+	case <-passed:
+	case <-time.After(10 * time.Second):
+		close(release)
+		t.Fatal("Takt hängt, solange Exclusive läuft")
+	}
+	if n := len(b.runs(DirIn)); n != 1 {
+		t.Fatalf("andere Verbindung: %d Läufe, erwartet 1", n)
+	}
+	if n := len(a.runs(DirIn)); n != 0 {
+		t.Fatalf("belegte Verbindung lief: %d", n)
+	}
+	if _, err := rf.r.RunNow(ctx, a.p.ID); !errors.Is(err, ErrRetroBusy) {
+		t.Fatalf("RunNow während Exclusive: %v", err)
+	}
+	close(release)
+	must(t, <-done)
+	a.dueNow()
+	rf.in()
+	if n := len(a.runs(DirIn)); n != 1 {
+		t.Fatalf("nach Exclusive: %d Läufe", n)
 	}
 }

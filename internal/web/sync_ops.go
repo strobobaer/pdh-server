@@ -699,7 +699,7 @@ func (h *Handler) SyncRunWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := h.syncRunner.RunNow(r.Context(), p.ID)
 	switch {
-	case errors.Is(err, extsync.ErrNotArmed), errors.Is(err, extsync.ErrMaintenance):
+	case errors.Is(err, extsync.ErrNotArmed), errors.Is(err, extsync.ErrMaintenance), errors.Is(err, extsync.ErrRetroBusy):
 		h.syncOpsFail(w, r, p.ID, err.Error())
 	case err != nil:
 		h.syncOpsFail(w, r, p.ID, "Lauf fehlgeschlagen: "+err.Error())

@@ -29,6 +29,10 @@ const RetroSummaryField = "retro_summary"
 // RetroBlockedField: Feld der Einträge gesperrter Zeilen im Protokoll.
 const RetroBlockedField = "retro_blocked"
 
+// ErrRetroIncomplete: die Vorschau hat die Quelle nicht bis zum Ende gelesen
+// (Zeitgrenze, Abbruch) – sie gibt „Jetzt anwenden“ nicht frei.
+var ErrRetroIncomplete = errors.New("Vorschau nicht vollständig – bitte erneut starten")
+
 type silentKey struct{}
 
 // WithSilent markiert den Kontext als still: jede schreibende Transaktion der
@@ -225,6 +229,16 @@ func (in *Inbound) Retro(ctx context.Context, p *Profile, maps []FieldMap, f For
 		progress(0, len(linked))
 	}
 	if err = r.exec(ctx, f); err != nil {
+		return run, err
+	}
+	// Eine abgebrochene Vorschau (Zeitgrenze, Abbruch) hat nicht alle Zeilen
+	// gesehen: „nicht mehr in der Quelle“ wäre zu hoch, „Jetzt anwenden“ darf es
+	// darauf nicht geben.
+	if dry && (run.CountTruncated || ctx.Err() != nil) {
+		err = ErrRetroIncomplete
+		return run, err
+	}
+	if err = stopped(ctx); err != nil {
 		return run, err
 	}
 	for _, id := range linked {
