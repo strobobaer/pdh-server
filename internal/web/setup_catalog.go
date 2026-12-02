@@ -439,10 +439,23 @@ func (h *Handler) SetupSettingsWeb(w http.ResponseWriter, r *http.Request) {
 			setupMaxMinutesLimit, setupMaxMinutesLimit))+"#setup", http.StatusSeeOther)
 		return
 	}
+	_, hasArch := r.Form["archive_days"]
+	if hasArch {
+		if _, err := parseArchiveDays(r.FormValue("archive_days")); err != nil {
+			http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(err.Error())+"#setup", http.StatusSeeOther)
+			return
+		}
+	}
 	if err := h.setupStore().SetGlobal(r.Context(), maxMin, grace); err != nil {
 		componentLog("rüstzeiten").Error().Err(err).Msg("rüstzeit-einstellungen speichern")
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
+	}
+	if hasArch {
+		if err := h.saveArchiveDays(r.Context(), "setup", r.FormValue("archive_days")); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
 	}
 	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Rüstzeiten: Einstellungen gespeichert.")+"#setup", http.StatusSeeOther)
 }

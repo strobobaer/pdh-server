@@ -1892,5 +1892,6 @@
  "Maßnahmen bekommen Zeit und Verfasser aus dem Fremdsystem; ist der Verfasser ein Benutzer im PDH, steht er als Ersteller da. Ursachen stehen im Feld „Ursache“ unter der Zeile „— Aus dem Fremdsystem —“, zeitlich mit Verfasser und Zeit; was davor steht, bleibt von Hand geschrieben.": "Önlemler zamanı ve yazarı dış sistemden alır; yazar PDH'de bir kullanıcıysa oluşturan olarak görünür. Nedenler “Neden” alanında “— Aus dem Fremdsystem —” satırının altında, yazar ve zamanla birlikte zaman sırasına göre yer alır; bunun üstündekiler elle yazıldığı gibi kalır.",
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "Bir kural değişirse, önceden alınmış yorumlar oldukları yerde kalır. “Önceki tüm içe aktarmalara uygula” onları yeniden düzenler.",
  "Die Kommentartabelle steht im Schritt": "Yorum tablosu şu adımda:",
- "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d yorum yeniden düzenleniyor (yorum, önlem, neden)"
+ "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d yorum yeniden düzenleniyor (yorum, önlem, neden)",
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Tamamlananları … gün sonra arşivle (0 = asla)"
 }

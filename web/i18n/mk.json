@@ -1892,5 +1892,6 @@
  "Maßnahmen bekommen Zeit und Verfasser aus dem Fremdsystem; ist der Verfasser ein Benutzer im PDH, steht er als Ersteller da. Ursachen stehen im Feld „Ursache“ unter der Zeile „— Aus dem Fremdsystem —“, zeitlich mit Verfasser und Zeit; was davor steht, bleibt von Hand geschrieben.": "Мерките добиваат време и автор од надворешниот систем; ако авторот е корисник во PDH, тој стои како креатор. Причините стојат во полето „Причина“ под редот „— Aus dem Fremdsystem —“, хронолошки со автор и време; она што стои над него останува рачно напишано.",
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "Ако се смени правило, веќе преземените коментари остануваат каде што се. „Примени на сите претходни увози“ ги распоредува одново.",
  "Die Kommentartabelle steht im Schritt": "Табелата со коментари е во чекорот",
- "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d коментари се распоредуваат одново (коментар, мерка, причина)"
+ "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d коментари се распоредуваат одново (коментар, мерка, причина)",
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Архивирај ги завршените по … дена (0 = никогаш)"
 }

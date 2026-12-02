@@ -242,6 +242,7 @@ type workArea struct {
 	Extra                        []workLink      // weitere Reiter (Wartung: Jahresplan …)
 	ExtraActive                  string
 	DueDays                      int
+	ArchiveDays                  int // Tage bis zum automatischen Archivieren (0 = nie)
 	Brokers                      string
 	CanSettings                  bool
 	// Board per Ziehen: MoveOK = die Art lässt sich verschieben (nicht Rüstzeiten),
@@ -410,6 +411,9 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			a.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDsByColumn(ctx, k.BrokerColumn)), ", ")
 		}
 		a.CanSettings = h.canManageRoles(r)
+		if !k.NoArchive() {
+			a.ArchiveDays = h.archiveDays(ctx, k.Module)
+		}
 	}
 	return a
 }
@@ -1038,17 +1042,45 @@ func (h *Handler) WorkSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := k.Base + "?tab=rules&notice="
-	days, err := strconv.Atoi(r.FormValue("due_days"))
-	if err != nil || days < 1 || days > 365 {
-		http.Redirect(w, r, back+url.QueryEscape("Die Standard-Frist muss zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
-		return
+	_ = r.ParseForm()
+	_, hasDue := r.Form["due_days"]
+	_, hasArch := r.Form["archive_days"]
+	if !hasDue && !hasArch {
+		hasDue = true // wie bisher: ohne Angabe gilt die Standard-Frist als fehlerhaft
 	}
-	if err := h.setUpdateSetting(r.Context(), k.DueKey, strconv.Itoa(days)); err != nil {
-		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
-		return
+	days := 0
+	if hasDue {
+		var err error
+		days, err = strconv.Atoi(r.FormValue("due_days"))
+		if err != nil || days < 1 || days > 365 {
+			http.Redirect(w, r, back+url.QueryEscape("Die Standard-Frist muss zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
+			return
+		}
 	}
-	http.Redirect(w, r, back+url.QueryEscape("Standard-Frist gespeichert"), http.StatusSeeOther)
+	if hasArch {
+		if _, err := parseArchiveDays(r.FormValue("archive_days")); err != nil {
+			http.Redirect(w, r, back+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			return
+		}
+	}
+	if hasDue {
+		if err := h.setUpdateSetting(r.Context(), k.DueKey, strconv.Itoa(days)); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+	}
+	if hasArch {
+		if err := h.saveArchiveDays(r.Context(), k.Module, r.FormValue("archive_days")); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+	}
+	http.Redirect(w, r, back+url.QueryEscape("Gespeichert"), http.StatusSeeOther)
 }
+
+// NoArchive: Art ohne Archiv-Tage in diesem Formular (Rüstzeiten: Core-Einstellungen,
+// Wartung: Karte „Wartungsregeln“ auf eigener Seite).
+func (k workKind) NoArchive() bool { return k.NoDue || k.Key == "maintenance" }
 
 func sortedOptions(m map[string]string) []UserOption {
 	out := make([]UserOption, 0, len(m))

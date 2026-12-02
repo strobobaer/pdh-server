@@ -1892,5 +1892,6 @@
  "Maßnahmen bekommen Zeit und Verfasser aus dem Fremdsystem; ist der Verfasser ein Benutzer im PDH, steht er als Ersteller da. Ursachen stehen im Feld „Ursache“ unter der Zeile „— Aus dem Fremdsystem —“, zeitlich mit Verfasser und Zeit; was davor steht, bleibt von Hand geschrieben.": "Actions get their time and author from the external system; if the author is a user in the PDH, that user is shown as the creator. Causes appear in the “Cause” field below the line “— Aus dem Fremdsystem —”, in time order with author and time; whatever is above it stays as written by hand.",
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "If a rule changes, comments already taken over stay where they are. “Apply to all previous imports” sorts them anew.",
  "Die Kommentartabelle steht im Schritt": "The comment table is in the step",
- "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d comments are sorted anew (comment, action, cause)"
+ "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d comments are sorted anew (comment, action, cause)",
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Archive completed items after … days (0 = never)"
 }

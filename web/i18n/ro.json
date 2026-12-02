@@ -1892,5 +1892,6 @@
  "Maßnahmen bekommen Zeit und Verfasser aus dem Fremdsystem; ist der Verfasser ein Benutzer im PDH, steht er als Ersteller da. Ursachen stehen im Feld „Ursache“ unter der Zeile „— Aus dem Fremdsystem —“, zeitlich mit Verfasser und Zeit; was davor steht, bleibt von Hand geschrieben.": "Măsurile primesc ora și autorul din sistemul extern; dacă autorul este utilizator în PDH, apare ca autor al înregistrării. Cauzele apar în câmpul „Cauză” sub rândul „— Aus dem Fremdsystem —”, în ordine cronologică, cu autor și oră; ce este deasupra rămâne scris de mână.",
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "Dacă o regulă se schimbă, comentariile deja preluate rămân unde sunt. „Aplicare la toate importurile anterioare” le reordonează.",
  "Die Kommentartabelle steht im Schritt": "Tabelul de comentarii se află în pasul",
- "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d comentarii sunt reordonate (comentariu, măsură, cauză)"
+ "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d comentarii sunt reordonate (comentariu, măsură, cauză)",
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Arhivează cele finalizate după … zile (0 = niciodată)"
 }

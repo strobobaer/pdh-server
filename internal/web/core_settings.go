@@ -76,6 +76,9 @@ type CoreSettingsPageData struct {
 	CanSetupEdit          bool         // Rüstzeiten: maximale Rüstzeit und Karenzzeit ändern (setup.edit)
 	SetupMaxMinutes       int          // maximale Rüstzeit (Minuten)
 	SetupGraceMinutes     int          // Karenzzeit (Minuten)
+	SetupArchiveDays      int          // Rüstzeiten: Tage bis zum automatischen Archivieren (0 = nie)
+	CanDowntimeEdit       bool         // Karte „Stillstände“ (downtime.edit)
+	DowntimeArchiveDays   int          // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
 	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
 	TerminalIdle          int          // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
 	CanTerminalSettings   bool         // Karte „Anlagenterminal“: nur wer sie speichern darf (Benutzer verwalten)
@@ -184,6 +187,10 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 		if st := h.setupStore(); st != nil {
 			data.SetupMaxMinutes, data.SetupGraceMinutes = st.GlobalMax(ctx), st.Grace(ctx)
 		}
+		data.SetupArchiveDays = h.archiveDays(ctx, "setup")
+	}
+	if data.CanDowntimeEdit = h.hasPerm(r, permDowntimeEdit); data.CanDowntimeEdit {
+		data.DowntimeArchiveDays = h.archiveDays(ctx, "downtime")
 	}
 	data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")
 	if rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(department) FROM users WHERE active AND TRIM(COALESCE(department, '')) <> '' ORDER BY 1`); err == nil {

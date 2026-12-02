@@ -194,6 +194,26 @@
           <label class="form-label">Karenzzeit (Minuten)</label>
           <input type="number" min="0" name="grace_minutes" class="form-input" value="{{.SetupGraceMinutes}}" required>
         </div>
+        <div class="form-group">
+          <label class="form-label">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}</label>
+          <input type="number" min="0" max="3650" name="archive_days" class="form-input" value="{{.SetupArchiveDays}}" required>
+        </div>
+      </div>
+      {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
+    </form>
+  </div>
+  {{end}}
+
+  {{if .CanDowntimeEdit}}
+  <div class="card" id="downtime">
+    <div class="card-title">Stillstände: automatisch archivieren</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern.</p>
+    <form method="POST" action="/core/settings/downtime-web">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group">
+          <label class="form-label">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}</label>
+          <input type="number" min="0" max="3650" name="archive_days" class="form-input" value="{{.DowntimeArchiveDays}}" required>
+        </div>
       </div>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>

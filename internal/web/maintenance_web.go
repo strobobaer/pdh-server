@@ -146,6 +146,7 @@ type MaintenancePageData struct {
 	// Wartungsregeln (Reiter „Regeln“) und Jahresplan-Knopf (Reiter „Pläne“)
 	LeadWorkdays  int
 	CanMaintRules bool
+	ArchiveDays   int // Tage bis zum automatischen Archivieren (0 = nie)
 	CanYearPlan   bool
 }
 
@@ -192,6 +193,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 	if view == "area" && data.Area.Tab == "rules" {
 		data.LeadWorkdays = h.maint.Repo().DefaultLead(ctx)
 		data.CanMaintRules = h.canMaintRules(r)
+		data.ArchiveDays = h.archiveDays(ctx, "maintenance_task")
 	}
 	data.CanYearPlan = h.hasPerm(r, "maintenance.edit")
 	repo := h.maint.Repo()
