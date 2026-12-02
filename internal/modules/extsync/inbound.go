@@ -1772,7 +1772,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 		}
 		for _, k := range keys {
 			lost := dec.ForeignLost[k]
-			u.Notes = append(u.Notes, HistoryNote{RefType: linkRefType(link, r.p), RefID: id, Action: actionSync, Field: k,
+			u.Notes = append(u.Notes, HistoryNote{RefType: linkHistoryRef(link, r.p), RefID: id, Action: actionSync, Field: k,
 				OldValue: dec.KeepPDH[k], NewValue: lost, CreatedBy: user,
 				Message: fmt.Sprintf("Wert im Fremdsystem ‚%s‘ nicht übernommen, PDH-Wert bleibt", lost)})
 			if out {

@@ -171,7 +171,8 @@ func TestInboundSetupTarget(t *testing.T) {
 func TestInboundCleanTarget(t *testing.T) {
 	f := newKindFix(t, "")
 	begin := time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC)
-	f.put(1, "O", int64(7), nil, begin)
+	// Rüstgrund 3 ist zugeordnet, gilt aber nicht für Ordnung & Sauberkeit.
+	f.put(1, "O", int64(7), int64(3), begin)
 	r := f.run(RunOptions{})
 	if r.New != 1 || r.Failed != 0 {
 		t.Fatalf("Lauf: %+v", r)
@@ -289,5 +290,34 @@ func TestInboundSetupRunningConflict(t *testing.T) {
 	}
 	if s, _ := f.setupRec(k(1)); s.origin != "sync" || !s.start.Equal(begin) {
 		t.Errorf("Rüstzeit: %+v", s)
+	}
+}
+
+// Widerspruch an Ordnung & Sauberkeit: der Vermerk „nicht übernommen“ steht im
+// Verlauf der Rüstzeit (ref_type setup), nicht unter „clean“ (Fix-Runde 1).
+func TestInboundCleanConflictNoteRef(t *testing.T) {
+	f := newKindFix(t, "")
+	ctx := context.Background()
+	begin := time.Date(2026, 12, 1, 7, 0, 0, 0, time.UTC)
+	f.put(1, "O", int64(7), nil, begin)
+	if r := f.run(RunOptions{}); r.New != 1 || r.Failed != 0 {
+		t.Fatalf("Lauf: %+v", r)
+	}
+	_, id := f.setupRec(k(1))
+	// Im PDH von Hand geändert, danach auch im Fremdsystem anders: PDH gewinnt.
+	_, err := f.sf.pool.Exec(ctx, `UPDATE setup_times SET started_at = $2 WHERE id = $1::uuid`, id, begin.Add(5*time.Minute))
+	must(t, err)
+	f.ff.set(1, "Beginn", begin.Add(20*time.Minute))
+	if r := f.run(RunOptions{}); r.Changed != 1 || r.Failed != 0 {
+		t.Fatalf("Lauf mit Widerspruch: %+v", r)
+	}
+	if n := f.count(`SELECT count(*) FROM record_history WHERE ref_type = 'setup' AND ref_id = $1 AND message LIKE '%nicht übernommen%'`, id); n != 1 {
+		t.Errorf("%d Widerspruchsvermerke unter setup", n)
+	}
+	if n := f.count(`SELECT count(*) FROM record_history WHERE ref_type = 'clean' AND ref_id = $1`, id); n != 0 {
+		t.Errorf("%d Verlaufseinträge unter clean", n)
+	}
+	if n := f.outbox(); n != 0 {
+		t.Errorf("%d Wartelisteneinträge für Ordnung & Sauberkeit", n)
 	}
 }

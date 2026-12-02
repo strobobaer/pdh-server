@@ -326,9 +326,11 @@ func kindFields(kind string) []PDHField {
 		{Key: "infrastructure_id", Label: "Anlage", Kind: "ref", RefKind: KindAsset},
 		{Key: "asset_part_id", Label: "Anlagenteil", Kind: "ref", RefKind: KindAssetPart},
 	}
-	if kind == RefDowntime {
+	// Ordnung & Sauberkeit hat keinen Rüstgrund: immer clean_default.
+	switch kind {
+	case RefDowntime:
 		out = append(out, PDHField{Key: "downtime_reason_id", Label: "Stillstandsgrund", Kind: "ref", RefKind: KindDowntimeReason})
-	} else {
+	case RefSetup:
 		out = append(out, PDHField{Key: "setup_reason_id", Label: "Rüstgrund", Kind: "ref", RefKind: KindSetupReason})
 	}
 	return append(out,

@@ -199,4 +199,10 @@ func TestMapKindSetupReason(t *testing.T) {
 			t.Errorf("kein Feldsatz für %s", kind)
 		}
 	}
+	// Ordnung & Sauberkeit hat keinen Rüstgrund (immer clean_default).
+	for _, f := range Fields(RefClean) {
+		if f.Key == "setup_reason_id" {
+			t.Error("Feld Rüstgrund an Ordnung & Sauberkeit")
+		}
+	}
 }

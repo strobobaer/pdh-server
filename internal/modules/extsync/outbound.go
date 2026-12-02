@@ -143,7 +143,7 @@ func (o *Outbound) ReportStuck(ctx context.Context, item OutboxItem, link *Link,
 	}
 	var n *HistoryNote
 	if link.RefID != nil {
-		n = &HistoryNote{RefType: linkRefType(link, p), RefID: *link.RefID, Action: actionSync,
+		n = &HistoryNote{RefType: linkHistoryRef(link, p), RefID: *link.RefID, Action: actionSync,
 			Message: noteOutStuckPrefix + detail, CreatedBy: o.SystemUser}
 	}
 	_, err := o.Store.MarkOutboxStuck(ctx, item.ID, n)
@@ -223,7 +223,7 @@ func (o *Outbound) Process(ctx context.Context, item OutboxItem, link *Link, p *
 func (o *Outbound) rowGone(ctx context.Context, link *Link, p *Profile) (OutResult, error) {
 	var n *HistoryNote
 	if link.RefID != nil {
-		n = &HistoryNote{RefType: linkRefType(link, p), RefID: *link.RefID, Action: actionSyncOut,
+		n = &HistoryNote{RefType: linkHistoryRef(link, p), RefID: *link.RefID, Action: actionSyncOut,
 			Message: noteOutRowGone, CreatedBy: o.SystemUser}
 	}
 	if _, err := o.Store.MarkLinkForeignGone(ctx, link.ID, n); err != nil {

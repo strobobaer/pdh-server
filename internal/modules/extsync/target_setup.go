@@ -246,25 +246,13 @@ func (t *setupTarget) runningErr() string {
 }
 
 // reasonFor: Grund für die Zeit. Rüstzeit: der zugeordnete Rüstgrund (Pflicht).
-// Ordnung & Sauberkeit: nur ein Grund der Gruppe clean, sonst "" (dann gilt
-// clean_default).
-func (t *setupTarget) reasonFor(ctx context.Context, q rowQuerier, reason string) (string, error) {
-	reason = strings.TrimSpace(reason)
-	if t.kind == RefSetup || reason == "" {
-		return reason, nil
+// Ordnung & Sauberkeit: immer "" – CreateTx setzt den mitgelieferten Grund
+// clean_default (der Feldsatz hat keinen Rüstgrund).
+func (t *setupTarget) reasonFor(reason string) string {
+	if t.kind != RefSetup {
+		return ""
 	}
-	var grp string
-	err := q.QueryRow(ctx, `SELECT grp FROM setup_reasons WHERE id = $1::uuid`, reason).Scan(&grp)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	if grp != ruesten.KindClean {
-		return "", nil
-	}
-	return reason, nil
+	return strings.TrimSpace(reason)
 }
 
 func (t *setupTarget) Create(ctx context.Context, values map[string]string, systemUser, origin string, opt CreateOptions) (string, error) {
@@ -281,10 +269,7 @@ func (t *setupTarget) Create(ctx context.Context, values map[string]string, syst
 		return "", fmt.Errorf("anlegen: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	reason, err := t.reasonFor(ctx, tx, values["setup_reason_id"])
-	if err != nil {
-		return "", fmt.Errorf("anlegen: %w", err)
-	}
+	reason := t.reasonFor(values["setup_reason_id"])
 	if t.kind == RefSetup && reason == "" {
 		return "", errors.New(errKindNoReason)
 	}
@@ -355,7 +340,10 @@ func (t *setupTarget) read(ctx context.Context, q rowQuerier, id string, lock bo
 	}
 	title, desc := noteParts(st.note, hist)
 	st.values = map[string]string{"title": title, "description": desc, "reporter_name": operator,
-		"infrastructure_id": infra, "setup_reason_id": reason, "started_at": canonTime(start), "category_id": category}
+		"infrastructure_id": infra, "started_at": canonTime(start), "category_id": category}
+	if t.kind == RefSetup {
+		st.values["setup_reason_id"] = reason // Ordnung & Sauberkeit: kein Feld Rüstgrund
+	}
 	return &st, nil
 }
 
@@ -432,12 +420,9 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 				return err
 			}
 		case "setup_reason_id":
-			reason, err := t.reasonFor(ctx, tx, nv)
-			if err != nil {
-				return fmt.Errorf("abgleich: %s ändern (%s): %w", t.kind, k, err)
-			}
+			reason := t.reasonFor(nv)
 			if reason == "" || reason == old[k] {
-				continue // Pflicht bei der Rüstzeit; Ordnung & Sauberkeit behält ihren Grund
+				continue // Pflicht bei der Rüstzeit; Ordnung & Sauberkeit behält clean_default
 			}
 			if err := set(k, "reason_id = $2::uuid", reason, old[k], reason); err != nil {
 				return err

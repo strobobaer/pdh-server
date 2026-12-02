@@ -194,6 +194,20 @@ func linkRefType(link *Link, p *Profile) string {
 	return p.TargetType
 }
 
+// historyRef liefert den ref_type im Verlauf (record_history) zur Zielart:
+// Ordnung & Sauberkeit steht wie die Rüstzeit in setup_times und hat ihren
+// Verlauf unter „setup“ (ruesten, setupTarget); alle anderen Arten unter ihrem
+// eigenen Namen (Stillstand: „downtime“ wie downtimeTarget).
+func historyRef(kind string) string {
+	if kind == RefClean {
+		return setupRef
+	}
+	return kind
+}
+
+// linkHistoryRef: ref_type im Verlauf für den verknüpften Datensatz.
+func linkHistoryRef(link *Link, p *Profile) string { return historyRef(linkRefType(link, p)) }
+
 // outboundKind sagt, ob Datensätze dieser Zielart ins Fremdsystem
 // hinausgeschrieben werden: nur Tickets und Störmeldungen, nie Rüstzeiten,
 // Ordnung & Sauberkeit oder Stillstände.
