@@ -347,6 +347,67 @@ func TestCommentForSetupIsHistory(t *testing.T) {
 	}
 }
 
+// Fix-Runde 1: Was das PDH selbst ins Fremdsystem schreibt, kommt nicht als
+// Kommentar „<Name>: <Text>“ zurück – auch gekürzt und auch ohne Schlüssel der
+// Kommentartabelle (Prüfwert); ein fremder Kommentar daneben kommt herein.
+func TestOutboundCommentNotReimported(t *testing.T) {
+	f := newOutFix(t, fixOpt{})
+	id := f.synced(1, "Rund", "hoch", "offen")
+	info := kommentareInfo()
+	info.Columns[2].MaxLen = 12 // Text: der Ausgang kürzt
+	f.withComments(stdCommentTable, info)
+	user := f.testUser()
+	at := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
+	f.addComment(id, user, "Dichtung getauscht", at)
+	f.addComment(id, user, "Kurz", at.Add(time.Minute))
+	f.processAll(true)
+	if rows := f.ff.childRows("dbo", "MeldungKommentare"); len(rows) != 2 || rows[0]["Verfasser"] != "Erika Muster" {
+		t.Fatalf("hinausgeschrieben: %+v", rows)
+	}
+	f.ff.mu.Lock()
+	c := f.ff.children[fakeTableName(info)]
+	c.rows = append(c.rows, map[string]any{"MeldungNr": "1", "Text": "Fremd geprüft", "Verfasser": "Meier", "Zeit": at})
+	f.ff.mu.Unlock()
+	for i := 0; i < 2; i++ {
+		f.p.Cursor = ""
+		f.mustRun()
+	}
+	if n := f.count(`SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid`, id); n != 3 {
+		t.Errorf("%d Kommentare, erwartet 3 (zwei eigene, einer fremd)", n)
+	}
+	if n := f.count(`SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid AND text LIKE 'Erika Muster:%'`, id); n != 0 {
+		t.Errorf("%d eigene Kommentare kamen zurück", n)
+	}
+	if n := f.count(`SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid AND text = 'Meier: Fremd geprüft'`, id); n != 1 {
+		t.Errorf("fremder Kommentar: %d, erwartet 1", n)
+	}
+}
+
+// Fix-Runde 1: Kommentare von vor dem Stichtag (der erste Lauf nach dem Update
+// bringt die ganze Geschichte) und ohne Zeit kommen still; neue melden sich.
+func TestImportCommentOldIsSilent(t *testing.T) {
+	f := newCommentFix(t, RefTicket, nil)
+	id := f.recID()
+	f.clearQueue([]string{id})
+	cutoff := DayStart(time.Now(), time.UTC)
+	f.p.NotifyFrom = &cutoff
+	f.comment(1, 1, "Alt", "Meier", "", cutoff.Add(-48*time.Hour))
+	f.comment(2, 1, "Ohne Zeit", "Meier", "", time.Time{})
+	f.again()
+	if n := f.count(`SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid`, id); n != 2 {
+		t.Fatalf("%d Kommentare, erwartet 2", n)
+	}
+	if n := f.count(`SELECT count(*) FROM record_change_queue WHERE record_id = $1::uuid AND kind = 'comment'`, id); n != 0 {
+		t.Errorf("%d Hinweise für alte Kommentare", n)
+	}
+	f.comment(3, 1, "Neu", "Meier", "", time.Now().UTC().Add(-time.Minute))
+	f.again()
+	if n := f.count(`SELECT count(*) FROM record_change_queue WHERE record_id = $1::uuid AND kind = 'comment'`, id); n != 1 {
+		t.Errorf("neuer Kommentar: %d Hinweise, erwartet 1", n)
+	}
+	f.clearQueue([]string{id})
+}
+
 // Der Ticket-Kommentar-Auslöser kennt seit Migration 246 pdh.sync_silent
 // (Review Focus 4): still eingefügt entsteht kein Änderungshinweis.
 func TestTicketCommentSilent(t *testing.T) {

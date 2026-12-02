@@ -126,6 +126,32 @@ func (s *Store) ReleaseCommentImport(ctx context.Context, linkID, commentKey str
 	return nil
 }
 
+// SentCommentTexts liefert je Verknüpfung die Texte der Kommentare, die das PDH
+// ins Fremdsystem geschrieben hat oder vielleicht geschrieben hat (Warteliste,
+// Art comment, mit Sendemarke) – eine Abfrage je Seite.
+func (s *Store) SentCommentTexts(ctx context.Context, linkIDs []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(linkIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT link_id::text, COALESCE(payload->>'text', '') FROM sync_outbox
+		WHERE link_id = ANY($1::uuid[]) AND kind = 'comment' AND sending_at IS NOT NULL`, linkIDs)
+	if err != nil {
+		return nil, fmt.Errorf("abgleich: gesendete Kommentare lesen: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return nil, err
+		}
+		if text != "" {
+			out[id] = append(out[id], text)
+		}
+	}
+	return out, rows.Err()
+}
+
 // LinksForKeys liefert die Verknüpfungen eines Profils zu diesen Fremdschlüsseln
 // – eine Abfrage je Seite, damit die Kommentare einer Seite ohne Abfrage je
 // Zeile zugeordnet werden können.

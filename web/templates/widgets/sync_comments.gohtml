@@ -44,7 +44,7 @@
 
   {{if .CanEdit}}
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-    <button class="btn btn-primary" type="submit" {{if not $edit}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Kommentare speichern"}}</button>
+    <button class="btn btn-primary" type="submit" {{if $coff}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Kommentare speichern"}}</button>
     <span class="sy-note">{{t "Geänderte Kommentar-Einstellungen setzen das Profil auf „Entwurf“; es muss danach neu getestet werden."}}</span>
   </div>
   {{end}}

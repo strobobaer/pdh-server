@@ -118,6 +118,13 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Tabelle " + syncTableKey(p.SourceSchema, p.SourceTable) + " nicht lesbar: " + err.Error())
 		return
 	}
+	// Gesperrte Felder (keine Schreiberlaubnis, kein einzelner Schlüssel) sendet
+	// der Browser nicht: ohne das Feld ct_table bleibt alles, wie es ist – sonst
+	// wären Kommentartabelle und Regeln still gelöscht.
+	if _, sent := r.Form["ct_table"]; !sent {
+		fail("Nichts gespeichert: die Kommentartabelle lässt sich gerade nicht ändern")
+		return
+	}
 	var comments *extsync.TableInfo
 	p.CommentTable, p.CommentRules = nil, nil
 	if key := r.FormValue("ct_table"); key != "" {

@@ -56,7 +56,7 @@ func (r *inboundRun) importComments(ctx context.Context, f Foreign, rows []map[s
 			_ = r.in.Store.ReleaseCommentImport(ctx, link.ID, c.Key)
 			continue
 		}
-		id, err := target.AddImported(ctx, *link.RefID, c, want, r.in.SystemUser)
+		id, err := target.AddImported(r.commentSilent(ctx, c), *link.RefID, c, want, r.in.SystemUser)
 		if err != nil {
 			_ = r.in.Store.ReleaseCommentImport(ctx, link.ID, c.Key)
 			r.hint("comment", "Kommentar nicht eingetragen: "+err.Error())
@@ -130,7 +130,57 @@ func (r *inboundRun) readPageComments(ctx context.Context, f Foreign, rows []map
 		r.hint("comment", "Kommentare: "+err.Error())
 		return pc, false
 	}
-	return pageComments{comments: comments, links: links, imported: imported}, true
+	sent, err := r.in.Store.SentCommentTexts(ctx, linkIDs)
+	if err != nil {
+		r.hint("comment", "Kommentare: "+err.Error())
+		return pc, false
+	}
+	// Kommentare, die das PDH selbst ins Fremdsystem geschrieben hat, kommen nicht
+	// zurück (auch nicht die vor 0.82.101 geschriebenen): gleicher Text an derselben
+	// Verknüpfung wie ein gesendeter Eintrag der Warteliste – auch gekürzt, wie der
+	// Ausgang ihn kürzt.
+	var textCol *Column
+	if c, ok := findColumn(r.commentChild, ct.TextColumn); ok {
+		textCol = c
+	}
+	keep := comments[:0]
+	for _, c := range comments {
+		if l := links[encodeSingle(c.ForeignKey)]; l != nil && sentByPDH(r.d, textCol, c.Text, sent[l.ID]) {
+			continue
+		}
+		keep = append(keep, c)
+	}
+	return pageComments{comments: keep, links: links, imported: imported}, true
+}
+
+// sentByPDH: ist text einer der Kommentare, die das PDH an diese Verknüpfung
+// geschrieben hat (ganz oder so gekürzt, wie der Ausgang ihn für die Textspalte kürzt)?
+func sentByPDH(d Dialect, textCol *Column, text string, sent []string) bool {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return false
+	}
+	for _, s := range sent {
+		if strings.TrimSpace(s) == text {
+			return true
+		}
+		if d != nil && textCol != nil && strings.TrimSpace(d.TruncateText(*textCol, s)) == text {
+			return true
+		}
+	}
+	return false
+}
+
+// commentSilent: Kommentare mit einer Zeit vor dem Stichtag des Profils
+// (NotifyFrom bzw. Tagesbeginn, wie bei rückwirkenden Meldungen) und Kommentare
+// ohne Zeit kommen still herein – ohne Benachrichtigung. Sonst brächte der erste
+// Lauf nach dem Update (vorher kam kein Kommentar herein) die ganze Geschichte als
+// Hinweise. Kommentare ohne Zeitspalte melden sich deshalb nie.
+func (r *inboundRun) commentSilent(ctx context.Context, c ImportedComment) context.Context {
+	if IsSilent(ctx) || !c.AtOK || c.At.Before(r.cutoff) {
+		return WithSilent(ctx)
+	}
+	return ctx
 }
 
 // commentChanged zieht geänderten Text eines schon übernommenen Kommentars nach
@@ -156,7 +206,7 @@ func (r *inboundRun) commentChanged(ctx context.Context, target Target, link *Li
 		r.hint("comment", err.Error())
 		return
 	}
-	if err := target.UpdateImported(ctx, *link.RefID, ci.CommentID, c, ci.Target, r.in.SystemUser); err != nil {
+	if err := target.UpdateImported(r.commentSilent(ctx, c), *link.RefID, ci.CommentID, c, ci.Target, r.in.SystemUser); err != nil {
 		_ = r.in.Store.RestoreCommentImport(ctx, ci)
 		r.hint("comment", "Geänderter Kommentar nicht übernommen: "+err.Error())
 		return

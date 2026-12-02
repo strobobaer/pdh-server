@@ -3789,7 +3789,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Regel geändert?</b> Schon übernommene Kommentare bleiben, wo sie sind. <b>Auf alle bisherigen Importe anwenden</b> ordnet sie still neu ein, z. B. Kommentar → Maßnahme.</li>
   </ul>
   <p><b>Woran das PDH einen Kommentar wiedererkennt:</b> Hat die Kommentartabelle einen eindeutigen Schlüssel (Nummer der Kommentarzeile), ist das der Schlüssel. Sonst bildet das PDH einen Prüfwert aus Text, Verfasser und Zeit – gleicher Inhalt gilt dann als derselbe Kommentar.</p>
-  <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, trägt den Verfasser <b>PDH</b> und wird beim Einlesen übergangen. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
+  <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, kommt beim Einlesen nicht zurück – das PDH erkennt es am gleichen Text an derselben Meldung (auch gekürzt) bzw. am Verfasser <b>PDH</b>. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
+  <p><b>Ohne Benachrichtigung:</b> Kommentare mit einer Zeit vor dem Tag, an dem das Profil zum ersten Mal scharf geschaltet wurde, und Kommentare ohne Zeit kommen still herein – so bringt der erste Lauf nicht die ganze Geschichte als Hinweise. Neuere Kommentare melden sich wie gewohnt.</p>
   <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird auch hier <b>einmal je Seite</b> für alle Nummern der Seite.</p>
   {{template "hb-shots" (dict "Ref" (index $s "abgleich") "Can" $can)}}
 </section>

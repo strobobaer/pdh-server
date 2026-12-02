@@ -97,8 +97,25 @@ func TestSyncCommentsTab(t *testing.T) {
 		t.Error("Kommentartabelle steht noch im Reiter Zuordnungen")
 	}
 
+	// Gesperrte Felder (nicht gesendet): nichts wird gelöscht (Fix-Runde 1).
+	if loc := post(url.Values{"r1_kind": {"action"}}); !strings.Contains(loc, "Nichts gespeichert") {
+		t.Errorf("ohne Feld ct_table gespeichert: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || len(p.CommentRules) != 2 {
+		t.Fatalf("ohne Feld ct_table gelöscht: %+v / %+v", p.CommentTable, p.CommentRules)
+	}
+	// Ohne Schreiberlaubnis: Felder und Speichern gesperrt.
+	cp := syncGet(t, h, id)
+	off := SyncProfileData{P: cp, Tab: "comments", CanEdit: true, TargetLabel: "Ticket",
+		Comments: syncCommentsView(context.Background(), nil, cp, nil, nil, false)}
+	out = renderPage(t, loadTestTemplates(t), "sync_profile", off)
+	if !strings.Contains(out, `<select id="sy-ct-table" name="ct_table" class="form-input" disabled>`) ||
+		!strings.Contains(out, `type="submit" disabled><i class="ti ti-device-floppy"></i> Kommentare speichern`) {
+		t.Error("ohne Schreiberlaubnis: Kommentartabelle oder Speichern nicht gesperrt")
+	}
+
 	// Ohne Tabelle entfallen auch die Regeln.
-	if loc := post(url.Values{}); !strings.Contains(loc, "Kommentare gespeichert") {
+	if loc := post(url.Values{"ct_table": {""}}); !strings.Contains(loc, "Kommentare gespeichert") {
 		t.Fatalf("Abwählen: %s", loc)
 	}
 	if p := syncGet(t, h, id); p.CommentTable != nil || len(p.CommentRules) != 0 {
