@@ -126,7 +126,11 @@ func TestWorkBriefTemplate(t *testing.T) {
 	if strings.Contains(out, "<script>alert") {
 		t.Error("Beschreibung nicht escaped")
 	}
-	body := out[:strings.Index(out, `<template class="wa-brief-ribbon">`)]
+	cut := strings.Index(out, `<template class="wa-brief-ribbon">`)
+	if cut < 0 {
+		t.Fatal("Band-Vorlage fehlt")
+	}
+	body := out[:cut]
 	if strings.Contains(body, "<button") || strings.Contains(body, `class="btn`) {
 		t.Errorf("Knöpfe in der Kurzansicht:\n%s", body)
 	}
@@ -163,7 +167,7 @@ func TestTreeJSBrief(t *testing.T) {
 	js := string(b)
 	for _, want := range []string{"tr[data-wa-row]", "data-wa-brief", "template.wa-brief-ribbon", ".ribbon-panel[data-ribbon-page]",
 		"restoreGroups", "dblclick", "replaceState", "'open'", "pdhWorkOpenRow", "aria-expanded", "credentials: 'same-origin'",
-		"T('Die Kurzansicht konnte nicht geladen werden.')", "print"} {
+		"T('Die Kurzansicht konnte nicht geladen werden.')", "print", "data-wa-brief-for", "listShown()"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-tree.js ohne %q", want)
 		}

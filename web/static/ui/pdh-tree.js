@@ -331,6 +331,9 @@
   function rowById(id) {
     return main ? arr(main.querySelectorAll('tr[data-wa-row]')).filter(function (r) { return r.getAttribute('data-wa-row') === id; })[0] : null;
   }
+  // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
+  // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
+  function listShown() { return !!(main && main.getClientRects().length); }
   function closeRow() {
     if (!main) return;
     arr(main.querySelectorAll('tr.wa-brief-row')).forEach(function (p) { p.remove(); });
@@ -370,8 +373,14 @@
       return res.text();
     }).then(function (html) {
       if (mine !== seq) return; // inzwischen eine andere Zeile gewählt
-      td.innerHTML = html; // vom eigenen Server, mit html/template erzeugt
-      var tpl = td.querySelector('template.wa-brief-ribbon');
+      // nur die erwartete Kurzansicht übernehmen – z. B. nicht die Anmeldeseite nach
+      // abgelaufener Anmeldung (fetch folgt der Weiterleitung und meldet 200)
+      var box = document.createElement('div');
+      box.innerHTML = html; // vom eigenen Server, mit html/template erzeugt
+      var brief = box.querySelector('.wa-brief');
+      if (!brief || brief.getAttribute('data-wa-brief-for') !== id) throw new Error('keine Kurzansicht');
+      td.replaceChildren(brief);
+      var tpl = brief.querySelector('template.wa-brief-ribbon');
       swapGroups(tpl);
       if (tpl) tpl.remove();
     }).catch(function () {
@@ -390,6 +399,8 @@
     });
     main.addEventListener('dblclick', function (e) {
       var row = e.target.closest('tr[data-wa-row]');
+      var a = e.target.closest('a,button,input,select,textarea,label,summary');
+      if (a && !a.classList.contains('wa-title-link')) return; // wie beim Klick: eigene Bedienelemente bleiben
       var href = row && row.getAttribute('data-wa-detail');
       if (row && ownPath(href)) go(href);
     });
@@ -406,7 +417,7 @@
       var a = e.target.closest('.wt-leaf a');
       if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
       var li = a.closest('.wt-leaf');
-      var row = li && rowById(li.getAttribute('data-wt-leaf'));
+      var row = li && listShown() && rowById(li.getAttribute('data-wt-leaf'));
       if (!row) return;
       e.preventDefault();
       if (!row.classList.contains('wa-open')) openRow(row, true);
@@ -414,7 +425,7 @@
   }
   // für die Tastatur im Baum (Enter auf einem Vorgang): true = in der Liste aufgeklappt
   window.pdhWorkOpenRow = function (id) {
-    var row = id && rowById(id);
+    var row = id && listShown() && rowById(id);
     if (!row) return false;
     if (!row.classList.contains('wa-open')) openRow(row, true);
     return true;
