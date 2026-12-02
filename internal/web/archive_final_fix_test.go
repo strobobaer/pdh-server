@@ -210,3 +210,22 @@ func TestArchiveChipsDeptScope(t *testing.T) {
 		}
 	}
 }
+
+// Zusatzrunde 2: Ein Fehler der Sichtprüfung wird gemeldet, nicht als „nicht sichtbar“
+// verschluckt – ArchivedWriteGuard antwortet dann 503 statt durchzulassen.
+func TestRecordInScopeErrReportsDBError(t *testing.T) {
+	h := &Handler{db: workTestPool(t)}
+	s := &deptScope{UserID: "01900000-0000-7000-8000-000000000001", Departments: []string{"01900000-0000-7000-8000-000000000002"}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if ok, err := h.recordInScopeErr(ctx, s, "ticket", "01900000-0000-7000-8000-000000000003"); err == nil || ok {
+		t.Errorf("Datenbankfehler nicht gemeldet: sichtbar=%v err=%v", ok, err)
+	}
+	if h.recordInScope(ctx, s, "ticket", "01900000-0000-7000-8000-000000000003") {
+		t.Error("recordInScope: Fehler gilt als sichtbar")
+	}
+	// ohne Einschränkung keine Abfrage, kein Fehler
+	if ok, err := h.recordInScopeErr(ctx, nil, "ticket", "x"); !ok || err != nil {
+		t.Errorf("ohne Einschränkung: %v %v", ok, err)
+	}
+}

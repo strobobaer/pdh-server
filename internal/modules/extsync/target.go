@@ -756,10 +756,14 @@ const (
 // archivedDowntimeDiffers: Würde der Abgleich am archivierten Stillstand (Beginn aStart,
 // Ende aEnd, Anlage, Grund) etwas ändern, wäre er nicht archiviert? Es gelten dieselben
 // Regeln wie beim Schreiben: ein vorhandenes Ende wird nie geleert, ein Beginn hinter dem
-// vorhandenen Ende ohne neues Ende verschiebt nichts, ein Ende nicht nach dem Beginn und
-// eine fehlende Anlage ändern nichts.
+// vorhandenen Ende ohne neues Ende verschiebt nichts, ein Ende nicht nach dem Beginn ändert
+// nichts. Ohne Anlage schreibt der Abgleich den Stillstand gar nicht (er bricht vor dem
+// Update ab) – dann gibt es auch keine Abweichung, die einen Archiv-Vermerk verdient.
 func archivedDowntimeDiffers(aStart time.Time, aEnd *time.Time, aInfra, aReason string,
 	start time.Time, wantEnd *time.Time, infra, reason string) bool {
+	if infra == "" {
+		return false
+	}
 	newStart := start
 	if wantEnd == nil && aEnd != nil && !aEnd.After(start) {
 		newStart = aStart
@@ -775,7 +779,7 @@ func archivedDowntimeDiffers(aStart time.Time, aEnd *time.Time, aInfra, aReason 
 		return true
 	case (newEnd == nil) != (aEnd == nil), newEnd != nil && !newEnd.Equal(*aEnd):
 		return true
-	case infra != "" && infra != aInfra:
+	case infra != aInfra:
 		return true
 	}
 	return reason != aReason
