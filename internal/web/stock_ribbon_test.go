@@ -105,7 +105,7 @@ func TestStockRibbonEveryButtonPresent(t *testing.T) {
 func TestStockRibbonTransferComingSoon(t *testing.T) {
 	a := pageActions(srBase("parts", stockSel{}, true, 0))
 	it, ok := wrItemByKey(wrGroupItems(a, "Buchen"), "stock-transfer")
-	if !ok || it.Why != "Kommt mit Version 0.82.101." || it.Href != "" || it.Action != "" {
+	if !ok || it.Why != "Kommt mit einer der nächsten Versionen." || it.Href != "" || it.Action != "" {
 		t.Errorf("Umbuchen: %+v", it)
 	}
 }

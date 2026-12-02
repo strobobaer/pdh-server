@@ -42,7 +42,7 @@ func TestBuildStockActs(t *testing.T) {
 		Can: all, Anywhere: all, CanNode: all, Label: label, BookOK: true, SeeMoves: true, SeeOrder: true}
 	for name, a := range stockActsAll(buildStockActs(in)) {
 		if name == "Transfer" {
-			if a.OK || a.Why != "Kommt mit Version 0.82.101." {
+			if a.OK || a.Why != "Kommt mit einer der nächsten Versionen." {
 				t.Errorf("Umbuchen: %+v", a)
 			}
 			continue

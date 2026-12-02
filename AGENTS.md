@@ -1777,11 +1777,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     Widgets mit Abteilungsfilter. Stand: gebaut, offen: Browserprüfung,
     Schlussprüfung, Merge, Testverbund. Bekannte Befunde, nicht behoben: die
     Lesewege der Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) haben weder
-    Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.101; Kanban,
+    Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.102; Kanban,
     Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
     `hasPermRec`; der Lieferschein bucht mit `inventory.edit`; die schreibenden
     Prüfungen mit `hasPermRec` lassen bei einem Datenbankfehler offen (Bestand).
-    Ausblick **0.82.101**: Umbuchen und Inventur als eigene Seiten
+    Ausblick **0.82.102**: Umbuchen und Inventur als eigene Seiten
     (`inventory.book` zum Zählen, `inventory.correct` zum Buchen der Differenzen).
 
 45. **0.82.101 Archivierte Vorgänge an der Anlage, zurückholen** (Wunsch des

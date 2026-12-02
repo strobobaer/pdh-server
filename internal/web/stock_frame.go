@@ -291,7 +291,7 @@ func buildStockActs(in stockActInput) stockActs {
 		out.NewNode = no(fmt.Sprintf(tr(lang, "Dafür fehlt das Recht ‚%s‘ in einer Abteilung."), label("inventory.create")))
 	}
 	out.Book = book(some("inventory.book", "inventory.correct"))
-	out.Transfer = no(tr(lang, "Kommt mit Version 0.82.101."))
+	out.Transfer = no(tr(lang, "Kommt mit einer der nächsten Versionen."))
 	out.Stocktake = some("inventory.book")
 	out.Labels = some("inventory.view", "inventory.edit")
 
