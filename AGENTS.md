@@ -1834,8 +1834,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     Vorgangs (vorher gar nicht – Rollen mit Rechten nur in einer Abteilung am Testverbund
     beobachten). Geparkt (Ledger): Fenster zwischen Archivprüfung und Schreiben (der
     Tageslauf archiviert genau dazwischen); Archivstatus über eine bekannte Anhangs- oder
-    Zeitbuchungs-Kennung erkennbar; 503-Zweig der Sperre ohne eigenen Test. Offen:
-    Browserprüfung, 202. Bestand, nicht aus diesem Paket:
+    Zeitbuchungs-Kennung erkennbar; 503-Zweig der Sperre ohne eigenen Test. **Auf `main`**
+    (03.12.2026, Merge `646f2312`) und dem Testverbund (beide Server 0.82.102, Migration
+    248, 6 Rechte bei admin und manager, aktiv jetzt `pdh` 10.10.0.14). Im Browser
+    geprüft (72 Ansichten ohne Überlauf und Konsolenfehler; Schreibschutz 423, Reiter
+    „Vorgänge“ an der Anlage, Ansicht „Archiv“, beide Wege des Zurückholens samt Historie,
+    Tage bis Archiv überall 10; Testdaten entfernt, Prüfkonto gesperrt). Kleine Befunde:
+    im neuen Rahmen fehlt am Ticket die Taste „Archivieren“ (Handbuch nennt sie, nur die
+    Route `POST /records/ticket/{id}/archive` gibt es); Reiter „Vorgänge“ bei 390 px innen
+    breiter (Spalte „Zuständig“ abgeschnitten). Nicht im Browser gesehen: Nachtlauf 02:30,
+    Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
+    mit Sicherung). Bestand, nicht aus diesem Paket:
     Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
     die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
     `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
