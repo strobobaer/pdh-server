@@ -273,7 +273,7 @@ const timeListSelect = `SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.des
 	       te.started_at, te.ended_at, te.duration_min, te.created_at,
 	       te.infrastructure_id, COALESCE(i.name, ''), TRIM(u.first_name || ' ' || u.last_name),
 	       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id,
-	       te.origin_via, COALESCE(a.id::text, ''), COALESCE(TRIM(a.number || ' ' || a.name), '')
+	       te.origin_via, ` + timeRecArchivedSQL + `, COALESCE(a.id::text, ''), COALESCE(TRIM(a.number || ' ' || a.name), '')
 	  FROM time_entries te
 	  JOIN users u ON u.id = te.user_id
 	  LEFT JOIN infrastructure i ON i.id = te.infrastructure_id
@@ -286,7 +286,15 @@ type timeListRow struct {
 	origin         string
 	actID, actName string
 	edit           bool
+	archived       bool // Vorgang archiviert: Ändern nur mit Grund (Festlegung 8)
 }
+
+// timeRecArchivedSQL: ist der Vorgang der Buchung te archiviert?
+const timeRecArchivedSQL = `COALESCE(CASE te.ref_type::text
+		WHEN 'ticket' THEN (SELECT x.archived_at IS NOT NULL FROM tickets x WHERE x.id = te.ref_id)
+		WHEN 'fault' THEN (SELECT x.archived_at IS NOT NULL FROM faults x WHERE x.id = te.ref_id)
+		WHEN 'task' THEN (SELECT x.archived_at IS NOT NULL FROM tasks x WHERE x.id = te.ref_id)
+		WHEN 'maintenance' THEN (SELECT x.archived_at IS NOT NULL FROM maintenance_tasks x WHERE x.id = te.ref_id) END, false)`
 
 // listWhere: Bedingungen der Liste samt Reiter ($1/$2 = Zeitraum; „Läuft“ ohne Zeitraum).
 func (f timeFilter) listWhere(args *[]any) []string {
@@ -337,7 +345,7 @@ func (h *Handler) loadTimeList(ctx context.Context, f timeFilter, limit int) ([]
 		if err := rows.Scan(&e.ID, &e.UserID, &e.RefType, &e.RefID, &e.Description,
 			&e.StartedAt, &e.EndedAt, &e.DurationMin, &e.CreatedAt,
 			&e.InfrastructureID, &e.InfraName, &e.UserName, &e.Pending, &e.PendingFrom, &e.TargetKind, &e.ITAssetID,
-			&r.origin, &r.actID, &r.actName, &r.edit); err != nil {
+			&r.origin, &r.archived, &r.actID, &r.actName, &r.edit); err != nil {
 			return nil, err
 		}
 		r.e = e
@@ -546,6 +554,7 @@ func (h *Handler) TimeTracking(w http.ResponseWriter, r *http.Request) {
 		for _, row := range rows {
 			v := timeEntryView(row.e)
 			v.CanEdit = row.edit // der Server prüft beim Ändern noch einmal (mayEditOtherTime)
+			v.RecArchived = row.archived
 			v.Mine = row.e.UserID == u.ID
 			v.ActivityID, v.ActivityName = row.actID, row.actName
 			v.Origin = timeOriginLabel(row.origin)

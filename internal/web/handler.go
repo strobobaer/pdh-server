@@ -16,13 +16,17 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 
 	"pdh"
+	"pdh/internal/core/archive"
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/core/mqttbroker"
 	"pdh/internal/core/mqttimport"
@@ -71,6 +75,9 @@ type BaseData struct {
 	// UserKey: Kürzel der Person für Ablagen im Browser (Liste „Geöffnet“), nicht
 	// umkehrbar – getrennt je Person an gemeinsam genutzten Rechnern.
 	UserKey string
+	// RecArchived: der gezeigte Vorgang ist archiviert – die Detailseite zeigt den Sperrtext
+	// und nur lesbare Felder (archive_guard.go, Vorlage „rec-archived“).
+	RecArchived bool
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
@@ -516,6 +523,9 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
+	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
+		tt.SetRecordGuard(h.recordWritable)
+	}
 	h.streams, h.closeStreams = context.WithCancel(context.Background())
 	h.termEvents = newTerminalEventHub()
 	// Wartungssperre: geplante Exporte, Bestellvorschlag, Sicherungen und
@@ -2499,6 +2509,7 @@ type TimeEntryView struct {
 	ActivityName string
 	UserName     string
 	CanEdit      bool
+	RecArchived  bool   // Vorgang archiviert: Ändern und Löschen nur mit Grund (archive_guard.go)
 	Pending      bool   // unbestaetigt (gelb)
 	PendingFrom  string // eingetragen von
 	Mine         bool   // eigener Eintrag (darf bestaetigt werden)
@@ -3094,8 +3105,10 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.SyncOrigin == nil { // Abgleich mit Recht: eigene Karte; sonst kurze Herkunft
 		data.OriginText = h.originTexts(ctx, "fault", []string{id}, nil)[id]
 	}
+	// archiviert: Detailseite nur lesen (archive_guard.go)
+	data.RecArchived = h.recordArchived(ctx, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
-		Open: !closedStatus[data.Fault.Status]}, nil)
+		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "fault_detail", data)
 }
 
@@ -3253,8 +3266,10 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 			data.AppRequestID = reqID
 		}
 	}
+	// archiviert: Detailseite nur lesen (archive_guard.go)
+	data.RecArchived = h.recordArchived(ctx, "ticket", id)
 	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
-		Open: !closedStatus[data.Ticket.Status]}, nil)
+		Open: !closedStatus[data.Ticket.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "ticket_detail", data)
 }
 
@@ -4562,6 +4577,10 @@ func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := h.time.Start(r.Context(), in, u.ID)
+	if errors.Is(err, archive.ErrArchived) { // archivierter Vorgang (archive_guard.go)
+		http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -4642,6 +4661,10 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := h.time.Start(r.Context(), in, u.ID)
+	if errors.Is(err, archive.ErrArchived) { // archivierter Vorgang (archive_guard.go)
+		http.Error(w, h.archiveBlockMsg(r), http.StatusLocked)
+		return
+	}
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -4674,6 +4697,12 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 		return
 	}
+	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
+	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
+	if code != 0 {
+		http.Error(w, msg, code)
+		return
+	}
 	// Fremde Buchung löschen: wie beim Ändern nur mit „Zeiten aller sehen“ in der
 	// Abteilung der Buchung (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“.
 	// Die hier geprüfte Abteilungsmenge geht unverändert in das DELETE (needDept), damit ein
@@ -4696,10 +4725,28 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Archivierter Vorgang: Löschen und Verlaufseintrag zusammen (eine Transaktion).
+	var ex timeExecer = h.db
+	var tx pgx.Tx
+	var oldText string
+	if archived {
+		if tx, err = h.db.Begin(ctx); err != nil {
+			http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+			return
+		}
+		defer tx.Rollback(ctx) //nolint:errcheck
+		var st time.Time
+		var en *time.Time
+		if err := tx.QueryRow(ctx, `SELECT started_at, ended_at FROM time_entries WHERE id = $1::uuid`, entryID).Scan(&st, &en); err != nil {
+			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+			return
+		}
+		oldText, ex = timeEntryText(st, en), tx
+	}
 	// Nur löschen, wenn Person und Anlage noch dem geprüften Stand entsprechen –
 	// sonst könnte eine inzwischen in eine fremde Abteilung verschobene Buchung
 	// gelöscht werden.
-	tag, err := h.db.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
 		AND COALESCE(te.infrastructure_id::text,'') = $3
 		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
 			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
@@ -4713,7 +4760,18 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Eintrag wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
 		return
 	}
+	if archived {
+		if err := timeArchivedHistory(ctx, tx, cur, "gelöscht", oldText, "", reason, u.ID); err != nil || tx.Commit(ctx) != nil {
+			http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
+			return
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// timeExecer: Datenbank oder Transaktion für ein einzelnes Exec.
+type timeExecer interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
 }
 
 func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
@@ -4769,6 +4827,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := cur.UserID == u.ID
+	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
+	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
+	if code != 0 {
+		fail(code, msg)
+		return
+	}
 	// Fremde Buchung: „Zeiten aller sehen“ muss in der Abteilung der Buchung gelten
 	// (mayEditOtherTime). Gleiche Antwort wie „nicht gefunden“: verrät nichts über
 	// fremde Einträge.
@@ -4829,6 +4893,12 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if archived {
+		if err := timeArchivedHistory(ctx, tx, cur, "geändert", timeCurText(cur), timeEntryText(in.StartedAt, in.EndedAt), reason, u.ID); err != nil {
+			fail(http.StatusInternalServerError, "Speichern nicht möglich.")
+			return
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		fail(http.StatusInternalServerError, "Speichern nicht möglich.")
 		return
@@ -4852,21 +4922,87 @@ type timeEntryCur struct {
 	UserID, Kind, InfraID, Desc string
 	Started, Ended, Duration    string
 	ActivityID                  string
+	RefType, RefID              string // Vorgang der Buchung ("" = Ziel ohne Vorgang)
 }
 
 // readTimeEntryCur liest den gespeicherten Stand einer Zeitbuchung; mit lock als
 // FOR UPDATE innerhalb einer Transaktion.
 func readTimeEntryCur(ctx context.Context, q rowQuerier, entryID string, lock bool) (timeEntryCur, error) {
 	sql := `SELECT user_id::text, COALESCE(target_kind,''), COALESCE(infrastructure_id::text,''), COALESCE(description,''),
-		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,'')
+		started_at::text, COALESCE(ended_at::text,''), COALESCE(duration_min::text,''), COALESCE(activity_id::text,''),
+		COALESCE(ref_type::text,''), COALESCE(ref_id::text,'')
 		FROM time_entries WHERE id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var cur timeEntryCur
 	err := q.QueryRow(ctx, sql, entryID).Scan(&cur.UserID, &cur.Kind, &cur.InfraID, &cur.Desc,
-		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID)
+		&cur.Started, &cur.Ended, &cur.Duration, &cur.ActivityID, &cur.RefType, &cur.RefID)
 	return cur, err
+}
+
+// timeArchivedCheck: Zeitbuchung an einem archivierten Vorgang (Festlegung 8)? Dann darf
+// sie nur ändern oder löschen, wer fremde Zeiten in der Abteilung der Buchung bearbeiten
+// darf (mayEditOtherTime – auch bei eigenen Buchungen), und nur mit Grund (Pflicht,
+// höchstens 1000 Zeichen). archived = false: es gelten die üblichen Regeln. code != 0:
+// abgelehnt mit msg. Ein nicht lesbarer Archivstand gilt als archiviert.
+func (h *Handler) timeArchivedCheck(r *http.Request, cur timeEntryCur) (archived bool, reason string, code int, msg string) {
+	if cur.Kind != "" || cur.RefID == "" || !h.recordArchived(r.Context(), cur.RefType, cur.RefID) {
+		return false, "", 0, ""
+	}
+	lang := h.requestLang(r)
+	if !h.mayEditOtherTime(r, cur) {
+		return true, "", http.StatusLocked, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.") + " " +
+			tr(lang, "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.")
+	}
+	reason = strings.TrimSpace(r.FormValue("reason"))
+	if reason == "" {
+		return true, "", http.StatusBadRequest, tr(lang, "Bitte einen Grund angeben – der Vorgang ist archiviert.")
+	}
+	if utf8.RuneCountInString(reason) > 1000 {
+		return true, "", http.StatusBadRequest, tr(lang, "Der Grund darf höchstens 1000 Zeichen lang sein.")
+	}
+	return true, reason, 0, ""
+}
+
+// timeEntryText: Zeitraum einer Buchung für den Verlauf („02.12.2026 08:00–09:30“).
+func timeEntryText(start time.Time, end *time.Time) string {
+	s := start.In(workLocation).Format("02.01.2006 15:04")
+	if end != nil {
+		s += "–" + end.In(workLocation).Format("15:04")
+	}
+	return s
+}
+
+// timeCurText: Zeitraum aus dem gelesenen Stand (Text aus Postgres); sonst der Text selbst.
+func timeCurText(cur timeEntryCur) string {
+	parse := func(v string) (time.Time, bool) {
+		for _, l := range []string{"2006-01-02 15:04:05.999999999-07", "2006-01-02 15:04:05.999999999-07:00"} {
+			if t, err := time.Parse(l, v); err == nil {
+				return t, true
+			}
+		}
+		return time.Time{}, false
+	}
+	st, ok := parse(cur.Started)
+	if !ok {
+		return strings.TrimSpace(cur.Started + " – " + cur.Ended)
+	}
+	var en *time.Time
+	if e, ok := parse(cur.Ended); ok {
+		en = &e
+	}
+	return timeEntryText(st, en)
+}
+
+// timeArchivedHistory: Verlaufseintrag am archivierten Vorgang („Zeitbuchung geändert: <Grund>“).
+func timeArchivedHistory(ctx context.Context, q interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}, cur timeEntryCur, verb, oldV, newV, reason, by string) error {
+	_, err := q.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+		VALUES ($1, $2::uuid, 'time', 'time_entry', $3, $4, $5, $6)`,
+		historyRef(cur.RefType), cur.RefID, oldV, newV, "Zeitbuchung "+verb+": "+reason, nullID(by))
+	return err
 }
 
 // timeEntryDepts: Abteilung(en) einer Zeitbuchung – über ihre Anlage

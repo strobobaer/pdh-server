@@ -1344,3 +1344,22 @@ window.pdhLoadSortable = function (url, cb) {
   }
   s.addEventListener('load', function () { if (window.Sortable) cb(); });
 };
+
+// Archivierter Vorgang (0.82.102, Vorlage „rec-archived“): Felder und Knöpfe der Reiter nur
+// lesen – auch in nachgeladenen Bausteinen (Maßnahmen, Kommentare, Feldsätze …). Die
+// Historie bleibt bedienbar (Sortieren, Weitere laden); [data-archive-keep] bleibt frei
+// (Zurückholen). Der Server sperrt ohnehin jeden Schreibweg (archive_guard.go).
+(function () {
+  'use strict';
+  var SEL = '.rec-pane input, .rec-pane select, .rec-pane textarea, .rec-pane button, [data-save] button';
+  function lock(root) {
+    if (!document.querySelector('[data-rec-archived]')) return;
+    [].forEach.call((root && root.querySelectorAll ? root : document).querySelectorAll(SEL), function (el) {
+      if (el.closest('[data-pane="history"]') || el.closest('[data-archive-keep]')) return;
+      el.disabled = true;
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { lock(document); });
+  else lock(document);
+  document.addEventListener('htmx:afterSettle', function (e) { lock(e.target && e.target.closest ? (e.target.closest('.rec-pane') || document) : document); });
+})();

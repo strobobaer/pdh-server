@@ -1893,5 +1893,14 @@
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "If a rule changes, comments already taken over stay where they are. “Apply to all previous imports” sorts them anew.",
  "Die Kommentartabelle steht im Schritt": "The comment table is in the step",
  "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d comments are sorted anew (comment, action, cause)",
-  "Erledigte nach … Tagen archivieren (0 = nie)": "Archive completed items after … days (0 = never)"
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Archive completed items after … days (0 = never)",
+  "Archiviert – zuerst aus dem Archiv zurückholen.": "Archived – restore it from the archive first.",
+  "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Archive check not possible – please try again later.",
+  "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Only people allowed to edit other people's times can change time bookings of archived items.",
+  "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Please give a reason – the item is archived.",
+  "Der Grund darf höchstens 1000 Zeichen lang sein.": "The reason may be at most 1000 characters long.",
+  "Vorgang archiviert – Ändern nur mit Grund": "Item archived – changes only with a reason",
+  "Grund der Änderung": "Reason for the change",
+  "Pflicht – der Vorgang ist archiviert": "required – the item is archived",
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "The item is archived. Why is the time booking being deleted?"
 }

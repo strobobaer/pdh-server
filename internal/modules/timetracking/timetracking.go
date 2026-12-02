@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/core/archive"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -511,13 +514,27 @@ func (r *Repository) Delete(ctx context.Context, id, userID string, isAdmin bool
 
 type Service struct {
 	repo *Repository
+	// writable: darf auf den Vorgang (noch) gebucht werden? nil = immer; sonst der
+	// Fehler (z. B. archive.ErrArchived) – gesetzt vom Web (archive_guard.go).
+	writable func(ctx context.Context, refType, refID string) error
 }
 
 func NewService(repo *Repository) *Service {
 	return &Service{repo: repo}
 }
 
+// SetRecordGuard verbindet die Prüfung „Vorgang änderbar“ (archivierte Vorgänge nehmen
+// keine neuen Zeitbuchungen an). Gilt für Start (Web und Schnittstelle).
+func (s *Service) SetRecordGuard(f func(ctx context.Context, refType, refID string) error) {
+	s.writable = f
+}
+
 func (s *Service) Start(ctx context.Context, in *CreateEntryInput, userID string) (*TimeEntry, error) {
+	if s.writable != nil && in != nil && in.RefID != "" {
+		if err := s.writable(ctx, string(in.RefType), in.RefID); err != nil {
+			return nil, err
+		}
+	}
 	e := &TimeEntry{
 		UserID:           userID,
 		RefType:          in.RefType,
@@ -695,6 +712,10 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	e, err := h.svc.Start(r.Context(), &in, userID)
+	if errors.Is(err, archive.ErrArchived) {
+		response.Error(w, http.StatusLocked, err.Error())
+		return
+	}
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return

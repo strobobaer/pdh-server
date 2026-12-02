@@ -662,10 +662,12 @@ function waToggleGroup(btn){
     <form method="post" action="/work/fault/settings" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
       <div class="form-group" style="margin:0"><label class="form-label">Standard-Frist (Tage nach Anlage)</label>
         <input type="number" name="due_days" min="1" max="365" class="form-input" value="7" style="width:120px"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">Erledigte nach … Tagen archivieren (0 = nie)</label>
+        <input type="number" name="archive_days" min="0" max="3650" class="form-input" value="0" style="width:120px"></div>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </form>
     
-    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.</p>
+    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“. Erledigte Störungen wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.</p>
     
     
     <div class="card-title" style="margin-top:14px"><span><i class="ti ti-inbox"></i> Broker für Störungen</span></div>
@@ -1342,10 +1344,12 @@ function waToggleGroup(btn){
     <form method="post" action="/work/ticket/settings" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
       <div class="form-group" style="margin:0"><label class="form-label">Standard-Frist (Tage nach Anlage)</label>
         <input type="number" name="due_days" min="1" max="365" class="form-input" value="7" style="width:120px"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">Erledigte nach … Tagen archivieren (0 = nie)</label>
+        <input type="number" name="archive_days" min="0" max="3650" class="form-input" value="0" style="width:120px"></div>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </form>
     
-    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.</p>
+    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“. Erledigte Tickets wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.</p>
     
     
     <div class="card-title" style="margin-top:14px"><span><i class="ti ti-inbox"></i> Broker für Tickets</span></div>
@@ -2037,10 +2041,12 @@ function waToggleGroup(btn){
     <form method="post" action="/work/task/settings" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
       <div class="form-group" style="margin:0"><label class="form-label">Standard-Frist (Tage nach Anlage)</label>
         <input type="number" name="due_days" min="1" max="365" class="form-input" value="7" style="width:120px"></div>
+      <div class="form-group" style="margin:0"><label class="form-label">Erledigte nach … Tagen archivieren (0 = nie)</label>
+        <input type="number" name="archive_days" min="0" max="3650" class="form-input" value="0" style="width:120px"></div>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </form>
     
-    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.</p>
+    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“. Erledigte Aufgaben wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.</p>
     
     
     <div class="card-title" style="margin-top:14px"><span><i class="ti ti-inbox"></i> Broker für Aufgaben</span></div>

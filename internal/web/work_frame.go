@@ -309,6 +309,7 @@ type workRecInput struct {
 	Kind        workKind
 	ID          string
 	Open        bool // nicht abgeschlossen
+	Archived    bool // archiviert: alles grau mit dem Sperrtext (außer Drucken)
 	Lang        string
 	TimeRunning bool // es läuft schon eine Zeit
 	BookOK      bool // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
@@ -402,7 +403,20 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	case setupRef:
 		out.Delete = act(can(permSetupAdmin), why(permSetupAdmin), "/setup/"+id+"/delete-web")
 	}
+	if in.Archived {
+		greyArchived(&out, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen."))
+	}
 	return out
+}
+
+// greyArchived: an einem archivierten Vorgang ist jede Funktion grau mit dem Sperrtext –
+// außer Drucken (nur lesen). Funktionen, die es bei der Art nicht gibt, bleiben leer.
+func greyArchived(out *workRecActs, why string) {
+	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Time, &out.Material, &out.Delete, &out.Edit} {
+		if a.OK || a.Why != "" {
+			*a = workAct{Why: why, Arg: a.Arg}
+		}
+	}
 }
 
 // workRecActs: Eingaben für buildWorkRecActs aus der Datenbank – Abteilungen und
@@ -412,7 +426,8 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 	u := getUser(r)
 	depts := h.recordDepartments(ctx, k.Module, sel.ID)
 	can, anywhere := h.workPermFuncs(r, depts)
-	in := workRecInput{Kind: k, ID: sel.ID, Open: sel.Open, Lang: b.Lang, TimeRunning: b.TimeRunning != nil,
+	in := workRecInput{Kind: k, ID: sel.ID, Open: sel.Open, Archived: sel.Archived || h.recordArchived(ctx, k.Module, sel.ID),
+		Lang: b.Lang, TimeRunning: b.TimeRunning != nil,
 		Can: can, Anywhere: anywhere, Label: h.workPermLabels(r), Depts: h.departmentNamesOf(ctx, depts)}
 	if u != nil && u.ID != "" {
 		in.InvolvedGate = h.recordInvolved(ctx, u.ID, k.Module, sel.ID) // k.Module: maintenance_task

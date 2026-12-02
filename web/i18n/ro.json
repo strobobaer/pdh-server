@@ -1893,5 +1893,14 @@
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "Dacă o regulă se schimbă, comentariile deja preluate rămân unde sunt. „Aplicare la toate importurile anterioare” le reordonează.",
  "Die Kommentartabelle steht im Schritt": "Tabelul de comentarii se află în pasul",
  "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d comentarii sunt reordonate (comentariu, măsură, cauză)",
-  "Erledigte nach … Tagen archivieren (0 = nie)": "Arhivează cele finalizate după … zile (0 = niciodată)"
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Arhivează cele finalizate după … zile (0 = niciodată)",
+  "Archiviert – zuerst aus dem Archiv zurückholen.": "Arhivat – mai întâi readuceți-l din arhivă.",
+  "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Verificarea arhivei nu este posibilă – încercați din nou mai târziu.",
+  "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Înregistrările de timp ale lucrărilor arhivate le poate modifica doar cine are voie să editeze timpii altora.",
+  "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Vă rugăm să indicați un motiv – lucrarea este arhivată.",
+  "Der Grund darf höchstens 1000 Zeichen lang sein.": "Motivul poate avea cel mult 1000 de caractere.",
+  "Vorgang archiviert – Ändern nur mit Grund": "Lucrare arhivată – modificări doar cu motiv",
+  "Grund der Änderung": "Motivul modificării",
+  "Pflicht – der Vorgang ist archiviert": "obligatoriu – lucrarea este arhivată",
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "Lucrarea este arhivată. De ce se șterge înregistrarea de timp?"
 }

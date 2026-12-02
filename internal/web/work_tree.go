@@ -25,6 +25,7 @@ const workTreeNoInfraID = "none"
 type workSel struct {
 	ID, InfraID string
 	Open        bool // offen (nicht abgeschlossen)
+	Archived    bool // archiviert: nur lesen (archive_guard.go); sonst fragt workRecActs nach
 }
 
 // workAct: eine Funktion im Menüband – OK = erlaubt, sonst Why = Grund, warum nicht.

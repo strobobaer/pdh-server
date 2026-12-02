@@ -1893,5 +1893,14 @@
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "Ако се смени правило, веќе преземените коментари остануваат каде што се. „Примени на сите претходни увози“ ги распоредува одново.",
  "Die Kommentartabelle steht im Schritt": "Табелата со коментари е во чекорот",
  "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d коментари се распоредуваат одново (коментар, мерка, причина)",
-  "Erledigte nach … Tagen archivieren (0 = nie)": "Архивирај ги завршените по … дена (0 = никогаш)"
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Архивирај ги завршените по … дена (0 = никогаш)",
+  "Archiviert – zuerst aus dem Archiv zurückholen.": "Архивирано – прво вратете го од архивата.",
+  "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Проверката на архивата не е можна – обидете се повторно подоцна.",
+  "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Евидентираното време на архивирани предмети може да го менува само тој што смее да уредува туѓо време.",
+  "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Наведете причина – предметот е архивиран.",
+  "Der Grund darf höchstens 1000 Zeichen lang sein.": "Причината може да има најмногу 1000 знаци.",
+  "Vorgang archiviert – Ändern nur mit Grund": "Предметот е архивиран – промени само со причина",
+  "Grund der Änderung": "Причина за промената",
+  "Pflicht – der Vorgang ist archiviert": "задолжително – предметот е архивиран",
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "Предметот е архивиран. Зошто се брише евидентираното време?"
 }

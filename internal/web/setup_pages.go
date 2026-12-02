@@ -189,7 +189,10 @@ func (h *Handler) SetupDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.CanDelete = h.setupCan(r, permSetupAdmin, id)
 	d.Notice, d.Err = r.URL.Query().Get("notice"), r.URL.Query().Get("err")
 	d.BaseData = h.setupBase(r, d.Code+" · "+setupName(e))
-	h.attachWorkTree(r, &d.BaseData, setupRef, workSel{ID: id, InfraID: e.InfraID, Open: e.Status == ruesten.StatusRunning}, nil) // nur im neuen Rahmen
+	if d.RecArchived = h.recordArchived(r.Context(), setupRef, id); d.RecArchived { // nur lesen (archive_guard.go)
+		d.CanEdit, d.CanDelete = false, false
+	}
+	h.attachWorkTree(r, &d.BaseData, setupRef, workSel{ID: id, InfraID: e.InfraID, Open: e.Status == ruesten.StatusRunning, Archived: d.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "setup_detail", d)
 }
 

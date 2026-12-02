@@ -173,7 +173,7 @@ var historyActionLabels = map[string]string{
 	"status": "Status geändert", "resolved": "Abgeschlossen", "ended": "Beendet", "switched": "Umgestellt",
 	"fault": "Störung", "ticket": "Ticket verknüpft", "people": "Zuständigkeit geändert",
 	"category": "Kategorie geändert", "archive": "Archiviert", "work": "Arbeitsschritt erfasst",
-	"document": "Dokument abgelegt", "explorer_write": "Testweise geschrieben",
+	"time": "Zeitbuchung geändert", "document": "Dokument abgelegt", "explorer_write": "Testweise geschrieben",
 	"attachment": "Anhang geändert", "record_image": "Bild geändert", "broker": "Vermittlung",
 	"push": "Benachrichtigung", "state": "Zustand geändert", "delete": "Gelöscht",
 	"terminal_paired": "Terminal gekoppelt", "terminal_revoked": "Terminal getrennt",
@@ -192,7 +192,7 @@ var historyActionLabels = map[string]string{
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
 // deutsch geschrieben werden (z. B. „Kanban“), bleiben, wie sie sind.
 var historyFieldLabels = map[string]string{
-	"due_date": "Fälligkeitsdatum", "assigned_to": "Zugewiesener Mitarbeiter", "responsible_to": "Verantwortlicher",
+	"time_entry": "Zeitbuchung", "due_date": "Fälligkeitsdatum", "assigned_to": "Zugewiesener Mitarbeiter", "responsible_to": "Verantwortlicher",
 	"assigned_group_id": "Zugewiesene Gruppe", "title": "Titel", "assessment": "Bewertung", "plan": "Plan",
 	"check_result": "Wirksamkeit", "act": "Ergebnis", "action": "Maßnahme", "file": "Datei",
 	"nextcloud_user_id": "Nextcloud-Konto", "nextcloud_admin": "Nextcloud-Administrator",
@@ -225,7 +225,7 @@ var historyNamesField = map[string]bool{
 	"fault/status": true, "category/category": true, "archive/archived_at": true,
 	"broker/broker": true, "push/push": true, "credentials_update/portal_link": true,
 	"credentials_view/portal_link": true, "moved/kind": true, "comment/comment": true, "action/action": true,
-	"assign/category": true,
+	"assign/category": true, "time/time_entry": true,
 }
 
 // historyLabel: stabile Beschriftung zu (Vorgang, Feld), z. B. „Status geändert“ oder

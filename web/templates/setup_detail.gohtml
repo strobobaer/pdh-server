@@ -27,7 +27,7 @@
 </div>
 {{if .Notice}}<div class="w11-infobar success" role="status">{{t .Notice}}</div>{{end}}
 {{if .Err}}<div class="w11-infobar error" role="alert">{{t .Err}}</div>{{end}}
-{{template "record-meta-slot" (dict "Module" "setup" "ID" $id)}}
+{{template "rec-archived" $}}{{template "record-meta-slot" (dict "Module" "setup" "ID" $id)}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   {{if .CanEdit}}<a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>{{end}}

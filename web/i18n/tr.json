@@ -1893,5 +1893,14 @@
  "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein.": "Bir kural değişirse, önceden alınmış yorumlar oldukları yerde kalır. “Önceki tüm içe aktarmalara uygula” onları yeniden düzenler.",
  "Die Kommentartabelle steht im Schritt": "Yorum tablosu şu adımda:",
  "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)": "%d yorum yeniden düzenleniyor (yorum, önlem, neden)",
-  "Erledigte nach … Tagen archivieren (0 = nie)": "Tamamlananları … gün sonra arşivle (0 = asla)"
+  "Erledigte nach … Tagen archivieren (0 = nie)": "Tamamlananları … gün sonra arşivle (0 = asla)",
+  "Archiviert – zuerst aus dem Archiv zurückholen.": "Arşivlendi – önce arşivden geri alın.",
+  "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Arşiv kontrolü yapılamadı – lütfen daha sonra tekrar deneyin.",
+  "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Arşivlenmiş işlerin zaman kayıtlarını yalnızca başkalarının zamanlarını düzenleme yetkisi olanlar değiştirebilir.",
+  "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Lütfen bir gerekçe girin – iş arşivlenmiş.",
+  "Der Grund darf höchstens 1000 Zeichen lang sein.": "Gerekçe en fazla 1000 karakter olabilir.",
+  "Vorgang archiviert – Ändern nur mit Grund": "İş arşivlendi – değişiklik yalnızca gerekçeyle",
+  "Grund der Änderung": "Değişiklik gerekçesi",
+  "Pflicht – der Vorgang ist archiviert": "zorunlu – iş arşivlenmiş",
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "İş arşivlenmiş. Zaman kaydı neden siliniyor?"
 }

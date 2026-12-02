@@ -79,6 +79,10 @@ func (h *Handler) AssignmentBoardAssign(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
 		return
 	}
+	if err := h.recordWritable(ctx, ref, id); err != nil { // archiviert (archive_guard.go)
+		assignBoardResult(w, false, h.archiveBlockMsg(r))
+		return
+	}
 	_ = r.ParseForm()
 	target := strings.TrimSpace(r.FormValue("target"))
 	if target == "me" {

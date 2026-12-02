@@ -448,6 +448,8 @@ func main() {
 	// Aenderungshinweise (Bearbeiter merken), Stammdaten-Sperre, DELETE -> Loeschvormerkung
 	// Löschen nur mit Recht (Bereichsadministrator), vor der Löschvormerkung
 	r.Use(webHandler.PermissionGateMiddleware)
+	// Archivierte Vorgänge sind schreibgeschützt (Web und /api/v1, archive_guard.go)
+	r.Use(webHandler.ArchivedWriteGuard)
 	r.Use(webHandler.ChangeTrackingMiddleware)
 
 	// API

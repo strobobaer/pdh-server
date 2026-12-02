@@ -147,7 +147,9 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 		data.RunningTime = running
 	}
 
-	h.attachWorkTree(r, &data.BaseData, "task", workSel{ID: id, InfraID: data.Task.InfraID, Open: data.Task.CanResolve}, nil) // nur im neuen Rahmen
+	// archiviert: Detailseite nur lesen (archive_guard.go)
+	data.RecArchived = h.recordArchived(ctx, "task", id)
+	h.attachWorkTree(r, &data.BaseData, "task", workSel{ID: id, InfraID: data.Task.InfraID, Open: data.Task.CanResolve, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "task_detail", data)
 }
 
