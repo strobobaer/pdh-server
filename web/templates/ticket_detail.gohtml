@@ -30,7 +30,7 @@
 
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
-{{template "work-do" (dict "Kind" "ticket" "ID" $t.ID "Open" $open "Title" "Ticket bearbeiten" "Label" "Bearbeiten & abschließen" "Icon" "ti-player-play" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "ArchiveURL" "/tickets?view=archive")}}
+{{template "work-do" (dict "Kind" "ticket" "ID" $t.ID "Open" $open "Title" "Ticket bearbeiten" "Label" "Bearbeiten & abschließen" "Icon" "ti-player-play" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "Base" "/tickets" "Archived" .RecArchived)}}
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
   <div>
     <div class="card">

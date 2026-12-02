@@ -1908,5 +1908,8 @@
   "Nichts erledigt, das noch nicht archiviert ist.": "Nothing done that is not yet archived.",
   "Noch nichts archiviert.": "Nothing archived yet.",
   "Für erledigte Vorgänge gibt es noch keinen Export.": "There is no export for completed items yet.",
-  "archiviert": "archived"
+  "archiviert": "archived",
+  "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Solution, material and time are in the history and in the archive.",
+  "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Solution, material and time are in the history. Until it is archived automatically, the item stays editable under “Done”.",
+  "Erledigte Aufgaben": "Completed tasks"
 }

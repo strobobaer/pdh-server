@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -231,5 +233,51 @@ func TestArchiveTreeShowsArchivedUnderAsset(t *testing.T) {
 		if !strings.Contains(n.URL, "chip="+c.chip) {
 			t.Errorf("%s: Knoten-Adresse %q", c.chip, n.URL)
 		}
+	}
+}
+
+// TestWorkDoneCardLinks: die Karte eines abgeschlossenen Vorgangs verweist auf
+// „Erledigt“ (?view=done), solange er nicht archiviert ist, sonst auf „Archiv“.
+func TestWorkDoneCardLinks(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	for _, base := range []string{"/faults", "/tickets", "/tasks"} {
+		for _, archived := range []bool{false, true} {
+			var buf strings.Builder
+			if err := tmpl.ExecuteTemplate(&buf, "work-do", map[string]any{"Kind": "ticket", "ID": "x1", "Open": false,
+				"DoneTitle": "Gelöst", "Base": base, "Archived": archived}); err != nil {
+				t.Fatal(err)
+			}
+			out := buf.String()
+			want, label, not := base+"?view=done", "Erledigt", base+"?view=archive"
+			if archived {
+				want, label, not = base+"?view=archive", "Archiv", base+"?view=done"
+			}
+			if !strings.Contains(out, `href="`+want+`"`) || !strings.Contains(out, "</i> "+label+"</a>") || strings.Contains(out, not) {
+				t.Errorf("%s archiviert=%v: %s", base, archived, out)
+			}
+		}
+	}
+	// die drei Detailseiten geben Base und Archived weiter
+	for _, page := range []string{"fault_detail", "ticket_detail", "task_detail"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", page+".gohtml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := string(b); !strings.Contains(s, `"Archived" .RecArchived`) || strings.Contains(s, "ArchiveURL") {
+			t.Errorf("%s: work-do ohne Archived bzw. mit fester ArchiveURL", page)
+		}
+	}
+}
+
+// TestWorkClosedWhereMaintenance: im Wartungs-Archiv zählen nur erledigte und
+// übersprungene – wie die Archivliste (maintenance.ArchiveTasks).
+func TestWorkClosedWhereMaintenance(t *testing.T) {
+	for _, archived := range []bool{false, true} {
+		if w := workClosedWhere(workKinds["maintenance"], archived); !strings.Contains(w, "'done','skipped'") {
+			t.Errorf("Wartung archiviert=%v: %s", archived, w)
+		}
+	}
+	if w := workClosedWhere(workKinds["ticket"], true); w != "r.archived_at IS NOT NULL" {
+		t.Errorf("Ticket Archiv: %s", w)
 	}
 }

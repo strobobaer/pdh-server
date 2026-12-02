@@ -1908,5 +1908,8 @@
   "Nichts erledigt, das noch nicht archiviert ist.": "Henüz arşivlenmemiş tamamlanmış kayıt yok.",
   "Noch nichts archiviert.": "Henüz arşivlenmiş bir şey yok.",
   "Für erledigte Vorgänge gibt es noch keinen Export.": "Tamamlanan kayıtlar için henüz dışa aktarma yok.",
-  "archiviert": "arşivlendi"
+  "archiviert": "arşivlendi",
+  "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Çözüm, malzeme ve süre geçmişte ve arşivde yer alır.",
+  "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Çözüm, malzeme ve süre geçmişte yer alır. Otomatik arşivlenene kadar kayıt „Tamamlandı“ altında düzenlenebilir kalır.",
+  "Erledigte Aufgaben": "Tamamlanan görevler"
 }

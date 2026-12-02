@@ -29,7 +29,7 @@
 
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
-{{template "work-do" (dict "Kind" "fault" "ID" $f.ID "Open" $open "Title" "Störung beheben" "Label" "Beheben & abschließen" "Icon" "ti-tool" "Due" $f.DueDate "DoneTitle" $f.StatusLabel "ArchiveURL" "/faults?view=archive")}}
+{{template "work-do" (dict "Kind" "fault" "ID" $f.ID "Open" $open "Title" "Störung beheben" "Label" "Beheben & abschließen" "Icon" "ti-tool" "Due" $f.DueDate "DoneTitle" $f.StatusLabel "Base" "/faults" "Archived" .RecArchived)}}
 {{if $f.TicketPending}}<div class="w11-infobar warning">Ticket wird angelegt, sobald die Störung einer Person oder Gruppe zugewiesen ist (Reiter „Bearbeiten“).</div>{{end}}
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
   <div>

@@ -504,9 +504,13 @@ func workClosedStatuses(k workKind) []string {
 }
 
 // workClosedWhere: Bedingung (Alias r) für „Archiv“ (archived = true: archiviert) bzw.
-// „Erledigt“ (erledigt, noch nicht archiviert).
+// „Erledigt“ (erledigt, noch nicht archiviert). Wartung im Archiv nur erledigte und
+// übersprungene – wie ihre Archivliste (maintenance.ArchiveTasks), damit Zahl und Liste passen.
 func workClosedWhere(k workKind, archived bool) string {
 	if archived {
+		if k.Key == "maintenance" {
+			return `r.archived_at IS NOT NULL AND r.status::text IN (` + quotedList(workClosedStatuses(k)) + `)`
+		}
 		return `r.archived_at IS NOT NULL`
 	}
 	return `r.archived_at IS NULL AND r.status::text IN (` + quotedList(workClosedStatuses(k)) + `)`

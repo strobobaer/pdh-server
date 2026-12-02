@@ -291,10 +291,16 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 	if d, err := time.ParseInLocation("2006-01-02", a.To, time.Local); err == nil {
 		f.To = &d
 	}
-	if scope != nil {
+	// Abteilung und Kategorie (?tag=) wie die Zahlen der Chips (workVisibleCond)
+	tags := h.categoryFilterIDs(r, "maintenance_task")
+	if scope != nil || tags != nil {
 		f.OnlyIDs = []string{}
-		for id, ok := range scope {
-			if ok {
+		src := scope
+		if src == nil {
+			src = tags
+		}
+		for id, ok := range src {
+			if ok && (tags == nil || tags[id]) && (scope == nil || scope[id]) {
 				f.OnlyIDs = append(f.OnlyIDs, id)
 			}
 		}

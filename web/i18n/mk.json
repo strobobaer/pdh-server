@@ -1908,5 +1908,8 @@
   "Nichts erledigt, das noch nicht archiviert ist.": "Нема завршено што сè уште не е архивирано.",
   "Noch nichts archiviert.": "Сè уште ништо не е архивирано.",
   "Für erledigte Vorgänge gibt es noch keinen Export.": "За завршените ставки сè уште нема извоз.",
-  "archiviert": "архивирано"
+  "archiviert": "архивирано",
+  "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Решението, материјалот и времето се во историјата и во архивата.",
+  "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Решението, материјалот и времето се во историјата. До автоматското архивирање ставката останува уредлива под „Завршено“.",
+  "Erledigte Aufgaben": "Завршени задачи"
 }

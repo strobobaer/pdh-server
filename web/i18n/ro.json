@@ -1908,5 +1908,8 @@
   "Nichts erledigt, das noch nicht archiviert ist.": "Nimic finalizat care să nu fie încă arhivat.",
   "Noch nichts archiviert.": "Nimic arhivat încă.",
   "Für erledigte Vorgänge gibt es noch keinen Export.": "Pentru înregistrările finalizate nu există încă export.",
-  "archiviert": "arhivat"
+  "archiviert": "arhivat",
+  "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Soluția, materialul și timpul se găsesc în istoric și în arhivă.",
+  "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Soluția, materialul și timpul se găsesc în istoric. Până la arhivarea automată, înregistrarea rămâne editabilă la „Finalizat”.",
+  "Erledigte Aufgaben": "Sarcini finalizate"
 }
