@@ -392,20 +392,22 @@ func TestClosedAtStatusFirstEndLater(t *testing.T) {
 	}
 }
 
-// Wieder geöffnet über den Status, „Beendet am“ bleibt gesetzt, dann wieder
-// erledigt über den Status: die Lösungszeit ist das Datum aus dem Fremdsystem.
+// Schlusskorrektur A5: Der Status im Fremdsystem wird wieder offen, „Beendet
+// am“ bleibt gesetzt (unverändert, also nicht im Schreibsatz): „Beendet am“
+// gewinnt, der Vorgang bleibt erledigt mit dem Datum aus dem Fremdsystem. Wird
+// der Status danach wieder erledigt, ändert sich nichts.
 func TestClosedAtStatusReopenThenCloseAgain(t *testing.T) {
 	f := newClosedFix(t)
 	end := time.Date(2026, 11, 20, 14, 0, 0, 0, time.UTC)
 	f.endRow(1, "Hin", "erledigt", end)
 	f.mustRun()
 	id, _, _, _, _ := f.rec(k(1))
+	queued := f.outbox()
 	f.ff.set(1, "Zustand", "in Arbeit")
 	f.mustRun()
-	if c := f.ticketClose(id); c.status != "in_progress" {
-		t.Fatalf("über den Status nicht wieder geöffnet: %+v", c)
+	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || !c.archived {
+		t.Fatalf("offener Status trotz „Beendet am“ wieder geöffnet: %+v (resolved_at %v)", c, end)
 	}
-	queued := f.outbox()
 	f.ff.set(1, "Zustand", "erledigt")
 	f.mustRun()
 	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) {

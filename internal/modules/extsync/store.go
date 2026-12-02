@@ -65,7 +65,7 @@ const profileCols = `id::text, name, connection_id::text, department_id::text, t
 	source_schema, source_table, key_columns, COALESCE(change_column, ''), change_kind, created_column,
 	filter_sql, window_days, defaults, comment_table, interval_minutes, max_new,
 	state, state_note, test_dry_at, test_write_at, next_run_at, cursor, fail_count, notify_from, time_zone,
-	template, row_target_rules, row_target_default, comment_rules`
+	template, row_target_rules, row_target_default, comment_rules, comments_from`
 
 func scanProfile(row pgx.Row) (*Profile, error) {
 	var p Profile
@@ -75,7 +75,7 @@ func scanProfile(row pgx.Row) (*Profile, error) {
 		&p.SourceSchema, &p.SourceTable, &p.KeyColumns, &p.ChangeColumn, &p.ChangeKind, &p.CreatedColumn,
 		&p.FilterSQL, &p.WindowDays, &defaults, &comment, &p.IntervalMinutes, &p.MaxNew,
 		&p.State, &p.StateNote, &p.TestDryAt, &p.TestWriteAt, &p.NextRunAt, &p.Cursor, &p.FailCount, &p.NotifyFrom, &p.TimeZone,
-		&p.Template, &rules, &p.RowDefault, &crules); err != nil {
+		&p.Template, &rules, &p.RowDefault, &crules, &p.CommentsFrom); err != nil {
 		return nil, err
 	}
 	p.RowRule = parseRowRule(rule)

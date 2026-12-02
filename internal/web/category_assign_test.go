@@ -94,16 +94,37 @@ func TestCategoryFormOptionsByDept(t *testing.T) {
 		t.Errorf("Gruppen: A %v, B %v – erwartet nur A", gids[gA], gids[gB])
 	}
 
-	save := func(vals url.Values) *httptest.ResponseRecorder {
-		vals.Set("id", cat)
+	saveAs := func(catID string, hx bool, vals url.Values) *httptest.ResponseRecorder {
+		vals.Set("id", catID)
 		vals.Set("name", "Zust"+sfx)
 		vals.Set("color", "#6366f1")
 		vals.Set("icon", "ti-hash")
 		req := httptest.NewRequest(http.MethodPost, "/categories", strings.NewReader(vals.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if hx {
+			req.Header.Set("HX-Request", "true")
+		}
 		w := httptest.NewRecorder()
 		h.CategorySaveWeb(w, asActor(req))
 		return w
+	}
+	// Abgelehnt: als htmx-Anfrage 403, sonst Rücksprung mit Meldung (?err=).
+	save := func(vals url.Values) *httptest.ResponseRecorder {
+		w := saveAs(cat, false, vals)
+		if loc := w.Header().Get("Location"); w.Code == http.StatusSeeOther && strings.Contains(loc, "err=") {
+			if hw := saveAs(cat, true, vals); hw.Code != http.StatusForbidden {
+				t.Fatalf("abgelehnt mit Meldung %s, aber htmx-Anfrage: %d", loc, hw.Code)
+			}
+			w.Code = http.StatusForbidden
+		}
+		return w
+	}
+	// Schlusskorrektur A8: unbekannte oder ungültige Kennung speichert nichts.
+	for _, bad := range []string{"aaaaaaaa-1111-4111-8111-111111111111", "kaputt"} {
+		w := saveAs(bad, false, url.Values{})
+		if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.Contains(loc, "err=") || strings.Contains(loc, "msg=") {
+			t.Fatalf("Kennung %q: %d %s", bad, w.Code, loc)
+		}
 	}
 	stored := func() (g, u, r string) {
 		must(pool.QueryRow(ctx, `SELECT COALESCE(assign_group_id::text, ''), COALESCE(assign_user_id::text, ''),

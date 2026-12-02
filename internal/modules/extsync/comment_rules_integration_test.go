@@ -519,3 +519,64 @@ func TestCommentRulesLab(t *testing.T) {
 		_, _ = sf.pool.Exec(context.Background(), `DELETE FROM ticket_comments WHERE ticket_id IN (SELECT ref_id FROM sync_links WHERE profile_id = $1)`, p.ID)
 	})
 }
+
+// Schlusskorrektur A2 (Migration 247): ein schon lange scharfes Profil
+// (NotifyFrom vor Wochen) bekommt beim Update comments_from = jetzt – der erste
+// Lauf bringt die Geschichte still, auch Kommentare von gestern.
+func TestImportCommentSilentBeforeCommentsFrom(t *testing.T) {
+	f := newCommentFix(t, RefTicket, nil)
+	id := f.recID()
+	f.clearQueue([]string{id})
+	weeks := DayStart(time.Now(), time.UTC).Add(-21 * 24 * time.Hour)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	_, err := f.sf.pool.Exec(context.Background(), `UPDATE sync_profiles SET notify_from = $2, comments_from = $3 WHERE id = $1::uuid`, f.p.ID, weeks, now)
+	must(t, err)
+	cursor := f.p.Cursor
+	f.reload()
+	f.p.Cursor = cursor
+	if f.p.CommentsFrom == nil || !f.p.CommentsFrom.Equal(now) {
+		t.Fatalf("comments_from nicht gelesen: %v", f.p.CommentsFrom)
+	}
+	f.comment(1, 1, "Gestern", "Meier", "", now.Add(-24*time.Hour))
+	f.again()
+	if n := f.count(`SELECT count(*) FROM ticket_comments WHERE ticket_id = $1::uuid`, id); n != 1 {
+		t.Fatalf("%d Kommentare, erwartet 1", n)
+	}
+	if n := f.count(`SELECT count(*) FROM record_change_queue WHERE record_id = $1::uuid AND kind = 'comment'`, id); n != 0 {
+		t.Errorf("%d Hinweise für einen Kommentar vor comments_from", n)
+	}
+	f.comment(2, 1, "Neu", "Meier", "", time.Now().UTC().Add(time.Minute))
+	f.again()
+	if n := f.count(`SELECT count(*) FROM record_change_queue WHERE record_id = $1::uuid AND kind = 'comment'`, id); n != 1 {
+		t.Errorf("neuer Kommentar: %d Hinweise, erwartet 1", n)
+	}
+	f.clearQueue([]string{id})
+}
+
+// Schlusskorrektur A4: Vermerke von vor 0.82.101 (ohne Prüfwert) ändert eine
+// Vorschau nicht – erst ein echter Lauf trägt den Prüfwert nach.
+func TestCommentLegacyImportPreviewWritesNothing(t *testing.T) {
+	f := newCommentFix(t, RefTicket, stdCommentRules)
+	f.cleanupMoved()
+	f.comment(1, 1, "Alt übernommen", "Meier", "", time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC))
+	f.again()
+	lid := f.link(k(1)).ID
+	ctx := context.Background()
+	_, err := f.sf.pool.Exec(ctx, `UPDATE sync_comment_imports SET text_hash = '', body = '', author = '', commented_at = NULL WHERE link_id = $1::uuid`, lid)
+	must(t, err)
+	legacy := `SELECT count(*) FROM sync_comment_imports WHERE link_id = $1::uuid AND text_hash = '' AND body = ''`
+	if n := f.count(legacy, lid); n != 1 {
+		t.Fatalf("Ausgangslage: %d Altvermerke", n)
+	}
+	f.p.Cursor = ""
+	f.run(RunOptions{Dry: true})
+	f.p.Cursor = ""
+	f.retro(true)
+	if n := f.count(legacy, lid); n != 1 {
+		t.Fatalf("Trockenlauf/Vorschau hat den Altvermerk geändert (%d unverändert)", n)
+	}
+	f.again()
+	if n := f.count(legacy, lid); n != 0 {
+		t.Fatal("echter Lauf trägt den Prüfwert nicht nach")
+	}
+}

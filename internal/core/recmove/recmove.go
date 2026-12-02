@@ -414,7 +414,10 @@ func convertSetupKind(ctx context.Context, tx pgx.Tx, req Request) (Result, erro
 	if _, err := loadSource(ctx, tx, req.FromKind, req.FromID); err != nil {
 		return Result{}, err
 	}
-	if reason := strings.TrimSpace(req.Need[NeedSetupReason]); req.ToKind == KindSetup && reason != "" {
+	// Zurück zur Rüstzeit braucht einen Rüstgrund (Need); den bisherigen Grund
+	// der Ordnung & Sauberkeit gibt es dafür nicht.
+	reason := strings.TrimSpace(req.Need[NeedSetupReason])
+	if req.ToKind == KindSetup && reason != "" {
 		ok, err := setupReasonOK(ctx, tx, reason)
 		if err != nil {
 			return Result{}, err
@@ -422,16 +425,13 @@ func convertSetupKind(ctx context.Context, tx pgx.Tx, req Request) (Result, erro
 		if !ok {
 			return Result{Blocked: "Der Rüstgrund ist unbekannt – nicht in Rüstzeit umgestellt"}, nil
 		}
-		if _, err := tx.Exec(ctx, `UPDATE setup_times SET reason_id = $2::uuid WHERE id = $1::uuid`, req.FromID, reason); err != nil {
-			return Result{}, err
-		}
 	}
 	st := &ruesten.Store{}
-	if err := st.SetKindTx(ctx, tx, req.FromID, req.ToKind, req.ActorID); err != nil {
+	if err := st.SetKindTx(ctx, tx, req.FromID, req.ToKind, reason, req.ActorID); err != nil {
 		if errors.Is(err, ruesten.ErrAlreadyRunning) {
 			return Result{Blocked: "An der Anlage läuft schon eine " + Label(req.ToKind) + " – nicht umgestellt"}, nil
 		}
-		if strings.Contains(err.Error(), "fehlt ein Grund") {
+		if errors.Is(err, ruesten.ErrReasonMissing) || errors.Is(err, ruesten.ErrReasonKind) {
 			return Result{Blocked: "Rüstgrund fehlt – nicht in Rüstzeit umgestellt"}, nil
 		}
 		return Result{}, err

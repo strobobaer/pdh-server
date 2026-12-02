@@ -110,15 +110,15 @@ type Profile struct {
 	// CreatedColumn: Anlagedatum-Spalte der Fremdtabelle (Datum oder Zeit, leer =
 	// keine). Neue Zeilen mit Anlagedatum vor NotifyFrom sind rückwirkend (Spec
 	// 4.10, R24). Kein zugeordnetes Feld, nie Teil von seen_values.
-	CreatedColumn          string
-	FilterSQL              string
-	WindowDays             int
-	Defaults               map[string]string
-	CommentTable           *CommentTable
+	CreatedColumn string
+	FilterSQL     string
+	WindowDays    int
+	Defaults      map[string]string
+	CommentTable  *CommentTable
 	// CommentRules: Regel-Liste auf Spalten der Kommentartabelle (0.82.101) –
 	// je Kommentarzeile Kommentar, Maßnahme oder Ursache (MatchComment).
-	CommentRules    []CommentRule
-	IntervalMinutes int
+	CommentRules           []CommentRule
+	IntervalMinutes        int
 	MaxNew                 int
 	State, StateNote       string
 	TestDryAt, TestWriteAt *time.Time
@@ -129,6 +129,11 @@ type Profile struct {
 	// eine andere Anlagedatum-Spalte verschiebt ihn: alles seit dem ersten
 	// Scharfschalten bleibt "neu" und benachrichtigt. nil = nie scharf gewesen.
 	NotifyFrom *time.Time
+	// CommentsFrom (Migration 247): Kommentare vor diesem Zeitpunkt kommen still
+	// herein (der spätere von NotifyFrom und CommentsFrom gilt). Gesetzt beim
+	// Update auf 0.82.101 für schon scharfe Profile – vorher kam kein Kommentar
+	// herein, der erste Lauf bringt die ganze Geschichte. nil = nur NotifyFrom.
+	CommentsFrom *time.Time
 	// TimeZone: Zeitzone der Datums-/Zeitwerte im Fremdsystem (Spec 4.11): '' =
 	// Ortszeit des PDH-Servers, 'UTC' oder ein IANA-Name. Gilt für das
 	// Anlagedatum und zugeordnete Zeitfelder, nicht für reine Datumsspalten und

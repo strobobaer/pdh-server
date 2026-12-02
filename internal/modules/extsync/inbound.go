@@ -1559,6 +1559,15 @@ func (r *inboundRun) planApply(apply, current, foreign map[string]string) (vals,
 			vals["status"] = fs
 		}
 	}
+	// Ein offener Fremdstatus öffnet einen erledigten Vorgang nicht wieder,
+	// solange „Beendet am“ im Fremdsystem gesetzt ist – auch unverändert und
+	// deshalb nicht im Schreibsatz: „Beendet am“ gewinnt (Schlusskorrektur A5).
+	if v := normalizeStatus(strings.TrimSpace(vals["status"])); v != "" && !isFinalStatus(v) && isFinalStatus(current["status"]) &&
+		!isTimeKind(r.curTarget) && containsStr(r.inboundFields(), "closed_at") {
+		if _, has := vals["closed_at"]; !has && strings.TrimSpace(foreign["closed_at"]) != "" {
+			delete(vals, "status")
+		}
+	}
 	newStatus := current["status"]
 	if v := strings.TrimSpace(vals["status"]); v != "" {
 		newStatus = v

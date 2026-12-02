@@ -3,6 +3,7 @@ package extsync
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 // Kommentare einer Seite einlesen (Entwurf 3.7). Läuft nach der Zeilenschleife
@@ -119,6 +120,10 @@ func (r *inboundRun) readPageComments(ctx context.Context, f Foreign, rows []map
 		r.hint("comment", "Kommentare nicht lesbar: "+err.Error())
 		return pc, false
 	}
+	if len(comments) == 0 {
+		// Seite ohne Kommentare: weder Vermerke noch Warteliste abfragen.
+		return pageComments{links: links}, true
+	}
 	linkIDs := make([]string, 0, len(links))
 	for _, l := range links {
 		if l.RefID != nil {
@@ -171,16 +176,26 @@ func sentByPDH(d Dialect, textCol *Column, text string, sent []string) bool {
 	return false
 }
 
-// commentSilent: Kommentare mit einer Zeit vor dem Stichtag des Profils
-// (NotifyFrom bzw. Tagesbeginn, wie bei rückwirkenden Meldungen) und Kommentare
-// ohne Zeit kommen still herein – ohne Benachrichtigung. Sonst brächte der erste
-// Lauf nach dem Update (vorher kam kein Kommentar herein) die ganze Geschichte als
-// Hinweise. Kommentare ohne Zeitspalte melden sich deshalb nie.
+// commentSilent: Kommentare mit einer Zeit vor dem Stichtag (commentCutoff) und
+// Kommentare ohne Zeit kommen still herein – ohne Benachrichtigung. Sonst brächte
+// der erste Lauf nach dem Update (vorher kam kein Kommentar herein) die ganze
+// Geschichte als Hinweise. Kommentare ohne Zeitspalte melden sich deshalb nie.
 func (r *inboundRun) commentSilent(ctx context.Context, c ImportedComment) context.Context {
-	if IsSilent(ctx) || !c.AtOK || c.At.Before(r.cutoff) {
+	if IsSilent(ctx) || !c.AtOK || c.At.Before(commentCutoff(r.cutoff, r.p)) {
 		return WithSilent(ctx)
 	}
 	return ctx
+}
+
+// commentCutoff: Stichtag stiller Kommentare – der Stichtag des Profils
+// (NotifyFrom bzw. Tagesbeginn, wie bei rückwirkenden Meldungen) oder, wenn
+// später, CommentsFrom (Migration 247: Zeitpunkt des Updates bei schon scharfen
+// Profilen – ihr NotifyFrom kann Wochen zurückliegen).
+func commentCutoff(cutoff time.Time, p *Profile) time.Time {
+	if p != nil && p.CommentsFrom != nil && p.CommentsFrom.After(cutoff) {
+		return *p.CommentsFrom
+	}
+	return cutoff
 }
 
 // commentChanged zieht geänderten Text eines schon übernommenen Kommentars nach
@@ -190,8 +205,8 @@ func (r *inboundRun) commentSilent(ctx context.Context, c ImportedComment) conte
 // bleibt). Zeilen von vor 0.82.101 haben keinen Prüfwert: er wird ohne Änderung
 // nachgetragen (was damals übernommen wurde, ist nicht bekannt).
 func (r *inboundRun) commentChanged(ctx context.Context, target Target, link *Link, ci *CommentImport, c ImportedComment) {
-	if ci.TextHash == commentTextHash(c) {
-		return
+	if ci.TextHash == commentTextHash(c) || r.opt.Dry {
+		return // unverändert; im Trockenlauf wird nichts geschrieben
 	}
 	if ci.TextHash == "" {
 		if err := r.in.Store.SetCommentImport(ctx, link.ID, c, ci.Target); err != nil {
@@ -199,7 +214,7 @@ func (r *inboundRun) commentChanged(ctx context.Context, target Target, link *Li
 		}
 		return
 	}
-	if target == nil || !commentHasRealKey(c) || r.opt.Dry {
+	if target == nil || !commentHasRealKey(c) {
 		return
 	}
 	if err := r.in.Store.SetCommentImport(ctx, link.ID, c, ci.Target); err != nil {

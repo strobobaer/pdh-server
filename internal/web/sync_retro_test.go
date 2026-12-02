@@ -188,3 +188,51 @@ func TestSyncRetroRunProtocolRow(t *testing.T) {
 		t.Fatalf("Zeile im Protokoll: %+v", rows)
 	}
 }
+
+// Schlusskorrektur A6/A7: der Auftrag lädt die Einrichtung erst, wenn die
+// Verbindung belegt ist (Runner.Exclusive, auch für die Vorschau), merkt sich
+// bei der Vorschau genau diesen Stand und führt nur aus, wenn er noch der
+// Vorschau entspricht; die Wartungssperre gilt beim tatsächlichen Start.
+func TestSyncRetroRunUsesLoadedSetup(t *testing.T) {
+	h, connID := syncTestHandler(t, true)
+	id := syncNewProfile(t, h, connID)
+	ctx := context.Background()
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(h.syncStore().SetState(ctx, id, extsync.StateTested, ""))
+	h.syncRunner = extsync.NewRunner(extsync.RunnerConfig{Store: h.syncStore()}) // nicht gestartet
+	h.syncForeignHook = func(context.Context, string) (extsync.Foreign, extsync.Dialect, map[string]string, error) {
+		return nil, nil, nil, errors.New("Fremddatenbank im Test nicht erreichbar")
+	}
+	fp, err := h.syncRetroFingerprint(ctx, syncGet(t, h, id))
+	must(err)
+	// Vorschau: der Fingerabdruck ist der der geladenen Einrichtung.
+	h.syncRetro.start(id, &syncRetroJob{Dry: true, Started: time.Now(), Fingerprint: "alt"})
+	h.syncRetroRun(id, true, "u")
+	if job, _ := h.syncRetro.get(id); !job.Finished || job.Fingerprint != fp {
+		t.Fatalf("Vorschau: Fingerabdruck %q, erwartet %q (%+v)", job.Fingerprint, fp, job)
+	}
+	// Ausführen mit inzwischen geänderter Einrichtung: Abbruch vor dem Schreiben.
+	h.syncRetro.start(id, &syncRetroJob{Dry: false, Started: time.Now(), Fingerprint: "alt"})
+	h.syncRetroRun(id, false, "u")
+	if job, _ := h.syncRetro.get(id); !strings.Contains(job.Err, "Einrichtung geändert – bitte Vorschau neu starten") {
+		t.Fatalf("geänderte Einrichtung: %+v", job)
+	}
+	// Mit passendem Stand läuft er (und scheitert hier an der Fremddatenbank).
+	h.syncRetro.start(id, &syncRetroJob{Dry: false, Started: time.Now(), Fingerprint: fp})
+	h.syncRetroRun(id, false, "u")
+	if job, _ := h.syncRetro.get(id); !strings.Contains(job.Err, "nicht erreichbar") {
+		t.Fatalf("passende Einrichtung: %+v", job)
+	}
+	// Wartungssperre beim Start: auch die Vorschau läuft nicht.
+	h.syncRunner = extsync.NewRunner(extsync.RunnerConfig{Store: h.syncStore(), Skip: func() bool { return true }})
+	h.syncRetro.start(id, &syncRetroJob{Dry: true, Started: time.Now()})
+	h.syncRetroRun(id, true, "u")
+	if job, _ := h.syncRetro.get(id); job.Err != extsync.ErrMaintenance.Error() {
+		t.Fatalf("Vorschau in der Wartung: %+v", job)
+	}
+}

@@ -81,6 +81,8 @@ func setupStoreError(r *http.Request, what string, err error) error {
 		return errSetupNotRunning
 	case errors.Is(err, ruesten.ErrNotFound):
 		return errSetupNotFound
+	case errors.Is(err, ruesten.ErrReasonKind), errors.Is(err, ruesten.ErrReasonMissing):
+		return errSetupInfraReason
 	}
 	componentLog("rüstzeiten").Error().Err(err).Str("aktion", what).Str("benutzer", getUser(r).ID).Msg("rüstzeit nicht gespeichert")
 	return errSetupSave

@@ -115,9 +115,13 @@ type RunnerConfig struct {
 
 // Runner fährt den Abgleich im Takt.
 type Runner struct {
-	c    RunnerConfig
-	sem  chan struct{} // höchstens zwei Verbindungen gleichzeitig
-	kick chan struct{}
+	c   RunnerConfig
+	sem chan struct{} // höchstens zwei Verbindungen gleichzeitig
+	// retroSem: höchstens ein Auftrag „Auf alle bisherigen Importe anwenden“
+	// (Exclusive, auch seine Vorschau) gleichzeitig – er nimmt keinen Platz von
+	// sem, damit der normale Abgleich und die Warteliste weiterlaufen.
+	retroSem chan struct{}
+	kick     chan struct{}
 
 	mu         sync.Mutex
 	connLocks  map[string]*sync.Mutex
@@ -141,7 +145,7 @@ type connPause struct {
 
 // NewRunner baut den Taktgeber; Start setzt ihn in Gang.
 func NewRunner(c RunnerConfig) *Runner {
-	return &Runner{c: c, sem: make(chan struct{}, maxParallelConnections), kick: make(chan struct{}, 1),
+	return &Runner{c: c, sem: make(chan struct{}, maxParallelConnections), retroSem: make(chan struct{}, 1), kick: make(chan struct{}, 1),
 		connLocks: map[string]*sync.Mutex{}, inFlight: map[string]bool{}, retro: map[string]bool{}, deferSince: map[string]time.Time{},
 		outPause: map[string]connPause{}, now: time.Now}
 }
@@ -526,18 +530,25 @@ func (r *Runner) RunNow(ctx context.Context, profileID string) (*Run, error) {
 	return r.runProfile(ctx, p, 0)
 }
 
-// Exclusive fährt fn unter den Schlössern des Taktgebers – höchstens zwei
-// Verbindungen gleichzeitig, je Verbindung ein Lauf – für das rückwirkende
-// Anwenden (Retro). Die Verbindung ist dabei belegt (claimRetro): der Takt
-// überspringt sie, statt mit einem Platz von sem auf ihr Schloss zu warten,
-// die Warteliste nimmt sie nicht (TryLock), RunNow meldet ErrRetroBusy – die
-// übrigen Verbindungen laufen weiter. Läuft gerade ein Takt dieser
+// Exclusive fährt fn unter dem Schloss der Verbindung für das rückwirkende
+// Anwenden (Retro) und dessen Vorschau – höchstens ein Auftrag gleichzeitig
+// über alle Verbindungen (retroSem, eigener Platz: die zwei Plätze von sem
+// bleiben dem normalen Abgleich und der Warteliste). Erst wenn der Auftrag an
+// der Reihe ist, wird die Verbindung belegt (claimRetro): der Takt überspringt
+// sie, die Warteliste nimmt sie nicht (TryLock), RunNow meldet ErrRetroBusy –
+// die übrigen Verbindungen laufen weiter. Läuft gerade ein Takt dieser
 // Verbindung, wartet Exclusive auf sein Ende. In der Wartungssperre geschieht
-// nichts: ErrMaintenance.
+// nichts: ErrMaintenance (auch, wenn sie beim Warten beginnt).
 func (r *Runner) Exclusive(ctx context.Context, connectionID string, fn func(ctx context.Context) error) error {
 	if r.skip() {
 		return ErrMaintenance
 	}
+	select {
+	case r.retroSem <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-r.retroSem }()
 	for !r.claimRetro(connectionID) {
 		select {
 		case <-ctx.Done():
@@ -546,12 +557,6 @@ func (r *Runner) Exclusive(ctx context.Context, connectionID string, fn func(ctx
 		}
 	}
 	defer r.unclaimRetro(connectionID)
-	select {
-	case r.sem <- struct{}{}:
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	defer func() { <-r.sem }()
 	lock := r.connLock(connectionID)
 	lock.Lock()
 	defer lock.Unlock()

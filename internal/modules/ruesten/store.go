@@ -308,34 +308,54 @@ func (s *Store) SetInfraButtons(ctx context.Context, infraID string, buttonIDs [
 func (s *Store) GlobalMax(ctx context.Context) int { return globalMax(ctx, s.DB) }
 
 func globalMax(ctx context.Context, q dbq) int {
-	if n := settingInt(ctx, q, KeyMaxMinutes, DefaultMaxMinutes); n > 0 {
-		return n
+	n, _ := globalMaxQ(ctx, q)
+	return n
+}
+
+// globalMaxQ wie globalMax, meldet aber einen Lesefehler (in einer
+// Transaktion ist sie danach unbrauchbar).
+func globalMaxQ(ctx context.Context, q dbq) (int, error) {
+	n, err := settingInt(ctx, q, KeyMaxMinutes, DefaultMaxMinutes)
+	if err != nil || n <= 0 {
+		return DefaultMaxMinutes, err
 	}
-	return DefaultMaxMinutes
+	return n, nil
 }
 
 // Grace ist die Karenzzeit in Minuten (Aufschub nach Ablauf der Höchstdauer).
 func (s *Store) Grace(ctx context.Context) int { return grace(ctx, s.DB) }
 
 func grace(ctx context.Context, q dbq) int {
-	if n := settingInt(ctx, q, KeyGraceMinutes, DefaultGraceMinutes); n >= 0 {
-		return n
+	n, _ := graceQ(ctx, q)
+	return n
+}
+
+// graceQ wie grace, meldet aber einen Lesefehler.
+func graceQ(ctx context.Context, q dbq) (int, error) {
+	n, err := settingInt(ctx, q, KeyGraceMinutes, DefaultGraceMinutes)
+	if err != nil || n < 0 {
+		return DefaultGraceMinutes, err
 	}
-	return DefaultGraceMinutes
+	return n, nil
 }
 
 // settingInt liest eine Zahl aus app_settings über q (Pool oder Transaktion) –
-// wie appsettings.GetInt, nur auch in einer offenen Transaktion.
-func settingInt(ctx context.Context, q dbq, key string, fallback int) int {
+// wie appsettings.GetInt, nur auch in einer offenen Transaktion. Nur ein
+// fehlender Schlüssel oder ein Wert, der keine Zahl ist, ergibt fallback; jeder
+// andere Fehler wird zurückgegeben (die Transaktion ist dann unbrauchbar).
+func settingInt(ctx context.Context, q dbq, key string, fallback int) (int, error) {
 	var v string
 	if err := q.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, key).Scan(&v); err != nil {
-		return fallback
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fallback, nil
+		}
+		return fallback, err
 	}
 	n, err := strconv.Atoi(strings.TrimSpace(v))
 	if err != nil {
-		return fallback
+		return fallback, nil
 	}
-	return n
+	return n, nil
 }
 
 // SetGlobal speichert die globale Höchstdauer (mindestens 1) und die Karenzzeit (mindestens 0).
@@ -360,7 +380,10 @@ func (s *Store) EffectiveMax(ctx context.Context, infraID string) (minutes int, 
 }
 
 func effectiveMax(ctx context.Context, q dbq, infraID string) (minutes int, source string, err error) {
-	global := globalMax(ctx, q)
+	global, err := globalMaxQ(ctx, q)
+	if err != nil {
+		return 0, "", err
+	}
 	var name string
 	var own int
 	err = q.QueryRow(ctx, `WITH RECURSIVE up AS (
@@ -613,7 +636,7 @@ func fmtTime(t *time.Time) string {
 
 func (in ManualInput) validate() error {
 	if in.InfraID == "" || (in.ReasonID == "" && in.Kind != KindClean) {
-		return errors.New("Anlage und Grund sind nötig")
+		return errInfraReason
 	}
 	if in.StartedAt.IsZero() {
 		return errors.New("der Beginn fehlt")
@@ -656,18 +679,31 @@ func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in ManualInput, userID 
 	if err := in.validate(); err != nil {
 		return nil, err
 	}
-	if in.Kind == KindClean && in.ReasonID == "" {
-		if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_reasons WHERE key = $1`, ReasonCleanDefault).Scan(&in.ReasonID); err != nil {
-			return nil, err
-		}
-	}
-	// Alles über die Transaktion lesen: keine zweite Verbindung des Pools, und
-	// in derselben Transaktion Angelegtes (z. B. eine Anlage) ist sichtbar.
-	maxMin, _, err := effectiveMax(ctx, tx, in.InfraID)
+	// Teil-Transaktion vor der ersten Anweisung: ein Fehler (Konflikt, ungültige
+	// Kennung, Lesefehler) macht die äußere Transaktion nicht unbrauchbar.
+	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	resp, leader, err := responsibles(ctx, tx, in.InfraID, in.StartedAt)
+	defer sp.Rollback(ctx)
+	if in.Kind == KindClean && in.ReasonID == "" {
+		if err := sp.QueryRow(ctx, `SELECT id::text FROM setup_reasons WHERE key = $1`, ReasonCleanDefault).Scan(&in.ReasonID); err != nil {
+			return nil, err
+		}
+	} else if err := reasonFits(ctx, sp, in.ReasonID, in.Kind); err != nil {
+		return nil, err
+	}
+	// Alles über die Transaktion lesen: keine zweite Verbindung des Pools, und
+	// in derselben Transaktion Angelegtes (z. B. eine Anlage) ist sichtbar.
+	maxMin, _, err := effectiveMax(ctx, sp, in.InfraID)
+	if err != nil {
+		return nil, err
+	}
+	resp, leader, err := responsibles(ctx, sp, in.InfraID, in.StartedAt)
+	if err != nil {
+		return nil, err
+	}
+	graceMin, err := graceQ(ctx, sp)
 	if err != nil {
 		return nil, err
 	}
@@ -680,17 +716,11 @@ func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in ManualInput, userID 
 	case OriginEasy, OriginSync:
 		origin = in.Origin
 	}
-	// Teil-Transaktion: ein Konflikt macht die äußere Transaktion nicht unbrauchbar.
-	sp, err := tx.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer sp.Rollback(ctx)
 	var id string
 	if err := sp.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, button_id, button_name, origin, status,
 			max_minutes, grace_minutes, note, responsible_to, assigned_to, created_by, updated_by, operator_name, kind)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16) RETURNING id::text`,
-		in.InfraID, in.StartedAt, in.EndedAt, in.ReasonID, nilIfEmpty(in.ButtonID), in.ButtonName, origin, status, maxMin, grace(ctx, tx), trimNote(in.Note), resp, leader, nilIfEmpty(userID), TrimOperator(in.Operator), in.Kind).Scan(&id); err != nil {
+		in.InfraID, in.StartedAt, in.EndedAt, in.ReasonID, nilIfEmpty(in.ButtonID), in.ButtonName, origin, status, maxMin, graceMin, trimNote(in.Note), resp, leader, nilIfEmpty(userID), TrimOperator(in.Operator), in.Kind).Scan(&id); err != nil {
 		if isUnique(err) {
 			return nil, ErrAlreadyRunning
 		}
@@ -718,14 +748,20 @@ func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in ManualInput, userID 
 // wieder laufend, bei laufender Zeit gleicher Art an der Anlage
 // ErrAlreadyRunning. Jede Änderung steht im Verlauf.
 func (s *Store) SetEndTx(ctx context.Context, tx pgx.Tx, id string, end *time.Time, userID, note string) error {
+	// Teil-Transaktion vor der ersten Anweisung (wie CreateTx).
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer sp.Rollback(ctx)
 	var lock string
-	if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&lock); err != nil {
+	if err := sp.QueryRow(ctx, `SELECT id::text FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&lock); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		return err
 	}
-	old, err := getEntry(ctx, tx, id)
+	old, err := getEntry(ctx, sp, id)
 	if err != nil {
 		return err
 	}
@@ -742,11 +778,6 @@ func (s *Store) SetEndTx(ctx context.Context, tx pgx.Tx, id string, end *time.Ti
 	if end != nil {
 		status = StatusDone
 	}
-	sp, err := tx.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer sp.Rollback(ctx)
 	if _, err := sp.Exec(ctx, `UPDATE setup_times SET ended_at = $2, status = $3, updated_by = $4, updated_at = now() WHERE id = $1::uuid`,
 		id, end, status, nilIfEmpty(userID)); err != nil {
 		if isUnique(err) {
@@ -776,47 +807,52 @@ func (s *Store) SetEndTx(ctx context.Context, tx pgx.Tx, id string, end *time.Ti
 }
 
 // SetKindTx stellt eine Zeit zwischen Rüstzeit und Ordnung & Sauberkeit um.
-// Bei Ordnung & Sauberkeit gilt der Grund „clean_default“; zurück zur
-// Rüstzeit muss die Zeit schon einen Grund der Rüstzeit-Gruppe haben, sonst
-// kommt ein Fehler. Läuft an der Anlage schon eine Zeit der Zielart,
-// kommt ErrAlreadyRunning.
-func (s *Store) SetKindTx(ctx context.Context, tx pgx.Tx, id, kind, userID string) error {
+// Bei Ordnung & Sauberkeit gilt der Grund „clean_default“, der bisherige
+// Rüstgrund steht im Verlauf; zurück zur Rüstzeit braucht es reasonID, einen
+// Grund der Rüstzeit-Gruppe (fehlt er: ErrReasonMissing, passt er nicht:
+// ErrReasonKind). Läuft an der Anlage schon eine Zeit der Zielart, kommt
+// ErrAlreadyRunning. Die Transaktion des Aufrufers bleibt bei jedem Fehler
+// benutzbar.
+func (s *Store) SetKindTx(ctx context.Context, tx pgx.Tx, id, kind, reasonID, userID string) error {
 	if kind != KindSetup && kind != KindClean {
 		return errors.New("unbekannte Art der Rüstzeit")
-	}
-	var lock string
-	if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&lock); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
-	old, err := getEntry(ctx, tx, id)
-	if err != nil {
-		return err
-	}
-	if old.Kind == kind {
-		return nil
-	}
-	reasonID := old.ReasonID
-	if kind == KindClean {
-		if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_reasons WHERE key = $1`, ReasonCleanDefault).Scan(&reasonID); err != nil {
-			return err
-		}
-	} else {
-		var grp string
-		if err := tx.QueryRow(ctx, `SELECT grp FROM setup_reasons WHERE id = $1::uuid`, old.ReasonID).Scan(&grp); err != nil {
-			return err
-		}
-		if grp != KindSetup {
-			return errors.New("für eine Rüstzeit fehlt ein Grund")
-		}
 	}
 	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer sp.Rollback(ctx)
+	var lock string
+	if err := sp.QueryRow(ctx, `SELECT id::text FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&lock); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	old, err := getEntry(ctx, sp, id)
+	if err != nil {
+		return err
+	}
+	if old.Kind == kind {
+		return nil
+	}
+	reasonID = strings.TrimSpace(reasonID)
+	newReason := ""
+	if kind == KindClean {
+		if err := sp.QueryRow(ctx, `SELECT id::text, name FROM setup_reasons WHERE key = $1`, ReasonCleanDefault).Scan(&reasonID, &newReason); err != nil {
+			return err
+		}
+	} else {
+		if reasonID == "" {
+			return ErrReasonMissing
+		}
+		if err := reasonFits(ctx, sp, reasonID, KindSetup); err != nil {
+			return err
+		}
+		if err := sp.QueryRow(ctx, `SELECT name FROM setup_reasons WHERE id = $1::uuid`, reasonID).Scan(&newReason); err != nil {
+			return err
+		}
+	}
 	if _, err := sp.Exec(ctx, `UPDATE setup_times SET kind = $2, reason_id = $3::uuid, updated_by = $4, updated_at = now() WHERE id = $1::uuid`,
 		id, kind, reasonID, nilIfEmpty(userID)); err != nil {
 		if isUnique(err) {
@@ -827,7 +863,31 @@ func (s *Store) SetKindTx(ctx context.Context, tx pgx.Tx, id, kind, userID strin
 	if err := history(ctx, sp, id, "updated", "kind", old.Kind, kind, "Art umgestellt", userID); err != nil {
 		return err
 	}
+	if old.ReasonID != reasonID {
+		if err := history(ctx, sp, id, "updated", "reason_id", old.ReasonName, newReason, "Art umgestellt", userID); err != nil {
+			return err
+		}
+	}
 	return sp.Commit(ctx)
+}
+
+// reasonFits prüft, ob der Grund zur Art gehört (Rüstzeit: Gruppe setup,
+// Ordnung & Sauberkeit: Gruppe clean). Unbekannt: ErrNotFound.
+func reasonFits(ctx context.Context, q dbq, reasonID, kind string) error {
+	if kind == "" {
+		kind = KindSetup
+	}
+	var grp string
+	if err := q.QueryRow(ctx, `SELECT grp FROM setup_reasons WHERE id = $1::uuid`, reasonID).Scan(&grp); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if grp != kind {
+		return ErrReasonKind
+	}
+	return nil
 }
 
 // Update korrigiert Anlage, Grund, Beginn, Ende und Vermerk. Jedes geänderte
@@ -835,6 +895,9 @@ func (s *Store) SetKindTx(ctx context.Context, tx pgx.Tx, id, kind, userID strin
 // bleiben gesperrt (ErrReadOnly). Bei einer beendeten Rüstzeit ist das Ende
 // Pflicht (ErrEndRequired); sie wird nie wieder geöffnet.
 func (s *Store) Update(ctx context.Context, id string, in ManualInput, userID string) error {
+	// Maßstab ist die gespeicherte Art (unten), nicht in.Kind: hier nur, was
+	// für beide Arten gilt.
+	in.Kind = KindClean
 	if err := in.validate(); err != nil {
 		return err
 	}
@@ -854,8 +917,17 @@ func (s *Store) Update(ctx context.Context, id string, in ManualInput, userID st
 	if err != nil {
 		return err
 	}
+	in.Kind = old.Kind
 	if in.ReasonID == "" {
+		if old.Kind != KindClean {
+			return errInfraReason // eine Rüstzeit braucht einen Grund
+		}
 		in.ReasonID = old.ReasonID // Ordnung & Sauberkeit braucht keine Auswahl
+	}
+	if in.ReasonID != old.ReasonID {
+		if err := reasonFits(ctx, tx, in.ReasonID, old.Kind); err != nil {
+			return err
+		}
 	}
 	if old.Status == StatusDone && in.EndedAt == nil {
 		return ErrEndRequired // eine beendete Rüstzeit wird nie wieder geöffnet

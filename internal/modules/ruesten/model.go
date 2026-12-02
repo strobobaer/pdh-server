@@ -49,6 +49,12 @@ var (
 	ErrAlreadyRunning = errors.New("an dieser Anlage läuft bereits eine Rüstzeit")
 	ErrReadOnly       = errors.New("Beginn und Ende einer Rüstzeit mit Störmeldung sind nicht änderbar")
 	ErrReasonInUse    = errors.New("der Grund wird noch verwendet")
+	// ErrReasonMissing: eine Rüstzeit braucht einen Rüstgrund (z. B. beim
+	// Umstellen von Ordnung & Sauberkeit zurück zur Rüstzeit).
+	ErrReasonMissing = errors.New("für eine Rüstzeit fehlt ein Grund")
+	// ErrReasonKind: der Grund gehört nicht zur Art (Rüstgrund ↔ Ordnung & Sauberkeit).
+	ErrReasonKind  = errors.New("der Grund passt nicht zur Art (Rüstzeit bzw. Ordnung & Sauberkeit)")
+	errInfraReason = errors.New("Anlage und Grund sind nötig")
 
 	// ErrNoFaultCreator: der Überwachung fehlt der Dienst, der Störmeldungen anlegt.
 	ErrNoFaultCreator = errors.New("kein Dienst für Störmeldungen angeschlossen")

@@ -229,12 +229,25 @@ func (h *Handler) syncRetroStartWeb(w http.ResponseWriter, r *http.Request, dry 
 	http.Redirect(w, r, syncBack(p.ID, tab, notice, ""), http.StatusSeeOther)
 }
 
-// syncRetroRun fährt den Auftrag (Goroutine) und hält Fortschritt und Ergebnis fest.
+// errSyncRetroChanged: die Einrichtung beim tatsächlichen Start passt nicht
+// mehr zur Vorschau.
+var errSyncRetroChanged = errors.New("Einrichtung geändert – bitte Vorschau neu starten")
+
+// syncRetroRun fährt den Auftrag (Goroutine) und hält Fortschritt und Ergebnis
+// fest. Vorschau und Ausführung laufen über Runner.Exclusive (Verbindung
+// belegt, Wartungssperre beim tatsächlichen Start). Profil und Zuordnungen
+// werden erst dann geladen und genau so verwendet; die Vorschau merkt sich
+// deren Fingerabdruck, die Ausführung bricht ab, wenn er nicht mehr dem der
+// Vorschau entspricht (Fingerprint des Auftrags, beim Start gesetzt).
 func (h *Handler) syncRetroRun(profileID string, dry bool, userID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), syncRetroTimeout)
 	defer cancel()
 	progress := func(done, total int) {
 		h.syncRetro.update(profileID, func(j *syncRetroJob) { j.Done, j.Total = done, total })
+	}
+	var want string
+	if job, ok := h.syncRetro.get(profileID); ok {
+		want = job.Fingerprint
 	}
 	var res *extsync.Run
 	err := func() (err error) {
@@ -243,15 +256,40 @@ func (h *Handler) syncRetroRun(profileID string, dry bool, userID string) {
 				err = fmt.Errorf("interner Fehler: %v", rec)
 			}
 		}()
+		if h.syncRunner == nil {
+			return errors.New("Auf diesem Server läuft der Abgleich nicht (Spiegel)")
+		}
 		store := h.syncStore()
-		p, err := store.GetProfile(ctx, profileID)
+		first, err := store.GetProfile(ctx, profileID)
 		if err != nil {
 			return err
 		}
-		do := func(ctx context.Context) error {
+		return h.syncRunner.Exclusive(ctx, first.ConnectionID, func(ctx context.Context) error {
+			p, err := store.GetProfile(ctx, profileID)
+			if err != nil {
+				return err
+			}
+			if p.ConnectionID != first.ConnectionID {
+				return errSyncRetroChanged // inzwischen eine andere Verbindung
+			}
 			maps, err := store.ListMaps(ctx, p.ID)
 			if err != nil {
 				return errors.New("Zuordnungen konnten nicht geladen werden")
+			}
+			lookups, err := store.Lookups(ctx, p.ID)
+			if err != nil {
+				return errors.New("Einrichtung des Profils konnte nicht gelesen werden")
+			}
+			fp := extsync.ProfileFingerprint(p, lookups, maps)
+			if dry {
+				h.syncRetro.update(profileID, func(j *syncRetroJob) { j.Fingerprint = fp })
+			} else {
+				if p.State == extsync.StateDraft {
+					return errors.New("Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen")
+				}
+				if fp != want {
+					return errSyncRetroChanged
+				}
 			}
 			f, d, _, _, closeFn, err := h.syncOpenForeign(ctx, p.ConnectionID)
 			defer closeFn()
@@ -260,14 +298,7 @@ func (h *Handler) syncRetroRun(profileID string, dry bool, userID string) {
 			}
 			res, err = h.syncInbound().Retro(ctx, p, maps, f, d, dry, progress)
 			return err
-		}
-		if dry {
-			return do(ctx)
-		}
-		if h.syncRunner == nil {
-			return errors.New("Auf diesem Server läuft der Abgleich nicht (Spiegel)")
-		}
-		return h.syncRunner.Exclusive(ctx, p.ConnectionID, do)
+		})
 	}()
 	h.syncRetro.update(profileID, func(j *syncRetroJob) {
 		j.Finished, j.Result = true, res

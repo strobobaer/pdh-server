@@ -527,3 +527,54 @@ func TestRunnerExclusiveKeepsOtherConnections(t *testing.T) {
 		t.Fatalf("nach Exclusive: %d Läufe", n)
 	}
 }
+
+// Schlusskorrektur A1: zwei Aufträge „Auf alle bisherigen Importe anwenden“
+// auf zwei Verbindungen belegen nicht beide Plätze des Taktgebers – eine dritte
+// Verbindung gleicht weiter ab, die Warteliste läuft.
+func TestRunnerTwoExclusivesKeepOthersRunning(t *testing.T) {
+	a := newInFix(t, fixOpt{})
+	b := newInFix(t, fixOpt{})
+	c := newOutFix(t, fixOpt{})
+	id := c.synced(1, "weg", "hoch", "offen")
+	c.userUpdate(id, `title = $2`, c.title("neu"))
+	c.row(2, "dazu", "hoch", "offen")
+	c.armed()
+	rf := newRunFix(t, c.out, c.inFix, a, b)
+	ctx := context.Background()
+	before := len(c.runs(DirIn))
+	release := make(chan struct{})
+	entered := make(chan string, 2)
+	done := make(chan error, 2)
+	for _, f := range []*inFix{a, b} {
+		go func() {
+			done <- rf.r.Exclusive(ctx, f.p.ConnectionID, func(context.Context) error {
+				entered <- f.p.ConnectionID
+				<-release
+				return nil
+			})
+		}()
+	}
+	defer func() {
+		close(release)
+		for i := 0; i < 2; i++ {
+			if err := <-done; err != nil {
+				t.Errorf("Exclusive: %v", err)
+			}
+		}
+	}()
+	<-entered
+	time.Sleep(300 * time.Millisecond) // der zweite Auftrag hätte Zeit, einen Platz zu nehmen
+	passed := make(chan struct{})
+	go func() { rf.in(); rf.out(); close(passed) }()
+	select {
+	case <-passed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("Takt hängt, solange zwei Aufträge laufen")
+	}
+	if n := len(c.runs(DirIn)); n != before+1 {
+		t.Fatalf("dritte Verbindung: %d Läufe, erwartet %d", n, before+1)
+	}
+	if n := len(c.openItems()); n != 0 {
+		t.Fatalf("Warteliste: %d offen, erwartet 0", n)
+	}
+}
