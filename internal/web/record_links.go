@@ -394,7 +394,7 @@ func (h *Handler) linkRecords(ctx context.Context, module, id string) linkGroup 
 	const task = `SELECT 'Aufgabe: ' || a.title, COALESCE('fällig ' || to_char(a.due_date, 'DD.MM.YYYY'), ''), '/tasks/' || a.id, a.status, 'ti-checkbox' FROM tasks a`
 	const project = `SELECT 'Projekt: ' || p.name, COALESCE(to_char(p.start_date, 'DD.MM.YYYY') || ' – ' || to_char(p.end_date, 'DD.MM.YYYY'), ''), '/projects/' || p.id, p.status, 'ti-briefcase' FROM projects p`
 	// Rüstzeit: Titel, Status als Wort der Rüstzeit (nicht der gemeinsamen Tabelle statusLabel)
-	const setupRow = `SELECT 'Rüstzeit: ' || ` + setupTitleSQL + `, CASE s.status WHEN 'running' THEN 'läuft seit ' || to_char(s.started_at, 'DD.MM.YYYY HH24:MI')
+	const setupRow = `SELECT CASE WHEN s.kind = 'clean' THEN 'Ordnung & Sauberkeit: ' ELSE 'Rüstzeit: ' END || ` + setupTitleSQL + `, CASE s.status WHEN 'running' THEN 'läuft seit ' || to_char(s.started_at, 'DD.MM.YYYY HH24:MI')
 			WHEN 'fault' THEN 'Störung durch Rüsten' ELSE to_char(s.started_at, 'DD.MM.YYYY HH24:MI') END, '/setup/' || s.id, '', 'ti-arrows-exchange-2' FROM setup_times s`
 	var q string
 	switch module {

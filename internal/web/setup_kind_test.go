@@ -60,3 +60,43 @@ func TestSetupTitleClean(t *testing.T) {
 		t.Fatalf("Titel %q", title)
 	}
 }
+
+func TestSetupReportListsCleanEntries(t *testing.T) {
+	f := newSetupFx(t)
+	infra, reason, uid := f.infra("lst"), f.reason(), f.user()
+	f.startClean(infra, 60, true)
+	s, err := f.store.Create(f.ctx, ruesten.ManualInput{InfraID: infra, ReasonID: reason, StartedAt: time.Now().Add(-3 * time.Hour),
+		EndedAt: func() *time.Time { t := time.Now().Add(-2 * time.Hour); return &t }()}, uid)
+	f.must(err)
+	var cleanID string
+	f.must(f.pool.QueryRow(f.ctx, `SELECT id::text FROM setup_times WHERE infrastructure_id = $1::uuid AND kind = 'clean'`, infra).Scan(&cleanID))
+	since := time.Now().Add(-24 * time.Hour)
+	path := func(string) string { return "Halle › Presse" }
+	clean, err := f.h.setupReportEntries(f.ctx, []string{infra}, since, ruesten.KindClean, path)
+	f.must(err)
+	if len(clean) != 1 || clean[0].ID != cleanID || clean[0].Path != "Halle › Presse" || !strings.HasPrefix(clean[0].Title, "Ordnung & Sauberkeit RZ-") || clean[0].Duration == "" {
+		t.Fatalf("clean: %+v", clean)
+	}
+	setup, err := f.h.setupReportEntries(f.ctx, []string{infra}, since, ruesten.KindSetup, path)
+	f.must(err)
+	if len(setup) != 1 || setup[0].ID != s.ID {
+		t.Fatalf("setup: %+v", setup)
+	}
+	html := renderPage(t, f.h.tmpl, "setup_report", SetupReportData{Art: ruesten.KindClean, Entries: clean})
+	if !strings.Contains(html, `href="/setup/`+cleanID+`"`) {
+		t.Error("Link zur Zeit fehlt in der Auswertung")
+	}
+}
+
+func TestSetupLinkLabelClean(t *testing.T) {
+	f := newSetupFx(t)
+	infra := f.infra("lbl")
+	f.startClean(infra, 5, false)
+	found := false
+	for _, it := range f.h.linkRecords(f.ctx, "infrastructure", infra).Items {
+		found = found || strings.HasPrefix(it.Label, "Ordnung & Sauberkeit: ")
+	}
+	if !found {
+		t.Error("Beschriftung „Ordnung & Sauberkeit:“ fehlt")
+	}
+}

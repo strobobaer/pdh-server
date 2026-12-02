@@ -64,6 +64,13 @@
     {{if not .HasPies}}<div class="pie-none">Keine abgeschlossenen Rüstzeiten</div>{{end}}
   </div>
 </div>
+{{if .Entries}}<div class="card" style="margin-top:14px">
+  <h2 style="font-size:14px;font-weight:600;margin-bottom:8px">{{t "Einzelne Zeiten"}}</h2>
+  <div style="overflow-x:auto"><table class="table">
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Anlage"}}</th><th>{{t "Beginn"}}</th><th>{{t "Ende"}}</th><th>{{t "Dauer"}}</th><th>{{t "Grund"}}</th></tr></thead>
+    <tbody>{{range .Entries}}<tr><td><a href="/setup/{{.ID}}">{{.Title}}</a></td><td>{{.Path}}</td><td>{{.Start}}</td><td>{{.End}}</td><td>{{.Duration}}</td><td>{{.Reason}}</td></tr>{{end}}</tbody>
+  </table></div>
+</div>{{end}}
 <script>
 (function () {
   'use strict';

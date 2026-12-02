@@ -374,11 +374,48 @@ type setupReportPlant struct {
 	Reasons        []setupReportReason
 }
 
+// setupReportEntry ist eine einzelne Zeit in der Liste unter der Auswertung.
+type setupReportEntry struct {
+	ID, Title, Path, Start, End, Duration, Reason string
+}
+
+// setupReportEntries liest die einzelnen Zeiten der Art kind ab since (neueste zuerst, höchstens 200).
+func (h *Handler) setupReportEntries(ctx context.Context, ids []string, since time.Time, kind string, path func(string) string) ([]setupReportEntry, error) {
+	rows, err := h.db.Query(ctx, `SELECT s.id::text, `+setupTitleSQL+`, s.infrastructure_id::text, s.started_at, s.ended_at,
+			COALESCE(sr.name, '')
+		FROM setup_times s LEFT JOIN setup_reasons sr ON sr.id = s.reason_id
+		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.archived_at IS NULL AND s.started_at >= $2 AND s.kind = $3
+		ORDER BY s.started_at DESC, s.number DESC LIMIT 200`, ids, since, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []setupReportEntry
+	for rows.Next() {
+		var e setupReportEntry
+		var infra string
+		var start time.Time
+		var end *time.Time
+		if err := rows.Scan(&e.ID, &e.Title, &infra, &start, &end, &e.Reason); err != nil {
+			return nil, err
+		}
+		e.Path = path(infra)
+		e.Start = start.Local().Format("02.01.2006 15:04")
+		if end != nil {
+			e.End = end.Local().Format("02.01.2006 15:04")
+			e.Duration = setupDuration(start, *end)
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // SetupReportData: Daten von setup_report.gohtml.
 type SetupReportData struct {
 	BaseData
 	Days     int
 	Art      string // ruesten.KindSetup oder ruesten.KindClean
+	Entries  []setupReportEntry
 	DayOpts  []downtimeChoice
 	Period   string
 	Plants   []setupReportPlant
@@ -439,6 +476,9 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 			}
 			if err := h.db.QueryRow(ctx, `SELECT count(*) FROM setup_times WHERE infrastructure_id = ANY($1::uuid[]) AND status = 'running' AND archived_at IS NULL AND kind = $2`, ids, d.Art).Scan(&d.Running); err != nil {
 				componentLog("rüstzeiten").Error().Err(err).Msg("laufende zählen")
+			}
+			if d.Entries, err = h.setupReportEntries(ctx, ids, downtimeSince(d.Days, time.Now()), d.Art, gi.path); err != nil {
+				componentLog("rüstzeiten").Error().Err(err).Msg("einzelzeiten")
 			}
 			d.Plants, d.Total, d.Duration = setupReportRows(groups)
 			pies := setupPies(groups, gi.plantColors())
