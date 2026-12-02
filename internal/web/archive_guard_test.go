@@ -652,8 +652,28 @@ func TestGuardNoLeak(t *testing.T) {
 	var att string
 	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO attachments (ref_type, ref_id, filename, filepath, created_by)
 		VALUES ('ticket', $1::uuid, 'a.jpg', 'x/a.jpg', $2::uuid) RETURNING id::text`, a, g.uid).Scan(&att))
-	if code, reached, _ := g.guardAs("DELETE", "/api/v1/attachments/"+att, false, tok); !reached || code == http.StatusLocked {
-		t.Errorf("fremder Anhang: %d erreicht=%v", code, reached)
+	// … aber ohne eigene Abteilungsprüfung im Handler: gesperrt, ohne „archiviert“ zu verraten
+	// (Zusatzrunde): Anhang/Zeitbuchung per eigener Kennung 404, übrige Wege 403.
+	if code, reached, _ := g.guardAs("DELETE", "/api/v1/attachments/"+att, false, tok); reached || code != http.StatusNotFound {
+		t.Errorf("fremder Anhang am archivierten Vorgang: %d erreicht=%v – erwartet 404", code, reached)
+	}
+	var foreignEntry string
+	g.must(g.pool.QueryRow(g.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'ticket', $2::uuid, now() - interval '1 hour', now(), 60) RETURNING id::text`, other, a).Scan(&foreignEntry))
+	t.Cleanup(func() { g.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE id = $1::uuid`, foreignEntry) })
+	if code, reached, _ := g.guardAs("DELETE", "/api/v1/time/"+foreignEntry, false, tok); reached || code != http.StatusNotFound {
+		t.Errorf("eigene Buchung am fremden archivierten Vorgang löschen: %d erreicht=%v – erwartet 404", code, reached)
+	}
+	mt := g.arch["maintenance_task"]
+	for _, p := range []string{"/api/v1/checklists/task/" + mt + "/log", "/planner/maintenance/" + mt, "/assignments/ticket/" + a} {
+		code, reached, body := g.guardAs("POST", p, false, tok)
+		if reached || code != http.StatusForbidden || strings.Contains(body, guardBlock) {
+			t.Errorf("fremde Abteilung %s: %d erreicht=%v %q – erwartet 403 ohne Sperrtext", p, code, reached, body)
+		}
+	}
+	// nicht archiviert: die Sperre mischt sich nicht ein (die Route entscheidet)
+	if code, reached, _ := g.guardAs("POST", "/api/v1/checklists/task/"+g.done["maintenance_task"]+"/log", false, tok); !reached {
+		t.Errorf("fremde Abteilung, nicht archiviert: %d nicht erreicht", code)
 	}
 	// dieselben Wege für den beteiligten Benutzer: 423
 	if code, _, _ := g.guard("DELETE", "/api/v1/attachments/"+att, false); code != http.StatusLocked {
@@ -661,5 +681,11 @@ func TestGuardNoLeak(t *testing.T) {
 	}
 	if code, _, _ := g.guard("POST", "/tickets/"+a+"/status-web", false); code != http.StatusLocked {
 		t.Errorf("beteiligt: %d, erwartet 423", code)
+	}
+	if code, _, _ := g.guard("POST", "/api/v1/checklists/task/"+mt+"/log", false); code != http.StatusLocked {
+		t.Errorf("beteiligt, Checkliste: %d, erwartet 423", code)
+	}
+	if code, _, _ := g.guard("DELETE", "/api/v1/time/"+foreignEntry, false); code != http.StatusLocked {
+		t.Errorf("beteiligt, Zeitbuchung: %d, erwartet 423", code)
 	}
 }

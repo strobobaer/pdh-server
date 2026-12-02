@@ -120,9 +120,12 @@ func (h *Handler) archiveRefOf(ctx context.Context, what, id string) (kind, refI
 //
 // Die Sperre verrät nichts, was der Anfragende nicht sehen darf: Ohne gültige Anmeldung
 // (kein bestimmbarer Benutzer – wie die Rechte-Sperre bei uid == "") geht die Anfrage an
-// die Route, die selbst ablehnt. 423 gibt es nur, wenn der Benutzer den Vorgang sehen darf
-// (Abteilungssicht wie recordInScope); sonst antwortet die Route mit 403/404 wie bei jedem
-// fremden Vorgang. Das gilt auch für Anhänge und Zeitbuchungen über ihre eigene Kennung.
+// die Route, die selbst ablehnt. 423 gibt es nur, wenn der Benutzer den archivierten Vorgang
+// sehen darf (Abteilungssicht wie recordInScope). Sieht er ihn nicht, bleibt er trotzdem
+// gesperrt: Pfade, die die Abteilungsprüfung kennt (scopeTarget), gehen an sie weiter (403);
+// Anhänge und Zeitbuchungen über ihre eigene Kennung bekommen 404 „nicht gefunden“, die
+// übrigen Wege (archiveGuardPaths) 403 mit dem Abteilungstext – ihre Handler prüfen die
+// Abteilung nicht selbst. Ein Fehler bei der Sichtprüfung sperrt (503).
 func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isWriteMethod(r.Method) || h.db == nil {
@@ -156,22 +159,38 @@ func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 			}
 			kind, id = k, refID
 		}
-		if !h.recordInScope(ctx, h.scopeForUserID(ctx, uid), kind, id) {
-			next.ServeHTTP(w, r) // fremder Vorgang: die Route antwortet wie sonst auch
-			return
-		}
 		archived, err := archive.Archived(ctx, h.db, kind, id)
 		if err != nil {
 			componentLog("archiv").Error().Err(err).Str("art", kind).Str("id", id).Msg("archiv-prüfung")
 			archiveDeny(w, r, http.StatusServiceUnavailable, tr(h.requestLang(r), "Archiv-Prüfung nicht möglich – bitte später erneut versuchen."))
 			return
 		}
-		if archived {
-			archiveDeny(w, r, http.StatusLocked, tr(h.requestLang(r), "Archiviert – zuerst aus dem Archiv zurückholen."))
+		if !archived {
+			next.ServeHTTP(w, r)
 			return
 		}
-		next.ServeHTTP(w, r)
+		visible, err := h.recordInScopeErr(ctx, h.scopeForUserID(ctx, uid), kind, id)
+		switch {
+		case err != nil:
+			componentLog("archiv").Error().Err(err).Str("art", kind).Str("id", id).Msg("archiv-prüfung: sicht")
+			archiveDeny(w, r, http.StatusServiceUnavailable, tr(h.requestLang(r), "Archiv-Prüfung nicht möglich – bitte später erneut versuchen."))
+		case visible:
+			archiveDeny(w, r, http.StatusLocked, tr(h.requestLang(r), "Archiviert – zuerst aus dem Archiv zurückholen."))
+		case lookup == "" && scopeHit(path):
+			next.ServeHTTP(w, r) // die Abteilungsprüfung danach antwortet 403
+		case lookup != "":
+			archiveDeny(w, r, http.StatusNotFound, tr(h.requestLang(r), "nicht gefunden"))
+		default:
+			archiveDeny(w, r, http.StatusForbidden, tr(h.requestLang(r), "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung."))
+		}
 	})
+}
+
+// scopeHit: prüft die Abteilungs-Middleware (DepartmentScopeMiddleware bzw.
+// APIDepartmentScope, Pfad ohne /api/v1) diesen Pfad selbst?
+func scopeHit(path string) bool {
+	_, _, ok := scopeTarget(path)
+	return ok
 }
 
 // archiveDeny: Antwort der Archiv-Sperre – JSON für Schnittstelle, htmx und fetch, sonst Text.

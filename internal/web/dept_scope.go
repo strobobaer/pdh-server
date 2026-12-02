@@ -159,17 +159,24 @@ func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType strin
 // erlaubt (der eigentliche Handler meldet dann "nicht gefunden"); eine ID, die keine gültige UUID ist, gilt als
 // nicht sichtbar.
 func (h *Handler) recordInScope(ctx context.Context, s *deptScope, refType, id string) bool {
+	ok, err := h.recordInScopeErr(ctx, s, refType, id)
+	return ok && err == nil
+}
+
+// recordInScopeErr wie recordInScope, meldet einen Datenbankfehler aber getrennt (die
+// Archiv-Sperre antwortet dann 503 statt „nicht sichtbar“).
+func (h *Handler) recordInScopeErr(ctx context.Context, s *deptScope, refType, id string) (bool, error) {
 	st, ok := scopeTables[refType]
 	if s == nil || !ok {
-		return true
+		return true, nil
 	}
 	var exists, allowed bool
 	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $3::uuid),
 		EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $3::uuid AND `+scopeWhere(st)+`)`, s.UserID, s.Departments, id).Scan(&exists, &allowed)
 	if err != nil {
-		return false
+		return false, err
 	}
-	return !exists || allowed
+	return !exists || allowed, nil
 }
 
 // ── Pfade → Datensatz ──
