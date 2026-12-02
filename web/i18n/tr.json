@@ -1896,6 +1896,8 @@
   "Erledigte nach … Tagen archivieren (0 = nie)": "Tamamlananları … gün sonra arşivle (0 = asla)",
   "Archiviert – zuerst aus dem Archiv zurückholen.": "Arşivlendi – önce arşivden geri alın.",
   "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Arşiv kontrolü yapılamadı – lütfen daha sonra tekrar deneyin.",
+  "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung.": "Erişim yok: Bu kayıt başka bir departmana ait.",
+  "nicht gefunden": "bulunamadı",
   "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Arşivlenmiş işlerin zaman kayıtlarını yalnızca başkalarının zamanlarını düzenleme yetkisi olanlar değiştirebilir.",
   "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Lütfen bir gerekçe girin – iş arşivlenmiş.",
   "Der Grund darf höchstens 1000 Zeichen lang sein.": "Gerekçe en fazla 1000 karakter olabilir.",

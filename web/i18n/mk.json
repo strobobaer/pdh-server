@@ -1896,6 +1896,8 @@
   "Erledigte nach … Tagen archivieren (0 = nie)": "Архивирај ги завршените по … дена (0 = никогаш)",
   "Archiviert – zuerst aus dem Archiv zurückholen.": "Архивирано – прво вратете го од архивата.",
   "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Проверката на архивата не е можна – обидете се повторно подоцна.",
+  "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung.": "Нема пристап: Овој запис припаѓа на друг оддел.",
+  "nicht gefunden": "не е пронајдено",
   "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Евидентираното време на архивирани предмети може да го менува само тој што смее да уредува туѓо време.",
   "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Наведете причина – предметот е архивиран.",
   "Der Grund darf höchstens 1000 Zeichen lang sein.": "Причината може да има најмногу 1000 знаци.",

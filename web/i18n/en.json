@@ -1896,6 +1896,8 @@
   "Erledigte nach … Tagen archivieren (0 = nie)": "Archive completed items after … days (0 = never)",
   "Archiviert – zuerst aus dem Archiv zurückholen.": "Archived – restore it from the archive first.",
   "Archiv-Prüfung nicht möglich – bitte später erneut versuchen.": "Archive check not possible – please try again later.",
+  "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung.": "No access: this record belongs to another department.",
+  "nicht gefunden": "not found",
   "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf.": "Only people allowed to edit other people's times can change time bookings of archived items.",
   "Bitte einen Grund angeben – der Vorgang ist archiviert.": "Please give a reason – the item is archived.",
   "Der Grund darf höchstens 1000 Zeichen lang sein.": "The reason may be at most 1000 characters long.",
