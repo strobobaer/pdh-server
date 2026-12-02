@@ -139,10 +139,20 @@ func TestWorkBoardMoveMarkup(t *testing.T) {
 func TestPdhBoardScript(t *testing.T) {
 	js := uiFile(t, "pdh-board.js")
 	for _, want := range []string{"Sortable.create", "delayOnTouchOnly", "filter:", "'/move'", "needWizard", "pdhComplete(kind, id, status === 'done'",
-		"onCancel", "onDone", "ids: ids", "results", "data-wa-board", "pdhT", "sortableURL", "setGlobalStatus", "putBack"} {
+		"onCancel", "onDone", "ids: ids", "results", "data-wa-board", "pdhT", "pdhLoadSortable", "setGlobalStatus", "putBack"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-board.js ohne %q", want)
 		}
+	}
+	// Der Lader für Sortable steht einmal in pdh-app.js (nicht in den Seitenskripten).
+	app := uiFile(t, "pdh-app.js")
+	for _, want := range []string{"window.pdhLoadSortable", "sortableURL", "data-pdh-sortable"} {
+		if !strings.Contains(app, want) {
+			t.Errorf("pdh-app.js ohne %q", want)
+		}
+	}
+	if strings.Contains(js, "data-pdh-sortable") {
+		t.Error("pdh-board.js hat einen eigenen Sortable-Lader")
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "widgets", "frame_shared.gohtml"))
 	if err != nil {
