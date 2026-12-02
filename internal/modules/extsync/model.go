@@ -249,7 +249,7 @@ type PDHField struct {
 	Values     []string
 	// RefKind nennt bei Kind „ref“ die Zuordnungsliste, über die die Nummer des
 	// Fremdsystems in eine PDH-Kennung übersetzt wird (KindAsset, KindAssetPart,
-	// KindCategory, KindDowntimeReason).
+	// KindCategory, KindDowntimeReason, KindSetupReason).
 	RefKind string
 }
 
@@ -259,9 +259,10 @@ var (
 	faultStatusValues  = []string{"detected", "analyzing", "in_progress", "pending", "resolved", "closed"}
 )
 
-// Fields liefert den Feldkatalog für "ticket" oder "fault"; sonst nil.
-// Die Spalten und Aufzählungswerte entsprechen den Tabellen tickets/faults
-// (Migrationen 001, 002, 034, 044, 098).
+// Fields liefert den Feldkatalog einer Zielart; unbekannt: nil.
+// Ticket und Störmeldung entsprechen den Tabellen tickets/faults (Migrationen
+// 001, 002, 034, 044, 098); Rüstzeit, Ordnung & Sauberkeit und Stillstand siehe
+// kindFields.
 func Fields(targetType string) []PDHField {
 	var level PDHField
 	var status PDHField
@@ -272,6 +273,8 @@ func Fields(targetType string) []PDHField {
 	case RefFault:
 		level = PDHField{Key: "severity", Label: "Schweregrad", Kind: "enum", Values: priorityValues}
 		status = PDHField{Key: "status", Label: "Status", Kind: "enum", Values: faultStatusValues}
+	case RefSetup, RefClean, RefDowntime:
+		return kindFields(targetType)
 	default:
 		return nil
 	}
@@ -302,6 +305,35 @@ func appendFaultOnly(fields []PDHField, targetType string) []PDHField {
 		// Stillstand in der Stillstandserfassung der Anlage (0.82.81).
 		PDHField{Key: "downtime_start", Label: "Stillstand Beginn", Kind: "time"},
 		PDHField{Key: "downtime_end", Label: "Stillstand Ende", Kind: "time"})
+}
+
+// kindFields: Feldsatz von Rüstzeit, Ordnung & Sauberkeit (Tabelle setup_times)
+// und Stillstand (downtimes). Titel und Beschreibung stehen zusammen im Vermerk
+// (Titel davor, höchstens 1000 Zeichen); „Gemeldet von“ ist das Kürzel
+// (operator_name bzw. actor_name). Anlage (oder Anlagenteil), Beginn und bei der
+// Rüstzeit der Rüstgrund sind Pflicht – geprüft je Zeile (kindRequired), nicht
+// über Required: die Anlage kommt erst über die Zuordnungsliste, der Beginn
+// notfalls aus dem Anlagedatum der Zeile.
+func kindFields(kind string) []PDHField {
+	reporterLen := 80
+	if kind == RefDowntime {
+		reporterLen = 40
+	}
+	out := []PDHField{
+		{Key: "title", Label: "Titel", MaxLen: 255, Kind: "text"},
+		{Key: "description", Label: "Beschreibung", Kind: "text"},
+		{Key: "reporter_name", Label: "Gemeldet von", MaxLen: reporterLen, Kind: "text"},
+		{Key: "infrastructure_id", Label: "Anlage", Kind: "ref", RefKind: KindAsset},
+		{Key: "asset_part_id", Label: "Anlagenteil", Kind: "ref", RefKind: KindAssetPart},
+	}
+	if kind == RefDowntime {
+		out = append(out, PDHField{Key: "downtime_reason_id", Label: "Stillstandsgrund", Kind: "ref", RefKind: KindDowntimeReason})
+	} else {
+		out = append(out, PDHField{Key: "setup_reason_id", Label: "Rüstgrund", Kind: "ref", RefKind: KindSetupReason})
+	}
+	return append(out,
+		PDHField{Key: "started_at", Label: "Beginn", Kind: "time"},
+		PDHField{Key: "category_id", Label: "Kategorie", Kind: "ref", RefKind: KindCategory})
 }
 
 // CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne Regel-Modus

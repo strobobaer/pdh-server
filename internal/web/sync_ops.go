@@ -80,6 +80,27 @@ func syncKeyText(key string) string {
 	return strings.Join(kv, " / ")
 }
 
+// syncRefPath: Adresse des verknüpften Datensatzes je Zielart – Rüstzeit und
+// Ordnung & Sauberkeit auf der Seite der Rüstzeit, Stillstand in der Historie
+// seiner Anlage ("" = unbekannt).
+func (h *Handler) syncRefPath(ctx context.Context, kind, id string) string {
+	switch kind {
+	case extsync.RefTicket:
+		return "/tickets/" + id
+	case extsync.RefFault:
+		return "/faults/" + id
+	case extsync.RefSetup, extsync.RefClean:
+		return "/setup/" + id
+	case extsync.RefDowntime:
+		var infra string
+		if h.db == nil || h.db.QueryRow(ctx, `SELECT infrastructure_id::text FROM downtimes WHERE id = $1::uuid`, id).Scan(&infra) != nil {
+			return ""
+		}
+		return "/infrastructure/" + infra + "/history"
+	}
+	return ""
+}
+
 func syncFieldLabels(target string) map[string]string {
 	out := map[string]string{}
 	for _, f := range extsync.Fields(target) {
@@ -296,7 +317,7 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		}
 		// Ziel je Zeile: welche Zielart und welche Gruppe der Störungsregel (Entwurf 3.2).
 		if p.PerRowTarget() {
-			kind += " · " + syncTargetLabels[target]
+			kind += " · " + extsync.TargetKindLabel(target)
 			if pv.Kept {
 				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet"
 				if pv.RuleGroup > 0 {
@@ -544,7 +565,11 @@ func (h *Handler) syncOpsView(ctx context.Context, p *extsync.Profile, maps []ex
 			}
 			if e.RefID != nil {
 				row.RefID = *e.RefID
-				row.RefPath = map[string]string{extsync.RefTicket: "/tickets/", extsync.RefFault: "/faults/"}[p.TargetType] + *e.RefID
+				kind := e.RefType
+				if kind == "" {
+					kind = p.TargetType
+				}
+				row.RefPath = h.syncRefPath(ctx, kind, *e.RefID)
 			}
 			ov.Entries = append(ov.Entries, row)
 		}

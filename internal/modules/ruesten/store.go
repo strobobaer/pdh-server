@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"pdh/pkg/appsettings"
 )
 
 // Store speichert Rüstzeiten, Gründe, Rüsttasten und die globalen Werte.
@@ -306,19 +305,37 @@ func (s *Store) SetInfraButtons(ctx context.Context, infraID string, buttonIDs [
 // ── Höchstdauer und Karenzzeit ───────────────────────────────────────────
 
 // GlobalMax ist die globale Höchstdauer in Minuten.
-func (s *Store) GlobalMax(ctx context.Context) int {
-	if n := appsettings.GetInt(ctx, s.DB, KeyMaxMinutes, DefaultMaxMinutes); n > 0 {
+func (s *Store) GlobalMax(ctx context.Context) int { return globalMax(ctx, s.DB) }
+
+func globalMax(ctx context.Context, q dbq) int {
+	if n := settingInt(ctx, q, KeyMaxMinutes, DefaultMaxMinutes); n > 0 {
 		return n
 	}
 	return DefaultMaxMinutes
 }
 
 // Grace ist die Karenzzeit in Minuten (Aufschub nach Ablauf der Höchstdauer).
-func (s *Store) Grace(ctx context.Context) int {
-	if n := appsettings.GetInt(ctx, s.DB, KeyGraceMinutes, DefaultGraceMinutes); n >= 0 {
+func (s *Store) Grace(ctx context.Context) int { return grace(ctx, s.DB) }
+
+func grace(ctx context.Context, q dbq) int {
+	if n := settingInt(ctx, q, KeyGraceMinutes, DefaultGraceMinutes); n >= 0 {
 		return n
 	}
 	return DefaultGraceMinutes
+}
+
+// settingInt liest eine Zahl aus app_settings über q (Pool oder Transaktion) –
+// wie appsettings.GetInt, nur auch in einer offenen Transaktion.
+func settingInt(ctx context.Context, q dbq, key string, fallback int) int {
+	var v string
+	if err := q.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, key).Scan(&v); err != nil {
+		return fallback
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil {
+		return fallback
+	}
+	return n
 }
 
 // SetGlobal speichert die globale Höchstdauer (mindestens 1) und die Karenzzeit (mindestens 0).
@@ -339,10 +356,14 @@ func (s *Store) SetGlobal(ctx context.Context, maxMin, graceMin int) error {
 // nächsten Anlage nach oben, die einen hat, höchstens aber der globale Wert.
 // source nennt den Anlagennamen oder „globaler Stamm“.
 func (s *Store) EffectiveMax(ctx context.Context, infraID string) (minutes int, source string, err error) {
-	global := s.GlobalMax(ctx)
+	return effectiveMax(ctx, s.DB, infraID)
+}
+
+func effectiveMax(ctx context.Context, q dbq, infraID string) (minutes int, source string, err error) {
+	global := globalMax(ctx, q)
 	var name string
 	var own int
-	err = s.DB.QueryRow(ctx, `WITH RECURSIVE up AS (
+	err = q.QueryRow(ctx, `WITH RECURSIVE up AS (
 			SELECT id, parent_id, name, setup_max_minutes, 0 AS d FROM infrastructure WHERE id = $1::uuid
 			UNION ALL SELECT i.id, i.parent_id, i.name, i.setup_max_minutes, up.d + 1 FROM infrastructure i JOIN up ON i.id = up.parent_id WHERE up.d < 50)
 		SELECT name, setup_max_minutes FROM up WHERE setup_max_minutes IS NOT NULL ORDER BY d LIMIT 1`, infraID).Scan(&name, &own)
@@ -640,11 +661,13 @@ func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in ManualInput, userID 
 			return nil, err
 		}
 	}
-	maxMin, _, err := s.EffectiveMax(ctx, in.InfraID)
+	// Alles über die Transaktion lesen: keine zweite Verbindung des Pools, und
+	// in derselben Transaktion Angelegtes (z. B. eine Anlage) ist sichtbar.
+	maxMin, _, err := effectiveMax(ctx, tx, in.InfraID)
 	if err != nil {
 		return nil, err
 	}
-	resp, leader, err := s.Responsibles(ctx, in.InfraID, in.StartedAt)
+	resp, leader, err := responsibles(ctx, tx, in.InfraID, in.StartedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -667,7 +690,7 @@ func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in ManualInput, userID 
 	if err := sp.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, button_id, button_name, origin, status,
 			max_minutes, grace_minutes, note, responsible_to, assigned_to, created_by, updated_by, operator_name, kind)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16) RETURNING id::text`,
-		in.InfraID, in.StartedAt, in.EndedAt, in.ReasonID, nilIfEmpty(in.ButtonID), in.ButtonName, origin, status, maxMin, s.Grace(ctx), trimNote(in.Note), resp, leader, nilIfEmpty(userID), TrimOperator(in.Operator), in.Kind).Scan(&id); err != nil {
+		in.InfraID, in.StartedAt, in.EndedAt, in.ReasonID, nilIfEmpty(in.ButtonID), in.ButtonName, origin, status, maxMin, grace(ctx, tx), trimNote(in.Note), resp, leader, nilIfEmpty(userID), TrimOperator(in.Operator), in.Kind).Scan(&id); err != nil {
 		if isUnique(err) {
 			return nil, ErrAlreadyRunning
 		}

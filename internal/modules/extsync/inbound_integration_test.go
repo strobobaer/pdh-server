@@ -125,6 +125,17 @@ func cleanupProfileRecords(sf *storeFixture, profileID string) {
 		_, _ = sf.pool.Exec(c, `DELETE FROM `+tbl+` WHERE id IN (
 				SELECT ref_id FROM sync_links WHERE profile_id = $1 AND ref_id IS NOT NULL)`, profileID)
 	}
+	// Rüstzeiten, Ordnung & Sauberkeit und Stillstände (Verlauf unter setup bzw. downtime).
+	for _, x := range []struct{ table, hist string }{{"setup_times", "setup"}, {"downtimes", "downtime"}} {
+		_, _ = sf.pool.Exec(c, `WITH ids AS (
+				SELECT ref_id FROM sync_links WHERE profile_id = $1 AND ref_type IN ('setup', 'clean', 'downtime') AND ref_id IS NOT NULL
+				UNION SELECT ref_id FROM record_history WHERE ref_type = $2 AND action = 'sync_origin' AND message LIKE $1 || '|%')
+			DELETE FROM record_history WHERE ref_type = $2 AND ref_id IN (SELECT ref_id FROM ids)`, profileID, x.hist)
+		_, _ = sf.pool.Exec(c, `DELETE FROM record_categories WHERE module = $2 AND record_id IN (
+				SELECT ref_id FROM sync_links WHERE profile_id = $1 AND ref_id IS NOT NULL)`, profileID, x.hist)
+		_, _ = sf.pool.Exec(c, `DELETE FROM `+x.table+` WHERE id IN (
+				SELECT ref_id FROM sync_links WHERE profile_id = $1 AND ref_id IS NOT NULL)`, profileID)
+	}
 	_, _ = sf.pool.Exec(c, `DELETE FROM sync_profiles WHERE id = $1`, profileID)
 }
 

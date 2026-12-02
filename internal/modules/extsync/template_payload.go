@@ -360,7 +360,7 @@ func (t *TemplatePayload) Validate() error {
 		e := &t.MapEntries[i]
 		e.Kind, e.ForeignKey, e.Target = strings.TrimSpace(e.Kind), strings.TrimSpace(e.ForeignKey), strings.TrimSpace(e.Target)
 		if MapKindLabel(e.Kind) == e.Kind {
-			return fmt.Errorf("Zuordnungsliste ‚%s‘ ist unbekannt (asset, asset_part, category, downtime_reason)", e.Kind)
+			return fmt.Errorf("Zuordnungsliste ‚%s‘ ist unbekannt (asset, asset_part, category, downtime_reason, setup_reason)", e.Kind)
 		}
 		if e.ForeignKey == "" || len([]rune(e.ForeignKey)) > TemplateMaxValueLen || len([]rune(e.Target)) > TemplateMaxValueLen {
 			return fmt.Errorf("%s: Nummer fehlt oder ist zu lang", MapKindLabel(e.Kind))

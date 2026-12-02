@@ -296,6 +296,10 @@ type candidate struct {
 	// backfill: rückwirkende Meldung (still anlegen); created ist dann ihr Anlagezeitpunkt.
 	backfill bool
 	created  time.Time
+	// rowCreated: Anlagezeitpunkt der Zeile (Anlagedatum-Spalte, auch wenn die
+	// Zeile nicht rückwirkend ist); Nullzeit = keiner. Rückfall für den Beginn von
+	// Rüstzeit, Ordnung & Sauberkeit und Stillstand.
+	rowCreated time.Time
 	// target: Zielart dieser Zeile. Ohne Regel-Modus immer die des Profils.
 	// rule/ruleGroup: zutreffende Regel der Regel-Liste und Gruppe darin (ab 1,
 	// 0 = keine), für die Vorschau des Probelaufs.
@@ -428,6 +432,12 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 			continue
 		}
 		r.lookupMissing[key] = true
+		if isTimeKind(r.curTarget) && (f.RefKind == KindAsset || f.RefKind == KindAssetPart || f.RefKind == KindSetupReason) {
+			// Pflicht bei Rüstzeit und Stillstand: die Zeile wartet (kindRequired).
+			r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Zeile wird erst angelegt, wenn die Nummer zugeordnet ist",
+				MapKindLabel(f.RefKind), raw))
+			continue
+		}
 		r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Meldung kommt ohne %s",
 			MapKindLabel(f.RefKind), raw, MapKindLabel(f.RefKind)))
 	}
@@ -1162,8 +1172,9 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	}
 	c.mark = RowMark(p.ChangeKind, changeVal, c.mapped)
 	if p.CreatedColumn != "" {
-		if tm, ok := row[p.CreatedColumn].(time.Time); ok {
+		if tm, ok := row[p.CreatedColumn].(time.Time); ok && !tm.IsZero() {
 			tm = createdInstant(tm, r.createdDate, r.createdZoned, r.fLoc)
+			c.rowCreated, _ = createdTime(tm, r.createdDate, r.fLoc)
 			if IsBackfill(tm, r.createdDate, r.cutoff, r.loc) {
 				c.backfill = true
 				// Datumsspalte: Mitternacht am Ort des Fremdsystems (R28; vorher am Ort des Servers).
@@ -1392,6 +1403,42 @@ func (r *inboundRun) complete(mapped map[string]string) (map[string]string, []Ru
 	return values, errs
 }
 
+// isTimeKind: Zielarten mit Anlage und Beginn statt Status (Rüstzeit, Ordnung &
+// Sauberkeit, Stillstand).
+func isTimeKind(kind string) bool { return kind == RefSetup || kind == RefClean || kind == RefDowntime }
+
+// Zeilenfehler bei fehlenden Pflichtangaben (Festlegung 6): die Zeile wird nicht
+// angelegt und beim nächsten Lauf erneut versucht.
+const (
+	errKindNoAsset  = "Anlage fehlt (keine Nummer oder Nummer nicht zugeordnet) – die Zeile wird beim nächsten Lauf erneut versucht"
+	errKindNoReason = "Rüstgrund fehlt (keine Nummer oder Nummer nicht zugeordnet) – die Zeile wird beim nächsten Lauf erneut versucht"
+	errKindNoStart  = "Beginn fehlt (keine Spalte zugeordnet, Wert und Anlagedatum leer) – die Zeile wird beim nächsten Lauf erneut versucht"
+)
+
+// kindRequired prüft die Pflichtangaben von Rüstzeit, Ordnung & Sauberkeit und
+// Stillstand vor dem Anlegen und ergänzt values um den Rückfall für den Beginn:
+// ohne Wert gilt der Anlagezeitpunkt der Zeile (Anlagedatum-Spalte). Andere
+// Zielarten bleiben unberührt.
+func (r *inboundRun) kindRequired(c candidate, values map[string]string) []RunError {
+	if !isTimeKind(r.curTarget) {
+		return nil
+	}
+	if strings.TrimSpace(values["started_at"]) == "" && !c.rowCreated.IsZero() {
+		values["started_at"] = canonTime(c.rowCreated)
+	}
+	var errs []RunError
+	if strings.TrimSpace(values["infrastructure_id"]) == "" {
+		errs = append(errs, RunError{Field: "infrastructure_id", Message: errKindNoAsset})
+	}
+	if r.curTarget == RefSetup && strings.TrimSpace(values["setup_reason_id"]) == "" {
+		errs = append(errs, RunError{Field: "setup_reason_id", Message: errKindNoReason})
+	}
+	if strings.TrimSpace(values["started_at"]) == "" {
+		errs = append(errs, RunError{Field: "started_at", Message: errKindNoStart})
+	}
+	return errs
+}
+
 // ── Ausgangswerte (R17, R22, R23) ────────────────────────────────────────
 //
 // Werte, die der Abgleich abweichend vom Fremdwert ins PDH setzt, werden VOR
@@ -1417,11 +1464,26 @@ func (r *inboundRun) levelKey() string {
 	return "priority"
 }
 
+// defaultStatusOf: Grundstatus eines neuen Datensatzes; Rüstzeit, Ordnung &
+// Sauberkeit und Stillstand haben keinen Status ("").
 func defaultStatusOf(targetType string) string {
-	if targetType == RefFault {
+	switch {
+	case targetType == RefFault:
 		return "detected"
+	case isTimeKind(targetType):
+		return ""
 	}
 	return "open"
+}
+
+// hasField sagt, ob der Feldsatz der Zeile das Feld kennt.
+func (r *inboundRun) hasField(key string) bool {
+	for _, f := range r.fields {
+		if f.Key == key {
+			return true
+		}
+	}
+	return false
 }
 
 // planApply: was ans Ziel geht (vals) und welcher PDH-Wert je Feld danach
@@ -1468,8 +1530,8 @@ func (r *inboundRun) planCreate(values map[string]string) (vals, intended map[st
 	for k, v := range values {
 		vals[k] = v
 	}
-	lk := r.levelKey()
-	if strings.TrimSpace(vals[lk]) == "" {
+	// Stufe nur, wo es sie gibt (Rüstzeit und Stillstand haben keine).
+	if lk := r.levelKey(); r.hasField(lk) && strings.TrimSpace(vals[lk]) == "" {
 		vals[lk] = "medium"
 	}
 	if isFinalStatus(vals["status"]) && strings.TrimSpace(vals["resolution"]) == "" {
@@ -1479,8 +1541,8 @@ func (r *inboundRun) planCreate(values map[string]string) (vals, intended map[st
 	for k, v := range vals {
 		intended[k] = v
 	}
-	if strings.TrimSpace(vals["status"]) == "" {
-		intended["status"] = defaultStatusOf(r.curTarget)
+	if def := defaultStatusOf(r.curTarget); def != "" && strings.TrimSpace(vals["status"]) == "" {
+		intended["status"] = def
 	}
 	return vals, intended
 }
@@ -1575,6 +1637,9 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	var values map[string]string
 	if len(errs) == 0 {
 		values, errs = r.complete(c.mapped)
+	}
+	if len(errs) == 0 {
+		errs = r.kindRequired(c, values)
 	}
 	if len(errs) > 0 {
 		return r.rowFailed(ctx, link.ID, c.fk, errs...)
@@ -1699,13 +1764,20 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		u.Outbox = map[string]string{}
+		// Nur Tickets und Störmeldungen gehen hinaus (Festlegung 14): bei den
+		// anderen Arten bleibt es beim Vermerk, ohne Wartelisteneintrag.
+		out := outboundKind(linkRefType(link, r.p))
+		if out {
+			u.Outbox = map[string]string{}
+		}
 		for _, k := range keys {
 			lost := dec.ForeignLost[k]
 			u.Notes = append(u.Notes, HistoryNote{RefType: linkRefType(link, r.p), RefID: id, Action: actionSync, Field: k,
 				OldValue: dec.KeepPDH[k], NewValue: lost, CreatedBy: user,
 				Message: fmt.Sprintf("Wert im Fremdsystem ‚%s‘ nicht übernommen, PDH-Wert bleibt", lost)})
-			u.Outbox[k] = dec.KeepPDH[k]
+			if out {
+				u.Outbox[k] = dec.KeepPDH[k]
+			}
 		}
 	}
 	// Verknüpfung, Vermerke und Wartelisteneintrag gemeinsam (eine Transaktion).
@@ -1742,6 +1814,9 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 	values, errs := c.mapped, c.errs
 	if len(errs) == 0 {
 		values, errs = r.complete(c.mapped)
+	}
+	if len(errs) == 0 {
+		errs = r.kindRequired(c, values)
 	}
 	archive := c.backfill && len(errs) == 0 && isFinalStatus(values["status"])
 	switch {

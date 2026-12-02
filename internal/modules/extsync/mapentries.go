@@ -14,7 +14,8 @@ import (
 //	asset            -> infrastructure.id   (Anlage)
 //	asset_part       -> infrastructure.id   (Anlagenteil = Unteranlage)
 //	category         -> categories.id       (Kategorie der Störung bzw. des Tickets)
-//	downtime_reason  -> downtime_reasons.id (Stillstandsgrund, nur Störung)
+//	downtime_reason  -> downtime_reasons.id (Stillstandsgrund: Störung und Stillstand)
+//	setup_reason     -> setup_reasons.id    (Rüstgrund, Gruppe setup: Rüstzeit)
 //
 // Eine Nummer ohne Zuordnung ist kein Fehler: die Meldung kommt ohne Anlage,
 // Kategorie oder Grund herein und die Nummer erscheint in der Liste „nicht
@@ -24,10 +25,11 @@ const (
 	KindAssetPart      = "asset_part"
 	KindCategory       = "category"
 	KindDowntimeReason = "downtime_reason"
+	KindSetupReason    = "setup_reason"
 )
 
 // MapKinds sind alle Arten von Zuordnungslisten in der Reihenfolge der Oberfläche.
-var MapKinds = []string{KindAsset, KindAssetPart, KindCategory, KindDowntimeReason}
+var MapKinds = []string{KindAsset, KindAssetPart, KindCategory, KindDowntimeReason, KindSetupReason}
 
 // MapKindLabel ist der Name einer Zuordnungsliste für die Anzeige.
 func MapKindLabel(kind string) string {
@@ -40,6 +42,8 @@ func MapKindLabel(kind string) string {
 		return "Kategorie"
 	case KindDowntimeReason:
 		return "Stillstandsgrund"
+	case KindSetupReason:
+		return "Rüstgrund"
 	}
 	return kind
 }

@@ -347,6 +347,7 @@ func (h *Handler) syncTemplateFromProfile(ctx context.Context, r *http.Request, 
 	names := map[string]map[string]string{
 		extsync.KindCategory:       h.syncNameMap(ctx, `SELECT id::text, name FROM categories`),
 		extsync.KindDowntimeReason: h.syncNameMap(ctx, `SELECT id::text, name FROM downtime_reasons`),
+		extsync.KindSetupReason:    h.syncNameMap(ctx, `SELECT id::text, name FROM setup_reasons WHERE grp = 'setup'`),
 	}
 	for _, e := range entries {
 		if !e.Mapped() || len(tpl.MapEntries) >= extsync.TemplateMaxMapEntries {

@@ -73,7 +73,27 @@ func syncMapIsAsset(kind string) bool {
 	return kind == extsync.KindAsset || kind == extsync.KindAssetPart
 }
 
-// syncMapKinds baut die vier Zuordnungslisten des Profils. Ohne Datenbank (Tests)
+// syncMapKindUsed: Die Liste „Rüstgrund“ erscheint nur, wenn das Profil Rüstzeiten
+// anlegen kann (Regel-Liste) oder schon Einträge hat; die übrigen Listen immer.
+func syncMapKindUsed(p *extsync.Profile, kind string, entries []extsync.MapEntry) bool {
+	if kind != extsync.KindSetupReason {
+		return true
+	}
+	rules, def := p.EffectiveRules()
+	for _, k := range extsync.RuleKinds(rules, def) {
+		if k == extsync.RefSetup {
+			return true
+		}
+	}
+	for _, e := range entries {
+		if e.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// syncMapKinds baut die Zuordnungslisten des Profils (Rüstgrund nur bei Bedarf). Ohne Datenbank (Tests)
 // bleibt die Liste leer.
 func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.Profile) []syncMapKindView {
 	if h.db == nil || p == nil {
@@ -115,6 +135,9 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 	assetLabels := h.syncMapAssetLabels(ctx, assetIDs)
 	out := make([]syncMapKindView, 0, len(extsync.MapKinds))
 	for _, kind := range extsync.MapKinds {
+		if !syncMapKindUsed(p, kind, entries) {
+			continue
+		}
 		v := syncMapKindView{Kind: kind, Label: extsync.MapKindLabel(kind), Targets: targets[kind],
 			CanCreate: kind == extsync.KindCategory && canCreateCategory, Tree: syncMapIsAsset(kind)}
 		for _, e := range entries {
@@ -267,6 +290,9 @@ func (h *Handler) syncMapTargets(ctx context.Context, r *http.Request) map[strin
 		WHERE active ORDER BY sort_order, lower(name) LIMIT 2000`)
 	out[extsync.KindDowntimeReason] = h.syncMapQuery(ctx, `SELECT id::text, name FROM downtime_reasons
 		WHERE active ORDER BY sort, lower(name) LIMIT 500`)
+	// Rüstgrund: nur Gründe der Rüstzeit (Ordnung & Sauberkeit hat ihren eigenen Grund).
+	out[extsync.KindSetupReason] = h.syncMapQuery(ctx, `SELECT id::text, name FROM setup_reasons
+		WHERE active AND grp = 'setup' ORDER BY sort, lower(name) LIMIT 500`)
 	return out
 }
 
