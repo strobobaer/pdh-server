@@ -265,3 +265,24 @@ func TestReopenThenArchiveAfterFullDays(t *testing.T) {
 		})
 	}
 }
+
+// „Nur nachbearbeiten“ lässt updated_at stehen: Ersatz-Abschlusszeiten
+// (COALESCE(resolved_at, updated_at), übersprungene Wartung) und die 90-Tage-Frist der
+// Material-Rückgabe hängen daran.
+func TestReopenKeepKeepsUpdatedAt(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{"ticket", "fault", "task", "maintenance_task", "setup"} {
+		t.Run(kind, func(t *testing.T) {
+			tx := testTx(t)
+			id := newArchived(t, tx, kind)
+			var before, after time.Time
+			must(t, tx.QueryRow(ctx, `SELECT updated_at FROM `+Kinds[kind].Table+` WHERE id = $1::uuid`, id).Scan(&before))
+			_, err := Reopen(ctx, tx, reopenIn(kind, id, ModeKeep, "", "Nachtrag"))
+			must(t, err)
+			must(t, tx.QueryRow(ctx, `SELECT updated_at FROM `+Kinds[kind].Table+` WHERE id = $1::uuid`, id).Scan(&after))
+			if !after.Equal(before) {
+				t.Fatalf("updated_at %v → %v", before, after)
+			}
+		})
+	}
+}

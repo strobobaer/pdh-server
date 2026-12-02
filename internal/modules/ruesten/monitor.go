@@ -73,14 +73,15 @@ func (m *Monitor) fault(ctx context.Context, id string) (bool, error) {
 	defer tx.Rollback(ctx)
 
 	var status string
-	err = tx.QueryRow(ctx, `SELECT status FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&status)
+	var reopened bool // aus dem Archiv zurückgeholt: nicht überwacht (Overdue)
+	err = tx.QueryRow(ctx, `SELECT status, unarchived_at IS NOT NULL FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&status, &reopened)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if status != StatusRunning {
+	if status != StatusRunning || reopened {
 		return false, nil
 	}
 	e, err := getEntry(ctx, tx, id)

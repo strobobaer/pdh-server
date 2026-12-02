@@ -162,13 +162,16 @@ func Reopen(ctx context.Context, tx pgx.Tx, in ReopenInput) (ReopenResult, error
 	}
 	res.NewStatus = res.OldStatus
 
-	// Schreibschutz aufheben, Frist neu ab jetzt; downtimes hat kein updated_at.
+	// Schreibschutz aufheben, Frist neu ab jetzt. „Nur nachbearbeiten“ lässt updated_at
+	// stehen: Ersatz-Abschlusszeiten (COALESCE(resolved_at, updated_at), übersprungene
+	// Wartung) und die 90-Tage-Frist der Material-Rückgabe hängen daran. Kein Auslöser der
+	// sechs Tabellen setzt updated_at von selbst (geprüft 02.12.2026).
 	set := `archived_at = NULL, archived_by = NULL, unarchived_at = $2`
-	if in.Kind != "downtime" {
-		set += `, updated_at = $2`
-	}
 	args := []any{in.ID, now}
 	if in.Mode == ModeOpen {
+		if in.Kind != "downtime" { // downtimes hat kein updated_at
+			set += `, updated_at = $2`
+		}
 		if busy, err := RunningConflict(ctx, tx, in.Kind, in.ID); err != nil {
 			return ReopenResult{}, err
 		} else if busy {
