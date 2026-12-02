@@ -1,17 +1,17 @@
 {{template "base" .}}
-{{define "content"}}
+{{define "content"}}{{$tree := .BaseData.Stock}}{{/* neuer Rahmen (Baum und Detail): Titel als <h2>, Kopfknöpfe im Menüband, Reiter „Bearbeiten“ */}}
 <div class="rec-head">
-  <a class="btn btn-icon" href="{{if .ParentID}}/storage/{{.ParentID}}{{else}}/storage{{end}}" title="Zurück"><i class="ti ti-arrow-left"></i></a>
+  {{if not $tree}}<a class="btn btn-icon" href="{{if .ParentID}}/storage/{{.ParentID}}{{else}}/storage{{end}}" title="Zurück"><i class="ti ti-arrow-left"></i></a>{{end}}
   <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--accent)"><i class="ti {{.Icon}}" style="font-size:26px"></i></div>
   <div class="t">
-    <h1>{{.Name}}</h1>
+    {{if $tree}}<h2 class="wt-dtitle">{{.Name}}</h2>{{else}}<h1>{{.Name}}</h1>{{end}}
     <div class="sub">
       <a href="/storage" style="color:var(--accent)">Lager</a>
       {{range .Crumbs}} › <a href="/storage/{{.ID}}" style="color:var(--accent)">{{.Name}}</a>{{end}}
       · {{.TypeLabel}}
     </div>
   </div>
-  <a class="btn btn-small" href="/inventory/labels?node={{.ID}}" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Etiketten</a>
+  {{if not $tree}}<a class="btn btn-small" href="/inventory/labels?node={{.ID}}" target="_blank" rel="noopener"><i class="ti ti-printer"></i> Etiketten</a>{{end}}
 </div>
 
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
@@ -24,7 +24,8 @@
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
   <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
-  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>{{if $tree}}
+  <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>{{end}}
 </div>
 
 <!-- ── Übersicht ── -->
@@ -38,10 +39,11 @@
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-info-circle"></i> Stammdaten</span></div>
       <div class="rec-f"><div class="rec-l">Typ</div><div class="rec-v">{{.TypeLabel}}</div></div>
+      <div class="rec-f"><div class="rec-l">{{t "Abteilung"}}</div><div class="rec-v">{{if .DeptEff}}{{.DeptName}} ({{if .DeptOwn}}{{t "eigene"}}{{else}}{{t "geerbt"}}{{end}}){{else}}{{t "keine – sichtbar für alle mit Lager-Recht"}}{{end}}</div></div>
       {{if .Location}}<div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">{{.Location}}</div></div>{{end}}
       {{if .Capacity}}<div class="rec-f"><div class="rec-l">Kapazität</div><div class="rec-v">{{.Capacity}}</div></div>{{end}}
       <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">{{if .Description}}{{.Description}}{{else}}—{{end}}</div></div>
-      <p class="rec-sub" style="margin-top:8px">Bearbeiten und Unterplätze anlegen im <a href="/storage" style="color:var(--accent)">Lagerbaum</a>.</p>
+      {{if $tree}}<p class="rec-sub" style="margin-top:8px">{{t "Bearbeiten und Unterplätze anlegen im Reiter"}} <a href="?tab=edit" style="color:var(--accent)">{{t "Bearbeiten"}}</a>.</p>{{else}}<p class="rec-sub" style="margin-top:8px">Bearbeiten und Unterplätze anlegen im <a href="/storage" style="color:var(--accent)">Lagerbaum</a>.</p>{{end}}
     </div>
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-sitemap"></i> Unterplätze</span></div>
@@ -116,11 +118,104 @@
 <div class="rec-pane" data-pane="links">{{template "record-links-slot" (dict "Module" "storage" "ID" .ID)}}</div>
 
 <!-- ── Historie ── -->
-<div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "storage" "ID" .ID)}}</div>
+<div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "storage" "ID" .ID)}}</div>{{if $tree}}
+{{template "storage-edit-pane" .}}{{end}}
 {{end}}
 
 {{define "context-list"}}
 {{range .Children}}<div class="act-item" onclick="location='/storage/{{.ID}}'" style="cursor:pointer"><div class="act-dot d-blue"></div><div class="act-text">{{.Name}}</div><span class="act-time">{{.Parts}}</span></div>{{end}}
 {{end}}
 
-{{define "scripts"}}{{end}}
+{{/* Reiter „Bearbeiten“ (nur neuer Rahmen): Formular wie im Lagerbaum (storage.gohtml) samt
+     Abteilung, darunter „Unterort anlegen“ (Anker #new-child, Menüband „Unterort anlegen“).
+     „Liegt in“ schickt nur nach einer Änderung etwas mit – sonst bleibt die Lage unverändert. */}}
+{{define "storage-edit-pane"}}
+<!-- ── Bearbeiten ── -->
+<div class="rec-pane" data-pane="edit">
+  {{if .CanEdit}}<div class="card">
+    <div class="card-title"><span><i class="ti ti-edit"></i> {{.TypeLabel}} „{{.Name}}“ {{t "bearbeiten"}}</span></div>
+    <div id="sd-edit-msg" data-swap-errors role="status" style="font-size:var(--fs-sm)"></div>
+    <form id="sd-edit-form" data-swap-errors hx-post="/storage/{{.ID}}/edit-web" hx-target="#sd-edit-msg" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label" for="sd-name">{{t "Name"}}</label><input id="sd-name" name="name" class="form-input" value="{{.Name}}" required></div>
+        <div class="form-group"><label class="form-label" for="sd-type">{{t "Art"}}</label>
+          <select id="sd-type" name="type" class="form-input">
+            <option value="lagerort"{{if eq .Type "lagerort"}} selected{{end}}>{{t "Lagerort"}}</option>
+            <option value="regal"{{if eq .Type "regal"}} selected{{end}}>{{t "Regal"}}</option>
+            <option value="fach"{{if eq .Type "fach"}} selected{{end}}>{{t "Fach"}}</option>
+            <option value="platz"{{if eq .Type "platz"}} selected{{end}}>{{t "Platz"}}</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label" for="sd-parent">{{t "Liegt in"}}</label>
+          <select id="sd-parent" class="form-input" data-parent-sel>
+            <option value="" data-keep data-depth="-2" selected>{{t "(aktuelle Lage – unverändert)"}}</option>
+            <option value="" data-depth="-1">{{t "– ganz oben (als Lagerort) –"}}</option>
+            {{range .ParentOptions}}{{if ne .ID $.ID}}<option value="{{.ID}}" data-depth="{{.Depth}}">{{.Path}}</option>{{end}}{{end}}
+          </select></div>
+        <div class="form-group" data-loc><label class="form-label" for="sd-loc">{{t "Standort"}}</label><input id="sd-loc" name="location" class="form-input" value="{{.Location}}" placeholder="{{t "z. B. Halle B"}}"></div>
+        <div class="form-group" data-cap><label class="form-label" for="sd-cap">{{t "Kapazität"}}</label><input id="sd-cap" name="capacity" class="form-input" value="{{.Capacity}}" placeholder="{{t "optional"}}"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label" for="sd-desc">{{t "Beschreibung"}}</label><input id="sd-desc" name="description" class="form-input" value="{{.Description}}"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label" for="sd-dept">{{t "Abteilung"}}</label>
+          {{$in := false}}{{range .DeptOptions}}{{if eq .ID $.DeptOwn}}{{$in = true}}{{end}}{{end}}
+          <select id="sd-dept" name="department_id" class="form-input">
+            <option value=""{{if not .DeptOwn}} selected{{end}}>{{t "– keine eigene (erbt) –"}}</option>
+            {{if and .DeptOwn (not $in)}}<option value="{{.DeptOwn}}" selected>{{or .DeptName (t "(aktuelle Abteilung)")}}</option>{{end}}
+            {{range .DeptOptions}}<option value="{{.ID}}"{{if eq .ID $.DeptOwn}} selected{{end}}>{{.Name}}</option>{{end}}
+          </select>
+          <p class="rec-sub" style="margin:var(--sp-1) 0 0">{{t "Ohne eigene Abteilung gilt die des übergeordneten Lagerorts. Unterorte erben die Abteilung."}}</p></div>
+      </div>
+      <p class="rec-sub" style="margin:var(--sp-1) 0 0">{{t "Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand."}}</p>
+      <div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3);justify-content:flex-end;flex-wrap:wrap">
+        <button type="reset" class="btn"><i class="ti ti-x" aria-hidden="true"></i> {{t "Zurücksetzen"}}</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy" aria-hidden="true"></i> {{t "Speichern"}}</button>
+      </div>
+    </form>
+  </div>{{else}}<p class="wt-hint" role="note">{{t "Diesen Lagerort darfst du nicht bearbeiten (Recht „Lager bearbeiten“ in seiner Abteilung)."}}</p>{{end}}
+  {{if ne .Type "platz"}}{{if .CanCreate}}<div class="card" id="new-child">
+    <div class="card-title"><span><i class="ti ti-plus"></i> {{t "Unterort anlegen"}}</span></div>
+    <div id="sd-child-msg" data-swap-errors role="status" style="font-size:var(--fs-sm)"></div>
+    <form hx-post="/storage/{{.ID}}/children-web" hx-target="#sd-child-msg" data-swap-errors hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:flex-end">
+      <div class="form-group" style="margin:0"><label class="form-label" for="sd-child-type">{{t "Art"}}</label>
+        <select id="sd-child-type" name="type" class="form-input">
+          {{if eq .Type "lagerort"}}<option value="regal">{{t "Regal"}}</option>{{end}}
+          {{if or (eq .Type "lagerort") (eq .Type "regal")}}<option value="fach">{{t "Fach"}}</option>{{end}}
+          <option value="platz">{{t "Platz"}}</option>
+        </select></div>
+      <div class="form-group" style="margin:0;flex:1;min-width:12em"><label class="form-label" for="sd-child-name">{{t "Name"}}</label><input id="sd-child-name" name="name" class="form-input" required></div>
+      <div class="form-group" style="margin:0"><label class="form-label" for="sd-child-cap">{{t "Kapazität"}}</label><input id="sd-child-cap" name="capacity" class="form-input" placeholder="{{t "optional"}}" style="width:8em"></div>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Anlegen"}}</button>
+    </form>
+  </div>{{else}}<p class="wt-hint" role="note" id="new-child">{{t "Unterorte anlegen darf hier nur, wer Ersatzteile und Lagerorte anlegen darf."}}</p>{{end}}{{end}}
+</div>
+{{end}}
+
+{{define "scripts"}}{{if .BaseData.Stock}}
+<script>
+// Reiter „Bearbeiten“ (storage-edit-pane): „Liegt in“ nur nach einer Änderung mitschicken,
+// Art passend zum Ziel (Lagerort → Regal → Fach → Platz), Standort nur am Lagerort.
+(function () {
+  var f = document.getElementById('sd-edit-form');
+  if (!f) return;
+  var ps = f.querySelector('[data-parent-sel]'), ts = f.elements.type;
+  var depth = {lagerort: 0, regal: 1, fach: 2, platz: 3};
+  function sync() {
+    var opt = ps.options[ps.selectedIndex], keep = !opt || opt.hasAttribute('data-keep');
+    if (keep) ps.removeAttribute('name'); else ps.setAttribute('name', 'parent_id');
+    var d = keep ? -2 : +opt.getAttribute('data-depth');
+    Array.from(ts.options).forEach(function (o) {
+      o.disabled = d === -2 ? false : (d < 0 ? o.value !== 'lagerort' : depth[o.value] <= d);
+    });
+    if (ts.selectedOptions[0] && ts.selectedOptions[0].disabled) { var ok = Array.from(ts.options).find(function (o) { return !o.disabled; }); if (ok) ts.value = ok.value; }
+    f.querySelector('[data-loc]').style.display = ts.value === 'lagerort' ? '' : 'none';
+    f.querySelector('[data-cap]').style.display = ts.value === 'lagerort' ? 'none' : '';
+  }
+  ps.addEventListener('change', sync); ts.addEventListener('change', sync);
+  f.addEventListener('reset', function () { window.setTimeout(sync, 0); });
+  sync();
+  // Fehler (400/403/409) als Text ins Meldungsfeld statt still verwerfen
+  document.body.addEventListener('htmx:beforeSwap', function (e) {
+    var st = e.detail.xhr.status, t = e.detail.target;
+    if (st >= 400 && st < 500 && t && t.hasAttribute('data-swap-errors')) { e.detail.shouldSwap = true; e.detail.isError = false; }
+  });
+})();
+</script>
+{{end}}{{end}}

@@ -3,10 +3,10 @@
 {{/* Lagerbewegungen (stock_movements_list.go, 0.82.96): Baustein Liste – Filter, Reiter nach Art,
      Gruppen nach Infrastruktur, Detail daneben. Vorlage Liste. */}}
 <div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
-  <div>
+  {{if not .Stock}}<div>
     <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</h1>
     <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">{{t "Jede Buchung im Lager: Zugang, Abgang, Umlagerung, Korrektur, Inventur und Reservierung – mit Teil, Lagerort, Anlage und Vorgang."}}</p>
-  </div>
+  </div>{{end}}
 
   <form class="lb-filter" method="get" action="/inventory/movements" aria-label="{{t "Filter"}}">
     {{with .Part}}<input type="hidden" name="teil" value="{{.}}">{{end}}
@@ -15,10 +15,10 @@
     <label class="lb-f"><span>{{t "Von"}}</span><input class="form-input" type="date" name="von" value="{{.From}}"></label>
     <label class="lb-f"><span>{{t "Bis"}}</span><input class="form-input" type="date" name="bis" value="{{.To}}"></label>
     <label class="lb-f grow"><span>{{t "Suche"}}</span><input class="form-input" type="search" name="q" value="{{.Search}}" placeholder="{{t "Teil, Referenz, Notiz, Vorgang"}}" maxlength="100"></label>
-    <label class="lb-f"><span>{{t "Lagerort (mit Unterorten)"}}</span>
+    {{if .Stock}}<input type="hidden" name="lagerort" value="{{.Storage}}">{{/* Lagerort wählt der Baum */}}{{else}}<label class="lb-f"><span>{{t "Lagerort (mit Unterorten)"}}</span>
       <select class="form-input" name="lagerort"><option value="">{{t "Alle Lagerorte"}}</option>
         {{range .Storages}}<option value="{{.Value}}"{{if eq .Value $.Storage}} selected{{end}}>{{.Label}}</option>{{end}}
-      </select></label>
+      </select></label>{{end}}
     <div class="lb-f"><span>{{t "Anlage (mit Unteranlagen)"}}</span>
       {{template "infra-tree-picker" (dict "Compact" true "TargetID" "mv-infra" "SelectedLabelID" "mv-infra-label" "Label" (t "Anlage") "Name" "anlage" "Value" .Infra "SelectedLabel" .InfraLabel)}}</div>
     <label class="lb-f"><span>{{t "Vorgang"}}</span>

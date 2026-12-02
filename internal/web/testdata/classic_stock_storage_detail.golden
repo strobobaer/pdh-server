@@ -40,6 +40,7 @@
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-info-circle"></i> Stammdaten</span></div>
       <div class="rec-f"><div class="rec-l">Typ</div><div class="rec-v">Regal</div></div>
+      <div class="rec-f"><div class="rec-l">Abteilung</div><div class="rec-v">Instandhaltung (eigene)</div></div>
       <div class="rec-f"><div class="rec-l">Standort</div><div class="rec-v">EG</div></div>
       <div class="rec-f"><div class="rec-l">Kapazität</div><div class="rec-v">20</div></div>
       <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">links</div></div>
@@ -182,6 +183,7 @@
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-info-circle"></i> Stammdaten</span></div>
       <div class="rec-f"><div class="rec-l">Typ</div><div class="rec-v">Lagerort</div></div>
+      <div class="rec-f"><div class="rec-l">Abteilung</div><div class="rec-v">keine – sichtbar für alle mit Lager-Recht</div></div>
       
       
       <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">—</div></div>

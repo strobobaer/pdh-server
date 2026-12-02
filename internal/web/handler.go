@@ -3344,7 +3344,16 @@ type StoragePageData struct {
 	NewOpen     bool
 	CopyNode    *StorageNodeView
 	DeptOptions []deptOption
+	// Formular „Neuer Lagerort“ (beide Rahmen): RootNeedsDept = ohne inventory.create
+	// überall – dann fehlt die Wahl „keine Abteilung“; RootDept = vorgewählte Abteilung
+	// (die eigene, wenn sie in DeptOptions steht)
+	RootNeedsDept bool
+	RootDept      string
 }
+
+// Depth: Ebene des Lagerorts (lagerort 0 … platz 3) – Kopieren-Karte: Ziele ab dieser
+// Ebene sind gesperrt (wie openStorageCopy in storage.gohtml).
+func (v StorageNodeView) Depth() int { return storageDepth[v.Type] }
 
 // storageTypeIcon: Symbol des Lagertyps (icons.go, änderbar unter /admin/icons).
 func storageTypeIcon(t storage.NodeType) string { return iconClass("storage." + string(t)) }

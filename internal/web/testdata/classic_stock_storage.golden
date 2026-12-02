@@ -168,6 +168,7 @@
 <div class="catf-wrap" hx-get="/categories/filter/storage" hx-trigger="load" hx-swap="innerHTML"
      hx-vals='js:{url: location.pathname + location.search}'></div>
 
+<template id="storage-dept-opts"><option value="">– keine eigene (erbt) –</option><option value="d1">Instandhaltung</option><option value="d2">Werkzeugbau</option></template>
 <template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option><option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option></template>
 
 <div id="new-root" style="display:none" class="card">
@@ -178,6 +179,8 @@
       <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+        <select name="department_id" class="form-input"><option value="">– keine (für alle mit Lager-Recht sichtbar) –</option><option value="d1" selected>Instandhaltung</option><option value="d2">Werkzeugbau</option></select></div>
     </div>
     
 
@@ -322,6 +325,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="EG" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="100" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="Halle 1"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -463,6 +468,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current="d1"><option value="d1">(aktuelle Abteilung)</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -604,6 +611,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -831,6 +840,7 @@
 <div class="catf-wrap" hx-get="/categories/filter/storage" hx-trigger="load" hx-swap="innerHTML"
      hx-vals='js:{url: location.pathname + location.search}'></div>
 
+<template id="storage-dept-opts"><option value="">– keine eigene (erbt) –</option><option value="d1">Instandhaltung</option><option value="d2">Werkzeugbau</option></template>
 <template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option><option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option></template>
 
 <div id="new-root" style="display:none" class="card">
@@ -841,6 +851,8 @@
       <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+        <select name="department_id" class="form-input"><option value="">– keine (für alle mit Lager-Recht sichtbar) –</option><option value="d1" selected>Instandhaltung</option><option value="d2">Werkzeugbau</option></select></div>
     </div>
     
 
@@ -985,6 +997,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="EG" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="100" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="Halle 1"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -1126,6 +1140,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current="d1"><option value="d1">(aktuelle Abteilung)</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -1267,6 +1283,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -1384,6 +1402,7 @@
 <div class="catf-wrap" hx-get="/categories/filter/storage" hx-trigger="load" hx-swap="innerHTML"
      hx-vals='js:{url: location.pathname + location.search}'></div>
 
+<template id="storage-dept-opts"><option value="">– keine eigene (erbt) –</option></template>
 <template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option></template>
 
 <div id="new-root" style="display:none" class="card">
@@ -1394,6 +1413,8 @@
       <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+        <select name="department_id" class="form-input"><option value="">– keine (für alle mit Lager-Recht sichtbar) –</option></select></div>
     </div>
     
 
@@ -1538,6 +1559,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="EG" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="100" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="Halle 1"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -1679,6 +1702,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current="d1"><option value="d1">(aktuelle Abteilung)</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -1820,6 +1845,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">

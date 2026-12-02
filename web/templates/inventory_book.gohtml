@@ -4,7 +4,7 @@
      Positionen, unten groß Buchen und Abbrechen. Am Terminal mit größeren Flächen. */}}
 <div class="mb{{if .Terminal}} mb-touch{{end}}" id="mb" data-art="{{.Art}}">
   <div class="mb-head">
-    <h1><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i> {{t "Material buchen"}}</h1>
+    {{if not .NewFrame}}<h1><i class="ti ti-arrows-exchange-2" aria-hidden="true"></i> {{t "Material buchen"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
     {{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements"><i class="ti ti-history" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</a>{{end}}
   </div>
   {{with .Terminal}}<div class="mb-term" role="status">

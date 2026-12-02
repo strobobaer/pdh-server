@@ -64,10 +64,11 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 	tree := []StorageNodeView{{ID: "l1", Name: "Hauptlager", Type: "lagerort", TypeLabel: "Lagerort", TypeIcon: "ti-building-warehouse",
 		Description: "Halle 1", Location: "EG", Capacity: "100", CurrentParts: 3, ChildType: "regal", ChildTypeLabel: "Regal",
 		Children: []StorageNodeView{{ID: "r1", Name: "Regal A", Type: "regal", TypeLabel: "Regal", TypeIcon: "ti-layout-rows", ParentID: "l1",
-			CurrentParts: 2, ChildType: "fach", ChildTypeLabel: "Fach",
+			CurrentParts: 2, ChildType: "fach", ChildTypeLabel: "Fach", DeptOwn: "d1", DeptEff: "d1",
 			Children: []StorageNodeView{{ID: "f1", Name: "Fach 1", Type: "fach", TypeLabel: "Fach", TypeIcon: "ti-box", ParentID: "r1",
 				CurrentParts: 1, ChildType: "platz", ChildTypeLabel: "Platz"}}}}}}
 	st := StoragePageData{Tree: tree, Targets: storageTargets(tree), CanEdit: true, Message: "Angelegt.",
+		DeptOptions: []deptOption{{ID: "d1", Name: "Instandhaltung"}, {ID: "d2", Name: "Werkzeugbau"}}, RootDept: "d1",
 		Stats: map[string]int{"lagerort": 1, "regal": 1, "fach": 1, "platz": 0, "parts": 3}}
 	st.Title = "Lagerorte"
 	bulk := st
@@ -82,7 +83,8 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 		Children: []storageChild{{ID: "f1", Name: "Fach 1", TypeLabel: "Fach", Icon: "ti-box", Parts: 1}},
 		Stock: []storageStockRow{{PartID: "s1", PartNumber: "4711", Name: "Kugellager", Unit: "Stk", Qty: "4", MinQty: "2",
 			Path: "Hauptlager › Regal A › Fach 1", NodeID: "f1", StatusLabel: "OK", StatusClass: "b-green"}},
-		Movements: moves, MovementParts: map[string]string{"s1": "4711 · Kugellager"}, PartCount: 1, StockValue: "50,00 €"}
+		Movements: moves, MovementParts: map[string]string{"s1": "4711 · Kugellager"}, PartCount: 1, StockValue: "50,00 €",
+		DeptOwn: "d1", DeptEff: "d1", DeptName: "Instandhaltung"}
 	sd.Title = "Regal A"
 	sdEmpty := StorageDetailData{ID: "l9", Name: "Leer", Type: "lagerort", TypeLabel: "Lagerort", Icon: "ti-building-warehouse",
 		MovementParts: map[string]string{}, Error: "Nicht gefunden"}
