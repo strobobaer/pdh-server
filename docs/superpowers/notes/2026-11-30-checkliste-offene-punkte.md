@@ -165,7 +165,7 @@ Sicht unsichtbar, Funktionen ausgegraut.
 - [ ] 0.82.102 Umbuchen und Inventur als eigene Seiten (danach: Lesewege der Schnittstelle mit Recht und Abteilung).
 - [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen).
 - [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
-- [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen – mit dem neuen Rechtskataster, siehe F –, Daten, KVP, Projekte, Stillstände).
+- [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen – mit dem neuen Rechtskataster, siehe F –, Daten, KVP, Projekte, Stillstände) Anwender 02.12.2026: Listenseite mit Baum, Kurzansicht und Menüband ausdrücklich auch für Stillstände, KVP, Projekte usw.; nicht vorziehen, Reihenfolge bleibt.
 
 ## F. Rechtskataster im Bereich Wissen (Anwender 02.12.2026)
 
