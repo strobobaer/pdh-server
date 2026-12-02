@@ -1840,10 +1840,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Liste geht vor); Kommentare aus zweiter Tabelle (Störungs-ID, Benutzer, Zeit)
     über eine Regel je Spalte → Maßnahme/Ursache/Kommentar (Vorgabe Kommentar).
     **Gebaut** (02.12.2026) auf Branch `feature/abgleich-zielart` (lokal;
-    Migrationen 242–246, kein neues Recht; Plan
+    Migrationen 242–247 – 247 `sync_profiles.comments_from` für stille alte
+    Kommentare nach dem Update und Index der gesendeten Kommentare –, kein neues
+    Recht; Schlusskorrektur `.superpowers/sdd/2026-12-02-abgleich-zielart/final-fix-report.md`; Plan
     `docs/superpowers/plans/2026-12-02-abgleich-zielart.md`, Ledger
     `.superpowers/sdd/2026-12-02-abgleich-zielart/`; Handbuch, Änderungsprotokoll
-    und Übersetzungen nachgezogen). Offen: Schlussprüfung, Browserprüfung,
+    und Übersetzungen nachgezogen). Schlussprüfung (Claude und Codex) mit
+    Schlusskorrektur erledigt. Offen: Browserprüfung,
     Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung). Frage an den
     Anwender: Der Kommentar-Import verlangt noch „Schreiben erlaubt“ an der
     Verbindung – soll das entfallen?

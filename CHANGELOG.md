@@ -13,26 +13,28 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.101] – 2026-12-02
 
 ### Neu
-- Der Abgleich legt aus einer Tabelle nach einer Regel-Liste Störmeldungen, Tickets, Rüstzeiten, Ordnung & Sauberkeit oder Stillstände an – je Zeile die erste passende Regel.
-- Ordnung & Sauberkeit ist eine eigene Zeitart: Sie zählt nicht als Rüsten und löst keine Überschreitung aus.
-- Rüstzeit, Ordnung & Sauberkeit und Stillstand entstehen direkt aus dem Abgleich; fehlende Pflichtangaben melden die Zeile als Fehler und werden im nächsten Lauf erneut versucht.
-- „Beendet am“ schließt einen Vorgang mit dem Datum des Fremdsystems; wird das Datum geleert, öffnet er wieder.
-- „Auf alle bisherigen Importe anwenden“ stellt schon übernommene Vorgänge still auf die neuen Regeln um, mit Vorschau, Fortschrittsbalken und Eintrag im Protokoll.
+- Der Abgleich legt aus einer Tabelle nach einer Regel-Liste Störmeldungen, Tickets, Rüstzeiten, Ordnung & Sauberkeit oder Stillstände an – je Zeile die erste passende Regel; fehlen Anlage, Beginn oder Rüstgrund, meldet der Lauf die Zeile als Fehler und versucht sie beim nächsten Mal erneut.
+- Ordnung & Sauberkeit ist eine eigene Zeitart: Sie zählt nicht als Rüsten, hat keine Grund-Auswahl und löst keine Überschreitung aus.
+- „Beendet am“ schließt einen Vorgang mit dem Datum des Fremdsystems; solange es gesetzt ist, öffnet ein offener Status im Fremdsystem ihn nicht wieder, wird das Datum geleert, öffnet er wieder.
+- „Auf alle bisherigen Importe anwenden“ stellt schon übernommene Vorgänge still auf die neuen Regeln um, mit Vorschau, Fortschrittsbalken und Eintrag im Protokoll; Angaben, die es in der neuen Art nicht gibt, stehen als Vermerk am Vorgang.
 - Kategorien und Zuordnungslisten im Abgleich legen fest, wer zuständig ist; ausgeschiedene Zuständige lassen sich ersetzen.
 - Kommentare aus dem Fremdsystem werden per Regel zu Kommentar, Maßnahme oder Ursache.
 - In der Rüstzeit-Auswertung wählst du bei „Art“ zwischen Rüsten und Ordnung & Sauberkeit und siehst die einzelnen Zeiten.
 
 ### Geändert
 - Das Ziel je Zeile lässt sich auch ändern, wenn schon Verknüpfungen bestehen.
-- Alte Adressen umgestellter Vorgänge leiten auf den neuen Vorgang weiter.
+- Alte Adressen umgestellter Vorgänge leiten auf den neuen Vorgang weiter, wenn du ihn sehen darfst.
+- Beim Umstellen entfallen noch nicht gesendete Änderungshinweise des alten Vorgangs.
+- Rüstzeiten aus dem Abgleich zeigen keine Überschreitung der Höchstdauer und lösen keine „Störung durch Rüsten“ aus – das Fremdsystem führt sie.
+- Nach dem Update kommen Kommentare aus dem Fremdsystem erstmals herein; ältere kommen still, ohne Benachrichtigung.
 - Das Vorgangsbrett Rüstzeiten zeigt die Herkunft (Easy-Modus, Terminal, Abgleich) als Schild.
 - Die Kommentare haben im Abgleich-Profil einen eigenen Schritt.
 - Vorlagen mit Zuständigkeit lassen sich auf Versionen vor 0.82.101 nicht einspielen.
 
 ### Behoben
 - Kommentare aus dem Fremdsystem wurden seit 0.82.74 nie übernommen.
-- Verlaufseinträge und das Hinausschreiben nutzen bei „Ziel je Zeile“ die Art des Vorgangs.
-- Die Vorschau meldet nicht lesbare Nachschlagetabellen.
+- Bei „je nach Regel“ standen Verlaufseinträge und Änderungen fürs Fremdsystem teils unter der falschen Vorgangsart.
+- Ist eine Nachschlagetabelle nicht lesbar, sagt die Vorschau das jetzt, statt still leere Texte zu zeigen.
 
 ### Sicherheit
 - Zuständige an Kategorien lassen sich nur aus Abteilungen wählen, in denen man Tickets oder Störmeldungen bearbeiten darf.
