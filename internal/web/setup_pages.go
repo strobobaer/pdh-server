@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/recmove"
 	"pdh/internal/modules/ruesten"
 )
 
@@ -161,6 +162,9 @@ func (h *Handler) SetupDetailPage(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	if !uuidInPathRe.MatchString(id) {
 		http.NotFound(w, r)
+		return
+	}
+	if h.movedRedirect(w, r, recmove.KindSetup, id) { // umgewandelt (record_moved)
 		return
 	}
 	if !h.setupCan(r, permSetupView, id) {

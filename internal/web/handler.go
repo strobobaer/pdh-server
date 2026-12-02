@@ -28,6 +28,7 @@ import (
 	"pdh/internal/core/mqttimport"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/rbac"
+	"pdh/internal/core/recmove"
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
 	"pdh/internal/core/storage"
@@ -3002,6 +3003,9 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 
 	fault, err := h.faults.GetByID(ctx, id)
 	if err != nil {
+		if h.movedRedirect(w, r, recmove.KindFault, id) { // umgewandelt (record_moved)
+			return
+		}
 		http.Redirect(w, r, "/faults", http.StatusFound)
 		return
 	}
@@ -3163,6 +3167,9 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 
 	t, err := h.tickets.GetByID(ctx, id)
 	if err != nil {
+		if h.movedRedirect(w, r, recmove.KindTicket, id) { // umgewandelt (record_moved)
+			return
+		}
 		http.Redirect(w, r, "/tickets", http.StatusFound)
 		return
 	}
