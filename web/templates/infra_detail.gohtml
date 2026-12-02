@@ -351,12 +351,12 @@
         <label class="ih-date">Bis <input type="date" name="to" class="form-input"></label>
         <select name="kind" class="form-input" style="width:auto" title="Art">
           <option value="">Alle Arten</option>
-          <option value="fault">Störungen</option>
-          <option value="ticket">Tickets</option>
-          <option value="task">Aufgaben</option>
-          <option value="maintenance_task">Wartung</option>
-          <option value="setup">Rüstzeiten</option>
-          <option value="downtime">Stillstände</option>
+          {{if index .RecordKinds "fault"}}<option value="fault">Störungen</option>{{end}}
+          {{if index .RecordKinds "ticket"}}<option value="ticket">Tickets</option>{{end}}
+          {{if index .RecordKinds "task"}}<option value="task">Aufgaben</option>{{end}}
+          {{if index .RecordKinds "maintenance_task"}}<option value="maintenance_task">Wartung</option>{{end}}
+          {{if index .RecordKinds "setup"}}<option value="setup">Rüstzeiten</option>{{end}}
+          {{if index .RecordKinds "downtime"}}<option value="downtime">Stillstände</option>{{end}}
         </select>
         <select name="state" class="form-input" style="width:auto" title="Zustand">
           <option value="">Alle Zustände</option>

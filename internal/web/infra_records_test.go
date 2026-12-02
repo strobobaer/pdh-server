@@ -13,6 +13,15 @@ import (
 	"pdh/internal/core/users"
 )
 
+// recordsViewer: Ansichtsrecht für Anlagen und die genannten Arten, überall.
+func (e *histEnv) recordsViewer(first string, perms ...string) *users.User {
+	u := e.infraViewer(first, "Sicht")
+	for _, p := range perms {
+		e.grant(u, p, "")
+	}
+	return u
+}
+
 func (e *histEnv) getRecords(u *users.User, infra, query string) string {
 	e.t.Helper()
 	r := chi.NewRouter()
@@ -42,7 +51,7 @@ func recordsEnv(t *testing.T) (*histEnv, string, *users.User) {
 	ins("T-archiviert", "closed", "2026-01-01")
 	e.row("downtimes", `INSERT INTO downtimes (infrastructure_id, reason_name, started_at, ended_at, origin)
 		VALUES ($1::uuid, 'D-Grund', now() - interval '2 hours', now() - interval '1 hour', 'manual') RETURNING id::text`, root)
-	return e, root, e.infraViewer("Alex", "Ueberall")
+	return e, root, e.recordsViewer("Alex", "tickets.view", "faults.view", "downtime.view")
 }
 
 func TestInfraRecordsTab(t *testing.T) {
@@ -95,7 +104,7 @@ func TestInfraRecordsChildren(t *testing.T) {
 	root := e.infra("Wurzel", "", "")
 	child := e.infra("Kind", root, "")
 	e.row("tickets", `INSERT INTO tickets (title, description, infrastructure_id, created_by) VALUES ('T-kind', '', $1::uuid, $2::uuid) RETURNING id::text`, child, maker.ID)
-	all := e.infraViewer("Alex", "Ueberall")
+	all := e.recordsViewer("Alex", "tickets.view", "downtime.view")
 	if body := e.getRecords(all, root, ""); !strings.Contains(body, "T-kind") {
 		t.Errorf("Standard: Unteranlagen einbeziehen: %s", body)
 	}
@@ -122,12 +131,51 @@ func TestInfraRecordsDeptScope(t *testing.T) {
 	scoped := e.user("Sven", "Scoped")
 	scoped.Role = users.Role(role)
 	e.grant(scoped, "infrastructure.view", "")
+	e.grant(scoped, "tickets.view", "")
+	e.grant(scoped, "downtime.view", "")
+	e.row("downtimes", `INSERT INTO downtimes (infrastructure_id, reason_name, started_at, ended_at, origin)
+		VALUES ($1::uuid, 'D-in-A', now() - interval '2 hours', now() - interval '1 hour', 'manual') RETURNING id::text`, inA)
+	e.row("downtimes", `INSERT INTO downtimes (infrastructure_id, reason_name, started_at, ended_at, origin)
+		VALUES ($1::uuid, 'D-in-B', now() - interval '2 hours', now() - interval '1 hour', 'manual') RETURNING id::text`, inB)
 	body := e.getRecords(scoped, root, "")
-	if !strings.Contains(body, "T-in-A") || strings.Contains(body, "T-in-B") {
-		t.Errorf("nur Abteilung A erwartet: %s", body)
+	if !strings.Contains(body, "T-in-A") || strings.Contains(body, "T-in-B") || !strings.Contains(body, "D-in-A") || strings.Contains(body, "D-in-B") {
+		t.Errorf("nur Abteilung A (Ticket und Stillstand) erwartet: %s", body)
 	}
-	all := e.infraViewer("Alex", "Ueberall")
+	all := e.recordsViewer("Alex", "tickets.view", "downtime.view")
 	if body := e.getRecords(all, root, ""); !strings.Contains(body, "T-in-B") {
 		t.Errorf("ohne Einschränkung beide: %s", body)
+	}
+}
+
+// Ohne Ansichtsrecht der Art erscheinen deren Zeilen nicht.
+func TestInfraRecordsNeedsViewRight(t *testing.T) {
+	e, root, _ := recordsEnv(t)
+	e.row("faults", `INSERT INTO faults (title, description, infrastructure_id, created_by) VALUES ('F-sichtbar', '', $1::uuid, (SELECT id FROM users LIMIT 1)) RETURNING id::text`, root)
+	nofault := e.recordsViewer("Nora", "tickets.view")
+	body := e.getRecords(nofault, root, "")
+	if strings.Contains(body, "F-sichtbar") || strings.Contains(body, "D-Grund") || !strings.Contains(body, "T-offen") {
+		t.Errorf("nur Tickets erwartet: %s", body)
+	}
+	if body := e.getRecords(nofault, root, "filtered=1&kind=fault"); strings.Contains(body, "F-sichtbar") {
+		t.Errorf("Störung trotz fehlendem Recht: %s", body)
+	}
+	withFault := e.recordsViewer("Willi", "faults.view")
+	if body := e.getRecords(withFault, root, ""); !strings.Contains(body, "F-sichtbar") || strings.Contains(body, "T-offen") {
+		t.Errorf("nur Störungen erwartet: %s", body)
+	}
+}
+
+// Mehr als 200 Zeilen: der Hinweis „neueste“ erscheint, auch mit Abteilungsbeschränkung.
+func TestInfraRecordsTruncated(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Wurzel", "", "")
+	e.exec(`INSERT INTO tickets (title, description, infrastructure_id, created_by)
+		SELECT 'T-' || g, '', $1::uuid, $2::uuid FROM generate_series(1, 205) g`, root, maker.ID)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE infrastructure_id = $1::uuid`, root) })
+	all := e.recordsViewer("Alex", "tickets.view")
+	body := e.getRecords(all, root, "")
+	if n := strings.Count(body, `href="/tickets/`); n != 200 || !strings.Contains(body, "200") {
+		t.Errorf("200 Zeilen und Hinweis erwartet, %d: ", n)
 	}
 }
