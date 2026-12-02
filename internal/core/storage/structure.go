@@ -52,6 +52,10 @@ type StructureInput struct {
 	Name, Description, Location, Capacity string
 	Type                                  NodeType
 	ParentID                              *string // nil = ganz oben (Lagerort)
+	// DepartmentID: eigene Abteilung des Knotens (Migration 241). nil = unverändert lassen
+	// (Verschieben im Baum), "" = keine eigene (erbt vom Elternknoten), sonst die Abteilung.
+	// Die Rechte dazu prüft der Aufrufer (web: storageDeptChangeOK).
+	DepartmentID *string
 }
 
 // ChangeStructure speichert Name, Angaben, Art und Lage eines Knotens.
@@ -91,9 +95,16 @@ func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureIn
 	if in.Type != TypeLagerort {
 		in.Location = ""
 	}
+	setDept, dept := in.DepartmentID != nil, ""
+	if setDept {
+		dept = strings.TrimSpace(*in.DepartmentID)
+	}
+	// eine Anweisung: Lage und Abteilung ändern sich gemeinsam oder gar nicht
 	_, err = s.repo.db.Exec(ctx, `UPDATE storage_nodes SET name = $2, description = $3, location = $4, capacity = $5,
-			type = $6, parent_id = $7::uuid, updated_at = NOW() WHERE id = $1::uuid AND active`,
-		id, in.Name, in.Description, in.Location, in.Capacity, in.Type, in.ParentID)
+			type = $6, parent_id = $7::uuid,
+			department_id = CASE WHEN $8::boolean THEN NULLIF($9::text, '')::uuid ELSE department_id END,
+			updated_at = NOW() WHERE id = $1::uuid AND active`,
+		id, in.Name, in.Description, in.Location, in.Capacity, in.Type, in.ParentID, setDept, dept)
 	return err
 }
 

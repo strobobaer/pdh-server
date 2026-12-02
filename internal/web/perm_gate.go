@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -27,7 +28,9 @@ var recordDeptSource = map[string]struct {
 }{
 	"ticket": {"tickets", true}, "fault": {"faults", true}, "maintenance_task": {"maintenance_tasks", true},
 	"maintenance_plan": {"maintenance_plans", true}, "task": {"tasks", true}, "project": {"projects", true},
-	"it_asset": {"it_assets", false}, "kvp": {"kvp_ideas", false}, "part": {"spare_parts", false},
+	"it_asset": {"it_assets", false}, "kvp": {"kvp_ideas", false},
+	// "part" steht seit 0.82.100 nicht mehr hier: Abteilungen eines Ersatzteils kommen aus
+	// spare_part_department (Anlage ∪ Orte mit Bestand oder Reservierung, Migration 241).
 	setupRef:  {"setup_times", false},
 	meterRef:  {"energy_meters", false},
 	esppdhRef: {"esppdh_devices", false}, // ESPPDH-Geräte: Abteilung über die Anlage
@@ -35,11 +38,53 @@ var recordDeptSource = map[string]struct {
 
 // recordDepartments: Abteilungen eines Datensatzes (leer = keiner Abteilung
 // zugeordnet – dann gilt ein abteilungsbegrenztes Recht wie überall).
+// Bei einem Datenbankfehler ist das Ergebnis leer (offen, bekannter Bestand) – wer daraus
+// eine Sicht ableitet, nimmt recordDepartmentsErr.
 func (h *Handler) recordDepartments(ctx context.Context, refType, id string) []string {
-	if h.db == nil || id == "" {
+	if h.db == nil {
 		return nil
 	}
-	refType = refAlias(refType)
+	out, err := h.recordDepartmentsErr(ctx, refType, id)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+// errRecordDeptNoDB: ohne Datenbank lassen sich Abteilungen nicht laden.
+var errRecordDeptNoDB = errors.New("abteilungen: keine datenbank")
+
+// recordDepartmentsErr: wie recordDepartments, aber mit Fehler – ein Fehler darf nie als
+// „keine Abteilung“ (= für alle mit dem Recht) gelten (wie viewDepartments).
+// Typ ohne Abteilungsquelle oder leere ID: leer ohne Fehler.
+func (h *Handler) recordDepartmentsErr(ctx context.Context, refType, id string) ([]string, error) {
+	q := recordDeptQuery(refAlias(refType))
+	if q == "" || id == "" {
+		return nil, nil
+	}
+	if h.db == nil {
+		return nil, errRecordDeptNoDB
+	}
+	rows, err := h.db.Query(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		if d != "" {
+			out = append(out, d)
+		}
+	}
+	return out, rows.Err()
+}
+
+// recordDeptQuery: Abfrage der Abteilungen eines Datensatzes ($1 = ID); "" = Typ ohne Abteilung.
+func recordDeptQuery(refType string) string {
 	q := ""
 	if refType == "purchase_order" {
 		q = `SELECT department_id::text FROM purchase_orders WHERE id = $1::uuid AND department_id IS NOT NULL`
@@ -51,44 +96,48 @@ func (h *Handler) recordDepartments(ctx context.Context, refType, id string) []s
 		q = `SELECT department_id::text FROM app_requests WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if refType == "infrastructure" {
 		q = `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`
+	} else if refType == "storage" {
+		// Lagerort: eigene Abteilung oder die des nächsten Elternknotens (Migration 241)
+		q = `SELECT department_id::text FROM storage_department WHERE storage_node_id = $1::uuid`
+	} else if refType == "part" {
+		// Ersatzteil: Anlage ∪ Orte mit Bestand oder Reservierung (Migration 241)
+		q = `SELECT department_id::text FROM spare_part_department WHERE part_id = $1::uuid ORDER BY 1`
 	} else if src, ok := recordDeptSource[refType]; ok {
 		q = `SELECT idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = $1::uuid`
 		if src.group {
 			q += ` UNION SELECT g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = $1::uuid AND g.department_id IS NOT NULL`
 		}
-	} else {
-		return nil
 	}
-	rows, err := h.db.Query(ctx, q, id)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var d string
-		if rows.Scan(&d) == nil && d != "" {
-			out = append(out, d)
-		}
-	}
-	return out
+	return q
 }
 
 // recordDepartmentsBatch: Abteilungen vieler Datensätze in einer Abfrage (wie
-// recordDepartments, nur für Typen aus recordDeptSource; z. B. alle Karten eines Boards).
+// recordDepartments, nur für Typen aus recordDeptSource sowie "storage" und "part";
+// z. B. alle Karten eines Boards).
 // ok = false: Typ nicht unterstützt oder Datenbankfehler – dann je Datensatz prüfen.
 func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, ids []string) (map[string][]string, bool) {
-	src, ok := recordDeptSource[refAlias(refType)]
-	if h.db == nil || !ok {
+	var q string
+	switch refType = refAlias(refType); refType {
+	case "storage":
+		q = `SELECT storage_node_id::text, department_id::text FROM storage_department WHERE storage_node_id = ANY($1::uuid[])`
+	case "part":
+		q = `SELECT part_id::text, department_id::text FROM spare_part_department WHERE part_id = ANY($1::uuid[]) ORDER BY 1, 2`
+	default:
+		src, ok := recordDeptSource[refType]
+		if !ok {
+			return nil, false
+		}
+		q = `SELECT r.id::text, idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = ANY($1::uuid[])`
+		if src.group {
+			q += ` UNION SELECT r.id::text, g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = ANY($1::uuid[]) AND g.department_id IS NOT NULL`
+		}
+	}
+	if h.db == nil {
 		return nil, false
 	}
 	out := make(map[string][]string, len(ids))
 	if len(ids) == 0 {
 		return out, true
-	}
-	q := `SELECT r.id::text, idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = ANY($1::uuid[])`
-	if src.group {
-		q += ` UNION SELECT r.id::text, g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = ANY($1::uuid[]) AND g.department_id IS NOT NULL`
 	}
 	rows, err := h.db.Query(ctx, q, ids)
 	if err != nil {
