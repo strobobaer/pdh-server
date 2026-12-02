@@ -1785,5 +1785,12 @@
  "OK": "OK",
  "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "You lack the right “Storage: create spare parts and storage locations” for this department.",
  "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "No department available – you lack the right “Storage: create spare parts and storage locations” in any department.",
- "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "You lack the right ‘%s’ in a department for this."
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "You lack the right ‘%s’ in a department for this.",
+ "Stammdaten": "Master data",
+ "Lager & Bewegungen": "Stock & movements",
+ "Lieferanten & Einkauf": "Suppliers & purchasing",
+ "Kanban": "Kanban",
+ "Verwendung": "Usage",
+ "Bewegungen": "Movements",
+ "Die Bewegungen konnten nicht geladen werden.": "The movements could not be loaded."
 }

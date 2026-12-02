@@ -1785,5 +1785,12 @@
  "OK": "ОК",
  "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "За овој оддел недостасува правото „Магацин: креирање резервни делови и локации“.",
  "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "Нема оддел за избор – недостасува правото „Магацин: креирање резервни делови и локации“ во некој оддел.",
- "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "За ова недостасува правото ‚%s‘ во некој оддел."
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "За ова недостасува правото ‚%s‘ во некој оддел.",
+ "Stammdaten": "Основни податоци",
+ "Lager & Bewegungen": "Залиха и движења",
+ "Lieferanten & Einkauf": "Добавувачи и набавка",
+ "Kanban": "Канбан",
+ "Verwendung": "Употреба",
+ "Bewegungen": "Движења",
+ "Die Bewegungen konnten nicht geladen werden.": "Движењата не можеа да се вчитаат."
 }

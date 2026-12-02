@@ -1785,5 +1785,12 @@
  "OK": "Tamam",
  "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "Bu departman için „Depo: yedek parça ve depo konumu oluşturma” yetkisi eksik.",
  "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "Seçilebilir departman yok – bir departmanda „Depo: yedek parça ve depo konumu oluşturma” yetkisi eksik.",
- "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "Bunun için bir departmanda ‚%s‘ yetkisi eksik."
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "Bunun için bir departmanda ‚%s‘ yetkisi eksik.",
+ "Stammdaten": "Ana veriler",
+ "Lager & Bewegungen": "Stok ve hareketler",
+ "Lieferanten & Einkauf": "Tedarikçiler ve satın alma",
+ "Kanban": "Kanban",
+ "Verwendung": "Kullanım",
+ "Bewegungen": "Hareketler",
+ "Die Bewegungen konnten nicht geladen werden.": "Hareketler yüklenemedi."
 }

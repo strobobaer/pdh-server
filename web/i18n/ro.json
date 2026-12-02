@@ -1785,5 +1785,12 @@
  "OK": "OK",
  "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "Pentru acest departament lipsește dreptul „Depozit: creare piese de schimb și locații”.",
  "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "Niciun departament disponibil – lipsește dreptul „Depozit: creare piese de schimb și locații” într-un departament.",
- "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "Pentru aceasta lipsește dreptul ‚%s‘ într-un departament."
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "Pentru aceasta lipsește dreptul ‚%s‘ într-un departament.",
+ "Stammdaten": "Date de bază",
+ "Lager & Bewegungen": "Stoc și mișcări",
+ "Lieferanten & Einkauf": "Furnizori și achiziții",
+ "Kanban": "Kanban",
+ "Verwendung": "Utilizare",
+ "Bewegungen": "Mișcări",
+ "Die Bewegungen konnten nicht geladen werden.": "Mișcările nu au putut fi încărcate."
 }
