@@ -1853,6 +1853,8 @@
  "%d nicht mehr in der Quelle – unverändert": "%d artık kaynakta yok – değişmedi",
  "%d mit Fehler (siehe Protokoll)": "%d hatalı (günlüğe bakın)",
  "%d lassen sich nicht umstellen und bleiben, wie sie sind": "%d dönüştürülemez ve olduğu gibi kalır",
+ "… und %d weitere (siehe Protokoll unter Betrieb)": "… ve %d tane daha (bkz. İşletim altındaki günlük)",
+ "Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen, dann anwenden.": "Profilde test edilmemiş değişiklikler var – lütfen önce Test adımında kontrol edin, sonra uygulayın.",
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "Önizlemeden sonra ayarlar değişti – lütfen önizlemeyi yeniden oluşturun.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Eşitleme bu sunucuda çalışmaz (yansı)",
  "Vorschau neu erstellen": "Önizlemeyi yeniden oluştur",

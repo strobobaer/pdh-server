@@ -2,7 +2,7 @@
      (0.82.101, sync_retro.go). Läuft ein Auftrag, lädt sich die Karte alle 2 s neu
      (GET /sync/{id}/retro-status); pdh-sync-rules.js zeigt den Fortschritt in der Statusleiste. */}}
 {{define "sync-retro"}}
-<div id="sy-retro" class="card sy-retro" data-sy-retro data-retro-state="{{if .Running}}running{{else if .Has}}done{{else}}idle{{end}}" data-retro-progress="{{.Pct}}"
+<div id="sy-retro" class="card sy-retro" data-sy-retro data-retro-state="{{if .Running}}running{{else if .Err}}failed{{else if .Has}}done{{else}}idle{{end}}" data-retro-progress="{{.Pct}}"
   data-retro-label="{{if .Dry}}{{t "Vorschau wird erstellt"}}{{else}}{{t "Wird auf alle bisherigen Importe angewendet"}}{{end}}"
   data-retro-done="{{if .Err}}{{.Err}}{{else if .Dry}}{{t "Vorschau fertig"}}{{else}}{{t "Auf alle bisherigen Importe angewendet"}}{{end}}"
   {{if .Running}}hx-get="/sync/{{.ProfileID}}/retro-status?tab={{.Tab}}" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
@@ -35,11 +35,12 @@
   </ul>
   {{if .Blocked}}
   <details class="sy-retro-blocked">
-    <summary>{{t "%d lassen sich nicht umstellen und bleiben, wie sie sind" (len .Blocked)}}</summary>
-    <ul class="sy-retro-list">{{range .Blocked}}<li>{{t "Meldung"}} {{.Key}} → {{.Kind}}: {{.Reason}}</li>{{end}}</ul>
+    <summary>{{t "%d lassen sich nicht umstellen und bleiben, wie sie sind" .BlockedTotal}}</summary>
+    <ul class="sy-retro-list">{{range .Blocked}}<li>{{t "Meldung"}} {{.Key}} → {{.Kind}}: {{.Reason}}</li>{{end}}{{if .BlockedMore}}<li>{{t "… und %d weitere (siehe Protokoll unter Betrieb)" .BlockedMore}}</li>{{end}}</ul>
   </details>
   {{end}}
-  {{if .Stale}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{t "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen."}}</div>{{end}}
+  {{if .Stale}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{t "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen."}}</div>
+  {{else if .Draft}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{t "Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen, dann anwenden."}}</div>{{end}}
   {{end}}
   {{if .Mirror}}
   <div class="sy-info" style="margin-top:var(--sp-2)"><i class="ti ti-info-circle"></i> {{t "Auf diesem Server läuft der Abgleich nicht (Spiegel)"}}</div>

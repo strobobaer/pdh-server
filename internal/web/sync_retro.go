@@ -93,7 +93,8 @@ type SyncRetroView struct {
 	Done, Total    int
 	Err            string
 	Stale          bool // Vorschau passt nicht mehr zur Einrichtung
-	CanApply       bool // „Jetzt anwenden“ erst nach einer passenden Vorschau
+	Draft          bool // Profil im Entwurf: erst testen, dann anwenden
+	CanApply       bool // „Jetzt anwenden“ erst nach einer passenden Vorschau und nicht im Entwurf
 	Applied        bool // fertig ausgeführt
 	To             []syncRetroKindRow
 	Kept, Closed   int
@@ -103,6 +104,8 @@ type SyncRetroView struct {
 	CommentsMoved  int // schon übernommene Kommentare, die neu eingeordnet werden
 	Failed         int
 	Blocked        []syncRetroBlockedRow
+	BlockedMore    int // gesperrte Zeilen über die gezeigten hinaus
+	BlockedTotal   int
 }
 
 func syncRetroTab(tab string) string {
@@ -141,14 +144,20 @@ func (h *Handler) syncRetroView(ctx context.Context, p *extsync.Profile, tab str
 		v.CommentsMoved = s.CommentsMoved
 		v.Failed = job.Result.Failed
 		for _, b := range s.Blocked {
+			if len(v.Blocked) >= extsync.MaxRetroBlocked {
+				break
+			}
 			v.Blocked = append(v.Blocked, syncRetroBlockedRow{Key: syncKeyText(b.ForeignKey), Kind: extsync.TargetKindLabel(b.Kind), Reason: b.Reason})
 		}
+		v.BlockedTotal = s.BlockedTotal()
+		v.BlockedMore = v.BlockedTotal - len(v.Blocked)
 	}
 	v.Applied = !job.Dry && job.Err == ""
 	if job.Dry && job.Err == "" && !v.Mirror {
 		fp, err := h.syncRetroFingerprint(ctx, p)
 		v.Stale = err != nil || fp != job.Fingerprint
-		v.CanApply = !v.Stale
+		v.Draft = p.State == extsync.StateDraft
+		v.CanApply = !v.Stale && !v.Draft
 	}
 	return v
 }

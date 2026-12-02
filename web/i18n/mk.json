@@ -1853,6 +1853,8 @@
  "%d nicht mehr in der Quelle – unverändert": "%d веќе не се во изворот – непроменети",
  "%d mit Fehler (siehe Protokoll)": "%d со грешка (види дневник)",
  "%d lassen sich nicht umstellen und bleiben, wie sie sind": "%d не можат да се претворат и остануваат исти",
+ "… und %d weitere (siehe Protokoll unter Betrieb)": "… и уште %d (види дневник под Работа)",
+ "Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen, dann anwenden.": "Профилот има нетестирани промени – прво проверете ги во чекорот Тест, потоа применете.",
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "Поставувањето се промени по прегледот – ве молиме создајте го прегледот повторно.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Усогласувањето не работи на овој сервер (огледало)",
  "Vorschau neu erstellen": "Создај го прегледот повторно",

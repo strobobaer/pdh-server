@@ -60,7 +60,7 @@
   // Zustand (data-retro-state), Fortschritt in Prozent (data-retro-progress)
   // und die Texte (data-retro-label, data-retro-done); läuft der Auftrag, zeigt
   // die Statusleiste den echten Fortschritt (pdhStatusProgress), danach das
-  // Ergebnis. Die Karte lädt sich per htmx alle 2 s neu.
+  // Ergebnis bzw. bei „failed“ den Fehler. Die Karte lädt sich per htmx alle 2 s neu.
   var retroBusy = false;
   function retro() {
     var el = document.querySelector('[data-sy-retro]');
@@ -76,7 +76,12 @@
       if (typeof window.pdhStatusProgress === 'function') window.pdhStatusProgress(pct);
     } else if (retroBusy) {
       retroBusy = false;
-      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('ok', el.getAttribute('data-retro-done') || '');
+      if (typeof window.setGlobalStatus === 'function') {
+        // Fehlgeschlagen (data-retro-state="failed"): als Fehler, nicht als „fertig“.
+        var msg = el.getAttribute('data-retro-done') || '';
+        if (state === 'failed') window.setGlobalStatus('error', msg, null, msg);
+        else window.setGlobalStatus('ok', msg);
+      }
     }
   }
 

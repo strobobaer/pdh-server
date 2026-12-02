@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -148,8 +149,12 @@ func TestSyncRetroStatusFragment(t *testing.T) {
 		t.Error("laufend: Taste „Jetzt anwenden“")
 	}
 
-	// Fertige Vorschau mit passender Einrichtung: Ergebnis, Liste der gesperrten, „Jetzt anwenden“.
+	// Fertige Vorschau mit passender Einrichtung (getestet, nicht im Entwurf):
+	// Ergebnis, Liste der gesperrten, „Jetzt anwenden“.
 	h.syncRunner = extsync.NewRunner(extsync.RunnerConfig{Store: h.syncStore()}) // nicht gestartet
+	if err := h.syncStore().SetState(context.Background(), id, extsync.StateTested, ""); err != nil {
+		t.Fatal(err)
+	}
 	fp, err := h.syncRetroFingerprint(context.Background(), syncGet(t, h, id))
 	if err != nil {
 		t.Fatal(err)
@@ -234,5 +239,46 @@ func TestSyncRetroRunUsesLoadedSetup(t *testing.T) {
 	h.syncRetroRun(id, true, "u")
 	if job, _ := h.syncRetro.get(id); job.Err != extsync.ErrMaintenance.Error() {
 		t.Fatalf("Vorschau in der Wartung: %+v", job)
+	}
+}
+
+// Schlusskorrektur E1–E3: ein fehlgeschlagener Auftrag meldet sich als Fehler
+// (Statusleiste), lange Listen gesperrter Zeilen sind gekürzt, und im Entwurf
+// gibt es kein „Jetzt anwenden“, sondern einen Hinweis.
+func TestSyncRetroCardFailedCappedDraft(t *testing.T) {
+	h, connID := syncTestHandler(t, true)
+	id := syncNewProfile(t, h, connID)
+	h.syncRunner = extsync.NewRunner(extsync.RunnerConfig{Store: h.syncStore()}) // nicht gestartet
+	status := func() string {
+		w := syncDo(h.SyncRetroStatusFragment, "GET", "/sync/"+id+"/retro-status", id, nil, true)
+		return w.Body.String()
+	}
+	h.syncRetro.start(id, &syncRetroJob{Dry: false, Finished: true, Err: "Fremddatenbank nicht erreichbar"})
+	if body := status(); !strings.Contains(body, `data-retro-state="failed"`) {
+		t.Errorf("fehlgeschlagen: %s", body)
+	}
+	fp, err := h.syncRetroFingerprint(context.Background(), syncGet(t, h, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := &extsync.RetroSummary{BlockedMore: 7}
+	for i := 0; i < extsync.MaxRetroBlocked; i++ {
+		sum.Blocked = append(sum.Blocked, extsync.RetroBlocked{ForeignKey: fmt.Sprintf(`["%d"]`, i), Kind: extsync.RefSetup, Reason: "Rüstgrund fehlt"})
+	}
+	h.syncRetro.start(id, &syncRetroJob{Dry: true, Finished: true, Fingerprint: fp, Result: &extsync.Run{Retro: sum}})
+	body := status() // neues Profil: Entwurf
+	for _, want := range []string{fmt.Sprintf("%d lassen sich nicht umstellen", extsync.MaxRetroBlocked+7), "… und 7 weitere", "ungetestete Änderungen"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("%q fehlt", want)
+		}
+	}
+	if strings.Contains(body, "Jetzt anwenden") {
+		t.Error("„Jetzt anwenden“ im Entwurf")
+	}
+	if err := h.syncStore().SetState(context.Background(), id, extsync.StateTested, ""); err != nil {
+		t.Fatal(err)
+	}
+	if body := status(); !strings.Contains(body, "Jetzt anwenden") || strings.Contains(body, "ungetestete Änderungen") {
+		t.Error("getestet: „Jetzt anwenden“ fehlt oder Hinweis bleibt")
 	}
 }

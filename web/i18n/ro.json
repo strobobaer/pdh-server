@@ -1853,6 +1853,8 @@
  "%d nicht mehr in der Quelle – unverändert": "%d nu mai sunt în sursă – neschimbate",
  "%d mit Fehler (siehe Protokoll)": "%d cu erori (vezi jurnalul)",
  "%d lassen sich nicht umstellen und bleiben, wie sie sind": "%d nu pot fi convertite și rămân la fel",
+ "… und %d weitere (siehe Protokoll unter Betrieb)": "… și încă %d (vezi jurnalul la Funcționare)",
+ "Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen, dann anwenden.": "Profilul are modificări netestate – verificați-le mai întâi la pasul Test, apoi aplicați.",
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "Configurarea s-a schimbat de la previzualizare – vă rugăm creați din nou previzualizarea.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Sincronizarea nu rulează pe acest server (oglindă)",
  "Vorschau neu erstellen": "Creează din nou previzualizarea",

@@ -68,8 +68,17 @@ type RetroSummary struct {
 	// CommentsMoved: schon übernommene Kommentare, die nach den Kommentar-Regeln
 	// jetzt anderswohin gehören (Kommentar, Maßnahme, Ursache) und verschoben werden.
 	CommentsMoved int
-	Blocked       []RetroBlocked
+	// Blocked: gesperrte Zeilen, höchstens MaxRetroBlocked; BlockedMore zählt
+	// die übrigen (Karte und Protokoll nennen sie als „… und N weitere“).
+	Blocked     []RetroBlocked
+	BlockedMore int
 }
+
+// MaxRetroBlocked: so viele gesperrte Zeilen stehen einzeln in Karte und Protokoll.
+const MaxRetroBlocked = 200
+
+// BlockedTotal: Zahl aller gesperrten Zeilen.
+func (s *RetroSummary) BlockedTotal() int { return len(s.Blocked) + s.BlockedMore }
 
 // Converted: Zahl aller umgestellten Vorgänge.
 func (s *RetroSummary) Converted() int {
@@ -125,8 +134,8 @@ func (s *RetroSummary) Text() string {
 	if s.CommentsMoved > 0 {
 		parts = append(parts, fmt.Sprintf("%d Kommentare neu eingeordnet", s.CommentsMoved))
 	}
-	if len(s.Blocked) > 0 {
-		parts = append(parts, fmt.Sprintf("%d nicht umgestellt", len(s.Blocked)))
+	if n := s.BlockedTotal(); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d nicht umgestellt", n))
 	}
 	return strings.Join(parts, "; ")
 }
@@ -157,6 +166,10 @@ func (s *retroState) tick() {
 }
 
 func (s *retroState) block(fk, kind, reason string) {
+	if len(s.sum.Blocked) >= MaxRetroBlocked {
+		s.sum.BlockedMore++
+		return
+	}
 	s.sum.Blocked = append(s.sum.Blocked, RetroBlocked{ForeignKey: fk, Kind: kind, Reason: reason})
 }
 
@@ -228,6 +241,9 @@ func (in *Inbound) Retro(ctx context.Context, p *Profile, maps []FieldMap, f For
 					msg = "nicht in " + TargetKindLabel(b.Kind) + " umgestellt: " + msg
 				}
 				run.Errors = append(run.Errors, RunError{ForeignKey: b.ForeignKey, Field: RetroBlockedField, Message: msg})
+			}
+			if sum.BlockedMore > 0 {
+				run.Errors = append(run.Errors, RunError{Field: RetroBlockedField, Message: fmt.Sprintf("… und %d weitere nicht umgestellt", sum.BlockedMore)})
 			}
 			run.Errors = append(run.Errors, RunError{Field: RetroSummaryField, Message: sum.Text()})
 			if ferr := in.Store.FinishRun(context.WithoutCancel(ctx), run); ferr != nil && err == nil {

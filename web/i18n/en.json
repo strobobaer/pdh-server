@@ -1853,6 +1853,8 @@
  "%d nicht mehr in der Quelle – unverändert": "%d no longer in the source – unchanged",
  "%d mit Fehler (siehe Protokoll)": "%d with errors (see log)",
  "%d lassen sich nicht umstellen und bleiben, wie sie sind": "%d cannot be converted and stay as they are",
+ "… und %d weitere (siehe Protokoll unter Betrieb)": "… and %d more (see the log under Operation)",
+ "Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen, dann anwenden.": "The profile has untested changes – please check them in the Test step first, then apply.",
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "The setup has changed since the preview – please create the preview again.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Synchronisation does not run on this server (mirror)",
  "Vorschau neu erstellen": "Create preview again",
