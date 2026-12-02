@@ -1856,5 +1856,13 @@
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "Önizlemeden sonra ayarlar değişti – lütfen önizlemeyi yeniden oluşturun.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Eşitleme bu sunucuda çalışmaz (yansı)",
  "Vorschau neu erstellen": "Önizlemeyi yeniden oluştur",
- "Jetzt anwenden": "Şimdi uygula"
+ "Jetzt anwenden": "Şimdi uygula",
+ "Zuständigkeit": "Sorumluluk",
+ "Bekommt ein Ticket oder eine Störmeldung diese Kategorie, werden leere Felder damit gefüllt – auf jedem Weg, auch im Abgleich. Schon gesetzte Personen bleiben.": "Bir talep veya arıza bildirimi bu kategoriyi aldığında boş alanlar bu değerlerle doldurulur – senkronizasyon dahil her yolda. Önceden atanmış kişiler korunur.",
+ "Zugewiesene Gruppe": "Atanan grup",
+ "Zugewiesene Person": "Atanan kişi",
+ "Verantwortliche/r": "Sorumlu kişi",
+ "– keine Vorgabe –": "– varsayılan yok –",
+ "Zuständigkeit für diese Nummer": "Bu numara için sorumluluk",
+ "Geht beim Anlegen vor die Zuständigkeit der Kategorie. Leer = Vorgabe der Kategorie.": "Oluştururken kategorinin sorumluluğundan önce gelir. Boş = kategorinin varsayılanı."
 }

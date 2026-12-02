@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -16,6 +17,9 @@ import (
 // der Fremddatenbank (CheckSource, CheckRowTarget, CheckMaps). Einträge der
 // Zuordnungslisten nennen ihr Ziel im PDH als Pfad bzw. Namen („Halle 1 ›
 // Presse 3“, „Elektrik“) und werden beim Anwenden nach dem Namen zugeordnet.
+// Einzige Ausnahme: die Zuständigkeit an Einträgen der Liste „Kategorie“
+// (TemplateMapEntry.GroupID …) – sie gilt nur, wenn es die Kennung am Zielsystem
+// gibt und die Person sie wählen darf, sonst entfällt sie.
 //
 // Validate prüft nur das Format (bekannte Felder, Richtungen, Prüfungen, Größen),
 // nie die Datenbank.
@@ -107,11 +111,22 @@ type TemplateCommentTable struct {
 // TemplateMapEntry: ein Eintrag einer Zuordnungsliste. Target ist der Pfad der
 // Anlage („Werk › Halle 1 › Presse 3“) bzw. der Name der Kategorie oder des
 // Stillstandsgrunds; leer = die Nummer ist bekannt, aber nicht zugeordnet.
+//
+// GroupID, UserID, ResponsibleID: Zuständigkeit des Eintrags (nur Liste
+// „Kategorie“, Migration 245) als Kennungen dieses PDH. Auf einem anderen Server
+// gibt es sie meist nicht – beim Anwenden entfallen unbekannte oder nicht
+// erlaubte Kennungen still.
 type TemplateMapEntry struct {
-	Kind       string `json:"kind"`
-	ForeignKey string `json:"foreign_key"`
-	Target     string `json:"target,omitempty"`
+	Kind          string `json:"kind"`
+	ForeignKey    string `json:"foreign_key"`
+	Target        string `json:"target,omitempty"`
+	GroupID       string `json:"group_id,omitempty"`
+	UserID        string `json:"user_id,omitempty"`
+	ResponsibleID string `json:"responsible_id,omitempty"`
 }
+
+// templateUUIDRe: Form einer Kennung in der Vorlage.
+var templateUUIDRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // ParseTemplate liest eine Vorlage aus JSON und prüft das Format. Unbekannte
 // Angaben werden abgelehnt (Tippfehler wie „direktion“ fallen sonst still weg).
@@ -364,6 +379,18 @@ func (t *TemplatePayload) Validate() error {
 		}
 		if e.ForeignKey == "" || len([]rune(e.ForeignKey)) > TemplateMaxValueLen || len([]rune(e.Target)) > TemplateMaxValueLen {
 			return fmt.Errorf("%s: Nummer fehlt oder ist zu lang", MapKindLabel(e.Kind))
+		}
+		for _, id := range []*string{&e.GroupID, &e.UserID, &e.ResponsibleID} {
+			*id = strings.TrimSpace(*id)
+			if *id == "" {
+				continue
+			}
+			if e.Kind != KindCategory {
+				return fmt.Errorf("%s: Zuständigkeit gibt es nur in der Liste Kategorie", MapKindLabel(e.Kind))
+			}
+			if !templateUUIDRe.MatchString(*id) {
+				return fmt.Errorf("%s: Nummer ‚%s‘ – Zuständigkeit ist keine gültige Kennung", MapKindLabel(e.Kind), e.ForeignKey)
+			}
 		}
 		k := [2]string{e.Kind, e.ForeignKey}
 		if seenEntry[k] {

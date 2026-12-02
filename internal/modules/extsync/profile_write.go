@@ -40,6 +40,9 @@ var ErrMapsChanged = errors.New("Die Zuordnungen wurden inzwischen geändert –
 type EntryWrite struct {
 	Kind, ForeignKey, TargetID string
 	Exists                     bool
+	// GroupID, UserID, ResponsibleID: Zuständigkeit (nur Liste „Kategorie“,
+	// "" = keine), vom Aufrufer gegen die Rechte geprüft.
+	GroupID, UserID, ResponsibleID string
 }
 
 // ProfileWrite: was WriteProfile schreibt.
@@ -158,6 +161,14 @@ func (s *Store) WriteProfile(ctx context.Context, w ProfileWrite) error {
 		}
 		if tag.RowsAffected() == 0 {
 			return fail(ErrEntryChanged)
+		}
+		if e.GroupID != "" || e.UserID != "" || e.ResponsibleID != "" {
+			if _, err := tx.Exec(ctx, `UPDATE sync_map_entries SET assign_group_id = NULLIF($4, '')::uuid,
+					assign_user_id = NULLIF($5, '')::uuid, responsible_user_id = NULLIF($6, '')::uuid
+				WHERE profile_id = $1::uuid AND kind = $2 AND foreign_key = $3`,
+				id, e.Kind, e.ForeignKey, e.GroupID, e.UserID, e.ResponsibleID); err != nil {
+				return fail(fmt.Errorf("abgleich: zuständigkeit speichern: %w", err))
+			}
 		}
 	}
 	if w.DraftNote != "" {

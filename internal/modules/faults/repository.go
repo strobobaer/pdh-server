@@ -35,13 +35,15 @@ func insertFault(ctx context.Context, q rowQuerier, f *Fault) error {
 	symptoms, _ := json.Marshal(f.Symptoms)
 	query := `
 		INSERT INTO faults (id, title, description, symptoms, severity, status,
-			infrastructure_id, assigned_to, responsible_to, created_by, detected_at, due_date, cost_center_id, origin, origin_label, reporter_name)
-		VALUES (COALESCE(NULLIF($13, '')::uuid, pdh_uuid_v7()), $1, $2, $3, $4, 'detected', $5, $6, $7, $8, NOW(), $9, $10, $11, $12, NULLIF($14, ''))
+			infrastructure_id, assigned_to, responsible_to, created_by, detected_at, due_date, cost_center_id, origin, origin_label, reporter_name,
+			assigned_group_id)
+		VALUES (COALESCE(NULLIF($13, '')::uuid, pdh_uuid_v7()), $1, $2, $3, $4, 'detected', $5, $6, $7, $8, NOW(), $9, $10, $11, $12, NULLIF($14, ''),
+			$15::uuid)
 		RETURNING id, status, detected_at, created_at, updated_at`
 	return q.QueryRow(ctx, query,
 		f.Title, f.Description, symptoms, f.Severity,
 		f.InfrastructureID, f.AssignedTo, f.ResponsibleTo, f.CreatedBy, f.DueDate, f.CostCenterID, f.Origin, f.OriginLabel, f.ID,
-		f.ReporterName,
+		f.ReporterName, f.AssignedGroupID,
 	).Scan(&f.ID, &f.Status, &f.DetectedAt, &f.CreatedAt, &f.UpdatedAt)
 }
 

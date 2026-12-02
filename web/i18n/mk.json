@@ -1856,5 +1856,13 @@
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "Поставувањето се промени по прегледот – ве молиме создајте го прегледот повторно.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Усогласувањето не работи на овој сервер (огледало)",
  "Vorschau neu erstellen": "Создај го прегледот повторно",
- "Jetzt anwenden": "Примени сега"
+ "Jetzt anwenden": "Примени сега",
+ "Zuständigkeit": "Одговорност",
+ "Bekommt ein Ticket oder eine Störmeldung diese Kategorie, werden leere Felder damit gefüllt – auf jedem Weg, auch im Abgleich. Schon gesetzte Personen bleiben.": "Кога тикет или пријава за дефект ја добива оваа категорија, празните полиња се пополнуваат со овие вредности – на секој начин, и при синхронизацијата. Веќе поставените лица остануваат.",
+ "Zugewiesene Gruppe": "Доделена група",
+ "Zugewiesene Person": "Доделено лице",
+ "Verantwortliche/r": "Одговорно лице",
+ "– keine Vorgabe –": "– без стандардна вредност –",
+ "Zuständigkeit für diese Nummer": "Одговорност за овој број",
+ "Geht beim Anlegen vor die Zuständigkeit der Kategorie. Leer = Vorgabe der Kategorie.": "При креирање има предност пред одговорноста на категоријата. Празно = стандард на категоријата."
 }

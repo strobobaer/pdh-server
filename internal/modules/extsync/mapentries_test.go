@@ -20,9 +20,19 @@ const (
 // Merker. Dry, damit kein Speicher gebraucht wird (NoteMapSeen entfällt, in darf
 // nil bleiben).
 func refRun(targets map[string]map[string]string) *inboundRun {
+	var mt map[string]map[string]MapTarget
+	if targets != nil {
+		mt = map[string]map[string]MapTarget{}
+		for kind, m := range targets {
+			mt[kind] = map[string]MapTarget{}
+			for key, id := range m {
+				mt[kind][key] = MapTarget{ID: id}
+			}
+		}
+	}
 	return &inboundRun{
 		fields:        Fields(RefFault),
-		mapTargets:    targets,
+		mapTargets:    mt,
 		lookupMissing: map[string]bool{},
 		run:           &Run{},
 		opt:           RunOptions{Dry: true},

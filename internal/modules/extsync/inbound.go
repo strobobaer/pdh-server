@@ -309,6 +309,9 @@ type candidate struct {
 	// kept: schon verknüpft, die Regeln ergäben eine andere Zielart; target ist
 	// die der Verknüpfung (rule/ruleGroup bleiben die zutreffenden).
 	kept bool
+	// assign: Zuständigkeit aus dem Eintrag der Zuordnungsliste „Kategorie“
+	// (resolveRefs); geht vor die Angaben der Kategorie (Festlegung 10).
+	assign MapTarget
 }
 
 type inboundRun struct {
@@ -365,9 +368,9 @@ type inboundRun struct {
 	// lookupMissing merkt fehlende Nummern, damit der Hinweis je Nummer einmal
 	// im Lauf steht (nicht je Zeile).
 	lookupMissing map[string]bool
-	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> PDH-Kennung),
-	// einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
-	mapTargets map[string]map[string]string
+	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> Ziel samt
+	// Zuständigkeit), einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
+	mapTargets map[string]map[string]MapTarget
 	// curTarget ist die Zielart der gerade bearbeiteten Zeile.
 	curTarget string
 	// commentChild ist der Aufbau der Kommentartabelle, einmal je Lauf gelesen
@@ -410,10 +413,11 @@ func (r *inboundRun) resolveLookups(ctx context.Context, f Foreign, rows []map[s
 // kein Fehler: das Feld bleibt leer (die Meldung kommt ohne Anlage/Kategorie/
 // Grund), der Lauf nennt die Nummer einmal und sie erscheint in der Liste „nicht
 // zugeordnet“. Ein zugeordnetes Anlagenteil hat Vorrang vor der Anlage (Entwurf
-// 3.3): die Meldung hängt dann an der Unteranlage.
-func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) {
+// 3.3): die Meldung hängt dann an der Unteranlage. cat ist der Eintrag der
+// Liste „Kategorie“ (samt Zuständigkeit), leer ohne Kategorie.
+func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) (cat MapTarget) {
 	if len(r.mapTargets) == 0 {
-		return
+		return MapTarget{}
 	}
 	unmapped := map[string][]string{}
 	for _, f := range r.fields {
@@ -424,8 +428,11 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		if raw == "" {
 			continue
 		}
-		if id := r.mapTargets[f.RefKind][raw]; id != "" {
-			mapped[f.Key] = id
+		if t := r.mapTargets[f.RefKind][raw]; t.ID != "" {
+			mapped[f.Key] = t.ID
+			if f.RefKind == KindCategory {
+				cat = t
+			}
 			continue
 		}
 		delete(mapped, f.Key)
@@ -450,11 +457,12 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 	}
 	delete(mapped, "asset_part_id")
 	if r.opt.Dry {
-		return
+		return cat
 	}
 	for kind, keys := range unmapped {
 		r.in.Store.NoteMapSeen(ctx, r.p.ID, kind, keys)
 	}
+	return cat
 }
 
 // fieldsOf liefert den Feldsatz einer Zielart (Rückfall: der des Profils).
@@ -1235,7 +1243,7 @@ func (r *inboundRun) prepare(ctx context.Context, c *candidate, row map[string]a
 	p := r.p
 	r.applyRow(*c)
 	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
-	r.resolveRefs(ctx, c.mapped)
+	c.assign = r.resolveRefs(ctx, c.mapped)
 	var changeVal any
 	if p.ChangeColumn != "" {
 		changeVal = row[p.ChangeColumn]
@@ -1743,6 +1751,9 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 			vals["reporter_user"] = uid
 		}
 	}
+	// Zuständigkeit aus der Zuordnungsliste „Kategorie“ (vor der Kategorie selbst,
+	// die Create ergänzt; Festlegung 10).
+	setAssignValues(vals, c.assign)
 	ahead := r.deviations(intended, c.mapped)
 	if err := r.writeAhead(ctx, link.ID, ahead); err != nil {
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})

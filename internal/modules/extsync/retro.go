@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"pdh/internal/core/recmove"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // „Auf alle bisherigen Importe anwenden“ (Entwurf Abschnitt 3, Festlegungen 7,
@@ -124,11 +126,14 @@ func (s *RetroSummary) Text() string {
 
 // retroState: Zustand des rückwirkenden Anwendens im Lauf.
 type retroState struct {
-	sum      *RetroSummary
-	visited  map[string]bool // Kennungen der bearbeiteten Verknüpfungen
-	done     int
-	total    int
-	progress func(done, total int)
+	// assignNone: weder eine Kategorie noch ein Listeneintrag trägt eine
+	// Zuständigkeit – retroAssign entfällt (einmal je Lauf bestimmt).
+	assignNone *bool
+	sum        *RetroSummary
+	visited    map[string]bool // Kennungen der bearbeiteten Verknüpfungen
+	done       int
+	total      int
+	progress   func(done, total int)
 }
 
 func (s *retroState) tick() {
@@ -300,7 +305,14 @@ func (r *inboundRun) retroRow(ctx context.Context, row map[string]any, c candida
 		if len(cw.errs) > 0 {
 			rs.block(c.fk, kind, joinErrs(cw.errs))
 		} else {
-			res, cerr := r.convert(ctx, have, id, kind, r.retroNeed(cw))
+			// Zuständigkeit in derselben Transaktion wie das Umwandeln: in der
+			// Vorschau zählt sie mit, ohne dass etwas bleibt.
+			var reassigned bool
+			res, cerr := r.convert(ctx, have, id, kind, r.retroNeed(cw), func(tx pgx.Tx, newID string) error {
+				var err error
+				reassigned, err = r.retroAssign(ctx, tx, kind, newID, cw)
+				return err
+			})
 			switch {
 			case cerr != nil:
 				rs.block(c.fk, kind, "Umstellen fehlgeschlagen: "+cerr.Error())
@@ -309,6 +321,9 @@ func (r *inboundRun) retroRow(ctx context.Context, row map[string]any, c candida
 			default:
 				converted = true
 				rs.sum.To[kind]++
+				if reassigned {
+					rs.sum.Reassigned++
+				}
 			}
 		}
 		if !converted {
@@ -323,6 +338,17 @@ func (r *inboundRun) retroRow(ctx context.Context, row map[string]any, c candida
 	}
 	if !converted {
 		r.prepare(ctx, &cw, row)
+		if before != nil {
+			// Leere Zuständigkeit nachfüllen (Festlegung 10), vor dem Abgleich der
+			// Zeile: der Auslöser an record_categories findet sie dann gefüllt.
+			reassigned, err := r.retroAssign(ctx, nil, cw.target, id, cw)
+			if err != nil {
+				return err
+			}
+			if reassigned {
+				rs.sum.Reassigned++
+			}
+		}
 	}
 	if before != nil {
 		closed, reopened := r.retroClosing(cw, link, before)
@@ -390,7 +416,9 @@ func (r *inboundRun) retroNeed(c candidate) map[string]string {
 // convert wandelt in einer eigenen Transaktion um (recmove.Convert setzt
 // pdh.sync_silent und pdh.sync_origin selbst). Vorschau und gesperrte Zeilen:
 // Rücknahme, nichts bleibt geändert.
-func (r *inboundRun) convert(ctx context.Context, from, id, to string, need map[string]string) (recmove.Result, error) {
+// after (darf nil sein) läuft nach einem gelungenen Umwandeln in derselben
+// Transaktion (Zuständigkeit, retroAssign).
+func (r *inboundRun) convert(ctx context.Context, from, id, to string, need map[string]string, after func(tx pgx.Tx, newID string) error) (recmove.Result, error) {
 	tx, err := r.in.Store.db.Begin(ctx)
 	if err != nil {
 		return recmove.Result{}, err
@@ -398,8 +426,16 @@ func (r *inboundRun) convert(ctx context.Context, from, id, to string, need map[
 	defer tx.Rollback(ctx) //nolint:errcheck
 	res, err := recmove.Convert(ctx, tx, recmove.Request{FromKind: from, FromID: id, ToKind: to,
 		ActorID: r.in.SystemUser, Need: need})
-	if err != nil || res.Blocked != "" || r.opt.Dry {
+	if err != nil || res.Blocked != "" {
 		return res, err
+	}
+	if after != nil {
+		if err := after(tx, res.NewID); err != nil {
+			return recmove.Result{}, err
+		}
+	}
+	if r.opt.Dry {
+		return res, nil
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return recmove.Result{}, err

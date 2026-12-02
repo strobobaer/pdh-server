@@ -146,6 +146,7 @@ func NewTicketTarget(db *pgxpool.Pool, svc *tickets.Service) Target {
 			if due, ok := parseTime(v["due_date"]); ok {
 				in.DueDate = &due
 			}
+			in.AssignedGroupID, in.AssignedTo, in.ResponsibleTo = assignPtrs(v)
 			// Erkannter Meldender: er wird der Ersteller (und bekommt die
 			// Benachrichtigung), der Systembenutzer bleibt sonst Akteur.
 			if ru := strings.TrimSpace(v["reporter_user"]); ru != "" {
@@ -184,6 +185,7 @@ func NewFaultTarget(db *pgxpool.Pool, svc *faults.Service) Target {
 			if infra := strings.TrimSpace(v["infrastructure_id"]); infra != "" {
 				in.InfrastructureID = &infra
 			}
+			in.AssignedGroupID, in.AssignedTo, in.ResponsibleTo = assignPtrs(v)
 			f, err := svc.CreateInTx(ctx, tx, in, user)
 			if err != nil {
 				return "", nil, err
@@ -214,6 +216,17 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 			return "", fmt.Errorf("anlegen: %w", err)
 		}
 	}
+	// Zuständigkeit vor dem Einfügen (Festlegung 10): Zuordnungsliste, dann
+	// Kategorie. So gewinnt sie gegen den Anlagenverantwortlichen, und der
+	// Auslöser an record_categories findet die Felder gefüllt.
+	var asg assignment
+	if strings.TrimSpace(values["category_id"]) != "" || values[valAssignGroup] != "" || values[valAssignUser] != "" ||
+		values[valAssignResponsible] != "" {
+		if asg, err = resolveAssign(ctx, tx, values["category_id"], values[valAssignGroup], values[valAssignUser], values[valAssignResponsible]); err != nil {
+			return "", fmt.Errorf("anlegen: %w", err)
+		}
+	}
+	values = withAssign(values, asg)
 	id, after, err := t.create(ctx, tx, values, systemUser)
 	if err != nil {
 		return "", fmt.Errorf("anlegen: %w", err)
@@ -234,6 +247,11 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	}
 	if err := t.note(ctx, tx, id, actionOrigin, "", "", "", origin, systemUser); err != nil {
 		return "", err
+	}
+	if !asg.empty() {
+		if err := t.note(ctx, tx, id, actionAssign, "category", "", "", asg.message(), systemUser); err != nil {
+			return "", err
+		}
 	}
 	// Externer Meldender: im Verlauf sichtbar machen (der Datensatz trägt ihn).
 	if name := strings.TrimSpace(values["reporter_name"]); name != "" {

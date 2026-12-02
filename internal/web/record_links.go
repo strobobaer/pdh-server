@@ -185,6 +185,8 @@ var historyActionLabels = map[string]string{
 	// Umwandeln zwischen Arten (recmove, 0.82.101): Kommentare, Maßnahmen und
 	// Leitstand-Aktionen werden bei Rüstzeit und Stillstand Verlaufseinträge.
 	"moved": "Art umgestellt", "comment": "Kommentar", "action": "Maßnahme", "leitstand": "Leitstand-Aktion",
+	// Zuständigkeit nach Kategorie (Migration 245, extsync/assign.go).
+	"assign": "Zuständigkeit aus Kategorie",
 }
 
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
@@ -223,6 +225,7 @@ var historyNamesField = map[string]bool{
 	"fault/status": true, "category/category": true, "archive/archived_at": true,
 	"broker/broker": true, "push/push": true, "credentials_update/portal_link": true,
 	"credentials_view/portal_link": true, "moved/kind": true, "comment/comment": true, "action/action": true,
+	"assign/category": true,
 }
 
 // historyLabel: stabile Beschriftung zu (Vorgang, Feld), z. B. „Status geändert“ oder

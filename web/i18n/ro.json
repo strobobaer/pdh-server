@@ -1856,5 +1856,13 @@
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "Configurarea s-a schimbat de la previzualizare – vă rugăm creați din nou previzualizarea.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Sincronizarea nu rulează pe acest server (oglindă)",
  "Vorschau neu erstellen": "Creează din nou previzualizarea",
- "Jetzt anwenden": "Aplică acum"
+ "Jetzt anwenden": "Aplică acum",
+ "Zuständigkeit": "Responsabilitate",
+ "Bekommt ein Ticket oder eine Störmeldung diese Kategorie, werden leere Felder damit gefüllt – auf jedem Weg, auch im Abgleich. Schon gesetzte Personen bleiben.": "Când un tichet sau o raportare de defect primește această categorie, câmpurile goale sunt completate cu aceste valori – pe orice cale, inclusiv la sincronizare. Persoanele deja setate rămân.",
+ "Zugewiesene Gruppe": "Grup atribuit",
+ "Zugewiesene Person": "Persoană atribuită",
+ "Verantwortliche/r": "Responsabil",
+ "– keine Vorgabe –": "– fără valoare implicită –",
+ "Zuständigkeit für diese Nummer": "Responsabilitate pentru acest număr",
+ "Geht beim Anlegen vor die Zuständigkeit der Kategorie. Leer = Vorgabe der Kategorie.": "La creare are prioritate față de responsabilitatea categoriei. Gol = valoarea implicită a categoriei."
 }

@@ -362,7 +362,11 @@ func (h *Handler) syncTemplateFromProfile(ctx context.Context, r *http.Request, 
 		if target == "" {
 			continue // Anlage einer fremden Abteilung oder Ziel gelöscht
 		}
-		tpl.MapEntries = append(tpl.MapEntries, extsync.TemplateMapEntry{Kind: e.Kind, ForeignKey: e.ForeignKey, Target: target})
+		me := extsync.TemplateMapEntry{Kind: e.Kind, ForeignKey: e.ForeignKey, Target: target}
+		if e.Kind == extsync.KindCategory {
+			me.GroupID, me.UserID, me.ResponsibleID = derefStr(e.GroupID), derefStr(e.UserID), derefStr(e.ResponsibleID)
+		}
+		tpl.MapEntries = append(tpl.MapEntries, me)
 	}
 	if err := tpl.Validate(); err != nil {
 		return nil, err
@@ -597,7 +601,21 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 				res.Unresolved = append(res.Unresolved, extsync.MapKindLabel(e.Kind)+" "+e.ForeignKey+" → "+e.Target)
 				continue
 			}
-			todo = append(todo, syncMapPending{c: c, exists: exists[k]})
+			pe := syncMapPending{c: c, exists: exists[k]}
+			if e.Kind == extsync.KindCategory {
+				// Zuständigkeit nur mit Kennungen, die es hier gibt und die die
+				// Person wählen darf (sonst entfällt sie still).
+				allowed := h.assignDeptAllowed(r)
+				keep := func(kind assignKind, id string) string {
+					if h.mayAssign(ctx, r, kind, id, allowed) {
+						return id
+					}
+					return ""
+				}
+				pe.assignNext = assignValues{Group: keep(assignGroup, e.GroupID), User: keep(assignUser, e.UserID),
+					Responsible: keep(assignUser, e.ResponsibleID)}
+			}
+			todo = append(todo, pe)
 		}
 	}
 
@@ -606,7 +624,8 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	// geprüft (opts.DenyStates).
 	entries := make([]extsync.EntryWrite, 0, len(todo))
 	for _, t := range todo {
-		entries = append(entries, extsync.EntryWrite{Kind: t.c.Kind, ForeignKey: t.c.Key, TargetID: t.c.Target, Exists: t.exists})
+		entries = append(entries, extsync.EntryWrite{Kind: t.c.Kind, ForeignKey: t.c.Key, TargetID: t.c.Target, Exists: t.exists,
+			GroupID: t.assignNext.Group, UserID: t.assignNext.User, ResponsibleID: t.assignNext.Responsible})
 	}
 	if err := store.WriteProfile(ctx, extsync.ProfileWrite{Profile: p, UserID: getUser(r).ID,
 		SetLookups: true, Lookups: lookups, SetMaps: true, Maps: maps, Entries: entries,

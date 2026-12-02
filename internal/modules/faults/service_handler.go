@@ -112,6 +112,7 @@ func (s *Service) newFault(ctx context.Context, in *CreateFaultInput, userID str
 		InfrastructureID: in.InfrastructureID,
 		AssignedTo:       in.AssignedTo,
 		ResponsibleTo:    in.ResponsibleTo,
+		AssignedGroupID:  in.AssignedGroupID,
 		CreatedBy:        userID,
 		CostCenterID:     in.CostCenterID,
 		ReporterName:     in.ReporterName,

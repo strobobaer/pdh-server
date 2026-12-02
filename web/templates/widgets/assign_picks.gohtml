@@ -1,0 +1,16 @@
+{{/* Zuständigkeit nach Kategorie (0.82.101): Gruppe, Person, Verantwortliche/r.
+     Eingabe: .Picks ([]assignPick), .Disabled, .Prefix (Text vor der Beschriftung, für aria-label). */}}
+{{define "assign-picks"}}
+{{$dis := .Disabled}}{{$pre := .Prefix}}
+{{range .Picks}}
+<div class="form-group">
+  <label class="form-label" for="{{.Name}}">{{t .Label}}</label>
+  <select id="{{.Name}}" name="{{.Name}}" class="form-input" aria-label="{{if $pre}}{{$pre}}: {{end}}{{t .Label}}" {{if $dis}}disabled{{end}}>
+    <option value="">{{t "– keine Vorgabe –"}}</option>
+    {{$v := .Value}}
+    {{if .Missing}}<option value="{{.Value}}" selected>{{.MissingLabel}} ({{t "nicht in deiner Auswahl – bleibt erhalten"}})</option>{{end}}
+    {{range .Options}}<option value="{{.Value}}" {{if eq .Value $v}}selected{{end}}>{{.Label}}</option>{{end}}
+  </select>
+</div>
+{{end}}
+{{end}}

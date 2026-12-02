@@ -1856,5 +1856,13 @@
  "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen.": "The setup has changed since the preview – please create the preview again.",
  "Auf diesem Server läuft der Abgleich nicht (Spiegel)": "Synchronisation does not run on this server (mirror)",
  "Vorschau neu erstellen": "Create preview again",
- "Jetzt anwenden": "Apply now"
+ "Jetzt anwenden": "Apply now",
+ "Zuständigkeit": "Responsibility",
+ "Bekommt ein Ticket oder eine Störmeldung diese Kategorie, werden leere Felder damit gefüllt – auf jedem Weg, auch im Abgleich. Schon gesetzte Personen bleiben.": "When a ticket or fault report gets this category, empty fields are filled with these values – on every path, including the sync. People already set are kept.",
+ "Zugewiesene Gruppe": "Assigned group",
+ "Zugewiesene Person": "Assigned person",
+ "Verantwortliche/r": "Responsible person",
+ "– keine Vorgabe –": "– no default –",
+ "Zuständigkeit für diese Nummer": "Responsibility for this number",
+ "Geht beim Anlegen vor die Zuständigkeit der Kategorie. Leer = Vorgabe der Kategorie.": "Takes precedence over the category's responsibility when creating. Empty = category default."
 }
