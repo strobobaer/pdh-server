@@ -709,3 +709,37 @@ func TestListMineShowsRunningSetup(t *testing.T) {
 		t.Error("beendete Rüstzeit gehört nicht mehr in „Mir zugewiesen“")
 	}
 }
+
+// Schlusskorrektur D1: Ordnung & Sauberkeit hat keine Grund-Auswahl und
+// „läuft“ statt „Rüsten“; überwacht (Höchstdauer überschritten) werden nur
+// Rüstzeiten, die nicht aus dem Abgleich stammen.
+func TestSetupDetailCleanAndSync(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.Local)
+	clean := setupTestEntry(ruesten.StatusRunning, now)
+	clean.Kind, clean.ReasonName = ruesten.KindClean, "Ordnung & Sauberkeit"
+	d := newSetupDetail(clean, now)
+	if d.StatusText != "läuft" || d.Overdue {
+		t.Errorf("Ordnung & Sauberkeit: Status %q, überschritten %v", d.StatusText, d.Overdue)
+	}
+	d.CanEdit = true
+	d.Reasons = []ruesten.Reason{{ID: "r1", Name: "Produktumstellung", Active: true}}
+	html := renderPage(t, tmpl, "setup_detail", d)
+	if strings.Contains(html, `name="reason_id"`) || strings.Contains(html, "Höchstdauer überschritten") {
+		t.Error("Ordnung & Sauberkeit: Grund-Auswahl oder Überschreitung angezeigt")
+	}
+	if !strings.Contains(html, `id="setup-reason-fixed"`) {
+		t.Error("Ordnung & Sauberkeit: fester Grund fehlt")
+	}
+	sync := setupTestEntry(ruesten.StatusRunning, now)
+	sync.Origin = ruesten.OriginSync
+	if v := newSetupDetail(sync, now); v.Overdue || v.StatusText != "Rüsten" {
+		t.Errorf("aus dem Abgleich: %+v", v)
+	}
+	if got := setupReportTitle(ruesten.KindClean); got != "Ordnung & Sauberkeit – Auswertung" {
+		t.Errorf("Titel der Auswertung: %q", got)
+	}
+	if got := setupReportTitle(ruesten.KindSetup); got != "Rüstzeiten – Auswertung" {
+		t.Errorf("Titel der Auswertung: %q", got)
+	}
+}

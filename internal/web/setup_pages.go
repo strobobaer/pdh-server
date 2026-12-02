@@ -88,14 +88,17 @@ const setupFormLayout = "2006-01-02T15:04"
 // newSetupDetail bereitet eine Rüstzeit für die Detailseite auf (ohne Rechte und Katalog).
 func newSetupDetail(e *ruesten.Entry, now time.Time) SetupDetailData {
 	d := SetupDetailData{
-		ID: e.ID, E: e, Code: ruesten.Number(e.Number), StatusText: setupStatusText(e.Status),
+		ID: e.ID, E: e, Code: ruesten.Number(e.Number), StatusText: setupKindStatusText(e.Status, e.Kind),
 		InfraID: e.InfraID, InfraName: e.InfraName, ReasonID: e.ReasonID, Note: e.Note, MaxMinutes: e.MaxMinutes,
 		StartValue: e.StartedAt.Local().Format(setupFormLayout), TimesLocked: e.Status == ruesten.StatusFault,
 	}
 	switch e.Status {
 	case ruesten.StatusRunning:
 		d.StatusClass = "b-blue"
-		d.Overdue = now.After(e.StartedAt.Add(time.Duration(e.MaxMinutes) * time.Minute))
+		// Überwacht wird nur Rüsten von Hand bzw. am Terminal – nicht Ordnung &
+		// Sauberkeit und nicht Rüstzeiten aus dem Abgleich (das Fremdsystem führt sie).
+		d.Overdue = e.Kind != ruesten.KindClean && e.Origin != ruesten.OriginSync &&
+			now.After(e.StartedAt.Add(time.Duration(e.MaxMinutes)*time.Minute))
 		d.Duration = setupDuration(e.StartedAt, now)
 	case ruesten.StatusDone:
 		d.StatusClass = "b-green"

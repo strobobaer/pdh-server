@@ -24,6 +24,12 @@
     <div class="setup-fixed"><a href="/infrastructure/{{.InfraID}}">{{.InfraName}}</a></div>
   </div>
   {{end}}
+  {{if and .E (eq .E.Kind "clean")}}
+  <div class="form-group">
+    <label class="form-label">Grund</label>
+    <div class="setup-fixed" id="setup-reason-fixed">{{t "Ordnung & Sauberkeit"}}</div>
+  </div>
+  {{else}}
   <div class="form-group">
     <label class="form-label" for="setup-reason">Grund</label>
     <select class="form-input" id="setup-reason" name="reason_id" required>
@@ -31,6 +37,7 @@
       {{range .Reasons}}<option value="{{.ID}}"{{if eq .ID $.ReasonID}} selected{{end}}>{{.Name}}</option>{{end}}
     </select>
   </div>
+  {{end}}
   <div class="setup-times">
     <div class="form-group">
       <label class="form-label" for="setup-start">Beginn</label>

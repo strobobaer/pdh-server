@@ -51,6 +51,23 @@ func setupStatusText(s string) string {
 	return s
 }
 
+// setupKindStatusText wie setupStatusText, bei Ordnung & Sauberkeit „läuft“
+// statt „Rüsten“.
+func setupKindStatusText(s, kind string) string {
+	if kind == ruesten.KindClean && s == ruesten.StatusRunning {
+		return "läuft"
+	}
+	return setupStatusText(s)
+}
+
+// setupReportTitle: Seitentitel der Auswertung nach Art.
+func setupReportTitle(art string) string {
+	if art == ruesten.KindClean {
+		return "Ordnung & Sauberkeit – Auswertung"
+	}
+	return "Rüstzeiten – Auswertung"
+}
+
 // setupDuration: Dauer als „2 Std. 15 Min.“ bzw. „45 Min.“.
 func setupDuration(from, to time.Time) string {
 	m := int(to.Sub(from).Round(time.Minute) / time.Minute)

@@ -133,3 +133,19 @@ func TestTemplateCommentRules(t *testing.T) {
 		t.Fatalf("aus dem Profil: %+v", tpl.CommentRules)
 	}
 }
+
+// Schlusskorrektur C-1: die Trennzeile zählt nur als eigene Zeile – mitten im
+// Satz von Hand bleibt der Satz stehen.
+func TestSplitCauseSeparatorOwnLine(t *testing.T) {
+	inline := "Lager laut Notiz „" + CauseSeparator + "“ geprüft\nzweite Zeile"
+	if h, f := SplitCause(inline); h != inline || f != "" {
+		t.Fatalf("Trenner im Satz: %q / %q", h, f)
+	}
+	full := JoinCause(inline, "Meier: Welle")
+	if h, f := SplitCause(full); h != inline || f != "Meier: Welle" {
+		t.Fatalf("mit Trennzeile: %q / %q", h, f)
+	}
+	if h, f := SplitCause("Hand\r\n\r\n" + CauseSeparator + "\r\nfremd"); h != "Hand" || f != "fremd" {
+		t.Fatalf("CRLF: %q / %q", h, f)
+	}
+}

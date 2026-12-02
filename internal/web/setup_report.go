@@ -432,11 +432,12 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 		setupDenied(w, r)
 		return
 	}
-	d := SetupReportData{BaseData: h.setupBaseNamed(r, "setup-report", "Rüstzeiten – Auswertung", "Rüstzeiten")}
-	d.Art = ruesten.KindSetup
+	art := ruesten.KindSetup
 	if r.URL.Query().Get("art") == ruesten.KindClean {
-		d.Art = ruesten.KindClean
+		art = ruesten.KindClean
 	}
+	d := SetupReportData{BaseData: h.setupBaseNamed(r, "setup-report", setupReportTitle(art), "Rüstzeiten")}
+	d.Art = art
 	d.Days, _ = strconv.Atoi(r.URL.Query().Get("days"))
 	if d.Days != 30 && d.Days != 90 {
 		d.Days = 7

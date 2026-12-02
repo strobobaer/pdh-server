@@ -186,14 +186,31 @@ type CauseEntry struct {
 }
 
 // SplitCause trennt das Feld „Ursache“ in den von Hand geschriebenen Teil (vor
-// der Trennzeile) und den übernommenen Teil (danach, ohne Trennzeile). Ohne
-// Trennzeile ist alles von Hand (unverändert, wie gespeichert).
+// der Trennzeile) und den übernommenen Teil (danach, ohne Trennzeile). Die
+// Trennzeile zählt nur als eigene Zeile (so, wie JoinCause sie schreibt) – steht
+// der Text mitten in einem Satz von Hand, bleibt der Satz Handtext; bei mehreren
+// gilt die letzte. Ohne Trennzeile ist alles von Hand (unverändert, wie
+// gespeichert).
 func SplitCause(v string) (hand, foreign string) {
-	i := strings.Index(v, CauseSeparator)
-	if i < 0 {
+	at, end := -1, -1
+	for pos := 0; pos <= len(v); {
+		next := strings.IndexByte(v[pos:], '\n')
+		lineEnd := len(v)
+		if next >= 0 {
+			lineEnd = pos + next
+		}
+		if strings.TrimSpace(v[pos:lineEnd]) == CauseSeparator {
+			at, end = pos, lineEnd
+		}
+		if next < 0 {
+			break
+		}
+		pos = lineEnd + 1
+	}
+	if at < 0 {
 		return v, ""
 	}
-	return strings.TrimSpace(v[:i]), strings.TrimSpace(v[i+len(CauseSeparator):])
+	return strings.TrimSpace(v[:at]), strings.TrimSpace(v[end:])
 }
 
 // CauseLine: eine übernommene Ursache als Zeile „<Verfasser>, <TT.MM.JJJJ HH:MM>: <Text>“
