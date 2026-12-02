@@ -84,6 +84,10 @@ func (h *Handler) WorkPeek(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if !h.workKindViewOK(r, k, id) { // Rüstzeiten: setup.view wie die Detailseite (bis 0.82.98 ohne)
+		http.NotFound(w, r)
+		return
+	}
 	d, err := h.workPeekRow(r, k, id)
 	if err != nil {
 		http.NotFound(w, r)

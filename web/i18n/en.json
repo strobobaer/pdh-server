@@ -1692,5 +1692,17 @@
  "Diese Funktion gibt es hier nicht.": "This function does not exist here.",
  "Vorgang endgültig löschen?": "Delete the case permanently?",
  "Gelöscht.": "Deleted.",
- "Zurück zur Liste": "Back to the list"
+ "Zurück zur Liste": "Back to the list",
+ "Auf der Detailseite im Reiter Bearbeiten": "On the detail page in the Edit tab",
+ "Detailseite öffnen und drucken": "Open the detail page and print",
+ "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite.": "Double-click or “Open” in the ribbon shows the full detail page.",
+ "Erst einen Vorgang wählen – in der Liste oder links im Baum.": "First select an item – in the list or in the tree on the left.",
+ "Gemeldet": "Reported",
+ "Keine Beschreibung": "No description",
+ "Letzte Maßnahmen": "Latest actions",
+ "Volle Detailseite öffnen (Doppelklick auf die Zeile)": "Open the full detail page (double-click the row)",
+ "kein Termin": "no due date",
+ "Zuständig": "Assigned",
+ "Termin": "Due date",
+ "Die Kurzansicht konnte nicht geladen werden.": "The summary could not be loaded."
 }

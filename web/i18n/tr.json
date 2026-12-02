@@ -1692,5 +1692,17 @@
  "Diese Funktion gibt es hier nicht.": "Bu işlev burada yok.",
  "Vorgang endgültig löschen?": "İşlem kalıcı olarak silinsin mi?",
  "Gelöscht.": "Silindi.",
- "Zurück zur Liste": "Listeye dön"
+ "Zurück zur Liste": "Listeye dön",
+ "Auf der Detailseite im Reiter Bearbeiten": "Ayrıntı sayfasında Düzenle sekmesinde",
+ "Detailseite öffnen und drucken": "Ayrıntı sayfasını aç ve yazdır",
+ "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite.": "Çift tıklama veya şeritteki “Aç” tam ayrıntı sayfasını gösterir.",
+ "Erst einen Vorgang wählen – in der Liste oder links im Baum.": "Önce bir kayıt seçin – listede veya soldaki ağaçta.",
+ "Gemeldet": "Bildirildi",
+ "Keine Beschreibung": "Açıklama yok",
+ "Letzte Maßnahmen": "Son önlemler",
+ "Volle Detailseite öffnen (Doppelklick auf die Zeile)": "Tam ayrıntı sayfasını aç (satıra çift tıklayın)",
+ "kein Termin": "termin yok",
+ "Zuständig": "Sorumlu",
+ "Termin": "Termin",
+ "Die Kurzansicht konnte nicht geladen werden.": "Özet yüklenemedi."
 }

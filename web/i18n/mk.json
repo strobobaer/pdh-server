@@ -1692,5 +1692,17 @@
  "Diese Funktion gibt es hier nicht.": "Оваа функција не постои тука.",
  "Vorgang endgültig löschen?": "Трајно да се избрише предметот?",
  "Gelöscht.": "Избришано.",
- "Zurück zur Liste": "Назад кон листата"
+ "Zurück zur Liste": "Назад кон листата",
+ "Auf der Detailseite im Reiter Bearbeiten": "На страницата со детали во картичката Уреди",
+ "Detailseite öffnen und drucken": "Отвори ја страницата со детали и печати",
+ "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite.": "Двоен клик или „Отвори“ во лентата ја прикажува целата страница со детали.",
+ "Erst einen Vorgang wählen – in der Liste oder links im Baum.": "Прво изберете ставка – во листата или во дрвото лево.",
+ "Gemeldet": "Пријавено",
+ "Keine Beschreibung": "Нема опис",
+ "Letzte Maßnahmen": "Последни мерки",
+ "Volle Detailseite öffnen (Doppelklick auf die Zeile)": "Отвори ја целата страница со детали (двоен клик на редот)",
+ "kein Termin": "без рок",
+ "Zuständig": "Задолжен",
+ "Termin": "Рок",
+ "Die Kurzansicht konnte nicht geladen werden.": "Прегледот не можеше да се вчита."
 }

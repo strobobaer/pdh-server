@@ -1708,9 +1708,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     (`users.ui_areas` Schlüssel `tree`), Gruppe *Liste* mit Spalten/Drucken/CSV.
     Klassischer Rahmen Byte für Byte gleich (`TestClassicWorkContentUnchanged`,
     Goldens `testdata/classic_work_*.golden`; einzige bewusste Änderung:
-    `data-rec-field` an Zuständig/Status). Stand 02.12.2026: A1–A9 gebaut, Tests
-    grün; offen A10 (Browserprüfung lokal, Schlussprüfung Claude + Codex), danach
-    Merge und Testverbund. Befunde (Bestand, nicht behoben): Papierkorb am Ticket
+    `data-rec-field` an Zuständig/Status). **Auf `main`** (02.12.2026, Merge
+    `1e791567`, Dauerfreigabe) und dem Testverbund (beide Server 0.82.98, aktiv jetzt
+    `pdh` 10.10.0.14, Spiegelung läuft, keine Fehler im Protokoll). Lokal im Browser
+    geprüft (780 Ansichten ohne Befund); am Testverbund nur `/health` und Protokoll,
+    keine eigene Browserprüfung. Schlussprüfung Claude + Codex mit Korrekturrunde. Befunde (Bestand, nicht behoben): Papierkorb am Ticket
     (`hx-delete="/tickets/{id}"`) hat keine Route – im Band nicht angeboten,
     Entscheidung des Anwenders offen (entfernen oder Löschen für `tickets.admin`);
     Löschen bei Störung/Aufgabe gibt es im Web nicht (im Band weggelassen);
@@ -1721,13 +1723,19 @@ und 3 drückt bis auf Weiteres der Anwender.
     Startseite (Bestand, nicht aus diesem Paket): ein Widget zeichnet ein SVG mit
     Breite −20 (Konsolenfehler „<rect> attribute width: A negative value“), bei
     1366 und 320 px gesehen.
-    **Nächstes: 0.82.99 Kurzdetail aufklappen** (Anwender 02.12.2026: „Die
+    **0.82.99 Kurzdetail aufklappen** (Branch `feature/kurzdetail`, gebaut 02.12.2026) (Anwender 02.12.2026: „Die
     Detailansicht soll immer unter dem Listeneintrag aufklappen, Schaltflächen
     befinden sich in der Symbolleiste“; gewählt „Nur Kurzdetail aufklappen“ und
     „Erst mergen, dann 0.82.99“): Klick auf eine Zeile der Liste bzw. einen Vorgang
     im Baum klappt unter der Zeile eine Kurzansicht auf (Eckdaten, Beschreibung,
     letzte Maßnahmen); die volle Detailseite per Doppelklick oder „Öffnen“ im
-    Menüband; alle Knöpfe im Menüband für die aufgeklappte Zeile. Vor Paket 2.
+    Menüband; alle Knöpfe im Menüband für die aufgeklappte Zeile. Umsetzung:
+    `/work/{art}/{id}/brief` (`work_brief.go`, Sicht wie die Detailseite) liefert
+    Kurzansicht und die Band-Gruppen „Bearbeiten“/„Vorgang“ (`frame-ribbon-group`),
+    `pdh-tree.js` tauscht sie im Band `data-ribbon-page` und stellt sie beim Zuklappen
+    wieder her; Blätter → `?tab=items&open=<id>` (`workLeafURL`); Bearbeiten/Zuweisen/
+    Drucken/Reiter führen zur Detailseite (`?tab=edit`, `?print=1`). Kein neues
+    Recht, keine Migration. Vor Paket 2.
     Mit 0.82.99 auch die **Ansichtslücke im Lager** schließen (Anwender: „Sofort“):
     `Inventory`, `PartDetailPage`, `StoragePage` prüfen am Server kein Ansichtsrecht.
     **Paket 2 Material** (Bestandsaufnahme

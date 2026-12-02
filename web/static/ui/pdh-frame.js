@@ -209,7 +209,10 @@
         var dest = '', u = null;
         if (r && r.redirected) { try { u = new URL(r.url); } catch (e) { u = null; } }
         if (u && u.origin === location.origin) {
-          if (u.pathname === location.pathname) throw new Error(u.searchParams.get('err') || T('Nicht gespeichert'));
+          // Fehler meldet der Server mit ?err= – sonst ist es die Liste, auch wenn man gerade
+          // auf ihr steht (Löschen aus der aufgeklappten Zeile, 0.82.99)
+          if (u.searchParams.get('err')) throw new Error(u.searchParams.get('err'));
+          if (u.pathname === location.pathname && !$('tr[data-wa-row]')) throw new Error(T('Nicht gespeichert'));
           dest = u.pathname + u.search;
         }
         if (!dest) {

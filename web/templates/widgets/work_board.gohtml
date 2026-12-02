@@ -113,8 +113,8 @@
      data-col an den abwählbaren Spalten (pdh-list.js). */}}
 {{define "wa-row"}}
 {{$c := .C}}{{$k := .K}}{{$t := .T}}
-<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}"
-    data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not $k.NoCompletion}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>
+{{if $t}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-wa-row="{{$c.ID}}" data-wa-brief="/work/{{$k.Key}}/{{$c.ID}}/brief" data-wa-detail="{{$k.Detail}}{{$c.ID}}" tabindex="0" aria-expanded="false">{{/* Baum-Modus (0.82.99): Klick klappt die Kurzansicht auf (pdh-tree.js), Knöpfe im Menüband */}}{{else}}<tr class="{{if $c.Overdue}}wa-overdue{{end}}{{if $c.New}} wa-new{{end}}" data-rx data-rx-title="{{$c.Title}}" data-rx-desc="{{$c.Description}}"
+    data-rx-view="{{$k.Detail}}{{$c.ID}}" data-rx-edit="{{$k.Detail}}{{$c.ID}}"{{if not $k.NoCompletion}} data-rx-done="{{$k.Key}}:{{$c.ID}}" data-rx-done-label="{{$k.DoLabel}}" data-rx-done-icon="{{$k.DoIcon}}"{{end}}>{{end}}
   <td><div class="wa-main">
     {{/* Entwurf 11.10: ganz oben Anlage (Infrastruktur) und Prioritaet, darunter Titel und Zeit. */}}
     <div class="rec-sub wa-row-top">{{if not $k.NoPrio}}<span class="act-dot {{$c.PriorityDot}}" title="Prioritaet: {{$c.PriorityLabel}}"></span>{{end}}{{if $c.InfraPath}}<span class="wa-row-infra" title="{{$c.InfraPath}}">{{$c.InfraPath}}</span>{{end}}{{with $c.Origin}} <span class="badge b-gray" style="display:inline-block;max-width:14em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom" title="Herkunft: {{.}}">{{.}}</span>{{end}}</div>

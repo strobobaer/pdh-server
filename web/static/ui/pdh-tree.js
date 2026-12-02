@@ -117,7 +117,11 @@
           break;
         case 'Enter': case ' ':
           var a = link(li);
-          if (a && a.getAttribute('href')) { e.preventDefault(); setOpen(li, true); go(a.getAttribute('href')); }
+          if (a && a.getAttribute('href')) {
+            e.preventDefault();
+            var lr = li.classList.contains('wt-leaf') && typeof window.pdhWorkOpenRow === 'function' && window.pdhWorkOpenRow(li.getAttribute('data-wt-leaf'));
+            if (!lr) { setOpen(li, true); go(a.getAttribute('href')); } // Vorgang in der Liste: dort aufgeklappt
+          }
           return;
         default: return;
       }
@@ -277,4 +281,167 @@
     sel.addEventListener('change', function () { if (typeof window.recTab === 'function') window.recTab(sel.value); });
     document.addEventListener('pdh:rectab', function (e) { mark((e.detail && e.detail.tab) || ''); });
   }
+
+  // ── Kurzansicht unter der Zeile (0.82.99) ─────────────────
+  // Anwender: „Die Detailansicht soll immer unter dem Listeneintrag aufklappen,
+  // Schaltflächen befinden sich in der Symbolleiste“. Klick, Enter oder Leertaste auf
+  // eine Zeile (tr[data-wa-row]) bzw. auf einen Vorgang im Baum klappt die Kurzansicht
+  // (/work/{art}/{id}/brief) unter der Zeile auf; ihre Gruppen „Bearbeiten“ und
+  // „Vorgang“ ersetzen die des Menübands, Zuklappen stellt sie wieder her. Doppelklick
+  // öffnet die volle Detailseite. Die Adresse merkt sich die Zeile (?open=).
+  var main = wt.querySelector('.wt-main');
+  var saved = null; // Gruppen des Bands ohne gewählte Zeile: Beschriftung → Element
+  var seq = 0;
+  function pagePanel() { return document.querySelector('.ribbon-panel[data-ribbon-page]'); }
+  function restoreGroups() {
+    var panel = pagePanel();
+    if (!panel || !saved) return;
+    Object.keys(saved).forEach(function (l) {
+      var cur = arr(panel.querySelectorAll('.ribbon-group')).filter(function (g) { return g.getAttribute('aria-label') === l; })[0];
+      if (cur && cur !== saved[l]) cur.replaceWith(saved[l]);
+    });
+  }
+  function swapGroups(tpl) {
+    var panel = pagePanel();
+    if (!panel || !tpl || !tpl.content) return;
+    saved = saved || {};
+    arr(document.importNode(tpl.content, true).children).forEach(function (g) {
+      var l = g.getAttribute('aria-label');
+      var cur = arr(panel.querySelectorAll('.ribbon-group')).filter(function (x) { return x.getAttribute('aria-label') === l; })[0];
+      if (!cur) return;
+      if (!saved[l]) saved[l] = cur;
+      cur.replaceWith(g);
+    });
+  }
+  function markLeaf(id) {
+    if (!tree) return;
+    arr(tree.querySelectorAll('.wt-leaf')).forEach(function (li) {
+      var on = !!id && li.getAttribute('data-wt-leaf') === id;
+      li.setAttribute('aria-selected', on ? 'true' : 'false');
+      li.classList.toggle('on', on);
+    });
+  }
+  function setOpenParam(id) {
+    try {
+      var u = new URL(location.href);
+      if (id) u.searchParams.set('open', id); else u.searchParams.delete('open');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+    } catch (e) { /* nur Komfort */ }
+  }
+  function rowById(id) {
+    return main ? arr(main.querySelectorAll('tr[data-wa-row]')).filter(function (r) { return r.getAttribute('data-wa-row') === id; })[0] : null;
+  }
+  // Liste sichtbar? Am Handy zeigt die Baum-Ansicht nur den Baum – dann lädt ein Blatt die
+  // Seite mit ?open= (der Server stellt auf die Liste um), statt unsichtbar aufzuklappen.
+  function listShown() { return !!(main && main.getClientRects().length); }
+  function closeRow() {
+    if (!main) return;
+    arr(main.querySelectorAll('tr.wa-brief-row')).forEach(function (p) { p.remove(); });
+    arr(main.querySelectorAll('tr[data-wa-row].wa-open')).forEach(function (r) {
+      r.classList.remove('wa-open');
+      r.setAttribute('aria-expanded', 'false');
+    });
+    restoreGroups();
+    markLeaf('');
+  }
+  function openRow(row, scroll) {
+    var id = row.getAttribute('data-wa-row');
+    var url = row.getAttribute('data-wa-brief');
+    var was = row.classList.contains('wa-open');
+    closeRow();
+    seq++;
+    if (was) { setOpenParam(''); return; }
+    var mine = seq;
+    var panel = document.createElement('tr'), td = document.createElement('td');
+    panel.className = 'wa-brief-row';
+    td.colSpan = arr(row.cells).reduce(function (n, c) { return n + (c.colSpan || 1); }, 0);
+    td.setAttribute('aria-live', 'polite');
+    var wait = document.createElement('div');
+    wait.className = 'wa-brief-load';
+    wait.textContent = T('Lädt …');
+    td.appendChild(wait);
+    panel.appendChild(td);
+    row.after(panel);
+    row.classList.add('wa-open');
+    row.setAttribute('aria-expanded', 'true');
+    markLeaf(id);
+    setOpenParam(id);
+    if (scroll && row.scrollIntoView) { try { row.scrollIntoView({ block: 'nearest' }); } catch (e) { row.scrollIntoView(false); } }
+    if (!ownPath(url)) return;
+    fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'text/html' } }).then(function (res) {
+      if (!res.ok) throw new Error(String(res.status));
+      return res.text();
+    }).then(function (html) {
+      if (mine !== seq) return; // inzwischen eine andere Zeile gewählt
+      // nur die erwartete Kurzansicht übernehmen – z. B. nicht die Anmeldeseite nach
+      // abgelaufener Anmeldung (fetch folgt der Weiterleitung und meldet 200)
+      var box = document.createElement('div');
+      box.innerHTML = html; // vom eigenen Server, mit html/template erzeugt
+      var brief = box.querySelector('.wa-brief');
+      if (!brief || brief.getAttribute('data-wa-brief-for') !== id) throw new Error('keine Kurzansicht');
+      td.replaceChildren(brief);
+      var tpl = brief.querySelector('template.wa-brief-ribbon');
+      swapGroups(tpl);
+      if (tpl) tpl.remove();
+    }).catch(function () {
+      if (mine !== seq) return;
+      wait.textContent = T('Die Kurzansicht konnte nicht geladen werden.');
+    });
+  }
+  if (main) {
+    main.addEventListener('click', function (e) {
+      var row = e.target.closest('tr[data-wa-row]');
+      if (!row || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var a = e.target.closest('a,button,input,select,textarea,label,summary');
+      if (a && !a.classList.contains('wa-title-link')) return; // eigene Links und Felder bleiben
+      e.preventDefault();
+      openRow(row, false);
+    });
+    main.addEventListener('dblclick', function (e) {
+      var row = e.target.closest('tr[data-wa-row]');
+      var a = e.target.closest('a,button,input,select,textarea,label,summary');
+      if (a && !a.classList.contains('wa-title-link')) return; // wie beim Klick: eigene Bedienelemente bleiben
+      var href = row && row.getAttribute('data-wa-detail');
+      if (row && ownPath(href)) go(href);
+    });
+    main.addEventListener('keydown', function (e) {
+      var row = e.target.closest && e.target.closest('tr[data-wa-row]');
+      if (!row || e.target !== row || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      openRow(row, false);
+    });
+  }
+  // Vorgang im Baum: steht er in der Liste dieser Seite, dort aufklappen statt neu zu laden
+  if (tree) {
+    tree.addEventListener('click', function (e) {
+      var a = e.target.closest('.wt-leaf a');
+      if (!a || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      var li = a.closest('.wt-leaf');
+      var row = li && listShown() && rowById(li.getAttribute('data-wt-leaf'));
+      if (!row) return;
+      e.preventDefault();
+      if (!row.classList.contains('wa-open')) openRow(row, true);
+    }, true);
+  }
+  // für die Tastatur im Baum (Enter auf einem Vorgang): true = in der Liste aufgeklappt
+  window.pdhWorkOpenRow = function (id) {
+    var row = id && listShown() && rowById(id);
+    if (!row) return false;
+    if (!row.classList.contains('wa-open')) openRow(row, true);
+    return true;
+  };
+  // beim Laden: ?open=<id> aufklappen (Server hat das Blatt schon markiert)
+  try {
+    var openID = new URL(location.href).searchParams.get('open');
+    var openRowEl = openID && rowById(openID);
+    if (openRowEl) openRow(openRowEl, true);
+  } catch (e) { /* alte Browser */ }
+  // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden drucken
+  try {
+    if (!main || !main.querySelector('tr[data-wa-row]')) {
+      if (new URL(location.href).searchParams.get('print') === '1') {
+        window.addEventListener('load', function () { window.setTimeout(function () { window.print(); }, 300); });
+      }
+    }
+  } catch (e) { /* alte Browser */ }
 })();

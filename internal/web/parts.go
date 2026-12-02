@@ -116,7 +116,33 @@ type InventoryListData struct {
 
 const partNoCategory = "__none"
 
+// inventoryPagePerms: wer Ersatzteile und Lager sehen darf – dieselben Rechte wie der
+// Menüeintrag (nav.go), damit niemand ausgesperrt wird, der ihn heute sieht. Bis 0.82.98
+// prüften Ersatzteilliste, Ersatzteil und Lager am Server gar nichts (nur das Menü).
+var inventoryPagePerms = []string{"inventory.view", "inventory.edit", "inventory.book", "inventory.correct", "inventory.create"}
+
+func (h *Handler) canSeeInventory(r *http.Request) bool {
+	for _, p := range inventoryPagePerms {
+		if h.hasPerm(r, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// requireInventoryView: 403 ohne eines der Rechte (true = weiter).
+func (h *Handler) requireInventoryView(w http.ResponseWriter, r *http.Request) bool {
+	if h.canSeeInventory(r) {
+		return true
+	}
+	http.Error(w, "keine berechtigung", http.StatusForbidden)
+	return false
+}
+
 func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInventoryView(w, r) {
+		return
+	}
 	ctx := r.Context()
 	q := r.URL.Query()
 	data := InventoryListData{
@@ -368,6 +394,9 @@ func (h *Handler) partnerContactInfo(ctx context.Context, id string, forParts bo
 }
 
 func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInventoryView(w, r) {
+		return
+	}
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	p, err := h.loadPartMaster(ctx, id)
