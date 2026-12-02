@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 02.12.2026, 0.82.101 auf Branch)
+### Offene Punkte (Stand 02.12.2026, 0.82.101 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1846,8 +1846,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     `docs/superpowers/plans/2026-12-02-abgleich-zielart.md`, Ledger
     `.superpowers/sdd/2026-12-02-abgleich-zielart/`; Handbuch, Änderungsprotokoll
     und Übersetzungen nachgezogen). Schlussprüfung (Claude und Codex) mit
-    Schlusskorrektur erledigt. Offen: Browserprüfung,
-    Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung). Frage an den
+    Schlusskorrektur, Zusatzrunde und letzter Runde erledigt. Lokal im Browser
+    geprüft gegen den Labor-SQL-Server (192 Ansichten, Fiori/Fluent, hell/dunkel,
+    390/1366 px, kein Überlauf, keine Konsolenfehler). **Auf `main`** (02.12.2026,
+    Merge `5c694cbd`, Dauerfreigabe) und dem Testverbund (beide Server 0.82.101,
+    Migration 247, aktiv jetzt `pdh-server` 10.10.0.17, Spiegelung läuft, keine
+    Fehler im Protokoll). Offen: 10.10.0.202 (Anwender, mit Sicherung; der erste
+    Lauf übernimmt erstmals Fremdkommentare – ältere still; vorher Kommentartabelle
+    und „Schreiben erlaubt“ am Profil ansehen). Bekannte Grenzen (Ledger):
+    Kommentar-Übernahme nicht atomar (Absturz genau dazwischen), Umwandeln vor dem
+    Zeilen-Abgleich festgeschrieben, Randfälle Ende/Anlagenwechsel bei Rüstzeit und
+    Stillstand, „1 Rüstzeiten“, Wartezeit zählt in die 2 h des Auftrags. Frage an den
     Anwender: Der Kommentar-Import verlangt noch „Schreiben erlaubt“ an der
     Verbindung – soll das entfallen?
 
