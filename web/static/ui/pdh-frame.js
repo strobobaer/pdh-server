@@ -109,7 +109,14 @@
       if (typeof window.pdhComplete === 'function') window.pdhComplete(p[0], p[1]);
       else failed(new Error(T('Der Assistent ist nicht geladen – bitte die Seite neu laden.')));
     },
-    'rec-post': function (arg) { recPost(arg); },
+    'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
+    // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Inventur-Fenster, Lagerort verschieben
+    'show': function (arg) { showEl(arg); },
+    'stocktake': function () { if (typeof window.openStocktakeModal === 'function') window.openStocktakeModal(); else location.href = '/inventory#inventur'; },
+    'tree-move': function (arg) {
+      if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;
+      var b = document.createElement('button'); b.setAttribute('data-tree-id', arg); window.pdhTreeMoveTo(b);
+    },
     // nicht /<art>/{id}/time/start – das antwortet auch bei Fehlern mit 200
     'rec-time': function (arg) { var p = splitRef(arg); if (p) timePost('/time/start-web', { ref_type: p[0], ref_id: p[1] }, T('Zeit läuft.')); },
     // je Benutzer gespeichert (users.ui_areas), kein Cookie
@@ -163,7 +170,7 @@
     'palette': function () { if (typeof window.toggleMenu === 'function') window.toggleMenu('user-menu'); },
     'density': function (arg) { if (typeof window.lookSet === 'function') { window.lookSet('row', parseInt(arg, 10)); window.lookSave(); } }
   };
-  window.pdhFrame.run = function (action, arg) { var f = ACTIONS[action]; if (f) f(arg); };
+  window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste
   function formPost(url, fields) {
@@ -202,8 +209,8 @@
   function ownPath(u) { return typeof u === 'string' && /^\/(?![\/\\])/.test(u); }
   // Löschen mit Nachfrage; danach zur Liste – dorthin, wohin der Server weiterleitet, sonst
   // zum Zurück-Verweis der Seite. Leitet der Server auf dieselbe Seite zurück, ging es schief.
-  function recPost(url) {
-    if (!ownPath(url) || !window.confirm(T('Vorgang endgültig löschen?'))) return;
+  function recPost(url, question) {
+    if (!ownPath(url) || !window.confirm(question || T('Vorgang endgültig löschen?'))) return;
     withGuard(function () {
       formPost(url, {}).then(function (r) {
         var dest = '', u = null;
@@ -223,6 +230,16 @@
         location.href = ownPath(dest) ? dest : '/';
       }).catch(failed);
     });
+  }
+  // Element per Kennung zeigen (verstecktes Formular), hinscrollen, erstes Feld fokussieren
+  function showEl(id) {
+    var el = id ? document.getElementById(id) : null;
+    if (!el) return;
+    if (el.style.display === 'none') el.style.display = 'block';
+    el.hidden = false;
+    try { el.scrollIntoView({ block: 'center' }); } catch (e) {}
+    var f = $('input:not([type="hidden"]),select,textarea', el);
+    if (f && typeof f.focus === 'function') f.focus();
   }
   // Feld eines Reiters (data-rec-field): erst den Reiter öffnen, dann das Feld fokussieren
   function recFocus(name) {
@@ -696,7 +713,7 @@
       return;
     }
     var act = t.closest('[data-ribbon-action]');
-    if (act && !act.disabled && act.getAttribute('aria-disabled') !== 'true') { menuClose(null); window.pdhFrame.run(act.dataset.ribbonAction, act.dataset.ribbonArg || ''); }
+    if (act && !act.disabled && act.getAttribute('aria-disabled') !== 'true') { menuClose(null); window.pdhFrame.run(act.dataset.ribbonAction, act.dataset.ribbonArg || '', act); }
   });
   document.addEventListener('keydown', function (e) {
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); searchOpen(); return; }

@@ -1733,5 +1733,15 @@
  "Leer": "Празно",
  "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Не е во стеблото – магацинска локација на друг оддел или филтер",
  "Ohne Lagerort": "Без магацинска локација",
- "Ohne Lieferant": "Без добавувач"
+ "Ohne Lieferant": "Без добавувач",
+ "Sammelanlegen": "Масовно креирање",
+ "Umbuchen": "Преместување",
+ "Etikett drucken": "Печати етикета",
+ "Buchen für dieses Teil": "Книжење за овој дел",
+ "Sperren/Ausblenden": "Блокирај/сокриј",
+ "Unterort anlegen": "Додај подлокација",
+ "Etiketten": "Етикети",
+ "„%s“ löschen? Geht nur ohne Bestand.": "Да се избрише „%s“? Е можно само без залиха.",
+ "Diesen Reiter gibt es für dich nicht.": "Оваа картичка не е достапна за тебе.",
+ "Auf der Detailseite im Reiter Stammdaten": "На страницата со детали во картичката Основни податоци"
 }

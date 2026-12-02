@@ -1733,5 +1733,15 @@
  "Leer": "Empty",
  "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Not in the tree – storage location of another department or filter",
  "Ohne Lagerort": "No storage location",
- "Ohne Lieferant": "No supplier"
+ "Ohne Lieferant": "No supplier",
+ "Sammelanlegen": "Bulk create",
+ "Umbuchen": "Transfer",
+ "Etikett drucken": "Print label",
+ "Buchen für dieses Teil": "Book for this part",
+ "Sperren/Ausblenden": "Block/hide",
+ "Unterort anlegen": "Add sub-location",
+ "Etiketten": "Labels",
+ "„%s“ löschen? Geht nur ohne Bestand.": "Delete “%s”? Only possible without stock.",
+ "Diesen Reiter gibt es für dich nicht.": "You do not have this tab.",
+ "Auf der Detailseite im Reiter Stammdaten": "On the detail page in the Master data tab"
 }

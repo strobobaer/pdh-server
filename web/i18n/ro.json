@@ -1733,5 +1733,15 @@
  "Leer": "Gol",
  "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Nu este în arbore – locație de depozitare a altui departament sau filtru",
  "Ohne Lagerort": "Fără locație de depozitare",
- "Ohne Lieferant": "Fără furnizor"
+ "Ohne Lieferant": "Fără furnizor",
+ "Sammelanlegen": "Creare în masă",
+ "Umbuchen": "Transfer stoc",
+ "Etikett drucken": "Tipărire etichetă",
+ "Buchen für dieses Teil": "Înregistrare pentru această piesă",
+ "Sperren/Ausblenden": "Blocare/ascundere",
+ "Unterort anlegen": "Adaugă sub-locație",
+ "Etiketten": "Etichete",
+ "„%s“ löschen? Geht nur ohne Bestand.": "Ștergeți „%s”? Posibil doar fără stoc.",
+ "Diesen Reiter gibt es für dich nicht.": "Nu ai acest fișier.",
+ "Auf der Detailseite im Reiter Stammdaten": "Pe pagina de detalii, în fila Date de bază"
 }

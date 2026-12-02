@@ -1733,5 +1733,15 @@
  "Leer": "Boş",
  "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Ağaçta yok – başka bir departmanın depo yeri veya filtre",
  "Ohne Lagerort": "Depo yeri yok",
- "Ohne Lieferant": "Tedarikçi yok"
+ "Ohne Lieferant": "Tedarikçi yok",
+ "Sammelanlegen": "Toplu oluştur",
+ "Umbuchen": "Aktarma",
+ "Etikett drucken": "Etiket yazdır",
+ "Buchen für dieses Teil": "Bu parça için kaydet",
+ "Sperren/Ausblenden": "Engelle/gizle",
+ "Unterort anlegen": "Alt yer ekle",
+ "Etiketten": "Etiketler",
+ "„%s“ löschen? Geht nur ohne Bestand.": "“%s” silinsin mi? Yalnızca stok yoksa mümkündür.",
+ "Diesen Reiter gibt es für dich nicht.": "Bu sekme sizin için yok.",
+ "Auf der Detailseite im Reiter Stammdaten": "Ayrıntı sayfasında Ana veri sekmesinde"
 }
