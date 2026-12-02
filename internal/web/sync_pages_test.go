@@ -176,6 +176,8 @@ func TestSyncGateRules(t *testing.T) {
 		{"POST", "/sync/" + id + "/target-web", permSyncEdit, syncRef, true},
 		{"POST", "/sync/" + id + "/maps-web", permSyncEdit, syncRef, true},
 		{"POST", "/sync/" + id + "/delete-web", permSyncAdmin, syncRef, true},
+		{"POST", "/sync/" + id + "/retro-preview-web", permSyncRun, syncRef, true},
+		{"POST", "/sync/" + id + "/retro-web", permSyncRun, syncRef, true},
 		{"GET", "/sync/" + id + "/delete-web", "", "", false},
 		{"POST", "/sync/" + id + "/unbekannt-web", "", "", false},
 	}

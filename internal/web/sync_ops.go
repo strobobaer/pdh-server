@@ -515,7 +515,8 @@ type SyncOpsView struct {
 	Confirm       *syncArmConfirm
 }
 
-var syncDirLabels = map[string]string{extsync.DirIn: "herein", extsync.DirOut: "hinaus", "test": "Test"}
+var syncDirLabels = map[string]string{extsync.DirIn: "herein", extsync.DirOut: "hinaus", "test": "Test",
+	extsync.DirRetro: "rückwirkend angewendet"}
 
 func syncRunRows(target string, runs []extsync.Run) []syncRunRow {
 	out := make([]syncRunRow, 0, len(runs))
@@ -526,7 +527,21 @@ func syncRunRows(target string, runs []extsync.Run) []syncRunRow {
 		}
 		row.Summary, row.Bad = syncRunSummary(run)
 		row.Waiting = strings.HasPrefix(run.SkippedReason, extsync.SkippedOverload)
-		row.Errors = syncErrTexts(target, run.Errors)
+		errs := run.Errors
+		if run.Direction == extsync.DirRetro {
+			// Rückwirkend angewendet: die Zusammenfassung ist das Ergebnis, kein Fehler.
+			errs = nil
+			for _, e := range run.Errors {
+				if e.Field == extsync.RetroSummaryField {
+					if run.SkippedReason == "" {
+						row.Summary = e.Message
+					}
+					continue
+				}
+				errs = append(errs, e)
+			}
+		}
+		row.Errors = syncErrTexts(target, errs)
 		out = append(out, row)
 	}
 	return out

@@ -98,7 +98,7 @@ func syncedParts(ctx context.Context, q rowQuerier, histRef, id string) (map[str
 }
 
 // beginSync startet eine schreibende Transaktion des Abgleichs (pdh.sync_origin,
-// bei silent zusätzlich pdh.sync_silent).
+// bei silent oder stillem Kontext – WithSilent – zusätzlich pdh.sync_silent).
 func beginSync(ctx context.Context, db *pgxpool.Pool, silent bool) (pgx.Tx, error) {
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -108,7 +108,7 @@ func beginSync(ctx context.Context, db *pgxpool.Pool, silent bool) (pgx.Tx, erro
 		_ = tx.Rollback(ctx)
 		return nil, err
 	}
-	if silent {
+	if silent || IsSilent(ctx) {
 		if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_silent = '1'`); err != nil {
 			_ = tx.Rollback(ctx)
 			return nil, err

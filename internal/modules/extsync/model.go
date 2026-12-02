@@ -233,6 +233,9 @@ type Run struct {
 	// Aufrufer speichert sie (SetSchedule), sync_runs kennt sie nicht. Bei
 	// Änderungserkennung "none" immer leer.
 	Cursor string
+	// Retro: Ergebnis des rückwirkenden Anwendens (nur Richtung DirRetro, nur
+	// im Speicher; im Protokoll steht es als Zusammenfassung in Errors).
+	Retro *RetroSummary
 }
 
 // RunError beschreibt einen einzelnen Fehler in einem Lauf.

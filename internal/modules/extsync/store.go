@@ -761,6 +761,29 @@ func (s *Store) LinkByID(ctx context.Context, id string) (*Link, error) {
 	return l, nil
 }
 
+// LinkedIDs liefert die Kennungen aller Verknüpfungen des Profils mit
+// Datensatz (für das rückwirkende Anwenden: Fortschritt und „nicht mehr in der
+// Quelle“).
+func (s *Store) LinkedIDs(ctx context.Context, profileID string) ([]string, error) {
+	rows, err := s.db.Query(ctx, `SELECT id::text FROM sync_links WHERE profile_id = $1 AND ref_id IS NOT NULL`, profileID)
+	if err != nil {
+		return nil, fmt.Errorf("abgleich: verknüpfungen lesen: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("abgleich: verknüpfungen lesen: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("abgleich: verknüpfungen lesen: %w", err)
+	}
+	return out, nil
+}
+
 // OrphanLinks liefert reservierte Verknüpfungen ohne angelegten Datensatz.
 func (s *Store) OrphanLinks(ctx context.Context, profileID string) ([]Link, error) {
 	return s.queryLinks(ctx, "reservierte verknüpfungen laden", `SELECT `+linkCols+` FROM sync_links l

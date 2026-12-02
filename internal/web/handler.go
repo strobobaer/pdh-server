@@ -416,6 +416,7 @@ type Handler struct {
 	exportCron         *scheduler.CronManager
 	importPoll         *scheduler.IntervalManager
 	syncRunner         *extsync.Runner // Abgleich mit Fremdsystemen; nil am Spiegel und in Tests (sync_wire.go)
+	syncRetro          syncRetroJobs   // Aufträge „Auf alle bisherigen Importe anwenden“ je Profil (sync_retro.go)
 	// syncReaderHook ersetzt in Tests das Lesen des Aufbaus der Fremddatenbank (sync_pages.go); nil = echt.
 	syncReaderHook func(ctx context.Context, connectionID string) (syncReader, extsync.Dialect, map[string]string, error)
 	// syncLookupsHook ersetzt in Tests das Laden der Nachschlagetabellen der Vorschau; nil = echt.
@@ -1270,6 +1271,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/arm-web", h.SyncArmWeb)
 	r.Post("/sync/{id}/pause-web", h.SyncPauseWeb)
 	r.Post("/sync/{id}/run-web", h.SyncRunWeb)
+	r.Post("/sync/{id}/retro-preview-web", h.SyncRetroPreviewWeb) // rückwirkend anwenden: Vorschau (sync_retro.go)
+	r.Post("/sync/{id}/retro-web", h.SyncRetroWeb)                // rückwirkend anwenden: ausführen
+	r.Get("/sync/{id}/retro-status", h.SyncRetroStatusFragment)   // Fortschritt und Ergebnis (htmx)
 	r.Post("/sync/{id}/interval-web", h.SyncIntervalWeb)
 	r.Post("/sync/{id}/outbox/{n}/retry-web", h.SyncRetryWeb)
 	r.Get("/sync/{id}/runs", h.SyncRunsFragment)

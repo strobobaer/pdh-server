@@ -473,6 +473,7 @@ type SyncProfileData struct {
 	Maps                   *SyncMapsView
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
+	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)
 }
 
 func syncColumnNote(c extsync.Column) string {
@@ -661,6 +662,10 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		componentLog("abgleich").Error().Err(lerr).Str("profil", p.ID).Msg("nachschlagetabellen laden")
 	}
 
+	if (d.Tab == "target" || d.Tab == "maps") && d.CanRun && d.Locked {
+		d.Retro = h.syncRetroView(ctx, p, d.Tab)
+		d.Retro.CanRun = true
+	}
 	switch d.Tab {
 	case "source":
 		sv := &SyncSourceView{Table: syncTableKey(p.SourceSchema, p.SourceTable), TimeZones: syncTimeZones(p.TimeZone)}

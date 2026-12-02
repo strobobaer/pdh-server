@@ -489,6 +489,28 @@ func (r *Runner) RunNow(ctx context.Context, profileID string) (*Run, error) {
 	return r.runProfile(ctx, p, 0)
 }
 
+// Exclusive fährt fn unter den Schlössern des Taktgebers – höchstens zwei
+// Verbindungen gleichzeitig, je Verbindung ein Lauf – für das rückwirkende
+// Anwenden (Retro). In der Wartungssperre geschieht nichts: ErrMaintenance.
+func (r *Runner) Exclusive(ctx context.Context, connectionID string, fn func(ctx context.Context) error) error {
+	if r.skip() {
+		return ErrMaintenance
+	}
+	select {
+	case r.sem <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	defer func() { <-r.sem }()
+	lock := r.connLock(connectionID)
+	lock.Lock()
+	defer lock.Unlock()
+	if r.skip() {
+		return ErrMaintenance
+	}
+	return fn(ctx)
+}
+
 // ── Hinausgehend ─────────────────────────────────────────────────────────
 
 type outJob struct {

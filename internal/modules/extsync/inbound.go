@@ -374,6 +374,9 @@ type inboundRun struct {
 	// (Entwurf 3.7); nil = keine Kommentartabelle oder nicht lesbar.
 	commentChild *TableInfo
 	commentsIn   int // übernommene Kommentare (für den Hinweis am Ende)
+	// retro: rückwirkendes Anwenden (Retro) – nie überspringen, umwandeln,
+	// still; nil im normalen Lauf.
+	retro *retroState
 }
 
 // hint nimmt einen Hinweis in den Lauf (z. B. eine Nummer ohne Eintrag in der
@@ -555,6 +558,41 @@ func lockKey(profileID string) int64 {
 	return int64(h.Sum64())
 }
 
+// profileLock holt die Sitzungssperre je Profil (eigene Verbindung des Pools,
+// gemeinsam für Run und Retro). why: SkippedNoConn (keine Verbindung binnen
+// lockAcquireTimeout) oder SkippedBusy (Profil läuft schon) – dann ist nichts
+// gesperrt. release gibt Sperre und Verbindung frei, auch nach abgebrochenem
+// Kontext.
+func (in *Inbound) profileLock(ctx context.Context, profileID string) (release func(), why string, err error) {
+	actx, cancel := context.WithTimeout(ctx, lockAcquireTimeout)
+	conn, lerr := in.Store.db.Acquire(actx)
+	timedOut := errors.Is(actx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+	cancel()
+	if lerr != nil {
+		if timedOut {
+			return nil, SkippedNoConn, nil
+		}
+		return nil, "", fmt.Errorf("abgleich: sperre holen: %w", lerr)
+	}
+	key := lockKey(profileID)
+	var got bool
+	if lerr := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&got); lerr != nil {
+		conn.Release()
+		return nil, "", fmt.Errorf("abgleich: sperre holen: %w", lerr)
+	}
+	if !got {
+		conn.Release()
+		return nil, SkippedBusy, nil
+	}
+	return func() {
+		if _, uerr := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, key); uerr != nil {
+			// Ohne Freigabe darf die Verbindung nicht in den Pool zurück (Sperre bliebe).
+			_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		}
+		conn.Release()
+	}, "", nil
+}
+
 // Run fährt einen hereinkommenden Lauf für das Profil p. Ergebnis ist der Lauf
 // mit Zählern und neuer Fortschrittsmarke (Run.Cursor, vom Aufrufer auch nach
 // einem Fehler zu speichern). Ein Fehler einer Zeile betrifft nur sie; ein Fehler
@@ -585,32 +623,14 @@ func (in *Inbound) Run(ctx context.Context, p *Profile, maps []FieldMap, f Forei
 	}
 	if !opt.Dry {
 		// Sitzungssperre je Profil für den ganzen Lauf (eigene Verbindung des Pools).
-		actx, cancel := context.WithTimeout(ctx, lockAcquireTimeout)
-		conn, lerr := in.Store.db.Acquire(actx)
-		timedOut := errors.Is(actx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
-		cancel()
+		release, why, lerr := in.profileLock(ctx, p.ID)
 		if lerr != nil {
-			if timedOut {
-				return skip(SkippedNoConn)
-			}
-			return run, nil, fmt.Errorf("abgleich: sperre holen: %w", lerr)
+			return run, nil, lerr
 		}
-		defer conn.Release()
-		key := lockKey(p.ID)
-		var got bool
-		if lerr := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&got); lerr != nil {
-			return run, nil, fmt.Errorf("abgleich: sperre holen: %w", lerr)
+		if why != "" {
+			return skip(why)
 		}
-		if !got {
-			return skip(SkippedBusy)
-		}
-		defer func() {
-			// Auch nach Absturz und abgebrochenem Kontext freigeben.
-			if _, uerr := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, key); uerr != nil {
-				// Ohne Freigabe darf die Verbindung nicht in den Pool zurück (Sperre bliebe).
-				_ = conn.Conn().Close(context.WithoutCancel(ctx))
-			}
-		}()
+		defer release()
 		if in.afterLock != nil {
 			in.afterLock()
 		}
@@ -777,7 +797,7 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			cols = append(cols, p.CreatedColumn)
 		}
 	}
-	if !r.opt.Dry {
+	if !r.opt.Dry && r.retro == nil {
 		if err := r.retry(ctx, f, cols); err != nil {
 			return err
 		}
@@ -845,14 +865,14 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 		}
 		// Kommentare dieser Seite (Entwurf 3.7): EINE Abfrage für alle Nummern,
 		// keine je Zeile. Ein Fehler dabei hält den Lauf nicht an.
-		if !r.opt.Dry {
+		if !r.opt.Dry && r.retro == nil {
 			_ = r.importComments(ctx, f, rows)
 		}
 		read += len(rows)
 		if r.paused || len(rows) < pageSize || onePage {
 			break
 		}
-		if r.opt.Dry && read >= countCap {
+		if r.opt.Dry && r.retro == nil && read >= countCap {
 			r.run.CountTruncated = true
 			break
 		}
@@ -1144,6 +1164,9 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 			return err
 		}
 	}
+	if r.retro != nil {
+		return r.retroRow(ctx, row, c, link, pos)
+	}
 	// Schon verknüpft, aber die Regeln ergeben jetzt eine andere Zielart (Wert
 	// im Fremdsystem oder Regel geändert): Der Vorgang bleibt, was er ist – sonst
 	// würde er im falschen Bestand gesucht und als gelöscht gemeldet. Das PDH
@@ -1160,28 +1183,7 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 			return r.kindNotReady(ctx, c, link, pos, retried)
 		}
 	}
-	// Feldsatz und Zuordnungen dieser Zeile (bei „Ziel je Zeile“ zwei Sätze).
-	r.applyRow(c)
-	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
-	// Nummern der Zuordnungslisten in PDH-Kennungen übersetzen (Anlage,
-	// Anlagenteil, Kategorie, Stillstandsgrund).
-	r.resolveRefs(ctx, c.mapped)
-	var changeVal any
-	if p.ChangeColumn != "" {
-		changeVal = row[p.ChangeColumn]
-	}
-	c.mark = RowMark(p.ChangeKind, changeVal, c.mapped)
-	if p.CreatedColumn != "" {
-		if tm, ok := row[p.CreatedColumn].(time.Time); ok && !tm.IsZero() {
-			tm = createdInstant(tm, r.createdDate, r.createdZoned, r.fLoc)
-			c.rowCreated, _ = createdTime(tm, r.createdDate, r.fLoc)
-			if IsBackfill(tm, r.createdDate, r.cutoff, r.loc) {
-				c.backfill = true
-				// Datumsspalte: Mitternacht am Ort des Fremdsystems (R28; vorher am Ort des Servers).
-				c.created, _ = createdTime(tm, r.createdDate, r.fLoc)
-			}
-		}
-	}
+	r.prepare(ctx, &c, row)
 
 	if link != nil && link.RefID != nil {
 		unchanged := link.SeenMark == c.mark
@@ -1223,6 +1225,34 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	}
 	r.pending = append(r.pending, c) // Zustand bleibt rowPending bis zum Anlegen
 	return nil
+}
+
+// prepare liest die Werte der Zeile für die Zielart c.target: Feldsatz und
+// Zuordnungen dieser Art (bei „Ziel je Zeile“ je Art ein Satz), Nummern der
+// Zuordnungslisten als PDH-Kennungen (Anlage, Anlagenteil, Kategorie,
+// Stillstandsgrund), Änderungsmarke und Anlagezeitpunkt.
+func (r *inboundRun) prepare(ctx context.Context, c *candidate, row map[string]any) {
+	p := r.p
+	r.applyRow(*c)
+	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
+	r.resolveRefs(ctx, c.mapped)
+	var changeVal any
+	if p.ChangeColumn != "" {
+		changeVal = row[p.ChangeColumn]
+	}
+	c.mark = RowMark(p.ChangeKind, changeVal, c.mapped)
+	c.backfill, c.created, c.rowCreated = false, time.Time{}, time.Time{}
+	if p.CreatedColumn != "" {
+		if tm, ok := row[p.CreatedColumn].(time.Time); ok && !tm.IsZero() {
+			tm = createdInstant(tm, r.createdDate, r.createdZoned, r.fLoc)
+			c.rowCreated, _ = createdTime(tm, r.createdDate, r.fLoc)
+			if IsBackfill(tm, r.createdDate, r.cutoff, r.loc) {
+				c.backfill = true
+				// Datumsspalte: Mitternacht am Ort des Fremdsystems (R28; vorher am Ort des Servers).
+				c.created, _ = createdTime(tm, r.createdDate, r.fLoc)
+			}
+		}
+	}
 }
 
 // park merkt eine rückwirkende Meldung über der Grenze je Lauf für einen
@@ -1814,7 +1844,9 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	r.markDerived(set, del, pdhNow, actual, c.mapped, dec)
 	noErr := ""
 	u := InboundUpdate{SeenMark: &c.mark, Seen: c.mapped, WrittenSet: set, WrittenDel: del, LastError: &noErr}
-	if len(dec.KeepPDH) > 0 {
+	// Rückwirkend (still): kein Vermerk und nichts hinaus ins Fremdsystem – der
+	// PDH-Wert bleibt; Vermerk und Hinausschreiben gehören zum normalen Lauf.
+	if len(dec.KeepPDH) > 0 && r.retro == nil {
 		keys := make([]string, 0, len(dec.KeepPDH))
 		for k := range dec.KeepPDH {
 			keys = append(keys, k)

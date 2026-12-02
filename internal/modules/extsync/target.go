@@ -208,7 +208,7 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`); err != nil {
 		return "", fmt.Errorf("anlegen: %w", err)
 	}
-	if opt.Silent {
+	if opt.Silent || IsSilent(ctx) {
 		// Nur diese Transaktion: SET LOCAL endet mit Commit oder Rollback.
 		if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_silent = '1'`); err != nil {
 			return "", fmt.Errorf("anlegen: %w", err)
@@ -370,6 +370,11 @@ func (t *recordTarget) apply(ctx context.Context, id string, values, notes map[s
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`); err != nil {
 		return fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
+	}
+	if IsSilent(ctx) {
+		if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_silent = '1'`); err != nil {
+			return fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
+		}
 	}
 	res, err := t.applyTx(ctx, tx, id, values, notes, user, history)
 	if err != nil {
@@ -540,6 +545,18 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 	}
 	if closed {
 		resolve = false // schon erledigt, mit dem Datum aus dem Fremdsystem
+	}
+	if resolve && IsSilent(ctx) {
+		// Still (rückwirkend anwenden): in derselben Transaktion erledigen wie
+		// archiveTx – ohne QuickResolve (eigene Verbindung, Ereignis, Hinweise).
+		if strings.TrimSpace(cur["resolution"]) == "" {
+			cur["resolution"] = resolvedText
+		}
+		if err := t.archiveTx(ctx, tx, id, cur, nil, user, noteFor(notes, "status")); err != nil {
+			return applyResult{}, err
+		}
+		cur["status"] = "resolved"
+		resolve, closed = false, true
 	}
 	return applyResult{cur: cur, resolve: resolve, closed: closed}, nil
 }
@@ -882,6 +899,11 @@ func (t *recordTarget) AddImportedComment(ctx context.Context, id, text, author 
 	defer tx.Rollback(ctx) //nolint:errcheck
 	if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`); err != nil {
 		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+	}
+	if IsSilent(ctx) {
+		if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_silent = '1'`); err != nil {
+			return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
+		}
 	}
 	var cid string
 	if err := tx.QueryRow(ctx, `INSERT INTO `+table+` (`+fk+`, user_id, text, created_at)
