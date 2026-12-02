@@ -1514,6 +1514,15 @@ func (r *inboundRun) planApply(apply, current, foreign map[string]string) (vals,
 	if v := strings.TrimSpace(vals["status"]); v != "" {
 		newStatus = v
 	}
+	// Schließt der Status ab und hat das Fremdsystem ein „Beendet am“ (auch
+	// unverändert), geht es mit: das Datum gewinnt für die Lösungszeit
+	// (Entwurf 2), statt „jetzt“ über den Status-Weg.
+	if _, has := vals["closed_at"]; !has && isFinalStatus(newStatus) && !isFinalStatus(current["status"]) &&
+		!isTimeKind(r.curTarget) && containsStr(r.inboundFields(), "closed_at") {
+		if fc := strings.TrimSpace(foreign["closed_at"]); fc != "" {
+			vals["closed_at"] = fc
+		}
+	}
 	if (isFinalStatus(newStatus) || r.closes(vals)) && !isFinalStatus(current["status"]) {
 		res := current["resolution"]
 		if v, ok := vals["resolution"]; ok {
@@ -1598,6 +1607,37 @@ func (r *inboundRun) finalWritten(snapshot, ahead, set, foreign, actual, keep ma
 		}
 	}
 	return outSet, del
+}
+
+// derivedFields: Felder, deren PDH-Wert der Abgleich auch dann ändert, wenn
+// sie selbst nicht übernommen werden – „Beendet am“ folgt der Lösungszeit, die
+// der Status-Weg setzt (erledigt = jetzt) oder leert (wieder geöffnet).
+var derivedFields = []string{"closed_at"}
+
+// markDerived hält eine solche Änderung als Ausgangswert fest (set), damit
+// Decide den späteren Fremdwert über „p == w“ übernimmt, statt den
+// PDH-Wert zu behalten und hinauszuschreiben. Nur, wenn das Feld herein
+// zugeordnet ist, in diesem Lauf weder übernommen noch behalten wurde, sich
+// durch das Schreiben geändert hat und nicht schon dem Fremdwert entspricht.
+func (r *inboundRun) markDerived(set, del, before, after, foreign map[string]string, dec Decision) {
+	inbound := r.inboundFields()
+	for _, k := range derivedFields {
+		if !containsStr(inbound, k) {
+			continue
+		}
+		if _, ok := dec.Apply[k]; ok {
+			continue
+		}
+		if _, ok := dec.KeepPDH[k]; ok {
+			continue
+		}
+		a := strings.TrimSpace(after[k])
+		if a == strings.TrimSpace(before[k]) || a == strings.TrimSpace(foreign[k]) {
+			continue
+		}
+		set[k] = after[k]
+		delete(del, k)
+	}
 }
 
 // writeAhead speichert Abweichungen vor dem Schreiben samt Wiederholungsmarke.
@@ -1771,6 +1811,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 		}
 	}
 	set, del := r.finalWritten(link.WrittenValues, ahead, ahead, c.mapped, actual, dec.KeepPDH)
+	r.markDerived(set, del, pdhNow, actual, c.mapped, dec)
 	noErr := ""
 	u := InboundUpdate{SeenMark: &c.mark, Seen: c.mapped, WrittenSet: set, WrittenDel: del, LastError: &noErr}
 	if len(dec.KeepPDH) > 0 {

@@ -30,6 +30,11 @@ func newClosedFix(t *testing.T) *inFix {
 	return newInFix(t, fixOpt{info: closedInfo(), maps: closedMaps(RefTicket)})
 }
 
+func newClosedFixFor(t *testing.T, target string) *inFix {
+	t.Helper()
+	return newInFix(t, fixOpt{target: target, info: closedInfo(), maps: closedMaps(target)})
+}
+
 // endRow legt eine Zeile mit Zustand und Ende an (ende nil = leer).
 func (f *inFix) endRow(nr int64, titel, zustand string, ende any) {
 	f.ff.put(map[string]any{"Nr": nr, "Titel": f.title(titel), "Beschreibung": "Text " + titel, "Prio": "hoch",
@@ -45,8 +50,9 @@ type ticketClose struct {
 func (f *inFix) ticketClose(id string) ticketClose {
 	f.t.Helper()
 	var c ticketClose
+	tbl := map[string]string{RefTicket: "tickets", RefFault: "faults"}[f.target]
 	must(f.t, f.sf.pool.QueryRow(context.Background(), `SELECT status::text, COALESCE(resolution, ''), resolved_at,
-			archived_at IS NOT NULL FROM tickets WHERE id = $1::uuid`, id).Scan(&c.status, &c.resolution, &c.resolvedAt, &c.archived))
+			archived_at IS NOT NULL FROM `+tbl+` WHERE id = $1::uuid`, id).Scan(&c.status, &c.resolution, &c.resolvedAt, &c.archived))
 	return c
 }
 
@@ -325,5 +331,90 @@ func TestClosedAtSetupAndDowntime(t *testing.T) {
 	f.mustRun()
 	if e := endOf("downtimes", dt3); e != nil {
 		t.Fatalf("Stillstand-Ende nicht geleert: %v", e)
+	}
+}
+
+// keptNotes zählt Vermerke „PDH-Wert bleibt“ am Datensatz.
+func (f *inFix) keptNotes(id string) int {
+	n := 0
+	for _, h := range f.history(id, actionSync) {
+		if strings.Contains(h.msg, "PDH-Wert bleibt") {
+			n++
+		}
+	}
+	return n
+}
+
+// Status „erledigt“ schließt zuerst (Lösungszeit = jetzt), „Beendet am“ kommt
+// in einem späteren Lauf: das Datum aus dem Fremdsystem gewinnt (Entwurf 2).
+func TestClosedAtStatusFirstEndLater(t *testing.T) {
+	for _, target := range []string{RefTicket, RefFault} {
+		t.Run(target, func(t *testing.T) {
+			f := newClosedFixFor(t, target)
+			end := time.Date(2026, 11, 20, 14, 0, 0, 0, time.UTC)
+			f.endRow(1, "Zuerst", "offen", nil)
+			f.mustRun()
+			id, _, _, _, _ := f.rec(k(1))
+			f.ff.set(1, "Zustand", "erledigt")
+			f.mustRun()
+			if c := f.ticketClose(id); c.status != "resolved" || c.resolvedAt == nil || c.resolvedAt.Equal(end) {
+				t.Fatalf("über den Status: %+v", c)
+			}
+			// Der Status-Weg (QuickResolve) stellt seine eigene Änderung in die
+			// Warteliste (Bestand); „Beendet am“ darf nichts dazulegen.
+			queued := f.outbox()
+			f.ff.set(1, "Ende", end)
+			f.mustRun()
+			if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) {
+				t.Fatalf("Beendet am später: %+v (resolved_at %v)", c, end)
+			}
+			if n := f.keptNotes(id); n != 0 {
+				t.Fatalf("%d Vermerke „PDH-Wert bleibt“: %+v", n, f.history(id, actionSync))
+			}
+			if n := f.outbox(); n != queued {
+				t.Fatalf("%d Wartelisteneinträge (vorher %d)", n, queued)
+			}
+			// Neu mit Status „erledigt“ ohne Ende, das Ende kommt später.
+			f.endRow(2, "NeuZuerst", "erledigt", nil)
+			f.mustRun()
+			id2, _, _, _, _ := f.rec(k(2))
+			if c := f.ticketClose(id2); c.status != "resolved" {
+				t.Fatalf("neu: %+v", c)
+			}
+			queued = f.outbox()
+			f.ff.set(2, "Ende", end)
+			f.mustRun()
+			if c := f.ticketClose(id2); !sameInstant(c.resolvedAt, end) || f.keptNotes(id2) != 0 || f.outbox() != queued {
+				t.Fatalf("neu, Beendet am später: %+v (resolved_at %v), Vermerke %d, Warteliste %d (vorher %d)",
+					c, end, f.keptNotes(id2), f.outbox(), queued)
+			}
+		})
+	}
+}
+
+// Wieder geöffnet über den Status, „Beendet am“ bleibt gesetzt, dann wieder
+// erledigt über den Status: die Lösungszeit ist das Datum aus dem Fremdsystem.
+func TestClosedAtStatusReopenThenCloseAgain(t *testing.T) {
+	f := newClosedFix(t)
+	end := time.Date(2026, 11, 20, 14, 0, 0, 0, time.UTC)
+	f.endRow(1, "Hin", "erledigt", end)
+	f.mustRun()
+	id, _, _, _, _ := f.rec(k(1))
+	f.ff.set(1, "Zustand", "in Arbeit")
+	f.mustRun()
+	if c := f.ticketClose(id); c.status != "in_progress" {
+		t.Fatalf("über den Status nicht wieder geöffnet: %+v", c)
+	}
+	queued := f.outbox()
+	f.ff.set(1, "Zustand", "erledigt")
+	f.mustRun()
+	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) {
+		t.Fatalf("wieder erledigt: %+v (resolved_at %v)", c, end)
+	}
+	if n := f.keptNotes(id); n != 0 || f.outbox() != queued {
+		t.Fatalf("Vermerke %d, Warteliste %d (vorher %d)", n, f.outbox(), queued)
+	}
+	if r := f.mustRun(); r.Changed != 0 {
+		t.Fatalf("weiterer Lauf ändert %d", r.Changed)
 	}
 }
