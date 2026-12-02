@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 02.12.2026, 0.82.100 auf Branch)
+### Offene Punkte (Stand 02.12.2026, 0.82.101 auf Branch)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1839,7 +1839,14 @@ und 3 drückt bis auf Weiteres der Anwender.
     Kategorie → Gruppe/Abteilung/Person an der Kategorie und in der Zuordnungsliste
     (Liste geht vor); Kommentare aus zweiter Tabelle (Störungs-ID, Benutzer, Zeit)
     über eine Regel je Spalte → Maßnahme/Ursache/Kommentar (Vorgabe Kommentar).
-    Nächster Schritt: Bauplan.
+    **Gebaut** (02.12.2026) auf Branch `feature/abgleich-zielart` (lokal;
+    Migrationen 242–246, kein neues Recht; Plan
+    `docs/superpowers/plans/2026-12-02-abgleich-zielart.md`, Ledger
+    `.superpowers/sdd/2026-12-02-abgleich-zielart/`; Handbuch, Änderungsprotokoll
+    und Übersetzungen nachgezogen). Offen: Schlussprüfung, Browserprüfung,
+    Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung). Frage an den
+    Anwender: Der Kommentar-Import verlangt noch „Schreiben erlaubt“ an der
+    Verbindung – soll das entfallen?
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

@@ -10,6 +10,33 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.101] – 2026-12-02
+
+### Neu
+- Der Abgleich legt aus einer Tabelle nach einer Regel-Liste Störmeldungen, Tickets, Rüstzeiten, Ordnung & Sauberkeit oder Stillstände an – je Zeile die erste passende Regel.
+- Ordnung & Sauberkeit ist eine eigene Zeitart: Sie zählt nicht als Rüsten und löst keine Überschreitung aus.
+- Rüstzeit, Ordnung & Sauberkeit und Stillstand entstehen direkt aus dem Abgleich; fehlende Pflichtangaben melden die Zeile als Fehler und werden im nächsten Lauf erneut versucht.
+- „Beendet am“ schließt einen Vorgang mit dem Datum des Fremdsystems; wird das Datum geleert, öffnet er wieder.
+- „Auf alle bisherigen Importe anwenden“ stellt schon übernommene Vorgänge still auf die neuen Regeln um, mit Vorschau, Fortschrittsbalken und Eintrag im Protokoll.
+- Kategorien und Zuordnungslisten im Abgleich legen fest, wer zuständig ist; ausgeschiedene Zuständige lassen sich ersetzen.
+- Kommentare aus dem Fremdsystem werden per Regel zu Kommentar, Maßnahme oder Ursache.
+- Die Rüstzeit-Auswertung zeigt die Einzelzeiten und schaltet zwischen „Rüsten“ und „Ordnung & Sauberkeit“ um.
+
+### Geändert
+- Das Ziel je Zeile lässt sich auch ändern, wenn schon Verknüpfungen bestehen.
+- Alte Adressen umgestellter Vorgänge leiten auf den neuen Vorgang weiter.
+- Das Vorgangsbrett Rüstzeiten zeigt die Herkunft (Easy-Modus, Terminal, Abgleich) als Schild.
+- Die Kommentare haben im Abgleich-Profil einen eigenen Schritt.
+- Vorlagen mit Zuständigkeit lassen sich auf Versionen vor 0.82.101 nicht einspielen.
+
+### Behoben
+- Kommentare aus dem Fremdsystem wurden seit 0.82.74 nie übernommen.
+- Verlaufseinträge und das Hinausschreiben nutzen bei „Ziel je Zeile“ die Art des Vorgangs.
+- Die Vorschau meldet nicht lesbare Nachschlagetabellen.
+
+### Sicherheit
+- Zuständige an Kategorien lassen sich nur aus Abteilungen wählen, in denen man Tickets oder Störmeldungen bearbeiten darf.
+
 ## [0.82.100] – 2026-12-02
 
 ### Neu
