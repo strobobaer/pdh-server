@@ -112,7 +112,7 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 	// Aufklappen und das Menüband für die Zeile holt pdh-tree.js (/work/{art}/{id}/brief),
 	// damit Zuklappen zum Band „nichts gewählt“ zurückkehrt.
 	var open workSel
-	if sel.ID == "" && a != nil && a.Tab == "items" && a.Chip != "archive" {
+	if sel.ID == "" && a != nil && a.Tab == "items" && !workClosedChip(a.Chip) {
 		open = workOpenSel(k, a.Items, q.Get("open"))
 	}
 	if q.Get("embed") != "1" && (sel.ID != "" || (a != nil && a.Tab == "items")) {
@@ -145,13 +145,31 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 			nodes = h.infraTreeViews(r.Context())
 		}
 		a.countOpen(openCards)
+		h.workCountClosed(r, a)
 		a.buildChips(openCards)
 	}
 	treeChip := a.Chip
-	if treeChip == "" || treeChip == "archive" {
-		treeChip = "open" // Archiv: der Baum zeigt die offenen, ein Knoten filtert das Archiv
+	if treeChip == "" {
+		treeChip = "open"
 	}
-	cards := workTreeCards(a, openCards, treeChip)
+	// Erledigt und Archiv (0.82.102, Entscheidung 7): der Baum zeigt die abgeschlossenen
+	// Vorgänge dieses Chips unter ihrer Anlage statt der offenen; ein Knoten filtert die
+	// Liste, ein Blatt öffnet die Detailseite (archiviert: nur lesen).
+	closed := workClosedChip(treeChip)
+	var cards []workCard
+	if closed {
+		closedCards := h.workArchivedCards(r, k)
+		if treeChip == "done" {
+			closedCards = h.workClosedCards(r, k, false)
+		}
+		cards = workTreeCards(a, closedCards, "open") // Suche, Priorität, Projekt wie die Liste
+	} else {
+		cards = workTreeCards(a, openCards, treeChip)
+	}
+	leafURL := workLeafURL(*a, treeChip, cards)
+	if closed {
+		leafURL = workClosedLeafURL(k, treeChip)
+	}
 	infra := a.Infra
 	if sel.ID != "" {
 		infra = ""
@@ -163,7 +181,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 	v := buildWorkTree(workTreeInput{
 		Cards: cards, Nodes: nodes, Mode: h.workTreeMode(r), Sel: treeSel, Infra: infra,
 		NodeURL: a.infraURL,
-		LeafURL: workLeafURL(*a, treeChip, cards),
+		LeafURL: leafURL,
 		Lang:    b.Lang,
 	})
 	if sel.ID == "" {
@@ -184,9 +202,23 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 	default:
 		v.View = "tree"
 	}
-	if k.NoDue {
+	switch {
+	case closed:
+		n := len(cards)
+		if a.closedCounted {
+			n = a.doneN
+			if treeChip == "archive" {
+				n = a.archivedN
+			}
+		}
+		if treeChip == "archive" {
+			v.Summary = fmt.Sprintf(tr(b.Lang, "%d archiviert"), n)
+		} else {
+			v.Summary = fmt.Sprintf(tr(b.Lang, "%d erledigt, noch nicht archiviert"), n)
+		}
+	case k.NoDue:
 		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen"), a.OpenCount)
-	} else {
+	default:
 		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen · %d überfällig"), a.OpenCount, a.OverdueCount)
 	}
 	return &v
@@ -218,7 +250,7 @@ func workStatusOpen(k workKind, status string) bool {
 
 // workLeafURL: ein Blatt im Baum öffnet die Liste mit aufgeklappter Zeile (0.82.99,
 // Anwender: „Die Detailansicht soll immer unter dem Listeneintrag aufklappen“). Die
-// Filter der Liste bleiben; der Chip ist der des Baums (im Archiv: die offenen), die
+// Filter der Liste bleiben; der Chip ist der des Baums (Erledigt/Archiv: workClosedLeafURL), die
 // Anlage bleibt nur, wenn der Vorgang in ihr liegt – sonst stünde er nicht in der Liste.
 func workLeafURL(a workArea, treeChip string, cards []workCard) func(id string) string {
 	infraOf := make(map[string]string, len(cards))
@@ -232,6 +264,15 @@ func workLeafURL(a workArea, treeChip string, cards []workCard) func(id string) 
 			infra = a.Infra
 		}
 		return a.infraURL(infra) + "&" + url.Values{"open": {id}}.Encode()
+	}
+}
+
+// workClosedLeafURL: ein abgeschlossener Vorgang (Chip „Erledigt“ bzw. „Archiv“) steht
+// nicht in der Liste zum Aufklappen – sein Blatt öffnet die Detailseite; der Chip bleibt,
+// damit der Baum dort dieselbe Ansicht zeigt.
+func workClosedLeafURL(k workKind, chip string) func(id string) string {
+	return func(id string) string {
+		return k.Detail + id + "?" + url.Values{"chip": {chip}}.Encode()
 	}
 }
 
@@ -463,9 +504,9 @@ func (h *Handler) departmentNamesOf(ctx context.Context, ids []string) []string 
 	return out
 }
 
-// workExportWanted: ?export=csv auf der Liste (Reiter items, nicht im Archiv).
+// workExportWanted: ?export=csv auf der Liste (Reiter items, nicht unter Erledigt und Archiv).
 func workExportWanted(r *http.Request, a *workArea) bool {
-	return r.URL.Query().Get("export") == "csv" && a.Tab == "items" && a.Chip != "archive"
+	return r.URL.Query().Get("export") == "csv" && a.Tab == "items" && !workClosedChip(a.Chip)
 }
 
 // writeWorkCSV: die gefilterte Liste (Abteilung, Kategorie, Anlage, Chip, Suche) als

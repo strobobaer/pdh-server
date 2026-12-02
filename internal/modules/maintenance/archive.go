@@ -15,8 +15,11 @@ type ArchiveFilter struct {
 	Status     string     // done | skipped | "" = beide
 	Deviations bool       // nur mit Messwerten ausserhalb Min/Max oder nicht abgehakten Punkten
 	OnlyIDs    []string   // Abteilungs-Sichtbarkeit (nil = alle)
-	Limit      int
-	Offset     int
+	// Archived: nil = erledigte und archivierte, true = nur archivierte (Chip „Archiv“),
+	// false = nur erledigte, noch nicht archivierte (Chip „Erledigt“, 0.82.102).
+	Archived *bool
+	Limit    int
+	Offset   int
 }
 
 // ArchiveEntry: Auftrag im Archiv mit Ausfuehrenden und Kennzahlen der Checkliste.
@@ -26,6 +29,7 @@ type ArchiveEntry struct {
 	Executors string    // wer Punkte erfasst oder Massnahmen eingetragen hat
 	Summary   StepSummary
 	Photos    int
+	Archived  bool // archiviert (nur lesen); sonst erledigt und noch bearbeitbar
 }
 
 // archiveClosedAt: Datum, nach dem das Archiv sortiert und gefiltert wird –
@@ -75,6 +79,13 @@ func (r *Repository) ArchiveTasks(ctx context.Context, f ArchiveFilter) ([]*Arch
 	if f.OnlyIDs != nil {
 		add("mt.id::text = ANY(?)", f.OnlyIDs)
 	}
+	if f.Archived != nil {
+		if *f.Archived {
+			where = append(where, "mt.archived_at IS NOT NULL")
+		} else {
+			where = append(where, "mt.archived_at IS NULL")
+		}
+	}
 	cond := " WHERE " + strings.Join(where, " AND ")
 
 	var total int
@@ -122,12 +133,14 @@ func (r *Repository) ArchiveTasks(ctx context.Context, f ArchiveFilter) ([]*Arch
 	who := map[string]string{}
 	photos := map[string]int{}
 	closed := map[string]time.Time{}
-	if crows, err := r.db.Query(ctx, `SELECT mt.id::text, `+archiveClosedAt+` FROM maintenance_tasks mt WHERE mt.id::text = ANY($1)`, ids); err == nil {
+	archived := map[string]bool{}
+	if crows, err := r.db.Query(ctx, `SELECT mt.id::text, `+archiveClosedAt+`, mt.archived_at IS NOT NULL FROM maintenance_tasks mt WHERE mt.id::text = ANY($1)`, ids); err == nil {
 		for crows.Next() {
 			var id string
 			var at time.Time
-			if crows.Scan(&id, &at) == nil {
-				closed[id] = at
+			var arch bool
+			if crows.Scan(&id, &at, &arch) == nil {
+				closed[id], archived[id] = at, arch
 			}
 		}
 		crows.Close()
@@ -162,7 +175,7 @@ func (r *Repository) ArchiveTasks(ctx context.Context, f ArchiveFilter) ([]*Arch
 		prows.Close()
 	}
 	for _, e := range out {
-		e.Summary, e.Executors, e.Photos = sums[e.Task.ID], who[e.Task.ID], photos[e.Task.ID]
+		e.Summary, e.Executors, e.Photos, e.Archived = sums[e.Task.ID], who[e.Task.ID], photos[e.Task.ID], archived[e.Task.ID]
 		if at, ok := closed[e.Task.ID]; ok {
 			e.Closed = at
 		}

@@ -1902,5 +1902,11 @@
   "Vorgang archiviert – Ändern nur mit Grund": "İş arşivlendi – değişiklik yalnızca gerekçeyle",
   "Grund der Änderung": "Değişiklik gerekçesi",
   "Pflicht – der Vorgang ist archiviert": "zorunlu – iş arşivlenmiş",
-  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "İş arşivlenmiş. Zaman kaydı neden siliniyor?"
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "İş arşivlenmiş. Zaman kaydı neden siliniyor?",
+  "%d archiviert": "%d arşivlendi",
+  "%d erledigt, noch nicht archiviert": "%d tamamlandı, henüz arşivlenmedi",
+  "Nichts erledigt, das noch nicht archiviert ist.": "Henüz arşivlenmemiş tamamlanmış kayıt yok.",
+  "Noch nichts archiviert.": "Henüz arşivlenmiş bir şey yok.",
+  "Für erledigte Vorgänge gibt es noch keinen Export.": "Tamamlanan kayıtlar için henüz dışa aktarma yok.",
+  "archiviert": "arşivlendi"
 }

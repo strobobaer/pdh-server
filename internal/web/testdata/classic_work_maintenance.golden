@@ -284,7 +284,7 @@ function waToggleGroup(btn){
 </div>
 
 <form class="mt-arch-filter" method="get" action="/maintenance">
-  <input type="hidden" name="view" value="archive">
+  <input type="hidden" name="view" value="archive"><input type="hidden" name="chip" value="archive">
   <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Anlage, Plan, Bemerkung" aria-label="Suche">
   
   
@@ -335,7 +335,151 @@ function waToggleGroup(btn){
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
   
 </form>
-<div class="mt-empty"><i class="ti ti-archive"></i><div>Noch nichts abgeschlossen.</div></div>
+<div class="mt-empty"><i class="ti ti-archive"></i><div>Noch nichts archiviert.</div></div>
+<script>
+
+const maEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const maNum = v => v == null ? '' : String(v).replace('.', ',');
+function maSpec(s){
+  if(s.item_type !== 'number') return '';
+  const u = s.unit ? ' ' + s.unit : '', p = [];
+  if(s.target_value != null) p.push('Soll ' + maNum(s.target_value) + u);
+  if(s.min_value != null) p.push('Min ' + maNum(s.min_value) + u);
+  if(s.max_value != null) p.push('Max ' + maNum(s.max_value) + u);
+  return p.join(' · ');
+}
+function maStepHTML(s){
+  const filled = s.item_type === 'checkbox' ? s.done : s.value !== '';
+  const bad = s.in_range === false || (s.item_type === 'checkbox' && !s.done);
+  const val = s.item_type === 'checkbox' ? (s.done ? 'erledigt' : 'nicht erledigt') : (s.value ? s.value + (s.item_type === 'number' && s.unit ? ' ' + s.unit : '') : '–');
+  const when = s.checked_at ? new Date(s.checked_at).toLocaleString('de-DE', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) : '';
+  const imgs = (s.doc_images || []).map(i => '<a href="' + maEsc(i.url) + '" target="_blank" rel="noopener"><img src="' + maEsc(i.url) + '" alt="' + maEsc(i.filename) + '" loading="lazy"></a>').join('');
+  return '<div class="mt-arch-step' + (bad ? ' bad' : '') + '"><i class="ti ti-' + (bad ? 'alert-triangle' : filled ? 'circle-check' : 'circle-dashed') + '"></i>'
+    + '<div><div class="l">' + maEsc(s.label) + (s.required ? ' <span title="Pflichtpunkt" style="color:var(--red)">✱</span>' : '') + '</div>'
+    + (maSpec(s) ? '<small>' + maEsc(maSpec(s)) + '</small>' : '')
+    + (imgs ? '<div class="mt-arch-imgs">' + imgs + '</div>' : '') + '</div>'
+    + '<div class="v"><b>' + maEsc(val) + '</b>' + (s.in_range === false ? '<small style="color:var(--red)">außerhalb Min/Max</small>' : '')
+    + (s.checked_by ? '<small>' + maEsc(s.checked_by) + (when ? ' · ' + when : '') + '</small>' : '') + '</div></div>';
+}
+async function mtArchToggle(btn){
+  const row = btn.closest('.mt-arch'), body = row.querySelector('.mt-arch-body'), tog = row.querySelector('.mt-arch-toggle');
+  const open = body.hidden;
+  body.hidden = !open; tog.setAttribute('aria-expanded', open); row.classList.toggle('open', open);
+  if(!open || body.dataset.loaded) return;
+  body.innerHTML = '<div class="mt-muted" style="padding:8px 0">Wird geladen …</div>';
+  try{
+    const res = await fetch('/api/v1/maintenance/tasks/' + encodeURIComponent(row.dataset.task) + '/steps', {credentials: 'same-origin'});
+    const json = await res.json().catch(() => ({}));
+    if(!res.ok || json.success === false) throw new Error(json.error || ('HTTP ' + res.status));
+    const steps = json.data || [];
+    let html = '', grp = null;
+    steps.forEach(s => {
+      const g = s.station_name ? s.station_name + ' · ' + s.checklist_name : s.checklist_name;
+      if(g !== grp){ html += '<div class="mt-arch-grp">' + (s.station_name ? '<i class="ti ti-map-pin"></i> ' : '<i class="ti ti-list-check"></i> ') + maEsc(g || 'Checkliste') + '</div>'; grp = g; }
+      html += maStepHTML(s);
+    });
+    body.innerHTML = (html || '<div class="mt-muted">Keine Checklistenpunkte.</div>')
+      + '<div class="mt-arch-foot"><a href="/maintenance/tasks/' + maEsc(row.dataset.task) + '"><i class="ti ti-external-link"></i> Auftrag öffnen</a></div>';
+    body.dataset.loaded = '1';
+  }catch(e){ body.innerHTML = '<span style="color:var(--red)">Checkliste nicht ladbar: ' + maEsc(e.message) + '</span>'; }
+}
+</script>
+
+
+
+
+===== done =====
+
+
+<div class="mt-head">
+  <div>
+    <h1>Wartung</h1>
+    <p>0 abgeschlossene Wartungen</p>
+  </div>
+  <div class="widget-icon-toolbar compact">
+    <button type="button" class="btn" onclick="pdhCreate('maintenance')"><i class="ti ti-plus"></i> Einzelauftrag</button>
+    <a class="btn btn-primary" href="/maintenance/plans/new"><i class="ti ti-calendar-plus"></i> Neuer Plan</a>
+  </div>
+</div>
+
+
+<nav class="rec-tabs mt-tabs" aria-label="Ansicht">
+  <a class="rec-tab " href="/maintenance?tab=dashboard"><i class="ti ti-layout-dashboard"></i> Dashboard</a>
+  <a class="rec-tab active" href="/maintenance?tab=items"><i class="ti ti-list-details"></i> Aufträge <b>0</b></a>
+  <a class="rec-tab " href="/maintenance?tab=board"><i class="ti ti-layout-kanban"></i> Board</a>
+  <a class="rec-tab " href="/maintenance?view=year"><i class="ti ti-calendar-month"></i> Jahresplan</a><a class="rec-tab " href="/maintenance?view=plans"><i class="ti ti-repeat"></i> Pläne</a><a class="rec-tab " href="/maintenance?view=rounds"><i class="ti ti-route"></i> Rundgänge</a><a class="rec-tab " href="/maintenance?view=checklists"><i class="ti ti-list-check"></i> Checklisten</a>
+  <a class="rec-tab " href="/maintenance?tab=rules"><i class="ti ti-book-2"></i> Regeln &amp; Einstellungen</a>
+</nav>
+
+
+
+
+
+
+
+
+
+
+
+
+
+<div class="kvp-chips">
+  <a class="kvp-chip on" href="/maintenance?tab=items&amp;chip=open"><i class="ti ti-list"></i> Alle offenen <b>1</b></a><a class="kvp-chip" href="/maintenance?tab=items&amp;chip=overdue"><i class="ti ti-alarm"></i> Überfällig <b>1</b></a>
+</div>
+
+<form class="mt-arch-filter" method="get" action="/maintenance">
+  <input type="hidden" name="view" value="archive"><input type="hidden" name="chip" value="done">
+  <input type="search" name="q" class="form-input mt-arch-q" value="" placeholder="Suche: Titel, Anlage, Plan, Bemerkung" aria-label="Suche">
+  
+  
+
+
+
+
+<div class="infra-compact" data-infra-compact>
+  <input type="hidden" id="mt-arch-infra" name="infra" value="" data-initial="">
+  <button type="button" class="form-input infra-compact-btn" data-infra-compact-btn aria-haspopup="dialog" aria-expanded="false" aria-controls="mt-arch-infra-panel" title="Anlage: Alle Anlagen" onclick="toggleInfraCompact(this)">
+    <i class="ti ti-building-factory-2" aria-hidden="true"></i>
+    <span class="infra-compact-label"><span class="sr-only">Anlage: </span><span id="mt-arch-infra-label">Alle Anlagen</span></span>
+    <i class="ti ti-chevron-down infra-compact-caret" aria-hidden="true"></i>
+  </button>
+  <div class="infra-compact-panel" id="mt-arch-infra-panel" role="dialog" aria-label="Anlage" hidden>
+    <div class="infra-picker" data-infra-picker data-infra-lazy data-path-label data-target="mt-arch-infra" data-selected-label="mt-arch-infra-label" data-empty-label="Alle Anlagen">
+      <div class="infra-picker-head">
+        <button type="button" class="btn btn-small" onclick="clearInfraPicker(this.closest('[data-infra-picker]'))"><i class="ti ti-list" aria-hidden="true"></i> Alle Anlagen</button>
+        <span class="infra-compact-gap"></span>
+        <button type="button" class="btn btn-small" aria-label="Schließen" title="Schließen" onclick="closeInfraCompact(this.closest('[data-infra-compact]'), true)"><i class="ti ti-x" aria-hidden="true"></i></button>
+      </div>
+      
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+    </div>
+  </div>
+</div>
+
+
+  <select name="plan" class="form-input" aria-label="Plan"><option value="">Alle Pläne</option></select>
+  <label class="mt-arch-date">von <input type="date" name="from" class="form-input" value=""></label>
+  <label class="mt-arch-date">bis <input type="date" name="to" class="form-input" value=""></label>
+  <select name="status" class="form-input" aria-label="Status">
+    <option value="">erledigt &amp; übersprungen</option>
+    <option value="done" >nur erledigt</option>
+    <option value="skipped" >nur übersprungen</option>
+  </select>
+  <label class="mt-chip "><input type="checkbox" name="dev" value="1" > <i class="ti ti-alert-triangle"></i> nur mit Abweichungen</label>
+  <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
+  
+</form>
+<div class="mt-empty"><i class="ti ti-circle-check"></i><div>Nichts erledigt, das noch nicht archiviert ist.</div></div>
 <script>
 
 const maEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -1902,5 +1902,11 @@
   "Vorgang archiviert – Ändern nur mit Grund": "Предметот е архивиран – промени само со причина",
   "Grund der Änderung": "Причина за промената",
   "Pflicht – der Vorgang ist archiviert": "задолжително – предметот е архивиран",
-  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "Предметот е архивиран. Зошто се брише евидентираното време?"
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "Предметот е архивиран. Зошто се брише евидентираното време?",
+  "%d archiviert": "%d архивирани",
+  "%d erledigt, noch nicht archiviert": "%d завршени, сè уште неархивирани",
+  "Nichts erledigt, das noch nicht archiviert ist.": "Нема завршено што сè уште не е архивирано.",
+  "Noch nichts archiviert.": "Сè уште ништо не е архивирано.",
+  "Für erledigte Vorgänge gibt es noch keinen Export.": "За завршените ставки сè уште нема извоз.",
+  "archiviert": "архивирано"
 }

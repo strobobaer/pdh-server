@@ -24,7 +24,7 @@
 
 {{define "wa-pane"}}
 {{if eq .Tab "dashboard"}}{{template "wa-dash" .}}{{end}}
-{{if eq .Tab "items"}}{{if not .TreeMode}}{{template "wa-chips" .}}{{end}}{{if eq .Chip "archive"}}{{template "wa-archive" .}}{{else}}{{template "wa-items" .}}{{end}}{{end}}
+{{if eq .Tab "items"}}{{if not .TreeMode}}{{template "wa-chips" .}}{{end}}{{if or (eq .Chip "archive") (eq .Chip "done")}}{{template "wa-archive" .}}{{else}}{{template "wa-items" .}}{{end}}{{end}}
 {{if eq .Tab "board"}}{{template "wa-board" .}}{{end}}
 {{if eq .Tab "rules"}}{{template "wa-rules" .}}{{end}}
 {{end}}
@@ -185,19 +185,21 @@ function waToggleGroup(btn){
 </div>
 {{end}}
 
+{{/* Erledigt (.Chip "done": erledigt, noch nicht archiviert, noch bearbeitbar) und
+     Archiv (.Chip "archive": archiviert, nur lesen) – dieselbe Liste, workArchiveRows. */}}
 {{define "wa-archive"}}
 {{$a := .}}{{$k := .Kind}}
 <form class="mt-arch-filter" method="get" action="{{$k.Base}}">
-  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
+  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">
   <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
   {{template "infra-tree-picker" (dict "Compact" true "TargetID" (printf "wa-arch-infra-%s" $k.Key) "SelectedLabelID" (printf "wa-arch-infra-%s-label" $k.Key) "Label" (t "Anlage") "Name" "infra" "Value" .Archive.Infra "SelectedLabel" .InfraLabel)}}
   <label class="mt-arch-date">von <input type="date" name="from" class="form-input" value="{{.Archive.From}}"></label>
   <label class="mt-arch-date">bis <input type="date" name="to" class="form-input" value="{{.Archive.To}}"></label>
   {{if .Project}}<input type="hidden" name="project" value="{{.Project}}">{{end}}
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
-  {{if .Archive.Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip=archive"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
+  {{if .Archive.Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip={{.Chip}}"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">{{.Archive.Total}} abgeschlossen{{if .Archive.Filtered}} (gefiltert){{end}}</p>
+<p class="rec-sub" style="margin:-4px 0 8px">{{if eq .Chip "done"}}{{t "%d erledigt, noch nicht archiviert" .Archive.Total}}{{else}}{{t "%d archiviert" .Archive.Total}}{{end}}{{if .Archive.Filtered}} (gefiltert){{end}}</p>
 {{if .Archive.Rows}}
 <div class="card" style="padding:0">
   {{range .Archive.Rows}}
@@ -226,7 +228,7 @@ function waToggleGroup(btn){
   {{if .Archive.NextURL}}<a class="btn" href="{{.Archive.NextURL}}">Ältere <i class="ti ti-chevron-right"></i></a>{{end}}
 </nav>
 {{end}}
-{{else}}<div class="mt-empty"><i class="ti ti-archive"></i><div>{{if .Archive.Filtered}}Nichts passt zu diesem Filter.{{else}}Noch nichts abgeschlossen.{{end}}</div></div>{{end}}
+{{else}}<div class="mt-empty"><i class="ti {{if eq .Chip "done"}}ti-circle-check{{else}}ti-archive{{end}}"></i><div>{{if .Archive.Filtered}}Nichts passt zu diesem Filter.{{else if eq .Chip "done"}}{{t "Nichts erledigt, das noch nicht archiviert ist."}}{{else}}{{t "Noch nichts archiviert."}}{{end}}</div></div>{{end}}
 {{end}}
 
 {{define "wa-board"}}

@@ -1902,5 +1902,11 @@
   "Vorgang archiviert – Ändern nur mit Grund": "Item archived – changes only with a reason",
   "Grund der Änderung": "Reason for the change",
   "Pflicht – der Vorgang ist archiviert": "required – the item is archived",
-  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "The item is archived. Why is the time booking being deleted?"
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "The item is archived. Why is the time booking being deleted?",
+  "%d archiviert": "%d archived",
+  "%d erledigt, noch nicht archiviert": "%d done, not yet archived",
+  "Nichts erledigt, das noch nicht archiviert ist.": "Nothing done that is not yet archived.",
+  "Noch nichts archiviert.": "Nothing archived yet.",
+  "Für erledigte Vorgänge gibt es noch keinen Export.": "There is no export for completed items yet.",
+  "archiviert": "archived"
 }

@@ -1902,5 +1902,11 @@
   "Vorgang archiviert – Ändern nur mit Grund": "Lucrare arhivată – modificări doar cu motiv",
   "Grund der Änderung": "Motivul modificării",
   "Pflicht – der Vorgang ist archiviert": "obligatoriu – lucrarea este arhivată",
-  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "Lucrarea este arhivată. De ce se șterge înregistrarea de timp?"
+  "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?": "Lucrarea este arhivată. De ce se șterge înregistrarea de timp?",
+  "%d archiviert": "%d arhivate",
+  "%d erledigt, noch nicht archiviert": "%d finalizate, încă nearhivate",
+  "Nichts erledigt, das noch nicht archiviert ist.": "Nimic finalizat care să nu fie încă arhivat.",
+  "Noch nichts archiviert.": "Nimic arhivat încă.",
+  "Für erledigte Vorgänge gibt es noch keinen Export.": "Pentru înregistrările finalizate nu există încă export.",
+  "archiviert": "arhivat"
 }

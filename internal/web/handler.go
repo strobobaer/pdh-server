@@ -2167,8 +2167,12 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 		}
 	}
 
-	// Tickets
+	// Tickets: offene und erledigte, noch nicht archivierte (die zuletzt erledigten
+	// zeigt der Zeitstrahl 14 Tage; seit 0.82.102 liefert List("") nur offene)
 	if tl, err := h.tickets.List(ctx, ""); err == nil {
+		if dl, err := h.tickets.List(ctx, "done"); err == nil {
+			tl = append(tl, dl...)
+		}
 		for _, t := range tl {
 			isDone := t.Status == "resolved" || t.Status == "closed"
 			start := t.CreatedAt
@@ -2225,8 +2229,11 @@ func (h *Handler) buildDashboardGantt(ctx context.Context, now time.Time) []Gant
 		}
 	}
 
-	// Störungen
+	// Störungen: offene und erledigte, noch nicht archivierte (wie die Tickets)
 	if fl, err := h.faults.List(ctx, ""); err == nil {
+		if dl, err := h.faults.List(ctx, "done"); err == nil {
+			fl = append(fl, dl...)
+		}
 		for _, f := range fl {
 			isDone := f.Status == "resolved" || f.Status == "closed"
 			start := f.DetectedAt

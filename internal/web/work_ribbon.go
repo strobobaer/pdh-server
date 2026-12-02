@@ -174,11 +174,15 @@ func workPageActs(b *BaseData) pageActs {
 	// ── Liste (nur auf der Liste): Exportieren, Drucken, Spalten ──
 	if onList {
 		g := listBandGroup(b, listURL(k.Base, b.reqQuery, map[string]string{"tab": "items", "export": "csv"}))
-		if w.Chip == "archive" {
+		if workClosedChip(w.Chip) { // Erledigt und Archiv: Liste ohne CSV (workExportWanted)
+			why := tr(b.Lang, "Im Archiv gibt es noch keinen Export.")
+			if w.Chip == "done" {
+				why = tr(b.Lang, "Für erledigte Vorgänge gibt es noch keinen Export.")
+			}
 			for i := range g.Items {
 				if g.Items[i].Href != "" { // Exportieren
 					g.Items[i].Href, g.Items[i].Tip = "", ""
-					g.Items[i].Why = tr(b.Lang, "Im Archiv gibt es noch keinen Export.")
+					g.Items[i].Why = why
 				}
 			}
 		}

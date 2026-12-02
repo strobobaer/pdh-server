@@ -212,3 +212,32 @@ func TestArchiveButtonArchives(t *testing.T) {
 		t.Fatalf("erledigte Störung archivieren: archiviert %v, Abschluss %s → %s, Lösung %q", archived, before, after, res)
 	}
 }
+
+// TestListStates: List ohne Angabe liefert nur offene, "done" die erledigten, noch
+// nicht archivierten, "archive" die archivierten (0.82.102).
+func TestListStates(t *testing.T) {
+	e := arSetup(t)
+	open := e.fault("Liste offen")
+	done := e.fault("Liste erledigt")
+	arch := e.fault("Liste archiviert")
+	_, err := e.pool.Exec(e.ctx, `UPDATE faults SET status = 'resolved', resolved_at = now() WHERE id = $1::uuid`, done)
+	e.must(err)
+	_, err = e.pool.Exec(e.ctx, `UPDATE faults SET status = 'closed', resolved_at = now(), archived_at = now() WHERE id = $1::uuid`, arch)
+	e.must(err)
+	for _, c := range []struct {
+		status FaultStatus
+		want   string
+	}{{"", open}, {"done", done}, {"archive", arch}, {"detected", open}} {
+		list, err := e.svc.List(e.ctx, c.status)
+		e.must(err)
+		got := map[string]bool{}
+		for _, f := range list {
+			got[f.ID] = true
+		}
+		for _, id := range []string{open, done, arch} {
+			if got[id] != (id == c.want) {
+				t.Errorf("List(%q): %s enthalten = %v", c.status, id, got[id])
+			}
+		}
+	}
+}

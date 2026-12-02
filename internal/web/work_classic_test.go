@@ -51,7 +51,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 			a    workArea
 		}{
 			{"dashboard", areas["dashboard"]}, {"items", items}, {"items_group", group},
-			{"archive", areas["archive"]}, {"board", areas["board"]}, {"rules", areas["rules"]},
+			{"archive", areas["archive"]}, {"done", areas["done"]}, {"board", areas["board"]}, {"rules", areas["rules"]},
 		}
 		for _, c := range list {
 			d := WorkBoardData{Area: c.a}
@@ -76,6 +76,8 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 	mDash.Extra = extra
 	mArch := mAreas["archive"]
 	mArch.Extra, mArch.ExtraActive = extra, ""
+	mDone := mAreas["done"] // Chip „Erledigt“ (0.82.102): Wartungs-Archiv mit Chip done
+	mDone.Extra = extra
 	var year [12][]yearMark
 	year[0] = []yearMark{{Kind: "done", TaskID: "m1", Date: "05.01.2026"}}
 	year[3] = []yearMark{{Kind: "planned", Date: "06.04.2026"}}
@@ -87,6 +89,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 		{"area/items", MaintenancePageData{View: "area", Area: mItems}},
 		{"area/dashboard", MaintenancePageData{View: "area", Area: mDash}},
 		{"archive", MaintenancePageData{View: "archive", Area: mArch}},
+		{"done", MaintenancePageData{View: "archive", Area: mDone}},
 		{"year", MaintenancePageData{View: "year", Area: yearArea, Year: 2026, PrevYear: 2025, NextYear: 2027,
 			Months:   []string{"Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"},
 			YearRows: []yearRow{{PlanID: "p1", Name: "Kompressor prüfen", InfraName: "Kompressor", IntervalLabel: "vierteljährlich", Months: year}}}},

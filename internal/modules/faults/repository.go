@@ -158,13 +158,19 @@ func (r *Repository) List(ctx context.Context, status FaultStatus) ([]*Fault, er
 		FROM faults fl
 		LEFT JOIN cost_centers cc ON fl.cost_center_id = cc.id`
 	args := []interface{}{}
-	if status == FaultStatus("archive") {
+	// Drei Zustände (0.82.102): ohne Angabe die offenen (nicht erledigt, nicht
+	// archiviert), "done" = erledigt und noch nicht archiviert, "archive" = archiviert.
+	// Seit Erledigen nicht mehr sofort archiviert, genügt „nicht archiviert“ für offen nicht.
+	switch status {
+	case FaultStatus("archive"):
 		query += " WHERE fl.archived_at IS NOT NULL"
-	} else if status != "" {
+	case FaultStatus("done"):
+		query += " WHERE fl.status IN ('resolved','closed') AND fl.archived_at IS NULL"
+	case "":
+		query += " WHERE fl.status NOT IN ('resolved','closed') AND fl.archived_at IS NULL"
+	default:
 		query += " WHERE fl.status = $1 AND fl.archived_at IS NULL"
 		args = append(args, status)
-	} else {
-		query += " WHERE fl.archived_at IS NULL"
 	}
 	query += " ORDER BY CASE fl.severity WHEN 'critical' THEN 1 WHEN 'high' THEN 2 WHEN 'medium' THEN 3 ELSE 4 END, fl.detected_at DESC"
 

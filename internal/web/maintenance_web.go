@@ -115,6 +115,7 @@ type doneRow struct {
 	ProtocolURL, Skipped string
 	Executors            string
 	Photos               int
+	Archived             bool // archiviert (Schild „archiviert“, nur lesen)
 }
 
 // maintArchive: Filter und Seite des Archivs (Reiter „Archiv“).
@@ -155,7 +156,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	view := q.Get("view")
 	if view == "done" {
-		view = "archive" // fruehere Adresse des Reiters „Erledigt“
+		view = "archive" // fruehere Adresse des Reiters „Erledigt“ (Chip „Erledigt“, workRoute)
 	}
 	switch view {
 	case "year", "plans", "rounds", "archive", "checklists":
@@ -173,12 +174,16 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		tab = "extra" // nur Zaehler fuer die Reiter
 	}
 	data.Area = h.buildWorkAreaFrame(r, workKinds["maintenance"], tab, data.BaseData.NewFrame)
-	if view == "area" && data.Area.Tab == "items" && data.Area.Chip == "archive" {
-		view, data.View = "archive", "archive" // Chip „Archiv“ = Archiv mit Checklisten
+	if view == "area" && data.Area.Tab == "items" && workClosedChip(data.Area.Chip) {
+		view, data.View = "archive", "archive" // Chips „Erledigt“ und „Archiv“ = Archiv mit Checklisten
 	}
 	if view == "archive" {
-		data.Area.Tab, data.Area.Chip = "items", "archive"
+		data.Area.Tab = "items"
+		if !workClosedChip(data.Area.Chip) {
+			data.Area.Chip = "archive"
+		}
 		if len(data.Area.Chips) == 0 {
+			h.workCountClosed(r, &data.Area)
 			data.Area.buildChips(h.workOpenCards(r, workKinds["maintenance"]))
 		}
 	}
@@ -259,15 +264,16 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	case "archive":
-		h.maintArchiveRows(ctx, r, &data, taskScope)
+		h.maintArchiveRows(ctx, r, &data, taskScope, data.Area.Chip == "archive")
 	}
 	// Neuer Rahmen: Baum links bei Aufträgen und Archiv, sonst nur das Menüband (work_frame.go)
 	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{}, &data.Area)
 	h.render(w, "maintenance", data)
 }
 
-// maintArchiveRows: abgeschlossene Auftraege mit Filtern, seitenweise (neueste zuerst).
-func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *MaintenancePageData, scope map[string]bool) {
+// maintArchiveRows: abgeschlossene Auftraege mit Filtern, seitenweise (neueste zuerst) –
+// archived = Chip „Archiv“ (nur archivierte), sonst Chip „Erledigt“ (noch nicht archiviert).
+func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *MaintenancePageData, scope map[string]bool, archived bool) {
 	q := r.URL.Query()
 	a := &data.Archive
 	a.Q, a.Infra, a.Plan = strings.TrimSpace(q.Get("q")), q.Get("infra"), q.Get("plan")
@@ -278,7 +284,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 		a.Page = p
 	}
 	f := maintenance.ArchiveFilter{Query: a.Q, InfraID: a.Infra, PlanID: a.Plan, Status: a.Status, Deviations: a.Deviations,
-		Limit: maintArchivePageSize, Offset: (a.Page - 1) * maintArchivePageSize}
+		Limit: maintArchivePageSize, Offset: (a.Page - 1) * maintArchivePageSize, Archived: &archived}
 	if d, err := time.ParseInLocation("2006-01-02", a.From, time.Local); err == nil {
 		f.From = &d
 	}
@@ -302,6 +308,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 	pageURL := func(p int) string {
 		v := r.URL.Query()
 		v.Set("view", "archive")
+		v.Set("chip", data.Area.Chip)
 		v.Set("page", strconv.Itoa(p))
 		return "/maintenance?" + v.Encode()
 	}
@@ -318,7 +325,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 	pdfs := h.maintProtocolURLs(ctx, ids)
 	for _, e := range entries {
 		t := e.Task
-		row := doneRow{Task: t, ProtocolURL: pdfs[t.ID], Executors: e.Executors, Photos: e.Photos,
+		row := doneRow{Task: t, ProtocolURL: pdfs[t.ID], Executors: e.Executors, Photos: e.Photos, Archived: e.Archived,
 			Completed: e.Closed.Local().Format("02.01.2006 15:04")}
 		if t.DurationMin != nil && *t.DurationMin > 0 {
 			row.Duration = durationText(*t.DurationMin)

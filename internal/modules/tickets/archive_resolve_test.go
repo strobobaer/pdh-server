@@ -180,3 +180,33 @@ func (e *rcEnv) cleanup() {
 		_, _ = e.pool.Exec(e.ctx, q, e.uid)
 	}
 }
+
+// TestListStates: List ohne Angabe liefert nur offene, "done" die erledigten, noch
+// nicht archivierten, "archive" die archivierten (0.82.102).
+func TestListStates(t *testing.T) {
+	e := rcSetup(t)
+	t.Cleanup(func() { e.cleanup() })
+	open := e.ticket("Liste offen", false)
+	done := e.ticket("Liste erledigt", false)
+	arch := e.ticket("Liste archiviert", false)
+	_, err := e.pool.Exec(e.ctx, `UPDATE tickets SET status = 'resolved', resolved_at = now() WHERE id = $1::uuid`, done)
+	e.must(err)
+	_, err = e.pool.Exec(e.ctx, `UPDATE tickets SET status = 'closed', resolved_at = now(), archived_at = now() WHERE id = $1::uuid`, arch)
+	e.must(err)
+	for _, c := range []struct {
+		status Status
+		want   string
+	}{{"", open}, {"done", done}, {"archive", arch}, {StatusOpen, open}} {
+		list, err := e.svc.List(e.ctx, c.status)
+		e.must(err)
+		got := map[string]bool{}
+		for _, tk := range list {
+			got[tk.ID] = true
+		}
+		for _, id := range []string{open, done, arch} {
+			if got[id] != (id == c.want) {
+				t.Errorf("List(%q): %s enthalten = %v", c.status, id, got[id])
+			}
+		}
+	}
+}
