@@ -612,3 +612,177 @@ func TestConvertDowntimeAndBack(t *testing.T) {
 		t.Errorf("Rüstzeit noch da")
 	}
 }
+
+// ── Schlusskorrektur B ───────────────────────────────────────────────────
+
+// histHas: Anzahl der Verlaufseinträge des Datensatzes, deren Text like enthält.
+func histHas(t *testing.T, pool *pgxpool.Pool, ref, id, like string) int {
+	t.Helper()
+	return count(t, pool, `SELECT count(*) FROM record_history WHERE ref_type = $1 AND ref_id = $2::uuid AND message LIKE '%' || $3 || '%'`, ref, id, like)
+}
+
+// commentHas: Anzahl der Kommentare des Tickets bzw. der Störmeldung mit like.
+func commentHas(t *testing.T, pool *pgxpool.Pool, kind, id, like string) int {
+	t.Helper()
+	return count(t, pool, `SELECT count(*) FROM `+kind+`_comments WHERE `+kind+`_id = $1::uuid AND text LIKE '%' || $2 || '%'`, id, like)
+}
+
+// B1: eine beendete Rüstzeit (auch im Status „Störung“) wird ein erledigter
+// und archivierter Vorgang mit dem Ende als Lösungszeit.
+func TestConvertEndedSetupIsResolvedAndArchived(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	end := time.Date(2026, 11, 3, 7, 0, 0, 0, time.UTC)
+	for _, status := range []string{"done", "fault"} {
+		var sid string
+		must(t, pool.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, origin, status, max_minutes, grace_minutes, note, created_by)
+			VALUES ($1::uuid, '2026-11-03 06:00+00', $4, $2::uuid, 'sync', $5, 120, 15, 'Rüsten '||$5, $3::uuid) RETURNING id::text`,
+			infra, setupReason(t, pool), systemUser, end, status).Scan(&sid))
+		res := convert(t, pool, Request{FromKind: "setup", FromID: sid, ToKind: "ticket", ActorID: systemUser})
+		if res.Blocked != "" {
+			t.Fatalf("%s: gesperrt: %s", status, res.Blocked)
+		}
+		var st string
+		var resolved, archived *time.Time
+		must(t, pool.QueryRow(ctx, `SELECT status::text, resolved_at, archived_at FROM tickets WHERE id = $1::uuid`, res.NewID).Scan(&st, &resolved, &archived))
+		if st != "resolved" || resolved == nil || !resolved.Equal(end) || archived == nil || !archived.Equal(end) {
+			t.Errorf("%s: Ticket %s, erledigt %v, archiviert %v (erwartet resolved, %v)", status, st, resolved, archived, end)
+		}
+	}
+}
+
+// B2/B3: Angaben ohne Gegenstück stehen als Vermerk am neuen Vorgang;
+// Zuständig und Verantwortlich ziehen mit, wo es die Spalten gibt.
+func TestConvertKeepsUnmatchedFields(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	s := suffix()
+	s = s[len(s)-10:]
+	var group, cc string
+	must(t, pool.QueryRow(ctx, `INSERT INTO user_groups (name) VALUES ($1) RETURNING id::text`, "RM-Gruppe-"+s).Scan(&group))
+	must(t, pool.QueryRow(ctx, `INSERT INTO cost_centers (number, name, created_by) VALUES ($1, 'Instandhaltung', $2::uuid) RETURNING id::text`, "RM"+s, systemUser).Scan(&cc))
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM user_groups WHERE id = $1::uuid`, group)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM cost_centers WHERE id = $1::uuid`, cc)
+	})
+	// Ticket → Rüstzeit
+	tid := newTicket(t, pool, infra, "Mit Angaben", "open")
+	_, err := pool.Exec(ctx, `UPDATE tickets SET assigned_group_id = $2::uuid, cost_center_id = $3::uuid, tags = '["Presse","Werkzeug"]' WHERE id = $1::uuid`, tid, group, cc)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: "ticket", FromID: tid, ToKind: "setup", ActorID: systemUser, Need: map[string]string{
+		"infrastructure_id": infra, "started_at": "2026-11-03T06:00:00Z", "setup_reason_id": setupReason(t, pool)}})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	var assigned, responsible string
+	must(t, pool.QueryRow(ctx, `SELECT COALESCE(assigned_to::text, ''), COALESCE(responsible_to::text, '') FROM setup_times WHERE id = $1::uuid`, res.NewID).
+		Scan(&assigned, &responsible))
+	if assigned != systemUser || responsible != systemUser {
+		t.Errorf("Zuständig/Verantwortlich nicht übernommen: %q %q", assigned, responsible)
+	}
+	for _, want := range []string{"Priorität: hoch", "Termin: 24.12.2026", "Gruppe: RM-Gruppe-" + s, "Kostenstelle: RM" + s + " Instandhaltung",
+		"Schlagwörter aus dem Ticket: Presse, Werkzeug"} {
+		if n := histHas(t, pool, "setup", res.NewID, want); n != 1 {
+			t.Errorf("Rüstzeit: Vermerk %q %d-mal", want, n)
+		}
+	}
+	// Rüstzeit → Ticket: Taste als Vermerk, Zuständigkeit zieht mit.
+	var sid string
+	must(t, pool.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, reason_id, origin, status, max_minutes, grace_minutes, note,
+			created_by, button_name, assigned_to)
+		VALUES ($1::uuid, '2026-11-04 06:00+00', $2::uuid, 'sync', 'running', 120, 15, 'Mit Taste', $3::uuid, 'Werkzeugwechsel', $3::uuid) RETURNING id::text`,
+		newInfra(t, pool), setupReason(t, pool), systemUser).Scan(&sid))
+	res = convert(t, pool, Request{FromKind: "setup", FromID: sid, ToKind: "ticket", ActorID: systemUser})
+	if res.Blocked != "" {
+		t.Fatalf("Rüstzeit → Ticket gesperrt: %s", res.Blocked)
+	}
+	if n := commentHas(t, pool, "ticket", res.NewID, "Taste: Werkzeugwechsel"); n != 1 {
+		t.Errorf("Taste nicht vermerkt (%d)", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM tickets WHERE id = $1::uuid AND assigned_to = $2::uuid`, res.NewID, systemUser); n != 1 {
+		t.Error("Zuständig der Rüstzeit nicht übernommen")
+	}
+	// Störmeldung → Stillstand: Symptome, Schwere, Zuständig als Vermerk.
+	fid := newFault(t, pool, infra, "Mit Symptomen", "detected")
+	_, err = pool.Exec(ctx, `UPDATE faults SET symptoms = '["Geräusch","Hitze"]', assigned_to = $2::uuid WHERE id = $1::uuid`, fid, systemUser)
+	must(t, err)
+	res = convert(t, pool, Request{FromKind: "fault", FromID: fid, ToKind: "downtime", ActorID: systemUser, Need: map[string]string{"infrastructure_id": infra}})
+	if res.Blocked != "" {
+		t.Fatalf("Störmeldung → Stillstand gesperrt: %s", res.Blocked)
+	}
+	for _, want := range []string{"Symptome aus der Störmeldung: Geräusch, Hitze", "Schwere: mittel", "Zuständig: "} {
+		if n := histHas(t, pool, "downtime", res.NewID, want); n != 1 {
+			t.Errorf("Stillstand: Vermerk %q %d-mal", want, n)
+		}
+	}
+}
+
+// B4: wird der Vermerk der Rüstzeit gekürzt, steht der volle Text im Verlauf
+// (auch ohne Verknüpfung zum Abgleich).
+func TestConvertLongTextKeptInHistory(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	tid := newTicket(t, pool, infra, "Lang", "open")
+	long := strings.Repeat("abcdefghij", 150) + "ENDE"
+	_, err := pool.Exec(ctx, `UPDATE tickets SET description = $2 WHERE id = $1::uuid`, tid, long)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: "ticket", FromID: tid, ToKind: "setup", ActorID: systemUser, Need: map[string]string{
+		"infrastructure_id": infra, "started_at": "2026-11-03T06:00:00Z", "setup_reason_id": setupReason(t, pool)}})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	var note string
+	must(t, pool.QueryRow(ctx, `SELECT note FROM setup_times WHERE id = $1::uuid`, res.NewID).Scan(&note))
+	if strings.Contains(note, "ENDE") {
+		t.Fatalf("Vermerk nicht gekürzt (%d Zeichen)", len([]rune(note)))
+	}
+	if n := histHas(t, pool, "setup", res.NewID, "ENDE"); n != 1 {
+		t.Errorf("voller Text nicht im Verlauf (%d)", n)
+	}
+}
+
+// B5: zwei Feldwerte für dasselbe Zielfeld – der verworfene steht im Vermerk.
+func TestConvertFieldConflictNoted(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	set := "RM-Prüfung-" + suffix()
+	src := fieldSet(t, pool, "ticket", set, "Wert")
+	_ = fieldSet(t, pool, "fault", set, "Wert")
+	var src2 string
+	must(t, pool.QueryRow(ctx, `INSERT INTO field_defs (field_set_id, name, sort_order) SELECT field_set_id, 'wert', 1000 FROM field_defs WHERE id = $1::uuid RETURNING id::text`, src).Scan(&src2))
+	tid := newTicket(t, pool, infra, "Felder", "open")
+	setFieldValue(t, pool, "ticket", tid, src, "eins")
+	_, err := pool.Exec(ctx, `INSERT INTO record_field_values (module, record_id, field_id, value) VALUES ('ticket', $1::uuid, $2::uuid, 'zwei')`, tid, src2)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: "ticket", FromID: tid, ToKind: "fault", ActorID: systemUser})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM record_field_values WHERE module = 'fault' AND record_id = $1::uuid AND value = 'eins'`, res.NewID); n != 1 {
+		t.Errorf("erster Wert nicht übernommen (%d)", n)
+	}
+	if n := commentHas(t, pool, "fault", res.NewID, set+" › wert: zwei"); n != 1 {
+		t.Errorf("verworfener Wert nicht vermerkt (%d)", n)
+	}
+}
+
+// B6: ein angegebener, aber ungültiger Stillstandsgrund sperrt die Umwandlung.
+func TestConvertInvalidDowntimeReasonBlocked(t *testing.T) {
+	pool := testPool(t)
+	for _, bad := range []string{"kaputt", "aaaaaaaa-1111-4111-8111-111111111111"} {
+		infra := newInfra(t, pool)
+		fid := newFault(t, pool, infra, "Grund "+bad, "detected")
+		res := convert(t, pool, Request{FromKind: "fault", FromID: fid, ToKind: "downtime", ActorID: systemUser,
+			Need: map[string]string{"infrastructure_id": infra, "downtime_reason_id": bad}})
+		if res.Blocked == "" || !strings.Contains(res.Blocked, "Stillstandsgrund") {
+			t.Errorf("Grund %q: %+v", bad, res)
+		}
+		if n := count(t, pool, `SELECT count(*) FROM faults WHERE id = $1::uuid`, fid); n != 1 {
+			t.Errorf("Grund %q: Störmeldung entfernt", bad)
+		}
+	}
+}

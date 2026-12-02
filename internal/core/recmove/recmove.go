@@ -208,16 +208,26 @@ func noteTitle(note string) (string, string) {
 	return note, ""
 }
 
-// composeNote wie im Abgleich (extsync): Titel und Beschreibung als Vermerk.
+// maxNote: so lang darf der Vermerk einer Rüstzeit bzw. eines Stillstands sein.
+const maxNote = 1000
+
+// composeNote wie im Abgleich (extsync): Titel und Beschreibung als Vermerk,
+// gekürzt auf maxNote Zeichen (den vollen Text liefert fullNote).
 func composeNote(title, desc string) string {
+	note := fullNote(title, desc)
+	if r := []rune(note); len(r) > maxNote {
+		note = string(r[:maxNote])
+	}
+	return strings.TrimSpace(note)
+}
+
+// fullNote: Titel und Beschreibung ungekürzt.
+func fullNote(title, desc string) string {
 	t := strings.Join(strings.Fields(title), " ")
 	d := strings.TrimSpace(desc)
 	note := t + d
 	if t != "" && d != "" {
 		note = t + "\n" + d
-	}
-	if r := []rune(note); len(r) > 1000 {
-		note = string(r[:1000])
 	}
 	return strings.TrimSpace(note)
 }
@@ -469,6 +479,10 @@ func convertMove(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 		return Result{Blocked: why}, err
 	}
 	m := &mover{tx: tx, s: s, req: req, newID: newID}
+	if full := fullNote(s.title, s.desc); !isRecord(req.ToKind) && len([]rune(full)) > maxNote {
+		// Der Vermerk ist gekürzt: der volle Text bleibt im Verlauf erhalten.
+		m.notes = append(m.notes, "Voller Text aus "+Label(s.kind)+" (im Vermerk gekürzt): "+full)
+	}
 	if err := m.run(ctx); err != nil {
 		return Result{}, err
 	}
@@ -515,7 +529,8 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			return "", fmt.Errorf("umwandeln: ticket anlegen: %w", err)
 		}
 	default: // aus Rüstzeit, Ordnung & Sauberkeit oder Stillstand
-		final := s.status == "done"
+		// Beendet ist, was ein Ende hat – auch eine Rüstzeit im Status „Störung“.
+		final := s.end != nil
 		var status string
 		switch {
 		case req.ToKind == KindTicket && final:
@@ -528,7 +543,7 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			status = "detected"
 		}
 		var resolved any
-		if final && s.end != nil {
+		if final {
 			resolved = *s.end
 		}
 		origin := "sync"
@@ -556,6 +571,13 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			VALUES ($1::uuid, left($2, 255), $3, '`+status+`'::`+statusType+`, $4::uuid, $5::uuid, $6, now(), $7, $8, '`+origin+`'`+extraVals+`)`,
 			args...); err != nil {
 			return "", fmt.Errorf("umwandeln: %s anlegen: %w", Label(req.ToKind), err)
+		}
+		if final {
+			// Erledigt heißt archiviert – wie beim Übernehmen erledigter Zeilen.
+			if _, err := tx.Exec(ctx, `UPDATE `+table+` SET archived_at = resolved_at, archived_by = $2::uuid WHERE id = $1::uuid`,
+				id, req.ActorID); err != nil {
+				return "", fmt.Errorf("umwandeln: %s archivieren: %w", Label(req.ToKind), err)
+			}
 		}
 		return id, nil
 	}
@@ -645,11 +667,23 @@ func createPlain(ctx context.Context, tx pgx.Tx, s *source, req Request) (id, wh
 	// Stillstand
 	var reasonID *string
 	reasonName := ""
-	if v := strings.TrimSpace(req.Need[NeedDowntimeReason]); uuidRe.MatchString(v) {
+	switch v := strings.TrimSpace(req.Need[NeedDowntimeReason]); {
+	case v != "":
+		// Angegeben, aber ungültig: nicht still auf einen anderen Grund ausweichen.
+		if !uuidRe.MatchString(v) {
+			return "", "Stillstandsgrund ist ungültig" + not, nil
+		}
+		ok, err := exists(ctx, tx, `SELECT 1 FROM downtime_reasons WHERE id = $1::uuid`, v)
+		if err != nil {
+			return "", "", fmt.Errorf("umwandeln: stillstandsgrund prüfen: %w", err)
+		}
+		if !ok {
+			return "", "Stillstandsgrund ist unbekannt" + not, nil
+		}
 		reasonID = &v
-	} else if s.downtimeReason != "" {
+	case s.downtimeReason != "":
 		reasonID = &s.downtimeReason
-	} else if isSetup(s.kind) {
+	case isSetup(s.kind):
 		reasonName = s.reason
 	}
 	did, err := (&stillstand.Store{}).CreateTx(ctx, tx, stillstand.SyncInput{InfraID: infra, ReasonID: reasonID, ReasonName: reasonName,
@@ -684,7 +718,7 @@ func (m *mover) exec(ctx context.Context, sql string, args ...any) error {
 
 func (m *mover) run(ctx context.Context) error {
 	from, to := m.s.kind, m.req.ToKind
-	steps := []func(context.Context) error{m.children, m.fields, m.poly, m.downtimeLinks, m.addNotes, m.movedEntry, m.syncTitle}
+	steps := []func(context.Context) error{m.children, m.fields, m.poly, m.downtimeLinks, m.carry, m.addNotes, m.movedEntry, m.syncTitle}
 	for _, step := range steps {
 		if err := step(ctx); err != nil {
 			return err
@@ -738,23 +772,6 @@ func (m *mover) children(ctx context.Context) error {
 		if err := m.exec(ctx, `DELETE FROM `+from+`_pending_parts WHERE `+fc+` = $1::uuid`, m.s.id); err != nil {
 			return err
 		}
-		if from == KindTicket {
-			var tags []string
-			if err := m.tx.QueryRow(ctx, `SELECT COALESCE(array_agg(x), '{}') FROM tickets t, jsonb_array_elements_text(CASE WHEN jsonb_typeof(t.tags) = 'array' THEN t.tags ELSE '[]' END) x WHERE t.id = $1::uuid`, m.s.id).Scan(&tags); err != nil {
-				return fmt.Errorf("umwandeln: schlagwörter: %w", err)
-			}
-			if len(tags) > 0 {
-				m.notes = append(m.notes, "Schlagwörter aus dem Ticket: "+strings.Join(tags, ", "))
-			}
-		} else {
-			var sym []string
-			if err := m.tx.QueryRow(ctx, `SELECT COALESCE(array_agg(x), '{}') FROM faults f, jsonb_array_elements_text(CASE WHEN jsonb_typeof(f.symptoms) = 'array' THEN f.symptoms ELSE '[]' END) x WHERE f.id = $1::uuid`, m.s.id).Scan(&sym); err != nil {
-				return fmt.Errorf("umwandeln: symptome: %w", err)
-			}
-			if len(sym) > 0 {
-				m.notes = append(m.notes, "Symptome aus der Störmeldung: "+strings.Join(sym, ", "))
-			}
-		}
 	} else {
 		ref := histRef(to)
 		for _, sql := range []string{
@@ -782,6 +799,25 @@ func (m *mover) children(ctx context.Context) error {
 		}
 		if m.s.root != "" {
 			m.notes = append(m.notes, "Ursache: "+m.s.root)
+		}
+	}
+	// Schlagwörter (Ticket) und Symptome (Störmeldung) gibt es an keiner anderen
+	// Art: als Text sichern, egal wohin umgewandelt wird.
+	if from == KindTicket {
+		var tags []string
+		if err := m.tx.QueryRow(ctx, `SELECT COALESCE(array_agg(x), '{}') FROM tickets t, jsonb_array_elements_text(CASE WHEN jsonb_typeof(t.tags) = 'array' THEN t.tags ELSE '[]' END) x WHERE t.id = $1::uuid`, m.s.id).Scan(&tags); err != nil {
+			return fmt.Errorf("umwandeln: schlagwörter: %w", err)
+		}
+		if len(tags) > 0 {
+			m.notes = append(m.notes, "Schlagwörter aus dem Ticket: "+strings.Join(tags, ", "))
+		}
+	} else {
+		var sym []string
+		if err := m.tx.QueryRow(ctx, `SELECT COALESCE(array_agg(x), '{}') FROM faults f, jsonb_array_elements_text(CASE WHEN jsonb_typeof(f.symptoms) = 'array' THEN f.symptoms ELSE '[]' END) x WHERE f.id = $1::uuid`, m.s.id).Scan(&sym); err != nil {
+			return fmt.Errorf("umwandeln: symptome: %w", err)
+		}
+		if len(sym) > 0 {
+			m.notes = append(m.notes, "Symptome aus der Störmeldung: "+strings.Join(sym, ", "))
 		}
 	}
 	if from == KindFault {
@@ -888,10 +924,19 @@ func (m *mover) fields(ctx context.Context) error {
 			}
 			continue
 		}
-		if err := m.exec(ctx, `INSERT INTO record_field_values (module, record_id, field_id, value, updated_by, updated_at)
+		tag, err := m.tx.Exec(ctx, `INSERT INTO record_field_values (module, record_id, field_id, value, updated_by, updated_at)
 			VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6) ON CONFLICT (module, record_id, field_id) DO NOTHING`,
-			toMod, m.newID, v.target, v.value, v.by, v.at); err != nil {
-			return err
+			toMod, m.newID, v.target, v.value, v.by, v.at)
+		if err != nil {
+			return fmt.Errorf("umwandeln: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			// Das Zielfeld hat schon einen Wert (z. B. zwei Felder gleichen
+			// Namens): der verworfene Wert steht im Vermerk.
+			if strings.TrimSpace(v.value) != "" {
+				lost = append(lost, v.set+" › "+v.field+": "+v.value)
+			}
+			continue
 		}
 		if err := m.exec(ctx, `INSERT INTO record_field_sets (module, record_id, field_set_id)
 			SELECT $1, $2::uuid, field_set_id FROM field_defs WHERE id = $3::uuid ON CONFLICT DO NOTHING`, toMod, m.newID, v.target); err != nil {
@@ -973,6 +1018,89 @@ func (m *mover) downtimeLinks(ctx context.Context) error {
 		return err
 	}
 	return m.exec(ctx, `UPDATE downtimes SET fault_id = NULL WHERE fault_id = $1::uuid`, m.s.id)
+}
+
+// levelLabels: Priorität bzw. Schwere für Vermerke.
+var levelLabels = map[string]string{"low": "niedrig", "medium": "mittel", "high": "hoch", "critical": "kritisch"}
+
+// userName: SQL für den Anzeigenamen eines Benutzers (col = Kennung).
+func userName(col string) string {
+	return `COALESCE((SELECT COALESCE(NULLIF(trim(first_name || ' ' || last_name), ''), username) FROM users WHERE id = ` + col + `), '')`
+}
+
+// carry: Angaben ohne Gegenstück in der Zielart als Vermerk; Zuständig und
+// Verantwortlich ziehen mit, wo beide Arten die Spalten haben (Ticket,
+// Störmeldung, Rüstzeit, Ordnung & Sauberkeit).
+func (m *mover) carry(ctx context.Context) error {
+	from, to := m.s.kind, m.req.ToKind
+	add := func(label, v string) {
+		if v = strings.TrimSpace(v); v != "" {
+			m.notes = append(m.notes, label+": "+v)
+		}
+	}
+	switch {
+	case isRecord(from) && !isRecord(to):
+		level, levelLabel := "priority", "Priorität"
+		if from == KindFault {
+			level, levelLabel = "severity", "Schwere"
+		}
+		var lvl, assigned, responsible, assignedName, responsibleName, group, cc, asset string
+		var due *time.Time
+		if err := m.tx.QueryRow(ctx, `SELECT o.`+level+`::text, o.due_date, COALESCE(o.assigned_to::text, ''), COALESCE(o.responsible_to::text, ''),
+				`+userName("o.assigned_to")+`, `+userName("o.responsible_to")+`,
+				COALESCE((SELECT name FROM user_groups WHERE id = o.assigned_group_id), ''),
+				COALESCE((SELECT trim(number || ' ' || name) FROM cost_centers WHERE id = o.cost_center_id), ''),
+				COALESCE((SELECT name FROM it_assets WHERE id = o.it_asset_id), '')
+			FROM `+from+`s o WHERE o.id = $1::uuid`, m.s.id).
+			Scan(&lvl, &due, &assigned, &responsible, &assignedName, &responsibleName, &group, &cc, &asset); err != nil {
+			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
+		}
+		if l := levelLabels[lvl]; l != "" {
+			add(levelLabel, l)
+		}
+		if due != nil {
+			add("Termin", due.Local().Format("02.01.2006 15:04"))
+		}
+		if isSetup(to) {
+			if err := m.exec(ctx, `UPDATE setup_times SET assigned_to = COALESCE($2::uuid, assigned_to), responsible_to = COALESCE($3::uuid, responsible_to)
+				WHERE id = $1::uuid`, m.newID, nilIfEmpty(assigned), nilIfEmpty(responsible)); err != nil {
+				return err
+			}
+		} else {
+			add("Zuständig", assignedName)
+			add("Verantwortlich", responsibleName)
+		}
+		add("Gruppe", group)
+		add("Kostenstelle", cc)
+		add("IT-Gerät", asset)
+	case isSetup(from) && isRecord(to):
+		var button, assigned, responsible string
+		var archived *time.Time
+		if err := m.tx.QueryRow(ctx, `SELECT button_name, COALESCE(assigned_to::text, ''), COALESCE(responsible_to::text, ''), archived_at
+			FROM setup_times WHERE id = $1::uuid`, m.s.id).Scan(&button, &assigned, &responsible, &archived); err != nil {
+			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
+		}
+		if err := m.exec(ctx, `UPDATE `+to+`s SET assigned_to = COALESCE($2::uuid, assigned_to), responsible_to = COALESCE($3::uuid, responsible_to)
+			WHERE id = $1::uuid`, m.newID, nilIfEmpty(assigned), nilIfEmpty(responsible)); err != nil {
+			return err
+		}
+		add("Taste", button)
+		if archived != nil && m.s.end == nil {
+			add("Im Archiv seit", archived.Local().Format("02.01.2006 15:04"))
+		}
+	case from == KindDowntime && isRecord(to):
+		var endedBy string
+		var archived *time.Time
+		if err := m.tx.QueryRow(ctx, `SELECT `+userName("d.ended_by")+`, d.archived_at FROM downtimes d WHERE d.id = $1::uuid`, m.s.id).
+			Scan(&endedBy, &archived); err != nil {
+			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
+		}
+		add("Beendet von", endedBy)
+		if archived != nil && m.s.end == nil {
+			add("Im Archiv seit", archived.Local().Format("02.01.2006 15:04"))
+		}
+	}
+	return nil
 }
 
 // addNotes: Hinweise (verlorene Felder, Analyse) als Kommentar bzw. Verlaufseintrag.
