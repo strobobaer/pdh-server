@@ -37,7 +37,10 @@ type stockFrame struct {
 	NodeType  string // Art des gewählten Lagerorts (platz: kein Unterort; "" = unbekannt)
 	NodeStock int    // Teile mit Bestand im Teilbaum des gewählten Lagerorts (Löschen grau, wenn > 0)
 	Acts      stockActs
-	Tabs      []workTab  // Reiter der Detailseite (partDetailTabs bzw. storageNodeTabs)
+	Tabs      []workTab // Reiter der Detailseite (partDetailTabs bzw. storageNodeTabs)
+	// CanKanban: Reiter „Kanban“ sichtbar (wie die Detailseite: procurement.kanban oder
+	// procurement.view irgendwo) – auch für die aufgeklappte Zeile der Liste
+	CanKanban bool
 	ListQuery url.Values // Auswahl der Liste (Export, Verweise im Menüband)
 }
 

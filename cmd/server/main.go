@@ -323,6 +323,7 @@ func main() {
 	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                                    // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
 	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                                      // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
 	invHandler.BookAllowed = webHandler.InventoryBookAllowed                                         // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
+	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed                       // Inventur buchen: je Zeile wie eine Einzelbuchung (Schlussprüfung 0.82.100)
 	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                               // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)
 	taskHandler.ProjectAllowed = webHandler.MayLinkProject                                           // Aufgabe nur mit einem Projekt verknüpfen, das man sehen darf
 	webHandler.SetMirror(web.MirrorInfo{On: mirrorOn, Restricted: restricted, Reason: mirrorReason}) // vor Routes(), danach unveränderlich

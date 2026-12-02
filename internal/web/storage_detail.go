@@ -23,6 +23,28 @@ type storageChild struct {
 	Parts                     int
 }
 
+// storagePartAt: ein Teil mit Bestand an einem Ort (Zeile der Bestandstabelle).
+type storagePartAt struct{ Part, Node string }
+
+// storageChildPartCounts: verschiedene Teile mit Bestand je Unterort (samt dessen Unterorten) –
+// aus denselben sichtbaren Bestandszeilen wie die Tabelle, damit Zähler und Tabelle nicht
+// auseinanderlaufen (fremde Teile oder Orte zählen nicht mit). topOf: Ort → Unterort darüber.
+func storageChildPartCounts(topOf map[string]string, held []storagePartAt) map[string]int {
+	seen := map[storagePartAt]bool{}
+	out := map[string]int{}
+	for _, h := range held {
+		top, ok := topOf[h.Node]
+		if !ok {
+			continue // am Ort selbst, nicht in einem Unterort
+		}
+		if k := (storagePartAt{Part: h.Part, Node: top}); !seen[k] {
+			seen[k] = true
+			out[top]++
+		}
+	}
+	return out
+}
+
 type storageStockRow struct {
 	PartID, PartNumber, Name, Unit, Qty, MinQty, Path, NodeID string
 	StatusLabel, StatusClass                                  string
@@ -95,26 +117,35 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	if rows, err := h.db.Query(ctx, `
-		WITH RECURSIVE t AS (
-			SELECT id, id AS top FROM storage_nodes WHERE parent_id = $1::uuid AND active
-			UNION ALL SELECT n.id, t.top FROM storage_nodes n JOIN t ON n.parent_id = t.id
-		), counts AS (
-			SELECT t.top, COUNT(DISTINCT st.part_id) AS parts
-			FROM t JOIN spare_part_stock st ON st.storage_node_id = t.id AND st.qty <> 0 GROUP BY t.top
-		)
-		SELECT n.id::text, n.name, n.type::text, COALESCE(c.parts, 0)
-		FROM storage_nodes n LEFT JOIN counts c ON c.top = n.id
+		SELECT n.id::text, n.name, n.type::text
+		FROM storage_nodes n
 		WHERE n.parent_id = $1::uuid AND n.active AND `+stockNodeVisibleSQL("n", 2)+` ORDER BY n.name`, id, deps); err == nil {
 		for rows.Next() {
 			var c storageChild
 			var typ string
-			if rows.Scan(&c.ID, &c.Name, &typ, &c.Parts) == nil {
+			if rows.Scan(&c.ID, &c.Name, &typ) == nil {
 				c.TypeLabel, c.Icon = storageNodeLabels[typ], storageNodeIcons[typ]
 				d.Children = append(d.Children, c)
 			}
 		}
 		rows.Close()
 	}
+	// Unterort je Ort darunter (für die Zähler aus denselben Bestandszeilen wie die Tabelle)
+	topOf := map[string]string{}
+	if rows, err := h.db.Query(ctx, `
+		WITH RECURSIVE t AS (
+			SELECT id, id AS top FROM storage_nodes WHERE parent_id = $1::uuid AND active
+			UNION ALL SELECT n.id, t.top FROM storage_nodes n JOIN t ON n.parent_id = t.id
+		) SELECT id::text, top::text FROM t`, id); err == nil {
+		for rows.Next() {
+			var n, top string
+			if rows.Scan(&n, &top) == nil {
+				topOf[n] = top
+			}
+		}
+		rows.Close()
+	}
+	var held []storagePartAt // Bestandszeilen ≠ 0 der Tabelle
 
 	_, paths, _ := h.stockVisiblePaths(ctx, sc)
 	var value float64
@@ -145,6 +176,9 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 			_, s.StatusLabel, s.StatusClass = partStatus(total, min, crit)
 			value += qty * price
 			d.Stock = append(d.Stock, s)
+			if qty != 0 {
+				held = append(held, storagePartAt{Part: s.PartID, Node: s.NodeID})
+			}
 			if !seen[s.PartID] {
 				seen[s.PartID] = true
 				d.PartCount++
@@ -153,6 +187,10 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	d.StockValue = formatEuro(value)
+	counts := storageChildPartCounts(topOf, held)
+	for i := range d.Children {
+		d.Children[i].Parts = counts[d.Children[i].ID]
+	}
 
 	// Bewegungen: dieselbe Sicht wie die Seite Lagerbewegungen (movesSightSQL) – Anlage oder
 	// Ort in den eigenen Abteilungen, eigene Buchungen; ohne Anlage an Orten ohne Abteilung nur

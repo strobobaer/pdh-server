@@ -230,6 +230,10 @@ func gr(methods, perm, refType string, involved bool, pattern string) gateRule {
 
 var gID = `/` + uuidRe
 
+// gateEverywhere: refType einer Regel, deren Recht überall (in allen Abteilungen) vorhanden sein
+// muss – für Datensätze, die über die Route immer ohne Abteilung (für alle sichtbar) entstehen.
+const gateEverywhere = "@überall"
+
 const (
 	gAny  = `(?:/.*)?$`
 	gEnd  = `/?$`
@@ -368,7 +372,12 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?:/.*)?$`),
-	gr(wPost, "inventory.create", "", false, `^(?:/api/v1)?/storage(?:/?|`+gID+`/(?:children|children-web))$`),
+	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
+	// Elternknotens (wie StorageAddChild); oberster Ort entsteht dort immer ohne Abteilung → Recht
+	// überall. In der Oberfläche prüfen die Handler selbst (Meldung im Formular statt JSON).
+	gr(wPost, "inventory.create", "storage", false, apiV1+`/storage`+gID+`/children$`),
+	gr(wPost, "inventory.create", "", false, `^/storage(?:/?|`+gID+`/children-web)$`),
+	gr(wPost, "inventory.create", gateEverywhere, false, apiV1+`/storage/?$`),
 	gr(wPost, "inventory.edit", "storage", false, apiV1+`/storage`+gID+gEnd),
 	// ── Hersteller & Lieferanten über die Schnittstelle ──
 	gr(wPost, "directory.edit", "", false, apiV1+`/directory/?$`),
@@ -448,6 +457,10 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		ok := gatePermOK(perm, func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) })
+		if ok && refType == gateEverywhere {
+			all, _ := h.rbac.Scope(u.ID, string(u.Role), perm)
+			ok = all || u.Role == users.RoleAdmin
+		}
 		if ok && id != "" {
 			ok = h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, h.recordDepartments(r.Context(), refType, id))
 		}

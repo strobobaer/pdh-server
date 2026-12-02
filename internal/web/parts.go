@@ -804,6 +804,34 @@ func formFloat(r *http.Request, key string) (float64, error) {
 	return *v, nil
 }
 
+// mayClearPartInfra: Anlage eines Ersatzteils entfernen (wie mayClearRecordInfra). Das Teil
+// gehört dann nur noch den Abteilungen seiner Orte mit Bestand oder Reservierung; bleibt keine
+// übrig, obwohl die Anlage eine hatte, wäre es für alle mit einem Lager-Recht sichtbar – das
+// darf nur, wer das Lager überall bearbeiten darf. Fehler heißen „nein“.
+func (h *Handler) mayClearPartInfra(r *http.Request, id string) bool {
+	if h.hasPermHook != nil {
+		return h.hasPermHook(r, "inventory.edit")
+	}
+	if h.rbac == nil || h.db == nil {
+		return false
+	}
+	if h.stockPermAll(r, "inventory.edit") {
+		return true
+	}
+	var keeps bool
+	if err := h.db.QueryRow(r.Context(), `SELECT
+		    EXISTS (SELECT 1 FROM spare_part_stock st JOIN storage_department sd ON sd.storage_node_id = st.storage_node_id
+		             WHERE st.part_id = $1::uuid AND st.qty <> 0)
+		 OR EXISTS (SELECT 1 FROM spare_part_reservations rv JOIN storage_department sd ON sd.storage_node_id = rv.storage_node_id
+		             WHERE rv.part_id = $1::uuid)
+		 OR NOT EXISTS (SELECT 1 FROM spare_parts p JOIN infrastructure_department idp ON idp.infrastructure_id = p.infrastructure_id
+		                 WHERE p.id = $1::uuid)`, id).Scan(&keeps); err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilungen des ersatzteils laden")
+		return false
+	}
+	return keeps
+}
+
 // PartMasterSaveWeb speichert die Stammdaten inkl. Hauptlieferant und
 // protokolliert geaenderte Felder in der Historie.
 func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
@@ -857,6 +885,11 @@ func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// eine fremde Abteilung schieben
 	if n.InfraID != old.InfraID && n.InfraID != "" && !h.hasPermRec(r, "inventory.edit", "infrastructure", n.InfraID) {
 		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.")))
+		return
+	}
+	// Anlage entfernen: wäre das Teil danach für alle sichtbar, nur mit inventory.edit überall
+	if n.InfraID == "" && old.InfraID != "" && !h.mayClearPartInfra(r, id) {
+		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar.")))
 		return
 	}
 

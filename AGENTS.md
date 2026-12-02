@@ -1781,6 +1781,19 @@ und 3 drückt bis auf Weiteres der Anwender.
     Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
     `hasPermRec`; der Lieferschein bucht mit `inventory.edit`; die schreibenden
     Prüfungen mit `hasPermRec` lassen bei einem Datenbankfehler offen (Bestand).
+    Schlussprüfung (Claude und Codex) mit Nachbesserung erledigt (Bericht
+    `.superpowers/sdd/2026-12-02-baum-detail-paket2-material/final-fix-report.md`):
+    Schnittstelle legt Lagerorte nur mit Recht in der Abteilung an (Gate-Regeln,
+    oberster Ort `gateEverywhere`), Inventur buchen je Teil wie Einzelbuchung
+    (`StocktakeBookAllowed`), Buchen-Taste mit festem Ort nach `bookAllowedAt`,
+    Kopie ganz oben und Anlage am Teil entfernen nur mit Recht überall. Bestätigt:
+    die Lesewege der Schnittstelle bleiben bis nach 0.82.102 wie sie sind. Geparkt:
+    Wettläufe zwischen Prüfung und Schreiben bei paralleler Umorganisation (Abteilung
+    oder Lage eines Orts ändert sich zwischen Rechteprüfung und Buchung bzw.
+    Inventur-Buchung; Sperre `treeMoveMu` nur für Verschieben/Bearbeiten, je Prozess);
+    Tiefengrenze 50 in den Sichten `storage_department`/`infrastructure_department`
+    (tiefere Ketten erben keine Abteilung); klassisches Lager (`storage.gohtml`)
+    setzt bei 4xx weiter `isError = false` (Bestand, nur neue Lagerort-Seite behoben).
     Ausblick **0.82.102**: Umbuchen und Inventur als eigene Seiten
     (`inventory.book` zum Zählen, `inventory.correct` zum Buchen der Differenzen).
 

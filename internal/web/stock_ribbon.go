@@ -48,7 +48,7 @@ func stockPageActs(b *BaseData) pageActs {
 	gate := func(it ribbonItem, a workAct) ribbonItem { return stockGate(b.Lang, it, a) }
 	acts := f.Acts
 	part, node := stockPartRef(f.Sel), stockNodeRef(f.Sel)
-	onPart := f.Page == "part"        // Ersatzteil-Detailseite
+	onPart := f.Page == "part"         // Ersatzteil-Detailseite
 	onNode := f.Page == "storage-node" // Lagerort-Detailseite
 	onList := f.Page == "parts"
 	onStorage := f.Page == "storage"
@@ -129,7 +129,7 @@ func stockPageActs(b *BaseData) pageActs {
 		state := ribbonItem{Key: "part-state", Label: l("Sperren/Ausblenden"), Icon: "ti-lock"}
 		partBook := ribbonItem{Key: "part-book", Label: l("Buchen für dieses Teil"), Icon: "ti-package-import"}
 		if part != "" {
-			partBook.Href = stockURL("/inventory/book", url.Values{"teil": {part}})
+			partBook.Href = stockURL("/inventory/book", url.Values{"teil": {part}, "loc": {node}}) // mit festem Ort wie „Material buchen“
 		}
 		if onPart {
 			edit.Action, edit.Arg = "rec-tab", "master"
@@ -168,6 +168,9 @@ func stockPageActs(b *BaseData) pageActs {
 				it.Href = partURL(t.Key)
 				if t.Key == "master" {
 					it = gate(it, acts.PartEdit)
+				}
+				if t.Key == "kanban" && !f.CanKanban { // wie die Detailseite: nur mit Kanban-Recht
+					it.Href, it.Why = "", l("Diesen Reiter gibt es für dich nicht.")
 				}
 			}
 			tabs = append(tabs, it)

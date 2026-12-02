@@ -115,14 +115,20 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 	}
 	b.Stock = f
 	f.Acts = h.stockActsFor(r, b, sel)
+	f.CanKanban = h.stockCanKanban(r)
 	switch page {
 	case "part":
-		_, anywhere := h.workPermFuncs(r, nil)
-		f.Tabs = partDetailTabs(f.Acts.PartEdit.OK, anywhere("procurement.kanban") || anywhere("procurement.view"))
+		f.Tabs = partDetailTabs(f.Acts.PartEdit.OK, f.CanKanban)
 	case "storage-node":
 		f.Tabs = storageNodeTabs(true)
 	}
 	b.Ribbon = ribbonFor(b) // baseData hat das Band schon ohne Stock gebaut
+}
+
+// stockCanKanban: Reiter „Kanban“ am Ersatzteil – dieselbe Freigabe wie die Detailseite.
+func (h *Handler) stockCanKanban(r *http.Request) bool {
+	_, anywhere := h.workPermFuncs(r, nil)
+	return anywhere("procurement.kanban") || anywhere("procurement.view")
 }
 
 // stockListQuery: Auswahl der Seite für Export und Verweise im Menüband – ohne die
@@ -223,8 +229,13 @@ type stockActInput struct {
 	Label         func(string) string // Bezeichnung eines Rechts
 	// Namen der Abteilungen von Teil und Ort (Grund-Text „in Abteilung …“)
 	PartDepts, NodeDepts []string
-	NodeStock            int    // Teile mit Bestand im Teilbaum des Orts
-	NodeType             string // Art des Orts (platz: kein Unterort)
+	NodeStock            int // Teile mit Bestand im Teilbaum des Orts
+	// BookAt: Buchen am vorgewählten Ort (Lagerort-Seite, Liste mit Lagerort) – wie die Buchung
+	// selbst (bookAllowedAt: Abteilung des Orts, Ort ohne Abteilung → Anlage des Teils);
+	// nil = kein fester Ort. BookDepts: Namen dieser Abteilungen (Grund-Text).
+	BookAt    func(string) bool
+	BookDepts []string
+	NodeType  string // Art des Orts (platz: kein Unterort)
 	// NoRootDept: inventory.create nur in Abteilungen, von denen keine wählbar ist – ein neuer
 	// oberster Lagerort ginge nicht (StorageCreateRoot)
 	NoRootDept         bool
@@ -291,6 +302,9 @@ func buildStockActs(in stockActInput) stockActs {
 		out.NewNode = no(fmt.Sprintf(tr(lang, "Dafür fehlt das Recht ‚%s‘ in einer Abteilung."), label("inventory.create")))
 	}
 	out.Book = book(some("inventory.book", "inventory.correct"))
+	if in.BookAt != nil { // fester Ort: nur, wenn dort gebucht werden darf
+		out.Book = book(rec(in.BookAt, in.BookDepts, "inventory.book", "inventory.correct"))
+	}
 	out.Transfer = no(tr(lang, "Kommt mit einer der nächsten Versionen."))
 	out.Stocktake = some("inventory.book")
 	out.Labels = some("inventory.view", "inventory.edit")
@@ -307,6 +321,9 @@ func buildStockActs(in stockActInput) stockActs {
 		out.PartOpen = see
 		out.PartEdit = rec(can, in.PartDepts, "inventory.edit")
 		out.PartBook = book(rec(can, in.PartDepts, "inventory.book", "inventory.correct"))
+		if in.BookAt != nil {
+			out.PartBook = out.Book // fester Ort: Teil und Ort wie die Buchung
+		}
 		out.PartBuy = see // Reiter „Lieferanten & Einkauf“ sieht jeder, der das Teil sieht
 		out.PartState = rec(can, in.PartDepts, "inventory.edit")
 	}
@@ -379,6 +396,19 @@ func (h *Handler) stockActsFor(r *http.Request, b *BaseData, sel stockSel) stock
 	can, anywhere := h.workPermFuncs(r, partDepts)
 	canNode, _ := h.workPermFuncs(r, nodeDepts)
 	in.Can, in.Anywhere, in.CanNode = can, anywhere, canNode
+	if node != "" && node != stockTreeNoneID { // fester Ort: Buchen wie bookAllowedAt(Teil, Ort)
+		bookDepts, err := nodeDepts, error(nil)
+		if part != "" {
+			bookDepts, err = h.bookDeptsFor(ctx, part, node)
+		}
+		if err != nil {
+			componentLog("lager").Error().Err(err).Msg("abteilung der buchung laden")
+			in.BookAt = func(string) bool { return false } // fail-closed
+		} else {
+			in.BookAt, _ = h.workPermFuncs(r, bookDepts)
+			in.BookDepts = h.departmentNamesOf(ctx, bookDepts)
+		}
+	}
 	in.PartDepts = h.departmentNamesOf(ctx, partDepts)
 	in.NodeDepts = h.departmentNamesOf(ctx, nodeDepts)
 	in.SeeMoves = anywhere("inventory.view")

@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/inventory"
 )
 
 // Rechte im Lager je Handler (Baum und Detail – Paket 2 Material, Plan 2026-12-02,
@@ -246,6 +247,22 @@ func (h *Handler) bookAllowedAt(r *http.Request, perm, pid, loc string) bool {
 		return false
 	}
 	return h.hasPermIn(r, perm, depts)
+}
+
+// InventoryStocktakeBookAllowed: Prüfung beim Buchen einer Inventur (main.go,
+// inventory.Handler.StocktakeBookAllowed) – jede Zeile, die eine Bewegung erzeugt, wie eine
+// Einzelbuchung (bookAllowedAt: Abteilung des Orts, Ort ohne Abteilung → Anlage des Teils).
+// Fehler beim Laden heißen „nicht erlaubt“.
+func (h *Handler) InventoryStocktakeBookAllowed(r *http.Request, pairs []inventory.PartAtNode) (int, string) {
+	if h.rbac == nil || !h.hasPerm(r, "inventory.book") {
+		return http.StatusForbidden, "keine berechtigung (lager buchen)"
+	}
+	for _, p := range pairs {
+		if !h.bookAllowedAt(r, "inventory.book", p.PartID, p.NodeID) {
+			return http.StatusForbidden, "für ein teil dieser inventur fehlt das recht zum buchen"
+		}
+	}
+	return 0, ""
 }
 
 // InventoryStocktakeAllowed: Prüfung der Inventur-Schnittstelle /api/v1/inventory/stocktake

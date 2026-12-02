@@ -487,6 +487,44 @@ func (h *Handler) sessionAllowed(w http.ResponseWriter, r *http.Request, session
 	return h.stocktakeAllowed(w, r, nodes)
 }
 
+// stocktakeBookAllowed: vor dem Buchen jede Zeile, die eine Buchung erzeugt (Teil gesetzt,
+// gezählt und abweichend), wie eine Einzelbuchung prüfen (StocktakeBookAllowed). Anlegen,
+// Zählen und Abbrechen bleiben bei der Regel der Lagerorte – die Teile stehen beim Anlegen
+// noch nicht fest und Zählen ändert keinen Bestand.
+func (h *Handler) stocktakeBookAllowed(w http.ResponseWriter, r *http.Request, sessionID string) bool {
+	if h.StocktakeBookAllowed == nil {
+		response.Error(w, 503, "inventur über die schnittstelle ist nicht eingerichtet")
+		return false
+	}
+	items, err := h.svc.GetStocktakeItems(r.Context(), sessionID)
+	if err != nil {
+		response.Error(w, 404, "nicht gefunden")
+		return false
+	}
+	if code, msg := h.StocktakeBookAllowed(r, StocktakeBookPairs(items)); code != 0 {
+		response.Error(w, code, msg)
+		return false
+	}
+	return true
+}
+
+// StocktakeBookPairs: Teil und Ort jeder Zeile, die beim Buchen eine Bewegung erzeugt.
+func StocktakeBookPairs(items []*StocktakeItem) []PartAtNode {
+	var out []PartAtNode
+	seen := map[PartAtNode]bool{}
+	for _, it := range items {
+		if it.PartID == nil || it.CountedQty == nil || *it.CountedQty == it.ExpectedQty {
+			continue
+		}
+		p := PartAtNode{PartID: *it.PartID, NodeID: it.StorageNodeID}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 	var in CreateStocktakeInput
 	if err := decodeJSONOrForm(r, &in, func() {
@@ -554,6 +592,9 @@ func (h *Handler) SubmitStocktakeCounts(w http.ResponseWriter, r *http.Request) 
 
 func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
 	if !h.sessionAllowed(w, r, chi.URLParam(r, "sessionID")) {
+		return
+	}
+	if !h.stocktakeBookAllowed(w, r, chi.URLParam(r, "sessionID")) {
 		return
 	}
 	if err := h.svc.BookStocktake(r.Context(), chi.URLParam(r, "sessionID"), uid(r)); err != nil {

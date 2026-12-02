@@ -89,7 +89,11 @@ func (h *Handler) PartBrief(w http.ResponseWriter, r *http.Request) {
 // Zeile – dieselbe Rechnung wie beim Laden der Liste mit ?open=.
 func (h *Handler) partBriefRibbon(r *http.Request, b *BaseData, id string) []ribbonGroup {
 	sel := stockSel{OpenID: id}
-	b.Stock = &stockFrame{Page: "parts", Sel: sel, ListQuery: stockListQuery(r.URL.Query())}
+	// Liste mit Lagerort: Buchen mit festem Ort wie im Band der Liste (nur ein sichtbarer Ort)
+	if l := r.URL.Query().Get("lagerort"); bareUUIDRe.MatchString(l) && h.canSeeStorage(r, l) {
+		sel.NodeID = l
+	}
+	b.Stock = &stockFrame{Page: "parts", Sel: sel, ListQuery: stockListQuery(r.URL.Query()), CanKanban: h.stockCanKanban(r)}
 	b.Stock.Acts = h.stockActsFor(r, b, sel)
 	return stockBriefGroups(b)
 }

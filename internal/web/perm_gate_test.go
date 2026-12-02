@@ -92,7 +92,13 @@ func TestPermissionGateRules(t *testing.T) {
 		{"PUT", "/api/v1/it/" + id + "/status", "it.edit", "it_asset"},
 		{"POST", "/inventory", "inventory.create", ""},
 		{"POST", "/api/v1/inventory/stocktake/" + id + "/count", "inventory.book", ""},
-		{"POST", "/storage/" + id + "/children-web", "inventory.create", ""},
+		// Lagerorte anlegen (Schlussprüfung 0.82.100): Unterort in der Abteilung des Elternknotens,
+		// oberster Ort über die Schnittstelle (immer ohne Abteilung) nur mit Recht überall
+		{"POST", "/storage/" + id + "/children-web", "inventory.create", ""}, // Handler prüft (Meldung im Formular)
+		{"POST", "/api/v1/storage/" + id + "/children", "inventory.create", "storage"},
+		{"POST", "/storage", "inventory.create", ""},
+		{"POST", "/api/v1/storage", "inventory.create", gateEverywhere},
+		{"POST", "/api/v1/storage/", "inventory.create", gateEverywhere},
 		{"POST", "/records/fault/" + id + "/people", "faults.edit", "fault"},
 		// Maßnahmen-Baustein: dieselben Rechte wie die Schnittstelle unter /api/v1/…/actions
 		{"POST", "/records/actions/fault/" + id, "faults.edit", "fault"},

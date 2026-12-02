@@ -242,10 +242,17 @@ function storageEditPrep(id) {
     var m = c.className.match(/storage-(lagerort|regal|fach|platz)/);
     if (m) minChild = Math.min(minChild, storageDepth[m[1]]);
   });
-  var ps = form.elements.parent_id, ts = form.elements.type;
+  var ps = form.elements.parent_id, ts = form.elements.type, cur = ps.dataset.current || '', keepP = ps.options[0];
   ps.innerHTML = document.getElementById('storage-parent-opts').innerHTML;
   Array.from(ps.options).forEach(function (o) { if (inside[o.value]) { o.disabled = true; o.hidden = true; } });
-  ps.value = ps.dataset.current || '';
+  // Elternknoten nicht in der Auswahl (andere Abteilung): „(aktuelle Lage)“ ohne dessen Namen
+  // behalten, Tiefe aus der Art – sonst springen Lage und Art beim Speichern um
+  if (cur && keepP && !Array.from(ps.options).some(function (o) { return o.value === cur; })) {
+    keepP.value = cur;
+    keepP.dataset.depth = String(storageDepth[ts.value] - 1);
+    ps.insertBefore(keepP, ps.options[1] || null);
+  }
+  ps.value = cur;
   // Abteilung: wählbar nur, wo die Person Lager bearbeiten darf (Server prüft dasselbe); die jetzige bleibt stehen
   var ds = form.elements.department_id, dt = document.getElementById('storage-dept-opts');
   if (ds && dt) {

@@ -357,14 +357,7 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, erro
 	for i, p := range out {
 		ids[i], idx[p.ID] = p.ID, i
 	}
-	srows, err := h.db.Query(ctx, `SELECT st.part_id::text, st.storage_node_id::text, st.qty::float8
-		FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id
-		LEFT JOIN storage_department sd ON sd.storage_node_id = st.storage_node_id
-		LEFT JOIN infrastructure_department idp ON idp.infrastructure_id = sp.infrastructure_id
-		WHERE st.part_id::text = ANY($1::text[]) AND st.qty <> 0
-		  AND ($2::uuid[] IS NULL OR COALESCE(sd.department_id, idp.department_id) IS NULL
-		       OR COALESCE(sd.department_id, idp.department_id) = ANY($2::uuid[]))
-		ORDER BY st.qty DESC`, ids, deps)
+	srows, err := h.db.Query(ctx, bookLocsSQL, ids, deps)
 	if err != nil {
 		return nil, err
 	}
@@ -378,6 +371,22 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, erro
 	}
 	return out, srows.Err()
 }
+
+// bookLocsSQL: Bestände der gefundenen Teile ($1) an Orten, an denen die Person buchen darf
+// ($2 = Abteilungen, NULL = überall): Abteilung des Orts, Ort ohne Abteilung → Anlage des Teils
+// (bookDeptChoice). Die Anlage nur per EXISTS – gehört sie mehreren Abteilungen, entstünde mit
+// einem Join je Abteilung eine doppelte Bestandszeile.
+const bookLocsSQL = `SELECT st.part_id::text, st.storage_node_id::text, st.qty::float8
+		FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id
+		LEFT JOIN storage_department sd ON sd.storage_node_id = st.storage_node_id
+		WHERE st.part_id::text = ANY($1::text[]) AND st.qty <> 0
+		  AND ($2::uuid[] IS NULL
+		       OR sd.department_id = ANY($2::uuid[])
+		       OR (sd.department_id IS NULL AND (
+		             NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = sp.infrastructure_id)
+		             OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = sp.infrastructure_id
+		                         AND idp.department_id = ANY($2::uuid[])))))
+		ORDER BY st.qty DESC`
 
 // MaterialBookPartWeb: GET /inventory/book/part?q= (Suche), ?code= (Scan: Nummer, EAN oder
 // eigener QR-Code /inventory/{id}[/booking][?loc=…]) oder ?id= (ein Teil per Kennung, z. B. um

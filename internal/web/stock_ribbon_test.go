@@ -17,7 +17,7 @@ func srBase(page string, sel stockSel, all bool, stock int) *BaseData {
 	acts := buildStockActs(stockActInput{Page: page, Sel: sel, Lang: "de", Can: can, Anywhere: can, CanNode: can,
 		NodeStock: stock, BookOK: true, SeeMoves: all, SeeOrder: all})
 	b := &BaseData{Lang: "de", Page: "inventory", NewFrame: true, navCan: can, reqQuery: url.Values{}}
-	b.Stock = &stockFrame{Page: page, Sel: sel, NodeName: "Regal A", NodeStock: stock, Acts: acts, ListQuery: url.Values{"cat": {"Lager"}, "q": {"x"}}}
+	b.Stock = &stockFrame{Page: page, Sel: sel, NodeName: "Regal A", NodeStock: stock, Acts: acts, ListQuery: url.Values{"cat": {"Lager"}, "q": {"x"}}, CanKanban: all}
 	switch page {
 	case "part":
 		b.Stock.Tabs = partDetailTabs(all, all)

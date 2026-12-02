@@ -1792,5 +1792,7 @@
  "Kanban": "Kanban",
  "Verwendung": "Kullanım",
  "Bewegungen": "Hareketler",
- "Die Bewegungen konnten nicht geladen werden.": "Hareketler yüklenemedi."
+ "Die Bewegungen konnten nicht geladen werden.": "Hareketler yüklenemedi.",
+ "Eine Kopie ganz oben hat keine Abteilung (für alle sichtbar) – das darf nur, wer überall Lagerorte anlegen darf. Bitte ein Ziel wählen.": "En üst düzeydeki bir kopyanın departmanı yoktur (herkes görebilir) – bunu yalnızca her yerde depo yeri oluşturabilen kişi yapabilir. Lütfen bir hedef seçin.",
+ "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar.": "Tesisi yalnızca depoyu her yerde düzenleyebilen kişi kaldırabilir – parça bundan sonra herkes tarafından görülebilir."
 }

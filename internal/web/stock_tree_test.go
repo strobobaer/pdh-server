@@ -235,7 +235,8 @@ func TestBuildStockTreeChipCounts(t *testing.T) {
 			labels[l.ID] = l.StatusLabel
 		}
 	}
-	if labels["P1"] != "Niedrig" || labels["P3"] != "Ohne Lieferant" || labels["P4"] != "Gesperrt" {
+	// „Ohne Lieferant“ ohne Schild am Blatt (Titel hat Vorrang, Schlussprüfung 0.82.100)
+	if labels["P1"] != "Niedrig" || labels["P3"] != "" || labels["P4"] != "Gesperrt" {
 		t.Errorf("Schilder: %v", labels)
 	}
 	if _, ok := labels["P5"]; ok {
@@ -439,7 +440,7 @@ func TestStockStatusChip(t *testing.T) {
 		{stockLeafRow{Stock: 0, Min: 1, HasSupplier: true}, "empty"},
 		{stockLeafRow{Stock: 1, Min: 3, Crit: 1, HasSupplier: true}, "critical"},
 		{stockLeafRow{Stock: 2, Min: 3, Crit: 1, HasSupplier: true}, "low"},
-		{stockLeafRow{Stock: 5, Min: 1}, "nosupplier"},
+		{stockLeafRow{Stock: 5, Min: 1}, "ok"}, // ohne Lieferant: kein Schild am Blatt
 		{stockLeafRow{Stock: 0, Locked: true}, "locked"},
 	}
 	for _, c := range cases {

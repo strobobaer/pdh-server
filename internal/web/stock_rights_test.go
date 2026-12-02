@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/users"
+	"pdh/internal/modules/inventory"
 )
 
 const stockTestID = "0f8a2b3c-1d2e-4f50-8a9b-0c1d2e3f4a5b"
@@ -100,6 +101,10 @@ func TestBookAllowedAtFallsBackToPartInfra(t *testing.T) {
 	}
 	if code, _ := (&Handler{}).InventoryStocktakeAllowed(req, []string{stockTestID}); code != http.StatusForbidden {
 		t.Errorf("Inventur ohne Rechtedienst: %d, erwartet 403", code)
+	}
+	pairs := []inventory.PartAtNode{{PartID: stockTestID, NodeID: stockTestID}}
+	if code, _ := (&Handler{}).InventoryStocktakeBookAllowed(req, pairs); code != http.StatusForbidden {
+		t.Errorf("Inventur buchen ohne Rechtedienst: %d, erwartet 403", code)
 	}
 }
 

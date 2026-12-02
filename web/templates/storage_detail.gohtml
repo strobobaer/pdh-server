@@ -193,6 +193,13 @@
 // Reiter „Bearbeiten“ (storage-edit-pane): „Liegt in“ nur nach einer Änderung mitschicken,
 // Art passend zum Ziel (Lagerort → Regal → Fach → Platz), Standort nur am Lagerort.
 (function () {
+  // Fehler (400/403/409) als Text ins Meldungsfeld statt still verwerfen; der Fehlerstatus bleibt
+  // (isError), damit after-request nicht neu lädt und die Meldung stehen bleibt. Auch ohne das
+  // Bearbeiten-Formular (nur „Unterort anlegen“).
+  document.body.addEventListener('htmx:beforeSwap', function (e) {
+    var st = e.detail.xhr.status, t = e.detail.target;
+    if (st >= 400 && st < 500 && t && t.hasAttribute('data-swap-errors')) e.detail.shouldSwap = true;
+  });
   var f = document.getElementById('sd-edit-form');
   if (!f) return;
   var ps = f.querySelector('[data-parent-sel]'), ts = f.elements.type;
@@ -211,11 +218,6 @@
   ps.addEventListener('change', sync); ts.addEventListener('change', sync);
   f.addEventListener('reset', function () { window.setTimeout(sync, 0); });
   sync();
-  // Fehler (400/403/409) als Text ins Meldungsfeld statt still verwerfen
-  document.body.addEventListener('htmx:beforeSwap', function (e) {
-    var st = e.detail.xhr.status, t = e.detail.target;
-    if (st >= 400 && st < 500 && t && t.hasAttribute('data-swap-errors')) { e.detail.shouldSwap = true; e.detail.isError = false; }
-  });
 })();
 </script>
 {{end}}{{end}}

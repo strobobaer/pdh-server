@@ -83,14 +83,8 @@ func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureIn
 	if err := checkStructure(n, in.Type, parent); err != nil {
 		return err
 	}
-	for _, sib := range siblings {
-		if sib.ID != id && strings.EqualFold(strings.TrimSpace(sib.Name), in.Name) {
-			where := "ganz oben"
-			if parent != nil {
-				where = "in „" + parent.Name + "“"
-			}
-			return fmt.Errorf("%s gibt es schon „%s“", where, sib.Name)
-		}
+	if err := siblingClash(siblings, id, in.Name, parent == nil); err != nil {
+		return err
 	}
 	if in.Type != TypeLagerort {
 		in.Location = ""
@@ -106,6 +100,21 @@ func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureIn
 			updated_at = NOW() WHERE id = $1::uuid AND active`,
 		id, in.Name, in.Description, in.Location, in.Capacity, in.Type, in.ParentID, setDept, dept)
 	return err
+}
+
+// siblingClash: gibt es neben dem Knoten schon einen gleichnamigen? Die Meldung nennt nur den
+// eingegebenen Namen – weder den Elternknoten noch den Nachbarn, die einer anderen Abteilung
+// gehören können (Schlussprüfung 0.82.100).
+func siblingClash(siblings []*Node, id, name string, top bool) error {
+	for _, sib := range siblings {
+		if sib.ID != id && strings.EqualFold(strings.TrimSpace(sib.Name), name) {
+			if top {
+				return fmt.Errorf("Ganz oben gibt es schon einen Lagerort „%s“", name)
+			}
+			return fmt.Errorf("An dieser Stelle gibt es schon einen Knoten „%s“", name)
+		}
+	}
+	return nil
 }
 
 // StockItem: Bestand, der das Löschen verhindert.

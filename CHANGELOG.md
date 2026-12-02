@@ -18,6 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 - Menüband „Lager“ mit Neu, Buchen, Ersatzteil, Lagerort, Ansichten und Liste; eine graue Taste nennt im Hinweis, warum sie nicht geht.
 - Lagerorte bekommen eine Abteilung, die Unterorte erben; ein Ersatzteil gilt dort, wo es liegt.
 - Die Ersatzteilliste lässt sich exportieren, die Spalten sind wählbar.
+- Lagerbewegungen siehst du auch dann, wenn nur der Lagerort der Buchung in deiner Abteilung liegt.
 
 ### Geändert
 - Lagerorte ordnest du in der neuen Oberfläche direkt im Baum per Ziehen.
@@ -25,12 +26,19 @@ im Kapitel „Versionen & Updates“ an.
 - Das Feld „Abteilung“ steht auch in der klassischen Oberfläche – im Formular des Lagerorts, bei „Neuer Lagerort“ und in der Übersichtszeile; sonst sieht sie aus wie bisher.
 - „Material buchen“ und die Lagerseiten haben in der neuen Oberfläche keine zweite Überschrift mehr.
 - Die Lagerort-Auswahl der klassischen Lagerbewegungen zeigt nur noch Lagerorte, die du sehen darfst.
+- Die Startseiten-Widgets „Nachbestellen“ und „Bestellliste“ zeigen nur noch Teile aus deinen Abteilungen.
+- Im Lagerortbaum hat der Teilename Vorrang vor Nummer und Menge; das Schild „Ohne Lieferant“ steht nicht mehr am Eintrag (die Auswahl oben im Baum bleibt).
+- Ist ein Lagerort gewählt, ist „Material buchen“ im Menüband nur frei, wenn du dort buchen darfst.
 
 ### Sicherheit
 - Ersatzteile und Lagerorte zeigt das PDH nur noch dort, wo du ein Lager-Recht in ihrer Abteilung hast; gebucht wird mit dem Recht in der Abteilung des Lagerorts.
 - Die Seite eines Lagerorts zeigt nur die Teile und Bewegungen, die du sehen darfst; die Historie eines Ersatzteils sieht nur, wer das Teil sehen darf.
 - Etiketten und die Suche mit Strg+K beachten die Abteilungen der Lagerorte.
-- Die Inventur prüft Recht und Abteilung der Lagerorte.
+- Die Inventur prüft Recht und Abteilung der Lagerorte; beim Buchen gilt für jedes Teil dieselbe Regel wie beim einzelnen Buchen.
+- Wer Lager-Rechte nur in einer Abteilung hat, sieht Ersatzteile nicht mehr, deren Anlage zu einer anderen Abteilung gehört.
+- Lagerorte über die Schnittstelle anlegen prüft die Abteilung: ein Unterort braucht „Lager anlegen“ in der Abteilung des Oberorts, ein oberster Lagerort das Recht in allen Abteilungen.
+- Eine Kopie ganz oben (ohne Abteilung) und das Entfernen der Anlage eines Teils, das danach für alle sichtbar wäre, gehen nur mit dem Recht in allen Abteilungen.
+- Fehlermeldungen beim Bearbeiten eines Lagerorts nennen keine Lagerorte anderer Abteilungen mehr.
 
 ## [0.82.99] – 2026-12-02
 

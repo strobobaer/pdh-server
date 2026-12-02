@@ -267,7 +267,22 @@ func (h *Handler) stockTreeRows(ctx context.Context, sc stockScope, f partFilter
 		}
 		out = append(out, x)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	stockTreeLimitWarn(len(out))
+	return out, nil
+}
+
+// stockTreeLimitWarn: Grenze stockTreeRowLimit erreicht – der Baum zeigt dann nicht alle
+// Teile; Warnung ins Protokoll (die Liste rechnet weiter vollständig). true = erreicht.
+func stockTreeLimitWarn(n int) bool {
+	if n < stockTreeRowLimit {
+		return false
+	}
+	componentLog("lager").Warn().Int("zeilen", n).Int("grenze", stockTreeRowLimit).
+		Msg("lager-baum: zeilengrenze erreicht – nicht alle teile im baum")
+	return true
 }
 
 // stockTreeWhere: Bedingung der Baum-Zeilen – die der Liste (inventoryWhere) ohne Status und
@@ -284,7 +299,8 @@ func stockTreeWhere(f partFilter, sc stockScope) (string, []any, error) {
 }
 
 // stockStatusChip: Status eines Teils für das Schild am Blatt – gesperrt vor dem Bestand
-// (partStatus: leer, kritisch, niedrig), dann ohne Lieferant; sonst "ok" (kein Schild).
+// (partStatus: leer, kritisch, niedrig); sonst "ok" (kein Schild). „Ohne Lieferant“ bekommt
+// am Blatt kein Schild (der Teilename hat Vorrang), bleibt aber Auswahl im Baumkopf.
 func stockStatusChip(r stockLeafRow) string {
 	if r.Locked {
 		return "locked"
@@ -292,19 +308,15 @@ func stockStatusChip(r stockLeafRow) string {
 	if k, _, _ := partStatus(r.Stock, r.Min, r.Crit); k != "ok" {
 		return k
 	}
-	if !r.HasSupplier {
-		return "nosupplier"
-	}
 	return "ok"
 }
 
 // stockStatusBadges: Schild je Status (Text, Klasse).
 var stockStatusBadges = map[string][2]string{
-	"locked":     {"Gesperrt", "b-gray"},
-	"empty":      {"Leer", "b-red"},
-	"critical":   {"Kritisch", "b-red"},
-	"low":        {"Niedrig", "b-amber"},
-	"nosupplier": {"Ohne Lieferant", "b-gray"},
+	"locked":   {"Gesperrt", "b-gray"},
+	"empty":    {"Leer", "b-red"},
+	"critical": {"Kritisch", "b-red"},
+	"low":      {"Niedrig", "b-amber"},
 }
 
 // stockChipDefs: Auswahl nach Status im Baumkopf – dieselben Werte wie ?status= der Liste

@@ -78,6 +78,25 @@ func TestBuildStockActs(t *testing.T) {
 		t.Errorf("Recht irgendwo genügt für Neu/Buchen: %+v %+v", a.NewPart, a.Book)
 	}
 
+	// fester Ort (Lagerort-Seite, Liste mit Lagerort): Buchen nur, wenn am Ort erlaubt
+	// (bookAllowedAt) – Recht nur anderswo reicht nicht, Grund nennt die Abteilung des Orts
+	fixed := in
+	fixed.BookAt, fixed.BookDepts = none, []string{"Werkzeugbau"}
+	a = buildStockActs(fixed)
+	for _, x := range []workAct{a.Book, a.PartBook} {
+		if x.OK || x.Why != "Dafür fehlt das Recht ‚Material buchen‘ in Abteilung Werkzeugbau." {
+			t.Errorf("fester Ort ohne Recht dort: %+v", x)
+		}
+	}
+	fixed.BookAt = set("inventory.correct")
+	if a = buildStockActs(fixed); !a.Book.OK || !a.PartBook.OK {
+		t.Errorf("fester Ort mit Korrektur-Recht dort: %+v %+v", a.Book, a.PartBook)
+	}
+	fixed.BookOK = false
+	if a = buildStockActs(fixed); a.Book.OK || a.Book.Why != "Am Terminal ist Buchen nicht freigegeben." {
+		t.Errorf("fester Ort am Terminal: %+v", a.Book)
+	}
+
 	// Terminal: Buchen nicht freigegeben
 	in.BookOK = false
 	a = buildStockActs(in)

@@ -676,12 +676,18 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // Bezug, Bezug offen) – gesetzt von der Weboberfläche (main.go). Ohne Prüfung lehnt die
 // Route jede Buchung ab (fail-closed). StocktakeAllowed prüft die schreibenden Wege der
 // Inventur mit allen Lagerorten der Sitzung (Recht in der Abteilung jedes Orts, 0.82.100);
-// ohne Prüfung lehnen sie ab.
+// ohne Prüfung lehnen sie ab. StocktakeBookAllowed prüft beim Buchen der Inventur zusätzlich
+// jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung); ohne Prüfung
+// lehnt das Buchen ab.
 type Handler struct {
-	svc              *Service
-	BookAllowed      func(r *http.Request, in *BookMovementInput) (status int, msg string)
-	StocktakeAllowed func(r *http.Request, nodeIDs []string) (status int, msg string)
+	svc                  *Service
+	BookAllowed          func(r *http.Request, in *BookMovementInput) (status int, msg string)
+	StocktakeAllowed     func(r *http.Request, nodeIDs []string) (status int, msg string)
+	StocktakeBookAllowed func(r *http.Request, pairs []PartAtNode) (status int, msg string)
 }
+
+// PartAtNode: ein Teil an einem Lagerort (Zeile einer Inventur, die gebucht wird).
+type PartAtNode struct{ PartID, NodeID string }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 

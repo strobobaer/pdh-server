@@ -1792,5 +1792,7 @@
  "Kanban": "Kanban",
  "Verwendung": "Usage",
  "Bewegungen": "Movements",
- "Die Bewegungen konnten nicht geladen werden.": "The movements could not be loaded."
+ "Die Bewegungen konnten nicht geladen werden.": "The movements could not be loaded.",
+ "Eine Kopie ganz oben hat keine Abteilung (für alle sichtbar) – das darf nur, wer überall Lagerorte anlegen darf. Bitte ein Ziel wählen.": "A copy at the top level has no department (visible to all) – only someone who may create storage locations everywhere may do that. Please choose a target.",
+ "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar.": "Only someone who may edit the warehouse everywhere may remove the asset – the part would then be visible to all."
 }

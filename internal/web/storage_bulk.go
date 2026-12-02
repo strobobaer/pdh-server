@@ -159,6 +159,11 @@ func (h *Handler) StorageCopyWeb(w http.ResponseWriter, r *http.Request) {
 	var target *string
 	if t := r.FormValue("target_id"); t != "" {
 		target = &t
+	} else if !h.stockPermAll(r, "inventory.create") {
+		// ganz oben entsteht die Kopie ohne Abteilung (für alle sichtbar) – wie ein neuer oberster
+		// Lagerort ohne Abteilung nur mit inventory.create überall (Entscheidung 5)
+		storageBack(w, r, "", errors.New(tr(h.requestLang(r), "Eine Kopie ganz oben hat keine Abteilung (für alle sichtbar) – das darf nur, wer überall Lagerorte anlegen darf. Bitte ein Ziel wählen.")))
+		return
 	}
 	treeMoveMu.Lock() // Quelle und Ziel nicht zugleich verschieben (tree_move.go)
 	defer treeMoveMu.Unlock()
