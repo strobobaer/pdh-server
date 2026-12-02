@@ -520,6 +520,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/assignments/{ref}/{id}", h.AssignmentBoardAssign)
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
 	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
+	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)       // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
 	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
 	r.Get("/account", h.AccountPage)
@@ -3367,6 +3368,9 @@ func storageNodeView(n *storage.Node) StorageNodeView {
 }
 
 func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInventoryView(w, r) { // wie das Menü (parts.go); bis 0.82.98 ohne Prüfung
+		return
+	}
 	data := StoragePageData{
 		BaseData: h.baseData(r, "storage", "Lagerverwaltung", "Übersicht"),
 		Stats:    map[string]int{},

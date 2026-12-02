@@ -85,6 +85,10 @@ type workFrame struct {
 	Rec                    *workRecActs
 	Tabs                   []workTab
 	Tree                   *workTreeView
+	// OpenID: in der Liste aufgeklappte Zeile (0.82.99, ?open= bzw. Kurzansicht
+	// /work/{art}/{id}/brief). Das Menüband gilt dann für diesen Vorgang, die Tasten
+	// führen zur Detailseite, wo es dort erst geht (Reiter, Bearbeiten, Drucken).
+	OpenID string
 }
 
 // workDetailTabs: genau die Reiter (data-tab in .rec-tabs) der fünf Detailvorlagen,

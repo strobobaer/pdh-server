@@ -70,8 +70,13 @@ func workPageActs(b *BaseData) pageActs {
 	if id == "" {
 		rec = nil // ohne Kennung ist kein Vorgang gewählt
 	}
-	// Grund ohne gewählten Vorgang: mit Baum „links“, sonst (Dashboard, Board, Regeln) die Liste.
-	noSel := tr(b.Lang, "Erst links einen Vorgang wählen.")
+	// listOpen: Liste mit aufgeklappter Zeile (0.82.99) – die Tasten gelten für sie, was
+	// nur auf der Detailseite geht, führt dorthin. detail: auf der Detailseite.
+	listOpen := w.OpenID != "" && id == w.OpenID
+	detail := id != "" && !listOpen
+	onList := w.Tab == "items" && w.ExtraActive == "" && !detail
+	// Grund ohne gewählten Vorgang: mit Baum Liste oder Baum, sonst (Dashboard, Board, Regeln) die Liste.
+	noSel := tr(b.Lang, "Erst einen Vorgang wählen – in der Liste oder links im Baum.")
 	if w.Tree == nil {
 		noSel = tr(b.Lang, "Erst in der Liste einen Vorgang wählen.")
 	}
@@ -110,9 +115,24 @@ func workPageActs(b *BaseData) pageActs {
 			edit[i].Why = noSel
 		}
 	}
+	if listOpen {
+		edit = workListOpenItems(b, k, id, edit)
+	}
+	if onList { // „Öffnen“: volle Detailseite der aufgeklappten Zeile (auch per Doppelklick)
+		op := ribbonItem{Key: "rec-open", Label: tr(b.Lang, "Öffnen"), Icon: "ti-arrow-right", Tip: tr(b.Lang, "Volle Detailseite öffnen (Doppelklick auf die Zeile)")}
+		if listOpen {
+			op.Href = k.Detail + url.PathEscape(id)
+		} else {
+			op.Why = noSel
+		}
+		edit = append([]ribbonItem{op}, edit...)
+	}
 	a.Band = append(a.Band, ribbonGroup{Label: tr(b.Lang, "Bearbeiten"), Items: edit})
-	if rec != nil && len(edit) > 0 && edit[0].Primary { // Fertigstellen bzw. Beenden auch im Band Start
-		a.Start = []ribbonItem{edit[0]}
+	for _, it := range edit { // Fertigstellen bzw. Beenden auch im Band Start
+		if rec != nil && it.Primary {
+			a.Start = []ribbonItem{it}
+			break
+		}
 	}
 
 	// ── Vorgang: die Reiter der Detailseite ──
@@ -129,6 +149,9 @@ func workPageActs(b *BaseData) pageActs {
 		case k.Key == setupRef && t.Key == "edit": // Reiter „Bearbeiten“ der Rüstzeit nur mit setup.edit (.CanEdit)
 			it = gate(it, rec.Edit)
 		}
+		if listOpen && it.Why == "" { // in der Liste: Reiter der Detailseite öffnen
+			it.Action, it.Arg, it.Href = "", "", workDetailURL(k, id, url.Values{"tab": {t.Key}})
+		}
 		tabItems = append(tabItems, it)
 	}
 	if len(tabItems) > 0 {
@@ -136,20 +159,20 @@ func workPageActs(b *BaseData) pageActs {
 	}
 
 	// ── Ansichten: Liste, Dashboard, Board, Zusatzreiter, Regeln & Einstellungen ──
-	onTab := func(tab string) bool { return id == "" && w.ExtraActive == "" && w.Tab == tab }
+	onTab := func(tab string) bool { return !detail && w.ExtraActive == "" && w.Tab == tab }
 	views := []ribbonItem{
-		{Key: "view-items", Label: tr(b.Lang, "Liste"), Icon: "ti-list-details", Href: k.Base + "?tab=items", On: id != "" || onTab("items")},
+		{Key: "view-items", Label: tr(b.Lang, "Liste"), Icon: "ti-list-details", Href: k.Base + "?tab=items", On: detail || onTab("items")},
 		{Key: "view-dashboard", Label: tr(b.Lang, "Dashboard"), Icon: "ti-layout-dashboard", Href: k.Base + "?tab=dashboard", On: onTab("dashboard")},
 		{Key: "view-board", Label: tr(b.Lang, "Board"), Icon: "ti-layout-kanban", Href: k.Base + "?tab=board", On: onTab("board")},
 	}
 	for _, e := range w.Extra {
-		views = append(views, ribbonItem{Key: "view-" + e.Key, Label: tr(b.Lang, e.Label), Icon: e.Icon, Href: e.Href, On: id == "" && w.ExtraActive == e.Key})
+		views = append(views, ribbonItem{Key: "view-" + e.Key, Label: tr(b.Lang, e.Label), Icon: e.Icon, Href: e.Href, On: !detail && w.ExtraActive == e.Key})
 	}
 	views = append(views, ribbonItem{Key: "view-rules", Label: tr(b.Lang, "Regeln & Einstellungen"), Icon: "ti-book-2", Href: k.Base + "?tab=rules", On: onTab("rules")})
 	a.Band = append(a.Band, ribbonGroup{Label: tr(b.Lang, "Ansichten"), Items: views})
 
 	// ── Liste (nur auf der Liste): Exportieren, Drucken, Spalten ──
-	if id == "" && w.Tab == "items" && w.ExtraActive == "" {
+	if onList {
 		g := listBandGroup(b, listURL(k.Base, b.reqQuery, map[string]string{"tab": "items", "export": "csv"}))
 		if w.Chip == "archive" {
 			for i := range g.Items {
@@ -177,6 +200,40 @@ func workPageActs(b *BaseData) pageActs {
 		a.View = []ribbonItem{{Key: "m-tree", Label: tr(b.Lang, "Baum"), Icon: "ti-binary-tree", Tip: tr(b.Lang, "Baum: Vollständig oder nur Anlagen"), Menu: []ribbonItem{full, plant}}}
 	}
 	return a
+}
+
+// workDetailURL: Detailseite eines Vorgangs, optional mit Parametern (?tab=, ?print=1).
+func workDetailURL(k workKind, id string, q url.Values) string {
+	u := k.Detail + url.PathEscape(id)
+	if len(q) > 0 {
+		u += "?" + q.Encode()
+	}
+	return u
+}
+
+// workListOpenItems: Bearbeiten-Tasten für die aufgeklappte Zeile der Liste. Was nur
+// auf der Detailseite geht (Felder bearbeiten, zuweisen, Status, drucken), führt zum
+// passenden Reiter der Detailseite; Fertigstellen, Zeit, Material und Löschen gehen
+// direkt aus der Liste. Graue Tasten bleiben grau.
+func workListOpenItems(b *BaseData, k workKind, id string, items []ribbonItem) []ribbonItem {
+	for i, it := range items {
+		if it.Why != "" {
+			continue
+		}
+		switch it.Key {
+		case "rec-edit", "rec-assign", "rec-status":
+			items[i].Action, items[i].Arg = "", ""
+			items[i].Href = workDetailURL(k, id, url.Values{"tab": {"edit"}})
+			items[i].Tip = tr(b.Lang, "Auf der Detailseite im Reiter Bearbeiten")
+		case "rec-print":
+			if it.Href == "" { // Wartung abgeschlossen: Protokoll bleibt
+				items[i].Action = ""
+				items[i].Href = workDetailURL(k, id, url.Values{"print": {"1"}})
+				items[i].Tip = tr(b.Lang, "Detailseite öffnen und drucken")
+			}
+		}
+	}
+	return items
 }
 
 // workEditItems: Tasten der Gruppe „Bearbeiten“ je Art – mit gewähltem Vorgang nach

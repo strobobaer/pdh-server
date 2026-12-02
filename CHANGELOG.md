@@ -10,6 +10,19 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.99] – 2026-12-02
+
+### Neu
+- Neue Oberfläche: Ein Klick auf einen Vorgang in der Liste oder im Baum klappt unter seiner Zeile eine Kurzansicht auf – Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen.
+- Die Knöpfe für den aufgeklappten Vorgang stehen im Menüband (Gruppe Bearbeiten); neu ist dort „Öffnen“ für die volle Detailseite, ebenso per Doppelklick auf die Zeile.
+
+### Geändert
+- Ein Vorgang im Baum öffnet nicht mehr die Detailseite, sondern die Liste mit seiner aufgeklappten Kurzansicht; die Adresse merkt sich die Zeile.
+- Bearbeiten, Zuweisen, Drucken und die Reiter im Menüband öffnen bei einem aufgeklappten Vorgang die passende Stelle der Detailseite.
+
+### Sicherheit
+- Ersatzteilliste, Ersatzteil-Seite und die Seite Lager prüfen jetzt am Server, ob man eines der Lager-Rechte hat; bisher blendete nur das Menü sie aus.
+
 ## [0.82.98] – 2026-12-02
 
 ### Neu

@@ -201,7 +201,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-rows"}}
   <div class="hb-howto"><b><i class="ti ti-list-details"></i> So arbeitest du mit Listen und Tabellen</b>
     <ol class="hb-steps">
-      <li><b>Zeile anklicken</b> (oder mit Tab anwählen und Enter). Die Zeile klappt auf, darunter erscheinen die Knöpfe.</li>
+      <li><b>Zeile anklicken</b> (oder mit Tab anwählen und Enter). Die Zeile klappt auf, darunter erscheinen die Knöpfe. In der neuen Oberfläche klappt bei Vorgängen stattdessen eine Kurzansicht auf, die Knöpfe stehen im Menüband (<a href="#work-tree">mehr</a>).</li>
       <li><b>Ansehen</b> zeigt den Datensatz in der Schnellansicht über der Liste – die Liste bleibt, wo sie ist. <b>Bearbeiten</b> öffnet ihn. <b>Fertigstellen</b> (je nach Modul <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b> oder <b>Durchführen</b>) startet den Abschluss-Assistenten.</li>
       <li>Weitere Knöpfe des Moduls stehen rechts daneben, z. B. Status bei IT-Assets oder Bestätigen und Löschen in den Zeitbuchungen.</li>
       <li>Nochmal klicken klappt die Zeile wieder zu. Ein <b>Doppelklick</b> öffnet den Datensatz direkt.</li>
@@ -519,14 +519,15 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Oben im Baum die <b>Ansicht</b> wählen, z. B. <b>Alle offenen</b>, <b>Meine</b> oder <b>Überfällig</b>. Die Zahl dahinter sagt, wie viele es sind.</li>
       <li>Einen Knoten (Halle, Linie, Anlage) mit dem Pfeil aufklappen. Die Zahl am Knoten zählt alle Vorgänge darunter. Ein Klick auf den Namen zeigt in der Mitte die Liste nur dieser Anlage samt Unteranlagen.</li>
-      <li>Einen Vorgang antippen – er öffnet sich in der Mitte, der Baum bleibt stehen. Überfälliges ist rot, der Punkt zeigt die Priorität.</li>
+      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, der Punkt zeigt die Priorität.</li>
+      <li>Die volle Detailseite mit allen Reitern öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
     </ol>
     Der Baum zeigt nur Anlagen, an denen etwas offen ist. Ketten mit nur einem Ast stehen in einer Zeile (z. B. „Halle 1 › Linie 2“). Vorgänge ohne Anlage stehen ganz unten unter <b>ohne Anlage</b>. Was du zuklappst, merkt sich der Browser bis zum Schließen. Im Menüband unter <b>Ansicht › Baum</b> wählst du <b>Vollständig</b> (Gebäude, Linien, Anlagen, Geräte) oder <b>Nur Anlagen</b> (Geräte hängen an ihrer Anlage, der Pfad steht grau darunter). Diese Wahl merkt sich das PDH für dich, auch an anderen Geräten. Am Terminal gilt immer „Vollständig“.</div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So arbeitest du am Vorgang</b>
     <ol class="hb-steps">
-      <li>Vorgang im Baum wählen. Im Menüband in der Gruppe <b>Bearbeiten</b> stehen alle Funktionen: z. B. <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b> oder <b>Durchführen</b> (öffnet den <a href="#completion">Abschluss-Assistenten</a>), <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Zeit starten</b>, <b>Material buchen</b> und <b>Drucken</b>.</li>
+      <li>Vorgang in der Liste oder im Baum aufklappen. Die Knöpfe stehen nicht in der Kurzansicht, sondern im Menüband in der Gruppe <b>Bearbeiten</b> – sie gelten für den aufgeklappten Vorgang: <b>Öffnen</b>, <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b> oder <b>Durchführen</b> (öffnet den <a href="#completion">Abschluss-Assistenten</a>), <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Zeit starten</b>, <b>Material buchen</b> und <b>Drucken</b>. <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Drucken</b> und die Reiter öffnen dafür die Detailseite.</li>
       <li>Ist eine Taste <b>grau</b>, fahr mit der Maus darüber oder wähl sie mit der Tab-Taste an: Der Hinweis sagt, warum – z. B. „Dafür fehlt das Recht ‚Tickets bearbeiten‘ in Abteilung Instandhaltung.“ oder „Der Vorgang ist abgeschlossen.“</li>
       <li>Einen anderen Reiter öffnest du im Band <b>Vorgang</b> oder in der Auswahl <b>Reiter</b> über dem Vorgang.</li>
       <li>Neu anlegen geht im Band <b>Neu</b>, z. B. <b>Störung melden</b>.</li>
@@ -538,7 +539,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ul>
       <li><b>Breite:</b> den Rand zwischen Baum und Mitte ziehen (240 bis 480 Pixel) oder mit Tab anwählen und die Pfeiltasten nutzen. Der Browser merkt sich die Breite.</li>
       <li><b>Tablet:</b> Mit <b>Baum einklappen</b> bekommt die Mitte den ganzen Platz, <b>Baum aufklappen</b> holt ihn zurück.</li>
-      <li><b>Handy:</b> Baum und Vorgang sind eigene Seiten. Vorgang antippen öffnet ihn, <b>‹ Zurück</b> bringt dich zum Baum.</li>
+      <li><b>Handy:</b> Baum und Liste sind eigene Seiten. Vorgang im Baum antippen zeigt die Liste mit seiner aufgeklappten Kurzansicht, <b>‹ Zurück</b> bringt dich zum Baum.</li>
       <li>Beim Drucken erscheint nur die Mitte.</li>
     </ul></div>
   <div class="hb-howto" id="board-move"><b><i class="ti ti-hand-move"></i> So verschiebst du Karten auf dem Board</b>
@@ -1414,6 +1415,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 <section class="hb-ch" id="inventory" data-title="Ersatzteile" data-pages="inventory inventory-scan inventory-book">
   <h2><i class="ti ti-package"></i> Ersatzteile</h2>
   <p>Die Ersatzteilliste hat oben Reiter je <b>Kategorie</b> und Kacheln für „unter Mindestbestand“, „kritisch“, „leer“ und „ohne Lieferant“.</p>
+  <p><b>Wer das Lager sieht:</b> Ersatzteilliste, Ersatzteile und die Seite Lager öffnen sich nur mit einem der Lager-Rechte (ansehen, bearbeiten, buchen, korrigieren oder anlegen) – genau wie der Menüeintrag. Ohne eines davon meldet PDH „keine Berechtigung“.</p>
   <h3><i class="ti ti-building-factory-2"></i> Hersteller und Lieferant sind zwei verschiedene Dinge</h3>
   {{template "hb-fig-partner"}}
   <div class="hb-howto"><b><i class="ti ti-photo"></i> So bekommt ein Teil ein Bild</b>

@@ -194,8 +194,8 @@ func TestWorkPagesFrameLayout(t *testing.T) {
 				t.Errorf("%s: %d <h1> – erwartet genau eine", name, n)
 			}
 			// ohne gewählten Vorgang: Bearbeiten grau mit Grund „links wählen“
-			if !detail && !strings.Contains(out, `title="Erst links einen Vorgang wählen."`) {
-				t.Errorf("%s: Bearbeiten ohne Grund „Erst links einen Vorgang wählen.“", name)
+			if !detail && !strings.Contains(out, `title="Erst einen Vorgang wählen – in der Liste oder links im Baum."`) {
+				t.Errorf("%s: Bearbeiten ohne Grund „Erst einen Vorgang wählen – in der Liste oder links im Baum.“", name)
 			}
 			// ohne Rechte: ausgegraute Tasten mit Grund. Auf der Liste von Störungen und
 			// Tickets darf jeder melden bzw. anlegen – dort ist nur „links wählen“ grau.

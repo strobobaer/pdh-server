@@ -1692,5 +1692,17 @@
  "Diese Funktion gibt es hier nicht.": "Această funcție nu există aici.",
  "Vorgang endgültig löschen?": "Ștergeți definitiv cazul?",
  "Gelöscht.": "Șters.",
- "Zurück zur Liste": "Înapoi la listă"
+ "Zurück zur Liste": "Înapoi la listă",
+ "Auf der Detailseite im Reiter Bearbeiten": "Pe pagina de detalii, în fila Editare",
+ "Detailseite öffnen und drucken": "Deschide pagina de detalii și tipărește",
+ "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite.": "Dublu clic sau „Deschide” în panglică afișează pagina completă de detalii.",
+ "Erst einen Vorgang wählen – in der Liste oder links im Baum.": "Mai întâi selectați un element – în listă sau în arborele din stânga.",
+ "Gemeldet": "Raportat",
+ "Keine Beschreibung": "Fără descriere",
+ "Letzte Maßnahmen": "Ultimele măsuri",
+ "Volle Detailseite öffnen (Doppelklick auf die Zeile)": "Deschide pagina completă de detalii (dublu clic pe rând)",
+ "kein Termin": "fără termen",
+ "Zuständig": "Responsabil",
+ "Termin": "Termen",
+ "Die Kurzansicht konnte nicht geladen werden.": "Rezumatul nu a putut fi încărcat."
 }

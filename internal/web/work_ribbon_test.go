@@ -88,11 +88,11 @@ func TestWorkRibbonGroups(t *testing.T) {
 // Ohne gewählten Vorgang sind alle Tasten da – grau mit Grund.
 func TestWorkRibbonDisabledWithoutSelection(t *testing.T) {
 	wantEdit := map[string]string{
-		"fault":       "rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
-		"ticket":      "rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
-		"task":        "rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
-		"maintenance": "rec-complete,rec-edit,rec-assign,rec-material,rec-print,rec-delete",
-		"setup":       "rec-finish,rec-edit,rec-print,rec-delete",
+		"fault":       "rec-open,rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
+		"ticket":      "rec-open,rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
+		"task":        "rec-open,rec-complete,rec-edit,rec-assign,rec-status,rec-time,rec-material,rec-print",
+		"maintenance": "rec-open,rec-complete,rec-edit,rec-assign,rec-material,rec-print,rec-delete",
+		"setup":       "rec-open,rec-finish,rec-edit,rec-print,rec-delete",
 	}
 	for _, kind := range wrKinds {
 		a := pageActions(wrBase(kind, "items", "", nil, wrAllowAll))
@@ -105,7 +105,7 @@ func TestWorkRibbonDisabledWithoutSelection(t *testing.T) {
 			t.Errorf("%s: %d Reiter-Tasten, erwartet %d", kind, len(tabs), len(workDetailTabs[kind]))
 		}
 		for _, it := range append(append([]ribbonItem{}, edit...), tabs...) {
-			if it.Why != "Erst links einen Vorgang wählen." {
+			if it.Why != "Erst einen Vorgang wählen – in der Liste oder links im Baum." {
 				t.Errorf("%s: %s ohne Grund: %+v", kind, it.Key, it)
 			}
 		}

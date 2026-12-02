@@ -1,0 +1,25 @@
+{{/*
+  Kurzansicht einer Zeile der Vorgangsliste im neuen Rahmen (0.82.99, work_brief.go).
+  Geladen von /work/{kind}/{id}/brief und von pdh-tree.js unter die Zeile gesetzt.
+  Keine Knöpfe: die Funktionen stehen im Menüband – template.wa-brief-ribbon bringt
+  die Gruppen „Bearbeiten“ und „Vorgang“ für diesen Vorgang mit.
+*/}}
+{{define "wa-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+    {{if .HasPrio}}<span class="badge {{.PriorityClass}}">{{.PriorityLabel}}</span>{{end}}
+    {{if .Overdue}}<span class="badge b-red"><i class="ti ti-alarm" aria-hidden="true"></i> {{t "überfällig"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Anlage"}}</dt><dd>{{if .InfraName}}{{.InfraName}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
+    <dt>{{t "Zuständig"}}</dt><dd>{{if .Who}}{{.Who}}{{else}}<span class="wa-brief-nobody">{{t "niemand"}}</span>{{end}}</dd>
+    <dt>{{t "Gemeldet"}}</dt><dd>{{.Created}}</dd>
+    {{if .HasDue}}<dt>{{t "Termin"}}</dt><dd{{if .Overdue}} class="mt-red"{{end}}>{{if .Due}}{{.Due}}{{else}}<span class="mt-muted">{{t "kein Termin"}}</span>{{end}}</dd>{{end}}
+  </dl>
+  {{if .Desc}}<p class="wa-brief-desc">{{.Desc}}</p>{{else}}<p class="rec-sub wa-brief-desc">{{t "Keine Beschreibung"}}</p>{{end}}
+  {{if .Actions}}<div class="wa-brief-acts"><b>{{t "Letzte Maßnahmen"}}</b><ul>{{range .Actions}}<li>{{.Text}} <span class="rec-sub">· {{if .Who}}{{.Who}} · {{end}}{{.When}}</span></li>{{end}}</ul></div>{{end}}
+  <p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>
+</div>
+{{end}}

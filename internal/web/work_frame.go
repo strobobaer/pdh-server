@@ -107,8 +107,16 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 			f.News = append(f.News, workAct{Why: permWhy(b.Lang, lbl(d.Perm), false, nil), Arg: d.Arg})
 		}
 	}
+	// ?open=<id>: in der Liste aufgeklappte Zeile (0.82.99). Nur ein Vorgang, der in der
+	// gezeigten Liste steht – also sichtbar ist. Der Server markiert nur das Blatt; das
+	// Aufklappen und das Menüband für die Zeile holt pdh-tree.js (/work/{art}/{id}/brief),
+	// damit Zuklappen zum Band „nichts gewählt“ zurückkehrt.
+	var open workSel
+	if sel.ID == "" && a != nil && a.Tab == "items" && a.Chip != "archive" {
+		open = workOpenSel(k, a.Items, q.Get("open"))
+	}
 	if q.Get("embed") != "1" && (sel.ID != "" || (a != nil && a.Tab == "items")) {
-		f.Tree = h.workTreeFor(r, b, k, sel, a)
+		f.Tree = h.workTreeFor(r, b, k, sel, open, a)
 	}
 	if sel.ID != "" {
 		f.Rec = h.workRecActs(r, b, k, sel)
@@ -120,12 +128,12 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 
 // workTreeFor: der Baum links. Liste: Karten und Anlagenbaum aus buildWorkArea
 // (kein zweiter Datenbankzugriff); Detail: neu geladen, Filter aus der Adresse.
-func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel workSel, a *workArea) *workTreeView {
+func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, open workSel, a *workArea) *workTreeView {
 	q := r.URL.Query()
-	var open []workCard
+	var openCards []workCard
 	var nodes []InfraNodeView
 	if a != nil {
-		open, nodes = a.open, a.nodes
+		openCards, nodes = a.open, a.nodes
 		a.TreeMode = true
 	} else {
 		a = &workArea{Kind: k, Tab: "items", Q: strings.TrimSpace(q.Get("q")), Prio: q.Get("prio"), Project: q.Get("project"), Chip: q.Get("chip")}
@@ -133,36 +141,34 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel work
 			a.Chip = "open"
 		}
 		if h.db != nil {
-			open = h.workOpenCards(r, k)
+			openCards = h.workOpenCards(r, k)
 			nodes = h.infraTreeViews(r.Context())
 		}
-		a.countOpen(open)
-		a.buildChips(open)
+		a.countOpen(openCards)
+		a.buildChips(openCards)
 	}
 	treeChip := a.Chip
 	if treeChip == "" || treeChip == "archive" {
 		treeChip = "open" // Archiv: der Baum zeigt die offenen, ein Knoten filtert das Archiv
 	}
-	leafQ := url.Values{}
-	for key, val := range map[string]string{"chip": a.Chip, "q": a.Q, "prio": a.Prio, "project": a.Project} {
-		if val != "" {
-			leafQ.Set(key, val)
-		}
-	}
-	leafSuffix := ""
-	if len(leafQ) > 0 {
-		leafSuffix = "?" + leafQ.Encode()
-	}
+	cards := workTreeCards(a, openCards, treeChip)
 	infra := a.Infra
 	if sel.ID != "" {
 		infra = ""
 	}
+	treeSel := sel
+	if treeSel.ID == "" {
+		treeSel = open // aufgeklappte Zeile: Blatt markiert, Ansicht bleibt die Liste
+	}
 	v := buildWorkTree(workTreeInput{
-		Cards: workTreeCards(a, open, treeChip), Nodes: nodes, Mode: h.workTreeMode(r), Sel: sel, Infra: infra,
+		Cards: cards, Nodes: nodes, Mode: h.workTreeMode(r), Sel: treeSel, Infra: infra,
 		NodeURL: a.infraURL,
-		LeafURL: func(id string) string { return k.Detail + url.PathEscape(id) + leafSuffix },
+		LeafURL: workLeafURL(*a, treeChip, cards),
 		Lang:    b.Lang,
 	})
+	if sel.ID == "" {
+		v.Selected = "" // aufgeklappte Zeile ist keine Detailseite (Menüband: workSelID)
+	}
 	v.Kind, v.Base, v.Plural, v.Chip, v.Q = k.Key, k.Base, k.Plural, a.Chip, a.Q
 	v.Chips = a.Chips
 	v.ListURL = a.infraURL("")
@@ -173,7 +179,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel work
 	switch {
 	case sel.ID != "":
 		v.View = "detail"
-	case a.Infra != "":
+	case a.Infra != "", open.ID != "": // am Handy: mit aufgeklappter Zeile die Liste zeigen
 		v.View = "list"
 	default:
 		v.View = "tree"
@@ -184,6 +190,49 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel work
 		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen · %d überfällig"), a.OpenCount, a.OverdueCount)
 	}
 	return &v
+}
+
+// workOpenSel: die per ?open= aufgeklappte Zeile – nur, wenn sie in der gezeigten Liste
+// steht (also sichtbar ist); sonst leer.
+func workOpenSel(k workKind, items []workCard, id string) workSel {
+	if !bareUUIDRe.MatchString(id) {
+		return workSel{}
+	}
+	for _, c := range items {
+		if c.ID == id {
+			return workSel{ID: c.ID, InfraID: c.InfraID, Open: workStatusOpen(k, c.Status)}
+		}
+	}
+	return workSel{}
+}
+
+// workStatusOpen: Vorgang nicht abgeschlossen (Status unter OpenStatuses der Art).
+func workStatusOpen(k workKind, status string) bool {
+	for _, s := range k.OpenStatuses {
+		if s == status {
+			return true
+		}
+	}
+	return false
+}
+
+// workLeafURL: ein Blatt im Baum öffnet die Liste mit aufgeklappter Zeile (0.82.99,
+// Anwender: „Die Detailansicht soll immer unter dem Listeneintrag aufklappen“). Die
+// Filter der Liste bleiben; der Chip ist der des Baums (im Archiv: die offenen), die
+// Anlage bleibt nur, wenn der Vorgang in ihr liegt – sonst stünde er nicht in der Liste.
+func workLeafURL(a workArea, treeChip string, cards []workCard) func(id string) string {
+	infraOf := make(map[string]string, len(cards))
+	for _, c := range cards {
+		infraOf[c.ID] = c.InfraID
+	}
+	a.Chip = treeChip
+	return func(id string) string {
+		infra := ""
+		if a.Infra != "" && a.InfraSet != nil && a.InfraSet[infraOf[id]] {
+			infra = a.Infra
+		}
+		return a.infraURL(infra) + "&" + url.Values{"open": {id}}.Encode()
+	}
 }
 
 // workTreeCards: Karten für den Baum – gefiltert wie die Liste (Chip, Suche,
