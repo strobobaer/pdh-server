@@ -50,6 +50,32 @@ var Kinds = map[string]Kind{
 // HistoryMessage: Verlaufstext des Tageslaufs.
 const HistoryMessage = "Automatisch archiviert"
 
+// BlockText: Sperrtext für jeden Schreibweg an einem archivierten Eintrag.
+const BlockText = "Archiviert – zuerst aus dem Archiv zurückholen."
+
+// ErrArchived: der Eintrag ist archiviert und damit schreibgeschützt (Text = BlockText).
+var ErrArchived = errors.New(BlockText)
+
+// KindOf: Art im Archiv zu einem Datensatz-Typ aus Pfaden, Zeitbuchungen,
+// Anhängen oder dem Abgleich ("maintenance" → maintenance_task, "clean" → setup);
+// ok = false, wenn die Art nicht archiviert wird.
+func KindOf(refType string) (string, bool) {
+	switch refType {
+	case "maintenance", "maintenance_tasks":
+		refType = "maintenance_task"
+	case "clean":
+		refType = "setup"
+	case "tickets":
+		refType = "ticket"
+	case "faults":
+		refType = "fault"
+	case "tasks":
+		refType = "task"
+	}
+	_, ok := Kinds[refType]
+	return refType, ok
+}
+
 // Querier: was Archived zum Lesen braucht (*pgxpool.Pool, pgx.Tx, *pgx.Conn).
 type Querier interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row

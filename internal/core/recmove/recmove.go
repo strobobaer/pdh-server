@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/archive"
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/ruesten"
 	"pdh/internal/modules/stillstand"
@@ -394,6 +395,16 @@ func Convert(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 	}
 	if !uuidRe.MatchString(req.ActorID) {
 		return Result{}, ErrActor
+	}
+	// Archiviert (0.82.102): schreibgeschützt bis zum Zurückholen – nicht umwandeln.
+	if kind, ok := archive.KindOf(req.FromKind); ok {
+		archived, err := archive.Archived(ctx, tx, kind, req.FromID)
+		if err != nil {
+			return Result{}, fmt.Errorf("umwandeln: archiv prüfen: %w", err)
+		}
+		if archived {
+			return Result{Blocked: archive.BlockText}, nil
+		}
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.sync_silent', '1', true), set_config('pdh.sync_origin', '1', true)`); err != nil {
 		return Result{}, err

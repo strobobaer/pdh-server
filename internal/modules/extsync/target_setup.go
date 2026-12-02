@@ -117,6 +117,23 @@ func beginSync(ctx context.Context, db *pgxpool.Pool, silent bool) (pgx.Tx, erro
 	return tx, nil
 }
 
+// NoteArchivedSkipped: Vermerk, wenn das Fremdsystem einen archivierten Vorgang ändern
+// will – archivierte Vorgänge sind schreibgeschützt (0.82.102), erst zurückholen.
+const NoteArchivedSkipped = "Archiviert – Änderung aus dem Fremdsystem nicht übernommen"
+
+// archivedSkipNote schreibt den Vermerk NoteArchivedSkipped – nicht noch einmal, wenn er
+// schon der letzte Verlaufseintrag ist (jeder Lauf meldet dieselbe Abweichung).
+func archivedSkipNote(ctx context.Context, q rowQuerier, histRef, id, user string) error {
+	if _, err := q.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, message, created_by)
+		SELECT $1::text, $2::uuid, $3::text, $4::text, $5::uuid
+		 WHERE COALESCE((SELECT h.message FROM record_history h WHERE h.ref_type = $1::text AND h.ref_id = $2::uuid
+		                  ORDER BY h.created_at DESC, h.id DESC LIMIT 1), '') <> $4::text`,
+		histRef, id, actionSync, NoteArchivedSkipped, nilIfEmpty(user)); err != nil {
+		return fmt.Errorf("abgleich: verlauf schreiben: %w", err)
+	}
+	return nil
+}
+
 // historyNote schreibt einen Verlaufseintrag über q.
 func historyNote(ctx context.Context, q rowQuerier, histRef, id, action, field, oldV, newV, message, user string) error {
 	if _, err := q.Exec(ctx, noteSQL, histRef, id, action, nilIfEmpty(field), oldV, newV, message, nilIfEmpty(user)); err != nil {
@@ -425,23 +442,34 @@ func (t *setupTarget) Create(ctx context.Context, values map[string]string, syst
 
 // setupState ist der gelesene Stand samt den Angaben, die Apply prüft.
 type setupState struct {
-	values  map[string]string
-	note    string
-	status  string
-	start   time.Time
-	endedAt *time.Time
+	values   map[string]string
+	note     string
+	status   string
+	start    time.Time
+	endedAt  *time.Time
+	archived bool // archiviert: der Abgleich ändert nichts mehr (0.82.102)
+}
+
+// valuesDiffer: weicht ein Wert aus dem Fremdsystem vom gespeicherten Stand ab?
+func valuesDiffer(cur, values map[string]string) bool {
+	for k, v := range values {
+		if strings.TrimSpace(v) != cur[k] {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *setupTarget) read(ctx context.Context, q rowQuerier, id string, lock bool) (*setupState, error) {
 	sql := `SELECT s.note, s.operator_name, s.infrastructure_id::text, s.reason_id::text, s.started_at, s.status, s.ended_at,
-		` + moduleCategorySQL(setupRef, "s.id") + ` FROM setup_times s WHERE s.id = $1::uuid`
+		s.archived_at IS NOT NULL, ` + moduleCategorySQL(setupRef, "s.id") + ` FROM setup_times s WHERE s.id = $1::uuid`
 	if lock {
 		sql += ` FOR UPDATE OF s`
 	}
 	var st setupState
 	var operator, infra, reason, category string
 	var start time.Time
-	err := q.QueryRow(ctx, sql, id).Scan(&st.note, &operator, &infra, &reason, &start, &st.status, &st.endedAt, &category)
+	err := q.QueryRow(ctx, sql, id).Scan(&st.note, &operator, &infra, &reason, &start, &st.status, &st.endedAt, &st.archived, &category)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -482,6 +510,15 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 	cur, err := t.read(ctx, tx, id, true)
 	if err != nil {
 		return fmt.Errorf("abgleich: %s ändern: %w", t.kind, err)
+	}
+	if cur.archived { // archiviert: schreibgeschützt, nur Vermerk (0.82.102)
+		if !valuesDiffer(cur.values, values) {
+			return nil
+		}
+		if err := archivedSkipNote(ctx, tx, setupRef, id, systemUser); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}
 	old := cur.values
 	set := func(field, expr string, arg any, oldV, newV string) error {

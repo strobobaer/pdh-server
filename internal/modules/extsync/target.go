@@ -447,6 +447,20 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 	if err != nil {
 		return applyResult{}, fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
 	}
+	// Archiviert (0.82.102): schreibgeschützt bis zum Zurückholen – nichts übernehmen, nur
+	// ein Vermerk, wenn das Fremdsystem abweicht (die Zeile ist oben schon gesperrt).
+	var archived bool
+	if err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM `+t.table+` WHERE id = $1`, id).Scan(&archived); err != nil {
+		return applyResult{}, fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
+	}
+	if archived {
+		if history && valuesDiffer(cur, values) {
+			if err := archivedSkipNote(ctx, tx, t.refType, id, user); err != nil {
+				return applyResult{}, err
+			}
+		}
+		return applyResult{cur: cur}, nil
+	}
 	keys := make([]string, 0, len(values))
 	for k := range values {
 		keys = append(keys, k)

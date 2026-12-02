@@ -822,3 +822,26 @@ func TestConvertSetupDowntimeCarries(t *testing.T) {
 		t.Errorf("Rüstzeit: „Beendet von“ %d-mal", n)
 	}
 }
+
+// 0.82.102: archivierte Vorgänge sind schreibgeschützt – das Umwandeln (auch rückwirkend im
+// Abgleich) sperrt mit dem Sperrtext und ändert nichts.
+func TestConvertArchivedBlocked(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	tid := newTicket(t, pool, infra, "Archiviert "+suffix(), "resolved")
+	_, err := pool.Exec(ctx, `UPDATE tickets SET resolved_at = now(), archived_at = now() WHERE id = $1::uuid`, tid)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: KindTicket, FromID: tid, ToKind: KindFault, ActorID: systemUser})
+	if res.Blocked != "Archiviert – zuerst aus dem Archiv zurückholen." || res.NewID != "" {
+		t.Fatalf("Umwandeln archiviert: %+v", res)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM tickets WHERE id = $1::uuid AND archived_at IS NOT NULL`, tid); n != 1 {
+		t.Fatalf("Ticket verändert")
+	}
+	// erledigt, nicht archiviert: geht weiter
+	t2 := newTicket(t, pool, infra, "Erledigt "+suffix(), "resolved")
+	if res := convert(t, pool, Request{FromKind: KindTicket, FromID: t2, ToKind: KindFault, ActorID: systemUser}); res.Blocked != "" || res.NewID == "" {
+		t.Fatalf("Umwandeln erledigt: %+v", res)
+	}
+}
