@@ -161,6 +161,34 @@ func TestDueArchivesAfterDays(t *testing.T) {
 	}
 }
 
+// Erledigt ohne resolved_at (Status „geschlossen“ ohne Abschlusszeit, z. B. verworfene
+// Aufgabe): die Frist zählt ab updated_at.
+func TestDueClosedWithoutResolvedAt(t *testing.T) {
+	ctx := context.Background()
+	for _, kind := range []string{"ticket", "fault", "task"} {
+		t.Run(kind, func(t *testing.T) {
+			tx := testTx(t)
+			old := newDone(t, tx, kind, 11)
+			young := newDone(t, tx, kind, 9)
+			for _, id := range []string{old, young} {
+				_, err := tx.Exec(ctx, `UPDATE `+Kinds[kind].Table+` SET status = 'closed', resolved_at = NULL WHERE id = $1::uuid`, id)
+				must(t, err)
+			}
+			n, err := Due(ctx, tx, kind, 10, testNow, systemUser)
+			must(t, err)
+			if n != 1 {
+				t.Fatalf("archiviert = %d, erwartet 1", n)
+			}
+			if at := archivedAt(t, tx, kind, old); at == nil {
+				t.Fatal("geschlossen ohne resolved_at, 11 Tage alt: nicht archiviert")
+			}
+			if at := archivedAt(t, tx, kind, young); at != nil {
+				t.Fatalf("geschlossen ohne resolved_at, 9 Tage alt: archiviert %v", at)
+			}
+		})
+	}
+}
+
 func TestDueZeroNever(t *testing.T) {
 	ctx := context.Background()
 	tx := testTx(t)

@@ -28,13 +28,14 @@ type Kind struct {
 
 // Kinds: alle Arten, die archiviert werden, nach Schlüssel.
 var Kinds = map[string]Kind{
+	// Erledigt ohne resolved_at (z. B. „geschlossen“ ohne Abschlusszeit, Aufgabe verworfen über
+	// tasks.Service.Discard): dann zählt die letzte Änderung – der Lauf selbst ändert updated_at nicht.
 	"ticket": {Key: "ticket", Table: "tickets", HistoryRef: "ticket",
-		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `resolved_at`},
+		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, updated_at)`},
 	"fault": {Key: "fault", Table: "faults", HistoryRef: "fault",
-		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `resolved_at`},
-	// Aufgabe verworfen (tasks.Service.Discard) setzt kein resolved_at, aber archived_at.
+		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, updated_at)`},
 	"task": {Key: "task", Table: "tasks", HistoryRef: "task",
-		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, archived_at)`},
+		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, updated_at)`},
 	// wie das Wartungsarchiv (maintenance/archive.go, archiveClosedAt)
 	"maintenance_task": {Key: "maintenance_task", Table: "maintenance_tasks", HistoryRef: "maintenance_task",
 		DoneCond:   `status::text IN ('done','skipped')`,
