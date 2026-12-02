@@ -157,7 +157,8 @@ type LabelsPageData struct {
 //
 //	part=ID (mehrfach)  - alle Lagerplaetze dieser Teile (loc=NODE: nur dieser Platz)
 //	node=ID             - alle Teile an diesem Lagerplatz inkl. Unterplaetze
-//	list=1&cat=&q=&status= - alle Teile des aktuellen Listenfilters
+//	list=1&cat=&q=&status=&lagerort= - alle Teile des aktuellen Listenfilters (lagerort: Ort
+//	                       samt sichtbarer Unterorte, nur Etiketten dort; "ohne": ohne Lagerort)
 func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, "inventory.view") && !h.hasPerm(r, "inventory.edit") {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -173,7 +174,7 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 		Logo:    h.labelLogo(),
 	}
 	// Lagerorte wählt der Baum im Formular selbst (node, stock)
-	for _, k := range []string{"part", "loc", "list", "cat", "q", "status"} {
+	for _, k := range []string{"part", "loc", "list", "cat", "q", "status", "lagerort"} {
 		for _, v := range q[k] {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}
@@ -333,6 +334,26 @@ func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string, sc 
 		}
 		if s := get("q"); s != "" {
 			add(`(sp.part_number || ' ' || sp.name || ' ' || COALESCE(sp.category, '') || ' ' || COALESCE(sp.manufacturer_part, '')) ILIKE $?`, likePattern(s))
+		}
+		// Lagerort der Liste (Menüband „Etikett drucken“): wie der Ortsfilter der Ersatzteilliste –
+		// Teile mit Bestand im sichtbaren Teilbaum, Etiketten nur für Plätze darin
+		switch lo := get("lagerort"); {
+		case lo == stockTreeNoneID:
+			where = append(where, `NOT EXISTS (SELECT 1 FROM spare_part_stock s2 JOIN storage_nodes n2 ON n2.id = s2.storage_node_id AND n2.active
+				WHERE s2.part_id = sp.id AND s2.qty <> 0)`)
+		case bareUUIDRe.MatchString(lo):
+			sub, err := h.stockSubtreeIDs(ctx, sc, lo)
+			if err != nil {
+				return nil, err
+			}
+			if len(sub) == 0 {
+				return nil, nil // fremder oder unbekannter Ort: keine Etiketten
+			}
+			args = append(args, sub)
+			n := len(args)
+			where = append(where, fmt.Sprintf(`EXISTS (SELECT 1 FROM spare_part_stock s2 WHERE s2.part_id = sp.id AND s2.qty <> 0
+				AND s2.storage_node_id = ANY($%d::uuid[]))`, n))
+			stockCond = fmt.Sprintf("st.storage_node_id = ANY($%d::uuid[]) AND st.qty <> 0", n)
 		}
 	default:
 		return nil, fmt.Errorf("keine Auswahl – Etiketten aus einem Ersatzteil, einem Lagerplatz oder der Ersatzteilliste aufrufen")

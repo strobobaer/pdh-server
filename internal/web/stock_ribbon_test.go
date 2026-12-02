@@ -34,7 +34,7 @@ type srCase struct {
 }
 
 var srCases = []srCase{
-	{"parts", stockSel{}, "Neu,Buchen,Ersatzteil,Ansichten,Liste"},
+	{"parts", stockSel{}, "Neu,Buchen,Ersatzteil,Reiter,Ansichten,Liste"},
 	{"parts", stockSel{OpenID: srPart}, "Neu,Buchen,Ersatzteil,Reiter,Ansichten,Liste"},
 	{"part", stockSel{PartID: srPart}, "Neu,Buchen,Ersatzteil,Reiter,Ansichten"},
 	{"storage", stockSel{}, "Neu,Buchen,Lagerort,Ansichten"},

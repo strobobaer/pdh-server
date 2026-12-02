@@ -1769,5 +1769,18 @@
  "z. B. Halle B": "e.g. Hall B",
  "– ganz oben (als Lagerort) –": "– at the top (as storage location) –",
  "– keine (für alle mit Lager-Recht sichtbar) –": "– none (visible to everyone with a storage right) –",
- "– keine eigene (erbt) –": "– none of its own (inherits) –"
+ "– keine eigene (erbt) –": "– none of its own (inherits) –",
+ "Ein Platz hat keine Unterorte.": "A place has no sub-locations.",
+ "Mehr als %d Ersatzteile – bitte den Filter enger stellen und erneut exportieren.": "More than %d spare parts – please narrow the filter and export again.",
+ "Teilenummer": "Part number",
+ "Mindestbestand": "Minimum stock",
+ "Kritischer Bestand": "Critical stock",
+ "Reserviert": "Reserved",
+ "Hauptlieferant": "Main supplier",
+ "keiner": "none",
+ "Bestand je Lagerort": "Stock per location",
+ "An keinem Lagerort Bestand.": "No stock at any location.",
+ "Letzte Bewegungen": "Recent movements",
+ "(Lagerplatz nicht mehr aktiv)": "(location no longer active)",
+ "OK": "OK"
 }

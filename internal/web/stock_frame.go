@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+
+	"pdh/internal/core/storage"
 )
 
 // Anbindung der Lagerseiten an den neuen Rahmen (Baum und Detail – Paket 2 Material, Plan
@@ -102,6 +104,11 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		for _, n := range flat {
 			if n.ID == sel.NodeID {
 				f.NodeName = n.Name
+			}
+		}
+		for _, n := range nodes {
+			if n.ID == sel.NodeID {
+				f.NodeType = n.Type
 			}
 		}
 		f.NodeStock = stockNodeStock(flat, rows, sel.NodeID)
@@ -216,10 +223,11 @@ type stockActInput struct {
 	Label         func(string) string // Bezeichnung eines Rechts
 	// Namen der Abteilungen von Teil und Ort (Grund-Text „in Abteilung …“)
 	PartDepts, NodeDepts []string
-	NodeStock            int  // Teile mit Bestand im Teilbaum des Orts
-	NodeHasParent        bool // Ort liegt unter einem anderen (für das Menüband; keine eigene Regel)
-	BookOK               bool // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
-	SeeMoves, SeeOrder   bool // Lagerbewegungen bzw. Bestellvorschlag sichtbar
+	NodeStock            int    // Teile mit Bestand im Teilbaum des Orts
+	NodeType             string // Art des Orts (platz: kein Unterort)
+	NodeHasParent        bool   // Ort liegt unter einem anderen (für das Menüband; keine eigene Regel)
+	BookOK               bool   // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
+	SeeMoves, SeeOrder   bool   // Lagerbewegungen bzw. Bestellvorschlag sichtbar
 }
 
 // buildStockActs: was die Person auf der Lagerseite darf – dieselben Regeln wie der Server
@@ -311,6 +319,9 @@ func buildStockActs(in stockActInput) stockActs {
 		out.NodeOpen = see
 		out.NodeEdit = rec(canNode, in.NodeDepts, "inventory.edit")
 		out.NodeAdd = rec(canNode, in.NodeDepts, "inventory.create")
+		if in.NodeType == string(storage.TypePlatz) { // unterste Ebene (storageChildTypes)
+			out.NodeAdd = no(tr(lang, "Ein Platz hat keine Unterorte."))
+		}
 		out.NodeMove = rec(canNode, in.NodeDepts, "inventory.edit")
 		out.NodeCopy = rec(canNode, in.NodeDepts, "inventory.edit")
 		out.NodeLabels = out.Labels
@@ -341,7 +352,7 @@ func (h *Handler) stockActsFor(r *http.Request, b *BaseData, sel stockSel) stock
 	if b != nil {
 		in.Lang = b.Lang
 		if b.Stock != nil {
-			in.Page, in.NodeStock = b.Stock.Page, b.Stock.NodeStock
+			in.Page, in.NodeStock, in.NodeType = b.Stock.Page, b.Stock.NodeStock, b.Stock.NodeType
 			if t := b.Stock.Tree; t != nil {
 				in.NodeHasParent = stockTreeHasParent(t.Nodes, sel.NodeID)
 			}

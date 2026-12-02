@@ -1769,5 +1769,18 @@
  "z. B. Halle B": "de ex. Hala B",
  "– ganz oben (als Lagerort) –": "– în vârf (ca locație de depozitare) –",
  "– keine (für alle mit Lager-Recht sichtbar) –": "– niciunul (vizibil pentru toți cu un drept de depozit) –",
- "– keine eigene (erbt) –": "– fără propriu (moștenește) –"
+ "– keine eigene (erbt) –": "– fără propriu (moștenește) –",
+ "Ein Platz hat keine Unterorte.": "Un loc nu are sublocații.",
+ "Mehr als %d Ersatzteile – bitte den Filter enger stellen und erneut exportieren.": "Mai mult de %d piese de schimb – restrângeți filtrul și exportați din nou.",
+ "Teilenummer": "Număr piesă",
+ "Mindestbestand": "Stoc minim",
+ "Kritischer Bestand": "Stoc critic",
+ "Reserviert": "Rezervat",
+ "Hauptlieferant": "Furnizor principal",
+ "keiner": "niciunul",
+ "Bestand je Lagerort": "Stoc pe locație",
+ "An keinem Lagerort Bestand.": "Fără stoc în nicio locație.",
+ "Letzte Bewegungen": "Mișcări recente",
+ "(Lagerplatz nicht mehr aktiv)": "(locație inactivă)",
+ "OK": "OK"
 }

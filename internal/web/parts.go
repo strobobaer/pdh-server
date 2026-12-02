@@ -3,9 +3,11 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -254,6 +256,7 @@ func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 	if !h.requireInventoryView(w, r) {
 		return
 	}
+	ctx := r.Context()
 	q := r.URL.Query()
 	f := partFilterFrom(q)
 	data := InventoryListData{
@@ -269,13 +272,40 @@ func (h *Handler) Inventory(w http.ResponseWriter, r *http.Request) {
 		componentLog("lager").Error().Err(err).Msg("abteilungen für die ersatzteilliste")
 		sc = stockScope{}
 	}
+	// Lagerorte einmal laden: Ortsfilter (Teilbaum über die sichtbaren Orte, auch durch
+	// inaktive Zwischenknoten hindurch), Export und Baum im neuen Rahmen aus derselben Abfrage
+	export := q.Get("export") == "csv"
+	lc := &stockListCtx{Scope: &sc, Filter: &f}
+	var flat []treeFlat
+	if h.db != nil && (data.NewFrame || f.Lagerort != "" || export) {
+		nodes, nerr := h.stockNodes(ctx)
+		if nerr != nil {
+			componentLog("lager").Error().Err(nerr).Msg("lagerorte der ersatzteilliste")
+			nodes = nil
+		}
+		lc.Nodes, lc.NodesOK = nodes, true
+		flat = visibleStockNodes(nodes, sc, deptListHas)
+	}
 	var sub []string
 	if bareUUIDRe.MatchString(f.Lagerort) {
-		if sub, err = h.stockSubtreeIDs(r.Context(), sc, f.Lagerort); err != nil {
-			componentLog("lager").Error().Err(err).Msg("unterorte des lagerorts")
+		sub = storageSubtree(flat, f.Lagerort)
+	}
+	if export {
+		h.inventoryExportCSV(w, r, f, sc, sub, flat)
+		return
+	}
+	h.loadInventoryList(ctx, &data, f, sc, sub)
+	lc.Total, lc.Value, lc.Totals = data.Total, data.TotalValue, true
+	sel := stockSel{NodeID: f.Lagerort}
+	if open := q.Get("open"); bareUUIDRe.MatchString(open) {
+		for _, row := range data.Rows { // nur eine Zeile der Liste (sichtbar) wird aufgeklappt
+			if row.ID == open {
+				sel.OpenID = open
+				break
+			}
 		}
 	}
-	h.loadInventoryList(r.Context(), &data, f, sc, sub)
+	h.attachStockTree(r, &data.BaseData, "parts", sel, lc)
 	h.render(w, "inventory", data)
 }
 
@@ -315,6 +345,27 @@ func (h *Handler) loadInventoryList(ctx context.Context, data *InventoryListData
 		rows.Close()
 	}
 
+	rows, err := h.inventoryRows(ctx, f, sc, sub, inventoryListLimit)
+	if err != nil {
+		data.Error = err.Error()
+		return
+	}
+	data.Rows = rows
+	for _, p := range rows {
+		if p.StatusKey != "ok" && len(data.LowStockParts) < 15 {
+			data.LowStockParts = append(data.LowStockParts, PartView{ID: p.ID, Name: p.Name, StockQty: p.Stock,
+				StatusDot: map[string]string{"low": "d-amber", "critical": "d-red", "empty": "d-red"}[p.StatusKey]})
+		}
+	}
+}
+
+const (
+	inventoryListLimit = 2000  // Zeilen der Ersatzteilliste
+	inventoryCSVLimit  = 50000 // Zeilen im Export
+)
+
+// inventoryRows: Zeilen der Ersatzteilliste (Auswahl f, Abteilung sc, Teilbaum sub), höchstens limit.
+func (h *Handler) inventoryRows(ctx context.Context, f partFilter, sc stockScope, sub []string, limit int) ([]PartListRow, error) {
 	where, args := inventoryWhere(f, sc, sub)
 	rows, err := h.db.Query(ctx, partListSQL+`
 		SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.category, ''), COALESCE(sp.description, ''),
@@ -333,12 +384,12 @@ func (h *Handler) loadInventoryList(ctx context.Context, data *InventoryListData
 		LEFT JOIN business_partners sb ON sb.id = sup.partner_id
 		LEFT JOIN users bu ON bu.id = sp.buyer_id
 		WHERE `+where+`
-		ORDER BY sp.name LIMIT 2000`, args...)
+		ORDER BY sp.name LIMIT `+strconv.Itoa(limit), args...)
 	if err != nil {
-		data.Error = err.Error()
-		return
+		return nil, err
 	}
 	defer rows.Close()
+	var out []PartListRow
 	for rows.Next() {
 		var p PartListRow
 		var desc string
@@ -353,12 +404,76 @@ func (h *Handler) loadInventoryList(ctx context.Context, data *InventoryListData
 		_, p.ImageURL = splitPartImage(desc)
 		p.Stock, p.MinQty = formatQty(stock), formatQty(min)
 		p.StatusKey, p.StatusLabel, p.StatusClass = partStatus(stock, min, crit)
-		data.Rows = append(data.Rows, p)
-		if p.StatusKey != "ok" && len(data.LowStockParts) < 15 {
-			data.LowStockParts = append(data.LowStockParts, PartView{ID: p.ID, Name: p.Name, StockQty: p.Stock,
-				StatusDot: map[string]string{"low": "d-amber", "critical": "d-red", "empty": "d-red"}[p.StatusKey]})
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// inventoryCSVHead: Spalten des Exports der Ersatzteilliste.
+var inventoryCSVHead = []string{"Teilenummer", "Name", "Kategorie", "Hersteller", "Hauptlieferant", "Bestand",
+	"Mindestbestand", "Einheit", "Status", "Lagerorte"}
+
+// inventoryCSVRecords: Zeilen des Exports; locs = sichtbare Lagerorte (Pfade) je Teil.
+func inventoryCSVRecords(rows []PartListRow, locs map[string][]string) [][]string {
+	out := make([][]string, 0, len(rows))
+	for _, p := range rows {
+		out = append(out, []string{p.PartNumber, p.Name, p.Category, p.ManufacturerName, p.Supplier, p.Stock,
+			p.MinQty, p.Unit, p.StatusLabel, strings.Join(locs[p.ID], "; ")})
+	}
+	return out
+}
+
+// inventoryExportCSV: GET /inventory?export=csv – die Liste mit derselben Auswahl, Abteilung
+// und demselben Ort wie auf der Seite; als Lagerorte nur sichtbare Pfade (flat), Bestand an
+// fremden Orten steht nur in der Summe.
+func (h *Handler) inventoryExportCSV(w http.ResponseWriter, r *http.Request, f partFilter, sc stockScope, sub []string, flat []treeFlat) {
+	ctx := r.Context()
+	fail := func(err error) {
+		componentLog("lager").Error().Err(err).Msg("ersatzteilliste exportieren")
+		http.Error(w, tr(h.requestLang(r), "Die Daten konnten nicht geladen werden."), http.StatusInternalServerError)
+	}
+	rows, err := h.inventoryRows(ctx, f, sc, sub, inventoryCSVLimit+1)
+	if err != nil {
+		fail(err)
+		return
+	}
+	if len(rows) > inventoryCSVLimit {
+		http.Error(w, fmt.Sprintf(tr(h.requestLang(r), "Mehr als %d Ersatzteile – bitte den Filter enger stellen und erneut exportieren."), inventoryCSVLimit),
+			http.StatusRequestEntityTooLarge)
+		return
+	}
+	paths := make(map[string]string, len(flat))
+	for _, n := range flat {
+		paths[n.ID] = n.Path
+	}
+	ids := make([]string, 0, len(rows))
+	for _, p := range rows {
+		ids = append(ids, p.ID)
+	}
+	locs := map[string][]string{}
+	if len(ids) > 0 {
+		lr, err := h.db.Query(ctx, `SELECT part_id::text, storage_node_id::text FROM spare_part_stock
+			WHERE qty <> 0 AND part_id = ANY($1::uuid[])`, ids)
+		if err != nil {
+			fail(err)
+			return
+		}
+		for lr.Next() {
+			var pid, nid string
+			if lr.Scan(&pid, &nid) == nil && paths[nid] != "" {
+				locs[pid] = append(locs[pid], paths[nid])
+			}
+		}
+		lr.Close()
+		if err := lr.Err(); err != nil {
+			fail(err)
+			return
+		}
+		for id := range locs {
+			sort.Slice(locs[id], func(i, j int) bool { return naturalLess(locs[id][i], locs[id][j]) })
 		}
 	}
+	writeListCSV(w, "ersatzteile_"+time.Now().Format("2006-01-02")+".csv", inventoryCSVHead, inventoryCSVRecords(rows, locs))
 }
 
 // ── Detail ───────────────────────────────────────────────────
@@ -548,27 +663,7 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	for nid, pth := range visPaths {
 		paths[nid] = pth
 	}
-	if rows, err := h.db.Query(ctx, `
-		SELECT COALESCE(st.storage_node_id, rv.storage_node_id)::text, COALESCE(st.qty, 0)::float8, COALESCE(rv.qty, 0)::float8
-		FROM (SELECT storage_node_id, qty FROM spare_part_stock WHERE part_id = $1::uuid AND qty <> 0) st
-		FULL JOIN (SELECT storage_node_id, SUM(qty) AS qty FROM spare_part_reservations WHERE part_id = $1::uuid GROUP BY storage_node_id) rv
-		  ON rv.storage_node_id = st.storage_node_id`, id); err == nil {
-		for rows.Next() {
-			var s PartStockRow
-			var qty, res float64
-			if rows.Scan(&s.NodeID, &qty, &res) == nil {
-				s.Path, s.Qty = paths[s.NodeID], formatQty(qty)
-				if res > 0 {
-					s.Reserved = formatQty(res)
-				}
-				if s.Path == "" {
-					s.Path = "(Lagerplatz nicht mehr aktiv)"
-				}
-				data.Stock = append(data.Stock, s)
-			}
-		}
-		rows.Close()
-	}
+	data.Stock = h.partStockRows(ctx, id, paths)
 	data.StockValue = formatEuro(p.StockQty * p.Price)
 	if res, err := h.inv.Reservations(ctx, id); err == nil {
 		for _, rv := range res {
@@ -646,7 +741,38 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 			data.Contracts = h.contractsList(ctx, "", true)
 		}
 	}
+	h.attachStockTree(r, &data.BaseData, "part", stockSel{PartID: id}, &stockListCtx{Scope: &sc})
 	h.render(w, "inventory_detail", data)
+}
+
+// partStockRows: Bestand und Reservierung eines Teils je Lagerort; paths = Pfad je Ort (fremde
+// Orte als „Lagerort einer anderen Abteilung“, stockNodePath), sonst „nicht mehr aktiv“.
+func (h *Handler) partStockRows(ctx context.Context, id string, paths map[string]string) []PartStockRow {
+	rows, err := h.db.Query(ctx, `
+		SELECT COALESCE(st.storage_node_id, rv.storage_node_id)::text, COALESCE(st.qty, 0)::float8, COALESCE(rv.qty, 0)::float8
+		FROM (SELECT storage_node_id, qty FROM spare_part_stock WHERE part_id = $1::uuid AND qty <> 0) st
+		FULL JOIN (SELECT storage_node_id, SUM(qty) AS qty FROM spare_part_reservations WHERE part_id = $1::uuid GROUP BY storage_node_id) rv
+		  ON rv.storage_node_id = st.storage_node_id`, id)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []PartStockRow
+	for rows.Next() {
+		var s PartStockRow
+		var qty, res float64
+		if rows.Scan(&s.NodeID, &qty, &res) == nil {
+			s.Path, s.Qty = paths[s.NodeID], formatQty(qty)
+			if res > 0 {
+				s.Reserved = formatQty(res)
+			}
+			if s.Path == "" {
+				s.Path = "(Lagerplatz nicht mehr aktiv)"
+			}
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func partRedirect(w http.ResponseWriter, r *http.Request, id, tab, msg string, err error) {

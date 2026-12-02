@@ -34,6 +34,7 @@ type stockFrame struct {
 	Tree      *treeView
 	Sel       stockSel
 	NodeName  string // Name des gewählten Lagerorts
+	NodeType  string // Art des gewählten Lagerorts (platz: kein Unterort; "" = unbekannt)
 	NodeStock int    // Teile mit Bestand im Teilbaum des gewählten Lagerorts (Löschen grau, wenn > 0)
 	Acts      stockActs
 	Tabs      []workTab  // Reiter der Detailseite (partDetailTabs bzw. storageNodeTabs)

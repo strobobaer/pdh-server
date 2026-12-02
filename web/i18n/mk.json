@@ -1769,5 +1769,18 @@
  "z. B. Halle B": "на пр. Хала Б",
  "– ganz oben (als Lagerort) –": "– најгоре (како локација на магацинот) –",
  "– keine (für alle mit Lager-Recht sichtbar) –": "– нема (видливо за сите со право за магацин) –",
- "– keine eigene (erbt) –": "– нема сопствен (наследува) –"
+ "– keine eigene (erbt) –": "– нема сопствен (наследува) –",
+ "Ein Platz hat keine Unterorte.": "Местото нема подлокации.",
+ "Mehr als %d Ersatzteile – bitte den Filter enger stellen und erneut exportieren.": "Повеќе од %d резервни делови – стеснете го филтерот и извезете повторно.",
+ "Teilenummer": "Број на дел",
+ "Mindestbestand": "Минимална залиха",
+ "Kritischer Bestand": "Критична залиха",
+ "Reserviert": "Резервирано",
+ "Hauptlieferant": "Главен добавувач",
+ "keiner": "нема",
+ "Bestand je Lagerort": "Залиха по локација",
+ "An keinem Lagerort Bestand.": "Нема залиха на ниедна локација.",
+ "Letzte Bewegungen": "Последни движења",
+ "(Lagerplatz nicht mehr aktiv)": "(локацијата повеќе не е активна)",
+ "OK": "ОК"
 }

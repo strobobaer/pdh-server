@@ -96,7 +96,8 @@ func stockNodePath(lang, id string, byID map[string]string, foreign map[string]b
 }
 
 // stockSubtreeIDs: sichtbare aktive Orte im Teilbaum von id (samt id) – leer, wenn id
-// selbst nicht sichtbar ist. Fremde Zwischenknoten fehlen, ihre sichtbaren Unterorte nicht.
+// selbst nicht sichtbar ist. Fremde und inaktive Zwischenknoten fehlen, ihre sichtbaren
+// Unterorte nicht. Eine Quelle mit dem Baum: stockNodes → visibleStockNodes → storageSubtree.
 func (h *Handler) stockSubtreeIDs(ctx context.Context, sc stockScope, id string) ([]string, error) {
 	if h.db == nil {
 		return nil, errRecordDeptNoDB
@@ -104,20 +105,16 @@ func (h *Handler) stockSubtreeIDs(ctx context.Context, sc stockScope, id string)
 	if !bareUUIDRe.MatchString(id) {
 		return nil, nil
 	}
-	var ids []string
-	err := h.db.QueryRow(ctx, `WITH RECURSIVE s AS (
-			SELECT id FROM storage_nodes WHERE id = $1::uuid AND active
-			UNION SELECT n.id FROM storage_nodes n JOIN s ON n.parent_id = s.id WHERE n.active)
-		SELECT COALESCE(array_agg(s.id::text), '{}') FROM s WHERE `+stockNodeColVisibleSQL("s.id", 2), id, sc.sqlDepts()).Scan(&ids)
+	nodes, err := h.stockNodes(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, x := range ids {
-		if x == id {
-			return ids, nil
-		}
-	}
-	return nil, nil
+	return stockSubtreeOf(nodes, sc, id), nil
+}
+
+// stockSubtreeOf: wie stockSubtreeIDs aus schon geladenen Orten (ohne Datenbank).
+func stockSubtreeOf(nodes []stockNode, sc stockScope, id string) []string {
+	return storageSubtree(visibleStockNodes(nodes, sc, deptListHas), id)
 }
 
 // storageDeptOf: eigene und wirksame Abteilung eines Lagerorts ("" = keine).

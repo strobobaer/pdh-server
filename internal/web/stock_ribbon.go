@@ -173,6 +173,12 @@ func stockPageActs(b *BaseData) pageActs {
 			tabs = append(tabs, it)
 		}
 		a.Band = append(a.Band, ribbonGroup{Label: l("Reiter"), Items: tabs})
+	case onList: // ohne aufgeklappte Zeile grau – die Gruppe bleibt, damit die Kurzansicht sie tauschen kann
+		var tabs []ribbonItem
+		for _, t := range partDetailTabs(true, true) {
+			tabs = append(tabs, gate(ribbonItem{Key: "rtab-" + t.Key, Label: l(t.Label), Icon: t.Icon}, acts.PartOpen))
+		}
+		a.Band = append(a.Band, ribbonGroup{Label: l("Reiter"), Items: tabs})
 	case onNode:
 		var tabs []ribbonItem
 		for _, t := range storageNodeTabs(true) {

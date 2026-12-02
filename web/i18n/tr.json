@@ -1769,5 +1769,18 @@
  "z. B. Halle B": "örn. Hol B",
  "– ganz oben (als Lagerort) –": "– en üstte (depo yeri olarak) –",
  "– keine (für alle mit Lager-Recht sichtbar) –": "– yok (depo yetkisi olan herkese görünür) –",
- "– keine eigene (erbt) –": "– kendisine ait yok (devralır) –"
+ "– keine eigene (erbt) –": "– kendisine ait yok (devralır) –",
+ "Ein Platz hat keine Unterorte.": "Bir yerin alt konumu yoktur.",
+ "Mehr als %d Ersatzteile – bitte den Filter enger stellen und erneut exportieren.": "%d adetten fazla yedek parça – lütfen filtreyi daraltın ve yeniden dışa aktarın.",
+ "Teilenummer": "Parça numarası",
+ "Mindestbestand": "Asgari stok",
+ "Kritischer Bestand": "Kritik stok",
+ "Reserviert": "Rezerve",
+ "Hauptlieferant": "Ana tedarikçi",
+ "keiner": "yok",
+ "Bestand je Lagerort": "Konum başına stok",
+ "An keinem Lagerort Bestand.": "Hiçbir konumda stok yok.",
+ "Letzte Bewegungen": "Son hareketler",
+ "(Lagerplatz nicht mehr aktiv)": "(konum artık etkin değil)",
+ "OK": "Tamam"
 }

@@ -409,7 +409,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
-	storages, paths := h.storagePaths(ctx)
+	_, paths := h.storagePaths(ctx) // Pfad an der Buchung: auch fremde Orte (Entscheidung 4)
 	infraPaths := infraPathByID(nodes)
 
 	if q.Get("export") == "csv" {
@@ -439,8 +439,14 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		Grouped:  q.Get("gruppe") != "keine",
 		From:     f.from.Format("2006-01-02"), To: f.to.Format("2006-01-02"),
 		Search: f.search, Part: f.part, Storage: f.storage, Infra: f.infra, RefKind: f.refKind, Person: f.person,
-		Storages: storages, People: h.userOptions(ctx), Limit: movesShowLimit,
+		People: h.userOptions(ctx), Limit: movesShowLimit,
 		BaseURL: "/inventory/movements", ResetURL: "/inventory/movements",
+	}
+	// Auswahl Lagerort: nur sichtbare Orte (Abteilung, 0.82.100); Fehler heißen „keine“
+	if !d.NewFrame { // im neuen Rahmen wählt der Baum den Ort
+		if sc, err := h.stockScopeFor(r); err == nil {
+			d.Storages, _, _ = h.stockVisiblePaths(ctx, sc)
+		}
 	}
 	for _, k := range movesRefKinds {
 		d.RefKinds = append(d.RefKinds, partnerOption{Value: k.Key, Label: k.Label})
@@ -483,6 +489,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
+	h.attachStockTree(r, &d.BaseData, "moves", stockSel{NodeID: f.storage}, nil)
 	h.render(w, "inventory_movements", d)
 }
 

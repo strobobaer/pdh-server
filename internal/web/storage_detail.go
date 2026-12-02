@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -188,5 +189,111 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	// Abteilung, Rechte am Ort und Auswahlen des Reiters „Bearbeiten“ (beide Rahmen; die
+	// Übersicht zeigt die Abteilung auch klassisch)
+	if own, eff, err := h.storageDeptOf(ctx, id); err == nil {
+		d.DeptOwn, d.DeptEff = own, eff
+		if eff != "" {
+			d.DeptName = h.deptNameOf(ctx, eff)
+		}
+	} else {
+		componentLog("lager").Warn().Err(err).Msg("abteilung des lagerorts laden")
+	}
+	d.CanEdit = h.hasPermRec(r, "inventory.edit", "storage", id)
+	d.CanCreate = h.hasPermRec(r, "inventory.create", "storage", id)
+	if d.CanEdit {
+		d.DeptOptions = h.storageDeptOptions(r)
+		if tree, err := h.visibleStorageViews(ctx, sc); err == nil {
+			d.ParentOptions = storageTargets(withoutStorageSubtree(tree, id))
+		}
+	}
+	h.attachStockTree(r, &d.BaseData, "storage-node", stockSel{NodeID: id}, &stockListCtx{Scope: &sc})
 	h.render(w, "storage_detail", d)
+}
+
+// visibleStorageViews: der Lagerbaum (storage.GetTree) nur mit den Orten, die sc sieht – die
+// sichtbaren Unterorte eines fremden Orts hängen am nächsten sichtbaren Vorfahren –, samt
+// eigener und wirksamer Abteilung je Ort. Fehler: kein Baum (fail-closed beim Aufrufer).
+func (h *Handler) visibleStorageViews(ctx context.Context, sc stockScope) ([]StorageNodeView, error) {
+	if h.storage == nil {
+		return nil, errRecordDeptNoDB
+	}
+	own, eff, err := h.stockNodeDepts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := h.storage.GetTree(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var full []StorageNodeView
+	for _, n := range tree {
+		full = append(full, storageNodeView(n))
+	}
+	if !sc.All {
+		full = pruneStorageTreeByDept(full, func(id string) bool { return sc.seesDepts(deptOne(eff[id]), deptListHas) })
+	}
+	setStorageNodeDepts(full, own, eff)
+	return full, nil
+}
+
+// findStorageNodeView: Ort id im Baum (nil = nicht darin, also nicht sichtbar).
+func findStorageNodeView(ns []StorageNodeView, id string) *StorageNodeView {
+	for i := range ns {
+		if ns[i].ID == id {
+			n := ns[i]
+			return &n
+		}
+		if f := findStorageNodeView(ns[i].Children, id); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// withoutStorageSubtree: der Baum ohne den Ort id samt allem darunter (Auswahl „Liegt in“ –
+// ein Ort kann nicht in sich selbst liegen).
+func withoutStorageSubtree(ns []StorageNodeView, id string) []StorageNodeView {
+	var out []StorageNodeView
+	for _, n := range ns {
+		if n.ID == id {
+			continue
+		}
+		n.Children = withoutStorageSubtree(n.Children, id)
+		out = append(out, n)
+	}
+	return out
+}
+
+// storageDeptOptions: Abteilungen, die die Person einem Lagerort geben darf (eigenes
+// inventory.edit in ihr, mayAssignStorageDept). Ohne Rechtedienst oder Datenbank: keine.
+func (h *Handler) storageDeptOptions(r *http.Request) []deptOption {
+	if h.db == nil || h.rbac == nil {
+		return nil
+	}
+	var out []deptOption
+	for _, o := range h.simpleOptions(r.Context(), `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`) {
+		if h.mayAssignStorageDept(r, o.Value) {
+			out = append(out, deptOption{ID: o.Value, Name: o.Label})
+		}
+	}
+	return out
+}
+
+// fillStorageRootDept: Feld Abteilung im Formular „Neuer Lagerort“ – ohne inventory.create
+// überall fehlt „keine Abteilung“ (RootNeedsDept, der Server weist ohne Abteilung ab), die
+// eigene Abteilung ist vorgewählt, wenn sie wählbar ist.
+func (h *Handler) fillStorageRootDept(r *http.Request, data *StoragePageData) {
+	data.DeptOptions = h.storageDeptOptions(r)
+	data.RootNeedsDept = !h.stockPermAll(r, "inventory.create")
+	if h.db == nil {
+		return
+	}
+	var own string
+	_ = h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, '') FROM users WHERE id::text = $1`, getUser(r).ID).Scan(&own)
+	for _, o := range data.DeptOptions {
+		if o.ID == own {
+			data.RootDept = own
+		}
+	}
 }

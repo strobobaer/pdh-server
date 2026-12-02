@@ -536,7 +536,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/assignments/{ref}/{id}", h.AssignmentBoardAssign)
 	r.Post("/work/{kind}/settings", h.WorkSettingsWeb) // Standard-Frist im Reiter „Regeln & Einstellungen“
 	r.Get("/work/{kind}/{id}/peek", h.WorkPeek)        // Vorschau rechts in der Liste (Entwurf 5.3)
-	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)       // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
+	r.Get("/work/{kind}/{id}/brief", h.WorkBrief)      // Kurzansicht unter der Zeile im neuen Rahmen (work_brief.go)
 	r.Post("/work/{kind}/move", h.WorkMoveBulkWeb)     // Board: mehrere verschieben (work_move.go)
 	r.Post("/work/{kind}/{id}/move", h.WorkMoveWeb)    // Board: per Ziehen verschieben (work_move.go)
 	r.Get("/account", h.AccountPage)
@@ -610,6 +610,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/printers/{id}/client-check", h.PrinterClientCheckWeb)
 	r.Post("/admin/printers/{id}/test", h.PrinterTestWeb)
 	r.Get("/admin/printers/{id}/dymo-test", h.PrinterDymoTestWeb)
+	r.Get("/inventory/{id}/brief", h.PartBrief) // Kurzansicht unter der Zeile im neuen Rahmen (stock_brief.go)
 	r.Get("/inventory/{id}", h.PartDetailPage)
 	r.Get("/inventory/{id}/image-search", h.PartImageSearchWeb)
 	r.Get("/inventory/image-search", h.PartImageSearchWeb) // ohne Teil (Neuanlage aus der Foto-Erkennung)
@@ -3413,28 +3414,18 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 	}
 	// Abteilung (0.82.100): nur Orte, für die die Person ein Lager-Recht in deren Abteilung hat
 	// (Orte ohne Abteilung sieht jeder mit einem Lager-Recht); Fehler heißen „nichts sichtbar“.
+	q := r.URL.Query()
 	sc, scErr := h.stockScopeFor(r)
-	own, eff, depErr := h.stockNodeDepts(r.Context())
-	if scErr != nil || depErr != nil {
-		componentLog("lager").Error().Err(errors.Join(scErr, depErr)).Msg("abteilungen der lagerorte laden")
-		sc = stockScope{}
+	full, treeErr := h.visibleStorageViews(r.Context(), sc) // sichtbare Orte, vor dem Schlagwort-Filter
+	if scErr != nil || treeErr != nil {
+		componentLog("lager").Error().Err(errors.Join(scErr, treeErr)).Msg("abteilungen der lagerorte laden")
+		sc, full = stockScope{}, nil
 	}
-	visible := func(id string) bool { return sc.seesDepts(deptOne(eff[id]), deptListHas) }
-	var full []StorageNodeView // sichtbare Orte, vor dem Schlagwort-Filter
-	if tree, err := h.storage.GetTree(r.Context()); err == nil {
-		for _, n := range tree {
-			full = append(full, storageNodeView(n))
-		}
-		if !sc.All {
-			full = pruneStorageTreeByDept(full, visible)
-		}
-		setStorageNodeDepts(full, own, eff)
-		data.Tree = full
-		if tagIDs := h.categoryFilterIDs(r, "storage"); tagIDs != nil {
-			data.Tree = pruneStorageTree(data.Tree, tagIDs)
-		}
-		data.Targets = storageTargets(data.Tree)
+	data.Tree = full
+	if tagIDs := h.categoryFilterIDs(r, "storage"); tagIDs != nil {
+		data.Tree = pruneStorageTree(data.Tree, tagIDs)
 	}
+	data.Targets = storageTargets(data.Tree)
 	if sc.All {
 		if stats, err := h.storage.GetStats(r.Context()); err == nil {
 			data.Stats = stats
@@ -3445,6 +3436,13 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 		}
 		countStorageTypes(full, data.Stats)
 	}
+	// Karten aus dem Menüband (?neu=1, ?kopieren=<id>) und Feld Abteilung „Neuer Lagerort“
+	data.NewOpen = q.Get("neu") != ""
+	if id := q.Get("kopieren"); bareUUIDRe.MatchString(id) {
+		data.CopyNode = findStorageNodeView(full, id) // nur sichtbare Orte
+	}
+	h.fillStorageRootDept(r, &data)
+	h.attachStockTree(r, &data.BaseData, "storage", stockSel{}, &stockListCtx{Scope: &sc})
 	h.render(w, "storage", data)
 }
 
