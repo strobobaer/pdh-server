@@ -1784,6 +1784,19 @@ und 3 drückt bis auf Weiteres der Anwender.
     Ausblick **0.82.101**: Umbuchen und Inventur als eigene Seiten
     (`inventory.book` zum Zählen, `inventory.correct` zum Buchen der Differenzen).
 
+45. **0.82.101 Archivierte Vorgänge an der Anlage, zurückholen** (Wunsch des
+    Anwenders 02.12.2026: „archivierte Vorgänge sollen weiterhin im Anlagenstamm
+    sichtbar sein, nun eben nicht bearbeitbar; Admins und Manager können den Status
+    ändern, um sie aus dem Archiv zurückzuholen und nachträglich zu bearbeiten“).
+    Entschieden (02.12.2026, alle Empfehlungen): sichtbar auf der Anlagenseite (neuer
+    Reiter „Vorgänge“, offen und archiviert, filterbar) **und** im Vorgangsbaum (Ansicht
+    „Archiv“ zeigt abgeschlossene unter ihrer Anlage), nur lesend; neues Recht
+    „Vorgänge aus dem Archiv zurückholen“ je Art (Störungen, Tickets, Aufgaben,
+    Wartung) mit Abteilungsebene, per Migration an Admin und Manager; beim
+    Zurückholen Status wählen (z. B. Offen, In Arbeit) und Grund eintragen, beides in
+    der Historie, danach normal bearbeitbar. Kommt **vor** Umbuchen/Inventur, die damit
+    0.82.102 werden. Nicht begonnen; erst Entwurf/Plan.
+
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
