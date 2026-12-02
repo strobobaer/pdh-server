@@ -47,7 +47,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
-	"undo", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
+	"undo", "rec-reopen", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
 	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer

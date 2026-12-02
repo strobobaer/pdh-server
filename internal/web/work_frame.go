@@ -112,7 +112,7 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 	// Aufklappen und das Menüband für die Zeile holt pdh-tree.js (/work/{art}/{id}/brief),
 	// damit Zuklappen zum Band „nichts gewählt“ zurückkehrt.
 	var open workSel
-	if sel.ID == "" && a != nil && a.Tab == "items" && a.Chip != "archive" {
+	if sel.ID == "" && a != nil && a.Tab == "items" && !workClosedChip(a.Chip) {
 		open = workOpenSel(k, a.Items, q.Get("open"))
 	}
 	if q.Get("embed") != "1" && (sel.ID != "" || (a != nil && a.Tab == "items")) {
@@ -145,13 +145,31 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 			nodes = h.infraTreeViews(r.Context())
 		}
 		a.countOpen(openCards)
+		h.workCountClosed(r, a)
 		a.buildChips(openCards)
 	}
 	treeChip := a.Chip
-	if treeChip == "" || treeChip == "archive" {
-		treeChip = "open" // Archiv: der Baum zeigt die offenen, ein Knoten filtert das Archiv
+	if treeChip == "" {
+		treeChip = "open"
 	}
-	cards := workTreeCards(a, openCards, treeChip)
+	// Erledigt und Archiv (0.82.102, Entscheidung 7): der Baum zeigt die abgeschlossenen
+	// Vorgänge dieses Chips unter ihrer Anlage statt der offenen; ein Knoten filtert die
+	// Liste, ein Blatt öffnet die Detailseite (archiviert: nur lesen).
+	closed := workClosedChip(treeChip)
+	var cards []workCard
+	if closed {
+		closedCards := h.workArchivedCards(r, k)
+		if treeChip == "done" {
+			closedCards = h.workClosedCards(r, k, false)
+		}
+		cards = workTreeCards(a, closedCards, "open") // Suche, Priorität, Projekt wie die Liste
+	} else {
+		cards = workTreeCards(a, openCards, treeChip)
+	}
+	leafURL := workLeafURL(*a, treeChip, cards)
+	if closed {
+		leafURL = workClosedLeafURL(k, treeChip)
+	}
 	infra := a.Infra
 	if sel.ID != "" {
 		infra = ""
@@ -163,7 +181,7 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 	v := buildWorkTree(workTreeInput{
 		Cards: cards, Nodes: nodes, Mode: h.workTreeMode(r), Sel: treeSel, Infra: infra,
 		NodeURL: a.infraURL,
-		LeafURL: workLeafURL(*a, treeChip, cards),
+		LeafURL: leafURL,
 		Lang:    b.Lang,
 	})
 	if sel.ID == "" {
@@ -184,9 +202,23 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel, ope
 	default:
 		v.View = "tree"
 	}
-	if k.NoDue {
+	switch {
+	case closed:
+		n := len(cards)
+		if a.closedCounted {
+			n = a.doneN
+			if treeChip == "archive" {
+				n = a.archivedN
+			}
+		}
+		if treeChip == "archive" {
+			v.Summary = fmt.Sprintf(tr(b.Lang, "%d archiviert"), n)
+		} else {
+			v.Summary = fmt.Sprintf(tr(b.Lang, "%d erledigt, noch nicht archiviert"), n)
+		}
+	case k.NoDue:
 		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen"), a.OpenCount)
-	} else {
+	default:
 		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen · %d überfällig"), a.OpenCount, a.OverdueCount)
 	}
 	return &v
@@ -218,7 +250,7 @@ func workStatusOpen(k workKind, status string) bool {
 
 // workLeafURL: ein Blatt im Baum öffnet die Liste mit aufgeklappter Zeile (0.82.99,
 // Anwender: „Die Detailansicht soll immer unter dem Listeneintrag aufklappen“). Die
-// Filter der Liste bleiben; der Chip ist der des Baums (im Archiv: die offenen), die
+// Filter der Liste bleiben; der Chip ist der des Baums (Erledigt/Archiv: workClosedLeafURL), die
 // Anlage bleibt nur, wenn der Vorgang in ihr liegt – sonst stünde er nicht in der Liste.
 func workLeafURL(a workArea, treeChip string, cards []workCard) func(id string) string {
 	infraOf := make(map[string]string, len(cards))
@@ -232,6 +264,15 @@ func workLeafURL(a workArea, treeChip string, cards []workCard) func(id string) 
 			infra = a.Infra
 		}
 		return a.infraURL(infra) + "&" + url.Values{"open": {id}}.Encode()
+	}
+}
+
+// workClosedLeafURL: ein abgeschlossener Vorgang (Chip „Erledigt“ bzw. „Archiv“) steht
+// nicht in der Liste zum Aufklappen – sein Blatt öffnet die Detailseite; der Chip bleibt,
+// damit der Baum dort dieselbe Ansicht zeigt.
+func workClosedLeafURL(k workKind, chip string) func(id string) string {
+	return func(id string) string {
+		return k.Detail + id + "?" + url.Values{"chip": {chip}}.Encode()
 	}
 }
 
@@ -309,6 +350,7 @@ type workRecInput struct {
 	Kind        workKind
 	ID          string
 	Open        bool // nicht abgeschlossen
+	Archived    bool // archiviert: alles grau mit dem Sperrtext (außer Drucken)
 	Lang        string
 	TimeRunning bool // es läuft schon eine Zeit
 	BookOK      bool // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
@@ -320,6 +362,9 @@ type workRecInput struct {
 	// InvolvedDone: beteiligt laut Abschluss-Assistent (completionInvolved).
 	InvolvedGate, InvolvedDone bool
 	ProtocolURL                string // Wartung: Protokoll-PDF (abgeschlossen)
+	// ReopenURL: Fenster „Aus dem Archiv zurückholen“, wenn die Person den archivierten
+	// Vorgang zurückholen darf (reopenURLFor); "" = darf nicht.
+	ReopenURL string
 }
 
 // buildWorkRecActs: was die Person am Vorgang darf – dieselben Regeln wie der Server
@@ -402,7 +447,23 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	case setupRef:
 		out.Delete = act(can(permSetupAdmin), why(permSetupAdmin), "/setup/"+id+"/delete-web")
 	}
+	if in.Archived {
+		greyArchived(&out, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen."))
+		if in.ReopenURL != "" { // die einzige Funktion an einem archivierten Vorgang (record_reopen.go)
+			out.Reopen = workAct{OK: true, Arg: in.ReopenURL}
+		}
+	}
 	return out
+}
+
+// greyArchived: an einem archivierten Vorgang ist jede Funktion grau mit dem Sperrtext –
+// außer Drucken (nur lesen). Funktionen, die es bei der Art nicht gibt, bleiben leer.
+func greyArchived(out *workRecActs, why string) {
+	for _, a := range []*workAct{&out.Complete, &out.Finish, &out.Assign, &out.Status, &out.Time, &out.Material, &out.Delete, &out.Edit} {
+		if a.OK || a.Why != "" {
+			*a = workAct{Why: why, Arg: a.Arg}
+		}
+	}
 }
 
 // workRecActs: Eingaben für buildWorkRecActs aus der Datenbank – Abteilungen und
@@ -412,7 +473,8 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 	u := getUser(r)
 	depts := h.recordDepartments(ctx, k.Module, sel.ID)
 	can, anywhere := h.workPermFuncs(r, depts)
-	in := workRecInput{Kind: k, ID: sel.ID, Open: sel.Open, Lang: b.Lang, TimeRunning: b.TimeRunning != nil,
+	in := workRecInput{Kind: k, ID: sel.ID, Open: sel.Open, Archived: sel.Archived || h.recordArchived(ctx, k.Module, sel.ID),
+		Lang: b.Lang, TimeRunning: b.TimeRunning != nil,
 		Can: can, Anywhere: anywhere, Label: h.workPermLabels(r), Depts: h.departmentNamesOf(ctx, depts)}
 	if u != nil && u.ID != "" {
 		in.InvolvedGate = h.recordInvolved(ctx, u.ID, k.Module, sel.ID) // k.Module: maintenance_task
@@ -423,6 +485,11 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 	in.BookOK = h.systemBookOK(r)
 	if k.Key == "maintenance" && !sel.Open && h.db != nil {
 		in.ProtocolURL = h.maintProtocolURLs(ctx, []string{sel.ID})[sel.ID]
+	}
+	if in.Archived { // Detailseite hat es schon gerechnet (BaseData.RecReopen)
+		if in.ReopenURL = b.RecReopen; in.ReopenURL == "" && !b.RecArchived {
+			in.ReopenURL = h.reopenURLFor(r, k.Module, sel.ID)
+		}
 	}
 	acts := buildWorkRecActs(in)
 	return &acts
@@ -448,9 +515,9 @@ func (h *Handler) departmentNamesOf(ctx context.Context, ids []string) []string 
 	return out
 }
 
-// workExportWanted: ?export=csv auf der Liste (Reiter items, nicht im Archiv).
+// workExportWanted: ?export=csv auf der Liste (Reiter items, nicht unter Erledigt und Archiv).
 func workExportWanted(r *http.Request, a *workArea) bool {
-	return r.URL.Query().Get("export") == "csv" && a.Tab == "items" && a.Chip != "archive"
+	return r.URL.Query().Get("export") == "csv" && a.Tab == "items" && !workClosedChip(a.Chip)
 }
 
 // writeWorkCSV: die gefilterte Liste (Abteilung, Kategorie, Anlage, Chip, Suche) als

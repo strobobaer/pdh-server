@@ -24,7 +24,7 @@
 
 {{define "wa-pane"}}
 {{if eq .Tab "dashboard"}}{{template "wa-dash" .}}{{end}}
-{{if eq .Tab "items"}}{{if not .TreeMode}}{{template "wa-chips" .}}{{end}}{{if eq .Chip "archive"}}{{template "wa-archive" .}}{{else}}{{template "wa-items" .}}{{end}}{{end}}
+{{if eq .Tab "items"}}{{if not .TreeMode}}{{template "wa-chips" .}}{{end}}{{if or (eq .Chip "archive") (eq .Chip "done")}}{{template "wa-archive" .}}{{else}}{{template "wa-items" .}}{{end}}{{end}}
 {{if eq .Tab "board"}}{{template "wa-board" .}}{{end}}
 {{if eq .Tab "rules"}}{{template "wa-rules" .}}{{end}}
 {{end}}
@@ -185,19 +185,21 @@ function waToggleGroup(btn){
 </div>
 {{end}}
 
+{{/* Erledigt (.Chip "done": erledigt, noch nicht archiviert, noch bearbeitbar) und
+     Archiv (.Chip "archive": archiviert, nur lesen) – dieselbe Liste, workArchiveRows. */}}
 {{define "wa-archive"}}
 {{$a := .}}{{$k := .Kind}}
 <form class="mt-arch-filter" method="get" action="{{$k.Base}}">
-  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="archive">
+  <input type="hidden" name="tab" value="items"><input type="hidden" name="chip" value="{{.Chip}}">
   <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Beschreibung, Anlage, Lösung" aria-label="Suche">
   {{template "infra-tree-picker" (dict "Compact" true "TargetID" (printf "wa-arch-infra-%s" $k.Key) "SelectedLabelID" (printf "wa-arch-infra-%s-label" $k.Key) "Label" (t "Anlage") "Name" "infra" "Value" .Archive.Infra "SelectedLabel" .InfraLabel)}}
   <label class="mt-arch-date">von <input type="date" name="from" class="form-input" value="{{.Archive.From}}"></label>
   <label class="mt-arch-date">bis <input type="date" name="to" class="form-input" value="{{.Archive.To}}"></label>
   {{if .Project}}<input type="hidden" name="project" value="{{.Project}}">{{end}}
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
-  {{if .Archive.Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip=archive"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
+  {{if .Archive.Filtered}}<a class="btn" href="{{$k.Base}}?tab=items&amp;chip={{.Chip}}"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
 </form>
-<p class="rec-sub" style="margin:-4px 0 8px">{{.Archive.Total}} abgeschlossen{{if .Archive.Filtered}} (gefiltert){{end}}</p>
+<p class="rec-sub" style="margin:-4px 0 8px">{{if eq .Chip "done"}}{{t "%d erledigt, noch nicht archiviert" .Archive.Total}}{{else}}{{t "%d archiviert" .Archive.Total}}{{end}}{{if .Archive.Filtered}} (gefiltert){{end}}</p>
 {{if .Archive.Rows}}
 <div class="card" style="padding:0">
   {{range .Archive.Rows}}
@@ -226,7 +228,7 @@ function waToggleGroup(btn){
   {{if .Archive.NextURL}}<a class="btn" href="{{.Archive.NextURL}}">Ältere <i class="ti ti-chevron-right"></i></a>{{end}}
 </nav>
 {{end}}
-{{else}}<div class="mt-empty"><i class="ti ti-archive"></i><div>{{if .Archive.Filtered}}Nichts passt zu diesem Filter.{{else}}Noch nichts abgeschlossen.{{end}}</div></div>{{end}}
+{{else}}<div class="mt-empty"><i class="ti {{if eq .Chip "done"}}ti-circle-check{{else}}ti-archive{{end}}"></i><div>{{if .Archive.Filtered}}Nichts passt zu diesem Filter.{{else if eq .Chip "done"}}{{t "Nichts erledigt, das noch nicht archiviert ist."}}{{else}}{{t "Noch nichts archiviert."}}{{end}}</div></div>{{end}}
 {{end}}
 
 {{define "wa-board"}}
@@ -297,10 +299,13 @@ function waToggleGroup(btn){
     <form method="post" action="/work/{{$k.Key}}/settings" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
       <div class="form-group" style="margin:0"><label class="form-label">Standard-Frist (Tage nach Anlage)</label>
         <input type="number" name="due_days" min="1" max="365" class="form-input" value="{{.DueDays}}" style="width:120px"></div>
+      {{if not $k.NoArchive}}<div class="form-group" style="margin:0"><label class="form-label">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}</label>
+        <input type="number" name="archive_days" min="0" max="3650" class="form-input" value="{{.ArchiveDays}}" style="width:120px"></div>{{end}}
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </form>
-    {{else}}<p style="font-size:13px">Standard-Frist: <b>{{.DueDays}} Tage</b> nach Anlage.</p>{{end}}
-    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.</p>
+    {{else}}<p style="font-size:13px">Standard-Frist: <b>{{.DueDays}} Tage</b> nach Anlage.</p>
+    {{if not $k.NoArchive}}<p style="font-size:13px">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}: <b>{{.ArchiveDays}}</b></p>{{end}}{{end}}
+    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.{{if not $k.NoArchive}} Erledigte {{$k.Plural}} wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.{{end}}</p>
     {{end}}
     {{if not $k.NoBroker}}
     <div class="card-title" style="margin-top:14px"><span><i class="ti ti-inbox"></i> Broker für {{$k.Plural}}</span></div>
@@ -463,8 +468,15 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 </style>
 {{end}}
 
+{{/* Archivierter Vorgang (0.82.102): Sperrtext oben auf der Detailseite; pdh-app.js stellt
+     dann alle Felder und Knöpfe der Reiter auf „nur lesen“ (außer Historie). Aufruf mit der
+     Seite ($), leer bei nicht archivierten Vorgängen. */}}
+{{define "rec-archived"}}{{if .RecArchived}}<div class="rec-archived-note" role="note" data-rec-archived><i class="ti ti-archive" aria-hidden="true"></i> <span>{{t "Archiviert – zuerst aus dem Archiv zurückholen."}}</span>{{with .RecReopen}} <button type="button" class="btn btn-small" data-archive-keep data-reopen="{{.}}"><i class="ti ti-restore" aria-hidden="true"></i> {{t "Aus dem Archiv zurückholen"}}</button>{{end}}</div>{{end}}{{end}}
+
 {{/* „Durchfuehren“-Karte oben auf der Detailseite – wie beim Wartungsauftrag.
-     (dict "Kind" "ticket" "ID" … "Open" bool "Title" … "Label" … "Icon" … "Due" … "DoneTitle" … "ArchiveURL" …) */}}
+     (dict "Kind" "ticket" "ID" … "Open" bool "Title" … "Label" … "Icon" … "Due" … "DoneTitle" … "Base" "/tickets" "Archived" bool)
+     Abgeschlossen: Verweis auf „Erledigt“ (?view=done), archiviert auf „Archiv“ (0.82.102 –
+     Erledigtes wird erst nach der eingestellten Frist archiviert). */}}
 {{define "work-do"}}
 {{if .Open}}
 <div class="card md-do">
@@ -477,8 +489,10 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 {{else}}
 <div class="card md-done">
   <div class="md-done-head"><i class="ti ti-circle-check"></i>
-    <div><b>{{.DoneTitle}}</b><span>Lösung, Material und Zeit stehen in der Historie und im Archiv.</span></div>
-    <a class="btn" href="{{.ArchiveURL}}"><i class="ti ti-archive"></i> Archiv</a>
+    {{if .Archived}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie und im Archiv."}}</span></div>
+    <a class="btn" href="{{.Base}}?view=archive"><i class="ti ti-archive"></i> {{t "Archiv"}}</a>
+    {{else}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar."}}</span></div>
+    <a class="btn" href="{{.Base}}?view=done"><i class="ti ti-circle-check"></i> {{t "Erledigt"}}</a>{{end}}
   </div>
 </div>
 {{end}}

@@ -141,7 +141,8 @@ func (t *downtimeTarget) Read(ctx context.Context, id string) (map[string]string
 }
 
 // Apply führt den Stillstand nach. Einen archivierten Stillstand ändert der
-// Abgleich nicht mehr (archiviert hat ihn jemand bewusst, wie bei der Störmeldung).
+// Abgleich nicht mehr (schreibgeschützt bis zum Zurückholen, 0.82.102) – weicht das
+// Fremdsystem ab, steht ein Vermerk im Verlauf.
 func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map[string]string, systemUser string) error {
 	tx, err := beginSync(ctx, t.db, false)
 	if err != nil {
@@ -153,7 +154,13 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 		return fmt.Errorf("abgleich: %s ändern: %w", downtimeRef, err)
 	}
 	if cur.archived {
-		return nil
+		if !valuesDiffer(cur.values, values) {
+			return nil
+		}
+		if err := archivedSkipNote(ctx, tx, downtimeRef, id, systemUser); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}
 	old := cur.values
 	set := func(field, expr string, arg any, oldV, newV string) error {

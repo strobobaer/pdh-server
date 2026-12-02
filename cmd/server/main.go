@@ -369,6 +369,7 @@ func main() {
 		webHandler.StartPushNotifier(context.Background())                               // Push aufs Handy bei neuen Störungen/Tickets
 		faultSvc.StartPendingTicketWatcher(context.Background(), webHandler.MaintLocked) // Ticket aus Störung erst nach Zuweisung
 		webHandler.StartKVPScheduler(context.Background())
+		webHandler.StartArchiveScheduler(context.Background()) // erledigte Vorgänge nach den eingestellten Tagen archivieren
 		webHandler.StartIconCSSRefresh(context.Background()) // Symbol-Stildatei: gewählte Symbole jede Minute abgleichen (Netz unter den Speicherwegen)
 		webHandler.StartSetupMonitor(context.Background())   // Rüstzeiten: nach Höchstdauer plus Karenz eine Störmeldung
 		webHandler.StartEnergySampler(context.Background())  // Energiedaten: Minutenwerte der Messstellen
@@ -447,6 +448,8 @@ func main() {
 	// Aenderungshinweise (Bearbeiter merken), Stammdaten-Sperre, DELETE -> Loeschvormerkung
 	// Löschen nur mit Recht (Bereichsadministrator), vor der Löschvormerkung
 	r.Use(webHandler.PermissionGateMiddleware)
+	// Archivierte Vorgänge sind schreibgeschützt (Web und /api/v1, archive_guard.go)
+	r.Use(webHandler.ArchivedWriteGuard)
 	r.Use(webHandler.ChangeTrackingMiddleware)
 
 	// API

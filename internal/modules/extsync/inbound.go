@@ -44,7 +44,8 @@ import (
 //   - Neue Zeilen benachrichtigen wie gewohnt und zählen für die Obergrenze
 //     (Anhalten bei zu vielen). Rückwirkende werden still angelegt (CreateOptions.
 //     Silent), mit dem fremden Anlagedatum als Anlagezeit; abgeschlossene werden
-//     gleich erledigt und archiviert (CreateOptions.Archive). Sie halten das
+//     gleich erledigt angelegt (CreateOptions.Archive; archiviert erst der
+//     Tageslauf nach der Frist). Sie halten das
 //     Profil nie an: je Lauf werden höchstens backfillCap() angelegt, die übrigen
 //     als Verknüpfung ohne Datensatz mit LinkErrBackfillWaiting vorgemerkt (zählt
 //     als bearbeitet für den Cursor, nicht als Fehler) und von späteren Läufen
@@ -194,7 +195,8 @@ type Preview struct {
 	// Lauf trägt ihn als Ersteller ein und benachrichtigt ihn.
 	Reporter string
 	// Backfill: neue Zeile, die still als rückwirkende Meldung angelegt würde.
-	// Archive: davon gleich erledigt und archiviert (Status abgeschlossen).
+	// Archive: davon gleich erledigt angelegt (Status abgeschlossen; archiviert
+	// erst der Tageslauf nach der Frist).
 	Backfill bool
 	Archive  bool
 	// Target: Zielart dieser Zeile; Rule: zutreffende Regel der Regel-Liste (ab

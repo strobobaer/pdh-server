@@ -242,6 +242,7 @@ type workArea struct {
 	Extra                        []workLink      // weitere Reiter (Wartung: Jahresplan …)
 	ExtraActive                  string
 	DueDays                      int
+	ArchiveDays                  int // Tage bis zum automatischen Archivieren (0 = nie)
 	Brokers                      string
 	CanSettings                  bool
 	// Board per Ziehen: MoveOK = die Art lässt sich verschieben (nicht Rüstzeiten),
@@ -259,6 +260,9 @@ type workArea struct {
 	// (attachWorkTree) sie ohne zweiten Datenbankzugriff nutzt.
 	open  []workCard
 	nodes []InfraNodeView
+	// Zahlen der Chips „Erledigt“ und „Archiv“ (workCountClosed); ohne Zählung -1.
+	doneN, archivedN int
+	closedCounted    bool
 }
 
 type WorkBoardData struct {
@@ -279,9 +283,17 @@ func workRoute(q url.Values) (tab, chip string) {
 	if s := q.Get("status"); s != "" && chip == "" && tab != "board" {
 		chip = "s:" + s
 	}
+	// view=archive/done nur als Vorgabe: ein ausdrücklicher Chip gewinnt (Blättern im
+	// Wartungsarchiv schickt view=archive&chip=done – sonst spränge Seite 2 ins Archiv)
 	switch q.Get("view") {
-	case "archive", "done":
-		chip = "archive"
+	case "archive":
+		if chip == "" {
+			chip = "archive"
+		}
+	case "done": // fruehere Adresse „Erledigt“
+		if chip == "" {
+			chip = "done"
+		}
 	case "due", "list":
 		if tab == "" {
 			tab = "items"
@@ -378,11 +390,12 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		a.nodes = tree
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
+		h.workCountClosed(r, &a)
 		a.buildChips(open)
 		a.AllURL, a.GroupFlatURL, a.GroupInfraURL = a.infraURL(""), a.groupURL(""), a.groupURL("infra")
-		if a.Chip == "archive" {
-			if k.Key != "maintenance" {
-				h.workArchiveRows(r, &a)
+		if workClosedChip(a.Chip) {
+			if k.Key != "maintenance" { // Wartung: eigenes Archiv mit Checklisten (maintenance_web.go)
+				h.workArchiveRows(r, &a, a.Chip == "archive")
 			}
 		} else {
 			a.Items = a.filterItems(open)
@@ -410,6 +423,9 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 			a.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDsByColumn(ctx, k.BrokerColumn)), ", ")
 		}
 		a.CanSettings = h.canManageRoles(r)
+		if !k.NoArchive() {
+			a.ArchiveDays = h.archiveDays(ctx, k.Module)
+		}
 	}
 	return a
 }
@@ -471,21 +487,106 @@ func (h *Handler) workBaseSQL(k workKind) string {
 
 // workOpenCards: alle offenen Vorgaenge (Abteilungs-Sichtbarkeit und Kategorien beachtet).
 func (h *Handler) workOpenCards(r *http.Request, k workKind) []workCard {
+	return h.workCards(r, k, `r.archived_at IS NULL AND r.status::text IN (`+quotedList(k.OpenStatuses)+`)`,
+		exprOr(k.DueExpr, `r.due_date`)+` NULLS LAST, r.created_at`, false)
+}
+
+// workTreeClosedLimit: höchstens so viele abgeschlossene Vorgänge im Baum (Chip
+// „Erledigt“ bzw. „Archiv“, neueste zuerst) – die Liste daneben blättert durch alle.
+const workTreeClosedLimit = 500
+
+// workClosedChip: Chip mit abgeschlossenen Vorgängen – „Erledigt“ (erledigt, noch nicht
+// archiviert, noch bearbeitbar) oder „Archiv“ (archiviert, nur lesen). Beide zeigen die
+// Liste der Abgeschlossenen statt der Karten (Entwurf 0.82.102, Entscheidung 1).
+func workClosedChip(chip string) bool { return chip == "done" || chip == "archive" }
+
+// workClosedStatuses: Status „erledigt“ der Art für die Chips „Erledigt“ und „Archiv“;
+// die Wartung zählt übersprungene mit (wie ihr Archiv, maintenance/archive.go).
+func workClosedStatuses(k workKind) []string {
+	if k.Key == "maintenance" {
+		return append(append([]string{}, k.DoneStatuses...), "skipped")
+	}
+	return k.DoneStatuses
+}
+
+// workClosedWhere: Bedingung (Alias r) für „Archiv“ (archived = true: archiviert) bzw.
+// „Erledigt“ (erledigt, noch nicht archiviert). Wartung im Archiv nur erledigte und
+// übersprungene – wie ihre Archivliste (maintenance.ArchiveTasks), damit Zahl und Liste passen.
+func workClosedWhere(k workKind, archived bool) string {
+	if archived {
+		if k.Key == "maintenance" {
+			return `r.archived_at IS NOT NULL AND r.status::text IN (` + quotedList(workClosedStatuses(k)) + `)`
+		}
+		return `r.archived_at IS NOT NULL`
+	}
+	return `r.archived_at IS NULL AND r.status::text IN (` + quotedList(workClosedStatuses(k)) + `)`
+}
+
+// workVisibleCond: Abteilungs-Sichtbarkeit und Kategorie (?tag=) als Bedingung
+// „ AND …“ (Alias r), Werte an args angehängt – damit Zählung, Seiten und LIMIT nur
+// Sichtbares erfassen.
+func (h *Handler) workVisibleCond(r *http.Request, k workKind, args *[]any) string {
+	cond := workScopeCond(h.scopeAllowedIDs(r, k.Module), args)
+	if tags := h.categoryFilterIDs(r, k.Module); tags != nil {
+		cond += workScopeCond(tags, args)
+	}
+	return cond
+}
+
+// workCountClosed: Zahlen der Chips „Erledigt“ und „Archiv“ (sichtbar, Kategorie
+// beachtet, wie die Zahlen der offenen Chips ohne Suche und Anlage).
+func (h *Handler) workCountClosed(r *http.Request, a *workArea) {
+	if h.db == nil {
+		return
+	}
+	k := a.Kind
+	var args []any
+	cond := h.workVisibleCond(r, k, &args)
+	if err := h.db.QueryRow(r.Context(), `SELECT COUNT(*) FILTER (WHERE `+workClosedWhere(k, false)+`)::int,
+		COUNT(*) FILTER (WHERE `+workClosedWhere(k, true)+`)::int FROM `+k.src()+` r WHERE true`+cond, args...).
+		Scan(&a.doneN, &a.archivedN); err != nil {
+		componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("erledigt und archiv zählen")
+		return
+	}
+	a.closedCounted = true
+}
+
+// workArchivedCards: archivierte Vorgänge für den Baum (Chip „Archiv“, neueste zuerst).
+func (h *Handler) workArchivedCards(r *http.Request, k workKind) []workCard {
+	return h.workClosedCards(r, k, true)
+}
+
+// workClosedCards: archivierte (archived) bzw. erledigte, noch nicht archivierte Vorgänge
+// für den Baum – höchstens workTreeClosedLimit, neueste zuerst.
+func (h *Handler) workClosedCards(r *http.Request, k workKind, archived bool) []workCard {
+	return h.workCards(r, k, workClosedWhere(k, archived),
+		k.ClosedExpr+` DESC NULLS LAST, r.created_at DESC LIMIT `+strconv.Itoa(workTreeClosedLimit), true)
+}
+
+// workCards: Vorgänge der Art nach where (Alias r) und order. closed = abgeschlossene:
+// Sichtbarkeit schon in der Abfrage (wegen LIMIT), nie überfällig oder neu.
+func (h *Handler) workCards(r *http.Request, k workKind, where, order string, closed bool) []workCard {
 	if h.db == nil {
 		return nil
 	}
 	ctx := r.Context()
-	statuses := quotedList(k.OpenStatuses)
+	args := []any{nullID(getUser(r).ID)}
+	var tagIDs, scopeIDs map[string]bool
+	if closed {
+		where += h.workVisibleCond(r, k, &args)
+	}
 	rows, err := h.db.Query(ctx, h.workBaseSQL(k)+`
-		 WHERE r.archived_at IS NULL AND r.status::text IN (`+statuses+`)
-		 ORDER BY `+exprOr(k.DueExpr, `r.due_date`)+` NULLS LAST, r.created_at`, nullID(getUser(r).ID))
+		 WHERE `+where+`
+		 ORDER BY `+order, args...)
 	if err != nil {
 		componentLog("arbeitsbereich").Error().Err(err).Str("art", k.Key).Msg("vorgaenge laden")
 		return nil
 	}
 	defer rows.Close()
-	tagIDs := h.categoryFilterIDs(r, k.Module)
-	scopeIDs := h.scopeAllowedIDs(r, k.Module)
+	if !closed {
+		tagIDs = h.categoryFilterIDs(r, k.Module)
+		scopeIDs = h.scopeAllowedIDs(r, k.Module)
+	}
 	now := time.Now()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
 	var out []workCard
@@ -504,10 +605,10 @@ func (h *Handler) workOpenCards(r *http.Request, k workKind) []workCard {
 		if due != nil {
 			dl := time.Date(due.Year(), due.Month(), due.Day(), 0, 0, 0, 0, time.Local)
 			c.Due = dl.Format("02.01.2006")
-			c.Overdue = dl.Before(today)
-			c.DueNow = !dl.After(today)
+			c.Overdue = !closed && dl.Before(today)
+			c.DueNow = !closed && !dl.After(today)
 		}
-		c.New = c.Status == "detected" || (c.Status == "open" && c.Unassigned)
+		c.New = !closed && (c.Status == "detected" || (c.Status == "open" && c.Unassigned))
 		c.StatusLabel, c.StatusClass = k.statusText(c.Status), statusClass(c.Status)
 		if k.Key == "maintenance" && c.Status == "open" {
 			c.StatusLabel = "Anstehend"
@@ -584,7 +685,7 @@ func (a *workArea) chipURL(chip string) string {
 	v := url.Values{}
 	v.Set("tab", "items")
 	v.Set("chip", chip)
-	if chip != "archive" {
+	if !workClosedChip(chip) { // Erledigt und Archiv haben eigene Filter (Zeitraum, Lösung)
 		for key, val := range map[string]string{"q": a.Q, "prio": a.Prio, "infra": a.Infra, "project": a.Project, "group": a.Group} {
 			if val != "" {
 				v.Set(key, val)
@@ -625,7 +726,13 @@ func (a *workArea) buildChips(open []workCard) {
 		add("due", "Fällig", "ti-calendar-due", count("due")) // wie die Dashboard-Kachel „Wartung fällig“
 		add("planned", "Geplant", "ti-calendar-time", count("planned"))
 	}
-	add("archive", "Archiv", "ti-archive", -1)
+	// Erledigt (noch bearbeitbar) und Archiv (nur lesen) zählt workCountClosed; ohne Zählung -1
+	done, archived := -1, -1
+	if a.closedCounted {
+		done, archived = a.doneN, a.archivedN
+	}
+	add("done", "Erledigt", "ti-circle-check", done)
+	add("archive", "Archiv", "ti-archive", archived)
 }
 
 // filterItems: Chip plus Suche, Prioritaet, Anlage, Projekt.
@@ -891,6 +998,14 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		freeClass = "amber"
 	}
 	year := strconv.Itoa(d.Year)
+	// „Erledigt <Jahr>“ zählt alle im Jahr abgeschlossenen – erledigte wie archivierte.
+	// Der Verweis führt dorthin, wo nach der Frist fast alle stehen: ins Archiv; wer nie
+	// archiviert (0 Tage), in „Erledigt“. Beide mit dem Zeitraum des Jahres.
+	doneChip := "archive"
+	if h.archiveDays(ctx, k.Module) == 0 {
+		doneChip = "done"
+	}
+	doneURL := a.chipURL(doneChip) + "&" + url.Values{"from": {year + "-01-01"}, "to": {year + "-12-31"}}.Encode()
 	d.KPIs = []workKPI{{"Offen", strconv.Itoa(a.OpenCount), "jetzt", "", a.chipURL("open")}}
 	if !k.NoDue {
 		d.KPIs = append(d.KPIs, workKPI{"Überfällig", strconv.Itoa(a.OverdueCount), "Termin überschritten", overdueClass, a.chipURL("overdue")})
@@ -904,7 +1019,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	}
 	d.KPIs = append(d.KPIs,
 		workKPI{"Angelegt " + year, strconv.Itoa(created), k.Plural, "", ""},
-		workKPI{"Erledigt " + year, strconv.Itoa(finished), finishedSub, "green", a.chipURL("archive")},
+		workKPI{"Erledigt " + year, strconv.Itoa(finished), finishedSub, "green", doneURL},
 		workKPI{"Ø Durchlaufzeit", lead, "Anlage bis Abschluss " + year, "", ""})
 
 	// Ablauf: offene je Status + erledigt im Jahr
@@ -932,7 +1047,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	for _, s := range k.Flow {
 		d.Funnel = append(d.Funnel, workBar{s.Label, s.Icon, statusClass(s.Key), a.chipURL("s:" + s.Key), counts[s.Key], pct(counts[s.Key], top)})
 	}
-	d.Funnel = append(d.Funnel, workBar{"Erledigt " + year, "ti-circle-check", "b-green", a.chipURL("archive"), finished, pct(finished, top)})
+	d.Funnel = append(d.Funnel, workBar{"Erledigt " + year, "ti-circle-check", "b-green", doneURL, finished, pct(finished, top)})
 
 	// letzte 12 Monate: angelegt / erledigt
 	var margs []any
@@ -1038,17 +1153,45 @@ func (h *Handler) WorkSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := k.Base + "?tab=rules&notice="
-	days, err := strconv.Atoi(r.FormValue("due_days"))
-	if err != nil || days < 1 || days > 365 {
-		http.Redirect(w, r, back+url.QueryEscape("Die Standard-Frist muss zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
-		return
+	_ = r.ParseForm()
+	_, hasDue := r.Form["due_days"]
+	_, hasArch := r.Form["archive_days"]
+	if !hasDue && !hasArch {
+		hasDue = true // wie bisher: ohne Angabe gilt die Standard-Frist als fehlerhaft
 	}
-	if err := h.setUpdateSetting(r.Context(), k.DueKey, strconv.Itoa(days)); err != nil {
-		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
-		return
+	days := 0
+	if hasDue {
+		var err error
+		days, err = strconv.Atoi(r.FormValue("due_days"))
+		if err != nil || days < 1 || days > 365 {
+			http.Redirect(w, r, back+url.QueryEscape("Die Standard-Frist muss zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
+			return
+		}
 	}
-	http.Redirect(w, r, back+url.QueryEscape("Standard-Frist gespeichert"), http.StatusSeeOther)
+	if hasArch {
+		if _, err := parseArchiveDays(r.FormValue("archive_days")); err != nil {
+			http.Redirect(w, r, back+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			return
+		}
+	}
+	if hasDue {
+		if err := h.setUpdateSetting(r.Context(), k.DueKey, strconv.Itoa(days)); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+	}
+	if hasArch {
+		if err := h.saveArchiveDays(r.Context(), k.Module, r.FormValue("archive_days")); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+	}
+	http.Redirect(w, r, back+url.QueryEscape("Gespeichert"), http.StatusSeeOther)
 }
+
+// NoArchive: Art ohne Archiv-Tage in diesem Formular (Rüstzeiten: Core-Einstellungen,
+// Wartung: Karte „Wartungsregeln“ auf eigener Seite).
+func (k workKind) NoArchive() bool { return k.NoDue || k.Key == "maintenance" }
 
 func sortedOptions(m map[string]string) []UserOption {
 	out := make([]UserOption, 0, len(m))
@@ -1061,8 +1204,10 @@ func sortedOptions(m map[string]string) []UserOption {
 
 const workArchivePageSize = 50
 
-// workArchiveRows: Chip „Archiv“ fuer Tickets, Stoerungen und Aufgaben.
-func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
+// workArchiveRows: Chips „Erledigt“ (archived = false: erledigt, noch nicht archiviert)
+// und „Archiv“ (archived = true: nur archivierte) fuer Tickets, Stoerungen, Aufgaben
+// und Rüstzeiten – seitenweise, nur Sichtbares (Abteilung, Kategorie).
+func (h *Handler) workArchiveRows(r *http.Request, area *workArea, archived bool) {
 	ctx := r.Context()
 	k := area.Kind
 	q := r.URL.Query()
@@ -1076,8 +1221,11 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 	if a.Page < 1 {
 		a.Page = 1
 	}
-	doneIn := quotedList(k.DoneStatuses)
-	where := []string{"(r.archived_at IS NOT NULL OR r.status::text IN (" + doneIn + "))"}
+	chip := "done"
+	if archived {
+		chip = "archive"
+	}
+	where := []string{workClosedWhere(k, archived)}
 	var args []any
 	arg := func(v any) string { args = append(args, v); return fmt.Sprintf("$%d", len(args)) }
 	if a.Q != "" {
@@ -1109,7 +1257,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 	if _, err := time.Parse("2006-01-02", a.To); err == nil {
 		where = append(where, closed+" < "+arg(a.To)+"::date + 1")
 	}
-	cond := " WHERE " + strings.Join(where, " AND ")
+	cond := " WHERE " + strings.Join(where, " AND ") + h.workVisibleCond(r, k, &args)
 	project := `''`
 	joins := ``
 	who := `COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), g.name, '')`
@@ -1134,13 +1282,9 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 		return
 	}
 	defer rows.Close()
-	scopeIDs := h.scopeAllowedIDs(r, k.Module)
 	for rows.Next() {
 		var x workArchiveRow
 		if rows.Scan(&x.ID, &x.Title, &x.InfraName, &x.ProjectName, &x.Status, &x.Priority, &x.Closed, &x.Resolution, &x.RootCause, &x.Who) != nil {
-			continue
-		}
-		if scopeIDs != nil && !scopeIDs[x.ID] {
 			continue
 		}
 		x.StatusLabel, x.StatusClass = k.statusText(x.Status), statusClass(x.Status)
@@ -1160,7 +1304,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 	page := func(n int) string {
 		v := url.Values{}
 		v.Set("tab", "items")
-		v.Set("chip", "archive")
+		v.Set("chip", chip)
 		for _, key := range []string{"q", "infra", "from", "to", "project"} {
 			if s := q.Get(key); s != "" {
 				v.Set(key, s)
@@ -1175,10 +1319,12 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 	if a.Page < a.Pages {
 		a.NextURL = page(a.Page + 1)
 	}
-	// Anlagen fuer den Filter
+	// Anlagen fuer den Filter (nur die der sichtbaren Vorgänge dieses Chips)
 	opts := map[string]string{}
+	var oargs []any
+	ocond := h.workVisibleCond(r, k, &oargs)
 	if rs, err := h.db.Query(ctx, `SELECT DISTINCT i.id::text, i.name FROM `+k.src()+` r JOIN infrastructure i ON i.id = r.infrastructure_id
-		WHERE r.archived_at IS NOT NULL OR r.status::text IN (`+doneIn+`)`); err == nil {
+		WHERE `+workClosedWhere(k, archived)+ocond, oargs...); err == nil {
 		for rs.Next() {
 			var id, n string
 			if rs.Scan(&id, &n) == nil {

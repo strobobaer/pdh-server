@@ -174,11 +174,15 @@ func workPageActs(b *BaseData) pageActs {
 	// ── Liste (nur auf der Liste): Exportieren, Drucken, Spalten ──
 	if onList {
 		g := listBandGroup(b, listURL(k.Base, b.reqQuery, map[string]string{"tab": "items", "export": "csv"}))
-		if w.Chip == "archive" {
+		if workClosedChip(w.Chip) { // Erledigt und Archiv: Liste ohne CSV (workExportWanted)
+			why := tr(b.Lang, "Im Archiv gibt es noch keinen Export.")
+			if w.Chip == "done" {
+				why = tr(b.Lang, "Für erledigte Vorgänge gibt es noch keinen Export.")
+			}
 			for i := range g.Items {
 				if g.Items[i].Href != "" { // Exportieren
 					g.Items[i].Href, g.Items[i].Tip = "", ""
-					g.Items[i].Why = tr(b.Lang, "Im Archiv gibt es noch keinen Export.")
+					g.Items[i].Why = why
 				}
 			}
 		}
@@ -249,6 +253,12 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		id = ""
 	}
 	var out []ribbonItem
+	// Archiviert und mit Recht: „Aus dem Archiv zurückholen“ vorn, alles andere ist grau
+	reopen := rec.Reopen.OK && rec.Reopen.Arg != ""
+	if reopen {
+		out = append(out, ribbonItem{Key: "rec-reopen", Label: tr(b.Lang, "Aus dem Archiv zurückholen"), Icon: "ti-restore",
+			Action: "rec-reopen", Arg: rec.Reopen.Arg, Primary: true})
+	}
 	// Fertigstellen (Assistent) bzw. Beenden (Rüstzeit, POST)
 	label, icon := rec.DoneLabel, rec.DoneIcon
 	if label == "" {
@@ -258,13 +268,13 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		icon = k.DoIcon
 	}
 	if k.DoPath != "" {
-		it := ribbonItem{Key: "rec-finish", Label: tr(b.Lang, label), Icon: icon, Primary: true}
+		it := ribbonItem{Key: "rec-finish", Label: tr(b.Lang, label), Icon: icon, Primary: !reopen}
 		if id != "" {
 			it.Post = k.DoURL(id)
 		}
 		out = append(out, gate(it, rec.Finish))
 	} else if !k.NoCompletion {
-		it := ribbonItem{Key: "rec-complete", Label: tr(b.Lang, label), Icon: icon, Action: "complete", Primary: true}
+		it := ribbonItem{Key: "rec-complete", Label: tr(b.Lang, label), Icon: icon, Action: "complete", Primary: !reopen}
 		if ck, ok := completionKinds[k.Key]; ok && id != "" {
 			it.Arg = ck.Type + ":" + id
 		}

@@ -50,6 +50,11 @@ func TestWorkKindsUnchanged(t *testing.T) {
 			}
 			got := strings.Join(strings.Fields(buf.String()), " ")
 			file := filepath.Join("testdata", "work_render_"+key+"_"+name+".html")
+			if os.Getenv("PDH_GOLDEN_UPDATE") == "1" { // nur bewusst (wie TestClassicWorkContentUnchanged)
+				if err := os.WriteFile(file, []byte(got+"\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			want, err := os.ReadFile(file)
 			if err != nil {
 				t.Fatal(err)
@@ -90,6 +95,11 @@ func workGoldenAreas(key string) map[string]workArea {
 			Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workArchiveRow{{ID: "a1", Title: "Filter tauschen", InfraName: "Presse 3",
 				Status: "resolved", StatusLabel: "Gelöst", Closed: "01.10.2026", Who: "Tim Technik", Resolution: "getauscht", RootCause: "verschlissen",
 				Priority: "Hoch", PriorityClass: "b-red"}}}},
+		// Chip „Erledigt“ (0.82.102): erledigt, noch nicht archiviert – dieselbe Liste
+		"done": {Kind: k, Tab: "items", Chip: "done", Chips: chips,
+			Archive: workArchive{Total: 1, Pages: 1, Page: 1, Rows: []workArchiveRow{{ID: "d1", Title: "Lager geschmiert", InfraName: "Presse 3",
+				Status: "resolved", StatusLabel: "Gelöst", Closed: "28.11.2026", Who: "Tim Technik", Resolution: "geschmiert",
+				Priority: "Mittel", PriorityClass: "b-amber"}}}},
 	}
 }
 
@@ -240,9 +250,9 @@ func TestWorkKindSetupSQL(t *testing.T) {
 			}
 		}
 	}
-	// Archiv: Titel aus dem Ausdruck, ohne Spalten resolution/root_cause
+	// Erledigt (beendet, noch nicht archiviert): Titel aus dem Ausdruck, ohne Spalten resolution/root_cause
 	area := workArea{Kind: workKinds["setup"]}
-	h.workArchiveRows(httptest.NewRequest("GET", "/setup?tab=items&chip=archive&q=Formatwechsel", nil), &area)
+	h.workArchiveRows(httptest.NewRequest("GET", "/setup?tab=items&chip=done&q=Formatwechsel", nil), &area, false)
 	if len(area.Archive.Rows) == 0 || !strings.Contains(area.Archive.Rows[0].Title, "Formatwechsel") {
 		t.Errorf("Archiv: %+v", area.Archive.Rows)
 	}

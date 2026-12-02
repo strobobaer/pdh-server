@@ -243,9 +243,9 @@ func (h *Handler) applyGlobalBoardAction(r *http.Request, in GlobalBoardActionIn
 	case "discard":
 		switch in.Type {
 		case "fault":
-			return h.faults.QuickResolve(ctx, in.ID, "Verworfen: "+in.Comment, "", actorID)
+			return h.faults.QuickResolve(ctx, in.ID, "Verworfen: "+in.Comment, "", actorID, true)
 		case "ticket":
-			return h.tickets.QuickResolve(ctx, in.ID, "Verworfen: "+in.Comment, "", actorID)
+			return h.tickets.QuickResolve(ctx, in.ID, "Verworfen: "+in.Comment, "", actorID, true)
 		case "maintenance":
 			// uebersprungen: der Plan bekommt sofort seinen naechsten Termin
 			if _, err := h.maint.Skip(ctx, in.ID, actorID); err != nil {

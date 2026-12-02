@@ -104,7 +104,7 @@
 {{if eq .View "archive"}}
 {{if not .Area.TreeMode}}{{template "wa-chips" .Area}}{{end}}
 <form class="mt-arch-filter" method="get" action="/maintenance">
-  <input type="hidden" name="view" value="archive">
+  <input type="hidden" name="view" value="archive"><input type="hidden" name="chip" value="{{.Area.Chip}}">
   <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Anlage, Plan, Bemerkung" aria-label="Suche">
   {{$infraLabel := ""}}{{range .InfraOptions}}{{if eq .ID $.Archive.Infra}}{{$infraLabel = .Name}}{{end}}{{end}}
   {{template "infra-tree-picker" (dict "Compact" true "TargetID" "mt-arch-infra" "SelectedLabelID" "mt-arch-infra-label" "Label" (t "Anlage") "Name" "infra" "Value" .Archive.Infra "SelectedLabel" $infraLabel)}}
@@ -118,7 +118,7 @@
   </select>
   <label class="mt-chip {{if .Archive.Deviations}}on{{end}}"><input type="checkbox" name="dev" value="1" {{if .Archive.Deviations}}checked{{end}}> <i class="ti ti-alert-triangle"></i> nur mit Abweichungen</label>
   <button type="submit" class="btn btn-primary"><i class="ti ti-filter"></i> Filtern</button>
-  {{if .Archive.Filtered}}<a class="btn" href="/maintenance?view=archive"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
+  {{if .Archive.Filtered}}<a class="btn" href="/maintenance?view=archive&amp;chip={{.Area.Chip}}"><i class="ti ti-x"></i> Zurücksetzen</a>{{end}}
 </form>
 {{if .Done}}
 <div class="card" style="padding:0">
@@ -131,6 +131,7 @@
         <small>{{.Task.InfraName}} · {{if eq .Task.Status "skipped"}}übersprungen{{else}}erledigt{{end}} {{.Completed}}{{if .Duration}} · {{.Duration}}{{end}}{{if .Executors}} · <i class="ti ti-user"></i> {{.Executors}}{{end}}</small>
       </div>
       <div class="mt-done-flags">
+        {{if .Archived}}<span class="badge b-gray" title="{{t "Archiviert – zuerst aus dem Archiv zurückholen."}}"><i class="ti ti-archive"></i> {{t "archiviert"}}</span>{{end}}
         {{if .OutOfRange}}<span class="badge b-red" title="Messwerte außerhalb von Min/Max"><i class="ti ti-alert-triangle"></i> {{.OutOfRange}} außerhalb</span>{{end}}
         {{if .Unchecked}}<span class="badge b-amber" title="nicht abgehakte Punkte">{{.Unchecked}} offen</span>{{end}}
         {{if .Photos}}<span class="badge b-gray" title="Fotos zur Dokumentation"><i class="ti ti-photo"></i> {{.Photos}}</span>{{end}}
@@ -149,7 +150,7 @@
   {{if .Archive.NextURL}}<a class="btn" href="{{.Archive.NextURL}}">Ältere <i class="ti ti-chevron-right"></i></a>{{end}}
 </nav>
 {{end}}
-{{else}}<div class="mt-empty"><i class="ti ti-archive"></i><div>{{if .Archive.Filtered}}Keine Wartung passt zu diesem Filter.{{else}}Noch nichts abgeschlossen.{{end}}</div></div>{{end}}
+{{else}}<div class="mt-empty"><i class="ti {{if eq .Area.Chip "done"}}ti-circle-check{{else}}ti-archive{{end}}"></i><div>{{if .Archive.Filtered}}Keine Wartung passt zu diesem Filter.{{else if eq .Area.Chip "done"}}{{t "Nichts erledigt, das noch nicht archiviert ist."}}{{else}}{{t "Noch nichts archiviert."}}{{end}}</div></div>{{end}}
 <script>
 // Archiv: Checkliste eines abgeschlossenen Auftrags aufklappen (nur lesen)
 const maEsc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -222,9 +223,12 @@ async function mtArchToggle(btn){
   <form method="post" action="/maintenance/rules" class="mt-lead-form">
     <div class="form-group" style="margin:0"><label class="form-label">Vorlauf für den Durchführungsauftrag (Arbeitstage)</label>
       <input type="number" name="lead_workdays" min="0" max="60" class="form-input" value="{{.LeadWorkdays}}" style="width:120px"></div>
+    <div class="form-group" style="margin:0"><label class="form-label">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}</label>
+      <input type="number" name="archive_days" min="0" max="3650" class="form-input" value="{{.ArchiveDays}}" style="width:120px"></div>
     <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
   </form>
-  {{else}}<p style="font-size:13px">Vorlauf für den Durchführungsauftrag: <b>{{.LeadWorkdays}} Arbeitstage</b></p>{{end}}
+  {{else}}<p style="font-size:13px">Vorlauf für den Durchführungsauftrag: <b>{{.LeadWorkdays}} Arbeitstage</b></p>
+  <p style="font-size:13px">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}: <b>{{.ArchiveDays}}</b></p>{{end}}
   <p class="rec-sub" style="margin-top:8px">Gilt für alle Pläne ohne eigenen Vorlauf. Der Auftrag entsteht so viele Arbeitstage vor dem Termin (Mo–Fr ohne Feiertage und Betriebsruhe). Ändern dürfen Wartungs-Administratoren mit Recht in allen Abteilungen.</p>
 </div>
 {{end}}

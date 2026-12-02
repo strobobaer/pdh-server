@@ -51,6 +51,8 @@ var scopeTables = map[string]scopeTable{
 	"it_asset": {"it_assets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
 	// Rüstzeiten: keine Gruppe; beteiligt sind Ersteller, Anlagenverantwortlicher und Schichtführer
 	setupRef: {"setup_times", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
+	// Stillstände (0.82.102): keine Gruppe; beteiligt sind, wer ihn erfasst oder beendet hat
+	"downtime": {"downtimes", `r.created_by = $1::uuid OR r.ended_by = $1::uuid`},
 	// Messstellen: beteiligt ist, wer sie angelegt hat
 	meterRef: {"energy_meters", `r.created_by = $1::uuid`},
 	// ESPPDH-Geräte: ebenso
@@ -157,17 +159,24 @@ func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType strin
 // erlaubt (der eigentliche Handler meldet dann "nicht gefunden"); eine ID, die keine gültige UUID ist, gilt als
 // nicht sichtbar.
 func (h *Handler) recordInScope(ctx context.Context, s *deptScope, refType, id string) bool {
+	ok, err := h.recordInScopeErr(ctx, s, refType, id)
+	return ok && err == nil
+}
+
+// recordInScopeErr wie recordInScope, meldet einen Datenbankfehler aber getrennt (die
+// Archiv-Sperre antwortet dann 503 statt „nicht sichtbar“).
+func (h *Handler) recordInScopeErr(ctx context.Context, s *deptScope, refType, id string) (bool, error) {
 	st, ok := scopeTables[refType]
 	if s == nil || !ok {
-		return true
+		return true, nil
 	}
 	var exists, allowed bool
 	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $3::uuid),
 		EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $3::uuid AND `+scopeWhere(st)+`)`, s.UserID, s.Departments, id).Scan(&exists, &allowed)
 	if err != nil {
-		return false
+		return false, err
 	}
-	return !exists || allowed
+	return !exists || allowed, nil
 }
 
 // ── Pfade → Datensatz ──

@@ -226,7 +226,9 @@ type Run struct {
 	FinishedAt               *time.Time
 	// New: neu angelegte Datensätze mit Benachrichtigung (Anlagedatum ab dem
 	// Stichtag oder unbekannt). Backfilled: still angelegte rückwirkende
-	// Datensätze (nicht in New). Archived: davon gleich erledigt und archiviert.
+	// Datensätze (nicht in New). Archived: davon gleich erledigt angelegt (seit
+	// 0.82.102 nicht mehr sofort archiviert – das macht der Tageslauf; der Name
+	// bleibt wegen der Spalte n_archived).
 	// Alle drei stehen in sync_runs (n_new, n_backfill, n_archived).
 	// CountTruncated (nur Probelauf, nur im Speicher): die Zähler sind nicht
 	// vollständig (Zeilengrenze dryCountCap, Kontext beendet oder Überlastung mit

@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 02.12.2026, 0.82.101 auf main)
+### Offene Punkte (Stand 02.12.2026, 0.82.102 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1824,7 +1824,23 @@ und 3 drückt bis auf Weiteres der Anwender.
     archiviert (setzt `archived_at`, das es an Störungen, Tickets, Aufgaben, Wartung,
     Rüstzeiten schon gibt), Vorgabe **10 Tage**; Einstellung vermutlich unter „Regeln &
     Einstellungen“ der Art (im Entwurf klären: Recht, 0 = nie, Lauf im Tagesjob, nicht
-    am Spiegel). Nicht begonnen; erst Entwurf/Plan.
+    am Spiegel). **Gebaut auf Branch `feature/archiv-zurueckholen`** (02.12.2026, lokal;
+    Migration 248 `248_archive_reopen`, Rechte `tickets.reopen`, `faults.reopen`,
+    `tasks.reopen`, `maintenance.reopen`, `setup.reopen`, `downtime.reopen` an Admin und
+    Manager; Tage bis Archiv je Art, Vorgabe 10, 0 = nie; Ledger
+    `.superpowers/sdd/2026-12-02-archiv-zurueckholen/`). Schlussprüfung (Claude und
+    Codex) mit Schlusskorrektur und zwei Zusatzrunden erledigt; dabei mit behoben:
+    Zuweisen, Board-Verschieben, Planer und Checklisten prüfen jetzt die Abteilung des
+    Vorgangs (vorher gar nicht – Rollen mit Rechten nur in einer Abteilung am Testverbund
+    beobachten). Geparkt (Ledger): Fenster zwischen Archivprüfung und Schreiben (der
+    Tageslauf archiviert genau dazwischen); Archivstatus über eine bekannte Anhangs- oder
+    Zeitbuchungs-Kennung erkennbar; 503-Zweig der Sperre ohne eigenen Test. Offen:
+    Browserprüfung, 202. Bestand, nicht aus diesem Paket:
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
+    `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
+    nicht (auch bei offenen Vorgängen). Frage an den Anwender: einmalige Nachtragsfrist
+    für Vorgänge, die in den 10 Tagen vor dem Update erledigt wurden (Empfehlung ja)?
 
 46. **0.82.101 Abgleich: Regel-Liste je Zielart, rückwirkend umwandeln, Beendigung,
     Zuständigkeit nach Kategorie, Kommentare** (Wünsche des Anwenders 02.12.2026,

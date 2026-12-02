@@ -135,16 +135,40 @@ func (h *Handler) MaintenanceRulesWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := "/maintenance?tab=rules&notice="
-	n, err := strconv.Atoi(r.FormValue("lead_workdays"))
-	if err != nil || n < 0 || n > 60 {
-		http.Redirect(w, r, back+url.QueryEscape("Der Vorlauf muss zwischen 0 und 60 Arbeitstagen liegen"), http.StatusSeeOther)
-		return
+	_ = r.ParseForm()
+	_, hasLead := r.Form["lead_workdays"]
+	_, hasArch := r.Form["archive_days"]
+	if !hasLead && !hasArch {
+		hasLead = true // wie bisher: ohne Angabe gilt der Vorlauf als fehlerhaft
 	}
-	if err := h.setUpdateSetting(r.Context(), appsettings.KeyMaintenanceLeadWorkdays, strconv.Itoa(n)); err != nil {
-		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
-		return
+	n := 0
+	if hasLead {
+		var err error
+		n, err = strconv.Atoi(r.FormValue("lead_workdays"))
+		if err != nil || n < 0 || n > 60 {
+			http.Redirect(w, r, back+url.QueryEscape("Der Vorlauf muss zwischen 0 und 60 Arbeitstagen liegen"), http.StatusSeeOther)
+			return
+		}
 	}
-	http.Redirect(w, r, back+url.QueryEscape("Vorlauf gespeichert"), http.StatusSeeOther)
+	if hasArch {
+		if _, err := parseArchiveDays(r.FormValue("archive_days")); err != nil {
+			http.Redirect(w, r, back+url.QueryEscape(err.Error()), http.StatusSeeOther)
+			return
+		}
+	}
+	if hasLead {
+		if err := h.setUpdateSetting(r.Context(), appsettings.KeyMaintenanceLeadWorkdays, strconv.Itoa(n)); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+	}
+	if hasArch {
+		if err := h.saveArchiveDays(r.Context(), "maintenance_task", r.FormValue("archive_days")); err != nil {
+			http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
+			return
+		}
+	}
+	http.Redirect(w, r, back+url.QueryEscape("Gespeichert"), http.StatusSeeOther)
 }
 
 // ── Geplante Termine im Kalender: verschieben, besetzen, zurück zum Plan ──

@@ -212,6 +212,12 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "Keine Berechtigung."})
 		return
 	}
+	// Verbrauchen ist eine Entnahme am Vorgang: an archivierten Vorgängen gesperrt
+	// (erst zurückholen); die Rückgabe (…/return) gibt nur Bestand frei und bleibt erlaubt.
+	if err := h.recordWritable(r.Context(), k[0], ref); err != nil {
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": h.archiveBlockMsg(r)})
+		return
+	}
 	if err := h.inv.ConsumeReservation(r.Context(), k[0], ref, id); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
 		return

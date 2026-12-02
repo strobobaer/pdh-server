@@ -1344,3 +1344,110 @@ window.pdhLoadSortable = function (url, cb) {
   }
   s.addEventListener('load', function () { if (window.Sortable) cb(); });
 };
+
+// Archivierter Vorgang (0.82.102, Vorlage „rec-archived“): Felder und Knöpfe der Reiter nur
+// lesen – auch in nachgeladenen Bausteinen (Maßnahmen, Kommentare, Feldsätze …) und in
+// Listen, die ein Skript per fetch zeichnet (Ersatzteile): ein MutationObserver sperrt alles,
+// was neu in die Reiter kommt. Die Historie bleibt bedienbar (Sortieren, Weitere laden);
+// [data-archive-keep] bleibt frei (Zurückholen, Zurückbuchen einer Reservierung, Drucken).
+// Der Server sperrt ohnehin jeden Schreibweg (archive_guard.go).
+(function () {
+  'use strict';
+  var SEL = '.rec-pane input, .rec-pane select, .rec-pane textarea, .rec-pane button, [data-save] button';
+  function archived() { return !!document.querySelector('[data-rec-archived]'); }
+  function lockEl(el) {
+    if (el.closest('[data-pane="history"]') || el.closest('[data-archive-keep]')) return;
+    el.disabled = true;
+  }
+  function lock(root) {
+    if (!archived()) return;
+    var r = root && root.querySelectorAll ? root : document;
+    if (r.matches && r.matches(SEL)) lockEl(r);
+    [].forEach.call(r.querySelectorAll(SEL), lockEl);
+  }
+  window.pdhArchiveLock = lock;
+  function start() {
+    lock(document);
+    if (!archived() || !window.MutationObserver) return;
+    new MutationObserver(function (list) {
+      list.forEach(function (m) {
+        [].forEach.call(m.addedNodes, function (n) { if (n.nodeType === 1) lock(n); });
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+  document.addEventListener('htmx:afterSettle', function (e) { lock(e.target && e.target.closest ? (e.target.closest('.rec-pane') || document) : document); });
+})();
+
+// Aus dem Archiv zurückholen (0.82.102, record_reopen.go): das Fenster kommt vom Server
+// (GET /records/{art}/{id}/reopen), wird als Dialog geöffnet und per fetch an dieselbe
+// Adresse geschickt; danach zur Detailseite (Stillstand: Seite neu laden). Aufruf aus dem
+// Menüband (pdh-frame.js, rec-reopen) und über Knöpfe mit data-reopen (beide Rahmen).
+(function () {
+  'use strict';
+  var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
+  var RE = /^\/records\/[a-z_]+\/[0-9a-fA-F-]{36}\/reopen$/;
+  function errText(t, code) {
+    try { var j = JSON.parse(t); if (j && j.error) return j.error; } catch (e) {}
+    return (t || '').trim().slice(0, 300) || (T('Fehler') + ' ' + code);
+  }
+  function wire(d, url) {
+    var form = d.querySelector('[data-reopen-form]'), msg = d.querySelector('[data-reopen-msg]');
+    var statusBox = d.querySelector('[data-reopen-status]');
+    var status = statusBox && statusBox.querySelector('select');
+    // Status nur bei „Wieder öffnen“ – bei „Erledigt lassen“ ausgeblendet und gesperrt
+    function sync() {
+      var open = form.querySelector('input[name="mode"][value="open"]');
+      var on = !!(open && open.checked);
+      if (status) status.disabled = !on;
+      if (statusBox) statusBox.hidden = !on;
+    }
+    form.addEventListener('change', sync);
+    sync();
+    d.querySelector('[data-reopen-close]').addEventListener('click', function () { d.close(); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      msg.textContent = '';
+      fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' }, body: new URLSearchParams(new FormData(form)) })
+        .then(function (r) { return r.text().then(function (t) { return { r: r, t: t }; }); })
+        .then(function (x) {
+          var j = null;
+          try { j = JSON.parse(x.t); } catch (e) {}
+          if (x.r.ok && j && j.success) {
+            if (j.url && j.url.charAt(0) === '/' && j.url.charAt(1) !== '/') location.href = j.url; else location.reload();
+            return;
+          }
+          msg.textContent = errText(x.t, x.r.status);
+          if (btn) btn.disabled = false;
+        })
+        .catch(function () { msg.textContent = T('Nicht gespeichert'); if (btn) btn.disabled = false; });
+    });
+  }
+  window.pdhReopen = function (url) {
+    if (!RE.test(url || '')) return;
+    fetch(url, { credentials: 'same-origin', headers: { 'HX-Request': 'true' } })
+      .then(function (r) { return r.text().then(function (t) { return { r: r, t: t }; }); })
+      .then(function (x) {
+        var box = document.createElement('div');
+        box.innerHTML = x.r.ok ? x.t : '';
+        var d = box.querySelector('dialog[data-reopen-dlg]');
+        if (!d || typeof d.showModal !== 'function') { window.alert(errText(x.t, x.r.status)); return; }
+        document.body.appendChild(d);
+        d.addEventListener('close', function () { d.remove(); });
+        wire(d, url);
+        d.showModal();
+        var first = d.querySelector('input[name="mode"]:checked');
+        if (first) first.focus();
+      })
+      .catch(function () { window.alert(T('Fehler')); });
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-reopen]') : null;
+    if (!b) return;
+    e.preventDefault();
+    window.pdhReopen(b.getAttribute('data-reopen'));
+  });
+})();

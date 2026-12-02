@@ -931,3 +931,27 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .mb-touch .mb-big,.mb-touch .mb-hit,.mb-touch .mb-qty,.mb-touch .mb-tbl select{min-height:56px;font-size:var(--fs-lg)}
 .mb-touch .mb-go .btn{min-height:64px;font-size:var(--fs-lg)}
 @media (max-width:560px){.mb-arts{grid-template-columns:repeat(2,minmax(0,1fr))}.mb-art span{min-height:84px}.mb-tbl thead{display:none}.mb-tbl tr{display:grid;grid-template-columns:1fr auto;gap:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);padding:var(--sp-2) 0}.mb-tbl td{border:0;padding:0}.mb-tbl td.mb-part,.mb-tbl td:nth-child(2){grid-column:1 / -1}.mb-tbl select{width:100%}}
+
+/* Archivierter Vorgang (0.82.102): Sperrtext oben auf der Detailseite */
+.rec-archived-note{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--info-soft);color:var(--text);font-size:var(--fs-md)}
+.rec-archived-note .ti{color:var(--info)}
+.rec-archived-note{flex-wrap:wrap}
+.rec-archived-note > span{flex:1 1 auto}
+/* Fenster „Aus dem Archiv zurückholen“ (record_reopen.gohtml, beide Rahmen) */
+.rec-reopen-dlg{margin:auto;width:min(480px,calc(100vw / var(--ui-scale, 1) - 32px));max-height:calc(90vh / var(--ui-scale, 1));overflow:auto;padding:var(--sp-4);background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:var(--r-m);box-shadow:var(--shadow-float)}
+.rec-reopen-dlg::backdrop{background:color-mix(in srgb,var(--text) 35%,transparent)}
+.rec-reopen-dlg h2{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-lg);margin:0 0 var(--sp-3)}
+.rr-ways{border:0;margin:0 0 var(--sp-3);padding:0;display:grid;gap:var(--sp-2)}
+.rr-ways legend{font-size:var(--fs-sm);color:var(--muted);margin-bottom:var(--sp-1);padding:0}
+.rr-way{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-2) var(--sp-3);border:1px solid var(--border);border-radius:var(--r-s);cursor:pointer}
+.rr-way:has(input:checked){border-color:var(--accent)}
+.rr-way:has(input:disabled){opacity:.55;cursor:not-allowed}
+.rr-way span{display:grid;gap:2px}
+.rr-way small{color:var(--muted);font-size:var(--fs-sm)}
+.rr-note{margin:0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--warn-soft);font-size:var(--fs-sm)}
+.rr-field{display:grid;gap:var(--sp-1);margin-bottom:var(--sp-3);font-size:var(--fs-sm);color:var(--muted)}
+.rr-field[hidden]{display:none}
+.rr-field select,.rr-field textarea{width:100%;font:inherit;font-size:var(--fs-md);color:var(--text);background:var(--bg);border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2)}
+.rr-msg{min-height:1em;margin:0 0 var(--sp-2);color:var(--err);font-size:var(--fs-sm)}
+.rr-msg:empty{display:none}
+.rr-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2)}

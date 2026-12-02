@@ -221,7 +221,7 @@ func (h *Handler) slideStats(ctx context.Context, kind string, days int, ids []s
 	case slideKindStatsDown:
 		return h.downtimeStats(ctx, days, ids)
 	case slideKindStatsSetup:
-		labels, counts, avgs, err := h.statBuckets(ctx, "setup_times", "started_at", "t.ended_at IS NOT NULL AND t.archived_at IS NULL AND t.kind = 'setup'",
+		labels, counts, avgs, err := h.statBuckets(ctx, "setup_times", "started_at", "t.ended_at IS NOT NULL AND t.kind = 'setup'",
 			"EXTRACT(EPOCH FROM (t.ended_at - t.started_at)) / 60", ids, days)
 		if err != nil {
 			return nil, err

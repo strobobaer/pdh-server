@@ -316,6 +316,10 @@
         <div class="form-group"><label class="form-label">Ende</label><input type="datetime-local" id="edit-end" class="form-input"></div>
       </div>
       <div id="edit-duration" style="font-size:12px;text-align:right;margin-top:-8px;margin-bottom:12px"></div>
+      <div class="form-group" id="edit-reason-grp" style="display:none">
+        <label class="form-label" for="edit-reason">{{t "Grund der Änderung"}} <span style="color:var(--muted)">({{t "Pflicht – der Vorgang ist archiviert"}})</span></label>
+        <textarea id="edit-reason" class="form-input" rows="2" maxlength="1000"></textarea>
+      </div>
       <div id="edit-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:12px"></div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button type="button" class="btn" onclick="closeEditEntry()">Abbrechen</button>
@@ -761,6 +765,15 @@ document.querySelectorAll('[data-delete-id]').forEach(btn => {
   });
 });
 
+// Buchung an einem archivierten Vorgang löschen: Grund abfragen (null = abgebrochen)
+function teArchivedReason(){
+  var why = prompt({{t "Der Vorgang ist archiviert. Warum wird die Zeitbuchung gelöscht?"}});
+  if (why === null) return null;
+  why = why.trim();
+  if (!why) { alert({{t "Bitte einen Grund angeben – der Vorgang ist archiviert."}}); return null; }
+  return why.slice(0, 1000);
+}
+
 // Löschen abgelehnt (keine Berechtigung, inzwischen geändert): Zeile bleibt, Grund melden
 async function pdhTimeDeleteFailed(res){
   let msg = '';
@@ -955,8 +968,12 @@ function teAppendActivity(fd, prefix) {
 }
 
 // ── Bearbeiten Modal ─────────────────────────────────────────
-function openEditEntry(id, desc, startISO, endISO){
+function openEditEntry(id, desc, startISO, endISO, archived){
   document.getElementById('edit-id').value = id;
+  // Vorgang archiviert: Grund ist Pflicht (geht in den Verlauf des Vorgangs)
+  document.getElementById('edit-reason-grp').style.display = archived ? '' : 'none';
+  document.getElementById('edit-reason').value = '';
+  document.getElementById('edit-reason').required = !!archived;
   document.getElementById('edit-desc').value = desc;
   document.getElementById('edit-start').value = startISO;
   document.getElementById('edit-end').value = endISO || '';
@@ -986,6 +1003,7 @@ document.getElementById('edit-form').addEventListener('submit', async function(e
   fd.append('started_at', document.getElementById('edit-start').value);
   fd.append('ended_at', document.getElementById('edit-end').value);
   teAppendActivity(fd, 'edit');
+  if (document.getElementById('edit-reason-grp').style.display !== 'none') fd.append('reason', document.getElementById('edit-reason').value.trim());
   var infraErr = teEditInfraAppend(fd);
   if(infraErr){
     var ie = document.getElementById('edit-error');
@@ -1037,8 +1055,9 @@ document.getElementById('edit-modal').addEventListener('click', function(e){
   <template class="rx-more">
     {{if and $e.Pending $e.Mine}}<button type="button" class="btn btn-small te-ok" onclick="confirmTimeEntry('{{$e.ID}}')"><i class="ti ti-check"></i> Bestätigen</button>{{end}}
     {{if and (not $e.Running) $e.CanEdit}}
-    <button type="button" class="btn btn-small" onclick="openEditEntry('{{$e.ID}}','{{$e.Description}}','{{$e.StartedISO}}','{{$e.EndedISO}}')"><i class="ti ti-edit"></i> Bearbeiten</button>
-    <button type="button" class="btn btn-small" style="color:var(--red)" onclick="if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/{{$e.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-{{$e.ID}}');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}"><i class="ti ti-trash"></i> Löschen</button>
+    <button type="button" class="btn btn-small" onclick="openEditEntry('{{$e.ID}}','{{$e.Description}}','{{$e.StartedISO}}','{{$e.EndedISO}}'{{if $e.RecArchived}},true{{end}})"><i class="ti ti-edit"></i> Bearbeiten</button>
+    <button type="button" class="btn btn-small" style="color:var(--red)" onclick="{{if $e.RecArchived}}const why=teArchivedReason();if(why!==null){this.disabled=true;const b=this;fetch('/time/{{$e.ID}}/delete-web?reason='+encodeURIComponent(why),{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-{{$e.ID}}');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}{{else}}if(confirm('Eintrag löschen?')){this.disabled=true;const b=this;fetch('/time/{{$e.ID}}/delete-web',{method:'DELETE'}).then(res=>{if(!res.ok){b.disabled=false;pdhTimeDeleteFailed(res);return;}const r=document.getElementById('entry-{{$e.ID}}');if(r){if(r.nextElementSibling&&r.nextElementSibling.classList.contains('rx-panel'))r.nextElementSibling.remove();r.remove()}})}{{end}}"><i class="ti ti-trash"></i> Löschen</button>
+    {{if $e.RecArchived}}<span class="te-archived" style="font-size:11px;color:var(--muted)"><i class="ti ti-archive"></i> {{t "Vorgang archiviert – Ändern nur mit Grund"}}</span>{{end}}
     {{end}}
   </template>
 </tr>{{end}}

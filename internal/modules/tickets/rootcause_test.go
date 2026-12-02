@@ -162,7 +162,7 @@ func TestRootCauseRequiredAllPaths(t *testing.T) {
 	e.must(err)
 	want("Resolve ohne Ursache", e.svc.Resolve(e.ctx, alarm, "Messer getauscht", "", e.uid, true))
 	want("Resolve nur Leerzeichen", e.svc.Resolve(e.ctx, alarm, "Messer getauscht", "   ", e.uid, true))
-	want("QuickResolve", e.svc.QuickResolve(e.ctx, alarm, "Archiviert", "", e.uid))
+	want("QuickResolve", e.svc.QuickResolve(e.ctx, alarm, "Archiviert", "", e.uid, true))
 	want("SetStatusDirect (Verknüpfung)", e.svc.repo.SetStatusDirect(e.ctx, alarm, "resolved", e.uid))
 	want("SetStatusDirect closed", e.svc.repo.SetStatusDirect(e.ctx, alarm, "closed", e.uid))
 
@@ -198,7 +198,7 @@ func TestRootCauseRequiredAllPaths(t *testing.T) {
 	// mit Ursache geht es
 	e.must(e.svc.Resolve(e.ctx, alarm, "Messer getauscht", "Werkzeug stumpf", e.uid, true))
 	st, archived, cause := e.state(alarm)
-	if st != "resolved" || !archived || cause != "Werkzeug stumpf" {
+	if st != "resolved" || archived || cause != "Werkzeug stumpf" { // archiviert erst der Tageslauf
 		t.Fatalf("nach Lösen: %s archiviert %v Ursache %q", st, archived, cause)
 	}
 	// danach scheitert Schließen nicht mehr an der Ursache (die gespeicherte zählt);
@@ -212,7 +212,7 @@ func TestRootCauseRequiredAllPaths(t *testing.T) {
 	stored := e.ticket("Alarm gespeichert", true)
 	_, err = e.pool.Exec(e.ctx, `UPDATE tickets SET root_cause = 'Sensor verschmutzt' WHERE id = $1::uuid`, stored)
 	e.must(err)
-	e.must(e.svc.QuickResolve(e.ctx, stored, "Archiviert", "", e.uid))
+	e.must(e.svc.QuickResolve(e.ctx, stored, "Archiviert", "", e.uid, true))
 	if st, _, cause := e.state(stored); st != "resolved" || cause != "Sensor verschmutzt" {
 		t.Fatalf("gespeicherte Ursache: %s %q", st, cause)
 	}
@@ -233,12 +233,13 @@ func TestRootCauseNormalTicketUnchanged(t *testing.T) {
 		t.Fatalf("Resolve ohne Ursache: %s", st)
 	}
 	n2 := e.ticket("Normal Archiv", false)
-	e.must(e.svc.QuickResolve(e.ctx, n2, "Archiviert", "", e.uid))
+	e.must(e.svc.QuickResolve(e.ctx, n2, "Archiviert", "", e.uid, true))
 	n3 := e.ticket("Normal Verknüpft", false)
 	e.must(e.svc.repo.SetStatusDirect(e.ctx, n3, "resolved", e.uid))
-	for _, id := range []string{n2, n3} {
-		if st, archived, _ := e.state(id); st != "resolved" || !archived {
-			t.Fatalf("normales Ticket %s: %s archiviert %v", id, st, archived)
+	// Taste „Archivieren“ archiviert sofort, die Verknüpfung nur erledigt (Tageslauf)
+	for id, want := range map[string]bool{n2: true, n3: false} {
+		if st, archived, _ := e.state(id); st != "resolved" || archived != want {
+			t.Fatalf("normales Ticket %s: %s archiviert %v, erwartet %v", id, st, archived, want)
 		}
 	}
 }

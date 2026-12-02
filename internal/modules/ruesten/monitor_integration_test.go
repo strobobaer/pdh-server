@@ -208,3 +208,33 @@ func TestEntryOverdueAt(t *testing.T) {
 		t.Error("genau bei Ablauf ist sie überfällig")
 	}
 }
+
+// Aus dem Archiv zurückgeholt und „läuft wieder“ (0.82.102): der alte Beginn bleibt, die
+// Überwachung meldet dafür keine Störung (Overdue und die Prüfung unter der Zeilensperre).
+func TestMonitorReopenedRunningNoFault(t *testing.T) {
+	f := newFx(t)
+	e, usr := f.overdueEntry(3 * time.Hour)
+	_, err := f.s.DB.Exec(f.ctx, `UPDATE setup_times SET unarchived_at = now() WHERE id = $1`, e.ID)
+	must(t, err)
+	var calls int32
+	m := &Monitor{Store: f.s, CreateFault: f.creator(usr, &calls, false), SystemUser: usr}
+	over, err := f.s.Overdue(f.ctx, time.Now())
+	must(t, err)
+	for _, o := range over {
+		if o.ID == e.ID {
+			t.Fatal("zurückgeholte Rüstzeit gilt als überfällig")
+		}
+	}
+	_, err = m.Pass(f.ctx)
+	must(t, err)
+	if ok, err := m.fault(f.ctx, e.ID); err != nil || ok { // auch direkt: Prüfung unter der Sperre
+		t.Fatalf("fault: %v %v", ok, err)
+	}
+	g, err := f.s.Get(f.ctx, e.ID)
+	must(t, err)
+	var faults int
+	must(t, f.s.DB.QueryRow(f.ctx, `SELECT count(*) FROM record_history WHERE ref_type = 'setup' AND ref_id = $1 AND action = 'fault'`, e.ID).Scan(&faults))
+	if g.Status != StatusRunning || g.FaultID != nil || faults != 0 {
+		t.Fatalf("Status %s, Störung %v, Verlauf %d – erwartet läuft ohne Störung", g.Status, g.FaultID, faults)
+	}
+}

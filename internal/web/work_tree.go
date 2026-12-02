@@ -25,6 +25,7 @@ const workTreeNoInfraID = "none"
 type workSel struct {
 	ID, InfraID string
 	Open        bool // offen (nicht abgeschlossen)
+	Archived    bool // archiviert: nur lesen (archive_guard.go); sonst fragt workRecActs nach
 }
 
 // workAct: eine Funktion im Menüband – OK = erlaubt, sonst Why = Grund, warum nicht.
@@ -37,6 +38,9 @@ type workAct struct {
 type workRecActs struct {
 	Ref                                                                   string // Bezug, z. B. fault:<id>
 	Complete, Finish, Assign, Status, Time, Material, Print, Delete, Edit workAct
+	// Reopen: „Aus dem Archiv zurückholen“ – nur an archivierten Vorgängen mit Recht
+	// (Arg = Adresse des Fensters, record_reopen.go); sonst leer (die Taste fehlt).
+	Reopen workAct
 	DoneLabel, DoneIcon                                                   string
 }
 

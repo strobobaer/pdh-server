@@ -293,7 +293,7 @@ func TestRetroIsSilent(t *testing.T) {
 	if c := f.ticketClose(*f.link(k(2)).RefID); c.status != "resolved" {
 		t.Fatalf("Zeile 2 nicht erledigt: %+v", c)
 	}
-	if c := f.ticketClose(*f.link(k(3)).RefID); c.status != "resolved" || !c.archived {
+	if c := f.ticketClose(*f.link(k(3)).RefID); c.status != "resolved" || c.archived { // archiviert erst der Tageslauf
 		t.Fatalf("Zeile 3 nicht erledigt: %+v", c)
 	}
 	if n := f.queued(ids); n != 0 {

@@ -504,7 +504,7 @@ func TestSyncTestAndOpsTemplatesRender(t *testing.T) {
 			ReadBack: "Titel: Probe", Warnings: []string{extsync.WarnCounters}, CommentStatement: "INSERT INTO [dbo].[MeldungKommentare]"}}})
 	for _, want := range []string{
 		"Zuordnung für ein Pflichtfeld", "bestanden am 13.11.2026 10:00", "17 – Lager heiß", "Probewert Titel", "Probewert Priorität",
-		"Trockenlauf nicht bestanden", "Fremddatenbank lesen: Zeitüberschreitung", "mindestens 3", "davon 1 gleich archiviert", "ist nicht zugeordnet",
+		"Trockenlauf nicht bestanden", "Fremddatenbank lesen: Zeitüberschreitung", "mindestens 3", "davon 1 gleich erledigt", "ist nicht zugeordnet",
 		"UPDATE [dbo].[Meldungen] SET [Titel] = @p1", "nur gezeigt, nicht gesendet", "Gekürzt auf die Länge der Spalte: Titel", "Titel: zu lang",
 		"Schreibversuch bestanden – alles zurückgenommen", "In der Transaktion zurückgelesen: Titel: Probe", extsync.WarnCounters, "Schreibversuch starten",
 	} {
@@ -558,7 +558,7 @@ func TestSyncTestAndOpsTemplatesRender(t *testing.T) {
 		t.Error("Betrieb ohne sync.run zeigt Knöpfe")
 	}
 	out = ops(SyncOpsView{FirstArm: true, RunnerOn: true, Confirm: &syncArmConfirm{New: 12, NewLabel: "neue Ticket(s)", Backfilled: 340, Archived: 300, MaxNew: 200}}, true, true)
-	for _, want := range []string{"Vor dem ersten Scharfschalten", "<b>12</b> neue Ticket(s)", "<b>340</b> rückwirkend", "davon 300 gleich archiviert", "Ja, scharf schalten", `name="confirm" value="1"`} {
+	for _, want := range []string{"Vor dem ersten Scharfschalten", "<b>12</b> neue Ticket(s)", "<b>340</b> rückwirkend", "davon 300 gleich erledigt", "Ja, scharf schalten", `name="confirm" value="1"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Rückfrage ohne %q", want)
 		}

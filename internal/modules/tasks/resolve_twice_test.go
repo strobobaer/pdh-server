@@ -66,13 +66,20 @@ func TestResolveNotTwice(t *testing.T) {
 		t.Errorf("Lösung überschrieben: %q", res)
 	}
 	// abschließendes Update allein: auch ohne erwarteten Status nur für offene Aufgaben
-	if err := svc.repo.resolveFrom(ctx, t1, "", true, "x", "", true); !errors.Is(err, ErrAlreadyClosed) {
+	if err := svc.repo.resolveFrom(ctx, t1, "", "x", "", true); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("bedingtes Abschluss-Update: %v", err)
+	}
+	// direkter Weg über das Repository (0.82.102 c2.1): ebenfalls kein zweiter Abschluss
+	if err := svc.repo.Resolve(ctx, t1, "Repo-Lösung", "", uid, true); !errors.Is(err, ErrAlreadyClosed) {
+		t.Fatalf("Repository.Resolve auf gelöster Aufgabe: %v", err)
 	}
 
 	must(svc.Discard(ctx, t2, uid))
 	if err := svc.Resolve(ctx, t2, "doch gelöst", "", uid, true); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("verworfene Aufgabe gelöst: %v", err)
+	}
+	if err := svc.repo.Resolve(ctx, t2, "doch gelöst", "", uid, true); !errors.Is(err, ErrAlreadyClosed) {
+		t.Fatalf("verworfene Aufgabe über das Repository gelöst: %v", err)
 	}
 	var st string
 	must(pool.QueryRow(ctx, `SELECT status::text FROM tasks WHERE id=$1::uuid`, t2).Scan(&st))

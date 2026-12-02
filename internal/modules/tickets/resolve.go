@@ -186,23 +186,63 @@ func (r *Repository) GetPartsUsage(ctx context.Context, ticketID string) ([]*Par
 
 // ── Resolve (Ticket lösen) ───────────────────────────────────
 
-// Resolve setzt das Ticket auf gelöst. Eine leere Ursache überschreibt eine
-// schon gespeicherte nicht (die zählt für die Ursachen-Pflicht mit).
-func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, userID string, noPartsNeeded bool) error {
-	return r.resolveFrom(ctx, id, "", false, resolution, rootCause, userID, noPartsNeeded)
+// quickResolve setzt ein noch offenes Ticket ohne Pflichtprüfung auf gelöst (keine
+// Teile benötigt); ein schon erledigtes bleibt, wie es ist (Lösung, Abschlusszeit).
+// Eine leere Ursache überschreibt eine schon gespeicherte nicht (die zählt für die
+// Ursachen-Pflicht mit). archive: danach sofort archivieren (Taste „Archivieren“,
+// Verwerfen im Leitstand); sonst archiviert erst der Tageslauf nach der Frist.
+// resolved: jetzt erledigt.
+func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause, userID string, archive bool) (resolved bool, err error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	// Zeile zuerst sperren und den Status unter der Sperre lesen: sonst könnte ein
+	// paralleles Wiederöffnen zwischen Abschluss und Archiv-UPDATE fallen, beide träfen
+	// keine Zeile, und der Aufruf meldete trotzdem Erfolg (c2.2). Unbekannt → Fehler.
+	var final bool
+	if err := tx.QueryRow(ctx, `SELECT status::text IN ('resolved', 'closed') FROM tickets WHERE id = $1::uuid FOR UPDATE`,
+		id).Scan(&final); err != nil {
+		return false, err
+	}
+	if !final {
+		if err := resolveFromTx(ctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
+			return false, err
+		}
+		resolved = true
+	}
+	if archive {
+		// nur, was noch nicht archiviert ist – ein schon archiviertes behält Zeit, Person
+		// und updated_at (c2.5)
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET archived_by = $2::uuid, archived_at = NOW(), updated_at = NOW()
+			WHERE id = $1::uuid AND archived_at IS NULL`, id, nullUUID(userID)); err != nil {
+			return false, err
+		}
+	}
+	return resolved, tx.Commit(ctx)
+}
+
+// nullUUID: leere Kennung als NULL.
+func nullUUID(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
 }
 
 // errStatusChanged: das Ticket hat nicht mehr den erwarteten Status (ResolveFrom).
 var errStatusChanged = errors.New("ticket inzwischen geändert")
 
-// ErrAlreadyClosed: das Ticket ist schon gelöst bzw. archiviert (z. B. eben auf dem
+// ErrAlreadyClosed: das Ticket ist schon gelöst bzw. geschlossen (z. B. eben auf dem
 // Board oder am anderen Server) – Service.Resolve schließt nie zweimal ab, nichts
 // wird gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
 var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
 
-// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn das Ticket nicht
-// archiviert ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
-// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben.
+// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn das Ticket noch nicht
+// erledigt ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
+// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben. Seit 0.82.102 archiviert der
+// Abschluss nicht mehr; geprüft wird deshalb der Status, nicht das Archiv.
 func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen bool, resolution, rootCause, userID string, noPartsNeeded bool) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -222,9 +262,9 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	tag, err := tx.Exec(ctx,
 		`UPDATE tickets SET status='resolved', resolution=$1,
 		root_cause=CASE WHEN btrim($2::text) = '' THEN root_cause ELSE $2::text END, no_parts_needed=$3,
-		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), archived_by=$5, updated_at=NOW()
-		WHERE id=$4 AND (NOT $7::bool OR archived_at IS NULL) AND ($6::text = '' OR status::text = $6::text)`,
-		resolution, rootCause, noPartsNeeded, id, userID, from, guard)
+		resolved_at=NOW(), updated_at=NOW()
+		WHERE id=$4 AND (NOT $6::bool OR status::text NOT IN ('resolved', 'closed')) AND ($5::text = '' OR status::text = $5::text)`,
+		resolution, rootCause, noPartsNeeded, id, from, guard)
 	if err != nil {
 		return err
 	}
@@ -238,7 +278,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	// (eigener Sicherungspunkt, damit die Transaktion gültig bleibt)
 	if sp, err := tx.Begin(ctx); err == nil {
 		if _, err := sp.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
-			VALUES ('ticket', $1, 'resolved', 'status', 'resolved', $2, 'Ticket gelöst und archiviert')`, id, userID); err != nil {
+			VALUES ('ticket', $1, 'resolved', 'status', 'resolved', $2, 'Ticket gelöst')`, id, userID); err != nil {
 			_ = sp.Rollback(ctx)
 		} else {
 			_ = sp.Commit(ctx)
@@ -247,11 +287,11 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	return nil
 }
 
-// checkOpen: Vorprüfung vor dem Abschluss. Schon archiviert → ErrAlreadyClosed;
+// checkOpen: Vorprüfung vor dem Abschluss. Schon erledigt → ErrAlreadyClosed;
 // mit from: nicht mehr im Status „from“ (oder nicht gefunden) → errStatusChanged.
 func (r *Repository) checkOpen(ctx context.Context, id, from string) error {
 	var open bool
-	err := r.db.QueryRow(ctx, `SELECT archived_at IS NULL AND ($2::text = '' OR status::text = $2::text)
+	err := r.db.QueryRow(ctx, `SELECT status::text NOT IN ('resolved', 'closed') AND ($2::text = '' OR status::text = $2::text)
 		FROM tickets WHERE id=$1::uuid`, id, from).Scan(&open)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -298,7 +338,7 @@ func (s *Service) Resolve(ctx context.Context, ticketID, resolution, rootCause, 
 }
 
 // ResolveFrom wie Resolve, aber nur, wenn das Ticket noch den Status „from“ hat und
-// nicht archiviert ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
+// nicht erledigt ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
 // über beide Server). changed = false: inzwischen geändert oder abgeschlossen – dann
 // ist nichts abgeschlossen. Geprüft vor dem Buchen der Teile und im Abschluss-Update.
 func (s *Service) ResolveFrom(ctx context.Context, ticketID, from, resolution, rootCause, userID string, noPartsNeeded bool) (bool, error) {
@@ -404,14 +444,17 @@ func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, r
 
 // QuickResolve schließt ein Ticket OHNE die Pflichtprüfung (Maßnahmen/
 // Ersatzteile) ab - für den generischen Archivieren-Weg (RecordArchiveWeb),
-// z.B. bei versehentlich angelegten Datensätzen. Die Ursachen-Pflicht der
-// Alarm-Tickets gilt auch hier.
-func (s *Service) QuickResolve(ctx context.Context, ticketID, resolution, rootCause, userID string) error {
+// z.B. bei versehentlich angelegten Datensätzen, das Verwerfen im Leitstand und
+// den Abgleich. Die Ursachen-Pflicht der Alarm-Tickets gilt auch hier. Ein schon
+// erledigtes Ticket wird nicht noch einmal abgeschlossen. archive: zusätzlich
+// sofort archivieren (Taste „Archivieren“, Verwerfen) – sonst archiviert erst der
+// Tageslauf nach der Frist (0.82.102).
+func (s *Service) QuickResolve(ctx context.Context, ticketID, resolution, rootCause, userID string, archive bool) error {
 	if err := s.repo.RequireRootCause(ctx, ticketID, rootCause); err != nil {
 		return err
 	}
-	err := s.repo.Resolve(ctx, ticketID, resolution, rootCause, userID, true)
-	if err == nil && eventBus != nil {
+	resolved, err := s.repo.quickResolve(ctx, ticketID, resolution, rootCause, userID, archive)
+	if err == nil && resolved && eventBus != nil {
 		eventBus.Publish("ticket.resolved", map[string]interface{}{
 			"id": ticketID, "resolved_by": userID,
 		})

@@ -9,7 +9,7 @@
   <div class="wt-head">
     <div class="wt-headrow">
       {{if .Chips}}<select class="form-input wt-chip" data-wt-chip aria-label="{{t "Ansicht"}}">
-        {{range .Chips}}<option value="{{.URL}}"{{if .Active}} selected{{end}}>{{.Label}} ({{.Count}})</option>{{end}}
+        {{range .Chips}}<option value="{{.URL}}"{{if .Active}} selected{{end}}>{{.Label}}{{if ge .Count 0}} ({{.Count}}){{end}}</option>{{end}}
       </select>{{else}}<span class="wt-chip-none"></span>{{end}}
       <button type="button" class="wt-ib wt-fold" data-wt-collapse aria-expanded="true" aria-label="{{t "Baum einklappen"}}" title="{{t "Baum einklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>
     </div>

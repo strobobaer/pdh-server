@@ -66,7 +66,7 @@ const (
 	resolvedText = "Im Fremdsystem erledigt"
 	// noteResolvedText steht im Verlauf, wenn der Abgleich den Lösungstext beim Abschließen setzt.
 	noteResolvedText = "Lösungstext beim Abschließen gesetzt (Fremdsystem meldet erledigt ohne Lösung)"
-	// noteBackfillResolved steht im Verlauf, wenn eine rückwirkende Meldung gleich erledigt und archiviert wird.
+	// noteBackfillResolved steht im Verlauf, wenn eine rückwirkende Meldung gleich erledigt angelegt wird.
 	noteBackfillResolved = "Im Fremdsystem erledigt, rückwirkend übernommen"
 	// noteClosedResolved: „Beendet am“ aus dem Fremdsystem hat den Vorgang erledigt.
 	noteClosedResolved = "Im Fremdsystem beendet – erledigt mit dem Datum aus dem Fremdsystem, ohne Material- und Zeitbuchung"
@@ -127,10 +127,12 @@ type CreateOptions struct {
 	// CreatedAt setzt created_at (Störmeldungen auch detected_at) in der
 	// Anlegetransaktion; nil = jetzt.
 	CreatedAt *time.Time
-	// Archive (nur mit abgeschlossenem Status): erledigt und archiviert in
+	// Archive (nur mit abgeschlossenem Status): gleich erledigt anlegen in
 	// DERSELBEN Transaktion (wie Resolve des Dienstes, ohne dessen eigene
 	// Verbindung und ohne Ereignis); die Folgeschritte des Anlegens (Ereignis,
-	// Aufgabenbrett) entfallen.
+	// Aufgabenbrett) entfallen. Archiviert wird seit 0.82.102 nicht mehr sofort,
+	// sondern im Tageslauf, sobald der Abschluss älter als die Frist ist (der Name
+	// bleibt, er steht auch in den gespeicherten Zählern n_archived).
 	Archive bool
 }
 
@@ -169,7 +171,9 @@ func NewTicketTarget(db *pgxpool.Pool, svc *tickets.Service) Target {
 			}
 			return t.ID, func() { svc.AfterCreate(t) }, nil
 		},
-		quickResolve: svc.QuickResolve,
+		quickResolve: func(ctx context.Context, id, resolution, rootCause, user string) error {
+			return svc.QuickResolve(ctx, id, resolution, rootCause, user, false) // archiviert erst der Tageslauf
+		},
 	}
 }
 
@@ -203,13 +207,15 @@ func NewFaultTarget(db *pgxpool.Pool, svc *faults.Service) Target {
 			}
 			return f.ID, func() { svc.AfterCreate(f) }, nil
 		},
-		quickResolve: svc.QuickResolve,
+		quickResolve: func(ctx context.Context, id, resolution, rootCause, user string) error {
+			return svc.QuickResolve(ctx, id, resolution, rootCause, user, false) // archiviert erst der Tageslauf
+		},
 	}
 }
 
 func (t *recordTarget) Create(ctx context.Context, values map[string]string, systemUser, origin string, opt CreateOptions) (string, error) {
 	if opt.Archive && !isFinalStatus(normalizeStatus(strings.TrimSpace(values["status"]))) && strings.TrimSpace(values["closed_at"]) == "" {
-		return "", errors.New("anlegen: archivieren nur mit abgeschlossenem Status")
+		return "", errors.New("anlegen: erledigt anlegen nur mit abgeschlossenem Status")
 	}
 	// Datensatz, Herkunftseintrag und Nacharbeit in EINER Transaktion: entweder
 	// gibt es danach beides (FindOrigin findet ihn) oder nichts.
@@ -289,7 +295,7 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	}
 	// „Beendet am“ hat schon mit dem Datum aus dem Fremdsystem abgeschlossen.
 	if opt.Archive && !res.closed {
-		if err := t.archiveTx(ctx, tx, id, res.cur, opt.CreatedAt, systemUser, noteBackfillResolved); err != nil {
+		if err := t.resolveTx(ctx, tx, id, res.cur, opt.CreatedAt, systemUser, noteBackfillResolved); err != nil {
 			return "", err
 		}
 	}
@@ -297,7 +303,7 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 		return "", fmt.Errorf("anlegen: %w", err)
 	}
 	if opt.Archive {
-		return id, nil // erledigt und archiviert: keine Folgeschritte des Anlegens
+		return id, nil // gleich erledigt: keine Folgeschritte des Anlegens
 	}
 	after() // Ereignis und Deck-Abgleich wie bei Service.Create
 	if t.onAfter != nil {
@@ -394,7 +400,7 @@ func (t *recordTarget) Apply(ctx context.Context, id string, values, notes map[s
 }
 
 // apply setzt die Felder. Abschließen (resolved) läuft nach der Transaktion über
-// QuickResolve, weil nur der Dienst Lösung, Archiv und Ereignis richtig setzt.
+// QuickResolve, weil nur der Dienst Lösung und Ereignis richtig setzt.
 func (t *recordTarget) apply(ctx context.Context, id string, values, notes map[string]string, user string, history bool) error {
 	tx, err := t.db.Begin(ctx)
 	if err != nil {
@@ -440,6 +446,20 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 	cur, err := t.scan(tx.QueryRow(ctx, t.selectSQL(true), id))
 	if err != nil {
 		return applyResult{}, fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
+	}
+	// Archiviert (0.82.102): schreibgeschützt bis zum Zurückholen – nichts übernehmen, nur
+	// ein Vermerk, wenn das Fremdsystem abweicht (die Zeile ist oben schon gesperrt).
+	var archived bool
+	if err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM `+t.table+` WHERE id = $1`, id).Scan(&archived); err != nil {
+		return applyResult{}, fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
+	}
+	if archived {
+		if history && valuesDiffer(cur, values) {
+			if err := archivedSkipNote(ctx, tx, t.refType, id, user); err != nil {
+				return applyResult{}, err
+			}
+		}
+		return applyResult{cur: cur}, nil
 	}
 	keys := make([]string, 0, len(values))
 	for k := range values {
@@ -589,12 +609,12 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 		resolve = false // schon erledigt, mit dem Datum aus dem Fremdsystem
 	}
 	if resolve && IsSilent(ctx) {
-		// Still (rückwirkend anwenden): in derselben Transaktion erledigen wie
-		// archiveTx – ohne QuickResolve (eigene Verbindung, Ereignis, Hinweise).
+		// Still (rückwirkend anwenden): in derselben Transaktion erledigen über
+		// resolveTx – ohne QuickResolve (eigene Verbindung, Ereignis, Hinweise).
 		if strings.TrimSpace(cur["resolution"]) == "" {
 			cur["resolution"] = resolvedText
 		}
-		if err := t.archiveTx(ctx, tx, id, cur, nil, user, noteFor(notes, "status")); err != nil {
+		if err := t.resolveTx(ctx, tx, id, cur, nil, user, noteFor(notes, "status")); err != nil {
 			return applyResult{}, err
 		}
 		cur["status"] = "resolved"
@@ -606,7 +626,7 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 // closedAtTx übernimmt „Beendet am“ (nv, leer = geleert) in tx und liefert, ob
 // der Vorgang dabei erledigt wurde.
 //
-//   - Gesetzt, Vorgang offen: erledigt und archiviert über archiveTx mit dem
+//   - Gesetzt, Vorgang offen: erledigt über resolveTx mit dem
 //     Datum als Lösungszeit – keine Pflichtprüfung (auch nicht die Ursachen-
 //     Pflicht der Alarm-Tickets), keine Materialbuchung (no_parts_needed),
 //     keine Zeitbuchung; reservierte Teile gibt Auslöser 091 frei. Fehlt die
@@ -617,6 +637,8 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 //     „erledigt“ sagt und die Lösungszeit aus dem Abgleich kam (letzter
 //     Verlaufseintrag closed_at); ein im PDH abgeschlossener Vorgang bleibt
 //     erledigt. Auslöser 108 leert Archiv- und Lösungszeit.
+//
+// Archiviert wird nie sofort (0.82.102): das macht der Tageslauf nach der Frist.
 //
 // Jede Übernahme steht im Verlauf (Feld closed_at, auch beim Anlegen): daran
 // erkennt ein späteres Leeren, dass das Datum aus dem Abgleich kam.
@@ -677,7 +699,7 @@ func (t *recordTarget) closedAtTx(ctx context.Context, tx pgx.Tx, id string, cur
 			}
 		}
 	}
-	if err := t.archiveTx(ctx, tx, id, cur, &tm, user, noteClosedResolved); err != nil {
+	if err := t.resolveTx(ctx, tx, id, cur, &tm, user, noteClosedResolved); err != nil {
 		return false, err
 	}
 	if err := t.note(ctx, tx, id, actionSync, "closed_at", ov, nv, noteFor(notes, "closed_at"), user); err != nil {
@@ -731,6 +753,38 @@ const (
 	noteDowntimeFailed  = "Stillstand nicht erfasst: "
 )
 
+// archivedDowntimeDiffers: Würde der Abgleich am archivierten Stillstand (Beginn aStart,
+// Ende aEnd, Anlage, Grund) etwas ändern, wäre er nicht archiviert? Es gelten dieselben
+// Regeln wie beim Schreiben: ein vorhandenes Ende wird nie geleert, ein Beginn hinter dem
+// vorhandenen Ende ohne neues Ende verschiebt nichts, ein Ende nicht nach dem Beginn ändert
+// nichts. Ohne Anlage schreibt der Abgleich den Stillstand gar nicht (er bricht vor dem
+// Update ab) – dann gibt es auch keine Abweichung, die einen Archiv-Vermerk verdient.
+func archivedDowntimeDiffers(aStart time.Time, aEnd *time.Time, aInfra, aReason string,
+	start time.Time, wantEnd *time.Time, infra, reason string) bool {
+	if infra == "" {
+		return false
+	}
+	newStart := start
+	if wantEnd == nil && aEnd != nil && !aEnd.After(start) {
+		newStart = aStart
+	}
+	newEnd := aEnd
+	if wantEnd != nil {
+		if e := wantEnd.Truncate(time.Microsecond); e.After(start) {
+			newEnd = &e
+		}
+	}
+	switch {
+	case !newStart.Equal(aStart):
+		return true
+	case (newEnd == nil) != (aEnd == nil), newEnd != nil && !newEnd.Equal(*aEnd):
+		return true
+	case infra != aInfra:
+		return true
+	}
+	return reason != aReason
+}
+
 // syncDowntimeTx führt den Stillstand der Störmeldung in der Stillstandserfassung
 // (downtimes, je Störmeldung eine Zeile über fault_id) nach dem Stand cur:
 // Anlage, Grund (mit Namen aus dem Katalog), Beginn und Ende.
@@ -765,15 +819,24 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 	if wantEnd != nil {
 		endText = canonTime(*wantEnd)
 	}
-	var archived bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NOT NULL)`,
-		id).Scan(&archived); err != nil {
+	infra := strings.TrimSpace(cur["infrastructure_id"])
+	reason := strings.TrimSpace(cur["downtime_reason_id"])
+	// Archivierter Stillstand: nichts ändern, nichts neu anlegen – weicht das Fremdsystem
+	// ab, ein Vermerk an der Störmeldung (einmal, nicht je Lauf), statt still zu schweigen.
+	var aStart time.Time
+	var aEnd *time.Time
+	var aInfra, aReason string
+	switch err := tx.QueryRow(ctx, `SELECT started_at, ended_at, COALESCE(infrastructure_id::text, ''), COALESCE(reason_id::text, '')
+		FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NOT NULL ORDER BY started_at DESC LIMIT 1`,
+		id).Scan(&aStart, &aEnd, &aInfra, &aReason); {
+	case err == nil:
+		if archivedDowntimeDiffers(aStart, aEnd, aInfra, aReason, start, wantEnd, infra, reason) {
+			return archivedSkipNote(ctx, tx, t.refType, id, user)
+		}
+		return nil
+	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("abgleich: stillstand: %w", err)
 	}
-	if archived {
-		return nil
-	}
-	infra := strings.TrimSpace(cur["infrastructure_id"])
 	if infra == "" {
 		return t.note(ctx, tx, id, actionSync, "downtime_start", "", startText, noteDowntimeNoAsset, user)
 	}
@@ -785,7 +848,6 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 			return err
 		}
 	}
-	reason := strings.TrimSpace(cur["downtime_reason_id"])
 	if _, err := tx.Exec(ctx, `SAVEPOINT pdh_downtime`); err != nil {
 		return fmt.Errorf("abgleich: stillstand: %w", err)
 	}
@@ -872,27 +934,28 @@ func (t *recordTarget) finishResolve(ctx context.Context, id string, res applyRe
 	return nil
 }
 
-// archiveTx erledigt und archiviert den Datensatz in tx. Der Zeilenstand
-// entspricht Repository.Resolve der Dienste (tickets/resolve.go,
-// faults/repository.go) mit no_parts_needed = true wie QuickResolve: Status
-// resolved, Lösung und Ursache wie übergeben, resolved_at, archived_at
-// (COALESCE wie dort), archived_by, updated_at. Abweichend: resolved_at ist der
-// Anlagezeitpunkt aus dem Fremdsystem (sonst jetzt), damit Auswertungen keine
+// resolveTx erledigt den Datensatz in tx. Der Zeilenstand entspricht dem
+// QuickResolve der Dienste (tickets/resolve.go, faults/repository.go) mit
+// no_parts_needed = true: Status resolved, Lösung und Ursache wie übergeben,
+// resolved_at, updated_at. Abweichend: resolved_at ist der Zeitpunkt aus dem
+// Fremdsystem (Anlage- bzw. Beendet-Datum, sonst jetzt), damit Auswertungen keine
 // Bearbeitungszeit vom Anlegen bis heute zählen; der Verlaufseintrag ist "sync"
-// statt "resolved" (Text message, z. B. noteBackfillResolved).
-func (t *recordTarget) archiveTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, resolvedAt *time.Time, user, message string) error {
+// statt "resolved" (Text message, z. B. noteBackfillResolved). Archiviert wird
+// nicht (0.82.102): das macht der Tageslauf, sobald resolved_at älter als die Frist
+// ist – rückwirkend übernommene, längst erledigte Zeilen also beim nächsten Lauf.
+func (t *recordTarget) resolveTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, resolvedAt *time.Time, user, message string) error {
 	resolution := cur["resolution"]
 	if strings.TrimSpace(resolution) == "" {
-		return fmt.Errorf("abgleich: %s archivieren: Lösung fehlt", t.refType)
+		return fmt.Errorf("abgleich: %s erledigen: Lösung fehlt", t.refType)
 	}
 	var at any
 	if resolvedAt != nil {
 		at = *resolvedAt
 	}
 	if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET status = 'resolved', resolution = $2, root_cause = $3,
-		no_parts_needed = true, resolved_at = COALESCE($4::timestamptz, NOW()), archived_at = COALESCE(archived_at, NOW()),
-		archived_by = $5, updated_at = NOW() WHERE id = $1`, id, resolution, cur["root_cause"], at, nilIfEmpty(user)); err != nil {
-		return fmt.Errorf("abgleich: %s archivieren: %w", t.refType, err)
+		no_parts_needed = true, resolved_at = COALESCE($4::timestamptz, NOW()), updated_at = NOW() WHERE id = $1`,
+		id, resolution, cur["root_cause"], at); err != nil {
+		return fmt.Errorf("abgleich: %s erledigen: %w", t.refType, err)
 	}
 	return t.note(ctx, tx, id, actionSync, "status", cur["status"], "resolved", message, user)
 }

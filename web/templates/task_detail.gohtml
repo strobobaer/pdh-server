@@ -11,7 +11,7 @@
   <span class="badge {{$t.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$t.StatusLabel}}</span>
 </div>
 
-{{template "record-meta-slot" (dict "Module" "task" "ID" $t.ID)}}
+{{template "rec-archived" $}}{{template "record-meta-slot" (dict "Module" "task" "ID" $t.ID)}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
@@ -25,7 +25,7 @@
 
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
-{{template "work-do" (dict "Kind" "task" "ID" $t.ID "Open" $t.CanResolve "Title" "Aufgabe erledigen" "Label" "Erledigen" "Icon" "ti-circle-check" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "ArchiveURL" "/tasks?view=archive")}}
+{{template "work-do" (dict "Kind" "task" "ID" $t.ID "Open" $t.CanResolve "Title" "Aufgabe erledigen" "Label" "Erledigen" "Icon" "ti-circle-check" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "Base" "/tasks" "Archived" .RecArchived)}}
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
   <div>
     <div class="card">

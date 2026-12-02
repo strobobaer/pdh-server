@@ -18,7 +18,7 @@ func TestWorkRoute(t *testing.T) {
 		"view=due":                  {"items", "open"}, // alte Adressen
 		"view=list":                 {"items", "open"},
 		"view=archive":              {"items", "archive"},
-		"view=done":                 {"items", "archive"},
+		"view=done":                 {"items", "done"}, // fruehere Adresse „Erledigt“ (0.82.102: eigener Chip)
 		"status=pending":            {"items", "s:pending"},
 		"unassigned=1":              {"items", "free"},
 		"unassigned=true":           {"items", "noproject"},
@@ -57,7 +57,7 @@ func TestWorkChips(t *testing.T) {
 			t.Errorf("Chip %s aktiv=%v", c.Key, c.Active)
 		}
 	}
-	want := map[string]int{"open": 2, "mine": 1, "free": 1, "s:open": 1, "s:pending": 1, "overdue": 1, "planned": 1, "archive": -1}
+	want := map[string]int{"open": 2, "mine": 1, "free": 1, "s:open": 1, "s:pending": 1, "overdue": 1, "planned": 1, "done": -1, "archive": -1} // ohne workCountClosed: keine Zahl
 	for k, n := range want {
 		if got[k] != n {
 			t.Errorf("Chip %s: %d, will %d", k, got[k], n)
@@ -171,10 +171,23 @@ func TestMaintenanceWorkArea(t *testing.T) {
 	}
 	out = renderPage(t, tmpl, "maintenance", MaintenancePageData{View: "archive", Area: workArea{Kind: k, Tab: "items", Chip: "archive", Extra: extra,
 		Chips: []workChip{{Key: "archive", Label: "Archiv", Icon: "ti-archive", URL: "/maintenance?tab=items&chip=archive", Count: -1, Active: true}}}})
-	for _, want := range []string{`class="kvp-chip on"`, "nur mit Abweichungen", "Noch nichts abgeschlossen."} {
+	for _, want := range []string{`class="kvp-chip on"`, "nur mit Abweichungen", "Noch nichts archiviert.", `name="chip" value="archive"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Wartungs-Archiv enthält %q nicht", want)
 		}
+	}
+	// Chip „Erledigt“: eigene Leermeldung; archivierte Zeilen tragen das Schild „archiviert“
+	out = renderPage(t, tmpl, "maintenance", MaintenancePageData{View: "archive", Area: workArea{Kind: k, Tab: "items", Chip: "done", Extra: extra}})
+	for _, want := range []string{"Nichts erledigt, das noch nicht archiviert ist.", `name="chip" value="done"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Wartung Erledigt enthält %q nicht", want)
+		}
+	}
+	task := &maintenance.MaintenanceTask{ID: "m9", Title: "Filter tauschen", Status: maintenance.TaskDone}
+	out = renderPage(t, tmpl, "maintenance", MaintenancePageData{View: "archive", Area: workArea{Kind: k, Tab: "items", Chip: "archive", Extra: extra},
+		Done: []doneRow{{Task: task, Archived: true}, {Task: &maintenance.MaintenanceTask{ID: "m8", Title: "Öl prüfen", Status: maintenance.TaskDone}}}})
+	if n := strings.Count(out, `<i class="ti ti-archive"></i> archiviert</span>`); n != 1 {
+		t.Errorf("Schild „archiviert“ %d-mal, erwartet 1", n)
 	}
 }
 
@@ -220,6 +233,9 @@ func TestDashboardCountersMatchLists(t *testing.T) {
 	// Kacheln fuehren in die passende Liste (nicht nur auf die Startseite des Moduls)
 	for raw, want := range map[string][2]string{
 		"tab=items&chip=open": {"items", "open"}, "tab=items&chip=due": {"items", "due"}, "tab=items&chip=mine": {"items", "mine"},
+		// Blättern im Wartungsarchiv (c5.1): ein ausdrücklicher Chip gewinnt gegen view=archive
+		"view=archive&chip=done&page=2": {"items", "done"}, "view=archive&chip=archive&page=2": {"items", "archive"},
+		"view=archive": {"items", "archive"}, "view=done": {"items", "done"},
 	} {
 		q, _ := url.ParseQuery(raw)
 		if tab, chip := workRoute(q); tab != want[0] || chip != want[1] {

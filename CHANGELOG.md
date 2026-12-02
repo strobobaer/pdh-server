@@ -10,6 +10,29 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.102] – 2026-12-02
+
+### Neu
+- An jeder Anlage zeigt der Reiter „Vorgänge“ offene, erledigte und archivierte Vorgänge (filterbar, mit Unteranlagen); es erscheinen nur Arten, die du ansehen darfst.
+- Archivierte Vorgänge stehen weiter sichtbar in den Listen (Filter „Archiv“) und im Baum unter ihrer Anlage; „Erledigt“ ist ein eigener Filter.
+- „Aus dem Archiv zurückholen“ mit Grund: wahlweise erledigt lassen und nachbearbeiten oder wieder öffnen; der Grund steht im Verlauf.
+- Die Tage bis zur automatischen Archivierung stellst du je Art ein (Vorgabe 10, 0 = nie); für Stillstände auch in der Karte „Stillstandsgründe“ unter Infrastruktur.
+
+### Geändert
+- Erledigtes wird erst nach der eingestellten Zahl von Tagen archiviert und bleibt bis dahin bearbeitbar; archiviert wird jede Nacht um 02:30.
+- Tickets, Störungen und Aufgaben, die vor dem Update erledigt wurden, sind schon archiviert und damit schreibgeschützt; zum Nachtragen holst du sie aus dem Archiv zurück.
+- Wartungsaufträge, Rüstzeiten und Stillstände archiviert der erste nächtliche Lauf nach dem Update, wenn ihr Abschluss bzw. Ende länger als die eingestellten Tage zurückliegt.
+- Der Abgleich übernimmt an archivierten Vorgängen keine Änderungen aus dem Fremdsystem mehr (er öffnet sie nicht wieder und leert kein „Beendet am“), sondern schreibt einen Vermerk in den Verlauf – auch bei einem archivierten Stillstand einer Störmeldung.
+- Den Abschluss-Assistenten eines archivierten Vorgangs kannst du ansehen; abschließen geht erst nach dem Zurückholen.
+- „Erledigt lassen, nur nachbearbeiten“ schreibt nur den Grund in den Verlauf, ohne Statuswechsel; die Statusauswahl erscheint nur bei „Wieder öffnen“.
+- Archiviertes ist schreibgeschützt und zählt weiter in allen Auswertungen und Zeitsummen; Zeitbuchungen lassen sich mit Grund korrigieren, Material kann bis 90 Tage nach dem Abschluss zurückgegeben werden.
+- Die Kennzahl „Erledigt <Jahr>“ führt ins Archiv.
+- Die Schnittstellen /api/v1/faults und /api/v1/tickets liefern ohne status nur offene Vorgänge, mit status=done die erledigten und mit status=archive die archivierten.
+
+### Sicherheit
+- Checklisten, Zuweisen, Planer und das Verschieben auf dem Board prüfen die Abteilung des Vorgangs: Vorgänge einer fremden Abteilung, an denen du nicht beteiligt bist, lassen sich dort nicht mehr ändern.
+- Neue Rechte „aus dem Archiv zurückholen“ je Art (Tickets, Störungen, Aufgaben, Wartung, Rüstzeiten, Stillstände), vergeben an Administrator und Manager.
+
 ## [0.82.101] – 2026-12-02
 
 ### Neu

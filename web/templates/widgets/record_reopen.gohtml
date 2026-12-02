@@ -1,0 +1,29 @@
+{{/*
+  Fenster „Aus dem Archiv zurückholen“ (0.82.102, record_reopen.go): Fragment von
+  GET /records/{art}/{id}/reopen. pdh-app.js (pdhReopen) setzt es in die Seite, öffnet es
+  und schickt es per fetch an dieselbe Adresse. Daten: reopenDialog. Beide Rahmen.
+*/}}
+{{define "record-reopen"}}
+<dialog class="rec-reopen-dlg" data-reopen-dlg aria-labelledby="rr-title-{{.ID}}">
+  <form class="rr-form" method="post" action="{{.Action}}" data-reopen-form>
+    <h2 id="rr-title-{{.ID}}"><i class="ti ti-restore" aria-hidden="true"></i> {{t "Aus dem Archiv zurückholen"}}</h2>
+    <fieldset class="rr-ways">
+      <legend>{{t "Wie geht es weiter?"}}</legend>
+      <label class="rr-way"><input type="radio" name="mode" value="keep" checked>
+        <span><b>{{t "Erledigt lassen, nur nachbearbeiten"}}</b><small>{{t "Status und Abschlusszeit bleiben, nur der Schreibschutz fällt."}}</small></span></label>
+      <label class="rr-way"><input type="radio" name="mode" value="open"{{if .Blocked}} disabled{{end}}>
+        <span><b>{{t "Wieder öffnen"}}</b><small>{{if .Running}}{{t "Der Eintrag läuft wieder – das Ende wird geleert."}}{{else}}{{t "Der Vorgang bekommt wieder einen offenen Status."}}{{end}}</small></span></label>
+      {{with .Blocked}}<p class="rr-note" role="note">{{.}}</p>{{end}}
+    </fieldset>
+    {{if .Statuses}}<label class="rr-field" data-reopen-status hidden>{{t "Status beim Wiederöffnen"}}
+      <select name="status" disabled>{{range .Statuses}}<option value="{{.Value}}">{{t .Label}}</option>{{end}}</select></label>{{end}}
+    <label class="rr-field">{{t "Grund (Pflicht, steht im Verlauf)"}}
+      <textarea name="reason" required maxlength="1000" rows="3"></textarea></label>
+    <p class="rr-msg" role="alert" data-reopen-msg></p>
+    <div class="rr-bar">
+      <button type="button" class="btn" data-reopen-close>{{t "Abbrechen"}}</button>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-restore" aria-hidden="true"></i> {{t "Zurückholen"}}</button>
+    </div>
+  </form>
+</dialog>
+{{end}}

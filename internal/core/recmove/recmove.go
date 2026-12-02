@@ -29,6 +29,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/archive"
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/ruesten"
 	"pdh/internal/modules/stillstand"
@@ -395,6 +396,12 @@ func Convert(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 	if !uuidRe.MatchString(req.ActorID) {
 		return Result{}, ErrActor
 	}
+	// Archiviert (0.82.102): schreibgeschützt bis zum Zurückholen – nicht umwandeln.
+	if archived, err := sourceArchived(ctx, tx, req.FromKind, req.FromID); err != nil {
+		return Result{}, fmt.Errorf("umwandeln: archiv prüfen: %w", err)
+	} else if archived {
+		return Result{Blocked: archive.BlockText}, nil
+	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.sync_silent', '1', true), set_config('pdh.sync_origin', '1', true)`); err != nil {
 		return Result{}, err
 	}
@@ -416,6 +423,17 @@ func Convert(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 		return Result{}, err
 	}
 	return res, nil
+}
+
+// sourceArchived sperrt den Quellvorgang (FOR UPDATE, bis zum Ende der Transaktion des
+// Aufrufers) und prüft das Archiv unter dieser Sperre (c2.3): sonst könnte der Tageslauf
+// ihn zwischen Prüfung und Umwandeln archivieren. Arten ohne Archiv: false.
+func sourceArchived(ctx context.Context, tx pgx.Tx, fromKind, id string) (bool, error) {
+	kind, ok := archive.KindOf(fromKind)
+	if !ok {
+		return false, nil
+	}
+	return archive.ArchivedForUpdate(ctx, tx, kind, id)
 }
 
 // convertSetupKind: Rüstzeit ↔ Ordnung & Sauberkeit – nur die Art und die
@@ -572,13 +590,9 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			args...); err != nil {
 			return "", fmt.Errorf("umwandeln: %s anlegen: %w", Label(req.ToKind), err)
 		}
-		if final {
-			// Erledigt heißt archiviert – wie beim Übernehmen erledigter Zeilen.
-			if _, err := tx.Exec(ctx, `UPDATE `+table+` SET archived_at = resolved_at, archived_by = $2::uuid WHERE id = $1::uuid`,
-				id, req.ActorID); err != nil {
-				return "", fmt.Errorf("umwandeln: %s archivieren: %w", Label(req.ToKind), err)
-			}
-		}
+		// Erledigt (mit dem Ende als Abschlusszeit) heißt nicht mehr archiviert: das
+		// macht der Tageslauf, sobald der Abschluss älter als die Frist ist (0.82.102) –
+		// wie beim Übernehmen erledigter Zeilen aus dem Abgleich.
 		return id, nil
 	}
 	// Zuständigkeit wie am alten Vorgang (der Auslöser füllt leere Felder mit

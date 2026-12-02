@@ -173,7 +173,7 @@ func TestReservationIntegration(t *testing.T) {
 	if stock() != 3 {
 		t.Fatalf("Reservierung f4: Bestand %v (3)", stock())
 	}
-	must(svc.QuickResolve(ctx, f4, "Verworfen: doppelt", "", uid))
+	must(svc.QuickResolve(ctx, f4, "Verworfen: doppelt", "", uid, true))
 	if stock() != 6 || reserved() != 0 {
 		t.Fatalf("nach Verwerfen: Bestand %v (6), reserviert %v (0)", stock(), reserved())
 	}

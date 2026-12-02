@@ -999,7 +999,7 @@ func (s *Store) Update(ctx context.Context, id string, in ManualInput, userID st
 // und die Summe der Dauer abgeschlossener Rüstzeiten in Minuten – beides
 // über alle Treffer, nicht nur die Seite.
 func (s *Store) List(ctx context.Context, f Filter) (entries []Entry, total, sumMinutes int, err error) {
-	where := []string{"s.archived_at IS NULL"}
+	where := []string{"true"}
 	var args []any
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
 	if f.InfraID != "" {
@@ -1064,9 +1064,11 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 }
 
 // Overdue liefert laufende Rüstzeiten, deren Höchstdauer samt Karenzzeit
-// zum Zeitpunkt now abgelaufen ist.
+// zum Zeitpunkt now abgelaufen ist. Aus dem Archiv zurückgeholte Rüstzeiten
+// (unarchived_at, „läuft wieder“ seit 0.82.102) behalten ihren alten Beginn und
+// werden deshalb nicht überwacht – sonst gäbe es sofort eine falsche Störmeldung.
 func (s *Store) Overdue(ctx context.Context, now time.Time) ([]Entry, error) {
-	rows, err := s.DB.Query(ctx, entrySelect+` WHERE s.status = 'running' AND s.archived_at IS NULL AND s.kind = 'setup' AND s.origin <> 'sync'
+	rows, err := s.DB.Query(ctx, entrySelect+` WHERE s.status = 'running' AND s.archived_at IS NULL AND s.unarchived_at IS NULL AND s.kind = 'setup' AND s.origin <> 'sync'
 		AND s.started_at + make_interval(mins => s.max_minutes + s.grace_minutes) <= $1 ORDER BY s.started_at`, now)
 	if err != nil {
 		return nil, err

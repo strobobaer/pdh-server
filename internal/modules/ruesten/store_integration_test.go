@@ -664,3 +664,23 @@ func TestNoChangeQueueEntries(t *testing.T) {
 		t.Fatalf("record_change_queue: %d Einträge", n)
 	}
 }
+
+// Archivierte Rüstzeiten zählen in Liste und Summe weiter (Auswertungen nehmen nichts aus).
+func TestRuestenListIncludesArchived(t *testing.T) {
+	f := newFx(t)
+	line := f.infra("arch", nil)
+	usr := f.user(false)
+	chg := f.reasonKey("changeover")
+	at := time.Date(2026, 1, 5, 8, 0, 0, 0, time.UTC)
+	end := at.Add(30 * time.Minute)
+	e, err := f.s.Create(f.ctx, ManualInput{InfraID: line, ReasonID: chg, StartedAt: at, EndedAt: &end}, usr)
+	must(t, err)
+	if _, err := f.s.DB.Exec(f.ctx, `UPDATE setup_times SET archived_at = now() WHERE id = $1::uuid`, e.ID); err != nil {
+		t.Fatal(err)
+	}
+	_, total, sum, err := f.s.List(f.ctx, Filter{InfraID: line})
+	must(t, err)
+	if total != 1 || sum != 30 {
+		t.Fatalf("archivierte Rüstzeit zählt nicht: total=%d sum=%d", total, sum)
+	}
+}

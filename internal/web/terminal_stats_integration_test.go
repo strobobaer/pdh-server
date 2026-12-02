@@ -99,6 +99,12 @@ func TestTerminalStatsSlides(t *testing.T) {
 	if su == nil || statNum(su, "Rüstzeiten (7 Tage)") != "1" || statNum(su, "Ø Dauer") != "30 min" || sumSeries(su, "Anzahl") != 1 {
 		t.Errorf("Rüstzeiten mit Recht: %+v", su)
 	}
+	// Archivierte Rüstzeiten zählen weiter (Tageslauf archiviert erledigte Einträge).
+	e.exec(`UPDATE setup_times SET archived_at = now() WHERE infrastructure_id = $1::uuid`, g.infraA1)
+	_, slides = g.statSlides(cG)
+	if su = slides[2].Stats; su == nil || statNum(su, "Rüstzeiten (7 Tage)") != "1" {
+		t.Errorf("archivierte Rüstzeit zählt nicht (TestTerminalSetupSlideCountsArchived): %+v", su)
+	}
 	// Ein Kreisdiagramm nach Anlagen: ein Stück für die Anlage mit der Rüstzeit (100 %), ohne Gründe (Folie). Die Farbe
 	// kommt aus der festen Zuordnung über alle Anlagen der Datenbank (andere Tests legen ebenfalls Anlagen an).
 	wantColor := plantColors(strings.Split(e.id(`SELECT string_agg(id::text, ',' ORDER BY id) FROM infrastructure`), ","))[g.infraA1]

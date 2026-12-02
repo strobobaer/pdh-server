@@ -156,6 +156,14 @@ func (h *Handler) completionKind(w http.ResponseWriter, r *http.Request) (comple
 		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": tr(lang, "Keine Berechtigung, diesen Vorgang zu bearbeiten.")})
 		return k, "", false
 	}
+	// archiviert: ansehen (GET) geht, schreiben erst nach dem Zurückholen
+	if !isWriteMethod(r.Method) {
+		return k, id, true
+	}
+	if err := h.recordWritable(r.Context(), k.RefType, id); err != nil {
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
+		return k, "", false
+	}
 	return k, id, true
 }
 

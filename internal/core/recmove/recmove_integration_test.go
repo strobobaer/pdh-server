@@ -628,8 +628,9 @@ func commentHas(t *testing.T, pool *pgxpool.Pool, kind, id, like string) int {
 }
 
 // B1: eine beendete Rüstzeit (auch im Status „Störung“) wird ein erledigter
-// und archivierter Vorgang mit dem Ende als Lösungszeit.
-func TestConvertEndedSetupIsResolvedAndArchived(t *testing.T) {
+// Vorgang mit dem Ende als Lösungszeit. Archiviert wird er nicht sofort, sondern
+// im Tageslauf nach der Frist (0.82.102).
+func TestConvertFinalNotArchived(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
 	infra := newInfra(t, pool)
@@ -646,8 +647,8 @@ func TestConvertEndedSetupIsResolvedAndArchived(t *testing.T) {
 		var st string
 		var resolved, archived *time.Time
 		must(t, pool.QueryRow(ctx, `SELECT status::text, resolved_at, archived_at FROM tickets WHERE id = $1::uuid`, res.NewID).Scan(&st, &resolved, &archived))
-		if st != "resolved" || resolved == nil || !resolved.Equal(end) || archived == nil || !archived.Equal(end) {
-			t.Errorf("%s: Ticket %s, erledigt %v, archiviert %v (erwartet resolved, %v)", status, st, resolved, archived, end)
+		if st != "resolved" || resolved == nil || !resolved.Equal(end) || archived != nil {
+			t.Errorf("%s: Ticket %s, erledigt %v, archiviert %v (erwartet resolved, %v, nicht archiviert)", status, st, resolved, archived, end)
 		}
 	}
 }
@@ -819,5 +820,53 @@ func TestConvertSetupDowntimeCarries(t *testing.T) {
 	}
 	if n := histHas(t, pool, "setup", res.NewID, "Beendet von: "); n != 1 {
 		t.Errorf("Rüstzeit: „Beendet von“ %d-mal", n)
+	}
+}
+
+// 0.82.102: archivierte Vorgänge sind schreibgeschützt – das Umwandeln (auch rückwirkend im
+// Abgleich) sperrt mit dem Sperrtext und ändert nichts.
+func TestConvertArchivedBlocked(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	tid := newTicket(t, pool, infra, "Archiviert "+suffix(), "resolved")
+	_, err := pool.Exec(ctx, `UPDATE tickets SET resolved_at = now(), archived_at = now() WHERE id = $1::uuid`, tid)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: KindTicket, FromID: tid, ToKind: KindFault, ActorID: systemUser})
+	if res.Blocked != "Archiviert – zuerst aus dem Archiv zurückholen." || res.NewID != "" {
+		t.Fatalf("Umwandeln archiviert: %+v", res)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM tickets WHERE id = $1::uuid AND archived_at IS NOT NULL`, tid); n != 1 {
+		t.Fatalf("Ticket verändert")
+	}
+	// erledigt, nicht archiviert: geht weiter
+	t2 := newTicket(t, pool, infra, "Erledigt "+suffix(), "resolved")
+	if res := convert(t, pool, Request{FromKind: KindTicket, FromID: t2, ToKind: KindFault, ActorID: systemUser}); res.Blocked != "" || res.NewID == "" {
+		t.Fatalf("Umwandeln erledigt: %+v", res)
+	}
+}
+
+// c2.3: Die Archivprüfung des Umwandelns sperrt den Quellvorgang – der Tageslauf kann ihn
+// zwischen Prüfung und Umwandeln nicht archivieren (er wartet auf die Sperre).
+func TestConvertArchiveCheckLocks(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	tid := newTicket(t, pool, infra, "Sperre "+suffix(), "resolved")
+	tx, err := pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	blocked, err := sourceArchived(ctx, tx, KindTicket, tid)
+	must(t, err)
+	if blocked {
+		t.Fatal("erledigtes Ticket als archiviert gemeldet")
+	}
+	other, err := pool.Begin(ctx)
+	must(t, err)
+	defer other.Rollback(ctx) //nolint:errcheck
+	_, err = other.Exec(ctx, `SET LOCAL lock_timeout = '200ms'`)
+	must(t, err)
+	if _, err := other.Exec(ctx, `UPDATE tickets SET archived_at = now() WHERE id = $1::uuid`, tid); err == nil {
+		t.Fatal("Quellvorgang während der Archivprüfung archivierbar (keine Sperre)")
 	}
 }

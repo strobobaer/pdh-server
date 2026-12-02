@@ -848,6 +848,16 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 			return
 		}
 	}
+	// Vorgang archiviert (Festlegung 8): nur wer fremde Zeiten in der Abteilung der Buchung
+	// bearbeiten darf (mayEditOtherTime); den Grund verlangt attGate schon, er geht in den
+	// Verlauf des Vorgangs (itemHist).
+	if zeitTargetKind(rt) == "" && refID != "" && h.recordArchived(ctx, rt, refID) &&
+		!h.mayEditOtherTime(r, timeEntryCur{UserID: owner, InfraID: infra}) {
+		lang := h.requestLang(r)
+		http.Error(w, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")+" "+
+			tr(lang, "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf."), http.StatusLocked)
+		return
+	}
 	what := zeitKindLabelWhat(rt, title)
 	oldT := fmt.Sprintf("%s, %s–%s", what, st.In(workLocation).Format(attTimeFmt), en.In(workLocation).Format("15:04"))
 	if forgotten {

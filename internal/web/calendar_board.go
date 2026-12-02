@@ -750,6 +750,10 @@ func (h *Handler) CalendarMoveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	if err := h.recordWritable(ctx, m.ref, in.ID); err != nil { // archiviert (archive_guard.go)
+		completionJSON(w, http.StatusLocked, map[string]any{"error": h.archiveBlockMsg(r)})
+		return
+	}
 	var old string
 	_ = h.db.QueryRow(ctx, `SELECT COALESCE(to_char(due_date, 'DD.MM.YYYY'), '') FROM `+m.table+` WHERE id = $1::uuid`, in.ID).Scan(&old)
 	q := `UPDATE ` + m.table + ` SET due_date = CASE WHEN due_date IS NULL THEN $2::date + time '12:00' ELSE due_date + ($2::date - due_date::date) END, updated_at = NOW() WHERE id = $1::uuid`

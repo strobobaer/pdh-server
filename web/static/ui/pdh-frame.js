@@ -110,6 +110,8 @@
       else failed(new Error(T('Der Assistent ist nicht geladen – bitte die Seite neu laden.')));
     },
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
+    // Aus dem Archiv zurückholen: Fenster vom Server (pdh-app.js, record_reopen.go)
+    'rec-reopen': function (arg) { if (typeof window.pdhReopen === 'function') window.pdhReopen(arg); },
     // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Inventur-Fenster, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
     'stocktake': function () { if (typeof window.openStocktakeModal === 'function') window.openStocktakeModal(); else location.href = '/inventory#inventur'; },
