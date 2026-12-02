@@ -497,7 +497,7 @@ func (s *Store) IntervalsSince(ctx context.Context, ids []string, since time.Tim
 		return nil, nil
 	}
 	rows, err := s.DB.Query(ctx, `SELECT t.infrastructure_id::text, COALESCE(NULLIF(t.reason_name, ''), 'ohne Grund'), t.started_at, COALESCE(t.ended_at, now())
-		  FROM downtimes t WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.archived_at IS NULL AND t.started_at >= $2
+		  FROM downtimes t WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.started_at >= $2
 		 ORDER BY t.started_at`, ids, since)
 	if err != nil {
 		return nil, err
@@ -524,7 +524,7 @@ func (s *Store) StatsByReason(ctx context.Context, ids []string, since time.Time
 	rows, err := s.DB.Query(ctx, `SELECT COALESCE(NULLIF(t.reason_name, ''), 'ohne Grund') AS n,
 		       COUNT(*)::int, COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(t.ended_at, now()) - t.started_at)) / 60), 0)::float8
 		  FROM downtimes t
-		 WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.archived_at IS NULL AND t.started_at >= $2
+		 WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.started_at >= $2
 		 GROUP BY 1 ORDER BY 3 DESC, 1`, ids, since)
 	if err != nil {
 		return nil, err

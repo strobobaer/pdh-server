@@ -311,7 +311,7 @@ func setupSlidePiesFrom(groups []setupPlantGroup, colors map[string]string) []se
 	return pies
 }
 
-// setupAggregate liest die abgeschlossenen, nicht archivierten Rüstzeiten der Anlagen ids ab since.
+// setupAggregate liest die abgeschlossenen Rüstzeiten (auch archivierte) der Anlagen ids ab since.
 func (h *Handler) setupAggregate(ctx context.Context, ids []string, since time.Time, kind string) ([]setupAgg, error) {
 	if len(ids) == 0 || h.db == nil {
 		return nil, nil
@@ -319,7 +319,7 @@ func (h *Handler) setupAggregate(ctx context.Context, ids []string, since time.T
 	rows, err := h.db.Query(ctx, `SELECT s.infrastructure_id::text, s.reason_id::text, COALESCE(sr.name, 'Ohne Grund'), count(*)::int,
 			COALESCE(sum(extract(epoch FROM (s.ended_at - s.started_at)) / 60), 0)::float8
 		FROM setup_times s LEFT JOIN setup_reasons sr ON sr.id = s.reason_id
-		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.ended_at IS NOT NULL AND s.archived_at IS NULL AND s.started_at >= $2 AND s.kind = $3
+		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.ended_at IS NOT NULL AND s.started_at >= $2 AND s.kind = $3
 		GROUP BY 1, 2, 3`, ids, since, kind)
 	if err != nil {
 		return nil, err
@@ -384,7 +384,7 @@ func (h *Handler) setupReportEntries(ctx context.Context, ids []string, since ti
 	rows, err := h.db.Query(ctx, `SELECT s.id::text, `+setupTitleSQL+`, s.infrastructure_id::text, s.started_at, s.ended_at,
 			COALESCE(sr.name, '')
 		FROM setup_times s LEFT JOIN setup_reasons sr ON sr.id = s.reason_id
-		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.archived_at IS NULL AND s.started_at >= $2 AND s.kind = $3
+		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.started_at >= $2 AND s.kind = $3
 		ORDER BY s.started_at DESC, s.number DESC LIMIT 200`, ids, since, kind)
 	if err != nil {
 		return nil, err

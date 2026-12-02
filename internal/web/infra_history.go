@@ -200,7 +200,7 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraStockMovesCTE + `,
 		       s.status, s.started_at, s.ended_at, '/setup/' || s.id, s.created_by, s.infrastructure_id,
 		       '', NULL, '', false
 		FROM setup_times s JOIN setup_reasons sr ON sr.id = s.reason_id
-		WHERE s.infrastructure_id IN (SELECT id FROM scope) AND s.archived_at IS NULL
+		WHERE s.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'action', a.id::text, f.title, a.description, '', a.created_at, NULL, '/faults/' || f.id,
 		       a.created_by, f.infrastructure_id, 'Störung', NULL, '', false

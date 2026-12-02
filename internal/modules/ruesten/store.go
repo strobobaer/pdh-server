@@ -999,7 +999,7 @@ func (s *Store) Update(ctx context.Context, id string, in ManualInput, userID st
 // und die Summe der Dauer abgeschlossener Rüstzeiten in Minuten – beides
 // über alle Treffer, nicht nur die Seite.
 func (s *Store) List(ctx context.Context, f Filter) (entries []Entry, total, sumMinutes int, err error) {
-	where := []string{"s.archived_at IS NULL"}
+	where := []string{"true"}
 	var args []any
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
 	if f.InfraID != "" {
