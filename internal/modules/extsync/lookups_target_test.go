@@ -153,8 +153,9 @@ func TestRowTargetDecision(t *testing.T) {
 			map[string]any{"ist_stoerung": []byte("TRUE")}, RefFault, true},
 	}
 	for _, c := range cases {
-		r := &inboundRun{p: c.p, perRow: c.perRow, rule: c.p.EffectiveRowRule()}
-		if got, _ := r.rowTarget(c.row); got != c.want {
+		rules, def := c.p.EffectiveRules()
+		r := &inboundRun{p: c.p, perRow: c.perRow, rules: rules, def: def}
+		if got, _, _ := r.rowTarget(c.row); got != c.want {
 			t.Errorf("%s: %q, erwartet %q", c.name, got, c.want)
 		}
 	}

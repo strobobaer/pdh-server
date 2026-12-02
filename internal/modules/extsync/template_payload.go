@@ -38,9 +38,14 @@ type TemplatePayload struct {
 	Format int `json:"format"`
 	// TargetType: Grundziel ticket oder fault (Vorgaben und Pflichtfelder).
 	TargetType string `json:"target_type"`
-	// RowRule: Störungsregel (leer = TargetType gilt für alle Zeilen).
-	RowRule *RowRule       `json:"row_rule,omitempty"`
-	Source  TemplateSource `json:"source"`
+	// RowRule: Störungsregel (leer = TargetType gilt für alle Zeilen). Alte Form:
+	// beim Anwenden wird daraus die Regel-Liste [{fault, row_rule}] mit Vorgabe
+	// ticket. Nicht zusammen mit RowRules/RowDefault.
+	RowRule *RowRule `json:"row_rule,omitempty"`
+	// RowRules/RowDefault: Regel-Liste je Zielart mit Vorgabe-Art (0.82.101).
+	RowRules   []TargetRule   `json:"row_rules,omitempty"`
+	RowDefault string         `json:"row_default,omitempty"`
+	Source     TemplateSource `json:"source"`
 	// Lookups: Nachschlagetabellen (höchstens MaxLookups).
 	Lookups []TemplateLookup `json:"lookups,omitempty"`
 	// Maps: Feldzuordnungen mit Richtung und Übersetzung.
@@ -218,9 +223,19 @@ func (t *TemplatePayload) Validate() error {
 		lookupCols[l.ForeignColumn] = true
 	}
 
-	// Ziel je Zeile: die Regel bestimmt, welche Felder zugeordnet werden dürfen.
+	// Ziel je Zeile: die Regeln bestimmen, welche Felder zugeordnet werden dürfen.
 	probe := &Profile{TargetType: t.TargetType}
-	if t.RowRule != nil {
+	t.RowDefault = strings.TrimSpace(t.RowDefault)
+	if len(t.RowRules) > 0 || t.RowDefault != "" {
+		if t.RowRule != nil {
+			return errors.New("Bitte entweder row_rule (alte Form) oder row_rules angeben, nicht beides")
+		}
+		t.RowRules = NormalizeTargetRules(t.RowRules)
+		if err := ValidateTargetRules(t.RowRules, t.RowDefault, nil, nil); err != nil {
+			return err
+		}
+		probe.RowRules, probe.RowDefault = t.RowRules, t.RowDefault
+	} else if t.RowRule != nil {
 		r := t.RowRule.Normalize()
 		if err := r.Validate(nil, nil); err != nil {
 			return err
@@ -384,7 +399,11 @@ func TemplateFromProfile(p *Profile, lookups []Lookup, maps []FieldMap) Template
 		Source: TemplateSource{Schema: p.SourceSchema, Table: p.SourceTable, KeyColumns: append([]string(nil), p.KeyColumns...),
 			ChangeKind: p.ChangeKind, ChangeColumn: p.ChangeColumn, CreatedColumn: p.CreatedColumn},
 		FilterSQL: p.FilterSQL, WindowDays: p.WindowDays, MaxNew: p.MaxNew, IntervalMinutes: p.IntervalMinutes, TimeZone: p.TimeZone}
-	if r := p.EffectiveRowRule(); !r.Empty() {
+	if len(p.RowRules) > 0 || p.RowDefault != "" {
+		// Regel-Liste (0.82.101); Profile ohne Liste behalten die alte Form.
+		rules, def := p.EffectiveRules()
+		t.RowRules, t.RowDefault = copyTargetRules(rules), def
+	} else if r := p.EffectiveRowRule(); !r.Empty() {
 		t.RowRule = &r
 	}
 	for _, l := range lookups {
@@ -505,10 +524,13 @@ func (t *TemplatePayload) ApplyToProfile(p *Profile, src *TableInfo) {
 	if t.Source.CreatedColumn != "" {
 		p.CreatedColumn = fix(t.Source.CreatedColumn)
 	}
+	// Alte Angaben leeren; die Regeln kommen immer als Regel-Liste (0.82.101):
+	// die alte Form row_rule wird zu [{fault, row_rule}] mit Vorgabe ticket.
 	p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", RowRule{}
-	if t.RowRule != nil {
+	p.RowRules, p.RowDefault = nil, ""
+	fixRule := func(rule RowRule) RowRule {
 		r := RowRule{}
-		for _, g := range t.RowRule.Any {
+		for _, g := range rule.Any {
 			var ng RuleGroup
 			for _, c := range g.All {
 				if !strings.HasPrefix(c.Column, LookupFieldPrefix) {
@@ -519,7 +541,17 @@ func (t *TemplatePayload) ApplyToProfile(p *Profile, src *TableInfo) {
 			}
 			r.Any = append(r.Any, ng)
 		}
-		p.RowRule = r
+		return r
+	}
+	switch {
+	case len(t.RowRules) > 0 || t.RowDefault != "":
+		for _, tr := range t.RowRules {
+			p.RowRules = append(p.RowRules, TargetRule{Kind: tr.Kind, Rule: fixRule(tr.Rule)})
+		}
+		p.RowDefault = t.RowDefault
+	case t.RowRule != nil && !t.RowRule.Empty():
+		p.RowRules = []TargetRule{{Kind: RefFault, Rule: fixRule(*t.RowRule)}}
+		p.RowDefault = RefTicket
 	}
 	p.Defaults = map[string]string{}
 	for k, v := range t.Defaults {
@@ -566,6 +598,27 @@ func (t *TemplatePayload) FieldMaps(src *TableInfo) []FieldMap {
 			}
 		}
 		out = append(out, fm)
+	}
+	return out
+}
+
+// copyTargetRules liefert eine tiefe Kopie der Regel-Liste (Werte eingeschlossen).
+func copyTargetRules(rules []TargetRule) []TargetRule {
+	if len(rules) == 0 {
+		return nil
+	}
+	out := make([]TargetRule, 0, len(rules))
+	for _, tr := range rules {
+		r := RowRule{}
+		for _, g := range tr.Rule.Any {
+			ng := RuleGroup{All: make([]RuleCond, 0, len(g.All))}
+			for _, c := range g.All {
+				c.Values = append([]string(nil), c.Values...)
+				ng.All = append(ng.All, c)
+			}
+			r.Any = append(r.Any, ng)
+		}
+		out = append(out, TargetRule{Kind: tr.Kind, Rule: r})
 	}
 	return out
 }

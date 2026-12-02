@@ -249,6 +249,7 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", extsync.RowRule{}
+		p.RowRules, p.RowDefault = nil, ""
 	case "column":
 		// Störungsregel (Entwurf 3.2, 0.82.80): Gruppen mit UND, untereinander ODER.
 		rule := syncRuleFromForm(r)
@@ -263,6 +264,7 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", rule
+		p.RowRules, p.RowDefault = nil, ""
 	default:
 		fail("Bitte wählen, was aus einer Meldung wird")
 		return

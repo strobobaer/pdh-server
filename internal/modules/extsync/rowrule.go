@@ -301,9 +301,6 @@ func (p *Profile) EffectiveRowRule() RowRule {
 	return legacyRowRule(p.RowTargetColumn, p.RowTargetFaultValue)
 }
 
-// PerRowTarget sagt, ob je Zeile entschieden wird (Störung oder Ticket).
-func (p *Profile) PerRowTarget() bool { return !p.EffectiveRowRule().Empty() }
-
 // marshalRowRule liefert die Regel für die Spalte row_target_rule (nil = leer).
 func marshalRowRule(r RowRule) ([]byte, error) {
 	r = r.Normalize()
@@ -323,15 +320,4 @@ func parseRowRule(b []byte) RowRule {
 		return RowRule{}
 	}
 	return r.Normalize()
-}
-
-// refTypeLabel liefert den Anzeigenamen einer Zielart für Hinweise im Lauf.
-func refTypeLabel(ref string) string {
-	switch ref {
-	case RefFault:
-		return "Störmeldung"
-	case RefTicket:
-		return "Ticket"
-	}
-	return ref
 }

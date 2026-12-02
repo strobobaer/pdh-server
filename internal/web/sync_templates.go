@@ -458,7 +458,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	}
 	locked := !isNew && h.syncLocked(ctx, p.ID)
 	if locked {
-		probe := &extsync.Profile{TargetType: tpl.TargetType}
+		probe := &extsync.Profile{TargetType: tpl.TargetType, RowRules: tpl.RowRules, RowDefault: tpl.RowDefault}
 		if tpl.RowRule != nil {
 			probe.RowRule = *tpl.RowRule
 		}

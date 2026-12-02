@@ -74,7 +74,7 @@ func TestInboundRowRule(t *testing.T) {
 	}
 	hint := false
 	for _, e := range r.Errors {
-		if strings.Contains(e.Message, "jetzt Störmeldung, bleibt aber Ticket") {
+		if strings.Contains(e.Message, "nach den Regeln jetzt Störmeldung, bleibt aber Ticket") {
 			hint = true
 		}
 	}

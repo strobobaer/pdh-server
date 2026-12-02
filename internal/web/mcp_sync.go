@@ -538,6 +538,14 @@ func mcpSyncHidePayload(p extsync.TemplatePayload) (out map[string]any, hidden i
 		hidden += n
 		cp.RowRule = &r
 	}
+	if len(p.RowRules) > 0 {
+		cp.RowRules = make([]extsync.TargetRule, 0, len(p.RowRules))
+		for _, tr := range p.RowRules {
+			r, n := mcpSyncHideRule(tr.Rule)
+			hidden += n
+			cp.RowRules = append(cp.RowRules, extsync.TargetRule{Kind: tr.Kind, Rule: r})
+		}
+	}
 	entryCounts := map[string]int{}
 	for _, e := range p.MapEntries {
 		entryCounts[e.Kind]++

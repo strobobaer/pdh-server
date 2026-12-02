@@ -101,17 +101,21 @@ func TimeColumns(d Dialect, t *TableInfo) []string {
 	return out
 }
 
-// CheckRowTarget prüft die Störungsregel (Entwurf 3.2, 0.82.80) gegen die
-// Quelltabelle: Ohne Regel ist alles wie bisher; sonst muss jede Spalte der
-// Regel eine Spalte der Quelle oder eine Nachschlagetabelle des Profils sein
+// CheckRowTarget prüft die Regel-Liste (Entwurf 3.2, 0.82.80, 0.82.101) gegen
+// die Quelltabelle: Ohne Regel-Modus ist alles wie bisher; sonst braucht jede
+// Regel eine bekannte Zielart und eine Bedingung, jede Spalte einer Regel muss
+// eine Spalte der Quelle oder eine Nachschlagetabelle des Profils sein
 // (lookups), und „eins von“/„keins von“ brauchen mindestens einen Wert.
 func CheckRowTarget(t *TableInfo, p *Profile, lookups ...Lookup) error {
 	if p == nil {
 		return fmt.Errorf("Profil fehlt")
 	}
-	rule := p.EffectiveRowRule()
-	if rule.Empty() {
+	rules, def := p.EffectiveRules()
+	if def == "" {
 		return nil
+	}
+	if len(rules) == 0 {
+		return ValidateTargetRules(nil, def, nil, nil)
 	}
 	if t == nil {
 		return fmt.Errorf("Aufbau der Tabelle ist nicht gelesen")
@@ -133,7 +137,7 @@ func CheckRowTarget(t *TableInfo, p *Profile, lookups ...Lookup) error {
 		}
 		return col
 	}
-	return rule.Validate(known, name)
+	return ValidateTargetRules(rules, def, known, name)
 }
 
 // OutLockReason sagt, warum die Fremdspalte col nicht zurückgeschrieben werden

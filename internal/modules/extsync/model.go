@@ -91,6 +91,13 @@ type Profile struct {
 	// Ist sie gesetzt, gilt sie statt RowTargetColumn/RowTargetFaultValue; die
 	// geltende Regel liefert EffectiveRowRule.
 	RowRule RowRule
+	// RowRules/RowDefault: Regel-Liste je Zielart (0.82.101) – die erste
+	// zutreffende Regel bestimmt die Art der Zeile, sonst RowDefault. RowDefault
+	// leer (und keine Regeln) = Regel-Modus aus. Sind sie gesetzt, gelten sie
+	// statt RowRule und der Ja/Nein-Spalte (die alten Angaben werden beim
+	// Speichern geleert); die geltende Liste liefert EffectiveRules.
+	RowRules   []TargetRule
+	RowDefault string
 	// Template: die beim Anlegen gewählte Vorlage (Entwurf 3.8), z. B.
 	// TemplateFault. Sie bestimmt, welche Nachschlagetabellen der Schritt
 	// Quelle vorbereitet anbietet. Leer = ohne Vorlage angelegt.
@@ -297,28 +304,36 @@ func appendFaultOnly(fields []PDHField, targetType string) []PDHField {
 		PDHField{Key: "downtime_end", Label: "Stillstand Ende", Kind: "time"})
 }
 
-// CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne „Ziel je
-// Zeile“ die des Profilziels, mit Spalte die Vereinigung beider Zielarten (eine
-// Zeile kann Ticket oder Störung werden, also darf beides zugeordnet sein).
+// CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne Regel-Modus
+// die des Profilziels, sonst die Vereinigung der Feldsätze aller benutzten
+// Zielarten (RuleKinds; eine Zeile kann jede davon werden). Das Profilziel kommt
+// zuerst, wenn es darunter ist.
 func CheckFields(p *Profile) []PDHField {
 	if p == nil {
 		return nil
 	}
-	out := Fields(p.TargetType)
-	if !p.PerRowTarget() {
-		return out
+	rules, def := p.EffectiveRules()
+	if def == "" {
+		return Fields(p.TargetType)
 	}
-	seen := fieldIndex(out)
-	for _, f := range Fields(RefTicket) {
-		if _, ok := seen[f.Key]; !ok {
-			out = append(out, f)
-			seen[f.Key] = f
+	kinds := RuleKinds(rules, def)
+	if containsStr(kinds, p.TargetType) {
+		ordered := []string{p.TargetType}
+		for _, k := range kinds {
+			if k != p.TargetType {
+				ordered = append(ordered, k)
+			}
 		}
+		kinds = ordered
 	}
-	for _, f := range Fields(RefFault) {
-		if _, ok := seen[f.Key]; !ok {
-			out = append(out, f)
-			seen[f.Key] = f
+	var out []PDHField
+	seen := map[string]bool{}
+	for _, k := range kinds {
+		for _, f := range Fields(k) {
+			if !seen[f.Key] {
+				seen[f.Key] = true
+				out = append(out, f)
+			}
 		}
 	}
 	return out
