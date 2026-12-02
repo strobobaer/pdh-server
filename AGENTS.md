@@ -1718,6 +1718,16 @@ und 3 drückt bis auf Weiteres der Anwender.
     `workInfraLabel` nennt den Pfad aus `?infra=` ohne Sichtprüfung (klassisch).
     Lücken (später, Vorschlag mit Paket 4): Felder ohne Recht schreibgeschützt mit
     Hinweis, Nachladen ohne Neuladen, 12-Spalten-Raster zum Anpassen.
+    Startseite (Bestand, nicht aus diesem Paket): ein Widget zeichnet ein SVG mit
+    Breite −20 (Konsolenfehler „<rect> attribute width: A negative value“), bei
+    1366 und 320 px gesehen.
+    **Nächstes: 0.82.99 Kurzdetail aufklappen** (Anwender 02.12.2026: „Die
+    Detailansicht soll immer unter dem Listeneintrag aufklappen, Schaltflächen
+    befinden sich in der Symbolleiste“; gewählt „Nur Kurzdetail aufklappen“ und
+    „Erst mergen, dann 0.82.99“): Klick auf eine Zeile der Liste bzw. einen Vorgang
+    im Baum klappt unter der Zeile eine Kurzansicht auf (Eckdaten, Beschreibung,
+    letzte Maßnahmen); die volle Detailseite per Doppelklick oder „Öffnen“ im
+    Menüband; alle Knöpfe im Menüband für die aufgeklappte Zeile. Vor Paket 2.
 43. **Rechtskataster im Bereich Wissen** (Wunsch des Anwenders 02.12.2026, als Ziel
     aufgenommen, nicht begonnen): Startbestand Maschinen – Maschinenrichtlinie
     2006/42/EG (bis 19.01.2027) und Maschinenverordnung (EU) 2023/1230 (ab
