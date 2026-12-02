@@ -1719,5 +1719,19 @@
  "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "Depo yerinin departmanı okunamadı.",
  "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "Bu tesisin departmanı için „Depoyu düzenle” yetkisi eksik.",
  "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Kalem %d: Bu depo yeri için kayıt yetkisi eksik.",
- "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Kalem %s: Bu depo yeri için „Depoyu düzenle” yetkisi eksik."
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Kalem %s: Bu depo yeri için „Depoyu düzenle” yetkisi eksik.",
+ "%d Lagerorte": "%d depo yeri",
+ "%d Teile · Lagerwert %s": "%d parça · stok değeri %s",
+ "Alle Bestände": "Tüm stoklar",
+ "Deaktiviert": "Devre dışı",
+ "Erst ein Ersatzteil wählen – in der Liste oder links im Baum.": "Önce bir yedek parça seçin – listede veya soldaki ağaçta.",
+ "Erst links einen Lagerort wählen.": "Önce soldan bir depo yeri seçin.",
+ "Gesperrt": "Kilitli",
+ "Hier liegt noch Bestand – erst umlagern oder ausbuchen.": "Burada hâlâ stok var – önce transfer edin veya stoktan düşün.",
+ "Kommt mit Version 0.82.101.": "0.82.101 sürümüyle gelecek.",
+ "Lagerorte": "Depo yerleri",
+ "Leer": "Boş",
+ "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Ağaçta yok – başka bir departmanın depo yeri veya filtre",
+ "Ohne Lagerort": "Depo yeri yok",
+ "Ohne Lieferant": "Tedarikçi yok"
 }

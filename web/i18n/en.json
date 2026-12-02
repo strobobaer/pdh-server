@@ -1719,5 +1719,19 @@
  "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "The department of the storage location could not be read.",
  "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "You lack the permission “Edit stock” for the department of this asset.",
  "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Item %d: You lack the permission to book at this storage location.",
- "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Item %s: You lack the permission “Edit stock” for this storage location."
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Item %s: You lack the permission “Edit stock” for this storage location.",
+ "%d Lagerorte": "%d storage locations",
+ "%d Teile · Lagerwert %s": "%d parts · stock value %s",
+ "Alle Bestände": "All stock",
+ "Deaktiviert": "Deactivated",
+ "Erst ein Ersatzteil wählen – in der Liste oder links im Baum.": "Select a spare part first – in the list or in the tree on the left.",
+ "Erst links einen Lagerort wählen.": "Select a storage location on the left first.",
+ "Gesperrt": "Locked",
+ "Hier liegt noch Bestand – erst umlagern oder ausbuchen.": "There is still stock here – transfer or book it out first.",
+ "Kommt mit Version 0.82.101.": "Coming with version 0.82.101.",
+ "Lagerorte": "Storage locations",
+ "Leer": "Empty",
+ "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Not in the tree – storage location of another department or filter",
+ "Ohne Lagerort": "No storage location",
+ "Ohne Lieferant": "No supplier"
 }

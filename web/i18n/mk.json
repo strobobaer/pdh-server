@@ -1719,5 +1719,19 @@
  "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "Одделот на магацинската локација не можеше да се прочита.",
  "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "За одделот на ова постројство недостасува правото „Уредување магацин“.",
  "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Ставка %d: За оваа магацинска локација недостасува правото за книжење.",
- "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Ставка %s: За оваа магацинска локација недостасува правото „Уредување магацин“."
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Ставка %s: За оваа магацинска локација недостасува правото „Уредување магацин“.",
+ "%d Lagerorte": "%d магацински локации",
+ "%d Teile · Lagerwert %s": "%d делови · вредност на залиха %s",
+ "Alle Bestände": "Сите залихи",
+ "Deaktiviert": "Деактивирано",
+ "Erst ein Ersatzteil wählen – in der Liste oder links im Baum.": "Прво изберете резервен дел – во листата или во стеблото лево.",
+ "Erst links einen Lagerort wählen.": "Прво изберете магацинска локација лево.",
+ "Gesperrt": "Заклучено",
+ "Hier liegt noch Bestand – erst umlagern oder ausbuchen.": "Тука сè уште има залиха – прво преместете ја или отпишете ја.",
+ "Kommt mit Version 0.82.101.": "Доаѓа со верзија 0.82.101.",
+ "Lagerorte": "Магацински локации",
+ "Leer": "Празно",
+ "Nicht im Baum – Lagerort einer anderen Abteilung oder Filter": "Не е во стеблото – магацинска локација на друг оддел или филтер",
+ "Ohne Lagerort": "Без магацинска локација",
+ "Ohne Lieferant": "Без добавувач"
 }
