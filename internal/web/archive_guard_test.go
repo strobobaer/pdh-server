@@ -671,9 +671,24 @@ func TestGuardNoLeak(t *testing.T) {
 			t.Errorf("fremde Abteilung %s: %d erreicht=%v %q – erwartet 403 ohne Sperrtext", p, code, reached, body)
 		}
 	}
-	// nicht archiviert: die Sperre mischt sich nicht ein (die Route entscheidet)
-	if code, reached, _ := g.guardAs("POST", "/api/v1/checklists/task/"+g.done["maintenance_task"]+"/log", false, tok); !reached {
-		t.Errorf("fremde Abteilung, nicht archiviert: %d nicht erreicht", code)
+	// Zusatzrunde 2: auch nicht archiviert 403 – sonst verriete der Unterschied zum
+	// archivierten den Archivstatus (diese Handler prüfen die Abteilung nicht selbst)
+	for _, p := range []string{"/api/v1/checklists/task/" + g.done["maintenance_task"] + "/log", "/assignments/ticket/" + g.done["ticket"]} {
+		if code, reached, _ := g.guardAs("POST", p, false, tok); reached || code != http.StatusForbidden {
+			t.Errorf("fremde Abteilung, offen %s: %d erreicht=%v – erwartet 403", p, code, reached)
+		}
+	}
+	// beteiligt (zugewiesen) trotz fremder Abteilung: darf weiter
+	_, err = g.pool.Exec(g.ctx, `UPDATE tickets SET assigned_to = $2::uuid WHERE id = $1::uuid`, g.done["ticket"], other)
+	g.must(err)
+	if code, reached, _ := g.guardAs("POST", "/assignments/ticket/"+g.done["ticket"], false, tok); !reached {
+		t.Errorf("zugewiesen, fremde Abteilung: %d nicht erreicht", code)
+	}
+	// eigene Sicht, offen: durch
+	for _, p := range []string{"/api/v1/checklists/task/" + g.done["maintenance_task"] + "/log", "/assignments/ticket/" + g.done["ticket"]} {
+		if code, reached, _ := g.guard("POST", p, false); !reached {
+			t.Errorf("eigene Sicht, offen %s: %d nicht erreicht", p, code)
+		}
 	}
 	// dieselben Wege für den beteiligten Benutzer: 423
 	if code, _, _ := g.guard("DELETE", "/api/v1/attachments/"+att, false); code != http.StatusLocked {

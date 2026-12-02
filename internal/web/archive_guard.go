@@ -123,9 +123,10 @@ func (h *Handler) archiveRefOf(ctx context.Context, what, id string) (kind, refI
 // die Route, die selbst ablehnt. 423 gibt es nur, wenn der Benutzer den archivierten Vorgang
 // sehen darf (Abteilungssicht wie recordInScope). Sieht er ihn nicht, bleibt er trotzdem
 // gesperrt: Pfade, die die Abteilungsprüfung kennt (scopeTarget), gehen an sie weiter (403);
-// Anhänge und Zeitbuchungen über ihre eigene Kennung bekommen 404 „nicht gefunden“, die
-// übrigen Wege (archiveGuardPaths) 403 mit dem Abteilungstext – ihre Handler prüfen die
-// Abteilung nicht selbst. Ein Fehler bei der Sichtprüfung sperrt (503).
+// Anhänge und Zeitbuchungen über ihre eigene Kennung bekommen 404 „nicht gefunden“. Die
+// übrigen Wege (archiveGuardPaths) prüfen die Abteilung nicht selbst: dort prüft die Sperre
+// die Sicht vor dem Archivstatus und antwortet bei fremden Vorgängen immer 403 mit dem
+// Abteilungstext, archiviert oder nicht. Ein Fehler bei der Sichtprüfung sperrt (503).
 func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !isWriteMethod(r.Method) || h.db == nil {
@@ -147,6 +148,22 @@ func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 			return
 		}
 		ctx := r.Context()
+		// Wege aus archiveGuardPaths (Zuweisen, Board, Planer, Checklisten): ihre Handler prüfen
+		// die Abteilung nicht selbst. Deshalb hier zuerst die Sicht – nicht sichtbar → 403, ob
+		// archiviert oder nicht (sonst verriete der Unterschied den Archivstatus).
+		own := lookup == "" && !scopeHit(path)
+		if own {
+			visible, err := h.recordInScopeErr(ctx, h.scopeForUserID(ctx, uid), kind, id)
+			if err != nil {
+				componentLog("archiv").Error().Err(err).Str("art", kind).Str("id", id).Msg("archiv-prüfung: sicht")
+				archiveDeny(w, r, http.StatusServiceUnavailable, tr(h.requestLang(r), "Archiv-Prüfung nicht möglich – bitte später erneut versuchen."))
+				return
+			}
+			if !visible {
+				archiveDeny(w, r, http.StatusForbidden, tr(h.requestLang(r), "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung."))
+				return
+			}
+		}
 		if lookup != "" {
 			k, refID, found, err := h.archiveRefOf(ctx, kind, lookup)
 			if err != nil {
@@ -167,6 +184,10 @@ func (h *Handler) ArchivedWriteGuard(next http.Handler) http.Handler {
 		}
 		if !archived {
 			next.ServeHTTP(w, r)
+			return
+		}
+		if own { // Sicht oben schon geprüft
+			archiveDeny(w, r, http.StatusLocked, tr(h.requestLang(r), "Archiviert – zuerst aus dem Archiv zurückholen."))
 			return
 		}
 		visible, err := h.recordInScopeErr(ctx, h.scopeForUserID(ctx, uid), kind, id)

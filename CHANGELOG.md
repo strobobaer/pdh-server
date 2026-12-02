@@ -30,6 +30,7 @@ im Kapitel „Versionen & Updates“ an.
 - Die Schnittstellen /api/v1/faults und /api/v1/tickets liefern ohne status nur offene Vorgänge, mit status=done die erledigten und mit status=archive die archivierten.
 
 ### Sicherheit
+- Checklisten, Zuweisen, Planer und das Verschieben auf dem Board prüfen die Abteilung des Vorgangs: Vorgänge einer fremden Abteilung, an denen du nicht beteiligt bist, lassen sich dort nicht mehr ändern.
 - Neue Rechte „aus dem Archiv zurückholen“ je Art (Tickets, Störungen, Aufgaben, Wartung, Rüstzeiten, Stillstände), vergeben an Administrator und Manager.
 
 ## [0.82.101] – 2026-12-02
