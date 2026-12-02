@@ -1,0 +1,865 @@
+===== full_edit =====
+
+
+<div class="rec-head">
+  <a class="btn btn-icon" href="/inventory" title="Ersatzteilliste"><i class="ti ti-arrow-left"></i></a>
+  <div onclick="openImagePicker()" style="cursor:pointer" title="Teilebild ändern">
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--muted)"><i class="ti ti-photo-plus" style="font-size:24px"></i></div>
+  </div>
+  <div class="t">
+    <h1>Kugellager</h1>
+    <div class="sub"><span style="font-family:monospace">4711</span> · <a href="/inventory?cat=Lager" style="color:var(--accent)">Lager</a> · SKF</div>
+  </div>
+  <span class="badge b-green" style="font-size:12px;padding:4px 12px">OK · 6 Stk (4 reserviert)</span>
+  <a class="btn btn-small" href="/inventory/labels?part=s1" target="_blank" rel="noopener" title="Lagerplatz-Etiketten drucken"><i class="ti ti-printer"></i> Etiketten</a>
+  <a class="btn btn-small btn-primary" href="/inventory/book?teil=s1" title="Entnahme, Zugang, Reservierung, Rückgabe, Korrektur"><i class="ti ti-arrows-exchange"></i> Buchen</a>
+</div>
+
+<div class="rec-msg ok"><i class="ti ti-check"></i> Gespeichert.</div>
+
+
+
+<div class="rmeta-wrap" id="rmeta-s1" hx-get="/records/meta/part/s1" hx-trigger="load" hx-swap="innerHTML"></div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="master" href="?tab=master"><i class="ti ti-edit"></i> Stammdaten</a>
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="stock" href="?tab=stock"><i class="ti ti-building-warehouse"></i> Lager & Bewegungen <b>2</b></a>
+  <a class="rec-tab" data-tab="purchasing" href="?tab=purchasing"><i class="ti ti-truck"></i> Lieferanten & Einkauf <b>1</b></a>
+  <a class="rec-tab" data-tab="kanban" href="?tab=kanban"><i class="ti ti-layout-kanban"></i> Kanban</a>
+  <a class="rec-tab" data-tab="usage" href="?tab=usage"><i class="ti ti-link"></i> Verwendung <b>1</b></a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+  <div class="kpis">
+    <div class="kpi"><div class="v" style="color:var(--green)">6 <span class="res-q" title="reserviert (bereits abgebucht)">(4)</span></div><div class="l">Bestand (Stk) · in Klammern reserviert</div></div>
+    <div class="kpi"><div class="v">2</div><div class="l">Mindestbestand</div></div>
+    <div class="kpi"><div class="v">1</div><div class="l">Kritischer Bestand</div></div>
+    <div class="kpi"><div class="v">10</div><div class="l">Nachbestellmenge</div></div>
+    <div class="kpi"><div class="v" style="font-size:18px">75,00 €</div><div class="l">Lagerwert (12,50 € / Stk)</div></div>
+  </div>
+
+  <div class="rec-compare" style="margin-bottom:12px">
+    
+
+<div class="card" style="margin:0">
+  <div class="card-title"><span><i class="ti ti-building-factory-2"></i> Hersteller</span></div>
+  
+  <div style="font-weight:600;font-size:14px"><a href="/directory/m1" data-frame data-frame-title="SKF" style="color:var(--accent)">SKF</a></div>
+  <div class="rec-f"><div class="rec-l">Hersteller-Teilenr.</div><div class="rec-v" style="font-family:monospace">6204</div></div>
+  
+  <div class="rec-f"><div class="rec-l">Telefon</div><div class="rec-v">—</div></div>
+  <div class="rec-f"><div class="rec-l">E-Mail</div><div class="rec-v">—</div></div>
+  
+  
+</div>
+
+    
+    
+
+<div class="card" style="margin:0">
+  <div class="card-title"><span><i class="ti ti-truck"></i> Hauptlieferant</span></div>
+  
+  <div style="font-weight:600;font-size:14px"><a href="/directory/p1" data-frame data-frame-title="ACME" style="color:var(--accent)">ACME</a></div>
+  <div class="rec-f"><div class="rec-l">Lieferanten-Art.-Nr.</div><div class="rec-v" style="font-family:monospace">A-1</div></div>
+  
+  <div class="rec-f"><div class="rec-l">Telefon</div><div class="rec-v"><a href="tel:0800">0800</a></div></div>
+  <div class="rec-f"><div class="rec-l">E-Mail</div><div class="rec-v">—</div></div>
+  
+  
+</div>
+
+    
+  </div>
+  
+  <div class="card" style="font-size:12.5px;display:flex;gap:18px;flex-wrap:wrap">
+    <span><span class="rec-sub">EK-Preis</span> <b>12,00 €</b></span>
+    <span><span class="rec-sub">Mindestmenge</span> <b>—</b></span>
+    <span><span class="rec-sub">Lieferzeit</span> <b>—</b></span>
+    <span><span class="rec-sub">Einkäufer</span> <b>Eva Einkauf</b></span>
+    
+  </div>
+  
+
+  <div class="rec-grid">
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Lagerplätze</span></div>
+      <div class="rec-row"><div class="grow">Halle 1 › Regal A</div><b>4 Stk <span class="res-q" title="davon reserviert (bereits abgebucht)">(4)</span></b></div>
+      <div class="rec-row"><div class="grow">Halle 1 › Regal B</div><b>2 Stk</b></div>
+      
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-info-circle"></i> Allgemein</span></div>
+      <div class="rec-f"><div class="rec-l">Kategorie</div><div class="rec-v">Lager</div></div>
+      <div class="rec-f"><div class="rec-l">Einheit</div><div class="rec-v">Stk</div></div>
+      <div class="rec-f"><div class="rec-l">Anlage</div><div class="rec-v"><a href="/infrastructure/i1" data-frame data-frame-title="Presse 3">Presse 3</a></div></div>
+      <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">6204-2RS</div></div>
+      <div class="rec-f"><div class="rec-l">Angelegt / geändert</div><div class="rec-v">01.11.2026 / 02.11.2026</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Letzte Bewegungen</span><a class="btn btn-small" href="/inventory/movements?teil=s1"><i class="ti ti-history"></i> Alle Bewegungen dieses Teils</a></div>
+      
+      <div class="rec-row"><div class="grow">Abgang · <a href="/faults/f1" data-frame data-frame-title="Presse steht" style="color:var(--accent)">Presse steht</a><div class="rec-sub">01.12.2026 08:00 · Tim Technik</div></div><b>2</b></div>
+      
+    </div>
+  </div>
+</div>
+
+
+
+<div class="rec-pane" data-pane="master">
+  <form class="card rec-form" method="post" action="/inventory/s1/master">
+    <div class="rec-sec" style="margin-top:0">Allgemein</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Teilenummer *</label><input name="part_number" class="form-input" value="4711" required maxlength="100"></div>
+      <div class="form-group"><label class="form-label">Name *</label><input name="name" class="form-input" value="Kugellager" required maxlength="255"></div>
+      <div class="form-group"><label class="form-label">Kategorie</label><input name="category" class="form-input" value="Lager" list="part-categories" maxlength="100"></div>
+      <div class="form-group"><label class="form-label">Einheit</label><input name="unit" class="form-input" value="Stk" maxlength="20"></div>
+    </div>
+    <datalist id="part-categories"><option value="Lager"></datalist>
+    <div class="form-group"><label class="form-label">Beschreibung</label><textarea name="description" class="form-input" rows="2">6204-2RS</textarea></div>
+    <div class="form-group"><label class="form-label">Teilebild</label>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        
+        <button type="button" class="btn btn-small btn-primary" onclick="openImagePicker()"><i class="ti ti-world-search"></i> Bild im Internet suchen</button>
+        <input name="image_url" class="form-input" value="" placeholder="oder Bild-URL einfügen (https://…)" style="flex:1;min-width:220px">
+      </div></div>
+
+    <div class="rec-compare">
+      <div>
+        <div class="rec-sec">Hersteller</div>
+        
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label">Hersteller</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="manufacturer_id" id="part-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="m1" data-selected-label="" style="flex:1">
+      <option value="">– kein Eintrag –</option>
+    </select>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('part-manufacturer-id')" title="Neu anlegen">
+      <i class="ti ti-plus"></i>
+    </button>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('part-manufacturer-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+
+<div id="dp-modal-part-manufacturer-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: Hersteller</div>
+    <div class="form-group">
+      <label class="form-label">Name</label>
+      <input id="dp-modal-name-part-manufacturer-id" class="form-input" placeholder="z.B. Siemens">
+    </div>
+    <div id="dp-modal-error-part-manufacturer-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="closeDirectoryPickerModal('part-manufacturer-id')">Abbrechen</button>
+      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('part-manufacturer-id')">Anlegen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('dp-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitDirectoryPickerModal(targetId){
+  const nameInput = document.getElementById('dp-modal-name-'+targetId);
+  const errEl = document.getElementById('dp-modal-error-'+targetId);
+  const name = nameInput.value.trim();
+  if(!name){
+    errEl.textContent = 'Name ist Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/directory/', {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
+    });
+    const json = await res.json();
+    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const p = json.data || json;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    nameInput.value = '';
+    closeDirectoryPickerModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function populateDirectorySelects(){
+  const selects = document.querySelectorAll('[data-directory-picker]');
+  if(selects.length===0) return;
+  try{
+    const headers = {};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    
+    const cache = {};
+    const load = function(kind){
+      if(!cache[kind]){
+        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    await Promise.all(Array.prototype.map.call(selects, async function(sel){
+      const items = await load(sel.dataset.kind || 'manufacturer');
+      const selected = sel.dataset.selected || '';
+      let found = false;
+      items.forEach(function(p){
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+        if(p.id === selected){ opt.selected = true; found = true; }
+        sel.appendChild(opt);
+      });
+      
+      
+      if(selected && !found){
+        const opt = document.createElement('option');
+        opt.value = selected;
+        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }));
+  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+}
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  if(document.readyState !== 'loading') populateDirectorySelects();
+  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+}
+</script>
+
+        <div class="form-group"><label class="form-label">Hersteller-Teilenummer</label><input name="manufacturer_part" class="form-input" value="6204" maxlength="100"></div>
+        <div class="form-group"><label class="form-label">EAN / GTIN</label><div style="display:flex;gap:6px"><input id="part-ean" name="ean" class="form-input" value="4006381333931" maxlength="20" inputmode="numeric" placeholder="Barcode auf der Verpackung"><input id="barcode-part-ean" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'part-ean')"><button type="button" class="btn" title="Barcode fotografieren" onclick="document.getElementById('barcode-part-ean').click()"><i class="ti ti-barcode"></i></button></div></div>
+      </div>
+      <div>
+        <div class="rec-sec">Hauptlieferant</div>
+        
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label">Lieferant</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="main_supplier_id" id="part-supplier-id" class="form-input" data-directory-picker data-kind="supplier" data-selected="p1" data-selected-label="" style="flex:1">
+      <option value="">– kein Eintrag –</option>
+    </select>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('part-supplier-id')" title="Neu anlegen">
+      <i class="ti ti-plus"></i>
+    </button>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('part-supplier-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+
+<div id="dp-modal-part-supplier-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: Lieferant</div>
+    <div class="form-group">
+      <label class="form-label">Name</label>
+      <input id="dp-modal-name-part-supplier-id" class="form-input" placeholder="z.B. Siemens">
+    </div>
+    <div id="dp-modal-error-part-supplier-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="closeDirectoryPickerModal('part-supplier-id')">Abbrechen</button>
+      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('part-supplier-id')">Anlegen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('dp-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitDirectoryPickerModal(targetId){
+  const nameInput = document.getElementById('dp-modal-name-'+targetId);
+  const errEl = document.getElementById('dp-modal-error-'+targetId);
+  const name = nameInput.value.trim();
+  if(!name){
+    errEl.textContent = 'Name ist Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/directory/', {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
+    });
+    const json = await res.json();
+    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const p = json.data || json;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    nameInput.value = '';
+    closeDirectoryPickerModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function populateDirectorySelects(){
+  const selects = document.querySelectorAll('[data-directory-picker]');
+  if(selects.length===0) return;
+  try{
+    const headers = {};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    
+    const cache = {};
+    const load = function(kind){
+      if(!cache[kind]){
+        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    await Promise.all(Array.prototype.map.call(selects, async function(sel){
+      const items = await load(sel.dataset.kind || 'manufacturer');
+      const selected = sel.dataset.selected || '';
+      let found = false;
+      items.forEach(function(p){
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+        if(p.id === selected){ opt.selected = true; found = true; }
+        sel.appendChild(opt);
+      });
+      
+      
+      if(selected && !found){
+        const opt = document.createElement('option');
+        opt.value = selected;
+        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }));
+  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+}
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  if(document.readyState !== 'loading') populateDirectorySelects();
+  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+}
+</script>
+
+        <div class="cols">
+          <div class="form-group"><label class="form-label">Lieferanten-Art.-Nr.</label><input name="supplier_part_no" class="form-input" value="A-1" maxlength="100"></div>
+          <div class="form-group"><label class="form-label">EK-Preis (€)</label><input name="supply_price" class="form-input" inputmode="decimal" value="12"></div>
+          <div class="form-group"><label class="form-label">Mindestmenge</label><input name="min_order_qty" class="form-input" inputmode="decimal" value=""></div>
+          <div class="form-group"><label class="form-label">Lieferzeit (Tage)</label><input type="number" min="0" name="supply_lead_time" class="form-input" value="5"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="rec-sec">Bestand & Preis</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Mindestbestand</label><input name="min_qty" class="form-input" inputmode="decimal" value="2"></div>
+      <div class="form-group"><label class="form-label">Kritischer Bestand</label><input name="critical_qty" class="form-input" inputmode="decimal" value="1"></div>
+      <div class="form-group"><label class="form-label">Nachbestellmenge</label><input name="reorder_qty" class="form-input" inputmode="decimal" value="10"></div>
+      <div class="form-group"><label class="form-label">Standardpreis (€)</label><input name="price" class="form-input" inputmode="decimal" value="12.5"></div>
+    </div>
+
+    <div class="rec-sec">Zuordnung</div>
+    <div class="cols">
+      <div class="form-group"><label class="form-label">Verantwortlicher Einkäufer</label>
+        <select name="buyer_id" class="form-input"><option value="">– Standard-Einkäufer –</option><option value="u1" selected>Eva Einkauf</option></select></div>
+    </div>
+    
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Anlage (Einbauort)</label>
+  
+  <input type="hidden" id="part-infra-id" name="infrastructure_id" value="i1" data-initial="i1" >
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="part-infra-id"
+       data-selected-label="part-infra-selected">
+    <div class="infra-picker-head">
+      <div id="part-infra-selected" class="infra-picker-selected">
+        Presse 3
+      </div>
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled btn-small" style="" aria-label="Leeren" title="Leeren"
+   
+   onclick="clearInfraPicker(this.closest(&#39;[data-infra-picker]&#39;))"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Leeren</span>
+</button>
+
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+
+
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+      <a class="btn" href="?tab=overview">Abbrechen</a>
+      <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </div>
+  </form>
+</div>
+
+
+
+<div class="rec-pane" data-pane="fields">
+  <div class="card">
+<div id="rf-part-s1" hx-get="/records/fields/part/s1" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="stock">
+  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Bestand je Lagerplatz</span></div>
+      <div class="rec-row"><div class="grow">Halle 1 › Regal A</div><b>4 Stk <span class="res-q" title="davon reserviert (bereits abgebucht)">(4)</span></b><a class="btn btn-icon" style="width:30px;min-width:30px;height:30px" href="/inventory/labels?part=s1&loc=n1" target="_blank" rel="noopener" title="Etikett für diesen Lagerplatz"><i class="ti ti-printer" style="font-size:14px"></i></a></div>
+      <div class="rec-row"><div class="grow">Halle 1 › Regal B</div><b>2 Stk</b><a class="btn btn-icon" style="width:30px;min-width:30px;height:30px" href="/inventory/labels?part=s1&loc=n2" target="_blank" rel="noopener" title="Etikett für diesen Lagerplatz"><i class="ti ti-printer" style="font-size:14px"></i></a></div>
+      
+    </div>
+    <div class="card" style="margin:0" id="part-reservations">
+      <div class="card-title"><span><i class="ti ti-bookmark"></i> Reservierungen</span><span class="badge b-amber">4 Stk</span></div>
+      <p class="rec-sub" style="margin:0 0 8px">Reservierte Teile sind bereits vom Lagerplatz abgebucht. Beim Abschluss des Vorgangs werden sie zum Verbrauch, nicht benötigte Mengen bitte zurückbuchen.</p>
+      <div class="rec-row"><div class="grow"><a href="/faults/f1" data-frame data-frame-title="Störung: Presse steht" style="color:var(--accent)">Störung: Presse steht</a><div class="rec-sub">Halle 1 › Regal A ·  · </div></div><b>4 Stk</b>
+        
+        <button type="button" class="btn btn-small" title="Nicht benötigte Menge zurück an den Lagerplatz buchen" onclick="pdhReturnReservation('fault','f1','pp1', 4 ,pdhPartReload)"><i class="ti ti-arrow-back-up"></i> Zurückbuchen</button></div>
+      
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Buchung</span></div>
+      <p class="rec-sub" style="margin:0 0 var(--sp-2)">Entnahme, Zugang, Reservierung, Rückgabe und Korrektur bucht die Seite „Material buchen“ – auch mehrere Teile auf einmal.</p>
+      <a class="btn btn-primary" href="/inventory/book?teil=s1"><i class="ti ti-arrows-exchange"></i> Material buchen</a>
+    </div>
+  </div>
+  <p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil=s1"><i class="ti ti-history"></i> Alle Bewegungen dieses Teils</a></p>
+  <div style="margin-top:12px">
+<div class="sortbar" role="group" aria-label="Sortieren">
+  <span class="sortbar-lbl">Sortieren:</span>
+  
+  <select class="sortbar-sel form-input" aria-label="Sortieren" onchange="if(this.dataset.target){htmx.ajax('GET',this.value,{target:this.dataset.target,swap:'outerHTML'})}else{location.href=this.value}">
+    
+  </select>
+</div>
+</div>
+  <div class="card" style="padding:0;overflow-x:auto;margin-top:0">
+    <table>
+      <thead><tr><th>Datum</th><th>Art</th><th style="text-align:right">Menge</th><th style="text-align:right">Bestand vorher → nachher</th><th>Lagerplatz</th><th>Bezug</th><th>Benutzer</th></tr></thead>
+      <tbody>
+      
+      <tr>
+        <td style="white-space:nowrap;font-size:12px">01.12.2026 08:00</td>
+        <td><span class="badge b-red">Abgang</span></td>
+        <td style="text-align:right;font-weight:600">2</td>
+        <td style="text-align:right;white-space:nowrap;font-size:12px">8 → 6</td>
+        <td style="font-size:12px">Halle 1 › Regal A</td>
+        <td style="font-size:12px"><a href="/faults/f1" data-frame data-frame-title="Presse steht" style="color:var(--accent)">Presse steht</a><div class="rec-sub">Störung</div></td>
+        <td style="font-size:12px">Tim Technik</td>
+      </tr>
+      
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="purchasing">
+  
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>Lieferant</th><th>Art.-Nr.</th><th style="text-align:right">EK-Preis</th><th style="text-align:right">Mindestmenge</th><th>Lieferzeit</th><th>Bestellkontakt</th><th></th></tr></thead>
+      <tbody>
+      
+      <tr>
+        <td><a href="/directory/p1" data-frame data-frame-title="ACME" style="color:var(--accent)"><i class="ti ti-star-filled" style="color:var(--amber)" title="Hauptlieferant"></i> ACME</a></td>
+        <td style="font-family:monospace;font-size:12px">A-1</td>
+        <td style="text-align:right">12,00 €</td>
+        <td style="text-align:right"></td>
+        <td></td>
+        <td style="font-size:12px"></td>
+        <td><form method="post" action="/inventory/s1/suppliers/p1/delete" onsubmit="return confirm('Lieferant entfernen?')"><button class="btn btn-icon" style="width:30px;min-width:30px;height:30px" title="Entfernen"><i class="ti ti-x" style="font-size:14px"></i></button></form></td>
+      </tr>
+      
+      </tbody>
+    </table>
+  </div>
+  <div class="rec-grid">
+    
+    <form class="card" style="margin:0" method="post" action="/inventory/s1/suppliers">
+      <div class="card-title"><span><i class="ti ti-plus"></i> Weiteren Lieferanten zuordnen</span></div>
+      <div class="form-group"><label class="form-label">Lieferant</label>
+        <select name="partner_id" class="form-input" required><option value="">– auswählen –</option><option value="p1">ACME</option></select></div>
+      <div class="rec-form"><div class="cols">
+        <div class="form-group"><label class="form-label">Art.-Nr.</label><input name="supplier_part_no" class="form-input" maxlength="100"></div>
+        <div class="form-group"><label class="form-label">EK-Preis (€)</label><input name="supply_price" class="form-input" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">Mindestmenge</label><input name="min_order_qty" class="form-input" inputmode="decimal"></div>
+        <div class="form-group"><label class="form-label">Lieferzeit (Tage)</label><input type="number" min="0" name="supply_lead_time" class="form-input"></div>
+      </div></div>
+      <div class="form-group"><label class="form-label">Bemerkung</label><input name="supply_notes" class="form-input" maxlength="500"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" name="preferred"> Als Hauptlieferant</label>
+        <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-link"></i> Zuordnen</button>
+      </div>
+    </form>
+    
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-user-dollar"></i> Einkauf</span><a href="/directory/purchase-report" class="card-action" title="Bestellvorschlag"><i class="ti ti-shopping-cart"></i></a></div>
+      
+      <form method="post" action="/inventory/s1/purchasing">
+        <div class="form-group"><label class="form-label">Verantwortlicher Einkäufer</label>
+          <select name="buyer_id" class="form-input" onchange="this.form.submit()"><option value="">– Standard-Einkäufer –</option><option value="u1" selected>Eva Einkauf</option></select></div>
+      </form>
+      
+      <p class="rec-sub">Der Einkäufer erhält täglich den Bestellvorschlag, sobald der Bestand den Mindestbestand (2 Stk) erreicht. Bestellt wird beim Hauptlieferanten.</p>
+    </div>
+  </div>
+</div>
+
+
+
+<div class="rec-pane" data-pane="kanban">
+  
+  
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-layout-kanban"></i> Kanban für dieses Teil</span><span class="badge b-gray">nicht aktiv</span></div>
+    <p class="rec-sub" style="margin:0">Mit Kanban wird dieses Teil über eine feste Zahl Karten mit fester Menge nachbestellt: Ist ein Behälter leer, wird seine Karte leer gemeldet und landet im Bestellvorschlag. </p>
+  </div>
+  
+  
+  <form class="card" method="post" action="/inventory/s1/kanban">
+    <div class="card-title"><span><i class="ti ti-settings"></i> Kanban aktivieren</span></div>
+    <div class="rec-form"><div class="cols">
+      <div class="form-group"><label class="form-label">Anzahl Karten</label><input type="number" min="1" max="99" name="card_count" class="form-input" required value="2"></div>
+      <div class="form-group"><label class="form-label">Menge je Karte (Stk)</label><input name="card_qty" class="form-input" inputmode="decimal" required value="10"></div>
+      <div class="form-group"><label class="form-label">Lieferzeit (Tage)</label><input type="number" min="0" name="lead_time_days" class="form-input" value="0"></div>
+    </div></div>
+    <div class="rec-form"><div class="cols">
+      <div class="form-group"><label class="form-label">Kanban-Lagerplatz (Wareneingang)</label>
+        <select name="storage_node_id" class="form-input" required><option value="">– auswählen –</option><option value="n1" >Halle 1 › Regal A</option></select></div>
+      <div class="form-group"><label class="form-label">Lieferant</label>
+        <select name="supplier_id" class="form-input"><option value="">– Hauptlieferant –</option><option value="p1" selected>ACME</option></select></div>
+      <div class="form-group"><label class="form-label">Rahmenvertrag</label>
+        <select name="contract_id" class="form-input"><option value="">– ohne –</option></select></div>
+    </div></div>
+    <div class="form-group"><label class="form-label">Hinweis</label><input name="notes" class="form-input" maxlength="1000" value="" placeholder="z. B. Behälter: Kleinteilekiste blau"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+      <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" name="auto_empty" value="1" checked> Karten automatisch leer melden, wenn der Bestand sinkt</label>
+      <div style="display:flex;gap:6px">
+        
+        <button class="btn btn-primary btn-small" type="submit" name="action" value="save"><i class="ti ti-check"></i> Kanban aktivieren</button>
+      </div>
+    </div>
+  </form>
+  
+</div>
+<style>
+.kb-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.kb-card{border:1px solid var(--border);border-left:4px solid var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:5px;background:var(--bg3)}
+.kb-card.kb-full{border-left-color:var(--green)}
+.kb-card.kb-empty{border-left-color:var(--red)}
+.kb-card.kb-ordered{border-left-color:var(--amber)}
+.kb-no{font-size:22px;font-weight:700;line-height:1}
+.kb-no small{font-size:12px;color:var(--muted);font-weight:500}
+.kb-act{margin-top:auto}
+</style>
+
+
+
+<div class="rec-pane" data-pane="usage">
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-hierarchy-2"></i> Einbauort</span></div>
+    <a href="/infrastructure/i1" data-frame data-frame-title="Presse 3" style="color:var(--accent)"><i class="ti ti-hierarchy-2"></i> Presse 3</a>
+  </div>
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>Vorgang</th><th>Art</th><th style="text-align:right">Verbraucht</th><th>Zuletzt</th></tr></thead>
+      <tbody>
+      <tr><td><a href="/faults/f1" data-frame data-frame-title="Störung: Presse steht" style="color:var(--accent)">Presse steht</a></td><td>Störung</td><td style="text-align:right">2 Stk</td><td>01.12.2026</td></tr>
+      
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos, Datenblätter, Zeichnungen</span></div>
+    <div id="attachments-s1" data-attach-ref="inventory:s1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'inventory','s1')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'inventory','s1')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'inventory','s1')"></label>
+      
+      <button type="button" class="btn btn-small btn-primary" onclick="openDocPicker()"><i class="ti ti-world-search"></i> Datenblatt &amp; Handbuch suchen</button>
+      <button type="button" class="btn btn-small" id="pd-refresh-all" onclick="pdhRefreshDoc('s1','all',this)" title="Alle aus dem Internet übernommenen Dokumente neu laden – ersetzt sie nur, wenn der Anbieter eine neue Fassung hat"><i class="ti ti-refresh"></i> Alle aktualisieren</button>
+      
+    </div>
+    <div class="rec-sub" style="margin-top:8px;font-size:11.5px">Datenblatt und Benutzerhandbuch kommen direkt vom Hersteller oder Händler als PDF und liegen dann hier – auch offline. Mit <i class="ti ti-refresh"></i> holst du die aktuelle Fassung.</div>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="history">
+  
+<div hx-get="/records/history/part/s1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+
+</div>
+
+===== readonly_stock =====
+
+
+<div class="rec-head">
+  <a class="btn btn-icon" href="/inventory" title="Ersatzteilliste"><i class="ti ti-arrow-left"></i></a>
+  <div >
+  <div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--muted)"><i class="ti ti-package" style="font-size:24px"></i></div>
+  </div>
+  <div class="t">
+    <h1>Kugellager</h1>
+    <div class="sub"><span style="font-family:monospace">4711</span> · <a href="/inventory?cat=Lager" style="color:var(--accent)">Lager</a> · SKF</div>
+  </div>
+  <span class="badge b-green" style="font-size:12px;padding:4px 12px">OK · 6 Stk (4 reserviert)</span>
+  <a class="btn btn-small" href="/inventory/labels?part=s1" target="_blank" rel="noopener" title="Lagerplatz-Etiketten drucken"><i class="ti ti-printer"></i> Etiketten</a>
+  
+</div>
+
+
+<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Nicht erlaubt.</div>
+
+
+<div class="rmeta-wrap" id="rmeta-s1" hx-get="/records/meta/part/s1" hx-trigger="load" hx-swap="innerHTML"></div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="stock" href="?tab=stock"><i class="ti ti-building-warehouse"></i> Lager & Bewegungen <b>1</b></a>
+  <a class="rec-tab" data-tab="purchasing" href="?tab=purchasing"><i class="ti ti-truck"></i> Lieferanten & Einkauf <b>0</b></a>
+  
+  <a class="rec-tab" data-tab="usage" href="?tab=usage"><i class="ti ti-link"></i> Verwendung <b>0</b></a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+  <div class="kpis">
+    <div class="kpi"><div class="v" style="color:var(--green)">6 <span class="res-q" title="reserviert (bereits abgebucht)">(4)</span></div><div class="l">Bestand (Stk) · in Klammern reserviert</div></div>
+    <div class="kpi"><div class="v">2</div><div class="l">Mindestbestand</div></div>
+    <div class="kpi"><div class="v">1</div><div class="l">Kritischer Bestand</div></div>
+    <div class="kpi"><div class="v">10</div><div class="l">Nachbestellmenge</div></div>
+    <div class="kpi"><div class="v" style="font-size:18px"></div><div class="l">Lagerwert (12,50 € / Stk)</div></div>
+  </div>
+
+  <div class="rec-compare" style="margin-bottom:12px">
+    
+
+<div class="card" style="margin:0">
+  <div class="card-title"><span><i class="ti ti-building-factory-2"></i> Hersteller</span></div>
+  
+  <div class="rec-sub" style="padding:6px 0">Kein Hersteller hinterlegt</div>
+  
+</div>
+
+    
+    
+
+<div class="card" style="margin:0">
+  <div class="card-title"><span><i class="ti ti-truck"></i> Hauptlieferant</span></div>
+  
+  <div class="rec-sub" style="padding:6px 0">Kein Lieferant hinterlegt – Hersteller ist nicht automatisch Lieferant.</div>
+  
+</div>
+
+    
+  </div>
+  
+
+  <div class="rec-grid">
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Lagerplätze</span></div>
+      <div class="rec-row"><div class="grow">Regal R</div><b>6 Stk</b></div>
+      
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-info-circle"></i> Allgemein</span></div>
+      <div class="rec-f"><div class="rec-l">Kategorie</div><div class="rec-v">Lager</div></div>
+      <div class="rec-f"><div class="rec-l">Einheit</div><div class="rec-v">Stk</div></div>
+      <div class="rec-f"><div class="rec-l">Anlage</div><div class="rec-v"><a href="/infrastructure/i1" data-frame data-frame-title="Presse 3">Presse 3</a></div></div>
+      <div class="rec-f"><div class="rec-l">Beschreibung</div><div class="rec-v">6204-2RS</div></div>
+      <div class="rec-f"><div class="rec-l">Angelegt / geändert</div><div class="rec-v">01.11.2026 / 02.11.2026</div></div>
+    </div>
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> Letzte Bewegungen</span></div>
+      <div class="rec-sub">Keine Bewegungen</div>
+    </div>
+  </div>
+</div>
+
+
+
+
+
+<div class="rec-pane" data-pane="fields">
+  <div class="card">
+<div id="rf-part-s1" hx-get="/records/fields/part/s1" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="stock">
+  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Bestand je Lagerplatz</span></div>
+      <div class="rec-row"><div class="grow">Regal R</div><b>6 Stk</b><a class="btn btn-icon" style="width:30px;min-width:30px;height:30px" href="/inventory/labels?part=s1&loc=n1" target="_blank" rel="noopener" title="Etikett für diesen Lagerplatz"><i class="ti ti-printer" style="font-size:14px"></i></a></div>
+      
+    </div>
+    <div class="card" style="margin:0" id="part-reservations">
+      <div class="card-title"><span><i class="ti ti-bookmark"></i> Reservierungen</span><span class="badge b-amber">4 Stk</span></div>
+      <p class="rec-sub" style="margin:0 0 8px">Reservierte Teile sind bereits vom Lagerplatz abgebucht. Beim Abschluss des Vorgangs werden sie zum Verbrauch, nicht benötigte Mengen bitte zurückbuchen.</p>
+      <div class="rec-sub">Keine offenen Reservierungen</div>
+    </div>
+    
+  </div>
+  
+  
+  <div class="card" style="padding:0;overflow-x:auto;margin-top:12px">
+    <table>
+      <thead><tr><th>Datum</th><th>Art</th><th style="text-align:right">Menge</th><th style="text-align:right">Bestand vorher → nachher</th><th>Lagerplatz</th><th>Bezug</th><th>Benutzer</th></tr></thead>
+      <tbody>
+      <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">Keine Bewegungen</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="purchasing">
+  
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>Lieferant</th><th>Art.-Nr.</th><th style="text-align:right">EK-Preis</th><th style="text-align:right">Mindestmenge</th><th>Lieferzeit</th><th>Bestellkontakt</th><th></th></tr></thead>
+      <tbody>
+      <tr><td colspan="7" style="text-align:center;color:var(--muted);padding:16px">Kein Lieferant hinterlegt</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="rec-grid">
+    
+    <div class="card" style="margin:0">
+      <div class="card-title"><span><i class="ti ti-user-dollar"></i> Einkauf</span><a href="/directory/purchase-report" class="card-action" title="Bestellvorschlag"><i class="ti ti-shopping-cart"></i></a></div>
+      <div class="rec-f"><div class="rec-l">Einkäufer</div><div class="rec-v">Eva Einkauf</div></div>
+      <p class="rec-sub">Der Einkäufer erhält täglich den Bestellvorschlag, sobald der Bestand den Mindestbestand (2 Stk) erreicht. Bestellt wird beim Hauptlieferanten.</p>
+    </div>
+  </div>
+</div>
+
+
+
+
+<div class="rec-pane" data-pane="usage">
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-hierarchy-2"></i> Einbauort</span></div>
+    <a href="/infrastructure/i1" data-frame data-frame-title="Presse 3" style="color:var(--accent)"><i class="ti ti-hierarchy-2"></i> Presse 3</a>
+  </div>
+  <div class="card" style="padding:0;overflow-x:auto">
+    <table>
+      <thead><tr><th>Vorgang</th><th>Art</th><th style="text-align:right">Verbraucht</th><th>Zuletzt</th></tr></thead>
+      <tbody>
+      <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:16px">Noch nicht über Störungen, Tickets, Aufgaben oder Wartungen verbraucht</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos, Datenblätter, Zeichnungen</span></div>
+    <div id="attachments-s1" data-attach-ref="inventory:s1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" onchange="uploadFiles(this,'inventory','s1')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" onchange="uploadFiles(this,'inventory','s1')"></label>
+      <label class="btn btn-small" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" multiple style="display:none" onchange="uploadFiles(this,'inventory','s1')"></label>
+      
+    </div>
+    
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="history">
+  
+<div hx-get="/records/history/part/s1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+
+</div>
+
