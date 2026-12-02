@@ -1486,20 +1486,35 @@ func (r *inboundRun) hasField(key string) bool {
 	return false
 }
 
+// closes: „Beendet am“ ist gesetzt und schließt einen Vorgang (Ticket,
+// Störmeldung) ab – Rüstzeit, Ordnung & Sauberkeit und Stillstand bekommen nur
+// ein Ende.
+func (r *inboundRun) closes(vals map[string]string) bool {
+	return !isTimeKind(r.curTarget) && strings.TrimSpace(vals["closed_at"]) != ""
+}
+
 // planApply: was ans Ziel geht (vals) und welcher PDH-Wert je Feld danach
-// beabsichtigt ist (intended). Beim Abschließen ohne Lösung legt der Abgleich
-// den Lösungstext selbst fest (das Ziel erfindet keine Werte).
-func (r *inboundRun) planApply(apply, current map[string]string) (vals, intended, notes map[string]string) {
+// beabsichtigt ist (intended). Beim Abschließen ohne Lösung (Status erledigt
+// oder „Beendet am“) legt der Abgleich den Lösungstext selbst fest (das Ziel
+// erfindet keine Werte). Wird „Beendet am“ geleert, während der zugeordnete
+// Status im Fremdsystem „erledigt“ sagt (foreign), geht dieser Status mit:
+// der Vorgang bleibt erledigt (Festlegung 9).
+func (r *inboundRun) planApply(apply, current, foreign map[string]string) (vals, intended, notes map[string]string) {
 	vals = make(map[string]string, len(apply)+1)
 	for k, v := range apply {
 		vals[k] = v
 	}
 	notes = map[string]string{}
+	if v, ok := vals["closed_at"]; ok && strings.TrimSpace(v) == "" && current["closed_at"] != "" {
+		if fs := normalizeStatus(strings.TrimSpace(foreign["status"])); isFinalStatus(fs) && strings.TrimSpace(vals["status"]) == "" {
+			vals["status"] = fs
+		}
+	}
 	newStatus := current["status"]
 	if v := strings.TrimSpace(vals["status"]); v != "" {
 		newStatus = v
 	}
-	if isFinalStatus(newStatus) && !isFinalStatus(current["status"]) {
+	if (isFinalStatus(newStatus) || r.closes(vals)) && !isFinalStatus(current["status"]) {
 		res := current["resolution"]
 		if v, ok := vals["resolution"]; ok {
 			res = v
@@ -1534,7 +1549,7 @@ func (r *inboundRun) planCreate(values map[string]string) (vals, intended map[st
 	if lk := r.levelKey(); r.hasField(lk) && strings.TrimSpace(vals[lk]) == "" {
 		vals[lk] = "medium"
 	}
-	if isFinalStatus(vals["status"]) && strings.TrimSpace(vals["resolution"]) == "" {
+	if (isFinalStatus(vals["status"]) || r.closes(vals)) && strings.TrimSpace(vals["resolution"]) == "" {
 		vals["resolution"] = resolvedText
 	}
 	intended = make(map[string]string, len(vals)+1)
@@ -1665,7 +1680,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	var opt CreateOptions
 	if c.backfill {
 		created := c.created
-		opt = CreateOptions{Silent: true, CreatedAt: &created, Archive: isFinalStatus(vals["status"])}
+		opt = CreateOptions{Silent: true, CreatedAt: &created, Archive: isFinalStatus(vals["status"]) || r.closes(vals)}
 	}
 	id, err := r.target.Create(ctx, vals, r.in.SystemUser, r.originNote(c), opt)
 	if err != nil {
@@ -1731,7 +1746,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	actual := pdhNow
 	var ahead map[string]string
 	if len(dec.Apply) > 0 {
-		vals, intended, notes := r.planApply(dec.Apply, pdhNow)
+		vals, intended, notes := r.planApply(dec.Apply, pdhNow, c.mapped)
 		for k, v := range dec.Apply {
 			if _, seen := link.SeenValues[k]; !seen && pdhNow[k] != "" && pdhNow[k] != v {
 				notes[k] = noteFirstSync // überschriebener PDH-Wert steht so im Verlauf
@@ -1818,7 +1833,7 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 	if len(errs) == 0 {
 		errs = r.kindRequired(c, values)
 	}
-	archive := c.backfill && len(errs) == 0 && isFinalStatus(values["status"])
+	archive := c.backfill && len(errs) == 0 && (isFinalStatus(values["status"]) || r.closes(values))
 	switch {
 	case len(errs) > 0:
 		r.run.Failed++

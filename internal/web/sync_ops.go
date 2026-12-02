@@ -110,6 +110,7 @@ func syncFieldLabels(target string) map[string]string {
 }
 
 // syncValuesText: Feldwerte in Reihenfolge des Feldkatalogs als „Titel: …; Status: …“.
+// Zeitpunkte (Fällig am, Beginn, Beendet am …) in Ortszeit wie im übrigen Abgleich.
 func syncValuesText(target string, vals map[string]string) string {
 	var parts []string
 	for _, f := range extsync.Fields(target) {
@@ -119,6 +120,11 @@ func syncValuesText(target string, vals map[string]string) string {
 		}
 		if l := syncValueLabels[v]; l != "" && f.Kind == "enum" {
 			v = l
+		}
+		if f.Kind == "time" {
+			if tm, err := time.Parse(time.RFC3339, strings.TrimSpace(v)); err == nil {
+				v = syncTime(&tm)
+			}
 		}
 		if r := []rune(v); len(r) > 120 {
 			v = string(r[:120]) + "…"

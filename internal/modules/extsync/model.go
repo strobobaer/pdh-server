@@ -278,7 +278,7 @@ func Fields(targetType string) []PDHField {
 	default:
 		return nil
 	}
-	return appendFaultOnly([]PDHField{
+	return append(appendFaultOnly([]PDHField{
 		{Key: "title", Label: "Titel", Required: true, MaxLen: 255, Kind: "text"},
 		{Key: "description", Label: "Beschreibung", Kind: "text"},
 		level,
@@ -290,8 +290,16 @@ func Fields(targetType string) []PDHField {
 		{Key: "infrastructure_id", Label: "Anlage", Kind: "ref", RefKind: KindAsset},
 		{Key: "asset_part_id", Label: "Anlagenteil", Kind: "ref", RefKind: KindAssetPart},
 		{Key: "category_id", Label: "Kategorie", Kind: "ref", RefKind: KindCategory},
-	}, targetType)
+	}, targetType), closedAtField)
 }
+
+// closedAtField: „Beendet am“ aus dem Fremdsystem (0.82.101, Entwurf Abschnitt 2)
+// für alle Zielarten. Ticket und Störmeldung: gesetzt = erledigt mit diesem
+// Datum als Abschlusszeit (ohne Material- und Zeitbuchung, ohne Pflichtprüfung),
+// geleert = wieder geöffnet (Festlegung 9). Rüstzeit, Ordnung & Sauberkeit und
+// Stillstand: das Ende. Gelesen wird resolved_at (nur bei erledigtem Status)
+// bzw. ended_at.
+var closedAtField = PDHField{Key: "closed_at", Label: "Beendet am", Kind: "time"}
 
 // appendFaultOnly ergänzt Felder, die es nur an der Störung gibt: den
 // Stillstandsgrund (Katalog downtime_reasons). Am Ticket bleibt der Grund ein
@@ -335,6 +343,7 @@ func kindFields(kind string) []PDHField {
 	}
 	return append(out,
 		PDHField{Key: "started_at", Label: "Beginn", Kind: "time"},
+		closedAtField,
 		PDHField{Key: "category_id", Label: "Kategorie", Kind: "ref", RefKind: KindCategory})
 }
 

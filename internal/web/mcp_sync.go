@@ -68,7 +68,8 @@ var mcpSyncTemplateSchema = map[string]any{
 	"type": "object",
 	"description": "Profil ohne Kennungen. Tabellen und Spalten mit Namen; geprüft wird gegen die echte Tabelle der Verbindung. " +
 		"Felder (field): title*, description, priority (Ticket) bzw. severity (Störmeldung), status, due_date, resolution, root_cause, reporter_name, " +
-		"infrastructure_id, asset_part_id, category_id, bei Störmeldungen zusätzlich downtime_reason_id, downtime_start, downtime_end. " +
+		"infrastructure_id, asset_part_id, category_id, closed_at (Beendet am: gesetzt = erledigt mit diesem Datum ohne Material- und Zeitbuchung, wieder leer = wieder geöffnet), " +
+		"bei Störmeldungen zusätzlich downtime_reason_id, downtime_start, downtime_end. " +
 		"Werte von priority/severity: low, medium, high, critical; status Ticket: open, in_progress, pending, resolved, closed; Störmeldung: detected, analyzing, in_progress, pending, resolved, closed.",
 	"properties": map[string]any{
 		"target_type": map[string]any{"type": "string", "enum": []any{"ticket", "fault"}},
@@ -989,6 +990,7 @@ var mcpSyncFieldWords = map[string][]string{
 	"downtime_reason_id": {"stillstandsgrund", "grund", "reason", "downtimereason", "stoergrund"},
 	"downtime_start":     {"stillstandbeginn", "stillstandsbeginn", "beginn", "start", "von", "stoerbeginn"},
 	"downtime_end":       {"stillstandende", "stillstandsende", "ende", "end", "bis", "stoerende"},
+	"closed_at":          {"beendetam", "beendet", "erledigtam", "abgeschlossenam", "geschlossenam", "fertigam", "closedat", "endeam"},
 }
 
 func mcpSyncNormWord(s string) string {

@@ -57,6 +57,15 @@ const (
 	noteResolvedText = "Lösungstext beim Abschließen gesetzt (Fremdsystem meldet erledigt ohne Lösung)"
 	// noteBackfillResolved steht im Verlauf, wenn eine rückwirkende Meldung gleich erledigt und archiviert wird.
 	noteBackfillResolved = "Im Fremdsystem erledigt, rückwirkend übernommen"
+	// noteClosedResolved: „Beendet am“ aus dem Fremdsystem hat den Vorgang erledigt.
+	noteClosedResolved = "Im Fremdsystem beendet – erledigt mit dem Datum aus dem Fremdsystem, ohne Material- und Zeitbuchung"
+	// noteReopened: „Beendet am“ ist im Fremdsystem wieder leer (Festlegung 9).
+	noteReopened = "Im Fremdsystem wieder geöffnet"
+	// noteClosedRejected leitet den Vermerk ein, wenn „Beendet am“ an Rüstzeit
+	// oder Stillstand nicht übernommen wird (zählt nicht für syncedClosedAt).
+	noteClosedRejected = "Beendet am nicht übernommen: "
+	// noteClosedBeforeStart: das Ende aus dem Fremdsystem liegt nicht nach dem Beginn.
+	noteClosedBeforeStart = noteClosedRejected + "liegt nicht nach dem Beginn"
 )
 
 // Aktionen im Verlauf.
@@ -186,7 +195,7 @@ func NewFaultTarget(db *pgxpool.Pool, svc *faults.Service) Target {
 }
 
 func (t *recordTarget) Create(ctx context.Context, values map[string]string, systemUser, origin string, opt CreateOptions) (string, error) {
-	if opt.Archive && !isFinalStatus(normalizeStatus(strings.TrimSpace(values["status"]))) {
+	if opt.Archive && !isFinalStatus(normalizeStatus(strings.TrimSpace(values["status"]))) && strings.TrimSpace(values["closed_at"]) == "" {
 		return "", errors.New("anlegen: archivieren nur mit abgeschlossenem Status")
 	}
 	// Datensatz, Herkunftseintrag und Nacharbeit in EINER Transaktion: entweder
@@ -234,7 +243,7 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	}
 	// Was der Dienst beim Anlegen nicht setzt, ohne eigene Verlaufseinträge.
 	rest := map[string]string{}
-	for _, k := range []string{"resolution", "root_cause", "category_id", "downtime_reason_id", "downtime_start", "downtime_end"} {
+	for _, k := range []string{"resolution", "root_cause", "category_id", "downtime_reason_id", "downtime_start", "downtime_end", "closed_at"} {
 		if v := values[k]; v != "" {
 			rest[k] = v
 		}
@@ -249,8 +258,9 @@ func (t *recordTarget) Create(ctx context.Context, values map[string]string, sys
 	if err != nil {
 		return "", err
 	}
-	if opt.Archive {
-		if err := t.archiveTx(ctx, tx, id, res.cur, opt.CreatedAt, systemUser); err != nil {
+	// „Beendet am“ hat schon mit dem Datum aus dem Fremdsystem abgeschlossen.
+	if opt.Archive && !res.closed {
+		if err := t.archiveTx(ctx, tx, id, res.cur, opt.CreatedAt, systemUser, noteBackfillResolved); err != nil {
 			return "", err
 		}
 	}
@@ -287,6 +297,8 @@ func (t *recordTarget) selectSQL(lock bool) string {
 		join = ` LEFT JOIN LATERAL (SELECT true AS found, d.started_at AS s, d.ended_at AS e FROM downtimes d
 				WHERE d.fault_id = faults.id ORDER BY d.archived_at NULLS FIRST LIMIT 1) dt ON true`
 	}
+	// „Beendet am“ ist die Lösungszeit, solange der Vorgang erledigt ist.
+	reason += `, CASE WHEN ` + t.table + `.status::text IN ('resolved', 'closed') THEN ` + t.table + `.resolved_at END`
 	// Die Kategorie hängt in record_categories (Modul = refType), nicht als Spalte.
 	q := `SELECT title, COALESCE(description, ''), ` + t.levelField + `::text, status::text, due_date,
 		COALESCE(resolution, ''), COALESCE(root_cause, ''), COALESCE(reporter_name, ''),
@@ -305,9 +317,9 @@ func (t *recordTarget) selectSQL(lock bool) string {
 func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
 	var title, desc, level, status, resolution, rootCause, reporter string
 	var infra, category, reason string
-	var due, dtStart, dtEnd *time.Time
+	var due, dtStart, dtEnd, closed *time.Time
 	if err := row.Scan(&title, &desc, &level, &status, &due, &resolution, &rootCause, &reporter,
-		&infra, &category, &reason, &dtStart, &dtEnd); err != nil {
+		&infra, &category, &reason, &dtStart, &dtEnd, &closed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
 		}
@@ -316,7 +328,10 @@ func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
 	v := map[string]string{
 		"title": title, "description": desc, t.levelField: level, "status": normalizeStatus(status),
 		"due_date": "", "resolution": resolution, "root_cause": rootCause, "reporter_name": reporter,
-		"infrastructure_id": infra, "category_id": category, "downtime_reason_id": reason,
+		"infrastructure_id": infra, "category_id": category, "downtime_reason_id": reason, "closed_at": "",
+	}
+	if closed != nil {
+		v["closed_at"] = canonTime(*closed)
 	}
 	if due != nil {
 		v["due_date"] = canonTime(*due)
@@ -367,9 +382,11 @@ func (t *recordTarget) apply(ctx context.Context, id string, values, notes map[s
 }
 
 // applyResult: Stand nach applyTx und ob noch abgeschlossen werden muss.
+// closed: „Beendet am“ hat in applyTx abgeschlossen (finishResolve entfällt).
 type applyResult struct {
 	cur     map[string]string
 	resolve bool
+	closed  bool
 }
 
 func noteFor(notes map[string]string, k string) string {
@@ -392,10 +409,16 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 	}
 	sort.Strings(keys)
 	resolve := false
+	// „Beendet am“ läuft nach den übrigen Feldern (Lösung, Ursache, Status).
+	closeVal, hasClose := values["closed_at"]
+	closeVal = strings.TrimSpace(closeVal)
 	// downtime: Stillstand Beginn/Ende, Anlage oder Grund geändert – die
 	// Stillstandszeile der Störmeldung wird danach nachgeführt (Entwurf 3.5).
 	downtime := false
 	for _, k := range keys {
+		if k == "closed_at" {
+			continue
+		}
 		nv := strings.TrimSpace(values[k])
 		if k == "status" {
 			nv = normalizeStatus(nv)
@@ -483,6 +506,9 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 				}
 				continue
 			}
+			if closeVal != "" && isFinalStatus(ov) {
+				continue // „Beendet am“ ist gesetzt: der erledigte Vorgang bleibt erledigt
+			}
 			// Wiedereröffnen: pdh_reopen_unarchive leert Archiv- und Lösungszeit.
 			set = "status = $2::" + t.statusType
 		default:
@@ -505,7 +531,130 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 			return applyResult{}, err
 		}
 	}
-	return applyResult{cur: cur, resolve: resolve}, nil
+	closed := false
+	if hasClose {
+		var err error
+		if closed, err = t.closedAtTx(ctx, tx, id, cur, closeVal, values, notes, user, history); err != nil {
+			return applyResult{}, err
+		}
+	}
+	if closed {
+		resolve = false // schon erledigt, mit dem Datum aus dem Fremdsystem
+	}
+	return applyResult{cur: cur, resolve: resolve, closed: closed}, nil
+}
+
+// closedAtTx übernimmt „Beendet am“ (nv, leer = geleert) in tx und liefert, ob
+// der Vorgang dabei erledigt wurde.
+//
+//   - Gesetzt, Vorgang offen: erledigt und archiviert über archiveTx mit dem
+//     Datum als Lösungszeit – keine Pflichtprüfung (auch nicht die Ursachen-
+//     Pflicht der Alarm-Tickets), keine Materialbuchung (no_parts_needed),
+//     keine Zeitbuchung; reservierte Teile gibt Auslöser 091 frei. Fehlt die
+//     Lösung, gilt resolvedText.
+//   - Gesetzt, Vorgang erledigt: nur die Lösungszeit.
+//   - Geleert (Festlegung 9): wieder geöffnet auf den Status vor dem Abschluss
+//     (prevOpenStatus) – nur, wenn kein zugeordneter Status in values
+//     „erledigt“ sagt und die Lösungszeit aus dem Abgleich kam (letzter
+//     Verlaufseintrag closed_at); ein im PDH abgeschlossener Vorgang bleibt
+//     erledigt. Auslöser 108 leert Archiv- und Lösungszeit.
+//
+// Jede Übernahme steht im Verlauf (Feld closed_at, auch beim Anlegen): daran
+// erkennt ein späteres Leeren, dass das Datum aus dem Abgleich kam.
+func (t *recordTarget) closedAtTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, nv string, values, notes map[string]string, user string, history bool) (bool, error) {
+	ov := cur["closed_at"]
+	if nv == "" {
+		if ov == "" || !isFinalStatus(cur["status"]) || isFinalStatus(normalizeStatus(strings.TrimSpace(values["status"]))) {
+			return false, nil
+		}
+		last, err := syncedClosedAt(ctx, tx, t.refType, id)
+		if err != nil {
+			return false, fmt.Errorf("abgleich: %s ändern (closed_at): %w", t.refType, err)
+		}
+		if last != ov {
+			return false, nil // nicht aus dem Abgleich abgeschlossen: bleibt erledigt
+		}
+		prev, err := t.prevOpenStatus(ctx, tx, id)
+		if err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET status = $2::`+t.statusType+`, updated_at = now() WHERE id = $1`, id, prev); err != nil {
+			return false, fmt.Errorf("abgleich: %s wieder öffnen: %w", t.refType, err)
+		}
+		if err := t.note(ctx, tx, id, actionSync, "status", cur["status"], prev, noteReopened, user); err != nil {
+			return false, err
+		}
+		if err := t.note(ctx, tx, id, actionSync, "closed_at", ov, "", noteFor(notes, "closed_at"), user); err != nil {
+			return false, err
+		}
+		cur["status"], cur["closed_at"] = prev, ""
+		return false, nil
+	}
+	tm, ok := parseTime(nv)
+	if !ok {
+		return false, fmt.Errorf("Wert ‚%s‘ für Feld ‚Beendet am‘ ist kein gültiger Zeitpunkt", nv)
+	}
+	tm = tm.Truncate(time.Microsecond)
+	nv = canonTime(tm)
+	if isFinalStatus(cur["status"]) {
+		if nv == ov {
+			return false, nil
+		}
+		if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET resolved_at = $2, updated_at = now() WHERE id = $1`, id, tm); err != nil {
+			return false, fmt.Errorf("abgleich: %s ändern (closed_at): %w", t.refType, err)
+		}
+		if err := t.note(ctx, tx, id, actionSync, "closed_at", ov, nv, noteFor(notes, "closed_at"), user); err != nil {
+			return false, err
+		}
+		cur["closed_at"] = nv
+		return false, nil
+	}
+	if strings.TrimSpace(cur["resolution"]) == "" {
+		// Den Text legt sonst planApply/planCreate fest; hier nur der Rückfall.
+		cur["resolution"] = resolvedText
+		if history {
+			if err := t.note(ctx, tx, id, actionSync, "resolution", "", resolvedText, noteResolvedText, user); err != nil {
+				return false, err
+			}
+		}
+	}
+	if err := t.archiveTx(ctx, tx, id, cur, &tm, user, noteClosedResolved); err != nil {
+		return false, err
+	}
+	if err := t.note(ctx, tx, id, actionSync, "closed_at", ov, nv, noteFor(notes, "closed_at"), user); err != nil {
+		return false, err
+	}
+	cur["status"], cur["closed_at"] = "resolved", nv
+	return true, nil
+}
+
+// prevOpenStatus: Status vor dem letzten Abschluss (Festlegung 9) – der alte
+// Wert des Verlaufseintrags, der auf erledigt wechselte, sonst der letzte
+// offene Status davor, sonst der Grundstatus. Nur gültige offene Werte zählen.
+func (t *recordTarget) prevOpenStatus(ctx context.Context, tx pgx.Tx, id string) (string, error) {
+	var fromClose, before string
+	err := tx.QueryRow(ctx, `WITH c AS (
+			SELECT old_value, created_at, id FROM record_history
+			 WHERE ref_type = $1 AND ref_id = $2::uuid AND field_name = 'status' AND new_value IN ('resolved', 'closed')
+			 ORDER BY created_at DESC, id DESC LIMIT 1)
+		SELECT COALESCE((SELECT old_value FROM c), ''),
+			COALESCE((SELECT h.new_value FROM record_history h, c
+				WHERE h.ref_type = $1 AND h.ref_id = $2::uuid AND h.field_name = 'status'
+				  AND h.new_value NOT IN ('resolved', 'closed') AND (h.created_at, h.id) < (c.created_at, c.id)
+				ORDER BY h.created_at DESC, h.id DESC LIMIT 1), '')`, t.refType, id).Scan(&fromClose, &before)
+	if err != nil {
+		return "", fmt.Errorf("abgleich: %s wieder öffnen: %w", t.refType, err)
+	}
+	valid := ticketStatusValues
+	if t.refType == RefFault {
+		valid = faultStatusValues
+	}
+	for _, v := range []string{strings.TrimSpace(fromClose), strings.TrimSpace(before)} {
+		if v != "" && !isFinalStatus(v) && containsStr(valid, v) {
+			return v, nil
+		}
+	}
+	return t.defaultStatus, nil
 }
 
 func downtimeFieldLabel(k string) string {
@@ -671,8 +820,8 @@ func (t *recordTarget) finishResolve(ctx context.Context, id string, res applyRe
 // (COALESCE wie dort), archived_by, updated_at. Abweichend: resolved_at ist der
 // Anlagezeitpunkt aus dem Fremdsystem (sonst jetzt), damit Auswertungen keine
 // Bearbeitungszeit vom Anlegen bis heute zählen; der Verlaufseintrag ist "sync"
-// statt "resolved" (Text noteBackfillResolved).
-func (t *recordTarget) archiveTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, resolvedAt *time.Time, user string) error {
+// statt "resolved" (Text message, z. B. noteBackfillResolved).
+func (t *recordTarget) archiveTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, resolvedAt *time.Time, user, message string) error {
 	resolution := cur["resolution"]
 	if strings.TrimSpace(resolution) == "" {
 		return fmt.Errorf("abgleich: %s archivieren: Lösung fehlt", t.refType)
@@ -686,7 +835,7 @@ func (t *recordTarget) archiveTx(ctx context.Context, tx pgx.Tx, id string, cur 
 		archived_by = $5, updated_at = NOW() WHERE id = $1`, id, resolution, cur["root_cause"], at, nilIfEmpty(user)); err != nil {
 		return fmt.Errorf("abgleich: %s archivieren: %w", t.refType, err)
 	}
-	return t.note(ctx, tx, id, actionSync, "status", cur["status"], "resolved", noteBackfillResolved, user)
+	return t.note(ctx, tx, id, actionSync, "status", cur["status"], "resolved", message, user)
 }
 
 func (t *recordTarget) note(ctx context.Context, tx pgx.Tx, id, action, field, oldV, newV, message, user string) error {

@@ -125,6 +125,85 @@ func historyNote(ctx context.Context, q rowQuerier, histRef, id, action, field, 
 	return nil
 }
 
+// syncedClosedAt liefert den Wert, den der Abgleich zuletzt als „Beendet am“
+// übernommen hat (Verlauf, Aktion „sync“, Feld closed_at; "" = keiner). Stimmt
+// er mit dem jetzigen Ende bzw. der Lösungszeit überein, kam diese aus dem
+// Abgleich – nur dann leert bzw. öffnet ein leeres Feld im Fremdsystem wieder.
+// Abgelehnte Werte (Vermerk noteClosedRejected) zählen nicht.
+func syncedClosedAt(ctx context.Context, q rowQuerier, histRef, id string) (string, error) {
+	var v string
+	err := q.QueryRow(ctx, `SELECT COALESCE(new_value, '') FROM record_history
+		WHERE ref_type = $1 AND ref_id = $2::uuid AND action = $3 AND field_name = 'closed_at'
+		  AND left(COALESCE(message, ''), length($4)) <> $4
+		ORDER BY created_at DESC, id DESC LIMIT 1`, histRef, id, actionSync, noteClosedRejected).Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return v, err
+}
+
+// endRejected: das Ende wird nicht übernommen (Vermerk statt Zeilenfehler, die
+// übrigen Felder der Zeile gehen weiter).
+type endRejected struct{ msg string }
+
+func (e *endRejected) Error() string { return e.msg }
+
+// endFirst: „Beendet am“ vor dem Beginn übernehmen? Ja beim Leeren und wenn das
+// neue Ende nach dem bisherigen Beginn liegt – so verletzt ein gleichzeitig
+// verschobener Beginn nie „Ende nach Beginn“ in einem Zwischenstand.
+func endFirst(nv string, start time.Time) bool {
+	if nv == "" {
+		return true
+	}
+	tm, ok := parseTime(nv)
+	return ok && tm.Truncate(time.Microsecond).After(start)
+}
+
+// applyEndTx übernimmt „Beendet am“ (nv, leer = geleert) als Ende einer Rüstzeit
+// bzw. eines Stillstands mit Beginn start und jetzigem Ende ov (PDH-Form). set
+// schreibt das Ende (nil = läuft wieder). Geleert wird nur ein Ende, das aus dem
+// Abgleich kam (syncedClosedAt) – ein am Terminal oder von Hand gesetztes Ende
+// bleibt. Ein Ende nicht nach dem Beginn und ein von set abgelehntes Ende
+// (endRejected) stehen als Vermerk im Verlauf; die Zeile läuft weiter.
+// Liefert das neue Ende und ob es geschrieben wurde.
+func applyEndTx(ctx context.Context, tx pgx.Tx, histRef, id, nv, ov string, start time.Time,
+	set func(end *time.Time) error, notes map[string]string, user string) (*time.Time, bool, error) {
+	if nv == ov {
+		return nil, false, nil
+	}
+	var end *time.Time
+	if nv != "" {
+		tm, ok := parseTime(nv)
+		if !ok {
+			return nil, false, fmt.Errorf("Wert ‚%s‘ für Feld ‚Beendet am‘ ist kein gültiger Zeitpunkt", nv)
+		}
+		tm = tm.Truncate(time.Microsecond)
+		if nv = canonTime(tm); nv == ov {
+			return nil, false, nil
+		}
+		if !tm.After(start) {
+			return nil, false, historyNote(ctx, tx, histRef, id, actionSync, "closed_at", ov, nv, noteClosedBeforeStart, user)
+		}
+		end = &tm
+	} else {
+		last, err := syncedClosedAt(ctx, tx, histRef, id)
+		if err != nil {
+			return nil, false, fmt.Errorf("abgleich: ende lesen: %w", err)
+		}
+		if last != ov {
+			return nil, false, nil // Ende nicht aus dem Abgleich: bleibt
+		}
+	}
+	if err := set(end); err != nil {
+		var rej *endRejected
+		if errors.As(err, &rej) {
+			return nil, false, historyNote(ctx, tx, histRef, id, actionSync, "closed_at", ov, nv, noteClosedRejected+rej.msg, user)
+		}
+		return nil, false, err
+	}
+	return end, true, historyNote(ctx, tx, histRef, id, actionSync, "closed_at", ov, nv, noteFor(notes, "closed_at"), user)
+}
+
 // noteTitleParts schreibt Titel und Beschreibung in den Verlauf, wo sie sich
 // gegenüber old geändert haben (Grundlage von noteParts).
 func noteTitleParts(ctx context.Context, q rowQuerier, histRef, id string, old, now, notes map[string]string, user string) error {
@@ -274,8 +353,12 @@ func (t *setupTarget) Create(ctx context.Context, values map[string]string, syst
 		return "", errors.New(errKindNoReason)
 	}
 	title, desc := strings.TrimSpace(values["title"]), strings.TrimSpace(values["description"])
+	end, endNote, err := createEnd(values["closed_at"], start)
+	if err != nil {
+		return "", err
+	}
 	e, err := t.st.CreateTx(ctx, tx, ruesten.ManualInput{InfraID: infra, ReasonID: reason, Note: composeNote(title, desc),
-		Origin: ruesten.OriginSync, Operator: values["reporter_name"], StartedAt: start, Kind: t.kind}, systemUser)
+		Origin: ruesten.OriginSync, Operator: values["reporter_name"], StartedAt: start, EndedAt: end, Kind: t.kind}, systemUser)
 	if errors.Is(err, ruesten.ErrAlreadyRunning) {
 		return "", errors.New(t.runningErr())
 	}
@@ -299,6 +382,9 @@ func (t *setupTarget) Create(ctx context.Context, values map[string]string, syst
 			return "", err
 		}
 	}
+	if err := noteCreateEnd(ctx, tx, setupRef, id, end, endNote, systemUser); err != nil {
+		return "", err
+	}
 	if cat := strings.TrimSpace(values["category_id"]); cat != "" {
 		if err := setModuleCategory(ctx, tx, setupRef, id, cat, systemUser); err != nil {
 			return "", err
@@ -315,6 +401,7 @@ type setupState struct {
 	values  map[string]string
 	note    string
 	status  string
+	start   time.Time
 	endedAt *time.Time
 }
 
@@ -340,7 +427,11 @@ func (t *setupTarget) read(ctx context.Context, q rowQuerier, id string, lock bo
 	}
 	title, desc := noteParts(st.note, hist)
 	st.values = map[string]string{"title": title, "description": desc, "reporter_name": operator,
-		"infrastructure_id": infra, "started_at": canonTime(start), "category_id": category}
+		"infrastructure_id": infra, "started_at": canonTime(start), "category_id": category, "closed_at": ""}
+	if st.endedAt != nil {
+		st.values["closed_at"] = canonTime(*st.endedAt)
+	}
+	st.start = start
 	if t.kind == RefSetup {
 		st.values["setup_reason_id"] = reason // Ordnung & Sauberkeit: kein Feld Rüstgrund
 	}
@@ -377,6 +468,31 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 		}
 		return historyNote(ctx, tx, setupRef, id, actionSync, field, oldV, newV, noteFor(notes, field), systemUser)
 	}
+	// „Beendet am“ = Ende (ruesten.SetEndTx: Status läuft/beendet, eigener Verlauf).
+	closeVal, hasClose := values["closed_at"]
+	closeVal = strings.TrimSpace(closeVal)
+	applyEnd := func() error {
+		end, ok, err := applyEndTx(ctx, tx, setupRef, id, closeVal, old["closed_at"], cur.start, func(end *time.Time) error {
+			err := t.st.SetEndTx(ctx, tx, id, end, systemUser, "aus dem Fremdsystem")
+			switch {
+			case errors.Is(err, ruesten.ErrAlreadyRunning):
+				return errors.New(t.runningErr())
+			case errors.Is(err, ruesten.ErrReadOnly):
+				return &endRejected{msg: err.Error()}
+			}
+			return err
+		}, notes, systemUser)
+		if ok {
+			cur.endedAt = end
+		}
+		return err
+	}
+	early := hasClose && endFirst(closeVal, cur.start)
+	if early {
+		if err := applyEnd(); err != nil {
+			return err
+		}
+	}
 	// Titel und Beschreibung bilden zusammen den Vermerk.
 	_, hasT := values["title"]
 	_, hasD := values["description"]
@@ -400,7 +516,7 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 	}
 	for _, k := range sortedKeys(values) {
 		nv := strings.TrimSpace(values[k])
-		if k == "title" || k == "description" || nv == old[k] {
+		if k == "title" || k == "description" || k == "closed_at" || nv == old[k] {
 			continue
 		}
 		switch k {
@@ -444,6 +560,7 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 			if err := set(k, "started_at = $2", tm, old[k], canonTime(tm)); err != nil {
 				return err
 			}
+			cur.start = tm
 		case "category_id":
 			if err := setModuleCategory(ctx, tx, setupRef, id, nv, systemUser); err != nil {
 				return err
@@ -455,8 +572,44 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 			return fmt.Errorf("Feld ‚%s‘ ist unbekannt", k)
 		}
 	}
+	if hasClose && !early {
+		if err := applyEnd(); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("abgleich: %s ändern: %w", t.kind, err)
+	}
+	return nil
+}
+
+// createEnd: Ende beim Anlegen aus „Beendet am“ (nil = läuft). Liegt es nicht
+// nach dem Beginn, wird ohne Ende angelegt und note nennt den Wert für den
+// Vermerk.
+func createEnd(v string, start time.Time) (end *time.Time, note string, err error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return nil, "", nil
+	}
+	tm, ok := parseTime(v)
+	if !ok {
+		return nil, "", fmt.Errorf("Wert ‚%s‘ für Feld ‚Beendet am‘ ist kein gültiger Zeitpunkt", v)
+	}
+	tm = tm.Truncate(time.Microsecond)
+	if !tm.After(start.Truncate(time.Microsecond)) {
+		return nil, canonTime(tm), nil
+	}
+	return &tm, "", nil
+}
+
+// noteCreateEnd schreibt beim Anlegen den Verlauf zu „Beendet am“: das
+// übernommene Ende (Grundlage von syncedClosedAt) bzw. den abgelehnten Wert.
+func noteCreateEnd(ctx context.Context, q rowQuerier, histRef, id string, end *time.Time, rejected, user string) error {
+	switch {
+	case end != nil:
+		return historyNote(ctx, q, histRef, id, actionSync, "closed_at", "", canonTime(*end), noteApplied, user)
+	case rejected != "":
+		return historyNote(ctx, q, histRef, id, actionSync, "closed_at", "", rejected, noteClosedBeforeStart, user)
 	}
 	return nil
 }

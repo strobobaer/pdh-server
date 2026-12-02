@@ -51,6 +51,11 @@ func (t *downtimeTarget) Create(ctx context.Context, values map[string]string, s
 	}
 	title, desc := strings.TrimSpace(values["title"]), strings.TrimSpace(values["description"])
 	in.Note = composeNote(title, desc)
+	end, endNote, err := createEnd(values["closed_at"], start)
+	if err != nil {
+		return "", err
+	}
+	in.End = end
 	id, err := t.st.CreateTx(ctx, tx, in)
 	if errors.Is(err, stillstand.ErrAlreadyRunning) {
 		return "", errors.New(errDowntimeRunning)
@@ -74,6 +79,9 @@ func (t *downtimeTarget) Create(ctx context.Context, values map[string]string, s
 			return "", err
 		}
 	}
+	if err := noteCreateEnd(ctx, tx, downtimeRef, id, end, endNote, systemUser); err != nil {
+		return "", err
+	}
 	if cat := strings.TrimSpace(values["category_id"]); cat != "" {
 		if err := setModuleCategory(ctx, tx, downtimeRef, id, cat, systemUser); err != nil {
 			return "", err
@@ -88,6 +96,7 @@ func (t *downtimeTarget) Create(ctx context.Context, values map[string]string, s
 type downtimeState struct {
 	values   map[string]string
 	note     string
+	start    time.Time
 	endedAt  *time.Time
 	archived bool
 }
@@ -114,7 +123,12 @@ func (t *downtimeTarget) read(ctx context.Context, q rowQuerier, id string, lock
 	}
 	title, desc := noteParts(st.note, hist)
 	st.values = map[string]string{"title": title, "description": desc, "reporter_name": actor,
-		"infrastructure_id": infra, "downtime_reason_id": reason, "started_at": canonTime(start), "category_id": category}
+		"infrastructure_id": infra, "downtime_reason_id": reason, "started_at": canonTime(start), "category_id": category,
+		"closed_at": ""}
+	if st.endedAt != nil {
+		st.values["closed_at"] = canonTime(*st.endedAt)
+	}
+	st.start = start
 	return &st, nil
 }
 
@@ -152,6 +166,28 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 		}
 		return historyNote(ctx, tx, downtimeRef, id, actionSync, field, oldV, newV, noteFor(notes, field), systemUser)
 	}
+	// „Beendet am“ = Ende (stillstand.SetEndTx).
+	closeVal, hasClose := values["closed_at"]
+	closeVal = strings.TrimSpace(closeVal)
+	applyEnd := func() error {
+		end, ok, err := applyEndTx(ctx, tx, downtimeRef, id, closeVal, old["closed_at"], cur.start, func(end *time.Time) error {
+			err := t.st.SetEndTx(ctx, tx, id, end, systemUser)
+			if errors.Is(err, stillstand.ErrAlreadyRunning) {
+				return errors.New(errDowntimeRunning)
+			}
+			return err
+		}, notes, systemUser)
+		if ok {
+			cur.endedAt = end
+		}
+		return err
+	}
+	early := hasClose && endFirst(closeVal, cur.start)
+	if early {
+		if err := applyEnd(); err != nil {
+			return err
+		}
+	}
 	_, hasT := values["title"]
 	_, hasD := values["description"]
 	if hasT || hasD {
@@ -173,7 +209,7 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 	}
 	for _, k := range sortedKeys(values) {
 		nv := strings.TrimSpace(values[k])
-		if k == "title" || k == "description" || nv == old[k] {
+		if k == "title" || k == "description" || k == "closed_at" || nv == old[k] {
 			continue
 		}
 		switch k {
@@ -216,6 +252,7 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 			if err := set(k, "started_at = $2", tm, old[k], canonTime(tm)); err != nil {
 				return err
 			}
+			cur.start = tm
 		case "category_id":
 			if err := setModuleCategory(ctx, tx, downtimeRef, id, nv, systemUser); err != nil {
 				return err
@@ -225,6 +262,11 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 			}
 		default:
 			return fmt.Errorf("Feld ‚%s‘ ist unbekannt", k)
+		}
+	}
+	if hasClose && !early {
+		if err := applyEnd(); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
