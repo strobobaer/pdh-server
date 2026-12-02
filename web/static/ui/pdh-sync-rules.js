@@ -31,21 +31,6 @@
     if (btn) btn.focus();
   }
 
-  function loadSortable(url, cb) {
-    if (window.Sortable) { cb(); return; }
-    var boot = window.PDH_BOOT || {};
-    url = url || boot.sortableURL;
-    if (!url) return;
-    var s = document.querySelector('script[data-pdh-sortable]');
-    if (!s) {
-      s = document.createElement('script');
-      s.src = url;
-      s.setAttribute('data-pdh-sortable', '');
-      document.head.appendChild(s);
-    }
-    s.addEventListener('load', function () { if (window.Sortable) cb(); });
-  }
-
   function init(list) {
     if (list.getAttribute('data-sy-ready')) return;
     list.setAttribute('data-sy-ready', '1');
@@ -57,7 +42,7 @@
       var card = btn.closest('[data-sy-rule]');
       if (card) move(card, up ? -1 : 1);
     });
-    loadSortable(list.getAttribute('data-sortable'), function () {
+    window.pdhLoadSortable(list.getAttribute('data-sortable'), function () {
       window.Sortable.create(list, {
         handle: '[data-sy-grip]',
         draggable: '[data-sy-rule]',

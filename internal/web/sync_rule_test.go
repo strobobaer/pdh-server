@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -285,5 +286,18 @@ func TestSyncTargetPageShowsRuleList(t *testing.T) {
 		if strings.Count(out, `<option value="`+kind+`"`) < 3 { // Vorgabe + zwei Regeln
 			t.Errorf("Auswahl der Zielart ohne %q in jeder Regel", kind)
 		}
+	}
+}
+
+// Schlägt das Laden der Nachschlagetabellen fehl, meldet die Vorschau es, statt
+// ohne aufgelöste Spalten falsche Arten zu zeigen.
+func TestSyncRulePreviewLookupsError(t *testing.T) {
+	h, connID := syncTestHandler(t, true)
+	id := syncWithSource(t, h, connID)
+	h.syncLookupsHook = func(context.Context, string) ([]extsync.Lookup, error) { return nil, errors.New("kaputt") }
+	q := url.Values{"row_default": {extsync.RefTicket}}
+	w := syncDo(h.SyncRulePreviewFragment, "GET", "/sync/"+id+"/rule-preview?"+q.Encode(), id, nil, true)
+	if body := w.Body.String(); !strings.Contains(body, "Nachschlagetabellen nicht lesbar: kaputt") || strings.Contains(body, "(Vorgabe)") {
+		t.Errorf("Vorschau ohne Fehlermeldung:\n%s", body)
 	}
 }

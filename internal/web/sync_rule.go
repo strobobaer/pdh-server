@@ -517,13 +517,23 @@ func (h *Handler) SyncRulePreviewFragment(w http.ResponseWriter, r *http.Request
 		fail("Zeilen nicht lesbar: " + err.Error())
 		return
 	}
-	// Aufgelöste Spalten (Nachschlagetabellen) sind für die Regeln vorhanden wie im Lauf.
-	if sr, ok := rd.(*sqlSyncReader); ok {
-		if lookups, lerr := h.syncStore().Lookups(ctx, p.ID); lerr == nil && len(lookups) > 0 {
-			if _, rerr := extsync.ResolveLookups(ctx, sr.f, d, lookups, rows); rerr != nil {
-				fail("Nachschlagetabellen nicht lesbar: " + rerr.Error())
-				return
-			}
+	// Aufgelöste Spalten (Nachschlagetabellen) sind für die Regeln vorhanden wie im Lauf;
+	// ein Fehler beim Laden wird gemeldet, sonst zeigte die Vorschau falsche Arten.
+	var lookups []extsync.Lookup
+	var lerr error
+	if h.syncLookupsHook != nil {
+		lookups, lerr = h.syncLookupsHook(ctx, p.ID)
+	} else {
+		lookups, lerr = h.syncStore().Lookups(ctx, p.ID)
+	}
+	if lerr != nil {
+		fail("Nachschlagetabellen nicht lesbar: " + lerr.Error())
+		return
+	}
+	if sr, ok := rd.(*sqlSyncReader); ok && len(lookups) > 0 {
+		if _, rerr := extsync.ResolveLookups(ctx, sr.f, d, lookups, rows); rerr != nil {
+			fail("Nachschlagetabellen nicht lesbar: " + rerr.Error())
+			return
 		}
 	}
 	h.syncFragment(w, "sync-rule-preview", map[string]any{"Rows": syncRulePreviewRows(rows, keys, rules, def)})

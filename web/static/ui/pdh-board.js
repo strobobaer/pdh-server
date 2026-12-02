@@ -34,21 +34,6 @@
     box.hidden = !text;
   }
 
-  function loadSortable(url, cb) {
-    if (window.Sortable) { cb(); return; }
-    var boot = window.PDH_BOOT || {};
-    url = url || boot.sortableURL;
-    if (!url) return;
-    var s = document.querySelector('script[data-pdh-sortable]');
-    if (!s) {
-      s = document.createElement('script');
-      s.src = url;
-      s.setAttribute('data-pdh-sortable', '');
-      document.head.appendChild(s);
-    }
-    s.addEventListener('load', function () { if (window.Sortable) cb(); });
-  }
-
   function cardTitle(card) {
     var t = card.querySelector('.t');
     return t ? t.textContent.trim() : '';
@@ -353,7 +338,7 @@
       if (clr) clr.addEventListener('click', clearSel);
     }
     updateBulk();
-    loadSortable(board.getAttribute('data-sortable'), start);
+    window.pdhLoadSortable(board.getAttribute('data-sortable'), start);
   }
 
   window.pdhBoardInit = function () {
