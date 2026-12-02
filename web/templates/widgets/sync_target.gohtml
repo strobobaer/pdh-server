@@ -9,11 +9,11 @@
     <div class="sy-grid">
       <div class="form-group"><label class="form-label" for="sy-target">Aus einer Meldung wird</label>
         {{$mode := $tv.RowMode}}
-        <select id="sy-target" name="target_kind" class="form-input" {{if .Locked}}disabled{{end}}>
+        <select id="sy-target" name="target_kind" class="form-input">
           {{range $tv.Types}}<option value="{{.Value}}" {{if eq .Value $mode}}selected{{end}}>{{.Label}}</option>{{end}}
         </select>
-        {{if .Locked}}<input type="hidden" name="target_kind" value="{{$tv.RowMode}}"><div class="sy-note"><i class="ti ti-lock"></i> Fest, weil bereits Meldungen verknüpft sind.</div>{{end}}
-        <div class="sy-note">„Je nach Regel“: Die Störungsregel unten entscheidet Zeile für Zeile – trifft sie zu, wird die Zeile eine Störmeldung, sonst ein Ticket.</div></div>
+        {{if .Locked}}<div class="sy-note"><i class="ti ti-lock"></i> {{if eq $mode "column"}}{{t "„Je nach Regel“ lässt sich nicht mehr abschalten, weil bereits Meldungen verknüpft sind."}}{{else}}{{t "Ticket oder Störmeldung lassen sich nicht mehr umstellen, weil bereits Meldungen verknüpft sind. „Je nach Regel“ lässt sich weiter einschalten."}}{{end}}</div>{{end}}
+        <div class="sy-note">{{t "„Je nach Regel“: Die Regeln unten entscheiden Zeile für Zeile, ob eine Störmeldung, ein Ticket, eine Rüstzeit, Ordnung & Sauberkeit oder ein Stillstand entsteht."}}</div></div>
       <div class="form-group"><label class="form-label" for="sy-dept">Abteilung des Profils</label>
         {{$dep := .Target.Department}}
         <select id="sy-dept" name="department_id" class="form-input">
@@ -24,7 +24,7 @@
     </div>
   </div>
 
-  {{template "sync-rule-edit" dict "P" $p "Rule" $tv.Rule "Mode" $tv.RowMode "Locked" .Locked}}
+  {{template "sync-rule-edit" dict "P" $p "Rule" $tv.Rule "Mode" $tv.RowMode}}
 
   <div class="card" style="margin-bottom:14px">
     <div class="card-title"><span><i class="ti ti-forms"></i> Vorgabewerte</span></div>
@@ -70,7 +70,7 @@
 <div class="card">
   <div class="card-title"><span><i class="ti ti-target-arrow"></i> Ziel</span></div>
   <dl class="sy-kv">
-    <dt>Im PDH entsteht</dt><dd>{{if and .Target .Target.Rule .Target.Rule.Sentence}}je Zeile: {{.Target.Rule.Sentence}}{{else}}{{.TargetLabel}}{{end}}</dd>
+    <dt>Im PDH entsteht</dt><dd>{{if eq .Target.RowMode "column"}}{{t "je Zeile:"}} {{range .Target.Rule.Rules}}{{if .Sentence}}{{.Sentence}} {{end}}{{end}}{{t "Sonst"}} {{.Target.RuleDefaultLabel}}.{{else}}{{.TargetLabel}}{{end}}</dd>
     <dt>Filter</dt><dd class="sy-mono">{{if $p.FilterSQL}}{{$p.FilterSQL}}{{else}}–{{end}}</dd>
     <dt>Zeitfenster</dt><dd>{{if $p.WindowDays}}{{$p.WindowDays}} Tage{{else}}alles{{end}}</dd>
     <dt>Höchstens neu je Lauf</dt><dd>{{$p.MaxNew}}</dd>

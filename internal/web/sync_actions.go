@@ -251,20 +251,17 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", extsync.RowRule{}
 		p.RowRules, p.RowDefault = nil, ""
 	case "column":
-		// Störungsregel (Entwurf 3.2, 0.82.80): Gruppen mit UND, untereinander ODER.
-		rule := syncRuleFromForm(r)
-		if rule.Empty() {
-			fail("Bitte mindestens eine Bedingung für die Störungsregel angeben")
+		// Regel-Liste je Zielart (0.82.101): jede Regel hat eine Zielart, die erste
+		// zutreffende gilt, sonst die Vorgabe-Art. Der Regel-Modus lässt sich auch
+		// mit Verknüpfungen einschalten und ändern – schon verknüpfte Vorgänge
+		// behalten ihre Art (Hinweis im Lauf).
+		rules, def := syncRulesFromForm(r)
+		if def == "" {
+			fail("Bitte wählen, was entsteht, wenn keine Regel passt (Vorgabe-Art)")
 			return
 		}
-		// Einschalten nur ohne Verknüpfungen; eine vorhandene Regel darf sich
-		// ändern – schon verknüpfte Vorgänge behalten ihre Art (Hinweis im Lauf).
-		if !p.PerRowTarget() && h.syncLocked(ctx, p.ID) {
-			fail("Das Ziel je Zeile kann nicht mehr eingeschaltet werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
-			return
-		}
-		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", rule
-		p.RowRules, p.RowDefault = nil, ""
+		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", extsync.RowRule{}
+		p.RowRules, p.RowDefault = rules, def
 	default:
 		fail("Bitte wählen, was aus einer Meldung wird")
 		return

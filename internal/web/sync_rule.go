@@ -10,13 +10,15 @@ import (
 	"pdh/internal/modules/extsync"
 )
 
-// Störungsregel im Schritt „Ziel“ (Entwurf 3.2, 0.82.80): Gruppen mit UND,
-// Gruppen untereinander mit ODER. Das Formular zeigt die vorhandenen Gruppen und
-// Bedingungen und je eine leere zum Ergänzen; Felder heißen rg<G>_c<C>_….
+// Regel-Liste im Schritt „Ziel“ (Entwurf 3.2, 0.82.80; Liste je Zielart seit
+// 0.82.101): je Regel eine Zielart und Gruppen mit UND, Gruppen untereinander
+// mit ODER. Das Formular zeigt die vorhandenen Regeln samt Gruppen und
+// Bedingungen und je eine leere zum Ergänzen; Felder heißen
+// r<N>_kind und r<N>_g<G>_c<C>_…, die Reihenfolge steht in r_order.
 
 // syncRuleCondView ist eine Bedingung im Formular.
 type syncRuleCondView struct {
-	G, C        int
+	R, G, C     int
 	Column, Op  string
 	Values      []string
 	NeedsValues bool
@@ -27,24 +29,37 @@ type syncRuleCondView struct {
 
 // syncRuleGroupView ist eine Gruppe im Formular (N ab 1).
 type syncRuleGroupView struct {
-	N, G  int
-	Conds []syncRuleCondView
-	Blank bool
+	R, N, G int
+	Conds   []syncRuleCondView
+	Blank   bool
+}
+
+// syncRuleCardView ist eine Regel der Liste (R = Formularnummer ab 1).
+type syncRuleCardView struct {
+	R        int
+	Kind     string
+	Groups   []syncRuleGroupView
+	Sentence string // „Rüstzeit, wenn …“
+	Blank    bool   // leere Regel zum Ergänzen
 }
 
 // syncRuleEditView: Daten des Regel-Editors.
 type syncRuleEditView struct {
-	Groups   []syncRuleGroupView
-	Columns  []syncOption // Spalten der Quelle und aufgelöste Nachschlagetabellen
-	Ops      []syncOption
-	Sentence string
-	Unknown  []string // Spalten der Regel, die es in der Quelle nicht (mehr) gibt
+	Rules   []syncRuleCardView
+	Order   string       // Regelnummern in Reihenfolge, kommagetrennt (r_order)
+	Default string       // Vorgabe-Art („Sonst“)
+	Kinds   []syncOption // alle Zielarten
+	Columns []syncOption // Spalten der Quelle und aufgelöste Nachschlagetabellen
+	Ops     []syncOption
+	Unknown []string // Spalten der Regeln, die es in der Quelle nicht (mehr) gibt
 	// NoSource: der Aufbau der Quelle ist nicht gelesen (Datenbank nicht
 	// erreichbar oder nur Ansicht) – die Auswahl kennt dann keine Spalten.
 	NoSource bool
 }
 
-func syncRuleField(g, c int, part string) string { return fmt.Sprintf("rg%d_c%d_%s", g, c, part) }
+func syncRuleField(r, g, c int, part string) string {
+	return fmt.Sprintf("r%d_g%d_c%d_%s", r, g, c, part)
+}
 
 // syncRuleColumns: Spalten der Quelle und virtuelle Spalten der Nachschlagetabellen.
 func syncRuleColumns(table *extsync.TableInfo, lookups []extsync.Lookup) []syncOption {
@@ -74,10 +89,52 @@ func syncRuleNamer(lookups []extsync.Lookup) func(string) string {
 	}
 }
 
-// syncRuleEdit baut den Editor aus der geltenden Regel des Profils.
+// syncKindOptions: alle Zielarten zur Auswahl.
+func syncKindOptions() []syncOption {
+	out := make([]syncOption, 0, len(extsync.TargetKinds))
+	for _, k := range extsync.TargetKinds {
+		out = append(out, syncOption{Value: k, Label: extsync.TargetKindLabel(k)})
+	}
+	return out
+}
+
+// syncRuleGroups baut die Gruppen einer Regel samt leerer Gruppe/Bedingung.
+func syncRuleGroups(r int, rule extsync.RowRule) []syncRuleGroupView {
+	var out []syncRuleGroupView
+	for gi, g := range rule.Any {
+		gv := syncRuleGroupView{R: r, N: gi + 1, G: gi}
+		for ci, c := range g.All {
+			cv := syncRuleCondView{R: r, G: gi, C: ci, Column: c.Column, Op: c.Op,
+				Values: c.Values, NeedsValues: extsync.RuleOpNeedsValues(c.Op)}
+			cv.Chosen = &syncRuleValuesView{R: r, G: gi, C: ci, Initial: true, Selected: len(c.Values)}
+			for _, s := range c.Values {
+				cv.Chosen.Values = append(cv.Chosen.Values, syncRuleValue{Value: s, On: true})
+			}
+			gv.Conds = append(gv.Conds, cv)
+		}
+		if len(g.All) < extsync.RuleMaxConds {
+			gv.Conds = append(gv.Conds, syncRuleCondView{R: r, G: gi, C: len(g.All), Op: extsync.RuleTrue, Blank: true,
+				Chosen: &syncRuleValuesView{R: r, G: gi, C: len(g.All), Initial: true}})
+		}
+		out = append(out, gv)
+	}
+	if len(rule.Any) < extsync.RuleMaxGroups {
+		gi := len(rule.Any)
+		out = append(out, syncRuleGroupView{R: r, N: gi + 1, G: gi, Blank: true,
+			Conds: []syncRuleCondView{{R: r, G: gi, C: 0, Op: extsync.RuleTrue, Blank: true,
+				Chosen: &syncRuleValuesView{R: r, G: gi, C: 0, Initial: true}}}})
+	}
+	return out
+}
+
+// syncRuleEdit baut den Editor aus der geltenden Regel-Liste des Profils.
 func syncRuleEdit(p *extsync.Profile, table *extsync.TableInfo, lookups []extsync.Lookup) *syncRuleEditView {
-	rule := p.EffectiveRowRule()
-	ev := &syncRuleEditView{Columns: syncRuleColumns(table, lookups), NoSource: table == nil}
+	rules, def := p.EffectiveRules()
+	ev := &syncRuleEditView{Columns: syncRuleColumns(table, lookups), NoSource: table == nil,
+		Kinds: syncKindOptions(), Default: def}
+	if ev.Default == "" {
+		ev.Default = extsync.RefTicket
+	}
 	for _, o := range extsync.RuleOps {
 		ev.Ops = append(ev.Ops, syncOption{Value: o.Value, Label: o.Label})
 	}
@@ -86,63 +143,56 @@ func syncRuleEdit(p *extsync.Profile, table *extsync.TableInfo, lookups []extsyn
 		known[c.Value] = true
 	}
 	name := syncRuleNamer(lookups)
-	ev.Sentence = rule.Sentence(name)
-	for _, col := range rule.Columns() {
-		if known[col] {
-			continue
+	var order []string
+	for i, tr := range rules {
+		n := i + 1
+		order = append(order, strconv.Itoa(n))
+		card := syncRuleCardView{R: n, Kind: tr.Kind, Groups: syncRuleGroups(n, tr.Rule)}
+		if cond := tr.Rule.Condition(name); cond != "" {
+			card.Sentence = extsync.TargetKindLabel(tr.Kind) + ", wenn " + cond + "."
 		}
-		if table != nil {
-			ev.Unknown = append(ev.Unknown, name(col))
-		}
-		// Damit die Auswahl den gespeicherten Wert zeigt, bleibt er wählbar.
-		label := name(col)
-		if table != nil {
-			label += " (fehlt in der Quelle)"
-		}
-		ev.Columns = append(ev.Columns, syncOption{Value: col, Label: label})
-		known[col] = true
-	}
-	for gi, g := range rule.Any {
-		gv := syncRuleGroupView{N: gi + 1, G: gi}
-		for ci, c := range g.All {
-			cv := syncRuleCondView{G: gi, C: ci, Column: c.Column, Op: c.Op,
-				Values: c.Values, NeedsValues: extsync.RuleOpNeedsValues(c.Op)}
-			cv.Chosen = &syncRuleValuesView{G: gi, C: ci, Initial: true, Selected: len(c.Values)}
-			for _, s := range c.Values {
-				cv.Chosen.Values = append(cv.Chosen.Values, syncRuleValue{Value: s, On: true})
+		ev.Rules = append(ev.Rules, card)
+		for _, col := range tr.Rule.Columns() {
+			if known[col] {
+				continue
 			}
-			gv.Conds = append(gv.Conds, cv)
+			if table != nil {
+				ev.Unknown = append(ev.Unknown, name(col))
+			}
+			// Damit die Auswahl den gespeicherten Wert zeigt, bleibt er wählbar.
+			label := name(col)
+			if table != nil {
+				label += " (fehlt in der Quelle)"
+			}
+			ev.Columns = append(ev.Columns, syncOption{Value: col, Label: label})
+			known[col] = true
 		}
-		if len(g.All) < extsync.RuleMaxConds {
-			gv.Conds = append(gv.Conds, syncRuleCondView{G: gi, C: len(g.All), Op: extsync.RuleTrue, Blank: true,
-				Chosen: &syncRuleValuesView{G: gi, C: len(g.All), Initial: true}})
-		}
-		ev.Groups = append(ev.Groups, gv)
 	}
-	if len(rule.Any) < extsync.RuleMaxGroups {
-		gi := len(rule.Any)
-		ev.Groups = append(ev.Groups, syncRuleGroupView{N: gi + 1, G: gi, Blank: true,
-			Conds: []syncRuleCondView{{G: gi, C: 0, Op: extsync.RuleTrue, Blank: true,
-				Chosen: &syncRuleValuesView{G: gi, C: 0, Initial: true}}}})
+	if len(rules) < extsync.MaxTargetRules {
+		n := len(rules) + 1
+		order = append(order, strconv.Itoa(n))
+		ev.Rules = append(ev.Rules, syncRuleCardView{R: n, Kind: extsync.RefFault, Blank: true,
+			Groups: syncRuleGroups(n, extsync.RowRule{})})
 	}
+	ev.Order = strings.Join(order, ",")
 	return ev
 }
 
-// syncRuleFromForm liest die Regel aus dem Formular. Werte einer Bedingung
-// kommen aus den angekreuzten Feldern (rg…_v) und den Zeilen des Textfelds
-// (rg…_more); leere Bedingungen und Gruppen fallen weg (Normalize).
-func syncRuleFromForm(r *http.Request) extsync.RowRule {
+// syncRuleFromPrefix liest die Bedingungen der Regel r aus dem Formular. Werte
+// einer Bedingung kommen aus den angekreuzten Feldern (r…_v) und den Zeilen des
+// Textfelds (r…_more); leere Bedingungen und Gruppen fallen weg (Normalize).
+func syncRuleFromPrefix(r *http.Request, n int) extsync.RowRule {
 	var rule extsync.RowRule
 	for g := 0; g < extsync.RuleMaxGroups; g++ {
 		var grp extsync.RuleGroup
 		for c := 0; c < extsync.RuleMaxConds; c++ {
-			col := strings.TrimSpace(r.FormValue(syncRuleField(g, c, "col")))
+			col := strings.TrimSpace(r.FormValue(syncRuleField(n, g, c, "col")))
 			if col == "" {
 				continue
 			}
-			cond := extsync.RuleCond{Column: col, Op: strings.TrimSpace(r.FormValue(syncRuleField(g, c, "op")))}
-			cond.Values = append(cond.Values, r.Form[syncRuleField(g, c, "v")]...)
-			for _, line := range strings.Split(r.FormValue(syncRuleField(g, c, "more")), "\n") {
+			cond := extsync.RuleCond{Column: col, Op: strings.TrimSpace(r.FormValue(syncRuleField(n, g, c, "op")))}
+			cond.Values = append(cond.Values, r.Form[syncRuleField(n, g, c, "v")]...)
+			for _, line := range strings.Split(r.FormValue(syncRuleField(n, g, c, "more")), "\n") {
 				cond.Values = append(cond.Values, strings.TrimSpace(line))
 			}
 			grp.All = append(grp.All, cond)
@@ -150,6 +200,39 @@ func syncRuleFromForm(r *http.Request) extsync.RowRule {
 		rule.Any = append(rule.Any, grp)
 	}
 	return rule.Normalize()
+}
+
+// syncRulesFromForm liest die Regel-Liste und die Vorgabe-Art aus dem Formular.
+// Die Reihenfolge steht in r_order (Regelnummern, kommagetrennt; fehlende
+// Nummern fallen weg, nicht genannte werden hinten angehängt); Regeln ohne
+// Bedingung fallen weg.
+func syncRulesFromForm(r *http.Request) ([]extsync.TargetRule, string) {
+	_ = r.ParseForm()
+	var nums []int
+	seen := map[int]bool{}
+	add := func(n int) {
+		if n >= 1 && n <= extsync.MaxTargetRules+1 && !seen[n] {
+			seen[n] = true
+			nums = append(nums, n)
+		}
+	}
+	for _, f := range strings.Split(r.FormValue("r_order"), ",") {
+		if n, err := strconv.Atoi(strings.TrimSpace(f)); err == nil {
+			add(n)
+		}
+	}
+	for n := 1; n <= extsync.MaxTargetRules+1; n++ {
+		add(n)
+	}
+	var rules []extsync.TargetRule
+	for _, n := range nums {
+		rule := syncRuleFromPrefix(r, n)
+		if rule.Empty() {
+			continue
+		}
+		rules = append(rules, extsync.TargetRule{Kind: strings.TrimSpace(r.FormValue(fmt.Sprintf("r%d_kind", n))), Rule: rule})
+	}
+	return rules, strings.TrimSpace(r.FormValue("row_default"))
 }
 
 // So viele Zeilen liest „Werte laden“ höchstens, so viele verschiedene Werte
@@ -161,7 +244,7 @@ const (
 
 // syncRuleValuesView: Werte zum Ankreuzen für eine Bedingung.
 type syncRuleValuesView struct {
-	G, C     int
+	R, G, C  int
 	Values   []syncRuleValue
 	Err      string
 	Note     string
@@ -175,7 +258,7 @@ type syncRuleValue struct {
 	On    bool
 }
 
-// SyncRuleValuesFragment: GET /sync/{id}/rule-values?g=&c=&rg…_col=&rg…_v=… –
+// SyncRuleValuesFragment: GET /sync/{id}/rule-values?n=&g=&c=&r<N>_g<G>_c<C>_col=&…_v=… –
 // die vorkommenden Werte einer Spalte zum Ankreuzen. Bei einer aufgelösten
 // Spalte die Texte der Nachschlagetabelle, sonst die Werte der ersten Zeilen
 // der Quelle (mit Filter). Schon gewählte Werte bleiben angekreuzt.
@@ -185,20 +268,22 @@ func (h *Handler) SyncRuleValuesFragment(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	q := r.URL.Query()
+	n, _ := strconv.Atoi(q.Get("n"))
 	g, _ := strconv.Atoi(q.Get("g"))
 	c, _ := strconv.Atoi(q.Get("c"))
+	n = min(max(n, 1), extsync.MaxTargetRules+1)
 	g = min(max(g, 0), extsync.RuleMaxGroups-1)
 	c = min(max(c, 0), extsync.RuleMaxConds-1)
-	v := &syncRuleValuesView{G: g, C: c}
+	v := &syncRuleValuesView{R: n, G: g, C: c}
 	chosen := map[string]bool{}
 	var keep []string
-	for _, s := range q[syncRuleField(g, c, "v")] {
+	for _, s := range q[syncRuleField(n, g, c, "v")] {
 		if s = strings.TrimSpace(s); s != "" && !chosen[strings.ToLower(s)] {
 			chosen[strings.ToLower(s)] = true
 			keep = append(keep, s)
 		}
 	}
-	h.syncRuleValues(r, p, q.Get(syncRuleField(g, c, "col")), v, chosen)
+	h.syncRuleValues(r, p, q.Get(syncRuleField(n, g, c, "col")), v, chosen)
 	// Gewählte Werte, die unter den gelesenen nicht vorkommen, bleiben vorn stehen.
 	seen := map[string]bool{}
 	for _, x := range v.Values {
@@ -348,4 +433,98 @@ func syncPlainText(v any) string {
 		return strconv.FormatFloat(x, 'f', -1, 64)
 	}
 	return fmt.Sprint(v)
+}
+
+// syncRulePreviewRow: eine Beispielzeile der Vorschau.
+type syncRulePreviewRow struct {
+	Key   string
+	Label string // „Störmeldung (Regel 1)“ oder „Ticket (Vorgabe)“
+	Kind  string
+}
+
+// syncRulePreviewRows wendet die Regel-Liste auf gelesene Zeilen an.
+func syncRulePreviewRows(rows []map[string]any, keys []string, rules []extsync.TargetRule, def string) []syncRulePreviewRow {
+	out := make([]syncRulePreviewRow, 0, len(rows))
+	for _, row := range rows {
+		var parts []string
+		for _, k := range keys {
+			parts = append(parts, syncPlainText(row[k]))
+		}
+		kind, n, _ := extsync.MatchTarget(rules, def, row)
+		label := extsync.TargetKindLabel(kind)
+		if n > 0 {
+			label += " (Regel " + strconv.Itoa(n) + ")"
+		} else {
+			label += " (Vorgabe)"
+		}
+		out = append(out, syncRulePreviewRow{Key: strings.Join(parts, " / "), Label: label, Kind: kind})
+	}
+	return out
+}
+
+// SyncRulePreviewFragment: GET /sync/{id}/rule-preview?… – liest bis zu 20 Zeilen
+// der Quelle (wie die Beispielzeilen) und zeigt je Zeile, welche Art sie nach den
+// Regeln aus dem Formular wäre. Nichts wird gespeichert.
+func (h *Handler) SyncRulePreviewFragment(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.syncProfile(w, r, permSyncEdit)
+	if !ok {
+		return
+	}
+	fail := func(msg string) { h.syncFragment(w, "sync-rule-preview", map[string]any{"Err": msg}) }
+	rules, def := syncRulesFromForm(r)
+	if def == "" {
+		def = p.TargetType
+	}
+	if err := extsync.ValidateTargetRules(rules, def, nil, nil); err != nil {
+		fail(err.Error())
+		return
+	}
+	if p.SourceTable == "" {
+		fail("Bitte zuerst im Schritt Quelle eine Tabelle wählen.")
+		return
+	}
+	ctx := r.Context()
+	rd, d, _, closeFn, err := h.syncOpenReader(ctx, p.ConnectionID)
+	defer closeFn()
+	if err != nil {
+		fail(err.Error())
+		return
+	}
+	t, err := rd.Describe(ctx, p.SourceSchema, p.SourceTable)
+	if err != nil {
+		fail(fmt.Sprintf("Tabelle %s nicht lesbar: %v", syncTableKey(p.SourceSchema, p.SourceTable), err))
+		return
+	}
+	keys := p.KeyColumns
+	if len(keys) == 0 && len(t.UniqueKeys) > 0 {
+		keys = t.UniqueKeys[0]
+	}
+	if len(keys) == 0 {
+		fail("Ohne Schlüsselspalten lassen sich keine Zeilen lesen.")
+		return
+	}
+	cols := make([]string, 0, len(t.Columns))
+	for _, c := range t.Columns {
+		cols = append(cols, c.Name)
+	}
+	st, err := d.SelectRows(t, cols, keys, "", "none", "", p.FilterSQL, 0, syncSampleRows)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
+	rows, err := rd.Query(ctx, st)
+	if err != nil {
+		fail("Zeilen nicht lesbar: " + err.Error())
+		return
+	}
+	// Aufgelöste Spalten (Nachschlagetabellen) sind für die Regeln vorhanden wie im Lauf.
+	if sr, ok := rd.(*sqlSyncReader); ok {
+		if lookups, lerr := h.syncStore().Lookups(ctx, p.ID); lerr == nil && len(lookups) > 0 {
+			if _, rerr := extsync.ResolveLookups(ctx, sr.f, d, lookups, rows); rerr != nil {
+				fail("Nachschlagetabellen nicht lesbar: " + rerr.Error())
+				return
+			}
+		}
+	}
+	h.syncFragment(w, "sync-rule-preview", map[string]any{"Rows": syncRulePreviewRows(rows, keys, rules, def)})
 }

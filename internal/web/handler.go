@@ -1256,6 +1256,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/sync/{id}/columns", h.SyncColumnsFragment)
 	r.Get("/sync/{id}/sample", h.SyncSampleFragment)
 	r.Get("/sync/{id}/rule-values", h.SyncRuleValuesFragment)
+	r.Get("/sync/{id}/rule-preview", h.SyncRulePreviewFragment) // Vorschau der Regel-Liste mit Beispielzeilen
 	r.Post("/sync/{id}/source-web", h.SyncSourceWeb)
 	r.Post("/sync/{id}/target-web", h.SyncTargetWeb)
 	r.Post("/sync/{id}/maps-web", h.SyncMapsWeb)

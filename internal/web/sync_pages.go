@@ -141,7 +141,7 @@ func syncStateLabel(state string) (label, color string) {
 	return state, "var(--muted)"
 }
 
-var syncTargetLabels = map[string]string{extsync.RefTicket: "Ticket", extsync.RefFault: "Störmeldung"}
+var syncTargetLabels = map[string]string{extsync.RefTicket: extsync.TargetKindLabel(extsync.RefTicket), extsync.RefFault: extsync.TargetKindLabel(extsync.RefFault)}
 
 // syncValueLabels: Bezeichnungen der Aufzählungswerte im PDH.
 var syncValueLabels = map[string]string{
@@ -419,9 +419,10 @@ type SyncTargetView struct {
 	Department  string
 	Defaults    []syncDefaultRow
 	// Ziel je Zeile (Entwurf 3.2): RowMode ist "ticket", "fault" oder "column"
-	// (die Störungsregel entscheidet, 0.82.80). Rule ist der Regel-Editor.
-	RowMode string
-	Rule    *syncRuleEditView
+	// (die Regel-Liste entscheidet, 0.82.101). Rule ist der Regel-Editor.
+	RowMode          string
+	Rule             *syncRuleEditView
+	RuleDefaultLabel string // Name der Vorgabe-Art („Sonst“)
 }
 
 type syncPair struct{ Foreign, PDH string }
@@ -695,15 +696,16 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 
 func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile, table *extsync.TableInfo, lookups []extsync.Lookup) *SyncTargetView {
 	tv := &SyncTargetView{Types: []syncOption{
-		{Value: extsync.RefTicket, Label: syncTargetLabels[extsync.RefTicket]},
-		{Value: extsync.RefFault, Label: syncTargetLabels[extsync.RefFault]},
-		{Value: "column", Label: "je nach Regel (Störmeldung oder Ticket)"},
+		{Value: extsync.RefTicket, Label: extsync.TargetKindLabel(extsync.RefTicket)},
+		{Value: extsync.RefFault, Label: extsync.TargetKindLabel(extsync.RefFault)},
+		{Value: "column", Label: "je nach Regel"},
 	}}
 	tv.RowMode = p.TargetType
 	if p.PerRowTarget() {
 		tv.RowMode = "column"
 	}
 	tv.Rule = syncRuleEdit(p, table, lookups)
+	tv.RuleDefaultLabel = extsync.TargetKindLabel(tv.Rule.Default)
 	tv.Departments, tv.AllowGlobal = h.syncDeptOptions(r, permSyncEdit)
 	if p.DepartmentID != nil {
 		tv.Department = *p.DepartmentID

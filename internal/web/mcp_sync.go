@@ -623,14 +623,23 @@ func (h *Handler) mcpSyncProfile(r *http.Request, args json.RawMessage) (string,
 		out["filter_sql_set"] = true
 		hidden++
 	}
-	if rule := p.EffectiveRowRule(); !rule.Empty() {
-		if !external {
-			var n int
-			rule, n = mcpSyncHideRule(rule)
-			hidden += n
+	if rules, def := p.EffectiveRules(); def != "" {
+		// Regel-Liste je Zielart: je Regel Art und Text; die Werte bei „eins von“ nur mit mcp.read_external.
+		name := syncRuleNamer(lookups)
+		rows := []map[string]any{}
+		for _, tr := range rules {
+			rule := tr.Rule
+			if !external {
+				var n int
+				rule, n = mcpSyncHideRule(rule)
+				hidden += n
+			}
+			rows = append(rows, map[string]any{"kind": tr.Kind, "kind_label": extsync.TargetKindLabel(tr.Kind),
+				"text": rule.Condition(name), "rule": rule})
 		}
-		out["row_rule"] = rule
-		out["row_rule_text"] = rule.Sentence(syncRuleNamer(lookups))
+		out["row_rules"] = rows
+		out["row_default"] = def
+		out["row_default_label"] = extsync.TargetKindLabel(def)
 	}
 	if len(lookups) > 0 {
 		var ls []map[string]any

@@ -142,6 +142,7 @@ func TestSyncPagesRequirePermission(t *testing.T) {
 		{"Spalten", h.SyncColumnsFragment, "GET", "/sync/" + id + "/columns", permSyncEdit},
 		{"Beispielzeilen", h.SyncSampleFragment, "GET", "/sync/" + id + "/sample", permSyncEdit},
 		{"Werte der Störungsregel", h.SyncRuleValuesFragment, "GET", "/sync/" + id + "/rule-values", permSyncEdit},
+		{"Vorschau der Regeln", h.SyncRulePreviewFragment, "GET", "/sync/" + id + "/rule-preview", permSyncEdit},
 	}
 	for _, c := range cases {
 		asked = nil

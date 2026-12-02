@@ -236,6 +236,16 @@ func (r RowRule) Validate(known func(col string) bool, name func(col string) str
 // ist wahr und Grund ist eins von „Ölmangel“, „Werkzeugbruch“) oder (Art ist
 // eins von „elektrisch“); sonst Ticket.“
 func (r RowRule) Sentence(name func(col string) string) string {
+	c := r.Condition(name)
+	if c == "" {
+		return ""
+	}
+	return "Störmeldung, wenn " + c + "; sonst Ticket."
+}
+
+// Condition beschreibt nur die Bedingung als Satzteil („Art ist eins von …“,
+// mehrere Gruppen als „(…) oder (…)“); leer ohne Bedingung.
+func (r RowRule) Condition(name func(col string) string) string {
 	if name == nil {
 		name = func(c string) string { return c }
 	}
@@ -257,13 +267,13 @@ func (r RowRule) Sentence(name func(col string) string) string {
 			groups = append(groups, strings.Join(conds, " und "))
 		}
 	}
-	if len(groups) == 0 {
+	switch len(groups) {
+	case 0:
 		return ""
+	case 1:
+		return groups[0]
 	}
-	if len(groups) == 1 {
-		return "Störmeldung, wenn " + groups[0] + "; sonst Ticket."
-	}
-	return "Störmeldung, wenn (" + strings.Join(groups, ") oder (") + "); sonst Ticket."
+	return "(" + strings.Join(groups, ") oder (") + ")"
 }
 
 // legacyRowRule bildet die Regel aus der früheren Einstellung „Ja/Nein-Spalte
