@@ -80,12 +80,13 @@ func bulkMsg(what string, res storage.BulkResult) string {
 }
 
 // StorageBulkWeb: POST /storage/bulk
+// Recht inventory.edit in der Abteilung des Ziels (die neuen Orte erben sie).
 func (h *Handler) StorageBulkWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canEditStorage(r) {
+	_ = r.ParseForm()
+	if !h.hasPermRec(r, "inventory.edit", "storage", r.FormValue("parent_id")) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	_ = r.ParseForm()
 	n1, err := namesFromForm(r, "l1")
 	if err == nil && len(n1) == 0 {
 		err = errors.New("Ebene 1: Name oder „von–bis“ angeben")
@@ -100,6 +101,12 @@ func (h *Handler) StorageBulkWeb(w http.ResponseWriter, r *http.Request) {
 	parent := r.FormValue("parent_id")
 	if err != nil {
 		storageBulkBack(w, r, parent, "", err)
+		return
+	}
+	treeMoveMu.Lock() // das Ziel nicht zugleich verschieben (tree_move.go)
+	defer treeMoveMu.Unlock()
+	if ok, why := h.storageNewDeptOK(r, parent); !ok {
+		storageBulkBack(w, r, parent, "", errors.New(why))
 		return
 	}
 	res, err := h.storage.BulkCreate(r.Context(), r.FormValue("parent_id"),
@@ -132,9 +139,11 @@ func storageBulkBack(w http.ResponseWriter, r *http.Request, parent, msg string,
 	http.Redirect(w, r, "/storage?"+q.Encode()+frag, http.StatusSeeOther)
 }
 
-// StorageCopyWeb: POST /storage/{id}/copy
+// StorageCopyWeb: POST /storage/{id}/copy – Recht inventory.edit in der Abteilung der Quelle;
+// die Kopie (ohne eigene Abteilung) erbt die des Ziels, das storageDeptChangeOK prüft.
 func (h *Handler) StorageCopyWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canEditStorage(r) {
+	src := chi.URLParam(r, "id")
+	if !h.hasPermRec(r, "inventory.edit", "storage", src) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -150,7 +159,38 @@ func (h *Handler) StorageCopyWeb(w http.ResponseWriter, r *http.Request) {
 	var target *string
 	if t := r.FormValue("target_id"); t != "" {
 		target = &t
+	} else if !h.stockPermAll(r, "inventory.create") {
+		// ganz oben entsteht die Kopie ohne Abteilung (für alle sichtbar) – wie ein neuer oberster
+		// Lagerort ohne Abteilung nur mit inventory.create überall (Entscheidung 5)
+		storageBack(w, r, "", errors.New(tr(h.requestLang(r), "Eine Kopie ganz oben hat keine Abteilung (für alle sichtbar) – das darf nur, wer überall Lagerorte anlegen darf. Bitte ein Ziel wählen.")))
+		return
 	}
-	res, err := h.storage.Copy(r.Context(), chi.URLParam(r, "id"), target, names, r.FormValue("children") == "1", getUser(r).ID)
+	treeMoveMu.Lock() // Quelle und Ziel nicht zugleich verschieben (tree_move.go)
+	defer treeMoveMu.Unlock()
+	_, srcEff, err := h.storageDeptOf(r.Context(), src)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilung des lagerorts laden")
+		storageBack(w, r, "", errors.New(tr(h.requestLang(r), "Die Abteilung des Lagerorts konnte nicht gelesen werden.")))
+		return
+	}
+	targetID := ""
+	if target != nil {
+		targetID = *target
+	}
+	// die Kopie wie ein Ort mit der Abteilung der Quelle, der unter das Ziel verschoben wird
+	if ok, why := h.storageDeptChange(r, srcEff, "", "", targetID); !ok {
+		storageBack(w, r, "", errors.New(why))
+		return
+	}
+	res, err := h.storage.Copy(r.Context(), src, target, names, r.FormValue("children") == "1", getUser(r).ID)
 	storageBack(w, r, bulkMsg("Kopiert", res), err)
+}
+
+// storageNewDeptOK: dürfen unter parent neue Orte entstehen (sie erben dessen Abteilung)?
+// Nur mit inventory.edit in der wirksamen Abteilung des Ziels (storageDeptChangeOK, Regel 3).
+func (h *Handler) storageNewDeptOK(r *http.Request, parent string) (bool, string) {
+	if parent == "" {
+		return true, "" // BulkCreate verlangt ein Ziel und meldet den Fehler selbst
+	}
+	return h.storageDeptChange(r, "", "", "", parent)
 }

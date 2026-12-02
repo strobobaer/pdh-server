@@ -1,0 +1,31 @@
+{{/*
+  Kurzansicht einer Zeile der Ersatzteilliste im neuen Rahmen (Baum und Detail – Paket 2
+  Material, stock_brief.go). Geladen von /inventory/{id}/brief und von pdh-tree.js unter die
+  Zeile gesetzt – gleiches Markup wie die Kurzansicht der Vorgänge (widgets/work_brief.gohtml).
+  Keine Knöpfe: template.wa-brief-ribbon bringt die Gruppen „Ersatzteil“ und „Reiter“ für
+  dieses Teil mit. Bestand an Orten fremder Abteilungen steht ohne Pfad da.
+*/}}
+{{define "stock-brief"}}
+<div class="wa-brief" data-wa-brief-for="{{.ID}}">
+  <div class="wa-brief-flags">
+    <span class="badge {{.StatusClass}}">{{.StatusLabel}}</span>
+    {{if .Reserved}}<span class="badge b-amber"><i class="ti ti-lock" aria-hidden="true"></i> {{.Reserved}} {{.Unit}} {{t "reserviert"}}</span>{{end}}
+  </div>
+  <dl class="w11-props wa-brief-props">
+    <dt>{{t "Teilenummer"}}</dt><dd>{{.Number}}</dd>
+    <dt>{{t "Bestand"}}</dt><dd><b>{{.Stock}}</b> {{.Unit}}</dd>
+    <dt>{{t "Mindestbestand"}}</dt><dd>{{.Min}} {{.Unit}}</dd>
+    <dt>{{t "Kritischer Bestand"}}</dt><dd>{{.Crit}} {{.Unit}}</dd>
+    <dt>{{t "Reserviert"}}</dt><dd>{{if .Reserved}}{{.Reserved}} {{.Unit}}{{else}}<span class="mt-muted">{{t "keine"}}</span>{{end}}</dd>
+    <dt>{{t "Hauptlieferant"}}</dt><dd>{{if .Supplier}}{{.Supplier}}{{else}}<span class="wa-brief-nobody">{{t "keiner"}}</span>{{end}}</dd>
+    {{if .InfraName}}<dt>{{t "Anlage"}}</dt><dd>{{.InfraName}}</dd>{{end}}
+  </dl>
+  <div class="wa-brief-acts"><b>{{t "Bestand je Lagerort"}}</b>
+    {{if .Locs}}<ul>{{range .Locs}}<li>{{.Path}}: <b>{{.Qty}}</b>{{if .Reserved}} <span class="rec-sub">({{.Reserved}} {{t "reserviert"}})</span>{{end}}</li>{{end}}</ul>
+    {{else}}<p class="rec-sub wa-brief-desc">{{t "An keinem Lagerort Bestand."}}</p>{{end}}
+  </div>
+  {{if .Moves}}<div class="wa-brief-acts"><b>{{t "Letzte Bewegungen"}}</b><ul>{{range .Moves}}<li>{{.TypeLabel}} {{.Qty}}{{if .Path}} · {{.Path}}{{end}} <span class="rec-sub">· {{if .User}}{{.User}} · {{end}}{{.Date}}</span></li>{{end}}</ul></div>{{end}}
+  <p class="rec-sub wa-brief-hint">{{t "Doppelklick oder „Öffnen“ im Menüband zeigt die volle Detailseite."}}</p>
+  <template class="wa-brief-ribbon">{{range .Groups}}{{template "frame-ribbon-group" .}}{{end}}</template>
+</div>
+{{end}}

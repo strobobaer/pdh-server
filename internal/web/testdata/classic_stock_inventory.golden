@@ -1,0 +1,640 @@
+===== list_edit =====
+
+<div class="rec-head">
+  <div class="t">
+    <h1>Ersatzteillager</h1>
+    <div class="sub">3 Teile · Lagerwert 1.234,00 €</div>
+  </div>
+  <a class="btn btn-small" href="/directory/purchase-report"><i class="ti ti-shopping-cart"></i> Bestellvorschlag</a>
+  <a class="btn btn-small" href="/inventory/book"><i class="ti ti-arrows-exchange"></i> Material buchen</a>
+  <button type="button" class="btn btn-small" onclick="openStocktakeModal()"><i class="ti ti-list-check"></i> Inventur</button>
+  <a class="btn btn-small" href="/core/fieldsets?module=part"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="btn btn-small" href="/inventory/labels?list=1&cat=Lager&status=low&q=lager" target="_blank" rel="noopener" title="Etiketten für alle Teile der aktuellen Auswahl"><i class="ti ti-printer"></i> Etiketten</a>
+  <a class="btn btn-small" href="/inventory/scan" title="Lieferschein fotografieren und Zugänge buchen oder ein Bauteil per Foto erkennen"><i class="ti ti-scan"></i> Scannen</a>
+  <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" accept="image/*" capture="environment" style="display:none" onchange="pdhBarcodeLookup(this)"></label>
+  <button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('new-part-form').style.display='block'"><i class="ti ti-plus"></i> Neues Teil</button>
+</div>
+
+
+
+<div class="kpis">
+  <a class="kpi" href="/inventory"><div class="v">3</div><div class="l">Teile gesamt</div></a>
+  <a class="kpi" href="/inventory?status=low"><div class="v" style="color:var(--amber)">1</div><div class="l">Unter Mindestbestand</div></a>
+  <a class="kpi" href="/inventory?status=critical"><div class="v" style="color:var(--red)">1</div><div class="l">Kritisch</div></a>
+  <a class="kpi" href="/inventory?status=empty"><div class="v" style="color:var(--red)">1</div><div class="l">Leer</div></a>
+  <a class="kpi" href="/inventory?status=nosupplier"><div class="v">1</div><div class="l">Ohne Lieferant</div></a>
+</div>
+
+<div id="image-search-panel" class="card" style="display:none;position:fixed;right:24px;top:92px;width:460px;max-height:70vh;overflow:auto;z-index:5001;box-shadow:0 18px 48px rgba(0,0,0,.35)">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><div class="card-title" style="margin:0">Teilebild suchen</div>
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="closeImageSearch()"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="sr-only">Abbrechen</span>
+</button>
+</div>
+  <div id="image-search-content" style="font-size:12px;color:var(--muted)"></div>
+</div>
+
+<div id="new-part-form" style="display:none" class="card">
+  <div class="card-title">Teil anlegen</div>
+  <form hx-post="/api/v1/inventory" onsubmit="embedImageUrlIntoDescription(this)" hx-on::after-request="if(event.detail.successful){try{const d=JSON.parse(event.detail.xhr.responseText);location.href='/inventory/'+(d.data&&d.data.id)+'?tab=master';}catch(e){location.reload();}}">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
+      <div class="form-group"><label class="form-label">Name</label><input id="new-part-name" name="name" class="form-input" required></div>
+      
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label">Hersteller</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="manufacturer_id" id="new-part-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="" data-selected-label="" style="flex:1">
+      <option value="">– kein Eintrag –</option>
+    </select>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('new-part-manufacturer-id')" title="Neu anlegen">
+      <i class="ti ti-plus"></i>
+    </button>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('new-part-manufacturer-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+
+<div id="dp-modal-new-part-manufacturer-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: Hersteller</div>
+    <div class="form-group">
+      <label class="form-label">Name</label>
+      <input id="dp-modal-name-new-part-manufacturer-id" class="form-input" placeholder="z.B. Siemens">
+    </div>
+    <div id="dp-modal-error-new-part-manufacturer-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="closeDirectoryPickerModal('new-part-manufacturer-id')">Abbrechen</button>
+      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('new-part-manufacturer-id')">Anlegen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('dp-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitDirectoryPickerModal(targetId){
+  const nameInput = document.getElementById('dp-modal-name-'+targetId);
+  const errEl = document.getElementById('dp-modal-error-'+targetId);
+  const name = nameInput.value.trim();
+  if(!name){
+    errEl.textContent = 'Name ist Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/directory/', {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
+    });
+    const json = await res.json();
+    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const p = json.data || json;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    nameInput.value = '';
+    closeDirectoryPickerModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function populateDirectorySelects(){
+  const selects = document.querySelectorAll('[data-directory-picker]');
+  if(selects.length===0) return;
+  try{
+    const headers = {};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    
+    const cache = {};
+    const load = function(kind){
+      if(!cache[kind]){
+        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    await Promise.all(Array.prototype.map.call(selects, async function(sel){
+      const items = await load(sel.dataset.kind || 'manufacturer');
+      const selected = sel.dataset.selected || '';
+      let found = false;
+      items.forEach(function(p){
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+        if(p.id === selected){ opt.selected = true; found = true; }
+        sel.appendChild(opt);
+      });
+      
+      
+      if(selected && !found){
+        const opt = document.createElement('option');
+        opt.value = selected;
+        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }));
+  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+}
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  if(document.readyState !== 'loading') populateDirectorySelects();
+  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+}
+</script>
+
+      <div class="form-group"><label class="form-label">Kategorie</label><input name="category" class="form-input" list="part-categories" value="Lager"><datalist id="part-categories"><option value="Lager"><option value="Dichtungen"></datalist></div>
+      <div class="form-group"><label class="form-label">Einheit</label><input name="unit" class="form-input" value="Stück"></div>
+      <div class="form-group"><label class="form-label">Preis</label><input name="price" type="number" step="0.01" class="form-input" value="0"></div>
+      <div class="form-group"><label class="form-label">Mindestbestand</label><input name="min_qty" type="number" step="0.001" class="form-input" value="1"></div>
+      <div class="form-group"><label class="form-label">Kritischer Bestand</label><input name="critical_qty" type="number" step="0.001" class="form-input" value="0"></div>
+      <div class="form-group"><label class="form-label">Bestellmenge</label><input name="reorder_qty" type="number" step="0.001" class="form-input" value="5"></div>
+      <div class="form-group" style="grid-column:1/-1;font-size:11px;color:var(--muted)">Bestand wird über "Buchung" (Wareneingang) an einem Lagerort hinzugefügt, nicht hier beim Anlegen.</div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Teilebild URL</label><div style="display:flex;gap:6px"><input data-image-url="1" class="form-input" placeholder="https://...jpg/png/webp" oninput="previewImageUrl(this)"><button type="button" class="btn" onclick="openImageSearch(this.form)"><i class="ti ti-search"></i> Suchen</button></div><div class="image-preview" style="margin-top:6px"></div></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-part-form&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Anlegen" title="Anlegen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Anlegen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+<div class="list-tabs">
+  <a href="/inventory?status=low&q=lager" class="">Alle <b>3</b></a>
+  <a href="/inventory?cat=Lager&status=low&q=lager" class="active">Lager <b>2</b></a><a href="/inventory?cat=__none&status=low&q=lager" class="">Ohne Kategorie <b>1</b></a>
+</div>
+
+
+<div class="catf-wrap" hx-get="/categories/filter/part" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+<form method="get" action="/inventory" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+  <input type="hidden" name="cat" value="Lager">
+  <div class="search-box" style="flex:1;min-width:220px">
+    <i class="ti ti-search" style="color:var(--muted)"></i>
+    <input type="search" name="q" value="lager" placeholder="Teilenummer, Name, Hersteller, Lieferant, Art.-Nr. …" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
+  </div>
+  <select name="status" class="form-input" style="width:auto" onchange="this.form.submit()">
+    <option value="">Alle Bestände</option>
+    <option value="low" selected>Unter Mindestbestand</option>
+    <option value="critical" >Kritisch</option>
+    <option value="empty" >Leer</option>
+    <option value="nosupplier" >Ohne Lieferant</option>
+    <option value="inactive" >Deaktiviert</option>
+    <option value="locked" >Gesperrt</option>
+  </select>
+  <button type="submit" class="btn btn-small"><i class="ti ti-filter"></i> Filtern</button>
+  <a class="btn btn-small" href="/inventory"><i class="ti ti-filter-off"></i></a>
+</form>
+
+<div id="parts-table" class="card" style="padding:0;overflow-x:auto">
+  <table>
+    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Status</th></tr></thead>
+    <tbody>
+    
+    <tr data-rx data-rx-title="Kugellager" data-rx-view="/inventory/s1" data-rx-edit="/inventory/s1?tab=master">
+      <td><div style="display:flex;gap:8px;align-items:center">
+        <div style="width:38px;height:38px;border-radius:8px;background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted)"><i class="ti ti-package"></i></div>
+        <div><div style="font-weight:500">Kugellager</div>
+        <div style="font-size:11px;color:var(--muted)"><span style="font-family:monospace">4711</span> · Lager · 2 Lagerplatz/-plätze · Einkauf: Eva Einkauf</div></div>
+      </div></td>
+      <td style="font-size:12px"><a href="/directory/m1" data-frame data-frame-title="SKF" style="color:var(--accent)">SKF</a></td>
+      <td style="font-size:12px"><a href="/directory/p1" data-frame data-frame-title="ACME" style="color:var(--accent)">ACME</a></td>
+      <td style="text-align:right;white-space:nowrap"><b>6</b> <span class="res-q" title="reserviert (bereits abgebucht)">(4)</span> / 2 Stk</td>
+      <td><span class="badge b-green">OK</span></td>
+    </tr>
+    
+    <tr data-rx data-rx-title="Dichtung" data-rx-view="/inventory/s2" data-rx-edit="/inventory/s2?tab=master">
+      <td><div style="display:flex;gap:8px;align-items:center">
+        <div style="width:38px;height:38px;border-radius:8px;background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted)"><i class="ti ti-package"></i></div>
+        <div><div style="font-weight:500">Dichtung</div>
+        <div style="font-size:11px;color:var(--muted)"><span style="font-family:monospace">0815</span></div></div>
+      </div></td>
+      <td style="font-size:12px"></td>
+      <td style="font-size:12px"><span style="color:var(--amber)">—</span></td>
+      <td style="text-align:right;white-space:nowrap"><b>0</b> / 5 Stk</td>
+      <td><span class="badge b-red">Leer</span></td>
+    </tr>
+    
+    </tbody>
+  </table>
+</div>
+<div id="stocktake-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:6000;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:640px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4);max-height:90vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:15px;font-weight:600" id="stocktake-title">Inventur</div>
+      <button type="button" class="btn" style="padding:4px 8px" onclick="closeStocktakeModal()"><i class="ti ti-x"></i></button>
+    </div>
+
+    <div id="stocktake-view-list">
+      <div id="stocktake-open-sessions" style="margin-bottom:16px"></div>
+      <div style="border-top:1px solid var(--border);padding-top:14px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:10px">Neue Inventur starten</div>
+        <div class="form-group">
+          <label class="form-label">Von (Lagerort)</label>
+          <div id="stocktake-tree-from" style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px">Lade Lagerbaum...</div>
+          <div id="stocktake-from-selected" style="font-size:11px;color:var(--muted);margin-top:4px">Nicht ausgewählt</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Bis (Lagerort, gleicher übergeordneter Ort)</label>
+          <div id="stocktake-tree-to" style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px">Lade Lagerbaum...</div>
+          <div id="stocktake-to-selected" style="font-size:11px;color:var(--muted);margin-top:4px">Nicht ausgewählt</div>
+        </div>
+        <div id="stocktake-start-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+        <div style="display:flex;justify-content:flex-end">
+          <button type="button" class="btn btn-primary" onclick="startStocktake()"><i class="ti ti-list-check"></i> Zählliste erstellen</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="stocktake-view-count" style="display:none">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px" id="stocktake-count-range"></div>
+      <div id="stocktake-items" style="max-height:50vh;overflow-y:auto;margin-bottom:12px"></div>
+      <div id="stocktake-count-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn" style="color:var(--red);border-color:rgba(239,68,68,.4)" onclick="cancelStocktake()"><i class="ti ti-trash"></i> Abbrechen</button>
+        <button type="button" class="btn" onclick="saveStocktakeCounts(false)"><i class="ti ti-device-floppy"></i> Zwischenspeichern</button>
+        <button type="button" class="btn btn-primary" style="background:var(--green);border-color:var(--green)" onclick="saveStocktakeCounts(true)"><i class="ti ti-check"></i> Inventur buchen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+===== empty_error =====
+
+<div class="rec-head">
+  <div class="t">
+    <h1>Ersatzteillager</h1>
+    <div class="sub">0 Teile · Lagerwert </div>
+  </div>
+  <a class="btn btn-small" href="/directory/purchase-report"><i class="ti ti-shopping-cart"></i> Bestellvorschlag</a>
+  
+  <button type="button" class="btn btn-small" onclick="openStocktakeModal()"><i class="ti ti-list-check"></i> Inventur</button>
+  <a class="btn btn-small" href="/core/fieldsets?module=part"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="btn btn-small" href="/inventory/labels?list=1&cat=&status=&q=" target="_blank" rel="noopener" title="Etiketten für alle Teile der aktuellen Auswahl"><i class="ti ti-printer"></i> Etiketten</a>
+  
+  <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" accept="image/*" capture="environment" style="display:none" onchange="pdhBarcodeLookup(this)"></label>
+  
+</div>
+
+<div class="rec-msg err"><i class="ti ti-alert-circle"></i> Liste nicht lesbar</div>
+
+<div class="kpis">
+  <a class="kpi" href="/inventory"><div class="v">0</div><div class="l">Teile gesamt</div></a>
+  <a class="kpi" href="/inventory?status=low"><div class="v" style="color:var(--amber)">0</div><div class="l">Unter Mindestbestand</div></a>
+  <a class="kpi" href="/inventory?status=critical"><div class="v" style="color:var(--red)">0</div><div class="l">Kritisch</div></a>
+  <a class="kpi" href="/inventory?status=empty"><div class="v" style="color:var(--red)">0</div><div class="l">Leer</div></a>
+  <a class="kpi" href="/inventory?status=nosupplier"><div class="v">0</div><div class="l">Ohne Lieferant</div></a>
+</div>
+
+<div id="image-search-panel" class="card" style="display:none;position:fixed;right:24px;top:92px;width:460px;max-height:70vh;overflow:auto;z-index:5001;box-shadow:0 18px 48px rgba(0,0,0,.35)">
+  <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><div class="card-title" style="margin:0">Teilebild suchen</div>
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="closeImageSearch()"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="sr-only">Abbrechen</span>
+</button>
+</div>
+  <div id="image-search-content" style="font-size:12px;color:var(--muted)"></div>
+</div>
+
+<div id="new-part-form" style="display:none" class="card">
+  <div class="card-title">Teil anlegen</div>
+  <form hx-post="/api/v1/inventory" onsubmit="embedImageUrlIntoDescription(this)" hx-on::after-request="if(event.detail.successful){try{const d=JSON.parse(event.detail.xhr.responseText);location.href='/inventory/'+(d.data&&d.data.id)+'?tab=master';}catch(e){location.reload();}}">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Teilenummer</label><div style="display:flex;gap:6px"><input id="new-part-number" name="part_number" class="form-input" required><input id="barcode-new-part-number" type="file" accept="image/*" capture="environment" style="display:none" onchange="scanBarcodeIntoInput(this,'new-part-number')"><button type="button" class="btn" onclick="document.getElementById('barcode-new-part-number').click()"><i class="ti ti-barcode"></i></button></div></div>
+      <div class="form-group"><label class="form-label">Name</label><input id="new-part-name" name="name" class="form-input" required></div>
+      
+<div class="widget-field directory-picker-widget form-group">
+  <label class="form-label">Hersteller</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="manufacturer_id" id="new-part-manufacturer-id" class="form-input" data-directory-picker data-kind="manufacturer" data-selected="" data-selected-label="" style="flex:1">
+      <option value="">– kein Eintrag –</option>
+    </select>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openDirectoryPickerModal('new-part-manufacturer-id')" title="Neu anlegen">
+      <i class="ti ti-plus"></i>
+    </button>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" title="Partner ansehen" onclick="var s=document.getElementById('new-part-manufacturer-id');if(s.value)openPdhFrame('/directory/'+s.value,s.selectedOptions[0].text)"><i class="ti ti-eye"></i></button>
+  </div>
+  
+</div>
+
+<div id="dp-modal-new-part-manufacturer-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neu: Hersteller</div>
+    <div class="form-group">
+      <label class="form-label">Name</label>
+      <input id="dp-modal-name-new-part-manufacturer-id" class="form-input" placeholder="z.B. Siemens">
+    </div>
+    <div id="dp-modal-error-new-part-manufacturer-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="closeDirectoryPickerModal('new-part-manufacturer-id')">Abbrechen</button>
+      <button type="button" class="btn btn-primary" onclick="submitDirectoryPickerModal('new-part-manufacturer-id')">Anlegen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+function openDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeDirectoryPickerModal(targetId){
+  const modal = document.getElementById('dp-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('dp-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitDirectoryPickerModal(targetId){
+  const nameInput = document.getElementById('dp-modal-name-'+targetId);
+  const errEl = document.getElementById('dp-modal-error-'+targetId);
+  const name = nameInput.value.trim();
+  if(!name){
+    errEl.textContent = 'Name ist Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/directory/', {
+      method: 'POST', headers: headers, credentials: 'same-origin',
+      body: JSON.stringify({name: name, kind: (document.getElementById(targetId) && document.getElementById(targetId).dataset.kind === 'supplier') ? 'supplier' : 'manufacturer'})
+    });
+    const json = await res.json();
+    if(!res.ok) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const p = json.data || json;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = p.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    nameInput.value = '';
+    closeDirectoryPickerModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+async function populateDirectorySelects(){
+  const selects = document.querySelectorAll('[data-directory-picker]');
+  if(selects.length===0) return;
+  try{
+    const headers = {};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    
+    const cache = {};
+    const load = function(kind){
+      if(!cache[kind]){
+        const q = kind === 'all' ? '' : '?kind=' + encodeURIComponent(kind);
+        cache[kind] = fetch('/api/v1/directory/' + q, {headers: headers, credentials: 'same-origin'})
+          .then(function(res){ return res.json(); })
+          .then(function(json){ return json.data || json || []; });
+      }
+      return cache[kind];
+    };
+    await Promise.all(Array.prototype.map.call(selects, async function(sel){
+      const items = await load(sel.dataset.kind || 'manufacturer');
+      const selected = sel.dataset.selected || '';
+      let found = false;
+      items.forEach(function(p){
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name + (p.approval_status === 'blocked' ? ' (gesperrt)' : '');
+        if(p.id === selected){ opt.selected = true; found = true; }
+        sel.appendChild(opt);
+      });
+      
+      
+      if(selected && !found){
+        const opt = document.createElement('option');
+        opt.value = selected;
+        opt.textContent = (sel.dataset.selectedLabel || 'bisheriger Eintrag') + (sel.dataset.kind === 'supplier' ? ' (kein Lieferant)' : '');
+        opt.selected = true;
+        sel.appendChild(opt);
+      }
+    }));
+  }catch(e){ console.warn('Herstellerverzeichnis laden fehlgeschlagen', e); }
+}
+if(!window.__directoryPickerInitialized){
+  window.__directoryPickerInitialized = true;
+  if(document.readyState !== 'loading') populateDirectorySelects();
+  else document.addEventListener('DOMContentLoaded', populateDirectorySelects);
+}
+</script>
+
+      <div class="form-group"><label class="form-label">Kategorie</label><input name="category" class="form-input" list="part-categories" value=""><datalist id="part-categories"></datalist></div>
+      <div class="form-group"><label class="form-label">Einheit</label><input name="unit" class="form-input" value="Stück"></div>
+      <div class="form-group"><label class="form-label">Preis</label><input name="price" type="number" step="0.01" class="form-input" value="0"></div>
+      <div class="form-group"><label class="form-label">Mindestbestand</label><input name="min_qty" type="number" step="0.001" class="form-input" value="1"></div>
+      <div class="form-group"><label class="form-label">Kritischer Bestand</label><input name="critical_qty" type="number" step="0.001" class="form-input" value="0"></div>
+      <div class="form-group"><label class="form-label">Bestellmenge</label><input name="reorder_qty" type="number" step="0.001" class="form-input" value="5"></div>
+      <div class="form-group" style="grid-column:1/-1;font-size:11px;color:var(--muted)">Bestand wird über "Buchung" (Wareneingang) an einem Lagerort hinzugefügt, nicht hier beim Anlegen.</div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Teilebild URL</label><div style="display:flex;gap:6px"><input data-image-url="1" class="form-input" placeholder="https://...jpg/png/webp" oninput="previewImageUrl(this)"><button type="button" class="btn" onclick="openImageSearch(this.form)"><i class="ti ti-search"></i> Suchen</button></div><div class="image-preview" style="margin-top:6px"></div></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-part-form&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Anlegen" title="Anlegen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Anlegen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+<div class="list-tabs">
+  <a href="/inventory?status=&q=" class="active">Alle <b>0</b></a>
+  
+</div>
+
+
+<div class="catf-wrap" hx-get="/categories/filter/part" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+<form method="get" action="/inventory" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+  <input type="hidden" name="cat" value="">
+  <div class="search-box" style="flex:1;min-width:220px">
+    <i class="ti ti-search" style="color:var(--muted)"></i>
+    <input type="search" name="q" value="" placeholder="Teilenummer, Name, Hersteller, Lieferant, Art.-Nr. …" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
+  </div>
+  <select name="status" class="form-input" style="width:auto" onchange="this.form.submit()">
+    <option value="">Alle Bestände</option>
+    <option value="low" >Unter Mindestbestand</option>
+    <option value="critical" >Kritisch</option>
+    <option value="empty" >Leer</option>
+    <option value="nosupplier" >Ohne Lieferant</option>
+    <option value="inactive" >Deaktiviert</option>
+    <option value="locked" >Gesperrt</option>
+  </select>
+  <button type="submit" class="btn btn-small"><i class="ti ti-filter"></i> Filtern</button>
+  
+</form>
+
+<div id="parts-table" class="card" style="padding:0;overflow-x:auto">
+  <table>
+    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Status</th></tr></thead>
+    <tbody>
+    <tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Keine Teile für diese Auswahl</td></tr>
+    </tbody>
+  </table>
+</div>
+<div id="stocktake-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:6000;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:640px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4);max-height:90vh;overflow-y:auto">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div style="font-size:15px;font-weight:600" id="stocktake-title">Inventur</div>
+      <button type="button" class="btn" style="padding:4px 8px" onclick="closeStocktakeModal()"><i class="ti ti-x"></i></button>
+    </div>
+
+    <div id="stocktake-view-list">
+      <div id="stocktake-open-sessions" style="margin-bottom:16px"></div>
+      <div style="border-top:1px solid var(--border);padding-top:14px">
+        <div style="font-size:13px;font-weight:600;margin-bottom:10px">Neue Inventur starten</div>
+        <div class="form-group">
+          <label class="form-label">Von (Lagerort)</label>
+          <div id="stocktake-tree-from" style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px">Lade Lagerbaum...</div>
+          <div id="stocktake-from-selected" style="font-size:11px;color:var(--muted);margin-top:4px">Nicht ausgewählt</div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Bis (Lagerort, gleicher übergeordneter Ort)</label>
+          <div id="stocktake-tree-to" style="max-height:160px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:8px;font-size:12px">Lade Lagerbaum...</div>
+          <div id="stocktake-to-selected" style="font-size:11px;color:var(--muted);margin-top:4px">Nicht ausgewählt</div>
+        </div>
+        <div id="stocktake-start-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+        <div style="display:flex;justify-content:flex-end">
+          <button type="button" class="btn btn-primary" onclick="startStocktake()"><i class="ti ti-list-check"></i> Zählliste erstellen</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="stocktake-view-count" style="display:none">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px" id="stocktake-count-range"></div>
+      <div id="stocktake-items" style="max-height:50vh;overflow-y:auto;margin-bottom:12px"></div>
+      <div id="stocktake-count-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="btn" style="color:var(--red);border-color:rgba(239,68,68,.4)" onclick="cancelStocktake()"><i class="ti ti-trash"></i> Abbrechen</button>
+        <button type="button" class="btn" onclick="saveStocktakeCounts(false)"><i class="ti ti-device-floppy"></i> Zwischenspeichern</button>
+        <button type="button" class="btn btn-primary" style="background:var(--green);border-color:var(--green)" onclick="saveStocktakeCounts(true)"><i class="ti ti-check"></i> Inventur buchen</button>
+      </div>
+    </div>
+  </div>
+</div>
+

@@ -1,0 +1,1906 @@
+===== edit =====
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+  <div>
+    <h1 style="font-size:19px;font-weight:600">Lagerverwaltung</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px">
+      1 Lagerorte · 1 Regale · 1 Fächer · 0 Plätze
+    </p>
+  </div>
+  
+
+<div class="widget-icon-toolbar end" style="" aria-label="Lager-Aktionen">
+  
+
+<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle aufklappen" title="Alle aufklappen"
+   
+   onclick="expandStorageTree()"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrows-maximize" aria-hidden="true"></i><span class="btn-icon-label">Alle aufklappen</span>
+</button>
+
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neuer Lagerort" title="Neuer Lagerort"
+   
+   onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;block&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Neuer Lagerort</span>
+</button>
+
+</div>
+
+</div>
+<div style="display:flex;justify-content:flex-end;margin:-8px 0 12px">
+  <button type="button" class="btn" onclick="openStorageBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
+</div>
+<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> Angelegt.</div>
+
+
+
+<div id="storage-bulk" style="display:none" class="card">
+  <div class="card-title"><i class="ti ti-stack-push"></i> Sammelanlegen</div>
+  
+  
+  <p style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Ziel wählen, dann je Ebene einen Bereich „von–bis“. Was es unter dem Ziel schon gibt, wird übernommen – so lassen sich auch Plätze in bestehende Fächer ergänzen.</p>
+  <form method="post" action="/storage/bulk" id="storage-bulk-form" onsubmit="return confirm(document.getElementById('sb-total').textContent + ' – jetzt anlegen?')">
+    <div class="form-group"><label class="form-label">Ziel (Lagerort, Regal oder Fach)</label>
+      <select name="parent_id" class="form-input" required>
+        <option value="">– bitte wählen –</option>
+        <option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option>
+      </select></div>
+    <div class="br-level">
+      <div class="br-level-h">Ebene 1 <select name="l1_type" class="form-input"><option value="regal">Regale</option><option value="fach" selected>Fächer</option><option value="platz">Plätze</option></select></div>
+      
+<div class="br-row" data-bulk-range="l1">
+  <div class="form-group"><label class="form-label">Name / Präfix</label><input name="l1_prefix" class="form-input" placeholder="z. B. Fach " autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">von</label><input name="l1_from" class="form-input" placeholder="1 / 01 / A" autocomplete="off" inputmode="text"></div>
+  <div class="form-group"><label class="form-label">bis</label><input name="l1_to" class="form-input" placeholder="20 / 20 / F" autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">Anhang</label><input name="l1_suffix" class="form-input" placeholder="optional" autocomplete="off"></div>
+  <div class="br-preview" data-bulk-preview="l1"></div>
+</div>
+
+    </div>
+    <div class="br-level">
+      <div class="br-level-h">Ebene 2 <span style="font-weight:400;color:var(--muted)">(optional – in jedem Eintrag der Ebene 1)</span> <select name="l2_type" class="form-input"><option value="fach">Fächer</option><option value="platz" selected>Plätze</option></select></div>
+      
+<div class="br-row" data-bulk-range="l2">
+  <div class="form-group"><label class="form-label">Name / Präfix</label><input name="l2_prefix" class="form-input" placeholder="z. B. Platz " autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">von</label><input name="l2_from" class="form-input" placeholder="1 / 01 / A" autocomplete="off" inputmode="text"></div>
+  <div class="form-group"><label class="form-label">bis</label><input name="l2_to" class="form-input" placeholder="20 / 20 / F" autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">Anhang</label><input name="l2_suffix" class="form-input" placeholder="optional" autocomplete="off"></div>
+  <div class="br-preview" data-bulk-preview="l2"></div>
+</div>
+
+      <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><input type="checkbox" name="l2_join" value="1"> Namen der Ebene 1 voranstellen, getrennt durch <input name="l2_sep" class="form-input" value="-" style="width:50px;padding:2px 6px"> <span style="color:var(--muted)">(z. B. A01-03)</span></label>
+    </div>
+    <div class="br-total" id="sb-total"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      
+      <button type="button" class="btn" onclick="closeStorageBulk()"><i class="ti ti-x"></i> Abbrechen</button>
+      <button type="submit" class="btn btn-primary"><i class="ti ti-stack-push"></i> Anlegen</button>
+      
+    </div>
+  </form>
+</div>
+
+<div id="storage-copy" style="display:none" class="card">
+  <div class="card-title"><i class="ti ti-copy"></i> <span id="sc-title">Kopieren</span></div>
+  <form method="post" id="storage-copy-form">
+    <div class="form-group"><label class="form-label">Ziel</label>
+      <select name="target_id" class="form-input">
+        <option value="" data-depth="-1">– als neuer Lagerort –</option>
+        <option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option>
+      </select></div>
+    <div class="br-level">
+      <div class="br-level-h">Name der Kopie – oder Reihe „von–bis“ für mehrere Kopien</div>
+      
+<div class="br-row" data-bulk-range="c">
+  <div class="form-group"><label class="form-label">Name / Präfix</label><input name="c_prefix" class="form-input" placeholder="z. B. Fach " autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">von</label><input name="c_from" class="form-input" placeholder="1 / 01 / A" autocomplete="off" inputmode="text"></div>
+  <div class="form-group"><label class="form-label">bis</label><input name="c_to" class="form-input" placeholder="20 / 20 / F" autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">Anhang</label><input name="c_suffix" class="form-input" placeholder="optional" autocomplete="off"></div>
+  <div class="br-preview" data-bulk-preview="c"></div>
+</div>
+
+    </div>
+    <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" name="children" value="1" checked> mit allen Unterknoten (Regale, Fächer, Plätze – ohne Bestand)</label>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;storage-copy&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Kopieren" title="Kopieren"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Kopieren</span>
+</button>
+
+    </div>
+  </form>
+</div>
+
+
+
+<div class="catf-wrap" hx-get="/categories/filter/storage" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+<template id="storage-dept-opts"><option value="">– keine eigene (erbt) –</option><option value="d1">Instandhaltung</option><option value="d2">Werkzeugbau</option></template>
+<template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option><option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option></template>
+
+<div id="new-root" style="display:none" class="card">
+  <div class="card-title">Lagerort anlegen</div>
+  <form hx-post="/storage" hx-on::after-request="if(event.detail.successful) location.reload()">
+    <input type="hidden" name="type" value="lagerort">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
+      <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+        <select name="department_id" class="form-input"><option value="">– keine (für alle mit Lager-Recht sichtbar) –</option><option value="d1" selected>Instandhaltung</option><option value="d2">Werkzeugbau</option></select></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Anlegen" title="Anlegen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Anlegen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+<div class="card" style="padding:16px;overflow-x:auto" data-tree-move="/storage/">
+  <div class="tree-top" data-tree-top><i class="ti ti-arrow-bar-to-up"></i> Hier ablegen: ganz oben</div>
+  
+    
+<div class="storage-node storage-lagerort" data-storage-id="l1" data-tree-node="l1" data-tree-parent="" data-tree-name="Hauptlager" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('l1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <i id="storage-icon-l1" class="ti ti-chevron-down" style="font-size:14px;color:var(--muted);transition:transform .2s;flex-shrink:0"></i>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-building-warehouse"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Hauptlager</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Lagerort · EG · Halle 1 · Kapazität: 100 · 3 Teile · 1 Unterknoten
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Regal" title="Regal"
+   
+   onclick="showAddChild(&#39;l1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Regal</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('l1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Hauptlager" onclick="openStorageCopy('l1', this.dataset.name, 'lagerort')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/l1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=l1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;l1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/l1/delete-web"
+   
+   hx-target="#storage-msg-l1"
+   
+   
+   
+   hx-confirm="„Hauptlager“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-l1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-l1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Lagerort „Hauptlager“ bearbeiten</div>
+    <form id="edit-form-l1" data-swap-errors hx-post="/storage/l1/edit-web" hx-target="#storage-msg-l1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Hauptlager" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort" selected>Lagerort</option>
+            <option value="regal">Regal</option>
+            <option value="fach">Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current=""><option value="">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="EG" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="100" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="Halle 1"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/l1/delete-web" hx-target="#storage-msg-l1"
+          hx-confirm="„Hauptlager“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('l1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-l1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Regal hinzufügen</div>
+    <form hx-post="/storage/l1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="regal">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div id="storage-children-l1" style="margin-left:24px;margin-top:4px;padding-left:16px;border-left:2px solid var(--border)">
+    
+      
+<div class="storage-node storage-regal" data-storage-id="r1" data-tree-node="r1" data-tree-parent="l1" data-tree-name="Regal A" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('r1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <i id="storage-icon-r1" class="ti ti-chevron-down" style="font-size:14px;color:var(--muted);transition:transform .2s;flex-shrink:0"></i>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-layout-rows"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Regal A</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Regal · 2 Teile · 1 Unterknoten
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Fach" title="Fach"
+   
+   onclick="showAddChild(&#39;r1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Fach</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('r1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Regal A" onclick="openStorageCopy('r1', this.dataset.name, 'regal')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/r1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=r1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;r1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/r1/delete-web"
+   
+   hx-target="#storage-msg-r1"
+   
+   
+   
+   hx-confirm="„Regal A“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-r1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-r1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Regal „Regal A“ bearbeiten</div>
+    <form id="edit-form-r1" data-swap-errors hx-post="/storage/r1/edit-web" hx-target="#storage-msg-r1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Regal A" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort">Lagerort</option>
+            <option value="regal" selected>Regal</option>
+            <option value="fach">Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current="l1"><option value="l1">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current="d1"><option value="d1">(aktuelle Abteilung)</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/r1/delete-web" hx-target="#storage-msg-r1"
+          hx-confirm="„Regal A“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('r1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-r1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Fach hinzufügen</div>
+    <form hx-post="/storage/r1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="fach">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div id="storage-children-r1" style="margin-left:24px;margin-top:4px;padding-left:16px;border-left:2px solid var(--border)">
+    
+      
+<div class="storage-node storage-fach" data-storage-id="f1" data-tree-node="f1" data-tree-parent="r1" data-tree-name="Fach 1" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('f1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <div style="width:14px;flex-shrink:0"></div>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-box"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Fach 1</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Fach · 1 Teile
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Platz" title="Platz"
+   
+   onclick="showAddChild(&#39;f1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Platz</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('f1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Fach 1" onclick="openStorageCopy('f1', this.dataset.name, 'fach')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/f1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=f1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;f1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/f1/delete-web"
+   
+   hx-target="#storage-msg-f1"
+   
+   
+   
+   hx-confirm="„Fach 1“ löschen? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-f1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-f1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Fach „Fach 1“ bearbeiten</div>
+    <form id="edit-form-f1" data-swap-errors hx-post="/storage/f1/edit-web" hx-target="#storage-msg-f1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Fach 1" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort">Lagerort</option>
+            <option value="regal">Regal</option>
+            <option value="fach" selected>Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current="r1"><option value="r1">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/f1/delete-web" hx-target="#storage-msg-f1"
+          hx-confirm="„Fach 1“ löschen? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('f1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-f1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Platz hinzufügen</div>
+    <form hx-post="/storage/f1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="platz">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+</div>
+
+    
+  </div>
+  
+</div>
+
+    
+  </div>
+  
+</div>
+
+  
+</div>
+
+===== bulk_open =====
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+  <div>
+    <h1 style="font-size:19px;font-weight:600">Lagerverwaltung</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px">
+      1 Lagerorte · 1 Regale · 1 Fächer · 0 Plätze
+    </p>
+  </div>
+  
+
+<div class="widget-icon-toolbar end" style="" aria-label="Lager-Aktionen">
+  
+
+<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle aufklappen" title="Alle aufklappen"
+   
+   onclick="expandStorageTree()"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrows-maximize" aria-hidden="true"></i><span class="btn-icon-label">Alle aufklappen</span>
+</button>
+
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neuer Lagerort" title="Neuer Lagerort"
+   
+   onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;block&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Neuer Lagerort</span>
+</button>
+
+</div>
+
+</div>
+<div style="display:flex;justify-content:flex-end;margin:-8px 0 12px">
+  <button type="button" class="btn" onclick="openStorageBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
+</div>
+
+<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> Fehler beim Laden</div>
+
+
+<div id="storage-bulk" style="display:block" class="card">
+  <div class="card-title"><i class="ti ti-stack-push"></i> Sammelanlegen</div>
+  <div style="font-size:13px;padding:10px 12px;border-radius:8px;margin-bottom:10px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-circle-check"></i> <b>Sammelanlegen: 18 angelegt</b> – im Baum unten markiert. Weitere anlegen oder mit <b>Fertig</b> schließen.</div>
+  
+  <p style="font-size:12px;color:var(--muted);margin:-4px 0 10px">Ziel wählen, dann je Ebene einen Bereich „von–bis“. Was es unter dem Ziel schon gibt, wird übernommen – so lassen sich auch Plätze in bestehende Fächer ergänzen.</p>
+  <form method="post" action="/storage/bulk" id="storage-bulk-form" onsubmit="return confirm(document.getElementById('sb-total').textContent + ' – jetzt anlegen?')">
+    <div class="form-group"><label class="form-label">Ziel (Lagerort, Regal oder Fach)</label>
+      <select name="parent_id" class="form-input" required>
+        <option value="">– bitte wählen –</option>
+        <option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option>
+      </select></div>
+    <div class="br-level">
+      <div class="br-level-h">Ebene 1 <select name="l1_type" class="form-input"><option value="regal">Regale</option><option value="fach" selected>Fächer</option><option value="platz">Plätze</option></select></div>
+      
+<div class="br-row" data-bulk-range="l1">
+  <div class="form-group"><label class="form-label">Name / Präfix</label><input name="l1_prefix" class="form-input" placeholder="z. B. Fach " autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">von</label><input name="l1_from" class="form-input" placeholder="1 / 01 / A" autocomplete="off" inputmode="text"></div>
+  <div class="form-group"><label class="form-label">bis</label><input name="l1_to" class="form-input" placeholder="20 / 20 / F" autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">Anhang</label><input name="l1_suffix" class="form-input" placeholder="optional" autocomplete="off"></div>
+  <div class="br-preview" data-bulk-preview="l1"></div>
+</div>
+
+    </div>
+    <div class="br-level">
+      <div class="br-level-h">Ebene 2 <span style="font-weight:400;color:var(--muted)">(optional – in jedem Eintrag der Ebene 1)</span> <select name="l2_type" class="form-input"><option value="fach">Fächer</option><option value="platz" selected>Plätze</option></select></div>
+      
+<div class="br-row" data-bulk-range="l2">
+  <div class="form-group"><label class="form-label">Name / Präfix</label><input name="l2_prefix" class="form-input" placeholder="z. B. Platz " autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">von</label><input name="l2_from" class="form-input" placeholder="1 / 01 / A" autocomplete="off" inputmode="text"></div>
+  <div class="form-group"><label class="form-label">bis</label><input name="l2_to" class="form-input" placeholder="20 / 20 / F" autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">Anhang</label><input name="l2_suffix" class="form-input" placeholder="optional" autocomplete="off"></div>
+  <div class="br-preview" data-bulk-preview="l2"></div>
+</div>
+
+      <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap"><input type="checkbox" name="l2_join" value="1"> Namen der Ebene 1 voranstellen, getrennt durch <input name="l2_sep" class="form-input" value="-" style="width:50px;padding:2px 6px"> <span style="color:var(--muted)">(z. B. A01-03)</span></label>
+    </div>
+    <div class="br-total" id="sb-total"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+      
+      <button type="submit" class="btn"><i class="ti ti-stack-push"></i> Weitere anlegen</button>
+      <button type="button" class="btn btn-primary" onclick="closeStorageBulk()"><i class="ti ti-check"></i> Fertig</button>
+      
+    </div>
+  </form>
+</div>
+
+<div id="storage-copy" style="display:none" class="card">
+  <div class="card-title"><i class="ti ti-copy"></i> <span id="sc-title">Kopieren</span></div>
+  <form method="post" id="storage-copy-form">
+    <div class="form-group"><label class="form-label">Ziel</label>
+      <select name="target_id" class="form-input">
+        <option value="" data-depth="-1">– als neuer Lagerort –</option>
+        <option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option>
+      </select></div>
+    <div class="br-level">
+      <div class="br-level-h">Name der Kopie – oder Reihe „von–bis“ für mehrere Kopien</div>
+      
+<div class="br-row" data-bulk-range="c">
+  <div class="form-group"><label class="form-label">Name / Präfix</label><input name="c_prefix" class="form-input" placeholder="z. B. Fach " autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">von</label><input name="c_from" class="form-input" placeholder="1 / 01 / A" autocomplete="off" inputmode="text"></div>
+  <div class="form-group"><label class="form-label">bis</label><input name="c_to" class="form-input" placeholder="20 / 20 / F" autocomplete="off"></div>
+  <div class="form-group"><label class="form-label">Anhang</label><input name="c_suffix" class="form-input" placeholder="optional" autocomplete="off"></div>
+  <div class="br-preview" data-bulk-preview="c"></div>
+</div>
+
+    </div>
+    <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" name="children" value="1" checked> mit allen Unterknoten (Regale, Fächer, Plätze – ohne Bestand)</label>
+    <div style="display:flex;justify-content:flex-end;gap:8px">
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;storage-copy&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Kopieren" title="Kopieren"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Kopieren</span>
+</button>
+
+    </div>
+  </form>
+</div>
+
+
+
+<div class="catf-wrap" hx-get="/categories/filter/storage" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+<template id="storage-dept-opts"><option value="">– keine eigene (erbt) –</option><option value="d1">Instandhaltung</option><option value="d2">Werkzeugbau</option></template>
+<template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option><option value="l1" data-depth="0">Hauptlager</option><option value="r1" data-depth="1">Hauptlager › Regal A</option><option value="f1" data-depth="2">Hauptlager › Regal A › Fach 1</option></template>
+
+<div id="new-root" style="display:none" class="card">
+  <div class="card-title">Lagerort anlegen</div>
+  <form hx-post="/storage" hx-on::after-request="if(event.detail.successful) location.reload()">
+    <input type="hidden" name="type" value="lagerort">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
+      <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+        <select name="department_id" class="form-input"><option value="">– keine (für alle mit Lager-Recht sichtbar) –</option><option value="d1" selected>Instandhaltung</option><option value="d2">Werkzeugbau</option></select></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Anlegen" title="Anlegen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Anlegen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+<div class="card" style="padding:16px;overflow-x:auto" data-tree-move="/storage/">
+  <div class="tree-top" data-tree-top><i class="ti ti-arrow-bar-to-up"></i> Hier ablegen: ganz oben</div>
+  
+    
+<div class="storage-node storage-lagerort" data-storage-id="l1" data-tree-node="l1" data-tree-parent="" data-tree-name="Hauptlager" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('l1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <i id="storage-icon-l1" class="ti ti-chevron-down" style="font-size:14px;color:var(--muted);transition:transform .2s;flex-shrink:0"></i>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-building-warehouse"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Hauptlager</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Lagerort · EG · Halle 1 · Kapazität: 100 · 3 Teile · 1 Unterknoten
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Regal" title="Regal"
+   
+   onclick="showAddChild(&#39;l1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Regal</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('l1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Hauptlager" onclick="openStorageCopy('l1', this.dataset.name, 'lagerort')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/l1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=l1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;l1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/l1/delete-web"
+   
+   hx-target="#storage-msg-l1"
+   
+   
+   
+   hx-confirm="„Hauptlager“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-l1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-l1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Lagerort „Hauptlager“ bearbeiten</div>
+    <form id="edit-form-l1" data-swap-errors hx-post="/storage/l1/edit-web" hx-target="#storage-msg-l1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Hauptlager" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort" selected>Lagerort</option>
+            <option value="regal">Regal</option>
+            <option value="fach">Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current=""><option value="">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="EG" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="100" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="Halle 1"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/l1/delete-web" hx-target="#storage-msg-l1"
+          hx-confirm="„Hauptlager“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('l1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-l1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Regal hinzufügen</div>
+    <form hx-post="/storage/l1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="regal">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div id="storage-children-l1" style="margin-left:24px;margin-top:4px;padding-left:16px;border-left:2px solid var(--border)">
+    
+      
+<div class="storage-node storage-regal" data-storage-id="r1" data-tree-node="r1" data-tree-parent="l1" data-tree-name="Regal A" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('r1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <i id="storage-icon-r1" class="ti ti-chevron-down" style="font-size:14px;color:var(--muted);transition:transform .2s;flex-shrink:0"></i>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-layout-rows"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Regal A</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Regal · 2 Teile · 1 Unterknoten
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Fach" title="Fach"
+   
+   onclick="showAddChild(&#39;r1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Fach</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('r1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Regal A" onclick="openStorageCopy('r1', this.dataset.name, 'regal')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/r1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=r1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;r1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/r1/delete-web"
+   
+   hx-target="#storage-msg-r1"
+   
+   
+   
+   hx-confirm="„Regal A“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-r1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-r1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Regal „Regal A“ bearbeiten</div>
+    <form id="edit-form-r1" data-swap-errors hx-post="/storage/r1/edit-web" hx-target="#storage-msg-r1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Regal A" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort">Lagerort</option>
+            <option value="regal" selected>Regal</option>
+            <option value="fach">Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current="l1"><option value="l1">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current="d1"><option value="d1">(aktuelle Abteilung)</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/r1/delete-web" hx-target="#storage-msg-r1"
+          hx-confirm="„Regal A“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('r1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-r1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Fach hinzufügen</div>
+    <form hx-post="/storage/r1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="fach">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div id="storage-children-r1" style="margin-left:24px;margin-top:4px;padding-left:16px;border-left:2px solid var(--border)">
+    
+      
+<div class="storage-node storage-fach" data-storage-id="f1" data-tree-node="f1" data-tree-parent="r1" data-tree-name="Fach 1" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('f1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <div style="width:14px;flex-shrink:0"></div>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-box"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Fach 1</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Fach · 1 Teile
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Platz" title="Platz"
+   
+   onclick="showAddChild(&#39;f1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Platz</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('f1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Fach 1" onclick="openStorageCopy('f1', this.dataset.name, 'fach')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/f1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=f1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;f1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/f1/delete-web"
+   
+   hx-target="#storage-msg-f1"
+   
+   
+   
+   hx-confirm="„Fach 1“ löschen? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-f1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-f1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Fach „Fach 1“ bearbeiten</div>
+    <form id="edit-form-f1" data-swap-errors hx-post="/storage/f1/edit-web" hx-target="#storage-msg-f1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Fach 1" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort">Lagerort</option>
+            <option value="regal">Regal</option>
+            <option value="fach" selected>Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current="r1"><option value="r1">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/f1/delete-web" hx-target="#storage-msg-f1"
+          hx-confirm="„Fach 1“ löschen? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('f1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-f1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Platz hinzufügen</div>
+    <form hx-post="/storage/f1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="platz">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+</div>
+
+    
+  </div>
+  
+</div>
+
+    
+  </div>
+  
+</div>
+
+  
+</div>
+
+===== readonly =====
+
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+  <div>
+    <h1 style="font-size:19px;font-weight:600">Lagerverwaltung</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:3px">
+       Lagerorte ·  Regale ·  Fächer ·  Plätze
+    </p>
+  </div>
+  
+
+<div class="widget-icon-toolbar end" style="" aria-label="Lager-Aktionen">
+  
+
+<button type="button"  class="btn btn-icon btn-icon-labeled " style="" aria-label="Alle aufklappen" title="Alle aufklappen"
+   
+   onclick="expandStorageTree()"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrows-maximize" aria-hidden="true"></i><span class="btn-icon-label">Alle aufklappen</span>
+</button>
+
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Neuer Lagerort" title="Neuer Lagerort"
+   
+   onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;block&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Neuer Lagerort</span>
+</button>
+
+</div>
+
+</div>
+
+
+
+
+
+
+
+<div class="catf-wrap" hx-get="/categories/filter/storage" hx-trigger="load" hx-swap="innerHTML"
+     hx-vals='js:{url: location.pathname + location.search}'></div>
+
+<template id="storage-dept-opts"><option value="">– keine eigene (erbt) –</option></template>
+<template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option></template>
+
+<div id="new-root" style="display:none" class="card">
+  <div class="card-title">Lagerort anlegen</div>
+  <form hx-post="/storage" hx-on::after-request="if(event.detail.successful) location.reload()">
+    <input type="hidden" name="type" value="lagerort">
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
+      <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+        <select name="department_id" class="form-input"><option value="">– keine (für alle mit Lager-Recht sichtbar) –</option></select></div>
+    </div>
+    
+
+<div class="widget-icon-toolbar end" style="width:100%;justify-content:flex-end" aria-label="Formularaktionen">
+  
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled " style="" aria-label="Abbrechen" title="Abbrechen"
+   
+   onclick="document.getElementById(&#39;new-root&#39;).style.display=&#39;none&#39;"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Abbrechen</span>
+</button>
+
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Anlegen" title="Anlegen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Anlegen</span>
+</button>
+
+</div>
+
+  </form>
+</div>
+
+<div class="card" style="padding:16px;overflow-x:auto">
+  
+  
+    
+<div class="storage-node storage-lagerort" data-storage-id="l1" data-tree-node="l1" data-tree-parent="" data-tree-name="Hauptlager" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('l1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <i id="storage-icon-l1" class="ti ti-chevron-down" style="font-size:14px;color:var(--muted);transition:transform .2s;flex-shrink:0"></i>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-building-warehouse"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Hauptlager</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Lagerort · EG · Halle 1 · Kapazität: 100 · 3 Teile · 1 Unterknoten
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Regal" title="Regal"
+   
+   onclick="showAddChild(&#39;l1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Regal</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('l1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Hauptlager" onclick="openStorageCopy('l1', this.dataset.name, 'lagerort')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/l1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=l1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;l1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/l1/delete-web"
+   
+   hx-target="#storage-msg-l1"
+   
+   
+   
+   hx-confirm="„Hauptlager“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-l1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-l1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Lagerort „Hauptlager“ bearbeiten</div>
+    <form id="edit-form-l1" data-swap-errors hx-post="/storage/l1/edit-web" hx-target="#storage-msg-l1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Hauptlager" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort" selected>Lagerort</option>
+            <option value="regal">Regal</option>
+            <option value="fach">Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current=""><option value="">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="EG" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="100" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="Halle 1"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/l1/delete-web" hx-target="#storage-msg-l1"
+          hx-confirm="„Hauptlager“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('l1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-l1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Regal hinzufügen</div>
+    <form hx-post="/storage/l1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="regal">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div id="storage-children-l1" style="margin-left:24px;margin-top:4px;padding-left:16px;border-left:2px solid var(--border)">
+    
+      
+<div class="storage-node storage-regal" data-storage-id="r1" data-tree-node="r1" data-tree-parent="l1" data-tree-name="Regal A" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('r1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <i id="storage-icon-r1" class="ti ti-chevron-down" style="font-size:14px;color:var(--muted);transition:transform .2s;flex-shrink:0"></i>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-layout-rows"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Regal A</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Regal · 2 Teile · 1 Unterknoten
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Fach" title="Fach"
+   
+   onclick="showAddChild(&#39;r1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Fach</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('r1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Regal A" onclick="openStorageCopy('r1', this.dataset.name, 'regal')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/r1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=r1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;r1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/r1/delete-web"
+   
+   hx-target="#storage-msg-r1"
+   
+   
+   
+   hx-confirm="„Regal A“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-r1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-r1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Regal „Regal A“ bearbeiten</div>
+    <form id="edit-form-r1" data-swap-errors hx-post="/storage/r1/edit-web" hx-target="#storage-msg-r1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Regal A" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort">Lagerort</option>
+            <option value="regal" selected>Regal</option>
+            <option value="fach">Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current="l1"><option value="l1">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current="d1"><option value="d1">(aktuelle Abteilung)</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/r1/delete-web" hx-target="#storage-msg-r1"
+          hx-confirm="„Regal A“ löschen samt allen Unterknoten? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('r1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-r1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Fach hinzufügen</div>
+    <form hx-post="/storage/r1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="fach">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+  <div id="storage-children-r1" style="margin-left:24px;margin-top:4px;padding-left:16px;border-left:2px solid var(--border)">
+    
+      
+<div class="storage-node storage-fach" data-storage-id="f1" data-tree-node="f1" data-tree-parent="r1" data-tree-name="Fach 1" style="margin-bottom:8px">
+  <div class="storage-row" data-tree-row style="display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;background:var(--bg3);border:1px solid var(--border)" onclick="toggleStorageNode('f1')">
+    <button type="button" class="tree-grip" data-tree-grip onclick="event.stopPropagation()" title="Zum Verschieben ziehen" aria-label="Zum Verschieben ziehen"><i class="ti ti-grip-vertical"></i></button>
+    
+    <div style="width:14px;flex-shrink:0"></div>
+    
+    <div style="width:30px;height:30px;border-radius:8px;background:rgba(var(--accent-rgb),.18);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:16px"><i class="ti ti-box"></i></div>
+    <div style="flex:1;min-width:0">
+      <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Fach 1</div>
+      <div style="font-size:11px;color:var(--muted)">
+        Fach · 1 Teile
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-shrink:0" onclick="event.stopPropagation()">
+      
+      
+
+<button type="button"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Platz" title="Platz"
+   
+   onclick="showAddChild(&#39;f1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-plus" aria-hidden="true"></i><span class="btn-icon-label">Platz</span>
+</button>
+
+      <button type="button" class="btn btn-icon" title="Sammelanlegen hier (von–bis)" aria-label="Sammelanlegen" onclick="openStorageBulk('f1')"><i class="ti ti-stack-push"></i></button>
+      
+      <button type="button" class="btn btn-icon" title="Kopieren (mit Unterknoten, auch mehrfach)" aria-label="Kopieren" data-name="Fach 1" onclick="openStorageCopy('f1', this.dataset.name, 'fach')"><i class="ti ti-copy"></i></button>
+      <button type="button" class="btn btn-icon tree-move-btn" onclick="pdhTreeMoveTo(this)" title="Verschieben nach …" aria-label="Verschieben nach …"><i class="ti ti-arrows-move"></i></button>
+      <a class="btn btn-icon" href="/storage/f1" title="Lagerplatz öffnen (Bestand, Bewegungen, Feldsätze)"><i class="ti ti-external-link"></i></a>
+      <a class="btn btn-icon" href="/inventory/labels?node=f1" target="_blank" rel="noopener" title="Etiketten für alle Teile an diesem Lagerplatz drucken"><i class="ti ti-printer"></i></a>
+      
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="showEditNode(&#39;f1&#39;)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+      
+
+<button type="button"  class="btn btn-danger btn-icon  " style="" aria-label="Löschen" title="Löschen"
+   
+   
+   
+   hx-post="/storage/f1/delete-web"
+   
+   hx-target="#storage-msg-f1"
+   
+   
+   
+   hx-confirm="„Fach 1“ löschen? Geht nur ohne Bestand."
+   
+   hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)">
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Löschen</span>
+</button>
+
+    </div>
+  </div>
+
+  <div id="storage-msg-f1" data-swap-errors style="font-size:12.5px;margin:4px 0 0 36px"></div>
+  <div id="edit-f1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Fach „Fach 1“ bearbeiten</div>
+    <form id="edit-form-f1" data-swap-errors hx-post="/storage/f1/edit-web" hx-target="#storage-msg-f1" hx-on::after-request="if(event.detail.successful) location.reload()">
+      <div class="grid2">
+        <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" value="Fach 1" required></div>
+        <div class="form-group"><label class="form-label">Art</label>
+          <select name="type" class="form-input">
+            <option value="lagerort">Lagerort</option>
+            <option value="regal">Regal</option>
+            <option value="fach" selected>Fach</option>
+            <option value="platz">Platz</option>
+          </select></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Liegt in</label>
+          <select name="parent_id" class="form-input" data-current="r1"><option value="r1">(aktuelle Lage)</option></select></div>
+        <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="" placeholder="z. B. Halle B"></div>
+        <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="" placeholder="optional"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value=""></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">Abteilung</label>
+          <select name="department_id" class="form-input" data-current=""><option value="">– keine eigene (erbt) –</option></select></div>
+      </div>
+      <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+        <button type="button" class="btn" style="color:var(--red);margin-right:auto" hx-post="/storage/f1/delete-web" hx-target="#storage-msg-f1"
+          hx-confirm="„Fach 1“ löschen? Geht nur ohne Bestand."
+          hx-on::after-request="if(event.detail.successful) setTimeout(function(){ location.reload(); }, 900)"><i class="ti ti-trash"></i> Löschen</button>
+        <button type="button" class="btn" onclick="showEditNode('f1')"><i class="ti ti-x"></i> Abbrechen</button>
+        <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+      </div>
+    </form>
+  </div>
+
+  
+  <div id="add-child-f1" style="display:none;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:12px;margin:6px 0 8px 36px">
+    <div style="font-size:12px;font-weight:600;margin-bottom:8px">Platz hinzufügen</div>
+    <form hx-post="/storage/f1/children-web" hx-on::after-request="if(event.detail.successful) location.reload()" style="display:flex;gap:8px">
+      <input type="hidden" name="type" value="platz">
+      <input name="name" class="form-input" placeholder="Name" required style="flex:1">
+      <input name="capacity" class="form-input" placeholder="Kapazität" style="width:120px">
+      
+
+<button type="submit"  class="btn btn-primary btn-icon  " style="" aria-label="Hinzufügen" title="Hinzufügen"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="sr-only">Hinzufügen</span>
+</button>
+
+    </form>
+  </div>
+  
+
+  
+</div>
+
+    
+  </div>
+  
+</div>
+
+    
+  </div>
+  
+</div>
+
+  
+</div>
+

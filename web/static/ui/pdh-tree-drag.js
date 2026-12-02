@@ -187,8 +187,22 @@
       t.el.classList.add(ok ? 'tree-drop-ok' : 'tree-drop-no');
       if (ok) drag.target = t.node;
     }
-    // am Rand mitblättern
-    if (e.clientY < 60) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+    // am Rand mitblättern: im nächsten scrollenden Vorfahren der Wurzel (Baum links im neuen
+    // Rahmen, .wt-tree), sonst im Fenster
+    var box = drag.scroller;
+    if (box) {
+      var r = box.getBoundingClientRect();
+      if (e.clientY < r.top + 40) box.scrollTop -= 12; else if (e.clientY > r.bottom - 40) box.scrollTop += 12;
+    } else if (e.clientY < 60) window.scrollBy(0, -12); else if (e.clientY > window.innerHeight - 60) window.scrollBy(0, 12);
+  }
+
+  // nächster Vorfahre (ab der Wurzel selbst), der senkrecht blättert; null = das Fenster
+  function scrollerOf(el) {
+    for (var x = el; x && x !== document.body && x !== document.documentElement; x = x.parentElement) {
+      var oy = window.getComputedStyle(x).overflowY;
+      if ((oy === 'auto' || oy === 'scroll') && x.scrollHeight > x.clientHeight) return x;
+    }
+    return null;
   }
 
   function end(e, cancel) {
@@ -212,7 +226,7 @@
     var ghost = document.createElement('div');
     ghost.className = 'tree-ghost';
     ghost.textContent = nameOf(node);
-    drag = { node: node, root: root, grip: grip, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: ghost };
+    drag = { node: node, root: root, grip: grip, pointer: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: ghost, scroller: scrollerOf(root) };
     try { grip.setPointerCapture(e.pointerId); } catch (x) { /* ohne Erfassung geht es auch */ }
   });
   document.addEventListener('pointermove', onMove, { passive: false });

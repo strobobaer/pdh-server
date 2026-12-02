@@ -1,6 +1,7 @@
 {{template "base" .}}
 {{define "content"}}
-<div class="rec-head">
+{{/* Baum und Detail (Paket 2 Material): mit .Stock (neuer Rahmen) stehen Titel und Knöpfe
+     im Menüband, Suche und Status im Baum – hier nur noch Kennzahlen, Reiter und Liste. */}}{{if not .Stock}}<div class="rec-head">
   <div class="t">
     <h1>Ersatzteillager</h1>
     <div class="sub">{{.Total}} Teile · Lagerwert {{.TotalValue}}</div>
@@ -13,7 +14,7 @@
   {{if .CanEdit}}<a class="btn btn-small" href="/inventory/scan" title="Lieferschein fotografieren und Zugänge buchen oder ein Bauteil per Foto erkennen"><i class="ti ti-scan"></i> Scannen</a>{{end}}
   <label class="btn btn-small" style="cursor:pointer" title="Barcode (EAN, Teilenummer) fotografieren und das Teil öffnen"><i class="ti ti-barcode"></i> Barcode<input type="file" accept="image/*" capture="environment" style="display:none" onchange="pdhBarcodeLookup(this)"></label>
   {{if .CanEdit}}<button type="button" class="btn btn-small btn-primary" onclick="document.getElementById('new-part-form').style.display='block'"><i class="ti ti-plus"></i> Neues Teil</button>{{end}}
-</div>
+</div>{{end}}
 
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
@@ -30,7 +31,7 @@
   <div id="image-search-content" style="font-size:12px;color:var(--muted)"></div>
 </div>
 
-<div id="new-part-form" style="display:none" class="card">
+{{if or (not .Stock) .CanCreate}}<div id="new-part-form" style="display:none" class="card">
   <div class="card-title">Teil anlegen</div>
   <form hx-post="/api/v1/inventory" onsubmit="embedImageUrlIntoDescription(this)" hx-on::after-request="if(event.detail.successful){try{const d=JSON.parse(event.detail.xhr.responseText);location.href='/inventory/'+(d.data&&d.data.id)+'?tab=master';}catch(e){location.reload();}}">
     <div class="grid2">
@@ -49,15 +50,17 @@
     </div>
     {{template "icon-button-toolbar" (dict "Class" "end" "Label" "Formularaktionen" "Style" "width:100%;justify-content:flex-end" "Items" (list (dict "Action" "cancel" "ShowLabel" true "OnClick" "document.getElementById('new-part-form').style.display='none'") (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Anlegen")) )}}
   </form>
-</div>
+</div>{{end}}
 
 <div class="list-tabs">
-  <a href="/inventory?status={{.Status}}&q={{.Query}}" class="{{if eq .Category ""}}active{{end}}">Alle <b>{{.Total}}</b></a>
-  {{range .Tabs}}<a href="/inventory?cat={{.Key}}&status={{$.Status}}&q={{$.Query}}" class="{{if eq .Key $.Category}}active{{end}}">{{.Label}} <b>{{.Count}}</b></a>{{end}}
+  <a href="/inventory?status={{.Status}}&q={{.Query}}{{with and .Stock .Lagerort}}&lagerort={{.}}{{end}}" class="{{if eq .Category ""}}active{{end}}">Alle <b>{{.Total}}</b></a>
+  {{range .Tabs}}<a href="/inventory?cat={{.Key}}&status={{$.Status}}&q={{$.Query}}{{with and $.Stock $.Lagerort}}&lagerort={{.}}{{end}}" class="{{if eq .Key $.Category}}active{{end}}">{{.Label}} <b>{{.Count}}</b></a>{{end}}
 </div>
 
 {{template "category-filter-slot" (dict "Module" "part")}}
-<form method="get" action="/inventory" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+{{if .Stock}}<form method="get" action="/inventory" hidden>{{/* Suche und Status stehen im Baum */}}
+  <input type="hidden" name="cat" value="{{.Category}}"><input type="hidden" name="q" value="{{.Query}}"><input type="hidden" name="status" value="{{.Status}}"><input type="hidden" name="lagerort" value="{{.Lagerort}}">
+</form>{{else}}<form method="get" action="/inventory" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
   <input type="hidden" name="cat" value="{{.Category}}">
   <div class="search-box" style="flex:1;min-width:220px">
     <i class="ti ti-search" style="color:var(--muted)"></i>
@@ -74,23 +77,23 @@
   </select>
   <button type="submit" class="btn btn-small"><i class="ti ti-filter"></i> Filtern</button>
   {{if or .Query .Status .Category}}<a class="btn btn-small" href="/inventory"><i class="ti ti-filter-off"></i></a>{{end}}
-</form>
+</form>{{end}}
 
 <div id="parts-table" class="card" style="padding:0;overflow-x:auto">
-  <table>
-    <thead><tr><th>Teil</th><th>Hersteller</th><th>Hauptlieferant</th><th style="text-align:right">Bestand / Min.</th><th>Status</th></tr></thead>
+  <table{{if .Stock}} data-list-cols="ersatzteile"{{end}}>
+    <thead><tr><th>Teil</th><th{{if .Stock}} data-col="hersteller"{{end}}>Hersteller</th><th{{if .Stock}} data-col="lieferant"{{end}}>Hauptlieferant</th><th{{if .Stock}} data-col="bestand"{{end}} style="text-align:right">Bestand / Min.</th><th{{if .Stock}} data-col="status"{{end}}>Status</th></tr></thead>
     <tbody>
     {{range .Rows}}
-    <tr data-rx data-rx-title="{{.Name}}" data-rx-view="/inventory/{{.ID}}"{{if $.CanEdit}} data-rx-edit="/inventory/{{.ID}}?tab=master"{{end}}>
+    {{if $.Stock}}<tr data-wa-row="{{.ID}}" data-wa-brief="/inventory/{{.ID}}/brief{{with $.Stock.Sel.NodeID}}?lagerort={{.}}{{end}}" data-wa-detail="/inventory/{{.ID}}" tabindex="0" aria-expanded="false">{{/* Baum-Modus: Klick klappt die Kurzansicht auf (pdh-tree.js), Knöpfe im Menüband */}}{{else}}<tr data-rx data-rx-title="{{.Name}}" data-rx-view="/inventory/{{.ID}}"{{if $.CanEdit}} data-rx-edit="/inventory/{{.ID}}?tab=master"{{end}}>{{end}}
       <td><div style="display:flex;gap:8px;align-items:center">
         {{if .ImageURL}}<img src="{{.ImageURL}}" alt="" loading="lazy" style="width:38px;height:38px;border-radius:8px;object-fit:cover;flex-shrink:0">{{else}}<div style="width:38px;height:38px;border-radius:8px;background:var(--bg3);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--muted)"><i class="ti ti-package"></i></div>{{end}}
-        <div><div style="font-weight:500">{{.Name}}</div>
+        <div><div style="font-weight:500">{{if $.Stock}}<a class="wa-title-link" href="/inventory/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</div>
         <div style="font-size:11px;color:var(--muted)"><span style="font-family:monospace">{{.PartNumber}}</span>{{if .Category}} · {{.Category}}{{end}}{{if .Locations}} · {{.Locations}} Lagerplatz/-plätze{{end}}{{if .BuyerName}} · Einkauf: {{.BuyerName}}{{end}}</div></div>
       </div></td>
-      <td style="font-size:12px">{{if .ManufacturerID}}<a href="/directory/{{.ManufacturerID}}" data-frame data-frame-title="{{.ManufacturerName}}" style="color:var(--accent)">{{.ManufacturerName}}</a>{{else}}{{.ManufacturerName}}{{end}}</td>
-      <td style="font-size:12px">{{if .SupplierID}}<a href="/directory/{{.SupplierID}}" data-frame data-frame-title="{{.Supplier}}" style="color:var(--accent)">{{.Supplier}}</a>{{else}}<span style="color:var(--amber)">—</span>{{end}}</td>
-      <td style="text-align:right;white-space:nowrap"><b>{{.Stock}}</b>{{if .Reserved}} <span class="res-q" title="reserviert (bereits abgebucht)">({{.Reserved}})</span>{{end}} / {{.MinQty}} {{.Unit}}</td>
-      <td><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
+      <td{{if $.Stock}} data-col="hersteller"{{end}} style="font-size:12px">{{if .ManufacturerID}}<a href="/directory/{{.ManufacturerID}}" data-frame data-frame-title="{{.ManufacturerName}}" style="color:var(--accent)">{{.ManufacturerName}}</a>{{else}}{{.ManufacturerName}}{{end}}</td>
+      <td{{if $.Stock}} data-col="lieferant"{{end}} style="font-size:12px">{{if .SupplierID}}<a href="/directory/{{.SupplierID}}" data-frame data-frame-title="{{.Supplier}}" style="color:var(--accent)">{{.Supplier}}</a>{{else}}<span style="color:var(--amber)">—</span>{{end}}</td>
+      <td{{if $.Stock}} data-col="bestand"{{end}} style="text-align:right;white-space:nowrap"><b>{{.Stock}}</b>{{if .Reserved}} <span class="res-q" title="reserviert (bereits abgebucht)">({{.Reserved}})</span>{{end}} / {{.MinQty}} {{.Unit}}</td>
+      <td{{if $.Stock}} data-col="status"{{end}}><span class="badge {{.StatusClass}}">{{.StatusLabel}}</span></td>
     </tr>
     {{else}}<tr><td colspan="5" style="text-align:center;color:var(--muted);padding:24px">Keine Teile für diese Auswahl</td></tr>{{end}}
     </tbody>
@@ -289,5 +292,23 @@ async function cancelStocktake(){
     closeStocktakeModal();
   }catch(e){alert('Fehler: '+e.message);}
 }
+
+// Verweise aus dem Menüband (stock_ribbon.go): /inventory#inventur öffnet die Inventur,
+// /inventory?neu=1 das Formular „Teil anlegen“. Ohne Anker bzw. Parameter passiert nichts.
+function inventoryDeepLinks(){
+  if(location.hash==='#inventur'&&document.getElementById('stocktake-modal')){
+    openStocktakeModal();
+    try{history.replaceState(history.state,'',location.pathname+location.search);}catch(e){}
+  }
+  var f=document.getElementById('new-part-form');
+  var q;try{q=new URLSearchParams(location.search);}catch(e){q=null;}
+  if(f&&q&&q.get('neu')==='1'){
+    f.style.display='block';
+    try{f.scrollIntoView({block:'center'});}catch(e){}
+    var i=f.querySelector('input:not([type="hidden"])');if(i)i.focus();
+    try{q.delete('neu');var s=q.toString();history.replaceState(history.state,'',location.pathname+(s?'?'+s:'')+location.hash);}catch(e){}
+  }
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',inventoryDeepLinks);else inventoryDeepLinks();
 </script>
 {{end}}

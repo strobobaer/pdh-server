@@ -749,6 +749,47 @@
 </figure>
 {{end}}
 
+{{/* Lager in der neuen Oberfläche: Menüband, links Lagerortbaum mit Ersatzteilen, Mitte Liste mit Kurzansicht */}}
+{{define "hb-fig-stocktree"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 260" role="img" aria-label="Ersatzteile in der neuen Oberfläche: oben das Menüband mit den Gruppen Neu, Buchen, Ersatzteil und Lagerort, links der Lagerortbaum mit den Ersatzteilen als Einträgen, in der Mitte die Liste mit aufgeklappter Kurzansicht">
+  <rect class="win" x="1" y="1" width="638" height="258" rx="8"/>
+  <rect class="bg" x="10" y="10" width="620" height="54" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="30" y="32">＋</text><text x="30" y="46">Ersatzteil</text>
+    <text x="100" y="32">⇄</text><text x="100" y="46" class="t-b">Material buchen</text>
+    <text x="196" y="32" opacity=".45">⇅</text><text x="196" y="46" opacity=".45">Umbuchen</text>
+    <text x="270" y="32">▤</text><text x="270" y="46">Öffnen</text>
+    <text x="330" y="32">✎</text><text x="330" y="46">Bearbeiten</text>
+    <text x="410" y="32">▤</text><text x="410" y="46">Lagerort öffnen</text>
+    <text x="500" y="32">⇲</text><text x="500" y="46">Verschieben</text>
+    <text x="570" y="32">✕</text><text x="570" y="46">Löschen</text>
+  </g>
+  <g font-size="8" class="t-m"><text x="120" y="60" text-anchor="middle">Neu · Buchen</text><text x="300" y="60" text-anchor="middle">Ersatzteil</text><text x="530" y="60" text-anchor="middle">Lagerort</text></g>
+  <line class="ln" x1="252" y1="16" x2="252" y2="58" stroke-width="0.6"/><line class="ln" x1="390" y1="16" x2="390" y2="58" stroke-width="0.6"/>
+  <rect class="ctl" x="170" y="68" width="226" height="18" rx="4"/><text x="178" y="81" class="t-m" font-size="8">Kommt mit einer der nächsten Versionen.</text>
+  <rect class="bg3" x="10" y="92" width="200" height="158" rx="6"/>
+  <rect class="ctl" x="18" y="98" width="184" height="16" rx="4"/><text x="24" y="110" class="t-m" font-size="8.5">Alle Lagerorte ▾</text>
+  <g font-size="9" class="t-m">
+    <text x="20" y="132">▾ Hauptlager</text><text x="194" y="132" text-anchor="end" class="t-b">14</text>
+    <text x="32" y="150">▾ Regal A › Fach 3</text><text x="194" y="150" text-anchor="end" class="t-b">3</text>
+    <rect class="sel" x="40" y="156" width="164" height="16" rx="3"/><text x="48" y="168" class="t-b">● Rillenkugellager 6205</text>
+    <text x="48" y="186">● Keilriemen XPZ</text>
+    <text x="32" y="204">▸ Regal B</text><text x="194" y="204" text-anchor="end" class="t-b">11</text>
+    <text x="20" y="226">▸ Ohne Lagerort</text><text x="194" y="226" text-anchor="end" class="t-b">2</text>
+  </g>
+  <line class="ln" x1="216" y1="100" x2="216" y2="244" stroke-width="2"/>
+  <path class="lay" d="M222,100 a6,6 0 0 1 6,-6 H630 V250 H222 Z"/>
+  <rect class="sel" x="232" y="104" width="388" height="20" rx="4"/><text x="242" y="118" class="t-b" font-size="10">Rillenkugellager 6205</text>
+  <rect class="bg" x="232" y="130" width="188" height="110" rx="8"/><text x="244" y="148" class="t-b" font-size="9">Bestand je Lagerort</text>
+  <text x="244" y="166" class="t-m" font-size="9">Hauptlager › Regal A › Fach 3: 12</text><text x="244" y="182" class="t-m" font-size="9">Lagerort einer anderen Abteilung: 4</text>
+  <rect class="bg" x="432" y="130" width="188" height="110" rx="8"/><text x="444" y="148" class="t-b" font-size="9">Letzte Bewegungen</text>
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="398" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="590" y="120">⑤</text></g>
+</svg>
+<figcaption>① Menüband: Neu, Buchen, Ersatzteil und Lagerort · ② graue Taste – der Hinweis nennt den Grund · ③ Lagerortbaum mit den Ersatzteilen als Einträgen und „Ohne Lagerort“ · ④ Rand zum Ziehen der Breite · ⑤ Kurzansicht unter der gewählten Zeile: Bestand je Lagerort, Mindestbestand, Lieferant, letzte Bewegungen</figcaption>
+</figure>
+{{end}}
+
 {{define "hb-fig-ausfallschutz"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 180" role="img" aria-label="Ausfallschutz: Server sichert laufend aufs Netzlaufwerk, pdh-restore.sh baut daraus einen neuen Server auf">

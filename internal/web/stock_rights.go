@@ -1,0 +1,296 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"pdh/internal/core/users"
+	"pdh/internal/modules/inventory"
+)
+
+// Rechte im Lager je Handler (Baum und Detail – Paket 2 Material, Plan 2026-12-02,
+// Architektur 6). Grundlage: stock_scope.go (Abteilung der Lagerorte und Ersatzteile).
+// Am Tag des Updates hat kein Lagerort eine Abteilung – dann gilt überall die bisherige
+// Regel, niemand mit einem Lager-Recht wird ausgesperrt.
+
+// stockPermAll: hat die Person das Recht überall (oder ist Administrator)? Ohne
+// Rechtedienst: nein.
+func (h *Handler) stockPermAll(r *http.Request, perm string) bool {
+	if h.actorIsAdmin(r) {
+		return true
+	}
+	if h.rbac == nil {
+		return false
+	}
+	u := getUser(r)
+	all, _ := h.rbac.Scope(u.ID, string(u.Role), perm)
+	return all
+}
+
+// stockScopeForUserID: stockScope einer Person ohne Anfrage (Startseiten-Widgets).
+func (h *Handler) stockScopeForUserID(ctx context.Context, uid string) (stockScope, error) {
+	if h.db == nil || h.rbac == nil || uid == "" {
+		return stockScope{}, nil
+	}
+	var role string
+	if err := h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role); err != nil {
+		return stockScope{}, err
+	}
+	r, err := http.NewRequestWithContext(context.WithValue(ctx, "user", &users.User{ID: uid, Role: users.Role(role)}), http.MethodGet, "/", nil)
+	if err != nil {
+		return stockScope{}, err
+	}
+	return h.stockScopeFor(r)
+}
+
+// stockVisiblePaths: aktive Lagerorte mit Pfad wie storagePaths, aber nur die für sc
+// sichtbaren; der Pfad nennt nur sichtbare Namen (ein fremder Elternknoten fehlt darin).
+// foreign: aktive Orte, die sc nicht sieht (Anzeige „Lagerort einer anderen Abteilung“).
+// Mit sc.All genau wie storagePaths.
+func (h *Handler) stockVisiblePaths(ctx context.Context, sc stockScope) ([]partnerOption, map[string]string, map[string]bool) {
+	byID, foreign := map[string]string{}, map[string]bool{}
+	if h.db == nil {
+		return nil, byID, foreign
+	}
+	vis := stockNodeVisibleSQL("n", 1)
+	rows, err := h.db.Query(ctx, `
+		WITH RECURSIVE t AS (
+			SELECT n.id, `+vis+` AS vis, CASE WHEN `+vis+` THEN n.name::text ELSE '' END AS path
+			FROM storage_nodes n WHERE n.parent_id IS NULL AND n.active
+			UNION ALL
+			SELECT n.id, `+vis+`, CASE WHEN `+vis+` THEN (CASE WHEN t.path = '' THEN n.name::text ELSE t.path || ' › ' || n.name END) ELSE t.path END
+			FROM storage_nodes n JOIN t ON n.parent_id = t.id WHERE n.active
+		) SELECT id::text, vis, path FROM t ORDER BY path`, sc.sqlDepts())
+	if err != nil {
+		componentLog("lager").Warn().Err(err).Msg("sichtbare lagerorte laden")
+		return nil, byID, foreign
+	}
+	defer rows.Close()
+	var list []partnerOption
+	for rows.Next() {
+		var id, path string
+		var ok bool
+		if rows.Scan(&id, &ok, &path) != nil {
+			continue
+		}
+		if !ok {
+			foreign[id] = true
+			continue
+		}
+		list = append(list, partnerOption{Value: id, Label: path})
+		byID[id] = path
+	}
+	return list, byID, foreign
+}
+
+// stockNodePath: Pfad eines Lagerorts für die Anzeige – sichtbarer Pfad, sonst „Lagerort
+// einer anderen Abteilung“ (ohne Pfad) bzw. "" (unbekannt oder nicht mehr aktiv).
+func stockNodePath(lang, id string, byID map[string]string, foreign map[string]bool) string {
+	if p := byID[id]; p != "" {
+		return p
+	}
+	if foreign[id] {
+		return tr(lang, "Lagerort einer anderen Abteilung")
+	}
+	return ""
+}
+
+// stockSubtreeIDs: sichtbare aktive Orte im Teilbaum von id (samt id) – leer, wenn id
+// selbst nicht sichtbar ist. Fremde und inaktive Zwischenknoten fehlen, ihre sichtbaren
+// Unterorte nicht. Eine Quelle mit dem Baum: stockNodes → visibleStockNodes → storageSubtree.
+func (h *Handler) stockSubtreeIDs(ctx context.Context, sc stockScope, id string) ([]string, error) {
+	if h.db == nil {
+		return nil, errRecordDeptNoDB
+	}
+	if !bareUUIDRe.MatchString(id) {
+		return nil, nil
+	}
+	nodes, err := h.stockNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return stockSubtreeOf(nodes, sc, id), nil
+}
+
+// stockSubtreeOf: wie stockSubtreeIDs aus schon geladenen Orten (ohne Datenbank).
+func stockSubtreeOf(nodes []stockNode, sc stockScope, id string) []string {
+	return storageSubtree(visibleStockNodes(nodes, sc, deptListHas), id)
+}
+
+// storageDeptOf: eigene und wirksame Abteilung eines Lagerorts ("" = keine).
+func (h *Handler) storageDeptOf(ctx context.Context, id string) (own, eff string, err error) {
+	if h.db == nil {
+		return "", "", errRecordDeptNoDB
+	}
+	if !bareUUIDRe.MatchString(id) {
+		return "", "", errors.New("lagerort: ungültige kennung")
+	}
+	err = h.db.QueryRow(ctx, `SELECT COALESCE(n.department_id::text, ''),
+			COALESCE((SELECT department_id::text FROM storage_department WHERE storage_node_id = n.id), '')
+		FROM storage_nodes n WHERE n.id = $1::uuid`, id).Scan(&own, &eff)
+	return own, eff, err
+}
+
+// stockNodeDepts: eigene und wirksame Abteilung aller Lagerorte in einer Abfrage.
+func (h *Handler) stockNodeDepts(ctx context.Context) (own, eff map[string]string, err error) {
+	own, eff = map[string]string{}, map[string]string{}
+	if h.db == nil {
+		return own, eff, errRecordDeptNoDB
+	}
+	rows, err := h.db.Query(ctx, `SELECT n.id::text, COALESCE(n.department_id::text, ''), COALESCE(sd.department_id::text, '')
+		FROM storage_nodes n LEFT JOIN storage_department sd ON sd.storage_node_id = n.id`)
+	if err != nil {
+		return own, eff, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, o, e string
+		if err := rows.Scan(&id, &o, &e); err != nil {
+			return own, eff, err
+		}
+		own[id], eff[id] = o, e
+	}
+	return own, eff, rows.Err()
+}
+
+// deptOne: eine Abteilung als Liste (leer = keine).
+func deptOne(d string) []string {
+	if d == "" {
+		return nil
+	}
+	return []string{d}
+}
+
+// pruneStorageTreeByDept: nur sichtbare Lagerorte; die sichtbaren Unterorte eines fremden
+// Orts hängen am nächsten sichtbaren Vorfahren (bzw. ganz oben).
+func pruneStorageTreeByDept(ns []StorageNodeView, visible func(id string) bool) []StorageNodeView {
+	var out []StorageNodeView
+	for _, n := range ns {
+		kids := pruneStorageTreeByDept(n.Children, visible)
+		if visible(n.ID) {
+			n.Children = kids
+			out = append(out, n)
+		} else {
+			out = append(out, kids...)
+		}
+	}
+	return out
+}
+
+// countStorageTypes: Anzahl der Orte je Art im (gefilterten) Baum – wie GetStats.
+func countStorageTypes(ns []StorageNodeView, stats map[string]int) {
+	for _, n := range ns {
+		stats[n.Type]++
+		countStorageTypes(n.Children, stats)
+	}
+}
+
+// setStorageNodeDepts: eigene und wirksame Abteilung in die Knoten des Baums schreiben
+// (Formular „Bearbeiten“ mit dem Feld Abteilung).
+func setStorageNodeDepts(ns []StorageNodeView, own, eff map[string]string) {
+	for i := range ns {
+		ns[i].DeptOwn, ns[i].DeptEff = own[ns[i].ID], eff[ns[i].ID]
+		setStorageNodeDepts(ns[i].Children, own, eff)
+	}
+}
+
+// storageDeptChange: darf der Lagerort id (wirksame Abteilung oldEff, eigene oldOwn) die
+// eigene Abteilung newOwn bekommen und unter newParent ("" = ganz oben) liegen?
+// storageDeptChangeOK mit dem Grund in der Sprache der Anfrage. Fehler beim Laden heißen
+// „nicht erlaubt“ (fail-closed).
+func (h *Handler) storageDeptChange(r *http.Request, oldEff, oldOwn, newOwn, newParent string) (bool, string) {
+	lang := h.requestLang(r)
+	newEff := newOwn
+	if newEff == "" && newParent != "" {
+		_, pe, err := h.storageDeptOf(r.Context(), newParent)
+		if err != nil {
+			componentLog("lager").Error().Err(err).Msg("abteilung des ziel-lagerorts laden")
+			return false, tr(lang, "Die Abteilung des Ziels konnte nicht gelesen werden.")
+		}
+		newEff = pe
+	}
+	setOwn := ""
+	if newOwn != oldOwn {
+		setOwn = newOwn
+	}
+	ok, why := storageDeptChangeOK(h.stockPermAll(r, "inventory.edit"), func(d string) bool { return h.mayAssignStorageDept(r, d) },
+		oldEff, setOwn, newEff)
+	if !ok {
+		return false, tr(lang, why)
+	}
+	return true, ""
+}
+
+// deptNameOf: Name einer Abteilung für Historie und Meldungen ("–" = keine).
+func (h *Handler) deptNameOf(ctx context.Context, id string) string {
+	if id == "" {
+		return "–"
+	}
+	var n string
+	if h.db == nil || h.db.QueryRow(ctx, `SELECT name FROM departments WHERE id::text = $1`, id).Scan(&n) != nil || n == "" {
+		return id
+	}
+	return n
+}
+
+// bookAllowedAt: darf die Person das Teil pid am Ort loc mit perm buchen? Das Recht gilt
+// in der Abteilung des Orts; Ort ohne Abteilung: Abteilung der Anlage des Teils (Regel bis
+// 0.82.99, bookDeptsFor). Ohne Rechtedienst oder bei einem Fehler: nein.
+func (h *Handler) bookAllowedAt(r *http.Request, perm, pid, loc string) bool {
+	if h.rbac == nil || !h.hasPerm(r, perm) {
+		return false
+	}
+	depts, err := h.bookDeptsFor(r.Context(), pid, loc)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilung der buchung laden")
+		return false
+	}
+	return h.hasPermIn(r, perm, depts)
+}
+
+// InventoryStocktakeBookAllowed: Prüfung beim Buchen einer Inventur (main.go,
+// inventory.Handler.StocktakeBookAllowed) – jede Zeile, die eine Bewegung erzeugt, wie eine
+// Einzelbuchung (bookAllowedAt: Abteilung des Orts, Ort ohne Abteilung → Anlage des Teils).
+// Fehler beim Laden heißen „nicht erlaubt“.
+func (h *Handler) InventoryStocktakeBookAllowed(r *http.Request, pairs []inventory.PartAtNode) (int, string) {
+	if h.rbac == nil || !h.hasPerm(r, "inventory.book") {
+		return http.StatusForbidden, "keine berechtigung (lager buchen)"
+	}
+	for _, p := range pairs {
+		if !h.bookAllowedAt(r, "inventory.book", p.PartID, p.NodeID) {
+			return http.StatusForbidden, "für ein teil dieser inventur fehlt das recht zum buchen"
+		}
+	}
+	return 0, ""
+}
+
+// InventoryStocktakeAllowed: Prüfung der Inventur-Schnittstelle /api/v1/inventory/stocktake
+// (main.go, inventory.Handler.StocktakeAllowed) – inventory.book in der Abteilung jedes
+// Lagerorts der Sitzung. Fehler beim Laden heißen „nicht erlaubt“.
+func (h *Handler) InventoryStocktakeAllowed(r *http.Request, nodeIDs []string) (int, string) {
+	if h.rbac == nil || !h.hasPerm(r, "inventory.book") {
+		return http.StatusForbidden, "keine berechtigung (lager buchen)"
+	}
+	var ids []string
+	seen := map[string]bool{}
+	for _, id := range nodeIDs {
+		if !bareUUIDRe.MatchString(id) {
+			return http.StatusBadRequest, "ungültiger lagerort"
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	depts, ok := h.recordDepartmentsBatch(r.Context(), "storage", ids)
+	if !ok {
+		return http.StatusInternalServerError, "abteilungen der lagerorte nicht lesbar"
+	}
+	for _, id := range ids {
+		if !h.hasPermIn(r, "inventory.book", depts[id]) {
+			return http.StatusForbidden, "für einen lagerort dieser inventur fehlt das recht zum buchen"
+		}
+	}
+	return 0, ""
+}

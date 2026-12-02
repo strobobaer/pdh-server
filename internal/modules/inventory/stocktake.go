@@ -415,6 +415,31 @@ func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID strin
 
 // ── Service ──────────────────────────────────────────────────
 
+// StocktakeRangeNodes: die Lagerorte, die eine neue Inventur von fromNodeID bis toNodeID
+// umfassen würde (alle Blatt-Orte der Geschwister im Bereich samt Unterorten, wie
+// CreateStocktakeSession) – für die Rechteprüfung vor dem Anlegen.
+func (s *Service) StocktakeRangeNodes(ctx context.Context, fromNodeID, toNodeID string) ([]string, error) {
+	return s.repo.resolveRange(ctx, fromNodeID, toNodeID)
+}
+
+// StocktakeSessionNodes: die Lagerorte einer Inventur (Orte ihrer Zeilen).
+func (s *Service) StocktakeSessionNodes(ctx context.Context, sessionID string) ([]string, error) {
+	rows, err := s.repo.db.Query(ctx, `SELECT DISTINCT storage_node_id::text FROM inventory_session_items WHERE session_id = $1::uuid`, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Service) CreateStocktake(ctx context.Context, in *CreateStocktakeInput, userID string) (*StocktakeSession, []*StocktakeItem, error) {
 	return s.repo.CreateStocktakeSession(ctx, in.FromNodeID, in.ToNodeID, userID)
 }
@@ -439,6 +464,67 @@ func (s *Service) CancelStocktake(ctx context.Context, sessionID string) error {
 
 // ── Handler ──────────────────────────────────────────────────
 
+// stocktakeAllowed: Prüfung mit den Lagerorten (StocktakeAllowed); false = Antwort geschrieben.
+func (h *Handler) stocktakeAllowed(w http.ResponseWriter, r *http.Request, nodeIDs []string) bool {
+	if h.StocktakeAllowed == nil {
+		response.Error(w, 503, "inventur über die schnittstelle ist nicht eingerichtet")
+		return false
+	}
+	if code, msg := h.StocktakeAllowed(r, nodeIDs); code != 0 {
+		response.Error(w, code, msg)
+		return false
+	}
+	return true
+}
+
+// sessionAllowed: Prüfung mit den Orten einer vorhandenen Inventur.
+func (h *Handler) sessionAllowed(w http.ResponseWriter, r *http.Request, sessionID string) bool {
+	nodes, err := h.svc.StocktakeSessionNodes(r.Context(), sessionID)
+	if err != nil {
+		response.Error(w, 404, "nicht gefunden")
+		return false
+	}
+	return h.stocktakeAllowed(w, r, nodes)
+}
+
+// stocktakeBookAllowed: vor dem Buchen jede Zeile, die eine Buchung erzeugt (Teil gesetzt,
+// gezählt und abweichend), wie eine Einzelbuchung prüfen (StocktakeBookAllowed). Anlegen,
+// Zählen und Abbrechen bleiben bei der Regel der Lagerorte – die Teile stehen beim Anlegen
+// noch nicht fest und Zählen ändert keinen Bestand.
+func (h *Handler) stocktakeBookAllowed(w http.ResponseWriter, r *http.Request, sessionID string) bool {
+	if h.StocktakeBookAllowed == nil {
+		response.Error(w, 503, "inventur über die schnittstelle ist nicht eingerichtet")
+		return false
+	}
+	items, err := h.svc.GetStocktakeItems(r.Context(), sessionID)
+	if err != nil {
+		response.Error(w, 404, "nicht gefunden")
+		return false
+	}
+	if code, msg := h.StocktakeBookAllowed(r, StocktakeBookPairs(items)); code != 0 {
+		response.Error(w, code, msg)
+		return false
+	}
+	return true
+}
+
+// StocktakeBookPairs: Teil und Ort jeder Zeile, die beim Buchen eine Bewegung erzeugt.
+func StocktakeBookPairs(items []*StocktakeItem) []PartAtNode {
+	var out []PartAtNode
+	seen := map[PartAtNode]bool{}
+	for _, it := range items {
+		if it.PartID == nil || it.CountedQty == nil || *it.CountedQty == it.ExpectedQty {
+			continue
+		}
+		p := PartAtNode{PartID: *it.PartID, NodeID: it.StorageNodeID}
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 	var in CreateStocktakeInput
 	if err := decodeJSONOrForm(r, &in, func() {
@@ -446,6 +532,14 @@ func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 		in.ToNodeID = r.FormValue("to_node_id")
 	}); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
+		return
+	}
+	nodes, err := h.svc.StocktakeRangeNodes(r.Context(), in.FromNodeID, in.ToNodeID)
+	if err != nil {
+		response.Error(w, 400, err.Error())
+		return
+	}
+	if !h.stocktakeAllowed(w, r, nodes) {
 		return
 	}
 	session, items, err := h.svc.CreateStocktake(r.Context(), &in, uid(r))
@@ -481,6 +575,9 @@ func (h *Handler) ListOpenStocktakes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SubmitStocktakeCounts(w http.ResponseWriter, r *http.Request) {
+	if !h.sessionAllowed(w, r, chi.URLParam(r, "sessionID")) {
+		return
+	}
 	var in SubmitCountsInput
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
@@ -494,6 +591,12 @@ func (h *Handler) SubmitStocktakeCounts(w http.ResponseWriter, r *http.Request) 
 }
 
 func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
+	if !h.sessionAllowed(w, r, chi.URLParam(r, "sessionID")) {
+		return
+	}
+	if !h.stocktakeBookAllowed(w, r, chi.URLParam(r, "sessionID")) {
+		return
+	}
 	if err := h.svc.BookStocktake(r.Context(), chi.URLParam(r, "sessionID"), uid(r)); err != nil {
 		response.Error(w, 400, err.Error())
 		return
@@ -502,6 +605,9 @@ func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CancelStocktake(w http.ResponseWriter, r *http.Request) {
+	if !h.sessionAllowed(w, r, chi.URLParam(r, "sessionID")) {
+		return
+	}
 	if err := h.svc.CancelStocktake(r.Context(), chi.URLParam(r, "sessionID")); err != nil {
 		response.Error(w, 500, err.Error())
 		return

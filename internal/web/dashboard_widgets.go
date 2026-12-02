@@ -539,10 +539,23 @@ func loadStatMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 	return statData{Value: fmt.Sprint(due), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "amber", URL: "/maintenance?tab=items&chip=due", Alert: overdue > 0}, err
 }
 
+// stockWidgetScope: Abteilungsbedingung der Lager-Widgets für Platzhalter $p (Alias sp) –
+// dieselbe Sicht wie die Ersatzteilliste (Kennzahlen zeigen nie mehr als die Liste).
+// Braucht stockPartDeptCTE in der Abfrage; Fehler heißen „nichts sichtbar“.
+func stockWidgetScope(h *Handler, ctx context.Context, uid string, p int) (string, any) {
+	sc, err := h.stockScopeForUserID(ctx, uid)
+	if err != nil {
+		componentLog("lager").Warn().Err(err).Msg("abteilungen für das lager-widget")
+		sc = stockScope{}
+	}
+	return stockPartVisibleSQL("sp", p), sc.sqlDepts()
+}
+
 func loadStatStock(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	var low, crit int
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*) FILTER (WHERE stock_qty <= min_qty), COUNT(*) FILTER (WHERE critical_qty > 0 AND stock_qty <= critical_qty)
-		FROM spare_parts WHERE active AND hidden_at IS NULL AND min_qty > 0`).Scan(&low, &crit)
+	cond, deps := stockWidgetScope(h, ctx, uid, 1)
+	err := h.db.QueryRow(ctx, `WITH `+stockPartDeptCTE+` SELECT COUNT(*) FILTER (WHERE stock_qty <= min_qty), COUNT(*) FILTER (WHERE critical_qty > 0 AND stock_qty <= critical_qty)
+		FROM spare_parts sp WHERE active AND hidden_at IS NULL AND min_qty > 0 AND `+cond, deps).Scan(&low, &crit)
 	return statData{Value: fmt.Sprint(low), Sub: tr(ctxLang(ctx), "%d kritisch", crit), Color: "green", URL: "/inventory", Alert: crit > 0}, err
 }
 
@@ -764,11 +777,14 @@ func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetIn
 func loadListStock(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	// Lagerort: der Platz mit dem größten Bestand (spare_part_stock, seit Migration 027;
 	// die alte Spalte spare_parts.storage_location heißt dort storage_location_legacy).
-	rows, err := h.db.Query(ctx, `
+	// Abteilung (0.82.100): nur sichtbare Teile, als Lagerort nur ein sichtbarer Ort
+	cond, deps := stockWidgetScope(h, ctx, uid, 1)
+	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+`
 		SELECT sp.id::text, sp.name, COALESCE(sp.part_number, ''), sp.stock_qty::float8, sp.min_qty::float8, sp.critical_qty::float8, COALESCE(sp.unit, ''),
-		       COALESCE((SELECT st.storage_node_id::text FROM spare_part_stock st WHERE st.part_id = sp.id AND st.qty > 0 ORDER BY st.qty DESC LIMIT 1), '')
-		FROM spare_parts sp WHERE sp.active AND sp.hidden_at IS NULL AND sp.min_qty > 0 AND sp.stock_qty <= sp.min_qty
-		ORDER BY (sp.critical_qty > 0 AND sp.stock_qty <= sp.critical_qty) DESC, sp.stock_qty - sp.min_qty LIMIT 8`)
+		       COALESCE((SELECT st.storage_node_id::text FROM spare_part_stock st WHERE st.part_id = sp.id AND st.qty > 0
+		                   AND `+stockNodeColVisibleSQL("st.storage_node_id", 1)+` ORDER BY st.qty DESC LIMIT 1), '')
+		FROM spare_parts sp WHERE sp.active AND sp.hidden_at IS NULL AND sp.min_qty > 0 AND sp.stock_qty <= sp.min_qty AND `+cond+`
+		ORDER BY (sp.critical_qty > 0 AND sp.stock_qty <= sp.critical_qty) DESC, sp.stock_qty - sp.min_qty LIMIT 8`, deps)
 	if err != nil {
 		return nil, err
 	}
@@ -792,7 +808,8 @@ func loadListStock(h *Handler, ctx context.Context, uid string, _ WidgetInstance
 	var paths map[string]string
 	for _, s := range list {
 		if s.node != "" {
-			_, paths = h.storagePaths(ctx) // Pfad wie in der Teile-Liste („Lager › Regal › Fach“)
+			sc, _ := h.stockScopeForUserID(ctx, uid)
+			_, paths, _ = h.stockVisiblePaths(ctx, sc) // Pfad wie in der Teile-Liste („Lager › Regal › Fach“), nur sichtbare Namen
 			break
 		}
 	}

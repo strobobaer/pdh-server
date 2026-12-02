@@ -13,6 +13,7 @@ import (
 func TestListStockWidgetShowsLocation(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Lager", "Prüfer")
+	e.grant(maker, "inventory.view", "") // seit 0.82.100 zeigt das Widget nur Teile, die die Person sehen darf
 	lager := e.row("storage_nodes", `INSERT INTO storage_nodes (name, type, created_by) VALUES ($2, 'lagerort', $1::uuid) RETURNING id::text`, maker.ID, "LW-Lager"+e.sfx)
 	fach := e.row("storage_nodes", `INSERT INTO storage_nodes (parent_id, name, type, created_by) VALUES ($2::uuid, 'Fach 7', 'fach', $1::uuid) RETURNING id::text`, maker.ID, lager)
 	// Weit unter dem Mindestbestand und kritisch: steht vorn in der Liste (höchstens 8 Einträge).

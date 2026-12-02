@@ -586,7 +586,12 @@ func (h *Handler) PartLabelsPrintWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	items, err := h.loadLabelItems(r.Context(), r.Form)
+	sc, err := h.stockScopeFor(r) // nur sichtbare Teile und Lagerorte (0.82.100)
+	if err != nil {
+		writeGlobalBoardError(w, http.StatusInternalServerError, "Die Daten konnten nicht geladen werden.")
+		return
+	}
+	items, err := h.loadLabelItems(r.Context(), r.Form, sc)
 	if err != nil {
 		writeGlobalBoardError(w, http.StatusBadRequest, err.Error())
 		return

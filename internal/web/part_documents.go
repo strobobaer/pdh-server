@@ -192,11 +192,11 @@ func verifyDocHits(ctx context.Context, hits []partDocHit) []partDocHit {
 
 // PartDocSearchWeb: GET /inventory/{id}/doc-search?q= – Treffer als JSON.
 func (h *Handler) PartDocSearchWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canEditParts(r) {
+	id := chi.URLParam(r, "id")
+	if !h.canEditPart(r, id) {
 		chatError(w, http.StatusForbidden, "keine Berechtigung")
 		return
 	}
-	id := chi.URLParam(r, "id")
 	// unter dem Zeitlimit gaengiger Reverse-Proxys (Cloudflare: 100 s)
 	ctx, cancel := context.WithTimeout(r.Context(), 95*time.Second)
 	defer cancel()
@@ -328,11 +328,11 @@ func (h *Handler) partDocHistory(ctx context.Context, partID, kind, msg, value, 
 // PartDocTakeWeb: POST /inventory/{id}/documents (url, kind, title) – PDF
 // herunterladen und als Dokument des Teils ablegen.
 func (h *Handler) PartDocTakeWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canEditParts(r) {
+	id := chi.URLParam(r, "id")
+	if !h.canEditPart(r, id) {
 		chatError(w, http.StatusForbidden, "keine Berechtigung")
 		return
 	}
-	id := chi.URLParam(r, "id")
 	r.ParseForm()
 	raw := strings.TrimSpace(r.FormValue("url"))
 	kind := r.FormValue("kind")
@@ -441,11 +441,11 @@ func (h *Handler) refreshPartDoc(ctx context.Context, partID, attID, userID stri
 // PartDocRefreshWeb: POST /inventory/{id}/documents/{att}/refresh – ein
 // Dokument oder mit att=all alle Dokumente mit bekannter Quelle neu laden.
 func (h *Handler) PartDocRefreshWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canEditParts(r) {
+	id, att := chi.URLParam(r, "id"), chi.URLParam(r, "att")
+	if !h.canEditPart(r, id) {
 		chatError(w, http.StatusForbidden, "keine Berechtigung")
 		return
 	}
-	id, att := chi.URLParam(r, "id"), chi.URLParam(r, "att")
 	ctx, cancel := context.WithTimeout(r.Context(), 95*time.Second)
 	defer cancel()
 	ids := []string{att}

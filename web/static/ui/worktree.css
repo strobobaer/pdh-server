@@ -52,6 +52,16 @@
 .wt-root [role="treeitem"][aria-selected="true"] > .wt-row .wt-n{color:var(--accent)}
 @media (pointer:coarse){.wt-row{min-height:44px}.wt-ib{width:44px;height:44px}}
 
+/* Lager (Paket 2 Material): zweite Angabe am Blatt (Nummer und Menge), Griff zum Ziehen in der
+   Zeile (pdh-tree-drag.js, pdh.css blendet ihn nur unter [data-tree-move] ein) und das Ziel
+   „ganz oben“ beim Ziehen im Baum statt oben über der Seite. Die Notiz nimmt höchstens 40 % der
+   Zeile und kürzt sich mit „…“, der Titel behält mindestens 6 Zeichen (nur Blätter mit Notiz) */
+.wt-note{flex:0 1 auto;min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
+.wt-row:has(> .wt-note) > .wt-lt{min-width:6ch}
+.wt-tree .tree-grip{flex:none;width:20px;height:28px;margin:0 calc(-1 * var(--sp-1))}
+@media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px;margin:0}}
+.wt-tree .tree-top{position:sticky;top:0;z-index:2;left:auto;transform:none;max-width:none;margin:var(--sp-1) var(--sp-2);box-shadow:none;white-space:normal}
+
 /* Mitte im Baum-Modus: Reiter im Band und als Auswahl „Reiter“, ohne alte Filter-Spalte und Vorschau */
 .wt-main .rec-tabs{display:none}
 .wt .wa-split{display:block}

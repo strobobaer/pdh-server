@@ -43,37 +43,13 @@ type workRecActs struct {
 // workTab: ein Reiter der Detailseite (Gruppe „Vorgang“ im Menüband).
 type workTab struct{ Key, Label, Icon string }
 
-// workTreeLeaf: ein Vorgang im Baum.
-type workTreeLeaf struct {
-	ID, Title, URL, Dot, PrioLabel, StatusLabel, StatusClass string
-	Overdue, Active                                          bool
-}
-
-// workTreeNode: ein Knoten des Baums. Level 1 = oberste Ebene (aria-level),
-// Count = alle sichtbaren Vorgänge im Teilbaum (auch über der Blattgrenze).
-type workTreeNode struct {
-	ID, Name, Sub, Path, Icon, URL string
-	Level, Count                   int
-	Open, Active                   bool
-	Children                       []workTreeNode
-	Leaves                         []workTreeLeaf
-	More                           int    // Blätter über der Grenze
-	MoreURL                        string // Liste des Knotens
-}
-
-// workTreeView: der Baum links. Kind bis Summary und Chips setzt attachWorkTree,
-// den Rest buildWorkTree.
-type workTreeView struct {
-	Kind, Base, Plural, Mode, View, Chip, Q, Infra, Selected string
-	ListURL, BackURL, Summary                                string
-	// SelHint: der gewählte Vorgang hat kein Blatt (abgeschlossen bzw. nicht in der
-	// gewählten Ansicht); leer = Blatt da oder kein Vorgang gewählt.
-	SelHint string
-	Chips   []workChip
-	Nodes   []workTreeNode
-	NoInfra *workTreeNode // „Ohne Anlage“, am Ende; nil = keine
-	Total   int
-}
+// workTreeLeaf, workTreeNode, workTreeView: die alten Namen des Baums der Vorgänge –
+// seit Paket 2 (Material) die neutralen Typen aus tree_frame.go.
+type (
+	workTreeLeaf = treeLeaf
+	workTreeNode = treeNode
+	workTreeView = treeView
+)
 
 // workFrame: Daten der Vorgangsseiten im neuen Rahmen (BaseData.Work). Tree nur
 // auf Liste und Detail; Dashboard, Board und Regeln haben nur das Menüband.
@@ -220,7 +196,7 @@ func buildWorkTree(in workTreeInput) workTreeView {
 	}
 
 	// Blätter je Knoten; unbekannte oder leere Anlage → „Ohne Anlage“.
-	leaves := make(map[string][]workCard, len(flat))
+	cards := make(map[string][]workCard, len(flat))
 	var without []workCard
 	selFound := false
 	for _, c := range in.Cards {
@@ -232,7 +208,7 @@ func buildWorkTree(in workTreeInput) workTreeView {
 			without = append(without, c)
 			continue
 		}
-		leaves[a] = append(leaves[a], c)
+		cards[a] = append(cards[a], c)
 	}
 	// Ohne Blatt (abgeschlossen bzw. nicht in der gewählten Ansicht) wird der Knoten
 	// seiner Anlage markiert und bleibt sichtbar – er ist ja schon offen gezeigt.
@@ -245,94 +221,44 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		infraAnchor = anchor[in.Infra]
 	}
 
-	// Summen von hinten: Kinder stehen hinter ihren Eltern.
-	kids := make(map[string][]string, len(flat))
+	mkLeaves := func(cs []workCard) []treeLeaf {
+		cs = sortByPriority(cs)
+		out := make([]treeLeaf, 0, len(cs))
+		for _, c := range cs {
+			out = append(out, treeLeaf{ID: c.ID, Title: c.Title, URL: linkFor(in.LeafURL, c.ID), Dot: c.PriorityDot,
+				PrioLabel: c.PriorityLabel, StatusLabel: c.StatusLabel, StatusClass: c.StatusClass, Overdue: c.Overdue})
+		}
+		return out
+	}
+	// Flache Knotenliste für den Kern: nur eigene Knoten, Eltern schon umgehängt.
+	nodes := make([]treeFlat, 0, len(flat))
 	for _, n := range flat {
-		if p, ok := parent[n.ID]; ok {
-			kids[p] = append(kids[p], n.ID)
+		if anchor[n.ID] != n.ID {
+			continue // kein eigener Knoten (Modus „Nur Anlagen“)
 		}
-	}
-	sum := make(map[string]int, len(flat))
-	for i := len(flat) - 1; i >= 0; i-- {
-		id := flat[i].ID
-		if anchor[id] != id {
-			continue
-		}
-		s := len(leaves[id])
-		for _, c := range kids[id] {
-			s += sum[c]
-		}
-		sum[id] = s
-	}
-	keep := make(map[string]bool, len(flat))
-	for _, n := range flat {
-		if anchor[n.ID] != n.ID || (sum[n.ID] == 0 && n.ID != selAnchor) {
-			continue
-		}
-		keep[n.ID] = true
-		for p, guard := parent[n.ID], 0; p != "" && guard < 64; guard++ {
-			keep[p] = true
-			p = parent[p]
-		}
-	}
-
-	mkLeaves := func(cards []workCard) ([]workTreeLeaf, int) {
-		cards = sortByPriority(cards)
-		shown := cards
-		if len(shown) > limit {
-			shown = cards[:limit:limit]
-			for _, c := range cards[limit:] {
-				if in.Sel.ID != "" && c.ID == in.Sel.ID {
-					shown = append(shown, c) // der gewählte Vorgang bleibt sichtbar
-				}
-			}
-		}
-		out := make([]workTreeLeaf, 0, len(shown))
-		for _, c := range shown {
-			out = append(out, workTreeLeaf{ID: c.ID, Title: c.Title, URL: linkFor(in.LeafURL, c.ID), Dot: c.PriorityDot,
-				PrioLabel: c.PriorityLabel, StatusLabel: c.StatusLabel, StatusClass: c.StatusClass,
-				Overdue: c.Overdue, Active: in.Sel.ID != "" && c.ID == in.Sel.ID})
-		}
-		return out, len(cards) - len(shown)
-	}
-
-	var build func(id string) workTreeNode
-	build = func(id string) workTreeNode {
-		n := flat[pos[id]]
-		node := workTreeNode{ID: n.ID, Name: n.Name, Path: n.Path, Icon: n.TypeIcon, URL: linkFor(in.NodeURL, n.ID),
-			Count: sum[n.ID], Active: n.ID == infraAnchor || (markSel && n.ID == selAnchor)}
+		f := treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: n.Path, Icon: n.TypeIcon}
 		if v.Mode == workTreeModePlant {
-			node.Sub = n.Path
+			f.Sub = n.Path
 		}
-		for _, c := range kids[id] {
-			if keep[c] {
-				node.Children = append(node.Children, build(c))
-			}
-		}
-		node.Leaves, node.More = mkLeaves(leaves[id])
-		if node.More > 0 {
-			node.MoreURL = node.URL
-		}
-		return node
+		nodes = append(nodes, f)
 	}
-	for _, n := range flat {
-		if !keep[n.ID] {
-			continue
-		}
-		if _, hasParent := parent[n.ID]; hasParent {
-			continue
-		}
-		v.Nodes = append(v.Nodes, build(n.ID))
+	leaves := make(map[string][]treeLeaf, len(cards))
+	for a, cs := range cards {
+		leaves[a] = mkLeaves(cs)
 	}
-	v.Nodes = compressWorkChains(v.Nodes)
-	finishWorkNodes(v.Nodes, 1)
-	if len(without) > 0 {
-		no := workTreeNode{ID: workTreeNoInfraID, Name: tr(in.Lang, "Ohne Anlage"), Icon: "ti-building-off", Count: len(without), Level: 1}
-		no.Path = no.Name
-		no.Leaves, no.More = mkLeaves(without)
-		no.Open = true
-		v.NoInfra = &no
+	keep, mark := map[string]bool{}, map[string]bool{}
+	if selAnchor != "" {
+		keep[selAnchor] = true
+		if markSel {
+			mark[selAnchor] = true
+		}
 	}
+	if infraAnchor != "" {
+		mark[infraAnchor] = true
+	}
+	v.Nodes, v.NoInfra, _ = assembleTree(treeAssembleInput{Nodes: nodes, Leaves: leaves, None: mkLeaves(without),
+		NoneID: workTreeNoInfraID, NoneName: tr(in.Lang, "Ohne Anlage"), NoneIcon: "ti-building-off",
+		Keep: keep, Mark: mark, SelLeaf: in.Sel.ID, Compress: true, LeafLimit: limit, NodeURL: in.NodeURL})
 	if markSel {
 		if in.Sel.Open {
 			v.SelHint = tr(in.Lang, "Nicht in der gewählten Ansicht")

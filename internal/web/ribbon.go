@@ -23,6 +23,7 @@ type ribbonItem struct {
 	Tip              string // Tooltip, sonst Label
 	Blank            bool   // Link in neuem Fenster
 	Since            string // laufende Zeit: Beginn (RFC3339 UTC) für die Dauer am Knopf
+	Confirm          string // Rückfrage vor einer Aktion mit rec-post (data-ribbon-confirm), sonst die Standardfrage
 }
 
 type ribbonGroup struct {
@@ -50,7 +51,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
-	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode"}
+	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode",
+	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Inventur, Lagerort verschieben
+	"show", "stocktake", "tree-move"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -150,6 +153,8 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	// ist im Baum-Modus ausgeblendet (work_ribbon.go).
 	if !pageTab && b.Work != nil && len(pa.Band) > 0 {
 		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pa.Band})
+	} else if !pageTab && b.Stock != nil && len(pa.Band) > 0 { // Lagerseite ohne Bereichsreiter
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, "Lager"), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	}
 
 	// ── Ansicht ──

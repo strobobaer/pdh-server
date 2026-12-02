@@ -445,7 +445,11 @@ func (h *Handler) LabelDesignerPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if sel.Get("part") != "" {
-		if items, err := h.loadLabelItems(ctx, sel); err == nil && len(items) > 0 {
+		sc, err := h.stockScopeFor(r) // Beispiel nur aus einem sichtbaren Teil (0.82.100)
+		if err != nil {
+			sc = stockScope{}
+		}
+		if items, err := h.loadLabelItems(ctx, sel, sc); err == nil && len(items) > 0 {
 			it := items[0]
 			for _, f := range labelFields {
 				if f.Key == "qr" || f.Key == "logo" || f.Key == "text" {
@@ -524,53 +528,75 @@ type storageTreeOption struct {
 
 var storageLevelLabels = map[string]string{"lagerort": "Lager", "regal": "Regal", "fach": "Fach", "platz": "Platz"}
 
-// storageTree: alle aktiven Lagerorte als Baum (Tiefensuche) mit der Zahl
-// der Etiketten darunter (Teil × Lagerplatz).
-func (h *Handler) storageTree(ctx context.Context, selected []string) []storageTreeOption {
+// storageTree: die für sc sichtbaren aktiven Lagerorte als Baum (Tiefensuche) mit der Zahl
+// der Etiketten darunter (Teil × Lagerplatz). Ein sichtbarer Ort unter einem fremden hängt am
+// nächsten sichtbaren Vorfahren; Pfad und Einrückung nennen nur sichtbare Orte.
+func (h *Handler) storageTree(ctx context.Context, selected []string, sc stockScope) []storageTreeOption {
 	sel := map[string]bool{}
 	for _, s := range selected {
 		sel[s] = true
 	}
+	if sc.none() {
+		return nil
+	}
 	rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE t AS (
-			SELECT id, parent_id, name::text AS name, type::text AS type, 0 AS depth, ARRAY[lower(name::text)] AS sortkey, name::text AS path
+			SELECT id, parent_id, name::text AS name, type::text AS type, 0 AS depth, ARRAY[lower(name::text)] AS sortkey
 			FROM storage_nodes WHERE parent_id IS NULL AND active
 			UNION ALL
-			SELECT n.id, n.parent_id, n.name::text, n.type::text, t.depth + 1, t.sortkey || lower(n.name::text), t.path || ' › ' || n.name
+			SELECT n.id, n.parent_id, n.name::text, n.type::text, t.depth + 1, t.sortkey || lower(n.name::text)
 			FROM storage_nodes n JOIN t ON n.parent_id = t.id WHERE n.active AND t.depth < 12
 		)
-		SELECT t.id::text, COALESCE(t.parent_id::text, ''), t.name, t.type, t.path, t.depth,
+		SELECT t.id::text, COALESCE(t.parent_id::text, ''), t.name, t.type, `+stockNodeColVisibleSQL("t.id", 1)+`,
 		       (SELECT COUNT(*) FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id AND sp.active WHERE st.storage_node_id = t.id)
-		FROM t ORDER BY t.sortkey`)
+		FROM t ORDER BY t.sortkey`, sc.sqlDepts())
 	if err != nil {
 		componentLog("etiketten").Warn().Err(err).Msg("lagerbaum")
 		return nil
 	}
 	defer rows.Close()
+	type node struct {
+		parent, name string
+		visible      bool
+	}
+	nodes := map[string]node{}
 	var out []storageTreeOption
-	parent := map[string]string{}
 	idx := map[string]int{}
 	for rows.Next() {
 		var o storageTreeOption
 		var p string
-		if rows.Scan(&o.ID, &p, &o.Name, &o.Type, &o.Path, &o.Depth, &o.Parts) == nil {
-			o.Selected = sel[o.ID]
-			o.Type = firstNonEmpty(storageLevelLabels[o.Type], o.Type)
-			parent[o.ID] = p
-			idx[o.ID] = len(out)
-			out = append(out, o)
+		var vis bool
+		if rows.Scan(&o.ID, &p, &o.Name, &o.Type, &vis, &o.Parts) != nil {
+			continue
 		}
+		nodes[o.ID] = node{p, o.Name, vis}
+		if !vis {
+			continue
+		}
+		// Pfad und Tiefe nur über sichtbare Vorfahren (die Eltern kommen in der Tiefensuche zuerst)
+		path := []string{o.Name}
+		for a := p; a != ""; a = nodes[a].parent {
+			if n, ok := nodes[a]; ok && n.visible {
+				path = append([]string{n.name}, path...)
+			}
+		}
+		o.Path, o.Depth = strings.Join(path, " › "), len(path)-1
+		o.Selected = sel[o.ID]
+		o.Type = firstNonEmpty(storageLevelLabels[o.Type], o.Type)
+		idx[o.ID] = len(out)
+		out = append(out, o)
 	}
-	// Etiketten der Unterplätze nach oben aufsummieren
+	// Etiketten der Unterplätze nach oben aufsummieren (fremde Zwischenorte übersprungen)
 	direct := make([]int, len(out))
 	for i := range out {
 		direct[i] = out[i].Parts
 	}
 	for i := range out {
-		for p := parent[out[i].ID]; p != ""; p = parent[p] {
-			if j, ok := idx[p]; ok {
+		for a := nodes[out[i].ID].parent; a != ""; a = nodes[a].parent {
+			if j, ok := idx[a]; ok {
 				out[j].Parts += direct[i]
-			} else {
+			}
+			if _, known := nodes[a]; !known {
 				break
 			}
 		}

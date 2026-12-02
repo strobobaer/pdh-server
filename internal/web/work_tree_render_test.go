@@ -230,10 +230,17 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 		"html.pdh-embedded .wt-tree", "html.pdh-embedded .wt{display:block", ".frame-main .main:has(> .wt){overflow:hidden;padding:0",
 		"var(--wt-w,300px)", "240px", "480px", `"tree grip main"`, ".wt-main .rec-tabs{display:none}", ".wt .wa-split{display:block}",
 		".wt .wa-tree,.wt .wa-peek,.wt .kvp-chips{display:none}", `[data-wt-view="tree"] .wt-main`, `[data-wt-view="list"] .wt-tree`,
-		`[data-wt-view="detail"] .wt-tree`, ".wt.wt-collapsed", "@media print", "@media (pointer:coarse)", "var(--accent)"} {
+		`[data-wt-view="detail"] .wt-tree`, ".wt.wt-collapsed", "@media print", "@media (pointer:coarse)", "var(--accent)",
+		// Lager (Paket 2 Material): Notiz am Blatt, Griff in der Zeile (44 px bei Berührung), Ziel „ganz oben“ im Baum
+		".wt-note{flex:0 1 auto;min-width:0;max-width:40%", "color:var(--muted)}", ".wt-row:has(> .wt-note) > .wt-lt{min-width:6ch}", ".wt-tree .tree-grip{", "@media (pointer:coarse){.wt-tree .tree-grip{width:44px;height:44px",
+		".wt-tree .tree-top{position:sticky"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("worktree.css ohne %q", want)
 		}
+	}
+	// Titel vor Notiz: die Notiz darf nicht mehr starr breit sein, Vorgangsblätter (ohne Notiz) unverändert
+	if strings.Contains(css, ".wt-note{flex:none") || !strings.Contains(css, ".wt-lt{flex:1;min-width:0}") {
+		t.Error("worktree.css: Notiz am Blatt verdrängt den Titel oder Vorgangsblätter geändert")
 	}
 	// Schriftgrößen und Ecken nur aus tokens.css
 	for _, re := range []*regexp.Regexp{regexp.MustCompile(`font-size:[^;}]*`), regexp.MustCompile(`border-radius:[^;}]*`)} {

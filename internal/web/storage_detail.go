@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -22,6 +23,28 @@ type storageChild struct {
 	Parts                     int
 }
 
+// storagePartAt: ein Teil mit Bestand an einem Ort (Zeile der Bestandstabelle).
+type storagePartAt struct{ Part, Node string }
+
+// storageChildPartCounts: verschiedene Teile mit Bestand je Unterort (samt dessen Unterorten) –
+// aus denselben sichtbaren Bestandszeilen wie die Tabelle, damit Zähler und Tabelle nicht
+// auseinanderlaufen (fremde Teile oder Orte zählen nicht mit). topOf: Ort → Unterort darüber.
+func storageChildPartCounts(topOf map[string]string, held []storagePartAt) map[string]int {
+	seen := map[storagePartAt]bool{}
+	out := map[string]int{}
+	for _, h := range held {
+		top, ok := topOf[h.Node]
+		if !ok {
+			continue // am Ort selbst, nicht in einem Unterort
+		}
+		if k := (storagePartAt{Part: h.Part, Node: top}); !seen[k] {
+			seen[k] = true
+			out[top]++
+		}
+	}
+	return out
+}
+
 type storageStockRow struct {
 	PartID, PartNumber, Name, Unit, Qty, MinQty, Path, NodeID string
 	StatusLabel, StatusClass                                  string
@@ -40,6 +63,12 @@ type StorageDetailData struct {
 	PartCount                                                        int
 	StockValue                                                       string
 	Error                                                            string
+	// Baum und Detail (Paket 2 Material): Reiter „Bearbeiten“ im Baum-Modus –
+	// Rechte am Ort, eigene und wirksame Abteilung, Auswahl Abteilung und „Liegt in“
+	CanEdit, CanCreate         bool
+	DeptOwn, DeptEff, DeptName string
+	DeptOptions                []deptOption
+	ParentOptions              []storageTarget
 }
 
 func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
@@ -49,6 +78,18 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	// Abteilung (0.82.100): ein Ort einer fremden Abteilung gilt als nicht vorhanden
+	if !h.canSeeStorage(r, id) {
+		http.Error(w, tr(h.requestLang(r), "Lagerort nicht gefunden."), http.StatusNotFound)
+		return
+	}
+	sc, err := h.stockScopeFor(r)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilungen für den lagerort laden")
+		http.Error(w, tr(h.requestLang(r), "Die Daten konnten nicht geladen werden."), http.StatusInternalServerError)
+		return
+	}
+	deps := sc.sqlDepts()
 	d := StorageDetailData{ID: id, MovementParts: map[string]string{}}
 	var desc, loc, cap *string
 	if err := h.db.QueryRow(ctx, `SELECT name, type::text, description, location, capacity FROM storage_nodes WHERE id = $1::uuid`, id).
@@ -60,12 +101,12 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.TypeLabel, d.Icon = storageNodeLabels[d.Type], storageNodeIcons[d.Type]
 	d.BaseData = h.baseData(r, "storage", d.Name, "Unterplätze")
 
-	// Pfad (Brotkrumen) von der Wurzel bis zum Platz
+	// Pfad (Brotkrumen) von der Wurzel bis zum Platz – nur sichtbare Orte
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE up AS (
 			SELECT id, parent_id, name, 0 AS depth FROM storage_nodes WHERE id = $1::uuid
 			UNION ALL SELECT n.id, n.parent_id, n.name, up.depth + 1 FROM storage_nodes n JOIN up ON n.id = up.parent_id
-		) SELECT id::text, name FROM up WHERE depth > 0 ORDER BY depth DESC`, id); err == nil {
+		) SELECT id::text, name FROM up WHERE depth > 0 AND `+stockNodeColVisibleSQL("up.id", 2)+` ORDER BY depth DESC`, id, deps); err == nil {
 		for rows.Next() {
 			var c storageCrumb
 			if rows.Scan(&c.ID, &c.Name) == nil {
@@ -76,39 +117,52 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	if rows, err := h.db.Query(ctx, `
-		WITH RECURSIVE t AS (
-			SELECT id, id AS top FROM storage_nodes WHERE parent_id = $1::uuid AND active
-			UNION ALL SELECT n.id, t.top FROM storage_nodes n JOIN t ON n.parent_id = t.id
-		), counts AS (
-			SELECT t.top, COUNT(DISTINCT st.part_id) AS parts
-			FROM t JOIN spare_part_stock st ON st.storage_node_id = t.id AND st.qty <> 0 GROUP BY t.top
-		)
-		SELECT n.id::text, n.name, n.type::text, COALESCE(c.parts, 0)
-		FROM storage_nodes n LEFT JOIN counts c ON c.top = n.id
-		WHERE n.parent_id = $1::uuid AND n.active ORDER BY n.name`, id); err == nil {
+		SELECT n.id::text, n.name, n.type::text
+		FROM storage_nodes n
+		WHERE n.parent_id = $1::uuid AND n.active AND `+stockNodeVisibleSQL("n", 2)+` ORDER BY n.name`, id, deps); err == nil {
 		for rows.Next() {
 			var c storageChild
 			var typ string
-			if rows.Scan(&c.ID, &c.Name, &typ, &c.Parts) == nil {
+			if rows.Scan(&c.ID, &c.Name, &typ) == nil {
 				c.TypeLabel, c.Icon = storageNodeLabels[typ], storageNodeIcons[typ]
 				d.Children = append(d.Children, c)
 			}
 		}
 		rows.Close()
 	}
+	// Unterort je Ort darunter (für die Zähler aus denselben Bestandszeilen wie die Tabelle)
+	topOf := map[string]string{}
+	if rows, err := h.db.Query(ctx, `
+		WITH RECURSIVE t AS (
+			SELECT id, id AS top FROM storage_nodes WHERE parent_id = $1::uuid AND active
+			UNION ALL SELECT n.id, t.top FROM storage_nodes n JOIN t ON n.parent_id = t.id
+		) SELECT id::text, top::text FROM t`, id); err == nil {
+		for rows.Next() {
+			var n, top string
+			if rows.Scan(&n, &top) == nil {
+				topOf[n] = top
+			}
+		}
+		rows.Close()
+	}
+	var held []storagePartAt // Bestandszeilen ≠ 0 der Tabelle
 
-	_, paths := h.storagePaths(ctx)
+	_, paths, _ := h.stockVisiblePaths(ctx, sc)
 	var value float64
 	movMode := h.sortMode(r, "moves")
 	d.MovesBar = h.sortBar(r, "moves", movMode, r.URL.Path+"?tab=moves", "")
+	// Bestand: sichtbarer Ort und sichtbares Teil (wie Liste und canSeePart) – ein Teil einer
+	// fremden Abteilung an einem Ort ohne Abteilung fehlt; Wert und Anzahl aus denselben Zeilen
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
-		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)
+		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id),
+		`+stockPartDeptCTE+`
 		SELECT sp.id::text, sp.part_number, sp.name, sp.unit, st.qty::float8, sp.min_qty::float8, sp.critical_qty::float8,
 		       sp.stock_qty::float8, sp.price::float8, st.storage_node_id::text
 		FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id AND sp.active
-		WHERE st.storage_node_id IN (SELECT id FROM sub)
-		ORDER BY sp.name`, id); err == nil {
+		WHERE st.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("st.storage_node_id", 2)+`
+		  AND `+stockPartVisibleSQL("sp", 2)+`
+		ORDER BY sp.name`, id, deps); err == nil {
 		seen := map[string]bool{}
 		for rows.Next() {
 			var s storageStockRow
@@ -122,6 +176,9 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 			_, s.StatusLabel, s.StatusClass = partStatus(total, min, crit)
 			value += qty * price
 			d.Stock = append(d.Stock, s)
+			if qty != 0 {
+				held = append(held, storagePartAt{Part: s.PartID, Node: s.NodeID})
+			}
 			if !seen[s.PartID] {
 				seen[s.PartID] = true
 				d.PartCount++
@@ -130,7 +187,20 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	d.StockValue = formatEuro(value)
+	counts := storageChildPartCounts(topOf, held)
+	for i := range d.Children {
+		d.Children[i].Parts = counts[d.Children[i].ID]
+	}
 
+	// Bewegungen: dieselbe Sicht wie die Seite Lagerbewegungen (movesSightSQL) – Anlage oder
+	// Ort in den eigenen Abteilungen, eigene Buchungen; ohne Anlage an Orten ohne Abteilung nur
+	// mit Recht überall
+	movArgs := []any{id, deps}
+	sight := ""
+	if !sc.All {
+		movArgs = append(movArgs, getUser(r).ID, append([]string{}, sc.Depts...))
+		sight = " AND " + movesSightSQL("sm.created_by", movesEffSQL, "sm.storage_node_id", 3, 4)
+	}
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
 		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)
@@ -138,9 +208,9 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
-		LEFT JOIN users u ON u.id = sm.created_by
-		WHERE sm.storage_node_id IN (SELECT id FROM sub)
-		ORDER BY `+movesOrder(movMode)+` LIMIT 200`, id); err == nil {
+		LEFT JOIN users u ON u.id = sm.created_by`+movesRefJoins+`
+		WHERE sm.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("sm.storage_node_id", 2)+sight+`
+		ORDER BY `+movesOrder(movMode)+` LIMIT 200`, movArgs...); err == nil {
 		for rows.Next() {
 			var mv PartMovementRow
 			var at time.Time
@@ -157,5 +227,135 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		}
 		rows.Close()
 	}
+	// Abteilung, Rechte am Ort und Auswahlen des Reiters „Bearbeiten“ (beide Rahmen; die
+	// Übersicht zeigt die Abteilung auch klassisch)
+	if own, eff, err := h.storageDeptOf(ctx, id); err == nil {
+		d.DeptOwn, d.DeptEff = own, eff
+		if eff != "" {
+			d.DeptName = h.deptNameOf(ctx, eff)
+		}
+	} else {
+		componentLog("lager").Warn().Err(err).Msg("abteilung des lagerorts laden")
+	}
+	d.CanEdit = h.hasPermRec(r, "inventory.edit", "storage", id)
+	d.CanCreate = h.hasPermRec(r, "inventory.create", "storage", id)
+	if d.CanEdit {
+		d.DeptOptions = h.storageDeptOptions(r)
+		if tree, err := h.visibleStorageViews(ctx, sc); err == nil {
+			d.ParentOptions = storageTargets(withoutStorageSubtree(tree, id))
+		}
+	}
+	h.attachStockTree(r, &d.BaseData, "storage-node", stockSel{NodeID: id}, &stockListCtx{Scope: &sc})
 	h.render(w, "storage_detail", d)
+}
+
+// visibleStorageViews: der Lagerbaum (storage.GetTree) nur mit den Orten, die sc sieht – die
+// sichtbaren Unterorte eines fremden Orts hängen am nächsten sichtbaren Vorfahren –, samt
+// eigener und wirksamer Abteilung je Ort. Fehler: kein Baum (fail-closed beim Aufrufer).
+func (h *Handler) visibleStorageViews(ctx context.Context, sc stockScope) ([]StorageNodeView, error) {
+	if h.storage == nil {
+		return nil, errRecordDeptNoDB
+	}
+	own, eff, err := h.stockNodeDepts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	tree, err := h.storage.GetTree(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var full []StorageNodeView
+	for _, n := range tree {
+		full = append(full, storageNodeView(n))
+	}
+	if !sc.All {
+		full = pruneStorageTreeByDept(full, func(id string) bool { return sc.seesDepts(deptOne(eff[id]), deptListHas) })
+	}
+	setStorageNodeDepts(full, own, eff)
+	return full, nil
+}
+
+// findStorageNodeView: Ort id im Baum (nil = nicht darin, also nicht sichtbar).
+func findStorageNodeView(ns []StorageNodeView, id string) *StorageNodeView {
+	for i := range ns {
+		if ns[i].ID == id {
+			n := ns[i]
+			return &n
+		}
+		if f := findStorageNodeView(ns[i].Children, id); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// withoutStorageSubtree: der Baum ohne den Ort id samt allem darunter (Auswahl „Liegt in“ –
+// ein Ort kann nicht in sich selbst liegen).
+func withoutStorageSubtree(ns []StorageNodeView, id string) []StorageNodeView {
+	var out []StorageNodeView
+	for _, n := range ns {
+		if n.ID == id {
+			continue
+		}
+		n.Children = withoutStorageSubtree(n.Children, id)
+		out = append(out, n)
+	}
+	return out
+}
+
+// storageDeptOptions: Abteilungen, die die Person einem Lagerort geben darf (eigenes
+// inventory.edit in ihr, mayAssignStorageDept). Ohne Rechtedienst oder Datenbank: keine.
+func (h *Handler) storageDeptOptions(r *http.Request) []deptOption {
+	if h.db == nil || h.rbac == nil {
+		return nil
+	}
+	var out []deptOption
+	for _, o := range h.simpleOptions(r.Context(), `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`) {
+		if h.mayAssignStorageDept(r, o.Value) {
+			out = append(out, deptOption{ID: o.Value, Name: o.Label})
+		}
+	}
+	return out
+}
+
+// storageRootDeptOptions: Abteilungen für einen neuen obersten Lagerort – die, in denen die
+// Person inventory.create hat (mayCreateRootIn). Ohne Rechtedienst oder Datenbank: keine.
+func (h *Handler) storageRootDeptOptions(r *http.Request) []deptOption {
+	if h.db == nil || h.rbac == nil {
+		return nil
+	}
+	var out []deptOption
+	for _, o := range h.simpleOptions(r.Context(), `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`) {
+		if h.mayCreateRootIn(r, o.Value) {
+			out = append(out, deptOption{ID: o.Value, Name: o.Label})
+		}
+	}
+	return out
+}
+
+// mayCreateRootIn: darf die Person einen neuen obersten Lagerort in Abteilung d anlegen?
+// inventory.create in d genügt (Ruling B7) – die eigene Abteilung zuzuordnen gibt niemandem
+// mehr Rechte. Ohne Rechtedienst: nein.
+func (h *Handler) mayCreateRootIn(r *http.Request, d string) bool {
+	return h.rbac != nil && d != "" && h.mayGrantIn(r, "inventory.create", d)
+}
+
+// fillStorageRootDept: Feld Abteilung im Formular „Neuer Lagerort“ – ohne inventory.create
+// überall fehlt „keine Abteilung“ (RootNeedsDept, der Server weist ohne Abteilung ab), wählbar
+// sind die Abteilungen mit inventory.create (RootDeptOptions), die eigene ist vorgewählt.
+// DeptOptions (inventory.edit) gilt für das Bearbeiten bestehender Orte im Baum.
+func (h *Handler) fillStorageRootDept(r *http.Request, data *StoragePageData) {
+	data.DeptOptions = h.storageDeptOptions(r)
+	data.RootDeptOptions = h.storageRootDeptOptions(r)
+	data.RootNeedsDept = !h.stockPermAll(r, "inventory.create")
+	if h.db == nil {
+		return
+	}
+	var own string
+	_ = h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, '') FROM users WHERE id::text = $1`, getUser(r).ID).Scan(&own)
+	for _, o := range data.RootDeptOptions {
+		if o.ID == own {
+			data.RootDept = own
+		}
+	}
 }

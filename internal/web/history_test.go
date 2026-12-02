@@ -324,7 +324,7 @@ func TestHistoryFragmentPerms(t *testing.T) {
 	someID := "0f8a2b3c-1d2e-4f50-8a9b-0c1d2e3f4a5b"
 
 	// Ohne Recht: nie Inhalt. Modul -> Datensatz (unbekannte Kennung genügt, das Recht wird zuerst geprüft)
-	for _, m := range []string{"infrastructure", "storage", "business_partner", "setup", "user"} {
+	for _, m := range []string{"infrastructure", "storage", "part", "business_partner", "setup", "user"} {
 		if w := e.get(none, "/records/history/"+m+"/"+someID); w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Recht: %d", m, w.Code)
 		}
@@ -332,10 +332,11 @@ func TestHistoryFragmentPerms(t *testing.T) {
 	if w := e.get(none, "/records/history/purchase_order/"+inA); w.Code != http.StatusForbidden {
 		t.Errorf("Bestellung ohne Recht: %d", w.Code)
 	}
-	// Ohne Anmeldung gibt es nie eine Historie. Mit Anmeldung: Störung, Ticket, Aufgabe, Wartung und
-	// Ersatzteil wie ihre Seiten (kein Einzelrecht); Projekt und KVP nur mit Ansichtsrecht oder als
-	// Beteiligter (viewRights) – ohne Recht 403, auch wenn der Datensatz fehlt.
-	for _, m := range []string{"project", "kvp", "fault", "ticket", "task", "maintenance_task", "part"} {
+	// Ohne Anmeldung gibt es nie eine Historie. Mit Anmeldung: Störung, Ticket, Aufgabe und Wartung
+	// wie ihre Seiten (kein Einzelrecht); Projekt und KVP nur mit Ansichtsrecht oder als Beteiligter
+	// (viewRights) – ohne Recht 403, auch wenn der Datensatz fehlt. Ersatzteil seit 0.82.100 wie
+	// seine Seite mit einem Lager-Recht (canSeePart, oben und unten).
+	for _, m := range []string{"project", "kvp", "fault", "ticket", "task", "maintenance_task"} {
 		if w := e.get(&users.User{Role: "viewer"}, "/records/history/"+m+"/"+someID); w.Code != http.StatusForbidden {
 			t.Errorf("%s ohne Anmeldung: %d", m, w.Code)
 		}
@@ -348,7 +349,7 @@ func TestHistoryFragmentPerms(t *testing.T) {
 		}
 	}
 	// Recht gilt: Seitenprüfung genügt, dann erst die Existenz (404)
-	for m, perm := range map[string]string{"infrastructure": "infrastructure.view", "storage": "inventory.view", "business_partner": "directory.view"} {
+	for m, perm := range map[string]string{"infrastructure": "infrastructure.view", "storage": "inventory.view", "part": "inventory.view", "business_partner": "directory.view"} {
 		u := e.user("Vera", "View"+m[:3])
 		e.grant(u, perm, "")
 		if w := e.get(u, "/records/history/"+m+"/"+someID); w.Code != http.StatusNotFound {

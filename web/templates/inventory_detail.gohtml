@@ -18,25 +18,25 @@
 {{end}}
 
 {{define "content"}}
-{{$p := .Part}}
+{{$p := .Part}}{{$tree := .BaseData.Stock}}{{/* neuer Rahmen (Baum und Detail): Titel als <h2>, Kopfknöpfe im Menüband */}}
 <div class="rec-head">
-  <a class="btn btn-icon" href="/inventory" title="Ersatzteilliste"><i class="ti ti-arrow-left"></i></a>
+  {{if not $tree}}<a class="btn btn-icon" href="/inventory" title="Ersatzteilliste"><i class="ti ti-arrow-left"></i></a>{{end}}
   <div {{if .CanEdit}}onclick="openImagePicker()" style="cursor:pointer" title="Teilebild ändern"{{end}}>
   {{if $p.ImageURL}}<img class="rec-img" src="{{$p.ImageURL}}" alt="" loading="lazy">{{else}}<div class="rec-img" style="display:flex;align-items:center;justify-content:center;color:var(--muted)"><i class="ti {{if .CanEdit}}ti-photo-plus{{else}}ti-package{{end}}" style="font-size:24px"></i></div>{{end}}
   </div>
   <div class="t">
-    <h1>{{$p.Name}}</h1>
+    {{if $tree}}<h2 class="wt-dtitle">{{$p.Name}}</h2>{{else}}<h1>{{$p.Name}}</h1>{{end}}
     <div class="sub"><span style="font-family:monospace">{{$p.PartNumber}}</span>{{if $p.Category}} · <a href="/inventory?cat={{$p.Category}}" style="color:var(--accent)">{{$p.Category}}</a>{{end}}{{if $p.ManufacturerName}} · {{$p.ManufacturerName}}{{end}}</div>
   </div>
   <span class="badge {{$p.StatusClass}}" style="font-size:12px;padding:4px 12px">{{$p.StatusLabel}} · {{$p.Q $p.StockQty}} {{$p.Unit}}{{if $p.ReservedQty}} ({{$p.Q $p.ReservedQty}} reserviert){{end}}</span>
-  <a class="btn btn-small" href="/inventory/labels?part={{$p.ID}}" target="_blank" rel="noopener" title="Lagerplatz-Etiketten drucken"><i class="ti ti-printer"></i> Etiketten</a>
-  {{if .CanBook}}<a class="btn btn-small btn-primary" href="/inventory/book?teil={{$p.ID}}" title="{{t "Entnahme, Zugang, Reservierung, Rückgabe, Korrektur"}}"><i class="ti ti-arrows-exchange"></i> Buchen</a>{{end}}
+  {{if not $tree}}<a class="btn btn-small" href="/inventory/labels?part={{$p.ID}}" target="_blank" rel="noopener" title="Lagerplatz-Etiketten drucken"><i class="ti ti-printer"></i> Etiketten</a>
+  {{if .CanBook}}<a class="btn btn-small btn-primary" href="/inventory/book?teil={{$p.ID}}" title="{{t "Entnahme, Zugang, Reservierung, Rückgabe, Korrektur"}}"><i class="ti ti-arrows-exchange"></i> Buchen</a>{{end}}{{end}}
 </div>
 
 {{if .Message}}<div class="rec-msg ok"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Error}}<div class="rec-msg err"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
-{{template "record-meta-slot" (dict "Module" "part" "ID" $p.ID)}}
+{{if $tree}}<div data-rec-field="state">{{end}}{{template "record-meta-slot" (dict "Module" "part" "ID" $p.ID)}}{{if $tree}}</div>{{end}}
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   {{if .CanEdit}}<a class="rec-tab" data-tab="master" href="?tab=master"><i class="ti ti-edit"></i> Stammdaten</a>{{end}}

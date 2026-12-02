@@ -157,7 +157,8 @@ type LabelsPageData struct {
 //
 //	part=ID (mehrfach)  - alle Lagerplaetze dieser Teile (loc=NODE: nur dieser Platz)
 //	node=ID             - alle Teile an diesem Lagerplatz inkl. Unterplaetze
-//	list=1&cat=&q=&status= - alle Teile des aktuellen Listenfilters
+//	list=1&cat=&q=&status=&lagerort= - alle Teile des aktuellen Listenfilters (lagerort: Ort
+//	                       samt sichtbarer Unterorte, nur Etiketten dort; "ohne": ohne Lagerort)
 func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, "inventory.view") && !h.hasPerm(r, "inventory.edit") {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
@@ -173,19 +174,24 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 		Logo:    h.labelLogo(),
 	}
 	// Lagerorte wählt der Baum im Formular selbst (node, stock)
-	for _, k := range []string{"part", "loc", "list", "cat", "q", "status"} {
+	for _, k := range []string{"part", "loc", "list", "cat", "q", "status", "lagerort"} {
 		for _, v := range q[k] {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}
 	}
-	data.Tree, data.StockOnly = h.storageTree(ctx, q["node"]), q.Get("stock") == "1"
+	// Abteilung (0.82.100): nur sichtbare Teile und Lagerorte; Fehler heißen „nichts sichtbar“
+	sc, err := h.stockScopeFor(r)
+	if err != nil {
+		componentLog("etiketten").Error().Err(err).Msg("abteilungen für etiketten")
+		sc = stockScope{}
+	}
+	data.Tree, data.StockOnly = h.storageTree(ctx, q["node"], sc), q.Get("stock") == "1"
 	data.CanDesign = h.canLabelDesign(r)
 	var items []labelItem
 	if len(q["part"]) == 0 && len(q["node"]) == 0 && q.Get("list") != "1" {
 		data.NeedSelect = true
 	} else {
-		var err error
-		if items, err = h.loadLabelItems(ctx, q); err != nil {
+		if items, err = h.loadLabelItems(ctx, q, sc); err != nil {
 			data.Error = err.Error()
 		}
 	}
@@ -270,14 +276,19 @@ func clampInt(s string, def, min, max int) int {
 
 const maxLabels = 1000
 
-func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string) ([]labelItem, error) {
+// loadLabelItems: Etiketten der Auswahl q – nur Teile und Lagerorte, die sc sieht (Bestand an
+// fremden Orten ergibt ein Etikett ohne Lagerort bzw. bei der Auswahl nach Ort keines).
+func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string, sc stockScope) ([]labelItem, error) {
 	get := func(k string) string {
 		if v := q[k]; len(v) > 0 {
 			return strings.TrimSpace(v[0])
 		}
 		return ""
 	}
-	_, paths := h.storagePaths(ctx)
+	if sc.none() {
+		return nil, nil
+	}
+	_, paths, _ := h.stockVisiblePaths(ctx, sc)
 	where := []string{"sp.active"}
 	var args []interface{}
 	add := func(cond string, v interface{}) {
@@ -324,10 +335,33 @@ func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string) ([]
 		if s := get("q"); s != "" {
 			add(`(sp.part_number || ' ' || sp.name || ' ' || COALESCE(sp.category, '') || ' ' || COALESCE(sp.manufacturer_part, '')) ILIKE $?`, likePattern(s))
 		}
+		// Lagerort der Liste (Menüband „Etikett drucken“): wie der Ortsfilter der Ersatzteilliste –
+		// Teile mit Bestand im sichtbaren Teilbaum, Etiketten nur für Plätze darin
+		switch lo := get("lagerort"); {
+		case lo == stockTreeNoneID:
+			where = append(where, `NOT EXISTS (SELECT 1 FROM spare_part_stock s2 JOIN storage_nodes n2 ON n2.id = s2.storage_node_id AND n2.active
+				WHERE s2.part_id = sp.id AND s2.qty <> 0)`)
+		case bareUUIDRe.MatchString(lo):
+			sub, err := h.stockSubtreeIDs(ctx, sc, lo)
+			if err != nil {
+				return nil, err
+			}
+			if len(sub) == 0 {
+				return nil, nil // fremder oder unbekannter Ort: keine Etiketten
+			}
+			args = append(args, sub)
+			n := len(args)
+			where = append(where, fmt.Sprintf(`EXISTS (SELECT 1 FROM spare_part_stock s2 WHERE s2.part_id = sp.id AND s2.qty <> 0
+				AND s2.storage_node_id = ANY($%d::uuid[]))`, n))
+			stockCond = fmt.Sprintf("st.storage_node_id = ANY($%d::uuid[]) AND st.qty <> 0", n)
+		}
 	default:
 		return nil, fmt.Errorf("keine Auswahl – Etiketten aus einem Ersatzteil, einem Lagerplatz oder der Ersatzteilliste aufrufen")
 	}
-	rows, err := h.db.Query(ctx, `
+	args = append(args, sc.sqlDepts())
+	where = append(where, stockPartVisibleSQL("sp", len(args)))
+	stockCond = "(" + stockCond + ") AND " + stockNodeColVisibleSQL("st.storage_node_id", len(args))
+	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+`
 		SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.category, ''), sp.unit, sp.min_qty::float8,
 		       COALESCE(st.storage_node_id::text, ''), COALESCE(NULLIF(lmf.name, ''), sp.manufacturer, ''), COALESCE(sp.manufacturer_part, ''), COALESCE(sp.ean, '')
 		FROM spare_parts sp

@@ -42,3 +42,23 @@ func TestCheckStructure(t *testing.T) {
 		}
 	}
 }
+
+// TestSiblingClashNoForeignNames: die Meldung bei gleichem Namen nennt weder den Elternknoten
+// noch den Nachbarn (beide können einer anderen Abteilung gehören), nur die Eingabe.
+func TestSiblingClashNoForeignNames(t *testing.T) {
+	sibs := []*Node{{ID: "a", Name: "Geheimregal"}, {ID: "b", Name: "Regal B"}}
+	err := siblingClash(sibs, "x", "geheimregal", false)
+	if err == nil || strings.Contains(err.Error(), "Geheimregal") || !strings.Contains(err.Error(), "„geheimregal“") ||
+		!strings.Contains(err.Error(), "An dieser Stelle") {
+		t.Errorf("Meldung: %v", err)
+	}
+	if err := siblingClash(sibs, "a", "Geheimregal", false); err != nil {
+		t.Errorf("der Knoten selbst ist kein Nachbar: %v", err)
+	}
+	if err := siblingClash(sibs, "x", "Regal C", false); err != nil {
+		t.Errorf("anderer Name: %v", err)
+	}
+	if err := siblingClash(sibs, "x", "Regal B", true); err == nil || !strings.HasPrefix(err.Error(), "Ganz oben") {
+		t.Errorf("ganz oben: %v", err)
+	}
+}

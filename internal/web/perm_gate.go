@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"regexp"
 	"strings"
@@ -27,7 +28,9 @@ var recordDeptSource = map[string]struct {
 }{
 	"ticket": {"tickets", true}, "fault": {"faults", true}, "maintenance_task": {"maintenance_tasks", true},
 	"maintenance_plan": {"maintenance_plans", true}, "task": {"tasks", true}, "project": {"projects", true},
-	"it_asset": {"it_assets", false}, "kvp": {"kvp_ideas", false}, "part": {"spare_parts", false},
+	"it_asset": {"it_assets", false}, "kvp": {"kvp_ideas", false},
+	// "part" steht seit 0.82.100 nicht mehr hier: Abteilungen eines Ersatzteils kommen aus
+	// spare_part_department (Anlage ∪ Orte mit Bestand oder Reservierung, Migration 241).
 	setupRef:  {"setup_times", false},
 	meterRef:  {"energy_meters", false},
 	esppdhRef: {"esppdh_devices", false}, // ESPPDH-Geräte: Abteilung über die Anlage
@@ -35,11 +38,53 @@ var recordDeptSource = map[string]struct {
 
 // recordDepartments: Abteilungen eines Datensatzes (leer = keiner Abteilung
 // zugeordnet – dann gilt ein abteilungsbegrenztes Recht wie überall).
+// Bei einem Datenbankfehler ist das Ergebnis leer (offen, bekannter Bestand) – wer daraus
+// eine Sicht ableitet, nimmt recordDepartmentsErr.
 func (h *Handler) recordDepartments(ctx context.Context, refType, id string) []string {
-	if h.db == nil || id == "" {
+	if h.db == nil {
 		return nil
 	}
-	refType = refAlias(refType)
+	out, err := h.recordDepartmentsErr(ctx, refType, id)
+	if err != nil {
+		return nil
+	}
+	return out
+}
+
+// errRecordDeptNoDB: ohne Datenbank lassen sich Abteilungen nicht laden.
+var errRecordDeptNoDB = errors.New("abteilungen: keine datenbank")
+
+// recordDepartmentsErr: wie recordDepartments, aber mit Fehler – ein Fehler darf nie als
+// „keine Abteilung“ (= für alle mit dem Recht) gelten (wie viewDepartments).
+// Typ ohne Abteilungsquelle oder leere ID: leer ohne Fehler.
+func (h *Handler) recordDepartmentsErr(ctx context.Context, refType, id string) ([]string, error) {
+	q := recordDeptQuery(refAlias(refType))
+	if q == "" || id == "" {
+		return nil, nil
+	}
+	if h.db == nil {
+		return nil, errRecordDeptNoDB
+	}
+	rows, err := h.db.Query(ctx, q, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var d string
+		if err := rows.Scan(&d); err != nil {
+			return nil, err
+		}
+		if d != "" {
+			out = append(out, d)
+		}
+	}
+	return out, rows.Err()
+}
+
+// recordDeptQuery: Abfrage der Abteilungen eines Datensatzes ($1 = ID); "" = Typ ohne Abteilung.
+func recordDeptQuery(refType string) string {
 	q := ""
 	if refType == "purchase_order" {
 		q = `SELECT department_id::text FROM purchase_orders WHERE id = $1::uuid AND department_id IS NOT NULL`
@@ -51,44 +96,48 @@ func (h *Handler) recordDepartments(ctx context.Context, refType, id string) []s
 		q = `SELECT department_id::text FROM app_requests WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if refType == "infrastructure" {
 		q = `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`
+	} else if refType == "storage" {
+		// Lagerort: eigene Abteilung oder die des nächsten Elternknotens (Migration 241)
+		q = `SELECT department_id::text FROM storage_department WHERE storage_node_id = $1::uuid`
+	} else if refType == "part" {
+		// Ersatzteil: Anlage ∪ Orte mit Bestand oder Reservierung (Migration 241)
+		q = `SELECT department_id::text FROM spare_part_department WHERE part_id = $1::uuid ORDER BY 1`
 	} else if src, ok := recordDeptSource[refType]; ok {
 		q = `SELECT idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = $1::uuid`
 		if src.group {
 			q += ` UNION SELECT g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = $1::uuid AND g.department_id IS NOT NULL`
 		}
-	} else {
-		return nil
 	}
-	rows, err := h.db.Query(ctx, q, id)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var d string
-		if rows.Scan(&d) == nil && d != "" {
-			out = append(out, d)
-		}
-	}
-	return out
+	return q
 }
 
 // recordDepartmentsBatch: Abteilungen vieler Datensätze in einer Abfrage (wie
-// recordDepartments, nur für Typen aus recordDeptSource; z. B. alle Karten eines Boards).
+// recordDepartments, nur für Typen aus recordDeptSource sowie "storage" und "part";
+// z. B. alle Karten eines Boards).
 // ok = false: Typ nicht unterstützt oder Datenbankfehler – dann je Datensatz prüfen.
 func (h *Handler) recordDepartmentsBatch(ctx context.Context, refType string, ids []string) (map[string][]string, bool) {
-	src, ok := recordDeptSource[refAlias(refType)]
-	if h.db == nil || !ok {
+	var q string
+	switch refType = refAlias(refType); refType {
+	case "storage":
+		q = `SELECT storage_node_id::text, department_id::text FROM storage_department WHERE storage_node_id = ANY($1::uuid[])`
+	case "part":
+		q = `SELECT part_id::text, department_id::text FROM spare_part_department WHERE part_id = ANY($1::uuid[]) ORDER BY 1, 2`
+	default:
+		src, ok := recordDeptSource[refType]
+		if !ok {
+			return nil, false
+		}
+		q = `SELECT r.id::text, idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = ANY($1::uuid[])`
+		if src.group {
+			q += ` UNION SELECT r.id::text, g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = ANY($1::uuid[]) AND g.department_id IS NOT NULL`
+		}
+	}
+	if h.db == nil {
 		return nil, false
 	}
 	out := make(map[string][]string, len(ids))
 	if len(ids) == 0 {
 		return out, true
-	}
-	q := `SELECT r.id::text, idp.department_id::text FROM ` + src.table + ` r JOIN infrastructure_department idp ON idp.infrastructure_id = r.infrastructure_id WHERE r.id = ANY($1::uuid[])`
-	if src.group {
-		q += ` UNION SELECT r.id::text, g.department_id::text FROM ` + src.table + ` r JOIN user_groups g ON g.id = r.assigned_group_id WHERE r.id = ANY($1::uuid[]) AND g.department_id IS NOT NULL`
 	}
 	rows, err := h.db.Query(ctx, q, ids)
 	if err != nil {
@@ -180,6 +229,10 @@ func gr(methods, perm, refType string, involved bool, pattern string) gateRule {
 }
 
 var gID = `/` + uuidRe
+
+// gateEverywhere: refType einer Regel, deren Recht überall (in allen Abteilungen) vorhanden sein
+// muss – für Datensätze, die über die Route immer ohne Abteilung (für alle sichtbar) entstehen.
+const gateEverywhere = "@überall"
 
 const (
 	gAny  = `(?:/.*)?$`
@@ -319,7 +372,12 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?:/.*)?$`),
-	gr(wPost, "inventory.create", "", false, `^(?:/api/v1)?/storage(?:/?|`+gID+`/(?:children|children-web))$`),
+	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
+	// Elternknotens (wie StorageAddChild); oberster Ort entsteht dort immer ohne Abteilung → Recht
+	// überall. In der Oberfläche prüfen die Handler selbst (Meldung im Formular statt JSON).
+	gr(wPost, "inventory.create", "storage", false, apiV1+`/storage`+gID+`/children$`),
+	gr(wPost, "inventory.create", "", false, `^/storage(?:/?|`+gID+`/children-web)$`),
+	gr(wPost, "inventory.create", gateEverywhere, false, apiV1+`/storage/?$`),
 	gr(wPost, "inventory.edit", "storage", false, apiV1+`/storage`+gID+gEnd),
 	// ── Hersteller & Lieferanten über die Schnittstelle ──
 	gr(wPost, "directory.edit", "", false, apiV1+`/directory/?$`),
@@ -399,6 +457,10 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 			return
 		}
 		ok := gatePermOK(perm, func(p string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), p) })
+		if ok && refType == gateEverywhere {
+			all, _ := h.rbac.Scope(u.ID, string(u.Role), perm)
+			ok = all || u.Role == users.RoleAdmin
+		}
 		if ok && id != "" {
 			ok = h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), perm, h.recordDepartments(r.Context(), refType, id))
 		}

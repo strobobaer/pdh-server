@@ -27,7 +27,8 @@ import (
 // Arten: Entnahme (Bezug Pflicht), Zugang, Reservierung (Bezug Pflicht), Rückgabe (Zugang mit
 // Bezug – auch auf Vorgänge, die in den letzten 90 Tagen abgeschlossen wurden) und Korrektur
 // (gezählter Bestand, Grund Pflicht). Rechte: inventory.book, Korrektur inventory.correct – je
-// Teil und je Bezug in dessen Abteilung (hasPermRec). Die alten Wege (QR-Seite
+// Position in der Abteilung des Lagerorts (ohne sie: der Anlage des Teils, bookAllowedAt, seit
+// 0.82.100) und je Bezug in dessen Abteilung (hasPermRec). Die alten Wege (QR-Seite
 // /inventory/{id}/booking, Dialog der Ersatzteilliste, Formular im Reiter Bestand) öffnen nur
 // noch diese Seite.
 //
@@ -235,7 +236,12 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 			d.Art = a.Key
 		}
 	}
-	d.Storages, _ = h.storagePaths(ctx)
+	// nur Orte, an denen die Person buchen darf (Abteilung des Orts; ohne Abteilung: alle)
+	if bsc, err := h.stockScopeFor(r, "inventory.book", "inventory.correct"); err == nil {
+		d.Storages, _, _ = h.stockVisiblePaths(ctx, bsc)
+	} else {
+		componentLog("lager").Error().Err(err).Msg("abteilungen zum buchen")
+	}
 	if ref := q.Get("ref"); ref != "" {
 		if kind, rid, ok := strings.Cut(ref, ":"); ok {
 			if label, err := h.bookRefLabel(ctx, kind, rid, d.Art == "return"); err == nil && h.recordInScope(ctx, h.requestScope(r), kind, rid) {
@@ -286,30 +292,6 @@ func (h *Handler) bookInfraPrefill(r *http.Request, id string, book bool) string
 	return h.infraPath(r.Context(), id)
 }
 
-// bookPartVisible: SQL-Bedingung „Teil in den Abteilungen des Rechts“ ($p = Abteilungen, NULL =
-// überall). Teile ohne Anlage oder ohne Abteilung gelten für alle mit dem Recht (wie
-// HasPermissionInDepartment).
-func bookPartVisible(alias string, p int) string {
-	return fmt.Sprintf(`($%[2]d::text[] IS NULL OR %[1]s.infrastructure_id IS NULL
-		OR NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id)
-		OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id AND idp.department_id::text = ANY($%[2]d::text[])))`, alias, p)
-}
-
-// bookScope: Abteilungen, in denen gebucht oder korrigiert werden darf; nil = überall, leer = keine.
-func (h *Handler) bookScope(r *http.Request) ([]string, error) {
-	all, deps, ok, err := h.refPermScope(r, "inventory.book", "inventory.correct")
-	if err != nil {
-		return []string{}, err
-	}
-	if !ok {
-		return []string{}, nil
-	}
-	if all {
-		return nil, nil
-	}
-	return deps, nil
-}
-
 // bookPartByID: Teil mit Bestand je Lagerort (nur in den Abteilungen des Rechts).
 func (h *Handler) bookPartByID(r *http.Request, id string) (BookPart, error) {
 	parts, err := h.bookFindParts(r, "", id)
@@ -322,13 +304,20 @@ func (h *Handler) bookPartByID(r *http.Request, id string) (BookPart, error) {
 	return parts[0], nil
 }
 
-// bookFindParts: Teile nach Suche (Nummer, Name, EAN, Herstellernummer) oder Kennung.
+// bookFindParts: Teile nach Suche (Nummer, Name, EAN, Herstellernummer) oder Kennung – nur
+// Teile in den Abteilungen des Rechts (Anlage ∪ Orte mit Bestand oder Reservierung, pdept),
+// je Teil nur die Orte, an denen gebucht werden darf (Abteilung des Orts, ohne sie die der
+// Anlage des Teils – wie bookAllowedAt).
 func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, error) {
 	ctx := r.Context()
-	deps, err := h.bookScope(r)
+	bsc, err := h.stockScopeFor(r, "inventory.book", "inventory.correct")
 	if err != nil {
 		return nil, err
 	}
+	if bsc.none() {
+		return []BookPart{}, nil
+	}
+	deps := bsc.sqlDepts()
 	var cond string
 	args := []any{deps}
 	if id != "" {
@@ -339,8 +328,8 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, erro
 		cond = `(lower(sp.part_number) = lower($2) OR COALESCE(sp.ean, '') = $2
 			OR sp.part_number ILIKE $3 OR sp.name ILIKE $3 OR COALESCE(sp.manufacturer_part, '') ILIKE $3)`
 	}
-	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, sp.unit
-		FROM spare_parts sp WHERE sp.active AND `+cond+` AND `+bookPartVisible("sp", 1)+`
+	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+` SELECT sp.id::text, sp.part_number, sp.name, sp.unit
+		FROM spare_parts sp WHERE sp.active AND `+cond+` AND `+stockPartVisibleSQL("sp", 1)+`
 		ORDER BY sp.name LIMIT 12`, args...)
 	if err != nil {
 		return nil, err
@@ -362,14 +351,13 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, erro
 	if len(out) == 0 {
 		return out, nil
 	}
-	_, paths := h.storagePaths(ctx)
+	_, paths, _ := h.stockVisiblePaths(ctx, bsc)
 	ids := make([]string, len(out))
 	idx := map[string]int{}
 	for i, p := range out {
 		ids[i], idx[p.ID] = p.ID, i
 	}
-	srows, err := h.db.Query(ctx, `SELECT part_id::text, storage_node_id::text, qty::float8 FROM spare_part_stock
-		WHERE part_id::text = ANY($1::text[]) AND qty <> 0 ORDER BY qty DESC`, ids)
+	srows, err := h.db.Query(ctx, bookLocsSQL, ids, deps)
 	if err != nil {
 		return nil, err
 	}
@@ -383,6 +371,22 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, erro
 	}
 	return out, srows.Err()
 }
+
+// bookLocsSQL: Bestände der gefundenen Teile ($1) an Orten, an denen die Person buchen darf
+// ($2 = Abteilungen, NULL = überall): Abteilung des Orts, Ort ohne Abteilung → Anlage des Teils
+// (bookDeptChoice). Die Anlage nur per EXISTS – gehört sie mehreren Abteilungen, entstünde mit
+// einem Join je Abteilung eine doppelte Bestandszeile.
+const bookLocsSQL = `SELECT st.part_id::text, st.storage_node_id::text, st.qty::float8
+		FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id
+		LEFT JOIN storage_department sd ON sd.storage_node_id = st.storage_node_id
+		WHERE st.part_id::text = ANY($1::text[]) AND st.qty <> 0
+		  AND ($2::uuid[] IS NULL
+		       OR sd.department_id = ANY($2::uuid[])
+		       OR (sd.department_id IS NULL AND (
+		             NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = sp.infrastructure_id)
+		             OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = sp.infrastructure_id
+		                         AND idp.department_id = ANY($2::uuid[])))))
+		ORDER BY st.qty DESC`
 
 // MaterialBookPartWeb: GET /inventory/book/part?q= (Suche), ?code= (Scan: Nummer, EAN oder
 // eigener QR-Code /inventory/{id}[/booking][?loc=…]) oder ?id= (ein Teil per Kennung, z. B. um
@@ -674,11 +678,12 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 				bookBack(w, r, art.Key, keep, "", fmt.Errorf("Position %d: Ersatzteil nicht gefunden", i+1))
 				return
 			}
-			if !h.hasPermRec(r, perm, "part", pid) {
-				http.Error(w, fmt.Sprintf("Position %d: für dieses Ersatzteil fehlt das Recht zum Buchen.", i+1), http.StatusForbidden)
-				return
-			}
 			known[pid] = true
+		}
+		// das Recht gilt in der Abteilung des Lagerorts (ohne sie: Anlage des Teils, wie bis 0.82.99)
+		if !h.bookAllowedAt(r, perm, pid, loc) {
+			http.Error(w, tr(h.requestLang(r), "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.", i+1), http.StatusForbidden)
+			return
 		}
 		in := &inventory.BookMovementInput{PartID: pid, Qty: qty, StorageNodeID: loc, Notes: notes}
 		switch art.Key {
@@ -786,8 +791,8 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	if !isUUIDString(in.PartID) || !isUUIDString(in.StorageNodeID) {
 		return http.StatusBadRequest, "teil und lagerort sind pflicht"
 	}
-	if !h.hasPermRec(r, perm, "part", in.PartID) {
-		return http.StatusForbidden, "keine berechtigung für dieses ersatzteil"
+	if !h.bookAllowedAt(r, perm, in.PartID, in.StorageNodeID) { // Abteilung des Orts, ohne sie die der Anlage
+		return http.StatusForbidden, "keine berechtigung für diesen lagerort"
 	}
 	refs := []struct{ kind, id string }{{"fault", in.FaultID}, {"ticket", in.TicketID}, {"task", in.TaskID},
 		{"maintenance_task", in.MaintenanceTaskID}, {"infrastructure", in.InfrastructureID}}

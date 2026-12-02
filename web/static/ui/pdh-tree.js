@@ -160,6 +160,13 @@
   if (chip) chip.addEventListener('change', function () { if (ownPath(chip.value)) go(chip.value); });
 
   var filt = wt.querySelector('[data-wt-filter]');
+  // data-wt-filter="nodes" (Lagerorte): nach Knotennamen filtern – ein Knoten bleibt, wenn er
+  // selbst oder ein Nachfahre passt; Enter schickt dann nichts ab (alles steht schon im Baum).
+  var byNodes = !!filt && filt.getAttribute('data-wt-filter') === 'nodes';
+  function ownName(li) {
+    var n = li.querySelector(':scope > .wt-row .wt-name');
+    return n ? n.textContent : '';
+  }
   function norm(s) {
     s = String(s || '').toLowerCase();
     try { s = s.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) { /* alte Browser */ }
@@ -171,9 +178,11 @@
     tree.classList.toggle('wt-filtering', !!q);
     arr(tree.querySelectorAll('.wt-leaf')).forEach(function (li) { li.hidden = !!q && norm(li.textContent).indexOf(q) < 0; });
     arr(tree.querySelectorAll('.wt-more')).forEach(function (li) { li.hidden = !!q; });
-    // Knoten von unten nach oben: ohne passendes Blatt im Teilbaum ausblenden (nur Anzeige)
+    // Knoten von unten nach oben: ohne passendes Blatt im Teilbaum ausblenden (nur Anzeige);
+    // nach Knotennamen: sichtbar, wenn der Name passt oder ein Unterknoten bzw. Blatt sichtbar ist
     arr(tree.querySelectorAll('.wt-node')).reverse().forEach(function (li) {
-      li.hidden = !!q && !li.querySelector('.wt-leaf:not([hidden])');
+      if (byNodes) li.hidden = !!q && norm(ownName(li)).indexOf(q) < 0 && !li.querySelector('.wt-node:not([hidden]), .wt-leaf:not([hidden])');
+      else li.hidden = !!q && !li.querySelector('.wt-leaf:not([hidden])');
     });
     // Beim Filtern sind sichtbare Zweige offen – auch für den Screenreader (aria-expanded);
     // ohne Filter kommt der vorige Zustand zurück (data-wt-was, nicht gespeichert).
@@ -197,7 +206,8 @@
     filt.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && filt.value) { e.preventDefault(); filt.value = ''; applyFilter(); }
       else if (e.key === 'ArrowDown' && tree) { var f = visItems()[0]; if (f) { e.preventDefault(); setCurrent(f, true); } }
-    }); // Enter schickt das Formular ab (Suche auf dem Server)
+      else if (e.key === 'Enter' && byNodes) e.preventDefault(); // nur im Baum filtern
+    }); // sonst schickt Enter das Formular ab (Suche auf dem Server)
   }
 
   // ── Breite per Griff (240–480 px) und Einklappen am Tablet ──
@@ -435,6 +445,18 @@
     var openID = new URL(location.href).searchParams.get('open');
     var openRowEl = openID && rowById(openID);
     if (openRowEl) openRow(openRowEl, true);
+  } catch (e) { /* alte Browser */ }
+  // Lagerort mit ?verschieben=1 (Menüband auf einer anderen Seite): nach dem Laden die Auswahl
+  // „Verschieben nach …“ für den gewählten Knoten öffnen (pdh-tree-drag.js) und den Parameter
+  // aus der Adresse nehmen, damit „neu laden“ sie nicht wieder öffnet.
+  try {
+    var mvURL = new URL(location.href);
+    if (mvURL.searchParams.get('verschieben') === '1') {
+      mvURL.searchParams.delete('verschieben');
+      history.replaceState(history.state, '', mvURL.pathname + mvURL.search + mvURL.hash);
+      var mvNode = tree && arr(tree.querySelectorAll('.wt-node[aria-selected="true"][data-tree-node]')).pop();
+      if (mvNode && typeof window.pdhTreeMoveTo === 'function') window.pdhTreeMoveTo(mvNode);
+    }
   } catch (e) { /* alte Browser */ }
   // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden drucken
   try {

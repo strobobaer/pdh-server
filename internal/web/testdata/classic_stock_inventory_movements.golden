@@ -1,0 +1,244 @@
+===== grouped_sel =====
+
+
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  <div>
+    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> Lagerbewegungen</h1>
+    <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">Jede Buchung im Lager: Zugang, Abgang, Umlagerung, Korrektur, Inventur und Reservierung – mit Teil, Lagerort, Anlage und Vorgang.</p>
+  </div>
+
+  <form class="lb-filter" method="get" action="/inventory/movements" aria-label="Filter">
+    
+    
+    
+    <label class="lb-f"><span>Von</span><input class="form-input" type="date" name="von" value="2026-11-01"></label>
+    <label class="lb-f"><span>Bis</span><input class="form-input" type="date" name="bis" value="2026-12-01"></label>
+    <label class="lb-f grow"><span>Suche</span><input class="form-input" type="search" name="q" value="lager" placeholder="Teil, Referenz, Notiz, Vorgang" maxlength="100"></label>
+    <label class="lb-f"><span>Lagerort (mit Unterorten)</span>
+      <select class="form-input" name="lagerort"><option value="">Alle Lagerorte</option>
+        <option value="f1">Hauptlager › Regal A</option>
+      </select></label>
+    <div class="lb-f"><span>Anlage (mit Unteranlagen)</span>
+      
+
+
+
+
+<div class="infra-compact" data-infra-compact>
+  <input type="hidden" id="mv-infra" name="anlage" value="" data-initial="">
+  <button type="button" class="form-input infra-compact-btn" data-infra-compact-btn aria-haspopup="dialog" aria-expanded="false" aria-controls="mv-infra-panel" title="Anlage: Alle Anlagen" onclick="toggleInfraCompact(this)">
+    <i class="ti ti-building-factory-2" aria-hidden="true"></i>
+    <span class="infra-compact-label"><span class="sr-only">Anlage: </span><span id="mv-infra-label">Alle Anlagen</span></span>
+    <i class="ti ti-chevron-down infra-compact-caret" aria-hidden="true"></i>
+  </button>
+  <div class="infra-compact-panel" id="mv-infra-panel" role="dialog" aria-label="Anlage" hidden>
+    <div class="infra-picker" data-infra-picker data-infra-lazy data-path-label data-target="mv-infra" data-selected-label="mv-infra-label" data-empty-label="Alle Anlagen">
+      <div class="infra-picker-head">
+        <button type="button" class="btn btn-small" onclick="clearInfraPicker(this.closest('[data-infra-picker]'))"><i class="ti ti-list" aria-hidden="true"></i> Alle Anlagen</button>
+        <span class="infra-compact-gap"></span>
+        <button type="button" class="btn btn-small" aria-label="Schließen" title="Schließen" onclick="closeInfraCompact(this.closest('[data-infra-compact]'), true)"><i class="ti ti-x" aria-hidden="true"></i></button>
+      </div>
+      
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+    </div>
+  </div>
+</div>
+
+</div>
+    <label class="lb-f"><span>Vorgang</span>
+      <select class="form-input" name="vorgang"><option value="">Alle</option>
+        <option value="fault">Störung</option>
+      </select></label>
+    <label class="lb-f"><span>Person</span>
+      <select class="form-input" name="person"><option value="">Alle</option>
+        <option value="u1">Tim Technik</option>
+      </select></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> Anwenden</button>
+      <a class="btn" href="/inventory/movements"><i class="ti ti-x" aria-hidden="true"></i> Zurücksetzen</a>
+    </div>
+  </form>
+  
+
+  
+<div class="list-tabs" role="tablist">
+  <a href="/inventory/movements" class="active"><i class="ti "></i> Alle <b>1</b></a>
+</div>
+
+  
+<div class="lb-tools">
+  <span class="lb-info">1 Bewegung</span>
+  
+    <a class="btn btn-small" href="/inventory/movements?gruppe=keine"><i class="ti ti-list" aria-hidden="true"></i> Gruppieren: keine</a>
+    <button type="button" class="btn btn-small" data-list-action="cols" aria-haspopup="dialog" aria-expanded="false"><i class="ti ti-columns" aria-hidden="true"></i> Spalten</button>
+    <button type="button" class="btn btn-small" data-list-action="print"><i class="ti ti-printer" aria-hidden="true"></i> Drucken</button>
+    <a class="btn btn-small" href="/inventory/movements?export=csv" title="Die gefilterte Liste als CSV herunterladen"><i class="ti ti-file-export" aria-hidden="true"></i> Exportieren</a>
+  
+</div>
+
+  
+
+  <div class="lb-grid has-detail">
+    <div class="lb-scroll">
+      <table class="lb-table" data-list-cols="lagerbewegungen">
+        <thead><tr>
+          <th>Zeitpunkt</th><th data-col="art">Art</th><th>Teil</th>
+          <th class="lb-num">Menge</th><th class="lb-num" data-col="bestand">Bestand</th>
+          <th data-col="lagerort">Lagerort</th><th data-col="anlage">Anlage</th>
+          <th data-col="vorgang">Vorgang</th><th data-col="person">Person</th>
+        </tr></thead>
+        
+          <tbody>
+            <tr class="lb-ghead"><td colspan="9" style="padding-left:calc(var(--sp-3) + 0px)"><i class="ti " aria-hidden="true"></i>
+              <a href="/inventory/movements?anlage=a" title="Nur diese Anlage">Halle › Linie</a><span class="lb-count">1</span></td></tr>
+            <tr class="lb-sel" aria-current="true">
+  <td><a class="lb-open" href="/inventory/movements?sel=m1">01.12.2026 08:00</a></td>
+  <td data-col="art">Abgang</td>
+  <td class="lb-wrap"><a href="/inventory/p1">4711 · Lager</a></td>
+  <td class="lb-num">2 Stk</td>
+  <td class="lb-num" data-col="bestand">5 → 3</td>
+  <td class="lb-wrap" data-col="lagerort">Hauptlager › Regal A</td>
+  <td class="lb-wrap" data-col="anlage">Halle › Linie</td>
+  <td class="lb-wrap" data-col="vorgang"><a href="/faults/f1">Störung: Lager defekt</a></td>
+  <td data-col="person">Tim Technik</td>
+</tr>
+          </tbody>
+        
+      </table>
+      
+    </div>
+    
+    <aside class="lb-detail" id="lb-detail" aria-label="Bewegung">
+      <h2>Abgang · 2 Stk</h2>
+      <dl>
+        <dt>Zeitpunkt</dt><dd>01.12.2026 08:00</dd>
+        <dt>Teil</dt><dd><a href="/inventory/p1">4711 · Lager</a></dd>
+        <dt>Bestand</dt><dd>5 → 3 Stk</dd>
+        <dt>Lagerort</dt><dd><a href="/storage/f1">Hauptlager › Regal A</a></dd>
+        <dt>Anlage</dt><dd><a href="/a/a">Halle › Linie</a></dd>
+        <dt>Vorgang</dt><dd><a href="/faults/f1">Störung: Lager defekt</a></dd>
+        
+        <dt>Person</dt><dd>Tim Technik</dd>
+        
+        
+      </dl>
+      <p style="margin:var(--sp-3) 0 0"><a class="btn btn-small" href="/inventory/movements?teil=p1&amp;von=2026-11-01&amp;bis=2026-12-01"><i class="ti ti-history" aria-hidden="true"></i> Alle Bewegungen dieses Teils</a></p>
+    </aside>
+    
+  </div>
+</div>
+
+===== empty_error =====
+
+
+<div class="lb-page" style="display:flex;flex-direction:column;gap:var(--sp-3);max-width:1400px">
+  <div>
+    <h1 style="font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center"><i class="ti ti-arrows-exchange" aria-hidden="true"></i> Lagerbewegungen</h1>
+    <p style="font-size:var(--fs-sm);color:var(--muted);margin:var(--sp-1) 0 0">Jede Buchung im Lager: Zugang, Abgang, Umlagerung, Korrektur, Inventur und Reservierung – mit Teil, Lagerort, Anlage und Vorgang.</p>
+  </div>
+
+  <form class="lb-filter" method="get" action="/inventory/movements" aria-label="Filter">
+    
+    <input type="hidden" name="gruppe" value="keine">
+    
+    <label class="lb-f"><span>Von</span><input class="form-input" type="date" name="von" value=""></label>
+    <label class="lb-f"><span>Bis</span><input class="form-input" type="date" name="bis" value=""></label>
+    <label class="lb-f grow"><span>Suche</span><input class="form-input" type="search" name="q" value="" placeholder="Teil, Referenz, Notiz, Vorgang" maxlength="100"></label>
+    <label class="lb-f"><span>Lagerort (mit Unterorten)</span>
+      <select class="form-input" name="lagerort"><option value="">Alle Lagerorte</option>
+        
+      </select></label>
+    <div class="lb-f"><span>Anlage (mit Unteranlagen)</span>
+      
+
+
+
+
+<div class="infra-compact" data-infra-compact>
+  <input type="hidden" id="mv-infra" name="anlage" value="" data-initial="">
+  <button type="button" class="form-input infra-compact-btn" data-infra-compact-btn aria-haspopup="dialog" aria-expanded="false" aria-controls="mv-infra-panel" title="Anlage: Alle Anlagen" onclick="toggleInfraCompact(this)">
+    <i class="ti ti-building-factory-2" aria-hidden="true"></i>
+    <span class="infra-compact-label"><span class="sr-only">Anlage: </span><span id="mv-infra-label">Alle Anlagen</span></span>
+    <i class="ti ti-chevron-down infra-compact-caret" aria-hidden="true"></i>
+  </button>
+  <div class="infra-compact-panel" id="mv-infra-panel" role="dialog" aria-label="Anlage" hidden>
+    <div class="infra-picker" data-infra-picker data-infra-lazy data-path-label data-target="mv-infra" data-selected-label="mv-infra-label" data-empty-label="Alle Anlagen">
+      <div class="infra-picker-head">
+        <button type="button" class="btn btn-small" onclick="clearInfraPicker(this.closest('[data-infra-picker]'))"><i class="ti ti-list" aria-hidden="true"></i> Alle Anlagen</button>
+        <span class="infra-compact-gap"></span>
+        <button type="button" class="btn btn-small" aria-label="Schließen" title="Schließen" onclick="closeInfraCompact(this.closest('[data-infra-compact]'), true)"><i class="ti ti-x" aria-hidden="true"></i></button>
+      </div>
+      
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+    </div>
+  </div>
+</div>
+
+</div>
+    <label class="lb-f"><span>Vorgang</span>
+      <select class="form-input" name="vorgang"><option value="">Alle</option>
+        
+      </select></label>
+    <label class="lb-f"><span>Person</span>
+      <select class="form-input" name="person"><option value="">Alle</option>
+        
+      </select></label>
+    <div class="lb-btns">
+      <button type="submit" class="btn btn-primary"><i class="ti ti-filter" aria-hidden="true"></i> Anwenden</button>
+      <a class="btn" href=""><i class="ti ti-x" aria-hidden="true"></i> Zurücksetzen</a>
+    </div>
+  </form>
+  
+
+  
+<div class="list-tabs" role="tablist">
+  
+</div>
+
+  
+<div class="lb-tools">
+  <span class="lb-info">0 Bewegungen</span>
+  
+</div>
+
+  <div class="alert alert-error" role="alert">Abfrage fehlgeschlagen</div>
+
+  <div class="lb-grid">
+    <div class="lb-scroll">
+      <table class="lb-table" data-list-cols="lagerbewegungen">
+        <thead><tr>
+          <th>Zeitpunkt</th><th data-col="art">Art</th><th>Teil</th>
+          <th class="lb-num">Menge</th><th class="lb-num" data-col="bestand">Bestand</th>
+          <th data-col="lagerort">Lagerort</th><th data-col="anlage">Anlage</th>
+          <th data-col="vorgang">Vorgang</th><th data-col="person">Person</th>
+        </tr></thead>
+        
+          <tbody></tbody>
+        
+      </table>
+      <div class="lb-empty"><i class="ti ti-package-off" style="font-size:var(--fs-xl);display:block;opacity:.4" aria-hidden="true"></i>Keine Bewegungen in diesem Zeitraum und mit diesem Filter.</div>
+    </div>
+    
+  </div>
+</div>
+

@@ -165,7 +165,7 @@ var movesBaseSQL = func() string {
 	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit,
 	       COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS user_name, sm.created_by,
 	       COALESCE(sm.reference, '') AS reference, COALESCE(sm.notes, '') AS notes,
-	       COALESCE(sm.infrastructure_id, f.infrastructure_id, t.infrastructure_id, mt.infrastructure_id, tk.infrastructure_id) AS eff,
+	       ` + movesEffSQL + ` AS eff,
 	       CASE WHEN sm.fault_id IS NOT NULL THEN 'fault' WHEN sm.ticket_id IS NOT NULL THEN 'ticket'
 	            WHEN sm.maintenance_task_id IS NOT NULL THEN 'maintenance' WHEN sm.task_id IS NOT NULL THEN 'task' ELSE '' END AS ref_kind,
 	       COALESCE(sm.fault_id, sm.ticket_id, sm.maintenance_task_id, sm.task_id) AS ref_id,
@@ -178,14 +178,34 @@ var movesBaseSQL = func() string {
 	       sm.reservation_id IS NOT NULL AS reserved
 	  FROM stock_movements sm
 	  JOIN spare_parts sp ON sp.id = sm.part_id
-	  LEFT JOIN users u ON u.id = sm.created_by
-	  LEFT JOIN faults f ON f.id = sm.fault_id
-	  LEFT JOIN tickets t ON t.id = sm.ticket_id
-	  LEFT JOIN maintenance_tasks mt ON mt.id = sm.maintenance_task_id
-	  LEFT JOIN tasks tk ON tk.id = sm.task_id
+	  LEFT JOIN users u ON u.id = sm.created_by` + movesRefJoins + `
 	 WHERE sm.created_at >= $1 AND sm.created_at < $2
 )`
 }()
+
+// movesEffSQL: wirksame Anlage einer Lagerbewegung (Alias sm) – ihre eigene, sonst die des
+// Vorgangs (braucht movesRefJoins).
+const movesEffSQL = `COALESCE(sm.infrastructure_id, f.infrastructure_id, t.infrastructure_id, mt.infrastructure_id, tk.infrastructure_id)`
+
+// movesRefJoins: Vorgänge einer Lagerbewegung sm (f, t, mt, tk) für movesEffSQL.
+const movesRefJoins = `
+	  LEFT JOIN faults f ON f.id = sm.fault_id
+	  LEFT JOIN tickets t ON t.id = sm.ticket_id
+	  LEFT JOIN maintenance_tasks mt ON mt.id = sm.maintenance_task_id
+	  LEFT JOIN tasks tk ON tk.id = sm.task_id`
+
+// movesSightSQL: Sicht auf eine Lagerbewegung mit einem Recht in den Abteilungen $d (text[],
+// samt Unterabteilungen) – eigene Buchung ($u), wirksame Anlage (eff) ohne Abteilung oder in $d,
+// oder Lagerort (node) in $d (seit 0.82.100). Ohne Anlage an einem Ort ohne Abteilung nur die
+// eigene; „Recht überall“ lässt der Aufrufer die Bedingung weg. Gleiche Regel für die Seite
+// Lagerbewegungen und das Lagerort-Detail.
+func movesSightSQL(createdBy, eff, node string, u, d int) string {
+	return fmt.Sprintf(`(%[1]s = $%[4]d::uuid OR (%[2]s IS NOT NULL AND (
+			NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[2]s)
+			OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[2]s AND idp.department_id::text = ANY($%[5]d::text[]))))
+			OR EXISTS (SELECT 1 FROM storage_department sd WHERE sd.storage_node_id = %[3]s AND sd.department_id::text = ANY($%[5]d::text[])))`,
+		createdBy, eff, node, u, d)
+}
 
 // movesRefEditPerm: wer einen Vorgang bearbeiten darf, darf ihn auch ansehen.
 var movesRefEditPerm = map[string]string{"fault": "faults.edit", "ticket": "tickets.edit", "maintenance": "maintenance.edit", "task": "tasks.edit"}
@@ -207,10 +227,10 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 		conds = append(conds, strings.ReplaceAll(cond, "$?", "$"+strconv.Itoa(len(args))))
 	}
 	if !f.scopeAll {
+		// sichtbar: eigene Buchung, die Anlagen-Regel passt oder der Lagerort liegt in einer
+		// eigenen Abteilung (0.82.100); ohne Anlage an Orten ohne Abteilung nur mit Recht überall
 		args = append(args, f.deps)
-		conds = append(conds, fmt.Sprintf(`(m.created_by = $3::uuid OR (m.eff IS NOT NULL AND (
-			NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = m.eff)
-			OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = m.eff AND idp.department_id::text = ANY($%d::text[])))))`, len(args)))
+		conds = append(conds, movesSightSQL("m.created_by", "m.eff", "m.storage_node_id", 3, len(args)))
 	}
 	if withTab && f.tab != "" {
 		for _, d := range movesTabDefs {
@@ -389,7 +409,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
-	storages, paths := h.storagePaths(ctx)
+	_, paths := h.storagePaths(ctx) // Pfad an der Buchung: auch fremde Orte (Entscheidung 4)
 	infraPaths := infraPathByID(nodes)
 
 	if q.Get("export") == "csv" {
@@ -419,8 +439,14 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		Grouped:  q.Get("gruppe") != "keine",
 		From:     f.from.Format("2006-01-02"), To: f.to.Format("2006-01-02"),
 		Search: f.search, Part: f.part, Storage: f.storage, Infra: f.infra, RefKind: f.refKind, Person: f.person,
-		Storages: storages, People: h.userOptions(ctx), Limit: movesShowLimit,
+		People: h.userOptions(ctx), Limit: movesShowLimit,
 		BaseURL: "/inventory/movements", ResetURL: "/inventory/movements",
+	}
+	// Auswahl Lagerort: nur sichtbare Orte (Abteilung, 0.82.100); Fehler heißen „keine“
+	if !d.NewFrame { // im neuen Rahmen wählt der Baum den Ort
+		if sc, err := h.stockScopeFor(r); err == nil {
+			d.Storages, _, _ = h.stockVisiblePaths(ctx, sc)
+		}
 	}
 	for _, k := range movesRefKinds {
 		d.RefKinds = append(d.RefKinds, partnerOption{Value: k.Key, Label: k.Label})
@@ -463,6 +489,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
+	h.attachStockTree(r, &d.BaseData, "moves", stockSel{NodeID: f.storage}, nil)
 	h.render(w, "inventory_movements", d)
 }
 

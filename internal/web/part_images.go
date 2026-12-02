@@ -191,9 +191,14 @@ func searchImagesOpenverse(ctx context.Context, q string) ([]imageHit, error) {
 	return hits, nil
 }
 
-// PartImageSearchWeb liefert Bildtreffer als JSON.
+// PartImageSearchWeb liefert Bildtreffer als JSON. Mit Teil (/inventory/{id}/image-search):
+// inventory.edit für dieses Teil; ohne Teil (Neuanlage): inventory.edit irgendwo.
 func (h *Handler) PartImageSearchWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canEditParts(r) {
+	allowed := h.canEditParts(r)
+	if id := chi.URLParam(r, "id"); id != "" {
+		allowed = h.canEditPart(r, id)
+	}
+	if !allowed {
 		chatError(w, http.StatusForbidden, "keine Berechtigung")
 		return
 	}
@@ -245,7 +250,7 @@ func readImage(src io.Reader) ([]byte, string, error) {
 // action=remove entfernt nur die Zuordnung (der Anhang bleibt).
 func (h *Handler) PartImageSetWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
-	if !h.canEditParts(r) {
+	if !h.canEditPart(r, id) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

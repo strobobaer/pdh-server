@@ -1,7 +1,15 @@
 {{template "base" .}}
 
 {{define "content"}}
-<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
+{{/* Baum und Detail (Paket 2 Material): mit .Stock (neuer Rahmen) stehen die Lagerorte links im Baum,
+     Neu, Sammelanlegen und Kopieren im Menüband – hier Kennzahlen und die Karten zum Anlegen. */}}{{if .Stock}}<div class="kpis">
+  <div class="kpi"><div class="v">{{.Stats.lagerort}}</div><div class="l">{{t "Lagerorte"}}</div></div>
+  <div class="kpi"><div class="v">{{.Stats.regal}}</div><div class="l">{{t "Regale"}}</div></div>
+  <div class="kpi"><div class="v">{{.Stats.fach}}</div><div class="l">{{t "Fächer"}}</div></div>
+  <div class="kpi"><div class="v">{{.Stats.platz}}</div><div class="l">{{t "Plätze"}}</div></div>
+</div>
+<p class="rec-sub">{{t "Links einen Lagerort wählen. Neu anlegen, Sammelanlegen, Kopieren und Verschieben stehen im Menüband; Lagerorte lassen sich im Baum auch ziehen."}}</p>
+{{else}}<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px">
   <div>
     <h1 style="font-size:19px;font-weight:600">Lagerverwaltung</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">
@@ -19,7 +27,7 @@
 </div>
 {{if .CanEdit}}<div style="display:flex;justify-content:flex-end;margin:-8px 0 12px">
   <button type="button" class="btn" onclick="openStorageBulk('')"><i class="ti ti-stack-push"></i> Sammelanlegen</button>
-</div>{{end}}
+</div>{{end}}{{end}}
 {{if .Message}}<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
 {{if .Err}}<div style="font-size:12px;padding:8px 12px;border-radius:8px;margin-bottom:12px;background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 
@@ -57,17 +65,17 @@
   </form>
 </div>
 
-<div id="storage-copy" style="display:none" class="card">
-  <div class="card-title"><i class="ti ti-copy"></i> <span id="sc-title">Kopieren</span></div>
-  <form method="post" id="storage-copy-form">
+<div id="storage-copy" style="display:{{if .CopyNode}}block{{else}}none{{end}}" class="card">
+  <div class="card-title"><i class="ti ti-copy"></i> <span id="sc-title">{{with .CopyNode}}„{{.Name}}“ {{t "kopieren"}}{{else}}Kopieren{{end}}</span></div>
+  <form method="post" id="storage-copy-form"{{with .CopyNode}} action="/storage/{{.ID}}/copy"{{end}}>
     <div class="form-group"><label class="form-label">Ziel</label>
       <select name="target_id" class="form-input">
-        <option value="" data-depth="-1">– als neuer Lagerort –</option>
-        {{range .Targets}}<option value="{{.ID}}" data-depth="{{.Depth}}">{{.Path}}</option>{{end}}
+        <option value="" data-depth="-1"{{with .CopyNode}}{{if ne .Type "lagerort"}} hidden disabled{{else if not .ParentID}} selected{{end}}{{end}}>– als neuer Lagerort –</option>
+        {{range $t := .Targets}}<option value="{{$t.ID}}" data-depth="{{$t.Depth}}"{{with $.CopyNode}}{{if ge $t.Depth .Depth}} hidden disabled{{else if eq $t.ID .ParentID}} selected{{end}}{{end}}>{{$t.Path}}</option>{{end}}
       </select></div>
     <div class="br-level">
       <div class="br-level-h">Name der Kopie – oder Reihe „von–bis“ für mehrere Kopien</div>
-      {{template "bulk-range" (dict "Key" "c" "Label" "Name / Präfix")}}
+      {{$cv := ""}}{{with .CopyNode}}{{$cv = printf "%s (Kopie)" .Name}}{{end}}{{template "bulk-range" (dict "Key" "c" "Label" "Name / Präfix" "Value" $cv)}}
     </div>
     <label style="font-size:12px;display:flex;gap:6px;align-items:center;margin-bottom:10px"><input type="checkbox" name="children" value="1" checked> mit allen Unterknoten (Regale, Fächer, Plätze – ohne Bestand)</label>
     <div style="display:flex;justify-content:flex-end;gap:8px">
@@ -79,9 +87,10 @@
 {{end}}
 
 {{template "category-filter-slot" (dict "Module" "storage")}}
+<template id="storage-dept-opts"><option value="">{{t "– keine eigene (erbt) –"}}</option>{{range .DeptOptions}}<option value="{{.ID}}">{{.Name}}</option>{{end}}</template>
 <template id="storage-parent-opts"><option value="" data-depth="-1">– ganz oben (als Lagerort) –</option>{{range .Targets}}<option value="{{.ID}}" data-depth="{{.Depth}}">{{.Path}}</option>{{end}}</template>
 
-<div id="new-root" style="display:none" class="card">
+<div id="new-root" style="display:{{if .NewOpen}}block{{else}}none{{end}}" class="card">
   <div class="card-title">Lagerort anlegen</div>
   <form hx-post="/storage" hx-on::after-request="if(event.detail.successful) location.reload()">
     <input type="hidden" name="type" value="lagerort">
@@ -89,6 +98,9 @@
       <div class="form-group"><label class="form-label">Name</label><input name="name" class="form-input" placeholder="z.B. Hauptlager" required></div>
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">{{t "Abteilung"}}</label>
+        <select name="department_id" class="form-input">{{if not .RootNeedsDept}}<option value="">{{t "– keine (für alle mit Lager-Recht sichtbar) –"}}</option>{{end}}{{range .RootDeptOptions}}<option value="{{.ID}}"{{if eq .ID $.RootDept}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{if and .RootNeedsDept (not .RootDeptOptions)}}
+        <p class="rec-sub" role="note">{{t "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung."}}</p>{{end}}</div>
     </div>
     {{template "icon-button-toolbar" (dict
       "Class" "end"
@@ -102,7 +114,7 @@
   </form>
 </div>
 
-<div class="card" style="padding:16px;overflow-x:auto"{{if .CanEdit}} data-tree-move="/storage/"{{end}}>
+{{if not .Stock}}<div class="card" style="padding:16px;overflow-x:auto"{{if .CanEdit}} data-tree-move="/storage/"{{end}}>
   {{if .CanEdit}}<div class="tree-top" data-tree-top><i class="ti ti-arrow-bar-to-up"></i> {{t "Hier ablegen: ganz oben"}}</div>{{end}}
   {{range .Tree}}
     {{template "storage-node" .}}
@@ -112,7 +124,7 @@
     Noch kein Lagerort vorhanden
   </div>
   {{end}}
-</div>
+</div>{{end}}
 {{end}}
 
 {{/*
@@ -169,6 +181,8 @@
         <div class="form-group" data-loc><label class="form-label">Standort</label><input name="location" class="form-input" value="{{.Location}}" placeholder="z. B. Halle B"></div>
         <div class="form-group" data-cap><label class="form-label">Kapazität</label><input name="capacity" class="form-input" value="{{.Capacity}}" placeholder="optional"></div>
         <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input" value="{{.Description}}"></div>
+        <div class="form-group" style="grid-column:1/-1"><label class="form-label">{{t "Abteilung"}}</label>
+          <select name="department_id" class="form-input" data-current="{{.DeptOwn}}"><option value="{{.DeptOwn}}">{{if .DeptOwn}}{{t "(aktuelle Abteilung)"}}{{else}}{{t "– keine eigene (erbt) –"}}{{end}}</option></select></div>
       </div>
       <p style="font-size:11.5px;color:var(--muted);margin:2px 0 0">Reihenfolge: Lagerort → Regal → Fach → Platz (Ebenen dürfen übersprungen werden). Beim Verschieben wandert alles darunter mit, auch der Bestand.</p>
       <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
@@ -228,10 +242,25 @@ function storageEditPrep(id) {
     var m = c.className.match(/storage-(lagerort|regal|fach|platz)/);
     if (m) minChild = Math.min(minChild, storageDepth[m[1]]);
   });
-  var ps = form.elements.parent_id, ts = form.elements.type;
+  var ps = form.elements.parent_id, ts = form.elements.type, cur = ps.dataset.current || '', keepP = ps.options[0];
   ps.innerHTML = document.getElementById('storage-parent-opts').innerHTML;
   Array.from(ps.options).forEach(function (o) { if (inside[o.value]) { o.disabled = true; o.hidden = true; } });
-  ps.value = ps.dataset.current || '';
+  // Elternknoten nicht in der Auswahl (andere Abteilung): „(aktuelle Lage)“ ohne dessen Namen
+  // behalten, Tiefe aus der Art – sonst springen Lage und Art beim Speichern um
+  if (cur && keepP && !Array.from(ps.options).some(function (o) { return o.value === cur; })) {
+    keepP.value = cur;
+    keepP.dataset.depth = String(storageDepth[ts.value] - 1);
+    ps.insertBefore(keepP, ps.options[1] || null);
+  }
+  ps.value = cur;
+  // Abteilung: wählbar nur, wo die Person Lager bearbeiten darf (Server prüft dasselbe); die jetzige bleibt stehen
+  var ds = form.elements.department_id, dt = document.getElementById('storage-dept-opts');
+  if (ds && dt) {
+    var cur = ds.dataset.current || '', keep = ds.options[0];
+    ds.innerHTML = dt.innerHTML;
+    if (!Array.from(ds.options).some(function (o) { return o.value === cur; }) && keep) ds.insertBefore(keep, ds.firstChild);
+    ds.value = cur;
+  }
   var sync = function () {
     var opt = ps.options[ps.selectedIndex], d = opt && opt.value ? +opt.dataset.depth : -1;
     Array.from(ts.options).forEach(function (o) {
@@ -296,6 +325,20 @@ function openStorageBulk(parent) {
   if (!storageBulkUpd) storageBulkUpd = pdhRangeBind(f, storageBulkSync); else storageBulkUpd();
   box.scrollIntoView({behavior: 'smooth', block: 'start'});
 }
+// Verweise aus dem Menüband (neuer Rahmen): ?neu=1 und ?kopieren=<id> öffnen die Karte schon
+// auf dem Server – hier nur die Vorschau binden und den Parameter aus der Adresse nehmen
+// (sonst öffnet „neu laden“ nach dem Anlegen die Karte wieder).
+document.addEventListener('DOMContentLoaded', function () {
+  var cp = document.getElementById('storage-copy'), f = document.getElementById('storage-copy-form');
+  if (cp && f && cp.style.display === 'block' && !storageCopyUpd) storageCopyUpd = pdhRangeBind(f);
+  var nr = document.getElementById('new-root');
+  if (nr && nr.style.display === 'block') { var i = nr.querySelector('input:not([type="hidden"])'); if (i) i.focus(); }
+  try {
+    var u = new URL(location.href), had = u.searchParams.has('neu') || u.searchParams.has('kopieren');
+    u.searchParams.delete('neu'); u.searchParams.delete('kopieren');
+    if (had) history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+  } catch (e) { /* nur Komfort */ }
+});
 function openStorageCopy(id, name, type) {
   var box = document.getElementById('storage-copy'), f = document.getElementById('storage-copy-form');
   if (!box) return;

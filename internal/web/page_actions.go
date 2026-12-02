@@ -19,6 +19,9 @@ func pageActions(b *BaseData) pageActs {
 	if b.Work != nil { // Vorgangsseiten mit Baum (nur neuer Rahmen, work_ribbon.go)
 		return workPageActs(b)
 	}
+	if b.Stock != nil { // Lagerseiten mit Baum (nur neuer Rahmen, stock_ribbon.go)
+		return stockPageActs(b)
+	}
 	l := func(s string) string { return tr(b.Lang, s) }
 	it := func(action, label, icon, when string) ribbonItem {
 		return ribbonItem{Key: action, Label: l(label), Icon: icon, Action: action, When: when}
