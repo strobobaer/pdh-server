@@ -13,7 +13,9 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
+	"pdh/internal/modules/inventory"
 	"pdh/internal/modules/timetracking"
 	"pdh/pkg/middleware"
 )
@@ -541,5 +543,47 @@ func TestRibbonArchivedGrey(t *testing.T) {
 		if acts.Delete.OK || acts.Delete.Why != guardBlock {
 			t.Errorf("%s: Löschen %+v", key, acts.Delete)
 		}
+	}
+}
+
+// Eine Reservierung an einem archivierten Vorgang verbrauchen (= Entnahme) ist gesperrt; die
+// Rückgabe gibt nur Bestand frei und bleibt erlaubt.
+func TestGuardReservationConsume(t *testing.T) {
+	g := newGuardFx(t)
+	rb := rbac.NewService(rbac.NewRepository(g.pool))
+	g.must(rb.Warm(g.ctx))
+	g.h.rbac = rb
+	g.h.inv = inventory.NewService(inventory.NewRepository(g.pool))
+	g.h.hasPermHook = nil
+	call := func(hf http.HandlerFunc, action, ref string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("POST", "/reservations/ticket/"+ref+"/"+g.arch["fault"]+"/"+action, strings.NewReader("{}"))
+		rc := chi.NewRouteContext()
+		rc.URLParams.Add("kind", "ticket")
+		rc.URLParams.Add("ref", ref)
+		rc.URLParams.Add("id", g.arch["fault"]) // keine Reservierung dieser Kennung
+		ctx := context.WithValue(req.Context(), chi.RouteCtxKey, rc)
+		u := g.actor()
+		u.Role = "admin"
+		ctx = context.WithValue(ctx, "user", u)
+		w := httptest.NewRecorder()
+		hf(w, req.WithContext(ctx))
+		return w
+	}
+	if !rb.HasPermissionForUser(g.uid, "admin", "tickets.edit") {
+		t.Skip("Rolle admin ohne tickets.edit in der Labor-Datenbank")
+	}
+	if w := call(g.h.ReservationConsumeWeb, "consume", g.arch["ticket"]); w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), guardBlock) {
+		t.Errorf("Verbrauchen archiviert: %d %s", w.Code, w.Body.String())
+	}
+	// erledigt (nicht archiviert): die Prüfung lässt durch (die Reservierung gibt es nicht)
+	if w := call(g.h.ReservationConsumeWeb, "consume", g.done["ticket"]); w.Code == http.StatusLocked {
+		t.Errorf("Verbrauchen erledigt gesperrt: %s", w.Body.String())
+	}
+	// Rückgabe am archivierten Vorgang: nicht gesperrt (weder Middleware noch Handler)
+	if w := call(g.h.ReservationReturnWeb, "return", g.arch["ticket"]); w.Code == http.StatusLocked {
+		t.Errorf("Rückgabe archiviert gesperrt: %s", w.Body.String())
+	}
+	if _, reached, _ := g.guard("POST", "/reservations/ticket/"+g.arch["ticket"]+"/"+g.arch["fault"]+"/return", false); !reached {
+		t.Errorf("Middleware sperrt die Rückgabe")
 	}
 }
