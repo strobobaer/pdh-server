@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 02.12.2026, 0.82.98 auf Branch)
+### Offene Punkte (Stand 02.12.2026, 0.82.100 auf Branch)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1723,7 +1723,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Startseite (Bestand, nicht aus diesem Paket): ein Widget zeichnet ein SVG mit
     Breite −20 (Konsolenfehler „<rect> attribute width: A negative value“), bei
     1366 und 320 px gesehen.
-    **0.82.99 Kurzdetail aufklappen** (Branch `feature/kurzdetail`, gebaut 02.12.2026) (Anwender 02.12.2026: „Die
+    **0.82.99 Kurzdetail aufklappen** (auf `main`, 02.12.2026, Merge `7e248f39`, und dem Testverbund: beide Server 0.82.99, aktiv jetzt `pdh-server` 10.10.0.17; Branch `feature/kurzdetail`) (Anwender 02.12.2026: „Die
     Detailansicht soll immer unter dem Listeneintrag aufklappen, Schaltflächen
     befinden sich in der Symbolleiste“; gewählt „Nur Kurzdetail aufklappen“ und
     „Erst mergen, dann 0.82.99“): Klick auf eine Zeile der Liste bzw. einen Vorgang
@@ -1756,6 +1756,33 @@ und 3 drückt bis auf Weiteres der Anwender.
     einstellbar wie bei den Prüfpflichten der Anlagen. Einzelheiten in der Checkliste
     `docs/superpowers/notes/2026-11-30-checkliste-offene-punkte.md`, Abschnitt F.
     Erst Entwurf, vom Anwender bestätigen lassen.
+
+44. **Baum und Detail Paket 2 Material = 0.82.100** (Plan
+    `docs/superpowers/plans/2026-12-02-baum-detail-paket2-material.md`, Ledger
+    `.superpowers/sdd/2026-12-02-baum-detail-paket2-material/`, Branch
+    `feature/baum-detail-material`; Migration 241: `storage_nodes.department_id`,
+    Sichten `storage_department` und `spare_part_department`; kein neues Recht):
+    Ersatzteile, Lager und Lagerbewegungen zeigen im neuen Rahmen links den
+    Lagerortbaum (gemeinsamer Baum `tree_frame.go`, `stock_*.go`), ein Klick auf ein
+    Teil klappt die Kurzansicht `/inventory/{id}/brief` auf, Menüband „Lager“,
+    Lagerorte per Ziehen ordnen, Abteilung der Lagerorte (vererbt, Teile gelten dort,
+    wo sie liegen), Export und Spaltenwahl der Teileliste. Rechte je Datensatz mit
+    `hasPermRec` (Sicht in Liste, Baum, Kurzansicht, Detail, Bewegungen, Strg+K,
+    Etiketten, Inventur; Buchen in der Abteilung des Orts). Entscheidungen des
+    Anwenders 02.12.2026 (Plan-Ende, Entwurf Abschnitt 7): Feld „Abteilung“ in beiden
+    Oberflächen; Bestand an Orten fremder Abteilungen als Menge mit „Lagerort einer
+    anderen Abteilung“ ohne Pfad; Lagerbewegungen sichtbar, wenn Anlage oder Ort in
+    der eigenen Abteilung liegt; oberster Lagerort ohne Abteilung nur mit Recht
+    überall (mit `inventory.create` in der Abteilung genügt es sonst); Startseiten-
+    Widgets mit Abteilungsfilter. Stand: gebaut, offen: Browserprüfung,
+    Schlussprüfung, Merge, Testverbund. Bekannte Befunde, nicht behoben: die
+    Lesewege der Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) haben weder
+    Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.101; Kanban,
+    Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
+    `hasPermRec`; der Lieferschein bucht mit `inventory.edit`; die schreibenden
+    Prüfungen mit `hasPermRec` lassen bei einem Datenbankfehler offen (Bestand).
+    Ausblick **0.82.101**: Umbuchen und Inventur als eigene Seiten
+    (`inventory.book` zum Zählen, `inventory.correct` zum Buchen der Differenzen).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

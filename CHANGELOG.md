@@ -10,6 +10,28 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.100] – 2026-12-02
+
+### Neu
+- Neue Oberfläche: Ersatzteile, Lager und Lagerbewegungen zeigen links den Lagerortbaum; ein Teil an mehreren Orten steht an jedem Ort.
+- Ein Klick auf ein Ersatzteil klappt eine Kurzansicht auf – Bestand je Ort, Mindestbestand, reserviert, Lieferant und die letzten Bewegungen.
+- Menüband „Lager“ mit Neu, Buchen, Ersatzteil, Lagerort, Ansichten und Liste; eine graue Taste nennt im Hinweis, warum sie nicht geht.
+- Lagerorte bekommen eine Abteilung, die Unterorte erben; ein Ersatzteil gilt dort, wo es liegt.
+- Die Ersatzteilliste lässt sich exportieren, die Spalten sind wählbar.
+
+### Geändert
+- Lagerorte ordnest du in der neuen Oberfläche direkt im Baum per Ziehen.
+- Ein neuer oberster Lagerort bekommt eine Abteilung; das Recht „Lager anlegen“ in dieser Abteilung genügt, ohne Abteilung braucht es das Recht in allen Abteilungen.
+- Das Feld „Abteilung“ steht auch in der klassischen Oberfläche – im Formular des Lagerorts, bei „Neuer Lagerort“ und in der Übersichtszeile; sonst sieht sie aus wie bisher.
+- „Material buchen“ und die Lagerseiten haben in der neuen Oberfläche keine zweite Überschrift mehr.
+- Die Lagerort-Auswahl der klassischen Lagerbewegungen zeigt nur noch Lagerorte, die du sehen darfst.
+
+### Sicherheit
+- Ersatzteile und Lagerorte zeigt das PDH nur noch dort, wo du ein Lager-Recht in ihrer Abteilung hast; gebucht wird mit dem Recht in der Abteilung des Lagerorts.
+- Die Seite eines Lagerorts zeigt nur die Teile und Bewegungen, die du sehen darfst; die Historie eines Ersatzteils sieht nur, wer das Teil sehen darf.
+- Etiketten und die Suche mit Strg+K beachten die Abteilungen der Lagerorte.
+- Die Inventur prüft Recht und Abteilung der Lagerorte.
+
 ## [0.82.99] – 2026-12-02
 
 ### Neu

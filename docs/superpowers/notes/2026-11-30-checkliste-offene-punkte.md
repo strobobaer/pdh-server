@@ -157,10 +157,11 @@ Sicht unsichtbar, Funktionen ausgegraut.
   Rüstzeiten): Vorgänge als Blätter im Infrastrukturbaum, Detail in der Mitte, Reiter im Menüband
   und als Auswahl, Funktionen ausgegraut ohne Recht, Standard Liste, keine doppelte Überschrift,
   globales Suchfeld im Menüband.
-- [ ] 0.82.99 Kurzdetail aufklappen (Anwender 02.12.2026): Zeile in der Liste bzw. Vorgang im
+- [x] 0.82.99 Kurzdetail aufklappen (auf main und Testverbund) (Anwender 02.12.2026): Zeile in der Liste bzw. Vorgang im
   Baum klappt unter der Zeile eine Kurzansicht auf; volle Detailseite per Doppelklick oder
   „Öffnen“ im Menüband; Knöpfe nur im Menüband, für die aufgeklappte Zeile. Vor Paket 2.
-- [ ] Paket 2: Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen).
+- [ ] Paket 2 = 0.82.100 Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen, Abteilung der Lagerorte): gebaut, Merge offen.
+- [ ] 0.82.101 Umbuchen und Inventur als eigene Seiten (danach: Lesewege der Schnittstelle mit Recht und Abteilung).
 - [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen).
 - [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
 - [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen – mit dem neuen Rechtskataster, siehe F –, Daten, KVP, Projekte, Stillstände).
