@@ -1777,7 +1777,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Widgets mit Abteilungsfilter. Stand: gebaut, offen: Browserprüfung,
     Schlussprüfung, Merge, Testverbund. Bekannte Befunde, nicht behoben: die
     Lesewege der Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) haben weder
-    Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.102; Kanban,
+    Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.103; Kanban,
     Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
     `hasPermRec`; der Lieferschein bucht mit `inventory.edit`; die schreibenden
     Prüfungen mit `hasPermRec` lassen bei einem Datenbankfehler offen (Bestand).
@@ -1787,17 +1787,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     oberster Ort `gateEverywhere`), Inventur buchen je Teil wie Einzelbuchung
     (`StocktakeBookAllowed`), Buchen-Taste mit festem Ort nach `bookAllowedAt`,
     Kopie ganz oben und Anlage am Teil entfernen nur mit Recht überall. Bestätigt:
-    die Lesewege der Schnittstelle bleiben bis nach 0.82.102 wie sie sind. Geparkt:
+    die Lesewege der Schnittstelle bleiben bis nach 0.82.103 wie sie sind. Geparkt:
     Wettläufe zwischen Prüfung und Schreiben bei paralleler Umorganisation (Abteilung
     oder Lage eines Orts ändert sich zwischen Rechteprüfung und Buchung bzw.
     Inventur-Buchung; Sperre `treeMoveMu` nur für Verschieben/Bearbeiten, je Prozess);
     Tiefengrenze 50 in den Sichten `storage_department`/`infrastructure_department`
     (tiefere Ketten erben keine Abteilung); klassisches Lager (`storage.gohtml`)
     setzt bei 4xx weiter `isError = false` (Bestand, nur neue Lagerort-Seite behoben).
-    Ausblick **0.82.102**: Umbuchen und Inventur als eigene Seiten
+    Ausblick **0.82.103**: Umbuchen und Inventur als eigene Seiten
     (`inventory.book` zum Zählen, `inventory.correct` zum Buchen der Differenzen).
 
-45. **0.82.101 Archivierte Vorgänge an der Anlage, zurückholen** (Wunsch des
+45. **0.82.102 Archivierte Vorgänge an der Anlage, zurückholen** (Wunsch des
     Anwenders 02.12.2026: „archivierte Vorgänge sollen weiterhin im Anlagenstamm
     sichtbar sein, nun eben nicht bearbeitbar; Admins und Manager können den Status
     ändern, um sie aus dem Archiv zurückzuholen und nachträglich zu bearbeiten“).
@@ -1807,13 +1807,28 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Vorgänge aus dem Archiv zurückholen“ je Art (Störungen, Tickets, Aufgaben,
     Wartung) mit Abteilungsebene, per Migration an Admin und Manager; beim
     Zurückholen Status wählen (z. B. Offen, In Arbeit) und Grund eintragen, beides in
-    der Historie, danach normal bearbeitbar. Kommt **vor** Umbuchen/Inventur, die damit
-    0.82.102 werden. Dazu (Anwender 02.12.2026): **automatische Archivierung** – ein
+    der Historie, danach normal bearbeitbar. Kommt nach dem Abgleich (0.82.101, Punkt 46) und **vor**
+    Umbuchen/Inventur (0.82.103). Dazu (Anwender 02.12.2026): **automatische Archivierung** – ein
     abgeschlossener Vorgang wird nach einer je Vorgangsart einstellbaren Zahl von Tagen
     archiviert (setzt `archived_at`, das es an Störungen, Tickets, Aufgaben, Wartung,
     Rüstzeiten schon gibt), Vorgabe **10 Tage**; Einstellung vermutlich unter „Regeln &
     Einstellungen“ der Art (im Entwurf klären: Recht, 0 = nie, Lauf im Tagesjob, nicht
     am Spiegel). Nicht begonnen; erst Entwurf/Plan.
+
+46. **0.82.101 Abgleich: Regel-Liste je Zielart, rückwirkend umwandeln, Beendigung,
+    Zuständigkeit nach Kategorie, Kommentare** (Wünsche des Anwenders 02.12.2026,
+    „Direkt nach 0.82.100“): Entwurf
+    `docs/superpowers/specs/2026-12-02-abgleich-zielart-design.md` (Abschnitte 1–7
+    entschieden), Bestand `docs/superpowers/notes/2026-12-02-abgleich-zielart-bestand.md`.
+    Regel-Liste (erste passende Regel) für Störung, Ticket, Rüstzeit, Stillstand und
+    „Ordnung & Sauberkeit“ (wie Rüstzeit, getrennt ausgewertet, ohne Höchstdauer);
+    rückwirkend umwandeln mit Vorschau (alles mitnehmen, alter Vorgang mit
+    Weiterleitung, still); „Beendet am“ aus dem Fremdsystem setzt fertig mit diesem
+    Datum ohne Material/Zeit, Reservierungen frei, geleertes Datum öffnet wieder;
+    Kategorie → Gruppe/Abteilung/Person an der Kategorie und in der Zuordnungsliste
+    (Liste geht vor); Kommentare aus zweiter Tabelle (Störungs-ID, Benutzer, Zeit)
+    über eine Regel je Spalte → Maßnahme/Ursache/Kommentar (Vorgabe Kommentar).
+    Nächster Schritt: Bauplan.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

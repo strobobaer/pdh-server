@@ -143,8 +143,8 @@ ausgewählt werden können.**
   - [ ] Paket 4 Weitere Aktion-Seiten – rückt hinter den Umbau „Baum und Detail“ (Anwender 01.12.2026).
   - [ ] Paket 5 = 0.82.99 Vorlagen (Inhalt).
   - [ ] Paket 6 = 0.82.100 Korrektur einheitlich, Umbuchen und Storno.
-  - [ ] Paket 7 = 0.82.101 Zuordnen und „wer und wann“.
-  - [ ] Paket 8 = ab 0.82.102 Freigabe der Zeiten, Inventur, Druck, Textbausteine.
+  - [ ] Paket 7 (Nummer folgt) Zuordnen und „wer und wann“.
+  - [ ] Paket 8 (Nummer folgt) Freigabe der Zeiten, Inventur, Druck, Textbausteine.
   - [ ] Ressourcen buchen und Lizenzen – zu entscheiden (Entwurf Abschnitt 5).
 
 ## E. Umbau aller Seiten auf „Baum und Detail“ (Anwender 01.12.2026)
@@ -161,8 +161,8 @@ Sicht unsichtbar, Funktionen ausgegraut.
   Baum klappt unter der Zeile eine Kurzansicht auf; volle Detailseite per Doppelklick oder
   „Öffnen“ im Menüband; Knöpfe nur im Menüband, für die aufgeklappte Zeile. Vor Paket 2.
 - [ ] Paket 2 = 0.82.100 Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen, Abteilung der Lagerorte): gebaut, Merge offen.
-- [ ] 0.82.101 Archivierte Vorgänge an der Anlage sichtbar (nur lesend), Zurückholen mit neuem Recht für Admin/Manager, Status wählen + Grund (Anwender 02.12.2026). Dazu automatische Archivierung abgeschlossener Vorgänge nach einstellbarer Zahl von Tagen je Vorgangsart, Vorgabe 10 Tage.
-- [ ] 0.82.102 Umbuchen und Inventur als eigene Seiten (danach: Lesewege der Schnittstelle mit Recht und Abteilung).
+- [ ] 0.82.102 Archivierte Vorgänge an der Anlage sichtbar (nur lesend), Zurückholen mit neuem Recht für Admin/Manager, Status wählen + Grund (Anwender 02.12.2026). Dazu automatische Archivierung abgeschlossener Vorgänge nach einstellbarer Zahl von Tagen je Vorgangsart, Vorgabe 10 Tage.
+- [ ] 0.82.103 Umbuchen und Inventur als eigene Seiten (danach: Lesewege der Schnittstelle mit Recht und Abteilung).
 - [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen).
 - [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
 - [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen – mit dem neuen Rechtskataster, siehe F –, Daten, KVP, Projekte, Stillstände) Anwender 02.12.2026: Listenseite mit Baum, Kurzansicht und Menüband ausdrücklich auch für Stillstände, KVP, Projekte usw.; nicht vorziehen, Reihenfolge bleibt.
