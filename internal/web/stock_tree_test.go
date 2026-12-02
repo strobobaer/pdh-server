@@ -109,8 +109,8 @@ func TestBuildStockTreeNoLocationLast(t *testing.T) {
 	}
 	rows := []stockLeafRow{
 		{PartID: "PC", NodeID: "F1", Name: "C-Teil", Qty: 1, Stock: 1, HasSupplier: true},
-		{PartID: "PA", NodeID: "X", Name: "A-Teil", Number: "A-9", Unit: "Stk", Qty: 4, Stock: 4, HasSupplier: true}, // nur am inaktiven Ort
-		{PartID: "PB", Name: "B-Teil", Stock: 0, HasSupplier: true},                                                  // ohne Bestand
+		{PartID: "PA", NodeID: "", Name: "A-Teil", Number: "A-9", Unit: "Stk", Stock: 4, HasSupplier: true}, // nur am inaktiven Ort (stockTreeRows: NodeID leer)
+		{PartID: "PB", Name: "B-Teil", Stock: 0, HasSupplier: true},                                         // ohne Bestand
 	}
 	v := buildStockTree(stockTreeInput{Nodes: flat, Rows: rows, Page: "parts", Lang: "de"})
 	if v.NoInfra == nil {
@@ -166,6 +166,20 @@ func TestBuildStockTreeForeignNodesHidden(t *testing.T) {
 	f1 := findStockNode(v.Nodes, "F1")
 	if f1 == nil || !reflect.DeepEqual(leafIDs(f1.Leaves), []string{"P1"}) {
 		t.Fatalf("Fach unter dem Lagerort: %+v", v.Nodes)
+	}
+	// Teil nur am fremden Ort: kein Blatt, nicht unter „Ohne Lagerort“, zählt aber wie in der Liste
+	if v.NoInfra != nil {
+		t.Errorf("Teil nur am fremden Ort unter „Ohne Lagerort“: %+v", v.NoInfra)
+	}
+	if strings.Contains(out, "Teil fremd") {
+		t.Errorf("Blatt für das Teil am fremden Ort: %s", out)
+	}
+	if v.Total != 2 {
+		t.Errorf("Total = %d, erwartet 2 (wie die Liste unter „Alle Lagerorte“)", v.Total)
+	}
+	vp := buildStockTree(stockTreeInput{Nodes: flat, Rows: rows, Page: "part", Sel: stockSel{PartID: "P2"}, Lang: "de"})
+	if vp.SelHint == "" {
+		t.Error("Teileseite eines Teils nur am fremden Ort ohne Hinweis")
 	}
 	// ohne Sicht: nichts
 	if got := visibleStockNodes(nodes, stockScope{}, deptListHas); len(got) != 0 {

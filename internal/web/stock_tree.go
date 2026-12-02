@@ -538,7 +538,10 @@ func buildStockTree(in stockTreeInput) treeView {
 		v.Chips = stockChips(in)
 	}
 
-	// Blätter je Ort; Teile ohne Blatt an einem bekannten Ort einmal unter „Ohne Lagerort“.
+	// Blätter je sichtbarem Ort; Zeilen an fremden (unsichtbaren) Orten fallen weg. Unter
+	// „Ohne Lagerort“ nur Teile ohne Bestand an einem aktiven Ort (Zeile mit leerem NodeID, wie
+	// der Listenfilter ?lagerort=ohne). Ein Teil nur an fremden Orten hat kein Blatt, zählt aber
+	// unter „Alle Lagerorte“ wie in der Liste mit.
 	selLeaf := in.Sel.PartID
 	if selLeaf == "" {
 		selLeaf = in.Sel.OpenID
@@ -547,9 +550,9 @@ func buildStockTree(in stockTreeInput) treeView {
 		selLeaf = t // Lagerbewegungen eines Teils: seine Blätter markiert
 	}
 	leaves := map[string][]treeLeaf{}
-	placed := map[string]bool{}
-	noneRow := map[string]stockLeafRow{}
-	var noneOrder []string
+	var none []treeLeaf
+	listed := map[string]bool{} // Teile der Liste (nach Auswahl) – Anzahl „Alle Lagerorte“
+	noneSeen := map[string]bool{}
 	selFound := false
 	for _, r := range in.Rows {
 		if storagePage {
@@ -561,25 +564,18 @@ func buildStockTree(in stockTreeInput) treeView {
 		if !stockChipMatch(r, chip) {
 			continue
 		}
-		if r.NodeID != "" && known[r.NodeID] {
+		listed[r.PartID] = true
+		switch {
+		case r.NodeID == "":
+			if !noneSeen[r.PartID] {
+				noneSeen[r.PartID] = true
+				none = append(none, stockLeaf(in.Lang, r, stockTreeNoneID, r.Stock, links.leaf))
+				selFound = selFound || r.PartID == selLeaf
+			}
+		case known[r.NodeID]:
 			leaves[r.NodeID] = append(leaves[r.NodeID], stockLeaf(in.Lang, r, r.NodeID, r.Qty, links.leaf))
-			placed[r.PartID] = true
 			selFound = selFound || r.PartID == selLeaf
-			continue
 		}
-		if _, ok := noneRow[r.PartID]; !ok {
-			noneRow[r.PartID] = r
-			noneOrder = append(noneOrder, r.PartID)
-		}
-	}
-	var none []treeLeaf
-	for _, id := range noneOrder {
-		if placed[id] {
-			continue // Bestand an einem sichtbaren Ort – nur dort
-		}
-		r := noneRow[id]
-		none = append(none, stockLeaf(in.Lang, r, stockTreeNoneID, r.Stock, links.leaf))
-		selFound = selFound || id == selLeaf
 	}
 	for id := range leaves {
 		sortStockLeaves(leaves[id])
@@ -602,6 +598,9 @@ func buildStockTree(in stockTreeInput) treeView {
 		v.Multi = true
 	}
 	v.Nodes, v.NoInfra, v.Total = assembleTree(ai)
+	if !storagePage {
+		v.Total = len(listed) // auch Teile nur an fremden Orten (ohne Blatt), wie die Liste
+	}
 	if v.NoInfra != nil {
 		v.NoInfra.URL = links.node(stockTreeNoneID)
 		if v.NoInfra.More > 0 {
