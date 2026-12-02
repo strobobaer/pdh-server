@@ -184,6 +184,32 @@ func TestCategoryFormOptionsByDept(t *testing.T) {
 	if w := save(url.Values{"assign_group_id": {""}, "assign_user_id": {uA2}, "responsible_user_id": {""}}); w.Code != http.StatusSeeOther {
 		t.Fatalf("aufgelöste Gruppe entfernen: %d %s", w.Code, w.Body.String())
 	}
+
+	// Zusatzrunde (Codex): die Rechteprüfung läuft über dieselbe Transaktion –
+	// mit nur einer Verbindung im Pool wartet das Speichern nicht auf eine zweite.
+	cfg, err := pgxpool.ParseConfig(dsn)
+	must(err)
+	cfg.MaxConns = 1
+	pool1, err := pgxpool.NewWithConfig(ctx, cfg)
+	must(err)
+	defer pool1.Close()
+	gA2 := id(`INSERT INTO user_groups (name, department_id) VALUES ($1, $2::uuid) RETURNING id::text`, "Gruppe A2 "+sfx, deptA)
+	defer func() { _, _ = pool.Exec(ctx, `DELETE FROM user_groups WHERE id = $1::uuid`, gA2) }()
+	h1 := &Handler{db: pool1, rbac: rb}
+	vals := url.Values{"id": {cat}, "name": {"Zust" + sfx}, "color": {"#6366f1"}, "icon": {"ti-hash"},
+		"assign_group_id": {gA2}, "assign_user_id": {uA2}, "responsible_user_id": {""}}
+	tctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodPost, "/categories", strings.NewReader(vals.Encode())).WithContext(tctx)
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	h1.CategorySaveWeb(w, asActor(req))
+	if loc := w.Header().Get("Location"); w.Code != http.StatusSeeOther || !strings.Contains(loc, "msg=") {
+		t.Fatalf("eine Verbindung im Pool: %d %s", w.Code, loc)
+	}
+	if g, _, _ := stored(); g != gA2 {
+		t.Fatalf("Gruppe nicht gespeichert: %q", g)
+	}
 }
 
 // Formular der Kategorie und Zeile der Liste „Kategorie“ zeigen die drei

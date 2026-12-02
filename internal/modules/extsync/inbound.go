@@ -347,7 +347,9 @@ type inboundRun struct {
 	// Hinausschreiben kürzen kann (siehe truncatableFields, foldTruncated).
 	truncCols map[string]Column
 	// lookups: Nachschlagetabellen des Profils (einmal je Lauf geladen).
-	lookups []Lookup
+	// lookupsSet: vom Aufrufer übergeben (RetroWithLookups) – nicht neu laden.
+	lookups    []Lookup
+	lookupsSet bool
 	// perRow: die Regel-Liste rules (Vorgabe-Art def) entscheidet je Zeile über
 	// die Zielart (Entwurf 3.2, 0.82.101).
 	perRow bool
@@ -770,11 +772,14 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	if !r.opt.Dry && r.in.SystemUser == "" {
 		return errors.New("Systembenutzer fehlt")
 	}
-	lookups, err := r.in.Store.Lookups(ctx, p.ID)
-	if err != nil {
-		return err
+	if !r.lookupsSet {
+		lookups, err := r.in.Store.Lookups(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		r.lookups = lookups
 	}
-	r.lookups = lookups
+	var err error
 	// Zuordnungslisten einmal je Lauf (Entwurf 3.9).
 	if r.mapTargets, err = r.in.Store.MapTargets(ctx, p.ID); err != nil {
 		return err

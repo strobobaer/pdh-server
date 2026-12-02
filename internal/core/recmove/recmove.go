@@ -1030,7 +1030,7 @@ func userName(col string) string {
 
 // carry: Angaben ohne Gegenstück in der Zielart als Vermerk; Zuständig und
 // Verantwortlich ziehen mit, wo beide Arten die Spalten haben (Ticket,
-// Störmeldung, Rüstzeit, Ordnung & Sauberkeit).
+// Störmeldung, Rüstzeit, Ordnung & Sauberkeit), sonst (Stillstand) Vermerk.
 func (m *mover) carry(ctx context.Context) error {
 	from, to := m.s.kind, m.req.ToKind
 	add := func(label, v string) {
@@ -1088,7 +1088,23 @@ func (m *mover) carry(ctx context.Context) error {
 		if archived != nil && m.s.end == nil {
 			add("Im Archiv seit", archived.Local().Format("02.01.2006 15:04"))
 		}
-	case from == KindDowntime && isRecord(to):
+	case isSetup(from) && to == KindDowntime:
+		// Der Stillstand hat weder Zuständige noch eine Taste: als Vermerk.
+		var button, assignedName, responsibleName string
+		var archived *time.Time
+		if err := m.tx.QueryRow(ctx, `SELECT s.button_name, `+userName("s.assigned_to")+`, `+userName("s.responsible_to")+`, s.archived_at
+			FROM setup_times s WHERE s.id = $1::uuid`, m.s.id).Scan(&button, &assignedName, &responsibleName, &archived); err != nil {
+			return fmt.Errorf("umwandeln: angaben lesen: %w", err)
+		}
+		add("Zuständig", assignedName)
+		add("Verantwortlich", responsibleName)
+		add("Taste", button)
+		if archived != nil && m.s.end == nil {
+			add("Im Archiv seit", archived.Local().Format("02.01.2006 15:04"))
+		}
+	case from == KindDowntime:
+		// Ticket, Störmeldung, Rüstzeit und Ordnung & Sauberkeit kennen
+		// „beendet von“ nicht: als Vermerk.
 		var endedBy string
 		var archived *time.Time
 		if err := m.tx.QueryRow(ctx, `SELECT `+userName("d.ended_by")+`, d.archived_at FROM downtimes d WHERE d.id = $1::uuid`, m.s.id).

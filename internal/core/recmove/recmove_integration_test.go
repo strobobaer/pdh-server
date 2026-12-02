@@ -786,3 +786,38 @@ func TestConvertInvalidDowntimeReasonBlocked(t *testing.T) {
 		}
 	}
 }
+
+// Zusatzrunde (Codex): zwischen Rüstzeit und Stillstand gehen Zuständig,
+// Verantwortlich, Taste und „beendet von“ nicht verloren – der Stillstand hat
+// die Spalten nicht, die Rüstzeit kennt „beendet von“ nicht: Vermerk.
+func TestConvertSetupDowntimeCarries(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	var sid string
+	must(t, pool.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, origin, status, max_minutes, grace_minutes, note,
+			created_by, button_name, assigned_to, responsible_to)
+		VALUES ($1::uuid, '2026-11-07 06:00+00', '2026-11-07 07:00+00', $2::uuid, 'sync', 'done', 120, 15, 'Band', $3::uuid, 'Formatwechsel', $3::uuid, $3::uuid)
+		RETURNING id::text`, infra, setupReason(t, pool), systemUser).Scan(&sid))
+	res := convert(t, pool, Request{FromKind: "setup", FromID: sid, ToKind: "downtime", ActorID: systemUser})
+	if res.Blocked != "" {
+		t.Fatalf("Rüstzeit → Stillstand gesperrt: %s", res.Blocked)
+	}
+	for _, want := range []string{"Zuständig: ", "Verantwortlich: ", "Taste: Formatwechsel"} {
+		if n := histHas(t, pool, "downtime", res.NewID, want); n != 1 {
+			t.Errorf("Stillstand: Vermerk %q %d-mal", want, n)
+		}
+	}
+	var did string
+	must(t, pool.QueryRow(ctx, `INSERT INTO downtimes (infrastructure_id, started_at, ended_at, origin, note, created_by, ended_by)
+		VALUES ($1::uuid, '2026-11-08 06:00+00', '2026-11-08 07:00+00', 'sync', 'Stand', $2::uuid, $2::uuid) RETURNING id::text`,
+		newInfra(t, pool), systemUser).Scan(&did))
+	res = convert(t, pool, Request{FromKind: "downtime", FromID: did, ToKind: "setup", ActorID: systemUser,
+		Need: map[string]string{"setup_reason_id": setupReason(t, pool)}})
+	if res.Blocked != "" {
+		t.Fatalf("Stillstand → Rüstzeit gesperrt: %s", res.Blocked)
+	}
+	if n := histHas(t, pool, "setup", res.NewID, "Beendet von: "); n != 1 {
+		t.Errorf("Rüstzeit: „Beendet von“ %d-mal", n)
+	}
+}

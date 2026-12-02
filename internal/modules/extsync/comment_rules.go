@@ -226,11 +226,31 @@ func CauseLine(e CauseEntry, loc *time.Location) string {
 	if e.At != nil && !e.At.IsZero() {
 		head = append(head, e.At.In(loc).Format("02.01.2006 15:04"))
 	}
-	text := strings.TrimSpace(e.Text)
+	text := maskCauseSeparator(strings.TrimSpace(e.Text))
 	if len(head) == 0 {
 		return text
 	}
 	return strings.Join(head, ", ") + ": " + text
+}
+
+// causeSeparatorMasked: so steht eine Trennzeile, die ein übernommener Text
+// selbst enthält (Halbgeviert- statt Geviertstrich) – sichtbar, aber keine
+// Trennzeile für SplitCause.
+const causeSeparatorMasked = "– Aus dem Fremdsystem –"
+
+// maskCauseSeparator macht Zeilen, die genau der Trennzeile entsprechen,
+// unkenntlich: die einzige Trennzeile im Feld ist die von ComposeCause.
+func maskCauseSeparator(text string) string {
+	if !strings.Contains(text, CauseSeparator) {
+		return text
+	}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if strings.TrimSpace(l) == CauseSeparator {
+			lines[i] = strings.Replace(l, CauseSeparator, causeSeparatorMasked, 1)
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // ComposeCause setzt das Feld „Ursache“ zusammen: von Hand, Leerzeile,

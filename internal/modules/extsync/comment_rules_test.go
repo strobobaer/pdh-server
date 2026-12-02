@@ -149,3 +149,21 @@ func TestSplitCauseSeparatorOwnLine(t *testing.T) {
 		t.Fatalf("CRLF: %q / %q", h, f)
 	}
 }
+
+// Zusatzrunde (Codex): steht die Trennzeile selbst als Zeile in einer
+// übernommenen Ursache, wird sie dort unkenntlich gemacht – die einzige
+// Trennzeile ist die von ComposeCause, nichts vom Fremdtext wird Handtext.
+func TestComposeCauseMasksSeparatorInForeign(t *testing.T) {
+	text := "Zeile eins\n" + CauseSeparator + "\nZeile drei"
+	got := ComposeCause("Von Hand", []CauseEntry{{Author: "Meier", Text: text}}, time.UTC)
+	hand, foreign := SplitCause(got)
+	if hand != "Von Hand" || !strings.Contains(foreign, "Zeile eins") || !strings.Contains(foreign, "Zeile drei") {
+		t.Fatalf("Zerlegen: %q / %q", hand, foreign)
+	}
+	if strings.Count(got, CauseSeparator) != 1 {
+		t.Fatalf("Trennzeile %d-mal: %q", strings.Count(got, CauseSeparator), got)
+	}
+	if h, f := SplitCause(JoinCause("Neu", foreign)); h != "Neu" || f != foreign {
+		t.Fatalf("Rundlauf: %q / %q", h, f)
+	}
+}

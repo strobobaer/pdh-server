@@ -268,7 +268,7 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		next := assignFromForm(r, categoryAssignNames, cur)
-		if !h.mayChangeAssign(ctx, r, cur, next) {
+		if !h.mayChangeAssign(ctx, tx, r, cur, next) {
 			denied = true
 			return errCategoryAssignDenied
 		}

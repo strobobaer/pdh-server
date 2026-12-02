@@ -511,7 +511,7 @@ func (h *Handler) syncApplyMapEntries(ctx context.Context, profileID string, r *
 				return err
 			}
 		}
-		if p.assign && !h.mayChangeAssign(ctx, r, p.assignCur, p.assignNext) {
+		if p.assign && !h.mayChangeAssign(ctx, nil, r, p.assignCur, p.assignNext) {
 			return fmt.Errorf("Nummer „%s“: %w", c.Key, errSyncMapAssign)
 		}
 		todo = append(todo, p)

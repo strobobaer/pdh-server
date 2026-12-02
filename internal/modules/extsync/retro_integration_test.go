@@ -578,3 +578,25 @@ func TestRunnerTwoExclusivesKeepOthersRunning(t *testing.T) {
 		t.Fatalf("Warteliste: %d offen, erwartet 0", n)
 	}
 }
+
+// Zusatzrunde (Codex): RetroWithLookups nutzt genau die übergebenen
+// Nachschlagetabellen. Wird die Einrichtung nach der Prüfung geändert (hier:
+// eine Nachschlagetabelle, die mit der Attrappe nicht lesbar ist), wirkt das
+// nicht auf den laufenden Auftrag; Retro ohne Übergabe lädt sie neu.
+func TestRetroUsesPassedLookups(t *testing.T) {
+	f := newInFix(t, fixOpt{})
+	f.row(1, "eins", "hoch", "offen")
+	f.mustRun()
+	ctx := context.Background()
+	checked, err := f.s.Lookups(ctx, f.p.ID)
+	must(t, err)
+	// Änderung nach der Prüfung des Fingerabdrucks
+	must(t, f.s.ReplaceLookups(ctx, f.p.ID, []Lookup{{ForeignColumn: "Nr", Schema: "dbo", Table: "Gibtsnicht", KeyColumn: "Nr", TextColumn: "Text"}}))
+	if _, err := f.in.Retro(ctx, f.p, f.maps, f.ff, f.d, true, nil); err == nil {
+		t.Fatal("Retro ohne Übergabe hat die geänderten Nachschlagetabellen nicht neu geladen")
+	}
+	r, err := f.in.RetroWithLookups(ctx, f.p, f.maps, checked, f.ff, f.d, true, nil)
+	if err != nil || r.SkippedReason != "" || r.Retro == nil {
+		t.Fatalf("mit übergebenen Nachschlagetabellen: %v %+v", err, r)
+	}
+}

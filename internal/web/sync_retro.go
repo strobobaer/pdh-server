@@ -244,8 +244,9 @@ var errSyncRetroChanged = errors.New("Einrichtung geändert – bitte Vorschau n
 
 // syncRetroRun fährt den Auftrag (Goroutine) und hält Fortschritt und Ergebnis
 // fest. Vorschau und Ausführung laufen über Runner.Exclusive (Verbindung
-// belegt, Wartungssperre beim tatsächlichen Start). Profil und Zuordnungen
-// werden erst dann geladen und genau so verwendet; die Vorschau merkt sich
+// belegt, Wartungssperre beim tatsächlichen Start). Profil, Zuordnungen und
+// Nachschlagetabellen werden erst dann geladen und genau so an den Lauf
+// übergeben (RetroWithLookups); die Vorschau merkt sich
 // deren Fingerabdruck, die Ausführung bricht ab, wenn er nicht mehr dem der
 // Vorschau entspricht (Fingerprint des Auftrags, beim Start gesetzt).
 func (h *Handler) syncRetroRun(profileID string, dry bool, userID string) {
@@ -305,7 +306,7 @@ func (h *Handler) syncRetroRun(profileID string, dry bool, userID string) {
 			if err != nil {
 				return err
 			}
-			res, err = h.syncInbound().Retro(ctx, p, maps, f, d, dry, progress)
+			res, err = h.syncInbound().RetroWithLookups(ctx, p, maps, lookups, f, d, dry, progress)
 			return err
 		})
 	}()

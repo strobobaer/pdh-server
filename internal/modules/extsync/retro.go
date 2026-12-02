@@ -181,6 +181,21 @@ func (s *retroState) block(fk, kind, reason string) {
 // (Richtung DirRetro). progress (darf nil sein) meldet bearbeitete und alle
 // verknüpften Zeilen. Fortschrittsmarke und Zeitplan des Profils bleiben.
 func (in *Inbound) Retro(ctx context.Context, p *Profile, maps []FieldMap, f Foreign, d Dialect, dry bool, progress func(done, total int)) (run *Run, err error) {
+	return in.retro(ctx, p, maps, nil, f, d, dry, progress)
+}
+
+// RetroWithLookups wie Retro, aber mit den schon geladenen Nachschlagetabellen:
+// Profil, Zuordnungen und Nachschlagetabellen sind genau der Stand, dessen
+// Fingerabdruck der Aufrufer geprüft hat – der Lauf lädt sie nicht neu.
+func (in *Inbound) RetroWithLookups(ctx context.Context, p *Profile, maps []FieldMap, lookups []Lookup, f Foreign, d Dialect, dry bool, progress func(done, total int)) (*Run, error) {
+	if lookups == nil {
+		lookups = []Lookup{}
+	}
+	return in.retro(ctx, p, maps, lookups, f, d, dry, progress)
+}
+
+// retro: lookups == nil lädt die Nachschlagetabellen im Lauf.
+func (in *Inbound) retro(ctx context.Context, p *Profile, maps []FieldMap, lookups []Lookup, f Foreign, d Dialect, dry bool, progress func(done, total int)) (run *Run, err error) {
 	if p == nil {
 		return nil, errors.New("abgleich: profil fehlt")
 	}
@@ -214,6 +229,9 @@ func (in *Inbound) Retro(ctx context.Context, p *Profile, maps []FieldMap, f For
 	r := &inboundRun{in: in, p: p, maps: maps, d: d, opt: RunOptions{Dry: dry}, run: run, done: map[string]bool{},
 		now: time.Now(), loc: in.Location,
 		retro: &retroState{sum: sum, visited: map[string]bool{}, kindOf: map[string]string{}, progress: progress}}
+	if lookups != nil {
+		r.lookups, r.lookupsSet = lookups, true
+	}
 	if in.Now != nil {
 		r.now = in.Now()
 	}

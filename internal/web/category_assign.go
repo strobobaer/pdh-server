@@ -145,21 +145,35 @@ const (
 // Abteilung – auch wenn die Person inzwischen ausgeschieden bzw. die Gruppe
 // aufgelöst ist; gibt es ihn gar nicht mehr, darf er weg. Sonst ließe sich ein
 // solches Feld nie mehr ändern. Leer ist immer erlaubt.
-func (h *Handler) mayAssign(ctx context.Context, r *http.Request, kind assignKind, id string, old bool, allowed func(string) bool) bool {
+// assignQuerier: Pool oder Transaktion, über die mayAssign liest.
+type assignQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// mayAssign liest über q (nil = Pool). Wer schon eine Transaktion mit Sperre
+// hält (CategorySaveWeb), übergibt sie – sonst bräuchte die Prüfung eine
+// zweite Verbindung des Pools.
+func (h *Handler) mayAssign(ctx context.Context, q assignQuerier, r *http.Request, kind assignKind, id string, old bool, allowed func(string) bool) bool {
 	if id == "" {
 		return true
 	}
-	if !bareUUIDRe.MatchString(id) || h.db == nil {
+	if q == nil {
+		if h.db == nil {
+			return old
+		}
+		q = h.db
+	}
+	if !bareUUIDRe.MatchString(id) {
 		return old
 	}
 	table := "users"
 	if kind == assignGroup {
 		table = "user_groups"
 	}
-	q := `SELECT COALESCE(department_id::text, ''), active FROM ` + table + ` WHERE id = $1::uuid`
+	sql := `SELECT COALESCE(department_id::text, ''), active FROM ` + table + ` WHERE id = $1::uuid`
 	var dept string
 	var active bool
-	if err := h.db.QueryRow(ctx, q, id).Scan(&dept, &active); err != nil {
+	if err := q.QueryRow(ctx, sql, id).Scan(&dept, &active); err != nil {
 		return old && errors.Is(err, pgx.ErrNoRows)
 	}
 	if !old && !active {
@@ -187,13 +201,13 @@ func assignFromForm(r *http.Request, names [3]string, cur assignValues) assignVa
 // mayChangeAssign prüft eine geänderte Zuständigkeit: je geändertem Feld muss die
 // Person den bisherigen Wert (nach seiner Abteilung, auch beim Leeren) und den
 // neuen wählen dürfen. Unveränderte Felder – auch fremde – bleiben ohne Prüfung.
-func (h *Handler) mayChangeAssign(ctx context.Context, r *http.Request, cur, next assignValues) bool {
+func (h *Handler) mayChangeAssign(ctx context.Context, q assignQuerier, r *http.Request, cur, next assignValues) bool {
 	allowed := h.assignDeptAllowed(r)
 	check := func(kind assignKind, old, nv string) bool {
 		if old == nv {
 			return true
 		}
-		return h.mayAssign(ctx, r, kind, old, true, allowed) && h.mayAssign(ctx, r, kind, nv, false, allowed)
+		return h.mayAssign(ctx, q, r, kind, old, true, allowed) && h.mayAssign(ctx, q, r, kind, nv, false, allowed)
 	}
 	return check(assignGroup, cur.Group, next.Group) && check(assignUser, cur.User, next.User) &&
 		check(assignUser, cur.Responsible, next.Responsible)
