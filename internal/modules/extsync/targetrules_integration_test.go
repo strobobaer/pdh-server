@@ -3,6 +3,7 @@ package extsync
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -187,5 +188,107 @@ func TestMigration242Checks(t *testing.T) {
 	}
 	if err := try(`UPDATE sync_profiles SET row_target_default = 'x' WHERE id = $1`, f.p.ID); err == nil {
 		t.Error("row_target_default x angenommen")
+	}
+}
+
+// Fix-Runde 1: Eine verknüpfte Störmeldung bleibt Störmeldung, auch wenn die
+// Regeln Störmeldungen nicht mehr nennen – und wird mit dem Feldsatz und dem
+// Ziel der Störmeldung abgeglichen, nicht mit dem der zuletzt bearbeiteten Zeile.
+func TestKeptKindOutsideRules(t *testing.T) {
+	f := newInFix(t, fixOpt{target: RefTicket, info: ruleInfo(), maps: ruleMaps()})
+	ctx := context.Background()
+	f.p.RowRules = []TargetRule{{Kind: RefFault, Rule: ruleIn("Art", "S")}}
+	f.p.RowDefault = RefTicket
+	must(t, f.s.SaveProfile(ctx, f.p, systemUser))
+	f.reload()
+	put := func(nr int64, art string) {
+		f.ff.put(map[string]any{"Nr": nr, "Titel": fmt.Sprintf("K%d %s", nr, f.tag), "Prio": "hoch", "Zustand": "offen", "Art": art})
+	}
+	put(1, "X") // Ticket
+	put(2, "S") // Störmeldung
+	put(3, "X") // Ticket
+	if r := f.run(RunOptions{}); r.New != 3 || r.Failed != 0 {
+		t.Fatalf("Lauf: %+v", r)
+	}
+	fault := f.link(k(2))
+	if fault.RefType != RefFault {
+		t.Fatalf("Zeile 2: %+v", fault)
+	}
+	// Regeln ohne Störmeldung (wie über eine Vorlage möglich): nur noch Ticket.
+	f.p.RowRules, f.p.RowDefault = nil, RefTicket
+	must(t, f.s.SaveProfile(ctx, f.p, systemUser))
+	f.reload()
+	for _, nr := range []int{1, 2, 3} {
+		f.ff.set(int64(nr), "Prio", "niedrig")
+	}
+	_, prev, err := f.in.Run(ctx, f.p, f.maps, f.ff, f.d, RunOptions{Dry: true})
+	must(t, err)
+	for _, pv := range prev {
+		if pv.ForeignKey == k(2) && (!pv.Kept || pv.Target != RefFault || pv.Values["severity"] != "low" || pv.Values["priority"] != "") {
+			t.Errorf("Probelauf Zeile 2: %+v", pv)
+		}
+	}
+	r := f.run(RunOptions{})
+	if r.Failed != 0 || r.Changed != 3 {
+		t.Fatalf("Lauf nach Regeländerung: %+v", r)
+	}
+	after := f.link(k(2))
+	if after.RefType != RefFault || after.RefID == nil || *after.RefID != *fault.RefID || after.LastError != "" {
+		t.Fatalf("Verknüpfung: vorher %+v, nachher %+v", fault, after)
+	}
+	var sev string
+	must(t, f.sf.pool.QueryRow(ctx, `SELECT severity::text FROM faults WHERE id = $1`, *after.RefID).Scan(&sev))
+	if sev != "low" {
+		t.Errorf("Störmeldung nicht mit ihrem Feldsatz abgeglichen: Schweregrad %q", sev)
+	}
+	for _, nr := range []int{1, 3} {
+		if _, _, _, lvl, _ := f.rec(k(nr)); lvl != "low" {
+			t.Errorf("Ticket %d: Priorität %q", nr, lvl)
+		}
+	}
+}
+
+// Fix-Runde 1: Eine Verknüpfung einer Art ohne eingerichtetes Ziel wird nicht
+// mit einem anderen Ziel bearbeitet: Zeilenfehler, die Verknüpfung gilt NICHT
+// als gelöscht.
+func TestKeptKindWithoutTarget(t *testing.T) {
+	f := newInFix(t, fixOpt{target: RefTicket, info: ruleInfo(), maps: ruleMaps()})
+	ctx := context.Background()
+	f.p.RowRules = []TargetRule{{Kind: RefFault, Rule: ruleIn("Art", "S")}}
+	f.p.RowDefault = RefTicket
+	must(t, f.s.SaveProfile(ctx, f.p, systemUser))
+	f.reload()
+	f.ff.put(map[string]any{"Nr": int64(1), "Titel": "W1 " + f.tag, "Prio": "hoch", "Zustand": "offen", "Art": "X"})
+	f.ff.put(map[string]any{"Nr": int64(5), "Titel": "W5 " + f.tag, "Prio": "hoch", "Zustand": "offen", "Art": "X"})
+	// Zeile 5 ist schon als Rüstzeit verknüpft (Ziel gibt es hier noch nicht).
+	_, err := f.sf.pool.Exec(ctx, `INSERT INTO sync_links (profile_id, foreign_key, ref_type, ref_id)
+		VALUES ($1, $2, 'setup', gen_random_uuid())`, f.p.ID, k(5))
+	must(t, err)
+	_, prev, err := f.in.Run(ctx, f.p, f.maps, f.ff, f.d, RunOptions{Dry: true})
+	must(t, err)
+	seen := false
+	for _, pv := range prev {
+		if pv.ForeignKey == k(5) {
+			seen = true
+			if len(pv.Errors) != 1 || pv.Target != RefSetup || !pv.Kept {
+				t.Errorf("Probelauf Zeile 5: %+v", pv)
+			}
+		}
+	}
+	if !seen {
+		t.Error("Zeile 5 fehlt im Probelauf")
+	}
+	for i := 0; i < 2; i++ {
+		r := f.run(RunOptions{})
+		if r.New != map[int]int{0: 1, 1: 0}[i] || r.Failed != 1 {
+			t.Fatalf("Lauf %d: %+v", i+1, r)
+		}
+		l := f.link(k(5))
+		if l.RefType != RefSetup || l.LastError == LinkErrRecordGone || !strings.Contains(l.LastError, "Rüstzeit") {
+			t.Fatalf("Lauf %d: Verknüpfung %+v", i+1, l)
+		}
+	}
+	if n := f.count(`SELECT count(*) FROM sync_links WHERE profile_id = $1 AND foreign_key = $2`, f.p.ID, k(5)); n != 1 {
+		t.Fatalf("%d Verknüpfungen für Zeile 5", n)
 	}
 }

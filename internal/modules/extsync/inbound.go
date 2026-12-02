@@ -346,10 +346,18 @@ type inboundRun struct {
 	perRow bool
 	rules  []TargetRule
 	def    string
-	// fieldsByTarget/mapsByTarget: Feldsatz und Zuordnungen je Zielart. Ohne
-	// Regel-Modus gibt es nur die eine Art des Profils.
+	// fieldsByTarget/mapsByTarget: Feldsatz und Zuordnungen je Zielart, für jede
+	// Art mit eingerichtetem Ziel (auch für schon verknüpfte Zeilen einer Art,
+	// die die Regeln nicht mehr nennen). Ohne Regel-Modus gilt für die Art des
+	// Profils dessen voller Satz.
 	fieldsByTarget map[string][]PDHField
 	mapsByTarget   map[string][]FieldMap
+	// baseFields/baseMaps/baseTarget: Feldsatz, Zuordnungen und Ziel des
+	// Profils, einmal vor den Zeilen festgehalten (Rückfall, nie der Satz der
+	// zuletzt bearbeiteten Zeile).
+	baseFields []PDHField
+	baseMaps   []FieldMap
+	baseTarget Target
 	// lookupMissing merkt fehlende Nummern, damit der Hinweis je Nummer einmal
 	// im Lauf steht (nicht je Zeile).
 	lookupMissing map[string]bool
@@ -438,26 +446,34 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 
 // fieldsOf liefert den Feldsatz einer Zielart (Rückfall: der des Profils).
 func (r *inboundRun) fieldsOf(target string) []PDHField {
-	if f := r.fieldsByTarget[target]; f != nil {
+	if f, ok := r.fieldsByTarget[target]; ok {
 		return f
 	}
-	return r.fields
+	return r.baseFields
 }
 
 // mapsOf liefert die Zuordnungen einer Zielart (Rückfall: die des Profils).
 func (r *inboundRun) mapsOf(target string) []FieldMap {
-	if m := r.mapsByTarget[target]; m != nil {
+	if m, ok := r.mapsByTarget[target]; ok {
 		return m
 	}
-	return r.maps
+	return r.baseMaps
 }
 
-// targetOf liefert das Ziel einer Zielart.
+// targetOf liefert das Ziel einer Zielart (Rückfall: das des Profils).
 func (r *inboundRun) targetOf(target string) Target {
 	if t := r.in.Targets[target]; t != nil {
 		return t
 	}
-	return r.target
+	return r.baseTarget
+}
+
+// kindReady sagt, ob Zeilen der Zielart kind in diesem Lauf bearbeitet werden
+// können: Ziel eingerichtet und Feldsatz bekannt. Sonst darf die Zeile nicht
+// mit dem Ziel oder Feldsatz einer anderen Art bearbeitet werden.
+func (r *inboundRun) kindReady(kind string) bool {
+	_, ok := r.fieldsByTarget[kind]
+	return ok && r.in.Targets[kind] != nil
 }
 
 // rowTarget sagt, welche Zielart eine Zeile ergibt (Entwurf 3.2, 0.82.101):
@@ -674,25 +690,36 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	if r.target == nil {
 		return fmt.Errorf("Ziel %q ist nicht eingerichtet", p.TargetType)
 	}
-	// Regel-Modus (Entwurf 3.2, 0.82.101): Feldsätze und Zuordnungen aller
-	// benutzten Zielarten bereitstellen.
+	r.baseFields, r.baseMaps, r.baseTarget = r.fields, r.maps, r.target
+	// Regel-Modus (Entwurf 3.2, 0.82.101): Feldsätze und Zuordnungen jeder
+	// Zielart mit eingerichtetem Ziel bereitstellen – nicht nur der benutzten:
+	// eine schon verknüpfte Zeile behält ihre Art, auch wenn die Regeln sie
+	// nicht mehr nennen, und braucht dann deren Feldsatz.
 	r.rules, r.def = p.EffectiveRules()
 	r.perRow = r.def != ""
+	r.fieldsByTarget = map[string][]PDHField{}
+	r.mapsByTarget = map[string][]FieldMap{}
+	for _, tt := range TargetKinds {
+		fs := Fields(tt)
+		if r.in.Targets[tt] == nil || fs == nil {
+			continue
+		}
+		r.fieldsByTarget[tt] = fs
+		r.mapsByTarget[tt] = keepRowFields(r.baseMaps, fs)
+	}
+	if !r.perRow {
+		// Ohne Regel-Modus gilt für die Art des Profils der volle Satz wie bisher.
+		r.fieldsByTarget[p.TargetType] = r.baseFields
+		r.mapsByTarget[p.TargetType] = r.baseMaps
+	}
 	if r.perRow {
 		for _, tt := range RuleKinds(r.rules, r.def) {
 			if r.in.Targets[tt] == nil {
 				return fmt.Errorf("Ziel %q ist nicht eingerichtet", tt)
 			}
-			fs := Fields(tt)
-			if fs == nil {
+			if _, ok := r.fieldsByTarget[tt]; !ok {
 				return fmt.Errorf("Ziel %q ist unbekannt", tt)
 			}
-			if r.fieldsByTarget == nil {
-				r.fieldsByTarget = map[string][]PDHField{}
-				r.mapsByTarget = map[string][]FieldMap{}
-			}
-			r.fieldsByTarget[tt] = fs
-			r.mapsByTarget[tt] = keepRowFields(r.maps, fs)
 		}
 	}
 	if r.lookupMissing == nil {
@@ -1040,6 +1067,32 @@ func (r *inboundRun) terminal(ctx context.Context, linkID, fk string, mark *stri
 	return nil
 }
 
+// kindNotReady meldet eine verknüpfte Zeile, deren Art in diesem Lauf nicht
+// bearbeitet werden kann (Ziel nicht eingerichtet oder Feldsatz unbekannt): als
+// Zeilenfehler an der Verknüpfung (kein Endzustand, nichts wird gelöscht oder
+// angelegt). Steht derselbe Fehler schon an der Verknüpfung, bleibt es still.
+func (r *inboundRun) kindNotReady(ctx context.Context, c candidate, link *Link, pos int, retried bool) error {
+	msg := fmt.Sprintf("Verknüpft als %s – diese Art kann der Abgleich hier nicht bearbeiten, die Zeile bleibt unverändert",
+		TargetKindLabel(c.target))
+	errs := []RunError{{Message: msg}}
+	if r.opt.Dry {
+		r.run.Failed++
+		r.run.Errors = append(r.run.Errors, withKey(c.fk, errs)...)
+		r.addPreview(Preview{ForeignKey: c.fk, Errors: withKey(c.fk, errs), Target: c.target, Rule: c.rule,
+			RuleGroup: c.ruleGroup, Kept: c.kept})
+		return nil
+	}
+	if !retried && link.LastError == msg {
+		r.setState(pos, rowOK)
+		return nil
+	}
+	if err := r.rowFailed(ctx, link.ID, c.fk, errs...); err != nil {
+		return err
+	}
+	r.setState(pos, rowOK)
+	return nil
+}
+
 // readRow ordnet eine Zeile einer Seite ein. Fehler hier beenden den Lauf.
 func (r *inboundRun) readRow(ctx context.Context, row map[string]any) error {
 	p := r.p
@@ -1086,10 +1139,16 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	// würde er im falschen Bestand gesucht und als gelöscht gemeldet. Das PDH
 	// legt nichts doppelt an und nennt die Zeile als Hinweis (Entwurf 3.2);
 	// umgestellt wird nur über „Auf alle bisherigen Importe anwenden“.
-	if r.perRow && link != nil && link.RefID != nil && link.RefType != "" && link.RefType != c.target {
+	if link != nil && link.RefID != nil && link.RefType != "" && link.RefType != c.target {
 		r.hint("", fmt.Sprintf("Zeile %s: nach den Regeln jetzt %s, bleibt aber %s (schon verknüpft) – „Auf alle bisherigen Importe anwenden“ stellt um",
 			c.fk, TargetKindLabel(c.target), TargetKindLabel(link.RefType)))
 		c.target, c.kept = link.RefType, true
+		if !r.kindReady(c.target) {
+			// Für diese Art gibt es hier kein Ziel oder keinen Feldsatz: nie mit
+			// einer anderen Art bearbeiten (sonst im falschen Bestand gesucht und
+			// als gelöscht gemeldet). Zeilenfehler an der Verknüpfung, einmal je Stand.
+			return r.kindNotReady(ctx, c, link, pos, retried)
+		}
 	}
 	// Feldsatz und Zuordnungen dieser Zeile (bei „Ziel je Zeile“ zwei Sätze).
 	r.applyRow(c)
