@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.102] – 2026-12-02
+
+### Neu
+- An jeder Anlage zeigt der Reiter „Vorgänge“ offene, erledigte und archivierte Vorgänge (filterbar, mit Unteranlagen); es erscheinen nur Arten, die du ansehen darfst.
+- Archivierte Vorgänge stehen weiter sichtbar in den Listen (Filter „Archiv“) und im Baum unter ihrer Anlage; „Erledigt“ ist ein eigener Filter.
+- „Aus dem Archiv zurückholen“ mit Grund: wahlweise erledigt lassen und nachbearbeiten oder wieder öffnen; der Grund steht im Verlauf.
+- Die Tage bis zur automatischen Archivierung stellst du je Art ein (Vorgabe 10, 0 = nie).
+
+### Geändert
+- Erledigtes wird erst nach der eingestellten Zahl von Tagen archiviert und bleibt bis dahin bearbeitbar.
+- Archiviertes ist schreibgeschützt und zählt weiter in allen Auswertungen und Zeitsummen; Zeitbuchungen lassen sich mit Grund korrigieren, Material kann bis 90 Tage nach dem Abschluss zurückgegeben werden.
+- Die Kennzahl „Erledigt <Jahr>“ führt ins Archiv.
+- Die Schnittstellen /api/v1/faults und /api/v1/tickets liefern ohne status nur offene Vorgänge, mit status=done die erledigten und mit status=archive die archivierten.
+
+### Sicherheit
+- Neue Rechte „aus dem Archiv zurückholen“ je Art (Tickets, Störungen, Aufgaben, Wartung, Rüstzeiten, Stillstände), vergeben an Administrator und Manager.
+
 ## [0.82.101] – 2026-12-02
 
 ### Neu

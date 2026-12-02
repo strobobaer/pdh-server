@@ -1824,7 +1824,14 @@ und 3 drückt bis auf Weiteres der Anwender.
     archiviert (setzt `archived_at`, das es an Störungen, Tickets, Aufgaben, Wartung,
     Rüstzeiten schon gibt), Vorgabe **10 Tage**; Einstellung vermutlich unter „Regeln &
     Einstellungen“ der Art (im Entwurf klären: Recht, 0 = nie, Lauf im Tagesjob, nicht
-    am Spiegel). Nicht begonnen; erst Entwurf/Plan.
+    am Spiegel). **Gebaut auf Branch `feature/archiv-zurueckholen`** (02.12.2026, lokal;
+    Migration 248 `248_archive_reopen`, Rechte `tickets.reopen`, `faults.reopen`,
+    `tasks.reopen`, `maintenance.reopen`, `setup.reopen`, `downtime.reopen` an Admin und
+    Manager; Tage bis Archiv je Art, Vorgabe 10, 0 = nie; Ledger
+    `.superpowers/sdd/2026-12-02-archiv-zurueckholen/`). Offen: Schlussprüfung,
+    Browserprüfung, Merge, Testverbund, 202. Bestand, nicht aus diesem Paket:
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art.
 
 46. **0.82.101 Abgleich: Regel-Liste je Zielart, rückwirkend umwandeln, Beendigung,
     Zuständigkeit nach Kategorie, Kommentare** (Wünsche des Anwenders 02.12.2026,
