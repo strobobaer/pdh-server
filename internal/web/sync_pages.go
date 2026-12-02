@@ -685,7 +685,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		d.Target = h.syncTargetView(r, p, table, lookups)
 	case "maps":
 		d.Maps = syncMapsView(p, maps, table, tables, lookups, d.AllowWrite)
-		d.Maps.Kinds = h.syncMapKinds(ctx, r, p)
+		d.Maps.Kinds = h.syncMapKinds(ctx, r, p, d.CanEdit)
 	case "test":
 		d.Test = h.syncTestView(ctx, p, maps, d.AllowWrite, d.CanEdit)
 	case "ops":

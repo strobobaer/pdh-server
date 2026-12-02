@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // Zuständigkeit nach Kategorie (0.82.101, Entwurf Abschnitt 4, Festlegung 10):
@@ -50,7 +53,8 @@ func (h *Handler) assignDeptAllowed(r *http.Request) func(dept string) bool {
 
 // assignOptions: Personen und Gruppen, die die Person als Zuständigkeit an einer
 // Kategorie (bzw. einem Listeneintrag) wählen darf – nur aktive, nur aus
-// Abteilungen mit „Tickets bearbeiten“ oder „Störungen bearbeiten“.
+// Abteilungen mit „Tickets bearbeiten“ oder „Störungen bearbeiten“. Gruppen ohne
+// Mitgliederliste (nur Kennung, Name, Abteilung).
 func (h *Handler) assignOptions(r *http.Request) (users []UserOption, groups []groupView) {
 	if h.db == nil {
 		return nil, nil
@@ -76,12 +80,55 @@ func (h *Handler) assignOptions(r *http.Request) (users []UserOption, groups []g
 		}
 		rows.Close()
 	}
-	for _, g := range h.loadGroups(ctx) {
-		if allowed(g.DepartmentID) {
+	grows, err := h.db.Query(ctx, `SELECT g.id::text, g.name, COALESCE(g.department_id::text, ''), COALESCE(d.name, '')
+		FROM user_groups g LEFT JOIN departments d ON d.id = g.department_id
+		WHERE g.active ORDER BY lower(g.name)`)
+	if err != nil {
+		componentLog("kategorien").Error().Err(err).Msg("gruppen für die zuständigkeit laden")
+		return users, nil
+	}
+	defer grows.Close()
+	for grows.Next() {
+		var g groupView
+		if grows.Scan(&g.ID, &g.Name, &g.DepartmentID, &g.DepartmentName) == nil && allowed(g.DepartmentID) {
 			groups = append(groups, g)
 		}
 	}
 	return users, groups
+}
+
+// assignOptionSet: die Auswahllisten der Zuständigkeit, je Anfrage EINMAL gebaut.
+type assignOptionSet struct {
+	Groups, Users []syncOption
+	in            map[string]string // Kennung -> Anzeigename (Gruppen und Personen)
+}
+
+func (s assignOptionSet) label(id string) (string, bool) {
+	l, ok := s.in[id]
+	return l, ok
+}
+
+// assignOptionSetFor baut die Listen aus assignOptions.
+func (h *Handler) assignOptionSetFor(r *http.Request) assignOptionSet {
+	users, groups := h.assignOptions(r)
+	return newAssignOptionSet(users, groups)
+}
+
+func newAssignOptionSet(users []UserOption, groups []groupView) assignOptionSet {
+	s := assignOptionSet{in: make(map[string]string, len(users)+len(groups))}
+	for _, g := range groups {
+		label := g.Name
+		if g.DepartmentName != "" {
+			label += " (" + g.DepartmentName + ")"
+		}
+		s.Groups = append(s.Groups, syncOption{Value: g.ID, Label: label})
+		s.in[g.ID] = label
+	}
+	for _, u := range users {
+		s.Users = append(s.Users, syncOption{Value: u.ID, Label: u.Name})
+		s.in[u.ID] = u.Name
+	}
+	return s
 }
 
 // assignKind: Gruppe oder Person (für die Prüfung einer gewählten Kennung).
@@ -92,21 +139,30 @@ const (
 	assignUser
 )
 
-// mayAssign: darf die Person diese Gruppe bzw. Person wählen (vorhanden, aktiv,
-// Abteilung mit Bearbeiten-Recht)? Leer ist immer erlaubt.
-func (h *Handler) mayAssign(ctx context.Context, r *http.Request, kind assignKind, id string, allowed func(string) bool) bool {
+// mayAssign: darf die Person diese Gruppe bzw. Person wählen? Ein NEUER Wert
+// (old false) muss vorhanden und aktiv sein und in einer Abteilung mit
+// Bearbeiten-Recht liegen. Ein BISHERIGER Wert (old true) zählt nur nach seiner
+// Abteilung – auch wenn die Person inzwischen ausgeschieden bzw. die Gruppe
+// aufgelöst ist; gibt es ihn gar nicht mehr, darf er weg. Sonst ließe sich ein
+// solches Feld nie mehr ändern. Leer ist immer erlaubt.
+func (h *Handler) mayAssign(ctx context.Context, r *http.Request, kind assignKind, id string, old bool, allowed func(string) bool) bool {
 	if id == "" {
 		return true
 	}
 	if !bareUUIDRe.MatchString(id) || h.db == nil {
-		return false
+		return old
 	}
-	q := `SELECT COALESCE(department_id::text, '') FROM users WHERE id = $1::uuid AND active`
+	table := "users"
 	if kind == assignGroup {
-		q = `SELECT COALESCE(department_id::text, '') FROM user_groups WHERE id = $1::uuid AND active`
+		table = "user_groups"
 	}
+	q := `SELECT COALESCE(department_id::text, ''), active FROM ` + table + ` WHERE id = $1::uuid`
 	var dept string
-	if err := h.db.QueryRow(ctx, q, id).Scan(&dept); err != nil {
+	var active bool
+	if err := h.db.QueryRow(ctx, q, id).Scan(&dept, &active); err != nil {
+		return old && errors.Is(err, pgx.ErrNoRows)
+	}
+	if !old && !active {
 		return false
 	}
 	return allowed(dept)
@@ -115,9 +171,9 @@ func (h *Handler) mayAssign(ctx context.Context, r *http.Request, kind assignKin
 // assignValues: Gruppe, Person und Verantwortliche ("" = keine).
 type assignValues struct{ Group, User, Responsible string }
 
-// assignFromForm liest die drei Auswahlen (Präfix prefix, z. B. "" oder
-// "m_ag_…") über die Namen names; fehlt ein Feld im Formular, gilt der
-// gespeicherte Wert (cur) – so verliert ein älteres Formular nichts.
+// assignFromForm liest die drei Auswahlen über die Feldnamen names; fehlt ein
+// Feld im Formular, gilt der gespeicherte Wert (cur) – so verliert ein älteres
+// oder schreibgeschütztes Formular nichts.
 func assignFromForm(r *http.Request, names [3]string, cur assignValues) assignValues {
 	out := cur
 	for i, p := range []*string{&out.Group, &out.User, &out.Responsible} {
@@ -129,80 +185,101 @@ func assignFromForm(r *http.Request, names [3]string, cur assignValues) assignVa
 }
 
 // mayChangeAssign prüft eine geänderte Zuständigkeit: je geändertem Feld muss die
-// Person den bisherigen Wert (auch beim Leeren) und den neuen wählen dürfen.
-// Unveränderte Felder – auch fremde – bleiben ohne Prüfung.
+// Person den bisherigen Wert (nach seiner Abteilung, auch beim Leeren) und den
+// neuen wählen dürfen. Unveränderte Felder – auch fremde – bleiben ohne Prüfung.
 func (h *Handler) mayChangeAssign(ctx context.Context, r *http.Request, cur, next assignValues) bool {
 	allowed := h.assignDeptAllowed(r)
 	check := func(kind assignKind, old, nv string) bool {
 		if old == nv {
 			return true
 		}
-		return h.mayAssign(ctx, r, kind, old, allowed) && h.mayAssign(ctx, r, kind, nv, allowed)
+		return h.mayAssign(ctx, r, kind, old, true, allowed) && h.mayAssign(ctx, r, kind, nv, false, allowed)
 	}
 	return check(assignGroup, cur.Group, next.Group) && check(assignUser, cur.User, next.User) &&
 		check(assignUser, cur.Responsible, next.Responsible)
 }
 
-// assignNames: Anzeigenamen der Kennungen (auch inaktiver), für gespeicherte
-// Werte, die nicht in der Auswahl stehen.
-func (h *Handler) assignNames(ctx context.Context, v assignValues) (group, user, responsible string) {
-	if h.db == nil {
-		return "", "", ""
+// assignLabels: Anzeigenamen der Kennungen (Gruppen und Personen, auch
+// inaktiver) in EINER Abfrage – für gespeicherte Werte außerhalb der Auswahl.
+func (h *Handler) assignLabels(ctx context.Context, ids []string) map[string]string {
+	out := map[string]string{}
+	if h.db == nil || len(ids) == 0 {
+		return out
 	}
-	_ = h.db.QueryRow(ctx, `SELECT
-			COALESCE((SELECT name FROM user_groups WHERE id = NULLIF($1, '')::uuid), ''),
-			COALESCE((SELECT trim(first_name || ' ' || last_name) FROM users WHERE id = NULLIF($2, '')::uuid), ''),
-			COALESCE((SELECT trim(first_name || ' ' || last_name) FROM users WHERE id = NULLIF($3, '')::uuid), '')`,
-		v.Group, v.User, v.Responsible).Scan(&group, &user, &responsible)
-	return
+	var clean []string
+	for _, id := range ids {
+		if bareUUIDRe.MatchString(id) {
+			clean = append(clean, id)
+		}
+	}
+	if len(clean) == 0 {
+		return out
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, name FROM user_groups WHERE id = ANY($1::uuid[])
+		UNION ALL SELECT id::text, trim(first_name || ' ' || last_name) FROM users WHERE id = ANY($1::uuid[])`, clean)
+	if err != nil {
+		componentLog("kategorien").Error().Err(err).Msg("namen der zuständigkeit laden")
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name string
+		if rows.Scan(&id, &name) == nil {
+			out[id] = name
+		}
+	}
+	return out
 }
 
-// assignPick: eine Auswahl im Formular samt Liste und gespeichertem Wert, der
-// nicht in der Liste steht (Missing, Label).
+// assignPick: eine Auswahl im Formular. Ohne Lazy stehen alle Optionen darin;
+// mit Lazy nur der gespeicherte Wert (ValueLabel) – die Liste (List: group|user)
+// steht einmal je Seite und wird beim Aufklappen eingesetzt. Missing: der
+// gespeicherte Wert steht nicht in der Auswahl der Person.
 type assignPick struct {
-	Name, Label, Value, MissingLabel string
-	Missing                          bool
-	Options                          []syncOption
+	Name, Label, Value, ValueLabel, List string
+	Missing, Lazy                        bool
+	Options                              []syncOption
 }
 
-// assignPicks baut die drei Auswahlen. names: Feldnamen, v: gespeicherte Werte.
-func (h *Handler) assignPicks(ctx context.Context, names [3]string, v assignValues, users []UserOption, groups []groupView) []assignPick {
-	gopts := make([]syncOption, 0, len(groups))
-	for _, g := range groups {
-		label := g.Name
-		if g.DepartmentName != "" {
-			label += " (" + g.DepartmentName + ")"
+// assignPicks baut die drei Auswahlen einer Zeile. set: Listen der Anfrage
+// (leer ohne Bearbeiten-Recht), labels: Namen gespeicherter Werte außerhalb der
+// Listen (assignLabels), lazy: Optionen nicht je Zeile ausgeben.
+func assignPicks(names [3]string, v assignValues, set assignOptionSet, labels map[string]string, lazy bool) []assignPick {
+	mk := func(i int, label, val, list string, opts []syncOption) assignPick {
+		p := assignPick{Name: names[i], Label: label, Value: val, List: list, Lazy: lazy}
+		if !lazy {
+			p.Options = opts
 		}
-		gopts = append(gopts, syncOption{Value: g.ID, Label: label})
-	}
-	uopts := make([]syncOption, 0, len(users))
-	for _, u := range users {
-		uopts = append(uopts, syncOption{Value: u.ID, Label: u.Name})
-	}
-	gn, un, rn := "", "", ""
-	missing := func(val string, opts []syncOption) bool {
 		if val == "" {
-			return false
+			return p
 		}
-		_, in := syncOptionFind(opts, val)
-		return !in
-	}
-	if missing(v.Group, gopts) || missing(v.User, uopts) || missing(v.Responsible, uopts) {
-		gn, un, rn = h.assignNames(ctx, v)
-	}
-	mk := func(i int, label, val, name string, opts []syncOption) assignPick {
-		p := assignPick{Name: names[i], Label: label, Value: val, Options: opts}
-		if missing(val, opts) {
-			p.Missing, p.MissingLabel = true, name
-			if p.MissingLabel == "" {
-				p.MissingLabel = syncMapUnknownLabel
-			}
+		if l, ok := set.label(val); ok {
+			p.ValueLabel = l
+			return p
 		}
+		p.ValueLabel = labels[val]
+		if p.ValueLabel == "" {
+			p.ValueLabel = syncMapUnknownLabel
+		}
+		p.Missing = set.in != nil // ohne Listen (nur lesen) kein Zusatz
 		return p
 	}
 	return []assignPick{
-		mk(0, "Zugewiesene Gruppe", v.Group, gn, gopts),
-		mk(1, "Zugewiesene Person", v.User, un, uopts),
-		mk(2, "Verantwortliche/r", v.Responsible, rn, uopts),
+		mk(0, "Zugewiesene Gruppe", v.Group, "group", set.Groups),
+		mk(1, "Zugewiesene Person", v.User, "user", set.Users),
+		mk(2, "Verantwortliche/r", v.Responsible, "user", set.Users),
 	}
+}
+
+// assignMissingIDs: gespeicherte Werte, die nicht in den Listen stehen.
+func assignMissingIDs(set assignOptionSet, vs ...assignValues) []string {
+	var out []string
+	for _, v := range vs {
+		for _, id := range []string{v.Group, v.User, v.Responsible} {
+			if _, ok := set.label(id); id != "" && !ok {
+				out = append(out, id)
+			}
+		}
+	}
+	return out
 }

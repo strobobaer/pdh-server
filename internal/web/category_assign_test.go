@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -53,14 +54,14 @@ func TestCategoryFormOptionsByDept(t *testing.T) {
 			VALUES ($1::text, $1::text || '@x', 'x', $2, 'Zust', 'viewer', '', '', $3::uuid) RETURNING id::text`, name+sfx, name, dept)
 	}
 	actor := newUser("kati", nil)
-	uA, uB := newUser("anton", deptA), newUser("berta", deptB)
+	uA, uB, uA2 := newUser("anton", deptA), newUser("berta", deptB), newUser("anna", deptA)
 	gA := id(`INSERT INTO user_groups (name, department_id) VALUES ($1, $2::uuid) RETURNING id::text`, "Gruppe A "+sfx, deptA)
 	gB := id(`INSERT INTO user_groups (name, department_id) VALUES ($1, $2::uuid) RETURNING id::text`, "Gruppe B "+sfx, deptB)
 	cat := id(`INSERT INTO categories (name) VALUES ($1) RETURNING id::text`, "Zust"+sfx)
 	defer func() {
 		_, _ = pool.Exec(ctx, `DELETE FROM categories WHERE id = $1::uuid`, cat)
 		_, _ = pool.Exec(ctx, `DELETE FROM user_groups WHERE id IN ($1::uuid, $2::uuid)`, gA, gB)
-		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id IN ($1::uuid, $2::uuid, $3::uuid)`, actor, uA, uB)
+		_, _ = pool.Exec(ctx, `DELETE FROM users WHERE id IN ($1::uuid, $2::uuid, $3::uuid, $4::uuid)`, actor, uA, uB, uA2)
 		_, _ = pool.Exec(ctx, `DELETE FROM departments WHERE id IN ($1::uuid, $2::uuid)`, deptA, deptB)
 	}()
 	grant := func(perm string, dept any) {
@@ -138,22 +139,45 @@ func TestCategoryFormOptionsByDept(t *testing.T) {
 	if w := save(url.Values{"assign_group_id": {""}, "assign_user_id": {uA}, "responsible_user_id": {uA}}); w.Code != http.StatusForbidden {
 		t.Fatalf("fremde Gruppe entfernen: %d, erwartet 403", w.Code)
 	}
+	// Ausgeschiedene Person (deaktiviert) sperrt das Feld nicht: ersetzen und leeren geht.
+	_, err = pool.Exec(ctx, `UPDATE categories SET assign_group_id = $2::uuid WHERE id = $1::uuid`, cat, gA)
+	must(err)
+	_, err = pool.Exec(ctx, `UPDATE users SET active = false WHERE id = $1::uuid`, uA)
+	must(err)
+	if w := save(url.Values{"assign_group_id": {gA}, "assign_user_id": {uA2}, "responsible_user_id": {uA}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("deaktivierte Person ersetzen: %d %s", w.Code, w.Body.String())
+	}
+	if w := save(url.Values{"assign_group_id": {gA}, "assign_user_id": {uA2}, "responsible_user_id": {""}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("deaktivierte Person leeren: %d %s", w.Code, w.Body.String())
+	}
+	if _, u, r := stored(); u != uA2 || r != "" {
+		t.Fatalf("nach Ersetzen/Leeren: %q %q", u, r)
+	}
+	// Eine deaktivierte Person neu wählen geht nicht.
+	if w := save(url.Values{"assign_group_id": {gA}, "assign_user_id": {uA}, "responsible_user_id": {""}}); w.Code != http.StatusForbidden {
+		t.Fatalf("deaktivierte Person neu wählen: %d, erwartet 403", w.Code)
+	}
+	// Auch eine aufgelöste Gruppe lässt sich entfernen.
+	_, err = pool.Exec(ctx, `UPDATE user_groups SET active = false WHERE id = $1::uuid`, gA)
+	must(err)
+	if w := save(url.Values{"assign_group_id": {""}, "assign_user_id": {uA2}, "responsible_user_id": {""}}); w.Code != http.StatusSeeOther {
+		t.Fatalf("aufgelöste Gruppe entfernen: %d %s", w.Code, w.Body.String())
+	}
 }
 
 // Formular der Kategorie und Zeile der Liste „Kategorie“ zeigen die drei
 // Auswahlen; ein gespeicherter Wert außerhalb der Auswahl bleibt gewählt.
 func TestCategoryAssignRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	h := &Handler{}
-	const gid, uid = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"
-	picks := h.assignPicks(context.Background(), categoryAssignNames, assignValues{Group: gid, User: "33333333-3333-4333-8333-333333333333"},
-		[]UserOption{{ID: uid, Name: "Anton Zust"}}, []groupView{{ID: gid, Name: "Schlosser", DepartmentName: "Halle A"}})
+	const gid, uid, gone = "11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
+	set := newAssignOptionSet([]UserOption{{ID: uid, Name: "Anton Zust"}}, []groupView{{ID: gid, Name: "Schlosser", DepartmentName: "Halle A"}})
+	picks := assignPicks(categoryAssignNames, assignValues{Group: gid, User: gone}, set, map[string]string{gone: "Otto Weg"}, false)
 	sel := &categoryView{ID: "c1", Name: "Energie", Color: "#f59e0b", Icon: "ti-bolt", Active: true, GroupID: gid}
 	out := renderPage(t, tmpl, "categories", CategoriesPageData{CanManage: true, Icons: categoryIcons,
 		Categories: []categoryView{*sel}, Selected: sel, Assign: picks})
 	for _, want := range []string{`name="assign_group_id"`, `name="assign_user_id"`, `name="responsible_user_id"`,
 		`<option value="` + gid + `" selected>Schlosser (Halle A)</option>`, "Anton Zust", "Zuständigkeit",
-		"nicht in deiner Auswahl – bleibt erhalten", "– keine Vorgabe –"} {
+		"Otto Weg (nicht in deiner Auswahl – bleibt erhalten)", "– keine Vorgabe –"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Kategorien ohne %q", want)
 		}
@@ -162,14 +186,62 @@ func TestCategoryAssignRender(t *testing.T) {
 		SourceSchema: "dbo", SourceTable: "Meldungen", KeyColumns: []string{"Nr"}}
 	mv := syncMapsView(p, nil, nil, nil, nil, false)
 	mv.Kinds = []syncMapKindView{{Kind: extsync.KindCategory, Label: "Kategorie", Count: 1, Assign: true,
+		AssignGroups: set.Groups, AssignUsers: set.Users,
 		Rows: []syncMapEntryRow{{Foreign: "E1", Target: "c1", Current: "c1",
-			Assign: h.assignPicks(context.Background(), syncMapAssignNames(extsync.KindCategory, 0), assignValues{User: uid},
-				[]UserOption{{ID: uid, Name: "Anton Zust"}}, nil)}}}}
+			Assign: assignPicks(syncMapAssignNames(extsync.KindCategory, 0), assignValues{User: uid}, set, nil, true)}}}}
 	out = renderPage(t, tmpl, "sync_profile", SyncProfileData{P: p, Tab: "maps", CanEdit: true, TargetLabel: "Störmeldung", Maps: mv})
 	for _, want := range []string{`name="m_ag_category_0"`, `name="m_au_category_0"`, `name="m_ar_category_0"`,
-		`<option value="` + uid + `" selected>Anton Zust</option>`, "Zuständigkeit für diese Nummer", "<details class=\"sy-map-tr\" style=\"margin-top:6px\" open>"} {
+		`<option value="` + uid + `" selected>Anton Zust</option>`, "Zuständigkeit für diese Nummer", " open>",
+		`data-assign-list="user"`, `<template id="sy-assign-user">`, "pdhSyncAssignFill"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Liste „Kategorie“ ohne %q", want)
 		}
+	}
+}
+
+// Seitengröße: die Personen-Liste steht im Reiter Zuordnungen EINMAL, egal wie
+// viele Nummern die Liste „Kategorie“ hat – und ohne Bearbeiten-Recht gar nicht.
+func TestSyncMapsAssignOptionsOnce(t *testing.T) {
+	h, connID := syncTestHandler(t, true)
+	id := syncWithSource(t, h, connID)
+	ctx := context.Background()
+	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
+	var cat, uid string
+	if err := h.db.QueryRow(ctx, `INSERT INTO categories (name) VALUES ($1) RETURNING id::text`, "Einmal"+sfx).Scan(&cat); err != nil {
+		t.Fatal(err)
+	}
+	name := "Optionella" + sfx
+	if err := h.db.QueryRow(ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, department, phone)
+		VALUES ($1::text, $1::text || '@x', 'x', $2, 'Einmal', '', '') RETURNING id::text`, "einmal"+sfx, name).Scan(&uid); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = h.db.Exec(c, `DELETE FROM sync_map_entries WHERE profile_id = $1::uuid`, id)
+		_, _ = h.db.Exec(c, `DELETE FROM categories WHERE id = $1::uuid`, cat)
+		_, _ = h.db.Exec(c, `DELETE FROM users WHERE id = $1::uuid`, uid)
+	})
+	for i := 0; i < 6; i++ {
+		if err := h.syncStore().SetMapEntry(ctx, id, extsync.KindCategory, fmt.Sprintf("K%d", i), cat); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p := &extsync.Profile{ID: id, TargetType: extsync.RefFault, SourceSchema: "dbo", SourceTable: "Meldungen", KeyColumns: []string{"Nr"}}
+	render := func(canEdit bool) string {
+		r := httptest.NewRequest("GET", "/sync/"+id+"?tab=maps", nil)
+		mv := syncMapsView(p, nil, nil, nil, nil, false)
+		mv.Kinds = h.syncMapKinds(ctx, r, p, canEdit)
+		return renderPage(t, h.tmpl, "sync_profile", SyncProfileData{P: p, Tab: "maps", CanEdit: canEdit, TargetLabel: "Störmeldung", Maps: mv})
+	}
+	out := render(true)
+	if n := strings.Count(out, name); n != 1 {
+		t.Errorf("Person steht %d-mal auf der Seite, erwartet einmal (9 Zeilen)", n)
+	}
+	if n := strings.Count(out, `data-assign-list="user"`); n != 2*9 {
+		t.Errorf("%d Personen-Felder, erwartet %d", n, 2*9)
+	}
+	out = render(false)
+	if strings.Contains(out, name) || strings.Contains(out, `id="sy-assign-user"`) {
+		t.Error("ohne Bearbeiten-Recht steht die Personen-Liste auf der Seite")
 	}
 }

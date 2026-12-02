@@ -1,15 +1,21 @@
 {{/* Zuständigkeit nach Kategorie (0.82.101): Gruppe, Person, Verantwortliche/r.
-     Eingabe: .Picks ([]assignPick), .Disabled, .Prefix (Text vor der Beschriftung, für aria-label). */}}
+     Eingabe: .Picks ([]assignPick), .Disabled, .Prefix (Text vor der Beschriftung, für aria-label).
+     Lazy: nur der gespeicherte Wert steht in der Auswahl; die Liste (template#sy-assign-<List>)
+     setzt pdhSyncAssignFill beim Aufklappen ein (sync_maps.gohtml) – sonst stünde sie in jeder Zeile. */}}
 {{define "assign-picks"}}
 {{$dis := .Disabled}}{{$pre := .Prefix}}
 {{range .Picks}}
 <div class="form-group">
   <label class="form-label" for="{{.Name}}">{{t .Label}}</label>
-  <select id="{{.Name}}" name="{{.Name}}" class="form-input" aria-label="{{if $pre}}{{$pre}}: {{end}}{{t .Label}}" {{if $dis}}disabled{{end}}>
+  <select id="{{.Name}}" name="{{.Name}}" class="form-input" aria-label="{{if $pre}}{{$pre}}: {{end}}{{t .Label}}"{{if .Lazy}} data-assign-list="{{.List}}"{{end}} {{if $dis}}disabled{{end}}>
     <option value="">{{t "– keine Vorgabe –"}}</option>
     {{$v := .Value}}
-    {{if .Missing}}<option value="{{.Value}}" selected>{{.MissingLabel}} ({{t "nicht in deiner Auswahl – bleibt erhalten"}})</option>{{end}}
+    {{if .Lazy}}
+    {{if .Value}}<option value="{{.Value}}" selected>{{.ValueLabel}}{{if .Missing}} ({{t "nicht in deiner Auswahl – bleibt erhalten"}}){{end}}</option>{{end}}
+    {{else}}
+    {{if .Missing}}<option value="{{.Value}}" selected>{{.ValueLabel}} ({{t "nicht in deiner Auswahl – bleibt erhalten"}})</option>{{end}}
     {{range .Options}}<option value="{{.Value}}" {{if eq .Value $v}}selected{{end}}>{{.Label}}</option>{{end}}
+    {{end}}
   </select>
 </div>
 {{end}}

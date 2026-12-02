@@ -607,7 +607,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 				// Person wählen darf (sonst entfällt sie still).
 				allowed := h.assignDeptAllowed(r)
 				keep := func(kind assignKind, id string) string {
-					if h.mayAssign(ctx, r, kind, id, allowed) {
+					if h.mayAssign(ctx, r, kind, id, false, allowed) {
 						return id
 					}
 					return ""

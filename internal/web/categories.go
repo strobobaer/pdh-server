@@ -167,8 +167,8 @@ func (h *Handler) CategoriesPage(w http.ResponseWriter, r *http.Request) {
 		if d.Selected != nil {
 			cur = d.Selected.assign()
 		}
-		users, groups := h.assignOptions(r)
-		d.Assign = h.assignPicks(ctx, categoryAssignNames, cur, users, groups)
+		set := h.assignOptionSetFor(r)
+		d.Assign = assignPicks(categoryAssignNames, cur, set, h.assignLabels(ctx, assignMissingIDs(set, cur)), false)
 	}
 	if d.Selected != nil {
 		for _, module := range recordModuleOrder {

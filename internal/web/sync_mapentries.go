@@ -81,7 +81,10 @@ type syncMapKindView struct {
 	// über eine flache Liste.
 	Tree bool
 	// Assign: die Zeilen tragen eine Zuständigkeit (Liste „Kategorie“).
-	Assign bool
+	// AssignGroups/AssignUsers: die Auswahllisten EINMAL je Seite (nur mit
+	// Bearbeiten-Recht); die Zeilen setzen sie beim Aufklappen ein.
+	Assign                    bool
+	AssignGroups, AssignUsers []syncOption
 }
 
 // syncMapIsAsset: Arten, deren Ziel eine Anlage im Infrastruktur-Baum ist.
@@ -110,8 +113,9 @@ func syncMapKindUsed(p *extsync.Profile, kind string, entries []extsync.MapEntry
 }
 
 // syncMapKinds baut die Zuordnungslisten des Profils (Rüstgrund nur bei Bedarf). Ohne Datenbank (Tests)
-// bleibt die Liste leer.
-func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.Profile) []syncMapKindView {
+// bleibt die Liste leer. canEdit: die Person darf das Profil einrichten – nur dann
+// werden die Auswahllisten der Zuständigkeit geladen.
+func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.Profile, canEdit bool) []syncMapKindView {
 	if h.db == nil || p == nil {
 		return nil
 	}
@@ -149,8 +153,20 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 		assetIDs = append(assetIDs, id)
 	}
 	assetLabels := h.syncMapAssetLabels(ctx, assetIDs)
-	// Personen und Gruppen für die Zuständigkeit der Liste „Kategorie“.
-	assignUsers, assignGroups := h.assignOptions(r)
+	// Personen und Gruppen für die Zuständigkeit der Liste „Kategorie“: die
+	// Listen nur mit Bearbeiten-Recht, die Namen gespeicherter Werte außerhalb
+	// davon in einer Abfrage.
+	var assignSet assignOptionSet
+	if canEdit {
+		assignSet = h.assignOptionSetFor(r)
+	}
+	var stored []assignValues
+	for _, e := range entries {
+		if e.Kind == extsync.KindCategory {
+			stored = append(stored, syncMapAssign(e))
+		}
+	}
+	assignNames := h.assignLabels(ctx, assignMissingIDs(assignSet, stored...))
 	out := make([]syncMapKindView, 0, len(extsync.MapKinds))
 	for _, kind := range extsync.MapKinds {
 		if !syncMapKindUsed(p, kind, entries) {
@@ -159,6 +175,9 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 		v := syncMapKindView{Kind: kind, Label: extsync.MapKindLabel(kind), Targets: targets[kind],
 			CanCreate: kind == extsync.KindCategory && canCreateCategory, Tree: syncMapIsAsset(kind),
 			Assign: kind == extsync.KindCategory}
+		if v.Assign {
+			v.AssignGroups, v.AssignUsers = assignSet.Groups, assignSet.Users
+		}
 		for _, e := range entries {
 			if e.Kind != kind {
 				continue
@@ -188,14 +207,14 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 				row.SeenAt = e.SeenAt.Local().Format("02.01.2006 15:04")
 			}
 			if v.Assign {
-				row.Assign = h.assignPicks(ctx, syncMapAssignNames(kind, len(v.Rows)), syncMapAssign(e), assignUsers, assignGroups)
+				row.Assign = assignPicks(syncMapAssignNames(kind, len(v.Rows)), syncMapAssign(e), assignSet, assignNames, true)
 			}
 			v.Rows = append(v.Rows, row)
 		}
 		for i := 0; i < syncMapEntrySlots; i++ {
 			row := syncMapEntryRow{New: true}
 			if v.Assign {
-				row.Assign = h.assignPicks(ctx, syncMapAssignNames(kind, len(v.Rows)), assignValues{}, assignUsers, assignGroups)
+				row.Assign = assignPicks(syncMapAssignNames(kind, len(v.Rows)), assignValues{}, assignSet, nil, true)
 			}
 			v.Rows = append(v.Rows, row)
 		}

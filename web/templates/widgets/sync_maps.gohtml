@@ -92,6 +92,11 @@
     <div class="sy-info"><i class="ti ti-info-circle"></i> Jede Nummer wird einmal zugeordnet und gilt für alle Läufe. Eine Nummer ohne Zuordnung ist kein Fehler: die Meldung kommt ohne Anlage, Kategorie bzw. Grund herein. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage.</div>
     {{range $k := $m.Kinds}}
     <input type="hidden" name="m_n_{{$k.Kind}}" value="{{$k.Count}}">
+    {{if and $k.Assign $edit}}
+    {{/* Auswahllisten der Zuständigkeit EINMAL je Seite; die Zeilen holen sie beim Aufklappen. */}}
+    <template id="sy-assign-group">{{range $k.AssignGroups}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</template>
+    <template id="sy-assign-user">{{range $k.AssignUsers}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</template>
+    {{end}}
     <h3 style="margin-top:16px"><i class="ti ti-link"></i> {{$k.Label}}{{if $k.Unmapped}} <span class="sy-note">– {{$k.Unmapped}} nicht zugeordnet</span>{{end}}</h3>
     <div class="sy-grid">
       {{range $i, $row := $k.Rows}}
@@ -122,7 +127,7 @@
         <div class="sy-note" style="margin-top:4px"><i class="ti ti-bulb"></i> Vorschlag nach dem Namen: <b>{{$row.SuggestedLabel}}</b>{{if not $row.SuggestedIsExact}} (ähnlich){{end}} – bitte prüfen und speichern.</div>
         {{end}}
         {{if $row.Assign}}
-        <details class="sy-map-tr" style="margin-top:6px"{{if or (index $row.Assign 0).Value (index $row.Assign 1).Value (index $row.Assign 2).Value}} open{{end}}>
+        <details class="sy-map-tr" style="margin-top:6px" data-assign-fill ontoggle="pdhSyncAssignFill(this)"{{if or (index $row.Assign 0).Value (index $row.Assign 1).Value (index $row.Assign 2).Value}} open{{end}}>
           <summary>{{t "Zuständigkeit für diese Nummer"}}</summary>
           <div class="sy-note" style="margin:4px 0">{{t "Geht beim Anlegen vor die Zuständigkeit der Kategorie. Leer = Vorgabe der Kategorie."}}</div>
           {{template "assign-picks" (dict "Picks" $row.Assign "Disabled" (not $edit) "Prefix" $row.Foreign)}}
@@ -152,6 +157,21 @@
       var root = d.querySelector('[data-infra-picker]');
       if(root && typeof loadInfraPicker === 'function') loadInfraPicker(root);
     }
+    // Zuständigkeit: Auswahlliste der Seite (template#sy-assign-…) erst beim Aufklappen
+    // in die Felder der Zeile setzen; der gespeicherte Wert bleibt gewählt.
+    function pdhSyncAssignFill(d){
+      if(!d.open || d.dataset.filled) return;
+      d.dataset.filled = '1';
+      d.querySelectorAll('select[data-assign-list]').forEach(function(s){
+        var tpl = document.getElementById('sy-assign-' + s.dataset.assignList);
+        if(!tpl) return;
+        var cur = s.value;
+        tpl.content.querySelectorAll('option').forEach(function(o){
+          if(o.value !== cur) s.appendChild(o.cloneNode(true));
+        });
+      });
+    }
+    document.querySelectorAll('details[data-assign-fill][open]').forEach(pdhSyncAssignFill);
     </script>
   </div>
   {{end}}

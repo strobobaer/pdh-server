@@ -79,7 +79,7 @@ func TestSyncMapKindsFremdeAnlageOhnePfad(t *testing.T) {
 	}
 	r := httptest.NewRequest("GET", "/sync/"+id+"?tab=maps", nil)
 	var rows []syncMapEntryRow
-	for _, k := range h.syncMapKinds(ctx, r, &extsync.Profile{ID: id}) {
+	for _, k := range h.syncMapKinds(ctx, r, &extsync.Profile{ID: id}, true) {
 		if k.Kind == extsync.KindAsset {
 			rows = k.Rows
 		}
