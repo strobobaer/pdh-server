@@ -177,7 +177,7 @@ func TestSyncMapsSpeichernBehaeltZuordnung(t *testing.T) {
 	}
 	// Seite zeigt die Zuordnung trotz ausgeblendeter Anlage.
 	r := httptest.NewRequest("GET", "/sync/"+id+"?tab=maps", nil)
-	for _, k := range h.syncMapKinds(ctx, r, &extsync.Profile{ID: id}) {
+	for _, k := range h.syncMapKinds(ctx, r, &extsync.Profile{ID: id}, true) {
 		if k.Kind == extsync.KindAsset {
 			if !k.Tree || len(k.Rows) == 0 || k.Rows[0].Current != hidden || !k.Rows[0].TargetMissing || !strings.Contains(k.Rows[0].CurrentLabel, "Abgleich ausgeblendet") {
 				t.Errorf("Zeile: %+v", k.Rows)

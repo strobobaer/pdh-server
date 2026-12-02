@@ -20,9 +20,19 @@ const (
 // Merker. Dry, damit kein Speicher gebraucht wird (NoteMapSeen entfällt, in darf
 // nil bleiben).
 func refRun(targets map[string]map[string]string) *inboundRun {
+	var mt map[string]map[string]MapTarget
+	if targets != nil {
+		mt = map[string]map[string]MapTarget{}
+		for kind, m := range targets {
+			mt[kind] = map[string]MapTarget{}
+			for key, id := range m {
+				mt[kind][key] = MapTarget{ID: id}
+			}
+		}
+	}
 	return &inboundRun{
 		fields:        Fields(RefFault),
-		mapTargets:    targets,
+		mapTargets:    mt,
 		lookupMissing: map[string]bool{},
 		run:           &Run{},
 		opt:           RunOptions{Dry: true},
@@ -177,3 +187,32 @@ func TestMapKindLabelDeutsch(t *testing.T) {
 
 // unbenutzt vermeiden: testCategoryID steht für spätere Kategorietests bereit.
 var _ = testCategoryID
+// Zuordnungsliste „Rüstgrund“ (0.82.101): Nummer des Fremdsystems → Grund der
+// Rüstzeit (setup_reasons, Gruppe setup).
+func TestMapKindSetupReason(t *testing.T) {
+	if got := MapKindLabel(KindSetupReason); got != "Rüstgrund" {
+		t.Errorf("Bezeichnung %q", got)
+	}
+	if !containsStr(MapKinds, KindSetupReason) {
+		t.Errorf("Rüstgrund fehlt in MapKinds: %v", MapKinds)
+	}
+	const reasonID = "44444444-4444-4444-4444-444444444444"
+	r := refRun(map[string]map[string]string{KindAsset: {"7": testAssetID}, KindSetupReason: {"3": reasonID}})
+	r.fields = Fields(RefSetup)
+	mapped := map[string]string{"title": "Formatwechsel", "infrastructure_id": "7", "setup_reason_id": "3"}
+	r.resolveRefs(context.Background(), mapped)
+	if mapped["setup_reason_id"] != reasonID || mapped["infrastructure_id"] != testAssetID {
+		t.Errorf("nicht ersetzt: %+v", mapped)
+	}
+	for _, kind := range []string{RefSetup, RefClean, RefDowntime} {
+		if Fields(kind) == nil {
+			t.Errorf("kein Feldsatz für %s", kind)
+		}
+	}
+	// Ordnung & Sauberkeit hat keinen Rüstgrund (immer clean_default).
+	for _, f := range Fields(RefClean) {
+		if f.Key == "setup_reason_id" {
+			t.Error("Feld Rüstgrund an Ordnung & Sauberkeit")
+		}
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 )
 
@@ -87,7 +88,17 @@ type categoryView struct {
 	ID, Name, Color, Icon string
 	SortOrder, Count      int
 	Active                bool
+	// Zuständigkeit (Migration 245): Gruppe, Person, Verantwortliche ("" = keine).
+	GroupID, UserID, ResponsibleID string
 }
+
+// assign: Zuständigkeit der Kategorie.
+func (c categoryView) assign() assignValues {
+	return assignValues{Group: c.GroupID, User: c.UserID, Responsible: c.ResponsibleID}
+}
+
+// categoryAssignNames: Feldnamen der drei Auswahlen im Formular der Kategorie.
+var categoryAssignNames = [3]string{"assign_group_id", "assign_user_id", "responsible_user_id"}
 
 type categoryRecord struct {
 	Title, URL string
@@ -106,6 +117,8 @@ type CategoriesPageData struct {
 	CanManage  bool
 	Icons      []string
 	Msg, Err   string
+	// Assign: Auswahlen der Zuständigkeit (nur mit CanManage).
+	Assign []assignPick
 }
 
 var categoryIcons = []string{"ti-hash", "ti-bolt", "ti-trending-up", "ti-mood-smile", "ti-flask", "ti-player-play", "ti-rocket",
@@ -122,14 +135,15 @@ func (h *Handler) CategoriesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := h.db.Query(ctx, `
 		SELECT c.id::text, c.name, c.color, c.icon, c.sort_order, c.active,
-		       (SELECT COUNT(*) FROM record_categories rc WHERE rc.category_id = c.id)
+		       (SELECT COUNT(*) FROM record_categories rc WHERE rc.category_id = c.id),
+		       COALESCE(c.assign_group_id::text, ''), COALESCE(c.assign_user_id::text, ''), COALESCE(c.responsible_user_id::text, '')
 		  FROM categories c ORDER BY c.active DESC, c.sort_order, lower(c.name)`)
 	if err != nil {
 		d.Err = err.Error()
 	} else {
 		for rows.Next() {
 			var c categoryView
-			if rows.Scan(&c.ID, &c.Name, &c.Color, &c.Icon, &c.SortOrder, &c.Active, &c.Count) == nil {
+			if rows.Scan(&c.ID, &c.Name, &c.Color, &c.Icon, &c.SortOrder, &c.Active, &c.Count, &c.GroupID, &c.UserID, &c.ResponsibleID) == nil {
 				d.Categories = append(d.Categories, c)
 			}
 		}
@@ -148,6 +162,14 @@ func (h *Handler) CategoriesPage(w http.ResponseWriter, r *http.Request) {
 		if d.Categories[i].ID == sel || (sel == "" && i == 0 && d.Categories[i].Active) {
 			d.Selected = &d.Categories[i]
 		}
+	}
+	if d.CanManage {
+		var cur assignValues
+		if d.Selected != nil {
+			cur = d.Selected.assign()
+		}
+		set := h.assignOptionSetFor(r)
+		d.Assign = assignPicks(categoryAssignNames, cur, set, h.assignLabels(ctx, assignMissingIDs(set, cur)), false)
 	}
 	if d.Selected != nil {
 		for _, module := range recordModuleOrder {
@@ -207,6 +229,14 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 	color := r.FormValue("color")
 	icon := r.FormValue("icon")
 	sort := formInt(r, "sort_order", 100)
+	ctx := r.Context()
+	// Zuständigkeit: nur Personen/Gruppen aus Abteilungen mit Bearbeiten-Recht
+	// der Arten; ein unveränderter fremder Wert bleibt (Entwurf Abschnitt 4).
+	// Lesen, Prüfen und Schreiben in einer Transaktion (SELECT … FOR UPDATE):
+	// ein gleichzeitiges Speichern überschreibt nichts mit einem alten Stand, und
+	// ist der bisherige Stand nicht lesbar, wird nichts gespeichert (ausgelassene
+	// Felder würden sonst geleert).
+	denied := false
 	err := func() error {
 		if name == "" || len([]rune(name)) > 60 {
 			return errors.New("Bitte einen Namen (max. 60 Zeichen) angeben.")
@@ -217,14 +247,48 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(icon, "ti-") || strings.ContainsAny(icon, " \"'<>") {
 			icon = "ti-hash"
 		}
-		ctx := r.Context()
-		if id == "" {
-			return h.db.QueryRow(ctx, `INSERT INTO categories (name, color, icon, sort_order) VALUES ($1, $2, $3, $4) RETURNING id::text`,
-				name, color, icon, sort).Scan(&id)
+		tx, err := h.db.Begin(ctx)
+		if err != nil {
+			return errCategoryNotSaved
 		}
-		_, err := h.db.Exec(ctx, `UPDATE categories SET name = $2, color = $3, icon = $4, sort_order = $5 WHERE id = $1::uuid`, id, name, color, icon, sort)
-		return err
+		defer tx.Rollback(ctx) //nolint:errcheck
+		var cur assignValues
+		if id != "" {
+			if !bareUUIDRe.MatchString(id) {
+				return errCategoryNotFound
+			}
+			err := tx.QueryRow(ctx, `SELECT COALESCE(assign_group_id::text, ''), COALESCE(assign_user_id::text, ''),
+				COALESCE(responsible_user_id::text, '') FROM categories WHERE id = $1::uuid FOR UPDATE`, id).Scan(&cur.Group, &cur.User, &cur.Responsible)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errCategoryNotFound
+			}
+			if err != nil {
+				log.Error().Err(err).Str("kategorie", id).Msg("kategorie: bisherigen stand lesen")
+				return errCategoryNotSaved
+			}
+		}
+		next := assignFromForm(r, categoryAssignNames, cur)
+		if !h.mayChangeAssign(ctx, tx, r, cur, next) {
+			denied = true
+			return errCategoryAssignDenied
+		}
+		if id == "" {
+			if err := tx.QueryRow(ctx, `INSERT INTO categories (name, color, icon, sort_order, assign_group_id, assign_user_id, responsible_user_id)
+				VALUES ($1, $2, $3, $4, NULLIF($5, '')::uuid, NULLIF($6, '')::uuid, NULLIF($7, '')::uuid) RETURNING id::text`,
+				name, color, icon, sort, next.Group, next.User, next.Responsible).Scan(&id); err != nil {
+				return err
+			}
+		} else if _, err := tx.Exec(ctx, `UPDATE categories SET name = $2, color = $3, icon = $4, sort_order = $5,
+			assign_group_id = NULLIF($6, '')::uuid, assign_user_id = NULLIF($7, '')::uuid, responsible_user_id = NULLIF($8, '')::uuid
+			WHERE id = $1::uuid`, id, name, color, icon, sort, next.Group, next.User, next.Responsible); err != nil {
+			return err
+		}
+		return tx.Commit(ctx)
 	}()
+	if denied && r.Header.Get("HX-Request") == "true" {
+		http.Error(w, errCategoryAssignDenied.Error(), http.StatusForbidden)
+		return
+	}
 	if err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "idx_categories_name") {
@@ -236,6 +300,12 @@ func (h *Handler) CategorySaveWeb(w http.ResponseWriter, r *http.Request) {
 	h.iconChoicesChanged() // gewähltes Symbol sofort in die Symbol-Stildatei einbetten
 	http.Redirect(w, r, "/categories?c="+url.QueryEscape(id)+"&msg="+url.QueryEscape("Kategorie #"+name+" gespeichert."), http.StatusSeeOther)
 }
+
+var (
+	errCategoryAssignDenied = errors.New("Diese Gruppe oder Person darfst du nicht zuweisen (Abteilung ohne „Tickets bearbeiten“ bzw. „Störungen bearbeiten“)")
+	errCategoryNotFound     = errors.New("Kategorie nicht gefunden – bitte die Seite neu laden.")
+	errCategoryNotSaved     = errors.New("Die Kategorie konnte nicht gespeichert werden – bitte erneut versuchen.")
+)
 
 // CategoryToggleWeb: POST /categories/{id}/toggle - aktiv/inaktiv (Zuordnungen bleiben erhalten)
 func (h *Handler) CategoryToggleWeb(w http.ResponseWriter, r *http.Request) {

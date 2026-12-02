@@ -348,6 +348,14 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Nochmal antippen oder <b>× alle</b> hebt den Filter auf.</li>
     </ol></div>
   <p>Mit der Berechtigung <i>Kategorien verwalten</i> legst du auf derselben Seite neue Kategorien an, änderst Name, Farbe und Symbol oder deaktivierst eine Kategorie. Deaktivierte Kategorien können nicht mehr neu vergeben werden, bestehende Zuordnungen bleiben sichtbar. Jede Änderung steht in der Historie des Datensatzes.</p>
+  <div class="hb-howto"><b><i class="ti ti-user-check"></i> So legst du fest, wer eine Kategorie bearbeitet</b>
+    <ol class="hb-steps">
+      <li>Navigation → <b>Kategorien</b>, links die Kategorie wählen.</li>
+      <li>Unter <b>Zuständigkeit</b> eine <b>Zugewiesene Gruppe</b>, eine <b>Zugewiesene Person</b> und/oder eine <b>Verantwortliche/r</b> wählen. „– keine Vorgabe –“ lässt das Feld frei.</li>
+      <li><b>Speichern</b>.</li>
+    </ol>
+    Bekommt ein Ticket oder eine Störmeldung diese Kategorie – beim Anlegen, später über das Schlagwort, aus der App, am Terminal oder im Abgleich –, füllt das PDH nur die Felder, die dann noch <b>leer</b> sind. Schon eingetragene Personen und Gruppen bleiben immer. Beim normalen Anlegen ist die Verantwortliche meist schon gesetzt – sie kommt von der Anlage; dann bleibt sie. Nur im <a href="#abgleich">Abgleich</a> kommt die Verantwortliche der Kategorie (bzw. der Zuordnungsliste) vor die der Anlage. Die Zuweisung steht in der Historie („Zuständigkeit aus Kategorie …“) und meldet sich wie jede Zuweisung bei der Person bzw. Gruppe.
+    Zur Auswahl stehen nur Personen und Gruppen aus Abteilungen, in denen du „Tickets bearbeiten“ oder „Störungen bearbeiten“ hast. Eine schon gespeicherte Angabe außerhalb deiner Auswahl bleibt beim Speichern erhalten; ändern oder leeren darfst du sie nur, wenn sie aus einer Abteilung stammt, in der du das Recht hast. Ist die Person ausgeschieden oder die Gruppe aufgelöst, kannst du das Feld ersetzen oder leeren.</div>
   {{template "hb-shots" (dict "Ref" (index $s "categories") "Can" $can)}}
 </section>
 
@@ -718,6 +726,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Das <b>Kreisdiagramm</b> zeigt in einem Bild, welchen Anteil jede Anlage an der gesamten Rüstdauer hat. Jede Anlage hat ihre eigene Farbe, die immer gleich bleibt (auch auf der Infobildschirm-Folie). Die Legende nennt Anlage, Dauer, Anteil und Anzahl der Rüstvorgänge; kleine Stücke tragen keine Prozentzahl im Kreis, stehen aber in der Legende. Die Prozentwerte ergeben zusammen 100 %; sind alle Dauern 0, zählt die Anzahl. <b>Tippe auf ein Stück oder einen Legendeneintrag</b>: darunter erscheinen die Rüstgründe dieser Anlage, nochmal Tippen blendet sie aus.</li>
     </ol>
     Es zählen nur Anlagen, für die du das Recht „Rüstzeiten: ansehen“ in der Abteilung der Anlage hast. Dasselbe Kreisdiagramm zeigt die Infobildschirm-Folie <b>Statistik Rüstzeiten</b>.</div>
+  <div class="hb-howto"><b><i class="ti ti-brush"></i> Ordnung &amp; Sauberkeit</b>
+    <ol class="hb-steps">
+      <li>Ordnung &amp; Sauberkeit ist eine zweite Art Zeit an der Anlage. Sie kommt vor allem aus dem <a href="#abgleich">Abgleich</a> mit einem Fremdsystem; je Anlage läuft höchstens eine davon neben einer Rüstzeit. Einen Rüstgrund wählst du dort nicht – als Grund steht immer „Ordnung &amp; Sauberkeit“, der Status einer laufenden heißt „läuft“.</li>
+      <li>Sie <b>zählt nicht als Rüsten</b>: nicht in der Auswertung, nicht in der Terminal-Folie, nicht im Anlagenzustand und nicht im Vorgangsbrett. Sie löst auch keine Überschreitung und keine Störung aus.</li>
+      <li>In der <b>Auswertung</b> wählst du oben bei <b>Art</b> zwischen <b>Rüsten</b> und <b>Ordnung &amp; Sauberkeit</b>. Darunter steht die Liste <b>Einzelne Zeiten</b> mit Verweis auf jeden Eintrag.</li>
+      <li>Das Vorgangsbrett Rüstzeiten zeigt die Herkunft jeder Rüstzeit als Schild: Easy-Modus, Terminal oder Abgleich. Ordnung &amp; Sauberkeit steht dort nicht.</li>
+    </ol></div>
   <div class="hb-howto"><b><i class="ti ti-alert-triangle"></i> Was passiert bei Überschreitung</b>
     <ol class="hb-steps">
       <li>Läuft die Rüstzeit länger als die Höchstdauer, zeigt die Seite „Höchstdauer überschritten“. Noch ist alles ruhig.</li>
@@ -725,7 +740,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Für die Rüstzeit verantwortlich ist der <b>Anlagenverantwortliche</b>, zugeordnet ist der <b>Schichtführer</b>, der gerade Dienst hat. Für die Störmeldung gilt die Störungsrichtlinie wie bei jeder Störung.</li>
       <li>Die Rüstzeit zählt <b>bis zur Störmeldung</b>; die Zeit danach läuft als Störung. Den Status der Anlage bestimmt immer die neueste Rüstzeit.</li>
     </ol>
-    Auf einem Spiegelserver läuft diese Überwachung nicht.</div>
+    Überwacht werden nur Rüstzeiten von Hand, aus dem Easy-Modus und vom Terminal: Rüstzeiten aus dem <a href="#abgleich">Abgleich</a> und Ordnung &amp; Sauberkeit zeigen keine Überschreitung und lösen keine Störmeldung aus. Auf einem Spiegelserver läuft diese Überwachung nicht.</div>
   <div class="hb-howto"><b><i class="ti ti-shield-lock"></i> Wer darf was bei Rüstzeiten?</b>
     <ul>
       <li><b>Rüstzeiten: ansehen</b> – Liste, Detailseite und Historie.</li>
@@ -3649,7 +3664,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Unter <b>Abgleich</b> (Navigation → Daten) holt das PDH Meldungen aus einer fremden SQL-Server-Datenbank und macht daraus <b>Tickets</b> oder <b>Störmeldungen</b>. Was du im PDH an einer solchen Meldung änderst, kann zurück in die fremde Zeile geschrieben werden. Der Abgleich ist ein Zusatz: Ohne Profil ändert sich am PDH nichts.</p>
   {{template "hb-fig-abgleich"}}
   <p><b>Was der Abgleich nie tut:</b> Er löscht nichts im Fremdsystem und legt dort keine Meldungen an. Geschrieben wird nur eine vorhandene Zeile über ihren Schlüssel und – wenn eingerichtet – ein neuer Kommentar in eine Nebentabelle.</p>
-  <p>Ein <b>Profil</b> verbindet genau eine Tabelle des Fremdsystems mit Tickets oder Störmeldungen. Jedes Profil hat einen Zustand: <b>Entwurf</b> (wird eingerichtet), <b>Getestet</b>, <b>Scharf</b> (läuft im Takt) oder <b>Angehalten</b>. Jede Änderung an Quelle, Ziel oder Zuordnungen setzt das Profil zurück auf Entwurf.</p>
+  <p>Ein <b>Profil</b> verbindet genau eine Tabelle des Fremdsystems mit Störmeldungen, Tickets, Rüstzeiten, Ordnung &amp; Sauberkeit oder Stillständen. Jedes Profil hat einen Zustand: <b>Entwurf</b> (wird eingerichtet), <b>Getestet</b>, <b>Scharf</b> (läuft im Takt) oder <b>Angehalten</b>. Jede Änderung an Quelle, Ziel oder Zuordnungen setzt das Profil zurück auf Entwurf.</p>
   <div class="hb-howto"><b><i class="ti ti-user-shield"></i> Vorbereitung im Fremdsystem</b>
     <ol class="hb-steps">
       <li>Im SQL Server einen <b>eigenen Datenbankbenutzer</b> für das PDH anlegen – nicht <code>sa</code>, nicht <code>db_owner</code>.</li>
@@ -3667,7 +3682,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du ein Profil an</b>
     <ol class="hb-steps">
       <li><b>Abgleich</b> öffnen, unten Namen, Verbindung und Ziel (Ticket oder Störmeldung) wählen, <b>Profil anlegen</b>.</li>
-      <li>Im Cockpit die fünf Schritte der Reihe nach durchgehen: <b>1 Quelle</b>, <b>2 Ziel</b>, <b>3 Zuordnungen</b>, <b>4 Test</b>, <b>5 Betrieb</b>.</li>
+      <li>Im Cockpit die sechs Schritte der Reihe nach durchgehen: <b>1 Quelle</b>, <b>2 Ziel</b>, <b>3 Zuordnungen</b>, <b>4 Kommentare</b>, <b>5 Test</b>, <b>6 Betrieb</b>.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-database"></i> Schritt 1 – Quelle</b>
     <ol class="hb-steps">
@@ -3680,7 +3695,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-target-arrow"></i> Schritt 2 – Ziel</b>
     <ol class="hb-steps">
-      <li>Wählen, ob aus einer Meldung ein <b>Ticket</b> oder eine <b>Störmeldung</b> wird, und zu welcher <b>Abteilung</b> das Profil gehört.</li>
+      <li>Wählen, was aus einer Meldung wird: eine <b>Störmeldung</b>, ein <b>Ticket</b> oder – nach der <b>Regel-Liste</b> – je Zeile eine andere Art (siehe <a href="#hb-sync-regelliste">Regel-Liste und Zielarten</a>). Dazu festlegen, zu welcher <b>Abteilung</b> das Profil gehört.</li>
       <li><b>Vorgabewerte</b> eintragen – sie gelten, wenn das Fremdsystem für ein Feld nichts liefert.</li>
       <li>Mit <b>Filter</b> und <b>Zeitfenster</b> eingrenzen, welche Meldungen kommen. <b>Höchstens neue Meldungen je Lauf</b> schützt vor einer Flut: Kommen mehr, hält das Profil an und meldet es.</li>
     </ol></div>
@@ -3689,11 +3704,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Je Feld im PDH die <b>Spalte im Fremdsystem</b> wählen und die <b>Richtung</b>: herein, hinaus oder beides. Ändern beide Seiten dasselbe Feld, gewinnt das PDH; der fremde Wert steht im Verlauf.</li>
       <li>Unter <b>Werte übersetzen</b> eintragen, was die Werte des Fremdsystems im PDH bedeuten, z. B. „hoch“ → Hoch.</li>
       <li>Ein <b>fester Wert</b> gilt statt einer Spalte, z. B. immer Status „Offen“.</li>
-      <li>Sollen Kommentare zurück ins Fremdsystem, die <b>Kommentartabelle</b> und ihre Spalten eintragen.</li>
       <li><b>Zuordnungen speichern</b>. Ein Pflichtfeld ohne Zuordnung ist gelb markiert.</li>
     </ol></div>
   <p>Die Richtungen „hinaus“ und „beides“ sind gesperrt, solange an der Verbindung <b>Schreiben erlaubt</b> aus ist. Schlüsselspalten und Spalten, die die Datenbank selbst füllt, werden nie geändert.</p>
-  <div class="hb-howto"><b><i class="ti ti-flask"></i> Schritt 4 – Test</b>
+  <div class="hb-howto"><b><i class="ti ti-message-2"></i> Schritt 4 – Kommentare</b>
+    <ol class="hb-steps">
+      <li>Führt das Fremdsystem Kommentare in einer eigenen Tabelle, die <b>Kommentartabelle</b> und ihre Spalten eintragen (siehe <a href="#hb-sync-kommentare">Kommentare mitlesen</a>).</li>
+      <li>Unter <b>Regeln – wohin kommt welcher Kommentar?</b> festlegen, welche Kommentarzeilen eine <b>Maßnahme</b> oder die <b>Ursache</b> werden, z. B. Spalte „Art“ ist eins von „M“ → Maßnahme. Alle anderen werden Kommentare.</li>
+      <li><b>Kommentare speichern</b>.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-flask"></i> Schritt 5 – Test</b>
     <ol class="hb-steps">
       <li><b>Stufe 1 – Trockenlauf starten.</b> Das PDH liest die Meldungen und zeigt, was entstünde: wie viele neu, rückwirkend, geändert – und welche Zeilen Fehler haben (z. B. ein Wert ohne Übersetzung). Geschrieben wird nirgends.</li>
       <li>Schreibt das Profil zurück, vorher eine <b>Meldung für den Test hinaus</b> wählen. Der Trockenlauf zeigt dann den genauen Befehl, der an das Fremdsystem ginge.</li>
@@ -3701,7 +3721,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Hat die Tabelle <b>Auslöser (Trigger)</b>, zeigt das PDH erst ihre Namen und fragt nach. Auslöser können Wirkungen haben, die eine Rücknahme nicht aufhebt – im Zweifel mit dem Betreuer des Fremdsystems klären.</li>
       <li>Sind die nötigen Stufen bestanden, steht das Profil auf <b>Getestet</b>.</li>
     </ol></div>
-  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Schritt 5 – Betrieb</b>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Schritt 6 – Betrieb</b>
     <ol class="hb-steps">
       <li><b>Scharf schalten.</b> Beim ersten Mal zeigt das PDH vorher, wie viele Meldungen der erste Lauf anlegen würde. Mit <b>Ja, scharf schalten</b> läuft der Abgleich im Takt.</li>
       <li>Den <b>Takt</b> hereinkommend auf 5 bis 30 Minuten stellen. Änderungen aus dem PDH gehen innerhalb weniger Sekunden zurück.</li>
@@ -3712,7 +3732,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-template"></i> So speicherst du ein Profil als Vorlage und nutzt sie wieder</b>
     <ol class="hb-steps">
       <li>Am fertigen Profil oben <b>Als Vorlage speichern</b> öffnen, <b>Name der Vorlage</b> und eine kurze Beschreibung eintragen, speichern.</li>
-      <li>Gespeichert werden Quelle, Störungsregel, Nachschlagetabellen, Zuordnungen mit Richtung und Übersetzung, Vorgabewerte, Kommentartabelle und Zuordnungslisten (Anlagen mit ihrem Pfad) – keine Verbindung und keine Kennungen. Eine Vorlage gleichen Namens in derselben Abteilung wird ersetzt (neue Fassung). Die Vorlage liegt in der Abteilung des Profils und braucht „Abgleich einrichten“ am Profil.</li>
+      <li>Gespeichert werden Quelle, Störungsregel, Nachschlagetabellen, Zuordnungen mit Richtung und Übersetzung, Vorgabewerte, Kommentartabelle samt Kommentar-Regeln und Zuordnungslisten (Anlagen mit ihrem Pfad) – keine Verbindung und keine Kennungen. Eine Vorlage gleichen Namens in derselben Abteilung wird ersetzt (neue Fassung). Die Vorlage liegt in der Abteilung des Profils und braucht „Abgleich einrichten“ am Profil.</li>
       <li>Beim nächsten Profil unter <b>Abgleich</b> bei <b>Vorlage</b> die gespeicherte Vorlage wählen, dazu Name und Verbindung, <b>Profil anlegen</b>. Die Vorlage einer Abteilung geht nur in ein Profil genau dieser Abteilung, nicht in Unterabteilungen. In andere Abteilungen oder für alle Abteilungen nur mit „Abgleich einrichten“ in allen Abteilungen. Eine Vorlage ohne Abteilung geht überall.</li>
       <li>Das PDH prüft die Vorlage gegen die gewählte Verbindung (Tabellen und Spalten) und legt das Profil nur an, wenn alles passt. Danach öffnet sich der Schritt <b>Zuordnungen</b>.</li>
       <li>Einträge der Zuordnungslisten, für die das PDH keine eindeutig passende Anlage findet, bleiben offen – sie wählst du von Hand.</li>
@@ -3737,12 +3757,44 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p><b>Ausfallschutz:</b> Der Abgleich läuft nur am aktiven Server. Verknüpfungen, Warteliste und Läufe liegen in der Datenbank des PDH. Nach einem Rollentausch arbeitet der neue aktive Server dort weiter – nichts wird doppelt angelegt. Ein VPN-Tunnel steht nach einem Tausch nicht sicher; dann wird der Lauf übersprungen und gemeldet. Während eines Updates (Wartungssperre) ruht der Abgleich.</p>
   <p><b>Rechte:</b> sehen – <b>Abgleich: Profile, Läufe und Herkunft sehen</b>; einrichten und testen – <b>Profile einrichten und testen</b>; scharf schalten, anhalten, erneut versuchen – das gleichnamige Recht. Löschen darf nur der Bereichsadministrator des Abgleichs; dabei bleiben die Tickets im PDH und alle Daten im Fremdsystem. Die Rechte gelten überall oder nur in einer Abteilung.</p>
   <p>Das Protokoll der Läufe lässt sich sortieren – ebenso die Läufe des Efficio-Exports (<a href="#sort">mehr</a>).</p>
+  <h3 id="hb-sync-regelliste"><i class="ti ti-list-numbers"></i> Regel-Liste und Zielarten</h3>
+  <p>Ein Profil kann aus einer Tabelle fünf <b>Zielarten</b> anlegen: <b>Störmeldung</b>, <b>Ticket</b>, <b>Rüstzeit</b>, <b>Ordnung &amp; Sauberkeit</b> und <b>Stillstand</b>. Welche Art eine Zeile bekommt, entscheidet die <b>Regel-Liste</b> im Schritt <b>Ziel</b>: Die Regeln gelten von oben nach unten, <b>die erste passende zählt</b>. Passt keine, gilt die <b>Vorgabe-Art</b>.</p>
+  <div class="hb-howto"><b><i class="ti ti-list-numbers"></i> So legst du die Regel-Liste fest</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> die Möglichkeit <b>je nach Regel</b> wählen und unter <b>Sonst (Vorgabe-Art)</b> die Art einstellen, die gilt, wenn keine Regel passt.</li>
+      <li>Je Regel die Bedingungen wählen (Spalte, Prüfung, Werte; Bedingungen einer Gruppe gelten mit UND, Gruppen untereinander mit ODER) und die <b>Art</b>, die daraus entsteht.</li>
+      <li>Die <b>Reihenfolge</b> änderst du per Ziehen oder mit den Pfeiltasten. Die oberste passende Regel gewinnt.</li>
+      <li>In der <b>Vorschau</b> steht je Zeile „Diese Zeile wäre …“ samt Art. Das geht auch für Zeilen, die schon verknüpft sind.</li>
+      <li><b>Speichern</b> und das Profil neu testen.</li>
+    </ol>
+    Das Ziel einer Zeile lässt sich auch ändern, wenn schon Verknüpfungen bestehen. Schon angelegte Vorgänge behalten ihre Art, bis du <b>Auf alle bisherigen Importe anwenden</b> wählst.</div>
+  <p><b>Pflichtangaben.</b> Fehlt bei einer Rüstzeit, Ordnung &amp; Sauberkeit oder einem Stillstand die <b>Anlage</b>, der <b>Beginn</b> oder bei der Rüstzeit der <b>Rüstgrund</b>, wird die Zeile nicht angelegt. Der Lauf meldet sie als Zeilenfehler mit Klartext, und der nächste Lauf versucht sie erneut. Das Gleiche gilt, wenn an der Anlage schon eine Rüstzeit (bzw. Ordnung &amp; Sauberkeit oder ein Stillstand) läuft. Wird aus Ordnung &amp; Sauberkeit wieder eine Rüstzeit, braucht es ebenfalls den Rüstgrund aus der Zeile; beim Wechsel zu Ordnung &amp; Sauberkeit steht der bisherige Rüstgrund im Verlauf.</p>
+  <p><b>Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand</b> hat das Fremdsystem schon geführt; das PDH legt sie nur an. Eine Rüstzeit aus dem Abgleich löst deshalb <b>keine „Störung durch Rüsten“</b> aus. Ordnung &amp; Sauberkeit zählt getrennt vom Rüsten (siehe <a href="#ruestzeiten">Rüstzeiten</a>).</p>
+  <div class="hb-howto"><b><i class="ti ti-calendar-check"></i> So schließt „Beendet am“ einen Vorgang</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Zuordnungen</b> die Zeitspalte des Fremdsystems dem Feld <b>Beendet am</b> zuordnen.</li>
+      <li>Steht dort ein Datum, schließt das PDH den Vorgang <b>mit diesem Datum</b>. Es bucht dabei weder Material noch Zeit; Reservierungen werden freigegeben.</li>
+      <li>Solange das Datum gesetzt ist, bleibt der Vorgang erledigt – auch wenn der Status im Fremdsystem wieder „offen“ oder „in Arbeit“ lautet: „Beendet am“ gewinnt.</li>
+      <li>Wird das Datum im Fremdsystem wieder geleert, wird der Vorgang <b>wieder geöffnet</b> – auf den Status davor, außer der Status aus dem Fremdsystem lautet ebenfalls erledigt.</li>
+    </ol>
+    Bei Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand wird nur ein Ende geleert, das aus dem Abgleich stammt; ein am Terminal gesetztes Ende bleibt.</div>
+  <h3 id="hb-sync-rueckwirkend"><i class="ti ti-history"></i> Auf alle bisherigen Importe anwenden</h3>
+  <p>Hast du Regeln, Zuständigkeiten oder Kommentar-Regeln geändert, wirken sie zunächst nur auf neue Zeilen. <b>Auf alle bisherigen Importe anwenden</b> wendet sie auch auf schon übernommene Vorgänge an – still, ohne Chat-, Mail- oder Broker-Hinweise. Es braucht das Recht <b>Abgleich: scharf schalten, anhalten, erneut versuchen</b> am Profil; das Profil darf nicht im Entwurf stehen (die Karte nennt das dann). Die Karte steht in den Schritten <b>Ziel</b>, <b>Zuordnungen</b> und <b>Kommentare</b>, sobald es Verknüpfungen gibt.</p>
+  <div class="hb-howto"><b><i class="ti ti-history"></i> So wendest du die Regeln rückwirkend an</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Ziel</b>, <b>Zuordnungen</b> oder <b>Kommentare</b> in der Karte auf <b>Auf alle bisherigen Importe anwenden</b> tippen. Die <b>Vorschau</b> zeigt mit Zahlen, was sich ändern würde, und listet die Fälle, die gesperrt sind (bis 200 einzeln, dazu „… und N weitere“).</li>
+      <li>Ändert sich die Einrichtung nach der Vorschau, gilt sie nicht mehr: <b>Vorschau neu erstellen</b>. Das PDH prüft das auch beim Start noch einmal und bricht sonst mit „Einrichtung geändert – bitte Vorschau neu starten“ ab.</li>
+      <li>Mit <b>Jetzt anwenden</b> startet der Auftrag. Ein Balken zeigt den Fortschritt, auch in der Statusleiste; ein Fehler steht dort als Fehler. Es läuft immer nur ein Auftrag zur Zeit, der normale Abgleich der übrigen Verbindungen läuft weiter.</li>
+      <li>Das Ergebnis steht im Protokoll des Profils unter <b>Betrieb</b> als Lauf <b>umstellen</b>.</li>
+    </ol>
+    Wechselt die Art eines Vorgangs, legt das PDH einen <b>neuen Vorgang</b> an. Kategorien, Anhänge und Verlauf ziehen mit. Kommentare und Maßnahmen ziehen zwischen Ticket und Störmeldung mit; wird daraus eine Rüstzeit, Ordnung &amp; Sauberkeit oder ein Stillstand, werden sie Einträge im Verlauf. Wird umgekehrt aus einer Rüstzeit ein Ticket, bleiben übernommene Kommentare aus dem Fremdsystem Verlaufseinträge. Feldwerte ziehen nur mit, wenn es einen Feldsatz gleichen Namens gibt; sonst stehen sie als Vermerk am neuen Vorgang – ebenso Angaben, die es in der neuen Art nicht gibt (z. B. Priorität, Termin, Gruppe, Kostenstelle, Rüsttaste, Schlagwörter, Symptome). Ein Stillstand der Störmeldung bleibt an der Anlage. Die <b>alte Adresse leitet auf den neuen Vorgang weiter</b>, wenn du ihn sehen darfst. Offene Änderungsmeldungen des alten Vorgangs entfallen. <b>Gesperrt</b> – der Vorgang bleibt und steht mit dem Grund in der Ergebnisliste – sind u. a. Fälle mit gebuchtem Material, Reservierungen oder Zeitbuchungen, Tickets mit App-Anfrage oder Alarmzustand sowie verknüpfte Ticket-Störmeldung-Paare. Bei Rüstzeiten kann die Vorschau Lücken in den Nummern (RZ) hinterlassen.</div>
   <h3 id="hb-sync-mehrere-tabellen"><i class="ti ti-table"></i> Mehrere Tabellen nutzen</h3>
   <p>Eine Fremdtabelle liefert oft nur Nummern: Anlage 4711, Kategorie 12, Stillstandsgrund 3. Das PDH löst diese Nummern während des Abgleichs auf und legt daraus die Störmeldung oder das Ticket an. Dafür gibt es drei Bausteine im Profil: <b>Nachschlagetabellen</b> (aus einer Nummer wird ein Text), das <b>Ziel je Zeile</b> (Störmeldung oder Ticket nach der Störungsregel) und die <b>Zuordnungslisten</b> von der Nummer des Fremdsystems auf den PDH-Eintrag.</p>
   <p><b>Nachschlagen.</b> Je Zahlenspalte der Quelle gehört eine Nachschlagetabelle in den Schritt <b>Quelle</b>: die Tabelle im Fremdsystem, ihre Nummernspalte und ihre Textspalte, dazu eine Bezeichnung. Höchstens acht Nachschlagetabellen hat ein Profil. Der aufgelöste Text steht im Schritt <b>Zuordnungen</b> danach wie eine eigene Spalte zur Verfügung, z. B. „Anlage.Name“, und ist überall wählbar – auch im <b>Trockenlauf</b>. Ist eine Nummer in der Nachschlagetabelle nicht vorhanden, bleibt der Text leer; die Meldung kommt trotzdem herein, und im Lauf steht dazu ein Hinweis.</p>
-  <p><b>Ziel je Zeile.</b> Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> die Möglichkeit <b>je nach Regel</b> wählen und die <b>Störungsregel</b> festlegen (siehe oben): Bedingungen einer Gruppe gelten mit UND, Gruppen untereinander mit ODER. Trifft keine Gruppe zu, wird ein Ticket daraus. Ändert sich später ein Wert oder die Regel, wird nichts umgewandelt: Der vorhandene Vorgang bleibt, was er ist, wird weiter abgeglichen, und der Lauf nennt die Zeile als <b>Hinweis</b>.</p>
+  <p><b>Ziel je Zeile.</b> Im Schritt <b>Ziel</b> bei <b>Aus einer Meldung wird</b> die Möglichkeit <b>je nach Regel</b> wählen und die <b>Störungsregel</b> festlegen (siehe oben): Bedingungen einer Gruppe gelten mit UND, Gruppen untereinander mit ODER. Trifft keine Gruppe zu, wird ein Ticket daraus. Ändert sich später ein Wert oder die Regel, wird beim normalen Lauf nichts umgewandelt: Der vorhandene Vorgang bleibt, was er ist, wird weiter abgeglichen, und der Lauf nennt die Zeile als <b>Hinweis</b>. Umstellen geht nur mit <a href="#hb-sync-rueckwirkend">Auf alle bisherigen Importe anwenden</a>.</p>
   <p><b>Gemeldet von.</b> Gibt die Quelle einen Namen oder eine Nummer mit, ordnest du diese Textspalte dem Feld <b>Gemeldet von</b> zu. Passt der Text auf genau einen Benutzer – über Benutzername, Vor- und Nachnamen oder Personalnummer –, wird diese Person der Meldende und bekommt die Benachrichtigung. Sonst steht der Name als <b>externer Meldender</b> am Vorgang. Mehrere Treffer gelten als nicht erkannt.</p>
   <p><b>Anlage, Anlagenteil, Kategorie und Stillstandsgrund.</b> Für jedes dieser Felder gibt es eine eigene <b>Zuordnungsliste</b>: links die Nummer aus dem Fremdsystem, rechts der PDH-Eintrag. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage. Nicht zugeordnete Nummern stehen als „nicht zugeordnet“ in der Liste; die Meldung kommt dann ohne Anlage, Kategorie bzw. Grund herein. Den <b>Stillstandsgrund</b> gibt es nur an der Störmeldung – beim Ticket bleibt der gelieferte Text in der Beschreibung. <b>Anlage</b> und <b>Anlagenteil</b> wählst du je Zeile über <b>Im Baum wählen</b> im Anlagenbaum; neu wählen kannst du nur Anlagen, die nicht ausgeblendet sind und für deren Abteilung du „Infrastruktur bearbeiten“ hast. Eine schon gespeicherte Zuordnung steht immer da. Steht sie nicht in deiner Auswahl (ausgeblendete Anlage, fremde Abteilung, inaktive Kategorie), trägt sie den Zusatz „nicht in deiner Auswahl – bleibt erhalten“ und bleibt beim Speichern erhalten. Eine Zuordnung auf eine Anlage entfernen, leeren oder umhängen darfst du nur, wenn du „Infrastruktur bearbeiten“ auch in der Abteilung der bisherigen Anlage hast. Liegt die Anlage in einer Abteilung, die du nicht sehen darfst, steht dort nur „Anlage einer anderen Abteilung – bleibt erhalten“. Hat jemand die Listen inzwischen geändert, speichert PDH die Zuordnungslisten nicht und bittet, neu zu laden. Gespeichert werden nur die Zeilen, die du geändert hast.</p>
+  <p><b>Zuständigkeit je Kategorie-Nummer.</b> In der Liste <b>Kategorie</b> kannst du je Nummer unter <b>Zuständigkeit für diese Nummer</b> eine Gruppe, eine Person und eine Verantwortliche wählen. Beim Anlegen gilt je Feld: zuerst diese Angabe, dann die Zuständigkeit der <a href="#categories">Kategorie</a>, bei der Verantwortlichen danach die Verantwortliche der Anlage. Gibt es keine Zuweisung, vermittelt wie bisher der Broker. Gewählt werden können nur Personen und Gruppen aus Abteilungen, in denen du „Tickets bearbeiten“ oder „Störungen bearbeiten“ hast. <b>Auf alle bisherigen Importe anwenden</b> füllt bei schon übernommenen Tickets und Störmeldungen die noch leeren Felder in derselben Reihenfolge nach – still, ohne Hinweise; die Vorschau zählt sie unter „bekommen eine neue Zuständigkeit“.</p>
   <p><b>Stillstand mit Beginn und Ende.</b> Liefert die Quelle die Zeiten eines Stillstands, ordnest du sie den Feldern <b>Stillstand Beginn</b> und <b>Stillstand Ende</b> der Störmeldung zu. Das PDH trägt den Stillstand dann in die <b>Stillstandserfassung der Anlage</b> ein – mit dem Stillstandsgrund aus der Zuordnungsliste – und verknüpft ihn mit der Störmeldung. Kommt das Ende später, wird derselbe Eintrag ergänzt, nie ein zweiter angelegt. Ohne Ende bleibt der Stillstand offen. Ohne Beginn oder ohne Anlage entsteht kein Stillstand; im zweiten Fall steht ein Vermerk im Verlauf der Störmeldung. Läuft an der Anlage schon ein Stillstand (z. B. vom Terminal), legt das PDH keinen zweiten an und vermerkt das ebenfalls. Die Zeiten bleiben an der Störmeldung gespeichert: Ändert sich die Zeile im Fremdsystem wieder, holt der Abgleich den Stillstand nach. Ein am Terminal gesetztes Ende bleibt erhalten, archivierte Stillstände ändert der Abgleich nicht mehr, und erfasste Stillstände löscht er nie.</p>
   <p><b>Vorschlag nach dem Namen.</b> Bringt die Quelle zu einer Nummer einen Namen mit – als eigene Textspalte oder über eine Nachschlagetabelle –, sucht das PDH den passenden Eintrag und wählt ihn in der Liste vor. Der Name muss ganz oder als letzter Abschnitt des Pfades passen; Groß- und Kleinschreibung sowie zusätzliche Leerzeichen zählen nicht. Passen mehrere Einträge gleich gut, wird nichts vorgeschlagen und du wählst selbst. Der Vorschlag ist gekennzeichnet – gespeichert wird er erst mit <b>Zuordnungen speichern</b>.</p>
   <p><b>Kategorie gleich anlegen.</b> Fehlt zu einer Nummer die Kategorie, schreibst du den Namen einfach in das Feld <b>Kategorie neu anlegen</b> neben der Zeile. Das PDH legt sie an und ordnet sie zu; gibt es den Namen schon, wird die vorhandene Kategorie genommen. Dafür brauchst du das Recht <i>Kategorien verwalten</i>.</p>
@@ -3759,10 +3811,24 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </div>
   <p>Nachschlagetabellen und Zuordnungslisten liest das PDH <b>einmal je Lauf</b>, nicht je Zeile; sie bremsen den Abgleich deshalb auch bei vielen Meldungen nicht.</p>
   <h3 id="hb-sync-kommentare"><i class="ti ti-message"></i> Kommentare mitlesen</h3>
-  <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in den Reiter <b>Kommentare</b> des Tickets bzw. der Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
-  <p>Im Schritt <b>Quelle</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
+  <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in das Ticket bzw. die Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
+  <p>Im Schritt <b>Kommentare</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
+  <div class="hb-howto"><b><i class="ti ti-git-branch"></i> So wird aus einem Kommentar eine Maßnahme oder die Ursache</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Kommentare</b> unter <b>Regeln</b> eine Spalte der Kommentartabelle wählen, z. B. „Art“, die Prüfung „ist eins von“ und den Wert, z. B. „M“.</li>
+      <li>Daneben das Ziel wählen: <b>Maßnahme</b> oder <b>Ursache</b>. Die Regeln gelten von oben nach unten, die erste passende zählt; passt keine, wird die Zeile ein <b>Kommentar</b>.</li>
+      <li><b>Kommentare speichern</b> und das Profil neu testen.</li>
+    </ol></div>
+  <ul>
+    <li><b>Maßnahme:</b> steht in den Maßnahmen des Vorgangs, mit Zeit aus dem Fremdsystem. Ist der Verfasser ein Benutzer im PDH (Benutzername, Name oder E-Mail), ist er der Ersteller; sonst steht sein Name vor dem Text.</li>
+    <li><b>Ursache:</b> steht im Feld „Ursache“ unter der Zeile <b>— Aus dem Fremdsystem —</b>, je Ursache eine Zeile „Verfasser, Datum Uhrzeit: Text“, zeitlich sortiert. Was du von Hand über dieser Zeile schreibst, bleibt stehen; das Fremdsystem schreibt nur darunter. Ist die Spalte „Ursache“ auch zugeordnet, ist sie dieser Teil über der Zeile.</li>
+    <li><b>Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand</b> haben weder Maßnahmen noch Ursache: dort steht jeder Kommentar im Verlauf.</li>
+    <li><b>Geänderter Text</b> im Fremdsystem ändert den Eintrag mit; der Verlauf vermerkt „Kommentar im Fremdsystem geändert“. Das geht nur, wenn die Kommentartabelle einen eindeutigen Schlüssel hat. Ein im Fremdsystem gelöschter Kommentar bleibt im PDH.</li>
+    <li><b>Regel geändert?</b> Schon übernommene Kommentare bleiben, wo sie sind. <b>Auf alle bisherigen Importe anwenden</b> ordnet sie still neu ein, z. B. Kommentar → Maßnahme.</li>
+  </ul>
   <p><b>Woran das PDH einen Kommentar wiedererkennt:</b> Hat die Kommentartabelle einen eindeutigen Schlüssel (Nummer der Kommentarzeile), ist das der Schlüssel. Sonst bildet das PDH einen Prüfwert aus Text, Verfasser und Zeit – gleicher Inhalt gilt dann als derselbe Kommentar.</p>
-  <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, trägt den Verfasser <b>PDH</b> und wird beim Einlesen übergangen. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
+  <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, kommt beim Einlesen nicht zurück – das PDH erkennt es am gleichen Text an derselben Meldung (auch gekürzt) bzw. am Verfasser <b>PDH</b>. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
+  <p><b>Ohne Benachrichtigung:</b> Kommentare mit einer Zeit vor dem Tag, an dem das Profil zum ersten Mal scharf geschaltet wurde, und Kommentare ohne Zeit kommen still herein – so bringt der erste Lauf nicht die ganze Geschichte als Hinweise. Bei Profilen, die schon vor dem Update auf 0.82.101 scharf waren, gilt der Zeitpunkt des Updates: Nach dem Update kommen die Kommentare erstmals herein, die älteren still. Neuere Kommentare melden sich wie gewohnt.</p>
   <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird auch hier <b>einmal je Seite</b> für alle Nummern der Seite.</p>
   {{template "hb-shots" (dict "Ref" (index $s "abgleich") "Can" $can)}}
 </section>

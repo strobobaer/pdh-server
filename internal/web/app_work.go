@@ -66,7 +66,7 @@ func myOpenWorkSQL(kind, cond string) string {
 		// laufende Rüstzeiten beim Anlagenverantwortlichen und beim Schichtführer (beendete nicht)
 		return `SELECT 'setup', s.id::text, 'RZ-' || lpad(s.number::text, greatest(4, length(s.number::text)), '0'), (` + setupTitleSQL + `)::text, s.status::text, ''::text` + cols + `, NULL::date, s.updated_at
 			FROM setup_times s LEFT JOIN infrastructure i ON i.id = s.infrastructure_id
-			WHERE (s.responsible_to = $1::uuid OR s.assigned_to = $1::uuid) AND s.status = 'running' AND s.archived_at IS NULL` + cond
+			WHERE (s.responsible_to = $1::uuid OR s.assigned_to = $1::uuid) AND s.status = 'running' AND s.archived_at IS NULL AND s.kind = 'setup'` + cond
 	}
 	return ""
 }

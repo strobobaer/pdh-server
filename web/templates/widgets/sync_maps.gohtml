@@ -1,4 +1,4 @@
-{{/* Abgleich – Schritt 3 „Zuordnungen“: je PDH-Feld fremde Spalte, Richtung, fester Wert, Übersetzung; Kommentartabelle. */}}
+{{/* Abgleich – Schritt 3 „Zuordnungen“: je PDH-Feld fremde Spalte, Richtung, fester Wert, Übersetzung; Zuordnungslisten (Kommentartabelle: Schritt „Kommentare“). */}}
 {{define "sync-maps"}}
 {{$p := .P}}
 {{$m := .Maps}}
@@ -62,29 +62,7 @@
     </div>
   </div>
 
-  <div class="card" style="margin-bottom:14px">
-    <div class="card-title"><span><i class="ti ti-message-2"></i> Kommentare zurückschreiben</span></div>
-    {{if $m.CommentsOff}}<div class="sy-info"><i class="ti ti-lock"></i> {{$m.CommentsOff}}</div>{{end}}
-    <div class="sy-note" style="margin-bottom:8px">Neue Kommentare am Ticket oder an der Störmeldung werden als neue Zeile in eine Nebentabelle des Fremdsystems angehängt. In die Meldungstabelle selbst wird nie eingefügt.</div>
-    {{$ct := $m.Comments}}
-    {{$coff := or (not $edit) $m.CommentsOff}}
-    {{$cur := ""}}{{if $m.HasComments}}{{$cur = printf "%s.%s" $ct.Schema $ct.Table}}{{end}}
-    <div class="sy-grid">
-      <div class="form-group"><label class="form-label" for="sy-ct-table">Kommentartabelle</label>
-        <select id="sy-ct-table" name="ct_table" class="form-input" {{if $coff}}disabled{{end}}>
-          <option value="">– keine Kommentare übertragen –</option>
-          {{range $m.Tables}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}
-        </select></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-fk">Spalte mit der Nummer der Meldung</label>
-        <input id="sy-ct-fk" name="ct_fk" class="form-input" value="{{$ct.FKColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-text">Spalte für den Text</label>
-        <input id="sy-ct-text" name="ct_text" class="form-input" value="{{$ct.TextColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-author">Spalte für den Verfasser (freiwillig)</label>
-        <input id="sy-ct-author" name="ct_author" class="form-input" value="{{$ct.AuthorColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-time">Spalte für die Zeit (freiwillig)</label>
-        <input id="sy-ct-time" name="ct_time" class="form-input" value="{{$ct.TimeColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-    </div>
-  </div>
+  <div class="sy-note" style="margin-bottom:14px"><i class="ti ti-message-2"></i> {{t "Die Kommentartabelle steht im Schritt"}} <a href="/sync/{{$p.ID}}?tab=comments" style="color:var(--accent)">{{t "Kommentare"}}</a>.</div>
 
   {{if $m.Kinds}}
   <div class="card" style="margin-bottom:14px">
@@ -92,6 +70,11 @@
     <div class="sy-info"><i class="ti ti-info-circle"></i> Jede Nummer wird einmal zugeordnet und gilt für alle Läufe. Eine Nummer ohne Zuordnung ist kein Fehler: die Meldung kommt ohne Anlage, Kategorie bzw. Grund herein. Ist ein Anlagenteil zugeordnet, hängt die Meldung an der Unteranlage, sonst an der Anlage.</div>
     {{range $k := $m.Kinds}}
     <input type="hidden" name="m_n_{{$k.Kind}}" value="{{$k.Count}}">
+    {{if and $k.Assign $edit}}
+    {{/* Auswahllisten der Zuständigkeit EINMAL je Seite; die Zeilen holen sie beim Aufklappen. */}}
+    <template id="sy-assign-group">{{range $k.AssignGroups}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</template>
+    <template id="sy-assign-user">{{range $k.AssignUsers}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</template>
+    {{end}}
     <h3 style="margin-top:16px"><i class="ti ti-link"></i> {{$k.Label}}{{if $k.Unmapped}} <span class="sy-note">– {{$k.Unmapped}} nicht zugeordnet</span>{{end}}</h3>
     <div class="sy-grid">
       {{range $i, $row := $k.Rows}}
@@ -121,6 +104,13 @@
         {{if and $row.Suggested (not $row.Target)}}
         <div class="sy-note" style="margin-top:4px"><i class="ti ti-bulb"></i> Vorschlag nach dem Namen: <b>{{$row.SuggestedLabel}}</b>{{if not $row.SuggestedIsExact}} (ähnlich){{end}} – bitte prüfen und speichern.</div>
         {{end}}
+        {{if $row.Assign}}
+        <details class="sy-map-tr" style="margin-top:6px" data-assign-fill ontoggle="pdhSyncAssignFill(this)"{{if or (index $row.Assign 0).Value (index $row.Assign 1).Value (index $row.Assign 2).Value}} open{{end}}>
+          <summary>{{t "Zuständigkeit für diese Nummer"}}</summary>
+          <div class="sy-note" style="margin:4px 0">{{t "Geht beim Anlegen vor die Zuständigkeit der Kategorie. Leer = Vorgabe der Kategorie."}}</div>
+          {{template "assign-picks" (dict "Picks" $row.Assign "Disabled" (not $edit) "Prefix" $row.Foreign)}}
+        </details>
+        {{end}}
         {{if $k.CanCreate}}
         <input name="m_new_{{$k.Kind}}_{{$i}}" class="form-input" style="margin-top:6px" maxlength="60" placeholder="oder Kategorie neu anlegen" aria-label="Neue Kategorie für diese Nummer" {{if not $edit}}disabled{{end}}>
         {{end}}
@@ -145,6 +135,21 @@
       var root = d.querySelector('[data-infra-picker]');
       if(root && typeof loadInfraPicker === 'function') loadInfraPicker(root);
     }
+    // Zuständigkeit: Auswahlliste der Seite (template#sy-assign-…) erst beim Aufklappen
+    // in die Felder der Zeile setzen; der gespeicherte Wert bleibt gewählt.
+    function pdhSyncAssignFill(d){
+      if(!d.open || d.dataset.filled) return;
+      d.dataset.filled = '1';
+      d.querySelectorAll('select[data-assign-list]').forEach(function(s){
+        var tpl = document.getElementById('sy-assign-' + s.dataset.assignList);
+        if(!tpl) return;
+        var cur = s.value;
+        tpl.content.querySelectorAll('option').forEach(function(o){
+          if(o.value !== cur) s.appendChild(o.cloneNode(true));
+        });
+      });
+    }
+    document.querySelectorAll('details[data-assign-fill][open]').forEach(pdhSyncAssignFill);
     </script>
   </div>
   {{end}}
@@ -156,5 +161,6 @@
   </div>
   {{end}}
 </form>
+{{with .Retro}}{{template "sync-retro" .}}{{end}}
 {{end}}
 {{end}}

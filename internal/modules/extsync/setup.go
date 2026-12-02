@@ -101,17 +101,21 @@ func TimeColumns(d Dialect, t *TableInfo) []string {
 	return out
 }
 
-// CheckRowTarget prüft die Störungsregel (Entwurf 3.2, 0.82.80) gegen die
-// Quelltabelle: Ohne Regel ist alles wie bisher; sonst muss jede Spalte der
-// Regel eine Spalte der Quelle oder eine Nachschlagetabelle des Profils sein
+// CheckRowTarget prüft die Regel-Liste (Entwurf 3.2, 0.82.80, 0.82.101) gegen
+// die Quelltabelle: Ohne Regel-Modus ist alles wie bisher; sonst braucht jede
+// Regel eine bekannte Zielart und eine Bedingung, jede Spalte einer Regel muss
+// eine Spalte der Quelle oder eine Nachschlagetabelle des Profils sein
 // (lookups), und „eins von“/„keins von“ brauchen mindestens einen Wert.
 func CheckRowTarget(t *TableInfo, p *Profile, lookups ...Lookup) error {
 	if p == nil {
 		return fmt.Errorf("Profil fehlt")
 	}
-	rule := p.EffectiveRowRule()
-	if rule.Empty() {
+	rules, def := p.EffectiveRules()
+	if def == "" {
 		return nil
+	}
+	if len(rules) == 0 {
+		return ValidateTargetRules(nil, def, nil, nil)
 	}
 	if t == nil {
 		return fmt.Errorf("Aufbau der Tabelle ist nicht gelesen")
@@ -133,7 +137,7 @@ func CheckRowTarget(t *TableInfo, p *Profile, lookups ...Lookup) error {
 		}
 		return col
 	}
-	return rule.Validate(known, name)
+	return ValidateTargetRules(rules, def, known, name)
 }
 
 // OutLockReason sagt, warum die Fremdspalte col nicht zurückgeschrieben werden
@@ -263,6 +267,22 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 			}
 		}
 	}
+	errs = append(errs, CheckCommentTable(t, comments, p, allowWrite)...)
+	return errs
+}
+
+// CheckCommentTable prüft Kommentartabelle und Kommentar-Regeln des Profils
+// (comments ist der gelesene Aufbau der Kommentartabelle, nil = nicht gefunden).
+// Die Regeln dürfen nur Spalten der Kommentartabelle nennen (keine
+// Nachschlagetabellen).
+func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite bool) []RunError {
+	var errs []RunError
+	bad := func(field, format string, args ...any) {
+		errs = append(errs, RunError{Field: field, Message: fmt.Sprintf(format, args...)})
+	}
+	if t == nil || p == nil {
+		return []RunError{{Message: "Aufbau der Tabelle ist nicht gelesen"}}
+	}
 	if ct := p.CommentTable; ct != nil {
 		switch {
 		case !allowWrite:
@@ -288,6 +308,15 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 					bad("", "Kommentare: Spalte ‚%s‘ gibt es in ‚%s.%s‘ nicht", col, ct.Schema, ct.Table)
 				}
 			}
+		}
+	}
+	if p.CommentTable == nil && len(p.CommentRules) > 0 {
+		bad("", "Kommentar-Regeln brauchen eine Kommentartabelle")
+	}
+	if p.CommentTable != nil && comments != nil && len(p.CommentRules) > 0 {
+		known := func(col string) bool { _, ok := findColumn(comments, col); return ok }
+		if err := ValidateCommentRules(NormalizeCommentRules(p.CommentRules), known, nil); err != nil {
+			bad("", "Kommentare: %v", err)
 		}
 	}
 	return errs

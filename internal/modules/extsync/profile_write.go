@@ -40,6 +40,9 @@ var ErrMapsChanged = errors.New("Die Zuordnungen wurden inzwischen geändert –
 type EntryWrite struct {
 	Kind, ForeignKey, TargetID string
 	Exists                     bool
+	// GroupID, UserID, ResponsibleID: Zuständigkeit (nur Liste „Kategorie“,
+	// "" = keine), vom Aufrufer gegen die Rechte geprüft.
+	GroupID, UserID, ResponsibleID string
 }
 
 // ProfileWrite: was WriteProfile schreibt.
@@ -159,6 +162,14 @@ func (s *Store) WriteProfile(ctx context.Context, w ProfileWrite) error {
 		if tag.RowsAffected() == 0 {
 			return fail(ErrEntryChanged)
 		}
+		if e.GroupID != "" || e.UserID != "" || e.ResponsibleID != "" {
+			if _, err := tx.Exec(ctx, `UPDATE sync_map_entries SET assign_group_id = NULLIF($4, '')::uuid,
+					assign_user_id = NULLIF($5, '')::uuid, responsible_user_id = NULLIF($6, '')::uuid
+				WHERE profile_id = $1::uuid AND kind = $2 AND foreign_key = $3`,
+				id, e.Kind, e.ForeignKey, e.GroupID, e.UserID, e.ResponsibleID); err != nil {
+				return fail(fmt.Errorf("abgleich: zuständigkeit speichern: %w", err))
+			}
+		}
 	}
 	if w.DraftNote != "" {
 		if _, err := tx.Exec(ctx, `UPDATE sync_profiles SET state = 'entwurf', state_note = $2, updated_at = now() WHERE id = $1`,
@@ -209,22 +220,27 @@ func ProfileFingerprint(p *Profile, lookups []Lookup, maps []FieldMap) string {
 	v := struct {
 		Conn, Dept, Target, RowCol, RowVal string
 		Rule                               RowRule
-		Template, Schema, Table            string
-		Keys                               []string
-		Change, ChangeKind, Created        string
-		Filter                             string
-		Window                             int
-		Defaults                           map[string]string
-		Comments                           *CommentTable
-		TimeZone                           string
-		Name                               string
-		Interval, MaxNew                   int
-		Lookups                            []lk
-		Maps                               []mp
+		// Regel-Liste (0.82.101): ohne Angaben weggelassen, damit der Fingerabdruck
+		// alter Profile gleich bleibt.
+		Rules                       []TargetRule `json:",omitempty"`
+		RowDefault                  string       `json:",omitempty"`
+		Template, Schema, Table     string
+		Keys                        []string
+		Change, ChangeKind, Created string
+		Filter                      string
+		Window                      int
+		Defaults                    map[string]string
+		Comments                    *CommentTable
+		CommentRules                []CommentRule `json:",omitempty"`
+		TimeZone                    string
+		Name                        string
+		Interval, MaxNew            int
+		Lookups                     []lk
+		Maps                        []mp
 	}{Conn: p.ConnectionID, Target: p.TargetType, RowCol: p.RowTargetColumn, RowVal: p.RowTargetFaultValue,
-		Rule: p.RowRule, Template: p.Template, Schema: p.SourceSchema, Table: p.SourceTable, Keys: p.KeyColumns,
+		Rule: p.RowRule, Rules: p.RowRules, RowDefault: p.RowDefault, Template: p.Template, Schema: p.SourceSchema, Table: p.SourceTable, Keys: p.KeyColumns,
 		Change: p.ChangeColumn, ChangeKind: p.ChangeKind, Created: p.CreatedColumn, Filter: p.FilterSQL,
-		Window: p.WindowDays, Comments: p.CommentTable, TimeZone: p.TimeZone,
+		Window: p.WindowDays, Comments: p.CommentTable, CommentRules: p.CommentRules, TimeZone: p.TimeZone,
 		Name: p.Name, Interval: p.IntervalMinutes, MaxNew: p.MaxNew}
 	if p.DepartmentID != nil {
 		v.Dept = *p.DepartmentID

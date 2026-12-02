@@ -33,6 +33,7 @@ type Fault struct {
 	InfrastructureID *string     `json:"infrastructure_id,omitempty"`
 	AssignedTo       *string     `json:"assigned_to,omitempty"`
 	ResponsibleTo    *string     `json:"responsible_to,omitempty"`
+	AssignedGroupID  *string     `json:"-"` // nur beim Anlegen geschrieben (insertFault), nicht gelesen
 	CreatedBy        string      `json:"created_by"`
 	RecordImageID    *string     `json:"record_image_attachment_id,omitempty"`
 	Resolution       *string     `json:"resolution,omitempty"`
@@ -106,6 +107,9 @@ type CreateFaultInput struct {
 	AssignedTo       *string  `json:"assigned_to,omitempty"`
 	ResponsibleTo    *string  `json:"responsible_to,omitempty"`
 	CostCenterID     *string  `json:"cost_center_id,omitempty"`
+	// AssignedGroupID: zugewiesene Gruppe (nur intern, z. B. Abgleich mit der
+	// Zuständigkeit der Kategorie, 0.82.101) – nicht aus der JSON-Schnittstelle.
+	AssignedGroupID *string `json:"-"`
 	// DueDate: vorab ermittelte Fälligkeit (nur intern, nicht aus der Schnittstelle).
 	// Gesetzt spart sie newFault die Abfrage der Vorgabe – wichtig für Aufrufer, die
 	// in CreateInTx keine weitere Pool-Verbindung brauchen dürfen.

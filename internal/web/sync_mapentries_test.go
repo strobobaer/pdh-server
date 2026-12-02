@@ -104,7 +104,7 @@ func TestMapChangesAlleArten(t *testing.T) {
 func TestMapKindsOhneDatenbankLeer(t *testing.T) {
 	h := &Handler{}
 	r := httptest.NewRequest("GET", "/sync/x?tab=maps", nil)
-	if got := h.syncMapKinds(t.Context(), r, &extsync.Profile{ID: "x"}); len(got) != 0 {
+	if got := h.syncMapKinds(t.Context(), r, &extsync.Profile{ID: "x"}, true); len(got) != 0 {
 		t.Fatalf("%d Listen ohne Datenbank, erwartet 0", len(got))
 	}
 }

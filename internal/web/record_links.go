@@ -182,6 +182,11 @@ var historyActionLabels = map[string]string{
 	"sync_origin": "Herkunft Abgleich", "credentials_update": "Zugangsdaten geändert",
 	"credentials_view":    "Zugangsdaten angezeigt",
 	"app_device_approved": "App-Gerät freigegeben", "app_request_rejected": "App-Zugang abgelehnt", "app_device_revoked": "App-Gerät gesperrt",
+	// Umwandeln zwischen Arten (recmove, 0.82.101): Kommentare, Maßnahmen und
+	// Leitstand-Aktionen werden bei Rüstzeit und Stillstand Verlaufseinträge.
+	"moved": "Art umgestellt", "comment": "Kommentar", "action": "Maßnahme", "leitstand": "Leitstand-Aktion",
+	// Zuständigkeit nach Kategorie (Migration 245, extsync/assign.go).
+	"assign": "Zuständigkeit aus Kategorie",
 }
 
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
@@ -198,6 +203,7 @@ var historyFieldLabels = map[string]string{
 	"mail_notifications": "Mail-Benachrichtigungen", "certificate": "Zertifikat",
 	"archived_at": "Archiviert am", "status": "Status (System)", "category": "Kategorie", "broker": "Vermittler",
 	"push": "Benachrichtigung", "reason_id": "Grund", "started_at": "Beginn", "ended_at": "Ende", "note": "Notiz",
+	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar",
 }
 
 // historyFieldLabel: Beschriftung eines Felds (auch „external_<Rolle>“ der externen Stellen).
@@ -218,7 +224,8 @@ var historyNamesField = map[string]bool{
 	"status/status": true, "resolved/status": true, "ended/status": true, "switched/status": true,
 	"fault/status": true, "category/category": true, "archive/archived_at": true,
 	"broker/broker": true, "push/push": true, "credentials_update/portal_link": true,
-	"credentials_view/portal_link": true,
+	"credentials_view/portal_link": true, "moved/kind": true, "comment/comment": true, "action/action": true,
+	"assign/category": true,
 }
 
 // historyLabel: stabile Beschriftung zu (Vorgang, Feld), z. B. „Status geändert“ oder
@@ -394,7 +401,7 @@ func (h *Handler) linkRecords(ctx context.Context, module, id string) linkGroup 
 	const task = `SELECT 'Aufgabe: ' || a.title, COALESCE('fällig ' || to_char(a.due_date, 'DD.MM.YYYY'), ''), '/tasks/' || a.id, a.status, 'ti-checkbox' FROM tasks a`
 	const project = `SELECT 'Projekt: ' || p.name, COALESCE(to_char(p.start_date, 'DD.MM.YYYY') || ' – ' || to_char(p.end_date, 'DD.MM.YYYY'), ''), '/projects/' || p.id, p.status, 'ti-briefcase' FROM projects p`
 	// Rüstzeit: Titel, Status als Wort der Rüstzeit (nicht der gemeinsamen Tabelle statusLabel)
-	const setupRow = `SELECT 'Rüstzeit: ' || ` + setupTitleSQL + `, CASE s.status WHEN 'running' THEN 'läuft seit ' || to_char(s.started_at, 'DD.MM.YYYY HH24:MI')
+	const setupRow = `SELECT CASE WHEN s.kind = 'clean' THEN 'Ordnung & Sauberkeit: ' ELSE 'Rüstzeit: ' END || ` + setupTitleSQL + `, CASE s.status WHEN 'running' THEN 'läuft seit ' || to_char(s.started_at, 'DD.MM.YYYY HH24:MI')
 			WHEN 'fault' THEN 'Störung durch Rüsten' ELSE to_char(s.started_at, 'DD.MM.YYYY HH24:MI') END, '/setup/' || s.id, '', 'ti-arrows-exchange-2' FROM setup_times s`
 	var q string
 	switch module {

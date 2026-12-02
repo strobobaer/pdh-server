@@ -81,6 +81,8 @@ func setupStoreError(r *http.Request, what string, err error) error {
 		return errSetupNotRunning
 	case errors.Is(err, ruesten.ErrNotFound):
 		return errSetupNotFound
+	case errors.Is(err, ruesten.ErrReasonKind), errors.Is(err, ruesten.ErrReasonMissing):
+		return errSetupInfraReason
 	}
 	componentLog("rüstzeiten").Error().Err(err).Str("aktion", what).Str("benutzer", getUser(r).ID).Msg("rüstzeit nicht gespeichert")
 	return errSetupSave
@@ -206,6 +208,9 @@ func (h *Handler) SetupEditWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	reasonID := strings.TrimSpace(r.FormValue("reason_id"))
+	if e.Kind == ruesten.KindClean {
+		reasonID = e.ReasonID // Ordnung & Sauberkeit hat keine Auswahl
+	}
 	if !uuidInPathRe.MatchString(reasonID) {
 		http.Redirect(w, r, setupBack(e.ID, "", errSetupInfraReason), http.StatusSeeOther)
 		return

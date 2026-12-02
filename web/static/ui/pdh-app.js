@@ -1328,3 +1328,19 @@ function copRenderProposal(msgs, p) {
     if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => load(PAGE_REF)); else load(PAGE_REF);
   }
 })();
+
+// Sortable bei Bedarf nachladen (Board, Abgleich-Regeln): cb läuft, sobald window.Sortable da ist.
+window.pdhLoadSortable = function (url, cb) {
+  if (window.Sortable) { cb(); return; }
+  var boot = window.PDH_BOOT || {};
+  url = url || boot.sortableURL;
+  if (!url) return;
+  var s = document.querySelector('script[data-pdh-sortable]');
+  if (!s) {
+    s = document.createElement('script');
+    s.src = url;
+    s.setAttribute('data-pdh-sortable', '');
+    document.head.appendChild(s);
+  }
+  s.addEventListener('load', function () { if (window.Sortable) cb(); });
+};

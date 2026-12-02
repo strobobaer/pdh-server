@@ -8,6 +8,7 @@
 .sy-tbl tr:last-child td{border-bottom:0}
 .sy-state{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px;white-space:nowrap}
 .sy-state::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.sy-state-draft{color:var(--muted)}.sy-state-tested{color:var(--info)}.sy-state-armed{color:var(--ok)}.sy-state-halted{color:var(--err)}
 .sy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
 .sy-note{font-size:11.5px;color:var(--muted)}
 </style>
@@ -30,7 +31,7 @@
       {{range .Profiles}}
         <tr>
           <td><a href="/sync/{{.ID}}" style="color:var(--accent);font-weight:600">{{.Name}}</a></td>
-          <td><span class="sy-state" style="color:{{.StateColor}}">{{.StateLabel}}</span>{{if .StateNote}}<div class="sy-note">{{.StateNote}}</div>{{end}}</td>
+          <td><span class="sy-state sy-state-{{.StateClass}}">{{.StateLabel}}</span>{{if .StateNote}}<div class="sy-note">{{.StateNote}}</div>{{end}}</td>
           <td>{{.Target}}</td>
           <td>{{if .Connection}}{{.Connection}}{{else}}<span style="color:var(--red)">Verbindung fehlt</span>{{end}}</td>
           <td>{{if .LastRun}}{{.LastRun}}<div class="sy-note" {{if .LastBad}}style="color:var(--red)"{{end}}>{{.LastResult}}</div>{{else}}<span class="sy-note">noch keiner</span>{{end}}</td>

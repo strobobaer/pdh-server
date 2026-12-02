@@ -1,0 +1,124 @@
+package web
+
+import (
+	"context"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+
+	"pdh/internal/modules/extsync"
+)
+
+// Reiter „Kommentare“ (0.82.101): Kommentartabelle, Spalten und Regel-Liste;
+// gespeichert wird über comments-web.
+func TestSyncCommentsTab(t *testing.T) {
+	h, connID := syncTestHandler(t, true)
+	// Kommentartabelle mit Spalte „Art“ für die Regeln.
+	inner := h.syncReaderHook
+	h.syncReaderHook = func(ctx context.Context, id string) (syncReader, extsync.Dialect, map[string]string, error) {
+		rd, d, cfg, err := inner(ctx, id)
+		if fr, ok := rd.(*fakeSyncReader); ok {
+			for _, tb := range fr.tables {
+				if tb.Name == "MeldungKommentare" {
+					tb.Columns = append(tb.Columns, extsync.Column{Name: "Art", Type: "nvarchar", MaxLen: 1, Nullable: true})
+				}
+			}
+		}
+		return rd, d, cfg, err
+	}
+	id := syncWithSource(t, h, connID)
+	post := func(form url.Values) string {
+		t.Helper()
+		return syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, form, false))
+	}
+	if loc := post(url.Values{"ct_table": {"dbo.Gibtsnicht"}}); !strings.Contains(loc, "gibt es in der Datenbank nicht") || !strings.Contains(loc, "tab=comments") {
+		t.Errorf("unbekannte Kommentartabelle angenommen: %s", loc)
+	}
+	base := url.Values{"ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}, "ct_author": {"Verfasser"}}
+	with := func(extra url.Values) url.Values {
+		f := url.Values{}
+		for k, v := range base {
+			f[k] = v
+		}
+		for k, v := range extra {
+			f[k] = v
+		}
+		return f
+	}
+	if loc := post(with(url.Values{"r1_kind": {"action"}, "r1_g0_c0_col": {"Typ"}, "r1_g0_c0_op": {"not_empty"}})); !strings.Contains(loc, "Kommentare:") {
+		t.Errorf("Regel auf unbekannte Spalte angenommen: %s", loc)
+	}
+	loc := post(with(url.Values{"r_order": {"2,1"},
+		"r1_kind": {"action"}, "r1_g0_c0_col": {"Art"}, "r1_g0_c0_op": {"in"}, "r1_g0_c0_more": {"M"},
+		"r2_kind": {"cause"}, "r2_g0_c0_col": {"Art"}, "r2_g0_c0_op": {"in"}, "r2_g0_c0_v": {"U"}}))
+	if !strings.Contains(loc, "Kommentare gespeichert") || !strings.Contains(loc, "tab=comments") {
+		t.Fatalf("Speichern: %s", loc)
+	}
+	p := syncGet(t, h, id)
+	if p.CommentTable == nil || p.CommentTable.Table != "MeldungKommentare" || p.CommentTable.AuthorColumn != "Verfasser" {
+		t.Fatalf("Kommentartabelle: %+v", p.CommentTable)
+	}
+	if len(p.CommentRules) != 2 || p.CommentRules[0].Target != extsync.CommentToCause || p.CommentRules[1].Target != extsync.CommentToAction {
+		t.Fatalf("Regeln (Reihenfolge 2,1): %+v", p.CommentRules)
+	}
+	if got := extsync.MatchComment(p.CommentRules, map[string]any{"Art": "M"}); got != extsync.CommentToAction {
+		t.Errorf("Regel M: %q", got)
+	}
+
+	// Zuordnungen speichern lässt die Kommentartabelle stehen.
+	if loc := syncLocation(t, syncDo(h.SyncMapsWeb, "POST", "/sync/"+id+"/maps-web", id, url.Values{"col_title": {"Titel"}, "dir_title": {"herein"}}, false)); !strings.Contains(loc, "Zuordnungen gespeichert") {
+		t.Fatalf("Zuordnungen: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || len(p.CommentRules) != 2 {
+		t.Fatalf("Zuordnungen haben die Kommentare verändert: %+v / %+v", p.CommentTable, p.CommentRules)
+	}
+
+	d := h.syncProfileData(httptest.NewRequest("GET", "/sync/"+id+"?tab=comments", nil), syncGet(t, h, id), "comments")
+	out := renderPage(t, loadTestTemplates(t), "sync_profile", d)
+	for _, want := range []string{
+		`href="/sync/` + id + `?tab=comments"`,
+		`action="/sync/` + id + `/comments-web"`,
+		`name="ct_table"`, `<option value="dbo.MeldungKommentare" selected>`,
+		`value="MeldungNr"`, `<option value="Art">`,
+		"Regeln – wohin kommt welcher Kommentar?",
+		`name="r1_kind"`, `<option value="cause" selected>Ursache</option>`, `<option value="action" selected>Maßnahme</option>`,
+		`<option value="comment" >Kommentar</option>`,
+		"src=comments", "— Aus dem Fremdsystem —",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Reiter ohne %q", want)
+		}
+	}
+	// Der Reiter „Zuordnungen“ verweist nur noch auf den Reiter.
+	d = h.syncProfileData(httptest.NewRequest("GET", "/sync/"+id+"?tab=maps", nil), syncGet(t, h, id), "maps")
+	out = renderPage(t, loadTestTemplates(t), "sync_profile", d)
+	if strings.Contains(out, `name="ct_table"`) || !strings.Contains(out, "?tab=comments") {
+		t.Error("Kommentartabelle steht noch im Reiter Zuordnungen")
+	}
+
+	// Gesperrte Felder (nicht gesendet): nichts wird gelöscht (Fix-Runde 1).
+	if loc := post(url.Values{"r1_kind": {"action"}}); !strings.Contains(loc, "Nichts gespeichert") {
+		t.Errorf("ohne Feld ct_table gespeichert: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || len(p.CommentRules) != 2 {
+		t.Fatalf("ohne Feld ct_table gelöscht: %+v / %+v", p.CommentTable, p.CommentRules)
+	}
+	// Ohne Schreiberlaubnis: Felder und Speichern gesperrt.
+	cp := syncGet(t, h, id)
+	off := SyncProfileData{P: cp, Tab: "comments", CanEdit: true, TargetLabel: "Ticket",
+		Comments: syncCommentsView(context.Background(), nil, cp, nil, nil, false)}
+	out = renderPage(t, loadTestTemplates(t), "sync_profile", off)
+	if !strings.Contains(out, `<select id="sy-ct-table" name="ct_table" class="form-input" disabled>`) ||
+		!strings.Contains(out, `type="submit" disabled><i class="ti ti-device-floppy"></i> Kommentare speichern`) {
+		t.Error("ohne Schreiberlaubnis: Kommentartabelle oder Speichern nicht gesperrt")
+	}
+
+	// Ohne Tabelle entfallen auch die Regeln.
+	if loc := post(url.Values{"ct_table": {""}}); !strings.Contains(loc, "Kommentare gespeichert") {
+		t.Fatalf("Abwählen: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.CommentTable != nil || len(p.CommentRules) != 0 {
+		t.Errorf("abgewählt, aber %+v / %+v", p.CommentTable, p.CommentRules)
+	}
+}

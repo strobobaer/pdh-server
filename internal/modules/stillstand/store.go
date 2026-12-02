@@ -18,10 +18,12 @@ import (
 const (
 	OriginTerminal = "terminal"
 	OriginManual   = "manual"
+	OriginSync     = "sync" // aus dem Abgleich mit einem Fremdsystem
 )
 
 var (
 	ErrNotFound         = errors.New("stillstandsgrund nicht gefunden")
+	ErrDowntimeNotFound = errors.New("stillstand nicht gefunden")
 	ErrReasonInUse      = errors.New("der Grund wird noch verwendet")
 	ErrAlreadyRunning   = errors.New("an dieser Anlage läuft bereits ein Stillstand")
 	ErrNotRunning       = errors.New("an dieser Anlage läuft kein Stillstand")
@@ -368,6 +370,109 @@ func (s *Store) Finish(ctx context.Context, infraID, actorID string) error {
 		return ErrNotRunning
 	}
 	return nil
+}
+
+// SyncInput ist ein Stillstand aus dem Abgleich: Anlage, Grund (Kennung aus dem
+// Katalog oder nur ein Name), Vermerk, Kürzel, Beginn und Ende (nil = läuft).
+type SyncInput struct {
+	InfraID    string
+	ReasonID   *string
+	ReasonName string
+	Note       string
+	ActorName  string
+	ActorID    string
+	Start      time.Time
+	End        *time.Time
+}
+
+// trimRunes kürzt auf n Zeichen (Leerzeichen am Rand entfernt).
+func trimRunes(v string, n int) string {
+	v = strings.TrimSpace(v)
+	if r := []rune(v); len(r) > n {
+		v = strings.TrimSpace(string(r[:n]))
+	}
+	return v
+}
+
+// CreateTx legt einen Stillstand aus dem Abgleich in einer fremden Transaktion
+// an (Herkunft OriginSync, ohne Störmeldung). Der Grund gilt ohne Prüfung der
+// Zuordnung an der Anlage (das Fremdsystem führt ihn); mit Kennung steht sein
+// Name aus dem Katalog im Eintrag. Läuft an der Anlage schon ein Stillstand,
+// kommt ErrAlreadyRunning; ein Sicherungspunkt hält die Transaktion benutzbar.
+func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in SyncInput) (string, error) {
+	if strings.TrimSpace(in.InfraID) == "" {
+		return "", errors.New("die Anlage fehlt")
+	}
+	if in.Start.IsZero() {
+		return "", errors.New("der Beginn fehlt")
+	}
+	start := in.Start.Truncate(time.Microsecond)
+	var end any
+	if in.End != nil {
+		e := in.End.Truncate(time.Microsecond)
+		if !e.After(start) {
+			return "", errors.New("das Ende muss nach dem Beginn liegen")
+		}
+		end = e
+	}
+	var reason any
+	if in.ReasonID != nil && strings.TrimSpace(*in.ReasonID) != "" {
+		reason = strings.TrimSpace(*in.ReasonID)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer sp.Rollback(ctx) //nolint:errcheck
+	var id string
+	err = sp.QueryRow(ctx, `INSERT INTO downtimes (infrastructure_id, reason_id, reason_name, started_at, ended_at,
+			origin, actor_name, note, created_by)
+		VALUES ($1::uuid, $2::uuid,
+			COALESCE((SELECT left(name, 80) FROM downtime_reasons WHERE id = $2::uuid), $3),
+			$4, $5, $6, $7, $8, NULLIF($9, '')::uuid) RETURNING id::text`,
+		in.InfraID, reason, trimRunes(in.ReasonName, 80), start, end, OriginSync,
+		trimRunes(in.ActorName, 40), trimRunes(in.Note, 1000), in.ActorID).Scan(&id)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return "", ErrAlreadyRunning
+	}
+	if err != nil {
+		return "", err
+	}
+	return id, sp.Commit(ctx)
+}
+
+// SetEndTx setzt, ändert oder leert das Ende eines Stillstands in einer fremden
+// Transaktion (end nil = läuft wieder). Läuft an der Anlage dann schon ein
+// anderer, kommt ErrAlreadyRunning; ein Sicherungspunkt hält die Transaktion
+// benutzbar. Archivierte Stillstände bleiben unverändert (ErrDowntimeNotFound).
+func (s *Store) SetEndTx(ctx context.Context, tx pgx.Tx, id string, end *time.Time, actorID string) error {
+	var e any
+	if end != nil {
+		e = end.Truncate(time.Microsecond)
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer sp.Rollback(ctx) //nolint:errcheck
+	tag, err := sp.Exec(ctx, `UPDATE downtimes SET ended_at = $2::timestamptz,
+			ended_by = CASE WHEN $2::timestamptz IS NULL THEN NULL ELSE NULLIF($3, '')::uuid END
+		WHERE id = $1::uuid AND archived_at IS NULL`, id, e, actorID)
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) && pe.Code == "23505" {
+		return ErrAlreadyRunning
+	}
+	if errors.As(err, &pe) && pe.Code == "23514" {
+		return errors.New("das Ende muss nach dem Beginn liegen")
+	}
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrDowntimeNotFound
+	}
+	return sp.Commit(ctx)
 }
 
 // ── Auswertung ───────────────────────────────────────────────────────────

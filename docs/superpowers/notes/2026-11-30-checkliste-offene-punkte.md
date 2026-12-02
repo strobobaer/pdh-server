@@ -203,8 +203,9 @@ Erweitern – BGV und VDE Vorschriften, Abnahmen usw.“ Noch nicht begonnen, er
 ## G. Abgleich: Zielart je Zeile, rückwirkend umstellen, Beendigung aus dem Fremdsystem (Anwender 02.12.2026)
 
 Wunsch: „Beim Import muss eine Logik einbaubar sein … wenn ein oder/und zwei + xx Tabelleneinträge ein gewisses Etwas anzeigen, ist es eine Störung, andernfalls ein Ticket bzw. eine Rüstzeit oder … Das muss rückwirkend auf alle importierten dieses Typs wirken, ohne deren Status zu ändern, nur die Art. Auch muss die Beendigung eines Vorgangs aus dem Fremdsystem erfasst werden, z. B. durch ein Datum im Fremdsystem: das Datum wird als Beendigungsdatum verwendet und setzt den Status fertig ohne Materialbuchung, Zeit wird nicht erfasst. Gilt rückwirkend auf alle Importe des Typs.“
-- [ ] Bestand erheben (läuft), dann Entwurf mit Fragen an den Anwender, dann Plan.
-- [ ] Zielart je Zeile über Regeln (heute: Störungsregel 0.82.80 Störung/Ticket) – erweitern um weitere Arten (Rüstzeit …).
-- [ ] Rückwirkend: bestehende importierte Vorgänge auf die Art der Regel umstellen, Status bleibt.
-- [ ] Beendigung aus einem Datum des Fremdsystems: Abschlussdatum = dieses Datum, Status fertig, keine Materialbuchung, keine Zeit; rückwirkend für alle Importe des Profils.
-- [ ] Kategorie aus dem Fremdsystem (z. B. Elektro/Mechanisch) bestimmt Zuständigkeit: richtige Gruppe, Abteilung, Person informieren bzw. als Verantwortliche setzen (Anwender 02.12.2026).
+- [x] Bestand erhoben, Entwurf bestätigt, Plan geschrieben.
+- [~] Zielart je Zeile über Regeln (heute: Störungsregel 0.82.80 Störung/Ticket) – erweitern um weitere Arten (Rüstzeit …).
+- [~] Rückwirkend: bestehende importierte Vorgänge auf die Art der Regel umstellen, Status bleibt.
+- [~] Beendigung aus einem Datum des Fremdsystems: Abschlussdatum = dieses Datum, Status fertig, keine Materialbuchung, keine Zeit; rückwirkend für alle Importe des Profils.
+- [~] Kategorie aus dem Fremdsystem (z. B. Elektro/Mechanisch) bestimmt Zuständigkeit: richtige Gruppe, Abteilung, Person informieren bzw. als Verantwortliche setzen (Anwender 02.12.2026).
+- Stand 02.12.2026: 0.82.101 gebaut auf Branch `feature/abgleich-zielart` (nicht gemergt; [~] = gebaut, offen: Prüfung, Merge, Testverbund).

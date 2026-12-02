@@ -133,10 +133,15 @@ func originCountLine(cs []originCount, visible func(string) bool) string {
 	return "davon " + strings.Join(parts, " · ")
 }
 
-// originTables: Tabelle und offene Zustände je Datensatzart (fest im Code, nie aus einer Eingabe).
-var originTables = map[string]struct{ table, open string }{
-	"ticket": {"tickets", "'open','in_progress','pending'"},
-	"fault":  {"faults", "'detected','analyzing','in_progress','pending'"},
+// originTables: Tabelle, Bedingung „offen“, Spalte des Herkunftszusatzes und Zielarten der
+// Abgleich-Verknüpfungen je Datensatzart (fest im Code, nie aus einer Eingabe). Rüstzeiten (auch
+// Ordnung & Sauberkeit, Verknüpfung setup bzw. clean) und Stillstände kommen auch aus dem
+// Abgleich (0.82.101); sie haben keinen Herkunftszusatz.
+var originTables = map[string]struct{ table, open, label, links string }{
+	"ticket":   {"tickets", "r.status::text IN ('open','in_progress','pending')", "r.origin_label", "'ticket'"},
+	"fault":    {"faults", "r.status::text IN ('detected','analyzing','in_progress','pending')", "r.origin_label", "'fault'"},
+	setupRef:   {"setup_times", "r.status = 'running'", "''", "'setup','clean'"},
+	"downtime": {"downtimes", "r.ended_at IS NULL", "''", "'downtime'"},
 }
 
 // originSyncProfile: Name und Kennung des verknüpften Abgleich-Profils (zwei Spalten,
@@ -144,7 +149,7 @@ var originTables = map[string]struct{ table, open string }{
 func originSyncProfile(refType string) string {
 	q := func(col string) string {
 		return `COALESCE((SELECT ` + col + ` FROM sync_links l JOIN sync_profiles sp ON sp.id = l.profile_id
-		WHERE l.ref_type = '` + refType + `' AND l.ref_id = r.id ORDER BY l.created_at LIMIT 1), '')`
+		WHERE l.ref_type IN (` + originTables[refType].links + `) AND l.ref_id = r.id ORDER BY l.created_at LIMIT 1), '')`
 	}
 	return `CASE WHEN r.origin = 'sync' THEN ` + q("sp.name") + ` ELSE '' END, CASE WHEN r.origin = 'sync' THEN ` + q("sp.id::text") + ` ELSE '' END`
 }
@@ -157,7 +162,7 @@ func (h *Handler) originCounts(ctx context.Context, refType, cond string, args [
 		return nil, nil
 	}
 	rows, err := h.db.Query(ctx, `SELECT r.origin, `+originSyncProfile(refType)+`, count(*)
-		FROM `+t.table+` r WHERE r.status::text IN (`+t.open+`) AND r.archived_at IS NULL AND r.origin NOT IN ('', 'web')`+cond+`
+		FROM `+t.table+` r WHERE `+t.open+` AND r.archived_at IS NULL AND r.origin NOT IN ('', 'web')`+cond+`
 		GROUP BY 1, 2, 3`, args...)
 	if err != nil {
 		return nil, err
@@ -181,7 +186,7 @@ func (h *Handler) originTexts(ctx context.Context, refType string, ids []string,
 	if !ok || h.db == nil || len(ids) == 0 {
 		return out
 	}
-	rows, err := h.db.Query(ctx, `SELECT r.id::text, r.origin, r.origin_label, `+originSyncProfile(refType)+`
+	rows, err := h.db.Query(ctx, `SELECT r.id::text, r.origin, `+t.label+`, `+originSyncProfile(refType)+`
 		FROM `+t.table+` r WHERE r.id = ANY($1::uuid[]) AND r.origin NOT IN ('', 'web')`, ids)
 	if err != nil {
 		componentLog("herkunft").Warn().Err(err).Str("art", refType).Msg("herkunft lesen")

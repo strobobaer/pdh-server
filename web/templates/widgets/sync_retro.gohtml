@@ -1,0 +1,59 @@
+{{/* Abgleich – Karte „Auf alle bisherigen Importe anwenden“ in den Schritten Ziel und Felder
+     (0.82.101, sync_retro.go). Läuft ein Auftrag, lädt sich die Karte alle 2 s neu
+     (GET /sync/{id}/retro-status); pdh-sync-rules.js zeigt den Fortschritt in der Statusleiste. */}}
+{{define "sync-retro"}}
+<div id="sy-retro" class="card sy-retro" data-sy-retro data-retro-state="{{if .Running}}running{{else if .Err}}failed{{else if .Has}}done{{else}}idle{{end}}" data-retro-progress="{{.Pct}}"
+  data-retro-label="{{if .Dry}}{{t "Vorschau wird erstellt"}}{{else}}{{t "Wird auf alle bisherigen Importe angewendet"}}{{end}}"
+  data-retro-done="{{if .Err}}{{.Err}}{{else if .Dry}}{{t "Vorschau fertig"}}{{else}}{{t "Auf alle bisherigen Importe angewendet"}}{{end}}"
+  {{if .Running}}hx-get="/sync/{{.ProfileID}}/retro-status?tab={{.Tab}}" hx-trigger="every 2s" hx-swap="outerHTML"{{end}}>
+  <style>
+  .sy-retro{margin-top:var(--sp-4)}
+  .sy-retro-bar{height:8px;border-radius:var(--r-s);background:var(--bg3);overflow:hidden;margin:var(--sp-2) 0}
+  .sy-retro-bar > span{display:block;height:100%;background:var(--accent)}
+  .sy-retro-list{margin:var(--sp-2) 0;padding-left:var(--sp-4);font-size:var(--fs-sm);display:flex;flex-direction:column;gap:var(--sp-1)}
+  .sy-retro-blocked summary{cursor:pointer;color:var(--accent);font-size:var(--fs-sm)}
+  .sy-retro-actions{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center;margin-top:var(--sp-2)}
+  </style>
+  <div class="card-title"><span><i class="ti ti-history"></i> {{t "Auf alle bisherigen Importe anwenden"}}</span></div>
+  {{if .Running}}
+  <div class="sy-retro-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{.Pct}}" aria-label="{{t "Fortschritt"}}"><span style="width:{{.Pct}}%"></span></div>
+  <div class="sy-note">{{if .Dry}}{{t "Vorschau wird erstellt"}}{{else}}{{t "Wird auf alle bisherigen Importe angewendet"}}{{end}} – {{t "%d von %d Zeilen" .Done .Total}} · {{.Pct}} %</div>
+  {{else}}
+  <div class="sy-note">{{t "Liest alle Zeilen der Quelle neu und wendet Regeln und Zuordnungen auf die schon übernommenen Vorgänge an – still, ohne Hinweise. Vorher zeigt eine Vorschau, was sich ändert."}}</div>
+  {{if .Err}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{.Err}}</div>{{end}}
+  {{if and .Has (not .Err)}}
+  <div style="margin-top:var(--sp-2);font-size:var(--fs-sm)"><b>{{if .Dry}}{{t "Vorschau"}}{{else}}{{t "Ergebnis"}}{{end}}</b>{{if .Applied}} · {{t "steht auch im Protokoll unter Betrieb"}}{{end}}</div>
+  <ul class="sy-retro-list">
+    {{range .To}}<li>{{if eq .Kind "fault"}}{{t "%d werden zu Störmeldungen" .N}}{{else if eq .Kind "ticket"}}{{t "%d werden zu Tickets" .N}}{{else if eq .Kind "setup"}}{{t "%d werden zu Rüstzeiten" .N}}{{else if eq .Kind "clean"}}{{t "%d werden zu Ordnung & Sauberkeit" .N}}{{else if eq .Kind "downtime"}}{{t "%d werden zu Stillständen" .N}}{{end}}</li>{{end}}
+    <li>{{t "%d bleiben" .Kept}}</li>
+    <li>{{t "%d bekommen ein Beendigungsdatum" .Closed}}</li>
+    {{if .Reopened}}<li>{{t "%d werden wieder geöffnet" .Reopened}}</li>{{end}}
+    <li>{{t "%d bekommen eine neue Zuständigkeit" .Reassigned}}</li>
+    {{if .NotInSource}}<li>{{t "%d nicht mehr in der Quelle – unverändert" .NotInSource}}</li>{{end}}
+    {{if .CommentsMoved}}<li>{{t "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)" .CommentsMoved}}</li>{{end}}
+    {{if .Failed}}<li>{{t "%d mit Fehler (siehe Protokoll)" .Failed}}</li>{{end}}
+  </ul>
+  {{if .Blocked}}
+  <details class="sy-retro-blocked">
+    <summary>{{t "%d lassen sich nicht umstellen und bleiben, wie sie sind" .BlockedTotal}}</summary>
+    <ul class="sy-retro-list">{{range .Blocked}}<li>{{t "Meldung"}} {{.Key}} → {{.Kind}}: {{.Reason}}</li>{{end}}{{if .BlockedMore}}<li>{{t "… und %d weitere (siehe Protokoll unter Betrieb)" .BlockedMore}}</li>{{end}}</ul>
+  </details>
+  {{end}}
+  {{if .Stale}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{t "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen."}}</div>
+  {{else if .Draft}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{t "Das Profil hat ungetestete Änderungen – bitte zuerst im Schritt Test prüfen, dann anwenden."}}</div>{{end}}
+  {{end}}
+  {{if .Mirror}}
+  <div class="sy-info" style="margin-top:var(--sp-2)"><i class="ti ti-info-circle"></i> {{t "Auf diesem Server läuft der Abgleich nicht (Spiegel)"}}</div>
+  {{else if .CanRun}}
+  <div class="sy-retro-actions">
+    <form method="POST" action="/sync/{{.ProfileID}}/retro-preview-web"><input type="hidden" name="tab" value="{{.Tab}}">
+      <button class="btn" type="submit"><i class="ti ti-eye"></i> {{if and .Has .Dry}}{{t "Vorschau neu erstellen"}}{{else}}{{t "Auf alle bisherigen Importe anwenden"}}{{end}}</button></form>
+    {{if .CanApply}}
+    <form method="POST" action="/sync/{{.ProfileID}}/retro-web"><input type="hidden" name="tab" value="{{.Tab}}">
+      <button class="btn btn-primary" type="submit"><i class="ti ti-player-play"></i> {{t "Jetzt anwenden"}}</button></form>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+</div>
+{{end}}

@@ -53,6 +53,9 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	if h.movedWorkRedirect(w, r, k.Module, id, "brief") { // umgewandelt (record_moved)
+		return
+	}
 	// wie die Detailseite: fremde Abteilung oder ohne Ansichtsrecht = nicht vorhanden
 	if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, k.Module, id) {
 		http.NotFound(w, r)

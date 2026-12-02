@@ -26,8 +26,9 @@ const (
 // setupTitleSQL: Titel einer Rüstzeit für Listen, Verlauf und Verknüpfungen,
 // z. B. „RZ-0001 · Formatwechsel“. Von Hand angelegte haben keine Rüsttaste –
 // dann steht der Grund da. Alias der Tabelle setup_times: s.
-const setupTitleSQL = `'RZ-' || lpad(s.number::text, greatest(4, length(s.number::text)), '0') || ' · ' ||
-	COALESCE(NULLIF(s.button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = s.reason_id), '')`
+const setupTitleSQL = `CASE WHEN s.kind = 'clean' THEN 'Ordnung & Sauberkeit RZ-' || lpad(s.number::text, greatest(4, length(s.number::text)), '0')
+	ELSE 'RZ-' || lpad(s.number::text, greatest(4, length(s.number::text)), '0') || ' · ' ||
+	COALESCE(NULLIF(s.button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = s.reason_id), '') END`
 
 // setupStore: Speicher der Rüstzeiten; ohne Datenbank (Tests) nil.
 func (h *Handler) setupStore() *ruesten.Store {
@@ -48,6 +49,23 @@ func setupStatusText(s string) string {
 		return "Störung durch Rüsten"
 	}
 	return s
+}
+
+// setupKindStatusText wie setupStatusText, bei Ordnung & Sauberkeit „läuft“
+// statt „Rüsten“.
+func setupKindStatusText(s, kind string) string {
+	if kind == ruesten.KindClean && s == ruesten.StatusRunning {
+		return "läuft"
+	}
+	return setupStatusText(s)
+}
+
+// setupReportTitle: Seitentitel der Auswertung nach Art.
+func setupReportTitle(art string) string {
+	if art == ruesten.KindClean {
+		return "Ordnung & Sauberkeit – Auswertung"
+	}
+	return "Rüstzeiten – Auswertung"
 }
 
 // setupDuration: Dauer als „2 Std. 15 Min.“ bzw. „45 Min.“.

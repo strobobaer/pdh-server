@@ -80,6 +80,27 @@ func syncKeyText(key string) string {
 	return strings.Join(kv, " / ")
 }
 
+// syncRefPath: Adresse des verknüpften Datensatzes je Zielart – Rüstzeit und
+// Ordnung & Sauberkeit auf der Seite der Rüstzeit, Stillstand in der Historie
+// seiner Anlage ("" = unbekannt).
+func (h *Handler) syncRefPath(ctx context.Context, kind, id string) string {
+	switch kind {
+	case extsync.RefTicket:
+		return "/tickets/" + id
+	case extsync.RefFault:
+		return "/faults/" + id
+	case extsync.RefSetup, extsync.RefClean:
+		return "/setup/" + id
+	case extsync.RefDowntime:
+		var infra string
+		if h.db == nil || h.db.QueryRow(ctx, `SELECT infrastructure_id::text FROM downtimes WHERE id = $1::uuid`, id).Scan(&infra) != nil {
+			return ""
+		}
+		return "/infrastructure/" + infra + "/history"
+	}
+	return ""
+}
+
 func syncFieldLabels(target string) map[string]string {
 	out := map[string]string{}
 	for _, f := range extsync.Fields(target) {
@@ -89,6 +110,7 @@ func syncFieldLabels(target string) map[string]string {
 }
 
 // syncValuesText: Feldwerte in Reihenfolge des Feldkatalogs als „Titel: …; Status: …“.
+// Zeitpunkte (Fällig am, Beginn, Beendet am …) in Ortszeit wie im übrigen Abgleich.
 func syncValuesText(target string, vals map[string]string) string {
 	var parts []string
 	for _, f := range extsync.Fields(target) {
@@ -98,6 +120,11 @@ func syncValuesText(target string, vals map[string]string) string {
 		}
 		if l := syncValueLabels[v]; l != "" && f.Kind == "enum" {
 			v = l
+		}
+		if f.Kind == "time" {
+			if tm, err := time.Parse(time.RFC3339, strings.TrimSpace(v)); err == nil {
+				v = syncTime(&tm)
+			}
 		}
 		if r := []rune(v); len(r) > 120 {
 			v = string(r[:120]) + "…"
@@ -296,7 +323,7 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		}
 		// Ziel je Zeile: welche Zielart und welche Gruppe der Störungsregel (Entwurf 3.2).
 		if p.PerRowTarget() {
-			kind += " · " + syncTargetLabels[target]
+			kind += " · " + extsync.TargetKindLabel(target)
 			if pv.Kept {
 				kind += " (schon verknüpft – bleibt es, obwohl die Regel jetzt anders entscheidet"
 				if pv.RuleGroup > 0 {
@@ -470,6 +497,37 @@ type syncArmConfirm struct {
 	Truncated, TooMany                         bool
 	MaxNew                                     int
 	Error                                      string
+	// NewLabel: „neue Ticket(s)“ bzw. im Regel-Modus „neue Vorgänge“ (je Art,
+	// wenn die Vorschau alle neuen Zeilen enthält).
+	NewLabel string
+}
+
+// syncArmNewLabel: Beschriftung der neuen Vorgänge in der Nachfrage vor dem
+// ersten Scharfschalten. Im Regel-Modus zählt sie die Vorschau je Zielart (neue,
+// nicht rückwirkende Zeilen); stimmt die Summe nicht mit run.New überein (Vorschau
+// gekürzt), heißt es neutral „neue Vorgänge“.
+func syncArmNewLabel(p *extsync.Profile, run *extsync.Run, prev []extsync.Preview) string {
+	if !p.PerRowTarget() {
+		return "neue " + syncTargetLabels[p.TargetType] + "(s)"
+	}
+	counts := map[string]int{}
+	total := 0
+	for _, pv := range prev {
+		if pv.IsNew && !pv.Backfill && pv.Target != "" {
+			counts[pv.Target]++
+			total++
+		}
+	}
+	if run == nil || total == 0 || total != run.New || run.CountTruncated {
+		return "neue Vorgänge"
+	}
+	var parts []string
+	for _, k := range extsync.TargetKinds {
+		if n := counts[k]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, extsync.TargetKindPlural(k)))
+		}
+	}
+	return "neue Vorgänge (" + strings.Join(parts, ", ") + ")"
 }
 
 type SyncOpsView struct {
@@ -488,7 +546,8 @@ type SyncOpsView struct {
 	Confirm       *syncArmConfirm
 }
 
-var syncDirLabels = map[string]string{extsync.DirIn: "herein", extsync.DirOut: "hinaus", "test": "Test"}
+var syncDirLabels = map[string]string{extsync.DirIn: "herein", extsync.DirOut: "hinaus", "test": "Test",
+	extsync.DirRetro: "rückwirkend angewendet"}
 
 func syncRunRows(target string, runs []extsync.Run) []syncRunRow {
 	out := make([]syncRunRow, 0, len(runs))
@@ -499,7 +558,21 @@ func syncRunRows(target string, runs []extsync.Run) []syncRunRow {
 		}
 		row.Summary, row.Bad = syncRunSummary(run)
 		row.Waiting = strings.HasPrefix(run.SkippedReason, extsync.SkippedOverload)
-		row.Errors = syncErrTexts(target, run.Errors)
+		errs := run.Errors
+		if run.Direction == extsync.DirRetro {
+			// Rückwirkend angewendet: die Zusammenfassung ist das Ergebnis, kein Fehler.
+			errs = nil
+			for _, e := range run.Errors {
+				if e.Field == extsync.RetroSummaryField {
+					if run.SkippedReason == "" {
+						row.Summary = e.Message
+					}
+					continue
+				}
+				errs = append(errs, e)
+			}
+		}
+		row.Errors = syncErrTexts(target, errs)
 		out = append(out, row)
 	}
 	return out
@@ -544,7 +617,11 @@ func (h *Handler) syncOpsView(ctx context.Context, p *extsync.Profile, maps []ex
 			}
 			if e.RefID != nil {
 				row.RefID = *e.RefID
-				row.RefPath = map[string]string{extsync.RefTicket: "/tickets/", extsync.RefFault: "/faults/"}[p.TargetType] + *e.RefID
+				kind := e.RefType
+				if kind == "" {
+					kind = p.TargetType
+				}
+				row.RefPath = h.syncRefPath(ctx, kind, *e.RefID)
 			}
 			ov.Entries = append(ov.Entries, row)
 		}
@@ -592,7 +669,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Vor dem ersten Scharfschalten: zeigen, was der erste Lauf anlegen würde.
 	if p.NotifyFrom == nil && p.State != extsync.StateArmed && r.FormValue("confirm") != "1" {
-		conf := &syncArmConfirm{MaxNew: p.MaxNew}
+		conf := &syncArmConfirm{MaxNew: p.MaxNew, NewLabel: syncArmNewLabel(p, nil, nil)}
 		f, d, _, _, closeFn, oerr := h.syncOpenForeign(ctx, p.ConnectionID)
 		if oerr != nil {
 			conf.Error = oerr.Error()
@@ -602,6 +679,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 			if run := res.Run; run != nil {
 				conf.New, conf.Backfilled, conf.Archived, conf.Changed, conf.Failed, conf.Truncated = run.New, run.Backfilled, run.Archived, run.Changed, run.Failed, run.CountTruncated
 				conf.TooMany = run.New > p.MaxNew
+				conf.NewLabel = syncArmNewLabel(p, run, res.Previews)
 			}
 		}
 		closeFn()
@@ -653,7 +731,7 @@ func (h *Handler) SyncRunWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	run, err := h.syncRunner.RunNow(r.Context(), p.ID)
 	switch {
-	case errors.Is(err, extsync.ErrNotArmed), errors.Is(err, extsync.ErrMaintenance):
+	case errors.Is(err, extsync.ErrNotArmed), errors.Is(err, extsync.ErrMaintenance), errors.Is(err, extsync.ErrRetroBusy):
 		h.syncOpsFail(w, r, p.ID, err.Error())
 	case err != nil:
 		h.syncOpsFail(w, r, p.ID, "Lauf fehlgeschlagen: "+err.Error())

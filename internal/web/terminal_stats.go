@@ -221,7 +221,7 @@ func (h *Handler) slideStats(ctx context.Context, kind string, days int, ids []s
 	case slideKindStatsDown:
 		return h.downtimeStats(ctx, days, ids)
 	case slideKindStatsSetup:
-		labels, counts, avgs, err := h.statBuckets(ctx, "setup_times", "started_at", "t.ended_at IS NOT NULL AND t.archived_at IS NULL",
+		labels, counts, avgs, err := h.statBuckets(ctx, "setup_times", "started_at", "t.ended_at IS NOT NULL AND t.archived_at IS NULL AND t.kind = 'setup'",
 			"EXTRACT(EPOCH FROM (t.ended_at - t.started_at)) / 60", ids, days)
 		if err != nil {
 			return nil, err
@@ -236,7 +236,7 @@ func (h *Handler) slideStats(ctx context.Context, kind string, days int, ids []s
 			mean = wsum / total
 		}
 		var running int
-		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM setup_times WHERE infrastructure_id = ANY($1::uuid[]) AND status = 'running' AND archived_at IS NULL`, ids).Scan(&running); err != nil {
+		if err := h.db.QueryRow(ctx, `SELECT COUNT(*) FROM setup_times WHERE infrastructure_id = ANY($1::uuid[]) AND status = 'running' AND archived_at IS NULL AND kind = 'setup'`, ids).Scan(&running); err != nil {
 			return nil, err
 		}
 		st.Numbers = append(st.Numbers,

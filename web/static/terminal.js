@@ -74,12 +74,14 @@
     return lum > 0.179 ? '#000000' : '#ffffff';
   }
   // Eine Zeile der Legende: „Anlage – Dauer – Anteil % – Anzahl Rüstvorgänge“ (Dauer und Anzahl nur, wenn vorhanden).
+  // Texte: PIE_TX (Seite, je Art) oder die Texte der Rüstzeiten (Folie).
   function pieLine(s) {
+    var tx = (typeof PIE_TX === 'object' && PIE_TX) || {};
     var parts = [String(s.label)];
     if (s.duration) parts.push(String(s.duration));
     parts.push(Number(s.percent) + ' %');
     var n = Number(s.count);
-    if (n > 0) parts.push(n === 1 ? '1 Rüstvorgang' : n + ' Rüstvorgänge');
+    if (n > 0) parts.push(n === 1 ? '1 ' + (tx.one || 'Rüstvorgang') : n + ' ' + (tx.many || 'Rüstvorgänge'));
     return parts.join(' – ');
   }
   // Ein Stück oder ein Legendeneintrag zum Antippen: Tastatur (Enter, Leertaste) und Maus/Finger.
@@ -108,7 +110,7 @@
     if (!geo.length) {
       var none = document.createElement('div');
       none.className = 'pie-none';
-      none.textContent = 'Keine abgeschlossenen Rüstzeiten';
+      none.textContent = (typeof PIE_TX === 'object' && PIE_TX && PIE_TX.none) || 'Keine abgeschlossenen Rüstzeiten';
       box.appendChild(none);
       return box;
     }
@@ -119,14 +121,14 @@
     svg.setAttribute('class', 'pie-svg');
     if (pick) { // mit Schaltflächen darin: Gruppe mit Beschriftung statt Bild
       svg.setAttribute('role', 'group');
-      svg.setAttribute('aria-label', 'Anteil der Anlagen an der Rüstdauer – ' + String((pie && pie.title) || '') + ': ' + pieText(pie));
+      svg.setAttribute('aria-label', ((typeof PIE_TX === 'object' && PIE_TX && PIE_TX.title) || 'Anteil der Anlagen an der Rüstdauer') + ' – ' + String((pie && pie.title) || '') + ': ' + pieText(pie));
     } else {
       svg.setAttribute('role', 'img');
       svg.setAttribute('aria-labelledby', 'pie-t' + n + ' pie-d' + n);
     }
     var t = document.createElementNS(NS, 'title');
     t.setAttribute('id', 'pie-t' + n);
-    t.textContent = 'Anteil der Anlagen an der Rüstdauer – ' + String((pie && pie.title) || '');
+    t.textContent = ((typeof PIE_TX === 'object' && PIE_TX && PIE_TX.title) || 'Anteil der Anlagen an der Rüstdauer') + ' – ' + String((pie && pie.title) || '');
     var ds = document.createElementNS(NS, 'desc');
     ds.setAttribute('id', 'pie-d' + n);
     ds.textContent = pieText(pie);
@@ -231,7 +233,9 @@
     if (!list.length) return set;
     var pie = list[0];
     var slices = Array.isArray(pie.slices) ? pie.slices : [];
-    var interactive = slices.some(function (s) { return Array.isArray(s.reasons) && s.reasons.length > 0; });
+    // Ohne Gründe zum Aufklappen (Folie, Ordnung & Sauberkeit mit nur einem Grund) ist nichts antippbar.
+    var noReasons = typeof PIE_TX === 'object' && PIE_TX && PIE_TX.noReasons;
+    var interactive = !noReasons && slices.some(function (s) { return Array.isArray(s.reasons) && s.reasons.length > 0; });
     var holder = document.createElement('div');
     holder.className = 'pie-holder';
     var detail = document.createElement('div');

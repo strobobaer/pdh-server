@@ -1,9 +1,46 @@
-{{/* Abgleich – Störungsregel im Schritt „Ziel“ (Entwurf 3.2, 0.82.80).
-     Gruppen: alle Bedingungen einer Gruppe müssen zutreffen (UND); trifft eine
-     Gruppe zu, wird die Zeile eine Störmeldung (ODER zwischen den Gruppen). */}}
+{{/* Abgleich – Regel-Liste im Schritt „Ziel“ (Entwurf 3.2, 0.82.80; Liste je Zielart 0.82.101).
+     Je Regel eine Zielart; alle Bedingungen einer Gruppe müssen zutreffen (UND), die Gruppen
+     einer Regel gelten mit ODER. Die erste zutreffende Regel bestimmt die Art, sonst gilt
+     die Vorgabe-Art. Reihenfolge per Ziehen (pdh-sync-rules.js) oder mit den Pfeiltasten. */}}
 {{define "sync-rule-edit"}}
 {{$p := .P}}{{$rule := .Rule}}
+{{template "sync-rule-style"}}
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-git-branch"></i> {{t "Regeln – was wird aus welcher Zeile?"}}</span></div>
+  {{if $rule.NoSource}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Die Spalten der Quelle sind gerade nicht lesbar (Verbindung prüfen). Bedingungen lassen sich wählen, sobald die Datenbank erreichbar ist; eine gespeicherte Regel gilt weiter."}}</span></div>{{end}}
+  <div class="sy-note" style="margin-bottom:8px">{{t "Gilt nur bei „je nach Regel“. Die Regeln werden von oben nach unten geprüft; die erste, die zutrifft, bestimmt die Art der Zeile. Trifft keine zu, gilt die Art unter „Sonst“. Alle Bedingungen einer Gruppe müssen zutreffen (UND), die Gruppen einer Regel gelten mit ODER. Wahr/falsch versteht 1/0, true/false, ja/nein."}}</div>
+  {{if $rule.Unknown}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Diese Spalten der Regeln gibt es in der Quelle nicht mehr:"}} {{range $i, $u := $rule.Unknown}}{{if $i}}, {{end}}„{{$u}}“{{end}}. {{t "Bitte die Bedingung anpassen."}}</span></div>{{end}}
+  <div class="sy-rule-list" data-sy-rules data-sortable="{{vendorURL "sortablejs/Sortable.min.js"}}">
+  {{range $rule.Rules}}{{template "sync-rule-card" (dict "P" $p "Rule" $rule "C" .)}}{{end}}
+  </div>
+  <input type="hidden" name="r_order" value="{{$rule.Order}}" data-sy-order>
+  <div class="sy-rule-else">
+    <label class="form-label" for="sy-default" style="margin:0">{{t "Sonst (Vorgabe-Art)"}}</label>
+    {{$def := $rule.Default}}
+    <select id="sy-default" name="row_default" class="form-input">
+      {{range $rule.Kinds}}<option value="{{.Value}}" {{if eq .Value $def}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+  </div>
+  <div class="sy-note">{{t "Ändert sich eine Regel, behalten schon verknüpfte Vorgänge ihre Art; der Lauf nennt solche Zeilen als Hinweis."}}</div>
+  <div style="margin-top:var(--sp-2)">
+    <button class="btn btn-small" type="button" hx-get="/sync/{{$p.ID}}/rule-preview" hx-include="closest form" hx-target="#sy-rule-preview"><i class="ti ti-eye"></i> {{t "Vorschau mit Beispielzeilen"}}</button>
+  </div>
+  <div id="sy-rule-preview" aria-live="polite"></div>
+</div>
+{{end}}
+
+{{/* Aussehen der Regel-Liste (Reiter Ziel und Kommentare). */}}
+{{define "sync-rule-style"}}
 <style>
+.sy-rule-list{display:flex;flex-direction:column;gap:var(--sp-2);counter-reset:syr}
+.sy-rcard{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);padding:var(--sp-2) var(--sp-3)}
+.sy-rcard.sy-rcard-ghost{opacity:.5}
+.sy-rcard-head{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
+.sy-rcard-no{font-weight:600;font-size:12.5px}
+.sy-rcard-no::after{counter-increment:syr;content:" " counter(syr)}
+.sy-rcard-head .form-input{width:auto;min-width:180px}
+.sy-rcard-tools{margin-left:auto;display:flex;gap:4px}
+.sy-rgrip{cursor:grab;touch-action:none}
 .sy-rule-groups{display:flex;flex-direction:column;gap:8px}
 .sy-rule-or{font-size:12px;font-weight:600;color:var(--muted);padding-left:4px}
 .sy-rule-group{border:1px solid var(--border);border-radius:10px;padding:10px 12px;background:var(--bg2)}
@@ -18,55 +55,81 @@
 .sy-rc:has(.sy-rc-op option[value="not_in"]:checked) .sy-rc-vals{display:block}
 .sy-rv{display:flex;flex-wrap:wrap;gap:4px 12px;max-height:180px;overflow-y:auto;margin:4px 0;font-size:12.5px}
 .sy-rv label{display:inline-flex;gap:5px;align-items:center;max-width:100%;overflow-wrap:anywhere}
-.sy-rule-sentence{font-size:12.5px;margin:8px 0 4px}
+.sy-rule-sentence{font-size:12.5px;margin:6px 0 0}
+.sy-rule-else{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--sp-3)}
+.sy-rule-else .form-input{width:auto;min-width:180px}
 @media(max-width:760px){.sy-rc{grid-template-columns:1fr}}
 </style>
-<div class="card" style="margin-bottom:14px">
-  <div class="card-title"><span><i class="ti ti-git-branch"></i> Störungsregel</span></div>
-  {{if and .Locked (ne .Mode "column")}}
-  <div class="sy-note">Das Ziel ist fest, weil bereits Meldungen verknüpft sind. Eine Störungsregel lässt sich hier nicht mehr einschalten – dafür bitte ein neues Profil anlegen.</div>
-  {{else}}
-  {{if $rule.NoSource}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>Die Spalten der Quelle sind gerade nicht lesbar (Verbindung prüfen). Bedingungen lassen sich wählen, sobald die Datenbank erreichbar ist; eine gespeicherte Regel gilt weiter.</span></div>{{end}}
-  <div class="sy-note" style="margin-bottom:8px">Gilt nur bei „je nach Regel“. Alle Bedingungen einer Gruppe müssen zutreffen (UND). Trifft eine der Gruppen zu, wird die Zeile eine <b>Störmeldung</b> (ODER), sonst ein <b>Ticket</b>. Wahr/falsch versteht 1/0, true/false, ja/nein.</div>
-  {{if $rule.Unknown}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>Diese Spalten der Regel gibt es in der Quelle nicht mehr: {{range $i, $u := $rule.Unknown}}{{if $i}}, {{end}}„{{$u}}“{{end}}. Bitte die Bedingung anpassen.</span></div>{{end}}
+{{end}}
+
+{{/* Eine Regel der Liste: Kopf mit Zielart und Tasten, darunter die Gruppen. */}}
+{{define "sync-rule-card"}}
+{{$p := .P}}{{$rule := .Rule}}{{$card := .C}}
+<div class="sy-rcard" data-sy-rule="{{$card.R}}">
+  <div class="sy-rcard-head">
+    <span class="sy-rcard-no">{{t "Regel"}}</span>
+    <label class="form-label" for="sy-kind-{{$card.R}}" style="margin:0">{{t "Dann ist die Zeile"}}</label>
+    {{$kind := $card.Kind}}
+    <select id="sy-kind-{{$card.R}}" name="r{{$card.R}}_kind" class="form-input">
+      {{range $rule.Kinds}}<option value="{{.Value}}" {{if eq .Value $kind}}selected{{end}}>{{.Label}}</option>{{end}}
+    </select>
+    <span class="sy-rcard-tools">
+      <button class="btn btn-small sy-rgrip" type="button" data-sy-grip title="{{t "Zum Umordnen ziehen"}}" aria-label="{{t "Zum Umordnen ziehen"}}"><i class="ti ti-grip-vertical"></i></button>
+      <button class="btn btn-small" type="button" data-sy-up title="{{t "Regel nach oben"}}" aria-label="{{t "Regel nach oben"}}"><i class="ti ti-arrow-up"></i></button>
+      <button class="btn btn-small" type="button" data-sy-down title="{{t "Regel nach unten"}}" aria-label="{{t "Regel nach unten"}}"><i class="ti ti-arrow-down"></i></button>
+    </span>
+  </div>
+  {{if $card.Blank}}<div class="sy-note" style="margin-bottom:6px">{{t "Neue Regel – leer lassen, wenn nicht nötig."}}</div>{{end}}
   <div class="sy-rule-groups">
-  {{range $gi, $g := $rule.Groups}}
-    {{if $gi}}<div class="sy-rule-or">ODER</div>{{end}}
-    {{if $g.Blank}}<details class="sy-rule-group" {{if eq $gi 0}}open{{end}}><summary><i class="ti ti-plus"></i> {{if eq $gi 0}}Erste Gruppe anlegen{{else}}Weitere Gruppe (ODER){{end}}</summary>{{else}}<div class="sy-rule-group">{{end}}
-      <div class="sy-rule-gtitle">Gruppe {{$g.N}}</div>
+  {{range $gi, $g := $card.Groups}}
+    {{if $gi}}<div class="sy-rule-or">{{t "ODER"}}</div>{{end}}
+    {{if $g.Blank}}<details class="sy-rule-group" {{if and (eq $gi 0) (not $card.Blank)}}open{{end}}><summary><i class="ti ti-plus"></i> {{if eq $gi 0}}{{t "Bedingung anlegen"}}{{else}}{{t "Weitere Gruppe (ODER)"}}{{end}}</summary>{{else}}<div class="sy-rule-group">{{end}}
+      <div class="sy-rule-gtitle">{{t "Gruppe"}} {{$g.N}}</div>
       {{range $ci, $c := $g.Conds}}
       <div class="sy-rc">
-        {{if $ci}}<div class="sy-rc-and">UND{{if $c.Blank}} – weitere Bedingung (leer lassen, wenn nicht nötig){{end}}</div>{{end}}
-        <div class="form-group"><label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-col">Spalte</label>
-          <select id="sy-rc-{{$c.G}}-{{$c.C}}-col" name="rg{{$c.G}}_c{{$c.C}}_col" class="form-input" hx-get="/sync/{{$p.ID}}/rule-values?g={{$c.G}}&amp;c={{$c.C}}" hx-trigger="change" hx-target="#sy-rv-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML">
+        {{if $ci}}<div class="sy-rc-and">{{t "UND"}}{{if $c.Blank}} – {{t "weitere Bedingung (leer lassen, wenn nicht nötig)"}}{{end}}</div>{{end}}
+        <div class="form-group"><label class="form-label" for="sy-rc-{{$c.R}}-{{$c.G}}-{{$c.C}}-col">{{t "Spalte"}}</label>
+          <select id="sy-rc-{{$c.R}}-{{$c.G}}-{{$c.C}}-col" name="r{{$c.R}}_g{{$c.G}}_c{{$c.C}}_col" class="form-input" hx-get="/sync/{{$p.ID}}/rule-values?n={{$c.R}}&amp;g={{$c.G}}&amp;c={{$c.C}}{{if $rule.ValuesSrc}}&amp;src={{$rule.ValuesSrc}}{{end}}" hx-trigger="change" hx-target="#sy-rv-{{$c.R}}-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML">
             <option value="">– keine –</option>
             {{range $rule.Columns}}<option value="{{.Value}}" {{if eq .Value $c.Column}}selected{{end}}>{{.Label}}</option>{{end}}
           </select></div>
-        <div class="form-group"><label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-op">Prüfung</label>
-          <select id="sy-rc-{{$c.G}}-{{$c.C}}-op" name="rg{{$c.G}}_c{{$c.C}}_op" class="form-input sy-rc-op">
+        <div class="form-group"><label class="form-label" for="sy-rc-{{$c.R}}-{{$c.G}}-{{$c.C}}-op">{{t "Prüfung"}}</label>
+          <select id="sy-rc-{{$c.R}}-{{$c.G}}-{{$c.C}}-op" name="r{{$c.R}}_g{{$c.G}}_c{{$c.C}}_op" class="form-input sy-rc-op">
             {{range $rule.Ops}}<option value="{{.Value}}" {{if eq .Value $c.Op}}selected{{end}}>{{.Label}}</option>{{end}}
           </select></div>
-        <div class="form-group sy-rc-vals"><span class="form-label">Werte</span>
+        <div class="form-group sy-rc-vals"><span class="form-label">{{t "Werte"}}</span>
           {{template "sync-rule-values" $c.Chosen}}
-          <button class="btn btn-small" type="button" hx-get="/sync/{{$p.ID}}/rule-values?g={{$c.G}}&amp;c={{$c.C}}" hx-include="closest .sy-rc" hx-target="#sy-rv-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML"><i class="ti ti-list-search"></i> Werte aus der Quelle laden</button>
-          <label class="form-label" for="sy-rc-{{$c.G}}-{{$c.C}}-more" style="margin-top:6px">Weitere Werte (einer je Zeile)</label>
-          <textarea id="sy-rc-{{$c.G}}-{{$c.C}}-more" name="rg{{$c.G}}_c{{$c.C}}_more" class="form-input" rows="2" maxlength="4000" placeholder="z. B. Ölmangel"></textarea></div>
+          <button class="btn btn-small" type="button" hx-get="/sync/{{$p.ID}}/rule-values?n={{$c.R}}&amp;g={{$c.G}}&amp;c={{$c.C}}{{if $rule.ValuesSrc}}&amp;src={{$rule.ValuesSrc}}{{end}}" hx-include="closest .sy-rc" hx-target="#sy-rv-{{$c.R}}-{{$c.G}}-{{$c.C}}" hx-swap="outerHTML"><i class="ti ti-list-search"></i> {{t "Werte aus der Quelle laden"}}</button>
+          <label class="form-label" for="sy-rc-{{$c.R}}-{{$c.G}}-{{$c.C}}-more" style="margin-top:6px">{{t "Weitere Werte (einer je Zeile)"}}</label>
+          <textarea id="sy-rc-{{$c.R}}-{{$c.G}}-{{$c.C}}-more" name="r{{$c.R}}_g{{$c.G}}_c{{$c.C}}_more" class="form-input" rows="2" maxlength="4000" placeholder="z. B. Ölmangel"></textarea></div>
       </div>
       {{end}}
     {{if $g.Blank}}</details>{{else}}</div>{{end}}
   {{end}}
   </div>
-  {{if $rule.Sentence}}<div class="sy-rule-sentence"><i class="ti ti-info-circle"></i> {{$rule.Sentence}}</div>{{end}}
-  <div class="sy-note">Ändert sich die Regel, behalten schon verknüpfte Vorgänge ihre Art; der Lauf nennt solche Zeilen als Hinweis. Der Probelauf zeigt je Zeile, welche Gruppe zutrifft.</div>
-  {{end}}
+  {{if $card.Sentence}}<div class="sy-rule-sentence"><i class="ti ti-info-circle"></i> {{$card.Sentence}}</div>{{end}}
 </div>
+{{end}}
+
+{{/* Vorschau der Regel-Liste (Antwort von /sync/{id}/rule-preview). */}}
+{{define "sync-rule-preview"}}
+{{if .Err}}<div class="sy-warn" role="alert"><i class="ti ti-alert-triangle"></i> {{.Err}}</div>
+{{else if .Rows}}
+<div class="sy-wrap" style="margin-top:8px">
+  <table class="sy-tbl">
+    <thead><tr><th>{{t "Schlüssel"}}</th><th>{{t "Diese Zeile wäre"}}</th></tr></thead>
+    <tbody>{{range .Rows}}<tr><td class="sy-mono">{{.Key}}</td><td>{{.Label}}</td></tr>{{end}}</tbody>
+  </table>
+</div>
+<div class="sy-note">{{t "Nur gelesen, nichts gespeichert. Die Regeln stammen aus dem Formular."}}</div>
+{{else}}<div class="sy-note" style="margin-top:8px">{{t "Die Quelle liefert keine Zeilen."}}</div>{{end}}
 {{end}}
 
 {{/* Werte zum Ankreuzen einer Bedingung (auch Antwort von /sync/{id}/rule-values). */}}
 {{define "sync-rule-values"}}
-<div id="sy-rv-{{.G}}-{{.C}}">
+<div id="sy-rv-{{.R}}-{{.G}}-{{.C}}">
   {{if .Err}}<div class="sy-note" style="color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
-  {{if .Values}}<div class="sy-rv">{{range .Values}}<label><input type="checkbox" name="rg{{$.G}}_c{{$.C}}_v" value="{{.Value}}" {{if .On}}checked{{end}}> {{.Value}}</label>{{end}}</div>
+  {{if .Values}}<div class="sy-rv">{{range .Values}}<label><input type="checkbox" name="r{{$.R}}_g{{$.G}}_c{{$.C}}_v" value="{{.Value}}" {{if .On}}checked{{end}}> {{.Value}}</label>{{end}}</div>
   {{else if not .Initial}}{{if not .Err}}<div class="sy-note">Keine Werte gefunden.</div>{{end}}{{end}}
   {{if .Note}}<div class="sy-note">{{.Note}}</div>{{end}}
 </div>

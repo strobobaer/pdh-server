@@ -66,6 +66,7 @@ ti-brand-teams
 ti-brand-ubuntu
 ti-brand-windows
 ti-briefcase
+ti-brush
 ti-bug
 ti-building
 ti-building-bank

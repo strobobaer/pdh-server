@@ -15,6 +15,11 @@
 .cat-form{display:grid;grid-template-columns:1fr 70px 110px 70px auto;gap:6px;align-items:end}
 @media(max-width:700px){.cat-form{grid-template-columns:1fr 1fr}}
 .cat-form label{font-size:11px;color:var(--muted);display:block}
+.cat-assign{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;padding-top:8px;border-top:1px solid var(--border)}
+.cat-assign-title{grid-column:1/-1;font-size:12px;font-weight:600}
+.cat-assign .form-group{margin:0;min-width:0}
+.cat-assign select{width:100%}
+@media(max-width:700px){.cat-assign{grid-template-columns:1fr}}
 .cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
 .cat-grid .card{margin:0}
 .cat-rec{display:block;padding:5px 0;font-size:12.5px;color:var(--accent);border-bottom:1px solid var(--border)}
@@ -60,6 +65,11 @@
         <div><label>Symbol</label><select class="form-input" name="icon">{{$ic := ""}}{{if .Selected}}{{$ic = .Selected.Icon}}{{end}}{{range .Icons}}<option value="{{.}}" {{if eq . $ic}}selected{{end}}>{{.}}</option>{{end}}</select></div>
         <div><label>Reihenf.</label><input class="form-input" type="number" name="sort_order" value="{{if .Selected}}{{.Selected.SortOrder}}{{else}}100{{end}}"></div>
         <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+        <div class="cat-assign">
+          <div class="cat-assign-title"><i class="ti ti-user-check"></i> {{t "Zuständigkeit"}}</div>
+          <div class="cat-sub" style="grid-column:1/-1">{{t "Bekommt ein Ticket oder eine Störmeldung diese Kategorie, werden leere Felder damit gefüllt – auf jedem Weg, auch im Abgleich. Schon gesetzte Personen bleiben."}}</div>
+          {{template "assign-picks" (dict "Picks" .Assign)}}
+        </div>
       </form>
       <div class="cat-sub" style="margin-top:6px">Deaktivierte Kategorien können nicht mehr neu vergeben werden; bestehende Zuordnungen bleiben sichtbar.</div>
     </div>

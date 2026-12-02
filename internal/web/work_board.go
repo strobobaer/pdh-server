@@ -45,6 +45,16 @@ type workKind struct {
 	TitleExpr, DescExpr, DueExpr, ResolutionExpr, RootCauseExpr, GroupExpr string
 }
 
+// src ist die Quelle der Vorgänge im Brett: meist die Tabelle selbst. Bei
+// Rüstzeiten nur die Art „Rüsten“ – Ordnung & Sauberkeit erscheint nicht im
+// Vorgangsbrett. Aufrufer hängen den Alias r an.
+func (k workKind) src() string {
+	if k.Key == "setup" {
+		return "(SELECT * FROM setup_times WHERE kind = 'setup')"
+	}
+	return k.Table
+}
+
 var workKinds = map[string]workKind{
 	"ticket": {Key: "ticket", Module: "ticket", Table: "tickets", Base: "/tickets", Detail: "/tickets/", Page: "tickets",
 		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets", Icon: "ti-ticket",
@@ -456,7 +466,7 @@ func (h *Handler) workBaseSQL(k workKind) string {
 		  LEFT JOIN users u ON u.id = %s
 		  LEFT JOIN user_groups g ON g.id = %s%s`,
 		exprOr(k.TitleExpr, `r.title`), exprOr(k.DescExpr, `r.description`), k.PrioExpr, exprOr(k.DueExpr, `r.due_date`),
-		who, mine, unassigned, project, upcoming, k.Table, userJoin, group, joins)
+		who, mine, unassigned, project, upcoming, k.src(), userJoin, group, joins)
 }
 
 // workOpenCards: alle offenen Vorgaenge (Abteilungs-Sichtbarkeit und Kategorien beachtet).
@@ -815,7 +825,7 @@ func (h *Handler) workRecentDone(ctx context.Context, r *http.Request, k workKin
 	var args []any
 	cond := workScopeCond(h.scopeAllowedIDs(r, k.Module), &args)
 	rows, err := h.db.Query(ctx, `SELECT r.id::text, `+exprOr(k.TitleExpr, `r.title`)+`, COALESCE(i.name, ''), r.status::text, to_char(`+k.ClosedExpr+`, 'DD.MM.')
-		FROM `+k.Table+` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
+		FROM `+k.src()+` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE r.status::text IN ('`+strings.Join(k.DoneStatuses, "','")+`') AND `+k.ClosedExpr+` >= NOW() - INTERVAL '7 days'`+cond+`
 		ORDER BY `+k.ClosedExpr+` DESC LIMIT 15`, args...)
 	if err != nil {
@@ -861,7 +871,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		COUNT(*) FILTER (WHERE `+done+` AND `+inYear+` AND `+due+` IS NOT NULL),
 		COUNT(*) FILTER (WHERE `+done+` AND `+inYear+` AND `+due+` IS NOT NULL AND (`+k.ClosedExpr+`)::date <= (`+due+`)::date),
 		COALESCE(AVG(EXTRACT(EPOCH FROM `+k.ClosedExpr+` - r.created_at) / 86400) FILTER (WHERE `+done+` AND `+inYear+`), 0)::float8
-		FROM `+k.Table+` r WHERE true`+cond, args...).Scan(&created, &finished, &withDue, &onTime, &avgDays); err != nil {
+		FROM `+k.src()+` r WHERE true`+cond, args...).Scan(&created, &finished, &withDue, &onTime, &avgDays); err != nil {
 		componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("kennzahlen")
 	}
 
@@ -928,8 +938,8 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	var margs []any
 	mcond := workScopeCond(scope, &margs)
 	if rows, err := h.db.Query(ctx, `SELECT EXTRACT(MONTH FROM m)::int,
-		(SELECT COUNT(*) FROM `+k.Table+` r WHERE date_trunc('month', r.created_at) = m`+mcond+`)::int,
-		(SELECT COUNT(*) FROM `+k.Table+` r WHERE `+done+` AND date_trunc('month', `+k.ClosedExpr+`) = m`+mcond+`)::int
+		(SELECT COUNT(*) FROM `+k.src()+` r WHERE date_trunc('month', r.created_at) = m`+mcond+`)::int,
+		(SELECT COUNT(*) FROM `+k.src()+` r WHERE `+done+` AND date_trunc('month', `+k.ClosedExpr+`) = m`+mcond+`)::int
 		FROM generate_series(date_trunc('month', NOW()) - INTERVAL '11 months', date_trunc('month', NOW()), INTERVAL '1 month') m
 		ORDER BY m`, margs...); err == nil {
 		for rows.Next() {
@@ -955,7 +965,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	}
 
 	// Anlagen mit den meisten Vorgaengen im Jahr
-	if rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name, COUNT(*)::int FROM `+k.Table+` r JOIN infrastructure i ON i.id = r.infrastructure_id
+	if rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name, COUNT(*)::int FROM `+k.src()+` r JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE r.created_at >= $1 AND r.created_at < $2`+cond+` GROUP BY 1, 2 ORDER BY 3 DESC, 2 LIMIT 6`, args...); err == nil {
 		for rows.Next() {
 			var id string
@@ -968,7 +978,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 		rows.Close()
 	}
 	// wer hat im Jahr am meisten erledigt (Person oder Gruppe)
-	pq := `SELECT COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), g.name), COUNT(*)::int FROM ` + k.Table + ` r
+	pq := `SELECT COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), g.name), COUNT(*)::int FROM ` + k.src() + ` r
 		LEFT JOIN users u ON u.id = r.assigned_to LEFT JOIN user_groups g ON g.id = ` + group + `
 		WHERE ` + done + ` AND ` + inYear + ` AND (r.assigned_to IS NOT NULL OR ` + group + ` IS NOT NULL)` + cond + `
 		GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 6`
@@ -1110,7 +1120,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 		who = `COALESCE((SELECT string_agg(TRIM(au.first_name || ' ' || au.last_name), ', ' ORDER BY au.last_name)
 		          FROM task_assignees ta JOIN users au ON au.id = ta.user_id WHERE ta.task_id = r.id), g.name, '')`
 	}
-	from := ` FROM ` + k.Table + ` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id` + joins
+	from := ` FROM ` + k.src() + ` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id` + joins
 	_ = h.db.QueryRow(ctx, `SELECT COUNT(*)`+from+cond, args...).Scan(&a.Total)
 	rows, err := h.db.Query(ctx, `
 		SELECT r.id::text, `+title+`, COALESCE(i.name, ''), `+project+`, r.status::text, `+k.PrioExpr+`,
@@ -1167,7 +1177,7 @@ func (h *Handler) workArchiveRows(r *http.Request, area *workArea) {
 	}
 	// Anlagen fuer den Filter
 	opts := map[string]string{}
-	if rs, err := h.db.Query(ctx, `SELECT DISTINCT i.id::text, i.name FROM `+k.Table+` r JOIN infrastructure i ON i.id = r.infrastructure_id
+	if rs, err := h.db.Query(ctx, `SELECT DISTINCT i.id::text, i.name FROM `+k.src()+` r JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE r.archived_at IS NOT NULL OR r.status::text IN (`+doneIn+`)`); err == nil {
 		for rs.Next() {
 			var id, n string

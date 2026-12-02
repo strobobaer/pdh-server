@@ -127,21 +127,38 @@ type syncOption struct {
 	Disabled     bool
 }
 
-var syncStateLabels = map[string][2]string{ // Zustand -> Bezeichnung, Farbe
-	extsync.StateDraft:  {"Entwurf", "var(--muted)"},
-	extsync.StateTested: {"Getestet", "var(--accent)"},
-	extsync.StateArmed:  {"Scharf", "var(--green)"},
-	extsync.StateHalted: {"Angehalten", "var(--red)"},
+// syncStateLabels: Zustand -> Bezeichnung und Klasse der Zustandsmarke
+// (sy-state-<Klasse>, Farben aus den Gestaltungswerten im Stil der Seite). Eine
+// Farbe im style-Attribut verwirft html/template (ZgotmplZ).
+var syncStateLabels = map[string][2]string{
+	extsync.StateDraft:  {"Entwurf", "draft"},
+	extsync.StateTested: {"Getestet", "tested"},
+	extsync.StateArmed:  {"Scharf", "armed"},
+	extsync.StateHalted: {"Angehalten", "halted"},
 }
 
-func syncStateLabel(state string) (label, color string) {
+func syncStateLabel(state string) (label, class string) {
 	if l, ok := syncStateLabels[state]; ok {
 		return l[0], l[1]
 	}
-	return state, "var(--muted)"
+	return state, "draft"
 }
 
-var syncTargetLabels = map[string]string{extsync.RefTicket: "Ticket", extsync.RefFault: "Störmeldung"}
+var syncTargetLabels = map[string]string{extsync.RefTicket: extsync.TargetKindLabel(extsync.RefTicket), extsync.RefFault: extsync.TargetKindLabel(extsync.RefFault)}
+
+// syncProfileTargetLabel: Ziel im Kopf des Profils und in der Übersicht – im
+// Regel-Modus „je nach Regel“ mit den benutzten Arten (Vorgabe-Art zuerst).
+func syncProfileTargetLabel(p *extsync.Profile) string {
+	rules, def := p.EffectiveRules()
+	if def == "" {
+		return syncTargetLabels[p.TargetType]
+	}
+	var labels []string
+	for _, k := range extsync.RuleKinds(rules, def) {
+		labels = append(labels, extsync.TargetKindLabel(k))
+	}
+	return "je nach Regel (" + strings.Join(labels, ", ") + ")"
+}
 
 // syncValueLabels: Bezeichnungen der Aufzählungswerte im PDH.
 var syncValueLabels = map[string]string{
@@ -278,7 +295,7 @@ func syncBack(id, tab, notice, errMsg string) string {
 
 type SyncListRow struct {
 	ID, Name, Connection, Target    string
-	State, StateLabel, StateColor   string
+	State, StateLabel, StateClass   string
 	StateNote                       string
 	Open                            int
 	LastRun, LastResult, LastReason string
@@ -345,9 +362,9 @@ func (h *Handler) SyncPage(w http.ResponseWriter, r *http.Request) {
 		if !h.syncCan(r, permSyncView, p.ID) {
 			continue
 		}
-		row := SyncListRow{ID: p.ID, Name: p.Name, Target: syncTargetLabels[p.TargetType], State: p.State, StateNote: p.StateNote,
+		row := SyncListRow{ID: p.ID, Name: p.Name, Target: syncProfileTargetLabel(&p), State: p.State, StateNote: p.StateNote,
 			Connection: syncOptionLabel(d.Connections, p.ConnectionID)}
-		row.StateLabel, row.StateColor = syncStateLabel(p.State)
+		row.StateLabel, row.StateClass = syncStateLabel(p.State)
 		row.Open, _ = store.OpenOutboxCount(ctx, p.ID)
 		if runs, err := store.ListRuns(ctx, p.ID, 1); err == nil && len(runs) > 0 {
 			at := runs[0].StartedAt
@@ -419,9 +436,10 @@ type SyncTargetView struct {
 	Department  string
 	Defaults    []syncDefaultRow
 	// Ziel je Zeile (Entwurf 3.2): RowMode ist "ticket", "fault" oder "column"
-	// (die Störungsregel entscheidet, 0.82.80). Rule ist der Regel-Editor.
-	RowMode string
-	Rule    *syncRuleEditView
+	// (die Regel-Liste entscheidet, 0.82.101). Rule ist der Regel-Editor.
+	RowMode          string
+	Rule             *syncRuleEditView
+	RuleDefaultLabel string // Name der Vorgabe-Art („Sonst“)
 }
 
 type syncPair struct{ Foreign, PDH string }
@@ -457,7 +475,7 @@ type SyncMapsView struct {
 type SyncProfileData struct {
 	BaseData
 	P                      *extsync.Profile
-	StateLabel, StateColor string
+	StateLabel, StateClass string
 	ConnName, TargetLabel  string
 	Tab, Notice, Err       string
 	CanEdit, CanDelete     bool
@@ -470,8 +488,10 @@ type SyncProfileData struct {
 	Source                 *SyncSourceView
 	Target                 *SyncTargetView
 	Maps                   *SyncMapsView
+	Comments               *SyncCommentsView // Reiter „Kommentare“ (0.82.101)
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
+	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)
 }
 
 func syncColumnNote(c extsync.Column) string {
@@ -602,7 +622,7 @@ func (h *Handler) syncBase(r *http.Request, title string) BaseData {
 }
 
 // syncTabs: Schritte des Cockpits; unbekannt = Quelle.
-var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "test": true, "ops": true}
+var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "comments": true, "test": true, "ops": true}
 
 // syncProfileData baut die Daten des Cockpits für einen Schritt. Die
 // Aktionen der Schritte Test und Betrieb ergänzen ihr Ergebnis und rendern
@@ -611,13 +631,13 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	ctx := r.Context()
 	d := SyncProfileData{
 		BaseData: h.syncBase(r, p.Name),
-		P:        p, TargetLabel: syncTargetLabels[p.TargetType], Tab: tab,
+		P:        p, TargetLabel: syncProfileTargetLabel(p), Tab: tab,
 		CanEdit: h.syncCan(r, permSyncEdit, p.ID), CanDelete: h.syncCan(r, permSyncAdmin, p.ID),
 		CanRun:      h.syncCan(r, permSyncRun, p.ID),
 		Locked:      h.syncLocked(ctx, p.ID),
 		Connections: h.syncConnOptions(ctx),
 	}
-	d.StateLabel, d.StateColor = syncStateLabel(p.State)
+	d.StateLabel, d.StateClass = syncStateLabel(p.State)
 	d.ConnName = syncOptionLabel(d.Connections, p.ConnectionID)
 	if !syncTabs[d.Tab] {
 		d.Tab = "source"
@@ -630,7 +650,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	var tables []extsync.TableInfo
 	var dialect extsync.Dialect
 	var rd syncReader
-	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps") {
+	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps" || d.Tab == "comments") {
 		var cfg map[string]string
 		var closeFn func()
 		var err error
@@ -660,6 +680,10 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		componentLog("abgleich").Error().Err(lerr).Str("profil", p.ID).Msg("nachschlagetabellen laden")
 	}
 
+	if (d.Tab == "target" || d.Tab == "maps" || d.Tab == "comments") && d.CanRun && d.Locked {
+		d.Retro = h.syncRetroView(ctx, p, d.Tab)
+		d.Retro.CanRun = true
+	}
 	switch d.Tab {
 	case "source":
 		sv := &SyncSourceView{Table: syncTableKey(p.SourceSchema, p.SourceTable), TimeZones: syncTimeZones(p.TimeZone)}
@@ -679,7 +703,9 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		d.Target = h.syncTargetView(r, p, table, lookups)
 	case "maps":
 		d.Maps = syncMapsView(p, maps, table, tables, lookups, d.AllowWrite)
-		d.Maps.Kinds = h.syncMapKinds(ctx, r, p)
+		d.Maps.Kinds = h.syncMapKinds(ctx, r, p, d.CanEdit)
+	case "comments":
+		d.Comments = syncCommentsView(ctx, rd, p, table, tables, d.AllowWrite)
 	case "test":
 		d.Test = h.syncTestView(ctx, p, maps, d.AllowWrite, d.CanEdit)
 	case "ops":
@@ -695,15 +721,16 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 
 func (h *Handler) syncTargetView(r *http.Request, p *extsync.Profile, table *extsync.TableInfo, lookups []extsync.Lookup) *SyncTargetView {
 	tv := &SyncTargetView{Types: []syncOption{
-		{Value: extsync.RefTicket, Label: syncTargetLabels[extsync.RefTicket]},
-		{Value: extsync.RefFault, Label: syncTargetLabels[extsync.RefFault]},
-		{Value: "column", Label: "je nach Regel (Störmeldung oder Ticket)"},
+		{Value: extsync.RefTicket, Label: extsync.TargetKindLabel(extsync.RefTicket)},
+		{Value: extsync.RefFault, Label: extsync.TargetKindLabel(extsync.RefFault)},
+		{Value: "column", Label: "je nach Regel"},
 	}}
 	tv.RowMode = p.TargetType
 	if p.PerRowTarget() {
 		tv.RowMode = "column"
 	}
 	tv.Rule = syncRuleEdit(p, table, lookups)
+	tv.RuleDefaultLabel = extsync.TargetKindLabel(tv.Rule.Default)
 	tv.Departments, tv.AllowGlobal = h.syncDeptOptions(r, permSyncEdit)
 	if p.DepartmentID != nil {
 		tv.Department = *p.DepartmentID

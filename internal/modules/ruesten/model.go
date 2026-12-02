@@ -18,6 +18,14 @@ const (
 
 	OriginEasy   = "easy"
 	OriginManual = "manual"
+	OriginSync   = "sync" // aus dem Abgleich mit einem Fremdsystem
+
+	// Art einer Zeit: Rüstzeit oder Ordnung & Sauberkeit.
+	KindSetup = "setup"
+	KindClean = "clean"
+
+	// ReasonCleanDefault ist der mitgelieferte Grund der Art Ordnung & Sauberkeit.
+	ReasonCleanDefault = "clean_default"
 )
 
 // Schlüssel und Vorgaben der globalen Werte (Tabelle app_settings).
@@ -41,6 +49,12 @@ var (
 	ErrAlreadyRunning = errors.New("an dieser Anlage läuft bereits eine Rüstzeit")
 	ErrReadOnly       = errors.New("Beginn und Ende einer Rüstzeit mit Störmeldung sind nicht änderbar")
 	ErrReasonInUse    = errors.New("der Grund wird noch verwendet")
+	// ErrReasonMissing: eine Rüstzeit braucht einen Rüstgrund (z. B. beim
+	// Umstellen von Ordnung & Sauberkeit zurück zur Rüstzeit).
+	ErrReasonMissing = errors.New("für eine Rüstzeit fehlt ein Grund")
+	// ErrReasonKind: der Grund gehört nicht zur Art (Rüstgrund ↔ Ordnung & Sauberkeit).
+	ErrReasonKind  = errors.New("der Grund passt nicht zur Art (Rüstzeit bzw. Ordnung & Sauberkeit)")
+	errInfraReason = errors.New("Anlage und Grund sind nötig")
 
 	// ErrNoFaultCreator: der Überwachung fehlt der Dienst, der Störmeldungen anlegt.
 	ErrNoFaultCreator = errors.New("kein Dienst für Störmeldungen angeschlossen")
@@ -77,6 +91,7 @@ type Entry struct {
 	CreatedBy                                  string
 	CreatedAt                                  time.Time
 	Operator                                   string // freiwilliges Kürzel/Name (Easy-Modus)
+	Kind                                       string // KindSetup oder KindClean
 }
 
 // overdueAt: Beginn plus Höchstdauer plus Karenzzeit ist erreicht.
@@ -90,12 +105,14 @@ type ManualInput struct {
 	Origin, ButtonID, ButtonName, Operator string // Easy-Modus: Herkunft, Rüsttaste, Kürzel/Name
 	StartedAt                              time.Time
 	EndedAt                                *time.Time
+	Kind                                   string // leer = KindSetup
 }
 
 // Filter für List. From ist inklusive, To exklusiv (jeweils auf den Beginn).
 type Filter struct {
 	InfraID          string // mit Unteranlagen
 	ReasonID, Status string
+	Kind             string // leer = alle Arten
 	From, To         *time.Time
 	Limit, Offset    int
 }

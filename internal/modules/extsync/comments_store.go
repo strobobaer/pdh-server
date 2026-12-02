@@ -3,6 +3,7 @@ package extsync
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // Kommt ein Kommentar aus dem Fremdsystem? Jeder genau einmal (Entwurf 3.7).
@@ -14,21 +15,95 @@ import (
 // entsteht bei einem Abbruch zwischen Vormerkung und Eintrag höchstens kein
 // doppelter Kommentar – lieber einer weniger als zwei.
 
-// ClaimCommentImport merkt einen Kommentar als im Eintrag begriffen vor.
-// already = true: er wurde schon einmal eingelesen (nichts mehr tun).
-func (s *Store) ClaimCommentImport(ctx context.Context, profileID, linkID, commentKey string) (already bool, err error) {
-	tag, err := s.db.Exec(ctx, `INSERT INTO sync_comment_imports (profile_id, link_id, comment_key)
-		VALUES ($1::uuid, $2::uuid, $3) ON CONFLICT (link_id, comment_key) DO NOTHING`,
-		profileID, linkID, commentKey)
+// CommentImport ist ein übernommener Kommentar (eine Zeile in sync_comment_imports).
+type CommentImport struct {
+	LinkID, Key string
+	// Target: wohin der Kommentar ging (comment | action | cause).
+	Target string
+	// TextHash: Prüfwert des Inhalts beim letzten Übernehmen (leer bei Zeilen vor 0.82.101).
+	TextHash     string
+	Body, Author string
+	At           *time.Time
+	// CommentID: Kennung des Eintrags (Kommentar, Maßnahme bzw. Verlaufseintrag);
+	// leer bei Ursachen und solange der Eintrag läuft.
+	CommentID string
+}
+
+// ClaimCommentImport merkt einen Kommentar als im Eintrag begriffen vor – samt
+// Ziel, Prüfwert, Text, Verfasser und Zeit (aus diesen Zeilen setzt der Abgleich
+// die Ursache zusammen). already = true: er wurde schon einmal eingelesen.
+func (s *Store) ClaimCommentImport(ctx context.Context, profileID, linkID string, c ImportedComment, target string) (already bool, err error) {
+	tag, err := s.db.Exec(ctx, `INSERT INTO sync_comment_imports (profile_id, link_id, comment_key, target, text_hash, body, author, commented_at)
+		VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8) ON CONFLICT (link_id, comment_key) DO NOTHING`,
+		profileID, linkID, c.Key, target, commentTextHash(c), c.Text, c.Author, commentAt(c))
 	if err != nil {
 		return false, fmt.Errorf("abgleich: Kommentar vormerken: %w", err)
 	}
 	return tag.RowsAffected() == 0, nil
 }
 
-// FinishCommentImport trägt die Kennung des eingetragenen PDH-Kommentars nach.
-// Fehlt sie (der Dienst liefert keine), bleibt die Vormerkung ohne Kennung
-// stehen – der Kommentar gilt trotzdem als eingelesen.
+// commentAt: die Zeit des Kommentars für die Datenbank (nil = keine).
+func commentAt(c ImportedComment) any {
+	if !c.AtOK || c.At.IsZero() {
+		return nil
+	}
+	return c.At
+}
+
+// CommentImports liefert die übernommenen Kommentare dieser Verknüpfungen
+// (Verknüpfung → Kommentarschlüssel → Zeile) – eine Abfrage je Seite.
+func (s *Store) CommentImports(ctx context.Context, linkIDs []string) (map[string]map[string]*CommentImport, error) {
+	out := map[string]map[string]*CommentImport{}
+	if len(linkIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT link_id::text, comment_key, target, text_hash, body, author, commented_at,
+			COALESCE(comment_id::text, '')
+		FROM sync_comment_imports WHERE link_id = ANY($1::uuid[])`, linkIDs)
+	if err != nil {
+		return nil, fmt.Errorf("abgleich: übernommene Kommentare lesen: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ci CommentImport
+		if err := rows.Scan(&ci.LinkID, &ci.Key, &ci.Target, &ci.TextHash, &ci.Body, &ci.Author, &ci.At, &ci.CommentID); err != nil {
+			return nil, fmt.Errorf("abgleich: übernommene Kommentare lesen: %w", err)
+		}
+		if out[ci.LinkID] == nil {
+			out[ci.LinkID] = map[string]*CommentImport{}
+		}
+		out[ci.LinkID][ci.Key] = &ci
+	}
+	return out, rows.Err()
+}
+
+// SetCommentImport schreibt Ziel und Inhalt eines übernommenen Kommentars (vor
+// dem Ändern bzw. Verschieben des Eintrags: die Ursache wird aus diesen Zeilen
+// zusammengesetzt). Mit dem alten Stand (RestoreCommentImport) wird zurückgesetzt,
+// wenn der Eintrag scheitert.
+func (s *Store) SetCommentImport(ctx context.Context, linkID string, c ImportedComment, target string) error {
+	if _, err := s.db.Exec(ctx, `UPDATE sync_comment_imports SET target = $3, text_hash = $4, body = $5, author = $6, commented_at = $7
+		WHERE link_id = $1::uuid AND comment_key = $2`, linkID, c.Key, target, commentTextHash(c), c.Text, c.Author, commentAt(c)); err != nil {
+		return fmt.Errorf("abgleich: Kommentar vermerken: %w", err)
+	}
+	return nil
+}
+
+// RestoreCommentImport setzt eine Zeile auf den vorher gelesenen Stand zurück.
+func (s *Store) RestoreCommentImport(ctx context.Context, ci *CommentImport) error {
+	if ci == nil {
+		return nil
+	}
+	if _, err := s.db.Exec(ctx, `UPDATE sync_comment_imports SET target = $3, text_hash = $4, body = $5, author = $6, commented_at = $7
+		WHERE link_id = $1::uuid AND comment_key = $2`, ci.LinkID, ci.Key, ci.Target, ci.TextHash, ci.Body, ci.Author, ci.At); err != nil {
+		return fmt.Errorf("abgleich: Kommentar zurücksetzen: %w", err)
+	}
+	return nil
+}
+
+// FinishCommentImport trägt die Kennung des eingetragenen PDH-Eintrags nach.
+// Fehlt sie (Ursache, oder der Dienst liefert keine), bleibt die Vormerkung ohne
+// Kennung stehen – der Kommentar gilt trotzdem als eingelesen.
 func (s *Store) FinishCommentImport(ctx context.Context, linkID, commentKey, commentID string) error {
 	var id any
 	if commentID != "" {
@@ -49,6 +124,32 @@ func (s *Store) ReleaseCommentImport(ctx context.Context, linkID, commentKey str
 		return fmt.Errorf("abgleich: Kommentar-Vormerkung löschen: %w", err)
 	}
 	return nil
+}
+
+// SentCommentTexts liefert je Verknüpfung die Texte der Kommentare, die das PDH
+// ins Fremdsystem geschrieben hat oder vielleicht geschrieben hat (Warteliste,
+// Art comment, mit Sendemarke) – eine Abfrage je Seite.
+func (s *Store) SentCommentTexts(ctx context.Context, linkIDs []string) (map[string][]string, error) {
+	out := map[string][]string{}
+	if len(linkIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.db.Query(ctx, `SELECT link_id::text, COALESCE(payload->>'text', '') FROM sync_outbox
+		WHERE link_id = ANY($1::uuid[]) AND kind = 'comment' AND sending_at IS NOT NULL`, linkIDs)
+	if err != nil {
+		return nil, fmt.Errorf("abgleich: gesendete Kommentare lesen: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return nil, err
+		}
+		if text != "" {
+			out[id] = append(out[id], text)
+		}
+	}
+	return out, rows.Err()
 }
 
 // LinksForKeys liefert die Verknüpfungen eines Profils zu diesen Fremdschlüsseln

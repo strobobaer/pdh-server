@@ -25,12 +25,22 @@ func (h *Handler) syncStore() *extsync.Store {
 	return extsync.NewStore(h.db)
 }
 
-// syncTargets: Ticket und Störmeldung als Ziele des Abgleichs.
+// syncTargets: Ziele des Abgleichs – Ticket, Störmeldung, Rüstzeit, Ordnung &
+// Sauberkeit und Stillstand (0.82.101). Ohne Datenbank (Tests) nur Ticket und
+// Störmeldung.
 func (h *Handler) syncTargets() map[string]extsync.Target {
-	return map[string]extsync.Target{
+	out := map[string]extsync.Target{
 		extsync.RefTicket: extsync.NewTicketTarget(h.db, h.tickets),
 		extsync.RefFault:  extsync.NewFaultTarget(h.db, h.faults),
 	}
+	if st := h.setupStore(); st != nil {
+		out[extsync.RefSetup] = extsync.NewSetupTarget(h.db, st, extsync.RefSetup)
+		out[extsync.RefClean] = extsync.NewSetupTarget(h.db, st, extsync.RefClean)
+	}
+	if st := h.downtimeStore(); st != nil {
+		out[extsync.RefDowntime] = extsync.NewDowntimeTarget(h.db, st)
+	}
+	return out
 }
 
 // syncInbound / syncOutbound: Abläufe des Abgleichs, Akteur ist das PDH-System.

@@ -183,7 +183,7 @@ func (h *Handler) setupPlantStates(ctx context.Context, ids []string) map[string
 			          AND f.status::text IN ('detected','analyzing','in_progress','pending') THEN 'fault'
 			     ELSE '' END
 		FROM setup_times s LEFT JOIN faults f ON f.id = s.fault_id
-		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.archived_at IS NULL
+		WHERE s.infrastructure_id = ANY($1::uuid[]) AND s.archived_at IS NULL AND s.kind = 'setup'
 		ORDER BY s.infrastructure_id, s.started_at DESC, s.number DESC`, ids)
 	if err != nil {
 		componentLog("ruesten").Warn().Err(err).Msg("anlagenstatus")

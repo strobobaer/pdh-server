@@ -66,7 +66,9 @@ func TestTemplateApplyAndRoundTrip(t *testing.T) {
 	}
 	p := &Profile{Name: "x", MaxNew: DefaultMaxNew}
 	tp.ApplyToProfile(p, src)
-	if p.SourceTable != "Meldungen" || p.KeyColumns[0] != "Nr" || p.ChangeColumn != "RV" || p.MaxNew != 50 || p.RowRule.Any[0].All[0].Column != "Prio" {
+	if p.SourceTable != "Meldungen" || p.KeyColumns[0] != "Nr" || p.ChangeColumn != "RV" || p.MaxNew != 50 ||
+		len(p.RowRules) != 1 || p.RowRules[0].Kind != RefFault || p.RowRules[0].Rule.Any[0].All[0].Column != "Prio" ||
+		p.RowDefault != RefTicket || !p.RowRule.Empty() {
 		t.Errorf("Profil: %+v", p)
 	}
 	maps := tp.FieldMaps(src)
@@ -78,7 +80,8 @@ func TestTemplateApplyAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	b, _ := json.Marshal(back)
-	for _, want := range []string{`"table":"Meldungen"`, `"field":"severity"`, `"direction":"beides"`, `"filter_sql":"Prio IS NOT NULL"`} {
+	for _, want := range []string{`"table":"Meldungen"`, `"field":"severity"`, `"direction":"beides"`, `"filter_sql":"Prio IS NOT NULL"`,
+		`"row_rules":[{"kind":"fault"`, `"row_default":"ticket"`} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("Rückweg ohne %s: %s", want, b)
 		}
@@ -103,5 +106,37 @@ func TestFindTable(t *testing.T) {
 	}
 	if _, err := FindTable(tables, "dbo", "Gibtsnicht"); err == nil {
 		t.Error("fehlende Tabelle gefunden")
+	}
+}
+
+// Regel-Liste je Zielart (0.82.101): neue Form prüfen und übernehmen, nicht
+// zusammen mit der alten Form.
+func TestTemplateRowRules(t *testing.T) {
+	src := tplTable()
+	tp, err := ParseTemplate([]byte(`{"target_type":"ticket","source":{"table":"meldungen","key_columns":["nr"]},
+		"row_rules":[{"kind":"setup","rule":{"any":[{"all":[{"col":"prio","op":"in","vals":["hoch"]}]}]}}],"row_default":"fault",
+		"maps":[{"field":"severity","column":"PRIO"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &Profile{Name: "x", RowTargetColumn: "alt"}
+	tp.ApplyToProfile(p, src)
+	if len(p.RowRules) != 1 || p.RowRules[0].Kind != RefSetup || p.RowRules[0].Rule.Any[0].All[0].Column != "Prio" ||
+		p.RowDefault != RefFault || p.RowTargetColumn != "" {
+		t.Errorf("Profil: %+v", p)
+	}
+	back := TemplateFromProfile(p, nil, nil)
+	if back.RowRule != nil || len(back.RowRules) != 1 || back.RowDefault != RefFault {
+		t.Errorf("Rückweg: %+v", back)
+	}
+	for name, raw := range map[string]string{
+		"beide Formen":   `{"target_type":"ticket","source":{"table":"t","key_columns":["nr"]},"row_rule":{"any":[{"all":[{"col":"a","op":"empty"}]}]},"row_default":"ticket"}`,
+		"unbekannte Art": `{"target_type":"ticket","source":{"table":"t","key_columns":["nr"]},"row_rules":[{"kind":"x","rule":{"any":[{"all":[{"col":"a","op":"empty"}]}]}}],"row_default":"ticket"}`,
+		"ohne Vorgabe":   `{"target_type":"ticket","source":{"table":"t","key_columns":["nr"]},"row_rules":[{"kind":"fault","rule":{"any":[{"all":[{"col":"a","op":"empty"}]}]}}]}`,
+		"ohne Bedingung": `{"target_type":"ticket","source":{"table":"t","key_columns":["nr"]},"row_rules":[{"kind":"fault","rule":{"any":[]}}],"row_default":"ticket"}`,
+	} {
+		if _, err := ParseTemplate([]byte(raw)); err == nil {
+			t.Errorf("%s: angenommen", name)
+		}
 	}
 }

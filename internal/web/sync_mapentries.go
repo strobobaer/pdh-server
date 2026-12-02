@@ -48,6 +48,20 @@ type syncMapEntryRow struct {
 	Suggested        string
 	SuggestedLabel   string
 	SuggestedIsExact bool // Name stimmt genau (sonst nur ähnlich)
+	// Assign: Zuständigkeit des Eintrags (nur Liste „Kategorie“, Migration 245):
+	// überschreibt beim Anlegen die Vorgabe der Kategorie.
+	Assign []assignPick
+}
+
+// syncMapAssignNames: Feldnamen der Zuständigkeit einer Zeile der Liste „Kategorie“.
+func syncMapAssignNames(kind string, i int) [3]string {
+	at := "_" + kind + "_" + strconv.Itoa(i)
+	return [3]string{"m_ag" + at, "m_au" + at, "m_ar" + at}
+}
+
+// syncMapAssign: gespeicherte Zuständigkeit eines Eintrags.
+func syncMapAssign(e extsync.MapEntry) assignValues {
+	return assignValues{Group: derefStr(e.GroupID), User: derefStr(e.UserID), Responsible: derefStr(e.ResponsibleID)}
 }
 
 // syncMapKindView ist eine Zuordnungsliste samt Auswahl der PDH-Einträge.
@@ -66,6 +80,11 @@ type syncMapKindView struct {
 	// Tree: Auswahl über den Infrastruktur-Baum (Anlage, Anlagenteil) statt
 	// über eine flache Liste.
 	Tree bool
+	// Assign: die Zeilen tragen eine Zuständigkeit (Liste „Kategorie“).
+	// AssignGroups/AssignUsers: die Auswahllisten EINMAL je Seite (nur mit
+	// Bearbeiten-Recht); die Zeilen setzen sie beim Aufklappen ein.
+	Assign                    bool
+	AssignGroups, AssignUsers []syncOption
 }
 
 // syncMapIsAsset: Arten, deren Ziel eine Anlage im Infrastruktur-Baum ist.
@@ -73,9 +92,30 @@ func syncMapIsAsset(kind string) bool {
 	return kind == extsync.KindAsset || kind == extsync.KindAssetPart
 }
 
-// syncMapKinds baut die vier Zuordnungslisten des Profils. Ohne Datenbank (Tests)
-// bleibt die Liste leer.
-func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.Profile) []syncMapKindView {
+// syncMapKindUsed: Die Liste „Rüstgrund“ erscheint nur, wenn das Profil Rüstzeiten
+// anlegen kann (Regel-Liste) oder schon Einträge hat; die übrigen Listen immer.
+func syncMapKindUsed(p *extsync.Profile, kind string, entries []extsync.MapEntry) bool {
+	if kind != extsync.KindSetupReason {
+		return true
+	}
+	rules, def := p.EffectiveRules()
+	for _, k := range extsync.RuleKinds(rules, def) {
+		if k == extsync.RefSetup {
+			return true
+		}
+	}
+	for _, e := range entries {
+		if e.Kind == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// syncMapKinds baut die Zuordnungslisten des Profils (Rüstgrund nur bei Bedarf). Ohne Datenbank (Tests)
+// bleibt die Liste leer. canEdit: die Person darf das Profil einrichten – nur dann
+// werden die Auswahllisten der Zuständigkeit geladen.
+func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.Profile, canEdit bool) []syncMapKindView {
 	if h.db == nil || p == nil {
 		return nil
 	}
@@ -113,10 +153,31 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 		assetIDs = append(assetIDs, id)
 	}
 	assetLabels := h.syncMapAssetLabels(ctx, assetIDs)
+	// Personen und Gruppen für die Zuständigkeit der Liste „Kategorie“: die
+	// Listen nur mit Bearbeiten-Recht, die Namen gespeicherter Werte außerhalb
+	// davon in einer Abfrage.
+	var assignSet assignOptionSet
+	if canEdit {
+		assignSet = h.assignOptionSetFor(r)
+	}
+	var stored []assignValues
+	for _, e := range entries {
+		if e.Kind == extsync.KindCategory {
+			stored = append(stored, syncMapAssign(e))
+		}
+	}
+	assignNames := h.assignLabels(ctx, assignMissingIDs(assignSet, stored...))
 	out := make([]syncMapKindView, 0, len(extsync.MapKinds))
 	for _, kind := range extsync.MapKinds {
+		if !syncMapKindUsed(p, kind, entries) {
+			continue
+		}
 		v := syncMapKindView{Kind: kind, Label: extsync.MapKindLabel(kind), Targets: targets[kind],
-			CanCreate: kind == extsync.KindCategory && canCreateCategory, Tree: syncMapIsAsset(kind)}
+			CanCreate: kind == extsync.KindCategory && canCreateCategory, Tree: syncMapIsAsset(kind),
+			Assign: kind == extsync.KindCategory}
+		if v.Assign {
+			v.AssignGroups, v.AssignUsers = assignSet.Groups, assignSet.Users
+		}
 		for _, e := range entries {
 			if e.Kind != kind {
 				continue
@@ -145,10 +206,17 @@ func (h *Handler) syncMapKinds(ctx context.Context, r *http.Request, p *extsync.
 			if e.SeenAt != nil {
 				row.SeenAt = e.SeenAt.Local().Format("02.01.2006 15:04")
 			}
+			if v.Assign {
+				row.Assign = assignPicks(syncMapAssignNames(kind, len(v.Rows)), syncMapAssign(e), assignSet, assignNames, true)
+			}
 			v.Rows = append(v.Rows, row)
 		}
 		for i := 0; i < syncMapEntrySlots; i++ {
-			v.Rows = append(v.Rows, syncMapEntryRow{New: true})
+			row := syncMapEntryRow{New: true}
+			if v.Assign {
+				row.Assign = assignPicks(syncMapAssignNames(kind, len(v.Rows)), assignValues{}, assignSet, nil, true)
+			}
+			v.Rows = append(v.Rows, row)
 		}
 		v.Count = len(v.Rows)
 		out = append(out, v)
@@ -267,6 +335,9 @@ func (h *Handler) syncMapTargets(ctx context.Context, r *http.Request) map[strin
 		WHERE active ORDER BY sort_order, lower(name) LIMIT 2000`)
 	out[extsync.KindDowntimeReason] = h.syncMapQuery(ctx, `SELECT id::text, name FROM downtime_reasons
 		WHERE active ORDER BY sort, lower(name) LIMIT 500`)
+	// Rüstgrund: nur Gründe der Rüstzeit (Ordnung & Sauberkeit hat ihren eigenen Grund).
+	out[extsync.KindSetupReason] = h.syncMapQuery(ctx, `SELECT id::text, name FROM setup_reasons
+		WHERE active AND grp = 'setup' ORDER BY sort, lower(name) LIMIT 500`)
 	return out
 }
 
@@ -346,6 +417,8 @@ type syncMapChange struct {
 	// m_old_…); HasOld, wenn das Feld mitkam. Gleich Target = unverändert.
 	Old    string
 	HasOld bool
+	// Row: Zeile im Formular (für die Felder der Zuständigkeit, nur Kategorie).
+	Row int
 }
 
 // Unchanged: der Anwender hat an der Zeile nichts geändert.
@@ -386,7 +459,7 @@ func syncMapChangesFromForm(r *http.Request) []syncMapChange {
 				newTarget = strings.TrimSpace(r.FormValue("m_new" + at))
 			}
 			out = append(out, syncMapChange{Kind: kind, Key: key, Target: target,
-				NewTarget: newTarget, Delete: r.FormValue("m_del"+at) != "", Old: old, HasOld: hasOld})
+				NewTarget: newTarget, Delete: r.FormValue("m_del"+at) != "", Old: old, HasOld: hasOld, Row: i})
 		}
 	}
 	return out
@@ -411,23 +484,37 @@ func (h *Handler) syncApplyMapEntries(ctx context.Context, profileID string, r *
 		return err
 	}
 	stored := map[[2]string]string{}
+	storedAssign := map[[2]string]assignValues{}
 	for _, e := range entries {
 		t := ""
 		if e.Mapped() {
 			t = *e.TargetID
 		}
 		stored[[2]string{e.Kind, e.ForeignKey}] = t
+		storedAssign[[2]string{e.Kind, e.ForeignKey}] = syncMapAssign(e)
 	}
 	var todo []syncMapPending
 	for _, c := range syncMapChangesFromForm(r) {
-		cur, exists := stored[[2]string{c.Kind, c.Key}]
-		if !syncMapNeedsWrite(c, cur, exists) {
+		k := [2]string{c.Kind, c.Key}
+		cur, exists := stored[k]
+		p := syncMapPending{c: c, cur: cur, exists: exists, skipTarget: !syncMapNeedsWrite(c, cur, exists)}
+		if c.Kind == extsync.KindCategory && !c.Delete {
+			p.assignCur = storedAssign[k]
+			p.assignNext = assignFromForm(r, syncMapAssignNames(c.Kind, c.Row), p.assignCur)
+			p.assign = p.assignNext != p.assignCur
+		}
+		if p.skipTarget && !p.assign {
 			continue
 		}
-		if err := h.syncMayChangeAssetEntry(ctx, r, c, cur); err != nil {
-			return err
+		if !p.skipTarget {
+			if err := h.syncMayChangeAssetEntry(ctx, r, c, cur); err != nil {
+				return err
+			}
 		}
-		todo = append(todo, syncMapPending{c: c, cur: cur, exists: exists})
+		if p.assign && !h.mayChangeAssign(ctx, nil, r, p.assignCur, p.assignNext) {
+			return fmt.Errorf("Nummer „%s“: %w", c.Key, errSyncMapAssign)
+		}
+		todo = append(todo, p)
 	}
 	return h.syncWriteMapEntries(ctx, r, profileID, todo)
 }
@@ -437,7 +524,16 @@ type syncMapPending struct {
 	c      syncMapChange
 	cur    string // geprüfte bisherige Zuordnung („“ = nicht zugeordnet)
 	exists bool   // die Nummer stand schon in der Liste
+	// skipTarget: die Zuordnung selbst bleibt, nur die Zuständigkeit ändert sich.
+	skipTarget bool
+	// assign: die Zuständigkeit (Liste „Kategorie“) ändert sich von assignCur
+	// (geprüfter Stand) auf assignNext.
+	assign                bool
+	assignCur, assignNext assignValues
 }
+
+// errSyncMapAssign: Gruppe oder Person einer Abteilung ohne Bearbeiten-Recht.
+var errSyncMapAssign = errors.New("diese Gruppe oder Person darfst du nicht zuweisen (Abteilung ohne „Tickets bearbeiten“ bzw. „Störungen bearbeiten“) – die Zuständigkeit bleibt, wie sie ist")
 
 // errSyncMapChanged: eine Zeile wurde zwischen Prüfen und Schreiben von jemand
 // anderem geändert (z. B. auf eine Anlage einer fremden Abteilung umgehängt).
@@ -475,8 +571,11 @@ func (h *Handler) syncWriteMapEntries(ctx context.Context, r *http.Request, prof
 		if p.cur != "" {
 			old = p.cur
 		}
-		var n int64
-		if c.Delete {
+		var n int64 = 1
+		switch {
+		case p.skipTarget:
+			// nur die Zuständigkeit ändert sich (unten)
+		case c.Delete:
 			tag, err := tx.Exec(ctx, `DELETE FROM sync_map_entries
 				WHERE profile_id = $1::uuid AND kind = $2 AND foreign_key = $3
 				AND target_id IS NOT DISTINCT FROM $4::uuid`, profileID, c.Kind, c.Key, old)
@@ -484,7 +583,7 @@ func (h *Handler) syncWriteMapEntries(ctx context.Context, r *http.Request, prof
 				return err
 			}
 			n = tag.RowsAffected()
-		} else {
+		default:
 			target := c.Target
 			if c.NewTarget != "" {
 				id, err := h.syncMapNewCategory(ctx, tx, r, c.NewTarget)
@@ -525,6 +624,24 @@ func (h *Handler) syncWriteMapEntries(ctx context.Context, r *http.Request, prof
 		}
 		if n == 0 {
 			return fmt.Errorf("Nummer „%s“: %w", c.Key, errSyncMapChanged)
+		}
+		if p.assign {
+			// Nur, solange die Zuständigkeit noch dem geprüften Stand entspricht.
+			a, b := p.assignCur, p.assignNext
+			tag, err := tx.Exec(ctx, `UPDATE sync_map_entries
+				SET assign_group_id = NULLIF($4, '')::uuid, assign_user_id = NULLIF($5, '')::uuid,
+					responsible_user_id = NULLIF($6, '')::uuid, updated_at = now()
+				WHERE profile_id = $1::uuid AND kind = $2 AND foreign_key = $3
+				AND assign_group_id IS NOT DISTINCT FROM NULLIF($7, '')::uuid
+				AND assign_user_id IS NOT DISTINCT FROM NULLIF($8, '')::uuid
+				AND responsible_user_id IS NOT DISTINCT FROM NULLIF($9, '')::uuid`,
+				profileID, c.Kind, c.Key, b.Group, b.User, b.Responsible, a.Group, a.User, a.Responsible)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return fmt.Errorf("Nummer „%s“: %w", c.Key, errSyncMapChanged)
+			}
 		}
 	}
 	return tx.Commit(ctx)

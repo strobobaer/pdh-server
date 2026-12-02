@@ -28,6 +28,7 @@ import (
 	"pdh/internal/core/mqttimport"
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/core/rbac"
+	"pdh/internal/core/recmove"
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
 	"pdh/internal/core/storage"
@@ -415,8 +416,11 @@ type Handler struct {
 	exportCron         *scheduler.CronManager
 	importPoll         *scheduler.IntervalManager
 	syncRunner         *extsync.Runner // Abgleich mit Fremdsystemen; nil am Spiegel und in Tests (sync_wire.go)
+	syncRetro          syncRetroJobs   // Aufträge „Auf alle bisherigen Importe anwenden“ je Profil (sync_retro.go)
 	// syncReaderHook ersetzt in Tests das Lesen des Aufbaus der Fremddatenbank (sync_pages.go); nil = echt.
 	syncReaderHook func(ctx context.Context, connectionID string) (syncReader, extsync.Dialect, map[string]string, error)
+	// syncLookupsHook ersetzt in Tests das Laden der Nachschlagetabellen der Vorschau; nil = echt.
+	syncLookupsHook func(ctx context.Context, profileID string) ([]extsync.Lookup, error)
 	// syncForeignHook ersetzt in Tests die Fremddatenbank für Test und Lauf (sync_ops.go); nil = echt.
 	syncForeignHook  func(ctx context.Context, connectionID string) (extsync.Foreign, extsync.Dialect, map[string]string, error)
 	toolAct          toolActivity       // offene Admin-Werkzeuge je Sitzung (admin_tool_activity.go)
@@ -1256,9 +1260,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/sync/{id}/columns", h.SyncColumnsFragment)
 	r.Get("/sync/{id}/sample", h.SyncSampleFragment)
 	r.Get("/sync/{id}/rule-values", h.SyncRuleValuesFragment)
+	r.Get("/sync/{id}/rule-preview", h.SyncRulePreviewFragment) // Vorschau der Regel-Liste mit Beispielzeilen
 	r.Post("/sync/{id}/source-web", h.SyncSourceWeb)
 	r.Post("/sync/{id}/target-web", h.SyncTargetWeb)
 	r.Post("/sync/{id}/maps-web", h.SyncMapsWeb)
+	r.Post("/sync/{id}/comments-web", h.SyncCommentsWeb) // Kommentartabelle und Kommentar-Regeln (sync_comments.go)
 	r.Post("/sync/{id}/delete-web", h.SyncDeleteWeb)
 	r.Post("/sync/{id}/template-web", h.SyncTemplateSaveWeb) // „Als Vorlage speichern“ (sync_templates.go)
 	r.Post("/sync/{id}/test-dry-web", h.SyncTestDryWeb)
@@ -1266,6 +1272,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/arm-web", h.SyncArmWeb)
 	r.Post("/sync/{id}/pause-web", h.SyncPauseWeb)
 	r.Post("/sync/{id}/run-web", h.SyncRunWeb)
+	r.Post("/sync/{id}/retro-preview-web", h.SyncRetroPreviewWeb) // rückwirkend anwenden: Vorschau (sync_retro.go)
+	r.Post("/sync/{id}/retro-web", h.SyncRetroWeb)                // rückwirkend anwenden: ausführen
+	r.Get("/sync/{id}/retro-status", h.SyncRetroStatusFragment)   // Fortschritt und Ergebnis (htmx)
 	r.Post("/sync/{id}/interval-web", h.SyncIntervalWeb)
 	r.Post("/sync/{id}/outbox/{n}/retry-web", h.SyncRetryWeb)
 	r.Get("/sync/{id}/runs", h.SyncRunsFragment)
@@ -2999,6 +3008,9 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 
 	fault, err := h.faults.GetByID(ctx, id)
 	if err != nil {
+		if h.movedRedirect(w, r, recmove.KindFault, id) { // umgewandelt (record_moved)
+			return
+		}
 		http.Redirect(w, r, "/faults", http.StatusFound)
 		return
 	}
@@ -3160,6 +3172,9 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 
 	t, err := h.tickets.GetByID(ctx, id)
 	if err != nil {
+		if h.movedRedirect(w, r, recmove.KindTicket, id) { // umgewandelt (record_moved)
+			return
+		}
 		http.Redirect(w, r, "/tickets", http.StatusFound)
 		return
 	}

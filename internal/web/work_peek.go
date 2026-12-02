@@ -79,6 +79,9 @@ func (h *Handler) WorkPeek(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if h.movedWorkRedirect(w, r, k.Module, id, "peek") { // umgewandelt (record_moved)
+		return
+	}
 	// Abteilungs-Sichtbarkeit wie in der Liste: unsichtbar = nicht vorhanden
 	if scope := h.scopeAllowedIDs(r, k.Module); scope != nil && !scope[id] {
 		http.NotFound(w, r)

@@ -101,7 +101,7 @@ func TestReadCommentsEineAbfrageJeSeite(t *testing.T) {
 		f.children["dbo.meldungkommentare"].rows = append(f.children["dbo.meldungkommentare"].rows, r)
 	}
 	before := f.queryCount()
-	got, err := ReadComments(context.Background(), f, fakeDialect{}, info, kommentarTabelle(), []string{"1", "2"}, time.UTC)
+	got, err := ReadComments(context.Background(), f, fakeDialect{}, info, kommentarTabelle(), []string{"1", "2"}, time.UTC, nil)
 	if err != nil {
 		t.Fatalf("ReadComments: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestReadCommentsEineAbfrageJeSeite(t *testing.T) {
 
 func TestReadCommentsOhneKommentartabelleNichts(t *testing.T) {
 	f := newFakeForeign(fakeMeldungenInfo(false))
-	if got, err := ReadComments(context.Background(), f, fakeDialect{}, nil, nil, []string{"1"}, time.UTC); err != nil || got != nil {
+	if got, err := ReadComments(context.Background(), f, fakeDialect{}, nil, nil, []string{"1"}, time.UTC, nil); err != nil || got != nil {
 		t.Fatalf("ohne Kommentartabelle: %v / %+v, erwartet nichts", err, got)
 	}
 }

@@ -33,16 +33,17 @@
 </style>
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:200px">
-    <h1 style="font-size:18px;font-weight:600"><i class="ti ti-chart-pie"></i> Rüstzeiten – Auswertung</h1>
-    <p style="font-size:12px;color:var(--muted);margin-top:2px">Abgeschlossene Rüstzeiten je Anlage und Grund · {{.Period}} · <a href="/setup">zurück zu den Rüstzeiten</a></p>
+    <h1 style="font-size:18px;font-weight:600"><i class="ti ti-chart-pie"></i> {{if eq .Art "clean"}}{{t "Ordnung & Sauberkeit – Auswertung"}}{{else}}Rüstzeiten – Auswertung{{end}}</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">{{if eq .Art "clean"}}{{t "Abgeschlossene Zeiten der Ordnung & Sauberkeit je Anlage und Grund"}}{{else}}Abgeschlossene Rüstzeiten je Anlage und Grund{{end}} · {{.Period}} · <a href="/setup">zurück zu den Rüstzeiten</a></p>
   </div>
   <form method="get" action="/setup/report" style="display:flex;gap:8px;flex-wrap:wrap">
+    <select name="art" class="form-input" aria-label="{{t "Art"}}" onchange="this.form.submit()"><option value="setup"{{if ne .Art "clean"}} selected{{end}}>{{t "Rüsten"}}</option><option value="clean"{{if eq .Art "clean"}} selected{{end}}>{{t "Ordnung & Sauberkeit"}}</option></select>
     <select name="days" class="form-input" aria-label="Zeitraum" onchange="this.form.submit()">{{range .DayOpts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     <noscript><button class="btn btn-small" type="submit">Anzeigen</button></noscript>
   </form>
 </div>
 <div class="sr-kpis">
-  <div class="sr-kpi"><b>{{.Total}}</b><span>Rüstzeiten</span></div>
+  <div class="sr-kpi"><b>{{.Total}}</b><span>{{if eq .Art "clean"}}{{t "Ordnung & Sauberkeit"}}{{else}}Rüstzeiten{{end}}</span></div>
   <div class="sr-kpi"><b>{{if .Duration}}{{.Duration}}{{else}}–{{end}}</b><span>Gesamtdauer</span></div>
   <div class="sr-kpi"><b>{{.Running}}</b><span>laufend</span></div>
 </div>
@@ -56,16 +57,27 @@
         {{range .Reasons}}<tr><td style="padding-left:24px">{{.Name}}</td><td>{{.Count}}</td><td>{{.Duration}}</td><td>{{.Avg}}</td><td><span class="sr-bar" title="{{.Pct}} %"><span style="width:{{.Pct}}%"></span></span>{{.Pct}} %</td></tr>{{end}}
       </tbody>{{end}}
     </table></div>
-    {{else}}<div class="rec-sub" style="padding:8px 0">Im gewählten Zeitraum wurden keine abgeschlossenen Rüstzeiten erfasst.</div>{{end}}
+    {{else}}<div class="rec-sub" style="padding:8px 0">{{if eq .Art "clean"}}{{t "Im gewählten Zeitraum wurden keine abgeschlossenen Einträge Ordnung & Sauberkeit erfasst."}}{{else}}Im gewählten Zeitraum wurden keine abgeschlossenen Rüstzeiten erfasst.{{end}}</div>{{end}}
   </div>
   <div class="card" id="sr-pies" data-pies="{{.PiesJSON}}">
-    <h2 style="font-size:14px;font-weight:600;margin-bottom:8px">Anteil der Anlagen an der Rüstdauer</h2>
-    {{if not .HasPies}}<div class="pie-none">Keine abgeschlossenen Rüstzeiten</div>{{end}}
+    <h2 style="font-size:14px;font-weight:600;margin-bottom:8px">{{if eq .Art "clean"}}{{t "Anteil der Anlagen an der Dauer"}}{{else}}Anteil der Anlagen an der Rüstdauer{{end}}</h2>
+    {{if not .HasPies}}<div class="pie-none">{{if eq .Art "clean"}}{{t "Keine abgeschlossenen Einträge Ordnung & Sauberkeit"}}{{else}}Keine abgeschlossenen Rüstzeiten{{end}}</div>{{end}}
   </div>
 </div>
+{{if .Entries}}<div class="card" style="margin-top:14px">
+  <h2 style="font-size:14px;font-weight:600;margin-bottom:8px">{{t "Einzelne Zeiten"}}</h2>
+  <div style="overflow-x:auto"><table class="table">
+    <thead><tr><th>{{t "Nummer"}}</th><th>{{t "Anlage"}}</th><th>{{t "Beginn"}}</th><th>{{t "Ende"}}</th><th>{{t "Dauer"}}</th><th>{{t "Grund"}}</th></tr></thead>
+    <tbody>{{range .Entries}}<tr><td><a href="/setup/{{.ID}}">{{.Title}}</a></td><td>{{.Path}}</td><td>{{.Start}}</td><td>{{.End}}</td><td>{{.Duration}}</td><td>{{.Reason}}</td></tr>{{end}}</tbody>
+  </table></div>
+</div>{{end}}
 <script>
 (function () {
   'use strict';
+  // Texte des Kreisdiagramms je Art (ohne Angabe: die der Rüstzeiten). Ordnung &
+  // Sauberkeit hat nur einen Grund – nichts zum Aufklappen.
+  var PIE_TX = {{if eq .Art "clean"}}{one: {{t "Eintrag"}}, many: {{t "Einträge"}}, none: {{t "Keine abgeschlossenen Einträge Ordnung & Sauberkeit"}},
+    title: {{t "Anteil der Anlagen an der Dauer"}}, noReasons: true}{{else}}null{{end}};
   // Kreisdiagramm der Rüstzeiten nach Anlagen (Statistikfolie und Seite „Rüstzeiten – Auswertung“; derselbe Text steht
   // in setup_report.gohtml). Geometrie rein; Zeichnen nur über DOM-Methoden und textContent, nie HTML aus Daten.
   // slices: [{label, value, count, percent, color, duration, reasons}]. Rückgabe je Stück mit value > 0:
@@ -109,12 +121,14 @@
     return lum > 0.179 ? '#000000' : '#ffffff';
   }
   // Eine Zeile der Legende: „Anlage – Dauer – Anteil % – Anzahl Rüstvorgänge“ (Dauer und Anzahl nur, wenn vorhanden).
+  // Texte: PIE_TX (Seite, je Art) oder die Texte der Rüstzeiten (Folie).
   function pieLine(s) {
+    var tx = (typeof PIE_TX === 'object' && PIE_TX) || {};
     var parts = [String(s.label)];
     if (s.duration) parts.push(String(s.duration));
     parts.push(Number(s.percent) + ' %');
     var n = Number(s.count);
-    if (n > 0) parts.push(n === 1 ? '1 Rüstvorgang' : n + ' Rüstvorgänge');
+    if (n > 0) parts.push(n === 1 ? '1 ' + (tx.one || 'Rüstvorgang') : n + ' ' + (tx.many || 'Rüstvorgänge'));
     return parts.join(' – ');
   }
   // Ein Stück oder ein Legendeneintrag zum Antippen: Tastatur (Enter, Leertaste) und Maus/Finger.
@@ -143,7 +157,7 @@
     if (!geo.length) {
       var none = document.createElement('div');
       none.className = 'pie-none';
-      none.textContent = 'Keine abgeschlossenen Rüstzeiten';
+      none.textContent = (typeof PIE_TX === 'object' && PIE_TX && PIE_TX.none) || 'Keine abgeschlossenen Rüstzeiten';
       box.appendChild(none);
       return box;
     }
@@ -154,14 +168,14 @@
     svg.setAttribute('class', 'pie-svg');
     if (pick) { // mit Schaltflächen darin: Gruppe mit Beschriftung statt Bild
       svg.setAttribute('role', 'group');
-      svg.setAttribute('aria-label', 'Anteil der Anlagen an der Rüstdauer – ' + String((pie && pie.title) || '') + ': ' + pieText(pie));
+      svg.setAttribute('aria-label', ((typeof PIE_TX === 'object' && PIE_TX && PIE_TX.title) || 'Anteil der Anlagen an der Rüstdauer') + ' – ' + String((pie && pie.title) || '') + ': ' + pieText(pie));
     } else {
       svg.setAttribute('role', 'img');
       svg.setAttribute('aria-labelledby', 'pie-t' + n + ' pie-d' + n);
     }
     var t = document.createElementNS(NS, 'title');
     t.setAttribute('id', 'pie-t' + n);
-    t.textContent = 'Anteil der Anlagen an der Rüstdauer – ' + String((pie && pie.title) || '');
+    t.textContent = ((typeof PIE_TX === 'object' && PIE_TX && PIE_TX.title) || 'Anteil der Anlagen an der Rüstdauer') + ' – ' + String((pie && pie.title) || '');
     var ds = document.createElementNS(NS, 'desc');
     ds.setAttribute('id', 'pie-d' + n);
     ds.textContent = pieText(pie);
@@ -266,7 +280,9 @@
     if (!list.length) return set;
     var pie = list[0];
     var slices = Array.isArray(pie.slices) ? pie.slices : [];
-    var interactive = slices.some(function (s) { return Array.isArray(s.reasons) && s.reasons.length > 0; });
+    // Ohne Gründe zum Aufklappen (Folie, Ordnung & Sauberkeit mit nur einem Grund) ist nichts antippbar.
+    var noReasons = typeof PIE_TX === 'object' && PIE_TX && PIE_TX.noReasons;
+    var interactive = !noReasons && slices.some(function (s) { return Array.isArray(s.reasons) && s.reasons.length > 0; });
     var holder = document.createElement('div');
     holder.className = 'pie-holder';
     var detail = document.createElement('div');

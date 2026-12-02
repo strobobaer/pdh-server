@@ -91,6 +91,13 @@ type Profile struct {
 	// Ist sie gesetzt, gilt sie statt RowTargetColumn/RowTargetFaultValue; die
 	// geltende Regel liefert EffectiveRowRule.
 	RowRule RowRule
+	// RowRules/RowDefault: Regel-Liste je Zielart (0.82.101) – die erste
+	// zutreffende Regel bestimmt die Art der Zeile, sonst RowDefault. RowDefault
+	// leer (und keine Regeln) = Regel-Modus aus. Sind sie gesetzt, gelten sie
+	// statt RowRule und der Ja/Nein-Spalte (die alten Angaben werden beim
+	// Speichern geleert); die geltende Liste liefert EffectiveRules.
+	RowRules   []TargetRule
+	RowDefault string
 	// Template: die beim Anlegen gewählte Vorlage (Entwurf 3.8), z. B.
 	// TemplateFault. Sie bestimmt, welche Nachschlagetabellen der Schritt
 	// Quelle vorbereitet anbietet. Leer = ohne Vorlage angelegt.
@@ -103,11 +110,14 @@ type Profile struct {
 	// CreatedColumn: Anlagedatum-Spalte der Fremdtabelle (Datum oder Zeit, leer =
 	// keine). Neue Zeilen mit Anlagedatum vor NotifyFrom sind rückwirkend (Spec
 	// 4.10, R24). Kein zugeordnetes Feld, nie Teil von seen_values.
-	CreatedColumn          string
-	FilterSQL              string
-	WindowDays             int
-	Defaults               map[string]string
-	CommentTable           *CommentTable
+	CreatedColumn string
+	FilterSQL     string
+	WindowDays    int
+	Defaults      map[string]string
+	CommentTable  *CommentTable
+	// CommentRules: Regel-Liste auf Spalten der Kommentartabelle (0.82.101) –
+	// je Kommentarzeile Kommentar, Maßnahme oder Ursache (MatchComment).
+	CommentRules           []CommentRule
 	IntervalMinutes        int
 	MaxNew                 int
 	State, StateNote       string
@@ -119,6 +129,11 @@ type Profile struct {
 	// eine andere Anlagedatum-Spalte verschiebt ihn: alles seit dem ersten
 	// Scharfschalten bleibt "neu" und benachrichtigt. nil = nie scharf gewesen.
 	NotifyFrom *time.Time
+	// CommentsFrom (Migration 247): Kommentare vor diesem Zeitpunkt kommen still
+	// herein (der spätere von NotifyFrom und CommentsFrom gilt). Gesetzt beim
+	// Update auf 0.82.101 für schon scharfe Profile – vorher kam kein Kommentar
+	// herein, der erste Lauf bringt die ganze Geschichte. nil = nur NotifyFrom.
+	CommentsFrom *time.Time
 	// TimeZone: Zeitzone der Datums-/Zeitwerte im Fremdsystem (Spec 4.11): '' =
 	// Ortszeit des PDH-Servers, 'UTC' oder ein IANA-Name. Gilt für das
 	// Anlagedatum und zugeordnete Zeitfelder, nicht für reine Datumsspalten und
@@ -226,6 +241,9 @@ type Run struct {
 	// Aufrufer speichert sie (SetSchedule), sync_runs kennt sie nicht. Bei
 	// Änderungserkennung "none" immer leer.
 	Cursor string
+	// Retro: Ergebnis des rückwirkenden Anwendens (nur Richtung DirRetro, nur
+	// im Speicher; im Protokoll steht es als Zusammenfassung in Errors).
+	Retro *RetroSummary
 }
 
 // RunError beschreibt einen einzelnen Fehler in einem Lauf.
@@ -242,7 +260,7 @@ type PDHField struct {
 	Values     []string
 	// RefKind nennt bei Kind „ref“ die Zuordnungsliste, über die die Nummer des
 	// Fremdsystems in eine PDH-Kennung übersetzt wird (KindAsset, KindAssetPart,
-	// KindCategory, KindDowntimeReason).
+	// KindCategory, KindDowntimeReason, KindSetupReason).
 	RefKind string
 }
 
@@ -252,9 +270,10 @@ var (
 	faultStatusValues  = []string{"detected", "analyzing", "in_progress", "pending", "resolved", "closed"}
 )
 
-// Fields liefert den Feldkatalog für "ticket" oder "fault"; sonst nil.
-// Die Spalten und Aufzählungswerte entsprechen den Tabellen tickets/faults
-// (Migrationen 001, 002, 034, 044, 098).
+// Fields liefert den Feldkatalog einer Zielart; unbekannt: nil.
+// Ticket und Störmeldung entsprechen den Tabellen tickets/faults (Migrationen
+// 001, 002, 034, 044, 098); Rüstzeit, Ordnung & Sauberkeit und Stillstand siehe
+// kindFields.
 func Fields(targetType string) []PDHField {
 	var level PDHField
 	var status PDHField
@@ -265,10 +284,12 @@ func Fields(targetType string) []PDHField {
 	case RefFault:
 		level = PDHField{Key: "severity", Label: "Schweregrad", Kind: "enum", Values: priorityValues}
 		status = PDHField{Key: "status", Label: "Status", Kind: "enum", Values: faultStatusValues}
+	case RefSetup, RefClean, RefDowntime:
+		return kindFields(targetType)
 	default:
 		return nil
 	}
-	return appendFaultOnly([]PDHField{
+	return append(appendFaultOnly([]PDHField{
 		{Key: "title", Label: "Titel", Required: true, MaxLen: 255, Kind: "text"},
 		{Key: "description", Label: "Beschreibung", Kind: "text"},
 		level,
@@ -280,8 +301,16 @@ func Fields(targetType string) []PDHField {
 		{Key: "infrastructure_id", Label: "Anlage", Kind: "ref", RefKind: KindAsset},
 		{Key: "asset_part_id", Label: "Anlagenteil", Kind: "ref", RefKind: KindAssetPart},
 		{Key: "category_id", Label: "Kategorie", Kind: "ref", RefKind: KindCategory},
-	}, targetType)
+	}, targetType), closedAtField)
 }
+
+// closedAtField: „Beendet am“ aus dem Fremdsystem (0.82.101, Entwurf Abschnitt 2)
+// für alle Zielarten. Ticket und Störmeldung: gesetzt = erledigt mit diesem
+// Datum als Abschlusszeit (ohne Material- und Zeitbuchung, ohne Pflichtprüfung),
+// geleert = wieder geöffnet (Festlegung 9). Rüstzeit, Ordnung & Sauberkeit und
+// Stillstand: das Ende. Gelesen wird resolved_at (nur bei erledigtem Status)
+// bzw. ended_at.
+var closedAtField = PDHField{Key: "closed_at", Label: "Beendet am", Kind: "time"}
 
 // appendFaultOnly ergänzt Felder, die es nur an der Störung gibt: den
 // Stillstandsgrund (Katalog downtime_reasons). Am Ticket bleibt der Grund ein
@@ -297,28 +326,68 @@ func appendFaultOnly(fields []PDHField, targetType string) []PDHField {
 		PDHField{Key: "downtime_end", Label: "Stillstand Ende", Kind: "time"})
 }
 
-// CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne „Ziel je
-// Zeile“ die des Profilziels, mit Spalte die Vereinigung beider Zielarten (eine
-// Zeile kann Ticket oder Störung werden, also darf beides zugeordnet sein).
+// kindFields: Feldsatz von Rüstzeit, Ordnung & Sauberkeit (Tabelle setup_times)
+// und Stillstand (downtimes). Titel und Beschreibung stehen zusammen im Vermerk
+// (Titel davor, höchstens 1000 Zeichen); „Gemeldet von“ ist das Kürzel
+// (operator_name bzw. actor_name). Anlage (oder Anlagenteil), Beginn und bei der
+// Rüstzeit der Rüstgrund sind Pflicht – geprüft je Zeile (kindRequired), nicht
+// über Required: die Anlage kommt erst über die Zuordnungsliste, der Beginn
+// notfalls aus dem Anlagedatum der Zeile.
+func kindFields(kind string) []PDHField {
+	reporterLen := 80
+	if kind == RefDowntime {
+		reporterLen = 40
+	}
+	out := []PDHField{
+		{Key: "title", Label: "Titel", MaxLen: 255, Kind: "text"},
+		{Key: "description", Label: "Beschreibung", Kind: "text"},
+		{Key: "reporter_name", Label: "Gemeldet von", MaxLen: reporterLen, Kind: "text"},
+		{Key: "infrastructure_id", Label: "Anlage", Kind: "ref", RefKind: KindAsset},
+		{Key: "asset_part_id", Label: "Anlagenteil", Kind: "ref", RefKind: KindAssetPart},
+	}
+	// Ordnung & Sauberkeit hat keinen Rüstgrund: immer clean_default.
+	switch kind {
+	case RefDowntime:
+		out = append(out, PDHField{Key: "downtime_reason_id", Label: "Stillstandsgrund", Kind: "ref", RefKind: KindDowntimeReason})
+	case RefSetup:
+		out = append(out, PDHField{Key: "setup_reason_id", Label: "Rüstgrund", Kind: "ref", RefKind: KindSetupReason})
+	}
+	return append(out,
+		PDHField{Key: "started_at", Label: "Beginn", Kind: "time"},
+		closedAtField,
+		PDHField{Key: "category_id", Label: "Kategorie", Kind: "ref", RefKind: KindCategory})
+}
+
+// CheckFields liefert die Felder, die Zuordnungen haben dürfen: ohne Regel-Modus
+// die des Profilziels, sonst die Vereinigung der Feldsätze aller benutzten
+// Zielarten (RuleKinds; eine Zeile kann jede davon werden). Das Profilziel kommt
+// zuerst, wenn es darunter ist.
 func CheckFields(p *Profile) []PDHField {
 	if p == nil {
 		return nil
 	}
-	out := Fields(p.TargetType)
-	if !p.PerRowTarget() {
-		return out
+	rules, def := p.EffectiveRules()
+	if def == "" {
+		return Fields(p.TargetType)
 	}
-	seen := fieldIndex(out)
-	for _, f := range Fields(RefTicket) {
-		if _, ok := seen[f.Key]; !ok {
-			out = append(out, f)
-			seen[f.Key] = f
+	kinds := RuleKinds(rules, def)
+	if containsStr(kinds, p.TargetType) {
+		ordered := []string{p.TargetType}
+		for _, k := range kinds {
+			if k != p.TargetType {
+				ordered = append(ordered, k)
+			}
 		}
+		kinds = ordered
 	}
-	for _, f := range Fields(RefFault) {
-		if _, ok := seen[f.Key]; !ok {
-			out = append(out, f)
-			seen[f.Key] = f
+	var out []PDHField
+	seen := map[string]bool{}
+	for _, k := range kinds {
+		for _, f := range Fields(k) {
+			if !seen[f.Key] {
+				seen[f.Key] = true
+				out = append(out, f)
+			}
 		}
 	}
 	return out

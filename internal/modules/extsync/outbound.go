@@ -79,7 +79,7 @@ const commentInsertTimeout = 30 * time.Second
 // Outbound schreibt Einträge der Warteliste ins Fremdsystem.
 type Outbound struct {
 	Store      *Store
-	Targets    map[string]Target // nach Profile.TargetType
+	Targets    map[string]Target // nach Zielart (Link.RefType, Rückfall Profile.TargetType)
 	SystemUser string            // Akteur der Verlaufseinträge
 	// UserName liefert den Anzeigenamen eines Benutzers für die Verfasserspalte
 	// (nil oder "" = "PDH").
@@ -143,7 +143,7 @@ func (o *Outbound) ReportStuck(ctx context.Context, item OutboxItem, link *Link,
 	}
 	var n *HistoryNote
 	if link.RefID != nil {
-		n = &HistoryNote{RefType: p.TargetType, RefID: *link.RefID, Action: actionSync,
+		n = &HistoryNote{RefType: linkHistoryRef(link, p), RefID: *link.RefID, Action: actionSync,
 			Message: noteOutStuckPrefix + detail, CreatedBy: o.SystemUser}
 	}
 	_, err := o.Store.MarkOutboxStuck(ctx, item.ID, n)
@@ -190,6 +190,11 @@ func (o *Outbound) Process(ctx context.Context, item OutboxItem, link *Link, p *
 		// hereinkommende Lauf löst die Marke, wenn die Zeile wieder auftaucht.
 		return done(LinkErrForeignGone)
 	}
+	if !outboundKind(linkRefType(link, p)) {
+		// Rüstzeiten, Ordnung & Sauberkeit und Stillstände kommen nur herein
+		// (Festlegung 14): der Eintrag ist erledigt, nichts wird geschrieben.
+		return done("")
+	}
 	if item.Kind != KindUpdate && item.Kind != KindComment {
 		return o.badItem(ctx, link, p, fmt.Sprintf("Art ‚%s‘ ist unbekannt", item.Kind))
 	}
@@ -218,7 +223,7 @@ func (o *Outbound) Process(ctx context.Context, item OutboxItem, link *Link, p *
 func (o *Outbound) rowGone(ctx context.Context, link *Link, p *Profile) (OutResult, error) {
 	var n *HistoryNote
 	if link.RefID != nil {
-		n = &HistoryNote{RefType: p.TargetType, RefID: *link.RefID, Action: actionSyncOut,
+		n = &HistoryNote{RefType: linkHistoryRef(link, p), RefID: *link.RefID, Action: actionSyncOut,
 			Message: noteOutRowGone, CreatedBy: o.SystemUser}
 	}
 	if _, err := o.Store.MarkLinkForeignGone(ctx, link.ID, n); err != nil {
@@ -239,7 +244,7 @@ func (o *Outbound) badItem(ctx context.Context, link *Link, p *Profile, detail s
 
 // note schreibt einen Verlaufseintrag am verknüpften Datensatz (falls vorhanden).
 func (o *Outbound) note(ctx context.Context, link *Link, p *Profile, msg string) error {
-	t := o.Targets[p.TargetType]
+	t := o.Targets[linkRefType(link, p)]
 	if t == nil || link.RefID == nil {
 		return nil
 	}
@@ -272,9 +277,10 @@ func (o *Outbound) update(ctx context.Context, item OutboxItem, link *Link, p *P
 	if err := json.Unmarshal(item.Payload, &pl); err != nil || pl.Fields == nil {
 		return o.badItem(ctx, link, p, "Felder fehlen")
 	}
-	fields := Fields(p.TargetType)
+	kind := linkRefType(link, p)
+	fields := Fields(kind)
 	if fields == nil {
-		return OutResult{}, fmt.Errorf("Ziel %q ist unbekannt", p.TargetType)
+		return OutResult{}, fmt.Errorf("Ziel %q ist unbekannt", kind)
 	}
 	out := outMaps(maps, fields)
 	var cand []string
@@ -287,9 +293,9 @@ func (o *Outbound) update(ctx context.Context, item OutboxItem, link *Link, p *P
 	if len(cand) == 0 || link.RefID == nil {
 		return done("")
 	}
-	target := o.Targets[p.TargetType]
+	target := o.Targets[kind]
 	if target == nil {
-		return OutResult{}, fmt.Errorf("Ziel %q ist nicht eingerichtet", p.TargetType)
+		return OutResult{}, fmt.Errorf("Ziel %q ist nicht eingerichtet", kind)
 	}
 	cur, err := target.Read(ctx, *link.RefID)
 	if errors.Is(err, ErrNotFound) {
@@ -462,7 +468,7 @@ func truncateForColumns(t *TableInfo, d Dialect, maps []FieldMap, vals map[strin
 // Feld und gekürztem Inhalt: nur wenn die gekürzte Form von der des zuvor
 // geschriebenen Werts (written) abweicht.
 func (o *Outbound) noteTruncated(ctx context.Context, link *Link, p *Profile, fields []PDHField, d Dialect, vals map[string]string, cut map[string]Column) error {
-	t := o.Targets[p.TargetType]
+	t := o.Targets[linkRefType(link, p)]
 	if len(cut) == 0 || t == nil || link.RefID == nil {
 		return nil
 	}

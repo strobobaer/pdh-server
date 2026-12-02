@@ -249,20 +249,19 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", extsync.RowRule{}
+		p.RowRules, p.RowDefault = nil, ""
 	case "column":
-		// Störungsregel (Entwurf 3.2, 0.82.80): Gruppen mit UND, untereinander ODER.
-		rule := syncRuleFromForm(r)
-		if rule.Empty() {
-			fail("Bitte mindestens eine Bedingung für die Störungsregel angeben")
+		// Regel-Liste je Zielart (0.82.101): jede Regel hat eine Zielart, die erste
+		// zutreffende gilt, sonst die Vorgabe-Art. Der Regel-Modus lässt sich auch
+		// mit Verknüpfungen einschalten und ändern – schon verknüpfte Vorgänge
+		// behalten ihre Art (Hinweis im Lauf).
+		rules, def := syncRulesFromForm(r)
+		if def == "" {
+			fail("Bitte wählen, was entsteht, wenn keine Regel passt (Vorgabe-Art)")
 			return
 		}
-		// Einschalten nur ohne Verknüpfungen; eine vorhandene Regel darf sich
-		// ändern – schon verknüpfte Vorgänge behalten ihre Art (Hinweis im Lauf).
-		if !p.PerRowTarget() && h.syncLocked(ctx, p.ID) {
-			fail("Das Ziel je Zeile kann nicht mehr eingeschaltet werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
-			return
-		}
-		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", rule
+		p.RowTargetColumn, p.RowTargetFaultValue, p.RowRule = "", "", extsync.RowRule{}
+		p.RowRules, p.RowDefault = rules, def
 	default:
 		fail("Bitte wählen, was aus einer Meldung wird")
 		return
@@ -376,7 +375,9 @@ func syncMapsFromForm(r *http.Request, p *extsync.Profile) []extsync.FieldMap {
 	return maps
 }
 
-// SyncMapsWeb: POST /sync/{id}/maps-web – Zuordnungen und Kommentartabelle speichern.
+// SyncMapsWeb: POST /sync/{id}/maps-web – Zuordnungen speichern. Die
+// Kommentartabelle steht seit 0.82.101 im Reiter „Kommentare“ (SyncCommentsWeb)
+// und bleibt hier unverändert.
 func (h *Handler) SyncMapsWeb(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.syncProfile(w, r, permSyncEdit)
 	if !ok {
@@ -404,25 +405,10 @@ func (h *Handler) SyncMapsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maps := syncMapsFromForm(r, p)
-	var comments *extsync.TableInfo
-	p.CommentTable = nil
-	if key := r.FormValue("ct_table"); key != "" {
-		tables, terr := rd.Tables(ctx)
-		if terr != nil {
-			fail("Tabellen nicht lesbar: " + terr.Error())
-			return
-		}
-		schema, table, found := syncFindTable(tables, key)
-		if !found {
-			fail("Kommentartabelle ‚" + key + "‘ gibt es in der Datenbank nicht")
-			return
-		}
-		p.CommentTable = &extsync.CommentTable{Schema: schema, Table: table,
-			FKColumn: strings.TrimSpace(r.FormValue("ct_fk")), TextColumn: strings.TrimSpace(r.FormValue("ct_text")),
-			AuthorColumn: strings.TrimSpace(r.FormValue("ct_author")), TimeColumn: strings.TrimSpace(r.FormValue("ct_time"))}
-		comments, _ = rd.Describe(ctx, schema, table)
-	}
-	if errs := extsync.CheckMaps(d, t, comments, p, maps, cfg["allow_write"] == "true"); len(errs) > 0 {
+	// Die Kommentartabelle prüft ihr eigener Reiter; hier nur die Zuordnungen.
+	probe := *p
+	probe.CommentTable, probe.CommentRules = nil, nil
+	if errs := extsync.CheckMaps(d, t, nil, &probe, maps, cfg["allow_write"] == "true"); len(errs) > 0 {
 		msgs := make([]string, 0, len(errs))
 		for _, e := range errs {
 			msgs = append(msgs, e.Message)

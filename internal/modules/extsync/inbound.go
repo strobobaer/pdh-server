@@ -197,9 +197,11 @@ type Preview struct {
 	// Archive: davon gleich erledigt und archiviert (Status abgeschlossen).
 	Backfill bool
 	Archive  bool
-	// Target: Zielart dieser Zeile; RuleGroup: zutreffende Gruppe der
-	// Störungsregel (ab 1, 0 = keine oder ohne Regel).
+	// Target: Zielart dieser Zeile; Rule: zutreffende Regel der Regel-Liste (ab
+	// 1, 0 = keine – Vorgabe-Art – oder ohne Regel-Modus); RuleGroup: zutreffende
+	// Gruppe in dieser Regel (ab 1, 0 = keine).
 	Target    string
+	Rule      int
 	RuleGroup int
 	// Kept: Zielart der Verknüpfung beibehalten, obwohl die Regel anders entscheidet.
 	Kept bool
@@ -294,14 +296,22 @@ type candidate struct {
 	// backfill: rückwirkende Meldung (still anlegen); created ist dann ihr Anlagezeitpunkt.
 	backfill bool
 	created  time.Time
-	// target: Zielart dieser Zeile (RefTicket/RefFault). Ohne Ziel je Zeile immer
-	// die des Profils. ruleGroup: zutreffende Gruppe der Störungsregel (ab 1, 0 =
-	// keine), für die Vorschau des Probelaufs.
+	// rowCreated: Anlagezeitpunkt der Zeile (Anlagedatum-Spalte, auch wenn die
+	// Zeile nicht rückwirkend ist); Nullzeit = keiner. Rückfall für den Beginn von
+	// Rüstzeit, Ordnung & Sauberkeit und Stillstand.
+	rowCreated time.Time
+	// target: Zielart dieser Zeile. Ohne Regel-Modus immer die des Profils.
+	// rule/ruleGroup: zutreffende Regel der Regel-Liste und Gruppe darin (ab 1,
+	// 0 = keine), für die Vorschau des Probelaufs.
 	target    string
+	rule      int
 	ruleGroup int
-	// kept: schon verknüpft, die Regel ergäbe die andere Zielart; target ist die
-	// der Verknüpfung (ruleGroup bleibt die zutreffende Gruppe).
+	// kept: schon verknüpft, die Regeln ergäben eine andere Zielart; target ist
+	// die der Verknüpfung (rule/ruleGroup bleiben die zutreffenden).
 	kept bool
+	// assign: Zuständigkeit aus dem Eintrag der Zuordnungsliste „Kategorie“
+	// (resolveRefs); geht vor die Angaben der Kategorie (Festlegung 10).
+	assign MapTarget
 }
 
 type inboundRun struct {
@@ -337,26 +347,45 @@ type inboundRun struct {
 	// Hinausschreiben kürzen kann (siehe truncatableFields, foldTruncated).
 	truncCols map[string]Column
 	// lookups: Nachschlagetabellen des Profils (einmal je Lauf geladen).
-	lookups []Lookup
-	// perRow: die Störungsregel rule entscheidet je Zeile über das Ziel (Entwurf 3.2).
+	// lookupsSet: vom Aufrufer übergeben (RetroWithLookups) – nicht neu laden.
+	lookups    []Lookup
+	lookupsSet bool
+	// perRow: die Regel-Liste rules (Vorgabe-Art def) entscheidet je Zeile über
+	// die Zielart (Entwurf 3.2, 0.82.101).
 	perRow bool
-	rule   RowRule
-	// fieldsByTarget/mapsByTarget: Feldsatz und Zuordnungen je Zielart. Ohne
-	// „Ziel je Zeile“ gibt es nur die eine Art des Profils.
+	rules  []TargetRule
+	def    string
+	// fieldsByTarget/mapsByTarget: Feldsatz und Zuordnungen je Zielart, für jede
+	// Art mit eingerichtetem Ziel (auch für schon verknüpfte Zeilen einer Art,
+	// die die Regeln nicht mehr nennen). Ohne Regel-Modus gilt für die Art des
+	// Profils dessen voller Satz.
 	fieldsByTarget map[string][]PDHField
 	mapsByTarget   map[string][]FieldMap
+	// baseFields/baseMaps/baseTarget: Feldsatz, Zuordnungen und Ziel des
+	// Profils, einmal vor den Zeilen festgehalten (Rückfall, nie der Satz der
+	// zuletzt bearbeiteten Zeile).
+	baseFields []PDHField
+	baseMaps   []FieldMap
+	baseTarget Target
 	// lookupMissing merkt fehlende Nummern, damit der Hinweis je Nummer einmal
 	// im Lauf steht (nicht je Zeile).
 	lookupMissing map[string]bool
-	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> PDH-Kennung),
-	// einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
-	mapTargets map[string]map[string]string
+	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> Ziel samt
+	// Zuständigkeit), einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
+	mapTargets map[string]map[string]MapTarget
 	// curTarget ist die Zielart der gerade bearbeiteten Zeile.
 	curTarget string
 	// commentChild ist der Aufbau der Kommentartabelle, einmal je Lauf gelesen
 	// (Entwurf 3.7); nil = keine Kommentartabelle oder nicht lesbar.
 	commentChild *TableInfo
 	commentsIn   int // übernommene Kommentare (für den Hinweis am Ende)
+	// commentsChanged: übernommene Kommentare mit geändertem Text (Hinweis am Ende).
+	commentsChanged int
+	// commentsMoved: beim rückwirkenden Anwenden neu eingeordnete Kommentare.
+	commentsMoved int
+	// retro: rückwirkendes Anwenden (Retro) – nie überspringen, umwandeln,
+	// still; nil im normalen Lauf.
+	retro *retroState
 }
 
 // hint nimmt einen Hinweis in den Lauf (z. B. eine Nummer ohne Eintrag in der
@@ -390,10 +419,11 @@ func (r *inboundRun) resolveLookups(ctx context.Context, f Foreign, rows []map[s
 // kein Fehler: das Feld bleibt leer (die Meldung kommt ohne Anlage/Kategorie/
 // Grund), der Lauf nennt die Nummer einmal und sie erscheint in der Liste „nicht
 // zugeordnet“. Ein zugeordnetes Anlagenteil hat Vorrang vor der Anlage (Entwurf
-// 3.3): die Meldung hängt dann an der Unteranlage.
-func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) {
+// 3.3): die Meldung hängt dann an der Unteranlage. cat ist der Eintrag der
+// Liste „Kategorie“ (samt Zuständigkeit), leer ohne Kategorie.
+func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) (cat MapTarget) {
 	if len(r.mapTargets) == 0 {
-		return
+		return MapTarget{}
 	}
 	unmapped := map[string][]string{}
 	for _, f := range r.fields {
@@ -404,8 +434,11 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		if raw == "" {
 			continue
 		}
-		if id := r.mapTargets[f.RefKind][raw]; id != "" {
-			mapped[f.Key] = id
+		if t := r.mapTargets[f.RefKind][raw]; t.ID != "" {
+			mapped[f.Key] = t.ID
+			if f.RefKind == KindCategory {
+				cat = t
+			}
 			continue
 		}
 		delete(mapped, f.Key)
@@ -415,6 +448,12 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 			continue
 		}
 		r.lookupMissing[key] = true
+		if isTimeKind(r.curTarget) && (f.RefKind == KindAsset || f.RefKind == KindAssetPart || f.RefKind == KindSetupReason) {
+			// Pflicht bei Rüstzeit und Stillstand: die Zeile wartet (kindRequired).
+			r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Zeile wird erst angelegt, wenn die Nummer zugeordnet ist",
+				MapKindLabel(f.RefKind), raw))
+			continue
+		}
 		r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Meldung kommt ohne %s",
 			MapKindLabel(f.RefKind), raw, MapKindLabel(f.RefKind)))
 	}
@@ -424,49 +463,55 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 	}
 	delete(mapped, "asset_part_id")
 	if r.opt.Dry {
-		return
+		return cat
 	}
 	for kind, keys := range unmapped {
 		r.in.Store.NoteMapSeen(ctx, r.p.ID, kind, keys)
 	}
+	return cat
 }
 
 // fieldsOf liefert den Feldsatz einer Zielart (Rückfall: der des Profils).
 func (r *inboundRun) fieldsOf(target string) []PDHField {
-	if f := r.fieldsByTarget[target]; f != nil {
+	if f, ok := r.fieldsByTarget[target]; ok {
 		return f
 	}
-	return r.fields
+	return r.baseFields
 }
 
 // mapsOf liefert die Zuordnungen einer Zielart (Rückfall: die des Profils).
 func (r *inboundRun) mapsOf(target string) []FieldMap {
-	if m := r.mapsByTarget[target]; m != nil {
+	if m, ok := r.mapsByTarget[target]; ok {
 		return m
 	}
-	return r.maps
+	return r.baseMaps
 }
 
-// targetOf liefert das Ziel einer Zielart.
+// targetOf liefert das Ziel einer Zielart (Rückfall: das des Profils).
 func (r *inboundRun) targetOf(target string) Target {
 	if t := r.in.Targets[target]; t != nil {
 		return t
 	}
-	return r.target
+	return r.baseTarget
 }
 
-// rowTarget sagt, ob eine Zeile eine Störung oder ein Ticket ergibt (Entwurf
-// 3.2): ohne Störungsregel das Ziel des Profils; sonst Störung genau dann, wenn
-// eine Gruppe der Regel zutrifft (group = deren Nummer ab 1), sonst Ticket –
-// auch bei leeren Werten.
-func (r *inboundRun) rowTarget(row map[string]any) (target string, group int) {
+// kindReady sagt, ob Zeilen der Zielart kind in diesem Lauf bearbeitet werden
+// können: Ziel eingerichtet und Feldsatz bekannt. Sonst darf die Zeile nicht
+// mit dem Ziel oder Feldsatz einer anderen Art bearbeitet werden.
+func (r *inboundRun) kindReady(kind string) bool {
+	_, ok := r.fieldsByTarget[kind]
+	return ok && r.in.Targets[kind] != nil
+}
+
+// rowTarget sagt, welche Zielart eine Zeile ergibt (Entwurf 3.2, 0.82.101):
+// ohne Regel-Modus das Ziel des Profils; sonst die Art der ersten zutreffenden
+// Regel (rule = deren Nummer ab 1, group = Gruppe darin), sonst die Vorgabe-Art
+// – auch bei leeren Werten.
+func (r *inboundRun) rowTarget(row map[string]any) (target string, rule, group int) {
 	if !r.perRow {
-		return r.p.TargetType, 0
+		return r.p.TargetType, 0, 0
 	}
-	if ok, g := r.rule.Match(row); ok {
-		return RefFault, g
-	}
-	return RefTicket, 0
+	return MatchTarget(r.rules, r.def, row)
 }
 
 // Ja/Nein-Werte der Quelle: SQL Server liefert bit als bool (foreignText macht
@@ -527,6 +572,41 @@ func lockKey(profileID string) int64 {
 	return int64(h.Sum64())
 }
 
+// profileLock holt die Sitzungssperre je Profil (eigene Verbindung des Pools,
+// gemeinsam für Run und Retro). why: SkippedNoConn (keine Verbindung binnen
+// lockAcquireTimeout) oder SkippedBusy (Profil läuft schon) – dann ist nichts
+// gesperrt. release gibt Sperre und Verbindung frei, auch nach abgebrochenem
+// Kontext.
+func (in *Inbound) profileLock(ctx context.Context, profileID string) (release func(), why string, err error) {
+	actx, cancel := context.WithTimeout(ctx, lockAcquireTimeout)
+	conn, lerr := in.Store.db.Acquire(actx)
+	timedOut := errors.Is(actx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+	cancel()
+	if lerr != nil {
+		if timedOut {
+			return nil, SkippedNoConn, nil
+		}
+		return nil, "", fmt.Errorf("abgleich: sperre holen: %w", lerr)
+	}
+	key := lockKey(profileID)
+	var got bool
+	if lerr := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&got); lerr != nil {
+		conn.Release()
+		return nil, "", fmt.Errorf("abgleich: sperre holen: %w", lerr)
+	}
+	if !got {
+		conn.Release()
+		return nil, SkippedBusy, nil
+	}
+	return func() {
+		if _, uerr := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, key); uerr != nil {
+			// Ohne Freigabe darf die Verbindung nicht in den Pool zurück (Sperre bliebe).
+			_ = conn.Conn().Close(context.WithoutCancel(ctx))
+		}
+		conn.Release()
+	}, "", nil
+}
+
 // Run fährt einen hereinkommenden Lauf für das Profil p. Ergebnis ist der Lauf
 // mit Zählern und neuer Fortschrittsmarke (Run.Cursor, vom Aufrufer auch nach
 // einem Fehler zu speichern). Ein Fehler einer Zeile betrifft nur sie; ein Fehler
@@ -557,32 +637,14 @@ func (in *Inbound) Run(ctx context.Context, p *Profile, maps []FieldMap, f Forei
 	}
 	if !opt.Dry {
 		// Sitzungssperre je Profil für den ganzen Lauf (eigene Verbindung des Pools).
-		actx, cancel := context.WithTimeout(ctx, lockAcquireTimeout)
-		conn, lerr := in.Store.db.Acquire(actx)
-		timedOut := errors.Is(actx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
-		cancel()
+		release, why, lerr := in.profileLock(ctx, p.ID)
 		if lerr != nil {
-			if timedOut {
-				return skip(SkippedNoConn)
-			}
-			return run, nil, fmt.Errorf("abgleich: sperre holen: %w", lerr)
+			return run, nil, lerr
 		}
-		defer conn.Release()
-		key := lockKey(p.ID)
-		var got bool
-		if lerr := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&got); lerr != nil {
-			return run, nil, fmt.Errorf("abgleich: sperre holen: %w", lerr)
+		if why != "" {
+			return skip(why)
 		}
-		if !got {
-			return skip(SkippedBusy)
-		}
-		defer func() {
-			// Auch nach Absturz und abgebrochenem Kontext freigeben.
-			if _, uerr := conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, key); uerr != nil {
-				// Ohne Freigabe darf die Verbindung nicht in den Pool zurück (Sperre bliebe).
-				_ = conn.Conn().Close(context.WithoutCancel(ctx))
-			}
-		}()
+		defer release()
 		if in.afterLock != nil {
 			in.afterLock()
 		}
@@ -672,21 +734,36 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	if r.target == nil {
 		return fmt.Errorf("Ziel %q ist nicht eingerichtet", p.TargetType)
 	}
-	// Ziel je Zeile (Entwurf 3.2): beide Feldsätze und ihre Zuordnungen bereitstellen.
-	r.rule = p.EffectiveRowRule()
-	r.perRow = !r.rule.Empty()
+	r.baseFields, r.baseMaps, r.baseTarget = r.fields, r.maps, r.target
+	// Regel-Modus (Entwurf 3.2, 0.82.101): Feldsätze und Zuordnungen jeder
+	// Zielart mit eingerichtetem Ziel bereitstellen – nicht nur der benutzten:
+	// eine schon verknüpfte Zeile behält ihre Art, auch wenn die Regeln sie
+	// nicht mehr nennen, und braucht dann deren Feldsatz.
+	r.rules, r.def = p.EffectiveRules()
+	r.perRow = r.def != ""
+	r.fieldsByTarget = map[string][]PDHField{}
+	r.mapsByTarget = map[string][]FieldMap{}
+	for _, tt := range TargetKinds {
+		fs := Fields(tt)
+		if r.in.Targets[tt] == nil || fs == nil {
+			continue
+		}
+		r.fieldsByTarget[tt] = fs
+		r.mapsByTarget[tt] = keepRowFields(r.baseMaps, fs)
+	}
+	if !r.perRow {
+		// Ohne Regel-Modus gilt für die Art des Profils der volle Satz wie bisher.
+		r.fieldsByTarget[p.TargetType] = r.baseFields
+		r.mapsByTarget[p.TargetType] = r.baseMaps
+	}
 	if r.perRow {
-		for _, tt := range []string{RefTicket, RefFault} {
+		for _, tt := range RuleKinds(r.rules, r.def) {
 			if r.in.Targets[tt] == nil {
 				return fmt.Errorf("Ziel %q ist nicht eingerichtet", tt)
 			}
-			fs := Fields(tt)
-			if r.fieldsByTarget == nil {
-				r.fieldsByTarget = map[string][]PDHField{}
-				r.mapsByTarget = map[string][]FieldMap{}
+			if _, ok := r.fieldsByTarget[tt]; !ok {
+				return fmt.Errorf("Ziel %q ist unbekannt", tt)
 			}
-			r.fieldsByTarget[tt] = fs
-			r.mapsByTarget[tt] = keepRowFields(r.maps, fs)
 		}
 	}
 	if r.lookupMissing == nil {
@@ -695,11 +772,14 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	if !r.opt.Dry && r.in.SystemUser == "" {
 		return errors.New("Systembenutzer fehlt")
 	}
-	lookups, err := r.in.Store.Lookups(ctx, p.ID)
-	if err != nil {
-		return err
+	if !r.lookupsSet {
+		lookups, err := r.in.Store.Lookups(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		r.lookups = lookups
 	}
-	r.lookups = lookups
+	var err error
 	// Zuordnungslisten einmal je Lauf (Entwurf 3.9).
 	if r.mapTargets, err = r.in.Store.MapTargets(ctx, p.ID); err != nil {
 		return err
@@ -734,7 +814,7 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			cols = append(cols, p.CreatedColumn)
 		}
 	}
-	if !r.opt.Dry {
+	if !r.opt.Dry && r.retro == nil {
 		if err := r.retry(ctx, f, cols); err != nil {
 			return err
 		}
@@ -802,14 +882,18 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 		}
 		// Kommentare dieser Seite (Entwurf 3.7): EINE Abfrage für alle Nummern,
 		// keine je Zeile. Ein Fehler dabei hält den Lauf nicht an.
-		if !r.opt.Dry {
+		if !r.opt.Dry && r.retro == nil {
 			_ = r.importComments(ctx, f, rows)
+		}
+		// Rückwirkend: schon übernommene Kommentare nach den Regeln neu einordnen.
+		if r.retro != nil {
+			r.retroComments(ctx, f, rows)
 		}
 		read += len(rows)
 		if r.paused || len(rows) < pageSize || onePage {
 			break
 		}
-		if r.opt.Dry && read >= countCap {
+		if r.opt.Dry && r.retro == nil && read >= countCap {
 			r.run.CountTruncated = true
 			break
 		}
@@ -837,6 +921,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	}
 	if r.commentsIn > 0 {
 		r.hint("comment", fmt.Sprintf("%d Kommentar(e) aus dem Fremdsystem übernommen", r.commentsIn))
+	}
+	if r.commentsChanged > 0 {
+		r.hint("comment", fmt.Sprintf("%d Kommentar(e) im Fremdsystem geändert und nachgezogen", r.commentsChanged))
 	}
 	return nil
 }
@@ -1034,6 +1121,32 @@ func (r *inboundRun) terminal(ctx context.Context, linkID, fk string, mark *stri
 	return nil
 }
 
+// kindNotReady meldet eine verknüpfte Zeile, deren Art in diesem Lauf nicht
+// bearbeitet werden kann (Ziel nicht eingerichtet oder Feldsatz unbekannt): als
+// Zeilenfehler an der Verknüpfung (kein Endzustand, nichts wird gelöscht oder
+// angelegt). Steht derselbe Fehler schon an der Verknüpfung, bleibt es still.
+func (r *inboundRun) kindNotReady(ctx context.Context, c candidate, link *Link, pos int, retried bool) error {
+	msg := fmt.Sprintf("Verknüpft als %s – diese Art kann der Abgleich hier nicht bearbeiten, die Zeile bleibt unverändert",
+		TargetKindLabel(c.target))
+	errs := []RunError{{Message: msg}}
+	if r.opt.Dry {
+		r.run.Failed++
+		r.run.Errors = append(r.run.Errors, withKey(c.fk, errs)...)
+		r.addPreview(Preview{ForeignKey: c.fk, Errors: withKey(c.fk, errs), Target: c.target, Rule: c.rule,
+			RuleGroup: c.ruleGroup, Kept: c.kept})
+		return nil
+	}
+	if !retried && link.LastError == msg {
+		r.setState(pos, rowOK)
+		return nil
+	}
+	if err := r.rowFailed(ctx, link.ID, c.fk, errs...); err != nil {
+		return err
+	}
+	r.setState(pos, rowOK)
+	return nil
+}
+
 // readRow ordnet eine Zeile einer Seite ein. Fehler hier beenden den Lauf.
 func (r *inboundRun) readRow(ctx context.Context, row map[string]any) error {
 	p := r.p
@@ -1062,7 +1175,7 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 		return err
 	}
 	c := candidate{pos: pos, keyVals: kv, fk: EncodeKey(kv)}
-	c.target, c.ruleGroup = r.rowTarget(row)
+	c.target, c.rule, c.ruleGroup = r.rowTarget(row)
 	if !retried && r.done[c.fk] {
 		r.setState(pos, rowOK) // schon in der Wiederholung bearbeitet
 		return nil
@@ -1075,36 +1188,26 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 			return err
 		}
 	}
-	// Schon verknüpft, aber die Regel ergibt jetzt die andere Zielart (Wert im
-	// Fremdsystem oder Regel geändert): Der Vorgang bleibt, was er ist – sonst
+	if r.retro != nil {
+		return r.retroRow(ctx, row, c, link, pos)
+	}
+	// Schon verknüpft, aber die Regeln ergeben jetzt eine andere Zielart (Wert
+	// im Fremdsystem oder Regel geändert): Der Vorgang bleibt, was er ist – sonst
 	// würde er im falschen Bestand gesucht und als gelöscht gemeldet. Das PDH
-	// legt nichts doppelt an und nennt die Zeile als Hinweis (Entwurf 3.2).
-	if r.perRow && link != nil && link.RefID != nil && link.RefType != "" && link.RefType != c.target {
-		r.hint("", fmt.Sprintf("Zeile %s: nach der Störungsregel jetzt %s, bleibt aber %s (schon verknüpft)",
-			c.fk, refTypeLabel(c.target), refTypeLabel(link.RefType)))
+	// legt nichts doppelt an und nennt die Zeile als Hinweis (Entwurf 3.2);
+	// umgestellt wird nur über „Auf alle bisherigen Importe anwenden“.
+	if link != nil && link.RefID != nil && link.RefType != "" && link.RefType != c.target {
+		r.hint("", fmt.Sprintf("Zeile %s: nach den Regeln jetzt %s, bleibt aber %s (schon verknüpft) – „Auf alle bisherigen Importe anwenden“ stellt um",
+			c.fk, TargetKindLabel(c.target), TargetKindLabel(link.RefType)))
 		c.target, c.kept = link.RefType, true
-	}
-	// Feldsatz und Zuordnungen dieser Zeile (bei „Ziel je Zeile“ zwei Sätze).
-	r.applyRow(c)
-	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
-	// Nummern der Zuordnungslisten in PDH-Kennungen übersetzen (Anlage,
-	// Anlagenteil, Kategorie, Stillstandsgrund).
-	r.resolveRefs(ctx, c.mapped)
-	var changeVal any
-	if p.ChangeColumn != "" {
-		changeVal = row[p.ChangeColumn]
-	}
-	c.mark = RowMark(p.ChangeKind, changeVal, c.mapped)
-	if p.CreatedColumn != "" {
-		if tm, ok := row[p.CreatedColumn].(time.Time); ok {
-			tm = createdInstant(tm, r.createdDate, r.createdZoned, r.fLoc)
-			if IsBackfill(tm, r.createdDate, r.cutoff, r.loc) {
-				c.backfill = true
-				// Datumsspalte: Mitternacht am Ort des Fremdsystems (R28; vorher am Ort des Servers).
-				c.created, _ = createdTime(tm, r.createdDate, r.fLoc)
-			}
+		if !r.kindReady(c.target) {
+			// Für diese Art gibt es hier kein Ziel oder keinen Feldsatz: nie mit
+			// einer anderen Art bearbeiten (sonst im falschen Bestand gesucht und
+			// als gelöscht gemeldet). Zeilenfehler an der Verknüpfung, einmal je Stand.
+			return r.kindNotReady(ctx, c, link, pos, retried)
 		}
 	}
+	r.prepare(ctx, &c, row)
 
 	if link != nil && link.RefID != nil {
 		unchanged := link.SeenMark == c.mark
@@ -1146,6 +1249,34 @@ func (r *inboundRun) handleRow(ctx context.Context, row map[string]any, pos int,
 	}
 	r.pending = append(r.pending, c) // Zustand bleibt rowPending bis zum Anlegen
 	return nil
+}
+
+// prepare liest die Werte der Zeile für die Zielart c.target: Feldsatz und
+// Zuordnungen dieser Art (bei „Ziel je Zeile“ je Art ein Satz), Nummern der
+// Zuordnungslisten als PDH-Kennungen (Anlage, Anlagenteil, Kategorie,
+// Stillstandsgrund), Änderungsmarke und Anlagezeitpunkt.
+func (r *inboundRun) prepare(ctx context.Context, c *candidate, row map[string]any) {
+	p := r.p
+	r.applyRow(*c)
+	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
+	c.assign = r.resolveRefs(ctx, c.mapped)
+	var changeVal any
+	if p.ChangeColumn != "" {
+		changeVal = row[p.ChangeColumn]
+	}
+	c.mark = RowMark(p.ChangeKind, changeVal, c.mapped)
+	c.backfill, c.created, c.rowCreated = false, time.Time{}, time.Time{}
+	if p.CreatedColumn != "" {
+		if tm, ok := row[p.CreatedColumn].(time.Time); ok && !tm.IsZero() {
+			tm = createdInstant(tm, r.createdDate, r.createdZoned, r.fLoc)
+			c.rowCreated, _ = createdTime(tm, r.createdDate, r.fLoc)
+			if IsBackfill(tm, r.createdDate, r.cutoff, r.loc) {
+				c.backfill = true
+				// Datumsspalte: Mitternacht am Ort des Fremdsystems (R28; vorher am Ort des Servers).
+				c.created, _ = createdTime(tm, r.createdDate, r.fLoc)
+			}
+		}
+	}
 }
 
 // park merkt eine rückwirkende Meldung über der Grenze je Lauf für einen
@@ -1326,6 +1457,42 @@ func (r *inboundRun) complete(mapped map[string]string) (map[string]string, []Ru
 	return values, errs
 }
 
+// isTimeKind: Zielarten mit Anlage und Beginn statt Status (Rüstzeit, Ordnung &
+// Sauberkeit, Stillstand).
+func isTimeKind(kind string) bool { return kind == RefSetup || kind == RefClean || kind == RefDowntime }
+
+// Zeilenfehler bei fehlenden Pflichtangaben (Festlegung 6): die Zeile wird nicht
+// angelegt und beim nächsten Lauf erneut versucht.
+const (
+	errKindNoAsset  = "Anlage fehlt (keine Nummer oder Nummer nicht zugeordnet) – die Zeile wird beim nächsten Lauf erneut versucht"
+	errKindNoReason = "Rüstgrund fehlt (keine Nummer oder Nummer nicht zugeordnet) – die Zeile wird beim nächsten Lauf erneut versucht"
+	errKindNoStart  = "Beginn fehlt (keine Spalte zugeordnet, Wert und Anlagedatum leer) – die Zeile wird beim nächsten Lauf erneut versucht"
+)
+
+// kindRequired prüft die Pflichtangaben von Rüstzeit, Ordnung & Sauberkeit und
+// Stillstand vor dem Anlegen und ergänzt values um den Rückfall für den Beginn:
+// ohne Wert gilt der Anlagezeitpunkt der Zeile (Anlagedatum-Spalte). Andere
+// Zielarten bleiben unberührt.
+func (r *inboundRun) kindRequired(c candidate, values map[string]string) []RunError {
+	if !isTimeKind(r.curTarget) {
+		return nil
+	}
+	if strings.TrimSpace(values["started_at"]) == "" && !c.rowCreated.IsZero() {
+		values["started_at"] = canonTime(c.rowCreated)
+	}
+	var errs []RunError
+	if strings.TrimSpace(values["infrastructure_id"]) == "" {
+		errs = append(errs, RunError{Field: "infrastructure_id", Message: errKindNoAsset})
+	}
+	if r.curTarget == RefSetup && strings.TrimSpace(values["setup_reason_id"]) == "" {
+		errs = append(errs, RunError{Field: "setup_reason_id", Message: errKindNoReason})
+	}
+	if strings.TrimSpace(values["started_at"]) == "" {
+		errs = append(errs, RunError{Field: "started_at", Message: errKindNoStart})
+	}
+	return errs
+}
+
 // ── Ausgangswerte (R17, R22, R23) ────────────────────────────────────────
 //
 // Werte, die der Abgleich abweichend vom Fremdwert ins PDH setzt, werden VOR
@@ -1351,27 +1518,75 @@ func (r *inboundRun) levelKey() string {
 	return "priority"
 }
 
+// defaultStatusOf: Grundstatus eines neuen Datensatzes; Rüstzeit, Ordnung &
+// Sauberkeit und Stillstand haben keinen Status ("").
 func defaultStatusOf(targetType string) string {
-	if targetType == RefFault {
+	switch {
+	case targetType == RefFault:
 		return "detected"
+	case isTimeKind(targetType):
+		return ""
 	}
 	return "open"
 }
 
+// hasField sagt, ob der Feldsatz der Zeile das Feld kennt.
+func (r *inboundRun) hasField(key string) bool {
+	for _, f := range r.fields {
+		if f.Key == key {
+			return true
+		}
+	}
+	return false
+}
+
+// closes: „Beendet am“ ist gesetzt und schließt einen Vorgang (Ticket,
+// Störmeldung) ab – Rüstzeit, Ordnung & Sauberkeit und Stillstand bekommen nur
+// ein Ende.
+func (r *inboundRun) closes(vals map[string]string) bool {
+	return !isTimeKind(r.curTarget) && strings.TrimSpace(vals["closed_at"]) != ""
+}
+
 // planApply: was ans Ziel geht (vals) und welcher PDH-Wert je Feld danach
-// beabsichtigt ist (intended). Beim Abschließen ohne Lösung legt der Abgleich
-// den Lösungstext selbst fest (das Ziel erfindet keine Werte).
-func (r *inboundRun) planApply(apply, current map[string]string) (vals, intended, notes map[string]string) {
+// beabsichtigt ist (intended). Beim Abschließen ohne Lösung (Status erledigt
+// oder „Beendet am“) legt der Abgleich den Lösungstext selbst fest (das Ziel
+// erfindet keine Werte). Wird „Beendet am“ geleert, während der zugeordnete
+// Status im Fremdsystem „erledigt“ sagt (foreign), geht dieser Status mit:
+// der Vorgang bleibt erledigt (Festlegung 9).
+func (r *inboundRun) planApply(apply, current, foreign map[string]string) (vals, intended, notes map[string]string) {
 	vals = make(map[string]string, len(apply)+1)
 	for k, v := range apply {
 		vals[k] = v
 	}
 	notes = map[string]string{}
+	if v, ok := vals["closed_at"]; ok && strings.TrimSpace(v) == "" && current["closed_at"] != "" {
+		if fs := normalizeStatus(strings.TrimSpace(foreign["status"])); isFinalStatus(fs) && strings.TrimSpace(vals["status"]) == "" {
+			vals["status"] = fs
+		}
+	}
+	// Ein offener Fremdstatus öffnet einen erledigten Vorgang nicht wieder,
+	// solange „Beendet am“ im Fremdsystem gesetzt ist – auch unverändert und
+	// deshalb nicht im Schreibsatz: „Beendet am“ gewinnt (Schlusskorrektur A5).
+	if v := normalizeStatus(strings.TrimSpace(vals["status"])); v != "" && !isFinalStatus(v) && isFinalStatus(current["status"]) &&
+		!isTimeKind(r.curTarget) && containsStr(r.inboundFields(), "closed_at") {
+		if _, has := vals["closed_at"]; !has && strings.TrimSpace(foreign["closed_at"]) != "" {
+			delete(vals, "status")
+		}
+	}
 	newStatus := current["status"]
 	if v := strings.TrimSpace(vals["status"]); v != "" {
 		newStatus = v
 	}
-	if isFinalStatus(newStatus) && !isFinalStatus(current["status"]) {
+	// Schließt der Status ab und hat das Fremdsystem ein „Beendet am“ (auch
+	// unverändert), geht es mit: das Datum gewinnt für die Lösungszeit
+	// (Entwurf 2), statt „jetzt“ über den Status-Weg.
+	if _, has := vals["closed_at"]; !has && isFinalStatus(newStatus) && !isFinalStatus(current["status"]) &&
+		!isTimeKind(r.curTarget) && containsStr(r.inboundFields(), "closed_at") {
+		if fc := strings.TrimSpace(foreign["closed_at"]); fc != "" {
+			vals["closed_at"] = fc
+		}
+	}
+	if (isFinalStatus(newStatus) || r.closes(vals)) && !isFinalStatus(current["status"]) {
 		res := current["resolution"]
 		if v, ok := vals["resolution"]; ok {
 			res = v
@@ -1402,19 +1617,19 @@ func (r *inboundRun) planCreate(values map[string]string) (vals, intended map[st
 	for k, v := range values {
 		vals[k] = v
 	}
-	lk := r.levelKey()
-	if strings.TrimSpace(vals[lk]) == "" {
+	// Stufe nur, wo es sie gibt (Rüstzeit und Stillstand haben keine).
+	if lk := r.levelKey(); r.hasField(lk) && strings.TrimSpace(vals[lk]) == "" {
 		vals[lk] = "medium"
 	}
-	if isFinalStatus(vals["status"]) && strings.TrimSpace(vals["resolution"]) == "" {
+	if (isFinalStatus(vals["status"]) || r.closes(vals)) && strings.TrimSpace(vals["resolution"]) == "" {
 		vals["resolution"] = resolvedText
 	}
 	intended = make(map[string]string, len(vals)+1)
 	for k, v := range vals {
 		intended[k] = v
 	}
-	if strings.TrimSpace(vals["status"]) == "" {
-		intended["status"] = defaultStatusOf(r.curTarget)
+	if def := defaultStatusOf(r.curTarget); def != "" && strings.TrimSpace(vals["status"]) == "" {
+		intended["status"] = def
 	}
 	return vals, intended
 }
@@ -1455,6 +1670,37 @@ func (r *inboundRun) finalWritten(snapshot, ahead, set, foreign, actual, keep ma
 		}
 	}
 	return outSet, del
+}
+
+// derivedFields: Felder, deren PDH-Wert der Abgleich auch dann ändert, wenn
+// sie selbst nicht übernommen werden – „Beendet am“ folgt der Lösungszeit, die
+// der Status-Weg setzt (erledigt = jetzt) oder leert (wieder geöffnet).
+var derivedFields = []string{"closed_at"}
+
+// markDerived hält eine solche Änderung als Ausgangswert fest (set), damit
+// Decide den späteren Fremdwert über „p == w“ übernimmt, statt den
+// PDH-Wert zu behalten und hinauszuschreiben. Nur, wenn das Feld herein
+// zugeordnet ist, in diesem Lauf weder übernommen noch behalten wurde, sich
+// durch das Schreiben geändert hat und nicht schon dem Fremdwert entspricht.
+func (r *inboundRun) markDerived(set, del, before, after, foreign map[string]string, dec Decision) {
+	inbound := r.inboundFields()
+	for _, k := range derivedFields {
+		if !containsStr(inbound, k) {
+			continue
+		}
+		if _, ok := dec.Apply[k]; ok {
+			continue
+		}
+		if _, ok := dec.KeepPDH[k]; ok {
+			continue
+		}
+		a := strings.TrimSpace(after[k])
+		if a == strings.TrimSpace(before[k]) || a == strings.TrimSpace(foreign[k]) {
+			continue
+		}
+		set[k] = after[k]
+		delete(del, k)
+	}
 }
 
 // writeAhead speichert Abweichungen vor dem Schreiben samt Wiederholungsmarke.
@@ -1510,6 +1756,9 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	if len(errs) == 0 {
 		values, errs = r.complete(c.mapped)
 	}
+	if len(errs) == 0 {
+		errs = r.kindRequired(c, values)
+	}
 	if len(errs) > 0 {
 		return r.rowFailed(ctx, link.ID, c.fk, errs...)
 	}
@@ -1527,6 +1776,9 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 			vals["reporter_user"] = uid
 		}
 	}
+	// Zuständigkeit aus der Zuordnungsliste „Kategorie“ (vor der Kategorie selbst,
+	// die Create ergänzt; Festlegung 10).
+	setAssignValues(vals, c.assign)
 	ahead := r.deviations(intended, c.mapped)
 	if err := r.writeAhead(ctx, link.ID, ahead); err != nil {
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
@@ -1534,7 +1786,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	var opt CreateOptions
 	if c.backfill {
 		created := c.created
-		opt = CreateOptions{Silent: true, CreatedAt: &created, Archive: isFinalStatus(vals["status"])}
+		opt = CreateOptions{Silent: true, CreatedAt: &created, Archive: isFinalStatus(vals["status"]) || r.closes(vals)}
 	}
 	id, err := r.target.Create(ctx, vals, r.in.SystemUser, r.originNote(c), opt)
 	if err != nil {
@@ -1600,7 +1852,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	actual := pdhNow
 	var ahead map[string]string
 	if len(dec.Apply) > 0 {
-		vals, intended, notes := r.planApply(dec.Apply, pdhNow)
+		vals, intended, notes := r.planApply(dec.Apply, pdhNow, c.mapped)
 		for k, v := range dec.Apply {
 			if _, seen := link.SeenValues[k]; !seen && pdhNow[k] != "" && pdhNow[k] != v {
 				notes[k] = noteFirstSync // überschriebener PDH-Wert steht so im Verlauf
@@ -1625,21 +1877,31 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 		}
 	}
 	set, del := r.finalWritten(link.WrittenValues, ahead, ahead, c.mapped, actual, dec.KeepPDH)
+	r.markDerived(set, del, pdhNow, actual, c.mapped, dec)
 	noErr := ""
 	u := InboundUpdate{SeenMark: &c.mark, Seen: c.mapped, WrittenSet: set, WrittenDel: del, LastError: &noErr}
-	if len(dec.KeepPDH) > 0 {
+	// Rückwirkend (still): kein Vermerk und nichts hinaus ins Fremdsystem – der
+	// PDH-Wert bleibt; Vermerk und Hinausschreiben gehören zum normalen Lauf.
+	if len(dec.KeepPDH) > 0 && r.retro == nil {
 		keys := make([]string, 0, len(dec.KeepPDH))
 		for k := range dec.KeepPDH {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		u.Outbox = map[string]string{}
+		// Nur Tickets und Störmeldungen gehen hinaus (Festlegung 14): bei den
+		// anderen Arten bleibt es beim Vermerk, ohne Wartelisteneintrag.
+		out := outboundKind(linkRefType(link, r.p))
+		if out {
+			u.Outbox = map[string]string{}
+		}
 		for _, k := range keys {
 			lost := dec.ForeignLost[k]
-			u.Notes = append(u.Notes, HistoryNote{RefType: r.p.TargetType, RefID: id, Action: actionSync, Field: k,
+			u.Notes = append(u.Notes, HistoryNote{RefType: linkHistoryRef(link, r.p), RefID: id, Action: actionSync, Field: k,
 				OldValue: dec.KeepPDH[k], NewValue: lost, CreatedBy: user,
 				Message: fmt.Sprintf("Wert im Fremdsystem ‚%s‘ nicht übernommen, PDH-Wert bleibt", lost)})
-			u.Outbox[k] = dec.KeepPDH[k]
+			if out {
+				u.Outbox[k] = dec.KeepPDH[k]
+			}
 		}
 	}
 	// Verknüpfung, Vermerke und Wartelisteneintrag gemeinsam (eine Transaktion).
@@ -1677,7 +1939,10 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 	if len(errs) == 0 {
 		values, errs = r.complete(c.mapped)
 	}
-	archive := c.backfill && len(errs) == 0 && isFinalStatus(values["status"])
+	if len(errs) == 0 {
+		errs = r.kindRequired(c, values)
+	}
+	archive := c.backfill && len(errs) == 0 && (isFinalStatus(values["status"]) || r.closes(values))
 	switch {
 	case len(errs) > 0:
 		r.run.Failed++
@@ -1700,7 +1965,7 @@ func (r *inboundRun) previewNew(ctx context.Context, c candidate) {
 		}
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: values, Errors: withKey(c.fk, errs), IsNew: true,
-		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, RuleGroup: c.ruleGroup, Kept: c.kept})
+		Backfill: c.backfill, Archive: archive, Reporter: reporter, Target: c.target, Rule: c.rule, RuleGroup: c.ruleGroup, Kept: c.kept})
 }
 
 func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link) error {
@@ -1729,6 +1994,6 @@ func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link
 		r.run.Changed++
 	}
 	r.addPreview(Preview{ForeignKey: c.fk, Values: apply, Errors: withKey(c.fk, errs), IsNew: false,
-		Target: c.target, RuleGroup: c.ruleGroup, Kept: c.kept})
+		Target: c.target, Rule: c.rule, RuleGroup: c.ruleGroup, Kept: c.kept})
 	return nil
 }

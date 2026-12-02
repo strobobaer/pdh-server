@@ -34,15 +34,20 @@ SELECT u.id::text
 // Anlagenhierarchie, Sicht infrastructure_responsible) und den Schichtführer,
 // der zum Zeitpunkt at Dienst hat. Fehlt eine Person, ist der Wert nil.
 func (s *Store) Responsibles(ctx context.Context, infraID string, at time.Time) (responsible, shiftLeader *string, err error) {
+	return responsibles(ctx, s.DB, infraID, at)
+}
+
+// responsibles wie Responsibles über q (Pool oder Transaktion).
+func responsibles(ctx context.Context, q dbq, infraID string, at time.Time) (responsible, shiftLeader *string, err error) {
 	var id string
-	switch err = s.DB.QueryRow(ctx, `SELECT responsible_to::text FROM infrastructure_responsible WHERE infrastructure_id = $1`, infraID).Scan(&id); {
+	switch err = q.QueryRow(ctx, `SELECT responsible_to::text FROM infrastructure_responsible WHERE infrastructure_id = $1`, infraID).Scan(&id); {
 	case err == nil:
 		responsible = &id
 	case !errors.Is(err, pgx.ErrNoRows):
 		return nil, nil, err
 	}
 	var lid string
-	switch err = s.DB.QueryRow(ctx, shiftLeaderSQL, at.Format("2006-01-02"), at.Format("15:04:05")).Scan(&lid); {
+	switch err = q.QueryRow(ctx, shiftLeaderSQL, at.Format("2006-01-02"), at.Format("15:04:05")).Scan(&lid); {
 	case err == nil:
 		shiftLeader = &lid
 	case !errors.Is(err, pgx.ErrNoRows):

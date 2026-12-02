@@ -77,7 +77,9 @@ func (l *Linker) RegisterTask(
 // resolved/closed), daher 1:1 durchreichen. Stoerung hat eigenes
 // Vokabular (detected/analyzing/in_progress/resolved/closed).
 
-func faultStatusToOther(status string) string {
+// FaultToTicketStatus setzt einen Störungsstatus in den Status von Ticket
+// bzw. Aufgabe um ("" = unbekannt).
+func FaultToTicketStatus(status string) string {
 	switch status {
 	case "detected":
 		return "open"
@@ -93,7 +95,9 @@ func faultStatusToOther(status string) string {
 	return ""
 }
 
-func otherStatusToFault(status string) string {
+// TicketToFaultStatus setzt einen Ticket- bzw. Aufgabenstatus in den
+// Störungsstatus um ("" = unbekannt).
+func TicketToFaultStatus(status string) string {
 	switch status {
 	case "open":
 		return "detected"
@@ -120,7 +124,7 @@ func passthroughStatus(status string) string {
 // ── Aufrufe von Fault ────────────────────────────────────────
 
 func (l *Linker) OnFaultStatusChanged(ctx context.Context, faultID, status, userID string) {
-	mapped := faultStatusToOther(status)
+	mapped := FaultToTicketStatus(status)
 	if mapped == "" {
 		return
 	}
@@ -153,7 +157,7 @@ func (l *Linker) OnFaultActionAdded(ctx context.Context, faultID, description, u
 
 func (l *Linker) OnTicketStatusChanged(ctx context.Context, ticketID, status, userID string) {
 	if l.ticketGetLinkedFaultID != nil && l.faultSetStatusDirect != nil {
-		if mapped := otherStatusToFault(status); mapped != "" {
+		if mapped := TicketToFaultStatus(status); mapped != "" {
 			if id, err := l.ticketGetLinkedFaultID(ctx, ticketID); err == nil && id != "" {
 				_ = l.faultSetStatusDirect(ctx, id, mapped, userID)
 			}
@@ -185,7 +189,7 @@ func (l *Linker) OnTicketActionAdded(ctx context.Context, ticketID, description,
 
 func (l *Linker) OnTaskStatusChanged(ctx context.Context, taskID, status, userID string) {
 	if l.taskGetLinkedFaultID != nil && l.faultSetStatusDirect != nil {
-		if mapped := otherStatusToFault(status); mapped != "" {
+		if mapped := TicketToFaultStatus(status); mapped != "" {
 			if id, err := l.taskGetLinkedFaultID(ctx, taskID); err == nil && id != "" {
 				_ = l.faultSetStatusDirect(ctx, id, mapped, userID)
 			}
