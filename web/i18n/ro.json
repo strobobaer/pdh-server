@@ -1782,5 +1782,8 @@
  "An keinem Lagerort Bestand.": "Fără stoc în nicio locație.",
  "Letzte Bewegungen": "Mișcări recente",
  "(Lagerplatz nicht mehr aktiv)": "(locație inactivă)",
- "OK": "OK"
+ "OK": "OK",
+ "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "Pentru acest departament lipsește dreptul „Depozit: creare piese de schimb și locații”.",
+ "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "Niciun departament disponibil – lipsește dreptul „Depozit: creare piese de schimb și locații” într-un departament.",
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "Pentru aceasta lipsește dreptul ‚%s‘ într-un departament."
 }

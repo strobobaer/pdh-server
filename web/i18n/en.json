@@ -1782,5 +1782,8 @@
  "An keinem Lagerort Bestand.": "No stock at any location.",
  "Letzte Bewegungen": "Recent movements",
  "(Lagerplatz nicht mehr aktiv)": "(location no longer active)",
- "OK": "OK"
+ "OK": "OK",
+ "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "You lack the right “Storage: create spare parts and storage locations” for this department.",
+ "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "No department available – you lack the right “Storage: create spare parts and storage locations” in any department.",
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "You lack the right ‘%s’ in a department for this."
 }

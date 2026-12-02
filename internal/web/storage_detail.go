@@ -280,18 +280,42 @@ func (h *Handler) storageDeptOptions(r *http.Request) []deptOption {
 	return out
 }
 
+// storageRootDeptOptions: Abteilungen für einen neuen obersten Lagerort – die, in denen die
+// Person inventory.create hat (mayCreateRootIn). Ohne Rechtedienst oder Datenbank: keine.
+func (h *Handler) storageRootDeptOptions(r *http.Request) []deptOption {
+	if h.db == nil || h.rbac == nil {
+		return nil
+	}
+	var out []deptOption
+	for _, o := range h.simpleOptions(r.Context(), `SELECT id::text, name FROM departments WHERE active ORDER BY lower(name), id`) {
+		if h.mayCreateRootIn(r, o.Value) {
+			out = append(out, deptOption{ID: o.Value, Name: o.Label})
+		}
+	}
+	return out
+}
+
+// mayCreateRootIn: darf die Person einen neuen obersten Lagerort in Abteilung d anlegen?
+// inventory.create in d genügt (Ruling B7) – die eigene Abteilung zuzuordnen gibt niemandem
+// mehr Rechte. Ohne Rechtedienst: nein.
+func (h *Handler) mayCreateRootIn(r *http.Request, d string) bool {
+	return h.rbac != nil && d != "" && h.mayGrantIn(r, "inventory.create", d)
+}
+
 // fillStorageRootDept: Feld Abteilung im Formular „Neuer Lagerort“ – ohne inventory.create
-// überall fehlt „keine Abteilung“ (RootNeedsDept, der Server weist ohne Abteilung ab), die
-// eigene Abteilung ist vorgewählt, wenn sie wählbar ist.
+// überall fehlt „keine Abteilung“ (RootNeedsDept, der Server weist ohne Abteilung ab), wählbar
+// sind die Abteilungen mit inventory.create (RootDeptOptions), die eigene ist vorgewählt.
+// DeptOptions (inventory.edit) gilt für das Bearbeiten bestehender Orte im Baum.
 func (h *Handler) fillStorageRootDept(r *http.Request, data *StoragePageData) {
 	data.DeptOptions = h.storageDeptOptions(r)
+	data.RootDeptOptions = h.storageRootDeptOptions(r)
 	data.RootNeedsDept = !h.stockPermAll(r, "inventory.create")
 	if h.db == nil {
 		return
 	}
 	var own string
 	_ = h.db.QueryRow(r.Context(), `SELECT COALESCE(department_id::text, '') FROM users WHERE id::text = $1`, getUser(r).ID).Scan(&own)
-	for _, o := range data.DeptOptions {
+	for _, o := range data.RootDeptOptions {
 		if o.ID == own {
 			data.RootDept = own
 		}

@@ -99,7 +99,8 @@
       <div class="form-group"><label class="form-label">Standort</label><input name="location" class="form-input" placeholder="z.B. Halle B"></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><input name="description" class="form-input"></div>
       <div class="form-group" style="grid-column:1/-1"><label class="form-label">{{t "Abteilung"}}</label>
-        <select name="department_id" class="form-input">{{if not .RootNeedsDept}}<option value="">{{t "– keine (für alle mit Lager-Recht sichtbar) –"}}</option>{{end}}{{range .DeptOptions}}<option value="{{.ID}}"{{if eq .ID $.RootDept}} selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+        <select name="department_id" class="form-input">{{if not .RootNeedsDept}}<option value="">{{t "– keine (für alle mit Lager-Recht sichtbar) –"}}</option>{{end}}{{range .RootDeptOptions}}<option value="{{.ID}}"{{if eq .ID $.RootDept}} selected{{end}}>{{.Name}}</option>{{end}}</select>{{if and .RootNeedsDept (not .RootDeptOptions)}}
+        <p class="rec-sub" role="note">{{t "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung."}}</p>{{end}}</div>
     </div>
     {{template "icon-button-toolbar" (dict
       "Class" "end"

@@ -225,9 +225,12 @@ type stockActInput struct {
 	PartDepts, NodeDepts []string
 	NodeStock            int    // Teile mit Bestand im Teilbaum des Orts
 	NodeType             string // Art des Orts (platz: kein Unterort)
-	NodeHasParent        bool   // Ort liegt unter einem anderen (für das Menüband; keine eigene Regel)
-	BookOK               bool   // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
-	SeeMoves, SeeOrder   bool   // Lagerbewegungen bzw. Bestellvorschlag sichtbar
+	// NoRootDept: inventory.create nur in Abteilungen, von denen keine wählbar ist – ein neuer
+	// oberster Lagerort ginge nicht (StorageCreateRoot)
+	NoRootDept         bool
+	NodeHasParent      bool // Ort liegt unter einem anderen (für das Menüband; keine eigene Regel)
+	BookOK             bool // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
+	SeeMoves, SeeOrder bool // Lagerbewegungen bzw. Bestellvorschlag sichtbar
 }
 
 // buildStockActs: was die Person auf der Lagerseite darf – dieselben Regeln wie der Server
@@ -284,6 +287,9 @@ func buildStockActs(in stockActInput) stockActs {
 	// Neu und Buchen
 	out.NewPart = some("inventory.create")
 	out.NewNode = some("inventory.create")
+	if out.NewNode.OK && in.NoRootDept {
+		out.NewNode = no(fmt.Sprintf(tr(lang, "Dafür fehlt das Recht ‚%s‘ in einer Abteilung."), label("inventory.create")))
+	}
 	out.Book = book(some("inventory.book", "inventory.correct"))
 	out.Transfer = no(tr(lang, "Kommt mit Version 0.82.101."))
 	out.Stocktake = some("inventory.book")
@@ -376,6 +382,10 @@ func (h *Handler) stockActsFor(r *http.Request, b *BaseData, sel stockSel) stock
 	in.PartDepts = h.departmentNamesOf(ctx, partDepts)
 	in.NodeDepts = h.departmentNamesOf(ctx, nodeDepts)
 	in.SeeMoves = anywhere("inventory.view")
+	// neuer oberster Lagerort: ohne Recht überall braucht es eine Abteilung mit inventory.create
+	if h.rbac != nil && anywhere("inventory.create") && !h.stockPermAll(r, "inventory.create") {
+		in.NoRootDept = len(h.storageRootDeptOptions(r)) == 0
+	}
 	in.SeeOrder = anywhere("directory.view") || anywhere("directory.edit") // wie canViewPartners
 	return buildStockActs(in)
 }

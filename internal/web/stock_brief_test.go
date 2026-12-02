@@ -171,6 +171,21 @@ func TestStockActsPlatzNoChild(t *testing.T) {
 	}
 }
 
+// Neuer oberster Lagerort ohne wählbare Abteilung (inventory.create nur dort, wo nichts wählbar
+// ist): Taste „Lagerort“ grau mit Grund (Ruling B7).
+func TestStockActsNoRootDept(t *testing.T) {
+	all := func(string) bool { return true }
+	in := stockActInput{Page: "storage", Lang: "de", Can: all, Anywhere: all, CanNode: all, BookOK: true}
+	if a := buildStockActs(in); !a.NewNode.OK {
+		t.Fatalf("mit Abteilung: %+v", a.NewNode)
+	}
+	in.NoRootDept = true
+	a := buildStockActs(in)
+	if a.NewNode.OK || a.NewNode.Why != "Dafür fehlt das Recht ‚inventory.create‘ in einer Abteilung." || !a.NewPart.OK {
+		t.Errorf("ohne wählbare Abteilung: %+v / Teil %+v", a.NewNode, a.NewPart)
+	}
+}
+
 // Auswahl „Liegt in“: ohne den Ort selbst und alles darunter.
 func TestWithoutStorageSubtree(t *testing.T) {
 	tree := []StorageNodeView{{ID: "l1", Name: "L", Type: "lagerort", Children: []StorageNodeView{

@@ -3350,6 +3350,9 @@ type StoragePageData struct {
 	// (die eigene, wenn sie in DeptOptions steht)
 	RootNeedsDept bool
 	RootDept      string
+	// RootDeptOptions: Abteilungen für einen neuen obersten Lagerort – dort inventory.create
+	// (Ruling B7: das genügt; DeptOptions mit inventory.edit gilt für bestehende Orte)
+	RootDeptOptions []deptOption
 }
 
 // Depth: Ebene des Lagerorts (lagerort 0 … platz 3) – Kopieren-Karte: Ziele ab dieser
@@ -3453,9 +3456,9 @@ func storageFormFail(w http.ResponseWriter, status int, msg string) {
 	fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(msg))
 }
 
-// StorageCreateRoot: POST /storage – neuer Lagerort ganz oben. Feld department_id: eigene
-// Abteilung (nur mit inventory.create und inventory.edit in ihr); ohne Abteilung (für alle
-// sichtbar) nur mit inventory.create überall.
+// StorageCreateRoot: POST /storage – neuer Lagerort ganz oben. Feld department_id: eine
+// Abteilung, in der die Person inventory.create hat (Ruling B7: niemand wird ausgesperrt, der
+// heute anlegen darf); ohne Abteilung (für alle sichtbar) nur mit inventory.create überall.
 func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	u := getUser(r)
@@ -3466,8 +3469,8 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 			storageFormFail(w, http.StatusBadRequest, tr(lang, "Abteilung nicht gefunden."))
 			return
 		}
-		if h.rbac == nil || !h.hasPermIn(r, "inventory.create", []string{d}) || !h.mayAssignStorageDept(r, d) {
-			storageFormFail(w, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager bearbeiten“."))
+		if !h.mayCreateRootIn(r, d) {
+			storageFormFail(w, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
 			return
 		}
 		dept = &d

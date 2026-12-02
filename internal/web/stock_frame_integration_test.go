@@ -244,10 +244,11 @@ func TestStorageTreeDragMarkup(t *testing.T) {
 }
 
 // Oberster Lagerort: wer nicht überall anlegen darf, muss eine Abteilung wählen – der Server
-// lehnt ohne Abteilung ab und legt nichts an; die eigene Abteilung ist vorgewählt.
+// lehnt ohne Abteilung ab und legt nichts an; die eigene Abteilung ist vorgewählt. Ruling B7:
+// inventory.create in der Abteilung genügt (ohne inventory.edit dort).
 func TestStorageRootNeedsDept(t *testing.T) {
 	e := newSREnv(t)
-	uA := e.newFrameUser("srnd", "inventory.view@"+e.dA, "inventory.edit@"+e.dA, "inventory.create@"+e.dA)
+	uA := e.newFrameUser("srnd", "inventory.view@"+e.dA, "inventory.create@"+e.dA)
 	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, uA, e.dA)
 	e.warm()
 	e.inRepoRoot()
@@ -260,6 +261,12 @@ func TestStorageRootNeedsDept(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM storage_nodes WHERE name = $1`, name).Scan(&n))
 	if n != 0 {
 		t.Fatalf("trotz Ablehnung angelegt: %d", n)
+	}
+	nameB := "SR-Fremd " + e.sfx
+	w = e.serve("/storage", e.h.StorageCreateRoot, e.req("POST", "/storage", uA, url.Values{"name": {nameB}, "department_id": {e.dB}}))
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM storage_nodes WHERE name = $1`, nameB).Scan(&n))
+	if w.Code != http.StatusForbidden || n != 0 {
+		t.Errorf("fremde Abteilung B: HTTP %d, angelegt %d", w.Code, n)
 	}
 	w = e.serve("/storage", e.h.StorageCreateRoot, e.req("POST", "/storage", uA, url.Values{"name": {"SR-Mit " + e.sfx}, "department_id": {e.dA}}))
 	var id string
@@ -282,8 +289,36 @@ func TestStorageRootNeedsDept(t *testing.T) {
 	if !strings.Contains(body, `id="new-root" style="display:block"`) {
 		t.Error("?neu=1 öffnet die Karte nicht")
 	}
-	// ?kopieren=<id> öffnet die Kopier-Karte für einen sichtbaren Ort
-	if body := e.serve("/storage", e.h.StoragePage, e.req("GET", "/storage?kopieren="+id, uA, nil)).Body.String(); !strings.Contains(body, "/storage/"+id+"/copy") {
+	if strings.Contains(body, "Keine Abteilung wählbar") {
+		t.Error("Hinweis „keine Abteilung wählbar“ trotz Abteilung A")
+	}
+	acts := func(uid string) stockActs {
+		r := e.req("GET", "/storage", uid, nil)
+		return e.h.stockActsFor(r, &BaseData{NewFrame: true, Lang: "de"}, stockSel{})
+	}
+	if a := acts(uA); !a.NewNode.OK {
+		t.Errorf("Taste Lagerort mit inventory.create in A: %+v", a.NewNode)
+	}
+	// ohne inventory.create: Taste grau mit Grund
+	viewer := e.newFrameUser("srnv", "inventory.view@"+e.dA)
+	// inventory.create nur in einer stillgelegten Abteilung: nichts wählbar – grau, Hinweis im Formular
+	dOff := e.dept("SROFF")
+	e.exec(`UPDATE departments SET active = false WHERE id = $1::uuid`, dOff)
+	offOnly := e.newFrameUser("srno", "inventory.view@"+e.dA, "inventory.create@"+dOff)
+	e.warm()
+	if a := acts(viewer); a.NewNode.OK || !strings.Contains(a.NewNode.Why, "fehlt das Recht") {
+		t.Errorf("ohne inventory.create: %+v", a.NewNode)
+	}
+	if a := acts(offOnly); a.NewNode.OK || !strings.Contains(a.NewNode.Why, "in einer Abteilung") {
+		t.Errorf("inventory.create ohne wählbare Abteilung: %+v", a.NewNode)
+	}
+	if body := e.serve("/storage", e.h.StoragePage, e.req("GET", "/storage?neu=1", offOnly, nil)).Body.String(); !strings.Contains(body, "Keine Abteilung wählbar") {
+		t.Error("Hinweis „keine Abteilung wählbar“ fehlt")
+	}
+	// ?kopieren=<id> öffnet die Kopier-Karte für einen sichtbaren Ort (Kopieren braucht inventory.edit)
+	editor := e.newFrameUser("srne", "inventory.view@"+e.dA, "inventory.edit@"+e.dA)
+	e.warm()
+	if body := e.serve("/storage", e.h.StoragePage, e.req("GET", "/storage?kopieren="+id, editor, nil)).Body.String(); !strings.Contains(body, "/storage/"+id+"/copy") {
 		t.Error("?kopieren öffnet die Kopier-Karte nicht")
 	}
 }

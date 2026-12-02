@@ -69,7 +69,8 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 				CurrentParts: 1, ChildType: "platz", ChildTypeLabel: "Platz"}}}}}}
 	st := StoragePageData{Tree: tree, Targets: storageTargets(tree), CanEdit: true, Message: "Angelegt.",
 		DeptOptions: []deptOption{{ID: "d1", Name: "Instandhaltung"}, {ID: "d2", Name: "Werkzeugbau"}}, RootDept: "d1",
-		Stats: map[string]int{"lagerort": 1, "regal": 1, "fach": 1, "platz": 0, "parts": 3}}
+		RootDeptOptions: []deptOption{{ID: "d1", Name: "Instandhaltung"}, {ID: "d2", Name: "Werkzeugbau"}},
+		Stats:           map[string]int{"lagerort": 1, "regal": 1, "fach": 1, "platz": 0, "parts": 3}}
 	st.Title = "Lagerorte"
 	bulk := st
 	bulk.BulkOpen, bulk.BulkDone, bulk.OpenID, bulk.Message, bulk.Err = true, "Sammelanlegen: 18 angelegt", "r1", "", "Fehler beim Laden"

@@ -1782,5 +1782,8 @@
  "An keinem Lagerort Bestand.": "Hiçbir konumda stok yok.",
  "Letzte Bewegungen": "Son hareketler",
  "(Lagerplatz nicht mehr aktiv)": "(konum artık etkin değil)",
- "OK": "Tamam"
+ "OK": "Tamam",
+ "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "Bu departman için „Depo: yedek parça ve depo konumu oluşturma” yetkisi eksik.",
+ "Keine Abteilung wählbar – dafür fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“ in einer Abteilung.": "Seçilebilir departman yok – bir departmanda „Depo: yedek parça ve depo konumu oluşturma” yetkisi eksik.",
+ "Dafür fehlt das Recht ‚%s‘ in einer Abteilung.": "Bunun için bir departmanda ‚%s‘ yetkisi eksik."
 }
