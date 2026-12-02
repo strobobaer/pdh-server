@@ -95,12 +95,12 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 		InfraPath: "Halle › Linie", RefKind: "fault", RefURL: "/faults/f1", RefLabel: "Störung", RefTitle: "Lager defekt", Selected: true,
 		URL: "/inventory/movements?sel=m1"}
 	md := MovementsData{Rows: []MovementRow{row}, Grouped: true, Sel: &row, From: "2026-11-01", To: "2026-12-01", Search: "lager",
-		Groups:    []listGroup[MovementRow]{{Key: "a", Path: "Halle › Linie", Count: 1, Items: []MovementRow{row}, URL: "/inventory/movements?anlage=a"}},
-		Tabs:      []ListTab{{Label: "Alle", URL: "/inventory/movements", Active: true, Count: 1}},
-		Storages:  []partnerOption{{Value: "f1", Label: "Hauptlager › Regal A"}},
-		People:    []UserOption{{ID: "u1", Name: "Tim Technik"}},
-		RefKinds:  []partnerOption{{Value: "fault", Label: "Störung"}},
-		Shown:     1, Limit: 500, ExportURL: "/inventory/movements?export=csv", ResetURL: "/inventory/movements", BaseURL: "/inventory/movements",
+		Groups:   []listGroup[MovementRow]{{Key: "a", Path: "Halle › Linie", Count: 1, Items: []MovementRow{row}, URL: "/inventory/movements?anlage=a"}},
+		Tabs:     []ListTab{{Label: "Alle", URL: "/inventory/movements", Active: true, Count: 1}},
+		Storages: []partnerOption{{Value: "f1", Label: "Hauptlager › Regal A"}},
+		People:   []UserOption{{ID: "u1", Name: "Tim Technik"}},
+		RefKinds: []partnerOption{{Value: "fault", Label: "Störung"}},
+		Shown:    1, Limit: 500, ExportURL: "/inventory/movements?export=csv", ResetURL: "/inventory/movements", BaseURL: "/inventory/movements",
 		Tools: listTools{Info: "1 Bewegung", ExportURL: "/inventory/movements?export=csv", Buttons: true, GroupOn: "/inventory/movements",
 			GroupOff: "/inventory/movements?gruppe=keine", Grouped: true}}
 	md.Title, md.Page = "Lagerbewegungen", "inventory-movements"

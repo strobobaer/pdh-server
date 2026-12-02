@@ -130,6 +130,9 @@ type BaseData struct {
 	// Vorgangsseiten (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten): Baum links und
 	// Menüband-Daten – nur im neuen Rahmen, sonst nil (work_frame.go, work_tree.go)
 	Work *workFrame
+	// Lagerseiten (Ersatzteile, Lagerorte, Lagerbewegungen): Baum links und Menüband-Daten –
+	// nur im neuen Rahmen, sonst nil (stock_frame.go)
+	Stock *stockFrame
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
@@ -140,6 +143,19 @@ type BaseData struct {
 
 // Language: Sprache fuer die Template-Funktion t (siehe bindLang).
 func (b BaseData) Language() string { return b.Lang }
+
+// SideTree: der Baum links im neuen Rahmen (frame.gohtml) – der Vorgänge, sonst der
+// des Lagers, sonst nil. Auf dem Wert definiert, damit ihn jede Seite hat, die
+// BaseData einbettet.
+func (b BaseData) SideTree() *treeView {
+	if b.Work != nil && b.Work.Tree != nil {
+		return b.Work.Tree
+	}
+	if b.Stock != nil && b.Stock.Tree != nil {
+		return b.Stock.Tree
+	}
+	return nil
+}
 
 type DashboardData struct {
 	BaseData
@@ -3321,6 +3337,11 @@ type StoragePageData struct {
 	OpenID            string
 	CanEdit           bool
 	Message, Err      string
+	// Baum und Detail (Paket 2 Material): Formular „Neuer Lagerort“ offen, Vorlage zum
+	// Kopieren und die wählbaren Abteilungen (stock_frame.go)
+	NewOpen     bool
+	CopyNode    *StorageNodeView
+	DeptOptions []deptOption
 }
 
 // storageTypeIcon: Symbol des Lagertyps (icons.go, änderbar unter /admin/icons).

@@ -8,7 +8,7 @@
 {{if .Brand.AppLogo}}<link rel="icon" href="{{.Brand.AppLogo}}"><link rel="manifest" href="/site.webmanifest">{{else}}<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><link rel="manifest" href="/site.webmanifest">{{end}}
 {{template "ui-head" .}}
 <link rel="stylesheet" href="{{uiURL "frame.css"}}">
-{{if and .Work .Work.Tree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{end}}
+{{with .SideTree}}<link rel="stylesheet" href="{{uiURL "worktree.css"}}">{{end}}
 {{template "head" .}}
 </head>
 {{/* Neuer Rahmen (0.90.0 Teil 2): Bereichsleiste, Reiter, Menüband, Strg+K, Statusleiste.
@@ -31,8 +31,8 @@
 {{template "ui-bands" .}}
     <main class="main">
       <div class="print-brand">{{if .Brand.PrintLogo}}<img src="{{.Brand.PrintLogo}}" alt="">{{end}}<span>{{if .CompanyPrint.Name}}{{.CompanyPrint.Name}}{{else}}{{or .Brand.AppName "PDH"}}{{end}} · {{.Title}}{{with .CompanyPrint.Address}}<small class="pb-addr">{{.}}</small>{{end}}</span><span class="pb-date" data-print-date></span></div>
-      {{/* Baum und Detail (0.82.98, work_tree.go): Vorgangsseiten mit Baum links, Mitte = Liste bzw. Detail */}}
-      {{if and .Work .Work.Tree}}<div class="wt" data-wt-kind="{{.Work.Kind.Key}}" data-wt-view="{{.Work.Tree.View}}">{{template "work-tree" .Work.Tree}}<div class="wt-grip" data-wt-grip role="separator" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" tabindex="0" aria-label="{{t "Breite des Baums ändern"}}" title="{{t "Breite des Baums ändern"}}"></div><div class="wt-main" data-block="detail"><button type="button" class="wt-ib wt-unfold" data-wt-collapse aria-expanded="false" aria-label="{{t "Baum aufklappen"}}" title="{{t "Baum aufklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>{{if and (ne .Work.Tree.View "tree") .Work.Tree.BackURL}}<a class="wt-back" href="{{.Work.Tree.BackURL}}"><i class="ti ti-chevron-left" aria-hidden="true"></i> {{t "Zurück"}}</a>{{end}}{{template "content" .}}</div></div>{{else}}{{template "content" .}}{{end}}
+      {{/* Baum und Detail (0.82.98, tree_frame.go): Vorgangs- und Lagerseiten mit Baum links, Mitte = Liste bzw. Detail */}}
+      {{with .SideTree}}<div class="wt" data-wt-kind="{{.Kind}}" data-wt-view="{{.View}}">{{template "work-tree" .}}<div class="wt-grip" data-wt-grip role="separator" aria-orientation="vertical" aria-valuemin="240" aria-valuemax="480" tabindex="0" aria-label="{{t "Breite des Baums ändern"}}" title="{{t "Breite des Baums ändern"}}"></div><div class="wt-main" data-block="detail"><button type="button" class="wt-ib wt-unfold" data-wt-collapse aria-expanded="false" aria-label="{{t "Baum aufklappen"}}" title="{{t "Baum aufklappen"}}"><i class="ti ti-layout-sidebar" aria-hidden="true"></i></button>{{if and (ne .View "tree") .BackURL}}<a class="wt-back" href="{{.BackURL}}"><i class="ti ti-chevron-left" aria-hidden="true"></i> {{t "Zurück"}}</a>{{end}}{{template "content" $}}</div></div>{{else}}{{template "content" .}}{{end}}
     </main>
   </div>
 {{template "ui-context" .}}
@@ -58,7 +58,7 @@
 <div class="frame-log" id="frame-log" role="log" aria-label="{{t "Letzte Meldungen"}}" hidden><ol></ol></div>
 {{template "ui-scripts" .}}
 <script src="{{uiURL "pdh-frame.js"}}"></script>
-{{if and .Work .Work.Tree}}<script src="{{uiURL "pdh-tree.js"}}"></script>{{end}}
+{{with .SideTree}}<script src="{{uiURL "pdh-tree.js"}}"></script>{{end}}
 <script src="{{uiURL "pdh-edit.js"}}"></script>
 </body>
 </html>

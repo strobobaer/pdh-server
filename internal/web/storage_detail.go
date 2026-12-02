@@ -40,6 +40,12 @@ type StorageDetailData struct {
 	PartCount                                                        int
 	StockValue                                                       string
 	Error                                                            string
+	// Baum und Detail (Paket 2 Material): Reiter „Bearbeiten“ im Baum-Modus –
+	// Rechte am Ort, eigene und wirksame Abteilung, Auswahl Abteilung und „Liegt in“
+	CanEdit, CanCreate         bool
+	DeptOwn, DeptEff, DeptName string
+	DeptOptions                []deptOption
+	ParentOptions              []storageTarget
 }
 
 func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {

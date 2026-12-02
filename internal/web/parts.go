@@ -112,6 +112,10 @@ type InventoryListData struct {
 	Categories    []string
 	LowStockParts []PartView // Kontextleiste
 	Error         string
+	// Baum und Detail (Paket 2 Material): Formular „Neues Teil“ im Baum-Modus
+	// (inventory.create) und gewählter Lagerort (?lagerort=, "ohne" = ohne Lagerort)
+	CanCreate bool
+	Lagerort  string
 }
 
 const partNoCategory = "__none"
