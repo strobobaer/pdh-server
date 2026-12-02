@@ -57,6 +57,9 @@ type uiAreaPrefs struct {
 	Favorites []string `json:"favorites,omitempty"`
 	// Quick: eigene Schnellstart-Auswahl je Bereich (quickstart.go, 0.82.83).
 	Quick map[string][]string `json:"quick,omitempty"`
+	// Tree: Baum der Vorgangsseiten (Ansicht › Baum, work_frame.go): "full" (Vorgabe)
+	// oder "plant" (nur Anlagen). Eigener Schreibweg setOwnTreeMode.
+	Tree string `json:"tree,omitempty"`
 }
 
 // Home: Ziel des Bereichsknopfs – die erste Unterseite, die nicht in mehreren Bereichen
@@ -104,6 +107,9 @@ func sanitizeAreaPrefs(p uiAreaPrefs) uiAreaPrefs {
 		}
 	}
 	out.Quick = sanitizeQuick(p.Quick)
+	if p.Tree == workTreeModeFull || p.Tree == workTreeModePlant {
+		out.Tree = p.Tree
+	}
 	return out
 }
 
@@ -256,12 +262,14 @@ func mergeAreaOrder(stored, submitted []string) []string {
 }
 
 // areaPrefsRequest: {"fav":"<Eintrag>"} heftet an oder löst, {"order":[…]} ordnet,
-// {"reset_order":true} folgt wieder der Firma, {"reset":true} löscht alles Eigene.
+// {"reset_order":true} folgt wieder der Firma, {"reset":true} löscht alles Eigene,
+// {"tree":"full|plant"} merkt den Baum der Vorgangsseiten (Ansicht › Baum).
 type areaPrefsRequest struct {
 	Order      []string `json:"order"`
 	Fav        string   `json:"fav"`
 	ResetOrder bool     `json:"reset_order"`
 	Reset      bool     `json:"reset"`
+	Tree       string   `json:"tree"`
 }
 
 // readAreaPrefs: Anfrage lesen (höchstens 8 KB).
@@ -277,21 +285,41 @@ func readAreaPrefs(r *http.Request) (areaPrefsRequest, bool) {
 func (h *Handler) setOwnAreaPrefs(ctx context.Context, uid string, p uiAreaPrefs) error {
 	p = sanitizeAreaPrefs(p)
 	val := ""
-	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 {
+	if len(p.Order) > 0 || len(p.Favorites) > 0 || len(p.Quick) > 0 || p.Tree != "" {
 		b, _ := json.Marshal(p)
 		val = string(b)
 	}
 	if h.db == nil {
 		return h.setUpdateSetting(ctx, "users."+uid+".ui_areas", val)
 	}
-	// Die Schnellstart-Auswahl (Schlüssel quick) bleibt so, wie sie in der Datenbank
-	// steht – sie hat einen eigenen Schreibweg (updateOwnQuick, quickstart.go). So
-	// überschreibt das Speichern von Favoriten nie eine gleichzeitig gespeicherte
-	// Schnellstart-Auswahl.
-	p.Quick = nil
+	// Die Schnellstart-Auswahl (Schlüssel quick) und der Baum der Vorgangsseiten
+	// (Schlüssel tree) bleiben so, wie sie in der Datenbank stehen – sie haben eigene
+	// Schreibwege (updateOwnQuick in quickstart.go, setOwnTreeMode). So überschreibt
+	// das Speichern von Favoriten nie eine gleichzeitig gespeicherte Auswahl.
+	p.Quick, p.Tree = nil, ""
 	b, _ := json.Marshal(p)
-	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick')), '{}'::jsonb)
+	_, err := h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(jsonb_strip_nulls($2::jsonb || jsonb_build_object('quick', ui_areas->'quick', 'tree', ui_areas->'tree')), '{}'::jsonb)
 		WHERE id = $1::uuid`, uid, string(b))
+	return err
+}
+
+// setOwnTreeMode: merkt nur den Baum der Vorgangsseiten (Schlüssel tree in
+// users.ui_areas); "" löscht ihn. Favoriten, Reihenfolge und Schnellstart bleiben.
+func (h *Handler) setOwnTreeMode(ctx context.Context, uid, mode string) error {
+	if mode != workTreeModeFull && mode != workTreeModePlant {
+		mode = ""
+	}
+	if h.db == nil { // nur Tests ohne Datenbank
+		p := h.ownAreaPrefs(ctx, uid)
+		p.Tree = mode
+		return h.setOwnAreaPrefs(ctx, uid, p)
+	}
+	var err error
+	if mode == "" {
+		_, err = h.db.Exec(ctx, `UPDATE users SET ui_areas = NULLIF(COALESCE(ui_areas, '{}'::jsonb) - 'tree', '{}'::jsonb) WHERE id = $1::uuid`, uid)
+	} else {
+		_, err = h.db.Exec(ctx, `UPDATE users SET ui_areas = jsonb_set(COALESCE(ui_areas, '{}'::jsonb), '{tree}', to_jsonb($2::text)) WHERE id = $1::uuid`, uid, mode)
+	}
 	return err
 }
 
@@ -310,6 +338,19 @@ func (h *Handler) UIAreasSaveWeb(w http.ResponseWriter, r *http.Request) {
 	req, ok := readAreaPrefs(r)
 	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "ungültige Anordnung"})
+		return
+	}
+	if req.Tree != "" && !req.Reset {
+		// Baum der Vorgangsseiten: eigener Schreibweg, nur die beiden bekannten Werte.
+		if req.Tree != workTreeModeFull && req.Tree != workTreeModePlant {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "unbekannte Baum-Ansicht"})
+			return
+		}
+		if err := h.setOwnTreeMode(r.Context(), uid, req.Tree); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "nicht gespeichert"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"success": true})
 		return
 	}
 	p := h.ownAreaPrefs(r.Context(), uid)
@@ -348,6 +389,12 @@ func (h *Handler) UIAreasSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.setOwnAreaPrefs(r.Context(), uid, p); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "nicht gespeichert"})
 		return
+	}
+	if req.Reset && h.db != nil { // „alles Eigene“ – auch der Baum (ohne DB schon mit p geleert)
+		if err := h.setOwnTreeMode(r.Context(), uid, ""); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": "nicht gespeichert"})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }

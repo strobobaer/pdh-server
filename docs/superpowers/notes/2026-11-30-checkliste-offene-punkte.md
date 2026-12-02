@@ -1,4 +1,4 @@
-# Checkliste: offene und teilweise umgesetzte Punkte (Stand 01.12.2026, 0.82.97)
+# Checkliste: offene und teilweise umgesetzte Punkte (Stand 02.12.2026, 0.82.97)
 
 Grundlage: Entwurf 0.90.0 (`docs/superpowers/specs/2026-11-25-einheitliche-oberflaeche-design.md`,
 Abschnitte 5–13), Liste „Offene Punkte“ in `AGENTS.md` und der Code von `main`.
@@ -153,11 +153,47 @@ Entwurf `docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md`, 
 „PDH – Seitenaufbau Baum und Detail“. Entschieden: Raster auch für Baum und Detail; Baum immer
 vollständig (Kürzen auf Wunsch); erst dieser Umbau, dann „Vorlagen und Buchung“ 4–8; Bereiche ohne
 Sicht unsichtbar, Funktionen ausgegraut.
-- [ ] Paket 1: Baustein „Baum und Detail“ + Vorgänge (Störungen, Tickets, Aufgaben, Wartung,
+- [x] Paket 1 = 0.82.98: Baustein „Baum und Detail“ + Vorgänge (Störungen, Tickets, Aufgaben, Wartung,
   Rüstzeiten): Vorgänge als Blätter im Infrastrukturbaum, Detail in der Mitte, Reiter im Menüband
   und als Auswahl, Funktionen ausgegraut ohne Recht, Standard Liste, keine doppelte Überschrift,
   globales Suchfeld im Menüband.
+- [ ] 0.82.99 Kurzdetail aufklappen (Anwender 02.12.2026): Zeile in der Liste bzw. Vorgang im
+  Baum klappt unter der Zeile eine Kurzansicht auf; volle Detailseite per Doppelklick oder
+  „Öffnen“ im Menüband; Knöpfe nur im Menüband, für die aufgeklappte Zeile. Vor Paket 2.
 - [ ] Paket 2: Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen).
 - [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen).
 - [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
-- [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen, Daten, KVP, Projekte, Stillstände).
+- [ ] Paket 5: übrige Bereiche (Planung, Anlagen, Wissen – mit dem neuen Rechtskataster, siehe F –, Daten, KVP, Projekte, Stillstände).
+
+## F. Rechtskataster im Bereich Wissen (Anwender 02.12.2026)
+
+Wunsch: „Setze bitte die aktuelle Maschinenrichtlinie noch unter Wissen als Rechtskataster zum
+Erweitern – BGV und VDE Vorschriften, Abnahmen usw.“ Noch nicht begonnen, erst Entwurf.
+- [ ] Rechtskataster als neue Seite im Bereich **Wissen** (heute: Handbuch, Prozesse, Anweisungen,
+  Formulare, M365, Schulungen – `nav_areas.go`). Je Eintrag: Kürzel, Titel, Art (EU-Recht, Gesetz,
+  Verordnung, DGUV, VDE/DIN-Norm, Technische Regel, Abnahme), Fassung, gültig von/bis, Link zur
+  Quelle, Kurzfassung „Was heißt das für uns?“, zuständige Person, nächste Überprüfung, betroffene
+  Anlagen.
+- [ ] Startbestand **Maschinen**: Maschinenrichtlinie 2006/42/EG (gilt bis 19.01.2027) und die
+  **Maschinenverordnung (EU) 2023/1230**, die sie ab **20.01.2027** ablöst – beide mit Gültigkeit,
+  damit der Wechsel im Kataster sichtbar ist.
+- [ ] Erweiterbar um **DGUV-Vorschriften** (die früheren BGV, z. B. DGUV Vorschrift 1 und 3),
+  **VDE-Bestimmungen** (z. B. DIN VDE 0105-100, DIN VDE 0701-0702, DIN EN 60204-1), BetrSichV,
+  ArbSchG, TRBS – und **Abnahmen** (z. B. Prüfung vor Inbetriebnahme nach BetrSichV §14,
+  CE-Konformität und Abnahme neuer Maschinen).
+- [ ] Verbindung zum Bestand: das Feld **Grundlage** der Prüfpflichten und Gefährdungsbeurteilungen
+  an der Anlage (Reiter „Prüfungen & GBU“, Migration 109) wählt künftig einen Kataster-Eintrag statt
+  freiem Text; Abnahmen als eigene Art der Prüfpflicht.
+- Entschieden (Anwender 02.12.2026, „1ok, 2ok, 3ok“):
+  1. Eigene Rechte `legal.view` (ansehen), `legal.edit` (pflegen), `legal.admin`
+     (Bereichsadministrator, endgültig löschen) – nach den Regeln in AGENTS.md per Migration
+     anlegen und den Rollen geben, die heute die Prüfpflichten pflegen.
+  2. Das PDH bringt Einträge mit: EU-Rechtstexte mit Link, für DIN/VDE-Normen nur Verweis und
+     eigene Kurzfassung (kein Normtext).
+  3. Gebaut im Umbau „Baum und Detail“, Paket 5 (übrige Bereiche, mit Wissen), gleich als
+     Baum-und-Detail-Seite.
+- Erinnerung (Anwender 02.12.2026): an die **verantwortliche Person**, die je Vorschrift
+  angelegt und aus dem Benutzerstamm gewählt wird; der Zeitpunkt ist einstellbar nach dem
+  **Prüfzyklus** – so wie bei den prüfpflichtigen Anlagen und Geräten (Prüfpflichten im Reiter
+  „Prüfungen & GBU“, Migration 109). Vorschlag für den Entwurf: dieselbe Logik (Intervall,
+  nächste Fälligkeit, Vorwarnzeit, gelb/rot) wiederverwenden statt eine zweite bauen.

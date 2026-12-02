@@ -1,0 +1,282 @@
+===== open =====
+
+
+<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
+  
+
+<a href="/projects/p1"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div style="flex:1;min-width:200px">
+    <h1 style="font-size:18px;font-weight:600">Kabel ziehen</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px"> · Projekt: Umbau</p>
+  </div>
+  <span class="badge b-red" style="font-size:12px;padding:4px 12px">high</span>
+  <span class="badge b-amber" style="font-size:12px;padding:4px 12px">Offen</span>
+</div>
+
+
+<div class="rmeta-wrap" id="rmeta-a1" hx-get="/records/meta/task/a1" hx-trigger="load" hx-swap="innerHTML"></div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
+  <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>0</b></a>
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+
+
+<div class="card md-do">
+  <div class="md-do-text">
+    <b>Aufgabe erledigen</b>
+    <span>fällig 03.10.2026 · Material → Zeit → wer war dabei → Kommentar → <b>Fertig</b> oder <b>geht noch weiter</b></span>
+  </div>
+  <button type="button" class="btn cw-finish md-do-btn" onclick="pdhComplete('task','a1')"><i class="ti ti-circle-check"></i> Erledigen</button>
+</div>
+
+
+<div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-title">Beschreibung</div>
+      <p style="font-size:13px;line-height:1.7;color:var(--muted)">Halle 2</p>
+    </div>
+
+    
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-title"><span>Details</span><a class="card-action rec-tab" data-tab="edit" href="?tab=edit" style="padding:0"><i class="ti ti-edit"></i> Bearbeiten</a></div>
+      <dl class="w11-props">
+        <dt>Status</dt><dd><span class="badge b-amber">Offen</span></dd>
+        <dt>Priorität</dt><dd><span class="badge b-red">high</span></dd>
+        
+        <dt>Termin</dt><dd>03.10.2026</dd>
+        <dt>Zugewiesen</dt><dd>Tim Technik</dd>
+        <dt>Verantwortlich</dt><dd>Tim Technik</dd>
+        <dt>Projekt</dt><dd><a href="/projects/p1" style="color:var(--accent)">Umbau</a></dd>
+        <dt>Infrastruktur</dt><dd>Halle 2</dd>
+      </dl>
+    </div>
+    <div class="card">
+      <div class="card-title">Beteiligte</div>
+      <div id="record-parties" hx-get="/records/task/a1/parties" hx-trigger="load" hx-swap="innerHTML"></div>
+    </div>
+  </div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="edit">
+  <div class="rec-edit">
+    <div class="w11-group">Zuständigkeit</div>
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Zugewiesen">
+      <i class="ti ti-users w11-row-icon"></i>
+      <div class="w11-row-text"><b>Zugewiesen</b><span>Wer die Aufgabe macht. Mehrere mit Strg bzw. lange antippen.</span></div>
+      <div class="w11-row-ctl">
+        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
+          <option value="u1" selected>Tim Technik</option>
+        </select>
+      </div>
+    </div>
+    <div class="w11-row" data-save="/records/task/a1/group" data-label="Gruppe">
+      <i class="ti ti-users-group w11-row-icon"></i>
+      <div class="w11-row-text"><b>Zugewiesene Gruppe</b><span>Alle Mitglieder sehen die Aufgabe unter „Mir zugewiesen“.</span></div>
+      <div class="w11-row-ctl"><select name="assigned_group_id" class="form-input" aria-label="Zugewiesene Gruppe" hx-get="/records/task/a1/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
+    </div>
+    <div class="w11-group">Zuordnung</div>
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Termin">
+      <i class="ti ti-calendar w11-row-icon"></i>
+      <div class="w11-row-text"><b>Termin</b><span>Bis wann die Aufgabe erledigt sein soll.</span></div>
+      <div class="w11-row-ctl"><input type="date" name="due_date" class="form-input" value="2026-10-03" aria-label="Termin"></div>
+    </div>
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-clear="infrastructure_id:clear_infrastructure" data-label="Infrastruktur">
+      <i class="ti ti-building-factory-2 w11-row-icon"></i>
+      <div class="w11-row-text"><b>Infrastruktur</b><span>Optional: Anlage oder Bereich, zu der die Aufgabe gehört.</span></div>
+      <div class="w11-row-ctl">
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Anlage / Bereich</label>
+  
+  <input type="hidden" id="task-infra-id" name="infrastructure_id" value="i1" data-initial="i1" >
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="task-infra-id"
+       data-selected-label="task-infra-selected">
+    <div class="infra-picker-head">
+      <div id="task-infra-selected" class="infra-picker-selected">
+        Halle 2
+      </div>
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled btn-small" style="" aria-label="Leeren" title="Leeren"
+   
+   onclick="clearInfraPicker(this.closest(&#39;[data-infra-picker]&#39;))"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Leeren</span>
+</button>
+
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+</div>
+    </div>
+    
+    <div class="w11-row" data-save="/api/v1/tasks/a1/edit" data-json data-label="Farbe">
+      <i class="ti ti-palette w11-row-icon"></i>
+      <div class="w11-row-text"><b>Farbe im Gantt</b><span>Optional: so erscheint die Aufgabe im Zeitplan des Projekts.</span></div>
+      <div class="w11-row-ctl"><input type="color" name="color" class="form-input" aria-label="Farbe" style="width:60px;height:36px;padding:2px" value="#4f6ef7"></div>
+    </div>
+    
+    <div class="w11-actions">
+      <div class="w11-infobar" role="status"></div>
+      <button class="btn btn-primary" type="button" onclick="pdhRecSave(this)"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="work">
+  
+<div hx-get="/records/actions/task/a1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Maßnahmen">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Maßnahmen werden geladen…</div>
+</div>
+
+
+  
+  <div class="card">
+    <div class="card-title">Ersatzteile</div>
+    <div id="task-parts-list" style="margin-bottom:10px;font-size:12px;color:var(--muted)">Lade...</div>
+    <button type="button" class="btn" onclick="openTaskPartModal()"><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+  </div>
+
+  
+<div id="task-part-modal" class="w11-dialog" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ta-part-title">
+  <div class="w11-dialog-box">
+    <div class="w11-dialog-body">
+      <h2 id="ta-part-title">Ersatzteil reservieren</h2>
+      <div class="form-group">
+        <label class="form-label" for="ta-part-search">Ersatzteil</label>
+        <input id="ta-part-search" class="form-input" placeholder="Name oder Teilenummer suchen" data-fn="filterTaskParts" oninput="window[this.dataset.fn]()" autocomplete="off">
+        <div id="ta-part-results" class="w11-pick" style="display:none"></div>
+        <input type="hidden" id="ta-part-id">
+        <div id="ta-part-selected" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ta-part-location">Lagerort</label>
+        <select id="ta-part-location" class="form-input"><option value="">Lade Lagerorte...</option></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ta-part-qty">Menge</label>
+        <input id="ta-part-qty" type="number" step="0.001" class="form-input" value="1">
+      </div>
+      <div id="ta-part-error" class="w11-infobar error" style="display:none;margin:0"></div>
+    </div>
+    <div class="w11-dialog-foot">
+      <button type="button" class="btn btn-primary" data-fn="bookTaskPart" onclick="window[this.dataset.fn]()">Reservieren</button>
+      <button type="button" class="btn" data-fn="closeTaskPartModal" onclick="window[this.dataset.fn]()">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+  
+</div>
+
+
+<div class="rec-pane" data-pane="time">
+  <div class="rec-edit">
+    <div class="w11-row">
+      <i class="ti ti-clock w11-row-icon"></i>
+      <div class="w11-row-text"><b>Zeiterfassung</b><span>Startet deine Zeit für diese Aufgabe.</span></div>
+      
+      <button type="button" class="btn btn-primary" onclick="startTaskTime()"><i class="ti ti-player-play"></i> Zeit erfassen</button>
+      
+    </div>
+    <div id="task-time-result" style="font-size:12px"></div>
+    <div class="w11-group">Zeiteinträge</div>
+    
+    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
+    
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="fields">
+  <div class="card">
+<div id="rf-task-a1" hx-get="/records/fields/task/a1" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><span><i class="ti ti-paperclip"></i> Fotos & Dokumente</span></div>
+    <div id="attachments-a1" data-attach-ref="task:a1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="task" data-id="a1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+</div>
+
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="links">
+<div hx-get="/records/links/task/a1" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Verknüpfungen werden geladen…</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/task/a1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+

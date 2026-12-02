@@ -242,6 +242,13 @@ type workArea struct {
 	Notice                  string
 	OpenCount, OverdueCount int
 	UnassignedCount         int
+	// TreeMode: Liste im neuen Rahmen mit dem Baum links (work_tree.go) – ohne
+	// alte Baumspalte, Vorschau und Chips im Inhalt.
+	TreeMode bool
+	// open/nodes: offene Vorgänge und Anlagenbaum der Anfrage, damit der Baum
+	// (attachWorkTree) sie ohne zweiten Datenbankzugriff nutzt.
+	open  []workCard
+	nodes []InfraNodeView
 }
 
 type WorkBoardData struct {
@@ -311,21 +318,32 @@ func prioRank(p string) int {
 func (h *Handler) WorkBoardPage(w http.ResponseWriter, r *http.Request, kindKey string) {
 	k := workKinds[kindKey]
 	d := WorkBoardData{BaseData: h.baseData(r, k.Page, k.Title, k.Context)}
-	d.Area = h.buildWorkArea(r, k, "")
+	d.Area = h.buildWorkAreaFrame(r, k, "", d.BaseData.NewFrame)
 	d.NoNew = k.Key == setupRef && !h.setupCan(r, permSetupEdit, "")
 	if k.Key == "task" {
 		d.Area.Extra = []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
 	}
+	if d.BaseData.NewFrame && workExportWanted(r, &d.Area) { // Liste als CSV (Menüband „Liste“, nur neuer Rahmen)
+		writeWorkCSV(w, k, d.Area.Items)
+		return
+	}
+	h.attachWorkTree(r, &d.BaseData, k.Key, workSel{}, &d.Area) // nur im neuen Rahmen
 	h.render(w, "work_board", d)
 }
 
 // buildWorkArea fuellt den gewaehlten Reiter; tab leer = aus der Adresse.
 func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workArea {
+	return h.buildWorkAreaFrame(r, k, tab, false)
+}
+
+// buildWorkAreaFrame wie buildWorkArea; im neuen Rahmen (newFrame) öffnet die Seite
+// ohne Reiter mit der Liste statt dem Dashboard (workRouteFrame, work_frame.go).
+func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, newFrame bool) workArea {
 	k.Icon = recordIcon(k.Module) // Symbol-Tabelle (icons.go)
 	q := r.URL.Query()
 	a := workArea{Kind: k, Q: strings.TrimSpace(q.Get("q")), Prio: q.Get("prio"), Infra: q.Get("infra"), Project: q.Get("project"),
 		Notice: q.Get("notice")}
-	a.Tab, a.Chip = workRoute(q)
+	a.Tab, a.Chip = workRouteFrame(q, newFrame)
 	if tab != "" {
 		a.Tab = tab
 	}
@@ -338,6 +356,7 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 	}
 	ctx := r.Context()
 	open := h.workOpenCards(r, k)
+	a.open = open // für den Baum (attachWorkTree) ohne zweite Abfrage
 	a.countOpen(open)
 	a.options(open)
 	switch a.Tab {
@@ -346,6 +365,7 @@ func (h *Handler) buildWorkArea(r *http.Request, k workKind, tab string) workAre
 	case "items":
 		// Baum einmal laden: er filtert (mit Unteranlagen) und wird links angezeigt
 		tree := h.infraTreeViews(ctx)
+		a.nodes = tree
 		a.InfraSet = infraSubtreeIDs(tree, a.Infra)
 		a.InfraLabel = workInfraLabel(tree, a.Infra, a.InfraOptions)
 		a.buildChips(open)

@@ -5,7 +5,8 @@
      Dashboard · Vorgaenge (Chips) · Board · Regeln. Bausteine in widgets/work_board.gohtml.
      Bearbeitet und abgeschlossen wird im Abschluss-Assistenten: pdhComplete(art, id). */}}
 {{$a := .Area}}{{$k := $a.Kind}}
-<div class="mt-head">
+{{if .Work}}{{/* Neuer Rahmen (.Work): Titel, Zahlen, „Neu“ und die Reiter stehen im Menüband
+     (Gruppen Neu und Ansichten) – im Inhalt bleibt nur die Meldung. */}}{{template "wa-notice" $a}}{{else}}<div class="mt-head">
   <div>
     <h1><i class="ti {{$k.Icon}}"></i> {{$k.Title}}{{if $a.ProjectName}} · {{$a.ProjectName}}{{end}}</h1>
     <p>{{$a.OpenCount}} offen{{if $a.OverdueCount}} · <span class="mt-red">{{$a.OverdueCount}} überfällig</span>{{end}}{{if $a.UnassignedCount}} · {{$a.UnassignedCount}} ohne Zuweisung{{end}}</p>
@@ -16,7 +17,7 @@
     {{else}}<button type="button" class="btn btn-primary" onclick="pdhCreate('{{$k.Key}}')"><i class="ti ti-plus"></i> {{if eq $k.Key "fault"}}Störung melden{{else}}Neu{{end}}</button>{{end}}
   </div>
 </div>
-{{template "wa-nav" $a}}
+{{template "wa-nav" $a}}{{end}}
 {{template "wa-pane" $a}}
 {{end}}
 

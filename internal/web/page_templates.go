@@ -41,9 +41,9 @@ type pageTplDef struct {
 var pageTemplateDefs = []pageTplDef{
 	{tplCockpit, "Cockpit", "Kacheln und Widgets im Raster: Dashboard, Leitstand, Schnellübersicht, Statistik.", "ti-layout-dashboard",
 		[]string{"Bearbeiten", "Speichern", "Als Standard für alle setzen", "Widget hinzufügen"}},
-	{tplListe, "Liste", "Listen mit Filter, Gruppen nach Infrastruktur und Detail daneben: Vorgänge, Ersatzteile, IT-Assets, Benutzer.", "ti-list",
+	{tplListe, "Liste", "Listen mit Filter, Gruppen nach Infrastruktur und Detail daneben, im neuen Rahmen bei Vorgängen mit dem Baum links: Vorgänge, Ersatzteile, IT-Assets, Benutzer.", "ti-list",
 		[]string{"Neu", "Öffnen", "Zuweisen", "Exportieren", "Drucken", "Spalten"}},
-	{tplDetail, "Detail", "Ein Vorgang oder Datensatz: Kopf mit den wichtigsten Angaben, Reiter darunter.", "ti-file-description",
+	{tplDetail, "Detail", "Ein Vorgang oder Datensatz: Kopf mit den wichtigsten Angaben, Reiter darunter – im neuen Rahmen bei Vorgängen mit dem Baum links und den Reitern im Menüband.", "ti-file-description",
 		[]string{"Speichern", "Zuweisen", "Warten", "Fertigstellen", "Drucken"}},
 	{tplEinst, "Einstellungen", "Optionen in Abschnitten: Core- und Server-Einstellungen, Regeln, eigene Vorgaben.", "ti-settings",
 		[]string{"Speichern", "Zurücksetzen", "Testen"}},

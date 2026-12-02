@@ -1,0 +1,246 @@
+package web
+
+import (
+	"bytes"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Baum und Detail (0.82.98): Rahmen-Layout und Baum-Oberfläche (frame.gohtml,
+// widgets/work_tree.gohtml, worktree.css, pdh-tree.js).
+
+// workTreeRenderView: Baum mit zwei Ebenen, gewähltem Blatt, Grenze und „Ohne Anlage“.
+func workTreeRenderView() *workTreeView {
+	return &workTreeView{Kind: "fault", Base: "/faults", Plural: "Störungen", Mode: workTreeModeFull, View: "detail",
+		Chip: "open", Selected: "f1", ListURL: "/faults?tab=items&chip=open", BackURL: "/faults?tab=items&chip=open&infra=i1",
+		Summary: "3 offen", Total: 3,
+		Chips: []workChip{{Key: "open", Label: "Alle offenen", Count: 3, URL: "/faults?tab=items&chip=open", Active: true},
+			{Key: "mine", Label: "Meine", Count: 0, URL: "/faults?tab=items&chip=mine"}},
+		Nodes: []workTreeNode{{ID: "h1", Name: "Halle", Path: "Halle", Icon: "ti-building", URL: "/faults?tab=items&chip=open&infra=h1",
+			Level: 1, Count: 2, Open: true,
+			Children: []workTreeNode{{ID: "i1", Name: "Presse 3", Path: "Halle › Presse 3", Icon: "ti-building-factory-2",
+				URL: "/faults?tab=items&chip=open&infra=i1", Level: 2, Count: 2, Open: true, More: 4, MoreURL: "/faults?tab=items&chip=open&infra=i1",
+				Leaves: []workTreeLeaf{
+					{ID: "f1", Title: "Presse steht", URL: "/faults/f1?chip=open", Dot: "d-red", PrioLabel: "Hoch", StatusLabel: "In Bearbeitung", StatusClass: "b-blue", Active: true},
+					{ID: "f2", Title: "Öl tropft", URL: "/faults/f2?chip=open", Dot: "d-amber", PrioLabel: "Mittel", StatusLabel: "Offen", StatusClass: "b-amber", Overdue: true},
+				}},
+				{ID: "i2", Name: "Leere Linie", Path: "Halle › Leere Linie", Level: 2, URL: "/faults?tab=items&infra=i2"}},
+		}},
+		NoInfra: &workTreeNode{ID: workTreeNoInfraID, Name: "Ohne Anlage", Path: "Ohne Anlage", Icon: "ti-building-off", Level: 1, Count: 1, Open: true,
+			Leaves: []workTreeLeaf{{ID: "f3", Title: "Ohne Ort", URL: "/faults/f3?chip=open", StatusLabel: "Offen", StatusClass: "b-amber"}}},
+	}
+}
+
+func workTreeFaultPage(newFrame bool, tree *workTreeView) FaultDetailData {
+	d := FaultDetailData{Fault: FaultDetailView{ID: "f1", Title: "Presse steht", Status: "in_progress", StatusLabel: "In Bearbeitung",
+		StatusClass: "b-blue", Severity: "high", SeverityClass: "b-red", InfraID: "i1", InfraName: "Presse 3"},
+		Users: []UserOption{{ID: "u1", Name: "Tim Technik"}}}
+	d.Title = "Presse steht"
+	d.Look = d.Brand.DefaultLook()
+	d.NewFrame = newFrame
+	d.Work = &workFrame{Kind: workKinds["fault"], Tree: tree}
+	return d
+}
+
+// renderWorkTreeOnly: nur der Baum (Vorlage work-tree).
+func renderWorkTreeOnly(t *testing.T, v *workTreeView) string {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := loadTestTemplates(t).ExecuteTemplate(&buf, "work-tree", v); err != nil {
+		t.Fatalf("work-tree: %v", err)
+	}
+	return buf.String()
+}
+
+func TestFrameRendersWorkTree(t *testing.T) {
+	out := renderFrameForTest(t, "fault_detail", workTreeFaultPage(true, workTreeRenderView()))
+	for _, want := range []string{`<div class="wt" data-wt-kind="fault" data-wt-view="detail">`, `role="tree"`,
+		`class="wt-tree" data-block="tree"`, `class="wt-main" data-block="detail"`, `data-wt-grip role="separator"`,
+		`aria-selected="true" data-wt-leaf="f1"`, `aria-selected="false" data-wt-leaf="f2"`,
+		`class="wt-back" href="/faults?tab=items&amp;chip=open&amp;infra=i1"`, `data-wt-collapse`,
+		uiURL("worktree.css"), uiURL("pdh-tree.js"), "Presse steht", `class="rec-tabs`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Detailseite mit Baum ohne %q", want)
+		}
+	}
+	// Der Inhalt steht in der Mitte, der Baum davor.
+	if i, j := strings.Index(out, `class="wt-tree"`), strings.Index(out, `class="wt-main"`); i < 0 || j < i {
+		t.Error("Baum steht nicht vor der Mitte")
+	}
+	if strings.Index(out, uiURL("pdh-tree.js")) < strings.Index(out, uiURL("pdh-frame.js")) {
+		t.Error("pdh-tree.js muss nach pdh-frame.js kommen")
+	}
+	// Liste am Handy: Baum-Ansicht ohne „Zurück“
+	v := workTreeRenderView()
+	v.View, v.Selected = "tree", ""
+	if list := renderFrameForTest(t, "fault_detail", workTreeFaultPage(true, v)); strings.Contains(list, `class="wt-back"`) ||
+		!strings.Contains(list, `data-wt-view="tree"`) {
+		t.Error("Baum-Ansicht zeigt „Zurück“ oder falsche Ansicht")
+	}
+}
+
+func TestFrameNoTreeWithoutWork(t *testing.T) {
+	cases := map[string]string{
+		"server_config neu": renderFrameForTest(t, "server_config", frameTestData(true)),
+		"Detail ohne Baum":  renderFrameForTest(t, "fault_detail", workTreeFaultPage(true, nil)), // z. B. eingebettet (?embed=1)
+		"Detail klassisch":  renderFrameForTest(t, "fault_detail", workTreeFaultPage(false, workTreeRenderView())),
+	}
+	for name, out := range cases {
+		for _, bad := range []string{`class="wt"`, `role="tree"`, uiURL("worktree.css"), uiURL("pdh-tree.js"), `data-wt-grip`} {
+			if strings.Contains(out, bad) {
+				t.Errorf("%s: enthält %q", name, bad)
+			}
+		}
+	}
+	if !strings.Contains(cases["Detail ohne Baum"], "Presse steht") {
+		t.Error("Detail ohne Baum zeigt den Inhalt nicht")
+	}
+}
+
+var (
+	treeitemRe = regexp.MustCompile(`<li role="treeitem"[^>]*>`)
+	ariaLvlRe  = regexp.MustCompile(`aria-level="(\d+)"`)
+)
+
+func TestWorkTreeTemplateAria(t *testing.T) {
+	out := renderWorkTreeOnly(t, workTreeRenderView())
+	for _, want := range []string{`<aside class="wt-tree" data-block="tree" aria-label="Störungen">`, `<ul class="wt-root" role="tree"`,
+		`role="group"`, `aria-level="1"`, `aria-level="2"`, `aria-expanded="true"`, `data-wt-node="h1"`, `data-wt-node="i1"`,
+		`data-wt-node="none"`, `data-wt-toggle`, `data-wt-chip`, `data-wt-filter`, `class="wt-more"`, "weitere 4 in der Liste",
+		`<option value="/faults?tab=items&amp;chip=open" selected>Alle offenen (3)</option>`, "Alle Anlagen", "3 offen",
+		`<input type="hidden" name="tab" value="items">`, `<input type="hidden" name="chip" value="open">`, `action="/faults"`,
+		`class="act-dot d-red"`, `class="wt-lt mt-red"`, `<span class="badge b-blue">In Bearbeitung</span>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Baum ohne %q", want)
+		}
+	}
+	items := treeitemRe.FindAllString(out, -1)
+	if len(items) < 8 {
+		t.Fatalf("zu wenige Einträge: %d", len(items))
+	}
+	zero := 0
+	for _, it := range items {
+		if strings.Contains(it, `tabindex="0"`) {
+			zero++
+		} else if !strings.Contains(it, `tabindex="-1"`) {
+			t.Errorf("Eintrag ohne tabindex: %s", it)
+		}
+		if !strings.Contains(it, "aria-selected=") && !strings.Contains(it, `class="wt-more"`) {
+			t.Errorf("Eintrag ohne aria-selected: %s", it)
+		}
+	}
+	if zero != 1 {
+		t.Errorf("genau ein Eintrag mit tabindex=0 erwartet, %d", zero)
+	}
+	// Knoten ohne Inhalt: kein aria-expanded, keine Gruppe
+	if m := regexp.MustCompile(`<li role="treeitem"[^>]*data-wt-node="i2"[^>]*>`).FindString(out); m == "" || strings.Contains(m, "aria-expanded") {
+		t.Errorf("leerer Knoten falsch: %q", m)
+	}
+	for _, m := range ariaLvlRe.FindAllStringSubmatch(out, -1) {
+		if m[1] == "0" {
+			t.Error("aria-level 0")
+		}
+	}
+	// Verweise im Baum nicht einzeln per Tab erreichbar (eine Tab-Stelle, Pfeiltasten)
+	for _, a := range regexp.MustCompile(`<a class="wt-(?:row|name)"[^>]*>`).FindAllString(out, -1) {
+		if !strings.Contains(a, `tabindex="-1"`) {
+			t.Errorf("Verweis im Baum mit eigener Tab-Stelle: %s", a)
+		}
+	}
+	// Gewählter Knoten (Liste einer Anlage): markiert, „Alle Anlagen“ nicht
+	v := workTreeRenderView()
+	v.Selected, v.Infra = "", "i1"
+	v.Nodes[0].Children[0].Active = true
+	v.Nodes[0].Children[0].Leaves[0].Active = false
+	sel := renderWorkTreeOnly(t, v)
+	if !regexp.MustCompile(`class="wt-node on"[^>]*aria-selected="true" data-wt-node="i1"`).MatchString(sel) ||
+		!strings.Contains(sel, `aria-selected="false" data-wt-node="all"`) || !strings.Contains(sel, `<input type="hidden" name="infra" value="i1">`) {
+		t.Error("gewählte Anlage nicht markiert")
+	}
+	all := workTreeRenderView()
+	all.Selected = ""
+	if !strings.Contains(renderWorkTreeOnly(t, all), `aria-selected="true" data-wt-node="all"`) {
+		t.Error("ohne Auswahl ist „Alle Anlagen“ nicht markiert")
+	}
+	// Hinweis zum gewählten Vorgang ohne Blatt
+	h := workTreeRenderView()
+	h.SelHint = "Abgeschlossener Vorgang – nicht in der Liste der offenen"
+	if !strings.Contains(renderWorkTreeOnly(t, h), `<p class="wt-hint" role="status">Abgeschlossener Vorgang`) {
+		t.Error("SelHint fehlt")
+	}
+	// Rüstzeiten: ohne Priorität kein Punkt
+	s := workTreeRenderView()
+	s.Nodes[0].Children[0].Leaves = []workTreeLeaf{{ID: "s1", Title: "RZ-0001 · Formatwechsel", URL: "/setup/s1"}}
+	if strings.Contains(renderWorkTreeOnly(t, s), `act-dot`) {
+		t.Error("Blatt ohne Priorität zeigt einen Punkt")
+	}
+}
+
+func TestWorkTreeNoHeading(t *testing.T) {
+	out := renderWorkTreeOnly(t, workTreeRenderView())
+	for _, h := range []string{"<h1", "<h2", "<h3", "<h4"} {
+		if strings.Contains(out, h) {
+			t.Errorf("Baum enthält eine Überschrift (%s)", h)
+		}
+	}
+}
+
+func TestWorkTreeLeafLinksEscaped(t *testing.T) {
+	q := `a&b"c<x>`
+	v := workTreeRenderView()
+	v.Q = q
+	v.Nodes[0].Children[0].Leaves[0].URL = "/faults/f1?" + url.Values{"chip": {"open"}, "q": {q}}.Encode()
+	v.Nodes[0].Children[0].Leaves[0].Title = `<b>fett</b>`
+	out := renderWorkTreeOnly(t, v)
+	if !strings.Contains(out, `href="/faults/f1?chip=open&amp;q=a%26b%22c%3Cx%3E"`) {
+		t.Errorf("Blatt-Verweis nicht kodiert: %s", regexp.MustCompile(`href="/faults/f1[^"]*"`).FindString(out))
+	}
+	if !strings.Contains(out, `value="a&amp;b&#34;c&lt;x&gt;"`) {
+		t.Error("Suchtext im Feld nicht kodiert")
+	}
+	if strings.Contains(out, "<b>fett</b>") || !strings.Contains(out, "&lt;b&gt;fett&lt;/b&gt;") {
+		t.Error("Titel im Baum nicht kodiert")
+	}
+}
+
+func TestTreeJSKeys(t *testing.T) {
+	js := uiFile(t, "pdh-tree.js")
+	for _, want := range []string{"'ArrowUp'", "'ArrowDown'", "'ArrowLeft'", "'ArrowRight'", "'Home'", "'End'", "'Enter'",
+		"sessionStorage", "localStorage", "'_closed'", "'_scroll'", "'pdh_wt_w'", "'pdh_wt_collapsed'", "'pdh:rectab'",
+		"window.recTab", "pdhEdit.guard", "data-wt-chip", "data-wt-filter", "data-wt-grip", "data-wt-collapse",
+		".rec-tabs", "wt-tabsel", "T('Reiter')", "MIN_W = 240, MAX_W = 480", "try {"} {
+		if !strings.Contains(js, want) {
+			t.Errorf("pdh-tree.js ohne %q", want)
+		}
+	}
+	// Auswahl „Reiter“ nur aus der Reiterleiste (.rec-tab[data-tab] steht auch an Verweisen im Inhalt)
+	if strings.Contains(js, "querySelectorAll('.rec-tab") {
+		t.Error("pdh-tree.js sammelt Reiter außerhalb der Reiterleiste")
+	}
+}
+
+func TestWorktreeCSSTokensOnly(t *testing.T) {
+	css := uiFile(t, "worktree.css")
+	if m := colorLiteralRe.FindAllString(css, -1); len(m) > 0 {
+		t.Errorf("feste Farbwerte in worktree.css: %v", m)
+	}
+	for _, want := range []string{"@media (max-width:760px)", "@media (min-width:761px) and (max-width:1100px)",
+		"html.pdh-embedded .wt-tree", "html.pdh-embedded .wt{display:block", ".frame-main .main:has(> .wt){overflow:hidden;padding:0",
+		"var(--wt-w,300px)", "240px", "480px", `"tree grip main"`, ".wt-main .rec-tabs{display:none}", ".wt .wa-split{display:block}",
+		".wt .wa-tree,.wt .wa-peek,.wt .kvp-chips{display:none}", `[data-wt-view="tree"] .wt-main`, `[data-wt-view="list"] .wt-tree`,
+		`[data-wt-view="detail"] .wt-tree`, ".wt.wt-collapsed", "@media print", "@media (pointer:coarse)", "var(--accent)"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("worktree.css ohne %q", want)
+		}
+	}
+	// Schriftgrößen und Ecken nur aus tokens.css
+	for _, re := range []*regexp.Regexp{regexp.MustCompile(`font-size:[^;}]*`), regexp.MustCompile(`border-radius:[^;}]*`)} {
+		for _, m := range re.FindAllString(css, -1) {
+			if !strings.Contains(m, "var(--") {
+				t.Errorf("worktree.css: %q nicht aus tokens.css", m)
+			}
+		}
+	}
+}

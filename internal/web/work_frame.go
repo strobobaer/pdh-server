@@ -1,0 +1,438 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// Baum und Detail – Anbindung an die Vorgangsseiten (Entwurf
+// docs/superpowers/specs/2026-12-01-seitenaufbau-baum-detail-design.md): Im neuen
+// Rahmen öffnen Störungen, Tickets, Aufgaben, Wartung und Rüstzeiten mit der Liste,
+// links steht der Baum (work_tree.go), und das Menüband (work_ribbon.go) bekommt
+// über BaseData.Work, was die Person am gewählten Vorgang darf. Der klassische
+// Rahmen bleibt, wie er ist: attachWorkTree tut dort nichts, workRoute bleibt.
+
+// workRouteFrame: Reiter und Chip wie workRoute; im neuen Rahmen öffnet die Seite
+// ohne gewählten Reiter mit der Liste (Chip „Alle offenen“) – das Dashboard gibt es
+// dort nur über ?tab=dashboard (Menüband *Ansichten*).
+func workRouteFrame(q url.Values, newFrame bool) (tab, chip string) {
+	tab, chip = workRoute(q)
+	if newFrame && tab == "dashboard" && q.Get("tab") != "dashboard" {
+		tab = "items"
+	}
+	if tab == "items" && chip == "" {
+		chip = "open"
+	}
+	return tab, chip
+}
+
+// workNewRights: Rechte der Tasten der Gruppe *Neu* je Art (Anlegen: Recht irgendwo,
+// "" = jeder Angemeldete wie paletteActions), Arg = Art für den Neu-anlegen-Assistenten
+// bzw. Adresse. Reihenfolge wie workNewDefs (work_ribbon.go): workFrame.News[i] gehört
+// zu workNewDefs[Art][i] (Querschnittstest in A7: gleiche Länge, gleiche Rechte).
+var workNewRights = map[string][]struct{ Perm, Arg string }{
+	"fault":  {{"", "fault"}},
+	"ticket": {{"", "ticket"}},
+	"task":   {{"tasks.edit", "task"}},
+	"maintenance": {
+		{"maintenance.edit", "maintenance"},                    // Einzelauftrag
+		{"maintenance.edit", "/maintenance/plans/new"},         // Neuer Plan
+		{"maintenance.edit", "/maintenance/plans/new?round=1"}, // Neuer Rundgang
+	},
+	setupRef: {{permSetupEdit, "/setup/new"}},
+}
+
+// workExtraLinks: weitere Ansichten je Art (Menüband *Ansichten*; Wartung auch als
+// Reiter im Inhalt). Rüstzeiten: die Auswertung – nur im Menüband, im klassischen
+// Rahmen steht sie als Knopf im Seitenkopf.
+func workExtraLinks(kind string) []workLink {
+	switch kind {
+	case "task":
+		return []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+	case "maintenance":
+		return []workLink{
+			{"year", "/maintenance?view=year", "ti-calendar-month", "Jahresplan"},
+			{"plans", "/maintenance?view=plans", "ti-repeat", "Pläne"},
+			{"rounds", "/maintenance?view=rounds", "ti-route", "Rundgänge"},
+			{"checklists", "/maintenance?view=checklists", "ti-list-check", "Checklisten"},
+		}
+	case setupRef:
+		return []workLink{{"report", "/setup/report", "ti-chart-pie", "Auswertung"}}
+	}
+	return nil
+}
+
+// workEditPerm: Bearbeiten-Recht je Art.
+func workEditPerm(k workKind) string {
+	if k.Key == setupRef {
+		return permSetupEdit
+	}
+	return recordPerms[k.Module][0]
+}
+
+// attachWorkTree: Daten der Vorgangsseite für den neuen Rahmen (BaseData.Work) und
+// das Menüband neu bauen. Liste: a gesetzt, sel leer; Detail: a == nil, sel = Vorgang.
+// Den Baum gibt es nur auf Liste und Detail, nicht eingebettet (?embed=1).
+func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, sel workSel, a *workArea) {
+	if b == nil || !b.NewFrame {
+		return
+	}
+	k, ok := workKinds[kindKey]
+	if !ok {
+		return
+	}
+	k.Icon = recordIcon(k.Module)
+	q := r.URL.Query()
+	f := &workFrame{Kind: k}
+	if a != nil {
+		f.Tab, f.Chip, f.Extra, f.ExtraActive = a.Tab, a.Chip, a.Extra, a.ExtraActive
+		if len(f.Extra) == 0 {
+			f.Extra = workExtraLinks(k.Key)
+		}
+	} else {
+		f.Tab, f.Chip, f.Extra = "items", q.Get("chip"), workExtraLinks(k.Key)
+		if f.Chip == "" {
+			f.Chip = "open"
+		}
+	}
+	_, anywhere := h.workPermFuncs(r, nil) // Anlegen: Recht irgendwo
+	lbl := h.workPermLabels(r)
+	for _, d := range workNewRights[k.Key] {
+		if d.Perm == "" || anywhere(d.Perm) {
+			f.News = append(f.News, workAct{OK: true, Arg: d.Arg})
+		} else {
+			f.News = append(f.News, workAct{Why: permWhy(b.Lang, lbl(d.Perm), false, nil), Arg: d.Arg})
+		}
+	}
+	if q.Get("embed") != "1" && (sel.ID != "" || (a != nil && a.Tab == "items")) {
+		f.Tree = h.workTreeFor(r, b, k, sel, a)
+	}
+	if sel.ID != "" {
+		f.Rec = h.workRecActs(r, b, k, sel)
+		f.Tabs = workDetailTabs[k.Key]
+	}
+	b.Work = f
+	b.Ribbon = ribbonFor(b) // baseData hat das Band schon ohne Work gebaut
+}
+
+// workTreeFor: der Baum links. Liste: Karten und Anlagenbaum aus buildWorkArea
+// (kein zweiter Datenbankzugriff); Detail: neu geladen, Filter aus der Adresse.
+func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel workSel, a *workArea) *workTreeView {
+	q := r.URL.Query()
+	var open []workCard
+	var nodes []InfraNodeView
+	if a != nil {
+		open, nodes = a.open, a.nodes
+		a.TreeMode = true
+	} else {
+		a = &workArea{Kind: k, Tab: "items", Q: strings.TrimSpace(q.Get("q")), Prio: q.Get("prio"), Project: q.Get("project"), Chip: q.Get("chip")}
+		if a.Chip == "" {
+			a.Chip = "open"
+		}
+		if h.db != nil {
+			open = h.workOpenCards(r, k)
+			nodes = h.infraTreeViews(r.Context())
+		}
+		a.countOpen(open)
+		a.buildChips(open)
+	}
+	treeChip := a.Chip
+	if treeChip == "" || treeChip == "archive" {
+		treeChip = "open" // Archiv: der Baum zeigt die offenen, ein Knoten filtert das Archiv
+	}
+	leafQ := url.Values{}
+	for key, val := range map[string]string{"chip": a.Chip, "q": a.Q, "prio": a.Prio, "project": a.Project} {
+		if val != "" {
+			leafQ.Set(key, val)
+		}
+	}
+	leafSuffix := ""
+	if len(leafQ) > 0 {
+		leafSuffix = "?" + leafQ.Encode()
+	}
+	infra := a.Infra
+	if sel.ID != "" {
+		infra = ""
+	}
+	v := buildWorkTree(workTreeInput{
+		Cards: workTreeCards(a, open, treeChip), Nodes: nodes, Mode: h.workTreeMode(r), Sel: sel, Infra: infra,
+		NodeURL: a.infraURL,
+		LeafURL: func(id string) string { return k.Detail + url.PathEscape(id) + leafSuffix },
+		Lang:    b.Lang,
+	})
+	v.Kind, v.Base, v.Plural, v.Chip, v.Q = k.Key, k.Base, k.Plural, a.Chip, a.Q
+	v.Chips = a.Chips
+	v.ListURL = a.infraURL("")
+	v.BackURL = v.ListURL
+	if v.NoInfra != nil && v.NoInfra.More > 0 && v.NoInfra.MoreURL == "" {
+		v.NoInfra.MoreURL = v.ListURL // „weitere N“ ohne Anlage: die ganze Liste (es gibt keinen Filter „ohne Anlage“)
+	}
+	switch {
+	case sel.ID != "":
+		v.View = "detail"
+	case a.Infra != "":
+		v.View = "list"
+	default:
+		v.View = "tree"
+	}
+	if k.NoDue {
+		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen"), a.OpenCount)
+	} else {
+		v.Summary = fmt.Sprintf(tr(b.Lang, "%d offen · %d überfällig"), a.OpenCount, a.OverdueCount)
+	}
+	return &v
+}
+
+// workTreeCards: Karten für den Baum – gefiltert wie die Liste (Chip, Suche,
+// Priorität, Projekt), aber nicht nach Anlage: die markiert nur den Knoten.
+func workTreeCards(a *workArea, open []workCard, chip string) []workCard {
+	c := *a
+	c.Chip, c.InfraSet = chip, nil
+	return c.filterItems(open)
+}
+
+// workTreeMode: Ansicht › Baum der Person – nur „plant“ gilt, sonst vollständig;
+// am Terminal immer vollständig (dort gilt die Vorgabe).
+func (h *Handler) workTreeMode(r *http.Request) string {
+	u := getUser(r)
+	if u == nil || u.ID == "" || u.IsSystemUser {
+		return workTreeModeFull
+	}
+	if h.ownAreaPrefs(r.Context(), u.ID).Tree == workTreeModePlant {
+		return workTreeModePlant
+	}
+	return workTreeModeFull
+}
+
+// workPermFuncs: can = Recht für einen Datensatz dieser Abteilungen (wie hasPermRec,
+// nur ohne zweite Abfrage der Abteilungen), anywhere = Recht irgendwo. In Tests mit
+// hasPermHook gilt der Hook; ohne Rechtedienst ist nichts erlaubt (fail-closed).
+func (h *Handler) workPermFuncs(r *http.Request, depts []string) (can, anywhere func(string) bool) {
+	switch {
+	case h.hasPermHook != nil:
+		can = func(p string) bool { return h.hasPermHook(r, p) }
+		return can, can
+	case h.rbac == nil:
+		no := func(string) bool { return false }
+		return no, no
+	}
+	anywhere = func(p string) bool { return h.hasPerm(r, p) }
+	can = func(p string) bool { return h.hasPerm(r, p) && h.hasPermIn(r, p, depts) }
+	return can, anywhere
+}
+
+// workPermLabels: Bezeichnung eines Rechts (einmal geladen); ohne Rechtedienst der Schlüssel.
+func (h *Handler) workPermLabels(r *http.Request) func(string) string {
+	var labels map[string]string
+	return func(key string) string {
+		if h.rbac == nil {
+			return key
+		}
+		if labels == nil {
+			labels = map[string]string{}
+			if perms, err := h.rbac.ListPermissions(r.Context()); err == nil {
+				for _, p := range perms {
+					labels[p.Key] = p.Label
+				}
+			}
+		}
+		if l := labels[key]; l != "" {
+			return l
+		}
+		return key
+	}
+}
+
+// permWhy: Grund für eine ausgegraute Taste. elsewhere = das Recht gibt es, nur
+// nicht in der Abteilung des Vorgangs (depts = deren Namen).
+func permWhy(lang, label string, elsewhere bool, depts []string) string {
+	if elsewhere && len(depts) > 0 {
+		return fmt.Sprintf(tr(lang, "Dafür fehlt das Recht ‚%s‘ in Abteilung %s."), label, strings.Join(depts, ", "))
+	}
+	return fmt.Sprintf(tr(lang, "Dafür fehlt das Recht ‚%s‘."), label)
+}
+
+// workRecInput: alles, was buildWorkRecActs braucht – ohne Datenbank.
+type workRecInput struct {
+	Kind        workKind
+	ID          string
+	Open        bool // nicht abgeschlossen
+	Lang        string
+	TimeRunning bool // es läuft schon eine Zeit
+	BookOK      bool // systemBookOK: am Terminal Buchen freigegeben (sonst immer true)
+	// Can: Recht am Vorgang (Abteilung zählt); Anywhere: Recht irgendwo (Grund-Text)
+	Can, Anywhere func(perm string) bool
+	Label         func(perm string) string // Bezeichnung eines Rechts
+	Depts         []string                 // Namen der Abteilungen des Vorgangs
+	// InvolvedGate: beteiligt laut Rechte-Regel (recordInvolved – auch Ersteller);
+	// InvolvedDone: beteiligt laut Abschluss-Assistent (completionInvolved).
+	InvolvedGate, InvolvedDone bool
+	ProtocolURL                string // Wartung: Protokoll-PDF (abgeschlossen)
+}
+
+// buildWorkRecActs: was die Person am Vorgang darf – dieselben Regeln wie der Server
+// (perm_gate.go, completion.go). Eine Funktion, die es bei der Art nicht gibt, bleibt
+// leer (OK false, Why ""): das Menüband zeigt sie dann nicht.
+func buildWorkRecActs(in workRecInput) workRecActs {
+	k, id, lang := in.Kind, in.ID, in.Lang
+	can := func(p string) bool { return in.Can != nil && in.Can(p) }
+	anywhere := func(p string) bool { return in.Anywhere != nil && in.Anywhere(p) }
+	label := func(p string) string {
+		if in.Label != nil {
+			if s := in.Label(p); s != "" {
+				return s
+			}
+		}
+		return p
+	}
+	why := func(p string) string { return permWhy(lang, label(p), anywhere(p), in.Depts) }
+	act := func(ok bool, whyText, arg string) workAct {
+		if ok {
+			return workAct{OK: true, Arg: arg}
+		}
+		return workAct{Why: whyText, Arg: arg}
+	}
+	closed := tr(lang, "Der Vorgang ist abgeschlossen.")
+	onlyOpen := func(ok bool, whyText, arg string) workAct {
+		if !in.Open {
+			return workAct{Why: closed, Arg: arg}
+		}
+		return act(ok, whyText, arg)
+	}
+
+	out := workRecActs{Ref: k.Module + ":" + id, DoneLabel: k.DoLabel, DoneIcon: k.DoIcon}
+	edit := workEditPerm(k)
+	editOK := can(edit) || (k.Key != setupRef && in.InvolvedGate) // Beteiligte wie gateRule.involved
+
+	out.Edit = act(editOK, why(edit), "edit")
+	out.Print = workAct{OK: true, Arg: in.ProtocolURL} // Arg leer = Seite drucken (list-print)
+
+	if ck, ok := completionKinds[k.Key]; ok { // Fertigstellen: öffnen wie completionKind
+		out.Complete = onlyOpen(can(ck.EditPerm) || in.InvolvedDone, why(ck.EditPerm), ck.Type+":"+id)
+	}
+	if k.DoPath != "" { // Rüstzeit: Beenden per POST, nur laufend
+		out.Finish = onlyOpen(can(edit), why(edit), k.DoURL(id))
+	}
+	if k.Key != setupRef {
+		out.Assign = onlyOpen(editOK, why(edit), "assign")
+	}
+	switch k.Key {
+	case "ticket":
+		out.Status = onlyOpen(editOK, why(edit), "status")
+	case "fault", "task":
+		out.Status = workAct{Why: tr(lang, "Den Status ändert hier der Fertigstellen-Assistent oder das Board.")}
+	}
+	switch k.Key {
+	case "fault", "ticket", "task": // Wartung erfasst Zeit im Assistenten, Rüstzeiten gar nicht
+		switch arg := k.Key + ":" + id; {
+		case !in.Open:
+			out.Time = workAct{Why: closed, Arg: arg}
+		case in.TimeRunning:
+			out.Time = workAct{Why: tr(lang, "Es läuft schon eine Zeit – erst stoppen."), Arg: arg}
+		default:
+			out.Time = workAct{OK: true, Arg: arg}
+		}
+	}
+	if k.Key != setupRef { // Rüstzeiten haben keinen Bezug für Material
+		arg := "/inventory/book?" + url.Values{"ref": {k.Module + ":" + id}}.Encode()
+		switch {
+		case !can("inventory.book"):
+			out.Material = workAct{Why: why("inventory.book"), Arg: arg}
+		case !in.BookOK:
+			out.Material = workAct{Why: tr(lang, "Am Terminal ist Buchen nicht freigegeben."), Arg: arg}
+		default:
+			out.Material = workAct{OK: true, Arg: arg}
+		}
+	}
+	switch k.Key { // Löschen nur dort, wo es im Web einen Weg gibt (Bereichsadministrator)
+	case "maintenance":
+		out.Delete = act(can("maintenance.admin"), why("maintenance.admin"), "/maintenance/tasks/"+id+"/delete-web")
+	case setupRef:
+		out.Delete = act(can(permSetupAdmin), why(permSetupAdmin), "/setup/"+id+"/delete-web")
+	}
+	return out
+}
+
+// workRecActs: Eingaben für buildWorkRecActs aus der Datenbank – Abteilungen und
+// „beteiligt“ je einmal.
+func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel workSel) *workRecActs {
+	ctx := r.Context()
+	u := getUser(r)
+	depts := h.recordDepartments(ctx, k.Module, sel.ID)
+	can, anywhere := h.workPermFuncs(r, depts)
+	in := workRecInput{Kind: k, ID: sel.ID, Open: sel.Open, Lang: b.Lang, TimeRunning: b.TimeRunning != nil,
+		Can: can, Anywhere: anywhere, Label: h.workPermLabels(r), Depts: h.departmentNamesOf(ctx, depts)}
+	if u != nil && u.ID != "" {
+		in.InvolvedGate = h.recordInvolved(ctx, u.ID, k.Module, sel.ID) // k.Module: maintenance_task
+	}
+	if ck, ok := completionKinds[k.Key]; ok {
+		in.InvolvedDone = h.completionInvolved(r, ck, sel.ID)
+	}
+	in.BookOK = h.systemBookOK(r)
+	if k.Key == "maintenance" && !sel.Open && h.db != nil {
+		in.ProtocolURL = h.maintProtocolURLs(ctx, []string{sel.ID})[sel.ID]
+	}
+	acts := buildWorkRecActs(in)
+	return &acts
+}
+
+// departmentNamesOf: Namen der Abteilungen (für den Grund-Text), nach Name sortiert.
+func (h *Handler) departmentNamesOf(ctx context.Context, ids []string) []string {
+	if h.db == nil || len(ids) == 0 {
+		return nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT name FROM departments WHERE id::text = ANY($1::text[]) ORDER BY lower(name)`, ids)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		if rows.Scan(&n) == nil && n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// workExportWanted: ?export=csv auf der Liste (Reiter items, nicht im Archiv).
+func workExportWanted(r *http.Request, a *workArea) bool {
+	return r.URL.Query().Get("export") == "csv" && a.Tab == "items" && a.Chip != "archive"
+}
+
+// writeWorkCSV: die gefilterte Liste (Abteilung, Kategorie, Anlage, Chip, Suche) als
+// CSV – dieselben Spalten wie die Tabelle, die Anlage mit Pfad.
+func writeWorkCSV(w http.ResponseWriter, k workKind, items []workCard) {
+	head := []string{k.Label, "Anlage", "Zuständig", "Status"}
+	if !k.NoPrio {
+		if k.Key == "fault" {
+			head = append(head, "Schweregrad")
+		} else {
+			head = append(head, "Priorität")
+		}
+	}
+	if !k.NoDue {
+		head = append(head, "Termin")
+	}
+	rows := make([][]string, 0, len(items))
+	for _, c := range items {
+		infra := c.InfraPath
+		if infra == "" {
+			infra = c.InfraName
+		}
+		rec := []string{c.Title, infra, c.Who, c.StatusLabel}
+		if !k.NoPrio {
+			rec = append(rec, c.PriorityLabel)
+		}
+		if !k.NoDue {
+			rec = append(rec, c.Due)
+		}
+		rows = append(rows, rec)
+	}
+	name := strings.TrimPrefix(k.Base, "/")
+	writeListCSV(w, name+"_"+listToday().Format("2006-01-02")+".csv", head, rows)
+}

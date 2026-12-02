@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 01.12.2026, 0.82.97)
+### Offene Punkte (Stand 02.12.2026, 0.82.98 auf Branch)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1692,6 +1692,62 @@ und 3 drückt bis auf Weiteres der Anwender.
     vollständig**, Kürzen nur auf Wunsch; erst dieser Umbau (Pakete 1 Baustein +
     Vorgänge, 2 Material, 3 Verwaltung, 4 Rastermodus, 5 übrige Bereiche), danach
     die Pakete 4–8 von „Vorlagen und Buchung“. Nächstes: Plan für Paket 1.
+42. **Baum und Detail Paket 1 = 0.82.98** (Baustein + Vorgänge; Plan
+    `docs/superpowers/plans/2026-12-01-baum-detail-paket1.md` mit Gegenprüfung,
+    Branch `feature/baum-detail`, lokal; keine Migration, kein neues Recht): im
+    neuen Rahmen zeigen Störungen, Tickets, Aufgaben, Wartung und Rüstzeiten links
+    den Anlagenbaum mit den offenen Vorgängen (`work_tree.go`, `buildWorkTree`,
+    Vorlage `widgets/work_tree.gohtml`, `pdh-tree.js`, `worktree.css`), die Mitte
+    Liste oder Vorgang; Liste ist Standard (`workRouteFrame`), Dashboard/Board/Regeln
+    unter *Ansichten*. Menüband je Vorgang (`work_ribbon.go`, Rechte in
+    `work_frame.go`/`buildWorkRecActs` wie der Server: Fertigstellen =
+    `EditPerm ∨ completionInvolved`, Zuweisen/Status = Gate mit `recordInvolved`
+    über `k.Module`); graue Tasten mit Grund (`ribbonItem.Why`, per Tab
+    erreichbar), Suchfeld im Band (`searchCtl` in `pdh-frame.js`) samt Ersatzteilen
+    (`paletteParts`), *Ansicht › Baum: Vollständig | Nur Anlagen* je Benutzer
+    (`users.ui_areas` Schlüssel `tree`), Gruppe *Liste* mit Spalten/Drucken/CSV.
+    Klassischer Rahmen Byte für Byte gleich (`TestClassicWorkContentUnchanged`,
+    Goldens `testdata/classic_work_*.golden`; einzige bewusste Änderung:
+    `data-rec-field` an Zuständig/Status). Stand 02.12.2026: A1–A9 gebaut, Tests
+    grün; offen A10 (Browserprüfung lokal, Schlussprüfung Claude + Codex), danach
+    Merge und Testverbund. Befunde (Bestand, nicht behoben): Papierkorb am Ticket
+    (`hx-delete="/tickets/{id}"`) hat keine Route – im Band nicht angeboten,
+    Entscheidung des Anwenders offen (entfernen oder Löschen für `tickets.admin`);
+    Löschen bei Störung/Aufgabe gibt es im Web nicht (im Band weggelassen);
+    `/time/start-web` und `/<art>/{id}/time/start` prüfen kein Recht am Vorgang;
+    `workInfraLabel` nennt den Pfad aus `?infra=` ohne Sichtprüfung (klassisch).
+    Lücken (später, Vorschlag mit Paket 4): Felder ohne Recht schreibgeschützt mit
+    Hinweis, Nachladen ohne Neuladen, 12-Spalten-Raster zum Anpassen.
+    Startseite (Bestand, nicht aus diesem Paket): ein Widget zeichnet ein SVG mit
+    Breite −20 (Konsolenfehler „<rect> attribute width: A negative value“), bei
+    1366 und 320 px gesehen.
+    **Nächstes: 0.82.99 Kurzdetail aufklappen** (Anwender 02.12.2026: „Die
+    Detailansicht soll immer unter dem Listeneintrag aufklappen, Schaltflächen
+    befinden sich in der Symbolleiste“; gewählt „Nur Kurzdetail aufklappen“ und
+    „Erst mergen, dann 0.82.99“): Klick auf eine Zeile der Liste bzw. einen Vorgang
+    im Baum klappt unter der Zeile eine Kurzansicht auf (Eckdaten, Beschreibung,
+    letzte Maßnahmen); die volle Detailseite per Doppelklick oder „Öffnen“ im
+    Menüband; alle Knöpfe im Menüband für die aufgeklappte Zeile. Vor Paket 2.
+    Mit 0.82.99 auch die **Ansichtslücke im Lager** schließen (Anwender: „Sofort“):
+    `Inventory`, `PartDetailPage`, `StoragePage` prüfen am Server kein Ansichtsrecht.
+    **Paket 2 Material** (Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-02-material-bestandsaufnahme.md`), entschieden
+    02.12.2026: Lagerorte bekommen eine Abteilung (vererbt, Migration), Teile gelten
+    dort, wo sie liegen; Umbuchen und Inventur als eigene Aktion-Seiten im Band
+    „Buchen“.
+43. **Rechtskataster im Bereich Wissen** (Wunsch des Anwenders 02.12.2026, als Ziel
+    aufgenommen, nicht begonnen): Startbestand Maschinen – Maschinenrichtlinie
+    2006/42/EG (bis 19.01.2027) und Maschinenverordnung (EU) 2023/1230 (ab
+    20.01.2027) –, erweiterbar um DGUV-Vorschriften (früher BGV), VDE, BetrSichV,
+    TRBS und Abnahmen; Feld „Grundlage“ der Prüfpflichten wählt einen Eintrag.
+    Entschieden (02.12.2026, „1ok, 2ok, 3ok“): eigene Rechte `legal.view`,
+    `legal.edit`, `legal.admin`; das PDH liefert Einträge mit (EU-Recht mit Link,
+    DIN/VDE nur Verweis und Kurzfassung, kein Normtext); gebaut im Umbau „Baum und
+    Detail“ Paket 5 als Baum-und-Detail-Seite. Erinnerung an die verantwortliche
+    Person je Vorschrift (aus dem Benutzerstamm), Zeitpunkt nach Prüfzyklus
+    einstellbar wie bei den Prüfpflichten der Anlagen. Einzelheiten in der Checkliste
+    `docs/superpowers/notes/2026-11-30-checkliste-offene-punkte.md`, Abschnitt F.
+    Erst Entwurf, vom Anwender bestätigen lassen.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

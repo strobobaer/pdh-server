@@ -88,7 +88,32 @@
       if (arg && typeof window.activateContextTab === 'function') window.activateContextTab(arg);
       else if (typeof window.toggleSidebar === 'function') window.toggleSidebar('right');
     },
-    'search': function () { palOpen(''); },
+    // sichtbares Suchfeld im Menüband, sonst die Befehlszeile (0.82.98)
+    'search': function () { searchOpen(); },
+    // Vorgangsseiten (0.82.98, work_ribbon.go): Reiter öffnen, Feld eines Reiters fokussieren,
+    // Bearbeiten, Fertigstellen-Assistent, Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
+    'rec-tab': function (arg) {
+      if (!arg || typeof window.recTab !== 'function') return;
+      window.recTab(arg);
+      var a = $('.rec-tabs > .rec-tab.active[data-tab]');
+      recMark(a ? a.dataset.tab : arg);
+    },
+    'rec-focus': function (arg) { recFocus(arg); },
+    'rec-edit': function () {
+      if (typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
+      else if (typeof window.recTab === 'function') window.recTab('edit');
+    },
+    'complete': function (arg) {
+      var p = splitRef(arg);
+      if (!p) return;
+      if (typeof window.pdhComplete === 'function') window.pdhComplete(p[0], p[1]);
+      else failed(new Error(T('Der Assistent ist nicht geladen – bitte die Seite neu laden.')));
+    },
+    'rec-post': function (arg) { recPost(arg); },
+    // nicht /<art>/{id}/time/start – das antwortet auch bei Fehlern mit 200
+    'rec-time': function (arg) { var p = splitRef(arg); if (p) timePost('/time/start-web', { ref_type: p[0], ref_id: p[1] }, T('Zeit läuft.')); },
+    // je Benutzer gespeichert (users.ui_areas), kein Cookie
+    'tree-mode': function (arg) { if (arg === 'full' || arg === 'plant') withGuard(function () { save('/account/ui-areas', { tree: arg }, true); }); },
     'share-chat': function () { if (typeof window.pdhShareToChat === 'function') window.pdhShareToChat(); },
     'override-login': function () { var m = document.getElementById('override-login-modal'); if (m) m.style.display = 'flex'; },
     'undo': function () { if (window.pdhEdit) window.pdhEdit.undo(); },
@@ -150,6 +175,7 @@
         if (r.redirected && /\/login/.test(r.url)) throw new Error(T('Bitte neu anmelden'));
         if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(T('Nicht gespeichert'));
         if (!r.ok) return r.text().then(function (t) { throw new Error((t || '').trim().slice(0, 200) || ('HTTP ' + r.status)); });
+        return r;
       });
   }
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
@@ -164,6 +190,81 @@
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }
   window.pdhFrame.timePost = timePost;
+
+  // ── Vorgang im Menüband (0.82.98) ─────────────────────────────
+  // splitRef: „<art>:<id>“ (Fertigstellen, Zeit am Vorgang) – null bei falscher Form
+  function splitRef(arg) {
+    var s = String(arg || ''), i = s.indexOf(':');
+    if (i <= 0 || i === s.length - 1) return null;
+    return [s.slice(0, i), s.slice(i + 1)];
+  }
+  // ownPath: nur Pfade dieses Servers (/…, nicht //… oder /\…)
+  function ownPath(u) { return typeof u === 'string' && /^\/(?![\/\\])/.test(u); }
+  // Löschen mit Nachfrage; danach zur Liste – dorthin, wohin der Server weiterleitet, sonst
+  // zum Zurück-Verweis der Seite. Leitet der Server auf dieselbe Seite zurück, ging es schief.
+  function recPost(url) {
+    if (!ownPath(url) || !window.confirm(T('Vorgang endgültig löschen?'))) return;
+    withGuard(function () {
+      formPost(url, {}).then(function (r) {
+        var dest = '', u = null;
+        if (r && r.redirected) { try { u = new URL(r.url); } catch (e) { u = null; } }
+        if (u && u.origin === location.origin) {
+          if (u.pathname === location.pathname) throw new Error(u.searchParams.get('err') || T('Nicht gespeichert'));
+          dest = u.pathname + u.search;
+        }
+        if (!dest) {
+          var b = $('[data-ribbon-back]') || $('.wt-back');
+          dest = b ? (b.getAttribute('data-ribbon-back') || b.getAttribute('href') || '') : '';
+        }
+        noteAfterReload(T('Gelöscht.'));
+        location.href = ownPath(dest) ? dest : '/';
+      }).catch(failed);
+    });
+  }
+  // Feld eines Reiters (data-rec-field): erst den Reiter öffnen, dann das Feld fokussieren
+  function recFocus(name) {
+    var el = $$('[data-rec-field]').filter(function (f) { return f.dataset.recField === name; })[0];
+    if (!el) return;
+    var pane = el.closest('.rec-pane');
+    if (pane && pane.dataset.pane && typeof window.recTab === 'function') window.recTab(pane.dataset.pane);
+    var box = el.closest('#md-edit'); // Wartung: das Formular ist zugeklappt
+    if (box && !box.getClientRects().length && typeof window.mdToggleEdit === 'function') window.mdToggleEdit();
+    var f = el.matches('input,select,textarea,button') ? el : $('input:not([type="hidden"]),select,textarea,button', el);
+    try { (f || el).scrollIntoView({ block: 'center' }); } catch (e) {}
+    if (f && typeof f.focus === 'function') f.focus();
+  }
+  // Tasten „rec-tab“ markieren den offenen Reiter (Ereignis pdh:rectab aus recTab)
+  function recMark(tab) {
+    $$('[data-ribbon-action="rec-tab"]').forEach(function (b) {
+      var on = !!tab && b.dataset.ribbonArg === tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  // ribbonOff: Taste ausgrauen mit Grund (wie .Why aus ribbon.go) – bleibt fokussierbar
+  function ribbonOff(b, why) {
+    var sp = $('span', b);
+    b.setAttribute('aria-disabled', 'true');
+    b.classList.add('off');
+    b.title = why;
+    b.setAttribute('aria-label', (sp ? sp.textContent : '') + ' – ' + why);
+  }
+  // Beim Laden: Reiter bzw. Feld, das es auf dieser Seite nicht gibt, macht die Taste grau.
+  // Nur Reiter der Reiterleiste zählen (.rec-tab[data-tab] steht auch an Verweisen im Inhalt).
+  function recCheck() {
+    var tabs = $$('.rec-tabs > .rec-tab[data-tab]').map(function (t) { return t.dataset.tab; });
+    var fields = $$('[data-rec-field]').map(function (f) { return f.dataset.recField; });
+    $$('[data-ribbon-action="rec-tab"]').forEach(function (b) {
+      if (tabs.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diesen Reiter gibt es hier nicht.'));
+    });
+    $$('[data-ribbon-action="rec-focus"]').forEach(function (b) {
+      if (fields.indexOf(b.dataset.ribbonArg || '') < 0) ribbonOff(b, T('Diese Funktion gibt es hier nicht.'));
+    });
+    var act = $('.rec-tabs > .rec-tab.active[data-tab]');
+    recMark(act ? act.dataset.tab : '');
+  }
+  document.addEventListener('pdh:rectab', function (e) { recMark((e.detail && e.detail.tab) || ''); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', recCheck); else recCheck();
   try {
     var note = sessionStorage.getItem('pdh_frame_note');
     if (note) { sessionStorage.removeItem('pdh_frame_note'); window.addEventListener('load', function () { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('ok', note); }); }
@@ -294,70 +395,90 @@
     all.innerHTML = '<i class="ti ti-x"></i>'; all.appendChild(document.createTextNode(T('Alle schließen'))); m.appendChild(all);
   }
 
-  // ── Befehlszeile Strg+K ────────────────────────────────────────
+  // ── Suche: Befehlszeile Strg+K und Suchfeld im Menüband ─────────
+  // searchCtl (0.82.98): gemeinsame Suchlogik für ein Eingabefeld und seine Trefferliste –
+  // Treffer von /api/palette, Pfeile, Enter = markierter (sonst erster) Treffer, Esc, offene
+  // Bearbeitung (pdhEdit.guard), „#create:“ öffnet den Neu-anlegen-Assistenten. o.id: Anfang
+  // der Kennungen der Treffer; o.close: Liste bzw. Befehlszeile schließen; o.show: Liste zeigen.
   // palSeq macht ausstehende Antworten ungültig; palLoading: neue Treffer kommen noch
   // (dann gibt es nichts zu wählen – Enter öffnet nie einen Treffer der vorigen Suche).
-  var pal = null, palTimer = 0, palItems = [], palSel = 0, palSeq = 0, palLoading = false, palReturn = null;
+  function searchCtl(inp, ul, o) {
+    var palTimer = 0, palItems = [], palSel = 0, palSeq = 0, palLoading = false;
+    function reset() { clearTimeout(palTimer); palSeq++; palItems = []; palSel = 0; palLoading = false; }
+    function palClose() { reset(); o.close(); }
+    function palRender() {
+      ul.innerHTML = '';
+      if (palLoading) { inp.removeAttribute('aria-activedescendant'); return; }
+      if (!palItems.length) {
+        var e = document.createElement('li'); e.className = 'fp-empty'; e.textContent = T('Keine Treffer'); ul.appendChild(e);
+        inp.removeAttribute('aria-activedescendant');
+        return;
+      }
+      palItems.forEach(function (it, i) {
+        var li = document.createElement('li');
+        li.id = o.id + i; li.setAttribute('role', 'option');
+        li.className = 'fp-item fp-' + it.kind + (i === palSel ? ' on' : '');
+        li.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
+        var l = document.createElement('span'); l.className = 'fp-label'; l.textContent = it.label; li.appendChild(l);
+        if (it.hint) { var h = document.createElement('span'); h.className = 'fp-hint'; h.textContent = it.hint; li.appendChild(h); }
+        li.addEventListener('mousedown', function (ev) { ev.preventDefault(); palGo(i); });
+        ul.appendChild(li);
+      });
+      inp.setAttribute('aria-activedescendant', o.id + palSel);
+      var cur = document.getElementById(o.id + palSel);
+      if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+    }
+    function palQuery(q) {
+      var seq = ++palSeq;
+      fetch('/api/palette?q=' + encodeURIComponent(q), { credentials: 'same-origin', pdhQuiet: true })
+        .then(function (r) { return r.ok ? r.json() : { items: [] }; })
+        .then(function (j) { if (seq !== palSeq) return; palLoading = false; palItems = (j && Array.isArray(j.items)) ? j.items : []; palSel = 0; palRender(); })
+        .catch(function () { if (seq !== palSeq) return; palLoading = false; palItems = []; palRender(); });
+    }
+    function palGo(i) {
+      var it = palItems[i];
+      if (!it || typeof it.href !== 'string') return;
+      palClose();
+      if (it.href.indexOf('#create:') === 0) {
+        if (typeof window.pdhCreate === 'function') window.pdhCreate(it.href.slice(8));
+        return;
+      }
+      var go = function () { location.href = it.href; };
+      if (window.pdhEdit) window.pdhEdit.guard(go); else go(); // offene Bearbeitung: erst nachfragen
+    }
+    function palKey(e) {
+      // Esc nicht weiterreichen: ein offener Assistent dahinter (Fertigstellen) bliebe sonst nicht offen
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); palClose(); return; }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!palItems.length) return;
+        palSel = (palSel + (e.key === 'ArrowDown' ? 1 : palItems.length - 1)) % palItems.length;
+        palRender();
+        return;
+      }
+      if (e.key === 'Enter') { e.preventDefault(); palGo(palSel); }
+    }
+    inp.addEventListener('input', function () {
+      palItems = []; palSel = 0; palSeq++; palLoading = true; palRender();
+      if (o.show) o.show();
+      clearTimeout(palTimer); palTimer = setTimeout(function () { palQuery(inp.value); }, 200);
+    });
+    inp.addEventListener('keydown', palKey);
+    // search: sofort suchen (Befehlszeile beim Öffnen, Suchfeld mit Strg+K oder Pfeil nach unten)
+    return { reset: reset, search: function (q) { reset(); palLoading = true; palRender(); if (o.show) o.show(); palQuery(q); } };
+  }
+
+  // Befehlszeile Strg+K (Fenster in der Mitte) – ohne sichtbares Suchfeld im Menüband
+  var pal = null, palCtl = null, palReturn = null;
   function palClose() {
-    clearTimeout(palTimer); palSeq++; palItems = []; palSel = 0; palLoading = false;
+    if (palCtl) palCtl.reset();
+    palCtl = null;
     // Fokus nur zurückgeben, wenn er noch in der Befehlszeile steht (nicht, wenn jemand
     // daneben in ein Feld der Seite geklickt hat)
     var a = document.activeElement, back = !a || a === document.body || (pal && pal.contains(a));
     if (pal) { pal.remove(); pal = null; }
     if (back && palReturn && document.contains(palReturn) && typeof palReturn.focus === 'function') palReturn.focus();
     palReturn = null;
-  }
-  function palRender() {
-    if (!pal) return;
-    var ul = $('.fp-list', pal), inp = $('.fp-input', pal);
-    ul.innerHTML = '';
-    if (palLoading) { inp.removeAttribute('aria-activedescendant'); return; }
-    if (!palItems.length) {
-      var e = document.createElement('li'); e.className = 'fp-empty'; e.textContent = T('Keine Treffer'); ul.appendChild(e);
-      inp.removeAttribute('aria-activedescendant');
-      return;
-    }
-    palItems.forEach(function (it, i) {
-      var li = document.createElement('li');
-      li.id = 'fp-o' + i; li.setAttribute('role', 'option');
-      li.className = 'fp-item fp-' + it.kind + (i === palSel ? ' on' : '');
-      li.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
-      var l = document.createElement('span'); l.className = 'fp-label'; l.textContent = it.label; li.appendChild(l);
-      if (it.hint) { var h = document.createElement('span'); h.className = 'fp-hint'; h.textContent = it.hint; li.appendChild(h); }
-      li.addEventListener('mousedown', function (ev) { ev.preventDefault(); palGo(i); });
-      ul.appendChild(li);
-    });
-    inp.setAttribute('aria-activedescendant', 'fp-o' + palSel);
-  }
-  function palQuery(q) {
-    var seq = ++palSeq;
-    fetch('/api/palette?q=' + encodeURIComponent(q), { credentials: 'same-origin', pdhQuiet: true })
-      .then(function (r) { return r.ok ? r.json() : { items: [] }; })
-      .then(function (j) { if (seq !== palSeq) return; palLoading = false; palItems = (j && Array.isArray(j.items)) ? j.items : []; palSel = 0; palRender(); })
-      .catch(function () { if (seq !== palSeq) return; palLoading = false; palItems = []; palRender(); });
-  }
-  function palGo(i) {
-    var it = palItems[i];
-    if (!it) return;
-    palClose();
-    if (it.href.indexOf('#create:') === 0) {
-      if (typeof window.pdhCreate === 'function') window.pdhCreate(it.href.slice(8));
-      return;
-    }
-    var go = function () { location.href = it.href; };
-    if (window.pdhEdit) window.pdhEdit.guard(go); else go(); // offene Bearbeitung: erst nachfragen
-  }
-  function palKey(e) {
-    // Esc nicht weiterreichen: ein offener Assistent dahinter (Fertigstellen) bliebe sonst nicht offen
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); palClose(); return; }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (!palItems.length) return;
-      palSel = (palSel + (e.key === 'ArrowDown' ? 1 : palItems.length - 1)) % palItems.length;
-      palRender();
-      return;
-    }
-    if (e.key === 'Enter') { e.preventDefault(); palGo(palSel); }
   }
   function palOpen(initial) {
     if (pal) { $('.fp-input', pal).focus(); return; }
@@ -372,17 +493,77 @@
     var inp = $('.fp-input', pal);
     inp.placeholder = T('Was möchtest du tun?');
     inp.setAttribute('aria-label', T('Was möchtest du tun?'));
-    inp.addEventListener('input', function () {
-      palItems = []; palSel = 0; palSeq++; palLoading = true; palRender();
-      clearTimeout(palTimer); palTimer = setTimeout(function () { palQuery(inp.value); }, 200);
-    });
-    inp.addEventListener('keydown', palKey);
+    palCtl = searchCtl(inp, $('.fp-list', pal), { id: 'fp-o', close: palClose });
     inp.focus();
     inp.value = initial || '';
-    palLoading = true;
-    palQuery(inp.value);
+    palCtl.search(inp.value);
   }
   window.pdhFrame.palette = function (q) { palOpen(typeof q === 'string' ? q : ''); };
+
+  // Suchfeld rechts in der Reiterzeile des Menübands (0.82.98, Entwurf 6.3). Die Liste steht
+  // fest unter dem Feld (das Band scrollt waagerecht). Am Handy zeigt das Band nur die Lupe;
+  // sie klappt das Feld über die ganze Reiterzeile auf.
+  var rsBox = $('.ribbon-search'), rsInp = rsBox && $('[data-frame-search]', rsBox), rsList = document.getElementById('rs-list');
+  var rsToggle = rsBox && $('[data-frame-search-toggle]', rsBox), rsCtl = null;
+  function shown(el) { return !!(el && el.getClientRects().length); }
+  function rsPlace() {
+    if (!rsInp || !rsList) return;
+    var z = typeof window.pdhZoom === 'function' ? window.pdhZoom() : 1;
+    var r = rsInp.getBoundingClientRect(), vw = window.innerWidth / z;
+    var w = Math.min(Math.max(r.width / z, 280), vw - 16);
+    rsList.style.width = Math.round(w) + 'px';
+    rsList.style.top = Math.round((r.bottom + 2) / z) + 'px';
+    rsList.style.left = Math.round(Math.max(8, Math.min(r.right / z - w, vw - w - 8))) + 'px';
+  }
+  function rsShow() {
+    if (!rsList) return;
+    rsList.hidden = false;
+    rsInp.setAttribute('aria-expanded', 'true');
+    rsPlace();
+  }
+  function rsHide() {
+    if (!rsList) return;
+    rsList.hidden = true;
+    rsInp.setAttribute('aria-expanded', 'false');
+    rsInp.removeAttribute('aria-activedescendant');
+  }
+  function rsCollapse() { // Handy: aufgeklapptes Feld wieder zur Lupe
+    if (!rsBox || !rsBox.classList.contains('open')) return;
+    rsBox.classList.remove('open');
+    if (rsToggle) rsToggle.setAttribute('aria-expanded', 'false');
+  }
+  if (rsInp && rsList) {
+    // vor searchCtl angemeldet: läuft vor dessen Tasten
+    rsInp.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && rsList.hidden) { rsCollapse(); if (shown(rsToggle)) rsToggle.focus(); return; }
+      if (e.key === 'ArrowDown' && rsList.hidden) { e.preventDefault(); rsCtl.search(rsInp.value); return; }
+      if (e.key === 'Tab') { rsCtl.reset(); rsHide(); }
+    });
+    rsCtl = searchCtl(rsInp, rsList, { id: 'rs-o', close: rsHide, show: rsShow });
+    rsInp.addEventListener('blur', function () {
+      setTimeout(function () {
+        if (document.activeElement === rsInp) return;
+        rsCtl.reset(); rsHide();
+        if (!rsInp.value) rsCollapse();
+      }, 0);
+    });
+    // aufgeklappt (Handy): die Lupe nimmt dem Feld den Fokus nicht – ihr Klick klappt es zu
+    if (rsToggle) rsToggle.addEventListener('mousedown', function (e) { if (rsBox.classList.contains('open')) e.preventDefault(); });
+    window.addEventListener('resize', function () { if (!rsList.hidden) rsPlace(); });
+  }
+  // searchFocus: sichtbares Suchfeld fokussieren (Strg+K, „Suchen“ im Band Start); false,
+  // wenn es keins gibt (eingebettet, Seite ohne Menüband) – dann öffnet die Befehlszeile.
+  function searchFocus() {
+    if (!rsInp || !shown(rsBox)) return false;
+    if (!shown(rsInp)) { rsBox.classList.add('open'); if (rsToggle) rsToggle.setAttribute('aria-expanded', 'true'); }
+    if (!shown(rsInp)) { rsCollapse(); return false; }
+    rsInp.focus();
+    rsInp.select();
+    if (rsInp.value) rsCtl.search(rsInp.value);
+    return true;
+  }
+  function searchOpen() { if (pal || !searchFocus()) palOpen(); }
+  window.pdhFrame.search = searchOpen;
 
   // ── Statusleiste ───────────────────────────────────────────────
   // Meldungen von setGlobalStatus merken (letzte 20, nur diese Sitzung); Tippen auf die
@@ -491,6 +672,14 @@
     }
     // Abmelden: die Liste der Person im Browser leeren (gemeinsam genutzte Rechner)
     if (t.closest('a[href="/logout"]')) openedStore([]);
+    // ausgegraut mit Grund (aria-disabled): nichts ausführen, keinem Verweis folgen
+    var off = t.closest('.ribbon [aria-disabled="true"], .ribbon-menu [aria-disabled="true"]');
+    if (off) { e.preventDefault(); if (!off.closest('.ribbon-menu')) menuClose(null); return; }
+    if (t.closest('[data-frame-search-toggle]')) { // Handy: die Lupe klappt das Suchfeld auf bzw. zu
+      if (rsBox && rsBox.classList.contains('open')) { rsCtl.reset(); rsHide(); rsCollapse(); }
+      else searchFocus();
+      return;
+    }
     var mb = t.closest('[data-ribbon-menu]');
     if (mb) { menuToggle(mb); return; }
     if (!t.closest('.ribbon-menu')) menuClose(null);
@@ -504,10 +693,10 @@
       return;
     }
     var act = t.closest('[data-ribbon-action]');
-    if (act && !act.disabled) { menuClose(null); window.pdhFrame.run(act.dataset.ribbonAction, act.dataset.ribbonArg || ''); }
+    if (act && !act.disabled && act.getAttribute('aria-disabled') !== 'true') { menuClose(null); window.pdhFrame.run(act.dataset.ribbonAction, act.dataset.ribbonArg || ''); }
   });
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); palOpen(); return; }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); searchOpen(); return; }
     if (e.key === 'Escape') { railToggle(false); logToggle(false); menuClose(null); }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.id === 'global-status-footer') { e.preventDefault(); logToggle($('#frame-log').hidden); }
     // Suchzeile: Tab geht vorbei; Enter, Leertaste oder ein Buchstabe öffnet die Befehlszeile

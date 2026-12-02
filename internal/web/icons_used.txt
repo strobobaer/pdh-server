@@ -44,6 +44,7 @@ ti-bell-off
 ti-bell-plus
 ti-bell-ringing
 ti-binary
+ti-binary-tree
 ti-bolt
 ti-book
 ti-book-2
@@ -391,6 +392,7 @@ ti-stack-2
 ti-stack-push
 ti-star
 ti-star-filled
+ti-status-change
 ti-stethoscope
 ti-subtask
 ti-sun
