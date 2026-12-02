@@ -1795,7 +1795,12 @@ und 3 drückt bis auf Weiteres der Anwender.
     Wartung) mit Abteilungsebene, per Migration an Admin und Manager; beim
     Zurückholen Status wählen (z. B. Offen, In Arbeit) und Grund eintragen, beides in
     der Historie, danach normal bearbeitbar. Kommt **vor** Umbuchen/Inventur, die damit
-    0.82.102 werden. Nicht begonnen; erst Entwurf/Plan.
+    0.82.102 werden. Dazu (Anwender 02.12.2026): **automatische Archivierung** – ein
+    abgeschlossener Vorgang wird nach einer je Vorgangsart einstellbaren Zahl von Tagen
+    archiviert (setzt `archived_at`, das es an Störungen, Tickets, Aufgaben, Wartung,
+    Rüstzeiten schon gibt), Vorgabe **10 Tage**; Einstellung vermutlich unter „Regeln &
+    Einstellungen“ der Art (im Entwurf klären: Recht, 0 = nie, Lauf im Tagesjob, nicht
+    am Spiegel). Nicht begonnen; erst Entwurf/Plan.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

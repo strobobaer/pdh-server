@@ -161,7 +161,7 @@ Sicht unsichtbar, Funktionen ausgegraut.
   Baum klappt unter der Zeile eine Kurzansicht auf; volle Detailseite per Doppelklick oder
   „Öffnen“ im Menüband; Knöpfe nur im Menüband, für die aufgeklappte Zeile. Vor Paket 2.
 - [ ] Paket 2 = 0.82.100 Material (Ersatzteile, Lager mit Lagerortbaum, Lagerbewegungen, Abteilung der Lagerorte): gebaut, Merge offen.
-- [ ] 0.82.101 Archivierte Vorgänge an der Anlage sichtbar (nur lesend), Zurückholen mit neuem Recht für Admin/Manager, Status wählen + Grund (Anwender 02.12.2026).
+- [ ] 0.82.101 Archivierte Vorgänge an der Anlage sichtbar (nur lesend), Zurückholen mit neuem Recht für Admin/Manager, Status wählen + Grund (Anwender 02.12.2026). Dazu automatische Archivierung abgeschlossener Vorgänge nach einstellbarer Zahl von Tagen je Vorgangsart, Vorgabe 10 Tage.
 - [ ] 0.82.102 Umbuchen und Inventur als eigene Seiten (danach: Lesewege der Schnittstelle mit Recht und Abteilung).
 - [ ] Paket 3: Verwaltung (Core- und Server-Einstellungen ohne Kacheln, Benutzer, Rollen).
 - [ ] Paket 4: Rastermodus (Baum, Detail und Bausteine frei anordnen, je Seite gespeichert).
