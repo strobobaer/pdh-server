@@ -2,9 +2,9 @@
 {{define "content"}}
 {{$t := .Task}}
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
-  {{template "icon-button" (dict "Action" "back" "Href" (or (and $t.ProjectID (printf "/projects/%s" $t.ProjectID)) "/tasks"))}}
+  {{if not $.Work}}{{template "icon-button" (dict "Action" "back" "Href" (or (and $t.ProjectID (printf "/projects/%s" $t.ProjectID)) "/tasks"))}}{{end}}
   <div style="flex:1;min-width:200px">
-    <h1 style="font-size:18px;font-weight:600">{{$t.Title}}</h1>
+    {{if $.Work}}<h2 class="wt-dtitle">{{$t.Title}}</h2>{{else}}<h1 style="font-size:18px;font-weight:600">{{$t.Title}}</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">{{$t.CreatedAgo}}{{if $t.ProjectName}} · Projekt: {{$t.ProjectName}}{{end}}</p>
   </div>
   <span class="badge {{$t.PriorityClass}}" style="font-size:12px;padding:4px 12px">{{$t.Priority}}</span>
@@ -72,7 +72,7 @@
       <i class="ti ti-users w11-row-icon"></i>
       <div class="w11-row-text"><b>Zugewiesen</b><span>Wer die Aufgabe macht. Mehrere mit Strg bzw. lange antippen.</span></div>
       <div class="w11-row-ctl">
-        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen">
+        <select name="assigned_to_ids" class="form-input" multiple size="5" aria-label="Zugewiesen" data-rec-field="assign">
           {{range $.Users}}<option value="{{.ID}}" {{if index $t.AssignedIDSet .ID}}selected{{end}}>{{.Name}}</option>{{end}}
         </select>
       </div>

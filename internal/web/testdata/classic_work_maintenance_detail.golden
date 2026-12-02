@@ -1,0 +1,235 @@
+===== open =====
+
+
+<div class="md-head">
+  
+
+<a href="/maintenance"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div style="flex:1;min-width:0">
+    <h1>Kompressor prüfen</h1>
+    <p>Inspektion · fällig <span class="">04.10.2026</span> · Kompressor</p>
+  </div>
+  <span class="badge b-amber">medium</span>
+  <span class="badge b-amber">Anstehend</span>
+  <div class="widget-icon-toolbar compact">
+    
+
+<button type="button"  class="btn btn-icon  " style="" aria-label="Bearbeiten" title="Bearbeiten"
+   
+   onclick="mdToggleEdit()"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-edit" aria-hidden="true"></i><span class="sr-only">Bearbeiten</span>
+</button>
+
+    <form method="POST" action="/maintenance/tasks/m1/delete-web" onsubmit="return confirm('Auftrag endgültig löschen?')" style="display:inline">
+      
+
+<button type="submit"  class="btn btn-danger btn-icon  " style="" aria-label="Endgültig löschen (Bereichsadministrator)" title="Endgültig löschen (Bereichsadministrator)"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-trash" aria-hidden="true"></i><span class="sr-only">Endgültig löschen (Bereichsadministrator)</span>
+</button>
+
+    </form>
+  </div>
+</div>
+
+<div class="rmeta-wrap" id="rmeta-m1" hx-get="/records/meta/maintenance_task/m1" hx-trigger="load" hx-swap="innerHTML"></div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+<div class="rec-pane" data-pane="overview">
+<div id="md-edit" class="card" style="display:none">
+  <div class="card-title">Auftrag bearbeiten</div>
+  <form hx-post="/maintenance/tasks/m1/edit-web" hx-target="#md-edit-result" hx-swap="innerHTML">
+    <div class="grid2">
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Titel</label><input name="title" class="form-input" value="Kompressor prüfen" required></div>
+      <div class="form-group"><label class="form-label">Priorität</label>
+        <select name="priority" class="form-input">
+          <option value="low" >niedrig</option>
+          <option value="medium" selected>mittel</option>
+          <option value="high" >hoch</option>
+          <option value="critical" >kritisch</option>
+        </select></div>
+      <div class="form-group"><label class="form-label">Fällig am</label><input name="due_date" type="date" class="form-input" value="2026-10-04"></div>
+      
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Anlage *</label>
+  
+  <input type="hidden" id="md-infra" name="infrastructure_id" value="i1" data-initial="i1" required>
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="md-infra"
+       data-selected-label="md-infra-label">
+    <div class="infra-picker-head">
+      <div id="md-infra-label" class="infra-picker-selected">
+        Kompressor
+      </div>
+      
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Beschreibung</label><textarea name="description" class="form-input" rows="3"></textarea></div>
+      <div class="form-group" style="grid-column:1/-1"><label class="form-label">Bemerkung</label><textarea name="notes" class="form-input" rows="2"></textarea></div>
+    </div>
+    <div id="md-edit-result" style="margin-bottom:8px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn" onclick="mdToggleEdit()">Abbrechen</button><button type="submit" class="btn btn-primary">Speichern</button></div>
+  </form>
+</div>
+
+<div class="md-grid">
+  <div>
+    
+    <div class="card md-do">
+      <div class="md-do-text">
+        <b>Wartung durchführen</b>
+        <span>Checkliste → Material → Zeit → wer war dabei → Kommentar → Fertig</span>
+        
+      </div>
+      <button type="button" class="btn cw-finish md-do-btn" onclick="pdhComplete('maintenance','m1')"><i class="ti ti-player-play"></i> Wartung durchführen</button>
+    </div>
+    
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-list-check"></i> Checkliste
+        </div>
+      
+      <p class="md-muted" style="font-size:12.5px">Keine Checkliste an diesem Auftrag.</p>
+      
+      
+    </div>
+
+    
+
+    
+    
+<div hx-get="/records/actions/maintenance_task/m1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Maßnahmen">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Maßnahmen werden geladen…</div>
+</div>
+
+
+    
+
+    <div class="card">
+      <div class="card-title"><i class="ti ti-paperclip"></i> Fotos &amp; Dokumente</div>
+      <div id="attachments-m1" data-attach-ref="maintenance_task:m1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <label class="md-upload"><i class="ti ti-photo"></i>Galerie<input type="file" accept="image/*" multiple hidden onchange="uploadFiles(this,'maintenance_task','m1')"></label>
+        <label class="md-upload"><i class="ti ti-camera"></i>Kamera<input type="file" accept="image/*" capture="environment" hidden onchange="uploadFiles(this,'maintenance_task','m1')"></label>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div class="card">
+      <div class="card-title">Details</div>
+      
+      <div class="li"><div class="li-text"><div class="li-sub">Anlage</div><div class="li-title"><a href="/infrastructure/i1">Kompressor</a></div></div></div>
+      <div class="li"><div class="li-text"><div class="li-sub">Wartungsplan</div><div class="li-title"><a href="/maintenance/plans/p1">Kompressor vierteljährlich</a> <small class="md-muted">· vierteljährlich</small></div></div></div>
+      
+      <div class="li"><div class="li-text"><div class="li-sub">Fällig am</div><div class="li-title ">04.10.2026</div></div></div>
+      
+      <div class="li"><div class="li-text"><div class="li-sub">Angelegt</div><div class="li-title md-muted" style="font-size:12px"></div></div></div>
+      <form hx-post="/records/maintenance_task/m1/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+        <div class="form-group"><label class="form-label">Zugewiesen</label>
+          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
+        <div class="form-group"><label class="form-label">Verantwortlich</label>
+          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
+        <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
+          <select name="assigned_group_id" class="form-input" hx-get="/records/maintenance_task/m1/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
+        <div id="md-people-result" style="font-size:12px;margin-bottom:8px"></div>
+        
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="width:100%;justify-content:center" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+      </form>
+    </div>
+    <div class="card"><div class="card-title">Beteiligte</div>
+      <div hx-get="/records/maintenance_task/m1/parties" hx-trigger="load" hx-swap="innerHTML"></div></div>
+  </div>
+</div>
+</div>
+
+<div class="rec-pane" data-pane="fields"><div class="card">
+<div id="rf-maintenance_task-m1" hx-get="/records/fields/maintenance_task/m1" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div></div>
+<div class="rec-pane" data-pane="links">
+<div hx-get="/records/links/maintenance_task/m1" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Verknüpfungen werden geladen…</div>
+</div>
+</div>
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/maintenance_task/m1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+

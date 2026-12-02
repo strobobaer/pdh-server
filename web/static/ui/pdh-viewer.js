@@ -143,6 +143,8 @@ function recTab(tab){
   const u = new URL(location.href);
   u.searchParams.set('tab', tab); u.searchParams.delete('msg'); u.searchParams.delete('err');
   history.replaceState(null, '', u);
+  // Menüband (Gruppe „Vorgang“) und Auswahl „Reiter“ im Baum folgen dem Wechsel.
+  document.dispatchEvent(new CustomEvent('pdh:rectab', {detail: {tab: tab}}));
 }
 document.addEventListener('click', function(e){
   const t = e.target.closest('.rec-tab[data-tab]');

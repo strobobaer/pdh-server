@@ -127,6 +127,9 @@ type BaseData struct {
 	NewFrame bool
 	Rail     areaView    // Bereiche, Reiter, Favoriten – nur im neuen Rahmen gefüllt (nav_areas.go)
 	Ribbon   []ribbonTab // Menüband – nur im neuen Rahmen (ribbon.go)
+	// Vorgangsseiten (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten): Baum links und
+	// Menüband-Daten – nur im neuen Rahmen, sonst nil (work_frame.go, work_tree.go)
+	Work *workFrame
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
@@ -3060,6 +3063,8 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.SyncOrigin == nil { // Abgleich mit Recht: eigene Karte; sonst kurze Herkunft
 		data.OriginText = h.originTexts(ctx, "fault", []string{id}, nil)[id]
 	}
+	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
+		Open: !closedStatus[data.Fault.Status]}, nil)
 	h.render(w, "fault_detail", data)
 }
 
@@ -3214,6 +3219,8 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 			data.AppRequestID = reqID
 		}
 	}
+	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
+		Open: !closedStatus[data.Ticket.Status]}, nil)
 	h.render(w, "ticket_detail", data)
 }
 

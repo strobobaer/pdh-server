@@ -1,0 +1,409 @@
+===== open =====
+
+
+<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap">
+  
+
+<a href="/tickets"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div style="flex:1;min-width:200px">
+    <h1 style="font-size:18px;font-weight:600">Drucker defekt</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">Erstellt vor 1 Tag · Büro</p>
+  </div>
+  <span class="badge b-amber" style="font-size:12px;padding:4px 12px">medium</span>
+  <span class="badge b-amber" style="font-size:12px;padding:4px 12px">Offen</span>
+  
+  <button class="btn" type="button" title="Löschen" aria-label="Löschen" hx-delete="/tickets/t1" hx-confirm="Ticket endgültig löschen?" hx-target="body"><i class="ti ti-trash"></i></button>
+</div>
+<div id="archive-result" style="margin-bottom:10px"></div>
+
+
+<div class="rmeta-wrap" id="rmeta-t1" hx-get="/records/meta/ticket/t1" hx-trigger="load" hx-swap="innerHTML"></div>
+
+
+
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
+  <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-tool"></i> Maßnahmen & Ersatzteile</a>
+  <a class="rec-tab" data-tab="time" href="?tab=time"><i class="ti ti-clock"></i> Zeit <b>0</b></a>
+  <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare <b>2</b></a>
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+
+
+<div class="card md-do">
+  <div class="md-do-text">
+    <b>Ticket bearbeiten</b>
+    <span>fällig 02.10.2026 · Material → Zeit → wer war dabei → Kommentar → <b>Fertig</b> oder <b>geht noch weiter</b></span>
+  </div>
+  <button type="button" class="btn cw-finish md-do-btn" onclick="pdhComplete('ticket','t1')"><i class="ti ti-player-play"></i> Bearbeiten &amp; abschließen</button>
+</div>
+
+
+<div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-title">Beschreibung</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">Papierstau</p>
+    </div>
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-title"><span>Details</span><a class="card-action rec-tab" data-tab="edit" href="?tab=edit" style="padding:0"><i class="ti ti-edit"></i> Bearbeiten</a></div>
+      
+      <dl class="w11-props">
+        <dt>Status</dt><dd><span class="badge b-amber">Offen</span></dd>
+        <dt>Priorität</dt><dd><span class="badge b-amber">medium</span></dd>
+        <dt>Termin</dt><dd>02.10.2026</dd>
+        <dt>Verantwortlich</dt><dd>–</dd>
+        <dt>Zugewiesen</dt><dd>Tim Technik</dd>
+        <dt>Infrastruktur</dt><dd>Büro</dd>
+        <dt>Kostenstelle</dt><dd>–</dd>
+        <dt>Erstellt</dt><dd>vor 1 Tag</dd>
+        
+      </dl>
+    </div>
+    <div class="card">
+      <div class="card-title">Beteiligte</div>
+      <div id="record-parties" hx-get="/records/ticket/t1/parties" hx-trigger="load" hx-swap="innerHTML"></div>
+    </div>
+  </div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="edit">
+  <div class="rec-edit">
+    <div class="w11-group">Zuständigkeit</div>
+    <div class="w11-row" data-save="/tickets/t1/status-web" data-label="Status">
+      <i class="ti ti-progress w11-row-icon"></i>
+      <div class="w11-row-text"><b>Status</b><span>Gelöst und Geschlossen gehen über „Bearbeiten &amp; abschließen“ in der Übersicht.</span></div>
+      <div class="w11-row-ctl"><select name="status" class="form-input" aria-label="Status" data-rec-field="status"><option value="open" selected>Offen</option><option value="in_progress" >In Arbeit</option><option value="pending" >Wartet</option></select></div>
+    </div>
+    <div class="w11-row" data-save="/records/ticket/t1/people" data-label="Zuständigkeit">
+      <i class="ti ti-users w11-row-icon"></i>
+      <div class="w11-row-text"><b>Personen und Gruppe</b><span>Verantwortlich behält den Überblick, Zugewiesen macht die Arbeit.</span></div>
+      <div class="w11-row-ctl">
+        <div class="form-group"><label class="form-label">Verantwortlich</label>
+          <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option><option value="u1" >Tim Technik</option></select></div>
+        <div class="form-group"><label class="form-label">Zugewiesen</label>
+          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option><option value="u1" selected>Tim Technik</option></select></div>
+        <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>
+          <select name="assigned_group_id" class="form-input" hx-get="/records/ticket/t1/group-options" hx-trigger="load" hx-target="this" hx-swap="innerHTML"><option value="__keep__">Lädt…</option></select></div>
+      </div>
+    </div>
+    <div class="w11-group">Zuordnung</div>
+    <div class="w11-row" data-save="/api/v1/tickets/t1/due-date" data-label="Termin">
+      <i class="ti ti-calendar w11-row-icon"></i>
+      <div class="w11-row-text"><b>Termin</b><span>Bis wann das Ticket erledigt sein soll.</span></div>
+      <div class="w11-row-ctl"><input name="due_date" type="date" class="form-input" value="2026-10-02" aria-label="Termin"></div>
+    </div>
+    <div class="w11-row" data-save="/tickets/t1/infrastructure-web" data-label="Infrastruktur">
+      <i class="ti ti-building-factory-2 w11-row-icon"></i>
+      <div class="w11-row-text"><b>Infrastruktur</b><span>Anlage oder Bereich, um die es geht.</span></div>
+      <div class="w11-row-ctl">
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Anlage / Bereich</label>
+  
+  <input type="hidden" id="ticket-detail-infra-id" name="infrastructure_id" value="i1" data-initial="i1" >
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="ticket-detail-infra-id"
+       data-selected-label="ticket-detail-infra-selected">
+    <div class="infra-picker-head">
+      <div id="ticket-detail-infra-selected" class="infra-picker-selected">
+        Büro
+      </div>
+      
+
+<button type="button"  class="btn btn-danger btn-icon btn-icon-labeled btn-small" style="" aria-label="Leeren" title="Leeren"
+   
+   onclick="clearInfraPicker(this.closest(&#39;[data-infra-picker]&#39;))"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-x" aria-hidden="true"></i><span class="btn-icon-label">Leeren</span>
+</button>
+
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+</div>
+    </div>
+    <div class="w11-row" data-save="/api/v1/tickets/t1/cost-center" data-label="Kostenstelle">
+      <i class="ti ti-coin w11-row-icon"></i>
+      <div class="w11-row-text"><b>Kostenstelle</b><span>Auf welche Kostenstelle Material und Zeit gehen.</span></div>
+      <div class="w11-row-ctl">
+<div class="widget-field cost-center-picker-widget form-group">
+  <label class="form-label">Kostenstelle</label>
+  <div style="display:flex;gap:6px;align-items:center">
+    <select name="cost_center_id" id="ticket-cost-center-id" class="form-input" data-cost-center-picker data-selected="" style="flex:1">
+      <option value="">– keine Kostenstelle –</option>
+    </select>
+    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openCostCenterModal('ticket-cost-center-id')" title="Neue Kostenstelle anlegen">
+      <i class="ti ti-plus"></i>
+    </button>
+  </div>
+</div>
+
+<div id="cc-modal-ticket-cost-center-id" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
+  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div style="font-size:15px;font-weight:600;margin-bottom:14px">Neue Kostenstelle</div>
+    <div class="form-group">
+      <label class="form-label">Nummer</label>
+      <input id="cc-modal-number-ticket-cost-center-id" class="form-input" placeholder="z.B. 4711">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Name</label>
+      <input id="cc-modal-name-ticket-cost-center-id" class="form-input" placeholder="z.B. Fertigung">
+    </div>
+    <div id="cc-modal-error-ticket-cost-center-id" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:10px"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button type="button" class="btn" onclick="closeCostCenterModal('ticket-cost-center-id')">Abbrechen</button>
+      <button type="button" class="btn btn-primary" onclick="submitCostCenterModal('ticket-cost-center-id')">Anlegen</button>
+    </div>
+  </div>
+</div>
+
+<script>
+
+
+
+if(!window.__pdhCostCenters){
+  window.__pdhCostCenters = true;
+  const fill = async function(){
+    const selects = [...document.querySelectorAll('[data-cost-center-picker]')].filter(s => !s.dataset.ccLoaded);
+    if(!selects.length) return;
+    selects.forEach(s => { s.dataset.ccLoaded = '1'; });
+    try{
+      const res = await fetch('/api/v1/costcenters', {credentials: 'same-origin'});
+      const json = await res.json();
+      (json.data || []).forEach(function(cc){
+        selects.forEach(function(sel){
+          const opt = document.createElement('option');
+          opt.value = cc.id;
+          opt.textContent = cc.number + ' - ' + cc.name;
+          if(cc.id === (sel.dataset.selected || '')) opt.selected = true;
+          sel.appendChild(opt);
+        });
+      });
+    }catch(e){ console.warn('Kostenstellen laden fehlgeschlagen', e); }
+  };
+  if(document.readyState !== 'loading') setTimeout(fill, 0); else document.addEventListener('DOMContentLoaded', fill);
+}
+function openCostCenterModal(targetId){
+  const modal = document.getElementById('cc-modal-'+targetId);
+  if(modal) modal.style.display='flex';
+}
+function closeCostCenterModal(targetId){
+  const modal = document.getElementById('cc-modal-'+targetId);
+  if(modal) modal.style.display='none';
+  const err = document.getElementById('cc-modal-error-'+targetId);
+  if(err) err.style.display='none';
+}
+async function submitCostCenterModal(targetId){
+  const numberInput = document.getElementById('cc-modal-number-'+targetId);
+  const nameInput = document.getElementById('cc-modal-name-'+targetId);
+  const errEl = document.getElementById('cc-modal-error-'+targetId);
+  const number = numberInput.value.trim();
+  const name = nameInput.value.trim();
+  if(!number || !name){
+    errEl.textContent = 'Nummer und Name sind Pflicht';
+    errEl.style.display = 'block';
+    return;
+  }
+  try{
+    const headers = {'Content-Type':'application/json'};
+    if(typeof pdhToken === 'function'){ headers['Authorization'] = 'Bearer '+pdhToken(); }
+    const res = await fetch('/api/v1/costcenters/', {
+      method: 'POST',
+      headers: headers,
+      credentials: 'same-origin',
+      body: JSON.stringify({number: number, name: name})
+    });
+    const json = await res.json();
+    if(!res.ok || !json.success) throw new Error((json && json.error) || 'Fehler beim Anlegen');
+    const cc = json.data;
+    const select = document.getElementById(targetId);
+    if(select){
+      const opt = document.createElement('option');
+      opt.value = cc.id;
+      opt.textContent = cc.number + ' - ' + cc.name;
+      opt.selected = true;
+      select.appendChild(opt);
+    }
+    numberInput.value = '';
+    nameInput.value = '';
+    closeCostCenterModal(targetId);
+  }catch(e){
+    errEl.textContent = 'Fehler: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+</script>
+</div>
+    </div>
+    <div class="w11-actions">
+      <div class="w11-infobar" role="status"></div>
+      <button class="btn btn-primary" type="button" onclick="pdhRecSave(this)"><i class="ti ti-device-floppy"></i> Speichern</button>
+    </div>
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="time">
+  <div class="rec-edit">
+    <div class="w11-row">
+      <i class="ti ti-clock w11-row-icon"></i>
+      <div class="w11-row-text"><b>Zeiterfassung</b><span>Startet deine Zeit für dieses Ticket.</span></div>
+      
+      <button class="btn btn-primary" type="button" hx-post="/tickets/t1/time/start" hx-target="#time-result" hx-on::after-request="setTimeout(()=>location.reload(),1000)"><i class="ti ti-player-play"></i> Zeit erfassen</button>
+      
+    </div>
+    <div id="time-result"></div>
+    <div class="w11-group">Zeiteinträge</div>
+    
+    <div class="w11-infobar">Noch keine Zeiteinträge.</div>
+    
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="comments">
+    
+    
+<div hx-get="/records/comments/ticket/t1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Kommentare">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Kommentare werden geladen…</div>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="work">
+    
+    
+<div hx-get="/records/actions/ticket/t1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Maßnahmen">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Maßnahmen werden geladen…</div>
+</div>
+
+
+    
+    <div class="card">
+      <div class="card-title" id="ticket-parts-title">Ersatzteile für die Reparatur</div>
+      <p id="ticket-parts-hint" style="font-size:11px;color:var(--muted);margin-bottom:8px">Reservierte Teile werden sofort vom Lagerplatz abgebucht und beim Lösen zum Verbrauch. Nicht benötigte Mengen zurückbuchen.</p>
+      <div id="ticket-parts-usage-list" style="margin-bottom:10px;font-size:12px;color:var(--muted)">Lade...</div>
+      <button type="button" id="ticket-parts-add-btn" class="btn" onclick="openTicketPartModal()"><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+    </div>
+
+    
+<div id="ticket-part-modal" class="w11-dialog" style="display:none" role="dialog" aria-modal="true" aria-labelledby="tp-part-title">
+  <div class="w11-dialog-box">
+    <div class="w11-dialog-body">
+      <h2 id="tp-part-title">Ersatzteil reservieren</h2>
+      <div class="form-group">
+        <label class="form-label" for="tp-part-search">Ersatzteil</label>
+        <input id="tp-part-search" class="form-input" placeholder="Name oder Teilenummer suchen" data-fn="filterTicketParts" oninput="window[this.dataset.fn]()" autocomplete="off">
+        <div id="tp-part-results" class="w11-pick" style="display:none"></div>
+        <input type="hidden" id="tp-part-id">
+        <div id="tp-part-selected" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tp-part-location">Lagerort</label>
+        <select id="tp-part-location" class="form-input"><option value="">Lade Lagerorte...</option></select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="tp-part-qty">Menge</label>
+        <input id="tp-part-qty" type="number" step="0.001" class="form-input" value="1">
+      </div>
+      <div id="tp-part-error" class="w11-infobar error" style="display:none;margin:0"></div>
+    </div>
+    <div class="w11-dialog-foot">
+      <button type="button" class="btn btn-primary" data-fn="bookTicketPart" onclick="window[this.dataset.fn]()">Reservieren</button>
+      <button type="button" class="btn" data-fn="closeTicketPartModal" onclick="window[this.dataset.fn]()">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+</div>
+
+
+<div class="rec-pane" data-pane="fields">
+  <div class="card">
+<div id="rf-ticket-t1" hx-get="/records/fields/ticket/t1" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="docs">
+    
+    <div class="card">
+      <div class="card-title"><i class="ti ti-paperclip"></i> Fotos & Dokumente</div>
+      <div id="attachments-t1" data-attach-ref="ticket:t1" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+      
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="ticket" data-id="t1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="ticket" data-id="t1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="ticket" data-id="t1" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+</div>
+
+    </div>
+</div>
+
+
+<div class="rec-pane" data-pane="links">
+<div hx-get="/records/links/ticket/t1" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Verknüpfungen werden geladen…</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/ticket/t1" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+

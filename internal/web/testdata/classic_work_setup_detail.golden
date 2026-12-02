@@ -1,0 +1,408 @@
+===== running_edit =====
+
+
+
+
+<div class="setup-head">
+  
+
+<a href="/setup"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div class="setup-head-main">
+    <h1>RZ-0007 · Formatwechsel</h1>
+    <p>Presse 3 · Produktumstellung</p>
+  </div>
+  <span class="badge b-blue" style="font-size:12px;padding:4px 12px">Rüsten</span>
+  <span class="badge b-red" style="font-size:12px;padding:4px 12px"><i class="ti ti-alarm"></i> Höchstdauer überschritten</span>
+  
+</div>
+
+
+
+<div class="rmeta-wrap" id="rmeta-11111111-1111-4111-8111-111111111111" hx-get="/records/meta/setup/11111111-1111-4111-8111-111111111111" hx-trigger="load" hx-swap="innerHTML"></div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  <a class="rec-tab" data-tab="edit" href="?tab=edit"><i class="ti ti-edit"></i> Bearbeiten</a>
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+<div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-title">Notiz</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">Düse getauscht</p>
+    </div>
+    
+    <div class="card">
+      <div class="card-title">Rüstzeit beenden</div>
+      <form method="post" action="/setup/11111111-1111-4111-8111-111111111111/finish-web" class="setup-finish">
+        <input class="form-input" type="text" name="note" maxlength="1000" placeholder="Vermerk (freiwillig)" aria-label="Vermerk">
+        <button type="submit" class="btn btn-primary"><i class="ti ti-player-stop"></i> Beenden</button>
+      </form>
+      <p class="setup-sub">Die Anlage produziert wieder – das Ende ist der jetzige Zeitpunkt.</p>
+    </div>
+    
+    
+    <div class="card">
+      <div class="card-title">Löschen</div>
+      <form method="post" action="/setup/11111111-1111-4111-8111-111111111111/delete-web" onsubmit="return confirm('Rüstzeit endgültig löschen? Verlauf und Feldwerte gehen mit.')">
+        <button type="submit" class="btn"><i class="ti ti-trash"></i> Endgültig löschen</button>
+      </form>
+    </div>
+    
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-title"><span>Details</span><a class="card-action rec-tab" data-tab="edit" href="?tab=edit" style="padding:0"><i class="ti ti-edit"></i> Bearbeiten</a></div>
+      <dl class="w11-props">
+        <dt>Status</dt><dd><span class="badge b-blue">Rüsten</span></dd>
+        <dt>Anlage</dt><dd><a href="/infrastructure/i1" style="color:var(--accent)">Presse 3</a></dd>
+        <dt>Grund</dt><dd>Produktumstellung</dd>
+        <dt>Rüsttaste</dt><dd>Formatwechsel</dd>
+        <dt>Beginn</dt><dd>14.11.2026 09:00</dd>
+        <dt>Ende</dt><dd>läuft</dd>
+        <dt>Dauer</dt><dd>3 Std. 0 Min.</dd>
+        <dt>Höchstdauer</dt><dd>120 Min. + 15 Min. Karenzzeit</dd>
+        <dt>Verantwortlich</dt><dd>Vera Verantwortlich</dd>
+        <dt>Schichtführer</dt><dd>Sven Schicht</dd>
+        <dt>Erfasst</dt><dd>von Hand</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+</div>
+
+
+
+<div class="rec-pane" data-pane="edit">
+  <div class="card">
+    <div class="card-title">Rüstzeit korrigieren</div>
+    
+<style>
+.setup-form{display:grid;gap:12px;max-width:720px}
+.setup-form .form-group{margin:0}
+.setup-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.setup-hint{font-size:12px;color:var(--muted);font-weight:400}
+.setup-fixed{padding:8px 0;font-size:13px}
+.setup-fixed a{color:var(--accent)}
+.setup-actions{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<form method="post" action="/setup/11111111-1111-4111-8111-111111111111/edit-web" class="setup-form" autocomplete="off">
+  
+  <div class="form-group">
+    <label class="form-label">Anlage</label>
+    <div class="setup-fixed"><a href="/infrastructure/i1">Presse 3</a></div>
+  </div>
+  
+  <div class="form-group">
+    <label class="form-label" for="setup-reason">Grund</label>
+    <select class="form-input" id="setup-reason" name="reason_id" required>
+      
+      <option value="r1" selected>Produktumstellung</option>
+    </select>
+  </div>
+  <div class="setup-times">
+    <div class="form-group">
+      <label class="form-label" for="setup-start">Beginn</label>
+      <input class="form-input" id="setup-start" type="datetime-local" name="started_at" value="2026-11-14T09:00" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="setup-end">Ende <span class="setup-hint">(leer = läuft noch)</span></label>
+      <input class="form-input" id="setup-end" type="datetime-local" name="ended_at" value="">
+    </div>
+    
+  </div>
+  
+  <div class="form-group">
+    <label class="form-label" for="setup-note">Notiz</label>
+    <textarea class="form-input" id="setup-note" name="note" rows="3" maxlength="1000">Düse getauscht</textarea>
+  </div>
+  <div class="setup-actions">
+    <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
+    
+  </div>
+</form>
+
+  </div>
+</div>
+
+
+
+<div class="rec-pane" data-pane="fields">
+  <div class="card">
+<div id="rf-setup-11111111-1111-4111-8111-111111111111" hx-get="/records/fields/setup/11111111-1111-4111-8111-111111111111" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><i class="ti ti-paperclip"></i> Fotos & Dokumente</div>
+    <div id="attachments-11111111-1111-4111-8111-111111111111" data-attach-ref="setup:11111111-1111-4111-8111-111111111111" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+  <label class="btn" style="cursor:pointer"><i class="ti ti-photo"></i> Galerie<input type="file" accept="image/*" multiple style="display:none" data-mod="setup" data-id="11111111-1111-4111-8111-111111111111" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-camera"></i> Kamera<input type="file" accept="image/*" capture="environment" style="display:none" data-mod="setup" data-id="11111111-1111-4111-8111-111111111111" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+  <label class="btn" style="cursor:pointer"><i class="ti ti-file-upload"></i> Dokument<input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.txt" multiple style="display:none" data-mod="setup" data-id="11111111-1111-4111-8111-111111111111" onchange="uploadFiles(this,this.dataset.mod,this.dataset.id)"></label>
+</div>
+
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="links">
+<div hx-get="/records/links/setup/11111111-1111-4111-8111-111111111111" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Verknüpfungen werden geladen…</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/setup/11111111-1111-4111-8111-111111111111" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+
+
+===== done_readonly =====
+
+
+
+
+<div class="setup-head">
+  
+
+<a href="/setup"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div class="setup-head-main">
+    <h1>RZ-0007 · Formatwechsel</h1>
+    <p>Presse 3 · Produktumstellung</p>
+  </div>
+  <span class="badge b-green" style="font-size:12px;padding:4px 12px">Beendet</span>
+  
+  
+</div>
+
+
+
+<div class="rmeta-wrap" id="rmeta-11111111-1111-4111-8111-111111111111" hx-get="/records/meta/setup/11111111-1111-4111-8111-111111111111" hx-trigger="load" hx-swap="innerHTML"></div>
+
+<div class="rec-tabs" role="tablist">
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
+  
+  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
+  <a class="rec-tab" data-tab="links" href="?tab=links"><i class="ti ti-link"></i> Verknüpfungen</a>
+  <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
+</div>
+
+
+<div class="rec-pane" data-pane="overview">
+<div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
+  <div>
+    <div class="card">
+      <div class="card-title">Notiz</div>
+      <p style="font-size:13px;line-height:1.6;color:var(--muted)">Düse getauscht</p>
+    </div>
+    
+    
+  </div>
+  <div>
+    <div class="card">
+      <div class="card-title"><span>Details</span></div>
+      <dl class="w11-props">
+        <dt>Status</dt><dd><span class="badge b-green">Beendet</span></dd>
+        <dt>Anlage</dt><dd><a href="/infrastructure/i1" style="color:var(--accent)">Presse 3</a></dd>
+        <dt>Grund</dt><dd>Produktumstellung</dd>
+        <dt>Rüsttaste</dt><dd>Formatwechsel</dd>
+        <dt>Beginn</dt><dd>14.11.2026 09:00</dd>
+        <dt>Ende</dt><dd>14.11.2026 10:00</dd>
+        <dt>Dauer</dt><dd>1 Std. 0 Min.</dd>
+        <dt>Höchstdauer</dt><dd>120 Min. + 15 Min. Karenzzeit</dd>
+        <dt>Verantwortlich</dt><dd>Vera Verantwortlich</dd>
+        <dt>Schichtführer</dt><dd>Sven Schicht</dd>
+        <dt>Erfasst</dt><dd>von Hand</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+</div>
+
+
+
+
+<div class="rec-pane" data-pane="fields">
+  <div class="card">
+<div id="rf-setup-11111111-1111-4111-8111-111111111111" hx-get="/records/fields/setup/11111111-1111-4111-8111-111111111111" hx-trigger="load" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Feldsätze werden geladen…</div>
+</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="docs">
+  <div class="card">
+    <div class="card-title"><i class="ti ti-paperclip"></i> Fotos & Dokumente</div>
+    <div id="attachments-11111111-1111-4111-8111-111111111111" data-attach-ref="setup:11111111-1111-4111-8111-111111111111" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;min-height:20px"></div>
+    
+  </div>
+</div>
+
+
+<div class="rec-pane" data-pane="links">
+<div hx-get="/records/links/setup/11111111-1111-4111-8111-111111111111" hx-trigger="intersect once" hx-swap="innerHTML">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Verknüpfungen werden geladen…</div>
+</div>
+</div>
+
+
+<div class="rec-pane" data-pane="history">
+<div hx-get="/records/history/setup/11111111-1111-4111-8111-111111111111" hx-trigger="intersect once" hx-swap="innerHTML" data-quiet-denied="Keine Berechtigung für die Historie">
+  <div style="font-size:12px;color:var(--muted);padding:8px 0">Historie wird geladen…</div>
+</div>
+</div>
+
+
+===== new =====
+
+
+
+<div class="setup-head">
+  
+
+<a href="/setup"  class="btn btn-icon  " style="" aria-label="Zurück" title="Zurück"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-arrow-left" aria-hidden="true"></i><span class="sr-only">Zurück</span>
+</a>
+
+  <div class="setup-head-main">
+    <h1>Rüstzeit anlegen</h1>
+    <p>Eine Rüstzeit nachtragen oder starten – ohne Ende läuft sie weiter.</p>
+  </div>
+</div>
+
+<div class="card">
+<style>
+.setup-form{display:grid;gap:12px;max-width:720px}
+.setup-form .form-group{margin:0}
+.setup-times{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.setup-hint{font-size:12px;color:var(--muted);font-weight:400}
+.setup-fixed{padding:8px 0;font-size:13px}
+.setup-fixed a{color:var(--accent)}
+.setup-actions{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<form method="post" action="/setup" class="setup-form" autocomplete="off">
+  
+  
+
+<div class="widget-field infra-picker-widget">
+  <label class="form-label">Anlage</label>
+  
+  <input type="hidden" id="setup-infra-id" name="infrastructure_id" value="i1" data-initial="i1" required>
+  <div class="infra-picker"
+       data-infra-picker
+       data-target="setup-infra-id"
+       data-selected-label="setup-infra-selected">
+    <div class="infra-picker-head">
+      <div id="setup-infra-selected" class="infra-picker-selected">
+        Presse 3
+      </div>
+      
+    </div>
+    
+    <div class="infra-picker-search">
+      <input class="form-input" data-infra-filter placeholder="Suchen: Gebäude, Linie, Anlage, Gerät, Kostenstelle...">
+      <div class="infra-picker-mode" role="group" aria-label="Ansicht">
+        <button type="button" data-infra-mode="tree" aria-pressed="true" onclick="setInfraPickerMode(this)"><i class="ti ti-hierarchy-2"></i> Nach Standort</button>
+        <button type="button" data-infra-mode="cc" aria-pressed="false" onclick="setInfraPickerMode(this)"><i class="ti ti-building-bank"></i> Nach Kostenstelle</button>
+      </div>
+    </div>
+    <div class="infra-picker-tree" data-infra-tree>
+      <div class="infra-picker-empty">Baum wird geladen...</div>
+    </div>
+
+  </div>
+</div>
+
+
+  
+  <div class="form-group">
+    <label class="form-label" for="setup-reason">Grund</label>
+    <select class="form-input" id="setup-reason" name="reason_id" required>
+      <option value="" selected disabled>Grund wählen …</option>
+      <option value="r1">Produktumstellung</option>
+    </select>
+  </div>
+  <div class="setup-times">
+    <div class="form-group">
+      <label class="form-label" for="setup-start">Beginn</label>
+      <input class="form-input" id="setup-start" type="datetime-local" name="started_at" value="2026-11-14T08:00" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="setup-end">Ende <span class="setup-hint">(leer = läuft noch)</span></label>
+      <input class="form-input" id="setup-end" type="datetime-local" name="ended_at" value="">
+    </div>
+    
+    <div class="form-group">
+      <label class="form-label" for="setup-dur">oder Dauer in Minuten</label>
+      <input class="form-input" id="setup-dur" type="number" name="duration_min" min="1" max="10080" step="1" value="" inputmode="numeric">
+    </div>
+    
+  </div>
+  
+  <div class="form-group">
+    <label class="form-label" for="setup-note">Notiz</label>
+    <textarea class="form-input" id="setup-note" name="note" rows="3" maxlength="1000"></textarea>
+  </div>
+  <div class="setup-actions">
+    <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Rüstzeit anlegen</button>
+    <a class="btn" href="/setup">Abbrechen</a>
+  </div>
+</form>
+</div>
+
+

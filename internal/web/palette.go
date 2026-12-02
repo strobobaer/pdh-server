@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"pdh/internal/core/infrastructure"
@@ -12,7 +13,7 @@ import (
 // kommen mit Teil 3 hinzu, wenn die Listen die Rechte je Datensatz liefern.
 
 type paletteItem struct {
-	Kind  string `json:"kind"` // action, page, asset
+	Kind  string `json:"kind"` // action, page, asset, record, part
 	Label string `json:"label"`
 	Href  string `json:"href"`
 	Hint  string `json:"hint,omitempty"`
@@ -166,6 +167,106 @@ func paletteItems(b *BaseData, v areaView, q string, assets []paletteAsset, reco
 	return out
 }
 
+// palettePart: gefundenes Ersatzteil (Suchfeld im Menüband, Entwurf 6.3 Baum und Detail).
+type palettePart struct {
+	ID, Number, Name, Unit string
+	Stock                  float64
+	Location               string // Pfad des Lagerorts mit dem größten Bestand ("" = keiner)
+	Locations              int    // Lagerorte mit Bestand
+}
+
+// palettePartCandidates: so viele Teile liest die Suche, bevor das Recht je Teil filtert
+// (gesperrte Teile sollen sichtbare nicht ganz verdrängen).
+const palettePartCandidates = 30
+
+// palettePartItems: Treffer für die Liste – nur Teile, die allow (Recht am Datensatz)
+// erlaubt, höchstens paletteAssetMax. Ohne allow keine Treffer (fail-closed).
+func palettePartItems(lang string, parts []palettePart, allow func(id string) bool) []paletteItem {
+	if allow == nil {
+		return nil
+	}
+	var out []paletteItem
+	for _, p := range parts {
+		if len(out) >= paletteAssetMax {
+			break
+		}
+		if p.ID == "" || !allow(p.ID) {
+			continue
+		}
+		hint := tr(lang, "Ersatzteil")
+		if p.Number != "" {
+			hint += " " + p.Number
+		}
+		if p.Location != "" {
+			hint += " · " + p.Location
+			if p.Locations > 1 {
+				hint += " (+" + strconv.Itoa(p.Locations-1) + ")"
+			}
+		} else {
+			hint += " · " + tr(lang, "Bestand") + " " + strings.TrimSpace(formatQty(p.Stock)+" "+p.Unit)
+		}
+		out = append(out, paletteItem{Kind: "part", Label: p.Name, Href: "/inventory/" + p.ID, Hint: hint})
+	}
+	return out
+}
+
+// paletteParts: aktive Ersatzteile, deren Name, Teilenummer oder Hersteller-Nummer q
+// enthält – nur mit inventory.view in der Abteilung des Teils (über seine Anlage, wie
+// hasPermRec), Hinweis in der Sprache lang. Die Abteilungen kommen in einer Abfrage; scheitert sie, gibt es keine
+// Treffer (fail-closed, anders als recordDepartments).
+func (h *Handler) paletteParts(r *http.Request, q, lang string) []paletteItem {
+	q = strings.TrimSpace(q)
+	if h.db == nil || h.rbac == nil || len([]rune(q)) < 2 || !h.hasPerm(r, "inventory.view") {
+		return nil
+	}
+	ctx := r.Context()
+	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.stock_qty::float8,
+		       COALESCE((SELECT st.storage_node_id::text FROM spare_part_stock st
+		                 WHERE st.part_id = sp.id AND st.qty > 0 ORDER BY st.qty DESC LIMIT 1), ''),
+		       (SELECT COUNT(*) FROM spare_part_stock st WHERE st.part_id = sp.id AND st.qty > 0)
+		FROM spare_parts sp
+		WHERE sp.active AND (sp.name ILIKE $1 OR sp.part_number ILIKE $1 OR COALESCE(sp.manufacturer_part, '') ILIKE $1)
+		ORDER BY (lower(sp.part_number) = lower($2)) DESC, lower(sp.name), sp.part_number
+		LIMIT `+strconv.Itoa(palettePartCandidates), likePattern(q), q)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Msg("strg+k ersatzteile")
+		return nil
+	}
+	var parts []palettePart
+	for rows.Next() {
+		var p palettePart
+		if rows.Scan(&p.ID, &p.Number, &p.Name, &p.Unit, &p.Stock, &p.Location, &p.Locations) == nil {
+			parts = append(parts, p)
+		}
+	}
+	failed := rows.Err() != nil
+	rows.Close()
+	if failed || len(parts) == 0 {
+		return nil
+	}
+	ids := make([]string, len(parts))
+	withLoc := false
+	for i, p := range parts {
+		ids[i] = p.ID
+		withLoc = withLoc || p.Location != ""
+	}
+	depts, ok := h.recordDepartmentsBatch(ctx, "part", ids)
+	if !ok {
+		return nil
+	}
+	if withLoc {
+		_, paths := h.storagePaths(ctx)
+		for i := range parts {
+			if parts[i].Location != "" {
+				parts[i].Location = paths[parts[i].Location] // unbekannt (inaktiv): ohne Ort
+			}
+		}
+	}
+	return palettePartItems(lang, parts, func(id string) bool {
+		return h.hasPermIn(r, "inventory.view", depts[id])
+	})
+}
+
 // statusWordFor: Status eines Vorgangs als Wort (für den Hinweis in Strg+K).
 func statusWordFor(s string) string {
 	switch s {
@@ -212,5 +313,14 @@ func (h *Handler) PaletteWeb(w http.ResponseWriter, r *http.Request) {
 			assets[i].Path = paths[assets[i].ID]
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)})
+	items := paletteItems(&b, v, q, assets, h.paletteRecords(r, strings.TrimSpace(q))...)
+	if len(items) < paletteMax { // Ersatzteile (Entwurf 6.3) hinten anhängen, Grenze paletteMax
+		for _, it := range h.paletteParts(r, q, b.Lang) {
+			if len(items) >= paletteMax {
+				break
+			}
+			items = append(items, it)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }

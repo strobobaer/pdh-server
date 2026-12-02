@@ -16,9 +16,9 @@
 {{else}}
 {{$id := .ID}}
 <div class="setup-head">
-  {{template "icon-button" (dict "Action" "back" "Href" "/setup")}}
+  {{if not $.Work}}{{template "icon-button" (dict "Action" "back" "Href" "/setup")}}{{end}}
   <div class="setup-head-main">
-    <h1>{{.Code}} · {{if .E.ButtonName}}{{.E.ButtonName}}{{else}}{{.E.ReasonName}}{{end}}</h1>
+    {{if $.Work}}<h2 class="wt-dtitle">{{.Code}} · {{if .E.ButtonName}}{{.E.ButtonName}}{{else}}{{.E.ReasonName}}{{end}}</h2>{{else}}<h1>{{.Code}} · {{if .E.ButtonName}}{{.E.ButtonName}}{{else}}{{.E.ReasonName}}{{end}}</h1>{{end}}
     <p>{{.InfraName}} · {{.E.ReasonName}}</p>
   </div>
   <span class="badge {{.StatusClass}}" style="font-size:12px;padding:4px 12px">{{.StatusText}}</span>

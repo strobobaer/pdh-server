@@ -17,7 +17,9 @@ type ribbonItem struct {
 	When             string // "" immer, "idle" nur ohne offene Bearbeitung, "editing" nur währenddessen
 	Count            int    // Zahl am Knopf
 	Primary          bool
-	Disabled         bool
+	Disabled         bool   // echt gesperrt (disabled), z. B. Rückgängig, das pdh-edit.js umschaltet
+	Why              string // ausgegraut mit Grund (0.82.98): Tooltip = Grund, fokussierbar, ohne Ziel
+	On               bool   // gewählt (aria-current bzw. aria-pressed, Klasse on)
 	Tip              string // Tooltip, sonst Label
 	Blank            bool   // Link in neuem Fenster
 	Since            string // laufende Zeit: Beginn (RFC3339 UTC) für die Dauer am Knopf
@@ -45,7 +47,10 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
-	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove"}
+	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
+	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
+	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
+	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {
@@ -130,13 +135,21 @@ func ribbonFor(b *BaseData) []ribbonTab {
 	tabs := []ribbonTab{start}
 
 	// ── Bänder des Bereichs ──
+	pageTab := false
 	for _, it := range b.Rail.Tabs {
 		t := ribbonTab{Key: it.Key, Label: it.Label, Href: it.Href, Band: true, External: it.External, Page: it.Page != "" && it.Page == b.Page}
 		if t.Page {
 			t.Groups = pa.Band
 			t.Selected = true
+			pageTab = true
 		}
 		tabs = append(tabs, t)
+	}
+	// Vorgangsseite ohne passenden Bereichsreiter (z. B. nur beteiligt, ohne Menüeintrag):
+	// eigener Reiter der Seite, sonst fehlte das Band – die Reiterleiste der Detailseite
+	// ist im Baum-Modus ausgeblendet (work_ribbon.go).
+	if !pageTab && b.Work != nil && len(pa.Band) > 0 {
+		tabs = append(tabs, ribbonTab{Key: "seite", Label: tr(b.Lang, b.Work.Kind.Plural), Band: true, Page: true, Selected: true, Groups: pa.Band})
 	}
 
 	// ── Ansicht ──
@@ -176,6 +189,7 @@ func ribbonFor(b *BaseData) []ribbonTab {
 		}
 		viewItems = append(viewItems, ui)
 	}
+	viewItems = append(viewItems, pa.View...) // Ansichten der Seite (z. B. „Baum“ auf den Vorgangsseiten)
 	tabs = append(tabs, ribbonTab{Key: "ansicht", Label: l("Ansicht"), Groups: []ribbonGroup{
 		{Label: l("Ansicht"), Items: viewItems},
 		{Label: l("Leisten"), Items: []ribbonItem{

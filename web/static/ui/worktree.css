@@ -1,0 +1,92 @@
+/* Baum und Detail (0.82.98, Entwurf 2026-12-01-seitenaufbau-baum-detail): Vorgangsseiten im
+   neuen Rahmen - links der Baum (widgets/work_tree.gohtml), Griff, Mitte = Liste bzw. Detail.
+   Nur geladen, wenn die Seite einen Baum hat (frame.gohtml). Feste Grundanordnung als Raster
+   mit benannten Bereichen (data-block für das spätere Anpassen). Nur Werte aus tokens.css. */
+.frame-main .main:has(> .wt){overflow:hidden;padding:0;display:flex;flex-direction:column}
+.wt{flex:1;min-height:0;height:100%;display:grid;grid-template-columns:clamp(240px,var(--wt-w,300px),480px) 6px minmax(0,1fr);grid-template-areas:"tree grip main"}
+.wt-tree{grid-area:tree;min-width:0;min-height:0;overflow:auto;background:var(--layer);border-right:1px solid var(--border);display:flex;flex-direction:column}
+.wt-grip{grid-area:grip;cursor:col-resize;touch-action:none;outline:none}
+.wt-grip:hover,.wt-grip.drag{background:var(--fill-hover)}
+.wt-grip:focus-visible{background:var(--fill-hover);box-shadow:inset 0 0 0 2px var(--accent)}
+.wt-main{grid-area:main;min-width:0;min-height:0;overflow:auto;padding:var(--sp-6)}
+
+/* Kopf des Baums: Ansicht-Auswahl, Zusammenfassung, Suche, Hinweis */
+.wt-head{position:sticky;top:0;z-index:1;background:var(--layer);display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-2);border-bottom:1px solid var(--border)}
+.wt-headrow{display:flex;align-items:center;gap:var(--sp-1)}
+.wt-chip{flex:1;min-width:0;width:auto}
+.wt-chip-none{flex:1}
+.wt-sum{margin:0;font-size:var(--fs-xs);color:var(--muted)}
+.wt-search{margin:0}
+.wt-search .form-input{width:100%;min-width:0}
+.wt-hint{margin:0;padding:var(--sp-1) var(--sp-2);font-size:var(--fs-xs);color:var(--text);background:var(--info-soft);border-radius:var(--r-s)}
+.wt-ib{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;padding:0;border:1px solid var(--border);border-radius:var(--r-s);background:var(--bg2);color:var(--text);cursor:pointer;font:inherit}
+.wt-ib:hover{background:var(--fill-hover)}
+.wt-ib:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.wt .wt-fold,.wt .wt-unfold{display:none}
+.wt-back{display:none}
+
+/* Baum: Zeilen 32 px, Berührung 44 px; Einrückung je Ebene über die Gruppe */
+.wt-root,.wt-root ul{list-style:none;margin:0;padding:0}
+.wt-root{padding:var(--sp-1) var(--sp-1) var(--sp-2)}
+.wt-root [role="group"]{padding-left:var(--sp-4)}
+.wt-root [aria-expanded="false"] > [role="group"]{display:none}
+.wt-root.wt-filtering [aria-expanded="false"] > [role="group"]{display:block}
+.wt-row{display:flex;align-items:center;gap:var(--sp-2);min-height:32px;min-width:0;padding:0 var(--sp-2);border-radius:var(--r-s);color:var(--text);text-decoration:none;font-size:var(--fs-sm);cursor:pointer}
+.wt-row:hover{background:var(--fill-hover);text-decoration:none}
+.wt-row > .ti{flex:none;color:var(--muted)}
+.wt-tw{flex:none;width:16px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+.wt-tw .ti{transition:transform .12s}
+.wt-root [aria-expanded="true"] > .wt-row .wt-tw .ti{transform:rotate(90deg)}
+.wt-name{flex:1;min-width:0;display:flex;flex-direction:column;color:inherit;text-decoration:none}
+.wt-name > span,.wt-name > small,.wt-lt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wt-name > small{color:var(--muted);font-size:var(--fs-xs);font-weight:400}
+.wt-n{flex:none;min-width:20px;text-align:right;font-size:var(--fs-xs);font-weight:600;color:var(--muted)}
+.wt-leaf > .wt-row,.wt-more > .wt-row{padding-left:calc(var(--sp-2) + 16px + var(--sp-2))}
+.wt-lt{flex:1;min-width:0}
+.wt-leaf .act-dot{flex:none}
+.wt-leaf .badge{flex:none;font-size:var(--fs-xs)}
+.wt-more > .wt-row{font-size:var(--fs-xs);color:var(--accent)}
+.wt-root [role="treeitem"]{outline:none}
+.wt-root [role="treeitem"]:focus-visible > .wt-row{box-shadow:inset 0 0 0 2px var(--accent)}
+.wt-root [role="treeitem"][aria-selected="true"] > .wt-row{background:var(--info-soft);color:var(--accent);font-weight:600}
+.wt-root [role="treeitem"][aria-selected="true"] > .wt-row .wt-n{color:var(--accent)}
+@media (pointer:coarse){.wt-row{min-height:44px}.wt-ib{width:44px;height:44px}}
+
+/* Mitte im Baum-Modus: Reiter im Band und als Auswahl „Reiter“, ohne alte Filter-Spalte und Vorschau */
+.wt-main .rec-tabs{display:none}
+.wt .wa-split{display:block}
+.wt .wa-tree,.wt .wa-peek,.wt .kvp-chips{display:none}
+.wt-tabsel{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-3);font-size:var(--fs-sm);color:var(--muted)}
+.wt-tabsel select{width:auto;min-width:12em;max-width:100%}
+
+/* Tablet: Baum einklappbar (pdh-tree.js merkt es in pdh_wt_collapsed) */
+@media (min-width:761px) and (max-width:1100px){
+  .wt .wt-fold{display:inline-flex}
+  .wt.wt-collapsed{grid-template-columns:0 0 minmax(0,1fr)}
+  .wt.wt-collapsed .wt-tree,.wt.wt-collapsed .wt-grip{visibility:hidden;border:0}
+  .wt.wt-collapsed .wt-unfold{display:inline-flex;margin:0 0 var(--sp-2)}
+}
+
+/* Handy: Baum und Mitte als eigene Seiten (data-wt-view), „Zurück“ statt Griff */
+@media (max-width:760px){
+  .wt{grid-template-columns:minmax(0,1fr);grid-template-areas:"main"}
+  .wt-tree,.wt-main{grid-area:main}
+  .wt-tree{border-right:0}
+  .wt-grip{display:none}
+  .wt[data-wt-view="tree"] .wt-main,.wt[data-wt-view="list"] .wt-tree,.wt[data-wt-view="detail"] .wt-tree{display:none}
+  .wt-main{padding:var(--sp-3)}
+  .wt-back{display:inline-flex;align-items:center;gap:var(--sp-1);margin:0 0 var(--sp-2);min-height:44px;color:var(--accent);font-size:var(--fs-md);text-decoration:none}
+}
+
+/* Eingebettet (Detail im Dienst-Rahmen, ?embed=1): kein Baum - der Server lässt ihn weg, hier zur Sicherheit */
+html.pdh-embedded .wt-tree,html.pdh-embedded .wt-grip,html.pdh-embedded .wt-back,html.pdh-embedded .wt-unfold{display:none}
+html.pdh-embedded .wt{display:block;height:auto}
+html.pdh-embedded .frame-main .main:has(> .wt){display:block;overflow:auto}
+html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
+
+@media print{
+  .wt-tree,.wt-grip,.wt-back,.wt-unfold,.wt-tabsel{display:none}
+  .wt{display:block;height:auto}
+  .wt-main{overflow:visible;padding:0}
+  .frame-main .main:has(> .wt){display:block;overflow:visible}
+}

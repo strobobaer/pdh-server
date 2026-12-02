@@ -147,6 +147,7 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 		data.RunningTime = running
 	}
 
+	h.attachWorkTree(r, &data.BaseData, "task", workSel{ID: id, InfraID: data.Task.InfraID, Open: data.Task.CanResolve}, nil) // nur im neuen Rahmen
 	h.render(w, "task_detail", data)
 }
 

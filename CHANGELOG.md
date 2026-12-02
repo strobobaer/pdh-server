@@ -10,6 +10,23 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.98] – 2026-12-02
+
+### Neu
+- Neue Oberfläche: Störungen, Tickets, Aufgaben, Wartung und Rüstzeiten zeigen links den Anlagenbaum mit den offenen Vorgängen und in der Mitte die Liste oder den gewählten Vorgang.
+- Im Baum wählst du oben die Ansicht (z. B. Alle offenen, Meine, Überfällig), jeder Knoten zählt seine Vorgänge, und mit der Tastatur geht es wie im Explorer.
+- Unter Ansicht › Baum wählst du „Vollständig“ oder „Nur Anlagen“; das PDH merkt sich die Wahl für dich auf allen Geräten.
+- Die Funktionen des Vorgangs stehen im Menüband in den Gruppen Neu, Bearbeiten, Vorgang und Ansichten – jede Taste ist immer da, eine graue nennt im Hinweis, warum sie nicht geht (z. B. das fehlende Recht samt Abteilung).
+- Die Reiter eines Vorgangs öffnest du im Menüband oder über die Auswahl „Reiter“ über dem Vorgang.
+- Rechts im Menüband steht ein Suchfeld (Strg+K, am Handy die Lupe); es findet jetzt auch Ersatzteile nach Name, Teilenummer und Herstellernummer.
+- Die Vorgangsliste hat im Menüband die Gruppe Liste: Spalten wählen, Drucken und Export als CSV-Datei mit genau den sichtbaren Vorgängen.
+- Die Breite des Baums lässt sich ziehen, am Tablet lässt er sich einklappen, am Handy sind Baum und Vorgang eigene Seiten mit „Zurück“.
+
+### Geändert
+- In der neuen Oberfläche öffnen die Vorgangsseiten immer mit der Liste; Dashboard, Board und Regeln stehen im Menüband unter Ansichten.
+- Keine doppelte Überschrift mehr auf den Vorgangsseiten der neuen Oberfläche.
+- Die klassische Oberfläche bleibt unverändert.
+
 ## [0.82.97] – 2026-12-01
 
 ### Neu

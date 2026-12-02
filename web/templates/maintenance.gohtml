@@ -4,7 +4,8 @@
 {{/* Wartung (maintenance_web.go): Dashboard · Aufträge · Board · Jahresplan · Pläne · Rundgänge ·
      Checklisten · Regeln – wie der KVP (Bausteine in widgets/work_board.gohtml).
      Durchgeführt wird immer im Abschluss-Assistenten: pdhComplete('maintenance', id). */}}
-<div class="mt-head">
+{{if .Work}}{{/* Neuer Rahmen (.Work): Titel, Zahlen, „Einzelauftrag“, „Neuer Plan“ und die Reiter
+     stehen im Menüband (Gruppen Neu und Ansichten) – im Inhalt bleibt nur die Meldung. */}}{{template "wa-notice" .Area}}{{else}}<div class="mt-head">
   <div>
     <h1>Wartung</h1>
     <p>{{if eq .View "area"}}{{.Area.OpenCount}} anstehend{{if .Area.OverdueCount}} · <span class="mt-red">{{.Area.OverdueCount}} überfällig</span>{{end}}{{if .Area.UnassignedCount}} · {{.Area.UnassignedCount}} ohne Zuweisung{{end}}{{else if eq .View "year"}}Jahresplan {{.Year}}{{else if eq .View "plans"}}{{len .Plans}} Pläne{{else if eq .View "rounds"}}{{len .Plans}} Kontrollrundgänge{{else if eq .View "archive"}}{{.Archive.Total}} abgeschlossene Wartungen{{if .Archive.Filtered}} (gefiltert){{end}}{{else}}Checklisten-Vorlagen{{end}}</p>
@@ -16,7 +17,7 @@
   </div>
 </div>
 
-{{template "wa-nav" .Area}}
+{{template "wa-nav" .Area}}{{end}}
 
 {{if eq .View "area"}}{{template "wa-pane" .Area}}{{if eq .Area.Tab "rules"}}{{template "mt-lead-rules" .}}{{end}}{{end}}
 
@@ -101,7 +102,7 @@
 {{end}}
 
 {{if eq .View "archive"}}
-{{template "wa-chips" .Area}}
+{{if not .Area.TreeMode}}{{template "wa-chips" .Area}}{{end}}
 <form class="mt-arch-filter" method="get" action="/maintenance">
   <input type="hidden" name="view" value="archive">
   <input type="search" name="q" class="form-input mt-arch-q" value="{{.Archive.Q}}" placeholder="Suche: Titel, Anlage, Plan, Bemerkung" aria-label="Suche">

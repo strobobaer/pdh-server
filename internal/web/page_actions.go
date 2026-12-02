@@ -7,13 +7,18 @@ import (
 
 // Seiteneigene Aktionen des neuen Rahmens (Entwurf 10.1, 11.10): jede umgestellte Seite
 // meldet ihre Aktionen hier einmal. Band = Gruppen im Band der Seite; Start = die
-// Hauptaktionen, die zusätzlich im Band Start stehen, solange die Seite offen ist.
+// Hauptaktionen, die zusätzlich im Band Start stehen, solange die Seite offen ist; View =
+// Einträge der Seite in der Gruppe Ansicht des Bands Ansicht (z. B. „Baum“, 0.82.98).
 type pageActs struct {
 	Band  []ribbonGroup
 	Start []ribbonItem
+	View  []ribbonItem
 }
 
 func pageActions(b *BaseData) pageActs {
+	if b.Work != nil { // Vorgangsseiten mit Baum (nur neuer Rahmen, work_ribbon.go)
+		return workPageActs(b)
+	}
 	l := func(s string) string { return tr(b.Lang, s) }
 	it := func(action, label, icon, when string) ribbonItem {
 		return ribbonItem{Key: action, Label: l(label), Icon: icon, Action: action, When: when}

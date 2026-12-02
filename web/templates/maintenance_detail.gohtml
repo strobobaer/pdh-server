@@ -4,19 +4,19 @@
 {{/* Wartungsauftrag (maintenance_web.go MaintenanceTaskDetail). „Wartung durchführen“ öffnet den
      Abschluss-Assistenten: Checkliste → Material → Zeit → wer war dabei → Kommentar → Fertig. */}}
 <div class="md-head">
-  {{template "icon-button" (dict "Action" "back" "Href" "/maintenance")}}
+  {{if not $.Work}}{{template "icon-button" (dict "Action" "back" "Href" "/maintenance")}}{{end}}
   <div style="flex:1;min-width:0">
-    <h1>{{.Task.Title}}</h1>
+    {{if $.Work}}<h2 class="wt-dtitle">{{.Task.Title}}</h2>{{else}}<h1>{{.Task.Title}}</h1>{{end}}
     <p>{{.Task.TypeLabel}} · fällig <span class="{{if .Task.Overdue}}md-red{{end}}">{{.Task.DueDate}}</span>{{if .Task.InfraName}} · {{.Task.InfraName}}{{end}}</p>
   </div>
   <span class="badge {{.Task.PriorityClass}}">{{.Task.Priority}}</span>
   <span class="badge {{.Task.StatusClass}}">{{.Task.StatusLabel}}</span>
-  <div class="widget-icon-toolbar compact">
+  {{if not $.Work}}{{/* neuer Rahmen: Bearbeiten und Löschen stehen im Menüband */}}<div class="widget-icon-toolbar compact">
     {{template "icon-button" (dict "Action" "edit" "OnClick" "mdToggleEdit()")}}
     {{if .CanDelete}}<form method="POST" action="/maintenance/tasks/{{.Task.ID}}/delete-web" onsubmit="return confirm('Auftrag endgültig löschen?')" style="display:inline">
       {{template "icon-button" (dict "Action" "delete" "Type" "submit" "Label" "Endgültig löschen (Bereichsadministrator)")}}
     </form>{{end}}
-  </div>
+  </div>{{end}}
 </div>
 {{template "record-meta-slot" (dict "Module" "maintenance_task" "ID" .Task.ID)}}
 <div class="rec-tabs" role="tablist">
@@ -139,7 +139,7 @@
       <div class="li"><div class="li-text"><div class="li-sub">Angelegt</div><div class="li-title md-muted" style="font-size:12px">{{.Task.CreatedAt}}</div></div></div>
       <form hx-post="/records/maintenance_task/{{.Task.ID}}/people" hx-target="#md-people-result" style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
         <div class="form-group"><label class="form-label">Zugewiesen</label>
-          <select name="assigned_to" class="form-input"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Task.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
+          <select name="assigned_to" class="form-input" data-rec-field="assign"><option value="">Nicht zugewiesen</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Task.AssignedID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
         <div class="form-group"><label class="form-label">Verantwortlich</label>
           <select name="responsible_to" class="form-input"><option value="">Nicht gesetzt</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.Task.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
         <div class="form-group"><label class="form-label">Zugewiesene Gruppe</label>

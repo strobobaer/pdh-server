@@ -117,6 +117,8 @@
   <!-- Menüband: Start | Bänder des Bereichs | Ansicht | Einstellungen | Hilfe -->
   <g font-size="9" class="t-m"><text x="78" y="58" class="t-b">Start</text><text x="116" y="58">Zeitbuchungen</text><text x="186" y="58" class="t-b">Dashboard</text><text x="244" y="58">Leitstand</text><text x="300" y="58">Ansicht</text><text x="342" y="58">Einstellungen</text><text x="408" y="58">Hilfe</text></g>
   <rect class="ac" x="78" y="62" width="24" height="2" rx="1"/>
+  <!-- Suchfeld rechts neben den Reitern -->
+  <rect class="ctl" x="486" y="47" width="142" height="17" rx="4"/><text x="494" y="59" class="t-m" font-size="8.5">⌕ Suchen (Strg+K)</text>
   <rect class="bg" x="72" y="70" width="556" height="52" rx="6"/>
   <g font-size="8.5" class="t-c"><text x="94" y="92">↶</text><text x="94" y="108">Rückgängig</text>
   <text x="146" y="92">＋</text><text x="146" y="108">Neu</text>
@@ -132,9 +134,9 @@
   <circle class="ac" cx="16" cy="288" r="4"/><text x="26" y="291" class="t-m" font-size="9">Bereit</text>
   <text x="440" y="291" class="t-m" font-size="9">Automatische Wartung in 5 min</text><text x="560" y="291" class="t-m" font-size="9">V0.82.67 · 12/40</text>
   <!-- Beschriftungen -->
-  <g class="t-m" font-size="10"><text x="6" y="240">①</text><text x="520" y="29">②</text><text x="440" y="58">③</text><text x="350" y="100">④</text><text x="40" y="276">⑦</text><text x="600" y="160">⑤</text><text x="410" y="291">⑥</text></g>
+  <g class="t-m" font-size="10"><text x="6" y="240">①</text><text x="520" y="29">②</text><text x="440" y="58">③</text><text x="350" y="100">④</text><text x="40" y="276">⑦</text><text x="600" y="160">⑤</text><text x="410" y="291">⑥</text><text x="470" y="59">⑧</text></g>
 </svg>
-<figcaption>① Bereichsleiste – oben deine Favoriten, darunter die Bereiche (am Handy unten mit „Mehr“) · ② Kopfzeile nur mit Logo, Titel und Uhr · ③ Menüband: Start, die Unterseiten des Bereichs als Bänder, Ansicht, Einstellungen, Hilfe · ④ Band Start mit Rückgängig, Neu, Zeit, Suchen, Copilot und den Knöpfen der Seite · ⑤ Seiteninhalt · ⑥ Statusleiste – antippen zeigt die letzten Meldungen, rechts Update, Spiegelserver, Version und Angemeldete · ⑦ Benutzermenü links unten</figcaption>
+<figcaption>① Bereichsleiste – oben deine Favoriten, darunter die Bereiche (am Handy unten mit „Mehr“) · ② Kopfzeile nur mit Logo, Titel und Uhr · ③ Menüband: Start, die Unterseiten des Bereichs als Bänder, Ansicht, Einstellungen, Hilfe · ④ Band Start mit Rückgängig, Neu, Zeit, Suchen, Copilot und den Knöpfen der Seite · ⑤ Seiteninhalt · ⑥ Statusleiste – antippen zeigt die letzten Meldungen, rechts Update, Spiegelserver, Version und Angemeldete · ⑦ Benutzermenü links unten · ⑧ Suchfeld (Strg+K), am Handy als Lupe</figcaption>
 </figure>
 {{end}}
 
@@ -699,6 +701,51 @@
   <rect class="bg" x="442" y="64" width="170" height="44" rx="8"/><text x="452" y="82" class="t-b">Filter getauscht</text><text x="452" y="98" class="t-m">Gelöst 06.10.</text>
 </svg>
 <figcaption>Tickets, Störungen, Aufgaben und Wartungen sind aufgebaut wie der KVP: Dashboard, Liste mit Filter-Chips, Board nach Status und Regeln – jede Karte mit dem Knopf zum Abschluss-Assistenten; auf dem Board lassen sich Karten in eine andere Spalte ziehen.</figcaption>
+</figure>
+{{end}}
+
+{{/* Vorgangsseite in der neuen Oberfläche: Menüband mit Gruppen, links Baum, Mitte Vorgang */}}
+{{define "hb-fig-worktree"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 260" role="img" aria-label="Vorgangsseite in der neuen Oberfläche: oben das Menüband mit den Gruppen Neu, Bearbeiten, Vorgang und Ansichten, links der Anlagenbaum mit den Vorgängen, in der Mitte der gewählte Vorgang">
+  <rect class="win" x="1" y="1" width="638" height="258" rx="8"/>
+  <!-- Menüband: Gruppen -->
+  <rect class="bg" x="10" y="10" width="620" height="54" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="40" y="32">⚠</text><text x="40" y="46">Störung melden</text>
+    <text x="104" y="32">✔</text><text x="104" y="46" class="t-b">Beheben</text>
+    <text x="152" y="32">✎</text><text x="152" y="46">Bearbeiten</text>
+    <text x="202" y="32" opacity=".45">👤</text><text x="202" y="46" opacity=".45">Zuweisen</text>
+    <text x="250" y="32">▶</text><text x="250" y="46">Zeit starten</text>
+    <text x="312" y="32">Übersicht</text><text x="364" y="32">Zeit</text><text x="404" y="32">Historie</text>
+    <text x="490" y="32">Liste</text><text x="534" y="32">Board</text><text x="584" y="32">Regeln</text>
+  </g>
+  <g font-size="8" class="t-m"><text x="40" y="60" text-anchor="middle">Neu</text><text x="176" y="60" text-anchor="middle">Bearbeiten</text><text x="358" y="60" text-anchor="middle">Vorgang</text><text x="536" y="60" text-anchor="middle">Ansichten</text></g>
+  <line class="ln" x1="76" y1="16" x2="76" y2="58" stroke-width="0.6"/><line class="ln" x1="282" y1="16" x2="282" y2="58" stroke-width="0.6"/><line class="ln" x1="440" y1="16" x2="440" y2="58" stroke-width="0.6"/>
+  <!-- Hinweis an der grauen Taste -->
+  <rect class="ctl" x="160" y="68" width="226" height="18" rx="4"/><text x="168" y="81" class="t-m" font-size="8">Dafür fehlt das Recht ‚Störungen bearbeiten‘.</text>
+  <!-- Baum links -->
+  <rect class="bg3" x="10" y="92" width="200" height="158" rx="6"/>
+  <rect class="ctl" x="18" y="98" width="184" height="16" rx="4"/><text x="24" y="110" class="t-m" font-size="8.5">Alle offenen (12) ▾</text>
+  <g font-size="9" class="t-m">
+    <text x="20" y="132">▾ Halle 1 › Linie 2</text><text x="194" y="132" text-anchor="end" class="t-b">5</text>
+    <text x="32" y="150">▾ Presse 3</text><text x="194" y="150" text-anchor="end" class="t-b">3</text>
+    <rect class="sel" x="40" y="156" width="164" height="16" rx="3"/><text x="48" y="168" class="t-b">● Hydraulik leckt</text>
+    <text x="48" y="186">● Schutztür klemmt</text>
+    <text x="32" y="204">▸ Säge 1</text><text x="194" y="204" text-anchor="end" class="t-b">2</text>
+    <text x="20" y="226">▸ ohne Anlage</text><text x="194" y="226" text-anchor="end" class="t-b">1</text>
+  </g>
+  <!-- Griff -->
+  <line class="ln" x1="216" y1="100" x2="216" y2="244" stroke-width="2"/>
+  <!-- Vorgang in der Mitte -->
+  <path class="lay" d="M222,100 a6,6 0 0 1 6,-6 H630 V250 H222 Z"/>
+  <text x="236" y="116" class="t-b" font-size="12">Hydraulik leckt</text>
+  <rect class="ctl" x="560" y="104" width="62" height="16" rx="4"/><text x="566" y="116" class="t-m" font-size="8.5">Reiter ▾</text>
+  <rect class="bg" x="236" y="130" width="180" height="104" rx="8"/><rect class="bg" x="428" y="130" width="194" height="104" rx="8"/>
+  <!-- Beschriftungen -->
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="398" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="548" y="116">⑤</text></g>
+</svg>
+<figcaption>① Menüband: Neu, Bearbeiten (Funktionen des gewählten Vorgangs), Vorgang (seine Reiter) und Ansichten (Liste, Dashboard, Board, Regeln) · ② graue Taste – der Hinweis nennt den Grund · ③ Anlagenbaum mit Ansicht, Anzahl je Knoten und den Vorgängen als Einträgen · ④ Rand zum Ziehen der Breite · ⑤ Auswahl der Reiter über dem Vorgang</figcaption>
 </figure>
 {{end}}
 

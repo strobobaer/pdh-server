@@ -171,7 +171,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 	if view != "area" && view != "archive" {
 		tab = "extra" // nur Zaehler fuer die Reiter
 	}
-	data.Area = h.buildWorkArea(r, workKinds["maintenance"], tab)
+	data.Area = h.buildWorkAreaFrame(r, workKinds["maintenance"], tab, data.BaseData.NewFrame)
 	if view == "area" && data.Area.Tab == "items" && data.Area.Chip == "archive" {
 		view, data.View = "archive", "archive" // Chip „Archiv“ = Archiv mit Checklisten
 	}
@@ -181,14 +181,13 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 			data.Area.buildChips(h.workOpenCards(r, workKinds["maintenance"]))
 		}
 	}
-	data.Area.Extra = []workLink{
-		{"year", "/maintenance?view=year", "ti-calendar-month", "Jahresplan"},
-		{"plans", "/maintenance?view=plans", "ti-repeat", "Pläne"},
-		{"rounds", "/maintenance?view=rounds", "ti-route", "Rundgänge"},
-		{"checklists", "/maintenance?view=checklists", "ti-list-check", "Checklisten"},
-	}
+	data.Area.Extra = workExtraLinks("maintenance")
 	if tab == "extra" {
 		data.Area.ExtraActive = view
+	}
+	if view == "area" && workExportWanted(r, &data.Area) { // Liste als CSV (Menüband „Liste“, work_frame.go)
+		writeWorkCSV(w, data.Area.Kind, data.Area.Items)
+		return
 	}
 	if view == "area" && data.Area.Tab == "rules" {
 		data.LeadWorkdays = h.maint.Repo().DefaultLead(ctx)
@@ -260,6 +259,8 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 	case "archive":
 		h.maintArchiveRows(ctx, r, &data, taskScope)
 	}
+	// Neuer Rahmen: Baum links bei Aufträgen und Archiv, sonst nur das Menüband (work_frame.go)
+	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{}, &data.Area)
 	h.render(w, "maintenance", data)
 }
 
@@ -685,6 +686,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	}
 	data.ProtocolURL = h.maintProtocolURLs(ctx, []string{id})[id]
 	data.CanDelete = h.isAreaAdmin(r, "maintenance_task", id)
+	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{ID: id, InfraID: v.InfraID, Open: v.IsOpen}, nil) // nur im neuen Rahmen
 	h.render(w, "maintenance_detail", data)
 }
 
