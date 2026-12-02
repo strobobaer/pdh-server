@@ -1911,5 +1911,10 @@
   "archiviert": "archived",
   "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Solution, material and time are in the history and in the archive.",
   "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Solution, material and time are in the history. Until it is archived automatically, the item stays editable under “Done”.",
-  "Erledigte Aufgaben": "Completed tasks"
+  "Erledigte Aufgaben": "Completed tasks",
+ "Archiviert": "Archived",
+ "Stillstand": "Downtime",
+ "Zustand": "State",
+ "Nur die neuesten %d Vorgänge angezeigt": "Only the newest %d cases shown",
+ "Keine Vorgänge für diese Filter.": "No cases for these filters."
 }

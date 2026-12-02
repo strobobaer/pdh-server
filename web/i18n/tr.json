@@ -1911,5 +1911,10 @@
   "archiviert": "arşivlendi",
   "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Çözüm, malzeme ve süre geçmişte ve arşivde yer alır.",
   "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Çözüm, malzeme ve süre geçmişte yer alır. Otomatik arşivlenene kadar kayıt „Tamamlandı“ altında düzenlenebilir kalır.",
-  "Erledigte Aufgaben": "Tamamlanan görevler"
+  "Erledigte Aufgaben": "Tamamlanan görevler",
+ "Archiviert": "Arşivlendi",
+ "Stillstand": "Duruş",
+ "Zustand": "Durum",
+ "Nur die neuesten %d Vorgänge angezeigt": "Yalnızca en yeni %d kayıt gösteriliyor",
+ "Keine Vorgänge für diese Filter.": "Bu filtreler için kayıt yok."
 }

@@ -1911,5 +1911,10 @@
   "archiviert": "arhivat",
   "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Soluția, materialul și timpul se găsesc în istoric și în arhivă.",
   "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Soluția, materialul și timpul se găsesc în istoric. Până la arhivarea automată, înregistrarea rămâne editabilă la „Finalizat”.",
-  "Erledigte Aufgaben": "Sarcini finalizate"
+  "Erledigte Aufgaben": "Sarcini finalizate",
+ "Archiviert": "Arhivat",
+ "Stillstand": "Staționare",
+ "Zustand": "Stare",
+ "Nur die neuesten %d Vorgänge angezeigt": "Sunt afișate doar cele mai noi %d cazuri",
+ "Keine Vorgänge für diese Filter.": "Niciun caz pentru aceste filtre."
 }

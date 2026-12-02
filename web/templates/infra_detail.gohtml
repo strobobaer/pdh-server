@@ -84,6 +84,7 @@
   <a class="rec-tab" data-tab="setup" href="?tab=setup"><i class="ti ti-player-play"></i> Rüsttasten{{if .SetupTab.Count}} <b>{{.SetupTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="downtime" href="?tab=downtime"><i class="ti ti-player-pause"></i> Stillstandsgründe{{if .DowntimeTab.Count}} <b>{{.DowntimeTab.Count}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-clock-hour-4"></i> Arbeitszeiten{{if .WorkTab.Count}} <b>{{.WorkTab.Count}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="records" href="?tab=records"><i class="ti ti-list-details"></i> Vorgänge</a>
   <a class="rec-tab" data-tab="events" href="?tab=events"><i class="ti ti-timeline"></i> Anlagen-Historie</a>
   <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
   <a class="rec-tab" data-tab="docs" href="?tab=docs"><i class="ti ti-paperclip"></i> Dokumente</a>
@@ -331,6 +332,48 @@
 </div>
 <div class="rec-pane" data-pane="setup">
   {{template "setup-infra-tab" (dict "T" .SetupTab "ID" .Node.ID "CanEdit" .CanEditInfra)}}
+</div>
+
+<!-- ── Vorgänge der Anlage (offen, erledigt, archiviert) ── -->
+<div class="rec-pane" data-pane="records">
+  <div class="card" id="infra-records">
+    <div class="card-title"><span><i class="ti ti-list-details"></i> Vorgänge</span></div>
+    <form id="infra-records-filter" class="ih-filter"
+          hx-get="/infrastructure/{{.Node.ID}}/records" hx-target="#infra-records-results" hx-swap="innerHTML"
+          hx-trigger="load, input delay:350ms, submit" hx-indicator="#infra-records-loading">
+      <input type="hidden" name="filtered" value="1">
+      <div class="ih-filter-row">
+        <div class="search-box" style="flex:1;min-width:200px">
+          <i class="ti ti-search" style="color:var(--muted)"></i>
+          <input type="search" name="q" placeholder="Suche im Titel …" style="flex:1;background:none;border:0;outline:0;color:var(--text);font-size:13px;font-family:var(--font)">
+        </div>
+        <label class="ih-date">Von <input type="date" name="from" class="form-input"></label>
+        <label class="ih-date">Bis <input type="date" name="to" class="form-input"></label>
+        <select name="kind" class="form-input" style="width:auto" title="Art">
+          <option value="">Alle Arten</option>
+          <option value="fault">Störungen</option>
+          <option value="ticket">Tickets</option>
+          <option value="task">Aufgaben</option>
+          <option value="maintenance_task">Wartung</option>
+          <option value="setup">Rüstzeiten</option>
+          <option value="downtime">Stillstände</option>
+        </select>
+        <select name="state" class="form-input" style="width:auto" title="Zustand">
+          <option value="">Alle Zustände</option>
+          <option value="offen">Offen</option>
+          <option value="erledigt">Erledigt</option>
+          <option value="archiviert">Archiviert</option>
+        </select>
+      </div>
+      <div class="ih-filter-row" style="justify-content:space-between">
+        <label class="ih-check"><input type="checkbox" name="children" value="1" checked> <i class="ti ti-subtask"></i> Unteranlagen einbeziehen</label>
+        <span id="infra-records-loading" class="htmx-indicator" style="font-size:11px;color:var(--muted)"><i class="ti ti-loader-2"></i> lädt …</span>
+      </div>
+    </form>
+    <div id="infra-records-results">
+      <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">Vorgänge werden geladen …</div>
+    </div>
+  </div>
 </div>
 
 <!-- ── Anlagen-Historie (Vorgänge, Kommentare, Ersatzteile) ── -->

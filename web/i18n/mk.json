@@ -1911,5 +1911,10 @@
   "archiviert": "архивирано",
   "Lösung, Material und Zeit stehen in der Historie und im Archiv.": "Решението, материјалот и времето се во историјата и во архивата.",
   "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar.": "Решението, материјалот и времето се во историјата. До автоматското архивирање ставката останува уредлива под „Завршено“.",
-  "Erledigte Aufgaben": "Завршени задачи"
+  "Erledigte Aufgaben": "Завршени задачи",
+ "Archiviert": "Архивирано",
+ "Stillstand": "Застој",
+ "Zustand": "Состојба",
+ "Nur die neuesten %d Vorgänge angezeigt": "Прикажани се само најновите %d случаи",
+ "Keine Vorgänge für diese Filter.": "Нема случаи за овие филтри."
 }
