@@ -1791,6 +1791,12 @@ und 3 drückt bis auf Weiteres der Anwender.
     Wettläufe zwischen Prüfung und Schreiben bei paralleler Umorganisation (Abteilung
     oder Lage eines Orts ändert sich zwischen Rechteprüfung und Buchung bzw.
     Inventur-Buchung; Sperre `treeMoveMu` nur für Verschieben/Bearbeiten, je Prozess);
+    Inventur buchen prüft die Zeilen vor `BookStocktakeSession` ohne Sperre – wer
+    parallel selbst zählt, kann im engen Fenster eine Zeile umsetzen (mit 0.82.103
+    prüfen und buchen in einer Momentaufnahme); `POST /api/v1/inventory/{id}` setzt die
+    Anlage eines Teils ohne die Prüfungen der Oberfläche (Bestand, mit den Lesewegen
+    der Schnittstelle); Meldungen von `checkStructure` nennen den Namen des
+    Elternknotens auch bei fremder Abteilung (nur per selbst gebauter Anfrage);
     Tiefengrenze 50 in den Sichten `storage_department`/`infrastructure_department`
     (tiefere Ketten erben keine Abteilung); klassisches Lager (`storage.gohtml`)
     setzt bei 4xx weiter `isError = false` (Bestand, nur neue Lagerort-Seite behoben).

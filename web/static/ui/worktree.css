@@ -54,8 +54,8 @@
 
 /* Lager (Paket 2 Material): zweite Angabe am Blatt (Nummer und Menge), Griff zum Ziehen in der
    Zeile (pdh-tree-drag.js, pdh.css blendet ihn nur unter [data-tree-move] ein) und das Ziel
-   „ganz oben“ beim Ziehen im Baum statt oben über der Seite. Der Titel hat Vorrang: die Notiz
-   schrumpft und kürzt sich zuerst, der Titel behält mindestens 6 Zeichen (nur Blätter mit Notiz) */
+   „ganz oben“ beim Ziehen im Baum statt oben über der Seite. Die Notiz nimmt höchstens 40 % der
+   Zeile und kürzt sich mit „…“, der Titel behält mindestens 6 Zeichen (nur Blätter mit Notiz) */
 .wt-note{flex:0 1 auto;min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);font-weight:400;color:var(--muted)}
 .wt-row:has(> .wt-note) > .wt-lt{min-width:6ch}
 .wt-tree .tree-grip{flex:none;width:20px;height:28px;margin:0 calc(-1 * var(--sp-1))}
