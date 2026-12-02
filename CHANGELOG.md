@@ -22,6 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Ersatzteilliste, Ersatzteil-Seite und die Seite Lager prüfen jetzt am Server, ob man eines der Lager-Rechte hat; bisher blendete nur das Menü sie aus.
+- Die Vorschau einer Rüstzeit in der Liste zeigt sich nur noch mit dem Recht „Rüstzeiten: ansehen“ in deren Abteilung – wie die Detailseite.
 
 ## [0.82.98] – 2026-12-02
 

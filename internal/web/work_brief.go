@@ -58,7 +58,7 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.canViewRec(r, k.Module, id) {
+	if !h.canViewRec(r, k.Module, id) || !h.workKindViewOK(r, k, id) {
 		http.NotFound(w, r)
 		return
 	}
@@ -74,6 +74,16 @@ func (h *Handler) WorkBrief(w http.ResponseWriter, r *http.Request) {
 	d.Groups = h.workBriefRibbon(r, &b, k, peek)
 	w.Header().Set("Cache-Control", "no-store")
 	h.renderFragment(w, "wa-brief", d)
+}
+
+// workKindViewOK: Ansichtsrecht, das die Detailseite einer Art zusätzlich verlangt.
+// Rüstzeiten: setup.view in der Abteilung der Rüstzeit (SetupDetailPage); die übrigen
+// Arten prüfen auf der Detailseite nur die Abteilung (DepartmentScopeMiddleware).
+func (h *Handler) workKindViewOK(r *http.Request, k workKind, id string) bool {
+	if k.Key == setupRef {
+		return h.setupCan(r, permSetupView, id)
+	}
+	return true
 }
 
 // workBriefRibbon: die Gruppen „Bearbeiten“ und „Vorgang“ des Menübands für die

@@ -191,3 +191,31 @@ func TestInventoryPagesRequireView(t *testing.T) {
 		}
 	}
 }
+
+// Rüstzeiten: Kurzansicht und Vorschau verlangen setup.view wie die Detailseite.
+func TestWorkKindViewOK(t *testing.T) {
+	r := withTestUser(httptest.NewRequest("GET", "/work/setup/"+wbID+"/brief", nil))
+	none := &Handler{hasPermHook: func(*http.Request, string) bool { return false }}
+	if none.workKindViewOK(r, workKinds["setup"], wbID) {
+		t.Error("Rüstzeit ohne setup.view sichtbar")
+	}
+	if !none.workKindViewOK(r, workKinds["ticket"], wbID) {
+		t.Error("Ticket: nur die Abteilung zählt (wie die Detailseite)")
+	}
+	view := &Handler{hasPermHook: func(_ *http.Request, p string) bool { return p == permSetupView }}
+	if !view.workKindViewOK(r, workKinds["setup"], wbID) {
+		t.Error("Rüstzeit mit setup.view nicht sichtbar")
+	}
+}
+
+// Löschen aus der aufgeklappten Zeile: Weiterleitung auf die Liste ist kein Fehler.
+func TestRecPostListRedirect(t *testing.T) {
+	b, err := os.ReadFile("../../web/static/ui/pdh-frame.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	if !strings.Contains(js, "if (u.searchParams.get('err')) throw") || !strings.Contains(js, "!$('tr[data-wa-row]')") {
+		t.Error("recPost wertet die Rückleitung auf die Liste noch als Fehler")
+	}
+}
