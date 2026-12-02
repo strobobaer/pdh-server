@@ -18,6 +18,14 @@ const (
 
 	OriginEasy   = "easy"
 	OriginManual = "manual"
+	OriginSync   = "sync" // aus dem Abgleich mit einem Fremdsystem
+
+	// Art einer Zeit: Rüstzeit oder Ordnung & Sauberkeit.
+	KindSetup = "setup"
+	KindClean = "clean"
+
+	// ReasonCleanDefault ist der mitgelieferte Grund der Art Ordnung & Sauberkeit.
+	ReasonCleanDefault = "clean_default"
 )
 
 // Schlüssel und Vorgaben der globalen Werte (Tabelle app_settings).
@@ -77,6 +85,7 @@ type Entry struct {
 	CreatedBy                                  string
 	CreatedAt                                  time.Time
 	Operator                                   string // freiwilliges Kürzel/Name (Easy-Modus)
+	Kind                                       string // KindSetup oder KindClean
 }
 
 // overdueAt: Beginn plus Höchstdauer plus Karenzzeit ist erreicht.
@@ -90,12 +99,14 @@ type ManualInput struct {
 	Origin, ButtonID, ButtonName, Operator string // Easy-Modus: Herkunft, Rüsttaste, Kürzel/Name
 	StartedAt                              time.Time
 	EndedAt                                *time.Time
+	Kind                                   string // leer = KindSetup
 }
 
 // Filter für List. From ist inklusive, To exklusiv (jeweils auf den Beginn).
 type Filter struct {
 	InfraID          string // mit Unteranlagen
 	ReasonID, Status string
+	Kind             string // leer = alle Arten
 	From, To         *time.Time
 	Limit, Offset    int
 }

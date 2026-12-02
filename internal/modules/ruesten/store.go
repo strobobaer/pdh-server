@@ -68,7 +68,7 @@ func history(ctx context.Context, q dbq, id, action, field, oldV, newV, msg, use
 
 // Reasons liefert den Gründekatalog.
 func (s *Store) Reasons(ctx context.Context) ([]Reason, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id::text, key, name, grp, sort, active FROM setup_reasons ORDER BY sort, lower(name)`)
+	rows, err := s.DB.Query(ctx, `SELECT id::text, key, name, grp, sort, active FROM setup_reasons WHERE grp = 'setup' ORDER BY sort, lower(name)`)
 	if err != nil {
 		return nil, err
 	}
@@ -117,6 +117,16 @@ func (s *Store) SaveReason(ctx context.Context, r *Reason) error {
 // verwenden, gilt ErrReasonInUse.
 func (s *Store) DeleteReason(ctx context.Context, id string) error {
 	var n int
+	var grp string
+	if err := s.DB.QueryRow(ctx, `SELECT grp FROM setup_reasons WHERE id = $1`, id).Scan(&grp); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if grp != KindSetup {
+		return ErrReasonInUse // mitgelieferte Gründe anderer Arten bleiben
+	}
 	if err := s.DB.QueryRow(ctx, `SELECT (SELECT count(*) FROM setup_times WHERE reason_id = $1)
 		+ (SELECT count(*) FROM setup_buttons WHERE reason_id = $1)`, id).Scan(&n); err != nil {
 		return err
@@ -375,7 +385,7 @@ const entrySelect = `SELECT s.id::text, s.number, s.infrastructure_id::text, i.n
 	s.reason_id::text, r.name, COALESCE(s.button_id::text, ''), s.button_name, s.origin, s.status, s.note,
 	s.max_minutes, s.grace_minutes, s.fault_id::text, s.responsible_to::text, s.assigned_to::text,
 	COALESCE(ru.first_name || ' ' || ru.last_name, ''), COALESCE(lu.first_name || ' ' || lu.last_name, ''),
-	COALESCE(s.created_by::text, ''), s.created_at, s.operator_name
+	COALESCE(s.created_by::text, ''), s.created_at, s.operator_name, s.kind
 	FROM setup_times s
 	JOIN infrastructure i ON i.id = s.infrastructure_id
 	JOIN setup_reasons r ON r.id = s.reason_id
@@ -387,7 +397,7 @@ func scanEntry(row pgx.Row) (*Entry, error) {
 	err := row.Scan(&e.ID, &e.Number, &e.InfraID, &e.InfraName, &e.StartedAt, &e.EndedAt,
 		&e.ReasonID, &e.ReasonName, &e.ButtonID, &e.ButtonName, &e.Origin, &e.Status, &e.Note,
 		&e.MaxMinutes, &e.GraceMinutes, &e.FaultID, &e.ResponsibleID, &e.ShiftLeaderID,
-		&e.ResponsibleName, &e.ShiftLeaderName, &e.CreatedBy, &e.CreatedAt, &e.Operator)
+		&e.ResponsibleName, &e.ShiftLeaderName, &e.CreatedBy, &e.CreatedAt, &e.Operator, &e.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -408,7 +418,7 @@ func (s *Store) Get(ctx context.Context, id string) (*Entry, error) {
 
 // Running liefert die laufende Rüstzeit einer Anlage, nil wenn keine läuft.
 func (s *Store) Running(ctx context.Context, infraID string) (*Entry, error) {
-	e, err := scanEntry(s.DB.QueryRow(ctx, entrySelect+` WHERE s.infrastructure_id = $1::uuid AND s.status = 'running'`, infraID))
+	e, err := scanEntry(s.DB.QueryRow(ctx, entrySelect+` WHERE s.infrastructure_id = $1::uuid AND s.status = 'running' AND s.kind = 'setup'`, infraID))
 	if errors.Is(err, ErrNotFound) {
 		return nil, nil
 	}
@@ -469,7 +479,7 @@ func (s *Store) StartBy(ctx context.Context, infraID, buttonID, userID, origin, 
 	var oldID, oldBtn, oldName string
 	var oldStart time.Time
 	err = tx.QueryRow(ctx, `SELECT id::text, COALESCE(button_id::text, ''), button_name, started_at FROM setup_times
-		WHERE infrastructure_id = $1::uuid AND status = 'running'`, infraID).Scan(&oldID, &oldBtn, &oldName, &oldStart)
+		WHERE infrastructure_id = $1::uuid AND status = 'running' AND kind = 'setup'`, infraID).Scan(&oldID, &oldBtn, &oldName, &oldStart)
 	switch {
 	case err == nil:
 		if oldBtn == buttonID {
@@ -581,7 +591,7 @@ func fmtTime(t *time.Time) string {
 }
 
 func (in ManualInput) validate() error {
-	if in.InfraID == "" || in.ReasonID == "" {
+	if in.InfraID == "" || (in.ReasonID == "" && in.Kind != KindClean) {
 		return errors.New("Anlage und Grund sind nötig")
 	}
 	if in.StartedAt.IsZero() {
@@ -596,8 +606,39 @@ func (in ManualInput) validate() error {
 // Create legt eine Rüstzeit von Hand an (nachtragen). Ohne Ende läuft sie;
 // dann darf an der Anlage keine andere laufen (ErrAlreadyRunning).
 func (s *Store) Create(ctx context.Context, in ManualInput, userID string) (*Entry, error) {
+	if in.Origin != OriginEasy {
+		in.Origin = OriginManual // von Hand: nur Easy-Modus oder Handeingabe
+	}
+	tx, err := s.DB.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	e, err := s.CreateTx(ctx, tx, in, userID)
+	if err != nil {
+		return nil, err
+	}
+	return e, tx.Commit(ctx)
+}
+
+// CreateTx wie Create in einer fremden Transaktion; erlaubt auch die Herkunft
+// Abgleich (OriginSync). Bei der Art Ordnung & Sauberkeit ohne Grund gilt der
+// mitgelieferte Grund „clean_default“. Läuft an der Anlage schon eine Zeit
+// derselben Art, kommt ErrAlreadyRunning; die Transaktion bleibt benutzbar.
+func (s *Store) CreateTx(ctx context.Context, tx pgx.Tx, in ManualInput, userID string) (*Entry, error) {
+	if in.Kind == "" {
+		in.Kind = KindSetup
+	}
+	if in.Kind != KindSetup && in.Kind != KindClean {
+		return nil, errors.New("unbekannte Art der Rüstzeit")
+	}
 	if err := in.validate(); err != nil {
 		return nil, err
+	}
+	if in.Kind == KindClean && in.ReasonID == "" {
+		if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_reasons WHERE key = $1`, ReasonCleanDefault).Scan(&in.ReasonID); err != nil {
+			return nil, err
+		}
 	}
 	maxMin, _, err := s.EffectiveMax(ctx, in.InfraID)
 	if err != nil {
@@ -611,33 +652,159 @@ func (s *Store) Create(ctx context.Context, in ManualInput, userID string) (*Ent
 	if in.EndedAt != nil {
 		status = StatusDone
 	}
-	tx, err := s.DB.Begin(ctx)
+	origin := OriginManual
+	switch in.Origin {
+	case OriginEasy, OriginSync:
+		origin = in.Origin
+	}
+	// Teil-Transaktion: ein Konflikt macht die äußere Transaktion nicht unbrauchbar.
+	sp, err := tx.Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer sp.Rollback(ctx)
 	var id string
-	origin := OriginManual
-	if in.Origin == OriginEasy {
-		origin = OriginEasy
-	}
-	if err := tx.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, button_id, button_name, origin, status,
-			max_minutes, grace_minutes, note, responsible_to, assigned_to, created_by, updated_by, operator_name)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15) RETURNING id::text`,
-		in.InfraID, in.StartedAt, in.EndedAt, in.ReasonID, nilIfEmpty(in.ButtonID), in.ButtonName, origin, status, maxMin, s.Grace(ctx), trimNote(in.Note), resp, leader, nilIfEmpty(userID), TrimOperator(in.Operator)).Scan(&id); err != nil {
+	if err := sp.QueryRow(ctx, `INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, button_id, button_name, origin, status,
+			max_minutes, grace_minutes, note, responsible_to, assigned_to, created_by, updated_by, operator_name, kind)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16) RETURNING id::text`,
+		in.InfraID, in.StartedAt, in.EndedAt, in.ReasonID, nilIfEmpty(in.ButtonID), in.ButtonName, origin, status, maxMin, s.Grace(ctx), trimNote(in.Note), resp, leader, nilIfEmpty(userID), TrimOperator(in.Operator), in.Kind).Scan(&id); err != nil {
 		if isUnique(err) {
 			return nil, ErrAlreadyRunning
 		}
 		return nil, err
 	}
-	if err := history(ctx, tx, id, "created", "", "", "", "Rüstzeit von Hand angelegt", userID); err != nil {
+	msg := "Rüstzeit von Hand angelegt"
+	switch {
+	case origin == OriginSync:
+		msg = "Aus dem Abgleich angelegt"
+	case in.Kind == KindClean:
+		msg = "Ordnung & Sauberkeit von Hand angelegt"
+	}
+	if err := history(ctx, sp, id, "created", "", "", "", msg, userID); err != nil {
 		return nil, err
 	}
-	e, err := getEntry(ctx, tx, id)
+	e, err := getEntry(ctx, sp, id)
 	if err != nil {
 		return nil, err
 	}
-	return e, tx.Commit(ctx)
+	return e, sp.Commit(ctx)
+}
+
+// SetEndTx setzt, ändert oder leert das Ende einer Zeit in einer fremden
+// Transaktion. end != nil: beendet (status done) bzw. neues Ende; end == nil:
+// wieder laufend, bei laufender Zeit gleicher Art an der Anlage
+// ErrAlreadyRunning. Jede Änderung steht im Verlauf.
+func (s *Store) SetEndTx(ctx context.Context, tx pgx.Tx, id string, end *time.Time, userID, note string) error {
+	var lock string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&lock); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	old, err := getEntry(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if sameEnd(old.EndedAt, end) {
+		return nil
+	}
+	if end != nil && !end.After(old.StartedAt) {
+		return errors.New("das Ende muss nach dem Beginn liegen")
+	}
+	if old.Status == StatusFault {
+		return ErrReadOnly
+	}
+	status := StatusRunning
+	if end != nil {
+		status = StatusDone
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer sp.Rollback(ctx)
+	if _, err := sp.Exec(ctx, `UPDATE setup_times SET ended_at = $2, status = $3, updated_by = $4, updated_at = now() WHERE id = $1::uuid`,
+		id, end, status, nilIfEmpty(userID)); err != nil {
+		if isUnique(err) {
+			return ErrAlreadyRunning
+		}
+		return err
+	}
+	msg := "Ende gesetzt"
+	switch {
+	case end == nil:
+		msg = "Ende entfernt, läuft wieder"
+	case old.EndedAt != nil:
+		msg = "Ende geändert"
+	}
+	if note != "" {
+		msg += ": " + trimNote(note)
+	}
+	if err := history(ctx, sp, id, "updated", "ended_at", fmtTime(old.EndedAt), fmtTime(end), msg, userID); err != nil {
+		return err
+	}
+	if old.Status != status {
+		if err := history(ctx, sp, id, "updated", "status", old.Status, status, msg, userID); err != nil {
+			return err
+		}
+	}
+	return sp.Commit(ctx)
+}
+
+// SetKindTx stellt eine Zeit zwischen Rüstzeit und Ordnung & Sauberkeit um.
+// Bei Ordnung & Sauberkeit gilt der Grund „clean_default“; zurück zur
+// Rüstzeit muss die Zeit schon einen Grund der Rüstzeit-Gruppe haben, sonst
+// kommt ein Fehler. Läuft an der Anlage schon eine Zeit der Zielart,
+// kommt ErrAlreadyRunning.
+func (s *Store) SetKindTx(ctx context.Context, tx pgx.Tx, id, kind, userID string) error {
+	if kind != KindSetup && kind != KindClean {
+		return errors.New("unbekannte Art der Rüstzeit")
+	}
+	var lock string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_times WHERE id = $1::uuid FOR UPDATE`, id).Scan(&lock); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	old, err := getEntry(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	if old.Kind == kind {
+		return nil
+	}
+	reasonID := old.ReasonID
+	if kind == KindClean {
+		if err := tx.QueryRow(ctx, `SELECT id::text FROM setup_reasons WHERE key = $1`, ReasonCleanDefault).Scan(&reasonID); err != nil {
+			return err
+		}
+	} else {
+		var grp string
+		if err := tx.QueryRow(ctx, `SELECT grp FROM setup_reasons WHERE id = $1::uuid`, old.ReasonID).Scan(&grp); err != nil {
+			return err
+		}
+		if grp != KindSetup {
+			return errors.New("für eine Rüstzeit fehlt ein Grund")
+		}
+	}
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer sp.Rollback(ctx)
+	if _, err := sp.Exec(ctx, `UPDATE setup_times SET kind = $2, reason_id = $3::uuid, updated_by = $4, updated_at = now() WHERE id = $1::uuid`,
+		id, kind, reasonID, nilIfEmpty(userID)); err != nil {
+		if isUnique(err) {
+			return ErrAlreadyRunning
+		}
+		return err
+	}
+	if err := history(ctx, sp, id, "updated", "kind", old.Kind, kind, "Art umgestellt", userID); err != nil {
+		return err
+	}
+	return sp.Commit(ctx)
 }
 
 // Update korrigiert Anlage, Grund, Beginn, Ende und Vermerk. Jedes geänderte
@@ -663,6 +830,9 @@ func (s *Store) Update(ctx context.Context, id string, in ManualInput, userID st
 	old, err := getEntry(ctx, tx, id)
 	if err != nil {
 		return err
+	}
+	if in.ReasonID == "" {
+		in.ReasonID = old.ReasonID // Ordnung & Sauberkeit braucht keine Auswahl
 	}
 	if old.Status == StatusDone && in.EndedAt == nil {
 		return ErrEndRequired // eine beendete Rüstzeit wird nie wieder geöffnet
@@ -748,6 +918,9 @@ func (s *Store) List(ctx context.Context, f Filter) (entries []Entry, total, sum
 	if f.Status != "" {
 		where = append(where, "s.status = "+arg(f.Status))
 	}
+	if f.Kind != "" {
+		where = append(where, "s.kind = "+arg(f.Kind))
+	}
 	if f.From != nil {
 		where = append(where, "s.started_at >= "+arg(*f.From))
 	}
@@ -798,7 +971,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 // Overdue liefert laufende Rüstzeiten, deren Höchstdauer samt Karenzzeit
 // zum Zeitpunkt now abgelaufen ist.
 func (s *Store) Overdue(ctx context.Context, now time.Time) ([]Entry, error) {
-	rows, err := s.DB.Query(ctx, entrySelect+` WHERE s.status = 'running' AND s.archived_at IS NULL
+	rows, err := s.DB.Query(ctx, entrySelect+` WHERE s.status = 'running' AND s.archived_at IS NULL AND s.kind = 'setup' AND s.origin <> 'sync'
 		AND s.started_at + make_interval(mins => s.max_minutes + s.grace_minutes) <= $1 ORDER BY s.started_at`, now)
 	if err != nil {
 		return nil, err

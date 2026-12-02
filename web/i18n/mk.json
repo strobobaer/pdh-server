@@ -1826,5 +1826,8 @@
  "Ticket oder Störmeldung lassen sich nicht mehr umstellen, weil bereits Meldungen verknüpft sind. „Je nach Regel“ lässt sich weiter einschalten.": "Тикетот или пријавата на дефект повеќе не може да се сменат, бидејќи веќе има поврзани пријави. „Според правило“ може и натаму да се вклучи.",
  "„Je nach Regel“: Die Regeln unten entscheiden Zeile für Zeile, ob eine Störmeldung, ein Ticket, eine Rüstzeit, Ordnung & Sauberkeit oder ein Stillstand entsteht.": "„Според правило“: правилата подолу одлучуваат ред по ред дали настанува пријава на дефект, тикет, време за подготовка, ред и чистота или застој.",
  "je Zeile:": "по ред:",
- "Sonst": "Инаку"
+ "Sonst": "Инаку",
+ "Ordnung & Sauberkeit": "Ред и чистота",
+ "Ordnung & Sauberkeit – Auswertung": "Ред и чистота – анализа",
+ "Abgeschlossene Zeiten der Ordnung & Sauberkeit je Anlage und Grund": "Завршени времиња за ред и чистота по постројка и причина"
 }

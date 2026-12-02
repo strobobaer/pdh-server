@@ -33,16 +33,17 @@
 </style>
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
   <div style="flex:1;min-width:200px">
-    <h1 style="font-size:18px;font-weight:600"><i class="ti ti-chart-pie"></i> Rüstzeiten – Auswertung</h1>
-    <p style="font-size:12px;color:var(--muted);margin-top:2px">Abgeschlossene Rüstzeiten je Anlage und Grund · {{.Period}} · <a href="/setup">zurück zu den Rüstzeiten</a></p>
+    <h1 style="font-size:18px;font-weight:600"><i class="ti ti-chart-pie"></i> {{if eq .Art "clean"}}{{t "Ordnung & Sauberkeit – Auswertung"}}{{else}}Rüstzeiten – Auswertung{{end}}</h1>
+    <p style="font-size:12px;color:var(--muted);margin-top:2px">{{if eq .Art "clean"}}{{t "Abgeschlossene Zeiten der Ordnung & Sauberkeit je Anlage und Grund"}}{{else}}Abgeschlossene Rüstzeiten je Anlage und Grund{{end}} · {{.Period}} · <a href="/setup">zurück zu den Rüstzeiten</a></p>
   </div>
   <form method="get" action="/setup/report" style="display:flex;gap:8px;flex-wrap:wrap">
+    <select name="art" class="form-input" aria-label="{{t "Art"}}" onchange="this.form.submit()"><option value="setup"{{if ne .Art "clean"}} selected{{end}}>{{t "Rüsten"}}</option><option value="clean"{{if eq .Art "clean"}} selected{{end}}>{{t "Ordnung & Sauberkeit"}}</option></select>
     <select name="days" class="form-input" aria-label="Zeitraum" onchange="this.form.submit()">{{range .DayOpts}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
     <noscript><button class="btn btn-small" type="submit">Anzeigen</button></noscript>
   </form>
 </div>
 <div class="sr-kpis">
-  <div class="sr-kpi"><b>{{.Total}}</b><span>Rüstzeiten</span></div>
+  <div class="sr-kpi"><b>{{.Total}}</b><span>{{if eq .Art "clean"}}{{t "Ordnung & Sauberkeit"}}{{else}}Rüstzeiten{{end}}</span></div>
   <div class="sr-kpi"><b>{{if .Duration}}{{.Duration}}{{else}}–{{end}}</b><span>Gesamtdauer</span></div>
   <div class="sr-kpi"><b>{{.Running}}</b><span>laufend</span></div>
 </div>

@@ -1826,5 +1826,8 @@
  "Ticket oder Störmeldung lassen sich nicht mehr umstellen, weil bereits Meldungen verknüpft sind. „Je nach Regel“ lässt sich weiter einschalten.": "Tichetul sau raportul de defecțiune nu mai pot fi schimbate, deoarece există deja raportări legate. „După regulă” poate fi încă activat.",
  "„Je nach Regel“: Die Regeln unten entscheiden Zeile für Zeile, ob eine Störmeldung, ein Ticket, eine Rüstzeit, Ordnung & Sauberkeit oder ein Stillstand entsteht.": "„După regulă”: regulile de mai jos decid rând cu rând dacă se creează un raport de defecțiune, un tichet, un timp de pregătire, ordine și curățenie sau o oprire.",
  "je Zeile:": "pe rând:",
- "Sonst": "Altfel"
+ "Sonst": "Altfel",
+ "Ordnung & Sauberkeit": "Ordine și curățenie",
+ "Ordnung & Sauberkeit – Auswertung": "Ordine și curățenie – evaluare",
+ "Abgeschlossene Zeiten der Ordnung & Sauberkeit je Anlage und Grund": "Timpi finalizați de ordine și curățenie pe instalație și motiv"
 }

@@ -1826,5 +1826,8 @@
  "Ticket oder Störmeldung lassen sich nicht mehr umstellen, weil bereits Meldungen verknüpft sind. „Je nach Regel“ lässt sich weiter einschalten.": "Ticket or fault report can no longer be changed because reports are already linked. “Depending on rule” can still be switched on.",
  "„Je nach Regel“: Die Regeln unten entscheiden Zeile für Zeile, ob eine Störmeldung, ein Ticket, eine Rüstzeit, Ordnung & Sauberkeit oder ein Stillstand entsteht.": "“Depending on rule”: the rules below decide row by row whether a fault report, a ticket, a setup time, tidiness & cleanliness or a downtime is created.",
  "je Zeile:": "per row:",
- "Sonst": "Otherwise"
+ "Sonst": "Otherwise",
+ "Ordnung & Sauberkeit": "Tidiness & cleanliness",
+ "Ordnung & Sauberkeit – Auswertung": "Tidiness & cleanliness – evaluation",
+ "Abgeschlossene Zeiten der Ordnung & Sauberkeit je Anlage und Grund": "Completed tidiness & cleanliness times per plant and reason"
 }
