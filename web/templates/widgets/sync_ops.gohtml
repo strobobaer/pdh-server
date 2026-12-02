@@ -39,7 +39,7 @@
   <p style="font-size:13px;margin-bottom:8px">Der erste Lauf würde im PDH anlegen:</p>
   <div class="sy-counts" style="margin-bottom:10px">
     <span><b>{{if .Truncated}}mindestens {{end}}{{.New}}</b> {{.NewLabel}} – mit Benachrichtigung wie von Hand angelegt</span>
-    <span><b>{{.Backfilled}}</b> rückwirkend – still als Historie{{if .Archived}}, davon {{.Archived}} gleich archiviert{{end}}</span>
+    <span><b>{{.Backfilled}}</b> rückwirkend – still als Historie{{if .Archived}}, davon {{.Archived}} gleich erledigt{{end}}</span>
     {{if .Failed}}<span style="color:var(--red)"><b>{{.Failed}}</b> Meldung(en) mit Fehler</span>{{end}}
   </div>
   {{if .TooMany}}<div class="sy-warn" role="alert"><i class="ti ti-alert-triangle"></i> <span>Das sind mehr als die erlaubten {{.MaxNew}} neuen Meldungen je Lauf – das Profil würde sofort anhalten. Setze im Schritt <a href="/sync/{{$p.ID}}?tab=target" style="color:var(--accent)">Ziel</a> das Zeitfenster oder den Filter enger oder erhöhe die Obergrenze.</span></div>{{end}}

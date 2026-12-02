@@ -464,7 +464,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Störung öffnen, im Reiter <b>Copilot</b> bei Bedarf eine Analyse starten oder Fragen stellen.</li>
       <li>Im Reiter <b>Maßnahmen &amp; Ersatzteile</b> zwischendurch festhalten, was gemacht wurde, und benötigte Teile <b>reservieren</b> – sie sind damit sofort für dich aus dem Lager gebucht.</li>
       <li><b>Beheben &amp; abschließen</b> (Karte oben in der Übersicht, in der Liste oder auf dem Board): Der <a href="#completion">Abschluss-Assistent</a> fragt Material, Zeit, wer dabei war und den Kommentar ab.</li>
-      <li><b>Fertig</b> – die reservierten Teile werden zum Verbrauch der Störung, die Störung wandert ins Archiv. Oder <b>Geht noch weiter</b>, wenn die Arbeit noch nicht beendet ist.</li>
+      <li><b>Fertig</b> – die reservierten Teile werden zum Verbrauch der Störung, die Störung ist erledigt und kommt nach der eingestellten Zahl von Tagen von selbst ins Archiv. Oder <b>Geht noch weiter</b>, wenn die Arbeit noch nicht beendet ist.</li>
     </ol>
     Auf dem <b>Board</b> geht es auch per Ziehen – in eine andere Spalte oder nach <b>Erledigt</b> (<a href="#board-move">so geht's</a>).</div>
   <p>Die Übersicht zeigt Verantwortliche, Zuständige (auch externe Firmen), Termin, Anlage und Kostenstelle. Ändern geht im Reiter <b>Bearbeiten</b>, die Zeit erfasst du im Reiter <b>Zeit</b> (siehe <a href="#work-views">Detailseite</a>).</p>
@@ -3689,7 +3689,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Tabelle</b> mit den Meldungen wählen. Die Liste kommt direkt aus der Datenbank; <b>Erste Zeilen ansehen</b> zeigt bis zu 20 Zeilen zur Kontrolle.</li>
       <li><b>Schlüsselspalte(n)</b> ankreuzen – daran erkennt das PDH eine Meldung wieder. Vorgeschlagen wird der Primärschlüssel. Der Schlüssel muss eindeutig sein.</li>
       <li><b>Änderungen erkennen über</b>: am besten eine <code>rowversion</code>-Spalte, sonst eine Spalte mit der Änderungszeit – Datum und Uhrzeit ohne Zone (<code>datetime</code>, <code>datetime2</code>, <code>smalldatetime</code>) oder mit Zone (<code>datetimeoffset</code>). Ohne solche Spalte vergleicht das PDH jede Zeile.</li>
-      <li>Auf Wunsch das <b>Anlagedatum</b> wählen: Meldungen von früher werden dann still als Historie angelegt, ohne Benachrichtigung; abgeschlossene davon gleich erledigt und archiviert.</li>
+      <li>Auf Wunsch das <b>Anlagedatum</b> wählen: Meldungen von früher werden dann still als Historie angelegt, ohne Benachrichtigung; abgeschlossene davon gleich erledigt. Ins Archiv kommen sie beim nächsten Tageslauf, wenn ihr Abschluss älter als die eingestellte Frist ist.</li>
       <li>Die <b>Zeitzone</b> der Zeitangaben im Fremdsystem wählen, wenn sie von der des PDH-Servers abweicht. Spalten mit Zone (<code>datetimeoffset</code>) bringen ihre Zeitzone selbst mit – für sie spielt diese Einstellung keine Rolle.</li>
       <li><b>Quelle speichern</b>. Sobald Meldungen verknüpft sind, sind Verbindung, Tabelle und Schlüssel fest.</li>
     </ol></div>

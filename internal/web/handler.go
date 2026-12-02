@@ -2041,9 +2041,9 @@ func (h *Handler) RecordArchiveWeb(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch refType {
 	case "ticket":
-		err = h.tickets.QuickResolve(r.Context(), id, "Archiviert", "", u.ID)
+		err = h.tickets.QuickResolve(r.Context(), id, "Archiviert", "", u.ID, true)
 	case "fault":
-		err = h.faults.QuickResolve(r.Context(), id, "Archiviert", "", u.ID)
+		err = h.faults.QuickResolve(r.Context(), id, "Archiviert", "", u.ID, true)
 	default:
 		http.Error(w, "unbekannter datensatztyp", http.StatusBadRequest)
 		return

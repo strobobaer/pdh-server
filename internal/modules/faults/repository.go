@@ -3,6 +3,7 @@ package faults
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -108,7 +109,7 @@ func (r *Repository) GetLinkedTaskID(ctx context.Context, faultID string) (strin
 func (r *Repository) SetStatusDirect(ctx context.Context, faultID, status, userID string) error {
 	query := `UPDATE faults SET status=$1, updated_at=NOW()`
 	if status == "resolved" || status == "closed" {
-		query += `, resolved_at=COALESCE(resolved_at,NOW()), archived_at=COALESCE(archived_at,NOW())`
+		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
 	query += ` WHERE id=$2`
 	_, err := r.db.Exec(ctx, query, status, faultID)
@@ -193,17 +194,14 @@ func (r *Repository) List(ctx context.Context, status FaultStatus) ([]*Fault, er
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status FaultStatus, userID string) error {
+	// Erledigt setzt nur die Abschlusszeit; archiviert wird nach der Frist im
+	// Tageslauf (0.82.102) oder über die Taste „Archivieren“.
 	query := `UPDATE faults SET status=$1, updated_at=NOW()`
 	if status == StatusResolved || status == StatusClosed {
-		query += `, resolved_at=COALESCE(resolved_at,NOW()), archived_at=COALESCE(archived_at,NOW()), archived_by=$3`
+		query += `, resolved_at=COALESCE(resolved_at,NOW())`
 	}
 	query += ` WHERE id=$2`
-	var err error
-	if status == StatusResolved || status == StatusClosed {
-		_, err = r.db.Exec(ctx, query, status, id, userID)
-	} else {
-		_, err = r.db.Exec(ctx, query, status, id)
-	}
+	_, err := r.db.Exec(ctx, query, status, id)
 	if err == nil && userID != "" {
 		_, _ = r.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
 			VALUES ('fault', $1, 'status', 'status', $2, $3, 'Status geändert')`, id, string(status), userID)
@@ -232,16 +230,47 @@ func (r *Repository) UpdateDueDate(ctx context.Context, id string, dueDate *time
 	return err
 }
 
-func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, userID string, noPartsNeeded bool) error {
-	_, err := r.db.Exec(ctx,
-		`UPDATE faults SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$5,
-		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), archived_by=$4, updated_at=NOW() WHERE id=$3`,
-		resolution, rootCause, id, userID, noPartsNeeded)
-	if err == nil {
-		_, _ = r.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
-			VALUES ('fault', $1, 'resolved', 'status', 'resolved', $2, 'Störung gelöst und archiviert')`, id, userID)
+// quickResolve erledigt eine noch offene Störung ohne Pflichtprüfung (keine Teile
+// benötigt) – eine schon erledigte bleibt, wie sie ist (Lösung, Abschlusszeit).
+// archive: danach sofort archivieren (Taste „Archivieren“, Verwerfen im Leitstand);
+// sonst archiviert erst der Tageslauf nach der Frist. resolved: jetzt erledigt.
+func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause, userID string, archive bool) (resolved bool, err error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return false, err
 	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	switch err := resolveFromTx(ctx, tx, id, "", resolution, rootCause, userID, true); {
+	case err == nil:
+		resolved = true
+	case errors.Is(err, ErrAlreadyClosed):
+		// schon erledigt: nicht noch einmal abschließen
+	default:
+		return false, err
+	}
+	if archive {
+		if err := archiveDoneTx(ctx, tx, id, userID); err != nil {
+			return false, err
+		}
+	}
+	return resolved, tx.Commit(ctx)
+}
+
+// archiveDoneTx archiviert eine erledigte Störung sofort (eine schon
+// archivierte behält Zeit und Person).
+func archiveDoneTx(ctx context.Context, tx pgx.Tx, id, userID string) error {
+	_, err := tx.Exec(ctx, `UPDATE faults SET archived_by = CASE WHEN archived_at IS NULL THEN $2::uuid ELSE archived_by END,
+		archived_at = COALESCE(archived_at, NOW()), updated_at = NOW()
+		WHERE id = $1::uuid AND status::text IN ('resolved', 'closed')`, id, nullUUID(userID))
 	return err
+}
+
+// nullUUID: leere Kennung als NULL.
+func nullUUID(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
 }
 
 // CountActions: Anzahl erfasster Maßnahmen (fault_actions) für eine Störung.

@@ -222,7 +222,7 @@ func (s *Service) Resolve(ctx context.Context, faultID, resolution, rootCause, u
 var errStatusChanged = errors.New("störung inzwischen geändert")
 
 // ResolveFrom wie Resolve, aber nur, wenn die Störung noch den Status „from“ hat und
-// nicht archiviert ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
+// nicht erledigt ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
 // über beide Server). changed = false: inzwischen geändert oder abgeschlossen – dann
 // ist nichts abgeschlossen. Geprüft vor dem Buchen der Teile und im Abschluss-Update.
 func (s *Service) ResolveFrom(ctx context.Context, faultID, from, resolution, rootCause, userID string, noPartsNeeded bool) (bool, error) {
@@ -236,21 +236,22 @@ func (s *Service) ResolveFrom(ctx context.Context, faultID, from, resolution, ro
 	return err == nil, err
 }
 
-// ErrAlreadyClosed: die Störung ist schon gelöst bzw. archiviert (z. B. eben auf dem
+// ErrAlreadyClosed: die Störung ist schon gelöst bzw. geschlossen (z. B. eben auf dem
 // Board oder am anderen Server) – Resolve schließt nie zweimal ab, nichts wird
 // gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
 var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
 
 // resolveFromTx: Abschluss-Update mit Verlauf in der Transaktion des Aufrufers, nur
-// für eine noch offene Störung (nicht archiviert; mit from != "" zusätzlich im Status
-// „from“). Sonst errStatusChanged (from gesetzt) bzw. ErrAlreadyClosed und nichts
-// geschrieben.
+// für eine noch offene Störung (Status nicht erledigt – seit 0.82.102 archiviert der
+// Abschluss nicht mehr, „nicht archiviert“ hieße nicht mehr „offen“; mit from != ""
+// zusätzlich im Status „from“). Sonst errStatusChanged (from gesetzt) bzw.
+// ErrAlreadyClosed und nichts geschrieben. Archiviert wird nach der Frist im Tageslauf.
 func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
 	tag, err := tx.Exec(ctx,
-		`UPDATE faults SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$5,
-		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), archived_by=$4, updated_at=NOW()
-		WHERE id=$3 AND archived_at IS NULL AND ($6::text = '' OR status::text = $6::text)`,
-		resolution, rootCause, id, userID, noPartsNeeded, from)
+		`UPDATE faults SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$4,
+		resolved_at=NOW(), updated_at=NOW()
+		WHERE id=$3 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
+		resolution, rootCause, id, noPartsNeeded, from)
 	if err != nil {
 		return err
 	}
@@ -264,7 +265,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from, resolution, rootCau
 	// (eigener Sicherungspunkt, damit die Transaktion gültig bleibt)
 	if sp, err := tx.Begin(ctx); err == nil {
 		if _, err := sp.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
-			VALUES ('fault', $1, 'resolved', 'status', 'resolved', $2, 'Störung gelöst und archiviert')`, id, userID); err != nil {
+			VALUES ('fault', $1, 'resolved', 'status', 'resolved', $2, 'Störung gelöst')`, id, userID); err != nil {
 			_ = sp.Rollback(ctx)
 		} else {
 			_ = sp.Commit(ctx)
@@ -288,7 +289,7 @@ func claimPendingPart(ctx context.Context, tx pgx.Tx, id string) (bool, error) {
 func (s *Service) resolveFrom(ctx context.Context, faultID, from, resolution, rootCause, userID string, noPartsNeeded bool) error {
 	// Vorprüfung: schon abgeschlossen bzw. nicht mehr im erwarteten Status → nichts tun
 	var open bool
-	switch err := s.repo.db.QueryRow(ctx, `SELECT archived_at IS NULL AND ($2::text = '' OR status::text = $2::text)
+	switch err := s.repo.db.QueryRow(ctx, `SELECT status::text NOT IN ('resolved', 'closed') AND ($2::text = '' OR status::text = $2::text)
 		FROM faults WHERE id=$1::uuid`, faultID, from).Scan(&open); {
 	case errors.Is(err, pgx.ErrNoRows):
 		if from != "" {
@@ -397,12 +398,13 @@ func (s *Service) UpdateDueDate(ctx context.Context, id string, dueDate *time.Ti
 
 // QuickResolve schließt eine Störung OHNE die Pflichtprüfung (mind. eine
 // Maßnahme, Ersatzteile/"keine benötigt") ab. Gedacht für den generischen
-// Archivieren-Weg (z.B. versehentlich angelegte Datensätze), der Tickets
-// und Störungen gleich behandelt und keine detaillierte
-// Störungsbehebung durchläuft.
-func (s *Service) QuickResolve(ctx context.Context, faultID, resolution, rootCause, userID string) error {
-	err := s.repo.Resolve(ctx, faultID, resolution, rootCause, userID, true)
-	if err == nil && eventBus != nil {
+// Archivieren-Weg (z.B. versehentlich angelegte Datensätze), das Verwerfen im
+// Leitstand und den Abgleich. Eine schon erledigte Störung wird nicht noch einmal
+// abgeschlossen. archive: zusätzlich sofort archivieren (Taste „Archivieren“,
+// Verwerfen) – sonst archiviert erst der Tageslauf nach der Frist (0.82.102).
+func (s *Service) QuickResolve(ctx context.Context, faultID, resolution, rootCause, userID string, archive bool) error {
+	resolved, err := s.repo.quickResolve(ctx, faultID, resolution, rootCause, userID, archive)
+	if err == nil && resolved && eventBus != nil {
 		eventBus.Publish("fault.resolved", map[string]interface{}{
 			"id": faultID, "resolution": resolution, "root_cause": rootCause, "resolved_by": userID,
 		})

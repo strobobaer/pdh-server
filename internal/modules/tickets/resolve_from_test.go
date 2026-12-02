@@ -35,7 +35,8 @@ func TestResolveFromConditional(t *testing.T) {
 	if ok, err := e.svc.ResolveFrom(e.ctx, id, "open", "Lösung", "", e.uid, true); !ok || err != nil {
 		t.Fatalf("Abschluss: ok=%v err=%v", ok, err)
 	}
-	if s, archived, _ := e.state(id); s != "resolved" || !archived {
+	// erledigt, archiviert erst der Tageslauf (0.82.102)
+	if s, archived, _ := e.state(id); s != "resolved" || archived {
 		t.Fatalf("Status %q archiviert=%v", s, archived)
 	}
 	if ok, err := e.svc.ResolveFrom(e.ctx, id, "open", "Lösung", "", e.uid, true); ok || err != nil {

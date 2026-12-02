@@ -628,8 +628,9 @@ func commentHas(t *testing.T, pool *pgxpool.Pool, kind, id, like string) int {
 }
 
 // B1: eine beendete Rüstzeit (auch im Status „Störung“) wird ein erledigter
-// und archivierter Vorgang mit dem Ende als Lösungszeit.
-func TestConvertEndedSetupIsResolvedAndArchived(t *testing.T) {
+// Vorgang mit dem Ende als Lösungszeit. Archiviert wird er nicht sofort, sondern
+// im Tageslauf nach der Frist (0.82.102).
+func TestConvertFinalNotArchived(t *testing.T) {
 	pool := testPool(t)
 	ctx := context.Background()
 	infra := newInfra(t, pool)
@@ -646,8 +647,8 @@ func TestConvertEndedSetupIsResolvedAndArchived(t *testing.T) {
 		var st string
 		var resolved, archived *time.Time
 		must(t, pool.QueryRow(ctx, `SELECT status::text, resolved_at, archived_at FROM tickets WHERE id = $1::uuid`, res.NewID).Scan(&st, &resolved, &archived))
-		if st != "resolved" || resolved == nil || !resolved.Equal(end) || archived == nil || !archived.Equal(end) {
-			t.Errorf("%s: Ticket %s, erledigt %v, archiviert %v (erwartet resolved, %v)", status, st, resolved, archived, end)
+		if st != "resolved" || resolved == nil || !resolved.Equal(end) || archived != nil {
+			t.Errorf("%s: Ticket %s, erledigt %v, archiviert %v (erwartet resolved, %v, nicht archiviert)", status, st, resolved, archived, end)
 		}
 	}
 }

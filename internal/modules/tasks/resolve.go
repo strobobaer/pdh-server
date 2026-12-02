@@ -193,7 +193,7 @@ func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartU
 func (r *Repository) SetStatusDirect(ctx context.Context, taskID, status, userID string) error {
 	query := `UPDATE tasks SET status=$1, updated_at=NOW()`
 	if status == "resolved" || status == "closed" {
-		query += `, resolved_at=COALESCE(resolved_at,NOW()), archived_at=COALESCE(archived_at,NOW())`
+		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
 	query += ` WHERE id=$2`
 	_, err := r.db.Exec(ctx, query, status, taskID)
@@ -215,14 +215,15 @@ func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, use
 // errStatusChanged: die Aufgabe hat nicht mehr den erwarteten Status (ResolveFrom).
 var errStatusChanged = errors.New("aufgabe inzwischen geändert")
 
-// ErrAlreadyClosed: die Aufgabe ist schon gelöst, verworfen bzw. archiviert (z. B. eben
+// ErrAlreadyClosed: die Aufgabe ist schon gelöst bzw. verworfen (z. B. eben
 // auf dem Board oder am anderen Server) – Service.Resolve schließt nie zweimal ab,
 // nichts wird gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
 var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
 
-// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn die Aufgabe nicht
-// archiviert ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
-// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben.
+// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn die Aufgabe noch nicht
+// erledigt ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
+// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben. Seit 0.82.102 archiviert der
+// Abschluss nicht mehr; geprüft wird deshalb der Status, nicht das Archiv.
 func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen bool, resolution, rootCause string, noPartsNeeded bool) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -241,8 +242,8 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	guard := onlyOpen || from != ""
 	tag, err := tx.Exec(ctx,
 		`UPDATE tasks SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$3,
-		resolved_at=NOW(), archived_at=COALESCE(archived_at,NOW()), updated_at=NOW()
-		WHERE id=$4 AND (NOT $6::bool OR archived_at IS NULL) AND ($5::text = '' OR status::text = $5::text)`,
+		resolved_at=NOW(), updated_at=NOW()
+		WHERE id=$4 AND (NOT $6::bool OR status::text NOT IN ('resolved', 'closed')) AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, noPartsNeeded, id, from, guard)
 	if err != nil {
 		return err
@@ -256,11 +257,11 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 	return nil
 }
 
-// checkOpen: Vorprüfung vor dem Abschluss. Schon archiviert → ErrAlreadyClosed;
+// checkOpen: Vorprüfung vor dem Abschluss. Schon erledigt → ErrAlreadyClosed;
 // mit from: nicht mehr im Status „from“ (oder nicht gefunden) → errStatusChanged.
 func (r *Repository) checkOpen(ctx context.Context, id, from string) error {
 	var open bool
-	err := r.db.QueryRow(ctx, `SELECT archived_at IS NULL AND ($2::text = '' OR status::text = $2::text)
+	err := r.db.QueryRow(ctx, `SELECT status::text NOT IN ('resolved', 'closed') AND ($2::text = '' OR status::text = $2::text)
 		FROM tasks WHERE id=$1::uuid`, id, from).Scan(&open)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
@@ -386,10 +387,20 @@ func (s *Service) UpdateStatus(ctx context.Context, id string, status Status, us
 	return s.repo.UpdateStatus(ctx, id, status, userID)
 }
 
+// nullUUID: leere Kennung als NULL.
+func nullUUID(id string) any {
+	if id == "" {
+		return nil
+	}
+	return id
+}
+
+// Discard verwirft eine offene Aufgabe (Leitstand) und archiviert sie sofort –
+// anders als der Abschluss, der erst nach der Frist archiviert (0.82.102).
 func (s *Service) Discard(ctx context.Context, id, userID string) error {
 	result, err := s.repo.db.Exec(ctx, `
-		UPDATE tasks SET status='closed', archived_at=NOW(), updated_at=NOW()
-		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id)
+		UPDATE tasks SET status='closed', archived_at=NOW(), archived_by=$2, updated_at=NOW()
+		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id, nullUUID(userID))
 	if err != nil {
 		return err
 	}
@@ -407,7 +418,7 @@ func (s *Service) Resolve(ctx context.Context, taskID, resolution, rootCause, us
 }
 
 // ResolveFrom wie Resolve, aber nur, wenn die Aufgabe noch den Status „from“ hat und
-// nicht archiviert ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
+// nicht erledigt ist (Board per Ziehen; Wettlaufschutz über die Datenbank, also auch
 // über beide Server). changed = false: inzwischen geändert oder abgeschlossen – dann
 // ist nichts abgeschlossen. Geprüft vor dem Buchen der Teile und im Abschluss-Update.
 func (s *Service) ResolveFrom(ctx context.Context, taskID, from, resolution, rootCause, userID string, noPartsNeeded bool) (bool, error) {

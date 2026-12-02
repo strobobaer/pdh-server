@@ -549,7 +549,7 @@ func TestInboundFaultTarget(t *testing.T) {
 	var resolution string
 	var archived bool
 	must(t, f.sf.pool.QueryRow(context.Background(), `SELECT COALESCE(resolution,''), archived_at IS NOT NULL FROM faults WHERE id = $1`, id).Scan(&resolution, &archived))
-	if resolution != "Im Fremdsystem erledigt" || !archived {
+	if resolution != "Im Fremdsystem erledigt" || archived { // archiviert erst der Tageslauf
 		t.Fatalf("Lösung %q, archiviert %v", resolution, archived)
 	}
 	if h := f.history(id, "resolved"); len(h) != 1 {

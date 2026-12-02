@@ -110,8 +110,8 @@ func TestClosedAtResolvesWithForeignDate(t *testing.T) {
 	f.ff.set(1, "Ende", end)
 	f.mustRun()
 	c := f.ticketClose(id)
-	if c.status != "resolved" || !sameInstant(c.resolvedAt, end) || c.resolution != resolvedText || !c.archived {
-		t.Fatalf("nach Beendet am: %+v (resolved, %v, %q, archiviert)", c, end, resolvedText)
+	if c.status != "resolved" || !sameInstant(c.resolvedAt, end) || c.resolution != resolvedText || c.archived {
+		t.Fatalf("nach Beendet am: %+v (resolved, %v, %q, nicht archiviert)", c, end, resolvedText)
 	}
 	if n := f.count(`SELECT count(*) FROM ticket_pending_parts WHERE ticket_id = $1::uuid`, id); n != 0 {
 		t.Fatalf("Reservierung noch da: %d", n)
@@ -159,7 +159,7 @@ func TestClosedAtChangedUpdatesTime(t *testing.T) {
 	second := time.Date(2026, 11, 22, 9, 30, 0, 0, time.UTC)
 	f.ff.set(1, "Ende", second)
 	f.mustRun()
-	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, second) || !c.archived {
+	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, second) || c.archived {
 		t.Fatalf("geändertes Datum: %+v (resolved, %v)", c, second)
 	}
 	var found bool
@@ -219,7 +219,7 @@ func TestClosedAtClearedButStatusFinal(t *testing.T) {
 	}
 	f.ff.set(1, "Ende", nil)
 	f.mustRun()
-	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || !c.archived {
+	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || c.archived {
 		t.Fatalf("Status „erledigt“ zugeordnet, trotzdem geändert: %+v", c)
 	}
 }
@@ -240,7 +240,7 @@ func TestClosedAtWinsOverStatusTime(t *testing.T) {
 	f.endRow(2, "Neu", "erledigt", end)
 	f.mustRun()
 	id2, _, _, _, _ := f.rec(k(2))
-	if c := f.ticketClose(id2); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || !c.archived {
+	if c := f.ticketClose(id2); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || c.archived {
 		t.Fatalf("neu angelegt: %+v (resolved_at %v)", c, end)
 	}
 	// Neu ohne Status, nur mit Beendet am.
@@ -405,7 +405,7 @@ func TestClosedAtStatusReopenThenCloseAgain(t *testing.T) {
 	queued := f.outbox()
 	f.ff.set(1, "Zustand", "in Arbeit")
 	f.mustRun()
-	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || !c.archived {
+	if c := f.ticketClose(id); c.status != "resolved" || !sameInstant(c.resolvedAt, end) || c.archived {
 		t.Fatalf("offener Status trotz „Beendet am“ wieder geöffnet: %+v (resolved_at %v)", c, end)
 	}
 	f.ff.set(1, "Zustand", "erledigt")

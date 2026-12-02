@@ -13,7 +13,8 @@ import (
 )
 
 // Tests zu Spec 4.10: neue Meldungen benachrichtigen, rückwirkende bleiben still,
-// abgeschlossene rückwirkende werden archiviert.
+// abgeschlossene rückwirkende werden gleich erledigt angelegt (archiviert erst der
+// Tageslauf nach der Frist, 0.82.102).
 
 // Feste Uhr der Tests: 13.11.2026 12:00 in Berlin.
 var (
@@ -215,7 +216,7 @@ func TestBackfillCreatedAtFromForeign(t *testing.T) {
 	}
 }
 
-func TestBackfillClosedIsArchived(t *testing.T) {
+func TestBackfillClosedNotArchived(t *testing.T) {
 	for _, target := range []string{RefTicket, RefFault} {
 		t.Run(target, func(t *testing.T) {
 			f := newBackfillFix(t, fixOpt{target: target})
@@ -224,6 +225,7 @@ func TestBackfillClosedIsArchived(t *testing.T) {
 			rt.onAfter = func(string) { afterCalls++ }
 			f.rowAt(1, "Erledigt", "hoch", "erledigt", bfLastMonth)
 			r := f.run(RunOptions{})
+			// Archived zählt seit 0.82.102 „gleich erledigt angelegt“.
 			if r.New != 0 || r.Backfilled != 1 || r.Archived != 1 || r.Failed != 0 {
 				t.Fatalf("Lauf: %+v", r)
 			}
@@ -232,12 +234,12 @@ func TestBackfillClosedIsArchived(t *testing.T) {
 				t.Fatalf("Status %q", st)
 			}
 			tm := f.times(id)
-			if tm.archived == nil || tm.resolved == nil || tm.resolution != resolvedText || !tm.noParts ||
-				tm.archivedBy == nil || *tm.archivedBy != systemUser {
-				t.Fatalf("Archiv: %+v", tm)
+			// erledigt mit dem fremden Datum, nicht archiviert (das macht der Tageslauf)
+			if tm.archived != nil || tm.archivedBy != nil || tm.resolved == nil || tm.resolution != resolvedText || !tm.noParts {
+				t.Fatalf("Abschluss: %+v", tm)
 			}
-			if !tm.resolved.Equal(bfLastMonth) || tm.archived.Before(*tm.resolved) {
-				t.Fatalf("Zeiten: erledigt %v, archiviert %v", tm.resolved, tm.archived)
+			if !tm.resolved.Equal(bfLastMonth) {
+				t.Fatalf("Zeiten: erledigt %v, erwartet %v", tm.resolved, bfLastMonth)
 			}
 			if n := f.queue(id, ""); n != 0 {
 				t.Fatalf("%d Benachrichtigungseinträge, erwartet 0", n)

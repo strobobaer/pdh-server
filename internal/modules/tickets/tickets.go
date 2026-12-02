@@ -224,17 +224,14 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error)
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status, userID string) error {
+	// Erledigt setzt nur die Abschlusszeit; archiviert wird nach der Frist im
+	// Tageslauf (0.82.102) oder über die Taste „Archivieren“.
 	query := `UPDATE tickets SET status=$1, updated_at=NOW()`
 	if status == StatusResolved || status == StatusClosed {
-		query += ", resolved_at=COALESCE(resolved_at,NOW()), archived_at=COALESCE(archived_at,NOW()), archived_by=$3"
+		query += ", resolved_at=COALESCE(resolved_at,NOW())"
 	}
 	query += " WHERE id=$2"
-	var err error
-	if status == StatusResolved || status == StatusClosed {
-		_, err = r.db.Exec(ctx, query, status, id, userID)
-	} else {
-		_, err = r.db.Exec(ctx, query, status, id)
-	}
+	_, err := r.db.Exec(ctx, query, status, id)
 	if err == nil {
 		_, _ = r.db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
 			VALUES ('ticket', $1, 'status', 'status', $2, $3, 'Status geändert')`, id, string(status), userID)
@@ -277,7 +274,7 @@ func (r *Repository) SetStatusDirect(ctx context.Context, ticketID, status, user
 		if err := r.RequireRootCause(ctx, ticketID, ""); err != nil {
 			return err
 		}
-		query += `, resolved_at=COALESCE(resolved_at,NOW()), archived_at=COALESCE(archived_at,NOW())`
+		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
 	query += ` WHERE id=$2`
 	_, err := r.db.Exec(ctx, query, status, ticketID)
@@ -411,8 +408,8 @@ func SetLinker(l *synclink.Linker) {
 // Verlaufseintrag wie UpdateStatus(closed), aber ohne den Weg „Ticket lösen“ (z. B. APP-Ticket).
 // Der Aufrufer ruft nach dem Commit Service.AfterClose.
 func (r *Repository) CloseTx(ctx context.Context, tx pgx.Tx, id, userID string) error {
-	if _, err := tx.Exec(ctx, `UPDATE tickets SET status = 'closed', updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW()),
-		archived_at = COALESCE(archived_at, NOW()), archived_by = $2::uuid WHERE id = $1::uuid`, id, userID); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE tickets SET status = 'closed', updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
+		WHERE id = $1::uuid`, id); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)

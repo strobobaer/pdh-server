@@ -46,7 +46,7 @@
     {{if .Error}}<div>{{.Error}}</div>{{end}}
     <div class="sy-counts">
       <span><b>{{if .Truncated}}mindestens {{end}}{{.New}}</b> neu</span>
-      <span><b>{{.Backfilled}}</b> rückwirkend (still){{if .Archived}}, davon {{.Archived}} gleich archiviert{{end}}</span>
+      <span><b>{{.Backfilled}}</b> rückwirkend (still){{if .Archived}}, davon {{.Archived}} gleich erledigt{{end}}</span>
       <span><b>{{.Changed}}</b> geändert</span>
       <span {{if .Failed}}style="color:var(--red)"{{end}}><b>{{.Failed}}</b> mit Fehler</span>
     </div>

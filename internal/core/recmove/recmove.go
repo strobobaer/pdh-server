@@ -572,13 +572,9 @@ func createRecord(ctx context.Context, tx pgx.Tx, s *source, req Request) (strin
 			args...); err != nil {
 			return "", fmt.Errorf("umwandeln: %s anlegen: %w", Label(req.ToKind), err)
 		}
-		if final {
-			// Erledigt heißt archiviert – wie beim Übernehmen erledigter Zeilen.
-			if _, err := tx.Exec(ctx, `UPDATE `+table+` SET archived_at = resolved_at, archived_by = $2::uuid WHERE id = $1::uuid`,
-				id, req.ActorID); err != nil {
-				return "", fmt.Errorf("umwandeln: %s archivieren: %w", Label(req.ToKind), err)
-			}
-		}
+		// Erledigt (mit dem Ende als Abschlusszeit) heißt nicht mehr archiviert: das
+		// macht der Tageslauf, sobald der Abschluss älter als die Frist ist (0.82.102) –
+		// wie beim Übernehmen erledigter Zeilen aus dem Abgleich.
 		return id, nil
 	}
 	// Zuständigkeit wie am alten Vorgang (der Auslöser füllt leere Felder mit

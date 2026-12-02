@@ -311,7 +311,7 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		kind := "geändert"
 		switch {
 		case pv.IsNew && pv.Archive:
-			kind = "rückwirkend, gleich erledigt und archiviert"
+			kind = "rückwirkend, gleich erledigt"
 		case pv.IsNew && pv.Backfill:
 			kind = "rückwirkend (still, ohne Benachrichtigung)"
 		case pv.IsNew:
