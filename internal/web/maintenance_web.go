@@ -185,7 +185,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 	if tab == "extra" {
 		data.Area.ExtraActive = view
 	}
-	if view == "area" && workExportWanted(r, &data.Area) { // Liste als CSV (Menüband „Liste“, work_frame.go)
+	if view == "area" && data.BaseData.NewFrame && workExportWanted(r, &data.Area) { // Liste als CSV (Menüband „Liste“, nur neuer Rahmen)
 		writeWorkCSV(w, data.Area.Kind, data.Area.Items)
 		return
 	}

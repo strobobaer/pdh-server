@@ -189,4 +189,8 @@ Erweitern – BGV und VDE Vorschriften, Abnahmen usw.“ Noch nicht begonnen, er
      eigene Kurzfassung (kein Normtext).
   3. Gebaut im Umbau „Baum und Detail“, Paket 5 (übrige Bereiche, mit Wissen), gleich als
      Baum-und-Detail-Seite.
-- [ ] Offen für den Entwurf: Erinnerung vor der Überprüfung (an wen, wie lange vorher).
+- Erinnerung (Anwender 02.12.2026): an die **verantwortliche Person**, die je Vorschrift
+  angelegt und aus dem Benutzerstamm gewählt wird; der Zeitpunkt ist einstellbar nach dem
+  **Prüfzyklus** – so wie bei den prüfpflichtigen Anlagen und Geräten (Prüfpflichten im Reiter
+  „Prüfungen & GBU“, Migration 109). Vorschlag für den Entwurf: dieselbe Logik (Intervall,
+  nächste Fälligkeit, Vorwarnzeit, gelb/rot) wiederverwenden statt eine zweite bauen.

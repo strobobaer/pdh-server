@@ -323,7 +323,7 @@ func (h *Handler) WorkBoardPage(w http.ResponseWriter, r *http.Request, kindKey 
 	if k.Key == "task" {
 		d.Area.Extra = []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
 	}
-	if workExportWanted(r, &d.Area) { // Liste als CSV (Menüband „Liste“, work_frame.go)
+	if d.BaseData.NewFrame && workExportWanted(r, &d.Area) { // Liste als CSV (Menüband „Liste“, nur neuer Rahmen)
 		writeWorkCSV(w, k, d.Area.Items)
 		return
 	}

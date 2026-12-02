@@ -1726,7 +1726,9 @@ und 3 drückt bis auf Weiteres der Anwender.
     Entschieden (02.12.2026, „1ok, 2ok, 3ok“): eigene Rechte `legal.view`,
     `legal.edit`, `legal.admin`; das PDH liefert Einträge mit (EU-Recht mit Link,
     DIN/VDE nur Verweis und Kurzfassung, kein Normtext); gebaut im Umbau „Baum und
-    Detail“ Paket 5 als Baum-und-Detail-Seite. Einzelheiten in der Checkliste
+    Detail“ Paket 5 als Baum-und-Detail-Seite. Erinnerung an die verantwortliche
+    Person je Vorschrift (aus dem Benutzerstamm), Zeitpunkt nach Prüfzyklus
+    einstellbar wie bei den Prüfpflichten der Anlagen. Einzelheiten in der Checkliste
     `docs/superpowers/notes/2026-11-30-checkliste-offene-punkte.md`, Abschnitt F.
     Erst Entwurf, vom Anwender bestätigen lassen.
 

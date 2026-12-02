@@ -171,8 +171,22 @@
     arr(tree.querySelectorAll('.wt-node')).reverse().forEach(function (li) {
       li.hidden = !!q && !li.querySelector('.wt-leaf:not([hidden])');
     });
+    // Beim Filtern sind sichtbare Zweige offen – auch für den Screenreader (aria-expanded);
+    // ohne Filter kommt der vorige Zustand zurück (data-wt-was, nicht gespeichert).
+    arr(tree.querySelectorAll('.wt-node')).forEach(function (li) {
+      if (!expandable(li)) return;
+      if (q && !li.hidden) {
+        if (!li.hasAttribute('data-wt-was')) li.setAttribute('data-wt-was', li.getAttribute('aria-expanded'));
+        li.setAttribute('aria-expanded', 'true');
+      } else if (!q && li.hasAttribute('data-wt-was')) {
+        li.setAttribute('aria-expanded', li.getAttribute('data-wt-was'));
+        li.removeAttribute('data-wt-was');
+      }
+    });
+    // Immer genau ein Tabstopp: fehlt er (z. B. nach einer Suche ohne Treffer) oder ist er
+    // ausgeblendet, bekommt ihn die erste sichtbare Zeile.
     var cur = tree.querySelector('[role="treeitem"][tabindex="0"]');
-    if (cur && !visible(cur)) setCurrent(visItems()[0], false);
+    if (!cur || !visible(cur)) setCurrent(visItems()[0], false);
   }
   if (filt) {
     filt.addEventListener('input', applyFilter);

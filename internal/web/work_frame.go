@@ -167,6 +167,9 @@ func (h *Handler) workTreeFor(r *http.Request, b *BaseData, k workKind, sel work
 	v.Chips = a.Chips
 	v.ListURL = a.infraURL("")
 	v.BackURL = v.ListURL
+	if v.NoInfra != nil && v.NoInfra.More > 0 && v.NoInfra.MoreURL == "" {
+		v.NoInfra.MoreURL = v.ListURL // „weitere N“ ohne Anlage: die ganze Liste (es gibt keinen Filter „ohne Anlage“)
+	}
 	switch {
 	case sel.ID != "":
 		v.View = "detail"
