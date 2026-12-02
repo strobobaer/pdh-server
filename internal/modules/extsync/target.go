@@ -37,12 +37,23 @@ type Target interface {
 	Apply(ctx context.Context, id string, values, notes map[string]string, systemUser string) error
 	// Note schreibt einen Verlaufseintrag.
 	Note(ctx context.Context, id, action, field, oldV, newV, message, systemUser string) error
-	// AddImportedComment trägt einen Kommentar aus dem Fremdsystem ein (Entwurf
-	// 3.7) und liefert dessen Kennung (leer, wenn der Eintrag keine liefert). Der
-	// Verfasser steht im Text, weil ein fremder Verfasser kein PDH-Benutzer ist.
-	// Der Eintrag läuft mit pdh.sync_origin = '1': der Auslöser stellt ihn NICHT
-	// in die Warteliste, sonst ginge er als eigener Kommentar zurück.
-	AddImportedComment(ctx context.Context, id, text, author string, at time.Time, systemUser string) (commentID string, err error)
+	// AddImported trägt einen Kommentar aus dem Fremdsystem ein (Entwurf 3.7 und
+	// Abschnitt 7): target ist comment, action oder cause (siehe
+	// EffectiveCommentTarget – Arten ohne Maßnahmen und Ursache nehmen alles als
+	// Verlaufseintrag). Geliefert wird die Kennung des Eintrags (leer bei einer
+	// Ursache). Die Ursache wird aus den Zeilen von sync_comment_imports
+	// zusammengesetzt; die Zeile des Kommentars muss also schon vorgemerkt sein.
+	// Alles läuft mit pdh.sync_origin = '1': der Auslöser stellt nichts in die
+	// Warteliste, sonst ginge es als eigener Kommentar zurück.
+	AddImported(ctx context.Context, id string, c ImportedComment, target, systemUser string) (entryID string, err error)
+	// UpdateImported übernimmt geänderten Text in den Eintrag entryID (bzw. setzt
+	// die Ursache neu zusammen) und vermerkt es im Verlauf. Gibt es den Eintrag
+	// nicht mehr (im PDH gelöscht), geschieht nichts.
+	UpdateImported(ctx context.Context, id, entryID string, c ImportedComment, target, systemUser string) error
+	// MoveImported verschiebt einen übernommenen Kommentar von fromTarget nach
+	// toTarget (rückwirkendes Anwenden) und liefert die Kennung des neuen Eintrags.
+	// Die Zeile in sync_comment_imports trägt toTarget schon.
+	MoveImported(ctx context.Context, id, entryID, fromTarget, toTarget string, c ImportedComment, systemUser string) (newEntryID string, err error)
 	// FindOrigin sucht den Datensatz mit dem Herkunftseintrag "<profileID>|<foreignKey>|…".
 	FindOrigin(ctx context.Context, profileID, foreignKey string) (id string, found bool, err error)
 }
@@ -371,6 +382,10 @@ func (t *recordTarget) Read(ctx context.Context, id string) (map[string]string, 
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: %s lesen: %w", t.refType, err)
 	}
+	// „Ursache“ zählt für den Abgleich der Felder nur mit dem Teil von Hand: die
+	// aus Kommentaren übernommenen Ursachen (nach der Trennzeile) setzt der
+	// Kommentar-Abgleich selbst, sie gehen nie zurück ins Fremdsystem.
+	v["root_cause"], _ = SplitCause(v["root_cause"])
 	return v, nil
 }
 
@@ -447,6 +462,15 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 			nv = normalizeStatus(nv)
 		}
 		ov := cur[k]
+		if k == "root_cause" {
+			// Übernommene Ursachen aus Kommentaren (nach der Trennzeile) bleiben
+			// stehen: eine zugeordnete Spalte „Ursache“ ist der Teil von Hand.
+			hand, foreign := SplitCause(ov)
+			if nv == hand {
+				continue
+			}
+			nv = JoinCause(nv, foreign)
+		}
 		if nv == ov {
 			continue
 		}
@@ -890,54 +914,315 @@ func (t *recordTarget) Note(ctx context.Context, id, action, field, oldV, newV, 
 	return nil
 }
 
-// AddImportedComment trägt einen Kommentar aus dem Fremdsystem ein. Ticket und
-// Störmeldung haben je eine eigene Tabelle (Migration 231 ergänzt die der
-// Störmeldung); beide führen user_id als Pflichtfeld, deshalb ist der
-// Systembenutzer der Verfasser und der fremde Name steht im Text.
-func (t *recordTarget) AddImportedComment(ctx context.Context, id, text, author string, at time.Time, systemUser string) (string, error) {
-	text = strings.TrimSpace(text)
-	if text == "" {
+// Kommentare aus dem Fremdsystem (Entwurf 3.7, Abschnitt 7). Ticket und
+// Störmeldung haben je eine eigene Tabelle für Kommentare (Migration 231 ergänzt
+// die der Störmeldung) und Maßnahmen; Kommentare führen user_id als Pflichtfeld,
+// deshalb ist der Systembenutzer der Verfasser und der fremde Name steht im Text.
+// Maßnahmen bekommen den erkannten Benutzer (FindReporter) als Verfasser. Maßnahmen
+// werden direkt eingetragen (nicht über den Dienst): der spiegelt sie in
+// verknüpfte Vorgänge und setzt die Zeit auf jetzt.
+
+// Verlaufstexte der übernommenen Kommentare.
+const (
+	noteCommentImported = "Kommentar aus dem Fremdsystem übernommen"
+	noteActionImported  = "Maßnahme aus dem Fremdsystem übernommen"
+	noteCauseImported   = "Ursache aus dem Fremdsystem übernommen"
+	noteCommentChanged  = "Kommentar im Fremdsystem geändert"
+	noteCommentMoved    = "Aus dem Fremdsystem neu eingeordnet: "
+)
+
+// childTables: Kommentar- und Maßnahmentabelle samt Spalte des Vorgangs.
+func (t *recordTarget) childTables() (comments, actions, fk string) {
+	if t.refType == RefFault {
+		return "fault_comments", "fault_actions", "fault_id"
+	}
+	return "ticket_comments", "ticket_actions", "ticket_id"
+}
+
+// beginImport öffnet die Transaktion eines Kommentar-Eintrags (sync_origin,
+// bei WithSilent auch sync_silent).
+func (t *recordTarget) beginImport(ctx context.Context) (pgx.Tx, error) {
+	tx, err := t.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`); err != nil {
+		_ = tx.Rollback(ctx)
+		return nil, err
+	}
+	if IsSilent(ctx) {
+		if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_silent = '1'`); err != nil {
+			_ = tx.Rollback(ctx)
+			return nil, err
+		}
+	}
+	return tx, nil
+}
+
+// commentBody: Text mit Vorsatz „<Verfasser>: “ (fremder Verfasser ohne Benutzer).
+func commentBody(c ImportedComment) string {
+	text := strings.TrimSpace(c.Text)
+	if a := strings.TrimSpace(c.Author); a != "" {
+		return a + ": " + text
+	}
+	return text
+}
+
+// actionAuthor: Verfasser und Text einer Maßnahme (Festlegung 11): der Benutzer,
+// den FindReporter zum Namen findet (Text ohne Vorsatz), sonst der Systembenutzer
+// mit Vorsatz „<Name>: “.
+func (t *recordTarget) actionAuthor(ctx context.Context, c ImportedComment, systemUser string) (by, text string, err error) {
+	if a := strings.TrimSpace(c.Author); a != "" {
+		uid, ok, err := FindReporter(ctx, t.db, a)
+		if err != nil {
+			return "", "", err
+		}
+		if ok {
+			return uid, strings.TrimSpace(c.Text), nil
+		}
+	}
+	return systemUser, commentBody(c), nil
+}
+
+func (t *recordTarget) AddImported(ctx context.Context, id string, c ImportedComment, target, systemUser string) (string, error) {
+	if strings.TrimSpace(c.Text) == "" {
 		return "", nil
 	}
 	if systemUser == "" {
 		return "", errors.New("abgleich: Kommentar ohne Benutzer")
 	}
-	table, fk, ref := "ticket_comments", "ticket_id", RefTicket
-	if t.refType == RefFault {
-		table, fk, ref = "fault_comments", "fault_id", RefFault
-	}
-	body := text
-	if a := strings.TrimSpace(author); a != "" {
-		body = a + ": " + text
-	}
-	tx, err := t.db.Begin(ctx)
+	tx, err := t.beginImport(ctx)
 	if err != nil {
 		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_origin = '1'`); err != nil {
-		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
-	}
-	if IsSilent(ctx) {
-		if _, err := tx.Exec(ctx, `SET LOCAL pdh.sync_silent = '1'`); err != nil {
-			return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
-		}
-	}
-	var cid string
-	if err := tx.QueryRow(ctx, `INSERT INTO `+table+` (`+fk+`, user_id, text, created_at)
-		VALUES ($1::uuid, $2::uuid, $3, COALESCE($4::timestamptz, now())) RETURNING id::text`,
-		id, systemUser, body, atOrNil(at)).Scan(&cid); err != nil {
-		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
-	}
-	// Der Kommentar steht im Verlauf des Datensatzes – sichtbar, woher er kommt.
-	if _, err := tx.Exec(ctx, noteSQL, ref, id, actionSync, "comment", "", text,
-		"Kommentar aus dem Fremdsystem übernommen", systemUser); err != nil {
+	eid, err := t.addImportedTx(ctx, tx, id, c, target, systemUser, "")
+	if err != nil {
 		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
 	}
+	return eid, nil
+}
+
+// addImportedTx trägt den Kommentar je nach Ziel ein; message ersetzt den
+// Standardtext im Verlauf (leer = Standard).
+func (t *recordTarget) addImportedTx(ctx context.Context, tx pgx.Tx, id string, c ImportedComment, target, user, message string) (string, error) {
+	comments, actions, fk := t.childTables()
+	text := strings.TrimSpace(c.Text)
+	pick := func(def string) string {
+		if message != "" {
+			return message
+		}
+		return def
+	}
+	at := time.Time{}
+	if c.AtOK {
+		at = c.At
+	}
+	switch EffectiveCommentTarget(t.refType, target) {
+	case CommentToAction:
+		by, desc, err := t.actionAuthor(ctx, c, user)
+		if err != nil {
+			return "", err
+		}
+		var aid string
+		if err := tx.QueryRow(ctx, `INSERT INTO `+actions+` (`+fk+`, description, created_by, created_at)
+			VALUES ($1::uuid, $2, $3::uuid, COALESCE($4::timestamptz, now())) RETURNING id::text`,
+			id, desc, by, atOrNil(at)).Scan(&aid); err != nil {
+			return "", err
+		}
+		if err := t.note(ctx, tx, id, actionSync, "action", "", desc, pick(noteActionImported), user); err != nil {
+			return "", err
+		}
+		return aid, nil
+	case CommentToCause:
+		return "", t.rebuildCauseTx(ctx, tx, id, user, pick(noteCauseImported))
+	}
+	var cid string
+	if err := tx.QueryRow(ctx, `INSERT INTO `+comments+` (`+fk+`, user_id, text, created_at)
+		VALUES ($1::uuid, $2::uuid, $3, COALESCE($4::timestamptz, now())) RETURNING id::text`,
+		id, user, commentBody(c), atOrNil(at)).Scan(&cid); err != nil {
+		return "", err
+	}
+	// Der Kommentar steht im Verlauf des Datensatzes – sichtbar, woher er kommt.
+	if err := t.note(ctx, tx, id, actionSync, "comment", "", text, pick(noteCommentImported), user); err != nil {
+		return "", err
+	}
 	return cid, nil
+}
+
+// rebuildCauseTx setzt das Feld „Ursache“ aus dem Teil von Hand und allen
+// übernommenen Ursachen des Vorgangs neu zusammen (Festlegung 11) und vermerkt
+// eine Änderung im Verlauf.
+func (t *recordTarget) rebuildCauseTx(ctx context.Context, tx pgx.Tx, id, user, message string) error {
+	var cur string
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(root_cause, '') FROM `+t.table+` WHERE id = $1 FOR UPDATE`, id).Scan(&cur); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	entries, err := causeEntries(ctx, tx, t.refType, id)
+	if err != nil {
+		return err
+	}
+	hand, _ := SplitCause(cur)
+	nv := ComposeCause(hand, entries, time.Local)
+	if nv == cur {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET root_cause = NULLIF($2, ''), updated_at = now() WHERE id = $1`, id, nv); err != nil {
+		return err
+	}
+	return t.note(ctx, tx, id, actionSync, "root_cause", cur, nv, message, user)
+}
+
+// causeEntries: die übernommenen Ursachen eines Vorgangs, zeitlich (ohne Zeit zuletzt).
+func causeEntries(ctx context.Context, tx pgx.Tx, refType, id string) ([]CauseEntry, error) {
+	rows, err := tx.Query(ctx, `SELECT ci.body, ci.author, ci.commented_at FROM sync_comment_imports ci
+		JOIN sync_links l ON l.id = ci.link_id
+		WHERE l.ref_type = $1 AND l.ref_id = $2::uuid AND ci.target = 'cause' AND ci.body <> ''
+		ORDER BY ci.commented_at NULLS LAST, ci.imported_at, ci.id`, refType, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []CauseEntry
+	for rows.Next() {
+		var e CauseEntry
+		if err := rows.Scan(&e.Text, &e.Author, &e.At); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+func (t *recordTarget) UpdateImported(ctx context.Context, id, entryID string, c ImportedComment, target, systemUser string) error {
+	if strings.TrimSpace(c.Text) == "" {
+		return nil
+	}
+	tx, err := t.beginImport(ctx)
+	if err != nil {
+		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	comments, actions, fk := t.childTables()
+	text := strings.TrimSpace(c.Text)
+	switch EffectiveCommentTarget(t.refType, target) {
+	case CommentToCause:
+		err = t.rebuildCauseTx(ctx, tx, id, systemUser, noteCommentChanged)
+	case CommentToAction:
+		_, desc, aerr := t.actionAuthor(ctx, c, systemUser)
+		if aerr != nil {
+			return fmt.Errorf("abgleich: Kommentar ändern: %w", aerr)
+		}
+		err = t.updateEntryTx(ctx, tx, id, entryID, actions, fk, "description", "action", desc, text, systemUser)
+	default:
+		err = t.updateEntryTx(ctx, tx, id, entryID, comments, fk, "text", "comment", commentBody(c), text, systemUser)
+	}
+	if err != nil {
+		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
+	}
+	return nil
+}
+
+// updateEntryTx ändert den Text eines Kommentars bzw. einer Maßnahme. Nach einem
+// Umwandeln aus Rüstzeit oder Stillstand ist der Eintrag ein Verlaufseintrag mit
+// derselben Kennung – dann wird dieser geändert. Fehlt beides, bleibt es so.
+func (t *recordTarget) updateEntryTx(ctx context.Context, tx pgx.Tx, id, entryID, table, fk, col, field, stored, shown, user string) error {
+	if entryID == "" {
+		return nil
+	}
+	var old string
+	err := tx.QueryRow(ctx, `SELECT `+col+` FROM `+table+` WHERE id = $1::uuid AND `+fk+` = $2::uuid FOR UPDATE`, entryID, id).Scan(&old)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		changed, herr := updateHistoryEntry(ctx, tx, t.refType, id, entryID, shown, "Kommentar aus dem Fremdsystem: "+stored)
+		if herr != nil || !changed {
+			return herr
+		}
+		return t.note(ctx, tx, id, actionSync, field, "", shown, noteCommentChanged, user)
+	case err != nil:
+		return err
+	}
+	if old == stored {
+		return nil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE `+table+` SET `+col+` = $2 WHERE id = $1::uuid`, entryID, stored); err != nil {
+		return err
+	}
+	return t.note(ctx, tx, id, actionSync, field, old, stored, noteCommentChanged, user)
+}
+
+// updateHistoryEntry ändert einen Kommentar, der als Verlaufseintrag steht
+// (Rüstzeit, Stillstand bzw. nach dem Umwandeln). changed = er war da und anders.
+func updateHistoryEntry(ctx context.Context, q interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, histRef, id, entryID, text, message string) (bool, error) {
+	if entryID == "" {
+		return false, nil
+	}
+	tag, err := q.Exec(ctx, `UPDATE record_history SET new_value = $4, message = $5
+		WHERE id = $1::uuid AND ref_type = $2 AND ref_id = $3::uuid AND field_name IN ('comment', 'action')
+		  AND (new_value IS DISTINCT FROM $4 OR message IS DISTINCT FROM $5)`, entryID, histRef, id, text, message)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+func (t *recordTarget) MoveImported(ctx context.Context, id, entryID, fromTarget, toTarget string, c ImportedComment, systemUser string) (string, error) {
+	from, to := EffectiveCommentTarget(t.refType, fromTarget), EffectiveCommentTarget(t.refType, toTarget)
+	if from == to {
+		return entryID, nil
+	}
+	if systemUser == "" {
+		return "", errors.New("abgleich: Kommentar ohne Benutzer")
+	}
+	tx, err := t.beginImport(ctx)
+	if err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar verschieben: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	comments, actions, fk := t.childTables()
+	if entryID != "" && from != CommentToCause {
+		table := comments
+		if from == CommentToAction {
+			table = actions
+		}
+		tag, err := tx.Exec(ctx, `DELETE FROM `+table+` WHERE id = $1::uuid AND `+fk+` = $2::uuid`, entryID, id)
+		if err != nil {
+			return "", fmt.Errorf("abgleich: Kommentar verschieben: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			// Nach dem Umwandeln aus Rüstzeit oder Stillstand ein Verlaufseintrag.
+			if _, err := tx.Exec(ctx, `DELETE FROM record_history WHERE id = $1::uuid AND ref_type = $2 AND ref_id = $3::uuid
+				AND field_name IN ('comment', 'action')`, entryID, t.refType, id); err != nil {
+				return "", fmt.Errorf("abgleich: Kommentar verschieben: %w", err)
+			}
+		}
+	}
+	msg := noteCommentMoved + CommentTargetLabel(from) + " → " + CommentTargetLabel(to)
+	nid, err := t.addImportedTx(ctx, tx, id, c, to, systemUser, msg)
+	if err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar verschieben: %w", err)
+	}
+	if from == CommentToCause {
+		// Die Zeile trägt schon das neue Ziel: die Ursache ohne sie zusammensetzen.
+		if err := t.rebuildCauseTx(ctx, tx, id, systemUser, msg); err != nil {
+			return "", fmt.Errorf("abgleich: Kommentar verschieben: %w", err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", fmt.Errorf("abgleich: Kommentar verschieben: %w", err)
+	}
+	return nid, nil
 }
 
 // atOrNil: nil statt des Nullzeitpunkts, damit COALESCE den aktuellen Zeitpunkt setzt.

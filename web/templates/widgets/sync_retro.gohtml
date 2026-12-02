@@ -30,6 +30,7 @@
     {{if .Reopened}}<li>{{t "%d werden wieder geöffnet" .Reopened}}</li>{{end}}
     <li>{{t "%d bekommen eine neue Zuständigkeit" .Reassigned}}</li>
     {{if .NotInSource}}<li>{{t "%d nicht mehr in der Quelle – unverändert" .NotInSource}}</li>{{end}}
+    {{if .CommentsMoved}}<li>{{t "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)" .CommentsMoved}}</li>{{end}}
     {{if .Failed}}<li>{{t "%d mit Fehler (siehe Protokoll)" .Failed}}</li>{{end}}
   </ul>
   {{if .Blocked}}

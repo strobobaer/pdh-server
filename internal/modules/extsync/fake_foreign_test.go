@@ -227,11 +227,11 @@ type fakeComments struct {
 }
 
 // SelectComments liefert die Kommentare der Attrappe zu einer Liste von Nummern.
-func (fakeDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string) (Stmt, error) {
+func (fakeDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string, extra []string) (Stmt, error) {
 	if child == nil || ct == nil {
 		return Stmt{}, errors.New("Kommentartabelle fehlt")
 	}
-	for _, c := range []string{ct.FKColumn, ct.TextColumn} {
+	for _, c := range append([]string{ct.FKColumn, ct.TextColumn}, extra...) {
 		if _, ok := fakeCol(child, c); !ok {
 			return Stmt{}, fmt.Errorf("Spalte %q gibt es nicht", c)
 		}

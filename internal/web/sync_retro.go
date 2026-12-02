@@ -100,13 +100,14 @@ type SyncRetroView struct {
 	Reopened       int
 	Reassigned     int
 	NotInSource    int
+	CommentsMoved  int // schon übernommene Kommentare, die neu eingeordnet werden
 	Failed         int
 	Blocked        []syncRetroBlockedRow
 }
 
 func syncRetroTab(tab string) string {
-	if tab == "maps" {
-		return "maps"
+	if tab == "maps" || tab == "comments" {
+		return tab
 	}
 	return "target"
 }
@@ -137,6 +138,7 @@ func (h *Handler) syncRetroView(ctx context.Context, p *extsync.Profile, tab str
 			}
 		}
 		v.Kept, v.Closed, v.Reopened, v.Reassigned, v.NotInSource = s.Kept, s.Closed, s.Reopened, s.Reassigned, s.NotInSource
+		v.CommentsMoved = s.CommentsMoved
 		v.Failed = job.Result.Failed
 		for _, b := range s.Blocked {
 			v.Blocked = append(v.Blocked, syncRetroBlockedRow{Key: syncKeyText(b.ForeignKey), Kind: extsync.TargetKindLabel(b.Kind), Reason: b.Reason})

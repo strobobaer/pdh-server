@@ -55,6 +55,9 @@ type syncRuleEditView struct {
 	// NoSource: der Aufbau der Quelle ist nicht gelesen (Datenbank nicht
 	// erreichbar oder nur Ansicht) – die Auswahl kennt dann keine Spalten.
 	NoSource bool
+	// ValuesSrc: woher „Werte aus der Quelle laden“ liest ("" = Quelle,
+	// "comments" = Kommentartabelle, Reiter „Kommentare“).
+	ValuesSrc string
 }
 
 func syncRuleField(r, g, c int, part string) string {
@@ -135,6 +138,15 @@ func syncRuleEdit(p *extsync.Profile, table *extsync.TableInfo, lookups []extsyn
 	if ev.Default == "" {
 		ev.Default = extsync.RefTicket
 	}
+	syncRuleCards(ev, rules, table != nil, syncRuleNamer(lookups), extsync.RefFault, extsync.MaxTargetRules,
+		func(kind string) string { return extsync.TargetKindLabel(kind) })
+	return ev
+}
+
+// syncRuleCards füllt die Karten des Editors (je Regel eine, dazu eine leere zum
+// Ergänzen) samt Reihenfolge und den Spalten, die es nicht (mehr) gibt.
+// described: die Spalten sind gelesen (sonst keine Warnung „fehlt“).
+func syncRuleCards(ev *syncRuleEditView, rules []extsync.TargetRule, described bool, name func(string) string, blankKind string, max int, label func(string) string) {
 	for _, o := range extsync.RuleOps {
 		ev.Ops = append(ev.Ops, syncOption{Value: o.Value, Label: o.Label})
 	}
@@ -142,40 +154,38 @@ func syncRuleEdit(p *extsync.Profile, table *extsync.TableInfo, lookups []extsyn
 	for _, c := range ev.Columns {
 		known[c.Value] = true
 	}
-	name := syncRuleNamer(lookups)
 	var order []string
 	for i, tr := range rules {
 		n := i + 1
 		order = append(order, strconv.Itoa(n))
 		card := syncRuleCardView{R: n, Kind: tr.Kind, Groups: syncRuleGroups(n, tr.Rule)}
 		if cond := tr.Rule.Condition(name); cond != "" {
-			card.Sentence = extsync.TargetKindLabel(tr.Kind) + ", wenn " + cond + "."
+			card.Sentence = label(tr.Kind) + ", wenn " + cond + "."
 		}
 		ev.Rules = append(ev.Rules, card)
 		for _, col := range tr.Rule.Columns() {
 			if known[col] {
 				continue
 			}
-			if table != nil {
+			if described {
 				ev.Unknown = append(ev.Unknown, name(col))
 			}
 			// Damit die Auswahl den gespeicherten Wert zeigt, bleibt er wählbar.
-			label := name(col)
-			if table != nil {
-				label += " (fehlt in der Quelle)"
+			lbl := name(col)
+			if described {
+				lbl += " (fehlt in der Quelle)"
 			}
-			ev.Columns = append(ev.Columns, syncOption{Value: col, Label: label})
+			ev.Columns = append(ev.Columns, syncOption{Value: col, Label: lbl})
 			known[col] = true
 		}
 	}
-	if len(rules) < extsync.MaxTargetRules {
+	if len(rules) < max {
 		n := len(rules) + 1
 		order = append(order, strconv.Itoa(n))
-		ev.Rules = append(ev.Rules, syncRuleCardView{R: n, Kind: extsync.RefFault, Blank: true,
+		ev.Rules = append(ev.Rules, syncRuleCardView{R: n, Kind: blankKind, Blank: true,
 			Groups: syncRuleGroups(n, extsync.RowRule{})})
 	}
 	ev.Order = strings.Join(order, ",")
-	return ev
 }
 
 // syncRuleFromPrefix liest die Bedingungen der Regel r aus dem Formular. Werte
@@ -283,7 +293,11 @@ func (h *Handler) SyncRuleValuesFragment(w http.ResponseWriter, r *http.Request)
 			keep = append(keep, s)
 		}
 	}
-	h.syncRuleValues(r, p, q.Get(syncRuleField(n, g, c, "col")), v, chosen)
+	if q.Get("src") == "comments" {
+		h.syncCommentRuleValues(r, p, q.Get(syncRuleField(n, g, c, "col")), v, chosen)
+	} else {
+		h.syncRuleValues(r, p, q.Get(syncRuleField(n, g, c, "col")), v, chosen)
+	}
 	// Gewählte Werte, die unter den gelesenen nicht vorkommen, bleiben vorn stehen.
 	seen := map[string]bool{}
 	for _, x := range v.Values {

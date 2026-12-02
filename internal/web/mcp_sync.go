@@ -97,6 +97,10 @@ var mcpSyncTemplateSchema = map[string]any{
 			"schema": map[string]any{"type": "string"}, "table": map[string]any{"type": "string"},
 			"fk_column": map[string]any{"type": "string"}, "text_column": map[string]any{"type": "string"},
 			"author_column": map[string]any{"type": "string"}, "time_column": map[string]any{"type": "string"}}},
+		"comment_rules": map[string]any{"type": "array", "description": "Nur mit comment_table: je Regel target (comment, action = Maßnahme, cause = Ursache) und rule auf Spalten der Kommentartabelle wie row_rule; erste passende Regel gilt, sonst Kommentar",
+			"items": map[string]any{"type": "object", "properties": map[string]any{
+				"target": map[string]any{"type": "string", "enum": []any{"comment", "action", "cause"}},
+				"rule":   map[string]any{"type": "object"}}, "required": []any{"target", "rule"}}},
 		"map_entries": map[string]any{"type": "array", "items": map[string]any{"type": "object", "properties": map[string]any{
 			"kind":        map[string]any{"type": "string", "enum": []any{"asset", "asset_part", "category", "downtime_reason"}},
 			"foreign_key": map[string]any{"type": "string"},
@@ -547,6 +551,14 @@ func mcpSyncHidePayload(p extsync.TemplatePayload) (out map[string]any, hidden i
 			cp.RowRules = append(cp.RowRules, extsync.TargetRule{Kind: tr.Kind, Rule: r})
 		}
 	}
+	if len(p.CommentRules) > 0 {
+		cp.CommentRules = make([]extsync.CommentRule, 0, len(p.CommentRules))
+		for _, cr := range p.CommentRules {
+			r, n := mcpSyncHideRule(cr.Rule)
+			hidden += n
+			cp.CommentRules = append(cp.CommentRules, extsync.CommentRule{Target: cr.Target, Rule: r})
+		}
+	}
 	entryCounts := map[string]int{}
 	for _, e := range p.MapEntries {
 		entryCounts[e.Kind]++
@@ -672,6 +684,21 @@ func (h *Handler) mcpSyncProfile(r *http.Request, args json.RawMessage) (string,
 	if ct := p.CommentTable; ct != nil {
 		out["comment_table"] = map[string]any{"table": syncTableKey(ct.Schema, ct.Table), "fk_column": ct.FKColumn,
 			"text_column": ct.TextColumn, "author_column": ct.AuthorColumn, "time_column": ct.TimeColumn}
+		// Kommentar-Regeln: Ziel und Text; die Werte bei „eins von“ nur mit mcp.read_external.
+		var crs []map[string]any
+		for _, cr := range p.CommentRules {
+			rule := cr.Rule
+			if !external {
+				var n int
+				rule, n = mcpSyncHideRule(rule)
+				hidden += n
+			}
+			crs = append(crs, map[string]any{"target": cr.Target, "target_label": extsync.CommentTargetLabel(cr.Target),
+				"text": rule.Condition(func(c string) string { return c }), "rule": rule})
+		}
+		if len(crs) > 0 {
+			out["comment_rules"] = crs
+		}
 	}
 	if entries, err := store.ListMapEntries(ctx, p.ID, ""); err == nil {
 		counts := map[string]map[string]int{}

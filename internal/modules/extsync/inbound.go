@@ -377,6 +377,10 @@ type inboundRun struct {
 	// (Entwurf 3.7); nil = keine Kommentartabelle oder nicht lesbar.
 	commentChild *TableInfo
 	commentsIn   int // übernommene Kommentare (für den Hinweis am Ende)
+	// commentsChanged: übernommene Kommentare mit geändertem Text (Hinweis am Ende).
+	commentsChanged int
+	// commentsMoved: beim rückwirkenden Anwenden neu eingeordnete Kommentare.
+	commentsMoved int
 	// retro: rückwirkendes Anwenden (Retro) – nie überspringen, umwandeln,
 	// still; nil im normalen Lauf.
 	retro *retroState
@@ -876,6 +880,10 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 		if !r.opt.Dry && r.retro == nil {
 			_ = r.importComments(ctx, f, rows)
 		}
+		// Rückwirkend: schon übernommene Kommentare nach den Regeln neu einordnen.
+		if r.retro != nil {
+			r.retroComments(ctx, f, rows)
+		}
 		read += len(rows)
 		if r.paused || len(rows) < pageSize || onePage {
 			break
@@ -908,6 +916,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	}
 	if r.commentsIn > 0 {
 		r.hint("comment", fmt.Sprintf("%d Kommentar(e) aus dem Fremdsystem übernommen", r.commentsIn))
+	}
+	if r.commentsChanged > 0 {
+		r.hint("comment", fmt.Sprintf("%d Kommentar(e) im Fremdsystem geändert und nachgezogen", r.commentsChanged))
 	}
 	return nil
 }

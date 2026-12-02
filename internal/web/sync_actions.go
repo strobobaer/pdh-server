@@ -375,7 +375,9 @@ func syncMapsFromForm(r *http.Request, p *extsync.Profile) []extsync.FieldMap {
 	return maps
 }
 
-// SyncMapsWeb: POST /sync/{id}/maps-web – Zuordnungen und Kommentartabelle speichern.
+// SyncMapsWeb: POST /sync/{id}/maps-web – Zuordnungen speichern. Die
+// Kommentartabelle steht seit 0.82.101 im Reiter „Kommentare“ (SyncCommentsWeb)
+// und bleibt hier unverändert.
 func (h *Handler) SyncMapsWeb(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.syncProfile(w, r, permSyncEdit)
 	if !ok {
@@ -403,25 +405,10 @@ func (h *Handler) SyncMapsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	maps := syncMapsFromForm(r, p)
-	var comments *extsync.TableInfo
-	p.CommentTable = nil
-	if key := r.FormValue("ct_table"); key != "" {
-		tables, terr := rd.Tables(ctx)
-		if terr != nil {
-			fail("Tabellen nicht lesbar: " + terr.Error())
-			return
-		}
-		schema, table, found := syncFindTable(tables, key)
-		if !found {
-			fail("Kommentartabelle ‚" + key + "‘ gibt es in der Datenbank nicht")
-			return
-		}
-		p.CommentTable = &extsync.CommentTable{Schema: schema, Table: table,
-			FKColumn: strings.TrimSpace(r.FormValue("ct_fk")), TextColumn: strings.TrimSpace(r.FormValue("ct_text")),
-			AuthorColumn: strings.TrimSpace(r.FormValue("ct_author")), TimeColumn: strings.TrimSpace(r.FormValue("ct_time"))}
-		comments, _ = rd.Describe(ctx, schema, table)
-	}
-	if errs := extsync.CheckMaps(d, t, comments, p, maps, cfg["allow_write"] == "true"); len(errs) > 0 {
+	// Die Kommentartabelle prüft ihr eigener Reiter; hier nur die Zuordnungen.
+	probe := *p
+	probe.CommentTable, probe.CommentRules = nil, nil
+	if errs := extsync.CheckMaps(d, t, nil, &probe, maps, cfg["allow_write"] == "true"); len(errs) > 0 {
 		msgs := make([]string, 0, len(errs))
 		for _, e := range errs {
 			msgs = append(msgs, e.Message)

@@ -471,6 +471,7 @@ type SyncProfileData struct {
 	Source                 *SyncSourceView
 	Target                 *SyncTargetView
 	Maps                   *SyncMapsView
+	Comments               *SyncCommentsView // Reiter „Kommentare“ (0.82.101)
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
 	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)
@@ -604,7 +605,7 @@ func (h *Handler) syncBase(r *http.Request, title string) BaseData {
 }
 
 // syncTabs: Schritte des Cockpits; unbekannt = Quelle.
-var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "test": true, "ops": true}
+var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "comments": true, "test": true, "ops": true}
 
 // syncProfileData baut die Daten des Cockpits für einen Schritt. Die
 // Aktionen der Schritte Test und Betrieb ergänzen ihr Ergebnis und rendern
@@ -632,7 +633,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	var tables []extsync.TableInfo
 	var dialect extsync.Dialect
 	var rd syncReader
-	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps") {
+	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps" || d.Tab == "comments") {
 		var cfg map[string]string
 		var closeFn func()
 		var err error
@@ -662,7 +663,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		componentLog("abgleich").Error().Err(lerr).Str("profil", p.ID).Msg("nachschlagetabellen laden")
 	}
 
-	if (d.Tab == "target" || d.Tab == "maps") && d.CanRun && d.Locked {
+	if (d.Tab == "target" || d.Tab == "maps" || d.Tab == "comments") && d.CanRun && d.Locked {
 		d.Retro = h.syncRetroView(ctx, p, d.Tab)
 		d.Retro.CanRun = true
 	}
@@ -686,6 +687,8 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	case "maps":
 		d.Maps = syncMapsView(p, maps, table, tables, lookups, d.AllowWrite)
 		d.Maps.Kinds = h.syncMapKinds(ctx, r, p, d.CanEdit)
+	case "comments":
+		d.Comments = syncCommentsView(ctx, rd, p, table, tables, d.AllowWrite)
 	case "test":
 		d.Test = h.syncTestView(ctx, p, maps, d.AllowWrite, d.CanEdit)
 	case "ops":

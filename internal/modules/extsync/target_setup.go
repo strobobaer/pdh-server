@@ -243,14 +243,14 @@ func moduleCategorySQL(module, idCol string) string {
 // importComment trägt einen Kommentar aus dem Fremdsystem als Verlaufseintrag
 // ein (Rüstzeit und Stillstand haben keine Kommentartabelle) und liefert dessen
 // Kennung.
-func importComment(ctx context.Context, db *pgxpool.Pool, histRef, id, text, author string, at time.Time, user string) (string, error) {
-	text = strings.TrimSpace(text)
+func importComment(ctx context.Context, db *pgxpool.Pool, histRef, id string, c ImportedComment, user string) (string, error) {
+	text := strings.TrimSpace(c.Text)
 	if text == "" {
 		return "", nil
 	}
-	body := text
-	if a := strings.TrimSpace(author); a != "" {
-		body = a + ": " + text
+	at := time.Time{}
+	if c.AtOK {
+		at = c.At
 	}
 	tx, err := beginSync(ctx, db, false)
 	if err != nil {
@@ -260,13 +260,40 @@ func importComment(ctx context.Context, db *pgxpool.Pool, histRef, id, text, aut
 	var cid string
 	if err := tx.QueryRow(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by, created_at)
 		VALUES ($1, $2::uuid, $3, 'comment', '', $4, $5, $6, COALESCE($7::timestamptz, now())) RETURNING id::text`,
-		histRef, id, actionSync, text, "Kommentar aus dem Fremdsystem: "+body, nilIfEmpty(user), atOrNil(at)).Scan(&cid); err != nil {
+		histRef, id, actionSync, text, "Kommentar aus dem Fremdsystem: "+commentBody(c), nilIfEmpty(user), atOrNil(at)).Scan(&cid); err != nil {
 		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", fmt.Errorf("abgleich: Kommentar eintragen: %w", err)
 	}
 	return cid, nil
+}
+
+// updateImportedHistory ändert einen als Verlaufseintrag übernommenen Kommentar
+// (geänderter Text im Fremdsystem) und vermerkt es.
+func updateImportedHistory(ctx context.Context, db *pgxpool.Pool, histRef, id, entryID string, c ImportedComment, user string) error {
+	text := strings.TrimSpace(c.Text)
+	if text == "" || entryID == "" {
+		return nil
+	}
+	tx, err := beginSync(ctx, db, false)
+	if err != nil {
+		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+	changed, err := updateHistoryEntry(ctx, tx, histRef, id, entryID, text, "Kommentar aus dem Fremdsystem: "+commentBody(c))
+	if err != nil {
+		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
+	}
+	if changed {
+		if err := historyNote(ctx, tx, histRef, id, actionSync, "comment", "", text, noteCommentChanged, user); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("abgleich: Kommentar ändern: %w", err)
+	}
+	return nil
 }
 
 // findOriginIn sucht den Datensatz über den Herkunftseintrag (wie recordTarget).
@@ -618,8 +645,19 @@ func (t *setupTarget) Note(ctx context.Context, id, action, field, oldV, newV, m
 	return historyNote(ctx, t.db, setupRef, id, action, field, oldV, newV, message, systemUser)
 }
 
-func (t *setupTarget) AddImportedComment(ctx context.Context, id, text, author string, at time.Time, systemUser string) (string, error) {
-	return importComment(ctx, t.db, setupRef, id, text, author, at, systemUser)
+// AddImported: Rüstzeit und Stillstand haben weder Kommentare noch Maßnahmen
+// noch Ursache – jeder Kommentar wird ein Verlaufseintrag (EffectiveCommentTarget).
+func (t *setupTarget) AddImported(ctx context.Context, id string, c ImportedComment, _, systemUser string) (string, error) {
+	return importComment(ctx, t.db, setupRef, id, c, systemUser)
+}
+
+func (t *setupTarget) UpdateImported(ctx context.Context, id, entryID string, c ImportedComment, _, systemUser string) error {
+	return updateImportedHistory(ctx, t.db, setupRef, id, entryID, c, systemUser)
+}
+
+// MoveImported: es gibt nur den Verlaufseintrag – nichts zu verschieben.
+func (t *setupTarget) MoveImported(_ context.Context, _, entryID, _, _ string, _ ImportedComment, _ string) (string, error) {
+	return entryID, nil
 }
 
 func (t *setupTarget) FindOrigin(ctx context.Context, profileID, foreignKey string) (string, bool, error) {

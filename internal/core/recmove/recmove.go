@@ -767,6 +767,16 @@ func (m *mover) children(ctx context.Context) error {
 				return err
 			}
 		}
+		// Übernommene Kommentare aus dem Abgleich (Migration 246): Kommentare und
+		// Maßnahmen sind jetzt Verlaufseinträge mit derselben Kennung, die Ursache
+		// steht im Vermerk – für den Abgleich gilt jede Zeile als Kommentar.
+		// Wird der Vorgang später wieder Ticket oder Störmeldung, ordnet
+		// „Auf alle bisherigen Importe anwenden“ sie nach den Regeln neu ein.
+		if err := m.exec(ctx, `UPDATE sync_comment_imports SET target = 'comment'
+			WHERE target <> 'comment' AND link_id IN (SELECT id FROM sync_links WHERE ref_id = ANY($1::uuid[]))`,
+			[]string{m.s.id, m.newID}); err != nil {
+			return err
+		}
 		if m.s.resolution != "" {
 			m.notes = append(m.notes, "Lösung: "+m.s.resolution)
 		}

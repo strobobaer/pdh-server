@@ -846,8 +846,9 @@ func (d *mssqlDialect) SelectLookup(t *TableInfo, keyCol, textCol string, keys [
 // funktioniert wie eine GUID. Geliefert werden der Fremdschlüssel, der Text und
 // – soweit die Kommentartabelle sie nennt – Verfasser und Zeit, dazu die
 // Spalten des ersten eindeutigen Schlüssels (daraus bildet der Aufrufer den
-// Schlüssel für „jeder Kommentar genau einmal“).
-func (d *mssqlDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string) (Stmt, error) {
+// Schlüssel für „jeder Kommentar genau einmal“). extra sind weitere Spalten der
+// Kommentartabelle (die der Kommentar-Regeln); sie müssen dort vorkommen.
+func (d *mssqlDialect) SelectComments(child *TableInfo, ct *CommentTable, keys []string, extra []string) (Stmt, error) {
 	if err := checkTable(child); err != nil {
 		return Stmt{}, err
 	}
@@ -860,6 +861,11 @@ func (d *mssqlDialect) SelectComments(child *TableInfo, ct *CommentTable, keys [
 	}
 	if ct.TimeColumn != "" {
 		want = append(want, ct.TimeColumn)
+	}
+	for _, c := range extra {
+		if c != "" && !containsStr(want, c) {
+			want = append(want, c)
+		}
 	}
 	if _, err := requireColumns(child, want, "Kommentare"); err != nil {
 		return Stmt{}, err

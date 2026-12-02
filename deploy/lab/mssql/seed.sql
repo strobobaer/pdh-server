@@ -24,6 +24,10 @@ CREATE TABLE dbo.MeldungKommentare (
   Zeit DATETIME2 NULL
 );
 GO
+-- Kommentar-Regeln (0.82.101): Art M = Maßnahme, U = Ursache, leer = Kommentar.
+IF COL_LENGTH('dbo.MeldungKommentare', 'Art') IS NULL
+ALTER TABLE dbo.MeldungKommentare ADD Art NVARCHAR(1) NULL;
+GO
 IF OBJECT_ID('dbo.MeldungenGuid') IS NULL
 CREATE TABLE dbo.MeldungenGuid (
   Id UNIQUEIDENTIFIER NOT NULL,
@@ -53,6 +57,11 @@ GO
 IF NOT EXISTS (SELECT 1 FROM dbo.MeldungKommentare)
 INSERT INTO dbo.MeldungKommentare (MeldungNr, Text, Verfasser, Zeit) VALUES
  (1, N'Dichtung bestellt', N'Müller', SYSUTCDATETIME());
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.MeldungKommentare WHERE Art IS NOT NULL)
+INSERT INTO dbo.MeldungKommentare (MeldungNr, Text, Verfasser, Zeit, Art) VALUES
+ (1, N'Dichtring getauscht', N'Müller', '2026-11-20T08:00:00', N'M'),
+ (1, N'Dichtring verschlissen', N'Huber', '2026-11-20T07:30:00', N'U');
 GO
 IF NOT EXISTS (SELECT 1 FROM dbo.MeldungenGuid)
 INSERT INTO dbo.MeldungenGuid (Id, Werk, Titel, Zustand) VALUES

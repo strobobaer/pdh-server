@@ -1,4 +1,4 @@
-{{/* Abgleich – Schritt 3 „Zuordnungen“: je PDH-Feld fremde Spalte, Richtung, fester Wert, Übersetzung; Kommentartabelle. */}}
+{{/* Abgleich – Schritt 3 „Zuordnungen“: je PDH-Feld fremde Spalte, Richtung, fester Wert, Übersetzung; Zuordnungslisten (Kommentartabelle: Schritt „Kommentare“). */}}
 {{define "sync-maps"}}
 {{$p := .P}}
 {{$m := .Maps}}
@@ -62,29 +62,7 @@
     </div>
   </div>
 
-  <div class="card" style="margin-bottom:14px">
-    <div class="card-title"><span><i class="ti ti-message-2"></i> Kommentare zurückschreiben</span></div>
-    {{if $m.CommentsOff}}<div class="sy-info"><i class="ti ti-lock"></i> {{$m.CommentsOff}}</div>{{end}}
-    <div class="sy-note" style="margin-bottom:8px">Neue Kommentare am Ticket oder an der Störmeldung werden als neue Zeile in eine Nebentabelle des Fremdsystems angehängt. In die Meldungstabelle selbst wird nie eingefügt.</div>
-    {{$ct := $m.Comments}}
-    {{$coff := or (not $edit) $m.CommentsOff}}
-    {{$cur := ""}}{{if $m.HasComments}}{{$cur = printf "%s.%s" $ct.Schema $ct.Table}}{{end}}
-    <div class="sy-grid">
-      <div class="form-group"><label class="form-label" for="sy-ct-table">Kommentartabelle</label>
-        <select id="sy-ct-table" name="ct_table" class="form-input" {{if $coff}}disabled{{end}}>
-          <option value="">– keine Kommentare übertragen –</option>
-          {{range $m.Tables}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}
-        </select></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-fk">Spalte mit der Nummer der Meldung</label>
-        <input id="sy-ct-fk" name="ct_fk" class="form-input" value="{{$ct.FKColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-text">Spalte für den Text</label>
-        <input id="sy-ct-text" name="ct_text" class="form-input" value="{{$ct.TextColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-author">Spalte für den Verfasser (freiwillig)</label>
-        <input id="sy-ct-author" name="ct_author" class="form-input" value="{{$ct.AuthorColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-      <div class="form-group"><label class="form-label" for="sy-ct-time">Spalte für die Zeit (freiwillig)</label>
-        <input id="sy-ct-time" name="ct_time" class="form-input" value="{{$ct.TimeColumn}}" maxlength="128" {{if $coff}}disabled{{end}}></div>
-    </div>
-  </div>
+  <div class="sy-note" style="margin-bottom:14px"><i class="ti ti-message-2"></i> {{t "Die Kommentartabelle steht im Schritt"}} <a href="/sync/{{$p.ID}}?tab=comments" style="color:var(--accent)">{{t "Kommentare"}}</a>.</div>
 
   {{if $m.Kinds}}
   <div class="card" style="margin-bottom:14px">

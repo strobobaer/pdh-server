@@ -3675,7 +3675,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du ein Profil an</b>
     <ol class="hb-steps">
       <li><b>Abgleich</b> öffnen, unten Namen, Verbindung und Ziel (Ticket oder Störmeldung) wählen, <b>Profil anlegen</b>.</li>
-      <li>Im Cockpit die fünf Schritte der Reihe nach durchgehen: <b>1 Quelle</b>, <b>2 Ziel</b>, <b>3 Zuordnungen</b>, <b>4 Test</b>, <b>5 Betrieb</b>.</li>
+      <li>Im Cockpit die sechs Schritte der Reihe nach durchgehen: <b>1 Quelle</b>, <b>2 Ziel</b>, <b>3 Zuordnungen</b>, <b>4 Kommentare</b>, <b>5 Test</b>, <b>6 Betrieb</b>.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-database"></i> Schritt 1 – Quelle</b>
     <ol class="hb-steps">
@@ -3697,11 +3697,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Je Feld im PDH die <b>Spalte im Fremdsystem</b> wählen und die <b>Richtung</b>: herein, hinaus oder beides. Ändern beide Seiten dasselbe Feld, gewinnt das PDH; der fremde Wert steht im Verlauf.</li>
       <li>Unter <b>Werte übersetzen</b> eintragen, was die Werte des Fremdsystems im PDH bedeuten, z. B. „hoch“ → Hoch.</li>
       <li>Ein <b>fester Wert</b> gilt statt einer Spalte, z. B. immer Status „Offen“.</li>
-      <li>Sollen Kommentare zurück ins Fremdsystem, die <b>Kommentartabelle</b> und ihre Spalten eintragen.</li>
       <li><b>Zuordnungen speichern</b>. Ein Pflichtfeld ohne Zuordnung ist gelb markiert.</li>
     </ol></div>
   <p>Die Richtungen „hinaus“ und „beides“ sind gesperrt, solange an der Verbindung <b>Schreiben erlaubt</b> aus ist. Schlüsselspalten und Spalten, die die Datenbank selbst füllt, werden nie geändert.</p>
-  <div class="hb-howto"><b><i class="ti ti-flask"></i> Schritt 4 – Test</b>
+  <div class="hb-howto"><b><i class="ti ti-message-2"></i> Schritt 4 – Kommentare</b>
+    <ol class="hb-steps">
+      <li>Führt das Fremdsystem Kommentare in einer eigenen Tabelle, die <b>Kommentartabelle</b> und ihre Spalten eintragen (siehe <a href="#hb-sync-kommentare">Kommentare mitlesen</a>).</li>
+      <li>Unter <b>Regeln – wohin kommt welcher Kommentar?</b> festlegen, welche Kommentarzeilen eine <b>Maßnahme</b> oder die <b>Ursache</b> werden, z. B. Spalte „Art“ ist eins von „M“ → Maßnahme. Alle anderen werden Kommentare.</li>
+      <li><b>Kommentare speichern</b>.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-flask"></i> Schritt 5 – Test</b>
     <ol class="hb-steps">
       <li><b>Stufe 1 – Trockenlauf starten.</b> Das PDH liest die Meldungen und zeigt, was entstünde: wie viele neu, rückwirkend, geändert – und welche Zeilen Fehler haben (z. B. ein Wert ohne Übersetzung). Geschrieben wird nirgends.</li>
       <li>Schreibt das Profil zurück, vorher eine <b>Meldung für den Test hinaus</b> wählen. Der Trockenlauf zeigt dann den genauen Befehl, der an das Fremdsystem ginge.</li>
@@ -3709,7 +3714,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Hat die Tabelle <b>Auslöser (Trigger)</b>, zeigt das PDH erst ihre Namen und fragt nach. Auslöser können Wirkungen haben, die eine Rücknahme nicht aufhebt – im Zweifel mit dem Betreuer des Fremdsystems klären.</li>
       <li>Sind die nötigen Stufen bestanden, steht das Profil auf <b>Getestet</b>.</li>
     </ol></div>
-  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Schritt 5 – Betrieb</b>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Schritt 6 – Betrieb</b>
     <ol class="hb-steps">
       <li><b>Scharf schalten.</b> Beim ersten Mal zeigt das PDH vorher, wie viele Meldungen der erste Lauf anlegen würde. Mit <b>Ja, scharf schalten</b> läuft der Abgleich im Takt.</li>
       <li>Den <b>Takt</b> hereinkommend auf 5 bis 30 Minuten stellen. Änderungen aus dem PDH gehen innerhalb weniger Sekunden zurück.</li>
@@ -3720,7 +3725,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-template"></i> So speicherst du ein Profil als Vorlage und nutzt sie wieder</b>
     <ol class="hb-steps">
       <li>Am fertigen Profil oben <b>Als Vorlage speichern</b> öffnen, <b>Name der Vorlage</b> und eine kurze Beschreibung eintragen, speichern.</li>
-      <li>Gespeichert werden Quelle, Störungsregel, Nachschlagetabellen, Zuordnungen mit Richtung und Übersetzung, Vorgabewerte, Kommentartabelle und Zuordnungslisten (Anlagen mit ihrem Pfad) – keine Verbindung und keine Kennungen. Eine Vorlage gleichen Namens in derselben Abteilung wird ersetzt (neue Fassung). Die Vorlage liegt in der Abteilung des Profils und braucht „Abgleich einrichten“ am Profil.</li>
+      <li>Gespeichert werden Quelle, Störungsregel, Nachschlagetabellen, Zuordnungen mit Richtung und Übersetzung, Vorgabewerte, Kommentartabelle samt Kommentar-Regeln und Zuordnungslisten (Anlagen mit ihrem Pfad) – keine Verbindung und keine Kennungen. Eine Vorlage gleichen Namens in derselben Abteilung wird ersetzt (neue Fassung). Die Vorlage liegt in der Abteilung des Profils und braucht „Abgleich einrichten“ am Profil.</li>
       <li>Beim nächsten Profil unter <b>Abgleich</b> bei <b>Vorlage</b> die gespeicherte Vorlage wählen, dazu Name und Verbindung, <b>Profil anlegen</b>. Die Vorlage einer Abteilung geht nur in ein Profil genau dieser Abteilung, nicht in Unterabteilungen. In andere Abteilungen oder für alle Abteilungen nur mit „Abgleich einrichten“ in allen Abteilungen. Eine Vorlage ohne Abteilung geht überall.</li>
       <li>Das PDH prüft die Vorlage gegen die gewählte Verbindung (Tabellen und Spalten) und legt das Profil nur an, wenn alles passt. Danach öffnet sich der Schritt <b>Zuordnungen</b>.</li>
       <li>Einträge der Zuordnungslisten, für die das PDH keine eindeutig passende Anlage findet, bleiben offen – sie wählst du von Hand.</li>
@@ -3768,8 +3773,21 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </div>
   <p>Nachschlagetabellen und Zuordnungslisten liest das PDH <b>einmal je Lauf</b>, nicht je Zeile; sie bremsen den Abgleich deshalb auch bei vielen Meldungen nicht.</p>
   <h3 id="hb-sync-kommentare"><i class="ti ti-message"></i> Kommentare mitlesen</h3>
-  <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in den Reiter <b>Kommentare</b> des Tickets bzw. der Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
-  <p>Im Schritt <b>Quelle</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
+  <p>Führt das Fremdsystem Kommentare zu einer Meldung, übernimmt sie das PDH in das Ticket bzw. die Störmeldung – mit dem Text, dem Verfasser und dem Zeitpunkt aus dem Fremdsystem. Eingetragen wird jeder Kommentar <b>genau einmal</b>; ein zweiter Lauf holt nur neue dazu.</p>
+  <p>Im Schritt <b>Kommentare</b> gibst du dazu die <b>Kommentartabelle</b> an: ihre Tabelle, die Spalte mit der Nummer der Meldung (der Bezug), dazu Text- und Verfasserspalte und – wenn vorhanden – die Zeitspalte. Fehlt eine Zeitspalte, steht der Kommentar ohne Zeit im PDH. Kommentare ohne Text werden übersprungen.</p>
+  <div class="hb-howto"><b><i class="ti ti-git-branch"></i> So wird aus einem Kommentar eine Maßnahme oder die Ursache</b>
+    <ol class="hb-steps">
+      <li>Im Schritt <b>Kommentare</b> unter <b>Regeln</b> eine Spalte der Kommentartabelle wählen, z. B. „Art“, die Prüfung „ist eins von“ und den Wert, z. B. „M“.</li>
+      <li>Daneben das Ziel wählen: <b>Maßnahme</b> oder <b>Ursache</b>. Die Regeln gelten von oben nach unten, die erste passende zählt; passt keine, wird die Zeile ein <b>Kommentar</b>.</li>
+      <li><b>Kommentare speichern</b> und das Profil neu testen.</li>
+    </ol></div>
+  <ul>
+    <li><b>Maßnahme:</b> steht in den Maßnahmen des Vorgangs, mit Zeit aus dem Fremdsystem. Ist der Verfasser ein Benutzer im PDH (Benutzername, Name oder E-Mail), ist er der Ersteller; sonst steht sein Name vor dem Text.</li>
+    <li><b>Ursache:</b> steht im Feld „Ursache“ unter der Zeile <b>— Aus dem Fremdsystem —</b>, je Ursache eine Zeile „Verfasser, Datum Uhrzeit: Text“, zeitlich sortiert. Was du über dieser Zeile schreibst, bleibt stehen. Ist die Spalte „Ursache“ auch zugeordnet, ist sie dieser Teil über der Zeile.</li>
+    <li><b>Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand</b> haben weder Maßnahmen noch Ursache: dort steht jeder Kommentar im Verlauf.</li>
+    <li><b>Geänderter Text</b> im Fremdsystem ändert den Eintrag mit; der Verlauf vermerkt „Kommentar im Fremdsystem geändert“. Das geht nur, wenn die Kommentartabelle einen eindeutigen Schlüssel hat. Ein im Fremdsystem gelöschter Kommentar bleibt im PDH.</li>
+    <li><b>Regel geändert?</b> Schon übernommene Kommentare bleiben, wo sie sind. <b>Auf alle bisherigen Importe anwenden</b> ordnet sie still neu ein, z. B. Kommentar → Maßnahme.</li>
+  </ul>
   <p><b>Woran das PDH einen Kommentar wiedererkennt:</b> Hat die Kommentartabelle einen eindeutigen Schlüssel (Nummer der Kommentarzeile), ist das der Schlüssel. Sonst bildet das PDH einen Prüfwert aus Text, Verfasser und Zeit – gleicher Inhalt gilt dann als derselbe Kommentar.</p>
   <p><b>Keine Doppel:</b> Was das PDH selbst ins Fremdsystem schreibt, trägt den Verfasser <b>PDH</b> und wird beim Einlesen übergangen. Ein eingelesener Kommentar geht umgekehrt nicht ins Fremdsystem zurück.</p>
   <p><b>Fehler halten den Lauf nicht an:</b> Ist die Kommentartabelle nicht lesbar oder ein Kommentar nicht zu übernehmen, steht das als Hinweis im Lauf; die Meldungen selbst kommen weiter herein. Am Ende nennt der Lauf, wie viele Kommentare er übernommen hat. Gelesen wird auch hier <b>einmal je Seite</b> für alle Nummern der Seite.</p>

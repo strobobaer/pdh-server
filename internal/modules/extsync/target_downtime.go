@@ -279,8 +279,19 @@ func (t *downtimeTarget) Note(ctx context.Context, id, action, field, oldV, newV
 	return historyNote(ctx, t.db, downtimeRef, id, action, field, oldV, newV, message, systemUser)
 }
 
-func (t *downtimeTarget) AddImportedComment(ctx context.Context, id, text, author string, at time.Time, systemUser string) (string, error) {
-	return importComment(ctx, t.db, downtimeRef, id, text, author, at, systemUser)
+// AddImported: Rüstzeit und Stillstand haben weder Kommentare noch Maßnahmen
+// noch Ursache – jeder Kommentar wird ein Verlaufseintrag (EffectiveCommentTarget).
+func (t *downtimeTarget) AddImported(ctx context.Context, id string, c ImportedComment, _, systemUser string) (string, error) {
+	return importComment(ctx, t.db, downtimeRef, id, c, systemUser)
+}
+
+func (t *downtimeTarget) UpdateImported(ctx context.Context, id, entryID string, c ImportedComment, _, systemUser string) error {
+	return updateImportedHistory(ctx, t.db, downtimeRef, id, entryID, c, systemUser)
+}
+
+// MoveImported: es gibt nur den Verlaufseintrag – nichts zu verschieben.
+func (t *downtimeTarget) MoveImported(_ context.Context, _, entryID, _, _ string, _ ImportedComment, _ string) (string, error) {
+	return entryID, nil
 }
 
 func (t *downtimeTarget) FindOrigin(ctx context.Context, profileID, foreignKey string) (string, bool, error) {

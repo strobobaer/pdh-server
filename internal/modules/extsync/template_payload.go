@@ -57,6 +57,9 @@ type TemplatePayload struct {
 	// Defaults: Vorgabewerte je PDH-Feld.
 	Defaults     map[string]string     `json:"defaults,omitempty"`
 	CommentTable *TemplateCommentTable `json:"comment_table,omitempty"`
+	// CommentRules: Regeln auf Spalten der Kommentartabelle – Kommentar, Maßnahme
+	// oder Ursache (0.82.101); nur mit comment_table.
+	CommentRules []CommentRule `json:"comment_rules,omitempty"`
 	// MapEntries: Einträge der Zuordnungslisten (Nummer → Pfad bzw. Name im PDH).
 	MapEntries      []TemplateMapEntry `json:"map_entries,omitempty"`
 	FilterSQL       string             `json:"filter_sql,omitempty"`
@@ -366,6 +369,15 @@ func (t *TemplatePayload) Validate() error {
 			}
 		}
 	}
+	if len(t.CommentRules) > 0 {
+		if t.CommentTable == nil {
+			return errors.New("comment_rules brauchen eine comment_table")
+		}
+		t.CommentRules = NormalizeCommentRules(t.CommentRules)
+		if err := ValidateCommentRules(t.CommentRules, nil, nil); err != nil {
+			return fmt.Errorf("Kommentar-Regeln: %v", err)
+		}
+	}
 
 	if len(t.MapEntries) > TemplateMaxMapEntries {
 		return fmt.Errorf("Höchstens %d Einträge in den Zuordnungslisten", TemplateMaxMapEntries)
@@ -460,6 +472,7 @@ func TemplateFromProfile(p *Profile, lookups []Lookup, maps []FieldMap) Template
 	if ct := p.CommentTable; ct != nil {
 		t.CommentTable = &TemplateCommentTable{Schema: ct.Schema, Table: ct.Table, FKColumn: ct.FKColumn,
 			TextColumn: ct.TextColumn, AuthorColumn: ct.AuthorColumn, TimeColumn: ct.TimeColumn}
+		t.CommentRules = copyCommentRules(p.CommentRules)
 	}
 	return t
 }

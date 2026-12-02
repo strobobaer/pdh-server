@@ -1,0 +1,75 @@
+{{/* Abgleich – Schritt 4 „Kommentare“ (0.82.101, Entwurf Abschnitt 7): Kommentartabelle im
+     Fremdsystem (bis 0.82.100 im Schritt „Zuordnungen“) und die Regel-Liste, die je
+     Kommentarzeile Kommentar, Maßnahme oder Ursache wählt. Speichern: POST /sync/{id}/comments-web. */}}
+{{define "sync-comments"}}
+{{$p := .P}}
+{{$c := .Comments}}
+{{$edit := and .CanEdit (not .ReadErr)}}
+{{if not $p.SourceTable}}
+<div class="card"><div class="rec-sub"><i class="ti ti-info-circle"></i> {{t "Wähle zuerst im Schritt"}} <a href="/sync/{{$p.ID}}?tab=source" style="color:var(--accent)">{{t "Quelle"}}</a> {{t "eine Tabelle. Danach legst du hier die Kommentartabelle fest."}}</div></div>
+{{else}}
+<form method="POST" action="/sync/{{$p.ID}}/comments-web">
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-title"><span><i class="ti ti-message-2"></i> {{t "Kommentartabelle"}}</span></div>
+    {{if $c.CommentsOff}}<div class="sy-info"><i class="ti ti-lock"></i> {{$c.CommentsOff}}</div>{{end}}
+    {{if $c.ReadErr}}<div class="sy-warn" role="alert"><i class="ti ti-alert-triangle"></i> <span>{{$c.ReadErr}}</span></div>{{end}}
+    <div class="sy-note" style="margin-bottom:8px">{{t "Kommentare stehen im Fremdsystem in einer eigenen Tabelle, die über die Nummer der Meldung verknüpft ist. Beim Abgleich kommen sie als Kommentar, Maßnahme oder Ursache herein; neue Kommentare im PDH gehen als neue Zeile dorthin zurück. In die Meldungstabelle selbst wird nie eingefügt."}}</div>
+    {{$ct := $c.Comments}}
+    {{$coff := or (not $edit) $c.CommentsOff}}
+    {{$cur := ""}}{{if $c.HasComments}}{{$cur = printf "%s.%s" $ct.Schema $ct.Table}}{{end}}
+    {{if $c.Columns}}<datalist id="sy-ct-cols">{{range $c.Columns}}<option value="{{.}}">{{end}}</datalist>{{end}}
+    <div class="sy-grid">
+      <div class="form-group"><label class="form-label" for="sy-ct-table">{{t "Kommentartabelle"}}</label>
+        <select id="sy-ct-table" name="ct_table" class="form-input" {{if $coff}}disabled{{end}}>
+          <option value="">{{t "– keine Kommentare übertragen –"}}</option>
+          {{range $c.Tables}}<option value="{{.}}" {{if eq . $cur}}selected{{end}}>{{.}}</option>{{end}}
+          {{if and $c.HasComments (not $c.Tables)}}<option value="{{$cur}}" selected>{{$cur}}</option>{{end}}
+        </select></div>
+      <div class="form-group"><label class="form-label" for="sy-ct-fk">{{t "Spalte mit der Nummer der Meldung"}}</label>
+        <input id="sy-ct-fk" name="ct_fk" class="form-input" value="{{$ct.FKColumn}}" maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}></div>
+      <div class="form-group"><label class="form-label" for="sy-ct-text">{{t "Spalte für den Text"}}</label>
+        <input id="sy-ct-text" name="ct_text" class="form-input" value="{{$ct.TextColumn}}" maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}></div>
+      <div class="form-group"><label class="form-label" for="sy-ct-author">{{t "Spalte für den Verfasser (freiwillig)"}}</label>
+        <input id="sy-ct-author" name="ct_author" class="form-input" value="{{$ct.AuthorColumn}}" maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}></div>
+      <div class="form-group"><label class="form-label" for="sy-ct-time">{{t "Spalte für die Zeit (freiwillig)"}}</label>
+        <input id="sy-ct-time" name="ct_time" class="form-input" value="{{$ct.TimeColumn}}" maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}></div>
+    </div>
+  </div>
+
+  {{if $c.HasComments}}
+  {{template "sync-comment-rules" (dict "P" $p "Rule" $c.Rule)}}
+  {{else}}
+  <div class="sy-note" style="margin-bottom:14px"><i class="ti ti-info-circle"></i> {{t "Die Regeln für Maßnahme und Ursache lassen sich festlegen, sobald eine Kommentartabelle gespeichert ist."}}</div>
+  {{end}}
+
+  {{if .CanEdit}}
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn btn-primary" type="submit" {{if not $edit}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Kommentare speichern"}}</button>
+    <span class="sy-note">{{t "Geänderte Kommentar-Einstellungen setzen das Profil auf „Entwurf“; es muss danach neu getestet werden."}}</span>
+  </div>
+  {{end}}
+</form>
+{{with .Retro}}{{template "sync-retro" .}}{{end}}
+{{end}}
+{{end}}
+
+{{/* Regel-Liste der Kommentare: je Regel ein Ziel (Kommentar, Maßnahme, Ursache); die
+     Karten sind dieselben wie im Schritt „Ziel“ (sync-rule-card), nur auf Spalten der
+     Kommentartabelle und ohne Nachschlagetabellen. */}}
+{{define "sync-comment-rules"}}
+{{$p := .P}}{{$rule := .Rule}}
+{{template "sync-rule-style"}}
+<div class="card" style="margin-bottom:14px">
+  <div class="card-title"><span><i class="ti ti-git-branch"></i> {{t "Regeln – wohin kommt welcher Kommentar?"}}</span></div>
+  {{if $rule.NoSource}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Die Spalten der Kommentartabelle sind gerade nicht lesbar. Bedingungen lassen sich wählen, sobald die Datenbank erreichbar ist; gespeicherte Regeln gelten weiter."}}</span></div>{{end}}
+  <div class="sy-note" style="margin-bottom:8px">{{t "Die Regeln werden von oben nach unten geprüft; die erste, die zutrifft, bestimmt, ob die Kommentarzeile ein Kommentar, eine Maßnahme oder die Ursache wird. Trifft keine zu, wird sie ein Kommentar. Rüstzeiten, Ordnung & Sauberkeit und Stillstände haben keine Maßnahmen und keine Ursache – dort steht alles im Verlauf."}}</div>
+  {{if $rule.Unknown}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Diese Spalten der Regeln gibt es in der Kommentartabelle nicht mehr:"}} {{range $i, $u := $rule.Unknown}}{{if $i}}, {{end}}„{{$u}}“{{end}}. {{t "Bitte die Bedingung anpassen."}}</span></div>{{end}}
+  <div class="sy-rule-list" data-sy-rules data-sortable="{{vendorURL "sortablejs/Sortable.min.js"}}">
+  {{range $rule.Rules}}{{template "sync-rule-card" (dict "P" $p "Rule" $rule "C" .)}}{{end}}
+  </div>
+  <input type="hidden" name="r_order" value="{{$rule.Order}}" data-sy-order>
+  <div class="sy-rule-else"><span class="form-label" style="margin:0">{{t "Sonst"}}</span> <b>{{t "Kommentar"}}</b></div>
+  <div class="sy-note">{{t "Maßnahmen bekommen Zeit und Verfasser aus dem Fremdsystem; ist der Verfasser ein Benutzer im PDH, steht er als Ersteller da. Ursachen stehen im Feld „Ursache“ unter der Zeile „— Aus dem Fremdsystem —“, zeitlich mit Verfasser und Zeit; was davor steht, bleibt von Hand geschrieben."}}</div>
+  <div class="sy-note">{{t "Ändert sich eine Regel, bleiben schon übernommene Kommentare, wo sie sind. „Auf alle bisherigen Importe anwenden“ ordnet sie neu ein."}}</div>
+</div>
+{{end}}

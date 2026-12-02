@@ -10,7 +10,7 @@ import (
 func TestSelectCommentsForm(t *testing.T) {
 	d := &mssqlDialect{}
 	ct := kommentarTabelle()
-	st, err := d.SelectComments(kommentarInfo(true), ct, []string{"17", "18"})
+	st, err := d.SelectComments(kommentarInfo(true), ct, []string{"17", "18"}, nil)
 	if err != nil {
 		t.Fatalf("SelectComments: %v", err)
 	}
@@ -33,14 +33,14 @@ func TestSelectCommentsForm(t *testing.T) {
 }
 
 func TestSelectCommentsOhneNummern(t *testing.T) {
-	if _, err := (&mssqlDialect{}).SelectComments(kommentarInfo(true), kommentarTabelle(), nil); err == nil {
+	if _, err := (&mssqlDialect{}).SelectComments(kommentarInfo(true), kommentarTabelle(), nil, nil); err == nil {
 		t.Error("ohne Nummern kein Fehler")
 	}
 }
 
 func TestSelectCommentsUnbekannteSpalte(t *testing.T) {
 	ct := &CommentTable{Schema: "dbo", Table: "MeldungKommentare", FKColumn: "MeldungNr", TextColumn: "GibtEsNicht"}
-	if _, err := (&mssqlDialect{}).SelectComments(kommentarInfo(true), ct, []string{"1"}); err == nil {
+	if _, err := (&mssqlDialect{}).SelectComments(kommentarInfo(true), ct, []string{"1"}, nil); err == nil {
 		t.Error("unbekannte Textspalte kein Fehler")
 	}
 }

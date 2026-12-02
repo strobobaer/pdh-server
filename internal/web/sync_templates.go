@@ -541,6 +541,23 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		p.CommentTable = &extsync.CommentTable{Schema: comments.Schema, Table: comments.Name, FKColumn: fix(ct.FKColumn),
 			TextColumn: fix(ct.TextColumn), AuthorColumn: fix(ct.AuthorColumn), TimeColumn: fix(ct.TimeColumn)}
+		// Kommentar-Regeln: Spalten in der Schreibweise der Kommentartabelle.
+		p.CommentRules = nil
+		for _, cr := range tpl.CommentRules {
+			rule := extsync.RowRule{}
+			for _, g := range cr.Rule.Any {
+				var ng extsync.RuleGroup
+				for _, c := range g.All {
+					c.Column = fix(c.Column)
+					c.Values = append([]string(nil), c.Values...)
+					ng.All = append(ng.All, c)
+				}
+				rule.Any = append(rule.Any, ng)
+			}
+			p.CommentRules = append(p.CommentRules, extsync.CommentRule{Target: cr.Target, Rule: rule})
+		}
+	} else {
+		p.CommentRules = nil
 	}
 
 	maps := tpl.FieldMaps(src)
@@ -554,6 +571,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 	}
 	if errs := extsync.CheckMaps(d, src, comments, p, maps, allowWrite); len(errs) > 0 {
+		// CheckMaps prüft über CheckCommentTable auch die Kommentar-Regeln.
 		msgs := make([]string, 0, len(errs))
 		for _, e := range errs {
 			msgs = append(msgs, e.Message)

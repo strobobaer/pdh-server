@@ -364,8 +364,12 @@ func TestConvertTicketToSetup(t *testing.T) {
 	must(t, err)
 	_, err = pool.Exec(ctx, `INSERT INTO record_categories (module, record_id, category_id) VALUES ('ticket', $1::uuid, $2::uuid)`, tid, cat)
 	must(t, err)
-	_, linkID := newSyncLink(t, pool, "ticket", tid)
+	profileID, linkID := newSyncLink(t, pool, "ticket", tid)
 	reason := setupReason(t, pool)
+	// Übernommene Maßnahme und Ursache aus dem Abgleich (Migration 246).
+	_, err = pool.Exec(ctx, `INSERT INTO sync_comment_imports (profile_id, link_id, comment_key, target) VALUES
+		($1::uuid, $2::uuid, 'm1', 'action'), ($1::uuid, $2::uuid, 'u1', 'cause')`, profileID, linkID)
+	must(t, err)
 
 	res := convert(t, pool, Request{FromKind: "ticket", FromID: tid, ToKind: "setup", ActorID: systemUser, Need: map[string]string{
 		"infrastructure_id": infra, "started_at": "2026-11-03T06:00:00Z", "closed_at": "2026-11-03T06:45:00Z", "setup_reason_id": reason}})
@@ -395,6 +399,9 @@ func TestConvertTicketToSetup(t *testing.T) {
 	}
 	if n := count(t, pool, `SELECT count(*) FROM sync_links WHERE id = $1::uuid AND ref_type = 'setup'`, linkID); n != 1 {
 		t.Errorf("Verknüpfung nicht umgestellt")
+	}
+	if n := count(t, pool, `SELECT count(*) FROM sync_comment_imports WHERE link_id = $1::uuid AND target <> 'comment'`, linkID); n != 0 {
+		t.Errorf("%d übernommene Kommentare nicht als Kommentar vermerkt (Rüstzeit hat keine Maßnahmen)", n)
 	}
 	if n := count(t, pool, `SELECT count(*) FROM tickets WHERE id = $1::uuid`, tid); n != 0 {
 		t.Errorf("altes Ticket noch da")

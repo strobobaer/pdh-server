@@ -46,7 +46,7 @@ Ohne diese Variablen werden die Integrationstests übersprungen.
 ## Inhalt der Datenbank `Fremd`
 
 - `dbo.Meldungen` (5 Beispielzeilen, Auslöser `trg_Meldungen_Geaendert` setzt `Geaendert`)
-- `dbo.MeldungKommentare`
+- `dbo.MeldungKommentare` (Spalte `Art`: `M` = Maßnahme, `U` = Ursache, leer = Kommentar – für die Kommentar-Regeln; zwei Zeilen zu Meldung 1 mit `Art`)
 - `dbo.MeldungenGuid` (2 Zeilen, Schlüssel `Id` + `Werk`)
 - `dbo.MeldungenAlt` (10 Zeilen, Spalte `Geaendert` vom Typ `DATETIME`, alle NULL; Testtabelle für Zeitstempel-Cursor mit Gleichstand, `pdh_sync` darf lesen und ändern)
 - `dbo.MeldungenText` (9 Zeilen, Schlüssel `Kennung` vom Typ `VARCHAR(40)`, Testtabelle für Schlüsselvergleich unter der SQL-Kollation; `pdh_sync` darf lesen und ändern)

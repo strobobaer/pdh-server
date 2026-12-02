@@ -157,7 +157,7 @@ func TestInboundSetupTarget(t *testing.T) {
 		t.Fatalf("Lauf danach: %+v", r)
 	}
 	// Kommentar aus dem Fremdsystem: Verlaufseintrag.
-	cid, err := f.in.Targets[RefSetup].AddImportedComment(context.Background(), id, "Werkzeug fehlt", "Meier", time.Time{}, systemUser)
+	cid, err := f.in.Targets[RefSetup].AddImported(context.Background(), id, ImportedComment{Text: "Werkzeug fehlt", Author: "Meier"}, CommentToAction, systemUser)
 	must(t, err)
 	if cid == "" || f.count(`SELECT count(*) FROM record_history WHERE ref_type = 'setup' AND ref_id = $1 AND message = $2`,
 		id, "Kommentar aus dem Fremdsystem: Meier: Werkzeug fehlt") != 1 {

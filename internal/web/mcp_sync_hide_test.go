@@ -46,8 +46,12 @@ func TestMCPSyncHidesForeignValuesWithoutReadExternal(t *testing.T) {
 	rb, _ := json.Marshal(rule)
 	// Codex Runde 2, Befund c2: Lese-Filter mit Vergleichswert und frühere Läufe mit
 	// Fehlertexten aus dem Fremdsystem.
-	if _, err := e.h.db.Exec(ctx, `UPDATE sync_profiles SET row_target_rule = $2::jsonb, filter_sql = $3 WHERE id = $1::uuid`,
-		id, string(rb), "Titel <> 'GeheimFilter'"); err != nil {
+	// Kommentar-Regel mit einem Wert aus der Kommentartabelle (0.82.101).
+	crb, _ := json.Marshal([]extsync.CommentRule{{Target: extsync.CommentToAction, Rule: extsync.RowRule{Any: []extsync.RuleGroup{{All: []extsync.RuleCond{{Column: "Art", Op: extsync.RuleIn, Values: []string{"GeheimArt"}}}}}}}})
+	if _, err := e.h.db.Exec(ctx, `UPDATE sync_profiles SET row_target_rule = $2::jsonb, filter_sql = $3,
+		comment_table = '{"Schema":"dbo","Table":"MeldungKommentare","FKColumn":"MeldungNr","TextColumn":"Text"}'::jsonb,
+		comment_rules = $4::jsonb WHERE id = $1::uuid`,
+		id, string(rb), "Titel <> 'GeheimFilter'", string(crb)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.h.db.Exec(ctx, `INSERT INTO sync_runs (profile_id, direction, finished_at, n_failed, skipped_reason, errors) VALUES
@@ -55,7 +59,7 @@ func TestMCPSyncHidesForeignValuesWithoutReadExternal(t *testing.T) {
 		($1::uuid, 'herein', now() - interval '1 minute', 1, '', '[{"ForeignKey":"[\"GeheimNr\"]","Field":"title","Message":"Wert GeheimZelle zu lang"}]'::jsonb)`, id); err != nil {
 		t.Fatal(err)
 	}
-	secrets := []string{"hoch", "offen", "GeheimFilter", "GeheimLauf", "GeheimNr", "GeheimZelle"}
+	secrets := []string{"hoch", "offen", "GeheimFilter", "GeheimLauf", "GeheimNr", "GeheimZelle", "GeheimArt"}
 	leaks := func(out string) bool {
 		for _, s := range secrets {
 			if strings.Contains(out, s) {
@@ -80,12 +84,12 @@ func TestMCPSyncHidesForeignValuesWithoutReadExternal(t *testing.T) {
 	// Mit dem Recht: Werte sichtbar.
 	e.h.hasPermHook = func(*http.Request, string) bool { return true }
 	out, _ = e.call("sync_profile", map[string]any{"id": id})
-	for _, want := range []string{"hoch", "GeheimFilter", "GeheimLauf", "GeheimZelle"} {
+	for _, want := range []string{"hoch", "GeheimFilter", "GeheimLauf", "GeheimZelle", "GeheimArt", `"comment_rules"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("sync_profile mit mcp.read_external ohne %s: %s", want, out)
 		}
 	}
-	if out, _ := e.call("sync_template_get", map[string]any{"id": tid}); !strings.Contains(out, "GeheimFilter") {
+	if out, _ := e.call("sync_template_get", map[string]any{"id": tid}); !strings.Contains(out, "GeheimFilter") || !strings.Contains(out, "GeheimArt") {
 		t.Errorf("sync_template_get mit mcp.read_external: %s", out)
 	}
 }

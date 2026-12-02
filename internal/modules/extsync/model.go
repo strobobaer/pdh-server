@@ -115,7 +115,10 @@ type Profile struct {
 	WindowDays             int
 	Defaults               map[string]string
 	CommentTable           *CommentTable
-	IntervalMinutes        int
+	// CommentRules: Regel-Liste auf Spalten der Kommentartabelle (0.82.101) –
+	// je Kommentarzeile Kommentar, Maßnahme oder Ursache (MatchComment).
+	CommentRules    []CommentRule
+	IntervalMinutes int
 	MaxNew                 int
 	State, StateNote       string
 	TestDryAt, TestWriteAt *time.Time

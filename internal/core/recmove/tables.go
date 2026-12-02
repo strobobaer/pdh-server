@@ -89,7 +89,7 @@ var polyRefs = []polyRef{
 
 // Excluded: Spalten, die keinen Vorgang bezeichnen oder anders mitziehen.
 var Excluded = map[string]string{
-	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag)",
+	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag); target wird bei Rüstzeit, Ordnung & Sauberkeit und Stillstand „comment“",
 	"field_sets.module":                    "Feldsatz-Definition, kein Datensatz",
 	"sync_profiles.target_type":            "Grundziel des Profils, kein Datensatz",
 	"sync_map_entries.target_id":           "Zuordnung auf Stammdaten (Anlage, Grund …)",

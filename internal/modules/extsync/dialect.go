@@ -140,8 +140,9 @@ type Dialect interface {
 	// die Spalten des Kommentars unverändert (Fremdschlüssel, Text, Verfasser,
 	// Zeit) sowie – wenn die Tabelle einen eindeutigen Schlüssel hat – dessen
 	// Spalten; daraus bildet der Aufrufer den Schlüssel für „jeder Kommentar
-	// genau einmal“. Sortiert nach Zeit, soweit es eine Zeitspalte gibt.
-	SelectComments(child *TableInfo, ct *CommentTable, keys []string) (Stmt, error)
+	// genau einmal“. Sortiert nach Zeit, soweit es eine Zeitspalte gibt. extra
+	// sind weitere Spalten der Kommentartabelle (die der Kommentar-Regeln).
+	SelectComments(child *TableInfo, ct *CommentTable, keys []string, extra []string) (Stmt, error)
 	// Quote setzt einen Bezeichner in die Anführung der Datenbankart.
 	Quote(name string) string
 	// TimeColumn sagt, ob die Spalte ein Datum oder eine Zeit OHNE Zone hält, die

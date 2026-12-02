@@ -19,7 +19,8 @@ import (
 // abgeglichen. Alles still: jede schreibende Transaktion setzt pdh.sync_silent
 // und pdh.sync_origin (WithSilent), keine Hinweise, nichts geht ins
 // Fremdsystem. Neue (noch nicht verknüpfte) Zeilen legt erst der normale Lauf
-// an; Kommentare übernimmt weiter der normale Lauf.
+// an; neue Kommentare übernimmt weiter der normale Lauf. Schon übernommene
+// Kommentare ordnet Retro nach den Kommentar-Regeln neu ein (retroComments).
 
 // DirRetro ist die Richtung des Protokolleintrags (sync_runs.direction, Migration 242).
 const DirRetro = "umstellen"
@@ -64,7 +65,10 @@ type RetroBlocked struct {
 type RetroSummary struct {
 	To                                              map[string]int
 	Kept, Closed, Reopened, Reassigned, NotInSource int
-	Blocked                                         []RetroBlocked
+	// CommentsMoved: schon übernommene Kommentare, die nach den Kommentar-Regeln
+	// jetzt anderswohin gehören (Kommentar, Maßnahme, Ursache) und verschoben werden.
+	CommentsMoved int
+	Blocked       []RetroBlocked
 }
 
 // Converted: Zahl aller umgestellten Vorgänge.
@@ -118,6 +122,9 @@ func (s *RetroSummary) Text() string {
 	if s.NotInSource > 0 {
 		parts = append(parts, fmt.Sprintf("%d nicht mehr in der Quelle – unverändert", s.NotInSource))
 	}
+	if s.CommentsMoved > 0 {
+		parts = append(parts, fmt.Sprintf("%d Kommentare neu eingeordnet", s.CommentsMoved))
+	}
 	if len(s.Blocked) > 0 {
 		parts = append(parts, fmt.Sprintf("%d nicht umgestellt", len(s.Blocked)))
 	}
@@ -131,9 +138,12 @@ type retroState struct {
 	assignNone *bool
 	sum        *RetroSummary
 	visited    map[string]bool // Kennungen der bearbeiteten Verknüpfungen
-	done       int
-	total      int
-	progress   func(done, total int)
+	// kindOf: Zielart je Verknüpfung nach dem Umstellen – in der Vorschau wird
+	// nichts umgestellt, die Kommentare zählen trotzdem nach der neuen Art.
+	kindOf   map[string]string
+	done     int
+	total    int
+	progress func(done, total int)
 }
 
 func (s *retroState) tick() {
@@ -190,7 +200,7 @@ func (in *Inbound) Retro(ctx context.Context, p *Profile, maps []FieldMap, f For
 	}
 	r := &inboundRun{in: in, p: p, maps: maps, d: d, opt: RunOptions{Dry: dry}, run: run, done: map[string]bool{},
 		now: time.Now(), loc: in.Location,
-		retro: &retroState{sum: sum, visited: map[string]bool{}, progress: progress}}
+		retro: &retroState{sum: sum, visited: map[string]bool{}, kindOf: map[string]string{}, progress: progress}}
 	if in.Now != nil {
 		r.now = in.Now()
 	}
@@ -333,6 +343,7 @@ func (r *inboundRun) retroRow(ctx context.Context, row map[string]any, c candida
 	} else if want == have {
 		rs.sum.Kept++
 	}
+	rs.kindOf[link.ID] = cw.target
 	if !r.kindReady(cw.target) {
 		return r.kindNotReady(ctx, cw, link, pos, true)
 	}
@@ -441,4 +452,58 @@ func (r *inboundRun) convert(ctx context.Context, from, id, to string, need map[
 		return recmove.Result{}, err
 	}
 	return res, nil
+}
+
+// retroComments ordnet die schon übernommenen Kommentare einer Seite nach den
+// Kommentar-Regeln neu ein (Entwurf Abschnitt 7): ergibt MatchComment ein anderes
+// Ziel als beim Übernehmen, wird der Eintrag verschoben (z. B. Kommentar →
+// Maßnahme), still (WithSilent). Die Vorschau zählt nur. Arten ohne Maßnahmen und
+// Ursache (Rüstzeit, Stillstand) nehmen alles als Verlaufseintrag – dort gibt es
+// nichts zu verschieben. Neue Kommentare übernimmt weiter der normale Lauf.
+func (r *inboundRun) retroComments(ctx context.Context, f Foreign, rows []map[string]any) {
+	page, ok := r.readPageComments(ctx, f, rows)
+	if !ok {
+		return
+	}
+	for _, c := range page.comments {
+		link := page.links[encodeSingle(c.ForeignKey)]
+		if link == nil || link.RefID == nil {
+			continue
+		}
+		ci := page.imported[link.ID][c.Key]
+		if ci == nil {
+			continue
+		}
+		kind := linkRefType(link, r.p)
+		if k, ok := r.retro.kindOf[link.ID]; ok {
+			kind = k
+		}
+		have := EffectiveCommentTarget(kind, ci.Target)
+		want := EffectiveCommentTarget(kind, MatchComment(r.p.CommentRules, c.Row))
+		if have == want {
+			continue
+		}
+		if r.opt.Dry {
+			r.retro.sum.CommentsMoved++
+			continue
+		}
+		target := r.targetOf(link.RefType)
+		if target == nil {
+			continue
+		}
+		if err := r.in.Store.SetCommentImport(ctx, link.ID, c, want); err != nil {
+			r.hint("comment", err.Error())
+			continue
+		}
+		nid, err := target.MoveImported(ctx, *link.RefID, ci.CommentID, have, want, c, r.in.SystemUser)
+		if err != nil {
+			_ = r.in.Store.RestoreCommentImport(ctx, ci)
+			r.hint("comment", "Kommentar zu "+c.ForeignKey+" nicht neu eingeordnet: "+err.Error())
+			continue
+		}
+		if err := r.in.Store.FinishCommentImport(ctx, link.ID, c.Key, nid); err != nil {
+			r.hint("comment", err.Error())
+		}
+		r.retro.sum.CommentsMoved++
+	}
 }

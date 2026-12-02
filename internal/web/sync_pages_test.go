@@ -137,6 +137,7 @@ func TestSyncPagesRequirePermission(t *testing.T) {
 		{"Quelle", h.SyncSourceWeb, "POST", "/sync/" + id + "/source-web", permSyncEdit},
 		{"Ziel", h.SyncTargetWeb, "POST", "/sync/" + id + "/target-web", permSyncEdit},
 		{"Zuordnungen", h.SyncMapsWeb, "POST", "/sync/" + id + "/maps-web", permSyncEdit},
+		{"Kommentare", h.SyncCommentsWeb, "POST", "/sync/" + id + "/comments-web", permSyncEdit},
 		{"löschen", h.SyncDeleteWeb, "POST", "/sync/" + id + "/delete-web", permSyncAdmin},
 		{"Tabellen", h.SyncTablesFragment, "GET", "/sync/" + id + "/tables", permSyncEdit},
 		{"Spalten", h.SyncColumnsFragment, "GET", "/sync/" + id + "/columns", permSyncEdit},
@@ -175,6 +176,7 @@ func TestSyncGateRules(t *testing.T) {
 		{"POST", "/sync/" + id + "/source-web", permSyncEdit, syncRef, true},
 		{"POST", "/sync/" + id + "/target-web", permSyncEdit, syncRef, true},
 		{"POST", "/sync/" + id + "/maps-web", permSyncEdit, syncRef, true},
+		{"POST", "/sync/" + id + "/comments-web", permSyncEdit, syncRef, true},
 		{"POST", "/sync/" + id + "/delete-web", permSyncAdmin, syncRef, true},
 		{"POST", "/sync/" + id + "/retro-preview-web", permSyncRun, syncRef, true},
 		{"POST", "/sync/" + id + "/retro-web", permSyncRun, syncRef, true},
@@ -365,15 +367,11 @@ func TestSyncMapsSave(t *testing.T) {
 	if loc := post(url.Values{"col_title": {"Nr"}, "dir_title": {"beides"}}); !strings.Contains(loc, "Schlüsselspalte") {
 		t.Errorf("Zurückschreiben in die Schlüsselspalte angenommen: %s", loc)
 	}
-	if loc := post(url.Values{"col_title": {"Titel"}, "dir_title": {"herein"}, "ct_table": {"dbo.Gibtsnicht"}}); !strings.Contains(loc, "gibt es in der Datenbank nicht") {
-		t.Errorf("unbekannte Kommentartabelle angenommen: %s", loc)
-	}
 	loc := post(url.Values{
 		"col_title": {"Titel"}, "dir_title": {"beides"},
 		"col_priority": {"Prio"}, "dir_priority": {"herein"},
 		"trf_priority": {"hoch", "", "mittel"}, "trp_priority": {"high", "low", "medium"},
 		"fixed_status": {"open"}, "dir_status": {"herein"},
-		"ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}, "ct_author": {"Verfasser"},
 	})
 	if !strings.Contains(loc, "Zuordnungen gespeichert") || strings.Contains(loc, "Pflichtfeld") {
 		t.Fatalf("gültige Zuordnung: %s", loc)
@@ -395,16 +393,9 @@ func TestSyncMapsSave(t *testing.T) {
 	if m := by["status"]; m.FixedValue == nil || *m.FixedValue != "open" || m.ForeignColumn != "" {
 		t.Errorf("fester Wert: %+v", m)
 	}
-	p := syncGet(t, h, id)
-	if p.CommentTable == nil || p.CommentTable.Table != "MeldungKommentare" || p.CommentTable.FKColumn != "MeldungNr" || p.CommentTable.AuthorColumn != "Verfasser" {
-		t.Fatalf("Kommentartabelle: %+v", p.CommentTable)
-	}
 	// Ohne Titel: gespeichert, aber mit Hinweis auf das fehlende Pflichtfeld.
 	if loc := post(url.Values{"col_priority": {"Prio"}, "dir_priority": {"herein"}}); !strings.Contains(loc, "Pflichtfeld: Titel") {
 		t.Errorf("Hinweis auf fehlendes Pflichtfeld: %s", loc)
-	}
-	if p := syncGet(t, h, id); p.CommentTable != nil {
-		t.Errorf("abgewählte Kommentartabelle blieb: %+v", p.CommentTable)
 	}
 }
 
@@ -422,7 +413,7 @@ func TestSyncMapsLocksOutboundWithoutWrite(t *testing.T) {
 			t.Errorf("Richtung %s ohne Schreiben angenommen: %s", dir, loc)
 		}
 	}
-	if loc := post(url.Values{"col_title": {"Titel"}, "dir_title": {"herein"}, "ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}); !strings.Contains(loc, "Kommentare: Schreiben") {
+	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"}, "ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}, false)); !strings.Contains(loc, "Kommentare: Schreiben") {
 		t.Errorf("Kommentartabelle ohne Schreiben angenommen: %s", loc)
 	}
 	if maps, _ := h.syncStore().ListMaps(context.Background(), id); len(maps) != 0 {
@@ -585,7 +576,7 @@ func TestSyncTemplatesRender(t *testing.T) {
 	req := httptest.NewRequest("GET", "/sync/p1", nil)
 	for _, edit := range []bool{true, false} {
 		for _, p := range []*extsync.Profile{empty, full} {
-			for _, tab := range []string{"source", "target", "maps"} {
+			for _, tab := range []string{"source", "target", "maps", "comments"} {
 				d := SyncProfileData{P: p, Tab: tab, CanEdit: edit, CanDelete: edit, AllowWrite: true, StateLabel: "Entwurf", StateColor: "var(--muted)",
 					ConnName: "ERP (Import)", TargetLabel: syncTargetLabels[p.TargetType], Connections: conns}
 				var table *extsync.TableInfo
@@ -607,6 +598,8 @@ func TestSyncTemplatesRender(t *testing.T) {
 						m = maps
 					}
 					d.Maps = syncMapsView(p, m, table, all, nil, true)
+				case "comments":
+					d.Comments = syncCommentsView(context.Background(), nil, p, table, all, true)
 				}
 				out := renderPage(t, tmpl, "sync_profile", d)
 				if !strings.Contains(out, p.Name) || !strings.Contains(out, `?tab=maps"`) {
@@ -645,11 +638,17 @@ func TestSyncTemplatesRender(t *testing.T) {
 		"Schweregrad",
 		`<option value="Entfernt" selected>Entfernt (nicht mehr vorhanden)</option>`, // Spalte im Fremdsystem verschwunden
 		`value="hoch"`,
-		`<option value="dbo.MeldungKommentare" selected>`,
-		`value="MeldungNr"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Zuordnungen ohne %q", want)
+		}
+	}
+	cm := SyncProfileData{P: full, Tab: "comments", CanEdit: true, AllowWrite: true, TargetLabel: "Störmeldung",
+		Comments: syncCommentsView(context.Background(), nil, full, tables[0], all, true)}
+	out = renderPage(t, tmpl, "sync_profile", cm)
+	for _, want := range []string{`<option value="dbo.MeldungKommentare" selected>`, `value="MeldungNr"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Kommentare ohne %q", want)
 		}
 	}
 	if strings.Contains(out, `<option value="dbo.Meldungen"`) {

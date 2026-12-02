@@ -31,6 +31,8 @@ type ImportedComment struct {
 	// At ist die Zeit des Kommentars (AtOK false = keine lesbare Zeit).
 	At   time.Time
 	AtOK bool
+	// Row ist die gelesene Zeile der Kommentartabelle (für die Regeln, MatchComment).
+	Row map[string]any
 }
 
 // CommentRows baut aus den gelesenen Zeilen die Kommentare einer Seite. Die
@@ -48,6 +50,7 @@ func CommentRows(child *TableInfo, ct *CommentTable, loc *time.Location, rows []
 		c := ImportedComment{
 			ForeignKey: strings.TrimSpace(foreignText(row[ct.FKColumn])),
 			Text:       text,
+			Row:        row,
 		}
 		if ct.AuthorColumn != "" {
 			c.Author = strings.TrimSpace(foreignText(row[ct.AuthorColumn]))
@@ -87,17 +90,28 @@ func CommentKey(child *TableInfo, row map[string]any, c ImportedComment) string 
 	if c.AtOK {
 		at = c.At.UTC().Format(time.RFC3339Nano)
 	}
-	sum := sha256.Sum256([]byte(c.Text + "\x1f" + c.Author + "\x1f" + at))
-	return "pruefwert:" + hex.EncodeToString(sum[:])
+	return commentCheckPrefix + hashText(c.Text+"\x1f"+c.Author+"\x1f"+at)
+}
+
+// commentCheckPrefix leitet einen Prüfwert-Schlüssel ein (Kommentartabelle ohne
+// eindeutigen Schlüssel): er ändert sich mit dem Text.
+const commentCheckPrefix = "pruefwert:"
+
+// hashText: SHA-256 als Hex-Text.
+func hashText(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }
 
 // ReadComments liest die Kommentare zu den Nummern einer Seite (eine Abfrage).
-// loc ist der Ort, in dem zonenlose Zeiten gelesen werden (Profil-Zeitzone).
-func ReadComments(ctx context.Context, f Foreign, d Dialect, child *TableInfo, ct *CommentTable, keys []string, loc *time.Location) ([]ImportedComment, error) {
+// loc ist der Ort, in dem zonenlose Zeiten gelesen werden (Profil-Zeitzone);
+// extra sind weitere Spalten der Kommentartabelle (die der Regeln, siehe
+// CommentRuleColumns).
+func ReadComments(ctx context.Context, f Foreign, d Dialect, child *TableInfo, ct *CommentTable, keys []string, loc *time.Location, extra []string) ([]ImportedComment, error) {
 	if f == nil || d == nil || child == nil || ct == nil || len(keys) == 0 {
 		return nil, nil
 	}
-	st, err := d.SelectComments(child, ct, keys)
+	st, err := d.SelectComments(child, ct, keys, extra)
 	if err != nil {
 		return nil, err
 	}
