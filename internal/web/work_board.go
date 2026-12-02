@@ -283,11 +283,17 @@ func workRoute(q url.Values) (tab, chip string) {
 	if s := q.Get("status"); s != "" && chip == "" && tab != "board" {
 		chip = "s:" + s
 	}
+	// view=archive/done nur als Vorgabe: ein ausdrücklicher Chip gewinnt (Blättern im
+	// Wartungsarchiv schickt view=archive&chip=done – sonst spränge Seite 2 ins Archiv)
 	switch q.Get("view") {
 	case "archive":
-		chip = "archive"
+		if chip == "" {
+			chip = "archive"
+		}
 	case "done": // fruehere Adresse „Erledigt“
-		chip = "done"
+		if chip == "" {
+			chip = "done"
+		}
 	case "due", "list":
 		if tab == "" {
 			tab = "items"

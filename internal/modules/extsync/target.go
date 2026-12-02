@@ -753,6 +753,34 @@ const (
 	noteDowntimeFailed  = "Stillstand nicht erfasst: "
 )
 
+// archivedDowntimeDiffers: Würde der Abgleich am archivierten Stillstand (Beginn aStart,
+// Ende aEnd, Anlage, Grund) etwas ändern, wäre er nicht archiviert? Es gelten dieselben
+// Regeln wie beim Schreiben: ein vorhandenes Ende wird nie geleert, ein Beginn hinter dem
+// vorhandenen Ende ohne neues Ende verschiebt nichts, ein Ende nicht nach dem Beginn und
+// eine fehlende Anlage ändern nichts.
+func archivedDowntimeDiffers(aStart time.Time, aEnd *time.Time, aInfra, aReason string,
+	start time.Time, wantEnd *time.Time, infra, reason string) bool {
+	newStart := start
+	if wantEnd == nil && aEnd != nil && !aEnd.After(start) {
+		newStart = aStart
+	}
+	newEnd := aEnd
+	if wantEnd != nil {
+		if e := wantEnd.Truncate(time.Microsecond); e.After(start) {
+			newEnd = &e
+		}
+	}
+	switch {
+	case !newStart.Equal(aStart):
+		return true
+	case (newEnd == nil) != (aEnd == nil), newEnd != nil && !newEnd.Equal(*aEnd):
+		return true
+	case infra != "" && infra != aInfra:
+		return true
+	}
+	return reason != aReason
+}
+
 // syncDowntimeTx führt den Stillstand der Störmeldung in der Stillstandserfassung
 // (downtimes, je Störmeldung eine Zeile über fault_id) nach dem Stand cur:
 // Anlage, Grund (mit Namen aus dem Katalog), Beginn und Ende.
@@ -787,15 +815,24 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 	if wantEnd != nil {
 		endText = canonTime(*wantEnd)
 	}
-	var archived bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NOT NULL)`,
-		id).Scan(&archived); err != nil {
+	infra := strings.TrimSpace(cur["infrastructure_id"])
+	reason := strings.TrimSpace(cur["downtime_reason_id"])
+	// Archivierter Stillstand: nichts ändern, nichts neu anlegen – weicht das Fremdsystem
+	// ab, ein Vermerk an der Störmeldung (einmal, nicht je Lauf), statt still zu schweigen.
+	var aStart time.Time
+	var aEnd *time.Time
+	var aInfra, aReason string
+	switch err := tx.QueryRow(ctx, `SELECT started_at, ended_at, COALESCE(infrastructure_id::text, ''), COALESCE(reason_id::text, '')
+		FROM downtimes WHERE fault_id = $1::uuid AND archived_at IS NOT NULL ORDER BY started_at DESC LIMIT 1`,
+		id).Scan(&aStart, &aEnd, &aInfra, &aReason); {
+	case err == nil:
+		if archivedDowntimeDiffers(aStart, aEnd, aInfra, aReason, start, wantEnd, infra, reason) {
+			return archivedSkipNote(ctx, tx, t.refType, id, user)
+		}
+		return nil
+	case !errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("abgleich: stillstand: %w", err)
 	}
-	if archived {
-		return nil
-	}
-	infra := strings.TrimSpace(cur["infrastructure_id"])
 	if infra == "" {
 		return t.note(ctx, tx, id, actionSync, "downtime_start", "", startText, noteDowntimeNoAsset, user)
 	}
@@ -807,7 +844,6 @@ func (t *recordTarget) syncDowntimeTx(ctx context.Context, tx pgx.Tx, id string,
 			return err
 		}
 	}
-	reason := strings.TrimSpace(cur["downtime_reason_id"])
 	if _, err := tx.Exec(ctx, `SAVEPOINT pdh_downtime`); err != nil {
 		return fmt.Errorf("abgleich: stillstand: %w", err)
 	}

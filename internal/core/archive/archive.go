@@ -108,6 +108,25 @@ func Archived(ctx context.Context, q Querier, kind, id string) (bool, error) {
 	return archived, nil
 }
 
+// ArchivedForUpdate wie Archived, sperrt die Zeile aber (FOR UPDATE, bis zum Ende der
+// Transaktion): ein Schreibweg, der danach in derselben Transaktion ändert, kann nicht
+// mehr vom Tageslauf überholt werden – Due wartet auf die Sperre.
+func ArchivedForUpdate(ctx context.Context, q Querier, kind, id string) (bool, error) {
+	k, err := kindOf(kind)
+	if err != nil {
+		return false, err
+	}
+	var archived bool
+	err = q.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM `+k.Table+` WHERE id = $1::uuid FOR UPDATE`, id).Scan(&archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return archived, nil
+}
+
 // Due archiviert in tx alle erledigten, noch nicht archivierten Einträge der Art,
 // deren Abschluss bzw. letztes Zurückholen (der spätere der beiden Zeitpunkte) mehr
 // als days Tage vor now liegt: archived_at = now, archived_by = systemUser, je Eintrag

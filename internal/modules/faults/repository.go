@@ -3,7 +3,6 @@ package faults
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -246,13 +245,19 @@ func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause
 		return false, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	switch err := resolveFromTx(ctx, tx, id, "", resolution, rootCause, userID, true); {
-	case err == nil:
-		resolved = true
-	case errors.Is(err, ErrAlreadyClosed):
-		// schon erledigt: nicht noch einmal abschließen
-	default:
+	// Zeile zuerst sperren und den Status unter der Sperre lesen: sonst könnte ein
+	// paralleles Wiederöffnen zwischen Abschluss und Archiv-UPDATE fallen, beide träfen
+	// keine Zeile, und der Aufruf meldete trotzdem Erfolg (c2.2). Unbekannt → Fehler.
+	var final bool
+	if err := tx.QueryRow(ctx, `SELECT status::text IN ('resolved', 'closed') FROM faults WHERE id = $1::uuid FOR UPDATE`,
+		id).Scan(&final); err != nil {
 		return false, err
+	}
+	if !final {
+		if err := resolveFromTx(ctx, tx, id, "", resolution, rootCause, userID, true); err != nil {
+			return false, err
+		}
+		resolved = true
 	}
 	if archive {
 		if err := archiveDoneTx(ctx, tx, id, userID); err != nil {
@@ -262,12 +267,12 @@ func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause
 	return resolved, tx.Commit(ctx)
 }
 
-// archiveDoneTx archiviert eine erledigte Störung sofort (eine schon
-// archivierte behält Zeit und Person).
+// archiveDoneTx archiviert die (unter Sperre erledigte) Störung sofort – nur, wenn sie
+// noch nicht archiviert ist: eine schon archivierte behält Zeit, Person und updated_at
+// (c2.5).
 func archiveDoneTx(ctx context.Context, tx pgx.Tx, id, userID string) error {
-	_, err := tx.Exec(ctx, `UPDATE faults SET archived_by = CASE WHEN archived_at IS NULL THEN $2::uuid ELSE archived_by END,
-		archived_at = COALESCE(archived_at, NOW()), updated_at = NOW()
-		WHERE id = $1::uuid AND status::text IN ('resolved', 'closed')`, id, nullUUID(userID))
+	_, err := tx.Exec(ctx, `UPDATE faults SET archived_by = $2::uuid, archived_at = NOW(), updated_at = NOW()
+		WHERE id = $1::uuid AND archived_at IS NULL AND status::text IN ('resolved', 'closed')`, id, nullUUID(userID))
 	return err
 }
 

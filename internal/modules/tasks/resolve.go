@@ -209,7 +209,7 @@ func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status,
 }
 
 func (r *Repository) Resolve(ctx context.Context, id, resolution, rootCause, userID string, noPartsNeeded bool) error {
-	return r.resolveFrom(ctx, id, "", false, resolution, rootCause, noPartsNeeded)
+	return r.resolveFrom(ctx, id, "", resolution, rootCause, noPartsNeeded)
 }
 
 // errStatusChanged: die Aufgabe hat nicht mehr den erwarteten Status (ResolveFrom).
@@ -220,17 +220,19 @@ var errStatusChanged = errors.New("aufgabe inzwischen geändert")
 // nichts wird gebucht oder überschrieben. Der Text ist für Anwender (übersetzt über tr).
 var ErrAlreadyClosed = errors.New("Inzwischen geändert – bitte die Seite neu laden.")
 
-// resolveFrom wie Resolve. onlyOpen oder from != "": nur, wenn die Aufgabe noch nicht
-// erledigt ist (und mit from noch im Status „from“) – sonst errStatusChanged (from
-// gesetzt) bzw. ErrAlreadyClosed und nichts geschrieben. Seit 0.82.102 archiviert der
-// Abschluss nicht mehr; geprüft wird deshalb der Status, nicht das Archiv.
-func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen bool, resolution, rootCause string, noPartsNeeded bool) error {
+// resolveFrom wie Resolve: immer nur, wenn die Aufgabe noch nicht erledigt ist (und mit
+// from noch im Status „from“) – sonst errStatusChanged (from gesetzt) bzw.
+// ErrAlreadyClosed und nichts geschrieben. Seit 0.82.102 archiviert der Abschluss nicht
+// mehr; geprüft wird deshalb der Status, nicht das Archiv – auf jedem Weg, auch beim
+// direkten Repository.Resolve (sonst überschriebe ein zweiter Aufruf Lösung und
+// Abschlusszeit oder machte aus einer verworfenen eine gelöste Aufgabe).
+func (r *Repository) resolveFrom(ctx context.Context, id, from string, resolution, rootCause string, noPartsNeeded bool) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := resolveFromTx(ctx, tx, id, from, onlyOpen, resolution, rootCause, noPartsNeeded); err != nil {
+	if err := resolveFromTx(ctx, tx, id, from, resolution, rootCause, noPartsNeeded); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -238,17 +240,16 @@ func (r *Repository) resolveFrom(ctx context.Context, id, from string, onlyOpen 
 
 // resolveFromTx: Abschluss-Update in der Transaktion des Aufrufers
 // (Service.resolveFrom bucht in derselben Transaktion die vorgemerkten Teile).
-func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen bool, resolution, rootCause string, noPartsNeeded bool) error {
-	guard := onlyOpen || from != ""
+func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, resolution, rootCause string, noPartsNeeded bool) error {
 	tag, err := tx.Exec(ctx,
 		`UPDATE tasks SET status='resolved', resolution=$1, root_cause=$2, no_parts_needed=$3,
 		resolved_at=NOW(), updated_at=NOW()
-		WHERE id=$4 AND (NOT $6::bool OR status::text NOT IN ('resolved', 'closed')) AND ($5::text = '' OR status::text = $5::text)`,
-		resolution, rootCause, noPartsNeeded, id, from, guard)
+		WHERE id=$4 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
+		resolution, rootCause, noPartsNeeded, id, from)
 	if err != nil {
 		return err
 	}
-	if guard && tag.RowsAffected() != 1 {
+	if tag.RowsAffected() != 1 {
 		if from != "" {
 			return errStatusChanged
 		}
@@ -500,7 +501,7 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 			booked = append(booked, m)
 		}
 	}
-	if err := resolveFromTx(ctx, tx, taskID, from, true, resolution, rootCause, noPartsNeeded); err != nil {
+	if err := resolveFromTx(ctx, tx, taskID, from, resolution, rootCause, noPartsNeeded); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {

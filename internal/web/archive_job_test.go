@@ -268,7 +268,7 @@ func TestArchiveRunSkipsInMaintenance(t *testing.T) {
 	f.h.mlock.mu.Lock()
 	f.h.mlock.locked = true
 	f.h.mlock.mu.Unlock()
-	if f.h.archiveTick() {
+	if ran, _ := f.h.archiveTick(); ran {
 		t.Error("archiveTick lief trotz Wartungssperre")
 	}
 	for kind, archived := range archivedKinds(t, f, ids) {
@@ -279,12 +279,55 @@ func TestArchiveRunSkipsInMaintenance(t *testing.T) {
 	f.h.mlock.mu.Lock()
 	f.h.mlock.locked = false
 	f.h.mlock.mu.Unlock()
-	if !f.h.archiveTick() {
-		t.Error("archiveTick lief nach der Sperre nicht")
+	if ran, err := f.h.archiveTick(); !ran || err != nil {
+		t.Errorf("archiveTick lief nach der Sperre nicht: %v %v", ran, err)
 	}
 	for kind, archived := range archivedKinds(t, f, ids) {
 		if !archived {
 			t.Errorf("%s: nach der Sperre nicht archiviert", kind)
 		}
+	}
+}
+
+// A5 (c1.1): Der Tageslauf läuft nachts um 02:30 Ortszeit – der erste Lauf zur nächsten
+// 02:30, nicht kurz nach dem Start; nach einem Fehler erneut nach 15 Minuten.
+func TestNextArchiveRun(t *testing.T) {
+	loc := time.FixedZone("Ort", 3600)
+	cases := []struct{ now, want time.Time }{
+		{time.Date(2026, 12, 2, 14, 0, 0, 0, loc), time.Date(2026, 12, 3, 2, 30, 0, 0, loc)},
+		{time.Date(2026, 12, 2, 1, 0, 0, 0, loc), time.Date(2026, 12, 2, 2, 30, 0, 0, loc)},
+		{time.Date(2026, 12, 2, 2, 30, 0, 0, loc), time.Date(2026, 12, 3, 2, 30, 0, 0, loc)},
+		{time.Date(2026, 12, 31, 23, 59, 0, 0, loc), time.Date(2027, 1, 1, 2, 30, 0, 0, loc)},
+	}
+	for _, c := range cases {
+		if got := nextArchiveRun(c.now); !got.Equal(c.want) {
+			t.Errorf("nach %v: %v, erwartet %v", c.now, got, c.want)
+		}
+	}
+	if archiveRetryAfter != 15*time.Minute {
+		t.Errorf("Wiederholung nach Fehler: %v", archiveRetryAfter)
+	}
+}
+
+// A6: Ein Lesefehler der Tage ist kein fehlender Schlüssel – die Art wird im Lauf
+// ausgelassen, nie mit der Vorgabe 10 archiviert.
+func TestArchiveDaysReadError(t *testing.T) {
+	f := newSetupFx(t)
+	if n, err := f.h.archiveDaysSetting(f.ctx, "ticket"); err != nil || n < 0 {
+		t.Fatalf("Lesen: %d %v", n, err)
+	}
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	if n, err := f.h.archiveDaysSetting(ctx, "ticket"); err == nil {
+		t.Fatalf("Lesefehler als %d Tage gemeldet", n)
+	}
+	res, err := f.h.archiveRun(ctx)
+	if err == nil || len(res) != 0 {
+		t.Errorf("Lauf mit Lesefehler: %v %v", res, err)
+	}
+	// ohne Datenbank (Tests): fehlender Schlüssel = Vorgabe
+	h := &Handler{}
+	if n, err := h.archiveDaysSetting(context.Background(), "ticket"); err != nil || n != appsettings.DefaultArchiveDays {
+		t.Errorf("Vorgabe: %d %v", n, err)
 	}
 }

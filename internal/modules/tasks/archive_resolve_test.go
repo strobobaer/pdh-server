@@ -155,7 +155,7 @@ func TestResolveTwiceRefused(t *testing.T) {
 	if ok, err := e.svc.ResolveFrom(e.ctx, id, "resolved", "Dritte", "", e.uid, true); ok || err != nil {
 		t.Fatalf("ResolveFrom auf erledigter Aufgabe: ok=%v err=%v", ok, err)
 	}
-	if err := e.svc.repo.resolveFrom(e.ctx, id, "", true, "x", "", true); !errors.Is(err, ErrAlreadyClosed) {
+	if err := e.svc.repo.resolveFrom(e.ctx, id, "", "x", "", true); !errors.Is(err, ErrAlreadyClosed) {
 		t.Fatalf("bedingtes Abschluss-Update: %v", err)
 	}
 	var moves int

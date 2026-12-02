@@ -198,18 +198,25 @@ func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause
 		return false, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	switch err := resolveFromTx(ctx, tx, id, "", true, resolution, rootCause, userID, true); {
-	case err == nil:
-		resolved = true
-	case errors.Is(err, ErrAlreadyClosed):
-		// schon erledigt: nicht noch einmal abschließen
-	default:
+	// Zeile zuerst sperren und den Status unter der Sperre lesen: sonst könnte ein
+	// paralleles Wiederöffnen zwischen Abschluss und Archiv-UPDATE fallen, beide träfen
+	// keine Zeile, und der Aufruf meldete trotzdem Erfolg (c2.2). Unbekannt → Fehler.
+	var final bool
+	if err := tx.QueryRow(ctx, `SELECT status::text IN ('resolved', 'closed') FROM tickets WHERE id = $1::uuid FOR UPDATE`,
+		id).Scan(&final); err != nil {
 		return false, err
 	}
+	if !final {
+		if err := resolveFromTx(ctx, tx, id, "", true, resolution, rootCause, userID, true); err != nil {
+			return false, err
+		}
+		resolved = true
+	}
 	if archive {
-		if _, err := tx.Exec(ctx, `UPDATE tickets SET archived_by = CASE WHEN archived_at IS NULL THEN $2::uuid ELSE archived_by END,
-			archived_at = COALESCE(archived_at, NOW()), updated_at = NOW()
-			WHERE id = $1::uuid AND status::text IN ('resolved', 'closed')`, id, nullUUID(userID)); err != nil {
+		// nur, was noch nicht archiviert ist – ein schon archiviertes behält Zeit, Person
+		// und updated_at (c2.5)
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET archived_by = $2::uuid, archived_at = NOW(), updated_at = NOW()
+			WHERE id = $1::uuid AND archived_at IS NULL`, id, nullUUID(userID)); err != nil {
 			return false, err
 		}
 	}

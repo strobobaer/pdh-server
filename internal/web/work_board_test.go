@@ -233,6 +233,9 @@ func TestDashboardCountersMatchLists(t *testing.T) {
 	// Kacheln fuehren in die passende Liste (nicht nur auf die Startseite des Moduls)
 	for raw, want := range map[string][2]string{
 		"tab=items&chip=open": {"items", "open"}, "tab=items&chip=due": {"items", "due"}, "tab=items&chip=mine": {"items", "mine"},
+		// Blättern im Wartungsarchiv (c5.1): ein ausdrücklicher Chip gewinnt gegen view=archive
+		"view=archive&chip=done&page=2": {"items", "done"}, "view=archive&chip=archive&page=2": {"items", "archive"},
+		"view=archive": {"items", "archive"}, "view=done": {"items", "done"},
 	} {
 		q, _ := url.ParseQuery(raw)
 		if tab, chip := workRoute(q); tab != want[0] || chip != want[1] {

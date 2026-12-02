@@ -153,6 +153,18 @@ func TestArchiveButtonArchives(t *testing.T) {
 	if _, archived, _ := e.state(done); !archived || after != before || res != "Kabel getauscht" {
 		t.Fatalf("erledigtes Ticket archivieren: archiviert %v, Abschluss %s → %s, Lösung %q", archived, before, after, res)
 	}
+	// schon archiviert: noch einmal archivieren ändert nichts, auch nicht updated_at (c2.5)
+	var u1, u2 string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT updated_at::text FROM tickets WHERE id = $1::uuid`, done).Scan(&u1))
+	e.must(e.svc.QuickResolve(e.ctx, done, "Noch einmal", "", e.uid, true))
+	e.must(e.pool.QueryRow(e.ctx, `SELECT updated_at::text FROM tickets WHERE id = $1::uuid`, done).Scan(&u2))
+	if u1 != u2 {
+		t.Errorf("erneutes Archivieren ändert updated_at: %s → %s", u1, u2)
+	}
+	// unbekanntes Ticket: Fehler statt stillem Erfolg (c2.2)
+	if _, err := e.svc.repo.quickResolve(e.ctx, "01900000-0000-7000-8000-000000000000", "x", "", e.uid, true); err == nil {
+		t.Error("unbekanntes Ticket ohne Fehler archiviert")
+	}
 }
 
 // stockPart legt ein Teil mit 10 Stück an einem Lagerort an (Aufräumen in cleanup).

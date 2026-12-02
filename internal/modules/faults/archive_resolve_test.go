@@ -211,6 +211,16 @@ func TestArchiveButtonArchives(t *testing.T) {
 	if _, _, archived, res := e.state(done); !archived || after != before || res != "Sensor getauscht" {
 		t.Fatalf("erledigte Störung archivieren: archiviert %v, Abschluss %s → %s, Lösung %q", archived, before, after, res)
 	}
+	// schon archiviert: noch einmal archivieren ändert nichts, auch nicht updated_at (c2.5)
+	u1 := e.id(`SELECT updated_at::text FROM faults WHERE id = $1::uuid`, done)
+	e.must(e.svc.QuickResolve(e.ctx, done, "Noch einmal", "", e.uid, true))
+	if u2 := e.id(`SELECT updated_at::text FROM faults WHERE id = $1::uuid`, done); u1 != u2 {
+		t.Errorf("erneutes Archivieren ändert updated_at: %s → %s", u1, u2)
+	}
+	// unbekannte Störung: Fehler statt stillem Erfolg (c2.2)
+	if err := e.svc.QuickResolve(e.ctx, "01900000-0000-7000-8000-000000000000", "x", "", e.uid, true); err == nil {
+		t.Error("unbekannte Störung ohne Fehler archiviert")
+	}
 }
 
 // TestListStates: List ohne Angabe liefert nur offene, "done" die erledigten, noch

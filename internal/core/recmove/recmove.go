@@ -397,14 +397,10 @@ func Convert(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 		return Result{}, ErrActor
 	}
 	// Archiviert (0.82.102): schreibgeschützt bis zum Zurückholen – nicht umwandeln.
-	if kind, ok := archive.KindOf(req.FromKind); ok {
-		archived, err := archive.Archived(ctx, tx, kind, req.FromID)
-		if err != nil {
-			return Result{}, fmt.Errorf("umwandeln: archiv prüfen: %w", err)
-		}
-		if archived {
-			return Result{Blocked: archive.BlockText}, nil
-		}
+	if archived, err := sourceArchived(ctx, tx, req.FromKind, req.FromID); err != nil {
+		return Result{}, fmt.Errorf("umwandeln: archiv prüfen: %w", err)
+	} else if archived {
+		return Result{Blocked: archive.BlockText}, nil
 	}
 	if _, err := tx.Exec(ctx, `SELECT set_config('pdh.sync_silent', '1', true), set_config('pdh.sync_origin', '1', true)`); err != nil {
 		return Result{}, err
@@ -427,6 +423,17 @@ func Convert(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 		return Result{}, err
 	}
 	return res, nil
+}
+
+// sourceArchived sperrt den Quellvorgang (FOR UPDATE, bis zum Ende der Transaktion des
+// Aufrufers) und prüft das Archiv unter dieser Sperre (c2.3): sonst könnte der Tageslauf
+// ihn zwischen Prüfung und Umwandeln archivieren. Arten ohne Archiv: false.
+func sourceArchived(ctx context.Context, tx pgx.Tx, fromKind, id string) (bool, error) {
+	kind, ok := archive.KindOf(fromKind)
+	if !ok {
+		return false, nil
+	}
+	return archive.ArchivedForUpdate(ctx, tx, kind, id)
 }
 
 // convertSetupKind: Rüstzeit ↔ Ordnung & Sauberkeit – nur die Art und die

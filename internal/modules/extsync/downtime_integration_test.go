@@ -179,6 +179,29 @@ func TestInboundFaultDowntime(t *testing.T) {
 	if n != 1 || !end.Equal(begin.Add(150*time.Minute)) {
 		t.Errorf("archivierter Stillstand geändert: %d Einträge, Ende %v", n, end)
 	}
+	// Zeile 6: das Ende aus dem Fremdsystem verliert schon nach der Konfliktregel (am
+	// Terminal gesetzt) – am archivierten Stillstand änderte sich nichts, also kein Vermerk.
+	if n := f.count(`SELECT count(*) FROM record_history WHERE ref_type = 'fault' AND ref_id = $1 AND message = $2`,
+		id6, NoteArchivedSkipped); n != 0 {
+		t.Errorf("Vermerk ohne Abweichung: %d", n)
+	}
+	// Zeile 1: Stillstand archiviert, das Fremdsystem verlängert das Ende – nicht übernommen,
+	// aber nicht stumm: ein Vermerk an der Störmeldung, auch nach einem weiteren Lauf nur einmal.
+	_, err = pool.Exec(ctx, `UPDATE downtimes SET archived_at = now() WHERE fault_id = $1`, id1)
+	must(t, err)
+	f.ff.set(1, "Ende", begin.Add(100*time.Minute))
+	for run := 0; run < 2; run++ {
+		if r = f.run(RunOptions{}); r.Failed != 0 {
+			t.Fatalf("Lauf %d archiviert: %+v", run, r)
+		}
+	}
+	if d, _ := read(k(1)); d.end == nil || !d.end.Equal(begin.Add(90*time.Minute)) {
+		t.Errorf("archivierter Stillstand von Zeile 1 geändert: %+v", d)
+	}
+	if n := f.count(`SELECT count(*) FROM record_history WHERE ref_type = 'fault' AND ref_id = $1 AND message = $2`,
+		id1, NoteArchivedSkipped); n != 1 {
+		t.Errorf("Vermerk archivierter Stillstand: %d, erwartet 1", n)
+	}
 
 	// Wechsel auf eine Anlage mit laufendem Stillstand scheitert; ein späterer
 	// Lauf, der nur den Titel ändert, holt Anlage und neuen Beginn nach – nicht

@@ -104,4 +104,15 @@ func TestArchiveIntegration(t *testing.T) {
 	if es, n := get(ArchiveFilter{PlanID: planID, Limit: 1, Offset: 1}); n != 2 || len(es) != 1 {
 		t.Fatalf("Seite 2: %d gesamt, %d auf der Seite", n, len(es))
 	}
+	// Archiv-Kennzeichen aus derselben Zeile wie der Filter (c1.2): Erledigt = bearbeitbar,
+	// Archiv = nur lesen.
+	_, err = pool.Exec(ctx, `UPDATE maintenance_tasks SET archived_at = now() WHERE id = $1::uuid`, second)
+	must(err)
+	no, yes := false, true
+	if es, _ := get(ArchiveFilter{PlanID: planID, Archived: &no}); ids(es) != first || es[0].Archived {
+		t.Fatalf("Erledigt: %s, archiviert %v", ids(es), len(es) > 0 && es[0].Archived)
+	}
+	if es, _ := get(ArchiveFilter{PlanID: planID, Archived: &yes}); ids(es) != second || !es[0].Archived {
+		t.Fatalf("Archiv: %s, archiviert %v", ids(es), len(es) > 0 && es[0].Archived)
+	}
 }

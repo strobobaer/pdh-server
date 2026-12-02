@@ -845,3 +845,28 @@ func TestConvertArchivedBlocked(t *testing.T) {
 		t.Fatalf("Umwandeln erledigt: %+v", res)
 	}
 }
+
+// c2.3: Die Archivprüfung des Umwandelns sperrt den Quellvorgang – der Tageslauf kann ihn
+// zwischen Prüfung und Umwandeln nicht archivieren (er wartet auf die Sperre).
+func TestConvertArchiveCheckLocks(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	tid := newTicket(t, pool, infra, "Sperre "+suffix(), "resolved")
+	tx, err := pool.Begin(ctx)
+	must(t, err)
+	defer tx.Rollback(ctx) //nolint:errcheck
+	blocked, err := sourceArchived(ctx, tx, KindTicket, tid)
+	must(t, err)
+	if blocked {
+		t.Fatal("erledigtes Ticket als archiviert gemeldet")
+	}
+	other, err := pool.Begin(ctx)
+	must(t, err)
+	defer other.Rollback(ctx) //nolint:errcheck
+	_, err = other.Exec(ctx, `SET LOCAL lock_timeout = '200ms'`)
+	must(t, err)
+	if _, err := other.Exec(ctx, `UPDATE tickets SET archived_at = now() WHERE id = $1::uuid`, tid); err == nil {
+		t.Fatal("Quellvorgang während der Archivprüfung archivierbar (keine Sperre)")
+	}
+}
