@@ -34,6 +34,15 @@ type srEnv struct {
 	role   string
 	dA, dB string
 	h      *Handler
+	plants []string
+}
+
+// plant: Anlage, die erst nach den Bewegungen gelöscht wird (stock_movements verweist darauf).
+func (e *srEnv) plant(name, dept string) string {
+	e.t.Helper()
+	id := e.id(`INSERT INTO infrastructure (name, type, department_id) VALUES ($1 || $2::text, 'plant', NULLIF($3,'')::uuid) RETURNING id::text`, name, e.sfx, dept)
+	e.plants = append(e.plants, id)
+	return id
 }
 
 func newSREnv(t *testing.T) *srEnv {
@@ -50,6 +59,8 @@ func newSREnv(t *testing.T) *srEnv {
 		_, _ = s.pool.Exec(bg, `DELETE FROM inventory_session_items WHERE storage_node_id = ANY($1::uuid[])`, s.nodes)
 		_, _ = s.pool.Exec(bg, `DELETE FROM inventory_sessions WHERE from_node_id = ANY($1::uuid[])`, s.nodes)
 		_, _ = s.pool.Exec(bg, `DELETE FROM record_history WHERE ref_type = 'storage' AND ref_id = ANY($1::uuid[])`, s.nodes)
+		_, _ = s.pool.Exec(bg, `UPDATE spare_parts SET infrastructure_id = NULL WHERE id = ANY($1::uuid[])`, s.parts)
+		_, _ = s.pool.Exec(bg, `DELETE FROM infrastructure WHERE id = ANY($1::uuid[])`, e.plants)
 	})
 	return e
 }
@@ -193,6 +204,44 @@ func TestStorageDetailDeptScope(t *testing.T) {
 	if e.h.canSeeStorage(e.req("GET", "/", uA, nil), cB) || !historyModules["storage"].Can(e.h, e.req("GET", "/", uA, nil), cA) {
 		t.Error("Historie: fremder Ort sichtbar oder eigener nicht")
 	}
+
+	// Ort ohne Abteilung: Bestand nur sichtbarer Teile, Bewegungen nach der Regel der
+	// Lagerbewegungen (Anlage oder Ort in der eigenen Abteilung, eigene Buchungen)
+	plantA, plantB := e.plant("SD-AnlA ", e.dA), e.plant("SD-AnlB ", e.dB)
+	pB := e.part("SD-TeilB ", plantB) // Anlage in B, liegt am Ort ohne Abteilung → nur B
+	pFree := e.part("SD-TeilF ", "")  // ohne Anlage → für jeden mit Lager-Recht
+	pA := e.part("SD-TeilA ", plantA)
+	for _, p := range []string{pB, pFree, pA} {
+		e.stock(p, root, 3)
+	}
+	other := e.person("sdot")
+	move := func(part, infra, by, ref string) {
+		e.exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, storage_node_id, infrastructure_id, reference, created_by)
+			VALUES ($1::uuid, 'out', 1, 4, 3, $2::uuid, NULLIF($3,'')::uuid, $4 || $5::text, $6::uuid)`, part, root, infra, ref, e.sfx, by)
+	}
+	move(pB, plantB, other, "SDM-B") // Anlage B: fremd
+	move(pFree, "", other, "SDM-F")  // ohne Anlage am Ort ohne Abteilung: nur mit Recht überall
+	move(pA, plantA, other, "SDM-A") // Anlage A: sichtbar
+	move(pFree, "", uA, "SDM-OWN")   // eigene Buchung: sichtbar
+	w = e.serve("/storage/{id}", e.h.StorageDetailPage, e.req("GET", "/storage/"+root, uA, nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("Lagerort ohne Abteilung (2): HTTP %d", w.Code)
+	}
+	body = w.Body.String()
+	for txt, want := range map[string]bool{"SD-TeilB " + e.sfx: false, "SD-TeilF " + e.sfx: true, "SD-TeilA " + e.sfx: true,
+		"SDM-B" + e.sfx: false, "SDM-F" + e.sfx: false, "SDM-A" + e.sfx: true, "SDM-OWN" + e.sfx: true} {
+		if strings.Contains(body, txt) != want {
+			t.Errorf("Recht nur in A, Lagerort ohne Abteilung: %q sichtbar = %v, erwartet %v", txt, !want, want)
+		}
+	}
+	all := e.person("sdvo", "inventory.view")
+	e.warm()
+	body = e.serve("/storage/{id}", e.h.StorageDetailPage, e.req("GET", "/storage/"+root, all, nil)).Body.String()
+	for _, txt := range []string{"SD-TeilB " + e.sfx, "SDM-B" + e.sfx, "SDM-F" + e.sfx} {
+		if !strings.Contains(body, txt) {
+			t.Errorf("Recht überall: %q fehlt", txt)
+		}
+	}
 }
 
 func TestStorageAssignDeptMayGrant(t *testing.T) {
@@ -317,8 +366,8 @@ func TestStorageMoveDeptRule(t *testing.T) {
 
 func TestMaterialBookLocationDept(t *testing.T) {
 	e := newSREnv(t)
-	plantA := e.infra("MLA-Anlage ", e.dA, "")
-	plantB := e.infra("MLB-Anlage ", e.dB, "")
+	plantA := e.plant("MLA-Anlage ", e.dA)
+	plantB := e.plant("MLB-Anlage ", e.dB)
 	nA := e.node("ML-A ", "lagerort", "", e.dA)
 	nB := e.node("ML-B ", "lagerort", "", e.dB)
 	nFree := e.node("ML-F ", "lagerort", "", "")
@@ -450,7 +499,7 @@ func TestStocktakeNodeDept(t *testing.T) {
 
 func TestMovementsStorageDept(t *testing.T) {
 	e := newSREnv(t)
-	plantA := e.infra("MV-Anlage ", e.dA, "")
+	plantA := e.plant("MV-Anlage ", e.dA)
 	nB := e.node("MV-B ", "lagerort", "", e.dB)
 	nFree := e.node("MV-F ", "lagerort", "", "")
 	part := e.part("MV-P ", "")

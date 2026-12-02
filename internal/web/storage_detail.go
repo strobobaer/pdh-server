@@ -119,13 +119,17 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	var value float64
 	movMode := h.sortMode(r, "moves")
 	d.MovesBar = h.sortBar(r, "moves", movMode, r.URL.Path+"?tab=moves", "")
+	// Bestand: sichtbarer Ort und sichtbares Teil (wie Liste und canSeePart) – ein Teil einer
+	// fremden Abteilung an einem Ort ohne Abteilung fehlt; Wert und Anzahl aus denselben Zeilen
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
-		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)
+		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id),
+		`+stockPartDeptCTE+`
 		SELECT sp.id::text, sp.part_number, sp.name, sp.unit, st.qty::float8, sp.min_qty::float8, sp.critical_qty::float8,
 		       sp.stock_qty::float8, sp.price::float8, st.storage_node_id::text
 		FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id AND sp.active
 		WHERE st.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("st.storage_node_id", 2)+`
+		  AND `+stockPartVisibleSQL("sp", 2)+`
 		ORDER BY sp.name`, id, deps); err == nil {
 		seen := map[string]bool{}
 		for rows.Next() {
@@ -149,6 +153,15 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.StockValue = formatEuro(value)
 
+	// Bewegungen: dieselbe Sicht wie die Seite Lagerbewegungen (movesSightSQL) – Anlage oder
+	// Ort in den eigenen Abteilungen, eigene Buchungen; ohne Anlage an Orten ohne Abteilung nur
+	// mit Recht überall
+	movArgs := []any{id, deps}
+	sight := ""
+	if !sc.All {
+		movArgs = append(movArgs, getUser(r).ID, append([]string{}, sc.Depts...))
+		sight = " AND " + movesSightSQL("sm.created_by", movesEffSQL, "sm.storage_node_id", 3, 4)
+	}
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
 		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)
@@ -156,9 +169,9 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
-		LEFT JOIN users u ON u.id = sm.created_by
-		WHERE sm.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("sm.storage_node_id", 2)+`
-		ORDER BY `+movesOrder(movMode)+` LIMIT 200`, id, deps); err == nil {
+		LEFT JOIN users u ON u.id = sm.created_by`+movesRefJoins+`
+		WHERE sm.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("sm.storage_node_id", 2)+sight+`
+		ORDER BY `+movesOrder(movMode)+` LIMIT 200`, movArgs...); err == nil {
 		for rows.Next() {
 			var mv PartMovementRow
 			var at time.Time
