@@ -182,6 +182,9 @@ var historyActionLabels = map[string]string{
 	"sync_origin": "Herkunft Abgleich", "credentials_update": "Zugangsdaten geändert",
 	"credentials_view":    "Zugangsdaten angezeigt",
 	"app_device_approved": "App-Gerät freigegeben", "app_request_rejected": "App-Zugang abgelehnt", "app_device_revoked": "App-Gerät gesperrt",
+	// Umwandeln zwischen Arten (recmove, 0.82.101): Kommentare, Maßnahmen und
+	// Leitstand-Aktionen werden bei Rüstzeit und Stillstand Verlaufseinträge.
+	"moved": "Art umgestellt", "comment": "Kommentar", "action": "Maßnahme", "leitstand": "Leitstand-Aktion",
 }
 
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
@@ -198,6 +201,7 @@ var historyFieldLabels = map[string]string{
 	"mail_notifications": "Mail-Benachrichtigungen", "certificate": "Zertifikat",
 	"archived_at": "Archiviert am", "status": "Status (System)", "category": "Kategorie", "broker": "Vermittler",
 	"push": "Benachrichtigung", "reason_id": "Grund", "started_at": "Beginn", "ended_at": "Ende", "note": "Notiz",
+	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar",
 }
 
 // historyFieldLabel: Beschriftung eines Felds (auch „external_<Rolle>“ der externen Stellen).
@@ -218,7 +222,7 @@ var historyNamesField = map[string]bool{
 	"status/status": true, "resolved/status": true, "ended/status": true, "switched/status": true,
 	"fault/status": true, "category/category": true, "archive/archived_at": true,
 	"broker/broker": true, "push/push": true, "credentials_update/portal_link": true,
-	"credentials_view/portal_link": true,
+	"credentials_view/portal_link": true, "moved/kind": true, "comment/comment": true, "action/action": true,
 }
 
 // historyLabel: stabile Beschriftung zu (Vorgang, Feld), z. B. „Status geändert“ oder
