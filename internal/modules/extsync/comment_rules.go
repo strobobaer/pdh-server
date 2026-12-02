@@ -226,11 +226,13 @@ func CauseLine(e CauseEntry, loc *time.Location) string {
 	if e.At != nil && !e.At.IsZero() {
 		head = append(head, e.At.In(loc).Format("02.01.2006 15:04"))
 	}
-	text := maskCauseSeparator(strings.TrimSpace(e.Text))
+	// Die ganze Zeile maskieren (auch Verfasser): die einzige Trennzeile im
+	// Feld ist die von ComposeCause.
+	text := strings.TrimSpace(e.Text)
 	if len(head) == 0 {
-		return text
+		return maskCauseSeparator(text)
 	}
-	return strings.Join(head, ", ") + ": " + text
+	return maskCauseSeparator(strings.Join(head, ", ") + ": " + text)
 }
 
 // causeSeparatorMasked: so steht eine Trennzeile, die ein übernommener Text

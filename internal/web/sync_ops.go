@@ -497,6 +497,37 @@ type syncArmConfirm struct {
 	Truncated, TooMany                         bool
 	MaxNew                                     int
 	Error                                      string
+	// NewLabel: „neue Ticket(s)“ bzw. im Regel-Modus „neue Vorgänge“ (je Art,
+	// wenn die Vorschau alle neuen Zeilen enthält).
+	NewLabel string
+}
+
+// syncArmNewLabel: Beschriftung der neuen Vorgänge in der Nachfrage vor dem
+// ersten Scharfschalten. Im Regel-Modus zählt sie die Vorschau je Zielart (neue,
+// nicht rückwirkende Zeilen); stimmt die Summe nicht mit run.New überein (Vorschau
+// gekürzt), heißt es neutral „neue Vorgänge“.
+func syncArmNewLabel(p *extsync.Profile, run *extsync.Run, prev []extsync.Preview) string {
+	if !p.PerRowTarget() {
+		return "neue " + syncTargetLabels[p.TargetType] + "(s)"
+	}
+	counts := map[string]int{}
+	total := 0
+	for _, pv := range prev {
+		if pv.IsNew && !pv.Backfill && pv.Target != "" {
+			counts[pv.Target]++
+			total++
+		}
+	}
+	if run == nil || total == 0 || total != run.New || run.CountTruncated {
+		return "neue Vorgänge"
+	}
+	var parts []string
+	for _, k := range extsync.TargetKinds {
+		if n := counts[k]; n > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n, extsync.TargetKindPlural(k)))
+		}
+	}
+	return "neue Vorgänge (" + strings.Join(parts, ", ") + ")"
 }
 
 type SyncOpsView struct {
@@ -638,7 +669,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Vor dem ersten Scharfschalten: zeigen, was der erste Lauf anlegen würde.
 	if p.NotifyFrom == nil && p.State != extsync.StateArmed && r.FormValue("confirm") != "1" {
-		conf := &syncArmConfirm{MaxNew: p.MaxNew}
+		conf := &syncArmConfirm{MaxNew: p.MaxNew, NewLabel: syncArmNewLabel(p, nil, nil)}
 		f, d, _, _, closeFn, oerr := h.syncOpenForeign(ctx, p.ConnectionID)
 		if oerr != nil {
 			conf.Error = oerr.Error()
@@ -648,6 +679,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 			if run := res.Run; run != nil {
 				conf.New, conf.Backfilled, conf.Archived, conf.Changed, conf.Failed, conf.Truncated = run.New, run.Backfilled, run.Archived, run.Changed, run.Failed, run.CountTruncated
 				conf.TooMany = run.New > p.MaxNew
+				conf.NewLabel = syncArmNewLabel(p, run, res.Previews)
 			}
 		}
 		closeFn()

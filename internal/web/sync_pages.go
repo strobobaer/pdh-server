@@ -127,21 +127,38 @@ type syncOption struct {
 	Disabled     bool
 }
 
-var syncStateLabels = map[string][2]string{ // Zustand -> Bezeichnung, Farbe
-	extsync.StateDraft:  {"Entwurf", "var(--muted)"},
-	extsync.StateTested: {"Getestet", "var(--accent)"},
-	extsync.StateArmed:  {"Scharf", "var(--green)"},
-	extsync.StateHalted: {"Angehalten", "var(--red)"},
+// syncStateLabels: Zustand -> Bezeichnung und Klasse der Zustandsmarke
+// (sy-state-<Klasse>, Farben aus den Gestaltungswerten im Stil der Seite). Eine
+// Farbe im style-Attribut verwirft html/template (ZgotmplZ).
+var syncStateLabels = map[string][2]string{
+	extsync.StateDraft:  {"Entwurf", "draft"},
+	extsync.StateTested: {"Getestet", "tested"},
+	extsync.StateArmed:  {"Scharf", "armed"},
+	extsync.StateHalted: {"Angehalten", "halted"},
 }
 
-func syncStateLabel(state string) (label, color string) {
+func syncStateLabel(state string) (label, class string) {
 	if l, ok := syncStateLabels[state]; ok {
 		return l[0], l[1]
 	}
-	return state, "var(--muted)"
+	return state, "draft"
 }
 
 var syncTargetLabels = map[string]string{extsync.RefTicket: extsync.TargetKindLabel(extsync.RefTicket), extsync.RefFault: extsync.TargetKindLabel(extsync.RefFault)}
+
+// syncProfileTargetLabel: Ziel im Kopf des Profils und in der Übersicht – im
+// Regel-Modus „je nach Regel“ mit den benutzten Arten (Vorgabe-Art zuerst).
+func syncProfileTargetLabel(p *extsync.Profile) string {
+	rules, def := p.EffectiveRules()
+	if def == "" {
+		return syncTargetLabels[p.TargetType]
+	}
+	var labels []string
+	for _, k := range extsync.RuleKinds(rules, def) {
+		labels = append(labels, extsync.TargetKindLabel(k))
+	}
+	return "je nach Regel (" + strings.Join(labels, ", ") + ")"
+}
 
 // syncValueLabels: Bezeichnungen der Aufzählungswerte im PDH.
 var syncValueLabels = map[string]string{
@@ -278,7 +295,7 @@ func syncBack(id, tab, notice, errMsg string) string {
 
 type SyncListRow struct {
 	ID, Name, Connection, Target    string
-	State, StateLabel, StateColor   string
+	State, StateLabel, StateClass   string
 	StateNote                       string
 	Open                            int
 	LastRun, LastResult, LastReason string
@@ -345,9 +362,9 @@ func (h *Handler) SyncPage(w http.ResponseWriter, r *http.Request) {
 		if !h.syncCan(r, permSyncView, p.ID) {
 			continue
 		}
-		row := SyncListRow{ID: p.ID, Name: p.Name, Target: syncTargetLabels[p.TargetType], State: p.State, StateNote: p.StateNote,
+		row := SyncListRow{ID: p.ID, Name: p.Name, Target: syncProfileTargetLabel(&p), State: p.State, StateNote: p.StateNote,
 			Connection: syncOptionLabel(d.Connections, p.ConnectionID)}
-		row.StateLabel, row.StateColor = syncStateLabel(p.State)
+		row.StateLabel, row.StateClass = syncStateLabel(p.State)
 		row.Open, _ = store.OpenOutboxCount(ctx, p.ID)
 		if runs, err := store.ListRuns(ctx, p.ID, 1); err == nil && len(runs) > 0 {
 			at := runs[0].StartedAt
@@ -458,7 +475,7 @@ type SyncMapsView struct {
 type SyncProfileData struct {
 	BaseData
 	P                      *extsync.Profile
-	StateLabel, StateColor string
+	StateLabel, StateClass string
 	ConnName, TargetLabel  string
 	Tab, Notice, Err       string
 	CanEdit, CanDelete     bool
@@ -614,13 +631,13 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	ctx := r.Context()
 	d := SyncProfileData{
 		BaseData: h.syncBase(r, p.Name),
-		P:        p, TargetLabel: syncTargetLabels[p.TargetType], Tab: tab,
+		P:        p, TargetLabel: syncProfileTargetLabel(p), Tab: tab,
 		CanEdit: h.syncCan(r, permSyncEdit, p.ID), CanDelete: h.syncCan(r, permSyncAdmin, p.ID),
 		CanRun:      h.syncCan(r, permSyncRun, p.ID),
 		Locked:      h.syncLocked(ctx, p.ID),
 		Connections: h.syncConnOptions(ctx),
 	}
-	d.StateLabel, d.StateColor = syncStateLabel(p.State)
+	d.StateLabel, d.StateClass = syncStateLabel(p.State)
 	d.ConnName = syncOptionLabel(d.Connections, p.ConnectionID)
 	if !syncTabs[d.Tab] {
 		d.Tab = "source"

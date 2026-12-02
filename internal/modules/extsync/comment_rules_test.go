@@ -167,3 +167,18 @@ func TestComposeCauseMasksSeparatorInForeign(t *testing.T) {
 		t.Fatalf("Rundlauf: %q / %q", h, f)
 	}
 }
+
+// Letzte Runde (Codex): auch der Kopf (Verfasser) einer Ursachenzeile kann die
+// Trennzeile nicht einschleusen – maskiert wird die ganze Zeile.
+func TestCauseLineMasksWholeLine(t *testing.T) {
+	line := CauseLine(CauseEntry{Author: "Meier\n" + CauseSeparator, Text: "Welle"}, time.UTC)
+	for _, l := range strings.Split(line, "\n") {
+		if strings.TrimSpace(l) == CauseSeparator {
+			t.Fatalf("Trennzeile im Kopf: %q", line)
+		}
+	}
+	got := ComposeCause("Hand", []CauseEntry{{Author: CauseSeparator + "\nMeier", Text: "Welle"}}, time.UTC)
+	if h, f := SplitCause(got); h != "Hand" || !strings.Contains(f, "Welle") {
+		t.Fatalf("Zerlegen: %q / %q", h, f)
+	}
+}

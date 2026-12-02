@@ -554,7 +554,7 @@ func TestSyncTemplatesRender(t *testing.T) {
 	}
 	out = renderPage(t, tmpl, "sync", SyncPageData{CanEdit: true, AllowGlobal: true, Connections: conns, Notice: "gespeichert",
 		Profiles: []SyncListRow{{ID: "p1", Name: "ERP-Meldungen", Connection: "ERP (Import)", Target: "Ticket", StateLabel: "Scharf",
-			StateColor: "var(--green)", Open: 3, LastRun: "13.11.2026 10:00", LastResult: "2 neu", StateNote: "läuft"}}})
+			StateClass: "armed", Open: 3, LastRun: "13.11.2026 10:00", LastResult: "2 neu", StateNote: "läuft"}}})
 	for _, want := range []string{`href="/sync/p1"`, "ERP-Meldungen", "Scharf", "2 neu", "<b>3</b>", `action="/sync/new-web"`, "– alle Abteilungen –", "gespeichert"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Übersicht ohne %q", want)
@@ -577,7 +577,7 @@ func TestSyncTemplatesRender(t *testing.T) {
 	for _, edit := range []bool{true, false} {
 		for _, p := range []*extsync.Profile{empty, full} {
 			for _, tab := range []string{"source", "target", "maps", "comments"} {
-				d := SyncProfileData{P: p, Tab: tab, CanEdit: edit, CanDelete: edit, AllowWrite: true, StateLabel: "Entwurf", StateColor: "var(--muted)",
+				d := SyncProfileData{P: p, Tab: tab, CanEdit: edit, CanDelete: edit, AllowWrite: true, StateLabel: "Entwurf", StateClass: "draft",
 					ConnName: "ERP (Import)", TargetLabel: syncTargetLabels[p.TargetType], Connections: conns}
 				var table *extsync.TableInfo
 				if p.SourceTable != "" && edit {
@@ -679,5 +679,54 @@ func TestSyncRunSummary(t *testing.T) {
 		if got, bad := syncRunSummary(c.run); got != c.want || bad != c.bad {
 			t.Errorf("%+v: %q/%v, erwartet %q/%v", c.run, got, bad, c.want, c.bad)
 		}
+	}
+}
+
+// Letzte Runde (Browser): die Zustandsmarke trägt ihre Farbe als Klasse – eine
+// Farbe im style-Attribut verwirft html/template (ZgotmplZ).
+func TestSyncStateBadgeNoZgotmplZ(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	p := &extsync.Profile{ID: "p1", Name: "ERP", TargetType: extsync.RefTicket, SourceSchema: "dbo", SourceTable: "Meldungen", KeyColumns: []string{"Nr"}}
+	for _, state := range []string{extsync.StateDraft, extsync.StateTested, extsync.StateArmed, extsync.StateHalted, "unbekannt"} {
+		label, class := syncStateLabel(state)
+		pages := map[string]string{
+			"Profil":    renderPage(t, tmpl, "sync_profile", SyncProfileData{P: p, Tab: "ops", StateLabel: label, StateClass: class, TargetLabel: "Ticket", Ops: &SyncOpsView{}}),
+			"Übersicht": renderPage(t, tmpl, "sync", SyncPageData{Profiles: []SyncListRow{{ID: "p1", Name: "ERP", StateLabel: label, StateClass: class}}}),
+		}
+		for name, out := range pages {
+			if strings.Contains(out, "ZgotmplZ") {
+				t.Errorf("%s (%s): Stilangabe verworfen (ZgotmplZ)", name, state)
+			}
+			if !strings.Contains(out, `class="sy-state sy-state-`+class+`"`) {
+				t.Errorf("%s (%s): Klasse der Zustandsmarke fehlt", name, state)
+			}
+		}
+	}
+}
+
+// Letzte Runde (Browser): im Regel-Modus nennt der Kopf „je nach Regel“ mit
+// den Arten, und die Nachfrage vor dem ersten Scharfschalten zählt je Art aus
+// der Vorschau – sonst neutral „neue Vorgänge“.
+func TestSyncRuleModeLabels(t *testing.T) {
+	plain := &extsync.Profile{TargetType: extsync.RefFault}
+	if got := syncProfileTargetLabel(plain); got != "Störmeldung" {
+		t.Errorf("ohne Regeln: %q", got)
+	}
+	rules := &extsync.Profile{TargetType: extsync.RefFault, RowDefault: extsync.RefTicket,
+		RowRules: []extsync.TargetRule{{Kind: extsync.RefSetup}}}
+	if got := syncProfileTargetLabel(rules); got != "je nach Regel (Ticket, Rüstzeit)" {
+		t.Errorf("Regel-Modus: %q", got)
+	}
+	run := &extsync.Run{New: 3}
+	prev := []extsync.Preview{{IsNew: true, Target: extsync.RefTicket}, {IsNew: true, Target: extsync.RefTicket},
+		{IsNew: true, Target: extsync.RefSetup}, {IsNew: true, Backfill: true, Target: extsync.RefSetup}}
+	if got := syncArmNewLabel(plain, run, prev); got != "neue Störmeldung(s)" {
+		t.Errorf("ohne Regeln: %q", got)
+	}
+	if got := syncArmNewLabel(rules, run, prev); got != "neue Vorgänge (2 Tickets, 1 Rüstzeiten)" {
+		t.Errorf("je Art: %q", got)
+	}
+	if got := syncArmNewLabel(rules, &extsync.Run{New: 9}, prev); got != "neue Vorgänge" {
+		t.Errorf("Vorschau unvollständig: %q", got)
 	}
 }

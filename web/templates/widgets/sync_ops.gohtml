@@ -38,7 +38,7 @@
   {{else}}
   <p style="font-size:13px;margin-bottom:8px">Der erste Lauf würde im PDH anlegen:</p>
   <div class="sy-counts" style="margin-bottom:10px">
-    <span><b>{{if .Truncated}}mindestens {{end}}{{.New}}</b> neue {{$.TargetLabel}}(s) – mit Benachrichtigung wie von Hand angelegt</span>
+    <span><b>{{if .Truncated}}mindestens {{end}}{{.New}}</b> {{.NewLabel}} – mit Benachrichtigung wie von Hand angelegt</span>
     <span><b>{{.Backfilled}}</b> rückwirkend – still als Historie{{if .Archived}}, davon {{.Archived}} gleich archiviert{{end}}</span>
     {{if .Failed}}<span style="color:var(--red)"><b>{{.Failed}}</b> Meldung(en) mit Fehler</span>{{end}}
   </div>
@@ -55,7 +55,7 @@
 {{end}}
 
 <div class="card" style="margin-bottom:14px">
-  <div class="card-title"><span><i class="ti ti-activity"></i> Zustand</span><span class="sy-state" style="color:{{.StateColor}}">{{.StateLabel}}</span></div>
+  <div class="card-title"><span><i class="ti ti-activity"></i> Zustand</span><span class="sy-state sy-state-{{.StateClass}}">{{.StateLabel}}</span></div>
   <dl class="sy-kv" style="margin-bottom:12px">
     {{if $p.StateNote}}<dt>Hinweis</dt><dd>{{$p.StateNote}}</dd>{{end}}
     <dt>Takt hereinkommend</dt><dd>{{$o.Effective}}</dd>

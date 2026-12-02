@@ -481,7 +481,7 @@ func TestSyncTestAndOpsTemplatesRender(t *testing.T) {
 	p := &extsync.Profile{ID: "p1", Name: "ERP-Meldungen", TargetType: extsync.RefTicket, SourceSchema: "dbo", SourceTable: "Meldungen",
 		KeyColumns: []string{"Nr"}, MaxNew: 200, IntervalMinutes: 5, StateNote: "Zu viele neue Meldungen"}
 	render := func(d SyncProfileData) string {
-		d.P, d.StateLabel, d.StateColor, d.TargetLabel = p, "Getestet", "var(--accent)", "Ticket"
+		d.P, d.StateLabel, d.StateClass, d.TargetLabel = p, "Getestet", "tested", "Ticket"
 		return renderPage(t, tmpl, "sync_profile", d)
 	}
 	rows := []syncProbeOption{{Key: `["17"]`, Label: "17 – Lager heiß"}}
@@ -557,7 +557,7 @@ func TestSyncTestAndOpsTemplatesRender(t *testing.T) {
 	if strings.Contains(out, "Jetzt abgleichen") || strings.Contains(out, "pause-web") {
 		t.Error("Betrieb ohne sync.run zeigt Knöpfe")
 	}
-	out = ops(SyncOpsView{FirstArm: true, RunnerOn: true, Confirm: &syncArmConfirm{New: 12, Backfilled: 340, Archived: 300, MaxNew: 200}}, true, true)
+	out = ops(SyncOpsView{FirstArm: true, RunnerOn: true, Confirm: &syncArmConfirm{New: 12, NewLabel: "neue Ticket(s)", Backfilled: 340, Archived: 300, MaxNew: 200}}, true, true)
 	for _, want := range []string{"Vor dem ersten Scharfschalten", "<b>12</b> neue Ticket(s)", "<b>340</b> rückwirkend", "davon 300 gleich archiviert", "Ja, scharf schalten", `name="confirm" value="1"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Rückfrage ohne %q", want)

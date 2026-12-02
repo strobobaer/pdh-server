@@ -12,6 +12,7 @@
 .sy-tpl-form .form-group{margin-bottom:0}
 .sy-state{display:inline-flex;align-items:center;gap:6px;font-weight:600;font-size:12px;white-space:nowrap}
 .sy-state::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.sy-state-draft{color:var(--muted)}.sy-state-tested{color:var(--info)}.sy-state-armed{color:var(--ok)}.sy-state-halted{color:var(--err)}
 .sy-wrap{overflow-x:auto}
 .sy-tbl{border-collapse:collapse;width:100%;font-size:12.5px}
 .sy-tbl th{text-align:left;padding:6px 10px;border-bottom:1px solid var(--border);white-space:nowrap;color:var(--muted);font-weight:500}
@@ -53,7 +54,7 @@
   <div>
     <div class="rec-sub" style="font-size:12px"><a href="/sync" style="color:var(--accent)"><i class="ti ti-arrow-left"></i> Abgleich</a> · Profil</div>
     <h1><i class="ti ti-arrows-exchange"></i> {{$p.Name}}
-      <span class="sy-state" style="color:{{.StateColor}}">{{.StateLabel}}</span>
+      <span class="sy-state sy-state-{{.StateClass}}">{{.StateLabel}}</span>
     </h1>
     <div class="rec-sub" style="font-size:12px">{{if .ConnName}}{{.ConnName}}{{else}}<span style="color:var(--red)">Verbindung fehlt</span>{{end}}{{if $p.SourceTable}} · {{$p.SourceSchema}}.{{$p.SourceTable}}{{end}} → {{.TargetLabel}}{{if $p.StateNote}} · {{$p.StateNote}}{{end}}</div>
   </div>
