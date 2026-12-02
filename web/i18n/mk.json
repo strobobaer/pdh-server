@@ -1704,5 +1704,20 @@
  "kein Termin": "без рок",
  "Zuständig": "Задолжен",
  "Termin": "Рок",
- "Die Kurzansicht konnte nicht geladen werden.": "Прегледот не можеше да се вчита."
+ "Die Kurzansicht konnte nicht geladen werden.": "Прегледот не можеше да се вчита.",
+ "Lagerort einer anderen Abteilung": "Магацинска локација на друг оддел",
+ "Die Abteilung des Ziels konnte nicht gelesen werden.": "Одделот на целта не можеше да се прочита.",
+ "Für diese Abteilung fehlt das Recht „Lager bearbeiten“.": "За овој оддел недостасува правото „Уредување магацин“.",
+ "Ohne Abteilung (für alle sichtbar) darf einen Lagerort nur stellen, wer das Lager überall bearbeiten darf.": "Магацинска локација без оддел (видлива за сите) може да постави само тој што смее да го уредува магацинот насекаде.",
+ "Der Lagerort käme damit in eine Abteilung, in der das Recht „Lager bearbeiten“ fehlt.": "Со тоа магацинската локација би дошла во оддел каде недостасува правото „Уредување магацин“.",
+ "Abteilung nicht gefunden.": "Одделот не е пронајден.",
+ "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen.": "Магацинска локација без оддел (видлива за сите) може да создаде само тој што смее да создава локации насекаде – изберете оддел.",
+ "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "За оваа магацинска локација недостасува правото „Магацин: создавање резервни делови и локации“.",
+ "Lagerort nicht gefunden.": "Магацинската локација не е пронајдена.",
+ "Die Daten konnten nicht geladen werden.": "Податоците не можеа да се вчитаат.",
+ "Keine Berechtigung (Lager bearbeiten)": "Нема дозвола (Уредување магацин)",
+ "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "Одделот на магацинската локација не можеше да се прочита.",
+ "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "За одделот на ова постројство недостасува правото „Уредување магацин“.",
+ "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Ставка %d: За оваа магацинска локација недостасува правото за книжење.",
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Ставка %s: За оваа магацинска локација недостасува правото „Уредување магацин“."
 }

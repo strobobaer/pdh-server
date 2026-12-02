@@ -1704,5 +1704,20 @@
  "kein Termin": "no due date",
  "Zuständig": "Assigned",
  "Termin": "Due date",
- "Die Kurzansicht konnte nicht geladen werden.": "The summary could not be loaded."
+ "Die Kurzansicht konnte nicht geladen werden.": "The summary could not be loaded.",
+ "Lagerort einer anderen Abteilung": "Storage location of another department",
+ "Die Abteilung des Ziels konnte nicht gelesen werden.": "The department of the target could not be read.",
+ "Für diese Abteilung fehlt das Recht „Lager bearbeiten“.": "You lack the permission “Edit stock” for this department.",
+ "Ohne Abteilung (für alle sichtbar) darf einen Lagerort nur stellen, wer das Lager überall bearbeiten darf.": "Only someone who may edit stock everywhere may set a storage location to no department (visible to all).",
+ "Der Lagerort käme damit in eine Abteilung, in der das Recht „Lager bearbeiten“ fehlt.": "This would move the storage location into a department where you lack the permission “Edit stock”.",
+ "Abteilung nicht gefunden.": "Department not found.",
+ "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen.": "Only someone who may create storage locations everywhere may create one without a department (visible to all) – please choose a department.",
+ "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "You lack the permission “Stock: create spare parts and storage locations” for this storage location.",
+ "Lagerort nicht gefunden.": "Storage location not found.",
+ "Die Daten konnten nicht geladen werden.": "The data could not be loaded.",
+ "Keine Berechtigung (Lager bearbeiten)": "No permission (Edit stock)",
+ "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "The department of the storage location could not be read.",
+ "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "You lack the permission “Edit stock” for the department of this asset.",
+ "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Item %d: You lack the permission to book at this storage location.",
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Item %s: You lack the permission “Edit stock” for this storage location."
 }

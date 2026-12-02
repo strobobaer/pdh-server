@@ -178,14 +178,19 @@ func (h *Handler) PartLabelsPage(w http.ResponseWriter, r *http.Request) {
 			data.Params = append(data.Params, struct{ Key, Value string }{k, v})
 		}
 	}
-	data.Tree, data.StockOnly = h.storageTree(ctx, q["node"]), q.Get("stock") == "1"
+	// Abteilung (0.82.100): nur sichtbare Teile und Lagerorte; Fehler heißen „nichts sichtbar“
+	sc, err := h.stockScopeFor(r)
+	if err != nil {
+		componentLog("etiketten").Error().Err(err).Msg("abteilungen für etiketten")
+		sc = stockScope{}
+	}
+	data.Tree, data.StockOnly = h.storageTree(ctx, q["node"], sc), q.Get("stock") == "1"
 	data.CanDesign = h.canLabelDesign(r)
 	var items []labelItem
 	if len(q["part"]) == 0 && len(q["node"]) == 0 && q.Get("list") != "1" {
 		data.NeedSelect = true
 	} else {
-		var err error
-		if items, err = h.loadLabelItems(ctx, q); err != nil {
+		if items, err = h.loadLabelItems(ctx, q, sc); err != nil {
 			data.Error = err.Error()
 		}
 	}
@@ -270,14 +275,19 @@ func clampInt(s string, def, min, max int) int {
 
 const maxLabels = 1000
 
-func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string) ([]labelItem, error) {
+// loadLabelItems: Etiketten der Auswahl q – nur Teile und Lagerorte, die sc sieht (Bestand an
+// fremden Orten ergibt ein Etikett ohne Lagerort bzw. bei der Auswahl nach Ort keines).
+func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string, sc stockScope) ([]labelItem, error) {
 	get := func(k string) string {
 		if v := q[k]; len(v) > 0 {
 			return strings.TrimSpace(v[0])
 		}
 		return ""
 	}
-	_, paths := h.storagePaths(ctx)
+	if sc.none() {
+		return nil, nil
+	}
+	_, paths, _ := h.stockVisiblePaths(ctx, sc)
 	where := []string{"sp.active"}
 	var args []interface{}
 	add := func(cond string, v interface{}) {
@@ -327,7 +337,10 @@ func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string) ([]
 	default:
 		return nil, fmt.Errorf("keine Auswahl – Etiketten aus einem Ersatzteil, einem Lagerplatz oder der Ersatzteilliste aufrufen")
 	}
-	rows, err := h.db.Query(ctx, `
+	args = append(args, sc.sqlDepts())
+	where = append(where, stockPartVisibleSQL("sp", len(args)))
+	stockCond = "(" + stockCond + ") AND " + stockNodeColVisibleSQL("st.storage_node_id", len(args))
+	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+`
 		SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.category, ''), sp.unit, sp.min_qty::float8,
 		       COALESCE(st.storage_node_id::text, ''), COALESCE(NULLIF(lmf.name, ''), sp.manufacturer, ''), COALESCE(sp.manufacturer_part, ''), COALESCE(sp.ean, '')
 		FROM spare_parts sp

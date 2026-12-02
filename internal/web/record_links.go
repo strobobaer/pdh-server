@@ -115,17 +115,18 @@ func historyModuleOf(key string, can func(h *Handler, r *http.Request, id string
 // die Historie sonst jedem Angemeldeten offen stünde; jedes Modul prüft hier genau das, was
 // seine Detailseite prüft.
 var historyModules = map[string]historyModule{
-	// Störung (FaultDetail, handler.go), Ticket (TicketDetail), Aufgabe, Wartung, Ersatzteil (PartDetailPage,
-	// parts.go): die Seiten verlangen nur die Anmeldung (und die Abteilungssperre) – wer dort nur „lösen“,
-	// „buchen“ o. Ä. darf, sieht auch die Historie. Projekt und KVP: Ansichtsrecht oder beteiligt
-	// (historyViewRight → canViewRec).
+	// Störung (FaultDetail, handler.go), Ticket (TicketDetail), Aufgabe, Wartung: die Seiten verlangen nur
+	// die Anmeldung (und die Abteilungssperre) – wer dort nur „lösen“ o. Ä. darf, sieht auch die Historie.
+	// Projekt und KVP: Ansichtsrecht oder beteiligt (historyViewRight → canViewRec).
 	"fault":            historyModuleOf("fault", historyLogin),
 	"ticket":           historyModuleOf("ticket", historyLogin),
 	"task":             historyModuleOf("task", historyLogin),
 	"maintenance_task": historyModuleOf("maintenance_task", historyLogin),
 	"project":          historyModuleOf("project", historyViewRight("project")),
 	"kvp":              historyModuleOf("kvp", historyViewRight("kvp")),
-	"part":             historyModuleOf("part", historyLogin),
+	// Ersatzteil: PartDetailPage (parts.go) – ein Lager-Recht in einer Abteilung des Teils (bis
+	// 0.82.99 sah die Historie jeder Angemeldete)
+	"part": historyModuleOf("part", func(h *Handler, r *http.Request, id string) bool { return h.canSeePart(r, id) }),
 	// Rüstzeit: SetupDetailPage (setup_pages.go) – permSetupView in der Abteilung der Rüstzeit
 	"setup": historyModuleOf("setup", func(h *Handler, r *http.Request, id string) bool {
 		return h.setupCan(r, permSetupView, id)
@@ -143,10 +144,8 @@ var historyModules = map[string]historyModule{
 	}),
 	// Anlage: InfraDetail (infra_web.go) – infrastructure.view oder .edit
 	"infrastructure": historyModuleOf("infrastructure", func(h *Handler, r *http.Request, id string) bool { return h.canViewInfra(r) }),
-	// Lagerort: StorageDetailPage (storage_detail.go) – inventory.view oder .edit
-	"storage": historyModuleOf("storage", func(h *Handler, r *http.Request, id string) bool {
-		return h.hasPerm(r, "inventory.view") || h.hasPerm(r, "inventory.edit")
-	}),
+	// Lagerort: StorageDetailPage (storage_detail.go) – ein Lager-Recht in der Abteilung des Orts
+	"storage": historyModuleOf("storage", func(h *Handler, r *http.Request, id string) bool { return h.canSeeStorage(r, id) }),
 	// Partner: PartnerDetail (partners.go) – directory.view oder .edit
 	"business_partner": historyModuleOf("business_partner", func(h *Handler, r *http.Request, id string) bool { return h.canViewPartners(r) }),
 	// Bestellung: PurchaseDetailPage (purchases.go) – procurement.view in der Abteilung der Bestellung
@@ -554,6 +553,13 @@ func (h *Handler) canViewRecord(r *http.Request, m fieldModule, id string) bool 
 	// (view_rights.go); „bearbeiten“ schließt das Ansehen nicht ein.
 	if _, ok := viewRights[m.Key]; ok {
 		return h.canViewRec(r, m.Key, id)
+	}
+	// Ersatzteil und Lagerort: Lager-Recht in der Abteilung des Datensatzes (0.82.100)
+	switch m.Key {
+	case "part":
+		return h.canSeePart(r, id)
+	case "storage":
+		return h.canSeeStorage(r, id)
 	}
 	return h.hasPerm(r, m.ViewPerm) || h.hasPerm(r, m.EditPerm)
 }

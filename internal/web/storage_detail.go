@@ -55,6 +55,18 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
+	// Abteilung (0.82.100): ein Ort einer fremden Abteilung gilt als nicht vorhanden
+	if !h.canSeeStorage(r, id) {
+		http.Error(w, tr(h.requestLang(r), "Lagerort nicht gefunden."), http.StatusNotFound)
+		return
+	}
+	sc, err := h.stockScopeFor(r)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilungen für den lagerort laden")
+		http.Error(w, tr(h.requestLang(r), "Die Daten konnten nicht geladen werden."), http.StatusInternalServerError)
+		return
+	}
+	deps := sc.sqlDepts()
 	d := StorageDetailData{ID: id, MovementParts: map[string]string{}}
 	var desc, loc, cap *string
 	if err := h.db.QueryRow(ctx, `SELECT name, type::text, description, location, capacity FROM storage_nodes WHERE id = $1::uuid`, id).
@@ -66,12 +78,12 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.TypeLabel, d.Icon = storageNodeLabels[d.Type], storageNodeIcons[d.Type]
 	d.BaseData = h.baseData(r, "storage", d.Name, "Unterplätze")
 
-	// Pfad (Brotkrumen) von der Wurzel bis zum Platz
+	// Pfad (Brotkrumen) von der Wurzel bis zum Platz – nur sichtbare Orte
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE up AS (
 			SELECT id, parent_id, name, 0 AS depth FROM storage_nodes WHERE id = $1::uuid
 			UNION ALL SELECT n.id, n.parent_id, n.name, up.depth + 1 FROM storage_nodes n JOIN up ON n.id = up.parent_id
-		) SELECT id::text, name FROM up WHERE depth > 0 ORDER BY depth DESC`, id); err == nil {
+		) SELECT id::text, name FROM up WHERE depth > 0 AND `+stockNodeColVisibleSQL("up.id", 2)+` ORDER BY depth DESC`, id, deps); err == nil {
 		for rows.Next() {
 			var c storageCrumb
 			if rows.Scan(&c.ID, &c.Name) == nil {
@@ -91,7 +103,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		)
 		SELECT n.id::text, n.name, n.type::text, COALESCE(c.parts, 0)
 		FROM storage_nodes n LEFT JOIN counts c ON c.top = n.id
-		WHERE n.parent_id = $1::uuid AND n.active ORDER BY n.name`, id); err == nil {
+		WHERE n.parent_id = $1::uuid AND n.active AND `+stockNodeVisibleSQL("n", 2)+` ORDER BY n.name`, id, deps); err == nil {
 		for rows.Next() {
 			var c storageChild
 			var typ string
@@ -103,7 +115,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 
-	_, paths := h.storagePaths(ctx)
+	_, paths, _ := h.stockVisiblePaths(ctx, sc)
 	var value float64
 	movMode := h.sortMode(r, "moves")
 	d.MovesBar = h.sortBar(r, "moves", movMode, r.URL.Path+"?tab=moves", "")
@@ -113,8 +125,8 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		SELECT sp.id::text, sp.part_number, sp.name, sp.unit, st.qty::float8, sp.min_qty::float8, sp.critical_qty::float8,
 		       sp.stock_qty::float8, sp.price::float8, st.storage_node_id::text
 		FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id AND sp.active
-		WHERE st.storage_node_id IN (SELECT id FROM sub)
-		ORDER BY sp.name`, id); err == nil {
+		WHERE st.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("st.storage_node_id", 2)+`
+		ORDER BY sp.name`, id, deps); err == nil {
 		seen := map[string]bool{}
 		for rows.Next() {
 			var s storageStockRow
@@ -145,8 +157,8 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
 		LEFT JOIN users u ON u.id = sm.created_by
-		WHERE sm.storage_node_id IN (SELECT id FROM sub)
-		ORDER BY `+movesOrder(movMode)+` LIMIT 200`, id); err == nil {
+		WHERE sm.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("sm.storage_node_id", 2)+`
+		ORDER BY `+movesOrder(movMode)+` LIMIT 200`, id, deps); err == nil {
 		for rows.Next() {
 			var mv PartMovementRow
 			var at time.Time

@@ -1704,5 +1704,20 @@
  "kein Termin": "fără termen",
  "Zuständig": "Responsabil",
  "Termin": "Termen",
- "Die Kurzansicht konnte nicht geladen werden.": "Rezumatul nu a putut fi încărcat."
+ "Die Kurzansicht konnte nicht geladen werden.": "Rezumatul nu a putut fi încărcat.",
+ "Lagerort einer anderen Abteilung": "Locație de depozitare a altui departament",
+ "Die Abteilung des Ziels konnte nicht gelesen werden.": "Departamentul destinației nu a putut fi citit.",
+ "Für diese Abteilung fehlt das Recht „Lager bearbeiten“.": "Pentru acest departament lipsește dreptul „Editare depozit”.",
+ "Ohne Abteilung (für alle sichtbar) darf einen Lagerort nur stellen, wer das Lager überall bearbeiten darf.": "Doar cine poate edita depozitul peste tot poate lăsa o locație fără departament (vizibilă pentru toți).",
+ "Der Lagerort käme damit in eine Abteilung, in der das Recht „Lager bearbeiten“ fehlt.": "Astfel locația ar ajunge într-un departament în care lipsește dreptul „Editare depozit”.",
+ "Abteilung nicht gefunden.": "Departamentul nu a fost găsit.",
+ "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen.": "Doar cine poate crea locații de depozitare peste tot poate crea una fără departament (vizibilă pentru toți) – alegeți un departament.",
+ "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "Pentru această locație lipsește dreptul „Depozit: creare piese de schimb și locații”.",
+ "Lagerort nicht gefunden.": "Locația de depozitare nu a fost găsită.",
+ "Die Daten konnten nicht geladen werden.": "Datele nu au putut fi încărcate.",
+ "Keine Berechtigung (Lager bearbeiten)": "Fără drept (Editare depozit)",
+ "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "Departamentul locației de depozitare nu a putut fi citit.",
+ "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "Pentru departamentul acestei instalații lipsește dreptul „Editare depozit”.",
+ "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Poziția %d: Pentru această locație lipsește dreptul de înregistrare.",
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Poziția %s: Pentru această locație lipsește dreptul „Editare depozit”."
 }

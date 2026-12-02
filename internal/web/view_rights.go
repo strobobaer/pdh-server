@@ -44,6 +44,10 @@ func kvpPeopleSQL(alias, param string) string {
 
 var errViewNoDB = errors.New("keine datenbank")
 
+// errViewDeptUnsupported: Typ mit eigener Abteilungsquelle (Ersatzteil, Lagerort), die
+// viewDepartments/allRecordDepartments nicht lesen – fail-closed statt „keine Abteilung“.
+var errViewDeptUnsupported = errors.New("abteilungen: typ hier nicht unterstützt")
+
 // msgRecordNotVisible: Meldung, wenn jemand einen Vorgang verknüpfen will, den er nicht sehen darf.
 const msgRecordNotVisible = "Keine Berechtigung: Diesen Vorgang darfst du nicht ansehen."
 
@@ -118,6 +122,11 @@ func (h *Handler) viewDepartments(ctx context.Context, refType, id string) ([]st
 	}
 	src, ok := recordDeptSource[refAlias(refType)]
 	if !ok {
+		// "part" und "storage" stehen seit 0.82.100 nicht in recordDeptSource (eigene Sichten,
+		// recordDeptQuery) – hier nie „keine Abteilung“ (= für alle sichtbar) melden.
+		if refAlias(refType) == "part" || refAlias(refType) == "storage" {
+			return nil, errViewDeptUnsupported
+		}
 		return nil, nil
 	}
 	if h.db == nil {
@@ -154,6 +163,9 @@ func (h *Handler) allRecordDepartments(ctx context.Context, refType string) (map
 	out := map[string][]string{}
 	src, ok := recordDeptSource[refAlias(refType)]
 	if !ok {
+		if refAlias(refType) == "part" || refAlias(refType) == "storage" { // wie viewDepartments
+			return nil, errViewDeptUnsupported
+		}
 		return out, nil
 	}
 	if h.db == nil {

@@ -3324,6 +3324,8 @@ type StorageNodeView struct {
 	ChildTypeLabel string
 	ParentID       string // "" = Lagerort ganz oben (Bearbeiten: „Liegt in“)
 	Children       []StorageNodeView
+	// Abteilung (Migration 241): eigene und wirksame (geerbt); "" = keine
+	DeptOwn, DeptEff string
 }
 
 type StoragePageData struct {
@@ -3400,38 +3402,91 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 		BulkOpen: r.URL.Query().Get("bulk") == "1", BulkDone: r.URL.Query().Get("bulkdone"), BulkErr: r.URL.Query().Get("bulkerr"),
 		OpenID: r.URL.Query().Get("open"),
 	}
+	// Abteilung (0.82.100): nur Orte, für die die Person ein Lager-Recht in deren Abteilung hat
+	// (Orte ohne Abteilung sieht jeder mit einem Lager-Recht); Fehler heißen „nichts sichtbar“.
+	sc, scErr := h.stockScopeFor(r)
+	own, eff, depErr := h.stockNodeDepts(r.Context())
+	if scErr != nil || depErr != nil {
+		componentLog("lager").Error().Err(errors.Join(scErr, depErr)).Msg("abteilungen der lagerorte laden")
+		sc = stockScope{}
+	}
+	visible := func(id string) bool { return sc.seesDepts(deptOne(eff[id]), deptListHas) }
+	var full []StorageNodeView // sichtbare Orte, vor dem Schlagwort-Filter
 	if tree, err := h.storage.GetTree(r.Context()); err == nil {
 		for _, n := range tree {
-			data.Tree = append(data.Tree, storageNodeView(n))
+			full = append(full, storageNodeView(n))
 		}
+		if !sc.All {
+			full = pruneStorageTreeByDept(full, visible)
+		}
+		setStorageNodeDepts(full, own, eff)
+		data.Tree = full
 		if tagIDs := h.categoryFilterIDs(r, "storage"); tagIDs != nil {
 			data.Tree = pruneStorageTree(data.Tree, tagIDs)
 		}
 		data.Targets = storageTargets(data.Tree)
 	}
-	if stats, err := h.storage.GetStats(r.Context()); err == nil {
-		data.Stats = stats
+	if sc.All {
+		if stats, err := h.storage.GetStats(r.Context()); err == nil {
+			data.Stats = stats
+		}
+	} else { // Kennzahlen nur über die sichtbaren Orte
+		for _, t := range []string{"lagerort", "regal", "fach", "platz"} {
+			data.Stats[t] = 0
+		}
+		countStorageTypes(full, data.Stats)
 	}
 	h.render(w, "storage", data)
 }
 
+// storageFormFail: Fehler eines Lagerort-Formulars (htmx: Status ≠ 2xx, Text im Formular).
+func storageFormFail(w http.ResponseWriter, status int, msg string) {
+	w.Header().Set("Content-Type", "text/html")
+	w.WriteHeader(status)
+	fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(msg))
+}
+
+// StorageCreateRoot: POST /storage – neuer Lagerort ganz oben. Feld department_id: eigene
+// Abteilung (nur mit inventory.create und inventory.edit in ihr); ohne Abteilung (für alle
+// sichtbar) nur mit inventory.create überall.
 func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	u := getUser(r)
-	_, err := h.storage.Create(r.Context(), nil, r.FormValue("name"), "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID)
-	w.Header().Set("Content-Type", "text/html")
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
-		fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(err.Error()))
+	lang := h.requestLang(r)
+	var dept *string
+	if d := strings.TrimSpace(r.FormValue("department_id")); d != "" {
+		if !bareUUIDRe.MatchString(d) || !h.departmentExists(r, d) {
+			storageFormFail(w, http.StatusBadRequest, tr(lang, "Abteilung nicht gefunden."))
+			return
+		}
+		if h.rbac == nil || !h.hasPermIn(r, "inventory.create", []string{d}) || !h.mayAssignStorageDept(r, d) {
+			storageFormFail(w, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager bearbeiten“."))
+			return
+		}
+		dept = &d
+	} else if !h.stockPermAll(r, "inventory.create") {
+		storageFormFail(w, http.StatusForbidden, tr(lang, "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen."))
 		return
 	}
+	_, err := h.storage.CreateWithDept(r.Context(), nil, r.FormValue("name"), "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
+	if err != nil {
+		storageFormFail(w, http.StatusBadRequest, err.Error()) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
+		return
+	}
+	w.Header().Set("Content-Type", "text/html")
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// StorageAddChild: POST /storage/{id}/children-web – Unterort mit inventory.create in der
+// Abteilung des Elternknotens (er erbt sie).
 func (h *Handler) StorageAddChild(w http.ResponseWriter, r *http.Request) {
 	parentID := chi.URLParam(r, "id")
 	r.ParseForm()
 	u := getUser(r)
+	if !h.hasPermRec(r, "inventory.create", "storage", parentID) {
+		storageFormFail(w, http.StatusForbidden, tr(h.requestLang(r), "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
+		return
+	}
 	_, err := h.storage.Create(r.Context(), &parentID, r.FormValue("name"), r.FormValue("type"), r.FormValue("description"), "", r.FormValue("capacity"), u.ID)
 	w.Header().Set("Content-Type", "text/html")
 	if err != nil {

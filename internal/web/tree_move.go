@@ -153,8 +153,9 @@ func (h *Handler) infraMove(r *http.Request, id, parent, from string) (string, e
 	return msg, nil
 }
 
-// StorageMoveWeb: POST /storage/{id}/move – Recht inventory.edit (das Lager hat keine
-// Abteilungen); Ebenen und Schleifen prüft storage.ChangeStructure.
+// StorageMoveWeb: POST /storage/{id}/move – Recht inventory.edit in der Abteilung des Orts
+// (seit 0.82.100 haben Lagerorte Abteilungen); das Ziel prüft storageDeptChangeOK, Ebenen
+// und Schleifen prüft storage.ChangeStructure.
 func (h *Handler) StorageMoveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	_ = r.ParseForm()
@@ -165,12 +166,16 @@ func (h *Handler) StorageMoveWeb(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) storageMove(r *http.Request, id, parent, from string) (string, error) {
 	ctx := r.Context()
-	if !h.canEditStorage(r) {
+	if !h.hasPermRec(r, "inventory.edit", "storage", id) {
 		return "", treeMoveFail(http.StatusForbidden, "Keine Berechtigung (Lager bearbeiten)")
 	}
 	old, err := h.storage.GetSubtree(ctx, id)
 	if err != nil || old == nil {
 		return "", treeMoveFail(http.StatusNotFound, "Lagerort nicht gefunden")
+	}
+	own, eff, err := h.storageDeptOf(ctx, id)
+	if err != nil {
+		return "", err
 	}
 	cur := ""
 	if old.ParentID != nil {
@@ -181,6 +186,11 @@ func (h *Handler) storageMove(r *http.Request, id, parent, from string) (string,
 	}
 	if cur == parent {
 		return "„" + old.Name + "“ liegt schon dort.", nil
+	}
+	// Abteilung: das Ziel darf den Ort nicht in eine Abteilung ohne Recht bringen und nicht
+	// „ohne Abteilung“ (für alle sichtbar) machen, wenn er vorher eine hatte
+	if ok, why := h.storageDeptChange(r, eff, own, own, parent); !ok {
+		return "", treeMoveFail(http.StatusForbidden, why)
 	}
 	in := storage.StructureInput{Name: old.Name, Description: old.Description, Location: old.Location, Capacity: old.Capacity, Type: old.Type}
 	if parent != "" {

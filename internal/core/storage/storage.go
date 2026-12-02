@@ -58,6 +58,7 @@ type Node struct {
 	Location     string    `json:"location,omitempty"`
 	Capacity     string    `json:"capacity,omitempty"`
 	CurrentParts int       `json:"current_parts"`
+	DepartmentID *string   `json:"department_id,omitempty"` // eigene Abteilung (Migration 241); nur beim Anlegen gesetzt
 	Active       bool      `json:"active"`
 	CreatedBy    string    `json:"created_by"`
 	CreatedAt    time.Time `json:"created_at"`
@@ -73,10 +74,10 @@ func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
 func (r *Repository) Create(ctx context.Context, n *Node) error {
 	return r.db.QueryRow(ctx,
-		`INSERT INTO storage_nodes (id, parent_id, name, type, description, location, capacity, created_by)
-		 VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7)
+		`INSERT INTO storage_nodes (id, parent_id, name, type, description, location, capacity, created_by, department_id)
+		 VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8::uuid)
 		 RETURNING id, current_parts, active, created_at, updated_at`,
-		n.ParentID, n.Name, n.Type, n.Description, n.Location, n.Capacity, n.CreatedBy,
+		n.ParentID, n.Name, n.Type, n.Description, n.Location, n.Capacity, n.CreatedBy, n.DepartmentID,
 	).Scan(&n.ID, &n.CurrentParts, &n.Active, &n.CreatedAt, &n.UpdatedAt)
 }
 
@@ -177,6 +178,12 @@ func NewService(repo *Repository) *Service { return &Service{repo: repo} }
 // Create legt einen neuen Knoten an. parentID == nil bedeutet: neuer
 // Wurzelknoten, muss dann vom Typ "lagerort" sein.
 func (s *Service) Create(ctx context.Context, parentID *string, name, nodeType, description, location, capacity, userID string) (*Node, error) {
+	return s.CreateWithDept(ctx, parentID, name, nodeType, description, location, capacity, userID, nil)
+}
+
+// CreateWithDept: wie Create, mit eigener Abteilung des neuen Knotens (nil = keine, er erbt
+// vom Elternknoten). Die Rechte dazu prüft der Aufrufer.
+func (s *Service) CreateWithDept(ctx context.Context, parentID *string, name, nodeType, description, location, capacity, userID string, deptID *string) (*Node, error) {
 	t, ok := validType(nodeType)
 	if !ok {
 		return nil, fmt.Errorf("ungültiger typ %q (erlaubt: lagerort, regal, fach, platz)", nodeType)
@@ -196,7 +203,7 @@ func (s *Service) Create(ctx context.Context, parentID *string, name, nodeType, 
 		}
 	}
 
-	n := &Node{ParentID: parentID, Name: name, Type: t, Description: description, Location: location, Capacity: capacity, CreatedBy: userID}
+	n := &Node{ParentID: parentID, Name: name, Type: t, Description: description, Location: location, Capacity: capacity, CreatedBy: userID, DepartmentID: deptID}
 	return n, s.repo.Create(ctx, n)
 }
 

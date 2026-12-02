@@ -672,12 +672,15 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 }
 
 // Handler: Schnittstelle /api/v1/inventory. BookAllowed prüft eine Buchung über
-// POST /book über das Recht der Route hinaus (Korrektur-Recht, Abteilung je Teil und
+// POST /book über das Recht der Route hinaus (Korrektur-Recht, Abteilung je Lagerort und
 // Bezug, Bezug offen) – gesetzt von der Weboberfläche (main.go). Ohne Prüfung lehnt die
-// Route jede Buchung ab (fail-closed).
+// Route jede Buchung ab (fail-closed). StocktakeAllowed prüft die schreibenden Wege der
+// Inventur mit allen Lagerorten der Sitzung (Recht in der Abteilung jedes Orts, 0.82.100);
+// ohne Prüfung lehnen sie ab.
 type Handler struct {
-	svc         *Service
-	BookAllowed func(r *http.Request, in *BookMovementInput) (status int, msg string)
+	svc              *Service
+	BookAllowed      func(r *http.Request, in *BookMovementInput) (status int, msg string)
+	StocktakeAllowed func(r *http.Request, nodeIDs []string) (status int, msg string)
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }

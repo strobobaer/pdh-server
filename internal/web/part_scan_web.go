@@ -440,6 +440,13 @@ func (h *Handler) InventoryScanApplyWeb(w http.ResponseWriter, r *http.Request) 
 		scanBack(w, r, id, "", errors.New("Keine Position zum Buchen ausgewählt"))
 		return
 	}
+	// Abteilung (0.82.100): jeder Lagerort braucht inventory.edit in seiner Abteilung
+	for _, p := range todo {
+		if !h.hasPermRec(r, "inventory.edit", "storage", p.store) {
+			scanBack(w, r, id, "", errors.New(tr(h.requestLang(r), "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.", p.pos)))
+			return
+		}
+	}
 	ref := "Lieferschein"
 	if noteNo != "" {
 		ref += " " + noteNo

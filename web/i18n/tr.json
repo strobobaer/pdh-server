@@ -1704,5 +1704,20 @@
  "kein Termin": "termin yok",
  "Zuständig": "Sorumlu",
  "Termin": "Termin",
- "Die Kurzansicht konnte nicht geladen werden.": "Özet yüklenemedi."
+ "Die Kurzansicht konnte nicht geladen werden.": "Özet yüklenemedi.",
+ "Lagerort einer anderen Abteilung": "Başka bir departmanın depo yeri",
+ "Die Abteilung des Ziels konnte nicht gelesen werden.": "Hedefin departmanı okunamadı.",
+ "Für diese Abteilung fehlt das Recht „Lager bearbeiten“.": "Bu departman için „Depoyu düzenle” yetkisi eksik.",
+ "Ohne Abteilung (für alle sichtbar) darf einen Lagerort nur stellen, wer das Lager überall bearbeiten darf.": "Bir depo yerini departmansız (herkese görünür) yapmayı yalnızca depoyu her yerde düzenleyebilen kişi yapabilir.",
+ "Der Lagerort käme damit in eine Abteilung, in der das Recht „Lager bearbeiten“ fehlt.": "Depo yeri böylece „Depoyu düzenle” yetkisinin eksik olduğu bir departmana geçerdi.",
+ "Abteilung nicht gefunden.": "Departman bulunamadı.",
+ "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen.": "Departmansız (herkese görünür) bir depo yerini yalnızca her yerde depo yeri oluşturabilen kişi oluşturabilir – lütfen bir departman seçin.",
+ "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“.": "Bu depo yeri için „Depo: yedek parça ve depo yeri oluştur” yetkisi eksik.",
+ "Lagerort nicht gefunden.": "Depo yeri bulunamadı.",
+ "Die Daten konnten nicht geladen werden.": "Veriler yüklenemedi.",
+ "Keine Berechtigung (Lager bearbeiten)": "Yetki yok (Depoyu düzenle)",
+ "Die Abteilung des Lagerorts konnte nicht gelesen werden.": "Depo yerinin departmanı okunamadı.",
+ "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.": "Bu tesisin departmanı için „Depoyu düzenle” yetkisi eksik.",
+ "Position %d: Für diesen Lagerort fehlt das Recht zum Buchen.": "Kalem %d: Bu depo yeri için kayıt yetkisi eksik.",
+ "Position %s: Für diesen Lagerort fehlt das Recht „Lager bearbeiten“.": "Kalem %s: Bu depo yeri için „Depoyu düzenle” yetkisi eksik."
 }

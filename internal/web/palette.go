@@ -211,23 +211,31 @@ func palettePartItems(lang string, parts []palettePart, allow func(id string) bo
 }
 
 // paletteParts: aktive Ersatzteile, deren Name, Teilenummer oder Hersteller-Nummer q
-// enthält – nur mit inventory.view in der Abteilung des Teils (über seine Anlage, wie
-// hasPermRec), Hinweis in der Sprache lang. Die Abteilungen kommen in einer Abfrage; scheitert sie, gibt es keine
-// Treffer (fail-closed, anders als recordDepartments).
+// enthält – nur mit einem Lager-Recht (inventoryPagePerms) in einer Abteilung des Teils
+// (Anlage ∪ Orte mit Bestand oder Reservierung, seit 0.82.100; ohne Abteilung: Recht
+// irgendwo). Der Lagerort im Hinweis ist nur ein sichtbarer Ort. Hinweis in der Sprache lang.
+// Die Abteilungen kommen in einer Abfrage; scheitert sie, gibt es keine Treffer (fail-closed,
+// anders als recordDepartments).
 func (h *Handler) paletteParts(r *http.Request, q, lang string) []paletteItem {
 	q = strings.TrimSpace(q)
-	if h.db == nil || h.rbac == nil || len([]rune(q)) < 2 || !h.hasPerm(r, "inventory.view") {
+	if h.db == nil || h.rbac == nil || len([]rune(q)) < 2 || !h.canSeeInventory(r) {
 		return nil
 	}
 	ctx := r.Context()
-	rows, err := h.db.Query(ctx, `SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.stock_qty::float8,
+	sc, err := h.stockScopeFor(r)
+	if err != nil || sc.none() {
+		return nil
+	}
+	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+`
+		SELECT sp.id::text, sp.part_number, sp.name, COALESCE(sp.unit, ''), sp.stock_qty::float8,
 		       COALESCE((SELECT st.storage_node_id::text FROM spare_part_stock st
-		                 WHERE st.part_id = sp.id AND st.qty > 0 ORDER BY st.qty DESC LIMIT 1), ''),
-		       (SELECT COUNT(*) FROM spare_part_stock st WHERE st.part_id = sp.id AND st.qty > 0)
+		                 WHERE st.part_id = sp.id AND st.qty > 0 AND `+stockNodeColVisibleSQL("st.storage_node_id", 3)+` ORDER BY st.qty DESC LIMIT 1), ''),
+		       (SELECT COUNT(*) FROM spare_part_stock st WHERE st.part_id = sp.id AND st.qty > 0 AND `+stockNodeColVisibleSQL("st.storage_node_id", 3)+`)
 		FROM spare_parts sp
 		WHERE sp.active AND (sp.name ILIKE $1 OR sp.part_number ILIKE $1 OR COALESCE(sp.manufacturer_part, '') ILIKE $1)
+		  AND `+stockPartVisibleSQL("sp", 3)+`
 		ORDER BY (lower(sp.part_number) = lower($2)) DESC, lower(sp.name), sp.part_number
-		LIMIT `+strconv.Itoa(palettePartCandidates), likePattern(q), q)
+		LIMIT `+strconv.Itoa(palettePartCandidates), likePattern(q), q, sc.sqlDepts())
 	if err != nil {
 		componentLog("system").Warn().Err(err).Msg("strg+k ersatzteile")
 		return nil
@@ -255,7 +263,7 @@ func (h *Handler) paletteParts(r *http.Request, q, lang string) []paletteItem {
 		return nil
 	}
 	if withLoc {
-		_, paths := h.storagePaths(ctx)
+		_, paths, _ := h.stockVisiblePaths(ctx, sc)
 		for i := range parts {
 			if parts[i].Location != "" {
 				parts[i].Location = paths[parts[i].Location] // unbekannt (inaktiv): ohne Ort
@@ -263,7 +271,12 @@ func (h *Handler) paletteParts(r *http.Request, q, lang string) []paletteItem {
 		}
 	}
 	return palettePartItems(lang, parts, func(id string) bool {
-		return h.hasPermIn(r, "inventory.view", depts[id])
+		for _, p := range inventoryPagePerms {
+			if h.hasPermIn(r, p, depts[id]) {
+				return true
+			}
+		}
+		return false
 	})
 }
 

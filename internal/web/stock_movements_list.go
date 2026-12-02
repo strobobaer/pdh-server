@@ -207,10 +207,13 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 		conds = append(conds, strings.ReplaceAll(cond, "$?", "$"+strconv.Itoa(len(args))))
 	}
 	if !f.scopeAll {
+		// sichtbar: eigene Buchung, die Anlagen-Regel passt oder der Lagerort liegt in einer
+		// eigenen Abteilung (0.82.100); ohne Anlage an Orten ohne Abteilung nur mit Recht überall
 		args = append(args, f.deps)
 		conds = append(conds, fmt.Sprintf(`(m.created_by = $3::uuid OR (m.eff IS NOT NULL AND (
 			NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = m.eff)
-			OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = m.eff AND idp.department_id::text = ANY($%d::text[])))))`, len(args)))
+			OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = m.eff AND idp.department_id::text = ANY($%[1]d::text[]))))
+			OR EXISTS (SELECT 1 FROM storage_department sd WHERE sd.storage_node_id = m.storage_node_id AND sd.department_id::text = ANY($%[1]d::text[])))`, len(args)))
 	}
 	if withTab && f.tab != "" {
 		for _, d := range movesTabDefs {

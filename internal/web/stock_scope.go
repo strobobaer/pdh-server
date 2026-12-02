@@ -109,9 +109,15 @@ func stockPartVisibleSQL(alias string, p int) string {
 // (Wert: stockScope.sqlDepts()) über storage_department: Ort ohne Abteilung oder mit einer
 // Abteilung aus $p; $p NULL = überall, leer = nichts.
 func stockNodeVisibleSQL(alias string, p int) string {
-	col, ph := stockIDCol(alias), "$"+strconv.Itoa(p)+"::uuid[]"
-	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND ` +
-		col + ` NOT IN (SELECT storage_node_id FROM storage_department WHERE department_id <> ALL(` + ph + `))))`
+	return stockNodeColVisibleSQL(stockIDCol(alias), p)
+}
+
+// stockNodeColVisibleSQL: wie stockNodeVisibleSQL für eine beliebige Spalte mit der Kennung
+// eines Lagerorts (z. B. st.storage_node_id); eine leere Spalte (NULL) gilt als sichtbar.
+func stockNodeColVisibleSQL(col string, p int) string {
+	ph := "$" + strconv.Itoa(p) + "::uuid[]"
+	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (` + col + ` IS NULL OR ` +
+		col + ` NOT IN (SELECT storage_node_id FROM storage_department WHERE department_id <> ALL(` + ph + `)))))`
 }
 
 func stockIDCol(alias string) string {
@@ -181,19 +187,28 @@ func (h *Handler) bookDeptsFor(ctx context.Context, pid, loc string) ([]string, 
 		}
 		locArg = loc
 	}
-	var d *string
-	err := h.db.QueryRow(ctx, `SELECT COALESCE(
-			(SELECT department_id::text FROM storage_department WHERE storage_node_id = $2::uuid),
-			(SELECT idp.department_id::text FROM spare_parts p
+	var locDept, plantDept string
+	err := h.db.QueryRow(ctx, `SELECT
+			COALESCE((SELECT department_id::text FROM storage_department WHERE storage_node_id = $2::uuid), ''),
+			COALESCE((SELECT idp.department_id::text FROM spare_parts p
 			   JOIN infrastructure_department idp ON idp.infrastructure_id = p.infrastructure_id
-			  WHERE p.id = $1::uuid))`, pid, locArg).Scan(&d)
+			  WHERE p.id = $1::uuid), '')`, pid, locArg).Scan(&locDept, &plantDept)
 	if err != nil {
 		return nil, err
 	}
-	if d == nil || *d == "" {
-		return nil, nil
+	return bookDeptChoice(locDept, plantDept), nil
+}
+
+// bookDeptChoice: Abteilung einer Buchung – die wirksame Abteilung des Lagerorts, ohne sie
+// die der Anlage des Teils (Regel bis 0.82.99); beides leer = keine Abteilung.
+func bookDeptChoice(locDept, plantDept string) []string {
+	if locDept != "" {
+		return []string{locDept}
 	}
-	return []string{*d}, nil
+	if plantDept != "" {
+		return []string{plantDept}
+	}
+	return nil
 }
 
 // mayAssignStorageDept: darf die Person einem Lagerort diese Abteilung geben? Nur mit
