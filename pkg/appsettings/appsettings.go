@@ -27,7 +27,31 @@ const (
 	// Wartungsregeln: Vorlauf des Durchführungsauftrags in Arbeitstagen
 	KeyMaintenanceLeadWorkdays     = "maintenance_lead_workdays"
 	DefaultMaintenanceLeadWorkdays = 5
+
+	// Archiv (seit 0.82.102): Tage nach dem Abschluss bzw. dem letzten Zurückholen,
+	// bis der Tageslauf einen erledigten Eintrag archiviert (internal/core/archive).
+	// 0 = nie. Ohne Zeile in app_settings gilt DefaultArchiveDays – Migration 248
+	// legt bewusst keine Zeilen an, die Vorgabe steht nur hier.
+	KeyArchiveDaysTicket      = "archive_days_ticket"
+	KeyArchiveDaysFault       = "archive_days_fault"
+	KeyArchiveDaysTask        = "archive_days_task"
+	KeyArchiveDaysMaintenance = "archive_days_maintenance"
+	KeyArchiveDaysSetup       = "archive_days_setup" // Rüstzeiten samt Ordnung & Sauberkeit
+	KeyArchiveDaysDowntime    = "archive_days_downtime"
+
+	DefaultArchiveDays = 10
+	MaxArchiveDays     = 3650
 )
+
+// ArchiveDaysKeys: Einstellung der Archiv-Tage je Art (Schlüssel wie archive.Kinds).
+var ArchiveDaysKeys = map[string]string{
+	"ticket":           KeyArchiveDaysTicket,
+	"fault":            KeyArchiveDaysFault,
+	"task":             KeyArchiveDaysTask,
+	"maintenance_task": KeyArchiveDaysMaintenance,
+	"setup":            KeyArchiveDaysSetup,
+	"downtime":         KeyArchiveDaysDowntime,
+}
 
 // GetInt liest den Ganzzahlwert der Einstellung key - fehlt der
 // Schluessel oder ist der Wert nicht als Zahl lesbar, wird fallback

@@ -51,6 +51,8 @@ var scopeTables = map[string]scopeTable{
 	"it_asset": {"it_assets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
 	// Rüstzeiten: keine Gruppe; beteiligt sind Ersteller, Anlagenverantwortlicher und Schichtführer
 	setupRef: {"setup_times", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
+	// Stillstände (0.82.102): keine Gruppe; beteiligt sind, wer ihn erfasst oder beendet hat
+	"downtime": {"downtimes", `r.created_by = $1::uuid OR r.ended_by = $1::uuid`},
 	// Messstellen: beteiligt ist, wer sie angelegt hat
 	meterRef: {"energy_meters", `r.created_by = $1::uuid`},
 	// ESPPDH-Geräte: ebenso

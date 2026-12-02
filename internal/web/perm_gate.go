@@ -31,9 +31,10 @@ var recordDeptSource = map[string]struct {
 	"it_asset": {"it_assets", false}, "kvp": {"kvp_ideas", false},
 	// "part" steht seit 0.82.100 nicht mehr hier: Abteilungen eines Ersatzteils kommen aus
 	// spare_part_department (Anlage ∪ Orte mit Bestand oder Reservierung, Migration 241).
-	setupRef:  {"setup_times", false},
-	meterRef:  {"energy_meters", false},
-	esppdhRef: {"esppdh_devices", false}, // ESPPDH-Geräte: Abteilung über die Anlage
+	setupRef:   {"setup_times", false},
+	"downtime": {"downtimes", false}, // Stillstände: Abteilung über die Anlage (0.82.102, Zurückholen)
+	meterRef:   {"energy_meters", false},
+	esppdhRef:  {"esppdh_devices", false}, // ESPPDH-Geräte: Abteilung über die Anlage
 }
 
 // recordDepartments: Abteilungen eines Datensatzes (leer = keiner Abteilung
