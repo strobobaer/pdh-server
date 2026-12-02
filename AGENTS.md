@@ -1728,6 +1728,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     im Baum klappt unter der Zeile eine Kurzansicht auf (Eckdaten, Beschreibung,
     letzte Maßnahmen); die volle Detailseite per Doppelklick oder „Öffnen“ im
     Menüband; alle Knöpfe im Menüband für die aufgeklappte Zeile. Vor Paket 2.
+    Mit 0.82.99 auch die **Ansichtslücke im Lager** schließen (Anwender: „Sofort“):
+    `Inventory`, `PartDetailPage`, `StoragePage` prüfen am Server kein Ansichtsrecht.
+    **Paket 2 Material** (Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-02-material-bestandsaufnahme.md`), entschieden
+    02.12.2026: Lagerorte bekommen eine Abteilung (vererbt, Migration), Teile gelten
+    dort, wo sie liegen; Umbuchen und Inventur als eigene Aktion-Seiten im Band
+    „Buchen“.
 43. **Rechtskataster im Bereich Wissen** (Wunsch des Anwenders 02.12.2026, als Ziel
     aufgenommen, nicht begonnen): Startbestand Maschinen – Maschinenrichtlinie
     2006/42/EG (bis 19.01.2027) und Maschinenverordnung (EU) 2023/1230 (ab
