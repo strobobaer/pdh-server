@@ -78,6 +78,9 @@ type BaseData struct {
 	// RecArchived: der gezeigte Vorgang ist archiviert – die Detailseite zeigt den Sperrtext
 	// und nur lesbare Felder (archive_guard.go, Vorlage „rec-archived“).
 	RecArchived bool
+	// RecReopen: Adresse des Fensters „Aus dem Archiv zurückholen“ (record_reopen.go),
+	// nur wenn der Vorgang archiviert ist und die Person ihn zurückholen darf.
+	RecReopen string
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
@@ -833,6 +836,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/records/{refType}/{id}/parties", h.RecordPartyAddWeb)
 	r.Post("/records/{refType}/{id}/parties/{partyId}/delete", h.RecordPartyDeleteWeb)
 	r.Post("/records/{refType}/{id}/archive", h.RecordArchiveWeb)
+	// Aus dem Archiv zurückholen (record_reopen.go): Fenster und Ausführung; Recht in gateRules
+	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
+	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
 	r.Get("/records/fields/{module}/{id}", h.RecordFieldsWeb)
@@ -3114,7 +3120,9 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 		data.OriginText = h.originTexts(ctx, "fault", []string{id}, nil)[id]
 	}
 	// archiviert: Detailseite nur lesen (archive_guard.go)
-	data.RecArchived = h.recordArchived(ctx, "fault", id)
+	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
+		data.RecReopen = h.reopenURLFor(r, "fault", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
+	}
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "fault_detail", data)
@@ -3275,7 +3283,9 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// archiviert: Detailseite nur lesen (archive_guard.go)
-	data.RecArchived = h.recordArchived(ctx, "ticket", id)
+	if data.RecArchived = h.recordArchived(ctx, "ticket", id); data.RecArchived {
+		data.RecReopen = h.reopenURLFor(r, "ticket", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
+	}
 	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Ticket.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "ticket_detail", data)

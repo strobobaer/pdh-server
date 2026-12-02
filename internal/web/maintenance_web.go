@@ -703,6 +703,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 	data.CanDelete = h.isAreaAdmin(r, "maintenance_task", id)
 	if data.RecArchived = h.recordArchived(ctx, "maintenance_task", id); data.RecArchived { // nur lesen (archive_guard.go)
 		data.CanDelete = false
+		data.RecReopen = h.reopenURLFor(r, "maintenance_task", id)
 	}
 	h.attachWorkTree(r, &data.BaseData, "maintenance", workSel{ID: id, InfraID: v.InfraID, Open: v.IsOpen, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "maintenance_detail", data)

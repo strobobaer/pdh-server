@@ -253,6 +253,12 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		id = ""
 	}
 	var out []ribbonItem
+	// Archiviert und mit Recht: „Aus dem Archiv zurückholen“ vorn, alles andere ist grau
+	reopen := rec.Reopen.OK && rec.Reopen.Arg != ""
+	if reopen {
+		out = append(out, ribbonItem{Key: "rec-reopen", Label: tr(b.Lang, "Aus dem Archiv zurückholen"), Icon: "ti-restore",
+			Action: "rec-reopen", Arg: rec.Reopen.Arg, Primary: true})
+	}
 	// Fertigstellen (Assistent) bzw. Beenden (Rüstzeit, POST)
 	label, icon := rec.DoneLabel, rec.DoneIcon
 	if label == "" {
@@ -262,13 +268,13 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		icon = k.DoIcon
 	}
 	if k.DoPath != "" {
-		it := ribbonItem{Key: "rec-finish", Label: tr(b.Lang, label), Icon: icon, Primary: true}
+		it := ribbonItem{Key: "rec-finish", Label: tr(b.Lang, label), Icon: icon, Primary: !reopen}
 		if id != "" {
 			it.Post = k.DoURL(id)
 		}
 		out = append(out, gate(it, rec.Finish))
 	} else if !k.NoCompletion {
-		it := ribbonItem{Key: "rec-complete", Label: tr(b.Lang, label), Icon: icon, Action: "complete", Primary: true}
+		it := ribbonItem{Key: "rec-complete", Label: tr(b.Lang, label), Icon: icon, Action: "complete", Primary: !reopen}
 		if ck, ok := completionKinds[k.Key]; ok && id != "" {
 			it.Arg = ck.Type + ":" + id
 		}

@@ -414,6 +414,14 @@ var gateRules = []gateRule{
 	// der Handler prüft je Vorgang Sicht, Status und das Recht in der Abteilung ──
 	gr(wPost, "edit", "*", true, `^/work/(ticket|fault|task|maintenance)`+gID+`/move$`),
 	gr(wPost, permWorkBoardMove, "", false, `^/work/(?:ticket|fault|task|maintenance)/move$`),
+	// ── Aus dem Archiv zurückholen (record_reopen.go): Recht der Art in der Abteilung des
+	// Vorgangs; <bereich>.admin schließt es ein (rbac.Scope). Der Handler prüft dasselbe. ──
+	gr(wPost, "tickets.reopen", "ticket", false, `^/records/ticket`+gID+`/reopen$`),
+	gr(wPost, "faults.reopen", "fault", false, `^/records/fault`+gID+`/reopen$`),
+	gr(wPost, "tasks.reopen", "task", false, `^/records/task`+gID+`/reopen$`),
+	gr(wPost, "maintenance.reopen", "maintenance_task", false, `^/records/maintenance_task`+gID+`/reopen$`),
+	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
+	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)

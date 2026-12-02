@@ -1363,3 +1363,71 @@ window.pdhLoadSortable = function (url, cb) {
   else lock(document);
   document.addEventListener('htmx:afterSettle', function (e) { lock(e.target && e.target.closest ? (e.target.closest('.rec-pane') || document) : document); });
 })();
+
+// Aus dem Archiv zurückholen (0.82.102, record_reopen.go): das Fenster kommt vom Server
+// (GET /records/{art}/{id}/reopen), wird als Dialog geöffnet und per fetch an dieselbe
+// Adresse geschickt; danach zur Detailseite (Stillstand: Seite neu laden). Aufruf aus dem
+// Menüband (pdh-frame.js, rec-reopen) und über Knöpfe mit data-reopen (beide Rahmen).
+(function () {
+  'use strict';
+  var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
+  var RE = /^\/records\/[a-z_]+\/[0-9a-fA-F-]{36}\/reopen$/;
+  function errText(t, code) {
+    try { var j = JSON.parse(t); if (j && j.error) return j.error; } catch (e) {}
+    return (t || '').trim().slice(0, 300) || (T('Fehler') + ' ' + code);
+  }
+  function wire(d, url) {
+    var form = d.querySelector('[data-reopen-form]'), msg = d.querySelector('[data-reopen-msg]');
+    var status = d.querySelector('[data-reopen-status] select');
+    function sync() {
+      var open = form.querySelector('input[name="mode"][value="open"]');
+      if (status) status.disabled = !(open && open.checked);
+    }
+    form.addEventListener('change', sync);
+    sync();
+    d.querySelector('[data-reopen-close]').addEventListener('click', function () { d.close(); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = form.querySelector('button[type="submit"]');
+      if (btn) btn.disabled = true;
+      msg.textContent = '';
+      fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' }, body: new URLSearchParams(new FormData(form)) })
+        .then(function (r) { return r.text().then(function (t) { return { r: r, t: t }; }); })
+        .then(function (x) {
+          var j = null;
+          try { j = JSON.parse(x.t); } catch (e) {}
+          if (x.r.ok && j && j.success) {
+            if (j.url && j.url.charAt(0) === '/' && j.url.charAt(1) !== '/') location.href = j.url; else location.reload();
+            return;
+          }
+          msg.textContent = errText(x.t, x.r.status);
+          if (btn) btn.disabled = false;
+        })
+        .catch(function () { msg.textContent = T('Nicht gespeichert'); if (btn) btn.disabled = false; });
+    });
+  }
+  window.pdhReopen = function (url) {
+    if (!RE.test(url || '')) return;
+    fetch(url, { credentials: 'same-origin', headers: { 'HX-Request': 'true' } })
+      .then(function (r) { return r.text().then(function (t) { return { r: r, t: t }; }); })
+      .then(function (x) {
+        var box = document.createElement('div');
+        box.innerHTML = x.r.ok ? x.t : '';
+        var d = box.querySelector('dialog[data-reopen-dlg]');
+        if (!d || typeof d.showModal !== 'function') { window.alert(errText(x.t, x.r.status)); return; }
+        document.body.appendChild(d);
+        d.addEventListener('close', function () { d.remove(); });
+        wire(d, url);
+        d.showModal();
+        var first = d.querySelector('input[name="mode"]:checked');
+        if (first) first.focus();
+      })
+      .catch(function () { window.alert(T('Fehler')); });
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target && e.target.closest ? e.target.closest('[data-reopen]') : null;
+    if (!b) return;
+    e.preventDefault();
+    window.pdhReopen(b.getAttribute('data-reopen'));
+  });
+})();

@@ -12,7 +12,7 @@
   <tr>
     <td>{{if eq .Kind "fault"}}{{t "Störung"}}{{else if eq .Kind "ticket"}}{{t "Ticket"}}{{else if eq .Kind "task"}}{{t "Aufgabe"}}{{else if eq .Kind "maintenance_task"}}{{t "Wartung"}}{{else if eq .Kind "setup"}}{{t "Rüstzeit"}}{{else}}{{t "Stillstand"}}{{end}}</td>
     <td>{{if .URL}}<a href="{{.URL}}" style="color:var(--text)">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
-    <td><span class="badge {{if eq .State "offen"}}b-amber{{else if eq .State "erledigt"}}b-green{{else}}b-gray{{end}}">{{if eq .State "offen"}}{{t "Offen"}}{{else if eq .State "erledigt"}}{{t "Erledigt"}}{{else}}{{t "Archiviert"}}{{end}}</span></td>
+    <td><span class="badge {{if eq .State "offen"}}b-amber{{else if eq .State "erledigt"}}b-green{{else}}b-gray{{end}}">{{if eq .State "offen"}}{{t "Offen"}}{{else if eq .State "erledigt"}}{{t "Erledigt"}}{{else}}{{t "Archiviert"}}{{end}}</span>{{with .Reopen}} <button type="button" class="btn btn-small" data-archive-keep data-reopen="{{.}}" title="{{t "Aus dem Archiv zurückholen"}}" aria-label="{{t "Aus dem Archiv zurückholen"}}"><i class="ti ti-restore" aria-hidden="true"></i></button>{{end}}</td>
     <td>{{.ClosedLabel}}</td>
     <td>{{.Who}}</td>
   </tr>

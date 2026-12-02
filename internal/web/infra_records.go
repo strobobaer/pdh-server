@@ -84,6 +84,7 @@ func recScope(kind, alias string) string {
 type InfraRecordRow struct {
 	Kind, ID, Title, State, Who, URL string
 	ClosedLabel                      string
+	Reopen                           string // archiviert und zurückholbar: Adresse des Fensters (record_reopen.go)
 }
 
 // InfraRecordsResult: Daten des Fragments „infra-records-results“.
@@ -181,7 +182,49 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 		}
 		res.Rows = append(res.Rows, row)
 	}
-	return res, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	h.fillInfraReopen(r, res.Rows)
+	return res, nil
+}
+
+// fillInfraReopen: Knopf „Aus dem Archiv zurückholen“ an archivierten Zeilen, die die Person
+// zurückholen darf – je Art eine Abfrage der Abteilungen (sonst je Zeile, wie mayReopen).
+// Für Stillstände ist das der einzige Weg (sie haben keine Detailseite).
+func (h *Handler) fillInfraReopen(r *http.Request, rows []InfraRecordRow) {
+	byKind := map[string][]int{}
+	for i, row := range rows {
+		if row.State == "archiviert" {
+			byKind[row.Kind] = append(byKind[row.Kind], i)
+		}
+	}
+	for kind, idx := range byKind {
+		rk, ok := reopenKinds[kind]
+		if !ok || !h.hasPerm(r, rk.Perm) {
+			continue
+		}
+		ids := make([]string, len(idx))
+		for j, i := range idx {
+			ids[j] = rows[i].ID
+		}
+		var depts map[string][]string
+		batch := false
+		if h.rbac != nil {
+			depts, batch = h.recordDepartmentsBatch(r.Context(), kind, ids)
+		}
+		for _, i := range idx {
+			allowed := false
+			if batch {
+				allowed = h.hasPermIn(r, rk.Perm, depts[rows[i].ID])
+			} else {
+				allowed = h.mayReopen(r, kind, rows[i].ID)
+			}
+			if allowed {
+				rows[i].Reopen = reopenURL(kind, rows[i].ID)
+			}
+		}
+	}
 }
 
 // InfraRecordsWeb liefert das Fragment des Reiters „Vorgänge“ (htmx).

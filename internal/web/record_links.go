@@ -187,6 +187,8 @@ var historyActionLabels = map[string]string{
 	"moved": "Art umgestellt", "comment": "Kommentar", "action": "Maßnahme", "leitstand": "Leitstand-Aktion",
 	// Zuständigkeit nach Kategorie (Migration 245, extsync/assign.go).
 	"assign": "Zuständigkeit aus Kategorie",
+	// Aus dem Archiv zurückgeholt (0.82.102, archive.Reopen): Feld status mit altem und neuem Status.
+	"unarchive": "Aus dem Archiv zurückgeholt",
 }
 
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon
@@ -225,7 +227,7 @@ var historyNamesField = map[string]bool{
 	"fault/status": true, "category/category": true, "archive/archived_at": true,
 	"broker/broker": true, "push/push": true, "credentials_update/portal_link": true,
 	"credentials_view/portal_link": true, "moved/kind": true, "comment/comment": true, "action/action": true,
-	"assign/category": true, "time/time_entry": true,
+	"assign/category": true, "time/time_entry": true, "unarchive/status": true,
 }
 
 // historyLabel: stabile Beschriftung zu (Vorgang, Feld), z. B. „Status geändert“ oder

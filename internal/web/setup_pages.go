@@ -191,6 +191,7 @@ func (h *Handler) SetupDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.BaseData = h.setupBase(r, d.Code+" · "+setupName(e))
 	if d.RecArchived = h.recordArchived(r.Context(), setupRef, id); d.RecArchived { // nur lesen (archive_guard.go)
 		d.CanEdit, d.CanDelete = false, false
+		d.RecReopen = h.reopenURLFor(r, setupRef, id)
 	}
 	h.attachWorkTree(r, &d.BaseData, setupRef, workSel{ID: id, InfraID: e.InfraID, Open: e.Status == ruesten.StatusRunning, Archived: d.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "setup_detail", d)

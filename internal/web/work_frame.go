@@ -362,6 +362,9 @@ type workRecInput struct {
 	// InvolvedDone: beteiligt laut Abschluss-Assistent (completionInvolved).
 	InvolvedGate, InvolvedDone bool
 	ProtocolURL                string // Wartung: Protokoll-PDF (abgeschlossen)
+	// ReopenURL: Fenster „Aus dem Archiv zurückholen“, wenn die Person den archivierten
+	// Vorgang zurückholen darf (reopenURLFor); "" = darf nicht.
+	ReopenURL string
 }
 
 // buildWorkRecActs: was die Person am Vorgang darf – dieselben Regeln wie der Server
@@ -446,6 +449,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	}
 	if in.Archived {
 		greyArchived(&out, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen."))
+		if in.ReopenURL != "" { // die einzige Funktion an einem archivierten Vorgang (record_reopen.go)
+			out.Reopen = workAct{OK: true, Arg: in.ReopenURL}
+		}
 	}
 	return out
 }
@@ -479,6 +485,11 @@ func (h *Handler) workRecActs(r *http.Request, b *BaseData, k workKind, sel work
 	in.BookOK = h.systemBookOK(r)
 	if k.Key == "maintenance" && !sel.Open && h.db != nil {
 		in.ProtocolURL = h.maintProtocolURLs(ctx, []string{sel.ID})[sel.ID]
+	}
+	if in.Archived { // Detailseite hat es schon gerechnet (BaseData.RecReopen)
+		if in.ReopenURL = b.RecReopen; in.ReopenURL == "" && !b.RecArchived {
+			in.ReopenURL = h.reopenURLFor(r, k.Module, sel.ID)
+		}
 	}
 	acts := buildWorkRecActs(in)
 	return &acts

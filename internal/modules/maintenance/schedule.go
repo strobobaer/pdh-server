@@ -117,17 +117,25 @@ func UnitFromLegacy(iv Interval) (string, int) {
 
 // ScheduleNext: nach Abschluss (executed=true) oder Ueberspringen eines
 // Auftrags den naechsten Termin des Plans setzen und den Folgeauftrag
-// anlegen. Liefert den neuen Termin (nil = Auftrag ohne aktiven Plan).
+// anlegen. Liefert den neuen Termin (nil = Auftrag ohne aktiven Plan oder
+// wieder geoeffneter Auftrag).
+//
+// Wieder geoeffnet (reopened, „Aus dem Archiv zurückholen“ → „Wieder öffnen“, 0.82.102):
+// Der Plan ist beim ersten Abschluss schon weitergerueckt, Folgetermin und Folgeauftrag
+// gibt es bereits – ein erneuter Abschluss (oder Ueberspringen) plant nicht neu.
+// reopened wird nie zurueckgesetzt: jeder spaetere Abschluss desselben Auftrags ist ein
+// erneuter (auch nach einem zweiten Zurückholen).
 func (r *Repository) ScheduleNext(ctx context.Context, taskID, userID string, executed bool) (*time.Time, error) {
 	var planID *string
 	var due time.Time
 	var completed *time.Time
+	var reopened bool
 	// fester Rhythmus: ab dem gerechneten Tag, nicht dem verschobenen (planned_for)
-	if err := r.db.QueryRow(ctx, `SELECT plan_id::text, COALESCE(planned_for, due_date::date)::timestamp, completed_at FROM maintenance_tasks WHERE id = $1::uuid`, taskID).
-		Scan(&planID, &due, &completed); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT plan_id::text, COALESCE(planned_for, due_date::date)::timestamp, completed_at, reopened FROM maintenance_tasks WHERE id = $1::uuid`, taskID).
+		Scan(&planID, &due, &completed, &reopened); err != nil {
 		return nil, err
 	}
-	if planID == nil {
+	if planID == nil || reopened {
 		return nil, nil
 	}
 	var unit, mode string
