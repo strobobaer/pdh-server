@@ -1774,8 +1774,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     anderen Abteilung“ ohne Pfad; Lagerbewegungen sichtbar, wenn Anlage oder Ort in
     der eigenen Abteilung liegt; oberster Lagerort ohne Abteilung nur mit Recht
     überall (mit `inventory.create` in der Abteilung genügt es sonst); Startseiten-
-    Widgets mit Abteilungsfilter. Stand: gebaut, offen: Browserprüfung,
-    Schlussprüfung, Merge, Testverbund. Bekannte Befunde, nicht behoben: die
+    Widgets mit Abteilungsfilter. **Auf `main`** (02.12.2026, Merge `1d229f3b`,
+    Dauerfreigabe) und dem Testverbund (beide Server 0.82.100, Migration 241, aktiv
+    jetzt `pdh` 10.10.0.14, Spiegelung läuft, keine Fehler im Protokoll); lokal im
+    Browser geprüft (Prüfdatenbank mit eingeschränkter Testrolle), am Testverbund keine
+    eigene Browserprüfung (dort keine Ersatzteile und keine Rolle mit Lagerrecht nur in
+    einer Abteilung). Offen: 10.10.0.202 (Anwender, mit Sicherung; vorher dort Rollen
+    mit Lagerrechten nur in einer Abteilung ansehen). Bekannte Befunde, nicht behoben: die
     Lesewege der Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) haben weder
     Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.103; Kanban,
     Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
