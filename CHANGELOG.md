@@ -20,7 +20,7 @@ im Kapitel „Versionen & Updates“ an.
 - „Auf alle bisherigen Importe anwenden“ stellt schon übernommene Vorgänge still auf die neuen Regeln um, mit Vorschau, Fortschrittsbalken und Eintrag im Protokoll.
 - Kategorien und Zuordnungslisten im Abgleich legen fest, wer zuständig ist; ausgeschiedene Zuständige lassen sich ersetzen.
 - Kommentare aus dem Fremdsystem werden per Regel zu Kommentar, Maßnahme oder Ursache.
-- Die Rüstzeit-Auswertung zeigt die Einzelzeiten und schaltet zwischen „Rüsten“ und „Ordnung & Sauberkeit“ um.
+- In der Rüstzeit-Auswertung wählst du bei „Art“ zwischen Rüsten und Ordnung & Sauberkeit und siehst die einzelnen Zeiten.
 
 ### Geändert
 - Das Ziel je Zeile lässt sich auch ändern, wenn schon Verknüpfungen bestehen.
