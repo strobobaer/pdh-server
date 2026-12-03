@@ -68,13 +68,13 @@ func decode(r *http.Request, v interface{}) bool {
 	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 256<<10)).Decode(v) == nil
 }
 
-// fail: Eingabefehler → 400 mit Klartext, sonst 500.
+// fail: Eingabefehler → 400 mit Klartext, sonst 500 (Ablehnung eines Auslösers: 409).
 func fail(w http.ResponseWriter, err error) {
 	if IsInputError(err) {
 		response.Error(w, http.StatusBadRequest, InputMessage(err))
 		return
 	}
-	response.Error(w, http.StatusInternalServerError, err.Error())
+	response.Fail(w, http.StatusInternalServerError, err)
 }
 
 // ── Plaene ──

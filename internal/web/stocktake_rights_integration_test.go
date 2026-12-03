@@ -457,3 +457,22 @@ func TestStocktakeHooksWired(t *testing.T) {
 		}
 	}
 }
+
+// Lehnt ein Datenbank-Auslöser ab (Teil oder Lagerplatz gesperrt, Migration 073), nennt die
+// Schnittstelle den Grund – das Fenster „Inventur“ zeigt sonst nur „gerade nicht erreichbar“.
+func TestStocktakeAPIRefusal(t *testing.T) {
+	a := newSTAPI(t)
+	node, part := a.node("SF-Fach ", "fach", "", ""), a.part("SF-P ", "")
+	a.stock(part, node, 5)
+	boss := a.person("sfbo", "inventory.book", "inventory.correct")
+	a.warm()
+	sid, items := a.start(boss, node, node)
+	a.want("zählen", boss, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, Qty: 4}), 200, "gespeichert")
+	a.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, part)
+	body := a.want("buchen mit gesperrtem Teil", boss, "POST", "/"+sid+"/book", nil, http.StatusConflict, "ist gesperrt – keine Buchung möglich")
+	if strings.Contains(body, "SQLSTATE") || strings.Contains(body, "ERROR") {
+		t.Errorf("Datenbanktext in der Antwort: %s", body)
+	}
+	a.exec(`UPDATE spare_parts SET locked_at = NULL WHERE id = $1::uuid`, part)
+	a.want("danach", boss, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+}

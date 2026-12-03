@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -129,17 +130,15 @@ type DeleteResult struct {
 
 // DeleteNode löscht einen Knoten samt Unterknoten – nur ohne Bestand. Verweisen
 // Buchungen (Lagerbewegungen, Materialverbrauch, Inventur) darauf, wird er
-// stattdessen ausgeblendet, damit die Historie erhalten bleibt.
+// stattdessen ausgeblendet, damit die Historie erhalten bleibt. Läuft an einem der
+// Orte eine Inventur, geschieht nichts (*StocktakeOpenError).
 func (s *Service) DeleteNode(ctx context.Context, id string) (DeleteResult, []StockItem, error) {
 	var res DeleteResult
-	const subtree = `WITH RECURSIVE sub AS (
-			SELECT id FROM storage_nodes WHERE id = $1::uuid
-			UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)`
-	if err := s.repo.db.QueryRow(ctx, subtree+` SELECT (SELECT name FROM storage_nodes WHERE id = $1::uuid), COUNT(*) FROM sub`, id).
+	if err := s.repo.db.QueryRow(ctx, nodeSubtree+` SELECT (SELECT name FROM storage_nodes WHERE id = $1::uuid), COUNT(*) FROM sub`, id).
 		Scan(&res.Name, &res.Nodes); err != nil {
 		return res, nil, errors.New("Knoten nicht gefunden")
 	}
-	rows, err := s.repo.db.Query(ctx, subtree+` SELECT COALESCE(NULLIF(p.part_number, ''), p.name) || ' (' || trim(to_char(st.qty, 'FM999999990.###')) || ')', n.name
+	rows, err := s.repo.db.Query(ctx, nodeSubtree+` SELECT COALESCE(NULLIF(p.part_number, ''), p.name) || ' (' || trim(to_char(st.qty, 'FM999999990.###')) || ')', n.name
 		FROM spare_part_stock st JOIN sub ON sub.id = st.storage_node_id
 		JOIN spare_parts p ON p.id = st.part_id JOIN storage_nodes n ON n.id = st.storage_node_id
 		WHERE st.qty <> 0 ORDER BY n.name, p.name LIMIT 6`, id)
@@ -157,19 +156,23 @@ func (s *Service) DeleteNode(ctx context.Context, id string) (DeleteResult, []St
 	if len(stock) > 0 {
 		return res, stock, errors.New("noch Bestand")
 	}
-	tx, err := s.repo.db.Begin(ctx)
+	err = pgx.BeginFunc(ctx, s.repo.db, func(tx pgx.Tx) error {
+		if err := GuardStocktake(ctx, tx, id); err != nil {
+			return err
+		}
+		err := pgx.BeginFunc(ctx, tx, func(sp pgx.Tx) error { // Sicherungspunkt: danach geht es in tx weiter
+			_, err := sp.Exec(ctx, `DELETE FROM storage_nodes WHERE id = $1::uuid`, id) // Unterknoten und leere Bestandszeilen per CASCADE
+			return err
+		})
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.Code == "23503" { // Buchungen verweisen darauf → ausblenden
+			return hideSubtree(ctx, tx, id)
+		}
+		res.Deleted = err == nil
+		return err
+	})
 	if err != nil {
-		return res, nil, err
-	}
-	_, err = tx.Exec(ctx, `DELETE FROM storage_nodes WHERE id = $1::uuid`, id) // Unterknoten und leere Bestandszeilen per CASCADE
-	if err == nil {
-		res.Deleted = true
-		return res, nil, tx.Commit(ctx)
-	}
-	_ = tx.Rollback(ctx)
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23503" { // Buchungen verweisen darauf → ausblenden
-		return res, nil, s.repo.Delete(ctx, id)
+		res.Deleted = false
 	}
 	return res, nil, err
 }

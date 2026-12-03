@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/storage"
 )
 
 // Buchungskern für mehrere Positionen (Seite „Material buchen“, 0.82.97, und Lieferschein):
@@ -135,7 +137,7 @@ func checkReserve(in *ReserveInput) error {
 // der Inventurstart exklusiv (CreateStocktakeSession). So kann keine Inventur zwischen der
 // Prüfung „Lagerort in laufender Inventur?“ und dem Commit einer Buchung beginnen: der
 // Inventurstart wartet auf laufende Buchungen, eine Buchung nach dem Start sieht die Inventur.
-const stocktakeLockName = "inventory_stocktake"
+const stocktakeLockName = storage.StocktakeLockName
 
 // lockStocktakeShared nimmt die Inventursperre geteilt (mehrfach in derselben Transaktion
 // unschädlich). Vor den Zeilensperren der Buchung nehmen, sonst kann der Inventurstart

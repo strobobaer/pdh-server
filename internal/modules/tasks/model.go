@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/pkg/database"
 )
 
 type Priority string
@@ -246,5 +248,5 @@ func nullDate(s string) interface{} {
 
 func (r *Repository) Delete(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM tasks WHERE id=$1`, id)
-	return err
+	return database.Refused(err)
 }

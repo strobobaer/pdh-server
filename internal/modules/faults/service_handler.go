@@ -15,6 +15,7 @@ import (
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 
@@ -253,7 +254,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from, resolution, rootCau
 		WHERE id=$3 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, id, noPartsNeeded, from)
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if tag.RowsAffected() != 1 {
 		if from != "" {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -85,7 +86,7 @@ func (r *Repository) GetPendingParts(ctx context.Context, faultID string) ([]*Pe
 
 func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM fault_pending_parts WHERE id=$1`, id)
-	return err
+	return database.Refused(err)
 }
 
 // ── Service ──────────────────────────────────────────────────
@@ -142,7 +143,7 @@ func (h *Handler) GetPendingParts(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) DeletePendingPart(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.DeletePendingPart(r.Context(), chi.URLParam(r, "partItemID")); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": "entfernt"})

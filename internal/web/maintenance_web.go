@@ -811,7 +811,7 @@ func deptsWithin(inner, outer []string) bool {
 
 func (h *Handler) MaintenanceTaskDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.maint.DeleteTask(r.Context(), chi.URLParam(r, "id")); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), refusedCode(err, http.StatusInternalServerError))
 		return
 	}
 	http.Redirect(w, r, "/maintenance", http.StatusFound)

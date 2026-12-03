@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/pkg/database"
 )
 
 const taskSelect = `
@@ -291,7 +293,7 @@ func (r *Repository) markDone(ctx context.Context, id, notes string, durationMin
 			duration_min=NULLIF($3, 0), no_parts_needed=$4, updated_at=NOW()
 		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id, notes, durationMin, noParts)
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return inputErr("Der Auftrag ist bereits abgeschlossen")
@@ -303,7 +305,7 @@ func (r *Repository) markSkipped(ctx context.Context, id string) error {
 	tag, err := r.db.Exec(ctx, `UPDATE maintenance_tasks SET status='skipped', updated_at=NOW()
 		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id)
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if tag.RowsAffected() == 0 {
 		return inputErr("Der Auftrag wurde zwischenzeitlich geändert")
@@ -324,7 +326,7 @@ func (r *Repository) DeleteTask(ctx context.Context, id string) error {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks WHERE id=$1::uuid`, id); err != nil {
-		return err
+		return database.Refused(err)
 	}
 	return tx.Commit(ctx)
 }
@@ -415,7 +417,7 @@ func (r *Repository) GetPendingParts(ctx context.Context, taskID string) ([]*Pen
 
 func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM maintenance_task_pending_parts WHERE id=$1::uuid`, id)
-	return err
+	return database.Refused(err)
 }
 
 func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {

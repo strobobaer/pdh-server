@@ -2081,7 +2081,7 @@ func (h *Handler) RecordArchiveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), refusedCode(err, http.StatusInternalServerError))
 		return
 	}
 	h.addHistory(r.Context(), refType, id, "archive", "archived_at", "", time.Now().Format(time.RFC3339), "Datensatz archiviert", u.ID)

@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/core/synclink"
 )
 
 type Repository struct {
@@ -112,7 +114,7 @@ func (r *Repository) SetStatusDirect(ctx context.Context, faultID, status, userI
 	}
 	query += ` WHERE id=$2`
 	_, err := r.db.Exec(ctx, query, status, faultID)
-	return err
+	return synclink.LinkedRefused(ctx, r.db, "fault", faultID, userID, err)
 }
 
 // AddActionDirect erfasst eine Massnahme (wird vom synclink-Paket

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -131,7 +132,12 @@ func (h *Handler) StorageDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		storageFormError(w, http.StatusBadRequest, err.Error())
+		code := http.StatusBadRequest
+		var open *storage.StocktakeOpenError
+		if errors.As(err, &open) {
+			code = http.StatusConflict
+		}
+		storageFormError(w, code, err.Error())
 		return
 	}
 	what := fmt.Sprintf("„%s“ gelöscht", res.Name)

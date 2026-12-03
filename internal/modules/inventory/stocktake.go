@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 
+	"pdh/pkg/database"
 	"pdh/pkg/response"
 )
 
@@ -246,18 +247,6 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 		result = append(result, sub...)
 	}
 	return result, nil
-}
-
-// IsLocationLocked: liegt storageNodeID in einer aktuell offenen Inventur?
-func (r *Repository) IsLocationLocked(ctx context.Context, storageNodeID string) (bool, error) {
-	var exists bool
-	err := r.db.QueryRow(ctx, `
-		SELECT EXISTS(
-			SELECT 1 FROM inventory_session_items isi
-			JOIN inventory_sessions s ON isi.session_id = s.id
-			WHERE isi.storage_node_id = $1 AND s.status = 'open'
-		)`, storageNodeID).Scan(&exists)
-	return exists, err
 }
 
 // CreateStocktakeSession legt die Inventur über alle Lagerorte des Bereichs an: je Teil mit Bestand
@@ -896,11 +885,16 @@ func (s *Service) CancelStocktake(ctx context.Context, sessionID, userID string)
 const stocktakeNotWired = "inventur über die schnittstelle ist nicht eingerichtet"
 
 // stocktakeFail: Antwort zu einem Fehler der Inventur – Ablehnungen mit ihrem Code und Text,
-// alles andere 500 (Einzelheiten nur im Protokoll).
+// Ablehnungen der Datenbank (z. B. gesperrtes Teil) mit 409 und deren Text, alles andere 500
+// (Einzelheiten nur im Protokoll).
 func stocktakeFail(w http.ResponseWriter, err error) {
 	var se *StocktakeError
 	if errors.As(err, &se) {
 		response.Error(w, se.Status, err.Error())
+		return
+	}
+	if database.IsRefusal(err) {
+		response.Error(w, http.StatusConflict, database.Refused(err).Error())
 		return
 	}
 	log.Error().Err(err).Str("component", "lager").Msg("inventur")
