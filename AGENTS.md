@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 02.12.2026, 0.82.102 auf main)
+### Offene Punkte (Stand 03.12.2026, 0.82.103 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1921,8 +1921,19 @@ und 3 drückt bis auf Weiteres der Anwender.
     Jede Stelle, die `storage_nodes.active` auf false setzt oder Orte löscht, nimmt
     `storage.GuardStocktake`. `DELETE /api/v1/storage/{id}` fängt schon
     `ChangeTrackingMiddleware` ab (Löschvormerkung), nicht `storage.Handler.Delete`.
-    Offen: Nachprüfung, Merge, Testverbund samt Browserprüfung dort, 10.10.0.202 (Anwender,
-    mit Sicherung). Nicht gesehen: echter Handscanner, Terminal mit Karte im Browser,
+    **Auf `main`** (03.12.2026, Merge `e805a3c1`, Dauerfreigabe) und dem Testverbund (beide
+    Server 0.82.103, Migrationen 249 und 250, aktiv jetzt `pdh-server` 10.10.0.17,
+    Spiegelung läuft, keine Fehler im Protokoll). Dort im Browser geprüft (Umbuchen,
+    Schnittstelle, Inventur mit zwei Sitzungen, Sperren während der Inventur, klassisches
+    Fenster, Reiter „Vorgänge“ bei 390 px; 32 Ansichten ohne Überlauf; Testdaten entfernt,
+    Prüfkonto gesperrt). Kleine Befunde: Löschen eines Lagerorts zeigt bei einer Ablehnung
+    rohes HTML in der Statusleiste (`storage_edit.go`, Bestand); Menüband im Bereich Material
+    bei 1366 px zu breit (Band „Inventur“ abgeschnitten, läuft unter das Suchfeld);
+    Reservierungsbuchung nennt beim Bezug die rohe Kennung; Statusleiste zeigt Fehler als
+    „HTTP 409“ mit 100-%-Balken. Offen: 10.10.0.202 (Anwender, mit Sicherung; gleich 0.82.103,
+    das Inventur-Fenster war von 0.82.100 bis 0.82.102 gesperrt).
+    Nicht gesehen: echter Handscanner, Terminal mit Karte im Browser, Konto ohne
+    Korrektur-Recht am Testverbund,
     fremdsprachige Oberfläche (ro, tr, mk nicht von Muttersprachlern geprüft). Testreste in
     `pdh_test` bleiben stehen (Anwender 03.12.2026). Bekannte Grenzen: Ein
     verknüpfter Vorgang mit Reservierung an einem gezählten Lagerort wird nicht mit
