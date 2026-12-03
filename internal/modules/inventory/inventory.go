@@ -681,6 +681,7 @@ type Handler struct {
 	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
 	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
 	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
+	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
 	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
 }
 

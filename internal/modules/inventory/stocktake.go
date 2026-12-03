@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -54,7 +55,9 @@ type StocktakeItem struct {
 	PartID        *string    `json:"part_id,omitempty"`
 	PartName      string     `json:"part_name,omitempty"`
 	PartNumber    string     `json:"part_number,omitempty"`
+	PartHidden    bool       `json:"-"` // Teil einer anderen Abteilung: Name neutral, keine Nummer (Handler.StocktakeItems)
 	ExpectedQty   float64    `json:"expected_qty"`
+	ReservedQty   float64    `json:"reserved_qty,omitempty"` // jetzt am Ort reserviert – schon abgebucht, also nicht im Soll
 	CountedQty    *float64   `json:"counted_qty,omitempty"`
 	CountedBy     *string    `json:"counted_by,omitempty"`
 	CountedAt     *time.Time `json:"counted_at,omitempty"`
@@ -68,8 +71,8 @@ type CreateStocktakeInput struct {
 // CountItemInput: eine gezählte Zeile. PartID ordnet ihr ein Teil zu. SeenPartID ist das Teil,
 // das der Absender an der Zeile sieht ("" = leerer Platz), SeenCountedQty die gezählte Menge, die er
 // sieht ("" = noch nicht gezählt, Komma oder Punkt). Steht dort inzwischen etwas anderes, wird nichts
-// gespeichert (ErrStocktakeChanged) – außer beide haben dasselbe gezählt. Fehlt eine Angabe, wird sie
-// nicht verglichen (das Fenster „Inventur“ schickt keine).
+// gespeichert (ErrStocktakeChanged) – außer beide haben dasselbe Teil mit derselben Menge gezählt.
+// Fehlt eine Angabe, wird sie nicht verglichen (das Fenster „Inventur“ schickt keine).
 type CountItemInput struct {
 	ItemID         string   `json:"item_id"`
 	PartID         *string  `json:"part_id,omitempty"`
@@ -166,7 +169,7 @@ func (r *Repository) resolveSubtree(ctx context.Context, nodeID string) ([]range
 }
 
 // resolveRange: alle aktiven Lagerorte von fromNodeID bis toNodeID samt ihren Unterorten –
-// Grundlage für die Rechteprüfung (StocktakeRangeNodes) und für die Zeilen der Inventur.
+// Grundlage für die Rechteprüfung und für die Zeilen der Inventur (CreateStocktakeSession).
 // Beide muessen Geschwister mit demselben Elternknoten sein (oder beide
 // oberste Ebene ohne Elternknoten).
 func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID string) ([]rangeNode, error) {
@@ -252,13 +255,28 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 // CreateStocktakeSession legt die Inventur über alle Lagerorte des Bereichs an: je Teil mit Bestand
 // eine Zeile, an einem leeren Ort ohne Unterorte eine Platzhalterzeile. Ein leerer Ort mit
 // Unterorten bekommt keine. Jeder Ort mit Zeilen ist bis zum Buchen oder Abbrechen gesperrt.
-func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toNodeID, userID string) (*StocktakeSession, []*StocktakeItem, error) {
+//
+// Der Bereich wird genau einmal ermittelt: check bekommt alle seine Orte (auch leere Oberorte) zur
+// Prüfung der Rechte, und nur aus ihnen entstehen die Zeilen – ein Ort, der danach in den Bereich
+// kommt, ist nicht dabei. Ein Fehler von check bricht ab und kommt unverändert zurück. check läuft
+// vor der Inventursperre, hält also keine Buchung auf.
+func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toNodeID, userID string, check func(nodeIDs []string) error) (*StocktakeSession, []*StocktakeItem, error) {
+	if check == nil {
+		return nil, nil, errors.New("inventur anlegen: prüfung der rechte fehlt")
+	}
 	nodes, err := r.resolveRange(ctx, fromNodeID, toNodeID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(nodes) == 0 {
 		return nil, nil, stocktakeBad("im gewählten bereich wurden keine lagerorte gefunden")
+	}
+	ids := make([]string, len(nodes))
+	for i, n := range nodes {
+		ids[i] = n.ID
+	}
+	if err := check(slices.Clone(ids)); err != nil {
+		return nil, nil, err
 	}
 
 	tx, err := r.db.Begin(ctx)
@@ -270,10 +288,6 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 	// jede spätere Buchung sieht die neue Inventur erst nach deren Commit (stocktakeLockName).
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, stocktakeLockName); err != nil {
 		return nil, nil, err
-	}
-	ids := make([]string, len(nodes))
-	for i, n := range nodes {
-		ids[i] = n.ID
 	}
 	stock := map[string][]*StocktakeItem{} // Zeilen je Ort mit Bestand
 	stockRows, err := tx.Query(ctx, `SELECT storage_node_id::text, part_id::text, qty FROM spare_part_stock
@@ -360,16 +374,18 @@ func (r *Repository) GetStocktakeSession(ctx context.Context, sessionID string) 
 const stocktakeItemSQL = `
 		SELECT isi.id, isi.session_id, isi.storage_node_id, COALESCE(sn.name,''),
 			isi.part_id, COALESCE(sp.name,''), COALESCE(sp.part_number,''),
-			isi.expected_qty, isi.counted_qty, isi.counted_by, isi.counted_at
+			isi.expected_qty, COALESCE(rv.qty, 0)::float8, isi.counted_qty, isi.counted_by, isi.counted_at
 		FROM inventory_session_items isi
 		JOIN storage_nodes sn ON isi.storage_node_id = sn.id
-		LEFT JOIN spare_parts sp ON isi.part_id = sp.id`
+		LEFT JOIN spare_parts sp ON isi.part_id = sp.id
+		LEFT JOIN (SELECT part_id, storage_node_id, SUM(qty) AS qty FROM spare_part_reservations GROUP BY 1, 2) rv
+			ON rv.part_id = isi.part_id AND rv.storage_node_id = isi.storage_node_id`
 
 func scanStocktakeItem(row pgx.Row) (*StocktakeItem, error) {
 	it := &StocktakeItem{}
 	err := row.Scan(&it.ID, &it.SessionID, &it.StorageNodeID, &it.StorageName,
 		&it.PartID, &it.PartName, &it.PartNumber,
-		&it.ExpectedQty, &it.CountedQty, &it.CountedBy, &it.CountedAt)
+		&it.ExpectedQty, &it.ReservedQty, &it.CountedQty, &it.CountedBy, &it.CountedAt)
 	return it, err
 }
 
@@ -577,14 +593,12 @@ func checkStocktakeCount(rows []*StocktakeItem, it *StocktakeItem, in CountItemI
 	if in.CountedQty == nil {
 		return nil
 	}
-	if in.SeenPartID != nil {
-		now := ""
-		if it.PartID != nil {
-			now = *it.PartID
-		}
-		if normID(*in.SeenPartID) != now {
-			return ErrStocktakeChanged
-		}
+	now := ""
+	if it.PartID != nil {
+		now = *it.PartID
+	}
+	if in.SeenPartID != nil && normID(*in.SeenPartID) != now {
+		return ErrStocktakeChanged
 	}
 	if err := checkQty(*in.CountedQty); err != nil {
 		return stocktakeBad(err.Error())
@@ -592,25 +606,28 @@ func checkStocktakeCount(rows []*StocktakeItem, it *StocktakeItem, in CountItemI
 	if *in.CountedQty < 0 {
 		return stocktakeBad("menge darf nicht negativ sein")
 	}
-	if err := checkSeenQty(it.CountedQty, in.SeenCountedQty, *in.CountedQty); err != nil {
+	part := in.assigns()
+	if err := checkSeenQty(it.CountedQty, in.SeenCountedQty, *in.CountedQty, part == "" || stocktakePartID(part) == now); err != nil {
 		return err
 	}
-	if part := in.assigns(); part != "" {
+	if part != "" {
 		return assignStocktakePart(rows, it, stocktakePartID(part), known)
 	}
 	return nil
 }
 
 // checkSeenQty: Hat seit dem Laden jemand eine andere Menge gespeichert, als der Absender sieht, und
-// auch eine andere, als er sendet? Verglichen wird auf die drei Stellen der Spalte.
-func checkSeenQty(stored *float64, seen *string, sent float64) error {
+// auch eine andere, als er sendet? Dieselbe Menge zählt nur, wenn die Zeile ihr Teil behält
+// (samePart) – sonst ginge die Zählung des bisherigen Teils verloren. Verglichen wird auf die drei
+// Stellen der Spalte.
+func checkSeenQty(stored *float64, seen *string, sent float64, samePart bool) error {
 	if seen == nil {
 		return nil
 	}
 	same := func(a, b float64) bool { return math.Round(a*1000) == math.Round(b*1000) }
 	text := strings.ReplaceAll(strings.TrimSpace(*seen), ",", ".")
 	if text == "" {
-		if stored != nil && !same(*stored, sent) {
+		if stored != nil && !(samePart && same(*stored, sent)) {
 			return ErrStocktakeChanged
 		}
 		return nil
@@ -619,7 +636,7 @@ func checkSeenQty(stored *float64, seen *string, sent float64) error {
 	if err != nil || checkQty(q) != nil {
 		return stocktakeBad("gesehene menge ungültig")
 	}
-	if stored == nil || !same(*stored, q) && !same(*stored, sent) {
+	if stored == nil || !same(*stored, q) && !(samePart && same(*stored, sent)) {
 		return ErrStocktakeChanged
 	}
 	return nil
@@ -786,21 +803,6 @@ func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, user
 
 // ── Service ──────────────────────────────────────────────────
 
-// StocktakeRangeNodes: alle Lagerorte im Bereich einer neuen Inventur von fromNodeID bis toNodeID,
-// auch Oberorte ohne Bestand – für die Rechteprüfung vor dem Anlegen. Dieselben Orte, aus denen
-// CreateStocktakeSession die Zeilen bildet.
-func (s *Service) StocktakeRangeNodes(ctx context.Context, fromNodeID, toNodeID string) ([]string, error) {
-	nodes, err := s.repo.resolveRange(ctx, fromNodeID, toNodeID)
-	if err != nil {
-		return nil, err
-	}
-	ids := make([]string, len(nodes))
-	for i, n := range nodes {
-		ids[i] = n.ID
-	}
-	return ids, nil
-}
-
 // StocktakeSessionNodes: die Lagerorte einer Inventur (Orte ihrer Zeilen; sie ändern sich nach
 // dem Anlegen nicht mehr). Leer = die Inventur gibt es nicht.
 func (s *Service) StocktakeSessionNodes(ctx context.Context, sessionID string) ([]string, error) {
@@ -830,8 +832,10 @@ func (s *Service) stocktakeNodes(ctx context.Context, sessionIDs []string) (map[
 	return out, rows.Err()
 }
 
-func (s *Service) CreateStocktake(ctx context.Context, in *CreateStocktakeInput, userID string) (*StocktakeSession, []*StocktakeItem, error) {
-	return s.repo.CreateStocktakeSession(ctx, in.FromNodeID, in.ToNodeID, userID)
+// CreateStocktake: Inventur anlegen; check prüft die Rechte an allen Orten des Bereichs
+// (CreateStocktakeSession).
+func (s *Service) CreateStocktake(ctx context.Context, in *CreateStocktakeInput, userID string, check func(nodeIDs []string) error) (*StocktakeSession, []*StocktakeItem, error) {
+	return s.repo.CreateStocktakeSession(ctx, in.FromNodeID, in.ToNodeID, userID, check)
 }
 func (s *Service) GetStocktakeSession(ctx context.Context, id string) (*StocktakeSession, error) {
 	return s.repo.GetStocktakeSession(ctx, id)
@@ -917,6 +921,20 @@ func (h *Handler) stocktakeNames(r *http.Request, sessions ...*StocktakeSession)
 	return err
 }
 
+// stocktakeItems: Teile der Zeilen nur beim Namen, wenn die Person sie sehen darf (StocktakeItems).
+// Ohne Prüfung: keine.
+func (h *Handler) stocktakeItems(r *http.Request, items []*StocktakeItem) error {
+	if h.StocktakeItems != nil {
+		return h.StocktakeItems(r, items)
+	}
+	for _, it := range items {
+		if it.PartID != nil {
+			it.PartName, it.PartNumber, it.PartHidden = "", "", true
+		}
+	}
+	return nil
+}
+
 // stocktakeAllowed: Prüfung mit den Lagerorten (StocktakeAllowed); false = Antwort geschrieben.
 func (h *Handler) stocktakeAllowed(w http.ResponseWriter, r *http.Request, nodeIDs []string) bool {
 	if h.StocktakeAllowed == nil {
@@ -996,29 +1014,43 @@ func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	nodes, err := h.svc.StocktakeRangeNodes(r.Context(), in.FromNodeID, in.ToNodeID)
+	if h.StocktakeAllowed == nil {
+		response.Error(w, 503, stocktakeNotWired)
+		return
+	}
+	session, _, err := h.svc.CreateStocktake(r.Context(), &in, uid(r), func(nodes []string) error {
+		return StocktakeDenied(h.StocktakeAllowed(r, nodes))
+	})
 	if err != nil {
 		stocktakeFail(w, err)
 		return
 	}
-	if !h.stocktakeAllowed(w, r, nodes) {
-		return
-	}
-	session, items, err := h.svc.CreateStocktake(r.Context(), &in, uid(r))
+	// mit den Namen von Orten und Teilen wie beim Öffnen: das Fenster zeigt die Antwort als Zählliste.
+	// Angelegt ist sie – lässt sie sich nicht lesen, fehlen „items“, und das Fenster öffnet sie neu.
+	named, items, err := h.loadStocktake(r, session.ID)
 	if err != nil {
-		stocktakeFail(w, err)
+		log.Error().Err(err).Str("component", "lager").Str("inventur", session.ID).Msg("inventur nach dem anlegen lesen")
+		session.FromName, session.ToName = "", ""
+		response.JSON(w, 201, map[string]interface{}{"session": session, "items": nil})
 		return
 	}
-	// mit den Namen von Orten und Teilen wie beim Öffnen: das Fenster zeigt die Antwort als Zählliste
-	if s, err := h.svc.GetStocktakeSession(r.Context(), session.ID); err == nil {
-		if named, err := h.svc.GetStocktakeItems(r.Context(), session.ID); err == nil {
-			session, items = s, named
-		}
+	response.JSON(w, 201, map[string]interface{}{"session": named, "items": items})
+}
+
+// loadStocktake: Inventur und Zeilen, Orte und Teile nur beim Namen, wenn die Person sie sehen darf.
+func (h *Handler) loadStocktake(r *http.Request, id string) (*StocktakeSession, []*StocktakeItem, error) {
+	session, err := h.svc.GetStocktakeSession(r.Context(), id)
+	if err != nil {
+		return nil, nil, err
 	}
-	if err := h.stocktakeNames(r, session); err != nil { // angelegt ist sie: dann ohne Namen
-		log.Error().Err(err).Str("component", "lager").Msg("orte der inventur benennen")
+	items, err := h.svc.GetStocktakeItems(r.Context(), id)
+	if err == nil {
+		err = h.stocktakeItems(r, items)
 	}
-	response.JSON(w, 201, map[string]interface{}{"session": session, "items": items})
+	if err == nil {
+		err = h.stocktakeNames(r, session)
+	}
+	return session, items, err
 }
 
 // GetStocktake: eine Inventur mit ihren Zeilen. Wer sie nicht zählen darf, sieht sie nicht (404,
@@ -1046,15 +1078,7 @@ func (h *Handler) GetStocktake(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, code, msg)
 		return
 	}
-	session, err := h.svc.GetStocktakeSession(r.Context(), id)
-	if err != nil {
-		stocktakeFail(w, err)
-		return
-	}
-	items, err := h.svc.GetStocktakeItems(r.Context(), id)
-	if err == nil {
-		err = h.stocktakeNames(r, session)
-	}
+	session, items, err := h.loadStocktake(r, id)
 	if err != nil {
 		stocktakeFail(w, err)
 		return

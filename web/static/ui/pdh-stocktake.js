@@ -41,7 +41,8 @@
   function rowByID(id) { return rows().filter(function (tr) { return tr.dataset.id === id; })[0]; }
   function group(tr) { return tr.closest('tbody'); }
   function say(kind, msg) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg); }
-  function partText(tr) { return tr.dataset.part ? tr.dataset.num + ' ' + tr.dataset.name : T('kein Teil'); }
+  function partLabel(p) { return (p.number + ' ' + p.name).trim(); } // Teil einer anderen Abteilung: ohne Nummer
+  function partText(tr) { return tr.dataset.part ? partLabel({ number: tr.dataset.num, name: tr.dataset.name }) : T('kein Teil'); }
 
   // Stand einer Zeile: v = Eingabe, dirty = noch nicht gespeichert, err = so nicht speicherbar
   function stateOf(tr) {
@@ -150,14 +151,18 @@
     errBox.hidden = true;
     all('tr.st-bad').forEach(function (x) { x.classList.remove('st-bad'); });
   }
-  function fail(e) {
-    if (e && e.busy) return;
-    var msg = e && e.error || String(e && e.message || e);
+  function box(kind, msg, e) {
     errBox.hidden = false;
+    errBox.classList.toggle('err', kind === 'error');
+    errBox.classList.toggle('warn', kind === 'warn');
     errBox.querySelector('span').textContent = msg;
     errBox.querySelector('[data-st="reload"]').hidden = !e.reload;
     errBox.querySelector('[data-st="reopen"]').hidden = !e.closed;
-    say('error', msg);
+    say(kind, msg);
+  }
+  function fail(e) {
+    if (e && e.busy) return;
+    box('error', e && e.error || String(e && e.message || e), e);
     var tr = e.row ? rowByID(e.row) : null;
     if (tr) {
       tr.classList.add('st-bad');
@@ -187,6 +192,7 @@
           var open = x.dirty && x.v !== parse(n.dataset.ist), meta = n.querySelector('.st-meta').textContent;
           o.dataset.ist = n.dataset.ist;
           o.querySelector('.st-meta').textContent = meta;
+          o.querySelector('.st-res').textContent = n.querySelector('.st-res').textContent;
           if (!open) { inp(o).value = inp(n).value; delete o.dataset.note; } // auch „4.25“ → „4,25“
           else if (seen && parse(n.dataset.ist) !== parse(o.dataset.seen)) o.dataset.note = fill(T('Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.'), n.dataset.ist, meta);
           if (!open || seen) o.dataset.seen = n.dataset.ist;
@@ -216,6 +222,18 @@
     setBook(d);
     summary();
     filter();
+  }
+  // take: Antwort auf etwas Gespeichertes. Ohne Zeilen (d.saved: Die Liste ließ sich nicht neu laden,
+  // oder die Inventur ist inzwischen zu) gilt es trotzdem als gespeichert – der Aufrufer hat das an den
+  // Zeilen schon vermerkt. Ergebnis false = die Liste ist alt, also nicht damit weitermachen.
+  function take(d) {
+    if (!d.saved) { apply(d); return true; }
+    rows().forEach(paint);
+    summary();
+    filter();
+    box('warn', d.note, { reload: !d.closed, closed: d.closed });
+    errBox.scrollIntoView({ block: 'nearest' });
+    return false;
   }
   function setBook(d) {
     var was = bookBtn.getAttribute('aria-disabled') === 'true' ? bookBtn.title : '', now = d.book ? '' : d.why;
@@ -251,7 +269,7 @@
     return (items.length ? call('/counts', { items: items }) : call('?zeilen=1')).then(function (d) {
       // angenommen: das ist jetzt der gesehene Stand, auch wenn inzwischen weitergetippt wurde
       ds.forEach(function (tr, i) { delete tr.dataset.note; tr.dataset.ist = tr.dataset.seen = fmt(parseFloat(items[i].qty)); });
-      apply(d);
+      if (!take(d)) return false;
       say('ok', items.length ? fill(T('%d Zeile(n) gespeichert'), items.length) : T('Zählliste ist aktuell'));
       return true;
     }).catch(function (e) { fail(e); return false; });
@@ -371,16 +389,25 @@
     var gs = all('tbody.st-group');
     return placeSel.value || (gs.length === 1 ? gs[0].dataset.node : '');
   }
-  // found: ein Teil ist bestimmt – zuordnen, hinspringen oder ergänzen
+  // stop: hier geht es mit dem Etikett nicht weiter – Meldung, Fokus zurück ins Scanfeld
+  function stop(msg) {
+    say('warn', msg);
+    hint(msg);
+    findIn.focus();
+  }
+  // found: ein Teil ist bestimmt – zuordnen, hinspringen oder ergänzen. loc: Lagerort auf dem Etikett.
+  // Wird er hier nicht gezählt oder gehört das Etikett beim Zuordnen zu einem anderen Ort, geschieht
+  // nichts: Die Menge landete sonst bei der Zeile eines anderen Orts.
   function found(p, loc) {
     clearFind();
     var at = assignTo ? rowByID(assignTo) : null;
+    if (loc && !groupOf(loc)) { stop(T('Der Lagerort auf dem Etikett gehört nicht zu dieser Inventur. Liegt das Teil wirklich hier, bitte die Teilenummer eingeben.')); return; }
+    if (at && loc && loc !== group(at).dataset.node) { stop(fill(T('Nicht zugeordnet: Das Etikett gehört zu einem anderen Lagerort (%s).'), groupOf(loc).dataset.path)); return; }
     if (at) { add(p, group(at).dataset.node, assignTo); return; }
-    if (loc && !groupOf(loc)) say('warn', T('Der Lagerort auf dem Etikett gehört nicht zu dieser Inventur.'));
     var node = place(loc), rs = rowsOf(p.id), here = rs.filter(function (tr) { return group(tr).dataset.node === node; })[0];
     if (here) { jump(here, true); return; }
     if (!node && rs.length === 1) { jump(rs[0], true); return; }
-    var label = p.number + ' ' + p.name;
+    var label = partLabel(p);
     if (node) {
       hint(fill(T('„%s“ steht hier nicht in der Zählliste: %s'), label, groupOf(node).dataset.path));
       offer(p, node, null);
@@ -396,17 +423,17 @@
       });
     });
   }
-  function offer(p, node, row) { button(T('Teil ergänzen'), p.number + ' ' + p.name, function () { add(p, node, row); }); }
+  function offer(p, node, row) { button(T('Teil ergänzen'), partLabel(p), function () { add(p, node, row); }); }
   // add: Teil am Ort ergänzen bzw. der Zeile row (Kennung) zuordnen. Läuft gerade ein Speichern, wartet
   // es; scheitert das, bleibt das Teil als Angebot stehen. Warten kann nur ein Teil – ein zweites bleibt
   // als Angebot stehen, auch wenn das erste drankommt (keep: inzwischen wurde weiter gesucht).
   function add(p, node, row, keep) {
-    var label = p.number + ' ' + p.name;
+    var label = partLabel(p);
     if (locked) return;
     if (adding) {
       if (adding.p.id === p.id && adding.node === node) return; // Doppelklick
       if (!hits.textContent) offer(p, node, row);
-      say('warn', fill(T('Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.'), label, adding.p.number + ' ' + adding.p.name));
+      say('warn', fill(T('Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.'), label, partLabel(adding.p)));
       return;
     }
     if (busy) {
@@ -433,7 +460,14 @@
     (withQty ? call('/counts', { items: [{ id: empty.dataset.id, seen: '', seen_qty: empty.dataset.seen, part: p.id, qty: String(v) }] }) : call('/items', { node: node, part: p.id }))
       .then(function (d) {
         setAssign(null);
-        apply(d);
+        if (d.saved && withQty) { // die Zeile zeigt ihr Teil erst nach dem Neuladen („?“ = der Stand des Servers ersetzt sie)
+          var row = rowByID(empty.dataset.id);
+          row.dataset.part = '?';
+          row.dataset.num = p.number;
+          row.dataset.name = p.name;
+          row.dataset.ist = row.dataset.seen = fmt(v);
+        }
+        if (!take(d)) return;
         var tr = rowByID(d.row || empty.dataset.id);
         say('ok', fill(T('Ergänzt: %s'), label));
         if (tr && !keep && seq === since) jump(tr, true); // wer schon weiter sucht, bleibt im Suchfeld

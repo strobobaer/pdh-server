@@ -319,7 +319,7 @@ func TestTransferRejects(t *testing.T) {
 
 	// laufende Inventur an Quelle bzw. Ziel
 	for _, n := range []string{e.n1, e.n2} {
-		sess, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: n, ToNodeID: n}, e.uid)
+		sess, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: n, ToNodeID: n}, e.uid, allowNodes)
 		if err != nil {
 			t.Fatal(err)
 		}

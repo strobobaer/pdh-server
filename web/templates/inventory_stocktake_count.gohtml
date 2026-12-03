@@ -23,6 +23,7 @@
       <select class="form-input mb-big" id="st-place" autocomplete="off" aria-label="{{t "Lagerort"}}"><option value="">{{t "Alle Lagerorte"}}</option>{{range .View.Groups}}<option value="{{.Node}}">{{.Path}}</option>{{end}}</select>
       <label class="st-check"><input type="checkbox" id="st-open-only" autocomplete="off"> {{t "Nur noch nicht gezählte"}}</label>
     </div>
+    <p class="mb-hint">{{t "Reservierte Teile nicht mitzählen – sie sind schon abgebucht."}}</p>
     <div class="st-assign" id="st-assign" hidden><i class="ti ti-plus" aria-hidden="true"></i> <span></span> <button type="button" class="btn btn-small" data-st="assign-end">{{t "Abbrechen"}}</button></div>
     <div class="mb-hits" id="st-hits" role="group" aria-label="{{t "Treffer"}}"></div>
   </section>{{end}}

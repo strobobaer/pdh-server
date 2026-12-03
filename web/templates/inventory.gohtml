@@ -201,6 +201,7 @@ async function startStocktake(){
     const res=await fetch('/api/v1/inventory/stocktake',{method:'POST',headers:headers,credentials:'same-origin',body:JSON.stringify({from_node_id:stocktakeFromId,to_node_id:stocktakeToId})});
     const json=await res.json();
     if(!res.ok||json.success===false)throw new Error((json&&json.error)||'Fehler beim Erstellen der Zählliste');
+    if(!json.data.items){await openStocktakeSession(json.data.session.id);return;} // angelegt, aber noch nicht lesbar: neu holen
     currentStocktakeSessionID=json.data.session.id;
     renderStocktakeItems(json.data.items,json.data.session);
     showStocktakeCountView();

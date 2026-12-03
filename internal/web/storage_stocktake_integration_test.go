@@ -21,6 +21,9 @@ import (
 	"pdh/internal/modules/inventory"
 )
 
+// stAllNodes: Inventur ohne Prüfung der Rechte (nur für die Vorbereitung eines Tests).
+func stAllNodes([]string) error { return nil }
+
 func TestStorageGoneStocktake(t *testing.T) {
 	e := newSREnv(t)
 	ctx := context.Background()
@@ -29,7 +32,7 @@ func TestStorageGoneStocktake(t *testing.T) {
 	e.node("SG-Nachbar ", "regal", top, "")
 	uid := e.person("sgst", "inventory.edit", "inventory.book", "inventory.admin")
 	e.warm()
-	s, _, err := e.h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: shelf, ToNodeID: shelf}, uid)
+	s, _, err := e.h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: shelf, ToNodeID: shelf}, uid, stAllNodes)
 	e.must(err)
 
 	rt := chi.NewRouter()

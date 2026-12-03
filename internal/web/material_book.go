@@ -308,10 +308,13 @@ func (h *Handler) bookPartByID(r *http.Request, id string, perms ...string) (Boo
 		return BookPart{}, err
 	}
 	if len(parts) == 0 {
-		return BookPart{}, errors.New("Ersatzteil nicht gefunden")
+		return BookPart{}, errBookNoPart
 	}
 	return parts[0], nil
 }
+
+// errBookNoPart: das Teil gibt es nicht, oder die Person sieht es nicht.
+var errBookNoPart = errors.New("Ersatzteil nicht gefunden")
 
 // bookFindParts: Teile nach Suche (Nummer, Name, EAN, Herstellernummer) oder Kennung – nur
 // Teile in den Abteilungen des Rechts (Anlage ∪ Orte mit Bestand oder Reservierung, pdept),

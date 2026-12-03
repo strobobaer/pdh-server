@@ -23,10 +23,12 @@ func allowAll([]PartAtNode) error { return nil }
 
 func fp(v float64) *float64 { return &v }
 
+func allowNodes([]string) error { return nil }
+
 // stocktake: Inventur über n1 bis n2 mit ihren Zeilen.
 func (e *lockEnv) stocktake(t *testing.T, from, to string) (string, []*StocktakeItem) {
 	t.Helper()
-	s, _, err := e.svc.CreateStocktake(context.Background(), &CreateStocktakeInput{FromNodeID: from, ToNodeID: to}, e.uid)
+	s, _, err := e.svc.CreateStocktake(context.Background(), &CreateStocktakeInput{FromNodeID: from, ToNodeID: to}, e.uid, allowNodes)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -650,9 +652,14 @@ func TestStocktakeInnerNodes(t *testing.T) {
 		{"Bereich von – bis", e.n1, e.n2, all(e.n1, e.n2, f1, f2), map[string]float64{e.n1: 2, f1: 0, f2: 0}},
 		{"gewählter Ort", e.parent, e.parent, all(e.parent, e.n1, e.n2, f1, f2), map[string]float64{e.parent: 4, e.n1: 2, f1: 0, f2: 0}},
 	} {
-		nodes, err := e.svc.StocktakeRangeNodes(ctx, c.from, c.to) // für die Rechteprüfung: auch leere Oberorte
-		if err != nil || all(nodes...) != c.nodes {
-			t.Errorf("%s, Orte: %v %v", c.name, nodes, err)
+		no := errors.New("kein recht") // die Rechteprüfung bekommt auch leere Oberorte
+		if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: c.from, ToNodeID: c.to}, e.uid, func(nodes []string) error {
+			if all(nodes...) != c.nodes {
+				t.Errorf("%s, Orte: %v", c.name, nodes)
+			}
+			return no
+		}); err != no {
+			t.Errorf("%s: abgelehnte Prüfung: %v", c.name, err)
 		}
 		sid, items := e.stocktake(t, c.from, c.to)
 		got := map[string]float64{}
@@ -671,7 +678,7 @@ func TestStocktakeInnerNodes(t *testing.T) {
 			}
 		}
 		// überschneidet sich mit der laufenden am mittleren Ort
-		if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid); err == nil || !strings.Contains(err.Error(), "laufende inventur") {
+		if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid, allowNodes); err == nil || !strings.Contains(err.Error(), "laufende inventur") {
 			t.Errorf("%s: zweite Inventur %v", c.name, err)
 		}
 		if c.from == e.n1 {
@@ -752,4 +759,61 @@ func TestStocktakeCountSeenQty(t *testing.T) {
 		want(c.name, math.Round(c.qty*1000)/1000)
 	}
 	changed("noch nie gezählt gesehen", send(s(""), 8))
+}
+
+// Haben zwei Personen dieselbe Menge gezählt, ist das nur dann kein Konflikt, wenn die Zeile auch
+// ihr Teil behält – sonst stünde die Menge der ersten plötzlich bei einem anderen Teil.
+func TestStocktakeCountSeenQtyOtherPart(t *testing.T) {
+	e := newLockEnv(t)
+	q, _ := e.addPart(t, "INVO")
+	sid, items := e.stocktake(t, e.n1, e.n1) // leerer Platz
+	row := items[0].ID
+	empty := ""
+	if err := e.count(sid, CountItemInput{ItemID: row, PartID: &e.part, SeenPartID: &empty, SeenCountedQty: &empty, CountedQty: fp(5)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.count(sid, CountItemInput{ItemID: row, PartID: &q, SeenPartID: &e.part, SeenCountedQty: &empty, CountedQty: fp(5)}); !errors.Is(err, ErrStocktakeChanged) {
+		t.Errorf("anderes Teil mit derselben Menge: %v, erwartet „inzwischen geändert“", err)
+	}
+	if it := itemOf(t, e.items(t, sid), e.part, e.n1); it.CountedQty == nil || *it.CountedQty != 5 {
+		t.Errorf("Zeile: %+v", it)
+	}
+	// dasselbe Teil, dieselbe Menge: kein Konflikt; gesehene Menge stimmt: Umstellen geht
+	if err := e.count(sid, CountItemInput{ItemID: row, PartID: &e.part, SeenPartID: &e.part, SeenCountedQty: &empty, CountedQty: fp(5)}); err != nil {
+		t.Errorf("dasselbe Teil: %v", err)
+	}
+	seen := "5"
+	if err := e.count(sid, CountItemInput{ItemID: row, PartID: &q, SeenPartID: &e.part, SeenCountedQty: &seen, CountedQty: fp(5)}); err != nil {
+		t.Errorf("umstellen mit gesehener Menge: %v", err)
+	}
+}
+
+// Anlegen: Geprüft werden genau die Orte, aus denen die Inventur entsteht – ein Ort, der erst
+// während der Prüfung in den Bereich kommt, ist nicht dabei. Ohne Prüfung geht nichts.
+func TestStocktakeCreateChecked(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	e.put(t, e.part, e.n1, 5)
+	e.put(t, e.part, e.n2, 3)
+	in := &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}
+	if _, _, err := e.svc.CreateStocktake(ctx, in, e.uid, nil); err == nil {
+		t.Fatal("ohne Prüfung der Rechte angelegt")
+	}
+	s, items, err := e.svc.CreateStocktake(ctx, in, e.uid, func(nodes []string) error {
+		if len(nodes) != 1 || nodes[0] != e.n1 {
+			t.Errorf("geprüfte Orte: %v", nodes)
+		}
+		_, err := e.pool.Exec(ctx, `UPDATE storage_nodes SET parent_id = $1::uuid WHERE id = $2::uuid`, e.n1, e.n2)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE id = $1::uuid`, s.ID) })
+	if len(items) != 1 || items[0].StorageNodeID != e.n1 {
+		t.Errorf("Zeilen: %d, der nicht geprüfte Ort ist dabei", len(items))
+	}
+	if _, err := e.svc.Book(ctx, e.in(e.n2), e.uid); err != nil {
+		t.Errorf("der nicht geprüfte Ort ist gesperrt: %v", err)
+	}
 }

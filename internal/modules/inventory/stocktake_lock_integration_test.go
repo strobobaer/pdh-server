@@ -89,7 +89,7 @@ func TestStocktakeWaitsForRunningBooking(t *testing.T) {
 	}
 	// Inventurstart in einer zweiten Verbindung: muss auf die geteilte Sperre warten
 	short, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
-	_, _, err = e.svc.CreateStocktake(short, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid)
+	_, _, err = e.svc.CreateStocktake(short, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid, allowNodes)
 	cancel()
 	if err == nil {
 		t.Fatal("Inventurstart lief während einer offenen Buchung durch")
@@ -103,7 +103,7 @@ func TestStocktakeWaitsForRunningBooking(t *testing.T) {
 		t.Fatal(err)
 	}
 	// nach dem Commit der Buchung: Inventurstart geht, die Buchung ist im Soll
-	_, items, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid)
+	_, items, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid, allowNodes)
 	if err != nil {
 		t.Fatalf("Inventurstart nach der Buchung: %v", err)
 	}

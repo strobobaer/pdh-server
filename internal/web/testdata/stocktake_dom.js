@@ -37,6 +37,8 @@ function load(page) {
 const reply = (list, extra) => Object.assign({ html: fx.lists[list], band: '<div class="ribbon-group" data-neu="1"><button>neu</button></div>', book: true, why: '', row: '' }, extra);
 const PART = { results: [{ id: 'p9', number: 'NEU', name: 'Neues Teil' }] }, PART2 = { results: [{ id: 'p8', number: 'ZWEI', name: 'Zweites Teil' }] };
 
+const PA = 'aaaaaaaa-0000-7000-8000-000000000001', PB = 'aaaaaaaa-0000-7000-8000-000000000002', label = (part, loc) => 'https://pdh.example/inventory/' + part + '/booking?loc=' + loc;
+
 const fails = [];
 let name = '';
 const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(name + ', ' + what + ': ' + got + ' – erwartet: ' + want); };
@@ -227,6 +229,55 @@ const cases = {
       p.$('st-book').click(); await p.last().answer(200, reply('zwei')); await end(p.last());
       has('offen, ob gebucht', p.$('st-error').textContent, 'offen, ob gebucht'); eq('Liste gesperrt', p.$('st-list').parent.inert, true);
     }
+  },
+  'Etikett: Lagerort außerhalb der Inventur': async () => {
+    const p = load(fx.pages.etikett), quiet = what => {
+      eq(what + ', kein Sprung', p.row('r1').classList.contains('st-on') || p.row('r2').classList.contains('st-on'), false);
+      eq(what + ', Fokus im Scanfeld', dom.doc.activeElement === p.$('st-find'), true);
+      has(what + ', Meldung', p.log[p.log.length - 1], 'warn: Der Lagerort auf dem Etikett gehört nicht zu dieser Inventur'); has(what + ', steht da', p.$('st-hits').textContent, 'gehört nicht zu dieser Inventur');
+      eq(what + ', kein Angebot', p.$('st-hits').querySelectorAll('button').length, 0);
+    };
+    await p.scan(label(PA, 'fremd')); quiet('Teil der Liste');
+    p.$('st-place').value = 'n2'; p.$('st-place').fire('change'); await p.scan(label(PA, 'fremd')); quiet('mit gewähltem Ort'); eq('Auswahl bleibt', p.$('st-place').value, 'n2');
+    p.qty('r2').focus(); p.type('r2', label(PA, 'fremd')); p.qty('r2').fire('keydown', { key: 'Enter' }); await tick(); quiet('im Mengenfeld gescannt'); eq('Menge leer', p.qty('r2').value, '');
+    eq('ohne Anfrage', p.paths(), '');
+    await p.scan(label('aaaaaaaa-0000-7000-8000-000000000009', 'fremd')); await p.last().answer(200, PART); quiet('Teil nicht in der Liste'); eq('nichts ergänzt', p.paths(), '/part');
+  },
+  'Etikett: Lagerort der Inventur, aber nicht gewählt': async () => {
+    const p = load(fx.pages.etikett);
+    p.$('st-place').value = 'n2'; p.$('st-place').fire('change');
+    await p.scan(label(PA, 'n1')); eq('wechselt', p.$('st-place').value, 'n1'); eq('springt', p.row('r1').classList.contains('st-on'), true);
+  },
+  'Etikett beim Zuordnen': async () => {
+    const p = load(fx.pages.etikett);
+    p.row('r3').querySelector('[data-st="assign"]').click();
+    await p.scan(label(PA, 'fremd')); has('fremder Ort', p.$('st-hits').textContent, 'gehört nicht zu dieser Inventur');
+    await p.scan(label(PA, 'n1')); has('anderer Ort der Inventur', p.$('st-hits').textContent, 'Fach n1'); has('Meldung', p.log[p.log.length - 1], 'warn: ');
+    eq('nichts zugeordnet', p.paths(), ''); eq('Zuordnung bleibt offen', p.$('st-assign').hidden, false); eq('kein Sprung', p.row('r1').classList.contains('st-on'), false);
+    await p.scan(label(PA, 'n3')); eq('derselbe Ort geht', p.last().path + p.last().body.node, '/itemsn3');
+  },
+  'gespeichert, aber die Liste lädt nicht': async () => {
+    const p = load(fx.pages.zwei), btn = n => p.$('st-error').querySelector('[data-st="' + n + '"]').hidden, stale = { saved: true, closed: false, row: '', note: 'Gespeichert. Die Liste lädt nicht.' };
+    p.type('r1', '4'); p.st.save(); await p.last().answer(200, stale);
+    has('Meldung', p.$('st-error').textContent, 'Gespeichert.'); eq('sichtbar', p.$('st-error').hidden, false); eq('neu laden', btn('reload'), false); eq('nicht „Stand ansehen“', btn('reopen'), true);
+    eq('keine Fehlermeldung', p.log.some(x => x.startsWith('error')), false); eq('gilt als gespeichert', p.row('r1').classList.contains('st-dirty'), false); eq('Verlassen fragt nicht', p.dirty(), false); eq('Eingabe', p.qty('r1').value, '4');
+    p.$('st-error').querySelector('[data-st="reload"]').click(); await p.last().answer(200, reply('zwei4')); eq('danach weg', p.$('st-error').hidden, true); eq('Zeile', p.row('r1').dataset.ist, '4');
+    p.type('r1', '3'); p.st.book(); await p.last().answer(200, stale); eq('bucht nicht mit altem Stand', p.paths(), '/counts ?zeilen=1 /counts');
+    await p.scan('NEU'); await p.last().answer(200, PART); p.$('st-hits').querySelector('button').click(); await p.last().answer(200, stale);
+    has('ergänzt', p.log[p.log.length - 1], 'warn: Gespeichert.'); eq('Angebot weg', p.$('st-hits').textContent, '');
+  },
+  'zugeordnet, aber die Liste lädt nicht': async () => {
+    const p = load(fx.pages.leer);
+    p.type('r1', '2'); p.row('r1').querySelector('[data-st="assign"]').click(); await p.scan('NEU'); await p.last().answer(200, PART);
+    await p.last().answer(200, { saved: true, closed: false, row: '', note: 'Gespeichert.' });
+    eq('Zuordnung beendet', p.$('st-assign').hidden, true); eq('gespeichert', p.dirty(), false); eq('ohne Warnung „Menge ohne Teil“', p.row('r1').querySelector('.mb-w').textContent, '');
+    p.$('st-error').querySelector('[data-st="reload"]').click(); await p.last().answer(200, reply('leerFremd')); eq('Stand des Servers', p.row('r1').dataset.num, 'FREMD');
+  },
+  'gespeichert, inzwischen gebucht': async () => {
+    const p = load(fx.pages.zwei);
+    p.type('r1', '4'); p.st.book(); await p.last().answer(200, { saved: true, closed: true, row: '', note: 'Gespeichert. Die Inventur ist inzwischen zu.' });
+    eq('nicht gebucht', p.paths(), '/counts'); eq('Verlassen fragt nicht', p.dirty(), false); eq('Stand ansehen', p.$('st-error').querySelector('[data-st="reopen"]').hidden, false);
+    p.$('st-error').querySelector('[data-st="reopen"]').click(); eq('lädt', p.location.href, 'neu geladen');
   },
 };
 process.on('unhandledRejection', e => { fails.push(name + ': ' + (e && e.stack || e)); });

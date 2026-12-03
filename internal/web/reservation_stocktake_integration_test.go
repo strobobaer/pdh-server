@@ -178,7 +178,7 @@ func TestReservationReturnWays(t *testing.T) {
 	})
 
 	before := e.qty()
-	s, _, err := e.h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: e.node, ToNodeID: e.node}, e.uid)
+	s, _, err := e.h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: e.node, ToNodeID: e.node}, e.uid, stAllNodes)
 	e.must(err)
 	for _, w := range ways {
 		err := w.do()
@@ -216,7 +216,7 @@ func TestReservationReturnLinked(t *testing.T) {
 	task, _ := e.record("task")
 	fault, _ := e.record("fault")
 	ticket, _ := e.record("ticket")
-	s, _, err := e.h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: e.node, ToNodeID: e.node}, e.uid)
+	s, _, err := e.h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: e.node, ToNodeID: e.node}, e.uid, stAllNodes)
 	e.must(err)
 	link := synclink.New()
 	get := func(id string) func(context.Context, string) (string, error) {
@@ -244,5 +244,29 @@ func TestReservationReturnLinked(t *testing.T) {
 	}
 	if err := e.taskRepo.SetStatusDirect(ctx, "keine-kennung", "resolved", e.uid); err == nil || errors.Is(err, context.Canceled) {
 		t.Errorf("technischer Fehler: %v", err)
+	}
+}
+
+// Die Zählliste zeigt, was am Lagerort reserviert ist – es ist schon abgebucht und wird nicht mitgezählt.
+func TestReservationInCountList(t *testing.T) {
+	e := newRREnv(t)
+	x := &stWeb{srEnv: e.srEnv, rt: chi.NewRouter()}
+	x.inRepoRoot()
+	x.rt.Get("/inventory/stocktake", e.h.StocktakeListPage)
+	x.rt.Get("/inventory/stocktake/{id}", e.h.StocktakePage)
+	e.record("task")
+	e.record("fault")
+	s, _, err := e.h.inv.CreateStocktake(context.Background(), &inventory.CreateStocktakeInput{FromNodeID: e.node, ToNodeID: e.node}, e.uid, stAllNodes)
+	e.must(err)
+	const hint = "Reservierte Teile nicht mitzählen"
+	if html := x.page(e.uid, "/inventory/stocktake", 200); !strings.Contains(html, hint) {
+		t.Error("Übersicht ohne Hinweis")
+	}
+	if html := x.page(e.uid, "/inventory/stocktake/"+s.ID, 200); !strings.Contains(html, hint) || !strings.Contains(html, "reserviert: 2</small>") || !strings.Contains(html, `data-soll="98"`) {
+		t.Error("Zählliste ohne Hinweis, reservierte Menge oder mit falschem Soll")
+	}
+	e.must(e.h.inv.CancelStocktake(context.Background(), s.ID, e.uid))
+	if html := x.page(e.uid, "/inventory/stocktake/"+s.ID, 200); strings.Contains(html, "reserviert: 2</small>") { // heutige Reservierungen sagen nichts über damals
+		t.Error("geschlossene Inventur zeigt heutige Reservierungen")
 	}
 }

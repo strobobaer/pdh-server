@@ -45,7 +45,7 @@ func TestCloseWaitsForStocktake(t *testing.T) {
 			must(t, err)
 			_, err = inv.Reserve(ctx, "ticket", id1, part, node, 2, systemUser)
 			must(t, err)
-			s, items, err := inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: node, ToNodeID: node}, systemUser)
+			s, items, err := inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: node, ToNodeID: node}, systemUser, func([]string) error { return nil })
 			must(t, err)
 
 			finish(f, 1)

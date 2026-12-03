@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -193,5 +194,15 @@ func TestBookKeepText(t *testing.T) {
 	}
 	if s := bookKeepText("  kurz "); s != "kurz" {
 		t.Errorf("kurz: %q", s)
+	}
+}
+
+// Vorbelegen (?teil=): Ein Ladefehler heißt nicht „gibt es nicht oder kein Recht“.
+func TestTransferPartText(t *testing.T) {
+	if got := transferPartText("de", errBookNoPart); !strings.Contains(got, "fehlt das Recht") {
+		t.Errorf("fehlendes Teil: %q", got)
+	}
+	if got := transferPartText("de", errors.New("verbindung weg")); !strings.Contains(got, "konnte nicht geladen werden") || strings.Contains(got, "Recht") || strings.Contains(got, "verbindung") {
+		t.Errorf("Ladefehler: %q", got)
 	}
 }

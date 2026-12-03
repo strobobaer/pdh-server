@@ -87,8 +87,8 @@ func (x *stWeb) create(uid, loc string) string {
 }
 
 type stReply struct {
-	HTML, Band, Why, Row, URL, Error string
-	Book, Reload, Closed             bool
+	HTML, Band, Why, Row, URL, Error, Note string
+	Book, Reload, Closed, Saved            bool
 }
 
 // json: POST mit erwartetem Code.
@@ -417,5 +417,44 @@ func TestStocktakeWebCreateErrors(t *testing.T) {
 	x.create(uid, n)
 	if _, er := redirectMsg(t, x.do(uid, "POST", "/inventory/stocktake", url.Values{"loc": {n}}, nil)); !strings.Contains(er, "laufende inventur") {
 		t.Errorf("zweite Inventur: %q", er)
+	}
+}
+
+// Nach dem Speichern ist gespeichert: Lässt sich die Liste nicht neu laden oder ist die Inventur
+// inzwischen zu, heißt die Antwort trotzdem „gespeichert“ (200) – mit Hinweis statt Fehler.
+func TestStocktakeWebSaved(t *testing.T) {
+	x := newSTWeb(t)
+	node, part := x.node("IS-Fach ", "fach", "", ""), x.part("IS-P ", "")
+	x.stock(part, node, 5)
+	anna := x.person("isan", "inventory.book")
+	x.warm()
+	path := x.create(anna, node)
+	sid := strings.TrimPrefix(path, "/inventory/stocktake/")
+	saved := func(name, sid string, ctx context.Context) stReply {
+		t.Helper()
+		w := httptest.NewRecorder()
+		x.h.stocktakeSaved(w, x.req("POST", path+"/counts", anna, nil).WithContext(ctx), sid, "zeile")
+		var out stReply
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != http.StatusOK {
+			t.Errorf("%s: HTTP %d %s", name, w.Code, w.Body.String())
+		}
+		return out
+	}
+	ctx := x.req("GET", path, anna, nil).Context()
+	if r := saved("offen", sid, ctx); r.Saved || r.HTML == "" || r.Row != "zeile" {
+		t.Errorf("offen: %+v", r)
+	}
+	broken, cancel := context.WithCancel(ctx)
+	cancel()
+	if r := saved("Ladefehler", sid, broken); !r.Saved || r.Closed || r.HTML != "" || !strings.HasPrefix(r.Note, "Gespeichert.") || !strings.Contains(r.Note, "Zählliste neu laden") || r.Error != "" {
+		t.Errorf("Ladefehler: %+v", r)
+	}
+	x.must(x.h.inv.CancelStocktake(context.Background(), sid, anna))
+	if r := saved("geschlossen", sid, ctx); !r.Saved || !r.Closed || r.HTML != "" || !strings.HasPrefix(r.Note, "Gespeichert.") || !strings.Contains(r.Note, "Stand ansehen") || r.Error != "" {
+		t.Errorf("geschlossen: %+v", r)
+	}
+	// nur lesen (neu laden) bleibt an einer geschlossenen Inventur ein Fehler
+	if r := x.do(anna, "GET", path+"?zeilen=1", nil, nil); r.Code != http.StatusConflict {
+		t.Errorf("neu laden: HTTP %d", r.Code)
 	}
 }

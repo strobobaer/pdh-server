@@ -302,6 +302,7 @@ func TestStocktakeScriptBehaviour(t *testing.T) {
 		}
 		return buildStocktakeView("de", true, items, nil, nil, nil)
 	}
+	const pa, pb = "aaaaaaaa-0000-7000-8000-000000000001", "aaaaaaaa-0000-7000-8000-000000000002" // Etiketten tragen echte Kennungen
 	fx := map[string]map[string]string{"pages": {}, "lists": {}}
 	for name, v := range map[string]stocktakeView{
 		"negativ":      view(row{"r1", "n1", "p1", "A", -3, "2"}),
@@ -312,6 +313,7 @@ func TestStocktakeScriptBehaviour(t *testing.T) {
 		"leer":         view(row{"r1", "n1", "", "", 0, ""}, row{"r2", "n1", "p2", "B", 5, ""}),
 		"leerFremd":    view(row{"r1", "n1", "p7", "FREMD", 0, "3"}, row{"r2", "n1", "p2", "B", 5, ""}),
 		"zweimal":      view(row{"r1", "n1", "p1", "A", 0, ""}, row{"r2", "n2", "p1", "A", 5, ""}),
+		"etikett":      view(row{"r1", "n1", pa, "A", 5, ""}, row{"r2", "n2", pb, "B", 5, ""}, row{"r3", "n3", "", "", 0, ""}),
 		"zweimalFremd": view(row{"r1", "n1", "p7", "FREMD", 0, ""}, row{"r2", "n2", "p1", "A", 5, "3"}),
 	} {
 		d := stocktakeTestPage(true, true)

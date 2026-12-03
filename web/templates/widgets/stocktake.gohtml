@@ -5,9 +5,9 @@
 {{define "st-list"}}{{$open := .Open}}{{range .Groups}}{{$path := .Path}}<tbody class="st-group" data-node="{{.Node}}" data-path="{{.Path}}">
 <tr class="st-head"><th colspan="5" scope="rowgroup">{{.Path}}</th></tr>
 {{range .Rows}}<tr class="st-row" data-id="{{.ID}}" data-part="{{.Part}}" data-num="{{.Number}}" data-name="{{.Name}}" data-ean="{{.EAN}}" data-soll="{{.Expected}}" data-ist="{{.Counted}}">
-<td class="st-part">{{if .Part}}<b>{{.Number}}</b> <span>{{.Name}}</span>{{else}}<em>{{t "kein Teil"}}</em>{{if $open}} <button type="button" class="btn btn-small" data-st="assign"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Teil zuordnen"}}</button>{{end}}{{end}}<small class="st-meta">{{.Meta}}</small></td>
-<td class="mb-num st-soll"><span class="st-l">{{t "Soll"}}</span> {{.Expected}}{{with .Unit}} {{.}}{{end}}</td>
-<td class="mb-num st-ist"><span class="st-l">{{t "Ist"}}</span> {{if $open}}<input class="form-input mb-qty st-qty" inputmode="decimal" autocomplete="off" value="{{.Counted}}" aria-label="{{t "Ist"}}: {{if .Part}}{{.Number}} {{.Name}}{{else}}{{t "kein Teil"}}{{end}}, {{$path}}">{{else}}{{or .Counted "–"}}{{end}}</td>
+<td class="st-part">{{if .Part}}{{with .Number}}<b>{{.}}</b> {{end}}<span>{{.Name}}</span>{{else}}<em>{{t "kein Teil"}}</em>{{if $open}} <button type="button" class="btn btn-small" data-st="assign"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Teil zuordnen"}}</button>{{end}}{{end}}<small class="st-meta">{{.Meta}}</small></td>
+<td class="mb-num st-soll"><span class="st-l">{{t "Soll"}}</span> {{.Expected}}{{with .Unit}} {{.}}{{end}}<small class="st-res">{{with .Reserved}}{{t "reserviert: %s" .}}{{end}}</small></td>
+<td class="mb-num st-ist"><span class="st-l">{{t "Ist"}}</span> {{if $open}}<input class="form-input mb-qty st-qty" inputmode="decimal" autocomplete="off" value="{{.Counted}}" aria-label="{{t "Ist"}}: {{if .Part}}{{with .Number}}{{.}} {{end}}{{.Name}}{{else}}{{t "kein Teil"}}{{end}}, {{$path}}">{{else}}{{or .Counted "–"}}{{end}}</td>
 <td class="mb-num st-diff{{with .DiffClass}} {{.}}{{end}}">{{.Diff}}</td>
 <td class="st-warn"><div class="mb-w{{if .NoPart}} err{{end}}">{{if .NoPart}}{{t "Menge ohne Ersatzteil – bitte ein Teil zuordnen oder 0 eintragen"}}{{end}}</div></td>
 </tr>{{end}}</tbody>{{end}}{{end}}

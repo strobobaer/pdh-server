@@ -953,6 +953,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .st-closed a{color:var(--accent)}
 .st-error{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0;font-size:var(--fs-md)}
 .st-error span{flex:1 1 240px;overflow-wrap:anywhere}
+.st-error.warn{background:var(--warn-soft);color:var(--text)}
 .st-tools{position:sticky;top:calc(-1*var(--st-pad));z-index:3;box-shadow:var(--shadow-card)}
 .st-bar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:var(--sp-2);align-items:center}
 .st-bar select{width:100%;min-width:0;text-overflow:ellipsis}
@@ -971,6 +972,8 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .st-row.st-bad td{background:var(--err-soft)}
 .st-part{overflow-wrap:anywhere}
 .st-meta{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.st-res{display:block;color:var(--info);font-size:var(--fs-xs)}
+.st-res:empty{display:none}
 .st-l{display:none;color:var(--muted);font-size:var(--fs-xs)}
 .st-diff{font-weight:600;min-width:72px}
 .st-diff.ok{color:var(--ok)}.st-diff.warn{color:var(--warn)}.st-diff.err{color:var(--err)}

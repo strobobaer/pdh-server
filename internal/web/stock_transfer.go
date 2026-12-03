@@ -91,11 +91,21 @@ func (h *Handler) StockTransferPage(w http.ResponseWriter, r *http.Request) {
 		}
 		if p, err := h.bookPartByID(r, id, "inventory.book"); err == nil {
 			d.Prefill = append(d.Prefill, p)
-		} else if d.Error == "" {
-			d.Error = tr(lang, "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.")
+		} else if msg := transferPartText(lang, err); d.Error == "" {
+			d.Error = msg
 		}
 	}
 	h.render(w, "inventory_transfer", d)
+}
+
+// transferPartText: Meldung zu einem Teil, das sich nicht vorbelegen ließ. Ein Ladefehler ist kein
+// fehlendes Teil und kein fehlendes Recht – er steht im Protokoll.
+func transferPartText(lang string, err error) string {
+	if errors.Is(err, errBookNoPart) {
+		return tr(lang, "Das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen.")
+	}
+	componentLog("lager").Error().Err(err).Msg("ersatzteil zum umbuchen")
+	return tr(lang, "Das Ersatzteil konnte nicht geladen werden. Bitte die Seite neu laden.")
 }
 
 // transferPlaces: Lagerorte, an denen die Person buchen darf, mit Pfad – ohne Namen von Orten

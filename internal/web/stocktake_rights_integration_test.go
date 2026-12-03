@@ -41,6 +41,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
 	a.ih.StocktakeNames = e.h.InventoryStocktakeNames
+	a.ih.StocktakeItems = e.h.InventoryStocktakeItems
 	rt := chi.NewRouter()
 	rt.Mount("/api/v1/inventory", a.ih.Routes("test-secret"))
 	a.chain = e.h.PermissionGateMiddleware(rt)
@@ -451,7 +452,7 @@ func TestStocktakeHooksWired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed"} {
+	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed", "StocktakeNames", "StocktakeItems"} {
 		if !strings.Contains(string(b), "invHandler."+n+" = webHandler.Inventory"+n) {
 			t.Errorf("main.go: %s nicht eingehängt", n)
 		}
@@ -475,4 +476,94 @@ func TestStocktakeAPIRefusal(t *testing.T) {
 	}
 	a.exec(`UPDATE spare_parts SET locked_at = NULL WHERE id = $1::uuid`, part)
 	a.want("danach", boss, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+}
+
+// Ein Ort ohne Abteilung darf von allen gezählt werden, dort kann aber ein Teil liegen, das nach den
+// Regeln des Lagers (stock_scope.go) zu einer anderen Abteilung gehört: zählbar, aber ohne Nummer,
+// Name und EAN – auf der Seite, an der Schnittstelle und in Fehlertexten. An einem Ort der eigenen
+// Abteilung steht jedes Teil beim Namen, auch wenn sein Bestand inzwischen 0 ist.
+func TestStocktakeForeignParts(t *testing.T) {
+	a := newSTAPI(t)
+	x := &stWeb{srEnv: a.srEnv, rt: chi.NewRouter()}
+	x.inRepoRoot()
+	x.rt.Get("/inventory/stocktake/{id}", a.h.StocktakePage)
+	x.rt.Post("/inventory/stocktake/{id}/counts", a.h.StocktakeCountsWeb)
+	root := a.node("FP-Halle ", "lagerort", "", "")
+	free, own := a.node("FP-Frei ", "fach", root, ""), a.node("FP-Eigen ", "fach", root, a.dA)
+	plantB := a.plant("FP-Anlage ", a.dB)
+	foreign, ownPlace, mine := a.part("FPFREMD ", plantB), a.part("FPHIER ", plantB), a.part("FPMEINS ", "")
+	for i, p := range []string{foreign, ownPlace, mine} {
+		a.exec(`UPDATE spare_parts SET ean = $2 WHERE id = $1::uuid`, p, "40063813330"+string(rune('1'+i))+"1")
+	}
+	a.stock(foreign, free, 3)
+	a.stock(ownPlace, own, 2)
+	a.stock(mine, free, 1)
+	anna, chef := a.person("fpan", "inventory.book@"+a.dA, "inventory.view@"+a.dA), a.person("fpch", "inventory.book", "inventory.view")
+	a.warm()
+	const neutral = "Ersatzteil einer anderen Abteilung"
+	check := func(name, body string, hidden bool) {
+		t.Helper()
+		if strings.Contains(body, "FPFREMD") == hidden || (hidden && strings.Contains(body, "4006381333011")) {
+			t.Errorf("%s: Nummer, Name oder EAN des fremden Teils, erwartet %v", name, !hidden)
+		}
+		if strings.Contains(body, neutral) != hidden || !strings.Contains(body, "FPHIER") || !strings.Contains(body, "FPMEINS") {
+			t.Errorf("%s: neutrale Bezeichnung %v, erwartet %v; übrige Teile beim Namen", name, !hidden, hidden)
+		}
+	}
+	w := a.call(anna, "POST", "", map[string]string{"from_node_id": root, "to_node_id": root})
+	var res struct {
+		Data struct {
+			Session inventory.StocktakeSession `json:"session"`
+			Items   []*inventory.StocktakeItem `json:"items"`
+		} `json:"data"`
+	}
+	a.must(json.Unmarshal(w.Body.Bytes(), &res))
+	sid := res.Data.Session.ID
+	t.Cleanup(func() { a.exec(`DELETE FROM inventory_sessions WHERE id = $1::uuid`, sid) })
+	check("Schnittstelle, anlegen", w.Body.String(), true)
+	check("Schnittstelle, öffnen", a.call(anna, "GET", "/"+sid, nil).Body.String(), true)
+	check("Schnittstelle, Recht überall", a.call(chef, "GET", "/"+sid, nil).Body.String(), false)
+	page := "/inventory/stocktake/" + sid
+	html := x.page(anna, page, 200)
+	check("Seite", html, true)
+	check("Seite, Recht überall", x.page(chef, page, 200), false)
+	// zählen geht wie bei jeder Zeile; ein Konflikt nennt das Teil auch nur neutral
+	row := x.rowOf(html, foreign)
+	one := stocktakeCount{ID: row, Seen: foreign, Qty: "4"}
+	check("Antwort auf das Zählen", x.json("zählen", anna, page+"/counts", stItems(one), 200).HTML, true)
+	one.Qty = "9"
+	if r := x.json("Konflikt", anna, page+"/counts", stItems(one), http.StatusConflict); strings.Contains(r.Error, "FPFREMD") || !strings.Contains(r.Error, neutral) {
+		t.Errorf("Fehlertext: %s", r.Error)
+	}
+	// geschlossen, der Bestand am eigenen Ort ist inzwischen 0
+	a.must(a.h.inv.CancelStocktake(context.Background(), sid, anna))
+	a.exec(`UPDATE spare_part_stock SET qty = 0 WHERE part_id = $1::uuid`, ownPlace)
+	check("abgebrochene Inventur", x.page(anna, page, 200), true)
+	a.ih.StocktakeItems = nil // nicht verdrahtet: keine Teile beim Namen
+	if b := a.call(chef, "GET", "/"+sid, nil).Body.String(); strings.Contains(b, "FPFREMD") || strings.Contains(b, "FPMEINS") {
+		t.Errorf("ohne Prüfung: %s", b)
+	}
+}
+
+// Angelegt, aber danach nicht lesbar: 201 mit der Kennung und ohne Zeilen – das Fenster „Inventur“
+// öffnet sie dann neu, statt mit namenlosen Rohdaten weiterzumachen.
+func TestStocktakeAPICreateUnreadable(t *testing.T) {
+	a := newSTAPI(t)
+	node, part := a.node("SU-Fach ", "fach", "", ""), a.part("SU-P ", "")
+	a.stock(part, node, 5)
+	anna := a.person("suan", "inventory.book")
+	a.warm()
+	a.ih.StocktakeItems = func(*http.Request, []*inventory.StocktakeItem) error { return context.DeadlineExceeded }
+	sid, items := a.start(anna, node, node)
+	if sid == "" || items != nil {
+		t.Errorf("Kennung %q, Zeilen %v – erwartet Kennung ohne Zeilen", sid, items)
+	}
+	a.want("danach öffnen", anna, "GET", "/"+sid, nil, http.StatusInternalServerError, "nicht erreichbar")
+	a.ih.StocktakeItems = a.h.InventoryStocktakeItems
+	a.want("wieder lesbar", anna, "GET", "/"+sid, nil, 200, "SU-P")
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "inventory.gohtml"))
+	a.must(err)
+	if !strings.Contains(string(b), "if(!json.data.items){await openStocktakeSession(json.data.session.id);return;}") {
+		t.Error("das Fenster öffnet eine Inventur ohne Zeilen nicht neu")
+	}
 }
