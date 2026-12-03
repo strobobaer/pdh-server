@@ -253,6 +253,23 @@
 </figure>
 {{end}}
 
+{{/* Umbuchen (0.82.103) */}}
+{{define "hb-fig-transfer"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 190" role="img" aria-label="Umbuchen: Von Lagerort, Nach Lagerort, Teile mit Bestand und Menge, Umbuchen">
+  <rect class="bg" x="10" y="15" width="290" height="44" rx="8"/><text x="20" y="32" class="t-m">Von Lagerort</text><text x="20" y="50" class="t-b">Hauptlager › Regal 2 › Fach 3 ▾</text>
+  <text x="320" y="43" class="t-c t-b">→</text>
+  <rect class="bg" x="340" y="15" width="290" height="44" rx="8"/><text x="350" y="32" class="t-m">Nach Lagerort</text><text x="350" y="50" class="t-b">Werkstatt › Schrank 1 ▾</text>
+  <rect class="bg3" x="10" y="70" width="620" height="30" rx="8"/><text x="20" y="89" class="t-m">Code scannen oder Teil suchen</text>
+  <rect class="bg" x="10" y="111" width="620" height="36" rx="8"/>
+  <text x="20" y="134" class="t-b">6205-2RS</text><text x="110" y="134">Rillenkugellager</text><text x="330" y="134" class="t-m">Bestand 4</text><text x="440" y="134" class="t-b">Menge 2</text>
+  <rect class="gr" x="10" y="158" width="460" height="26" rx="6"/><text x="240" y="176" class="t-c t-b">Umbuchen</text>
+  <rect class="bg" x="480" y="158" width="150" height="26" rx="6"/><text x="555" y="176" class="t-c">Abbrechen</text>
+</svg>
+<figcaption>Oben Von und Nach für alle Teile, darunter die Teile – gescannt oder gesucht, je Zeile mit Bestand am Quellort und Menge. Unten groß Umbuchen; alle Zeilen werden zusammen gebucht.</figcaption>
+</figure>
+{{end}}
+
 {{define "hb-fig-partdocs"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 170" role="img" aria-label="Datenblatt und Handbuch aus dem Internet">
@@ -743,7 +760,7 @@
   <rect class="ctl" x="560" y="104" width="62" height="16" rx="4"/><text x="566" y="116" class="t-m" font-size="8.5">Reiter ▾</text>
   <rect class="bg" x="236" y="130" width="180" height="104" rx="8"/><rect class="bg" x="428" y="130" width="194" height="104" rx="8"/>
   <!-- Beschriftungen -->
-  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="398" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="548" y="116">⑤</text></g>
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="455" y="82">②</text><text x="4" y="104">③</text><text x="212" y="96">④</text><text x="548" y="116">⑤</text></g>
 </svg>
 <figcaption>① Menüband: Neu, Bearbeiten (Funktionen des gewählten Vorgangs), Vorgang (seine Reiter) und Ansichten (Liste, Dashboard, Board, Regeln) · ② graue Taste – der Hinweis nennt den Grund · ③ Anlagenbaum mit Ansicht, Anzahl je Knoten und den Vorgängen als Einträgen · ④ Rand zum Ziehen der Breite · ⑤ Auswahl der Reiter über dem Vorgang</figcaption>
 </figure>
@@ -758,16 +775,16 @@
   <g font-size="8.5" class="t-c">
     <text x="30" y="32">＋</text><text x="30" y="46">Ersatzteil</text>
     <text x="100" y="32">⇄</text><text x="100" y="46" class="t-b">Material buchen</text>
-    <text x="196" y="32" opacity=".45">⇅</text><text x="196" y="46" opacity=".45">Umbuchen</text>
+    <text x="196" y="32">⇅</text><text x="196" y="46">Umbuchen</text>
     <text x="270" y="32">▤</text><text x="270" y="46">Öffnen</text>
     <text x="330" y="32">✎</text><text x="330" y="46">Bearbeiten</text>
     <text x="410" y="32">▤</text><text x="410" y="46">Lagerort öffnen</text>
     <text x="500" y="32">⇲</text><text x="500" y="46">Verschieben</text>
-    <text x="570" y="32">✕</text><text x="570" y="46">Löschen</text>
+    <text x="570" y="32" opacity=".45">✕</text><text x="570" y="46" opacity=".45">Löschen</text>
   </g>
   <g font-size="8" class="t-m"><text x="120" y="60" text-anchor="middle">Neu · Buchen</text><text x="300" y="60" text-anchor="middle">Ersatzteil</text><text x="530" y="60" text-anchor="middle">Lagerort</text></g>
   <line class="ln" x1="252" y1="16" x2="252" y2="58" stroke-width="0.6"/><line class="ln" x1="390" y1="16" x2="390" y2="58" stroke-width="0.6"/>
-  <rect class="ctl" x="170" y="68" width="226" height="18" rx="4"/><text x="178" y="81" class="t-m" font-size="8">Kommt mit einer der nächsten Versionen.</text>
+  <rect class="ctl" x="470" y="68" width="160" height="18" rx="4"/><text x="478" y="81" class="t-m" font-size="8">Hier liegt noch Bestand …</text>
   <rect class="bg3" x="10" y="92" width="200" height="158" rx="6"/>
   <rect class="ctl" x="18" y="98" width="184" height="16" rx="4"/><text x="24" y="110" class="t-m" font-size="8.5">Alle Lagerorte ▾</text>
   <g font-size="9" class="t-m">

@@ -16,3 +16,14 @@ func TestNormalizeItem(t *testing.T) {
 		t.Errorf("Reservierung: %q %q", rs.PartID, rs.StorageNodeID)
 	}
 }
+
+// Ereignis „inventory.booked“: beide Seiten einer Umbuchung tragen transfer_id, andere Buchungen nicht.
+func TestBookedEventTransferID(t *testing.T) {
+	plain := bookedEvent(&StockMovement{PartID: "p", Type: MovementIn, Qty: 2, StorageNodeID: "n", CreatedBy: "u"})
+	if _, has := plain["transfer_id"]; has || plain["part_id"] != "p" || plain["type"] != "in" || plain["storage_node_id"] != "n" {
+		t.Errorf("Buchung ohne Umbuchung: %v", plain)
+	}
+	if ev := bookedEvent(&StockMovement{PartID: "p", Type: MovementTransfer, TransferID: "t1"}); ev["transfer_id"] != "t1" {
+		t.Errorf("Umbuchung: %v", ev)
+	}
+}

@@ -606,6 +606,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
 	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
+	r.Get("/inventory/transfer", h.StockTransferPage)       // Umbuchen (stock_transfer.go)
+	r.Post("/inventory/transfer", h.StockTransferWeb)       // alle Positionen als eine Umbuchung
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung

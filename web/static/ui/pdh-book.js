@@ -1,22 +1,27 @@
 /* Material buchen (material_book.go, inventory_book.gohtml, 0.82.97): Positionsliste, Teilesuche
    und Scan, Bezug (Vorgang suchen), Warnung „Lagerort wird leer“, Buchen/Abbrechen (auch aus dem
    Menüband über window.pdhBook) und am Terminal das Halten der Kartensitzung. Die Positionen
-   bleiben nach einem Fehler im Browser (sessionStorage) und werden nach dem Buchen geleert. */
+   bleiben nach einem Fehler im Browser (sessionStorage) und werden nach dem Buchen geleert.
+   Dieselbe Positionsliste trägt die Seite „Umbuchen“ (stock_transfer.go, inventory_transfer.gohtml,
+   0.82.103): dort gelten „Von Lagerort“ und „Nach Lagerort“ für alle Zeilen (MOVE). */
 (function () {
   'use strict';
   var root = document.getElementById('mb');
   if (!root) return;
   var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
-  var KEY = 'pdh_book_rows';
   var data = {};
   try { data = JSON.parse(document.getElementById('mb-data').textContent || '{}') || {}; } catch (e) { data = {}; }
+  var MOVE = data.mode === 'transfer';
+  var KEY = MOVE ? 'pdh_transfer_rows' : 'pdh_book_rows';
+  var PART = '/inventory/book/part?' + (MOVE ? 'art=transfer&' : ''); // Umbuchen: nur Orte mit Buchungsrecht
+  var fromSel = document.getElementById('mb-from'), toSel = document.getElementById('mb-to'); // nur Umbuchen
   var storages = data.storages || [];
   var form = document.getElementById('mb-form');
   var tbody = document.querySelector('#mb-rows tbody');
   var rows = []; // {part:{id,number,name,unit,locs:[{id,path,qty}]}, loc, qty}
   var active = -1; // markierte Zeile (Entfernen)
 
-  function art() { var r = form.querySelector('input[name="art"]:checked'); return r ? r.value : 'out'; }
+  function art() { if (MOVE) return 'transfer'; var r = form.querySelector('input[name="art"]:checked'); return r ? r.value : 'out'; }
   function target() { var r = form.querySelector('input[name="target"]:checked'); return r ? r.value : 'record'; }
   function fmt(n) { return (Math.round(n * 1000) / 1000).toLocaleString(document.documentElement.lang || 'de'); }
   function num(s) { var v = parseFloat(String(s == null ? '' : s).replace(',', '.')); return isNaN(v) ? NaN : v; }
@@ -31,6 +36,13 @@
     var s = storages.filter(function (x) { return x.Value === id; })[0];
     return s ? s.Label : T('Gescannter Lagerplatz');
   }
+  // Umbuchen: wo das Teil liegt, wenn es am Quellort keinen Bestand hat (oder keiner gewählt ist)
+  function elsewhere(part) {
+    var l = (part.locs || []).filter(function (x) { return x.path && x.id !== fromSel.value; })
+      .map(function (x) { return x.path + ' (' + fmt(x.qty) + ')'; });
+    return l.length ? T('Liegt an: %s').replace('%s', function () { return l.join(', '); }) : '';
+  }
+  function samePlace() { return MOVE && !!fromSel.value && fromSel.value === toSel.value; }
   // Lagerorte je Art: Entnahme und Reservierung nur, wo Bestand liegt; sonst alle (mit Bestand vorn)
   function locOptions(part) {
     var withStock = (part.locs || []).map(function (l) { return { id: l.id, path: l.path, qty: l.qty }; });
@@ -50,15 +62,16 @@
   function warnFor(r) {
     var have = stockAt(r.part, r.loc), q = num(r.qty), a = art();
     if (isNaN(q) || !isFinite(q) || q < 0 || q > MAXQ || (a !== 'correct' && q <= 0)) return { level: 'err', text: T('Bitte eine gültige Menge eingeben') };
-    if (!r.loc) return { level: 'err', text: T('Kein Bestand') };
+    if (!r.loc) return { level: 'err', text: MOVE ? T('Bitte „Von Lagerort“ wählen') : T('Kein Bestand') };
     // wiederhergestellte Zeilen: erst nach frisch geladenem Bestand buchbar
     if (r.pending) return { level: 'err', text: T('Bestand wird geladen …') };
     if (r.stale) return { level: 'err', text: T('Bestand konnte nicht neu geladen werden') };
-    if (a === 'out' || a === 'reserve') {
+    if (a === 'out' || a === 'reserve' || MOVE) {
       // gescannter/gewählter Platz ohne Bestand: nicht still wechseln, sondern sperren
-      if (!hasStockAt(r.part, r.loc)) return { level: 'err', text: r.scanned ? T('Am gescannten Lagerplatz ist kein Bestand.') : T('Kein Bestand') };
+      if (!hasStockAt(r.part, r.loc)) return { level: 'err', text: r.scanned && !MOVE ? T('Am gescannten Lagerplatz ist kein Bestand.') : T('Kein Bestand') };
       var all = sumAt(r);
       if (all > have) return { level: 'err', text: T('nicht genug Bestand (vorhanden: %s)').replace('%s', fmt(have)) };
+      if (MOVE && r.wantLoc && r.wantLoc !== r.loc) return { level: 'warn', text: T('Auf dem Etikett steht: %s').replace('%s', function () { return locLabel(r.wantLoc); }) };
       if (all === have) return { level: 'warn', text: T('Lagerort wird leer') };
     }
     if (a === 'correct' && q === 0) return { level: 'warn', text: T('Lagerort wird leer') };
@@ -66,6 +79,29 @@
   }
   function markActive() {
     Array.prototype.forEach.call(tbody.rows, function (x, j) { x.classList.toggle('mb-on', j === active); });
+  }
+  // Spalte Lagerort einer Zeile (Material buchen)
+  function locCell(r) {
+    var tl = el('td');
+    var sel = el('select', 'form-input');
+    sel.name = 'pos_loc';
+    sel.setAttribute('aria-label', T('Lagerort'));
+    var opts = locOptions(r.part);
+    // gewünschter Platz (Scan, Vorbelegung oder eigene Wahl) bleibt stehen, auch ohne Bestand –
+    // gewechselt wird nur durch eine bewusste Auswahl im Feld
+    if (r.wantLoc && !opts.some(function (o) { return o.id === r.wantLoc; })) opts.unshift({ id: r.wantLoc, path: locLabel(r.wantLoc), qty: 0, none: true });
+    if (r.wantLoc) r.loc = r.wantLoc;
+    if (!opts.length) { var o0 = el('option', null, T('Kein Bestand')); o0.value = ''; sel.appendChild(o0); r.loc = ''; }
+    if (opts.length && !opts.some(function (o) { return o.id === r.loc; })) r.loc = opts[0].id;
+    opts.forEach(function (o) {
+      var op = el('option', null, o.path + (o.qty || o.none ? ' (' + fmt(o.qty) + ')' : ''));
+      op.value = o.id;
+      if (o.id === r.loc) op.selected = true;
+      sel.appendChild(op);
+    });
+    sel.addEventListener('change', function () { r.loc = sel.value; r.wantLoc = sel.value; r.scanned = false; render(); });
+    tl.appendChild(sel);
+    return tl;
   }
   function render() {
     tbody.textContent = '';
@@ -82,27 +118,12 @@
       hid.type = 'hidden'; hid.name = 'pos_part'; hid.value = r.part.id;
       td.appendChild(hid);
       tr.appendChild(td);
-      var tl = el('td');
-      var sel = el('select', 'form-input');
-      sel.name = 'pos_loc';
-      sel.setAttribute('aria-label', T('Lagerort'));
-      var opts = locOptions(r.part);
-      // gewünschter Platz (Scan, Vorbelegung oder eigene Wahl) bleibt stehen, auch ohne Bestand –
-      // gewechselt wird nur durch eine bewusste Auswahl im Feld
-      if (r.wantLoc && !opts.some(function (o) { return o.id === r.wantLoc; })) opts.unshift({ id: r.wantLoc, path: locLabel(r.wantLoc), qty: 0, none: true });
-      if (r.wantLoc) r.loc = r.wantLoc;
-      if (!opts.length) { var o0 = el('option', null, T('Kein Bestand')); o0.value = ''; sel.appendChild(o0); r.loc = ''; }
-      if (opts.length && !opts.some(function (o) { return o.id === r.loc; })) r.loc = opts[0].id;
-      opts.forEach(function (o) {
-        var op = el('option', null, o.path + (o.qty || o.none ? ' (' + fmt(o.qty) + ')' : ''));
-        op.value = o.id;
-        if (o.id === r.loc) op.selected = true;
-        sel.appendChild(op);
-      });
-      sel.addEventListener('change', function () { r.loc = sel.value; r.wantLoc = sel.value; r.scanned = false; render(); });
-      tl.appendChild(sel);
-      tr.appendChild(tl);
-      tr.appendChild(el('td', 'mb-num', fmt(stockAt(r.part, r.loc)) + ' ' + (r.part.unit || '')));
+      if (MOVE) {
+        r.loc = fromSel.value;
+        var away = hasStockAt(r.part, r.loc) ? '' : elsewhere(r.part);
+        if (away) td.appendChild(el('small', 'mb-away', away));
+      } else tr.appendChild(locCell(r));
+      tr.appendChild(el('td', 'mb-num', MOVE && !r.loc ? '–' : fmt(stockAt(r.part, r.loc)) + ' ' + (r.part.unit || '')));
       var tq = el('td', 'mb-num');
       var qi = el('input', 'form-input mb-qty');
       qi.name = 'pos_qty'; qi.inputMode = 'decimal'; qi.value = r.qty;
@@ -152,6 +173,13 @@
   var drawLater = false;
   function addPart(p, loc, late) {
     var ae = document.activeElement;
+    if (data.max && rows.length >= data.max) {
+      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', T('Höchstens %s Positionen').replace('%s', data.max));
+      return;
+    }
+    // Umbuchen: das Etikett setzt den Quellort, solange keiner gewählt ist
+    var setFrom = MOVE && loc && !fromSel.value && Array.prototype.some.call(fromSel.options, function (o) { return o.value === loc; });
+    if (setFrom) { fromSel.value = loc; showPlaces(); }
     rows.push(newRow(p, loc));
     if (late && ae && tbody.contains(ae)) {
       drawLater = true;
@@ -248,7 +276,7 @@
       if (!done && typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', T('Die Suche ist fehlgeschlagen.') + ' (' + value + ')');
       finish();
     }, 10000);
-    getJSON('/inventory/book/part?code=' + encodeURIComponent(value), ctl ? ctl.signal : undefined)
+    getJSON(PART + 'code=' + encodeURIComponent(value), ctl ? ctl.signal : undefined)
       .then(function (d) {
         var list = (d && d.results) || [];
         if (done) return; // Zeitgrenze überschritten
@@ -264,7 +292,7 @@
   function search(param, value, addExact) {
     if (addExact) { scan(value); return; }
     var my = findReq.next();
-    getJSON('/inventory/book/part?' + param + '=' + encodeURIComponent(value), my.signal)
+    getJSON(PART + param + '=' + encodeURIComponent(value), my.signal)
       .then(function (d) {
         if (my.seq !== findReq.seq || findIn.value.trim() !== value) return; // veraltet
         showHits((d && d.results) || []);
@@ -291,7 +319,7 @@
     if (v) search('code', v, true);
   });
 
-  // Bezug: Vorgang suchen
+  // Bezug: Vorgang suchen (nur Material buchen)
   var refIn = document.getElementById('mb-ref-q');
   var refHits = document.getElementById('mb-ref-hits');
   var refHidden = document.getElementById('mb-ref');
@@ -306,8 +334,8 @@
     refHits.textContent = '';
     refIn.value = '';
   }
-  refIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
-  refIn.addEventListener('input', function () {
+  if (refIn) refIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  if (refIn) refIn.addEventListener('input', function () {
     clearTimeout(rtimer);
     refReq.stop();
     refHits.textContent = ''; // alte Treffer nicht mehr wählbar
@@ -341,8 +369,15 @@
   form.addEventListener('change', function (e) {
     if (e.target.name === 'art') { refReq.stop(); refHits.textContent = ''; } // Vorgänge hängen an der Art
     if (e.target.name === 'art' || e.target.name === 'target') { showSections(); render(); }
+    if (MOVE && (e.target === fromSel || e.target === toSel)) { showPlaces(); render(); }
   });
 
+  // Umbuchen: Hinweis, wenn Von und Nach gleich sind
+  function showPlaces() {
+    var same = samePlace();
+    document.getElementById('mb-same').hidden = !same;
+    toSel.setAttribute('aria-invalid', same ? 'true' : 'false');
+  }
   function cancel() {
     if (rows.length && !window.confirm(T('Eingaben verwerfen?'))) return;
     rows = [];
@@ -354,6 +389,8 @@
     flushDraw(); // zurückgestellte Scan-Zeilen ins Formular, bevor es gesendet wird
     var msg = '';
     if (scansOpen > 0) msg = T('Ein Scan wird noch verarbeitet. Bitte kurz warten.');
+    else if (MOVE && (!fromSel.value || !toSel.value)) msg = T('Bitte „Von Lagerort“ und „Nach Lagerort“ wählen');
+    else if (samePlace()) msg = document.getElementById('mb-same').textContent;
     else if (!rows.length) msg = T('Bitte mindestens ein Teil hinzufügen');
     else if (rows.some(function (r) { var x = warnFor(r); return x && x.level === 'err'; })) msg = T('Bitte die markierten Positionen prüfen');
     else if (['out', 'reserve', 'return'].indexOf(art()) >= 0 && target() === 'record' && !refHidden.value) msg = T('Bitte den Vorgang oder die Anlage wählen');
@@ -385,7 +422,7 @@
     keep.forEach(function (r) {
       var id = r.part.id;
       if (!byID[id]) {
-        byID[id] = getJSON('/inventory/book/part?id=' + encodeURIComponent(id))
+        byID[id] = getJSON(PART + 'id=' + encodeURIComponent(id))
           .then(function (d) {
             var list = (d && d.results) || [];
             return list.length === 1 && list[0].id === id ? list[0] : null;
@@ -410,6 +447,7 @@
     if (!rows.some(function (r) { return r.part.id === p.id; })) rows.push(newRow(p, p.loc));
   });
   showSections();
+  if (MOVE) showPlaces();
   render();
   var m = document.getElementById('mb-msg'), er = document.getElementById('mb-err');
   if (typeof window.setGlobalStatus === 'function') {

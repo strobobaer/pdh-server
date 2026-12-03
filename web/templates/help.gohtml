@@ -1451,7 +1451,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "qrcodes") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="inventory" data-title="Ersatzteile" data-pages="inventory inventory-scan inventory-book">
+<section class="hb-ch" id="inventory" data-title="Ersatzteile" data-pages="inventory inventory-scan inventory-book inventory-transfer">
   <h2><i class="ti ti-package"></i> Ersatzteile</h2>
   <p>Die Ersatzteilliste hat oben Reiter je <b>Kategorie</b> und Kacheln für „unter Mindestbestand“, „kritisch“, „leer“ und „ohne Lieferant“.</p>
   <h3 id="stock-tree"><i class="ti ti-binary-tree"></i> In der neuen Oberfläche: links der Lagerortbaum, in der Mitte das Teil</h3>
@@ -1466,8 +1466,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Liegt ein Teil an zwei Orten, steht es an beiden. <b>Ohne Lagerort</b> sammelt die Teile ohne Bestand an einem aktiven Lagerort. Teile, die nur an Lagerorten einer anderen Abteilung liegen, haben keinen Eintrag im Baum; in der Liste stehen sie unter <b>Alle Lagerorte</b>.</div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So arbeitest du am Ersatzteil im Menüband</b>
     <ol class="hb-steps">
-      <li>Teil aufklappen. Im Band <b>Lager</b> stehen die Gruppen <b>Neu</b> (Ersatzteil, Lagerort, Sammelanlegen), <b>Buchen</b> (<b>Material buchen</b>, <b>Inventur</b>, <b>Etikett drucken</b>), <b>Ersatzteil</b> (Öffnen, Bearbeiten, Buchen, Einkauf, Sperren/Ausblenden) und <b>Lagerort</b> (Öffnen, Bearbeiten, Unterort anlegen, Verschieben, Kopieren, Etiketten, Löschen).</li>
-      <li>Ist eine Taste <b>grau</b>, nennt der Hinweis den Grund – z. B. fehlendes Recht, „Unterort anlegen“ an einem Platz oder „Löschen“ an einem Lagerort mit Bestand. <b>Umbuchen</b> ist grau mit „Kommt mit einer der nächsten Versionen.“. <b>Inventur</b> öffnet das bekannte Inventurfenster. Ist ein Lagerort gewählt (Lagerort-Seite oder Liste mit Lagerort), ist <b>Material buchen</b> nur frei, wenn du an diesem Ort buchen darfst.</li>
+      <li>Teil aufklappen. Im Band <b>Lager</b> stehen die Gruppen <b>Neu</b> (Ersatzteil, Lagerort, Sammelanlegen), <b>Buchen</b> (<b>Material buchen</b>, <b>Umbuchen</b>, <b>Inventur</b>, <b>Etikett drucken</b>), <b>Ersatzteil</b> (Öffnen, Bearbeiten, Buchen, Einkauf, Sperren/Ausblenden) und <b>Lagerort</b> (Öffnen, Bearbeiten, Unterort anlegen, Verschieben, Kopieren, Etiketten, Löschen).</li>
+      <li>Ist eine Taste <b>grau</b>, nennt der Hinweis den Grund – z. B. fehlendes Recht, „Unterort anlegen“ an einem Platz oder „Löschen“ an einem Lagerort mit Bestand. <b>Umbuchen</b> öffnet die <a href="#umbuchen">Seite Umbuchen</a> mit dem gewählten Teil und Lagerort. <b>Inventur</b> öffnet das bekannte Inventurfenster. Ist ein Lagerort gewählt (Lagerort-Seite oder Liste mit Lagerort), sind <b>Material buchen</b> und <b>Umbuchen</b> nur frei, wenn du an diesem Ort buchen darfst.</li>
       <li>Die Reiter des Teils stehen im Band und in der Auswahl <b>Reiter</b>. Unter <b>Ansichten</b> wechselst du zwischen Ersatzteilen, Lager, Lagerbewegungen und Bestellvorschlag; <b>Liste</b> hat <b>Exportieren</b> (CSV), <b>Drucken</b> und <b>Spalten</b>.</li>
     </ol>
     Der <b>Lagerwert</b> in den Kennzahlen zählt den Gesamtbestand des Teils – auch an Lagerorten anderer Abteilungen. Gesperrte und deaktivierte Teile mit Bestand zählen auf den Lagerseiten weiter mit, ausgeblendete nicht.</div>
@@ -1500,7 +1500,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p><b>Wie wird gesucht?</b> Ist unter Server-Einstellungen → Copilot ein Anthropic-Schlüssel hinterlegt, sucht <b>Claude</b> im Internet – zuerst beim Hersteller, dann bei seriösen Händlern. Sonst sucht PDH über DuckDuckGo. Angezeigt werden in beiden Fällen nur Adressen, hinter denen PDH wirklich ein PDF gefunden hat. Manche Anbieter geben Dokumente nur nach Anmeldung heraus – dann das PDF selbst herunterladen und über <b>Dokument</b> hochladen. Nutzungsrechte des Anbieters beachten. Suchen und übernehmen kann, wer Ersatzteile bearbeiten darf.</p>
   <h3 id="material-buchen"><i class="ti ti-arrows-exchange-2"></i> Material buchen</h3>
-  <p>Gebucht wird an genau einer Stelle: auf der Seite <b>Material buchen</b> (Bereich Material, Schnellstart, Menüband). Dorthin führen auch der QR-Code auf dem Lagerplatz-Etikett, die Kanban-Karte, die Taste in der Ersatzteilliste und im Teil (Reiter <b>Lager &amp; Bewegungen</b>). Auf einmal lassen sich mehrere Teile buchen – sie werden ganz oder gar nicht gebucht.</p>
+  <p>Entnahme, Zugang, Reservierung, Rückgabe und Korrektur buchst du an genau einer Stelle: auf der Seite <b>Material buchen</b> (Bereich Material, Schnellstart, Menüband). Von einem Lagerort an einen anderen geht es mit <a href="#umbuchen">Umbuchen</a>. Dorthin führen auch der QR-Code auf dem Lagerplatz-Etikett, die Kanban-Karte, die Taste in der Ersatzteilliste und im Teil (Reiter <b>Lager &amp; Bewegungen</b>). Auf einmal lassen sich mehrere Teile buchen – sie werden ganz oder gar nicht gebucht.</p>
   {{template "hb-fig-materialbook"}}
   <div class="hb-howto"><b><i class="ti ti-arrows-exchange-2"></i> So buchst du Material</b>
     <ol class="hb-steps">
@@ -1511,7 +1511,18 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     Bei einem Zugang meldet PDH bestellte Kanban-Karten wieder als voll. Eine <b>Korrektur</b> braucht einen Grund (Zählfehler, Fehlbuchung, Schwund, Bruch, Ausschuss, Fund …) und das Recht „Bestandskorrekturen und sonstige Buchungen“; alles andere das Recht „Ersatzteile ein-/ausbuchen und reservieren“. Beide Rechte gelten je Abteilung: für das Teil (über seine Anlage) und für den Vorgang bzw. die Anlage, auf die gebucht wird. Die frühere Art „Sonstiges“ ist in der Korrektur aufgegangen.
     Etiketten, die vor dieser Version gedruckt wurden, öffnen ebenfalls „Material buchen“ – mit dem Teil und dem Lagerplatz des Etiketts.</div>
-  <p>Eine Reservierung auf eine Anlage steht beim Teil unter <b>Reservierungen</b>: <b>Verbraucht</b> bucht sie als Entnahme, <b>Zurückbuchen</b> legt sie zurück. Über die Schnittstelle <code>POST /api/v1/inventory/book</code> gelten dieselben Regeln: Sie verlangt das Buchungsrecht und für Korrektur, Inventur und Umlagerung zusätzlich das Korrektur-Recht, das Recht je Abteilung für Teil und Bezug, kein Minusbestand bei der Entnahme. Terminals buchen nur über die Seite, nicht über die Schnittstelle.</p>
+  <p>Eine Reservierung auf eine Anlage steht beim Teil unter <b>Reservierungen</b>: <b>Verbraucht</b> bucht sie als Entnahme, <b>Zurückbuchen</b> legt sie zurück. Über die Schnittstelle <code>POST /api/v1/inventory/book</code> gelten dieselben Regeln: Entnahme und Zugang verlangen das Buchungsrecht, Korrektur und Inventur das Korrektur-Recht – je Abteilung für Teil und Bezug, ohne Minusbestand bei der Entnahme. Eine Umlagerung (<code>type</code> = <code>transfer</code>) verlangt das Buchungsrecht an <b>beiden</b> Orten (<code>inventory.book</code>, kein Korrektur-Recht); der Ziel-Lagerort <code>to_storage_node_id</code> ist Pflicht, ein Bezug ist nicht erlaubt. Terminals buchen nur über die Seite, nicht über die Schnittstelle.</p>
+  <h3 id="umbuchen"><i class="ti ti-replace"></i> Umbuchen</h3>
+  <p>Mit <b>Umbuchen</b> (Bereich Material oder im Menüband des Lagers in der Gruppe <b>Buchen</b>) kommen Teile von einem Lagerort an einen anderen. Der Gesamtbestand bleibt gleich. Alle Teile einer Umbuchung werden zusammen gebucht – ganz oder gar nicht.</p>
+  {{template "hb-fig-transfer"}}
+  <div class="hb-howto"><b><i class="ti ti-replace"></i> So buchst du Teile um</b>
+    <ol class="hb-steps">
+      <li><b>Von Lagerort</b> und <b>Nach Lagerort</b> wählen. Sie gelten für alle Teile der Umbuchung. Hast du im Lager schon ein Teil oder einen Ort gewählt, sind sie vorbelegt.</li>
+      <li>Teile hinzufügen: den <b>Code scannen</b> (Etikett, Teilenummer, EAN) oder das Teil <b>suchen</b> und antippen. Ein Lagerplatz-Etikett setzt auch „Von Lagerort“, solange dort nichts gewählt ist. Steht auf dem Etikett ein anderer Ort als gewählt, weist PDH in der Zeile darauf hin.</li>
+      <li>Je Zeile die <b>Menge</b> eingeben. Daneben steht der Bestand am Quellort; mehr geht nicht. Liegt das Teil dort nicht, nennt die Zeile die Orte, an denen es liegt.</li>
+      <li><b>Umbuchen</b>. Die Meldung nennt die Zahl der Positionen. Von und Nach bleiben für die nächste Umbuchung stehen; mit <b>Abbrechen</b> verwirfst du die Eingaben (PDH fragt vorher).</li>
+    </ol>
+    <p>Du brauchst das Recht „Ersatzteile ein-/ausbuchen und reservieren“ in der Abteilung <b>beider</b> Lagerorte (Ort ohne Abteilung: Abteilung der Anlage des Teils). Zur Wahl stehen nur Orte, an denen du buchen darfst. An einem Ort mit laufender Inventur lässt sich nicht umbuchen. In den <b>Lagerbewegungen</b> stehen beide Seiten unter <b>Umlagerung</b>. Am Terminal gelten der Schalter und die Karte wie bei <b>Material buchen</b>; die Seite steht dort im Menü unter Material.</p></div>
   <h3 id="reservation"><i class="ti ti-bookmark"></i> Ersatzteile reservieren</h3>
   <p>Teile für eine Störung, ein Ticket, eine Aufgabe oder eine Wartung werden <b>reserviert</b>: Die Menge wird sofort vom gewählten Lagerplatz <b>abgebucht</b>. So kann sie niemand anderes mehr verplanen. Der Bestand zeigt dann nur noch die freie Menge, die reservierte steht <b>in Klammern</b> daneben – z. B. <b>6 <span class="res-q">(4)</span></b> / 2 Stk: 6 frei, 4 reserviert, Mindestbestand 2. Das gilt in der Ersatzteilliste, beim Teil, je Lagerplatz und bei der Teilesuche im Abschluss-Assistenten.</p>
   <div class="hb-howto"><b><i class="ti ti-bookmark"></i> So reservierst du und buchst zurück</b>
@@ -1637,7 +1648,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto" id="hb-storage-delete"><b><i class="ti ti-trash"></i> So löschst du einen Lagerort, ein Regal, Fach oder einen Platz</b>
     <ol class="hb-steps">
       <li>In der Zeile auf <i class="ti ti-trash"></i> tippen – oder unter <b>Bearbeiten</b> auf <b>Löschen</b> – und bestätigen.</li>
-      <li>Liegt dort oder darunter noch <b>Bestand</b>, löscht PDH nichts und nennt die Teile. Zuerst umlagern oder ausbuchen.</li>
+      <li>Liegt dort oder darunter noch <b>Bestand</b>, löscht PDH nichts und nennt die Teile. Zuerst <a href="#umbuchen">umbuchen</a> oder ausbuchen.</li>
       <li>Ohne Bestand wird der Knoten mit allen Unterknoten <b>sofort gelöscht</b>. Verweisen alte Buchungen darauf, wird er stattdessen <b>ausgeblendet</b>, damit die Lagerhistorie vollständig bleibt.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-copy"></i> So kopierst du ein Regal oder Fach</b>

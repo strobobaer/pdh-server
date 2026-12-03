@@ -280,7 +280,9 @@ func TestTransferRejects(t *testing.T) {
 	if err := e.pool.QueryRow(ctx, `INSERT INTO storage_nodes (name, type, active, created_by) VALUES ('INVL weg', 'regal', false, $1::uuid) RETURNING id::text`, e.uid).Scan(&gone); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1::uuid`, gone) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM storage_nodes WHERE id = $1::uuid`, gone)
+	})
 	many := make([]TransferItem, 101)
 	for i := range many {
 		many[i] = TransferItem{PartID: e.part, FromNodeID: e.n1, ToNodeID: e.n2, Qty: 0.001}
@@ -308,7 +310,9 @@ func TestTransferRejects(t *testing.T) {
 	check("Menge 0", with(func(i *TransferItem) { i.Qty = 0 }), "position 1", no, "größer als 0")
 	check("Menge negativ", with(func(i *TransferItem) { i.Qty = -2 }), no, "größer als 0")
 	check("Menge riesig", with(func(i *TransferItem) { i.Qty = 2 * MaxQty }), no, "menge ungültig")
-	check("kein Ziel", with(func(i *TransferItem) { i.ToNodeID = "" }), "position 1", "lagerort")
+	check("kein Ziel", with(func(i *TransferItem) { i.ToNodeID = "" }), "position 1", no, "ziel-lagerort fehlt oder ist ungültig")
+	check("Quelle ungültig", []TransferItem{ok, {PartID: e.part, FromNodeID: "regal", ToNodeID: e.n2, Qty: 1}}, "position 2", no, "quell-lagerort fehlt oder ist ungültig")
+	check("Teil ungültig", with(func(i *TransferItem) { i.PartID = "x" }), "position 1", "ersatzteil fehlt oder ist ungültig")
 	check("unbekanntes Teil", with(func(i *TransferItem) { i.PartID = uuid.NewString() }), "position 1", "ersatzteil nicht gefunden")
 	check("unbekanntes Ziel", with(func(i *TransferItem) { i.ToNodeID = uuid.NewString() }), "position 1", no, "ziel-lagerort nicht gefunden")
 	check("gelöschtes Ziel", with(func(i *TransferItem) { i.ToNodeID = gone }), "position 1", no, "ziel-lagerort nicht gefunden")
@@ -339,7 +343,9 @@ func TestTransferOnce(t *testing.T) {
 	e.put(t, e.part, e.n1, 5)
 	errDone := errors.New("schon gebucht")
 	token := uuid.NewString()
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token)
+	})
 	claim := func(ctx context.Context, tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, '/test/transfer') ON CONFLICT (token) DO NOTHING`, token, e.uid)
 		if err == nil && tag.RowsAffected() == 0 {

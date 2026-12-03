@@ -92,7 +92,7 @@ type StockMovement struct {
 	InfrastructureID  string       `json:"infrastructure_id,omitempty"` // Ausbuchung/Reservierung auf eine Anlage
 	ReservationID     string       `json:"reservation_id,omitempty"`
 	TransferID        string       `json:"transfer_id,omitempty"` // Umbuchung: gleich für Quelle und Ziel (transfer.go)
-	NoNegative        bool         `json:"-"` // Abgang darf den Lagerplatz nicht ins Minus bringen
+	NoNegative        bool         `json:"-"`                     // Abgang darf den Lagerplatz nicht ins Minus bringen
 	CreatedBy         string       `json:"created_by"`
 	CreatedAt         time.Time    `json:"created_at"`
 	PartName          string       `json:"part_name,omitempty"`

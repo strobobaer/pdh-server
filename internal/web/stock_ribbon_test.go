@@ -80,8 +80,8 @@ func TestStockRibbonEveryButtonPresent(t *testing.T) {
 				t.Errorf("%s/%s: Tasten %s bzw. %s", c.page, all.Band[i].Label, wrItemKeys(all.Band[i].Items), wrItemKeys(none.Band[i].Items))
 			}
 			for _, it := range all.Band[i].Items {
-				// grau bleibt nur, was ohne Auswahl nicht geht oder erst später kommt
-				if it.Why != "" && !strings.HasPrefix(it.Why, "Erst ") && !strings.HasPrefix(it.Why, "Kommt mit") {
+				// grau bleibt nur, was ohne Auswahl nicht geht
+				if it.Why != "" && !strings.HasPrefix(it.Why, "Erst ") {
 					t.Errorf("%s/%s: %s mit allen Rechten grau: %s", c.page, all.Band[i].Label, it.Key, it.Why)
 				}
 			}
@@ -101,12 +101,27 @@ func TestStockRibbonEveryButtonPresent(t *testing.T) {
 	}
 }
 
-// Umbuchen kommt erst mit 0.82.101: grau, auch mit allen Rechten.
-func TestStockRibbonTransferComingSoon(t *testing.T) {
-	a := pageActions(srBase("parts", stockSel{}, true, 0))
-	it, ok := wrItemByKey(wrGroupItems(a, "Buchen"), "stock-transfer")
-	if !ok || it.Why != "Kommt mit einer der nächsten Versionen." || it.Href != "" || it.Action != "" {
-		t.Errorf("Umbuchen: %+v", it)
+// Umbuchen: öffnet die Seite mit Teil und Ort der Auswahl; ohne Recht grau mit Grund.
+func TestStockRibbonTransfer(t *testing.T) {
+	for _, c := range []struct {
+		page string
+		sel  stockSel
+		href string
+	}{
+		{"parts", stockSel{}, "/inventory/transfer"},
+		{"parts", stockSel{NodeID: stockTreeNoneID}, "/inventory/transfer"},
+		{"parts", stockSel{OpenID: srPart, NodeID: srNode}, "/inventory/transfer?loc=" + srNode + "&teil=" + srPart},
+		{"part", stockSel{PartID: srPart}, "/inventory/transfer?teil=" + srPart},
+		{"storage-node", stockSel{NodeID: srNode}, "/inventory/transfer?loc=" + srNode},
+	} {
+		it, ok := wrItemByKey(wrGroupItems(pageActions(srBase(c.page, c.sel, true, 0)), "Buchen"), "stock-transfer")
+		if !ok || it.Why != "" || it.Href != c.href {
+			t.Errorf("%s %+v: %+v, erwartet %s", c.page, c.sel, it, c.href)
+		}
+		it, _ = wrItemByKey(wrGroupItems(pageActions(srBase(c.page, c.sel, false, 0)), "Buchen"), "stock-transfer")
+		if it.Why != "Dafür fehlt das Recht ‚inventory.book‘." || strings.Contains(renderRibbonItem(t, it), "href=") {
+			t.Errorf("%s ohne Recht: %+v", c.page, it)
+		}
 	}
 }
 

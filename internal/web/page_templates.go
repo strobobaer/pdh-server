@@ -93,7 +93,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
 	"mcp": tplListe, "ui-layout": tplListe,
 	// Aktion
-	"inventory-book": tplAktion,
+	"inventory-book": tplAktion, "inventory-transfer": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen

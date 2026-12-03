@@ -62,17 +62,22 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 			*list = append(*list, id)
 		}
 	}
+	badPos, badNode := 0, "" // erste Position mit fehlendem oder ungültigem Ort (Meldung mit Teilenummer)
 	for i := range items {
 		it := &items[i]
-		for _, f := range []struct {
+		for n, f := range []struct {
 			id   *string
 			name string
 		}{{&it.PartID, "ersatzteil"}, {&it.FromNodeID, "quell-lagerort"}, {&it.ToNodeID, "ziel-lagerort"}} {
 			u, err := uuid.Parse(normID(*f.id))
-			if err != nil {
+			switch {
+			case err == nil:
+				*f.id = u.String()
+			case n == 0:
 				return "", nil, fmt.Errorf("position %d: %s fehlt oder ist ungültig", i+1, f.name)
+			case badNode == "":
+				badPos, badNode = i, f.name
 			}
-			*f.id = u.String()
 		}
 		collect(&parts, it.PartID)
 		collect(&nodes, it.FromNodeID)
@@ -100,6 +105,9 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 			return fmt.Errorf("position %d (%s): %w", i+1, no, err)
 		}
 		return fmt.Errorf("position %d: %w", i+1, err)
+	}
+	if badNode != "" {
+		return "", nil, fail(badPos, fmt.Errorf("%s fehlt oder ist ungültig", badNode))
 	}
 	for i := range items {
 		if err := checkTransferItem(&items[i], numbers); err != nil {

@@ -131,8 +131,12 @@ func newBookOnce() string {
 }
 
 // bookOnceToken: Schlüssel in request_once für Person und Einmal-Kennung (UUID-Form aus SHA-256).
-func bookOnceToken(userID, once string) string {
-	s := sha256.Sum256([]byte("book:" + userID + ":" + once))
+func bookOnceToken(userID, once string) string { return pageOnceToken("book", userID, once) }
+
+// pageOnceToken: wie bookOnceToken für jede Buchungsseite (kind: „book“, „transfer“) – dieselbe
+// Kennung gilt auf jeder Seite für sich.
+func pageOnceToken(kind, userID, once string) string {
+	s := sha256.Sum256([]byte(kind + ":" + userID + ":" + once))
 	x := hex.EncodeToString(s[:16])
 	return x[0:8] + "-" + x[8:12] + "-" + x[12:16] + "-" + x[16:20] + "-" + x[20:32]
 }
@@ -141,13 +145,18 @@ func bookOnceToken(userID, once string) string {
 // sie schon gibt (eine gleichzeitige zweite Buchung wartet auf die erste und bekommt dann
 // errBookDone bzw. darf buchen, wenn die erste gescheitert ist).
 func bookOnceClaimTx(userID, once string) func(ctx context.Context, tx pgx.Tx) error {
+	return pageOnceClaimTx("book", "/inventory/book", userID, once)
+}
+
+// pageOnceClaimTx: wie bookOnceClaimTx für jede Buchungsseite, mit deren eigenem Pfad.
+func pageOnceClaimTx(kind, path, userID, once string) func(ctx context.Context, tx pgx.Tx) error {
 	return func(ctx context.Context, tx pgx.Tx) error {
 		var uid any
 		if isUUIDString(userID) {
 			uid = userID
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, '/inventory/book')
-			ON CONFLICT (token) DO NOTHING`, bookOnceToken(userID, once), uid)
+		tag, err := tx.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)
+			ON CONFLICT (token) DO NOTHING`, pageOnceToken(kind, userID, once), uid, path)
 		if err != nil {
 			return err
 		}
@@ -292,9 +301,9 @@ func (h *Handler) bookInfraPrefill(r *http.Request, id string, book bool) string
 	return h.infraPath(r.Context(), id)
 }
 
-// bookPartByID: Teil mit Bestand je Lagerort (nur in den Abteilungen des Rechts).
-func (h *Handler) bookPartByID(r *http.Request, id string) (BookPart, error) {
-	parts, err := h.bookFindParts(r, "", id)
+// bookPartByID: Teil mit Bestand je Lagerort (nur in den Abteilungen der Rechte, siehe bookFindParts).
+func (h *Handler) bookPartByID(r *http.Request, id string, perms ...string) (BookPart, error) {
+	parts, err := h.bookFindParts(r, "", id, perms...)
 	if err != nil {
 		return BookPart{}, err
 	}
@@ -307,10 +316,14 @@ func (h *Handler) bookPartByID(r *http.Request, id string) (BookPart, error) {
 // bookFindParts: Teile nach Suche (Nummer, Name, EAN, Herstellernummer) oder Kennung – nur
 // Teile in den Abteilungen des Rechts (Anlage ∪ Orte mit Bestand oder Reservierung, pdept),
 // je Teil nur die Orte, an denen gebucht werden darf (Abteilung des Orts, ohne sie die der
-// Anlage des Teils – wie bookAllowedAt).
-func (h *Handler) bookFindParts(r *http.Request, q, id string) ([]BookPart, error) {
+// Anlage des Teils – wie bookAllowedAt). perms: die Rechte, die zählen; ohne Angabe Buchen oder
+// Korrigieren („Material buchen“), beim Umbuchen nur inventory.book.
+func (h *Handler) bookFindParts(r *http.Request, q, id string, perms ...string) ([]BookPart, error) {
 	ctx := r.Context()
-	bsc, err := h.stockScopeFor(r, "inventory.book", "inventory.correct")
+	if len(perms) == 0 {
+		perms = []string{"inventory.book", "inventory.correct"}
+	}
+	bsc, err := h.stockScopeFor(r, perms...)
 	if err != nil {
 		return nil, err
 	}
@@ -391,9 +404,13 @@ const bookLocsSQL = `SELECT st.part_id::text, st.storage_node_id::text, st.qty::
 // MaterialBookPartWeb: GET /inventory/book/part?q= (Suche), ?code= (Scan: Nummer, EAN oder
 // eigener QR-Code /inventory/{id}[/booking][?loc=…]) oder ?id= (ein Teil per Kennung, z. B. um
 // nach dem Wiederherstellen der Positionen die Bestände neu zu laden; Antwort wie ein eindeutiger
-// Scan).
+// Scan). Mit ?art=transfer für die Seite „Umbuchen“: es zählt nur inventory.book.
 func (h *Handler) MaterialBookPartWeb(w http.ResponseWriter, r *http.Request) {
 	book, correct := h.canBookMaterial(r)
+	var perms []string
+	if r.URL.Query().Get("art") == "transfer" {
+		correct, perms = false, []string{"inventory.book"}
+	}
 	if !book && !correct {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung."})
 		return
@@ -412,7 +429,7 @@ func (h *Handler) MaterialBookPartWeb(w http.ResponseWriter, r *http.Request) {
 			completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{}})
 			return
 		}
-		p, err := h.bookPartByID(r, strings.ToLower(id))
+		p, err := h.bookPartByID(r, strings.ToLower(id), perms...)
 		if err != nil {
 			completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{}})
 			return
@@ -423,7 +440,7 @@ func (h *Handler) MaterialBookPartWeb(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	if code := strings.TrimSpace(r.URL.Query().Get("code")); code != "" {
 		if id, loc, ok := bookOwnQR(code); ok {
-			p, err := h.bookPartByID(r, id)
+			p, err := h.bookPartByID(r, id, perms...)
 			if err != nil {
 				completionJSON(w, http.StatusOK, map[string]any{"results": []BookPart{}})
 				return
@@ -441,7 +458,7 @@ func (h *Handler) MaterialBookPartWeb(w http.ResponseWriter, r *http.Request) {
 	if rr := []rune(q); len(rr) > 100 {
 		q = string(rr[:100])
 	}
-	parts, err := h.bookFindParts(r, q, "")
+	parts, err := h.bookFindParts(r, q, "", perms...)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("teile für die buchung suchen")
 		completionJSON(w, http.StatusInternalServerError, map[string]any{"error": "Die Suche ist fehlgeschlagen."})
@@ -559,13 +576,18 @@ func bookBack(w http.ResponseWriter, r *http.Request, art string, keep url.Value
 	for k, x := range keep {
 		v[k] = x
 	}
+	bookBackTo(w, r, "/inventory/book", v, msg, err)
+}
+
+// bookBackTo: zurück zur Buchungsseite path mit den Angaben v und der Meldung (auch „Umbuchen“).
+func bookBackTo(w http.ResponseWriter, r *http.Request, path string, v url.Values, msg string, err error) {
 	if err != nil {
 		v.Set("err", friendlyPartError(triggerError(err)))
 	} else {
 		v.Set("msg", msg)
 		v.Set("ok", "1")
 	}
-	http.Redirect(w, r, "/inventory/book?"+v.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, path+"?"+v.Encode(), http.StatusSeeOther)
 }
 
 // MaterialBookWeb: POST /inventory/book – alle Positionen in einer Transaktion.

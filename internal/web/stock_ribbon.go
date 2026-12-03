@@ -88,7 +88,8 @@ func stockPageActs(b *BaseData) pageActs {
 	// ── Buchen ──
 	bookQ := url.Values{"teil": {part}, "loc": {node}}
 	book := ribbonItem{Key: "stock-book", Label: l("Material buchen"), Icon: "ti-package-import", Href: stockURL("/inventory/book", bookQ)}
-	transfer := ribbonItem{Key: "stock-transfer", Label: l("Umbuchen"), Icon: "ti-arrows-exchange"}
+	transfer := ribbonItem{Key: "stock-transfer", Label: l("Umbuchen"), Icon: "ti-replace",
+		Href: stockURL("/inventory/transfer", url.Values{"teil": {part}, "loc": {node}})}
 	stocktake := ribbonItem{Key: "stock-stocktake", Label: l("Inventur"), Icon: "ti-list-check"}
 	if onList {
 		stocktake.Action = "stocktake"

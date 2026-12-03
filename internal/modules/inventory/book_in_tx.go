@@ -49,13 +49,22 @@ func PublishBooked(moves ...*StockMovement) {
 		return
 	}
 	for _, m := range moves {
-		if m == nil {
-			continue
+		if m != nil {
+			eventBus.Publish("inventory.booked", bookedEvent(m))
 		}
-		eventBus.Publish("inventory.booked", map[string]interface{}{
-			"part_id": m.PartID, "type": string(m.Type), "qty": m.Qty,
-			"qty_before": m.QtyBefore, "qty_after": m.QtyAfter,
-			"storage_node_id": m.StorageNodeID, "created_by": m.CreatedBy,
-		})
 	}
+}
+
+// bookedEvent: Inhalt des Ereignisses „inventory.booked“. Die beiden Seiten einer Umbuchung
+// tragen dieselbe transfer_id, sonst fehlt das Feld.
+func bookedEvent(m *StockMovement) map[string]interface{} {
+	ev := map[string]interface{}{
+		"part_id": m.PartID, "type": string(m.Type), "qty": m.Qty,
+		"qty_before": m.QtyBefore, "qty_after": m.QtyAfter,
+		"storage_node_id": m.StorageNodeID, "created_by": m.CreatedBy,
+	}
+	if m.TransferID != "" {
+		ev["transfer_id"] = m.TransferID
+	}
+	return ev
 }

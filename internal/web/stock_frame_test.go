@@ -41,12 +41,6 @@ func TestBuildStockActs(t *testing.T) {
 	in := stockActInput{Page: "storage-node", Sel: stockSel{PartID: "P", NodeID: "N"}, Lang: "de",
 		Can: all, Anywhere: all, CanNode: all, Label: label, BookOK: true, SeeMoves: true, SeeOrder: true}
 	for name, a := range stockActsAll(buildStockActs(in)) {
-		if name == "Transfer" {
-			if a.OK || a.Why != "Kommt mit einer der nächsten Versionen." {
-				t.Errorf("Umbuchen: %+v", a)
-			}
-			continue
-		}
 		if !a.OK || a.Why != "" {
 			t.Errorf("%s mit allen Rechten: %+v", name, a)
 		}
@@ -83,7 +77,7 @@ func TestBuildStockActs(t *testing.T) {
 	fixed := in
 	fixed.BookAt, fixed.BookDepts = none, []string{"Werkzeugbau"}
 	a = buildStockActs(fixed)
-	for _, x := range []workAct{a.Book, a.PartBook} {
+	for _, x := range []workAct{a.Book, a.PartBook, a.Transfer} {
 		if x.OK || x.Why != "Dafür fehlt das Recht ‚Material buchen‘ in Abteilung Werkzeugbau." {
 			t.Errorf("fester Ort ohne Recht dort: %+v", x)
 		}
@@ -91,6 +85,13 @@ func TestBuildStockActs(t *testing.T) {
 	fixed.BookAt = set("inventory.correct")
 	if a = buildStockActs(fixed); !a.Book.OK || !a.PartBook.OK {
 		t.Errorf("fester Ort mit Korrektur-Recht dort: %+v %+v", a.Book, a.PartBook)
+	}
+	if a.Transfer.OK { // Umbuchen braucht inventory.book, Korrektur genügt nicht
+		t.Errorf("Umbuchen am festen Ort mit Korrektur-Recht: %+v", a.Transfer)
+	}
+	fixed.BookAt = set("inventory.book")
+	if a = buildStockActs(fixed); !a.Transfer.OK {
+		t.Errorf("Umbuchen am festen Ort mit Buchungsrecht: %+v", a.Transfer)
 	}
 	fixed.BookOK = false
 	if a = buildStockActs(fixed); a.Book.OK || a.Book.Why != "Am Terminal ist Buchen nicht freigegeben." {
@@ -100,7 +101,7 @@ func TestBuildStockActs(t *testing.T) {
 	// Terminal: Buchen nicht freigegeben
 	in.BookOK = false
 	a = buildStockActs(in)
-	for _, x := range []workAct{a.Book, a.PartBook} {
+	for _, x := range []workAct{a.Book, a.PartBook, a.Transfer} {
 		if x.OK || x.Why != "Am Terminal ist Buchen nicht freigegeben." {
 			t.Errorf("Terminal: %+v", x)
 		}
@@ -136,7 +137,13 @@ func TestBuildStockActs(t *testing.T) {
 	if a.NodeOpen.OK || !a.PartOpen.OK || !a.PartEdit.OK {
 		t.Errorf("ohne/aufgeklappt: %+v %+v", a.NodeOpen, a.PartOpen)
 	}
-	// nichts gesetzt: keine Panik, nichts erlaubt (außer Umbuchen-Grund)
+	// nur Korrektur-Recht: Material buchen ja, Umbuchen nein
+	onlyCorrect := set("inventory.correct")
+	a = buildStockActs(stockActInput{Lang: "de", Can: onlyCorrect, Anywhere: onlyCorrect, CanNode: onlyCorrect, Label: label, BookOK: true})
+	if !a.Book.OK || a.Transfer.OK || a.Transfer.Why != "Dafür fehlt das Recht ‚Material buchen‘." {
+		t.Errorf("nur Korrektur-Recht: %+v %+v", a.Book, a.Transfer)
+	}
+	// nichts gesetzt: keine Panik, nichts erlaubt
 	for name, x := range stockActsAll(buildStockActs(stockActInput{})) {
 		if x.OK || x.Why == "" {
 			t.Errorf("leere Eingabe %s: %+v", name, x)
