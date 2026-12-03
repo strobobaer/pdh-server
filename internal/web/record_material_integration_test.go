@@ -3,7 +3,7 @@
 // Material am Vorgang (0.82.104, record_material.go): Auswahl, Reservieren und Entfernen über die
 // Kette der Schnittstelle wie in main.go – Pfadprüfung, Rechte-Sperre, Archivsperre,
 // APIDepartmentScope, middleware.Auth, Modul.
-// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'TestMaterial(Pick|Departments|Actors|State|Token|FailClosed|Path|Close|Reserve)|TestPendingPart' ./internal/web/
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'TestMaterial(Pick|Departments|Actors|System|State|Token|FailClosed|Path|Close|Reserve)|TestPendingPart' ./internal/web/
 package web
 
 import (
@@ -503,6 +503,66 @@ func TestMaterialActors(t *testing.T) {
 	e.want("ohne Anmeldung", matSend(e.srv, "", "GET", matPick(k, id, "part="+p), nil), 401, "")
 }
 
+// Systembenutzer (Anlagenterminal, Anzeigekonto) ohne Token: nur mit Bearbeiten-Recht in der Abteilung
+// des Vorgangs oder beteiligt – ein herrenloser Vorgang steht ihnen nicht offen. Kennwort-Sitzung an
+// Schnittstelle und Seite, Gerätesitzung an der Seite (die Schnittstelle weist Geräte immer ab).
+func TestMaterialSystemUser(t *testing.T) {
+	e := newMatEnv(t)
+	plantA := e.plant("MY-A ", e.dA)
+	node := e.node("MY-Ort ", "lagerort", "", "")
+	p := e.part("MY-Teil ", "")
+	e.stock(p, node, 100)
+	perms := []string{"faults.edit", "tickets.edit", "tasks.edit", "maintenance.edit"}
+	system := func(name, dept string) (uid string, device *http.Cookie) {
+		t.Helper()
+		uid = e.user(name, e.role, true)
+		if dept != "" {
+			for _, perm := range perms {
+				e.grant(uid, perm, dept, true)
+			}
+		}
+		dev := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256) VALUES ($1::uuid, 'MY', $2) RETURNING id::text`, uid, hashDeviceSecret(name+e.sfx))
+		t.Cleanup(func() {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM terminal_devices WHERE id = $1::uuid`, dev)
+		})
+		return uid, &http.Cookie{Name: "pdh_token", Value: matSign(t, matSecret, jwt.MapClaims{"sub": uid, "device": dev})}
+	}
+	bare, bareDev := system("mybare", "")
+	elsewhere, elseDev := system("myelse", e.dB)
+	editor, editDev := system("myedit", e.dA)
+	human := e.person("myhuman")
+	e.warm()
+
+	for _, k := range matKinds {
+		ret := func(id, res string) string { return "/reservations/" + k.inv + "/" + id + "/" + res + "/return" }
+		check := func(name, uid string, dev *http.Cookie, id string, ok bool) {
+			t.Helper()
+			parts := k.api + id + "/pending-parts"
+			code := map[bool]int{true: 200, false: 403}[ok]
+			a, b, c := e.rawReservation(k, id, p, node), e.rawReservation(k, id, p, node), e.rawReservation(k, id, p, node)
+			before := e.pendingCount(k, id)
+			e.want(k.typ+" "+name+" Auswahl", e.as(uid, "GET", matPick(k, id, "part="+p), nil), code, "")
+			e.want(k.typ+" "+name+" Entfernen", e.as(uid, "DELETE", parts+"/"+a, nil), code, "")
+			e.want(k.typ+" "+name+" Zurückbuchen", e.as(uid, "POST", ret(id, b), nil), code, "")
+			e.want(k.typ+" "+name+" Zurückbuchen am Gerät", matSend(e.srv, "", "POST", ret(id, c), nil, dev), code, "")
+			e.want(k.typ+" "+name+" Gerät an der Schnittstelle", matSend(e.srv, "", "POST", parts, matBody(p, node, 1), dev), 401, "")
+			w := e.as(uid, "POST", parts, matBody(p, node, 1))
+			if want := map[bool]int{true: 201, false: 403}[ok]; w.Code != want {
+				t.Errorf("%s %s Reservieren: %d %s, erwartet %d", k.typ, name, w.Code, w.Body.String(), want)
+			}
+			if want := map[bool]int{true: before - 2, false: before}[ok]; e.pendingCount(k, id) != want {
+				t.Errorf("%s %s: %d Einträge, erwartet %d", k.typ, name, e.pendingCount(k, id), want)
+			}
+		}
+		check("herrenlos ohne Recht", bare, bareDev, e.record(k, plantA, ""), false)
+		check("herrenlos, Recht nur in anderer Abteilung", elsewhere, elseDev, e.record(k, plantA, ""), false)
+		check("herrenlos mit Recht", editor, editDev, e.record(k, plantA, ""), true)
+		check("selbst gemeldet", bare, bareDev, e.recordBy(k, plantA, "", bare), true)
+		// Personen bleiben an herrenlosen Vorgängen berechtigt
+		pendingID(t, e.as(human, "POST", k.api+e.record(k, plantA, "")+"/pending-parts", matBody(p, node, 1)))
+	}
+}
+
 func TestMaterialState(t *testing.T) {
 	e := newMatEnv(t)
 	tech := e.person("mztech")
@@ -640,8 +700,19 @@ func TestMaterialTokenTerminal(t *testing.T) {
 			t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 		}
 		k := matKinds[1]
+		v.e.exec(`UPDATE tickets SET assigned_to = NULL WHERE id = $1::uuid`, v.ticket) // herrenlos
 		tok := v.issue(t, "ticket", v.ticket)
+		// der Assistent öffnet mit dem Token und nennt den Weg für das Material
+		var info struct {
+			Data struct {
+				PartsURL string `json:"parts_url"`
+			} `json:"data"`
+		}
+		rec := v.req("GET", "/complete/ticket/"+v.ticket, nil, v.devCookie, map[string]string{"Authorization": "Bearer " + tok})
 		parts := k.api + v.ticket + "/pending-parts"
+		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &info) != nil || info.Data.PartsURL != parts {
+			t.Fatalf("%s: Assistent %d %s", who, rec.Code, rec.Body.String())
+		}
 		send := func(method, path string, body any) *httptest.ResponseRecorder {
 			return matSend(srv, tok, method, path, body, v.devCookie)
 		}
@@ -649,6 +720,9 @@ func TestMaterialTokenTerminal(t *testing.T) {
 			t.Errorf("%s: Auswahl %+v", who, hs)
 		}
 		res := pendingID(t, send("POST", parts, matBody(p, node, 1)))
+		if by, want := v.e.id(`SELECT created_by::text FROM ticket_pending_parts WHERE id = $1::uuid`, res), map[string]string{"gewählt": v.anna, "Karte": v.card}[who]; by != want {
+			t.Errorf("%s: reserviert von %s, erwartet die Person %s", who, by, want)
+		}
 		if w := send("DELETE", parts+"/"+res, nil); w.Code != 200 {
 			t.Errorf("%s: entfernen %d %s", who, w.Code, w.Body.String())
 		}

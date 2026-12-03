@@ -22,9 +22,11 @@ import (
 // Wer: Bearbeiten-Recht der Art in der Abteilung des Vorgangs, oder beteiligt (recordInvolved), oder
 // wer ihn im Assistenten fertig melden darf (completionInvolved, auch herrenlose), oder die Person
 // der Fertigmeldung am Leitstand bzw. Anlagenterminal (Token „board-complete“ für genau diesen
-// Vorgang). Nie ein Betrachter. Nur an Vorgängen, die die Person sieht – mit Token wie im
-// Assistenten ohne Abteilungsprüfung. Auswählen und Reservieren nur an offenen Vorgängen, Entfernen
-// auch an erledigten, nichts an archivierten.
+// Vorgang). Nie ein Betrachter. Ein Systembenutzer (Anlagenterminal, Anzeigekonto) ohne Token ist
+// keine Person: Für ihn zählen nur Bearbeiten-Recht und Beteiligung, nicht der herrenlose Vorgang.
+// Nur an Vorgängen, die die Person sieht – mit Token wie im Assistenten ohne Abteilungsprüfung.
+// Auswählen und Reservieren nur an offenen Vorgängen, Entfernen auch an erledigten, nichts an
+// archivierten.
 //
 // Woraus: Lagerorte ohne Abteilung; Orte der Abteilungen des Vorgangs und der Person samt ihrer
 // unter- und übergeordneten (keine Nachbarn); Orte, an denen die Person ohnehin bucht. Diese
@@ -119,7 +121,9 @@ func (h *Handler) materialCheck(r *http.Request, typ, id string, act MaterialAct
 	if err != nil {
 		return failed("abteilung des vorgangs", err)
 	}
-	if !token && !(h.rbac != nil && h.hasPermIn(r, k.EditPerm, depts)) && !h.recordInvolved(ctx, u.ID, ref, id) && !h.completionInvolved(r, k, id) {
+	allowed := token || (h.rbac != nil && h.hasPermIn(r, k.EditPerm, depts)) || h.recordInvolved(ctx, u.ID, ref, id) ||
+		(!u.IsSystemUser && h.completionInvolved(r, k, id)) // herrenlose Vorgänge übernimmt nur eine Person, kein Gerät
+	if !allowed {
 		return deny(http.StatusForbidden, materialNoPerm)
 	}
 	if refused != nil && !(refused == inventory.ErrRecordClosed && act == MaterialRemove) {
