@@ -1902,7 +1902,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Scannen, zu mehreren zählen ohne stilles Überschreiben, `pdh-stocktake.js`); Buchen der
     Inventur in einer Transaktion, genau einmal, mit `inventory.book` an allen Orten und
     `inventory.correct` an mindestens einem Ort und je Differenz. Entscheidungen im Ledger
-    (Rulings 1–20), u. a.: Bestand direkt an Orten mit Unterorten wird mitgezählt; eine Menge
+    (Rulings 1–22), u. a.: Bestand direkt an Orten mit Unterorten wird mitgezählt; eine Menge
     ohne Teil lehnt das Buchen ab; am Anlagenterminal gibt es keine Inventur; bleibt beim
     Buchen die Antwort aus, sperrt die Seite und lässt den Stand neu laden. Mit behoben:
     Inventur-Fenster (seit 0.82.100) und `POST /api/v1/inventory/book` (seit 0.82.97) prüften
@@ -1937,7 +1937,10 @@ und 3 drückt bis auf Weiteres der Anwender.
     Punkt 44); Fehlertexte aus dem Buchungskern sind nur deutsch. Bestand, nicht aus diesem
     Paket: `mayClearProjectInfra` (`internal/web/projects_handler.go`) prüft an
     `POST /api/v1/projects/{id}/edit` ebenfalls einen Gast – eine leere Anlage wird auch mit
-    `projects.edit` überall abgelehnt; die Projektseite ist nicht betroffen.
+    `projects.edit` überall abgelehnt; die Projektseite ist nicht betroffen;
+    „Sofort endgültig löschen“ (`record_state.go`) lässt bei jedem Fehler einen
+    ausgeblendeten Datensatz mit Vormerkung „failed“ zurück (auch Anlagen, Teile, Firmen;
+    Lagerorte mit laufender Inventur werden vorher abgelehnt).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
