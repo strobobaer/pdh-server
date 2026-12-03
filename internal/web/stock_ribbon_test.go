@@ -189,7 +189,7 @@ func TestStockRibbonLinks(t *testing.T) {
 		t.Errorf("Etikett der Liste: %+v", lab)
 	}
 	st, _ := wrItemByKey(wrGroupItems(a, "Buchen"), "stock-stocktake")
-	if st.Action != "stocktake" {
+	if st.Action != "" || st.Href != "/inventory/stocktake" {
 		t.Errorf("Inventur: %+v", st)
 	}
 	// Lagerorte-Seite: neuer Lagerort per show; Sammelanlegen mit open
@@ -254,7 +254,7 @@ func TestRibbonActionsStock(t *testing.T) {
 		known[a] = true
 	}
 	js := uiFile(t, "pdh-frame.js")
-	for _, a := range []string{"show", "stocktake", "tree-move"} {
+	for _, a := range []string{"show", "tree-move"} {
 		if !known[a] {
 			t.Errorf("%q fehlt in ribbonActions", a)
 		}
@@ -262,7 +262,7 @@ func TestRibbonActionsStock(t *testing.T) {
 			t.Errorf("pdh-frame.js kennt die Aktion %q nicht", a)
 		}
 	}
-	for _, want := range []string{"window.openStocktakeModal()", "window.pdhTreeMoveTo(b)", "data-tree-id", "function showEl(id)",
+	for _, want := range []string{"window.pdhTreeMoveTo(b)", "data-tree-id", "function showEl(id)",
 		"window.pdhFrame.run(act.dataset.ribbonAction, act.dataset.ribbonArg || '', act)", "dataset.ribbonConfirm"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-frame.js ohne %q", want)

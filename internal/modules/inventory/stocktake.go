@@ -36,7 +36,7 @@ type StocktakeSession struct {
 	Status     StocktakeStatus `json:"status"`
 	CreatedBy  string          `json:"created_by"`
 	CreatedAt  time.Time       `json:"created_at"`
-	BookedBy   *string         `json:"booked_by,omitempty"`
+	BookedBy   *string         `json:"booked_by,omitempty"` // gebucht – oder abgebrochen (bis 0.82.102 dann leer)
 	BookedAt   *time.Time      `json:"booked_at,omitempty"`
 }
 
@@ -100,6 +100,16 @@ var (
 	errStocktakeNoPart   error = &StocktakeError{http.StatusBadRequest, "ersatzteil nicht gefunden"}
 	errStocktakeDouble   error = &StocktakeError{http.StatusBadRequest, "das ersatzteil steht an diesem lagerort schon in der zählliste"}
 )
+
+// StocktakeRowError: Ablehnung einer Zeile beim Zählen (Row ab 1, Stelle in der Eingabe). Die
+// Seite nennt statt der Nummer Lagerort und Teil, weil sie nur geänderte Zeilen schickt.
+type StocktakeRowError struct {
+	Row int
+	Err error
+}
+
+func (e *StocktakeRowError) Error() string { return fmt.Sprintf("zeile %d: %v", e.Row, e.Err) }
+func (e *StocktakeRowError) Unwrap() error { return e.Err }
 
 func stocktakeBad(msg string) error { return &StocktakeError{http.StatusBadRequest, msg} }
 
@@ -458,14 +468,15 @@ func stocktakePartID(partID string) string {
 
 // lockStocktakeParts hält die Teile fest, die gleich einer Zeile zugeordnet werden, und liefert
 // die vorhandenen. Der Fremdschlüssel der Zeile sperrt sie beim Speichern ohnehin bis zum Ende
-// der Transaktion – hier aber alle vorab und sortiert wie lockPart (uuid sortiert wie ihr Text),
-// sonst verklemmt das Zählen mit Buchungen mehrerer Teile.
+// der Transaktion – hier aber alle vorab und sortiert wie lockPart, sonst verklemmt das Zählen
+// mit Buchungen mehrerer Teile. Sortiert wird die Spalte (uuid, gleiche Folge wie der Vergleich
+// der Texte in Go) – „ORDER BY id“ wäre der ausgegebene Text in der Sortierregel der Datenbank.
 func lockStocktakeParts(ctx context.Context, tx pgx.Tx, partIDs []string) (map[string]bool, error) {
 	known := map[string]bool{}
 	if len(partIDs) == 0 {
 		return known, nil
 	}
-	rows, err := tx.Query(ctx, `SELECT id::text FROM spare_parts WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE`, partIDs)
+	rows, err := tx.Query(ctx, `SELECT id::text FROM spare_parts WHERE id = ANY($1::uuid[]) ORDER BY spare_parts.id FOR KEY SHARE`, partIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -518,9 +529,11 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 		done := map[string]bool{}
 		for i, in := range items {
 			it := byID[normID(in.ItemID)]
-			err := checkStocktakeCount(rows, it, in, known)
-			if err == nil && done[it.ID] {
+			var err error
+			if it != nil && done[it.ID] { // vor dem Vergleich mit SeenPartID: die erste kann das Teil geändert haben
 				err = stocktakeBad("die zeile kommt mehrfach vor")
+			} else {
+				err = checkStocktakeCount(rows, it, in, known)
 			}
 			if err == nil && in.CountedQty != nil {
 				done[it.ID] = true
@@ -528,7 +541,7 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 					it.PartID, *in.CountedQty, userID, it.ID)
 			}
 			if err != nil {
-				return fmt.Errorf("zeile %d: %w", i+1, err)
+				return &StocktakeRowError{Row: i + 1, Err: err}
 			}
 		}
 		return nil
@@ -726,9 +739,9 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	return nil
 }
 
-func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID string) error {
+func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, userID string) error {
 	return r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled' WHERE id=$1`, sessionID)
+		_, err := tx.Exec(ctx, `UPDATE inventory_sessions SET status='cancelled', booked_by=$1, booked_at=NOW() WHERE id=$2`, userID, sessionID)
 		return err
 	})
 }
@@ -817,8 +830,8 @@ func (s *Service) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID
 func (s *Service) BookStocktakeChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error) error {
 	return s.repo.BookStocktakeSessionChecked(ctx, sessionID, userID, check)
 }
-func (s *Service) CancelStocktake(ctx context.Context, sessionID string) error {
-	return s.repo.CancelStocktakeSession(ctx, sessionID)
+func (s *Service) CancelStocktake(ctx context.Context, sessionID, userID string) error {
+	return s.repo.CancelStocktakeSession(ctx, sessionID, userID)
 }
 
 // ── Handler ──────────────────────────────────────────────────
@@ -928,6 +941,12 @@ func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, 400, err.Error())
 		return
+	}
+	// mit den Namen von Orten und Teilen wie beim Öffnen: das Fenster zeigt die Antwort als Zählliste
+	if s, err := h.svc.GetStocktakeSession(r.Context(), session.ID); err == nil {
+		if named, err := h.svc.GetStocktakeItems(r.Context(), session.ID); err == nil {
+			session, items = s, named
+		}
 	}
 	response.JSON(w, 201, map[string]interface{}{"session": session, "items": items})
 }
@@ -1046,11 +1065,16 @@ func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 503, stocktakeNotWired)
 		return
 	}
+	var booked []PartAtNode
 	if err := h.svc.BookStocktakeChecked(r.Context(), id, uid(r), func(pairs []PartAtNode) error {
+		booked = pairs
 		return StocktakeDenied(h.StocktakeBookAllowed(r, nodes, pairs))
 	}); err != nil {
 		stocktakeFail(w, err)
 		return
+	}
+	if h.StocktakeBooked != nil {
+		h.StocktakeBooked(r.Context(), booked)
 	}
 	response.JSON(w, 200, map[string]string{"status": "gebucht"})
 }
@@ -1060,7 +1084,7 @@ func (h *Handler) CancelStocktake(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.sessionAllowed(w, r, id); !ok {
 		return
 	}
-	if err := h.svc.CancelStocktake(r.Context(), id); err != nil {
+	if err := h.svc.CancelStocktake(r.Context(), id, uid(r)); err != nil {
 		stocktakeFail(w, err)
 		return
 	}

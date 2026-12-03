@@ -1,0 +1,25 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Inventur, Übersicht (stock_stocktake.go, 0.82.103): offene Inventuren und „Neue Inventur“ */}}
+<div class="mb st">
+  {{if not .NewFrame}}<div class="mb-head"><h1><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Inventur"}}</h1></div>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+
+  <section class="mb-sec" aria-labelledby="st-open-h">
+    <h2 id="st-open-h">{{t "Offene Inventuren"}}</h2>
+    {{range .Open}}<a class="mb-hit st-open" href="/inventory/stocktake/{{.ID}}"><b>{{.Place}}</b><span>{{t "%d von %d gezählt" .Counted .Total}}</span><small>{{t "angelegt: %s" .Started}}</small></a>
+    {{else}}<p class="mb-empty">{{t "Keine offene Inventur."}}</p>{{end}}
+  </section>
+
+  <section class="mb-sec" id="st-new" aria-labelledby="st-new-h">
+    <h2 id="st-new-h">{{t "Neue Inventur"}}</h2>
+    {{if .Places}}<form method="post" action="/inventory/stocktake">
+      <label class="mb-f"><span>{{t "Lagerort (samt allen Unterorten)"}}</span>
+        <select class="form-input mb-big" name="loc" required><option value="">{{t "Lagerort wählen…"}}</option>{{range .Places}}<option value="{{.Value}}"{{if eq .Value $.Place}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <p class="mb-hint">{{t "Solange die Inventur offen ist, kann an diesen Lagerorten niemand buchen."}}</p>
+      <div><button type="submit" class="btn btn-primary mb-big"><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Zählliste anlegen"}}</button></div>
+    </form>{{else}}<p class="mb-empty">{{t "Es gibt keinen Lagerort, an dem du mit allen Unterorten buchen darfst."}}</p>{{end}}
+  </section>
+</div>
+{{end}}

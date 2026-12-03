@@ -260,7 +260,7 @@ func TestStocktakeCountClosed(t *testing.T) {
 	e.put(t, e.part, e.n1, 5)
 	closers := map[string]func(string) error{
 		"gebucht":     func(sid string) error { return e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll) },
-		"abgebrochen": func(sid string) error { return e.svc.CancelStocktake(ctx, sid) },
+		"abgebrochen": func(sid string) error { return e.svc.CancelStocktake(ctx, sid, e.uid) },
 	}
 	for name, end := range closers {
 		sid, items := e.stocktake(t, e.n1, e.n1)
@@ -280,7 +280,7 @@ func TestStocktakeCountClosed(t *testing.T) {
 		if got := e.items(t, sid)[0]; got.CountedQty == nil || *got.CountedQty != 5 {
 			t.Errorf("%s: Zeile geändert: %+v", name, got)
 		}
-		if err := e.svc.CancelStocktake(ctx, sid); !errors.Is(err, ErrStocktakeClosed) {
+		if err := e.svc.CancelStocktake(ctx, sid, e.uid); !errors.Is(err, ErrStocktakeClosed) {
 			t.Errorf("%s, abbrechen: %v", name, err)
 		}
 		if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); !errors.Is(err, ErrStocktakeClosed) {
@@ -465,6 +465,15 @@ func TestStocktakeCountSeenPart(t *testing.T) {
 		}
 	}
 	itemOf(t, e.items(t, sid), p2, e.n2)
+	// dieselbe Zeile zweimal: gemeldet wird die Dopplung, nicht „inzwischen geändert“ – nach dem
+	// Zuordnen durch die erste stimmt das gesehene Teil der zweiten nie. Die Stelle steht auch im Fehler.
+	p3, _ := e.addPart(t, "INVD")
+	seen := CountItemInput{ItemID: empty.ID, SeenPartID: &p2, PartID: &p3, CountedQty: fp(1)}
+	err := e.count(sid, first, seen, seen)
+	var re *StocktakeRowError
+	if err == nil || err.Error() != "zeile 3: die zeile kommt mehrfach vor" || !errors.As(err, &re) || re.Row != 3 {
+		t.Errorf("Zeile zweimal: %v", err)
+	}
 	// ohne Menge ändert sich nichts – keine Ablehnung; richtig gesehen oder ohne Angabe: gezählt
 	if err := e.count(sid, first, CountItemInput{ItemID: empty.ID, SeenPartID: &none}); err != nil {
 		t.Errorf("ohne Menge: %v", err)
@@ -576,5 +585,29 @@ func TestStocktakeAddItemEmptyPlace(t *testing.T) {
 	}
 	if it, err = e.svc.AddStocktakeItem(ctx, sid, e.n1, p2); err != nil || len(e.items(t, sid)) != 2 || it.ID == items[0].ID {
 		t.Errorf("zweites Teil am Platz: %+v %v", it, err)
+	}
+}
+
+// Nach dem Buchen oder Abbrechen steht fest, wer die Inventur wann geschlossen hat.
+func TestStocktakeClosedBy(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	for want, end := range map[StocktakeStatus]func(sid string) error{
+		StocktakeCancelled: func(sid string) error { return e.svc.CancelStocktake(ctx, sid, e.uid) },
+		StocktakeBooked: func(sid string) error {
+			if err := e.count(sid, CountItemInput{ItemID: e.items(t, sid)[0].ID, CountedQty: fp(0)}); err != nil {
+				return err
+			}
+			return e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll)
+		},
+	} {
+		sid, _ := e.stocktake(t, e.n1, e.n1)
+		if err := end(sid); err != nil {
+			t.Fatal(err)
+		}
+		s, err := e.svc.GetStocktakeSession(ctx, sid)
+		if err != nil || s.Status != want || s.BookedBy == nil || *s.BookedBy != e.uid || s.BookedAt == nil || time.Since(*s.BookedAt) > time.Minute {
+			t.Errorf("%s: %+v %v", want, s, err)
+		}
 	}
 }

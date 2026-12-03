@@ -137,6 +137,10 @@ func TestStocktakeAPIChain(t *testing.T) {
 	if len(items) != 1 {
 		t.Fatalf("Zeilen: %+v", items)
 	}
+	// das Fenster zeigt die Antwort auf das Anlegen gleich als Zählliste: Namen müssen dabei sein
+	if items[0].PartName == "" || !strings.HasPrefix(items[0].PartNumber, "SC-P ") || !strings.HasPrefix(items[0].StorageName, "SC-A ") {
+		t.Errorf("Zeile nach dem Anlegen ohne Namen: %+v", items[0])
+	}
 	row := items[0].ID
 	for _, c := range []struct {
 		name, uid string
@@ -165,7 +169,12 @@ func TestStocktakeAPIChain(t *testing.T) {
 	if q := a.stockAt(p, binA); q != 5 {
 		t.Errorf("trotz Ablehnung gebucht: Bestand %v", q)
 	}
+	var after []inventory.PartAtNode // Folgen nach dem Buchen (main.go: StocktakeBooked)
+	a.ih.StocktakeBooked = func(_ context.Context, pairs []inventory.PartAtNode) { after = append(after, pairs...) }
 	a.want("buchen", booker, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	if len(after) != 1 || after[0] != (inventory.PartAtNode{PartID: p, NodeID: binA}) {
+		t.Errorf("Folgen der Buchung: %v", after)
+	}
 	if q := a.stockAt(p, binA); q != 3 {
 		t.Errorf("Bestand %v, erwartet 3", q)
 	}

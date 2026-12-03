@@ -79,6 +79,7 @@ var navDefs = []navDef{
 	{navItem{"storage", "/storage", "ti-building-warehouse", "Lager", "storage", false}, "material", needs("inventory.view", "inventory.edit", "inventory.book", "inventory.correct", "inventory.create")},
 	{navItem{"inventory-book", "/inventory/book", "ti-arrows-exchange-2", "Material buchen", "inventory-book", false}, "material", needs("inventory.book", "inventory.correct")},
 	{navItem{"inventory-transfer", "/inventory/transfer", "ti-replace", "Umbuchen", "inventory-transfer", false}, "material", needs("inventory.book")},
+	{navItem{"inventory-stocktake", "/inventory/stocktake", "ti-list-check", "Inventur", "inventory-stocktake", false}, "material", func(b *BaseData) bool { return !b.IsSystemUser && needs("inventory.book")(b) }}, // nicht am Terminal
 	{navItem{"inventory-movements", "/inventory/movements", "ti-arrows-exchange", "Lagerbewegungen", "inventory-movements", false}, "material", needs("inventory.view")},
 	{navItem{"plantwatch", "/plant-watch", "ti-eye", "Anlagen-Schnellübersicht", "plant-watch", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},
 	{navItem{"infrastructure", "/infrastructure", "ti-hierarchy-2", "Infrastruktur", "infrastructure", false}, "material", func(b *BaseData) bool { return b.CanViewInfra }},

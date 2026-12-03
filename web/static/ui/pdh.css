@@ -938,6 +938,54 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .mb-touch .mb-go .btn{min-height:64px;font-size:var(--fs-lg)}
 @media (max-width:560px){.mb-arts{grid-template-columns:repeat(2,minmax(0,1fr))}.mb-art span{min-height:84px}.mb-tbl thead{display:none}.mb-tbl tr{display:grid;grid-template-columns:1fr auto;gap:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border);padding:var(--sp-2) 0}.mb-tbl td{border:0;padding:0}.mb-tbl td.mb-part,.mb-tbl td:nth-child(2){grid-column:1 / -1}.mb-tbl select{width:100%}.mb-move .mb-tbl,.mb-move .mb-tbl tbody{display:block}.mb-move .mb-tbl tr{grid-template-columns:1fr auto auto;align-items:start}.mb-move .mb-tbl td:nth-child(2){grid-column:auto;text-align:left}.mb-move .mb-tbl td:is(.mb-part,:nth-child(2)){padding-left:var(--sp-2)}}
 
+/* Inventur (stock_stocktake.go, pdh-stocktake.js, 0.82.103): Übersicht und Zählliste, Grundlage .mb */
+.mb .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
+.st{--st-pad:var(--sp-6)} /* Innenabstand von .main: feste Leisten bis an den Rand */
+.st .mb-go{bottom:calc(-1*var(--st-pad));z-index:2}
+.st-open{text-decoration:none}
+.st-info{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;font-size:var(--fs-md);overflow-wrap:anywhere}
+.st-info small{color:var(--muted);font-size:var(--fs-sm);margin-left:auto}
+.st-unsaved{color:var(--warn);font-weight:600}
+.st-closed{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--info-soft);color:var(--text);font-size:var(--fs-md)}
+.st-closed.ok{background:var(--ok-soft)}
+.st-closed span{flex:1 1 220px}
+.st-closed a{color:var(--accent)}
+.st-error{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin:0;font-size:var(--fs-md)}
+.st-error span{flex:1 1 240px;overflow-wrap:anywhere}
+.st-tools{position:sticky;top:calc(-1*var(--st-pad));z-index:3;box-shadow:var(--shadow-card)}
+.st-bar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:var(--sp-2);align-items:center}
+.st-bar select{width:100%;min-width:0;text-overflow:ellipsis}
+.st-check{display:flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-sm);min-height:36px}
+.st-assign{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-1) var(--sp-3);border-radius:var(--r-s);background:var(--info-soft);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.st-assign span{flex:1 1 auto;min-width:0}
+.st-tools .mb-hits{max-height:40vh;overflow-y:auto}
+.st-tbl{width:100%;border-collapse:collapse}
+.st-tbl th{text-align:left;font-size:var(--fs-sm);color:var(--muted);padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--border)}
+.st-tbl th.mb-num{text-align:right}
+.st-tbl .st-head th{padding-top:var(--sp-3);color:var(--text);font-weight:600;font-size:var(--fs-md);overflow-wrap:anywhere}
+.st-tbl td{padding:var(--sp-2);border-bottom:1px solid var(--border);vertical-align:middle;font-size:var(--fs-md)}
+.st-row{scroll-margin:140px 0}
+.st-row.st-on td:first-child{box-shadow:inset var(--sp-1) 0 0 var(--accent)}
+.st-row.st-dirty td{background:var(--warn-soft)}
+.st-row.st-bad td{background:var(--err-soft)}
+.st-part{overflow-wrap:anywhere}
+.st-meta{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.st-l{display:none;color:var(--muted);font-size:var(--fs-xs)}
+.st-diff{font-weight:600;min-width:72px}
+.st-diff.ok{color:var(--ok)}.st-diff.warn{color:var(--warn)}.st-diff.err{color:var(--err)}
+.st-warn{width:24%}
+.st-warn .mb-w{margin:0;overflow-wrap:anywhere}
+/* Handy: Zeilen untereinander; beim Blättern bleibt von der oberen Leiste nur das Suchfeld stehen */
+@media (max-width:760px){.st{--st-pad:var(--sp-3)}.st-info small{margin-left:0}.st-bar{grid-template-columns:minmax(0,1fr) auto}.st-bar #st-find{grid-column:1 / -1;order:1}
+.st-tools{top:calc(-1*(var(--st-pad) + 44px + var(--sp-4)))}
+.st-tbl,.st-tbl tbody{display:block}.st-tbl thead{display:none}.st-tbl .st-head,.st-tbl .st-head th{display:block}
+.st-tbl .st-row{display:grid;grid-template-columns:1fr auto 72px;gap:var(--sp-1) var(--sp-2);align-items:center;border-bottom:1px solid var(--border);padding:var(--sp-2)}
+.st-tbl td{display:block;border:0;padding:0}.st-tbl td.st-part,.st-tbl td.st-warn{grid-column:1 / -1;width:auto}.st-tbl td.st-soll{text-align:left}
+.st-l{display:inline}.st-diff{min-width:0}.st-warn:has(.mb-w:empty){display:none!important}
+.st-row.st-on{box-shadow:inset var(--sp-1) 0 0 var(--accent)}.st-row.st-on td:first-child{box-shadow:none}
+.st-row.st-dirty{background:var(--warn-soft)}.st-row.st-bad{background:var(--err-soft)}.st-tbl .st-row td{background:none}
+.st .mb-go{flex-wrap:nowrap}.st .mb-go .btn{padding:0 var(--sp-2);flex:0 1 auto;min-height:44px;justify-content:center}.st .mb-go .mb-submit{flex:1 1 auto}.st .mb-go .btn:not(.mb-submit) .ti{display:none}}
+
 /* Archivierter Vorgang (0.82.102): Sperrtext oben auf der Detailseite */
 .rec-archived-note{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--info-soft);color:var(--text);font-size:var(--fs-md)}
 .rec-archived-note .ti{color:var(--info)}

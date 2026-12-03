@@ -102,6 +102,8 @@ func pageActions(b *BaseData) pageActs {
 				{Key: "book-moves", Label: l("Lagerbewegungen"), Icon: "ti-history", Href: "/inventory/movements"}}})
 		}
 		return a
+	case "inventory-stocktake": // Inventur (stock_stocktake.go): Vorlage Aktion
+		return stocktakeActs(b)
 	case "inventory-movements": // Lagerbewegungen (stock_movements_list.go): Baustein Liste
 		base := "/inventory/movements"
 		return pageActs{Band: []ribbonGroup{

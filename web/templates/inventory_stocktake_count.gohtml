@@ -1,0 +1,45 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Inventur, Zählliste (stock_stocktake.go, pdh-stocktake.js, 0.82.103): oben Scannen und Lagerort,
+     darunter die Zeilen, unten Speichern, Buchen und Abbrechen. Geschlossen nur lesen. */}}
+<div class="mb st" id="st" data-id="{{.ID}}"{{if .View.Open}} data-open="1"{{end}}>
+  <div class="mb-head">
+    {{if not .NewFrame}}<h1><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Inventur"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
+    <a class="btn btn-small" href="/inventory/stocktake"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Alle Inventuren"}}</a>
+  </div>
+  {{with .Message}}<div class="rec-msg ok" role="status"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}
+  <div class="st-info"><b>{{.Place}}</b> <span id="st-progress">{{t "%d von %d gezählt" .View.Counted .View.Total}}</span>{{if .View.Open}} <span class="st-unsaved" id="st-unsaved" hidden>{{t "Nicht gespeicherte Eingaben"}}</span>{{end}}<small>{{t "angelegt: %s" .Started}}</small></div>
+  {{if not .View.Open}}<div class="st-closed{{if .Booked}} ok{{end}}" role="status"><i class="ti {{if .Booked}}ti-circle-check{{else}}ti-x{{end}}" aria-hidden="true"></i>
+    <span>{{if .Booked}}<b>{{t "Gebucht"}}</b>: {{.Closed}}. {{t "Korrekturen: %d" .View.Diffs}}.{{else}}<b>{{t "Abgebrochen"}}</b>: {{.Closed}}. {{t "Es wurde nichts gebucht."}}{{end}}</span>
+    {{if and .Booked .CanMovements}}<a href="/inventory/movements?art=inventory">{{t "Lagerbewegungen"}}</a>{{end}}</div>{{end}}
+
+  {{if .View.Open}}<div class="rec-msg err st-error" role="alert" id="st-error" hidden><span></span>
+    <button type="button" class="btn btn-small" data-st="reload" hidden><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Zählliste neu laden"}}</button>
+    <button type="button" class="btn btn-small" data-st="reopen" hidden><i class="ti ti-refresh" aria-hidden="true"></i> {{t "Stand ansehen"}}</button></div>
+  <section class="mb-sec st-tools" aria-label="{{t "Zählen"}}">
+    <div class="st-bar">
+      <input type="search" class="form-input mb-big" id="st-find" autocomplete="off" placeholder="{{t "Code scannen oder Teil suchen (Nummer, Name, EAN)"}}" aria-label="{{t "Teil suchen"}}" enterkeyhint="search">
+      <select class="form-input mb-big" id="st-place" autocomplete="off" aria-label="{{t "Lagerort"}}"><option value="">{{t "Alle Lagerorte"}}</option>{{range .View.Groups}}<option value="{{.Node}}">{{.Path}}</option>{{end}}</select>
+      <label class="st-check"><input type="checkbox" id="st-open-only" autocomplete="off"> {{t "Nur noch nicht gezählte"}}</label>
+    </div>
+    <div class="st-assign" id="st-assign" hidden><i class="ti ti-plus" aria-hidden="true"></i> <span></span> <button type="button" class="btn btn-small" data-st="assign-end">{{t "Abbrechen"}}</button></div>
+    <div class="mb-hits" id="st-hits" role="group" aria-label="{{t "Treffer"}}"></div>
+  </section>{{end}}
+
+  <section class="mb-sec" aria-label="{{t "Zählliste"}}">
+    <table class="st-tbl" id="st-list">
+      <thead><tr><th>{{t "Teil"}}</th><th class="mb-num">{{t "Soll"}}</th><th class="mb-num">{{t "Ist"}}</th><th class="mb-num">{{t "Differenz"}}</th><th><span class="sr-only">{{t "Hinweis"}}</span></th></tr></thead>
+      {{template "st-list" .View}}
+    </table>
+    {{if .View.Open}}<p class="mb-empty" id="st-none" hidden>{{t "Hier ist alles gezählt."}}</p>{{end}}
+  </section>
+
+  {{if .View.Open}}<p class="mb-hint" id="st-why"{{if .Book.OK}} hidden{{end}}>{{.Book.Why}}</p>
+  <div class="mb-go">
+    <button type="button" class="btn btn-primary mb-submit" id="st-save" data-st="save"><i class="ti ti-device-floppy" aria-hidden="true"></i> <span>{{t "Speichern"}}</span></button>
+    <button type="button" class="btn" id="st-book" data-st="book"{{if not .Book.OK}} aria-disabled="true" title="{{.Book.Why}}"{{end}}><i class="ti ti-check" aria-hidden="true"></i> {{t "Buchen"}}</button>
+    <button type="button" class="btn" data-st="cancel"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</button>
+  </div>{{end}}
+</div>
+{{end}}
