@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 )
 
 // ── Maßnahmen-Verlauf ────────────────────────────────────────
@@ -149,7 +150,7 @@ func (r *Repository) GetPendingParts(ctx context.Context, taskID string) ([]*Pen
 
 func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM task_pending_parts WHERE id=$1`, id)
-	return err
+	return database.Refused(err)
 }
 
 type PartUsage struct {
@@ -197,7 +198,7 @@ func (r *Repository) SetStatusDirect(ctx context.Context, taskID, status, userID
 	}
 	query += ` WHERE id=$2`
 	_, err := r.db.Exec(ctx, query, status, taskID)
-	return err
+	return synclink.LinkedRefused(ctx, r.db, "task", taskID, userID, err)
 }
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status, userID string) error {
@@ -247,7 +248,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, resolution, 
 		WHERE id=$4 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, noPartsNeeded, id, from)
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if tag.RowsAffected() != 1 {
 		if from != "" {
@@ -403,7 +404,7 @@ func (s *Service) Discard(ctx context.Context, id, userID string) error {
 		UPDATE tasks SET status='closed', archived_at=NOW(), archived_by=$2, updated_at=NOW()
 		WHERE id=$1::uuid AND status IN ('open','in_progress','pending')`, id, nullUUID(userID))
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if result.RowsAffected() != 1 {
 		return fmt.Errorf("aufgabe ist nicht mehr offen")

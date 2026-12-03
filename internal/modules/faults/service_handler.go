@@ -15,6 +15,7 @@ import (
 	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 
@@ -253,7 +254,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from, resolution, rootCau
 		WHERE id=$3 AND status::text NOT IN ('resolved', 'closed') AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, id, noPartsNeeded, from)
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if tag.RowsAffected() != 1 {
 		if from != "" {
@@ -400,8 +401,8 @@ func (s *Service) UpdateDueDate(ctx context.Context, id string, dueDate *time.Ti
 // Maßnahme, Ersatzteile/"keine benötigt") ab. Gedacht für den generischen
 // Archivieren-Weg (z.B. versehentlich angelegte Datensätze), das Verwerfen im
 // Leitstand und den Abgleich. Eine schon erledigte Störung wird nicht noch einmal
-// abgeschlossen. archive: zusätzlich sofort archivieren (Taste „Archivieren“,
-// Verwerfen) – sonst archiviert erst der Tageslauf nach der Frist (0.82.102).
+// abgeschlossen. archive: zusätzlich sofort archivieren (Verwerfen,
+// POST /records/…/archive) – sonst archiviert erst der Tageslauf nach der Frist (0.82.102).
 func (s *Service) QuickResolve(ctx context.Context, faultID, resolution, rootCause, userID string, archive bool) error {
 	resolved, err := s.repo.quickResolve(ctx, faultID, resolution, rootCause, userID, archive)
 	if err == nil && resolved && eventBus != nil {

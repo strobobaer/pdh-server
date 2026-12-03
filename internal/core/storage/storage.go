@@ -3,12 +3,14 @@ package storage
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -131,16 +133,19 @@ func (r *Repository) ListAll(ctx context.Context) ([]*Node, error) {
 
 // Delete deaktiviert den Knoten UND alle Nachfahren (rekursiv über parent_id),
 // damit z.B. beim Löschen eines Regals nicht "verwaiste" Fächer/Plätze übrig bleiben.
+// Nicht während einer Inventur an einem dieser Orte (GuardStocktake).
 func (r *Repository) Delete(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `
-		WITH RECURSIVE subtree AS (
-			SELECT id FROM storage_nodes WHERE id = $1
-			UNION ALL
-			SELECT sn.id FROM storage_nodes sn
-			JOIN subtree s ON sn.parent_id = s.id
-		)
-		UPDATE storage_nodes SET active=false, updated_at=NOW()
-		WHERE id IN (SELECT id FROM subtree)`, id)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := GuardStocktake(ctx, tx, id); err != nil {
+			return err
+		}
+		return hideSubtree(ctx, tx, id)
+	})
+}
+
+func hideSubtree(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, nodeSubtree+` UPDATE storage_nodes SET active = false, updated_at = NOW()
+		WHERE id IN (SELECT id FROM sub)`, id)
 	return err
 }
 
@@ -390,7 +395,12 @@ func (h *Handler) GetSubtree(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		code := http.StatusInternalServerError
+		var open *StocktakeOpenError
+		if errors.As(err, &open) {
+			code = http.StatusConflict
+		}
+		response.Error(w, code, err.Error())
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})

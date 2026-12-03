@@ -112,9 +112,8 @@
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
     // Aus dem Archiv zurückholen: Fenster vom Server (pdh-app.js, record_reopen.go)
     'rec-reopen': function (arg) { if (typeof window.pdhReopen === 'function') window.pdhReopen(arg); },
-    // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Inventur-Fenster, Lagerort verschieben
+    // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
-    'stocktake': function () { if (typeof window.openStocktakeModal === 'function') window.openStocktakeModal(); else location.href = '/inventory#inventur'; },
     'tree-move': function (arg) {
       if (!arg || typeof window.pdhTreeMoveTo !== 'function') return;
       var b = document.createElement('button'); b.setAttribute('data-tree-id', arg); window.pdhTreeMoveTo(b);
@@ -143,6 +142,11 @@
     'book-add': function () { if (window.pdhBook) window.pdhBook.focusFind(); },
     'book-scan': function () { if (window.pdhBook) window.pdhBook.scan(); },
     'book-remove': function () { if (window.pdhBook) window.pdhBook.removeRow(); },
+    // Inventur (pdh-stocktake.js)
+    'st-save': function () { if (window.pdhStocktake) window.pdhStocktake.save(); },
+    'st-book': function () { if (window.pdhStocktake) window.pdhStocktake.book(); },
+    'st-cancel': function () { if (window.pdhStocktake) window.pdhStocktake.cancel(); },
+    'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {

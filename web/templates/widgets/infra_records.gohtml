@@ -1,25 +1,24 @@
 {{/*
   Reiter „Vorgänge“ der Infrastruktur-Stammkarte (htmx-Fragment von
-  GET /infrastructure/{id}/records). Daten: InfraRecordsResult.
+  GET /infrastructure/{id}/records). Daten: InfraRecordsResult. Am Handy stehen die Zeilen
+  untereinander (.ir-tbl in pdh.css), dann nennt .ir-l das Feld.
 */}}
 {{define "infra-records-results"}}
 {{if .Rows}}
-<div style="overflow-x:auto">
-<table class="ih-parts">
+<table class="ih-parts ir-tbl">
   <thead><tr><th>{{t "Art"}}</th><th>{{t "Titel"}}</th><th>{{t "Zustand"}}</th><th>{{t "Abschluss"}}</th><th>{{t "Zuständig"}}</th></tr></thead>
   <tbody>
   {{range .Rows}}
   <tr>
     <td>{{if eq .Kind "fault"}}{{t "Störung"}}{{else if eq .Kind "ticket"}}{{t "Ticket"}}{{else if eq .Kind "task"}}{{t "Aufgabe"}}{{else if eq .Kind "maintenance_task"}}{{t "Wartung"}}{{else if eq .Kind "setup"}}{{t "Rüstzeit"}}{{else}}{{t "Stillstand"}}{{end}}</td>
-    <td>{{if .URL}}<a href="{{.URL}}" style="color:var(--text)">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
-    <td><span class="badge {{if eq .State "offen"}}b-amber{{else if eq .State "erledigt"}}b-green{{else}}b-gray{{end}}">{{if eq .State "offen"}}{{t "Offen"}}{{else if eq .State "erledigt"}}{{t "Erledigt"}}{{else}}{{t "Archiviert"}}{{end}}</span>{{with .Reopen}} <button type="button" class="btn btn-small" data-archive-keep data-reopen="{{.}}" title="{{t "Aus dem Archiv zurückholen"}}" aria-label="{{t "Aus dem Archiv zurückholen"}}"><i class="ti ti-restore" aria-hidden="true"></i></button>{{end}}</td>
-    <td>{{.ClosedLabel}}</td>
-    <td>{{.Who}}</td>
+    <td class="ir-title">{{if .URL}}<a href="{{.URL}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</td>
+    <td class="ir-state"><span class="badge {{if eq .State "offen"}}b-amber{{else if eq .State "erledigt"}}b-green{{else}}b-gray{{end}}">{{if eq .State "offen"}}{{t "Offen"}}{{else if eq .State "erledigt"}}{{t "Erledigt"}}{{else}}{{t "Archiviert"}}{{end}}</span>{{with .Reopen}} <button type="button" class="btn btn-small" data-archive-keep data-reopen="{{.}}" title="{{t "Aus dem Archiv zurückholen"}}" aria-label="{{t "Aus dem Archiv zurückholen"}}"><i class="ti ti-restore" aria-hidden="true"></i></button>{{end}}</td>
+    <td>{{with .ClosedLabel}}<span class="ir-l">{{t "Abschluss"}}: </span>{{.}}{{end}}</td>
+    <td>{{with .Who}}<span class="ir-l">{{t "Zuständig"}}: </span>{{.}}{{end}}</td>
   </tr>
   {{end}}
   </tbody>
 </table>
-</div>
 {{if .Truncated}}<div class="li-sub" style="padding:6px 0 0">{{t "Nur die neuesten %d Vorgänge angezeigt" 200}}</div>{{end}}
 {{else}}
 <div style="font-size:12px;color:var(--muted);padding:14px 0;text-align:center">{{t "Keine Vorgänge für diese Filter."}}</div>

@@ -144,6 +144,8 @@ type BaseData struct {
 	// Lagerseiten (Ersatzteile, Lagerorte, Lagerbewegungen): Baum links und Menüband-Daten –
 	// nur im neuen Rahmen, sonst nil (stock_frame.go)
 	Stock *stockFrame
+	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
+	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
 	TemplateTip string
 	// Fußzeile des neuen Rahmens: angemeldet / aktive Benutzer (presence.go)
@@ -606,9 +608,18 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
 	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
+	r.Get("/inventory/transfer", h.StockTransferPage)       // Umbuchen (stock_transfer.go)
+	r.Post("/inventory/transfer", h.StockTransferWeb)       // alle Positionen als eine Umbuchung
+	r.Get("/inventory/stocktake", h.StocktakeListPage)      // Inventur (stock_stocktake.go): offene Inventuren, anlegen
+	r.Post("/inventory/stocktake", h.StocktakeCreateWeb)    // ein Lagerort samt Unterorten
+	r.Get("/inventory/stocktake/{id}", h.StocktakePage)     // Zählliste
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
+	r.Post("/inventory/stocktake/{id}/counts", h.StocktakeCountsWeb)
+	r.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
+	r.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
+	r.Post("/inventory/stocktake/{id}/cancel", h.StocktakeCancelWeb)
 	r.Post("/inventory/scan/{kind:delivery|part}", h.InventoryScanUploadWeb)
 	r.Get("/inventory/scan/{id}", h.InventoryScanDetail)
 	r.Post("/inventory/scan/{id}/apply", h.InventoryScanApplyWeb)
@@ -2070,7 +2081,7 @@ func (h *Handler) RecordArchiveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), refusedCode(err, http.StatusInternalServerError))
 		return
 	}
 	h.addHistory(r.Context(), refType, id, "archive", "archived_at", "", time.Now().Format(time.RFC3339), "Datensatz archiviert", u.ID)

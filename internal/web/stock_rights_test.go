@@ -103,7 +103,7 @@ func TestBookAllowedAtFallsBackToPartInfra(t *testing.T) {
 		t.Errorf("Inventur ohne Rechtedienst: %d, erwartet 403", code)
 	}
 	pairs := []inventory.PartAtNode{{PartID: stockTestID, NodeID: stockTestID}}
-	if code, _ := (&Handler{}).InventoryStocktakeBookAllowed(req, pairs); code != http.StatusForbidden {
+	if code, _ := (&Handler{}).InventoryStocktakeBookAllowed(req, []string{stockTestID}, pairs); code != http.StatusForbidden {
 		t.Errorf("Inventur buchen ohne Rechtedienst: %d, erwartet 403", code)
 	}
 }

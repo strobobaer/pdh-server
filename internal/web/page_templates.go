@@ -93,7 +93,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
 	"mcp": tplListe, "ui-layout": tplListe,
 	// Aktion
-	"inventory-book": tplAktion,
+	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
 	"help": tplDetail,
 	// Einstellungen
@@ -143,6 +143,7 @@ var pageExtraUses = []pageUse{
 	{"scan-detail", "Gescannter Lieferschein", "inventory-scan", "/inventory/scan/{id}", "inventory", tplAktion},
 	// Aktion
 	{"part-booking", "Material buchen (alte Adresse des Etiketten-QR, leitet weiter)", "inventory-book", "/inventory/{id}/booking", "inventory-book", tplAktion},
+	{"stocktake-count", "Zählliste einer Inventur", "inventory-stocktake", "/inventory/stocktake/{id}", "inventory-stocktake", tplAktion},
 	{"inventory-scan", "Lieferschein scannen", "inventory-scan", "/inventory/scan", "inventory", tplAktion},
 	{"setup-new", "Rüstzeit erfassen", "setup", "/setup/new", "setup", tplAktion},
 	// Druck

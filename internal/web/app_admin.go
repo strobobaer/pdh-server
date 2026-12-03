@@ -13,6 +13,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/pkg/database"
 )
 
 // PDH-App: Seite „App-Konfiguration“ (aus dem APP-Ticket). Ein Administrator
@@ -459,7 +461,10 @@ func (h *Handler) AppRequestApproveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ticketID != nil {
-		if err := h.tickets.CloseTx(ctx, tx, *ticketID, actor.ID); err != nil {
+		if err := h.tickets.CloseTx(ctx, tx, *ticketID, actor.ID); database.IsRefusal(err) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		} else if err != nil {
 			serverErr(err)
 			return
 		}
@@ -529,7 +534,10 @@ func (h *Handler) AppRequestRejectWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ticketID != nil {
-		if err := h.tickets.CloseTx(ctx, tx, *ticketID, actor.ID); err != nil {
+		if err := h.tickets.CloseTx(ctx, tx, *ticketID, actor.ID); database.IsRefusal(err) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		} else if err != nil {
 			serverErr(err)
 			return
 		}

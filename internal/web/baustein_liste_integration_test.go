@@ -102,6 +102,14 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 	eq("überall: alle im Zeitraum", load(boss, ""), set(mA, mSub, mB, mFree, mOwn, mFault))
 	eq("Reiter Zugang", load(boss, "art=in"), set(mFree, mOwn))
 	eq("Anlage A mit Unteranlagen (auch über den Vorgang)", load(boss, "anlage="+infraA), set(mA, mSub, mFault))
+	// Umbuchung (0.82.103): beide Seiten unter „Umlagerung“, die Zielseite nicht unter „Zugang“;
+	// eine alte einseitige Umlagerung ohne transfer_id bleibt dort
+	mFrom, mTo, mOldTr := move(other, "transfer", "", "50 minutes"), move(other, "in", "", "50 minutes"), move(other, "transfer", "", "55 minutes")
+	e.exec(`UPDATE stock_movements SET transfer_id = pdh_uuid_v7() WHERE id = ANY($1::uuid[])`, []string{mFrom, mTo})
+	eq("Reiter Umlagerung", load(boss, "art=transfer"), set(mFrom, mTo, mOldTr))
+	eq("Reiter Zugang ohne Umbuchungen", load(boss, "art=in"), set(mFree, mOwn))
+	eq("Umlagerung in der Abteilung: nur eigene ohne Anlage", load(lead, "art=transfer"), nil)
+	e.exec(`DELETE FROM stock_movements WHERE id = ANY($1::uuid[])`, []string{mFrom, mTo, mOldTr})
 	eq("ohne Vorgang", load(boss, "vorgang=none"), set(mA, mSub, mB, mFree, mOwn))
 	eq("Vorgang Störung", load(boss, "vorgang=fault"), set(mFault))
 	eq("freier Zeitraum", load(boss, "von="+listToday().AddDate(0, 0, -41).Format("2006-01-02")), set(mA, mSub, mB, mFree, mOwn, mFault, mOld))

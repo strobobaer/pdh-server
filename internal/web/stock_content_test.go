@@ -303,7 +303,7 @@ func TestStockRibbonTargetsExist(t *testing.T) {
 		}
 		return false
 	}
-	for _, h := range []string{"/inventory?neu=1", "/inventory#inventur", "/storage?neu=1", "/storage?kopieren=", "?tab=edit#new-child"} {
+	for _, h := range []string{"/inventory?neu=1", "/inventory/stocktake", "/storage?neu=1", "/storage?kopieren=", "?tab=edit#new-child"} {
 		if !has(h) {
 			t.Errorf("Menüband: Ziel %q nicht mehr im Band – Test anpassen", h)
 		}
@@ -314,7 +314,7 @@ func TestStockRibbonTargetsExist(t *testing.T) {
 		}
 	}
 
-	// /inventory#inventur und ?neu=1
+	// ?neu=1 und die ältere Adresse /inventory#inventur (Inventur-Fenster der klassischen Oberfläche)
 	list := stockListCase(t)
 	stockNewFrame(&list.BaseData, "parts")
 	list.CanCreate = true

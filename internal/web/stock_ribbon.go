@@ -88,13 +88,10 @@ func stockPageActs(b *BaseData) pageActs {
 	// ── Buchen ──
 	bookQ := url.Values{"teil": {part}, "loc": {node}}
 	book := ribbonItem{Key: "stock-book", Label: l("Material buchen"), Icon: "ti-package-import", Href: stockURL("/inventory/book", bookQ)}
-	transfer := ribbonItem{Key: "stock-transfer", Label: l("Umbuchen"), Icon: "ti-arrows-exchange"}
-	stocktake := ribbonItem{Key: "stock-stocktake", Label: l("Inventur"), Icon: "ti-list-check"}
-	if onList {
-		stocktake.Action = "stocktake"
-	} else {
-		stocktake.Href = "/inventory#inventur"
-	}
+	transfer := ribbonItem{Key: "stock-transfer", Label: l("Umbuchen"), Icon: "ti-replace",
+		Href: stockURL("/inventory/transfer", url.Values{"teil": {part}, "loc": {node}})}
+	stocktake := ribbonItem{Key: "stock-stocktake", Label: l("Inventur"), Icon: "ti-list-check",
+		Href: stockURL("/inventory/stocktake", url.Values{"loc": {node}})}
 	labelQ := url.Values{}
 	switch {
 	case part != "":
@@ -110,8 +107,11 @@ func stockPageActs(b *BaseData) pageActs {
 		}
 	}
 	labels := ribbonItem{Key: "stock-labels", Label: l("Etikett drucken"), Icon: "ti-printer", Href: stockURL("/inventory/labels", labelQ), Blank: true}
-	a.Band = append(a.Band, ribbonGroup{Label: l("Buchen"), Items: []ribbonItem{
-		gate(book, acts.Book), gate(transfer, acts.Transfer), gate(stocktake, acts.Stocktake), gate(labels, acts.Labels)}})
+	booking := []ribbonItem{gate(book, acts.Book), gate(transfer, acts.Transfer)}
+	if !b.IsSystemUser { // am Terminal gibt es keine Inventur
+		booking = append(booking, gate(stocktake, acts.Stocktake))
+	}
+	a.Band = append(a.Band, ribbonGroup{Label: l("Buchen"), Items: append(booking, gate(labels, acts.Labels))})
 	a.Start = []ribbonItem{gate(book, acts.Book)}
 
 	// ── Ersatzteil (Liste und Detailseite) ──

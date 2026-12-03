@@ -201,6 +201,7 @@ async function startStocktake(){
     const res=await fetch('/api/v1/inventory/stocktake',{method:'POST',headers:headers,credentials:'same-origin',body:JSON.stringify({from_node_id:stocktakeFromId,to_node_id:stocktakeToId})});
     const json=await res.json();
     if(!res.ok||json.success===false)throw new Error((json&&json.error)||'Fehler beim Erstellen der Zählliste');
+    if(!json.data.items){await openStocktakeSession(json.data.session.id);return;} // angelegt, aber noch nicht lesbar: neu holen
     currentStocktakeSessionID=json.data.session.id;
     renderStocktakeItems(json.data.items,json.data.session);
     showStocktakeCountView();
@@ -222,7 +223,7 @@ function renderStocktakeItems(items,session){
   if(!items||items.length===0){box.innerHTML='<div style="color:var(--muted);font-size:12px">Keine Positionen</div>';return;}
   box.innerHTML=items.map(it=>{
     const isPlaceholder=!it.part_id;
-    const label=isPlaceholder?'<span style="color:var(--muted);font-style:italic">Leerer Platz</span>':escapeHtml(it.part_name)+' ('+escapeHtml(it.part_number)+')';
+    const label=isPlaceholder?'<span style="color:var(--muted);font-style:italic">Leerer Platz</span>':escapeHtml(it.part_name)+(it.part_number?' ('+escapeHtml(it.part_number)+')':'');
     const countedVal=(it.counted_qty!==undefined&&it.counted_qty!==null)?it.counted_qty:'';
     return `<div class="li" style="flex-direction:column;align-items:stretch;gap:6px" data-item-id="${it.id}">
       <div style="display:flex;gap:8px;align-items:center">
@@ -285,12 +286,16 @@ async function saveStocktakeCounts(thenBook){
 
 async function cancelStocktake(){
   if(!confirm('Inventur wirklich abbrechen? Die Sperre wird aufgehoben, es wird nichts gebucht.'))return;
+  const errEl=document.getElementById('stocktake-count-error');
+  errEl.style.display='none';
   try{
     const headers={};
     if(typeof pdhToken==='function'){headers['Authorization']='Bearer '+pdhToken();}
-    await fetch('/api/v1/inventory/stocktake/'+currentStocktakeSessionID+'/cancel',{method:'POST',headers:headers,credentials:'same-origin'});
+    const res=await fetch('/api/v1/inventory/stocktake/'+currentStocktakeSessionID+'/cancel',{method:'POST',headers:headers,credentials:'same-origin'});
+    const json=await res.json();
+    if(!res.ok||json.success===false)throw new Error((json&&json.error)||'Fehler beim Abbrechen');
     closeStocktakeModal();
-  }catch(e){alert('Fehler: '+e.message);}
+  }catch(e){errEl.textContent='Fehler: '+e.message;errEl.style.display='block';}
 }
 
 // Verweise aus dem Menüband (stock_ribbon.go): /inventory#inventur öffnet die Inventur,

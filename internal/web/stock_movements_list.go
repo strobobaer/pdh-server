@@ -30,11 +30,12 @@ const (
 	movesCSVLimit  = 50000 // Zeilen im Export
 )
 
-// movesTabDefs: Filter-Reiter nach Art der Bewegung (Reservierung samt Rückbuchung).
+// movesTabDefs: Filter-Reiter nach Art der Bewegung (Reservierung samt Rückbuchung). Beide
+// Seiten einer Umbuchung (transfer_id, seit 0.82.103) stehen unter „Umlagerung“.
 var movesTabDefs = []struct{ Key, Label, Icon, Cond string }{
-	{"in", "Zugang", "ti-arrow-down-to-arc", "m.type = 'in'"},
+	{"in", "Zugang", "ti-arrow-down-to-arc", "m.type = 'in' AND m.transfer_id IS NULL"},
 	{"out", "Abgang", "ti-arrow-up-from-arc", "m.type = 'out'"},
-	{"transfer", "Umlagerung", "ti-arrows-exchange", "m.type = 'transfer'"},
+	{"transfer", "Umlagerung", "ti-arrows-exchange", "(m.type = 'transfer' OR m.transfer_id IS NOT NULL)"},
 	{"correction", "Korrektur", "ti-adjustments", "m.type = 'correction'"},
 	{"inventory", "Inventur", "ti-clipboard-check", "m.type = 'inventory'"},
 	{"reserve", "Reservierung", "ti-bookmark", "m.type IN ('reserve', 'unreserve')"},
@@ -175,7 +176,7 @@ var movesBaseSQL = func() string {
 	            ` + ok("maintenance", "maintenance_task", "maintenance_task_id", "mt", 8) + `
 	            ` + ok("task", "task", "task_id", "tk", 9) + `
 	            ELSE true END AS ref_ok,
-	       sm.reservation_id IS NOT NULL AS reserved
+	       sm.reservation_id IS NOT NULL AS reserved, sm.transfer_id
 	  FROM stock_movements sm
 	  JOIN spare_parts sp ON sp.id = sm.part_id
 	  LEFT JOIN users u ON u.id = sm.created_by` + movesRefJoins + `
@@ -322,7 +323,7 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 	rows, err := h.db.Query(ctx, movesBaseSQL+`
 		SELECT m.id::text, m.created_at, m.type, m.qty, m.qty_before, m.qty_after, COALESCE(m.storage_node_id::text, ''),
 		       m.part_id::text, m.part_label, COALESCE(m.unit, ''), m.user_name, m.reference, m.notes,
-		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.ref_kind, COALESCE(m.ref_id::text, ''), m.ref_title, m.reserved, m.ref_ok
+		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.ref_kind, COALESCE(m.ref_id::text, ''), m.ref_title, m.reserved, m.ref_ok, m.transfer_id IS NOT NULL
 		  FROM m LEFT JOIN infrastructure i ON i.id = m.eff`+where+`
 		 ORDER BY m.created_at DESC, m.id DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
@@ -334,13 +335,13 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		var mv MovementRow
 		var qty, before, after float64
 		var refID string
-		var refOK bool
+		var refOK, transfer bool
 		if err := rows.Scan(&mv.ID, &mv.at, &mv.TypeKey, &qty, &before, &after, &mv.StorageID, &mv.PartID, &mv.PartLabel, &mv.Unit,
-			&mv.User, &mv.Reference, &mv.Notes, &mv.InfraID, &mv.InfraName, &mv.RefKind, &refID, &mv.RefTitle, &mv.Reserved, &refOK); err != nil {
+			&mv.User, &mv.Reference, &mv.Notes, &mv.InfraID, &mv.InfraName, &mv.RefKind, &refID, &mv.RefTitle, &mv.Reserved, &refOK, &transfer); err != nil {
 			return nil, err
 		}
 		mv.At = mv.at.In(workLocation).Format("02.01.2006 15:04")
-		mv.TypeLabel = movementTypeLabels[mv.TypeKey]
+		mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 		mv.Qty, mv.Before, mv.After = formatQty(qty), formatQty(before), formatQty(after)
 		mv.Path = paths[mv.StorageID]
 		mv.InfraPath = infraPaths[mv.InfraID]

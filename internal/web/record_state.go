@@ -11,9 +11,10 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/listsort"
+	"pdh/internal/core/storage"
+	"pdh/pkg/database"
 )
 
 // Stammdaten werden nicht direkt geloescht. Stattdessen:
@@ -93,7 +94,8 @@ func (h *Handler) recordLocked(ctx context.Context, module, id string) bool {
 }
 
 // markForDeletion merkt einen Stammdatensatz zum Loeschen vor und
-// deaktiviert ihn sofort (keine neue Verwendung mehr).
+// deaktiviert ihn sofort (keine neue Verwendung mehr). Ein Lagerort mit laufender
+// Inventur (auch an einem Unterort) wird abgelehnt: *storage.StocktakeOpenError.
 func (h *Handler) markForDeletion(ctx context.Context, module, id, reason, userID string) error {
 	mi, ok := recordModules[module]
 	if !ok || !masterModules[module] {
@@ -104,6 +106,11 @@ func (h *Handler) markForDeletion(ctx context.Context, module, id, reason, userI
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if module == "storage" {
+		if err := storage.GuardStocktake(ctx, tx, id); err != nil {
+			return err
+		}
+	}
 	var active bool
 	var title string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT active, COALESCE(%s, '') FROM %s WHERE id = $1::uuid`, mi.TitleExpr, mi.Table), id).Scan(&active, &title); err != nil {
@@ -207,7 +214,9 @@ func (h *Handler) RecordStateWeb(w http.ResponseWriter, r *http.Request) {
 		msg = "Sperre aufgehoben."
 		h.addHistory(ctx, ref, id, "state", "locked", "gesperrt", "", "Sperre aufgehoben", u.ID)
 	case "deactivate":
-		_, err = h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET active = false WHERE id = $1::uuid`, table), id)
+		if err = h.hideRecord(ctx, m.Key, id, fmt.Sprintf(`UPDATE %s SET active = false WHERE id = $1::uuid`, table)); err != nil {
+			break
+		}
 		msg = "Datensatz deaktiviert – er erscheint nicht mehr in Listen und Auswahlen."
 		h.addHistory(ctx, ref, id, "state", "active", "aktiv", "inaktiv", "Deaktiviert"+reasonSuffix(reason), u.ID)
 	case "activate":
@@ -405,6 +414,20 @@ func (h *Handler) runCleanup(ctx context.Context, userID string) (cleanupResult,
 	return res, nil
 }
 
+// hideRecord führt das Ausblenden sql ($1 = id) aus. Ein Lagerort mit laufender Inventur bleibt
+// sichtbar (storage.GuardStocktake).
+func (h *Handler) hideRecord(ctx context.Context, module, id, sql string) error {
+	return pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+		if module == "storage" {
+			if err := storage.GuardStocktake(ctx, tx, id); err != nil {
+				return err
+			}
+		}
+		_, err := tx.Exec(ctx, sql, id)
+		return err
+	})
+}
+
 // cleanupOne loescht oder blendet einen vorgemerkten Datensatz aus.
 // Rueckgabe: Status (deleted|hidden|failed) und Hinweis.
 func (h *Handler) cleanupOne(ctx context.Context, module, id string) (string, string) {
@@ -422,6 +445,11 @@ func (h *Handler) cleanupOne(ctx context.Context, module, id string) (string, st
 	check := checkDeletable(ctx, h.db, module, id)
 	if check.Deletable {
 		err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+			if module == "storage" {
+				if err := storage.GuardStocktake(ctx, tx, id); err != nil {
+					return err
+				}
+			}
 			for _, q := range []string{
 				`DELETE FROM record_categories WHERE module = $1 AND record_id = $2::uuid`,
 				`DELETE FROM record_field_values WHERE module = $1 AND record_id = $2::uuid`,
@@ -443,7 +471,7 @@ func (h *Handler) cleanupOne(ctx context.Context, module, id string) (string, st
 		componentLog("bereinigung").Warn().Err(err).Str("module", module).Str("id", id).Msg("bereinigung: loeschen nicht moeglich - wird ausgeblendet")
 		check.Blockers = append(check.Blockers, "Datenbank verweigert das Löschen")
 	}
-	if _, err := h.db.Exec(ctx, fmt.Sprintf(`UPDATE %s SET active = false, hidden_at = COALESCE(hidden_at, NOW()) WHERE id = $1::uuid`, mi.Table), id); err != nil {
+	if err := h.hideRecord(ctx, module, id, fmt.Sprintf(`UPDATE %s SET active = false, hidden_at = COALESCE(hidden_at, NOW()) WHERE id = $1::uuid`, mi.Table)); err != nil {
 		return "failed", err.Error()
 	}
 	h.addHistory(ctx, historyRefType(module), id, "state", "hidden", "", "ausgeblendet", "Bereinigung: ausgeblendet, weil noch verwendet ("+strings.Join(check.Blockers, ", ")+")", "")
@@ -666,9 +694,8 @@ func triggerError(err error) error {
 	if err == nil {
 		return nil
 	}
-	var pe *pgconn.PgError
-	if errors.As(err, &pe) && pe.Code == "P0001" {
-		return errors.New(pe.Message)
+	if rf := database.Refused(err); rf != err {
+		return rf
 	}
 	if s := err.Error(); strings.Contains(s, "SQLSTATE P0001") {
 		if i := strings.Index(s, "ERROR: "); i >= 0 {
@@ -677,6 +704,15 @@ func triggerError(err error) error {
 		return errors.New(strings.TrimSpace(strings.Split(s, " (SQLSTATE")[0]))
 	}
 	return err
+}
+
+// refusedCode: 409, wenn ein Datenbank-Auslöser abgelehnt hat (z. B. läuft am Lagerort eine
+// Inventur), sonst code.
+func refusedCode(err error, code int) int {
+	if database.IsRefusal(err) {
+		return http.StatusConflict
+	}
+	return code
 }
 
 // masterEditPerm: Bearbeiten-Recht für Sperren, Deaktivieren und Löschvormerkung

@@ -40,15 +40,15 @@ func (h *Handler) canCorrectParts(r *http.Request) bool {
 }
 
 // movesOrder: ORDER BY der Lagerbewegungen (Alias sm für stock_movements, u für den Benutzer),
-// mit der Zeilenkennung als festem Gleichstand.
+// mit der Zeilenkennung als festem Gleichstand. Nach Art stehen beide Seiten einer Umbuchung zusammen.
 func movesOrder(m listsort.Mode) string {
-	return logOrderSQL(m, "sm.created_at", "NULLIF(TRIM(u.first_name || ' ' || u.last_name), '')", "sm.type::text") + ", sm.id"
+	return logOrderSQL(m, "sm.created_at", "NULLIF(TRIM(u.first_name || ' ' || u.last_name), '')", "(CASE WHEN sm.transfer_id IS NOT NULL THEN 'transfer' ELSE sm.type::text END)") + ", sm.id"
 }
 
 // partMovements: letzte Bewegungen eines Teils mit Bezug (Vorgang oder Anlage).
 func (h *Handler) partMovements(ctx context.Context, partID string, paths map[string]string, limit int, mode listsort.Mode) []PartMovementRow {
 	rows, err := h.db.Query(ctx, `
-		SELECT sm.created_at, sm.type::text, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
+		SELECT sm.created_at, sm.type::text, sm.transfer_id IS NOT NULL, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		       COALESCE(sm.reference, ''), COALESCE(sm.notes, ''),
 		       CASE WHEN f.id IS NOT NULL THEN '/faults/' || f.id WHEN t.id IS NOT NULL THEN '/tickets/' || t.id
@@ -72,12 +72,13 @@ func (h *Handler) partMovements(ctx context.Context, partID string, paths map[st
 		var mv PartMovementRow
 		var qty, before, after float64
 		var node string
+		var transfer bool
 		var at struct{ t time.Time }
-		if rows.Scan(&at.t, &mv.TypeKey, &qty, &before, &after, &node, &mv.User, &mv.Reference, &mv.Notes, &mv.RecordURL, &mv.RecordLabel) != nil {
+		if rows.Scan(&at.t, &mv.TypeKey, &transfer, &qty, &before, &after, &node, &mv.User, &mv.Reference, &mv.Notes, &mv.RecordURL, &mv.RecordLabel) != nil {
 			continue
 		}
 		mv.Date = at.t.Local().Format("02.01.2006 15:04")
-		mv.TypeLabel = movementTypeLabels[mv.TypeKey]
+		mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 		mv.Qty, mv.Before, mv.After, mv.Path = formatQty(qty), formatQty(before), formatQty(after), paths[node]
 		out = append(out, mv)
 	}

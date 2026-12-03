@@ -305,7 +305,10 @@ func buildStockActs(in stockActInput) stockActs {
 	if in.BookAt != nil { // fester Ort: nur, wenn dort gebucht werden darf
 		out.Book = book(rec(in.BookAt, in.BookDepts, "inventory.book", "inventory.correct"))
 	}
-	out.Transfer = no(tr(lang, "Kommt mit einer der nächsten Versionen."))
+	out.Transfer = book(some("inventory.book")) // Umbuchen: Korrektur-Recht genügt nicht
+	if in.BookAt != nil {
+		out.Transfer = book(rec(in.BookAt, in.BookDepts, "inventory.book"))
+	}
 	out.Stocktake = some("inventory.book")
 	out.Labels = some("inventory.view", "inventory.edit")
 

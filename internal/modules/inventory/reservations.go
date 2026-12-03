@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/pkg/database"
 )
 
 // Ersatzteil-Reservierung
@@ -117,7 +119,8 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 // ReturnReservation bucht qty einer Reservierung an den Lagerort zurueck
 // (qty <= 0 oder >= reservierte Menge: alles, der Eintrag entfaellt). Bei
 // einer alten, noch nicht abgebuchten Vormerkung wird nur die Menge
-// verringert bzw. der Eintrag entfernt. refID muss zum Eintrag passen.
+// verringert bzw. der Eintrag entfernt. refID muss zum Eintrag passen. Liegt der
+// Lagerort in einer laufenden Inventur, lehnt der Trigger ab (database.Refusal).
 func (s *Service) ReturnReservation(ctx context.Context, kind, refID, id string, qty float64, userID string) (float64, error) {
 	k, err := kindOf(kind)
 	if err != nil {
@@ -147,8 +150,8 @@ func (s *Service) ReturnReservation(ctx context.Context, kind, refID, id string,
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE `+k.table+` SET qty = qty - $2 WHERE id=$1`, id, qty)
 	}
-	if err != nil {
-		return 0, err
+	if err != nil { // läuft am Lagerort eine Inventur, lehnt der Auslöser ab
+		return 0, database.Refused(err)
 	}
 	return back, tx.Commit(ctx)
 }

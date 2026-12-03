@@ -372,7 +372,11 @@ var gateRules = []gateRule{
 	gr(wPost, "inventory.edit", "", false, apiV1+`/inventory/(?:fields|field-sets)(?:/.*)?$`),
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
+	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`), // Umbuchen: je Position und Ort prüft der Handler
+	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
+	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?:/.*)?$`),
+	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?:/.*)?$`), // Seiten (stock_stocktake.go)
 	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
 	// Elternknotens (wie StorageAddChild); oberster Ort entsteht dort immer ohne Abteilung → Recht
 	// überall. In der Oberfläche prüfen die Handler selbst (Meldung im Formular statt JSON).

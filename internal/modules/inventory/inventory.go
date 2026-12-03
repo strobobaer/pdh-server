@@ -91,7 +91,8 @@ type StockMovement struct {
 	TaskID            string       `json:"task_id,omitempty"`
 	InfrastructureID  string       `json:"infrastructure_id,omitempty"` // Ausbuchung/Reservierung auf eine Anlage
 	ReservationID     string       `json:"reservation_id,omitempty"`
-	NoNegative        bool         `json:"-"` // Abgang darf den Lagerplatz nicht ins Minus bringen
+	TransferID        string       `json:"transfer_id,omitempty"` // Umbuchung: gleich für Quelle und Ziel (transfer.go)
+	NoNegative        bool         `json:"-"`                     // Abgang darf den Lagerplatz nicht ins Minus bringen
 	CreatedBy         string       `json:"created_by"`
 	CreatedAt         time.Time    `json:"created_at"`
 	PartName          string       `json:"part_name,omitempty"`
@@ -156,6 +157,7 @@ type BookMovementInput struct {
 	Type              MovementType `json:"type"`
 	Qty               float64      `json:"qty"`
 	StorageNodeID     string       `json:"storage_node_id"`
+	ToStorageNodeID   string       `json:"to_storage_node_id,omitempty"` // Ziel, nur Art „transfer“ über die Schnittstelle (Handler.Book)
 	Reference         string       `json:"reference"`
 	Notes             string       `json:"notes"`
 	FaultID           string       `json:"fault_id,omitempty"`
@@ -317,24 +319,8 @@ func (r *Repository) GetStockLocations(ctx context.Context, partID string) ([]*P
 	return out, rows.Err()
 }
 
-// BookMovement bucht eine Bewegung an einem konkreten Lagerort. Aktualisiert
-// sowohl den ortsbezogenen Bestand (spare_part_stock) als auch den
-// gecachten Gesamtbestand (spare_parts.stock_qty), transaktional.
-func (r *Repository) BookMovement(ctx context.Context, m *StockMovement) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if err := bookTx(ctx, tx, m); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-// bookMovementChecked: wie BookMovement, prüft aber in der Transaktion unter der geteilten
-// Inventursperre, ob der Lagerort in einer laufenden Inventur liegt (Book). BookMovement
-// selbst bleibt ohne Prüfung – damit bucht die Inventur ihre eigenen Abweichungen.
+// bookMovementChecked bucht eine Bewegung an einem konkreten Lagerort (Book) und prüft in
+// der Transaktion unter der geteilten Inventursperre, ob er in einer laufenden Inventur liegt.
 func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -354,9 +340,13 @@ func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) 
 	return tx.Commit(ctx)
 }
 
-// bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer
-// Reservierungen genutzt).
+// bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer Reservierungen und
+// Inventuren genutzt). Aktualisiert den Bestand am Lagerort (spare_part_stock) und den
+// gecachten Gesamtbestand (spare_parts.stock_qty).
 func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
+	if m.Type == MovementTransfer && m.TransferID == "" {
+		return errOneSidedTransfer
+	}
 	// Erst das Teil, dann den Lagerplatz sperren – überall in dieser Reihenfolge (keine
 	// Verklemmung mit Mehrfachbuchungen; die Gesamtmenge stock_qty sieht dann alle Buchungen
 	// anderer Transaktionen auf dieses Teil). Der Lagerplatz würde sonst bei zwei gleichzeitigen
@@ -409,18 +399,21 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	if m.TaskID != "" {
 		taskIDArg = m.TaskID
 	}
-	var reservationArg, infraArg interface{}
+	var reservationArg, infraArg, transferArg interface{}
 	if m.ReservationID != "" {
 		reservationArg = m.ReservationID
 	}
 	if m.InfrastructureID != "" {
 		infraArg = m.InfrastructureID
 	}
+	if m.TransferID != "" {
+		transferArg = m.TransferID
+	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by, fault_id, ticket_id, maintenance_task_id, task_id, reservation_id, infrastructure_id)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by, fault_id, ticket_id, maintenance_task_id, task_id, reservation_id, infrastructure_id, transfer_id)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id, created_at`,
-		m.PartID, m.Type, m.Qty, m.QtyBefore, m.QtyAfter, m.StorageNodeID, m.Reference, m.Notes, m.CreatedBy, faultIDArg, ticketIDArg, maintTaskIDArg, taskIDArg, reservationArg, infraArg,
+		m.PartID, m.Type, m.Qty, m.QtyBefore, m.QtyAfter, m.StorageNodeID, m.Reference, m.Notes, m.CreatedBy, faultIDArg, ticketIDArg, maintTaskIDArg, taskIDArg, reservationArg, infraArg, transferArg,
 	).Scan(&m.ID, &m.CreatedAt); err != nil {
 		return err
 	}
@@ -437,7 +430,7 @@ func (r *Repository) GetMovements(ctx context.Context, partID string) ([]*StockM
 	rows, err := r.db.Query(ctx, `
 		SELECT sm.id, sm.part_id, sm.type, sm.qty, sm.qty_before, sm.qty_after,
 			COALESCE(sm.storage_node_id::text,''), COALESCE(sn.name,''),
-			COALESCE(sm.reference,''), COALESCE(sm.notes,''), sm.created_by, sm.created_at,
+			COALESCE(sm.reference,''), COALESCE(sm.notes,''), COALESCE(sm.transfer_id::text,''), sm.created_by, sm.created_at,
 			sp.name, u.first_name||' '||u.last_name
 		FROM stock_movements sm
 		JOIN spare_parts sp ON sm.part_id = sp.id
@@ -452,7 +445,7 @@ func (r *Repository) GetMovements(ctx context.Context, partID string) ([]*StockM
 	for rows.Next() {
 		m := &StockMovement{}
 		if err := rows.Scan(&m.ID, &m.PartID, &m.Type, &m.Qty, &m.QtyBefore, &m.QtyAfter,
-			&m.StorageNodeID, &m.StorageName, &m.Reference, &m.Notes, &m.CreatedBy, &m.CreatedAt,
+			&m.StorageNodeID, &m.StorageName, &m.Reference, &m.Notes, &m.TransferID, &m.CreatedBy, &m.CreatedAt,
 			&m.PartName, &m.UserName); err != nil {
 			return nil, err
 		}
@@ -674,16 +667,22 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // Handler: Schnittstelle /api/v1/inventory. BookAllowed prüft eine Buchung über
 // POST /book über das Recht der Route hinaus (Korrektur-Recht, Abteilung je Lagerort und
 // Bezug, Bezug offen) – gesetzt von der Weboberfläche (main.go). Ohne Prüfung lehnt die
-// Route jede Buchung ab (fail-closed). StocktakeAllowed prüft die schreibenden Wege der
+// Route jede Buchung ab (fail-closed). StocktakeAllowed prüft alle Wege der
 // Inventur mit allen Lagerorten der Sitzung (Recht in der Abteilung jedes Orts, 0.82.100);
 // ohne Prüfung lehnen sie ab. StocktakeBookAllowed prüft beim Buchen der Inventur zusätzlich
-// jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung); ohne Prüfung
-// lehnt das Buchen ab.
+// jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung; läuft in der
+// Buchungstransaktion), StocktakePartsAllowed die Teile, die jemand beim Zählen ergänzt oder
+// zuordnet (bad: Stelle des ersten abgelehnten Teils, -1 = keins bestimmt); ohne Prüfung
+// lehnen diese Wege ab.
 type Handler struct {
-	svc                  *Service
-	BookAllowed          func(r *http.Request, in *BookMovementInput) (status int, msg string)
-	StocktakeAllowed     func(r *http.Request, nodeIDs []string) (status int, msg string)
-	StocktakeBookAllowed func(r *http.Request, pairs []PartAtNode) (status int, msg string)
+	svc                   *Service
+	BookAllowed           func(r *http.Request, in *BookMovementInput) (status int, msg string)
+	StocktakeAllowed      func(r *http.Request, nodeIDs []string) (status int, msg string)
+	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
+	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
+	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
+	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
+	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
 }
 
 // PartAtNode: ein Teil an einem Lagerort (Zeile einer Inventur, die gebucht wird).
@@ -723,6 +722,7 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Get("/stocktake/open", h.ListOpenStocktakes)
 	r.Get("/stocktake/{sessionID}", h.GetStocktake)
 	r.Post("/stocktake/{sessionID}/count", h.SubmitStocktakeCounts)
+	r.Post("/stocktake/{sessionID}/items", h.AddStocktakeItem)
 	r.Post("/stocktake/{sessionID}/book", h.BookStocktake)
 	r.Post("/stocktake/{sessionID}/cancel", h.CancelStocktake)
 	return r
@@ -844,7 +844,8 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		qty, _ := strconv.ParseFloat(strings.ReplaceAll(r.FormValue("qty"), ",", "."), 64)
 		in = BookMovementInput{
 			PartID: r.FormValue("part_id"), Type: MovementType(r.FormValue("type")), Qty: qty,
-			StorageNodeID: r.FormValue("storage_node_id"), Reference: r.FormValue("reference"), Notes: r.FormValue("notes"),
+			StorageNodeID: r.FormValue("storage_node_id"), ToStorageNodeID: r.FormValue("to_storage_node_id"),
+			Reference: r.FormValue("reference"), Notes: r.FormValue("notes"),
 		}
 	}); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
@@ -858,11 +859,21 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, code, msg)
 		return
 	}
-	if in.Type == MovementOut || in.Type == MovementTransfer {
+	if in.Type == MovementOut {
 		in.NoNegative = true // kein Minusbestand über die Schnittstelle
 	}
 	if len([]rune(in.Reference)) > 255 {
 		in.Reference = string([]rune(in.Reference)[:255])
+	}
+	if in.Type == MovementTransfer { // Umbuchen: beide Seiten; Antwort ist wie bisher die Bewegung an der Quelle
+		_, moves, err := h.svc.Transfer(r.Context(), []TransferItem{{PartID: in.PartID, FromNodeID: in.StorageNodeID, ToNodeID: in.ToStorageNodeID, Qty: in.Qty}},
+			uid(r), TransferOpts{Reference: in.Reference, Notes: in.Notes})
+		if err != nil {
+			response.Error(w, 400, err.Error())
+			return
+		}
+		response.JSON(w, 201, moves[0])
+		return
 	}
 	m, err := h.svc.Book(r.Context(), &in, uid(r))
 	if err != nil {

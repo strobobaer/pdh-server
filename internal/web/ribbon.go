@@ -49,11 +49,13 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
 	"undo", "rec-reopen", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
 	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
+	// Inventur (stock_stocktake.go, pdh-stocktake.js)
+	"st-save", "st-book", "st-cancel", "st-scan",
 	// Vorgangsseiten mit Baum (0.82.98, work_ribbon.go): Reiter, Feld, Bearbeiten, Assistent,
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
 	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode",
-	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Inventur, Lagerort verschieben
-	"show", "stocktake", "tree-move"}
+	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
+	"show", "tree-move"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {

@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -144,7 +145,7 @@ func (r *Repository) GetPendingParts(ctx context.Context, ticketID string) ([]*P
 
 func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
 	_, err := r.db.Exec(ctx, `DELETE FROM ticket_pending_parts WHERE id=$1`, id)
-	return err
+	return database.Refused(err)
 }
 
 // PartUsage: ein tatsächlich für dieses Ticket gebuchtes Ersatzteil
@@ -189,8 +190,8 @@ func (r *Repository) GetPartsUsage(ctx context.Context, ticketID string) ([]*Par
 // quickResolve setzt ein noch offenes Ticket ohne Pflichtprüfung auf gelöst (keine
 // Teile benötigt); ein schon erledigtes bleibt, wie es ist (Lösung, Abschlusszeit).
 // Eine leere Ursache überschreibt eine schon gespeicherte nicht (die zählt für die
-// Ursachen-Pflicht mit). archive: danach sofort archivieren (Taste „Archivieren“,
-// Verwerfen im Leitstand); sonst archiviert erst der Tageslauf nach der Frist.
+// Ursachen-Pflicht mit). archive: danach sofort archivieren (Verwerfen im Leitstand,
+// POST /records/…/archive); sonst archiviert erst der Tageslauf nach der Frist.
 // resolved: jetzt erledigt.
 func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause, userID string, archive bool) (resolved bool, err error) {
 	tx, err := r.db.Begin(ctx)
@@ -266,7 +267,7 @@ func resolveFromTx(ctx context.Context, tx pgx.Tx, id, from string, onlyOpen boo
 		WHERE id=$4 AND (NOT $6::bool OR status::text NOT IN ('resolved', 'closed')) AND ($5::text = '' OR status::text = $5::text)`,
 		resolution, rootCause, noPartsNeeded, id, from, guard)
 	if err != nil {
-		return err
+		return database.Refused(err)
 	}
 	if guard && tag.RowsAffected() != 1 {
 		if from != "" {
@@ -447,7 +448,7 @@ func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, r
 // z.B. bei versehentlich angelegten Datensätzen, das Verwerfen im Leitstand und
 // den Abgleich. Die Ursachen-Pflicht der Alarm-Tickets gilt auch hier. Ein schon
 // erledigtes Ticket wird nicht noch einmal abgeschlossen. archive: zusätzlich
-// sofort archivieren (Taste „Archivieren“, Verwerfen) – sonst archiviert erst der
+// sofort archivieren (Verwerfen, POST /records/…/archive) – sonst archiviert erst der
 // Tageslauf nach der Frist (0.82.102).
 func (s *Service) QuickResolve(ctx context.Context, ticketID, resolution, rootCause, userID string, archive bool) error {
 	if err := s.repo.RequireRootCause(ctx, ticketID, rootCause); err != nil {
@@ -592,7 +593,7 @@ func (h *Handler) GetPendingParts(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) DeletePendingPart(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.DeletePendingPart(r.Context(), chi.URLParam(r, "partItemID")); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": "entfernt"})

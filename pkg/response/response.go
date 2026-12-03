@@ -3,6 +3,8 @@ package response
 import (
 	"encoding/json"
 	"net/http"
+
+	"pdh/pkg/database"
 )
 
 type Response struct {
@@ -44,4 +46,13 @@ func WithMeta(w http.ResponseWriter, status int, data interface{}, meta *Meta) {
 		Data:    data,
 		Meta:    meta,
 	})
+}
+
+// Fail: wie Error mit dem Text von err. Lehnt ein Datenbank-Auslöser ab (database.Refusal, z. B.
+// eine laufende Inventur am Lagerort), ist es ein Konflikt (409) statt status.
+func Fail(w http.ResponseWriter, status int, err error) {
+	if database.IsRefusal(err) {
+		status, err = http.StatusConflict, database.Refused(err)
+	}
+	Error(w, status, err.Error())
 }

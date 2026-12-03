@@ -11,6 +11,7 @@ import (
 	recorigin "pdh/internal/core/origin"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/tickets"
+	"pdh/pkg/database"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -955,7 +956,7 @@ func (t *recordTarget) resolveTx(ctx context.Context, tx pgx.Tx, id string, cur 
 	if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET status = 'resolved', resolution = $2, root_cause = $3,
 		no_parts_needed = true, resolved_at = COALESCE($4::timestamptz, NOW()), updated_at = NOW() WHERE id = $1`,
 		id, resolution, cur["root_cause"], at); err != nil {
-		return fmt.Errorf("abgleich: %s erledigen: %w", t.refType, err)
+		return fmt.Errorf("abgleich: %s erledigen: %w", t.refType, database.Refused(err))
 	}
 	return t.note(ctx, tx, id, actionSync, "status", cur["status"], "resolved", message, user)
 }

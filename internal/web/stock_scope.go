@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+
+	"pdh/internal/modules/inventory"
 )
 
 // Abteilung im Lager (Baum und Detail – Paket 2 Material, Plan 2026-12-02, Architektur 3 und 6).
@@ -180,23 +182,46 @@ func (h *Handler) bookDeptsFor(ctx context.Context, pid, loc string) ([]string, 
 	if !bareUUIDRe.MatchString(pid) {
 		return nil, errors.New("ersatzteil: ungültige kennung")
 	}
-	var locArg any
-	if loc != "" {
-		if !bareUUIDRe.MatchString(loc) {
-			return nil, errors.New("lagerort: ungültige kennung")
-		}
-		locArg = loc
+	if loc != "" && !bareUUIDRe.MatchString(loc) {
+		return nil, errors.New("lagerort: ungültige kennung")
 	}
-	var locDept, plantDept string
-	err := h.db.QueryRow(ctx, `SELECT
-			COALESCE((SELECT department_id::text FROM storage_department WHERE storage_node_id = $2::uuid), ''),
-			COALESCE((SELECT idp.department_id::text FROM spare_parts p
-			   JOIN infrastructure_department idp ON idp.infrastructure_id = p.infrastructure_id
-			  WHERE p.id = $1::uuid), '')`, pid, locArg).Scan(&locDept, &plantDept)
+	p := inventory.PartAtNode{PartID: pid, NodeID: loc}
+	depts, err := h.bookDeptsForPairs(ctx, []inventory.PartAtNode{p})
+	return depts[p], err
+}
+
+// bookDeptsForPairs: wie bookDeptsFor für viele Teile an ihren Orten in einer Abfrage
+// (Inventur). Die Kennungen müssen gültig sein, sonst ein Fehler.
+func (h *Handler) bookDeptsForPairs(ctx context.Context, pairs []inventory.PartAtNode) (map[inventory.PartAtNode][]string, error) {
+	out := make(map[inventory.PartAtNode][]string, len(pairs))
+	if len(pairs) == 0 {
+		return out, nil
+	}
+	if h.db == nil {
+		return nil, errRecordDeptNoDB
+	}
+	parts, nodes := make([]string, len(pairs)), make([]string, len(pairs))
+	for i, p := range pairs {
+		parts[i], nodes[i] = p.PartID, p.NodeID
+	}
+	rows, err := h.db.Query(ctx, `SELECT x.part, x.node, COALESCE(sd.department_id::text, ''), COALESCE(idp.department_id::text, '')
+		FROM unnest($1::text[], $2::text[]) AS x(part, node)
+		LEFT JOIN storage_department sd ON sd.storage_node_id = NULLIF(x.node, '')::uuid
+		LEFT JOIN spare_parts p ON p.id = x.part::uuid
+		LEFT JOIN infrastructure_department idp ON idp.infrastructure_id = p.infrastructure_id`, parts, nodes)
 	if err != nil {
 		return nil, err
 	}
-	return bookDeptChoice(locDept, plantDept), nil
+	defer rows.Close()
+	for rows.Next() {
+		var p inventory.PartAtNode
+		var locDept, plantDept string
+		if err := rows.Scan(&p.PartID, &p.NodeID, &locDept, &plantDept); err != nil {
+			return nil, err
+		}
+		out[p] = bookDeptChoice(locDept, plantDept)
+	}
+	return out, rows.Err()
 }
 
 // bookDeptChoice: Abteilung einer Buchung – die wirksame Abteilung des Lagerorts, ohne sie

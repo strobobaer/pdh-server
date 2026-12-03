@@ -1,0 +1,27 @@
+{{/* Gemeinsame Teile der Buchungsseiten „Material buchen“ (inventory_book.gohtml) und „Umbuchen“
+     (inventory_transfer.gohtml); Skript pdh-book.js, Stil .mb in pdh.css. */}}
+
+{{/* Terminal-Zeile (wer bucht) und Meldungen – Aufruf mit den Seitendaten */}}
+{{define "mb-top"}}{{with .Terminal}}<div class="mb-term" role="status">
+    <i class="ti ti-device-desktop" aria-hidden="true"></i> <b>{{.Name}}</b>
+    <span id="mb-card">{{if .Person}}· {{t "Es bucht"}}: <b>{{.Person}}</b>{{else if .NeedCard}}· <span class="mb-warn">{{t "Bitte am Terminal die Karte vorhalten."}}</span>{{else}}· {{t "ohne Karte – es bucht das Terminal"}}{{end}}</span>
+    <a class="btn btn-small" href="/terminal/neu"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Zurück zum Terminal"}}</a>
+  </div>{{end}}
+  {{with .Message}}<div class="rec-msg ok" role="status" id="mb-msg"><i class="ti ti-circle-check" aria-hidden="true"></i> {{.}}</div>{{end}}
+  {{with .Error}}<div class="rec-msg err" role="alert" id="mb-err"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{.}}</div>{{end}}{{end}}
+
+{{/* Teile: Suche/Scan und Positionsliste. Loc = eigene Spalte Lagerort je Position */}}
+{{define "mb-positions"}}<section class="mb-sec mb-pos" aria-label="{{t "Positionen"}}">
+      <h2>{{t "Teile"}}</h2>
+      <div class="mb-find">
+        <input type="search" class="form-input mb-big" id="mb-find" placeholder="{{t "Code scannen oder Teil suchen (Nummer, Name, EAN)"}}" aria-label="{{t "Teil suchen"}}" enterkeyhint="search">
+        <div class="mb-hits" id="mb-find-hits" role="group" aria-label="{{t "Treffer"}}"></div>
+      </div>
+      <div class="mb-scroll">
+        <table class="mb-tbl" id="mb-rows">
+          <thead><tr><th>{{t "Teil"}}</th>{{if .Loc}}<th>{{t "Lagerort"}}</th><th class="mb-num">{{t "Bestand"}}</th>{{else}}<th class="mb-num">{{t "Bestand am Quellort"}}</th>{{end}}<th class="mb-num" id="mb-qty-head">{{t "Menge"}}</th><th><span class="sr-only">{{t "Entfernen"}}</span></th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="mb-empty" id="mb-empty">{{t "Noch kein Teil – oben scannen oder suchen."}}</p>
+    </section>{{end}}

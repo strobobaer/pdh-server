@@ -80,11 +80,15 @@ func pageActions(b *BaseData) pageActs {
 				{Key: "ul-list", Label: l("Nur Liste"), Icon: "ti-list", Href: listOnly},
 			}},
 		}}
-	case "inventory-book": // Material buchen (material_book.go): Vorlage Aktion – Buchen, Abbrechen
+	case "inventory-book", "inventory-transfer": // Material buchen, Umbuchen (material_book.go, stock_transfer.go): Vorlage Aktion
+		group := l("Buchen")
 		submit := ribbonItem{Key: "book-submit", Label: l("Buchen"), Icon: "ti-check", Action: "book-submit", Primary: true}
+		if b.Page == "inventory-transfer" {
+			group, submit.Label = l("Aktion"), l("Umbuchen")
+		}
 		a := pageActs{
 			Band: []ribbonGroup{
-				{Label: l("Buchen"), Items: []ribbonItem{submit,
+				{Label: group, Items: []ribbonItem{submit,
 					{Key: "book-cancel", Label: l("Abbrechen"), Icon: "ti-x", Action: "book-cancel", Tip: l("Eingaben verwerfen (mit Nachfrage)")}}},
 				{Label: l("Position"), Items: []ribbonItem{
 					{Key: "book-add", Label: l("Hinzufügen"), Icon: "ti-plus", Action: "book-add", Tip: l("Teil suchen und hinzufügen")},
@@ -98,6 +102,8 @@ func pageActions(b *BaseData) pageActs {
 				{Key: "book-moves", Label: l("Lagerbewegungen"), Icon: "ti-history", Href: "/inventory/movements"}}})
 		}
 		return a
+	case "inventory-stocktake": // Inventur (stock_stocktake.go): Vorlage Aktion
+		return stocktakeActs(b)
 	case "inventory-movements": // Lagerbewegungen (stock_movements_list.go): Baustein Liste
 		base := "/inventory/movements"
 		return pageActs{Band: []ribbonGroup{

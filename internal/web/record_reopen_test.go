@@ -383,3 +383,32 @@ func TestReopenButtonInfraRecords(t *testing.T) {
 		t.Fatalf("%d Knöpfe im Reiter, erwartet 1", n)
 	}
 }
+
+// Reiter „Vorgänge“ am Handy: Zeilen untereinander (Muster .st-tbl/.mb-tbl), jedes Feld mit Namen, nichts
+// seitlich abgeschnitten. Die Regel steht in pdh.css, die Klassen und Namen im Fragment.
+func TestInfraRecordsNarrow(t *testing.T) {
+	var buf bytes.Buffer
+	rows := []InfraRecordRow{{Kind: "fault", ID: "f1", Title: "Hydraulik undicht", State: "archiviert", Who: "Anna Muster", URL: "/faults/f1", ClosedLabel: "01.12.2026"},
+		{Kind: "ticket", ID: "t1", Title: "Offen", State: "offen"}}
+	if err := bindLang(loadTestTemplates(t), "de").ExecuteTemplate(&buf, "infra-records-results", &InfraRecordsResult{Lang: "de", Rows: rows}); err != nil {
+		t.Fatal(err)
+	}
+	out := buf.String()
+	for _, want := range []string{`class="ih-parts ir-tbl"`, `<td class="ir-title"><a href="/faults/f1">Hydraulik undicht</a>`,
+		`<td><span class="ir-l">Abschluss: </span>01.12.2026</td>`, `<td><span class="ir-l">Zuständig: </span>Anna Muster</td>`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Fragment ohne %q", want)
+		}
+	}
+	if n := strings.Count(out, "<td></td>"); n != 2 { // leere Felder fallen am Handy weg (td:empty)
+		t.Errorf("%d leere Felder, erwartet 2", n)
+	}
+	if strings.Contains(out, "overflow-x:auto") {
+		t.Error("Tabelle rollt noch seitlich")
+	}
+	css := uiFile(t, "pdh.css")
+	i := strings.Index(css, "@media (max-width:760px){.ir-tbl")
+	if i < 0 || !strings.Contains(css[i:], ".ir-tbl td:empty{display:none}") {
+		t.Error("pdh.css ohne Regel für schmale Breite")
+	}
+}

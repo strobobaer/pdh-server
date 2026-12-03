@@ -1,0 +1,37 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Umbuchen (stock_transfer.go, pdh-book.js, 0.82.103): Vorlage Aktion – Von und Nach für alle
+     Positionen, darunter die Teile, unten groß Umbuchen und Abbrechen. Gemeinsame Teile mit
+     „Material buchen“ in widgets/material_book.gohtml. */}}
+<div class="mb mb-move{{if .Terminal}} mb-touch{{end}}" id="mb">
+  <div class="mb-head">
+    {{if not .NewFrame}}<h1><i class="ti ti-replace" aria-hidden="true"></i> {{t "Umbuchen"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
+    {{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements"><i class="ti ti-history" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</a>{{end}}
+  </div>
+  {{template "mb-top" .}}
+
+  <form method="post" action="/inventory/transfer" id="mb-form" autocomplete="off">
+    <input type="hidden" name="once" value="{{.Once}}">
+    <section class="mb-sec mb-places" aria-label="{{t "Lagerorte"}}">
+      <label class="mb-f"><span>{{t "Von Lagerort"}}</span>
+        <select class="form-input mb-big" name="from" id="mb-from"><option value="">{{t "Lagerort wählen…"}}</option>{{range .Storages}}<option value="{{.Value}}"{{if eq .Value $.From}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+      <label class="mb-f"><span>{{t "Nach Lagerort"}}</span>
+        <select class="form-input mb-big" name="to" id="mb-to" aria-describedby="mb-same"><option value="">{{t "Lagerort wählen…"}}</option>{{range .Storages}}<option value="{{.Value}}"{{if eq .Value $.To}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+        <small class="mb-w err" id="mb-same" role="status" hidden>{{t "„Von Lagerort“ und „Nach Lagerort“ sind gleich"}}</small></label>
+    </section>
+
+    {{template "mb-positions" (dict "Loc" false)}}
+
+    <section class="mb-sec">
+      <label class="mb-f"><span>{{t "Referenz (freiwillig)"}}</span><input class="form-input" name="reference" maxlength="255" value="{{.Reference}}"></label>
+      <label class="mb-f"><span>{{t "Notiz (freiwillig)"}}</span><textarea class="form-input" name="notes" rows="2" maxlength="1000">{{.Notes}}</textarea></label>
+    </section>
+
+    <div class="mb-go">
+      <button type="submit" class="btn btn-primary mb-submit" id="mb-submit"><i class="ti ti-check" aria-hidden="true"></i> {{t "Umbuchen"}}</button>
+      <button type="button" class="btn mb-cancel" data-mb="cancel"><i class="ti ti-x" aria-hidden="true"></i> {{t "Abbrechen"}}</button>
+    </div>
+  </form>
+</div>
+<script type="application/json" id="mb-data">{{dict "mode" "transfer" "max" .MaxPositions "prefill" .Prefill "storages" .Storages "device" (and .Terminal .Terminal.Device) "restore" .Restore "back" (or (and .Terminal "/terminal/neu") "/inventory")}}</script>
+{{end}}

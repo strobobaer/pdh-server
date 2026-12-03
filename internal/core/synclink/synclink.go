@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/rs/zerolog/log"
+
+	"pdh/pkg/database"
 )
 
 // Linker verbindet Stoerungen, Tickets und Aufgaben untereinander, ohne
@@ -221,6 +224,27 @@ func (l *Linker) OnTaskActionAdded(ctx context.Context, taskID, description, use
 // Alarm-Ticket die Ursache fehlt. tickets.ErrRootCauseRequired ist derselbe Wert
 // (synclink darf tickets nicht importieren).
 var ErrRootCauseRequired = errors.New("Bitte beschreiben, warum der Alarm kam (Feld Ursache).")
+
+// LinkedRefused: Antwort der SetStatusDirect-Wege. Lehnt ein Datenbank-Auslöser ab (an einem
+// Lagerort des verknüpften Vorgangs läuft eine Inventur, seine Reservierungen gehen also noch nicht
+// zurück), bleibt dieser Vorgang offen. Der auslösende ist da schon erledigt und bekommt keinen
+// Fehler mehr zu sehen – deshalb steht der Grund im Verlauf des verknüpften. Die Reservierung
+// bleibt, jemand schließt ihn nach der Inventur.
+func LinkedRefused(ctx context.Context, db interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}, refType, id, userID string, err error) error {
+	err = database.Refused(err)
+	if !database.IsRefusal(err) {
+		return err
+	}
+	log.Warn().Err(err).Str("typ", refType).Str("id", id).Msg("synclink: verknüpfter Vorgang bleibt offen")
+	if _, herr := db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, message, created_by)
+		VALUES ($1, $2::uuid, 'still_open', $3, NULLIF($4, '')::uuid)`, refType, id,
+		"Verknüpfter Vorgang ist erledigt, dieser bleibt offen: "+err.Error(), userID); herr != nil {
+		log.Error().Err(herr).Str("typ", refType).Str("id", id).Msg("synclink: verlauf schreiben")
+	}
+	return err
+}
 
 // setTicketStatus gibt den Status an das verknüpfte Ticket weiter. Verweigert das
 // Ticket den Wechsel, weil bei einem Alarm-Ticket die Ursache fehlt, wird das

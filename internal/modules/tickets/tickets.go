@@ -14,6 +14,7 @@ import (
 	"pdh/internal/core/synclink"
 	"pdh/internal/integrations/nextcloud"
 	"pdh/pkg/appsettings"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 
@@ -231,7 +232,7 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error)
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status, userID string) error {
 	// Erledigt setzt nur die Abschlusszeit; archiviert wird nach der Frist im
-	// Tageslauf (0.82.102) oder über die Taste „Archivieren“.
+	// Tageslauf (0.82.102), beim Verwerfen sofort.
 	query := `UPDATE tickets SET status=$1, updated_at=NOW()`
 	if status == StatusResolved || status == StatusClosed {
 		query += ", resolved_at=COALESCE(resolved_at,NOW())"
@@ -284,7 +285,7 @@ func (r *Repository) SetStatusDirect(ctx context.Context, ticketID, status, user
 	}
 	query += ` WHERE id=$2`
 	_, err := r.db.Exec(ctx, query, status, ticketID)
-	return err
+	return synclink.LinkedRefused(ctx, r.db, "ticket", ticketID, userID, err)
 }
 
 // RequireRootCause ist die eine Prüfung der Ursachen-Pflicht vor dem
@@ -416,7 +417,7 @@ func SetLinker(l *synclink.Linker) {
 func (r *Repository) CloseTx(ctx context.Context, tx pgx.Tx, id, userID string) error {
 	if _, err := tx.Exec(ctx, `UPDATE tickets SET status = 'closed', updated_at = NOW(), resolved_at = COALESCE(resolved_at, NOW())
 		WHERE id = $1::uuid`, id); err != nil {
-		return err
+		return database.Refused(err)
 	}
 	_, err := tx.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
 		VALUES ('ticket', $1::uuid, 'status', 'status', 'closed', $2::uuid, 'Status geändert')`, id, userID)

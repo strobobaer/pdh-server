@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/storage"
 )
 
 // Buchungskern für mehrere Positionen (Seite „Material buchen“, 0.82.97, und Lieferschein):
@@ -78,6 +80,10 @@ func lockPart(ctx context.Context, tx pgx.Tx, partID string) error {
 	return err
 }
 
+// errOneSidedTransfer: Umlagerungen bucht nur Transfer (Quelle und Ziel zusammen). Bis 0.82.102
+// buchte die Art „transfer“ über Book und BookBatch nur die Quelle ab.
+var errOneSidedTransfer = errors.New("umlagerungen brauchen quell- und ziel-lagerort (umbuchen)")
+
 // checkMove: Prüfungen für Book, BookInTx-Aufrufer über Book und BookBatch (ohne Inventursperre,
 // die prüft die Transaktion).
 func checkMove(in *BookMovementInput) error {
@@ -91,7 +97,9 @@ func checkMove(in *BookMovementInput) error {
 		return fmt.Errorf("reservierungen werden über den vorgang gebucht")
 	}
 	switch in.Type {
-	case MovementIn, MovementOut, MovementTransfer:
+	case MovementTransfer:
+		return errOneSidedTransfer
+	case MovementIn, MovementOut:
 		if in.Qty <= 0 {
 			return fmt.Errorf("menge muss größer als 0 sein")
 		}
@@ -129,7 +137,7 @@ func checkReserve(in *ReserveInput) error {
 // der Inventurstart exklusiv (CreateStocktakeSession). So kann keine Inventur zwischen der
 // Prüfung „Lagerort in laufender Inventur?“ und dem Commit einer Buchung beginnen: der
 // Inventurstart wartet auf laufende Buchungen, eine Buchung nach dem Start sieht die Inventur.
-const stocktakeLockName = "inventory_stocktake"
+const stocktakeLockName = storage.StocktakeLockName
 
 // lockStocktakeShared nimmt die Inventursperre geteilt (mehrfach in derselben Transaktion
 // unschädlich). Vor den Zeilensperren der Buchung nehmen, sonst kann der Inventurstart
