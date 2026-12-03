@@ -38,10 +38,10 @@ vier verschiedene, wer den Assistenten öffnen darf, scheitert teils beim Reserv
 - am Leitstand oder Anlagenterminal genau diesen Vorgang fertig meldet (mit Karte oder mit gewählter Person –
   es zählt immer die Person, nicht das Gerät).
 
-Betrachter dürfen es nie, auch nicht als Melder (*Frage 1*). Für Störung, Ticket, Aufgabe und Wartungsauftrag,
+Betrachter dürfen es nie, auch nicht als Melder. Für Störung, Ticket, Aufgabe und Wartungsauftrag,
 nur an Vorgängen, die man sehen darf.
 
-**Nur an offenen Vorgängen** (*Frage 2*): An einem erledigten Vorgang bliebe eine Reservierung für immer
+**Nur an offenen Vorgängen**: An einem erledigten Vorgang bliebe eine Reservierung für immer
 liegen, weil nur der Abschluss sie verbraucht. Meldung: „Der Vorgang ist schon erledigt. Zum Nachtragen von
 Material bitte wieder öffnen.“ Entfernen bleibt an erledigten Vorgängen erlaubt, an archivierten nicht.
 
@@ -60,7 +60,7 @@ Lieferant, kein Mindestbestand, keine Bewegungen, keine Beschreibung.
    Anlage der Produktion nicht an das Lager der Instandhaltung,
 4. Orte, an denen die Person ohnehin buchen darf.
 
-Bei 2. und 3. zählen die Abteilung selbst, ihre Unterabteilungen und **alle übergeordneten** (*Frage 3*), keine
+Bei 2. und 3. zählen die Abteilung selbst, ihre Unterabteilungen und **alle übergeordneten**, keine
 Nachbarabteilungen: „Elektro“ unter „Instandhaltung“ kommt an das Lager der Instandhaltung, nicht an das der
 Schlosserei. Das gilt nur für diese Auswahl; alle übrigen Lagerrechte bleiben bei der heutigen Regel. Pfade
 nennen nie den Namen eines Lagerorts, den die Person nach dieser Regel nicht sehen darf. Hat der Vorgang keine
@@ -143,15 +143,11 @@ Keine Migration, kein neues Recht.
 Adresse und Form der neuen Auswahl, Aufteilung der Dateien, wie die Sichtregel in die Module kommt (wie bei
 `InventoryBookAllowed`: Prüffunktionen aus dem Web, ohne Verdrahtung wird abgelehnt).
 
-## 9. Fragen an den Anwender
+## 9. Entscheidungen des Anwenders (03.12.2026, „Passt“)
 
-1. **Betrachter:** Heute darf ein Betrachter Material reservieren, wenn er den Vorgang gemeldet hat.
-   *Empfehlung:* künftig nie.
-2. **Erledigte Vorgänge:** Soll man an einem erledigten, noch nicht archivierten Vorgang Material nachtragen
-   können, ohne ihn wieder zu öffnen? *Empfehlung:* nein, erst wieder öffnen. Andernfalls müsste PDH das Material
-   dort sofort als verbraucht buchen.
-3. **Übergeordnete Abteilung:** Darf man am Vorgang auch aus dem Lager der übergeordneten Abteilung nehmen?
-   *Empfehlung:* ja, sonst kommt „Elektro“ nicht an das Lager der „Instandhaltung“.
+1. **Betrachter** reservieren nie Material, auch nicht als Melder.
+2. **Erledigte Vorgänge:** Material nachtragen erst nach dem Wiederöffnen.
+3. **Übergeordnete Abteilung:** Am Vorgang darf man auch aus ihrem Lager nehmen; Nachbarabteilungen nicht.
 
 ## 10. Festlegungen aus der Entwurfsprüfung (03.12.2026)
 
