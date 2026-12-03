@@ -14,7 +14,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/modules/inventory"
 )
@@ -158,22 +157,58 @@ func (h *Handler) stocktakePlaces(r *http.Request) ([]partnerOption, error) {
 	return out, nil
 }
 
+// stocktakeHiddenName: neutrale Bezeichnung statt des Namens eines Orts, den sc nicht sieht ("" =
+// der Name darf stehen). Gilt für die Seiten und für die Schnittstelle (InventoryStocktakeNames).
+func stocktakeHiddenName(lang, id string, sc stockScope, paths map[string]string, foreign map[string]bool) string {
+	switch {
+	case sc.All || paths[id] != "":
+		return ""
+	case foreign[id]:
+		return tr(lang, "Lagerort einer anderen Abteilung")
+	}
+	return tr(lang, "Lagerort nicht mehr aktiv")
+}
+
 // stocktakePlaceName: Bereich einer Inventur („von – bis“) ohne Namen fremder Orte.
 func stocktakePlaceName(lang string, s *inventory.StocktakeSession, sc stockScope, paths map[string]string, foreign map[string]bool) string {
 	name := func(id, plain string) string {
-		if p := stockNodePath(lang, id, paths, foreign); p != "" {
-			return p
+		if hidden := stocktakeHiddenName(lang, id, sc, paths, foreign); hidden != "" {
+			return hidden
 		}
-		if sc.All { // nicht mehr aktiver Ort
-			return plain
+		if paths[id] != "" {
+			return paths[id]
 		}
-		return tr(lang, "Lagerort nicht mehr aktiv")
+		return plain // nicht mehr aktiver Ort
 	}
 	from := name(s.FromNodeID, s.FromName)
 	if s.FromNodeID == s.ToNodeID {
 		return from
 	}
 	return from + " – " + name(s.ToNodeID, s.ToName)
+}
+
+// InventoryStocktakeNames: Orte der Inventuren an der Schnittstelle (main.go, inventory.Handler.StocktakeNames) –
+// die Person sieht dieselben Namen wie auf der Seite.
+func (h *Handler) InventoryStocktakeNames(r *http.Request, sessions []*inventory.StocktakeSession) error {
+	req, code, msg := h.stockAPIReq(r)
+	if code != 0 {
+		return inventory.StocktakeDenied(code, msg)
+	}
+	sc, err := h.stockScopeFor(req, "inventory.book")
+	if err != nil {
+		return err
+	}
+	_, paths, foreign := h.stockVisiblePaths(req.Context(), sc)
+	lang := h.requestLang(req)
+	for _, s := range sessions {
+		if hidden := stocktakeHiddenName(lang, s.FromNodeID, sc, paths, foreign); hidden != "" {
+			s.FromName = hidden
+		}
+		if hidden := stocktakeHiddenName(lang, s.ToNodeID, sc, paths, foreign); hidden != "" {
+			s.ToName = hidden
+		}
+	}
+	return nil
 }
 
 // stocktakePeople: Namen der Personen in einer Abfrage.
@@ -302,20 +337,20 @@ func (h *Handler) StocktakeCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	places, err := h.stocktakePlaces(r)
 	if err != nil {
-		componentLog("lager").Error().Err(err).Msg("lagerorte der inventur laden")
-		fail(tr(lang, "Die Inventur konnte nicht angelegt werden. Bitte erneut versuchen."))
+		fail(h.stocktakeCreateText(r, err))
 		return
 	}
 	offered := false
 	for _, p := range places {
 		offered = offered || p.Value == loc
 	}
-	var nodes []string
-	if offered {
-		nodes, err = h.inv.StocktakeRangeNodes(ctx, loc, loc)
-	}
-	if !offered || err != nil || len(nodes) == 0 {
+	if !offered {
 		fail(tr(lang, stocktakeNoPlace))
+		return
+	}
+	nodes, err := h.inv.StocktakeRangeNodes(ctx, loc, loc)
+	if err != nil {
+		fail(h.stocktakeCreateText(r, err))
 		return
 	}
 	if code, msg := h.InventoryStocktakeAllowed(r, nodes); code != 0 {
@@ -324,16 +359,25 @@ func (h *Handler) StocktakeCreateWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	s, _, err := h.inv.CreateStocktake(ctx, &inventory.CreateStocktakeInput{FromNodeID: loc, ToNodeID: loc}, getUser(r).ID)
 	if err != nil {
-		var pe *pgconn.PgError
-		if err = triggerError(err); errors.As(err, &pe) { // technisch – die fachlichen Gründe sind eigene Texte
-			componentLog("lager").Error().Err(err).Msg("inventur anlegen")
-			err = errors.New(tr(lang, "Die Inventur konnte nicht angelegt werden. Bitte erneut versuchen."))
-		}
-		fail(upperFirst(err.Error()))
+		fail(h.stocktakeCreateText(r, err))
 		return
 	}
 	componentLog("lager").Info().Str("inventur", s.ID).Str("von", getUser(r).ID).Msg("inventur angelegt")
 	http.Redirect(w, r, "/inventory/stocktake/"+s.ID, http.StatusSeeOther)
+}
+
+// stocktakeCreateText: Meldung zu einem Fehler beim Anlegen. Fachlich sind nur Ablehnungen des Kerns
+// (StocktakeError) und Sperren der Datenbank (triggerError); alles andere steht nur im Protokoll.
+func (h *Handler) stocktakeCreateText(r *http.Request, err error) string {
+	var se *inventory.StocktakeError
+	if errors.As(err, &se) {
+		return h.stocktakeText(r, se.Msg)
+	}
+	if t := triggerError(err); t != err {
+		return upperFirst(t.Error())
+	}
+	componentLog("lager").Error().Err(err).Msg("inventur anlegen")
+	return tr(h.requestLang(r), "Die Inventur konnte nicht angelegt werden. Bitte erneut versuchen.")
 }
 
 // stocktakeLoaded: eine Inventur, die die Person sehen darf.

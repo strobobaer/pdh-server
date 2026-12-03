@@ -1,8 +1,12 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -269,5 +273,74 @@ func TestStocktakeScript(t *testing.T) {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-stocktake.js ohne %q", want)
 		}
+	}
+}
+
+// Verhalten des Skripts (testdata/stocktake_dom.js) mit dem HTML der echten Vorlagen: Buchen und
+// Abbrechen verlieren keine Eingaben, Zuordnen übersteht ersetzte Zeilen, Differenz bei negativem Soll.
+func TestStocktakeScriptBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	type row struct {
+		id, node, part, num string
+		soll                float64
+		ist                 string
+	}
+	view := func(rows ...row) stocktakeView {
+		var items []*inventory.StocktakeItem
+		for _, r := range rows {
+			it := &inventory.StocktakeItem{ID: r.id, StorageNodeID: r.node, StorageName: "Fach " + r.node, PartNumber: r.num, PartName: r.num, ExpectedQty: r.soll}
+			if r.part != "" {
+				it.PartID = &r.part
+			}
+			if q, err := parseQty(r.ist); err == nil {
+				it.CountedQty = &q
+			}
+			items = append(items, it)
+		}
+		return buildStocktakeView("de", true, items, nil, nil, nil)
+	}
+	fx := map[string]map[string]string{"pages": {}, "lists": {}}
+	for name, v := range map[string]stocktakeView{
+		"negativ":      view(row{"r1", "n1", "p1", "A", -3, "2"}),
+		"zwei":         view(row{"r1", "n1", "p1", "A", 5, "5"}, row{"r2", "n1", "p2", "B", 5, "5"}),
+		"zwei4":        view(row{"r1", "n1", "p1", "A", 5, "4"}, row{"r2", "n1", "p2", "B", 5, "5"}),
+		"zwei41":       view(row{"r1", "n1", "p1", "A", 5, "4"}, row{"r2", "n1", "p2", "B", 5, "1"}),
+		"leer":         view(row{"r1", "n1", "", "", 0, ""}, row{"r2", "n1", "p2", "B", 5, ""}),
+		"leerFremd":    view(row{"r1", "n1", "p7", "FREMD", 0, "3"}, row{"r2", "n1", "p2", "B", 5, ""}),
+		"zweimal":      view(row{"r1", "n1", "p1", "A", 0, ""}, row{"r2", "n2", "p1", "A", 5, ""}),
+		"zweimalFremd": view(row{"r1", "n1", "p7", "FREMD", 0, ""}, row{"r2", "n2", "p1", "A", 5, "3"}),
+	} {
+		d := stocktakeTestPage(true, true)
+		d.View, d.Book = v, workAct{OK: true}
+		fx["pages"][name] = workContentRender(t, "inventory_stocktake_count", d) +
+			`<div class="ribbon-panel" data-ribbon-page><div class="ribbon-group"><button>Speichern</button></div></div>`
+		h := &Handler{tmpl: loadTestTemplates(t)}
+		if fx["lists"][name], err = h.fragment("st-list", v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := json.Marshal(fx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "fixtures.json")
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-stocktake.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "stocktake_dom.js"), js, f).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// Negativer Bestand als Soll: Differenz, Zahl der Korrekturen und Anzeige der Vorlage.
+func TestStocktakeNegativeExpected(t *testing.T) {
+	p, q := "p1", 2.0
+	v := buildStocktakeView("de", false, []*inventory.StocktakeItem{{ID: "r1", StorageNodeID: "n", PartID: &p, ExpectedQty: -3, CountedQty: &q}}, nil, nil, nil)
+	if r := v.Groups[0].Rows[0]; r.Expected != "-3" || r.Diff != "+5" || r.DiffClass != "warn" || v.Diffs != 1 {
+		t.Errorf("Zeile: %+v, Korrekturen %d", r, v.Diffs)
 	}
 }

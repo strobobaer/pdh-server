@@ -40,6 +40,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	a.ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
 	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
+	a.ih.StocktakeNames = e.h.InventoryStocktakeNames
 	rt := chi.NewRouter()
 	rt.Mount("/api/v1/inventory", a.ih.Routes("test-secret"))
 	a.chain = e.h.PermissionGateMiddleware(rt)
@@ -206,6 +207,39 @@ func TestStocktakeAPIInnerNode(t *testing.T) {
 	a.want("buchen am Oberort der Inventur", onlyA, "GET", "/open", nil, 200, "SO-M ")
 	if w := a.callInv(onlyA, "POST", "/book", map[string]any{"part_id": p, "type": "in", "qty": 1, "storage_node_id": mid}); w.Code == 201 || !strings.Contains(w.Body.String(), "nventur") {
 		t.Errorf("buchen während der Inventur: HTTP %d %s", w.Code, w.Body.String())
+	}
+}
+
+// Liste und Inventur nennen Orte, die die Person nicht sehen darf, nicht beim Namen.
+func TestStocktakeAPIPlaceNames(t *testing.T) {
+	a := newSTAPI(t)
+	root := a.node("SG-Geheim ", "lagerort", "", a.dB) // leerer Oberort einer anderen Abteilung
+	off := a.node("SG-Ehemals ", "lagerort", "", a.dB)
+	a.node("SG-F ", "fach", root, a.dA)
+	a.node("SG-G ", "fach", off, a.dA)
+	own := a.node("SG-Eigen ", "lagerort", "", a.dA)
+	all, onlyA := a.person("sgal", "inventory.book"), a.person("sgba", "inventory.book@"+a.dA)
+	a.warm()
+	sid, _ := a.start(all, root, root)
+	sidOff, _ := a.start(all, off, off)
+	sidOwn, _ := a.start(onlyA, own, own)
+	a.exec(`UPDATE storage_nodes SET active = false WHERE id = $1::uuid`, off)
+	body := a.want("Liste", onlyA, "GET", "/open", nil, 200, sid)
+	for _, want := range []string{sidOff, sidOwn, `"from_name":"Lagerort einer anderen Abteilung"`, `"to_name":"Lagerort nicht mehr aktiv"`, `"from_name":"SG-Eigen `} {
+		if !strings.Contains(body, want) {
+			t.Errorf("Liste ohne %q: %s", want, body)
+		}
+	}
+	body += a.want("öffnen", onlyA, "GET", "/"+sid, nil, 200, `"from_name":"Lagerort einer anderen Abteilung"`)
+	body += a.want("öffnen, nicht mehr aktiv", onlyA, "GET", "/"+sidOff, nil, 200, "nicht mehr aktiv")
+	if strings.Contains(body, "Geheim") || strings.Contains(body, "Ehemals") {
+		t.Errorf("Name eines fremden Orts: %s", body)
+	}
+	a.want("Recht überall", all, "GET", "/"+sid, nil, 200, `"from_name":"SG-Geheim `)
+	a.want("Recht überall, nicht mehr aktiv", all, "GET", "/open", nil, 200, `"to_name":"SG-Ehemals `)
+	a.ih.StocktakeNames = nil // nicht verdrahtet: keine Namen
+	if body = a.want("nicht verdrahtet", all, "GET", "/"+sid, nil, 200, sid); strings.Contains(body, "Geheim") {
+		t.Errorf("ohne Prüfung mit Namen: %s", body)
 	}
 }
 

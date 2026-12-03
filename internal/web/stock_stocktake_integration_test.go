@@ -8,14 +8,20 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/modules/inventory"
 )
 
 // stWeb: die Seiten hinter der Rechte-Sperre wie im Programm.
@@ -374,5 +380,42 @@ func TestStocktakeWebSameRow(t *testing.T) {
 	x.json("Anna entscheidet sich nach dem Neuladen", anna, path+"/counts", stItems(stocktakeCount{ID: row, Seen: p, SeenQty: "3,5", Qty: "4"}), 200)
 	if out = x.page(ben, path, 200); !strings.Contains(out, `data-ist="4"`) {
 		t.Error("bewusst geänderte Menge fehlt")
+	}
+}
+
+// Anlegen: Ein Fehler der Datenbank heißt nicht „den Lagerort gibt es nicht“ und kommt nie roh auf die Seite.
+func TestStocktakeWebCreateErrors(t *testing.T) {
+	x := newSTWeb(t)
+	n := x.node("IF-L ", "lagerort", "", "")
+	uid := x.person("ifan", "inventory.book")
+	x.warm()
+	const retry = "Die Inventur konnte nicht angelegt werden. Bitte erneut versuchen."
+	good := x.h.inv
+	// technischer Fehler des Kerns: geschlossene Verbindung (kein PgError)
+	closed, err := pgxpool.New(x.ctx, os.Getenv("PDH_TEST_DSN"))
+	x.must(err)
+	closed.Close()
+	x.h.inv = inventory.NewService(inventory.NewRepository(closed))
+	if _, er := redirectMsg(t, x.do(uid, "POST", "/inventory/stocktake", url.Values{"loc": {n}}, nil)); er != retry {
+		t.Errorf("Orte nicht lesbar: %q", er)
+	}
+	x.h.inv = good
+	for name, c := range map[string]struct {
+		err  error
+		want string
+	}{
+		"Zeitlimit":            {context.DeadlineExceeded, retry},
+		"Datenbank":            {&pgconn.PgError{Code: "23503", Message: "violates foreign key"}, retry},
+		"anderer Fehler":       {errors.New("conn closed"), retry},
+		"Sperre der Datenbank": {&pgconn.PgError{Code: "P0001", Message: "dieser Lagerort ist gesperrt"}, "Dieser Lagerort ist gesperrt"},
+		"fachlich":             {inventory.StocktakeDenied(400, "schon gesperrt"), "Schon gesperrt"},
+	} {
+		if got := x.h.stocktakeCreateText(x.req("POST", "/", uid, nil), c.err); got != c.want {
+			t.Errorf("%s: %q, erwartet %q", name, got, c.want)
+		}
+	}
+	x.create(uid, n)
+	if _, er := redirectMsg(t, x.do(uid, "POST", "/inventory/stocktake", url.Values{"loc": {n}}, nil)); !strings.Contains(er, "laufende inventur") {
+		t.Errorf("zweite Inventur: %q", er)
 	}
 }

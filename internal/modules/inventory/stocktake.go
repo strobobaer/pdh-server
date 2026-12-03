@@ -169,16 +169,30 @@ func (r *Repository) resolveSubtree(ctx context.Context, nodeID string) ([]range
 // Beide muessen Geschwister mit demselben Elternknoten sein (oder beide
 // oberste Ebene ohne Elternknoten).
 func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID string) ([]rangeNode, error) {
-	var fromParent, toParent *string
-	if err := r.db.QueryRow(ctx, `SELECT parent_id::text FROM storage_nodes WHERE id=$1 AND active=true`, fromNodeID).Scan(&fromParent); err != nil {
-		return nil, fmt.Errorf("lagerort 'von' nicht gefunden")
+	fromNodeID, toNodeID = normID(fromNodeID), normID(toNodeID)
+	parentOf := func(id, which string) (parent *string, err error) {
+		if _, err = uuid.Parse(id); err == nil {
+			err = r.db.QueryRow(ctx, `SELECT parent_id::text FROM storage_nodes WHERE id=$1 AND active=true`, id).Scan(&parent)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return nil, err
+			}
+		}
+		if err != nil {
+			return nil, stocktakeBad("lagerort '" + which + "' nicht gefunden")
+		}
+		return parent, nil
 	}
-	if err := r.db.QueryRow(ctx, `SELECT parent_id::text FROM storage_nodes WHERE id=$1 AND active=true`, toNodeID).Scan(&toParent); err != nil {
-		return nil, fmt.Errorf("lagerort 'bis' nicht gefunden")
+	fromParent, err := parentOf(fromNodeID, "von")
+	if err != nil {
+		return nil, err
+	}
+	toParent, err := parentOf(toNodeID, "bis")
+	if err != nil {
+		return nil, err
 	}
 	sameParent := (fromParent == nil && toParent == nil) || (fromParent != nil && toParent != nil && *fromParent == *toParent)
 	if !sameParent {
-		return nil, fmt.Errorf("'von' und 'bis' müssen unter demselben übergeordneten Lagerort liegen")
+		return nil, stocktakeBad("'von' und 'bis' müssen unter demselben übergeordneten Lagerort liegen")
 	}
 
 	var siblingsQuery string
@@ -202,6 +216,9 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 		}
 		siblings = append(siblings, id)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	fromIdx, toIdx := -1, -1
 	for i, id := range siblings {
@@ -213,7 +230,7 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 		}
 	}
 	if fromIdx == -1 || toIdx == -1 {
-		return nil, fmt.Errorf("lagerorte konnten in der geschwisterliste nicht gefunden werden")
+		return nil, stocktakeBad("lagerorte konnten in der geschwisterliste nicht gefunden werden")
 	}
 	if fromIdx > toIdx {
 		fromIdx, toIdx = toIdx, fromIdx
@@ -252,7 +269,7 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 		return nil, nil, err
 	}
 	if len(nodes) == 0 {
-		return nil, nil, fmt.Errorf("im gewählten bereich wurden keine lagerorte gefunden")
+		return nil, nil, stocktakeBad("im gewählten bereich wurden keine lagerorte gefunden")
 	}
 
 	tx, err := r.db.Begin(ctx)
@@ -307,7 +324,7 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 		return nil, nil, err
 	}
 	if locked {
-		return nil, nil, fmt.Errorf("mindestens ein lagerort im gewählten bereich ist bereits durch eine laufende inventur gesperrt")
+		return nil, nil, stocktakeBad("mindestens ein lagerort im gewählten bereich ist bereits durch eine laufende inventur gesperrt")
 	}
 
 	session := &StocktakeSession{FromNodeID: fromNodeID, ToNodeID: toNodeID, Status: StocktakeOpen, CreatedBy: userID}
@@ -890,6 +907,22 @@ func stocktakeFail(w http.ResponseWriter, err error) {
 	response.Error(w, http.StatusInternalServerError, "die inventur ist gerade nicht erreichbar – bitte erneut versuchen")
 }
 
+// stocktakeNames: „von“ und „bis“ nur für Orte beim Namen, die die Person sehen darf (StocktakeNames).
+// Das Recht an der Inventur gilt für die Orte ihrer Zeilen – ein leerer Oberort kann fremd sein.
+// Ohne Prüfung und bei einem Fehler: keine Namen.
+func (h *Handler) stocktakeNames(r *http.Request, sessions ...*StocktakeSession) error {
+	var err error
+	if h.StocktakeNames != nil {
+		if err = h.StocktakeNames(r, sessions); err == nil {
+			return nil
+		}
+	}
+	for _, s := range sessions {
+		s.FromName, s.ToName = "", ""
+	}
+	return err
+}
+
 // stocktakeAllowed: Prüfung mit den Lagerorten (StocktakeAllowed); false = Antwort geschrieben.
 func (h *Handler) stocktakeAllowed(w http.ResponseWriter, r *http.Request, nodeIDs []string) bool {
 	if h.StocktakeAllowed == nil {
@@ -971,7 +1004,7 @@ func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 	}
 	nodes, err := h.svc.StocktakeRangeNodes(r.Context(), in.FromNodeID, in.ToNodeID)
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		stocktakeFail(w, err)
 		return
 	}
 	if !h.stocktakeAllowed(w, r, nodes) {
@@ -979,7 +1012,7 @@ func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 	}
 	session, items, err := h.svc.CreateStocktake(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		stocktakeFail(w, err)
 		return
 	}
 	// mit den Namen von Orten und Teilen wie beim Öffnen: das Fenster zeigt die Antwort als Zählliste
@@ -987,6 +1020,9 @@ func (h *Handler) CreateStocktake(w http.ResponseWriter, r *http.Request) {
 		if named, err := h.svc.GetStocktakeItems(r.Context(), session.ID); err == nil {
 			session, items = s, named
 		}
+	}
+	if err := h.stocktakeNames(r, session); err != nil { // angelegt ist sie: dann ohne Namen
+		log.Error().Err(err).Str("component", "lager").Msg("orte der inventur benennen")
 	}
 	response.JSON(w, 201, map[string]interface{}{"session": session, "items": items})
 }
@@ -1022,6 +1058,9 @@ func (h *Handler) GetStocktake(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items, err := h.svc.GetStocktakeItems(r.Context(), id)
+	if err == nil {
+		err = h.stocktakeNames(r, session)
+	}
 	if err != nil {
 		stocktakeFail(w, err)
 		return
@@ -1035,6 +1074,9 @@ func (h *Handler) ListOpenStocktakes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sessions, err := h.svc.OpenStocktakesFor(r.Context(), func(nodes []string) (int, string) { return h.StocktakeAllowed(r, nodes) })
+	if err == nil {
+		err = h.stocktakeNames(r, sessions...)
+	}
 	if err != nil {
 		stocktakeFail(w, err)
 		return

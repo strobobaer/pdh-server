@@ -34,7 +34,11 @@
     var v = round3(parseFloat(s.replace(',', '.')));
     return v > MAXQ ? NaN : v;
   }
+  // soll: gerechneter Bestand, auch negativ (Abschlüsse buchen ins Minus) – Eingaben bleiben ohne Minus
+  function soll(tr) { return parseFloat(tr.dataset.soll.replace(',', '.')); }
   function inp(tr) { return tr.querySelector('.st-qty'); }
+  // Zeilen über die Kennung merken, nie das Element: apply() ersetzt es, wenn das Teil wechselt
+  function rowByID(id) { return rows().filter(function (tr) { return tr.dataset.id === id; })[0]; }
   function group(tr) { return tr.closest('tbody'); }
   function say(kind, msg) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg); }
   function partText(tr) { return tr.dataset.part ? tr.dataset.num + ' ' + tr.dataset.name : T('kein Teil'); }
@@ -49,7 +53,7 @@
   function noPart(tr, v) { return !tr.dataset.part && v > 0; }
   function paint(tr) {
     var x = stateOf(tr), d = tr.querySelector('.st-diff'), w = tr.querySelector('.mb-w'), ok = typeof x.v === 'number' && x.v === x.v;
-    var diff = ok ? round3(x.v - parse(tr.dataset.soll)) : null;
+    var diff = ok ? round3(x.v - soll(tr)) : null;
     d.textContent = diff === null ? '' : diff > 0 ? '+' + fmt(diff) : diff < 0 ? '−' + fmt(-diff) : '0';
     d.className = 'mb-num st-diff' + (diff === null ? '' : diff > 0 ? ' warn' : diff < 0 ? ' err' : ' ok');
     var text = x.err, level = 'err';
@@ -92,7 +96,18 @@
   }
 
   // ── Server ──
-  var busy = false, leaving = false;
+  // busy: eine Anfrage läuft (höchstens eine zugleich); locked: es wird gebucht oder abgebrochen,
+  // die Seite nimmt nichts an; booking: „Buchen“ ist unterwegs (speichern, fragen, buchen)
+  var busy = false, leaving = false, locked = false, booking = false, waiters = [], focusBack = null;
+  // idle: wenn keine Anfrage mehr läuft und ihre Antwort übernommen ist
+  function idle(fn) { if (busy) waiters.push(fn); else fn(); }
+  function lock(on) {
+    if (locked === on) return;
+    locked = on;
+    if (on) focusBack = document.activeElement;
+    root.inert = on;
+    if (!on && focusBack && root.contains(focusBack)) focusBack.focus();
+  }
   function call(path, body) {
     if (busy) return Promise.reject({ busy: true });
     busy = true;
@@ -104,14 +119,22 @@
       return r.text().then(function (t) {
         var d = null;
         try { d = JSON.parse(t); } catch (e) { d = null; }
-        if (!r.ok) throw d && d.error ? d : { error: t.trim().slice(0, 200) || 'HTTP ' + r.status };
-        if (!d) throw { error: T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.') };
+        if (!r.ok && d && d.error) throw d;
+        // Klartext kommt vom PDH (Rechte, Wartung, Spiegel), eine HTML-Seite von einem Rechner davor
+        if (!r.ok && !d && t.trim() && !/^\s*</.test(t) && !/html/.test(r.headers.get('Content-Type') || '')) throw { error: t.trim().slice(0, 200) };
+        if (!r.ok || !d) throw { error: fill(T('Der Server hat unerwartet geantwortet (HTTP %d). Deine Eingaben stehen noch da.'), r.status) };
         return d;
       });
     }, function () { throw { error: T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.') }; })
       .then(function (d) { done(); return d; }, function (e) { done(); throw e; });
   }
-  function done() { busy = false; root.removeAttribute('aria-busy'); }
+  function done() {
+    busy = false;
+    root.removeAttribute('aria-busy');
+    var w = waiters;
+    waiters = [];
+    setTimeout(function () { w.forEach(idle); }, 0); // erst übernimmt der Aufrufer die Antwort
+  }
   function clearError() {
     errBox.hidden = true;
     all('tr.st-bad').forEach(function (x) { x.classList.remove('st-bad'); });
@@ -124,7 +147,7 @@
     errBox.querySelector('[data-st="reload"]').hidden = !e.reload;
     errBox.querySelector('[data-st="reopen"]').hidden = !e.closed;
     say('error', msg);
-    var tr = e.row ? rows().filter(function (x) { return x.dataset.id === e.row; })[0] : null;
+    var tr = e.row ? rowByID(e.row) : null;
     if (tr) {
       tr.classList.add('st-bad');
       group(tr).hidden = tr.hidden = false;
@@ -168,21 +191,34 @@
         paint(n);
       });
     });
+    var at = assignTo ? rowByID(assignTo) : null;
+    if (assignTo && (!at || at.dataset.part)) { // jemand hat den Platz inzwischen belegt
+      setAssign(null);
+      hits.textContent = '';
+      hint(T('Die Zuordnung ist beendet: An diesem Platz steht inzwischen ein Teil.'));
+    }
     setBook(d);
     summary();
     filter();
   }
   function setBook(d) {
+    var was = bookBtn.getAttribute('aria-disabled') === 'true' ? bookBtn.title : '', now = d.book ? '' : d.why;
     if (d.book) { bookBtn.removeAttribute('aria-disabled'); bookBtn.removeAttribute('title'); }
     else { bookBtn.setAttribute('aria-disabled', 'true'); bookBtn.title = d.why; }
     $('st-why').textContent = d.why || '';
     $('st-why').hidden = !!d.book;
-    var g = document.querySelector('.ribbon-panel[data-ribbon-page] .ribbon-group'); // Gruppe „Aktion“
-    if (g && d.band) g.outerHTML = d.band;
+    // Gruppe „Aktion“ im Menüband: sie ändert sich nur mit „Buchen“ – sonst ginge dort der Fokus verloren
+    var sel = '.ribbon-panel[data-ribbon-page] .ribbon-group', g = document.querySelector(sel);
+    if (was === now || !g || !d.band) return;
+    var i = all('button', g).indexOf(document.activeElement);
+    g.outerHTML = d.band;
+    if (i >= 0) { var b = all('button', document.querySelector(sel)); (b[i] || b[0]).focus(); }
   }
 
   // save: offene Eingaben speichern (ohne: Liste auffrischen). Ergebnis false = nicht gespeichert.
   function save() {
+    if (locked) return Promise.resolve(false);
+    if (busy) return new Promise(function (ok) { idle(function () { ok(save()); }); });
     var ds = dirtyRows(), bad = ds.filter(function (tr) { return stateOf(tr).err; })[0];
     if (bad) { say('warn', partText(bad) + ': ' + stateOf(bad).err); jump(bad); return Promise.resolve(false); }
     clearError();
@@ -199,6 +235,8 @@
   // reload: nach „inzwischen geändert“ – die eigenen Eingaben bleiben stehen; wo jemand anderes
   // gezählt hat, steht dessen Wert daneben, und die erste solche Zeile wird gezeigt
   function reload() {
+    if (locked) return;
+    if (busy) { idle(reload); return; }
     clearError();
     say('busy', T('Zählliste wird geladen …'));
     call('?zeilen=1').then(function (d) {
@@ -209,31 +247,52 @@
       jump(noted[0]);
     }).catch(fail);
   }
-  function leave(d) { leaving = true; location.href = d.url; }
+  function leave(d) { leaving = true; location.href = d.url; } // die Seite bleibt gesperrt
+  function unlock(e) { lock(false); fail(e); }
+  // typed: Kam während des Speicherns oder der Nachfrage eine Eingabe dazu? Dann nicht buchen – die
+  // Seite schlösse die Inventur mit dem alten Wert, und die Eingabe wäre weg.
+  function typed() {
+    if (adding) { say('warn', T('Noch nicht gebucht: Ein Teil wird gerade ergänzt. Bitte danach noch einmal buchen.')); return true; }
+    var tr = dirtyRows()[0];
+    if (!tr) return false;
+    say('warn', fill(T('Noch nicht gebucht: „%s“ ist noch nicht gespeichert. Bitte fertig eingeben und noch einmal buchen.'), partText(tr)));
+    return true;
+  }
   function book() {
-    if (busy) return;
+    if (locked || booking) return;
+    if (busy) { idle(book); return; }
     if (bookBtn.getAttribute('aria-disabled') === 'true') { say('warn', bookBtn.title); return; }
+    booking = true;
     save().then(function (ok) {
-      if (!ok) return;
+      booking = false;
+      if (!ok || typed()) return;
       if (bookBtn.getAttribute('aria-disabled') === 'true') { say('warn', bookBtn.title); return; } // Differenz an einem Ort ohne Recht
       var rs = rows(), open = rs.filter(function (tr) { return tr.dataset.ist === ''; });
       var loose = rs.filter(function (tr) { return noPart(tr, parse(tr.dataset.ist)); })[0];
       if (open.length) { say('warn', fill(T('Noch nicht gezählt: %d Zeile(n). Gebucht wird erst, wenn alle gezählt sind.'), open.length)); jump(open[0]); return; }
       if (loose) { say('warn', loose.querySelector('.mb-w').textContent); jump(loose); return; }
-      var n = rs.filter(function (tr) { return parse(tr.dataset.ist) !== parse(tr.dataset.soll); }).length;
+      var n = rs.filter(function (tr) { return parse(tr.dataset.ist) !== soll(tr); }).length;
       if (!window.confirm(n ? fill(T('%d Korrektur(en) buchen und die Inventur abschließen?'), n) : T('Alles stimmt. Inventur abschließen?'))) return;
+      if (typed()) return;
+      lock(true);
       say('busy', T('Buche …'));
-      call('/book', {}).then(leave).catch(fail);
+      call('/book', {}).then(leave).catch(unlock);
     });
   }
   function cancel() {
-    if (busy || !window.confirm(T('Inventur abbrechen? Es wird nichts gebucht, und an den Lagerorten kann wieder gebucht werden.'))) return;
-    say('busy', T('Breche ab …'));
-    call('/cancel', {}).then(leave).catch(fail);
+    if (locked || booking) return;
+    var q = T('Inventur abbrechen? Es wird nichts gebucht, und an den Lagerorten kann wieder gebucht werden.');
+    if (!window.confirm(q + (dirtyRows().length ? ' ' + T('Nicht gespeicherte Eingaben gehen verloren.') : ''))) return;
+    lock(true);
+    idle(function () {
+      say('busy', T('Breche ab …'));
+      call('/cancel', {}).then(leave).catch(unlock);
+    });
   }
 
   // ── Scannen, suchen, Teil ergänzen oder zuordnen ──
-  var assignTo = null; // leerer Platz, dem das nächste Teil zugeordnet wird
+  var assignTo = null; // Kennung des leeren Platzes, dem das nächste Teil zugeordnet wird
+  var adding = false;  // ein Teil wartet auf das laufende Speichern
   var pending = null;  // gefundenes Teil, für das noch der Lagerort fehlt
   var seq = 0, timer = null;
   function groupOf(node) { return all('tbody.st-group').filter(function (g) { return g.dataset.node === node; })[0]; }
@@ -248,7 +307,7 @@
   }
   function clearFind() { seq++; clearTimeout(timer); findIn.value = ''; hits.textContent = ''; pending = null; }
   function setAssign(tr) {
-    assignTo = tr;
+    assignTo = tr ? tr.dataset.id : null;
     $('st-assign').hidden = !tr;
     if (!tr) return;
     $('st-assign').querySelector('span').textContent = fill(T('Teil zuordnen: %s'), group(tr).dataset.path);
@@ -269,7 +328,8 @@
   // found: ein Teil ist bestimmt – zuordnen, hinspringen oder ergänzen
   function found(p, loc) {
     clearFind();
-    if (assignTo) { add(p, group(assignTo).dataset.node, assignTo); return; }
+    var at = assignTo ? rowByID(assignTo) : null;
+    if (at) { add(p, group(at).dataset.node, assignTo); return; }
     if (loc && !groupOf(loc)) say('warn', T('Der Lagerort auf dem Etikett gehört nicht zu dieser Inventur.'));
     var node = place(loc), rs = rowsOf(p.id), here = rs.filter(function (tr) { return group(tr).dataset.node === node; })[0];
     if (here) { jump(here, true); return; }
@@ -277,16 +337,39 @@
     var label = p.number + ' ' + p.name;
     if (node) {
       hint(fill(T('„%s“ steht hier nicht in der Zählliste: %s'), label, groupOf(node).dataset.path));
-      button(T('Teil ergänzen'), label, function () { add(p, node, null); });
+      offer(p, node, null);
     } else if (!rs.length) {
       pending = p;
       hint(fill(T('„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.'), label));
     }
-    rs.forEach(function (tr) { button(T('Zur Zeile'), group(tr).dataset.path, function () { clearFind(); jump(tr, true); }); });
+    rs.forEach(function (tr) {
+      var id = tr.dataset.id, at = group(tr).dataset.node;
+      button(T('Zur Zeile'), group(tr).dataset.path, function () {
+        var now = rowByID(id);
+        if (now && now.dataset.part === p.id) { clearFind(); jump(now, true); } else found(p, at); // inzwischen geändert
+      });
+    });
   }
+  function offer(p, node, row) { button(T('Teil ergänzen'), p.number + ' ' + p.name, function () { add(p, node, row); }); }
+  // add: Teil am Ort ergänzen bzw. der Zeile row (Kennung) zuordnen. Läuft gerade ein Speichern, wartet
+  // es; scheitert das, bleibt das Teil als Angebot stehen.
   function add(p, node, row) {
+    if (locked || adding) return;
+    if (busy) {
+      adding = true;
+      if (!hits.textContent) offer(p, node, row);
+      say('busy', fill(T('Wird nach dem Speichern ergänzt: %s'), p.number + ' ' + p.name));
+      idle(function () {
+        adding = false;
+        if (errBox.hidden) add(p, node, row);
+        else say('warn', fill(T('Noch nicht ergänzt: %s. Bitte zuerst die Meldung oben beachten.'), p.number + ' ' + p.name));
+      });
+      return;
+    }
     // der leere, noch nicht gezählte Platz nimmt das Teil auf; eine dort getippte Menge geht mit
-    var empty = row || all('tr.st-row', groupOf(node)).filter(function (tr) { return !tr.dataset.part && tr.dataset.ist === ''; })[0];
+    var at = row ? rowByID(row) : null;
+    if (at && at.dataset.part) { found(p, node); return; } // inzwischen belegt
+    var empty = at || all('tr.st-row', groupOf(node)).filter(function (tr) { return !tr.dataset.part && tr.dataset.ist === ''; })[0];
     var v = empty ? stateOf(empty).v : null, withQty = typeof v === 'number' && v === v;
     clearError();
     clearFind();
@@ -295,7 +378,7 @@
       .then(function (d) {
         setAssign(null);
         apply(d);
-        var id = d.row || empty.dataset.id, tr = rows().filter(function (x) { return x.dataset.id === id; })[0];
+        var tr = rowByID(d.row || empty.dataset.id);
         say('ok', fill(T('Ergänzt: %s'), p.number + ' ' + p.name));
         if (tr) jump(tr, true);
       }).catch(fail);
@@ -396,7 +479,10 @@
     e.returnValue = '';
   });
 
-  window.pdhStocktake = { save: save, book: book, cancel: cancel, scan: function () { setAssign(null); clearFind(); findIn.focus(); } };
+  // nach Buchen oder Abbrechen mit „Zurück“ aus dem Zwischenspeicher des Browsers: Stand neu holen
+  window.addEventListener('pageshow', function (e) { if (e.persisted && leaving) location.reload(); });
+
+  window.pdhStocktake = { save: save, book: book, cancel: cancel, scan: function () { if (locked) return; setAssign(null); clearFind(); findIn.focus(); } };
   // der Browser stellt nach „Zurück“ alte Feldinhalte wieder her – der Stand kommt vom Server
   rows().forEach(function (tr) { inp(tr).value = tr.dataset.seen = tr.dataset.ist; paint(tr); });
   summary();

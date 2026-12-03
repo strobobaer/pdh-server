@@ -2047,5 +2047,12 @@
  "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "“%s” is not in the count list. To add it, choose the storage location above.",
  "Hier steht inzwischen %s. Gespeichert wurde nichts, deine Eingaben stehen noch da. Bitte die Zählliste neu laden und entscheiden.": "This line now says %s. Nothing was saved, your entries are still here. Please reload the count list and decide.",
  "Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.": "This line now says %s (%s). “Save” replaces it with your entry.",
- "%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.": "Please check %d line(s): someone has counted there in the meantime."
+ "%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.": "Please check %d line(s): someone has counted there in the meantime.",
+ "Der Server hat unerwartet geantwortet (HTTP %d). Deine Eingaben stehen noch da.": "The server gave an unexpected answer (HTTP %d). Your entries are still here.",
+ "Die Zuordnung ist beendet: An diesem Platz steht inzwischen ein Teil.": "Assignment ended: there is now a part at this place.",
+ "Noch nicht gebucht: „%s“ ist noch nicht gespeichert. Bitte fertig eingeben und noch einmal buchen.": "Not booked yet: “%s” has not been saved. Please finish your entry and book again.",
+ "Nicht gespeicherte Eingaben gehen verloren.": "Unsaved entries will be lost.",
+ "Wird nach dem Speichern ergänzt: %s": "Will be added after saving: %s",
+ "Noch nicht ergänzt: %s. Bitte zuerst die Meldung oben beachten.": "Not added yet: %s. Please see the message above first.",
+ "Noch nicht gebucht: Ein Teil wird gerade ergänzt. Bitte danach noch einmal buchen.": "Not booked yet: a part is being added. Please book again afterwards."
 }
