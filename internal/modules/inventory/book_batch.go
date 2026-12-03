@@ -78,6 +78,10 @@ func lockPart(ctx context.Context, tx pgx.Tx, partID string) error {
 	return err
 }
 
+// errOneSidedTransfer: Umlagerungen bucht nur Transfer (Quelle und Ziel zusammen). Bis 0.82.102
+// buchte die Art „transfer“ über Book und BookBatch nur die Quelle ab.
+var errOneSidedTransfer = errors.New("umlagerungen brauchen quell- und ziel-lagerort (umbuchen)")
+
 // checkMove: Prüfungen für Book, BookInTx-Aufrufer über Book und BookBatch (ohne Inventursperre,
 // die prüft die Transaktion).
 func checkMove(in *BookMovementInput) error {
@@ -91,7 +95,9 @@ func checkMove(in *BookMovementInput) error {
 		return fmt.Errorf("reservierungen werden über den vorgang gebucht")
 	}
 	switch in.Type {
-	case MovementIn, MovementOut, MovementTransfer:
+	case MovementTransfer:
+		return errOneSidedTransfer
+	case MovementIn, MovementOut:
 		if in.Qty <= 0 {
 			return fmt.Errorf("menge muss größer als 0 sein")
 		}

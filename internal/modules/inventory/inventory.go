@@ -91,6 +91,7 @@ type StockMovement struct {
 	TaskID            string       `json:"task_id,omitempty"`
 	InfrastructureID  string       `json:"infrastructure_id,omitempty"` // Ausbuchung/Reservierung auf eine Anlage
 	ReservationID     string       `json:"reservation_id,omitempty"`
+	TransferID        string       `json:"transfer_id,omitempty"` // Umbuchung: gleich für Quelle und Ziel (transfer.go)
 	NoNegative        bool         `json:"-"` // Abgang darf den Lagerplatz nicht ins Minus bringen
 	CreatedBy         string       `json:"created_by"`
 	CreatedAt         time.Time    `json:"created_at"`
@@ -156,6 +157,7 @@ type BookMovementInput struct {
 	Type              MovementType `json:"type"`
 	Qty               float64      `json:"qty"`
 	StorageNodeID     string       `json:"storage_node_id"`
+	ToStorageNodeID   string       `json:"to_storage_node_id,omitempty"` // Ziel, nur Art „transfer“ über die Schnittstelle (Handler.Book)
 	Reference         string       `json:"reference"`
 	Notes             string       `json:"notes"`
 	FaultID           string       `json:"fault_id,omitempty"`
@@ -357,6 +359,9 @@ func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) 
 // bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer
 // Reservierungen genutzt).
 func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
+	if m.Type == MovementTransfer && m.TransferID == "" {
+		return errOneSidedTransfer
+	}
 	// Erst das Teil, dann den Lagerplatz sperren – überall in dieser Reihenfolge (keine
 	// Verklemmung mit Mehrfachbuchungen; die Gesamtmenge stock_qty sieht dann alle Buchungen
 	// anderer Transaktionen auf dieses Teil). Der Lagerplatz würde sonst bei zwei gleichzeitigen
@@ -409,18 +414,21 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	if m.TaskID != "" {
 		taskIDArg = m.TaskID
 	}
-	var reservationArg, infraArg interface{}
+	var reservationArg, infraArg, transferArg interface{}
 	if m.ReservationID != "" {
 		reservationArg = m.ReservationID
 	}
 	if m.InfrastructureID != "" {
 		infraArg = m.InfrastructureID
 	}
+	if m.TransferID != "" {
+		transferArg = m.TransferID
+	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by, fault_id, ticket_id, maintenance_task_id, task_id, reservation_id, infrastructure_id)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by, fault_id, ticket_id, maintenance_task_id, task_id, reservation_id, infrastructure_id, transfer_id)
+		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id, created_at`,
-		m.PartID, m.Type, m.Qty, m.QtyBefore, m.QtyAfter, m.StorageNodeID, m.Reference, m.Notes, m.CreatedBy, faultIDArg, ticketIDArg, maintTaskIDArg, taskIDArg, reservationArg, infraArg,
+		m.PartID, m.Type, m.Qty, m.QtyBefore, m.QtyAfter, m.StorageNodeID, m.Reference, m.Notes, m.CreatedBy, faultIDArg, ticketIDArg, maintTaskIDArg, taskIDArg, reservationArg, infraArg, transferArg,
 	).Scan(&m.ID, &m.CreatedAt); err != nil {
 		return err
 	}
@@ -437,7 +445,7 @@ func (r *Repository) GetMovements(ctx context.Context, partID string) ([]*StockM
 	rows, err := r.db.Query(ctx, `
 		SELECT sm.id, sm.part_id, sm.type, sm.qty, sm.qty_before, sm.qty_after,
 			COALESCE(sm.storage_node_id::text,''), COALESCE(sn.name,''),
-			COALESCE(sm.reference,''), COALESCE(sm.notes,''), sm.created_by, sm.created_at,
+			COALESCE(sm.reference,''), COALESCE(sm.notes,''), COALESCE(sm.transfer_id::text,''), sm.created_by, sm.created_at,
 			sp.name, u.first_name||' '||u.last_name
 		FROM stock_movements sm
 		JOIN spare_parts sp ON sm.part_id = sp.id
@@ -452,7 +460,7 @@ func (r *Repository) GetMovements(ctx context.Context, partID string) ([]*StockM
 	for rows.Next() {
 		m := &StockMovement{}
 		if err := rows.Scan(&m.ID, &m.PartID, &m.Type, &m.Qty, &m.QtyBefore, &m.QtyAfter,
-			&m.StorageNodeID, &m.StorageName, &m.Reference, &m.Notes, &m.CreatedBy, &m.CreatedAt,
+			&m.StorageNodeID, &m.StorageName, &m.Reference, &m.Notes, &m.TransferID, &m.CreatedBy, &m.CreatedAt,
 			&m.PartName, &m.UserName); err != nil {
 			return nil, err
 		}
@@ -844,7 +852,8 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		qty, _ := strconv.ParseFloat(strings.ReplaceAll(r.FormValue("qty"), ",", "."), 64)
 		in = BookMovementInput{
 			PartID: r.FormValue("part_id"), Type: MovementType(r.FormValue("type")), Qty: qty,
-			StorageNodeID: r.FormValue("storage_node_id"), Reference: r.FormValue("reference"), Notes: r.FormValue("notes"),
+			StorageNodeID: r.FormValue("storage_node_id"), ToStorageNodeID: r.FormValue("to_storage_node_id"),
+			Reference: r.FormValue("reference"), Notes: r.FormValue("notes"),
 		}
 	}); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
@@ -858,11 +867,21 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, code, msg)
 		return
 	}
-	if in.Type == MovementOut || in.Type == MovementTransfer {
+	if in.Type == MovementOut {
 		in.NoNegative = true // kein Minusbestand über die Schnittstelle
 	}
 	if len([]rune(in.Reference)) > 255 {
 		in.Reference = string([]rune(in.Reference)[:255])
+	}
+	if in.Type == MovementTransfer { // Umbuchen: beide Seiten; Antwort ist wie bisher die Bewegung an der Quelle
+		_, moves, err := h.svc.Transfer(r.Context(), []TransferItem{{PartID: in.PartID, FromNodeID: in.StorageNodeID, ToNodeID: in.ToStorageNodeID, Qty: in.Qty}},
+			uid(r), TransferOpts{Reference: in.Reference, Notes: in.Notes})
+		if err != nil {
+			response.Error(w, 400, err.Error())
+			return
+		}
+		response.JSON(w, 201, moves[0])
+		return
 	}
 	m, err := h.svc.Book(r.Context(), &in, uid(r))
 	if err != nil {

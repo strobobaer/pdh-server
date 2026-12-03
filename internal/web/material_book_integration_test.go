@@ -276,7 +276,10 @@ func TestMaterialBookOldRouteAndAPI(t *testing.T) {
 		want int
 	}{
 		{"Korrektur nur mit Buchen-Recht", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementCorrect, Qty: 1}, 403},
-		{"Umlagerung nur mit Buchen-Recht", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementTransfer, Qty: 1}, 403},
+		{"Umlagerung ohne Ziel", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementTransfer, Qty: 1}, 400},
+		{"Umlagerung mit Buchen-Recht", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, ToStorageNodeID: m.n2, Type: inventory.MovementTransfer, Qty: 1}, 0},
+		{"Umlagerung eines Teils fremder Abteilung", m.booker, inventory.BookMovementInput{PartID: m.partB, StorageNodeID: m.n1, ToStorageNodeID: m.n2, Type: inventory.MovementTransfer, Qty: 1}, 403},
+		{"Umlagerung nur mit Korrektur-Recht", m.corrector, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, ToStorageNodeID: m.n2, Type: inventory.MovementTransfer, Qty: 1}, 403},
 		{"Teil fremder Abteilung", m.booker, inventory.BookMovementInput{PartID: m.partB, StorageNodeID: m.n1, Type: inventory.MovementIn, Qty: 1}, 403},
 		{"Bezug fremder Abteilung", m.booker, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementOut, Qty: 1, InfrastructureID: m.infraB}, 403},
 		{"zwei Bezüge", m.boss, inventory.BookMovementInput{PartID: m.partA, StorageNodeID: m.n1, Type: inventory.MovementOut, Qty: 1, InfrastructureID: m.infraA, TicketID: m.infraA}, 400},

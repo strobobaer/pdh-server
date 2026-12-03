@@ -560,6 +560,15 @@ var movementTypeLabels = map[string]string{
 	"reserve": "Reservierung", "unreserve": "Rückbuchung Reservierung",
 }
 
+// movementLabel: Art einer Lagerbewegung; die Zielseite einer Umbuchung (Art „in“ mit
+// transfer_id, seit 0.82.103) ist kein Wareneingang und heißt auch nicht so.
+func movementLabel(typ string, transfer bool) string {
+	if transfer && typ == "in" {
+		return "Umlagerung (Zugang)"
+	}
+	return movementTypeLabels[typ]
+}
+
 func (h *Handler) loadPartMaster(ctx context.Context, id string) (PartMaster, error) {
 	var p PartMaster
 	var desc string

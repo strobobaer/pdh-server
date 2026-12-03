@@ -772,18 +772,18 @@ func (h *Handler) PartBookingRedirect(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/inventory/book?"+v.Encode(), http.StatusFound)
 }
 
-// InventoryBookAllowed: Prüfung der Schnittstelle POST /api/v1/inventory/book (main.go). Korrektur,
-// Inventur und Umlagerung nur mit inventory.correct; das Recht gilt am Teil und am Bezug
-// (Abteilung), ein Vorgang muss offen sein (Zugang mit Bezug: bis 90 Tage abgeschlossen),
-// höchstens ein Bezug.
+// InventoryBookAllowed: Prüfung der Schnittstelle POST /api/v1/inventory/book (main.go). Korrektur
+// und Inventur nur mit inventory.correct; das Recht gilt am Teil und am Bezug (Abteilung), ein
+// Vorgang muss offen sein (Zugang mit Bezug: bis 90 Tage abgeschlossen), höchstens ein Bezug.
+// Umlagerung (seit 0.82.103): Ziel-Lagerort Pflicht, inventory.book an Quelle und Ziel, kein Bezug.
 func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMovementInput) (int, string) {
 	if u := getUser(r); u != nil && u.IsSystemUser { // Terminals buchen nur über „Material buchen“ (Schalter, Karte)
 		return http.StatusForbidden, "terminals buchen über die seite „material buchen“"
 	}
 	perm := "inventory.book"
 	switch in.Type {
-	case inventory.MovementIn, inventory.MovementOut:
-	case inventory.MovementCorrect, inventory.MovementInventory, inventory.MovementTransfer:
+	case inventory.MovementIn, inventory.MovementOut, inventory.MovementTransfer:
+	case inventory.MovementCorrect, inventory.MovementInventory:
 		perm = "inventory.correct"
 	default:
 		return http.StatusBadRequest, "unbekannte oder nicht erlaubte buchungsart"
@@ -791,8 +791,15 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	if !isUUIDString(in.PartID) || !isUUIDString(in.StorageNodeID) {
 		return http.StatusBadRequest, "teil und lagerort sind pflicht"
 	}
+	transfer := in.Type == inventory.MovementTransfer
+	if transfer && !isUUIDString(in.ToStorageNodeID) {
+		return http.StatusBadRequest, "Umbuchen braucht einen Ziel-Lagerort"
+	}
 	if !h.bookAllowedAt(r, perm, in.PartID, in.StorageNodeID) { // Abteilung des Orts, ohne sie die der Anlage
 		return http.StatusForbidden, "keine berechtigung für diesen lagerort"
+	}
+	if transfer && !h.bookAllowedAt(r, perm, in.PartID, in.ToStorageNodeID) {
+		return http.StatusForbidden, "keine berechtigung für den ziel-lagerort"
 	}
 	refs := []struct{ kind, id string }{{"fault", in.FaultID}, {"ticket", in.TicketID}, {"task", in.TaskID},
 		{"maintenance_task", in.MaintenanceTaskID}, {"infrastructure", in.InfrastructureID}}
@@ -809,7 +816,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	if kind == "" {
 		return 0, ""
 	}
-	if perm == "inventory.correct" {
+	if transfer || perm == "inventory.correct" {
 		return http.StatusBadRequest, "korrektur, inventur und umlagerung ohne bezug"
 	}
 	target, ref := "record", kind+":"+id

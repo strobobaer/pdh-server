@@ -1572,6 +1572,7 @@
  "Inventur": "Stocktake",
  "Korrektur": "Correction",
  "Umlagerung": "Transfer",
+ "Umlagerung (Zugang)": "Transfer (receipt)",
  "Rückbuchung Reservierung": "Reservation returned",
  "Läuft": "Running",
  "Unbestätigt": "Unconfirmed",

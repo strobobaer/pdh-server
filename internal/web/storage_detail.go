@@ -204,7 +204,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
 		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)
-		SELECT sm.created_at, sm.type::text, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
+		SELECT sm.created_at, sm.type::text, sm.transfer_id IS NOT NULL, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
@@ -216,11 +216,12 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 			var at time.Time
 			var qty, before, after float64
 			var node, partID, partLabel string
-			if rows.Scan(&at, &mv.TypeKey, &qty, &before, &after, &node, &mv.User, &mv.Reference, &partID, &partLabel) != nil {
+			var transfer bool
+			if rows.Scan(&at, &mv.TypeKey, &transfer, &qty, &before, &after, &node, &mv.User, &mv.Reference, &partID, &partLabel) != nil {
 				continue
 			}
 			mv.Date = at.Local().Format("02.01.2006 15:04")
-			mv.TypeLabel = movementTypeLabels[mv.TypeKey]
+			mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 			mv.Qty, mv.Before, mv.After, mv.Path = formatQty(qty), formatQty(before), formatQty(after), paths[node]
 			mv.RecordURL, mv.RecordLabel = "/inventory/"+partID, partLabel
 			d.Movements = append(d.Movements, mv)
