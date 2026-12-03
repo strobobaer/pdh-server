@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -77,6 +78,9 @@ type Handler struct {
 	// ProjectAllowed: darf die anfragende Person eine Aufgabe mit diesem Projekt verknüpfen
 	// (Ansichtsrecht, internal/web/view_rights.go)? nil = keine Prüfung.
 	ProjectAllowed func(r *http.Request, projectID string) bool
+	// PendingPartAllowed: Material am Vorgang reservieren und entfernen (internal/web/record_material.go);
+	// nicht verdrahtet = niemand darf es.
+	PendingPartAllowed inventory.PendingPartCheck
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -261,9 +265,14 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	p, err := h.svc.AddPendingPart(r.Context(), chi.URLParam(r, "id"), &in, uid(r))
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Reserve(r, id, in.PartID, in.StorageNodeID); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	p, err := h.svc.AddPendingPart(r.Context(), id, &in, uid(r))
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, p)
@@ -279,7 +288,12 @@ func (h *Handler) GetPendingParts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeletePendingPart(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeletePendingPart(r.Context(), chi.URLParam(r, "partItemID")); err != nil {
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Remove(r, id); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	if err := h.svc.DeletePendingPart(r.Context(), id, chi.URLParam(r, "partItemID")); err != nil {
 		response.Fail(w, 500, err)
 		return
 	}

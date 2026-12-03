@@ -12,7 +12,9 @@ import (
 // Die Reservierung selbst entsteht beim Vormerken in den Modulen
 // (inventory.Service.Reserve), der Verbrauch beim Abschluss.
 
-// reservationKinds: Vorgangsart -> (Art im Lager-Modul, Bearbeitungsrecht)
+// reservationKinds: Vorgangsart -> (Art im Lager-Modul, Bearbeitungsrecht). Das Recht zählt
+// beim Verbrauchen (part_booking.go) und an Anlagen; das Zurückbuchen an einem Vorgang folgt
+// der Regel „Material am Vorgang“ (record_material.go).
 var reservationKinds = map[string][2]string{
 	"fault":            {"fault", "faults.edit"},
 	"ticket":           {"ticket", "tickets.edit"},
@@ -33,14 +35,21 @@ func (h *Handler) ReservationReturnWeb(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusNotFound, "Unbekannte Vorgangsart.")
 		return
 	}
-	if !h.canFn(r)(k[1]) {
-		fail(http.StatusForbidden, "Keine Berechtigung.")
-		return
-	}
 	ref, id := chi.URLParam(r, "ref"), chi.URLParam(r, "id")
-	if !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
-		fail(http.StatusForbidden, "Keine Berechtigung.")
-		return
+	if k[0] == "infrastructure" {
+		if !h.canFn(r)(k[1]) || !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
+			fail(http.StatusForbidden, "Keine Berechtigung.")
+			return
+		}
+	} else {
+		typ := k[0]
+		if typ == "maintenance_task" { // completionKinds
+			typ = "maintenance"
+		}
+		if _, code, msg := h.materialAccess(r, typ, ref, MaterialRemove); code != 0 {
+			completionJSON(w, code, map[string]any{"success": false, "error": msg})
+			return
+		}
 	}
 	var in struct {
 		Qty float64 `json:"qty"`

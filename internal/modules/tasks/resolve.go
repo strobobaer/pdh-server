@@ -148,9 +148,9 @@ func (r *Repository) GetPendingParts(ctx context.Context, taskID string) ([]*Pen
 	return out, rows.Err()
 }
 
-func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM task_pending_parts WHERE id=$1`, id)
-	return database.Refused(err)
+// DeletePendingPart entfernt einen Eintrag der Merkliste – nur, wenn er zu dieser Aufgabe gehört.
+func (r *Repository) DeletePendingPart(ctx context.Context, taskID, itemID string) error {
+	return inventory.DeletePending(ctx, r.db, "task", taskID, itemID)
 }
 
 type PartUsage struct {
@@ -375,8 +375,8 @@ func (s *Service) AddPendingPart(ctx context.Context, taskID string, in *AddPend
 func (s *Service) GetPendingParts(ctx context.Context, taskID string) ([]*PendingPart, error) {
 	return s.repo.GetPendingParts(ctx, taskID)
 }
-func (s *Service) DeletePendingPart(ctx context.Context, id string) error {
-	return s.repo.DeletePendingPart(ctx, id)
+func (s *Service) DeletePendingPart(ctx context.Context, taskID, itemID string) error {
+	return s.repo.DeletePendingPart(ctx, taskID, itemID)
 }
 func (s *Service) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {
 	return s.repo.GetPartsUsage(ctx, taskID)
@@ -471,6 +471,9 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := inventory.LockRecord(ctx, tx, "task", taskID); err != nil { // vor den Buchungen, sonst Verklemmung mit Reservieren
+		return err
+	}
 	var booked []*inventory.StockMovement
 	if invService != nil {
 		// Feste Reihenfolge (Teil, Lagerort): gleichzeitige Abschlüsse sperren die Bestände

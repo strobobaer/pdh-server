@@ -166,6 +166,20 @@ func TestSkipUpdateBackup(t *testing.T) {
 	}
 }
 
+// Reservieren und Entfernen von Material prüft nur das Modul über seine Prüffunktion (nicht die
+// Rechte-Sperre): alle vier Vorgangsarten müssen mit ihrer eigenen verdrahtet sein.
+func TestPendingPartAllowedWired(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for handler, typ := range map[string]string{"faultHandler": "fault", "ticketHandler": "ticket", "taskHandler": "task", "maintHandler": "maintenance"} {
+		if want := "\n\t" + handler + `.PendingPartAllowed = webHandler.MaterialAllowed("` + typ + `")`; !strings.Contains(strings.ReplaceAll(string(src), "\r\n", "\n"), want) {
+			t.Errorf("main.go ohne %s", strings.TrimSpace(want))
+		}
+	}
+}
+
 // Die Prüfung der Pfad-Kennungen läuft vor Rechte-Sperre, Abteilungsfilter und Schnittstelle
 // (cmd/server/main.go) – sonst käme eine andere Schreibweise an ihnen vorbei.
 func TestUUIDPathMiddlewareMountedFirst(t *testing.T) {

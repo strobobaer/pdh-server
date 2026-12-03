@@ -2066,5 +2066,9 @@
  "Der Server hat nicht geantwortet. Es ist offen, ob gebucht wurde. Bitte „Stand ansehen“.": "The server did not answer. It is unclear whether the booking went through. Please use “View status”.",
  "Noch nicht gebucht. %s. Bitte die Zeile prüfen und noch einmal buchen.": "Not booked yet. %s. Please check the row and book again.",
  "Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.": "Not added yet: %s. “%s” comes first – please select it again afterwards.",
- "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "The storage locations could not be loaded. Please try again."
+ "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "The storage locations could not be loaded. Please try again.",
+ "Keine Berechtigung, für diesen Vorgang Material zu nehmen.": "You are not allowed to take material for this item.",
+ "Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen.": "You are not allowed to take material from this storage location for this item.",
+ "Der Vorgang ist schon erledigt. Zum Nachtragen von Material bitte wieder öffnen.": "This item is already completed. Please reopen it to add material.",
+ "Die Berechtigung konnte nicht geprüft werden. Bitte später erneut versuchen.": "The permission could not be checked. Please try again later."
 }

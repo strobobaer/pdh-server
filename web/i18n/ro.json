@@ -2066,5 +2066,9 @@
  "Der Server hat nicht geantwortet. Es ist offen, ob gebucht wurde. Bitte „Stand ansehen“.": "Serverul nu a răspuns. Nu se știe dacă s-a înregistrat. Apasă „Vezi starea”.",
  "Noch nicht gebucht. %s. Bitte die Zeile prüfen und noch einmal buchen.": "Încă neînregistrat. %s. Verifică rândul și înregistrează din nou.",
  "Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.": "Încă neadăugat: %s. Mai întâi vine „%s” – apoi alege din nou.",
- "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Locurile de depozitare nu au putut fi încărcate. Încearcă din nou."
+ "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Locurile de depozitare nu au putut fi încărcate. Încearcă din nou.",
+ "Keine Berechtigung, für diesen Vorgang Material zu nehmen.": "Nu ai permisiunea să iei material pentru această înregistrare.",
+ "Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen.": "Nu ai voie să iei material din această locație de depozitare pentru această înregistrare.",
+ "Der Vorgang ist schon erledigt. Zum Nachtragen von Material bitte wieder öffnen.": "Înregistrarea este deja finalizată. Pentru a adăuga material, redeschide-o.",
+ "Die Berechtigung konnte nicht geprüft werden. Bitte später erneut versuchen.": "Permisiunea nu a putut fi verificată. Te rugăm să încerci mai târziu."
 }

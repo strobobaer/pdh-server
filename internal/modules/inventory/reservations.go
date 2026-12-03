@@ -69,7 +69,7 @@ type Reservation struct {
 func fmtQty(q float64) string { return strconv.FormatFloat(q, 'f', -1, 64) }
 
 // Reserve bucht qty vom Lagerort ab und legt die Reservierung beim Vorgang
-// an. Liefert die ID des Vormerk-Eintrags.
+// an. Liefert die ID des Vormerk-Eintrags. Nur an offenen Vorgängen (ErrRecordClosed u. a.).
 func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeID string, qty float64, userID string) (string, error) {
 	_, err := kindOf(kind)
 	if err != nil {
@@ -90,7 +90,11 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 		return "", err
 	}
 	defer tx.Rollback(ctx)
-	// Inventurprüfung in der Transaktion unter der geteilten Inventursperre (vor den Zeilensperren)
+	// Der Vorgang muss offen sein und es bis zum Commit bleiben (wartet auf einen laufenden Abschluss)
+	if err := lockOpenRecord(ctx, tx, kind, refID); err != nil {
+		return "", err
+	}
+	// Inventurprüfung in der Transaktion unter der geteilten Inventursperre (vor den Zeilensperren von Teil und Platz)
 	locked, err := lockedTx(ctx, tx, storageNodeID)
 	if err != nil {
 		return "", err

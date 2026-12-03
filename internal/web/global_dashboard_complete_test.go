@@ -37,6 +37,15 @@ func TestScopedTokenAllows(t *testing.T) {
 		{"maintenance:" + id, "GET", "/api/v1/maintenance/tasks/" + id + "/pending-parts", true},
 		{"ticket:" + id, "GET", "/api/v1/storage/", true},
 		{"ticket:" + id, "GET", "/api/v1/inventory/", true},
+		// Auswahl von Teilen und Orten nur für den eigenen Vorgang, nur lesen (0.82.104)
+		{"ticket:" + id, "GET", "/api/v1/material/ticket/" + id, true},
+		{"maintenance:" + id, "GET", "/api/v1/material/maintenance/" + id, true},
+		{"ticket:" + id, "GET", "/api/v1/material/fault/" + id, false},
+		{"ticket:" + id, "GET", "/api/v1/material/ticket/22222222-2222-2222-2222-222222222222", false},
+		{"ticket:" + id, "GET", "/api/v1/material/ticket/" + id + "/", false},
+		{"ticket:" + id, "POST", "/api/v1/material/ticket/" + id, false},
+		{"bogus:" + id, "GET", "/api/v1/material/bogus/" + id, false},
+		{"ticket:", "GET", "/api/v1/material/ticket/", false},
 		// alles andere nicht
 		{"fault:" + id, "GET", "/api/v1/faults/22222222-2222-2222-2222-222222222222/pending-parts", false},
 		{"fault:" + id, "GET", "/api/v1/tickets/" + id + "/pending-parts", false},

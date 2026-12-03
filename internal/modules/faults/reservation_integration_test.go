@@ -113,7 +113,7 @@ func TestReservationIntegration(t *testing.T) {
 	if stock() != 5 {
 		t.Fatalf("zweite Reservierung: Bestand %v (5)", stock())
 	}
-	must(svc.DeletePendingPart(ctx, pp2.ID))
+	must(svc.DeletePendingPart(ctx, f1, pp2.ID))
 	if stock() != 7 || reserved() != 3 {
 		t.Fatalf("nach Entfernen: Bestand %v (7), reserviert %v (3)", stock(), reserved())
 	}

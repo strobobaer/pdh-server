@@ -329,6 +329,10 @@ func main() {
 	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                                   // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)
 	invHandler.StocktakeNames = webHandler.InventoryStocktakeNames                                   // Inventur: Orte, die die Person nicht sehen darf, nicht beim Namen (0.82.103)
 	invHandler.StocktakeBooked = webHandler.StocktakeBooked                                          // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
+	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                            // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.104, record_material.go)
+	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")
+	taskHandler.PendingPartAllowed = webHandler.MaterialAllowed("task")
+	maintHandler.PendingPartAllowed = webHandler.MaterialAllowed("maintenance")
 	taskHandler.ProjectAllowed = webHandler.MayLinkProject                                           // Aufgabe nur mit einem Projekt verknüpfen, das man sehen darf
 	webHandler.SetMirror(web.MirrorInfo{On: mirrorOn, Restricted: restricted, Reason: mirrorReason}) // vor Routes(), danach unveränderlich
 	webHandler.RegisterMaintenanceProtocol()                                                         // Wartungsprotokoll (PDF) an der Anlage
@@ -491,6 +495,8 @@ func main() {
 		r.Mount("/maintenance", maintHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/it", itHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/inventory", invHandler.Routes(cfg.Auth.JWTSecret))
+		// Teile und Lagerorte für das Material an einem Vorgang (record_material.go)
+		r.With(middleware.Auth(cfg.Auth.JWTSecret)).Get("/material/{type}/{id}", webHandler.MaterialPickAPI)
 		r.Mount("/attachments", attachHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/checklists", checkHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/addins", addinsHandler.Routes(cfg.Auth.JWTSecret))

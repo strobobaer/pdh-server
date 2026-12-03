@@ -2066,5 +2066,9 @@
  "Der Server hat nicht geantwortet. Es ist offen, ob gebucht wurde. Bitte „Stand ansehen“.": "Sunucu yanıt vermedi. Kaydın yapılıp yapılmadığı belli değil. Lütfen “Durumu görüntüle”ye basın.",
  "Noch nicht gebucht. %s. Bitte die Zeile prüfen und noch einmal buchen.": "Henüz kaydedilmedi. %s. Lütfen satırı kontrol edip yeniden kaydedin.",
  "Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.": "Henüz eklenmedi: %s. Önce “%s” ekleniyor – ardından lütfen yeniden seçin.",
- "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Depo yerleri yüklenemedi. Lütfen tekrar deneyin."
+ "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Depo yerleri yüklenemedi. Lütfen tekrar deneyin.",
+ "Keine Berechtigung, für diesen Vorgang Material zu nehmen.": "Bu kayıt için malzeme alma yetkin yok.",
+ "Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen.": "Bu kayıt için bu depo yerinden malzeme alamazsın.",
+ "Der Vorgang ist schon erledigt. Zum Nachtragen von Material bitte wieder öffnen.": "Kayıt zaten tamamlandı. Malzeme eklemek için lütfen yeniden aç.",
+ "Die Berechtigung konnte nicht geprüft werden. Bitte später erneut versuchen.": "Yetki kontrol edilemedi. Lütfen daha sonra tekrar dene."
 }

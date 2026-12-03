@@ -91,10 +91,22 @@ func scopeSQL(s *deptScope, refType, alias string, n int) (string, []any) {
 	return " AND " + scopeCond(st, alias, n+1, n+2), []any{s.UserID, s.Departments}
 }
 
-// deptScopeFor ermittelt die Einschraenkung fuer eine Person (nil = keine).
+// deptScopeFor ermittelt die Einschraenkung fuer eine Person (nil = keine). Bei einem
+// Datenbankfehler gilt keine Einschraenkung (bekannter Bestand) – wer daraus ein Recht ableitet,
+// nimmt deptScopeForErr.
 func (h *Handler) deptScopeFor(ctx context.Context, userID, roleKey string) *deptScope {
-	if h.db == nil || userID == "" {
+	s, err := h.deptScopeForErr(ctx, userID, roleKey)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("rolle", roleKey).Msg("abteilungsrechte ermitteln")
 		return nil
+	}
+	return s
+}
+
+// deptScopeForErr wie deptScopeFor, aber mit Fehler.
+func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
+	if h.db == nil || userID == "" {
+		return nil, nil
 	}
 	var deps []string
 	var global bool
@@ -114,13 +126,12 @@ func (h *Handler) deptScopeFor(ctx context.Context, userID, roleKey string) *dep
 		SELECT COALESCE((SELECT bool_or(is_global) FROM up), false),
 		       COALESCE((SELECT array_agg(DISTINCT id::text) FROM down), '{}')`, roleKey).Scan(&global, &deps)
 	if err != nil {
-		componentLog("rechte").Error().Err(err).Str("rolle", roleKey).Msg("abteilungsrechte ermitteln")
-		return nil
+		return nil, err
 	}
 	if global || len(deps) == 0 {
-		return nil
+		return nil, nil
 	}
-	return &deptScope{UserID: userID, Departments: deps}
+	return &deptScope{UserID: userID, Departments: deps}, nil
 }
 
 func (h *Handler) requestScope(r *http.Request) *deptScope {
@@ -260,11 +271,22 @@ var apiListModules = map[string]string{
 	"/maintenance/tasks": "maintenance_task", "/maintenance/plans": "maintenance_plan", "/it": "it_asset",
 }
 
+// pendingPartsPathRe: Material am Vorgang (Pfad ohne /api/v1).
+var pendingPartsPathRe = regexp.MustCompile(`^/(?:tickets|faults|tasks|maintenance/tasks)/` + uuidRe + `/pending-parts(?:/[^/]+)?$`)
+
 // APIDepartmentScope: dieselbe Pruefung fuer /api/v1 (Pfad ohne Praefix).
 // Einzelne Vorgaenge -> 403; Listen werden um fremde Vorgaenge bereinigt.
+// Reservieren und Entfernen von Material prueft das Modul selbst samt Sicht (record_material.go):
+// dort klingt ein fremder Vorgang wie ein unbekannter. Wer einen Vorgang am Leitstand oder
+// Terminal fertig meldet (Token), liest dessen Materialliste wie den Assistenten ohne
+// Abteilungspruefung.
 func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		if isWriteMethod(r.Method) && pendingPartsPathRe.MatchString(path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		refType, id, single := scopeTarget(path)
 		listType, isList := apiListModules[strings.TrimSuffix(path, "/")]
 		kvpID := kvpAttachmentTarget(path)
@@ -374,7 +396,7 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 			return
 		}
 		if single {
-			if s != nil && !h.recordInScope(r.Context(), s, refType, id) {
+			if s != nil && !h.recordInScope(r.Context(), s, refType, id) && !(pendingPartsPathRe.MatchString(path) && h.boardTokenFor(r, refType, id)) {
 				http.Error(w, `{"success":false,"error":"kein zugriff: andere abteilung"}`, http.StatusForbidden)
 				return
 			}

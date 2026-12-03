@@ -143,9 +143,9 @@ func (r *Repository) GetPendingParts(ctx context.Context, ticketID string) ([]*P
 	return out, rows.Err()
 }
 
-func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM ticket_pending_parts WHERE id=$1`, id)
-	return database.Refused(err)
+// DeletePendingPart entfernt einen Eintrag der Merkliste – nur, wenn er zu diesem Ticket gehört.
+func (r *Repository) DeletePendingPart(ctx context.Context, ticketID, itemID string) error {
+	return inventory.DeletePending(ctx, r.db, "ticket", ticketID, itemID)
 }
 
 // PartUsage: ein tatsächlich für dieses Ticket gebuchtes Ersatzteil
@@ -394,6 +394,9 @@ func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, r
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := inventory.LockRecord(ctx, tx, "ticket", ticketID); err != nil { // vor den Buchungen, sonst Verklemmung mit Reservieren
+		return err
+	}
 	var booked []*inventory.StockMovement
 	if invService != nil {
 		// Feste Reihenfolge (Teil, Lagerort): gleichzeitige Abschlüsse sperren die Bestände
@@ -501,8 +504,8 @@ func (s *Service) AddPendingPart(ctx context.Context, ticketID string, in *AddPe
 func (s *Service) GetPendingParts(ctx context.Context, ticketID string) ([]*PendingPart, error) {
 	return s.repo.GetPendingParts(ctx, ticketID)
 }
-func (s *Service) DeletePendingPart(ctx context.Context, id string) error {
-	return s.repo.DeletePendingPart(ctx, id)
+func (s *Service) DeletePendingPart(ctx context.Context, ticketID, itemID string) error {
+	return s.repo.DeletePendingPart(ctx, ticketID, itemID)
 }
 func (s *Service) GetPartsUsage(ctx context.Context, ticketID string) ([]*PartUsage, error) {
 	return s.repo.GetPartsUsage(ctx, ticketID)
@@ -573,10 +576,15 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Reserve(r, id, in.PartID, in.StorageNodeID); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	p, err := h.svc.AddPendingPart(r.Context(), chi.URLParam(r, "id"), &in, userID)
+	p, err := h.svc.AddPendingPart(r.Context(), id, &in, userID)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error())
+		response.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	response.JSON(w, http.StatusCreated, p)
@@ -592,7 +600,12 @@ func (h *Handler) GetPendingParts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeletePendingPart(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeletePendingPart(r.Context(), chi.URLParam(r, "partItemID")); err != nil {
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Remove(r, id); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	if err := h.svc.DeletePendingPart(r.Context(), id, chi.URLParam(r, "partItemID")); err != nil {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}

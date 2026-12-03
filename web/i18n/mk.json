@@ -2066,5 +2066,9 @@
  "Der Server hat nicht geantwortet. Es ist offen, ob gebucht wurde. Bitte „Stand ansehen“.": "Серверот не одговори. Не е јасно дали е книжено. Притиснете „Види состојба“.",
  "Noch nicht gebucht. %s. Bitte die Zeile prüfen und noch einmal buchen.": "Уште не е книжено. %s. Проверете го редот и книжете повторно.",
  "Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.": "Уште не е додадено: %s. Прво доаѓа „%s“ – потоа изберете повторно.",
- "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Складишните места не можеа да се вчитаат. Обидете се повторно."
+ "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Складишните места не можеа да се вчитаат. Обидете се повторно.",
+ "Keine Berechtigung, für diesen Vorgang Material zu nehmen.": "Немате дозвола да земате материјал за овој запис.",
+ "Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen.": "Не смеете да земате материјал од оваа магацинска локација за овој запис.",
+ "Der Vorgang ist schon erledigt. Zum Nachtragen von Material bitte wieder öffnen.": "Записот е веќе завршен. За да додадете материјал, отворете го повторно.",
+ "Die Berechtigung konnte nicht geprüft werden. Bitte später erneut versuchen.": "Дозволата не можеше да се провери. Обидете се повторно подоцна."
 }

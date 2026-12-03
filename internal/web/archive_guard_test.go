@@ -567,8 +567,9 @@ func TestRibbonArchivedGrey(t *testing.T) {
 	}
 }
 
-// Eine Reservierung an einem archivierten Vorgang verbrauchen (= Entnahme) ist gesperrt; die
-// Rückgabe gibt nur Bestand frei und bleibt erlaubt.
+// Eine Reservierung an einem archivierten Vorgang verbrauchen (= Entnahme) oder zurückbuchen ist
+// gesperrt (seit 0.82.104, record_material.go: an archivierten Vorgängen kein Material). Beides
+// prüft der Handler, nicht die Middleware.
 func TestGuardReservationConsume(t *testing.T) {
 	g := newGuardFx(t)
 	rb := rbac.NewService(rbac.NewRepository(g.pool))
@@ -600,9 +601,11 @@ func TestGuardReservationConsume(t *testing.T) {
 	if w := call(g.h.ReservationConsumeWeb, "consume", g.done["ticket"]); w.Code == http.StatusLocked {
 		t.Errorf("Verbrauchen erledigt gesperrt: %s", w.Body.String())
 	}
-	// Rückgabe am archivierten Vorgang: nicht gesperrt (weder Middleware noch Handler)
-	if w := call(g.h.ReservationReturnWeb, "return", g.arch["ticket"]); w.Code == http.StatusLocked {
-		t.Errorf("Rückgabe archiviert gesperrt: %s", w.Body.String())
+	if w := call(g.h.ReservationReturnWeb, "return", g.arch["ticket"]); w.Code != http.StatusLocked || !strings.Contains(w.Body.String(), guardBlock) {
+		t.Errorf("Zurückbuchen archiviert: %d %s", w.Code, w.Body.String())
+	}
+	if w := call(g.h.ReservationReturnWeb, "return", g.done["ticket"]); w.Code == http.StatusLocked || w.Code == http.StatusConflict {
+		t.Errorf("Zurückbuchen erledigt gesperrt: %d %s", w.Code, w.Body.String())
 	}
 	if _, reached, _ := g.guard("POST", "/reservations/ticket/"+g.arch["ticket"]+"/"+g.arch["fault"]+"/return", false); !reached {
 		t.Errorf("Middleware sperrt die Rückgabe")

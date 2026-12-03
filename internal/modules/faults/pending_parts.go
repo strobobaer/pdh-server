@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/modules/inventory"
-	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -84,9 +83,9 @@ func (r *Repository) GetPendingParts(ctx context.Context, faultID string) ([]*Pe
 	return out, rows.Err()
 }
 
-func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM fault_pending_parts WHERE id=$1`, id)
-	return database.Refused(err)
+// DeletePendingPart entfernt einen Eintrag der Merkliste – nur, wenn er zu dieser Störung gehört.
+func (r *Repository) DeletePendingPart(ctx context.Context, faultID, itemID string) error {
+	return inventory.DeletePending(ctx, r.db, "fault", faultID, itemID)
 }
 
 // ── Service ──────────────────────────────────────────────────
@@ -111,8 +110,8 @@ func (s *Service) AddPendingPart(ctx context.Context, faultID string, in *AddPen
 func (s *Service) GetPendingParts(ctx context.Context, faultID string) ([]*PendingPart, error) {
 	return s.repo.GetPendingParts(ctx, faultID)
 }
-func (s *Service) DeletePendingPart(ctx context.Context, id string) error {
-	return s.repo.DeletePendingPart(ctx, id)
+func (s *Service) DeletePendingPart(ctx context.Context, faultID, itemID string) error {
+	return s.repo.DeletePendingPart(ctx, faultID, itemID)
 }
 
 // ── Handler ──────────────────────────────────────────────────
@@ -123,10 +122,15 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Reserve(r, id, in.PartID, in.StorageNodeID); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	p, err := h.svc.AddPendingPart(r.Context(), chi.URLParam(r, "id"), &in, userID)
+	p, err := h.svc.AddPendingPart(r.Context(), id, &in, userID)
 	if err != nil {
-		response.Error(w, http.StatusBadRequest, err.Error())
+		response.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	response.JSON(w, http.StatusCreated, p)
@@ -142,7 +146,12 @@ func (h *Handler) GetPendingParts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeletePendingPart(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeletePendingPart(r.Context(), chi.URLParam(r, "partItemID")); err != nil {
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Remove(r, id); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	if err := h.svc.DeletePendingPart(r.Context(), id, chi.URLParam(r, "partItemID")); err != nil {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}

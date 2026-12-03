@@ -338,6 +338,9 @@ func (s *Service) resolveFrom(ctx context.Context, faultID, from, resolution, ro
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := inventory.LockRecord(ctx, tx, "fault", faultID); err != nil { // vor den Buchungen, sonst Verklemmung mit Reservieren
+		return err
+	}
 	var booked []*inventory.StockMovement
 	if invService != nil {
 		// Feste Reihenfolge (Teil, Lagerort): gleichzeitige Abschlüsse sperren die Bestände
@@ -416,6 +419,9 @@ func (s *Service) QuickResolve(ctx context.Context, faultID, resolution, rootCau
 // Handler
 type Handler struct {
 	svc *Service
+	// PendingPartAllowed: Material am Vorgang reservieren und entfernen (internal/web/record_material.go);
+	// nicht verdrahtet = niemand darf es.
+	PendingPartAllowed inventory.PendingPartCheck
 }
 
 func NewHandler(svc *Service) *Handler {

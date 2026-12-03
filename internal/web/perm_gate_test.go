@@ -118,6 +118,19 @@ func TestPermissionGateRules(t *testing.T) {
 			t.Errorf("%s %s: Recht %q (%q), erwartet %q (%q)", c.method, c.path, perm, refType, c.perm, c.refType)
 		}
 	}
+	// Material am Vorgang: keine Regel hier – die Module fragen bei jedem Schreiben
+	// record_material.go und antworten ohne Verdrahtung 503 (TestMaterialFailClosed,
+	// TestMaterialPathVariants, TestPendingPartAllowedWired). Die übrigen Wege daneben bleiben in der Sperre.
+	for _, base := range []string{"/api/v1/faults/", "/api/v1/tickets/", "/api/v1/tasks/", "/api/v1/maintenance/tasks/"} {
+		for _, c := range [][2]string{{"POST", "/pending-parts"}, {"DELETE", "/pending-parts/" + id}} {
+			if _, perm, _, _, ok := matchGate(c[0], base+id+c[1]); ok {
+				t.Errorf("%s %s: Rechte-Sperre verlangt %q, zuständig ist record_material.go", c[0], base+id+c[1], perm)
+			}
+		}
+		if _, _, _, _, ok := matchGate("POST", base+id+"/actions"); !ok {
+			t.Errorf("%s…/actions ohne Regel", base)
+		}
+	}
 	// offen: Melden, Kommentare, Chat, Zeiterfassung, Lesen
 	for _, c := range [][2]string{{"POST", "/faults"}, {"POST", "/api/v1/faults/"}, {"POST", "/tickets"}, {"POST", "/tickets/" + id + "/comment"},
 		{"POST", "/api/v1/faults/" + id + "/chat"}, {"POST", "/faults/" + id + "/time/start"}, {"GET", "/api/v1/tasks/" + id},

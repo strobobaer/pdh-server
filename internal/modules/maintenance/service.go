@@ -302,7 +302,7 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 			}, pp.CreatedBy); err != nil {
 				return inputErr("Buchung für „" + pp.PartName + "“ fehlgeschlagen: " + err.Error())
 			}
-			_ = s.repo.DeletePendingPart(ctx, pp.ID)
+			_ = s.repo.DeletePendingPart(ctx, taskID, pp.ID)
 		}
 	}
 	if err := s.repo.markDone(ctx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded); err != nil {
@@ -366,8 +366,8 @@ func (s *Service) GetPendingParts(ctx context.Context, taskID string) ([]*Pendin
 	return s.repo.GetPendingParts(ctx, taskID)
 }
 
-func (s *Service) DeletePendingPart(ctx context.Context, id string) error {
-	return s.repo.DeletePendingPart(ctx, id)
+func (s *Service) DeletePendingPart(ctx context.Context, taskID, itemID string) error {
+	return s.repo.DeletePendingPart(ctx, taskID, itemID)
 }
 
 func (s *Service) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {
