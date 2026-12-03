@@ -29,5 +29,5 @@ function pdhReservedTag(p, kind, ref, reloadName){
   if(!p || !p.reserved) return '';
   const a = [kind, ref, p.id].map(x => "'" + String(x).replace(/[^\w-]/g, '') + "'").join(',');
   return ' · <span class="res-q" title="' + pdhT("bereits vom Lager abgebucht") + '">' + pdhT("reserviert") + '</span>'
-    + ' <button type="button" class="btn btn-small" data-archive-keep style="font-size:11px;padding:2px 8px" title="' + pdhT("Nicht benötigte Menge zurück an den Lagerplatz buchen") + '" onclick="pdhReturnReservation(' + a + ',' + Number(p.qty) + ',' + reloadName + ')"><i class="ti ti-arrow-back-up"></i> ' + pdhT("Zurückbuchen") + '</button>';
+    + ' <button type="button" class="btn btn-small" style="font-size:11px;padding:2px 8px" title="' + pdhT("Nicht benötigte Menge zurück an den Lagerplatz buchen") + '" onclick="pdhReturnReservation(' + a + ',' + Number(p.qty) + ',' + reloadName + ')"><i class="ti ti-arrow-back-up"></i> ' + pdhT("Zurückbuchen") + '</button>';
 }

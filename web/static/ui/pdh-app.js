@@ -1349,7 +1349,7 @@ window.pdhLoadSortable = function (url, cb) {
 // lesen – auch in nachgeladenen Bausteinen (Maßnahmen, Kommentare, Feldsätze …) und in
 // Listen, die ein Skript per fetch zeichnet (Ersatzteile): ein MutationObserver sperrt alles,
 // was neu in die Reiter kommt. Die Historie bleibt bedienbar (Sortieren, Weitere laden);
-// [data-archive-keep] bleibt frei (Zurückholen, Zurückbuchen einer Reservierung, Drucken).
+// [data-archive-keep] bleibt frei (Zurückholen, Drucken).
 // Der Server sperrt ohnehin jeden Schreibweg (archive_guard.go).
 (function () {
   'use strict';

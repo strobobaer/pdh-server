@@ -571,13 +571,18 @@ func matchGate(method, path string) (gateRule, string, string, string, bool) {
 // recordInvolved: ist die Person am Datensatz beteiligt (zugewiesen,
 // verantwortlich, angelegt oder über ihre Gruppe)?
 func (h *Handler) recordInvolved(ctx context.Context, uid, refType, id string) bool {
+	yes, _ := h.recordInvolvedErr(ctx, uid, refType, id)
+	return yes
+}
+
+// recordInvolvedErr wie recordInvolved, aber mit Fehler.
+func (h *Handler) recordInvolvedErr(ctx context.Context, uid, refType, id string) (yes bool, err error) {
 	st, ok := scopeTables[refType]
 	if !ok || h.db == nil {
-		return false
+		return false, nil
 	}
-	var yes bool
-	_ = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $2::uuid AND (`+st.people+`))`, uid, id).Scan(&yes)
-	return yes
+	err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $2::uuid AND (`+st.people+`))`, uid, id).Scan(&yes)
+	return yes, err
 }
 
 // permLabel: Bezeichnung eines Rechts (für Meldungen).

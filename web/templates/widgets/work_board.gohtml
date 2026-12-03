@@ -498,39 +498,6 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 {{end}}
 {{end}}
 
-{{/* Dialog „Ersatzteil reservieren“ (Windows-11-Dialog) für Ticket, Störung, Aufgabe.
-     (dict "ID" "ticket-part-modal" "P" "tp" "Filter" "filterTicketParts" "Book" "bookTicketPart" "Close" "closeTicketPartModal")
-     Die Element-IDs ({{.P}}-part-search …) bleiben wie bisher, die Seite liefert die Funktionen. */}}
-{{define "work-part-dialog"}}
-<div id="{{.ID}}" class="w11-dialog" style="display:none" role="dialog" aria-modal="true" aria-labelledby="{{.P}}-part-title">
-  <div class="w11-dialog-box">
-    <div class="w11-dialog-body">
-      <h2 id="{{.P}}-part-title">Ersatzteil reservieren</h2>
-      <div class="form-group">
-        <label class="form-label" for="{{.P}}-part-search">Ersatzteil</label>
-        <input id="{{.P}}-part-search" class="form-input" placeholder="Name oder Teilenummer suchen" data-fn="{{.Filter}}" oninput="window[this.dataset.fn]()" autocomplete="off">
-        <div id="{{.P}}-part-results" class="w11-pick" style="display:none"></div>
-        <input type="hidden" id="{{.P}}-part-id">
-        <div id="{{.P}}-part-selected" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="{{.P}}-part-location">Lagerort</label>
-        <select id="{{.P}}-part-location" class="form-input"><option value="">Lade Lagerorte...</option></select>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="{{.P}}-part-qty">Menge</label>
-        <input id="{{.P}}-part-qty" type="number" step="0.001" class="form-input" value="1">
-      </div>
-      <div id="{{.P}}-part-error" class="w11-infobar error" style="display:none;margin:0"></div>
-    </div>
-    <div class="w11-dialog-foot">
-      <button type="button" class="btn btn-primary" data-fn="{{.Book}}" onclick="window[this.dataset.fn]()">Reservieren</button>
-      <button type="button" class="btn" data-fn="{{.Close}}" onclick="window[this.dataset.fn]()">Abbrechen</button>
-    </div>
-  </div>
-</div>
-{{end}}
-
 {{/* Upload-Knöpfe (Galerie, Kamera, Dokument) für den Reiter „Dokumente“.
      (dict "Module" "ticket" "ID" …) */}}
 {{define "work-upload-buttons"}}
@@ -589,9 +556,6 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 .w11-dialog-body h2{font-size:20px;font-weight:600;margin-bottom:14px}
 .w11-dialog-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:20px 24px;background:var(--bg3);border-top:1px solid var(--stroke)}
 .w11-dialog-foot .btn{justify-content:center}
-.w11-pick{max-height:180px;overflow-y:auto;border:1px solid var(--stroke);border-radius:4px;margin-top:4px}
-.w11-pick > div{padding:8px 10px;font-size:13px;cursor:pointer;border-radius:4px}
-.w11-pick > div:hover{background:var(--fill-hover)}
 .w11-list .li{border-bottom-color:var(--stroke)}
 </style>
 <script>

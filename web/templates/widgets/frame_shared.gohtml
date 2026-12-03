@@ -183,6 +183,21 @@
       "Wartungsfenster: Update auf %v durchführen? Noch %s min" (t "Wartungsfenster: Update auf %v durchführen? Noch %s min")
       "Wie viel zurückbuchen? (reserviert: %s)" (t "Wie viel zurückbuchen? (reserviert: %s)" "#")
       "Zurückbuchen" (t "Zurückbuchen")
+      "Zuerst ein Teil wählen" (t "Zuerst ein Teil wählen")
+      "Lagerort wählen…" (t "Lagerort wählen…")
+      "%d Lagerorte" (t "%d Lagerorte")
+      "Ausgewählt: %s" (t "Ausgewählt: %s")
+      "An diesem Lagerort kannst du für diesen Vorgang nichts nehmen." (t "An diesem Lagerort kannst du für diesen Vorgang nichts nehmen.")
+      "Kein Teil mit Bestand gefunden, das du hier nehmen darfst." (t "Kein Teil mit Bestand gefunden, das du hier nehmen darfst.")
+      "Bitte zuerst ein Ersatzteil suchen und antippen." (t "Bitte zuerst ein Ersatzteil suchen und antippen.")
+      "Bitte den Lagerort wählen." (t "Bitte den Lagerort wählen.")
+      "Bitte eine gültige Menge angeben." (t "Bitte eine gültige Menge angeben.")
+      "Reserviert und vom Lager abgebucht." (t "Reserviert und vom Lager abgebucht.")
+      "Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen." (t "Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen.")
+      "Keine Verbindung – bitte die Liste neu laden." (t "Keine Verbindung – bitte die Liste neu laden.")
+      "Keine Ersatzteile verwendet" (t "Keine Ersatzteile verwendet")
+      "Noch keine Ersatzteile reserviert" (t "Noch keine Ersatzteile reserviert")
+      "Fehler beim Laden" (t "Fehler beim Laden")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -225,6 +240,7 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">
 <link rel="stylesheet" href="{{uiURL "pdh.css"}}">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
 <style id="pdh-theme">{{.Brand.ThemeCSS}}</style>
 {{template "timeline-style" .Brand.Timeline}}
 {{with .Look.FontHref}}<link rel="stylesheet" id="pdh-font" href="{{.}}">{{end}}
@@ -425,6 +441,7 @@ document.addEventListener('click', function(e){
 }, true);
 </script>
 <script src="{{uiURL "pdh-reservation.js"}}"></script>
+<script src="{{uiURL "pdh-material.js"}}"></script>
 {{block "scripts" .}}{{end}}
 <script src="{{uiURL "pdh-live-translate.js"}}"></script>
 

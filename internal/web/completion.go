@@ -78,6 +78,10 @@ type completionInfo struct {
 	// Verschieben: auf dem Vorgang von allen erfasste Zeit (Minuten) – ist schon
 	// welche da, ist weitere Zeit freiwillig (Entwurf Board, Entscheidung 4)
 	RecordBookedMin int `json:"record_booked_min,omitempty"`
+	// Schritt Material (materialView): Auswahl zeigen, Reservierungen entfernen – sonst der Grund
+	CanReserve   bool   `json:"can_reserve"`
+	CanRemove    bool   `json:"can_remove"`
+	MaterialNote string `json:"material_note,omitempty"`
 }
 
 // completionRecordBooked: auf dem Vorgang insgesamt erfasste Zeit (alle Personen).
@@ -220,6 +224,8 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	info.SuggestStart = start.Local().Format("2006-01-02T15:04")
 	info.Colleagues = h.completionColleagues(ctx, u.ID, info.Departments)
+	mat := h.materialView(r, k.Type, id)
+	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
 		info.Checklist, _ = h.maint.Steps(ctx, id)
@@ -809,9 +815,15 @@ func (h *Handler) canFinish(r *http.Request, k completionKind, id string) bool {
 // und fertig melden. Ist niemand zugewiesen (keine Person, keine Gruppe),
 // darf ihn jeder angemeldete Mitarbeitende uebernehmen – ausser Betrachtern.
 func (h *Handler) completionInvolved(r *http.Request, k completionKind, id string) bool {
+	ok, _ := h.completionInvolvedErr(r, k, id)
+	return ok
+}
+
+// completionInvolvedErr wie completionInvolved, aber mit Fehler.
+func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id string) (ok bool, err error) {
 	u := getUser(r)
 	if h.db == nil || u == nil || u.ID == "" || u.Role == "viewer" {
-		return false
+		return false, nil
 	}
 	var q string
 	if k.Type == "task" {
@@ -826,8 +838,8 @@ func (h *Handler) completionInvolved(r *http.Request, k completionKind, id strin
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
 			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table)
 	}
-	var ok bool
-	return h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok) == nil && ok
+	err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok)
+	return ok, err
 }
 
 // historyRef: ref_type im Verlauf (Wartungsauftraege stehen unter maintenance_task).

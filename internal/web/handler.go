@@ -81,6 +81,8 @@ type BaseData struct {
 	// RecReopen: Adresse des Fensters „Aus dem Archiv zurückholen“ (record_reopen.go),
 	// nur wenn der Vorgang archiviert ist und die Person ihn zurückholen darf.
 	RecReopen string
+	// Material: was die Person am gezeigten Vorgang mit Material tun darf (record_material.go)
+	Material materialView
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
@@ -3134,6 +3136,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "fault", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "fault_detail", data)
@@ -3297,6 +3300,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "ticket", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "ticket", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.Material = h.materialView(r, "ticket", id)
 	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Ticket.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "ticket_detail", data)

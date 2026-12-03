@@ -1,0 +1,45 @@
+{{/* Material am Vorgang (0.82.104): eine Auswahl für Störung, Ticket, Aufgabe und den
+     Fertigstellen-Assistenten. Verhalten in pdh-material.js, Stil in pdh-material.css, was die
+     Person darf in BaseData.Material bzw. can_reserve (materialView, record_material.go). */}}
+
+{{/* Suche, Lagerort, Menge und Meldung. (dict "P" Kennung für die Element-IDs "Go" true = Knopf
+     „Reservieren“ in derselben Zeile) */}}
+{{define "material-pick"}}<div class="mat">
+  <div class="mat-wide">
+    <label class="form-label" for="{{.P}}-mat-q">{{t "Ersatzteil suchen"}}</label>
+    <input id="{{.P}}-mat-q" data-mat="q" class="form-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="{{.P}}-mat-hits" placeholder="{{t "Nummer, Name, EAN oder Etikett scannen"}}" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="{{.P}}-mat-hits" data-mat="hits" class="mat-hits" role="listbox" aria-label="{{t "Treffer"}}" hidden></div>
+    <div data-mat="sel" class="mat-sel" hidden></div>
+  </div>
+  <div class="mat-loc">
+    <label class="form-label" for="{{.P}}-mat-loc">{{t "Lagerort"}}</label>
+    <select id="{{.P}}-mat-loc" data-mat="loc" class="form-input" disabled></select>
+  </div>
+  <div>
+    <label class="form-label" for="{{.P}}-mat-qty">{{t "Menge"}}</label>
+    <input id="{{.P}}-mat-qty" data-mat="qty" class="form-input" inputmode="decimal" autocomplete="off" value="1">
+  </div>
+  {{if .Go}}<button type="button" class="btn btn-primary mat-go" data-mat="go"><i class="ti ti-plus" aria-hidden="true"></i> {{t "Reservieren"}}</button>{{end}}
+  <div data-mat="msg" class="mat-msg mat-wide" role="status"></div>
+</div>{{end}}
+
+{{/* Reservierte Teile eines Vorgangs auf der Detailseite samt Knopf „Ersatzteil reservieren“.
+     (dict "Type" "fault" "ID" … "Closed" bool "M" $.Material) – die Liste lädt pdh-material.js,
+     an erledigten Vorgängen die verbrauchten Teile. */}}
+{{define "record-material"}}<div data-material="{{.Type}}:{{.ID}}"{{if .Closed}} data-closed{{end}}{{if .M.Remove}} data-remove{{end}} class="mat-list">{{t "Lädt…"}}</div>
+      {{if .M.Reserve}}<button type="button" class="btn" data-material-open><i class="ti ti-package"></i> {{t "Ersatzteil reservieren"}}</button>{{end}}{{end}}
+
+{{/* Fenster „Ersatzteil reservieren“ (Windows-11-Dialog) für Störung, Ticket und Aufgabe –
+     einmal je Seite, geöffnet über data-material-open. */}}
+{{define "work-part-dialog"}}<div id="material-dialog" class="w11-dialog mat-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
+  <div class="w11-dialog-box">
+    <div class="w11-dialog-body">
+      <h2 id="material-dialog-title">{{t "Ersatzteil reservieren"}}</h2>
+      {{template "material-pick" (dict "P" "rec")}}
+    </div>
+    <div class="w11-dialog-foot">
+      <button type="button" class="btn btn-primary" data-mat="go">{{t "Reservieren"}}</button>
+      <button type="button" class="btn" data-material-close>{{t "Abbrechen"}}</button>
+    </div>
+  </div>
+</div>{{end}}

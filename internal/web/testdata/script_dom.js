@@ -16,7 +16,7 @@ class Node {
   get children() { return this.kids.filter(k => k.text === undefined); }
   get rows() { return this.walk([]).filter(n => n.tag === 'tr'); }
   get tagName() { return this.tag.toUpperCase(); }
-  get id() { return this.attrs.id; }
+  get id() { return this.attrs.id; } set id(v) { this.attrs.id = v; }
   get className() { return this.attrs.class || ''; } set className(v) { this.attrs.class = v; }
   get title() { return this.attrs.title || ''; } set title(v) { this.attrs.title = v; }
   get hidden() { return 'hidden' in this.attrs; } set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; }

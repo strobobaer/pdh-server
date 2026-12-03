@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/inventory"
 )
 
 // Ersatzteilstamm: Liste mit Kategorie-Reitern und Detailseite mit Reitern
@@ -510,6 +511,8 @@ type PartStockRow struct {
 type PartReservationRow struct {
 	ID, Kind, RefID, RefLabel, RefURL, Path, Qty, User, Date string
 	QtyRaw                                                   float64
+	CanReturn                                                bool // Zurückbuchen (Vorgang: Regel in record_material.go)
+	Archived                                                 bool // Vorgang archiviert: erst zurückholen
 }
 
 type PartMovementRow struct {
@@ -674,15 +677,7 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Stock = h.partStockRows(ctx, id, paths)
 	data.StockValue = formatEuro(p.StockQty * p.Price)
-	if res, err := h.inv.Reservations(ctx, id); err == nil {
-		for _, rv := range res {
-			data.Reservations = append(data.Reservations, PartReservationRow{
-				ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: rv.KindLabel + ": " + rv.RefTitle, RefURL: rv.RefURL,
-				Path: paths[rv.StorageNodeID], Qty: formatQty(rv.Qty), QtyRaw: rv.Qty, User: rv.CreatedByName,
-				Date: rv.CreatedAt.Local().Format("02.01.2006 15:04"),
-			})
-		}
-	}
+	data.Reservations = h.partReservations(r, id, paths)
 
 	movMode := h.sortMode(r, "moves")
 	data.Movements = h.partMovements(ctx, id, paths, 150, movMode)
@@ -752,6 +747,36 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.attachStockTree(r, &data.BaseData, "part", stockSel{PartID: id}, &stockListCtx{Scope: &sc})
 	h.render(w, "inventory_detail", data)
+}
+
+// partReservations: offene Reservierungen eines Teils; paths = Pfad je Ort. „Zurückbuchen“ steht nur,
+// wo es geht: am Vorgang nach der Regel in record_material.go (je Vorgang einmal geprüft), an einer
+// Anlage wie bisher – dort prüft der Server beim Buchen.
+func (h *Handler) partReservations(r *http.Request, partID string, paths map[string]string) []PartReservationRow {
+	res, err := h.inv.Reservations(r.Context(), partID)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("reservierungen des teils laden")
+		return nil
+	}
+	out := make([]PartReservationRow, 0, len(res))
+	checked := map[string]int{} // Vorgang → Code der Prüfung
+	for _, rv := range res {
+		code := 0
+		if rv.Kind != "infrastructure" {
+			typ, ok := strings.TrimSuffix(rv.Kind, "_task"), false // maintenance_task: Wartung in completionKinds
+			if code, ok = checked[typ+rv.RefID]; !ok {
+				_, code, _ = h.materialCheck(r, typ, rv.RefID, MaterialRemove)
+				checked[typ+rv.RefID] = code
+			}
+		}
+		out = append(out, PartReservationRow{
+			CanReturn: code == 0, Archived: code == inventory.ErrRecordArchived.Status,
+			ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: rv.KindLabel + ": " + rv.RefTitle, RefURL: rv.RefURL,
+			Path: paths[rv.StorageNodeID], Qty: formatQty(rv.Qty), QtyRaw: rv.Qty, User: rv.CreatedByName,
+			Date: rv.CreatedAt.Local().Format("02.01.2006 15:04"),
+		})
+	}
+	return out
 }
 
 // partStockRows: Bestand und Reservierung eines Teils je Lagerort; paths = Pfad je Ort (fremde

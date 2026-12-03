@@ -89,6 +89,7 @@
 <meta name="robots" content="noindex">
 <title>{{if .NoInfra}}Terminal{{else}}{{.Name}} – Terminal{{end}}</title>
 <link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
 {{iconCSSLinks}}
 <style>
 /* Anlagenterminal (terminal_page.go): Vollbild für den Wandmonitor, nur Berührung.
@@ -339,6 +340,7 @@ a.v-row.v-nope{opacity:.7}
 .cw{font-size:.95em}.cw-body{font-size:1em}
 .cw-check input,.cw-people input{width:28px;height:28px}
 .cw-people label{min-height:56px}
+.mat-hit{min-height:64px;font-size:1em}.cw .mat-x{width:64px;height:64px;padding:0}
 /* Vorgangsleiste (terminal_leiste.go): schmal oben (höchstens halbe Höhe, blätterbar), breit als linke Spalte */
 .t-info{flex:1;min-height:0;display:flex;flex-direction:column;gap:1.4vh}
 .t-main{flex:1;min-height:0;display:flex;flex-direction:column}
@@ -900,6 +902,7 @@ connect();
     </div>
   </form>
 </div>{{end}}
+<script src="{{uiURL "pdh-material.js"}}"></script>
 <script src="/terminal/terminal.js?v={{appVersion}}"></script>
 </body>
 </html>

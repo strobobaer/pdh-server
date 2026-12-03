@@ -7,6 +7,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -21,6 +22,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
@@ -325,7 +328,7 @@ func TestMaterialPickSearch(t *testing.T) {
 	id := e.record(k, "", tech)
 	pick := func(q string) []matHit { t.Helper(); return matHits(t, e.as(tech, "GET", matPick(k, id, q), nil)) }
 	for name, q := range map[string]string{"Nummer": "q=ms-teil+" + e.sfx, "EAN": "q=" + ean, "Herstellernummer": "q=HN%25_" + e.sfx,
-		"Scan EAN": "code=" + ean, "Scan Etikett": "code=/inventory/" + p, "Kennung groß": "part=" + strings.ToUpper(p)} {
+		"Scan EAN": "code=" + ean, "Teil der EAN": "q=" + ean[1:], "Scan Etikett": "code=/inventory/" + p, "Kennung groß": "part=" + strings.ToUpper(p)} {
 		if hs := pick(q); len(hs) != 1 || hs[0].ID != p || matLocs(hs) != stockIDSet(node, other) || hs[0].Loc != "" {
 			t.Errorf("%s: %+v", name, hs)
 		}
@@ -347,7 +350,6 @@ func TestMaterialPickSearch(t *testing.T) {
 		t.Errorf("Etikett mit Ort, der nicht zur Wahl steht: %+v", hs)
 	}
 	// Reservieren prüft dasselbe wie die Auswahl
-	e.want("inaktives Teil", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(gone, node, 1)), 403, matTextPlace)
 	e.want("inaktiver Ort", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, off, 1)), 403, matTextPlace)
 	e.want("unbekannter Ort", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, p, 1)), 403, matTextPlace)
 	e.want("Unsinn als Ort", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, "{"+node+"}", 1)), 403, matTextPlace)
@@ -793,7 +795,8 @@ func TestMaterialFailClosed(t *testing.T) {
 	}
 	e.srv = good
 	// Abteilungen nicht ladbar: eine leere Tabelle im vorderen Schema verdeckt die echte
-	for _, broken := range []string{"infrastructure_department", "departments", "storage_department"} {
+	// user_group_members: Beteiligung nicht lesbar – ohne Bearbeiten-Recht wäre „keine Berechtigung“ falsch
+	for _, broken := range []string{"infrastructure_department", "departments", "storage_department", "user_group_members"} {
 		schema := "mf" + e.sfx + broken[:3]
 		e.exec(`CREATE SCHEMA ` + schema)
 		e.exec(`CREATE TABLE ` + schema + `.` + broken + ` (kaputt int)`)
@@ -929,5 +932,150 @@ func TestMaterialReserveResolveNoDeadlock(t *testing.T) {
 			}
 			e.exec(`DELETE FROM `+k.typ+`_actions WHERE `+k.ref+` = $1::uuid`, id)
 		}
+	}
+}
+
+// Was die Oberfläche zeigt, folgt derselben Regel: Detailseite, Assistent (auch mit dem Token des
+// Leitstands) und Teileseite.
+func TestMaterialView(t *testing.T) {
+	e := newMatEnv(t)
+	h := e.h
+	tech, viewer, other := e.person("mvtech"), e.person("mvview"), e.person("mvother")
+	e.exec(`UPDATE users SET role = 'viewer' WHERE id = $1::uuid`, viewer)
+	node := e.node("MV-Ort ", "lagerort", "", "")
+	p := e.part("MV-Teil ", "")
+	e.stock(p, node, 10)
+	e.warm()
+	info := func(k matKind, id, uid string, token bool) completionInfo {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/complete/"+k.typ+"/"+id, nil)
+		claims := jwt.MapClaims{"sub": uid}
+		if token {
+			claims["scope"], claims["ref"] = boardCompleteScope, k.typ+":"+id
+			r.Header.Set("Authorization", "Bearer "+matSign(t, matSecret, claims))
+		} else {
+			r.AddCookie(&http.Cookie{Name: "pdh_token", Value: matSign(t, matSecret, claims)})
+		}
+		rt := chi.NewRouter()
+		rt.With(h.authMiddleware).Get("/complete/{type}/{id}", h.CompletionInfoWeb)
+		w := httptest.NewRecorder()
+		rt.ServeHTTP(w, r)
+		var res struct{ Data completionInfo }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil {
+			t.Fatalf("%s Assistent: HTTP %d %s", k.typ, w.Code, w.Body.String())
+		}
+		return res.Data
+	}
+	view := func(k matKind, id, uid string) materialView {
+		u, err := h.users.GetByID(e.ctx, uid)
+		e.must(err)
+		r := httptest.NewRequest("GET", "/", nil)
+		return h.materialView(r.WithContext(context.WithValue(r.Context(), "user", u)), k.typ, id)
+	}
+	check := func(name string, reserve, remove, wantRes, wantRem bool, note, wantNote string) {
+		t.Helper()
+		if reserve != wantRes || remove != wantRem || note != wantNote {
+			t.Errorf("%s: reservieren %v, entfernen %v, %q – erwartet %v, %v, %q", name, reserve, remove, note, wantRes, wantRem, wantNote)
+		}
+	}
+	for _, k := range matKinds {
+		id := e.record(k, "", tech)
+		res := e.rawReservation(k, id, p, node)
+		v := view(k, id, tech)
+		check(k.typ+" offen", v.Reserve, v.Remove, true, true, v.Note, "")
+		v = view(k, id, other)
+		check(k.typ+" offen, unbeteiligt", v.Reserve, v.Remove, false, false, v.Note, materialNoPerm)
+		v = view(k, id, viewer)
+		check(k.typ+" Betrachter", v.Reserve, v.Remove, false, false, v.Note, materialNoPerm)
+		i := info(k, id, tech, false)
+		check(k.typ+" Assistent", i.CanReserve, i.CanRemove, true, true, i.MaterialNote, "")
+		i = info(k, id, other, true) // Leitstand: die Person im Token, auch unbeteiligt
+		check(k.typ+" Assistent mit Token", i.CanReserve, i.CanRemove, true, true, i.MaterialNote, "")
+		part := func(uid string) PartReservationRow {
+			t.Helper()
+			u, err := h.users.GetByID(e.ctx, uid)
+			e.must(err)
+			r := httptest.NewRequest("GET", "/inventory/"+p, nil)
+			rows := h.partReservations(r.WithContext(context.WithValue(r.Context(), "user", u)), p, map[string]string{})
+			for _, row := range rows {
+				if row.ID == res {
+					return row
+				}
+			}
+			t.Fatalf("%s: Reservierung fehlt auf der Teileseite", k.typ)
+			return PartReservationRow{}
+		}
+		if r := part(tech); !r.CanReturn || r.Archived {
+			t.Errorf("%s Teileseite offen: %+v", k.typ, r)
+		}
+		if r := part(other); r.CanReturn || r.Archived {
+			t.Errorf("%s Teileseite, unbeteiligt: %+v", k.typ, r)
+		}
+		e.exec(`UPDATE `+k.table+` SET status = $2 WHERE id = $1::uuid`, id, k.closed)
+		if e.pendingCount(k, id) == 0 { // der Wechsel bucht zurück: Altbestand, am erledigten Vorgang liegen geblieben
+			res = e.rawReservation(k, id, p, node)
+		}
+		v = view(k, id, tech)
+		check(k.typ+" erledigt", v.Reserve, v.Remove, false, true, v.Note, matTextClosed)
+		if r := part(tech); !r.CanReturn {
+			t.Errorf("%s Teileseite erledigt: %+v", k.typ, r)
+		}
+		e.exec(`UPDATE `+k.table+` SET archived_at = NOW() WHERE id = $1::uuid`, id)
+		v = view(k, id, tech)
+		check(k.typ+" archiviert", v.Reserve, v.Remove, false, false, v.Note, "Archiviert – zuerst aus dem Archiv zurückholen.")
+		if r := part(tech); r.CanReturn || !r.Archived {
+			t.Errorf("%s Teileseite archiviert: %+v", k.typ, r)
+		}
+	}
+}
+
+// Ein Teil, das es nicht (mehr) gibt, klingt nicht nach dem Lagerort – und ein fremdes Teil nicht
+// anders als ein unbekanntes.
+func TestMaterialPartGone(t *testing.T) {
+	e := newMatEnv(t)
+	tech := e.person("mgtech")
+	mine, theirs := e.node("MG-Ort ", "lagerort", "", ""), e.node("MG-Fremd ", "lagerort", "", e.dB)
+	p, gone, foreign := e.part("MG-Teil ", ""), e.part("MG-Alt ", ""), e.part("MG-Fremdteil ", "")
+	e.stock(p, mine, 1)
+	e.stock(gone, mine, 4)
+	e.stock(foreign, theirs, 4)
+	e.exec(`UPDATE spare_parts SET active = false WHERE id = $1::uuid`, gone)
+	e.warm()
+	const text = "Dieses Ersatzteil gibt es nicht mehr. Bitte neu suchen."
+	// Ablehnungen stehen mit Person, Art und Vorgang im Protokoll, das Anzeigen der Knöpfe nicht
+	certQuietLog(t)
+	var buf bytes.Buffer
+	log.Logger = zerolog.New(&buf).Level(zerolog.InfoLevel)
+	stranger := e.person("mgfremd")
+	for _, k := range matKinds {
+		id := e.record(k, "", tech)
+		e.h.materialView(e.req("GET", "/", stranger, nil), k.typ, id)
+		if buf.Len() != 0 {
+			t.Errorf("%s: Anzeigen protokolliert: %s", k.typ, buf.String())
+		}
+		e.as(stranger, "GET", matPick(k, id, "q=MG"), nil)
+		e.as(stranger, "POST", k.api+id+"/pending-parts", matBody(p, mine, 1))
+		e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, theirs, 1))
+		for uid, n := range map[string]int{stranger: 2, tech: 1} {
+			if got := strings.Count(buf.String(), `"level":"info","bereich":"rechte","user":"`+uid+`","art":"`+k.typ+`","vorgang":"`+id+`"`); got != n {
+				t.Errorf("%s: %d Zeilen für %s, erwartet %d: %s", k.typ, got, uid, n, buf.String())
+			}
+		}
+		buf.Reset()
+	}
+	for _, k := range matKinds {
+		id := e.record(k, "", tech)
+		post := func(part, node string) *httptest.ResponseRecorder {
+			return e.as(tech, "POST", k.api+id+"/pending-parts", matBody(part, node, 2))
+		}
+		want := post("aaaaaaaa-0000-7000-8000-00000000dead", mine)
+		e.want(k.typ+" unbekannt", want, 404, text)
+		for name, w := range map[string]*httptest.ResponseRecorder{"inaktiv": post(gone, mine), "fremd": post(foreign, mine)} {
+			if w.Code != want.Code || w.Body.String() != want.Body.String() {
+				t.Errorf("%s %s: HTTP %d %s, erwartet %s", k.typ, name, w.Code, w.Body.String(), want.Body.String())
+			}
+		}
+		e.want(k.typ+" fremder Ort", post(foreign, theirs), 403, matTextPlace)
+		e.want(k.typ+" zu wenig", post(p, mine), 400, "nicht genug bestand")
 	}
 }

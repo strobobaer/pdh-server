@@ -3,7 +3,9 @@ package web
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -47,12 +49,13 @@ const (
 const (
 	materialNoPerm  = "Keine Berechtigung, für diesen Vorgang Material zu nehmen."
 	materialNoPlace = "Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen."
+	materialNoPart  = "Dieses Ersatzteil gibt es nicht mehr. Bitte neu suchen."
 	materialFailed  = "Die Berechtigung konnte nicht geprüft werden. Bitte später erneut versuchen."
 	materialMaxHits = 20
 )
 
-// materialGrant: Ergebnis einer erlaubten Prüfung – die Anfrage mit der handelnden Person und die
-// Abteilungen des Vorgangs.
+// materialGrant: Ergebnis der Prüfung – die Anfrage mit der handelnden Person (auch bei einer
+// Ablehnung, sobald sie feststeht) und, wenn erlaubt, die Abteilungen des Vorgangs.
 type materialGrant struct {
 	req   *http.Request
 	depts []string
@@ -62,13 +65,45 @@ type materialGrant struct {
 // auswählen, reservieren oder entfernen? code 0 = erlaubt, req trägt dann die Person für getUser;
 // sonst HTTP-Code und Text. Ein Vorgang, den sie nicht sieht, klingt wie ein unbekannter.
 func (h *Handler) materialAccess(r *http.Request, typ, id string, act MaterialAction) (req *http.Request, code int, msg string) {
-	g, code, msg := h.materialCheck(r, typ, id, act)
+	g, code, msg := h.materialGate(r, typ, id, act)
 	return g.req, code, msg
 }
 
+// materialGate: materialCheck für einen echten Versuch – ein „keine Berechtigung“ steht im Protokoll
+// wie bei der Rechte-Sperre (perm_gate.go).
+func (h *Handler) materialGate(r *http.Request, typ, id string, act MaterialAction) (materialGrant, int, string) {
+	g, code, msg := h.materialCheck(r, typ, id, act)
+	if code == http.StatusForbidden {
+		logMaterialDenied(r, g, typ, id, "material am vorgang ohne berechtigung abgelehnt")
+	}
+	return g, code, msg
+}
+
+func logMaterialDenied(r *http.Request, g materialGrant, typ, id, msg string) {
+	uid, _ := r.Context().Value(middleware.UserIDKey).(string) // Person nicht ladbar (z. B. nicht mehr aktiv)
+	if g.req != nil {
+		uid = getUser(g.req).ID
+	}
+	componentLog("rechte").Info().Str("user", uid).Str("art", typ).Str("vorgang", id).Str("pfad", r.URL.Path).Msg(msg)
+}
+
+// materialView: Knöpfe der Oberfläche am Vorgang – Auswahl und „Ersatzteil reservieren“ bzw.
+// Entfernen und Zurückbuchen. Note: warum nicht reserviert werden kann. Eine Prüfung genügt: „erledigt“
+// kommt erst, wenn die Person hier darf, und lässt das Entfernen zu.
+type materialView struct {
+	Reserve, Remove bool
+	Note            string
+}
+
+func (h *Handler) materialView(r *http.Request, typ, id string) materialView {
+	_, code, msg := h.materialCheck(r, typ, id, MaterialPick)
+	return materialView{Reserve: code == 0, Remove: code == 0 || code == inventory.ErrRecordClosed.Status, Note: msg}
+}
+
 func (h *Handler) materialCheck(r *http.Request, typ, id string, act MaterialAction) (g materialGrant, code int, msg string) {
+	var who *http.Request // steht die Person fest?
 	deny := func(code int, text string) (materialGrant, int, string) {
-		return materialGrant{}, code, tr(h.requestLang(r), text)
+		return materialGrant{req: who}, code, tr(h.requestLang(r), text)
 	}
 	failed := func(what string, err error) (materialGrant, int, string) {
 		componentLog("lager").Error().Err(err).Str("art", typ).Str("vorgang", id).Msg("material am vorgang: " + what)
@@ -81,7 +116,7 @@ func (h *Handler) materialCheck(r *http.Request, typ, id string, act MaterialAct
 	case code != 0:
 		return deny(code, materialNoPerm)
 	}
-	r = req
+	r, who = req, req
 	u, ctx := getUser(r), r.Context()
 	unknown := inventory.ErrRecordUnknown
 	k, ok := completionKinds[typ]
@@ -121,8 +156,17 @@ func (h *Handler) materialCheck(r *http.Request, typ, id string, act MaterialAct
 	if err != nil {
 		return failed("abteilung des vorgangs", err)
 	}
-	allowed := token || (h.rbac != nil && h.hasPermIn(r, k.EditPerm, depts)) || h.recordInvolved(ctx, u.ID, ref, id) ||
-		(!u.IsSystemUser && h.completionInvolved(r, k, id)) // herrenlose Vorgänge übernimmt nur eine Person, kein Gerät
+	allowed := token || (h.rbac != nil && h.hasPermIn(r, k.EditPerm, depts))
+	if !allowed {
+		if allowed, err = h.recordInvolvedErr(ctx, u.ID, ref, id); err != nil {
+			return failed("beteiligung", err)
+		}
+	}
+	if !allowed && !u.IsSystemUser { // herrenlose Vorgänge übernimmt nur eine Person, kein Gerät
+		if allowed, err = h.completionInvolvedErr(r, k, id); err != nil {
+			return failed("beteiligung", err)
+		}
+	}
 	if !allowed {
 		return deny(http.StatusForbidden, materialNoPerm)
 	}
@@ -163,8 +207,13 @@ func (h *Handler) boardTokenFor(r *http.Request, refType, id string) bool {
 	return ok && refAlias(t) == refType && i == id
 }
 
-// materialToken: meldet uid genau diesen Vorgang gerade am Leitstand oder Terminal fertig?
+// materialToken: meldet uid genau diesen Vorgang gerade am Leitstand oder Terminal fertig? Im
+// Assistenten (/complete/…) hat authMiddleware das Token schon geprüft.
 func (h *Handler) materialToken(r *http.Request, typ, id, uid string) bool {
+	if boardCompleteFrom(r.Context()) {
+		c := h.boardCompleteClaims(r)
+		return c != nil && c["ref"] == typ+":"+id && c["sub"] == uid
+	}
 	t, i, sub, ok := h.boardToken(r)
 	return ok && t == typ && i == id && sub == uid
 }
@@ -177,19 +226,19 @@ func (h *Handler) MaterialAllowed(typ string) func(r *http.Request, id, partID, 
 		if partID == "" && nodeID == "" {
 			act = MaterialRemove
 		}
-		g, code, msg := h.materialCheck(r, typ, id, act)
+		g, code, msg := h.materialGate(r, typ, id, act)
 		if code != 0 || act == MaterialRemove {
 			return code, msg
 		}
-		ok, err := h.materialPlaceOK(g, partID, nodeID)
+		code, msg, err := h.materialPlace(g, partID, nodeID)
 		if err != nil {
 			componentLog("lager").Error().Err(err).Str("art", typ).Str("vorgang", id).Msg("material am vorgang: lagerort")
 			return http.StatusInternalServerError, tr(h.requestLang(g.req), materialFailed)
 		}
-		if !ok {
-			return http.StatusForbidden, tr(h.requestLang(g.req), materialNoPlace)
+		if code == http.StatusForbidden {
+			logMaterialDenied(r, g, typ, id, "material am vorgang: lagerort nicht erlaubt")
 		}
-		return 0, ""
+		return code, tr(h.requestLang(g.req), msg)
 	}
 }
 
@@ -226,27 +275,33 @@ func (h *Handler) materialScope(g materialGrant) (stockScope, error) {
 	return sc, nil
 }
 
-// materialPlaceOK: gehören Teil (aktiv) und Lagerort zu dem, was die Auswahl zeigt? Die Menge prüft
-// erst die Buchung („nicht genug bestand“).
-func (h *Handler) materialPlaceOK(g materialGrant, partID, nodeID string) (bool, error) {
+// materialPlace: gehören Lagerort und Teil zu dem, was die Auswahl zeigt? code 0 = ja. Zuerst der Ort;
+// ein Teil, das an keinem erlaubten Ort geführt wird, klingt wie ein unbekanntes oder gelöschtes. Die
+// Menge prüft erst die Buchung („nicht genug bestand“).
+func (h *Handler) materialPlace(g materialGrant, partID, nodeID string) (code int, msg string, err error) {
 	partID, nodeID = strings.ToLower(strings.TrimSpace(partID)), strings.ToLower(strings.TrimSpace(nodeID)) // wie die Buchung
-	if !bareUUIDRe.MatchString(partID) || !bareUUIDRe.MatchString(nodeID) {
-		return false, nil
-	}
 	sc, err := h.materialScope(g)
 	if err != nil {
-		return false, err
+		return 0, "", err
 	}
 	_, paths, _, err := h.loadStockPaths(g.req.Context(), sc)
 	if err != nil {
-		return false, err
+		return 0, "", err
 	}
 	if _, ok := paths[nodeID]; !ok {
-		return false, nil
+		return http.StatusForbidden, materialNoPlace, nil
 	}
-	var active bool
-	err = h.db.QueryRow(g.req.Context(), `SELECT EXISTS (SELECT 1 FROM spare_parts WHERE id = $1::uuid AND active)`, partID).Scan(&active)
-	return active, err
+	known := false
+	if bareUUIDRe.MatchString(partID) {
+		if err = h.db.QueryRow(g.req.Context(), `SELECT EXISTS (SELECT 1 FROM spare_parts sp JOIN spare_part_stock st ON st.part_id = sp.id
+			WHERE sp.id = $1::uuid AND sp.active AND st.storage_node_id = ANY($2::uuid[]))`, partID, slices.Collect(maps.Keys(paths))).Scan(&known); err != nil {
+			return 0, "", err
+		}
+	}
+	if !known {
+		return http.StatusNotFound, materialNoPart, nil
+	}
+	return 0, "", nil
 }
 
 // materialQuery: was gesucht ist – ein Teil (Kennung) oder Text.
@@ -284,17 +339,13 @@ func (h *Handler) materialParts(g materialGrant, q materialQuery) ([]BookPart, e
 	if err != nil {
 		return nil, err
 	}
-	nodes := make([]string, 0, len(paths))
-	for id := range paths {
-		nodes = append(nodes, id)
-	}
-	args, cond, exact := []any{nodes}, "sp.id = $2::uuid", "false"
+	args, cond, exact := []any{slices.Collect(maps.Keys(paths))}, "sp.id = $2::uuid", "false"
 	if q.part != "" {
 		args = append(args, q.part)
 	} else {
 		args = append(args, q.text, "%"+escapeLike(q.text)+"%")
 		exact = `(lower(sp.part_number) = lower($2) OR sp.ean = $2)`
-		cond = `(` + exact + ` OR sp.part_number ILIKE $3 OR sp.name ILIKE $3 OR COALESCE(sp.manufacturer_part, '') ILIKE $3)`
+		cond = `(` + exact + ` OR sp.part_number ILIKE $3 OR sp.name ILIKE $3 OR COALESCE(sp.ean, '') ILIKE $3 OR COALESCE(sp.manufacturer_part, '') ILIKE $3)`
 	}
 	rows, err := h.db.Query(ctx, `
 		WITH st AS MATERIALIZED (
@@ -336,7 +387,7 @@ func (h *Handler) materialParts(g materialGrant, q materialQuery) ([]BookPart, e
 func (h *Handler) MaterialPickAPI(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	typ, id := chi.URLParam(r, "type"), chi.URLParam(r, "id")
-	g, code, msg := h.materialCheck(r, typ, id, MaterialPick)
+	g, code, msg := h.materialGate(r, typ, id, MaterialPick)
 	if code != 0 {
 		response.Error(w, code, msg)
 		return
