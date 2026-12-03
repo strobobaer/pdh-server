@@ -89,6 +89,12 @@ func (a *stAPI) start(uid, from, to string) (string, []*inventory.StocktakeItem)
 		} `json:"data"`
 	}
 	a.must(json.Unmarshal(w.Body.Bytes(), &res))
+	a.t.Cleanup(func() { // vor den Benutzern (person): Inventur und Buchungen verweisen auf sie
+		for _, q := range []string{`DELETE FROM stock_movements WHERE storage_node_id IN (SELECT storage_node_id FROM inventory_session_items WHERE session_id = $1::uuid)`,
+			`DELETE FROM inventory_sessions WHERE id = $1::uuid`} {
+			_, _ = a.pool.Exec(context.Background(), q, res.Data.Session.ID)
+		}
+	})
 	return res.Data.Session.ID, res.Data.Items
 }
 
@@ -308,8 +314,12 @@ func TestStocktakeItemsPartVisible(t *testing.T) {
 	for name, part := range map[string]string{"fremd": foreign, "inaktiv": gone, "unbekannt": nB, "keine Kennung": "x", "leer": ""} {
 		a.want("ergänzen, "+name, p, "POST", "/"+sid+"/items", add(part), 400, missing)
 	}
-	a.want("zuordnen, fremd", p, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, PartID: foreign, Qty: 1}), 400, missing)
+	a.want("zuordnen, fremd", p, "POST", "/"+sid+"/count", map[string]any{"items": []any{
+		map[string]any{"item_id": items[0].ID, "part_id": mine}, // ohne Menge, zählt als Zeile mit
+		stCount{ItemID: items[0].ID, PartID: mine, Qty: 1}, stCount{ItemID: items[0].ID, PartID: foreign, Qty: 1}}}, 400, `"error":"zeile 3: `+missing)
 	a.want("zuordnen", p, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, PartID: mine, Qty: 1}), 200, "")
+	a.want("veraltetes Fenster", p, "POST", "/"+sid+"/count", map[string]any{"items": []any{
+		map[string]any{"item_id": items[0].ID, "seen_part_id": "", "counted_qty": 0}}}, 409, `"error":"zeile 1: die zeile wurde inzwischen geändert`)
 	a.want("ergänzen", p, "POST", "/"+sid+"/items", add(second), 201, `"part_number"`)
 	a.want("doppelt", p, "POST", "/"+sid+"/items", add(second), 400, "schon in der zählliste")
 	a.want("fremder Ort", p, "POST", "/"+sid+"/items", map[string]string{"storage_node_id": nB, "part_id": mine}, 400, "gehört nicht zu dieser inventur")
@@ -332,6 +342,9 @@ func TestInventoryBookAPIChain(t *testing.T) {
 	booker := a.person("ibba", "inventory.book@"+a.dA)
 	viewer := a.person("ibvw", "inventory.view")
 	term := a.terminal("ibterm")
+	t.Cleanup(func() { // vor den Benutzern: die Buchungen verweisen auf sie
+		_, _ = a.pool.Exec(context.Background(), `DELETE FROM stock_movements WHERE part_id = $1::uuid`, p)
+	})
 	a.warm()
 	body := func(typ string, qty float64, extra ...string) map[string]any {
 		m := map[string]any{"type": typ, "part_id": p, "storage_node_id": nA, "qty": qty}

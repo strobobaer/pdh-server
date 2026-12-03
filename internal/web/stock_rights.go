@@ -372,33 +372,35 @@ func (h *Handler) InventoryStocktakeBookAllowed(r *http.Request, nodeIDs []strin
 // InventoryStocktakePartsAllowed: darf die Person diese Teile beim Zählen ergänzen oder
 // zuordnen (main.go, inventory.Handler.StocktakePartsAllowed)? Aktiv und mit inventory.book
 // sichtbar wie in der Teilesuche (transferParts). Ein fremdes Teil klingt wie ein fehlendes.
-func (h *Handler) InventoryStocktakePartsAllowed(r *http.Request, partIDs []string) (int, string) {
+// bad: Stelle des ersten abgelehnten Teils in partIDs (-1 = liegt nicht an einem Teil).
+func (h *Handler) InventoryStocktakePartsAllowed(r *http.Request, partIDs []string) (bad, status int, msg string) {
 	req, code, msg := h.stockAPIReq(r)
 	if code != 0 {
-		return code, msg
+		return -1, code, msg
 	}
 	const missing = "das ersatzteil gibt es nicht, oder für seine abteilung fehlt das recht zum buchen"
 	ids := make([]string, len(partIDs))
+	var valid []string
 	for i, id := range partIDs {
-		if ids[i] = strings.ToLower(strings.TrimSpace(id)); !bareUUIDRe.MatchString(ids[i]) {
-			return http.StatusBadRequest, missing
+		if ids[i] = strings.ToLower(strings.TrimSpace(id)); bareUUIDRe.MatchString(ids[i]) {
+			valid = append(valid, ids[i])
 		}
 	}
 	sc, err := h.stockScopeFor(req, "inventory.book")
 	var visible map[string]bool
 	if err == nil && !sc.none() {
-		visible, err = h.transferParts(req.Context(), sc, ids)
+		visible, err = h.transferParts(req.Context(), sc, valid)
 	}
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("teile der inventur laden")
-		return http.StatusInternalServerError, "ersatzteile nicht lesbar"
+		return -1, http.StatusInternalServerError, "ersatzteile nicht lesbar"
 	}
-	for _, id := range ids {
+	for i, id := range ids {
 		if !visible[id] {
-			return http.StatusBadRequest, missing
+			return i, http.StatusBadRequest, missing
 		}
 	}
-	return 0, ""
+	return -1, 0, ""
 }
 
 // stocktakeRights: was darf die Person an einer Inventur (nur die Rechte – ob sie noch offen

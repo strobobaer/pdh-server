@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 )
 
 func allowAll([]PartAtNode) error { return nil }
@@ -26,6 +27,9 @@ func (e *lockEnv) stocktake(t *testing.T, from, to string) (string, []*Stocktake
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { // vor den Testteilen (addPart): die Zeilen verweisen auf sie
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM inventory_sessions WHERE id = $1::uuid`, s.ID)
+	})
 	return s.ID, e.items(t, s.ID)
 }
 
@@ -60,6 +64,25 @@ func itemOf(t *testing.T, items []*StocktakeItem, part, node string) *StocktakeI
 	}
 	t.Fatalf("keine Zeile für Teil %q am Ort %s", part, node)
 	return nil
+}
+
+// blockedBy wartet, bis eine andere Verbindung auf eine Sperre von tx wartet, und liefert deren
+// Anweisung.
+func (e *lockEnv) blockedBy(t *testing.T, tx pgx.Tx) string {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		var q string
+		err := e.pool.QueryRow(context.Background(), `SELECT query FROM pg_stat_activity WHERE $1::int = ANY(pg_blocking_pids(pid)) LIMIT 1`,
+			int32(tx.Conn().PgConn().PID())).Scan(&q)
+		if err == nil {
+			return q
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal(err)
+		}
+	}
+	t.Fatal("niemand wartet auf die Sperre")
+	return ""
 }
 
 func TestStocktakeBookOnce(t *testing.T) {
@@ -159,7 +182,8 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 		t.Error("ohne Prüfung gebucht")
 	}
 	untouched("ohne Prüfung")
-	// das zweite Teil ist gesperrt, die Buchung bricht ab: auch das erste bleibt ungebucht
+	// Der Lagerplatz des zweiten Teils ist gesperrt: Das erste Teil ist in der Transaktion schon
+	// gebucht (Reihenfolge nach Teil), dann bricht die Buchung ab – auch das erste bleibt ungebucht.
 	if err := e.count(sid, CountItemInput{ItemID: i2.ID, CountedQty: fp(1)}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,14 +192,19 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if err := lockPart(ctx, tx, max(e.part, p2)); err != nil {
-		t.Fatal(err)
+	if tag, err := tx.Exec(ctx, `SELECT 1 FROM spare_part_stock WHERE part_id = $1 FOR UPDATE`, max(e.part, p2)); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("Lagerplatz sperren: %v %v", tag, err)
 	}
-	short, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
-	err = e.svc.BookStocktakeChecked(short, sid, e.uid, allowAll)
+	stop, cancel := context.WithCancel(ctx)
+	defer cancel()
+	res := make(chan error, 1)
+	go func() { res <- e.svc.BookStocktakeChecked(stop, sid, e.uid, allowAll) }()
+	if q := e.blockedBy(t, tx); !strings.Contains(q, "FROM spare_part_stock") {
+		t.Errorf("die Buchung wartet nicht am Lagerplatz des zweiten Teils: %s", q)
+	}
 	cancel()
-	if err == nil {
-		t.Error("gebucht, obwohl ein Teil gesperrt war")
+	if err := <-res; err == nil {
+		t.Error("gebucht, obwohl der Lagerplatz gesperrt war")
 	}
 	_ = tx.Rollback(ctx)
 	untouched("mittendrin abgebrochen")
@@ -272,6 +301,7 @@ func TestStocktakeCountChecked(t *testing.T) {
 		"zu große Menge": {ItemID: empty.ID, CountedQty: fp(MaxQty + 1)},
 		"fremde Zeile":   {ItemID: uuid.NewString(), CountedQty: fp(1)},
 		"keine Kennung":  {ItemID: "zeile", CountedQty: fp(1)},
+		"Zeile doppelt":  {ItemID: row.ID, CountedQty: fp(3)},
 	} {
 		err := e.count(sid, CountItemInput{ItemID: row.ID, CountedQty: fp(2)}, bad)
 		if err == nil || !strings.Contains(err.Error(), "zeile 2") {
@@ -339,6 +369,114 @@ func TestStocktakeCountAssign(t *testing.T) {
 	}
 	e.wantStock(t, "zugeordnet", p3, e.n2, 2)
 	e.wantStock(t, "ergänzt und leer gezählt", p2, e.n2, 0)
+}
+
+// Zuordnen hält die Teile über den Fremdschlüssel bis zum Ende fest. Ohne feste Reihenfolge
+// verklemmt das mit einer Buchung mehrerer Teile (lockPart, sortiert).
+func TestStocktakeCountNoDeadlock(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	p2, _ := e.addPart(t, "INVD")
+	sid, items := e.stocktake(t, e.n1, e.n2)
+	r1, r2 := itemOf(t, items, "", e.n1), itemOf(t, items, "", e.n2)
+	low, high := min(e.part, p2), max(e.part, p2)
+	tx, err := e.pool.Begin(ctx) // wie eine Buchung beider Teile
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if err := lockPart(ctx, tx, low); err != nil {
+		t.Fatal(err)
+	}
+	res := make(chan error, 1)
+	go func() { // in umgekehrter Reihenfolge, das zweite auch in anderer Schreibweise
+		up := strings.ToUpper(low)
+		res <- e.count(sid, CountItemInput{ItemID: r1.ID, PartID: &high, CountedQty: fp(1)},
+			CountItemInput{ItemID: r2.ID, PartID: &up, CountedQty: fp(2)})
+	}()
+	e.blockedBy(t, tx)
+	if err := lockPart(ctx, tx, high); err != nil {
+		t.Errorf("Buchung: %v", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Errorf("Buchung: %v", err)
+	}
+	if err := <-res; err != nil {
+		t.Fatalf("Zählen: %v", err)
+	}
+	got := e.items(t, sid)
+	itemOf(t, got, high, e.n1)
+	itemOf(t, got, low, e.n2)
+}
+
+// Ergänzen hält nur ein Teil fest: Es wartet auf eine Buchung, verklemmt aber nicht.
+func TestStocktakeAddItemWaitsForBooking(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	p2, _ := e.addPart(t, "INVW")
+	sid, _ := e.stocktake(t, e.n1, e.n1)
+	tx, err := e.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if err := lockPart(ctx, tx, min(e.part, p2)); err != nil {
+		t.Fatal(err)
+	}
+	res := make(chan error, 1)
+	go func() { _, err := e.svc.AddStocktakeItem(ctx, sid, e.n1, min(e.part, p2)); res <- err }()
+	e.blockedBy(t, tx)
+	if err := lockPart(ctx, tx, max(e.part, p2)); err != nil {
+		t.Errorf("Buchung: %v", err)
+	}
+	_ = tx.Commit(ctx)
+	if err := <-res; err != nil {
+		t.Errorf("Ergänzen: %v", err)
+	}
+}
+
+// Ein veraltetes Fenster zählt keine Zeile, deren Teil sich geändert hat (seen_part_id).
+func TestStocktakeCountSeenPart(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	p2, _ := e.addPart(t, "INVS")
+	e.put(t, e.part, e.n1, 5)
+	sid, items := e.stocktake(t, e.n1, e.n2)
+	row, empty := itemOf(t, items, e.part, e.n1), itemOf(t, items, "", e.n2)
+	if it, err := e.svc.AddStocktakeItem(ctx, sid, e.n2, p2); err != nil || it.ID != empty.ID {
+		t.Fatalf("ergänzen am leeren Platz: %+v %v", it, err)
+	}
+	none, up, other := "", strings.ToUpper(e.part), e.part
+	first := CountItemInput{ItemID: row.ID, SeenPartID: &up, CountedQty: fp(4)}
+	for name, stale := range map[string]CountItemInput{
+		"als leerer Platz gezählt": {ItemID: empty.ID, SeenPartID: &none, CountedQty: fp(0)},
+		"umgeordnet":               {ItemID: empty.ID, SeenPartID: &none, PartID: &other, CountedQty: fp(1)},
+		"anderes Teil gesehen":     {ItemID: empty.ID, SeenPartID: &other, CountedQty: fp(1)},
+	} {
+		err := e.count(sid, first, stale)
+		var se *StocktakeError
+		if !errors.Is(err, ErrStocktakeChanged) || !errors.As(err, &se) || se.Status != 409 || !strings.HasPrefix(err.Error(), "zeile 2: ") {
+			t.Errorf("%s: %v", name, err)
+		}
+		for _, it := range e.items(t, sid) {
+			if it.CountedQty != nil {
+				t.Errorf("%s: trotzdem gespeichert: %+v", name, it)
+			}
+		}
+	}
+	itemOf(t, e.items(t, sid), p2, e.n2)
+	// ohne Menge ändert sich nichts – keine Ablehnung; richtig gesehen oder ohne Angabe: gezählt
+	if err := e.count(sid, first, CountItemInput{ItemID: empty.ID, SeenPartID: &none}); err != nil {
+		t.Errorf("ohne Menge: %v", err)
+	}
+	for name, ok := range map[string]CountItemInput{
+		"richtig gesehen": {ItemID: empty.ID, SeenPartID: &p2, CountedQty: fp(2)},
+		"ohne Angabe":     {ItemID: empty.ID, CountedQty: fp(3)},
+	} {
+		if err := e.count(sid, ok); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
 }
 
 // Menge an einem leeren Platz ohne Teil: speichern ja, buchen nein – sie ginge sonst still verloren.

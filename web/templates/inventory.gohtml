@@ -285,12 +285,16 @@ async function saveStocktakeCounts(thenBook){
 
 async function cancelStocktake(){
   if(!confirm('Inventur wirklich abbrechen? Die Sperre wird aufgehoben, es wird nichts gebucht.'))return;
+  const errEl=document.getElementById('stocktake-count-error');
+  errEl.style.display='none';
   try{
     const headers={};
     if(typeof pdhToken==='function'){headers['Authorization']='Bearer '+pdhToken();}
-    await fetch('/api/v1/inventory/stocktake/'+currentStocktakeSessionID+'/cancel',{method:'POST',headers:headers,credentials:'same-origin'});
+    const res=await fetch('/api/v1/inventory/stocktake/'+currentStocktakeSessionID+'/cancel',{method:'POST',headers:headers,credentials:'same-origin'});
+    const json=await res.json();
+    if(!res.ok||json.success===false)throw new Error((json&&json.error)||'Fehler beim Abbrechen');
     closeStocktakeModal();
-  }catch(e){alert('Fehler: '+e.message);}
+  }catch(e){errEl.textContent='Fehler: '+e.message;errEl.style.display='block';}
 }
 
 // Verweise aus dem Menüband (stock_ribbon.go): /inventory#inventur öffnet die Inventur,

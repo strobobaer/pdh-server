@@ -61,9 +61,13 @@ type CreateStocktakeInput struct {
 	ToNodeID   string `json:"to_node_id"`
 }
 
+// CountItemInput: eine gezählte Zeile. PartID ordnet ihr ein Teil zu. SeenPartID ist das Teil,
+// das der Absender an der Zeile sieht ("" = leerer Platz): Steht dort inzwischen ein anderes,
+// wird nichts gespeichert (ErrStocktakeChanged). Fehlt es, wird nicht verglichen.
 type CountItemInput struct {
 	ItemID     string   `json:"item_id"`
 	PartID     *string  `json:"part_id,omitempty"`
+	SeenPartID *string  `json:"seen_part_id,omitempty"`
 	CountedQty *float64 `json:"counted_qty"`
 }
 
@@ -88,6 +92,9 @@ func (e *StocktakeError) Error() string { return e.Msg }
 var (
 	// ErrStocktakeClosed: Zählen, Ergänzen, Buchen und Abbrechen gehen nur an offenen Inventuren.
 	ErrStocktakeClosed error = &StocktakeError{http.StatusConflict, "inventur ist nicht mehr offen (schon gebucht oder abgebrochen)"}
+
+	// ErrStocktakeChanged: An der Zeile steht ein anderes Teil, als der Absender sieht.
+	ErrStocktakeChanged error = &StocktakeError{http.StatusConflict, "die zeile wurde inzwischen geändert – bitte die zählliste neu laden"}
 
 	errStocktakeNotFound error = &StocktakeError{http.StatusNotFound, "inventur nicht gefunden"}
 	errStocktakeNoPart   error = &StocktakeError{http.StatusBadRequest, "ersatzteil nicht gefunden"}
@@ -440,20 +447,37 @@ func lockStocktakeItems(ctx context.Context, tx pgx.Tx, sessionID string) ([]*St
 	return items, rows.Err()
 }
 
-// stocktakePart: Kennung des Teils in einheitlicher Schreibweise – nur, wenn es das Teil gibt.
-func stocktakePart(ctx context.Context, tx pgx.Tx, partID string) (string, error) {
+// stocktakePartID: Kennung eines Teils in einheitlicher Schreibweise ("" = keine gültige).
+func stocktakePartID(partID string) string {
 	u, err := uuid.Parse(normID(partID))
 	if err != nil {
-		return "", errStocktakeNoPart
+		return ""
 	}
-	var ok bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spare_parts WHERE id = $1)`, u.String()).Scan(&ok); err != nil {
-		return "", err
+	return u.String()
+}
+
+// lockStocktakeParts hält die Teile fest, die gleich einer Zeile zugeordnet werden, und liefert
+// die vorhandenen. Der Fremdschlüssel der Zeile sperrt sie beim Speichern ohnehin bis zum Ende
+// der Transaktion – hier aber alle vorab und sortiert wie lockPart (uuid sortiert wie ihr Text),
+// sonst verklemmt das Zählen mit Buchungen mehrerer Teile.
+func lockStocktakeParts(ctx context.Context, tx pgx.Tx, partIDs []string) (map[string]bool, error) {
+	known := map[string]bool{}
+	if len(partIDs) == 0 {
+		return known, nil
 	}
-	if !ok {
-		return "", errStocktakeNoPart
+	rows, err := tx.Query(ctx, `SELECT id::text FROM spare_parts WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE`, partIDs)
+	if err != nil {
+		return nil, err
 	}
-	return u.String(), nil
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		known[id] = true
+	}
+	return known, rows.Err()
 }
 
 // stocktakeHas: steht das Teil am Ort schon in der Liste?
@@ -468,6 +492,9 @@ func stocktakeHas(items []*StocktakeItem, partID, nodeID string) bool {
 
 // SubmitCounts speichert gezählte Mengen – alle Zeilen oder keine. Eine Zeile ohne Menge bleibt,
 // wie sie ist (das Fenster „Inventur“ schickt immer alle). Fehlertexte nennen die Zeile.
+//
+// Jede Zeile darf nur einmal vorkommen: Die Menge wäre sonst nicht eindeutig, und ein zweites
+// Speichern derselben Zeile sperrte ihr Teil außer der Reihe (lockStocktakeParts).
 func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items []CountItemInput, userID string) error {
 	return r.openStocktakeTx(ctx, sessionID, func(tx pgx.Tx) error {
 		rows, err := lockStocktakeItems(ctx, tx, sessionID)
@@ -478,8 +505,29 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 		for _, it := range rows {
 			byID[it.ID] = it
 		}
+		var parts []string
+		for _, in := range items {
+			if id := stocktakePartID(in.assigns()); id != "" {
+				parts = append(parts, id)
+			}
+		}
+		known, err := lockStocktakeParts(ctx, tx, parts)
+		if err != nil {
+			return err
+		}
+		done := map[string]bool{}
 		for i, in := range items {
-			if err := countStocktakeItem(ctx, tx, rows, byID[normID(in.ItemID)], in, userID); err != nil {
+			it := byID[normID(in.ItemID)]
+			err := checkStocktakeCount(rows, it, in, known)
+			if err == nil && done[it.ID] {
+				err = stocktakeBad("die zeile kommt mehrfach vor")
+			}
+			if err == nil && in.CountedQty != nil {
+				done[it.ID] = true
+				_, err = tx.Exec(ctx, `UPDATE inventory_session_items SET part_id=$1, counted_qty=$2, counted_by=$3, counted_at=NOW() WHERE id=$4`,
+					it.PartID, *in.CountedQty, userID, it.ID)
+			}
+			if err != nil {
 				return fmt.Errorf("zeile %d: %w", i+1, err)
 			}
 		}
@@ -487,12 +535,32 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 	})
 }
 
-func countStocktakeItem(ctx context.Context, tx pgx.Tx, rows []*StocktakeItem, it *StocktakeItem, in CountItemInput, userID string) error {
+// assigns: das Teil, das diese Eingabe der Zeile zuordnen will ("" = keins; ohne Menge wird
+// nichts gespeichert).
+func (in CountItemInput) assigns() string {
+	if in.CountedQty == nil || in.PartID == nil {
+		return ""
+	}
+	return *in.PartID
+}
+
+// checkStocktakeCount prüft eine Eingabe gegen ihre Zeile (nil = nicht in dieser Inventur) und
+// ordnet in it das Teil zu. known: vorhandene Teile (lockStocktakeParts).
+func checkStocktakeCount(rows []*StocktakeItem, it *StocktakeItem, in CountItemInput, known map[string]bool) error {
 	if it == nil {
 		return stocktakeBad("die zeile gehört nicht zu dieser inventur")
 	}
 	if in.CountedQty == nil {
 		return nil
+	}
+	if in.SeenPartID != nil {
+		now := ""
+		if it.PartID != nil {
+			now = *it.PartID
+		}
+		if normID(*in.SeenPartID) != now {
+			return ErrStocktakeChanged
+		}
 	}
 	if err := checkQty(*in.CountedQty); err != nil {
 		return stocktakeBad(err.Error())
@@ -500,34 +568,27 @@ func countStocktakeItem(ctx context.Context, tx pgx.Tx, rows []*StocktakeItem, i
 	if *in.CountedQty < 0 {
 		return stocktakeBad("menge darf nicht negativ sein")
 	}
-	if in.PartID != nil && *in.PartID != "" {
-		if err := assignStocktakePart(ctx, tx, rows, it, *in.PartID); err != nil {
-			return err
-		}
+	if part := in.assigns(); part != "" {
+		return assignStocktakePart(rows, it, stocktakePartID(part), known)
 	}
-	_, err := tx.Exec(ctx, `UPDATE inventory_session_items SET part_id=$1, counted_qty=$2, counted_by=$3, counted_at=NOW() WHERE id=$4`,
-		it.PartID, *in.CountedQty, userID, it.ID)
-	return err
+	return nil
 }
 
 // assignStocktakePart: Teil einer Zeile zuordnen oder neu zuordnen – nur an Zeilen ohne Soll
 // (leerer Platz oder ergänztes Teil). Zeilen mit Soll-Teil haben immer ein Soll ungleich 0
 // (CreateStocktakeSession); an ihnen ginge sonst die Differenz des Soll-Teils verloren.
-func assignStocktakePart(ctx context.Context, tx pgx.Tx, rows []*StocktakeItem, it *StocktakeItem, partID string) error {
-	if it.PartID != nil && *it.PartID == normID(partID) {
+func assignStocktakePart(rows []*StocktakeItem, it *StocktakeItem, partID string, known map[string]bool) error {
+	switch {
+	case it.PartID != nil && *it.PartID == partID:
 		return nil
-	}
-	if it.PartID != nil && it.ExpectedQty != 0 {
+	case it.PartID != nil && it.ExpectedQty != 0:
 		return stocktakeBad("hier wird ein anderes teil gezählt – bitte das gefundene teil am lagerort ergänzen")
-	}
-	id, err := stocktakePart(ctx, tx, partID)
-	if err != nil {
-		return err
-	}
-	if stocktakeHas(rows, id, it.StorageNodeID) {
+	case !known[partID]:
+		return errStocktakeNoPart
+	case stocktakeHas(rows, partID, it.StorageNodeID):
 		return errStocktakeDouble
 	}
-	it.PartID = &id
+	it.PartID = &partID
 	return nil
 }
 
@@ -554,9 +615,16 @@ func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNod
 		if !inSession {
 			return stocktakeBad("der lagerort gehört nicht zu dieser inventur")
 		}
-		part, err := stocktakePart(ctx, tx, partID)
+		part := stocktakePartID(partID)
+		if part == "" {
+			return errStocktakeNoPart
+		}
+		known, err := lockStocktakeParts(ctx, tx, []string{part})
 		if err != nil {
 			return err
+		}
+		if !known[part] {
+			return errStocktakeNoPart
 		}
 		if stocktakeHas(rows, part, node) {
 			return errStocktakeDouble
@@ -797,8 +865,9 @@ func (h *Handler) sessionAllowed(w http.ResponseWriter, r *http.Request, session
 }
 
 // partsVisible: sieht die Person die Teile, die sie ergänzen oder zuordnen will
-// (StocktakePartsAllowed)? false = Antwort geschrieben.
-func (h *Handler) partsVisible(w http.ResponseWriter, r *http.Request, partIDs []string) bool {
+// (StocktakePartsAllowed)? rows: Zeile der Eingabe je Teil für den Fehlertext (nil = ohne).
+// false = Antwort geschrieben.
+func (h *Handler) partsVisible(w http.ResponseWriter, r *http.Request, partIDs []string, rows []int) bool {
 	if len(partIDs) == 0 {
 		return true
 	}
@@ -806,7 +875,10 @@ func (h *Handler) partsVisible(w http.ResponseWriter, r *http.Request, partIDs [
 		response.Error(w, 503, stocktakeNotWired)
 		return false
 	}
-	if code, msg := h.StocktakePartsAllowed(r, partIDs); code != 0 {
+	if bad, code, msg := h.StocktakePartsAllowed(r, partIDs); code != 0 {
+		if bad >= 0 && rows != nil {
+			msg = fmt.Sprintf("zeile %d: %s", rows[bad], msg)
+		}
 		response.Error(w, code, msg)
 		return false
 	}
@@ -922,12 +994,13 @@ func (h *Handler) SubmitStocktakeCounts(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	var parts []string
-	for _, it := range in.Items {
-		if it.CountedQty != nil && it.PartID != nil && *it.PartID != "" {
-			parts = append(parts, *it.PartID)
+	var rows []int
+	for i, it := range in.Items {
+		if p := it.assigns(); p != "" {
+			parts, rows = append(parts, p), append(rows, i+1)
 		}
 	}
-	if !h.partsVisible(w, r, parts) {
+	if !h.partsVisible(w, r, parts, rows) {
 		return
 	}
 	if err := h.svc.SubmitCounts(r.Context(), id, &in, uid(r)); err != nil {
@@ -950,7 +1023,7 @@ func (h *Handler) AddStocktakeItem(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if !h.partsVisible(w, r, []string{in.PartID}) {
+	if !h.partsVisible(w, r, []string{in.PartID}, nil) {
 		return
 	}
 	item, err := h.svc.AddStocktakeItem(r.Context(), id, in.StorageNodeID, in.PartID)

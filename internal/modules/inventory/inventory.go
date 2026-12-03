@@ -672,13 +672,14 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // ohne Prüfung lehnen sie ab. StocktakeBookAllowed prüft beim Buchen der Inventur zusätzlich
 // jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung; läuft in der
 // Buchungstransaktion), StocktakePartsAllowed die Teile, die jemand beim Zählen ergänzt oder
-// zuordnet; ohne Prüfung lehnen diese Wege ab.
+// zuordnet (bad: Stelle des ersten abgelehnten Teils, -1 = keins bestimmt); ohne Prüfung
+// lehnen diese Wege ab.
 type Handler struct {
 	svc                   *Service
 	BookAllowed           func(r *http.Request, in *BookMovementInput) (status int, msg string)
 	StocktakeAllowed      func(r *http.Request, nodeIDs []string) (status int, msg string)
 	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
-	StocktakePartsAllowed func(r *http.Request, partIDs []string) (status int, msg string)
+	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
 }
 
 // PartAtNode: ein Teil an einem Lagerort (Zeile einer Inventur, die gebucht wird).
