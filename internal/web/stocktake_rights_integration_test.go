@@ -1,0 +1,321 @@
+//go:build integration
+
+// Rechte der Inventur (0.82.103) über die echte Kette der Schnittstelle: Rechte-Sperre,
+// Anmeldung (middleware.Auth), Handler. Dazu die Auskunft für die Seite (stocktakeRightsFor).
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Stocktake ./internal/web/
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
+
+	"pdh/internal/core/users"
+	"pdh/internal/modules/inventory"
+	"pdh/pkg/middleware"
+)
+
+// stAPI: die Inventur-Schnittstelle wie in main.go verdrahtet.
+type stAPI struct {
+	*srEnv
+	ih    *inventory.Handler
+	chain http.Handler
+}
+
+func newSTAPI(t *testing.T) *stAPI {
+	e := newSREnv(t)
+	e.h.users = users.NewService(users.NewRepository(e.pool), "test-secret", 1)
+	e.h.jwtSecret = "test-secret"
+	a := &stAPI{srEnv: e, ih: inventory.NewHandler(e.h.inv)}
+	a.ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
+	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
+	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
+	rt := chi.NewRouter()
+	rt.Mount("/api/v1/inventory", a.ih.Routes("test-secret"))
+	a.chain = e.h.PermissionGateMiddleware(rt)
+	return a
+}
+
+// call: Anfrage mit dem Token der Person (wie das Fenster „Inventur“ im Browser).
+func (a *stAPI) call(uid, method, path string, body any) *httptest.ResponseRecorder {
+	a.t.Helper()
+	b, err := json.Marshal(body)
+	a.must(err)
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
+	a.must(err)
+	r := httptest.NewRequest(method, "/api/v1/inventory/stocktake"+path, strings.NewReader(string(b)))
+	r.Header.Set("Content-Type", "application/json")
+	r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+	w := httptest.NewRecorder()
+	a.chain.ServeHTTP(w, r)
+	return w
+}
+
+// start: Inventur über die Schnittstelle anlegen.
+func (a *stAPI) start(uid, from, to string) (string, []*inventory.StocktakeItem) {
+	a.t.Helper()
+	w := a.call(uid, "POST", "", map[string]string{"from_node_id": from, "to_node_id": to})
+	if w.Code != http.StatusCreated {
+		a.t.Fatalf("Inventur anlegen: HTTP %d %s", w.Code, w.Body.String())
+	}
+	var res struct {
+		Data struct {
+			Session inventory.StocktakeSession `json:"session"`
+			Items   []*inventory.StocktakeItem `json:"items"`
+		} `json:"data"`
+	}
+	a.must(json.Unmarshal(w.Body.Bytes(), &res))
+	return res.Data.Session.ID, res.Data.Items
+}
+
+// want: Anfrage mit erwartetem Code und Text.
+func (a *stAPI) want(name, uid, method, path string, body any, code int, text string) string {
+	a.t.Helper()
+	w := a.call(uid, method, path, body)
+	if w.Code != code || !strings.Contains(w.Body.String(), text) {
+		a.t.Errorf("%s: HTTP %d %s, erwartet %d %q", name, w.Code, w.Body.String(), code, text)
+	}
+	return w.Body.String()
+}
+
+type stCount struct {
+	ItemID string  `json:"item_id"`
+	PartID string  `json:"part_id,omitempty"`
+	Qty    float64 `json:"counted_qty"`
+}
+
+func counts(c ...stCount) map[string]any { return map[string]any{"items": c} }
+
+// Wie das Fenster „Inventur“: anlegen, Liste, öffnen, zählen, buchen – mit den Rechten der
+// angemeldeten Person (bis 0.82.102 prüfte die Schnittstelle einen Gast).
+func TestStocktakeAPIChain(t *testing.T) {
+	a := newSTAPI(t)
+	root := a.node("SC-L ", "lagerort", "", "")
+	binA := a.node("SC-A ", "fach", root, a.dA)
+	binB := a.node("SC-B ", "fach", root, a.dB)
+	p := a.part("SC-P ", "")
+	a.stock(p, binA, 5)
+	counter := a.person("scba", "inventory.book@"+a.dA)
+	booker := a.person("scbc", "inventory.book@"+a.dA, "inventory.correct@"+a.dA)
+	other := a.person("scbb", "inventory.book@"+a.dB, "inventory.correct")
+	viewer := a.person("scvw", "inventory.view")
+	term := a.user("scterm", a.role, true)
+	a.grant(term, "inventory.book", "", true)
+	a.exec(`UPDATE users SET is_system_user = true WHERE id = $1::uuid`, term)
+	a.warm()
+
+	sid, items := a.start(counter, binA, binA)
+	sidB, _ := a.start(other, binB, binB)
+	if len(items) != 1 {
+		t.Fatalf("Zeilen: %+v", items)
+	}
+	row := items[0].ID
+	for _, c := range []struct {
+		name, uid string
+		own, sees bool
+	}{{"zählt in A", counter, true, true}, {"Recht in B", other, false, true}, {"nur Ansicht", viewer, false, false}, {"Terminal", term, false, false}} {
+		body := a.want(c.name+", Liste", c.uid, "GET", "/open", nil, 200, `"data":[`)
+		if strings.Contains(body, sid) != c.own || strings.Contains(body, sidB) != (c.sees && !c.own) {
+			t.Errorf("%s: offene Inventuren %s", c.name, body)
+		}
+		code, text := 404, "inventur nicht gefunden"
+		if c.own {
+			code, text = 200, row
+		}
+		a.want(c.name+", öffnen", c.uid, "GET", "/"+sid, nil, code, text)
+	}
+	a.want("unbekannte Inventur", counter, "GET", "/"+binA, nil, 404, "inventur nicht gefunden")
+	a.want("keine Kennung", counter, "GET", "/xyz", nil, 404, "inventur nicht gefunden")
+	a.want("Terminal zählt", term, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 1}), 403, "terminal")
+	a.want("fremd zählt", other, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 1}), 403, "")
+
+	a.want("negative Menge", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: -1}), 400, "negativ")
+	a.want("fremde Zeile", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: binA, Qty: 1}), 400, "gehört nicht")
+	a.want("zählen", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 3}), 200, "gespeichert")
+	// Review Focus 5: zählen ja, buchen nein
+	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", nil, 403, "für das buchen der inventur fehlt das recht bestandskorrektur")
+	if q := a.stockAt(p, binA); q != 5 {
+		t.Errorf("trotz Ablehnung gebucht: Bestand %v", q)
+	}
+	a.want("buchen", booker, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	if q := a.stockAt(p, binA); q != 3 {
+		t.Errorf("Bestand %v, erwartet 3", q)
+	}
+	for _, x := range []struct {
+		path string
+		body any
+	}{{"/book", nil}, {"/cancel", nil}, {"/count", counts(stCount{ItemID: row, Qty: 9})},
+		{"/items", map[string]string{"storage_node_id": binA, "part_id": p}}} {
+		a.want("nach dem Buchen "+x.path, booker, "POST", "/"+sid+x.path, x.body, 409, "inventur ist nicht mehr offen")
+	}
+	a.want("abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 200, "abgebrochen")
+	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 409, "inventur ist nicht mehr offen")
+}
+
+// Buchen: inventory.book an allen Orten, inventory.correct an mindestens einem – und je Zeile
+// mit Differenz beide Rechte am Ort bzw. an der Anlage des Teils.
+func TestStocktakeBookCorrect(t *testing.T) {
+	a := newSTAPI(t)
+	root := a.node("SK-L ", "lagerort", "", "")
+	binA := a.node("SK-A ", "fach", root, a.dA)
+	binB := a.node("SK-B ", "fach", root, a.dB)
+	free := a.node("SK-F ", "fach", root, "")
+	pA, pB := a.part("SK-PA ", ""), a.part("SK-PB ", "")
+	pPlantB := a.part("SK-PF ", a.plant("SK-AnlB ", a.dB))
+	none := a.person("sknone", "inventory.book")
+	corrA := a.person("skcora", "inventory.book", "inventory.correct@"+a.dA)
+	corrOnly := a.person("skcoro", "inventory.correct")
+	all := a.person("skall", "inventory.book", "inventory.correct")
+	bookA := a.person("skba", "inventory.book@"+a.dA, "inventory.correct")
+	a.warm()
+	pair := func(p, n string) []inventory.PartAtNode { return []inventory.PartAtNode{{PartID: p, NodeID: n}} }
+	ab := []string{binA, binB}
+	for _, c := range []struct {
+		name, uid string
+		nodes     []string
+		pairs     []inventory.PartAtNode
+		code      int
+		msg       string
+	}{
+		{"ohne Differenz, keine Korrektur", none, ab, nil, 403, stocktakeNoCorrect},
+		{"ohne Differenz, Korrektur an einem Ort", corrA, ab, nil, 0, ""},
+		{"ohne Differenz, Korrektur nur an fremdem Ort", corrA, []string{binB}, nil, 403, stocktakeNoCorrect},
+		{"Differenz am Ort mit Korrektur", corrA, ab, pair(pA, binA), 0, ""},
+		{"Differenz am Ort ohne Korrektur", corrA, ab, append(pair(pA, binA), pair(pB, binB)...), 403, stocktakeNoCorrect},
+		{"Ort ohne Abteilung, Anlage in B", corrA, []string{free}, pair(pPlantB, free), 403, stocktakeNoCorrect},
+		{"Ort und Teil ohne Abteilung", corrA, []string{free}, pair(pA, free), 0, ""},
+		{"Korrektur ohne Buchen", corrOnly, ab, nil, 403, "lager buchen"},
+		{"Buchen nicht an allen Orten", bookA, ab, nil, 403, stocktakeNoBook},
+		{"Buchen fehlt an der Anlage des Teils", bookA, []string{free}, pair(pPlantB, free), 403, "für ein teil dieser inventur fehlt das recht zum buchen"},
+		{"beides überall", all, append(ab, free), append(pair(pB, binB), pair(pPlantB, free)...), 0, ""},
+	} {
+		code, msg := a.h.InventoryStocktakeBookAllowed(a.req("POST", "/", c.uid, nil), c.nodes, c.pairs)
+		if code != c.code || !strings.Contains(msg, c.msg) {
+			t.Errorf("%s: %d %q, erwartet %d %q", c.name, code, msg, c.code, c.msg)
+		}
+	}
+	// Abteilungen nicht lesbar: 500, kein fehlendes Recht
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := a.req("POST", "/", all, nil)
+	r = r.WithContext(context.WithValue(ctx, "user", getUser(r)))
+	if code, _ := a.h.InventoryStocktakeBookAllowed(r, ab, pair(pA, binA)); code != http.StatusInternalServerError {
+		t.Errorf("Ladefehler: %d, erwartet 500", code)
+	}
+	if code, _ := a.h.InventoryStocktakeAllowed(a.req("POST", "/", bookA, nil), []string{strings.ToUpper(binB)}); code != http.StatusForbidden {
+		t.Errorf("fremder Ort in Großbuchstaben: %d", code)
+	}
+	// Schnittstelle: Person nicht ladbar ist 500, eine unbekannte Person 403
+	for id, want := range map[string]int{all: http.StatusInternalServerError, binA: http.StatusForbidden} {
+		c := ctx
+		if want == http.StatusForbidden {
+			c = a.ctx
+		}
+		api := httptest.NewRequest("POST", "/", nil)
+		api = api.WithContext(context.WithValue(c, middleware.UserIDKey, id))
+		if code, _ := a.h.InventoryStocktakeAllowed(api, ab); code != want {
+			t.Errorf("Person %s: %d, erwartet %d", id, code, want)
+		}
+	}
+	if rt, err := a.h.stocktakeRightsFor(r, []*inventory.StocktakeItem{{StorageNodeID: binA}}); err == nil || rt != (stocktakeRights{}) {
+		t.Errorf("Rechte bei Ladefehler: %+v %v", rt, err)
+	}
+
+	// über die Schnittstelle: die Differenz am Ort ohne Korrektur-Recht verhindert die ganze Buchung
+	a.stock(pA, binA, 5)
+	a.stock(pB, binB, 4)
+	sid, items := a.start(corrA, binA, binB)
+	var body []stCount
+	for _, it := range items {
+		body = append(body, stCount{ItemID: it.ID, Qty: it.ExpectedQty - 1})
+	}
+	a.want("zählen", corrA, "POST", "/"+sid+"/count", counts(body...), 200, "")
+	rights := func(uid string) stocktakeRights {
+		t.Helper()
+		got, err := a.h.inv.GetStocktakeItems(a.ctx, sid)
+		a.must(err)
+		rt, err := a.h.stocktakeRightsFor(a.req("GET", "/", uid, nil), got)
+		a.must(err)
+		return rt
+	}
+	for uid, want := range map[string]stocktakeRights{
+		corrA: {See: true, Count: true, BookWhy: stocktakeNoCorrect},
+		none:  {See: true, Count: true, BookWhy: stocktakeNoCorrect},
+		all:   {See: true, Count: true, Book: true},
+		bookA: {BookWhy: stocktakeNoBook},
+	} {
+		if got := rights(uid); got != want {
+			t.Errorf("Rechte: %+v, erwartet %+v", got, want)
+		}
+	}
+	a.want("Differenz in B ohne Korrektur", corrA, "POST", "/"+sid+"/book", nil, 403, stocktakeNoCorrect)
+	if x, y := a.stockAt(pA, binA), a.stockAt(pB, binB); x != 5 || y != 4 {
+		t.Errorf("trotz Ablehnung gebucht: %v %v", x, y)
+	}
+	for i, it := range items { // in B keine Differenz mehr
+		if it.StorageNodeID == binB {
+			body[i].Qty = it.ExpectedQty
+		}
+	}
+	a.want("neu zählen", corrA, "POST", "/"+sid+"/count", counts(body...), 200, "")
+	if got := rights(corrA); !got.Book {
+		t.Errorf("Rechte ohne Differenz in B: %+v", got)
+	}
+	a.want("Differenz nur in A", corrA, "POST", "/"+sid+"/book", nil, 200, "gebucht")
+	if x, y := a.stockAt(pA, binA), a.stockAt(pB, binB); x != 4 || y != 4 {
+		t.Errorf("Bestand %v %v, erwartet 4 und 4", x, y)
+	}
+}
+
+// Teile ergänzen und zuordnen: nur Teile, die die Person sieht; ohne Verdrahtung abgelehnt.
+func TestStocktakeItemsPartVisible(t *testing.T) {
+	a := newSTAPI(t)
+	binA := a.node("SI-A ", "lagerort", "", a.dA)
+	nB := a.node("SI-B ", "lagerort", "", a.dB)
+	foreign := a.part("SI-PB ", "")
+	a.stock(foreign, nB, 1)
+	mine, second, gone := a.part("SI-P1 ", ""), a.part("SI-P2 ", ""), a.part("SI-P3 ", "")
+	a.exec(`UPDATE spare_parts SET active = false WHERE id = $1::uuid`, gone)
+	p := a.person("siba", "inventory.book@"+a.dA)
+	a.warm()
+	sid, items := a.start(p, binA, binA)
+	add := func(part string) map[string]string {
+		return map[string]string{"storage_node_id": binA, "part_id": part}
+	}
+	const missing = "das ersatzteil gibt es nicht"
+	for name, part := range map[string]string{"fremd": foreign, "inaktiv": gone, "unbekannt": nB, "keine Kennung": "x", "leer": ""} {
+		a.want("ergänzen, "+name, p, "POST", "/"+sid+"/items", add(part), 400, missing)
+	}
+	a.want("zuordnen, fremd", p, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, PartID: foreign, Qty: 1}), 400, missing)
+	a.want("zuordnen", p, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, PartID: mine, Qty: 1}), 200, "")
+	a.want("ergänzen", p, "POST", "/"+sid+"/items", add(second), 201, `"part_number"`)
+	a.want("doppelt", p, "POST", "/"+sid+"/items", add(second), 400, "schon in der zählliste")
+	a.want("fremder Ort", p, "POST", "/"+sid+"/items", map[string]string{"storage_node_id": nB, "part_id": mine}, 400, "gehört nicht zu dieser inventur")
+	a.ih.StocktakePartsAllowed = nil
+	a.want("nicht verdrahtet", p, "POST", "/"+sid+"/items", add(mine), 503, "")
+	a.ih.StocktakeAllowed = nil
+	a.want("Liste nicht verdrahtet", p, "GET", "/open", nil, 503, "")
+	a.want("Inventur nicht verdrahtet", p, "GET", "/"+sid, nil, 503, "")
+}
+
+// main.go hängt alle Prüfungen der Inventur ein (ohne sie lehnt die Schnittstelle alles ab).
+func TestStocktakeHooksWired(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "cmd", "server", "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed"} {
+		if !strings.Contains(string(b), "invHandler."+n+" = webHandler.Inventory"+n) {
+			t.Errorf("main.go: %s nicht eingehängt", n)
+		}
+	}
+}

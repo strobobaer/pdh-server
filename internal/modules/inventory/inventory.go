@@ -319,24 +319,8 @@ func (r *Repository) GetStockLocations(ctx context.Context, partID string) ([]*P
 	return out, rows.Err()
 }
 
-// BookMovement bucht eine Bewegung an einem konkreten Lagerort. Aktualisiert
-// sowohl den ortsbezogenen Bestand (spare_part_stock) als auch den
-// gecachten Gesamtbestand (spare_parts.stock_qty), transaktional.
-func (r *Repository) BookMovement(ctx context.Context, m *StockMovement) error {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if err := bookTx(ctx, tx, m); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
-}
-
-// bookMovementChecked: wie BookMovement, prüft aber in der Transaktion unter der geteilten
-// Inventursperre, ob der Lagerort in einer laufenden Inventur liegt (Book). BookMovement
-// selbst bleibt ohne Prüfung – damit bucht die Inventur ihre eigenen Abweichungen.
+// bookMovementChecked bucht eine Bewegung an einem konkreten Lagerort (Book) und prüft in
+// der Transaktion unter der geteilten Inventursperre, ob er in einer laufenden Inventur liegt.
 func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -356,8 +340,9 @@ func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) 
 	return tx.Commit(ctx)
 }
 
-// bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer
-// Reservierungen genutzt).
+// bookTx: Buchung innerhalb einer bestehenden Transaktion (auch fuer Reservierungen und
+// Inventuren genutzt). Aktualisiert den Bestand am Lagerort (spare_part_stock) und den
+// gecachten Gesamtbestand (spare_parts.stock_qty).
 func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	if m.Type == MovementTransfer && m.TransferID == "" {
 		return errOneSidedTransfer
@@ -682,16 +667,18 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // Handler: Schnittstelle /api/v1/inventory. BookAllowed prüft eine Buchung über
 // POST /book über das Recht der Route hinaus (Korrektur-Recht, Abteilung je Lagerort und
 // Bezug, Bezug offen) – gesetzt von der Weboberfläche (main.go). Ohne Prüfung lehnt die
-// Route jede Buchung ab (fail-closed). StocktakeAllowed prüft die schreibenden Wege der
+// Route jede Buchung ab (fail-closed). StocktakeAllowed prüft alle Wege der
 // Inventur mit allen Lagerorten der Sitzung (Recht in der Abteilung jedes Orts, 0.82.100);
 // ohne Prüfung lehnen sie ab. StocktakeBookAllowed prüft beim Buchen der Inventur zusätzlich
-// jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung); ohne Prüfung
-// lehnt das Buchen ab.
+// jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung; läuft in der
+// Buchungstransaktion), StocktakePartsAllowed die Teile, die jemand beim Zählen ergänzt oder
+// zuordnet; ohne Prüfung lehnen diese Wege ab.
 type Handler struct {
-	svc                  *Service
-	BookAllowed          func(r *http.Request, in *BookMovementInput) (status int, msg string)
-	StocktakeAllowed     func(r *http.Request, nodeIDs []string) (status int, msg string)
-	StocktakeBookAllowed func(r *http.Request, pairs []PartAtNode) (status int, msg string)
+	svc                   *Service
+	BookAllowed           func(r *http.Request, in *BookMovementInput) (status int, msg string)
+	StocktakeAllowed      func(r *http.Request, nodeIDs []string) (status int, msg string)
+	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
+	StocktakePartsAllowed func(r *http.Request, partIDs []string) (status int, msg string)
 }
 
 // PartAtNode: ein Teil an einem Lagerort (Zeile einer Inventur, die gebucht wird).
@@ -731,6 +718,7 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Get("/stocktake/open", h.ListOpenStocktakes)
 	r.Get("/stocktake/{sessionID}", h.GetStocktake)
 	r.Post("/stocktake/{sessionID}/count", h.SubmitStocktakeCounts)
+	r.Post("/stocktake/{sessionID}/items", h.AddStocktakeItem)
 	r.Post("/stocktake/{sessionID}/book", h.BookStocktake)
 	r.Post("/stocktake/{sessionID}/cancel", h.CancelStocktake)
 	return r

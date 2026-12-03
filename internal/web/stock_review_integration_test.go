@@ -79,8 +79,8 @@ func TestStocktakeBookPartRule(t *testing.T) {
 	plantB := e.plant("STB-AnlB ", e.dB)
 	pB := e.part("STB-TeilB ", plantB)
 	e.stock(pB, bin, 3)
-	bookA := e.person("stbka", "inventory.book@"+e.dA)
-	bookB := e.person("stbkb", "inventory.book@"+e.dB)
+	bookA := e.person("stbka", "inventory.book@"+e.dA, "inventory.correct@"+e.dA)
+	bookB := e.person("stbkb", "inventory.book@"+e.dB, "inventory.correct@"+e.dB)
 	e.warm()
 	ih := inventory.NewHandler(inventory.NewService(inventory.NewRepository(e.pool)))
 	ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed

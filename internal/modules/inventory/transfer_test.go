@@ -393,10 +393,10 @@ func TestTransferNotOneSided(t *testing.T) {
 	if _, err := e.svc.BookInTx(ctx, tx, in(), e.uid); err == nil {
 		t.Error("BookInTx bucht eine einseitige Umlagerung")
 	}
-	_ = tx.Rollback(ctx)
 	m := &StockMovement{PartID: e.part, Type: MovementTransfer, Qty: 1, StorageNodeID: e.n1, CreatedBy: e.uid}
-	if err := NewRepository(e.pool).BookMovement(ctx, m); err == nil {
-		t.Error("BookMovement bucht eine einseitige Umlagerung")
+	if err := bookTx(ctx, tx, m); err == nil {
+		t.Error("bookTx bucht eine einseitige Umlagerung")
 	}
+	_ = tx.Rollback(ctx)
 	e.wantStock(t, "Quelle", e.part, e.n1, 5)
 }
