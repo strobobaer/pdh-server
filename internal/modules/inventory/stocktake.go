@@ -916,7 +916,8 @@ func (s *Service) BookStocktakeChecked(ctx context.Context, sessionID, userID st
 
 // BookRefusal: Fehler des Buchens für die Person. Lehnt die Datenbank ab, weil ein Teil oder
 // Lagerplatz gesperrt ist (Migration 073), steht das Teil mit Nummer und Name im Text – neutral, wenn
-// die Person ein Teil mit Differenz nicht sehen darf. hide: wie Handler.StocktakeItems.
+// die Person irgendein Teil der Inventur nicht sehen darf (ob es eine Differenz hatte, kann sich seit
+// der Ablehnung geändert haben). hide: wie Handler.StocktakeItems.
 func (s *Service) BookRefusal(ctx context.Context, sessionID string, err error, hide func([]*StocktakeItem) error) error {
 	if !database.IsRefusal(err) {
 		return err
@@ -925,7 +926,7 @@ func (s *Service) BookRefusal(ctx context.Context, sessionID string, err error, 
 	if lerr == nil {
 		lerr = hide(items)
 	}
-	if lerr != nil || slices.ContainsFunc(items, func(it *StocktakeItem) bool { return it.PartHidden && it.differs() }) {
+	if lerr != nil || slices.ContainsFunc(items, func(it *StocktakeItem) bool { return it.PartHidden }) {
 		return &StocktakeError{http.StatusConflict, "ein ersatzteil oder lagerplatz dieser inventur ist gesperrt – keine buchung möglich"}
 	}
 	return err
