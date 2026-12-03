@@ -799,7 +799,11 @@ func (h *Handler) PartBookingRedirect(w http.ResponseWriter, r *http.Request) {
 // Vorgang muss offen sein (Zugang mit Bezug: bis 90 Tage abgeschlossen), höchstens ein Bezug.
 // Umlagerung (seit 0.82.103): Ziel-Lagerort Pflicht, inventory.book an Quelle und Ziel, kein Bezug.
 func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMovementInput) (int, string) {
-	if u := getUser(r); u != nil && u.IsSystemUser { // Terminals buchen nur über „Material buchen“ (Schalter, Karte)
+	r, code, msg := h.stockAPIReq(r) // zuerst die Person – alle Prüfungen darunter brauchen sie
+	if code != 0 {
+		return code, msg
+	}
+	if getUser(r).IsSystemUser { // Terminals buchen nur über „Material buchen“ (Schalter, Karte)
 		return http.StatusForbidden, "terminals buchen über die seite „material buchen“"
 	}
 	perm := "inventory.book"

@@ -341,6 +341,36 @@ func TestStocktakeCountAssign(t *testing.T) {
 	e.wantStock(t, "ergänzt und leer gezählt", p2, e.n2, 0)
 }
 
+// Menge an einem leeren Platz ohne Teil: speichern ja, buchen nein – sie ginge sonst still verloren.
+func TestStocktakeBookQtyWithoutPart(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	e.put(t, e.part, e.n1, 5)
+	sid, items := e.stocktake(t, e.n1, e.n2)
+	row, empty := itemOf(t, items, e.part, e.n1), itemOf(t, items, "", e.n2)
+	count := func(q float64, part *string) {
+		t.Helper()
+		if err := e.count(sid, CountItemInput{ItemID: row.ID, CountedQty: fp(3)}, CountItemInput{ItemID: empty.ID, PartID: part, CountedQty: fp(q)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count(4, nil)
+	err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll)
+	want := "am lagerort " + empty.StorageName + " wurde eine menge ohne ersatzteil gezählt – bitte ein teil zuordnen oder 0 eintragen"
+	var se *StocktakeError
+	if !errors.As(err, &se) || se.Status != 400 || err.Error() != want {
+		t.Errorf("Menge ohne Teil: %v, erwartet %q", err, want)
+	}
+	e.wantStatus(t, sid, StocktakeOpen)
+	e.wantStock(t, "Menge ohne Teil", e.part, e.n1, 5)
+	// 0 eingetragen: geht
+	count(0, nil)
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+		t.Errorf("leerer Platz mit 0: %v", err)
+	}
+	e.wantStock(t, "gebucht", e.part, e.n1, 3)
+}
+
 func TestStocktakeAddItem(t *testing.T) {
 	e := newLockEnv(t)
 	ctx := context.Background()

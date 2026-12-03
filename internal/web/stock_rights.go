@@ -256,7 +256,7 @@ func (h *Handler) bookAllowedAt(r *http.Request, perm, pid, loc string) bool {
 
 // stockAPIReq: Anfrage mit der angemeldeten Person für getUser. Auf den Seiten steht sie schon
 // im Kontext; an der Schnittstelle kennt middleware.Auth nur die Kennung – ohne das Laden
-// prüften die Rechte einen Gast und lehnten jede Person ab (Inventur 0.82.100 bis 0.82.102).
+// prüften die Rechte einen Gast und lehnten jede Person ab (Buchen und Inventur bis 0.82.102).
 // code 0 = gefunden.
 func (h *Handler) stockAPIReq(r *http.Request) (req *http.Request, code int, msg string) {
 	if _, ok := r.Context().Value("user").(*users.User); ok {

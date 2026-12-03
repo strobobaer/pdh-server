@@ -36,6 +36,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	e.h.users = users.NewService(users.NewRepository(e.pool), "test-secret", 1)
 	e.h.jwtSecret = "test-secret"
 	a := &stAPI{srEnv: e, ih: inventory.NewHandler(e.h.inv)}
+	a.ih.BookAllowed = e.h.InventoryBookAllowed
 	a.ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
 	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
@@ -45,19 +46,33 @@ func newSTAPI(t *testing.T) *stAPI {
 	return a
 }
 
-// call: Anfrage mit dem Token der Person (wie das Fenster „Inventur“ im Browser).
+// call: Anfrage an die Inventur mit dem Token der Person (wie das Fenster im Browser).
 func (a *stAPI) call(uid, method, path string, body any) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.callInv(uid, method, "/stocktake"+path, body)
+}
+
+// callInv: wie call für einen Weg unter /api/v1/inventory.
+func (a *stAPI) callInv(uid, method, path string, body any) *httptest.ResponseRecorder {
 	a.t.Helper()
 	b, err := json.Marshal(body)
 	a.must(err)
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("test-secret"))
 	a.must(err)
-	r := httptest.NewRequest(method, "/api/v1/inventory/stocktake"+path, strings.NewReader(string(b)))
+	r := httptest.NewRequest(method, "/api/v1/inventory"+path, strings.NewReader(string(b)))
 	r.Header.Set("Content-Type", "application/json")
 	r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 	w := httptest.NewRecorder()
 	a.chain.ServeHTTP(w, r)
 	return w
+}
+
+// terminal: Systembenutzer mit inventory.book überall.
+func (a *stAPI) terminal(name string) string {
+	a.t.Helper()
+	id := a.person(name, "inventory.book")
+	a.exec(`UPDATE users SET is_system_user = true WHERE id = $1::uuid`, id)
+	return id
 }
 
 // start: Inventur über die Schnittstelle anlegen.
@@ -108,9 +123,7 @@ func TestStocktakeAPIChain(t *testing.T) {
 	booker := a.person("scbc", "inventory.book@"+a.dA, "inventory.correct@"+a.dA)
 	other := a.person("scbb", "inventory.book@"+a.dB, "inventory.correct")
 	viewer := a.person("scvw", "inventory.view")
-	term := a.user("scterm", a.role, true)
-	a.grant(term, "inventory.book", "", true)
-	a.exec(`UPDATE users SET is_system_user = true WHERE id = $1::uuid`, term)
+	term := a.terminal("scterm")
 	a.warm()
 
 	sid, items := a.start(counter, binA, binA)
@@ -305,6 +318,55 @@ func TestStocktakeItemsPartVisible(t *testing.T) {
 	a.ih.StocktakeAllowed = nil
 	a.want("Liste nicht verdrahtet", p, "GET", "/open", nil, 503, "")
 	a.want("Inventur nicht verdrahtet", p, "GET", "/"+sid, nil, 503, "")
+}
+
+// Buchen über die Schnittstelle mit der angemeldeten Person (bis 0.82.102 prüfte auch
+// InventoryBookAllowed einen Gast): Zugang, Bezug auf eine Anlage, Umbuchen mit beiden Seiten.
+func TestInventoryBookAPIChain(t *testing.T) {
+	a := newSTAPI(t)
+	nA := a.node("IB-A ", "lagerort", "", a.dA)
+	nA2 := a.node("IB-A2 ", "lagerort", "", a.dA)
+	nB := a.node("IB-B ", "lagerort", "", a.dB)
+	plantA, plantB := a.plant("IB-AnlA ", a.dA), a.plant("IB-AnlB ", a.dB)
+	p := a.part("IB-P ", "")
+	booker := a.person("ibba", "inventory.book@"+a.dA)
+	viewer := a.person("ibvw", "inventory.view")
+	term := a.terminal("ibterm")
+	a.warm()
+	body := func(typ string, qty float64, extra ...string) map[string]any {
+		m := map[string]any{"type": typ, "part_id": p, "storage_node_id": nA, "qty": qty}
+		for i := 0; i+1 < len(extra); i += 2 {
+			m[extra[i]] = extra[i+1]
+		}
+		return m
+	}
+	for _, c := range []struct {
+		name, uid string
+		body      map[string]any
+		code      int
+		text      string
+	}{
+		{"ohne Recht", viewer, body("in", 5), 403, "inventory.book"},
+		{"Terminal", term, body("in", 5), 403, "terminals buchen über die seite"},
+		{"Zugang", booker, body("in", 5), 201, `"qty_after":5`},
+		{"Korrektur nur mit Buchen", booker, body("correction", 1), 403, "keine berechtigung für diesen lagerort"},
+		{"Abgang für eigene Anlage", booker, body("out", 1, "infrastructure_id", plantA), 201, `"qty_after":4`},
+		{"Abgang für fremde Anlage", booker, body("out", 1, "infrastructure_id", plantB), 403, "recht zum buchen"},
+		{"umbuchen an fremden Ort", booker, body("transfer", 3, "to_storage_node_id", nB), 403, "ziel-lagerort"},
+		{"Terminal bucht um", term, body("transfer", 3, "to_storage_node_id", nA2), 403, "terminals buchen über die seite"},
+		{"umbuchen", booker, body("transfer", 3, "to_storage_node_id", nA2), 201, `"transfer_id"`},
+	} {
+		w := a.callInv(c.uid, "POST", "/book", c.body)
+		if w.Code != c.code || !strings.Contains(w.Body.String(), c.text) {
+			t.Errorf("%s: HTTP %d %s, erwartet %d %q", c.name, w.Code, w.Body.String(), c.code, c.text)
+		}
+	}
+	if x, y, z := a.stockAt(p, nA), a.stockAt(p, nA2), a.stockAt(p, nB); x != 1 || y != 3 || z != 0 {
+		t.Errorf("Bestand Quelle %v, Ziel %v, fremd %v, erwartet 1, 3, 0", x, y, z)
+	}
+	if by := a.id(`SELECT created_by::text FROM stock_movements WHERE part_id = $1::uuid AND type = 'transfer'`, p); by != booker {
+		t.Errorf("umgebucht von %s, erwartet %s", by, booker)
+	}
 }
 
 // main.go hängt alle Prüfungen der Inventur ein (ohne sie lehnt die Schnittstelle alles ab).

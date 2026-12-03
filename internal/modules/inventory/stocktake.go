@@ -583,7 +583,7 @@ func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNod
 // BookStocktakeSessionChecked bucht alle Abweichungen (Ist ungleich Soll) als Inventurbuchungen
 // und schließt die Inventur – eine Transaktion, ganz oder gar nicht. Damit endet auch die
 // Buchungssperre der Orte (sie gilt nur für offene Inventuren; hier gilt sie deshalb nicht).
-// Alle Zeilen müssen gezählt sein.
+// Alle Zeilen müssen gezählt sein, eine Menge größer 0 braucht ein Teil.
 //
 // check bekommt Teil und Ort jeder Zeile mit Abweichung aus den gesperrten Zeilen, also genau
 // das, was gebucht wird; ein Fehler bricht ab und kommt unverändert zurück.
@@ -611,6 +611,15 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	for _, it := range items {
 		if it.CountedQty == nil {
 			return stocktakeBad("es sind noch nicht alle positionen gezählt worden")
+		}
+	}
+	for _, it := range items {
+		if it.PartID == nil && *it.CountedQty != 0 { // ginge sonst still verloren
+			var name string
+			if err := tx.QueryRow(ctx, `SELECT name FROM storage_nodes WHERE id = $1`, it.StorageNodeID).Scan(&name); err != nil {
+				return err
+			}
+			return stocktakeBad("am lagerort " + name + " wurde eine menge ohne ersatzteil gezählt – bitte ein teil zuordnen oder 0 eintragen")
 		}
 	}
 	if err := check(StocktakeBookPairs(items)); err != nil {
