@@ -1798,15 +1798,15 @@ und 3 drückt bis auf Weiteres der Anwender.
     Inventur-Buchung; Sperre `treeMoveMu` nur für Verschieben/Bearbeiten, je Prozess);
     Inventur buchen prüft die Zeilen vor `BookStocktakeSession` ohne Sperre – wer
     parallel selbst zählt, kann im engen Fenster eine Zeile umsetzen (mit 0.82.103
-    prüfen und buchen in einer Momentaufnahme); `POST /api/v1/inventory/{id}` setzt die
+    behoben: prüfen und buchen in einer Transaktion über gesperrten Zeilen); `POST /api/v1/inventory/{id}` setzt die
     Anlage eines Teils ohne die Prüfungen der Oberfläche (Bestand, mit den Lesewegen
     der Schnittstelle); Meldungen von `checkStructure` nennen den Namen des
     Elternknotens auch bei fremder Abteilung (nur per selbst gebauter Anfrage);
     Tiefengrenze 50 in den Sichten `storage_department`/`infrastructure_department`
     (tiefere Ketten erben keine Abteilung); klassisches Lager (`storage.gohtml`)
     setzt bei 4xx weiter `isError = false` (Bestand, nur neue Lagerort-Seite behoben).
-    Ausblick **0.82.103**: Umbuchen und Inventur als eigene Seiten
-    (`inventory.book` zum Zählen, `inventory.correct` zum Buchen der Differenzen).
+    **0.82.103** (Umbuchen und Inventur als eigene Seiten, `inventory.book` zum
+    Zählen, `inventory.correct` zum Buchen der Differenzen) ist gebaut, siehe Punkt 47.
 
 45. **0.82.102 Archivierte Vorgänge an der Anlage, zurückholen** (Wunsch des
     Anwenders 02.12.2026: „archivierte Vorgänge sollen weiterhin im Anlagenstamm
@@ -1839,10 +1839,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     248, 6 Rechte bei admin und manager, aktiv jetzt `pdh` 10.10.0.14). Im Browser
     geprüft (72 Ansichten ohne Überlauf und Konsolenfehler; Schreibschutz 423, Reiter
     „Vorgänge“ an der Anlage, Ansicht „Archiv“, beide Wege des Zurückholens samt Historie,
-    Tage bis Archiv überall 10; Testdaten entfernt, Prüfkonto gesperrt). Kleine Befunde:
-    im neuen Rahmen fehlt am Ticket die Taste „Archivieren“ (Handbuch nennt sie, nur die
-    Route `POST /records/ticket/{id}/archive` gibt es); Reiter „Vorgänge“ bei 390 px innen
-    breiter (Spalte „Zuständig“ abgeschnitten). Nicht im Browser gesehen: Nachtlauf 02:30,
+    Tage bis Archiv überall 10; Testdaten entfernt, Prüfkonto gesperrt). Kleine Befunde,
+    mit 0.82.103 behandelt: Die Taste „Archivieren“ gibt es seit 01.10.2026 in keinem
+    Rahmen mehr (nur noch die Route `POST /records/{art}/{id}/archive`) – **entschieden
+    (Anwender 03.12.2026: „Lassen wir so“): Sie kommt nicht zurück**, das Handbuch nennt
+    sie nicht mehr; sofort archiviert nur das Verwerfen im Leitstand und das Verwerfen
+    einer Aufgabe, sonst der nächtliche Lauf. Reiter „Vorgänge“ bei 390 px: Zeilen stehen
+    jetzt untereinander, nichts mehr abgeschnitten. Nicht im Browser gesehen: Nachtlauf 02:30,
     Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
     mit Sicherung). Bestand, nicht aus diesem Paket:
     Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
@@ -1884,6 +1887,39 @@ und 3 drückt bis auf Weiteres der Anwender.
     Stillstand, „1 Rüstzeiten“, Wartezeit zählt in die 2 h des Auftrags. Frage an den
     Anwender: Der Kommentar-Import verlangt noch „Schreiben erlaubt“ an der
     Verbindung – soll das entfallen?
+
+47. **0.82.103 Umbuchen und Inventur** (Entwurf
+    `docs/superpowers/specs/2026-12-02-baum-detail-paket2-material-design.md`, Abschnitte 4,
+    5 und 7; Plan `docs/superpowers/plans/2026-12-03-umbuchen-inventur.md`, vom Anwender am
+    03.12.2026 freigegeben („Passt“); Ledger
+    `.superpowers/sdd/2026-12-03-umbuchen-inventur/`). **Gebaut** (03.12.2026) auf Branch
+    `feature/umbuchen-inventur` (lokal; Migration 249 `249_stock_transfer_id`, kein neues
+    Recht): Seite `/inventory/transfer` (mehrere Teile, beide Seiten mit derselben
+    `transfer_id` in einer Transaktion, `inventory.book` an beiden Orten, Skript
+    `pdh-book.js` wie „Material buchen“, am Terminal mit dessen Schalter und Karte); Seiten
+    `/inventory/stocktake` und `/inventory/stocktake/{id}` (ein Lagerort samt Unterorten,
+    Scannen, zu mehreren zählen ohne stilles Überschreiben, `pdh-stocktake.js`); Buchen der
+    Inventur in einer Transaktion, genau einmal, mit `inventory.book` an allen Orten und
+    `inventory.correct` an mindestens einem Ort und je Differenz. Entscheidungen im Ledger
+    (Rulings 1–18), u. a.: Bestand direkt an Orten mit Unterorten wird mitgezählt; eine Menge
+    ohne Teil lehnt das Buchen ab; am Anlagenterminal gibt es keine Inventur; bleibt beim
+    Buchen die Antwort aus, sperrt die Seite und lässt den Stand neu laden. Mit behoben:
+    Inventur-Fenster (seit 0.82.100) und `POST /api/v1/inventory/book` (seit 0.82.97) prüften
+    an der Schnittstelle einen Gast und lehnten jede Person ab (`stockAPIReq`). Skripttests
+    mit Node: `TestStocktakeScriptBehaviour`, `TestBookScriptBehaviour`. Lokal im Browser
+    geprüft (Prüfdatenbank im Labor, Fiori/Fluent, hell/dunkel, 390/1366 px, beide Rahmen).
+    Offen: Schlussprüfung, Merge, Testverbund samt Browserprüfung dort, 10.10.0.202 (Anwender,
+    mit Sicherung). Nicht gesehen: echter Handscanner, Terminal mit Karte im Browser,
+    fremdsprachige Oberfläche (ro, tr, mk nicht von Muttersprachlern geprüft). Testreste in
+    `pdh_test` bleiben stehen (Anwender 03.12.2026). Bekannte Grenzen: Das klassische
+    Inventur-Fenster speichert immer alle ausgefüllten Zeilen und hat keinen Schutz vor dem
+    Überschreiben (Handbuch: alle dieselbe Oberfläche); an einem leeren Lagerort mit
+    Unterorten kann während der Inventur gebucht werden (er hat keine Zeile); die Lesewege
+    `/api/v1/inventory` und `/api/v1/storage` haben weder Recht noch Abteilung (Bestand,
+    Punkt 44); Fehlertexte aus dem Buchungskern sind nur deutsch. Bestand, nicht aus diesem
+    Paket: `mayClearProjectInfra` (`internal/web/projects_handler.go`) prüft an
+    `POST /api/v1/projects/{id}/edit` ebenfalls einen Gast – eine leere Anlage wird auch mit
+    `projects.edit` überall abgelehnt; die Projektseite ist nicht betroffen.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
