@@ -189,6 +189,8 @@ var historyActionLabels = map[string]string{
 	"assign": "Zuständigkeit aus Kategorie",
 	// Aus dem Archiv zurückgeholt (0.82.102, archive.Reopen): Feld status mit altem und neuem Status.
 	"unarchive": "Aus dem Archiv zurückgeholt",
+	// Verknüpfter Vorgang ist erledigt, dieser bleibt offen (0.82.103, synclink.LinkedRefused).
+	"still_open": "Nicht mit abgeschlossen",
 }
 
 // historyFieldLabels: deutsche Beschriftung technischer Feldnamen. Felder, die schon

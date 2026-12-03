@@ -62,9 +62,6 @@ func TestStorageGoneStocktake(t *testing.T) {
 			{"Schnittstelle", "DELETE", "/api/v1/storage/" + id, nil, http.StatusConflict},
 			{"deaktivieren", "POST", "/records/state/storage/" + id, url.Values{"action": {"deactivate"}}, 0},
 		} {
-			if id == top && x.name == "deaktivieren" {
-				continue // schaltet nur den einen Knoten ab, nicht seine Unterorte
-			}
 			w := send(x.method, x.path, x.form)
 			if (x.code != 0 && w.Code != x.code) || !strings.Contains(w.Body.String(), "SG-Regal") || !strings.Contains(w.Body.String(), "läuft eine Inventur") {
 				t.Errorf("%s: HTTP %d %.300s", x.name, w.Code, w.Body.String())

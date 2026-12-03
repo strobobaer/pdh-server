@@ -239,7 +239,7 @@ func LinkedRefused(ctx context.Context, db interface {
 	}
 	log.Warn().Err(err).Str("typ", refType).Str("id", id).Msg("synclink: verknüpfter Vorgang bleibt offen")
 	if _, herr := db.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, message, created_by)
-		VALUES ($1, $2::uuid, 'status', $3, NULLIF($4, '')::uuid)`, refType, id,
+		VALUES ($1, $2::uuid, 'still_open', $3, NULLIF($4, '')::uuid)`, refType, id,
 		"Verknüpfter Vorgang ist erledigt, dieser bleibt offen: "+err.Error(), userID); herr != nil {
 		log.Error().Err(herr).Str("typ", refType).Str("id", id).Msg("synclink: verlauf schreiben")
 	}
