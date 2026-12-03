@@ -554,7 +554,7 @@ func buildStocktakeView(lang string, open bool, items []*inventory.StocktakeItem
 				row.EAN = ""
 			}
 		}
-		if open && it.ReservedQty > 0 {
+		if it.ReservedQty > 0 { // nur an offenen Inventuren
 			row.Reserved = formatQty(it.ReservedQty)
 		}
 		if it.CountedQty != nil {
@@ -915,7 +915,7 @@ func (h *Handler) StocktakeBookWeb(w http.ResponseWriter, r *http.Request) {
 		booked = p
 		return inventory.StocktakeDenied(h.InventoryStocktakeBookAllowed(r, nodes, p))
 	}); err != nil {
-		h.stocktakeFail(w, r, id, nil, err)
+		h.stocktakeFail(w, r, id, nil, h.inv.BookRefusal(r.Context(), id, err, func(items []*inventory.StocktakeItem) error { return h.InventoryStocktakeItems(r, items) }))
 		return
 	}
 	h.StocktakeBooked(r.Context(), booked)

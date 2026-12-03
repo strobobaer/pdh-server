@@ -94,7 +94,8 @@ func (h *Handler) recordLocked(ctx context.Context, module, id string) bool {
 }
 
 // markForDeletion merkt einen Stammdatensatz zum Loeschen vor und
-// deaktiviert ihn sofort (keine neue Verwendung mehr).
+// deaktiviert ihn sofort (keine neue Verwendung mehr). Ein Lagerort mit laufender
+// Inventur (auch an einem Unterort) wird abgelehnt: *storage.StocktakeOpenError.
 func (h *Handler) markForDeletion(ctx context.Context, module, id, reason, userID string) error {
 	mi, ok := recordModules[module]
 	if !ok || !masterModules[module] {
@@ -105,6 +106,11 @@ func (h *Handler) markForDeletion(ctx context.Context, module, id, reason, userI
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if module == "storage" {
+		if err := storage.GuardStocktake(ctx, tx, id); err != nil {
+			return err
+		}
+	}
 	var active bool
 	var title string
 	if err := tx.QueryRow(ctx, fmt.Sprintf(`SELECT active, COALESCE(%s, '') FROM %s WHERE id = $1::uuid`, mi.TitleExpr, mi.Table), id).Scan(&active, &title); err != nil {
@@ -439,6 +445,11 @@ func (h *Handler) cleanupOne(ctx context.Context, module, id string) (string, st
 	check := checkDeletable(ctx, h.db, module, id)
 	if check.Deletable {
 		err := pgx.BeginFunc(ctx, h.db, func(tx pgx.Tx) error {
+			if module == "storage" {
+				if err := storage.GuardStocktake(ctx, tx, id); err != nil {
+					return err
+				}
+			}
 			for _, q := range []string{
 				`DELETE FROM record_categories WHERE module = $1 AND record_id = $2::uuid`,
 				`DELETE FROM record_field_values WHERE module = $1 AND record_id = $2::uuid`,

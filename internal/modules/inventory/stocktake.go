@@ -57,7 +57,7 @@ type StocktakeItem struct {
 	PartNumber    string     `json:"part_number,omitempty"`
 	PartHidden    bool       `json:"-"` // Teil einer anderen Abteilung: Name neutral, keine Nummer (Handler.StocktakeItems)
 	ExpectedQty   float64    `json:"expected_qty"`
-	ReservedQty   float64    `json:"reserved_qty,omitempty"` // jetzt am Ort reserviert – schon abgebucht, also nicht im Soll
+	ReservedQty   float64    `json:"reserved_qty,omitempty"` // offene Inventur: jetzt am Ort reserviert – schon abgebucht, also nicht im Soll
 	CountedQty    *float64   `json:"counted_qty,omitempty"`
 	CountedBy     *string    `json:"counted_by,omitempty"`
 	CountedAt     *time.Time `json:"counted_at,omitempty"`
@@ -107,6 +107,8 @@ var (
 	// der Absender sieht.
 	ErrStocktakeChanged error = &StocktakeError{http.StatusConflict, "die zeile wurde inzwischen geändert – bitte die zählliste neu laden"}
 
+	errStocktakeRange error = &StocktakeError{http.StatusConflict, "der bereich hat sich gerade geändert – bitte erneut anlegen"}
+
 	errStocktakeNotFound error = &StocktakeError{http.StatusNotFound, "inventur nicht gefunden"}
 	errStocktakeNoPart   error = &StocktakeError{http.StatusBadRequest, "ersatzteil nicht gefunden"}
 	errStocktakeDouble   error = &StocktakeError{http.StatusBadRequest, "das ersatzteil steht an diesem lagerort schon in der zählliste"}
@@ -141,9 +143,15 @@ type rangeNode struct {
 	Leaf bool
 }
 
+// rangeQuerier: Pool oder Transaktion.
+type rangeQuerier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // resolveSubtree: nodeID und alle aktiven Lagerorte darunter.
-func (r *Repository) resolveSubtree(ctx context.Context, nodeID string) ([]rangeNode, error) {
-	rows, err := r.db.Query(ctx, `
+func resolveSubtree(ctx context.Context, q rangeQuerier, nodeID string) ([]rangeNode, error) {
+	rows, err := q.Query(ctx, `
 		WITH RECURSIVE sub AS (
 			SELECT id, parent_id FROM storage_nodes WHERE id = $1 AND active = true
 			UNION ALL
@@ -172,11 +180,11 @@ func (r *Repository) resolveSubtree(ctx context.Context, nodeID string) ([]range
 // Grundlage für die Rechteprüfung und für die Zeilen der Inventur (CreateStocktakeSession).
 // Beide muessen Geschwister mit demselben Elternknoten sein (oder beide
 // oberste Ebene ohne Elternknoten).
-func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID string) ([]rangeNode, error) {
+func resolveRange(ctx context.Context, q rangeQuerier, fromNodeID, toNodeID string) ([]rangeNode, error) {
 	fromNodeID, toNodeID = normID(fromNodeID), normID(toNodeID)
 	parentOf := func(id, which string) (parent *string, err error) {
 		if _, err = uuid.Parse(id); err == nil {
-			err = r.db.QueryRow(ctx, `SELECT parent_id::text FROM storage_nodes WHERE id=$1 AND active=true`, id).Scan(&parent)
+			err = q.QueryRow(ctx, `SELECT parent_id::text FROM storage_nodes WHERE id=$1 AND active=true`, id).Scan(&parent)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return nil, err
 			}
@@ -207,7 +215,7 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 		siblingsQuery = `SELECT id::text FROM storage_nodes WHERE parent_id=$1 AND active=true ORDER BY name`
 		args = append(args, *fromParent)
 	}
-	rows, err := r.db.Query(ctx, siblingsQuery, args...)
+	rows, err := q.Query(ctx, siblingsQuery, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +251,7 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 
 	var result []rangeNode // die Teilbäume von Geschwistern überschneiden sich nicht
 	for _, nodeID := range rangeNodes {
-		sub, err := r.resolveSubtree(ctx, nodeID)
+		sub, err := resolveSubtree(ctx, q, nodeID)
 		if err != nil {
 			return nil, err
 		}
@@ -252,19 +260,34 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 	return result, nil
 }
 
+// sameNodes: dieselben Orte, Reihenfolge egal (jeder kommt einmal vor).
+func sameNodes(a, b []rangeNode) bool {
+	in := make(map[string]bool, len(a))
+	for _, n := range a {
+		in[n.ID] = true
+	}
+	for _, n := range b {
+		if !in[n.ID] {
+			return false
+		}
+	}
+	return len(a) == len(b)
+}
+
 // CreateStocktakeSession legt die Inventur über alle Lagerorte des Bereichs an: je Teil mit Bestand
 // eine Zeile, an einem leeren Ort ohne Unterorte eine Platzhalterzeile. Ein leerer Ort mit
 // Unterorten bekommt keine. Jeder Ort mit Zeilen ist bis zum Buchen oder Abbrechen gesperrt.
 //
-// Der Bereich wird genau einmal ermittelt: check bekommt alle seine Orte (auch leere Oberorte) zur
-// Prüfung der Rechte, und nur aus ihnen entstehen die Zeilen – ein Ort, der danach in den Bereich
-// kommt, ist nicht dabei. Ein Fehler von check bricht ab und kommt unverändert zurück. check läuft
-// vor der Inventursperre, hält also keine Buchung auf.
+// check bekommt alle Orte des Bereichs (auch leere Oberorte) zur Prüfung der Rechte, und nur aus
+// ihnen entstehen die Zeilen. Ein Fehler von check bricht ab und kommt unverändert zurück. check läuft
+// vor der Inventursperre, hält also keine Buchung auf. Unter der Sperre muss der Bereich noch
+// dieselben Orte haben (errStocktakeRange): Einer kann dazwischen ausgeblendet oder verschoben worden
+// sein – ausblenden und löschen nehmen dieselbe Sperre geteilt (storage.GuardStocktake).
 func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toNodeID, userID string, check func(nodeIDs []string) error) (*StocktakeSession, []*StocktakeItem, error) {
 	if check == nil {
 		return nil, nil, errors.New("inventur anlegen: prüfung der rechte fehlt")
 	}
-	nodes, err := r.resolveRange(ctx, fromNodeID, toNodeID)
+	nodes, err := resolveRange(ctx, r.db, fromNodeID, toNodeID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -289,6 +312,15 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, stocktakeLockName); err != nil {
 		return nil, nil, err
 	}
+	now, err := resolveRange(ctx, tx, fromNodeID, toNodeID)
+	var refused *StocktakeError // z. B. gewählter Ort ausgeblendet
+	if err != nil && !errors.As(err, &refused) {
+		return nil, nil, err
+	}
+	if refused != nil || !sameNodes(nodes, now) {
+		return nil, nil, errStocktakeRange
+	}
+	nodes = now                            // dieselben Orte; welcher Unterorte hat, gilt jetzt
 	stock := map[string][]*StocktakeItem{} // Zeilen je Ort mit Bestand
 	stockRows, err := tx.Query(ctx, `SELECT storage_node_id::text, part_id::text, qty FROM spare_part_stock
 		WHERE storage_node_id = ANY($1::uuid[]) AND qty <> 0`, ids)
@@ -374,8 +406,9 @@ func (r *Repository) GetStocktakeSession(ctx context.Context, sessionID string) 
 const stocktakeItemSQL = `
 		SELECT isi.id, isi.session_id, isi.storage_node_id, COALESCE(sn.name,''),
 			isi.part_id, COALESCE(sp.name,''), COALESCE(sp.part_number,''),
-			isi.expected_qty, COALESCE(rv.qty, 0)::float8, isi.counted_qty, isi.counted_by, isi.counted_at
+			isi.expected_qty, CASE WHEN ses.status = 'open' THEN COALESCE(rv.qty, 0) ELSE 0 END::float8, isi.counted_qty, isi.counted_by, isi.counted_at
 		FROM inventory_session_items isi
+		JOIN inventory_sessions ses ON ses.id = isi.session_id
 		JOIN storage_nodes sn ON isi.storage_node_id = sn.id
 		LEFT JOIN spare_parts sp ON isi.part_id = sp.id
 		LEFT JOIN (SELECT part_id, storage_node_id, SUM(qty) AS qty FROM spare_part_reservations GROUP BY 1, 2) rv
@@ -880,6 +913,23 @@ func (s *Service) AddStocktakeItem(ctx context.Context, sessionID, storageNodeID
 func (s *Service) BookStocktakeChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error) error {
 	return s.repo.BookStocktakeSessionChecked(ctx, sessionID, userID, check)
 }
+
+// BookRefusal: Fehler des Buchens für die Person. Lehnt die Datenbank ab, weil ein Teil oder
+// Lagerplatz gesperrt ist (Migration 073), steht das Teil mit Nummer und Name im Text – neutral, wenn
+// die Person ein Teil mit Differenz nicht sehen darf. hide: wie Handler.StocktakeItems.
+func (s *Service) BookRefusal(ctx context.Context, sessionID string, err error, hide func([]*StocktakeItem) error) error {
+	if !database.IsRefusal(err) {
+		return err
+	}
+	items, lerr := s.GetStocktakeItems(ctx, sessionID)
+	if lerr == nil {
+		lerr = hide(items)
+	}
+	if lerr != nil || slices.ContainsFunc(items, func(it *StocktakeItem) bool { return it.PartHidden && it.differs() }) {
+		return &StocktakeError{http.StatusConflict, "ein ersatzteil oder lagerplatz dieser inventur ist gesperrt – keine buchung möglich"}
+	}
+	return err
+}
 func (s *Service) CancelStocktake(ctx context.Context, sessionID, userID string) error {
 	return s.repo.CancelStocktakeSession(ctx, sessionID, userID)
 }
@@ -1170,7 +1220,7 @@ func (h *Handler) BookStocktake(w http.ResponseWriter, r *http.Request) {
 		booked = pairs
 		return StocktakeDenied(h.StocktakeBookAllowed(r, nodes, pairs))
 	}); err != nil {
-		stocktakeFail(w, err)
+		stocktakeFail(w, h.svc.BookRefusal(r.Context(), id, err, func(items []*StocktakeItem) error { return h.stocktakeItems(r, items) }))
 		return
 	}
 	if h.StocktakeBooked != nil {

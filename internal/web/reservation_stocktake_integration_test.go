@@ -269,4 +269,7 @@ func TestReservationInCountList(t *testing.T) {
 	if html := x.page(e.uid, "/inventory/stocktake/"+s.ID, 200); strings.Contains(html, "reserviert: 2</small>") { // heutige Reservierungen sagen nichts über damals
 		t.Error("geschlossene Inventur zeigt heutige Reservierungen")
 	}
+	if items, err := e.h.inv.GetStocktakeItems(context.Background(), s.ID); err != nil || items[0].ReservedQty != 0 { // auch an der Schnittstelle
+		t.Errorf("geschlossen: reserviert %v (%v)", items[0].ReservedQty, err)
+	}
 }

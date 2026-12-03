@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"pdh/internal/core/storage"
 	"pdh/pkg/middleware"
 )
 
@@ -254,7 +256,12 @@ func (h *Handler) ChangeTrackingMiddleware(next http.Handler) http.Handler {
 						return
 					}
 					if err := h.markForDeletion(r.Context(), module, id, "Löschanforderung (Schnittstelle)", uid); err != nil {
-						http.Error(w, err.Error(), http.StatusBadRequest)
+						code := http.StatusBadRequest
+						var open *storage.StocktakeOpenError
+						if errors.As(err, &open) { // am Lagerort läuft eine Inventur
+							code = http.StatusConflict
+						}
+						http.Error(w, err.Error(), code)
 						return
 					}
 					w.Header().Set("Content-Type", "application/json")

@@ -31,7 +31,7 @@ im Kapitel „Versionen & Updates“ an.
 - Eine gezählte Menge ohne Ersatzteil ging beim Buchen der Inventur still verloren; jetzt lehnt PDH das Buchen ab, bis ein Teil zugeordnet ist.
 - Die Zählliste im Inventur-Fenster zeigte nach dem Anlegen „undefined“ statt der Namen von Lagerort und Teil.
 - Wurde während einer Inventur reserviertes Material zurückgebucht (auch durch Löschen oder Verwerfen des Vorgangs), ging es beim Buchen der Inventur verloren; jetzt lehnt PDH das bis zum Ende der Inventur ab und nennt den Lagerort.
-- Ein Lagerort mit laufender Inventur lässt sich nicht mehr löschen oder ausblenden.
+- Ein Lagerort, an dem oder unter dem eine Inventur läuft, lässt sich nicht mehr löschen, zum Löschen vormerken oder deaktivieren.
 - Das Inventur-Fenster nennt jetzt den Grund, wenn ein gesperrtes Teil oder ein gesperrter Lagerplatz das Buchen verhindert.
 - Kanban-Karten folgen jetzt auch dem Bestand, den eine Inventur gebucht hat.
 - „Material buchen“ meldete bei kleinen Dezimalmengen (z. B. 0,1 und 0,2 bei Bestand 0,3) fälschlich „nicht genug Bestand“.

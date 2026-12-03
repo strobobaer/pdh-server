@@ -223,7 +223,7 @@ function renderStocktakeItems(items,session){
   if(!items||items.length===0){box.innerHTML='<div style="color:var(--muted);font-size:12px">Keine Positionen</div>';return;}
   box.innerHTML=items.map(it=>{
     const isPlaceholder=!it.part_id;
-    const label=isPlaceholder?'<span style="color:var(--muted);font-style:italic">Leerer Platz</span>':escapeHtml(it.part_name)+' ('+escapeHtml(it.part_number)+')';
+    const label=isPlaceholder?'<span style="color:var(--muted);font-style:italic">Leerer Platz</span>':escapeHtml(it.part_name)+(it.part_number?' ('+escapeHtml(it.part_number)+')':'');
     const countedVal=(it.counted_qty!==undefined&&it.counted_qty!==null)?it.counted_qty:'';
     return `<div class="li" style="flex-direction:column;align-items:stretch;gap:6px" data-item-id="${it.id}">
       <div style="display:flex;gap:8px;align-items:center">

@@ -1917,7 +1917,10 @@ und 3 drückt bis auf Weiteres der Anwender.
     Das trifft jeden Weg, der Reservierungen ohne Verbrauch entfernt (Zurückbuchen, Merkliste,
     Löschen, Verwerfen, Überspringen, Abgleich); Ablehnungen aus Triggern kommen in Go als
     `database.Refusal` (409 mit deren Text, `response.Fail`). Lagerorte mit laufender Inventur
-    sind nicht löschbar und nicht ausblendbar (`storage.GuardStocktake`).
+    (auch an einem Unterort) sind nicht löschbar, nicht vormerkbar und nicht deaktivierbar:
+    Jede Stelle, die `storage_nodes.active` auf false setzt oder Orte löscht, nimmt
+    `storage.GuardStocktake`. `DELETE /api/v1/storage/{id}` fängt schon
+    `ChangeTrackingMiddleware` ab (Löschvormerkung), nicht `storage.Handler.Delete`.
     Offen: Nachprüfung, Merge, Testverbund samt Browserprüfung dort, 10.10.0.202 (Anwender,
     mit Sicherung). Nicht gesehen: echter Handscanner, Terminal mit Karte im Browser,
     fremdsprachige Oberfläche (ro, tr, mk nicht von Muttersprachlern geprüft). Testreste in

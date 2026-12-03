@@ -788,32 +788,40 @@ func TestStocktakeCountSeenQtyOtherPart(t *testing.T) {
 	}
 }
 
-// Anlegen: Geprüft werden genau die Orte, aus denen die Inventur entsteht – ein Ort, der erst
-// während der Prüfung in den Bereich kommt, ist nicht dabei. Ohne Prüfung geht nichts.
+// Anlegen: Geprüft werden genau die Orte, aus denen die Inventur entsteht. Ändert sich der Bereich
+// zwischen Prüfung und Inventursperre, entsteht keine. Ohne Prüfung geht nichts.
 func TestStocktakeCreateChecked(t *testing.T) {
 	e := newLockEnv(t)
 	ctx := context.Background()
 	e.put(t, e.part, e.n1, 5)
 	e.put(t, e.part, e.n2, 3)
-	in := &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}
-	if _, _, err := e.svc.CreateStocktake(ctx, in, e.uid, nil); err == nil {
+	if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid, nil); err == nil {
 		t.Fatal("ohne Prüfung der Rechte angelegt")
 	}
-	s, items, err := e.svc.CreateStocktake(ctx, in, e.uid, func(nodes []string) error {
-		if len(nodes) != 1 || nodes[0] != e.n1 {
-			t.Errorf("geprüfte Orte: %v", nodes)
+	for _, c := range []struct {
+		name, from, to, change, undo string
+	}{
+		{"Ort kommt dazu", e.n1, e.n1, `UPDATE storage_nodes SET parent_id = $1::uuid WHERE id = $2::uuid`, `UPDATE storage_nodes SET parent_id = $3::uuid WHERE id = $2::uuid AND $1::uuid IS NOT NULL`},
+		{"Ort ausgeblendet", e.parent, e.parent, `UPDATE storage_nodes SET active = false WHERE id = $2::uuid AND $1::uuid IS NOT NULL`, `UPDATE storage_nodes SET active = true WHERE id = $2::uuid AND $1::uuid IS NOT NULL AND $3::uuid IS NOT NULL`},
+		{"gewählter Ort ausgeblendet", e.n2, e.n2, `UPDATE storage_nodes SET active = false WHERE id = $2::uuid AND $1::uuid IS NOT NULL`, `UPDATE storage_nodes SET active = true WHERE id = $2::uuid AND $1::uuid IS NOT NULL AND $3::uuid IS NOT NULL`},
+	} {
+		_, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: c.from, ToNodeID: c.to}, e.uid, func([]string) error {
+			_, err := e.pool.Exec(ctx, c.change, e.n1, e.n2)
+			return err
+		})
+		var se *StocktakeError
+		if !errors.As(err, &se) || se.Status != 409 || !strings.Contains(se.Msg, "bereich hat sich gerade geändert") {
+			t.Errorf("%s: %v, erwartet „bereich hat sich gerade geändert“", c.name, err)
 		}
-		_, err := e.pool.Exec(ctx, `UPDATE storage_nodes SET parent_id = $1::uuid WHERE id = $2::uuid`, e.n1, e.n2)
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+		if n := e.num(t, `SELECT COUNT(*)::float8 FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid); n != 0 {
+			t.Errorf("%s: trotzdem angelegt", c.name)
+			_, _ = e.pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid)
+		}
+		if _, err := e.pool.Exec(ctx, c.undo, e.n1, e.n2, e.parent); err != nil {
+			t.Fatal(err)
+		}
 	}
-	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM inventory_sessions WHERE id = $1::uuid`, s.ID) })
-	if len(items) != 1 || items[0].StorageNodeID != e.n1 {
-		t.Errorf("Zeilen: %d, der nicht geprüfte Ort ist dabei", len(items))
-	}
-	if _, err := e.svc.Book(ctx, e.in(e.n2), e.uid); err != nil {
-		t.Errorf("der nicht geprüfte Ort ist gesperrt: %v", err)
+	if _, items := e.stocktake(t, e.parent, e.parent); len(items) != 2 {
+		t.Errorf("unverändert: %d Zeilen, erwartet 2", len(items))
 	}
 }

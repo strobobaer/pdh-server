@@ -567,3 +567,30 @@ func TestStocktakeAPICreateUnreadable(t *testing.T) {
 		t.Error("das Fenster öffnet eine Inventur ohne Zeilen nicht neu")
 	}
 }
+
+// Ein gesperrtes Teil, das die Person nur neutral sieht, steht auch im Sperrtext der Datenbank nicht
+// beim Namen. Buchen darf sie es: Ort ohne Abteilung, Teil ohne Anlage, aber mit Bestand in B.
+func TestStocktakeRefusalNeutral(t *testing.T) {
+	a := newSTAPI(t)
+	x := &stWeb{srEnv: a.srEnv, rt: chi.NewRouter()}
+	x.rt.Post("/inventory/stocktake/{id}/book", a.h.StocktakeBookWeb)
+	free, atB := a.node("RN-Frei ", "fach", "", ""), a.node("RN-B ", "fach", "", a.dB)
+	part := a.part("RNFREMD ", "")
+	a.stock(part, free, 5)
+	a.stock(part, atB, 1)
+	anna, chef := a.person("rnan", "inventory.book@"+a.dA, "inventory.correct@"+a.dA), a.person("rnch", "inventory.book", "inventory.correct", "inventory.view")
+	a.warm()
+	sid, items := a.start(anna, free, free)
+	a.want("zählen", anna, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, Qty: 4}), 200, "gespeichert")
+	a.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, part)
+	if b := a.want("Schnittstelle", anna, "POST", "/"+sid+"/book", nil, http.StatusConflict, "gesperrt"); strings.Contains(b, "RNFREMD") {
+		t.Errorf("Schnittstelle nennt das Teil: %s", b)
+	}
+	if r := x.json("Seite", anna, "/inventory/stocktake/"+sid+"/book", map[string]any{}, http.StatusConflict); strings.Contains(r.Error, "RNFREMD") || !strings.Contains(r.Error, "gesperrt") {
+		t.Errorf("Seite: %s", r.Error)
+	}
+	a.want("mit Recht überall", chef, "POST", "/"+sid+"/book", nil, http.StatusConflict, "RNFREMD")
+	if r := x.json("Seite, Recht überall", chef, "/inventory/stocktake/"+sid+"/book", map[string]any{}, http.StatusConflict); !strings.Contains(r.Error, "RNFREMD") {
+		t.Errorf("Seite, Recht überall: %s", r.Error)
+	}
+}
