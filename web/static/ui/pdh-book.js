@@ -1,7 +1,8 @@
 /* Material buchen (material_book.go, inventory_book.gohtml, 0.82.97): Positionsliste, Teilesuche
    und Scan, Bezug (Vorgang suchen), Warnung „Lagerort wird leer“, Buchen/Abbrechen (auch aus dem
    Menüband über window.pdhBook) und am Terminal das Halten der Kartensitzung. Die Positionen
-   bleiben nach einem Fehler im Browser (sessionStorage) und werden nach dem Buchen geleert.
+   bleiben nach einem Fehler im Browser (sessionStorage) und werden nach dem Buchen geleert; ebenso
+   die Notiz, denn der Server schickt nur ihren Anfang zurück (bookKeepText).
    Dieselbe Positionsliste trägt die Seite „Umbuchen“ (stock_transfer.go, inventory_transfer.gohtml,
    0.82.103): dort gelten „Von Lagerort“ und „Nach Lagerort“ für alle Zeilen (MOVE). */
 (function () {
@@ -54,13 +55,24 @@
   function save() {
     try { sessionStorage.setItem(KEY, JSON.stringify(rows)); } catch (e) { /* privat: ohne Merken */ }
   }
+  var notes = form.querySelector('textarea[name="notes"]');
+  function keepNotes(v) {
+    try { if (v) sessionStorage.setItem(KEY + '_notes', v); else sessionStorage.removeItem(KEY + '_notes'); } catch (e) { /* privat: ohne Merken */ }
+  }
+  // gekürzte Notiz („Anfang…“) durch die gemerkte ersetzen, wenn es dieselbe ist
+  function restoreNotes() {
+    var full = '', got = notes.value;
+    try { full = sessionStorage.getItem(KEY + '_notes') || ''; } catch (e) { full = ''; }
+    if (/…$/.test(got) && full.indexOf(got.slice(0, -1)) === 0) notes.value = full;
+  }
   var MAXQ = 1000000; // wie inventory.MaxQty – schützt vor Scannercodes im Mengenfeld
+  function round3(v) { return Math.round(v * 1000) / 1000; } // wie der Server: 0,1 + 0,2 ist 0,3
   // Summe aller Zeilen mit demselben Teil am selben Lagerort (zwei Zeilen dürfen den Bestand nicht überziehen)
   function sumAt(r) {
-    return rows.reduce(function (s, x) { var q = num(x.qty); return s + (x.part.id === r.part.id && x.loc === r.loc && !isNaN(q) ? q : 0); }, 0);
+    return round3(rows.reduce(function (s, x) { var q = num(x.qty); return s + (x.part.id === r.part.id && x.loc === r.loc && !isNaN(q) ? q : 0); }, 0));
   }
   function warnFor(r) {
-    var have = stockAt(r.part, r.loc), q = num(r.qty), a = art();
+    var have = round3(stockAt(r.part, r.loc)), q = num(r.qty), a = art();
     if (isNaN(q) || !isFinite(q) || q < 0 || q > MAXQ || (a !== 'correct' && q <= 0)) return { level: 'err', text: T('Bitte eine gültige Menge eingeben') };
     if (!r.loc) return { level: 'err', text: MOVE ? T('Bitte „Von Lagerort“ wählen') : T('Kein Bestand') };
     // wiederhergestellte Zeilen: erst nach frisch geladenem Bestand buchbar
@@ -382,6 +394,7 @@
     if (rows.length && !window.confirm(T('Eingaben verwerfen?'))) return;
     rows = [];
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
+    keepNotes('');
     location.href = data.back || '/inventory';
   }
   var sending = false;
@@ -403,6 +416,7 @@
       return;
     }
     sending = true;
+    keepNotes(notes.value.trim());
     document.getElementById('mb-submit').disabled = true;
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
   });
@@ -411,8 +425,10 @@
   if (data.restore) { // nur nach einer abgelehnten Buchung: die Eingaben kommen zurück
     try { rows = JSON.parse(sessionStorage.getItem(KEY) || '[]') || []; } catch (e) { rows = []; }
     rows = rows.filter(function (r) { return r && r.part && r.part.id; });
+    restoreNotes();
   } else {
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
+    keepNotes('');
   }
   // gemerkte Zeilen tragen den Bestand von damals: Teiledaten (Lagerorte, Bestand) frisch holen
   function refreshRows() {

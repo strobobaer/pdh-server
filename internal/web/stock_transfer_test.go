@@ -1,9 +1,12 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -148,5 +151,47 @@ func TestStockTransferScript(t *testing.T) {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("pdh-book.js ohne %q", want)
 		}
+	}
+}
+
+// Verhalten des Skripts (testdata/book_dom.js) mit dem HTML der echten Vorlagen: Dezimalmengen genau
+// in Höhe des Bestands, eine lange Notiz übersteht die Rückkehr nach einem Fehler.
+func TestBookScriptBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	part := BookPart{ID: "p1", Number: "6205", Name: "Lager", Unit: "Stk", Loc: "n1", Locs: []BookLoc{{ID: "n1", Path: "Regal 1", Qty: 0.3}}}
+	move := stockTransferTestData(false)
+	move.Prefill, move.Notes = nil, ""
+	failed := move
+	failed.Error, failed.Restore, failed.Notes = "nicht genug bestand", true, bookKeepText(strings.Repeat("д", 400))
+	book := MaterialBookData{BaseData: BaseData{Lang: "de", Page: "inventory-book", Title: "Material buchen"},
+		Arts: bookArts, Art: "out", Target: "infra", Storages: move.Storages, Once: "abc"}
+	book.Look = book.Brand.DefaultLook()
+	b, err := json.Marshal(map[string]any{"part": part, "umbuchen": workContentRender(t, "inventory_transfer", move),
+		"umbuchenFehler": workContentRender(t, "inventory_transfer", failed), "entnahme": workContentRender(t, "inventory_book", book)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "fixtures.json")
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-book.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "book_dom.js"), js, f).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// Nach einem Fehler gehen die Texte in der Adresse zurück: höchstens 300 Zeichen, sonst sprengte eine
+// lange kyrillische Notiz (sechs Zeichen je Buchstabe) den Platz für den Antwortkopf im nginx.
+func TestBookKeepText(t *testing.T) {
+	long := bookKeepText(strings.Repeat("д", 1000))
+	if n := len([]rune(long)); n != 301 || !strings.HasSuffix(long, "…") {
+		t.Errorf("%d Zeichen", n)
+	}
+	if s := bookKeepText("  kurz "); s != "kurz" {
+		t.Errorf("kurz: %q", s)
 	}
 }

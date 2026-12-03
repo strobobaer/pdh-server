@@ -99,8 +99,8 @@
   // busy: eine Anfrage läuft (höchstens eine zugleich); locked: es wird gebucht oder abgebrochen,
   // die Seite nimmt nichts an; booking: „Buchen“ ist unterwegs (speichern, fragen, buchen)
   var busy = false, leaving = false, locked = false, booking = false, waiters = [], focusBack = null;
-  // idle: wenn keine Anfrage mehr läuft und ihre Antwort übernommen ist
-  function idle(fn) { if (busy) waiters.push(fn); else fn(); }
+  // idle: wenn keine Anfrage mehr läuft und ihre Antwort übernommen ist (jede Funktion höchstens einmal)
+  function idle(fn) { if (!busy) fn(); else if (waiters.indexOf(fn) < 0) waiters.push(fn); }
   function lock(on) {
     if (locked === on) return;
     locked = on;
@@ -108,13 +108,24 @@
     root.inert = on;
     if (!on && focusBack && root.contains(focusBack)) focusBack.focus();
   }
+  // call: eine Anfrage mit Zeitlimit. e.unsure: Es kam keine Antwort des PDH – offen, ob der Auftrag
+  // ausgeführt wurde.
   function call(path, body) {
     if (busy) return Promise.reject({ busy: true });
     busy = true;
     root.setAttribute('aria-busy', 'true');
     var opt = { credentials: 'same-origin', pdhQuiet: true, cache: 'no-store' };
     if (body) { opt.method = 'POST'; opt.headers = { 'Content-Type': 'application/json' }; opt.body = JSON.stringify(body); }
-    return fetch(URL0 + path, opt).then(function (r) {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, tmo = null, sec = path === '/book' ? 120 : 30;
+    if (ctl) opt.signal = ctl.signal;
+    var limit = new Promise(function (ok, no) {
+      tmo = setTimeout(function () {
+        no({ unsure: true, error: fill(T('Der Server antwortet nicht (%d Sekunden gewartet). Deine Eingaben stehen noch da.'), sec) });
+        if (ctl) ctl.abort();
+      }, sec * 1000);
+    });
+    function end() { clearTimeout(tmo); done(); }
+    return Promise.race([limit, fetch(URL0 + path, opt).then(function (r) {
       if (r.redirected && /\/login/.test(r.url)) throw { error: T('Bitte neu anmelden') };
       return r.text().then(function (t) {
         var d = null;
@@ -122,11 +133,11 @@
         if (!r.ok && d && d.error) throw d;
         // Klartext kommt vom PDH (Rechte, Wartung, Spiegel), eine HTML-Seite von einem Rechner davor
         if (!r.ok && !d && t.trim() && !/^\s*</.test(t) && !/html/.test(r.headers.get('Content-Type') || '')) throw { error: t.trim().slice(0, 200) };
-        if (!r.ok || !d) throw { error: fill(T('Der Server hat unerwartet geantwortet (HTTP %d). Deine Eingaben stehen noch da.'), r.status) };
+        if (!r.ok || !d) throw { unsure: true, error: fill(T('Der Server hat unerwartet geantwortet (HTTP %d). Deine Eingaben stehen noch da.'), r.status) };
         return d;
       });
-    }, function () { throw { error: T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.') }; })
-      .then(function (d) { done(); return d; }, function (e) { done(); throw e; });
+    }).catch(function (e) { throw e && e.error ? e : { unsure: true, error: T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.') }; })])
+      .then(function (d) { end(); return d; }, function (e) { end(); throw e; });
   }
   function done() {
     busy = false;
@@ -159,7 +170,9 @@
   // apply: Antwort des Servers übernehmen. Gleiche Zeile mit gleichem Teil: Stand übernehmen, eigene
   // offene Eingabe behalten und eine inzwischen andere Menge daneben nennen. Steht dort jetzt ein
   // anderes Teil, zählt der Stand des Servers; die eigene Eingabe wird nie darauf übertragen, sondern
-  // daneben genannt. seen: die Person hat gerade bewusst neu geladen.
+  // daneben genannt (lost: die erste solche Zeile, auf die noch nichts hingewiesen hat).
+  // seen: die Person hat gerade bewusst neu geladen.
+  var lost = null;
   function apply(d, seen) {
     var t = document.createElement('template'), byID = {};
     t.innerHTML = '<table>' + d.html + '</table>';
@@ -179,7 +192,10 @@
           if (!open || seen) o.dataset.seen = n.dataset.ist;
           n = o;
         } else if (o) {
-          if (x.dirty && x.v !== null && x.v !== parse(n.dataset.ist)) n.dataset.note = fill(T('Nicht übernommen: deine Eingabe %s galt für „%s“'), inp(o).value, partText(o));
+          if (x.dirty && x.v !== null && x.v !== parse(n.dataset.ist)) {
+            n.dataset.note = fill(T('Nicht übernommen: deine Eingabe %s galt für „%s“'), inp(o).value, partText(o));
+            lost = lost || { row: n.dataset.id, note: n.dataset.note };
+          }
           var focus = o.contains(document.activeElement);
           o.replaceWith(n);
           if (focus) inp(n).focus();
@@ -216,9 +232,17 @@
   }
 
   // save: offene Eingaben speichern (ohne: Liste auffrischen). Ergebnis false = nicht gespeichert.
+  // Läuft schon eine Anfrage, wartet höchstens ein Speichern – und läuft nur, wenn danach noch etwas
+  // offen und nichts schiefgegangen ist: Die Meldung davor bleibt sonst stehen.
+  var nextSave = null;
   function save() {
     if (locked) return Promise.resolve(false);
-    if (busy) return new Promise(function (ok) { idle(function () { ok(save()); }); });
+    if (busy) {
+      nextSave = nextSave || new Promise(function (ok) {
+        idle(function () { nextSave = null; ok(errBox.hidden && (!dirtyRows().length || save())); });
+      });
+      return nextSave;
+    }
     var ds = dirtyRows(), bad = ds.filter(function (tr) { return stateOf(tr).err; })[0];
     if (bad) { say('warn', partText(bad) + ': ' + stateOf(bad).err); jump(bad); return Promise.resolve(false); }
     clearError();
@@ -242,6 +266,7 @@
     call('?zeilen=1').then(function (d) {
       apply(d, true);
       var noted = rows().filter(function (tr) { return tr.dataset.note; });
+      lost = null; // die Meldung hier nennt sie
       if (!noted.length) { say('ok', T('Zählliste ist aktuell')); return; }
       say('warn', fill(T('%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.'), noted.length));
       jump(noted[0]);
@@ -249,9 +274,29 @@
   }
   function leave(d) { leaving = true; location.href = d.url; } // die Seite bleibt gesperrt
   function unlock(e) { lock(false); fail(e); }
-  // typed: Kam während des Speicherns oder der Nachfrage eine Eingabe dazu? Dann nicht buchen – die
-  // Seite schlösse die Inventur mit dem alten Wert, und die Eingabe wäre weg.
+  // unsure: „Buchen“ blieb ohne Antwort – es kann gebucht sein. Die Liste bleibt gesperrt, bedienbar ist
+  // nur die Meldung mit „Stand ansehen“ (lädt die Seite neu; gebucht heißt dort: nur lesen). Verloren
+  // geht nichts, vor dem Buchen war alles gespeichert.
+  function unsure() {
+    root.inert = false;
+    Array.prototype.forEach.call(root.children, function (c) { c.inert = c !== errBox; });
+    leaving = true;
+    fail({ closed: true, error: T('Der Server hat nicht geantwortet. Es ist offen, ob gebucht wurde. Bitte „Stand ansehen“.') });
+    errBox.querySelector('[data-st="reopen"]').focus();
+  }
+  // gone: Hat ein Speichern eine eigene Eingabe verworfen (anderes Teil in der Zeile)? Einmal hinweisen.
+  function gone() {
+    var x = lost, tr = x ? rowByID(x.row) : null;
+    lost = null;
+    if (!tr) return false;
+    jump(tr);
+    say('warn', fill(T('Noch nicht gebucht. %s. Bitte die Zeile prüfen und noch einmal buchen.'), x.note));
+    return true;
+  }
+  // typed: Kam während des Speicherns oder der Nachfrage eine Eingabe dazu, oder wurde eine verworfen?
+  // Dann nicht buchen – die Seite schlösse die Inventur mit dem alten Wert, und die Eingabe wäre weg.
   function typed() {
+    if (gone()) return true;
     if (adding) { say('warn', T('Noch nicht gebucht: Ein Teil wird gerade ergänzt. Bitte danach noch einmal buchen.')); return true; }
     var tr = dirtyRows()[0];
     if (!tr) return false;
@@ -261,6 +306,7 @@
   function book() {
     if (locked || booking) return;
     if (busy) { idle(book); return; }
+    if (gone()) return;
     if (bookBtn.getAttribute('aria-disabled') === 'true') { say('warn', bookBtn.title); return; }
     booking = true;
     save().then(function (ok) {
@@ -276,7 +322,7 @@
       if (typed()) return;
       lock(true);
       say('busy', T('Buche …'));
-      call('/book', {}).then(leave).catch(unlock);
+      call('/book', {}).then(leave).catch(function (e) { if (e.unsure) unsure(); else unlock(e); });
     });
   }
   function cancel() {
@@ -292,7 +338,7 @@
 
   // ── Scannen, suchen, Teil ergänzen oder zuordnen ──
   var assignTo = null; // Kennung des leeren Platzes, dem das nächste Teil zugeordnet wird
-  var adding = false;  // ein Teil wartet auf das laufende Speichern
+  var adding = null;   // {p, node}: dieses Teil wartet auf das laufende Speichern
   var pending = null;  // gefundenes Teil, für das noch der Lagerort fehlt
   var seq = 0, timer = null;
   function groupOf(node) { return all('tbody.st-group').filter(function (g) { return g.dataset.node === node; })[0]; }
@@ -352,17 +398,26 @@
   }
   function offer(p, node, row) { button(T('Teil ergänzen'), p.number + ' ' + p.name, function () { add(p, node, row); }); }
   // add: Teil am Ort ergänzen bzw. der Zeile row (Kennung) zuordnen. Läuft gerade ein Speichern, wartet
-  // es; scheitert das, bleibt das Teil als Angebot stehen.
-  function add(p, node, row) {
-    if (locked || adding) return;
-    if (busy) {
-      adding = true;
+  // es; scheitert das, bleibt das Teil als Angebot stehen. Warten kann nur ein Teil – ein zweites bleibt
+  // als Angebot stehen, auch wenn das erste drankommt (keep: inzwischen wurde weiter gesucht).
+  function add(p, node, row, keep) {
+    var label = p.number + ' ' + p.name;
+    if (locked) return;
+    if (adding) {
+      if (adding.p.id === p.id && adding.node === node) return; // Doppelklick
       if (!hits.textContent) offer(p, node, row);
-      say('busy', fill(T('Wird nach dem Speichern ergänzt: %s'), p.number + ' ' + p.name));
+      say('warn', fill(T('Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.'), label, adding.p.number + ' ' + adding.p.name));
+      return;
+    }
+    if (busy) {
+      adding = { p: p, node: node };
+      if (!hits.textContent) offer(p, node, row);
+      var mark = seq;
+      say('busy', fill(T('Wird nach dem Speichern ergänzt: %s'), label));
       idle(function () {
-        adding = false;
-        if (errBox.hidden) add(p, node, row);
-        else say('warn', fill(T('Noch nicht ergänzt: %s. Bitte zuerst die Meldung oben beachten.'), p.number + ' ' + p.name));
+        adding = null;
+        if (errBox.hidden) add(p, node, row, seq !== mark);
+        else say('warn', fill(T('Noch nicht ergänzt: %s. Bitte zuerst die Meldung oben beachten.'), label));
       });
       return;
     }
@@ -372,15 +427,16 @@
     var empty = at || all('tr.st-row', groupOf(node)).filter(function (tr) { return !tr.dataset.part && tr.dataset.ist === ''; })[0];
     var v = empty ? stateOf(empty).v : null, withQty = typeof v === 'number' && v === v;
     clearError();
-    clearFind();
+    if (!keep) clearFind();
+    var since = seq;
     say('busy', T('Speichere …'));
     (withQty ? call('/counts', { items: [{ id: empty.dataset.id, seen: '', seen_qty: empty.dataset.seen, part: p.id, qty: String(v) }] }) : call('/items', { node: node, part: p.id }))
       .then(function (d) {
         setAssign(null);
         apply(d);
         var tr = rowByID(d.row || empty.dataset.id);
-        say('ok', fill(T('Ergänzt: %s'), p.number + ' ' + p.name));
-        if (tr) jump(tr, true);
+        say('ok', fill(T('Ergänzt: %s'), label));
+        if (tr && !keep && seq === since) jump(tr, true); // wer schon weiter sucht, bleibt im Suchfeld
       }).catch(fail);
   }
   function ask(param, value, then) {
@@ -440,6 +496,7 @@
     if (!e.target.classList.contains('st-qty')) return;
     var tr = e.target.closest('tr');
     delete tr.dataset.note;
+    if (lost && lost.row === tr.dataset.id) lost = null;
     paint(tr);
     summary();
   });

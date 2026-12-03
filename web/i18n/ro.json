@@ -2054,5 +2054,10 @@
  "Nicht gespeicherte Eingaben gehen verloren.": "Datele nesalvate se pierd.",
  "Wird nach dem Speichern ergänzt: %s": "Se adaugă după salvare: %s",
  "Noch nicht ergänzt: %s. Bitte zuerst die Meldung oben beachten.": "Încă neadăugat: %s. Vezi mai întâi mesajul de sus.",
- "Noch nicht gebucht: Ein Teil wird gerade ergänzt. Bitte danach noch einmal buchen.": "Încă neînregistrat: se adaugă o piesă. Înregistrează din nou după aceea."
+ "Noch nicht gebucht: Ein Teil wird gerade ergänzt. Bitte danach noch einmal buchen.": "Încă neînregistrat: se adaugă o piesă. Înregistrează din nou după aceea.",
+ "Der Server antwortet nicht (%d Sekunden gewartet). Deine Eingaben stehen noch da.": "Serverul nu răspunde (s-au așteptat %d secunde). Datele tale sunt încă aici.",
+ "Der Server hat nicht geantwortet. Es ist offen, ob gebucht wurde. Bitte „Stand ansehen“.": "Serverul nu a răspuns. Nu se știe dacă s-a înregistrat. Apasă „Vezi starea”.",
+ "Noch nicht gebucht. %s. Bitte die Zeile prüfen und noch einmal buchen.": "Încă neînregistrat. %s. Verifică rândul și înregistrează din nou.",
+ "Noch nicht ergänzt: %s. Zuerst kommt „%s“ – danach bitte noch einmal wählen.": "Încă neadăugat: %s. Mai întâi vine „%s” – apoi alege din nou.",
+ "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen.": "Locurile de depozitare nu au putut fi încărcate. Încearcă din nou."
 }

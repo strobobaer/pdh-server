@@ -308,6 +308,7 @@ func TestStocktakeScriptBehaviour(t *testing.T) {
 		"zwei":         view(row{"r1", "n1", "p1", "A", 5, "5"}, row{"r2", "n1", "p2", "B", 5, "5"}),
 		"zwei4":        view(row{"r1", "n1", "p1", "A", 5, "4"}, row{"r2", "n1", "p2", "B", 5, "5"}),
 		"zwei41":       view(row{"r1", "n1", "p1", "A", 5, "4"}, row{"r2", "n1", "p2", "B", 5, "1"}),
+		"zweiFremd":    view(row{"r1", "n1", "p7", "FREMD", 5, "3"}, row{"r2", "n1", "p2", "B", 5, "4"}),
 		"leer":         view(row{"r1", "n1", "", "", 0, ""}, row{"r2", "n1", "p2", "B", 5, ""}),
 		"leerFremd":    view(row{"r1", "n1", "p7", "FREMD", 0, "3"}, row{"r2", "n1", "p2", "B", 5, ""}),
 		"zweimal":      view(row{"r1", "n1", "p1", "A", 0, ""}, row{"r2", "n2", "p1", "A", 5, ""}),

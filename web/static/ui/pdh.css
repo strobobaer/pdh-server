@@ -942,7 +942,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .mb .btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .st{--st-pad:var(--sp-6)} /* Innenabstand von .main: feste Leisten bis an den Rand */
 .st .mb-go{bottom:calc(-1*var(--st-pad));z-index:2}
-.st[inert]{opacity:.6} /* es wird gebucht oder abgebrochen */
+.st[inert],.st>[inert]>*{opacity:.6} /* es wird gebucht oder abgebrochen; .st>: ohne Antwort, nur die Meldung bleibt bedienbar (feste Leisten bleiben deckend) */
 .st-open{text-decoration:none}
 .st-info{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:baseline;font-size:var(--fs-md);overflow-wrap:anywhere}
 .st-info small{color:var(--muted);font-size:var(--fs-sm);margin-left:auto}
@@ -986,6 +986,19 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .st-row.st-on{box-shadow:inset var(--sp-1) 0 0 var(--accent)}.st-row.st-on td:first-child{box-shadow:none}
 .st-row.st-dirty{background:var(--warn-soft)}.st-row.st-bad{background:var(--err-soft)}.st-tbl .st-row td{background:none}
 .st .mb-go{flex-wrap:nowrap}.st .mb-go .btn{padding:0 var(--sp-2);flex:0 1 auto;min-height:44px;justify-content:center}.st .mb-go .mb-submit{flex:1 1 auto}.st .mb-go .btn:not(.mb-submit) .ti{display:none}}
+
+/* Reiter „Vorgänge“ der Anlage (widgets/infra_records.gohtml): am Handy Zeilen untereinander */
+.ir-title{min-width:140px;overflow-wrap:anywhere}
+.ir-title a{color:var(--text)}
+.ir-state{white-space:nowrap}
+.ir-l{display:none;color:var(--muted)}
+@media (max-width:760px){.ir-tbl,.ir-tbl tbody{display:block}.ir-tbl thead{display:none}
+.ir-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
+.ir-tbl tr td{display:block;border:0;padding:0;background:none}
+.ir-tbl td:empty{display:none}
+.ir-tbl tr td:first-child{flex:1 1 auto;color:var(--muted)}
+.ir-tbl tr td.ir-title{flex:1 1 100%;order:1;font-size:var(--fs-md)}.ir-tbl td:nth-child(n+4){order:2}
+.ir-l{display:inline}}
 
 /* Archivierter Vorgang (0.82.102): Sperrtext oben auf der Detailseite */
 .rec-archived-note{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-s);background:var(--info-soft);color:var(--text);font-size:var(--fs-md)}

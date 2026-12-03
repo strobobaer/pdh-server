@@ -52,11 +52,21 @@ func (h *Handler) stockScopeForUserID(ctx context.Context, uid string) (stockSco
 // stockVisiblePaths: aktive Lagerorte mit Pfad wie storagePaths, aber nur die für sc
 // sichtbaren; der Pfad nennt nur sichtbare Namen (ein fremder Elternknoten fehlt darin).
 // foreign: aktive Orte, die sc nicht sieht (Anzeige „Lagerort einer anderen Abteilung“).
-// Mit sc.All genau wie storagePaths.
+// Mit sc.All genau wie storagePaths. Fehler beim Laden: protokolliert, bis dahin gelesene Orte.
 func (h *Handler) stockVisiblePaths(ctx context.Context, sc stockScope) ([]partnerOption, map[string]string, map[string]bool) {
+	list, byID, foreign, err := h.loadStockPaths(ctx, sc)
+	if err != nil {
+		componentLog("lager").Warn().Err(err).Msg("sichtbare lagerorte laden")
+	}
+	return list, byID, foreign
+}
+
+// loadStockPaths: wie stockVisiblePaths, mit Fehler – für Seiten, die sonst „gibt es nicht, oder dort
+// fehlt das Recht“ melden würden.
+func (h *Handler) loadStockPaths(ctx context.Context, sc stockScope) ([]partnerOption, map[string]string, map[string]bool, error) {
 	byID, foreign := map[string]string{}, map[string]bool{}
 	if h.db == nil {
-		return nil, byID, foreign
+		return nil, byID, foreign, nil
 	}
 	vis := stockNodeVisibleSQL("n", 1)
 	rows, err := h.db.Query(ctx, `
@@ -68,8 +78,7 @@ func (h *Handler) stockVisiblePaths(ctx context.Context, sc stockScope) ([]partn
 			FROM storage_nodes n JOIN t ON n.parent_id = t.id WHERE n.active
 		) SELECT id::text, vis, path FROM t ORDER BY path`, sc.sqlDepts())
 	if err != nil {
-		componentLog("lager").Warn().Err(err).Msg("sichtbare lagerorte laden")
-		return nil, byID, foreign
+		return nil, byID, foreign, err
 	}
 	defer rows.Close()
 	var list []partnerOption
@@ -86,7 +95,7 @@ func (h *Handler) stockVisiblePaths(ctx context.Context, sc stockScope) ([]partn
 		list = append(list, partnerOption{Value: id, Label: path})
 		byID[id] = path
 	}
-	return list, byID, foreign
+	return list, byID, foreign, rows.Err()
 }
 
 // stockNodePath: Pfad eines Lagerorts für die Anzeige – sichtbarer Pfad, sonst „Lagerort

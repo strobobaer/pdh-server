@@ -146,7 +146,10 @@ func (h *Handler) stocktakePlaces(r *http.Request) ([]partnerOption, error) {
 		return nil, err
 	}
 	blocked := stocktakeBlocked(nodes, sc)
-	list, _, _ := h.stockVisiblePaths(r.Context(), sc)
+	list, _, _, err := h.loadStockPaths(r.Context(), sc)
+	if err != nil {
+		return nil, err
+	}
 	var out []partnerOption
 	for _, p := range list {
 		if !blocked[p.Value] {

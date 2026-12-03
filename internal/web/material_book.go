@@ -579,6 +579,11 @@ func bookBack(w http.ResponseWriter, r *http.Request, art string, keep url.Value
 	bookBackTo(w, r, "/inventory/book", v, msg, err)
 }
 
+// bookKeepText: Text aus dem Formular für die Rückkehr nach einem Fehler. Er steht in der Adresse der
+// Weiterleitung; mehr sprengte bei kyrillischer Schrift den Platz für den Antwortkopf im nginx. Die ganze
+// Notiz kennt der Browser (pdh-book.js).
+func bookKeepText(s string) string { return truncateRunes(s, 300) }
+
 // bookBackTo: zurück zur Buchungsseite path mit den Angaben v und der Meldung (auch „Umbuchen“).
 func bookBackTo(w http.ResponseWriter, r *http.Request, path string, v url.Values, msg string, err error) {
 	if err != nil {
@@ -626,7 +631,7 @@ func (h *Handler) MaterialBookWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, k := range []string{"reference", "notes", "reason", "reason_text"} { // nach einem Fehler wieder im Formular
 		if x := v(k); x != "" {
-			keep.Set(k, truncateRunes(x, 300))
+			keep.Set(k, bookKeepText(x))
 		}
 	}
 	if term != nil && term.NeedCard {

@@ -114,6 +114,14 @@ func TestStockTransferWebBooks(t *testing.T) {
 	if q := loc.Query(); q.Get("loc") != n1 || q.Get("nach") != n2 || q.Get("reference") != "R1" || q.Get("notes") != "N1" {
 		t.Errorf("Eingaben nach dem Fehler: %s", loc)
 	}
+	// eine lange Notiz steht nur mit ihrem Anfang in der Weiterleitung (Platz für den Antwortkopf im nginx)
+	f.Set("notes", strings.Repeat("д", 1000))
+	f.Set("reference", strings.Repeat("д", 255))
+	w = e.postTransfer(uid, f)
+	loc, _ = url.Parse(w.Header().Get("Location"))
+	if n := len([]rune(loc.Query().Get("notes"))); n != 301 || len(w.Header().Get("Location")) > 4000 {
+		t.Errorf("lange Notiz: %d Zeichen, Location %d Byte", n, len(w.Header().Get("Location")))
+	}
 	if _, er := redirectMsg(t, e.postTransfer(uid, transferForm("uw2-"+e.sfx, n1, n2, p1, "0,5"))); er != "" || e.stockAt(p1, n1) != 2.5 {
 		t.Errorf("zweiter Versuch: %q, Bestand %v", er, e.stockAt(p1, n1))
 	}
@@ -321,5 +329,34 @@ func TestStockTransferRibbonFixedNode(t *testing.T) {
 	}
 	if a := acts(nB); a.Transfer.OK || !a.Book.OK || !strings.Contains(a.Transfer.Why, "SRB") {
 		t.Errorf("Ort mit bloßem Korrektur-Recht: Umbuchen %+v, Material buchen %+v", a.Transfer, a.Book)
+	}
+}
+
+// Lassen sich Orte oder Abteilungen nicht laden, heißt es nicht „fehlt das Recht“ – gebucht wird nichts.
+func TestStockTransferWebLoadError(t *testing.T) {
+	e := newSREnv(t)
+	n1, n2 := e.node("UL-1 ", "regal", "", ""), e.node("UL-2 ", "regal", "", "")
+	p := e.part("UL-T ", "")
+	e.stock(p, n1, 5)
+	uid := e.person("ulad", "inventory.book")
+	e.warm()
+	e.cleanOnce(uid)
+	e.inRepoRoot()
+	const want = "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen."
+	gone, cancel := context.WithCancel(e.ctx) // jede Abfrage der Seite scheitert
+	cancel()
+	req := func(method, path string, f url.Values) *http.Request {
+		q := e.req(method, path, uid, f)
+		return q.WithContext(context.WithValue(gone, "user", q.Context().Value("user")))
+	}
+	w := httptest.NewRecorder()
+	e.h.StockTransferWeb(w, req("POST", "/inventory/transfer", transferForm("ul1-"+e.sfx, n1, n2, p, "1")))
+	if _, er := redirectMsg(t, w); er != want || e.stockAt(p, n1) != 5 {
+		t.Errorf("Buchen: %q, Bestand %v", er, e.stockAt(p, n1))
+	}
+	w = httptest.NewRecorder()
+	e.h.StockTransferPage(w, req("GET", "/inventory/transfer?loc="+n1+"&nach="+n2, nil))
+	if out := w.Body.String(); !strings.Contains(out, want) || strings.Contains(out, "fehlt das Recht") {
+		t.Errorf("Seite: HTTP %d, Meldung fehlt oder nennt das Recht", w.Code)
 	}
 }

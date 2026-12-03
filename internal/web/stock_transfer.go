@@ -35,6 +35,9 @@ type StockTransferData struct {
 	Message, Error   string
 }
 
+// transferNoPlaces: Lagerorte oder Abteilungen ließen sich nicht laden – das ist kein fehlendes Recht.
+const transferNoPlaces = "Die Lagerorte konnten nicht geladen werden. Bitte erneut versuchen."
+
 // transferReference: Referenz auf die 255 Zeichen der Spalte gekürzt (ohne „…“ wie bei
 // truncateRunes, das wäre ein Zeichen zu viel).
 func transferReference(s string) string {
@@ -63,8 +66,11 @@ func (h *Handler) StockTransferPage(w http.ResponseWriter, r *http.Request) {
 		Once: newBookOnce(), Message: q.Get("msg"), Error: q.Get("err"), Restore: q.Get("err") != "" && q.Get("ok") == "",
 		Reference: transferReference(q.Get("reference")), Notes: truncateRunes(q.Get("notes"), 1000),
 	}
-	places, paths := h.transferPlaces(r)
+	places, paths, err := h.transferPlaces(r)
 	d.Storages = places
+	if err != nil && d.Error == "" {
+		d.Error = tr(lang, transferNoPlaces)
+	}
 	for _, x := range []struct {
 		id  string
 		dst *string
@@ -93,15 +99,19 @@ func (h *Handler) StockTransferPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // transferPlaces: Lagerorte, an denen die Person buchen darf, mit Pfad – ohne Namen von Orten
-// fremder Abteilungen. Fehler beim Laden: keine Orte.
-func (h *Handler) transferPlaces(r *http.Request) ([]partnerOption, map[string]string) {
+// fremder Abteilungen. Lassen sie sich nicht laden: keine Orte und ein Fehler (schon protokolliert).
+func (h *Handler) transferPlaces(r *http.Request) ([]partnerOption, map[string]string, error) {
 	sc, err := h.stockScopeFor(r, "inventory.book")
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("abteilungen zum umbuchen")
-		return nil, map[string]string{}
+		return nil, map[string]string{}, err
 	}
-	list, paths, _ := h.stockVisiblePaths(r.Context(), sc)
-	return list, paths
+	list, paths, _, err := h.loadStockPaths(r.Context(), sc)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("lagerorte zum umbuchen")
+		return nil, map[string]string{}, err
+	}
+	return list, paths, nil
 }
 
 // transferParts: welche der Teile sind aktiv und für inventory.book sichtbar (wie die Teilesuche)?
@@ -156,7 +166,7 @@ func (h *Handler) StockTransferWeb(w http.ResponseWriter, r *http.Request) {
 			keep.Set("reference", reference)
 		}
 		if notes != "" {
-			keep.Set("notes", notes)
+			keep.Set("notes", bookKeepText(notes))
 		}
 		if errors.Is(err, errBookDone) {
 			keep.Set("ok", "1") // schon gebucht: die Positionen nicht noch einmal anbieten
@@ -191,7 +201,11 @@ func (h *Handler) StockTransferWeb(w http.ResponseWriter, r *http.Request) {
 		say(tr(lang, "Die Positionsliste ist unvollständig – bitte neu laden"))
 		return
 	}
-	_, paths := h.transferPlaces(r)
+	_, paths, err := h.transferPlaces(r)
+	if err != nil {
+		say(tr(lang, transferNoPlaces))
+		return
+	}
 	if paths[from] == "" {
 		say(tr(lang, "„Von Lagerort“: Den Lagerort gibt es nicht, oder dort fehlt das Recht zum Buchen."))
 		return
