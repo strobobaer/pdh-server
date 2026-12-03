@@ -265,7 +265,7 @@ func TestStocktakeNeedsRight(t *testing.T) {
 // die Teilesuche der Buchungsseiten.
 func TestStocktakeScript(t *testing.T) {
 	js := uiFile(t, "pdh-stocktake.js")
-	for _, want := range []string{"beforeunload", "seen:", "/inventory/book/part?art=transfer&", "window.pdhStocktake", "?zeilen=1"} {
+	for _, want := range []string{"beforeunload", "seen:", "seen_qty:", "/inventory/book/part?art=transfer&", "window.pdhStocktake", "?zeilen=1"} {
 		if !strings.Contains(js, want) {
 			t.Errorf("pdh-stocktake.js ohne %q", want)
 		}

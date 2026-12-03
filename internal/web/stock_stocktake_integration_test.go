@@ -170,7 +170,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 
 	// abgelehnte Eingaben nennen Lagerort und Teil, gespeichert wird nichts
 	for name, q := range map[string]string{"leer": "", "negativ": "-1", "keine Zahl": "NaN", "Text": "zwei", "zu groß": "4012345678901"} {
-		bad := x.json(name, anna, path+"/counts", stItems(stocktakeCount{ID: r2, Seen: p2, Qty: "9"}, stocktakeCount{ID: r1, Seen: p1, Qty: q}), 400)
+		bad := x.json(name, anna, path+"/counts", stItems(stocktakeCount{ID: r2, Seen: p2, SeenQty: "2,5", Qty: "9"}, stocktakeCount{ID: r1, Seen: p1, SeenQty: "3,5", Qty: q}), 400)
 		if bad.Row != r1 || !strings.Contains(bad.Error, "IW-F1 ") || !strings.Contains(bad.Error, "IW-P1 ") {
 			t.Errorf("%s: %+v", name, bad)
 		}
@@ -210,7 +210,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 	if x.stockAt(p1, n1) != 5 {
 		t.Errorf("vor dem Buchen geändert: %v", x.stockAt(p1, n1))
 	}
-	if st = x.json("zuordnen", boss, path+"/counts", stItems(stocktakeCount{ID: last, Part: p1, Qty: "2"}), 200); !st.Book || st.Why != "" {
+	if st = x.json("zuordnen", boss, path+"/counts", stItems(stocktakeCount{ID: last, SeenQty: "2", Part: p1, Qty: "2"}), 200); !st.Book || st.Why != "" {
 		t.Errorf("Buchen mit Recht: %+v", st)
 	}
 	if st = x.json("ohne Korrektur", anna, path+"/counts", stItems(), 200); st.Book || st.Why == "" || !strings.Contains(st.Band, `aria-disabled="true"`) {
@@ -344,4 +344,35 @@ func TestStocktakeWebScope(t *testing.T) {
 	x.json("keine Kennung", onlyA, "/inventory/stocktake/xyz/book", nil, 404)
 	x.page(viewer, "/inventory/stocktake", 403)
 	x.page(viewer, path, 403)
+}
+
+// Zwei Personen zählen dieselbe Zeile: Die zweite überschreibt die erste nur bewusst.
+func TestStocktakeWebSameRow(t *testing.T) {
+	x := newSTWeb(t)
+	n := x.node("IZ-F ", "lagerort", "", "")
+	p, p2 := x.part("IZ-P ", ""), x.part("IZ-Q ", "")
+	x.stock(p, n, 5)
+	x.stock(p2, n, 5)
+	anna, ben := x.person("izan", "inventory.book"), x.person("izbe", "inventory.book")
+	x.exec(`UPDATE users SET first_name = 'Ben', last_name = 'Zweiter' WHERE id = $1::uuid`, ben)
+	x.warm()
+	path := x.create(anna, n)
+	out := x.page(anna, path, 200)
+	row, row2 := x.rowOf(out, p), x.rowOf(out, p2)
+	cnt := func(seen, qty string) map[string]any {
+		return stItems(stocktakeCount{ID: row2, Seen: p2, Qty: "1"}, stocktakeCount{ID: row, Seen: p, SeenQty: seen, Qty: qty})
+	}
+	x.json("Ben zählt", ben, path+"/counts", stItems(stocktakeCount{ID: row, Seen: p, Qty: "3,5"}), 200)
+	bad := x.json("Anna zählt anders", anna, path+"/counts", cnt("", "4"), 409)
+	if !bad.Reload || bad.Closed || bad.Row != row || !strings.Contains(bad.Error, "IZ-P ") || !strings.Contains(bad.Error, "3,5") || !strings.Contains(bad.Error, "Ben Zweiter") {
+		t.Errorf("Meldung: %+v", bad)
+	}
+	if out = x.page(anna, path, 200); !strings.Contains(out, `data-ist="3,5"`) || strings.Contains(out, `data-ist="4"`) || strings.Contains(out, `data-ist="1"`) {
+		t.Error("trotz Ablehnung gespeichert")
+	}
+	x.json("Anna zählt dasselbe", anna, path+"/counts", cnt("", "3.5"), 200)
+	x.json("Anna entscheidet sich nach dem Neuladen", anna, path+"/counts", stItems(stocktakeCount{ID: row, Seen: p, SeenQty: "3,5", Qty: "4"}), 200)
+	if out = x.page(ben, path, 200); !strings.Contains(out, `data-ist="4"`) {
+		t.Error("bewusst geänderte Menge fehlt")
+	}
 }

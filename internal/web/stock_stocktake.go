@@ -615,33 +615,40 @@ func (h *Handler) stocktakeFail(w http.ResponseWriter, r *http.Request, sid stri
 			componentLog("lager").Error().Err(err).Str("inventur", sid).Msg("inventur")
 		}
 	}
-	if label := h.stocktakeRowLabel(r, sid, row); label != "" {
+	if label, now := h.stocktakeRowLabel(r, sid, row); label != "" {
+		if changed && now != "" { // was dort jetzt steht und von wem
+			msg = tr(lang, "Hier steht inzwischen %s. Gespeichert wurde nichts, deine Eingaben stehen noch da. Bitte die Zählliste neu laden und entscheiden.", now)
+		}
 		msg = label + ": " + msg
 	}
 	completionJSON(w, code, map[string]any{"error": msg, "row": row, "reload": changed, "closed": closed})
 }
 
 // stocktakeRowLabel: „Regal 1 › Fach 2 · 6205 Rillenkugellager“ für Fehlertexte ("" = ohne Zeile).
-func (h *Handler) stocktakeRowLabel(r *http.Request, sid, row string) string {
+// now: was dort gezählt ist, „3,5 (gezählt: Anna Muster, 03.12. 14:05)“ ("" = noch nichts).
+func (h *Handler) stocktakeRowLabel(r *http.Request, sid, row string) (label, now string) {
 	if row == "" {
-		return ""
+		return "", ""
 	}
 	s, err := h.loadStocktake(r, sid)
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	for _, g := range s.View.Groups {
 		for _, x := range g.Rows {
 			if x.ID != row {
 				continue
 			}
-			if x.Part == "" {
-				return g.Path + " · " + tr(s.View.Lang, "kein Teil")
+			if x.Counted != "" {
+				now = x.Counted + " (" + x.Meta + ")"
 			}
-			return g.Path + " · " + x.Number + " " + x.Name
+			if x.Part == "" {
+				return g.Path + " · " + tr(s.View.Lang, "kein Teil"), now
+			}
+			return g.Path + " · " + x.Number + " " + x.Name, now
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // stocktakeWrite: Kennung und Lagerorte einer Inventur, an der die Person zählen darf. ok = false:
@@ -666,13 +673,15 @@ func (h *Handler) stocktakeWrite(w http.ResponseWriter, r *http.Request) (id str
 	return id, nodes, true
 }
 
-// stocktakeCount: eine geänderte Zeile der Seite. Seen: Teil, das die Seite dort zeigt ("" = keins);
-// Part: zugeordnetes Teil ("" = keine Änderung); Qty mit Komma oder Punkt.
+// stocktakeCount: eine geänderte Zeile der Seite. Seen und SeenQty: Teil und gezählte Menge, die die
+// Seite dort zeigt ("" = keins bzw. noch nicht gezählt); Part: zugeordnetes Teil ("" = keine Änderung);
+// Mengen mit Komma oder Punkt.
 type stocktakeCount struct {
-	ID   string `json:"id"`
-	Seen string `json:"seen"`
-	Part string `json:"part"`
-	Qty  string `json:"qty"`
+	ID      string `json:"id"`
+	Seen    string `json:"seen"`
+	SeenQty string `json:"seen_qty"`
+	Part    string `json:"part"`
+	Qty     string `json:"qty"`
 }
 
 // StocktakeCountsWeb: POST /inventory/stocktake/{id}/counts – alle gesendeten Zeilen oder keine.
@@ -706,7 +715,7 @@ func (h *Handler) StocktakeCountsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		qty = math.Round(qty*1000) / 1000
-		items[i] = inventory.CountItemInput{ItemID: it.ID, SeenPartID: &it.Seen, CountedQty: &qty}
+		items[i] = inventory.CountItemInput{ItemID: it.ID, SeenPartID: &it.Seen, SeenCountedQty: &it.SeenQty, CountedQty: &qty}
 		if it.Part != "" {
 			items[i].PartID = &it.Part
 			parts, partRow = append(parts, it.Part), append(partRow, i+1)

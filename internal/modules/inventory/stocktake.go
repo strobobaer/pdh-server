@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -62,13 +65,16 @@ type CreateStocktakeInput struct {
 }
 
 // CountItemInput: eine gezählte Zeile. PartID ordnet ihr ein Teil zu. SeenPartID ist das Teil,
-// das der Absender an der Zeile sieht ("" = leerer Platz): Steht dort inzwischen ein anderes,
-// wird nichts gespeichert (ErrStocktakeChanged). Fehlt es, wird nicht verglichen.
+// das der Absender an der Zeile sieht ("" = leerer Platz), SeenCountedQty die gezählte Menge, die er
+// sieht ("" = noch nicht gezählt, Komma oder Punkt). Steht dort inzwischen etwas anderes, wird nichts
+// gespeichert (ErrStocktakeChanged) – außer beide haben dasselbe gezählt. Fehlt eine Angabe, wird sie
+// nicht verglichen (das Fenster „Inventur“ schickt keine).
 type CountItemInput struct {
-	ItemID     string   `json:"item_id"`
-	PartID     *string  `json:"part_id,omitempty"`
-	SeenPartID *string  `json:"seen_part_id,omitempty"`
-	CountedQty *float64 `json:"counted_qty"`
+	ItemID         string   `json:"item_id"`
+	PartID         *string  `json:"part_id,omitempty"`
+	SeenPartID     *string  `json:"seen_part_id,omitempty"`
+	SeenCountedQty *string  `json:"seen_counted_qty,omitempty"`
+	CountedQty     *float64 `json:"counted_qty"`
 }
 
 type SubmitCountsInput struct {
@@ -93,7 +99,8 @@ var (
 	// ErrStocktakeClosed: Zählen, Ergänzen, Buchen und Abbrechen gehen nur an offenen Inventuren.
 	ErrStocktakeClosed error = &StocktakeError{http.StatusConflict, "inventur ist nicht mehr offen (schon gebucht oder abgebrochen)"}
 
-	// ErrStocktakeChanged: An der Zeile steht ein anderes Teil, als der Absender sieht.
+	// ErrStocktakeChanged: An der Zeile steht ein anderes Teil oder eine andere gezählte Menge, als
+	// der Absender sieht.
 	ErrStocktakeChanged error = &StocktakeError{http.StatusConflict, "die zeile wurde inzwischen geändert – bitte die zählliste neu laden"}
 
 	errStocktakeNotFound error = &StocktakeError{http.StatusNotFound, "inventur nicht gefunden"}
@@ -124,9 +131,14 @@ func StocktakeDenied(status int, msg string) error {
 
 // ── Repository ───────────────────────────────────────────────
 
-// resolveLeafNodes: alle Blatt-Lagerorte (ohne Kinder), erreichbar von
-// nodeID (inklusive nodeID selbst, falls es bereits ein Blatt ist).
-func (r *Repository) resolveLeafNodes(ctx context.Context, nodeID string) ([]string, error) {
+// rangeNode: ein aktiver Lagerort im Bereich einer Inventur; Leaf = ohne aktive Unterorte.
+type rangeNode struct {
+	ID   string
+	Leaf bool
+}
+
+// resolveSubtree: nodeID und alle aktiven Lagerorte darunter.
+func (r *Repository) resolveSubtree(ctx context.Context, nodeID string) ([]rangeNode, error) {
 	rows, err := r.db.Query(ctx, `
 		WITH RECURSIVE sub AS (
 			SELECT id, parent_id FROM storage_nodes WHERE id = $1 AND active = true
@@ -135,27 +147,28 @@ func (r *Repository) resolveLeafNodes(ctx context.Context, nodeID string) ([]str
 			JOIN sub ON sn.parent_id = sub.id
 			WHERE sn.active = true
 		)
-		SELECT s.id::text FROM sub s
-		WHERE NOT EXISTS (SELECT 1 FROM storage_nodes c WHERE c.parent_id = s.id AND c.active = true)`, nodeID)
+		SELECT s.id::text, NOT EXISTS (SELECT 1 FROM storage_nodes c WHERE c.parent_id = s.id AND c.active = true)
+		FROM sub s`, nodeID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var ids []string
+	var nodes []rangeNode
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var n rangeNode
+		if err := rows.Scan(&n.ID, &n.Leaf); err != nil {
 			return nil, err
 		}
-		ids = append(ids, id)
+		nodes = append(nodes, n)
 	}
-	return ids, rows.Err()
+	return nodes, rows.Err()
 }
 
-// resolveRange: findet alle Blatt-Lagerorte zwischen fromNodeID und toNodeID.
+// resolveRange: alle aktiven Lagerorte von fromNodeID bis toNodeID samt ihren Unterorten –
+// Grundlage für die Rechteprüfung (StocktakeRangeNodes) und für die Zeilen der Inventur.
 // Beide muessen Geschwister mit demselben Elternknoten sein (oder beide
 // oberste Ebene ohne Elternknoten).
-func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID string) ([]string, error) {
+func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID string) ([]rangeNode, error) {
 	var fromParent, toParent *string
 	if err := r.db.QueryRow(ctx, `SELECT parent_id::text FROM storage_nodes WHERE id=$1 AND active=true`, fromNodeID).Scan(&fromParent); err != nil {
 		return nil, fmt.Errorf("lagerort 'von' nicht gefunden")
@@ -207,19 +220,13 @@ func (r *Repository) resolveRange(ctx context.Context, fromNodeID, toNodeID stri
 	}
 	rangeNodes := siblings[fromIdx : toIdx+1]
 
-	leafSet := map[string]bool{}
+	var result []rangeNode // die Teilbäume von Geschwistern überschneiden sich nicht
 	for _, nodeID := range rangeNodes {
-		leaves, err := r.resolveLeafNodes(ctx, nodeID)
+		sub, err := r.resolveSubtree(ctx, nodeID)
 		if err != nil {
 			return nil, err
 		}
-		for _, l := range leaves {
-			leafSet[l] = true
-		}
-	}
-	var result []string
-	for id := range leafSet {
-		result = append(result, id)
+		result = append(result, sub...)
 	}
 	return result, nil
 }
@@ -236,12 +243,15 @@ func (r *Repository) IsLocationLocked(ctx context.Context, storageNodeID string)
 	return exists, err
 }
 
+// CreateStocktakeSession legt die Inventur über alle Lagerorte des Bereichs an: je Teil mit Bestand
+// eine Zeile, an einem leeren Ort ohne Unterorte eine Platzhalterzeile. Ein leerer Ort mit
+// Unterorten bekommt keine. Jeder Ort mit Zeilen ist bis zum Buchen oder Abbrechen gesperrt.
 func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toNodeID, userID string) (*StocktakeSession, []*StocktakeItem, error) {
-	leafNodes, err := r.resolveRange(ctx, fromNodeID, toNodeID)
+	nodes, err := r.resolveRange(ctx, fromNodeID, toNodeID)
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(leafNodes) == 0 {
+	if len(nodes) == 0 {
 		return nil, nil, fmt.Errorf("im gewählten bereich wurden keine lagerorte gefunden")
 	}
 
@@ -255,19 +265,49 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, stocktakeLockName); err != nil {
 		return nil, nil, err
 	}
-	for _, nodeID := range leafNodes {
-		var locked bool
-		if err := tx.QueryRow(ctx, `
-			SELECT EXISTS(
-				SELECT 1 FROM inventory_session_items isi
-				JOIN inventory_sessions s ON isi.session_id = s.id
-				WHERE isi.storage_node_id = $1 AND s.status = 'open'
-			)`, nodeID).Scan(&locked); err != nil {
+	ids := make([]string, len(nodes))
+	for i, n := range nodes {
+		ids[i] = n.ID
+	}
+	stock := map[string][]*StocktakeItem{} // Zeilen je Ort mit Bestand
+	stockRows, err := tx.Query(ctx, `SELECT storage_node_id::text, part_id::text, qty FROM spare_part_stock
+		WHERE storage_node_id = ANY($1::uuid[]) AND qty <> 0`, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer stockRows.Close()
+	for stockRows.Next() {
+		it := &StocktakeItem{}
+		if err := stockRows.Scan(&it.StorageNodeID, &it.PartID, &it.ExpectedQty); err != nil {
 			return nil, nil, err
 		}
-		if locked {
-			return nil, nil, fmt.Errorf("mindestens ein lagerort im gewählten bereich ist bereits durch eine laufende inventur gesperrt")
+		stock[it.StorageNodeID] = append(stock[it.StorageNodeID], it)
+	}
+	if err := stockRows.Err(); err != nil {
+		return nil, nil, err
+	}
+	var items []*StocktakeItem
+	var used []string // Orte mit Zeilen
+	for _, n := range nodes {
+		rows := stock[n.ID]
+		if len(rows) == 0 && n.Leaf {
+			rows = []*StocktakeItem{{StorageNodeID: n.ID}}
 		}
+		if len(rows) > 0 {
+			items, used = append(items, rows...), append(used, n.ID)
+		}
+	}
+	var locked bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM inventory_session_items isi
+			JOIN inventory_sessions s ON isi.session_id = s.id
+			WHERE isi.storage_node_id = ANY($1::uuid[]) AND s.status = 'open'
+		)`, used).Scan(&locked); err != nil {
+		return nil, nil, err
+	}
+	if locked {
+		return nil, nil, fmt.Errorf("mindestens ein lagerort im gewählten bereich ist bereits durch eine laufende inventur gesperrt")
 	}
 
 	session := &StocktakeSession{FromNodeID: fromNodeID, ToNodeID: toNodeID, Status: StocktakeOpen, CreatedBy: userID}
@@ -279,48 +319,13 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 		return nil, nil, err
 	}
 
-	var items []*StocktakeItem
-	for _, nodeID := range leafNodes {
-		stockRows, err := tx.Query(ctx, `SELECT part_id::text, qty FROM spare_part_stock WHERE storage_node_id=$1 AND qty <> 0`, nodeID)
-		if err != nil {
+	for _, it := range items {
+		it.SessionID = session.ID
+		if err := tx.QueryRow(ctx, `
+			INSERT INTO inventory_session_items (id, session_id, storage_node_id, part_id, expected_qty)
+			VALUES (pdh_uuid_v7(), $1, $2, $3, $4)
+			RETURNING id`, session.ID, it.StorageNodeID, it.PartID, it.ExpectedQty).Scan(&it.ID); err != nil {
 			return nil, nil, err
-		}
-		type stockRow struct {
-			PartID string
-			Qty    float64
-		}
-		var stocks []stockRow
-		for stockRows.Next() {
-			var s stockRow
-			if err := stockRows.Scan(&s.PartID, &s.Qty); err != nil {
-				stockRows.Close()
-				return nil, nil, err
-			}
-			stocks = append(stocks, s)
-		}
-		stockRows.Close()
-
-		if len(stocks) == 0 {
-			item := &StocktakeItem{SessionID: session.ID, StorageNodeID: nodeID, ExpectedQty: 0}
-			if err := tx.QueryRow(ctx, `
-				INSERT INTO inventory_session_items (id, session_id, storage_node_id, part_id, expected_qty)
-				VALUES (pdh_uuid_v7(), $1, $2, NULL, 0)
-				RETURNING id`, session.ID, nodeID).Scan(&item.ID); err != nil {
-				return nil, nil, err
-			}
-			items = append(items, item)
-			continue
-		}
-		for _, s := range stocks {
-			partID := s.PartID
-			item := &StocktakeItem{SessionID: session.ID, StorageNodeID: nodeID, PartID: &partID, ExpectedQty: s.Qty}
-			if err := tx.QueryRow(ctx, `
-				INSERT INTO inventory_session_items (id, session_id, storage_node_id, part_id, expected_qty)
-				VALUES (pdh_uuid_v7(), $1, $2, $3, $4)
-				RETURNING id`, session.ID, nodeID, s.PartID, s.Qty).Scan(&item.ID); err != nil {
-				return nil, nil, err
-			}
-			items = append(items, item)
 		}
 	}
 
@@ -581,8 +586,35 @@ func checkStocktakeCount(rows []*StocktakeItem, it *StocktakeItem, in CountItemI
 	if *in.CountedQty < 0 {
 		return stocktakeBad("menge darf nicht negativ sein")
 	}
+	if err := checkSeenQty(it.CountedQty, in.SeenCountedQty, *in.CountedQty); err != nil {
+		return err
+	}
 	if part := in.assigns(); part != "" {
 		return assignStocktakePart(rows, it, stocktakePartID(part), known)
+	}
+	return nil
+}
+
+// checkSeenQty: Hat seit dem Laden jemand eine andere Menge gespeichert, als der Absender sieht, und
+// auch eine andere, als er sendet? Verglichen wird auf die drei Stellen der Spalte.
+func checkSeenQty(stored *float64, seen *string, sent float64) error {
+	if seen == nil {
+		return nil
+	}
+	same := func(a, b float64) bool { return math.Round(a*1000) == math.Round(b*1000) }
+	text := strings.ReplaceAll(strings.TrimSpace(*seen), ",", ".")
+	if text == "" {
+		if stored != nil && !same(*stored, sent) {
+			return ErrStocktakeChanged
+		}
+		return nil
+	}
+	q, err := strconv.ParseFloat(text, 64)
+	if err != nil || checkQty(q) != nil {
+		return stocktakeBad("gesehene menge ungültig")
+	}
+	if stored == nil || !same(*stored, q) && !same(*stored, sent) {
+		return ErrStocktakeChanged
 	}
 	return nil
 }
@@ -748,11 +780,19 @@ func (r *Repository) CancelStocktakeSession(ctx context.Context, sessionID, user
 
 // ── Service ──────────────────────────────────────────────────
 
-// StocktakeRangeNodes: die Lagerorte, die eine neue Inventur von fromNodeID bis toNodeID
-// umfassen würde (alle Blatt-Orte der Geschwister im Bereich samt Unterorten, wie
-// CreateStocktakeSession) – für die Rechteprüfung vor dem Anlegen.
+// StocktakeRangeNodes: alle Lagerorte im Bereich einer neuen Inventur von fromNodeID bis toNodeID,
+// auch Oberorte ohne Bestand – für die Rechteprüfung vor dem Anlegen. Dieselben Orte, aus denen
+// CreateStocktakeSession die Zeilen bildet.
 func (s *Service) StocktakeRangeNodes(ctx context.Context, fromNodeID, toNodeID string) ([]string, error) {
-	return s.repo.resolveRange(ctx, fromNodeID, toNodeID)
+	nodes, err := s.repo.resolveRange(ctx, fromNodeID, toNodeID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(nodes))
+	for i, n := range nodes {
+		ids[i] = n.ID
+	}
+	return ids, nil
 }
 
 // StocktakeSessionNodes: die Lagerorte einer Inventur (Orte ihrer Zeilen; sie ändern sich nach

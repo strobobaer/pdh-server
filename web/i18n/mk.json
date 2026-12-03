@@ -2044,5 +2044,8 @@
  "gezählt: %s": "изброено: %s",
  "kein Teil": "нема дел",
  "„%s“ steht hier nicht in der Zählliste: %s": "„%s“ не е во листата за броење тука: %s",
- "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "„%s“ не е во листата за броење. За додавање изберете го складишното место горе."
+ "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "„%s“ не е во листата за броење. За додавање изберете го складишното место горе.",
+ "Hier steht inzwischen %s. Gespeichert wurde nichts, deine Eingaben stehen noch da. Bitte die Zählliste neu laden und entscheiden.": "Тука сега стои %s. Ништо не е зачувано, вашите внесови се уште тука. Вчитајте ја повторно листата и одлучете.",
+ "Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.": "Тука сега стои %s (%s). „Зачувај“ го заменува со вашиот внес.",
+ "%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.": "Проверете редови: %d. Таму во меѓувреме некој броел."
 }

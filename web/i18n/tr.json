@@ -2044,5 +2044,8 @@
  "gezählt: %s": "sayıldı: %s",
  "kein Teil": "parça yok",
  "„%s“ steht hier nicht in der Zählliste: %s": "“%s” burada sayım listesinde yok: %s",
- "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "“%s” sayım listesinde yok. Eklemek için yukarıdan depo yerini seçin."
+ "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "“%s” sayım listesinde yok. Eklemek için yukarıdan depo yerini seçin.",
+ "Hier steht inzwischen %s. Gespeichert wurde nichts, deine Eingaben stehen noch da. Bitte die Zählliste neu laden und entscheiden.": "Burada artık %s yazıyor. Hiçbir şey kaydedilmedi, girdikleriniz duruyor. Lütfen sayım listesini yeniden yükleyip karar verin.",
+ "Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.": "Burada artık %s yazıyor (%s). “Kaydet” bunu girdiğinizle değiştirir.",
+ "%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.": "Lütfen %d satırı kontrol edin: bu arada orada birisi saydı."
 }

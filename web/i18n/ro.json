@@ -2044,5 +2044,8 @@
  "gezählt: %s": "numărat: %s",
  "kein Teil": "nicio piesă",
  "„%s“ steht hier nicht in der Zählliste: %s": "„%s” nu este aici în lista de numărare: %s",
- "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "„%s” nu este în lista de numărare. Pentru a-l adăuga, alege sus locul de depozitare."
+ "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "„%s” nu este în lista de numărare. Pentru a-l adăuga, alege sus locul de depozitare.",
+ "Hier steht inzwischen %s. Gespeichert wurde nichts, deine Eingaben stehen noch da. Bitte die Zählliste neu laden und entscheiden.": "Aici scrie acum %s. Nu s-a salvat nimic, datele tale sunt încă aici. Reîncarcă lista de numărare și decide.",
+ "Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.": "Aici scrie acum %s (%s). „Salvează” îl înlocuiește cu valoarea ta.",
+ "%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.": "Verifică %d rând(uri): între timp cineva a numărat acolo."
 }

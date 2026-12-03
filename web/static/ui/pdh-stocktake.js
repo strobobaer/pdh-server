@@ -1,8 +1,11 @@
 /* Zählliste der Inventur (stock_stocktake.go, inventory_stocktake_count.gohtml, 0.82.103).
-   Gesendet werden nur geänderte Zeilen mit dem Teil, das hier zu sehen ist. Jede Antwort bringt die
-   ganze Liste (Vorlage „st-list“): apply() übernimmt, was andere inzwischen gezählt haben, und lässt
-   eigene, noch nicht gespeicherte Eingaben stehen. Scannen springt auf die Zeile am Lagerort oder
-   bietet an, das Teil dort zu ergänzen. Knöpfe und Menüband rufen window.pdhStocktake auf. */
+   Gesendet werden nur geänderte Zeilen mit dem Teil und der Menge, die hier zu sehen sind (data-part,
+   data-seen). Jede Antwort bringt die ganze Liste (Vorlage „st-list“): apply() übernimmt, was andere
+   inzwischen gezählt haben, und lässt eigene, noch nicht gespeicherte Eingaben stehen. data-ist ist
+   der gespeicherte Stand; data-seen folgt ihm an einer offenen Eingabe erst mit „Zählliste neu laden“ –
+   sonst überschriebe das nächste Speichern einen Wert, den niemand gesehen hat. Scannen springt auf
+   die Zeile am Lagerort oder bietet an, das Teil dort zu ergänzen. Knöpfe und Menüband rufen
+   window.pdhStocktake auf. */
 (function () {
   'use strict';
   var root = document.getElementById('st'), list = document.getElementById('st-list');
@@ -131,9 +134,10 @@
   }
 
   // apply: Antwort des Servers übernehmen. Gleiche Zeile mit gleichem Teil: Stand übernehmen, eigene
-  // offene Eingabe behalten. Steht dort jetzt ein anderes Teil, zählt der Stand des Servers; die
-  // eigene Eingabe wird nie darauf übertragen, sondern daneben genannt.
-  function apply(d) {
+  // offene Eingabe behalten und eine inzwischen andere Menge daneben nennen. Steht dort jetzt ein
+  // anderes Teil, zählt der Stand des Servers; die eigene Eingabe wird nie darauf übertragen, sondern
+  // daneben genannt. seen: die Person hat gerade bewusst neu geladen.
+  function apply(d, seen) {
     var t = document.createElement('template'), byID = {};
     t.innerHTML = '<table>' + d.html + '</table>';
     rows().forEach(function (tr) { byID[tr.dataset.id] = tr; });
@@ -144,9 +148,12 @@
       all('tr.st-row', ng).forEach(function (n) {
         var o = byID[n.dataset.id], x = o ? stateOf(o) : null;
         if (o && o.dataset.part === n.dataset.part) {
+          var open = x.dirty && x.v !== parse(n.dataset.ist), meta = n.querySelector('.st-meta').textContent;
           o.dataset.ist = n.dataset.ist;
-          o.querySelector('.st-meta').textContent = n.querySelector('.st-meta').textContent;
-          if (!x.dirty || x.v === parse(n.dataset.ist)) inp(o).value = inp(n).value; // auch „4.25“ → „4,25“
+          o.querySelector('.st-meta').textContent = meta;
+          if (!open) { inp(o).value = inp(n).value; delete o.dataset.note; } // auch „4.25“ → „4,25“
+          else if (seen && parse(n.dataset.ist) !== parse(o.dataset.seen)) o.dataset.note = fill(T('Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.'), n.dataset.ist, meta);
+          if (!open || seen) o.dataset.seen = n.dataset.ist;
           n = o;
         } else if (o) {
           if (x.dirty && x.v !== null && x.v !== parse(n.dataset.ist)) n.dataset.note = fill(T('Nicht übernommen: deine Eingabe %s galt für „%s“'), inp(o).value, partText(o));
@@ -156,6 +163,7 @@
         } else {
           prev.after(n);
         }
+        if (n.dataset.seen === undefined) n.dataset.seen = n.dataset.ist; // neue Zeile
         prev = n;
         paint(n);
       });
@@ -179,19 +187,27 @@
     if (bad) { say('warn', partText(bad) + ': ' + stateOf(bad).err); jump(bad); return Promise.resolve(false); }
     clearError();
     say('busy', ds.length ? T('Speichere …') : T('Zählliste wird geladen …'));
-    var items = ds.map(function (tr) { return { id: tr.dataset.id, seen: tr.dataset.part, qty: String(stateOf(tr).v) }; });
+    var items = ds.map(function (tr) { return { id: tr.dataset.id, seen: tr.dataset.part, seen_qty: tr.dataset.seen, qty: String(stateOf(tr).v) }; });
     return (items.length ? call('/counts', { items: items }) : call('?zeilen=1')).then(function (d) {
-      ds.forEach(function (tr) { delete tr.dataset.note; });
+      // angenommen: das ist jetzt der gesehene Stand, auch wenn inzwischen weitergetippt wurde
+      ds.forEach(function (tr, i) { delete tr.dataset.note; tr.dataset.ist = tr.dataset.seen = fmt(parseFloat(items[i].qty)); });
       apply(d);
       say('ok', items.length ? fill(T('%d Zeile(n) gespeichert'), items.length) : T('Zählliste ist aktuell'));
       return true;
     }).catch(function (e) { fail(e); return false; });
   }
-  // reload: nach „inzwischen geändert“ – die eigenen Eingaben der übrigen Zeilen bleiben stehen
+  // reload: nach „inzwischen geändert“ – die eigenen Eingaben bleiben stehen; wo jemand anderes
+  // gezählt hat, steht dessen Wert daneben, und die erste solche Zeile wird gezeigt
   function reload() {
     clearError();
     say('busy', T('Zählliste wird geladen …'));
-    call('?zeilen=1').then(function (d) { apply(d); say('ok', T('Zählliste ist aktuell')); }).catch(fail);
+    call('?zeilen=1').then(function (d) {
+      apply(d, true);
+      var noted = rows().filter(function (tr) { return tr.dataset.note; });
+      if (!noted.length) { say('ok', T('Zählliste ist aktuell')); return; }
+      say('warn', fill(T('%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.'), noted.length));
+      jump(noted[0]);
+    }).catch(fail);
   }
   function leave(d) { leaving = true; location.href = d.url; }
   function book() {
@@ -275,7 +291,7 @@
     clearError();
     clearFind();
     say('busy', T('Speichere …'));
-    (withQty ? call('/counts', { items: [{ id: empty.dataset.id, seen: '', part: p.id, qty: String(v) }] }) : call('/items', { node: node, part: p.id }))
+    (withQty ? call('/counts', { items: [{ id: empty.dataset.id, seen: '', seen_qty: empty.dataset.seen, part: p.id, qty: String(v) }] }) : call('/items', { node: node, part: p.id }))
       .then(function (d) {
         setAssign(null);
         apply(d);
@@ -382,7 +398,7 @@
 
   window.pdhStocktake = { save: save, book: book, cancel: cancel, scan: function () { setAssign(null); clearFind(); findIn.focus(); } };
   // der Browser stellt nach „Zurück“ alte Feldinhalte wieder her – der Stand kommt vom Server
-  rows().forEach(function (tr) { inp(tr).value = tr.dataset.ist; paint(tr); });
+  rows().forEach(function (tr) { inp(tr).value = tr.dataset.seen = tr.dataset.ist; paint(tr); });
   summary();
   filter();
   if (window.matchMedia && window.matchMedia('(min-width:761px)').matches) findIn.focus(); // am Handy ginge sonst gleich die Tastatur auf

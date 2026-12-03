@@ -8,6 +8,9 @@ package inventory
 import (
 	"context"
 	"errors"
+	"maps"
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -610,4 +613,143 @@ func TestStocktakeClosedBy(t *testing.T) {
 			t.Errorf("%s: %+v %v", want, s, err)
 		}
 	}
+}
+
+// Die Inventur umfasst alle Orte des Bereichs: Blatt-Orte immer, Orte mit Unterorten mit ihrem
+// eigenen Bestand. Leere Oberorte und inaktive Orte erzeugen keine Zeile.
+func TestStocktakeInnerNodes(t *testing.T) {
+	e := newLockEnv(t)
+	ctx := context.Background()
+	child := func(parent string) string {
+		t.Helper()
+		var id string
+		if err := e.pool.QueryRow(ctx, `INSERT INTO storage_nodes (name, type, parent_id, created_by) VALUES ('INVL Fach '||$1::text, 'fach', $1::uuid, $2::uuid) RETURNING id::text`, parent, e.uid).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			bg := context.Background()
+			_, _ = e.pool.Exec(bg, `DELETE FROM stock_movements WHERE storage_node_id = $1::uuid`, id)
+			_, _ = e.pool.Exec(bg, `DELETE FROM spare_part_stock WHERE storage_node_id = $1::uuid`, id)
+			_, _ = e.pool.Exec(bg, `DELETE FROM storage_nodes WHERE id = $1::uuid`, id)
+		})
+		return id
+	}
+	f1, f2, off := child(e.n1), child(e.n2), child(e.n2)
+	e.put(t, e.part, e.parent, 4) // am gewählten Ort selbst
+	e.put(t, e.part, e.n1, 2)     // an einem mittleren Ort
+	e.put(t, e.part, off, 9)
+	if _, err := e.pool.Exec(ctx, `UPDATE storage_nodes SET active = false WHERE id = $1::uuid`, off); err != nil {
+		t.Fatal(err)
+	}
+	all := func(ids ...string) string { slices.Sort(ids); return strings.Join(ids, ",") }
+	for _, c := range []struct {
+		name, from, to string
+		nodes          string
+		rows           map[string]float64 // Ort → Soll
+	}{
+		{"Bereich von – bis", e.n1, e.n2, all(e.n1, e.n2, f1, f2), map[string]float64{e.n1: 2, f1: 0, f2: 0}},
+		{"gewählter Ort", e.parent, e.parent, all(e.parent, e.n1, e.n2, f1, f2), map[string]float64{e.parent: 4, e.n1: 2, f1: 0, f2: 0}},
+	} {
+		nodes, err := e.svc.StocktakeRangeNodes(ctx, c.from, c.to) // für die Rechteprüfung: auch leere Oberorte
+		if err != nil || all(nodes...) != c.nodes {
+			t.Errorf("%s, Orte: %v %v", c.name, nodes, err)
+		}
+		sid, items := e.stocktake(t, c.from, c.to)
+		got := map[string]float64{}
+		for _, it := range items {
+			got[it.StorageNodeID] = it.ExpectedQty
+			if (it.PartID == nil) != (it.ExpectedQty == 0) {
+				t.Errorf("%s: Zeile %+v", c.name, it)
+			}
+		}
+		if len(items) != len(c.rows) || !maps.Equal(got, c.rows) {
+			t.Errorf("%s: Zeilen %v, erwartet %v", c.name, got, c.rows)
+		}
+		for node := range c.rows {
+			if _, err := e.svc.Book(ctx, e.in(node), e.uid); err == nil {
+				t.Errorf("%s: an %s lässt sich während der Inventur buchen", c.name, node)
+			}
+		}
+		// überschneidet sich mit der laufenden am mittleren Ort
+		if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid); err == nil || !strings.Contains(err.Error(), "laufende inventur") {
+			t.Errorf("%s: zweite Inventur %v", c.name, err)
+		}
+		if c.from == e.n1 {
+			if err := e.svc.CancelStocktake(ctx, sid, e.uid); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		var in []CountItemInput
+		for _, it := range items {
+			in = append(in, CountItemInput{ItemID: it.ID, CountedQty: fp(max(it.ExpectedQty-1, 0))})
+		}
+		if err := e.count(sid, in...); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err != nil {
+			t.Fatal(err)
+		}
+		e.wantStock(t, "gewählter Ort", e.part, e.parent, 3)
+		e.wantStock(t, "mittlerer Ort", e.part, e.n1, 1)
+	}
+}
+
+// Eine Menge, die der Absender nicht gesehen hat, wird nicht still überschrieben.
+func TestStocktakeCountSeenQty(t *testing.T) {
+	e := newLockEnv(t)
+	p2, _ := e.addPart(t, "INVQ")
+	e.put(t, e.part, e.n1, 5)
+	e.put(t, p2, e.n1, 5)
+	sid, items := e.stocktake(t, e.n1, e.n1)
+	row, other := itemOf(t, items, e.part, e.n1), itemOf(t, items, p2, e.n1)
+	s := func(v string) *string { return &v }
+	send := func(seen *string, qty float64) error {
+		return e.count(sid, CountItemInput{ItemID: other.ID, CountedQty: fp(1)}, CountItemInput{ItemID: row.ID, SeenPartID: &e.part, SeenCountedQty: seen, CountedQty: fp(qty)})
+	}
+	want := func(name string, qty float64) {
+		t.Helper()
+		if it := itemOf(t, e.items(t, sid), e.part, e.n1); it.CountedQty == nil || *it.CountedQty != qty {
+			t.Errorf("%s: gespeichert %+v, erwartet %v", name, it.CountedQty, qty)
+		}
+	}
+	changed := func(name string, err error) {
+		t.Helper()
+		if !errors.Is(err, ErrStocktakeChanged) || !strings.HasPrefix(err.Error(), "zeile 2: ") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if err := send(s(""), 2.5); err != nil { // noch nicht gezählt, wie gesehen
+		t.Fatal(err)
+	}
+	if err := e.count(sid, CountItemInput{ItemID: other.ID, CountedQty: fp(3)}); err != nil {
+		t.Fatal(err)
+	}
+	changed("als ungezählt gesehen", send(s(""), 4))
+	changed("andere Menge gesehen", send(s("2,499"), 4))
+	want("nach Ablehnung", 2.5)
+	if it := itemOf(t, e.items(t, sid), p2, e.n1); *it.CountedQty != 3 {
+		t.Errorf("trotz Ablehnung gespeichert: %v", *it.CountedQty)
+	}
+	var se *StocktakeError
+	if err := send(s("zwei"), 4); !errors.As(err, &se) || se.Status != 400 {
+		t.Errorf("gesehene Menge ungültig: %v", err)
+	}
+	for _, c := range []struct {
+		name string
+		seen *string
+		qty  float64
+	}{
+		{"beide dasselbe gezählt", s(""), 2.5},
+		{"dasselbe auf drei Stellen", s("9"), 2.5000001},
+		{"gesehen mit Komma", s("2,500"), 4},
+		{"gesehen mit Punkt", s(" 4.0004 "), 6},
+		{"ohne Angabe", nil, 7},
+	} {
+		if err := send(c.seen, c.qty); err != nil {
+			t.Errorf("%s: %v", c.name, err)
+		}
+		want(c.name, math.Round(c.qty*1000)/1000)
+	}
+	changed("noch nie gezählt gesehen", send(s(""), 8))
 }

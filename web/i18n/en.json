@@ -2044,5 +2044,8 @@
  "gezählt: %s": "counted: %s",
  "kein Teil": "no part",
  "„%s“ steht hier nicht in der Zählliste: %s": "“%s” is not in the count list here: %s",
- "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "“%s” is not in the count list. To add it, choose the storage location above."
+ "„%s“ steht nicht in der Zählliste. Zum Ergänzen oben den Lagerort wählen.": "“%s” is not in the count list. To add it, choose the storage location above.",
+ "Hier steht inzwischen %s. Gespeichert wurde nichts, deine Eingaben stehen noch da. Bitte die Zählliste neu laden und entscheiden.": "This line now says %s. Nothing was saved, your entries are still here. Please reload the count list and decide.",
+ "Hier steht inzwischen %s (%s). „Speichern“ ersetzt das durch deine Eingabe.": "This line now says %s (%s). “Save” replaces it with your entry.",
+ "%d Zeile(n) bitte prüfen: Dort hat inzwischen jemand gezählt.": "Please check %d line(s): someone has counted there in the meantime."
 }

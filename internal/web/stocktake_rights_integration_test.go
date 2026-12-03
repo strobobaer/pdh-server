@@ -189,6 +189,26 @@ func TestStocktakeAPIChain(t *testing.T) {
 	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 409, "inventur ist nicht mehr offen")
 }
 
+// Anlegen: das Recht gilt an allen Orten des Bereichs, auch an einem Oberort ohne Bestand.
+func TestStocktakeAPIInnerNode(t *testing.T) {
+	a := newSTAPI(t)
+	root := a.node("SO-L ", "lagerort", "", a.dB)
+	mid := a.node("SO-M ", "regal", root, a.dA)
+	a.node("SO-F ", "fach", mid, "")
+	p := a.part("SO-P ", "")
+	a.stock(p, mid, 5)
+	onlyA := a.person("soba", "inventory.book@"+a.dA)
+	a.warm()
+	a.want("Oberort fremd", onlyA, "POST", "", map[string]string{"from_node_id": root, "to_node_id": root}, 403, stocktakeNoBook)
+	if _, items := a.start(onlyA, mid, mid); len(items) != 2 {
+		t.Errorf("Zeilen: %d, erwartet Bestand am Regal und leeres Fach", len(items))
+	}
+	a.want("buchen am Oberort der Inventur", onlyA, "GET", "/open", nil, 200, "SO-M ")
+	if w := a.callInv(onlyA, "POST", "/book", map[string]any{"part_id": p, "type": "in", "qty": 1, "storage_node_id": mid}); w.Code == 201 || !strings.Contains(w.Body.String(), "nventur") {
+		t.Errorf("buchen während der Inventur: HTTP %d %s", w.Code, w.Body.String())
+	}
+}
+
 // Buchen: inventory.book an allen Orten, inventory.correct an mindestens einem – und je Zeile
 // mit Differenz beide Rechte am Ort bzw. an der Anlage des Teils.
 func TestStocktakeBookCorrect(t *testing.T) {
