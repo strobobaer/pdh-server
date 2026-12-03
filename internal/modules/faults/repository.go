@@ -202,7 +202,7 @@ func (r *Repository) List(ctx context.Context, status FaultStatus) ([]*Fault, er
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status FaultStatus, userID string) error {
 	// Erledigt setzt nur die Abschlusszeit; archiviert wird nach der Frist im
-	// Tageslauf (0.82.102) oder über die Taste „Archivieren“.
+	// Tageslauf (0.82.102), beim Verwerfen sofort.
 	query := `UPDATE faults SET status=$1, updated_at=NOW()`
 	if status == StatusResolved || status == StatusClosed {
 		query += `, resolved_at=COALESCE(resolved_at,NOW())`
@@ -239,7 +239,7 @@ func (r *Repository) UpdateDueDate(ctx context.Context, id string, dueDate *time
 
 // quickResolve erledigt eine noch offene Störung ohne Pflichtprüfung (keine Teile
 // benötigt) – eine schon erledigte bleibt, wie sie ist (Lösung, Abschlusszeit).
-// archive: danach sofort archivieren (Taste „Archivieren“, Verwerfen im Leitstand);
+// archive: danach sofort archivieren (Verwerfen im Leitstand, POST /records/…/archive);
 // sonst archiviert erst der Tageslauf nach der Frist. resolved: jetzt erledigt.
 func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause, userID string, archive bool) (resolved bool, err error) {
 	tx, err := r.db.Begin(ctx)

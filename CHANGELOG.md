@@ -15,6 +15,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Seite „Umbuchen“ (Bereich Material, Menüband des Lagers): mehrere Teile auf einmal von einem Lagerort an einen anderen – gesucht oder gescannt, ganz oder gar nicht gebucht; auch am Anlagenterminal, wenn dort „Material buchen“ eingeschaltet ist.
 - Seite „Inventur“ (Bereich Material, Menüband des Lagers): einen Lagerort samt Unterorten auch zu mehreren zählen, scannen, fehlende Teile ergänzen und die Differenzen zusammen buchen; was andere inzwischen gezählt haben, überschreibt die Seite nie ungefragt.
+- Die Zählliste zeigt, wie viel an einem Lagerort reserviert ist – das ist schon abgebucht und wird nicht mitgezählt.
 
 ### Geändert
 - Eine Inventur zu buchen verlangt zusätzlich das Recht „Bestandskorrekturen und sonstige Buchungen“; anlegen, zählen und abbrechen geht weiter mit dem Buchungsrecht.
@@ -29,6 +30,9 @@ im Kapitel „Versionen & Updates“ an.
 - Bestand direkt an einem Lagerort mit Unterorten fehlte in der Inventur.
 - Eine gezählte Menge ohne Ersatzteil ging beim Buchen der Inventur still verloren; jetzt lehnt PDH das Buchen ab, bis ein Teil zugeordnet ist.
 - Die Zählliste im Inventur-Fenster zeigte nach dem Anlegen „undefined“ statt der Namen von Lagerort und Teil.
+- Wurde während einer Inventur reserviertes Material zurückgebucht (auch durch Löschen oder Verwerfen des Vorgangs), ging es beim Buchen der Inventur verloren; jetzt lehnt PDH das bis zum Ende der Inventur ab und nennt den Lagerort.
+- Ein Lagerort mit laufender Inventur lässt sich nicht mehr löschen oder ausblenden.
+- Das Inventur-Fenster nennt jetzt den Grund, wenn ein gesperrtes Teil oder ein gesperrter Lagerplatz das Buchen verhindert.
 - Kanban-Karten folgen jetzt auch dem Bestand, den eine Inventur gebucht hat.
 - „Material buchen“ meldete bei kleinen Dezimalmengen (z. B. 0,1 und 0,2 bei Bestand 0,3) fälschlich „nicht genug Bestand“.
 - Nach einer abgelehnten Buchung kommt eine lange Notiz wieder ganz zurück statt abgeschnitten.
@@ -37,6 +41,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Inventuren mit Lagerorten anderer Abteilungen lassen sich über die Schnittstelle nicht mehr lesen, und Namen fremder Lagerorte erscheinen dort nicht.
+- Liegt an einem Lagerort ohne Abteilung ein Teil einer anderen Abteilung, zeigt die Zählliste es ohne Namen, Nummer und EAN; zählen geht trotzdem.
 
 ## [0.82.102] – 2026-12-02
 

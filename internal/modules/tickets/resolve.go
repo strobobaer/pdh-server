@@ -190,8 +190,8 @@ func (r *Repository) GetPartsUsage(ctx context.Context, ticketID string) ([]*Par
 // quickResolve setzt ein noch offenes Ticket ohne Pflichtprüfung auf gelöst (keine
 // Teile benötigt); ein schon erledigtes bleibt, wie es ist (Lösung, Abschlusszeit).
 // Eine leere Ursache überschreibt eine schon gespeicherte nicht (die zählt für die
-// Ursachen-Pflicht mit). archive: danach sofort archivieren (Taste „Archivieren“,
-// Verwerfen im Leitstand); sonst archiviert erst der Tageslauf nach der Frist.
+// Ursachen-Pflicht mit). archive: danach sofort archivieren (Verwerfen im Leitstand,
+// POST /records/…/archive); sonst archiviert erst der Tageslauf nach der Frist.
 // resolved: jetzt erledigt.
 func (r *Repository) quickResolve(ctx context.Context, id, resolution, rootCause, userID string, archive bool) (resolved bool, err error) {
 	tx, err := r.db.Begin(ctx)
@@ -448,7 +448,7 @@ func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, r
 // z.B. bei versehentlich angelegten Datensätzen, das Verwerfen im Leitstand und
 // den Abgleich. Die Ursachen-Pflicht der Alarm-Tickets gilt auch hier. Ein schon
 // erledigtes Ticket wird nicht noch einmal abgeschlossen. archive: zusätzlich
-// sofort archivieren (Taste „Archivieren“, Verwerfen) – sonst archiviert erst der
+// sofort archivieren (Verwerfen, POST /records/…/archive) – sonst archiviert erst der
 // Tageslauf nach der Frist (0.82.102).
 func (s *Service) QuickResolve(ctx context.Context, ticketID, resolution, rootCause, userID string, archive bool) error {
 	if err := s.repo.RequireRootCause(ctx, ticketID, rootCause); err != nil {

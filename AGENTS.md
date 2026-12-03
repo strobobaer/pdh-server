@@ -1893,25 +1893,40 @@ und 3 drückt bis auf Weiteres der Anwender.
     5 und 7; Plan `docs/superpowers/plans/2026-12-03-umbuchen-inventur.md`, vom Anwender am
     03.12.2026 freigegeben („Passt“); Ledger
     `.superpowers/sdd/2026-12-03-umbuchen-inventur/`). **Gebaut** (03.12.2026) auf Branch
-    `feature/umbuchen-inventur` (lokal; Migration 249 `249_stock_transfer_id`, kein neues
-    Recht): Seite `/inventory/transfer` (mehrere Teile, beide Seiten mit derselben
+    `feature/umbuchen-inventur` (lokal; Migrationen 249 `249_stock_transfer_id` und 250
+    `250_reservation_return_stocktake`, kein neues Recht): Seite
+    `/inventory/transfer` (mehrere Teile, beide Seiten mit derselben
     `transfer_id` in einer Transaktion, `inventory.book` an beiden Orten, Skript
     `pdh-book.js` wie „Material buchen“, am Terminal mit dessen Schalter und Karte); Seiten
     `/inventory/stocktake` und `/inventory/stocktake/{id}` (ein Lagerort samt Unterorten,
     Scannen, zu mehreren zählen ohne stilles Überschreiben, `pdh-stocktake.js`); Buchen der
     Inventur in einer Transaktion, genau einmal, mit `inventory.book` an allen Orten und
     `inventory.correct` an mindestens einem Ort und je Differenz. Entscheidungen im Ledger
-    (Rulings 1–18), u. a.: Bestand direkt an Orten mit Unterorten wird mitgezählt; eine Menge
+    (Rulings 1–20), u. a.: Bestand direkt an Orten mit Unterorten wird mitgezählt; eine Menge
     ohne Teil lehnt das Buchen ab; am Anlagenterminal gibt es keine Inventur; bleibt beim
     Buchen die Antwort aus, sperrt die Seite und lässt den Stand neu laden. Mit behoben:
     Inventur-Fenster (seit 0.82.100) und `POST /api/v1/inventory/book` (seit 0.82.97) prüften
     an der Schnittstelle einen Gast und lehnten jede Person ab (`stockAPIReq`). Skripttests
     mit Node: `TestStocktakeScriptBehaviour`, `TestBookScriptBehaviour`. Lokal im Browser
     geprüft (Prüfdatenbank im Labor, Fiori/Fluent, hell/dunkel, 390/1366 px, beide Rahmen).
-    Offen: Schlussprüfung, Merge, Testverbund samt Browserprüfung dort, 10.10.0.202 (Anwender,
+    Schlussprüfung (Claude und Codex) mit Korrekturrunde erledigt
+    (`final-fixes.md`, `final-fix-report.md` im Ledger-Ordner): Der Trigger
+    `pdh_reservation_return` nimmt jetzt die geteilte Inventursperre (Name
+    `storage.StocktakeLockName`, Wächter `TestReservationTriggerLockName`), lehnt eine
+    Rückbuchung an einem gezählten Lagerort ab (P0001) und sperrt das Teil vor dem Lagerplatz.
+    Das trifft jeden Weg, der Reservierungen ohne Verbrauch entfernt (Zurückbuchen, Merkliste,
+    Löschen, Verwerfen, Überspringen, Abgleich); Ablehnungen aus Triggern kommen in Go als
+    `database.Refusal` (409 mit deren Text, `response.Fail`). Lagerorte mit laufender Inventur
+    sind nicht löschbar und nicht ausblendbar (`storage.GuardStocktake`).
+    Offen: Nachprüfung, Merge, Testverbund samt Browserprüfung dort, 10.10.0.202 (Anwender,
     mit Sicherung). Nicht gesehen: echter Handscanner, Terminal mit Karte im Browser,
     fremdsprachige Oberfläche (ro, tr, mk nicht von Muttersprachlern geprüft). Testreste in
-    `pdh_test` bleiben stehen (Anwender 03.12.2026). Bekannte Grenzen: Das klassische
+    `pdh_test` bleiben stehen (Anwender 03.12.2026). Bekannte Grenzen: Ein
+    verknüpfter Vorgang mit Reservierung an einem gezählten Lagerort wird nicht mit
+    abgeschlossen und auch später nicht von selbst (Grund im Verlauf); schließt jemand einen
+    Vorgang mit mehreren reservierten Teilen ohne Verbrauch, sperrt der Trigger sie in der
+    Reihenfolge der Merkliste – mit einer gleichzeitigen Buchung derselben Teile kann PostgreSQL
+    einen der beiden abbrechen (Bestand seit Migration 090, nichts geht verloren); das klassische
     Inventur-Fenster speichert immer alle ausgefüllten Zeilen und hat keinen Schutz vor dem
     Überschreiben (Handbuch: alle dieselbe Oberfläche); an einem leeren Lagerort mit
     Unterorten kann während der Inventur gebucht werden (er hat keine Zeile); die Lesewege

@@ -232,7 +232,7 @@ func (r *Repository) List(ctx context.Context, status Status) ([]*Ticket, error)
 
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status, userID string) error {
 	// Erledigt setzt nur die Abschlusszeit; archiviert wird nach der Frist im
-	// Tageslauf (0.82.102) oder über die Taste „Archivieren“.
+	// Tageslauf (0.82.102), beim Verwerfen sofort.
 	query := `UPDATE tickets SET status=$1, updated_at=NOW()`
 	if status == StatusResolved || status == StatusClosed {
 		query += ", resolved_at=COALESCE(resolved_at,NOW())"
