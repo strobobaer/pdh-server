@@ -57,6 +57,14 @@ type copilotData struct {
 	projAll bool            // Recht überall: nichts zu filtern
 	projIDs []string        // sonst: die sichtbaren Projekte
 	projSet map[string]bool // dieselben als Menge
+	// Sicht auf das Lager (limitStock): Ohne Aufruf gibt es keine Ersatzteile.
+	stock stockScope
+}
+
+// limitStock: vom Lager zeigt der Copilot nur, was die Person auf den Seiten sieht (stock_scope.go) –
+// Teile anderer Abteilungen gibt es nicht, fremde Lagerorte stehen neutral da. Fehler: kein Lager.
+func (d *copilotData) limitStock(r *http.Request) {
+	d.stock = d.h.storageSight(r)
 }
 
 // limitProjects: legt fest, welche Projekte der Copilot der Person zeigt –
@@ -345,7 +353,9 @@ func (d *copilotData) search(ctx context.Context, q string, types []string, limi
 	}
 	if want("part") && d.can("inventory.view") {
 		cond, args := likeAll("(name || ' ' || part_number || ' ' || coalesce(manufacturer_part,'') || ' ' || coalesce(description,'') || ' ' || coalesce(category,''))", ws, 0)
-		rows, err := d.h.db.Query(ctx, fmt.Sprintf(`SELECT id::text, part_number || ' ' || name, stock_qty::text || ' ' || unit FROM spare_parts WHERE active AND hidden_at IS NULL AND %s ORDER BY name LIMIT %d`, cond, limit), args...)
+		args = append(args, d.stock.Arg())
+		rows, err := d.h.db.Query(ctx, fmt.Sprintf(`WITH `+stockPartDeptCTE+` SELECT id::text, part_number || ' ' || name, stock_qty::text || ' ' || unit FROM spare_parts WHERE active AND hidden_at IS NULL AND %s AND %s ORDER BY name LIMIT %d`,
+			cond, stockPartVisibleSQL("", len(args)), limit), args...)
 		if err == nil {
 			for rows.Next() {
 				var x hit
@@ -452,7 +462,8 @@ func (d *copilotData) getRecord(ctx context.Context, typ, id string) (string, er
 		}
 	}
 	if k.Key != "project" && d.can("inventory.view") {
-		rows, err := d.h.db.Query(ctx, `SELECT p.part_number||' '||p.name, r.qty::text FROM spare_part_reservations r JOIN spare_parts p ON p.id = r.part_id WHERE r.kind = $1 AND r.ref_id = $2::uuid`, k.ScopeRef, id)
+		rows, err := d.h.db.Query(ctx, `WITH `+stockPartDeptCTE+` SELECT p.part_number||' '||p.name, r.qty::text FROM spare_part_reservations r JOIN spare_parts p ON p.id = r.part_id
+			WHERE r.kind = $1 AND r.ref_id = $2::uuid AND `+stockPartVisibleSQL("p", 3), k.ScopeRef, id, d.stock.Arg())
 		if err == nil {
 			var parts []string
 			for rows.Next() {
@@ -619,7 +630,8 @@ func (d *copilotData) assetOverview(ctx context.Context, q string) (string, erro
 		out["messwerte"] = vals
 	}
 	if d.can("inventory.view") {
-		rows, err := d.h.db.Query(ctx, `SELECT part_number||' '||name||' (Bestand '||stock_qty::text||' '||unit||')' FROM spare_parts WHERE active AND infrastructure_id::text = ANY($1) ORDER BY name LIMIT 30`, sub)
+		rows, err := d.h.db.Query(ctx, `WITH `+stockPartDeptCTE+` SELECT part_number||' '||name||' (Bestand '||stock_qty::text||' '||unit||')' FROM spare_parts
+			WHERE active AND infrastructure_id::text = ANY($1) AND `+stockPartVisibleSQL("", 2)+` ORDER BY name LIMIT 30`, sub, d.stock.Arg())
 		if err == nil {
 			var parts []string
 			for rows.Next() {
@@ -670,8 +682,10 @@ func (d *copilotData) partStock(ctx context.Context, q string, belowMin bool) (s
 	if belowMin {
 		where += " AND p.min_qty > 0 AND p.stock_qty < p.min_qty"
 	}
-	_, paths := d.h.storagePaths(ctx)
-	rows, err := d.h.db.Query(ctx, `SELECT p.id::text, p.part_number, p.name, coalesce(p.manufacturer_part,''), coalesce(p.category,''), p.unit, p.stock_qty::float8, p.min_qty::float8,
+	args = append(args, d.stock.Arg())
+	where += " AND " + stockPartVisibleSQL("p", len(args))
+	_, paths, foreign := d.h.stockVisiblePaths(ctx, d.stock)
+	rows, err := d.h.db.Query(ctx, `WITH `+stockPartDeptCTE+` SELECT p.id::text, p.part_number, p.name, coalesce(p.manufacturer_part,''), coalesce(p.category,''), p.unit, p.stock_qty::float8, p.min_qty::float8,
 		coalesce((SELECT SUM(r.qty) FROM spare_part_reservations r WHERE r.part_id = p.id),0)::float8
 		FROM spare_parts p WHERE `+where+` ORDER BY p.name LIMIT 25`, args...)
 	if err != nil {
@@ -701,7 +715,7 @@ func (d *copilotData) partStock(ctx context.Context, q string, belowMin bool) (s
 			var nid string
 			var qty float64
 			if srows.Scan(&nid, &qty) == nil {
-				list[i].Lagerplaetze = append(list[i].Lagerplaetze, fmt.Sprintf("%s: %s", firstNonEmpty(paths[nid], "?"), formatQty(qty)))
+				list[i].Lagerplaetze = append(list[i].Lagerplaetze, fmt.Sprintf("%s: %s", firstNonEmpty(stockNodePath("", nid, paths, foreign), "?"), formatQty(qty)))
 			}
 		}
 		srows.Close()
