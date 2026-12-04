@@ -133,7 +133,7 @@ func (t *downtimeTarget) read(ctx context.Context, q rowQuerier, id string, lock
 }
 
 func (t *downtimeTarget) Read(ctx context.Context, id string) (map[string]string, error) {
-	st, err := t.read(ctx, t.db, id, false)
+	st, err := t.read(ctx, connOf(ctx, t.db), id, false)
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: %s lesen: %w", downtimeRef, err)
 	}
@@ -169,7 +169,7 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 			if errors.As(err, &pe) && pe.Code == "23505" {
 				return errors.New(errDowntimeRunning)
 			}
-			return fmt.Errorf("abgleich: %s ändern (%s): %w", downtimeRef, field, err)
+			return fmt.Errorf("abgleich: %s ändern (%s): %w", downtimeRef, field, fieldDBError(Fields(RefDowntime), field, err))
 		}
 		return historyNote(ctx, tx, downtimeRef, id, actionSync, field, oldV, newV, noteFor(notes, field), systemUser)
 	}
@@ -302,5 +302,5 @@ func (t *downtimeTarget) MoveImported(_ context.Context, _, entryID, _, _ string
 }
 
 func (t *downtimeTarget) FindOrigin(ctx context.Context, profileID, foreignKey string) (string, bool, error) {
-	return findOriginIn(ctx, t.db, downtimeRef, "downtimes", profileID, foreignKey)
+	return findOriginIn(ctx, t.db, downtimeRef, "downtimes", "", profileID, foreignKey)
 }

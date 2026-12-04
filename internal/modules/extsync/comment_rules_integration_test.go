@@ -252,6 +252,13 @@ func TestImportCommentTextChanged(t *testing.T) {
 }
 
 func TestRetroMovesCommentTarget(t *testing.T) {
+	// auch an einem automatisch archivierten Vorgang (0.82.104): er bleibt im Archiv
+	for _, archived := range []bool{false, true} {
+		t.Run(map[bool]string{false: "offen", true: "im Archiv"}[archived], func(t *testing.T) { retroMovesCommentTarget(t, archived) })
+	}
+}
+
+func retroMovesCommentTarget(t *testing.T, archived bool) {
 	f := newCommentFix(t, RefFault, nil)
 	f.cleanupMoved()
 	at := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)
@@ -270,6 +277,15 @@ func TestRetroMovesCommentTarget(t *testing.T) {
 	f.again()
 	if n := f.count(`SELECT count(*) FROM fault_actions WHERE fault_id = $1::uuid`, id); n != 0 {
 		t.Fatalf("normaler Lauf hat %d Kommentare verschoben", n)
+	}
+	if archived {
+		f.pdhUpdate(id, "status = 'resolved', resolved_at = now(), resolution = 'x'")
+		f.nightArchive("fault", id)
+		defer func() {
+			if s := f.archState("fault", id); s.archivedAt == nil || s.archivedBy != systemUser {
+				t.Errorf("nicht mehr im Archiv: %+v", s)
+			}
+		}()
 	}
 	f.clearQueue([]string{id})
 	outbox := f.outbox()

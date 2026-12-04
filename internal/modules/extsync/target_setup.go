@@ -100,7 +100,7 @@ func syncedParts(ctx context.Context, q rowQuerier, histRef, id string) (map[str
 // beginSync startet eine schreibende Transaktion des Abgleichs (pdh.sync_origin,
 // bei silent oder stillem Kontext – WithSilent – zusätzlich pdh.sync_silent).
 func beginSync(ctx context.Context, db *pgxpool.Pool, silent bool) (pgx.Tx, error) {
-	tx, err := db.Begin(ctx)
+	tx, err := connOf(ctx, db).Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -314,12 +314,13 @@ func updateImportedHistory(ctx context.Context, db *pgxpool.Pool, histRef, id, e
 }
 
 // findOriginIn sucht den Datensatz über den Herkunftseintrag (wie recordTarget).
-func findOriginIn(ctx context.Context, db *pgxpool.Pool, histRef, table, profileID, foreignKey string) (string, bool, error) {
+// cond: weitere Bedingung am Datensatz (Alias r), "" = keine.
+func findOriginIn(ctx context.Context, db *pgxpool.Pool, histRef, table, cond, profileID, foreignKey string) (string, bool, error) {
 	prefix := profileID + "|" + foreignKey + "|"
 	var id string
 	err := db.QueryRow(ctx, `SELECT h.ref_id::text FROM record_history h
 		JOIN `+table+` r ON r.id = h.ref_id
-		WHERE h.ref_type = $1 AND h.action = $2 AND left(h.message, length($3)) = $3
+		WHERE h.ref_type = $1 AND h.action = $2 AND left(h.message, length($3)) = $3`+cond+`
 		ORDER BY h.created_at, h.id LIMIT 1`, histRef, actionOrigin, prefix).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
@@ -494,7 +495,7 @@ func (t *setupTarget) read(ctx context.Context, q rowQuerier, id string, lock bo
 }
 
 func (t *setupTarget) Read(ctx context.Context, id string) (map[string]string, error) {
-	st, err := t.read(ctx, t.db, id, false)
+	st, err := t.read(ctx, connOf(ctx, t.db), id, false)
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: %s lesen: %w", t.kind, err)
 	}
@@ -528,7 +529,7 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 			if errors.As(err, &pe) && pe.Code == "23505" {
 				return errors.New(t.runningErr())
 			}
-			return fmt.Errorf("abgleich: %s ändern (%s): %w", t.kind, field, err)
+			return fmt.Errorf("abgleich: %s ändern (%s): %w", t.kind, field, fieldDBError(Fields(t.kind), field, err))
 		}
 		return historyNote(ctx, tx, setupRef, id, actionSync, field, oldV, newV, noteFor(notes, field), systemUser)
 	}
@@ -698,5 +699,5 @@ func (t *setupTarget) MoveImported(_ context.Context, _, entryID, _, _ string, _
 }
 
 func (t *setupTarget) FindOrigin(ctx context.Context, profileID, foreignKey string) (string, bool, error) {
-	return findOriginIn(ctx, t.db, setupRef, "setup_times", profileID, foreignKey)
+	return findOriginIn(ctx, t.db, setupRef, "setup_times", ` AND r.kind = '`+t.kind+`'`, profileID, foreignKey)
 }

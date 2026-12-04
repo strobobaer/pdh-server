@@ -637,6 +637,28 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 	}
 
+	// Vorgabewerte mit Kennungen (Stillstandsgrund, Kategorie …): eine Nummer darf auch erst
+	// mit dieser Vorlage in die Liste kommen. Was es hier nicht gibt, entfällt und steht im
+	// Ergebnis – auch beim KI-Zugang; ein Fehler beim Prüfen bricht ab, statt zu löschen.
+	listed := map[[2]string]bool{}
+	for _, t := range todo {
+		listed[[2]string{t.c.Kind, t.c.Key}] = true
+	}
+	for _, f := range extsync.CheckFields(p) {
+		v := strings.TrimSpace(p.Defaults[f.Key])
+		if v == "" || listed[[2]string{f.RefKind, v}] {
+			continue
+		}
+		switch err := store.CheckRefDefault(ctx, p.ID, f, v); {
+		case errors.Is(err, extsync.ErrRefDefault):
+			delete(p.Defaults, f.Key)
+			res.Unresolved = append(res.Unresolved, "Vorgabewert "+f.Label+" → "+v)
+		case err != nil:
+			componentLog("abgleich").Error().Err(err).Msg("vorlage: vorgabewert prüfen")
+			return nil, fmt.Errorf("Vorgabewert für %s konnte nicht geprüft werden – nichts gespeichert, bitte noch einmal versuchen", f.Label)
+		}
+	}
+
 	// Schreiben: Profil, Nachschlagetabellen, Feldzuordnung und Listeneinträge in
 	// einer Transaktion – alles oder nichts; der Zustand wird unter Zeilensperre
 	// geprüft (opts.DenyStates).

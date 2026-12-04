@@ -341,6 +341,21 @@ func TestSyncTargetSave(t *testing.T) {
 		p.FilterSQL != "Zustand <> 'storniert'" || p.WindowDays != 3650 || p.MaxNew != 1 {
 		t.Fatalf("gespeichertes Ziel: %+v", p)
 	}
+	// 0.82.104: Vorgabewerte mit Kennungen müssen im PDH vorkommen – als Name oder Kennung.
+	reason := "Vorgabe-Grund " + id
+	if loc := post(url.Values{"target_type": {"fault"}, "def_downtime_reason_id": {reason}}); !strings.Contains(loc, "err=") || !strings.Contains(loc, "Stillstandsgrund") {
+		t.Errorf("unbekannter Stillstandsgrund angenommen: %s", loc)
+	}
+	if _, err := h.db.Exec(context.Background(), `INSERT INTO downtime_reasons (key, name) VALUES ($1, $2)`, id, reason); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = h.db.Exec(context.Background(), `DELETE FROM downtime_reasons WHERE key = $1`, id) })
+	if loc := post(url.Values{"target_type": {"fault"}, "def_downtime_reason_id": {reason}}); !strings.Contains(loc, "notice=") {
+		t.Errorf("Stillstandsgrund mit seinem Namen abgelehnt: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.Defaults["downtime_reason_id"] != reason {
+		t.Errorf("Vorgabewert: %q", p.Defaults["downtime_reason_id"])
+	}
 }
 
 func syncWithSource(t *testing.T, h *Handler, connID string) string {

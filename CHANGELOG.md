@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.104] – 2026-12-04
+
+### Geändert
+- „Auf alle bisherigen Importe anwenden“ berichtigt auch automatisch archivierte Vorgänge, samt Umwandeln der Art, Anlage, Kategorie, Zuständigkeit, Priorität, Enddatum und Kommentaren: Was erledigt bleibt, steht danach wieder im Archiv, was dadurch wieder offen ist, kommt heraus; die Vorschau nennt, wie viele es sind. Von Hand Archiviertes bleibt unverändert und steht in der Ergebnisliste.
+- Die Tage bis zum Archivieren zählen ab dem Tag, an dem ein Vorgang im PDH erledigt wurde, wenn dieser nach dem Abschlussdatum liegt (Meldungen aus dem Abgleich außer der Historie, nachgetragene Rüstzeiten und Stillstände); Abschlussdatum und Auswertungen bleiben, wie sie sind.
+
+### Behoben
+- Aus dem Abgleich übernommene Vorgänge gingen oft schon in der ersten Nacht ins Archiv statt nach den eingestellten Tagen. Nach dem Update stehen die zu früh archivierten wieder unter „Erledigt“, bis die Tage seit der Übernahme um sind; von Hand Archiviertes und Historie (im Fremdsystem vor dem Scharfschalten des Profils beendet) bleiben im Archiv.
+- Ein Stillstandsgrund, Rüstgrund oder eine Kategorie als Name – auch als Vorgabewert im Abgleich-Profil – ließ die Zeile bei jedem Lauf mit einer Datenbankmeldung scheitern. Ein im PDH eindeutiger Name gilt jetzt, sonst kommt die Meldung ohne diese Angabe und der Lauf nennt sie; unbekannte Vorgabewerte meldet PDH schon beim Speichern.
+- Von Hand gesetzte Anlagen und Kategorien an übernommenen Meldungen gingen verloren, wenn die Nummer des Fremdsystems nicht oder erst später zugeordnet war oder die Meldung in Rüstzeit, Ordnung & Sauberkeit oder Stillstand umgewandelt wurde.
+- Ordnet man ein Feld erstmals zu, überschreibt der Abgleich Lösung, Ursache, Ende, Termin und Status nicht mehr, wenn sie laut Verlauf eine Person gesetzt hat.
+- Ist nur „Anlagenteil“ zugeordnet, berichtigt „Auf alle bisherigen Importe anwenden“ jetzt auch die Anlage, und die Vorgabe für „Anlage“ gilt bei leerer Spalte.
+- Ändert sich nach der Vorschau eine Zuordnungsliste, verlangt PDH vor „Jetzt anwenden“ eine neue Vorschau.
+- Änderten sich die Regeln, bevor eine vorgemerkte Meldung angelegt war, suchte der Abgleich den Vorgang danach in der falschen Art und meldete „Datensatz im PDH nicht mehr vorhanden“. Betroffene Verknüpfungen stellt das Update richtig, sie werden beim nächsten Lauf wieder abgeglichen.
+- War „Beendet am“ falsch zugeordnet, ließen sich die dadurch geschlossenen Vorgänge nicht mehr berichtigen. Zuordnung ändern oder entfernen und „Auf alle bisherigen Importe anwenden“ öffnet sie jetzt wieder, außer das Fremdsystem meldet sie als erledigt.
+- Änderte sich eine Meldung im Fremdsystem, während der Vorgang im Archiv lag, ging diese Änderung verloren; sie wird jetzt beim rückwirkenden Anwenden oder nach dem Zurückholen nachgeholt.
+- Die Vorschau zu „Auf alle bisherigen Importe anwenden“ zählt genau das, was die Ausführung ändert, auch wieder geöffnete Vorgänge und Zeilen mit Fehler; scheitert eine Zeile, bleibt der Vorgang ganz, wie er war.
+
 ## [0.82.103] – 2026-12-03
 
 ### Neu

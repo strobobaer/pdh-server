@@ -1853,6 +1853,8 @@
  "%d werden zu Stillständen": "%d стануваат застои",
  "%d bleiben": "%d остануваат исти",
  "%d bekommen ein Beendigungsdatum": "%d добиваат датум на завршување",
+ "Das gilt auch für automatisch archivierte Vorgänge: Bleiben sie erledigt, stehen sie danach wieder im Archiv; sind sie wieder offen, kommen sie heraus. Was jemand von Hand archiviert hat, bleibt unverändert.": "Ова важи и за автоматски архивираните записи: ако останат завршени, потоа повторно се во архивата; ако се повторно отворени, излегуваат од неа. Она што некој рачно го архивирал останува непроменето.",
+ "Davon aus dem Archiv: %d ändern sich, %d sind danach wieder offen": "Од нив од архивата: %d се менуваат, %d потоа се повторно отворени",
  "%d werden wieder geöffnet": "%d повторно се отвораат",
  "%d bekommen eine neue Zuständigkeit": "%d добиваат нова надлежност",
  "%d nicht mehr in der Quelle – unverändert": "%d веќе не се во изворот – непроменети",

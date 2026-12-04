@@ -1853,6 +1853,8 @@
  "%d werden zu Stillständen": "%d duruş olur",
  "%d bleiben": "%d olduğu gibi kalır",
  "%d bekommen ein Beendigungsdatum": "%d bir bitiş tarihi alır",
+ "Das gilt auch für automatisch archivierte Vorgänge: Bleiben sie erledigt, stehen sie danach wieder im Archiv; sind sie wieder offen, kommen sie heraus. Was jemand von Hand archiviert hat, bleibt unverändert.": "Bu, otomatik arşivlenen kayıtlar için de geçerlidir: Tamamlanmış kalırlarsa ardından yeniden arşivde olurlar; yeniden açılırlarsa arşivden çıkarlar. Birinin elle arşivlediği kayıtlar değişmez.",
+ "Davon aus dem Archiv: %d ändern sich, %d sind danach wieder offen": "Bunlardan arşivde olanlar: %d değişir, %d ardından yeniden açıktır",
  "%d werden wieder geöffnet": "%d yeniden açılır",
  "%d bekommen eine neue Zuständigkeit": "%d yeni bir sorumluluk alır",
  "%d nicht mehr in der Quelle – unverändert": "%d artık kaynakta yok – değişmedi",

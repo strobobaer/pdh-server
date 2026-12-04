@@ -1853,6 +1853,8 @@
  "%d werden zu Stillständen": "%d become downtimes",
  "%d bleiben": "%d stay as they are",
  "%d bekommen ein Beendigungsdatum": "%d get a closing date",
+ "Das gilt auch für automatisch archivierte Vorgänge: Bleiben sie erledigt, stehen sie danach wieder im Archiv; sind sie wieder offen, kommen sie heraus. Was jemand von Hand archiviert hat, bleibt unverändert.": "This also applies to records that were archived automatically: if they stay done, they are back in the archive afterwards; if they are open again, they leave it. What someone archived by hand stays unchanged.",
+ "Davon aus dem Archiv: %d ändern sich, %d sind danach wieder offen": "Of these from the archive: %d change, %d are open again afterwards",
  "%d werden wieder geöffnet": "%d are reopened",
  "%d bekommen eine neue Zuständigkeit": "%d get a new assignment",
  "%d nicht mehr in der Quelle – unverändert": "%d no longer in the source – unchanged",

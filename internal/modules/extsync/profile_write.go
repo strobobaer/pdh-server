@@ -201,6 +201,15 @@ func profileFingerprintTx(ctx context.Context, tx pgx.Tx, id string) (string, er
 	return ProfileFingerprint(p, lookups, maps), nil
 }
 
+// RetroFingerprint: ProfileFingerprint samt den Zuordnungslisten (Nummer → Ziel und
+// Zuständigkeit). Die Listen bestimmen mit, was „Auf alle bisherigen Importe anwenden“
+// ändert: Ändern sie sich nach der Vorschau, gilt diese nicht mehr.
+func RetroFingerprint(p *Profile, lookups []Lookup, maps []FieldMap, targets map[string]map[string]MapTarget) string {
+	raw, _ := json.Marshal(targets)
+	sum := sha256.Sum256(append([]byte(ProfileFingerprint(p, lookups, maps)+"|"), raw...))
+	return hex.EncodeToString(sum[:])
+}
+
 // ProfileFingerprint: Prüfsumme über die Einrichtung eines Profils – Quelle, Ziel,
 // Regel, Filter, Vorgaben, Kommentartabelle, Abteilung und Verbindung, dazu
 // Nachschlagetabellen und Feldzuordnung (ohne Kennungen der Zeilen). Name,

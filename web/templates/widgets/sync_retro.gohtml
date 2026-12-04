@@ -20,6 +20,7 @@
   <div class="sy-note">{{if .Dry}}{{t "Vorschau wird erstellt"}}{{else}}{{t "Wird auf alle bisherigen Importe angewendet"}}{{end}} – {{t "%d von %d Zeilen" .Done .Total}} · {{.Pct}} %</div>
   {{else}}
   <div class="sy-note">{{t "Liest alle Zeilen der Quelle neu und wendet Regeln und Zuordnungen auf die schon übernommenen Vorgänge an – still, ohne Hinweise. Vorher zeigt eine Vorschau, was sich ändert."}}</div>
+  <div class="sy-note">{{t "Das gilt auch für automatisch archivierte Vorgänge: Bleiben sie erledigt, stehen sie danach wieder im Archiv; sind sie wieder offen, kommen sie heraus. Was jemand von Hand archiviert hat, bleibt unverändert."}}</div>
   {{if .Err}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{.Err}}</div>{{end}}
   {{if and .Has (not .Err)}}
   <div style="margin-top:var(--sp-2);font-size:var(--fs-sm)"><b>{{if .Dry}}{{t "Vorschau"}}{{else}}{{t "Ergebnis"}}{{end}}</b>{{if .Applied}} · {{t "steht auch im Protokoll unter Betrieb"}}{{end}}</div>
@@ -28,6 +29,7 @@
     <li>{{t "%d bleiben" .Kept}}</li>
     <li>{{t "%d bekommen ein Beendigungsdatum" .Closed}}</li>
     {{if .Reopened}}<li>{{t "%d werden wieder geöffnet" .Reopened}}</li>{{end}}
+    {{if .FromArchive}}<li>{{t "Davon aus dem Archiv: %d ändern sich, %d sind danach wieder offen" .FromArchive .Unarchived}}</li>{{end}}
     <li>{{t "%d bekommen eine neue Zuständigkeit" .Reassigned}}</li>
     {{if .NotInSource}}<li>{{t "%d nicht mehr in der Quelle – unverändert" .NotInSource}}</li>{{end}}
     {{if .CommentsMoved}}<li>{{t "%d Kommentare werden neu eingeordnet (Kommentar, Maßnahme, Ursache)" .CommentsMoved}}</li>{{end}}
@@ -36,7 +38,7 @@
   {{if .Blocked}}
   <details class="sy-retro-blocked">
     <summary>{{t "%d lassen sich nicht umstellen und bleiben, wie sie sind" .BlockedTotal}}</summary>
-    <ul class="sy-retro-list">{{range .Blocked}}<li>{{t "Meldung"}} {{.Key}} → {{.Kind}}: {{.Reason}}</li>{{end}}{{if .BlockedMore}}<li>{{t "… und %d weitere (siehe Protokoll unter Betrieb)" .BlockedMore}}</li>{{end}}</ul>
+    <ul class="sy-retro-list">{{range .Blocked}}<li>{{t "Meldung"}} {{.Key}}{{if not .Same}} → {{.Kind}}{{end}}: {{.Reason}}</li>{{end}}{{if .BlockedMore}}<li>{{t "… und %d weitere (siehe Protokoll unter Betrieb)" .BlockedMore}}</li>{{end}}</ul>
   </details>
   {{end}}
   {{if .Stale}}<div class="sy-warn" role="alert" style="margin-top:var(--sp-2)"><i class="ti ti-alert-triangle"></i> {{t "Die Einrichtung hat sich seit der Vorschau geändert – bitte die Vorschau neu erstellen."}}</div>

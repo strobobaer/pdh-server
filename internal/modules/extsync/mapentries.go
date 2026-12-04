@@ -75,14 +75,18 @@ func (m MapTarget) HasAssign() bool {
 }
 
 // MapTargets liefert je Art die Zuordnungen Nummer -> Ziel. Nicht zugeordnete
-// Nummern fehlen. Ein Lauf lädt die Listen EINMAL und schlägt dann im Speicher
-// nach (Entwurf 3.9: keine Abfrage je Zeile).
+// Nummern fehlen, ebenso Einträge, deren Ziel es nicht mehr gibt. Ein Lauf lädt die
+// Listen EINMAL und schlägt dann im Speicher nach (Entwurf 3.9: keine Abfrage je Zeile).
 func (s *Store) MapTargets(ctx context.Context, profileID string) (map[string]map[string]MapTarget, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT kind, foreign_key, target_id::text,
 			assign_group_id::text, assign_user_id::text, responsible_user_id::text
 		FROM sync_map_entries
 		WHERE profile_id = $1::uuid AND target_id IS NOT NULL
+		  AND CASE kind WHEN 'category' THEN EXISTS (SELECT 1 FROM categories c WHERE c.id = target_id)
+		                WHEN 'downtime_reason' THEN EXISTS (SELECT 1 FROM downtime_reasons d WHERE d.id = target_id)
+		                WHEN 'setup_reason' THEN EXISTS (SELECT 1 FROM setup_reasons s WHERE s.id = target_id)
+		                ELSE EXISTS (SELECT 1 FROM infrastructure i WHERE i.id = target_id) END
 		ORDER BY kind, foreign_key`, profileID)
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: zuordnungslisten lesen: %w", err)
