@@ -1703,6 +1703,7 @@
  "Zuständig": "Assigned",
  "Termin": "Due date",
  "Die Kurzansicht konnte nicht geladen werden.": "The summary could not be loaded.",
+ "Anlage einer anderen Abteilung": "Asset of another department",
  "Lagerort einer anderen Abteilung": "Storage location of another department",
  "Die Abteilung des Ziels konnte nicht gelesen werden.": "The department of the target could not be read.",
  "Für diese Abteilung fehlt das Recht „Lager bearbeiten“.": "You lack the permission “Edit stock” for this department.",

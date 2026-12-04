@@ -20,6 +20,8 @@ import (
 //   - Sieht die Person ihn (movesRefOKSQL), steht statt der Kennung Art und Titel, sonst nur die Art.
 //   - Ist keiner mehr verknüpft (gelöscht), bleibt ein Titel im Text denen, die Vorgänge dieser Art
 //     überall sehen dürfen; eine rohe Kennung erscheint nie.
+//   - Eine Anlage als Bezug sieht, wer sie ansehen darf oder ein Lager-Recht in ihrer Abteilung hat. Dieselbe Regel
+//     gilt für Spalte, Filter und Gruppen „Anlage“ der Lagerbewegungen.
 //   - Eine Notiz folgt dem Text: ohne Sicht nur bei eigenen Buchungen.
 //
 // Eine Regel für Lagerbewegungen (samt Suche und Export), Teileseite, Kurzansicht, Lagerort und
@@ -35,6 +37,8 @@ const (
 	movesReturnText = "Rückbuchung Reservierung" // Auslöser pdh_reservation_return
 	movesFromRes    = "aus Reservierung"         // Notiz beim Verbrauch einer Reservierung
 	movesNoAccess   = "kein Zugriff"
+
+	movesForeignInfra = "Anlage einer anderen Abteilung" // Spalte und Gruppe der Lagerbewegungen
 )
 
 var (
@@ -96,8 +100,8 @@ type movesRefSight struct {
 	refDeps     []string    // Abteilungssicht auf Vorgänge (nil = keine Einschränkung)
 	refKinds    []string    // Vorgangsarten, die die Person ansehen darf
 	refPermDeps [4][]string // je Art (fault, ticket, maintenance, task): Abteilungen des Rechts, nil = überall
-	infra       bool        // Anlagen ansehen
-	infraDeps   []string    // Abteilungen dafür, nil = überall
+	infra       bool        // Anlagen: „Anlagen ansehen“ oder ein Lager-Recht
+	infraDeps   []string    // Abteilungen dafür zusammen, nil = überall
 }
 
 // movesRefArgs: Zahl der Platzhalter, die movesRefColsSQL ab p belegt.
@@ -148,7 +152,7 @@ func (h *Handler) movesRefSightFor(r *http.Request) (movesRefSight, error) {
 			s.refPermDeps[i] = deps
 		}
 	}
-	all, deps, ok, err := h.refPermScope(r, "infrastructure.view", "infrastructure.edit")
+	all, deps, ok, err := h.refPermScope(r, append([]string{"infrastructure.view", "infrastructure.edit"}, inventoryPagePerms...)...)
 	if err != nil {
 		return movesRefSight{}, err
 	}
@@ -186,7 +190,6 @@ var movesRefTables = []struct {
 	{"ticket", "ticket_id", "t", "ticket", 4},
 	{"maintenance", "maintenance_task_id", "mt", "maintenance_task", 5},
 	{"task", "task_id", "tk", "task", 6},
-	{"infrastructure", "infrastructure_id", "ri", "", 7},
 }
 
 // movesDeptCTE: Abteilung je Anlage für movesRefVisibleSQL – steht einmal am Anfang jeder Abfrage, damit die
@@ -202,24 +205,27 @@ func movesDeptSQL(col string, p int) string {
 // movesRefVisibleSQL: darf die Person den Vorgang dieser Art (Alias aus movesRefJoins) sehen? Das Recht für
 // die Art gilt in der Abteilung des Vorgangs (über seine Anlage; ohne Abteilung für alle mit dem Recht, wie
 // HasPermissionInDepartment), dazu dieselbe Sicht wie in den Vorgangslisten (Abteilung oder beteiligt,
-// scopeCond). Für „infrastructure“ das Recht „Anlagen ansehen“ in der Abteilung der Anlage.
-// Braucht movesDeptCTE in derselben Abfrage.
+// scopeCond). Für „infrastructure“ movesInfraVisibleSQL. Braucht movesDeptCTE in derselben Abfrage.
 func movesRefVisibleSQL(kind string, p int) string {
+	if kind == "infrastructure" {
+		return movesInfraVisibleSQL("ri.id", p)
+	}
 	for _, d := range movesRefTables {
 		if d.kind != kind {
 			continue
 		}
 		infra := d.alias + ".infrastructure_id"
-		if kind == "infrastructure" {
-			infra = d.alias + ".id"
-		}
-		cond := fmt.Sprintf(`'%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s)`, kind, p+2, p+d.arg, movesDeptSQL(infra, p+d.arg))
-		if d.scope != "" {
-			cond += fmt.Sprintf(` AND ($%d::text[] IS NULL OR %s OR %s)`, p+1, movesDeptSQL(infra, p+1), scopePeople(scopeTables[d.scope], d.alias, p))
-		}
+		cond := fmt.Sprintf(`'%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s) AND ($%d::text[] IS NULL OR %s OR %s)`,
+			kind, p+2, p+d.arg, movesDeptSQL(infra, p+d.arg), p+1, movesDeptSQL(infra, p+1), scopePeople(scopeTables[d.scope], d.alias, p))
 		return "COALESCE(" + cond + ", false)" // „zuständig = Person“ ist ohne Zuständige NULL
 	}
 	return "false"
+}
+
+// movesInfraVisibleSQL: darf die Person die Anlage in col sehen – „Anlagen ansehen“ oder ein Lager-Recht in ihrer
+// Abteilung (Anlage ohne Abteilung: eines davon irgendwo)? Ohne Anlage: ja, wenn sie Anlagen sieht.
+func movesInfraVisibleSQL(col string, p int) string {
+	return fmt.Sprintf(`COALESCE('infrastructure' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s), false)`, p+2, p+7, movesDeptSQL(col, p+7))
 }
 
 // movesRefOKSQL: darf die Person den Vorgang der Bewegung sm sehen (Titel und Verweis)? Bewegungen ohne
@@ -228,9 +234,7 @@ func movesRefOKSQL(p int) string {
 	var b strings.Builder
 	b.WriteString("CASE")
 	for _, d := range movesRefTables {
-		if d.kind != "infrastructure" {
-			fmt.Fprintf(&b, "\n\t            WHEN sm.%s IS NOT NULL THEN %s", d.col, movesRefVisibleSQL(d.kind, p))
-		}
+		fmt.Fprintf(&b, "\n\t            WHEN sm.%s IS NOT NULL THEN %s", d.col, movesRefVisibleSQL(d.kind, p))
 	}
 	return b.String() + "\n\t            ELSE true END"
 }

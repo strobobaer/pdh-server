@@ -67,6 +67,7 @@ type MovementRow struct {
 	RefKind, RefLabel, RefTitle, RefURL         string
 	Reserved                                    bool // gehört zu einer Reservierung
 	RefHidden                                   bool // Vorgang ohne Sichtrecht: nur die Art
+	InfraHidden                                 bool // Anlage einer anderen Abteilung: ohne Kennung und Namen
 	Selected                                    bool
 	URL                                         string // Liste mit dieser Bewegung im Detail
 	at                                          time.Time
@@ -150,7 +151,7 @@ var movesBaseSQL = `WITH ` + movesDeptCTE + `, m AS (
 	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit,
 	       COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS user_name, sm.created_by,
 	       COALESCE(sm.reference, '') AS reference, COALESCE(sm.notes, '') AS notes,
-	       ` + movesEffSQL + ` AS eff,
+	       ` + movesEffSQL + ` AS eff, ` + movesInfraVisibleSQL(movesEffSQL, 3) + ` AS eff_ok,
 	       ` + movesRefColsSQL(3) + `,
 	       sm.reservation_id IS NOT NULL AS reserved, sm.transfer_id
 	  FROM stock_movements sm
@@ -226,7 +227,7 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 			UNION SELECT n.id FROM storage_nodes n JOIN s ON n.parent_id = s.id) SELECT id FROM s)`, f.storage)
 	}
 	if f.infra != "" {
-		add("m.eff::text = ANY($?::text[])", f.infraIDs)
+		add("m.eff_ok AND m.eff::text = ANY($?::text[])", f.infraIDs) // sonst verriete der Filter, was an einer fremden Anlage liegt
 	}
 	switch f.refKind {
 	case "":
@@ -281,7 +282,7 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 	rows, err := h.db.Query(ctx, movesBaseSQL+`
 		SELECT m.id::text, m.created_at, m.type, m.qty, m.qty_before, m.qty_after, COALESCE(m.storage_node_id::text, ''),
 		       m.part_id::text, m.part_label, COALESCE(m.unit, ''), m.user_name, m.reference, m.notes,
-		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.reserved, m.transfer_id IS NOT NULL, `+movesRefCols+`
+		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.eff IS NOT NULL AND NOT m.eff_ok, m.reserved, m.transfer_id IS NOT NULL, `+movesRefCols+`
 		  FROM m LEFT JOIN infrastructure i ON i.id = m.eff`+where+`
 		 ORDER BY m.created_at DESC, m.id DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
@@ -295,13 +296,16 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		var transfer bool
 		var ref movementRef
 		if err := rows.Scan(append([]any{&mv.ID, &mv.at, &mv.TypeKey, &qty, &before, &after, &mv.StorageID, &mv.PartID, &mv.PartLabel, &mv.Unit,
-			&mv.User, &mv.Reference, &mv.Notes, &mv.InfraID, &mv.InfraName, &mv.Reserved, &transfer}, ref.dest()...)...); err != nil {
+			&mv.User, &mv.Reference, &mv.Notes, &mv.InfraID, &mv.InfraName, &mv.InfraHidden, &mv.Reserved, &transfer}, ref.dest()...)...); err != nil {
 			return nil, err
 		}
 		mv.At = mv.at.In(workLocation).Format("02.01.2006 15:04")
 		mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 		mv.Qty, mv.Before, mv.After = formatQty(qty), formatQty(before), formatQty(after)
 		mv.Path = paths[mv.StorageID]
+		if mv.InfraHidden {
+			mv.InfraID, mv.InfraName = "", movesForeignInfra
+		}
 		mv.InfraPath = infraPaths[mv.InfraID]
 		if mv.InfraPath == "" {
 			mv.InfraPath = mv.InfraName
@@ -438,9 +442,14 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 	}
 	d.Tools = listToolsFor(&d.BaseData, d.BaseURL, q, d.Grouped, true, d.ExportURL, info)
 	if d.Grouped {
-		d.Groups = groupRowsByInfra(rows, func(m MovementRow) (string, string) { return m.InfraID, m.InfraName }, nodes)
+		d.Groups = groupRowsByInfra(rows, func(m MovementRow) (string, string) {
+			if m.InfraHidden { // alle fremden Anlagen zusammen
+				return movesForeignInfra, m.InfraName
+			}
+			return m.InfraID, m.InfraName
+		}, nodes)
 		for i := range d.Groups {
-			if d.Groups[i].Key != "" {
+			if k := d.Groups[i].Key; k != "" && k != movesForeignInfra {
 				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": d.Groups[i].Key, "sel": ""})
 			}
 		}

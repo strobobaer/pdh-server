@@ -8,6 +8,7 @@ package web
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +32,7 @@ type mrEnv struct {
 	gone                         mrRec   // Ticket, inzwischen gelöscht
 	roles                        map[string]string
 	blind, near, seer            string // ohne Vorgangsrechte; Vorgangsrechte nur in A; überall
+	keeper                       string // Lager in A und B, sonst keine Rechte
 	total                        int
 }
 
@@ -65,6 +67,7 @@ func newMREnv(t *testing.T) *mrEnv {
 	e.blind = person("mrbl", roleA, "inventory.view"+in)
 	e.near = person("mrne", roleA, "inventory.view"+in, "faults.view"+in, "tickets.view"+in, "maintenance.view"+in, "infrastructure.view"+in)
 	e.seer = person("mrse", a.role, "inventory.view"+in, "faults.view", "tickets.view", "maintenance.view", "infrastructure.view")
+	e.keeper = person("mrke", a.role, "inventory.view"+in, "inventory.book@"+a.dB)
 	bookers = []string{other, e.blind}
 	a.warm()
 
@@ -189,9 +192,14 @@ func TestMovementRefHidden(t *testing.T) {
 					t.Errorf("%s, %s: %q in der Ausgabe: …%s…", name, place, s, body[max(0, i-120):min(len(body), i+60)])
 				}
 			}
-			// auf den Lagerbewegungen bleiben Spalte und Gruppen der Anlage, sonst steht ihr Name nirgends
-			if place != "Liste" && place != "Detail" && place != "CSV" && strings.Contains(body, e.plantName) {
-				t.Errorf("%s, %s: Name der Anlage", name, place)
+			// die Anlage der anderen Abteilung steht nirgends beim Namen, auch nicht in Spalte und Gruppen
+			if i := strings.Index(body, e.plantName); i >= 0 {
+				t.Errorf("%s, %s: Name der Anlage: …%s…", name, place, body[max(0, i-120):min(len(body), i+60)])
+			}
+			if place == "Liste" || place == "Detail" || place == "CSV" {
+				if strings.Contains(body, e.plant) || !strings.Contains(body, movesForeignInfra) {
+					t.Errorf("%s, %s: Kennung der Anlage oder ohne %q", name, place, movesForeignInfra)
+				}
 			}
 			if place == "Kurzansicht" || place == "Liste" { // dort steht keine Referenz
 				continue
@@ -217,6 +225,15 @@ func TestMovementRefHidden(t *testing.T) {
 			if n := e.found(uid, q); n != 0 {
 				t.Errorf("%s, Suche %q: %d Zeilen, erwartet keine", name, q, n)
 			}
+		}
+		// Gruppen: alles an fremden Anlagen zusammen, ohne Verweis; der Filter verrät nicht, was dort liegt
+		var foreign int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM stock_movements sm`+movesRefJoins+` WHERE sm.part_id = $1::uuid AND `+movesEffSQL+` = $2::uuid`, e.part, e.plant).Scan(&foreign))
+		if head := fmt.Sprintf(`%s<span class="lb-count">%d</span>`, movesForeignInfra, foreign); strings.Count(e.moves(uid, ""), head) != 1 {
+			t.Errorf("%s: Gruppenkopf %q fehlt", name, head)
+		}
+		if n := len(csvRows(t, e.moves(uid, "&export=csv&anlage="+e.plant))); n != 0 {
+			t.Errorf("%s, Filter auf die fremde Anlage: %d Zeilen", name, n)
 		}
 		if n := e.found(uid, "Freie Notiz MR"); n != 1 {
 			t.Errorf("%s, Suche nach sichtbarer Notiz: %d Zeilen", name, n)
@@ -279,6 +296,37 @@ func TestMovementRefVisible(t *testing.T) {
 		if got := e.found(e.seer, q); got != n {
 			t.Errorf("Suche %q: %d Zeilen, erwartet %d", q, got, n)
 		}
+	}
+}
+
+// Anlage der eigenen Lager-Abteilung: Referenz und Notiz auch ohne „Anlagen ansehen“; Vorgänge bleiben verborgen.
+func TestMovementRefStockDept(t *testing.T) {
+	e := newMREnv(t)
+	for place, body := range e.places(e.keeper) {
+		if strings.Contains(body, "GEHEIM-STOERUNG") || strings.Contains(body, "GEHEIM-TICKET") || strings.Contains(body, "MR-NOTIZ fault") || strings.Contains(body, movesForeignInfra) {
+			t.Errorf("%s: Vorgang sichtbar oder eigene Anlage neutral", place)
+		}
+		if place == "Kurzansicht" {
+			continue
+		}
+		want := []string{e.plantName}
+		if place != "Liste" {
+			want = append(want, "Entnahme · Anlage: "+e.plantName, "Reservierung · Anlage: "+e.plantName, "Entnahme · Störung")
+		}
+		if place != "Liste" && place != "Lagerort" {
+			want = append(want, "MR-NOTIZ Anlage")
+		}
+		for _, w := range want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: ohne %q", place, w)
+			}
+		}
+	}
+	if n := e.found(e.keeper, "MR-NOTIZ Anlage"); n != 1 {
+		t.Errorf("Suche nach der Notiz: %d Zeilen", n)
+	}
+	if n := len(csvRows(t, e.moves(e.keeper, "&export=csv&anlage="+e.plant))); n == 0 {
+		t.Error("Filter auf die eigene Anlage: keine Zeilen")
 	}
 }
 
