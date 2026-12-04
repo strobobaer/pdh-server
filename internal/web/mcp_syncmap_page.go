@@ -172,7 +172,7 @@ func (h *Handler) syncMapPlanFor(ctx context.Context, q syncMapReader, r *http.R
 				pa.Why = syncWhyTwice
 			case len(hits) == 1:
 				pa.ExistsID = hits[0].ID
-				if hits[0].Type != a.Type {
+				if hits[0].Type != a.Type && hits[0].View { // Typ nur nennen, wenn die Person die Anlage sieht
 					ot, _ := infraTypeOf(hits[0].Type)
 					pa.OtherType, pa.Stand = ot.Label, syncStand(id, i, "a|"+hits[0].ID+"|"+hits[0].Type)
 				}

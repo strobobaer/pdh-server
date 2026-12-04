@@ -120,6 +120,20 @@ func TestKIZuExistsWithOtherType(t *testing.T) {
 	}
 }
 
+// Liegt die gleichnamige Anlage inzwischen in einer fremden Abteilung, nennt die Seite ihren
+// Typ nicht.
+func TestKIZuOtherTypeHidden(t *testing.T) {
+	e := newKizuEnv(t)
+	name := "Neu " + e.sfx
+	ed := e.editor("kizu-typ", e.deptA, permSyncView, permSyncEdit, "infrastructure.edit", "infrastructure.view")
+	pid := e.mustPropose(ed, map[string]any{"kind": "asset", "foreign_key": "1", "target": e.path(e.halleN, name), "create_type": "line"})
+	made := e.infra("Neu ", e.deptB, e.halle)
+	e.exec(`UPDATE infrastructure SET type = 'device' WHERE id = $1::uuid`, made)
+	if body := e.page(ed, pid).Body.String(); strings.Contains(body, "mit einem anderen Typ") || strings.Contains(body, `name="a"`) || strings.Contains(body, `name="e"`) {
+		t.Error("Typ einer nicht sichtbaren Anlage gezeigt oder Zeile wählbar")
+	}
+}
+
 // Eine Verklemmung bricht die ganze Transaktion ab: einmal wiederholen, dann aufgeben.
 func TestKIZuDeadlockRetry(t *testing.T) {
 	e := newKizuEnv(t)
