@@ -1964,8 +1964,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     automatisch Archiviertes (`retro_archive.go`, je Zeile eine Transaktion, Vorschau =
     Ausführung mit Rücknahme). Dazu: Namen statt Kennungen bei Kategorie und Gründen
     (`refnames.go`), `ref_type` der Verknüpfung passt immer zum Datensatz. Auf 202 nach
-    dem Einspielen: Status-Übersetzung (verkehrt) und Vorgabewert „Stillstand Geplant“ im
-    Profil prüfen.
+    dem Einspielen: Vorgabewert „Stillstand Geplant“ im Profil prüfen (der Status ist
+    dort nicht mehr zugeordnet).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
