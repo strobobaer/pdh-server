@@ -1919,7 +1919,6 @@
  "Archiviert": "Arhivat",
  "Stillstand": "Staționare",
  "Zustand": "Stare",
- "Nur die neuesten %d Vorgänge angezeigt": "Sunt afișate doar cele mai noi %d cazuri",
  "Keine Vorgänge für diese Filter.": "Niciun caz pentru aceste filtre.",
  "Aus dem Archiv zurückholen": "Readu din arhivă",
  "Zurückholen": "Readu",
@@ -2126,5 +2125,7 @@
  "Angehalten": "Oprit",
  "unbekannter Eintrag": "intrare necunoscută",
  "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.": "Propunerea a fost deja creată și nu mai poate fi respinsă.",
- "Verwerfen fehlgeschlagen.": "Respingerea a eșuat."
+ "Verwerfen fehlgeschlagen.": "Respingerea a eșuat.",
+ "offen": "deschise",
+ "%d von %d": "%d din %d"
 }

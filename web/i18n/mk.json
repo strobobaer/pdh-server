@@ -1919,7 +1919,6 @@
  "Archiviert": "Архивирано",
  "Stillstand": "Застој",
  "Zustand": "Состојба",
- "Nur die neuesten %d Vorgänge angezeigt": "Прикажани се само најновите %d случаи",
  "Keine Vorgänge für diese Filter.": "Нема случаи за овие филтри.",
  "Aus dem Archiv zurückholen": "Врати од архива",
  "Zurückholen": "Врати",
@@ -2126,5 +2125,7 @@
  "Angehalten": "Запрено",
  "unbekannter Eintrag": "непознат запис",
  "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.": "Предлогот е веќе создаден и повеќе не може да се отфрли.",
- "Verwerfen fehlgeschlagen.": "Отфрлањето не успеа."
+ "Verwerfen fehlgeschlagen.": "Отфрлањето не успеа.",
+ "offen": "отворени",
+ "%d von %d": "%d од %d"
 }

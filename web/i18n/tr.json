@@ -1919,7 +1919,6 @@
  "Archiviert": "Arşivlendi",
  "Stillstand": "Duruş",
  "Zustand": "Durum",
- "Nur die neuesten %d Vorgänge angezeigt": "Yalnızca en yeni %d kayıt gösteriliyor",
  "Keine Vorgänge für diese Filter.": "Bu filtreler için kayıt yok.",
  "Aus dem Archiv zurückholen": "Arşivden geri al",
  "Zurückholen": "Geri al",
@@ -2126,5 +2125,7 @@
  "Angehalten": "Durduruldu",
  "unbekannter Eintrag": "bilinmeyen kayıt",
  "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.": "Öneri zaten oluşturuldu ve artık reddedilemez.",
- "Verwerfen fehlgeschlagen.": "Reddetme başarısız oldu."
+ "Verwerfen fehlgeschlagen.": "Reddetme başarısız oldu.",
+ "offen": "açık",
+ "%d von %d": "%d / %d"
 }

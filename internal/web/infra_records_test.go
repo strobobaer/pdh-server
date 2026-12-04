@@ -2,11 +2,15 @@ package web
 
 import (
 	"context"
+	"fmt"
+	"html"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -165,17 +169,215 @@ func TestInfraRecordsNeedsViewRight(t *testing.T) {
 	}
 }
 
-// Mehr als 200 Zeilen: der Hinweis „neueste“ erscheint, auch mit Abteilungsbeschränkung.
-func TestInfraRecordsTruncated(t *testing.T) {
+var irMoreRe = regexp.MustCompile(`hx-get="(/infrastructure/[^"]*after=[^"]*)"`)
+
+// irPages klickt „Weitere laden“, bis nichts mehr kommt: die Titel je Seite. between läuft
+// nach jeder Seite.
+func (e *histEnv) irPages(u *users.User, infra, query string, between func(page int)) (pages [][]string, first string) {
+	e.t.Helper()
+	title := regexp.MustCompile(`<td class="ir-title">(?:<a [^>]*>)?([^<]*)<`)
+	for {
+		body := e.getRecords(u, infra, query)
+		if first == "" {
+			first = body
+		}
+		var titles []string
+		for _, m := range title.FindAllStringSubmatch(body, -1) {
+			titles = append(titles, m[1])
+		}
+		pages = append(pages, titles)
+		m := irMoreRe.FindStringSubmatch(body)
+		if m == nil {
+			return pages, first
+		}
+		if len(pages) > 20 {
+			e.t.Fatal("„Weitere laden“ hört nicht auf")
+		}
+		if between != nil {
+			between(len(pages))
+		}
+		_, q, _ := strings.Cut(html.UnescapeString(m[1]), "?")
+		query = q
+	}
+}
+
+// irMix: n Vorgänge aller Arten und Zustände an root und kid, je 60 mit demselben Zeitpunkt.
+func (e *histEnv) irMix(root, kid, maker string, n int) {
+	e.t.Helper()
+	e.t.Cleanup(func() {
+		for _, t := range []string{"tickets", "faults", "tasks", "maintenance_tasks", "downtimes"} {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM `+t+` WHERE infrastructure_id IN ($1::uuid, $2::uuid)`, root, kid)
+		}
+	})
+	const g = `SELECT 'V-' || lpad(g::text, 4, '0') AS title, CASE WHEN g % 2 = 0 THEN $1::uuid ELSE $2::uuid END AS infra, g % 10 AS s,
+		now() - interval '1 day' - (g / 60) * interval '1 hour' AS at, $3::uuid AS maker, g % 5 AS kind FROM generate_series(1, $4::int) g`
+	// s: 0 offen, 1 erledigt, sonst archiviert
+	const arch = `CASE WHEN s > 1 THEN at END`
+	e.exec(`INSERT INTO tickets (title, description, infrastructure_id, created_by, created_at, status, resolved_at, archived_at)
+		SELECT title, '', infra, maker, at, (CASE WHEN s = 0 THEN 'open' ELSE 'resolved' END)::ticket_status, CASE WHEN s > 0 THEN at END, `+arch+` FROM (`+g+`) x WHERE kind = 0`, root, kid, maker, n)
+	e.exec(`INSERT INTO faults (title, description, infrastructure_id, created_by, created_at, status, resolved_at, archived_at)
+		SELECT title, '', infra, maker, at, (CASE WHEN s = 0 THEN 'detected' ELSE 'resolved' END)::fault_status, CASE WHEN s > 0 THEN at END, `+arch+` FROM (`+g+`) x WHERE kind = 1`, root, kid, maker, n)
+	e.exec(`INSERT INTO tasks (title, description, infrastructure_id, created_by, created_at, status, resolved_at, archived_at)
+		SELECT title, '', infra, maker, at, (CASE WHEN s = 0 THEN 'open' ELSE 'resolved' END)::ticket_status, CASE WHEN s > 0 THEN at END, `+arch+` FROM (`+g+`) x WHERE kind = 2`, root, kid, maker, n)
+	e.exec(`INSERT INTO maintenance_tasks (title, infrastructure_id, created_by, created_at, due_date, status, completed_at, archived_at)
+		SELECT title, infra, maker, at, at::date, (CASE WHEN s = 0 THEN 'pending' ELSE 'done' END)::maintenance_status, CASE WHEN s > 0 THEN at END, `+arch+` FROM (`+g+`) x WHERE kind = 3`, root, kid, maker, n)
+	e.exec(`INSERT INTO downtimes (reason_name, infrastructure_id, created_by, started_at, ended_at, origin, archived_at)
+		SELECT title, infra, maker, at, CASE WHEN s > 0 THEN at + interval '1 minute' END, 'manual', `+arch+` FROM (`+g+`) x WHERE kind = 4`, root, kid, maker, n)
+}
+
+func irViewPerms() []string {
+	return []string{"tickets.view", "faults.view", "tasks.view", "maintenance.view", "setup.view", "downtime.view"}
+}
+
+// Alle Vorgänge sind erreichbar (kein Ende nach 200), jeder genau einmal – auch bei gleichem
+// Zeitpunkt und wenn zwischendurch Neues dazukommt. Die Zahlen im Kopf zählen alle.
+func TestInfraRecordsAllReachable(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Mia", "Macher")
 	root := e.infra("Wurzel", "", "")
-	e.exec(`INSERT INTO tickets (title, description, infrastructure_id, created_by)
-		SELECT 'T-' || g, '', $1::uuid, $2::uuid FROM generate_series(1, 205) g`, root, maker.ID)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM tickets WHERE infrastructure_id = $1::uuid`, root) })
-	all := e.recordsViewer("Alex", "tickets.view")
-	body := e.getRecords(all, root, "")
-	if n := strings.Count(body, `href="/tickets/`); n != 200 || !strings.Contains(body, "200") {
-		t.Errorf("200 Zeilen und Hinweis erwartet, %d: ", n)
+	kid := e.infra("Kind", root, "")
+	e.irMix(root, kid, maker.ID, 450)
+	all := e.recordsViewer("Alex", irViewPerms()...)
+	// ohne Filter (so öffnet der Reiter): Unteranlagen und Archiviertes sind dabei
+	pages, first := e.irPages(all, root, "filtered=1&q=&from=&to=&kind=&state=&children=1", func(page int) {
+		e.row("tickets", `INSERT INTO tickets (title, description, infrastructure_id, created_by) VALUES ('NEU', '', $1::uuid, $2::uuid) RETURNING id::text`, root, maker.ID)
+	})
+	if len(pages) != 3 || len(pages[0]) != 200 || len(pages[1]) != 200 || len(pages[2]) != 50 {
+		t.Fatalf("Seiten: %d", len(pages))
+	}
+	seen := map[string]int{}
+	for _, p := range pages {
+		for _, title := range p {
+			seen[title]++
+		}
+	}
+	for g := 1; g <= 450; g++ {
+		if n := seen[fmt.Sprintf("V-%04d", g)]; n != 1 {
+			t.Fatalf("V-%04d steht %d-mal in der Liste", g, n)
+		}
+	}
+	for _, want := range []string{"<b>450</b> Vorgänge", "<b>45</b> offen", "<b>45</b> erledigt", "<b>360</b> archiviert", "200 von 450", "Weitere laden"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("erste Seite ohne %q", want)
+		}
+	}
+	if strings.Contains(first, "Nur die neuesten") {
+		t.Error("Hinweis „neueste 200“ ist noch da")
+	}
+
+	// Filter bleiben beim Weiterladen erhalten, die Zahlen gelten für den Filter
+	pages, first = e.irPages(all, root, "filtered=1&children=1&state=archiviert&q=V-", nil)
+	n := 0
+	for _, p := range pages {
+		for _, title := range p {
+			n++
+			var g int
+			_, _ = fmt.Sscanf(title, "V-%d", &g)
+			if g%10 < 2 {
+				t.Errorf("%s ist nicht archiviert", title)
+			}
+		}
+	}
+	if n != 360 || len(pages) != 2 || !strings.Contains(first, "<b>360</b> Vorgänge") || !strings.Contains(first, "<b>360</b> archiviert") || strings.Contains(first, "</b> offen") {
+		t.Errorf("nur archivierte: %d auf %d Seiten", n, len(pages))
+	}
+	// ohne Unteranlagen nur die eigenen
+	if _, first = e.irPages(all, root, "filtered=1&kind=fault", nil); !strings.Contains(first, "<b>45</b> Vorgänge") {
+		t.Error("Störungen nur an der Anlage selbst: Zahl falsch")
+	}
+	// kaputte Seitenmarke: Anfang der Liste, kein Fehler
+	if body := e.getRecords(all, root, "after=kaputt"); !strings.Contains(body, "Vorgänge") || strings.Count(body, `class="ir-title"`) != 200 {
+		t.Error("ungültige Seitenmarke")
+	}
+}
+
+// Eine Rolle mit Abteilung sieht und zählt nur ihre.
+func TestInfraRecordsCountsDeptScope(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	a, b := e.dept("A"), e.dept("B")
+	root := e.infra("Wurzel", "", "")
+	inA, inB := e.infra("Halle A", root, a), e.infra("Halle B", root, b)
+	e.irMix(inA, inB, maker.ID, 450)
+	role := "scoped" + e.sfx
+	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Nur A', $2::uuid)`, role, a)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
+	scoped := e.user("Sven", "Scoped")
+	scoped.Role = users.Role(role)
+	for _, p := range append(irViewPerms(), "infrastructure.view") {
+		if p != "setup.view" && p != "downtime.view" {
+			e.grant(scoped, p, "")
+		}
+	}
+	// an einem Ticket der anderen Abteilung ist die Person beteiligt
+	e.exec(`UPDATE tickets SET responsible_to = $2::uuid WHERE infrastructure_id = $1::uuid AND title = 'V-0005'`, inB, scoped.ID)
+	pages, first := e.irPages(scoped, root, "", nil)
+	n := 0
+	for _, p := range pages {
+		for _, title := range p {
+			n++
+			var g int
+			_, _ = fmt.Sscanf(title, "V-%d", &g)
+			if g%2 != 0 && g != 5 {
+				t.Errorf("%s gehört zu Abteilung B", title)
+			}
+		}
+	}
+	// gerade Nummern (Halle A) ohne Stillstände (Art 4, kein Ansichtsrecht): 225 − 45, dazu das eine
+	if n != 181 || !strings.Contains(first, "<b>181</b> Vorgänge") {
+		t.Errorf("%d Zeilen, erwartet 181 (Kopf und Liste)", n)
+	}
+}
+
+// Schnell genug: 3000 Vorgänge an einer Anlage mit Unteranlagen, auch mit Abteilungssicht.
+func TestInfraRecordsFast(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	a := e.dept("A")
+	root := e.infra("Wurzel", "", a)
+	kid := e.infra("Kind", root, "")
+	for i := 0; i < 20; i++ {
+		e.infra(fmt.Sprintf("Teil %d", i), kid, "")
+	}
+	e.irMix(root, kid, maker.ID, 3000)
+	e.exec(`ANALYZE tickets, faults, tasks, maintenance_tasks, downtimes, infrastructure`)
+	role := "scoped" + e.sfx
+	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Nur A', $2::uuid)`, role, a)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
+	scoped := e.recordsViewer("Sven", irViewPerms()...)
+	scoped.Role = users.Role(role)
+	for name, u := range map[string]*users.User{"überall": e.recordsViewer("Alex", irViewPerms()...), "eine Abteilung": scoped} {
+		best := time.Hour
+		var body string
+		for i := 0; i < 3; i++ {
+			start := time.Now()
+			body = e.getRecords(u, root, "")
+			best = min(best, time.Since(start))
+		}
+		start := time.Now()
+		pages, _ := e.irPages(u, root, "", nil)
+		t.Logf("%s: erste Seite %v, alle %d Seiten %v", name, best, len(pages), time.Since(start))
+		if !strings.Contains(body, "<b>3000</b> Vorgänge") || len(pages) != 15 {
+			t.Errorf("%s: %d Seiten", name, len(pages))
+		}
+		if best > 500*time.Millisecond {
+			t.Errorf("%s: erste Seite braucht %v", name, best)
+		}
+	}
+}
+
+// Der Reiter öffnet ohne Einschränkung: Unteranlagen angehakt, kein Zustand vorgewählt –
+// Archiviertes ist immer dabei.
+func TestInfraRecordsDefaultsShowAll(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "infra_detail.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tpl := string(b)
+	i := strings.Index(tpl, `id="infra-records-filter"`)
+	form := tpl[i:]
+	form = form[:strings.Index(form, "</form>")]
+	if !strings.Contains(form, `name="children" value="1" checked`) || strings.Contains(form, " selected") {
+		t.Error("der Reiter „Vorgänge“ startet gefiltert")
 	}
 }

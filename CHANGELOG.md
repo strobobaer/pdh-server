@@ -16,6 +16,9 @@ im Kapitel „Versionen & Updates“ an.
 - KI-Vorschlag für die Zuordnungsliste eines Abgleichs: Das KI-Werkzeug schlägt vor, welche Nummern des Fremdsystems künftig auf welche Anlage, Kategorie oder welchen Grund zeigen und welche Unteranlagen dafür fehlen. Die Seite „KI-Vorschlag“ zeigt alles als „Bisher → Neu“, einzelne Zeilen lassen sich abwählen, und „Übernehmen“ legt die Anlagen an und ändert die Nummern mit einem Klick – alles zusammen oder gar nicht.
 - Was jemand seit dem Vorschlag geändert hat, überschreibt PDH nicht ungefragt; eine inzwischen angelegte Anlage wird verwendet statt doppelt angelegt, und die Zuständigkeit an Kategorien bleibt.
 
+### Geändert
+- Reiter „Vorgänge“ an der Anlage: Alle Vorgänge sind erreichbar, auch tausende archivierte. Oben steht, wie viele zur gewählten Filterung offen, erledigt und archiviert sind, unten kommen mit „Weitere laden“ je 200 dazu; vorher endete die Liste nach den neuesten 200.
+
 ### Sicherheit
 - Übernehmen darf nur, wer „Abgleich einrichten“ am Profil hat; jede Anlage braucht dazu „Infrastruktur bearbeiten“ in ihrer Abteilung, neue Anlagen am übergeordneten Element. Anlagen anderer Abteilungen nennt die Seite nicht.
 

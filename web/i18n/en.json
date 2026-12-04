@@ -1919,7 +1919,6 @@
  "Archiviert": "Archived",
  "Stillstand": "Downtime",
  "Zustand": "State",
- "Nur die neuesten %d Vorgänge angezeigt": "Only the newest %d cases shown",
  "Keine Vorgänge für diese Filter.": "No cases for these filters.",
  "Aus dem Archiv zurückholen": "Restore from archive",
  "Zurückholen": "Restore",
@@ -2126,5 +2125,7 @@
  "Angehalten": "Halted",
  "unbekannter Eintrag": "unknown entry",
  "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.": "The proposal has already been created and can no longer be discarded.",
- "Verwerfen fehlgeschlagen.": "Discarding failed."
+ "Verwerfen fehlgeschlagen.": "Discarding failed.",
+ "offen": "open",
+ "%d von %d": "%d of %d"
 }
