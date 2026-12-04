@@ -683,7 +683,7 @@ let selectedListItem = null;
 // Statusbalken unten: Tätigkeit und Fortschritt in %. Solange gearbeitet wird
 // (busy), läuft der Balken gleichmäßig auf 90 % zu; echte Werte (Upload/Download)
 // setzt pdhStatusProgress(). Fertig = 100 %, danach leert sich der Balken.
-const pdhStatus = {value: 0, message: '', creep: null, active: 0};
+const pdhStatus = {value: 0, message: '', creep: null, active: 0, said: 0}; // said: Zahl der Fehler und Warnungen
 function pdhStatusRender(state) {
   const fill = document.getElementById('footer-progress-fill');
   const label = document.getElementById('footer-progress-label');
@@ -721,7 +721,8 @@ function setGlobalStatus(state, message, progress, errorText) {
   const error = document.getElementById('footer-status-error');
   pdhStatus.message = message || (normalized === 'busy' ? 'Arbeite …' : 'Bereit');
   if(text) text.textContent = pdhStatus.message;
-  if(error) error.textContent = errorText || (normalized === 'error' ? (message || 'Fehler') : 'Keine Fehler');
+  if(error) { error.textContent = errorText || (normalized === 'error' ? (message || 'Fehler') : 'Keine Fehler'); error.title = error.textContent; }
+  if(normalized === 'error' && errorText) pdhStatus.message = errorText; // im Balken der Grund: Am Handy ist nur er zu sehen
   if(globalStatusTimer) window.clearTimeout(globalStatusTimer);
   // Spielerei: Logo dreht sich, solange gearbeitet wird
   document.documentElement.classList.toggle('pdh-busy', normalized === 'busy');
@@ -734,6 +735,8 @@ function setGlobalStatus(state, message, progress, errorText) {
     return;
   }
   pdhStatusStopCreep();
+  // Warnung und Fehler sind kein Erfolg: Balken leer, nur der Text
+  if(normalized !== 'ok') { pdhStatus.said++; progress = 0; }
   pdhStatus.value = progress === undefined || progress === null ? 100 : Number(progress) || 0;
   pdhStatusRender(normalized);
   if(normalized === 'ok') {
@@ -765,7 +768,60 @@ function pdhStatusWhat(elt, method) {
   return what ? verb + ': ' + what + ' …' : (verb === 'Lade' ? 'Lade Daten …' : 'Speichere …');
 }
 function showGlobalError(message, detail) {
-  setGlobalStatus('error', message || 'Fehler', 100, detail || message || 'Fehler');
+  setGlobalStatus('error', message || 'Fehler', 0, detail || message || 'Fehler');
+}
+// ── Ablehnung vom Server (0.82.104) ──
+// pdhErrText: der Satz für die Anzeige – aus der Kopfzeile X-PDH-Error, aus JSON (error, message) oder
+// aus Klartext; '' ohne verwertbaren Text. HTML und das Innenleben von Serverfehlern erscheinen nie.
+function pdhErrText(status, type, text, head) {
+  let t = '';
+  if(head) { try { t = decodeURIComponent(head); } catch(e) { t = ''; } }
+  if(!t) {
+    if(status >= 500 && status !== 503 || /html/i.test(type || '')) return '';
+    t = String(text || '').trim();
+    if(/json/i.test(type || '') || /^[{[]/.test(t)) {
+      let d = null;
+      try { d = JSON.parse(t); } catch(e) { d = null; }
+      t = d && (typeof d.error === 'string' && d.error || typeof d.message === 'string' && d.message) || '';
+    }
+    if(status === 401 && (!t || /token|claims|^nicht angemeldet/i.test(t))) return window.pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
+    t = t.trim();
+    if(/^</.test(t) || /^404 page not found/.test(t)) return '';
+  }
+  t = t.replace(/\s+/g, ' ').trim();
+  if(t.length > 300) t = t.slice(0, 300) + '…';
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+// pdhLoggedOut: Die Anfrage landete auf der Anmeldung bzw. am Leitstand – die Anmeldung ist abgelaufen.
+function pdhLoggedOut(url) {
+  let p = '';
+  try { p = new URL(url, location.href).pathname; } catch(e) { return false; }
+  return /^\/(login|global)(\/|$)/.test(p);
+}
+// pdhReadSome: Text einer Ablehnung aus einer Kopie – der Aufrufer bekommt die Antwort weiter ganz.
+// Nur JSON und Klartext, höchstens 64 KB und 3 Sekunden, sonst ''.
+function pdhReadSome(response) {
+  const max = 65536, type = response.headers.get('content-type') || '';
+  if(!/json|text\/plain/i.test(type) || Number(response.headers.get('content-length')) > max) return Promise.resolve('');
+  let reader = null;
+  try { reader = response.clone().body.getReader(); } catch(e) { return Promise.resolve(''); }
+  const dec = new TextDecoder();
+  let n = 0, text = '';
+  const step = () => reader.read().then(r => {
+    if(r.done) return text + dec.decode();
+    n += r.value.length;
+    if(n > max) { reader.cancel().catch(() => {}); return ''; }
+    text += dec.decode(r.value, {stream: true});
+    return step();
+  });
+  return Promise.race([step(), new Promise(ok => window.setTimeout(() => { ok(''); reader.cancel().catch(() => {}); }, 3000))]).catch(() => '');
+}
+function pdhShowRefusal(status, type, text, head, mirror) {
+  const why = pdhErrText(status, type, text, head);
+  if(status === 423) showGlobalError('Gesperrt', why || 'Datensatz gesperrt');
+  else if(mirror) showGlobalError('Spiegel – nur lesen', why || 'Änderungen bitte am aktiven Server.');
+  else if(why) showGlobalError(window.pdhT('Nicht ausgeführt'), why);
+  else showGlobalError(window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', status));
 }
 function csrfHeaders() {
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || TOKEN;
@@ -1020,8 +1076,16 @@ if(pdhNativeFetch) {
     setGlobalStatus('busy', pdhStatusWhat(document.activeElement, init && init.method));
     try {
       const response = await pdhNativeFetch(input, init);
-      if(response.ok) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
-      else showGlobalError('HTTP ' + response.status, response.statusText || 'Request fehlgeschlagen');
+      const head = response.headers.get('X-PDH-Error');
+      if(response.redirected && pdhLoggedOut(response.url)) pdhShowRefusal(401);
+      else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      else {
+        // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
+        const said = pdhStatus.said;
+        pdhReadSome(response).then(text => {
+          if(pdhStatus.said === said) pdhShowRefusal(response.status, response.headers.get('content-type'), text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
+        });
+      }
       return response;
     } catch(err) {
       showGlobalError('Netzwerkfehler', err.message || String(err));
@@ -1044,11 +1108,10 @@ document.body.addEventListener('htmx:xhr:progress', (event) => {
   if(event.detail && event.detail.lengthComputable && event.detail.total > 0) pdhStatusProgress(event.detail.loaded / event.detail.total * 95);
 });
 document.body.addEventListener('htmx:afterRequest', (event) => {
-  const xhr = event.detail && event.detail.xhr;
-  if(xhr && xhr.status === 423) showGlobalError('Gesperrt', xhr.responseText || 'Datensatz gesperrt');
-  else if(xhr && xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel')) showGlobalError('Spiegel – nur lesen', xhr.responseText || 'Änderungen bitte am aktiven Server.');
-  else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
-  else if(xhr && xhr.status >= 400) showGlobalError('HTTP ' + xhr.status, xhr.statusText || 'HTMX-Fehler');
+  const xhr = event.detail && event.detail.xhr, head = xhr && xhr.getResponseHeader('X-PDH-Error');
+  if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
+  else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
+  else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
   else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
 });
 // normale Formulare und Seitenwechsel: Balken läuft, bis die neue Seite da ist
@@ -1064,8 +1127,8 @@ document.body.addEventListener('htmx:responseError', (event) => {
   const xhr = event.detail && event.detail.xhr;
   // Nachgeladene Teile, die ohne Recht leise abgelehnt werden (z. B. Historie): Hinweis statt Fehlermeldung
   const elt = event.detail && event.detail.elt;
-  if(xhr && xhr.status === 403 && elt && elt.hasAttribute && elt.hasAttribute('data-quiet-denied')) { const note = document.createElement('div'); note.style.cssText = 'font-size:12px;color:var(--muted);padding:8px 0'; note.textContent = elt.getAttribute('data-quiet-denied'); elt.replaceChildren(note); return; }
-  showGlobalError('HTMX-Fehler', xhr ? ('HTTP ' + xhr.status + ' ' + xhr.statusText) : 'Antwortfehler');
+  if(xhr && xhr.status === 403 && elt && elt.hasAttribute && elt.hasAttribute('data-quiet-denied')) { const note = document.createElement('div'); note.style.cssText = 'font-size:12px;color:var(--muted);padding:8px 0'; note.textContent = elt.getAttribute('data-quiet-denied'); elt.replaceChildren(note); }
+  // den Grund der Ablehnung zeigt htmx:afterRequest
 });
 document.body.addEventListener('htmx:sendError', () => showGlobalError('HTMX-Sendefehler', 'Anfrage konnte nicht gesendet werden'));
 window.addEventListener('error', (event) => showGlobalError('JavaScript-Fehler', event.message || 'Unbekannter Fehler'));

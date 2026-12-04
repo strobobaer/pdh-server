@@ -259,12 +259,24 @@ func (h *Handler) RecordStateWeb(w http.ResponseWriter, r *http.Request) {
 			msg = "Noch verwendet – Datensatz wurde ausgeblendet (" + note + ")."
 		default:
 			err = errors.New("Löschen fehlgeschlagen: " + note)
+			if m.Key == "storage" { // note kann den Namen eines fremden Unterorts nennen (Inventur)
+				err = errors.New("Löschen fehlgeschlagen – bitte später noch einmal versuchen")
+			}
 		}
 	default:
 		err = errors.New("unbekannte Aktion")
 	}
 	if err != nil {
-		h.renderRecordMeta(w, r, m, id, "", err.Error())
+		text := err.Error()
+		if m.Key == "storage" {
+			text = h.storageErrText(r, err)
+		}
+		if r.Header.Get("HX-Request") != "true" {
+			refuseText(w, r, http.StatusConflict, text)
+			return
+		}
+		setErrHead(w, text) // der Baustein kommt mit 200: die Statusleiste zeigt trotzdem die Ablehnung
+		h.renderRecordMeta(w, r, m, id, "", text)
 		return
 	}
 	w.Header().Set("HX-Trigger", "pdh-record-state")

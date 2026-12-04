@@ -1,0 +1,112 @@
+// Statusleiste (TestStatusErrorText): die echten Abschnitte aus pdh-app.js – setGlobalStatus, fetch und
+// htmx – gegen eine kleine Attrappe der Seite. Aufruf: node status_dom.js <Datei mit den Abschnitten>.
+'use strict';
+const fs = require('fs'), code = fs.readFileSync(process.argv[2], 'utf8');
+const tick = () => new Promise(ok => setImmediate(ok)), settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
+
+function load() {
+  const els = {}, on = {}, p = { timers: [], els, next: null };
+  const el = id => els[id] || (els[id] = { id, style: {}, className: '', attrs: {}, kids: [], _t: '',
+    setAttribute(k, v) { this.attrs[k] = v; }, appendChild(n) { this.kids.push(n); },
+    get textContent() { return this._t + this.kids.map(k => k.textContent).join(' '); }, set textContent(v) { this._t = String(v); this.kids = []; },
+    set innerHTML(v) { throw new Error('innerHTML in der Statusleiste: ' + v); } });
+  const body = { addEventListener: (t, f) => { (on[t] = on[t] || []).push(f); }, tagName: 'BODY' };
+  const document = { getElementById: el, body, activeElement: null, documentElement: { classList: { toggle() {} } }, addEventListener: body.addEventListener,
+    createTextNode: t => ({ textContent: t }), createElement: () => ({ textContent: '', style: {}, replaceChildren() {} }) };
+  const window = { fetch: () => p.next(), addEventListener() {}, setTimeout: (f, ms) => p.timers.push({ f, ms }), clearTimeout() {}, setInterval: () => 1, clearInterval() {}, pdhT: s => s };
+  const fn = new Function('window', 'document', 'location', 'TextDecoder', 'URL', code + '\nreturn { setGlobalStatus, showGlobalError };');
+  p.api = fn(window, document, { origin: 'https://pdh.example', href: 'https://pdh.example/storage' }, TextDecoder, URL);
+  p.window = window;
+  p.fire = (t, detail) => (on[t] || []).forEach(f => f({ detail }));
+  p.wait = ms => { const due = p.timers.filter(x => x.ms <= ms); p.timers = p.timers.filter(x => x.ms > ms); due.forEach(x => x.f()); return settle(); };
+  // was man sieht: Zustand | links | rechts | Balken in %
+  p.see = () => [els['global-status-footer'].className.replace('global-footer ', ''), el('footer-status-text').textContent, el('footer-status-error').textContent, el('footer-progress-fill').style.width].join(' | ');
+  p.label = () => el('footer-progress-label').textContent;
+  return p;
+}
+const res = (status, body, type, more) => Object.assign(new Response(body, { status, headers: Object.assign(type ? { 'Content-Type': type } : {}, more && more.headers) }), {});
+const send = async (p, r, init) => { p.next = async () => r; const got = await p.window.fetch('/x', init || { method: 'POST' }); await settle(); return got; };
+const xhr = (status, text, type, headers) => ({ status, responseText: text, responseURL: 'https://pdh.example/x', getResponseHeader: k => k.toLowerCase() === 'content-type' ? type || null : (headers || {})[k] || null });
+const htmx = (p, x, elt) => { p.fire('htmx:beforeRequest', { elt: {}, requestConfig: { verb: 'post' } }); const d = { xhr: x, elt: elt || {} }; if (x.status >= 400) p.fire('htmx:responseError', d); p.fire('htmx:afterRequest', d); };
+
+const fails = [];
+let name = '';
+const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(name + ', ' + what + ': ' + got + ' – erwartet: ' + want); };
+const JS = 'application/json', TX = 'text/plain; charset=utf-8', HT = 'text/html; charset=utf-8';
+const why = t => 'error | Nicht ausgeführt | ' + t + ' | 0%', bare = n => 'error | Nicht ausgeführt (Fehler ' + n + ') | Nicht ausgeführt (Fehler ' + n + ') | 0%';
+
+const cases = {
+  'fetch: Erfolg bleibt grün': async () => { const p = load(); await send(p, res(200, '{}', JS)); eq('Leiste', p.see(), 'ok | Fertig | Keine Fehler | 100%'); },
+  'fetch: der Grund steht da, der Balken ist leer': async () => {
+    for (const [what, r, want] of [
+      ['JSON', res(409, '{"success":false,"error":"am Lagerort läuft eine Inventur"}', JS), why('Am Lagerort läuft eine Inventur')],
+      ['JSON message', res(400, '{"message":"Name fehlt."}', JS), why('Name fehlt.')],
+      ['Text', res(403, 'keine berechtigung\n', TX), why('Keine berechtigung')],
+      ['Kopfzeile', res(409, '<b>x</b>', HT, { headers: { 'X-PDH-Error': encodeURIComponent('Noch Bestand an „Fach <1>“') } }), why('Noch Bestand an „Fach <1>“')],
+      ['HTML', res(409, '<span style="color:red">Nicht gelöscht</span>', HT), bare(409)],
+      ['HTML als Text', res(502, '<html><h1>Bad Gateway</h1></html>', TX), bare(502)],
+      ['HTML im JSON', res(400, '{"error":"<html><body>x"}', JS), bare(400)],
+      ['leer', res(409, '', ''), bare(409)],
+      ['JSON ohne error', res(422, '{"data":[1]}', JS), bare(422)],
+      ['kaputtes JSON', res(422, '{"error":', JS), bare(422)],
+      ['unbekannte Adresse', res(404, '404 page not found\n', TX), bare(404)],
+      ['Serverfehler ohne Innenleben', res(500, '{"error":"ERROR: relation \\"x\\" does not exist (SQLSTATE 42P01)"}', JS), bare(500)],
+      ['Wartung', res(503, 'Wartung läuft, bitte später.', TX), why('Wartung läuft, bitte später.')],
+      ['Anmeldung', res(401, '{"error":"ungültiger token"}', JS), why('Die Anmeldung ist abgelaufen. Bitte neu anmelden.')],
+      ['Karte', res(401, '{"error":"Bitte RFID-Karte scannen"}', JS), why('Bitte RFID-Karte scannen')],
+    ]) { const p = load(); await send(p, r); eq(what, p.see(), want); eq(what + ', Balken', /%/.test(p.label()), false); }
+    const p = load(); await send(p, res(409, 'x'.repeat(5000), TX)); eq('langer Text gekürzt', p.els['footer-status-error'].textContent.length <= 301, true);
+  },
+  'fetch: der Aufrufer bekommt die Antwort ganz': async () => {
+    const p = load(), r = await send(p, res(409, '{"error":"belegt"}', JS)); eq('Text', (await r.json()).error, 'belegt');
+    const q = load(), big = JSON.stringify({ error: 'zu groß', pad: 'x'.repeat(200000) }), s = await send(q, res(409, big, JS)); eq('große Antwort', q.see(), bare(409)); eq('trotzdem ganz', (await s.text()).length, big.length);
+  },
+  'fetch: große und fremde Antworten werden nicht ganz gelesen': async () => {
+    for (const [what, type, max] of [['Text', TX, 3], ['HTML', HT, 1]]) {
+      let n = 0; const body = new ReadableStream({ pull(c) { n++; if (n > 500) c.close(); else c.enqueue(new TextEncoder().encode('y'.repeat(65536))); } });
+      const p = load(); await send(p, new Response(body, { status: 409, headers: { 'Content-Type': type } })); eq(what, p.see(), bare(409)); eq(what + ': gelesene Stücke ' + n, n <= max + 2, true);
+    }
+  },
+  'fetch: hängt die Antwort, steht trotzdem etwas da': async () => {
+    const p = load(); await send(p, new Response(new ReadableStream({ pull() { return new Promise(() => {}); } }), { status: 409, headers: { 'Content-Type': TX } }));
+    eq('wartet', p.see().startsWith('busy'), true); await p.wait(5000); eq('Zeitgrenze', p.see(), bare(409));
+  },
+  'fetch: die Meldung des Aufrufers geht vor': async () => {
+    const p = load(); let open; const body = new ReadableStream({ start(c) { open = () => { c.enqueue(new TextEncoder().encode('{"error":"spät"}')); c.close(); }; } });
+    await send(p, new Response(body, { status: 409, headers: { 'Content-Type': JS } })); p.api.setGlobalStatus('error', 'Upload fehlgeschlagen', 100, 'Datei zu groß'); open(); await settle();
+    eq('bleibt', p.see(), 'error | Upload fehlgeschlagen | Datei zu groß | 0%');
+  },
+  'fetch: abgelaufene Anmeldung ist kein Erfolg': async () => {
+    for (const to of ['/login?next=x', '/global/']) { const p = load(), r = res(200, '<html>', HT); Object.defineProperty(r, 'redirected', { value: true }); Object.defineProperty(r, 'url', { value: 'https://pdh.example' + to }); await send(p, r); eq(to, p.see(), why('Die Anmeldung ist abgelaufen. Bitte neu anmelden.')); }
+    const p = load(), r = res(200, '<html>', HT); Object.defineProperty(r, 'redirected', { value: true }); Object.defineProperty(r, 'url', { value: 'https://pdh.example/storage' }); await send(p, r); eq('andere Weiterleitung', p.see().slice(0, 10), 'ok | Ferti');
+  },
+  'fetch: leise bleibt leise, kein Netz': async () => {
+    const p = load(); p.api.setGlobalStatus('ok', 'Bereit', 0, 'Keine Fehler'); await send(p, res(409, 'x', TX), { pdhQuiet: true }); eq('leise', p.see(), 'ok | Bereit | Keine Fehler | 0%');
+    p.next = async () => { throw new Error('weg'); }; await p.window.fetch('/x').catch(() => {}); eq('Netz', p.see(), 'error | Netzwerkfehler | weg | 0%');
+  },
+  'htmx': async () => {
+    for (const [what, x, want] of [
+      ['JSON', xhr(409, '{"error":"belegt"}', JS), why('Belegt')], ['Text', xhr(403, 'Keine Berechtigung.', TX), why('Keine Berechtigung.')],
+      ['Baustein mit Kopfzeile', xhr(409, '<span>Nicht gelöscht</span>', HT, { 'X-PDH-Error': encodeURIComponent('Nicht gelöscht – noch Bestand') }), why('Nicht gelöscht – noch Bestand')],
+      ['200 mit Kopfzeile', xhr(200, '<div>…</div>', HT, { 'X-PDH-Error': encodeURIComponent('Am Lagerort läuft eine Inventur.') }), why('Am Lagerort läuft eine Inventur.')],
+      ['kaputte Kopfzeile', xhr(409, '<b>', HT, { 'X-PDH-Error': '%E0%A4%A' }), bare(409)],
+      ['HTML', xhr(409, '<form>…</form>', HT), bare(409)], ['500', xhr(500, 'ERROR: x', TX), bare(500)],
+      ['gesperrt', xhr(423, 'Dieser Datensatz ist gesperrt.', TX), 'error | Gesperrt | Dieser Datensatz ist gesperrt. | 0%'],
+      ['gesperrt als Seite', xhr(423, '<!doctype html><h2>Gesperrt</h2>', HT), 'error | Gesperrt | Datensatz gesperrt | 0%'],
+      ['Spiegel', xhr(409, 'Nur lesen.', TX, { 'X-PDH-Spiegel': '1' }), 'error | Spiegel – nur lesen | Nur lesen. | 0%'],
+      ['Erfolg', xhr(200, '<div>', HT), 'ok | Fertig | Keine Fehler | 100%'],
+    ]) { const p = load(); htmx(p, x); eq(what, p.see(), want); }
+    const p = load(), x = xhr(200, '<html>', HT); x.responseURL = 'https://pdh.example/global/'; htmx(p, x); eq('abgemeldet', p.see(), why('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
+    const q = load(); htmx(q, xhr(403, 'nein', TX), { hasAttribute: a => a === 'data-quiet-denied', getAttribute: () => 'Keine Historie', replaceChildren() {} }); eq('leise abgelehnt', q.see().startsWith('error'), false);
+  },
+  'Warnung und Fehler füllen den Balken nie': async () => {
+    const p = load(); p.api.setGlobalStatus('warn', 'Keine Detailansicht', 100, 'x'); eq('Warnung', p.see(), 'warn | Keine Detailansicht | x | 0%'); eq('Text im Balken', p.label(), 'Keine Detailansicht');
+    p.api.setGlobalStatus('error', 'Nicht gespeichert', null, 'Grund'); eq('Fehler', p.see(), 'error | Nicht gespeichert | Grund | 0%'); eq('am Handy steht der Grund', p.label(), 'Grund');
+  },
+};
+process.on('unhandledRejection', e => { fails.push(name + ': ' + (e && e.stack || e)); });
+(async () => {
+  for (name of Object.keys(cases)) { try { await cases[name](); } catch (e) { fails.push(name + ': ' + String(e && e.stack || e).split('\n').slice(0, 3).join(' ')); } }
+  if (fails.length) console.error(fails.join('\n'));
+  process.exit(fails.length ? 1 : 0);
+})();

@@ -2081,5 +2081,20 @@
  "Fehler beim Laden": "Yükleme hatası",
  "Nicht entfernt: %s": "Kaldırılmadı: %s",
  "Dieses Ersatzteil gibt es nicht mehr. Bitte neu suchen.": "Bu yedek parça artık yok. Lütfen yeniden arayın.",
- "Der Vorgang ist archiviert. Zum Zurückbuchen zuerst aus dem Archiv zurückholen.": "İşlem arşivlendi. Geri kaydetmek için önce arşivden geri alın."
+ "Der Vorgang ist archiviert. Zum Zurückbuchen zuerst aus dem Archiv zurückholen.": "İşlem arşivlendi. Geri kaydetmek için önce arşivden geri alın.",
+ "Nicht ausgeführt": "Yapılmadı",
+ "Nicht ausgeführt (Fehler %s)": "Yapılmadı (hata %s)",
+ "Die Anmeldung ist abgelaufen. Bitte neu anmelden.": "Oturumun süresi doldu. Lütfen yeniden oturum aç.",
+ "Das hat nicht geklappt. Bitte noch einmal versuchen.": "Olmadı. Lütfen tekrar dene.",
+ "%d Ersatzteile": "%d yedek parça",
+ "%d Ersatzteile einer anderen Abteilung": "başka bir departmanın %d yedek parçası",
+ "ein Ersatzteil": "bir yedek parça",
+ "ein Ersatzteil einer anderen Abteilung": "başka bir departmanın yedek parçası",
+ "%s an einem Lagerort einer anderen Abteilung": "başka bir departmanın depo yerinde %s",
+ "%s an „%s“": "%s: \"%s\"",
+ "%d weitere": "%d tane daha",
+ "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Silinmedi – burada hâlâ stok var: %s. Önce taşı veya çıkışını yap.",
+ "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Oturumun süresi doldu. Lütfen yeniden oturum aç ya da asistanı yeniden aç.",
+ "Die reservierten Teile konnten nicht geladen werden.": "Ayrılan parçalar yüklenemedi.",
+ "Erneut laden": "Yeniden yükle"
 }

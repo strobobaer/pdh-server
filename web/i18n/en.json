@@ -2081,5 +2081,20 @@
  "Fehler beim Laden": "Loading failed",
  "Nicht entfernt: %s": "Not removed: %s",
  "Dieses Ersatzteil gibt es nicht mehr. Bitte neu suchen.": "This spare part no longer exists. Please search again.",
- "Der Vorgang ist archiviert. Zum Zurückbuchen zuerst aus dem Archiv zurückholen.": "The item is archived. Restore it from the archive before returning the stock."
+ "Der Vorgang ist archiviert. Zum Zurückbuchen zuerst aus dem Archiv zurückholen.": "The item is archived. Restore it from the archive before returning the stock.",
+ "Nicht ausgeführt": "Not carried out",
+ "Nicht ausgeführt (Fehler %s)": "Not carried out (error %s)",
+ "Die Anmeldung ist abgelaufen. Bitte neu anmelden.": "Your sign-in has expired. Please sign in again.",
+ "Das hat nicht geklappt. Bitte noch einmal versuchen.": "That did not work. Please try again.",
+ "%d Ersatzteile": "%d spare parts",
+ "%d Ersatzteile einer anderen Abteilung": "%d spare parts of another department",
+ "ein Ersatzteil": "one spare part",
+ "ein Ersatzteil einer anderen Abteilung": "one spare part of another department",
+ "%s an einem Lagerort einer anderen Abteilung": "%s at a storage location of another department",
+ "%s an „%s“": "%s at \"%s\"",
+ "%d weitere": "%d more",
+ "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Not deleted – there is still stock here: %s. Transfer or book it out first.",
+ "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Your sign-in has expired. Please sign in again or reopen the assistant.",
+ "Die reservierten Teile konnten nicht geladen werden.": "The reserved parts could not be loaded.",
+ "Erneut laden": "Load again"
 }

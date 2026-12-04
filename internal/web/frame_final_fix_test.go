@@ -46,7 +46,7 @@ func TestDashboardSaveForGuardNoReload(t *testing.T) {
 // Anmeldung gilt nicht als Erfolg.
 func TestFrameReloadsGuarded(t *testing.T) {
 	js := uiFile(t, "pdh-frame.js")
-	for _, s := range []string{"function withGuard(", "withGuard(function () { formPost(", `r.redirected && /\/login/.test(r.url)`} {
+	for _, s := range []string{"function withGuard(", "withGuard(function () { formPost(", `r.redirected && window.pdhLoggedOut(r.url)`} {
 		if !strings.Contains(js, s) {
 			t.Errorf("pdh-frame.js ohne %q", s)
 		}

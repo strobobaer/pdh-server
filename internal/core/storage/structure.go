@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/internal/core/stockscope"
 )
 
 // Struktur des Lagerbaums ändern (Lagerverwaltung → Bearbeiten): Art eines
@@ -118,8 +120,9 @@ func siblingClash(siblings []*Node, id, name string, top bool) error {
 	return nil
 }
 
-// StockItem: Bestand, der das Löschen verhindert.
-type StockItem struct{ Part, Node string }
+// StockItem: Bestand, der das Löschen verhindert. Part ist leer, wenn die Person das Teil nicht sehen
+// darf, Node, wenn sie den Ort nicht sehen darf.
+type StockItem struct{ Part, Qty, Node, NodeID string }
 
 // DeleteResult: endgültig gelöscht oder nur ausgeblendet (Buchungen verweisen darauf).
 type DeleteResult struct {
@@ -131,26 +134,35 @@ type DeleteResult struct {
 // DeleteNode löscht einen Knoten samt Unterknoten – nur ohne Bestand. Verweisen
 // Buchungen (Lagerbewegungen, Materialverbrauch, Inventur) darauf, wird er
 // stattdessen ausgeblendet, damit die Historie erhalten bleibt. Läuft an einem der
-// Orte eine Inventur, geschieht nichts (*StocktakeOpenError).
-func (s *Service) DeleteNode(ctx context.Context, id string) (DeleteResult, []StockItem, error) {
+// Orte eine Inventur, geschieht nichts (*StocktakeOpenError). sight: was die Person im Lager sieht –
+// den Bestand an fremden Orten und fremde Teile nennt die Liste nur neutral (StockItem).
+func (s *Service) DeleteNode(ctx context.Context, id string, sight stockscope.Sight) (DeleteResult, []StockItem, error) {
 	var res DeleteResult
 	if err := s.repo.db.QueryRow(ctx, nodeSubtree+` SELECT (SELECT name FROM storage_nodes WHERE id = $1::uuid), COUNT(*) FROM sub`, id).
 		Scan(&res.Name, &res.Nodes); err != nil {
 		return res, nil, errors.New("Knoten nicht gefunden")
 	}
-	rows, err := s.repo.db.Query(ctx, nodeSubtree+` SELECT COALESCE(NULLIF(p.part_number, ''), p.name) || ' (' || trim(to_char(st.qty, 'FM999999990.###')) || ')', n.name
+	rows, err := s.repo.db.Query(ctx, nodeSubtree+`, `+stockscope.PartDeptCTE+`
+		SELECT part, qty, node, node_id FROM (SELECT CASE WHEN `+stockscope.PartVisibleSQL("p", 2)+` THEN COALESCE(NULLIF(p.part_number, ''), p.name) ELSE '' END AS part,
+			trim(trailing '.' FROM to_char(st.qty, 'FM999999990.###')) AS qty,
+			CASE WHEN `+stockscope.NodeVisibleSQL("n", 2)+` THEN n.name ELSE '' END AS node, n.id::text AS node_id
 		FROM spare_part_stock st JOIN sub ON sub.id = st.storage_node_id
 		JOIN spare_parts p ON p.id = st.part_id JOIN storage_nodes n ON n.id = st.storage_node_id
-		WHERE st.qty <> 0 ORDER BY n.name, p.name LIMIT 6`, id)
+		WHERE st.qty <> 0) x ORDER BY node = '', part = '', node, node_id, part, qty LIMIT 1000`, id, sight.Arg())
 	if err != nil {
 		return res, nil, err
 	}
+	defer rows.Close()
 	var stock []StockItem
 	for rows.Next() {
 		var it StockItem
-		if rows.Scan(&it.Part, &it.Node) == nil {
-			stock = append(stock, it)
+		if err := rows.Scan(&it.Part, &it.Qty, &it.Node, &it.NodeID); err != nil {
+			return res, nil, err
 		}
+		stock = append(stock, it)
+	}
+	if err := rows.Err(); err != nil {
+		return res, nil, err
 	}
 	rows.Close()
 	if len(stock) > 0 {

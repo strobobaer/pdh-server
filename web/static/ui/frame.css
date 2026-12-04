@@ -140,6 +140,7 @@ html.frame-ui .footer-progress-label b{margin-left:var(--sp-1)} /* als Block gil
    Mindestbreiten als Anteil, damit die Leiste auch bei 768 px und Größe 160 % passt */
 @media (min-width:761px){html.frame-ui #global-status-footer{grid-template-columns:minmax(min(140px,25%),1fr) minmax(0,1fr) auto minmax(min(180px,30%),1.2fr) auto}
 html.frame-ui #frame-warn{grid-column:3}html.frame-ui #footer-status-error{grid-column:4}
+html.frame-ui #global-status-footer.error:not(:has(#frame-warn:not([hidden]))) #footer-status-error{grid-column:2 / 5;text-align:left}
 /* Warnfeld sichtbar: es bekommt Platz vor Balken und Fehlertext */
 html.frame-ui #global-status-footer:has(#frame-warn:not([hidden])){grid-template-columns:minmax(min(110px,20%),1fr) minmax(0,.8fr) minmax(min(150px,26%),auto) minmax(min(140px,26%),1.2fr)}}
 .frame-warn{color:var(--warn);font-weight:600;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}

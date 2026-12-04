@@ -119,7 +119,8 @@
     return fetch(root.getAttribute('data-tree-move') + encodeURIComponent(id) + '/move', {
       method: 'POST', body: body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' }
     }).then(function (res) {
-      if (!res.ok) return res.text().then(function (t) { throw new Error(t.trim() || pdhT('Nicht verschoben')); });
+      if (res.redirected && pdhLoggedOut(res.url)) throw new Error(pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
+      if (!res.ok) return res.text().then(function (t) { throw new Error(pdhErrText(res.status, res.headers.get('Content-Type'), t) || pdhT('Nicht verschoben')); });
       return res.json();
     }).then(function (j) {
       try {

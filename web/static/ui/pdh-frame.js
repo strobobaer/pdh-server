@@ -184,17 +184,20 @@
     Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
     return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
       .then(function (r) {
-        // abgelaufene Anmeldung: fetch folgt der Weiterleitung zur Anmeldeseite – kein Erfolg
-        if (r.redirected && /\/login/.test(r.url)) throw new Error(T('Bitte neu anmelden'));
+        // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
+        if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
         if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(T('Nicht gespeichert'));
-        if (!r.ok) return r.text().then(function (t) { throw new Error((t || '').trim().slice(0, 200) || ('HTTP ' + r.status)); });
-        return r;
+        var head = r.headers.get('X-PDH-Error');
+        if (r.ok && !head) return r;
+        return r.text().then(function (t) {
+          throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || T('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
+        });
       });
   }
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
   function noteAfterReload(msg) { try { sessionStorage.setItem('pdh_frame_note', msg); } catch (e) {} }
-  function failed(e) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht gespeichert'), null, String(e && e.message || e)); }
+  function failed(e) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), null, String(e && e.message || e)); }
   function timePost(url, fields, okMsg) {
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }
@@ -642,7 +645,7 @@
       l.forEach(function (x) {
         var li = document.createElement('li');
         li.className = 'fl-' + x.s;
-        li.textContent = x.t + ' · ' + x.m + (x.e ? ' – ' + x.e : '');
+        li.textContent = x.t + ' · ' + x.m + (x.e && x.e !== x.m ? ' – ' + x.e : '');
         ol.appendChild(li);
       });
     }

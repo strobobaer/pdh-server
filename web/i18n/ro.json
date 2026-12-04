@@ -2081,5 +2081,20 @@
  "Fehler beim Laden": "Eroare la încărcare",
  "Nicht entfernt: %s": "Nu a fost eliminat: %s",
  "Dieses Ersatzteil gibt es nicht mehr. Bitte neu suchen.": "Această piesă de schimb nu mai există. Căutați din nou.",
- "Der Vorgang ist archiviert. Zum Zurückbuchen zuerst aus dem Archiv zurückholen.": "Operațiunea este arhivată. Pentru returnare, readuceți-o mai întâi din arhivă."
+ "Der Vorgang ist archiviert. Zum Zurückbuchen zuerst aus dem Archiv zurückholen.": "Operațiunea este arhivată. Pentru returnare, readuceți-o mai întâi din arhivă.",
+ "Nicht ausgeführt": "Neexecutat",
+ "Nicht ausgeführt (Fehler %s)": "Neexecutat (eroare %s)",
+ "Die Anmeldung ist abgelaufen. Bitte neu anmelden.": "Autentificarea a expirat. Autentifică-te din nou.",
+ "Das hat nicht geklappt. Bitte noch einmal versuchen.": "Nu a funcționat. Încearcă din nou.",
+ "%d Ersatzteile": "%d piese de schimb",
+ "%d Ersatzteile einer anderen Abteilung": "%d piese de schimb ale altui departament",
+ "ein Ersatzteil": "o piesă de schimb",
+ "ein Ersatzteil einer anderen Abteilung": "o piesă de schimb a altui departament",
+ "%s an einem Lagerort einer anderen Abteilung": "%s într-o locație de depozitare a altui departament",
+ "%s an „%s“": "%s la „%s”",
+ "%d weitere": "încă %d",
+ "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Nu s-a șters – aici mai există stoc: %s. Mai întâi transferă sau scoate stocul.",
+ "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Autentificarea a expirat. Autentifică-te din nou sau redeschide asistentul.",
+ "Die reservierten Teile konnten nicht geladen werden.": "Piesele rezervate nu au putut fi încărcate.",
+ "Erneut laden": "Încarcă din nou"
 }
