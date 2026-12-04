@@ -38,9 +38,9 @@ type Kind struct {
 
 // DeadlineExpr: ab wann die Tage bis zum Archivieren zählen – der späteste Zeitpunkt aus
 // Abschluss, Erledigung im PDH (closed_seen_at) und letztem Zurückholen. Ausnahme ist die
-// Historie aus dem Fremdsystem (schon vor dem Stichtag des Profils beendet): für sie zählt die Erledigung im PDH nicht, sie geht nach ihrem echten
-// Enddatum ins Archiv. Was Historie ist, entscheidet allein die Datenbankfunktion
-// pdh_import_history (Migration 251).
+// Historie aus dem Fremdsystem (dort schon vor dem Stichtag des Profils beendet): für sie
+// zählt die Erledigung im PDH nicht, sie geht nach ihrem Abschlussdatum ins Archiv. Was
+// Historie ist, entscheidet allein die Datenbankfunktion pdh_import_history (Migration 251).
 func (k Kind) DeadlineExpr() string {
 	seen := `closed_seen_at`
 	if k.Synced {

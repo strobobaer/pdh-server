@@ -14,8 +14,8 @@ nicht mehr berichtigen.
 ## Befund auf dem Server (04.12.2026, nur lesend ausgezählt)
 
 Quelle 2907 Zeilen; „Ende der Störung“ (FaultEnd) ist genau dann leer, wenn die Meldung offen ist – die Zuordnung
-„Beendet am“ ist dort also **richtig**. Verkehrt übersetzt ist der Status (136 erledigte Zeilen gelten als offen). Wirklich
-offen ist genau **eine** Meldung (13164); sie ist im PDH ein Stillstand, ihre Verknüpfung sagt „Störmeldung“ und steht auf
+„Beendet am“ ist dort also **richtig**; der Status ist nicht mehr zugeordnet. Offen ist genau **eine**
+Meldung (13164); sie ist im PDH ein Stillstand, ihre Verknüpfung sagt „Störmeldung“ und steht auf
 „Datensatz im PDH nicht mehr vorhanden“. Fast alle archivierten Importe sind Historie (Ende vor dem Stichtag 26.11.2026,
 zurück bis 2024); zu früh archiviert sind rund 27 mit Ende ab dem Stichtag. Der Stillstandsgrund „Stillstand Geplant“ ist
 ein Vorgabewert des Profils.
@@ -27,11 +27,12 @@ ein Vorgabewert des Profils.
    „nicht erledigt → erledigt“ (auch beim Anlegen als erledigt), geleert beim Wiederöffnen. Ändert der Abgleich danach
    nur das Datum, bleibt sie. `Due` nimmt den spätesten von Abschluss, `closed_seen_at` und letztem Zurückholen.
    Auswertungen (Dauer, Abschlussdatum) bleiben beim echten Datum.
-2. **Historie bleibt Archiv** (Bestätigung des Anwenders offen): Importierte Vorgänge, die vor dem Stichtag des Profils
+2. **Historie bleibt Archiv** (Anwender 04.12.2026: „Die Historie soll in der Anlage immer sichtbar bleiben“ – Reiter „Vorgänge“ der Anlage): Importierte Vorgänge, die vor dem Stichtag des Profils
    (`notify_from`; ohne Stichtag: vor dem Tag der Übernahme) beendet waren, werden weiter nach ihrem echten Enddatum
    archiviert. Beendet heißt: „Beendet am“ ist nach den gemerkten Werten (`seen_values`) gesetzt, unabhängig vom Status
    („Beendet am“ gewinnt); nur ohne gesetztes „Beendet am“ zählt ein abgeschlossener Status. Profil gelöscht: beendet vor
-   dem Tag der Übernahme. Die Regel steht an **einer** Stelle, in der Datenbankfunktion `pdh_import_history`; Nachtlauf
+   dem Tag der Übernahme. Verglichen wird das Ende aus dem Fremdsystem, nicht ein im PDH berichtigtes. Die Regel
+   steht an **einer** Stelle, in der Datenbankfunktion `pdh_import_history`; Nachtlauf
    und Migration fragen sie. Zum Ändern genügt eine Migration, die die Funktion ersetzt.
 3. **Zu früh Archiviertes kommt einmalig zurück:** aus dem Abgleich stammende Vorgänge, die keine Historie sind, nicht
    von einer Person archiviert wurden und deren Erledigung im PDH jünger ist als die eingestellte Frist ihrer Art. Still,

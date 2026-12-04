@@ -58,9 +58,18 @@ func (s *Store) CatalogID(ctx context.Context, kind, raw string) (string, error)
 	return id, nil
 }
 
+// ErrRefDefault: der Vorgabewert eines Kennungsfelds ist im PDH nicht (eindeutig) zu finden
+// – im Unterschied zu einem Fehler der Datenbank beim Prüfen.
+var ErrRefDefault = errors.New("Vorgabewert unbekannt")
+
+type refDefaultError struct{ msg string }
+
+func (e *refDefaultError) Error() string        { return e.msg }
+func (e *refDefaultError) Is(target error) bool { return target == ErrRefDefault }
+
 // CheckRefDefault prüft einen Vorgabewert v des Kennungsfelds f beim Speichern: eine
 // Nummer der Zuordnungsliste des Profils, eine Kennung oder ein eindeutiger Name aus dem
-// Katalog. Andere Felder: immer in Ordnung.
+// Katalog. Andere Felder: immer in Ordnung. Unbekannt: ErrRefDefault.
 func (s *Store) CheckRefDefault(ctx context.Context, profileID string, f PDHField, v string) error {
 	if f.Kind != fieldKindRef || strings.TrimSpace(v) == "" {
 		return nil
@@ -82,7 +91,7 @@ func (s *Store) CheckRefDefault(ctx context.Context, profileID string, f PDHFiel
 	if !refCatalogs[f.RefKind].byName {
 		how = "bitte eine Nummer aus der Zuordnungsliste oder die Kennung eintragen"
 	}
-	return fmt.Errorf("Vorgabewert für %s: „%s“ gibt es im PDH nicht oder mehrfach – %s", f.Label, strings.TrimSpace(v), how)
+	return &refDefaultError{fmt.Sprintf("Vorgabewert für %s: „%s“ gibt es im PDH nicht oder mehrfach – %s", f.Label, strings.TrimSpace(v), how)}
 }
 
 // catalogID wie Store.CatalogID, je Lauf nur einmal je Wert gefragt.

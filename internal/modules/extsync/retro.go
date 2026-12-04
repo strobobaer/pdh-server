@@ -172,6 +172,8 @@ type retroState struct {
 	protected map[string]bool
 	// running: in der Vorschau schon laufende Zeiten je Art und Anlage (retroRunning).
 	running map[string]bool
+	// freed: in der Vorschau frei gewordene Zeiten je Tabelle (retroFree).
+	freed map[string][]string
 	// guard: Archiv- und Abschlusszustand der Zeile in Arbeit.
 	guard    *retroGuard
 	done     int
@@ -258,7 +260,7 @@ func (in *Inbound) retro(ctx context.Context, p *Profile, maps []FieldMap, looku
 	r := &inboundRun{in: in, p: p, maps: maps, d: d, opt: RunOptions{Dry: dry}, run: run, done: map[string]bool{},
 		now: time.Now(), loc: in.Location,
 		retro: &retroState{sum: sum, visited: map[string]bool{}, kindOf: map[string]string{},
-			protected: map[string]bool{}, running: map[string]bool{}, progress: progress}}
+			protected: map[string]bool{}, running: map[string]bool{}, freed: map[string][]string{}, progress: progress}}
 	if lookups != nil {
 		r.lookups, r.lookupsSet = lookups, true
 	}
@@ -395,6 +397,13 @@ func (r *inboundRun) retroApply(ctx context.Context, tx pgx.Tx, row map[string]a
 	if why := g.why(); why != "" {
 		return r.retroKeep(ctx, row, c, link, why)
 	}
+	if err := r.retroFree(ctx, tx); err != nil {
+		return err
+	}
+	slot, err := r.retroSlot(ctx, tx, have, id)
+	if err != nil {
+		return err
+	}
 	if err := g.lift(ctx, tx, id); err != nil {
 		return err
 	}
@@ -425,18 +434,24 @@ func (r *inboundRun) retroApply(ctx context.Context, tx pgx.Tx, row map[string]a
 		cw.target, kind = have, have
 	}
 	converted, reassigned := false, false
+	// Was am bisherigen Vorgang gegen das Fremdsystem bleibt, bleibt auch beim Umwandeln und
+	// bei der Zuständigkeit aus der Kategorie.
+	kept, err := r.retroKept(ctx, row, c, link, have, before)
+	if err != nil {
+		return err
+	}
 	if kind != have {
 		r.prepare(ctx, &cw, row)
 		if len(cw.errs) > 0 {
 			rs.block(c.fk, kind, joinErrs(cw.errs))
 		} else {
 			// Zuständigkeit gleich mit: sie zählt in der Vorschau, ohne dass etwas bleibt.
-			res, cerr := r.convert(ctx, have, id, kind, r.retroNeed(cw), func(tx pgx.Tx, newID string) error {
+			res, cerr := r.convert(ctx, have, id, kind, r.retroNeed(cw, kept), func(tx pgx.Tx, newID string) error {
 				if err := r.retroRunningTwice(ctx, tx, kind, newID); err != nil {
 					return err
 				}
 				var err error
-				reassigned, err = r.retroAssign(ctx, tx, kind, newID, cw)
+				reassigned, err = r.retroAssign(ctx, tx, kind, newID, withoutCategory(cw, kept))
 				return err
 			})
 			switch {
@@ -468,7 +483,7 @@ func (r *inboundRun) retroApply(ctx context.Context, tx pgx.Tx, row map[string]a
 		if before != nil {
 			// Leere Zuständigkeit nachfüllen (Festlegung 10), vor dem Abgleich der
 			// Zeile: der Auslöser an record_categories findet sie dann gefüllt.
-			if reassigned, err = r.retroAssign(ctx, tx, cw.target, id, cw); err != nil {
+			if reassigned, err = r.retroAssign(ctx, tx, cw.target, id, withoutCategory(cw, kept)); err != nil {
 				return err
 			}
 		}
@@ -488,12 +503,12 @@ func (r *inboundRun) retroApply(ctx context.Context, tx pgx.Tx, row map[string]a
 	if before == nil {
 		return nil
 	}
-	return r.retroCount(ctx, tx, cw, id, g, before, converted, reassigned)
+	return r.retroCount(ctx, tx, cw, id, g, slot, before, converted, reassigned)
 }
 
 // retroCount bringt den Vorgang zurück ins Archiv, wenn er dort war und erledigt blieb,
 // und zählt, was die Zeile wirklich geändert hat.
-func (r *inboundRun) retroCount(ctx context.Context, tx pgx.Tx, c candidate, id string, g *retroGuard, before map[string]string, converted, reassigned bool) error {
+func (r *inboundRun) retroCount(ctx context.Context, tx pgx.Tx, c candidate, id string, g *retroGuard, slot *runSlot, before map[string]string, converted, reassigned bool) error {
 	s := r.retro.sum
 	after, err := r.in.Targets[c.target].Read(ctx, id)
 	if err != nil {
@@ -503,13 +518,12 @@ func (r *inboundRun) retroCount(ctx context.Context, tx pgx.Tx, c candidate, id 
 	if err != nil {
 		return err
 	}
-	if !done && (g.done || converted) {
-		if err := r.retroRunningTwice(ctx, tx, c.target, id); errors.Is(err, errRunningTwice) {
-			return &retroRowError{errs: []RunError{{Message: runningError(c.target)}}}
-		} else if err != nil {
-			return err
-		}
-		r.retroRunning(c.target, after["infrastructure_id"])
+	now, err := r.retroSlot(ctx, tx, c.target, id)
+	if err != nil {
+		return err
+	}
+	if !r.retroMoveSlot(slot, now, isTimeKind(c.target)) {
+		return &retroRowError{errs: []RunError{{Message: runningError(c.target)}}}
 	}
 	if reassigned {
 		s.Reassigned++
@@ -529,7 +543,8 @@ func (r *inboundRun) retroCount(ctx context.Context, tx pgx.Tx, c candidate, id 
 	return nil
 }
 
-// retroKeep: ein Vorgang, den eine Person ins Archiv gelegt hat, bleibt ganz unberührt (auch die Verknüpfung). Änderte das Anwenden etwas, steht er in der Liste.
+// retroKeep: ein Vorgang, den eine Person ins Archiv gelegt hat, bleibt ganz unberührt
+// (auch die Verknüpfung). Änderte das Anwenden etwas, steht er in der Liste.
 func (r *inboundRun) retroKeep(ctx context.Context, row map[string]any, c candidate, link *Link, why string) error {
 	rs := r.retro
 	have := linkRefType(link, r.p)
@@ -574,7 +589,8 @@ func (r *inboundRun) retroKeep(ctx context.Context, row map[string]any, c candid
 //
 // An einer Anlage läuft höchstens eine Rüstzeit, eine Ordnung & Sauberkeit und ein
 // Stillstand. In der Ausführung lehnt die Datenbank die zweite ab; die Vorschau rollt
-// jede Zeile zurück und merkt sich deshalb selbst, was schon laufen würde.
+// jede Zeile zurück und merkt sich deshalb selbst, was schon laufen würde (running) und wo
+// eine frühere Zeile Platz gemacht hätte (freed: beendet, umgewandelt, andere Anlage).
 
 var errRunningTwice = errors.New("an der Anlage läuft schon eine Zeit dieser Art")
 
@@ -596,10 +612,91 @@ func runningError(kind string) string {
 	return errSetupRunning
 }
 
-func (r *inboundRun) retroRunning(kind, infra string) {
-	if r.opt.Dry && isTimeKind(kind) {
-		r.retro.running[kind+"|"+infra] = true
+// runSlot: der Vorgang (bzw. der Stillstand seiner Störmeldung) läuft gerade an einer Anlage.
+type runSlot struct{ key, table, id string }
+
+// retroSlot (nur Vorschau): was gerade läuft, nil = nichts. Ein archivierter Stillstand
+// belegt die Anlage nicht (uq_downtimes_running).
+func (r *inboundRun) retroSlot(ctx context.Context, tx pgx.Tx, kind, id string) (*runSlot, error) {
+	if !r.opt.Dry || !isTimeKind(kind) && kind != RefFault {
+		return nil, nil
 	}
+	s := runSlot{table: "downtimes"}
+	sql := `SELECT 'downtime|' || infrastructure_id, id::text FROM downtimes WHERE id = $1::uuid AND ended_at IS NULL AND archived_at IS NULL`
+	switch kind {
+	case RefSetup, RefClean:
+		s.table, sql = "setup_times", `SELECT kind || '|' || infrastructure_id, id::text FROM setup_times WHERE id = $1::uuid AND status = 'running'`
+	case RefFault:
+		sql = `SELECT 'downtime|' || infrastructure_id, id::text FROM downtimes WHERE fault_id = $1::uuid AND ended_at IS NULL AND archived_at IS NULL LIMIT 1`
+	}
+	err := tx.QueryRow(ctx, sql, id).Scan(&s.key, &s.id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &s, err
+}
+
+// retroMoveSlot (nur Vorschau) merkt sich, was die Zeile an laufenden Zeiten ändert. false:
+// strict, und an der Anlage liefe schon eine frühere Zeile der Vorschau.
+func (r *inboundRun) retroMoveSlot(before, now *runSlot, strict bool) bool {
+	if before != nil && now != nil && *before == *now || before == nil && now == nil {
+		return true
+	}
+	if now != nil {
+		if strict && r.retro.running[now.key] {
+			return false
+		}
+		r.retro.running[now.key] = true
+	}
+	if before != nil {
+		r.retro.freed[before.table] = append(r.retro.freed[before.table], before.id)
+	}
+	return true
+}
+
+// retroFree (nur Vorschau) beendet in der Transaktion der Zeile, die zurückgerollt wird, was
+// frühere Zeilen schon beendet, umgewandelt oder verschoben hätten.
+func (r *inboundRun) retroFree(ctx context.Context, tx pgx.Tx) error {
+	for table, set := range map[string]string{"setup_times": `status = 'done', ended_at = started_at + interval '1 second'`,
+		"downtimes": `ended_at = started_at + interval '1 second'`} {
+		if ids := r.retro.freed[table]; len(ids) > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE `+table+` SET `+set+` WHERE id = ANY($1::uuid[]) AND ended_at IS NULL`, ids); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// retroKept: gefüllte Felder des bisherigen Vorgangs, die der Abgleich dort nicht mit dem
+// Fremdwert überschriebe (dieselbe Entscheidung wie beim Abgleich, decide).
+func (r *inboundRun) retroKept(ctx context.Context, row map[string]any, c candidate, link *Link, have string, before map[string]string) (map[string]bool, error) {
+	if before == nil || !r.kindReady(have) {
+		return nil, nil
+	}
+	c.target, c.kept = have, false
+	r.prepare(ctx, &c, row)
+	dec, _, _, err := r.decide(ctx, c, link, before)
+	if err != nil {
+		return nil, err
+	}
+	kept := map[string]bool{}
+	for _, k := range r.inboundFields() {
+		if _, ok := dec.Apply[k]; !ok && strings.TrimSpace(before[k]) != "" {
+			kept[k] = true
+		}
+	}
+	return kept, nil
+}
+
+// withoutCategory: bleibt die Kategorie am Vorgang, richtet sich die Zuständigkeit nach ihr,
+// nicht nach der aus dem Fremdsystem.
+func withoutCategory(c candidate, kept map[string]bool) candidate {
+	if kept["category_id"] {
+		c.mapped = maps.Clone(c.mapped)
+		delete(c.mapped, "category_id")
+	}
+	return c
 }
 
 // retroRunningTwice (nur Vorschau): liefe der Vorgang, obwohl eine frühere Zeile der
@@ -623,13 +720,14 @@ func (r *inboundRun) retroRunningTwice(ctx context.Context, tx pgx.Tx, kind, id 
 
 // retroNeed: Pflichtangaben der Zielart aus den Werten der Zeile (Anlage,
 // Beginn – sonst Anlagedatum der Zeile –, Ende, Gründe). Fehlt etwas, nimmt
-// recmove.Convert die Werte des alten Vorgangs oder sperrt mit Klartext.
-func (r *inboundRun) retroNeed(c candidate) map[string]string {
+// recmove.Convert die Werte des alten Vorgangs oder sperrt mit Klartext. Ebenso für kept:
+// was am alten Vorgang bleibt (z. B. eine von Hand gesetzte Anlage), gilt auch am neuen.
+func (r *inboundRun) retroNeed(c candidate, kept map[string]bool) map[string]string {
 	values, _ := r.complete(c.mapped)
 	_ = r.kindRequired(c, values) // ergänzt den Beginn aus dem Anlagedatum
 	need := map[string]string{}
 	for _, k := range []string{recmove.NeedInfra, recmove.NeedStart, recmove.NeedClosed, recmove.NeedSetupReason, recmove.NeedDowntimeReason} {
-		if v := strings.TrimSpace(values[k]); v != "" {
+		if v := strings.TrimSpace(values[k]); v != "" && !kept[k] {
 			need[k] = v
 		}
 	}

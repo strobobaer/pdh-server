@@ -378,6 +378,8 @@ type inboundRun struct {
 	// refIDs: im Katalog nachgeschlagene Werte (Art:Wert -> Kennung, "" = keine);
 	// refDefaults: aufgelöste Vorgabewerte der Kennungsfelder.
 	refIDs, refDefaults map[string]string
+	// partOnly: nur „Anlagenteil“ ist zugeordnet, die Anlage folgt daraus (assetFromPart).
+	partOnly bool
 	// curTarget ist die Zielart der gerade bearbeiteten Zeile.
 	curTarget string
 	// commentChild ist der Aufbau der Kommentartabelle, einmal je Lauf gelesen
@@ -417,6 +419,26 @@ func (r *inboundRun) resolveLookups(ctx context.Context, f Foreign, rows []map[s
 		r.hint("lookup", "Nachschlagetabelle: "+m+" ist nicht eingetragen – der Text bleibt leer")
 	}
 	return nil
+}
+
+// assetFromPart (rückwirkendes Anwenden): Ist nur „Anlagenteil“ zugeordnet, zählt auch
+// „Anlage“ als zugeordnet – mit dem aufgelösten Teil bzw. der Vorgabe als Wert. Sonst käme
+// sie nur beim Anlegen an und ließe sich nicht berichtigen.
+func (r *inboundRun) assetFromPart() {
+	has := map[string]bool{}
+	for _, m := range r.baseMaps {
+		has[m.PDHField] = has[m.PDHField] || m.FixedValue != nil || m.Direction == DirIn || m.Direction == DirBoth
+	}
+	if !has["asset_part_id"] || has["infrastructure_id"] {
+		return
+	}
+	r.partOnly = true
+	asset := FieldMap{PDHField: "infrastructure_id", Direction: DirIn}
+	r.baseMaps = append(r.baseMaps[:len(r.baseMaps):len(r.baseMaps)], asset)
+	r.maps = r.baseMaps
+	for k, m := range r.mapsByTarget {
+		r.mapsByTarget[k] = append(m[:len(m):len(m)], asset)
+	}
 }
 
 // resolveRefs übersetzt die Nummern bzw. Namen der Zuordnungsfelder (Anlage, Anlagenteil,
@@ -462,6 +484,9 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		mapped["infrastructure_id"] = part
 	}
 	delete(mapped, "asset_part_id")
+	if r.partOnly && strings.TrimSpace(mapped["infrastructure_id"]) == "" {
+		delete(mapped, "infrastructure_id") // leere Teilespalte ohne Vorgabe: keine Angabe
+	}
 	if r.opt.Dry {
 		return cat, errs
 	}
@@ -765,6 +790,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 				return fmt.Errorf("Ziel %q ist unbekannt", tt)
 			}
 		}
+	}
+	if r.retro != nil {
+		r.assetFromPart()
 	}
 	if r.lookupMissing == nil {
 		r.lookupMissing = map[string]bool{}

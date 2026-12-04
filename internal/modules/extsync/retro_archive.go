@@ -168,6 +168,20 @@ func loadRetroGuard(ctx context.Context, tx pgx.Tx, refType, id string) (*retroG
 	return g, nil
 }
 
+// liftError: Ein Datenbankfehler beim Herausheben trifft nur diese Zeile; der Auftrag läuft
+// weiter. Ein Abbruch des Auftrags bleibt ein Abbruch.
+func liftError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return err
+	}
+	msg := "Vorgang ließ sich nicht aus dem Archiv heben"
+	var pe *pgconn.PgError
+	if errors.As(err, &pe) {
+		msg += " (Fehler " + pe.Code + ")"
+	}
+	return &retroRowError{errs: []RunError{{Message: msg}}}
+}
+
 // lift hebt den automatisch archivierten Vorgang für den Rest der Transaktion aus dem
 // Archiv (Schreibschutz); bei einer Störmeldung auch ihren automatisch archivierten
 // Stillstand. restore stellt es wieder her.
@@ -177,7 +191,7 @@ func (g *retroGuard) lift(ctx context.Context, tx pgx.Tx, id string) error {
 	}
 	if g.archived {
 		if _, err := tx.Exec(ctx, `UPDATE `+archive.Kinds[g.kind].Table+` SET archived_at = NULL, archived_by = NULL WHERE id = $1::uuid`, id); err != nil {
-			return fmt.Errorf("abgleich: aus dem archiv heben: %w", err)
+			return liftError(ctx, err)
 		}
 	}
 	if g.kind != RefFault {
@@ -191,10 +205,10 @@ func (g *retroGuard) lift(ctx context.Context, tx pgx.Tx, id string) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("abgleich: stillstand aus dem archiv heben: %w", err)
+		return liftError(ctx, err)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE downtimes SET archived_at = NULL, archived_by = NULL WHERE id = $1::uuid`, d.id); err != nil {
-		return fmt.Errorf("abgleich: stillstand aus dem archiv heben: %w", err)
+		return liftError(ctx, err)
 	}
 	g.downtime = &d
 	return nil
@@ -262,6 +276,9 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 			delete(dec.ForeignLost, f.Key)
 		}
 	}
+	if err := r.keepManual(ctx, dec, seen, link, pdhNow); err != nil {
+		return dec, nil, false, err
+	}
 	if r.retro == nil {
 		return dec, mapped, false, nil
 	}
@@ -283,6 +300,54 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 		}
 	}
 	return dec, mapped, stays, nil
+}
+
+// manualFields: unter welchem Feldnamen eine Änderung durch eine Person im Verlauf steht.
+// manualClosed: der Abschluss durch eine Person setzt auch Lösung, Ursache und Ende (sein
+// Eintrag nennt nur den Status bzw. das Ende). Titel, Beschreibung, Priorität und der
+// Meldende am Ticket haben keinen Verlauf – für sie gilt weiter das Fremdsystem.
+var (
+	manualFields = map[string]string{"status": "status", "infrastructure_id": "infrastructure_id", "category_id": "category",
+		"due_date": "due_date", "started_at": "started_at", "setup_reason_id": "reason_id", "closed_at": "ended_at"}
+	manualNotes  = map[string]string{"title": "note", "description": "note"} // Rüstzeit: beides ist der Vermerk
+	manualClosed = map[string]bool{"closed_at": true, "resolution": true, "root_cause": true}
+)
+
+// keepManual nimmt erst jetzt zugeordnete Felder (weder ein gesehener noch ein vom Abgleich
+// geschriebener Wert) aus der Übernahme, wenn der PDH-Wert laut Verlauf von einer Person
+// stammt. Sonst gälte beim ersten Abgleich eines Felds immer das Fremdsystem.
+func (r *inboundRun) keepManual(ctx context.Context, dec Decision, seen map[string]string, link *Link, pdhNow map[string]string) error {
+	var first []string
+	for k := range dec.Apply {
+		_, had := seen[k]
+		_, written := link.WrittenValues[k]
+		if !had && !written && strings.TrimSpace(pdhNow[k]) != "" {
+			first = append(first, k)
+		}
+	}
+	if len(first) == 0 || link.RefID == nil {
+		return nil
+	}
+	var fields []string
+	var closed bool
+	if err := connOf(ctx, r.in.Store.db).QueryRow(ctx, `SELECT COALESCE(array_agg(DISTINCT h.field_name) FILTER (WHERE h.field_name IS NOT NULL), '{}'),
+			COALESCE(bool_or(h.field_name = 'status' AND h.new_value IN ('resolved', 'closed', 'done', 'fault')), false)
+			OR EXISTS (SELECT 1 FROM downtimes d JOIN users e ON e.id = d.ended_by WHERE $1 = 'downtime' AND d.id = $2::uuid AND NOT e.is_bot)
+		FROM record_history h JOIN users u ON u.id = h.created_by
+		WHERE h.ref_type = $1 AND h.ref_id = $2::uuid AND NOT u.is_bot`,
+		historyRef(r.curTarget), *link.RefID).Scan(&fields, &closed); err != nil {
+		return fmt.Errorf("abgleich: verlauf lesen: %w", err)
+	}
+	for _, k := range first {
+		name := manualFields[k]
+		if name == "" && historyRef(r.curTarget) == setupRef {
+			name = manualNotes[k]
+		}
+		if name != "" && containsStr(fields, name) || closed && manualClosed[k] {
+			delete(dec.Apply, k)
+		}
+	}
+	return nil
 }
 
 // retroReopen: Wird ein erledigtes Ticket bzw. eine Störmeldung durch das Anwenden wieder

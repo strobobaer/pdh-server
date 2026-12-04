@@ -304,8 +304,12 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Kennungen (Stillstandsgrund, Kategorie …): es muss den Eintrag geben.
-		if err := h.syncStore().CheckRefDefault(ctx, p.ID, f, v); err != nil {
+		if err := h.syncStore().CheckRefDefault(ctx, p.ID, f, v); errors.Is(err, extsync.ErrRefDefault) {
 			fail(err.Error())
+			return
+		} else if err != nil {
+			componentLog("abgleich").Error().Err(err).Str("profil", p.ID).Msg("vorgabewert prüfen")
+			fail("Vorgabewert für " + f.Label + " konnte nicht geprüft werden – bitte noch einmal speichern")
 			return
 		}
 		defaults[f.Key] = v
