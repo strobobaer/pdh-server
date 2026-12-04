@@ -375,6 +375,9 @@ type inboundRun struct {
 	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> Ziel samt
 	// Zuständigkeit), einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
 	mapTargets map[string]map[string]MapTarget
+	// refIDs: im Katalog nachgeschlagene Werte (Art:Wert -> Kennung, "" = keine);
+	// refDefaults: aufgelöste Vorgabewerte der Kennungsfelder.
+	refIDs, refDefaults map[string]string
 	// curTarget ist die Zielart der gerade bearbeiteten Zeile.
 	curTarget string
 	// commentChild ist der Aufbau der Kommentartabelle, einmal je Lauf gelesen
@@ -416,17 +419,15 @@ func (r *inboundRun) resolveLookups(ctx context.Context, f Foreign, rows []map[s
 	return nil
 }
 
-// resolveRefs übersetzt die Nummern der Zuordnungsfelder (Anlage, Anlagenteil,
-// Kategorie, Stillstandsgrund) in PDH-Kennungen. Eine Nummer ohne Zuordnung ist
-// kein Fehler: das Feld bleibt leer (die Meldung kommt ohne Anlage/Kategorie/
-// Grund), der Lauf nennt die Nummer einmal und sie erscheint in der Liste „nicht
-// zugeordnet“. Ein zugeordnetes Anlagenteil hat Vorrang vor der Anlage (Entwurf
-// 3.3): die Meldung hängt dann an der Unteranlage. cat ist der Eintrag der
-// Liste „Kategorie“ (samt Zuständigkeit), leer ohne Kategorie.
-func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) (cat MapTarget) {
-	if len(r.mapTargets) == 0 {
-		return MapTarget{}
-	}
+// resolveRefs übersetzt die Nummern bzw. Namen der Zuordnungsfelder (Anlage, Anlagenteil,
+// Kategorie, Stillstands- und Rüstgrund) in PDH-Kennungen: über die Zuordnungsliste, sonst
+// über den Katalog (refnames.go). Ein Wert ohne Zuordnung ist kein Fehler: das Feld
+// bleibt leer (die Meldung kommt ohne Anlage/Kategorie/Grund), der Lauf nennt ihn einmal
+// und er erscheint in der Liste „nicht zugeordnet“. Ein zugeordnetes Anlagenteil hat
+// Vorrang vor der Anlage (Entwurf 3.3): die Meldung hängt dann an der Unteranlage. cat ist
+// der Eintrag der Liste „Kategorie“ (samt Zuständigkeit), leer ohne Kategorie. errs: der
+// Katalog war nicht lesbar – die Zeile scheitert, statt ohne Angabe übernommen zu werden.
+func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) (cat MapTarget, errs []RunError) {
 	unmapped := map[string][]string{}
 	for _, f := range r.fields {
 		if f.Kind != fieldKindRef {
@@ -436,7 +437,16 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		if raw == "" {
 			continue
 		}
-		if t := r.mapTargets[f.RefKind][raw]; t.ID != "" {
+		t := r.mapTargets[f.RefKind][raw]
+		if t.ID == "" {
+			id, err := r.catalogID(ctx, f.RefKind, raw)
+			if err != nil {
+				errs = append(errs, RunError{Field: f.Key, Message: err.Error()})
+				continue
+			}
+			t = MapTarget{ID: id}
+		}
+		if t.ID != "" {
 			mapped[f.Key] = t.ID
 			if f.RefKind == KindCategory {
 				cat = t
@@ -445,19 +455,7 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		}
 		delete(mapped, f.Key)
 		unmapped[f.RefKind] = append(unmapped[f.RefKind], raw)
-		key := "ref:" + f.RefKind + ":" + raw
-		if r.lookupMissing[key] {
-			continue
-		}
-		r.lookupMissing[key] = true
-		if isTimeKind(r.curTarget) && (f.RefKind == KindAsset || f.RefKind == KindAssetPart || f.RefKind == KindSetupReason) {
-			// Pflicht bei Rüstzeit und Stillstand: die Zeile wartet (kindRequired).
-			r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Zeile wird erst angelegt, wenn die Nummer zugeordnet ist",
-				MapKindLabel(f.RefKind), raw))
-			continue
-		}
-		r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Meldung kommt ohne %s",
-			MapKindLabel(f.RefKind), raw, MapKindLabel(f.RefKind)))
+		r.refMissing(f, raw)
 	}
 	// Anlagenteil gewinnt gegen die Anlage; die Anlage bleibt als Rückfall.
 	if part := strings.TrimSpace(mapped["asset_part_id"]); part != "" {
@@ -465,12 +463,12 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 	}
 	delete(mapped, "asset_part_id")
 	if r.opt.Dry {
-		return cat
+		return cat, errs
 	}
 	for kind, keys := range unmapped {
 		r.in.Store.NoteMapSeen(ctx, r.p.ID, kind, keys)
 	}
-	return cat
+	return cat, errs
 }
 
 // fieldsOf liefert den Feldsatz einer Zielart (Rückfall: der des Profils).
@@ -784,6 +782,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	var err error
 	// Zuordnungslisten einmal je Lauf (Entwurf 3.9).
 	if r.mapTargets, err = r.in.Store.MapTargets(ctx, p.ID); err != nil {
+		return err
+	}
+	if err = r.resolveDefaults(ctx); err != nil {
 		return err
 	}
 	if r.curTarget == "" {
@@ -1261,7 +1262,9 @@ func (r *inboundRun) prepare(ctx context.Context, c *candidate, row map[string]a
 	p := r.p
 	r.applyRow(*c)
 	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
-	c.assign = r.resolveRefs(ctx, c.mapped)
+	var refErrs []RunError
+	c.assign, refErrs = r.resolveRefs(ctx, c.mapped)
+	c.errs = append(c.errs, refErrs...)
 	var changeVal any
 	if p.ChangeColumn != "" {
 		changeVal = row[p.ChangeColumn]

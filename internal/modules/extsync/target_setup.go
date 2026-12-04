@@ -528,7 +528,7 @@ func (t *setupTarget) Apply(ctx context.Context, id string, values, notes map[st
 			if errors.As(err, &pe) && pe.Code == "23505" {
 				return errors.New(t.runningErr())
 			}
-			return fmt.Errorf("abgleich: %s ändern (%s): %w", t.kind, field, err)
+			return fmt.Errorf("abgleich: %s ändern (%s): %w", t.kind, field, fieldDBError(Fields(t.kind), field, err))
 		}
 		return historyNote(ctx, tx, setupRef, id, actionSync, field, oldV, newV, noteFor(notes, field), systemUser)
 	}

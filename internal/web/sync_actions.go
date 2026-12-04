@@ -303,6 +303,11 @@ func (h *Handler) SyncTargetWeb(w http.ResponseWriter, r *http.Request) {
 			fail("Vorgabewert für " + f.Label + " ist zu lang (höchstens " + strconv.Itoa(f.MaxLen) + " Zeichen)")
 			return
 		}
+		// Kennungen (Stillstandsgrund, Kategorie …): es muss den Eintrag geben.
+		if err := h.syncStore().CheckRefDefault(ctx, p.ID, f, v); err != nil {
+			fail(err.Error())
+			return
+		}
 		defaults[f.Key] = v
 	}
 	p.Defaults = defaults

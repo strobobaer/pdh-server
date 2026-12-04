@@ -582,6 +582,14 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	// Zuordnungslisten: Ziele nach Pfad bzw. Name – nur eindeutige Treffer und nur
 	// Anlagen, die die Person bearbeiten darf (syncMapTargets).
 	res := &syncApplyResult{}
+	// Vorgabewerte mit Kennungen (Stillstandsgrund, Kategorie …), die es hier nicht gibt,
+	// entfallen und stehen im Ergebnis – auch beim KI-Zugang.
+	for _, f := range extsync.CheckFields(p) {
+		if v := p.Defaults[f.Key]; v != "" && store.CheckRefDefault(ctx, p.ID, f, v) != nil {
+			delete(p.Defaults, f.Key)
+			res.Unresolved = append(res.Unresolved, "Vorgabewert "+f.Label+" → "+v)
+		}
+	}
 	stored := map[[2]string]string{}
 	exists := map[[2]string]bool{}
 	if !isNew {

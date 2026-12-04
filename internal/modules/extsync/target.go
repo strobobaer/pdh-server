@@ -583,7 +583,7 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 			return applyResult{}, fmt.Errorf("Feld ‚%s‘ ist unbekannt", k)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET `+set+`, updated_at = now() WHERE id = $1`, id, arg); err != nil {
-			return applyResult{}, fmt.Errorf("abgleich: %s ändern (%s): %w", t.refType, k, err)
+			return applyResult{}, fmt.Errorf("abgleich: %s ändern (%s): %w", t.refType, k, fieldDBError(Fields(t.refType), k, err))
 		}
 		if history {
 			if err := t.note(ctx, tx, id, actionSync, k, ov, nv, noteFor(notes, k), user); err != nil {

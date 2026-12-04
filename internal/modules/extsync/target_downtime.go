@@ -169,7 +169,7 @@ func (t *downtimeTarget) Apply(ctx context.Context, id string, values, notes map
 			if errors.As(err, &pe) && pe.Code == "23505" {
 				return errors.New(errDowntimeRunning)
 			}
-			return fmt.Errorf("abgleich: %s ändern (%s): %w", downtimeRef, field, err)
+			return fmt.Errorf("abgleich: %s ändern (%s): %w", downtimeRef, field, fieldDBError(Fields(RefDowntime), field, err))
 		}
 		return historyNote(ctx, tx, downtimeRef, id, actionSync, field, oldV, newV, noteFor(notes, field), systemUser)
 	}

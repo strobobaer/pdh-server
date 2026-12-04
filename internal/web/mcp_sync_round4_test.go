@@ -131,4 +131,17 @@ func TestMCPSyncDraftConflictOnStaleState(t *testing.T) {
 	if _, err := e.h.syncApplyTemplateWith(ctx, req, np, tpl, syncApplyOpts{}); err != nil {
 		t.Errorf("neues Profil: %v", err)
 	}
+	// 0.82.104: Ein Vorgabewert mit einer Kategorie, die es hier nicht gibt, entfällt und steht im Ergebnis.
+	tpl.Defaults = map[string]string{"category_id": "Gibt es nicht", "description": "bleibt"}
+	nd := &extsync.Profile{Name: fmt.Sprintf("zz-mcp-dfd %d", time.Now().UnixNano()), ConnectionID: e.connID, TargetType: "ticket"}
+	applied, err := e.h.syncApplyTemplateWith(ctx, req, nd, tpl, syncApplyOpts{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.GetProfile(ctx, applied.ProfileID); got == nil || got.Defaults["category_id"] != "" || got.Defaults["description"] != "bleibt" {
+		t.Errorf("Vorgabewerte: %+v", got)
+	}
+	if !strings.Contains(strings.Join(applied.Unresolved, "|"), "Vorgabewert Kategorie → Gibt es nicht") {
+		t.Errorf("Ergebnis: %v", applied.Unresolved)
+	}
 }
