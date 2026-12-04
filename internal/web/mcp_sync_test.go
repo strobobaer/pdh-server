@@ -62,7 +62,7 @@ func TestMCPSyncNeverArms(t *testing.T) {
 
 func TestMCPSyncRegistry(t *testing.T) {
 	read := []string{"sync_profiles", "sync_profile", "sync_template_list", "sync_template_get"}
-	write := []string{"sync_template_save", "sync_profile_draft", "sync_propose_maps", "sync_test_dry", "sync_test_write", mcpToolSyncRequestArm}
+	write := []string{"sync_template_save", "sync_map_propose", "sync_profile_draft", "sync_propose_maps", "sync_test_dry", "sync_test_write", mcpToolSyncRequestArm}
 	for _, n := range read {
 		tl, ok := mcpLookup(n)
 		if !ok || !tl.ReadOnly || tl.Write || tl.Needs == nil {
@@ -98,7 +98,7 @@ func TestMCPSyncRegistry(t *testing.T) {
 			t.Errorf("%s ohne mcp.read_external sichtbar", n)
 		}
 	}
-	for _, n := range []string{"sync_profiles", "sync_profile", "sync_template_list", "sync_template_get", "sync_template_save"} {
+	for _, n := range []string{"sync_profiles", "sync_profile", "sync_template_list", "sync_template_get", "sync_template_save", "sync_map_propose"} {
 		if l[n] == nil {
 			t.Errorf("%s ohne mcp.read_external unsichtbar", n)
 		}

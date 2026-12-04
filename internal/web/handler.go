@@ -581,7 +581,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
 	r.Get("/ki-vorschlag/{id}", h.MCPProposalPage)                  // Vorschlag des KI-Zugangs bestätigen (mcp_fieldsets.go)
 	r.Post("/ki-vorschlag/{id}", h.MCPProposalApplyWeb)             // anlegen: fieldsets.manage (auch gateRules)
-	r.Post("/ki-vorschlag/{id}/verwerfen", h.MCPProposalDiscardWeb) // wer ihn gemacht hat oder Feldsätze verwaltet
+	r.Post("/ki-vorschlag/{id}/uebernehmen", h.MCPSyncMapApplyWeb)  // Zuordnungsliste und neue Anlagen: sync.edit am Profil (auch gateRules)
+	r.Post("/ki-vorschlag/{id}/verwerfen", h.MCPProposalDiscardWeb) // wer ihn gemacht hat oder übernehmen dürfte
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
 	r.Post("/account/microsoft/connect-teams", h.MicrosoftTeamsConnectStart)
 	r.Get("/account/microsoft/callback", h.MicrosoftConnectCallback)

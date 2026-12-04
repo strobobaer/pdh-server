@@ -132,7 +132,9 @@ func TestResolveRefsOhneAnlagenteilBleibtAnlage(t *testing.T) {
 	}
 }
 
-func TestResolveRefsOhneZuordnungslistenLaesstWerteStehen(t *testing.T) {
+// 0.82.104: Früher blieben die Werte ohne jede Zuordnungsliste stehen und gingen als
+// Kennung in die Datenbank – jede Zeile scheiterte.
+func TestResolveRefsOhneZuordnungslistenEntfernt(t *testing.T) {
 	cases := map[string]map[string]map[string]string{
 		"ohne Listen": nil,
 		"leer":        {},
@@ -141,11 +143,11 @@ func TestResolveRefsOhneZuordnungslistenLaesstWerteStehen(t *testing.T) {
 		r := refRun(targets)
 		mapped := map[string]string{"infrastructure_id": "7", "asset_part_id": "9"}
 		r.resolveRefs(context.Background(), mapped)
-		if len(mapped) != 2 || mapped["infrastructure_id"] != "7" || mapped["asset_part_id"] != "9" {
-			t.Errorf("%s: Werte verändert: %+v", name, mapped)
+		if len(mapped) != 0 {
+			t.Errorf("%s: Werte ohne Zuordnung blieben stehen: %+v", name, mapped)
 		}
-		if n := len(r.run.Errors); n != 0 {
-			t.Errorf("%s: %d Hinweise, erwartet 0: %+v", name, n, r.run.Errors)
+		if n := len(refHints(r)); n != 2 {
+			t.Errorf("%s: %d Hinweise, erwartet 2: %+v", name, n, r.run.Errors)
 		}
 	}
 }

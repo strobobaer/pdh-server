@@ -301,6 +301,8 @@ var changeFieldLabels = map[string]string{
 	"type": "Art", "duration_min": "Dauer", "cost_center_id": "Kostenstelle", "no_parts_needed": "Keine Ersatzteile nötig",
 	"linked_fault_id": "Verknüpfte Störung", "linked_ticket_id": "Verknüpftes Ticket", "linked_task_id": "Verknüpfte Aufgabe",
 	"color": "Farbe",
+	// Begleitangaben zu archived_at (wer, wann zurückgeholt): keine eigene Zeile
+	"archived_by": "", "unarchived_at": "",
 }
 
 // Werte, die im Hinweis als "alt → neu" erscheinen (kurze Auswahlwerte).
@@ -430,6 +432,9 @@ func (h *Handler) notifyRecordChange(ctx context.Context, changes []queuedChange
 		return // inzwischen geloescht
 	}
 	body := h.changeMessage(ctx, mi, rec, title, actor, changes)
+	if body == "" {
+		return
+	}
 	h.systemNotify(ctx, to, body)
 }
 
@@ -529,6 +534,9 @@ func (h *Handler) changeMessage(ctx context.Context, mi recordModuleInfo, rec, t
 			other = append(other, f)
 			continue
 		}
+		if label == "" {
+			continue
+		}
 		switch {
 		case changeShowValues[f]:
 			lines = append(lines, fmt.Sprintf("• %s: %s → %s", label, changeValue(firstOld[f]), changeValue(lastNew[f])))
@@ -560,6 +568,9 @@ func (h *Handler) changeMessage(ctx context.Context, mi recordModuleInfo, rec, t
 		lines = append(lines, "• neuer Kommentar: „"+truncateRunes(lastComment, 120)+"“")
 	} else if comments > 1 {
 		lines = append(lines, fmt.Sprintf("• %d neue Kommentare", comments))
+	}
+	if len(lines) == 0 && len(fields) > 0 {
+		return "" // nur Begleitangaben
 	}
 	b.WriteString(strings.Join(lines, "\n"))
 	fmt.Fprintf(&b, "\n%s%s", mi.Path, rec)

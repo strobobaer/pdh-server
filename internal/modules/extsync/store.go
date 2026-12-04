@@ -545,8 +545,9 @@ func (s *Store) ReplaceMaps(ctx context.Context, profileID string, maps []FieldM
 	return nil
 }
 
-// replaceMapsTx: ReplaceMaps innerhalb einer Transaktion.
-func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []FieldMap) error {
+// resetAfterMapsTx: Folge jeder gespeicherten Zuordnung – das Profil ist wieder Entwurf
+// und muss neu getestet werden (auch ein scharfes oder angehaltenes).
+func resetAfterMapsTx(ctx context.Context, tx pgx.Tx, profileID string) error {
 	tag, err := tx.Exec(ctx, `UPDATE sync_profiles SET state = 'entwurf', state_note = '',
 			test_dry_at = NULL, test_write_at = NULL, updated_at = now() WHERE id = $1`, profileID)
 	if err != nil {
@@ -554,6 +555,14 @@ func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []Fiel
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("abgleich: zuordnung speichern: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// replaceMapsTx: ReplaceMaps innerhalb einer Transaktion.
+func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []FieldMap) error {
+	if err := resetAfterMapsTx(ctx, tx, profileID); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM sync_field_maps WHERE profile_id = $1`, profileID); err != nil {
 		return fmt.Errorf("abgleich: zuordnung speichern: %w", err)
@@ -721,7 +730,7 @@ func (s *Store) SetLinkError(ctx context.Context, linkID, msg string) error {
 }
 
 func (s *Store) execLink(ctx context.Context, what, sql string, args ...any) error {
-	tag, err := s.db.Exec(ctx, sql, args...)
+	tag, err := connOf(ctx, s.db).Exec(ctx, sql, args...)
 	if err != nil {
 		return fmt.Errorf("abgleich: %s: %w", what, err)
 	}
@@ -764,7 +773,7 @@ func (s *Store) LinkByKey(ctx context.Context, profileID, foreignKey string) (*L
 
 // LinkByID lädt eine Verknüpfung über ihre ID; fehlt sie, kommt ErrNotFound.
 func (s *Store) LinkByID(ctx context.Context, id string) (*Link, error) {
-	l, err := scanLink(s.db.QueryRow(ctx, `SELECT `+linkCols+` FROM sync_links l WHERE l.id = $1`, id))
+	l, err := scanLink(connOf(ctx, s.db).QueryRow(ctx, `SELECT `+linkCols+` FROM sync_links l WHERE l.id = $1`, id))
 	if err != nil {
 		return nil, notFound(err, "verknüpfung laden")
 	}
@@ -858,6 +867,7 @@ type HistoryNote struct {
 // ein späteres LastError hier ("" nach erfolgreichem Lesen der Zeile) löst ihn.
 type InboundUpdate struct {
 	RefID      *string           // Datensatz anbinden
+	RefType    string            // Art des Datensatzes; gehört immer zu RefID ("" = unverändert)
 	SeenMark   *string           // Änderungsmarke
 	Seen       map[string]string // zuletzt gesehene Fremdwerte (ganz ersetzt)
 	WrittenSet map[string]string // Ausgangswert je Feld setzen
@@ -869,9 +879,10 @@ type InboundUpdate struct {
 
 // SaveInbound schreibt Verknüpfung, Verlauf und Wartelisteneintrag in EINER
 // Transaktion: scheitert etwas, bleibt alles beim alten und eine Wiederholung
-// schreibt nichts doppelt.
+// schreibt nichts doppelt. Beim rückwirkenden Anwenden ist es ein Sicherungspunkt in
+// der Transaktion der Zeile (withRowTx).
 func (s *Store) SaveInbound(ctx context.Context, linkID string, u InboundUpdate) error {
-	tx, err := s.db.Begin(ctx)
+	tx, err := connOf(ctx, s.db).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abgleich: verknüpfung speichern: %w", err)
 	}
@@ -898,12 +909,13 @@ func (s *Store) SaveInbound(ctx context.Context, linkID string, u InboundUpdate)
 	}
 	tag, err := tx.Exec(ctx, `UPDATE sync_links SET
 			ref_id = COALESCE($2::uuid, ref_id),
+			ref_type = COALESCE(NULLIF($7::text, ''), ref_type),
 			seen_mark = COALESCE($3::text, seen_mark),
 			seen_values = COALESCE($4::jsonb, seen_values),
 			written_values = $5::jsonb,
 			last_error = COALESCE($6::text, last_error),
 			updated_at = now()
-		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError)
+		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError, u.RefType)
 	if err != nil {
 		return fmt.Errorf("abgleich: verknüpfung speichern: %w", err)
 	}

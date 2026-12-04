@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 03.12.2026, 0.82.103 auf main)
+### Offene Punkte (Stand 04.12.2026, 0.82.105 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1952,6 +1952,48 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Sofort endgültig löschen“ (`record_state.go`) lässt bei jedem Fehler einen
     ausgeblendeten Datensatz mit Vormerkung „failed“ zurück (auch Anlagen, Teile, Firmen;
     Lagerorte mit laufender Inventur werden vorher abgelehnt).
+
+48. **0.82.104 Archivfrist bei Importen** (Hotfix, Entwurf
+    `docs/superpowers/specs/2026-12-04-archiv-importe-design.md`, Branch
+    `fix/archiv-importe`), gebaut und zweimal geprüft (Claude und Codex, 04.12.2026). Migration 251:
+    `closed_seen_at` an den sechs Arten (Auslöser), Frist ab der Erledigung im PDH;
+    Historie (im Fremdsystem vor dem Stichtag des Profils beendet) geht weiter nach
+    ihrem Enddatum ins Archiv – Regel allein in der Datenbankfunktion
+    `pdh_import_history` (Anwender: Historie soll an der Anlage sichtbar bleiben, ohne
+    200er-Grenze mit 0.82.105). Zu früh Archiviertes kommt
+    einmalig nach „Erledigt“ zurück. „Auf alle bisherigen Importe anwenden“ wirkt auf
+    automatisch Archiviertes (`retro_archive.go`, je Zeile eine Transaktion, Vorschau =
+    Ausführung mit Rücknahme). Dazu: Namen statt Kennungen bei Kategorie und Gründen
+    (`refnames.go`), `ref_type` der Verknüpfung passt immer zum Datensatz. Auf 202 nach
+    dem Einspielen: Vorgabewert „Stillstand Geplant“ im Profil prüfen (der Status ist
+    dort nicht mehr zugeordnet). Geparkt (klein): Vorschau zählt bei laufenden
+    Stillständen in zwei seltenen Fällen anders als die Ausführung (Störung mit laufendem
+    Stillstand umgewandelt; zweiter abgeleiteter Stillstand an derselben Anlage); Titel,
+    Beschreibung und Priorität haben keinen Verlauf, Handänderungen daran sind nicht
+    erkennbar.
+
+49. **0.82.105 KI-Vorschlag für Unteranlagen und Zuordnungsliste, Reiter „Vorgänge“ ohne
+    Grenze** (Anwender 04.12.2026: Wahl „B“ und „Die Historie soll in der Anlage immer
+    sichtbar bleiben“; Entwurf `docs/superpowers/specs/2026-12-04-ki-zuordnung-design.md`,
+    Branch `feature/ki-zuordnung`, gebaut, Korrekturrunde nach der Prüfung durch Claude und
+    Codex erledigt). Werkzeug `sync_map_propose` (Schreib-Schlüssel, `sync.edit` am Profil,
+    öffnet die Fremddatenbank nicht) speichert nur einen Vorschlag (`mcp_proposals`, Art
+    `sync_map`, **Migration 252**); die Seite `/ki-vorschlag/{id}` zeigt neue Anlagen und
+    Nummern „Bisher → Neu“, `POST /ki-vorschlag/{id}/uebernehmen` legt an und ändert in einer
+    Transaktion (`mcp_syncmap.go`, `mcp_syncmap_page.go`, `extsync/mapentries_tx.go`). Kein
+    neues Recht: `sync.edit` am Profil, je Anlage `infrastructure.edit`; Feldsatz-Vorschläge
+    behalten ihre Route und `fieldsets.manage`. Entscheidungen: Das Profil ist danach immer
+    Entwurf (wie beim Speichern der Zuordnungen), auch ein scharfes; seit dem Vorschlag
+    geänderte Nummern und vorhandene Anlagen mit anderem Typ sind nicht vorausgewählt; ohne
+    Recht am Profil nur der Vorschlag ohne jetzigen Stand; bei einer Verklemmung ein zweiter
+    Versuch. Reiter „Vorgänge“ (`infra_records.go`): Zahlen je Zustand zur Filterung, „Weitere
+    laden“ je 200 über eine Seitenmarke, Abteilungssicht einmal je Anlage (3000 Vorgänge rund
+    25 ms). Dazu: Kästen im Handbuch, Änderungshinweis beim Archivieren. Geparkt (klein): Eine
+    Wartung wandert beim Erledigen nach oben und fehlt dann zwischen zwei Seiten bis zum
+    Neuladen; ein laufender Trockenlauf kann das Profil nach dem Übernehmen wieder auf
+    „Getestet“ setzen (`MarkTest`, Bestand); im Pfad einer sichtbaren Anlage stehen die Namen
+    ihrer Vorfahren auch aus anderen Abteilungen (Bestand); jede neue Zwischenebene braucht
+    eine Nummer im Fremdsystem.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

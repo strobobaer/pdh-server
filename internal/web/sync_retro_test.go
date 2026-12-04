@@ -94,6 +94,36 @@ func TestSyncRetroApplyNeedsPreview(t *testing.T) {
 	if loc := apply(); !strings.Contains(loc, "seit der Vorschau geändert") {
 		t.Fatalf("veraltete Vorschau: %s", loc)
 	}
+	// Ändert sich nach der Vorschau die Zuordnungsliste, gilt sie nicht mehr.
+	fresh := func() {
+		t.Helper()
+		fp, err := h.syncRetroFingerprint(ctx, syncGet(t, h, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.syncRetro.update(id, func(j *syncRetroJob) { j.Fingerprint = fp })
+	}
+	stale := func() bool { v := h.syncRetroView(ctx, syncGet(t, h, id), ""); return v.Stale && !v.CanApply }
+	fresh()
+	if stale() {
+		t.Fatal("frische Vorschau gilt als veraltet")
+	}
+	var cat string
+	if err := h.db.QueryRow(ctx, `INSERT INTO categories (name) VALUES ($1) RETURNING id::text`, "K "+id).Scan(&cat); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = h.db.Exec(context.Background(), `DELETE FROM categories WHERE id = $1::uuid`, cat) })
+	if err := h.syncStore().SetMapEntry(ctx, id, extsync.KindCategory, "12", cat); err != nil {
+		t.Fatal(err)
+	}
+	if loc := apply(); !stale() || !strings.Contains(loc, "seit der Vorschau geändert") {
+		t.Fatalf("geänderte Zuordnungsliste: veraltet %v, %s", stale(), loc)
+	}
+	fresh()
+	h.syncStore().NoteMapSeen(ctx, id, extsync.KindCategory, []string{"99"}) // nur gesehen: ändert nichts
+	if stale() {
+		t.Error("eine nur gesehene Nummer macht die Vorschau ungültig")
+	}
 	// Vorschau starten: der Auftrag läuft im Hintergrund und hält den Fehler fest.
 	loc := syncLocation(t, syncDo(h.SyncRetroPreviewWeb, "POST", "/sync/"+id+"/retro-preview-web", id, url.Values{"tab": {"target"}}, false))
 	if !strings.Contains(loc, "Vorschau wird erstellt") || !strings.Contains(loc, "tab=target") {
@@ -164,6 +194,19 @@ func TestSyncRetroStatusFragment(t *testing.T) {
 		j.Result = &extsync.Run{Retro: &extsync.RetroSummary{To: map[string]int{extsync.RefFault: 2}, Kept: 3, Closed: 1,
 			Blocked: []extsync.RetroBlocked{{ForeignKey: `["7"]`, Kind: extsync.RefSetup, Reason: "Rüstgrund fehlt – nicht in Rüstzeit umgestellt"}}}}
 	})
+	// Automatisch Archiviertes zählt mit (0.82.104); wo nur der Zustand bleibt, steht keine Art.
+	h.syncRetro.update(id, func(j *syncRetroJob) {
+		s := j.Result.Retro
+		s.Reopened, s.FromArchive, s.Unarchived = 9, 12, 8
+		s.Blocked = append(s.Blocked, extsync.RetroBlocked{ForeignKey: `["8"]`, Kind: extsync.RefTicket, Reason: "Von Hand archiviert", Same: true})
+	})
+	for _, want := range []string{"9 werden wieder geöffnet", "Davon aus dem Archiv: 12 ändern sich, 8 sind danach wieder offen",
+		"Meldung 8: Von Hand archiviert", "Meldung 7 → Rüstzeit:", "auch für automatisch archivierte Vorgänge"} {
+		if body := status(); !strings.Contains(body, want) {
+			t.Errorf("Archiv: %q fehlt in %s", want, body)
+		}
+	}
+	h.syncRetro.update(id, func(j *syncRetroJob) { j.Result.Retro.Blocked = j.Result.Retro.Blocked[:1] })
 	body = status()
 	for _, want := range []string{`data-retro-state="done"`, "2 werden zu Störmeldungen", "3 bleiben", "1 bekommen ein Beendigungsdatum",
 		"0 bekommen eine neue Zuständigkeit", "1 lassen sich nicht umstellen", "Meldung 7", "Rüstgrund fehlt", "Jetzt anwenden",

@@ -496,6 +496,9 @@ func convertMove(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 	if err != nil || why != "" {
 		return Result{Blocked: why}, err
 	}
+	if err := carryClosedSeen(ctx, tx, s, req.ToKind, newID); err != nil {
+		return Result{}, err
+	}
 	m := &mover{tx: tx, s: s, req: req, newID: newID}
 	if full := fullNote(s.title, s.desc); !isRecord(req.ToKind) && len([]rune(full)) > maxNote {
 		// Der Vermerk ist gekürzt: der volle Text bleibt im Verlauf erhalten.
@@ -505,6 +508,25 @@ func convertMove(ctx context.Context, tx pgx.Tx, req Request) (Result, error) {
 		return Result{}, err
 	}
 	return Result{NewID: newID}, nil
+}
+
+// carryClosedSeen: Bleibt ein erledigter Vorgang beim Umwandeln erledigt, gilt die Frist
+// bis zum Archivieren weiter – wann er im PDH erledigt und zuletzt zurückgeholt wurde,
+// zieht mit (0.82.104). Sonst finge sie mit dem neuen Datensatz von vorn an. Wird er
+// erst durch das Umwandeln erledigt, setzt der Auslöser den Zeitpunkt (jetzt).
+func carryClosedSeen(ctx context.Context, tx pgx.Tx, s *source, to, newID string) error {
+	fromKey, ok1 := archive.KindOf(s.kind)
+	toKey, ok2 := archive.KindOf(to)
+	if !ok1 || !ok2 {
+		return nil
+	}
+	from, dest := archive.Kinds[fromKey], archive.Kinds[toKey]
+	if _, err := tx.Exec(ctx, `UPDATE `+dest.Table+` SET closed_seen_at = o.closed_seen_at, unarchived_at = o.unarchived_at
+		FROM (SELECT closed_seen_at, unarchived_at FROM `+from.Table+` WHERE id = $1::uuid AND `+from.DoneCond+`) o
+		WHERE id = $2::uuid AND `+dest.DoneCond, s.id, newID); err != nil {
+		return fmt.Errorf("umwandeln: archivfrist: %w", err)
+	}
+	return nil
 }
 
 // createRecord legt das Ticket bzw. die Störmeldung an.

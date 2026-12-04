@@ -375,6 +375,11 @@ type inboundRun struct {
 	// mapTargets: Zuordnungslisten des Profils (Art -> Nummer -> Ziel samt
 	// Zuständigkeit), einmal je Lauf geladen (Entwurf 3.9: keine Abfrage je Zeile).
 	mapTargets map[string]map[string]MapTarget
+	// refIDs: im Katalog nachgeschlagene Werte (Art:Wert -> Kennung, "" = keine);
+	// refDefaults: aufgelöste Vorgabewerte der Kennungsfelder.
+	refIDs, refDefaults map[string]string
+	// partOnly: nur „Anlagenteil“ ist zugeordnet, die Anlage folgt daraus (assetFromPart).
+	partOnly bool
 	// curTarget ist die Zielart der gerade bearbeiteten Zeile.
 	curTarget string
 	// commentChild ist der Aufbau der Kommentartabelle, einmal je Lauf gelesen
@@ -416,17 +421,35 @@ func (r *inboundRun) resolveLookups(ctx context.Context, f Foreign, rows []map[s
 	return nil
 }
 
-// resolveRefs übersetzt die Nummern der Zuordnungsfelder (Anlage, Anlagenteil,
-// Kategorie, Stillstandsgrund) in PDH-Kennungen. Eine Nummer ohne Zuordnung ist
-// kein Fehler: das Feld bleibt leer (die Meldung kommt ohne Anlage/Kategorie/
-// Grund), der Lauf nennt die Nummer einmal und sie erscheint in der Liste „nicht
-// zugeordnet“. Ein zugeordnetes Anlagenteil hat Vorrang vor der Anlage (Entwurf
-// 3.3): die Meldung hängt dann an der Unteranlage. cat ist der Eintrag der
-// Liste „Kategorie“ (samt Zuständigkeit), leer ohne Kategorie.
-func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) (cat MapTarget) {
-	if len(r.mapTargets) == 0 {
-		return MapTarget{}
+// assetFromPart (rückwirkendes Anwenden): Ist nur „Anlagenteil“ zugeordnet, zählt auch
+// „Anlage“ als zugeordnet – mit dem aufgelösten Teil bzw. der Vorgabe als Wert. Sonst käme
+// sie nur beim Anlegen an und ließe sich nicht berichtigen.
+func (r *inboundRun) assetFromPart() {
+	has := map[string]bool{}
+	for _, m := range r.baseMaps {
+		has[m.PDHField] = has[m.PDHField] || m.FixedValue != nil || m.Direction == DirIn || m.Direction == DirBoth
 	}
+	if !has["asset_part_id"] || has["infrastructure_id"] {
+		return
+	}
+	r.partOnly = true
+	asset := FieldMap{PDHField: "infrastructure_id", Direction: DirIn}
+	r.baseMaps = append(r.baseMaps[:len(r.baseMaps):len(r.baseMaps)], asset)
+	r.maps = r.baseMaps
+	for k, m := range r.mapsByTarget {
+		r.mapsByTarget[k] = append(m[:len(m):len(m)], asset)
+	}
+}
+
+// resolveRefs übersetzt die Nummern bzw. Namen der Zuordnungsfelder (Anlage, Anlagenteil,
+// Kategorie, Stillstands- und Rüstgrund) in PDH-Kennungen: über die Zuordnungsliste, sonst
+// über den Katalog (refnames.go). Ein Wert ohne Zuordnung ist kein Fehler: das Feld
+// bleibt leer (die Meldung kommt ohne Anlage/Kategorie/Grund), der Lauf nennt ihn einmal
+// und er erscheint in der Liste „nicht zugeordnet“. Ein zugeordnetes Anlagenteil hat
+// Vorrang vor der Anlage (Entwurf 3.3): die Meldung hängt dann an der Unteranlage. cat ist
+// der Eintrag der Liste „Kategorie“ (samt Zuständigkeit), leer ohne Kategorie. errs: der
+// Katalog war nicht lesbar – die Zeile scheitert, statt ohne Angabe übernommen zu werden.
+func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) (cat MapTarget, errs []RunError) {
 	unmapped := map[string][]string{}
 	for _, f := range r.fields {
 		if f.Kind != fieldKindRef {
@@ -436,7 +459,16 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		if raw == "" {
 			continue
 		}
-		if t := r.mapTargets[f.RefKind][raw]; t.ID != "" {
+		t := r.mapTargets[f.RefKind][raw]
+		if t.ID == "" {
+			id, err := r.catalogID(ctx, f.RefKind, raw)
+			if err != nil {
+				errs = append(errs, RunError{Field: f.Key, Message: err.Error()})
+				continue
+			}
+			t = MapTarget{ID: id}
+		}
+		if t.ID != "" {
 			mapped[f.Key] = t.ID
 			if f.RefKind == KindCategory {
 				cat = t
@@ -445,32 +477,23 @@ func (r *inboundRun) resolveRefs(ctx context.Context, mapped map[string]string) 
 		}
 		delete(mapped, f.Key)
 		unmapped[f.RefKind] = append(unmapped[f.RefKind], raw)
-		key := "ref:" + f.RefKind + ":" + raw
-		if r.lookupMissing[key] {
-			continue
-		}
-		r.lookupMissing[key] = true
-		if isTimeKind(r.curTarget) && (f.RefKind == KindAsset || f.RefKind == KindAssetPart || f.RefKind == KindSetupReason) {
-			// Pflicht bei Rüstzeit und Stillstand: die Zeile wartet (kindRequired).
-			r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Zeile wird erst angelegt, wenn die Nummer zugeordnet ist",
-				MapKindLabel(f.RefKind), raw))
-			continue
-		}
-		r.hint("ref", fmt.Sprintf("%s: Nummer %s ist nicht zugeordnet – die Meldung kommt ohne %s",
-			MapKindLabel(f.RefKind), raw, MapKindLabel(f.RefKind)))
+		r.refMissing(f, raw)
 	}
 	// Anlagenteil gewinnt gegen die Anlage; die Anlage bleibt als Rückfall.
 	if part := strings.TrimSpace(mapped["asset_part_id"]); part != "" {
 		mapped["infrastructure_id"] = part
 	}
 	delete(mapped, "asset_part_id")
+	if r.partOnly && strings.TrimSpace(mapped["infrastructure_id"]) == "" {
+		delete(mapped, "infrastructure_id") // leere Teilespalte ohne Vorgabe: keine Angabe
+	}
 	if r.opt.Dry {
-		return cat
+		return cat, errs
 	}
 	for kind, keys := range unmapped {
 		r.in.Store.NoteMapSeen(ctx, r.p.ID, kind, keys)
 	}
-	return cat
+	return cat, errs
 }
 
 // fieldsOf liefert den Feldsatz einer Zielart (Rückfall: der des Profils).
@@ -768,6 +791,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 			}
 		}
 	}
+	if r.retro != nil {
+		r.assetFromPart()
+	}
 	if r.lookupMissing == nil {
 		r.lookupMissing = map[string]bool{}
 	}
@@ -784,6 +810,9 @@ func (r *inboundRun) exec(ctx context.Context, f Foreign) error {
 	var err error
 	// Zuordnungslisten einmal je Lauf (Entwurf 3.9).
 	if r.mapTargets, err = r.in.Store.MapTargets(ctx, p.ID); err != nil {
+		return err
+	}
+	if err = r.resolveDefaults(ctx); err != nil {
 		return err
 	}
 	if r.curTarget == "" {
@@ -1097,7 +1126,13 @@ func joinErrs(errs []RunError) string {
 // rowFailed hält den Fehler dauerhaft an der Verknüpfung fest (wird wiederholt)
 // und zählt die Zeile. Lässt sich der Fehler nicht speichern, endet der Lauf
 // (der Cursor bleibt dann vor der Zeile).
+//
+// In der Transaktion der Zeile (rückwirkendes Anwenden) kommt der Fehler als
+// retroRowError zurück: retroRow rollt die Zeile zurück und hält ihn danach fest.
 func (r *inboundRun) rowFailed(ctx context.Context, linkID, fk string, errs ...RunError) error {
+	if inRowTx(ctx) {
+		return &retroRowError{errs: errs}
+	}
 	err := r.hook("linkerror", fk)
 	if err == nil {
 		err = r.in.Store.SetLinkError(ctx, linkID, joinErrs(errs))
@@ -1123,13 +1158,17 @@ func (r *inboundRun) terminal(ctx context.Context, linkID, fk string, mark *stri
 	return nil
 }
 
+func kindNotReadyText(kind string) string {
+	return fmt.Sprintf("Verknüpft als %s – diese Art kann der Abgleich hier nicht bearbeiten, die Zeile bleibt unverändert",
+		TargetKindLabel(kind))
+}
+
 // kindNotReady meldet eine verknüpfte Zeile, deren Art in diesem Lauf nicht
 // bearbeitet werden kann (Ziel nicht eingerichtet oder Feldsatz unbekannt): als
 // Zeilenfehler an der Verknüpfung (kein Endzustand, nichts wird gelöscht oder
 // angelegt). Steht derselbe Fehler schon an der Verknüpfung, bleibt es still.
 func (r *inboundRun) kindNotReady(ctx context.Context, c candidate, link *Link, pos int, retried bool) error {
-	msg := fmt.Sprintf("Verknüpft als %s – diese Art kann der Abgleich hier nicht bearbeiten, die Zeile bleibt unverändert",
-		TargetKindLabel(c.target))
+	msg := kindNotReadyText(c.target)
 	errs := []RunError{{Message: msg}}
 	if r.opt.Dry {
 		r.run.Failed++
@@ -1261,7 +1300,9 @@ func (r *inboundRun) prepare(ctx context.Context, c *candidate, row map[string]a
 	p := r.p
 	r.applyRow(*c)
 	c.mapped, c.errs = foreignPDH(r.maps, r.fields, row, r.wallCols, r.fLoc, p.Defaults)
-	c.assign = r.resolveRefs(ctx, c.mapped)
+	var refErrs []RunError
+	c.assign, refErrs = r.resolveRefs(ctx, c.mapped)
+	c.errs = append(c.errs, refErrs...)
 	var changeVal any
 	if p.ChangeColumn != "" {
 		changeVal = row[p.ChangeColumn]
@@ -1441,6 +1482,14 @@ func (r *inboundRun) complete(mapped map[string]string) (map[string]string, []Ru
 	for _, f := range r.fields {
 		if !inMapped[f.Key] {
 			if d := strings.TrimSpace(r.p.Defaults[f.Key]); d != "" {
+				if f.Kind == fieldKindRef { // Kennung, beim Start des Laufs aufgelöst
+					if id := r.refDefaults[f.Key]; id != "" && f.RefKind == KindAssetPart {
+						values["infrastructure_id"] = id
+					} else if id != "" {
+						values[f.Key] = id
+					}
+					continue
+				}
 				v, e := finishPDHValue(f, d)
 				if e != nil {
 					errs = append(errs, *e)
@@ -1718,6 +1767,26 @@ func (r *inboundRun) originNote(c candidate) string {
 	return fmt.Sprintf("%s|%s|Aus %s, Nummer %s", r.p.ID, c.fk, r.p.Name, strings.Join(c.keyVals, ", "))
 }
 
+// findOrigin sucht den schon angelegten Datensatz einer vorgemerkten Zeile über seinen
+// Herkunftseintrag: erst in der Zielart der Zeile, dann in allen anderen (die Regeln können
+// sich seit dem Anlegen geändert haben). id leer = keiner.
+func (r *inboundRun) findOrigin(ctx context.Context, fk string) (id, kind string, err error) {
+	for _, k := range append([]string{r.curTarget}, TargetKinds...) {
+		t := r.in.Targets[k]
+		if t == nil {
+			continue
+		}
+		id, found, err := t.FindOrigin(ctx, r.p.ID, fk)
+		if err != nil {
+			return "", "", err
+		}
+		if found {
+			return id, k, nil
+		}
+	}
+	return "", "", nil
+}
+
 // processNew legt den Datensatz genau einmal an: reservieren, anlegen samt
 // Herkunft (eine Transaktion), anbinden. Scheitert die Zeile, bleibt die
 // reservierte Verknüpfung mit Fehler stehen und wird später wiederholt. Ein
@@ -1740,15 +1809,27 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 			return r.processChanged(ctx, c, link)
 		}
 		// Reserviert, aber nicht angebunden (Abbruch nach dem Commit des Anlegens?).
-		id, found, err := r.target.FindOrigin(ctx, r.p.ID, c.fk)
+		id, kind, err := r.findOrigin(ctx, c.fk)
 		if err != nil {
 			return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 		}
-		if found {
+		if id != "" {
 			empty := ""
-			if err := st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, SeenMark: &empty, Seen: map[string]string{}}); err != nil {
+			u := InboundUpdate{RefID: &id, RefType: kind, SeenMark: &empty, Seen: map[string]string{}}
+			if kind != r.curTarget {
+				// Angelegt als eine andere Art, die Regeln haben sich seitdem geändert: mit
+				// der Art des Datensatzes anbinden, der nächste Lauf gleicht ihn ab.
+				msg := LinkErrInterrupted
+				u.LastError = &msg
+				if err := st.SaveInbound(ctx, link.ID, u); err != nil {
+					return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
+				}
+				return nil
+			}
+			if err := st.SaveInbound(ctx, link.ID, u); err != nil {
 				return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 			}
+			link.RefType = kind
 			link.RefID, link.SeenMark, link.SeenValues = &id, "", map[string]string{}
 			return r.processChanged(ctx, c, link)
 		}
@@ -1796,7 +1877,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 			// Datensatz samt Herkunft existiert, eine Nacharbeit fehlte: anbinden ohne
 			// gesehenen Stand, damit der nächste Versuch die Felder abgleicht.
 			empty := ""
-			_ = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, SeenMark: &empty, Seen: map[string]string{}})
+			_ = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, RefType: r.curTarget, SeenMark: &empty, Seen: map[string]string{}})
 		}
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 	}
@@ -1811,7 +1892,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	noErr := ""
 	err = r.hook("commit", c.fk)
 	if err == nil {
-		err = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, SeenMark: &c.mark, Seen: c.mapped,
+		err = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, RefType: r.curTarget, SeenMark: &c.mark, Seen: c.mapped,
 			WrittenSet: set, WrittenDel: del, LastError: &noErr})
 	}
 	if err != nil {
@@ -1849,8 +1930,15 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	if err != nil {
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 	}
-	c.mapped = r.foldTruncated(c.mapped, pdhNow, link.SeenValues) // Marke bleibt die der rohen Werte
-	dec := Decide(r.maps, link.SeenValues, link.WrittenValues, c.mapped, pdhNow)
+	dec, mapped, stays, err := r.decide(ctx, c, link, pdhNow)
+	if err != nil {
+		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
+	}
+	c.mapped = mapped // Marke bleibt die der rohen Werte
+	if stays {
+		r.retro.blockSame(c.fk, c.target, retroWhyStaysClosed)
+	}
+	seen := c.mapped
 	actual := pdhNow
 	var ahead map[string]string
 	if len(dec.Apply) > 0 {
@@ -1858,6 +1946,11 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 		for k, v := range dec.Apply {
 			if _, seen := link.SeenValues[k]; !seen && pdhNow[k] != "" && pdhNow[k] != v {
 				notes[k] = noteFirstSync // überschriebener PDH-Wert steht so im Verlauf
+			}
+		}
+		if r.retro != nil {
+			if err := r.retroReopen(ctx, c, link, pdhNow, vals, intended, notes); err != nil {
+				return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 			}
 		}
 		ahead = r.deviations(intended, c.mapped)
@@ -1874,6 +1967,9 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 			// Nur für das Aufräumen (PDH gleich Fremdwert), nie als Ausgangswert.
 			actual, err = r.target.Read(ctx, id)
 		}
+		if err == nil && r.retro == nil {
+			seen, err = r.seenAfterSkip(ctx, id, dec, c.mapped, pdhNow, actual)
+		}
 		if err != nil {
 			return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 		}
@@ -1881,7 +1977,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	set, del := r.finalWritten(link.WrittenValues, ahead, ahead, c.mapped, actual, dec.KeepPDH)
 	r.markDerived(set, del, pdhNow, actual, c.mapped, dec)
 	noErr := ""
-	u := InboundUpdate{SeenMark: &c.mark, Seen: c.mapped, WrittenSet: set, WrittenDel: del, LastError: &noErr}
+	u := InboundUpdate{SeenMark: &c.mark, Seen: seen, WrittenSet: set, WrittenDel: del, LastError: &noErr}
 	// Rückwirkend (still): kein Vermerk und nichts hinaus ins Fremdsystem – der
 	// PDH-Wert bleibt; Vermerk und Hinausschreiben gehören zum normalen Lauf.
 	if len(dec.KeepPDH) > 0 && r.retro == nil {
@@ -1982,7 +2078,10 @@ func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link
 		case err != nil:
 			return err
 		default:
-			dec := Decide(r.maps, link.SeenValues, link.WrittenValues, r.foldTruncated(c.mapped, pdhNow, link.SeenValues), pdhNow)
+			dec, _, _, err := r.decide(ctx, c, link, pdhNow)
+			if err != nil {
+				return err
+			}
 			if len(dec.Apply) == 0 && len(dec.KeepPDH) == 0 {
 				return nil
 			}

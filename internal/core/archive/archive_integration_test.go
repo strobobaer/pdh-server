@@ -91,6 +91,10 @@ func newDone(t *testing.T, tx pgx.Tx, kind string, days int) string {
 		t.Fatalf("unbekannte Art %q", kind)
 	}
 	must(t, err)
+	// Im PDH erledigt zum Abschluss: der Auslöser setzt sonst die wirkliche Uhrzeit,
+	// die Tests rechnen mit einem „heute“ im Jahr 2000.
+	_, err = tx.Exec(ctx, `UPDATE `+Kinds[kind].Table+` SET closed_seen_at = $2 WHERE id = $1::uuid`, id, closed)
+	must(t, err)
 	return id
 }
 
