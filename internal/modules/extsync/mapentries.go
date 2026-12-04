@@ -75,8 +75,8 @@ func (m MapTarget) HasAssign() bool {
 }
 
 // MapTargets liefert je Art die Zuordnungen Nummer -> Ziel. Nicht zugeordnete
-// Nummern fehlen, ebenso Einträge, deren Ziel es nicht mehr gibt. Ein Lauf lädt die Listen EINMAL und schlägt dann im Speicher
-// nach (Entwurf 3.9: keine Abfrage je Zeile).
+// Nummern fehlen, ebenso Einträge, deren Ziel es nicht mehr gibt. Ein Lauf lädt die
+// Listen EINMAL und schlägt dann im Speicher nach (Entwurf 3.9: keine Abfrage je Zeile).
 func (s *Store) MapTargets(ctx context.Context, profileID string) (map[string]map[string]MapTarget, error) {
 	rows, err := s.db.Query(ctx, `
 		SELECT kind, foreign_key, target_id::text,
