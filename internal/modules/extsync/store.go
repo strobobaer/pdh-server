@@ -545,8 +545,9 @@ func (s *Store) ReplaceMaps(ctx context.Context, profileID string, maps []FieldM
 	return nil
 }
 
-// replaceMapsTx: ReplaceMaps innerhalb einer Transaktion.
-func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []FieldMap) error {
+// resetAfterMapsTx: Folge jeder gespeicherten Zuordnung – das Profil ist wieder Entwurf
+// und muss neu getestet werden (auch ein scharfes oder angehaltenes).
+func resetAfterMapsTx(ctx context.Context, tx pgx.Tx, profileID string) error {
 	tag, err := tx.Exec(ctx, `UPDATE sync_profiles SET state = 'entwurf', state_note = '',
 			test_dry_at = NULL, test_write_at = NULL, updated_at = now() WHERE id = $1`, profileID)
 	if err != nil {
@@ -554,6 +555,14 @@ func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []Fiel
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("abgleich: zuordnung speichern: %w", ErrNotFound)
+	}
+	return nil
+}
+
+// replaceMapsTx: ReplaceMaps innerhalb einer Transaktion.
+func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []FieldMap) error {
+	if err := resetAfterMapsTx(ctx, tx, profileID); err != nil {
+		return err
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM sync_field_maps WHERE profile_id = $1`, profileID); err != nil {
 		return fmt.Errorf("abgleich: zuordnung speichern: %w", err)

@@ -331,13 +331,9 @@ func (h *Handler) syncMapTargets(ctx context.Context, r *http.Request) map[strin
 	assets := h.syncMapAssets(ctx, r)
 	out[extsync.KindAsset] = assets
 	out[extsync.KindAssetPart] = assets
-	out[extsync.KindCategory] = h.syncMapQuery(ctx, `SELECT id::text, name FROM categories
-		WHERE active ORDER BY sort_order, lower(name) LIMIT 2000`)
-	out[extsync.KindDowntimeReason] = h.syncMapQuery(ctx, `SELECT id::text, name FROM downtime_reasons
-		WHERE active ORDER BY sort, lower(name) LIMIT 500`)
-	// Rüstgrund: nur Gründe der Rüstzeit (Ordnung & Sauberkeit hat ihren eigenen Grund).
-	out[extsync.KindSetupReason] = h.syncMapQuery(ctx, `SELECT id::text, name FROM setup_reasons
-		WHERE active AND grp = 'setup' ORDER BY sort, lower(name) LIMIT 500`)
+	for kind, sql := range syncCatalogSQL {
+		out[kind] = h.syncMapQuery(ctx, sql)
+	}
 	return out
 }
 

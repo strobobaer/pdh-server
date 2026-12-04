@@ -429,8 +429,11 @@ var gateRules = []gateRule{
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)
-	// ── KI-Zugang: Feldsatz aus einem Vorschlag anlegen (mcp_fieldsets.go); Verwerfen prüft der Handler ──
+	// ── KI-Zugang: je Art des Vorschlags eine Route mit ihrem Recht – Feldsatz anlegen (mcp_fieldsets.go),
+	// Zuordnungsliste eines Abgleichs übernehmen (mcp_syncmap_page.go). Die Handler lehnen die andere Art
+	// ab und prüfen die Abteilung des Profils und der Anlagen; Verwerfen prüft der Handler ──
 	gr(wPost, "fieldsets.manage", "", false, `^/ki-vorschlag`+gID+`$`),
+	gr(wPost, permSyncEdit, "", false, `^/ki-vorschlag`+gID+`/uebernehmen$`),
 	gr(wPost, "edit", "*", true, `^/records/actions/([a-z_]+)`+gID+`$`),
 	gr(wPost, "done", "*", true, `^/records/([a-z_]+)`+gID+`/archive$`),
 }

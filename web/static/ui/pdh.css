@@ -995,6 +995,10 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .ir-title a{color:var(--text)}
 .ir-state{white-space:nowrap}
 .ir-l{display:none;color:var(--muted)}
+.ir-sum{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);padding:var(--sp-2) 0;font-size:var(--fs-sm)}
+.ir-sum .badge{gap:var(--sp-1)}
+.ir-err{padding:0 0 var(--sp-2);font-size:var(--fs-sm)}.ir-err .ti{color:var(--err)}
+.ir-more td{padding:var(--sp-3) 0;border-bottom:0}
 @media (max-width:760px){.ir-tbl,.ir-tbl tbody{display:block}.ir-tbl thead{display:none}
 .ir-tbl tr{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--border)}
 .ir-tbl tr td{display:block;border:0;padding:0;background:none}

@@ -110,7 +110,11 @@ func (s *Store) MapTargets(ctx context.Context, profileID string) (map[string]ma
 // ListMapEntries liefert die Einträge einer Art samt „nicht zugeordnet“: erst die
 // zugeordneten (nach Nummer), dann die nur gesehenen. kind leer = alle Arten.
 func (s *Store) ListMapEntries(ctx context.Context, profileID, kind string) ([]MapEntry, error) {
-	rows, err := s.db.Query(ctx, `
+	return listMapEntries(ctx, s.db, profileID, kind)
+}
+
+func listMapEntries(ctx context.Context, q mapQuerier, profileID, kind string) ([]MapEntry, error) {
+	rows, err := q.Query(ctx, `
 		SELECT id::text, profile_id::text, kind, foreign_key, target_id::text, seen_at,
 			assign_group_id::text, assign_user_id::text, responsible_user_id::text
 		FROM sync_map_entries

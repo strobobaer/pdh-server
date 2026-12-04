@@ -388,10 +388,20 @@ func (h *Handler) mcpCallTool(r *http.Request, tok mcpToken, t mcpTool, args jso
 		h.mcpAuditFinish(context.WithoutCancel(ctx), callID, err == nil, ci.refText(), mcpKeptResult(t, reqID, out), errText)
 	}
 	if err != nil {
+		var d *mcpDetailError
+		if errors.As(err, &d) && t.rateClass() != mcpRateExternal {
+			return "Fehler: " + d.msg + "\n" + d.detail, true
+		}
 		return "Fehler: " + mcpErrText(err), true
 	}
 	return out, false
 }
+
+// mcpDetailError: Fehler mit ausführlicher Liste (z. B. alle Zeilen, die nicht passen). Die
+// Liste geht nur ans KI-Werkzeug; ins Protokoll kommt der kurze Text ohne Werte.
+type mcpDetailError struct{ msg, detail string }
+
+func (e *mcpDetailError) Error() string { return e.msg }
 
 // mcpKeptResult: was von einem Ergebnis im Protokoll bleibt. Gespeichert wird es nur,
 // wo es für eine wiederholte request_id gebraucht wird (schreibende Werkzeuge mit
