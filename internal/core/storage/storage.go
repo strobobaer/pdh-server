@@ -381,7 +381,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := h.svc.Create(r.Context(), nil, in.Name, in.Type, in.Description, in.Location, in.Capacity, uid(r))
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, n)
@@ -396,7 +396,7 @@ func (h *Handler) CreateChild(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := h.svc.Create(r.Context(), &parentID, in.Name, in.Type, in.Description, in.Location, in.Capacity, uid(r))
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, n)
@@ -409,7 +409,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), in.Name, in.Description, in.Location, in.Capacity); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -418,7 +418,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 	tree, err := h.svc.GetVisibleTree(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, tree)
@@ -427,7 +427,7 @@ func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetSubtree(w http.ResponseWriter, r *http.Request) {
 	tree, err := h.svc.GetVisibleTree(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	n := findNode(tree, chi.URLParam(r, "id"))
@@ -458,7 +458,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		if errors.As(err, &open) {
 			code, err = http.StatusConflict, h.svc.HideStocktakeNode(r.Context(), open, h.sightOf(r))
 		}
-		response.Error(w, code, err.Error())
+		response.Fail(w, code, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})
@@ -467,7 +467,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.svc.repo.GetStats(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, stats)

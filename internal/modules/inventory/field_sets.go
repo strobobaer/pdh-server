@@ -186,7 +186,7 @@ func (r *Repository) GetFieldValuesForAssignedSet(ctx context.Context, partID st
 func (h *Handler) ListFieldSets(w http.ResponseWriter, r *http.Request) {
 	sets, err := h.svc.repo.ListFieldSets(r.Context())
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, sets)
@@ -200,7 +200,7 @@ func (h *Handler) CreateFieldSet(w http.ResponseWriter, r *http.Request) {
 	}
 	fs := &FieldSet{Name: in.Name, Description: in.Description}
 	if err := h.svc.repo.CreateFieldSet(r.Context(), fs); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, fs)
@@ -209,7 +209,7 @@ func (h *Handler) CreateFieldSet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListFieldsForSet(w http.ResponseWriter, r *http.Request) {
 	fields, err := h.svc.repo.ListFieldsForSet(r.Context(), chi.URLParam(r, "setID"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, fields)
@@ -223,7 +223,7 @@ func (h *Handler) CreateFieldInSet(w http.ResponseWriter, r *http.Request) {
 	}
 	d := &CustomFieldDef{Name: in.Name, FieldType: in.FieldType, SortOrder: in.SortOrder}
 	if err := h.svc.repo.CreateFieldInSet(r.Context(), chi.URLParam(r, "setID"), d); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, d)
@@ -236,7 +236,7 @@ func (h *Handler) AssignFieldSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.repo.AssignFieldSetToPart(r.Context(), chi.URLParam(r, "id"), in.FieldSetID); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -245,7 +245,7 @@ func (h *Handler) AssignFieldSet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetAssignedFieldSet(w http.ResponseWriter, r *http.Request) {
 	id, err := h.svc.repo.GetAssignedFieldSetID(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"field_set_id": id})
@@ -254,7 +254,7 @@ func (h *Handler) GetAssignedFieldSet(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetAssignedFieldValues(w http.ResponseWriter, r *http.Request) {
 	values, err := h.svc.repo.GetFieldValuesForAssignedSet(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, values)

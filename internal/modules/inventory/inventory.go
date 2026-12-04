@@ -159,7 +159,13 @@ type UpdatePartInput struct {
 type OptionalID struct {
 	Set bool
 	ID  string
+	// Was: bisherige Anlage des Teils, zu der die Änderung geprüft ist (Handler.Update). Ist es inzwischen
+	// eine andere, wird nichts gespeichert (errAssetChanged).
+	Was string
 }
+
+// errAssetChanged: Jemand hat die Anlage des Teils seit der Prüfung geändert.
+var errAssetChanged = &RecordError{http.StatusConflict, "Die Anlage des Teils wurde inzwischen geändert. Bitte neu laden."}
 
 func (o *OptionalID) UnmarshalJSON(b []byte) error {
 	var id *string
@@ -243,18 +249,27 @@ func (r *Repository) Create(ctx context.Context, p *SparePart) error {
 
 // Update speichert die Angaben eines Teils; die Anlage (p.InfrastructureID, nil = keine) nur mit setInfra.
 // Gibt es das Teil nicht (mehr): pgx.ErrNoRows.
-func (r *Repository) Update(ctx context.Context, id string, p *SparePart, setInfra bool) error {
+// Update: aktives Teil speichern. infra nicht gesetzt: die Anlage bleibt; sonst nur, wenn die bisherige noch
+// infra.Was ist.
+func (r *Repository) Update(ctx context.Context, id string, p *SparePart, infra OptionalID) error {
 	tag, err := r.db.Exec(ctx, `
 		UPDATE spare_parts SET part_number=$1, name=$2, description=$3, category=$4, manufacturer=$5,
 			manufacturer_id=$6, manufacturer_part=$7, unit=$8, min_qty=$9, critical_qty=$10, reorder_qty=$11, price=$12,
 			infrastructure_id=CASE WHEN $15::boolean THEN $13::uuid ELSE infrastructure_id END, updated_at=NOW()
-		WHERE id=$14 AND active=true`,
+		WHERE id=$14 AND active=true AND (NOT $15::boolean OR COALESCE(infrastructure_id::text, '') = $16)`,
 		p.PartNumber, p.Name, p.Description, p.Category, p.Manufacturer, p.ManufacturerID, p.ManufacturerPart, p.Unit,
-		p.MinQty, p.CriticalQty, p.ReorderQty, p.Price, p.InfrastructureID, id, setInfra)
-	if err == nil && tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+		p.MinQty, p.CriticalQty, p.ReorderQty, p.Price, p.InfrastructureID, id, infra.Set, infra.Was)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
 	}
-	return err
+	var there bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spare_parts WHERE id=$1 AND active=true)`, id).Scan(&there); err != nil {
+		return err
+	}
+	if there {
+		return errAssetChanged
+	}
+	return pgx.ErrNoRows
 }
 
 func scanPart(row interface{ Scan(...interface{}) error }) (*SparePart, error) {
@@ -639,7 +654,7 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdatePartInput) er
 	if p.Unit == "" {
 		p.Unit = "Stück"
 	}
-	return s.repo.Update(ctx, id, p, in.InfrastructureID.Set)
+	return s.repo.Update(ctx, id, p, in.InfrastructureID)
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*SparePart, error) {
@@ -819,7 +834,7 @@ func (h *Handler) visiblePart(next http.Handler) http.Handler {
 		}
 		ok, err := h.svc.repo.PartVisible(r.Context(), stockscope.From(r.Context()), id)
 		if err != nil {
-			response.Error(w, 500, err.Error())
+			response.Fail(w, 500, err)
 			return
 		}
 		if !ok {
@@ -900,6 +915,9 @@ func partSaveError(w http.ResponseWriter, err error) {
 	case errors.Is(err, pgx.ErrNoRows):
 		notFound(w)
 		return
+	case errors.Is(err, errAssetChanged):
+		response.Fail(w, http.StatusConflict, err)
+		return
 	case !errors.As(err, &pg):
 	case pg.ConstraintName == "idx_spare_partno":
 		response.Error(w, http.StatusConflict, "Diese Teilenummer ist bereits vergeben")
@@ -967,6 +985,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			infra.Set = false // unverändert: die Anlage bleibt, auch wenn sie gerade jemand anders ändert
 		} else if !h.assetAllowed(w, r, id, oldID, infra.ID) {
 			return
+		} else {
+			infra.Was = oldID
 		}
 	}
 	if err := h.svc.Update(r.Context(), id, &in); err != nil {
@@ -988,7 +1008,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, p)
@@ -997,7 +1017,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	parts, err := h.svc.List(r.Context(), stockscope.From(r.Context()), r.URL.Query().Get("category"), r.URL.Query().Get("status"), r.URL.Query().Get("q"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, parts)
@@ -1006,7 +1026,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) LowStock(w http.ResponseWriter, r *http.Request) {
 	parts, err := h.svc.GetLowStock(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, parts)
@@ -1015,7 +1035,7 @@ func (h *Handler) LowStock(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 	stats, err := h.svc.GetStats(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, stats)
@@ -1052,7 +1072,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		_, moves, err := h.svc.Transfer(r.Context(), []TransferItem{{PartID: in.PartID, FromNodeID: in.StorageNodeID, ToNodeID: in.ToStorageNodeID, Qty: in.Qty}},
 			uid(r), TransferOpts{Reference: in.Reference, Notes: in.Notes})
 		if err != nil {
-			response.Error(w, 400, err.Error())
+			response.Fail(w, 400, err)
 			return
 		}
 		response.JSON(w, 201, moves[0])
@@ -1060,7 +1080,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := h.svc.Book(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, m)
@@ -1069,7 +1089,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetMovements(w http.ResponseWriter, r *http.Request) {
 	movements, err := h.svc.GetMovements(r.Context(), stockscope.From(r.Context()), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	if err := h.movementTexts(r, movements); err != nil {
@@ -1095,7 +1115,7 @@ func (h *Handler) movementTexts(r *http.Request, moves []*StockMovement) error {
 func (h *Handler) GetStockLocations(w http.ResponseWriter, r *http.Request) {
 	locs, err := h.svc.GetStockLocations(r.Context(), stockscope.From(r.Context()), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, locs)
@@ -1117,7 +1137,7 @@ func (h *Handler) GetStockAtLocation(w http.ResponseWriter, r *http.Request) {
 		qty, err = h.svc.GetStockAtLocation(r.Context(), chi.URLParam(r, "id"), node)
 	}
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]float64{"qty": qty})
@@ -1126,7 +1146,7 @@ func (h *Handler) GetStockAtLocation(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListFields(w http.ResponseWriter, r *http.Request) {
 	defs, err := h.svc.ListFieldDefs(r.Context())
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, defs)
@@ -1142,7 +1162,7 @@ func (h *Handler) CreateField(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := h.svc.CreateFieldDef(r.Context(), &in)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, d)
@@ -1151,7 +1171,7 @@ func (h *Handler) CreateField(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetFieldValues(w http.ResponseWriter, r *http.Request) {
 	values, err := h.svc.GetFieldValues(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, values)
@@ -1164,7 +1184,7 @@ func (h *Handler) UpsertFieldValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.UpsertFieldValues(r.Context(), chi.URLParam(r, "id"), in.Values); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
