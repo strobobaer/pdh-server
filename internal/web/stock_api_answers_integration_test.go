@@ -1,6 +1,6 @@
 //go:build integration
 
-// Lager-Schnittstelle (0.82.104): ehrliche Antworten beim Speichern eines Teils; Reservierungen an einer
+// Lager-Schnittstelle (0.82.106): ehrliche Antworten beim Speichern eines Teils; Reservierungen an einer
 // Anlage nur mit dem Recht zum Buchen in deren Abteilung.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run "TestStockAPISave|TestPlantReservation" ./internal/web/
 package web

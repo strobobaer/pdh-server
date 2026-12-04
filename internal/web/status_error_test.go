@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Statusleiste beider Rahmen (0.82.104): Bei einer Ablehnung steht der Grund da, nie HTML und kein
+// Statusleiste beider Rahmen (0.82.106): Bei einer Ablehnung steht der Grund da, nie HTML und kein
 // voller Balken; ohne verwertbaren Text „Nicht ausgeführt (Fehler 409)“ (testdata/status_dom.js).
 func TestStatusErrorText(t *testing.T) {
 	js := uiFile(t, "pdh-app.js")

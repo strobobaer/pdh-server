@@ -1,6 +1,6 @@
 //go:build integration
 
-// Material am Vorgang (0.82.104, record_material.go): Auswahl, Reservieren und Entfernen über die
+// Material am Vorgang (0.82.106, record_material.go): Auswahl, Reservieren und Entfernen über die
 // Kette der Schnittstelle wie in main.go – Pfadprüfung, Rechte-Sperre, Archivsperre,
 // APIDepartmentScope, middleware.Auth, Modul.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'TestMaterial(Pick|Departments|Actors|System|State|Token|FailClosed|Path|Close|Reserve)|TestPendingPart' ./internal/web/
@@ -821,7 +821,7 @@ func TestMaterialFailClosed(t *testing.T) {
 	}
 }
 
-// Seit 0.82.104 prüft pending-parts das Modul statt der Rechte-Sperre: Keine Schreibweise des Pfads
+// Seit 0.82.106 prüft pending-parts das Modul statt der Rechte-Sperre: Keine Schreibweise des Pfads
 // und keine andere Methode kommt ohne Prüfung durch.
 func TestMaterialPathVariants(t *testing.T) {
 	e := newMatEnv(t)

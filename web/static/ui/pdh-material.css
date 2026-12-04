@@ -1,4 +1,4 @@
-/* Material am Vorgang (0.82.104, material_pick.gohtml, pdh-material.js): Auswahl im Fenster der
+/* Material am Vorgang (0.82.106, material_pick.gohtml, pdh-material.js): Auswahl im Fenster der
    Detailseiten und im Fertigstellen-Assistenten. Auch am Leitstand und am Anlagenterminal, die
    tokens.css nicht laden – deshalb stehen die Maße mit Ersatzwert da. */
 .mat{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:var(--sp-3,12px);align-items:end;margin-bottom:var(--sp-3,12px)}

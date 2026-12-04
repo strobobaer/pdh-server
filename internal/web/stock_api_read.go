@@ -9,7 +9,7 @@ import (
 	"pdh/pkg/middleware"
 )
 
-// Lager-Schnittstelle (0.82.104): Prüfungen für /api/v1/inventory und /api/v1/storage, verdrahtet in
+// Lager-Schnittstelle (0.82.106): Prüfungen für /api/v1/inventory und /api/v1/storage, verdrahtet in
 // cmd/server/main.go. Was jemand sieht, ist dieselbe Regel wie auf den Lagerseiten (stock_scope.go).
 
 // stockNoSight: ohne eines der Rechte, die auch die Seite „Ersatzteile“ öffnen (inventoryPagePerms).

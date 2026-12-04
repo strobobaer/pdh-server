@@ -1,6 +1,6 @@
 //go:build integration
 
-// Ablehnungen im Lager und am Vorgang nennen nie den Text der Datenbank (Fixrunde 1 zu Aufgabe 5, 0.82.104).
+// Ablehnungen im Lager und am Vorgang nennen nie den Text der Datenbank (Fixrunde 1 zu Aufgabe 5, 0.82.106).
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run "TestNoDBTextInRefusals|TestPlantReservationUnreadable" ./internal/web/
 package web
 

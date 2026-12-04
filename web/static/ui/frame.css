@@ -195,7 +195,7 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
 .ribbon-item.off:hover,.ribbon-item[aria-disabled="true"]:hover{background:none}
 .ribbon-item.on{box-shadow:inset 0 -2px 0 var(--accent)}
 .ribbon-head{display:flex;align-items:center;min-width:0;position:relative}
-/* 0.82.104: Wird es eng, gibt zuerst das Suchfeld nach (bis 160 px), dann schieben sich die Bänder in
+/* 0.82.106: Wird es eng, gibt zuerst das Suchfeld nach (bis 160 px), dann schieben sich die Bänder in
    ihrem Bereich (tabsShow in pdh-frame.js). more-l, more-r: dort geht es weiter, der Rand läuft aus. */
 .ribbon-head .ribbon-tabs{flex:1 1 auto;min-width:0;scroll-padding-inline:32px;overscroll-behavior-x:contain}
 .ribbon-tabs.more-l,.ribbon-tabs.more-r{--edge-l:0px;--edge-r:0px;mask-image:linear-gradient(90deg,transparent,currentColor var(--edge-l),currentColor calc(100% - var(--edge-r)),transparent)}

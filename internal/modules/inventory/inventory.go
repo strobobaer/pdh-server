@@ -738,7 +738,7 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung; läuft in der
 // Buchungstransaktion), StocktakePartsAllowed die Teile, die jemand beim Zählen ergänzt oder
 // zuordnet (bad: Stelle des ersten abgelehnten Teils, -1 = keins bestimmt); ohne Prüfung
-// lehnen diese Wege ab. Sight sagt, was die Person im Lager sieht (alle übrigen Lesewege, 0.82.104),
+// lehnen diese Wege ab. Sight sagt, was die Person im Lager sieht (alle übrigen Lesewege, 0.82.106),
 // AssetAllowed prüft die Anlage beim Anlegen und Ändern eines Teils (partID leer = neues Teil); ohne
 // sie lehnen die Lesewege bzw. das Setzen, Ändern und Entfernen der Anlage ab.
 type Handler struct {
@@ -751,7 +751,7 @@ type Handler struct {
 	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
 	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
 	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
-	MovementTexts         func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.104); nil = beide leer
+	MovementTexts         func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.106); nil = beide leer
 	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
 }
 

@@ -671,7 +671,7 @@
     warn.hidden = !parts.length;
   });
 
-  // ── Bänder schieben (0.82.104) ─────────────────────────────────
+  // ── Bänder schieben (0.82.106) ─────────────────────────────────
   // Reicht der Platz neben dem Suchfeld nicht, schieben sich die Bänder in ihrem eigenen Bereich:
   // Rad, Wischen, Tab- und Pfeiltasten. Der Rand läuft aus, solange es dort weitergeht.
   function tabsEdges(box) {

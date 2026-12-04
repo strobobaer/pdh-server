@@ -770,7 +770,7 @@ function pdhStatusWhat(elt, method) {
 function showGlobalError(message, detail) {
   setGlobalStatus('error', message || 'Fehler', 0, detail || message || 'Fehler');
 }
-// ── Ablehnung vom Server (0.82.104) ──
+// ── Ablehnung vom Server (0.82.106) ──
 // pdhErrText: der Satz für die Anzeige – aus der Kopfzeile X-PDH-Error, aus JSON (error, message) oder
 // aus Klartext; '' ohne verwertbaren Text. HTML, das Innenleben von Serverfehlern und Texte der Datenbank
 // erscheinen nie (dieselbe Regel in pdh-material.js, json).

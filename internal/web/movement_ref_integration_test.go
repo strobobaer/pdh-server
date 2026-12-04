@@ -1,6 +1,6 @@
 //go:build integration
 
-// Vorgänge im Text einer Lagerbewegung (0.82.104): Titel, Verweis, Kennung und Notiz eines Vorgangs stehen auf
+// Vorgänge im Text einer Lagerbewegung (0.82.106): Titel, Verweis, Kennung und Notiz eines Vorgangs stehen auf
 // Lagerbewegungen (samt Detail, Suche und Export), Teileseite, Kurzansicht, Lagerort und an der Schnittstelle nur
 // für Personen, die ihn sehen dürfen.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run MovementRef ./internal/web/

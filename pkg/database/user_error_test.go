@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/url"
 	"os"
@@ -43,7 +44,8 @@ func TestUserError(t *testing.T) {
 		t.Fatal("Verbindung zu Port 1")
 	}
 	for _, err := range []error{pe, fmt.Errorf("position 2: %w", pe), errors.New("Buchen: " + pe.Error()), errors.New("FEHLER: Spalte fehlt"),
-		noServer, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset")}, context.DeadlineExceeded, pgx.ErrNoRows, pgx.ErrTxClosed, errors.New("conn closed")} {
+		noServer, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset")}, context.DeadlineExceeded, pgx.ErrNoRows, pgx.ErrTxClosed, errors.New("conn closed"),
+		fmt.Errorf("lesen: %w", io.ErrUnexpectedEOF)} {
 		got := UserError(err)
 		if got.Error() != GeneralText {
 			t.Errorf("%v: %q", err, got)

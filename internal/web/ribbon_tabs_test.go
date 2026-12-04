@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// Bänder des Menübands (0.82.104): Reicht der Platz neben dem Suchfeld nicht, schieben sie sich in
+// Bänder des Menübands (0.82.106): Reicht der Platz neben dem Suchfeld nicht, schieben sie sich in
 // ihrem eigenen Bereich. Das gewählte Band steht immer ganz da, der Rand zeigt, dass es weitergeht.
 func TestRibbonTabsSlide(t *testing.T) {
 	css := uiFile(t, "frame.css")

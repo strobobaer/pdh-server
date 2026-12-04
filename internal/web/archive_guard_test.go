@@ -568,7 +568,7 @@ func TestRibbonArchivedGrey(t *testing.T) {
 }
 
 // Eine Reservierung an einem archivierten Vorgang verbrauchen (= Entnahme) oder zurückbuchen ist
-// gesperrt (seit 0.82.104, record_material.go: an archivierten Vorgängen kein Material). Beides
+// gesperrt (seit 0.82.106, record_material.go: an archivierten Vorgängen kein Material). Beides
 // prüft der Handler, nicht die Middleware.
 func TestGuardReservationConsume(t *testing.T) {
 	g := newGuardFx(t)

@@ -13,7 +13,7 @@ import (
 	"pdh/pkg/database"
 )
 
-// Material am Vorgang (0.82.104): Was Störung, Ticket, Aufgabe und Wartung beim Reservieren und
+// Material am Vorgang (0.82.106): Was Störung, Ticket, Aufgabe und Wartung beim Reservieren und
 // Entfernen gemeinsam haben – Prüffunktion der Schnittstelle, Zustand des Vorgangs, Löschen eines
 // Eintrags der Merkliste. Wer was darf, entscheidet internal/web (record_material.go).
 

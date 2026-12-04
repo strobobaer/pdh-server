@@ -41,7 +41,7 @@ func TestScopedTokenAllows(t *testing.T) {
 		{"ticket:" + id, "GET", "/api/v1/storage", false},
 		{"ticket:" + id, "GET", "/api/v1/inventory", false},
 		{"ticket:" + id, "GET", "/api/v1/inventory/" + id + "/stock", false},
-		// Auswahl von Teilen und Orten nur für den eigenen Vorgang, nur lesen (0.82.104)
+		// Auswahl von Teilen und Orten nur für den eigenen Vorgang, nur lesen (0.82.106)
 		{"ticket:" + id, "GET", "/api/v1/material/ticket/" + id, true},
 		{"maintenance:" + id, "GET", "/api/v1/material/maintenance/" + id, true},
 		{"ticket:" + id, "GET", "/api/v1/material/fault/" + id, false},

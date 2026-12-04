@@ -1,7 +1,7 @@
 //go:build integration
 
 // Lagerort löschen, deaktivieren, bearbeiten: Die Ablehnung kommt als Text (Statusleiste) und nennt
-// weder Teile noch Orte einer fremden Abteilung (0.82.104).
+// weder Teile noch Orte einer fremden Abteilung (0.82.106).
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run TestStorageRefuse ./internal/web/
 package web
 

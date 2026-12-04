@@ -3,6 +3,7 @@ package database
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/url"
 	"regexp"
@@ -49,6 +50,7 @@ func (e *generalError) Unwrap() error { return e.err }
 // technical: Fehler der Datenbank oder der Verbindung zu ihr. Andere Rechner (Bild aus dem Netz, Mail) und
 // Dateien zählen nicht, dort hat der Aufrufer einen eigenen Satz: *url.Error kommt nur von HTTP, und beim
 // Verbinden meldet pgx einen *pgconn.ConnectError – ein net.OpError der Datenbank ist Lesen oder Schreiben.
+// Beendet der Server die Verbindung mitten in einer Antwort, kommt io.ErrUnexpectedEOF.
 func technical(err error) bool {
 	var pe *pgconn.PgError
 	var ce *pgconn.ConnectError
@@ -58,7 +60,7 @@ func technical(err error) bool {
 		return technicalText.MatchString(err.Error())
 	}
 	return errors.As(err, &pe) || errors.As(err, &ce) || (errors.As(err, &op) && op.Op != "dial") ||
-		errors.Is(err, pgx.ErrNoRows) || errors.Is(err, pgx.ErrTxClosed) ||
+		errors.Is(err, pgx.ErrNoRows) || errors.Is(err, pgx.ErrTxClosed) || errors.Is(err, io.ErrUnexpectedEOF) ||
 		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 		technicalText.MatchString(err.Error())
 }

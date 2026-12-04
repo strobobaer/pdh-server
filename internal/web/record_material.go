@@ -18,7 +18,7 @@ import (
 	"pdh/pkg/response"
 )
 
-// Material am Vorgang (0.82.104, Entwurf 2026-12-03 Abschnitt 3): eine Regel für Auswahl,
+// Material am Vorgang (0.82.106, Entwurf 2026-12-03 Abschnitt 3): eine Regel für Auswahl,
 // Reservieren und Entfernen an Störung, Ticket, Aufgabe und Wartungsauftrag.
 //
 // Wer: Bearbeiten-Recht der Art in der Abteilung des Vorgangs, oder beteiligt (recordInvolved), oder

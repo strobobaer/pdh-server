@@ -326,7 +326,7 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.Auth(jwtSecret))
 
-	// Lesen nur mit Lager-Recht und nur, was die Person sieht (0.82.104)
+	// Lesen nur mit Lager-Recht und nur, was die Person sieht (0.82.106)
 	read := r.With(stockscope.Require(func() stockscope.Func { return h.Sight }))
 	read.Get("/", h.GetTree)
 	read.Get("/stats", h.Stats)

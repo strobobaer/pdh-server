@@ -12,7 +12,7 @@ import (
 	"pdh/internal/modules/inventory"
 )
 
-// Bezug einer Lagerbewegung (0.82.104): Referenz und Notiz nennen oft einen Vorgang – mit Titel
+// Bezug einer Lagerbewegung (0.82.106): Referenz und Notiz nennen oft einen Vorgang – mit Titel
 // („Entnahme · Störung: Titel“) oder nur mit roher Kennung („Reservierung Störung <Kennung>“). Beides
 // wird hier bei der Anzeige aufgelöst, die gespeicherten Daten bleiben, wie sie sind:
 //

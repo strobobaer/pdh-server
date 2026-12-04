@@ -1,4 +1,4 @@
-/* Material am Vorgang (0.82.104): eine Auswahl für Störung, Ticket, Aufgabe und den Fertigstellen-
+/* Material am Vorgang (0.82.106): eine Auswahl für Störung, Ticket, Aufgabe und den Fertigstellen-
    Assistenten – auf den Seiten, am Leitstand und am Anlagenterminal (Vorlagen material_pick.gohtml,
    Regel record_material.go).
    pdhMaterial(root, {type, id, fetch, onDone, t}) bindet Suche, Trefferliste, Lagerort, Menge, Meldung

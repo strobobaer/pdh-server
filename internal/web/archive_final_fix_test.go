@@ -31,7 +31,7 @@ func TestArchiveLockUI(t *testing.T) {
 			t.Errorf("Sperrblock ohne %q", want)
 		}
 	}
-	// Zurückbuchen einer Reservierung ist seit 0.82.104 gesperrt (record_material.go)
+	// Zurückbuchen einer Reservierung ist seit 0.82.106 gesperrt (record_material.go)
 	if strings.Contains(uiFile(t, "pdh-reservation.js")+uiFile(t, "pdh-material.js"), "data-archive-keep") {
 		t.Error("Zurückbuchen bleibt an archivierten Vorgängen bedienbar")
 	}

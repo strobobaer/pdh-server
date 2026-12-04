@@ -1,6 +1,6 @@
 //go:build integration
 
-// Lesewege der Lager-Schnittstelle (0.82.104): /api/v1/inventory und /api/v1/storage nur mit
+// Lesewege der Lager-Schnittstelle (0.82.106): /api/v1/inventory und /api/v1/storage nur mit
 // Lager-Recht und in der eigenen Abteilung, wie auf den Seiten – über die echte Kette (Rechte-Sperre,
 // Anmeldung, Handler). Dazu die Anlage eines Teils beim Anlegen und Ändern über die Schnittstelle.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run StockAPI ./internal/web/
@@ -408,7 +408,7 @@ func TestStockAPIForeignPlace(t *testing.T) {
 	a.apiGet(onlyA, "/inventory/"+p+"/movements", 200)
 }
 
-// Feldnamen der Antworten für eine Person mit Recht überall wie vor 0.82.104
+// Feldnamen der Antworten für eine Person mit Recht überall wie vor 0.82.106
 // (PDH_GOLDEN_UPDATE=1 schreibt testdata/stock_api_keys.golden neu).
 func TestStockAPIKeysUnchanged(t *testing.T) {
 	a := newSTAPI(t)
