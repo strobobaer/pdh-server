@@ -27,7 +27,7 @@ ein Vorgabewert des Profils.
    „nicht erledigt → erledigt“ (auch beim Anlegen als erledigt), geleert beim Wiederöffnen. Ändert der Abgleich danach
    nur das Datum, bleibt sie. `Due` nimmt den spätesten von Abschluss, `closed_seen_at` und letztem Zurückholen.
    Auswertungen (Dauer, Abschlussdatum) bleiben beim echten Datum.
-2. **Historie bleibt Archiv** (Bestätigung des Anwenders offen): Importierte Vorgänge, die vor dem Stichtag des Profils
+2. **Historie bleibt Archiv** (Anwender 04.12.2026: „Die Historie soll in der Anlage immer sichtbar bleiben“ – Reiter „Vorgänge“ der Anlage): Importierte Vorgänge, die vor dem Stichtag des Profils
    (`notify_from`; ohne Stichtag: vor dem Tag der Übernahme) beendet waren, werden weiter nach ihrem echten Enddatum
    archiviert. Beendet heißt: „Beendet am“ ist nach den gemerkten Werten (`seen_values`) gesetzt, unabhängig vom Status
    („Beendet am“ gewinnt); nur ohne gesetztes „Beendet am“ zählt ein abgeschlossener Status. Profil gelöscht: beendet vor

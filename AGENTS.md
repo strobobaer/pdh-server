@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 04.12.2026, 0.82.103 auf main)
+### Offene Punkte (Stand 04.12.2026, 0.82.104 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1955,17 +1955,22 @@ und 3 drückt bis auf Weiteres der Anwender.
 
 48. **0.82.104 Archivfrist bei Importen** (Hotfix, Entwurf
     `docs/superpowers/specs/2026-12-04-archiv-importe-design.md`, Branch
-    `fix/archiv-importe`): **gebaut, nicht gemergt** (Stand 04.12.2026). Migration 251:
+    `fix/archiv-importe`), gebaut und zweimal geprüft (Claude und Codex, 04.12.2026). Migration 251:
     `closed_seen_at` an den sechs Arten (Auslöser), Frist ab der Erledigung im PDH;
     Historie (im Fremdsystem vor dem Stichtag des Profils beendet) geht weiter nach
     ihrem Enddatum ins Archiv – Regel allein in der Datenbankfunktion
-    `pdh_import_history`, **Bestätigung des Anwenders offen**. Zu früh Archiviertes kommt
+    `pdh_import_history` (Anwender: Historie soll an der Anlage sichtbar bleiben, ohne
+    200er-Grenze mit 0.82.105). Zu früh Archiviertes kommt
     einmalig nach „Erledigt“ zurück. „Auf alle bisherigen Importe anwenden“ wirkt auf
     automatisch Archiviertes (`retro_archive.go`, je Zeile eine Transaktion, Vorschau =
     Ausführung mit Rücknahme). Dazu: Namen statt Kennungen bei Kategorie und Gründen
     (`refnames.go`), `ref_type` der Verknüpfung passt immer zum Datensatz. Auf 202 nach
     dem Einspielen: Vorgabewert „Stillstand Geplant“ im Profil prüfen (der Status ist
-    dort nicht mehr zugeordnet).
+    dort nicht mehr zugeordnet). Geparkt (klein): Vorschau zählt bei laufenden
+    Stillständen in zwei seltenen Fällen anders als die Ausführung (Störung mit laufendem
+    Stillstand umgewandelt; zweiter abgeleiteter Stillstand an derselben Anlage); Titel,
+    Beschreibung und Priorität haben keinen Verlauf, Handänderungen daran sind nicht
+    erkennbar.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
