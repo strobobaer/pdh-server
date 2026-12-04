@@ -339,7 +339,7 @@ func parseQty(s string) (float64, error) {
 func scanBack(w http.ResponseWriter, r *http.Request, id, msg string, err error) {
 	key, text := "msg", msg
 	if err != nil {
-		key, text = "err", err.Error()
+		key, text = "err", upperFirst(err.Error())
 	}
 	target := "/inventory/scan"
 	if uuidInPathRe.MatchString(id) {

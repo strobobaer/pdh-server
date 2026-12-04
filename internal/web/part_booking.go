@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/inventory"
 )
 
 // Buchungs-Helfer, die „Material buchen“ (material_book.go) weiter nutzt: Vorgänge als Bezug
@@ -216,7 +217,7 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if !uuidInPathRe.MatchString(id) {
-		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": "Diese Reservierung gibt es nicht."})
+		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": upperFirst(inventory.ErrPendingUnknown.Error())})
 		return
 	}
 	// Verbrauchen ist eine Entnahme am Vorgang: an archivierten Vorgängen gesperrt
@@ -226,7 +227,7 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.inv.ConsumeReservation(r.Context(), k[0], ref, id); err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": upperFirst(err.Error())})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})

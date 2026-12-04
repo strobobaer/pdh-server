@@ -23,6 +23,10 @@ func TestStatusErrorText(t *testing.T) {
 		}
 		return js[i : i+j]
 	}
+	// Was die Seite beim Aufbau schon gemeldet hat (abgelehnte Umbuchung, pdh-book.js), überschreibt „Bereit“ nicht
+	if !strings.Contains(js, "if(!pdhStatus.message) setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');") {
+		t.Error("„Bereit“ überschreibt die Meldung der Seite")
+	}
 	node, err := exec.LookPath("node")
 	if err != nil {
 		t.Skip("node nicht gefunden")

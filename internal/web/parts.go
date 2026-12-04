@@ -886,7 +886,7 @@ func friendlyPartError(err error) string {
 	if strings.Contains(s, "idx_spare_partno") {
 		return "Diese Teilenummer ist bereits vergeben"
 	}
-	return friendlyDBError(err)
+	return upperFirst(friendlyDBError(err)) // der Kern schreibt klein: „position 2 (…): nicht genug bestand“
 }
 
 func formFloat(r *http.Request, key string) (float64, error) {

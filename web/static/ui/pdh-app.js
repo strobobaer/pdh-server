@@ -548,7 +548,7 @@ async function loadInfraPicker(root){
   const box=root.querySelector('[data-infra-tree]');
   if(box) box.innerHTML='<div class="infra-picker-empty">Lade Baum...</div>';
   try{
-    const res=await fetch('/api/v1/infrastructure/tree',{headers:{Authorization:'Bearer '+pdhToken()}});
+    const res=await fetch('/api/v1/infrastructure/tree',{headers:{Authorization:'Bearer '+pdhToken()},pdhQuiet:true}); // lädt beim Öffnen jeder Seite: die Statusleiste behält ihre Meldung
     const json=await res.json();
     if(!res.ok || !json.success) throw new Error(json.error || 'Infrastruktur konnte nicht geladen werden');
     root.__infraTree=json.data||[];
@@ -956,7 +956,7 @@ document.addEventListener('dblclick', (event) => {
   runSelectedItemAction('view');
 });
 document.addEventListener('DOMContentLoaded', () => {
-  setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');
+  if(!pdhStatus.message) setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');
 });
 // ── Aufklappbare Listenzeilen ────────────────────────────
 // Einheitliche Bedienung aller Listen und Tabellen: Klick (oder Enter) auf eine
@@ -1357,7 +1357,7 @@ function copRenderProposal(msgs, p) {
     if(!cache[ref]){
       const [type, id] = ref.split(':');
       try{
-        const res = await fetch('/copilot/suggest?type=' + encodeURIComponent(type) + '&id=' + encodeURIComponent(id), {credentials: 'same-origin'});
+        const res = await fetch('/copilot/suggest?type=' + encodeURIComponent(type) + '&id=' + encodeURIComponent(id), {credentials: 'same-origin', pdhQuiet: true}); // im Hintergrund: ohne Recht kein Fehler in der Statusleiste
         if(!res.ok) return;
         const d = await res.json();
         if(!d || !d.active) return;

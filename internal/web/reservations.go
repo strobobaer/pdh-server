@@ -77,7 +77,7 @@ func (h *Handler) ReservationReturnWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	back, err := h.inv.ReturnReservation(r.Context(), k[0], ref, id, in.Qty, getUser(r).ID)
 	if err != nil {
-		completionJSON(w, refusedCode(err, http.StatusBadRequest), map[string]any{"success": false, "error": err.Error()})
+		completionJSON(w, refusedCode(err, http.StatusBadRequest), map[string]any{"success": false, "error": upperFirst(err.Error())})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "returned": back})

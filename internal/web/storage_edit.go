@@ -59,7 +59,7 @@ func (h *Handler) storageErrText(r *http.Request, err error) string {
 		componentLog("lager").Error().Err(err).Msg("lagerort ändern")
 		return tr(h.requestLang(r), "Das hat nicht geklappt. Bitte noch einmal versuchen.")
 	}
-	return err.Error()
+	return upperFirst(err.Error())
 }
 
 // storageSight: was die Person im Lager sieht; nicht lesbar = nichts (dann stehen neutrale Texte da).

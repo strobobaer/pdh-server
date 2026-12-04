@@ -353,6 +353,7 @@
     catch(e){ err = e.said && e.status < 500 ? e.message : {{t "Die reservierten Teile konnten nicht geladen werden."}}; }
     if(S !== cur) return; // inzwischen geschlossen oder anderer Vorgang
     if(mine !== cur.partsSeq) return; // inzwischen neuer geladen
+    if(S.partsErr && !err && $('cw-msg').textContent === S.partsErr) msg('', ''); // wieder geladen
     S.parts = parts; S.partsErr = err;
     if(err){ $('cw-parts').innerHTML = '<div class="cw-empty">' + esc(err) + ' <button type="button" class="btn btn-small" onclick="cwReloadParts()">' + {{t "Erneut laden"}} + '</button></div>'; return; }
     $('cw-parts').innerHTML = S.parts.length ? S.parts.map(p => '<div class="cw-row"><i class="ti ti-package"></i><div class="grow">' + esc(p.part_name) + '<small>' + esc(p.part_number || '') + (p.storage_name ? ' · ' + esc(p.storage_name) : '') + reservedTag(p) + '</small></div><b>' + esc(ckNum(p.qty)) + '</b>' + (cur.info.can_remove ? '<button type="button" class="btn btn-icon mat-x" title="' + {{t "Entfernen"}} + '" aria-label="' + {{t "Entfernen"}} + '" onclick="cwDelPart(\'' + esc(p.id) + '\')"><i class="ti ti-x"></i></button>' : '') + '</div>').join('') : '<div class="cw-empty">' + {{t "Noch kein Material reserviert."}} + '</div>';

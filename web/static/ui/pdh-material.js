@@ -303,6 +303,7 @@
     if (!dlg || !opener) return;
     var inner = dlg.querySelector('.w11-dialog-box'), open = null;
     function close() { if (!open) return; open = null; dlg.hidden = true; window.pdhMaterial(inner, null); opener.focus(); }
+    opener.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }); // noch gehalten vom Reservieren
     opener.addEventListener('click', function () {
       var mine = open = {};
       dlg.hidden = false;

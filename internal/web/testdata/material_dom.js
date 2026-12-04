@@ -211,7 +211,7 @@ const cases = {
       p.window.cwGo(1); eq('kein falscher Rat', p.id('cw-msg').textContent.includes('„Kein Material verwendet“ ankreuzen'), false); has('Grund', p.id('cw-msg').textContent, want);
       p.window.cwReloadParts(); await tick();
     }
-    await p.last().answer(200, data({ id: 'x1', part_name: 'Lager', part_number: '1', qty: 1 })); has('wieder da', list(), 'Lager');
+    await p.last().answer(200, data({ id: 'x1', part_name: 'Lager', part_number: '1', qty: 1 })); has('wieder da', list(), 'Lager'); eq('alte Fehlermeldung weg', p.id('cw-msg').textContent, '');
     p.window.cwDelPart('x1'); await tick(); await p.last().answer(404, no('Diese Reservierung gibt es nicht mehr.')); has('Meldung', p.id('cw-msg').textContent, 'Diese Reservierung gibt es nicht mehr.');
     eq('Liste neu', p.last().method + ' ' + p.last().url, 'GET /api/v1/faults/f1/pending-parts'); await p.last().answer(200, data()); has('leer', list(), 'Noch kein Material'); has('Meldung bleibt', p.id('cw-msg').textContent, 'gibt es nicht mehr');
   },
@@ -232,7 +232,7 @@ const cases = {
     eq('zu', dlg.hidden, true); opener.click(); eq('auf', dlg.hidden, false); eq('Fokus', p.body.activeElement === p.at('q'), true);
     p.key('Escape'); eq('Esc schließt', dlg.hidden, true); eq('Fokus zurück', p.body.activeElement === opener, true);
     opener.click(); await p.scan('4711'); await p.last().answer(200, data(ONE)); p.at('go').click(); await tick(); eq('an diesem Vorgang', p.last().url, '/api/v1/faults/f1/pending-parts');
-    await p.last().answer(201, { success: true }); eq('geschlossen', dlg.hidden, true); eq('Liste neu', p.last().method + ' ' + p.last().url, 'GET /api/v1/faults/f1/pending-parts'); has('Statusleiste', p.status, 'ok: Reserviert');
+    await p.last().answer(201, { success: true }); eq('geschlossen', dlg.hidden, true); eq('gehaltenes Enter öffnet nicht neu', p.key('Enter', opener, { repeat: true }) + '/' + p.key('Enter', opener), 'verhindert /'); eq('Liste neu', p.last().method + ' ' + p.last().url, 'GET /api/v1/faults/f1/pending-parts'); has('Statusleiste', p.status, 'ok: Reserviert');
     opener.click(); p.body.querySelector('[data-material-close]').click(); eq('Abbrechen', dlg.hidden, true);
     opener.click(); await p.scan('4712'); await p.last().answer(200, data(TWO)); p.body.querySelector('[data-material-close]').click(); eq('nach dem Schließen leer', [p.at('sel').textContent, p.locs()].join('|'), '|-=Zuerst ein Teil wählen');
   },
