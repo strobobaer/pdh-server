@@ -133,7 +133,7 @@ func (t *downtimeTarget) read(ctx context.Context, q rowQuerier, id string, lock
 }
 
 func (t *downtimeTarget) Read(ctx context.Context, id string) (map[string]string, error) {
-	st, err := t.read(ctx, t.db, id, false)
+	st, err := t.read(ctx, connOf(ctx, t.db), id, false)
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: %s lesen: %w", downtimeRef, err)
 	}

@@ -1853,6 +1853,8 @@
  "%d werden zu Stillständen": "%d devin opriri",
  "%d bleiben": "%d rămân la fel",
  "%d bekommen ein Beendigungsdatum": "%d primesc o dată de încheiere",
+ "Das gilt auch für automatisch archivierte Vorgänge: Bleiben sie erledigt, stehen sie danach wieder im Archiv; sind sie wieder offen, kommen sie heraus. Was jemand von Hand archiviert hat, bleibt unverändert.": "Acest lucru este valabil și pentru înregistrările arhivate automat: dacă rămân finalizate, ajung apoi din nou în arhivă; dacă sunt din nou deschise, ies din arhivă. Ce a arhivat cineva manual rămâne neschimbat.",
+ "Davon aus dem Archiv: %d ändern sich, %d sind danach wieder offen": "Din acestea, din arhivă: %d se modifică, %d sunt apoi din nou deschise",
  "%d werden wieder geöffnet": "%d sunt redeschise",
  "%d bekommen eine neue Zuständigkeit": "%d primesc o nouă responsabilitate",
  "%d nicht mehr in der Quelle – unverändert": "%d nu mai sunt în sursă – neschimbate",

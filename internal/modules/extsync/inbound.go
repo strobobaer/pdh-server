@@ -1098,7 +1098,13 @@ func joinErrs(errs []RunError) string {
 // rowFailed hält den Fehler dauerhaft an der Verknüpfung fest (wird wiederholt)
 // und zählt die Zeile. Lässt sich der Fehler nicht speichern, endet der Lauf
 // (der Cursor bleibt dann vor der Zeile).
+//
+// In der Transaktion der Zeile (rückwirkendes Anwenden) kommt der Fehler als
+// retroRowError zurück: retroRow rollt die Zeile zurück und hält ihn danach fest.
 func (r *inboundRun) rowFailed(ctx context.Context, linkID, fk string, errs ...RunError) error {
+	if inRowTx(ctx) {
+		return &retroRowError{errs: errs}
+	}
 	err := r.hook("linkerror", fk)
 	if err == nil {
 		err = r.in.Store.SetLinkError(ctx, linkID, joinErrs(errs))
@@ -1124,13 +1130,17 @@ func (r *inboundRun) terminal(ctx context.Context, linkID, fk string, mark *stri
 	return nil
 }
 
+func kindNotReadyText(kind string) string {
+	return fmt.Sprintf("Verknüpft als %s – diese Art kann der Abgleich hier nicht bearbeiten, die Zeile bleibt unverändert",
+		TargetKindLabel(kind))
+}
+
 // kindNotReady meldet eine verknüpfte Zeile, deren Art in diesem Lauf nicht
 // bearbeitet werden kann (Ziel nicht eingerichtet oder Feldsatz unbekannt): als
 // Zeilenfehler an der Verknüpfung (kein Endzustand, nichts wird gelöscht oder
 // angelegt). Steht derselbe Fehler schon an der Verknüpfung, bleibt es still.
 func (r *inboundRun) kindNotReady(ctx context.Context, c candidate, link *Link, pos int, retried bool) error {
-	msg := fmt.Sprintf("Verknüpft als %s – diese Art kann der Abgleich hier nicht bearbeiten, die Zeile bleibt unverändert",
-		TargetKindLabel(c.target))
+	msg := kindNotReadyText(c.target)
 	errs := []RunError{{Message: msg}}
 	if r.opt.Dry {
 		r.run.Failed++
@@ -1892,8 +1902,15 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	if err != nil {
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 	}
-	c.mapped = r.foldTruncated(c.mapped, pdhNow, link.SeenValues) // Marke bleibt die der rohen Werte
-	dec := Decide(r.maps, link.SeenValues, link.WrittenValues, c.mapped, pdhNow)
+	dec, mapped, stays, err := r.decide(ctx, c, link, pdhNow)
+	if err != nil {
+		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
+	}
+	c.mapped = mapped // Marke bleibt die der rohen Werte
+	if stays {
+		r.retro.blockSame(c.fk, c.target, retroWhyStaysClosed)
+	}
+	seen := c.mapped
 	actual := pdhNow
 	var ahead map[string]string
 	if len(dec.Apply) > 0 {
@@ -1901,6 +1918,11 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 		for k, v := range dec.Apply {
 			if _, seen := link.SeenValues[k]; !seen && pdhNow[k] != "" && pdhNow[k] != v {
 				notes[k] = noteFirstSync // überschriebener PDH-Wert steht so im Verlauf
+			}
+		}
+		if r.retro != nil {
+			if err := r.retroReopen(ctx, c, link, pdhNow, vals, intended, notes); err != nil {
+				return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 			}
 		}
 		ahead = r.deviations(intended, c.mapped)
@@ -1917,6 +1939,9 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 			// Nur für das Aufräumen (PDH gleich Fremdwert), nie als Ausgangswert.
 			actual, err = r.target.Read(ctx, id)
 		}
+		if err == nil && r.retro == nil {
+			seen, err = r.seenAfterSkip(ctx, id, dec, c.mapped, pdhNow, actual)
+		}
 		if err != nil {
 			return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 		}
@@ -1924,7 +1949,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	set, del := r.finalWritten(link.WrittenValues, ahead, ahead, c.mapped, actual, dec.KeepPDH)
 	r.markDerived(set, del, pdhNow, actual, c.mapped, dec)
 	noErr := ""
-	u := InboundUpdate{SeenMark: &c.mark, Seen: c.mapped, WrittenSet: set, WrittenDel: del, LastError: &noErr}
+	u := InboundUpdate{SeenMark: &c.mark, Seen: seen, WrittenSet: set, WrittenDel: del, LastError: &noErr}
 	// Rückwirkend (still): kein Vermerk und nichts hinaus ins Fremdsystem – der
 	// PDH-Wert bleibt; Vermerk und Hinausschreiben gehören zum normalen Lauf.
 	if len(dec.KeepPDH) > 0 && r.retro == nil {
@@ -2025,7 +2050,10 @@ func (r *inboundRun) previewChanged(ctx context.Context, c candidate, link *Link
 		case err != nil:
 			return err
 		default:
-			dec := Decide(r.maps, link.SeenValues, link.WrittenValues, r.foldTruncated(c.mapped, pdhNow, link.SeenValues), pdhNow)
+			dec, _, _, err := r.decide(ctx, c, link, pdhNow)
+			if err != nil {
+				return err
+			}
 			if len(dec.Apply) == 0 && len(dec.KeepPDH) == 0 {
 				return nil
 			}

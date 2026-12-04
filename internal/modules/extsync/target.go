@@ -385,7 +385,7 @@ func (t *recordTarget) scan(row pgx.Row) (map[string]string, error) {
 }
 
 func (t *recordTarget) Read(ctx context.Context, id string) (map[string]string, error) {
-	v, err := t.scan(t.db.QueryRow(ctx, t.selectSQL(false), id))
+	v, err := t.scan(connOf(ctx, t.db).QueryRow(ctx, t.selectSQL(false), id))
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: %s lesen: %w", t.refType, err)
 	}
@@ -403,7 +403,7 @@ func (t *recordTarget) Apply(ctx context.Context, id string, values, notes map[s
 // apply setzt die Felder. Abschließen (resolved) läuft nach der Transaktion über
 // QuickResolve, weil nur der Dienst Lösung und Ereignis richtig setzt.
 func (t *recordTarget) apply(ctx context.Context, id string, values, notes map[string]string, user string, history bool) error {
-	tx, err := t.db.Begin(ctx)
+	tx, err := connOf(ctx, t.db).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abgleich: %s ändern: %w", t.refType, err)
 	}
@@ -663,7 +663,11 @@ func (t *recordTarget) closedAtTx(ctx context.Context, tx pgx.Tx, id string, cur
 		if _, err := tx.Exec(ctx, `UPDATE `+t.table+` SET status = $2::`+t.statusType+`, updated_at = now() WHERE id = $1`, id, prev); err != nil {
 			return false, fmt.Errorf("abgleich: %s wieder öffnen: %w", t.refType, err)
 		}
-		if err := t.note(ctx, tx, id, actionSync, "status", cur["status"], prev, noteReopened, user); err != nil {
+		msg := noteReopened
+		if m := notes["status"]; m != "" {
+			msg = m // rückwirkend angewendet (noteRetroReopened)
+		}
+		if err := t.note(ctx, tx, id, actionSync, "status", cur["status"], prev, msg, user); err != nil {
 			return false, err
 		}
 		if err := t.note(ctx, tx, id, actionSync, "closed_at", ov, "", noteFor(notes, "closed_at"), user); err != nil {
@@ -942,8 +946,8 @@ func (t *recordTarget) finishResolve(ctx context.Context, id string, res applyRe
 // Fremdsystem (Anlage- bzw. Beendet-Datum, sonst jetzt), damit Auswertungen keine
 // Bearbeitungszeit vom Anlegen bis heute zählen; der Verlaufseintrag ist "sync"
 // statt "resolved" (Text message, z. B. noteBackfillResolved). Archiviert wird
-// nicht (0.82.102): das macht der Tageslauf, sobald resolved_at älter als die Frist
-// ist – rückwirkend übernommene, längst erledigte Zeilen also beim nächsten Lauf.
+// nicht (0.82.102): das macht der Tageslauf nach der Frist – seit 0.82.104 ab der
+// Erledigung im PDH (closed_seen_at), nicht ab einem alten Datum des Fremdsystems.
 func (t *recordTarget) resolveTx(ctx context.Context, tx pgx.Tx, id string, cur map[string]string, resolvedAt *time.Time, user, message string) error {
 	resolution := cur["resolution"]
 	if strings.TrimSpace(resolution) == "" {
@@ -968,8 +972,10 @@ func (t *recordTarget) note(ctx context.Context, tx pgx.Tx, id, action, field, o
 	return nil
 }
 
-const noteSQL = `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
-	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+// noteSQL: mit clock_timestamp() statt now() – beim rückwirkenden Anwenden schreibt eine
+// Transaktion mehrere Einträge desselben Felds, der letzte muss der neueste sein.
+const noteSQL = `INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by, created_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp())`
 
 func (t *recordTarget) Note(ctx context.Context, id, action, field, oldV, newV, message, systemUser string) error {
 	if _, err := t.db.Exec(ctx, noteSQL, t.refType, id, action, nilIfEmpty(field), oldV, newV, message, nilIfEmpty(systemUser)); err != nil {

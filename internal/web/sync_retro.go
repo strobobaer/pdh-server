@@ -12,9 +12,10 @@ import (
 )
 
 // „Auf alle bisherigen Importe anwenden“ (0.82.101, Entwurf Abschnitt 3,
-// Festlegungen 7, 12, 13): Vorschau, dann Ausführung – beides als Auftrag im
-// Hintergrund am aktiven Server (nicht am Spiegel, nicht in der
-// Wartungssperre), je Profil höchstens einer. Fortschritt über
+// Festlegungen 7, 12, 13; automatisch Archiviertes zählt mit seit 0.82.104):
+// Vorschau, dann Ausführung – beides als Auftrag im Hintergrund am aktiven
+// Server (nicht am Spiegel, nicht in der Wartungssperre), je Profil höchstens
+// einer. Fortschritt über
 // GET /sync/{id}/retro-status (Karte, alle 2 s) und die Statusleiste
 // (pdh-sync-rules.js); das Ergebnis der Ausführung steht im Protokoll des
 // Profils (sync_runs, Richtung „umstellen“).
@@ -80,7 +81,11 @@ type syncRetroKindRow struct {
 	N    int
 }
 
-type syncRetroBlockedRow struct{ Key, Kind, Reason string }
+// Same: nicht wegen einer anderen Art gesperrt – der Vorgang bleibt insgesamt, wie er ist.
+type syncRetroBlockedRow struct {
+	Key, Kind, Reason string
+	Same              bool
+}
 
 // SyncRetroView: Karte „Auf alle bisherigen Importe anwenden“ (Baustein „sync-retro“).
 type SyncRetroView struct {
@@ -100,6 +105,8 @@ type SyncRetroView struct {
 	Kept, Closed   int
 	Reopened       int
 	Reassigned     int
+	FromArchive    int // automatisch archivierte Vorgänge, die sich ändern
+	Unarchived     int // davon wieder offen, also nicht mehr im Archiv
 	NotInSource    int
 	CommentsMoved  int // schon übernommene Kommentare, die neu eingeordnet werden
 	Failed         int
@@ -142,12 +149,13 @@ func (h *Handler) syncRetroView(ctx context.Context, p *extsync.Profile, tab str
 		}
 		v.Kept, v.Closed, v.Reopened, v.Reassigned, v.NotInSource = s.Kept, s.Closed, s.Reopened, s.Reassigned, s.NotInSource
 		v.CommentsMoved = s.CommentsMoved
+		v.FromArchive, v.Unarchived = s.FromArchive, s.Unarchived
 		v.Failed = job.Result.Failed
 		for _, b := range s.Blocked {
 			if len(v.Blocked) >= extsync.MaxRetroBlocked {
 				break
 			}
-			v.Blocked = append(v.Blocked, syncRetroBlockedRow{Key: syncKeyText(b.ForeignKey), Kind: extsync.TargetKindLabel(b.Kind), Reason: b.Reason})
+			v.Blocked = append(v.Blocked, syncRetroBlockedRow{Key: syncKeyText(b.ForeignKey), Kind: extsync.TargetKindLabel(b.Kind), Reason: b.Reason, Same: b.Same})
 		}
 		v.BlockedTotal = s.BlockedTotal()
 		v.BlockedMore = v.BlockedTotal - len(v.Blocked)

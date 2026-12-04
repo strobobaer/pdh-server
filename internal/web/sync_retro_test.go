@@ -164,6 +164,19 @@ func TestSyncRetroStatusFragment(t *testing.T) {
 		j.Result = &extsync.Run{Retro: &extsync.RetroSummary{To: map[string]int{extsync.RefFault: 2}, Kept: 3, Closed: 1,
 			Blocked: []extsync.RetroBlocked{{ForeignKey: `["7"]`, Kind: extsync.RefSetup, Reason: "Rüstgrund fehlt – nicht in Rüstzeit umgestellt"}}}}
 	})
+	// Automatisch Archiviertes zählt mit (0.82.104); wo nur der Zustand bleibt, steht keine Art.
+	h.syncRetro.update(id, func(j *syncRetroJob) {
+		s := j.Result.Retro
+		s.Reopened, s.FromArchive, s.Unarchived = 9, 12, 8
+		s.Blocked = append(s.Blocked, extsync.RetroBlocked{ForeignKey: `["8"]`, Kind: extsync.RefTicket, Reason: "Von Hand archiviert", Same: true})
+	})
+	for _, want := range []string{"9 werden wieder geöffnet", "Davon aus dem Archiv: 12 ändern sich, 8 sind danach wieder offen",
+		"Meldung 8: Von Hand archiviert", "Meldung 7 → Rüstzeit:", "auch für automatisch archivierte Vorgänge"} {
+		if body := status(); !strings.Contains(body, want) {
+			t.Errorf("Archiv: %q fehlt in %s", want, body)
+		}
+	}
+	h.syncRetro.update(id, func(j *syncRetroJob) { j.Result.Retro.Blocked = j.Result.Retro.Blocked[:1] })
 	body = status()
 	for _, want := range []string{`data-retro-state="done"`, "2 werden zu Störmeldungen", "3 bleiben", "1 bekommen ein Beendigungsdatum",
 		"0 bekommen eine neue Zuständigkeit", "1 lassen sich nicht umstellen", "Meldung 7", "Rüstgrund fehlt", "Jetzt anwenden",

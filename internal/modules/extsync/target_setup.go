@@ -100,7 +100,7 @@ func syncedParts(ctx context.Context, q rowQuerier, histRef, id string) (map[str
 // beginSync startet eine schreibende Transaktion des Abgleichs (pdh.sync_origin,
 // bei silent oder stillem Kontext – WithSilent – zusätzlich pdh.sync_silent).
 func beginSync(ctx context.Context, db *pgxpool.Pool, silent bool) (pgx.Tx, error) {
-	tx, err := db.Begin(ctx)
+	tx, err := connOf(ctx, db).Begin(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +495,7 @@ func (t *setupTarget) read(ctx context.Context, q rowQuerier, id string, lock bo
 }
 
 func (t *setupTarget) Read(ctx context.Context, id string) (map[string]string, error) {
-	st, err := t.read(ctx, t.db, id, false)
+	st, err := t.read(ctx, connOf(ctx, t.db), id, false)
 	if err != nil {
 		return nil, fmt.Errorf("abgleich: %s lesen: %w", t.kind, err)
 	}

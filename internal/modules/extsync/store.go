@@ -721,7 +721,7 @@ func (s *Store) SetLinkError(ctx context.Context, linkID, msg string) error {
 }
 
 func (s *Store) execLink(ctx context.Context, what, sql string, args ...any) error {
-	tag, err := s.db.Exec(ctx, sql, args...)
+	tag, err := connOf(ctx, s.db).Exec(ctx, sql, args...)
 	if err != nil {
 		return fmt.Errorf("abgleich: %s: %w", what, err)
 	}
@@ -764,7 +764,7 @@ func (s *Store) LinkByKey(ctx context.Context, profileID, foreignKey string) (*L
 
 // LinkByID lädt eine Verknüpfung über ihre ID; fehlt sie, kommt ErrNotFound.
 func (s *Store) LinkByID(ctx context.Context, id string) (*Link, error) {
-	l, err := scanLink(s.db.QueryRow(ctx, `SELECT `+linkCols+` FROM sync_links l WHERE l.id = $1`, id))
+	l, err := scanLink(connOf(ctx, s.db).QueryRow(ctx, `SELECT `+linkCols+` FROM sync_links l WHERE l.id = $1`, id))
 	if err != nil {
 		return nil, notFound(err, "verknüpfung laden")
 	}
@@ -870,9 +870,10 @@ type InboundUpdate struct {
 
 // SaveInbound schreibt Verknüpfung, Verlauf und Wartelisteneintrag in EINER
 // Transaktion: scheitert etwas, bleibt alles beim alten und eine Wiederholung
-// schreibt nichts doppelt.
+// schreibt nichts doppelt. Beim rückwirkenden Anwenden ist es ein Sicherungspunkt in
+// der Transaktion der Zeile (withRowTx).
 func (s *Store) SaveInbound(ctx context.Context, linkID string, u InboundUpdate) error {
-	tx, err := s.db.Begin(ctx)
+	tx, err := connOf(ctx, s.db).Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("abgleich: verknüpfung speichern: %w", err)
 	}
