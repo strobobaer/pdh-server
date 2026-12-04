@@ -245,6 +245,23 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 	}
 	mapped = r.foldTruncated(c.mapped, pdhNow, seen)
 	dec = Decide(r.maps, seen, link.WrittenValues, mapped, pdhNow)
+	// Eine Nummer oder ein Name ohne Zuordnung (resolveRefs nimmt das Feld heraus) ist keine
+	// Angabe: Was im PDH gesetzt wurde, bleibt. Nur wenn das Fremdsystem von einem
+	// zugeordneten Wert (zuletzt gesehen) auf einen unbekannten wechselt, entfällt sie.
+	for _, f := range r.fields {
+		if f.Kind != fieldKindRef {
+			continue
+		}
+		_, known := c.mapped[f.Key]
+		_, had := seen[f.Key]
+		if _, ok := dec.Apply[f.Key]; ok && !known && !had {
+			delete(dec.Apply, f.Key)
+		}
+		if _, ok := dec.KeepPDH[f.Key]; ok && !known {
+			delete(dec.KeepPDH, f.Key)
+			delete(dec.ForeignLost, f.Key)
+		}
+	}
 	if r.retro == nil {
 		return dec, mapped, false, nil
 	}

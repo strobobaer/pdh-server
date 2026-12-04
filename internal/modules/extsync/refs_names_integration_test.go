@@ -139,3 +139,43 @@ func TestReasonNameAsDefault(t *testing.T) {
 		})
 	}
 }
+
+// Anlage und Kategorie, die eine Person an einem Import ohne zugeordnete Nummer gesetzt hat,
+// bleiben – beim normalen Lauf und beim rückwirkenden Anwenden. Wechselt das Fremdsystem von
+// einer zugeordneten auf eine unbekannte Nummer, entfällt die Angabe wie bisher.
+func TestUnmappedNumberKeepsManualValue(t *testing.T) {
+	f := newInFix(t, fixOpt{target: RefFault, info: refNameInfo(), maps: refNameMaps()})
+	ctx := context.Background()
+	pool := f.sf.pool
+	var infra string
+	must(t, pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, "Hand "+f.tag).Scan(&infra))
+	t.Cleanup(func() {
+		cleanupProfileRecords(f.sf, f.p.ID)
+		_, _ = pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, infra)
+	})
+	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "7", infra))
+	f.refRow(1, nil, "4711", nil) // nicht zugeordnet
+	f.refRow(2, nil, "7", nil)
+	f.mustRun()
+	id1, id2 := *f.link(k(1)).RefID, *f.link(k(2)).RefID
+	f.pdhUpdate(id1, "infrastructure_id = $2::uuid", infra)
+	get := func(id string) (v string) {
+		t.Helper()
+		must(t, pool.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM faults WHERE id = $1::uuid`, id).Scan(&v))
+		return
+	}
+	f.ff.set(1, "Titel", f.title("Neu"))
+	f.mustRun()
+	if get(id1) != infra {
+		t.Error("normaler Lauf hat die von Hand gesetzte Anlage geleert")
+	}
+	f.pdhUpdate(id1, "infrastructure_id = $2::uuid", infra)
+	if r := f.retroBoth(); r.Failed != 0 || get(id1) != infra || get(id2) != infra {
+		t.Errorf("rückwirkend: Anlage %q und %q, erwartet %q (%s)", get(id1), get(id2), infra, sumKey(r))
+	}
+	f.ff.set(2, "Anlage", "4712")
+	f.mustRun()
+	if get(id2) != "" {
+		t.Errorf("unbekannte statt zugeordneter Nummer: Anlage %q, erwartet leer", get(id2))
+	}
+}
