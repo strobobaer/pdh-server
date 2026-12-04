@@ -18,8 +18,9 @@ import (
 //
 //   - Maßgeblich ist der verknüpfte Vorgang (fault_id, ticket_id, …, infrastructure_id), nicht der Text.
 //   - Sieht die Person ihn (movesRefOKSQL), steht statt der Kennung Art und Titel, sonst nur die Art.
-//   - Ist keiner mehr verknüpft (gelöscht), bleibt ein Titel im Text denen, die Vorgänge dieser Art
-//     überall sehen dürfen; eine rohe Kennung erscheint nie.
+//   - Ist keiner mehr verknüpft (gelöscht), bleiben ein Titel im Text und die Notiz denen, die Vorgänge
+//     dieser Art überall sehen dürfen; eine rohe Kennung erscheint nie. Die Rückbuchung einer Reservierung
+//     nennt die Art nicht – ohne Vorgang steht ihre Notiz nur bei der eigenen Buchung.
 //   - Eine Anlage als Bezug sieht, wer sie ansehen darf oder ein Lager-Recht in ihrer Abteilung hat. Dieselbe Regel
 //     gilt für Spalte, Filter und Gruppen „Anlage“ der Lagerbewegungen.
 //   - Eine Notiz folgt dem Text: ohne Sicht nur bei eigenen Buchungen.
@@ -76,6 +77,7 @@ const (
 	movesReturnText = "Rückbuchung Reservierung"       // Auslöser pdh_reservation_return
 	movesMaintText  = "Wartungsauftrag"                // so heißt die Wartung beim Abschluss
 	movesFromRes    = "aus Reservierung"               // Notiz beim Verbrauch einer Reservierung
+	movesGoneText   = "Vorgang gelöscht"               // Notiz des Auslösers, wenn es den Vorgang nicht mehr gibt
 	movesNoAccess   = "kein Zugriff"                   // „Störung (kein Zugriff)“
 	movesForeign    = "Anlage einer anderen Abteilung" // überall, wo sonst ihr Name steht
 )
@@ -123,11 +125,11 @@ func movementRefText(reference, kindLabel, title string, visible bool) string {
 }
 
 // movementNotes: die Notiz einer Bewegung. Ohne Sicht auf den Vorgang kann sie seinen Inhalt
-// beschreiben – dann steht sie nur bei der eigenen Buchung; der Vermerk des Programms bleibt.
+// beschreiben – dann steht sie nur bei der eigenen Buchung; die Vermerke des Programms bleiben.
 // Dasselbe in Postgres: movesShownNotesSQL.
 func movementNotes(notes string, visible, own bool) string {
 	switch {
-	case visible || own:
+	case visible || own || notes == movesGoneText:
 		return notes
 	case strings.HasSuffix(notes, movesFromRes):
 		return movesFromRes
@@ -298,7 +300,8 @@ func movesRefOKSQL(p int) string {
 }
 
 // movesRefColsSQL: Spalten zum Bezug der Bewegung sm (gelesen mit movementRef.dest). ref_text_ok betrifft
-// Bewegungen ohne Verknüpfung: Der Text nennt keinen Vorgang, oder die Person sieht Vorgänge dieser Art überall.
+// Bewegungen ohne Verknüpfung: Der Text nennt keinen Vorgang, oder die Person sieht Vorgänge dieser Art überall;
+// nie bei der Rückbuchung einer Reservierung (welche Art es war, ist nicht mehr bekannt).
 // Braucht movesRefJoins und movesDeptCTE; Platzhalter ab p: movesRefSight.args.
 func movesRefColsSQL(p int) string {
 	cols := movesEach(movesRefKinds, ", ", func(d movesRefDef) string { return "sm." + d.col })
@@ -309,7 +312,7 @@ func movesRefColsSQL(p int) string {
 	       COALESCE(ri.id::text, '') AS infra_ref, COALESCE(ri.name, '') AS infra_ref_name,
 	       (ri.id IS NULL OR ` + movesRefVisibleSQL(movesInfraRef, p) + `) AS infra_ref_ok,
 	       (COALESCE(` + cols + `, sm.` + movesInfraRef.col + `) IS NOT NULL
-	        OR COALESCE(substring(sm.reference from '` + movesRawRe + `'), substring(sm.reference from '` + movesNamedRe + `'), '') = ANY(array_append($` +
+	        OR COALESCE(sm.reference, '') <> '` + movesReturnText + `' AND COALESCE(substring(sm.reference from '` + movesRawRe + `'), substring(sm.reference from '` + movesNamedRe + `'), '') = ANY(array_append($` +
 		fmt.Sprint(movesTextArg(p)) + `::text[], ''))) AS ref_text_ok,
 	       COALESCE(sm.created_by = $` + fmt.Sprint(p) + `::uuid, false) AS ref_own`
 }
@@ -350,7 +353,7 @@ var movesShownRefSQL = func() string {
 }()
 
 // movesShownNotesSQL: wie movementNotes.
-const movesShownNotesSQL = `CASE WHEN ` + movesVisibleSQL + ` OR m.ref_own THEN m.notes WHEN m.notes LIKE '%` + movesFromRes + `' THEN '` + movesFromRes + `' ELSE '' END`
+const movesShownNotesSQL = `CASE WHEN ` + movesVisibleSQL + ` OR m.ref_own OR m.notes = '` + movesGoneText + `' THEN m.notes WHEN m.notes LIKE '%` + movesFromRes + `' THEN '` + movesFromRes + `' ELSE '' END`
 
 // movesShownSQL: alles, worin die Suche der Lagerbewegungen sucht – Teil, Anlage, Vorgang, Referenz und Notiz, so wie
 // sie die Person sieht. Der Pfad einer sichtbaren Anlage kommt über movesFilter.searchInfra dazu.

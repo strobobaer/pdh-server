@@ -341,6 +341,8 @@ func TestMovementRefSearchMatchesDisplay(t *testing.T) {
 	add("Rückgabe · Anlage: MR-verschrottet", "MR-Schrottnotiz", "", "")
 	add("Störung: Pumpe geliefert", `100 % _neu_ \ x`, "", "")
 	add("Ausbuchung · Anlage: alter Name", "MR-Unternotiz", "infrastructure_id", sub)
+	add(movesReturnText, "MR-Rücknotiz", "", "")
+	add(movesReturnText, "MR-Rücknotiz · aus Reservierung", "", "")
 
 	text := func(r []string) string { // Spalten wie im Export: 2 Teil, 8 Anlage, 9 Vorgang, 10 Titel, 12 Referenz, 13 Notiz
 		rec := r[9]
@@ -389,6 +391,38 @@ func TestMovementRefSearchMatchesDisplay(t *testing.T) {
 			sort.Strings(got)
 			if !slices.Equal(want, got) {
 				t.Errorf("%s, %q: %d Zeilen zeigen es, %d gefunden", name, w, len(want), len(got))
+			}
+		}
+	}
+}
+
+// W5: Rückbuchung einer Reservierung, deren Vorgang es nicht mehr gibt: Welche Art es war, steht nirgends mehr. Die
+// Notiz kann aus dem Vorgang stammen und steht deshalb nur bei der eigenen Buchung – auf jeder Seite, in der Suche
+// und im Export. Der Vermerk des Programms bleibt.
+func TestMovementRefReturnGone(t *testing.T) {
+	e := newMREnv(t)
+	for by, notes := range map[string]string{e.by: "MR-RUECKNOTIZ Presse 7 klemmt", e.blind: "MR-EIGENRUECK"} {
+		e.exec(`INSERT INTO stock_movements (id, part_id, type, qty, qty_before, qty_after, storage_node_id, reference, notes, created_by)
+			VALUES (pdh_uuid_v7(), $1::uuid, 'unreserve', 1, 1, 2, $2::uuid, $3, $4, $5::uuid)`, e.part, e.node, movesReturnText, notes, by)
+	}
+	for name, uid := range map[string]string{"ohne Rechte": e.blind, "nur in A": e.near, "überall": e.seer} {
+		for place, body := range e.places(uid) {
+			if strings.Contains(body, "MR-RUECKNOTIZ") {
+				t.Errorf("%s, %s: Notiz der Rückbuchung zu sehen", name, place)
+			}
+			if place == "Lagerort" || place == "Kurzansicht" || place == "Liste" { // ohne Notizen
+				continue
+			}
+			if got := strings.Contains(body, "MR-EIGENRUECK"); got != (uid == e.blind) {
+				t.Errorf("%s, %s: eigene Notiz da = %v", name, place, got)
+			}
+			if !strings.Contains(body, movesGoneText) {
+				t.Errorf("%s, %s: ohne %q", name, place, movesGoneText)
+			}
+		}
+		for q, n := range map[string]int{"MR-RUECKNOTIZ": 0, "Presse 7": 0, movesGoneText: 1} {
+			if got := e.found(uid, q); got != n {
+				t.Errorf("%s, Suche %q: %d Zeilen, erwartet %d", name, q, got, n)
 			}
 		}
 	}

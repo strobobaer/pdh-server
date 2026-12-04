@@ -65,6 +65,7 @@ func TestMovementNotes(t *testing.T) {
 		{"Welle gebrochen", false, false, ""},
 		{"Welle gebrochen · aus Reservierung", false, false, "aus Reservierung"},
 		{"aus Reservierung", false, false, "aus Reservierung"},
+		{"Vorgang gelöscht", false, false, "Vorgang gelöscht"},
 		{"", false, false, ""},
 	} {
 		if got := movementNotes(c.notes, c.visible, c.own); got != c.want {
