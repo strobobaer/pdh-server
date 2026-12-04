@@ -314,12 +314,13 @@ func updateImportedHistory(ctx context.Context, db *pgxpool.Pool, histRef, id, e
 }
 
 // findOriginIn sucht den Datensatz über den Herkunftseintrag (wie recordTarget).
-func findOriginIn(ctx context.Context, db *pgxpool.Pool, histRef, table, profileID, foreignKey string) (string, bool, error) {
+// cond: weitere Bedingung am Datensatz (Alias r), "" = keine.
+func findOriginIn(ctx context.Context, db *pgxpool.Pool, histRef, table, cond, profileID, foreignKey string) (string, bool, error) {
 	prefix := profileID + "|" + foreignKey + "|"
 	var id string
 	err := db.QueryRow(ctx, `SELECT h.ref_id::text FROM record_history h
 		JOIN `+table+` r ON r.id = h.ref_id
-		WHERE h.ref_type = $1 AND h.action = $2 AND left(h.message, length($3)) = $3
+		WHERE h.ref_type = $1 AND h.action = $2 AND left(h.message, length($3)) = $3`+cond+`
 		ORDER BY h.created_at, h.id LIMIT 1`, histRef, actionOrigin, prefix).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", false, nil
@@ -698,5 +699,5 @@ func (t *setupTarget) MoveImported(_ context.Context, _, entryID, _, _ string, _
 }
 
 func (t *setupTarget) FindOrigin(ctx context.Context, profileID, foreignKey string) (string, bool, error) {
-	return findOriginIn(ctx, t.db, setupRef, "setup_times", profileID, foreignKey)
+	return findOriginIn(ctx, t.db, setupRef, "setup_times", ` AND r.kind = '`+t.kind+`'`, profileID, foreignKey)
 }

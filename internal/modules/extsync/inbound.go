@@ -1444,6 +1444,14 @@ func (r *inboundRun) complete(mapped map[string]string) (map[string]string, []Ru
 	for _, f := range r.fields {
 		if !inMapped[f.Key] {
 			if d := strings.TrimSpace(r.p.Defaults[f.Key]); d != "" {
+				if f.Kind == fieldKindRef { // Kennung, beim Start des Laufs aufgelöst
+					if id := r.refDefaults[f.Key]; id != "" && f.RefKind == KindAssetPart {
+						values["infrastructure_id"] = id
+					} else if id != "" {
+						values[f.Key] = id
+					}
+					continue
+				}
 				v, e := finishPDHValue(f, d)
 				if e != nil {
 					errs = append(errs, *e)
@@ -1721,6 +1729,26 @@ func (r *inboundRun) originNote(c candidate) string {
 	return fmt.Sprintf("%s|%s|Aus %s, Nummer %s", r.p.ID, c.fk, r.p.Name, strings.Join(c.keyVals, ", "))
 }
 
+// findOrigin sucht den schon angelegten Datensatz einer vorgemerkten Zeile über seinen
+// Herkunftseintrag: erst in der Zielart der Zeile, dann in allen anderen (die Regeln können
+// sich seit dem Anlegen geändert haben). id leer = keiner.
+func (r *inboundRun) findOrigin(ctx context.Context, fk string) (id, kind string, err error) {
+	for _, k := range append([]string{r.curTarget}, TargetKinds...) {
+		t := r.in.Targets[k]
+		if t == nil {
+			continue
+		}
+		id, found, err := t.FindOrigin(ctx, r.p.ID, fk)
+		if err != nil {
+			return "", "", err
+		}
+		if found {
+			return id, k, nil
+		}
+	}
+	return "", "", nil
+}
+
 // processNew legt den Datensatz genau einmal an: reservieren, anlegen samt
 // Herkunft (eine Transaktion), anbinden. Scheitert die Zeile, bleibt die
 // reservierte Verknüpfung mit Fehler stehen und wird später wiederholt. Ein
@@ -1743,15 +1771,27 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 			return r.processChanged(ctx, c, link)
 		}
 		// Reserviert, aber nicht angebunden (Abbruch nach dem Commit des Anlegens?).
-		id, found, err := r.target.FindOrigin(ctx, r.p.ID, c.fk)
+		id, kind, err := r.findOrigin(ctx, c.fk)
 		if err != nil {
 			return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 		}
-		if found {
+		if id != "" {
 			empty := ""
-			if err := st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, SeenMark: &empty, Seen: map[string]string{}}); err != nil {
+			u := InboundUpdate{RefID: &id, RefType: kind, SeenMark: &empty, Seen: map[string]string{}}
+			if kind != r.curTarget {
+				// Angelegt als eine andere Art, die Regeln haben sich seitdem geändert: mit
+				// der Art des Datensatzes anbinden, der nächste Lauf gleicht ihn ab.
+				msg := LinkErrInterrupted
+				u.LastError = &msg
+				if err := st.SaveInbound(ctx, link.ID, u); err != nil {
+					return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
+				}
+				return nil
+			}
+			if err := st.SaveInbound(ctx, link.ID, u); err != nil {
 				return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 			}
+			link.RefType = kind
 			link.RefID, link.SeenMark, link.SeenValues = &id, "", map[string]string{}
 			return r.processChanged(ctx, c, link)
 		}
@@ -1799,7 +1839,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 			// Datensatz samt Herkunft existiert, eine Nacharbeit fehlte: anbinden ohne
 			// gesehenen Stand, damit der nächste Versuch die Felder abgleicht.
 			empty := ""
-			_ = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, SeenMark: &empty, Seen: map[string]string{}})
+			_ = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, RefType: r.curTarget, SeenMark: &empty, Seen: map[string]string{}})
 		}
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 	}
@@ -1814,7 +1854,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 	noErr := ""
 	err = r.hook("commit", c.fk)
 	if err == nil {
-		err = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, SeenMark: &c.mark, Seen: c.mapped,
+		err = st.SaveInbound(ctx, link.ID, InboundUpdate{RefID: &id, RefType: r.curTarget, SeenMark: &c.mark, Seen: c.mapped,
 			WrittenSet: set, WrittenDel: del, LastError: &noErr})
 	}
 	if err != nil {

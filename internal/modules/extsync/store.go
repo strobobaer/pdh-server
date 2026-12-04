@@ -858,6 +858,7 @@ type HistoryNote struct {
 // ein späteres LastError hier ("" nach erfolgreichem Lesen der Zeile) löst ihn.
 type InboundUpdate struct {
 	RefID      *string           // Datensatz anbinden
+	RefType    string            // Art des Datensatzes; gehört immer zu RefID ("" = unverändert)
 	SeenMark   *string           // Änderungsmarke
 	Seen       map[string]string // zuletzt gesehene Fremdwerte (ganz ersetzt)
 	WrittenSet map[string]string // Ausgangswert je Feld setzen
@@ -898,12 +899,13 @@ func (s *Store) SaveInbound(ctx context.Context, linkID string, u InboundUpdate)
 	}
 	tag, err := tx.Exec(ctx, `UPDATE sync_links SET
 			ref_id = COALESCE($2::uuid, ref_id),
+			ref_type = COALESCE(NULLIF($7::text, ''), ref_type),
 			seen_mark = COALESCE($3::text, seen_mark),
 			seen_values = COALESCE($4::jsonb, seen_values),
 			written_values = $5::jsonb,
 			last_error = COALESCE($6::text, last_error),
 			updated_at = now()
-		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError)
+		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError, u.RefType)
 	if err != nil {
 		return fmt.Errorf("abgleich: verknüpfung speichern: %w", err)
 	}

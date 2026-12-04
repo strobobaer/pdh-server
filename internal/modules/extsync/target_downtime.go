@@ -302,5 +302,5 @@ func (t *downtimeTarget) MoveImported(_ context.Context, _, entryID, _, _ string
 }
 
 func (t *downtimeTarget) FindOrigin(ctx context.Context, profileID, foreignKey string) (string, bool, error) {
-	return findOriginIn(ctx, t.db, downtimeRef, "downtimes", profileID, foreignKey)
+	return findOriginIn(ctx, t.db, downtimeRef, "downtimes", "", profileID, foreignKey)
 }
