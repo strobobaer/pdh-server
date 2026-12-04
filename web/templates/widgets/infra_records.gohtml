@@ -27,5 +27,5 @@
     <td>{{with .Who}}<span class="ir-l">{{t "Zuständig"}}: </span>{{.}}{{end}}</td>
   </tr>
   {{end}}
-  {{if .MoreURL}}<tr class="ir-more"><td colspan="5"><button type="button" class="btn btn-small" id="infra-records-next" hx-get="{{.MoreURL}}" hx-target="closest tr" hx-swap="outerHTML" hx-sync="this:drop"><i class="ti ti-chevrons-down" aria-hidden="true"></i> {{t "Weitere laden"}}</button> <span class="li-sub">{{t "%d von %d" .Shown .Total}}</span></td></tr>{{end}}
+  {{if .MoreURL}}<tr class="ir-more"><td colspan="5">{{if .Failed}}<div class="ir-err" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Vorgänge konnten nicht geladen werden. Bitte noch einmal versuchen."}}</div>{{end}}<button type="button" class="btn btn-small" id="infra-records-next" hx-get="{{.MoreURL}}" hx-target="closest tr" hx-swap="outerHTML" hx-sync="this:drop"><i class="ti ti-chevrons-down" aria-hidden="true"></i> {{t "Weitere laden"}}</button> <span class="li-sub">{{t "%d von %d" .Shown .Total}}</span></td></tr>{{end}}
 {{end}}

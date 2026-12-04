@@ -366,6 +366,38 @@ func TestInfraRecordsFast(t *testing.T) {
 	}
 }
 
+// Scheitert „Weitere laden“, bleibt der Knopf mit derselben Marke stehen.
+func TestInfraRecordsMoreFails(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Wurzel", "", "")
+	e.irMix(root, root, maker.ID, 250)
+	all := e.recordsViewer("Alex", irViewPerms()...)
+	m := irMoreRe.FindStringSubmatch(e.getRecords(all, root, "filtered=1&q=V-&children=1"))
+	if m == nil {
+		t.Fatal("kein „Weitere laden“")
+	}
+	link := html.UnescapeString(m[1])
+	r := chi.NewRouter()
+	r.Get("/infrastructure/{id}/records", e.h.InfraRecordsWeb)
+	ctx, cancel := context.WithCancel(context.WithValue(context.Background(), "user", all))
+	cancel() // die Abfrage scheitert
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest("GET", link, nil).WithContext(ctx))
+	body := strings.TrimSpace(w.Body.String())
+	again := irMoreRe.FindStringSubmatch(body)
+	if w.Code != 200 || !strings.HasPrefix(body, "<tr") || !strings.HasSuffix(body, "</tr>") || !strings.Contains(body, "konnten nicht geladen werden") || again == nil {
+		t.Fatalf("%d %s", w.Code, body)
+	}
+	if html.UnescapeString(again[1]) != link || !strings.Contains(body, "200 von 250") {
+		t.Errorf("Knopf zum Wiederholen: %s, erwartet %s", again[1], link)
+	}
+	_, q, _ := strings.Cut(link, "?")
+	if n := strings.Count(e.getRecords(all, root, q), `class="ir-title"`); n != 50 {
+		t.Errorf("nach dem Wiederholen %d Zeilen, erwartet 50", n)
+	}
+}
+
 // Der Reiter öffnet ohne Einschränkung: Unteranlagen angehakt, kein Zustand vorgewählt –
 // Archiviertes ist immer dabei.
 func TestInfraRecordsDefaultsShowAll(t *testing.T) {

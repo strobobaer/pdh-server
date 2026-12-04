@@ -143,6 +143,7 @@ type InfraRecordsResult struct {
 	Shown   int    // Zeilen bis hier, samt den vorigen Schritten
 	MoreURL string // „Weitere laden“; leer = alles gezeigt
 	Next    bool   // ein weiterer Schritt: nur Zeilen, ohne Kopf
+	Failed  bool   // Laden gescheitert: nur Meldung und Knopf zum Wiederholen
 }
 
 // InfraRecordCount: so viele Vorgänge der Filterung stehen in diesem Zustand.
@@ -262,10 +263,14 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 		q.Set("after", res.MoreURL)
 		q.Set("shown", strconv.Itoa(res.Shown))
 		q.Set("total", strconv.Itoa(res.Total))
-		res.MoreURL = "/infrastructure/" + url.PathEscape(infraID) + "/records?" + q.Encode()
+		res.MoreURL = infraRecordsURL(infraID, q)
 	}
 	h.fillInfraReopen(r, res.Rows)
 	return res, nil
+}
+
+func infraRecordsURL(infraID string, q url.Values) string {
+	return "/infrastructure/" + url.PathEscape(infraID) + "/records?" + q.Encode()
 }
 
 // countInfraRecords: Gesamtzahl je Zustand zur gewählten Filterung (args wie infraRecordsCTE).
@@ -341,6 +346,15 @@ func (h *Handler) InfraRecordsWeb(w http.ResponseWriter, r *http.Request) {
 	res, err := h.loadInfraRecords(r.Context(), r, id)
 	if err != nil {
 		componentLog("anlagen").Error().Err(err).Str("anlage", id).Msg("anlagen-vorgaenge laden")
+		if q := r.URL.Query(); parseInfraRecordsMark(q.Get("after")).At != nil {
+			// „Weitere laden“: die Antwort ersetzt die Zeile mit dem Knopf – er kommt mit
+			// derselben Marke wieder, samt Meldung
+			res := &InfraRecordsResult{Lang: h.requestLang(r), Next: true, Failed: true, MoreURL: infraRecordsURL(id, q)}
+			res.Shown, _ = strconv.Atoi(q.Get("shown"))
+			res.Total, _ = strconv.Atoi(q.Get("total"))
+			h.renderFragment(w, "infra-records-more", res)
+			return
+		}
 		fmt.Fprint(w, `<div style="color:var(--red);font-size:12px">Die Vorgänge konnten nicht geladen werden.</div>`)
 		return
 	}
