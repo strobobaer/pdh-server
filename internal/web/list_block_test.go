@@ -142,7 +142,7 @@ func TestMovesFilter(t *testing.T) {
 	f.tab, f.person, f.storage = "reserve", "33333333-3333-3333-3333-333333333333", "44444444-4444-4444-4444-444444444444"
 	where, args := f.where(true)
 	checkPlaceholders(t, where, len(args), 3+movesRefArgs) // $1–$11 stehen in movesBaseSQL
-	if !strings.Contains(where, "m.created_by = $3::uuid") || !strings.Contains(where, "'unreserve'") || !strings.Contains(where, "m.ref_ok AND m.ref_title") {
+	if !strings.Contains(where, "m.created_by = $3::uuid") || !strings.Contains(where, "'unreserve'") || !strings.Contains(where, "WHEN m.ref_ok THEN") {
 		t.Errorf("Bedingung: %s", where)
 	}
 	f.scopeAll = true

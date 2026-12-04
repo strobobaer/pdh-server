@@ -232,6 +232,9 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 			mv.RecordURL, mv.RecordLabel = "/inventory/"+partID, partLabel
 			d.Movements = append(d.Movements, mv)
 		}
+		if err := rows.Err(); err != nil {
+			componentLog("lager").Error().Err(err).Msg("bewegungen des lagerorts unvollständig")
+		}
 		rows.Close()
 	}
 	// Abteilung, Rechte am Ort und Auswahlen des Reiters „Bearbeiten“ (beide Rahmen; die

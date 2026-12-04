@@ -25,30 +25,77 @@ import (
 //   - Eine Notiz folgt dem Text: ohne Sicht nur bei eigenen Buchungen.
 //
 // Eine Regel für Lagerbewegungen (samt Suche und Export), Teileseite, Kurzansicht, Lagerort und
-// /api/v1/inventory/{id}/movements.
+// /api/v1/inventory/{id}/movements. Die Anzeige rechnet movementRefText, die Suche denselben Text in
+// Postgres (movesShownSQL); TestMovementRefSearchMatchesDisplay hält beide zusammen.
+
+// movesRefDef: eine Art von Bezug – die einzige Zuordnung von Art, Tabelle und Spalte der Bewegung.
+type movesRefDef struct {
+	Key, Label, URL string
+	edit            string // wer bearbeiten darf, darf auch ansehen (Ansichtsrecht: appViewPerm)
+	ref             string // Art in scopeTables und an Reservierungen
+	table, title    string
+	col, alias      string // Spalte in stock_movements, Alias in movesRefJoins
+}
+
+// movesRefKinds: Vorgangsarten an einer Bewegung, zugleich der Filter „Vorgang“.
+var movesRefKinds = []movesRefDef{
+	{"fault", "Störung", "/faults/", "faults.edit", "fault", "faults", "title", "fault_id", "f"},
+	{"ticket", "Ticket", "/tickets/", "tickets.edit", "ticket", "tickets", "title", "ticket_id", "t"},
+	{"maintenance", "Wartung", "/maintenance/tasks/", "maintenance.edit", "maintenance_task", "maintenance_tasks", "title", "maintenance_task_id", "mt"},
+	{"task", "Aufgabe", "/tasks/", "tasks.edit", "task", "tasks", "title", "task_id", "tk"},
+}
+
+// movesInfraRef: direkt auf eine Anlage gebucht.
+var movesInfraRef = movesRefDef{"infrastructure", "Anlage", "/infrastructure/", "infrastructure.edit", "infrastructure", "infrastructure", "name", "infrastructure_id", "ri"}
+
+// movesAllRefs: die Vorgangsarten und die Anlage.
+func movesAllRefs() []movesRefDef { return append(slices.Clone(movesRefKinds), movesInfraRef) }
+
+func movesRefKind(k string) (d movesRefDef, ok bool) {
+	for _, d := range movesRefKinds {
+		if d.Key == k {
+			return d, true
+		}
+	}
+	return movesRefDef{}, false
+}
+
+// movesEach: eine Angabe je Art, verbunden.
+func movesEach(defs []movesRefDef, sep string, f func(movesRefDef) string) string {
+	out := make([]string, len(defs))
+	for i, d := range defs {
+		out[i] = f(d)
+	}
+	return strings.Join(out, sep)
+}
+
+// ── Texte ────────────────────────────────────────────────────
 
 const (
-	movesKindsRe = `(Störung|Ticket|Aufgabe|Wartung|Wartungsauftrag|Anlage)`
-	movesUUIDRe  = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`
-	// Texte, die das Programm schreibt (Go und Postgres lesen dieselben Ausdrücke; Gruppe 1 = Art)
-	movesRawRe   = `^(?:Reservierung )?` + movesKindsRe + ` ` + movesUUIDRe + `$`
-	movesNamedRe = `^(?:Entnahme|Ausbuchung|Rückgabe) · ` + movesKindsRe + `: `
-
-	movesReturnText = "Rückbuchung Reservierung" // Auslöser pdh_reservation_return
-	movesFromRes    = "aus Reservierung"         // Notiz beim Verbrauch einer Reservierung
-	movesNoAccess   = "kein Zugriff"
-
-	movesForeignInfra = "Anlage einer anderen Abteilung" // Spalte und Gruppe der Lagerbewegungen
+	movesUUIDRe     = `[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}`
+	movesReturnText = "Rückbuchung Reservierung"       // Auslöser pdh_reservation_return
+	movesMaintText  = "Wartungsauftrag"                // so heißt die Wartung beim Abschluss
+	movesFromRes    = "aus Reservierung"               // Notiz beim Verbrauch einer Reservierung
+	movesNoAccess   = "kein Zugriff"                   // „Störung (kein Zugriff)“
+	movesForeign    = "Anlage einer anderen Abteilung" // überall, wo sonst ihr Name steht
 )
 
+// Texte, die das Programm schreibt; Go und Postgres lesen dieselben Ausdrücke.
 var (
+	movesKindsRe = `(` + movesEach(movesAllRefs(), "|", func(d movesRefDef) string { return d.Label }) + `|` + movesMaintText + `)`
+	movesRawRe   = `^(?:Reservierung )?` + movesKindsRe + ` ` + movesUUIDRe + `$` // Gruppe 1 = Art
+	movesNamedRe = `^(?:Entnahme|Ausbuchung|Rückgabe) · ` + movesKindsRe + `: `   // Gruppe 1 = Art
+
 	movesRawRx   = regexp.MustCompile(movesRawRe)
 	movesNamedRx = regexp.MustCompile(movesNamedRe)
-	movesHeadRx  = regexp.MustCompile(`^(` + movesReturnText + `|Entnahme|Ausbuchung|Rückgabe|Reservierung)(?: |$)`)
 )
+
+// movesHeads: Vorgang der Buchung, mit dem ein Text des Programms beginnt.
+var movesHeads = []string{movesReturnText, "Entnahme", "Ausbuchung", "Rückgabe", "Reservierung"}
 
 // movementRefText: so steht die Referenz einer Bewegung da. kindLabel und title = verknüpfter Vorgang
 // (oder Anlage), leer = keiner; visible = die Person darf ihn sehen (movementRef.visible).
+// Dasselbe in Postgres: movesShownRefSQL.
 func movementRefText(reference, kindLabel, title string, visible bool) string {
 	raw, linked := movesRawRx.FindStringSubmatch(reference), kindLabel != ""
 	if !linked {
@@ -59,7 +106,7 @@ func movementRefText(reference, kindLabel, title string, visible bool) string {
 		if m == nil {
 			return reference // ohne Vorgangsbezug, oder der Titel darf stehen bleiben
 		}
-		kindLabel, visible = movesKindLabel(m[1]), false
+		kindLabel, visible = strings.Replace(m[1], movesMaintText, "Wartung", 1), false
 	}
 	switch {
 	case reference == "", visible && raw == nil && reference != movesReturnText:
@@ -67,14 +114,17 @@ func movementRefText(reference, kindLabel, title string, visible bool) string {
 	case visible && title != "":
 		kindLabel += ": " + title
 	}
-	if m := movesHeadRx.FindStringSubmatch(reference); m != nil {
-		return m[1] + " · " + kindLabel
+	for _, h := range movesHeads {
+		if reference == h || strings.HasPrefix(reference, h+" ") {
+			return h + " · " + kindLabel
+		}
 	}
 	return kindLabel
 }
 
 // movementNotes: die Notiz einer Bewegung. Ohne Sicht auf den Vorgang kann sie seinen Inhalt
 // beschreiben – dann steht sie nur bei der eigenen Buchung; der Vermerk des Programms bleibt.
+// Dasselbe in Postgres: movesShownNotesSQL.
 func movementNotes(notes string, visible, own bool) string {
 	switch {
 	case visible || own:
@@ -85,74 +135,89 @@ func movementNotes(notes string, visible, own bool) string {
 	return ""
 }
 
-// movesKindLabel: die Art, wie sie PDH überall nennt.
-func movesKindLabel(s string) string {
-	if s == "Wartungsauftrag" {
-		return "Wartung"
+// movesLink: Verweis und Beschriftung eines Bezugs („Störung: Titel“). Ohne Verweis darf die Person ihn nicht
+// sehen: „Störung (kein Zugriff)“, „Anlage einer anderen Abteilung“.
+func movesLink(lang, kind, title, href string) (string, string) {
+	switch {
+	case kind == "":
+		return "", ""
+	case href != "":
+		return href, tr(lang, kind) + ": " + title
+	case kind == movesInfraRef.Label:
+		return "", tr(lang, movesForeign)
 	}
-	return s
+	return "", tr(lang, kind) + " (" + tr(lang, movesNoAccess) + ")"
 }
+
+// ── Was die Person sieht ─────────────────────────────────────
 
 // movesRefSight: welche Vorgänge und Anlagen die Person als Bezug einer Bewegung sehen darf.
 // Der Nullwert sieht keine.
 type movesRefSight struct {
-	uid         string
-	refDeps     []string    // Abteilungssicht auf Vorgänge (nil = keine Einschränkung)
-	refKinds    []string    // Vorgangsarten, die die Person ansehen darf
-	refPermDeps [4][]string // je Art (fault, ticket, maintenance, task): Abteilungen des Rechts, nil = überall
-	infra       bool        // Anlagen: „Anlagen ansehen“ oder ein Lager-Recht
-	infraDeps   []string    // Abteilungen dafür zusammen, nil = überall
+	uid, lang   string
+	refDeps     []string            // Abteilungssicht auf Vorgänge (nil = keine Einschränkung)
+	refKinds    []string            // Vorgangsarten, die die Person ansehen darf (movesRefDef.Key)
+	refPermDeps map[string][]string // je Art: Abteilungen des Rechts, ohne Eintrag = überall
+	infra       bool                // Anlagen: „Anlagen ansehen“ oder ein Lager-Recht
+	infraDeps   []string            // Abteilungen dafür zusammen, nil = überall
 }
 
-// movesRefArgs: Zahl der Platzhalter, die movesRefColsSQL ab p belegt.
-const movesRefArgs = 9
+// Platzhalter ab p in movesRefVisibleSQL und movesRefColsSQL. args legt die Werte an genau diesen Stellen ab:
+// p Person, p+1 Abteilungssicht, p+2 Arten, dann je Art die Abteilungen, die für Anlagen und zuletzt die
+// Arten, die die Person überall sieht.
+func movesKindArg(p int, key string) int {
+	return p + 3 + slices.IndexFunc(movesRefKinds, func(d movesRefDef) bool { return d.Key == key })
+}
+func movesInfraArg(p int) int { return p + 3 + len(movesRefKinds) }
+func movesTextArg(p int) int  { return movesInfraArg(p) + 1 }
 
-// args: Werte für movesRefColsSQL(p) – p Person, p+1 Abteilungssicht, p+2 Arten, p+3 bis p+6 Abteilungen
-// je Art, p+7 Abteilungen für Anlagen, p+8 Arten, die die Person überall sieht.
+// movesRefArgs: Zahl der Platzhalter von movesRefColsSQL.
+var movesRefArgs = movesTextArg(0) + 1
+
 func (s movesRefSight) args() []any {
-	kinds, everywhere := slices.Clone(s.refKinds), []string{}
-	for i, k := range movesRefKinds {
-		if slices.Contains(s.refKinds, k.Key) && s.refDeps == nil && s.refPermDeps[i] == nil {
-			everywhere = append(everywhere, k.Label)
+	a := make([]any, movesRefArgs)
+	kinds, everywhere := append([]string{}, s.refKinds...), []string{}
+	for _, d := range movesRefKinds {
+		deps := s.refPermDeps[d.Key]
+		a[movesKindArg(0, d.Key)] = deps
+		if slices.Contains(s.refKinds, d.Key) && s.refDeps == nil && deps == nil {
+			everywhere = append(everywhere, d.Label)
+			if d.Key == "maintenance" {
+				everywhere = append(everywhere, movesMaintText)
+			}
 		}
-	}
-	if slices.Contains(everywhere, "Wartung") {
-		everywhere = append(everywhere, "Wartungsauftrag")
 	}
 	if s.infra {
-		kinds = append(kinds, "infrastructure")
+		kinds = append(kinds, movesInfraRef.Key)
 		if s.infraDeps == nil {
-			everywhere = append(everywhere, "Anlage")
+			everywhere = append(everywhere, movesInfraRef.Label)
 		}
 	}
-	if kinds == nil {
-		kinds = []string{}
-	}
-	return []any{nullID(s.uid), s.refDeps, kinds, s.refPermDeps[0], s.refPermDeps[1], s.refPermDeps[2], s.refPermDeps[3],
-		s.infraDeps, everywhere}
+	a[0], a[1], a[2], a[movesInfraArg(0)], a[movesTextArg(0)] = nullID(s.uid), s.refDeps, kinds, s.infraDeps, everywhere
+	return a
 }
 
 // recArgs: Werte für movesRefVisibleSQL(p) allein (ohne die letzte Angabe für den Text).
-func (s movesRefSight) recArgs() []any { return s.args()[:movesRefArgs-1] }
+func (s movesRefSight) recArgs() []any { return s.args()[:movesTextArg(0)] }
 
 // movesRefSightFor: Sicht der angemeldeten Person. Ein Ladefehler ist ein Fehler, nie „alles“.
 func (h *Handler) movesRefSightFor(r *http.Request) (movesRefSight, error) {
 	u := getUser(r)
-	s := movesRefSight{uid: u.ID}
-	for i, k := range movesRefKinds {
-		all, deps, ok, err := h.refPermScope(r, appViewPerm[k.Key], movesRefEditPerm[k.Key])
+	s := movesRefSight{uid: u.ID, lang: h.requestLang(r), refPermDeps: map[string][]string{}}
+	for _, d := range movesRefKinds {
+		all, deps, ok, err := h.refPermScope(r, appViewPerm[d.Key], d.edit)
 		if err != nil {
 			return movesRefSight{}, err
 		}
 		if !ok {
 			continue
 		}
-		s.refKinds = append(s.refKinds, k.Key)
+		s.refKinds = append(s.refKinds, d.Key)
 		if !all {
-			s.refPermDeps[i] = deps
+			s.refPermDeps[d.Key] = deps
 		}
 	}
-	all, deps, ok, err := h.refPermScope(r, append([]string{"infrastructure.view", "infrastructure.edit"}, inventoryPagePerms...)...)
+	all, deps, ok, err := h.refPermScope(r, append([]string{"infrastructure.view", movesInfraRef.edit}, inventoryPagePerms...)...)
 	if err != nil {
 		return movesRefSight{}, err
 	}
@@ -181,16 +246,17 @@ func (h *Handler) movesRefSightOrNone(r *http.Request) movesRefSight {
 	return s
 }
 
-// movesRefTables: Vorgangsarten an einer Bewegung (Spalte, Alias in movesRefJoins, Art, Stelle der Abteilungen in args).
-var movesRefTables = []struct {
-	kind, col, alias, scope string
-	arg                     int
-}{
-	{"fault", "fault_id", "f", "fault", 3},
-	{"ticket", "ticket_id", "t", "ticket", 4},
-	{"maintenance", "maintenance_task_id", "mt", "maintenance_task", 5},
-	{"task", "task_id", "tk", "task", 6},
-}
+// ── Abfragen ─────────────────────────────────────────────────
+
+// movesRefJoins: Vorgänge einer Lagerbewegung sm und die Anlage, auf die sie direkt gebucht ist (ri), für
+// movesEffSQL und movesRefColsSQL.
+var movesRefJoins = movesEach(movesAllRefs(), "", func(d movesRefDef) string {
+	return "\n\t  LEFT JOIN " + d.table + " " + d.alias + " ON " + d.alias + ".id = sm." + d.col
+})
+
+// movesEffSQL: wirksame Anlage einer Lagerbewegung (Alias sm) – ihre eigene, sonst die des
+// Vorgangs (braucht movesRefJoins).
+var movesEffSQL = `COALESCE(sm.infrastructure_id, ` + movesEach(movesRefKinds, ", ", func(d movesRefDef) string { return d.alias + ".infrastructure_id" }) + `)`
 
 // movesDeptCTE: Abteilung je Anlage für movesRefVisibleSQL – steht einmal am Anfang jeder Abfrage, damit die
 // rekursive Sicht einmal gerechnet wird, nicht je Zeile.
@@ -205,65 +271,95 @@ func movesDeptSQL(col string, p int) string {
 // movesRefVisibleSQL: darf die Person den Vorgang dieser Art (Alias aus movesRefJoins) sehen? Das Recht für
 // die Art gilt in der Abteilung des Vorgangs (über seine Anlage; ohne Abteilung für alle mit dem Recht, wie
 // HasPermissionInDepartment), dazu dieselbe Sicht wie in den Vorgangslisten (Abteilung oder beteiligt,
-// scopeCond). Für „infrastructure“ movesInfraVisibleSQL. Braucht movesDeptCTE in derselben Abfrage.
-func movesRefVisibleSQL(kind string, p int) string {
-	if kind == "infrastructure" {
-		return movesInfraVisibleSQL("ri.id", p)
+// scopeCond). Für die Anlage movesInfraVisibleSQL. Braucht movesDeptCTE in derselben Abfrage.
+func movesRefVisibleSQL(d movesRefDef, p int) string {
+	if d.Key == movesInfraRef.Key {
+		return movesInfraVisibleSQL(d.alias+".id", p)
 	}
-	for _, d := range movesRefTables {
-		if d.kind != kind {
-			continue
-		}
-		infra := d.alias + ".infrastructure_id"
-		cond := fmt.Sprintf(`'%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s) AND ($%d::text[] IS NULL OR %s OR %s)`,
-			kind, p+2, p+d.arg, movesDeptSQL(infra, p+d.arg), p+1, movesDeptSQL(infra, p+1), scopePeople(scopeTables[d.scope], d.alias, p))
-		return "COALESCE(" + cond + ", false)" // „zuständig = Person“ ist ohne Zuständige NULL
-	}
-	return "false"
+	infra, perm := d.alias+".infrastructure_id", movesKindArg(p, d.Key)
+	// „zuständig = Person“ ist ohne Zuständige NULL, deshalb COALESCE
+	return fmt.Sprintf(`COALESCE('%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s) AND ($%d::text[] IS NULL OR %s OR %s), false)`,
+		d.Key, p+2, perm, movesDeptSQL(infra, perm), p+1, movesDeptSQL(infra, p+1), scopePeople(scopeTables[d.ref], d.alias, p))
 }
 
 // movesInfraVisibleSQL: darf die Person die Anlage in col sehen – „Anlagen ansehen“ oder ein Lager-Recht in ihrer
 // Abteilung (Anlage ohne Abteilung: eines davon irgendwo)? Ohne Anlage: ja, wenn sie Anlagen sieht.
 func movesInfraVisibleSQL(col string, p int) string {
-	return fmt.Sprintf(`COALESCE('infrastructure' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s), false)`, p+2, p+7, movesDeptSQL(col, p+7))
+	return fmt.Sprintf(`COALESCE('%s' = ANY($%d::text[]) AND ($%d::text[] IS NULL OR %s), false)`,
+		movesInfraRef.Key, p+2, movesInfraArg(p), movesDeptSQL(col, movesInfraArg(p)))
 }
 
 // movesRefOKSQL: darf die Person den Vorgang der Bewegung sm sehen (Titel und Verweis)? Bewegungen ohne
 // Vorgang: ja. Braucht movesRefJoins und movesDeptCTE; Platzhalter ab p: movesRefSight.args.
 func movesRefOKSQL(p int) string {
-	var b strings.Builder
-	b.WriteString("CASE")
-	for _, d := range movesRefTables {
-		fmt.Fprintf(&b, "\n\t            WHEN sm.%s IS NOT NULL THEN %s", d.col, movesRefVisibleSQL(d.kind, p))
-	}
-	return b.String() + "\n\t            ELSE true END"
+	return "CASE" + movesEach(movesRefKinds, "", func(d movesRefDef) string {
+		return "\n\t            WHEN sm." + d.col + " IS NOT NULL THEN " + movesRefVisibleSQL(d, p)
+	}) + "\n\t            ELSE true END"
 }
 
 // movesRefColsSQL: Spalten zum Bezug der Bewegung sm (gelesen mit movementRef.dest). ref_text_ok betrifft
 // Bewegungen ohne Verknüpfung: Der Text nennt keinen Vorgang, oder die Person sieht Vorgänge dieser Art überall.
 // Braucht movesRefJoins und movesDeptCTE; Platzhalter ab p: movesRefSight.args.
 func movesRefColsSQL(p int) string {
-	return `CASE WHEN sm.fault_id IS NOT NULL THEN 'fault' WHEN sm.ticket_id IS NOT NULL THEN 'ticket'
-	            WHEN sm.maintenance_task_id IS NOT NULL THEN 'maintenance' WHEN sm.task_id IS NOT NULL THEN 'task' ELSE '' END AS ref_kind,
-	       COALESCE(COALESCE(sm.fault_id, sm.ticket_id, sm.maintenance_task_id, sm.task_id)::text, '') AS ref_id,
-	       COALESCE(f.title, t.title, mt.title, tk.title, '') AS ref_title,
+	cols := movesEach(movesRefKinds, ", ", func(d movesRefDef) string { return "sm." + d.col })
+	return `CASE` + movesEach(movesRefKinds, "", func(d movesRefDef) string { return " WHEN sm." + d.col + " IS NOT NULL THEN '" + d.Key + "'" }) + ` ELSE '' END AS ref_kind,
+	       COALESCE(COALESCE(` + cols + `)::text, '') AS ref_id,
+	       COALESCE(` + movesEach(movesRefKinds, ", ", func(d movesRefDef) string { return d.alias + "." + d.title }) + `, '') AS ref_title,
 	       ` + movesRefOKSQL(p) + ` AS ref_ok,
 	       COALESCE(ri.id::text, '') AS infra_ref, COALESCE(ri.name, '') AS infra_ref_name,
-	       (ri.id IS NULL OR ` + movesRefVisibleSQL("infrastructure", p) + `) AS infra_ref_ok,
-	       (COALESCE(sm.fault_id, sm.ticket_id, sm.maintenance_task_id, sm.task_id, sm.infrastructure_id) IS NOT NULL
+	       (ri.id IS NULL OR ` + movesRefVisibleSQL(movesInfraRef, p) + `) AS infra_ref_ok,
+	       (COALESCE(` + cols + `, sm.` + movesInfraRef.col + `) IS NOT NULL
 	        OR COALESCE(substring(sm.reference from '` + movesRawRe + `'), substring(sm.reference from '` + movesNamedRe + `'), '') = ANY(array_append($` +
-		fmt.Sprint(p+8) + `::text[], ''))) AS ref_text_ok,
+		fmt.Sprint(movesTextArg(p)) + `::text[], ''))) AS ref_text_ok,
 	       COALESCE(sm.created_by = $` + fmt.Sprint(p) + `::uuid, false) AS ref_own`
 }
 
 // movesRefCols: die Spaltennamen aus movesRefColsSQL, wenn sie über eine Unterabfrage m kommen.
 const movesRefCols = `m.ref_kind, m.ref_id, m.ref_title, m.ref_ok, m.infra_ref, m.infra_ref_name, m.infra_ref_ok, m.ref_text_ok, m.ref_own`
 
-// movesSearchSQL: Suche ($?) über m in dem, was die Person am Bezug sieht: Referenz und Notiz (movementRef.visible)
-// ohne die rohe Kennung am Ende, Titel des Vorgangs, Name der Anlage, eigene Notiz.
-const movesSearchSQL = `(m.ref_ok AND m.infra_ref_ok AND m.ref_text_ok AND (m.notes ILIKE $?
-			OR CASE WHEN m.reference ~ '` + movesRawRe + `' THEN left(m.reference, -37) ELSE m.reference END ILIKE $?))
-		OR (m.ref_own AND m.notes ILIKE $?) OR (m.ref_ok AND m.ref_title ILIKE $?) OR (m.infra_ref_ok AND m.infra_ref_name ILIKE $?)`
+// ── Angezeigter Text in Postgres (Suche der Lagerbewegungen über movesBaseSQL, Alias m) ──
+
+// movesVisibleSQL: wie movementRef.visible.
+const movesVisibleSQL = `(m.ref_ok AND m.infra_ref_ok AND m.ref_text_ok)`
+
+// movesLabelSQL: Art des Vorgangs an m.
+var movesLabelSQL = `CASE m.ref_kind` + movesEach(movesRefKinds, "", func(d movesRefDef) string { return " WHEN '" + d.Key + "' THEN '" + d.Label + "'" }) + ` ELSE '' END`
+
+// movesShownRefSQL: wie movementRefText.
+var movesShownRefSQL = func() string {
+	// Reihenfolge nach Aufwand: Ausdrücke nur, wo der Text so enden kann; die Sicht je Zweig einmal
+	raw := `(m.reference LIKE '%-____________' AND m.reference ~ '` + movesRawRe + `')`
+	head := `CASE`
+	for _, h := range movesHeads {
+		head += ` WHEN m.reference = '` + h + `' OR m.reference LIKE '` + h + ` %' THEN '` + h + ` · '`
+	}
+	head = `(` + head + ` ELSE '' END)`
+	label := `CASE m.ref_kind WHEN '' THEN '` + movesInfraRef.Label + `'` + movesEach(movesRefKinds, "", func(d movesRefDef) string { return " WHEN '" + d.Key + "' THEN '" + d.Label + "'" }) + ` END`
+	title := `COALESCE(': ' || NULLIF(CASE m.ref_kind WHEN '' THEN m.infra_ref_name ELSE m.ref_title END, ''), '')`
+	kind := func(re string) string {
+		return head + ` || replace(substring(m.reference from '` + re + `'), '` + movesMaintText + `', 'Wartung')`
+	}
+	return `CASE WHEN m.reference = '' THEN ''
+		WHEN m.ref_kind <> '' OR m.infra_ref <> '' THEN
+			CASE WHEN NOT ` + movesVisibleSQL + ` THEN ` + head + ` || ` + label + `
+			     WHEN m.reference = '` + movesReturnText + `' OR ` + raw + ` THEN ` + head + ` || ` + label + ` || ` + title + `
+			     ELSE m.reference END
+		WHEN ` + raw + ` THEN ` + kind(movesRawRe) + `
+		WHEN NOT ` + movesVisibleSQL + ` THEN COALESCE(` + kind(movesNamedRe) + `, m.reference)
+		ELSE m.reference END`
+}()
+
+// movesShownNotesSQL: wie movementNotes.
+const movesShownNotesSQL = `CASE WHEN ` + movesVisibleSQL + ` OR m.ref_own THEN m.notes WHEN m.notes LIKE '%` + movesFromRes + `' THEN '` + movesFromRes + `' ELSE '' END`
+
+// movesShownSQL: alles, worin die Suche der Lagerbewegungen sucht – Teil, Anlage, Vorgang, Referenz und Notiz, so wie
+// sie die Person sieht. Der Pfad einer sichtbaren Anlage kommt über movesFilter.searchInfra dazu.
+var movesShownSQL = `concat_ws(chr(10), m.part_label,
+		CASE WHEN m.eff IS NULL THEN '' WHEN m.eff_ok THEN m.eff_name ELSE '` + movesForeign + `' END,
+		CASE WHEN m.ref_kind = '' THEN '' WHEN m.ref_ok THEN ` + movesLabelSQL + ` || ': ' || m.ref_title ELSE ` + movesLabelSQL + ` || ' (` + movesNoAccess + `)' END,
+		` + movesShownRefSQL + `, ` + movesShownNotesSQL + `)`
+
+// ── Bezug einer Bewegung ─────────────────────────────────────
 
 // movementRef: Bezug einer Bewegung und was die Person davon sehen darf.
 type movementRef struct {
@@ -283,10 +379,10 @@ func (m movementRef) visible() bool { return m.ok && m.infraOK && m.textOK }
 // target: Art, Titel und Verweis des Bezugs (Vorgang, sonst Anlage); ohne Sicht nur die Art.
 func (m movementRef) target() (label, title, href string) {
 	ok := m.ok
-	if l, base, found := movesRefKind(m.Kind); found {
-		label, title, href = l, m.Title, base+m.ID
+	if d, found := movesRefKind(m.Kind); found {
+		label, title, href = d.Label, m.Title, d.URL+m.ID
 	} else if m.InfraID != "" {
-		label, title, href, ok = "Anlage", m.InfraName, "/infrastructure/"+m.InfraID, m.infraOK
+		label, title, href, ok = movesInfraRef.Label, m.InfraName, movesInfraRef.URL+m.InfraID, m.infraOK
 	}
 	if !ok {
 		title, href = "", ""
@@ -294,20 +390,10 @@ func (m movementRef) target() (label, title, href string) {
 	return label, title, href
 }
 
-// link: Verweis und Beschriftung wie auf der Teileseite („Störung: Titel“); ohne Sicht kein Verweis.
-func (m movementRef) link() (href, label string) {
+// link: Verweis und Beschriftung (movesLink).
+func (m movementRef) link(lang string) (href, label string) {
 	kind, title, href := m.target()
-	return movesLink(kind, title, href)
-}
-
-func movesLink(kind, title, href string) (string, string) {
-	switch {
-	case kind == "":
-		return "", ""
-	case href == "":
-		return "", kind + " (" + movesNoAccess + ")"
-	}
-	return href, kind + ": " + title
+	return movesLink(lang, kind, title, href)
 }
 
 // texts: Referenz und Notiz, wie die Person sie sehen darf.

@@ -41,23 +41,6 @@ var movesTabDefs = []struct{ Key, Label, Icon, Cond string }{
 	{"reserve", "Reservierung", "ti-bookmark", "m.type IN ('reserve', 'unreserve')"},
 }
 
-// movesRefKinds: Vorgangsarten im Filter „Vorgang“.
-var movesRefKinds = []struct{ Key, Label, URL string }{
-	{"fault", "Störung", "/faults/"},
-	{"ticket", "Ticket", "/tickets/"},
-	{"maintenance", "Wartung", "/maintenance/tasks/"},
-	{"task", "Aufgabe", "/tasks/"},
-}
-
-func movesRefKind(k string) (label, base string, ok bool) {
-	for _, d := range movesRefKinds {
-		if d.Key == k {
-			return d.Label, d.URL, true
-		}
-	}
-	return "", "", false
-}
-
 // MovementRow: eine Bewegung in der Liste.
 type MovementRow struct {
 	ID, At, TypeKey, TypeLabel                  string
@@ -101,6 +84,7 @@ type movesFilter struct {
 	tab, search, part, storage, infra, refKind string
 	person                                     string
 	infraIDs                                   []string
+	searchInfra                                []string // Anlagen, in deren Pfad der Suchtext steht
 	scopeAll                                   bool
 	movesRefSight                              // Person (uid) und was sie an Vorgängen sieht
 	deps                                       []string
@@ -124,7 +108,7 @@ func movesFilterFrom(q url.Values, nodes []InfraNodeView) movesFilter {
 		}
 	}
 	if f.refKind != "none" {
-		if _, _, ok := movesRefKind(f.refKind); !ok {
+		if _, ok := movesRefKind(f.refKind); !ok {
 			f.refKind = ""
 		}
 	}
@@ -140,6 +124,14 @@ func movesFilterFrom(q url.Values, nodes []InfraNodeView) movesFilter {
 			f.infraIDs = append(f.infraIDs, id)
 		}
 	}
+	if f.search != "" {
+		f.searchInfra = []string{}
+		for id, path := range infraPathByID(nodes) {
+			if strings.Contains(strings.ToLower(path), strings.ToLower(f.search)) {
+				f.searchInfra = append(f.searchInfra, id)
+			}
+		}
+	}
 	return f
 }
 
@@ -151,27 +143,15 @@ var movesBaseSQL = `WITH ` + movesDeptCTE + `, m AS (
 	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit,
 	       COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS user_name, sm.created_by,
 	       COALESCE(sm.reference, '') AS reference, COALESCE(sm.notes, '') AS notes,
-	       ` + movesEffSQL + ` AS eff, ` + movesInfraVisibleSQL(movesEffSQL, 3) + ` AS eff_ok,
+	       ` + movesEffSQL + ` AS eff, ` + movesInfraVisibleSQL(movesEffSQL, 3) + ` AS eff_ok, COALESCE(ei.name, '') AS eff_name,
 	       ` + movesRefColsSQL(3) + `,
 	       sm.reservation_id IS NOT NULL AS reserved, sm.transfer_id
 	  FROM stock_movements sm
 	  JOIN spare_parts sp ON sp.id = sm.part_id
 	  LEFT JOIN users u ON u.id = sm.created_by` + movesRefJoins + `
+	  LEFT JOIN infrastructure ei ON ei.id = ` + movesEffSQL + `
 	 WHERE sm.created_at >= $1 AND sm.created_at < $2
 )`
-
-// movesEffSQL: wirksame Anlage einer Lagerbewegung (Alias sm) – ihre eigene, sonst die des
-// Vorgangs (braucht movesRefJoins).
-const movesEffSQL = `COALESCE(sm.infrastructure_id, f.infrastructure_id, t.infrastructure_id, mt.infrastructure_id, tk.infrastructure_id)`
-
-// movesRefJoins: Vorgänge einer Lagerbewegung sm (f, t, mt, tk) und die Anlage, auf die sie direkt gebucht
-// ist (ri), für movesEffSQL und movesRefColsSQL.
-const movesRefJoins = `
-	  LEFT JOIN faults f ON f.id = sm.fault_id
-	  LEFT JOIN tickets t ON t.id = sm.ticket_id
-	  LEFT JOIN maintenance_tasks mt ON mt.id = sm.maintenance_task_id
-	  LEFT JOIN tasks tk ON tk.id = sm.task_id
-	  LEFT JOIN infrastructure ri ON ri.id = sm.infrastructure_id`
 
 // movesSightSQL: Sicht auf eine Lagerbewegung mit einem Recht in den Abteilungen $d (text[],
 // samt Unterabteilungen) – eigene Buchung ($u), wirksame Anlage (eff) ohne Abteilung oder in $d,
@@ -185,9 +165,6 @@ func movesSightSQL(createdBy, eff, node string, u, d int) string {
 			OR EXISTS (SELECT 1 FROM storage_department sd WHERE sd.storage_node_id = %[3]s AND sd.department_id::text = ANY($%[5]d::text[])))`,
 		createdBy, eff, node, u, d)
 }
-
-// movesRefEditPerm: wer einen Vorgang bearbeiten darf, darf ihn auch ansehen.
-var movesRefEditPerm = map[string]string{"fault": "faults.edit", "ticket": "tickets.edit", "maintenance": "maintenance.edit", "task": "tasks.edit"}
 
 // where: Bedingungen samt Argumenten ($1/$2 = Zeitraum); withTab = Reiter mitzählen.
 func (f movesFilter) where(withTab bool) (string, []any) {
@@ -220,7 +197,8 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 		add("m.created_by = $?::uuid", f.person)
 	}
 	if f.search != "" {
-		add(`(m.part_label ILIKE $? OR `+movesSearchSQL+`)`, "%"+escapeLike(f.search)+"%")
+		args = append(args, "%"+escapeLike(f.search)+"%", f.searchInfra)
+		conds = append(conds, fmt.Sprintf(`(%s ILIKE $%d OR (m.eff_ok AND m.eff::text = ANY($%d::text[])))`, movesShownSQL, len(args)-1, len(args)))
 	}
 	if f.storage != "" {
 		add(`m.storage_node_id IN (WITH RECURSIVE s AS (SELECT id FROM storage_nodes WHERE id = $?::uuid
@@ -282,8 +260,8 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 	rows, err := h.db.Query(ctx, movesBaseSQL+`
 		SELECT m.id::text, m.created_at, m.type, m.qty, m.qty_before, m.qty_after, COALESCE(m.storage_node_id::text, ''),
 		       m.part_id::text, m.part_label, COALESCE(m.unit, ''), m.user_name, m.reference, m.notes,
-		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.eff IS NOT NULL AND NOT m.eff_ok, m.reserved, m.transfer_id IS NOT NULL, `+movesRefCols+`
-		  FROM m LEFT JOIN infrastructure i ON i.id = m.eff`+where+`
+		       COALESCE(m.eff::text, ''), m.eff_name, m.eff IS NOT NULL AND NOT m.eff_ok, m.reserved, m.transfer_id IS NOT NULL, `+movesRefCols+`
+		  FROM m`+where+`
 		 ORDER BY m.created_at DESC, m.id DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return nil, err
@@ -304,7 +282,7 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		mv.Qty, mv.Before, mv.After = formatQty(qty), formatQty(before), formatQty(after)
 		mv.Path = paths[mv.StorageID]
 		if mv.InfraHidden {
-			mv.InfraID, mv.InfraName = "", movesForeignInfra
+			mv.InfraID, mv.InfraName = "", movesForeign
 		}
 		mv.InfraPath = infraPaths[mv.InfraID]
 		if mv.InfraPath == "" {
@@ -444,12 +422,12 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 	if d.Grouped {
 		d.Groups = groupRowsByInfra(rows, func(m MovementRow) (string, string) {
 			if m.InfraHidden { // alle fremden Anlagen zusammen
-				return movesForeignInfra, m.InfraName
+				return movesForeign, m.InfraName
 			}
 			return m.InfraID, m.InfraName
 		}, nodes)
 		for i := range d.Groups {
-			if k := d.Groups[i].Key; k != "" && k != movesForeignInfra {
+			if k := d.Groups[i].Key; k != "" && k != movesForeign {
 				d.Groups[i].URL = listURL(d.BaseURL, q, map[string]string{"anlage": d.Groups[i].Key, "sel": ""})
 			}
 		}
@@ -461,7 +439,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 // movesRefTitleCSV: Vorgangstitel im Export – ohne Sichtrecht „kein Zugriff“.
 func movesRefTitleCSV(mv MovementRow) string {
 	if mv.RefHidden {
-		return "kein Zugriff"
+		return movesNoAccess
 	}
 	return mv.RefTitle
 }

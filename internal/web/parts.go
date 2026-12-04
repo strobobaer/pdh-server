@@ -727,7 +727,7 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 
 // partReservations: offene Reservierungen eines Teils; paths = Pfad je Ort. „Zurückbuchen“ steht nur,
 // wo es geht: am Vorgang nach der Regel in record_material.go (je Vorgang einmal geprüft), an einer
-// Anlage wie bisher – dort prüft der Server beim Buchen.
+// sichtbaren Anlage wie bisher – dort prüft der Server beim Buchen.
 func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID string, paths map[string]string) []PartReservationRow {
 	res, err := h.inv.Reservations(r.Context(), partID)
 	if err != nil {
@@ -748,8 +748,11 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 		}
 		if !visible[rv.ID] { // nur die Art, kein Titel, kein Verweis
 			rv.RefTitle, rv.RefURL = "", ""
+			if rv.Kind == movesInfraRef.ref { // ihre Kennung stünde in den Tasten
+				rv.RefID, code = "", http.StatusForbidden
+			}
 		}
-		href, label := movesLink(rv.KindLabel, rv.RefTitle, rv.RefURL)
+		href, label := movesLink(sight.lang, rv.KindLabel, rv.RefTitle, rv.RefURL)
 		out = append(out, PartReservationRow{
 			CanReturn: code == 0, Archived: code == inventory.ErrRecordArchived.Status,
 			ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: label, RefURL: href,
@@ -764,16 +767,13 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 // Regel wie bei den Bewegungen (movement_ref.go). Fehler: keine.
 func (h *Handler) reservationsVisible(ctx context.Context, sight movesRefSight, partID string) map[string]bool {
 	out := map[string]bool{}
-	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+` SELECT rv.id::text, CASE rv.kind WHEN 'fault' THEN `+movesRefVisibleSQL("fault", 2)+`
-		       WHEN 'ticket' THEN `+movesRefVisibleSQL("ticket", 2)+` WHEN 'task' THEN `+movesRefVisibleSQL("task", 2)+`
-		       WHEN 'maintenance_task' THEN `+movesRefVisibleSQL("maintenance", 2)+`
-		       WHEN 'infrastructure' THEN `+movesRefVisibleSQL("infrastructure", 2)+` ELSE false END
-		FROM spare_part_reservations rv
-		LEFT JOIN faults f ON rv.kind = 'fault' AND f.id = rv.ref_id
-		LEFT JOIN tickets t ON rv.kind = 'ticket' AND t.id = rv.ref_id
-		LEFT JOIN tasks tk ON rv.kind = 'task' AND tk.id = rv.ref_id
-		LEFT JOIN maintenance_tasks mt ON rv.kind = 'maintenance_task' AND mt.id = rv.ref_id
-		LEFT JOIN infrastructure ri ON rv.kind = 'infrastructure' AND ri.id = rv.ref_id
+	refs := movesAllRefs()
+	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+` SELECT rv.id::text, CASE rv.kind`+movesEach(refs, "", func(d movesRefDef) string {
+		return "\n\t\t       WHEN '" + d.ref + "' THEN " + movesRefVisibleSQL(d, 2)
+	})+` ELSE false END
+		FROM spare_part_reservations rv`+movesEach(refs, "", func(d movesRefDef) string {
+		return fmt.Sprintf("\n\t\tLEFT JOIN %[1]s %[2]s ON rv.kind = '%[3]s' AND %[2]s.id = rv.ref_id", d.table, d.alias, d.ref)
+	})+`
 		WHERE rv.part_id = $1::uuid`, append([]any{partID}, sight.recArgs()...)...)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierungen")
@@ -783,9 +783,14 @@ func (h *Handler) reservationsVisible(ctx context.Context, sight movesRefSight, 
 	for rows.Next() {
 		var id string
 		var ok bool
-		if rows.Scan(&id, &ok) == nil && ok {
-			out[id] = true
+		if err := rows.Scan(&id, &ok); err != nil {
+			componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierung lesen")
+			continue
 		}
+		out[id] = ok
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierungen unvollständig")
 	}
 	return out
 }
@@ -793,21 +798,19 @@ func (h *Handler) reservationsVisible(ctx context.Context, sight movesRefSight, 
 // partUsage: wofür ein Teil verbraucht wurde, je Vorgang (oder Anlage) eine Zeile; ohne Sicht auf ihn nur Art
 // und Menge.
 func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID string) []PartUsageRow {
-	from := func(label, base, kind, alias, table, title, col, more string) string {
-		return `SELECT '` + label + `' AS label, '` + base + `' || ` + alias + `.id AS url, ` + alias + `.` + title + `::text AS title, ` + movesRefVisibleSQL(kind, 2) + ` AS ok,
-			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
-			FROM stock_movements sm JOIN ` + table + ` ` + alias + ` ON ` + alias + `.id = sm.` + col + ` WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')` + more
-	}
 	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+`
-		SELECT label, url, title, ok, SUM(net)::float8, MAX(at) FROM (
-			`+strings.Join([]string{
-		from("Störung", "/faults/", "fault", "f", "faults", "title", "fault_id", ""),
-		from("Ticket", "/tickets/", "ticket", "t", "tickets", "title", "ticket_id", ""),
-		from("Aufgabe", "/tasks/", "task", "tk", "tasks", "title", "task_id", ""),
-		from("Wartung", "/maintenance/tasks/", "maintenance", "mt", "maintenance_tasks", "title", "maintenance_task_id", ""),
-		from("Anlage", "/infrastructure/", "infrastructure", "ri", "infrastructure", "name", "infrastructure_id",
-			" AND sm.fault_id IS NULL AND sm.ticket_id IS NULL AND sm.task_id IS NULL AND sm.maintenance_task_id IS NULL"),
-	}, ` UNION ALL `)+`
+		SELECT label, url, title, ok, SUM(net)::float8, MAX(at) FROM (`+movesEach(movesAllRefs(), " UNION ALL ", func(d movesRefDef) string {
+		more := ""
+		if d.Key == movesInfraRef.Key { // sonst zählt die Buchung schon beim Vorgang
+			more = movesEach(movesRefKinds, "", func(k movesRefDef) string { return " AND sm." + k.col + " IS NULL" })
+		}
+		return fmt.Sprintf(`
+			SELECT '%[1]s' AS label, '%[2]s' || %[3]s.id AS url, %[3]s.%[4]s::text AS title, %[5]s AS ok,
+			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
+			  FROM stock_movements sm JOIN %[6]s %[3]s ON %[3]s.id = sm.%[7]s
+			 WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')%[8]s`,
+			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more)
+	})+`
 		) x GROUP BY label, url, title, ok ORDER BY MAX(at) DESC LIMIT 200`, append([]any{partID}, sight.recArgs()...)...)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils laden")
@@ -820,14 +823,18 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 		var qty float64
 		var at time.Time
 		var ok bool
-		if rows.Scan(&us.ModuleLabel, &us.URL, &us.Title, &ok, &qty, &at) != nil {
+		if err := rows.Scan(&us.ModuleLabel, &us.URL, &us.Title, &ok, &qty, &at); err != nil {
+			componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils lesen")
 			continue
 		}
 		if !ok {
-			us.URL, us.Title = "", movesNoAccess
+			us.URL, us.Title = movesLink(sight.lang, us.ModuleLabel, "", "")
 		}
 		us.Qty, us.Date = formatQty(qty), at.Local().Format("02.01.2006")
 		out = append(out, us)
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils unvollständig")
 	}
 	return out
 }

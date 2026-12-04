@@ -1,6 +1,7 @@
 package web
 
 import (
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -79,7 +80,7 @@ func TestMovesRefSightArgs(t *testing.T) {
 		t.Errorf("Nullwert: %+v", a)
 	}
 	s := movesRefSight{uid: "u", refKinds: []string{"fault", "ticket", "maintenance"}, infra: true, infraDeps: []string{"d"}}
-	s.refPermDeps[1] = []string{"d"} // Tickets nur in einer Abteilung
+	s.refPermDeps = map[string][]string{"ticket": {"d"}} // Tickets nur in einer Abteilung
 	a = s.args()
 	if got := strings.Join(a[2].([]string), ","); got != "fault,ticket,maintenance,infrastructure" {
 		t.Errorf("Arten: %s", got)
@@ -93,4 +94,22 @@ func TestMovesRefSightArgs(t *testing.T) {
 		t.Errorf("mit Abteilungssicht: %v", got)
 	}
 	checkPlaceholders(t, movesRefColsSQL(4), 12, 4)
+}
+
+// Ein Text für dasselbe, in der Sprache der Person.
+func TestMovesLink(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n")
+	for _, c := range []struct{ lang, kind, title, href, wantHref, want string }{
+		{"de", "Störung", "Presse klemmt", "/faults/1", "/faults/1", "Störung: Presse klemmt"},
+		{"de", "Störung", "", "", "", "Störung (kein Zugriff)"},
+		{"de", "Anlage", "", "", "", "Anlage einer anderen Abteilung"},
+		{"de", "", "", "", "", ""},
+		{"en", "Störung", "Presse klemmt", "/faults/1", "/faults/1", "Fault: Presse klemmt"},
+		{"en", "Störung", "", "", "", "Fault (no access)"},
+		{"en", "Anlage", "", "", "", "Asset of another department"},
+	} {
+		if href, label := movesLink(c.lang, c.kind, c.title, c.href); href != c.wantHref || label != c.want {
+			t.Errorf("%+v: %q %q", c, href, label)
+		}
+	}
 }
