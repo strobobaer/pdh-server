@@ -2089,7 +2089,6 @@
  "Entfällt, weil die neue Anlage abgewählt ist.": "Отпаѓа бидејќи новата постројка не е избрана.",
  "Der Abgleich läuft gerade und hält dadurch an.": "Усогласувањето е активно и поради ова ќе запре.",
  "Geänderte Nummern setzen das Profil auf „Entwurf“; es muss danach neu getestet und scharf geschaltet werden. Auf vorhandene Meldungen wirkt die Liste erst danach.": "Сменетите броеви го ставаат профилот на „Нацрт“; потоа мора повторно да се тестира и активира. Дури потоа листата влијае на постојните пријави.",
- "Übernehmen darf, wer „Abgleich einrichten“ am Profil hat. Den Link dieser Seite an diese Person weitergeben.": "Може да примени кој има „Поставување усогласување“ за профилот. Проследете ја врската до таа личност.",
  "Hier gibt es für dich nichts (mehr) zu übernehmen.": "Тука (повеќе) немате што да примените.",
  "Zum Abgleich": "Кон усогласувањето",
  "Angelegte Anlagen": "Создадени постројки",
@@ -2127,5 +2126,12 @@
  "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.": "Предлогот е веќе создаден и повеќе не може да се отфрли.",
  "Verwerfen fehlgeschlagen.": "Отфрлањето не успеа.",
  "offen": "отворени",
- "%d von %d": "%d од %d"
+ "%d von %d": "%d од %d",
+ "Dir fehlt „Abgleich einrichten“ am Profil. Deshalb siehst du nur den Vorschlag, nicht die jetzigen Zuordnungen, und kannst ihn nicht übernehmen. Den Link dieser Seite an eine Person mit dem Recht weitergeben.": "Немате „Поставување усогласување“ за профилот. Затоа го гледате само предлогот, не и сегашните доделувања, и не можете да го преземете. Проследете ја врската до лице со тоа право.",
+ "Vorgeschlagene Nummern": "Предложени броеви",
+ "Gibt es inzwischen mit einem anderen Typ": "Веќе постои со друг тип",
+ "Zum Verwenden bewusst anhaken – auch die Nummern, die sie brauchen; ihr Typ bleibt.": "За да се користи, штиклирајте ја свесно – и броевите што ја бараат; нејзиниот тип останува.",
+ "Nichts gespeichert – eine der neuen Anlagen gibt es inzwischen mit einem anderen Typ. Sie und ihre Nummern sind nicht mehr angehakt; soll die vorhandene Anlage verwendet werden, bewusst anhaken und noch einmal übernehmen.": "Ништо не е зачувано – една од новите постројки веќе постои со друг тип. Таа и нејзините броеви повеќе не се штиклирани; за користење на постојната, штиклирајте свесно и преземете повторно.",
+ "Der Vorschlag ist inzwischen übernommen oder verworfen.": "Предлогот во меѓувреме е преземен или отфрлен.",
+ "Die Vorgänge konnten nicht geladen werden. Bitte noch einmal versuchen.": "Случаите не можеа да се вчитаат. Обидете се повторно."
 }

@@ -2089,7 +2089,6 @@
  "Entfällt, weil die neue Anlage abgewählt ist.": "Omis, deoarece instalația nouă este deselectată.",
  "Der Abgleich läuft gerade und hält dadurch an.": "Sincronizarea rulează și se va opri din această cauză.",
  "Geänderte Nummern setzen das Profil auf „Entwurf“; es muss danach neu getestet und scharf geschaltet werden. Auf vorhandene Meldungen wirkt die Liste erst danach.": "Numerele modificate trec profilul în „Ciornă”; apoi trebuie testat din nou și activat. Abia după aceea lista are efect asupra sesizărilor existente.",
- "Übernehmen darf, wer „Abgleich einrichten“ am Profil hat. Den Link dieser Seite an diese Person weitergeben.": "Poate aplica cine are „Configurare sincronizare” pentru profil. Transmiteți acestei persoane linkul paginii.",
  "Hier gibt es für dich nichts (mehr) zu übernehmen.": "Aici nu (mai) aveți nimic de aplicat.",
  "Zum Abgleich": "La sincronizare",
  "Angelegte Anlagen": "Instalații create",
@@ -2127,5 +2126,12 @@
  "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.": "Propunerea a fost deja creată și nu mai poate fi respinsă.",
  "Verwerfen fehlgeschlagen.": "Respingerea a eșuat.",
  "offen": "deschise",
- "%d von %d": "%d din %d"
+ "%d von %d": "%d din %d",
+ "Dir fehlt „Abgleich einrichten“ am Profil. Deshalb siehst du nur den Vorschlag, nicht die jetzigen Zuordnungen, und kannst ihn nicht übernehmen. Den Link dieser Seite an eine Person mit dem Recht weitergeben.": "Nu aveți „Configurare sincronizare” pentru profil. De aceea vedeți doar propunerea, nu atribuirile actuale, și nu o puteți prelua. Transmiteți linkul paginii unei persoane cu acest drept.",
+ "Vorgeschlagene Nummern": "Numere propuse",
+ "Gibt es inzwischen mit einem anderen Typ": "Există între timp cu alt tip",
+ "Zum Verwenden bewusst anhaken – auch die Nummern, die sie brauchen; ihr Typ bleibt.": "Pentru a o folosi, bifați-o în mod conștient – și numerele care au nevoie de ea; tipul ei rămâne.",
+ "Nichts gespeichert – eine der neuen Anlagen gibt es inzwischen mit einem anderen Typ. Sie und ihre Nummern sind nicht mehr angehakt; soll die vorhandene Anlage verwendet werden, bewusst anhaken und noch einmal übernehmen.": "Nu s-a salvat nimic – una dintre instalațiile noi există între timp cu alt tip. Ea și numerele ei nu mai sunt bifate; pentru a folosi instalația existentă, bifați-le în mod conștient și preluați din nou.",
+ "Der Vorschlag ist inzwischen übernommen oder verworfen.": "Propunerea a fost între timp preluată sau respinsă.",
+ "Die Vorgänge konnten nicht geladen werden. Bitte noch einmal versuchen.": "Cazurile nu au putut fi încărcate. Încercați din nou."
 }

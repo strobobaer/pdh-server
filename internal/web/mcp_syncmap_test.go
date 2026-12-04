@@ -70,6 +70,23 @@ func TestSyncMapChoose(t *testing.T) {
 	}
 }
 
+// Eine Anlage, die es schon gibt, braucht ihren Elternknoten im Vorschlag nicht mehr – auch
+// wenn der nicht wählbar ist (fehlendes Recht) und deshalb nicht mitkommt.
+func TestSyncMapChooseExistingChild(t *testing.T) {
+	pl := &syncMapPlan{
+		Assets:  []syncPlanAsset{{Idx: 0, ParentID: "h", ExistsID: "x", Why: "nein"}, {Idx: 1, ParentNew: 1, ParentID: "x", ExistsID: "y"}},
+		Entries: []syncPlanEntry{{Idx: 0, Asset: 2, Target: "y", Stand: "s0"}},
+	}
+	use, todo, dropped, err := pl.choose(kizuSel([]int{1}, []int{0}))
+	if err != nil || len(todo) != 1 || dropped != 0 || !use[1] {
+		t.Errorf("%v %v %d %v", use, todo, dropped, err)
+	}
+	// neu unter einem abgewählten neuen Elternknoten entfällt weiter
+	if _, _, dropped, _ = kizuPlan().choose(kizuSel([]int{1}, []int{1, 5})); dropped != 1 {
+		t.Errorf("entfallen: %d", dropped)
+	}
+}
+
 func TestSyncMapCheck(t *testing.T) {
 	pl := kizuPlan()
 	pl.check(nil)

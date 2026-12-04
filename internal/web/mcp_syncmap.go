@@ -119,8 +119,8 @@ type syncMapReader interface {
 
 // syncAssetNode: eine Anlage samt Rechten der Person. Live: aktiv und nicht ausgeblendet.
 type syncAssetNode struct {
-	ID, ParentID, Name, Path string
-	Live, View, Edit         bool
+	ID, ParentID, Name, Path, Type string
+	Live, View, Edit               bool
 }
 
 // syncAssetTree: alle Anlagen mit Pfad; kids und paths nur mit aktiven, nicht
@@ -176,7 +176,7 @@ func (h *Handler) syncLoadAssets(ctx context.Context, q syncMapReader, r *http.R
 		}
 	}
 	view, edit := right("infrastructure.view"), right("infrastructure.edit")
-	rows, err := q.Query(ctx, `SELECT i.id::text, COALESCE(i.parent_id::text, ''), i.name, i.active AND i.hidden_at IS NULL, COALESCE(d.department_id::text, '')
+	rows, err := q.Query(ctx, `SELECT i.id::text, COALESCE(i.parent_id::text, ''), i.name, i.type::text, i.active AND i.hidden_at IS NULL, COALESCE(d.department_id::text, '')
 		FROM infrastructure i LEFT JOIN infrastructure_department d ON d.infrastructure_id = i.id ORDER BY i.name, i.id`)
 	if err != nil {
 		return nil, fmt.Errorf("anlagen laden: %w", err)
@@ -187,7 +187,7 @@ func (h *Handler) syncLoadAssets(ctx context.Context, q syncMapReader, r *http.R
 	for rows.Next() {
 		n := &syncAssetNode{}
 		var dept string
-		if err := rows.Scan(&n.ID, &n.ParentID, &n.Name, &n.Live, &dept); err != nil {
+		if err := rows.Scan(&n.ID, &n.ParentID, &n.Name, &n.Type, &n.Live, &dept); err != nil {
 			return nil, fmt.Errorf("anlagen laden: %w", err)
 		}
 		n.Edit = edit(n.ID, dept)

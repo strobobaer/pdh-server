@@ -23,6 +23,7 @@
 .kiz-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,3fr) minmax(0,3fr);gap:var(--sp-1) var(--sp-3);align-items:start;
   padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm);overflow-wrap:anywhere}
 .kiz-row.asset{grid-template-columns:24px minmax(0,6fr) minmax(0,1fr)}
+.kiz-row.short{grid-template-columns:24px minmax(0,1fr) minmax(0,6fr)}
 .kiz-row:last-child{border-bottom:0}
 .kiz-row.off{color:var(--muted)}
 .kiz-row>input{width:18px;height:18px;margin:1px 0 0}
@@ -37,9 +38,9 @@
 .kiz-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center}
 .kiz-actions .kiz-note{flex:1 1 260px;min-width:0}
 @media (max-width:900px){
-  .kiz-row,.kiz-row.asset{grid-template-columns:24px minmax(0,1fr)}
+  .kiz-row,.kiz-row.asset,.kiz-row.short{grid-template-columns:24px minmax(0,1fr)}
   .kiz-row>*{grid-column:2}
-  .kiz-row>input{grid-column:1;grid-row:1}
+  .kiz-row>input,.kiz-row>i{grid-column:1;grid-row:1}
   .kiz-row .kiz-cap{display:inline;color:var(--muted)}
   .kiz-th{display:none}
 }
@@ -57,20 +58,42 @@
   {{if not .Profile}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Das Abgleich-Profil gibt es nicht mehr."}}</div>{{end}}
 
   <section class="card">
-    <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> {{if .Profile}}{{.Profile.Name}}{{else}}{{$v.ProfileName}}{{end}}</span></div>
+    <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> {{if .CanEdit}}{{.Profile.Name}}{{else}}{{$v.ProfileName}}{{end}}</span></div>
     <dl class="kiz-facts">
-      {{if .Profile}}<dt>{{t "Zustand"}}</dt><dd>{{t .StateLabel}}</dd>{{end}}
+      {{if .CanEdit}}<dt>{{t "Zustand"}}</dt><dd>{{t .StateLabel}}</dd>{{end}}
       {{if $v.Reason}}<dt>{{t "Begründung"}}</dt><dd>{{$v.Reason}}</dd>{{end}}
       {{if $v.Template}}<dt>{{t "Vorlage"}}</dt><dd>{{$v.Template}}</dd>{{end}}
       <dt>{{t "Vorgeschlagen"}}</dt><dd>{{$p.Created.Local.Format "02.01.2006 15:04"}}{{if $p.OwnerName}} · {{$p.OwnerName}}{{end}}</dd>
       {{if $p.AppliedAt}}<dt>{{t "Übernommen"}}</dt><dd>{{$p.AppliedAt.Local.Format "02.01.2006 15:04"}}{{if $p.AppliedByName}} · {{$p.AppliedByName}}{{end}}</dd>
       {{else}}<dt>{{t "Gültig bis"}}</dt><dd>{{$p.Expires.Local.Format "02.01.2006 15:04"}}</dd>{{end}}
       {{if $v.Unchanged}}<dt>{{t "Unverändert"}}</dt><dd>{{$v.Unchanged}}</dd>{{end}}
-      {{with $v.Result}}{{if .Dropped}}<dt>{{t "Entfallen"}}</dt><dd>{{.Dropped}} – {{t "neue Anlage abgewählt"}}</dd>{{end}}{{end}}
+      {{if .CanEdit}}{{with $v.Result}}{{if .Dropped}}<dt>{{t "Entfallen"}}</dt><dd>{{.Dropped}} – {{t "neue Anlage abgewählt"}}</dd>{{end}}{{end}}{{end}}
     </dl>
   </section>
 
-  {{if .Pending}}
+  {{if not .CanEdit}}
+  {{/* ohne „Abgleich einrichten“ am Profil: nur der Vorschlag, nichts vom jetzigen Stand */}}
+  {{if .Profile}}<div class="kiz-msg warn"><i class="ti ti-lock"></i> {{t "Dir fehlt „Abgleich einrichten“ am Profil. Deshalb siehst du nur den Vorschlag, nicht die jetzigen Zuordnungen, und kannst ihn nicht übernehmen. Den Link dieser Seite an eine Person mit dem Recht weitergeben."}}</div>{{end}}
+  {{if .Plan.Assets}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-building-factory-2"></i> {{t "Neue Anlagen"}} ({{len .Plan.Assets}})</span></div>
+    <div class="kiz-list">{{range .Plan.Assets}}<div class="kiz-row asset"><i class="ti ti-point"></i><b>{{.Label}}</b><span>{{t .TypeLabel}}</span></div>{{end}}</div>
+  </section>
+  {{end}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-list-check"></i> {{t "Vorgeschlagene Nummern"}} ({{len .Plan.Entries}})</span></div>
+    <div class="kiz-list">
+      <div class="kiz-row short kiz-th" aria-hidden="true"><span></span><span>{{t "Nummer"}}</span><span>{{t "Neu"}}</span></div>
+      {{range .Plan.Entries}}<div class="kiz-row short"><i class="ti ti-point"></i><span><b>{{.ForeignKey}}</b><small>{{t .KindLabel}}</small></span>
+        <span><span class="kiz-cap">{{t "Neu"}}: </span><b>{{.NewLabel}}</b></span></div>{{end}}
+    </div>
+  </section>
+  {{if .Pending}}<div class="kiz-actions">
+    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" onsubmit="return confirm({{t "Vorschlag verwerfen?"}})">
+      <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
+    </form>
+  </div>{{end}}
+  {{else if .Pending}}
   {{if .Plan.Changed}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken."}}</div>{{end}}
   {{if $can}}<form class="kiz-form" method="post" action="/ki-vorschlag/{{$p.ID}}/uebernehmen" autocomplete="off" data-kiz>{{else}}<div class="kiz-form">{{end}}
     {{if .Plan.Assets}}
@@ -78,15 +101,16 @@
       <div class="card-title"><span><i class="ti ti-building-factory-2"></i> {{t "Neue Anlagen"}} ({{len .Plan.Assets}})</span></div>
       <div class="kiz-list">
         {{range .Plan.Assets}}
-        <label class="kiz-row asset{{if .Why}} off{{end}}" data-kiz-asset="{{.Idx}}"{{if .ParentNew}} data-kiz-parent="{{.ParentNew}}"{{end}}>
+        <label class="kiz-row asset{{if .Why}} off{{end}}" data-kiz-asset="{{.Idx}}"{{if and .ParentNew (not .ExistsID)}} data-kiz-parent="{{.ParentNew}}"{{end}}>
           {{if or .Why (not $can)}}<input type="checkbox" disabled aria-label="{{.Label}}">
-          {{else if .ExistsID}}<input type="checkbox" checked disabled data-kiz-there aria-label="{{.Label}}">
+          {{else if and .ExistsID (not .OtherType)}}<input type="checkbox" checked disabled data-kiz-there aria-label="{{.Label}}">
           {{else}}<input type="checkbox" name="a" value="{{.Idx}}" aria-label="{{.Label}}"{{if .Checked}} checked{{end}}>{{end}}
           <b>{{.Label}}</b>
           <span>{{t .TypeLabel}}</span>
-          {{if and .ExistsID $can (not .Why)}}<input type="hidden" name="a" value="{{.Idx}}">{{end}}
+          {{if and .ExistsID $can (not .Why)}}{{if .OtherType}}<input type="hidden" name="t_{{.Idx}}" value="{{.Stand}}">{{else}}<input type="hidden" name="a" value="{{.Idx}}">{{end}}{{end}}
+          {{if .OtherType}}<span class="kiz-why warn"><i class="ti ti-alert-triangle"></i> {{t "Gibt es inzwischen mit einem anderen Typ"}}: {{t .OtherType}}. {{if not .Why}}{{t "Zum Verwenden bewusst anhaken – auch die Nummern, die sie brauchen; ihr Typ bleibt."}}{{end}}</span>{{end}}
           {{if .Why}}<span class="kiz-why"><i class="ti ti-lock"></i> {{t .Why}}</span>
-          {{else if .ExistsID}}<span class="kiz-why"><i class="ti ti-info-circle"></i> {{t "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt."}}</span>{{end}}
+          {{else if .OtherType}}{{else if .ExistsID}}<span class="kiz-why"><i class="ti ti-info-circle"></i> {{t "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt."}}</span>{{end}}
           <span class="kiz-why" data-kiz-gone hidden><i class="ti ti-info-circle"></i> {{t "Entfällt, weil die Anlage darüber abgewählt ist."}}</span>
         </label>
         {{end}}
@@ -121,8 +145,7 @@
         <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Übernehmen"}}</button>
         <p class="kiz-note">{{if .Running}}<b>{{t "Der Abgleich läuft gerade und hält dadurch an."}}</b> {{end}}{{t "Geänderte Nummern setzen das Profil auf „Entwurf“; es muss danach neu getestet und scharf geschaltet werden. Auf vorhandene Meldungen wirkt die Liste erst danach."}}</p>
       </div>
-      {{else if and .Profile (not .CanEdit)}}<p class="kiz-note"><i class="ti ti-info-circle"></i> {{t "Übernehmen darf, wer „Abgleich einrichten“ am Profil hat. Den Link dieser Seite an diese Person weitergeben."}}</p>
-      {{else if .Profile}}<p class="kiz-note"><i class="ti ti-info-circle"></i> {{t "Hier gibt es für dich nichts (mehr) zu übernehmen."}}</p>{{end}}
+      {{else}}<p class="kiz-note"><i class="ti ti-info-circle"></i> {{t "Hier gibt es für dich nichts (mehr) zu übernehmen."}}</p>{{end}}
     </section>
     {{end}}
   {{if $can}}</form>{{else}}</div>{{end}}

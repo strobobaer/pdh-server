@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/infrastructure"
 	"pdh/internal/modules/extsync"
@@ -46,6 +47,8 @@ type syncPlanAsset struct {
 	ParentNew int    // Elternknoten ist selbst neu (Platz, ab 1)
 	ParentID  string // vorhandener Elternknoten ("" = noch nicht angelegt)
 	ExistsID  string // gibt es inzwischen
+	OtherType string // … aber mit diesem anderen Typ: nur verwenden, wenn bewusst angehakt
+	Stand     string // Fingerabdruck dazu, "" ohne OtherType
 	Why       string // nicht wählbar
 	Checked   bool
 }
@@ -169,6 +172,10 @@ func (h *Handler) syncMapPlanFor(ctx context.Context, q syncMapReader, r *http.R
 				pa.Why = syncWhyTwice
 			case len(hits) == 1:
 				pa.ExistsID = hits[0].ID
+				if hits[0].Type != a.Type {
+					ot, _ := infraTypeOf(hits[0].Type)
+					pa.OtherType, pa.Stand = ot.Label, syncStand(id, i, "a|"+hits[0].ID+"|"+hits[0].Type)
+				}
 				if !hits[0].Edit {
 					pa.Why = syncWhyTarget
 				}
@@ -248,16 +255,29 @@ func (h *Handler) syncMapPlanFor(ctx context.Context, q syncMapReader, r *http.R
 
 // ── Auswahl ─────────────────────────────────────────────────
 
+// withoutCurrent: nur der Vorschlag selbst (Nummer, neues Ziel) – für Personen ohne Recht am
+// Profil. Nichts von dem, was jetzt in der Liste steht oder sich seitdem geändert hat.
+func (pl *syncMapPlan) withoutCurrent() {
+	pl.Changed = 0
+	for i, a := range pl.Assets {
+		pl.Assets[i] = syncPlanAsset{Idx: a.Idx, Path: a.Path, Label: a.Label, TypeLabel: a.TypeLabel}
+	}
+	for i, e := range pl.Entries {
+		pl.Entries[i] = syncPlanEntry{Idx: e.Idx, Kind: e.Kind, KindLabel: e.KindLabel, ForeignKey: e.ForeignKey, NewLabel: e.NewLabel}
+	}
+}
+
 // syncMapSel: was die Person angehakt hat (Plätze im Vorschlag, ab 0) und welchen Stand
 // sie dabei gesehen hat.
 type syncMapSel struct {
-	Assets, Entries map[int]bool
-	Stand           map[int]string
+	Assets, Entries   map[int]bool
+	Stand, AssetStand map[int]string
 }
 
-// syncMapSelection liest das Formular: a = neue Anlage, e = Nummer, s_<n> = gesehener Stand.
+// syncMapSelection liest das Formular: a = neue Anlage, e = Nummer, s_<n> und t_<n> = gesehener
+// Stand der Nummer bzw. der vorhandenen Anlage mit anderem Typ.
 func syncMapSelection(r *http.Request) *syncMapSel {
-	sel := &syncMapSel{Assets: map[int]bool{}, Entries: map[int]bool{}, Stand: map[int]string{}}
+	sel := &syncMapSel{Assets: map[int]bool{}, Entries: map[int]bool{}, Stand: map[int]string{}, AssetStand: map[int]string{}}
 	read := func(name string, into map[int]bool) {
 		for _, v := range r.Form[name] {
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
@@ -270,14 +290,27 @@ func syncMapSelection(r *http.Request) *syncMapSel {
 	for n := range sel.Entries {
 		sel.Stand[n] = r.Form.Get("s_" + strconv.Itoa(n))
 	}
+	for n := range sel.Assets {
+		sel.AssetStand[n] = r.Form.Get("t_" + strconv.Itoa(n))
+	}
 	return sel
 }
 
 // check setzt die Häkchen: ohne Auswahl alles Wählbare außer Nummern, die jemand seit dem
 // Vorschlag geändert hat; mit Auswahl (nach einer Meldung) die der Person, ohne Nummern mit
 // neuem Stand. Neue Anlagen, die dann keine Nummer mehr braucht, bleiben ohne Auswahl weg.
+// Was an einer vorhandenen Anlage mit anderem Typ hängt, ist erst nach deren Häkchen gewählt.
 func (pl *syncMapPlan) check(sel *syncMapSel) {
 	need := map[int]bool{}
+	doubt := make([]bool, len(pl.Assets)) // anderer Typ, nicht bewusst angehakt – oder darunter neu
+	for i, a := range pl.Assets {
+		switch {
+		case a.OtherType != "":
+			doubt[i] = sel == nil || !sel.Assets[i] || sel.AssetStand[i] != a.Stand
+		case a.ExistsID == "" && a.ParentNew > 0:
+			doubt[i] = doubt[a.ParentNew-1]
+		}
+	}
 	for i := range pl.Entries {
 		e := &pl.Entries[i]
 		if e.Done || e.Why != "" {
@@ -288,13 +321,20 @@ func (pl *syncMapPlan) check(sel *syncMapSel) {
 		} else {
 			e.Checked = sel.Entries[i] && sel.Stand[i] == e.Stand
 		}
+		if e.Asset > 0 && doubt[e.Asset-1] {
+			e.Checked = false
+		}
 		for a := e.Asset; e.Checked && a > 0; a = pl.Assets[a-1].ParentNew {
 			need[a] = true
 		}
 	}
 	for i := range pl.Assets {
 		a := &pl.Assets[i]
-		if a.Why == "" {
+		switch {
+		case a.Why != "" || doubt[i]:
+		case a.OtherType != "":
+			a.Checked = true // bewusst angehakt (doubt)
+		default:
 			a.Checked = a.ExistsID != "" || sel == nil && need[i+1] || sel != nil && sel.Assets[i]
 		}
 	}
@@ -303,6 +343,7 @@ func (pl *syncMapPlan) check(sel *syncMapSel) {
 var (
 	errSyncMapForbidden = errors.New("Nichts gespeichert – mindestens eine angehakte Zeile darfst du nicht (mehr) ändern. Die Seite zeigt den jetzigen Stand.")
 	errSyncMapConflict  = errors.New("Nichts gespeichert – inzwischen hat jemand Nummern geändert. Sie sind nicht mehr angehakt und zeigen den jetzigen Stand; bei Bedarf wieder anhaken und noch einmal übernehmen.")
+	errSyncMapType      = errors.New("Nichts gespeichert – eine der neuen Anlagen gibt es inzwischen mit einem anderen Typ. Sie und ihre Nummern sind nicht mehr angehakt; soll die vorhandene Anlage verwendet werden, bewusst anhaken und noch einmal übernehmen.")
 	errSyncMapNothing   = errors.New("Nichts gespeichert – es ist nichts angehakt, das sich übernehmen lässt.")
 	errSyncMapProfile   = errors.New("Das Abgleich-Profil gibt es nicht mehr.")
 	errSyncMapRight     = errors.New("Keine Berechtigung: dafür brauchst du das Recht „Abgleich einrichten“ am Profil")
@@ -324,9 +365,10 @@ func (pl *syncMapPlan) choose(sel *syncMapSel) (use []bool, todo []int, dropped 
 		}
 	}
 	use = make([]bool, len(pl.Assets))
-	work := false
+	work, otherType := false, false
 	for i, a := range pl.Assets {
-		if !sel.Assets[i] || a.ParentNew > 0 && !use[a.ParentNew-1] {
+		// den Elternknoten braucht nur, was wirklich neu entsteht
+		if !sel.Assets[i] || a.ExistsID == "" && a.ParentNew > 0 && !use[a.ParentNew-1] {
 			continue
 		}
 		if a.Why != "" {
@@ -337,6 +379,7 @@ func (pl *syncMapPlan) choose(sel *syncMapSel) (use []bool, todo []int, dropped 
 		}
 		use[i] = true
 		work = work || a.ExistsID == ""
+		otherType = otherType || sel.AssetStand[i] != a.Stand
 	}
 	conflict := false
 	for i, e := range pl.Entries {
@@ -354,6 +397,8 @@ func (pl *syncMapPlan) choose(sel *syncMapSel) (use []bool, todo []int, dropped 
 		todo = append(todo, i)
 	}
 	switch {
+	case otherType:
+		return nil, nil, 0, errSyncMapType
 	case conflict:
 		return nil, nil, 0, errSyncMapConflict
 	case !work && len(todo) == 0:
@@ -364,12 +409,24 @@ func (pl *syncMapPlan) choose(sel *syncMapSel) (use []bool, todo []int, dropped 
 
 // ── Übernehmen ──────────────────────────────────────────────
 
-// applySyncMap legt die angehakten Anlagen an und ändert die angehakten Nummern – in einer
+// applySyncMap übernimmt den Vorschlag (applySyncMapOnce). Trifft die Transaktion auf eine
+// Verklemmung, bricht PostgreSQL sie ganz ab (40P01) – dann genau ein zweiter Versuch.
+func (h *Handler) applySyncMap(r *http.Request, p *mcpProposalRow, sel *syncMapSel) (*syncMapPropResult, error) {
+	res, err := h.applySyncMapOnce(r, p, sel)
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "40P01" {
+		componentLog("mcp").Warn().Str("vorschlag", p.ID).Msg("mcp: verklemmung beim übernehmen – zweiter versuch")
+		return h.applySyncMapOnce(r, p, sel)
+	}
+	return res, err
+}
+
+// applySyncMapOnce legt die angehakten Anlagen an und ändert die angehakten Nummern – in einer
 // Transaktion und nur einmal (auch bei zwei gleichzeitigen Klicks). Erst wird gesperrt, dann
 // geprüft: der Vorschlag, das Profil, seine Listen und alle betroffenen Anlagen. Eine
 // gesperrte Anlage kann niemand ausblenden oder verschieben, und niemand legt darunter eine
 // gleichnamige an. Aufruf unter withTreeLock wie beim Verschieben.
-func (h *Handler) applySyncMap(r *http.Request, p *mcpProposalRow, sel *syncMapSel) (*syncMapPropResult, error) {
+func (h *Handler) applySyncMapOnce(r *http.Request, p *mcpProposalRow, sel *syncMapSel) (*syncMapPropResult, error) {
 	ctx := r.Context()
 	userID := nullID(getUser(r).ID)
 	tx, err := h.db.Begin(ctx)
@@ -551,18 +608,20 @@ func (h *Handler) renderSyncMapProposal(w http.ResponseWriter, r *http.Request, 
 		Pending: p.AppliedAt == nil}
 	d.Expired = d.Pending && time.Now().After(p.Expires)
 	if p.Profile != nil {
-		d.StateLabel, _ = syncStateLabel(p.Profile.State)
-		d.Running = p.Profile.State == extsync.StateArmed
 		d.CanEdit = h.syncCanDept(r, permSyncEdit, mcpSyncDeptOf(p.Profile))
 		d.CanView = h.syncCanDept(r, permSyncView, mcpSyncDeptOf(p.Profile))
+		if d.CanEdit {
+			d.StateLabel, _ = syncStateLabel(p.Profile.State)
+			d.Running = p.Profile.State == extsync.StateArmed
+		}
 	}
 	fail := func(err error) {
 		componentLog("mcp").Error().Err(err).Str("vorschlag", p.ID).Msg("mcp: zuordnungs-vorschlag anzeigen")
 		http.Error(w, "Der Vorschlag konnte nicht gelesen werden", http.StatusInternalServerError)
 	}
-	if d.Pending {
+	if d.Pending || !d.CanEdit {
 		var entries []extsync.MapEntry
-		if p.Profile != nil {
+		if d.CanEdit { // sonst nur der Vorschlag – die jetzige Liste wird gar nicht gelesen
 			var err error
 			if entries, err = h.syncStore().ListMapEntries(ctx, p.Profile.ID, ""); err != nil {
 				fail(err)
@@ -574,9 +633,13 @@ func (h *Handler) renderSyncMapProposal(w http.ResponseWriter, r *http.Request, 
 			fail(err)
 			return
 		}
-		plan.check(sel)
+		if d.CanEdit {
+			plan.check(sel)
+			d.CanApply = !d.Expired && plan.Open()
+		} else {
+			plan.withoutCurrent()
+		}
 		d.Plan = plan
-		d.CanApply = d.CanEdit && !d.Expired && plan.Open()
 	} else if err := h.syncMapDone(ctx, r, &d); err != nil {
 		fail(err)
 		return
@@ -701,7 +764,7 @@ func (h *Handler) MCPSyncMapApplyWeb(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, errSyncMapForbidden), errors.Is(err, errSyncMapRight):
 			status = http.StatusForbidden
-		case errors.Is(err, errSyncMapConflict), errors.Is(err, errSyncMapProfile), errors.Is(err, errSyncMapSource):
+		case errors.Is(err, errSyncMapConflict), errors.Is(err, errSyncMapType), errors.Is(err, errSyncMapProfile), errors.Is(err, errSyncMapSource):
 			status = http.StatusConflict
 		case errors.Is(err, errSyncMapNothing):
 			status = http.StatusBadRequest

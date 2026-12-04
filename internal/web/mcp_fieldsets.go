@@ -903,8 +903,20 @@ func (h *Handler) MCPProposalDiscardWeb(w http.ResponseWriter, r *http.Request) 
 		fail(http.StatusConflict, "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.")
 		return
 	}
-	if _, err := h.db.Exec(r.Context(), `DELETE FROM mcp_proposals WHERE id = $1::uuid AND applied_at IS NULL`, p.ID); err != nil {
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM mcp_proposals WHERE id = $1::uuid AND applied_at IS NULL`, p.ID)
+	if err != nil {
 		fail(http.StatusInternalServerError, "Verwerfen fehlgeschlagen.")
+		return
+	}
+	if tag.RowsAffected() == 0 { // jemand war schneller
+		const msg = "Der Vorschlag ist inzwischen übernommen oder verworfen."
+		now, lerr := h.loadMCPProposal(r.Context(), p.ID)
+		if lerr != nil {
+			http.Error(w, msg, http.StatusConflict)
+			return
+		}
+		p = now
+		fail(http.StatusConflict, msg)
 		return
 	}
 	if p.Kind == mcpProposalSyncMap {
