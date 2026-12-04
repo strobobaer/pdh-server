@@ -194,6 +194,10 @@ func archiveFx(t *testing.T) (*setupFx, map[string]string) {
 		VALUES ($1::uuid, $3, $4, (SELECT id FROM setup_reasons ORDER BY sort LIMIT 1), 'manual', 'done', 120, 15, $2::uuid, $4) RETURNING id::text`, infra, sys, start, closed)
 	ins("downtime", `INSERT INTO downtimes (infrastructure_id, started_at, ended_at, origin, created_by)
 		VALUES ($1::uuid, $3, $4, 'manual', $2::uuid) RETURNING id::text`, infra, sys, start, closed)
+	for kind, id := range ids { // auch im PDH zu diesem Zeitpunkt erledigt (Auslöser: sonst jetzt)
+		_, err := f.pool.Exec(f.ctx, `UPDATE `+archive.Kinds[kind].Table+` SET closed_seen_at = $2 WHERE id = $1::uuid`, id, closed)
+		f.must(err)
+	}
 	t.Cleanup(func() {
 		c := context.Background()
 		for kind, id := range ids {

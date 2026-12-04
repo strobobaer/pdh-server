@@ -846,6 +846,48 @@ func TestConvertArchivedBlocked(t *testing.T) {
 	}
 }
 
+// 0.82.104: Bleibt der Vorgang erledigt, läuft die Frist bis zum Archivieren weiter; wird
+// er erst durch das Umwandeln erledigt, zählt sie ab jetzt.
+func TestConvertCarriesClosedSeen(t *testing.T) {
+	pool := testPool(t)
+	ctx := context.Background()
+	infra := newInfra(t, pool)
+	seen, back := time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC), time.Date(2026, 11, 25, 8, 0, 0, 0, time.UTC)
+	tid := newTicket(t, pool, infra, "Frist "+suffix(), "resolved")
+	_, err := pool.Exec(ctx, `UPDATE tickets SET resolved_at = '2026-01-01', closed_seen_at = $2, unarchived_at = $3 WHERE id = $1::uuid`, tid, seen, back)
+	must(t, err)
+	res := convert(t, pool, Request{FromKind: KindTicket, FromID: tid, ToKind: KindFault, ActorID: systemUser})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	var gotSeen, gotBack *time.Time
+	must(t, pool.QueryRow(ctx, `SELECT closed_seen_at, unarchived_at FROM faults WHERE id = $1::uuid`, res.NewID).Scan(&gotSeen, &gotBack))
+	if gotSeen == nil || !gotSeen.Equal(seen) || gotBack == nil || !gotBack.Equal(back) {
+		t.Errorf("Ticket → Störmeldung: erledigt im PDH %v, zurückgeholt %v; erwartet %v, %v", gotSeen, gotBack, seen, back)
+	}
+	// erledigte Störmeldung → Stillstand
+	res = convert(t, pool, Request{FromKind: KindFault, FromID: res.NewID, ToKind: KindDowntime, ActorID: systemUser,
+		Need: map[string]string{NeedStart: "2026-01-01T06:00:00Z", NeedClosed: "2026-01-01T07:00:00Z"}})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	must(t, pool.QueryRow(ctx, `SELECT closed_seen_at FROM downtimes WHERE id = $1::uuid`, res.NewID).Scan(&gotSeen))
+	if gotSeen == nil || !gotSeen.Equal(seen) {
+		t.Errorf("Störmeldung → Stillstand: erledigt im PDH %v, erwartet %v", gotSeen, seen)
+	}
+	// offenes Ticket bekommt erst durch das Umwandeln sein Ende
+	t2 := newTicket(t, pool, infra, "Offen "+suffix(), "open")
+	res = convert(t, pool, Request{FromKind: KindTicket, FromID: t2, ToKind: KindSetup, ActorID: systemUser,
+		Need: map[string]string{NeedStart: "2026-01-01T06:00:00Z", NeedClosed: "2026-01-01T07:00:00Z", NeedSetupReason: setupReason(t, pool)}})
+	if res.Blocked != "" {
+		t.Fatalf("gesperrt: %s", res.Blocked)
+	}
+	must(t, pool.QueryRow(ctx, `SELECT closed_seen_at FROM setup_times WHERE id = $1::uuid`, res.NewID).Scan(&gotSeen))
+	if gotSeen == nil || time.Since(*gotSeen) > time.Hour {
+		t.Errorf("offen → Rüstzeit mit Ende: erledigt im PDH %v, erwartet jetzt", gotSeen)
+	}
+}
+
 // c2.3: Die Archivprüfung des Umwandelns sperrt den Quellvorgang – der Tageslauf kann ihn
 // zwischen Prüfung und Umwandeln nicht archivieren (er wartet auf die Sperre).
 func TestConvertArchiveCheckLocks(t *testing.T) {

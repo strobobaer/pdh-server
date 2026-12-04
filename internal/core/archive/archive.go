@@ -2,9 +2,17 @@
 //
 // Drei Zustände: offen – erledigt (abgeschlossen, noch nachzubearbeiten) –
 // archiviert (archived_at gesetzt, schreibgeschützt). Der Tageslauf archiviert
-// erledigte Einträge, deren Abschluss (bzw. letztes Zurückholen, unarchived_at)
-// länger als die eingestellten Tage zurückliegt (app_settings archive_days_<art>,
-// siehe pkg/appsettings). Das Paket kennt nur die Tabellen, keine Rechte.
+// erledigte Einträge, deren Abschluss, Erledigung im PDH (closed_seen_at) und
+// letztes Zurückholen (unarchived_at) länger als die eingestellten Tage
+// zurückliegen (app_settings archive_days_<art>, siehe pkg/appsettings). Das Paket
+// kennt nur die Tabellen, keine Rechte.
+//
+// closed_seen_at (0.82.104, Migration 251) ist der Zeitpunkt, zu dem der Vorgang im
+// PDH erledigt wurde; ihn führen Auslöser in der Datenbank (pdh_closed_seen_status,
+// pdh_closed_seen_end). Vorgänge aus dem Abgleich tragen als Abschluss das Datum des
+// Fremdsystems, oft Monate alt – ohne closed_seen_at gingen sie in der ersten Nacht
+// ins Archiv. Leer bei allem, was vor Migration 251 im PDH erledigt wurde: dann gilt
+// nur der Abschluss. Auswertungen nehmen immer das Abschlussdatum.
 package archive
 
 import (
@@ -22,17 +30,33 @@ import (
 //   - HistoryRef: ref_type der Art in record_history
 //   - DoneCond: SQL-Bedingung „erledigt“ (ohne Tabellen-Alias)
 //   - ClosedExpr: SQL-Ausdruck für den Zeitpunkt des Abschlusses (ohne Alias)
+//   - Synced: die Art kann aus dem Abgleich kommen (siehe DeadlineExpr)
 type Kind struct {
 	Key, Table, HistoryRef, DoneCond, ClosedExpr string
+	Synced                                       bool
+}
+
+// DeadlineExpr: ab wann die Tage bis zum Archivieren zählen – der späteste Zeitpunkt aus
+// Abschluss, Erledigung im PDH (closed_seen_at) und letztem Zurückholen. Ausnahme ist die
+// Historie aus dem Fremdsystem (schon vor dem Stichtag des Profils beendet): für sie zählt die Erledigung im PDH nicht, sie geht nach ihrem echten
+// Enddatum ins Archiv. Was Historie ist, entscheidet allein die Datenbankfunktion
+// pdh_import_history (Migration 251).
+func (k Kind) DeadlineExpr() string {
+	seen := `closed_seen_at`
+	if k.Synced {
+		seen = `CASE WHEN closed_seen_at > ` + k.ClosedExpr + ` AND pdh_import_history('` + k.Key + `', id, ` + k.ClosedExpr + `)
+			THEN NULL ELSE closed_seen_at END`
+	}
+	return `GREATEST(` + k.ClosedExpr + `, ` + seen + `, unarchived_at)`
 }
 
 // Kinds: alle Arten, die archiviert werden, nach Schlüssel.
 var Kinds = map[string]Kind{
 	// Erledigt ohne resolved_at (z. B. „geschlossen“ ohne Abschlusszeit, Aufgabe verworfen über
 	// tasks.Service.Discard): dann zählt die letzte Änderung – der Lauf selbst ändert updated_at nicht.
-	"ticket": {Key: "ticket", Table: "tickets", HistoryRef: "ticket",
+	"ticket": {Key: "ticket", Table: "tickets", HistoryRef: "ticket", Synced: true,
 		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, updated_at)`},
-	"fault": {Key: "fault", Table: "faults", HistoryRef: "fault",
+	"fault": {Key: "fault", Table: "faults", HistoryRef: "fault", Synced: true,
 		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, updated_at)`},
 	"task": {Key: "task", Table: "tasks", HistoryRef: "task",
 		DoneCond: `status::text IN ('resolved','closed')`, ClosedExpr: `COALESCE(resolved_at, updated_at)`},
@@ -41,9 +65,9 @@ var Kinds = map[string]Kind{
 		DoneCond:   `status::text IN ('done','skipped')`,
 		ClosedExpr: `COALESCE(completed_at, CASE WHEN status::text='skipped' THEN updated_at END, due_date)`},
 	// Rüstzeiten samt Ordnung & Sauberkeit (kind = 'clean'): Ende gesetzt = erledigt (done/fault)
-	"setup": {Key: "setup", Table: "setup_times", HistoryRef: "setup",
+	"setup": {Key: "setup", Table: "setup_times", HistoryRef: "setup", Synced: true,
 		DoneCond: `ended_at IS NOT NULL`, ClosedExpr: `ended_at`},
-	"downtime": {Key: "downtime", Table: "downtimes", HistoryRef: "downtime",
+	"downtime": {Key: "downtime", Table: "downtimes", HistoryRef: "downtime", Synced: true,
 		DoneCond: `ended_at IS NOT NULL`, ClosedExpr: `ended_at`},
 }
 
@@ -128,9 +152,10 @@ func ArchivedForUpdate(ctx context.Context, q Querier, kind, id string) (bool, e
 }
 
 // Due archiviert in tx alle erledigten, noch nicht archivierten Einträge der Art,
-// deren Abschluss bzw. letztes Zurückholen (der spätere der beiden Zeitpunkte) mehr
-// als days Tage vor now liegt: archived_at = now, archived_by = systemUser, je Eintrag
-// ein Verlaufseintrag „Automatisch archiviert“. updated_at bleibt unverändert.
+// bei denen der späteste Zeitpunkt aus Abschluss, Erledigung im PDH und letztem
+// Zurückholen (DeadlineExpr) mehr als days Tage vor now liegt: archived_at = now,
+// archived_by = systemUser, je Eintrag ein Verlaufseintrag „Automatisch archiviert“.
+// updated_at bleibt unverändert.
 //
 // Der Lauf ist still: für seine Dauer gilt in tx pdh.sync_silent = '1' (keine
 // Änderungshinweise in record_change_queue); danach gilt wieder der vorige Wert.
@@ -155,7 +180,7 @@ func Due(ctx context.Context, tx pgx.Tx, kind string, days int, now time.Time, s
 			UPDATE `+k.Table+` SET archived_at = $1, archived_by = NULLIF($2, '')::uuid
 			 WHERE `+k.DoneCond+`
 			   AND archived_at IS NULL
-			   AND GREATEST(`+k.ClosedExpr+`, unarchived_at) < $1::timestamptz - make_interval(days => $3)
+			   AND `+k.DeadlineExpr()+` < $1::timestamptz - make_interval(days => $3)
 			RETURNING id)
 		INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by, created_at)
 		SELECT $4, id, 'archive', 'archived_at', '', $5, $6, NULLIF($2, '')::uuid, $1 FROM upd`,
