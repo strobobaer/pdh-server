@@ -1781,8 +1781,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     eigene Browserprüfung (dort keine Ersatzteile und keine Rolle mit Lagerrecht nur in
     einer Abteilung). Offen: 10.10.0.202 (Anwender, mit Sicherung; vorher dort Rollen
     mit Lagerrechten nur in einer Abteilung ansehen). Bekannte Befunde, nicht behoben (die
-    Lesewege der Schnittstelle sind mit 0.82.106 geschützt, Punkt 50): Kanban,
-    Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
+    Lesewege der Schnittstelle sowie Copilot und KI-Zugang sind mit 0.82.106 geschützt,
+    Punkt 50): Kanban, Beschaffung und Bestellvorschlag prüfen mit `hasPerm` statt
     `hasPermRec`; der Lieferschein bucht mit `inventory.edit`; die schreibenden
     Prüfungen mit `hasPermRec` lassen bei einem Datenbankfehler offen (Bestand).
     Schlussprüfung (Claude und Codex) mit Nachbesserung erledigt (Bericht
@@ -2009,15 +2009,24 @@ und 3 drückt bis auf Weiteres der Anwender.
     wie in den Stammdaten; eine fremde Anlage heißt in den Lagerbewegungen „Anlage einer anderen
     Abteilung“; Vorgänge in Bewegungen verlangen das Ansichtsrecht der Art (strenger als die
     Vorgangsseite); Suche in Lagerbewegungen rund 0,5 s bei 50 000 Bewegungen hingenommen;
-    Zurückbuchen und Verbrauchen an Anlagen mit `inventory.book` in deren Abteilung. Lokal im
+    Zurückbuchen und Verbrauchen an Anlagen mit `inventory.book` in deren Abteilung.
+    Schlussprüfung (Claude und Codex) mit Korrekturrunde (`final-fixes.md`,
+    `final-fix-report.md` im Ledger): Verbrauchen am Vorgang wie Reservieren
+    (`reservationConsumeOK`), an der Anlage auch mit Schalter und Karte des Terminals;
+    Abschluss auf allen Wegen über `closeErrText`; Copilot und KI-Zugang mit der Lagersicht
+    (`limitStock` – ohne den Aufruf zeigt ein `copilotData` kein Lager); Einmal-Kennung beim
+    Reservieren (`inventory.OnceContext`, `request_once`). Lokal im
     Browser geprüft (Prüfdatenbank im Labor, beide Rahmen, Fiori/Fluent, hell/dunkel, 390 und
     1366 px; Menüband in allen neun Bereichen bei 1024–1366 px und 100–130 %). Offen:
-    Schlussprüfung, Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher prüfen, ob
+    Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher prüfen, ob
     dort ein Fremdprogramm die Lager-Schnittstelle liest – es braucht jetzt ein Lager-Recht).
     Nicht gesehen: echter Handscanner, echtes Handy, Karte am Leitstand, zwei verschiedene
     Personen nacheinander am Leitstand, fremdsprachige Oberfläche.
     Geparkt: Reservierung in `BookBatch` gegen gleichzeitiges Verwerfen (Verklemmung, „offen“
-    ohne Sperre); eine Reservierung zwischen Verbrauch und Schließen wird zurückgebucht;
+    ohne Sperre); eine Reservierung zwischen Verbrauch und Schließen wird zurückgebucht; beim
+    Wartungsauftrag bleibt eine Reservierung liegen, die genau während des Abschlusses entsteht
+    (sie lässt sich am erledigten Auftrag entfernen); Wettlauf Abteilungswechsel eines Lagerorts
+    gegen die Buchung; zwei Ablehnungen im selben Augenblick zeigen in der Statusleiste nur eine;
     `GET …/pending-parts` unterscheidet fremd (403) und unbekannt (200 leer); Teileseite prüft
     das Recht je Vorgang mit offener Reservierung einzeln; die Suche kennt in anderen Sprachen
     nur die deutschen Arten; 400 ms Wartezeit vor Enter in „Menge“ gilt nach jeder Auswahl;

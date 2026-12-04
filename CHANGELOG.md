@@ -29,14 +29,21 @@ im Kapitel „Versionen & Updates“ an.
 - Konnte der Assistent die reservierten Teile nicht laden, stand dort „Noch kein Material reserviert“.
 - Erledigte Aufgaben zeigen die verwendeten Teile auch dann, wenn nichts mehr reserviert ist.
 - Meldungen auf den Lagerseiten beginnen mit einem großen Buchstaben.
+- Antwortete der Server beim Reservieren nicht rechtzeitig, reservierte ein erneuter Klick mit derselben Auswahl doppelt.
+- „Zurückbuchen“ und „Verbraucht“ beim Ersatzteil nennen bei abgelaufener Anmeldung oder einer Störung des Servers den Grund, und die Tasten stehen nur noch da, wo es geht – auch nach dem Lagerort.
+- Die Zeitbuchungen ließen sich nicht öffnen, wenn eine Buchung keine Beschreibung hat.
+- Hat inzwischen jemand anders die Anlage eines Teils geändert, überschreibt das Speichern über die Schnittstelle sie nicht mehr, sondern antwortet mit 409.
+- KI-Vorschlag: Die Seite neu zu laden, nachdem man auf „Übernehmen“ oder „Verwerfen“ geklickt hat, führt wieder zum Vorschlag statt zu einem Fehler.
 
 ### Sicherheit
 - Die Lager-Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) las jeder angemeldete Benutzer mit Preisen, Beständen und Bewegungen. Jetzt braucht es ein Lager-Recht, und es gilt die Abteilung wie auf den Lagerseiten.
 - Eine Reservierung lässt sich nur noch an dem Vorgang entfernen, zu dem sie gehört, und Material nur aus erlaubten Lagerorten nehmen.
-- Zurückbuchen und Verbrauchen einer Reservierung an einer Anlage braucht das Recht zum Buchen in der Abteilung der Anlage; bisher genügte es in irgendeiner.
-- Titel, Verweis und Notiz eines Vorgangs stehen bei Lagerbewegungen, am Ersatzteil, am Lagerort, im Export und an der Schnittstelle nur, wenn man den Vorgang sehen darf; die Suche findet die Buchung sonst nicht darüber.
+- Zurückbuchen und Verbrauchen einer Reservierung an einer Anlage braucht das Recht zum Buchen in der Abteilung der Anlage; bisher genügte es in irgendeiner. Am Terminal gelten dafür Schalter und Karte wie beim Buchen.
+- Eine Reservierung an einem Vorgang als verbraucht zu buchen folgt derselben Regel wie das Reservieren; bisher ging es auch an Vorgängen anderer Abteilungen und für Betrachter.
+- Copilot und KI-Zugang zeigen Ersatzteile, Bestände und Lagerorte nur noch aus den Abteilungen, in denen man das Lager sehen darf.
+- Titel, Verweis und Notiz eines Vorgangs stehen bei Lagerbewegungen, am Ersatzteil, am Lagerort, im Export und an der Schnittstelle nur, wenn man den Vorgang sehen darf; die Suche findet die Buchung sonst nicht darüber. Gibt es den Vorgang einer Rückbuchung nicht mehr, steht ihre Notiz nur bei der eigenen Buchung.
 - Die Anlage eines Teils über die Schnittstelle zu setzen oder zu entfernen prüft dieselben Rechte wie die Stammdaten.
-- Ablehnungen beim Löschen, Deaktivieren, Bearbeiten und Verschieben eines Lagerorts nennen keine Lagerorte und Teile anderer Abteilungen, und Meldungen rund um Lager und Material zeigen keine Texte der Datenbank.
+- Ablehnungen beim Löschen, Deaktivieren, Bearbeiten und Verschieben eines Lagerorts nennen keine Lagerorte und Teile anderer Abteilungen, und Meldungen rund um Lager, Material und Abschluss zeigen keine Texte der Datenbank.
 - Beim Fertigmelden am Leitstand und am Anlagenterminal bleibt nach dem Schließen nichts von der Materialauswahl für die nächste Person stehen.
 
 ## [0.82.105] – 2026-12-04
