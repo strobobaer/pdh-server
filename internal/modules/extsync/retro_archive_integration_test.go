@@ -509,6 +509,27 @@ func TestRetroTimesFromArchive(t *testing.T) {
 	}
 }
 
+// Ein laufender Stillstand im Archiv (Altbestand) wird berichtigt und bleibt dort.
+func TestRetroArchivedWhileRunning(t *testing.T) {
+	f := newKindFix(t, "")
+	ctx := context.Background()
+	f.put(1, "D", int64(7), nil, time.Date(2026, 11, 20, 6, 0, 0, 0, time.UTC))
+	f.mustRun()
+	id := *f.link(k(1)).RefID
+	_, err := f.sf.pool.Exec(ctx, `UPDATE downtimes SET archived_at = now() WHERE id = $1::uuid`, id)
+	must(t, err)
+	before := f.archState("downtime", id)
+	f.quiet(1, "Melder", "Maier")
+	if r := f.retroBoth(); r.Retro.FromArchive != 1 || r.Retro.Unarchived != 0 || r.Retro.Reopened != 0 {
+		t.Fatalf("Ergebnis: %s", sumKey(r))
+	}
+	var who string
+	must(t, f.sf.pool.QueryRow(ctx, `SELECT actor_name FROM downtimes WHERE id = $1::uuid`, id).Scan(&who))
+	if s := f.archState("downtime", id); who != "Maier" || !sameTime(s.archivedAt, before.archivedAt) {
+		t.Errorf("Kürzel %q, Archiv %+v", who, s)
+	}
+}
+
 // Der Nachtlauf läuft gleichzeitig: er wartet an der Zeilensperre und archiviert danach
 // weder den wieder offenen Vorgang noch überschreibt er die Angaben des anderen.
 func TestRetroWithNightRunAtSameTime(t *testing.T) {

@@ -201,7 +201,7 @@ func (g *retroGuard) lift(ctx context.Context, tx pgx.Tx, id string) error {
 }
 
 // restore archiviert den (evtl. umgewandelten) Vorgang wieder mit denselben Angaben,
-// wenn er erledigt blieb; ist er offen, bleibt er draußen, mit Verlaufseintrag.
+// wenn er erledigt blieb; ist er dadurch offen, bleibt er draußen, mit Verlaufseintrag.
 // Liefert, ob er jetzt erledigt ist und ob er das Archiv verlassen hat.
 func (g *retroGuard) restore(ctx context.Context, tx pgx.Tx, refType, id, user string) (done, left bool, err error) {
 	if d := g.downtime; d != nil {
@@ -221,14 +221,14 @@ func (g *retroGuard) restore(ctx context.Context, tx pgx.Tx, refType, id, user s
 	if !g.archived {
 		return done, false, nil
 	}
-	if !done {
+	if !done && g.done { // wieder offen; ein schon vorher laufend archivierter bleibt archiviert
 		return false, true, historyNote(ctx, tx, k.HistoryRef, id, archive.HistoryReopenAction, "", "", "", noteRetroUnarchived, user)
 	}
 	if _, err := tx.Exec(ctx, `UPDATE `+k.Table+` SET archived_at = $2, archived_by = $3::uuid WHERE id = $1::uuid`,
 		id, g.archivedAt, g.archivedBy); err != nil {
 		return false, false, fmt.Errorf("abgleich: wieder archivieren: %w", err)
 	}
-	return true, false, nil
+	return done, false, nil
 }
 
 // ── Entscheidung je Zeile ────────────────────────────────────────────────
