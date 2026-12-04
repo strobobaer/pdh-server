@@ -165,7 +165,7 @@ func TestStockTransferMovementLists(t *testing.T) {
 	// am Teil, auch nach Art sortiert: die beiden Seiten stehen zusammen
 	_, paths := e.h.storagePaths(e.ctx)
 	var labels []string
-	for _, m := range e.h.partMovements(e.ctx, p, paths, 10, listsort.Kind) {
+	for _, m := range e.h.partMovements(e.ctx, movesRefSight{}, p, paths, 10, listsort.Kind) {
 		labels = append(labels, m.TypeLabel)
 	}
 	if got := strings.Join(labels, "|"); !strings.HasPrefix(got, "Zugang|Umlagerung") || !strings.Contains(got, "Umlagerung (Zugang)") || len(labels) != 3 {

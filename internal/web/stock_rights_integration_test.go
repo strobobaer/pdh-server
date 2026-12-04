@@ -223,6 +223,8 @@ func TestStorageDetailDeptScope(t *testing.T) {
 	move(pFree, "", other, "SDM-F")  // ohne Anlage am Ort ohne Abteilung: nur mit Recht überall
 	move(pA, plantA, other, "SDM-A") // Anlage A: sichtbar
 	move(pFree, "", uA, "SDM-OWN")   // eigene Buchung: sichtbar
+	e.grant(uA, "infrastructure.view", e.dA, true) // Referenz einer Buchung auf eine Anlage nur mit Sicht auf sie (0.82.104)
+	e.warm()
 	w = e.serve("/storage/{id}", e.h.StorageDetailPage, e.req("GET", "/storage/"+root, uA, nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("Lagerort ohne Abteilung (2): HTTP %d", w.Code)
@@ -234,7 +236,7 @@ func TestStorageDetailDeptScope(t *testing.T) {
 			t.Errorf("Recht nur in A, Lagerort ohne Abteilung: %q sichtbar = %v, erwartet %v", txt, !want, want)
 		}
 	}
-	all := e.person("sdvo", "inventory.view")
+	all := e.person("sdvo", "inventory.view", "infrastructure.view")
 	e.warm()
 	body = e.serve("/storage/{id}", e.h.StorageDetailPage, e.req("GET", "/storage/"+root, all, nil)).Body.String()
 	for _, txt := range []string{"SD-TeilB " + e.sfx, "SDM-B" + e.sfx, "SDM-F" + e.sfx} {

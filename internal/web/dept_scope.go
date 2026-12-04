@@ -65,11 +65,15 @@ func scopeWhere(st scopeTable) string { return scopeCond(st, "r", 1, 2) }
 // scopeCond: dieselbe Bedingung fuer einen beliebigen Tabellen-Alias und
 // beliebige Platzhalter (pUser = Benutzer-ID, pDeps = Abteilungsliste).
 func scopeCond(st scopeTable, alias string, pUser, pDeps int) string {
-	people := strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.people)
 	return fmt.Sprintf(`(%[1]s.infrastructure_id IS NULL
 	   OR NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id)
 	   OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id AND idp.department_id::text = ANY($%[2]d))
-	   OR %[3]s)`, alias, pDeps, people)
+	   OR %[3]s)`, alias, pDeps, scopePeople(st, alias, pUser))
+}
+
+// scopePeople: Beteiligung der Person $pUser am Vorgang alias.
+func scopePeople(st scopeTable, alias string, pUser int) string {
+	return strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.people)
 }
 
 // scopeForUserID: Einschraenkung fuer eine Benutzer-ID (Rolle aus der Datenbank).

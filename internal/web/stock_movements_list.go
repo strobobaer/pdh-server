@@ -101,12 +101,9 @@ type movesFilter struct {
 	person                                     string
 	infraIDs                                   []string
 	scopeAll                                   bool
-	uid                                        string
+	movesRefSight                              // Person (uid) und was sie an Vorgängen sieht
 	deps                                       []string
-	refDeps                                    []string // Abteilungssicht auf Vorgänge (nil = keine Einschränkung)
-	refKinds                                   []string // Vorgangsarten, die die Person ansehen darf
-	refPermDeps                                [4][]string // je Art (fault, ticket, maintenance, task): Abteilungen des Rechts, nil = überall
-	ownOnly                                    bool        // nur eigene Buchungen (ohne Rechtedienst)
+	ownOnly                                    bool // nur eigene Buchungen (ohne Rechtedienst)
 }
 
 // movesFilterFrom liest die Auswahl; ungültige Kennungen fallen weg.
@@ -146,54 +143,34 @@ func movesFilterFrom(q url.Values, nodes []InfraNodeView) movesFilter {
 }
 
 // movesBaseSQL: alle Bewegungen mit Teil, Person, wirksamer Anlage und Vorgang. Feste
-// Platzhalter: $1/$2 Zeitraum, $3 Person, $4 Abteilungssicht auf Vorgänge (NULL = keine
-// Einschränkung), $5 erlaubte Vorgangsarten, $6–$9 je Art die Abteilungen des Rechts
-// (Störung, Ticket, Wartung, Aufgabe; NULL = überall). ref_ok: Titel und Verweis des
-// Vorgangs dürfen gezeigt werden – das Recht für die Art gilt in der Abteilung des
-// Vorgangs (über seine Anlage; ohne Abteilung für alle mit dem Recht, wie
-// HasPermissionInDepartment) und dieselbe Sicht wie in den Vorgangslisten (Abteilung oder
-// beteiligt, dept_scope.go).
-var movesBaseSQL = func() string {
-	ok := func(kind, scope, ref, alias string, p int) string {
-		perm := fmt.Sprintf(`($%[1]d::text[] IS NULL OR %[2]s.infrastructure_id IS NULL
-			OR NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[2]s.infrastructure_id)
-			OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[2]s.infrastructure_id AND idp.department_id::text = ANY($%[1]d::text[])))`, p, alias)
-		return fmt.Sprintf(`WHEN sm.%s IS NOT NULL THEN ('%s' = ANY($5::text[]) AND %s AND ($4::text[] IS NULL OR %s))`,
-			ref, kind, perm, scopeCond(scopeTables[scope], alias, 3, 4))
-	}
-	return `WITH m AS (
+// Platzhalter: $1/$2 Zeitraum, ab $3 was die Person an Vorgängen sieht (movesRefSight.args; $3 = Person).
+// ref_ok: Titel und Verweis des Vorgangs dürfen gezeigt werden (movement_ref.go).
+var movesBaseSQL = `WITH ` + movesDeptCTE + `, m AS (
 	SELECT sm.id, sm.created_at, sm.type::text AS type, sm.qty, sm.qty_before, sm.qty_after,
 	       sm.storage_node_id, sm.part_id, sp.part_number || ' · ' || sp.name AS part_label, sp.unit,
 	       COALESCE(TRIM(u.first_name || ' ' || u.last_name), '') AS user_name, sm.created_by,
 	       COALESCE(sm.reference, '') AS reference, COALESCE(sm.notes, '') AS notes,
 	       ` + movesEffSQL + ` AS eff,
-	       CASE WHEN sm.fault_id IS NOT NULL THEN 'fault' WHEN sm.ticket_id IS NOT NULL THEN 'ticket'
-	            WHEN sm.maintenance_task_id IS NOT NULL THEN 'maintenance' WHEN sm.task_id IS NOT NULL THEN 'task' ELSE '' END AS ref_kind,
-	       COALESCE(sm.fault_id, sm.ticket_id, sm.maintenance_task_id, sm.task_id) AS ref_id,
-	       COALESCE(f.title, t.title, mt.title, tk.title, '') AS ref_title,
-	       CASE ` + ok("fault", "fault", "fault_id", "f", 6) + `
-	            ` + ok("ticket", "ticket", "ticket_id", "t", 7) + `
-	            ` + ok("maintenance", "maintenance_task", "maintenance_task_id", "mt", 8) + `
-	            ` + ok("task", "task", "task_id", "tk", 9) + `
-	            ELSE true END AS ref_ok,
+	       ` + movesRefColsSQL(3) + `,
 	       sm.reservation_id IS NOT NULL AS reserved, sm.transfer_id
 	  FROM stock_movements sm
 	  JOIN spare_parts sp ON sp.id = sm.part_id
 	  LEFT JOIN users u ON u.id = sm.created_by` + movesRefJoins + `
 	 WHERE sm.created_at >= $1 AND sm.created_at < $2
 )`
-}()
 
 // movesEffSQL: wirksame Anlage einer Lagerbewegung (Alias sm) – ihre eigene, sonst die des
 // Vorgangs (braucht movesRefJoins).
 const movesEffSQL = `COALESCE(sm.infrastructure_id, f.infrastructure_id, t.infrastructure_id, mt.infrastructure_id, tk.infrastructure_id)`
 
-// movesRefJoins: Vorgänge einer Lagerbewegung sm (f, t, mt, tk) für movesEffSQL.
+// movesRefJoins: Vorgänge einer Lagerbewegung sm (f, t, mt, tk) und die Anlage, auf die sie direkt gebucht
+// ist (ri), für movesEffSQL und movesRefColsSQL.
 const movesRefJoins = `
 	  LEFT JOIN faults f ON f.id = sm.fault_id
 	  LEFT JOIN tickets t ON t.id = sm.ticket_id
 	  LEFT JOIN maintenance_tasks mt ON mt.id = sm.maintenance_task_id
-	  LEFT JOIN tasks tk ON tk.id = sm.task_id`
+	  LEFT JOIN tasks tk ON tk.id = sm.task_id
+	  LEFT JOIN infrastructure ri ON ri.id = sm.infrastructure_id`
 
 // movesSightSQL: Sicht auf eine Lagerbewegung mit einem Recht in den Abteilungen $d (text[],
 // samt Unterabteilungen) – eigene Buchung ($u), wirksame Anlage (eff) ohne Abteilung oder in $d,
@@ -213,12 +190,7 @@ var movesRefEditPerm = map[string]string{"fault": "faults.edit", "ticket": "tick
 
 // where: Bedingungen samt Argumenten ($1/$2 = Zeitraum); withTab = Reiter mitzählen.
 func (f movesFilter) where(withTab bool) (string, []any) {
-	kinds := f.refKinds
-	if kinds == nil {
-		kinds = []string{}
-	}
-	args := []any{f.from, f.to.AddDate(0, 0, 1), f.uid, f.refDeps, kinds,
-		f.refPermDeps[0], f.refPermDeps[1], f.refPermDeps[2], f.refPermDeps[3]}
+	args := append([]any{f.from, f.to.AddDate(0, 0, 1)}, f.movesRefSight.args()...)
 	var conds []string
 	if f.ownOnly {
 		conds = append(conds, "m.created_by = $3::uuid")
@@ -247,7 +219,7 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 		add("m.created_by = $?::uuid", f.person)
 	}
 	if f.search != "" {
-		add(`(m.part_label ILIKE $? OR m.reference ILIKE $? OR m.notes ILIKE $? OR (m.ref_ok AND m.ref_title ILIKE $?))`, "%"+escapeLike(f.search)+"%")
+		add(`(m.part_label ILIKE $? OR `+movesSearchSQL+`)`, "%"+escapeLike(f.search)+"%")
 	}
 	if f.storage != "" {
 		add(`m.storage_node_id IN (WITH RECURSIVE s AS (SELECT id FROM storage_nodes WHERE id = $?::uuid
@@ -272,26 +244,12 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 // movesScope: Abteilungsumfang von inventory.view für die angemeldete Person.
 func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 	u := getUser(r)
-	f.uid, f.scopeAll, f.deps = u.ID, false, []string{}
-	for i, k := range movesRefKinds {
-		all, deps, ok, err := h.refPermScope(r, appViewPerm[k.Key], movesRefEditPerm[k.Key])
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		f.refKinds = append(f.refKinds, k.Key)
-		if !all {
-			f.refPermDeps[i] = deps
-		}
+	f.scopeAll, f.deps = false, []string{}
+	sight, err := h.movesRefSightFor(r)
+	if err != nil {
+		return err
 	}
-	if s := h.deptScopeFor(r.Context(), u.ID, string(u.Role)); s != nil {
-		f.refDeps = s.Departments
-		if f.refDeps == nil {
-			f.refDeps = []string{}
-		}
-	}
+	f.movesRefSight = sight
 	if h.actorIsAdmin(r) {
 		f.scopeAll = true
 		return nil
@@ -323,7 +281,7 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 	rows, err := h.db.Query(ctx, movesBaseSQL+`
 		SELECT m.id::text, m.created_at, m.type, m.qty, m.qty_before, m.qty_after, COALESCE(m.storage_node_id::text, ''),
 		       m.part_id::text, m.part_label, COALESCE(m.unit, ''), m.user_name, m.reference, m.notes,
-		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.ref_kind, COALESCE(m.ref_id::text, ''), m.ref_title, m.reserved, m.ref_ok, m.transfer_id IS NOT NULL
+		       COALESCE(m.eff::text, ''), COALESCE(i.name, ''), m.reserved, m.transfer_id IS NOT NULL, `+movesRefCols+`
 		  FROM m LEFT JOIN infrastructure i ON i.id = m.eff`+where+`
 		 ORDER BY m.created_at DESC, m.id DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
@@ -334,10 +292,10 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 	for rows.Next() {
 		var mv MovementRow
 		var qty, before, after float64
-		var refID string
-		var refOK, transfer bool
-		if err := rows.Scan(&mv.ID, &mv.at, &mv.TypeKey, &qty, &before, &after, &mv.StorageID, &mv.PartID, &mv.PartLabel, &mv.Unit,
-			&mv.User, &mv.Reference, &mv.Notes, &mv.InfraID, &mv.InfraName, &mv.RefKind, &refID, &mv.RefTitle, &mv.Reserved, &refOK, &transfer); err != nil {
+		var transfer bool
+		var ref movementRef
+		if err := rows.Scan(append([]any{&mv.ID, &mv.at, &mv.TypeKey, &qty, &before, &after, &mv.StorageID, &mv.PartID, &mv.PartLabel, &mv.Unit,
+			&mv.User, &mv.Reference, &mv.Notes, &mv.InfraID, &mv.InfraName, &mv.Reserved, &transfer}, ref.dest()...)...); err != nil {
 			return nil, err
 		}
 		mv.At = mv.at.In(workLocation).Format("02.01.2006 15:04")
@@ -348,14 +306,11 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		if mv.InfraPath == "" {
 			mv.InfraPath = mv.InfraName
 		}
-		if label, base, ok := movesRefKind(mv.RefKind); ok && refID != "" {
-			mv.RefLabel = label
-			if refOK {
-				mv.RefURL = base + refID
-			} else { // kein Recht für den Vorgang: nur die Art, kein Titel, kein Verweis
-				mv.RefTitle, mv.RefHidden = "", true
-			}
+		if mv.RefKind = ref.Kind; ref.Kind != "" { // ohne Sicht auf den Vorgang: nur die Art, kein Titel, kein Verweis
+			mv.RefLabel, mv.RefTitle, mv.RefURL = ref.target()
+			mv.RefHidden = !ref.ok
 		}
+		mv.Reference, mv.Notes = ref.texts(mv.Reference, mv.Notes)
 		out = append(out, mv)
 	}
 	return out, rows.Err()

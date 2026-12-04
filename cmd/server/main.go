@@ -330,6 +330,7 @@ func main() {
 	invHandler.StocktakePartsAllowed = webHandler.InventoryStocktakePartsAllowed                     // Inventur: Teile ergänzen und zuordnen nur, wenn die Person sie sieht (0.82.103)
 	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                                   // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)
 	invHandler.StocktakeNames = webHandler.InventoryStocktakeNames                                   // Inventur: Orte, die die Person nicht sehen darf, nicht beim Namen (0.82.103)
+	invHandler.MovementTexts = webHandler.InventoryMovementTexts                                     // Bewegungen: Vorgänge in Referenz und Notiz nur mit Sicht (0.82.104)
 	invHandler.StocktakeBooked = webHandler.StocktakeBooked                                          // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
 	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                            // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.104, record_material.go)
 	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")

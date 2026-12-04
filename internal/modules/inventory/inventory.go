@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 	"pdh/internal/core/addins"
 	"pdh/internal/core/stockscope"
 	"pdh/pkg/middleware"
@@ -479,7 +480,7 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 }
 
 // GetMovements: die letzten 50 Bewegungen eines Teils. Orte, die s nicht sieht, stehen ohne Kennung
-// und Namen.
+// und Namen. Referenz und Notiz kommen, wie sie gespeichert sind – Handler.movementTexts kürzt sie.
 func (r *Repository) GetMovements(ctx context.Context, s stockscope.Sight, partID string) ([]*StockMovement, error) {
 	vis := stockscope.NodeColVisibleSQL("sm.storage_node_id", 2)
 	rows, err := r.db.Query(ctx, `
@@ -752,6 +753,7 @@ type Handler struct {
 	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
 	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
 	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
+	MovementTexts         func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.104); nil = beide leer
 	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
 }
 
@@ -1040,7 +1042,24 @@ func (h *Handler) GetMovements(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 500, err.Error())
 		return
 	}
+	if err := h.movementTexts(r, movements); err != nil {
+		log.Error().Err(err).Str("component", "lager").Msg("vorgänge an lagerbewegungen")
+		response.Error(w, 500, "bewegungen nicht lesbar")
+		return
+	}
 	response.JSON(w, 200, movements)
+}
+
+// movementTexts: Referenz und Notiz nennen Vorgänge – nur so weit, wie die Person sie sehen darf (MovementTexts).
+// Ohne Prüfung: keine Texte.
+func (h *Handler) movementTexts(r *http.Request, moves []*StockMovement) error {
+	if h.MovementTexts != nil {
+		return h.MovementTexts(r, moves)
+	}
+	for _, m := range moves {
+		m.Reference, m.Notes = "", ""
+	}
+	return nil
 }
 
 func (h *Handler) GetStockLocations(w http.ResponseWriter, r *http.Request) {

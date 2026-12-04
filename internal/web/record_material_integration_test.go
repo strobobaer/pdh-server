@@ -996,7 +996,7 @@ func TestMaterialView(t *testing.T) {
 			u, err := h.users.GetByID(e.ctx, uid)
 			e.must(err)
 			r := httptest.NewRequest("GET", "/inventory/"+p, nil)
-			rows := h.partReservations(r.WithContext(context.WithValue(r.Context(), "user", u)), p, map[string]string{})
+			rows := h.partReservations(r.WithContext(context.WithValue(r.Context(), "user", u)), movesRefSight{}, p, map[string]string{})
 			for _, row := range rows {
 				if row.ID == res {
 					return row

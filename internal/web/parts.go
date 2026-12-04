@@ -677,46 +677,22 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Stock = h.partStockRows(ctx, id, paths)
 	data.StockValue = formatEuro(p.StockQty * p.Price)
-	data.Reservations = h.partReservations(r, id, paths)
+	refSight := h.movesRefSightOrNone(r) // Vorgänge und Anlagen an Reservierungen, Bewegungen und Verwendung
+	data.Reservations = h.partReservations(r, refSight, id, paths)
 
 	movMode := h.sortMode(r, "moves")
-	data.Movements = h.partMovements(ctx, id, paths, 150, movMode)
+	data.Movements = h.partMovements(ctx, refSight, id, paths, 150, movMode)
 	data.MovesBar = h.sortBar(r, "moves", movMode, r.URL.Path+"?tab=stock", "")
 	if movMode == listsort.Newest {
 		data.RecentMoves = data.Movements
 	} else {
-		data.RecentMoves = h.partMovements(ctx, id, paths, 5, listsort.Newest)
+		data.RecentMoves = h.partMovements(ctx, refSight, id, paths, 5, listsort.Newest)
 	}
 	if len(data.RecentMoves) > 5 {
 		data.RecentMoves = data.RecentMoves[:5]
 	}
 
-	if rows, err := h.db.Query(ctx, `
-		SELECT label, id, title, SUM(net)::float8, MAX(at) FROM (
-			SELECT 'Störung' AS label, '/faults/' || f.id AS id, f.title AS title,
-			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
-			FROM stock_movements sm JOIN faults f ON f.id = sm.fault_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Ticket', '/tickets/' || t.id, t.title, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN tickets t ON t.id = sm.ticket_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Aufgabe', '/tasks/' || ta.id, ta.title, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN tasks ta ON ta.id = sm.task_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Wartung', '/maintenance/tasks/' || m.id, m.title, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN maintenance_tasks m ON m.id = sm.maintenance_task_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Anlage', '/infrastructure/' || i.id, i.name, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN infrastructure i ON i.id = sm.infrastructure_id
-			WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in') AND sm.fault_id IS NULL AND sm.ticket_id IS NULL AND sm.task_id IS NULL AND sm.maintenance_task_id IS NULL
-		) x GROUP BY label, id, title ORDER BY MAX(at) DESC LIMIT 200`, id); err == nil {
-		for rows.Next() {
-			var us PartUsageRow
-			var qty float64
-			var at time.Time
-			if rows.Scan(&us.ModuleLabel, &us.URL, &us.Title, &qty, &at) == nil {
-				us.Qty, us.Date = formatQty(qty), at.Local().Format("02.01.2006")
-				data.Usage = append(data.Usage, us)
-			}
-		}
-		rows.Close()
-	}
+	data.Usage = h.partUsage(ctx, refSight, id)
 
 	if rows, err := h.db.Query(ctx, `SELECT DISTINCT category FROM spare_parts WHERE category <> '' ORDER BY category`); err == nil {
 		for rows.Next() {
@@ -752,13 +728,14 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 // partReservations: offene Reservierungen eines Teils; paths = Pfad je Ort. „Zurückbuchen“ steht nur,
 // wo es geht: am Vorgang nach der Regel in record_material.go (je Vorgang einmal geprüft), an einer
 // Anlage wie bisher – dort prüft der Server beim Buchen.
-func (h *Handler) partReservations(r *http.Request, partID string, paths map[string]string) []PartReservationRow {
+func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID string, paths map[string]string) []PartReservationRow {
 	res, err := h.inv.Reservations(r.Context(), partID)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("reservierungen des teils laden")
 		return nil
 	}
 	out := make([]PartReservationRow, 0, len(res))
+	visible := h.reservationsVisible(r.Context(), sight, partID)
 	checked := map[string]int{} // Vorgang → Code der Prüfung
 	for _, rv := range res {
 		code := 0
@@ -769,12 +746,88 @@ func (h *Handler) partReservations(r *http.Request, partID string, paths map[str
 				checked[typ+rv.RefID] = code
 			}
 		}
+		if !visible[rv.ID] { // nur die Art, kein Titel, kein Verweis
+			rv.RefTitle, rv.RefURL = "", ""
+		}
+		href, label := movesLink(rv.KindLabel, rv.RefTitle, rv.RefURL)
 		out = append(out, PartReservationRow{
 			CanReturn: code == 0, Archived: code == inventory.ErrRecordArchived.Status,
-			ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: rv.KindLabel + ": " + rv.RefTitle, RefURL: rv.RefURL,
+			ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: label, RefURL: href,
 			Path: paths[rv.StorageNodeID], Qty: formatQty(rv.Qty), QtyRaw: rv.Qty, User: rv.CreatedByName,
 			Date: rv.CreatedAt.Local().Format("02.01.2006 15:04"),
 		})
+	}
+	return out
+}
+
+// reservationsVisible: Reservierungen eines Teils, deren Vorgang (oder Anlage) die Person sehen darf – dieselbe
+// Regel wie bei den Bewegungen (movement_ref.go). Fehler: keine.
+func (h *Handler) reservationsVisible(ctx context.Context, sight movesRefSight, partID string) map[string]bool {
+	out := map[string]bool{}
+	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+` SELECT rv.id::text, CASE rv.kind WHEN 'fault' THEN `+movesRefVisibleSQL("fault", 2)+`
+		       WHEN 'ticket' THEN `+movesRefVisibleSQL("ticket", 2)+` WHEN 'task' THEN `+movesRefVisibleSQL("task", 2)+`
+		       WHEN 'maintenance_task' THEN `+movesRefVisibleSQL("maintenance", 2)+`
+		       WHEN 'infrastructure' THEN `+movesRefVisibleSQL("infrastructure", 2)+` ELSE false END
+		FROM spare_part_reservations rv
+		LEFT JOIN faults f ON rv.kind = 'fault' AND f.id = rv.ref_id
+		LEFT JOIN tickets t ON rv.kind = 'ticket' AND t.id = rv.ref_id
+		LEFT JOIN tasks tk ON rv.kind = 'task' AND tk.id = rv.ref_id
+		LEFT JOIN maintenance_tasks mt ON rv.kind = 'maintenance_task' AND mt.id = rv.ref_id
+		LEFT JOIN infrastructure ri ON rv.kind = 'infrastructure' AND ri.id = rv.ref_id
+		WHERE rv.part_id = $1::uuid`, append([]any{partID}, sight.recArgs()...)...)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierungen")
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var ok bool
+		if rows.Scan(&id, &ok) == nil && ok {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// partUsage: wofür ein Teil verbraucht wurde, je Vorgang (oder Anlage) eine Zeile; ohne Sicht auf ihn nur Art
+// und Menge.
+func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID string) []PartUsageRow {
+	from := func(label, base, kind, alias, table, title, col, more string) string {
+		return `SELECT '` + label + `' AS label, '` + base + `' || ` + alias + `.id AS url, ` + alias + `.` + title + `::text AS title, ` + movesRefVisibleSQL(kind, 2) + ` AS ok,
+			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
+			FROM stock_movements sm JOIN ` + table + ` ` + alias + ` ON ` + alias + `.id = sm.` + col + ` WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')` + more
+	}
+	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+`
+		SELECT label, url, title, ok, SUM(net)::float8, MAX(at) FROM (
+			`+strings.Join([]string{
+		from("Störung", "/faults/", "fault", "f", "faults", "title", "fault_id", ""),
+		from("Ticket", "/tickets/", "ticket", "t", "tickets", "title", "ticket_id", ""),
+		from("Aufgabe", "/tasks/", "task", "tk", "tasks", "title", "task_id", ""),
+		from("Wartung", "/maintenance/tasks/", "maintenance", "mt", "maintenance_tasks", "title", "maintenance_task_id", ""),
+		from("Anlage", "/infrastructure/", "infrastructure", "ri", "infrastructure", "name", "infrastructure_id",
+			" AND sm.fault_id IS NULL AND sm.ticket_id IS NULL AND sm.task_id IS NULL AND sm.maintenance_task_id IS NULL"),
+	}, ` UNION ALL `)+`
+		) x GROUP BY label, url, title, ok ORDER BY MAX(at) DESC LIMIT 200`, append([]any{partID}, sight.recArgs()...)...)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils laden")
+		return nil
+	}
+	defer rows.Close()
+	var out []PartUsageRow
+	for rows.Next() {
+		var us PartUsageRow
+		var qty float64
+		var at time.Time
+		var ok bool
+		if rows.Scan(&us.ModuleLabel, &us.URL, &us.Title, &ok, &qty, &at) != nil {
+			continue
+		}
+		if !ok {
+			us.URL, us.Title = "", movesNoAccess
+		}
+		us.Qty, us.Date = formatQty(qty), at.Local().Format("02.01.2006")
+		out = append(out, us)
 	}
 	return out
 }

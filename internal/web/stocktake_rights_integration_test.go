@@ -46,6 +46,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
 	a.ih.StocktakeNames = e.h.InventoryStocktakeNames
 	a.ih.StocktakeItems = e.h.InventoryStocktakeItems
+	a.ih.MovementTexts = e.h.InventoryMovementTexts
 	rt := chi.NewRouter()
 	rt.Mount("/api/v1/inventory", a.ih.Routes("test-secret"))
 	rt.Mount("/api/v1/storage", a.sh.Routes("test-secret"))
@@ -457,7 +458,7 @@ func TestStocktakeHooksWired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed", "StocktakeNames", "StocktakeItems"} {
+	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed", "StocktakeNames", "StocktakeItems", "MovementTexts"} {
 		if !strings.Contains(string(b), "invHandler."+n+" = webHandler.Inventory"+n) {
 			t.Errorf("main.go: %s nicht eingehängt", n)
 		}
