@@ -17,8 +17,9 @@
 --      oder ihnen ein Ende gab). Bei allen anderen bleibt die Spalte leer – für sie
 --      gilt die Frist wie bisher.
 --   3. Historie bleibt Archiv: Was im Fremdsystem schon vor dem Stichtag des Profils
---      beendet war, wird weiter nach dem echten Enddatum archiviert. Die Regel steht nur in pdh_import_history(); Nachtlauf
---      (archive.Due) und diese Migration fragen sie.
+--      beendet war, wird weiter nach dem echten Enddatum archiviert. Die Regel steht
+--      nur in pdh_import_history(); Nachtlauf (archive.Due) und diese Migration fragen
+--      sie.
 --   4. Einmalig: Vorgänge aus dem Abgleich, die nicht von einer Person archiviert
 --      wurden, keine Historie sind und deren Frist danach noch läuft (oder 0 = nie),
 --      kommen aus dem Archiv zurück und stehen wieder unter „Erledigt“. Geöffnet
@@ -120,6 +121,18 @@ $$ LANGUAGE plpgsql;
 
 -- ── Historie aus dem Fremdsystem ─────────────────────────────────────────
 
+-- Zeitpunkt aus einem gemerkten Fremdwert; leer oder unlesbar: NULL, nie ein Fehler.
+CREATE OR REPLACE FUNCTION pdh_seen_time(p_value text) RETURNS timestamptz AS $$
+BEGIN
+    IF COALESCE(p_value, '') !~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' THEN
+        RETURN NULL;
+    END IF;
+    RETURN p_value::timestamptz;
+EXCEPTION WHEN data_exception THEN
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql STABLE;
+
 -- Ist der Vorgang (Art p_kind wie in archive.Kinds, Abschluss p_closed) Historie? Dann
 -- zählt für das Archiv sein echtes Enddatum, nicht die Übernahme ins PDH. Zum Ändern der
 -- Regel reicht eine neue Migration, die diese Funktion ersetzt.
@@ -129,10 +142,14 @@ $$ LANGUAGE plpgsql;
 --   sagt („Beendet am“ gewinnt, und der Status kann falsch übersetzt sein). Nur ohne
 --   gesetztes „Beendet am“ zählt ein abgeschlossener Status. Ein Stillstand, den der
 --   Abgleich zu einer Störmeldung führt, folgt deren Verknüpfung (Stillstand Ende).
+--   Mit dem Stichtag verglichen wird das Ende aus dem Fremdsystem – nicht eines, das jemand
+--   im PDH berichtigt hat; p_closed nur, wenn das Fremdsystem keines (Lesbares) nennt.
 --   Profil gelöscht: beendet vor dem Tag der Übernahme. Kein Import: nie.
 CREATE OR REPLACE FUNCTION pdh_import_history(p_kind text, p_id uuid, p_closed timestamptz) RETURNS boolean AS $$
     SELECT COALESCE(
-        (SELECT bool_and(p_closed < COALESCE(p.notify_from, date_trunc('day', l.created_at))
+        (SELECT bool_and(COALESCE(pdh_seen_time(CASE WHEN p_kind = 'downtime' AND l.ref_type = 'fault'
+                                                     THEN l.seen_values->>'downtime_end' ELSE l.seen_values->>'closed_at' END), p_closed)
+                             < COALESCE(p.notify_from, date_trunc('day', l.created_at))
                          AND CASE WHEN p_kind = 'downtime' AND l.ref_type = 'fault'
                                   THEN COALESCE(l.seen_values->>'downtime_end', '') <> ''
                                   ELSE COALESCE(l.seen_values->>'closed_at', '') <> ''
@@ -207,13 +224,16 @@ SELECT ref_type, ref_id,
 
 -- Stillstände, die der Abgleich zu einer Störmeldung führt, haben keinen eigenen
 -- Herkunftseintrag; created_at ist bei ihnen der Zeitpunkt im PDH. Das Ende kann
--- später gekommen sein (Verlauf der Störmeldung).
+-- später gekommen sein (Verlauf der Störmeldung). Hat ihn eine Person archiviert, steht
+-- das in seinem eigenen Verlauf.
 INSERT INTO pdh_import_seen (ref_type, ref_id, seen_at, hand_archived, hand_closed)
 SELECT 'downtime', d.id,
        GREATEST(d.created_at, (SELECT max(r.created_at) FROM record_history r
                                 WHERE r.ref_type = 'fault' AND r.ref_id = d.fault_id AND r.action = 'sync'
                                   AND r.field_name = 'downtime_end' AND COALESCE(r.new_value, '') <> '')),
-       NULL, false
+       (SELECT max(r.created_at) FROM record_history r JOIN users u ON u.id = r.created_by
+         WHERE r.ref_type = 'downtime' AND r.ref_id = d.id AND r.action = 'archive' AND NOT u.is_bot),
+       false
   FROM downtimes d
  WHERE d.origin = 'sync' AND d.ended_at IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM pdh_import_seen s WHERE s.ref_type = 'downtime' AND s.ref_id = d.id);
@@ -243,9 +263,10 @@ SELECT k.ref_type,
 
 -- „Nicht von einer Person archiviert“: archived_by ist leer oder ein technischer
 -- Benutzer, kein Eintrag „Datensatz archiviert“ einer Person zu diesem Archivieren,
--- nicht im Leitstand verworfen. Historie bleibt, auch bei 0 Tagen. Ohne archived_by (ältere Versionen archivierten beim
--- Abschluss) entscheidet, wer den Vorgang erledigt hat. Bedingung der Frist wie
--- archive.Due – was hier zurückkommt, archiviert der nächste Nachtlauf nicht wieder.
+-- nicht im Leitstand verworfen. Historie bleibt, auch bei 0 Tagen. Ohne archived_by
+-- (ältere Versionen archivierten beim Abschluss) entscheidet, wer den Vorgang erledigt
+-- hat. Bedingung der Frist wie archive.Due – was hier zurückkommt, archiviert der
+-- nächste Nachtlauf nicht wieder.
 WITH back AS (
     UPDATE tickets t SET archived_at = NULL, archived_by = NULL
       FROM pdh_import_seen s, pdh_archive_days d

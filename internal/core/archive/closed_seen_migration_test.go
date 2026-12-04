@@ -142,6 +142,13 @@ func TestClosedSeenMigration(t *testing.T) {
 			hist: []hist{origin(200)}, wantSeen: 200},
 		{name: "Rüstzeit, Historie", kind: "setup", archived: 1, archivedBy: systemUser, seen: `{"status":"open","closed_at":"2026-01-01T00:00:00Z"}`,
 			hist: []hist{origin(3), auto}, wantSeen: 3},
+		{name: "Stillstand zur Störmeldung, von Hand archiviert (Verlauf)", kind: "downtime", withFault: true, ended: 20, seen: `{"downtime_end":"x"}`, created: 3,
+			archived: 1, archivedBy: systemUser, hist: []hist{{"archive", "archived_at", "x", "Datensatz archiviert", "person", 1}}, wantSeen: 3},
+		// Das Ende im Fremdsystem zählt, nicht ein im PDH berichtigtes (hier 150 bzw. 20 Tage her).
+		{name: "Ende im PDH berichtigt, im Fremdsystem nach dem Stichtag", kind: "ticket", archived: 1, archivedBy: systemUser,
+			seen: `{"closed_at":"` + day(20).UTC().Format("2006-01-02T15:04:05Z") + `"}`, hist: []hist{origin(5), auto}, wantBack: true, wantSeen: 5},
+		{name: "Ende im PDH berichtigt, im Fremdsystem vor dem Stichtag", kind: "ticket", ended: 20, archived: 1, archivedBy: systemUser,
+			seen: `{"closed_at":"` + day(40).UTC().Format("2006-01-02T15:04:05Z") + `"}`, hist: []hist{origin(5), auto}, wantSeen: 5},
 		{name: "Stillstand zur Störmeldung, Historie", kind: "downtime", withFault: true, created: 3, archived: 1, archivedBy: systemUser,
 			seen: `{"downtime_end":"2026-01-01T00:00:00Z"}`, hist: []hist{auto}, wantSeen: 3},
 		{name: "Frist 0: alle zurück", kind: "fault", archived: 100, archivedBy: systemUser, hist: []hist{origin(200)}, wantBack: true, wantSeen: 200},
