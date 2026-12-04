@@ -542,12 +542,9 @@ func (p *syncMapProposal) fill(in []syncPropInput, tree *syncAssetTree, catalogs
 	for _, c := range news {
 		order = append(order, c)
 	}
-	sort.Slice(order, func(a, b int) bool {
-		if len(order[a].segs) != len(order[b].segs) {
-			return len(order[a].segs) < len(order[b].segs)
-		}
-		return syncPathKey(order[a].segs) < syncPathKey(order[b].segs)
-	})
+	// Trennzeichen \x1f ist kleiner als jedes Zeichen im Namen: jede Anlage steht direkt vor
+	// ihren Unteranlagen.
+	sort.Slice(order, func(a, b int) bool { return syncPathKey(order[a].segs) < syncPathKey(order[b].segs) })
 	level := map[int]int{} // Platz → neue Ebenen bis hier
 	blocked := map[string]string{}
 	assets := []syncPropAsset{}
