@@ -1972,6 +1972,29 @@ und 3 drückt bis auf Weiteres der Anwender.
     Beschreibung und Priorität haben keinen Verlauf, Handänderungen daran sind nicht
     erkennbar.
 
+49. **0.82.105 KI-Vorschlag für Unteranlagen und Zuordnungsliste, Reiter „Vorgänge“ ohne
+    Grenze** (Anwender 04.12.2026: Wahl „B“ und „Die Historie soll in der Anlage immer
+    sichtbar bleiben“; Entwurf `docs/superpowers/specs/2026-12-04-ki-zuordnung-design.md`,
+    Branch `feature/ki-zuordnung`, gebaut, Korrekturrunde nach der Prüfung durch Claude und
+    Codex erledigt). Werkzeug `sync_map_propose` (Schreib-Schlüssel, `sync.edit` am Profil,
+    öffnet die Fremddatenbank nicht) speichert nur einen Vorschlag (`mcp_proposals`, Art
+    `sync_map`, **Migration 252**); die Seite `/ki-vorschlag/{id}` zeigt neue Anlagen und
+    Nummern „Bisher → Neu“, `POST /ki-vorschlag/{id}/uebernehmen` legt an und ändert in einer
+    Transaktion (`mcp_syncmap.go`, `mcp_syncmap_page.go`, `extsync/mapentries_tx.go`). Kein
+    neues Recht: `sync.edit` am Profil, je Anlage `infrastructure.edit`; Feldsatz-Vorschläge
+    behalten ihre Route und `fieldsets.manage`. Entscheidungen: Das Profil ist danach immer
+    Entwurf (wie beim Speichern der Zuordnungen), auch ein scharfes; seit dem Vorschlag
+    geänderte Nummern und vorhandene Anlagen mit anderem Typ sind nicht vorausgewählt; ohne
+    Recht am Profil nur der Vorschlag ohne jetzigen Stand; bei einer Verklemmung ein zweiter
+    Versuch. Reiter „Vorgänge“ (`infra_records.go`): Zahlen je Zustand zur Filterung, „Weitere
+    laden“ je 200 über eine Seitenmarke, Abteilungssicht einmal je Anlage (3000 Vorgänge rund
+    25 ms). Dazu: Kästen im Handbuch, Änderungshinweis beim Archivieren. Geparkt (klein): Eine
+    Wartung wandert beim Erledigen nach oben und fehlt dann zwischen zwei Seiten bis zum
+    Neuladen; ein laufender Trockenlauf kann das Profil nach dem Übernehmen wieder auf
+    „Getestet“ setzen (`MarkTest`, Bestand); im Pfad einer sichtbaren Anlage stehen die Namen
+    ihrer Vorfahren auch aus anderen Abteilungen (Bestand); jede neue Zwischenebene braucht
+    eine Nummer im Fremdsystem.
+
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
