@@ -43,6 +43,8 @@ func TestCopilotStockSight(t *testing.T) {
 	e.exec(`UPDATE infrastructure SET parent_id = $2::uuid WHERE id = $1::uuid`, sub, plant)
 	e.exec(`UPDATE spare_parts SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, partA, plant)
 	e.exec(`UPDATE spare_parts SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, partB, sub)
+	hidden := e.part("VERSTECKT-TEIL ", plant) // ausgeblendet: steht nirgends, auch nicht mit Recht überall
+	e.exec(`UPDATE spare_parts SET hidden_at = now() WHERE id = $1::uuid`, hidden)
 	const foreign = "Lagerort einer anderen Abteilung"
 	for _, c := range []struct {
 		name, tool string
@@ -61,7 +63,7 @@ func TestCopilotStockSight(t *testing.T) {
 		if got := tool(inA, c.tool, c.args); strings.Contains(got, "GEHEIM") || !strings.Contains(got, c.own) {
 			t.Errorf("%s, Recht nur in A: %s", c.name, got)
 		}
-		if got := tool(all, c.tool, c.args); !strings.Contains(got, c.allText) || strings.Contains(got, foreign) {
+		if got := tool(all, c.tool, c.args); !strings.Contains(got, c.allText) || strings.Contains(got, foreign) || strings.Contains(got, "VERSTECKT") {
 			t.Errorf("%s, Recht überall: %s", c.name, got)
 		}
 		if got := tool(none, c.tool, c.args); strings.Contains(got, "GEHEIM") || strings.Contains(got, "OFFEN") {

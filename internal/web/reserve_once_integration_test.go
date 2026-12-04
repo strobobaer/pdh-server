@@ -55,6 +55,27 @@ func TestReserveOnce(t *testing.T) {
 		if n := e.pendingCount(k, id); n != 5 {
 			t.Errorf("%s: %d Reservierungen, erwartet 5", k.typ, n)
 		}
+		// inzwischen entfernt: dieselbe Kennung bucht neu, auch bei gleichzeitigen Anfragen genau einmal
+		e.want(k.typ+" entfernen", e.as(tech, "DELETE", k.api+id+"/pending-parts/"+first, nil), 200, "")
+		before := free()
+		var both sync.WaitGroup
+		again := make([]string, 3)
+		for i := range again {
+			both.Add(1)
+			go func() {
+				defer both.Done()
+				if w := send(tech, k, id, once, 2); w.Code == http.StatusCreated {
+					again[i] = pendingID(t, w)
+				}
+			}()
+		}
+		both.Wait()
+		if again[0] == "" || again[0] == first || again[1] != again[0] || again[2] != again[0] || e.pendingCount(k, id) != 5 || free() != before-2 {
+			t.Errorf("%s, entfernt und wiederholt: %v (vorher %s), %d Reservierungen, frei %v statt %v", k.typ, again, first, e.pendingCount(k, id), free(), before-2)
+		}
+		if x := pendingID(t, send(tech, k, id, once, 2)); x != again[0] || e.pendingCount(k, id) != 5 {
+			t.Errorf("%s, danach wiederholt: %s, erwartet %s", k.typ, x, again[0])
+		}
 		// gescheitert: die Kennung ist wieder frei
 		if w := send(tech, k, id, once+"b", 5000); w.Code != http.StatusBadRequest {
 			t.Errorf("%s: zu viel: HTTP %d %s", k.typ, w.Code, w.Body.String())

@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 04.12.2026, 0.82.105 auf main)
+### Offene Punkte (Stand 04.12.2026, 0.82.106 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2027,6 +2027,10 @@ und 3 drückt bis auf Weiteres der Anwender.
     Wartungsauftrag bleibt eine Reservierung liegen, die genau während des Abschlusses entsteht
     (sie lässt sich am erledigten Auftrag entfernen); Wettlauf Abteilungswechsel eines Lagerorts
     gegen die Buchung; zwei Ablehnungen im selben Augenblick zeigen in der Statusleiste nur eine;
+    die Tasten „Verbraucht“ und „Zurückbuchen“ an Anlagen verlangen auch das Recht am
+    Lagerort, der Server nicht (so gewollt); wird das Reservieren-Fenster nach dem Zeitlimit
+    geschlossen und neu geöffnet, bekommt die Buchung eine neue Einmal-Kennung; am Terminal
+    mit Karte steht beim Zurückbuchen an einer Anlage der Systembenutzer als Buchender;
     `GET …/pending-parts` unterscheidet fremd (403) und unbekannt (200 leer); Teileseite prüft
     das Recht je Vorgang mit offener Reservierung einzeln; die Suche kennt in anderen Sprachen
     nur die deutschen Arten; 400 ms Wartezeit vor Enter in „Menge“ gilt nach jeder Auswahl;

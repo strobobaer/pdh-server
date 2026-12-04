@@ -631,7 +631,7 @@ func (d *copilotData) assetOverview(ctx context.Context, q string) (string, erro
 	}
 	if d.can("inventory.view") {
 		rows, err := d.h.db.Query(ctx, `WITH `+stockPartDeptCTE+` SELECT part_number||' '||name||' (Bestand '||stock_qty::text||' '||unit||')' FROM spare_parts
-			WHERE active AND infrastructure_id::text = ANY($1) AND `+stockPartVisibleSQL("", 2)+` ORDER BY name LIMIT 30`, sub, d.stock.Arg())
+			WHERE active AND hidden_at IS NULL AND infrastructure_id::text = ANY($1) AND `+stockPartVisibleSQL("", 2)+` ORDER BY name LIMIT 30`, sub, d.stock.Arg())
 		if err == nil {
 			var parts []string
 			for rows.Next() {
