@@ -70,7 +70,14 @@ type StructureInput struct {
 	Sight stockscope.Sight
 }
 
-// ChangeStructure speichert Name, Angaben, Art und Lage eines Knotens.
+// ErrNodeGone, ErrTargetGone: den Knoten bzw. das Ziel gibt es nicht (mehr).
+var (
+	ErrNodeGone   = errors.New("Knoten nicht gefunden")
+	ErrTargetGone = errors.New("Ziel nicht gefunden")
+)
+
+// ChangeStructure speichert Name, Angaben, Art und Lage eines Knotens. Fehlt der Knoten oder das Ziel:
+// ErrNodeGone, ErrTargetGone.
 func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureInput) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
@@ -82,13 +89,13 @@ func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureIn
 	}
 	n := findNode(tree, id)
 	if n == nil {
-		return errors.New("Knoten nicht gefunden")
+		return ErrNodeGone
 	}
 	var parent *Node
 	siblings := tree
 	if in.ParentID != nil {
 		if parent = findNode(tree, *in.ParentID); parent == nil {
-			return errors.New("Ziel nicht gefunden")
+			return ErrTargetGone
 		}
 		siblings = parent.Children
 	}

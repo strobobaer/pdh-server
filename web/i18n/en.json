@@ -2075,7 +2075,7 @@
  "Unverändert": "Unchanged",
  "Entfallen": "Dropped",
  "neue Anlage abgewählt": "new asset deselected",
- "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken.": "Numbers that someone has changed since the proposal are not ticked. Tick them deliberately to overwrite.",
+ "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken. Braucht die Nummer eine neue Anlage, zuerst die neue Anlage anhaken.": "Numbers that someone has changed since the proposal are not ticked. Tick them deliberately to overwrite. If the number needs a new asset, tick the new asset first.",
  "Neue Anlagen": "New assets",
  "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt.": "This asset exists by now – it is used, not created again.",
  "Entfällt, weil die Anlage darüber abgewählt ist.": "Dropped because the asset above it is deselected.",

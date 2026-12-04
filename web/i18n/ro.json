@@ -2075,7 +2075,7 @@
  "Unverändert": "Neschimbate",
  "Entfallen": "Omise",
  "neue Anlage abgewählt": "instalația nouă deselectată",
- "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken.": "Numerele modificate de cineva după propunere nu sunt bifate. Bifați-le în mod conștient pentru a le suprascrie.",
+ "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken. Braucht die Nummer eine neue Anlage, zuerst die neue Anlage anhaken.": "Numerele modificate de cineva după propunere nu sunt bifate. Bifați-le în mod conștient pentru a le suprascrie. Dacă numărul are nevoie de o instalație nouă, bifați mai întâi instalația nouă.",
  "Neue Anlagen": "Instalații noi",
  "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt.": "Această instalație există între timp – va fi folosită, nu creată din nou.",
  "Entfällt, weil die Anlage darüber abgewählt ist.": "Omisă, deoarece instalația de deasupra este deselectată.",

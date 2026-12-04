@@ -269,7 +269,7 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 	return out
 }
 
-const timeListSelect = `SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+const timeListSelect = `SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 	       te.started_at, te.ended_at, te.duration_min, te.created_at,
 	       te.infrastructure_id, COALESCE(i.name, ''), TRIM(u.first_name || ' ' || u.last_name),
 	       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id,

@@ -68,14 +68,15 @@ func (h *Handler) loadStockPaths(ctx context.Context, sc stockScope) ([]partnerO
 	if h.db == nil {
 		return nil, byID, foreign, nil
 	}
-	vis := stockNodeVisibleSQL("n", 1)
+	// die Sicht einmal je Ort, nicht je Ebene: storage_department ist selbst rekursiv
 	rows, err := h.db.Query(ctx, `
-		WITH RECURSIVE t AS (
-			SELECT n.id, `+vis+` AS vis, CASE WHEN `+vis+` THEN n.name::text ELSE '' END AS path
-			FROM storage_nodes n WHERE n.parent_id IS NULL AND n.active
+		WITH RECURSIVE n AS MATERIALIZED (
+			SELECT s.id, s.parent_id, s.name::text AS name, `+stockNodeVisibleSQL("s", 1)+` AS vis FROM storage_nodes s WHERE s.active
+		), t AS (
+			SELECT n.id, n.vis, CASE WHEN n.vis THEN n.name ELSE '' END AS path FROM n WHERE n.parent_id IS NULL
 			UNION ALL
-			SELECT n.id, `+vis+`, CASE WHEN `+vis+` THEN (CASE WHEN t.path = '' THEN n.name::text ELSE t.path || ' › ' || n.name END) ELSE t.path END
-			FROM storage_nodes n JOIN t ON n.parent_id = t.id WHERE n.active
+			SELECT n.id, n.vis, CASE WHEN n.vis THEN (CASE WHEN t.path = '' THEN n.name ELSE t.path || ' › ' || n.name END) ELSE t.path END
+			FROM n JOIN t ON n.parent_id = t.id
 		) SELECT id::text, vis, path FROM t ORDER BY path`, sc.Arg())
 	if err != nil {
 		return nil, byID, foreign, err

@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // Feldsätze über den KI-Zugang (mcp_fieldsets.go): Werkzeuge, Prüfung der Vorschläge,
@@ -119,6 +121,35 @@ func TestMCPProposalGate(t *testing.T) {
 	}
 	if _, _, _, _, hit := matchGate("POST", "/ki-vorschlag/"+id+"/verwerfen"); hit {
 		t.Error("Verwerfen darf auch, wer den Vorschlag gemacht hat – nicht in gateRules")
+	}
+}
+
+// K10: Wer die Adresse einer Taste direkt öffnet (neu laden, Verlauf, nach der Anmeldung), landet auf der Seite.
+func TestMCPProposalActionGet(t *testing.T) {
+	id := "11111111-1111-4111-8111-111111111111"
+	h := &Handler{}
+	routes := map[string]http.Handler{}
+	if err := chi.Walk(h.Routes(), func(method, route string, hd http.Handler, _ ...func(http.Handler) http.Handler) error {
+		routes[method+" "+route] = hd
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, what := range []string{"uebernehmen", "verwerfen"} {
+		hd := routes["GET /ki-vorschlag/{id}/"+what]
+		if hd == nil {
+			t.Errorf("GET …/%s fehlt", what)
+			continue
+		}
+		rt := chi.NewRouter()
+		rt.Get("/ki-vorschlag/{id}/"+what, hd.ServeHTTP)
+		for path, want := range map[string]string{id: "/ki-vorschlag/" + id, "kaputt": "", "%2F%2Fboese.example": ""} {
+			w := httptest.NewRecorder()
+			rt.ServeHTTP(w, httptest.NewRequest("GET", "/ki-vorschlag/"+path+"/"+what, nil))
+			if got := w.Header().Get("Location"); got != want || (want == "") != (w.Code == http.StatusNotFound) {
+				t.Errorf("GET %s/%s: HTTP %d nach %q, erwartet %q", path, what, w.Code, got, want)
+			}
+		}
 	}
 }
 

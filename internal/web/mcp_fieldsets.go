@@ -794,6 +794,16 @@ func (h *Handler) MCPProposalPage(w http.ResponseWriter, r *http.Request) {
 	h.renderMCPProposal(w, r, p, http.StatusOK, "", "")
 }
 
+// MCPProposalActionGet: GET auf eine der Tasten (neu laden, Verlauf, nach der Anmeldung) zeigt den Vorschlag.
+func (h *Handler) MCPProposalActionGet(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	if !bareUUIDRe.MatchString(id) {
+		http.NotFound(w, r)
+		return
+	}
+	http.Redirect(w, r, "/ki-vorschlag/"+id, http.StatusSeeOther)
+}
+
 // MCPProposalApplyWeb: POST /ki-vorschlag/{id} – Feldsatz anlegen (fieldsets.manage, auch
 // in gateRules). Der Name ist änderbar; alles andere kommt aus dem Vorschlag. Vorschläge für
 // Zuordnungslisten haben ihre eigene Route mit ihrem Recht (MCPSyncMapApplyWeb).

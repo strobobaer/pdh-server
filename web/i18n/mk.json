@@ -2075,7 +2075,7 @@
  "Unverändert": "Непроменети",
  "Entfallen": "Отпаднати",
  "neue Anlage abgewählt": "новата постројка не е избрана",
- "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken.": "Броевите што некој ги сменил по предлогот не се штиклирани. За презапишување штиклирајте ги свесно.",
+ "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken. Braucht die Nummer eine neue Anlage, zuerst die neue Anlage anhaken.": "Броевите што некој ги сменил по предлогот не се штиклирани. За презапишување штиклирајте ги свесно. Ако на бројот му треба нова постројка, прво штиклирајте ја новата постројка.",
  "Neue Anlagen": "Нови постројки",
  "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt.": "Оваа постројка веќе постои – ќе се користи, нема да се создаде повторно.",
  "Entfällt, weil die Anlage darüber abgewählt ist.": "Отпаѓа бидејќи постројката над неа не е избрана.",

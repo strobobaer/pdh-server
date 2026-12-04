@@ -197,10 +197,11 @@ func (h *Handler) storageMove(r *http.Request, id, parent, from string) (string,
 		in.ParentID = &parent
 	}
 	if err := h.storage.ChangeStructure(ctx, id, in); err != nil {
-		if strings.Contains(err.Error(), "nicht gefunden") {
-			return "", treeMoveFail(http.StatusNotFound, err.Error())
+		code := http.StatusBadRequest
+		if errors.Is(err, storage.ErrNodeGone) || errors.Is(err, storage.ErrTargetGone) {
+			code = http.StatusNotFound
 		}
-		return "", treeMoveFail(http.StatusBadRequest, h.errText(r, err))
+		return "", treeMoveFail(code, h.errText(r, err))
 	}
 	name := func(nid string) string {
 		if nid == "" {

@@ -2075,7 +2075,7 @@
  "Unverändert": "Değişmeyen",
  "Entfallen": "Atlanan",
  "neue Anlage abgewählt": "yeni tesisin seçimi kaldırıldı",
- "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken.": "Öneriden sonra birinin değiştirdiği numaralar işaretli değil. Üzerine yazmak için bilerek işaretleyin.",
+ "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken. Braucht die Nummer eine neue Anlage, zuerst die neue Anlage anhaken.": "Öneriden sonra birinin değiştirdiği numaralar işaretli değil. Üzerine yazmak için bilerek işaretleyin. Numara yeni bir tesis gerektiriyorsa önce yeni tesisi işaretleyin.",
  "Neue Anlagen": "Yeni tesisler",
  "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt.": "Bu tesis artık var – yeniden oluşturulmaz, mevcut olan kullanılır.",
  "Entfällt, weil die Anlage darüber abgewählt ist.": "Üstündeki tesisin seçimi kaldırıldığı için atlanır.",
