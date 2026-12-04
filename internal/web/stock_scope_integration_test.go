@@ -281,9 +281,9 @@ func TestNoLockoutAfterMigration(t *testing.T) {
 		s.must(err)
 		var parts, nodesSeen []string
 		s.must(s.pool.QueryRow(s.ctx, `WITH `+stockPartDeptCTE+` SELECT COALESCE(array_agg(sp.id::text ORDER BY sp.id), '{}')
-			FROM spare_parts sp WHERE sp.id = ANY($1::uuid[]) AND `+stockPartVisibleSQL("sp", 2), []string{pA, pFree}, sc.sqlDepts()).Scan(&parts))
+			FROM spare_parts sp WHERE sp.id = ANY($1::uuid[]) AND `+stockPartVisibleSQL("sp", 2), []string{pA, pFree}, sc.Arg()).Scan(&parts))
 		s.must(s.pool.QueryRow(s.ctx, `SELECT COALESCE(array_agg(n.id::text ORDER BY n.id), '{}')
-			FROM storage_nodes n WHERE n.id = ANY($1::uuid[]) AND `+stockNodeVisibleSQL("n", 2), []string{root, shelf}, sc.sqlDepts()).Scan(&nodesSeen))
+			FROM storage_nodes n WHERE n.id = ANY($1::uuid[]) AND `+stockNodeVisibleSQL("n", 2), []string{root, shelf}, sc.Arg()).Scan(&nodesSeen))
 		var wantParts, wantNodes []string
 		if c.uid == editA {
 			wantParts = append(wantParts, pA)

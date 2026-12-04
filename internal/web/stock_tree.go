@@ -83,9 +83,9 @@ func stockNodeIcon(typ string) string {
 // visibleStockNodes: die Orte, die die Person sieht, in Baumreihenfolge (je Ebene nach Art
 // und Name wie storage.GetTree). Inaktive und fremde Orte fehlen; ein sichtbarer Ort unter
 // ihnen hängt am nächsten sichtbaren Vorfahren (ohne einen: oberste Ebene), und sein Pfad
-// nennt nur sichtbare Namen. inAny wie bei stockScope.seesDepts (deptListHas).
+// nennt nur sichtbare Namen. inAny wie bei stockscope.Sight.Sees (deptListHas).
 func visibleStockNodes(all []stockNode, sc stockScope, inAny func(string, []string) bool) []treeFlat {
-	if sc.none() || len(all) == 0 {
+	if sc.None() || len(all) == 0 {
 		return nil
 	}
 	byID := make(map[string]*stockNode, len(all))
@@ -102,7 +102,7 @@ func visibleStockNodes(all []stockNode, sc stockScope, inAny func(string, []stri
 		if n.DeptEff != "" {
 			eff = []string{n.DeptEff}
 		}
-		return sc.seesDepts(eff, inAny)
+		return sc.Sees(eff, inAny)
 	}
 	vis := make(map[string]bool, len(all))
 	for id, n := range byID {

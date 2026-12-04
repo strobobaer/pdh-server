@@ -127,7 +127,7 @@
     });
     function end() { clearTimeout(tmo); done(); }
     return Promise.race([limit, fetch(URL0 + path, opt).then(function (r) {
-      if (r.redirected && /\/login/.test(r.url)) throw { error: T('Bitte neu anmelden') };
+      if (r.redirected && /\/(login|global)(\/|\?|$)/.test(r.url)) throw { error: T('Bitte neu anmelden') };
       return r.text().then(function (t) {
         var d = null;
         try { d = JSON.parse(t); } catch (e) { d = null; }

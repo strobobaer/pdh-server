@@ -185,7 +185,7 @@ func (r *Repository) Stop(ctx context.Context, id, userID string, endedAt time.T
 func (r *Repository) GetByID(ctx context.Context, id string) (*TimeEntry, error) {
 	e := &TimeEntry{}
 	err := r.db.QueryRow(ctx, `
-		SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
@@ -204,7 +204,7 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*TimeEntry, error)
 
 func (r *Repository) ListByUser(ctx context.Context, userID, from, to string) ([]*TimeEntry, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
@@ -234,7 +234,7 @@ func (r *Repository) ListByUser(ctx context.Context, userID, from, to string) ([
 // Abschluss eines Vorgangs eingetragen), unabhaengig vom Zeitraum.
 func (r *Repository) ListPending(ctx context.Context, userID string) ([]*TimeEntry, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       te.pending, COALESCE(pf.first_name || ' ' || pf.last_name, ''), te.target_kind, te.it_asset_id
@@ -263,7 +263,7 @@ func (r *Repository) ListPending(ctx context.Context, userID string) ([]*TimeEnt
 // ListAll: alle Zeiteintraege aller Nutzer im Zeitraum (nur fuer Admin/Manager-Ansicht).
 func (r *Repository) ListAll(ctx context.Context, from, to string) ([]*TimeEntry, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
@@ -301,7 +301,7 @@ func (r *Repository) ListByUserIDs(ctx context.Context, userIDs []string, from, 
 		return nil, nil
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
@@ -363,7 +363,7 @@ func (r *Repository) Update(ctx context.Context, id, userID string, isAdmin bool
 
 func (r *Repository) ListByRef(ctx context.Context, refType RefType, refID string) ([]*TimeEntry, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT te.id, te.user_id, te.ref_type, te.ref_id, te.description,
+		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
 		       u.first_name || ' ' || u.last_name,
@@ -394,7 +394,7 @@ func (r *Repository) ListByRef(ctx context.Context, refType RefType, refID strin
 func (r *Repository) GetRunning(ctx context.Context, userID string) (*TimeEntry, error) {
 	e := &TimeEntry{}
 	err := r.db.QueryRow(ctx, `
-		SELECT id, user_id, ref_type, ref_id, description, started_at, created_at, target_kind, it_asset_id
+		SELECT id, user_id, ref_type, ref_id, COALESCE(description, ''), started_at, created_at, target_kind, it_asset_id
 		FROM time_entries
 		WHERE user_id=$1 AND ended_at IS NULL
 		ORDER BY started_at DESC LIMIT 1`, userID).Scan(

@@ -505,7 +505,7 @@ func (h *Handler) WorkMoveWeb(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	res := h.workMoveOne(r, k, id, in.Status, false)
 	if res.err != nil {
-		fail(res.code, res.err.Error())
+		fail(res.code, h.closeErrText(r, res.err))
 		return
 	}
 	if res.needWizard {
@@ -586,7 +586,7 @@ func (h *Handler) WorkMoveBulkWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		res := h.workMoveOne(r, k, id, in.Status, true)
 		if res.err != nil {
-			results = append(results, workMoveResult{ID: id, Error: tr(lang, res.err.Error())})
+			results = append(results, workMoveResult{ID: id, Error: h.closeErrText(r, res.err)})
 			failed++
 			continue
 		}

@@ -11,9 +11,13 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog/log"
 	"pdh/internal/core/addins"
+	"pdh/internal/core/stockscope"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -135,19 +139,48 @@ type CreatePartInput struct {
 }
 
 type UpdatePartInput struct {
-	PartNumber       string  `json:"part_number"`
-	Name             string  `json:"name"`
-	Description      string  `json:"description"`
-	Category         string  `json:"category"`
-	Manufacturer     string  `json:"manufacturer"`
-	ManufacturerID   *string `json:"manufacturer_id,omitempty"`
-	ManufacturerPart string  `json:"manufacturer_part"`
-	Unit             string  `json:"unit"`
-	MinQty           float64 `json:"min_qty"`
-	CriticalQty      float64 `json:"critical_qty"`
-	ReorderQty       float64 `json:"reorder_qty"`
-	Price            float64 `json:"price"`
-	InfrastructureID *string `json:"infrastructure_id,omitempty"`
+	PartNumber       string     `json:"part_number"`
+	Name             string     `json:"name"`
+	Description      string     `json:"description"`
+	Category         string     `json:"category"`
+	Manufacturer     string     `json:"manufacturer"`
+	ManufacturerID   *string    `json:"manufacturer_id,omitempty"`
+	ManufacturerPart string     `json:"manufacturer_part"`
+	Unit             string     `json:"unit"`
+	MinQty           float64    `json:"min_qty"`
+	CriticalQty      float64    `json:"critical_qty"`
+	ReorderQty       float64    `json:"reorder_qty"`
+	Price            float64    `json:"price"`
+	InfrastructureID OptionalID `json:"infrastructure_id"` // fehlt: die Anlage bleibt
+}
+
+// OptionalID: Kennung, die auch fehlen darf. Fehlt das Feld, ist Set false; null und leerer Text
+// sind ausdrückliches Leeren (Set, ID leer).
+type OptionalID struct {
+	Set bool
+	ID  string
+	// Was: bisherige Anlage des Teils, zu der die Änderung geprüft ist (Handler.Update). Ist es inzwischen
+	// eine andere, wird nichts gespeichert (errAssetChanged).
+	Was string
+}
+
+// errAssetChanged: Jemand hat die Anlage des Teils seit der Prüfung geändert.
+var errAssetChanged = &RecordError{http.StatusConflict, "Die Anlage des Teils wurde inzwischen geändert. Bitte neu laden."}
+
+func (o *OptionalID) UnmarshalJSON(b []byte) error {
+	var id *string
+	if err := json.Unmarshal(b, &id); err != nil {
+		return err
+	}
+	*o = OptionalID{Set: true, ID: strings.TrimSpace(derefID(id))}
+	return nil
+}
+
+func derefID(id *string) string {
+	if id == nil {
+		return ""
+	}
+	return *id
 }
 
 // BookMovementInput - StorageNodeID ist Pflicht: jede Buchung passiert an
@@ -214,15 +247,29 @@ func (r *Repository) Create(ctx context.Context, p *SparePart) error {
 	).Scan(&p.ID, &p.Active, &p.CreatedAt, &p.UpdatedAt)
 }
 
-func (r *Repository) Update(ctx context.Context, id string, p *SparePart) error {
-	_, err := r.db.Exec(ctx, `
+// Update speichert die Angaben eines Teils; die Anlage (p.InfrastructureID, nil = keine) nur mit setInfra.
+// Gibt es das Teil nicht (mehr): pgx.ErrNoRows.
+// Update: aktives Teil speichern. infra nicht gesetzt: die Anlage bleibt; sonst nur, wenn die bisherige noch
+// infra.Was ist.
+func (r *Repository) Update(ctx context.Context, id string, p *SparePart, infra OptionalID) error {
+	tag, err := r.db.Exec(ctx, `
 		UPDATE spare_parts SET part_number=$1, name=$2, description=$3, category=$4, manufacturer=$5,
 			manufacturer_id=$6, manufacturer_part=$7, unit=$8, min_qty=$9, critical_qty=$10, reorder_qty=$11, price=$12,
-			infrastructure_id=$13, updated_at=NOW()
-		WHERE id=$14 AND active=true`,
+			infrastructure_id=CASE WHEN $15::boolean THEN $13::uuid ELSE infrastructure_id END, updated_at=NOW()
+		WHERE id=$14 AND active=true AND (NOT $15::boolean OR COALESCE(infrastructure_id::text, '') = $16)`,
 		p.PartNumber, p.Name, p.Description, p.Category, p.Manufacturer, p.ManufacturerID, p.ManufacturerPart, p.Unit,
-		p.MinQty, p.CriticalQty, p.ReorderQty, p.Price, p.InfrastructureID, id)
-	return err
+		p.MinQty, p.CriticalQty, p.ReorderQty, p.Price, p.InfrastructureID, id, infra.Set, infra.Was)
+	if err != nil || tag.RowsAffected() > 0 {
+		return err
+	}
+	var there bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spare_parts WHERE id=$1 AND active=true)`, id).Scan(&there); err != nil {
+		return err
+	}
+	if there {
+		return errAssetChanged
+	}
+	return pgx.ErrNoRows
 }
 
 func scanPart(row interface{ Scan(...interface{}) error }) (*SparePart, error) {
@@ -248,10 +295,26 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*SparePart, error)
 	return scanPart(r.db.QueryRow(ctx, partSelect+` WHERE sp.id=$1 AND sp.active=true`, id))
 }
 
-func (r *Repository) List(ctx context.Context, category, status, q string) ([]*SparePart, error) {
-	query := partSelect + ` WHERE sp.active=true`
-	args := []interface{}{}
-	n := 1
+// partScopeSelect: partSelect mit der Abteilungsregel für $1 (Sight.Arg()).
+var partScopeSelect = `WITH ` + stockscope.PartDeptCTE + ` ` + partSelect + ` WHERE ` + stockscope.PartVisibleSQL("sp", 1)
+
+// GetVisible: aktives Teil, das s sieht; sonst pgx.ErrNoRows.
+func (r *Repository) GetVisible(ctx context.Context, s stockscope.Sight, id string) (*SparePart, error) {
+	return scanPart(r.db.QueryRow(ctx, partScopeSelect+` AND sp.id=$2 AND sp.active=true`, s.Arg(), id))
+}
+
+// PartVisible: sieht s das Teil (auch ein nicht mehr aktives)? Unbekannt: nein.
+func (r *Repository) PartVisible(ctx context.Context, s stockscope.Sight, id string) (ok bool, err error) {
+	err = r.db.QueryRow(ctx, `WITH `+stockscope.PartDeptCTE+` SELECT EXISTS (SELECT 1 FROM spare_parts sp
+		WHERE sp.id=$2 AND `+stockscope.PartVisibleSQL("sp", 1)+`)`, s.Arg(), id).Scan(&ok)
+	return ok, err
+}
+
+// List: aktive Teile, die s sieht.
+func (r *Repository) List(ctx context.Context, s stockscope.Sight, category, status, q string) ([]*SparePart, error) {
+	query := partScopeSelect + ` AND sp.active=true`
+	args := []interface{}{s.Arg()}
+	n := 2
 	if category != "" {
 		query += fmt.Sprintf(" AND sp.category=$%d", n)
 		args = append(args, category)
@@ -268,7 +331,7 @@ func (r *Repository) List(ctx context.Context, category, status, q string) ([]*S
 		return nil, err
 	}
 	defer rows.Close()
-	var parts []*SparePart
+	parts := []*SparePart{} // leer ist [], nicht null
 	for rows.Next() {
 		p, err := scanPart(rows)
 		if err != nil {
@@ -289,21 +352,24 @@ func (r *Repository) GetStockAtLocation(ctx context.Context, partID, storageNode
 	err := r.db.QueryRow(ctx,
 		`SELECT COALESCE(qty,0) FROM spare_part_stock WHERE part_id=$1 AND storage_node_id=$2`,
 		partID, storageNodeID).Scan(&qty)
-	if err != nil {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
 	}
-	return qty, nil
+	return qty, err
 }
 
-// GetStockLocations: an welchen Lagerorten liegt dieses Teil aktuell.
-func (r *Repository) GetStockLocations(ctx context.Context, partID string) ([]*PartStock, error) {
+// GetStockLocations: an welchen Lagerorten liegt dieses Teil aktuell. Orte, die s nicht sieht, stehen
+// mit ihrer Menge, aber ohne Kennung, Art und Namen am Ende.
+func (r *Repository) GetStockLocations(ctx context.Context, s stockscope.Sight, partID string) ([]*PartStock, error) {
+	vis := stockscope.NodeColVisibleSQL("sps.storage_node_id", 2)
 	rows, err := r.db.Query(ctx, `
-		SELECT sps.part_id, sps.storage_node_id, sn.name, sn.type::text, sps.qty,
+		SELECT sps.part_id, CASE WHEN `+vis+` THEN sps.storage_node_id::text ELSE '' END,
+			CASE WHEN `+vis+` THEN sn.name ELSE '`+stockscope.ForeignNode+`' END, CASE WHEN `+vis+` THEN sn.type::text ELSE '' END, sps.qty,
 			COALESCE((SELECT SUM(rv.qty) FROM spare_part_reservations rv WHERE rv.part_id = sps.part_id AND rv.storage_node_id = sps.storage_node_id), 0)::float8
 		FROM spare_part_stock sps
 		JOIN storage_nodes sn ON sps.storage_node_id = sn.id
 		WHERE sps.part_id=$1 AND (sps.qty <> 0 OR EXISTS (SELECT 1 FROM spare_part_reservations rv WHERE rv.part_id = sps.part_id AND rv.storage_node_id = sps.storage_node_id))
-		ORDER BY sn.name`, partID)
+		ORDER BY NOT `+vis+`, CASE WHEN `+vis+` THEN sn.name END, sps.qty`, partID, s.Arg())
 	if err != nil {
 		return nil, err
 	}
@@ -426,17 +492,21 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 	return nil
 }
 
-func (r *Repository) GetMovements(ctx context.Context, partID string) ([]*StockMovement, error) {
+// GetMovements: die letzten 50 Bewegungen eines Teils. Orte, die s nicht sieht, stehen ohne Kennung
+// und Namen. Referenz und Notiz kommen, wie sie gespeichert sind – Handler.movementTexts kürzt sie.
+func (r *Repository) GetMovements(ctx context.Context, s stockscope.Sight, partID string) ([]*StockMovement, error) {
+	vis := stockscope.NodeColVisibleSQL("sm.storage_node_id", 2)
 	rows, err := r.db.Query(ctx, `
 		SELECT sm.id, sm.part_id, sm.type, sm.qty, sm.qty_before, sm.qty_after,
-			COALESCE(sm.storage_node_id::text,''), COALESCE(sn.name,''),
+			CASE WHEN `+vis+` THEN COALESCE(sm.storage_node_id::text,'') ELSE '' END,
+			CASE WHEN `+vis+` THEN COALESCE(sn.name,'') ELSE '`+stockscope.ForeignNode+`' END,
 			COALESCE(sm.reference,''), COALESCE(sm.notes,''), COALESCE(sm.transfer_id::text,''), sm.created_by, sm.created_at,
 			sp.name, u.first_name||' '||u.last_name
 		FROM stock_movements sm
 		JOIN spare_parts sp ON sm.part_id = sp.id
 		JOIN users u ON sm.created_by = u.id
 		LEFT JOIN storage_nodes sn ON sm.storage_node_id = sn.id
-		WHERE sm.part_id=$1 ORDER BY sm.created_at DESC LIMIT 50`, partID)
+		WHERE sm.part_id=$1 ORDER BY sm.created_at DESC LIMIT 50`, partID, s.Arg())
 	if err != nil {
 		return nil, err
 	}
@@ -454,13 +524,14 @@ func (r *Repository) GetMovements(ctx context.Context, partID string) ([]*StockM
 	return movements, rows.Err()
 }
 
-func (r *Repository) GetLowStock(ctx context.Context) ([]*SparePart, error) {
-	rows, err := r.db.Query(ctx, partSelect+` WHERE sp.active=true AND sp.stock_qty <= sp.min_qty ORDER BY sp.stock_qty ASC`)
+// GetLowStock: aktive Teile unter Mindestbestand, die s sieht.
+func (r *Repository) GetLowStock(ctx context.Context, s stockscope.Sight) ([]*SparePart, error) {
+	rows, err := r.db.Query(ctx, partScopeSelect+` AND sp.active=true AND sp.stock_qty <= sp.min_qty ORDER BY sp.stock_qty ASC`, s.Arg())
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var parts []*SparePart
+	parts := []*SparePart{}
 	for rows.Next() {
 		p, err := scanPart(rows)
 		if err != nil {
@@ -471,14 +542,17 @@ func (r *Repository) GetLowStock(ctx context.Context) ([]*SparePart, error) {
 	return parts, rows.Err()
 }
 
-func (r *Repository) GetStats(ctx context.Context) (map[string]interface{}, error) {
+// GetStats: Kennzahlen über die aktiven Teile, die s sieht.
+func (r *Repository) GetStats(ctx context.Context, s stockscope.Sight) (map[string]interface{}, error) {
 	var total, lowStock, critical, empty int
 	var totalValue float64
-	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM spare_parts WHERE active=true`).Scan(&total)
-	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM spare_parts WHERE active=true AND stock_qty <= min_qty`).Scan(&lowStock)
-	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM spare_parts WHERE active=true AND stock_qty <= critical_qty`).Scan(&critical)
-	r.db.QueryRow(ctx, `SELECT COUNT(*) FROM spare_parts WHERE active=true AND stock_qty <= 0`).Scan(&empty)
-	r.db.QueryRow(ctx, `SELECT COALESCE(SUM(stock_qty * price), 0) FROM spare_parts WHERE active=true`).Scan(&totalValue)
+	if err := r.db.QueryRow(ctx, `WITH `+stockscope.PartDeptCTE+`
+		SELECT COUNT(*), COUNT(*) FILTER (WHERE stock_qty <= min_qty), COUNT(*) FILTER (WHERE stock_qty <= critical_qty),
+			COUNT(*) FILTER (WHERE stock_qty <= 0), COALESCE(SUM(stock_qty * price), 0)::float8
+		FROM spare_parts sp WHERE sp.active=true AND `+stockscope.PartVisibleSQL("sp", 1), s.Arg()).
+		Scan(&total, &lowStock, &critical, &empty, &totalValue); err != nil {
+		return nil, err
+	}
 	return map[string]interface{}{"total": total, "low_stock": lowStock, "critical": critical, "empty": empty, "total_value": totalValue}, nil
 }
 
@@ -572,28 +646,34 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdatePartInput) er
 		PartNumber: in.PartNumber, Name: in.Name, Description: in.Description, Category: in.Category,
 		Manufacturer: in.Manufacturer, ManufacturerID: in.ManufacturerID, ManufacturerPart: in.ManufacturerPart, Unit: in.Unit,
 		MinQty: in.MinQty, CriticalQty: in.CriticalQty, ReorderQty: in.ReorderQty,
-		Price: in.Price, InfrastructureID: in.InfrastructureID,
+		Price: in.Price,
+	}
+	if in.InfrastructureID.ID != "" {
+		p.InfrastructureID = &in.InfrastructureID.ID
 	}
 	if p.Unit == "" {
 		p.Unit = "Stück"
 	}
-	return s.repo.Update(ctx, id, p)
+	return s.repo.Update(ctx, id, p, in.InfrastructureID)
 }
 
 func (s *Service) GetByID(ctx context.Context, id string) (*SparePart, error) {
 	return s.repo.GetByID(ctx, id)
 }
-func (s *Service) List(ctx context.Context, cat, status, q string) ([]*SparePart, error) {
-	return s.repo.List(ctx, cat, status, q)
+
+// List, GetLowStock, GetStats, GetMovements und GetStockLocations: nur, was sight sieht
+// (stockscope.Sight{All: true} = alles).
+func (s *Service) List(ctx context.Context, sight stockscope.Sight, cat, status, q string) ([]*SparePart, error) {
+	return s.repo.List(ctx, sight, cat, status, q)
 }
-func (s *Service) GetLowStock(ctx context.Context) ([]*SparePart, error) {
-	return s.repo.GetLowStock(ctx)
+func (s *Service) GetLowStock(ctx context.Context, sight stockscope.Sight) ([]*SparePart, error) {
+	return s.repo.GetLowStock(ctx, sight)
 }
-func (s *Service) GetMovements(ctx context.Context, partID string) ([]*StockMovement, error) {
-	return s.repo.GetMovements(ctx, partID)
+func (s *Service) GetMovements(ctx context.Context, sight stockscope.Sight, partID string) ([]*StockMovement, error) {
+	return s.repo.GetMovements(ctx, sight, partID)
 }
-func (s *Service) GetStats(ctx context.Context) (map[string]interface{}, error) {
-	return s.repo.GetStats(ctx)
+func (s *Service) GetStats(ctx context.Context, sight stockscope.Sight) (map[string]interface{}, error) {
+	return s.repo.GetStats(ctx, sight)
 }
 func (s *Service) ListFieldDefs(ctx context.Context) ([]*CustomFieldDef, error) {
 	return s.repo.ListFieldDefs(ctx)
@@ -611,8 +691,8 @@ func (s *Service) UpsertFieldValues(ctx context.Context, partID string, values m
 func (s *Service) GetStockAtLocation(ctx context.Context, partID, storageNodeID string) (float64, error) {
 	return s.repo.GetStockAtLocation(ctx, partID, storageNodeID)
 }
-func (s *Service) GetStockLocations(ctx context.Context, partID string) ([]*PartStock, error) {
-	return s.repo.GetStockLocations(ctx, partID)
+func (s *Service) GetStockLocations(ctx context.Context, sight stockscope.Sight, partID string) ([]*PartStock, error) {
+	return s.repo.GetStockLocations(ctx, sight, partID)
 }
 
 var eventBus *addins.EventBus
@@ -673,15 +753,20 @@ func (s *Service) BookMany(ctx context.Context, ins []*BookMovementInput, userID
 // jede Zeile, die eine Buchung erzeugt (Teil und Ort wie eine Einzelbuchung; läuft in der
 // Buchungstransaktion), StocktakePartsAllowed die Teile, die jemand beim Zählen ergänzt oder
 // zuordnet (bad: Stelle des ersten abgelehnten Teils, -1 = keins bestimmt); ohne Prüfung
-// lehnen diese Wege ab.
+// lehnen diese Wege ab. Sight sagt, was die Person im Lager sieht (alle übrigen Lesewege, 0.82.106),
+// AssetAllowed prüft die Anlage beim Anlegen und Ändern eines Teils (partID leer = neues Teil); ohne
+// sie lehnen die Lesewege bzw. das Setzen, Ändern und Entfernen der Anlage ab.
 type Handler struct {
 	svc                   *Service
+	Sight                 stockscope.Func
+	AssetAllowed          func(r *http.Request, partID, oldInfra, newInfra string) (status int, msg string)
 	BookAllowed           func(r *http.Request, in *BookMovementInput) (status int, msg string)
 	StocktakeAllowed      func(r *http.Request, nodeIDs []string) (status int, msg string)
 	StocktakeBookAllowed  func(r *http.Request, nodeIDs []string, pairs []PartAtNode) (status int, msg string)
 	StocktakePartsAllowed func(r *http.Request, partIDs []string) (bad, status int, msg string)
 	StocktakeNames        func(r *http.Request, sessions []*StocktakeSession) error // FromName/ToName nicht sichtbarer Orte neutral; nil = keine Namen
 	StocktakeItems        func(r *http.Request, items []*StocktakeItem) error       // Teile neutral, die die Person nicht sehen darf; nil = keine Teile beim Namen
+	MovementTexts         func(r *http.Request, moves []*StockMovement) error       // Referenz und Notiz, wie die Person sie sehen darf (Vorgänge, 0.82.106); nil = beide leer
 	StocktakeBooked       func(ctx context.Context, pairs []PartAtNode)             // nach dem Buchen: Folgen je Teil (Kanban); nil = keine
 }
 
@@ -693,31 +778,36 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.Auth(jwtSecret))
-	r.Get("/", h.List)
+	// Lesen: nur mit Lager-Recht und Sicht (Feldsätze und Felddefinitionen haben keine Abteilung) …
+	read := r.With(stockscope.Require(func() stockscope.Func { return h.Sight }))
+	read.Get("/", h.List)
+	read.Get("/low", h.LowStock)
+	read.Get("/stats", h.Stats)
+	read.Get("/fields", h.ListFields)
+	read.Get("/fields/{fieldID}/options", h.ListFieldOptions)
+	read.Get("/field-sets", h.ListFieldSets)
+	read.Get("/field-sets/{setID}/fields", h.ListFieldsForSet)
+	read.Get("/{id}", h.GetByID)
+	// … und alles unter einem Teil nur, wenn die Person das Teil sieht
+	part := read.With(h.visiblePart)
+	part.Get("/{id}/field-set", h.GetAssignedFieldSet)
+	part.Get("/{id}/field-sets", h.GetAssignedFieldSets)
+	part.Get("/{id}/fields", h.GetFieldValues)
+	part.Get("/{id}/fields-assigned", h.GetAssignedFieldValuesMulti)
+	part.Get("/{id}/movements", h.GetMovements)
+	part.Get("/{id}/stock", h.GetStockLocations)
+	part.Get("/{id}/stock/{nodeID}", h.GetStockAtLocation)
+	// Schreiben: Rechte-Sperre (perm_gate.go), dazu die Prüfungen oben an Handler
 	r.Post("/", h.Create)
-	r.Get("/low", h.LowStock)
-	r.Get("/stats", h.Stats)
-	r.Get("/fields", h.ListFields)
 	r.Post("/fields", h.CreateField)
-	r.Get("/fields/{fieldID}/options", h.ListFieldOptions)
 	r.Post("/fields/{fieldID}/options", h.CreateFieldOption)
-	r.Get("/field-sets", h.ListFieldSets)
 	r.Post("/field-sets", h.CreateFieldSet)
-	r.Get("/field-sets/{setID}/fields", h.ListFieldsForSet)
 	r.Post("/field-sets/{setID}/fields", h.CreateFieldInSet)
 	r.Post("/book", h.Book)
-	r.Get("/{id}", h.GetByID)
-	r.Post("/{id}", h.Update) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
-	r.Get("/{id}/field-set", h.GetAssignedFieldSet)
-	r.Post("/{id}/field-set", h.AssignFieldSet) // FIX: war PUT
-	r.Get("/{id}/field-sets", h.GetAssignedFieldSets)
+	r.Post("/{id}", h.Update)                     // FIX: war PUT, wird von Cloudflare/Nginx blockiert
+	r.Post("/{id}/field-set", h.AssignFieldSet)   // FIX: war PUT
 	r.Post("/{id}/field-sets", h.AssignFieldSets) // FIX: war PUT
-	r.Get("/{id}/fields", h.GetFieldValues)
-	r.Get("/{id}/fields-assigned", h.GetAssignedFieldValuesMulti)
-	r.Post("/{id}/fields", h.UpsertFieldValues) // FIX: war PUT
-	r.Get("/{id}/movements", h.GetMovements)
-	r.Get("/{id}/stock", h.GetStockLocations)
-	r.Get("/{id}/stock/{nodeID}", h.GetStockAtLocation)
+	r.Post("/{id}/fields", h.UpsertFieldValues)   // FIX: war PUT
 	r.Post("/stocktake", h.CreateStocktake)
 	r.Get("/stocktake/open", h.ListOpenStocktakes)
 	r.Get("/stocktake/{sessionID}", h.GetStocktake)
@@ -726,6 +816,33 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r.Post("/stocktake/{sessionID}/book", h.BookStocktake)
 	r.Post("/stocktake/{sessionID}/cancel", h.CancelStocktake)
 	return r
+}
+
+// notFound: ein fremder und ein unbekannter Datensatz antworten gleich.
+func notFound(w http.ResponseWriter) { response.Error(w, http.StatusNotFound, "nicht gefunden") }
+
+// validID: Kennung in der Schreibweise 8-4-4-4-12 (alles andere gibt es nicht).
+func validID(id string) bool { return len(id) == 36 && uuid.Validate(id) == nil }
+
+// visiblePart: Lesewege unter einem Teil nur, wenn die Person es sieht.
+func (h *Handler) visiblePart(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := chi.URLParam(r, "id")
+		if !validID(id) {
+			notFound(w)
+			return
+		}
+		ok, err := h.svc.repo.PartVisible(r.Context(), stockscope.From(r.Context()), id)
+		if err != nil {
+			response.Fail(w, 500, err)
+			return
+		}
+		if !ok {
+			notFound(w)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func uid(r *http.Request) string { v, _ := r.Context().Value(middleware.UserIDKey).(string); return v }
@@ -755,6 +872,7 @@ func optionalFormID(r *http.Request, name string) *string {
 	return &v
 }
 
+// partInputFromForm: Angaben des Formulars samt Anlage (infrastructure_id).
 func partInputFromForm(r *http.Request) CreatePartInput {
 	return CreatePartInput{
 		PartNumber: r.FormValue("part_number"), Name: r.FormValue("name"), Description: r.FormValue("description"),
@@ -762,7 +880,7 @@ func partInputFromForm(r *http.Request) CreatePartInput {
 		ManufacturerID:   optionalFormID(r, "manufacturer_id"),
 		ManufacturerPart: r.FormValue("manufacturer_part"), Unit: r.FormValue("unit"),
 		MinQty: f64(r, "min_qty"), CriticalQty: f64(r, "critical_qty"), ReorderQty: f64(r, "reorder_qty"),
-		Price: f64(r, "price"),
+		Price: f64(r, "price"), InfrastructureID: optionalFormID(r, "infrastructure_id"),
 	}
 }
 
@@ -772,8 +890,53 @@ func updateInputFromForm(r *http.Request) UpdatePartInput {
 		PartNumber: c.PartNumber, Name: c.Name, Description: c.Description, Category: c.Category,
 		Manufacturer: c.Manufacturer, ManufacturerID: c.ManufacturerID, ManufacturerPart: c.ManufacturerPart, Unit: c.Unit,
 		MinQty: c.MinQty, CriticalQty: c.CriticalQty, ReorderQty: c.ReorderQty, Price: c.Price,
+		InfrastructureID: OptionalID{Set: r.Form.Has("infrastructure_id"), ID: derefID(c.InfrastructureID)},
 	}
 }
+
+// assetAllowed: Anlage eines Teils setzen, ändern oder entfernen; schreibt die Ablehnung (false).
+func (h *Handler) assetAllowed(w http.ResponseWriter, r *http.Request, partID, oldInfra, newInfra string) bool {
+	if h.AssetAllowed == nil {
+		response.Error(w, 503, "die anlage eines teils ist über die schnittstelle nicht eingerichtet")
+		return false
+	}
+	if code, msg := h.AssetAllowed(r, partID, oldInfra, newInfra); code != 0 {
+		response.Error(w, code, msg)
+		return false
+	}
+	return true
+}
+
+// partSaveError: Antwort, wenn ein Teil nicht gespeichert wurde – mit den Texten der Seite, nie mit dem
+// Wortlaut der Datenbank.
+func partSaveError(w http.ResponseWriter, err error) {
+	var pg *pgconn.PgError
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		notFound(w)
+		return
+	case errors.Is(err, errAssetChanged):
+		response.Fail(w, http.StatusConflict, err)
+		return
+	case !errors.As(err, &pg):
+	case pg.ConstraintName == "idx_spare_partno":
+		response.Error(w, http.StatusConflict, "Diese Teilenummer ist bereits vergeben")
+		return
+	case pg.Code == pgForeignKey && strings.Contains(pg.ConstraintName, "infrastructure"):
+		response.Error(w, http.StatusBadRequest, "Diese Anlage gibt es nicht.")
+		return
+	case pg.Code == pgForeignKey && strings.Contains(pg.ConstraintName, "manufacturer"):
+		response.Error(w, http.StatusBadRequest, "Diesen Hersteller gibt es nicht.")
+		return
+	case strings.HasPrefix(pg.Code, "22") || pg.Code == "23514": // zu lang, keine Zahl, keine Kennung, unzulässiger Wert
+		response.Error(w, http.StatusBadRequest, "Eine Angabe ist ungültig oder zu lang.")
+		return
+	}
+	log.Error().Err(err).Str("component", "lager").Msg("ersatzteil über die schnittstelle speichern")
+	response.Error(w, http.StatusInternalServerError, "Das Teil konnte nicht gespeichert werden.")
+}
+
+const pgForeignKey = "23503"
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var in CreatePartInput
@@ -781,9 +944,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
+	if infra := normID(derefID(in.InfrastructureID)); infra == "" {
+		in.InfrastructureID = nil
+	} else if !h.assetAllowed(w, r, "", "", infra) {
+		return
+	} else {
+		in.InfrastructureID = &infra
+	}
 	p, err := h.svc.Create(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		partSaveError(w, err)
 		return
 	}
 	response.JSON(w, 201, p)
@@ -795,44 +965,77 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if err := h.svc.Update(r.Context(), chi.URLParam(r, "id"), &in); err != nil {
-		response.Error(w, 500, err.Error())
+	id := chi.URLParam(r, "id")
+	if !validID(id) {
+		notFound(w)
+		return
+	}
+	if infra := &in.InfrastructureID; infra.Set {
+		old, err := h.svc.GetByID(r.Context(), id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			notFound(w)
+			return
+		}
+		if err != nil {
+			partSaveError(w, err)
+			return
+		}
+		infra.ID = normID(infra.ID)
+		if oldID := derefID(old.InfrastructureID); infra.ID == oldID {
+			infra.Set = false // unverändert: die Anlage bleibt, auch wenn sie gerade jemand anders ändert
+		} else if !h.assetAllowed(w, r, id, oldID, infra.ID) {
+			return
+		} else {
+			infra.Was = oldID
+		}
+	}
+	if err := h.svc.Update(r.Context(), id, &in); err != nil {
+		partSaveError(w, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
 }
 
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
-	p, err := h.svc.GetByID(r.Context(), chi.URLParam(r, "id"))
+	id := chi.URLParam(r, "id")
+	if !validID(id) {
+		notFound(w)
+		return
+	}
+	p, err := h.svc.repo.GetVisible(r.Context(), stockscope.From(r.Context()), id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		notFound(w)
+		return
+	}
 	if err != nil {
-		response.Error(w, 404, "nicht gefunden")
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, p)
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	parts, err := h.svc.List(r.Context(), r.URL.Query().Get("category"), r.URL.Query().Get("status"), r.URL.Query().Get("q"))
+	parts, err := h.svc.List(r.Context(), stockscope.From(r.Context()), r.URL.Query().Get("category"), r.URL.Query().Get("status"), r.URL.Query().Get("q"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, parts)
 }
 
 func (h *Handler) LowStock(w http.ResponseWriter, r *http.Request) {
-	parts, err := h.svc.GetLowStock(r.Context())
+	parts, err := h.svc.GetLowStock(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, parts)
 }
 
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
-	stats, err := h.svc.GetStats(r.Context())
+	stats, err := h.svc.GetStats(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, stats)
@@ -869,7 +1072,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		_, moves, err := h.svc.Transfer(r.Context(), []TransferItem{{PartID: in.PartID, FromNodeID: in.StorageNodeID, ToNodeID: in.ToStorageNodeID, Qty: in.Qty}},
 			uid(r), TransferOpts{Reference: in.Reference, Notes: in.Notes})
 		if err != nil {
-			response.Error(w, 400, err.Error())
+			response.Fail(w, 400, err)
 			return
 		}
 		response.JSON(w, 201, moves[0])
@@ -877,34 +1080,64 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := h.svc.Book(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, m)
 }
 
 func (h *Handler) GetMovements(w http.ResponseWriter, r *http.Request) {
-	movements, err := h.svc.GetMovements(r.Context(), chi.URLParam(r, "id"))
+	movements, err := h.svc.GetMovements(r.Context(), stockscope.From(r.Context()), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
+		return
+	}
+	if err := h.movementTexts(r, movements); err != nil {
+		log.Error().Err(err).Str("component", "lager").Msg("vorgänge an lagerbewegungen")
+		response.Error(w, 500, "bewegungen nicht lesbar")
 		return
 	}
 	response.JSON(w, 200, movements)
 }
 
+// movementTexts: Referenz und Notiz nennen Vorgänge – nur so weit, wie die Person sie sehen darf (MovementTexts).
+// Ohne Prüfung: keine Texte.
+func (h *Handler) movementTexts(r *http.Request, moves []*StockMovement) error {
+	if h.MovementTexts != nil {
+		return h.MovementTexts(r, moves)
+	}
+	for _, m := range moves {
+		m.Reference, m.Notes = "", ""
+	}
+	return nil
+}
+
 func (h *Handler) GetStockLocations(w http.ResponseWriter, r *http.Request) {
-	locs, err := h.svc.GetStockLocations(r.Context(), chi.URLParam(r, "id"))
+	locs, err := h.svc.GetStockLocations(r.Context(), stockscope.From(r.Context()), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, locs)
 }
 
 func (h *Handler) GetStockAtLocation(w http.ResponseWriter, r *http.Request) {
-	qty, err := h.svc.GetStockAtLocation(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "nodeID"))
+	node := chi.URLParam(r, "nodeID")
+	if !validID(node) {
+		notFound(w)
+		return
+	}
+	ok, err := stockscope.NodeVisible(r.Context(), h.svc.repo.db, stockscope.From(r.Context()), node)
+	if err == nil && !ok {
+		notFound(w)
+		return
+	}
+	var qty float64
+	if err == nil {
+		qty, err = h.svc.GetStockAtLocation(r.Context(), chi.URLParam(r, "id"), node)
+	}
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]float64{"qty": qty})
@@ -913,7 +1146,7 @@ func (h *Handler) GetStockAtLocation(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListFields(w http.ResponseWriter, r *http.Request) {
 	defs, err := h.svc.ListFieldDefs(r.Context())
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, defs)
@@ -929,7 +1162,7 @@ func (h *Handler) CreateField(w http.ResponseWriter, r *http.Request) {
 	}
 	d, err := h.svc.CreateFieldDef(r.Context(), &in)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, d)
@@ -938,7 +1171,7 @@ func (h *Handler) CreateField(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetFieldValues(w http.ResponseWriter, r *http.Request) {
 	values, err := h.svc.GetFieldValues(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, values)
@@ -951,7 +1184,7 @@ func (h *Handler) UpsertFieldValues(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.UpsertFieldValues(r.Context(), chi.URLParam(r, "id"), in.Values); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})

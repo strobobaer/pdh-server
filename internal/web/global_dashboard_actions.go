@@ -83,7 +83,7 @@ func (h *Handler) GlobalDashboardAction(w http.ResponseWriter, r *http.Request) 
 	}
 
 	if err := h.applyGlobalBoardAction(r, in, actor.ID, followUpDate); err != nil {
-		writeGlobalBoardError(w, http.StatusBadRequest, err.Error())
+		writeGlobalBoardError(w, http.StatusBadRequest, h.closeErrText(r, err))
 		return
 	}
 	if _, err := h.db.Exec(r.Context(), `

@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 04.12.2026, 0.82.105 auf main)
+### Offene Punkte (Stand 04.12.2026, 0.82.106 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1780,10 +1780,9 @@ und 3 drückt bis auf Weiteres der Anwender.
     Browser geprüft (Prüfdatenbank mit eingeschränkter Testrolle), am Testverbund keine
     eigene Browserprüfung (dort keine Ersatzteile und keine Rolle mit Lagerrecht nur in
     einer Abteilung). Offen: 10.10.0.202 (Anwender, mit Sicherung; vorher dort Rollen
-    mit Lagerrechten nur in einer Abteilung ansehen). Bekannte Befunde, nicht behoben: die
-    Lesewege der Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) haben weder
-    Recht noch Abteilung (Bestand) – eigener Punkt direkt nach 0.82.103; Kanban,
-    Beschaffung, Bestellvorschlag und Copilot prüfen mit `hasPerm` statt
+    mit Lagerrechten nur in einer Abteilung ansehen). Bekannte Befunde, nicht behoben (die
+    Lesewege der Schnittstelle sowie Copilot und KI-Zugang sind mit 0.82.106 geschützt,
+    Punkt 50): Kanban, Beschaffung und Bestellvorschlag prüfen mit `hasPerm` statt
     `hasPermRec`; der Lieferschein bucht mit `inventory.edit`; die schreibenden
     Prüfungen mit `hasPermRec` lassen bei einem Datenbankfehler offen (Bestand).
     Schlussprüfung (Claude und Codex) mit Nachbesserung erledigt (Bericht
@@ -1791,20 +1790,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     Schnittstelle legt Lagerorte nur mit Recht in der Abteilung an (Gate-Regeln,
     oberster Ort `gateEverywhere`), Inventur buchen je Teil wie Einzelbuchung
     (`StocktakeBookAllowed`), Buchen-Taste mit festem Ort nach `bookAllowedAt`,
-    Kopie ganz oben und Anlage am Teil entfernen nur mit Recht überall. Bestätigt:
-    die Lesewege der Schnittstelle bleiben bis nach 0.82.103 wie sie sind. Geparkt:
+    Kopie ganz oben und Anlage am Teil entfernen nur mit Recht überall. Geparkt:
     Wettläufe zwischen Prüfung und Schreiben bei paralleler Umorganisation (Abteilung
     oder Lage eines Orts ändert sich zwischen Rechteprüfung und Buchung bzw.
     Inventur-Buchung; Sperre `treeMoveMu` nur für Verschieben/Bearbeiten, je Prozess);
     Inventur buchen prüft die Zeilen vor `BookStocktakeSession` ohne Sperre – wer
     parallel selbst zählt, kann im engen Fenster eine Zeile umsetzen (mit 0.82.103
-    behoben: prüfen und buchen in einer Transaktion über gesperrten Zeilen); `POST /api/v1/inventory/{id}` setzt die
-    Anlage eines Teils ohne die Prüfungen der Oberfläche (Bestand, mit den Lesewegen
-    der Schnittstelle); Meldungen von `checkStructure` nennen den Namen des
-    Elternknotens auch bei fremder Abteilung (nur per selbst gebauter Anfrage);
+    behoben: prüfen und buchen in einer Transaktion über gesperrten Zeilen);
     Tiefengrenze 50 in den Sichten `storage_department`/`infrastructure_department`
-    (tiefere Ketten erben keine Abteilung); klassisches Lager (`storage.gohtml`)
-    setzt bei 4xx weiter `isError = false` (Bestand, nur neue Lagerort-Seite behoben).
+    (tiefere Ketten erben keine Abteilung). Mit 0.82.106 erledigt: Anlage eines Teils
+    über die Schnittstelle, Namen fremder Orte in `checkStructure`, `isError` im
+    klassischen Lager.
     **0.82.103** (Umbuchen und Inventur als eigene Seiten, `inventory.book` zum
     Zählen, `inventory.correct` zum Buchen der Differenzen) ist gebaut, siehe Punkt 47.
 
@@ -1926,12 +1922,9 @@ und 3 drückt bis auf Weiteres der Anwender.
     Spiegelung läuft, keine Fehler im Protokoll). Dort im Browser geprüft (Umbuchen,
     Schnittstelle, Inventur mit zwei Sitzungen, Sperren während der Inventur, klassisches
     Fenster, Reiter „Vorgänge“ bei 390 px; 32 Ansichten ohne Überlauf; Testdaten entfernt,
-    Prüfkonto gesperrt). Kleine Befunde: Löschen eines Lagerorts zeigt bei einer Ablehnung
-    rohes HTML in der Statusleiste (`storage_edit.go`, Bestand); Menüband im Bereich Material
-    bei 1366 px zu breit (Band „Inventur“ abgeschnitten, läuft unter das Suchfeld);
-    Reservierungsbuchung nennt beim Bezug die rohe Kennung; Statusleiste zeigt Fehler als
-    „HTTP 409“ mit 100-%-Balken. Offen: 10.10.0.202 (Anwender, mit Sicherung; gleich 0.82.103,
-    das Inventur-Fenster war von 0.82.100 bis 0.82.102 gesperrt).
+    Prüfkonto gesperrt). Die vier kleinen Befunde daraus (HTML und „HTTP 409“ in der
+    Statusleiste, Menüband, rohe Kennung als Bezug) sind mit 0.82.106 behoben. 10.10.0.202
+    läuft auf 0.82.103 (04.12.2026 gelesen).
     Nicht gesehen: echter Handscanner, Terminal mit Karte im Browser, Konto ohne
     Korrektur-Recht am Testverbund,
     fremdsprachige Oberfläche (ro, tr, mk nicht von Muttersprachlern geprüft). Testreste in
@@ -1943,9 +1936,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     einen der beiden abbrechen (Bestand seit Migration 090, nichts geht verloren); das klassische
     Inventur-Fenster speichert immer alle ausgefüllten Zeilen und hat keinen Schutz vor dem
     Überschreiben (Handbuch: alle dieselbe Oberfläche); an einem leeren Lagerort mit
-    Unterorten kann während der Inventur gebucht werden (er hat keine Zeile); die Lesewege
-    `/api/v1/inventory` und `/api/v1/storage` haben weder Recht noch Abteilung (Bestand,
-    Punkt 44); Fehlertexte aus dem Buchungskern sind nur deutsch. Bestand, nicht aus diesem
+    Unterorten kann während der Inventur gebucht werden (er hat keine Zeile); Fehlertexte aus dem Buchungskern sind nur deutsch. Bestand, nicht aus diesem
     Paket: `mayClearProjectInfra` (`internal/web/projects_handler.go`) prüft an
     `POST /api/v1/projects/{id}/edit` ebenfalls einen Gast – eine leere Anlage wird auch mit
     `projects.edit` überall abgelehnt; die Projektseite ist nicht betroffen;
@@ -1994,6 +1985,76 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Getestet“ setzen (`MarkTest`, Bestand); im Pfad einer sichtbaren Anlage stehen die Namen
     ihrer Vorfahren auch aus anderen Abteilungen (Bestand); jede neue Zwischenebene braucht
     eine Nummer im Fremdsystem.
+
+50. **0.82.106 Material-Sicht** (Entwurf
+    `docs/superpowers/specs/2026-12-03-material-sicht-design.md`, Weg „A“ und Plan
+    `docs/superpowers/plans/2026-12-03-material-sicht.md` vom Anwender am 03.12.2026
+    freigegeben; Ledger `.superpowers/sdd/2026-12-03-material-sicht/`; Branch
+    `feature/material-sicht`, lokal; geplant als 0.82.104 – die Nummern 104 und 105 gingen an
+    die Pakete aus Punkt 48 und 49; keine Migration, kein neues Recht). **Gebaut**
+    (04.12.2026): eine Regel für Material am Vorgang (`record_material.go`: Auswahl
+    `/api/v1/material/{art}/{id}`, Reservieren, Entfernen; `pdh-material.js` für Störung,
+    Ticket, Aufgabe und Assistent); Lesewege der Lager-Schnittstelle mit Lager-Recht und
+    Abteilung (`stockscope.Sight`, `stock_api_read.go`, ohne Verdrahtung 503); Vorgänge in
+    Bewegungen nur mit Sicht (`movement_ref.go`); Statusleiste mit Grund (`pdhErrText`,
+    Kopfzeile `X-PDH-Error`); Bänder schieben sich (`tabsShow`). **Fehler für die Anzeige
+    immer über `database.UserError`** (bzw. `errText`, `plainErr`, `response.Fail`): Texte der
+    Datenbank werden zum allgemeinen Satz und stehen im Protokoll, Ablehnungen aus Triggern
+    behalten ihren Text. Entscheidungen des Anwenders: Betrachter reservieren nie, Nachtragen
+    erst nach dem Wiederöffnen, Material auch aus dem Lager der übergeordneten Abteilung.
+    Festlegungen beim Bau (Rulings 1–13 im Ledger), u. a.: Am Leitstand und Terminal zählt die
+    Person im Token, die Sicht auf den Vorgang ist dort wie beim Assistenten; ein
+    Systembenutzer ohne Token nimmt nur mit Bearbeiten-Recht oder Beteiligung Material;
+    Zurückbuchen an archivierten Vorgängen 423; Teil an eine Anlage ohne Abteilung hängen bleibt
+    wie in den Stammdaten; eine fremde Anlage heißt in den Lagerbewegungen „Anlage einer anderen
+    Abteilung“; Vorgänge in Bewegungen verlangen das Ansichtsrecht der Art (strenger als die
+    Vorgangsseite); Suche in Lagerbewegungen rund 0,5 s bei 50 000 Bewegungen hingenommen;
+    Zurückbuchen und Verbrauchen an Anlagen mit `inventory.book` in deren Abteilung.
+    Schlussprüfung (Claude und Codex) mit Korrekturrunde (`final-fixes.md`,
+    `final-fix-report.md` im Ledger): Verbrauchen am Vorgang wie Reservieren
+    (`reservationConsumeOK`), an der Anlage auch mit Schalter und Karte des Terminals;
+    Abschluss auf allen Wegen über `closeErrText`; Copilot und KI-Zugang mit der Lagersicht
+    (`limitStock` – ohne den Aufruf zeigt ein `copilotData` kein Lager); Einmal-Kennung beim
+    Reservieren (`inventory.OnceContext`, `request_once`). Lokal im
+    Browser geprüft (Prüfdatenbank im Labor, beide Rahmen, Fiori/Fluent, hell/dunkel, 390 und
+    1366 px; Menüband in allen neun Bereichen bei 1024–1366 px und 100–130 %). Offen:
+    Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher prüfen, ob
+    dort ein Fremdprogramm die Lager-Schnittstelle liest – es braucht jetzt ein Lager-Recht).
+    Nicht gesehen: echter Handscanner, echtes Handy, Karte am Leitstand, zwei verschiedene
+    Personen nacheinander am Leitstand, fremdsprachige Oberfläche.
+    Geparkt: Reservierung in `BookBatch` gegen gleichzeitiges Verwerfen (Verklemmung, „offen“
+    ohne Sperre); eine Reservierung zwischen Verbrauch und Schließen wird zurückgebucht; beim
+    Wartungsauftrag bleibt eine Reservierung liegen, die genau während des Abschlusses entsteht
+    (sie lässt sich am erledigten Auftrag entfernen); Wettlauf Abteilungswechsel eines Lagerorts
+    gegen die Buchung; zwei Ablehnungen im selben Augenblick zeigen in der Statusleiste nur eine;
+    die Tasten „Verbraucht“ und „Zurückbuchen“ an Anlagen verlangen auch das Recht am
+    Lagerort, der Server nicht (so gewollt); wird das Reservieren-Fenster nach dem Zeitlimit
+    geschlossen und neu geöffnet, bekommt die Buchung eine neue Einmal-Kennung; am Terminal
+    mit Karte steht beim Zurückbuchen an einer Anlage der Systembenutzer als Buchender;
+    `GET …/pending-parts` unterscheidet fremd (403) und unbekannt (200 leer); Teileseite prüft
+    das Recht je Vorgang mit offener Reservierung einzeln; die Suche kennt in anderen Sprachen
+    nur die deutschen Arten; 400 ms Wartezeit vor Enter in „Menge“ gilt nach jeder Auswahl;
+    multipart/form-data an der Lager-Schnittstelle liest leere Felder; Wettlauf „Anlage eines
+    Teils entfernen“ gegen „letzter Bestand geht“. Bestand, nicht behoben: Die Assistenten
+    „Neu anlegen“ und „KVP“ liefern auf jeder Seite den ganzen Anlagenbaum mit Namen und
+    Kennungen aus, auch aus fremden Abteilungen; Erfolgsmeldung und Verlauf nach dem
+    Verschieben eines Lagerorts (auch über „Bearbeiten“) nennen den Elternort einer fremden
+    Abteilung beim Namen; `checkDeletable` schreibt bei einem Datenbankfehler dessen Text in den
+    Hinweis „Noch verwendet – …“; `mayClearProjectInfra` und „Sofort endgültig löschen“ siehe
+    Punkt 47; die Seite „Messstellen“ läuft bei 1024 px (mit 120 und 130 % Größe bis 1280 px)
+    waagrecht über; am Ticket und an der Rüstzeit neben dem Baum ragt bei 768 px die Karte
+    „Details“ hinaus.
+
+51. **Alle importierten Einträge eines Fremdsystems löschen** (Wunsch des Anwenders
+    04.12.2026: „zentrale löschfunktion um alle importierten Einträge eines fremdsystems zu
+    löschen“; nicht begonnen, erst Entwurf). Anlass: Auf 202 war am Profil „Instandhaltung“ ein
+    Parameter falsch, es kamen zu viele fehlerhafte Vorgänge herein. Bestand: Ein Profil zu
+    löschen lässt die Vorgänge stehen (Verknüpfungen in `sync_links` weg, Herkunft „sync“
+    bleibt); Störungen und Tickets haben keine Löschfunktion; Importe liegen in `faults`,
+    `tickets`, `setup_times` und `downtimes` samt Kommentaren, Maßnahmen, Kategorien und
+    Historie. Prüfen, ob das rückwirkende Anwenden seit 0.82.104 schon reicht. Dazu die
+    Klarstellung vom selben Tag: Wer normal angelegte Vorgänge sieht, soll importierte genauso
+    sehen – keine Sonderregel für alle.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

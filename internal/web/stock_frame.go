@@ -71,7 +71,7 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 			pf = partFilterFrom(q)
 		}
 		rows := lc.Rows
-		if !lc.RowsOK && h.db != nil && !sc.none() {
+		if !lc.RowsOK && h.db != nil && !sc.None() {
 			var err error
 			if rows, err = h.stockTreeRows(ctx, sc, pf); err != nil {
 				log.Error().Err(err).Msg("lager-baum: ersatzteile")

@@ -330,10 +330,10 @@ func (h *Handler) bookFindParts(r *http.Request, q, id string, perms ...string) 
 	if err != nil {
 		return nil, err
 	}
-	if bsc.none() {
+	if bsc.None() {
 		return []BookPart{}, nil
 	}
-	deps := bsc.sqlDepts()
+	deps := bsc.Arg()
 	var cond string
 	args := []any{deps}
 	if id != "" {

@@ -105,6 +105,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 		DueDate: "01.10.2026", DueDateISO: "2026-10-01"},
 		Users: []UserOption{{ID: "u1", Name: "Tim Technik"}}}
 	fault.Title = "Presse steht"
+	fault.Material = materialView{Reserve: true, Remove: true}
 	cases["fault_detail"] = []classicCase{{"open", fault}}
 
 	ticket := TicketDetailData{Ticket: TicketView{ID: "t1", Title: "Drucker defekt", Description: "Papierstau", InfraID: "i1", InfraName: "Büro",
@@ -113,6 +114,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 		CommentCount: 2, StatusOptions: []StatusOption{{"open", "Offen"}, {"in_progress", "In Arbeit"}, {"pending", "Wartet"}},
 		Users: []UserOption{{ID: "u1", Name: "Tim Technik"}}}
 	ticket.Title = "Drucker defekt"
+	ticket.Material = materialView{Reserve: true, Remove: true}
 	cases["ticket_detail"] = []classicCase{{"open", ticket}}
 
 	task := TaskDetailData{Task: TaskView{ID: "a1", Title: "Kabel ziehen", Description: "Halle 2", Status: "open", StatusLabel: "Offen",
@@ -121,6 +123,7 @@ func classicWorkCases(t *testing.T) map[string][]classicCase {
 		AssigneeNames: "Tim Technik", AssignedIDSet: map[string]bool{"u1": true}, CanResolve: true},
 		Users: []UserOption{{ID: "u1", Name: "Tim Technik"}}, ProjectOptions: []ProjectOption{{ID: "p1", Name: "Umbau"}}}
 	task.Title = "Kabel ziehen"
+	task.Material = materialView{Reserve: true, Remove: true}
 	cases["task_detail"] = []classicCase{{"open", task}}
 
 	maint := MaintenanceTaskDetailData{CanDelete: true, Task: MaintenanceTaskDetailView{ID: "m1", Title: "Kompressor prüfen", TypeLabel: "Inspektion",

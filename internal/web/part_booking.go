@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/inventory"
 )
 
 // Buchungs-Helfer, die „Material buchen“ (material_book.go) weiter nutzt: Vorgänge als Bezug
@@ -45,25 +46,19 @@ func movesOrder(m listsort.Mode) string {
 	return logOrderSQL(m, "sm.created_at", "NULLIF(TRIM(u.first_name || ' ' || u.last_name), '')", "(CASE WHEN sm.transfer_id IS NOT NULL THEN 'transfer' ELSE sm.type::text END)") + ", sm.id"
 }
 
-// partMovements: letzte Bewegungen eines Teils mit Bezug (Vorgang oder Anlage).
-func (h *Handler) partMovements(ctx context.Context, partID string, paths map[string]string, limit int, mode listsort.Mode) []PartMovementRow {
-	rows, err := h.db.Query(ctx, `
+// partMovements: letzte Bewegungen eines Teils mit Bezug (Vorgang oder Anlage), soweit ihn die Person
+// sehen darf (movement_ref.go).
+func (h *Handler) partMovements(ctx context.Context, sight movesRefSight, partID string, paths map[string]string, limit int, mode listsort.Mode) []PartMovementRow {
+	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+`
 		SELECT sm.created_at, sm.type::text, sm.transfer_id IS NOT NULL, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
 		       COALESCE(sm.reference, ''), COALESCE(sm.notes, ''),
-		       CASE WHEN f.id IS NOT NULL THEN '/faults/' || f.id WHEN t.id IS NOT NULL THEN '/tickets/' || t.id
-		            WHEN ta.id IS NOT NULL THEN '/tasks/' || ta.id WHEN m.id IS NOT NULL THEN '/maintenance/tasks/' || m.id
-		            WHEN i.id IS NOT NULL THEN '/infrastructure/' || i.id ELSE '' END,
-		       COALESCE('Störung: ' || f.title, 'Ticket: ' || t.title, 'Aufgabe: ' || ta.title, 'Wartung: ' || m.title, 'Anlage: ' || i.name, '')
+		       `+movesRefColsSQL(3)+`
 		FROM stock_movements sm
-		LEFT JOIN users u ON u.id = sm.created_by
-		LEFT JOIN faults f ON f.id = sm.fault_id
-		LEFT JOIN tickets t ON t.id = sm.ticket_id
-		LEFT JOIN tasks ta ON ta.id = sm.task_id
-		LEFT JOIN maintenance_tasks m ON m.id = sm.maintenance_task_id
-		LEFT JOIN infrastructure i ON i.id = sm.infrastructure_id
-		WHERE sm.part_id = $1::uuid ORDER BY `+movesOrder(mode)+` LIMIT $2`, partID, limit)
+		LEFT JOIN users u ON u.id = sm.created_by`+movesRefJoins+`
+		WHERE sm.part_id = $1::uuid ORDER BY `+movesOrder(mode)+` LIMIT $2`, append([]any{partID, limit}, sight.args()...)...)
 	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("bewegungen des teils laden")
 		return nil
 	}
 	defer rows.Close()
@@ -73,14 +68,21 @@ func (h *Handler) partMovements(ctx context.Context, partID string, paths map[st
 		var qty, before, after float64
 		var node string
 		var transfer bool
-		var at struct{ t time.Time }
-		if rows.Scan(&at.t, &mv.TypeKey, &transfer, &qty, &before, &after, &node, &mv.User, &mv.Reference, &mv.Notes, &mv.RecordURL, &mv.RecordLabel) != nil {
+		var at time.Time
+		var ref movementRef
+		if err := rows.Scan(append([]any{&at, &mv.TypeKey, &transfer, &qty, &before, &after, &node, &mv.User, &mv.Reference, &mv.Notes}, ref.dest()...)...); err != nil {
+			componentLog("lager").Error().Err(err).Str("teil", partID).Msg("bewegung des teils lesen")
 			continue
 		}
-		mv.Date = at.t.Local().Format("02.01.2006 15:04")
+		mv.Date = at.Local().Format("02.01.2006 15:04")
 		mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 		mv.Qty, mv.Before, mv.After, mv.Path = formatQty(qty), formatQty(before), formatQty(after), paths[node]
+		mv.RecordURL, mv.RecordLabel = ref.link(sight.lang)
+		mv.Reference, mv.Notes = ref.texts(mv.Reference, mv.Notes)
 		out = append(out, mv)
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("bewegungen des teils unvollständig")
 	}
 	return out
 }
@@ -204,13 +206,18 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": "Unbekannte Vorgangsart."})
 		return
 	}
-	if !h.canFn(r)(k[1]) {
-		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "Keine Berechtigung."})
+	ref, id := chi.URLParam(r, "ref"), chi.URLParam(r, "id")
+	if k[0] == "infrastructure" {
+		if code, msg := h.plantReservationOK(r, ref); code != 0 {
+			completionJSON(w, code, map[string]any{"success": false, "error": tr(h.requestLang(r), msg)})
+			return
+		}
+	} else if code, msg := h.reservationConsumeOK(r, k[0], ref, id); code != 0 {
+		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 		return
 	}
-	ref, id := chi.URLParam(r, "ref"), chi.URLParam(r, "id")
-	if !uuidInPathRe.MatchString(ref) || !uuidInPathRe.MatchString(id) || !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
-		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "Keine Berechtigung."})
+	if !uuidInPathRe.MatchString(id) {
+		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": upperFirst(inventory.ErrPendingUnknown.Error())})
 		return
 	}
 	// Verbrauchen ist eine Entnahme am Vorgang: an archivierten Vorgängen gesperrt
@@ -220,7 +227,7 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.inv.ConsumeReservation(r.Context(), k[0], ref, id); err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})

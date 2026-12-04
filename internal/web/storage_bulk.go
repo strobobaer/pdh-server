@@ -48,7 +48,7 @@ func (h *Handler) canEditStorage(r *http.Request) bool { return h.hasPerm(r, "in
 func storageBack(w http.ResponseWriter, r *http.Request, msg string, err error) {
 	q := url.Values{}
 	if err != nil {
-		q.Set("err", err.Error())
+		q.Set("err", plainErr(err))
 	} else {
 		q.Set("msg", msg)
 	}
@@ -128,7 +128,7 @@ func storageBulkBack(w http.ResponseWriter, r *http.Request, parent, msg string,
 		q.Set("open", parent)
 	}
 	if err != nil {
-		q.Set("bulkerr", err.Error())
+		q.Set("bulkerr", plainErr(err))
 	} else {
 		q.Set("bulkdone", msg)
 	}

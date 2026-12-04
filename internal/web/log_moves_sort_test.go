@@ -30,7 +30,7 @@ func TestMovesSort(t *testing.T) {
 	for _, c := range cases {
 		req := httptest.NewRequest("GET", "/inventory/"+part+"?tab=stock&ls_moves="+c.mode, nil)
 		mode := e.h.sortMode(req, "moves")
-		list := e.h.partMovements(e.ctx, part, map[string]string{}, 150, mode)
+		list := e.h.partMovements(e.ctx, movesRefSight{}, part, map[string]string{}, 150, mode)
 		var refs []string
 		for _, m := range list {
 			refs = append(refs, m.Reference)
@@ -43,7 +43,7 @@ func TestMovesSort(t *testing.T) {
 		logBarOK(t, renderPage(t, tmpl, "storage_detail", StorageDetailData{Movements: list, MovesBar: bar}), "moves", c.mode)
 	}
 	// „Letzte Bewegungen“ bleibt unabhängig von der Wahl neueste zuerst
-	recent := e.h.partMovements(e.ctx, part, map[string]string{}, 5, listsort.Newest)
+	recent := e.h.partMovements(e.ctx, movesRefSight{}, part, map[string]string{}, 5, listsort.Newest)
 	if len(recent) != 3 || recent[0].Reference != "r3" {
 		t.Errorf("Letzte Bewegungen: %+v", recent)
 	}

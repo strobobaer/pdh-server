@@ -111,15 +111,12 @@
 <div class="rec-pane" data-pane="work">
   {{template "record-actions-slot" (dict "Module" "task" "ID" .Task.ID)}}
 
-  {{if $t.CanResolve}}
-  <div class="card">
+  {{/* erledigt: nur, wenn etwas verbraucht wurde oder noch reserviert ist (pdh-material.js) */}}
+  <div class="card"{{if not $t.CanResolve}} data-material-rest hidden{{end}}>
     <div class="card-title">Ersatzteile</div>
-    <div id="task-parts-list" style="margin-bottom:10px;font-size:12px;color:var(--muted)">Lade...</div>
-    <button type="button" class="btn" onclick="openTaskPartModal()"><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+    {{template "record-material" (dict "Type" "task" "ID" .Task.ID "Closed" (not $t.CanResolve) "M" .Material)}}
   </div>
-
-  {{template "work-part-dialog" (dict "ID" "task-part-modal" "P" "ta" "Filter" "filterTaskParts" "Book" "bookTaskPart" "Close" "closeTaskPartModal")}}
-  {{end}}
+  {{if .Material.Reserve}}{{template "work-part-dialog"}}{{end}}
 </div>
 
 <!-- ── Zeit ── -->
@@ -170,132 +167,7 @@
 {{template "work-edit-script"}}
 <script>
 var TASK_ID = '{{.Task.ID}}';
-var taPartsCache = null;
 function escTa(s){return String(s||'').replace(/[&<>'"]/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]);});}
-
-async function loadTaskPartsList(){
-  var box = document.getElementById('task-parts-list');
-  if(!box) return;
-  try{
-    var res = await fetch('/api/v1/tasks/'+TASK_ID+'/pending-parts', {credentials:'same-origin'});
-    var json = await res.json();
-    var pending = json.data || json || [];
-    box.innerHTML = pending.length ? pending.map(function(p){
-      return '<div class="li"><div class="li-text"><div class="li-title" style="font-size:13px">'+escTa(p.part_name)+' <span style="color:var(--muted)">('+escTa(p.part_number)+')</span></div><div class="li-sub">'+p.qty+' Stk · '+escTa(p.storage_name)+''+pdhReservedTag(p,'task',TASK_ID,'loadTaskPartsList')+'</div></div><button type="button" class="btn" style="font-size:11px;color:var(--red)" onclick="removeTaskPendingPart(THISID)"><i class="ti ti-x"></i></button></div>'.replace('THISID', "'"+p.id+"'");
-    }).join('') : '<div style="padding:4px 0">Noch keine Ersatzteile reserviert</div>';
-  }catch(e){ box.innerHTML = '<span style="color:var(--red)">Fehler beim Laden</span>'; }
-}
-async function removeTaskPendingPart(id){
-  try{
-    var res = await fetch('/api/v1/tasks/'+TASK_ID+'/pending-parts/'+id, {method:'DELETE', credentials:'same-origin'});
-    var json = await res.json();
-    if(!res.ok || json.success===false) throw new Error(json.error || ('HTTP '+res.status));
-    loadTaskPartsList();
-  }catch(e){ alert('Fehler beim Entfernen: '+e.message); }
-}
-
-async function loadTaskPartsCache(){
-  if(taPartsCache) return taPartsCache;
-  var res = await fetch('/api/v1/inventory/', {credentials:'same-origin'});
-  var json = await res.json();
-  taPartsCache = json.data || json || [];
-  return taPartsCache;
-}
-async function loadTaskStorageOptions(selectEl){
-  try{
-    var res = await fetch('/api/v1/storage/', {credentials:'same-origin'});
-    var json = await res.json();
-    var tree = json.data || json;
-    var options = [];
-    function walk(nodes, prefix){
-      (nodes||[]).forEach(function(n){
-        var label = prefix ? prefix+' > '+n.name : n.name;
-        options.push({id:n.id, label:label});
-        if(n.children && n.children.length) walk(n.children, label);
-      });
-    }
-    walk(Array.isArray(tree) ? tree : (tree.children||[]), '');
-    selectEl.innerHTML = '<option value="">Lagerort wählen...</option>' + options.map(function(o){return '<option value="'+o.id+'">'+escTa(o.label)+'</option>';}).join('');
-  }catch(e){
-    selectEl.innerHTML = '<option value="">Fehler beim Laden</option>';
-  }
-}
-function openTaskPartModal(){
-  document.getElementById('task-part-modal').style.display='flex';
-  document.getElementById('ta-part-search').value='';
-  document.getElementById('ta-part-id').value='';
-  document.getElementById('ta-part-selected').textContent='';
-  document.getElementById('ta-part-results').style.display='none';
-  document.getElementById('ta-part-error').style.display='none';
-  document.getElementById('ta-part-qty').value='1';
-  loadTaskStorageOptions(document.getElementById('ta-part-location'));
-}
-function closeTaskPartModal(){ document.getElementById('task-part-modal').style.display='none'; }
-async function filterTaskParts(){
-  var q = document.getElementById('ta-part-search').value.trim().toLowerCase();
-  var box = document.getElementById('ta-part-results');
-  if(!q){ box.style.display='none'; return; }
-  var parts = await loadTaskPartsCache();
-  var matches = parts.filter(function(p){
-    return (p.name||'').toLowerCase().indexOf(q)!==-1 || (p.part_number||'').toLowerCase().indexOf(q)!==-1;
-  }).slice(0,20);
-  var html = '';
-  for(var i=0;i<matches.length;i++){
-    var p = matches[i];
-    var row = document.createElement('div');
-    row.style.padding='6px 8px';
-    row.style.cursor='pointer';
-    row.style.fontSize='12px';
-    row.style.borderBottom='1px solid var(--border)';
-    row.textContent = p.name + ' (' + p.part_number + ')';
-    row.addEventListener('click', (function(part){ return function(){ selectTaskPart(part.id, part.name); }; })(p));
-    box.appendChild(row);
-  }
-  box.innerHTML = '';
-  if(matches.length === 0){
-    box.innerHTML = '<div style="padding:6px 8px;font-size:12px;color:var(--muted)">Keine Treffer</div>';
-  } else {
-    for(var j=0;j<matches.length;j++){
-      var mp = matches[j];
-      var el = document.createElement('div');
-      el.style.padding='6px 8px';
-      el.style.cursor='pointer';
-      el.style.fontSize='12px';
-      el.style.borderBottom='1px solid #333';
-      el.textContent = mp.name + ' (' + mp.part_number + ')';
-      el.addEventListener('click', (function(part){ return function(){ selectTaskPart(part.id, part.name); }; })(mp));
-      box.appendChild(el);
-    }
-  }
-  box.style.display='block';
-}
-function selectTaskPart(id,label){
-  document.getElementById('ta-part-id').value=id;
-  document.getElementById('ta-part-selected').textContent='Ausgewählt: '+label;
-  document.getElementById('ta-part-results').style.display='none';
-  document.getElementById('ta-part-search').value='';
-}
-async function bookTaskPart(){
-  var partId = document.getElementById('ta-part-id').value;
-  var locationId = document.getElementById('ta-part-location').value;
-  var qty = parseFloat(document.getElementById('ta-part-qty').value);
-  var errEl = document.getElementById('ta-part-error');
-  errEl.style.display='none';
-  if(!partId){ errEl.textContent='Bitte ein Ersatzteil auswählen'; errEl.style.display='block'; return; }
-  if(!locationId){ errEl.textContent='Bitte einen Lagerort auswählen'; errEl.style.display='block'; return; }
-  if(!qty || qty<=0){ errEl.textContent='Bitte eine gültige Menge angeben'; errEl.style.display='block'; return; }
-  try{
-    var res = await fetch('/api/v1/tasks/'+TASK_ID+'/pending-parts', {
-      method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({part_id:partId, storage_node_id:locationId, qty:qty})
-    });
-    var json = await res.json();
-    if(!res.ok || json.success===false) throw new Error(json.error || ('HTTP '+res.status));
-    closeTaskPartModal();
-    loadTaskPartsList();
-  }catch(e){ errEl.textContent='Fehler: '+e.message; errEl.style.display='block'; }
-}
-
 
 async function startTaskTime(){
   var result = document.getElementById('task-time-result');
@@ -317,9 +189,6 @@ async function stopTaskTime(entryID){
     setTimeout(function(){ location.reload(); }, 800);
   }catch(e){ result.innerHTML = '<span style="color:var(--red)">Fehler: '+escTa(e.message)+'</span>'; }
 }
-
-if(document.readyState !== 'loading'){ loadTaskPartsList(); }
-else document.addEventListener('DOMContentLoaded', function(){ loadTaskPartsList(); });
 </script>
 {{end}}
 

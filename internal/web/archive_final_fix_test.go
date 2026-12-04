@@ -31,10 +31,9 @@ func TestArchiveLockUI(t *testing.T) {
 			t.Errorf("Sperrblock ohne %q", want)
 		}
 	}
-	// Zurückbuchen einer Reservierung bleibt bedienbar (Rückgabe bis 90 Tage)
-	res := uiFile(t, "pdh-reservation.js")
-	if !strings.Contains(res, `class="btn btn-small" data-archive-keep`) {
-		t.Error("Zurückbuchen ohne data-archive-keep")
+	// Zurückbuchen einer Reservierung ist seit 0.82.106 gesperrt (record_material.go)
+	if strings.Contains(uiFile(t, "pdh-reservation.js")+uiFile(t, "pdh-material.js"), "data-archive-keep") {
+		t.Error("Zurückbuchen bleibt an archivierten Vorgängen bedienbar")
 	}
 	// Papierkorb (ohne Route) nicht an archivierten Tickets
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "ticket_detail.gohtml"))

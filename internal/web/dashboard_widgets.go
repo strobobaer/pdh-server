@@ -548,7 +548,7 @@ func stockWidgetScope(h *Handler, ctx context.Context, uid string, p int) (strin
 		componentLog("lager").Warn().Err(err).Msg("abteilungen für das lager-widget")
 		sc = stockScope{}
 	}
-	return stockPartVisibleSQL("sp", p), sc.sqlDepts()
+	return stockPartVisibleSQL("sp", p), sc.Arg()
 }
 
 func loadStatStock(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {

@@ -20,8 +20,8 @@ import (
 // Leitstand-Aktionen und stellt ein kurzlebiges Token aus, das NUR fuer
 // diesen einen Vorgang gilt:
 //   - /complete/{type}/{id} (Assistent: Daten laden, abschliessen),
-//   - Material dieses Vorgangs (/api/v1/…/{id}/pending-parts),
-//   - Lagerorte und Ersatzteilliste lesen (Auswahl im Schritt Material).
+//   - Material dieses Vorgangs (/api/v1/…/{id}/pending-parts) und dessen Auswahl
+//     (/api/v1/material/{type}/{id}, record_material.go) – nicht die Listen der Teile und Lagerorte.
 // Damit laeuft der normale Assistent im Namen und mit den Rechten der Person
 // mit der Karte – sonst nichts. Das Token liegt nur im Speicher der Seite.
 

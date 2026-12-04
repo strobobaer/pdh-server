@@ -188,40 +188,38 @@
   
   <div class="card">
     <div class="card-title">Ersatzteile</div>
-    <div id="task-parts-list" style="margin-bottom:10px;font-size:12px;color:var(--muted)">Lade...</div>
-    <button type="button" class="btn" onclick="openTaskPartModal()"><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+    <div data-material="task:a1" data-remove class="mat-list">Lädt…</div>
+      <button type="button" class="btn" data-material-open><i class="ti ti-package"></i> Ersatzteil reservieren</button>
   </div>
-
-  
-<div id="task-part-modal" class="w11-dialog" style="display:none" role="dialog" aria-modal="true" aria-labelledby="ta-part-title">
+  <div id="material-dialog" class="w11-dialog mat-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
   <div class="w11-dialog-box">
     <div class="w11-dialog-body">
-      <h2 id="ta-part-title">Ersatzteil reservieren</h2>
-      <div class="form-group">
-        <label class="form-label" for="ta-part-search">Ersatzteil</label>
-        <input id="ta-part-search" class="form-input" placeholder="Name oder Teilenummer suchen" data-fn="filterTaskParts" oninput="window[this.dataset.fn]()" autocomplete="off">
-        <div id="ta-part-results" class="w11-pick" style="display:none"></div>
-        <input type="hidden" id="ta-part-id">
-        <div id="ta-part-selected" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="ta-part-location">Lagerort</label>
-        <select id="ta-part-location" class="form-input"><option value="">Lade Lagerorte...</option></select>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="ta-part-qty">Menge</label>
-        <input id="ta-part-qty" type="number" step="0.001" class="form-input" value="1">
-      </div>
-      <div id="ta-part-error" class="w11-infobar error" style="display:none;margin:0"></div>
+      <h2 id="material-dialog-title">Ersatzteil reservieren</h2>
+      <div class="mat">
+  <div class="mat-wide">
+    <label class="form-label" for="rec-mat-q">Ersatzteil suchen</label>
+    <input id="rec-mat-q" data-mat="q" class="form-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rec-mat-hits" placeholder="Nummer, Name, EAN oder Etikett scannen" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="rec-mat-hits" data-mat="hits" class="mat-hits" role="listbox" aria-label="Treffer" hidden></div>
+    <div data-mat="sel" class="mat-sel" hidden></div>
+  </div>
+  <div class="mat-loc">
+    <label class="form-label" for="rec-mat-loc">Lagerort</label>
+    <select id="rec-mat-loc" data-mat="loc" class="form-input" disabled></select>
+  </div>
+  <div>
+    <label class="form-label" for="rec-mat-qty">Menge</label>
+    <input id="rec-mat-qty" data-mat="qty" class="form-input" inputmode="decimal" autocomplete="off" value="1">
+  </div>
+  
+  <div data-mat="msg" class="mat-msg mat-wide" role="status"></div>
+</div>
     </div>
     <div class="w11-dialog-foot">
-      <button type="button" class="btn btn-primary" data-fn="bookTaskPart" onclick="window[this.dataset.fn]()">Reservieren</button>
-      <button type="button" class="btn" data-fn="closeTaskPartModal" onclick="window[this.dataset.fn]()">Abbrechen</button>
+      <button type="button" class="btn btn-primary" data-mat="go">Reservieren</button>
+      <button type="button" class="btn" data-material-close>Abbrechen</button>
     </div>
   </div>
 </div>
-
-  
 </div>
 
 

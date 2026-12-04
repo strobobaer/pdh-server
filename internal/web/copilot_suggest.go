@@ -354,7 +354,8 @@ type copScored struct {
 	same bool
 }
 
-// copParts: verbaute Teile je Fall (Namen) und über alle Fälle (häufigste zuerst).
+// copParts: verbaute Teile je Fall (Namen) und über alle Fälle (häufigste zuerst) – nur Teile, die die
+// Person im Lager sieht.
 func (h *Handler) copParts(r *http.Request, cases []copScored) (map[string][]string, []copPart) {
 	byCase, totals := map[string][]string{}, []copPart{}
 	if len(cases) == 0 || !h.hasPerm(r, "inventory.view") {
@@ -368,7 +369,7 @@ func (h *Handler) copParts(r *http.Request, cases []copScored) (map[string][]str
 			tickets = append(tickets, c.c.ref.ID)
 		}
 	}
-	rows, err := h.db.Query(r.Context(), copUsedPartsSQL, faults, tickets)
+	rows, err := h.db.Query(r.Context(), copUsedPartsSQL, faults, tickets, h.storageSight(r).Arg())
 	if err != nil {
 		componentLog("copilot").Warn().Err(err).Msg("verbaute teile")
 		return byCase, totals
@@ -398,8 +399,9 @@ func (h *Handler) copParts(r *http.Request, cases []copScored) (map[string][]str
 	return byCase, totals
 }
 
-// copUsedPartsSQL: $1 Störungs-IDs, $2 Ticket-IDs → (Vorgang, Teil, Name, Nr., Einheit, Menge, Bestand)
-const copUsedPartsSQL = `
+// copUsedPartsSQL: $1 Störungs-IDs, $2 Ticket-IDs, $3 Sicht auf das Lager → (Vorgang, Teil, Name, Nr., Einheit, Menge, Bestand)
+var copUsedPartsSQL = `
+	WITH ` + stockPartDeptCTE + `
 	SELECT x.rec, p.id::text, p.name, p.part_number, COALESCE(p.unit, ''), x.qty::float8, p.stock_qty::float8 FROM (
 		SELECT COALESCE(m.fault_id, m.ticket_id)::text AS rec, m.part_id,
 		       SUM(CASE WHEN m.type::text IN ('out', 'reserve') THEN m.qty WHEN m.type::text IN ('in', 'unreserve') THEN -m.qty ELSE 0 END) AS qty
@@ -407,5 +409,5 @@ const copUsedPartsSQL = `
 		 WHERE m.fault_id::text = ANY($1::text[]) OR m.ticket_id::text = ANY($2::text[])
 		 GROUP BY 1, 2) x
 	JOIN spare_parts p ON p.id = x.part_id
-	WHERE x.qty > 0
+	WHERE x.qty > 0 AND ` + stockPartVisibleSQL("p", 3) + `
 	ORDER BY p.name`

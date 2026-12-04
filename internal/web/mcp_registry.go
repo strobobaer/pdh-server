@@ -453,6 +453,7 @@ func (h *Handler) mcpRunCopilot(r *http.Request, name string, args json.RawMessa
 	d := &copilotData{h: h, userID: u.ID, scope: h.requestScope(r), can: func(p string) bool { return h.hasPerm(r, p) },
 		assetRead: h.mcpIOReadAllow(r)} // Messwerte nur aus Abteilungen mit import.read
 	d.limitProjects(r)
+	d.limitStock(r)
 	return d.exec(ctx, name, args)
 }
 

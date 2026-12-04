@@ -285,7 +285,7 @@ func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string, sc 
 		}
 		return ""
 	}
-	if sc.none() {
+	if sc.None() {
 		return nil, nil
 	}
 	_, paths, _ := h.stockVisiblePaths(ctx, sc)
@@ -358,7 +358,7 @@ func (h *Handler) loadLabelItems(ctx context.Context, q map[string][]string, sc 
 	default:
 		return nil, fmt.Errorf("keine Auswahl – Etiketten aus einem Ersatzteil, einem Lagerplatz oder der Ersatzteilliste aufrufen")
 	}
-	args = append(args, sc.sqlDepts())
+	args = append(args, sc.Arg())
 	where = append(where, stockPartVisibleSQL("sp", len(args)))
 	stockCond = "(" + stockCond + ") AND " + stockNodeColVisibleSQL("st.storage_node_id", len(args))
 	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+`

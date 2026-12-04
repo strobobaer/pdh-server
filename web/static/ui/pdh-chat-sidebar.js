@@ -43,7 +43,7 @@
     return s;
   }
   async function api(method, url, body){
-    const opt = {method: method, credentials: 'same-origin'};
+    const opt = {method: method, credentials: 'same-origin', pdhQuiet: method === 'GET'}; // Laden läuft auf jeder Seite im Hintergrund
     if(body) opt.body = body;
     const res = await fetch(url, opt);
     const d = res.status === 204 ? null : await res.json().catch(function(){ return {}; });
@@ -157,7 +157,7 @@
     clearTimeout(readTimer);
     readTimer = setTimeout(function(){
       c.unread = 0; c.mentions = 0; updateBadges();
-      fetch('/chat/api/conversations/' + c.id + '/read', {method: 'POST', credentials: 'same-origin'}).catch(function(){});
+      fetch('/chat/api/conversations/' + c.id + '/read', {method: 'POST', credentials: 'same-origin', pdhQuiet: true}).catch(function(){});
     }, 500);
   }
 

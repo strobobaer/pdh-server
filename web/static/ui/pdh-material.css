@@ -1,0 +1,45 @@
+/* Material am Vorgang (0.82.106, material_pick.gohtml, pdh-material.js): Auswahl im Fenster der
+   Detailseiten und im Fertigstellen-Assistenten. Auch am Leitstand und am Anlagenterminal, die
+   tokens.css nicht laden – deshalb stehen die Maße mit Ersatzwert da. */
+.mat{display:grid;grid-template-columns:minmax(0,1fr) 110px;gap:var(--sp-3,12px);align-items:end;margin-bottom:var(--sp-3,12px)}
+.mat>*{min-width:0}
+.mat-wide{grid-column:1/-1}
+.mat:has(.mat-go){grid-template-columns:minmax(0,1fr) 110px auto}
+.mat [hidden],.mat-dialog[hidden]{display:none}
+.mat .form-input:disabled{opacity:.6}
+.mat-hits{max-height:min(260px,40vh);overflow-y:auto;margin-top:var(--sp-1,4px);border:1px solid var(--border);border-radius:var(--r-s,4px);background:var(--bg2)}
+.mat-hit{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--sp-2,8px);align-content:center;min-height:44px;padding:var(--sp-1,4px) var(--sp-3,12px);border-bottom:1px solid var(--border);cursor:pointer;font-size:var(--fs-sm,13px)}
+.mat-hit:last-child{border-bottom:0}
+.mat-hit b{font-weight:600;overflow-wrap:anywhere}
+.mat-hit span{color:var(--muted);overflow-wrap:anywhere}
+.mat-hit small{grid-column:1/-1;color:var(--muted);font-size:var(--fs-xs,12px);overflow-wrap:anywhere}
+.mat-hit:hover,.mat-hit.on{background:var(--bg3)}
+.mat-hit.on{outline:2px solid var(--accent);outline-offset:-2px}
+.mat-sel{margin-top:var(--sp-1,4px);font-size:var(--fs-sm,13px);font-weight:600;overflow-wrap:anywhere}
+.mat-msg{min-height:1.4em;font-size:var(--fs-sm,13px);overflow-wrap:anywhere}
+.mat-msg.err{color:var(--red)}
+.mat-msg.ok{color:var(--green)}
+.mat-x{width:32px;height:32px}
+.mat-dialog{display:flex}
+.mat-dialog .w11-dialog-box{display:flex;flex-direction:column;max-height:calc(100dvh - 40px)}
+.mat-dialog .w11-dialog-body{overflow-y:auto}
+.mat-dialog .mat{margin-bottom:0}
+/* reservierte und verbrauchte Teile auf der Detailseite */
+.mat-list{margin-bottom:var(--sp-3,12px);font-size:var(--fs-xs,12px);color:var(--muted)}
+.mat-list .li{gap:var(--sp-2,8px)}
+.mat-list .li-title{font-size:var(--fs-sm,13px)}
+.mat-no{color:var(--muted)}
+.mat-none{padding:var(--sp-1,4px) 0}
+.mat-del{color:var(--red)}
+.mat-list .mat-msg:empty,[data-material-rest][hidden]{display:none}
+@media (max-width:760px),(pointer:coarse){
+  .mat .form-input,.mat .btn,.mat-dialog .w11-dialog-foot .btn,.mat-list .btn,[data-material-open]{min-height:44px}
+  .mat-list .btn,.mat-x{min-width:44px}
+  .mat-x{height:44px}
+  #cw-parts small .btn{min-height:44px}
+}
+@media (max-width:760px){
+  .mat,.mat:has(.mat-go){grid-template-columns:110px minmax(0,1fr)} /* Lagerort mit Pfad über die ganze Breite */
+  .mat-loc{grid-column:1/-1}
+  .mat-go{justify-content:center}
+}

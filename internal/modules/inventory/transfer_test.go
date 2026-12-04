@@ -16,6 +16,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/stockscope"
 )
 
 // addPart: weiteres Testteil (wird mit Bestand und Bewegungen wieder entfernt).
@@ -90,7 +92,7 @@ func TestTransferBooksBothSides(t *testing.T) {
 		t.Errorf("Ziel: %+v", dst)
 	}
 	// gespeichert und wieder gelesen
-	list, err := e.svc.GetMovements(ctx, e.part)
+	list, err := e.svc.GetMovements(ctx, stockscope.Sight{All: true}, e.part)
 	if err != nil {
 		t.Fatal(err)
 	}

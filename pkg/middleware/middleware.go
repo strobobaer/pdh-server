@@ -189,14 +189,11 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 
 // ScopedTokenAllows: zweckgebundene Tokens (Claim "scope") duerfen nur
 // bestimmte API-Pfade nutzen. "board-complete" (Fertigmeldung im Leitstand,
-// ref = "<typ>:<id>"): Material genau dieses Vorgangs sowie Lagerorte und
-// Ersatzteilliste lesen. Unbekannte Zwecke duerfen nichts.
+// ref = "<typ>:<id>"): Material genau dieses Vorgangs samt seiner Auswahl
+// (/api/v1/material/<typ>/<id>). Unbekannte Zwecke duerfen nichts.
 func ScopedTokenAllows(scope, ref, method, path string) bool {
 	if scope != "board-complete" {
 		return false
-	}
-	if method == http.MethodGet && (path == "/api/v1/storage/" || path == "/api/v1/inventory/") {
-		return true
 	}
 	typ, id, ok := strings.Cut(ref, ":")
 	if !ok || id == "" || strings.ContainsAny(id, "/?#") {
@@ -205,6 +202,9 @@ func ScopedTokenAllows(scope, ref, method, path string) bool {
 	base := map[string]string{"ticket": "/api/v1/tickets/", "fault": "/api/v1/faults/", "task": "/api/v1/tasks/", "maintenance": "/api/v1/maintenance/tasks/"}[typ]
 	if base == "" {
 		return false
+	}
+	if method == http.MethodGet && path == "/api/v1/material/"+typ+"/"+id {
+		return true
 	}
 	p := base + id + "/pending-parts"
 	switch method {

@@ -322,13 +322,20 @@ func main() {
 	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                                // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
 	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                                    // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
 	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                                      // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
+	invHandler.Sight, storageHandler.Sight = webHandler.StockSight, webHandler.StockSight            // Lesewege /api/v1/inventory und /api/v1/storage: Lager-Recht und Abteilung wie auf den Seiten (0.82.106)
+	invHandler.AssetAllowed = webHandler.PartAssetAllowed                                            // Anlage eines Teils über die Schnittstelle: wie in den Stammdaten (0.82.106)
 	invHandler.BookAllowed = webHandler.InventoryBookAllowed                                         // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
 	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed                       // Inventur buchen: zusätzlich Bestandskorrektur, je Zeile wie eine Einzelbuchung (0.82.103)
 	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                               // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)
 	invHandler.StocktakePartsAllowed = webHandler.InventoryStocktakePartsAllowed                     // Inventur: Teile ergänzen und zuordnen nur, wenn die Person sie sieht (0.82.103)
 	invHandler.StocktakeItems = webHandler.InventoryStocktakeItems                                   // Inventur: Teile einer anderen Abteilung nicht beim Namen (0.82.103)
 	invHandler.StocktakeNames = webHandler.InventoryStocktakeNames                                   // Inventur: Orte, die die Person nicht sehen darf, nicht beim Namen (0.82.103)
+	invHandler.MovementTexts = webHandler.InventoryMovementTexts                                     // Bewegungen: Vorgänge in Referenz und Notiz nur mit Sicht (0.82.106)
 	invHandler.StocktakeBooked = webHandler.StocktakeBooked                                          // Inventur gebucht: Kanban-Karten der Teile abgleichen (0.82.103)
+	faultHandler.PendingPartAllowed = webHandler.MaterialAllowed("fault")                            // Material am Vorgang reservieren und entfernen: Person, Sicht, Zustand, Lagerort (0.82.106, record_material.go)
+	ticketHandler.PendingPartAllowed = webHandler.MaterialAllowed("ticket")
+	taskHandler.PendingPartAllowed = webHandler.MaterialAllowed("task")
+	maintHandler.PendingPartAllowed = webHandler.MaterialAllowed("maintenance")
 	taskHandler.ProjectAllowed = webHandler.MayLinkProject                                           // Aufgabe nur mit einem Projekt verknüpfen, das man sehen darf
 	webHandler.SetMirror(web.MirrorInfo{On: mirrorOn, Restricted: restricted, Reason: mirrorReason}) // vor Routes(), danach unveränderlich
 	webHandler.RegisterMaintenanceProtocol()                                                         // Wartungsprotokoll (PDF) an der Anlage
@@ -491,6 +498,8 @@ func main() {
 		r.Mount("/maintenance", maintHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/it", itHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/inventory", invHandler.Routes(cfg.Auth.JWTSecret))
+		// Teile und Lagerorte für das Material an einem Vorgang (record_material.go)
+		r.With(middleware.Auth(cfg.Auth.JWTSecret)).Get("/material/{type}/{id}", webHandler.MaterialPickAPI)
 		r.Mount("/attachments", attachHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/checklists", checkHandler.Routes(cfg.Auth.JWTSecret))
 		r.Mount("/addins", addinsHandler.Routes(cfg.Auth.JWTSecret))

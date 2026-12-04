@@ -81,6 +81,8 @@ type BaseData struct {
 	// RecReopen: Adresse des Fensters „Aus dem Archiv zurückholen“ (record_reopen.go),
 	// nur wenn der Vorgang archiviert ist und die Person ihn zurückholen darf.
 	RecReopen string
+	// Material: was die Person am gezeigten Vorgang mit Material tun darf (record_material.go)
+	Material materialView
 
 	// Auto-Logout / Systemnutzer-Override (siehe base.gohtml Script-Block)
 	IsSystemUser           bool         // Session bleibt dauerhaft eingeloggt, kein Inaktivitäts-Timer
@@ -579,6 +581,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
 	r.Get("/ki-vorschlag/{id}", h.MCPProposalPage)                  // Vorschlag des KI-Zugangs bestätigen (mcp_fieldsets.go)
 	r.Post("/ki-vorschlag/{id}", h.MCPProposalApplyWeb)             // anlegen: fieldsets.manage (auch gateRules)
+	r.Get("/ki-vorschlag/{id}/uebernehmen", h.MCPProposalActionGet) // Adresse einer Taste direkt geöffnet: zurück auf die Seite
+	r.Get("/ki-vorschlag/{id}/verwerfen", h.MCPProposalActionGet)
 	r.Post("/ki-vorschlag/{id}/uebernehmen", h.MCPSyncMapApplyWeb)  // Zuordnungsliste und neue Anlagen: sync.edit am Profil (auch gateRules)
 	r.Post("/ki-vorschlag/{id}/verwerfen", h.MCPProposalDiscardWeb) // wer ihn gemacht hat oder übernehmen dürfte
 	r.Post("/account/microsoft/connect", h.MicrosoftConnectStart)
@@ -2386,6 +2390,7 @@ func (h *Handler) CopilotAskWeb(w http.ResponseWriter, r *http.Request) {
 	d := &copilotData{h: h, userID: u.ID, scope: scope, conn: conn, can: func(p string) bool { return h.hasPerm(r, p) }}
 	d.web = conn != nil && conn.Kind != calc.Kind && r.FormValue("web") == "1" // Vorlage aus dem Internet nur auf Wunsch, nie auf „Berechnete Werte“
 	d.limitProjects(r)                                                         // Projekte nur mit Ansichtsrecht oder als Beteiligte
+	d.limitStock(r)                                                            // Lager nur in den Abteilungen der Person
 	reply, sources, links, err := h.askCopilot(ctx, d, strings.TrimSpace(u.FirstName+" "+u.LastName), q, fid)
 	if err != nil {
 		componentLog("copilot").Error().Err(err).Msg("frage fehlgeschlagen")
@@ -3135,6 +3140,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "fault", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "fault_detail", data)
@@ -3147,7 +3153,7 @@ func (h *Handler) FaultResolve(w http.ResponseWriter, r *http.Request) {
 	noPartsNeeded := r.FormValue("no_parts_needed") == "on"
 	w.Header().Set("Content-Type", "text/html")
 	if err := h.faults.Resolve(r.Context(), id, r.FormValue("resolution"), r.FormValue("root_cause"), u.ID, noPartsNeeded); err != nil {
-		fmt.Fprintf(w, `<div style="color:var(--red);padding:10px;text-align:center;font-size:13px">%s</div>`, esc(err.Error()))
+		fmt.Fprintf(w, `<div style="color:var(--red);padding:10px;text-align:center;font-size:13px">%s</div>`, esc(h.closeErrText(r, err)))
 		return
 	}
 	fmt.Fprintf(w, `<div style="color:var(--green);padding:12px;text-align:center"><i class="ti ti-check"></i> Störung gelöst! <a href="/faults" style="color:var(--accent)">Zurück zur Liste</a></div>`)
@@ -3298,6 +3304,7 @@ func (h *Handler) TicketDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "ticket", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "ticket", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.Material = h.materialView(r, "ticket", id)
 	h.attachWorkTree(r, &data.BaseData, "ticket", workSel{ID: id, InfraID: data.Ticket.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Ticket.Status], Archived: data.RecArchived}, nil)
 	h.render(w, "ticket_detail", data)
@@ -3329,7 +3336,7 @@ func (h *Handler) TicketResolve(w http.ResponseWriter, r *http.Request) {
 		if writeRootCauseErr(w, err) {
 			return
 		}
-		fmt.Fprintf(w, `<div style="color:var(--red);padding:10px;text-align:center;font-size:13px">%s</div>`, esc(err.Error()))
+		fmt.Fprintf(w, `<div style="color:var(--red);padding:10px;text-align:center;font-size:13px">%s</div>`, esc(h.closeErrText(r, err)))
 		return
 	}
 	fmt.Fprintf(w, `<div style="color:var(--green);padding:12px;text-align:center"><i class="ti ti-check"></i> Ticket gelöst! <a href="/tickets" style="color:var(--accent)">Zurück zur Liste</a></div>`)
@@ -3510,13 +3517,6 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "storage", data)
 }
 
-// storageFormFail: Fehler eines Lagerort-Formulars (htmx: Status ≠ 2xx, Text im Formular).
-func storageFormFail(w http.ResponseWriter, status int, msg string) {
-	w.Header().Set("Content-Type", "text/html")
-	w.WriteHeader(status)
-	fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(msg))
-}
-
 // StorageCreateRoot: POST /storage – neuer Lagerort ganz oben. Feld department_id: eine
 // Abteilung, in der die Person inventory.create hat (Ruling B7: niemand wird ausgesperrt, der
 // heute anlegen darf); ohne Abteilung (für alle sichtbar) nur mit inventory.create überall.
@@ -3527,21 +3527,21 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	var dept *string
 	if d := strings.TrimSpace(r.FormValue("department_id")); d != "" {
 		if !bareUUIDRe.MatchString(d) || !h.departmentExists(r, d) {
-			storageFormFail(w, http.StatusBadRequest, tr(lang, "Abteilung nicht gefunden."))
+			storageFormError(w, r, http.StatusBadRequest, tr(lang, "Abteilung nicht gefunden."))
 			return
 		}
 		if !h.mayCreateRootIn(r, d) {
-			storageFormFail(w, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
+			storageFormError(w, r, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
 			return
 		}
 		dept = &d
 	} else if !h.stockPermAll(r, "inventory.create") {
-		storageFormFail(w, http.StatusForbidden, tr(lang, "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen."))
+		storageFormError(w, r, http.StatusForbidden, tr(lang, "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen."))
 		return
 	}
 	_, err := h.storage.CreateWithDept(r.Context(), nil, r.FormValue("name"), "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
 	if err != nil {
-		storageFormFail(w, http.StatusBadRequest, err.Error()) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
+		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
 	w.Header().Set("Content-Type", "text/html")
@@ -3555,16 +3555,15 @@ func (h *Handler) StorageAddChild(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	u := getUser(r)
 	if !h.hasPermRec(r, "inventory.create", "storage", parentID) {
-		storageFormFail(w, http.StatusForbidden, tr(h.requestLang(r), "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
+		storageFormError(w, r, http.StatusForbidden, tr(h.requestLang(r), "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
 		return
 	}
 	_, err := h.storage.Create(r.Context(), &parentID, r.FormValue("name"), r.FormValue("type"), r.FormValue("description"), "", r.FormValue("capacity"), u.ID)
-	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
-		fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(err.Error()))
+		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
+	w.Header().Set("Content-Type", "text/html")
 	w.WriteHeader(http.StatusNoContent)
 }
 

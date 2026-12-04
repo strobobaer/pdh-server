@@ -221,7 +221,7 @@ func (h *Handler) AssignFieldSets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.repo.AssignFieldSetsToPart(r.Context(), chi.URLParam(r, "id"), in.FieldSetIDs); err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -230,7 +230,7 @@ func (h *Handler) AssignFieldSets(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetAssignedFieldSets(w http.ResponseWriter, r *http.Request) {
 	ids, err := h.svc.repo.GetAssignedFieldSetIDs(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, map[string][]string{"field_set_ids": ids})
@@ -239,7 +239,7 @@ func (h *Handler) GetAssignedFieldSets(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetAssignedFieldValuesMulti(w http.ResponseWriter, r *http.Request) {
 	values, err := h.svc.repo.GetFieldValuesForAssignedSets(r.Context(), chi.URLParam(r, "id"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, values)
@@ -248,7 +248,7 @@ func (h *Handler) GetAssignedFieldValuesMulti(w http.ResponseWriter, r *http.Req
 func (h *Handler) ListFieldOptions(w http.ResponseWriter, r *http.Request) {
 	opts, err := h.svc.repo.ListOptionsForField(r.Context(), chi.URLParam(r, "fieldID"))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 200, opts)
@@ -262,7 +262,7 @@ func (h *Handler) CreateFieldOption(w http.ResponseWriter, r *http.Request) {
 	}
 	opt, err := h.svc.repo.CreateOptionForField(r.Context(), chi.URLParam(r, "fieldID"), &in)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, 500, err)
 		return
 	}
 	response.JSON(w, 201, opt)

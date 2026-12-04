@@ -89,7 +89,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Die Daten konnten nicht geladen werden."), http.StatusInternalServerError)
 		return
 	}
-	deps := sc.sqlDepts()
+	deps := sc.Arg()
 	d := StorageDetailData{ID: id, MovementParts: map[string]string{}}
 	var desc, loc, cap *string
 	if err := h.db.QueryRow(ctx, `SELECT name, type::text, description, location, capacity FROM storage_nodes WHERE id = $1::uuid`, id).
@@ -201,12 +201,15 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		movArgs = append(movArgs, getUser(r).ID, append([]string{}, sc.Depts...))
 		sight = " AND " + movesSightSQL("sm.created_by", movesEffSQL, "sm.storage_node_id", 3, 4)
 	}
+	refP := len(movArgs) + 1 // Vorgänge im Text nur mit Sicht (movement_ref.go)
+	movArgs = append(movArgs, h.movesRefSightOrNone(r).args()...)
 	if rows, err := h.db.Query(ctx, `
 		WITH RECURSIVE sub AS (SELECT id FROM storage_nodes WHERE id = $1::uuid
-		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id)
+		                       UNION ALL SELECT n.id FROM storage_nodes n JOIN sub ON n.parent_id = sub.id),
+		`+movesDeptCTE+`
 		SELECT sm.created_at, sm.type::text, sm.transfer_id IS NOT NULL, sm.qty::float8, sm.qty_before::float8, sm.qty_after::float8,
 		       COALESCE(sm.storage_node_id::text, ''), COALESCE(TRIM(u.first_name || ' ' || u.last_name), ''),
-		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name
+		       COALESCE(sm.reference, ''), sp.id::text, sp.part_number || ' · ' || sp.name, `+movesRefColsSQL(refP)+`
 		FROM stock_movements sm JOIN spare_parts sp ON sp.id = sm.part_id
 		LEFT JOIN users u ON u.id = sm.created_by`+movesRefJoins+`
 		WHERE sm.storage_node_id IN (SELECT id FROM sub) AND `+stockNodeColVisibleSQL("sm.storage_node_id", 2)+sight+`
@@ -217,14 +220,20 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 			var qty, before, after float64
 			var node, partID, partLabel string
 			var transfer bool
-			if rows.Scan(&at, &mv.TypeKey, &transfer, &qty, &before, &after, &node, &mv.User, &mv.Reference, &partID, &partLabel) != nil {
+			var ref movementRef
+			if err := rows.Scan(append([]any{&at, &mv.TypeKey, &transfer, &qty, &before, &after, &node, &mv.User, &mv.Reference, &partID, &partLabel}, ref.dest()...)...); err != nil {
+				componentLog("lager").Error().Err(err).Msg("bewegung des lagerorts lesen")
 				continue
 			}
+			mv.Reference, _ = ref.texts(mv.Reference, "")
 			mv.Date = at.Local().Format("02.01.2006 15:04")
 			mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 			mv.Qty, mv.Before, mv.After, mv.Path = formatQty(qty), formatQty(before), formatQty(after), paths[node]
 			mv.RecordURL, mv.RecordLabel = "/inventory/"+partID, partLabel
 			d.Movements = append(d.Movements, mv)
+		}
+		if err := rows.Err(); err != nil {
+			componentLog("lager").Error().Err(err).Msg("bewegungen des lagerorts unvollständig")
 		}
 		rows.Close()
 	}
@@ -270,7 +279,7 @@ func (h *Handler) visibleStorageViews(ctx context.Context, sc stockScope) ([]Sto
 		full = append(full, storageNodeView(n))
 	}
 	if !sc.All {
-		full = pruneStorageTreeByDept(full, func(id string) bool { return sc.seesDepts(deptOne(eff[id]), deptListHas) })
+		full = pruneStorageTreeByDept(full, func(id string) bool { return sc.Sees(deptOne(eff[id]), deptListHas) })
 	}
 	setStorageNodeDepts(full, own, eff)
 	return full, nil

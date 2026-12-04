@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -14,7 +15,12 @@ import (
 // REST-Schnittstelle /api/v1/maintenance. Bisherige Pfade bleiben gleich
 // (Leitstand, Assistent, Zeiterfassung, Anlegen-Assistent nutzen sie).
 
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	// PendingPartAllowed: Material am Vorgang reservieren und entfernen (internal/web/record_material.go);
+	// nicht verdrahtet = niemand darf es.
+	PendingPartAllowed inventory.PendingPartCheck
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
@@ -346,9 +352,18 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	p, err := h.svc.AddPendingPart(r.Context(), chi.URLParam(r, "id"), &in, uid(r))
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Reserve(r, id, in.PartID, in.StorageNodeID); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	p, err := h.svc.AddPendingPart(inventory.OnceContext(r), id, &in, uid(r))
 	if err != nil {
-		response.Error(w, 400, InputMessage(err))
+		if IsInputError(err) {
+			fail(w, err)
+			return
+		}
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 201, p)
@@ -364,7 +379,12 @@ func (h *Handler) GetPendingParts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeletePendingPart(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.DeletePendingPart(r.Context(), chi.URLParam(r, "partItemID")); err != nil {
+	id := chi.URLParam(r, "id")
+	if code, msg := h.PendingPartAllowed.Remove(r, id); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	if err := h.svc.DeletePendingPart(r.Context(), id, chi.URLParam(r, "partItemID")); err != nil {
 		fail(w, err)
 		return
 	}

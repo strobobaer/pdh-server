@@ -78,6 +78,10 @@ type completionInfo struct {
 	// Verschieben: auf dem Vorgang von allen erfasste Zeit (Minuten) – ist schon
 	// welche da, ist weitere Zeit freiwillig (Entwurf Board, Entscheidung 4)
 	RecordBookedMin int `json:"record_booked_min,omitempty"`
+	// Schritt Material (materialView): Auswahl zeigen, Reservierungen entfernen – sonst der Grund
+	CanReserve   bool   `json:"can_reserve"`
+	CanRemove    bool   `json:"can_remove"`
+	MaterialNote string `json:"material_note,omitempty"`
 }
 
 // completionRecordBooked: auf dem Vorgang insgesamt erfasste Zeit (alle Personen).
@@ -220,6 +224,8 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	info.SuggestStart = start.Local().Format("2006-01-02T15:04")
 	info.Colleagues = h.completionColleagues(ctx, u.ID, info.Departments)
+	mat := h.materialView(r, k.Type, id)
+	info.CanReserve, info.CanRemove, info.MaterialNote = mat.Reserve, mat.Remove, mat.Note
 	if k.Type == "maintenance" && h.maint != nil {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
 		info.Checklist, _ = h.maint.Steps(ctx, id)
@@ -336,6 +342,15 @@ func (h *Handler) completionFinish(ctx context.Context, k completionKind, id str
 	return nil
 }
 
+// closeErrText: Fehler beim Abschließen für die Anzeige – bei Wartungen ohne das Präfix der Eingabefehler,
+// nie der Wortlaut der Datenbank; Ablehnungen aus Auslösern behalten ihren Text.
+func (h *Handler) closeErrText(r *http.Request, err error) string {
+	if maintenance.IsInputError(err) {
+		err = errors.New(maintenance.InputMessage(err))
+	}
+	return h.errText(r, err)
+}
+
 // CompletionWeb: POST /complete/{type}/{id} – Assistent ausfuehren.
 func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	k, id, ok := h.completionKind(w, r)
@@ -361,7 +376,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			}
 			moved = false
 		}
-		completionJSON(w, code, map[string]any{"success": false, "error": tr(lang, err.Error())})
+		completionJSON(w, code, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err := json.Unmarshal(body, &in); err != nil {
@@ -567,7 +582,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.completionFinish(ctx, k, id, &in, u.ID, sessionMin); err != nil {
 		// Zeit, Material-Vormerkung und Kommentar sind gespeichert – nur der Abschluss fehlt
-		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", tr(lang, err.Error()))})
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", h.closeErrText(r, err))})
 		return
 	}
 	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, true) {
@@ -749,11 +764,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	step, err := h.maint.SaveStep(r.Context(), id, chi.URLParam(r, "stepID"), in.Value, in.Done, getUser(r).ID)
 	if err != nil {
-		msg := err.Error()
-		if maintenance.IsInputError(err) {
-			msg = maintenance.InputMessage(err)
-		}
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": msg})
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})
@@ -809,9 +820,15 @@ func (h *Handler) canFinish(r *http.Request, k completionKind, id string) bool {
 // und fertig melden. Ist niemand zugewiesen (keine Person, keine Gruppe),
 // darf ihn jeder angemeldete Mitarbeitende uebernehmen – ausser Betrachtern.
 func (h *Handler) completionInvolved(r *http.Request, k completionKind, id string) bool {
+	ok, _ := h.completionInvolvedErr(r, k, id)
+	return ok
+}
+
+// completionInvolvedErr wie completionInvolved, aber mit Fehler.
+func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id string) (ok bool, err error) {
 	u := getUser(r)
 	if h.db == nil || u == nil || u.ID == "" || u.Role == "viewer" {
-		return false
+		return false, nil
 	}
 	var q string
 	if k.Type == "task" {
@@ -826,8 +843,8 @@ func (h *Handler) completionInvolved(r *http.Request, k completionKind, id strin
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
 			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table)
 	}
-	var ok bool
-	return h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok) == nil && ok
+	err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok)
+	return ok, err
 }
 
 // historyRef: ref_type im Verlauf (Wartungsauftraege stehen unter maintenance_task).

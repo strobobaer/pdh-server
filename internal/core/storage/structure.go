@@ -8,6 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/internal/core/stockscope"
 )
 
 // Struktur des Lagerbaums ändern (Lagerverwaltung → Bearbeiten): Art eines
@@ -19,8 +21,15 @@ import (
 // ihr Knoten (Lagerort → Regal → Fach → Platz, Ebenen dürfen übersprungen werden).
 
 // checkStructure prüft, ob n die Art t bekommen und unter parent (nil = oben)
-// liegen darf. n muss mit Children geladen sein.
-func checkStructure(n *Node, t NodeType, parent *Node) error {
+// liegen darf. n muss mit Children geladen sein. sees: sieht die Person diesen Knoten? Andere stehen in der
+// Meldung ohne Namen da.
+func checkStructure(n *Node, t NodeType, parent *Node, sees func(*Node) bool) error {
+	label := func(x *Node) string {
+		if sees(x) {
+			return fmt.Sprintf("%s „%s“", typeLabel(x.Type), x.Name)
+		}
+		return typeLabel(x.Type) + " einer anderen Abteilung"
+	}
 	if _, ok := validType(string(t)); !ok {
 		return fmt.Errorf("unbekannte Art „%s“", t)
 	}
@@ -36,13 +45,13 @@ func checkStructure(n *Node, t NodeType, parent *Node) error {
 			return errors.New("ein Knoten kann nicht in sich selbst oder einen seiner Unterknoten verschoben werden")
 		}
 		if typeDepth[t] <= typeDepth[parent.Type] {
-			return fmt.Errorf("%s kann nicht in %s „%s“ liegen", typeLabel(t), typeLabel(parent.Type), parent.Name)
+			return fmt.Errorf("%s kann nicht in %s liegen", typeLabel(t), label(parent))
 		}
 	}
 	for _, c := range n.Children {
 		if typeDepth[c.Type] <= typeDepth[t] {
-			return fmt.Errorf("„%s“ enthält %s „%s“ – %s kann keine %s enthalten; zuerst die Unterknoten ändern",
-				n.Name, typeLabel(c.Type), c.Name, typeLabel(t), typeLabel(c.Type))
+			return fmt.Errorf("„%s“ enthält %s – %s kann keine %s enthalten; zuerst die Unterknoten ändern",
+				n.Name, label(c), typeLabel(t), typeLabel(c.Type))
 		}
 	}
 	return nil
@@ -57,9 +66,18 @@ type StructureInput struct {
 	// (Verschieben im Baum), "" = keine eigene (erbt vom Elternknoten), sonst die Abteilung.
 	// Die Rechte dazu prüft der Aufrufer (web: storageDeptChangeOK).
 	DepartmentID *string
+	// Sight: was die Person im Lager sieht – Meldungen nennen nur diese Orte beim Namen (Nullwert: keinen).
+	Sight stockscope.Sight
 }
 
-// ChangeStructure speichert Name, Angaben, Art und Lage eines Knotens.
+// ErrNodeGone, ErrTargetGone: den Knoten bzw. das Ziel gibt es nicht (mehr).
+var (
+	ErrNodeGone   = errors.New("Knoten nicht gefunden")
+	ErrTargetGone = errors.New("Ziel nicht gefunden")
+)
+
+// ChangeStructure speichert Name, Angaben, Art und Lage eines Knotens. Fehlt der Knoten oder das Ziel:
+// ErrNodeGone, ErrTargetGone.
 func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureInput) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if in.Name == "" {
@@ -71,17 +89,21 @@ func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureIn
 	}
 	n := findNode(tree, id)
 	if n == nil {
-		return errors.New("Knoten nicht gefunden")
+		return ErrNodeGone
 	}
 	var parent *Node
 	siblings := tree
 	if in.ParentID != nil {
 		if parent = findNode(tree, *in.ParentID); parent == nil {
-			return errors.New("Ziel nicht gefunden")
+			return ErrTargetGone
 		}
 		siblings = parent.Children
 	}
-	if err := checkStructure(n, in.Type, parent); err != nil {
+	sees := func(x *Node) bool { // nicht lesbar heißt nicht sichtbar
+		ok, err := stockscope.NodeVisible(ctx, s.repo.db, in.Sight, x.ID)
+		return err == nil && ok
+	}
+	if err := checkStructure(n, in.Type, parent, sees); err != nil {
 		return err
 	}
 	if err := siblingClash(siblings, id, in.Name, parent == nil); err != nil {
@@ -118,8 +140,9 @@ func siblingClash(siblings []*Node, id, name string, top bool) error {
 	return nil
 }
 
-// StockItem: Bestand, der das Löschen verhindert.
-type StockItem struct{ Part, Node string }
+// StockItem: Bestand, der das Löschen verhindert. Part ist leer, wenn die Person das Teil nicht sehen
+// darf, Node, wenn sie den Ort nicht sehen darf.
+type StockItem struct{ Part, Qty, Node, NodeID string }
 
 // DeleteResult: endgültig gelöscht oder nur ausgeblendet (Buchungen verweisen darauf).
 type DeleteResult struct {
@@ -131,26 +154,35 @@ type DeleteResult struct {
 // DeleteNode löscht einen Knoten samt Unterknoten – nur ohne Bestand. Verweisen
 // Buchungen (Lagerbewegungen, Materialverbrauch, Inventur) darauf, wird er
 // stattdessen ausgeblendet, damit die Historie erhalten bleibt. Läuft an einem der
-// Orte eine Inventur, geschieht nichts (*StocktakeOpenError).
-func (s *Service) DeleteNode(ctx context.Context, id string) (DeleteResult, []StockItem, error) {
+// Orte eine Inventur, geschieht nichts (*StocktakeOpenError). sight: was die Person im Lager sieht –
+// den Bestand an fremden Orten und fremde Teile nennt die Liste nur neutral (StockItem).
+func (s *Service) DeleteNode(ctx context.Context, id string, sight stockscope.Sight) (DeleteResult, []StockItem, error) {
 	var res DeleteResult
 	if err := s.repo.db.QueryRow(ctx, nodeSubtree+` SELECT (SELECT name FROM storage_nodes WHERE id = $1::uuid), COUNT(*) FROM sub`, id).
 		Scan(&res.Name, &res.Nodes); err != nil {
 		return res, nil, errors.New("Knoten nicht gefunden")
 	}
-	rows, err := s.repo.db.Query(ctx, nodeSubtree+` SELECT COALESCE(NULLIF(p.part_number, ''), p.name) || ' (' || trim(to_char(st.qty, 'FM999999990.###')) || ')', n.name
+	rows, err := s.repo.db.Query(ctx, nodeSubtree+`, `+stockscope.PartDeptCTE+`
+		SELECT part, qty, node, node_id FROM (SELECT CASE WHEN `+stockscope.PartVisibleSQL("p", 2)+` THEN COALESCE(NULLIF(p.part_number, ''), p.name) ELSE '' END AS part,
+			trim(trailing '.' FROM to_char(st.qty, 'FM999999990.###')) AS qty,
+			CASE WHEN `+stockscope.NodeVisibleSQL("n", 2)+` THEN n.name ELSE '' END AS node, n.id::text AS node_id
 		FROM spare_part_stock st JOIN sub ON sub.id = st.storage_node_id
 		JOIN spare_parts p ON p.id = st.part_id JOIN storage_nodes n ON n.id = st.storage_node_id
-		WHERE st.qty <> 0 ORDER BY n.name, p.name LIMIT 6`, id)
+		WHERE st.qty <> 0) x ORDER BY node = '', part = '', node, node_id, part, qty LIMIT 1000`, id, sight.Arg())
 	if err != nil {
 		return res, nil, err
 	}
+	defer rows.Close()
 	var stock []StockItem
 	for rows.Next() {
 		var it StockItem
-		if rows.Scan(&it.Part, &it.Node) == nil {
-			stock = append(stock, it)
+		if err := rows.Scan(&it.Part, &it.Qty, &it.Node, &it.NodeID); err != nil {
+			return res, nil, err
 		}
+		stock = append(stock, it)
+	}
+	if err := rows.Err(); err != nil {
+		return res, nil, err
 	}
 	rows.Close()
 	if len(stock) > 0 {
