@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/stockscope"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -110,10 +111,14 @@ func (r *Repository) GetByID(ctx context.Context, id string) (*Node, error) {
 // weil rekursive Baum-Queries in Go schwerer zu debuggen sind als eine
 // einfache Liste + anschließende Verknüpfung über parent_id.
 func (r *Repository) ListAll(ctx context.Context) ([]*Node, error) {
-	rows, err := r.db.Query(ctx,
+	return r.listNodes(ctx,
 		`SELECT id, parent_id, name, type, COALESCE(description,''), COALESCE(location,''), COALESCE(capacity,''),
 		        current_parts, active, created_by, created_at, updated_at
 		 FROM storage_nodes WHERE active=true ORDER BY type, name`)
+}
+
+func (r *Repository) listNodes(ctx context.Context, query string, args ...any) ([]*Node, error) {
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +134,33 @@ func (r *Repository) ListAll(ctx context.Context) ([]*Node, error) {
 		nodes = append(nodes, n)
 	}
 	return nodes, rows.Err()
+}
+
+// ListVisible: die aktiven Knoten, die s sieht, als flache Liste wie ListAll. ParentID ist der
+// gespeicherte Elternknoten, wenn s ihn sieht, sonst der nächste sichtbare darüber (keiner: leer) –
+// die Kennung eines fremden oder nicht mehr aktiven Orts erscheint nicht.
+func (r *Repository) ListVisible(ctx context.Context, s stockscope.Sight) ([]*Node, error) {
+	if s.All {
+		return r.ListAll(ctx)
+	}
+	return r.listNodes(ctx, `WITH RECURSIVE
+		v AS MATERIALIZED (SELECT n.id, n.parent_id, n.active AND `+stockscope.NodeVisibleSQL("n", 1)+` AS ok FROM storage_nodes n),
+		up AS (
+			SELECT id, parent_id AS anc, 0 AS depth FROM v WHERE ok
+			UNION ALL SELECT up.id, v.parent_id, up.depth + 1 FROM up JOIN v ON v.id = up.anc WHERE NOT v.ok AND up.depth < 64)
+		SELECT n.id, a.anc,
+		       n.name, n.type, COALESCE(n.description,''), COALESCE(n.location,''), COALESCE(n.capacity,''),
+		       n.current_parts, n.active, n.created_by, n.created_at, n.updated_at
+		FROM storage_nodes n JOIN v ON v.id = n.id AND v.ok
+		LEFT JOIN (SELECT up.id, up.anc FROM up JOIN v p ON p.id = up.anc AND p.ok) a ON a.id = n.id
+		ORDER BY n.type, n.name`, s.Arg())
+}
+
+// Visible: sieht s den Knoten? Unbekannt: nein.
+func (r *Repository) Visible(ctx context.Context, s stockscope.Sight, id string) (ok bool, err error) {
+	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storage_nodes n WHERE n.id=$2 AND `+stockscope.NodeVisibleSQL("n", 1)+`)`,
+		s.Arg(), id).Scan(&ok)
+	return ok, err
 }
 
 // Delete deaktiviert den Knoten UND alle Nachfahren (rekursiv über parent_id),
@@ -149,9 +181,10 @@ func hideSubtree(ctx context.Context, tx pgx.Tx, id string) error {
 	return err
 }
 
-func (r *Repository) GetStats(ctx context.Context) (map[string]int, error) {
+// GetStats: Anzahl der aktiven Knoten je Art, die s sieht.
+func (r *Repository) GetStats(ctx context.Context, s stockscope.Sight) (map[string]int, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT type, COUNT(*) FROM storage_nodes WHERE active=true GROUP BY type`)
+		`SELECT n.type, COUNT(*) FROM storage_nodes n WHERE n.active AND `+stockscope.NodeVisibleSQL("n", 1)+` GROUP BY n.type`, s.Arg())
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +265,19 @@ func (s *Service) GetSubtree(ctx context.Context, id string) (*Node, error) {
 	return findNode(buildTree(flat), id), nil
 }
 
-func (s *Service) GetStats(ctx context.Context) (map[string]int, error) { return s.repo.GetStats(ctx) }
+// GetVisibleTree: der Baum mit den Orten, die sight sieht (ListVisible).
+func (s *Service) GetVisibleTree(ctx context.Context, sight stockscope.Sight) ([]*Node, error) {
+	flat, err := s.repo.ListVisible(ctx, sight)
+	if err != nil {
+		return nil, err
+	}
+	return buildTree(flat), nil
+}
+
+// GetStats: Kennzahlen über alle aktiven Orte.
+func (s *Service) GetStats(ctx context.Context) (map[string]int, error) {
+	return s.repo.GetStats(ctx, stockscope.Sight{All: true})
+}
 
 func (s *Service) Delete(ctx context.Context, id string) error { return s.repo.Delete(ctx, id) }
 
@@ -245,7 +290,7 @@ func buildTree(flat []*Node) []*Node {
 		n.Children = nil
 		byID[n.ID] = n
 	}
-	var roots []*Node
+	roots := []*Node{} // leer ist [], nicht null
 	for _, n := range flat {
 		if n.ParentID != nil {
 			if parent, ok := byID[*n.ParentID]; ok {
@@ -276,7 +321,11 @@ func findNode(nodes []*Node, id string) *Node {
 // Endpunkte - es gibt keine separaten Pfade wie /locations/{id} oder
 // /places/{id} mehr, weil intern alles ein "Node" ist.
 
-type Handler struct{ svc *Service }
+// Sight: was die Person sieht (main.go); nil = alle Lesewege lehnen ab.
+type Handler struct {
+	svc   *Service
+	Sight stockscope.Func
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
@@ -284,9 +333,11 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	r := chi.NewRouter()
 	r.Use(middleware.Auth(jwtSecret))
 
-	r.Get("/", h.GetTree)
-	r.Get("/stats", h.Stats)
-	r.Get("/{id}", h.GetSubtree)
+	// Lesen nur mit Lager-Recht und nur, was die Person sieht (0.82.104)
+	read := r.With(stockscope.Require(func() stockscope.Func { return h.Sight }))
+	read.Get("/", h.GetTree)
+	read.Get("/stats", h.Stats)
+	read.Get("/{id}", h.GetSubtree)
 	r.Post("/", h.Create)                   // neuen Wurzel-Lagerort anlegen
 	r.Post("/{id}/children", h.CreateChild) // Kind-Knoten unter {id} anlegen
 	r.Post("/{id}", h.Update)               // FIX: POST statt PUT, sonst von Cloudflare/Nginx blockiert
@@ -372,7 +423,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
-	tree, err := h.svc.GetTree(r.Context())
+	tree, err := h.svc.GetVisibleTree(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
@@ -381,16 +432,30 @@ func (h *Handler) GetTree(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetSubtree(w http.ResponseWriter, r *http.Request) {
-	n, err := h.svc.GetSubtree(r.Context(), chi.URLParam(r, "id"))
+	tree, err := h.svc.GetVisibleTree(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
 	}
-	if n == nil {
+	n := findNode(tree, chi.URLParam(r, "id"))
+	if n == nil { // fremd und unbekannt antworten gleich
 		response.Error(w, 404, "nicht gefunden")
 		return
 	}
 	response.JSON(w, 200, n)
+}
+
+// sightOf: Sicht der Person an einem Schreibweg (dort prüft die Rechte-Sperre, nicht Require);
+// nicht verdrahtet oder nicht lesbar: keine.
+func (h *Handler) sightOf(r *http.Request) stockscope.Sight {
+	if h.Sight == nil {
+		return stockscope.Sight{}
+	}
+	s, code, _ := h.Sight(r)
+	if code != 0 {
+		return stockscope.Sight{}
+	}
+	return s
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -398,7 +463,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		code := http.StatusInternalServerError
 		var open *StocktakeOpenError
 		if errors.As(err, &open) {
-			code = http.StatusConflict
+			code, err = http.StatusConflict, h.svc.HideStocktakeNode(r.Context(), open, h.sightOf(r))
 		}
 		response.Error(w, code, err.Error())
 		return
@@ -407,7 +472,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
-	stats, err := h.svc.GetStats(r.Context())
+	stats, err := h.svc.repo.GetStats(r.Context(), stockscope.From(r.Context()))
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
 
+	"pdh/internal/core/stockscope"
 	"pdh/internal/modules/inventory"
 )
 
@@ -56,15 +56,7 @@ func (s stockScope) none() bool { return !s.All && len(s.Depts) == 0 }
 
 // sqlDepts: Argument für stockPartVisibleSQL/stockNodeVisibleSQL – nil = überall,
 // sonst die Abteilungen (leer = nichts sichtbar, nie NULL).
-func (s stockScope) sqlDepts() any {
-	if s.All {
-		return nil
-	}
-	if s.Depts == nil {
-		return []string{}
-	}
-	return s.Depts
-}
+func (s stockScope) sqlDepts() any { return stockscope.Sight(s).Arg() }
 
 // seesDepts: sieht die Person einen Datensatz mit diesen wirksamen Abteilungen? Ohne
 // Abteilung sieht ihn jeder mit einem Lager-Recht. inAny(d, Depts): liegt d in den
@@ -90,44 +82,13 @@ func (s stockScope) seesDepts(effDepts []string, inAny func(string, []string) bo
 // deptListHas: d steht in der Liste (für seesDepts mit stockScope.Depts).
 func deptListHas(d string, list []string) bool { return slices.Contains(list, d) }
 
-// stockPartDeptCTE: gemeinsamer Ausdruck für stockPartVisibleSQL – steht einmal am Anfang
-// der Abfrage („WITH “ + stockPartDeptCTE [+ ", weitere AS (…)"]), damit die rekursiven
-// Sichten einmal je Abfrage gerechnet werden, nicht je Zeile.
-const stockPartDeptCTE = `pdept AS MATERIALIZED (SELECT part_id, department_id FROM spare_part_department)`
+// Die Bedingungen selbst stehen in internal/core/stockscope (eine Fassung für Seiten und
+// Schnittstelle); der Platzhalter $p bekommt stockScope.sqlDepts().
+const stockPartDeptCTE = stockscope.PartDeptCTE
 
-// stockPartVisibleSQL: Bedingung „Ersatzteil alias.id ist sichtbar“ für den Platzhalter $p
-// (Wert: stockScope.sqlDepts()). Braucht stockPartDeptCTE in derselben Abfrage.
-//   - $p NULL: überall;
-//   - $p leer: nichts;
-//   - sonst: Teil ohne Abteilung oder mit einer Abteilung aus $p.
-func stockPartVisibleSQL(alias string, p int) string {
-	col, ph := stockIDCol(alias), "$"+strconv.Itoa(p)+"::uuid[]"
-	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (` +
-		col + ` NOT IN (SELECT part_id FROM pdept) OR ` +
-		col + ` IN (SELECT part_id FROM pdept WHERE department_id = ANY(` + ph + `)))))`
-}
-
-// stockNodeVisibleSQL: Bedingung „Lagerort alias.id ist sichtbar“ für den Platzhalter $p
-// (Wert: stockScope.sqlDepts()) über storage_department: Ort ohne Abteilung oder mit einer
-// Abteilung aus $p; $p NULL = überall, leer = nichts.
-func stockNodeVisibleSQL(alias string, p int) string {
-	return stockNodeColVisibleSQL(stockIDCol(alias), p)
-}
-
-// stockNodeColVisibleSQL: wie stockNodeVisibleSQL für eine beliebige Spalte mit der Kennung
-// eines Lagerorts (z. B. st.storage_node_id); eine leere Spalte (NULL) gilt als sichtbar.
-func stockNodeColVisibleSQL(col string, p int) string {
-	ph := "$" + strconv.Itoa(p) + "::uuid[]"
-	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (` + col + ` IS NULL OR ` +
-		col + ` NOT IN (SELECT storage_node_id FROM storage_department WHERE department_id <> ALL(` + ph + `)))))`
-}
-
-func stockIDCol(alias string) string {
-	if alias == "" {
-		return "id"
-	}
-	return alias + ".id"
-}
+func stockPartVisibleSQL(alias string, p int) string  { return stockscope.PartVisibleSQL(alias, p) }
+func stockNodeVisibleSQL(alias string, p int) string  { return stockscope.NodeVisibleSQL(alias, p) }
+func stockNodeColVisibleSQL(col string, p int) string { return stockscope.NodeColVisibleSQL(col, p) }
 
 // canSeePart: darf die Person dieses Ersatzteil sehen (ein Lager-Recht in einer seiner
 // Abteilungen; ohne Abteilung: ein Lager-Recht irgendwo)? Fehler: nein.

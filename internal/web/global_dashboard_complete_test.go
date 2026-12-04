@@ -35,8 +35,12 @@ func TestScopedTokenAllows(t *testing.T) {
 		{"fault:" + id, "POST", "/api/v1/faults/" + id + "/pending-parts", true},
 		{"fault:" + id, "DELETE", "/api/v1/faults/" + id + "/pending-parts/abc", true},
 		{"maintenance:" + id, "GET", "/api/v1/maintenance/tasks/" + id + "/pending-parts", true},
-		{"ticket:" + id, "GET", "/api/v1/storage/", true},
-		{"ticket:" + id, "GET", "/api/v1/inventory/", true},
+		// die ganzen Listen nicht mehr (bis 0.82.103), nur die Auswahl des Vorgangs
+		{"ticket:" + id, "GET", "/api/v1/storage/", false},
+		{"ticket:" + id, "GET", "/api/v1/inventory/", false},
+		{"ticket:" + id, "GET", "/api/v1/storage", false},
+		{"ticket:" + id, "GET", "/api/v1/inventory", false},
+		{"ticket:" + id, "GET", "/api/v1/inventory/" + id + "/stock", false},
 		// Auswahl von Teilen und Orten nur für den eigenen Vorgang, nur lesen (0.82.104)
 		{"ticket:" + id, "GET", "/api/v1/material/ticket/" + id, true},
 		{"maintenance:" + id, "GET", "/api/v1/material/maintenance/" + id, true},
@@ -54,7 +58,7 @@ func TestScopedTokenAllows(t *testing.T) {
 		{"fault:" + id, "POST", "/api/v1/inventory/", false},
 		{"fault:" + id, "DELETE", "/api/v1/faults/" + id + "/pending-parts/a/b", false},
 		{"fault:" + id, "GET", "/api/v1/users/", false},
-		{"bogus:" + id, "GET", "/api/v1/storage/", true}, // Lesen der Lagerorte ist zweckneutral
+		{"bogus:" + id, "GET", "/api/v1/storage/", false},
 		{"bogus:" + id, "GET", "/api/v1/bogus/" + id + "/pending-parts", false},
 	}
 	for _, c := range cases {

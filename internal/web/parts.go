@@ -866,6 +866,39 @@ func (h *Handler) mayClearPartInfra(r *http.Request, id string) bool {
 	return keeps
 }
 
+// partInfraChange: darf das Teil id (leer = neues Teil) statt der Anlage oldInfra die Anlage newInfra
+// bekommen ("" = keine)? Für die Stammdaten und die Schnittstelle (PartAssetAllowed).
+//   - Eine neue Anlage braucht perm in deren Abteilung – sonst ließe sich das Teil in eine fremde
+//     Abteilung schieben.
+//   - Entfernen, wenn das Teil danach für alle sichtbar wäre, nur mit inventory.edit überall.
+//
+// code 0 = erlaubt, sonst Code und Text (deutsch, für tr). Nicht lesbare Abteilungen heißen 500.
+func (h *Handler) partInfraChange(r *http.Request, perm, id, oldInfra, newInfra string) (code int, why string) {
+	switch {
+	case newInfra == oldInfra:
+		return 0, ""
+	case newInfra == "":
+		if !h.mayClearPartInfra(r, id) {
+			return http.StatusForbidden, "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar."
+		}
+		return 0, ""
+	case !bareUUIDRe.MatchString(newInfra):
+		return http.StatusBadRequest, "Diese Anlage gibt es nicht."
+	}
+	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", newInfra)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilung der anlage laden")
+		return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+	}
+	if h.rbac == nil || !h.hasPerm(r, perm) || !h.hasPermIn(r, perm, depts) {
+		if perm == "inventory.create" {
+			return http.StatusForbidden, "Für die Abteilung dieser Anlage fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."
+		}
+		return http.StatusForbidden, "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“."
+	}
+	return 0, ""
+}
+
 // PartMasterSaveWeb speichert die Stammdaten inkl. Hauptlieferant und
 // protokolliert geaenderte Felder in der Historie.
 func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
@@ -915,15 +948,8 @@ func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mainSupplier := v("main_supplier_id")
-	// eine neue Anlage nur mit inventory.edit in deren Abteilung – sonst ließe sich das Teil in
-	// eine fremde Abteilung schieben
-	if n.InfraID != old.InfraID && n.InfraID != "" && !h.hasPermRec(r, "inventory.edit", "infrastructure", n.InfraID) {
-		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.")))
-		return
-	}
-	// Anlage entfernen: wäre das Teil danach für alle sichtbar, nur mit inventory.edit überall
-	if n.InfraID == "" && old.InfraID != "" && !h.mayClearPartInfra(r, id) {
-		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar.")))
+	if code, why := h.partInfraChange(r, "inventory.edit", id, old.InfraID, n.InfraID); code != 0 {
+		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), why)))
 		return
 	}
 

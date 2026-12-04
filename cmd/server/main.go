@@ -322,6 +322,8 @@ func main() {
 	timeHandler.SetTargetResolver(webHandler.TimeTargetResolverFor())                                // Zeit ohne Vorgang über /api/v1/time (Anlage, IT-Asset, Sonstiges)
 	projectHandler.ClearAllowed = webHandler.MayClearProjectAsset                                    // Anlage entfernen nur mit Recht überall (sonst ohne Abteilung)
 	projectHandler.AssetAllowed = webHandler.MayUseProjectAsset                                      // Projekt nur an eine Anlage hängen, für deren Abteilung projects.edit gilt
+	invHandler.Sight, storageHandler.Sight = webHandler.StockSight, webHandler.StockSight            // Lesewege /api/v1/inventory und /api/v1/storage: Lager-Recht und Abteilung wie auf den Seiten (0.82.104)
+	invHandler.AssetAllowed = webHandler.PartAssetAllowed                                            // Anlage eines Teils über die Schnittstelle: wie in den Stammdaten (0.82.104)
 	invHandler.BookAllowed = webHandler.InventoryBookAllowed                                         // Schnittstelle /api/v1/inventory/book: Korrektur-Recht, Abteilung je Lagerort und Bezug (0.82.97, 0.82.100)
 	invHandler.StocktakeBookAllowed = webHandler.InventoryStocktakeBookAllowed                       // Inventur buchen: zusätzlich Bestandskorrektur, je Zeile wie eine Einzelbuchung (0.82.103)
 	invHandler.StocktakeAllowed = webHandler.InventoryStocktakeAllowed                               // Inventur über die Schnittstelle: Recht in der Abteilung jedes Lagerorts (0.82.100)

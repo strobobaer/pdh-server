@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/stockscope"
 	"pdh/internal/modules/inventory"
 )
 
@@ -83,7 +84,7 @@ func TestReservationIntegration(t *testing.T) {
 	if n := num(`SELECT COUNT(*)::float8 FROM stock_movements WHERE reservation_id=$1::uuid AND type='reserve' AND fault_id=$2::uuid`, pp.ID, f1); n != 1 {
 		t.Fatalf("reserve-Bewegungen: %v", n)
 	}
-	locs, err := inv.GetStockLocations(ctx, part)
+	locs, err := inv.GetStockLocations(ctx, stockscope.Sight{All: true}, part)
 	must(err)
 	if len(locs) != 1 || locs[0].ReservedQty != 4 {
 		t.Fatalf("Lagerplatz-Reservierung falsch: %+v", locs)
