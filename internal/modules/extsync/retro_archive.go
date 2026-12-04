@@ -257,6 +257,17 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 		if _, ok := dec.Apply[f.Key]; ok && !known && !had {
 			delete(dec.Apply, f.Key)
 		}
+		// Erst jetzt zugeordnet (bisher kein gesehener Wert): Hat inzwischen eine Person die
+		// Anlage bzw. Kategorie gesetzt, bleibt ihr Wert.
+		if _, ok := dec.Apply[f.Key]; ok && !had && strings.TrimSpace(pdhNow[f.Key]) != "" && healFields[f.Key] != "" {
+			hand, herr := r.setByPerson(ctx, link, healFields[f.Key])
+			if herr != nil {
+				return dec, nil, false, herr
+			}
+			if hand {
+				delete(dec.Apply, f.Key)
+			}
+		}
 		if _, ok := dec.KeepPDH[f.Key]; ok && !known {
 			delete(dec.KeepPDH, f.Key)
 			delete(dec.ForeignLost, f.Key)
@@ -283,6 +294,20 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 		}
 	}
 	return dec, mapped, stays, nil
+}
+
+// setByPerson: Steht im Verlauf, dass eine Person das Feld geändert hat?
+func (r *inboundRun) setByPerson(ctx context.Context, link *Link, field string) (bool, error) {
+	if link.RefID == nil {
+		return false, nil
+	}
+	var hand bool
+	if err := connOf(ctx, r.in.Store.db).QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM record_history h JOIN users u ON u.id = h.created_by
+		WHERE h.ref_type = $1 AND h.ref_id = $2::uuid AND h.field_name = $3 AND NOT u.is_bot)`,
+		historyRef(r.curTarget), *link.RefID, field).Scan(&hand); err != nil {
+		return false, fmt.Errorf("abgleich: verlauf lesen: %w", err)
+	}
+	return hand, nil
 }
 
 // retroReopen: Wird ein erledigtes Ticket bzw. eine Störmeldung durch das Anwenden wieder

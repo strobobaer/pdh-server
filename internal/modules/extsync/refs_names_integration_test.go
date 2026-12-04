@@ -179,3 +179,95 @@ func TestUnmappedNumberKeepsManualValue(t *testing.T) {
 		t.Errorf("unbekannte statt zugeordneter Nummer: Anlage %q, erwartet leer", get(id2))
 	}
 }
+
+// Leere Anlagen-Spalte, am Profil steht als Vorgabe die Nummer „2“ der Zuordnungsliste:
+// Trockenlauf, Lauf und rückwirkendes Anwenden (auch auf automatisch Archiviertes) setzen die
+// Anlage zu Nummer 2. Von Hand gesetzte Anlagen bleiben – auch wenn die Nummer beim Import
+// noch gar nicht zugeordnet war.
+func TestAssetDefaultNumberForEmptyColumn(t *testing.T) {
+	f := newInFix(t, fixOpt{info: refNameInfo(), maps: append(stdMaps(RefTicket),
+		FieldMap{ForeignColumn: "Anlage", PDHField: "infrastructure_id", Direction: DirIn, Position: 4})})
+	ctx := context.Background()
+	pool := f.sf.pool
+	who := f.person()
+	infra := map[string]string{}
+	for _, n := range []string{"zwei", "sieben", "hand"} {
+		var id string
+		must(t, pool.QueryRow(ctx, `INSERT INTO infrastructure (name, type) VALUES ($1, 'plant') RETURNING id::text`, n+" "+f.tag).Scan(&id))
+		infra[n] = id
+	}
+	t.Cleanup(func() {
+		cleanupProfileRecords(f.sf, f.p.ID)
+		for _, id := range infra {
+			_, _ = pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, id)
+		}
+	})
+	asset := func(nr int) (v string) {
+		t.Helper()
+		must(t, pool.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM tickets WHERE id = $1::uuid`, *f.link(k(nr)).RefID).Scan(&v))
+		return
+	}
+	byHand := func(nr int) {
+		id := *f.link(k(nr)).RefID
+		f.pdhUpdate(id, "infrastructure_id = $2::uuid, updated_at = now()", infra["hand"])
+		f.note("ticket", id, "update", "infrastructure_id", "hand", "Infrastruktur geändert", who)
+	}
+	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "7", infra["sieben"]))
+	// Vor der Vorgabe übernommen: 1 bis 3 leer, 4 mit Nummer 7, 5 mit noch unbekannter Nummer.
+	for nr, col := range []any{nil, nil, nil, "7", "8"} {
+		f.refRow(int64(nr+1), nil, col, nil)
+		f.ff.set(nr+1, "Zustand", "erledigt")
+	}
+	f.mustRun()
+	byHand(3)
+	byHand(5)
+	f.nightArchive("ticket", *f.link(k(2)).RefID, *f.link(k(3)).RefID, *f.link(k(5)).RefID)
+
+	f.p.Defaults = map[string]string{"infrastructure_id": "2"}
+	must(t, f.s.SaveProfile(ctx, f.p, systemUser))
+	f.reload()
+	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "2", infra["zwei"]))
+	must(t, f.s.SetMapEntry(ctx, f.p.ID, KindAsset, "8", infra["sieben"]))
+	for _, fd := range Fields(RefTicket) {
+		if fd.Key == "infrastructure_id" {
+			must(t, f.s.CheckRefDefault(ctx, f.p.ID, fd, "2")) // beim Speichern angenommen
+		}
+	}
+
+	// Trockenlauf und Lauf: eine neue Zeile mit leerer Spalte.
+	f.refRow(6, nil, nil, nil)
+	_, previews, err := f.in.Run(ctx, f.p, f.maps, f.ff, f.d, RunOptions{Dry: true})
+	must(t, err)
+	found := false
+	for _, pv := range previews {
+		found = found || pv.ForeignKey == k(6) && pv.Values["infrastructure_id"] == infra["zwei"]
+	}
+	if !found {
+		t.Errorf("Trockenlauf ohne die Anlage der Vorgabe: %+v", previews)
+	}
+	f.mustRun()
+	if got := asset(6); got != infra["zwei"] {
+		t.Errorf("Lauf: Anlage %q, erwartet Nummer 2", got)
+	}
+
+	r := f.retroBoth()
+	if r.Failed != 0 || r.Retro.FromArchive != 1 || r.Retro.Reopened != 0 {
+		t.Errorf("Ergebnis: %s", sumKey(r))
+	}
+	for nr, want := range map[int]string{1: "zwei", 2: "zwei", 3: "hand", 4: "sieben", 5: "hand", 6: "zwei"} {
+		if got := asset(nr); got != infra[want] {
+			t.Errorf("Zeile %d: Anlage %q, erwartet %s", nr, got, want)
+		}
+	}
+	for _, nr := range []int{2, 3, 5} {
+		if s := f.archState("ticket", *f.link(k(nr)).RefID); s.archivedAt == nil {
+			t.Errorf("Zeile %d nicht mehr im Archiv", nr)
+		}
+	}
+	if r := f.retroBoth(); r.Retro.FromArchive != 0 || r.Changed != 0 && asset(5) != infra["hand"] {
+		t.Errorf("erneutes Anwenden: %s, Zeile 5 %q", sumKey(r), asset(5))
+	}
+	if asset(3) != infra["hand"] || asset(5) != infra["hand"] {
+		t.Error("von Hand gesetzte Anlage beim zweiten Anwenden überschrieben")
+	}
+}
