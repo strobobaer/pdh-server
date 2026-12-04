@@ -89,12 +89,22 @@ func ensureInfraChild(ctx context.Context, tx pgx.Tx, parentID *string, name str
 	if err != pgx.ErrNoRows {
 		return "", false, err
 	}
-	// Standort, Kostenstelle und Abteilung vom Übergeordneten erben
+	id, err = CreateChildTx(ctx, tx, parentID, name, t)
+	return id, true, err
+}
+
+// CreateChildTx legt ein Element unter parentID an (nil = oberste Ebene); Standort,
+// Kostenstelle und Abteilung erbt es vom Übergeordneten. Ob es den Namen dort schon
+// gibt, prüft der Aufrufer.
+func CreateChildTx(ctx context.Context, tx pgx.Tx, parentID *string, name string, t InfraType) (id string, err error) {
+	if !validInfraType(t) {
+		return "", fmt.Errorf("ungültiger Typ")
+	}
 	err = tx.QueryRow(ctx, `INSERT INTO infrastructure (id, parent_id, name, type, location, cost_center_id, department_id)
 		SELECT pdh_uuid_v7(), $1::uuid, $2::varchar, $3::infra_type, p.location, p.cost_center_id, p.department_id
 		FROM (SELECT NULL::int AS x) d LEFT JOIN infrastructure p ON p.id = $1::uuid
 		RETURNING id::text`, parentID, name, t).Scan(&id)
-	return id, true, err
+	return id, err
 }
 
 // Copy kopiert das Element srcID je Name unter targetID (nil = oberste Ebene),
