@@ -536,7 +536,7 @@ func (h *Handler) storageTree(ctx context.Context, selected []string, sc stockSc
 	for _, s := range selected {
 		sel[s] = true
 	}
-	if sc.none() {
+	if sc.None() {
 		return nil
 	}
 	rows, err := h.db.Query(ctx, `
@@ -549,7 +549,7 @@ func (h *Handler) storageTree(ctx context.Context, selected []string, sc stockSc
 		)
 		SELECT t.id::text, COALESCE(t.parent_id::text, ''), t.name, t.type, `+stockNodeColVisibleSQL("t.id", 1)+`,
 		       (SELECT COUNT(*) FROM spare_part_stock st JOIN spare_parts sp ON sp.id = st.part_id AND sp.active WHERE st.storage_node_id = t.id)
-		FROM t ORDER BY t.sortkey`, sc.sqlDepts())
+		FROM t ORDER BY t.sortkey`, sc.Arg())
 	if err != nil {
 		componentLog("etiketten").Warn().Err(err).Msg("lagerbaum")
 		return nil

@@ -13,6 +13,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/pkg/response"
 )
 
@@ -39,6 +41,27 @@ func (s Sight) Arg() any {
 		return []string{}
 	}
 	return s.Depts
+}
+
+// Sees: sieht die Person einen Datensatz mit diesen wirksamen Abteilungen? Ohne Abteilung sieht ihn
+// jeder mit einem Lager-Recht. inAny(d, Depts): liegt d in den Abteilungen (Depts enthalten die
+// Unterabteilungen schon).
+func (s Sight) Sees(effDepts []string, inAny func(string, []string) bool) bool {
+	if s.All {
+		return true
+	}
+	if len(s.Depts) == 0 {
+		return false
+	}
+	if len(effDepts) == 0 {
+		return true
+	}
+	for _, d := range effDepts {
+		if inAny(d, s.Depts) {
+			return true
+		}
+	}
+	return false
 }
 
 // PartDeptCTE: gemeinsamer Ausdruck für PartVisibleSQL – steht einmal am Anfang der Abfrage
@@ -69,6 +92,14 @@ func NodeColVisibleSQL(col string, p int) string {
 	ph := "$" + strconv.Itoa(p) + "::uuid[]"
 	return `(` + ph + ` IS NULL OR (cardinality(` + ph + `) > 0 AND (` + col + ` IS NULL OR ` +
 		col + ` NOT IN (SELECT storage_node_id FROM storage_department WHERE department_id <> ALL(` + ph + `)))))`
+}
+
+// NodeVisible: gibt es den Lagerort und sieht s ihn?
+func NodeVisible(ctx context.Context, db interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, s Sight, id string) (ok bool, err error) {
+	err = db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storage_nodes n WHERE n.id=$2 AND `+NodeVisibleSQL("n", 1)+`)`, s.Arg(), id).Scan(&ok)
+	return ok, err
 }
 
 func idCol(alias string) string {

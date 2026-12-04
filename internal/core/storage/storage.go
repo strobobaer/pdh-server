@@ -156,13 +156,6 @@ func (r *Repository) ListVisible(ctx context.Context, s stockscope.Sight) ([]*No
 		ORDER BY n.type, n.name`, s.Arg())
 }
 
-// Visible: sieht s den Knoten? Unbekannt: nein.
-func (r *Repository) Visible(ctx context.Context, s stockscope.Sight, id string) (ok bool, err error) {
-	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storage_nodes n WHERE n.id=$2 AND `+stockscope.NodeVisibleSQL("n", 1)+`)`,
-		s.Arg(), id).Scan(&ok)
-	return ok, err
-}
-
 // Delete deaktiviert den Knoten UND alle Nachfahren (rekursiv über parent_id),
 // damit z.B. beim Löschen eines Regals nicht "verwaiste" Fächer/Plätze übrig bleiben.
 // Nicht während einer Inventur an einem dieser Orte (GuardStocktake).

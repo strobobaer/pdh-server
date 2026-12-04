@@ -205,13 +205,18 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": "Unbekannte Vorgangsart."})
 		return
 	}
-	if !h.canFn(r)(k[1]) {
+	ref, id := chi.URLParam(r, "ref"), chi.URLParam(r, "id")
+	if k[0] == "infrastructure" {
+		if code, msg := h.plantReservationOK(r, ref); code != 0 {
+			completionJSON(w, code, map[string]any{"success": false, "error": tr(h.requestLang(r), msg)})
+			return
+		}
+	} else if !h.canFn(r)(k[1]) || !uuidInPathRe.MatchString(ref) || !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "Keine Berechtigung."})
 		return
 	}
-	ref, id := chi.URLParam(r, "ref"), chi.URLParam(r, "id")
-	if !uuidInPathRe.MatchString(ref) || !uuidInPathRe.MatchString(id) || !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
-		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "Keine Berechtigung."})
+	if !uuidInPathRe.MatchString(id) {
+		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": "Diese Reservierung gibt es nicht."})
 		return
 	}
 	// Verbrauchen ist eine Entnahme am Vorgang: an archivierten Vorgängen gesperrt

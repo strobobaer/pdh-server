@@ -76,7 +76,7 @@ func (h *Handler) loadStockPaths(ctx context.Context, sc stockScope) ([]partnerO
 			UNION ALL
 			SELECT n.id, `+vis+`, CASE WHEN `+vis+` THEN (CASE WHEN t.path = '' THEN n.name::text ELSE t.path || ' › ' || n.name END) ELSE t.path END
 			FROM storage_nodes n JOIN t ON n.parent_id = t.id WHERE n.active
-		) SELECT id::text, vis, path FROM t ORDER BY path`, sc.sqlDepts())
+		) SELECT id::text, vis, path FROM t ORDER BY path`, sc.Arg())
 	if err != nil {
 		return nil, byID, foreign, err
 	}
@@ -397,7 +397,7 @@ func (h *Handler) InventoryStocktakePartsAllowed(r *http.Request, partIDs []stri
 	}
 	sc, err := h.stockScopeFor(req, "inventory.book")
 	var visible map[string]bool
-	if err == nil && !sc.none() {
+	if err == nil && !sc.None() {
 		visible, err = h.transferParts(req.Context(), sc, valid)
 	}
 	if err != nil {

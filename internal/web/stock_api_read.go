@@ -31,10 +31,10 @@ func (h *Handler) StockSight(r *http.Request) (stockscope.Sight, int, string) {
 		componentLog("lager").Error().Err(err).Msg("abteilungen für die lager-schnittstelle")
 		return stockscope.Sight{}, http.StatusInternalServerError, "abteilungen nicht lesbar"
 	}
-	if sc.none() {
+	if sc.None() {
 		return stockscope.Sight{}, http.StatusForbidden, stockNoSight
 	}
-	return stockscope.Sight(sc), 0, ""
+	return sc, 0, ""
 }
 
 // PartAssetAllowed: Anlage eines Teils über die Schnittstelle setzen, ändern oder entfernen

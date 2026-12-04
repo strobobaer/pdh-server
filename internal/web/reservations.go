@@ -24,6 +24,16 @@ var reservationKinds = map[string][2]string{
 	"infrastructure":   {"infrastructure", "inventory.book"}, // Reservierung auf eine Anlage (Buchungserfassung)
 }
 
+// plantReservationOK: darf die Person eine Reservierung an dieser Anlage zurückbuchen oder verbrauchen?
+// Wie beim Buchen auf eine Anlage (checkBookTarget): inventory.book in ihrer Abteilung; ohne Abteilung
+// genügt das Recht irgendwo. code 0 = ja, sonst Code und Text.
+func (h *Handler) plantReservationOK(r *http.Request, plant string) (code int, msg string) {
+	if _, code, err := h.checkBookTarget(r, "inventory.book", "infra", "", plant, false); err != nil {
+		return code, err.Error()
+	}
+	return 0, ""
+}
+
 // ReservationReturnWeb: POST /reservations/{kind}/{ref}/{id}/return
 // Body {"qty": n} – n <= 0 oder ohne Angabe: alles zurueckbuchen.
 func (h *Handler) ReservationReturnWeb(w http.ResponseWriter, r *http.Request) {
@@ -37,8 +47,8 @@ func (h *Handler) ReservationReturnWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	ref, id := chi.URLParam(r, "ref"), chi.URLParam(r, "id")
 	if k[0] == "infrastructure" {
-		if !h.canFn(r)(k[1]) || !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
-			fail(http.StatusForbidden, "Keine Berechtigung.")
+		if code, msg := h.plantReservationOK(r, ref); code != 0 {
+			fail(code, msg)
 			return
 		}
 	} else {

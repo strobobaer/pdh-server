@@ -30,7 +30,7 @@ type stAPI struct {
 	*srEnv
 	ih    *inventory.Handler
 	sh    *storage.Handler
-	chain http.Handler
+	routes, chain http.Handler // Wege ohne und mit Rechte-Sperre
 }
 
 func newSTAPI(t *testing.T) *stAPI {
@@ -50,7 +50,7 @@ func newSTAPI(t *testing.T) *stAPI {
 	rt := chi.NewRouter()
 	rt.Mount("/api/v1/inventory", a.ih.Routes("test-secret"))
 	rt.Mount("/api/v1/storage", a.sh.Routes("test-secret"))
-	a.chain = e.h.PermissionGateMiddleware(rt)
+	a.routes, a.chain = rt, e.h.PermissionGateMiddleware(rt)
 	return a
 }
 

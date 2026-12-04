@@ -48,7 +48,7 @@ func GuardStocktake(ctx context.Context, tx pgx.Tx, id string) error {
 // HideStocktakeNode: die Ablehnung ohne den Namen eines Orts, den sight nicht sieht (er kann ein
 // Unterort mit eigener Abteilung sein). Nicht lesbar heißt nicht sichtbar.
 func (s *Service) HideStocktakeNode(ctx context.Context, open *StocktakeOpenError, sight stockscope.Sight) error {
-	if ok, err := s.repo.Visible(ctx, sight, open.ID); err == nil && ok {
+	if ok, err := stockscope.NodeVisible(ctx, s.repo.db, sight, open.ID); err == nil && ok {
 		return open
 	}
 	return &StocktakeOpenError{Node: stockscope.ForeignNode, ID: open.ID}

@@ -69,7 +69,7 @@ func (h *Handler) storageSight(r *http.Request) stockscope.Sight {
 		componentLog("lager").Error().Err(err).Msg("abteilungen im lager laden")
 		return stockscope.Sight{}
 	}
-	return stockscope.Sight(sc)
+	return sc
 }
 
 // storageStockText: „Nicht gelöscht – hier liegt noch Bestand: …“. Teile und Orte einer anderen Abteilung

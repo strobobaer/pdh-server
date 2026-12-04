@@ -90,11 +90,11 @@ func TestStockPartVisibleSQLPlaceholders(t *testing.T) {
 		t.Errorf("ohne Alias: %s", got)
 	}
 	// Wert des Platzhalters: überall = NULL, keine Sicht = leeres Feld (nie NULL)
-	if (stockScope{All: true}).sqlDepts() != nil {
+	if (stockScope{All: true}).Arg() != nil {
 		t.Error("überall: Argument muss NULL sein")
 	}
-	if v, ok := (stockScope{}).sqlDepts().([]string); !ok || v == nil || len(v) != 0 {
-		t.Errorf("keine Sicht: leeres Feld erwartet, %#v", (stockScope{}).sqlDepts())
+	if v, ok := (stockScope{}).Arg().([]string); !ok || v == nil || len(v) != 0 {
+		t.Errorf("keine Sicht: leeres Feld erwartet, %#v", (stockScope{}).Arg())
 	}
 }
 
@@ -105,10 +105,10 @@ func TestStockScopeNoRBACSeesNothing(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/inventory", nil)
 		r = withUserCtx(r, &users.User{ID: "00000000-0000-0000-0000-000000000001", Role: role})
 		sc, err := h.stockScopeFor(r)
-		if err != nil || sc.All || len(sc.Depts) != 0 || !sc.none() {
+		if err != nil || sc.All || len(sc.Depts) != 0 || !sc.None() {
 			t.Errorf("%s: stockScopeFor = %+v, %v", role, sc, err)
 		}
-		if sc.seesDepts(nil, deptListHas) || sc.seesDepts([]string{"a"}, deptListHas) {
+		if sc.Sees(nil, deptListHas) || sc.Sees([]string{"a"}, deptListHas) {
 			t.Errorf("%s: seesDepts ohne Sicht", role)
 		}
 		id := "00000000-0000-0000-0000-0000000000aa"
@@ -118,8 +118,8 @@ func TestStockScopeNoRBACSeesNothing(t *testing.T) {
 	}
 	// seesDepts rein: überall, ohne Abteilung, passende und fremde Abteilung
 	sc := stockScope{Depts: []string{"a", "a1"}}
-	if !(stockScope{All: true}).seesDepts([]string{"x"}, deptListHas) || !sc.seesDepts(nil, deptListHas) ||
-		!sc.seesDepts([]string{"x", "a1"}, deptListHas) || sc.seesDepts([]string{"x"}, deptListHas) {
+	if !(stockScope{All: true}).Sees([]string{"x"}, deptListHas) || !sc.Sees(nil, deptListHas) ||
+		!sc.Sees([]string{"x", "a1"}, deptListHas) || sc.Sees([]string{"x"}, deptListHas) {
 		t.Error("seesDepts: Regeln verletzt")
 	}
 }

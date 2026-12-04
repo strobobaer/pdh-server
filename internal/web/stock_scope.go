@@ -22,12 +22,8 @@ import (
 // Am Tag des Updates hat kein Lagerort eine Abteilung: dann gilt genau die bisherige Regel
 // (Abteilung der Anlage), niemand mit einem Lager-Recht wird ausgesperrt.
 
-// stockScope: wo die Person ein Lager-Recht hat. All = überall; sonst Depts (samt
-// Unterabteilungen). Leer und nicht All = keine Sicht.
-type stockScope struct {
-	All   bool
-	Depts []string
-}
+// stockScope: wo die Person ein Lager-Recht hat – derselbe Typ wie an der Schnittstelle (stockscope.Sight).
+type stockScope = stockscope.Sight
 
 // stockScopeFor: Abteilungen, in denen die Person eines der Rechte hat (Vorgabe:
 // inventoryPagePerms). Ohne Rechtedienst: keine Sicht.
@@ -51,39 +47,11 @@ func (h *Handler) stockScopeFor(r *http.Request, perms ...string) (stockScope, e
 	return stockScope{Depts: deps}, nil
 }
 
-// none: keine Sicht (kein Lager-Recht).
-func (s stockScope) none() bool { return !s.All && len(s.Depts) == 0 }
-
-// sqlDepts: Argument für stockPartVisibleSQL/stockNodeVisibleSQL – nil = überall,
-// sonst die Abteilungen (leer = nichts sichtbar, nie NULL).
-func (s stockScope) sqlDepts() any { return stockscope.Sight(s).Arg() }
-
-// seesDepts: sieht die Person einen Datensatz mit diesen wirksamen Abteilungen? Ohne
-// Abteilung sieht ihn jeder mit einem Lager-Recht. inAny(d, Depts): liegt d in den
-// Abteilungen (Depts enthalten die Unterabteilungen schon – deptListHas genügt).
-func (s stockScope) seesDepts(effDepts []string, inAny func(string, []string) bool) bool {
-	if s.All {
-		return true
-	}
-	if len(s.Depts) == 0 {
-		return false
-	}
-	if len(effDepts) == 0 {
-		return true
-	}
-	for _, d := range effDepts {
-		if inAny(d, s.Depts) {
-			return true
-		}
-	}
-	return false
-}
-
-// deptListHas: d steht in der Liste (für seesDepts mit stockScope.Depts).
+// deptListHas: d steht in der Liste (für Sight.Sees mit stockScope.Depts).
 func deptListHas(d string, list []string) bool { return slices.Contains(list, d) }
 
 // Die Bedingungen selbst stehen in internal/core/stockscope (eine Fassung für Seiten und
-// Schnittstelle); der Platzhalter $p bekommt stockScope.sqlDepts().
+// Schnittstelle); der Platzhalter $p bekommt stockScope.Arg().
 const stockPartDeptCTE = stockscope.PartDeptCTE
 
 func stockPartVisibleSQL(alias string, p int) string  { return stockscope.PartVisibleSQL(alias, p) }

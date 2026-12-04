@@ -13,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 	"pdh/internal/core/addins"
@@ -241,14 +242,18 @@ func (r *Repository) Create(ctx context.Context, p *SparePart) error {
 }
 
 // Update speichert die Angaben eines Teils; die Anlage (p.InfrastructureID, nil = keine) nur mit setInfra.
+// Gibt es das Teil nicht (mehr): pgx.ErrNoRows.
 func (r *Repository) Update(ctx context.Context, id string, p *SparePart, setInfra bool) error {
-	_, err := r.db.Exec(ctx, `
+	tag, err := r.db.Exec(ctx, `
 		UPDATE spare_parts SET part_number=$1, name=$2, description=$3, category=$4, manufacturer=$5,
 			manufacturer_id=$6, manufacturer_part=$7, unit=$8, min_qty=$9, critical_qty=$10, reorder_qty=$11, price=$12,
 			infrastructure_id=CASE WHEN $15::boolean THEN $13::uuid ELSE infrastructure_id END, updated_at=NOW()
 		WHERE id=$14 AND active=true`,
 		p.PartNumber, p.Name, p.Description, p.Category, p.Manufacturer, p.ManufacturerID, p.ManufacturerPart, p.Unit,
 		p.MinQty, p.CriticalQty, p.ReorderQty, p.Price, p.InfrastructureID, id, setInfra)
+	if err == nil && tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
 	return err
 }
 
@@ -287,13 +292,6 @@ func (r *Repository) GetVisible(ctx context.Context, s stockscope.Sight, id stri
 func (r *Repository) PartVisible(ctx context.Context, s stockscope.Sight, id string) (ok bool, err error) {
 	err = r.db.QueryRow(ctx, `WITH `+stockscope.PartDeptCTE+` SELECT EXISTS (SELECT 1 FROM spare_parts sp
 		WHERE sp.id=$2 AND `+stockscope.PartVisibleSQL("sp", 1)+`)`, s.Arg(), id).Scan(&ok)
-	return ok, err
-}
-
-// NodeVisible: sieht s den Lagerort (auch einen nicht mehr aktiven)? Unbekannt: nein.
-func (r *Repository) NodeVisible(ctx context.Context, s stockscope.Sight, id string) (ok bool, err error) {
-	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM storage_nodes n WHERE n.id=$2 AND `+stockscope.NodeVisibleSQL("n", 1)+`)`,
-		s.Arg(), id).Scan(&ok)
 	return ok, err
 }
 
@@ -894,6 +892,34 @@ func (h *Handler) assetAllowed(w http.ResponseWriter, r *http.Request, partID, o
 	return true
 }
 
+// partSaveError: Antwort, wenn ein Teil nicht gespeichert wurde – mit den Texten der Seite, nie mit dem
+// Wortlaut der Datenbank.
+func partSaveError(w http.ResponseWriter, err error) {
+	var pg *pgconn.PgError
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		notFound(w)
+		return
+	case !errors.As(err, &pg):
+	case pg.ConstraintName == "idx_spare_partno":
+		response.Error(w, http.StatusConflict, "Diese Teilenummer ist bereits vergeben")
+		return
+	case pg.Code == pgForeignKey && strings.Contains(pg.ConstraintName, "infrastructure"):
+		response.Error(w, http.StatusBadRequest, "Diese Anlage gibt es nicht.")
+		return
+	case pg.Code == pgForeignKey && strings.Contains(pg.ConstraintName, "manufacturer"):
+		response.Error(w, http.StatusBadRequest, "Diesen Hersteller gibt es nicht.")
+		return
+	case strings.HasPrefix(pg.Code, "22") || pg.Code == "23514": // zu lang, keine Zahl, keine Kennung, unzulässiger Wert
+		response.Error(w, http.StatusBadRequest, "Eine Angabe ist ungültig oder zu lang.")
+		return
+	}
+	log.Error().Err(err).Str("component", "lager").Msg("ersatzteil über die schnittstelle speichern")
+	response.Error(w, http.StatusInternalServerError, "Das Teil konnte nicht gespeichert werden.")
+}
+
+const pgForeignKey = "23503"
+
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var in CreatePartInput
 	if err := decodeJSONOrForm(r, &in, func() { in = partInputFromForm(r) }); err != nil {
@@ -909,7 +935,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	p, err := h.svc.Create(r.Context(), &in, uid(r))
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		partSaveError(w, err)
 		return
 	}
 	response.JSON(w, 201, p)
@@ -922,6 +948,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
+	if !validID(id) {
+		notFound(w)
+		return
+	}
 	if infra := &in.InfrastructureID; infra.Set {
 		old, err := h.svc.GetByID(r.Context(), id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -929,7 +959,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err != nil {
-			response.Error(w, 500, err.Error())
+			partSaveError(w, err)
 			return
 		}
 		infra.ID = normID(infra.ID)
@@ -940,7 +970,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := h.svc.Update(r.Context(), id, &in); err != nil {
-		response.Error(w, 500, err.Error())
+		partSaveError(w, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gespeichert"})
@@ -1077,7 +1107,7 @@ func (h *Handler) GetStockAtLocation(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
-	ok, err := h.svc.repo.NodeVisible(r.Context(), stockscope.From(r.Context()), node)
+	ok, err := stockscope.NodeVisible(r.Context(), h.svc.repo.db, stockscope.From(r.Context()), node)
 	if err == nil && !ok {
 		notFound(w)
 		return

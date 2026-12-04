@@ -207,10 +207,10 @@ func (c *sqlConds) and() string { return strings.Join(c.where, " AND ") }
 func inventoryScope(c *sqlConds, sc stockScope, lagerort string, sub []string) {
 	switch {
 	case sc.All:
-	case sc.none():
+	case sc.None():
 		c.where = append(c.where, "false")
 	default:
-		c.args = append(c.args, sc.sqlDepts())
+		c.args = append(c.args, sc.Arg())
 		c.where = append(c.where, stockPartVisibleSQL("sp", len(c.args)))
 	}
 	switch {
@@ -511,7 +511,7 @@ type PartStockRow struct {
 type PartReservationRow struct {
 	ID, Kind, RefID, RefLabel, RefURL, Path, Qty, User, Date string
 	QtyRaw                                                   float64
-	CanReturn                                                bool // Zurückbuchen (Vorgang: Regel in record_material.go)
+	CanReturn                                                bool // Zurückbuchen; an einer Anlage auch „Verbraucht“
 	Archived                                                 bool // Vorgang archiviert: erst zurückholen
 }
 
@@ -726,8 +726,8 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // partReservations: offene Reservierungen eines Teils; paths = Pfad je Ort. „Zurückbuchen“ steht nur,
-// wo es geht: am Vorgang nach der Regel in record_material.go (je Vorgang einmal geprüft), an einer
-// sichtbaren Anlage wie bisher – dort prüft der Server beim Buchen.
+// wo es geht: am Vorgang nach der Regel in record_material.go, an einer sichtbaren Anlage (dort auch
+// „Verbraucht“) mit dem Recht zum Buchen in ihrer Abteilung (plantReservationOK). Je Bezug einmal geprüft.
 func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID string, paths map[string]string) []PartReservationRow {
 	res, err := h.inv.Reservations(r.Context(), partID)
 	if err != nil {
@@ -738,13 +738,15 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 	visible := h.reservationsVisible(r.Context(), sight, partID)
 	checked := map[string]int{} // Vorgang → Code der Prüfung
 	for _, rv := range res {
-		code := 0
-		if rv.Kind != "infrastructure" {
-			typ, ok := strings.TrimSuffix(rv.Kind, "_task"), false // maintenance_task: Wartung in completionKinds
-			if code, ok = checked[typ+rv.RefID]; !ok {
+		typ := strings.TrimSuffix(rv.Kind, "_task") // maintenance_task: Wartung in completionKinds
+		code, ok := checked[typ+rv.RefID]
+		if !ok {
+			if typ == movesInfraRef.ref {
+				code, _ = h.plantReservationOK(r, rv.RefID)
+			} else {
 				_, code, _ = h.materialCheck(r, typ, rv.RefID, MaterialRemove)
-				checked[typ+rv.RefID] = code
 			}
+			checked[typ+rv.RefID] = code
 		}
 		if !visible[rv.ID] { // nur die Art, kein Titel, kein Verweis
 			rv.RefTitle, rv.RefURL = "", ""
@@ -949,6 +951,16 @@ func (h *Handler) partInfraChange(r *http.Request, perm, id, oldInfra, newInfra 
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("abteilung der anlage laden")
 		return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+	}
+	if len(depts) == 0 { // ohne Abteilung – oder es gibt sie gar nicht
+		var exists bool
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE id = $1::uuid)`, newInfra).Scan(&exists); err != nil {
+			componentLog("lager").Error().Err(err).Msg("anlage suchen")
+			return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+		}
+		if !exists {
+			return http.StatusBadRequest, "Diese Anlage gibt es nicht."
+		}
 	}
 	if h.rbac == nil || !h.hasPerm(r, perm) || !h.hasPermIn(r, perm, depts) {
 		if perm == "inventory.create" {

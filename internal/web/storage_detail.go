@@ -89,7 +89,7 @@ func (h *Handler) StorageDetailPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, tr(h.requestLang(r), "Die Daten konnten nicht geladen werden."), http.StatusInternalServerError)
 		return
 	}
-	deps := sc.sqlDepts()
+	deps := sc.Arg()
 	d := StorageDetailData{ID: id, MovementParts: map[string]string{}}
 	var desc, loc, cap *string
 	if err := h.db.QueryRow(ctx, `SELECT name, type::text, description, location, capacity FROM storage_nodes WHERE id = $1::uuid`, id).
@@ -279,7 +279,7 @@ func (h *Handler) visibleStorageViews(ctx context.Context, sc stockScope) ([]Sto
 		full = append(full, storageNodeView(n))
 	}
 	if !sc.All {
-		full = pruneStorageTreeByDept(full, func(id string) bool { return sc.seesDepts(deptOne(eff[id]), deptListHas) })
+		full = pruneStorageTreeByDept(full, func(id string) bool { return sc.Sees(deptOne(eff[id]), deptListHas) })
 	}
 	setStorageNodeDepts(full, own, eff)
 	return full, nil

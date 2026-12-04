@@ -126,7 +126,7 @@ func stocktakeBlocked(nodes []stockNode, sc stockScope) map[string]bool {
 	}
 	out := map[string]bool{}
 	for _, n := range nodes {
-		if !n.Active || sc.seesDepts(deptOne(n.DeptEff), deptListHas) {
+		if !n.Active || sc.Sees(deptOne(n.DeptEff), deptListHas) {
 			continue
 		}
 		for id := n.ID; id != "" && !out[id] && byID[id].Active; id = byID[id].ParentID {
@@ -240,7 +240,7 @@ func (h *Handler) InventoryStocktakeItems(r *http.Request, items []*inventory.St
 	rows, err := h.db.Query(req.Context(), `WITH `+stockPartDeptCTE+` SELECT x.id::text, x.node::text
 		FROM unnest($2::uuid[], $3::uuid[]) AS x(id, node)
 		WHERE x.node NOT IN (SELECT storage_node_id FROM storage_department) AND NOT `+stockPartVisibleSQL("x", 1),
-		sc.sqlDepts(), parts, nodes)
+		sc.Arg(), parts, nodes)
 	if err != nil {
 		return err
 	}
