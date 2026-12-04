@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/url"
 	"regexp"
 
 	"github.com/jackc/pgx/v5"
@@ -32,7 +33,11 @@ func UserError(err error) error {
 	if !technical(err) {
 		return err
 	}
-	log.Error().Err(err).Str("component", "datenbank").Msg("technischer fehler, dem anwender allgemein gemeldet")
+	ev := log.Error()
+	if errors.Is(err, context.Canceled) { // Anfrage abgebrochen, z. B. Seite verlassen
+		ev = log.Debug()
+	}
+	ev.Err(err).Str("component", "datenbank").Msg("technischer fehler, dem anwender allgemein gemeldet")
 	return &generalError{err}
 }
 
@@ -41,11 +46,18 @@ type generalError struct{ err error }
 func (e *generalError) Error() string { return GeneralText }
 func (e *generalError) Unwrap() error { return e.err }
 
+// technical: Fehler der Datenbank oder der Verbindung zu ihr. Andere Rechner (Bild aus dem Netz, Mail) und
+// Dateien zählen nicht, dort hat der Aufrufer einen eigenen Satz: *url.Error kommt nur von HTTP, und beim
+// Verbinden meldet pgx einen *pgconn.ConnectError – ein net.OpError der Datenbank ist Lesen oder Schreiben.
 func technical(err error) bool {
 	var pe *pgconn.PgError
 	var ce *pgconn.ConnectError
-	var ne net.Error
-	return errors.As(err, &pe) || errors.As(err, &ce) || errors.As(err, &ne) ||
+	var op *net.OpError
+	var web *url.Error
+	if errors.As(err, &web) {
+		return technicalText.MatchString(err.Error())
+	}
+	return errors.As(err, &pe) || errors.As(err, &ce) || (errors.As(err, &op) && op.Op != "dial") ||
 		errors.Is(err, pgx.ErrNoRows) || errors.Is(err, pgx.ErrTxClosed) ||
 		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) ||
 		technicalText.MatchString(err.Error())

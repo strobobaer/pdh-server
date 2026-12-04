@@ -14,6 +14,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 
 	"pdh/internal/core/storage"
 	"pdh/internal/modules/faults"
@@ -92,7 +94,11 @@ func TestNoDBTextInRefusals(t *testing.T) {
 	h = e.brokenHandler("state", `CREATE TABLE %s.deletion_requests (kaputt int)`)
 	rt = chi.NewRouter()
 	rt.Post("/records/state/{module}/{id}", h.RecordStateWeb)
+	old := log.Logger
+	defer func() { log.Logger = old }()
 	for _, rec := range []string{"part/" + part, "storage/" + shelf} {
+		var out strings.Builder
+		log.Logger = zerolog.New(&out)
 		mark := func() *http.Request { return e.req("POST", "/records/state/"+rec, uid, url.Values{"action": {"mark"}}) }
 		check("vormerken "+rec[:4], doReq(rt, mark()))
 		w := doReq(rt, hx(mark()))
@@ -100,7 +106,11 @@ func TestNoDBTextInRefusals(t *testing.T) {
 		if w.Header().Get("X-PDH-Error") == "" {
 			t.Errorf("vormerken %s: ohne Kopfzeile", rec[:4])
 		}
+		if n := strings.Count(out.String(), "technischer fehler"); n != 2 { // zwei Anfragen
+			t.Errorf("vormerken %s: %d Zeilen im Protokoll für 2 Anfragen: %s", rec[:4], n, out.String())
+		}
 	}
+	log.Logger = old
 
 	// Sicht statt Tabelle: lesen geht, schreiben nicht
 	h = e.brokenHandler("move", `CREATE VIEW %s.storage_nodes AS SELECT * FROM public.storage_nodes OFFSET 0`)
@@ -149,5 +159,54 @@ func TestPlantReservationUnreadable(t *testing.T) {
 		if w.Code != http.StatusInternalServerError || n != 1 || strings.Contains(w.Body.String(), "SQLSTATE") {
 			t.Errorf("%s: HTTP %d %s, noch reserviert: %d", what, w.Code, w.Body.String(), n)
 		}
+	}
+}
+
+// Wareneingang mit einem gesperrten Teil (Trigger aus Migration 073): Das Teilergebnis bleibt lesbar – was
+// gebucht ist, welches Teil nicht und warum.
+func TestPurchaseDeliveryPartly(t *testing.T) {
+	e := newSREnv(t)
+	uid := e.person("pdly", "procurement.receive", "procurement.view")
+	node := e.node("PD-Ort ", "lagerort", "", "")
+	good, locked := e.part("PD-Gut ", ""), e.part("PD-Gesperrt ", "")
+	e.exec(`UPDATE spare_parts SET locked_at = NOW() WHERE id = $1::uuid`, locked)
+	order := e.id(`INSERT INTO purchase_orders (number, title, status, created_by) VALUES ($1, 'PD', 'ordered', $2::uuid) RETURNING id::text`, "PD"+e.sfx, e.by)
+	t.Cleanup(func() { // vor Teilen und Orten
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM purchase_orders WHERE id = $1::uuid`, order)
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = ANY($1::uuid[])`, []string{order, good, locked})
+	})
+	item := func(part, name string) string {
+		return e.id(`INSERT INTO purchase_order_items (order_id, part_id, description, qty_ordered, storage_node_id) VALUES ($1::uuid, $2::uuid, $3, 5, $4::uuid) RETURNING id::text`, order, part, name, node)
+	}
+	a, b := item(good, "PD-Gut"), item(locked, "PD-Gesperrt")
+	e.warm()
+	result := func(h *Handler, form url.Values) string {
+		t.Helper()
+		w := e.serve("/purchases/{id}/delivery", h.PurchaseDeliveryWeb, e.req("POST", "/purchases/"+order+"/delivery", uid, form))
+		u, err := url.Parse(w.Header().Get("Location"))
+		if w.Code != http.StatusSeeOther || err != nil {
+			t.Fatalf("HTTP %d %s", w.Code, w.Body.String())
+		}
+		return u.Query().Get("err")
+	}
+	got := result(e.h, url.Values{"recv_" + a: {"2"}, "recv_" + b: {"3"}})
+	for _, want := range []string{"Wareneingang erfasst – 2 Position(en), 1 ins Lager gebucht. Nicht gebucht: PD-Gesperrt", "ist gesperrt – keine Buchung möglich"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Teilergebnis %q ohne %q", got, want)
+		}
+	}
+	if strings.Contains(got, "SQLSTATE") || strings.Contains(got, "ERROR") {
+		t.Errorf("Datenbanktext: %q", got)
+	}
+	var qty float64
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(SUM(qty), 0)::float8 FROM spare_part_stock WHERE part_id = $1::uuid`, good).Scan(&qty))
+	if qty != 2 {
+		t.Errorf("gebucht: %v", qty)
+	}
+	// technischer Fehler beim Buchen: ebenso, mit dem allgemeinen Satz als Grund
+	got = result(e.brokenHandler("buy", `CREATE TABLE %s.stock_movements (kaputt int)`), url.Values{"recv_" + a: {"1"}})
+	if !strings.Contains(got, "0 ins Lager gebucht. Nicht gebucht: PD-Gut") || !strings.Contains(got, database.GeneralText) || strings.Contains(got, "SQLSTATE") {
+		t.Errorf("technischer Fehler: %q", got)
 	}
 }

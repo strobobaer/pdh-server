@@ -267,10 +267,11 @@ func (h *Handler) RecordStateWeb(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("unbekannte Aktion")
 	}
 	if err != nil {
-		text := h.errText(r, err)
+		show := h.errText
 		if m.Key == "storage" {
-			text = h.storageErrText(r, err)
+			show = h.storageErrText
 		}
+		text := show(r, err)
 		if r.Header.Get("HX-Request") != "true" {
 			refuseText(w, r, http.StatusConflict, text)
 			return

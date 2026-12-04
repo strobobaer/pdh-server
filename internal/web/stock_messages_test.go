@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -64,6 +66,10 @@ func TestStockMessagesStartUpper(t *testing.T) {
 	}
 	if got := friendlyPartError(errors.New(`ERROR: duplicate key value violates unique constraint "idx_spare_partno" (SQLSTATE 23505)`)); got != "Diese Teilenummer ist bereits vergeben" {
 		t.Errorf("doppelte Nummer: %q", got)
+	}
+	// ein gesperrtes Bild aus dem Netz ist kein Fehler der Datenbank
+	if _, _, _, err := downloadImage(context.Background(), "http://127.0.0.1:1/bild.png"); err == nil || !strings.HasPrefix(friendlyPartError(err), "Bild konnte nicht geladen werden: ") {
+		t.Errorf("Bild: %v", err)
 	}
 	if got := (&Handler{}).storageErrText(httptest.NewRequest("POST", "/", nil), errors.New("ganz oben stehen nur Lagerorte")); got != "Ganz oben stehen nur Lagerorte" {
 		t.Errorf("Lagerort bearbeiten: %q", got)

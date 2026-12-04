@@ -64,10 +64,10 @@ type StructureInput struct {
 	ParentID                              *string // nil = ganz oben (Lagerort)
 	// DepartmentID: eigene Abteilung des Knotens (Migration 241). nil = unverändert lassen
 	// (Verschieben im Baum), "" = keine eigene (erbt vom Elternknoten), sonst die Abteilung.
-	// Sight: was die Person im Lager sieht – Meldungen nennen nur diese Orte beim Namen (Nullwert: keinen).
-	Sight stockscope.Sight
 	// Die Rechte dazu prüft der Aufrufer (web: storageDeptChangeOK).
 	DepartmentID *string
+	// Sight: was die Person im Lager sieht – Meldungen nennen nur diese Orte beim Namen (Nullwert: keinen).
+	Sight stockscope.Sight
 }
 
 // ChangeStructure speichert Name, Angaben, Art und Lage eines Knotens.

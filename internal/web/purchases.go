@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -786,7 +787,7 @@ func (h *Handler) PurchaseDeliveryWeb(w http.ResponseWriter, r *http.Request) {
 		if l.item.PartID != "" && h.inv != nil {
 			if _, err := h.inv.Book(ctx, &inventory.BookMovementInput{PartID: l.item.PartID, Type: inventory.MovementIn, Qty: l.qty,
 				StorageNodeID: l.storage, Reference: truncateRunes(ref, 250)}, u.ID); err != nil {
-				failed = append(failed, firstNonEmpty(l.item.PartName, l.item.Description)+": "+err.Error())
+				failed = append(failed, firstNonEmpty(l.item.PartName, l.item.Description)+": "+database.UserError(err).Error())
 			} else {
 				isBooked = true
 				booked++
