@@ -14,7 +14,8 @@ import (
 )
 
 // Verhalten von pdh-material.js (testdata/material_dom.js) mit dem HTML der echten Vorlagen: Suche,
-// Scan, Lagerort, Reservieren, Tastatur, reservierte Teile der Detailseite.
+// Scan, Lagerort, Reservieren, Tastatur, reservierte Teile der Detailseite; Meldungen der Tasten auf
+// der Teileseite (pdh-reservation.js).
 func TestMaterialScriptBehaviour(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -54,8 +55,8 @@ func TestMaterialScriptBehaviour(t *testing.T) {
 	if err := os.WriteFile(f, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-material.js")
-	if out, err := exec.Command(node, filepath.Join("testdata", "material_dom.js"), js, f).CombinedOutput(); err != nil {
+	ui := filepath.Join("..", "..", "web", "static", "ui")
+	if out, err := exec.Command(node, filepath.Join("testdata", "material_dom.js"), filepath.Join(ui, "pdh-material.js"), f, filepath.Join(ui, "pdh-reservation.js")).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

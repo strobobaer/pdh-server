@@ -357,7 +357,7 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, code, msg)
 		return
 	}
-	p, err := h.svc.AddPendingPart(r.Context(), id, &in, uid(r))
+	p, err := h.svc.AddPendingPart(inventory.OnceContext(r), id, &in, uid(r))
 	if err != nil {
 		if IsInputError(err) {
 			fail(w, err)

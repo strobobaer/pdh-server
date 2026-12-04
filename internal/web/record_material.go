@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"pdh/internal/core/stockscope"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
@@ -273,6 +274,18 @@ func (h *Handler) materialScope(g materialGrant) (stockScope, error) {
 	}
 	sc.Depts = append(append(sc.Depts, line...), book.Depts...)
 	return sc, nil
+}
+
+// materialNodeOK: darf die Person für diesen Vorgang an den Lagerort (Regel der Auswahl)?
+func (h *Handler) materialNodeOK(g materialGrant, node string) (bool, error) {
+	if !bareUUIDRe.MatchString(node) {
+		return false, nil
+	}
+	sc, err := h.materialScope(g)
+	if err != nil {
+		return false, err
+	}
+	return stockscope.NodeVisible(g.req.Context(), h.db, sc, node)
 }
 
 // materialPlace: gehören Lagerort und Teil zu dem, was die Auswahl zeigt? code 0 = ja. Zuerst der Ort;

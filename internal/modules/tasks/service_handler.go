@@ -216,7 +216,7 @@ func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.svc.Resolve(r.Context(), chi.URLParam(r, "id"), in.Resolution, in.RootCause, uid(r), in.NoPartsNeeded); err != nil {
-		response.Error(w, 400, err.Error())
+		response.Fail(w, 400, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "resolved"})
@@ -270,7 +270,7 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, code, msg)
 		return
 	}
-	p, err := h.svc.AddPendingPart(r.Context(), id, &in, uid(r))
+	p, err := h.svc.AddPendingPart(inventory.OnceContext(r), id, &in, uid(r))
 	if err != nil {
 		response.Fail(w, 400, err)
 		return

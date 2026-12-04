@@ -45,6 +45,13 @@
     });
   }
   function read(T) { return function (res) { return json(res, T).then(function (d) { return d.data; }); }; }
+  // Einmal-Kennung einer Buchung (X-PDH-Once); ohne https fehlt crypto.randomUUID
+  function newOnce() {
+    var b = new Uint8Array(16), c = window.crypto;
+    if (c && c.getRandomValues) c.getRandomValues(b);
+    else for (var i = 0; i < 16; i++) b[i] = Math.random() * 256;
+    return Array.prototype.map.call(b, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
   function status(kind, text) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, text); }
 
   function bind(root) {
@@ -54,6 +61,7 @@
     var tr = pageT, T = function (s) { return tr(s); };
     var part = null, sending = false;
     var picked = 0;                // wann das Teil gewählt wurde
+    var tried = null;              // Buchung ohne Antwort: ein neuer Klick mit derselben Auswahl zählt als dieselbe
     var found = [], on = -1;       // Treffer der letzten Suche und der per Tastatur markierte
     var seq = 0, ctl = null, timer = null, busy = false;
 
@@ -154,10 +162,14 @@
       if (!(n > 0)) { say('err', T('Bitte eine gültige Menge angeben.')); qty.focus(); return; }
       sending = go.disabled = true;
       say();
+      var body = JSON.stringify({ part_id: part.id, storage_node_id: loc.value, qty: n });
+      var mine = tried = tried && tried.body === body ? tried : { body: body, once: newOnce() };
+      var answered = function () { if (tried === mine) tried = null; };
       Promise.race([new Promise(function (ok, no) { tmo = setTimeout(function () { no(new Error('')); }, 30000); }),
         cur.fetch(recURL(cur.type, cur.id, 'pending-parts'), { method: 'POST', credentials: 'same-origin', pdhQuiet: true,
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part_id: part.id, storage_node_id: loc.value, qty: n }) }).then(read(T))])
+          headers: { 'Content-Type': 'application/json', 'X-PDH-Once': mine.once }, body: body }).then(read(T))])
         .then(function () {
+          answered();
           if (o === cur) {
             sending = go.disabled = false;
             clear();
@@ -168,6 +180,7 @@
           status('ok', T('Reserviert und vom Lager abgebucht.'));
           cur.onDone(true);
         }, function (e) {
+          if (e.said) answered();
           if (o === cur) {
             sending = go.disabled = false;
             say('err', e.said ? e.message : T('Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen.'));
@@ -221,6 +234,7 @@
       o = opts && { type: opts.type, id: opts.id, fetch: opts.fetch || function (u, x) { return window.fetch(u, x); }, onDone: opts.onDone || function () {} };
       if (opts) tr = opts.t || pageT;
       sending = go.disabled = false;
+      tried = null;
       list([]);
       clear();
       q.value = '';
@@ -233,7 +247,7 @@
     root.pdhMaterialOpen = root.pdhMaterialOpen || bind(root);
     root.pdhMaterialOpen(opts || null);
   };
-  window.pdhMaterial.json = json; // Antworten des Assistenten (completion_wizard.gohtml)
+  window.pdhMaterial.json = json; // Antworten des Assistenten (completion_wizard.gohtml) und in pdh-reservation.js
 
   // ── Detailseiten: reservierte Teile, Fenster „Ersatzteil reservieren“ ──
   function card(box) {

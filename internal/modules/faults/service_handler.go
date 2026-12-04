@@ -533,7 +533,7 @@ func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	if err := h.svc.Resolve(r.Context(), id, in.Resolution, in.RootCause, userID, in.NoPartsNeeded); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": "resolved"})

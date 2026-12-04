@@ -212,8 +212,8 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 			completionJSON(w, code, map[string]any{"success": false, "error": tr(h.requestLang(r), msg)})
 			return
 		}
-	} else if !h.canFn(r)(k[1]) || !uuidInPathRe.MatchString(ref) || !h.recordInScope(r.Context(), h.requestScope(r), k[0], ref) {
-		completionJSON(w, http.StatusForbidden, map[string]any{"success": false, "error": "Keine Berechtigung."})
+	} else if code, msg := h.reservationConsumeOK(r, k[0], ref, id); code != 0 {
+		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 		return
 	}
 	if !uuidInPathRe.MatchString(id) {

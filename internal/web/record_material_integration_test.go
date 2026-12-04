@@ -168,7 +168,13 @@ func matSend(srv http.Handler, tok, method, path string, body any, cookies ...*h
 // as: Anfrage mit der Sitzung der Person (Cookie wie im Browser, gilt auch für die Seiten).
 func (e *matEnv) as(uid, method, path string, body any) *httptest.ResponseRecorder {
 	e.t.Helper()
-	return matSend(e.srv, "", method, path, body, &http.Cookie{Name: "pdh_token", Value: matSign(e.t, matSecret, jwt.MapClaims{"sub": uid})})
+	return matSend(e.srv, "", method, path, body, e.cookie(uid))
+}
+
+// cookie: Sitzung der Person wie im Browser.
+func (e *matEnv) cookie(uid string) *http.Cookie {
+	e.t.Helper()
+	return &http.Cookie{Name: "pdh_token", Value: matSign(e.t, matSecret, jwt.MapClaims{"sub": uid})}
 }
 
 func (e *matEnv) want(name string, w *httptest.ResponseRecorder, code int, text string) {

@@ -128,7 +128,7 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	p, err := h.svc.AddPendingPart(r.Context(), id, &in, userID)
+	p, err := h.svc.AddPendingPart(inventory.OnceContext(r), id, &in, userID)
 	if err != nil {
 		response.Fail(w, http.StatusBadRequest, err)
 		return

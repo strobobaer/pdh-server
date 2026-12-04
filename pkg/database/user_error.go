@@ -47,6 +47,9 @@ type generalError struct{ err error }
 func (e *generalError) Error() string { return GeneralText }
 func (e *generalError) Unwrap() error { return e.err }
 
+// Technical: zeigt UserError statt err den allgemeinen Satz? (Ablehnungen aus Auslösern nicht.)
+func Technical(err error) bool { return err != nil && !IsRefusal(err) && technical(err) }
+
 // technical: Fehler der Datenbank oder der Verbindung zu ihr. Andere Rechner (Bild aus dem Netz, Mail) und
 // Dateien zählen nicht, dort hat der Aufrufer einen eigenen Satz: *url.Error kommt nur von HTTP, und beim
 // Verbinden meldet pgx einen *pgconn.ConnectError – ein net.OpError der Datenbank ist Lesen oder Schreiben.

@@ -728,7 +728,8 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 
 // partReservations: offene Reservierungen eines Teils; paths = Pfad je Ort. „Zurückbuchen“ steht nur,
 // wo es geht: am Vorgang nach der Regel in record_material.go, an einer sichtbaren Anlage (dort auch
-// „Verbraucht“) mit dem Recht zum Buchen in ihrer Abteilung (plantReservationOK). Je Bezug einmal geprüft.
+// „Verbraucht“) mit dem Recht zum Buchen in ihrer Abteilung (plantReservationOK) – und beides nur, wenn die
+// Person auch an den Lagerort der Reservierung darf (reservationPlaceOK). Je Bezug einmal geprüft.
 func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID string, paths map[string]string) []PartReservationRow {
 	res, err := h.inv.Reservations(r.Context(), partID)
 	if err != nil {
@@ -737,17 +738,33 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 	}
 	out := make([]PartReservationRow, 0, len(res))
 	visible := h.reservationsVisible(r.Context(), sight, partID)
-	checked := map[string]int{} // Vorgang → Code der Prüfung
+	type check struct {
+		g    materialGrant
+		code int
+	}
+	checked, places := map[string]check{}, map[string]bool{} // je Bezug; je Bezug und Lagerort
 	for _, rv := range res {
-		typ := strings.TrimSuffix(rv.Kind, "_task") // maintenance_task: Wartung in completionKinds
-		code, ok := checked[typ+rv.RefID]
+		typ := reservationTyp(rv.Kind)
+		c, ok := checked[typ+rv.RefID]
 		if !ok {
 			if typ == movesInfraRef.ref {
-				code, _ = h.plantReservationOK(r, rv.RefID)
+				c.code, _ = h.plantReservationOK(r, rv.RefID)
 			} else {
-				_, code, _ = h.materialCheck(r, typ, rv.RefID, MaterialRemove)
+				c.g, c.code, _ = h.materialCheck(r, typ, rv.RefID, MaterialRemove)
 			}
-			checked[typ+rv.RefID] = code
+			checked[typ+rv.RefID] = c
+		}
+		code := c.code
+		if code == 0 {
+			at := typ + rv.RefID + rv.StorageNodeID
+			place, ok := places[at]
+			if !ok {
+				place = h.reservationPlaceOK(r, c.g, rv)
+				places[at] = place
+			}
+			if !place {
+				code = http.StatusForbidden
+			}
 		}
 		if !visible[rv.ID] { // nur die Art, kein Titel, kein Verweis
 			rv.RefTitle, rv.RefURL = "", ""
@@ -764,6 +781,19 @@ func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID 
 		})
 	}
 	return out
+}
+
+// reservationPlaceOK: darf die Person an den Lagerort der Reservierung? Am Vorgang nach der Regel der
+// Auswahl (g aus materialCheck), an der Anlage wie beim Buchen am Ort. Fehler: nein.
+func (h *Handler) reservationPlaceOK(r *http.Request, g materialGrant, rv *inventory.Reservation) bool {
+	if rv.Kind == movesInfraRef.ref {
+		return h.bookAllowedAt(r, "inventory.book", rv.PartID, rv.StorageNodeID)
+	}
+	ok, err := h.materialNodeOK(g, rv.StorageNodeID)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", rv.PartID).Msg("lagerort der reservierung prüfen")
+	}
+	return err == nil && ok
 }
 
 // reservationsVisible: Reservierungen eines Teils, deren Vorgang (oder Anlage) die Person sehen darf – dieselbe

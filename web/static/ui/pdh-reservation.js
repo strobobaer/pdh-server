@@ -8,8 +8,7 @@ async function pdhReturnReservation(kind, ref, id, max, reload){
   try{
     const res = await fetch('/reservations/' + encodeURIComponent(kind) + '/' + encodeURIComponent(ref) + '/' + encodeURIComponent(id) + '/return',
       {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({qty: Math.min(qty, max)})});
-    const j = await res.json();
-    if(!res.ok || j.success === false) throw new Error(j.error || ('HTTP ' + res.status));
+    await window.pdhMaterial.json(res, pdhT); // Ablehnung, abgelaufene Anmeldung oder Serverfehler: verständlicher Text
     if(typeof reload === 'function') reload(); else location.reload();
   }catch(e){ alert(pdhT("Fehler") + ': ' + e.message); }
 }
@@ -19,8 +18,7 @@ async function pdhConsumeReservation(kind, ref, id){
   try{
     const res = await fetch('/reservations/' + encodeURIComponent(kind) + '/' + encodeURIComponent(ref) + '/' + encodeURIComponent(id) + '/consume',
       {method: 'POST', credentials: 'same-origin'});
-    const j = await res.json();
-    if(!res.ok || j.success === false) throw new Error(j.error || ('HTTP ' + res.status));
+    await window.pdhMaterial.json(res, pdhT); // Ablehnung, abgelaufene Anmeldung oder Serverfehler: verständlicher Text
     location.reload();
   }catch(e){ alert(pdhT("Fehler") + ': ' + e.message); }
 }

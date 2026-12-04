@@ -70,6 +70,7 @@ func fmtQty(q float64) string { return strconv.FormatFloat(q, 'f', -1, 64) }
 
 // Reserve bucht qty vom Lagerort ab und legt die Reservierung beim Vorgang
 // an. Liefert die ID des Vormerk-Eintrags. Nur an offenen Vorgängen (ErrRecordClosed u. a.).
+// Dieselbe Einmal-Kennung (OnceContext) bucht nur einmal und liefert dieselbe ID.
 func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeID string, qty float64, userID string) (string, error) {
 	_, err := kindOf(kind)
 	if err != nil {
@@ -90,6 +91,11 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 		return "", err
 	}
 	defer tx.Rollback(ctx)
+	in := &ReserveInput{Kind: kind, RefID: refID, PartID: partID, StorageNodeID: storageNodeID, Qty: qty}
+	prev, done, keep, err := reserveOnce(ctx, tx, in, userID)
+	if err != nil || done {
+		return prev, err
+	}
 	// Der Vorgang muss offen sein und es bis zum Commit bleiben (wartet auf einen laufenden Abschluss)
 	if err := lockOpenRecord(ctx, tx, kind, refID); err != nil {
 		return "", err
@@ -103,8 +109,11 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 		return "", errors.New("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
 	}
 
-	id, m, err := reserveTx(ctx, tx, &ReserveInput{Kind: kind, RefID: refID, PartID: partID, StorageNodeID: storageNodeID, Qty: qty}, userID)
+	id, m, err := reserveTx(ctx, tx, in, userID)
 	if err != nil {
+		return "", err
+	}
+	if err := keep(id); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {

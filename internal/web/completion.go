@@ -342,6 +342,15 @@ func (h *Handler) completionFinish(ctx context.Context, k completionKind, id str
 	return nil
 }
 
+// closeErrText: Fehler beim Abschließen für die Anzeige – bei Wartungen ohne das Präfix der Eingabefehler,
+// nie der Wortlaut der Datenbank; Ablehnungen aus Auslösern behalten ihren Text.
+func (h *Handler) closeErrText(r *http.Request, err error) string {
+	if maintenance.IsInputError(err) {
+		err = errors.New(maintenance.InputMessage(err))
+	}
+	return h.errText(r, err)
+}
+
 // CompletionWeb: POST /complete/{type}/{id} – Assistent ausfuehren.
 func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	k, id, ok := h.completionKind(w, r)
@@ -367,7 +376,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			}
 			moved = false
 		}
-		completionJSON(w, code, map[string]any{"success": false, "error": tr(lang, err.Error())})
+		completionJSON(w, code, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 	}
 	body, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
 	if err := json.Unmarshal(body, &in); err != nil {
@@ -573,7 +582,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.completionFinish(ctx, k, id, &in, u.ID, sessionMin); err != nil {
 		// Zeit, Material-Vormerkung und Kommentar sind gespeichert – nur der Abschluss fehlt
-		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", tr(lang, err.Error()))})
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "warning": tr(lang, "Gespeichert, aber noch nicht abgeschlossen: %s", h.closeErrText(r, err))})
 		return
 	}
 	if boardCompleteFrom(ctx) && !h.terminalCompletionNote(r, k, id, true) {
@@ -755,11 +764,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	step, err := h.maint.SaveStep(r.Context(), id, chi.URLParam(r, "stepID"), in.Value, in.Done, getUser(r).ID)
 	if err != nil {
-		msg := err.Error()
-		if maintenance.IsInputError(err) {
-			msg = maintenance.InputMessage(err)
-		}
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": msg})
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})

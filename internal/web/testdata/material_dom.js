@@ -1,10 +1,12 @@
 // Verhalten von pdh-material.js gegen die Attrappe des DOM (TestMaterialScriptBehaviour).
-// Aufruf: node material_dom.js <pdh-material.js> <fixtures.json>. Das HTML stammt aus den echten Vorlagen.
+// Aufruf: node material_dom.js <pdh-material.js> <fixtures.json> <pdh-reservation.js>. Das HTML stammt aus
+// den echten Vorlagen.
 'use strict';
 const fs = require('fs');
 const script = fs.readFileSync(process.argv[2], 'utf8');
 const dom = require('./script_dom.js'), tick = dom.tick;
 const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
+const resScript = fs.readFileSync(process.argv[4], 'utf8');
 
 // ── Seite laden: Zeitgeber laufen nur mit p.wait(), jede Anfrage wartet auf answer() ──
 function load(page, wizard) {
@@ -19,13 +21,17 @@ function load(page, wizard) {
   p.wait = ms => { p.now += ms; const due = p.timers.filter(x => x.ms <= ms); p.timers = p.timers.filter(x => x.ms > ms); due.forEach(x => x.f()); return tick(); };
   // server: wie window.fetch; via merkt, über welche Funktion die Anfrage ging
   const server = via => (url, opt) => new Promise((ok, no) => {
-    p.calls.push({ via: via || (opt && opt.headers && opt.headers.Authorization) || 'seite', signal: opt && opt.signal, url: decodeURIComponent(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null, net: () => { no(new Error('net')); return tick(); },
+    p.calls.push({ once: opt && opt.headers && opt.headers['X-PDH-Once'], via: via || (opt && opt.headers && opt.headers.Authorization) || 'seite', signal: opt && opt.signal, url: decodeURIComponent(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null, net: () => { no(new Error('net')); return tick(); },
       answer: (status, b) => { const text = typeof b === 'string' ? b : JSON.stringify(b); ok({ ok: status < 400, status, url, headers: { get: () => (typeof b === 'string' ? 'text/plain' : 'application/json') }, text: async () => text, json: async () => JSON.parse(text) }); return tick(); } });
   });
   window.fetch = server(wizard ? '' : 'seite');
   new Function('window', 'document', 'setTimeout', 'clearTimeout', 'Date', script)(window, document, setTimeout, clearTimeout, { now: () => p.now });
   // Assistent: das Skript der echten Vorlage, mit allem, was es von der Seite braucht
   if (wizard) new Function('window', 'document', 'setTimeout', 'fetch', 'pdhMaterial', 'cwClose', 'location', wizard)(window, document, setTimeout, window.fetch, window.pdhMaterial, () => window.cwClose(), { reload() {} });
+  // Tasten der Teileseite (pdh-reservation.js): Rückfragen sind beantwortet, Meldungen gemerkt
+  p.said = []; p.reloads = 0;
+  p.res = new Function('window', 'pdhT', 'prompt', 'confirm', 'alert', 'location', 'fetch', resScript + '; return { back: pdhReturnReservation, used: pdhConsumeReservation };')(
+    window, s => s, (q, v) => v, () => true, m => p.said.push(m), { reload() { p.reloads++; } }, window.fetch);
   p.window = window;
   p.last = () => p.calls[p.calls.length - 1];
   p.at = n => body.querySelector('[data-mat="' + n + '"]');
@@ -137,6 +143,31 @@ const cases = {
     await p.scan('4711'); await p.last().answer(200, data(ONE));
     p.at('go').click(); await tick(); await p.last().net(); has('offen', p.msg(), 'offen, ob'); eq('Liste neu laden', p.done, 'fault:f1 false'); has('Teil bleibt', p.at('sel').textContent, 'Lager');
     p.at('go').click(); await tick(); await p.wait(60000); has('Zeitlimit', p.msg(), 'offen, ob'); eq('wieder frei', p.at('go').disabled, false);
+  },
+  'erneuter Klick nach dem Zeitlimit bucht nicht doppelt': async () => {
+    const p = load(fx.pick), go = async () => { p.at('go').click(); await tick(); return p.last(); }, find = async () => { await p.scan('4712'); await p.last().answer(200, data(TWO)); p.at('loc').value = 'n1'; };
+    p.open('fault', 'f1'); await find();
+    const a = await go(); eq('Kennung', /^[0-9a-f]{32}$/.test(a.once), true); await p.wait(60000);
+    const b = await go(); eq('unverändert: dieselbe', b.once, a.once); await b.net();
+    const c = await go(); eq('kein Netz: dieselbe', c.once, a.once); await c.answer(502, '<html>Bad Gateway');
+    p.at('qty').value = '2'; const d = await go(); eq('andere Menge: neue', d.once !== a.once, true); await p.wait(60000);
+    p.at('loc').value = 'n2'; const e = await go(); eq('anderer Ort: neue', e.once !== d.once, true); await p.wait(60000);
+    const f = await go(); eq('wieder dieselbe', f.once, e.once); await f.answer(400, no('nicht genug bestand'));
+    const g = await go(); eq('nach einer Antwort: neue', g.once !== f.once, true); await g.answer(201, { success: true, data: { id: 'x' } }); eq('fertig', p.done.pop(), 'fault:f1 true');
+    await find(); p.at('qty').value = '2'; const h = await go(); eq('zweite gewollte Buchung: neue', h.once !== g.once, true); await p.wait(60000);
+    p.open('ticket', 't1'); await find(); p.at('qty').value = '2'; eq('anderer Vorgang: neue', (await go()).once !== h.once, true);
+  },
+  'Tasten der Teileseite: verständliche Meldungen': async () => {
+    const out = 'Fehler: Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.';
+    for (const [st, body, want] of [[401, no('ungültiger token'), out], [200, '<!doctype html><title>Anmelden</title>', out], [403, no('Keine Berechtigung.'), 'Fehler: Keine Berechtigung.'],
+      [502, '<html><h1>Bad Gateway</h1>', 'Fehler: Nicht ausgeführt (Fehler 502)'], [500, no('ERROR: kaputt (SQLSTATE XX000)'), 'Fehler: Nicht ausgeführt (Fehler 500)'], [503, 'Wartung läuft, bitte später.', 'Fehler: Wartung läuft, bitte später.']]) {
+      for (const what of ['back', 'used']) {
+        const p = load(fx.pick), n = p.calls.length; p.res[what]('infrastructure', 'i1', 'x1', 2); await tick(); eq(what + ' gesendet', p.calls.length, n + 1);
+        await p.last().answer(st, body); eq(what + ' ' + st, p.said, want); eq(what + ' ohne Neuladen', p.reloads, 0);
+      }
+    }
+    const p = load(fx.pick); p.res.used('infrastructure', 'i1', 'x1'); await tick(); eq('Weg', p.last().url, '/reservations/infrastructure/i1/x1/consume'); await p.last().answer(200, { success: true }); eq('geklappt', p.said + '|' + p.reloads, '|1');
+    p.res.back('fault', 'f1', 'x1', 2); await tick(); eq('Menge', p.last().url + ' ' + p.last().body.qty, '/reservations/fault/f1/x1/return 2'); await p.last().answer(200, { success: true, returned: 2 }); eq('geklappt', p.reloads, 2);
   },
   'fremder Text bleibt Text': async () => {
     const p = load(fx.pick), evil = '<img src=x onerror=alert(1)>'; p.open('fault', 'f1');

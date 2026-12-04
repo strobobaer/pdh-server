@@ -526,7 +526,7 @@ func (h *Handler) Resolve(w http.ResponseWriter, r *http.Request) {
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	if err := h.svc.Resolve(r.Context(), id, in.Resolution, in.RootCause, userID, in.NoPartsNeeded); err != nil {
-		response.Error(w, errStatus(err), err.Error())
+		response.Fail(w, errStatus(err), err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": "resolved"})
@@ -582,7 +582,7 @@ func (h *Handler) AddPendingPart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	p, err := h.svc.AddPendingPart(r.Context(), id, &in, userID)
+	p, err := h.svc.AddPendingPart(inventory.OnceContext(r), id, &in, userID)
 	if err != nil {
 		response.Fail(w, http.StatusBadRequest, err)
 		return
