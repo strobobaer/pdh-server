@@ -2,9 +2,14 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"net/url"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"pdh/pkg/database"
 )
 
 // Meldungen aus dem Lagerkern stehen auf den Lagerseiten mit großem Anfang; der Kern behält seine Texte
@@ -12,21 +17,26 @@ import (
 func TestStockMessagesStartUpper(t *testing.T) {
 	core := errors.New("position 2 (6205): nicht genug bestand am lagerplatz (vorhanden: 3)")
 	const want = "Position 2 (6205): nicht genug bestand am lagerplatz (vorhanden: 3)"
-	for name, show := range map[string]func(w *httptest.ResponseRecorder){
-		"Material buchen, Umbuchen": func(w *httptest.ResponseRecorder) {
-			bookBackTo(w, httptest.NewRequest("POST", "/", nil), "/inventory/book", url.Values{}, "", core)
+	shows := map[string]func(w *httptest.ResponseRecorder, err error){
+		"Material buchen, Umbuchen": func(w *httptest.ResponseRecorder, err error) {
+			bookBackTo(w, httptest.NewRequest("POST", "/", nil), "/inventory/book", url.Values{}, "", err)
 		},
-		"Ersatzteil": func(w *httptest.ResponseRecorder) {
-			partRedirect(w, httptest.NewRequest("POST", "/", nil), "x", "stock", "", core)
+		"Ersatzteil": func(w *httptest.ResponseRecorder, err error) {
+			partRedirect(w, httptest.NewRequest("POST", "/", nil), "x", "stock", "", err)
 		},
-		"Lieferschein": func(w *httptest.ResponseRecorder) { scanBack(w, httptest.NewRequest("POST", "/", nil), "", "", core) },
-		"Lagerort":     func(w *httptest.ResponseRecorder) { storageBack(w, httptest.NewRequest("POST", "/", nil), "", core) },
-		"Sammelanlegen": func(w *httptest.ResponseRecorder) {
-			storageBulkBack(w, httptest.NewRequest("POST", "/", nil), "", "", core)
+		"Lieferschein": func(w *httptest.ResponseRecorder, err error) {
+			scanBack(w, httptest.NewRequest("POST", "/", nil), "", "", err)
 		},
-	} {
+		"Lagerort": func(w *httptest.ResponseRecorder, err error) {
+			storageBack(w, httptest.NewRequest("POST", "/", nil), "", err)
+		},
+		"Sammelanlegen": func(w *httptest.ResponseRecorder, err error) {
+			storageBulkBack(w, httptest.NewRequest("POST", "/", nil), "", "", err)
+		},
+	}
+	for name, show := range shows {
 		w := httptest.NewRecorder()
-		show(w)
+		show(w, core)
 		u, err := url.Parse(w.Header().Get("Location"))
 		if err != nil {
 			t.Fatal(err)
@@ -35,6 +45,25 @@ func TestStockMessagesStartUpper(t *testing.T) {
 		if got != want {
 			t.Errorf("%s: %q", name, got)
 		}
+	}
+	// Datenbanktexte stehen auf keiner dieser Seiten, Ablehnungen aus Auslösern schon
+	raw := &pgconn.PgError{Severity: "ERROR", Code: "42P01", Message: `relation "x" does not exist`}
+	trigger := &pgconn.PgError{Severity: "ERROR", Code: "P0001", Message: "Am Lagerort „Fach 1“ läuft eine Inventur"}
+	for name, show := range shows {
+		for _, c := range []struct {
+			err  error
+			want string
+		}{{raw, database.GeneralText}, {fmt.Errorf("position 2: %w", raw), database.GeneralText}, {trigger, trigger.Message}} {
+			w := httptest.NewRecorder()
+			show(w, c.err)
+			u, _ := url.Parse(w.Header().Get("Location"))
+			if got := u.Query().Get("err") + u.Query().Get("bulkerr"); got != c.want {
+				t.Errorf("%s: %q, erwartet %q", name, got, c.want)
+			}
+		}
+	}
+	if got := friendlyPartError(errors.New(`ERROR: duplicate key value violates unique constraint "idx_spare_partno" (SQLSTATE 23505)`)); got != "Diese Teilenummer ist bereits vergeben" {
+		t.Errorf("doppelte Nummer: %q", got)
 	}
 	if got := (&Handler{}).storageErrText(httptest.NewRequest("POST", "/", nil), errors.New("ganz oben stehen nur Lagerorte")); got != "Ganz oben stehen nur Lagerorte" {
 		t.Errorf("Lagerort bearbeiten: %q", got)

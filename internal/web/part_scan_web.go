@@ -18,6 +18,7 @@ import (
 
 	"pdh/internal/core/imaging"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 )
 
 // Seiten zu part_scan.go: Übersicht (/inventory/scan), Ergebnis
@@ -339,7 +340,7 @@ func parseQty(s string) (float64, error) {
 func scanBack(w http.ResponseWriter, r *http.Request, id, msg string, err error) {
 	key, text := "msg", msg
 	if err != nil {
-		key, text = "err", upperFirst(err.Error())
+		key, text = "err", plainErr(err)
 	}
 	target := "/inventory/scan"
 	if uuidInPathRe.MatchString(id) {
@@ -491,7 +492,7 @@ func (h *Handler) InventoryScanApplyWeb(w http.ResponseWriter, r *http.Request) 
 	}
 	if _, err := h.inv.BookMany(ctx, moves, uid); err != nil {
 		release()
-		msg := "Buchen fehlgeschlagen: " + err.Error()
+		msg := "Buchen fehlgeschlagen: " + database.UserError(err).Error()
 		if created > 0 {
 			msg += fmt.Sprintf(" (%d neue Teile sind angelegt – nach der Korrektur erneut „Buchen“, sie werden dann gefunden)", created)
 		}

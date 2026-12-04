@@ -148,7 +148,7 @@ func TestRibbonSearchField(t *testing.T) {
 	}
 	css := uiFile(t, "frame.css")
 	for _, want := range []string{".ribbon-head{display:flex;", ".ribbon-head .ribbon-tabs{flex:1 1 auto;min-width:0;", ".ribbon-search{flex:0 1000 320px;min-width:160px;",
-".rs-list{position:fixed;", ".rs-list[hidden]{display:none}", ".ribbon-search.open{position:absolute;",
+		".rs-list{position:fixed;", ".rs-list[hidden]{display:none}", ".ribbon-search.open{position:absolute;",
 		".ribbon-item.on{box-shadow:inset 0 -2px 0 var(--accent)}"} {
 		if !strings.Contains(css, want) {
 			t.Errorf("frame.css ohne %q", want)

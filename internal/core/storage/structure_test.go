@@ -33,7 +33,7 @@ func TestCheckStructure(t *testing.T) {
 		{"unbekannte Art", platz, "kiste", regal, "unbekannte Art"},
 	}
 	for _, c := range cases {
-		err := checkStructure(c.n, c.t, c.parent)
+		err := checkStructure(c.n, c.t, c.parent, func(*Node) bool { return true })
 		switch {
 		case c.errHas == "" && err != nil:
 			t.Errorf("%s: unerwarteter Fehler %v", c.name, err)

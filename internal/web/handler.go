@@ -3513,13 +3513,6 @@ func (h *Handler) StoragePage(w http.ResponseWriter, r *http.Request) {
 	h.render(w, "storage", data)
 }
 
-// storageFormFail: Fehler eines Lagerort-Formulars (htmx: Status ≠ 2xx, Text im Formular).
-func storageFormFail(w http.ResponseWriter, status int, msg string) {
-	w.Header().Set("Content-Type", "text/html")
-	w.WriteHeader(status)
-	fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(msg))
-}
-
 // StorageCreateRoot: POST /storage – neuer Lagerort ganz oben. Feld department_id: eine
 // Abteilung, in der die Person inventory.create hat (Ruling B7: niemand wird ausgesperrt, der
 // heute anlegen darf); ohne Abteilung (für alle sichtbar) nur mit inventory.create überall.
@@ -3530,21 +3523,21 @@ func (h *Handler) StorageCreateRoot(w http.ResponseWriter, r *http.Request) {
 	var dept *string
 	if d := strings.TrimSpace(r.FormValue("department_id")); d != "" {
 		if !bareUUIDRe.MatchString(d) || !h.departmentExists(r, d) {
-			storageFormFail(w, http.StatusBadRequest, tr(lang, "Abteilung nicht gefunden."))
+			storageFormError(w, r, http.StatusBadRequest, tr(lang, "Abteilung nicht gefunden."))
 			return
 		}
 		if !h.mayCreateRootIn(r, d) {
-			storageFormFail(w, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
+			storageFormError(w, r, http.StatusForbidden, tr(lang, "Für diese Abteilung fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
 			return
 		}
 		dept = &d
 	} else if !h.stockPermAll(r, "inventory.create") {
-		storageFormFail(w, http.StatusForbidden, tr(lang, "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen."))
+		storageFormError(w, r, http.StatusForbidden, tr(lang, "Einen Lagerort ohne Abteilung (für alle sichtbar) darf nur anlegen, wer überall Lagerorte anlegen darf – bitte eine Abteilung wählen."))
 		return
 	}
 	_, err := h.storage.CreateWithDept(r.Context(), nil, r.FormValue("name"), "lagerort", r.FormValue("description"), r.FormValue("location"), "", u.ID, dept)
 	if err != nil {
-		storageFormFail(w, http.StatusBadRequest, err.Error()) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
+		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
 	w.Header().Set("Content-Type", "text/html")
@@ -3558,16 +3551,15 @@ func (h *Handler) StorageAddChild(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
 	u := getUser(r)
 	if !h.hasPermRec(r, "inventory.create", "storage", parentID) {
-		storageFormFail(w, http.StatusForbidden, tr(h.requestLang(r), "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
+		storageFormError(w, r, http.StatusForbidden, tr(h.requestLang(r), "Für diesen Lagerort fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."))
 		return
 	}
 	_, err := h.storage.Create(r.Context(), &parentID, r.FormValue("name"), r.FormValue("type"), r.FormValue("description"), "", r.FormValue("capacity"), u.ID)
-	w.Header().Set("Content-Type", "text/html")
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
-		fmt.Fprintf(w, `<div style="color:var(--red)">Fehler: %s</div>`, esc(err.Error()))
+		storageFormError(w, r, http.StatusBadRequest, h.storageErrText(r, err)) // FIX: sonst haelt htmx den Fehler fuer einen Erfolg
 		return
 	}
+	w.Header().Set("Content-Type", "text/html")
 	w.WriteHeader(http.StatusNoContent)
 }
 

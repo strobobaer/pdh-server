@@ -33,7 +33,8 @@ const fails = [];
 let name = '';
 const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(name + ', ' + what + ': ' + got + ' – erwartet: ' + want); };
 const JS = 'application/json', TX = 'text/plain; charset=utf-8', HT = 'text/html; charset=utf-8';
-const why = t => 'error | Nicht ausgeführt | ' + t + ' | 0%', bare = n => 'error | Nicht ausgeführt (Fehler ' + n + ') | Nicht ausgeführt (Fehler ' + n + ') | 0%';
+const why = t => 'error | Nicht ausgeführt | ' + t + ' | 0%', bare = n => 'error | Fehler | Nicht ausgeführt (Fehler ' + n + ') | 0%';
+const SQL = 'ERROR: relation "x" does not exist (SQLSTATE 42P01)', GONE = 'Die Anmeldung ist abgelaufen. Bitte neu anmelden.';
 
 const cases = {
   'fetch: Erfolg bleibt grün': async () => { const p = load(); await send(p, res(200, '{}', JS)); eq('Leiste', p.see(), 'ok | Fertig | Keine Fehler | 100%'); },
@@ -51,6 +52,13 @@ const cases = {
       ['kaputtes JSON', res(422, '{"error":', JS), bare(422)],
       ['unbekannte Adresse', res(404, '404 page not found\n', TX), bare(404)],
       ['Serverfehler ohne Innenleben', res(500, '{"error":"ERROR: relation \\"x\\" does not exist (SQLSTATE 42P01)"}', JS), bare(500)],
+      ['Datenbanktext bei 400', res(400, JSON.stringify({ error: SQL }), JS), bare(400)],
+      ['Datenbanktext mitten im Satz', res(409, 'Buchen fehlgeschlagen: ' + SQL, TX), bare(409)],
+      ['deutscher Datenbanktext', res(400, 'FEHLER: Spalte fehlt', TX), bare(400)],
+      ['Datenbanktext in der Kopfzeile', res(409, '<b>', HT, { headers: { 'X-PDH-Error': encodeURIComponent(SQL) } }), bare(409)],
+      ['„Fehler“ im normalen Satz', res(400, 'Fehler im Formular: Name fehlt', TX), why('Fehler im Formular: Name fehlt')],
+      ['Anmeldung als Seite', res(401, '<!doctype html><title>Anmeldung</title>', HT), why(GONE)],
+      ['Anmeldung, HTML als Text', res(401, '<html>', TX), why(GONE)],
       ['Wartung', res(503, 'Wartung läuft, bitte später.', TX), why('Wartung läuft, bitte später.')],
       ['Anmeldung', res(401, '{"error":"ungültiger token"}', JS), why('Die Anmeldung ist abgelaufen. Bitte neu anmelden.')],
       ['Karte', res(401, '{"error":"Bitte RFID-Karte scannen"}', JS), why('Bitte RFID-Karte scannen')],
@@ -91,6 +99,7 @@ const cases = {
       ['200 mit Kopfzeile', xhr(200, '<div>…</div>', HT, { 'X-PDH-Error': encodeURIComponent('Am Lagerort läuft eine Inventur.') }), why('Am Lagerort läuft eine Inventur.')],
       ['kaputte Kopfzeile', xhr(409, '<b>', HT, { 'X-PDH-Error': '%E0%A4%A' }), bare(409)],
       ['HTML', xhr(409, '<form>…</form>', HT), bare(409)], ['500', xhr(500, 'ERROR: x', TX), bare(500)],
+      ['200 mit Datenbanktext in der Kopfzeile', xhr(200, '<div>', HT, { 'X-PDH-Error': encodeURIComponent(SQL) }), 'error | Fehler | Nicht ausgeführt | 0%'], ['401 als Seite', xhr(401, '<html>', HT), why(GONE)],
       ['gesperrt', xhr(423, 'Dieser Datensatz ist gesperrt.', TX), 'error | Gesperrt | Dieser Datensatz ist gesperrt. | 0%'],
       ['gesperrt als Seite', xhr(423, '<!doctype html><h2>Gesperrt</h2>', HT), 'error | Gesperrt | Datensatz gesperrt | 0%'],
       ['Spiegel', xhr(409, 'Nur lesen.', TX, { 'X-PDH-Spiegel': '1' }), 'error | Spiegel – nur lesen | Nur lesen. | 0%'],

@@ -31,6 +31,15 @@ func (h *Handler) plantReservationOK(r *http.Request, plant string) (code int, m
 	if _, code, err := h.checkBookTarget(r, "inventory.book", "infra", "", plant, false); err != nil {
 		return code, err.Error()
 	}
+	// hasPermRec lässt eine nicht lesbare Abteilung offen – hier heißt sie „nicht erlaubt“
+	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", plant)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilung der anlage laden")
+		return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+	}
+	if !h.hasPermIn(r, "inventory.book", depts) {
+		return http.StatusForbidden, "Für diese Anlage fehlt das Recht zum Buchen."
+	}
 	return 0, ""
 }
 
@@ -77,7 +86,7 @@ func (h *Handler) ReservationReturnWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	back, err := h.inv.ReturnReservation(r.Context(), k[0], ref, id, in.Qty, getUser(r).ID)
 	if err != nil {
-		completionJSON(w, refusedCode(err, http.StatusBadRequest), map[string]any{"success": false, "error": upperFirst(err.Error())})
+		completionJSON(w, refusedCode(err, http.StatusBadRequest), map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "returned": back})

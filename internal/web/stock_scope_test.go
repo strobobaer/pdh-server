@@ -109,18 +109,18 @@ func TestStockScopeNoRBACSeesNothing(t *testing.T) {
 			t.Errorf("%s: stockScopeFor = %+v, %v", role, sc, err)
 		}
 		if sc.Sees(nil, deptListHas) || sc.Sees([]string{"a"}, deptListHas) {
-			t.Errorf("%s: seesDepts ohne Sicht", role)
+			t.Errorf("%s: Sees ohne Sicht", role)
 		}
 		id := "00000000-0000-0000-0000-0000000000aa"
 		if h.canSeePart(r, id) || h.canSeeStorage(r, id) || h.mayAssignStorageDept(r, "") {
 			t.Errorf("%s: canSee/mayAssign ohne Rechtedienst", role)
 		}
 	}
-	// seesDepts rein: überall, ohne Abteilung, passende und fremde Abteilung
+	// Sees rein: überall, ohne Abteilung, passende und fremde Abteilung
 	sc := stockScope{Depts: []string{"a", "a1"}}
 	if !(stockScope{All: true}).Sees([]string{"x"}, deptListHas) || !sc.Sees(nil, deptListHas) ||
 		!sc.Sees([]string{"x", "a1"}, deptListHas) || sc.Sees([]string{"x"}, deptListHas) {
-		t.Error("seesDepts: Regeln verletzt")
+		t.Error("Sees: Regeln verletzt")
 	}
 }
 

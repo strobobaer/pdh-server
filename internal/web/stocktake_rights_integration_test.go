@@ -28,8 +28,8 @@ import (
 // stAPI: die Lager-Schnittstellen wie in main.go verdrahtet.
 type stAPI struct {
 	*srEnv
-	ih    *inventory.Handler
-	sh    *storage.Handler
+	ih            *inventory.Handler
+	sh            *storage.Handler
 	routes, chain http.Handler // Wege ohne und mit Rechte-Sperre
 }
 

@@ -51,14 +51,15 @@ func WithMeta(w http.ResponseWriter, status int, data interface{}, meta *Meta) {
 
 // Fail: wie Error mit dem Text von err. Lehnt ein Datenbank-Auslöser ab (database.Refusal, z. B.
 // eine laufende Inventur am Lagerort), ist es ein Konflikt (409) statt status. Bringt err seinen
-// Code selbst mit (HTTPStatus, z. B. inventory.RecordError), gilt dieser.
+// Code selbst mit (HTTPStatus, z. B. inventory.RecordError), gilt dieser. Texte der Datenbank kommen nie in
+// die Antwort (database.UserError).
 func Fail(w http.ResponseWriter, status int, err error) {
 	var own interface{ HTTPStatus() int }
 	if errors.As(err, &own) {
 		status = own.HTTPStatus()
 	}
 	if database.IsRefusal(err) {
-		status, err = http.StatusConflict, database.Refused(err)
+		status = http.StatusConflict
 	}
-	Error(w, status, err.Error())
+	Error(w, status, database.UserError(err).Error())
 }

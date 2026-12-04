@@ -211,7 +211,7 @@ func TestStockAPILists(t *testing.T) {
 		WHERE id = ANY($3::uuid[])`, pA, pB, []string{pA, pB, pFree, pPlantB})
 	// Kennzahlen = Summe über die Liste derselben Person. Andere Pakete legen gleichzeitig Teile und Orte an:
 	// Es zählt ein Durchgang, in dem die Liste vorher und nachher gleich ist.
-	figures := func(uid string, storage bool) (got, want map[string]float64) {
+	figures := func(t *testing.T, uid string, storage bool) (got, want map[string]float64) {
 		t.Helper()
 		list, stats := "/inventory/", "/inventory/stats"
 		if storage {
@@ -247,22 +247,24 @@ func TestStockAPILists(t *testing.T) {
 			}
 			return got, sum(data)
 		}
-		t.Log("die Labor-Datenbank ändert sich ständig – Kennzahlen nicht verglichen")
+		t.Skip("die Labor-Datenbank ändert sich ständig – Kennzahlen nicht vergleichbar")
 		return nil, nil
 	}
-	for _, uid := range []string{onlyA, all} {
-		for _, storage := range []bool{false, true} {
-			got, want := figures(uid, storage)
-			if got != nil && (len(got) < 4 || len(want) == 0) {
-				t.Errorf("Kennzahlen fehlen: %v %v", got, want)
-			}
-			for k, v := range got {
-				if math.Abs(v-want[k]) > 0.005 {
-					t.Errorf("Kennzahl %s (überall %v): %v, die Liste ergibt %v", k, uid == all, v, want[k])
+	t.Run("Kennzahlen", func(t *testing.T) {
+		for _, uid := range []string{onlyA, all} {
+			for _, storage := range []bool{false, true} {
+				got, want := figures(t, uid, storage)
+				if len(got) < 4 || len(want) == 0 {
+					t.Errorf("Kennzahlen fehlen: %v %v", got, want)
+				}
+				for k, v := range got {
+					if math.Abs(v-want[k]) > 0.005 {
+						t.Errorf("Kennzahl %s (überall %v): %v, die Liste ergibt %v", k, uid == all, v, want[k])
+					}
 				}
 			}
 		}
-	}
+	})
 	for _, path := range []string{"/inventory/", "/inventory/?q=" + url.QueryEscape("AL-P"), "/inventory/?status=low", "/inventory/low", "/storage/"} {
 		for _, p := range []struct {
 			uid     string

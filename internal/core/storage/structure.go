@@ -21,8 +21,15 @@ import (
 // ihr Knoten (Lagerort → Regal → Fach → Platz, Ebenen dürfen übersprungen werden).
 
 // checkStructure prüft, ob n die Art t bekommen und unter parent (nil = oben)
-// liegen darf. n muss mit Children geladen sein.
-func checkStructure(n *Node, t NodeType, parent *Node) error {
+// liegen darf. n muss mit Children geladen sein. sees: sieht die Person diesen Knoten? Andere stehen in der
+// Meldung ohne Namen da.
+func checkStructure(n *Node, t NodeType, parent *Node, sees func(*Node) bool) error {
+	label := func(x *Node) string {
+		if sees(x) {
+			return fmt.Sprintf("%s „%s“", typeLabel(x.Type), x.Name)
+		}
+		return typeLabel(x.Type) + " einer anderen Abteilung"
+	}
 	if _, ok := validType(string(t)); !ok {
 		return fmt.Errorf("unbekannte Art „%s“", t)
 	}
@@ -38,13 +45,13 @@ func checkStructure(n *Node, t NodeType, parent *Node) error {
 			return errors.New("ein Knoten kann nicht in sich selbst oder einen seiner Unterknoten verschoben werden")
 		}
 		if typeDepth[t] <= typeDepth[parent.Type] {
-			return fmt.Errorf("%s kann nicht in %s „%s“ liegen", typeLabel(t), typeLabel(parent.Type), parent.Name)
+			return fmt.Errorf("%s kann nicht in %s liegen", typeLabel(t), label(parent))
 		}
 	}
 	for _, c := range n.Children {
 		if typeDepth[c.Type] <= typeDepth[t] {
-			return fmt.Errorf("„%s“ enthält %s „%s“ – %s kann keine %s enthalten; zuerst die Unterknoten ändern",
-				n.Name, typeLabel(c.Type), c.Name, typeLabel(t), typeLabel(c.Type))
+			return fmt.Errorf("„%s“ enthält %s – %s kann keine %s enthalten; zuerst die Unterknoten ändern",
+				n.Name, label(c), typeLabel(t), typeLabel(c.Type))
 		}
 	}
 	return nil
@@ -57,6 +64,8 @@ type StructureInput struct {
 	ParentID                              *string // nil = ganz oben (Lagerort)
 	// DepartmentID: eigene Abteilung des Knotens (Migration 241). nil = unverändert lassen
 	// (Verschieben im Baum), "" = keine eigene (erbt vom Elternknoten), sonst die Abteilung.
+	// Sight: was die Person im Lager sieht – Meldungen nennen nur diese Orte beim Namen (Nullwert: keinen).
+	Sight stockscope.Sight
 	// Die Rechte dazu prüft der Aufrufer (web: storageDeptChangeOK).
 	DepartmentID *string
 }
@@ -83,7 +92,11 @@ func (s *Service) ChangeStructure(ctx context.Context, id string, in StructureIn
 		}
 		siblings = parent.Children
 	}
-	if err := checkStructure(n, in.Type, parent); err != nil {
+	sees := func(x *Node) bool { // nicht lesbar heißt nicht sichtbar
+		ok, err := stockscope.NodeVisible(ctx, s.repo.db, in.Sight, x.ID)
+		return err == nil && ok
+	}
+	if err := checkStructure(n, in.Type, parent, sees); err != nil {
 		return err
 	}
 	if err := siblingClash(siblings, id, in.Name, parent == nil); err != nil {

@@ -267,7 +267,7 @@ func (h *Handler) RecordStateWeb(w http.ResponseWriter, r *http.Request) {
 		err = errors.New("unbekannte Aktion")
 	}
 	if err != nil {
-		text := err.Error()
+		text := h.errText(r, err)
 		if m.Key == "storage" {
 			text = h.storageErrText(r, err)
 		}

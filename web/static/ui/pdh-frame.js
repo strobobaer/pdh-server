@@ -197,7 +197,10 @@
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
   function noteAfterReload(msg) { try { sessionStorage.setItem('pdh_frame_note', msg); } catch (e) {} }
-  function failed(e) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), null, String(e && e.message || e)); }
+  function failed(e) {
+    var m = String(e && e.message || e), none = T('Nicht ausgeführt'); // denselben Satz nicht zweimal
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', m.indexOf(none) === 0 ? T('Fehler') : none, null, m);
+  }
   function timePost(url, fields, okMsg) {
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }

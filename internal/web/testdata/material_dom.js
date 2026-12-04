@@ -180,6 +180,16 @@ const cases = {
     }
     const p = load(fx.pick); p.open('fault', 'f1'); await p.scan('4711'); await p.last().answer(403, '<html><h1>Forbidden</h1>'); eq('HTML davor', p.msg(), 'Nicht ausgeführt (Fehler 403)');
   },
+  'Innenleben der Datenbank erscheint nie': async () => {
+    const sql = 'ERROR: relation "x" does not exist (SQLSTATE 42P01)';
+    for (const [st, text] of [[500, no(sql)], [500, no('belegt')], [500, sql], [400, no(sql)], [409, no('Buchen fehlgeschlagen: ' + sql)], [400, no('FEHLER: Spalte fehlt')]]) {
+      const want = 'Nicht ausgeführt (Fehler ' + st + ')', p = load(fx.pick); p.open('fault', 'f1'); await p.scan('4711'); await p.last().answer(200, data(ONE)); p.at('go').click(); await tick(); await p.last().answer(st, text);
+      eq('reservieren ' + st, p.msg(), st === 500 && typeof text === 'string' ? 'Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen.' : want);
+      const c = load(fx.card), list = c.body.querySelector('[data-material]'); await c.last().answer(200, data({ id: 'x1', part_name: 'Lager', part_number: '1', qty: 1, reserved: true }));
+      list.querySelectorAll('button')[1].click(); await tick(); await c.last().answer(st, text); eq('entfernen ' + st, /SQLSTATE|relation|Spalte|belegt/.test(list.textContent), false); if (typeof text !== 'string') has('entfernen ' + st, list.textContent, want);
+    }
+    const p = load(fx.pick); p.open('fault', 'f1'); await p.scan('1234'); await p.last().answer(503, no('Wartung läuft.')); eq('Wartung', p.msg(), 'Wartung läuft.');
+  },
   'schließen leert alles': async () => {
     const p = load(fx.pick), left = () => [p.at('q').value, p.hits().length, p.at('hits').textContent, p.at('sel').hidden, p.at('sel').textContent, p.locs(), p.at('loc').disabled, p.at('qty').value, p.msg()].join('|'), empty = '|0||true||-=Zuerst ein Teil wählen|true|1|';
     p.window.pdhMaterial(p.body, null); eq('nie geöffnet: nichts zu tun', p.calls.length, 0);

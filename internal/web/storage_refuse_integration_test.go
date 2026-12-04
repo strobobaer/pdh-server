@@ -24,16 +24,22 @@ func TestStorageRefuseText(t *testing.T) {
 	mine := e.node("LR-RegalA ", "regal", top, e.dA)
 	secret := e.node("LR-Geheim ", "regal", top, e.dB)
 	e.stock(e.part("LR-MEINS", ""), mine, 2)
+	own := e.node("LR-RegalC ", "regal", top, e.dA)
+	e.node("LR-Offen ", "fach", own, "")
+	inMine := e.node("LR-GeheimFach ", "fach", mine, e.dB)
 	foreign := e.part("LR-FREMD", e.plant("LR-Anlage ", e.dB)) // liegt auch am Ort ohne Abteilung
 	e.stock(foreign, top, 5)
 	e.stock(e.part("LR-X1", ""), secret, 1)
 	e.stock(e.part("LR-X2", ""), secret, 1)
-	uid := e.person("lr", "inventory.edit@"+e.dA, "inventory.view@"+e.dA, "inventory.admin@"+e.dA)
+	uid := e.person("lr", "inventory.edit@"+e.dA, "inventory.view@"+e.dA, "inventory.admin@"+e.dA, "inventory.create@"+e.dA)
 	e.warm()
 
 	rt := chi.NewRouter()
 	rt.Post("/storage/{id}/delete-web", e.h.StorageDeleteWeb)
 	rt.Post("/storage/{id}/edit-web", e.h.StorageEditWeb)
+	rt.Post("/storage/{id}/move", e.h.StorageMoveWeb)
+	rt.Post("/storage/{id}/children-web", e.h.StorageAddChild)
+	rt.Post("/storage", e.h.StorageCreateRoot)
 	rt.Post("/records/state/{module}/{id}", e.h.RecordStateWeb)
 	send := func(path string, form url.Values, head ...string) *httptest.ResponseRecorder {
 		r := e.req("POST", path, uid, form)
@@ -85,6 +91,20 @@ func TestStorageRefuseText(t *testing.T) {
 	refused("ohne Recht", "/storage/"+secret+"/delete-web", url.Values{}, http.StatusForbidden, "Keine Berechtigung")
 	refused("bearbeiten", "/storage/"+mine+"/edit-web", url.Values{"name": {""}}, http.StatusBadRequest, "Name")
 
+	// Art oder Lage passt nicht: Unterort und Ziel einer anderen Abteilung stehen ohne Namen da, sichtbare mit
+	refused("Art, fremder Unterort", "/storage/"+mine+"/edit-web", url.Values{"name": {"LR-RegalA"}, "type": {"platz"}}, http.StatusBadRequest, "enthält Fach einer anderen Abteilung")
+	refused("Art, eigener Unterort", "/storage/"+own+"/edit-web", url.Values{"name": {"LR-RegalC"}, "type": {"platz"}}, http.StatusBadRequest, "enthält Fach „LR-Offen")
+	refused("Lage, fremdes Ziel", "/storage/"+own+"/edit-web", url.Values{"name": {"LR-RegalC"}, "parent_id": {inMine}}, http.StatusBadRequest, "kann nicht in Fach einer anderen Abteilung liegen")
+	refused("Lage, eigenes Ziel", "/storage/"+own+"/edit-web", url.Values{"name": {"LR-RegalC"}, "parent_id": {mine}}, http.StatusBadRequest, "kann nicht in Regal „LR-RegalA")
+	for target, want := range map[string]string{inMine: "kann nicht in Fach einer anderen Abteilung liegen", mine: "kann nicht in Regal „LR-RegalA"} {
+		w := send("/storage/"+own+"/move", url.Values{"parent": {target}, "from": {top}})
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), want) || strings.Contains(w.Body.String(), "LR-Geheim") {
+			t.Errorf("verschieben: HTTP %d %s, erwartet %q", w.Code, w.Body.String(), want)
+		}
+	}
+	refused("Unterort falscher Art", "/storage/"+mine+"/children-web", url.Values{"name": {"LR-Neu"}, "type": {"lagerort"}}, http.StatusBadRequest, "Lagerort kann nicht unter")
+	refused("Lagerort ohne Abteilung", "/storage", url.Values{"name": {"LR-Neu"}}, http.StatusForbidden, "bitte eine Abteilung wählen")
+
 	// laufende Inventur an einem fremden Unterort
 	e.exec(`UPDATE spare_part_stock SET qty = 0 WHERE storage_node_id = ANY($1::uuid[])`, []string{top, mine, secret})
 	s, _, err := e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: secret, ToNodeID: secret}, e.by, stAllNodes)
@@ -96,9 +116,9 @@ func TestStorageRefuseText(t *testing.T) {
 	}
 	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by))
 	// am eigenen Ort steht der Name
-	s, _, err = e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: mine, ToNodeID: mine}, e.by, stAllNodes)
+	s, _, err = e.h.inv.CreateStocktake(e.ctx, &inventory.CreateStocktakeInput{FromNodeID: own, ToNodeID: own}, e.by, stAllNodes)
 	e.must(err)
-	refused("Inventur am eigenen Ort", del, url.Values{}, http.StatusConflict, "Am Lagerort „LR-RegalA")
+	refused("Inventur am eigenen Ort", del, url.Values{}, http.StatusConflict, "Am Lagerort „LR-Offen")
 	e.must(e.h.inv.CancelStocktake(e.ctx, s.ID, e.by))
 	if w := send("/records/state/storage/"+mine, url.Values{"action": {"deactivate"}}, "HX-Request", "true"); w.Code != http.StatusOK || w.Header().Get("X-PDH-Error") != "" {
 		t.Errorf("deaktivieren: HTTP %d %q", w.Code, w.Header().Get("X-PDH-Error"))

@@ -33,7 +33,11 @@
       try { d = JSON.parse(t); } catch (x) { d = null; }
       if (res.ok && d && d.success !== false) return d;
       if (res.status === 401 || (res.ok && html)) t = T('Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.');
-      else t = (d && d.error) || (!d && !html ? t.trim().slice(0, 300) : '') || put(T('Nicht ausgeführt (Fehler %s)'), res.status);
+      else {
+        t = (d && d.error) || (!d && !html ? t.trim().slice(0, 300) : '');
+        // Innenleben von Serverfehlern und Texte der Datenbank erscheinen nie (wie pdhErrText in pdh-app.js)
+        if (!t || (res.status >= 500 && res.status !== 503) || /SQLSTATE|^\s*(ERROR|FEHLER):/.test(t)) t = put(T('Nicht ausgeführt (Fehler %s)'), res.status);
+      }
       e = new Error(t.charAt(0).toUpperCase() + t.slice(1));
       e.status = res.status;
       e.said = !!(d || html && res.ok || res.status < 500 || res.status === 503);

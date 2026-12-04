@@ -227,7 +227,7 @@ func (h *Handler) ReservationConsumeWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if err := h.inv.ConsumeReservation(r.Context(), k[0], ref, id); err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": upperFirst(err.Error())})
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})

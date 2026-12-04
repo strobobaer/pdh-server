@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/stockscope"
 	"pdh/internal/core/storage"
+	"pdh/pkg/database"
 	"pdh/pkg/response"
 )
 
@@ -51,15 +51,15 @@ func storageFormError(w http.ResponseWriter, r *http.Request, status int, msg st
 // nicht sieht (laufende Inventur), und ohne das Innenleben der Datenbank.
 func (h *Handler) storageErrText(r *http.Request, err error) string {
 	var open *storage.StocktakeOpenError
-	var pg *pgconn.PgError
-	switch {
-	case errors.As(err, &open):
+	if errors.As(err, &open) {
 		return h.storage.HideStocktakeNode(r.Context(), open, h.storageSight(r)).Error()
-	case errors.As(err, &pg):
-		componentLog("lager").Error().Err(err).Msg("lagerort ändern")
-		return tr(h.requestLang(r), "Das hat nicht geklappt. Bitte noch einmal versuchen.")
 	}
-	return upperFirst(err.Error())
+	return h.errText(r, err)
+}
+
+// errText: Fehler für die Anzeige – großer Anfang, nie der Wortlaut der Datenbank (database.UserError).
+func (h *Handler) errText(r *http.Request, err error) string {
+	return upperFirst(tr(h.requestLang(r), database.UserError(err).Error()))
 }
 
 // storageSight: was die Person im Lager sieht; nicht lesbar = nichts (dann stehen neutrale Texte da).
@@ -139,7 +139,7 @@ func (h *Handler) StorageEditWeb(w http.ResponseWriter, r *http.Request) {
 	in := storage.StructureInput{
 		Name: r.FormValue("name"), Description: strings.TrimSpace(r.FormValue("description")),
 		Location: strings.TrimSpace(r.FormValue("location")), Capacity: strings.TrimSpace(r.FormValue("capacity")),
-		Type: storage.NodeType(r.FormValue("type")),
+		Type: storage.NodeType(r.FormValue("type")), Sight: h.storageSight(r),
 	}
 	if in.Type == "" {
 		in.Type = old.Type

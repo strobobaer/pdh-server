@@ -772,23 +772,24 @@ function showGlobalError(message, detail) {
 }
 // ── Ablehnung vom Server (0.82.104) ──
 // pdhErrText: der Satz für die Anzeige – aus der Kopfzeile X-PDH-Error, aus JSON (error, message) oder
-// aus Klartext; '' ohne verwertbaren Text. HTML und das Innenleben von Serverfehlern erscheinen nie.
+// aus Klartext; '' ohne verwertbaren Text. HTML, das Innenleben von Serverfehlern und Texte der Datenbank
+// erscheinen nie (dieselbe Regel in pdh-material.js, json).
 function pdhErrText(status, type, text, head) {
   let t = '';
   if(head) { try { t = decodeURIComponent(head); } catch(e) { t = ''; } }
   if(!t) {
-    if(status >= 500 && status !== 503 || /html/i.test(type || '')) return '';
+    if(status >= 500 && status !== 503) return '';
     t = String(text || '').trim();
+    if(/html/i.test(type || '') || /^</.test(t)) t = '';
     if(/json/i.test(type || '') || /^[{[]/.test(t)) {
       let d = null;
       try { d = JSON.parse(t); } catch(e) { d = null; }
       t = d && (typeof d.error === 'string' && d.error || typeof d.message === 'string' && d.message) || '';
     }
     if(status === 401 && (!t || /token|claims|^nicht angemeldet/i.test(t))) return window.pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
-    t = t.trim();
-    if(/^</.test(t) || /^404 page not found/.test(t)) return '';
   }
   t = t.replace(/\s+/g, ' ').trim();
+  if(/^<|^404 page not found|SQLSTATE|^(ERROR|FEHLER):/.test(t)) return '';
   if(t.length > 300) t = t.slice(0, 300) + '…';
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
@@ -821,7 +822,7 @@ function pdhShowRefusal(status, type, text, head, mirror) {
   if(status === 423) showGlobalError('Gesperrt', why || 'Datensatz gesperrt');
   else if(mirror) showGlobalError('Spiegel – nur lesen', why || 'Änderungen bitte am aktiven Server.');
   else if(why) showGlobalError(window.pdhT('Nicht ausgeführt'), why);
-  else showGlobalError(window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', status));
+  else showGlobalError(window.pdhT('Fehler'), status < 400 ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', status));
 }
 function csrfHeaders() {
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || TOKEN;

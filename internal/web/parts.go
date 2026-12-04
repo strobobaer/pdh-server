@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/listsort"
 	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 )
 
 // Ersatzteilstamm: Liste mit Kategorie-Reitern und Detailseite mit Reitern
@@ -886,8 +887,15 @@ func friendlyPartError(err error) string {
 	if strings.Contains(s, "idx_spare_partno") {
 		return "Diese Teilenummer ist bereits vergeben"
 	}
-	return upperFirst(friendlyDBError(err)) // der Kern schreibt klein: „position 2 (…): nicht genug bestand“
+	if t := friendlyDBError(err); t != s {
+		return t
+	}
+	return plainErr(err)
 }
+
+// plainErr: Fehler für die Anzeige auf den Lagerseiten. Der Kern schreibt klein („position 2 (…): nicht genug
+// bestand“), hier steht ein großer Anfang; Texte der Datenbank werden zum allgemeinen Satz.
+func plainErr(err error) string { return upperFirst(database.UserError(err).Error()) }
 
 func formFloat(r *http.Request, key string) (float64, error) {
 	v, err := parseOptFloat(r.FormValue(key))
