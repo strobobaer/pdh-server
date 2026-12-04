@@ -1,0 +1,156 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* KI-Zugang (MCP): Vorschlag für Unteranlagen und Zuordnungsliste eines Abgleichs ansehen, Zeilen
+     abwählen, übernehmen oder verwerfen (mcp_syncmap_page.go, pdh-proposal.js, 0.82.105). Vorlage Detail.
+     Nur Gestaltungswerte aus tokens.css. Am Handy stehen die Angaben einer Zeile untereinander. */}}
+{{$p := .P}}{{$v := .V}}{{$can := .CanApply}}
+<style>
+.kiz{display:flex;flex-direction:column;gap:var(--sp-4);max-width:1180px}
+.kiz-head{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.kiz-head h1{font-size:var(--fs-xl);margin:0;flex:1 1 240px;min-width:0;display:flex;gap:var(--sp-2);align-items:center}
+.kiz-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.kiz-msg{border:1px solid var(--err);background:var(--err-soft);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm)}
+.kiz-msg.warn{border-color:var(--warn);background:var(--warn-soft)}
+.kiz-state{font-size:var(--fs-sm);border-radius:var(--r-s);padding:var(--sp-1) var(--sp-3);border:1px solid var(--border);background:var(--bg2)}
+.kiz-state.ok{border-color:var(--ok);background:var(--ok-soft)}
+.kiz-state.warn{border-color:var(--warn);background:var(--warn-soft)}
+.kiz-facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-1) var(--sp-4);font-size:var(--fs-sm);margin:0}
+.kiz-facts dt{color:var(--muted)}
+.kiz-facts dd{margin:0;overflow-wrap:anywhere}
+.kiz-form{display:flex;flex-direction:column;gap:var(--sp-4)}
+.kiz .card{margin:0}
+.kiz-list{display:flex;flex-direction:column}
+.kiz-row{display:grid;grid-template-columns:24px minmax(0,1fr) minmax(0,3fr) minmax(0,3fr);gap:var(--sp-1) var(--sp-3);align-items:start;
+  padding:var(--sp-2) 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm);overflow-wrap:anywhere}
+.kiz-row.asset{grid-template-columns:24px minmax(0,6fr) minmax(0,1fr)}
+.kiz-row:last-child{border-bottom:0}
+.kiz-row.off{color:var(--muted)}
+.kiz-row>input{width:18px;height:18px;margin:1px 0 0}
+.kiz-row>input:not(:disabled),label.kiz-row:has(>input:not(:disabled)){cursor:pointer}
+.kiz-row small{display:block;color:var(--muted);font-size:var(--fs-xs)}
+.kiz-why{grid-column:2/-1;font-size:var(--fs-xs);color:var(--muted)}
+.kiz-why.warn{color:var(--text)}
+.kiz-why.warn i{color:var(--warn)}
+.kiz-why[hidden]{display:none}
+.kiz-th{color:var(--muted);font-size:var(--fs-xs);border-bottom:1px solid var(--border)}
+.kiz-row .kiz-cap{display:none}
+.kiz-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center}
+.kiz-actions .kiz-note{flex:1 1 260px;min-width:0}
+@media (max-width:900px){
+  .kiz-row,.kiz-row.asset{grid-template-columns:24px minmax(0,1fr)}
+  .kiz-row>*{grid-column:2}
+  .kiz-row>input{grid-column:1;grid-row:1}
+  .kiz-row .kiz-cap{display:inline;color:var(--muted)}
+  .kiz-th{display:none}
+}
+</style>
+<div class="kiz">
+  <div class="kiz-head">
+    <h1><i class="ti ti-sparkles"></i> {{t "KI-Vorschlag: Zuordnungsliste"}}</h1>
+    {{if not .Pending}}<span class="kiz-state ok"><i class="ti ti-check"></i> {{t "übernommen"}}</span>
+    {{else if .Expired}}<span class="kiz-state warn"><i class="ti ti-clock"></i> {{t "abgelaufen"}}</span>
+    {{else}}<span class="kiz-state"><i class="ti ti-hourglass"></i> {{t "wartet auf Bestätigung"}}</span>{{end}}
+  </div>
+
+  {{if .Pending}}<p class="kiz-note">{{t "Diesen Vorschlag hat ein KI-Werkzeug über den KI-Zugang gemacht. Geändert ist noch nichts – erst mit „Übernehmen“ entstehen die neuen Anlagen und zeigen die Nummern auf ihr neues Ziel, alles zusammen oder gar nicht."}}</p>{{end}}
+  {{if .Error}}<div class="kiz-msg" role="alert"><i class="ti ti-alert-circle"></i> {{t .Error}}</div>{{end}}
+  {{if not .Profile}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Das Abgleich-Profil gibt es nicht mehr."}}</div>{{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-arrows-exchange"></i> {{if .Profile}}{{.Profile.Name}}{{else}}{{$v.ProfileName}}{{end}}</span></div>
+    <dl class="kiz-facts">
+      {{if .Profile}}<dt>{{t "Zustand"}}</dt><dd>{{t .StateLabel}}</dd>{{end}}
+      {{if $v.Reason}}<dt>{{t "Begründung"}}</dt><dd>{{$v.Reason}}</dd>{{end}}
+      {{if $v.Template}}<dt>{{t "Vorlage"}}</dt><dd>{{$v.Template}}</dd>{{end}}
+      <dt>{{t "Vorgeschlagen"}}</dt><dd>{{$p.Created.Local.Format "02.01.2006 15:04"}}{{if $p.OwnerName}} · {{$p.OwnerName}}{{end}}</dd>
+      {{if $p.AppliedAt}}<dt>{{t "Übernommen"}}</dt><dd>{{$p.AppliedAt.Local.Format "02.01.2006 15:04"}}{{if $p.AppliedByName}} · {{$p.AppliedByName}}{{end}}</dd>
+      {{else}}<dt>{{t "Gültig bis"}}</dt><dd>{{$p.Expires.Local.Format "02.01.2006 15:04"}}</dd>{{end}}
+      {{if $v.Unchanged}}<dt>{{t "Unverändert"}}</dt><dd>{{$v.Unchanged}}</dd>{{end}}
+      {{with $v.Result}}{{if .Dropped}}<dt>{{t "Entfallen"}}</dt><dd>{{.Dropped}} – {{t "neue Anlage abgewählt"}}</dd>{{end}}{{end}}
+    </dl>
+  </section>
+
+  {{if .Pending}}
+  {{if .Plan.Changed}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken."}}</div>{{end}}
+  {{if $can}}<form class="kiz-form" method="post" action="/ki-vorschlag/{{$p.ID}}/uebernehmen" autocomplete="off" data-kiz>{{else}}<div class="kiz-form">{{end}}
+    {{if .Plan.Assets}}
+    <section class="card">
+      <div class="card-title"><span><i class="ti ti-building-factory-2"></i> {{t "Neue Anlagen"}} ({{len .Plan.Assets}})</span></div>
+      <div class="kiz-list">
+        {{range .Plan.Assets}}
+        <label class="kiz-row asset{{if .Why}} off{{end}}" data-kiz-asset="{{.Idx}}"{{if .ParentNew}} data-kiz-parent="{{.ParentNew}}"{{end}}>
+          {{if or .Why (not $can)}}<input type="checkbox" disabled aria-label="{{.Label}}">
+          {{else if .ExistsID}}<input type="checkbox" checked disabled data-kiz-there aria-label="{{.Label}}">
+          {{else}}<input type="checkbox" name="a" value="{{.Idx}}" aria-label="{{.Label}}"{{if .Checked}} checked{{end}}>{{end}}
+          <b>{{.Label}}</b>
+          <span>{{t .TypeLabel}}</span>
+          {{if and .ExistsID $can (not .Why)}}<input type="hidden" name="a" value="{{.Idx}}">{{end}}
+          {{if .Why}}<span class="kiz-why"><i class="ti ti-lock"></i> {{t .Why}}</span>
+          {{else if .ExistsID}}<span class="kiz-why"><i class="ti ti-info-circle"></i> {{t "Diese Anlage gibt es inzwischen – sie wird verwendet, nicht noch einmal angelegt."}}</span>{{end}}
+          <span class="kiz-why" data-kiz-gone hidden><i class="ti ti-info-circle"></i> {{t "Entfällt, weil die Anlage darüber abgewählt ist."}}</span>
+        </label>
+        {{end}}
+      </div>
+    </section>
+    {{end}}
+    <section class="card">
+      <div class="card-title"><span><i class="ti ti-list-check"></i> {{t "Geänderte Nummern"}} ({{len .Plan.Entries}})</span></div>
+      <div class="kiz-list">
+        <div class="kiz-row kiz-th" aria-hidden="true"><span></span><span>{{t "Nummer"}}</span><span>{{t "Bisher"}}</span><span>{{t "Neu"}}</span></div>
+        {{range .Plan.Entries}}
+        <label class="kiz-row{{if or .Why .Done}} off{{end}}"{{if .Asset}} data-kiz-need="{{.Asset}}"{{end}}>
+          {{if .Done}}<input type="checkbox" disabled aria-label="{{t .KindLabel}} {{.ForeignKey}}">
+          {{else if or .Why (not $can)}}<input type="checkbox" disabled aria-label="{{t .KindLabel}} {{.ForeignKey}}">
+          {{else}}<input type="checkbox" name="e" value="{{.Idx}}" aria-label="{{t .KindLabel}} {{.ForeignKey}}"{{if .Checked}} checked{{end}}>{{end}}
+          <span><b>{{.ForeignKey}}</b><small>{{t .KindLabel}}</small></span>
+          <span><span class="kiz-cap">{{t "Bisher"}}: </span>{{if .OldLabel}}{{.OldLabel}}{{else}}<i>{{t "nicht zugeordnet"}}</i>{{end}}</span>
+          <span><span class="kiz-cap">{{t "Neu"}}: </span><b>{{.NewLabel}}</b></span>
+          {{if and $can (not .Why) (not .Done)}}<input type="hidden" name="s_{{.Idx}}" value="{{.Stand}}">{{end}}
+          {{if .Done}}<span class="kiz-why"><i class="ti ti-check"></i> {{t "schon so zugeordnet"}}</span>
+          {{else if .Why}}<span class="kiz-why"><i class="ti ti-lock"></i> {{t .Why}}</span>{{end}}
+          {{if .Changed}}<span class="kiz-why warn"><i class="ti ti-alert-triangle"></i> {{t "seit dem Vorschlag geändert – „Bisher“ zeigt den jetzigen Stand"}}</span>{{end}}
+          <span class="kiz-why" data-kiz-gone hidden><i class="ti ti-info-circle"></i> {{t "Entfällt, weil die neue Anlage abgewählt ist."}}</span>
+        </label>
+        {{end}}
+      </div>
+    </section>
+    {{if not .Expired}}
+    <section class="card">
+      {{if $can}}
+      <div class="kiz-actions">
+        <button type="submit" class="btn btn-primary"><i class="ti ti-check"></i> {{t "Übernehmen"}}</button>
+        <p class="kiz-note">{{if .Running}}<b>{{t "Der Abgleich läuft gerade und hält dadurch an."}}</b> {{end}}{{t "Geänderte Nummern setzen das Profil auf „Entwurf“; es muss danach neu getestet und scharf geschaltet werden. Auf vorhandene Meldungen wirkt die Liste erst danach."}}</p>
+      </div>
+      {{else if and .Profile (not .CanEdit)}}<p class="kiz-note"><i class="ti ti-info-circle"></i> {{t "Übernehmen darf, wer „Abgleich einrichten“ am Profil hat. Den Link dieser Seite an diese Person weitergeben."}}</p>
+      {{else if .Profile}}<p class="kiz-note"><i class="ti ti-info-circle"></i> {{t "Hier gibt es für dich nichts (mehr) zu übernehmen."}}</p>{{end}}
+    </section>
+    {{end}}
+  {{if $can}}</form>{{else}}</div>{{end}}
+  <div class="kiz-actions">
+    <form method="post" action="/ki-vorschlag/{{$p.ID}}/verwerfen" onsubmit="return confirm({{t "Vorschlag verwerfen?"}})">
+      <button type="submit" class="btn"><i class="ti ti-trash"></i> {{t "Verwerfen"}}</button>
+    </form>
+    {{if .CanView}}<a class="btn" href="/sync/{{$v.ProfileID}}?tab=maps"><i class="ti ti-arrows-exchange"></i> {{t "Zum Abgleich"}}</a>{{end}}
+  </div>
+  {{else}}
+  {{if .Assets}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-building-factory-2"></i> {{t "Angelegte Anlagen"}} ({{len .Assets}})</span></div>
+    <div class="kiz-list">{{range .Assets}}<div class="kiz-row asset"><i class="ti ti-check"></i><b>{{.Label}}</b><span>{{t .TypeLabel}}</span></div>{{end}}</div>
+  </section>
+  {{end}}
+  {{if .Entries}}
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-list-check"></i> {{t "Geänderte Nummern"}} ({{len .Entries}})</span></div>
+    <div class="kiz-list">
+      <div class="kiz-row kiz-th" aria-hidden="true"><span></span><span>{{t "Nummer"}}</span><span>{{t "Bisher"}}</span><span>{{t "Neu"}}</span></div>
+      {{range .Entries}}<div class="kiz-row"><i class="ti ti-check"></i><span><b>{{.ForeignKey}}</b><small>{{t .KindLabel}}</small></span>
+        <span><span class="kiz-cap">{{t "Bisher"}}: </span>{{if .OldLabel}}{{.OldLabel}}{{else}}<i>{{t "nicht zugeordnet"}}</i>{{end}}</span>
+        <span><span class="kiz-cap">{{t "Neu"}}: </span><b>{{.NewLabel}}</b></span></div>{{end}}
+    </div>
+  </section>
+  {{end}}
+  {{if .CanView}}<p><a class="btn" href="/sync/{{$v.ProfileID}}?tab=maps"><i class="ti ti-arrows-exchange"></i> {{t "Zum Abgleich"}}</a></p>{{end}}
+  {{end}}
+</div>
+{{end}}

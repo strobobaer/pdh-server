@@ -15,6 +15,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/modules/extsync"
 )
 
 // Feldsätze über den KI-Zugang (MCP, 0.82.94, Entwurf
@@ -651,9 +653,13 @@ func (h *Handler) mcpFieldsetValuesSet(r *http.Request, raw json.RawMessage) (st
 
 // ── Seite /ki-vorschlag/{id} ─────────────────────────────────
 
+// mcpProposalRow: ein Vorschlag des KI-Zugangs. Payload gilt für Feldsätze, Map und
+// Profile für die Zuordnungsliste eines Abgleichs (mcp_syncmap_page.go).
 type mcpProposalRow struct {
 	ID, Kind, UserID, OwnerName, Summary, LinkRef string
 	Payload                                       fieldsetProposal
+	Map                                           *syncMapProposal
+	Profile                                       *extsync.Profile // nil = gelöscht
 	Created, Expires                              time.Time
 	AppliedAt                                     *time.Time
 	AppliedByName                                 string
@@ -683,10 +689,20 @@ func (h *Handler) loadMCPProposal(ctx context.Context, id string) (*mcpProposalR
 	if err != nil {
 		return nil, err
 	}
-	if p.Kind != mcpProposalFieldset {
-		return nil, errMCPProposalGone
+	switch p.Kind {
+	case mcpProposalFieldset:
+		err = json.Unmarshal(payload, &p.Payload)
+	case mcpProposalSyncMap:
+		p.Map = &syncMapProposal{}
+		if err = json.Unmarshal(payload, p.Map); err == nil {
+			if p.Profile, err = h.syncStore().GetProfile(ctx, p.Map.ProfileID); errors.Is(err, extsync.ErrNotFound) {
+				p.Profile, err = nil, nil
+			}
+		}
+	default:
+		err = errMCPProposalGone
 	}
-	if err := json.Unmarshal(payload, &p.Payload); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	return p, nil
@@ -712,9 +728,16 @@ type mcpProposalFieldView struct {
 	TypeLabel string
 }
 
-// mcpProposalAccess: ansehen darf, wer den Vorschlag gemacht hat oder Feldsätze verwaltet.
+// mcpProposalAccess: ansehen darf, wer den Vorschlag gemacht hat oder ihn von den Rechten
+// her übernehmen darf: Feldsätze verwalten bzw. „Abgleich einrichten“ am Profil.
 func (h *Handler) mcpProposalAccess(r *http.Request, p *mcpProposalRow) bool {
-	return (p.UserID != "" && p.UserID == getUser(r).ID) || h.canManageFieldSets(r)
+	if p.UserID != "" && p.UserID == getUser(r).ID {
+		return true
+	}
+	if p.Kind == mcpProposalSyncMap {
+		return p.Profile != nil && h.syncCanDept(r, permSyncEdit, mcpSyncDeptOf(p.Profile))
+	}
+	return h.canManageFieldSets(r)
 }
 
 func (h *Handler) renderMCPProposal(w http.ResponseWriter, r *http.Request, p *mcpProposalRow, status int, name, errText string) {
@@ -764,14 +787,23 @@ func (h *Handler) MCPProposalPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if p.Kind == mcpProposalSyncMap {
+		h.renderSyncMapProposal(w, r, p, http.StatusOK, nil, "")
+		return
+	}
 	h.renderMCPProposal(w, r, p, http.StatusOK, "", "")
 }
 
 // MCPProposalApplyWeb: POST /ki-vorschlag/{id} – Feldsatz anlegen (fieldsets.manage, auch
-// in gateRules). Der Name ist änderbar; alles andere kommt aus dem Vorschlag.
+// in gateRules). Der Name ist änderbar; alles andere kommt aus dem Vorschlag. Vorschläge für
+// Zuordnungslisten haben ihre eigene Route mit ihrem Recht (MCPSyncMapApplyWeb).
 func (h *Handler) MCPProposalApplyWeb(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.mcpProposalFromRequest(w, r)
 	if !ok {
+		return
+	}
+	if p.Kind != mcpProposalFieldset {
+		http.Error(w, "Vorschlag nicht gefunden", http.StatusNotFound)
 		return
 	}
 	if !h.canManageFieldSets(r) {
@@ -853,21 +885,34 @@ func (h *Handler) applyFieldsetProposal(ctx context.Context, proposalID string, 
 }
 
 // MCPProposalDiscardWeb: POST /ki-vorschlag/{id}/verwerfen – wer den Vorschlag gemacht hat
-// oder Feldsätze verwaltet. Ein angelegter Vorschlag bleibt (er ist der Nachweis).
+// oder übernehmen dürfte (mcpProposalAccess). Ein angelegter Vorschlag bleibt (er ist der
+// Nachweis).
 func (h *Handler) MCPProposalDiscardWeb(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.mcpProposalFromRequest(w, r)
 	if !ok {
 		return
 	}
+	fail := func(status int, msg string) {
+		if p.Kind == mcpProposalSyncMap {
+			h.renderSyncMapProposal(w, r, p, status, nil, msg)
+			return
+		}
+		h.renderMCPProposal(w, r, p, status, "", msg)
+	}
 	if p.AppliedAt != nil {
-		h.renderMCPProposal(w, r, p, http.StatusConflict, "", "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.")
+		fail(http.StatusConflict, "Der Vorschlag ist bereits angelegt und lässt sich nicht mehr verwerfen.")
 		return
 	}
 	if _, err := h.db.Exec(r.Context(), `DELETE FROM mcp_proposals WHERE id = $1::uuid AND applied_at IS NULL`, p.ID); err != nil {
-		h.renderMCPProposal(w, r, p, http.StatusInternalServerError, "", "Verwerfen fehlgeschlagen.")
+		fail(http.StatusInternalServerError, "Verwerfen fehlgeschlagen.")
 		return
 	}
-	if h.canManageFieldSets(r) {
+	if p.Kind == mcpProposalSyncMap {
+		if p.Profile != nil && h.syncCanDept(r, permSyncView, mcpSyncDeptOf(p.Profile)) {
+			http.Redirect(w, r, syncBack(p.Profile.ID, "maps", "KI-Vorschlag verworfen – nichts geändert", ""), http.StatusSeeOther)
+			return
+		}
+	} else if h.canManageFieldSets(r) {
 		fieldAdminRedirect(w, r, p.Payload.Module, "KI-Vorschlag verworfen", nil)
 		return
 	}

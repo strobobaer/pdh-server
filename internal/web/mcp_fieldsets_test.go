@@ -114,6 +114,9 @@ func TestMCPProposalGate(t *testing.T) {
 	if !hit || perm != "fieldsets.manage" {
 		t.Errorf("Anlegen ohne Sperre: %v %q", hit, perm)
 	}
+	if _, perm, _, _, hit := matchGate("POST", "/ki-vorschlag/"+id+"/uebernehmen"); !hit || perm != permSyncEdit {
+		t.Errorf("Zuordnungsliste übernehmen ohne Sperre: %v %q", hit, perm)
+	}
 	if _, _, _, _, hit := matchGate("POST", "/ki-vorschlag/"+id+"/verwerfen"); hit {
 		t.Error("Verwerfen darf auch, wer den Vorschlag gemacht hat – nicht in gateRules")
 	}
@@ -124,7 +127,7 @@ func TestMCPProposalPagesWithoutDB(t *testing.T) {
 	for _, c := range []struct {
 		fn   http.HandlerFunc
 		meth string
-	}{{h.MCPProposalPage, "GET"}, {h.MCPProposalApplyWeb, "POST"}, {h.MCPProposalDiscardWeb, "POST"}} {
+	}{{h.MCPProposalPage, "GET"}, {h.MCPProposalApplyWeb, "POST"}, {h.MCPSyncMapApplyWeb, "POST"}, {h.MCPProposalDiscardWeb, "POST"}} {
 		rec := httptest.NewRecorder()
 		c.fn(rec, withTestUser(httptest.NewRequest(c.meth, "/ki-vorschlag/kaputt", nil)))
 		if rec.Code != http.StatusNotFound {
