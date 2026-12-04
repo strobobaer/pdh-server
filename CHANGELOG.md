@@ -10,6 +10,15 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.105] – 2026-12-04
+
+### Neu
+- KI-Vorschlag für die Zuordnungsliste eines Abgleichs: Das KI-Werkzeug schlägt vor, welche Nummern des Fremdsystems künftig auf welche Anlage, Kategorie oder welchen Grund zeigen und welche Unteranlagen dafür fehlen. Die Seite „KI-Vorschlag“ zeigt alles als „Bisher → Neu“, einzelne Zeilen lassen sich abwählen, und „Übernehmen“ legt die Anlagen an und ändert die Nummern mit einem Klick – alles zusammen oder gar nicht.
+- Was jemand seit dem Vorschlag geändert hat, überschreibt PDH nicht ungefragt; eine inzwischen angelegte Anlage wird verwendet statt doppelt angelegt, und die Zuständigkeit an Kategorien bleibt.
+
+### Sicherheit
+- Übernehmen darf nur, wer „Abgleich einrichten“ am Profil hat; jede Anlage braucht dazu „Infrastruktur bearbeiten“ in ihrer Abteilung, neue Anlagen am übergeordneten Element. Anlagen anderer Abteilungen nennt die Seite nicht.
+
 ## [0.82.104] – 2026-12-04
 
 ### Geändert
