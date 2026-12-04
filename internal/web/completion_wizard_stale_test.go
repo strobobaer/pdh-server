@@ -20,7 +20,7 @@ func TestCompletionWizardIgnoresStaleLoad(t *testing.T) {
 		t.Fatal("pdhComplete nicht gefunden")
 	}
 	fn := src[start:end]
-	load := strings.Index(fn, "const json = await res.json();")
+	load := strings.Index(fn, "const json = await window.pdhMaterial.json(res, matT);")
 	if load < 0 || !strings.Contains(fn, "const cur = S;") {
 		t.Fatal("Ladeaufruf ohne eigenen Zustand (cur)")
 	}

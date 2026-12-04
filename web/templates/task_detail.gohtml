@@ -111,7 +111,7 @@
 <div class="rec-pane" data-pane="work">
   {{template "record-actions-slot" (dict "Module" "task" "ID" .Task.ID)}}
 
-  {{/* erledigt: nur, wenn noch etwas reserviert ist (pdh-material.js) */}}
+  {{/* erledigt: nur, wenn etwas verbraucht wurde oder noch reserviert ist (pdh-material.js) */}}
   <div class="card"{{if not $t.CanResolve}} data-material-rest hidden{{end}}>
     <div class="card-title">Ersatzteile</div>
     {{template "record-material" (dict "Type" "task" "ID" .Task.ID "Closed" (not $t.CanResolve) "M" .Material)}}

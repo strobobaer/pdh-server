@@ -197,7 +197,12 @@
     "Bitte den Lagerort wählen." (t "Bitte den Lagerort wählen.")
     "Bitte eine gültige Menge angeben." (t "Bitte eine gültige Menge angeben.")
     "Reserviert und vom Lager abgebucht." (t "Reserviert und vom Lager abgebucht.")
+    "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen." (t "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.")
+    "Nicht ausgeführt (Fehler %s)" (t "Nicht ausgeführt (Fehler %s)")
     "Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen." (t "Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen.")}};
+  const matT = k => MAT_T[k] != null ? MAT_T[k] : k;
+  // Materialauswahl und Teileliste leeren: Am Leitstand und Terminal steht schon die nächste Person da
+  function clearMat(){ if(window.pdhMaterial) window.pdhMaterial($('cw-mat'), null); $('cw-parts').textContent = ''; }
   // Anfragen des Assistenten: mit Sitzung – oder im Leitstand mit dem
   // zweckgebundenen RFID-Token (opts.token, gilt nur fuer diesen Vorgang)
   function api(url, o){
@@ -227,6 +232,7 @@
     }
     S = {type, id, step: 0, info: null, parts: [], done: done || null, busy: false, token: opts.token || '', who: opts.who || '', pre: opts.pre || [],
       target: opts.target || '', onDone: typeof opts.onDone === 'function' ? opts.onDone : null, onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null, ok: false};
+    clearMat();
     $('cw-msg').textContent = ''; $('cw-msg').className = 'cw-msg';
     $('cw-noparts').checked = false; $('cw-comment').value = ''; $('cw-cause').value = '';
     $('cw-min').value = '0'; $('cw-people-q').value = ''; $('cw-all-depts').checked = false;
@@ -246,9 +252,8 @@
     const cur = S;
     try{
       const res = await api('/complete/' + type + '/' + id + (cur.target ? '?target=' + encodeURIComponent(cur.target) : ''));
-      const json = await res.json();
+      const json = await window.pdhMaterial.json(res, matT);
       if(S !== cur) return;
-      if(!res.ok || !json.success) throw new Error(json.error || {{t "Fehler"}});
       cur.info = json.data;
     }catch(e){ if(S === cur){ msg('err', e.message); $('cw-sub').textContent = ''; } return; }
     const i = cur.info;
@@ -281,7 +286,7 @@
     // Material: Auswahl nur, wo Reservieren geht – sonst der Grund (materialView, record_material.go)
     $('cw-mat').hidden = !i.can_reserve;
     $('cw-mat-note').hidden = i.can_reserve || !i.material_note; $('cw-mat-note').textContent = i.material_note || '';
-    if(i.can_reserve) pdhMaterial($('cw-mat'), {type, id, fetch: api, t: k => MAT_T[k] != null ? MAT_T[k] : k, onDone: () => { if(S === cur) loadParts(); }});
+    if(i.can_reserve) pdhMaterial($('cw-mat'), {type, id, fetch: api, t: matT, onDone: () => { if(S === cur) loadParts(); }});
     await loadParts(); // vor dem ersten "weiter" muessen die vorgemerkten Teile bekannt sein
   };
   window.cwClose = function(){
@@ -289,7 +294,7 @@
     // Während des Speicherns nicht schließen (Esc, X): sonst legt das Board die Karte
     // zurück, obwohl der Server gleich verschiebt oder abschließt
     if(s && s.busy && !s.ok){ msg('', {{t "Speichere… bitte warten."}}); return; }
-    $('cw').classList.remove('open'); S = null; if(window.pdhCopilotFor) window.pdhCopilotFor(null);
+    $('cw').classList.remove('open'); S = null; clearMat(); if(window.pdhCopilotFor) window.pdhCopilotFor(null);
     // Abgebrochen (nicht gespeichert): Board legt die Karte zurück
     if(s && !s.ok && s.onCancel){ try{ s.onCancel(); }catch(e){} }
   };
@@ -316,6 +321,7 @@
   function check(step){
     const i = S.info;
     if(!i) return {{t "Daten werden noch geladen…"}};
+    if(step === 0 && S.partsErr && !$('cw-noparts').checked) return S.partsErr;
     if(step === 0 && !S.parts.length && !$('cw-noparts').checked) return {{t "Bitte Material reservieren oder „Kein Material verwendet“ ankreuzen."}};
     if(step === 1){
       const min = +$('cw-min').value || 0;
@@ -342,15 +348,13 @@
   async function loadParts(){
     const cur = S; if(!cur || !cur.info) return;
     const mine = cur.partsSeq = (cur.partsSeq || 0) + 1;
-    let parts;
-    try{
-      const res = await api(cur.info.parts_url);
-      const json = await res.json();
-      parts = json.data || [];
-    }catch(e){ parts = []; }
+    let parts = [], err = '';
+    try{ parts = (await window.pdhMaterial.json(await api(cur.info.parts_url), matT)).data || []; }
+    catch(e){ err = e.said && e.status < 500 ? e.message : {{t "Die reservierten Teile konnten nicht geladen werden."}}; }
     if(S !== cur) return; // inzwischen geschlossen oder anderer Vorgang
     if(mine !== cur.partsSeq) return; // inzwischen neuer geladen
-    S.parts = parts;
+    S.parts = parts; S.partsErr = err;
+    if(err){ $('cw-parts').innerHTML = '<div class="cw-empty">' + esc(err) + ' <button type="button" class="btn btn-small" onclick="cwReloadParts()">' + {{t "Erneut laden"}} + '</button></div>'; return; }
     $('cw-parts').innerHTML = S.parts.length ? S.parts.map(p => '<div class="cw-row"><i class="ti ti-package"></i><div class="grow">' + esc(p.part_name) + '<small>' + esc(p.part_number || '') + (p.storage_name ? ' · ' + esc(p.storage_name) : '') + reservedTag(p) + '</small></div><b>' + esc(ckNum(p.qty)) + '</b>' + (cur.info.can_remove ? '<button type="button" class="btn btn-icon mat-x" title="' + {{t "Entfernen"}} + '" aria-label="' + {{t "Entfernen"}} + '" onclick="cwDelPart(\'' + esc(p.id) + '\')"><i class="ti ti-x"></i></button>' : '') + '</div>').join('') : '<div class="cw-empty">' + {{t "Noch kein Material reserviert."}} + '</div>';
     if(S.parts.length) $('cw-noparts').checked = false;
   }
@@ -358,11 +362,8 @@
   window.cwDelPart = async function(pid){
     const cur = S; if(!cur || cur.removing) return;
     cur.removing = true; msg('', '');
-    try{
-      const res = await api(cur.info.parts_url + '/' + encodeURIComponent(pid), {method: 'DELETE'});
-      const json = await res.json().catch(() => ({}));
-      if(!res.ok || json.success === false) throw new Error(json.error || 'HTTP ' + res.status);
-    }catch(e){ if(S === cur) msg('err', F({{t "Nicht entfernt: %s"}}, e.message)); }
+    try{ await window.pdhMaterial.json(await api(cur.info.parts_url + '/' + encodeURIComponent(pid), {method: 'DELETE'}), matT); }
+    catch(e){ if(S === cur) msg('err', F({{t "Nicht entfernt: %s"}}, e.message)); }
     cur.removing = false;
     if(S === cur) loadParts();
   };
@@ -403,8 +404,7 @@
     try{
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id), {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({value: c.item_type === 'checkbox' ? '' : String(c.value || '').trim(), done: !!c.done})});
-      const json = await res.json();
-      if(!res.ok || !json.success) return json.error || {{t "Fehler"}};
+      const json = await window.pdhMaterial.json(res, matT);
       c.saved = ckKey(c); c.in_range = json.data ? json.data.in_range : c.in_range;
       return '';
     }catch(e){ return e.message; }
@@ -419,8 +419,7 @@
     try{
       const fd = new FormData(); [...input.files].forEach(f => fd.append('files', f));
       const res = await api('/complete/' + S.type + '/' + S.id + '/steps/' + encodeURIComponent(c.id) + '/photo', {method: 'POST', body: fd});
-      const json = await res.json();
-      if(!res.ok || !json.success) throw new Error(json.error || {{t "Fehler"}});
+      const json = await window.pdhMaterial.json(res, matT);
       (json.data || []).filter(a => a.is_image).forEach(a => (c.doc_images = c.doc_images || []).push({id: a.id, url: a.url, filename: a.filename}));
       ckRender();
     }catch(e){ msg('err', e.message); }
@@ -535,7 +534,7 @@
     const names = [...document.querySelectorAll('#cw-people input:checked')].map(x => x.parentElement.textContent.replace(x.parentElement.querySelector('.dept').textContent, '').trim());
     const time = i.running_since ? F({{t "Timer seit %s (wird gestoppt)"}}, i.running_since) : (min ? F({{t "%s ab %s"}}, hm(min), $('cw-start').value.replace(/^(\d{4})-(\d{2})-(\d{2})T/, '$3.$2.$1 ')) : F({{t "keine weitere (bisher %s)"}}, hm(i.booked_min)));
     $('cw-sum').innerHTML = (S.target ? '<dt>' + {{t "Ziel"}} + '</dt><dd>' + esc(i.target_label || S.target) + '</dd>' : '')
-      + (isMove() ? '' : '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(ckNum(p.qty) + ' × ' + p.part_name)).join('<br>') : {{t "kein Material"}}) + '</dd>')
+      + (isMove() ? '' : '<dt>' + {{t "Material"}} + '</dt><dd>' + (S.parts.length ? S.parts.map(p => esc(ckNum(p.qty) + ' × ' + p.part_name)).join('<br>') : S.partsErr ? esc(S.partsErr) : {{t "kein Material"}}) + '</dd>')
       + '<dt>' + {{t "Zeit"}} + '</dt><dd>' + esc(time) + '</dd>'
       + '<dt>' + {{t "Dabei"}} + '</dt><dd>' + (names.length ? esc(names.join(', ')) + ' <span style="color:var(--amber)">(' + {{t "gelb, zur Bestätigung"}} + ')</span>' : (S.who ? esc(S.who) : {{t "nur du"}})) + '</dd>'
       + (S.ck ? '<dt>' + {{t "Checkliste"}} + '</dt><dd>' + esc(F({{t "%d von %d erfasst"}}, S.ck.items.filter(ckFilled).length, S.ck.items.length)) + '</dd>' : '')
@@ -559,8 +558,7 @@
       colleagues: picked(), comment: $('cw-comment').value, root_cause: $('cw-cause').value, finish, target: cur.target};
     try{
       const res = await api('/complete/' + cur.type + '/' + cur.id, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-      const json = await res.json();
-      if(!res.ok || !json.success) throw new Error(json.error || {{t "Fehler"}});
+      const json = await window.pdhMaterial.json(res, matT);
       // gespeichert: kein onCancel mehr; Board bekommt das Ergebnis (auch „gespeichert, nicht verschoben“)
       cur.ok = true;
       const done = cur.onDone || cur.done;

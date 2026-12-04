@@ -5,7 +5,8 @@
    und den Knopf „Reservieren“ unter root (data-mat="q|hits|sel|loc|qty|msg|go") an einen Vorgang. Ein
    weiterer Aufruf leert alles für den nächsten Vorgang. fetch: Anfragefunktion des Aufrufers (Token des
    Assistenten). onDone(true) nach dem Reservieren; onDone(false), wenn offen ist, ob es geklappt hat.
-   t: Übersetzung, wo es pdhT nicht gibt.
+   t: Übersetzung, wo es pdhT nicht gibt. pdhMaterial(root, null) schließt die Auswahl: nichts läuft weiter,
+   nichts bleibt stehen (nächste Person am Leitstand oder Terminal).
    Der Server schickt nur Teile und Orte, die hier erlaubt sind. Fremde Texte stehen nie als HTML da. */
 (function () {
   'use strict';
@@ -23,27 +24,32 @@
     var v = /^\d+([.,]\d{1,3})?$/.test(s) ? parseFloat(s.replace(',', '.')) : 0;
     return v <= MAXQ ? v : 0;
   }
-  // Antwort des Servers: Daten oder Fehler mit seinem Text (said). Klartext kommt vom PDH (Wartung,
-  // Spiegel), eine HTML-Seite von einem Rechner davor.
-  function read(res) {
+  // json: Antwort des Servers als Objekt oder Fehler mit seinem Text (said: der Server hat geantwortet, es
+  // ist nichts offen; status). Klartext kommt vom PDH (Wartung, Spiegel), eine HTML-Seite von einem Rechner
+  // davor – oder mit 200 von der Anmeldung bzw. dem Leitstand, weil die Anmeldung abgelaufen ist.
+  function json(res, T) {
     return res.text().then(function (t) {
-      var d = null, e;
+      var d = null, html = /^\s*</.test(t), e;
       try { d = JSON.parse(t); } catch (x) { d = null; }
-      if (res.ok && d && d.success !== false) return d.data;
-      t = (d && d.error) || (!d && !/^\s*</.test(t) ? t.trim().slice(0, 300) : '') || 'HTTP ' + res.status;
+      if (res.ok && d && d.success !== false) return d;
+      if (res.status === 401 || (res.ok && html)) t = T('Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.');
+      else t = (d && d.error) || (!d && !html ? t.trim().slice(0, 300) : '') || put(T('Nicht ausgeführt (Fehler %s)'), res.status);
       e = new Error(t.charAt(0).toUpperCase() + t.slice(1));
-      e.said = !!(d || res.status < 500 || res.status === 503);
+      e.status = res.status;
+      e.said = !!(d || html && res.ok || res.status < 500 || res.status === 503);
       throw e;
     });
   }
+  function read(T) { return function (res) { return json(res, T).then(function (d) { return d.data; }); }; }
   function status(kind, text) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, text); }
 
   function bind(root) {
     var at = function (n) { return root.querySelector('[data-mat="' + n + '"]'); };
     var q = at('q'), hits = at('hits'), sel = at('sel'), loc = at('loc'), qty = at('qty'), msg = at('msg'), go = at('go');
-    var o = null;                  // offener Vorgang (Angaben des Aufrufers)
-    var T = function (s) { return o.t(s); };
+    var o = null;                  // offener Vorgang (Angaben des Aufrufers); null = geschlossen
+    var tr = pageT, T = function (s) { return tr(s); };
     var part = null, sending = false;
+    var picked = 0;                // wann das Teil gewählt wurde
     var found = [], on = -1;       // Treffer der letzten Suche und der per Tastatur markierte
     var seq = 0, ctl = null, timer = null, busy = false;
 
@@ -101,6 +107,7 @@
       list([]);
       q.value = '';
       part = p;
+      picked = Date.now();
       sel.textContent = put(T('Ausgewählt: %s'), p.name + (p.number ? ' (' + p.number + ')' : ''));
       sel.hidden = false;
       loc.textContent = '';
@@ -118,7 +125,7 @@
       var mine = seq, cur = o, opt = { credentials: 'same-origin', pdhQuiet: true, cache: 'no-store' };
       busy = true;
       if (typeof AbortController === 'function') { ctl = new AbortController(); opt.signal = ctl.signal; }
-      cur.fetch('/api/v1/material/' + cur.type + '/' + encodeURIComponent(cur.id) + '?' + param + '=' + encodeURIComponent(value), opt).then(read).then(function (parts) {
+      cur.fetch('/api/v1/material/' + cur.type + '/' + encodeURIComponent(cur.id) + '?' + param + '=' + encodeURIComponent(value), opt).then(read(T)).then(function (parts) {
         if (mine !== seq) return; // weitergetippt, gewählt oder anderer Vorgang
         busy = false;
         parts = parts || [];
@@ -145,7 +152,7 @@
       say();
       Promise.race([new Promise(function (ok, no) { tmo = setTimeout(function () { no(new Error('')); }, 30000); }),
         cur.fetch(recURL(cur.type, cur.id, 'pending-parts'), { method: 'POST', credentials: 'same-origin', pdhQuiet: true,
-          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part_id: part.id, storage_node_id: loc.value, qty: n }) }).then(read)])
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ part_id: part.id, storage_node_id: loc.value, qty: n }) }).then(read(T))])
         .then(function () {
           if (o === cur) {
             sending = go.disabled = false;
@@ -160,12 +167,13 @@
           if (o === cur) {
             sending = go.disabled = false;
             say('err', e.said ? e.message : T('Keine Antwort vom Server. Es ist offen, ob reserviert wurde – bitte die Liste der reservierten Teile ansehen.'));
-          }
+          } else if (e.said) status('error', e.message); // Fenster ist schon zu
           if (!e.said) cur.onDone(false);
         }).then(function () { clearTimeout(tmo); });
     }
 
     q.addEventListener('input', function () {
+      if (!o) return;
       stop();
       list([]);
       say();
@@ -174,6 +182,7 @@
       if (Array.from(v).length >= 2) timer = setTimeout(function () { ask('q', v); }, 250);
     });
     q.addEventListener('keydown', function (e) {
+      if (!o) return;
       var n = found.length, v = q.value.trim();
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         if (!n) return;
@@ -182,11 +191,17 @@
         else mark(e.key === 'ArrowDown' ? (on + 1) % n : (on <= 0 ? n : on) - 1);
       } else if (e.key === 'Enter') { // auch das Ende eines Scans
         e.preventDefault();
+        if (e.repeat) return; // gehaltene Taste
         if (!hits.hidden && on >= 0) pick(found[on], false);
         else if (Array.from(v).length >= 2) { ask('code', v); q.select(); } // der nächste Scan ersetzt den Text
       }
     });
-    qty.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); reserve(); } });
+    qty.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      // gehaltenes Enter oder das zweite Enter eines Handscanners reserviert nicht gleich 1 Stück
+      if (!e.repeat && Date.now() - picked >= 400) reserve();
+    });
     // Esc schließt zuerst die Trefferliste (oder bricht die Suche ab), erst dann das Fenster darum
     root.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape' || (hits.hidden && !busy && !timer)) return;
@@ -199,7 +214,8 @@
 
     return function (opts) {
       stop();
-      o = { type: opts.type, id: opts.id, fetch: opts.fetch || function (u, x) { return window.fetch(u, x); }, onDone: opts.onDone || function () {}, t: opts.t || pageT };
+      o = opts && { type: opts.type, id: opts.id, fetch: opts.fetch || function (u, x) { return window.fetch(u, x); }, onDone: opts.onDone || function () {} };
+      if (opts) tr = opts.t || pageT;
       sending = go.disabled = false;
       list([]);
       clear();
@@ -209,15 +225,17 @@
     };
   }
   window.pdhMaterial = function (root, opts) {
+    if (!opts && !root.pdhMaterialOpen) return;
     root.pdhMaterialOpen = root.pdhMaterialOpen || bind(root);
-    root.pdhMaterialOpen(opts);
+    root.pdhMaterialOpen(opts || null);
   };
+  window.pdhMaterial.json = json; // Antworten des Assistenten (completion_wizard.gohtml)
 
   // ── Detailseiten: reservierte Teile, Fenster „Ersatzteil reservieren“ ──
   function card(box) {
     var type = box.dataset.material.split(':')[0], id = box.dataset.material.split(':')[1];
     var closed = box.getAttribute('data-closed') !== null, may = box.getAttribute('data-remove') !== null, seq = 0;
-    function get(what) { return window.fetch(recURL(type, id, what), { credentials: 'same-origin', pdhQuiet: true, cache: 'no-store' }).then(read).then(function (d) { return d || []; }); }
+    function get(what) { return window.fetch(recURL(type, id, what), { credentials: 'same-origin', pdhQuiet: true, cache: 'no-store' }).then(read(T)).then(function (d) { return d || []; }); }
     function row(p, sub) {
       var r = el('div', 'li'), t = el('div', 'li-text'), n = el('div', 'li-title', p.part_name + ' ');
       n.appendChild(el('span', 'mat-no', '(' + p.part_number + ')'));
@@ -248,31 +266,33 @@
       button(r, ' mat-del', 'ti-x', '', T('Entfernen'), function (b) {
         if (b.disabled) return;
         b.disabled = true;
-        window.fetch(recURL(type, id, 'pending-parts/') + encodeURIComponent(p.id), { method: 'DELETE', credentials: 'same-origin', pdhQuiet: true }).then(read).then(load, function (e) {
+        window.fetch(recURL(type, id, 'pending-parts/') + encodeURIComponent(p.id), { method: 'DELETE', credentials: 'same-origin', pdhQuiet: true }).then(read(T)).then(function () { load(); }, function (e) {
           b.disabled = false;
           note.className = 'mat-msg err';
           note.textContent = e.said ? e.message : T('Keine Verbindung – bitte die Liste neu laden.');
+          if (e.status === 404) load(true); // schon entfernt (z. B. von einer anderen Person)
         });
       });
       return r;
     }
     var note = el('div', 'mat-msg');
     note.setAttribute('role', 'status');
-    function load() {
+    var rest = box.closest('[data-material-rest]'); // erledigte Aufgabe: Karte nur mit verbrauchten oder reservierten Teilen
+    // load: Liste neu laden; keep: die Meldung darunter bleibt stehen
+    function load(keep) {
       var mine = ++seq;
       return Promise.all([get('pending-parts'), closed ? get('parts-usage') : []]).then(function (d) {
         if (mine !== seq) return;
         box.textContent = '';
-        note.className = 'mat-msg';
-        note.textContent = '';
+        if (keep !== true) { note.className = 'mat-msg'; note.textContent = ''; }
         d[1].forEach(function (m) { box.appendChild(row(m, m.created_by_name || '')); });
         d[0].forEach(function (p) { box.appendChild(reserved(p)); });
         if (!d[0].length && !d[1].length) box.appendChild(el('div', 'mat-none', closed ? T('Keine Ersatzteile verwendet') : T('Noch keine Ersatzteile reserviert')));
         box.appendChild(note);
-        var hidden = box.closest('[data-material-rest]'); // Karte nur, wenn noch etwas reserviert ist
-        if (hidden) hidden.hidden = !d[0].length;
+        if (rest) rest.hidden = !d[0].length && !d[1].length;
       }, function () {
         if (mine !== seq) return;
+        if (rest) rest.hidden = false;
         box.textContent = '';
         box.appendChild(el('div', 'mat-msg err', T('Fehler beim Laden')));
       });
@@ -282,7 +302,7 @@
     var dlg = document.getElementById('material-dialog'), opener = document.querySelector('[data-material-open]');
     if (!dlg || !opener) return;
     var inner = dlg.querySelector('.w11-dialog-box'), open = null;
-    function close() { if (!open) return; open = null; dlg.hidden = true; opener.focus(); }
+    function close() { if (!open) return; open = null; dlg.hidden = true; window.pdhMaterial(inner, null); opener.focus(); }
     opener.addEventListener('click', function () {
       var mine = open = {};
       dlg.hidden = false;

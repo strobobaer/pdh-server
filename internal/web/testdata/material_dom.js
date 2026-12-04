@@ -7,8 +7,8 @@ const dom = require('./script_dom.js'), tick = dom.tick;
 const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 
 // ── Seite laden: Zeitgeber laufen nur mit p.wait(), jede Anfrage wartet auf answer() ──
-function load(page) {
-  const p = { calls: [], timers: [], status: [], returned: [], done: [] }, { body, document } = dom.open(page);
+function load(page, wizard) {
+  const p = { calls: [], timers: [], status: [], returned: [], done: [], now: 1e6 }, { body, document } = dom.open(page);
   p.body = body;
   document.readyState = 'complete';
   document.addEventListener = (t, f) => body.addEventListener(t, f);
@@ -16,20 +16,23 @@ function load(page) {
   const window = { setGlobalStatus: (k, m) => p.status.push(k + ': ' + m), pdhReturnReservation: (...a) => p.returned.push(a) };
   const setTimeout = (f, ms) => { const x = { f, ms }; p.timers.push(x); return x; };
   const clearTimeout = x => { p.timers = p.timers.filter(y => y !== x); };
-  p.wait = ms => { const due = p.timers.filter(x => x.ms <= ms); p.timers = p.timers.filter(x => x.ms > ms); due.forEach(x => x.f()); return tick(); };
+  p.wait = ms => { p.now += ms; const due = p.timers.filter(x => x.ms <= ms); p.timers = p.timers.filter(x => x.ms > ms); due.forEach(x => x.f()); return tick(); };
   // server: wie window.fetch; via merkt, über welche Funktion die Anfrage ging
   const server = via => (url, opt) => new Promise((ok, no) => {
-    p.calls.push({ via, url: decodeURIComponent(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null, net: () => { no(new Error('net')); return tick(); },
+    p.calls.push({ via: via || (opt && opt.headers && opt.headers.Authorization) || 'seite', signal: opt && opt.signal, url: decodeURIComponent(url), method: (opt && opt.method) || 'GET', body: opt && opt.body ? JSON.parse(opt.body) : null, net: () => { no(new Error('net')); return tick(); },
       answer: (status, b) => { const text = typeof b === 'string' ? b : JSON.stringify(b); ok({ ok: status < 400, status, url, headers: { get: () => (typeof b === 'string' ? 'text/plain' : 'application/json') }, text: async () => text, json: async () => JSON.parse(text) }); return tick(); } });
   });
-  window.fetch = server('seite');
-  new Function('window', 'document', 'setTimeout', 'clearTimeout', script)(window, document, setTimeout, clearTimeout);
+  window.fetch = server(wizard ? '' : 'seite');
+  new Function('window', 'document', 'setTimeout', 'clearTimeout', 'Date', script)(window, document, setTimeout, clearTimeout, { now: () => p.now });
+  // Assistent: das Skript der echten Vorlage, mit allem, was es von der Seite braucht
+  if (wizard) new Function('window', 'document', 'setTimeout', 'fetch', 'pdhMaterial', 'cwClose', 'location', wizard)(window, document, setTimeout, window.fetch, window.pdhMaterial, () => window.cwClose(), { reload() {} });
   p.window = window;
   p.last = () => p.calls[p.calls.length - 1];
   p.at = n => body.querySelector('[data-mat="' + n + '"]');
   p.open = (type, id) => window.pdhMaterial(body, { type, id, fetch: server('assistent'), onDone: ok => p.done.push(type + ':' + id + ' ' + ok) });
   p.type = v => { p.at('q').value = v; p.at('q').fire('input'); };
-  p.key = (k, el) => { let stopped = false; const e = (el || p.at('q')).fire('keydown', { key: k, stopPropagation() { stopped = true; } }); return (e.prevented ? 'verhindert ' : '') + (stopped ? 'gestoppt' : ''); };
+  p.id = id => document.getElementById(id);
+  p.key = (k, el, more) => { let stopped = false; const e = (el || p.at('q')).fire('keydown', { key: k, ...more, stopPropagation() { stopped = true; } }); return (e.prevented ? 'verhindert ' : '') + (stopped ? 'gestoppt' : ''); };
   p.scan = v => { p.type(v); p.key('Enter'); return tick(); };
   p.hits = () => p.at('hits').hidden ? [] : p.at('hits').children;
   p.locs = () => p.at('loc').children.map(o => (o.value || '-') + '=' + o.textContent);
@@ -112,7 +115,7 @@ const cases = {
     const p = load(fx.pick); p.open('maintenance', 'm1');
     p.at('go').click(); await tick(); eq('ohne Teil', p.posts().length, 0); has('Meldung', p.msg(), 'Ersatzteil');
     await p.scan('4711'); await p.last().answer(200, data(ONE));
-    p.at('qty').value = '2,5'; p.at('go').click(); p.at('go').click(); p.key('Enter', p.at('qty')); await tick();
+    await p.wait(400); p.at('qty').value = '2,5'; p.at('go').click(); p.at('go').click(); p.key('Enter', p.at('qty')); await tick();
     eq('Doppelklick reserviert einmal', p.posts().length, 1); eq('Weg', p.last().via + ' ' + p.last().url, 'assistent /api/v1/maintenance/tasks/m1/pending-parts');
     eq('gesendet', JSON.stringify(p.last().body), '{"part_id":"p1","storage_node_id":"n1","qty":2.5}'); eq('Knopf gesperrt', p.at('go').disabled, true);
     // abgelehnt: Servertext, Eingaben bleiben
@@ -161,6 +164,58 @@ const cases = {
     p.type('47'); await p.wait(1000); eq('Esc bricht die Suche ab', p.key('Escape'), 'verhindert gestoppt'); await p.last().answer(200, data(ONE)); eq('nichts', p.hits().length, 0);
   },
 
+  'Scanner mit zwei Enter, gehaltenes Enter': async () => {
+    const p = load(fx.pick); p.open('fault', 'f1');
+    await p.scan('4711'); await p.last().answer(200, data(ONE)); eq('Fokus in der Menge', p.body.activeElement === p.at('qty'), true);
+    eq('zweites Enter', p.key('Enter', p.at('qty')), 'verhindert '); await p.wait(399); p.key('Enter', p.at('qty')); await tick(); eq('nichts reserviert', p.posts().length, 0); eq('ohne Meldung', p.msg(), '');
+    await p.wait(1); for (let i = 0; i < 3; i++) p.key('Enter', p.at('qty'), { repeat: true }); await tick(); eq('gehalten', p.posts().length, 0);
+    p.key('Enter', p.at('qty')); await tick(); eq('bewusst', p.posts().length, 1);
+    const q = load(fx.pick); q.open('fault', 'f1'); q.type('4711'); for (let i = 0; i < 5; i++) eq('Suche gehalten', q.key('Enter', null, { repeat: i > 0 }), 'verhindert '); await tick(); eq('eine Suche', q.calls.length, 1);
+  },
+  'abgelaufene Anmeldung': async () => {
+    const want = 'Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.';
+    for (const [st, body] of [[401, no('ungültiger token')], [401, ''], [200, '<!doctype html><title>Leitstand</title>']]) {
+      const p = load(fx.pick); p.open('fault', 'f1'); await p.scan('4711'); await p.last().answer(st, body); eq('Suche ' + st, p.msg(), want);
+      await p.scan('4711'); await p.last().answer(200, data(ONE)); p.at('go').click(); await tick(); await p.last().answer(st, body); eq('Reservieren ' + st, p.msg(), want); eq('nicht offen', p.done, ''); eq('wieder frei', p.at('go').disabled, false);
+    }
+    const p = load(fx.pick); p.open('fault', 'f1'); await p.scan('4711'); await p.last().answer(403, '<html><h1>Forbidden</h1>'); eq('HTML davor', p.msg(), 'Nicht ausgeführt (Fehler 403)');
+  },
+  'schließen leert alles': async () => {
+    const p = load(fx.pick), left = () => [p.at('q').value, p.hits().length, p.at('hits').textContent, p.at('sel').hidden, p.at('sel').textContent, p.locs(), p.at('loc').disabled, p.at('qty').value, p.msg()].join('|'), empty = '|0||true||-=Zuerst ein Teil wählen|true|1|';
+    p.window.pdhMaterial(p.body, null); eq('nie geöffnet: nichts zu tun', p.calls.length, 0);
+    p.open('fault', 'f1'); await p.scan('4712'); await p.last().answer(200, data(TWO)); p.at('qty').value = '7'; p.at('go').click(); has('Meldung', p.msg(), 'Lagerort');
+    p.window.pdhMaterial(p.body, null); eq('Teil', left(), empty);
+    p.open('fault', 'f1'); p.type('rie'); await p.wait(1000); const late = p.last(); p.window.pdhMaterial(p.body, null); eq('abgebrochen', late.signal.aborted, true); await late.answer(200, data(ONE, TWO)); eq('laufende Suche', left(), empty);
+    p.open('fault', 'f1'); p.type('rie'); const n = p.calls.length; p.window.pdhMaterial(p.body, null); await p.wait(1000); eq('wartende Suche', p.calls.length, n); eq('leer', left(), empty);
+    p.at('go').click(); p.type('abc'); p.key('Enter'); await p.wait(1000); eq('geschlossen passiert nichts', p.calls.length, n);
+  },
+  'Assistent: nächste Person sieht nichts vom Vorigen': async () => {
+    const p = load(fx.wizard, fx.wizardJS), info = more => ({ success: true, data: Object.assign({ Label: 'Störung', Title: 'Presse', suggest_start: '', parts_url: '/api/v1/faults/f1/pending-parts', can_reserve: true, can_remove: true, can_finish: true, people: [], departments: [], default_departments: [], suggested: [], checklist: [] }, more) });
+    const begin = async (who, tok) => { p.window.pdhComplete('fault', 'f1', null, { token: tok, who }); await tick(); await p.last().answer(200, info()); };
+    await begin('Mia', 'T1'); eq('mit Token', p.last().via, 'Bearer T1');
+    await p.last().answer(200, data({ id: 'x1', part_name: 'Geheimlager', part_number: '99', qty: 2 })); has('Liste', p.id('cw-parts').textContent, 'Geheimlager');
+    await p.scan('4712'); await p.last().answer(200, data(TWO)); has('Teil', p.at('sel').textContent, 'Riemen');
+    p.type('lag'); await p.wait(1000); const late = p.last(); p.window.cwClose(); await late.answer(200, data(ONE));
+    eq('geschlossen', [p.at('q').value, p.at('hits').textContent, p.at('sel').textContent, p.locs(), p.id('cw-parts').textContent].join('|'), '|||-=Zuerst ein Teil wählen|');
+    await begin('Tom', 'T2'); eq('neues Token', p.last().via, 'Bearer T2'); await p.last().answer(200, data()); has('leer', p.id('cw-parts').textContent, 'Noch kein Material reserviert');
+    await p.scan('4711'); eq('Suche mit neuem Token', p.last().via, 'Bearer T2'); await p.last().answer(200, data(ONE));
+    p.window.pdhComplete('fault', 'f2', null, { token: 'T3' }); eq('gleich der nächste', [p.at('sel').textContent, p.locs()].join('|'), '|-=Zuerst ein Teil wählen');
+    await tick(); await p.last().answer(200, '<html>'); has('abgelaufen', p.id('cw-msg').textContent, 'Die Anmeldung ist abgelaufen');
+  },
+  'Assistent: reservierte Teile nicht ladbar': async () => {
+    const p = load(fx.wizard, fx.wizardJS), list = () => p.id('cw-parts').textContent;
+    p.window.pdhComplete('fault', 'f1', null, {}); await tick();
+    await p.last().answer(200, { success: true, data: { Label: 'Störung', Title: 'Presse', parts_url: '/api/v1/faults/f1/pending-parts', can_reserve: true, can_remove: true, can_finish: true, people: [], departments: [], default_departments: [], suggested: [], checklist: [] } });
+    for (const [st, b, want] of [[500, no('ERROR: x'), 'Die reservierten Teile konnten nicht geladen werden.'], [401, no('ungültiger token'), 'Die Anmeldung ist abgelaufen']]) {
+      await p.last().answer(st, b); has('Fehler ' + st, list(), want); eq('nicht „noch kein“', list().includes('Noch kein Material'), false); eq('kein Innenleben', list().includes('ERROR'), false);
+      p.window.cwGo(1); eq('kein falscher Rat', p.id('cw-msg').textContent.includes('„Kein Material verwendet“ ankreuzen'), false); has('Grund', p.id('cw-msg').textContent, want);
+      p.window.cwReloadParts(); await tick();
+    }
+    await p.last().answer(200, data({ id: 'x1', part_name: 'Lager', part_number: '1', qty: 1 })); has('wieder da', list(), 'Lager');
+    p.window.cwDelPart('x1'); await tick(); await p.last().answer(404, no('Diese Reservierung gibt es nicht mehr.')); has('Meldung', p.id('cw-msg').textContent, 'Diese Reservierung gibt es nicht mehr.');
+    eq('Liste neu', p.last().method + ' ' + p.last().url, 'GET /api/v1/faults/f1/pending-parts'); await p.last().answer(200, data()); has('leer', list(), 'Noch kein Material'); has('Meldung bleibt', p.id('cw-msg').textContent, 'gibt es nicht mehr');
+  },
+
   // ── Karte auf der Detailseite ──
   'Karte: offen': async () => {
     const p = load(fx.card);
@@ -179,6 +234,20 @@ const cases = {
     opener.click(); await p.scan('4711'); await p.last().answer(200, data(ONE)); p.at('go').click(); await tick(); eq('an diesem Vorgang', p.last().url, '/api/v1/faults/f1/pending-parts');
     await p.last().answer(201, { success: true }); eq('geschlossen', dlg.hidden, true); eq('Liste neu', p.last().method + ' ' + p.last().url, 'GET /api/v1/faults/f1/pending-parts'); has('Statusleiste', p.status, 'ok: Reserviert');
     opener.click(); p.body.querySelector('[data-material-close]').click(); eq('Abbrechen', dlg.hidden, true);
+    opener.click(); await p.scan('4712'); await p.last().answer(200, data(TWO)); p.body.querySelector('[data-material-close]').click(); eq('nach dem Schließen leer', [p.at('sel').textContent, p.locs()].join('|'), '|-=Zuerst ein Teil wählen');
+  },
+  'Karte: Position ist schon entfernt': async () => {
+    const p = load(fx.card), list = p.body.querySelector('[data-material]'), x = id => ({ id, part_name: 'Lager ' + id, part_number: '1', qty: 1, reserved: true });
+    await p.last().answer(200, data(x('a'), x('b'))); list.querySelectorAll('button')[1].click(); await tick(); await p.last().answer(404, no('Diese Reservierung gibt es nicht mehr.'));
+    eq('lädt neu', p.last().method, 'GET'); await p.last().answer(200, data(x('b'))); eq('weg', list.textContent.includes('Lager a'), false); has('Meldung bleibt', list.textContent, 'Diese Reservierung gibt es nicht mehr.');
+    list.querySelectorAll('button')[1].click(); await tick(); eq('weiter bedienbar', p.last().method, 'DELETE'); await p.last().answer(200, { success: true }); await p.last().answer(200, data()); eq('Meldung weg', list.textContent.includes('gibt es nicht mehr'), false);
+  },
+  'Karte: erledigte Aufgabe mit Verbrauch': async () => {
+    const p = load(fx.rest), box = p.body.querySelector('[data-material-rest]'), get = s => p.calls.find(c => c.url.endsWith(s));
+    eq('erst zu', box.hidden, true); await get('parts-usage').answer(200, data({ part_name: 'Riemen', part_number: '4712', qty: 1, created_by_name: 'Tim' })); await get('pending-parts').answer(200, data());
+    eq('zeigt das Verbrauchte', box.hidden, false); has('Teil', box.textContent, 'Riemen (4712)');
+    const q = load(fx.rest), b2 = q.body.querySelector('[data-material-rest]'), g2 = s => q.calls.find(c => c.url.endsWith(s)); await g2('parts-usage').answer(200, data()); await g2('pending-parts').answer(200, data()); eq('ohne Teile keine Karte', b2.hidden, true);
+    const r = load(fx.rest), b3 = r.body.querySelector('[data-material-rest]'); await r.calls[0].answer(500, 'x'); eq('Ladefehler ist zu sehen', b3.hidden, false); has('Text', b3.textContent, 'Fehler beim Laden');
   },
   'Karte: erledigt und archiviert': async () => {
     const p = load(fx.closed), list = p.body.querySelector('[data-material]');

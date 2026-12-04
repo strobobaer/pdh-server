@@ -36,7 +36,16 @@ func TestMaterialScriptBehaviour(t *testing.T) {
 		"card":     card(false, materialView{Reserve: true, Remove: true}) + frag("work-part-dialog", nil),
 		"closed":   card(true, materialView{Remove: true}),
 		"archived": card(true, materialView{}),
+		// Aufgabe: Karte einer erledigten (task_detail.gohtml)
+		"rest": `<div class="card" data-material-rest hidden>` + card(true, materialView{Remove: true}) + `</div>`,
 	}
+	// Assistent: HTML und Skript der echten Vorlage getrennt
+	html, script, ok := strings.Cut(frag("completion-wizard", nil), "<script>")
+	if !ok {
+		t.Fatal("Assistent ohne Skript")
+	}
+	fx["wizard"] = regexp.MustCompile(`(?s)<style>.*?</style>`).ReplaceAllString(html, "")
+	fx["wizardJS"], _, _ = strings.Cut(script, "</script>")
 	b, err := json.Marshal(fx)
 	if err != nil {
 		t.Fatal(err)
