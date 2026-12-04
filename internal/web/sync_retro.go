@@ -171,7 +171,8 @@ func (h *Handler) syncRetroView(ctx context.Context, p *extsync.Profile, tab str
 }
 
 // syncRetroFingerprint: Einrichtung des Profils (Quelle, Regeln, Zuordnungen,
-// Nachschlagetabellen) – ändert sie sich nach der Vorschau, gilt diese nicht mehr.
+// Nachschlagetabellen, Zuordnungslisten) – ändert sie sich nach der Vorschau, gilt diese
+// nicht mehr.
 func (h *Handler) syncRetroFingerprint(ctx context.Context, p *extsync.Profile) (string, error) {
 	store := h.syncStore()
 	maps, err := store.ListMaps(ctx, p.ID)
@@ -182,7 +183,11 @@ func (h *Handler) syncRetroFingerprint(ctx context.Context, p *extsync.Profile) 
 	if err != nil {
 		return "", err
 	}
-	return extsync.ProfileFingerprint(p, lookups, maps), nil
+	targets, err := store.MapTargets(ctx, p.ID)
+	if err != nil {
+		return "", err
+	}
+	return extsync.RetroFingerprint(p, lookups, maps, targets), nil
 }
 
 // ── Aktionen ─────────────────────────────────────────────────────────────
@@ -298,7 +303,11 @@ func (h *Handler) syncRetroRun(profileID string, dry bool, userID string) {
 			if err != nil {
 				return errors.New("Einrichtung des Profils konnte nicht gelesen werden")
 			}
-			fp := extsync.ProfileFingerprint(p, lookups, maps)
+			targets, err := store.MapTargets(ctx, p.ID)
+			if err != nil {
+				return errors.New("Zuordnungslisten konnten nicht geladen werden")
+			}
+			fp := extsync.RetroFingerprint(p, lookups, maps, targets)
 			if dry {
 				h.syncRetro.update(profileID, func(j *syncRetroJob) { j.Fingerprint = fp })
 			} else {

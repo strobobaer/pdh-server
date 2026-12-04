@@ -94,6 +94,36 @@ func TestSyncRetroApplyNeedsPreview(t *testing.T) {
 	if loc := apply(); !strings.Contains(loc, "seit der Vorschau geändert") {
 		t.Fatalf("veraltete Vorschau: %s", loc)
 	}
+	// Ändert sich nach der Vorschau die Zuordnungsliste, gilt sie nicht mehr.
+	fresh := func() {
+		t.Helper()
+		fp, err := h.syncRetroFingerprint(ctx, syncGet(t, h, id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h.syncRetro.update(id, func(j *syncRetroJob) { j.Fingerprint = fp })
+	}
+	stale := func() bool { v := h.syncRetroView(ctx, syncGet(t, h, id), ""); return v.Stale && !v.CanApply }
+	fresh()
+	if stale() {
+		t.Fatal("frische Vorschau gilt als veraltet")
+	}
+	var cat string
+	if err := h.db.QueryRow(ctx, `INSERT INTO categories (name) VALUES ($1) RETURNING id::text`, "K "+id).Scan(&cat); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = h.db.Exec(context.Background(), `DELETE FROM categories WHERE id = $1::uuid`, cat) })
+	if err := h.syncStore().SetMapEntry(ctx, id, extsync.KindCategory, "12", cat); err != nil {
+		t.Fatal(err)
+	}
+	if loc := apply(); !stale() || !strings.Contains(loc, "seit der Vorschau geändert") {
+		t.Fatalf("geänderte Zuordnungsliste: veraltet %v, %s", stale(), loc)
+	}
+	fresh()
+	h.syncStore().NoteMapSeen(ctx, id, extsync.KindCategory, []string{"99"}) // nur gesehen: ändert nichts
+	if stale() {
+		t.Error("eine nur gesehene Nummer macht die Vorschau ungültig")
+	}
 	// Vorschau starten: der Auftrag läuft im Hintergrund und hält den Fehler fest.
 	loc := syncLocation(t, syncDo(h.SyncRetroPreviewWeb, "POST", "/sync/"+id+"/retro-preview-web", id, url.Values{"tab": {"target"}}, false))
 	if !strings.Contains(loc, "Vorschau wird erstellt") || !strings.Contains(loc, "tab=target") {

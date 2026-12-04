@@ -144,4 +144,34 @@ func TestMCPSyncDraftConflictOnStaleState(t *testing.T) {
 	if !strings.Contains(strings.Join(applied.Unresolved, "|"), "Vorgabewert Kategorie → Gibt es nicht") {
 		t.Errorf("Ergebnis: %v", applied.Unresolved)
 	}
+	// Die Nummer der Vorgabe kommt erst mit derselben Vorlage in die Liste: sie bleibt.
+	catName := "Kat " + nd.Name
+	if _, err := e.h.db.Exec(ctx, `INSERT INTO categories (name) VALUES ($1)`, catName); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = e.h.db.Exec(context.Background(), `DELETE FROM categories WHERE name = $1`, catName) })
+	tpl.Defaults = map[string]string{"category_id": "2"}
+	tpl.MapEntries = []extsync.TemplateMapEntry{{Kind: extsync.KindCategory, ForeignKey: "2", Target: catName}}
+	nl := &extsync.Profile{Name: fmt.Sprintf("zz-mcp-dfl %d", time.Now().UnixNano()), ConnectionID: e.connID, TargetType: "ticket"}
+	if applied, err = e.h.syncApplyTemplateWith(ctx, req, nl, tpl, syncApplyOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.GetProfile(ctx, applied.ProfileID); got == nil || got.Defaults["category_id"] != "2" || applied.Entries != 1 || len(applied.Unresolved) != 0 {
+		t.Errorf("Vorgabe aus der Liste derselben Vorlage: %+v, %+v", got, applied)
+	}
+	// Ein Datenbankfehler beim Prüfen bricht ab und löscht die Vorgabe nicht.
+	tpl.Defaults, tpl.MapEntries = map[string]string{"category_id": "Irgendwas"}, nil
+	dead, cancel := context.WithCancel(ctx)
+	cancel()
+	for _, f := range extsync.Fields("ticket") {
+		if f.Key != "category_id" {
+			continue
+		}
+		if err := store.CheckRefDefault(dead, "", f, "Irgendwas"); err == nil || errors.Is(err, extsync.ErrRefDefault) {
+			t.Errorf("Datenbankfehler gilt als unbekannter Wert: %v", err)
+		}
+		if err := store.CheckRefDefault(ctx, "", f, "Irgendwas "+nd.Name); !errors.Is(err, extsync.ErrRefDefault) {
+			t.Errorf("unbekannter Wert: %v", err)
+		}
+	}
 }
