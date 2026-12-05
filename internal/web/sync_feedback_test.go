@@ -214,7 +214,7 @@ func TestSyncFeedbackStep(t *testing.T) {
 			off[k] = v
 		}
 	}
-	if loc := post(off); !strings.Contains(loc, "Rückmeldung gespeichert") {
+	if loc := post(off); !strings.Contains(loc, "Rückmeldung ausgeschaltet") {
 		t.Fatalf("Ausschalten: %s", loc)
 	}
 	p = syncGet(t, h, id)
@@ -258,7 +258,7 @@ func TestSyncFeedbackOffWithoutForeignDB(t *testing.T) {
 		t.Fatalf("ohne Fremddatenbank eingeschaltet: %s", loc)
 	}
 	// Alle Haken heraus: ausgeschaltet, ohne die Fremddatenbank zu fragen.
-	if loc := post(url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}); !strings.Contains(loc, "Rückmeldung gespeichert") {
+	if loc := post(url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}); !strings.Contains(loc, "Rückmeldung ausgeschaltet") {
 		t.Fatalf("Haken heraus ohne Fremddatenbank: %s", loc)
 	}
 	if q := syncGet(t, h, id); q.Feedback == nil || q.Feedback.Active() || q.Feedback.DoneColumn != "resolved" || q.FeedbackFrom != nil {
@@ -275,6 +275,67 @@ func TestSyncFeedbackOffWithoutForeignDB(t *testing.T) {
 	}
 	if q := syncGet(t, h, id); q.Feedback.Active() || q.FeedbackFrom != nil {
 		t.Errorf("Knopf: %+v %v", q.Feedback, q.FeedbackFrom)
+	}
+}
+
+// Nur ausschalten lässt ein scharfes Profil scharf (Anwender 05.12.2026) – über den Knopf
+// und über „alle Haken heraus“. Wer dabei Angaben ändert, bekommt einen Entwurf.
+func TestSyncFeedbackOffKeepsArmed(t *testing.T) {
+	h, connID := syncFeedbackHandler(t, true)
+	id := syncWithSource(t, h, connID)
+	ctx := context.Background()
+	on := url.Values{"fb_sent": {"1"}, "fb_close": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}
+	post := func(form url.Values) string {
+		t.Helper()
+		return syncLocation(t, syncDo(h.SyncFeedbackWeb, "POST", "/sync/"+id+"/feedback-web", id, form, false))
+	}
+	arm := func() {
+		t.Helper()
+		syncMark(t, h, id, true, true)
+		if err := h.syncStore().Arm(ctx, id, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if loc := post(on); !strings.Contains(loc, "Rückmeldung gespeichert") {
+		t.Fatalf("Einschalten: %s", loc)
+	}
+	arm()
+	if loc := post(url.Values{"fb_off": {"1"}}); !strings.Contains(loc, "läuft unverändert weiter") {
+		t.Fatalf("Knopf: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.State != extsync.StateArmed || p.Feedback.Active() {
+		t.Fatalf("Knopf: Zustand %s, %+v", p.State, p.Feedback)
+	}
+	html := syncFeedbackPage(t, h, id, "feedback")
+	if strings.Contains(html, "Das Profil ist danach ein Entwurf") {
+		t.Error("Hinweis verspricht noch einen Entwurf nach dem Ausschalten")
+	}
+
+	// Alle Haken heraus, Angaben gleich: scharf bleibt scharf.
+	if loc := post(on); !strings.Contains(loc, "Rückmeldung gespeichert") {
+		t.Fatalf("wieder ein: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.State != extsync.StateDraft {
+		t.Fatalf("Einschalten: Zustand %s, erwartet Entwurf", p.State)
+	}
+	arm()
+	same := url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}
+	if loc := post(same); !strings.Contains(loc, "läuft unverändert weiter") {
+		t.Fatalf("Haken heraus: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.State != extsync.StateArmed {
+		t.Fatalf("Haken heraus: Zustand %s", p.State)
+	}
+
+	// Ausschalten und Wert ändern: Entwurf, und die Meldung sagt es.
+	post(on)
+	arm()
+	changed := url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"2"}, "fb_open_value": {"0"}}
+	if loc := post(changed); !strings.Contains(loc, "Angaben geändert") {
+		t.Fatalf("Haken heraus und geändert: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.State != extsync.StateDraft {
+		t.Errorf("Haken heraus und geändert: Zustand %s, erwartet Entwurf", p.State)
 	}
 }
 

@@ -285,7 +285,7 @@ func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite
 	if t == nil || p == nil {
 		return []RunError{{Message: "Aufbau der Tabelle ist nicht gelesen"}}
 	}
-	if ct := p.EffectiveCommentTable(); ct != nil {
+	if ct := p.SavedCommentTable(); ct != nil {
 		switch {
 		case !allowWrite:
 			bad("", "Kommentare: Schreiben ist an der Verbindung nicht erlaubt")

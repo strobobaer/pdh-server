@@ -532,8 +532,11 @@ func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *
 	if pl.UserID != nil && o.SystemUser != "" && *pl.UserID == o.SystemUser {
 		return done("") // vom Abgleich selbst
 	}
-	if pl.Action && (p.Feedback == nil || !p.Feedback.Actions) {
+	if (pl.Action || pl.Released) && (p.Feedback == nil || !p.Feedback.Actions) {
 		return done("") // Maßnahmen inzwischen ausgeschaltet
+	}
+	if pl.Resolving && !p.Feedback.Active() {
+		return done("") // Rückmeldung inzwischen ausgeschaltet: auch kein Lösungskommentar
 	}
 	if len(p.KeyColumns) != 1 {
 		if err := o.note(ctx, link, p, noteOutCompositeKey); err != nil {

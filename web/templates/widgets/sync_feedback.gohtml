@@ -84,7 +84,7 @@
   {{if .CanEdit}}
   <div class="sy-fb-actions">
     <button class="btn btn-primary" type="submit" {{if $off}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Rückmeldung speichern"}}</button>
-    <span class="sy-note">{{t "Geänderte Rückmeldung setzt das Profil auf „Entwurf“; es muss danach neu getestet werden."}}</span>
+    <span class="sy-note">{{t "Einschalten und geänderte Angaben setzen das Profil auf „Entwurf“; es muss danach neu getestet werden. Nur ausschalten lässt es laufen, wie es ist."}}</span>
   </div>
   {{end}}
 </form>
@@ -93,7 +93,7 @@
 <form method="POST" action="/sync/{{$p.ID}}/feedback-web" class="sy-fb-off">
   <input type="hidden" name="fb_off" value="1">
   <button class="btn" type="submit"><i class="ti ti-power"></i> {{t "Rückmeldung ausschalten"}}</button>
-  <span class="sy-note">{{t "Die Angaben bleiben stehen. Das Profil ist danach ein Entwurf – bitte testen und scharf schalten."}}</span>
+  <span class="sy-note">{{t "Die Angaben bleiben stehen. Das Profil läuft unverändert weiter."}}</span>
 </form>
 {{end}}
 {{end}}

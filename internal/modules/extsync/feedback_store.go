@@ -21,6 +21,36 @@ const (
 	closeWritten = "written" // steht im Fremdsystem
 )
 
+// noteFeedbackOff steht an Einträgen der Rückmeldung, die beim Ausschalten verworfen wurden.
+const noteFeedbackOff = "Rückmeldung ausgeschaltet – nicht gesendet"
+
+// discardFeedbackTx verwirft beim Ausschalten der Rückmeldung (in der Transaktion des
+// Speicherns) alle noch offenen Einträge der Rückmeldung an den Verknüpfungen des Profils:
+// Beenden, Wiederöffnen, Maßnahmen und Lösungskommentare. Sie gelten als erledigt (mit
+// Vermerk) – so hängt nichts, und nach erneutem Einschalten geht nichts Altes hinaus.
+// Gewöhnliche Kommentare und Feldänderungen bleiben. Ein Eintrag, den ein Lauf gerade in
+// diesem Augenblick sendet, kann noch hinausgehen.
+func discardFeedbackTx(ctx context.Context, tx pgx.Tx, profileID string) error {
+	if _, err := tx.Exec(ctx, `UPDATE sync_outbox o SET done_at = now(), last_error = $2
+		FROM sync_links l
+		WHERE l.id = o.link_id AND l.profile_id = $1 AND o.done_at IS NULL
+		  AND (o.kind IN ('close', 'reopen')
+		       OR (o.kind = 'comment' AND (o.payload->>'action' = 'true' OR o.payload->>'resolving' = 'true'
+		                                   OR o.payload->>'released' = 'true')))`,
+		profileID, noteFeedbackOff); err != nil {
+		return fmt.Errorf("abgleich: rückmeldung verwerfen: %w", err)
+	}
+	// Zurückgehaltene Maßnahmen (schon erledigt) verlieren ihre Marke: Kein späteres
+	// Beenden nach dem Wiedereinschalten stellt sie wieder ein (releaseActions).
+	if _, err := tx.Exec(ctx, `UPDATE sync_outbox o SET payload = o.payload - 'folded'
+		FROM sync_links l
+		WHERE l.id = o.link_id AND l.profile_id = $1 AND o.kind = 'comment' AND o.payload->>'folded' = 'true'`,
+		profileID); err != nil {
+		return fmt.Errorf("abgleich: rückmeldung verwerfen: %w", err)
+	}
+	return nil
+}
+
 // CommentPayload ist der Inhalt eines Eintrags „comment“: aus den Auslösern
 // pdh_sync_enqueue (Kommentar) und pdh_sync_feedback_action (Maßnahme) oder als
 // Lösungskommentar aus Store.FinishClose.
@@ -34,6 +64,9 @@ type CommentPayload struct {
 	Resolving bool   `json:"resolving,omitempty"` // Lösungstext beim Beenden
 	// Folded: zurückgehalten, weil der Lösungskommentar sie schon enthält.
 	Folded bool `json:"folded,omitempty"`
+	// Released: eine zurückgehaltene Maßnahme, die als gewöhnlicher Kommentar wieder
+	// eingestellt ist – sie gehört weiter zur Rückmeldung (Ausschalten verwirft sie).
+	Released bool `json:"released,omitempty"`
 }
 
 // FeedbackRecord liest, was das Beenden vom Vorgang braucht. Beendet ist er, solange
@@ -334,7 +367,8 @@ func (s *Store) releaseActions(ctx context.Context, q dbConn, linkID string, clo
 	if len(ids) == 0 {
 		return nil
 	}
-	if _, err := q.Exec(ctx, `UPDATE sync_outbox SET payload = payload - 'folded' - 'action', done_at = NULL, last_error = '', next_try_at = now()
+	if _, err := q.Exec(ctx, `UPDATE sync_outbox SET payload = (payload - 'folded' - 'action') || '{"released": true}'::jsonb,
+		done_at = NULL, last_error = '', next_try_at = now()
 		WHERE id = ANY($1) AND payload->>'folded' = 'true'`, ids); err != nil {
 		return fail(err)
 	}

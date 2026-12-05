@@ -12,6 +12,10 @@ import (
 // Beendet am, Beendet von, „Nur wenn …“); Maßnahmen gehen als Kommentar hinaus.
 // Speichern über POST /sync/{id}/feedback-web (sync.edit am Profil, gateRules).
 
+// syncFeedbackOffMsg: Meldung nach dem reinen Ausschalten – das Profil behält seinen
+// Zustand (Entscheidung des Anwenders 05.12.2026).
+const syncFeedbackOffMsg = "Rückmeldung ausgeschaltet – das Profil läuft unverändert weiter"
+
 // SyncFeedbackView: Daten des Reiters „Rückmeldung“.
 type SyncFeedbackView struct {
 	FB extsync.Feedback // angezeigte Angaben (gespeichert oder Vorbelegung)
@@ -117,19 +121,18 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	fail := func(msg string) { http.Redirect(w, r, syncBack(p.ID, "feedback", "", msg), http.StatusSeeOther) }
 	if r.FormValue("fb_off") == "1" {
-		msg := "Rückmeldung ausgeschaltet"
 		if p.Feedback.Active() {
 			f := p.Feedback.Copy()
 			f.Close, f.Actions = false, false
 			p.Feedback = f
+			// Nur ausschalten: Das Profil bleibt in seinem Zustand, offene Rückmeldungen
+			// werden verworfen (Store.SaveProfile, Anwender 05.12.2026).
 			if err := h.syncStore().SaveProfile(ctx, p, getUser(r).ID); err != nil {
 				fail(syncUserMessage(err))
 				return
 			}
-			// Geänderte Angaben machen das Profil zum Entwurf – auch ein scharfes (so gewollt).
-			msg += ". Das Profil ist danach ein Entwurf – bitte testen und scharf schalten"
 		}
-		http.Redirect(w, r, syncBack(p.ID, "feedback", msg, ""), http.StatusSeeOther)
+		http.Redirect(w, r, syncBack(p.ID, "feedback", syncFeedbackOffMsg, ""), http.StatusSeeOther)
 		return
 	}
 	if p.SourceTable == "" {
@@ -147,6 +150,7 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("fb_close") != "1" && r.FormValue("fb_actions") != "1" {
 		trim := strings.TrimSpace
 		only := syncRuleFromPrefix(r, 1)
+		wasActive, state := p.Feedback.Active(), p.State
 		p.Feedback = &extsync.Feedback{DoneColumn: trim(r.FormValue("fb_done_col")), DoneValue: trim(r.FormValue("fb_done_value")),
 			OpenValue: trim(r.FormValue("fb_open_value")), EndColumn: trim(r.FormValue("fb_end_col")), ByColumn: trim(r.FormValue("fb_by_col")),
 			Only: only}
@@ -154,7 +158,15 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 			fail(syncUserMessage(err))
 			return
 		}
-		http.Redirect(w, r, syncBack(p.ID, "feedback", "Rückmeldung gespeichert", ""), http.StatusSeeOther)
+		msg := "Rückmeldung gespeichert"
+		if wasActive {
+			// Nur ausgeschaltet: Zustand bleibt. Mit geänderten Angaben wird es ein Entwurf.
+			msg = syncFeedbackOffMsg
+			if q, err := h.syncStore().GetProfile(ctx, p.ID); err == nil && q.State != state {
+				msg = "Rückmeldung ausgeschaltet und Angaben geändert – das Profil ist danach ein Entwurf"
+			}
+		}
+		http.Redirect(w, r, syncBack(p.ID, "feedback", msg, ""), http.StatusSeeOther)
 		return
 	}
 	rd, _, cfg, closeFn, err := h.syncOpenReader(ctx, p.ConnectionID)

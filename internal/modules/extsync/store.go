@@ -94,7 +94,7 @@ func scanProfile(row pgx.Row) (*Profile, error) {
 			return nil, fmt.Errorf("kommentartabelle: %w", err)
 		}
 		p.CommentTable = &ct
-		p.CommentTable = p.EffectiveCommentTable()
+		p.CommentTable = p.SavedCommentTable()
 	}
 	return &p, nil
 }
@@ -201,7 +201,7 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 		keys = []string{}
 	}
 	var comment any
-	if ct := p.EffectiveCommentTable(); ct != nil {
+	if ct := p.SavedCommentTable(); ct != nil {
 		b, _ := json.Marshal(ct)
 		comment = b
 	}
@@ -255,23 +255,31 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 
 	// Rechte Seite eines UPDATE sieht immer die alten Werte: der Vergleich
 	// "alt IS DISTINCT FROM neu" erkennt Änderungen an Quelle/Ziel.
+	// Nur ausschalten ($28): Die Rückmeldung gilt dann als unverändert – das Profil bleibt
+	// in seinem Zustand (Anwender 05.12.2026).
 	const changed = `(connection_id, department_id, target_type, source_schema, source_table, key_columns,
 			COALESCE(change_column, ''), change_kind, filter_sql, window_days, defaults, comment_table, created_column, time_zone,
 			row_target_column, row_target_fault_value, template, row_target_rule,
-			row_target_rules, row_target_default, comment_rules, feedback)
+			row_target_rules, row_target_default, comment_rules, CASE WHEN $28::boolean THEN $26::jsonb ELSE feedback END)
 		IS DISTINCT FROM
 		($2::uuid, $3::uuid, $4::text, $5::text, $6::text, $7::text[], $8::text, $9::text, $10::text, $11::int,
 			$12::jsonb, $13::jsonb, $17::text, $18::text, $19::text, $20::text, $21::text, $22::jsonb,
 			$23::jsonb, $24::text, $25::jsonb, $26::jsonb)`
 	var oldZone, oldConn, oldSchema, oldTable string
 	var oldKeys []string
+	var oldFeedbackRaw []byte
 	// FOR UPDATE wartet auf Transaktionen, die gerade eine Verknüpfung des Profils
 	// anlegen (deren Fremdschlüsselprüfung hält FOR KEY SHARE), und hält neue auf,
 	// bis hier entschieden ist: Prüfen und Ändern sind damit eins (R31).
-	if err := tx.QueryRow(ctx, `SELECT time_zone, connection_id::text, source_schema, source_table, key_columns
-		FROM sync_profiles WHERE id = $1 FOR UPDATE`, p.ID).Scan(&oldZone, &oldConn, &oldSchema, &oldTable, &oldKeys); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT time_zone, connection_id::text, source_schema, source_table, key_columns, feedback
+		FROM sync_profiles WHERE id = $1 FOR UPDATE`, p.ID).Scan(&oldZone, &oldConn, &oldSchema, &oldTable, &oldKeys, &oldFeedbackRaw); err != nil {
 		return notFound(err, "profil speichern")
 	}
+	oldFeedback, err := parseFeedback(oldFeedbackRaw)
+	if err != nil {
+		return fmt.Errorf("abgleich: profil speichern: %w", err)
+	}
+	onlyOff := feedbackOnlyOff(oldFeedback, p.Feedback)
 	if oldConn != p.ConnectionID || oldSchema != p.SourceSchema || oldTable != p.SourceTable || !sameStrings(oldKeys, keys) {
 		var linked bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sync_links WHERE profile_id = $1)`, p.ID).Scan(&linked); err != nil {
@@ -304,12 +312,17 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 		p.ChangeColumn, p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
 		p.Name, p.IntervalMinutes, p.MaxNew, p.CreatedColumn, p.TimeZone,
 		p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules,
-		feedback, p.Feedback.Active())
+		feedback, p.Feedback.Active(), onlyOff)
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("abgleich: profil speichern: %w", ErrNotFound)
+	}
+	if oldFeedback.Active() && !p.Feedback.Active() {
+		if err := discardFeedbackTx(ctx, tx, p.ID); err != nil {
+			return err
+		}
 	}
 	if oldZone != p.TimeZone {
 		if _, err := tx.Exec(ctx, `UPDATE sync_links SET seen_mark = '', updated_at = now() WHERE profile_id = $1`, p.ID); err != nil {
@@ -398,7 +411,7 @@ func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error
 			return nil, fmt.Errorf("kommentartabelle: %w", err)
 		}
 		p.CommentTable = &ct
-		p.CommentTable = p.EffectiveCommentTable()
+		p.CommentTable = p.SavedCommentTable()
 	}
 	maps, err := listMaps(ctx, tx, id)
 	if err != nil {

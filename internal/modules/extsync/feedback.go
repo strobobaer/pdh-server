@@ -123,18 +123,52 @@ func (ct *CommentTable) KeepResolving(old *CommentTable) {
 	}
 }
 
-// EffectiveCommentTable liefert die Kommentartabelle, wie sie gilt: Die Spalte für
+// SavedCommentTable liefert die Kommentartabelle, wie sie gespeichert wird: Die Spalte für
 // „Lösung“ gehört zum Schritt „Rückmeldung“. Ist er nie gespeichert, fällt sie weg –
-// gespeichert, im Fingerabdruck, in Vorlage, Prüfung und Befehlen bleibt dann alles wie
-// vor 0.82.109. Liefert eine Kopie, wenn etwas wegfällt; nil bleibt nil.
+// gespeichert, im Fingerabdruck, in Vorlage und Prüfung bleibt dann alles wie vor 0.82.109.
+// Ist er gespeichert, aber ausgeschaltet, bleibt sie für das Wiedereinschalten stehen.
+// Liefert eine Kopie, wenn etwas wegfällt; nil bleibt nil.
+func (p *Profile) SavedCommentTable() *CommentTable {
+	if p.Feedback != nil {
+		return p.CommentTable
+	}
+	return withoutResolving(p.CommentTable)
+}
+
+// EffectiveCommentTable liefert die Kommentartabelle, wie sie beim Schreiben ins
+// Fremdsystem gilt: Ohne eingeschaltete Rückmeldung (nie gespeichert oder ausgeschaltet)
+// ohne Spalte für „Lösung“ – der Kommentar-Befehl ist dann genau der ohne Rückmeldung.
+// Ausschalten lässt das Profil laufen, wie es ist (Anwender 05.12.2026); deshalb darf die
+// gespeicherte Spalte dann nichts mehr bewirken.
 func (p *Profile) EffectiveCommentTable() *CommentTable {
-	ct := p.CommentTable
-	if ct == nil || p.Feedback != nil || ct.ResolvingColumn == "" {
+	if p.Feedback.Active() {
+		return p.CommentTable
+	}
+	return withoutResolving(p.CommentTable)
+}
+
+// withoutResolving: Kopie ohne Spalte für „Lösung“ (nil und ohne Spalte unverändert).
+func withoutResolving(ct *CommentTable) *CommentTable {
+	if ct == nil || ct.ResolvingColumn == "" {
 		return ct
 	}
 	c := *ct
 	c.ResolvingColumn = ""
 	return &c
+}
+
+// feedbackOnlyOff: Die neuen Angaben schalten eine eingeschaltete Rückmeldung nur aus –
+// alles andere ist gleich. Dann bleibt der Zustand des Profils (Anwender 05.12.2026:
+// „rückmeldung ausschalten schaltet nur die rückmeldung aus“).
+func feedbackOnlyOff(old, cur *Feedback) bool {
+	if !old.Active() || cur == nil || cur.Active() {
+		return false
+	}
+	off := *old
+	off.Close, off.Actions = false, false
+	a, errA := marshalFeedback(&off)
+	b, errB := marshalFeedback(cur)
+	return errA == nil && errB == nil && string(a) == string(b)
 }
 
 // isBitColumn: Ja/Nein-Spalte.

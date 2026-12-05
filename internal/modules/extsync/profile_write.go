@@ -250,7 +250,7 @@ func ProfileFingerprint(p *Profile, lookups []Lookup, maps []FieldMap) string {
 	}{Conn: p.ConnectionID, Target: p.TargetType, RowCol: p.RowTargetColumn, RowVal: p.RowTargetFaultValue,
 		Rule: p.RowRule, Rules: p.RowRules, RowDefault: p.RowDefault, Template: p.Template, Schema: p.SourceSchema, Table: p.SourceTable, Keys: p.KeyColumns,
 		Change: p.ChangeColumn, ChangeKind: p.ChangeKind, Created: p.CreatedColumn, Filter: p.FilterSQL,
-		Window: p.WindowDays, Comments: p.EffectiveCommentTable(), CommentRules: p.CommentRules, Feedback: p.Feedback.normalized(), TimeZone: p.TimeZone,
+		Window: p.WindowDays, Comments: p.SavedCommentTable(), CommentRules: p.CommentRules, Feedback: p.Feedback.normalized(), TimeZone: p.TimeZone,
 		Name: p.Name, Interval: p.IntervalMinutes, MaxNew: p.MaxNew}
 	if p.DepartmentID != nil {
 		v.Dept = *p.DepartmentID
