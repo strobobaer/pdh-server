@@ -62,12 +62,21 @@ func (w *twEnv) person(name string) string {
 
 func (w *twEnv) req(uid, method, target string, form url.Values) *httptest.ResponseRecorder {
 	w.t.Helper()
+	return w.reqH(uid, method, target, form, nil)
+}
+
+// reqH: wie req, mit zusätzlichen Kopfzeilen (z. B. HX-Request wie htmx).
+func (w *twEnv) reqH(uid, method, target string, form url.Values, hdr map[string]string) *httptest.ResponseRecorder {
+	w.t.Helper()
 	var r *http.Request
 	if form != nil {
 		r = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	} else {
 		r = httptest.NewRequest(method, target, nil)
+	}
+	for k, v := range hdr {
+		r.Header.Set(k, v)
 	}
 	rec := httptest.NewRecorder()
 	w.mux.ServeHTTP(rec, withUser(r, &users.User{ID: uid, Role: users.Role(w.role)}))
@@ -320,6 +329,14 @@ func TestTimeStopWebReportsError(t *testing.T) {
 	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Zeit gestoppt") || !w.row(run).running {
 		t.Errorf("fremde Zeit: %d %s", rec.Code, rec.Body.String())
 	}
+	// fremd, unbekannt und ungültig: derselbe Satz wie beim Ändern und Löschen (errTimeEntryHidden), 404
+	for what, id := range map[string]string{"fremd": run, "unbekannt": newRefUUID(), "ungültig": "kaputt"} {
+		rec := w.req(other, "POST", "/time/"+id+"/stop-web", nil)
+		head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), errTimeEntryHidden) || head != errTimeEntryHidden {
+			t.Errorf("%s: %d %q %s", what, rec.Code, head, rec.Body.String())
+		}
+	}
 	if rec := w.req(o, "POST", "/time/"+run+"/stop-web", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Zeit gestoppt") || w.row(run).running {
 		t.Errorf("eigene Zeit: %d %s", rec.Code, rec.Body.String())
 	}
@@ -353,6 +370,36 @@ func TestFaultStartTimeShowsSentence(t *testing.T) {
 		}
 	}
 	if n := w.n(`time_entries WHERE user_id = $1::uuid`, u); n != 0 {
+		t.Errorf("trotz Ablehnung gebucht: %d", n)
+	}
+}
+
+// Unter htmx (HX-Request) kommt eine Ablehnung mit 200, damit htmx den Baustein mit dem Satz einsetzt; die
+// Kopfzeile X-PDH-Error macht sie für die Statusleiste zur Ablehnung. Ohne htmx bleibt der Status.
+func TestTimeRefusalHtmxReadable(t *testing.T) {
+	w := newTWEnv(t)
+	u, other := w.person("twhx"), w.person("twhy")
+	now := time.Now()
+	w.entry(u, "belegt", now.Add(-10*time.Minute), tptr(now.Add(4*time.Minute))) // jeder Start jetzt überschneidet sich
+	hx := map[string]string{"HX-Request": "true"}
+	for _, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
+		target := p + newRefUUID() + "/time/start"
+		rec := w.reqH(u, "POST", target, nil, hx)
+		head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Die Zeit überschneidet sich mit deiner Buchung") || !strings.Contains(head, "überschneidet sich") {
+			t.Errorf("%s htmx: %d %q %s", p, rec.Code, head, rec.Body.String())
+		}
+		if rec := w.req(u, "POST", target, nil); rec.Code != http.StatusConflict {
+			t.Errorf("%s ohne htmx: %d", p, rec.Code)
+		}
+	}
+	run := w.entry(other, "Montage", now.Add(-20*time.Minute), nil)
+	rec := w.reqH(u, "POST", "/time/"+run+"/stop-web", nil, hx)
+	head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), errTimeEntryHidden) || head != errTimeEntryHidden || !w.row(run).running {
+		t.Errorf("Stopp fremd htmx: %d %q %s", rec.Code, head, rec.Body.String())
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid`, u); n != 1 {
 		t.Errorf("trotz Ablehnung gebucht: %d", n)
 	}
 }

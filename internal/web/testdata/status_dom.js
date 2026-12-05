@@ -183,22 +183,55 @@ const cases = {
   'Hinweis aus X-PDH-Notice': async () => {
     const NOTE = 'Die laufende Zeit „Montage“ wurde beendet.', ok = t => 'ok | ' + t + ' | Keine Fehler | 100%', plain = 'ok | Fertig | Keine Fehler | 100%';
     const head = t => ({ headers: { 'X-PDH-Notice': encodeURIComponent(t) } });
+    // gemerkt wird der Satz mit Zeitpunkt (JSON {t, m})
+    const memo = p => { const v = p.store.pdh_frame_note; if (v === undefined) return undefined; try { return JSON.parse(v).m; } catch (e) { return 'kein JSON: ' + v; } };
     for (const [what, r, want, kept] of [
       ['fetch 204 mit X-PDH-Notice', res(204, null, '', head(NOTE)), ok(NOTE), NOTE],
       ['fetch 200 mit X-PDH-Notice', res(200, '{}', JS, head(NOTE)), ok(NOTE), NOTE],
       ['fetch 200 mit Datenbanktext in X-PDH-Notice', res(200, '{}', JS, head(SQL)), plain, undefined],
       ['fetch 200 mit HTML in X-PDH-Notice', res(200, '{}', JS, head('<b>x</b>')), plain, undefined],
       ['fetch 200 mit kaputter X-PDH-Notice', res(200, '{}', JS, { headers: { 'X-PDH-Notice': '%E0%A4%A' } }), plain, undefined],
-    ]) { const p = load(); await send(p, r); eq(what, p.see(), want); eq(what + ', gemerkt', p.store.pdh_frame_note, kept); }
+    ]) { const p = load(); await send(p, r); eq(what, p.see(), want); eq(what + ', gemerkt', memo(p), kept); }
     for (const [what, x, want, kept] of [
       ['htmx 200 mit X-PDH-Notice', xhr(200, '<div>', HT, { 'X-PDH-Notice': encodeURIComponent(NOTE) }), ok(NOTE), NOTE],
       ['htmx 200 mit Datenbanktext in X-PDH-Notice', xhr(200, '<div>', HT, { 'X-PDH-Notice': encodeURIComponent(SQL) }), plain, undefined],
       ['htmx 409 mit X-PDH-Notice ist eine Ablehnung', xhr(409, 'belegt', TX, { 'X-PDH-Notice': encodeURIComponent(NOTE) }), why('Belegt'), undefined],
-    ]) { const p = load(); htmx(p, x); eq(what, p.see(), want); eq(what + ', gemerkt', p.store.pdh_frame_note, kept); }
+    ]) { const p = load(); htmx(p, x); eq(what, p.see(), want); eq(what + ', gemerkt', memo(p), kept); }
     // nach dem Neuladen einmal zeigen (beide Rahmen laden pdh-app.js)
-    const p = load('/time', { pdh_frame_note: NOTE }); eq('gelesen und entfernt', p.store.pdh_frame_note, undefined); p.fireWin('load');
+    const p = load('/time', { pdh_frame_note: JSON.stringify({ t: Date.now(), m: NOTE }) }); eq('gelesen und entfernt', p.store.pdh_frame_note, undefined); p.fireWin('load');
     eq('nach dem Neuladen', p.see().startsWith('ok | ' + NOTE + ' |'), true);
     const q = load('/time'); q.fireWin('load'); eq('ohne Hinweis keine Meldung', !!q.els['global-status-footer'], false);
+  },
+  // Zeit 1 (Nacharbeit): ein gemerkter Hinweis verfällt nach wenigen Sekunden – folgt kein Neuladen, erscheint
+  // er nie später auf einer anderen Seite
+  'gemerkter Hinweis verfällt': async () => {
+    const NOTE = 'Die laufende Zeit „Montage“ wurde beendet.', real = Date.now;
+    let now = 1e12; Date.now = () => now;
+    try {
+      const p = load(); await send(p, res(200, '{}', JS, { headers: { 'X-PDH-Notice': encodeURIComponent(NOTE) } }));
+      const kept = p.store.pdh_frame_note;
+      now += 3000; const q = load('/time', { pdh_frame_note: kept }); q.fireWin('load');
+      eq('nach 3 s', q.see().startsWith('ok | ' + NOTE + ' |'), true);
+      now += 20000; const r = load('/time', { pdh_frame_note: kept }); r.fireWin('load');
+      eq('nach 23 s nicht mehr', !!r.els['global-status-footer'], false); eq('nach 23 s entfernt', r.store.pdh_frame_note, undefined);
+      const s = load('/time', { pdh_frame_note: NOTE }); s.fireWin('load'); eq('ohne Zeitpunkt nicht', !!s.els['global-status-footer'], false);
+      const f = load('/time', { pdh_frame_note: JSON.stringify({ t: now + 60000, m: NOTE }) }); f.fireWin('load'); eq('Zeitpunkt in der Zukunft nicht', !!f.els['global-status-footer'], false);
+    } finally { Date.now = real; }
+  },
+  // Zeit 1 (Nacharbeit): eine Ablehnung unter htmx (200 oder 4xx mit X-PDH-Error) bleibt stehen – die
+  // after-request-Handler der Vorlage (z. B. „nach 1 s neu laden“) laufen nicht; ein Erfolg lädt wie bisher
+  'htmx: Ablehnung lädt die Seite nicht neu': async () => {
+    const SAY = 'Die Zeit überschneidet sich mit deiner Buchung von Mo 01.12. 10:00 bis 11:00.';
+    for (const [what, x, prevented, want] of [
+      ['200 mit X-PDH-Error', xhr(200, '<div>' + SAY + '</div>', HT, { 'X-PDH-Error': encodeURIComponent(SAY) }), true, why(SAY)],
+      ['409 mit X-PDH-Error', xhr(409, '<div>x</div>', HT, { 'X-PDH-Error': encodeURIComponent('Belegt.') }), true, why('Belegt.')],
+      ['Erfolg', xhr(200, '<div>ok</div>', HT), false, 'ok | Fertig | Keine Fehler | 100%'],
+      ['Erfolg mit Hinweis', xhr(200, '<div>ok</div>', HT, { 'X-PDH-Notice': encodeURIComponent('Die Zeit läuft schon.') }), false, 'ok | Die Zeit läuft schon. | Keine Fehler | 100%'],
+    ]) {
+      const p = load(); p.fire('htmx:beforeRequest', { elt: {}, xhr: x, requestConfig: { verb: 'post' } });
+      const e = p.fire('htmx:afterRequest', { xhr: x, elt: {} });
+      eq(what + ', Vorlage lädt nicht neu', e.defaultPrevented, prevented); eq(what, p.see(), want);
+    }
   },
   'Warnung und Fehler füllen den Balken nie': async () => {
     const p = load(); p.api.setGlobalStatus('warn', 'Keine Detailansicht', 100, 'x'); eq('Warnung', p.see(), 'warn | Keine Detailansicht | x | 0%'); eq('Text im Balken', p.label(), 'Keine Detailansicht');

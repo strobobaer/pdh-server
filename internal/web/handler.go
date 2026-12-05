@@ -3246,11 +3246,12 @@ func (h *Handler) FaultStartTime(w http.ResponseWriter, r *http.Request) {
 }
 
 // timeStartFragmentFail: Ablehnung beim Start an Störung, Ticket oder Aufgabe – der Satz im Baustein (format
-// mit einem %s) und in der Kopfzeile X-PDH-Error für die Statusleiste, Status nach timeFail.
+// mit einem %s) und in der Kopfzeile X-PDH-Error für die Statusleiste, Status nach timeFail (unter htmx 200,
+// htmxRefusalStatus).
 func (h *Handler) timeStartFragmentFail(w http.ResponseWriter, r *http.Request, err error, format string) {
 	code, msg := h.timeFail(r, err)
 	setErrHead(w, msg)
-	w.WriteHeader(code)
+	w.WriteHeader(htmxRefusalStatus(r, code))
 	fmt.Fprintf(w, format, esc(msg))
 }
 
@@ -4755,10 +4756,13 @@ func (h *Handler) TimeStopWeb(w http.ResponseWriter, r *http.Request) {
 	// volle Dauer (auch eine vergessene Zeit wird hier nicht gekappt), auf die freie Lücke gekürzt
 	res, err := h.time.StopWith(r.Context(), id, u.ID, time.Time{})
 	w.Header().Set("Content-Type", "text/html")
-	if err != nil { // fremd oder unbekannt 404, schon beendet oder abgelehnt 409
+	if err != nil { // fremd oder unbekannt 404 (gleicher Satz wie Ändern und Löschen), schon beendet oder abgelehnt 409
 		code, msg := h.timeFail(r, err)
+		if code == http.StatusNotFound {
+			msg = errTimeEntryHidden
+		}
 		setErrHead(w, msg)
-		w.WriteHeader(code)
+		w.WriteHeader(htmxRefusalStatus(r, code))
 		fmt.Fprintf(w, `<div style="color:var(--red);font-size:12px;padding:8px 0">%s</div>`, esc(msg))
 		return
 	}

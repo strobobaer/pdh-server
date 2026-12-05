@@ -858,11 +858,18 @@ function pdhShowRefusal(status, type, text, head, mirror) {
 function pdhNoticeText(head) {
   return head ? pdhErrText(200, '', '', head) : '';
 }
+// pdhRememberNote: Hinweis für die Seite nach einem Neuladen merken – mit Zeitpunkt; der Lesepunkt unten zeigt
+// ihn nur, wenn er höchstens pdhNoteTTL alt ist (folgt kein Neuladen, erscheint er nie später woanders).
+const pdhNoteTTL = 10000;
+function pdhRememberNote(text) {
+  try { window.sessionStorage.setItem('pdh_frame_note', JSON.stringify({ t: Date.now(), m: String(text) })); } catch(e) { /* ohne Speicher nur jetzt */ }
+}
+window.pdhRememberNote = pdhRememberNote;
 // pdhShowNotice: Hinweis in der Statusleiste zeigen und für die Seite nach einem Neuladen merken
 // (dort zeigt ihn der Lesepunkt unten einmal).
 function pdhShowNotice(text) {
   setGlobalStatus('ok', text, 100, 'Keine Fehler');
-  try { window.sessionStorage.setItem('pdh_frame_note', text); } catch(e) { /* ohne Speicher nur jetzt */ }
+  pdhRememberNote(text);
 }
 function csrfHeaders() {
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || TOKEN;
@@ -1178,7 +1185,13 @@ document.body.addEventListener('htmx:afterRequest', (event) => {
   if(gone && !counts) { /* alte Abmeldung: eine neuere Anfrage ist schon gelungen – nichts melden */ }
   else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
-  else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
+  else if(xhr && (xhr.status >= 400 || head)) {
+    pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
+    // Ablehnung mit X-PDH-Error (unter htmx auch mit 200, damit der Satz im Baustein steht): die
+    // after-request-Handler der Vorlage (hx-on::after-request, z. B. Neuladen) laufen nicht – sonst wäre der
+    // Satz gleich wieder weg. htmx schickt htmx:after-request nur, wenn htmx:afterRequest nicht abgebrochen ist.
+    if(head) event.preventDefault();
+  }
   else {
     const note = xhr ? pdhNoticeText(xhr.getResponseHeader('X-PDH-Notice')) : '';
     if(note) pdhShowNotice(note);
@@ -1194,12 +1207,18 @@ document.addEventListener('submit', (event) => {
   }, 0);
 });
 window.addEventListener('pageshow', (event) => { if(event.persisted) setGlobalStatus('ok', 'Bereit', 0, 'Keine Fehler'); });
-// Hinweis der vorigen Seite (pdhShowNotice, pdh-frame.js vor dem Neuladen): einmal zeigen, dann vergessen
+// Hinweis der vorigen Seite (pdhRememberNote, pdh-frame.js vor dem Neuladen): einmal zeigen, dann vergessen –
+// nur wenn er frisch ist (höchstens pdhNoteTTL alt); alte Form ohne Zeitpunkt nie
 try {
-  const pdhNote = window.sessionStorage.getItem('pdh_frame_note');
-  if(pdhNote) {
+  const pdhNoteRaw = window.sessionStorage.getItem('pdh_frame_note');
+  if(pdhNoteRaw !== null) {
     window.sessionStorage.removeItem('pdh_frame_note');
-    window.addEventListener('load', () => setGlobalStatus('ok', pdhNote));
+    let pdhNote = '';
+    try {
+      const v = JSON.parse(pdhNoteRaw), age = Date.now() - Number(v && v.t);
+      if(v && typeof v.m === 'string' && age >= 0 && age <= pdhNoteTTL) pdhNote = v.m;
+    } catch(e) { /* kein Zeitpunkt: verfallen */ }
+    if(pdhNote) window.addEventListener('load', () => setGlobalStatus('ok', pdhNote));
   }
 } catch(e) { /* ohne Speicher kein Hinweis */ }
 document.body.addEventListener('htmx:responseError', (event) => {

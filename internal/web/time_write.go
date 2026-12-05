@@ -54,6 +54,17 @@ func (h *Handler) timeFail(r *http.Request, err error) (int, string) {
 	return timeWriteStatus(err), h.errText(r, err)
 }
 
+// htmxRefusalStatus: Unter htmx (HX-Request) kommt eine Ablehnung mit 200 – htmx setzt den Baustein mit dem
+// Satz nur bei Erfolg ein. Die Kopfzeile X-PDH-Error (setErrHead) macht die Antwort für die Statusleiste
+// trotzdem zur Ablehnung, und pdh-app.js lässt dann die after-request-Handler der Vorlage aus (kein Neuladen,
+// das den Satz wieder entfernte). Ohne htmx (fetch, Schnittstelle) bleibt der Status.
+func htmxRefusalStatus(r *http.Request, code int) int {
+	if r.Header.Get("HX-Request") == "true" {
+		return http.StatusOK
+	}
+	return code
+}
+
 // timeNote: Hinweise zu einer Schreibaktion für die Person – beendete laufende Zeiten und Terminal-Arbeit,
 // vergessene Zeiten (nur bis zur Regelarbeitszeit oder gar nicht gebucht), gekürzte oder nicht gebuchte
 // Zeit, schon laufende Zeit. Mehrere mit Leerzeichen verbunden, "" ohne.
