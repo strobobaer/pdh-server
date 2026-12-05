@@ -290,7 +290,7 @@ func sightRecordTables() []string {
 
 // Freigaben: Wer eine davon benutzt, hält sich an die zentrale Sichtregel.
 var (
-	sightInfraOK  = []string{"sightSQL(", "sightCond(", "sightLockCond(", "sightInfraCond("}
+	sightInfraOK  = []string{"sightSQL(", "sightCond(", "sightLockCond(", "sightLockExpr(", "sightInfraCond("}
 	sightRecordOK = append(append([]string{}, sightInfraOK...), "idSight", "scopeAllowedIDs(", "recordInScope")
 )
 
@@ -544,6 +544,61 @@ func TestSightSQLEverywhere(t *testing.T) {
 	}
 }
 
+// sightLockExpr: Sperrteil für einen Ausdruck – einmal ausgewertet, Platzhalter ab $n+1.
+func TestSightLockExpr(t *testing.T) {
+	if c, a := sightLockExpr(nil, "x.y", 3); c != "" || a != nil {
+		t.Errorf("nil: %q %v", c, a)
+	}
+	if c, a := sightLockExpr(&deptScope{All: true}, "x.y", 3); c != "" || a != nil {
+		t.Errorf("ohne Sperre: %q %v", c, a)
+	}
+	if c, a := sightLockExpr(&deptScope{Broken: true, Blocked: []string{"b"}}, "x.y", 3); c != "((x.y) IS NULL)" || a != nil {
+		t.Errorf("Ladefehler: %q %v", c, a)
+	}
+	c, a := sightLockExpr(&deptScope{Blocked: []string{"b"}}, "CASE x END", 3)
+	if c != "COALESCE((CASE x END) <> ALL($4::uuid[]), true)" || len(a) != 1 {
+		t.Errorf("gesperrt: %q %v", c, a)
+	}
+	sightPlaceholdersOK(t, "sightLockExpr", c, a, 3)
+}
+
+// timeRecLockSQL: Sperre über den Vorgang der Buchung – mit geladener Liste der gesperrten Ziele,
+// ohne sie als Menge aller Arten mit Anlage in SQL, bei Ladefehler des Bau-Stands über den
+// Ausdruck (jeder Vorgang mit Anlage gesperrt).
+func TestTimeRecLockSQL(t *testing.T) {
+	if c, a := timeRecLockSQL(&deptScope{All: true}, nil, "te", 2); c != "" || a != nil {
+		t.Errorf("ohne Sperre: %q %v", c, a)
+	}
+	for _, recs := range [][]string{nil, {"r"}} {
+		if c, a := timeRecLockSQL(&deptScope{Broken: true}, recs, "te", 2); c != "(("+timeRecInfraSQL("te")+") IS NULL)" || a != nil {
+			t.Errorf("Ladefehler: %q %v", c, a)
+		}
+	}
+	withKinds := func(name, c string) {
+		for _, k := range timeRefInfra {
+			if in := strings.Contains(c, "'"+k.ref+"'"); in != (k.table != "" || k.self) {
+				t.Errorf("%s: %s genannt = %v: %s", name, k.ref, in, c)
+			}
+		}
+	}
+	c, a := timeRecLockSQL(&deptScope{Blocked: []string{"b"}}, nil, "te", 2)
+	withKinds("Menge in SQL", c)
+	if !strings.HasPrefix(c, "COALESCE((te.ref_type::text, te.ref_id) NOT IN (") || len(a) != 1 {
+		t.Errorf("Menge in SQL: %q %v", c, a)
+	}
+	sightPlaceholdersOK(t, "timeRecLockSQL", c, a, 2)
+	c, a = timeRecLockSQL(&deptScope{Blocked: []string{"b"}}, []string{"r1", "r2"}, "ws", 2)
+	withKinds("geladene Liste", c)
+	if !strings.Contains(c, "ws.ref_id IS NULL OR ws.ref_id <> ALL($3::uuid[])") || len(a) != 1 {
+		t.Errorf("geladene Liste: %q %v", c, a)
+	}
+	sightPlaceholdersOK(t, "timeRecLockSQL", c, a, 2)
+	// geladen, aber leer (keine Vorgänge): die Liste bleibt eine Liste, nie die Unterabfrage
+	if c, _ := timeRecLockSQL(&deptScope{Blocked: []string{"b"}}, []string{}, "te", 0); strings.Contains(c, "SELECT") {
+		t.Errorf("leere geladene Liste: %q", c)
+	}
+}
+
 // Der Wächter selbst: er erkennt das Lesen von .Departments auf den üblichen Wegen.
 func TestSightSQLEverywhereDetects(t *testing.T) {
 	src := `package web
@@ -594,6 +649,7 @@ func ok(x struct{ Departments []string }) { _ = x.Departments }
 		{"ausgenommene Art", "q := `FROM projects p JOIN it_assets a ON true`", false, ""},
 		{"Abteilung", "q := `JOIN infrastructure_department idp ON true`", true, ""},
 		{"Abteilung mit Sperrteil", "q := `JOIN infrastructure_department idp ON true`; c, _ := sightLockCond(s, \"x\", 0)", false, ""},
+		{"Vorgang mit Sperrausdruck", "q := `FROM faults f`; c, _ := sightLockExpr(s, \"f.infrastructure_id\", 0)", false, ""},
 		{"Abteilung mit recordInScope", "ok := h.recordInScope(r, \"fault\", id); q := `JOIN infrastructure_department idp ON true`", true, ""},
 	} {
 		infra, recs := sightNeeds(c.src, tables)

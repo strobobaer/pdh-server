@@ -124,6 +124,21 @@ func sightLockCond(s *deptScope, alias string, n int) (string, []any) {
 	return sightCondTable(&deptScope{All: true, Blocked: s.Blocked, Broken: s.Broken}, scopeTable{}, false, alias, n)
 }
 
+// sightLockExpr: derselbe Sperrteil wie sightLockCond für einen SQL-Ausdruck, der eine Anlage
+// liefert (NULL = keine Anlage), z. B. die Anlage des Vorgangs einer Zeitbuchung. Der Ausdruck
+// wird nur einmal ausgewertet. Gesperrt: Anlage in s.Blocked; bei Broken jede Anlage.
+func sightLockExpr(s *deptScope, expr string, n int) (string, []any) {
+	switch {
+	case s == nil:
+		return "", nil
+	case s.Broken:
+		return "((" + expr + ") IS NULL)", nil
+	case len(s.Blocked) > 0:
+		return fmt.Sprintf("COALESCE((%s) <> ALL($%d::uuid[]), true)", expr, n+1), []any{s.Blocked}
+	}
+	return "", nil
+}
+
 // sightCondTable baut die Regel. Achtung: infraRecordsCTE (infra_records.go) setzt sie für den
 // Reiter „Vorgänge“ je Anlage vorab nach – vis = sightInfraCond (Abteilung, Mitglied, Sperre),
 // unlocked = sightLockCond, Beteiligte über scopePeople. Wer hier etwas ändert, muss dort

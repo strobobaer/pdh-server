@@ -1,13 +1,15 @@
 # Ausnahmen von der zentralen Sichtregel (Abteilung und Bau-Sperre) – TestSightSQLEverywhere.
 # Eintragen muss sich jede Datei in internal/web (ohne _test.go), die infrastructure_department
 # abfragt oder eine Vorgangstabelle mit Anlage (scopeTables ohne constructionExempt) liest und
-# dabei weder sightSQL, sightCond, sightInfraCond, sightLockCond, idSight, scopeAllowedIDs noch
-# recordInScope… benutzt. Veraltete Einträge und Einträge ohne Datei sind Fehler.
+# dabei weder sightSQL, sightCond, sightInfraCond, sightLockCond, sightLockExpr, idSight,
+# scopeAllowedIDs noch recordInScope… benutzt. Veraltete Einträge und Einträge ohne Datei sind Fehler.
 #
 # Format: datei.go<TAB>Ziel<TAB>Grund (Muster wie terminal_*.go erlaubt)
 # Ziel:   „Aufgabe N“    = wird in Aufgabe N des Plans umgestellt bzw. geklärt
 #         „B2“           = kommt mit Paket B2 des Projektmodus
-#         „kein Vorgang“ = zeigt selbst keine Vorgänge an und darf bleiben
+#         „kein Vorgang“ = darf bleiben: die Datei liefert höchstens eine Kennung oder ein Ja/Nein,
+#                          deren Ziel selbst gesperrt ist – keinen Titel, keinen Inhalt, keinen
+#                          Anlagennamen (dazu die Quelle der Sperre und vom Anwender ausgenommene Typen)
 # Aufgabe 12 prüft, dass danach nur „B2“ und „kein Vorgang“ übrig sind.
 
 # Aufgabe 4: Datensatz-Rechte und Pfad-Sperren
@@ -25,13 +27,13 @@ infra_obligation_sight.go	Aufgabe 7	Sicht der Prüfpflichten über die Abteilung
 dashboard_widgets_calendar.go	Aufgabe 7	Wartungstermine (maintenance_plans) im Kalender-Widget
 
 # Aufgabe 11: Benachrichtigungen nur an Mitglieder
-microsoft_calendar.go	Aufgabe 11	Outlook-Abgleich exportiert zugewiesene Vorgänge
+microsoft_calendar.go	Aufgabe 11	Outlook-Abgleich exportiert zugewiesene Vorgänge (Titel, Anlage) – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
 broker.go	Aufgabe 11	Empfänger der Broker-Meldung zu einer neuen Aufgabe
 maintenance_notify.go	Aufgabe 11	Empfänger und Titel der Wartungs-Erinnerung
-maintenance_protocol.go	Aufgabe 11	Empfänger und Inhalt des Wartungsprotokolls per Mail
+maintenance_protocol.go	Aufgabe 11	Empfänger und Inhalt des Wartungsprotokolls per Mail – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
 pdh_system.go	Aufgabe 11	Empfänger von PDH-System-Nachrichten zu einer Aufgabe
 push.go	Aufgabe 11	Push-Nachrichten mit Titel und Anlage von Störungen und Tickets
-record_created.go	Aufgabe 11	Anlegen-Hinweis an Ersteller, Zuständige und Broker (Titel, Anlage)
+record_created.go	Aufgabe 11	Anlegen-Hinweis an Ersteller, Zuständige und Broker (Titel, Anlage) – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
 
 # Aufgabe 12: Abdeckung aller Wege
 user_detail.go	Aufgabe 12	offene Vorgänge einer Person auf der Benutzerseite
@@ -42,7 +44,6 @@ setup_report.go	Aufgabe 12	Rüstzeit-Auswertung
 easy_mode.go	Aufgabe 12	letzte Störungen und Tickets an den Anlagen des Easy-Modus
 costcenters_web.go	Aufgabe 12	Zahl offener Tickets und Störungen je Kostenstelle
 energy_thresholds.go	Aufgabe 12	Schlagwörter aller Tickets als Vorschläge (auch von Tickets an Anlagen im Bau)
-infra_esppdh.go	Aufgabe 12	ESPPDH-Geräte der Anlage samt Unteranlagen (eine Unteranlage kann im Bau sein)
 
 # B2: kommt mit Paket B2 des Projektmodus
 app_assets.go	B2	App: Anlagenliste, Abteilung über deptList
@@ -58,14 +59,15 @@ sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
 terminal_*.go	B2	Terminals: Abteilung, Vorgänge und Kennzahlen am Terminal
 leitstand_boards.go	B2	Leitstand: Tafeln mit Vorgängen
 global_dashboard_actions.go	B2	Leitstand: Zustand eines Vorgangs nach Kennung
-plant_watch.go	B2	Anlagenwächter: offene Störungen und Wartungen je Anlage
-setup_easy.go	B2	Rüsttasten: Störung einer Rüstzeit bzw. offene Störung der Anlage
+plant_watch.go	B2	Schnellübersicht (Festlegung 10): offene Störungen und Wartungen je Anlage; dieselbe Abfrage speist das Startseiten-Widget loadPlantWatch
+setup_easy.go	B2	Terminal und Easy-Modus: Störung einer Rüstzeit bzw. offene Störung der Anlage; die Web-Wege InfraSetupStartWeb/FinishWeb an der Anlage deckt das Schreibnetz von Aufgabe 5
+esppdh_store.go	B2	Speicherschicht der ESPPDH-Geräte (gesperrter Typ, Festlegung 14): die Web-Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec; Teilbaum-Wege über Schnellübersicht und Terminal
+infra_esppdh.go	B2	ESPPDH-Geräte an Anlagen: der Web-Reiter fragt nur die eine Anlage ab (geschützt über die Pfad-Sperren, Aufgaben 4 und 5); Teilbäume kommen aus Schnellübersicht (plant_watch_handshake.go) und Terminal (terminal_sensors.go)
 
-# kein Vorgang: zeigt selbst keine Vorgänge an
+# kein Vorgang
 construction_sight.go	kein Vorgang	Stand der Anlagen im Bau selbst (Quelle der Sperre)
 it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026
-esppdh_store.go	kein Vorgang	Speicherschicht; die Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec(esppdhRef)
 esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)
 network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt wird, Kennung des Freigabe-Tickets
 energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
-sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung)
+sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)

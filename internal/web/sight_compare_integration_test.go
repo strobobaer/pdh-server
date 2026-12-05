@@ -334,9 +334,10 @@ func TestInfraRecordsMatchAllowedIDs(t *testing.T) {
 // M4: Ohne Zwischenspeicher lädt constructionSnap jedes Mal frisch und warnt einmal je Prozess.
 func TestConstructionNoCacheWarnsOnce(t *testing.T) {
 	e := newSightCmpEnv(t)
-	var buf bytes.Buffer
+	buf := &lockedBuffer{}
 	prev := log.Logger
-	log.Logger = zerolog.New(&buf)
+	// SyncWriter + eigene Sperre: Hintergrund-Goroutinen früherer Tests schreiben evtl. gleichzeitig (-race)
+	log.Logger = zerolog.New(zerolog.SyncWriter(buf))
 	t.Cleanup(func() { log.Logger = prev })
 	constructionNoCacheOnce = sync.Once{}
 	h := &Handler{db: e.pool}
@@ -345,7 +346,25 @@ func TestConstructionNoCacheWarnsOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := strings.Count(buf.String(), "Zwischenspeicher fehlt"); n != 1 {
-		t.Errorf("Warnungen: %d\n%s", n, buf.String())
+	if out := buf.String(); strings.Count(out, "Zwischenspeicher fehlt") != 1 {
+		t.Errorf("Warnungen: %d\n%s", strings.Count(out, "Zwischenspeicher fehlt"), out)
 	}
+}
+
+// lockedBuffer: Puffer, der Schreiben und Lesen unter derselben Sperre hält.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
