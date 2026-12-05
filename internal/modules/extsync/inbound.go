@@ -1944,7 +1944,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	var ahead map[string]string
 	if len(dec.Apply) > 0 {
 		actx := ctx
-		if ownEndCleared(dec, link) {
+		if r.closeFeedback() && ownEndCleared(dec, link) {
 			actx = withOwnEnd(ctx)
 		}
 		vals, intended, notes := r.planApply(dec.Apply, pdhNow, c.mapped)

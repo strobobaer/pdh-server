@@ -282,7 +282,9 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 		return dec, nil, false, err
 	}
 	if r.retro == nil {
-		foreignReopens(dec, seen, link)
+		if r.closeFeedback() {
+			foreignReopens(dec, seen, link)
+		}
 		err := r.holdClose(ctx, &dec, link, pdhNow)
 		return dec, mapped, false, err
 	}

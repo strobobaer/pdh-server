@@ -26,12 +26,20 @@ import (
 // closeFields: Felder, die sagen, ob ein Vorgang beendet ist.
 var closeFields = []string{"status", "closed_at"}
 
+// closeFeedback: Ist „Beenden zurückmelden“ am Profil eingeschaltet? Nur dann gilt ein
+// gemerkter Stand der Rückmeldung (CloseState) – ein veralteter öffnet sonst einen
+// Vorgang, obwohl das Zurückmelden längst aus ist.
+func (r *inboundRun) closeFeedback() bool {
+	fb := r.p.Feedback
+	return fb != nil && fb.Close
+}
+
 // holdClose nimmt closeFields aus der Entscheidung, solange die Rückmeldung einer Person
 // wartet, und merkt sie in dec.Held. Gefragt wird nur, wenn die Entscheidung sie berührt –
 // dann frisch: Die Person kann den Vorgang beendet haben, nachdem die Seite gelesen war.
 // Sind sich beide Seiten schon einig, gibt es nichts zurückzuhalten.
 func (r *inboundRun) holdClose(ctx context.Context, dec *Decision, link *Link, pdhNow map[string]string) error {
-	if fb := r.p.Feedback; fb == nil || !fb.Close || link.RefID == nil {
+	if !r.closeFeedback() || link.RefID == nil {
 		return nil
 	}
 	touched := map[string]bool{}

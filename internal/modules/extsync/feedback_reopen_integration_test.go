@@ -206,3 +206,31 @@ func TestFeedbackRetro(t *testing.T) {
 		f.wantClosed(k, id, "dort geöffnet", false, "")
 	}
 }
+
+// Ist „Beenden zurückmelden“ ausgeschaltet, öffnet das Fremdsystem nichts mehr im PDH: Der
+// Stand der Rückmeldung von früher gilt dann nicht (er könnte veraltet sein).
+//
+// Rüstzeit, Reinigung und Stillstand: Dort entscheidet allein „Beendet am“. Am Ticket und an
+// der Störung öffnet auch der gewöhnliche Vergleich (Status im PDH seit dem letzten Lauf
+// unverändert, im Fremdsystem geändert) – das ist hier nicht gemeint.
+func TestForeignReopenNeedsFeedbackClose(t *testing.T) {
+	f := newFbEcho(t)
+	for i, k := range fbKinds {
+		if k.actionTable != "" {
+			continue
+		}
+		id := f.start(k, i+1)
+		f.finish(k, id, "Motor getauscht")
+		f.sent(true)
+		f.run(id)
+		if st := f.linkOf(id).CloseState; st == nil || st.Phase != closeWritten {
+			t.Fatalf("%s: Stand %+v, der Test prüft nichts", k.ref, st)
+		}
+		f.feedback(func(fb *Feedback) { fb.Close = false })
+		f.set(k, id, k.againSet) // im PDH weitergearbeitet, der Abschluss weicht vom geschriebenen ab
+		f.foreign(id, foreignOpen)
+		f.run(id)
+		f.wantClosed(k, id, "Rückmeldung aus, dort geöffnet", true, "")
+		f.feedback(func(fb *Feedback) { fb.Close = true })
+	}
+}
