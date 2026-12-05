@@ -18,7 +18,6 @@ leitstand_boards.go  Terminals, Leitstand: B2
 it_perm.go  IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026; Anlage nur über constructionInfraLabel
 perm_gate.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
 view_rights.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-time_list.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
 zeit_ziele.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
 infra_web.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
 infra_obligation_sight.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware

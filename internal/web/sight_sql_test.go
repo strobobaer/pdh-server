@@ -393,7 +393,7 @@ func TestSightSQLEverywhere(t *testing.T) {
 			t.Errorf("%s: .Departments eines deptScope gelesen – sightSQL/sightCond nehmen", pos)
 		}
 		if sqlMentions(src, "infrastructure_department") && !allowedFile(allow, f) &&
-			!strings.Contains(src, "sightSQL(") && !strings.Contains(src, "sightCond(") {
+			!strings.Contains(src, "sightSQL(") && !strings.Contains(src, "sightCond(") && !strings.Contains(src, "sightLockCond(") {
 			t.Errorf("%s: fragt infrastructure_department ab, ohne sightSQL/sightCond und ohne Eintrag in testdata/construction_allow.txt", f)
 		}
 	}

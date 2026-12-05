@@ -26,6 +26,9 @@ import (
 //     Anlage, ohne Anlage die der Person; Buchungen ohne Abteilung gelten für alle
 //     mit dem Recht (wie beim Ändern, mayEditOtherTime),
 //   - für Vorgesetzte die Zeiten ihrer Unterstellten.
+//
+// Fremde Buchungen an einer Anlage im Bau sehen nur Mitglieder des Projekts (Sperrteil der
+// Sichtregel, timeFilter.conds); eigene Buchungen immer, Buchungen ohne Anlage wie bisher.
 
 const (
 	timeTimelineMaxDays = 62 // längere Zeiträume ohne Zeitstrahl (sonst zehntausende Spalten)
@@ -81,6 +84,7 @@ type timeFilter struct {
 	viewAll bool     // Zeiten aller überall
 	deps    []string // Zeiten aller in diesen Abteilungen (samt Unterabteilungen)
 	subs    []string // Unterstellte
+	sight   *deptScope // Bau-Sperre (nil = keine): fremde Buchungen an gesperrten Anlagen ausgeblendet
 }
 
 // others: sieht die Person überhaupt fremde Zeiten?
@@ -167,6 +171,10 @@ func (h *Handler) timeScope(r *http.Request, f *timeFilter) error {
 	ctx := r.Context()
 	u := getUser(r)
 	f.uid = u.ID
+	// nur der Sperrteil zählt: die Abteilung regelt hier „Zeiten aller sehen“ selbst
+	if s := h.requestScope(r); s != nil && (s.Broken || len(s.Blocked) > 0) {
+		f.sight = s
+	}
 	if h.hasPerm(r, "timetracking.view_all") {
 		if h.actorIsAdmin(r) {
 			f.viewAll = true
@@ -218,18 +226,34 @@ func (f timeFilter) conds(a string, args *[]any, entries bool) []string {
 		*args = append(*args, v)
 		out = append(out, strings.ReplaceAll(cond, "$?", "$"+strconv.Itoa(len(*args))))
 	}
-	if !f.viewAll {
+	if !f.viewAll || f.sight != nil {
+		// eigene immer; fremde (Abteilung, Unterstellte, überall) nur, wenn ihre Anlage nicht im
+		// Bau gesperrt ist – Sperrteil der zentralen Sichtregel (sightLockCond) an der Anlage der
+		// Buchung, dieselbe Anlage, aus der auch ihre Abteilung kommt (timeEntryDepts)
 		*args = append(*args, f.uid)
-		vis := []string{fmt.Sprintf("%s.user_id = $%d::uuid", a, len(*args))}
-		if len(f.subs) > 0 {
+		own := fmt.Sprintf("%s.user_id = $%d::uuid", a, len(*args))
+		var others []string
+		if f.viewAll {
+			others = []string{"TRUE"}
+		}
+		if !f.viewAll && len(f.subs) > 0 {
 			*args = append(*args, f.subs)
-			vis = append(vis, fmt.Sprintf("%s.user_id::text = ANY($%d::text[])", a, len(*args)))
+			others = append(others, fmt.Sprintf("%s.user_id::text = ANY($%d::text[])", a, len(*args)))
 		}
-		if len(f.deps) > 0 {
+		if !f.viewAll && len(f.deps) > 0 {
 			*args = append(*args, f.deps)
-			vis = append(vis, timeDeptCond(a, len(*args), true))
+			others = append(others, timeDeptCond(a, len(*args), true))
 		}
-		out = append(out, "("+strings.Join(vis, " OR ")+")")
+		if len(others) == 0 {
+			out = append(out, "("+own+")")
+		} else {
+			oth := "(" + strings.Join(others, " OR ") + ")"
+			if lock, la := sightLockCond(f.sight, a, len(*args)); lock != "" {
+				*args = append(*args, la...)
+				oth = "(" + oth + " AND " + lock + ")"
+			}
+			out = append(out, "("+own+" OR "+oth+")")
+		}
 	}
 	if f.person != "" {
 		add(a+".user_id = $?::uuid", f.person)
