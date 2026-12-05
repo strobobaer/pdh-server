@@ -292,7 +292,8 @@ func g() { _ = windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.K
 func noWebViewBox() { _ = windows.ShellExecute(0, nil, nil, nil, nil, 1) }
 func trust(d *windows.WinTrustData) error { return windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, d) }
 var helper = wintrust.NewProc("WTHelperGetProvCertFromChain")
-func rename(h windows.Handle, b *byte) error { return windows.SetFileInformationByHandle(h, windows.FileRenameInfo, b, 1) }`
+func rename(h windows.Handle, b *byte) error { return windows.SetFileInformationByHandle(h, windows.FileRenameInfo, b, 1) }
+func secondName(a, b *uint16) error { return windows.CreateHardLink(a, b, 0) }`
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "gut.go", good, parser.ParseComments)
 	if err != nil {

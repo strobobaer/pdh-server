@@ -20,21 +20,32 @@ import (
 )
 
 // Selbst-Update (Entscheidung 1): Die Firma signiert die Programmdatei mit ihrem Zertifikat und lädt sie im PDH hoch;
-// der PC holt sie nach der Anmeldung in /s im Hintergrund (nur vom gekoppelten PDH, über client.program), prüft Größe,
-// SHA-256, Signatur (gleicher Unterzeichner wie die eigene Datei) und Version und legt sie als <Datei>.neu neben die
-// eigene. Getauscht wird erst beim nächsten Start (applyStaged), nach einer zweiten Prüfung über dasselbe Handle,
-// das auch umbenennt. Kein Selbst-Update bei IT-Installation, ohne eigenes Ziel, mit unsignierter eigener Datei
-// (Entwicklerbau) oder für eine ältere Version. Das Programm startet dabei nichts und ändert keine Einstellung.
+// der PC holt sie nach der Anmeldung in /s im Hintergrund (nur vom gekoppelten PDH, über client.program), schreibt
+// sie als <Datei>.laden, prüft Größe, SHA-256, Signatur (gleicher Unterzeichner wie die eigene Datei) und Version und
+// benennt sie erst danach, über das Handle der Prüfung, in <Datei>.neu um. Eingesetzt wird sie bei einem späteren
+// Lauf nach dessen erfolgreicher Anmeldung (applyStaged, im Hintergrund der Anzeige), nach einer zweiten Prüfung
+// über dasselbe Handle, das auch umbenennt; wirksam ist sie ab dem Start danach. Kein Selbst-Update bei
+// IT-Installation, ohne eigenes Ziel, mit unsignierter eigener Datei (Entwicklerbau), für eine ältere Version oder
+// für ein gesperrtes Gerät. Das Programm startet dabei nichts und ändert keine Einstellung.
 
 // maxUpdateSize: größte Programmdatei, die das Selbst-Update lädt.
 const maxUpdateSize = 32 << 20
 
-// newSuffix: geladene, geprüfte neue Programmdatei, die beim nächsten Start eingesetzt wird.
-const newSuffix = ".neu"
+const (
+	// newSuffix: geladene und vollständig geprüfte neue Programmdatei, die ein späterer Lauf einsetzt.
+	newSuffix = ".neu"
+	// loadSuffix: Datei, die gerade geladen und geprüft wird – nie eingesetzt; ein Rest davon wird beim Start gelöscht.
+	loadSuffix = ".laden"
+	// rejectSuffix: SHA-256 der zuletzt beim Einsetzen durchgefallenen Datei (dieselbe Datei wird nicht neu geladen).
+	rejectSuffix = ".abgelehnt"
+)
 
 var (
-	errNotSigned  = errors.New("nicht signiert")
-	errOwnNotSign = errors.New("eigene Programmdatei nicht signiert – kein Selbst-Update")
+	errNotSigned   = errors.New("nicht signiert")
+	errOwnNotSign  = errors.New("eigene Programmdatei nicht signiert – kein Selbst-Update")
+	errCertRevoked = errors.New("Zertifikat zurückgezogen")
+	errNoHardLinks = errors.New("Dateisystem ohne harte Verknüpfungen")
+	errRejected    = errors.New("diese Programmdatei ist schon einmal durchgefallen – nicht neu geladen")
 )
 
 // parseVersion liest x.y.z (genau drei Teile aus 1–9 Ziffern).
@@ -200,10 +211,12 @@ func hashHeld(h *heldFile) ([]byte, error) {
 	return s.Sum(nil), nil
 }
 
-// stageUpdate schreibt die geladene Datei als <exe>.neu, prüft Größe und SHA-256 und ruft verify an der fertig
+// stageUpdate schreibt die geladene Datei als <exe>.laden, prüft Größe und SHA-256 und ruft verify an der fertig
 // geschriebenen Datei. Während verify läuft, hält es die Datei so, dass niemand sie verändern, umbenennen oder löschen
-// kann, und prüft vorher über dieses Handle noch einmal die Prüfsumme (die geprüfte Datei ist die geschriebene).
-// Bei jedem Fehler bleibt keine .neu zurück.
+// kann, und prüft vorher über dieses Handle noch einmal die Prüfsumme (die geprüfte Datei ist die geschriebene). Erst
+// nach bestandener Prüfung benennt es sie über dasselbe Handle in <exe>.neu um: endet das Programm mittendrin (Maus
+// bewegt, Absturz, Strom weg), bleibt höchstens eine .laden zurück, die nie eingesetzt und beim Start gelöscht wird.
+// Bei jedem Fehler bleibt keine .laden zurück.
 func stageUpdate(exe string, data io.Reader, wantSHA string, size int64, verify func(path string) error) (err error) {
 	want, ok := parseSHA(wantSHA)
 	switch {
@@ -214,17 +227,17 @@ func stageUpdate(exe string, data io.Reader, wantSHA string, size int64, verify 
 	case exe == "":
 		return errors.New("kein Ziel")
 	}
-	neu := exe + newSuffix
-	if err := removeOwnFile(neu); err != nil {
+	load := exe + loadSuffix
+	if err := removeOwnFile(load); err != nil {
 		return err
 	}
-	out, err := os.OpenFile(neu, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	out, err := os.OpenFile(load, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
 	if err != nil {
 		return err
 	}
 	defer func() {
 		if err != nil {
-			_ = removeOwnFile(neu)
+			_ = removeOwnFile(load)
 		}
 	}()
 	s := sha256.New()
@@ -244,19 +257,20 @@ func stageUpdate(exe string, data io.Reader, wantSHA string, size int64, verify 
 	if werr != nil {
 		return werr
 	}
-	h, err := holdFile(neu, false)
+	h, err := holdFile(load, true)
 	if err != nil {
 		return err
 	}
+	defer h.Close() // vor dem Löschen der .laden (Aufschübe in umgekehrter Reihenfolge)
 	got, err := hashHeld(h)
 	if err == nil && !bytes.Equal(got, want) {
 		err = errors.New("Programmdatei nach dem Schreiben verändert")
 	}
 	if err == nil {
-		err = verify(neu)
+		err = verify(load)
 	}
-	if cerr := h.Close(); err == nil {
-		err = cerr
+	if err == nil {
+		err = moveHeld(h, exe+newSuffix, true) // erst jetzt: geprüft bereitgelegt
 	}
 	return err
 }
@@ -267,14 +281,15 @@ func regularFile(name string) bool {
 	return err == nil && fi.Mode().IsRegular() && !linkLike(fi)
 }
 
-// restoreAside schließt eine Lücke nach einem Absturz mitten im Tausch: fehlt die eigene Datei, liegen aber die zur
-// Seite gelegte (.alt) und die neue (.neu) noch da, kommt die alte zurück. Liegt nur .alt da (Rest vom Entfernen),
-// bleibt sie, wie sie ist.
+// restoreAside schließt eine Lücke nach einem Absturz mitten im Tausch auf einem Dateisystem ohne harte
+// Verknüpfungen (replaceOwnBy, Weg in zwei Schritten): fehlt die eigene Datei, liegen aber die zur Seite gelegte
+// (.alt) und die neue (.neu bzw. beim Ablegen .kopie) noch da, kommt die alte zurück. Liegt nur .alt da (Rest vom
+// Entfernen), bleibt sie, wie sie ist.
 func restoreAside(exe string) (bool, error) {
 	if _, err := os.Lstat(exe); !errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
-	if !regularFile(exe+oldSuffix) || !regularFile(exe+newSuffix) {
+	if !regularFile(exe+oldSuffix) || !(regularFile(exe+newSuffix) || regularFile(exe+copySuffix)) {
 		return false, nil
 	}
 	if err := renameFile(exe+oldSuffix, exe); err != nil {
@@ -283,16 +298,19 @@ func restoreAside(exe string) (bool, error) {
 	return true, nil
 }
 
-// applyStaged tauscht beim Start eine bereitgelegte neue Programmdatei ein: exe → .alt, .neu → exe (ohne Lücke am
-// Ziel, über replaceOwnBy). Vorher wird .neu über dasselbe Handle, das sie danach umbenennt, noch einmal geprüft
-// (gleicher Unterzeichner wie exe, neuere Version) – zwischen Prüfung und Tausch kann niemand sie ändern. Besteht sie
-// die Prüfung nicht, wird sie gelöscht. Eine nicht mehr laufende .alt wird weggeräumt.
+// applyStaged setzt eine bereitgelegte neue Programmdatei ein (über replaceOwnBy: am Ziel liegt in jedem Augenblick
+// eine vollständige Datei, die laufende darf es sein). Es läuft nach der erfolgreichen Anmeldung im Hintergrund der
+// Anzeige, nie vor dem ersten Fenster; wirksam ist die neue Datei ab dem nächsten Start. Vorher wird .neu über
+// dasselbe Handle, das sie danach umbenennt, noch einmal geprüft (gleicher Unterzeichner wie exe, neuere Version) –
+// zwischen Prüfung und Tausch kann niemand sie ändern. Besteht sie die Prüfung nicht, wird sie gelöscht und ihre
+// Prüfsumme gemerkt (.abgelehnt): dieselbe Datei wird nicht wieder geladen und beim nächsten Mal ohne Prüfung
+// verworfen. Eine nicht mehr laufende .alt wird weggeräumt; eine .laden nie angefasst.
 func applyStaged(exe string) (applied bool, err error) {
 	return applyStagedWith(exe, checkStaged)
 }
 
-// checkStaged: Prüfung vor dem Tausch – Signatur desselben Unterzeichners (Widerruf nur aus dem Zwischenspeicher,
-// geprüft wurde online beim Laden) und eine Version neuer als die des laufenden Programms.
+// checkStaged: Prüfung vor dem Tausch – Signatur desselben Unterzeichners (Widerruf online, wenn möglich) und eine
+// Version neuer als die des laufenden Programms.
 func checkStaged(own string, cand *heldFile) error {
 	if err := verifyHeldSigner(own, cand); err != nil {
 		return err
@@ -339,7 +357,16 @@ func applyStagedWith(exe string, check func(own string, cand *heldFile) error) (
 		return false, err // bleibt für den nächsten Start
 	}
 	defer h.Close()
-	if err := check(exe, h); err != nil {
+	sum, err := hashHeld(h)
+	if err == nil && rejectedSum(exe, sum) {
+		err = errRejected // schon einmal durchgefallen: ohne neue Prüfung weg
+	}
+	if err == nil {
+		if err = check(exe, h); err != nil {
+			markRejected(exe, sum)
+		}
+	}
+	if err != nil {
 		h.Close()
 		if rerr := removeOwnFile(neu); rerr != nil {
 			logf("neue Programmdatei nicht gelöscht: %v", rerr)
@@ -351,6 +378,70 @@ func applyStagedWith(exe string, check func(own string, cand *heldFile) error) (
 		return false, err
 	}
 	return true, nil
+}
+
+// rejectedSum: sum ist die zuletzt beim Einsetzen durchgefallene Datei (.abgelehnt neben exe).
+func rejectedSum(exe string, sum []byte) bool {
+	name := exe + rejectSuffix
+	if !regularFile(name) {
+		return false
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, 2*sha256.Size+8))
+	if err != nil {
+		return false
+	}
+	got, ok := parseSHA(strings.TrimSpace(string(b)))
+	return ok && len(sum) == sha256.Size && bytes.Equal(got, sum)
+}
+
+// markRejected merkt die Prüfsumme einer durchgefallenen Datei (ersetzt einen älteren Eintrag; nie über eine
+// Verknüpfung). Fehler nur im Protokoll: ohne Eintrag wird schlimmstenfalls noch einmal geladen und geprüft.
+func markRejected(exe string, sum []byte) {
+	if len(sum) != sha256.Size {
+		return
+	}
+	name := exe + rejectSuffix
+	if err := removeOwnFile(name); err != nil {
+		logf("Vermerk der abgelehnten Datei: %v", err)
+		return
+	}
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		logf("Vermerk der abgelehnten Datei: %v", err)
+		return
+	}
+	_, err = f.WriteString(hex.EncodeToString(sum))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		logf("Vermerk der abgelehnten Datei: %v", err)
+		_ = removeOwnFile(name)
+	}
+}
+
+// discardStaged verwirft eine bereitgelegte oder halb geladene neue Programmdatei (gesperrtes oder entferntes Gerät:
+// nichts mehr einsetzen).
+func discardStaged(exe string) error {
+	var errs []error
+	for _, s := range []string{newSuffix, loadSuffix} {
+		if err := removeOwnFile(exe + s); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// discardOnState: nach dieser Anmeldung wird eine bereitgelegte Datei verworfen – das Gerät ist gesperrt oder
+// entfernt (Bedingung 5). Der Zustand ist nur aus der Anmeldung bekannt, nicht gespeichert; deshalb setzt applyStaged
+// erst nach einer erfolgreichen Anmeldung ein.
+func discardOnState(st screenState) bool {
+	return st == stateLocked || st == stateRevoked
 }
 
 // updateTarget: die eigene Datei, die das Selbst-Update ersetzen darf – nur der Platz unter %LOCALAPPDATA%\Programs\PDH,
@@ -376,16 +467,16 @@ func verifyCandidate(own, cand, version string) error {
 	if err := verifySameSigner(own, cand); err != nil {
 		return err
 	}
-	f, err := os.Open(cand)
+	h, err := openForCheck(cand) // teilt das Löschen mit dem Halt der Datei (stageUpdate hält sie zum Umbenennen)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	st, err := f.Stat()
+	defer h.Close()
+	st, err := h.f.Stat()
 	if err != nil {
 		return err
 	}
-	got, err := peFileVersion(f, st.Size())
+	got, err := peFileVersion(h.f, st.Size())
 	if err != nil {
 		return err
 	}
@@ -409,6 +500,9 @@ func runUpdate(ctx context.Context, e updateEnv) (staged bool, err error) {
 	if !decideUpdate(e.own, e.offer, true, !ok) {
 		return false, nil
 	}
+	if want, ok := parseSHA(e.offer.SHA256); ok && rejectedSum(exe, want) {
+		return false, errRejected // erst eine neue Datei (andere Prüfsumme) wird wieder geladen
+	}
 	if !decideUpdate(e.own, e.offer, e.signed(exe) == nil, false) {
 		return false, errOwnNotSign // Entwicklerbau oder Signatur der eigenen Datei nicht prüfbar
 	}
@@ -422,17 +516,41 @@ func runUpdate(ctx context.Context, e updateEnv) (staged bool, err error) {
 	}()
 	serr := stageUpdate(exe, pr, offer.SHA256, offer.Size, func(p string) error { return e.verify(exe, p, offer.Version) })
 	pr.CloseWithError(errors.New("abgebrochen")) // ein noch schreibendes Laden endet
-	if ferr := <-fetched; ferr != nil {
-		return false, ferr
-	}
-	if serr != nil {
+	ferr := <-fetched
+	switch {
+	case serr != nil:
+		// der eigentliche Grund: scheitert das Laden, ist es derselbe Fehler (über die Leitung), scheitert die Prüfung
+		// vorher, meldet das Laden nur „abgebrochen“
 		return false, serr
+	case ferr != nil:
+		_ = removeOwnFile(exe + newSuffix) // Laden nicht sauber zu Ende: nichts bereitlassen
+		return false, ferr
 	}
 	return true, nil
 }
 
+// updateRound ist die eine Runde des Selbst-Updates nach einer erfolgreichen Anmeldung, im Hintergrund der Anzeige:
+// zuerst eine früher bereitgelegte Datei einsetzen (apply = applyStaged); wurde getauscht, wird in diesem Lauf nichts
+// mehr geladen, sonst lädt und prüft es ein neueres Angebot (runUpdate).
+func updateRound(ctx context.Context, e updateEnv, apply func(exe string) (bool, error)) (applied, staged bool, err error) {
+	if exe, ok := updateTarget(e.plan); ok {
+		applied, err = apply(exe)
+		if err != nil {
+			logf("Update nicht eingespielt: %v", err)
+		}
+		if applied {
+			return true, false, nil
+		}
+	}
+	if ctx.Err() != nil {
+		return false, false, ctx.Err()
+	}
+	staged, err = runUpdate(ctx, e)
+	return false, staged, err
+}
+
 // shouldStartUpdate: das Selbst-Update startet nur aus der laufenden Folienschau (nach erfolgreicher Anmeldung, also
-// nie für ein gesperrtes Gerät), höchstens einmal je Lauf und nicht, wenn in diesem Lauf schon getauscht wurde.
-func shouldStartUpdate(st screenState, started, applied bool) bool {
-	return st == stateShow && !started && !applied
+// nie für ein gesperrtes Gerät) und höchstens einmal je Lauf.
+func shouldStartUpdate(st screenState, started bool) bool {
+	return st == stateShow && !started
 }

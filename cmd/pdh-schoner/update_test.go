@@ -149,11 +149,11 @@ func TestStageAndApply(t *testing.T) {
 		probe := errors.New("Probe: nicht signiert")
 		var seen string
 		err := stageUpdate(exe, bytes.NewReader(neu), sum, int64(len(neu)), func(p string) error {
-			seen = readString(t, p) // geprüft wird die fertig geschriebene Datei
+			seen = readChecked(t, p) // geprüft wird die fertig geschriebene Datei
 			return probe
 		})
-		if !errors.Is(err, probe) || exists(exe+newSuffix) || seen != string(neu) {
-			t.Fatalf("%v .neu=%v gesehen=%q", err, exists(exe+newSuffix), seen)
+		if !errors.Is(err, probe) || exists(exe+newSuffix) || exists(exe+loadSuffix) || seen != string(neu) {
+			t.Fatalf("%v .neu=%v .laden=%v gesehen=%q", err, exists(exe+newSuffix), exists(exe+loadSuffix), seen)
 		}
 		if readString(t, exe) != "ALT" {
 			t.Fatal("eigene Datei verändert")
@@ -167,7 +167,8 @@ func TestStageAndApply(t *testing.T) {
 			checked = p
 			return nil
 		})
-		if err != nil || checked != exe+newSuffix || readString(t, exe+newSuffix) != string(neu) {
+		// geprüft wird unter .laden, bereit liegt sie erst danach als .neu
+		if err != nil || checked != exe+loadSuffix || readString(t, exe+newSuffix) != string(neu) || exists(exe+loadSuffix) {
 			t.Fatalf("%v %q", err, checked)
 		}
 		if readString(t, exe) != "ALT" {
@@ -197,6 +198,21 @@ func TestStageAndApply(t *testing.T) {
 			t.Fatalf("leerer Pfad: %v %v", applied, err)
 		}
 	})
+}
+
+// readChecked liest eine Datei wie die Prüfung (openForCheck: teilt das Löschen mit dem Halt beim Bereitlegen).
+func readChecked(t *testing.T, name string) string {
+	t.Helper()
+	h, err := openForCheck(name)
+	if err != nil {
+		t.Fatalf("%s: %v", filepath.Base(name), err)
+	}
+	defer h.Close()
+	b, err := io.ReadAll(h.f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 type errReader struct{ err error }
@@ -285,8 +301,8 @@ func TestApplyStagedKeepsOldOnFailure(t *testing.T) {
 	}
 }
 
-// Läuft die eigene Datei (wie der Bildschirmschoner selbst), wird sie zur Seite gelegt und beim nächsten Start
-// aufgeräumt; am Ziel entsteht keine Lücke.
+// Läuft die eigene Datei (wie der Bildschirmschoner selbst, der nach der Anmeldung einsetzt), bekommt sie den zweiten
+// Namen .alt, der Zielname wird in einem Schritt ersetzt; .alt wird beim nächsten Start aufgeräumt.
 func TestApplyStagedOverRunning(t *testing.T) {
 	needWindows(t)
 	la := fakeLocal(t)
@@ -420,7 +436,7 @@ func TestRunUpdate(t *testing.T) {
 			},
 			verify: func(own, cand, version string) error {
 				c.verify++
-				if normWin(own) != normWin(target) || cand != own+newSuffix || version != "9.0.0" {
+				if normWin(own) != normWin(target) || cand != own+loadSuffix || version != "9.0.0" {
 					return errors.New("falsche Angaben")
 				}
 				return nil
@@ -469,31 +485,36 @@ func TestRunUpdate(t *testing.T) {
 	}
 }
 
-// (5) Das Update startet nur aus der laufenden Folienschau, einmal je Lauf und nie nach einem Tausch in diesem Lauf.
+// (5) Das Update (Einsetzen wie Laden) startet nur aus der laufenden Folienschau, einmal je Lauf; gesperrt oder
+// entfernt wird eine bereitgelegte Datei verworfen.
 func TestShouldStartUpdate(t *testing.T) {
 	for st := stateShow; st <= stateGuard; st++ {
-		if got := shouldStartUpdate(st, false, false); got != (st == stateShow) {
+		if got := shouldStartUpdate(st, false); got != (st == stateShow) {
 			t.Errorf("Zustand %d: %v", st, got)
 		}
+		if got := discardOnState(st); got != (st == stateLocked || st == stateRevoked) {
+			t.Errorf("Verwerfen bei Zustand %d: %v", st, got)
+		}
 	}
-	if shouldStartUpdate(stateShow, true, false) || shouldStartUpdate(stateShow, false, true) {
-		t.Error("zweiter Start oder nach Tausch")
+	if shouldStartUpdate(stateShow, true) {
+		t.Error("zweiter Start")
 	}
 }
 
-// Entfernen räumt auch die Dateien des Updates (.neu, .alt) weg – nur eigene.
+// Entfernen räumt auch die Dateien des Updates (.neu, .alt, .laden, .abgelehnt) weg – nur eigene.
 func TestUninstallRemovesStaged(t *testing.T) {
 	needWindows(t)
 	la := fakeLocal(t)
 	target := filepath.Join(la, "Programs", "PDH", schoner.FileName)
-	for _, n := range []string{target, target + newSuffix, target + oldSuffix} {
+	all := []string{target, target + newSuffix, target + oldSuffix, target + loadSuffix, target + rejectSuffix}
+	for _, n := range all {
 		writeFile(t, n, "X")
 	}
 	writeFile(t, filepath.Join(la, "Programs", "PDH", "fremd.txt"), "fremd")
 	if res := uninstallWith(uninstallEnv{root: la}); res.Err != nil {
 		t.Fatal(res.Err)
 	}
-	for _, n := range []string{target, target + newSuffix, target + oldSuffix} {
+	for _, n := range all {
 		if exists(n) {
 			t.Errorf("%s bleibt", filepath.Base(n))
 		}

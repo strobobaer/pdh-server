@@ -174,8 +174,8 @@ func TestStageTrustTimeout(t *testing.T) {
 	if !errors.Is(err, errTrustTimeout) {
 		t.Fatalf("kein Zeitlimit: %v", err)
 	}
-	if exists(target + newSuffix) {
-		t.Fatal(".neu nach Zeitlimit liegen geblieben")
+	if exists(target+newSuffix) || exists(target+loadSuffix) {
+		t.Fatalf(".neu/.laden nach Zeitlimit liegen geblieben: %v %v", exists(target+newSuffix), exists(target+loadSuffix))
 	}
 	time.Sleep(2 * time.Second) // Prüfungen im Hintergrund enden lassen (Tempordner aufräumbar)
 }

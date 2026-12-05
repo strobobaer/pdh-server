@@ -29,39 +29,55 @@ var (
 )
 
 var (
-	// revocationOnline: Widerruf beim Laden online prüfen, wenn möglich (Tests: nur aus dem Zwischenspeicher, keine
-	// Verbindung nach außen).
+	// revocationOnline: Widerruf online prüfen, wenn möglich (Tests: nur aus dem Zwischenspeicher, keine Verbindung
+	// nach außen).
 	revocationOnline = true
-	// trustTimeout: längste Prüfung beim Laden (Widerruf online); trustTimeoutStaged: vor dem Tausch beim Start.
-	trustTimeout       = 60 * time.Second
-	trustTimeoutStaged = 10 * time.Second
+	// trustTimeout: längste Prüfung einer Datei (Widerruf online); beim Laden wie vor dem Tausch – beides läuft im
+	// Hintergrund der laufenden Anzeige.
+	trustTimeout = 60 * time.Second
 )
 
 var errTrustTimeout = errors.New("Prüfung der Signatur dauert zu lange")
 
 // holdFile öffnet path so, dass andere die Datei nur noch lesen können: weder schreiben noch umbenennen noch
 // löschen, solange sie gehalten wird (Freigabe nur FILE_SHARE_READ). forMove: dieses Handle darf sie selbst
-// umbenennen (DELETE). Verknüpfungen werden nicht verfolgt (FILE_FLAG_OPEN_REPARSE_POINT) und abgelehnt.
+// umbenennen (DELETE). Verknüpfungen werden nicht verfolgt (FILE_FLAG_OPEN_REPARSE_POINT) und abgelehnt, ebenso eine
+// Datei mit einem weiteren Namen (fremde harte Verknüpfung): eine bereitgelegte Datei hat genau einen.
 func holdFile(path string, forMove bool) (*heldFile, error) {
 	access := uint32(windows.GENERIC_READ)
 	if forMove {
 		access |= windows.DELETE
 	}
-	return openNoLink(path, access, windows.FILE_SHARE_READ)
+	return openNoLink(path, access, windows.FILE_SHARE_READ, true)
 }
 
 // openForCheck öffnet path nur zum Lesen für die Prüfung der Signatur. Löschen bleibt erlaubt: endet eine Prüfung
 // erst nach ihrem Zeitlimit, kann die geprüfte Datei trotzdem verworfen werden (sie war dann ungültig). Gegen
 // Verändern während der Prüfung schützt der äußere Halt (holdFile in stageUpdate bzw. applyStaged).
 func openForCheck(path string) (*heldFile, error) {
-	return openNoLink(path, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE)
+	return openNoLink(path, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_DELETE, false)
 }
 
-// openNoLink öffnet eine vorhandene gewöhnliche Datei, ohne Verknüpfungen zu folgen.
-func openNoLink(path string, access, share uint32) (*heldFile, error) {
-	p, err := windows.UTF16PtrFromString(path)
+// openNoLink öffnet eine vorhandene gewöhnliche Datei, ohne Verknüpfungen zu folgen. single: nur mit genau einem
+// Namen (keine weitere harte Verknüpfung).
+func openNoLink(path string, access, share uint32, single bool) (*heldFile, error) {
+	h, info, err := openInfo(path, access, share)
 	if err != nil {
 		return nil, err
+	}
+	if single && info.NumberOfLinks != 1 {
+		windows.CloseHandle(h)
+		return nil, fmt.Errorf("%s hat weitere harte Verknüpfungen", path)
+	}
+	return &heldFile{f: os.NewFile(uintptr(h), path), path: path}, nil
+}
+
+// openInfo öffnet path ohne Verknüpfungen zu folgen und liefert Handle und Dateiangaben; nur gewöhnliche Dateien.
+func openInfo(path string, access, share uint32) (windows.Handle, windows.ByHandleFileInformation, error) {
+	var info windows.ByHandleFileInformation
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, info, err
 	}
 	var h windows.Handle
 	for i := 0; ; i++ { // ein Virenscanner kann die frische Datei kurz zum Schreiben offen haben
@@ -73,18 +89,76 @@ func openNoLink(path string, access, share uint32) (*heldFile, error) {
 		time.Sleep(200 * time.Millisecond)
 	}
 	if err != nil {
-		return nil, err
+		return 0, info, err
 	}
-	var info windows.ByHandleFileInformation
 	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
 		windows.CloseHandle(h)
-		return nil, err
+		return 0, info, err
 	}
 	if info.FileAttributes&(windows.FILE_ATTRIBUTE_REPARSE_POINT|windows.FILE_ATTRIBUTE_DIRECTORY) != 0 {
 		windows.CloseHandle(h)
-		return nil, fmt.Errorf("%s ist keine gewöhnliche Datei", path)
+		return 0, info, fmt.Errorf("%s ist keine gewöhnliche Datei", path)
 	}
-	return &heldFile{f: os.NewFile(uintptr(h), path), path: path}, nil
+	return h, info, nil
+}
+
+// singleName: path ist eine gewöhnliche Datei mit genau einem Namen (keine fremde harte Verknüpfung).
+func singleName(path string) error {
+	h, info, err := openInfo(path, windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE)
+	if err != nil {
+		return err
+	}
+	windows.CloseHandle(h)
+	if info.NumberOfLinks != 1 {
+		return fmt.Errorf("%s hat weitere harte Verknüpfungen", path)
+	}
+	return nil
+}
+
+// linkAside legt alt als zweiten Namen (harte Verknüpfung) der eigenen Datei target an, bevor diese ersetzt wird: so
+// ist der Zielname nicht der letzte Name einer laufenden Programmdatei, und das Umbenennen mit Ersetzen tauscht sie in
+// einem Schritt aus – am Ziel liegt in jedem Augenblick eine vollständige Datei (alt oder neu). Nur, wenn target eine
+// gewöhnliche Datei mit genau einem Namen ist (keine fremde harte Verknüpfung, kein Reparse-Punkt), und nur, wenn alt
+// danach wirklich dieselbe Datei ist. errNoHardLinks: das Dateisystem kann es nicht.
+func linkAside(target, alt string) error {
+	th, ti, err := openInfo(target, windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE)
+	if err != nil {
+		return err
+	}
+	defer windows.CloseHandle(th) // gehalten bis nach der Prüfung: dieselbe Datei wie beim Anlegen
+	if ti.NumberOfLinks != 1 {
+		return fmt.Errorf("%s hat weitere harte Verknüpfungen", target)
+	}
+	a, err := windows.UTF16PtrFromString(alt)
+	if err != nil {
+		return err
+	}
+	b, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return err
+	}
+	if err := windows.CreateHardLink(a, b, 0); err != nil {
+		if errors.Is(err, windows.ERROR_NOT_SUPPORTED) || errors.Is(err, windows.ERROR_INVALID_FUNCTION) {
+			return errNoHardLinks
+		}
+		return err
+	}
+	ah, ai, err := openInfo(alt, windows.FILE_READ_ATTRIBUTES,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE)
+	if err == nil {
+		windows.CloseHandle(ah)
+		if ai.VolumeSerialNumber != ti.VolumeSerialNumber || ai.FileIndexHigh != ti.FileIndexHigh ||
+			ai.FileIndexLow != ti.FileIndexLow || ai.NumberOfLinks != 2 {
+			err = fmt.Errorf("%s ist nicht die eigene Datei", alt)
+		}
+	}
+	if err != nil {
+		_ = removeOwnFile(alt)
+		return err
+	}
+	return nil
 }
 
 // moveTo benennt die gehaltene Datei über ihr eigenes Handle um (SetFileInformationByHandle, FileRenameInfo): es
@@ -147,15 +221,15 @@ func verifySameSigner(own, candidate string) error {
 	return nil
 }
 
-// verifyHeldSigner ist verifySameSigner vor dem Tausch beim Start: die neue Datei wird über ihr gehaltenes Handle
-// geprüft (dasselbe, das sie danach umbenennt); der Widerruf nur aus dem Zwischenspeicher (kein Warten aufs Netz beim
-// Start des Bildschirmschoners – online geprüft wurde beim Laden).
+// verifyHeldSigner ist verifySameSigner vor dem Tausch: die neue Datei wird über ihr gehaltenes Handle geprüft
+// (dasselbe, das sie danach umbenennt), der Widerruf wieder online, wenn möglich – der Tausch läuft nach der
+// Anmeldung im Hintergrund der Anzeige, nie vor dem ersten Fenster.
 func verifyHeldSigner(own string, cand *heldFile) error {
 	oh, err := openForCheck(own)
 	if err != nil {
 		return fmt.Errorf("eigene Programmdatei: %w", err)
 	}
-	o, err := trustWithin(oh, own, false, trustTimeoutStaged)
+	o, err := trustWithin(oh, own, revocationOnline, trustTimeout)
 	if err != nil {
 		return fmt.Errorf("eigene Programmdatei: %w", err)
 	}
@@ -165,7 +239,7 @@ func verifyHeldSigner(own string, cand *heldFile) error {
 	if err := windows.DuplicateHandle(cur, windows.Handle(cand.f.Fd()), cur, &dup, 0, false, windows.DUPLICATE_SAME_ACCESS); err != nil {
 		return err
 	}
-	c, err := trustWithin(&heldFile{f: os.NewFile(uintptr(dup), cand.path), path: cand.path}, cand.path, false, trustTimeoutStaged)
+	c, err := trustWithin(&heldFile{f: os.NewFile(uintptr(dup), cand.path), path: cand.path}, cand.path, revocationOnline, trustTimeout)
 	if err != nil {
 		return fmt.Errorf("neue Programmdatei: %w", err)
 	}
@@ -197,6 +271,8 @@ func trustWithin(h *heldFile, path string, online bool, timeout time.Duration) (
 }
 
 // revocationUnknown: Windows konnte den Widerruf nicht prüfen (offline, keine Angabe) – nicht „zurückgezogen“.
+// CERT_E_REVOCATION_FAILURE ist der Sammelcode, mit dem WinVerifyTrust einen nicht erreichbaren Sperrlisten-Dienst
+// meldet; CRYPT_E_REVOKED und CERT_E_REVOKED sind nie „unbekannt“.
 func revocationUnknown(err error) bool {
 	var e syscall.Errno
 	if !errors.As(err, &e) {
@@ -219,8 +295,8 @@ func trustError(err error) error {
 	switch uint32(e) {
 	case uint32(windows.TRUST_E_NOSIGNATURE), uint32(windows.TRUST_E_SUBJECT_FORM_UNKNOWN), uint32(windows.TRUST_E_PROVIDER_UNKNOWN):
 		return errNotSigned
-	case uint32(windows.CRYPT_E_REVOKED):
-		return errors.New("Zertifikat zurückgezogen")
+	case uint32(windows.CRYPT_E_REVOKED), uint32(windows.CERT_E_REVOKED):
+		return errCertRevoked
 	case uint32(windows.TRUST_E_BAD_DIGEST):
 		return errors.New("Datei nach dem Signieren verändert")
 	}

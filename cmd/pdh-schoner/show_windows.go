@@ -68,11 +68,10 @@ type shower struct {
 	relogging bool // neue Anmeldung nach 401 läuft
 
 	updateStarted bool // Selbst-Update in diesem Lauf schon angestoßen
-	updateApplied bool // beim Start dieses Laufs wurde eine neue Programmdatei eingesetzt
 }
 
-// updateDelay: Wartezeit nach dem Anzeigen der Folien, bevor das Selbst-Update im Hintergrund lädt (die erste Folie
-// lädt zuerst).
+// updateDelay: Wartezeit nach dem Anzeigen der Folien, bevor das Selbst-Update im Hintergrund einsetzt bzw. lädt (die
+// erste Folie lädt zuerst).
 const updateDelay = 20 * time.Second
 
 var sh *shower
@@ -110,21 +109,8 @@ func (s *shower) after(d time.Duration, fn func()) {
 }
 
 func showMain(small bool, limit time.Duration) int {
-	// Selbst-Update: eine beim letzten Lauf bereitgelegte, geprüfte Programmdatei einsetzen – nur am eigenen Platz
-	// unter %LOCALAPPDATA%\Programs\PDH und nur, wenn das Programm von dort läuft (nie bei einer IT-Installation).
-	updateApplied := false
-	if exe, err := os.Executable(); err == nil {
-		if target, ok := updateTarget(currentPlan(exe)); ok {
-			applied, err := applyStaged(target)
-			switch {
-			case err != nil:
-				logf("Update nicht eingespielt: %v", err)
-			case applied:
-				logf("Update eingespielt – gilt ab dem nächsten Start")
-			}
-			updateApplied = applied
-		}
-	}
+	// Kein Selbst-Update vor dem ersten Fenster: ein Bildschirmschoner, der sperren soll, wartet nicht auf eine
+	// Prüfung. Eine bereitgelegte Datei setzt startUpdate nach der Anmeldung im Hintergrund ein.
 	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil {
 		logf("COM: %v", err)
 	}
@@ -137,7 +123,7 @@ func showMain(small bool, limit time.Duration) int {
 	pol := readPolicy()
 	host, _ := os.Hostname()
 	ctx, cancel := context.WithCancel(context.Background())
-	s := &shower{small: small, lang: uiLang(), ctx: ctx, cancel: cancel, updateApplied: updateApplied}
+	s := &shower{small: small, lang: uiLang(), ctx: ctx, cancel: cancel}
 	if dir != "" {
 		s.dataDir = filepath.Join(dir, slidesFolder)
 		s.ersatzDir = filepath.Join(dir, ersatzFolder) // Nachbar, nicht Unterordner (M10)
@@ -253,6 +239,9 @@ func (s *shower) apply(res session) {
 	}
 	s.sess = res
 	logf("Lage: %d", res.state)
+	if discardOnState(res.state) {
+		go discardOwnStaged() // gesperrt oder entfernt: eine bereitgelegte Datei nie mehr einsetzen
+	}
 	if res.state == stateShow {
 		if s.showSlides() {
 			s.after(renewDelay(res.login.RenewAfter), s.renew)
@@ -361,20 +350,23 @@ func (s *shower) showSlides() bool {
 	return true
 }
 
-// startUpdate prüft nach erfolgreicher Anmeldung einmal je Lauf im Hintergrund, ob das gekoppelte PDH eine neuere,
-// signierte Programmdatei anbietet, lädt sie (höchstens 32 MB, über den Ausweis dieser Anmeldung), prüft sie und
-// legt sie bereit; eingesetzt wird sie beim nächsten Start. Die Anzeige läuft dabei unverändert weiter, das Ergebnis
-// steht nur im Protokoll. Endet die Anzeige, bricht das Laden ab.
+// startUpdate läuft nach erfolgreicher Anmeldung einmal je Lauf im Hintergrund: zuerst setzt es eine früher
+// bereitgelegte, geprüfte Programmdatei ein (wirksam ab dem nächsten Start), sonst prüft es, ob das gekoppelte PDH eine
+// neuere, signierte Programmdatei anbietet, lädt sie (höchstens 32 MB, über den Ausweis dieser Anmeldung), prüft sie
+// und legt sie bereit. Die Anzeige läuft dabei unverändert weiter, das Ergebnis steht nur im Protokoll. Endet die
+// Anzeige, bricht das Laden ab.
 func (s *shower) startUpdate() {
-	if !shouldStartUpdate(s.sess.state, s.updateStarted, s.updateApplied) {
+	if !shouldStartUpdate(s.sess.state, s.updateStarted) {
 		return
 	}
 	s.updateStarted = true
-	c, ok := s.sess.conn.(*client)
-	if !ok || s.sess.login.Program == nil {
-		return
+	var offer *schoner.ProgramInfo
+	if s.sess.login.Program != nil {
+		o := *s.sess.login.Program
+		offer = &o
 	}
-	offer, pass := *s.sess.login.Program, s.sess.login.Pass
+	c, _ := s.sess.conn.(*client)
+	pass := s.sess.login.Pass
 	go func() {
 		select {
 		case <-time.After(updateDelay):
@@ -385,23 +377,41 @@ func (s *shower) startUpdate() {
 		if err != nil {
 			return
 		}
-		staged, err := runUpdate(s.ctx, updateEnv{
+		applied, staged, err := updateRound(s.ctx, updateEnv{
 			plan:   currentPlan(exe),
 			own:    schoner.ProgramVersion,
-			offer:  &offer,
+			offer:  offer,
 			signed: func(p string) error { _, err := signedBy(p); return err },
 			fetch: func(ctx context.Context, dst io.Writer, max int64) error {
+				if c == nil {
+					return errors.New("keine Verbindung zum PDH")
+				}
 				return c.program(ctx, pass, dst, max)
 			},
 			verify: verifyCandidate,
-		})
+		}, applyStaged)
 		switch {
+		case applied:
+			logf("Update eingespielt – gilt ab dem nächsten Start")
 		case err != nil:
 			logf("Selbst-Update: %v", err)
 		case staged:
-			logf("Selbst-Update: Version %s geprüft und bereitgelegt – wird beim nächsten Start eingesetzt", offer.Version)
+			logf("Selbst-Update: Version %s geprüft und bereitgelegt – wird nach der nächsten Anmeldung eingesetzt", offer.Version)
 		}
 	}()
+}
+
+// discardOwnStaged verwirft am eigenen Platz eine bereitgelegte neue Programmdatei (gesperrtes Gerät).
+func discardOwnStaged() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	if target, ok := updateTarget(currentPlan(exe)); ok {
+		if err := discardStaged(target); err != nil {
+			logf("bereitgelegtes Update nicht verworfen: %v", err)
+		}
+	}
 }
 
 // renew holt vor Ablauf einen neuen Ausweis; die Seite läuft dabei weiter.

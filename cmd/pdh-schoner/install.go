@@ -32,9 +32,10 @@ type installPlan struct {
 // maxProgramSize: größte Programmdatei, die abgelegt wird.
 const maxProgramSize = 256 << 20
 
-// Endungen neben der eigenen Datei: .alt = laufende Datei, die beim Ersetzen oder Entfernen zur Seite gelegt wurde
-// (beim nächsten Start gelöscht); .kopie = Zwischendatei beim Ablegen; .neu (newSuffix, update.go) = geprüfte neue
-// Fassung des Selbst-Updates.
+// Endungen neben der eigenen Datei: .alt = zweiter Name (harte Verknüpfung) bzw. beim Entfernen der neue Name der
+// laufenden Datei (beim nächsten Start gelöscht); .kopie = Zwischendatei beim Ablegen; im Selbst-Update (update.go)
+// .laden = gerade geladene, noch nicht fertig geprüfte Datei (nie eingesetzt), .neu = geprüfte neue Fassung,
+// .abgelehnt = Prüfsumme einer beim Einsetzen durchgefallenen Datei.
 const (
 	oldSuffix  = ".alt"
 	copySuffix = ".kopie"
@@ -244,37 +245,63 @@ func setAside(name string) error {
 	return nil
 }
 
-// replaceOwn setzt tmp als target ein, ohne dass am Ziel eine Lücke bleibt (M6): zuerst in einem Schritt (Umbenennen
-// ersetzt eine nicht laufende Datei); läuft die alte, wird sie nach .alt gelegt und tmp eingesetzt – scheitert das,
-// kommt die alte zurück. Die alte .alt wird gelöscht, wenn sie nicht mehr läuft.
+// replaceOwn setzt tmp als target ein, ohne dass am Ziel eine Lücke bleibt (M6, Bedingung 4): zuerst in einem Schritt
+// (Umbenennen ersetzt eine nicht laufende Datei); läuft die alte, bekommt sie vorher einen zweiten Namen .alt (harte
+// Verknüpfung), dann ersetzt dasselbe Umbenennen den Zielnamen – am Ziel liegt in jedem Augenblick die alte oder die
+// neue Datei, ganz. Die alte .alt wird gelöscht, wenn sie nicht mehr läuft.
 func replaceOwn(tmp, target string) error {
 	return replaceOwnBy(func(bool) error { return renameFile(tmp, target) }, target)
 }
 
+// linkOld legt den zweiten Namen .alt an (in Tests ersetzbar, um ein Dateisystem ohne harte Verknüpfungen oder einen
+// Abbruch nachzustellen).
+var linkOld = linkAside
+
 // replaceOwnBy ist replaceOwn mit einem eigenen Weg, die neue Datei an target zu setzen (place; replace: eine
 // vorhandene Datei am Ziel darf ersetzt werden). Das Selbst-Update setzt so über das Handle ein, mit dem es die neue
 // Datei geprüft hat.
+//
+// Ablauf, wenn die alte Datei läuft: (1) .alt = zweiter Name der alten Datei, (2) neue Datei ersetzt den Zielnamen,
+// (3) .alt weg, wenn möglich. Bricht es nach einem Schritt ab, liegt am Ziel weiter eine vollständige Datei. Nur auf
+// einem Dateisystem ohne harte Verknüpfungen gilt der alte Weg in zwei Schritten (Ziel → .alt, neue Datei → Ziel);
+// bricht er genau dazwischen ab, legt erst der nächste Start der Datei aus dem Download die alte zurück
+// (restoreAside über cleanupLeftovers) – Windows selbst startet dann nichts mehr.
 func replaceOwnBy(place func(replace bool) error, target string) error {
-	first := place(true)
-	if first == nil {
-		return nil
-	}
+	old := target + oldSuffix
 	fi, err := os.Lstat(target)
-	if errors.Is(err, os.ErrNotExist) {
-		return first // es gab keine alte Datei – das Scheitern hat einen anderen Grund
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return place(true) // es gibt keine alte Datei
+	case err != nil:
 		return err
-	}
-	if !fi.Mode().IsRegular() || linkLike(fi) {
+	case !fi.Mode().IsRegular() || linkLike(fi):
 		return fmt.Errorf("%s ist keine gewöhnliche Datei", filepath.Base(target))
 	}
-	old := target + oldSuffix
+	// ein alter zweiter Name (.alt, auch von einem abgebrochenen Tausch) zuerst weg; danach hat die eigene Datei genau
+	// einen Namen – ein weiterer wäre eine fremde harte Verknüpfung: dann kein Tausch
 	if err := removeOwnFile(old); err != nil {
 		return fmt.Errorf("alte Datei liegt noch und läuft: %v", err)
 	}
+	if err := singleName(target); err != nil {
+		return err
+	}
+	if place(true) == nil {
+		return nil
+	}
+	lerr := linkOld(target, old)
+	switch {
+	case lerr == nil:
+		if err := place(true); err != nil {
+			_ = removeOwnFile(old) // nur der zweite Name; die alte Datei bleibt am Ziel
+			return fmt.Errorf("Datei nicht ersetzbar: %v", err)
+		}
+		_ = removeOwnFile(old) // läuft sie noch, bleibt sie bis zum nächsten Start (cleanupLeftovers)
+		return nil
+	case !errors.Is(lerr, errNoHardLinks):
+		return fmt.Errorf("Datei nicht ersetzbar: %v", lerr)
+	}
 	if err := renameFile(target, old); err != nil {
-		return fmt.Errorf("Datei nicht ersetzbar: %v", first)
+		return fmt.Errorf("Datei nicht ersetzbar: %v", err)
 	}
 	if err := place(false); err != nil {
 		if rerr := renameFile(old, target); rerr != nil {
@@ -343,9 +370,10 @@ func placeFile(p installPlan) error {
 	return nil
 }
 
-// cleanupLeftovers löscht beim Start eine zur Seite gelegte alte Datei (.alt) neben der eigenen – nie die laufende.
-// Ist ein Tausch des Selbst-Updates mittendrin abgebrochen (eigene Datei fehlt, .alt und .neu liegen da), legt es die
-// alte Datei zurück, statt sie zu löschen (restoreAside).
+// cleanupLeftovers löscht beim Start eine zur Seite gelegte alte Datei (.alt) neben der eigenen – nie die laufende –
+// und den Rest eines abgebrochenen Ladens (.laden, nie eingesetzt). Ist ein Tausch auf einem Dateisystem ohne harte
+// Verknüpfungen mittendrin abgebrochen (eigene Datei fehlt, .alt und .neu bzw. .kopie liegen da), legt es die alte
+// Datei zurück, statt sie zu löschen (restoreAside). Nur Dateioperationen, keine Prüfung: der Start wartet nicht.
 func cleanupLeftovers(p installPlan) {
 	if p.Target == "" {
 		return
@@ -358,6 +386,9 @@ func cleanupLeftovers(p installPlan) {
 	old := own + oldSuffix
 	if normWin(old) == normWin(p.Source) {
 		return
+	}
+	if err := removeOwnFile(own + loadSuffix); err != nil {
+		logf("Rest eines abgebrochenen Updates bleibt: %v", err)
 	}
 	if restored, err := restoreAside(own); err != nil || restored {
 		if err != nil {
@@ -460,7 +491,7 @@ func uninstallWith(e uninstallEnv) (res uninstallResult) {
 	// eigene Datei
 	if dir, derr := realDirs(root, false, "Programs", "PDH"); derr == nil {
 		own := filepath.Join(dir, schoner.FileName)
-		for _, rest := range []string{copySuffix, newSuffix} {
+		for _, rest := range []string{copySuffix, newSuffix, loadSuffix, rejectSuffix} {
 			if rerr := removeOwnFile(own + rest); rerr != nil {
 				errs = append(errs, rerr)
 			}
