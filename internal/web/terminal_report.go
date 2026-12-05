@@ -212,8 +212,8 @@ func (h *Handler) TerminalReportSubmit(typ string) http.HandlerFunc {
 		back := func(code string) { http.Redirect(w, r, self+"?m="+url.QueryEscape(code), http.StatusSeeOther) }
 		ctx := r.Context()
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-			r.Body = http.MaxBytesReader(w, r.Body, easyPhotoMax*recordPhotoMaxSize+(1<<20))
-			if err := r.ParseMultipartForm(8 << 20); err != nil {
+			r.Body = http.MaxBytesReader(w, r.Body, terminalFormMax)
+			if err := r.ParseMultipartForm(terminalFormMem); err != nil {
 				back("err")
 				return
 			}

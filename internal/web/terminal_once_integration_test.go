@@ -128,10 +128,28 @@ func TestTerminalWizOncePanic(t *testing.T) {
 		h.terminalWizOnce(httptest.NewRecorder(), onceReq("/terminal/assistent/stoerung", url.Values{"once": {key}}), uid, "x",
 			func() (int, terminalWizReply) { panic("boom") })
 	}()
-	var n int
-	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM request_once WHERE token = $1::uuid`, pageOnceToken("terminal", uid, key)).Scan(&n))
-	if n != 0 {
-		t.Fatalf("offener Eintrag nach Panik: %d", n)
+	// Eintrag bleibt offen: derselbe Schlüssel ist busy, nach der Frist unklar, do läuft nicht erneut
+	old := terminalOnceWait
+	terminalOnceWait = 300 * time.Millisecond
+	t.Cleanup(func() { terminalOnceWait = old })
+	again := 0
+	run := func() (int, terminalWizReply) {
+		w := httptest.NewRecorder()
+		h.terminalWizOnce(w, onceReq("/terminal/assistent/stoerung", url.Values{"once": {key}}), uid, "x",
+			func() (int, terminalWizReply) { again++; return 200, terminalWizReply{OK: true} })
+		var rep terminalWizReply
+		_ = json.Unmarshal(w.Body.Bytes(), &rep)
+		return w.Code, rep
+	}
+	if c, r := run(); c != 409 || !r.Busy {
+		t.Fatalf("nach Panik: %d %+v", c, r)
+	}
+	e.exec(`UPDATE request_once SET created_at = NOW() - INTERVAL '3 minutes' WHERE token = $1::uuid`, pageOnceToken("terminal", uid, key))
+	if c, r := run(); c != 200 || !r.Unclear {
+		t.Fatalf("nach Frist: %d %+v", c, r)
+	}
+	if again != 0 {
+		t.Fatalf("do lief nach der Panik erneut: %d", again)
 	}
 }
 

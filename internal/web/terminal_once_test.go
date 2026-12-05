@@ -89,6 +89,28 @@ func TestTerminalOnceKeyMultipart(t *testing.T) {
 	}
 }
 
+// Zu großer Körper: 413 als JSON, do() läuft nicht.
+func TestTerminalWizOnceTooBig(t *testing.T) {
+	body := &bytes.Buffer{}
+	mw := multipart.NewWriter(body)
+	fw, _ := mw.CreateFormFile("files", "a.bin")
+	_, _ = fw.Write(make([]byte, terminalFormMax+1024))
+	_ = mw.WriteField("once", strings.Repeat("ab", 8))
+	_ = mw.Close()
+	r := httptest.NewRequest(http.MethodPost, "/terminal/assistent/stoerung", body)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	w := httptest.NewRecorder()
+	ran := false
+	(&Handler{}).terminalWizOnce(w, r, "u", "x", func() (int, terminalWizReply) { ran = true; return 200, terminalWizReply{OK: true} })
+	if ran || w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("ran=%v code=%d body=%s", ran, w.Code, w.Body.String())
+	}
+	var rep terminalWizReply
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || rep.OK || rep.Error == "" || rep.Step == "" {
+		t.Fatalf("Antwort %s (%v)", w.Body.String(), err)
+	}
+}
+
 func TestTerminalWantsJSON(t *testing.T) {
 	r := httptest.NewRequest(http.MethodPost, "/x", nil)
 	if terminalWantsJSON(r) {

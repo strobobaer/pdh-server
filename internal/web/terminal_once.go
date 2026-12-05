@@ -40,21 +40,37 @@ var terminalOnceRe = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
 
 // terminalOnceKey liest die Einmal-Kennung aus dem Formularfeld „once“ (nur Formularkörper).
 func terminalOnceKey(r *http.Request) string {
+	k, _ := terminalOnceKeyRead(nil, r)
+	return k
+}
+
+// Grenzen für Formulare des Terminals: Gesamtgröße (wie das Melden mit Foto, terminal_report.go)
+// und Arbeitsspeicher beim Parsen.
+const (
+	terminalFormMax = easyPhotoMax*recordPhotoMaxSize + (1 << 20)
+	terminalFormMem = 8 << 20
+)
+
+// terminalOnceKeyRead liest die Kennung und begrenzt vorher den Körper (auch multipart);
+// ein Fehler (z. B. zu groß) wird gemeldet, damit der Aufrufer nicht ungeschützt ausführt.
+func terminalOnceKeyRead(w http.ResponseWriter, r *http.Request) (string, error) {
 	if r.PostForm == nil {
+		r.Body = http.MaxBytesReader(w, r.Body, terminalFormMax)
+		var err error
 		if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-			// gleiche Grenze wie das Melden mit Foto (terminal_report.go)
-			if err := r.ParseMultipartForm(8 << 20); err != nil {
-				return ""
-			}
-		} else if err := r.ParseForm(); err != nil {
-			return ""
+			err = r.ParseMultipartForm(terminalFormMem)
+		} else {
+			err = r.ParseForm()
+		}
+		if err != nil {
+			return "", err
 		}
 	}
 	v := r.PostForm.Get("once")
 	if !terminalOnceRe.MatchString(v) {
-		return ""
+		return "", nil
 	}
-	return v
+	return v, nil
 }
 
 // terminalOnceClaim trägt die Kennung ein oder wartet auf den Ausgang des ersten Versuchs.
@@ -115,8 +131,11 @@ func (h *Handler) terminalOnceSettle(ctx context.Context, uid, path, key string,
 	ctx = context.WithoutCancel(ctx)
 	token := pageOnceToken("terminal", uid, key)
 	if ok {
-		if _, err := h.db.Exec(ctx, `UPDATE request_once SET path = path || $2 WHERE token = $1::uuid AND path = $3`, token, terminalOnceOK, path); err != nil {
+		tag, err := h.db.Exec(ctx, `UPDATE request_once SET path = path || $2 WHERE token = $1::uuid AND path = $3`, token, terminalOnceOK, path)
+		if err != nil {
 			componentLog("terminal").Warn().Err(err).Str("path", path).Msg("Einmal-Kennung: Erfolg konnte nicht vermerkt werden")
+		} else if tag.RowsAffected() == 0 {
+			componentLog("terminal").Warn().Str("path", path).Msg("Einmal-Kennung: Eintrag zum Vermerken des Erfolgs nicht gefunden")
 		}
 		return
 	}
@@ -153,7 +172,17 @@ func terminalWizSend(w http.ResponseWriter, status int, rep terminalWizReply) {
 
 // terminalWizOnce führt do genau einmal je Einmal-Kennung aus und antwortet als JSON.
 func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, doneMsg string, do func() (int, terminalWizReply)) {
-	key := terminalOnceKey(r)
+	key, kerr := terminalOnceKeyRead(w, r)
+	if kerr != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
+		status := http.StatusBadRequest
+		msg := "Das hat nicht geklappt – bitte nochmal versuchen."
+		var tooBig *http.MaxBytesError
+		if errors.As(kerr, &tooBig) {
+			status, msg = http.StatusRequestEntityTooLarge, "Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden."
+		}
+		terminalWizSend(w, status, terminalWizReply{Step: "foto", Error: msg})
+		return
+	}
 	if key == "" {
 		status, rep := do()
 		terminalWizSend(w, status, rep)
@@ -179,14 +208,14 @@ func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, d
 		terminalWizSend(w, http.StatusConflict, terminalWizReply{Busy: true, Step: "pruefen",
 			Error: "Wird noch gespeichert – bitte gleich nochmal versuchen."})
 	default:
-		settled := false
-		defer func() { // Panik in do(): kein offener Eintrag zurücklassen, Panik weiterreichen
-			if !settled {
-				h.terminalOnceSettle(r.Context(), uid, path, key, false)
+		returned := false
+		defer func() { // Panik in do(): Eintrag bleibt offen (vielleicht ist schon gespeichert), Panik weiterreichen
+			if !returned {
+				componentLog("terminal").Error().Str("path", path).Msg("Einmal-Kennung: Panik beim Ausführen – Eintrag bleibt offen")
 			}
 		}()
 		status, rep := do()
-		settled = true
+		returned = true
 		h.terminalOnceSettle(r.Context(), uid, path, key, rep.OK)
 		terminalWizSend(w, status, rep)
 	}
