@@ -60,9 +60,9 @@ type obligationKindDef struct {
 // obligationKindDefs: die Arten in der Reihenfolge der Anzeige.
 var obligationKindDefs = []obligationKindDef{
 	{Key: "inspection", Label: "Prüfpflicht", Plural: "Prüfpflichten", Icon: "ti-clipboard-check",
-		Empty: "Noch keine Prüfpflicht – z. B. DGUV V3, UVV oder Sicherheitsprüfung mit Intervall."},
+		Empty: "Noch keine Prüfpflichten – z. B. DGUV V3, UVV-Prüfung, Druckbehälter, Leitern und Tritte."},
 	{Key: "risk_assessment", Label: "Gefährdungsbeurteilung", Plural: "Gefährdungsbeurteilungen", Icon: "ti-shield-check",
-		Empty: "Noch keine Gefährdungsbeurteilung für diese Anlage."},
+		Empty: "Noch keine Gefährdungsbeurteilung – nach ArbSchG §5 für jede Anlage bzw. jeden Arbeitsplatz."},
 	{Key: "cybersecurity", Label: "Cybersecurity", Plural: "Cybersecurity", Icon: "ti-shield-lock", Cyber: true,
 		Empty: "Noch keine Cybersecurity-Bewertung – z. B. nach IEC 62443 oder NIS-2: Fernzugang, Netz, Patchstand."},
 	{Key: "specification", Label: "Pflichtenheft", Plural: "Pflichtenhefte", Icon: "ti-file-description", HasStatus: true,
@@ -199,6 +199,12 @@ func obligationLogOrder(m listsort.Mode) string {
 // infraObligations: alle Einträge einer Anlage mit den letzten Nachweisen.
 func (h *Handler) infraObligations(ctx context.Context, infraID string, mode listsort.Mode) []obligationView {
 	list := h.scanObligations(ctx, `o.infrastructure_id = $1::uuid`, infraID)
+	h.loadObligationLogs(ctx, list, mode)
+	return list
+}
+
+// loadObligationLogs hängt die letzten Nachweise an die Einträge (in der Reihenfolge der Sortierung).
+func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView, mode listsort.Mode) {
 	for i := range list {
 		rows, err := h.db.Query(ctx, `SELECT l.done_on, l.result, l.note, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
 			FROM infra_obligation_log l LEFT JOIN users u ON u.id = l.done_by
@@ -216,7 +222,6 @@ func (h *Handler) infraObligations(ctx context.Context, infraID string, mode lis
 		}
 		rows.Close()
 	}
-	return list
 }
 
 // dueObligations: überfällig oder im Erinnerungsvorlauf – für den Überblick.

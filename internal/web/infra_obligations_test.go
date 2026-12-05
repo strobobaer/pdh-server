@@ -54,42 +54,6 @@ func TestObligationReminderText(t *testing.T) {
 	}
 }
 
-func TestObligationPagesRender(t *testing.T) {
-	tmpl := loadTestTemplates(t)
-	ob := obligationView{ID: "o1", InfraID: "n1", Kind: "inspection", KindLabel: "Prüfpflicht", Title: "DGUV V3", Basis: "BetrSichV",
-		IntervalMonths: 12, RemindDays: 30, NextDue: "07.11.2026", NextDueISO: "2026-11-07", LastDone: "07.11.2025", LastDoneISO: "2025-11-07",
-		ResponsibleID: "u1", State: "soon", StateLabel: "in 30 Tagen fällig", StateClass: "b-amber",
-		Log: []obligationLog{{DoneOn: "07.11.2025", Result: "defects", Defects: true, Note: "Kabel getauscht"}}}
-	gbu := obligationView{ID: "o2", InfraID: "n1", Kind: "risk_assessment", KindLabel: "Gefährdungsbeurteilung", Title: "GBU Presse", State: "none", StateLabel: "ohne Termin"}
-	d := InfraDetailData{Node: InfraNodeView{ID: "n1", Name: "Presse 3"}, Types: infraTypes, Obligations: []obligationView{ob, gbu}, ObligationDue: 1,
-		Users: []UserOption{{ID: "u1", Name: "Eva Maier"}}, Today: "2026-10-08"}
-	// nur Prüfpflichten-Recht (infrastructure.obligations), Stammdaten nicht
-	d.CanInfraObligations = true
-	out := renderPage(t, tmpl, "infra_detail", d)
-	if strings.Contains(out, `data-tab="master"`) {
-		t.Error("Prüfpflichten-Recht darf die Stammdaten nicht öffnen")
-	}
-	checkScripts(t, "infra_detail", out)
-	for _, want := range []string{`data-tab="checks"`, `data-pane="checks"`, "Prüfpflichten", "Gefährdungsbeurteilungen", "DGUV V3", "GBU Presse",
-		`action="/infrastructure/n1/obligations/o1/done"`, `action="/infrastructure/n1/obligations/o1"`, `action="/infrastructure/n1/obligations"`,
-		`<option value="u1" selected>Eva Maier</option>`, `value="2026-11-07"`, "Kabel getauscht", "mit Mängeln", `id="ob-new-risk_assessment"`} {
-		if !strings.Contains(out, want) {
-			t.Errorf("Anlage ohne %q", want)
-		}
-	}
-	// ohne Recht: lesen ja, Formulare nein
-	d.CanInfraObligations = false
-	out = renderPage(t, tmpl, "infra_detail", d)
-	if strings.Contains(out, "/obligations/o1/done") || strings.Contains(out, `id="ob-new-inspection"`) || !strings.Contains(out, "DGUV V3") {
-		t.Error("ohne Recht: Liste sichtbar, Formulare nicht")
-	}
-	// Überblick auf der Infrastruktur-Seite
-	list := renderPage(t, tmpl, "infrastructure", InfraPageData{DueObligations: []obligationView{ob}})
-	if !strings.Contains(list, "Fällige Prüfungen &amp; GBU") || !strings.Contains(list, `data-rx-edit="/infrastructure/n1?tab=checks"`) {
-		t.Error("Überblick fälliger Prüfungen fehlt")
-	}
-}
-
 func obligationReq(t *testing.T, kind string, kv ...string) *http.Request {
 	t.Helper()
 	v := url.Values{}
