@@ -33,7 +33,8 @@ type installPlan struct {
 const maxProgramSize = 256 << 20
 
 // Endungen neben der eigenen Datei: .alt = laufende Datei, die beim Ersetzen oder Entfernen zur Seite gelegt wurde
-// (beim nächsten Start gelöscht); .kopie = Zwischendatei beim Ablegen.
+// (beim nächsten Start gelöscht); .kopie = Zwischendatei beim Ablegen; .neu (newSuffix, update.go) = geprüfte neue
+// Fassung des Selbst-Updates.
 const (
 	oldSuffix  = ".alt"
 	copySuffix = ".kopie"
@@ -247,7 +248,14 @@ func setAside(name string) error {
 // ersetzt eine nicht laufende Datei); läuft die alte, wird sie nach .alt gelegt und tmp eingesetzt – scheitert das,
 // kommt die alte zurück. Die alte .alt wird gelöscht, wenn sie nicht mehr läuft.
 func replaceOwn(tmp, target string) error {
-	first := renameFile(tmp, target)
+	return replaceOwnBy(func(bool) error { return renameFile(tmp, target) }, target)
+}
+
+// replaceOwnBy ist replaceOwn mit einem eigenen Weg, die neue Datei an target zu setzen (place; replace: eine
+// vorhandene Datei am Ziel darf ersetzt werden). Das Selbst-Update setzt so über das Handle ein, mit dem es die neue
+// Datei geprüft hat.
+func replaceOwnBy(place func(replace bool) error, target string) error {
+	first := place(true)
 	if first == nil {
 		return nil
 	}
@@ -268,7 +276,7 @@ func replaceOwn(tmp, target string) error {
 	if err := renameFile(target, old); err != nil {
 		return fmt.Errorf("Datei nicht ersetzbar: %v", first)
 	}
-	if err := renameFile(tmp, target); err != nil {
+	if err := place(false); err != nil {
 		if rerr := renameFile(old, target); rerr != nil {
 			return fmt.Errorf("neue Datei nicht eingesetzt (%v), alte nicht zurückgelegt: %v", err, rerr)
 		}
@@ -336,6 +344,8 @@ func placeFile(p installPlan) error {
 }
 
 // cleanupLeftovers löscht beim Start eine zur Seite gelegte alte Datei (.alt) neben der eigenen – nie die laufende.
+// Ist ein Tausch des Selbst-Updates mittendrin abgebrochen (eigene Datei fehlt, .alt und .neu liegen da), legt es die
+// alte Datei zurück, statt sie zu löschen (restoreAside).
 func cleanupLeftovers(p installPlan) {
 	if p.Target == "" {
 		return
@@ -344,8 +354,15 @@ func cleanupLeftovers(p installPlan) {
 	if err != nil {
 		return
 	}
-	old := filepath.Join(dir, schoner.FileName+oldSuffix)
+	own := filepath.Join(dir, schoner.FileName)
+	old := own + oldSuffix
 	if normWin(old) == normWin(p.Source) {
+		return
+	}
+	if restored, err := restoreAside(own); err != nil || restored {
+		if err != nil {
+			logf("%v", err)
+		}
 		return
 	}
 	if err := removeOwnFile(old); err != nil {
@@ -443,8 +460,10 @@ func uninstallWith(e uninstallEnv) (res uninstallResult) {
 	// eigene Datei
 	if dir, derr := realDirs(root, false, "Programs", "PDH"); derr == nil {
 		own := filepath.Join(dir, schoner.FileName)
-		if rerr := removeOwnFile(own + copySuffix); rerr != nil {
-			errs = append(errs, rerr)
+		for _, rest := range []string{copySuffix, newSuffix} {
+			if rerr := removeOwnFile(own + rest); rerr != nil {
+				errs = append(errs, rerr)
+			}
 		}
 		if rerr := setAside(own); rerr != nil {
 			errs = append(errs, fmt.Errorf("Programmdatei: %v", rerr))

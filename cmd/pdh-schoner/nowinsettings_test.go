@@ -27,6 +27,15 @@ var forbiddenNames = []string{
 	"desk.cpl", "InstallScreenSaver",
 	// M8: keine anderen Programme starten (reg.exe, powercfg, rundll32 …)
 	"CreateProcess", "StartProcess", "ForkExec", "WinExec", "ShellExecuteEx",
+	// Aufgabe 14 (Selbst-Update): WinVerifyTrust und crypt32 nur prüfend – keine Zertifikate oder
+	// Zertifikatsspeicher anlegen/ändern, nichts signieren, keine Vertrauensrichtlinie ändern, kein Tausch über einen
+	// Neustart (schreibt PendingFileRenameOperations in die Registrierung), keine Aufgabenplanung.
+	"CertOpenStore", "CertOpenSystemStore", "CertAddCertificate", "CertAddEncoded", "CertAddSerialized",
+	"CertAddStoreToCollection", "CertDeleteCertificate", "CertSetCertificateContextProperty", "CertSaveStore",
+	"CertControlStore", "PFXImportCertStore", "CryptUIWizImport", "SignerSign", "CryptSIPPutSignedDataMsg",
+	"CryptSIPRemoveSignedDataMsg", "WintrustAddActionID", "WintrustRemoveActionID", "WintrustSetRegPolicyFlags",
+	"WintrustAddDefaultForUsage", "WintrustSetDefaultIncludePEPageHashes", "DELAY_UNTIL_REBOOT",
+	"Schedule.Service", "ITaskService",
 }
 
 // forbiddenAccess: Zugriffsrechte, die nie an registry.OpenKey gehen (nur registry.QUERY_VALUE ist erlaubt); in
@@ -249,6 +258,18 @@ func TestNoWindowsSettingsChecker(t *testing.T) {
 		"shellexec":     `package p; func f() { windows.ShellExecute(0, nil, nil, nil, nil, 1) }`,
 		"shellexec-np":  `package p; var p = shell32.NewProc("ShellExecuteW")`,
 		"shellexec-ex":  `package p; var p = shell32.NewProc("ShellExecuteExW")`,
+		// Aufgabe 14: Zertifikatsspeicher, Signieren, Vertrauensrichtlinie, Tausch beim Neustart, Aufgabenplanung
+		"certopen":     `package p; func f() { windows.CertOpenStore(0, 0, 0, 0, 0) }`,
+		"certopensys":  `package p; func f() { windows.CertOpenSystemStore(0, nil) }`,
+		"certadd":      `package p; func f() { windows.CertAddCertificateContextToStore(0, nil, 0, nil) }`,
+		"certadd-np":   `package p; var p = crypt32.NewProc("CertAddEncodedCertificateToStore")`,
+		"certdel":      `package p; func f() { windows.CertDeleteCertificateFromStore(nil) }`,
+		"certprop":     `package p; var p = crypt32.NewProc("CertSetCertificateContextProperty")`,
+		"pfx":          `package p; func f() { windows.PFXImportCertStore(nil, nil, 0) }`,
+		"signer":       `package p; var p = mssign.NewProc("SignerSignEx2")`,
+		"wtpolicy":     `package p; var p = wintrust.NewProc("WintrustSetRegPolicyFlags")`,
+		"reboot-move":  `package p; func f() { windows.MoveFileEx(nil, nil, windows.MOVEFILE_DELAY_UNTIL_REBOOT) }`,
+		"taskschedule": `package p; var s = "Schedule.Service"`,
 	}
 	for name, src := range bad {
 		fset := token.NewFileSet()
@@ -268,7 +289,10 @@ func readSaverSetup() {
 	_, _ = registry.OpenKey(registry.CURRENT_USER, ` + "`Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop`" + `, registry.QUERY_VALUE)
 }
 func g() { _ = windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.KEY_QUERY_VALUE|windows.KEY_WOW64_64KEY, &k) }
-func noWebViewBox() { _ = windows.ShellExecute(0, nil, nil, nil, nil, 1) }`
+func noWebViewBox() { _ = windows.ShellExecute(0, nil, nil, nil, nil, 1) }
+func trust(d *windows.WinTrustData) error { return windows.WinVerifyTrustEx(0, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, d) }
+var helper = wintrust.NewProc("WTHelperGetProvCertFromChain")
+func rename(h windows.Handle, b *byte) error { return windows.SetFileInformationByHandle(h, windows.FileRenameInfo, b, 1) }`
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "gut.go", good, parser.ParseComments)
 	if err != nil {

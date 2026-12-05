@@ -772,13 +772,6 @@ func TestConnect(t *testing.T) {
 	})
 }
 
-// Der Platzhalter für das Selbst-Update (Aufgabe 14) tut nichts.
-func TestApplyStagedPlaceholder(t *testing.T) {
-	if applied, err := applyStaged(t.TempDir() + "/x.scr"); applied || err != nil {
-		t.Fatalf("%v %v", applied, err)
-	}
-}
-
 func TestValidPass(t *testing.T) {
 	long := strings.Repeat("a", 4096)
 	for _, c := range []struct {
