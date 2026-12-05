@@ -97,14 +97,45 @@ func (h *Handler) TerminalRustenPage(w http.ResponseWriter, r *http.Request) {
 	h.renderTerminal(w, p)
 }
 
-// terminalSetupAct: gemeinsamer Rahmen der drei POST-Routen. do liefert Hinweiskennung und Rücksprung ("" = Rüsten-Seite).
+// terminalSetupDone: Texte des Erfolgs je Aktion (start, finish, add) im Assistenten.
+var terminalSetupDone = map[string]string{"start": "Rüsten gestartet.", "finish": "Rüsten beendet.", "add": "Rüstzeit nachgetragen."}
+
+// terminalSetupReply ordnet die Hinweiskennung des Formularwegs (setupNotice) Status und Antwort des Assistenten zu:
+// "" bzw. added → 200; same/none → 409 und gone → 422 am Schritt taste (die Seite lädt die Anlage neu); rate → 429;
+// badtime → 422; sonst 500. Die Texte kommen aus setupNotice.
+func terminalSetupReply(act, code string) (int, terminalWizReply) {
+	switch code {
+	case "", "added":
+		return http.StatusOK, terminalWizReply{OK: true, Message: terminalSetupDone[act]}
+	case "same", "none":
+		return http.StatusConflict, terminalWizReply{Step: "taste", Reload: true, Error: setupNotice("de", code)}
+	case "gone":
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "taste", Reload: true, Error: setupNotice("de", code)}
+	case "rate":
+		return http.StatusTooManyRequests, terminalWizReply{Step: "taste", Error: setupNotice("de", code)}
+	case "badtime":
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "taste", Error: setupNotice("de", code)}
+	}
+	return http.StatusInternalServerError, terminalWizReply{Step: "taste", Error: setupNotice("de", "err")}
+}
+
+// terminalSetupNoPerm: Text der Ablehnung ohne Recht zum Rüsten (Assistent).
+const terminalSetupNoPerm = "Keine Berechtigung zum Rüsten an dieser Anlage."
+
+// terminalSetupAct: gemeinsamer Rahmen der drei POST-Routen. act ist start, finish oder add; do liefert Hinweiskennung und
+// Rücksprung ("" = Rüsten-Seite). Mit Accept: application/json (Assistent, terminal_wizard.go) antwortet die Route als JSON und
+// führt genau einmal aus (terminalSetupActJSON); sonst wie bisher mit Weiterleitung.
 // Die Anlage kommt aus dem Feld infra (Terminal-Anlage oder Unteranlage); p.InfraID ist dann diese Anlage.
-func (h *Handler) terminalSetupAct(w http.ResponseWriter, r *http.Request, do func(p terminalPage, a setupActor) (notice, back string)) {
+func (h *Handler) terminalSetupAct(w http.ResponseWriter, r *http.Request, act string, do func(p terminalPage, a setupActor) (notice, back string)) {
 	if terminalForeignPost(w, r) {
 		return
 	}
 	p, uid, ok := h.terminalSetupGate(w, r, "rusten")
 	if !ok {
+		return
+	}
+	if terminalWantsJSON(r) {
+		h.terminalSetupActJSON(w, r, act, p, uid, do)
 		return
 	}
 	_ = r.ParseForm()
@@ -142,16 +173,70 @@ func (h *Handler) terminalSetupAct(w http.ResponseWriter, r *http.Request, do fu
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
+// terminalSetupActJSON: Schreibweg des Assistenten (POST /terminal/rusten/start, /finish bzw. /add mit Accept: application/json;
+// Felder infra, button_id, name, tw_person, once). Reihenfolge wie beim Stillstand (terminalDowntimeActJSON): Formular →
+// Gerät oder Karte → Anlage im Baum (bei einem Baum mit Unteranlagen ausdrücklich gewählt) → Recht → genau einmal
+// (terminalWizOnce): Person wie angezeigt, Recht noch einmal, dann derselbe Ablauf wie der Formularweg (do).
+func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, act string, p terminalPage, uid string, do func(p terminalPage, a setupActor) (notice, back string)) {
+	fail := func(status int, step, text string) {
+		terminalWizSend(w, status, terminalWizReply{Step: step, Error: text})
+	}
+	if _, err := terminalOnceKeyRead(w, r); err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
+		fail(http.StatusBadRequest, "taste", setupNotice("de", "err"))
+		return
+	}
+	if !h.terminalDeviceSession(r) && !h.terminalSetupActor(r, uid, p.InfraID).Card {
+		fail(http.StatusForbidden, "taste", terminalReportWizTexts["device"])
+		return
+	}
+	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	infra := r.PostForm.Get("infra")
+	if infra == "" && len(tree.Kids[p.InfraID]) == 0 {
+		infra = p.InfraID
+	}
+	switch {
+	case infra == "":
+		fail(http.StatusUnprocessableEntity, "wo", terminalReportNotices["plant"])
+		return
+	case !tree.ok(infra):
+		fail(http.StatusUnprocessableEntity, "wo", terminalReportWizTexts["tree"])
+		return
+	case !h.terminalSetupActor(r, uid, infra).Can:
+		fail(http.StatusForbidden, "taste", terminalSetupNoPerm)
+		return
+	}
+	p.InfraID = infra
+	kurz := strings.TrimSpace(r.PostForm.Get("name")) // Kürzel/Name ohne Karte, freiwillig
+	if rn := []rune(kurz); len(rn) > 40 {
+		kurz = string(rn[:40])
+	}
+	h.terminalWizOnce(w, r, uid, terminalSetupDone[act], func() (int, terminalWizReply) {
+		// Person erst hier: sie kann zwischen Anzeige und Absenden gewechselt haben (Karte)
+		a := h.terminalSetupActor(r, uid, infra)
+		if !h.terminalWizPersonOK(r, a) {
+			return terminalWizPersonRefusal(a)
+		}
+		if !a.Can {
+			return http.StatusForbidden, terminalWizReply{Step: "taste", Error: terminalSetupNoPerm}
+		}
+		if !a.Card {
+			a.Name = kurz
+		}
+		notice, _ := do(p, a)
+		return terminalSetupReply(act, notice)
+	})
+}
+
 // TerminalRustenStart: POST /terminal/rusten/start (button_id)
 func (h *Handler) TerminalRustenStart(w http.ResponseWriter, r *http.Request) {
-	h.terminalSetupAct(w, r, func(p terminalPage, a setupActor) (string, string) {
+	h.terminalSetupAct(w, r, "start", func(p terminalPage, a setupActor) (string, string) {
 		return h.setupStartFor(r.Context(), p.InfraID, r.FormValue("button_id"), a.ID, ruesten.OriginManual, a.Name), ""
 	})
 }
 
 // TerminalRustenFinish: POST /terminal/rusten/finish
 func (h *Handler) TerminalRustenFinish(w http.ResponseWriter, r *http.Request) {
-	h.terminalSetupAct(w, r, func(p terminalPage, a setupActor) (string, string) {
+	h.terminalSetupAct(w, r, "finish", func(p terminalPage, a setupActor) (string, string) {
 		return h.setupFinishFor(r.Context(), p.InfraID, "", a.ID), ""
 	})
 }
@@ -159,7 +244,7 @@ func (h *Handler) TerminalRustenFinish(w http.ResponseWriter, r *http.Request) {
 // TerminalRustenAdd: POST /terminal/rusten/add (button_id, ago = Minuten zurück, dur = Dauer in Minuten).
 // Die Auswahlfelder ersetzen die Zeitfelder der Weboberfläche; geprüft wird wie beim Easy-Modus.
 func (h *Handler) TerminalRustenAdd(w http.ResponseWriter, r *http.Request) {
-	h.terminalSetupAct(w, r, func(p terminalPage, a setupActor) (string, string) {
+	h.terminalSetupAct(w, r, "add", func(p terminalPage, a setupActor) (string, string) {
 		back := "/terminal/rusten?infra=" + url.QueryEscape(p.InfraID) + "&nachtragen=1&setup="
 		ago, err1 := strconv.Atoi(r.FormValue("ago"))
 		dur, err2 := strconv.Atoi(r.FormValue("dur"))

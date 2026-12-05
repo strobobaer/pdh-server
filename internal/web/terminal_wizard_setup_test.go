@@ -1,0 +1,43 @@
+package web
+
+import (
+	"net/http"
+	"testing"
+)
+
+// Rüsten als Assistent (Aufgabe 6): Zuordnung der Hinweiskennung des alten Formularwegs zu Status und Antwort.
+func TestTerminalSetupReply(t *testing.T) {
+	for _, c := range []struct {
+		act, code string
+		status    int
+		ok        bool
+		reload    bool
+		text      string
+	}{
+		{"start", "", http.StatusOK, true, false, "Rüsten gestartet."},
+		{"finish", "", http.StatusOK, true, false, "Rüsten beendet."},
+		{"add", "added", http.StatusOK, true, false, "Rüstzeit nachgetragen."},
+		{"start", "same", http.StatusConflict, false, true, "Diese Rüstzeit läuft bereits."},
+		{"finish", "none", http.StatusConflict, false, true, "Hier läuft gerade kein Rüsten."},
+		{"start", "gone", http.StatusUnprocessableEntity, false, true, "Diese Rüsttaste gibt es hier nicht (mehr)."},
+		{"start", "rate", http.StatusTooManyRequests, false, false, "Zu viele Vorgänge an dieser Anlage – bitte kurz warten."},
+		{"add", "badtime", http.StatusUnprocessableEntity, false, false, setupNotice("de", "badtime")},
+		{"start", "err", http.StatusInternalServerError, false, false, "Das hat nicht geklappt – bitte nochmal versuchen."},
+		{"start", "unbekannt", http.StatusInternalServerError, false, false, "Das hat nicht geklappt – bitte nochmal versuchen."},
+	} {
+		status, rep := terminalSetupReply(c.act, c.code)
+		if status != c.status || rep.OK != c.ok || rep.Reload != c.reload {
+			t.Errorf("%s/%q: %d %+v", c.act, c.code, status, rep)
+		}
+		if !c.ok && rep.Step != "taste" {
+			t.Errorf("%s/%q: Schritt %q, erwartet taste", c.act, c.code, rep.Step)
+		}
+		text := rep.Message
+		if !c.ok {
+			text = rep.Error
+		}
+		if text != c.text {
+			t.Errorf("%s/%q: Text %q, erwartet %q", c.act, c.code, text, c.text)
+		}
+	}
+}

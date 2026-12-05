@@ -351,7 +351,7 @@ func TestTerminalFnEnforcement(t *testing.T) {
 	}
 	// alles aus: keine Kachel
 	b = neu()
-	for _, bad := range []string{`href="/terminal/assistent/stoerung"`, `href="/terminal/assistent/ticket"`, `class="t-stop`, `href="/terminal/rusten"`, `href="/terminal/hmi"`, `href="/terminal/wartung"`} {
+	for _, bad := range []string{`href="/terminal/assistent/stoerung"`, `href="/terminal/assistent/ticket"`, `class="t-stop`, `href="/terminal/assistent/rusten"`, `href="/terminal/hmi"`, `href="/terminal/wartung"`} {
 		if strings.Contains(b, bad) {
 			t.Errorf("ausgeschaltete Funktion zeigt %q", bad)
 		}

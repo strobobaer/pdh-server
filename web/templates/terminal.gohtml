@@ -460,6 +460,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-tile:active{filter:brightness(1.25)}
 .tw-tile.on{border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
 .tw-tile.here{border-color:var(--accent)}
+.tw-tile:disabled{opacity:.5;filter:none}
 .tw-tile span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;max-width:100%;overflow:hidden;line-height:1.2}
 .tw-tile small{color:var(--muted);font-weight:400}
 .tw-tile.on small{color:var(--on-accent)}
@@ -473,6 +474,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-sum b{min-width:7em;color:var(--muted);font-weight:400}
 .tw-sum span{min-width:0;overflow-wrap:anywhere}
 .tw-sum.tw-run{flex-shrink:0;padding:10px 16px;border:2px solid var(--amber);border-radius:14px;background:var(--bg2);font-size:1.15em}
+@media (max-width:480px){.tw-sum.tw-run div{flex-direction:column;gap:0}.tw-sum.tw-run b{min-width:0;font-size:.8em}.tw-sum.tw-run{padding:6px 12px;font-size:1em}}
 .tw-photos{flex-shrink:0;display:grid;grid-template-columns:repeat(3,max-content);justify-content:start;gap:12px}.tw-photo{display:flex;align-items:flex-start;gap:6px}
 .tw-photo img{width:clamp(96px,22vh,180px);aspect-ratio:4/3;object-fit:cover;display:block;border-radius:14px;border:2px solid var(--border);background:var(--bg2)}
 .tw-photo button{flex:none;min-width:64px;min-height:64px;padding:0;font-size:1.4em}
@@ -1011,7 +1013,7 @@ connect();
   {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Störung</a>{{end}}
   {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/assistent/ticket"><i class="ti ti-ticket" aria-hidden="true"></i> Ticket</a>{{end}}
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}<div class="t-xrow">{{end}}
-  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/rusten"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
+  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/assistent/rusten"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
   {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti ti-calendar-check" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
   {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-check" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}

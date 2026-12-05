@@ -33,7 +33,7 @@ type terminalWizardDef struct {
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
-var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard()}
+var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard(), terminalSetupWizard()}
 
 // terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
 type terminalWizText struct {
@@ -89,6 +89,36 @@ func terminalDowntimeWizard() terminalWizardDef {
 				running = map[string]string{"reason": d.Reason, "since": d.Since}
 			}
 			return map[string]any{"reasons": reasons, "running": running}
+		},
+	}
+}
+
+// terminalSetupWizard: Eintrag für das Rüsten. Person und Recht wie am Formularweg (terminalSetupActor: Karte, sonst
+// Terminal-Benutzer in der Gerätesitzung; setup.edit des Terminal-Benutzers in der Abteilung der Anlage). Die Leseroute liefert
+// die Rüsttasten der Anlage (samt geerbten; current = läuft gerade), die laufende Rüstzeit (null, wenn keine läuft), den Text
+// „Störung durch Rüsten“ (fault) und nachtragen (in dieser Aufgabe immer false). Geschrieben wird über POST
+// /terminal/rusten/start bzw. /finish mit Accept: application/json (terminalSetupActJSON).
+func terminalSetupWizard() terminalWizardDef {
+	return terminalWizardDef{
+		Fn: "rusten", Switch: "ruesten", Title: "Rüsten",
+		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor {
+			return h.terminalSetupActor(r, uid, infra)
+		},
+		Plant: func(h *Handler, r *http.Request, uid, infra string) map[string]any {
+			bar := h.setupBarFor(r.Context(), "de", infra, "/terminal/rusten", "", false, "")
+			buttons := []map[string]any{}
+			for _, b := range bar.Buttons {
+				buttons = append(buttons, map[string]any{"id": b.ID, "name": b.Name, "current": b.Current})
+			}
+			var running any // null, wenn keine läuft
+			if bar.Running {
+				running = map[string]any{"text": bar.Text, "overrun": bar.Overrun}
+			}
+			fault := ""
+			if bar.Fault {
+				fault = bar.Text
+			}
+			return map[string]any{"buttons": buttons, "running": running, "fault": fault, "nachtragen": false}
 		},
 	}
 }

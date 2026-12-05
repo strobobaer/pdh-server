@@ -22,7 +22,7 @@ const resp = (status, text) => ({ ok: status < 400, status, text: async () => te
 function load(opts) {
   opts = opts || {};
   // fault: 'multi' (Störung, Baum) oder 'pick' (Störung, Terminal-Anlage ohne Unteranlagen) – die Funktion meldet das Skript selbst an
-  const pg = { ticket: 'pageTicket', stillstand: 'pageStillstand' }[opts.fn] || 'pageFault';
+  const pg = { ticket: 'pageTicket', stillstand: 'pageStillstand', rusten: 'pageRusten' }[opts.fn] || 'pageFault';
   const { body: root, document } = dom.open(opts.fault === 'pick' ? fx[pg + 'Pick'] : opts.fault ? fx[pg] : fx.page);
   const body = root.querySelector('body');
   document.body = body;
@@ -962,8 +962,166 @@ const cases = {
     eq('gleiche Kennung', q.onceOf(q.posts()[0]) === q.onceOf(q.posts()[1]) && !!q.onceOf(q.posts()[0]), true);
     eq('Danke', q.doneShown(), true);
   },
+
+  // ---- Rüsten (Aufgabe 6): wo → taste; ein Tippen auf eine Rüsttaste startet sofort, „Fertig“ beendet ----
+
+  'Rüsten: Tasten, Tippen startet sofort (kein Prüfen), Kürzel, Adresse, Werte und Danke': async () => {
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
+    await tick();
+    eq('Frage', p.q(), 'Was wird gerüstet?');
+    eq('Punkte', dots(p), 'Schritt 1 von 1');
+    eq('Tasten', p.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+    eq('Kürzelfeld', p.text('.tw-field label'), 'Kürzel/Name (freiwillig)');
+    eq('Weiter heißt Starten und ist frei', p.next().textContent + '/' + p.next().disabled, 'Starten/false');
+    p.next().fire('click'); await tick();
+    eq('Weiter ohne Wahl: Hinweis', p.note(), 'Bitte eine Rüsttaste antippen.');
+    eq('Weiter ohne Wahl: nichts gesendet', p.posts().length, 0);
+    const inp = p.one('.tw-field input');
+    inp.value = 'AB'; inp.fire('input');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten gestartet.' }));
+    await p.advance(400);
+    await p.tap('Werkzeugwechsel'); await tick();
+    eq('ein Absenden', p.posts().length, 1);
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/rusten/start');
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 3)), JSON.stringify([['infra', fx.ids.Wurzel], ['button_id', 'b2'], ['name', 'AB']]));
+    eq('Person angezeigt', JSON.stringify(f.o.body.parts.filter(x => x[0] === 'tw_person')), JSON.stringify([['tw_person', '']]));
+    eq('Kennung', /^[0-9a-f]{32}$/.test(p.onceOf(f)), true);
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Rüsten gestartet.');
+    eq('Danke sichtbar', p.doneShown(), true);
+  },
+
+  'Rüsten: mit Baum zuerst „Wo?“, dann die Taste; Karte blendet das Kürzel aus und sendet es nicht': async () => {
+    const p = load({ fn: 'rusten', fault: 'multi', canMap: { [fx.ids.K01]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
+    eq('Punkte', dots(p), 'Schritt 1 von 2');
+    await p.tap('K01');
+    eq('Frage', p.q(), 'Was wird gerüstet?');
+    eq('Punkte nachher', dots(p), 'Schritt 2 von 2');
+    eq('Kürzelfeld ohne Karte', !!p.one('.tw-field'), true);
+    p.setCard('B. Beispiel'); p.document.emit('pdh-card-login', true);
+    eq('Kürzelfeld mit Karte weg', !!p.one('.tw-field'), false);
+    eq('Tasten bleiben', p.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten gestartet.' }));
+    await p.advance(400);
+    await p.tap('Formatwechsel'); await tick();
+    const f = p.posts()[0];
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 3)), JSON.stringify([['infra', fx.ids.K01], ['button_id', 'b1'], ['name', '']]));
+    eq('Person der Karte', JSON.stringify(f.o.body.parts.filter(x => x[0] === 'tw_person')), JSON.stringify([['tw_person', 'B. Beispiel']]));
+  },
+
+  'Rüsten: viele Tasten blättern, ohne Tasten der Hinweis, Eingabetaste ohne Wahl sendet nichts, Störung durch Rüsten': async () => {
+    const many = []; for (let i = 1; i <= 14; i++) many.push({ id: 'g' + i, name: 'Taste ' + i, current: false });
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: many, running: null, fault: '', nachtragen: false } } });
+    await tick();
+    eq('erste Seite', p.tiles().length, 9);
+    eq('Seitenzeiger', p.text('[data-tw-pageinfo]'), '1 / 2');
+    await p.click('[data-tw-nextpage]');
+    eq('zweite Seite', p.tiles().join('|'), 'Taste 10|Taste 11|Taste 12|Taste 13|Taste 14');
+    await p.advance(400);
+    const inp = p.one('.tw-field input');
+    inp.fire('keydown', { key: 'Enter', preventDefault() {} }); await tick();
+    eq('Hinweis', p.note(), 'Bitte eine Rüsttaste antippen.');
+    eq('nichts gesendet', p.posts().length, 0);
+    const q = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: [], running: null, fault: '', nachtragen: false } } });
+    await tick();
+    eq('ohne Tasten', q.q(), 'Keine Rüsttasten an dieser Anlage');
+    eq('keine Tasten', q.tiles().length, 0);
+    eq('Weiter gesperrt', q.next().disabled, true);
+    const f = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: 'Störung durch Rüsten – Instandhaltung ist informiert', nachtragen: false } } });
+    await tick();
+    eq('Störung: Hinweis', f.text('[data-tw-sub]').indexOf('Störung durch Rüsten') >= 0, true);
+    eq('Störung: Tasten', f.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+  },
+
+  'Rüsten: läuft eine – Kasten mit Text, laufende Taste gesperrt, „Fertig“ beendet': async () => {
+    const run = { text: 'Rüsten: Formatwechsel seit 14:02', overrun: false };
+    const btns = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
+    await tick();
+    eq('Frage', p.q(), 'Es wird gerüstet');
+    eq('Kasten', p.text('.tw-run').indexOf('Formatwechsel seit 14:02') >= 0 && p.text('.tw-run').indexOf('Höchstdauer') < 0, true);
+    eq('Fertig und Tasten', p.tiles().join('|'), 'Fertig|Formatwechselläuft|Werkzeugwechsel');
+    eq('laufende Taste gesperrt', p.tile('Formatwechsel').disabled, true);
+    eq('andere Taste frei', !!p.tile('Werkzeugwechsel').disabled, false);
+    eq('kein Kürzelfeld', !!p.one('.tw-field'), false);
+    eq('Weiter heißt Fertig', p.next().textContent, 'Fertig');
+    p.tile('Formatwechsel').fire('click'); await tick();
+    eq('gesperrte Taste sendet nichts', p.posts().length, 0);
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten beendet.' }));
+    await p.advance(400);
+    await p.tap('Fertig'); await tick();
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/rusten/finish');
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 1)), JSON.stringify([['infra', fx.ids.Wurzel]]));
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Rüsten beendet.');
+    // „Weiter“ (heißt Fertig) beendet ebenso; Höchstdauer überschritten steht im Kasten
+    const q = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: { text: run.text, overrun: true }, fault: '', nachtragen: false } } });
+    await tick();
+    eq('Höchstdauer überschritten', q.text('.tw-run').indexOf('Höchstdauer überschritten') >= 0, true);
+    q.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten beendet.' }));
+    await q.advance(400);
+    q.next().fire('click'); await tick(); await tick();
+    eq('Weiter: Adresse', (q.posts()[0] || {}).url, '/terminal/rusten/finish');
+  },
+
+  'Rüsten: 409 mit reload holt die Anlage neu und zeigt „Fertig“; Netzfehler: gleiche Kennung nur bei gleicher Taste und Anlage': async () => {
+    const run = { text: 'Rüsten: Formatwechsel seit 15:30', overrun: false };
+    const btnsRun = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
+    await tick();
+    p.post = async () => {
+      p.canMap[fx.ids.Wurzel] = { can: true, buttons: btnsRun, running: run, fault: '', nachtragen: false }; // inzwischen hat ein anderes Gerät begonnen
+      return resp(409, JSON.stringify({ ok: false, step: 'taste', reload: true, error: 'Diese Rüstzeit läuft bereits.' }));
+    };
+    await p.advance(400);
+    await p.tap('Formatwechsel'); await tick(); await tick();
+    eq('Leseroute neu geholt', p.fetches.filter(f => /\/anlage\?/.test(f.url)).length, 2);
+    eq('jetzt Fertig', p.tiles()[0], 'Fertig');
+    eq('Hinweis', p.note(), 'Diese Rüstzeit läuft bereits.');
+    eq('nicht fertig', p.doneShown(), false);
+    // Netzfehler beim Starten: dieselbe Kennung beim nächsten Tippen derselben Taste
+    const q = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
+    await tick();
+    q.post = async () => { throw new Error('offline'); };
+    await q.advance(400);
+    await q.tap('Werkzeugwechsel'); await tick(); await tick();
+    eq('Offline-Hinweis', q.note().indexOf('Keine Verbindung') === 0, true);
+    await q.advance(400);
+    await q.tap('Werkzeugwechsel'); await tick(); await tick();
+    eq('gleiche Taste: gleiche Kennung', q.onceOf(q.posts()[0]) === q.onceOf(q.posts()[1]) && !!q.onceOf(q.posts()[0]), true);
+    // andere Taste nach dem Netzfehler: neue Kennung
+    await q.advance(400);
+    await q.tap('Formatwechsel'); await tick(); await tick();
+    eq('drei Versuche', q.posts().length, 3);
+    eq('andere Taste: neue Kennung', q.onceOf(q.posts()[2]) !== q.onceOf(q.posts()[1]), true);
+    q.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Rüsten gestartet.' }));
+    await q.advance(400);
+    await q.tap('Formatwechsel'); await tick(); await tick();
+    eq('Wiederholung mit gleicher Kennung', q.onceOf(q.posts()[3]) === q.onceOf(q.posts()[2]), true);
+    eq('Danke', q.doneShown(), true);
+  },
+
+  'Einmal-Kennung: wechselt die gewählte Anlage nach einem Netzfehler, entsteht eine neue Kennung (alle Assistenten)': async () => {
+    const ok = { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false };
+    const p = load({ fn: 'rusten', fault: 'multi', canMap: { [fx.ids.K01]: ok, [fx.ids.K02]: ok } });
+    await tick();
+    p.post = async () => { throw new Error('offline'); };
+    await p.tap('K01');
+    await p.advance(400);
+    await p.tap('Formatwechsel'); await tick(); await tick();
+    eq('erster Versuch', p.posts().length, 1);
+    // zurück zur Anlagenwahl, andere Anlage, dieselbe Taste
+    await p.click('[data-tw-back]');
+    await p.tap('K02');
+    await p.advance(400);
+    await p.tap('Formatwechsel'); await tick(); await tick();
+    eq('zweiter Versuch', p.posts().length, 2);
+    eq('andere Anlage: neue Kennung', p.onceOf(p.posts()[0]) !== p.onceOf(p.posts()[1]) && !!p.onceOf(p.posts()[1]), true);
+    eq('zweiter Versuch an K02', JSON.stringify(p.posts()[1].o.body.parts[0]), JSON.stringify(['infra', fx.ids.K02]));
+  },
 };
 const REASONS = [{ id: 'r1', name: 'Material fehlt' }, { id: 'r2', name: 'Wartung' }];
+const BUTTONS = [{ id: 'b1', name: 'Formatwechsel', current: false }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
 
 // Meldetexte der Testanlage und der Weg bis „Prüfen“ (Meldetext mit Art, Ergänzung „Welle“, Anlage steht)
 const FAULT_TEXTS = [{ id: 't1', label: 'Lager klemmt', kind: 'mechanical' }, { id: 't2', label: 'Sonstiges', kind: '' }];

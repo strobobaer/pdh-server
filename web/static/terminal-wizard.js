@@ -255,7 +255,8 @@
             b.setAttribute('data-id', it.id);
             b.appendChild(mk('span', '', it.label));
             if (it.sub) b.appendChild(mk('small', '', it.sub));
-            b.addEventListener('click', function () { if (busy(true)) return; onPick(it); });
+            if (it.off) b.disabled = true; // gesperrt (z. B. die laufende Rüsttaste)
+            b.addEventListener('click', function () { if (it.off || busy(true)) return; onPick(it); });
             g.appendChild(b);
           });
           el.pager.classList.toggle('tw-off', p.pages < 2);
@@ -603,8 +604,11 @@
       if (s.sending) return;
       var sub = def.submit(s);
       s.sending = true;
-      // eine Einmal-Kennung gilt für eine Adresse: andere Adresse (z. B. Rüsten Start/Fertig), neue Kennung
-      if (!s.once || s.onceUrl !== sub.url) { s.once = TW.newOnce(win.crypto); s.onceUrl = sub.url; }
+      // eine Einmal-Kennung gilt für eine Adresse und eine Anlage (und, wenn die Funktion es angibt, eine Wahl, sub.sig – z. B. die
+      // Rüsttaste): wechselt eines davon nach einem Netzfehler, entsteht eine neue Kennung, sonst meldet der Server „again“ für etwas,
+      // das dort nie angelegt wurde
+      var sig = sub.url + '|' + s.infra + '|' + (sub.sig || '');
+      if (!s.once || s.onceUrl !== sig) { s.once = TW.newOnce(win.crypto); s.onceUrl = sig; }
       syncButtons();
       ui.note('');
       var fd = new win.FormData();
@@ -880,6 +884,68 @@
     submit: function (s) {
       if (TW.downtimeRunning(s)) return { url: '/terminal/stillstand/finish', fields: [['infra', s.infra]], files: [] };
       return { url: '/terminal/stillstand/start', fields: [['infra', s.infra], ['reason_id', s.reasonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [] };
+    }
+  });
+
+  // ---- Rüsten (terminal_setup.go): wo → taste. Leseroute: buttons = [{id, name, current}], running = null | {text, overrun}, fault = Text. ----
+  var setupInfo = function (s) { return s && s.infra && s.plant && s.plant[s.infra] ? s.plant[s.infra] : {}; };
+  // die Rüsttasten der gewählten Anlage
+  TW.setupButtons = function (s) { var p = setupInfo(s); return Array.isArray(p.buttons) ? p.buttons : []; };
+  // die laufende Rüstzeit der gewählten Anlage (null, wenn keine läuft)
+  TW.setupRunning = function (s) { var p = setupInfo(s); return p.running && typeof p.running === 'object' ? p.running : null; };
+  // Text „Störung durch Rüsten“ (leer, wenn nichts ansteht)
+  TW.setupFault = function (s) { var p = setupInfo(s); return typeof p.fault === 'string' ? p.fault : ''; };
+  // eine Rüsttaste, die jetzt gestartet werden kann (nicht die laufende)
+  TW.setupStartable = function (s) {
+    return TW.setupButtons(s).some(function (b) { return b.id === s.buttonId && !b.current; });
+  };
+  // Schritte: wo (ohne bei nur einer Anlage) → taste; ein Tippen auf eine Rüsttaste beginnt sofort, „Fertig“ beendet – kein „Prüfen“
+  TW.setupSteps = function (s, env) { return env && env.pick ? ['taste'] : ['wo', 'taste']; };
+  TW.register('rusten', {
+    read: true,
+    finish: 'Starten',
+    personSteps: ['taste'], // mit der Karte entfällt das Kürzelfeld
+    steps: function (s, env) { return TW.setupSteps(s, env); },
+    render: {
+      taste: function (u, s) {
+        var run = TW.setupRunning(s), list = TW.setupButtons(s), fault = TW.setupFault(s), items = [];
+        if (run) {
+          u.q('Es wird gerüstet');
+          var rows = [['Läuft', String(run.text || '')]];
+          if (run.overrun) rows.push(['Achtung', 'Höchstdauer überschritten']);
+          u.lines(rows, 'tw-run');
+          items.push({ id: 'fertig', label: 'Fertig', cls: 'here' });
+          u.nextLabel('Fertig'); // „Fertig“ (Kachel oder Weiter) beendet
+        } else if (fault) {
+          u.q('Was wird gerüstet?');
+          u.sub(fault);
+        } else {
+          u.q(list.length ? 'Was wird gerüstet?' : 'Keine Rüsttasten an dieser Anlage');
+        }
+        if (!run && !list.length) u.nextOff(true);
+        if (!run && list.length && !s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
+        list.forEach(function (b) { items.push({ id: b.id, label: b.name, sub: b.current ? 'läuft' : '', off: !!b.current, on: !b.current && s.buttonId === b.id }); });
+        if (items.length) {
+          u.grid(items, function (it) {
+            u.touch();
+            if (it.id === 'fertig') { s.rAct = 'finish'; u.send(); return; }
+            s.buttonId = it.id;
+            s.rAct = 'start';
+            u.send();
+          }, 'taste:' + s.infra);
+        }
+      }
+    },
+    check: {
+      taste: function (s) {
+        if (TW.setupRunning(s)) { s.rAct = 'finish'; return ''; } // Weiter heißt dann „Fertig“
+        if (TW.setupStartable(s)) { s.rAct = 'start'; return ''; }
+        return 'Bitte eine Rüsttaste antippen.';
+      }
+    },
+    submit: function (s) {
+      if (s.rAct === 'finish') return { url: '/terminal/rusten/finish', fields: [['infra', s.infra]], files: [], sig: 'finish' };
+      return { url: '/terminal/rusten/start', fields: [['infra', s.infra], ['button_id', s.buttonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [], sig: s.buttonId || '' };
     }
   });
 

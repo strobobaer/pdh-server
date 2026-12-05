@@ -408,7 +408,7 @@ func TestTerminalWizardScriptBehaviour(t *testing.T) {
 			return wizRender(t, d)
 		}
 	}
-	fault, ticket, downtime := report("stoerung", "Störung melden"), report("ticket", "Ticket erstellen"), report("stillstand", "Stillstand")
+	fault, ticket, downtime, setup := report("stoerung", "Störung melden"), report("ticket", "Ticket erstellen"), report("stillstand", "Stillstand"), report("rusten", "Rüsten")
 	fx := map[string]any{
 		"page":               wizRender(t, wizTestPage(nodes, "")),
 		"pagePick":           wizRender(t, wizTestPage(nodes[:1], wizRoot)),
@@ -418,6 +418,8 @@ func TestTerminalWizardScriptBehaviour(t *testing.T) {
 		"pageTicketPick":     ticket(nodes[:1], wizRoot),
 		"pageStillstand":     downtime(nodes, ""),
 		"pageStillstandPick": downtime(nodes[:1], wizRoot),
+		"pageRusten":         setup(nodes, ""),
+		"pageRustenPick":     setup(nodes[:1], wizRoot),
 		"ids":                ids,
 	}
 	b, err := json.Marshal(fx)
@@ -442,7 +444,7 @@ func TestTerminalWizardPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	nodes, ids := wizTestNodes()
-	for _, fn := range []string{"probe", "stoerung", "ticket", "stillstand"} { // die Funktionen der Aufgaben 6–7 kommen mit ihren Einträgen dazu
+	for _, fn := range []string{"probe", "stoerung", "ticket", "stillstand", "rusten"} { // die Funktionen der Aufgabe 7 kommen mit ihren Einträgen dazu
 		for _, c := range []struct {
 			name           string
 			card, dark, wo bool
@@ -484,6 +486,19 @@ func TestTerminalWizardPreview(t *testing.T) {
 			}
 			plant = map[string]any{"can": true, "reasons": reasons, "running": nil}
 			run := map[string]any{"can": true, "reasons": reasons, "running": map[string]string{"reason": "Grund 3", "since": "seit 14:02 Uhr"}}
+			b, _ := json.Marshal(run)
+			if err := os.WriteFile(filepath.Join(dir, fn+"-anlage-lauf.json"), b, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if fn == "rusten" { // Rüsttasten wie die Leseroute, ohne und mit laufender Rüstzeit (Datei -anlage-lauf.json), die laufende Taste gesperrt
+			var buttons, buttonsRun []map[string]any
+			for i, c := range wizSamples("Rüsttaste", 14) {
+				buttons = append(buttons, map[string]any{"id": c.Value, "name": c.Label, "current": false})
+				buttonsRun = append(buttonsRun, map[string]any{"id": c.Value, "name": c.Label, "current": i == 2})
+			}
+			plant = map[string]any{"can": true, "buttons": buttons, "running": nil, "fault": "", "nachtragen": false}
+			run := map[string]any{"can": true, "buttons": buttonsRun, "running": map[string]any{"text": "Rüsten: Rüsttaste 3 seit 14:02", "overrun": true}, "fault": "", "nachtragen": false}
 			b, _ := json.Marshal(run)
 			if err := os.WriteFile(filepath.Join(dir, fn+"-anlage-lauf.json"), b, 0o644); err != nil {
 				t.Fatal(err)
