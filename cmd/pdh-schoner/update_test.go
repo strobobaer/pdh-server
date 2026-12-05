@@ -501,12 +501,13 @@ func TestShouldStartUpdate(t *testing.T) {
 	}
 }
 
-// Entfernen räumt auch die Dateien des Updates (.neu, .alt, .laden, .abgelehnt) weg – nur eigene.
+// Entfernen räumt auch die Dateien des Updates (.neu, .alt, .laden, .abgelehnt, .zurueckgestellt) weg – nur eigene.
 func TestUninstallRemovesStaged(t *testing.T) {
 	needWindows(t)
 	la := fakeLocal(t)
 	target := filepath.Join(la, "Programs", "PDH", schoner.FileName)
-	all := []string{target, target + newSuffix, target + oldSuffix, target + loadSuffix, target + rejectSuffix}
+	all := []string{target, target + newSuffix, target + oldSuffix, target + loadSuffix, target + rejectSuffix,
+		target + deferSuffix}
 	for _, n := range all {
 		writeFile(t, n, "X")
 	}

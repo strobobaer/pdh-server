@@ -304,8 +304,11 @@ func trustError(err error) error {
 		return err
 	}
 	switch uint32(e) {
-	case uint32(windows.TRUST_E_NOSIGNATURE), uint32(windows.TRUST_E_SUBJECT_FORM_UNKNOWN), uint32(windows.TRUST_E_PROVIDER_UNKNOWN):
+	case uint32(windows.TRUST_E_NOSIGNATURE), uint32(windows.TRUST_E_SUBJECT_FORM_UNKNOWN):
 		return errNotSigned
+	case uint32(windows.TRUST_E_PROVIDER_UNKNOWN):
+		// Prüfmodul auf diesem PC nicht registriert – Zustand des PCs, nicht der Datei (nie endgültig, K-N2-1)
+		return errTrustProvider
 	case uint32(windows.CRYPT_E_REVOKED), uint32(windows.CERT_E_REVOKED):
 		return errCertRevoked
 	case uint32(windows.TRUST_E_BAD_DIGEST):

@@ -491,7 +491,7 @@ func uninstallWith(e uninstallEnv) (res uninstallResult) {
 	// eigene Datei
 	if dir, derr := realDirs(root, false, "Programs", "PDH"); derr == nil {
 		own := filepath.Join(dir, schoner.FileName)
-		for _, rest := range []string{copySuffix, newSuffix, loadSuffix, rejectSuffix} {
+		for _, rest := range []string{copySuffix, newSuffix, loadSuffix, rejectSuffix, deferSuffix} {
 			if rerr := removeOwnFile(own + rest); rerr != nil {
 				errs = append(errs, rerr)
 			}

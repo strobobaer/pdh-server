@@ -416,42 +416,59 @@ func TestRejectedNotReloaded(t *testing.T) {
 	}
 }
 
-// N1: Ein vorübergehender Fehler der Prüfung (Zeitlimit, eigene Datei gerade nicht lesbar, Abbruch) wird nicht als
-// „abgelehnt“ vermerkt: die bereitgelegte Datei wird verworfen, der nächste Lauf lädt dieselbe Datei wieder.
+// N1 und W-N2-2: Ein vorübergehender Fehler der Prüfung beim Einsetzen (Zeitlimit, eigene Datei gerade nicht lesbar,
+// Kette …) wird nicht als „abgelehnt“ vermerkt: die bereitgelegte Datei wird verworfen und dieselbe Datei nach einer
+// Wartezeit (1 h) wieder geladen. Ein Abbruch (Anzeige endet) stellt nichts zurück: der nächste Lauf lädt sofort.
 func TestTransientCheckErrorNotRejected(t *testing.T) {
 	data := []byte("NEUE-PROGRAMMDATEI")
-	for name, cerr := range map[string]error{
-		"Zeitlimit":                 fmt.Errorf("neue Programmdatei: %w", errTrustTimeout),
-		"eigene Datei nicht lesbar": fmt.Errorf("eigene Programmdatei: %w", windows.ERROR_SHARING_VIOLATION),
-		"eigene Datei unsigniert":   fmt.Errorf("eigene Programmdatei: %w", errNotSigned),
-		"Abbruch":                   context.Canceled,
-		"Kette nicht aufbaubar":     fmt.Errorf("neue Programmdatei: %w", trustError(syscall.Errno(windows.CERT_E_CHAINING))),
+	for name, c := range map[string]struct {
+		err      error
+		deferred bool
+	}{
+		"Zeitlimit":                 {fmt.Errorf("neue Programmdatei: %w", errTrustTimeout), true},
+		"eigene Datei nicht lesbar": {fmt.Errorf("eigene Programmdatei: %w", windows.ERROR_SHARING_VIOLATION), true},
+		"eigene Datei unsigniert":   {fmt.Errorf("eigene Programmdatei: %w", errNotSigned), true},
+		"Abbruch":                   {context.Canceled, false},
+		"Kette nicht aufbaubar":     {fmt.Errorf("neue Programmdatei: %w", trustError(syscall.Errno(windows.CERT_E_CHAINING))), true},
+		"Prüfmodul fehlt":           {candidateTrustErr(trustError(syscall.Errno(windows.TRUST_E_PROVIDER_UNKNOWN))), true},
 	} {
 		t.Run(name, func(t *testing.T) {
+			now := fakeClock(t, time.Date(2026, 12, 5, 8, 0, 0, 0, time.Local))
 			la := fakeLocal(t)
 			target := filepath.Join(la, "Programs", "PDH", schoner.FileName)
 			writeFile(t, target, "ALT")
 			writeFile(t, target+newSuffix, string(data))
-			if applied, err := applyStagedWith(target, func(string, *heldFile) error { return cerr }); applied || !errors.Is(err, cerr) {
+			if applied, err := applyStagedWith(target, func(string, *heldFile) error { return c.err }); applied || !errors.Is(err, c.err) {
 				t.Fatalf("%v %v", applied, err)
 			}
-			if exists(target+newSuffix) || exists(target+rejectSuffix) {
-				t.Fatalf(".neu=%v Vermerk=%v", exists(target+newSuffix), exists(target+rejectSuffix))
+			if exists(target+newSuffix) || exists(target+rejectSuffix) || exists(target+deferSuffix) != c.deferred {
+				t.Fatalf(".neu=%v Vermerk=%v zurückgestellt=%v", exists(target+newSuffix), exists(target+rejectSuffix), exists(target+deferSuffix))
 			}
 			fetches := 0
-			staged, err := runUpdate(context.Background(), updateEnv{
-				plan: planInstall(target, la, `C:\Program Files`, `C:\Windows`), own: "1.0.0",
-				offer:  &schoner.ProgramInfo{Version: "9.0.0", SHA256: shaHex(data), Size: int64(len(data)), Signed: true},
-				signed: func(string) error { return nil },
-				fetch: func(ctx context.Context, w io.Writer, max int64) error {
-					fetches++
-					_, err := w.Write(data)
-					return err
-				},
-				verify: func(string, string, string) error { return nil },
-			})
-			if !staged || err != nil || fetches != 1 {
+			run := func() (bool, error) {
+				return runUpdate(context.Background(), updateEnv{
+					plan: planInstall(target, la, `C:\Program Files`, `C:\Windows`), own: "1.0.0",
+					offer:  &schoner.ProgramInfo{Version: "9.0.0", SHA256: shaHex(data), Size: int64(len(data)), Signed: true},
+					signed: func(string) error { return nil },
+					fetch: func(ctx context.Context, w io.Writer, max int64) error {
+						fetches++
+						_, err := w.Write(data)
+						return err
+					},
+					verify: func(string, string, string) error { return nil },
+				})
+			}
+			if c.deferred {
+				if staged, err := run(); staged || !errors.Is(err, errDeferred) || fetches != 0 {
+					t.Fatalf("in der Wartezeit geladen: %v %v %d", staged, err, fetches)
+				}
+				*now = now.Add(time.Hour + time.Second)
+			}
+			if staged, err := run(); !staged || err != nil || fetches != 1 {
 				t.Fatalf("nächster Lauf lädt nicht wieder: %v %v %d", staged, err, fetches)
+			}
+			if exists(target + deferSuffix) {
+				t.Fatal("Wartezeit nach Erfolg nicht gelöscht")
 			}
 		})
 	}
@@ -518,7 +535,6 @@ func TestFinalCheckErrorRejected(t *testing.T) {
 	}{
 		"Prüfung endgültig": {data, candidateTrustErr(errNotSigned)},
 		"Version anders":    {data, candidateVersionOK("8.0.0", "9.0.0", "1.0.0")},
-		"Prüfsumme falsch":  {[]byte("ANDERE-PROGRAMMDAT"), nil}, // gleiche Länge, anderer Inhalt
 	}
 	for name, c := range stage {
 		t.Run("Bereitlegen/"+name, func(t *testing.T) {
@@ -528,27 +544,14 @@ func TestFinalCheckErrorRejected(t *testing.T) {
 			if staged || err == nil || !isFinal(err) || fetches != 1 {
 				t.Fatalf("%v %v %d", staged, err, fetches)
 			}
-			if exists(target+newSuffix) || exists(target+loadSuffix) || !exists(target+rejectSuffix) {
-				t.Fatalf(".neu=%v .laden=%v Vermerk=%v", exists(target+newSuffix), exists(target+loadSuffix), exists(target+rejectSuffix))
+			if exists(target+newSuffix) || exists(target+loadSuffix) || !exists(target+rejectSuffix) || exists(target+deferSuffix) {
+				t.Fatalf(".neu=%v .laden=%v Vermerk=%v zurückgestellt=%v", exists(target+newSuffix), exists(target+loadSuffix),
+					exists(target+rejectSuffix), exists(target+deferSuffix))
 			}
 			notReloaded(t, target, la)
 		})
 	}
-	// vorübergehend beim Bereitlegen: kein Vermerk, der nächste Lauf lädt wieder
-	t.Run("Bereitlegen/Zeitlimit", func(t *testing.T) {
-		target, la := setup(t)
-		fetches := 0
-		if staged, err := runUpdate(context.Background(), newEnv(target, la, &fetches, data,
-			fmt.Errorf("neue Programmdatei: %w", errTrustTimeout))); staged || !errors.Is(err, errTrustTimeout) {
-			t.Fatalf("%v %v", staged, err)
-		}
-		if exists(target+newSuffix) || exists(target+rejectSuffix) {
-			t.Fatalf(".neu=%v Vermerk=%v", exists(target+newSuffix), exists(target+rejectSuffix))
-		}
-		if staged, err := runUpdate(context.Background(), newEnv(target, la, &fetches, data, nil)); !staged || err != nil || fetches != 2 {
-			t.Fatalf("nächster Lauf: %v %v %d", staged, err, fetches)
-		}
-	})
+	// vorübergehende Fehler beim Bereitlegen: TestStageTransientDeferred
 }
 
 // K4: Scheitert das Bereitlegen, bevor alles gelesen ist, steht der eigentliche Grund im Protokoll, nicht
@@ -625,6 +628,9 @@ func TestTrustErrorMapping(t *testing.T) {
 		{"CRYPT_E_NO_REVOCATION_CHECK", windows.CRYPT_E_NO_REVOCATION_CHECK, true, nil, false},
 		{"CERT_E_REVOCATION_FAILURE", windows.CERT_E_REVOCATION_FAILURE, true, nil, false},
 		{"TRUST_E_NOSIGNATURE", windows.TRUST_E_NOSIGNATURE, false, errNotSigned, true},
+		{"TRUST_E_SUBJECT_FORM_UNKNOWN", windows.TRUST_E_SUBJECT_FORM_UNKNOWN, false, errNotSigned, true},
+		// K-N2-1: Prüfmodul nicht registriert – Zustand des PCs, nicht der Datei
+		{"TRUST_E_PROVIDER_UNKNOWN", windows.TRUST_E_PROVIDER_UNKNOWN, false, nil, false},
 		{"TRUST_E_BAD_DIGEST", windows.TRUST_E_BAD_DIGEST, false, errBadDigest, true},
 		{"TRUST_E_EXPLICIT_DISTRUST", windows.TRUST_E_EXPLICIT_DISTRUST, false, errDistrusted, true},
 		{"CERT_E_EXPIRED", windows.CERT_E_EXPIRED, false, nil, false},

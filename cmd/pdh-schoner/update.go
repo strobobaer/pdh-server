@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"pdh/internal/schoner"
@@ -36,9 +37,15 @@ const (
 	newSuffix = ".neu"
 	// loadSuffix: Datei, die gerade geladen und geprüft wird – nie eingesetzt; ein Rest davon wird beim Start gelöscht.
 	loadSuffix = ".laden"
-	// rejectSuffix: SHA-256 der zuletzt beim Einsetzen durchgefallenen Datei (dieselbe Datei wird nicht neu geladen).
+	// rejectSuffix: SHA-256 der zuletzt endgültig durchgefallenen Datei (dieselbe Datei wird nicht neu geladen).
 	rejectSuffix = ".abgelehnt"
+	// deferSuffix: Wartezeit nach einem vorübergehenden Fehler – „<sha256> <unix-zeit> <anzahl>“; dieselbe Datei wird
+	// erst nach Ablauf wieder geladen (nie endgültig, siehe deferredUntil).
+	deferSuffix = ".zurueckgestellt"
 )
+
+// updateNow ist die Uhr der Wartezeiten (in Tests ersetzbar).
+var updateNow = time.Now
 
 var (
 	errNotSigned   = errors.New("nicht signiert")
@@ -46,8 +53,11 @@ var (
 	errCertRevoked = errors.New("Zertifikat zurückgezogen")
 	errBadDigest   = errors.New("Datei nach dem Signieren verändert")
 	errDistrusted  = errors.New("Zertifikat ausdrücklich gesperrt")
-	errNoHardLinks = errors.New("Dateisystem ohne harte Verknüpfungen")
-	errRejected    = errors.New("diese Programmdatei ist schon einmal durchgefallen – nicht neu geladen")
+	// errTrustProvider: Windows kennt das Prüfmodul für Signaturen nicht (Zustand des PCs, nie endgültig)
+	errTrustProvider = errors.New("Prüfmodul für Signaturen auf diesem PC nicht verfügbar")
+	errNoHardLinks   = errors.New("Dateisystem ohne harte Verknüpfungen")
+	errRejected      = errors.New("diese Programmdatei ist schon einmal durchgefallen – nicht neu geladen")
+	errDeferred      = errors.New("nach einem Fehler zurückgestellt")
 )
 
 // parseVersion liest x.y.z (genau drei Teile aus 1–9 Ziffern).
@@ -277,25 +287,38 @@ func stageUpdate(exe string, data io.Reader, wantSHA string, size int64, verify 
 	s := sha256.New()
 	n, werr := io.Copy(io.MultiWriter(out, s), io.LimitReader(data, size+1))
 	switch {
-	case werr != nil:
+	case werr != nil: // Laden (oder Schreiben) mitten im Strom abgebrochen
 	case n != size:
-		werr = fmt.Errorf("Programmdatei hat %d statt %d Bytes", n, size)
+		werr = loaded(fmt.Errorf("Programmdatei hat %d statt %d Bytes", n, size))
 	case !bytes.Equal(s.Sum(nil), want):
-		werr = final(errors.New("Prüfsumme der Programmdatei falsch")) // vollständig geladen, aber nicht die angebotene
+		// vollständig geladen, aber nicht die angebotene Datei: ein Fehler der Übertragung, nicht der angebotenen
+		// Datei – nie endgültig (W-N2-1), nur zurückgestellt
+		werr = loaded(errors.New("Prüfsumme der geladenen Programmdatei passt nicht zum Angebot"))
 	default:
-		werr = out.Sync()
+		if werr = out.Sync(); werr != nil {
+			werr = loaded(werr)
+		}
 	}
-	if cerr := out.Close(); werr == nil {
-		werr = cerr
+	if cerr := out.Close(); werr == nil && cerr != nil {
+		werr = loaded(cerr)
 	}
 	if werr != nil {
 		return werr
 	}
+	if err := checkLoaded(exe, load, want, verify); err != nil {
+		return loaded(err)
+	}
+	return nil
+}
+
+// checkLoaded ist der Teil von stageUpdate nach vollständigem Laden: Datei halten, Prüfsumme über das Handle, verify,
+// Umbenennen in .neu über dasselbe Handle.
+func checkLoaded(exe, load string, want []byte, verify func(path string) error) error {
 	h, err := holdFile(load, true)
 	if err != nil {
 		return err
 	}
-	defer h.Close() // vor dem Löschen der .laden (Aufschübe in umgekehrter Reihenfolge)
+	defer h.Close() // vor dem Löschen der .laden in stageUpdate
 	got, err := hashHeld(h)
 	if err == nil && !bytes.Equal(got, want) {
 		err = errors.New("Programmdatei nach dem Schreiben verändert")
@@ -307,6 +330,26 @@ func stageUpdate(exe string, data io.Reader, wantSHA string, size int64, verify 
 		err = moveHeld(h, exe+newSuffix, true) // erst jetzt: geprüft bereitgelegt
 	}
 	return err
+}
+
+// loadedError kennzeichnet einen Fehler des Bereitlegens NACH vollständigem Laden (Länge, Prüfsumme, Prüfung der
+// Datei): ein neuer Versuch kostet wieder den ganzen Download, deshalb stellt runUpdate dieselbe Datei dann zurück
+// (W-N2-2). Ein Abbruch mitten im Strom ist kein loadedError.
+type loadedError struct{ err error }
+
+func (e loadedError) Error() string { return e.err.Error() }
+func (e loadedError) Unwrap() error { return e.err }
+
+func loaded(err error) error {
+	if err == nil {
+		return nil
+	}
+	return loadedError{err}
+}
+
+func isLoaded(err error) bool {
+	var l loadedError
+	return errors.As(err, &l)
 }
 
 // regularFile: name ist eine gewöhnliche Datei (keine Verknüpfung, kein Ordner).
@@ -396,10 +439,15 @@ func applyStagedWith(exe string, check func(own string, cand *heldFile) error) (
 		err = errRejected // schon einmal durchgefallen: ohne neue Prüfung weg
 	}
 	if err == nil {
-		// nur ein endgültiger Befund an der neuen Datei wird vermerkt; bei allem anderen (Zeitlimit, eigene Datei nicht
-		// lesbar, Abbruch …) wird sie nur verworfen und im nächsten Lauf neu geladen (N1)
-		if err = check(exe, h); err != nil && isFinal(err) {
+		// nur ein endgültiger Befund an der neuen Datei wird vermerkt (N1); bei allem anderen (Zeitlimit, eigene Datei nicht
+		// lesbar, Abbruch …) wird sie nur verworfen; dieselbe Datei wird dann erst nach einer Wartezeit wieder geladen
+		// (W-N2-2), außer bei einem Abbruch
+		switch err = check(exe, h); {
+		case err == nil:
+		case isFinal(err):
 			markRejected(exe, sum)
+		case !aborted(nil, err):
+			markDeferred(exe, sum, updateNow())
 		}
 	}
 	if err != nil {
@@ -413,6 +461,7 @@ func applyStagedWith(exe string, check func(own string, cand *heldFile) error) (
 	if err := replaceOwnBy(func(replace bool) error { return moveHeld(h, exe, replace) }, exe); err != nil {
 		return false, err
 	}
+	clearDeferred(exe)
 	return true, nil
 }
 
@@ -442,24 +491,111 @@ func markRejected(exe string, sum []byte) {
 	if len(sum) != sha256.Size {
 		return
 	}
-	name := exe + rejectSuffix
-	if err := removeOwnFile(name); err != nil {
+	if err := writeOwnLine(exe+rejectSuffix, hex.EncodeToString(sum)); err != nil {
 		logf("Vermerk der abgelehnten Datei: %v", err)
-		return
+	}
+}
+
+// writeOwnLine ersetzt die eigene kleine Datei name durch line (nie über eine Verknüpfung; bei einem Fehler bleibt
+// keine halbe Datei).
+func writeOwnLine(name, line string) error {
+	if err := removeOwnFile(name); err != nil {
+		return err
 	}
 	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
-		logf("Vermerk der abgelehnten Datei: %v", err)
-		return
+		return err
 	}
-	_, err = f.WriteString(hex.EncodeToString(sum))
+	_, err = f.WriteString(line)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		logf("Vermerk der abgelehnten Datei: %v", err)
 		_ = removeOwnFile(name)
 	}
+	return err
+}
+
+// Wartezeit nach einem vorübergehenden Fehler (W-N2-2): <exe>.zurueckgestellt hält „<sha256> <unix-zeit> <anzahl>“
+// für genau eine Datei. Sie wird nie endgültig, ist vom Vermerk .abgelehnt getrennt und gilt nur für diese Prüfsumme.
+const (
+	deferFirst = time.Hour      // nach dem ersten Fehler
+	deferAgain = 24 * time.Hour // ab dem zweiten Fehler in Folge
+	deferSkew  = time.Hour      // eine Zeit weiter in der Zukunft (Uhr zurückgestellt) gilt als abgelaufen
+	deferMaxN  = 1 << 20
+)
+
+// readDeferral liest die Wartezeit (vorsichtig wie rejectedSum: nur gewöhnliche Datei, Länge begrenzt, Unsinn = keine).
+func readDeferral(exe string) (sum []byte, at time.Time, n int, ok bool) {
+	name := exe + deferSuffix
+	if !regularFile(name) {
+		return nil, time.Time{}, 0, false
+	}
+	f, err := os.Open(name)
+	if err != nil {
+		return nil, time.Time{}, 0, false
+	}
+	defer f.Close()
+	const maxLen = 128
+	b, err := io.ReadAll(io.LimitReader(f, maxLen+1))
+	if err != nil || len(b) > maxLen {
+		return nil, time.Time{}, 0, false
+	}
+	p := strings.Fields(string(b))
+	if len(p) != 3 {
+		return nil, time.Time{}, 0, false
+	}
+	sum, ok = parseSHA(p[0])
+	secs, err1 := strconv.ParseInt(p[1], 10, 64)
+	n, err2 := strconv.Atoi(p[2])
+	if !ok || err1 != nil || err2 != nil || secs <= 0 || n < 1 || n > deferMaxN {
+		return nil, time.Time{}, 0, false
+	}
+	return sum, time.Unix(secs, 0), n, true
+}
+
+// deferredUntil: bis wann die Datei mit Prüfsumme sum nach einem vorübergehenden Fehler nicht geladen wird
+// (ok = false: keine Wartezeit für sie).
+func deferredUntil(exe string, sum []byte, now time.Time) (until time.Time, ok bool) {
+	got, at, n, ok := readDeferral(exe)
+	if !ok || !bytes.Equal(got, sum) || at.After(now.Add(deferSkew)) {
+		return time.Time{}, false
+	}
+	wait := deferFirst
+	if n >= 2 {
+		wait = deferAgain
+	}
+	until = at.Add(wait)
+	return until, now.Before(until)
+}
+
+// markDeferred stellt die Datei mit Prüfsumme sum nach einem vorübergehenden Fehler zurück; ein Fehler mit derselben
+// Datei direkt davor zählt mit (zweiter in Folge: 24 h). Fehler nur im Protokoll: schlimmstenfalls lädt der nächste
+// Lauf früher.
+func markDeferred(exe string, sum []byte, now time.Time) {
+	if len(sum) != sha256.Size {
+		return
+	}
+	n := 1
+	if got, _, prev, ok := readDeferral(exe); ok && bytes.Equal(got, sum) && prev < deferMaxN {
+		n = prev + 1
+	}
+	if err := writeOwnLine(exe+deferSuffix, fmt.Sprintf("%s %d %d", hex.EncodeToString(sum), now.Unix(), n)); err != nil {
+		logf("Wartezeit des Updates nicht gespeichert: %v", err)
+	}
+}
+
+// clearDeferred löscht die Wartezeit nach einem erfolgreichen Bereitlegen oder Einsetzen.
+func clearDeferred(exe string) {
+	if err := removeOwnFile(exe + deferSuffix); err != nil {
+		logf("Wartezeit des Updates nicht gelöscht: %v", err)
+	}
+}
+
+// aborted: der Fehler kommt vom Ende der Anzeige (Kontext beendet) – dann wird nichts zurückgestellt, sonst
+// verschöbe jede Mausbewegung das Update.
+func aborted(ctx context.Context, err error) bool {
+	return (ctx != nil && ctx.Err() != nil) || errors.Is(err, context.Canceled)
 }
 
 // discardStaged verwirft eine bereitgelegte oder halb geladene neue Programmdatei (gesperrtes oder entferntes Gerät:
@@ -537,8 +673,14 @@ func runUpdate(ctx context.Context, e updateEnv) (staged bool, err error) {
 	if !decideUpdate(e.own, e.offer, true, !ok) {
 		return false, nil
 	}
-	if want, ok := parseSHA(e.offer.SHA256); ok && rejectedSum(exe, want) {
-		return false, errRejected // erst eine neue Datei (andere Prüfsumme) wird wieder geladen
+	if want, ok := parseSHA(e.offer.SHA256); ok {
+		if rejectedSum(exe, want) {
+			return false, errRejected // erst eine neue Datei (andere Prüfsumme) wird wieder geladen
+		}
+		if until, ok := deferredUntil(exe, want, updateNow()); ok {
+			return false, fmt.Errorf("%w bis %s – dieselbe Datei wird erst dann wieder geladen", errDeferred,
+				until.Local().Format("02.01.2006 15:04"))
+		}
 	}
 	if !decideUpdate(e.own, e.offer, e.signed(exe) == nil, false) {
 		return false, errOwnNotSign // Entwicklerbau oder Signatur der eigenen Datei nicht prüfbar
@@ -558,16 +700,24 @@ func runUpdate(ctx context.Context, e updateEnv) (staged bool, err error) {
 	case serr != nil:
 		// der eigentliche Grund: scheitert das Laden, ist es derselbe Fehler (über die Leitung), scheitert die Prüfung
 		// vorher, meldet das Laden nur „abgebrochen“. Ein endgültiger Befund an der geladenen Datei (Signatur, Zertifikat,
-		// Version, Prüfsumme anders als angeboten) vermerkt das Angebot – erst eine andere Datei wird wieder geladen; alles
-		// andere versucht der nächste Lauf neu (N1).
-		if want, ok := parseSHA(offer.SHA256); ok && isFinal(serr) {
-			markRejected(exe, want)
+		// Version – geprüft ist dann genau die Datei mit der angebotenen Prüfsumme) vermerkt das Angebot: erst eine andere
+		// Datei wird wieder geladen (N1). Jeder andere Fehler nach vollständigem Laden (Länge, Prüfsumme der
+		// Übertragung, vorübergehende Prüfung) stellt dieselbe Datei zurück (W-N2-2); ein Abbruch mitten im Strom oder
+		// durch das Ende der Anzeige nicht.
+		if want, ok := parseSHA(offer.SHA256); ok {
+			switch {
+			case isFinal(serr):
+				markRejected(exe, want)
+			case isLoaded(serr) && !aborted(ctx, serr):
+				markDeferred(exe, want, updateNow())
+			}
 		}
 		return false, serr
 	case ferr != nil:
 		_ = removeOwnFile(exe + newSuffix) // Laden nicht sauber zu Ende: nichts bereitlassen
 		return false, ferr
 	}
+	clearDeferred(exe)
 	return true, nil
 }
 
