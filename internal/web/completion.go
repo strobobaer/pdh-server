@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/actionnote"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/maintenance"
 )
@@ -689,10 +691,18 @@ func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBookin
 
 // TimeConfirmWeb: POST /time/{id}/confirm – eigenen unbestaetigten Eintrag bestaetigen.
 func (h *Handler) TimeConfirmWeb(w http.ResponseWriter, r *http.Request) {
-	tag, err := h.db.Exec(r.Context(), `UPDATE time_entries SET pending = false WHERE id = $1::uuid AND user_id = $2::uuid AND pending`,
-		chi.URLParam(r, "id"), getUser(r).ID)
-	if err != nil || tag.RowsAffected() == 0 {
+	// über die Schreibstelle der Zeiterfassung (Zeit 1): nur die eigene, unbestätigte Buchung
+	tw := h.timeWriter()
+	err := tw.InTx(r.Context(), func(tx pgx.Tx) error {
+		return tw.Confirm(r.Context(), tx, chi.URLParam(r, "id"), getUser(r).ID)
+	})
+	if errors.Is(err, timecheck.ErrNotFound) {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": "Eintrag nicht gefunden"})
+		return
+	}
+	if err != nil {
+		code, msg := h.timeFail(r, err)
+		completionJSON(w, code, map[string]any{"success": false, "error": msg})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true})

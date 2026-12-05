@@ -2365,5 +2365,12 @@
  "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Важи за сите. Ако некое време трае подолго од 18 часа и се прекине со започнување на ново време, се книжи само до редовното работно време и добива забелешка.",
  "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Редовно работно време на ден (часови, на пр. 8:00 или 7,5)",
  "Zeiterfassung: Einstellung gespeichert.": "Евидентирање на време: поставката е зачувана.",
- "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Редовното работно време мора да биде меѓу 1 и 16 часа."
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Редовното работно време мора да биде меѓу 1 и 16 часа.",
+ "Die laufende Zeit „%s“ wurde beendet.": "Тековното време „%s“ е запрено.",
+ "Die laufende Arbeit am Terminal „%s“ wurde beendet.": "Тековната работа на терминалот „%s“ е запрена.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "Времето „%s“ течеше од %s и беше заборавено – книжени се само %s до редовното работно време. Ве молиме внесете го крајот.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "Времето „%s“ течеше од %s и беше заборавено – не е книжено време, времето веќе беше книжено поинаку. Ве молиме внесете го крајот.",
+ "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "Книжени се само %d минути – времето пред тоа веќе беше книжено.",
+ "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Не е книжено време – времето веќе беше книжено поинаку.",
+ "Die Zeit läuft schon.": "Времето веќе тече."
 }

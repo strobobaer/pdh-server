@@ -30,8 +30,10 @@ func SetActivity(ctx context.Context, q Execer, id, activityID string) error {
 	return err
 }
 
-// SetInfra setzt die Anlage einer Buchung und leitet die Kostenstelle ab
-// (SQL von applyTimeInfraQ, internal/web/handler.go, unverändert).
+// SetInfra setzt die Anlage einer Buchung und leitet die Kostenstelle ab (SQL des früheren
+// applyTimeInfraQ aus internal/web/handler.go, unverändert). Bei einer Buchung auf eine Anlage zeigt
+// auch der Bezug (ref_id) auf sie; die Kostenstelle folgt nur dort, wo sie schon so ermittelt wurde
+// (Tätigkeit gesetzt oder Zeit ohne Vorgang), sonst bleibt sie.
 func SetInfra(ctx context.Context, q Execer, id, infraID string) error {
 	_, err := q.Exec(ctx, `UPDATE time_entries te SET
 		infrastructure_id = $2::uuid,

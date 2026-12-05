@@ -852,6 +852,18 @@ function pdhShowRefusal(status, type, text, head, mirror) {
   else if(why) showGlobalError(window.pdhT('Nicht ausgeführt'), why);
   else showGlobalError(window.pdhT('Fehler'), status < 400 ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', status));
 }
+// ── Hinweis vom Server (Zeit 1) ──
+// pdhNoticeText: der Hinweis aus der Kopfzeile X-PDH-Notice einer gelungenen Antwort (beendete, vergessene oder
+// gekürzte Zeit) – dieselben Filter wie bei Ablehnungen, '' ohne verwertbaren Text.
+function pdhNoticeText(head) {
+  return head ? pdhErrText(200, '', '', head) : '';
+}
+// pdhShowNotice: Hinweis in der Statusleiste zeigen und für die Seite nach einem Neuladen merken
+// (dort zeigt ihn der Lesepunkt unten einmal).
+function pdhShowNotice(text) {
+  setGlobalStatus('ok', text, 100, 'Keine Fehler');
+  try { window.sessionStorage.setItem('pdh_frame_note', text); } catch(e) { /* ohne Speicher nur jetzt */ }
+}
 function csrfHeaders() {
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1] || TOKEN;
   return token ? {'Authorization':'Bearer '+token} : {};
@@ -1111,7 +1123,11 @@ if(pdhNativeFetch) {
       const gone = response.redirected && pdhLoggedOut(response.url);
       const counts = pdhAuthSeen(seq, gone, response.ok);
       if(gone) { if(counts) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
-      else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      else if(response.ok && !head) {
+        const note = pdhNoticeText(response.headers.get('X-PDH-Notice'));
+        if(note) pdhShowNotice(note);
+        else setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+      }
       else {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
         const said = pdhStatus.said, type = response.headers.get('content-type');
@@ -1163,7 +1179,11 @@ document.body.addEventListener('htmx:afterRequest', (event) => {
   else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
   else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
-  else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+  else {
+    const note = xhr ? pdhNoticeText(xhr.getResponseHeader('X-PDH-Notice')) : '';
+    if(note) pdhShowNotice(note);
+    else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
+  }
 });
 // normale Formulare und Seitenwechsel: Balken läuft, bis die neue Seite da ist
 document.addEventListener('submit', (event) => {
@@ -1174,6 +1194,14 @@ document.addEventListener('submit', (event) => {
   }, 0);
 });
 window.addEventListener('pageshow', (event) => { if(event.persisted) setGlobalStatus('ok', 'Bereit', 0, 'Keine Fehler'); });
+// Hinweis der vorigen Seite (pdhShowNotice, pdh-frame.js vor dem Neuladen): einmal zeigen, dann vergessen
+try {
+  const pdhNote = window.sessionStorage.getItem('pdh_frame_note');
+  if(pdhNote) {
+    window.sessionStorage.removeItem('pdh_frame_note');
+    window.addEventListener('load', () => setGlobalStatus('ok', pdhNote));
+  }
+} catch(e) { /* ohne Speicher kein Hinweis */ }
 document.body.addEventListener('htmx:responseError', (event) => {
   const xhr = event.detail && event.detail.xhr;
   // Nachgeladene Teile, die ohne Recht leise abgelehnt werden (z. B. Historie): Hinweis statt Fehlermeldung

@@ -2365,5 +2365,12 @@
  "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Applies to everyone. If a time runs for more than 18 hours and is ended by starting a new time, it is booked only up to the regular working time and receives a note.",
  "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Regular working time per day (hours, e.g. 8:00 or 7.5)",
  "Zeiterfassung: Einstellung gespeichert.": "Time tracking: setting saved.",
- "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "The regular working time must be between 1 and 16 hours."
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "The regular working time must be between 1 and 16 hours.",
+ "Die laufende Zeit „%s“ wurde beendet.": "The running time “%s” was stopped.",
+ "Die laufende Arbeit am Terminal „%s“ wurde beendet.": "The running work at terminal “%s” was stopped.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "The time “%s” had been running since %s and was forgotten – only %s up to the regular working time were booked. Please enter the end.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "The time “%s” had been running since %s and was forgotten – no time was booked, the time was already booked otherwise. Please enter the end.",
+ "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "Only %d minutes were booked – the time before was already booked.",
+ "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "No time booked – the time was already booked otherwise.",
+ "Die Zeit läuft schon.": "The time is already running."
 }

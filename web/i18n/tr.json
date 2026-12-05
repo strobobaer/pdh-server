@@ -2365,5 +2365,12 @@
  "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Herkes için geçerlidir. Bir kayıt 18 saatten uzun sürerse ve yeni bir kaydın başlatılmasıyla sona ererse, yalnızca normal çalışma süresine kadar kaydedilir ve not alır.",
  "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Günlük normal çalışma süresi (saat, örn. 8:00 veya 7,5)",
  "Zeiterfassung: Einstellung gespeichert.": "Zaman kaydı: ayar kaydedildi.",
- "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Normal çalışma süresi 1 ile 16 saat arasında olmalıdır."
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Normal çalışma süresi 1 ile 16 saat arasında olmalıdır.",
+ "Die laufende Zeit „%s“ wurde beendet.": "Çalışan süre “%s” durduruldu.",
+ "Die laufende Arbeit am Terminal „%s“ wurde beendet.": "Terminaldeki devam eden “%s” işi durduruldu.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "“%s” süresi %s tarihinden beri çalışıyordu ve unutulmuştu – yalnızca normal çalışma süresine kadar %s kaydedildi. Lütfen bitişi sonradan girin.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "“%s” süresi %s tarihinden beri çalışıyordu ve unutulmuştu – süre kaydedilmedi, bu zaman zaten başka şekilde kaydedilmişti. Lütfen bitişi sonradan girin.",
+ "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "Yalnızca %d dakika kaydedildi – öncesindeki süre zaten kaydedilmişti.",
+ "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Süre kaydedilmedi – bu zaman zaten başka şekilde kaydedilmişti.",
+ "Die Zeit läuft schon.": "Süre zaten çalışıyor."
 }

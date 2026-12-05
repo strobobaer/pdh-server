@@ -1,0 +1,400 @@
+//go:build integration
+
+// Zeiterfassung in der Oberfläche (Zeit 1): Ablehnungen kommen mit dem Satz und passendem Status, beendete
+// und vergessene Zeiten werden gemeldet (Kopfzeile X-PDH-Notice), nie der Wortlaut der Datenbank.
+// Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'TestTime|TestFaultStartTime' ./internal/web/
+package web
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"pdh/internal/core/timecheck"
+	"pdh/internal/core/users"
+	"pdh/internal/modules/timetracking"
+	"pdh/pkg/appsettings"
+)
+
+// twEnv: Handler mit Datenbank und den Wegen der Zeiterfassung.
+type twEnv struct {
+	*atEnv
+	h    *Handler
+	mux  chi.Router
+	role string
+}
+
+func newTWEnv(t *testing.T) *twEnv {
+	e := newATEnv(t)
+	t.Chdir("../..")
+	w := &twEnv{atEnv: e, role: "twtest" + e.sfx, h: &Handler{db: e.pool, rbac: e.rb, time: timetracking.NewService(timetracking.NewRepository(e.pool))}}
+	r := chi.NewRouter()
+	r.Post("/time/start-web", w.h.TimeStartWeb)
+	r.Post("/time/manual-web", w.h.TimeManualWeb)
+	r.Post("/time/{id}/stop-web", w.h.TimeStopWeb)
+	r.Post("/time/{id}/edit-web", w.h.TimeEditWeb)
+	r.Delete("/time/{id}/delete-web", w.h.TimeDeleteWeb)
+	r.Post("/time/{id}/confirm", w.h.TimeConfirmWeb)
+	r.Post("/faults/{id}/time/start", w.h.FaultStartTime)
+	r.Post("/tickets/{id}/time/start", w.h.TicketStartTime)
+	r.Post("/tasks/{id}/time/start", w.h.TaskStartTime)
+	w.mux = r
+	return w
+}
+
+// person: Benutzer (Name „T U“) ohne eigene Rechte; seine Zeiten und Terminal-Arbeit räumt der Test auf.
+func (w *twEnv) person(name string) string {
+	w.t.Helper()
+	uid := w.user(name, w.role, false)
+	w.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = w.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = $1::uuid`, uid)
+		_, _ = w.pool.Exec(bg, `DELETE FROM work_sessions WHERE user_id = $1::uuid`, uid)
+	})
+	return uid
+}
+
+func (w *twEnv) req(uid, method, target string, form url.Values) *httptest.ResponseRecorder {
+	w.t.Helper()
+	var r *http.Request
+	if form != nil {
+		r = httptest.NewRequest(method, target, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(method, target, nil)
+	}
+	rec := httptest.NewRecorder()
+	w.mux.ServeHTTP(rec, withUser(r, &users.User{ID: uid, Role: users.Role(w.role)}))
+	return rec
+}
+
+// entry legt eine Buchung direkt an (end nil = läuft).
+func (w *twEnv) entry(uid, desc string, start time.Time, end *time.Time) string {
+	w.t.Helper()
+	return w.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, $4, CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM ($4::timestamptz - $3::timestamptz))::int / 60 END)
+		RETURNING id::text`, uid, desc, start, end)
+}
+
+// legacy: Altzeile, die der Auslöser heute ablehnt – Auslöser nur innerhalb der eigenen Transaktion aus
+// (andere Sitzungen sehen ihn nie abgeschaltet).
+func (w *twEnv) legacy(uid, desc string, start time.Time, end *time.Time) string {
+	w.t.Helper()
+	tx, err := w.pool.Begin(w.ctx)
+	w.must(err)
+	defer tx.Rollback(w.ctx) //nolint:errcheck
+	_, err = tx.Exec(w.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`)
+	w.must(err)
+	var id string
+	w.must(tx.QueryRow(w.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, $4, CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE 0 END) RETURNING id::text`, uid, desc, start, end).Scan(&id))
+	_, err = tx.Exec(w.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+	w.must(err)
+	w.must(tx.Commit(w.ctx))
+	return id
+}
+
+type twRow struct {
+	start   time.Time
+	end     *time.Time
+	dur     *int
+	desc    string
+	running bool
+}
+
+func (w *twEnv) row(id string) twRow {
+	w.t.Helper()
+	var r twRow
+	w.must(w.pool.QueryRow(w.ctx, `SELECT started_at, ended_at, duration_min, COALESCE(description,'') FROM time_entries WHERE id = $1::uuid`, id).
+		Scan(&r.start, &r.end, &r.dur, &r.desc))
+	r.running = r.end == nil
+	return r
+}
+
+func (w *twEnv) n(q string, args ...any) int {
+	w.t.Helper()
+	var n int
+	w.must(w.pool.QueryRow(w.ctx, `SELECT COUNT(*) FROM `+q, args...).Scan(&n))
+	return n
+}
+
+func notice(t *testing.T, rec *httptest.ResponseRecorder) string {
+	t.Helper()
+	s, err := url.PathUnescape(rec.Header().Get("X-PDH-Notice"))
+	if err != nil {
+		t.Fatalf("Kopfzeile nicht lesbar: %v", err)
+	}
+	return s
+}
+
+func local(t time.Time) string { return t.In(time.Local).Format("2006-01-02T15:04") }
+
+// base: volle Stunde vor drei Tagen – Platz für Buchungen ohne Überschneidung mit „jetzt“.
+func twBase() time.Time { return time.Now().Add(-72 * time.Hour).Truncate(time.Hour) }
+
+func tptr(t time.Time) *time.Time { return &t }
+
+func TestTimeStartWebStopsRunning(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twsr")
+	old := w.entry(u, "Montage", time.Now().Add(-30*time.Minute), nil)
+	rec := w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "description": {"Neu"}})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("Start: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := notice(t, rec); got != "Die laufende Zeit „Montage“ wurde beendet." {
+		t.Errorf("Hinweis: %q", got)
+	}
+	if w.row(old).running {
+		t.Error("alte Zeit läuft noch")
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, u); n != 1 {
+		t.Errorf("laufende Zeiten: %d", n)
+	}
+}
+
+func TestTimeStartWebStaleRegular(t *testing.T) {
+	w := newTWEnv(t)
+	w.keepTimeRegular()
+	w.setting(appsettings.KeyTimeRegularDayMinutes, "480")
+	u := w.person("twst")
+	old := w.entry(u, "Montage", time.Now().Add(-72*time.Hour), nil)
+	rec := w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}})
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("Start: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := notice(t, rec); !strings.Contains(got, "gebucht wurden nur 8:00 h bis zur Regelarbeitszeit") || !strings.HasPrefix(got, "Die Zeit „Montage“ lief seit ") {
+		t.Errorf("Hinweis: %q", got)
+	}
+	r := w.row(old)
+	if r.dur == nil || *r.dur != 480 || !strings.Contains(r.desc, timecheck.StaleNote) {
+		t.Errorf("alte Zeile: %+v", r)
+	}
+}
+
+func TestTimeStartWebTwice(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twtw")
+	form := url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}}
+	if rec := w.req(u, "POST", "/time/start-web", form); rec.Code != http.StatusNoContent || notice(t, rec) != "" {
+		t.Fatalf("erster Start: %d %q", rec.Code, notice(t, rec))
+	}
+	rec := w.req(u, "POST", "/time/start-web", form)
+	if rec.Code != http.StatusNoContent || notice(t, rec) != "Die Zeit läuft schon." {
+		t.Errorf("zweiter Start: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid`, u); n != 1 {
+		t.Errorf("Zeilen: %d", n)
+	}
+	// Störung, Ticket, Aufgabe: dasselbe – der Hinweis steht im Baustein und in der Kopfzeile
+	for _, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
+		ref := newRefUUID()
+		if rec := w.req(u, "POST", p+ref+"/time/start", nil); rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", p, rec.Code, rec.Body.String())
+		}
+		rec := w.req(u, "POST", p+ref+"/time/start", nil)
+		if rec.Code != http.StatusOK || notice(t, rec) != "Die Zeit läuft schon." || !strings.Contains(rec.Body.String(), "Die Zeit läuft schon.") {
+			t.Errorf("%s zweimal: %d %q %s", p, rec.Code, notice(t, rec), rec.Body.String())
+		}
+	}
+	// ein Start an anderer Stelle beendet die laufende Aufgabenzeit und sagt es
+	rec = w.req(u, "POST", "/tickets/"+newRefUUID()+"/time/start", nil)
+	if rec.Code != http.StatusOK || notice(t, rec) != "Die laufende Zeit „Bearbeitung“ wurde beendet." || !strings.Contains(rec.Body.String(), "„Bearbeitung“ wurde beendet") {
+		t.Errorf("Wechsel: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+}
+
+func TestTimeManualWebOverlap(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twmo")
+	b := twBase()
+	w.entry(u, "Vorher", b, tptr(b.Add(time.Hour)))
+	form := func(s, e time.Time) url.Values {
+		return url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "started_at": {local(s)}, "ended_at": {local(e)}}
+	}
+	rec := w.req(u, "POST", "/time/manual-web", form(b.Add(30*time.Minute), b.Add(90*time.Minute)))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Die Zeit überschneidet sich mit deiner Buchung von ") {
+		t.Errorf("Überschneidung: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = w.req(u, "POST", "/time/manual-web", form(time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)))
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "höchstens 5 Minuten in der Zukunft") {
+		t.Errorf("Zukunft: %d %s", rec.Code, rec.Body.String())
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid`, u); n != 1 {
+		t.Errorf("Zeilen: %d", n)
+	}
+	if rec := w.req(u, "POST", "/time/manual-web", form(b.Add(time.Hour), b.Add(2*time.Hour))); rec.Code != http.StatusNoContent {
+		t.Errorf("anschließend: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTimeEditWebOverlap(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twed")
+	b := twBase()
+	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
+	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
+	before := w.row(a)
+	rec := w.req(u, "POST", "/time/"+a+"/edit-web", url.Values{"description": {"A2"}, "started_at": {local(b)}, "ended_at": {local(b.Add(150 * time.Minute))}})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Die Zeit überschneidet sich mit deiner Buchung von ") {
+		t.Errorf("Überschneidung: %d %s", rec.Code, rec.Body.String())
+	}
+	if after := w.row(a); !after.start.Equal(before.start) || !after.end.Equal(*before.end) || after.desc != "A" {
+		t.Errorf("Zeile geändert: %+v", after)
+	}
+	// Altzeile mit Ende vor Beginn: nur den Text ändern geht
+	old := w.legacy(u, "alt", b.Add(6*time.Hour), tptr(b.Add(5*time.Hour)))
+	rec = w.req(u, "POST", "/time/"+old+"/edit-web", url.Values{"description": {"alt, berichtigt"}, "started_at": {local(b.Add(6 * time.Hour))}, "ended_at": {local(b.Add(5 * time.Hour))}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Gespeichert") || w.row(old).desc != "alt, berichtigt" {
+		t.Errorf("Altzeile Text: %d %s", rec.Code, rec.Body.String())
+	}
+	// eine gültige Änderung geht weiter
+	rec = w.req(u, "POST", "/time/"+a+"/edit-web", url.Values{"description": {"A3"}, "started_at": {local(b)}, "ended_at": {local(b.Add(110 * time.Minute))}})
+	if rec.Code != http.StatusOK || w.row(a).desc != "A3" {
+		t.Errorf("gültig: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTimeEditWebOtherPersonText(t *testing.T) {
+	w := newTWEnv(t)
+	o := w.person("twop")
+	boss := w.person("twbo")
+	w.grant(boss, "timetracking.view_all", "", true)
+	w.warm()
+	b := twBase()
+	a := w.entry(o, "A", b, tptr(b.Add(time.Hour)))
+	w.entry(o, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
+	rec := w.req(boss, "POST", "/time/"+a+"/edit-web", url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(150 * time.Minute))}})
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Bei T U überschneidet sich die Zeit mit einer Buchung von ") {
+		t.Errorf("fremde Zeit: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// Das Formular kennt nur Minuten: Nur den Text ändern verschiebt eine Zeit mit Sekunden nicht – sonst stieße
+// sie an die direkt davor endende Buchung (Start mit Beenden der laufenden Zeit endet auf die Sekunde).
+func TestTimeEditWebKeepsSeconds(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twks")
+	b := twBase()
+	cut := b.Add(time.Hour + 30*time.Second)
+	w.entry(u, "davor", b, tptr(cut))
+	a := w.entry(u, "danach", cut, tptr(b.Add(2*time.Hour+15*time.Second)))
+	rec := w.req(u, "POST", "/time/"+a+"/edit-web", url.Values{"description": {"danach, berichtigt"}, "started_at": {local(cut)}, "ended_at": {local(b.Add(2 * time.Hour))}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("nur Text: %d %s", rec.Code, rec.Body.String())
+	}
+	if r := w.row(a); !r.start.Equal(cut) || !r.end.Equal(b.Add(2*time.Hour+15*time.Second)) || r.desc != "danach, berichtigt" {
+		t.Errorf("Zeiten verschoben: %+v", r)
+	}
+}
+
+// Bestätigen läuft über die Schreibstelle: nur die eigene, unbestätigte Buchung, sonst „Eintrag nicht gefunden“.
+func TestTimeConfirmWeb(t *testing.T) {
+	w := newTWEnv(t)
+	u, other := w.person("twcf"), w.person("twcx")
+	b := twBase()
+	id := w.entry(u, "gelb", b, tptr(b.Add(time.Hour)))
+	w.exec(`UPDATE time_entries SET pending = true WHERE id = $1::uuid`, id)
+	if rec := w.req(other, "POST", "/time/"+id+"/confirm", nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Eintrag nicht gefunden") {
+		t.Errorf("fremd: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := w.req(u, "POST", "/time/"+id+"/confirm", nil); rec.Code != http.StatusOK || w.n(`time_entries WHERE id = $1::uuid AND NOT pending`, id) != 1 {
+		t.Errorf("eigene: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := w.req(u, "POST", "/time/"+id+"/confirm", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("zweimal: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestTimeStopWebReportsError(t *testing.T) {
+	w := newTWEnv(t)
+	o, other := w.person("twso"), w.person("twsx")
+	run := w.entry(o, "Montage", time.Now().Add(-20*time.Minute), nil)
+	rec := w.req(other, "POST", "/time/"+run+"/stop-web", nil)
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "Zeit gestoppt") || !w.row(run).running {
+		t.Errorf("fremde Zeit: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := w.req(o, "POST", "/time/"+run+"/stop-web", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Zeit gestoppt") || w.row(run).running {
+		t.Errorf("eigene Zeit: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = w.req(o, "POST", "/time/"+run+"/stop-web", nil)
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Die Zeit läuft nicht mehr.") {
+		t.Errorf("zweimal: %d %s", rec.Code, rec.Body.String())
+	}
+	// gekürzt: die laufende Zeit begann vor einer schon gebuchten Strecke
+	b := time.Now().Add(-3 * time.Hour).Truncate(time.Minute)
+	w.entry(o, "davor", b, tptr(b.Add(time.Hour)))
+	run2 := w.legacy(o, "Lauf", b.Add(30*time.Minute), nil) // läuft seit einer Zeit, die schon gebucht ist (Altbestand)
+	rec = w.req(o, "POST", "/time/"+run2+"/stop-web", nil)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(notice(t, rec), "Gebucht wurden nur ") {
+		t.Errorf("gekürzt: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+}
+
+func TestFaultStartTimeShowsSentence(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twfs")
+	plant := w.infra("TW-Anlage ", "", "")
+	w.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at) VALUES ($1::uuid, 'plant', $2::uuid, $2::uuid, 'Rüsten', now() - interval '10 minutes')`, u, plant)
+	for _, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
+		rec := w.req(u, "POST", p+newRefUUID()+"/time/start", nil)
+		body := rec.Body.String()
+		if rec.Code != http.StatusConflict || strings.Contains(body, "Fehler: ") || !strings.Contains(body, "Die Zeit überschneidet sich mit deiner laufenden Arbeit am Terminal") {
+			t.Errorf("%s: %d %s", p, rec.Code, body)
+		}
+		if head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error")); !strings.Contains(head, "laufenden Arbeit am Terminal") {
+			t.Errorf("%s: Kopfzeile %q", p, head)
+		}
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid`, u); n != 0 {
+		t.Errorf("trotz Ablehnung gebucht: %d", n)
+	}
+}
+
+// Kein Weg zeigt den Wortlaut der Datenbank – weder im Text noch in den Kopfzeilen.
+func TestTimeRefusalNeverDatabaseText(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twnd")
+	b := twBase()
+	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
+	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
+	bad := "kaputt"
+	cases := []struct {
+		name, method, target string
+		form                 url.Values
+	}{
+		{"Start ungültiger Bezug", "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {bad}}},
+		{"Start unbekannte Art", "POST", "/time/start-web", url.Values{"ref_type": {"quatsch"}, "ref_id": {newRefUUID()}}},
+		{"manuell ungültiger Bezug", "POST", "/time/manual-web", url.Values{"ref_type": {"ticket"}, "ref_id": {bad}, "started_at": {local(b.Add(5 * time.Hour))}, "ended_at": {local(b.Add(6 * time.Hour))}}},
+		{"manuell Überschneidung", "POST", "/time/manual-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "started_at": {local(b)}, "ended_at": {local(b.Add(30 * time.Minute))}}},
+		{"Stopp ungültig", "POST", "/time/" + bad + "/stop-web", nil},
+		{"Stopp beendet", "POST", "/time/" + a + "/stop-web", nil},
+		{"Ändern ungültig", "POST", "/time/" + bad + "/edit-web", url.Values{"started_at": {local(b)}}},
+		{"Ändern Überschneidung", "POST", "/time/" + a + "/edit-web", url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(150 * time.Minute))}}},
+		{"Löschen ungültig", "DELETE", "/time/" + bad + "/delete-web", nil},
+		{"Bestätigen ungültig", "POST", "/time/" + bad + "/confirm", nil},
+		{"Störung", "POST", "/faults/" + bad + "/time/start", nil},
+		{"Ticket", "POST", "/tickets/" + bad + "/time/start", nil},
+		{"Aufgabe", "POST", "/tasks/" + bad + "/time/start", nil},
+	}
+	for _, c := range cases {
+		rec := w.req(u, c.method, c.target, c.form)
+		head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
+		note, _ := url.PathUnescape(rec.Header().Get("X-PDH-Notice"))
+		all := rec.Body.String() + "\n" + head + "\n" + note
+		if rec.Code < 400 {
+			t.Errorf("%s: keine Ablehnung (%d) %s", c.name, rec.Code, all)
+		}
+		for _, bad := range []string{"SQLSTATE", "ERROR:", "FEHLER:", "pdh_time_hard_rules", "invalid input syntax"} {
+			if strings.Contains(all, bad) {
+				t.Errorf("%s: %q in der Antwort: %s", c.name, bad, all)
+			}
+		}
+	}
+}

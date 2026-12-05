@@ -1,0 +1,178 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"pdh/internal/core/archive"
+	"pdh/internal/core/timecheck"
+	"pdh/internal/modules/timetracking"
+	"pdh/pkg/database"
+)
+
+// Zeiterfassung in der Oberfläche (Zeit 1): Hilfen der Web-Schicht um die Schreibstelle timecheck.
+// Ablehnungen kommen mit dem Satz und 409, beendete, vergessene und gekürzte Zeiten als Hinweis in der
+// Kopfzeile X-PDH-Notice (die Statusleiste zeigt ihn, pdh-app.js). Nie der Wortlaut der Datenbank.
+
+// timeWriter: die Schreibstelle der Zeiterfassung; ohne Modul (nur Tests) eine eigene über den Pool.
+func (h *Handler) timeWriter() *timecheck.Writer {
+	if h.time != nil {
+		if w := h.time.Writer(); w != nil {
+			return w
+		}
+	}
+	return timecheck.New(h.db)
+}
+
+// timeWriteStatus: HTTP-Status für einen Fehler der Schreibstelle. Ablehnung (Auslöser, Vorprüfung) und
+// „Bestätigung nötig“ (Zeit 2) 409, unbekannte oder fremde Buchung 404, schon beendet 409, sonst 500.
+func timeWriteStatus(err error) int {
+	var rf *database.Refusal
+	var cn *timecheck.ConfirmNeeded
+	switch {
+	case errors.As(database.Refused(err), &rf), errors.As(err, &cn):
+		return http.StatusConflict
+	case errors.Is(err, timecheck.ErrNotFound), errors.Is(err, timetracking.ErrEntryNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, timecheck.ErrNotRunning):
+		return http.StatusConflict
+	}
+	return http.StatusInternalServerError
+}
+
+// timeFail: Status und Satz für eine gescheiterte Zeitbuchung – archivierter Vorgang 423 mit dem Sperrtext,
+// sonst timeWriteStatus und errText (nie der Wortlaut der Datenbank).
+func (h *Handler) timeFail(r *http.Request, err error) (int, string) {
+	if errors.Is(err, archive.ErrArchived) {
+		return http.StatusLocked, h.archiveBlockMsg(r)
+	}
+	return timeWriteStatus(err), h.errText(r, err)
+}
+
+// timeNote: Hinweise zu einer Schreibaktion für die Person – beendete laufende Zeiten und Terminal-Arbeit,
+// vergessene Zeiten (nur bis zur Regelarbeitszeit oder gar nicht gebucht), gekürzte oder nicht gebuchte
+// Zeit, schon laufende Zeit. Mehrere mit Leerzeichen verbunden, "" ohne.
+func timeNote(lang string, res timecheck.Result) string {
+	var out []string
+	for _, st := range res.Stopped {
+		title := strings.TrimSpace(st.Title)
+		if title == "" {
+			title = "…"
+		}
+		switch {
+		case st.Work:
+			out = append(out, tr(lang, "Die laufende Arbeit am Terminal „%s“ wurde beendet.", title))
+		case st.Stale && st.Skipped:
+			out = append(out, tr(lang, "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.",
+				title, timeAt(lang, st)))
+		case st.Stale:
+			out = append(out, tr(lang, "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.",
+				title, timeAt(lang, st), fmtHours(st.Minutes)))
+		default:
+			out = append(out, tr(lang, "Die laufende Zeit „%s“ wurde beendet.", title))
+			// nach dem Beginn der neuen Zeit begonnen (0 Minuten) oder auf die freie Lücke gekürzt
+			if st.Skipped {
+				out = append(out, tr(lang, "Keine Zeit gebucht – die Zeit war schon anders gebucht."))
+			} else if st.Shortened {
+				out = append(out, tr(lang, "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.", st.Minutes))
+			}
+		}
+	}
+	switch {
+	case res.Running:
+		out = append(out, tr(lang, "Die Zeit läuft schon."))
+	case res.Skipped:
+		out = append(out, tr(lang, "Keine Zeit gebucht – die Zeit war schon anders gebucht."))
+	case res.Shortened:
+		out = append(out, tr(lang, "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.", res.Minutes))
+	}
+	return strings.Join(out, " ")
+}
+
+// timeAt: Beginn einer Zeit wie in den Sätzen der Schreibstelle („Di 01.12. 07:00“), Wochentag in der Sprache.
+func timeAt(lang string, st timecheck.Stopped) string {
+	l := st.StartedAt.In(workLocation)
+	return fmt.Sprintf("%s %02d.%02d. %02d:%02d", shortWeekday(lang, l.Weekday()), l.Day(), int(l.Month()), l.Hour(), l.Minute())
+}
+
+// setNoticeHead: Hinweis in der Kopfzeile X-PDH-Notice – für die Statusleiste (pdh-app.js zeigt ihn bei
+// einer erfolgreichen Antwort und merkt ihn für die Seite nach dem Neuladen). Leer = keine Kopfzeile.
+func setNoticeHead(w http.ResponseWriter, msg string) {
+	if strings.TrimSpace(msg) == "" {
+		return
+	}
+	w.Header().Set("X-PDH-Notice", url.PathEscape(truncateRunes(msg, 300)))
+}
+
+// timeOptsFromForm: Angaben zur Schreibaktion aus dem Formular – wer bucht, dazu für Zeit 2 Bestätigung
+// (confirm=1) und Grund (heute schickt keine Seite sie; in Zeit 1 ohne Wirkung).
+func timeOptsFromForm(r *http.Request, actor string) timecheck.Opts {
+	return timecheck.Opts{ActorID: actor, Confirm: r.FormValue("confirm") == "1", Reason: strings.TrimSpace(r.FormValue("reason"))}
+}
+
+// keepSameMinute: Das Formular kennt nur Minuten. Steht dort dieselbe Minute wie gespeichert, gilt die
+// Zeit als unverändert und die gespeicherten Sekunden bleiben – sonst würde schon eine Textänderung die Zeit
+// um bis zu 59 s verschieben (und an eine direkt anschließende Buchung stoßen).
+func keepSameMinute(start time.Time, end *time.Time, oldStart time.Time, oldEnd *time.Time) (time.Time, *time.Time) {
+	if start.Equal(oldStart.Truncate(time.Minute)) {
+		start = oldStart
+	}
+	if end != nil && oldEnd != nil && end.Equal(oldEnd.Truncate(time.Minute)) {
+		e := *oldEnd
+		end = &e
+	}
+	return start, end
+}
+
+// timeTitles füllt Stopped.Title der beendeten Zeitbuchungen (Text wie in der Liste, ohne den Vermerk einer
+// vergessenen Zeit). Die Schreibstelle lässt Title leer; Terminal-Arbeit (Work) benennt ihr WorkStopper.
+// Nicht lesbar: Title bleibt leer (der Hinweis zeigt dann „…“).
+func (h *Handler) timeTitles(ctx context.Context, res *timecheck.Result) {
+	if h.db == nil || res == nil {
+		return
+	}
+	var ids []string
+	for _, st := range res.Stopped {
+		if st.Title == "" && !st.Work && isUUIDString(st.ID) {
+			ids = append(ids, st.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text, COALESCE(description, ''), target_kind FROM time_entries WHERE id = ANY($1::uuid[])`, ids)
+	if err != nil {
+		componentLog("zeit").Warn().Err(err).Msg("titel beendeter zeiten lesen")
+		return
+	}
+	defer rows.Close()
+	titles := map[string]string{}
+	for rows.Next() {
+		var id, desc string
+		var kind *string
+		if rows.Scan(&id, &desc, &kind) != nil {
+			return
+		}
+		desc = strings.TrimSuffix(desc, " – "+timecheck.StaleNote)
+		if desc == timecheck.StaleNote {
+			desc = ""
+		}
+		titles[strings.ToLower(id)] = (&timetracking.TimeEntry{Description: desc, TargetKind: kind}).DisplayTitle()
+	}
+	for i := range res.Stopped {
+		if t, ok := titles[strings.ToLower(res.Stopped[i].ID)]; ok && res.Stopped[i].Title == "" {
+			res.Stopped[i].Title = t
+		}
+	}
+}
+
+// timeNoteFor: Titel nachlesen und den Hinweis in der Sprache der Anfrage bilden.
+func (h *Handler) timeNoteFor(r *http.Request, res *timecheck.Result) string {
+	h.timeTitles(r.Context(), res)
+	return timeNote(h.requestLang(r), *res)
+}

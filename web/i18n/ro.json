@@ -2365,5 +2365,12 @@
  "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Se aplică tuturor. Dacă o înregistrare durează mai mult de 18 ore și este încheiată prin pornirea uneia noi, se contabilizează doar până la timpul de lucru normal și primește o mențiune.",
  "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Timp de lucru normal pe zi (ore, de ex. 8:00 sau 7,5)",
  "Zeiterfassung: Einstellung gespeichert.": "Pontaj: setarea a fost salvată.",
- "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Timpul de lucru normal trebuie să fie între 1 și 16 ore."
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Timpul de lucru normal trebuie să fie între 1 și 16 ore.",
+ "Die laufende Zeit „%s“ wurde beendet.": "Timpul în curs „%s” a fost oprit.",
+ "Die laufende Arbeit am Terminal „%s“ wurde beendet.": "Lucrul în curs la terminalul „%s” a fost oprit.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "Timpul „%s” rula din %s și a fost uitat – s-au înregistrat doar %s până la timpul de lucru normal. Vă rugăm să completați sfârșitul.",
+ "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "Timpul „%s” rula din %s și a fost uitat – nu s-a înregistrat timp, intervalul era deja înregistrat altfel. Vă rugăm să completați sfârșitul.",
+ "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "S-au înregistrat doar %d minute – timpul de dinainte era deja înregistrat.",
+ "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Nu s-a înregistrat timp – intervalul era deja înregistrat altfel.",
+ "Die Zeit läuft schon.": "Timpul rulează deja."
 }
