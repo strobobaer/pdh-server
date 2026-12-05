@@ -169,7 +169,7 @@
 
 <!-- ── Lager & Bewegungen ── -->
 <div class="rec-pane" data-pane="stock">
-  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))">
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Bestand je Lagerplatz</span></div>
       {{range .Stock}}<div class="rec-row"><div class="grow">{{.Path}}</div><b>{{.Qty}} {{$p.Unit}}{{if .Reserved}} <span class="res-q" title="davon reserviert (bereits abgebucht)">({{.Reserved}})</span>{{end}}</b>{{if .NodeID}}<a class="btn btn-icon" style="width:30px;min-width:30px;height:30px" href="/inventory/labels?part={{$p.ID}}&loc={{.NodeID}}" target="_blank" rel="noopener" title="Etikett für diesen Lagerplatz"><i class="ti ti-printer" style="font-size:14px"></i></a>{{end}}</div>
