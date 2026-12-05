@@ -168,7 +168,7 @@ func TestBookScriptBehaviour(t *testing.T) {
 	failed := move
 	failed.Error, failed.Restore, failed.Notes = "nicht genug Bestand", true, bookKeepText(strings.Repeat("д", 400))
 	book := MaterialBookData{BaseData: BaseData{Lang: "de", Page: "inventory-book", Title: "Material buchen"},
-		Arts: bookArts, Art: "out", Target: "infra", Storages: move.Storages, Once: "abc"}
+		Arts: bookArts, Art: "out", Target: "infra", Storages: move.Storages, Once: "abc", CanMovements: true}
 	book.Look = book.Brand.DefaultLook()
 	b, err := json.Marshal(map[string]any{"part": part, "umbuchen": workContentRender(t, "inventory_transfer", move),
 		"umbuchenFehler": workContentRender(t, "inventory_transfer", failed), "entnahme": workContentRender(t, "inventory_book", book)})

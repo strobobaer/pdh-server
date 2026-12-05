@@ -2170,5 +2170,8 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Нема дозвола: не смеете да го уредувате овој случај.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Предметот е завршен – прво „Повторно отвори“.",
  "Material zurückgeben": "Врати материјал",
- "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Книжењето можеби е веќе извршено – проверете ги движењата на залихата."
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Книжењето можеби е веќе извршено – проверете ги движењата на залихата.",
+ "Unverändert erneut senden": "Испрати повторно непроменето",
+ "Neue Buchung beginnen": "Започни ново книжење",
+ "Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?": "Дали провери во движењата на залиха дали книжењето веќе постои?"
 }

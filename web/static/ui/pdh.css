@@ -889,6 +889,10 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .mb-head h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .mb-term{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-md)}
 .mb-term .btn{margin-left:auto}
+.mb-unsure{flex-direction:column}
+.mb-unsure[hidden]{display:none}
+.mb-unsure p{margin:0}
+.mb-unsure-go{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}
 .mb-warn{color:var(--warn)}
 .mb form{display:flex;flex-direction:column;gap:var(--sp-3)}
 .mb-arts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-2);border:0;padding:0;margin:0}

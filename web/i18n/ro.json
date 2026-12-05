@@ -2170,5 +2170,8 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Fără permisiune: nu aveți voie să editați acest caz.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Cazul este finalizat – mai întâi „Redeschide”.",
  "Material zurückgeben": "Returnează material",
- "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Este posibil ca înregistrarea să fi fost deja efectuată – verifică mișcările de stoc."
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Este posibil ca înregistrarea să fi fost deja efectuată – verifică mișcările de stoc.",
+ "Unverändert erneut senden": "Retrimite neschimbat",
+ "Neue Buchung beginnen": "Începe o înregistrare nouă",
+ "Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?": "Ai verificat în mișcările de stoc dacă înregistrarea există deja?"
 }

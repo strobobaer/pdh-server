@@ -2170,5 +2170,8 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Yetki yok: bu kaydı düzenleyemezsiniz.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "İşlem tamamlandı – önce “Yeniden aç”.",
  "Material zurückgeben": "Malzeme iade et",
- "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Kayıt zaten yapılmış olabilir – lütfen stok hareketlerini kontrol edin."
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Kayıt zaten yapılmış olabilir – lütfen stok hareketlerini kontrol edin.",
+ "Unverändert erneut senden": "Değiştirmeden yeniden gönder",
+ "Neue Buchung beginnen": "Yeni kayıt başlat",
+ "Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?": "Kaydın zaten var olup olmadığını stok hareketlerinde kontrol ettin mi?"
 }

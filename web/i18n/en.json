@@ -2170,5 +2170,8 @@
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "No permission: you may not edit this case.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "The case is done – first use “Reopen”.",
  "Material zurückgeben": "Return material",
- "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "The booking may already have been made – please check the stock movements."
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "The booking may already have been made – please check the stock movements.",
+ "Unverändert erneut senden": "Send again unchanged",
+ "Neue Buchung beginnen": "Start a new booking",
+ "Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?": "Have you checked in the stock movements whether the booking is already there?"
 }

@@ -31,7 +31,10 @@ function load(page, store) {
   p.sent = 0; sel('mb-form').submit = () => { p.sent++; };
   // abgesendet wird erst nach der Antwort auf die Frage nach der Anmeldung
   p.submit = async () => { const n = p.sent; sel('mb-form').fire('submit'); await tick(); return p.sent > n; };
-  p.button = () => (sel('mb-submit').disabled === true ? 'gesperrt' : 'frei') + (sel('mb').inert ? ', Seite gesperrt' : '');
+  p.button = () => (sel('mb-submit').disabled === true ? 'gesperrt' : 'frei') + (sel('mb').inert ? ', Seite gesperrt' : '') + (sel('mb-form').inert ? ', Formular gesperrt' : '');
+  // unklarer Ausgang: was die Seite anbietet ('' = nichts), und ein Druck darauf
+  p.unsure = () => { const u = sel('mb-unsure'); return !u || u.hidden ? '' : u.querySelectorAll('[data-mb]').map(b => b.getAttribute('data-mb')).concat(u.querySelectorAll('a[href="/inventory/movements"]').map(() => 'Lagerbewegungen')).join(); };
+  p.press = async what => { sel('mb-unsure').querySelector('[data-mb="' + what + '"]').click(); await tick(); };
   // Absenden, aber die Frage nach der Anmeldung bleibt offen, bis der Test antwortet
   p.hold = async () => { let answer; p.auth = () => new Promise(ok => { answer = ok; }); sel('mb-form').fire('submit'); await tick(); return async r => { answer(r || { ok: true, status: 200, redirected: false }); await tick(); }; };
   return p;
@@ -97,6 +100,7 @@ const cases = {
       ['Seite eines Rechners davor', body(502, '<html>Bad Gateway'), lost],
     ]) {
       const p = load(page); await p.scan(); p.qty(0, '0,1'); p.auth = auth; eq(page + ', ' + what + ' gesendet', await p.submit(), false);
+      eq(page + ', ' + what + ', Zeitgrenze erledigt', p.late.filter(t => t.ms === 8000 && !t.off).length, 0); // sonst bricht sie später ab
       eq(page + ', ' + what, p.log.pop(), want); eq(page + ', ' + what + ', Seite', p.button(), 'frei'); eq(page + ', ' + what + ', Zeilen', p.warn().length, 1);
     }
     const p = load('umbuchen'); await p.scan(); p.qty(0, '0,1'); const answer = await p.hold(); eq('wartet', p.sent, 0); await p.due(8000); eq('Zeitgrenze', p.sent, 1); await answer(); eq('einmal', p.sent, 1);
@@ -115,18 +119,27 @@ const cases = {
       eq(page + ' 401', q.log.pop(), 'error: Nicht ausgeführt – Die Anmeldung ist abgelaufen. Bitte neu anmelden.'); await q.due(8000); eq(page + ' 401 nach 8 s', q.sent, 0);
     }
   },
-  // gesendet, aber die Seite bleibt stehen (Navigation abgebrochen) oder kommt aus dem Speicher des Browsers zurück:
-  // wieder bedienbar, mit Hinweis; ein zweites Absenden trägt dieselbe Kennung (der Server bucht nicht doppelt)
+  // gesendet, aber die Seite bleibt stehen (Navigation abgebrochen) oder kommt aus dem Speicher des Browsers zurück.
+  // Die Eingaben bleiben gesperrt: Geänderte Daten mit derselben Kennung nähme der Server als Wiederholung der
+  // ersten Buchung, die Änderung ginge still verloren. Angeboten: unverändert erneut senden (dieselbe Kennung),
+  // die Lagerbewegungen und – nach Rückfrage – eine neue Buchung (neu laden, neue Kennung).
   'gesendet, Seite bleibt stehen': async () => {
-    const hint = 'warn: Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.';
+    const hint = 'warn: Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.', offer = 'resend,fresh,Lagerbewegungen';
+    const ask = 'Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?';
     for (const page of ['umbuchen', 'entnahme']) {
       const p = load(page); await p.scan(); p.qty(0, '0,1'); const once = p.once(); eq(page + ' abgeschickt', await p.submit(), true);
-      eq(page + ' gesperrt', p.button(), 'gesperrt, Seite gesperrt'); await p.due(20000);
-      eq(page + ' frei', p.button(), 'frei'); eq(page + ' Hinweis', p.log.pop(), hint); eq(page + ' Zeilen', p.warn().length, 1);
-      eq(page + ' noch einmal', await p.submit(), true); eq(page + ' dieselbe Kennung', p.once(), once); eq(page + ' nicht neu geladen', p.loc.href, '');
+      eq(page + ' gesperrt', p.button(), 'gesperrt, Seite gesperrt'); eq(page + ' vorher nichts angeboten', p.unsure(), ''); await p.due(20000);
+      eq(page + ' Hinweis', p.log.pop(), hint); eq(page + ' Eingaben gesperrt', p.button(), 'gesperrt, Formular gesperrt'); eq(page + ' Angebot', p.unsure(), offer);
+      await p.scan(); eq(page + ' Scan', p.warn().length, 1); p.window.pdhBook.removeRow(); eq(page + ' Entfernen', p.warn().length, 1);
+      eq(page + ' Buchen', await p.submit(), false); eq(page + ' Buchen meldet', p.log.pop(), hint); p.window.pdhBook.cancel(); eq(page + ' Abbrechen', p.loc.href, '');
+      await p.press('resend'); eq(page + ' unverändert erneut', p.sent, 2); eq(page + ' dieselbe Kennung', p.once(), once); eq(page + ' Angebot weg', p.unsure(), '');
+      eq(page + ' wartet wieder', p.button(), 'gesperrt, Seite gesperrt'); await p.due(20000); eq(page + ' wieder unklar', p.unsure(), offer);
+      let asked = ''; p.window.confirm = q => { asked = q; return false; }; await p.press('fresh');
+      eq(page + ' Rückfrage', asked, ask); eq(page + ' bleibt', p.loc.href, ''); eq(page + ' bleibt gesperrt', p.button(), 'gesperrt, Formular gesperrt');
+      p.window.confirm = () => true; await p.press('fresh'); eq(page + ' neue Buchung', p.loc.href, 'neu geladen'); eq(page + ' gesendet insgesamt', p.sent, 2);
       const q = load(page); await q.scan(); q.qty(0, '0,1'); const once2 = q.once(); eq(page + ' abgeschickt (Speicher)', await q.submit(), true);
-      q.on.pageshow({ persisted: true }); eq(page + ' zurück: frei', q.button(), 'frei'); eq(page + ' zurück: Hinweis', q.log.pop(), hint);
-      eq(page + ' zurück: nicht neu geladen', q.loc.href, ''); eq(page + ' zurück: Kennung', q.once(), once2);
+      q.on.pageshow({ persisted: true }); eq(page + ' zurück: Angebot', q.unsure(), offer); eq(page + ' zurück: Hinweis', q.log.pop(), hint);
+      eq(page + ' zurück: gesperrt', q.button(), 'gesperrt, Formular gesperrt'); eq(page + ' zurück: nicht neu geladen', q.loc.href, ''); eq(page + ' zurück: Kennung', q.once(), once2);
       await q.due(20000); eq(page + ' zurück: kein zweiter Hinweis', q.log[q.log.length - 1] === hint, false);
     }
   },

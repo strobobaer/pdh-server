@@ -379,6 +379,8 @@
     if (!b) return;
     if (b.getAttribute('data-mb') === 'ref-clear') setRef('', '');
     if (b.getAttribute('data-mb') === 'cancel') cancel();
+    if (b.getAttribute('data-mb') === 'resend') resend();
+    if (b.getAttribute('data-mb') === 'fresh') fresh();
   });
   form.addEventListener('change', function (e) {
     if (e.target.name === 'art') { refReq.stop(); refHits.textContent = ''; } // Vorgänge hängen an der Art
@@ -392,8 +394,10 @@
     document.getElementById('mb-same').hidden = !same;
     toSel.setAttribute('aria-invalid', same ? 'true' : 'false');
   }
-  // sending: geprüft, die Frage nach der Anmeldung läuft (die Seite ist gesperrt); sent: abgesendet
-  var sending = false, sent = false, cancelled = false;
+  // sending: geprüft, die Frage nach der Anmeldung läuft oder abgesendet (Eingaben gesperrt); sent: abgesendet;
+  // unclear: abgesendet, aber die Seite steht noch – Eingaben bleiben gesperrt, nur die Wege in #mb-unsure
+  var sending = false, sent = false, cancelled = false, unclear = false;
+  var unsureBox = document.getElementById('mb-unsure');
   function cancel() { // auch aus dem Menüband, also auch in der Wartezeit
     if (sent) return; // der Server bucht schon – „verworfen“ wäre falsch
     if (rows.length && !window.confirm(T('Eingaben verwerfen?'))) return;
@@ -422,7 +426,8 @@
       return Promise.race([text, stop]).then(function (why) { clearTimeout(cut); return why; });
     }).catch(function () { return lost; });
     var late = new Promise(function (ok) { tmo = setTimeout(function () { ok(''); if (ctl) ctl.abort(); }, 8000); });
-    return Promise.race([ask, late]);
+    // auch nach einem frühen Netzfehler: die Zeitgrenze darf später nichts mehr abbrechen
+    return Promise.race([ask, late]).then(function (why) { clearTimeout(tmo); return why; });
   }
   // hold: Seite sperren, damit genau das hinausgeht, was geprüft ist; nach einem Hindernis wieder frei
   var focusBack = null;
@@ -430,11 +435,18 @@
     if (on) focusBack = document.activeElement;
     sending = on;
     root.inert = on;
+    form.inert = false; // nur bei unklarem Ausgang allein gesperrt (unsure)
     document.getElementById('mb-submit').disabled = on;
     if (!on && focusBack && root.contains(focusBack)) focusBack.focus();
   }
+  var maybe = T('Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.');
+  function say(kind, msg, why) {
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg, 0, why);
+    else window.alert(why || msg);
+  }
   form.addEventListener('submit', function (e) {
     e.preventDefault(); // abgesendet wird unten, wenn die Anmeldung noch gilt
+    if (unclear) { say('warn', maybe); return; } // nur über „Unverändert erneut senden“ oder „Neue Buchung beginnen“
     flushDraw(); // zurückgestellte Scan-Zeilen ins Formular, bevor es gesendet wird
     var msg = '';
     if (scansOpen > 0) msg = T('Ein Scan wird noch verarbeitet. Bitte kurz warten.');
@@ -450,8 +462,12 @@
       }
       return;
     }
-    hold(true);
     keepNotes(notes.value.trim());
+    go();
+  });
+  // go: sperren, nach der Anmeldung fragen, dann genau das Geprüfte absenden
+  function go() {
+    hold(true);
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
     obstacle().then(function (why) {
       if (cancelled) return;
@@ -461,22 +477,38 @@
         stuck = setTimeout(unsure, 20000); // noch da: abgebrochene Navigation oder sehr lange Buchung
         return;
       }
-      hold(false);
-      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), 0, why);
-      else window.alert(why);
+      if (sent) unsure(); // erneutes Senden aufgehalten: der erste Versuch bleibt unklar
+      else hold(false);
+      say('error', T('Nicht ausgeführt'), why);
     });
-  });
-  // unsure: gesendet, aber die Seite steht noch (oder kommt aus dem Speicher des Browsers zurück). Wieder
-  // bedienbar; die Einmal-Kennung im Formular bleibt, ein zweites Absenden bucht also nicht doppelt.
+  }
+  // unsure: gesendet, aber die Seite steht noch (oder kommt aus dem Speicher des Browsers zurück). Die Eingaben
+  // bleiben gesperrt: Geänderte Daten mit derselben Einmal-Kennung nähme der Server als Wiederholung der ersten
+  // Buchung, die Änderung ginge still verloren. Es gibt nur „Unverändert erneut senden“ (dieselbe Kennung, also
+  // nie doppelt), die Lagerbewegungen und „Neue Buchung beginnen“ (neu laden mit neuer Kennung).
   var stuck = null;
   function unsure() {
     clearTimeout(stuck);
     if (!sent) return;
-    sent = false;
-    hold(false);
-    var maybe = T('Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.');
-    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', maybe);
-    else window.alert(maybe);
+    unclear = true;
+    root.inert = false;
+    form.inert = true;
+    if (unsureBox) unsureBox.hidden = false;
+    say('warn', maybe);
+    var b = unsureBox && unsureBox.querySelector('[data-mb="resend"]');
+    if (b) b.focus();
+  }
+  function resend() {
+    if (!unclear) return;
+    unclear = false;
+    if (unsureBox) unsureBox.hidden = true;
+    go();
+  }
+  function fresh() {
+    if (!unclear || !window.confirm(T('Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?'))) return;
+    try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
+    keepNotes('');
+    location.reload(); // neue Seite, neue Einmal-Kennung
   }
   window.addEventListener('pageshow', function (e) {
     if (!e.persisted) return;
