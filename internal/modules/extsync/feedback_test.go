@@ -667,6 +667,12 @@ func TestFoldsInto(t *testing.T) {
 		{"Erst geprüft.\n\nDann getauscht.\n\nBeteiligt: Anna", "Erst geprüft.\n\n\nDann getauscht.", true},
 		{"Motor getauscht\nBeteiligt: Anna", "Motor getauscht", false},
 		{"Motor getauscht bei Halle 3\n\nBeteiligt: Anna", "Motor getauscht", false},
+		// Nur der Absatz „Beteiligt: …“ zählt als Zusatz, anderer Text ist eigene Arbeit.
+		{"Ok\n\nRiemen zusätzlich gewechselt", "Ok", false},
+		{"Ok\n\nRiemen gewechselt\n\nBeteiligt: Anna", "Ok", false},
+		{"Ok\n\nBeteiligt: Anna\n\nRiemen gewechselt", "Ok", false},
+		{"Ok\n\nBeteiligte Firma: Huber", "Ok", false},
+		{"Ok\n\n\n  Beteiligt: Anna, Bernd\n", "Ok", true},
 		// nur an einer Wortgrenze
 		{"Ok", "Okular getauscht", false},
 		{"Ok", "Ok, Motor getauscht", true},

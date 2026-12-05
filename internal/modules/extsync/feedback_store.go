@@ -239,11 +239,14 @@ func (s *Store) foldAction(ctx context.Context, itemID int64) (bool, error) {
 }
 
 // actionSent: Steckt die Maßnahme itemID schon in einem Lösungskommentar, der nach ihr
-// entstanden ist? Ein älterer gehört zu einem früheren Abschluss.
+// entstanden ist? Ein älterer gehört zu einem früheren Abschluss. Dazwischen muss ein
+// Beenden liegen: Eine Maßnahme am schon erledigten Vorgang gehört zu keinem Abschluss,
+// auch wenn der Lösungskommentar erst nach ihr eingestellt wurde.
 func (s *Store) actionSent(ctx context.Context, itemID int64, text string) (bool, error) {
 	var sent []string
 	err := s.db.QueryRow(ctx, `SELECT ARRAY(SELECT COALESCE(r.payload->>'text', '') FROM sync_outbox r
-			WHERE r.link_id = o.link_id AND r.kind = 'comment' AND r.payload->>'resolving' = 'true' AND r.id > o.id)
+			WHERE r.link_id = o.link_id AND r.kind = 'comment' AND r.payload->>'resolving' = 'true' AND r.id > o.id
+			  AND EXISTS (SELECT 1 FROM sync_outbox c WHERE c.link_id = o.link_id AND c.kind = 'close' AND c.id > o.id AND c.id < r.id))
 		FROM sync_outbox o WHERE o.id = $1`, itemID).Scan(&sent)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return false, fmt.Errorf("abgleich: lösungskommentare lesen: %w", err)

@@ -483,9 +483,8 @@ func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *Cl
 // foldsInto sagt, ob die Maßnahme schon im Lösungstext steckt (dann geht nur der
 // Lösungstext hinaus): die Lösung beginnt mit der Maßnahme (nur an einer
 // Wortgrenze – „Ok“ steckt nicht in „Okular getauscht“), oder die Maßnahme ist die
-// Lösung, eine Leerzeile und ein Zusatz („Beteiligt: …“). Leerraum und
-// Zeilenumbrüche zählen sonst nicht. Eine längere Maßnahme ohne Leerzeile vor dem
-// Zusatz ist nicht gefaltet.
+// Lösung, eine Leerzeile und der Absatz „Beteiligt: …“. Leerraum und Zeilenumbrüche
+// zählen sonst nicht. Jeder andere Zusatz ist eigene Arbeit und nicht gefaltet.
 func foldsInto(action, resolution string) bool {
 	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	a, r := norm(action), norm(resolution)
@@ -495,16 +494,22 @@ func foldsInto(action, resolution string) bool {
 	if rest, ok := strings.CutPrefix(r, a); ok && wordBoundary(a, rest) {
 		return true
 	}
-	// Absätze der Maßnahme der Reihe nach zusammennehmen: Ist ein Anfang davon die
-	// Lösung, sind die übrigen Absätze der Zusatz.
-	var head []string
-	for _, line := range strings.Split(strings.ReplaceAll(action, "\r\n", "\n"), "\n") {
-		if strings.TrimSpace(line) == "" && len(head) > 0 && norm(strings.Join(head, " ")) == r {
-			return true
+	// An jeder Leerzeile: Ist alles davor die Lösung, muss der Rest der Zusatz sein.
+	lines := strings.Split(strings.ReplaceAll(action, "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		if i > 0 && strings.TrimSpace(line) == "" && norm(strings.Join(lines[:i], " ")) == r {
+			return isParticipants(lines[i:])
 		}
-		head = append(head, line)
 	}
 	return false
+}
+
+// isParticipants: Besteht der Text nur aus dem einen Absatz „Beteiligt: …“, den der
+// Fertigstellen-Assistent an den Kommentar hängt (internal/web/completion.go)?
+func isParticipants(lines []string) bool {
+	rest := strings.TrimSpace(strings.Join(lines, "\n"))
+	blank := func(l string) bool { return strings.TrimSpace(l) == "" }
+	return strings.HasPrefix(rest, "Beteiligt:") && !slices.ContainsFunc(strings.Split(rest, "\n"), blank)
 }
 
 // wordBoundary: zwischen before und after endet ein Wort (after leer zählt mit).

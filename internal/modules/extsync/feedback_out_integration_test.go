@@ -950,6 +950,15 @@ func TestFeedbackActions(t *testing.T) {
 	f.wantRow(9, "schon unser", [3]string{"1", "Erika Muster", f.rueck(9)[2]})
 	f.wantComments(9, "schon unser", "true|Erika Muster|Motor getauscht", "false|Erika Muster|Lager getauscht")
 
+	// Erst beendet, danach am erledigten Vorgang eine Maßnahme, deren Text in der Lösung
+	// steckt: Sie gehört zu keinem Abschluss und geht als eigener Kommentar hinaus.
+	id = f.linked(k, 8)
+	f.finish(k, id, "Motor getauscht, Probelauf ok")
+	f.act(k, id, "Motor getauscht")
+	f.want(id, "Maßnahme nach dem Beenden", KindClose, KindComment)
+	f.sent(true)
+	f.wantComments(8, "Maßnahme nach dem Beenden", "false|Erika Muster|Motor getauscht", "true|Erika Muster|Motor getauscht, Probelauf ok")
+
 	// Maßnahmen inzwischen ausgeschaltet.
 	id = f.linked(k, 10)
 	f.act(k, id, "Motor getauscht")
