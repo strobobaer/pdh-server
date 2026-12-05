@@ -632,7 +632,9 @@ func (e *StepConflict) Error() string {
 }
 
 // taskWritableTx: Der Auftrag nimmt noch Punkte an (offen, nicht archiviert). Hält seine Zeile bis zum Ende der
-// Transaktion (FOR SHARE): Ein gleichzeitiges „Fertig“ wartet, bis der Punkt gespeichert ist, und sieht ihn.
+// Transaktion (FOR SHARE): Ein gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt
+// gespeichert ist. Das allein sichert noch nicht, dass ein Abschluss einen eben zurückgesetzten Pflichtpunkt
+// sieht: Service.Complete prüft die Pflichtpunkte bisher ohne LockTask (Bestand; Aufgabe 10 legt das unter die Sperre).
 // Aufrufer halten LockTask (Reihenfolge: Sperre des Auftrags, dann seine Zeile, dann der Punkt).
 func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
 	if !uuidRe.MatchString(strings.TrimSpace(taskID)) {

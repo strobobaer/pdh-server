@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.115] – 2026-12-05
+
+### Neu
+- Hat jemand einen Prüfpunkt einer Wartung inzwischen geändert, zeigt das PDH dessen Wert und fragt, welcher gilt.
+
+### Geändert
+- Ein abgeschlossener Wartungsauftrag nimmt keine Werte und Fotos an Prüfpunkten mehr an; zum Nachtragen den Auftrag zuerst aus dem Archiv zurückholen und wieder öffnen.
+
+### Behoben
+- Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
+- Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu
