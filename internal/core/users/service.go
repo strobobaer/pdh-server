@@ -25,17 +25,19 @@ func NewService(repo *Repository, jwtSecret string, tokenHours int) *Service {
 	}
 }
 
-// Register - neuen User anlegen
+// Register - neuen User anlegen. Ohne Passwort bleibt password_hash leer: Das Konto meldet sich
+// nur per Karte, Microsoft oder Nextcloud an, bis es ein erstes Passwort bekommt.
 func (s *Service) Register(ctx context.Context, in *CreateUserInput) (*User, error) {
 	policy := s.repo.LoadPolicy(ctx)
+	var hash []byte
 	if in.Password != "" {
 		if err := policy.Validate(in.Password); err != nil {
 			return nil, err
 		}
-	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost)
-	if err != nil {
-		return nil, fmt.Errorf("passwort hash: %w", err)
+		var err error
+		if hash, err = bcrypt.GenerateFromPassword([]byte(in.Password), bcrypt.DefaultCost); err != nil {
+			return nil, fmt.Errorf("passwort hash: %w", err)
+		}
 	}
 
 	u := &User{
@@ -99,13 +101,16 @@ func (s *Service) SessionToken(u *User) (string, error) {
 // Authenticate prüft nur E-Mail-ODER-Benutzername + Passwort, ohne ein
 // Token auszustellen. Wird für den Override-Login genutzt, wo die
 // Aufrufstelle selbst entscheidet, mit welcher Laufzeit/welchen
-// Zusatz-Claims das Token ausgestellt wird.
+// Zusatz-Claims das Token ausgestellt wird. Ein leeres Passwort und ein
+// Konto ohne Passwort werden immer abgelehnt (VerifyPassword). Die Fehler
+// nennen den Grund für das Protokoll – in Antworten gehören sie nicht.
 func (s *Service) Authenticate(ctx context.Context, identifier, password string) (*User, error) {
 	u, err := s.repo.GetByIdentifier(ctx, identifier)
 	if err != nil {
+		VerifyPassword("", password) // gleiche Dauer wie bei einem vorhandenen Konto
 		return nil, fmt.Errorf("benutzer nicht gefunden")
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(password)); err != nil {
+	if !VerifyPassword(u.PasswordHash, password) {
 		return nil, fmt.Errorf("falsches passwort")
 	}
 	return u, nil
@@ -259,12 +264,8 @@ func (s *Service) ChangePassword(ctx context.Context, id, current, password stri
 	return s.SetPassword(ctx, id, password)
 }
 
-func (s *Service) Deactivate(ctx context.Context, id string) error {
-	return s.repo.Deactivate(ctx, id)
-}
-
-func (s *Service) SetLocksmithSlot(ctx context.Context, slot int, userID string) error {
-	return s.repo.SetLocksmithSlot(ctx, slot, userID)
+func (s *Service) Deactivate(ctx context.Context, id string, role Role) error {
+	return s.repo.Deactivate(ctx, id, role)
 }
 
 // GetByIdentifier: aktives Konto per E-Mail oder Benutzername (Passwort vergessen).

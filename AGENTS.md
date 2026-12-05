@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 04.12.2026, 0.82.106 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.107 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2055,6 +2055,28 @@ und 3 drückt bis auf Weiteres der Anwender.
     Historie. Prüfen, ob das rückwirkende Anwenden seit 0.82.104 schon reicht. Dazu die
     Klarstellung vom selben Tag: Wer normal angelegte Vorgänge sieht, soll importierte genauso
     sehen – keine Sonderregel für alle.
+
+52. **0.82.107 Sicherheit der Schnittstelle** (Hotfix 05.12.2026, Branch
+    `fix/benutzer-schnittstelle`; keine Migration, kein neues Recht). `/api/v1/users` war für jede
+    angemeldete Person offen: `PUT /{id}` entfernt, Lesen/Anlegen/Deaktivieren nur mit
+    `system.manage_users` und Rang, Kartennummer nie im JSON, leeres Passwort und leere Karte
+    melden nie an (`GetByRFID`, `VerifyPassword`). Das Konto hinter einem Token wird je 30 s
+    geprüft (aktiv, jetzige Rolle; `api_guard.go`). **Regel für alle neuen Wege:** Ein
+    schreibender Weg unter `/api/v1` braucht eine Regel in `gateRules` oder einen begründeten
+    Eintrag in `apiV1OpenWrites`, sonst antwortet er 404 (`TestAPIV1WritesAreGuarded` nennt ihn).
+    Schreibende Aufrufe brauchen überall einen eindeutigen Pfad (`plainWritePath`,
+    `uuid_path.go`). Geprüft von Claude (Freigabe nach Korrektur) und Codex (zwei Runden; übrig
+    nur theoretische Wettläufe: Recht, Rang oder Archivstatus ändert sich im selben Augenblick,
+    voller Zwischenspeicher – hingenommen).
+    Offen (Bestand): `GET /api/v1/maintenance/{checklists,plans,tasks}`,
+    `/api/v1/attachments/{art}/{id}`, `/api/v1/time/ref/…` und `/api/v1/directory` (samt IBAN
+    und Konditionen) prüfen kein Ansichtsrecht; `POST /api/v1/costcenters` (das „+“ der
+    Kostenstellen-Auswahl) darf jede angemeldete Person – Entscheidung des Anwenders;
+    `POST /checklists` und `/checklists/task/{id}/log` kommen mit 0.82.108; beim Anlegen eines
+    Wartungsplans wird die Abteilung der Ziel-Anlage nicht geprüft (auch in der Oberfläche);
+    `recordDepartments` lässt bei einem Datenbankfehler offen; `/infrastructure/{id}` öffnet
+    Anlagen fremder Abteilungen. Test `TestBuildKeepsLastThreeAndDeleteRemoves` ist ab und zu rot
+    (Wettlauf im Test: `esppdhPrune` räumt erst nach der Meldung „ok“ auf).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

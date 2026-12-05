@@ -446,6 +446,7 @@ type Handler struct {
 	termEventsOnce   sync.Once
 	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
+	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
@@ -4087,7 +4088,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.userByID(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -4096,7 +4097,14 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diesen Benutzer zu deaktivieren", http.StatusForbidden)
 		return
 	}
-	h.users.Deactivate(r.Context(), id)
+	if err := h.users.Deactivate(r.Context(), id, target.Role); errors.Is(err, users.ErrRoleChanged) {
+		http.Error(w, "Der Benutzer wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
+		return
+	} else if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("benutzer deaktivieren")
+		http.Error(w, "Deaktivieren fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html")
 	fmt.Fprintf(w, `<tr id="user-row-%s" style="opacity:.5">
 		<td colspan="5" style="color:var(--muted);font-size:12px;padding:12px">Benutzer deaktiviert</td>
@@ -4437,6 +4445,10 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseForm()
 	uid := strings.TrimSpace(r.FormValue("uid"))
+	if uid == "" {
+		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
+		return
+	}
 	overrideUser, err := h.users.GetByRFID(r.Context(), uid)
 	if err != nil {
 		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
@@ -4739,20 +4751,10 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	// Abteilungswechsel zwischen Prüfung und Löschen nicht durchrutscht.
 	checkDepts, needDept := "", false
 	if cur.UserID != u.ID {
-		if !h.hasPerm(r, "timetracking.view_all") {
+		var ok bool
+		if checkDepts, needDept, ok = h.timeDeleteScope(r, cur); !ok {
 			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 			return
-		}
-		if h.rbac != nil {
-			if all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); !all {
-				depts, ok := h.timeEntryDepts(ctx, cur)
-				if !ok || !h.hasPermIn(r, "timetracking.view_all", depts) {
-					http.Error(w, errTimeEntryHidden, http.StatusNotFound)
-					return
-				}
-				sort.Strings(depts)
-				checkDepts, needDept = strings.Join(depts, ","), true
-			}
 		}
 	}
 	// Archivierter Vorgang: Löschen und Verlaufseintrag zusammen (eine Transaktion).
@@ -4773,21 +4775,13 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		oldText, ex = timeEntryText(st, en), tx
 	}
-	// Nur löschen, wenn Person und Anlage noch dem geprüften Stand entsprechen –
-	// sonst könnte eine inzwischen in eine fremde Abteilung verschobene Buchung
-	// gelöscht werden.
-	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
-		AND COALESCE(te.infrastructure_id::text,'') = $3
-		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
-			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
-			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
-		entryID, cur.UserID, cur.InfraID, needDept, checkDepts)
+	gone, err := deleteTimeEntry(ctx, ex, entryID, cur, checkDepts, needDept)
 	if err != nil {
 		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		http.Error(w, "Eintrag wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
+	if !gone {
+		http.Error(w, errTimeEntryMoved, http.StatusConflict)
 		return
 	}
 	if archived {
@@ -4802,6 +4796,43 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 // timeExecer: Datenbank oder Transaktion für ein einzelnes Exec.
 type timeExecer interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
+
+// timeDeleteScope: Darf die Person die fremde Buchung cur löschen („Zeiten aller sehen“ in deren
+// Abteilung)? need: Das Recht gilt nur in Abteilungen – dann gehen die geprüften Abteilungen (depts)
+// mit in deleteTimeEntry.
+func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts string, need, ok bool) {
+	if !h.hasPerm(r, "timetracking.view_all") {
+		return "", false, false
+	}
+	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
+		return "", false, true
+	}
+	u := getUser(r)
+	if all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); all {
+		return "", false, true
+	}
+	list, ok := h.timeEntryDepts(r.Context(), cur)
+	if !ok || !h.hasPermIn(r, "timetracking.view_all", list) {
+		return "", false, false
+	}
+	sort.Strings(list)
+	return strings.Join(list, ","), true, true
+}
+
+// deleteTimeEntry löscht die Buchung nur, wenn Person und Anlage (und bei need die Abteilungen) noch dem
+// geprüften Stand entsprechen – sonst könnte eine inzwischen in eine fremde Abteilung verschobene
+// Buchung gelöscht werden. false = inzwischen geändert oder weg.
+func deleteTimeEntry(ctx context.Context, ex timeExecer, id string, cur timeEntryCur, depts string, need bool) (bool, error) {
+	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+		AND COALESCE(te.infrastructure_id::text,'') = $3
+		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
+			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
+			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
+		id, cur.UserID, cur.InfraID, need, depts)
+	return err == nil && tag.RowsAffected() > 0, err
 }
 
 func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
