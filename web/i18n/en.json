@@ -2392,5 +2392,21 @@
  "Profil des Geräts": "Profile of the device",
  "Gerät entfernen? Der Bildschirm zeigt danach die Vorgabe.": "Remove device? The screen will then show the default.",
  "Gerät entfernen": "Remove device",
- "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "No device assigned yet. Assignment is done on the PC itself: View › Interface › Screen saver of this device."
+ "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "No device assigned yet. Assignment is done on the PC itself: View › Interface › Screen saver of this device.",
+ "Bildschirmschoner dieses Geräts": "Screen saver of this device",
+ "Gilt nur für diesen Browser auf diesem PC.": "Applies only to this browser on this PC.",
+ "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "The assignment only selects which slides the screen saver shows – it is not a sign-in and grants no permissions.",
+ "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "The screen saver is switched off. The assignment applies as soon as it is switched on.",
+ "Jetzt": "Now",
+ "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "This browser is assigned as device “%s” to a profile that you may not assign.",
+ "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "This browser is assigned as device “%s” to the profile “%s”.",
+ "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "This browser is not assigned to a profile yet. The screen saver shows the default here (only slides without data).",
+ "Zuordnen": "Assign",
+ "Zuordnen nur aus dem Firmennetz.": "Assigning is only possible from the company network.",
+ "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an.": "There is no profile for your departments yet. Profiles are created under Administration › Design in the Screen saver card.",
+ "Profil": "Profile",
+ "Bitte wählen": "Please choose",
+ "Vorgabe": "Default",
+ "Name dieses Geräts": "Name of this device",
+ "z. B. PC Meisterbüro": "e.g. PC foreman's office"
 }

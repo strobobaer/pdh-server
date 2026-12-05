@@ -2392,5 +2392,21 @@
  "Profil des Geräts": "Profilul dispozitivului",
  "Gerät entfernen? Der Bildschirm zeigt danach die Vorgabe.": "Elimini dispozitivul? Ecranul va afișa apoi profilul implicit.",
  "Gerät entfernen": "Elimină dispozitivul",
- "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "Niciun dispozitiv atribuit încă. Atribuirea se face pe PC-ul respectiv: Vizualizare › Interfață › Economizorul de ecran al acestui dispozitiv."
+ "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "Niciun dispozitiv atribuit încă. Atribuirea se face pe PC-ul respectiv: Vizualizare › Interfață › Economizorul de ecran al acestui dispozitiv.",
+ "Bildschirmschoner dieses Geräts": "Economizorul de ecran al acestui dispozitiv",
+ "Gilt nur für diesen Browser auf diesem PC.": "Se aplică doar acestui browser de pe acest PC.",
+ "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "Atribuirea alege doar ce slide-uri afișează economizorul de ecran – nu este o autentificare și nu acordă drepturi.",
+ "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "Economizorul de ecran este oprit. Atribuirea se aplică imediat ce este pornit.",
+ "Jetzt": "Acum",
+ "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "Acest browser este atribuit ca dispozitiv „%s” unui profil pe care nu ai voie să-l atribui.",
+ "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "Acest browser este atribuit ca dispozitiv „%s” profilului „%s”.",
+ "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "Acest browser nu este încă atribuit unui profil. Economizorul de ecran afișează aici profilul implicit (doar slide-uri fără date).",
+ "Zuordnen": "Atribuie",
+ "Zuordnen nur aus dem Firmennetz.": "Atribuirea este posibilă doar din rețeaua firmei.",
+ "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an.": "Pentru departamentele tale nu există încă niciun profil. Profilurile se creează la Administrare › Design, în cardul Economizor de ecran.",
+ "Profil": "Profil",
+ "Bitte wählen": "Te rugăm să alegi",
+ "Vorgabe": "Implicit",
+ "Name dieses Geräts": "Numele acestui dispozitiv",
+ "z. B. PC Meisterbüro": "de ex. PC birou maistru"
 }

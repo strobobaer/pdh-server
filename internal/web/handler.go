@@ -1501,9 +1501,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/schoner/entsperren", h.SaverUnlock)
 	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
 	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
-	// Gerät zuordnen: hinter der Sitzungsprüfung, Recht screensaver.assign (gateRules) – Aufgabe 9
-	r.Get("/schoner/geraet", h.saverNotYet)
-	r.Post("/schoner/geraet", h.saverNotYet)
+	// Gerät zuordnen (screensaver_device.go): hinter der Sitzungsprüfung; POST mit screensaver.assign (gateRules),
+	// der Handler prüft Profil, Abteilung und Herkunft, GET ohne das Recht 403
+	r.Get("/schoner/geraet", h.SaverDevicePage)
+	r.Post("/schoner/geraet", h.SaverDeviceSave)
 
 	return r
 }

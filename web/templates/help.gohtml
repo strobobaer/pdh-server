@@ -1381,7 +1381,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "terminal") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="infobildschirm" data-title="Infobildschirm" data-pages="terminal-slides">
+<section class="hb-ch" id="infobildschirm" data-title="Infobildschirm" data-pages="terminal-slides saver-device">
   <h2><i class="ti ti-slideshow"></i> Infobildschirm</h2>
   <p>Der <b>Infobildschirm</b> ist ein Terminal, das keine Anlage zeigt, sondern eine <b>Folienschau</b> für den ganzen Betrieb: ein Bild (z. B. ein Aushang), ein Text (z. B. eine Mitteilung) oder die aktuellen Störungen und Tickets ausgewählter Anlagen. Die Folien laufen der Reihe nach, jede so lange, wie ihre Dauer sagt. Das Terminal braucht dafür weder eine Anmeldung noch einen Kartenleser.</p>
   <div class="hb-howto"><b><i class="ti ti-slideshow"></i> So richtest du den Infobildschirm ein</b>
@@ -1431,6 +1431,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol>
     <p>Wird ein Profil gelöscht, zeigen seine Geräte die Vorgabe. Name und Abteilung lassen sich jederzeit ändern; ein Name darf nur einmal vorkommen. Wählbar sind nur aktive Abteilungen.</p>
     <p><b>Welche Abteilung darfst du wählen?</b> Der Benutzer des Profils bekommt in seiner Abteilung die Ansichtsrechte für Störungen, Tickets, Rüstzeiten, Stillstände, Schichten, Wartung, Aufgaben, Projekte und Statistik. Deshalb kannst du einem Profil nur eine Abteilung geben, in der du diese Rechte selbst vergeben darfst. Wer sie nur in seiner Abteilung hat, legt Profile nur dort und in ihren Unterabteilungen an. Umbenennen geht immer. Administratoren dürfen jede Abteilung wählen.</p></div>
+  <div class="hb-howto"><b><i class="ti ti-device-desktop"></i> So geht's: Gerät zuordnen</b>
+    <p>Welches Profil ein Bildschirm zeigt, legst du am PC selbst fest. Die Zuordnung gilt nur für diesen Browser auf diesem PC. Ein Browser ohne Zuordnung zeigt die Vorgabe.</p>
+    <ol class="hb-steps">
+      <li>Melde dich an dem PC an, der den Schoner zeigen soll, und zwar in dem Browser, den dort alle nutzen. Das geht nur im Firmennetz; von außen lehnt PDH das Zuordnen ab.</li>
+      <li>Öffne <b>Ansicht › Oberfläche › Bildschirmschoner dieses Geräts</b> (klassische Oberfläche: <b>Administration → Bildschirmschoner dieses Geräts</b>). Den Eintrag siehst du nur mit dem Recht <b>Browser einem Bildschirmschoner-Profil zuordnen</b>.</li>
+      <li>Unter <b>Jetzt</b> steht, welchem Profil dieser Browser gerade zugeordnet ist.</li>
+      <li>Das <b>Profil</b> wählen und einen <b>Namen dieses Geräts</b> eintragen, z. B. „PC Meisterbüro“. Dann <b>Zuordnen</b> drücken.</li>
+    </ol>
+    <p>Zur Auswahl stehen nur Profile der Abteilungen, in denen du das Recht hast (samt Unterabteilungen). Profile ohne Abteilung, auch die Vorgabe, wählst du nur mit dem Recht für alle Abteilungen. Ordnest du denselben Browser noch einmal zu, ändert PDH Profil und Namen des vorhandenen Geräts – es entsteht kein zweites.</p>
+    <p>Der Browser merkt sich die Zuordnung in einem Cookie. Werden seine Cookies gelöscht, ist er nicht mehr zugeordnet; das alte Gerät steht dann weiter in der Karte <b>Bildschirmschoner</b> unter <b>Verwaltung → Gestaltung</b> und lässt sich dort entfernen. Die Zuordnung ist keine Anmeldung und gibt keine Rechte: Sie wählt nur, welche Folien der Schoner zeigt. Am Spiegel (nur lesen) und während einer Wartung lässt sich nichts zuordnen.</p></div>
   <p>In der Liste ändern die Pfeile <b>Hoch</b> und <b>Runter</b> die Reihenfolge, <b>Bearbeiten</b> öffnet das Formular, und der Papierkorb löscht die Folie nach einer Rückfrage. Bei Bildfolien zeigt die Liste eine Vorschau. Jede Änderung erreicht alle Infobildschirme sofort, ohne Neuladen.</p>
   <p>Ungültige Eingaben (zu langer Text, falsche Bildart, ein Bild über 5 MB, eine Dauer außerhalb von 5 bis 600) lehnt PDH mit einer Meldung im Formular ab; gespeichert wird dann nichts.</p>
   <div class="hb-howto"><b><i class="ti ti-hand-finger"></i> So bedient man den Infobildschirm</b>

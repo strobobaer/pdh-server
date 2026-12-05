@@ -13,7 +13,7 @@ package web
 // der Adresse. Der Ausweis enthält keine Rechte: gezeigt wird, was der Schoner-Benutzer des Profils sehen darf
 // (saverViewer, slide_viewer.go), nur freigegebene Folien, Daten nur von innen. Kein Weg setzt ein Cookie außer
 // start (löscht die Sitzung, setzt den Ausweis) und entsperren (neue Sitzung, Ausweis ohne Sperre).
-// /schoner/geraet (Aufgabe 9) bleibt hinter der Sitzungsprüfung.
+// /schoner/geraet (Gerät zuordnen, screensaver_device.go) bleibt hinter der Sitzungsprüfung.
 
 import (
 	"context"
@@ -393,9 +393,4 @@ func (h *Handler) SaverSlideImage(w http.ResponseWriter, r *http.Request) {
 	hd.Set("Content-Type", typ)
 	hd.Set("Content-Length", strconv.Itoa(len(data)))
 	_, _ = w.Write(data)
-}
-
-// saverNotYet: Platzhalter für Wege, die eine spätere Aufgabe baut (Gerät: Aufgabe 9).
-func (h *Handler) saverNotYet(w http.ResponseWriter, r *http.Request) {
-	saverFail(w, http.StatusNotImplemented, "Noch nicht verfügbar.")
 }

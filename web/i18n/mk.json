@@ -2392,5 +2392,21 @@
  "Profil des Geräts": "Профил на уредот",
  "Gerät entfernen? Der Bildschirm zeigt danach die Vorgabe.": "Да се отстрани уредот? Екранот потоа ќе го прикажува стандардниот.",
  "Gerät entfernen": "Отстрани уред",
- "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "Сè уште нема доделен уред. Доделувањето се прави на самиот компјутер: Приказ › Интерфејс › Чувар на екранот на овој уред."
+ "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "Сè уште нема доделен уред. Доделувањето се прави на самиот компјутер: Приказ › Интерфејс › Чувар на екранот на овој уред.",
+ "Bildschirmschoner dieses Geräts": "Чувар на екранот на овој уред",
+ "Gilt nur für diesen Browser auf diesem PC.": "Важи само за овој прелистувач на овој компјутер.",
+ "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "Доделувањето само избира кои слајдови ги прикажува чуварот на екранот – тоа не е најава и не дава права.",
+ "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "Чуварот на екранот е исклучен. Доделувањето важи штом ќе се вклучи.",
+ "Jetzt": "Сега",
+ "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "Овој прелистувач е доделен како уред „%s“ на профил што не смееш да го доделуваш.",
+ "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "Овој прелистувач е доделен како уред „%s“ на профилот „%s“.",
+ "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "Овој прелистувач сè уште не е доделен на профил. Чуварот на екранот тука го прикажува стандардниот (само слајдови без податоци).",
+ "Zuordnen": "Додели",
+ "Zuordnen nur aus dem Firmennetz.": "Доделувањето е можно само од фирмената мрежа.",
+ "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an.": "За твоите оддели сè уште нема профил. Профилите се создаваат во Администрација › Дизајн, во картичката Чувар на екранот.",
+ "Profil": "Профил",
+ "Bitte wählen": "Изберете",
+ "Vorgabe": "Стандарден",
+ "Name dieses Geräts": "Име на овој уред",
+ "z. B. PC Meisterbüro": "на пр. компјутер во канцеларијата на раководителот"
 }

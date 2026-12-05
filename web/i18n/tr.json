@@ -2392,5 +2392,21 @@
  "Profil des Geräts": "Cihazın profili",
  "Gerät entfernen? Der Bildschirm zeigt danach die Vorgabe.": "Cihaz kaldırılsın mı? Ekran daha sonra varsayılanı gösterir.",
  "Gerät entfernen": "Cihazı kaldır",
- "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "Henüz atanmış cihaz yok. Atama bilgisayarın kendisinde yapılır: Görünüm › Arayüz › Bu cihazın ekran koruyucusu."
+ "Noch kein Gerät zugeordnet. Zugeordnet wird am PC selbst: Ansicht › Oberfläche › Bildschirmschoner dieses Geräts.": "Henüz atanmış cihaz yok. Atama bilgisayarın kendisinde yapılır: Görünüm › Arayüz › Bu cihazın ekran koruyucusu.",
+ "Bildschirmschoner dieses Geräts": "Bu cihazın ekran koruyucusu",
+ "Gilt nur für diesen Browser auf diesem PC.": "Yalnızca bu bilgisayardaki bu tarayıcı için geçerlidir.",
+ "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "Atama yalnızca ekran koruyucunun hangi slaytları göstereceğini seçer – bir oturum açma değildir ve yetki vermez.",
+ "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "Ekran koruyucu kapalı. Atama, açıldığı anda geçerli olur.",
+ "Jetzt": "Şimdi",
+ "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "Bu tarayıcı “%s” cihazı olarak atama yetkin olmayan bir profile atanmış.",
+ "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "Bu tarayıcı “%s” cihazı olarak “%s” profiline atanmış.",
+ "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "Bu tarayıcı henüz bir profile atanmamış. Ekran koruyucu burada varsayılanı gösterir (yalnızca veri içermeyen slaytlar).",
+ "Zuordnen": "Ata",
+ "Zuordnen nur aus dem Firmennetz.": "Atama yalnızca şirket ağından yapılabilir.",
+ "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an.": "Bölümlerin için henüz profil yok. Profiller Yönetim › Tasarım altında Ekran koruyucu kartında oluşturulur.",
+ "Profil": "Profil",
+ "Bitte wählen": "Lütfen seçin",
+ "Vorgabe": "Varsayılan",
+ "Name dieses Geräts": "Bu cihazın adı",
+ "z. B. PC Meisterbüro": "örn. Ustabaşı ofisi bilgisayarı"
 }

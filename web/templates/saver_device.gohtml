@@ -1,0 +1,61 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* Bildschirmschoner dieses Geräts (screensaver_device.go, Daten: SaverDeviceData). Vorlage Einstellungen.
+     Nur Werte aus tokens.css. Das Geheimnis des Geräts steht nie auf der Seite (nur im Cookie). */}}
+<style>
+.sd{display:flex;flex-direction:column;gap:var(--sp-4);max-width:720px;min-width:0}
+.sd h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.sd-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.sd-now{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-md);overflow-wrap:anywhere}
+.sd-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2);overflow-wrap:anywhere}
+.sd-msg.ok{border-color:var(--ok)}
+.sd-msg.warn{border-color:var(--warn)}
+.sd-form{display:flex;flex-direction:column;gap:var(--sp-3)}
+.sd-form label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm);min-width:0}
+.sd-form .form-input{width:100%;max-width:100%;box-sizing:border-box}
+.sd-actions{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+</style>
+<div class="sd">
+  {{if not .NewFrame}}<h1><i class="ti ti-device-desktop" aria-hidden="true"></i> {{t "Bildschirmschoner dieses Geräts"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
+  <p class="sd-note"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Gilt nur für diesen Browser auf diesem PC."}} {{t "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte."}}</p>
+
+  {{if .Saved}}<div class="sd-msg ok" role="status"><i class="ti ti-check" aria-hidden="true"></i> {{t "Gespeichert."}}</div>{{end}}
+  {{if .LoadErr}}
+  <div class="sd-msg warn" role="alert"><i class="ti ti-alert-circle" aria-hidden="true"></i> {{t "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>
+  {{else}}
+  {{if not .SaverOn}}<div class="sd-msg" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird."}}</div>{{end}}
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-device-desktop" aria-hidden="true"></i> {{t "Jetzt"}}</span></div>
+    <p class="sd-now">
+      {{if .Assigned}}
+        {{if .CurrentForeign}}{{t "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst." .DeviceName}}
+        {{else}}{{t "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet." .DeviceName .CurrentName}}{{end}}
+      {{else}}{{t "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten)."}}{{end}}
+    </p>
+  </section>
+
+  <section class="card">
+    <div class="card-title"><span><i class="ti ti-link" aria-hidden="true"></i> {{t "Zuordnen"}}</span></div>
+    {{if not .Inside}}
+    <p class="sd-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Zuordnen nur aus dem Firmennetz."}}</p>
+    {{else if not .Profiles}}
+    <p class="sd-note" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an."}}</p>
+    {{else}}
+    <form method="post" action="/schoner/geraet" hx-post="/schoner/geraet" hx-swap="none" hx-disabled-elt="find button" class="sd-form">
+      <label><span>{{t "Profil"}}</span>
+        <select class="form-input" name="profile_id" required>
+          {{if not .CurrentName}}<option value="">{{t "Bitte wählen"}}</option>{{end}}
+          {{range .Profiles}}<option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Name}}{{if .IsDefault}} · {{t "Vorgabe"}}{{else if .DepartmentName}} · {{.DepartmentName}}{{end}}</option>{{end}}
+        </select></label>
+      <label><span>{{t "Name dieses Geräts"}}</span>
+        <input class="form-input" name="name" value="{{.DeviceName}}" maxlength="100" required placeholder="{{t "z. B. PC Meisterbüro"}}"></label>
+      <div class="sd-actions">
+        <button type="submit" class="btn btn-primary"><i class="ti ti-link" aria-hidden="true"></i> {{t "Zuordnen"}}</button>
+      </div>
+    </form>
+    {{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}

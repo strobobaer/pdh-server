@@ -95,6 +95,10 @@ func recordDeptQuery(refType string) string {
 		// PDH-App: Abteilung der Geräteanfrage (ohne Abteilung: leer; die App-Seiten
 		// verlangen dann das globale Recht, siehe appAdminIn)
 		q = `SELECT department_id::text FROM app_requests WHERE id = $1::uuid AND department_id IS NOT NULL`
+	} else if refType == "screensaver_profile" {
+		// Bildschirmschoner-Profil: eigene Abteilung (ohne Abteilung: leer – Zuordnen verlangt dann das Recht
+		// überall, saverMayAssign)
+		q = `SELECT department_id::text FROM screensaver_profiles WHERE id = $1::uuid AND department_id IS NOT NULL`
 	} else if refType == "infrastructure" {
 		q = `SELECT department_id::text FROM infrastructure_department WHERE infrastructure_id = $1::uuid`
 	} else if refType == "storage" {
