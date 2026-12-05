@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Postgres nimmt UUIDs in mehreren Schreibweisen an: 32 Hexziffern ohne Bindestriche, in
@@ -67,6 +68,19 @@ func NonCanonicalUUIDPathMiddleware(next http.Handler) http.Handler {
 				return
 			}
 		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+			if !plainWritePath(r.URL) {
+				uuidPathNotFound(w, r)
+				return
+			}
+			if r.URL.RawPath != "" { // chi ordnet nach RawPath zu, die Prüfungen lesen Path: beide gleich machen
+				u := *r.URL
+				u.RawPath = ""
+				r2 := *r
+				r2.URL = &u
+				r = &r2
+			}
+		}
 		segs := strings.Split(p, "/")
 		upper := false
 		for i, seg := range segs {
@@ -99,6 +113,25 @@ func NonCanonicalUUIDPathMiddleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// plainWritePath: Schreibende Aufrufe nur mit eindeutigem Pfad. Die Sperren (Recht, Abteilung, Archiv,
+// Datensatzsperre) vergleichen den entschlüsselten Pfad mit Mustern. Ein kodierter Schrägstrich oder
+// Rückstrich, ein leerer Pfadteil, ein Steuerzeichen oder Leerraum am Rand eines Pfadteils könnte
+// daran vorbeiführen und trotzdem einen Handler erreichen.
+func plainWritePath(u *url.URL) bool {
+	if raw := strings.ToLower(u.EscapedPath()); strings.Contains(raw, "%2f") || strings.Contains(raw, "%5c") {
+		return false
+	}
+	if strings.Contains(u.Path, "//") || strings.ContainsFunc(u.Path, unicode.IsControl) {
+		return false
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if strings.TrimSpace(seg) != seg {
+			return false
+		}
+	}
+	return true
 }
 
 func uuidPathNotFound(w http.ResponseWriter, r *http.Request) {

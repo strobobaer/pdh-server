@@ -505,10 +505,13 @@ func (r *Repository) Delete(ctx context.Context, id, userID string, isAdmin bool
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("eintrag nicht gefunden oder keine berechtigung")
+		return ErrEntryNotFound
 	}
 	return nil
 }
+
+// ErrEntryNotFound: keine (eigene) Zeitbuchung mit dieser Kennung.
+var ErrEntryNotFound = errors.New("eintrag nicht gefunden oder keine berechtigung")
 
 // ── Service ──────────────────────────────────────────────────
 
@@ -647,6 +650,10 @@ type Handler struct {
 	can func(r *http.Request, perm string) bool
 	// resolve prüft Ziele ohne Vorgang (target_kind); nil = nicht unterstützt
 	resolve TargetResolver
+	// DeleteOther löscht eine fremde Zeitbuchung, wenn die Person es in der Abteilung der Buchung darf
+	// (gesetzt von internal/web, prüft und löscht im selben Stand). status 0 = gelöscht, sonst Code und
+	// Grund. Ohne sie lassen sich nur eigene Buchungen löschen.
+	DeleteOther func(r *http.Request, id string) (status int, err error)
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -860,8 +867,19 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	if err := h.svc.Delete(r.Context(), id, userID, h.viewAll(r)); err != nil {
-		response.Error(w, 500, err.Error())
+	err := h.svc.Delete(r.Context(), id, userID, false)
+	if errors.Is(err, ErrEntryNotFound) { // keine eigene Buchung
+		code := http.StatusNotFound
+		if h.viewAll(r) && h.DeleteOther != nil {
+			code, err = h.DeleteOther(r, id)
+		}
+		if code != 0 {
+			response.Fail(w, code, err)
+			return
+		}
+	}
+	if err != nil {
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})
