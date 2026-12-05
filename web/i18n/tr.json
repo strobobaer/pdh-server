@@ -2360,5 +2360,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Lütfen bakım veya BT biriminden bir kişi seç",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID kartı bakım veya BT biriminden aktif bir çalışana ait değil",
  "Bitte auswählen, wer die Aktion ausführt": "Lütfen işlemi kimin yaptığını seç",
- "Bitte RFID-Karte zur Bestätigung scannen": "Onaylamak için lütfen RFID kartını okut"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Onaylamak için lütfen RFID kartını okut",
+ "Zeiterfassung: Regelarbeitszeit": "Zaman kaydı: normal çalışma süresi",
+ "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Herkes için geçerlidir. Bir kayıt 18 saatten uzun sürerse ve yeni bir kaydın başlatılmasıyla sona ererse, yalnızca normal çalışma süresine kadar kaydedilir ve not alır.",
+ "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Günlük normal çalışma süresi (saat, örn. 8:00 veya 7,5)",
+ "Zeiterfassung: Einstellung gespeichert.": "Zaman kaydı: ayar kaydedildi.",
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Normal çalışma süresi 1 ile 16 saat arasında olmalıdır."
 }

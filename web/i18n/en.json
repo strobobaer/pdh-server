@@ -2360,5 +2360,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Please select a person from maintenance or IT",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "The RFID card does not belong to an active employee from maintenance or IT",
  "Bitte auswählen, wer die Aktion ausführt": "Please select who is carrying out the action",
- "Bitte RFID-Karte zur Bestätigung scannen": "Please scan your RFID card to confirm"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Please scan your RFID card to confirm",
+ "Zeiterfassung: Regelarbeitszeit": "Time tracking: regular working time",
+ "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Applies to everyone. If a time runs for more than 18 hours and is ended by starting a new time, it is booked only up to the regular working time and receives a note.",
+ "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Regular working time per day (hours, e.g. 8:00 or 7.5)",
+ "Zeiterfassung: Einstellung gespeichert.": "Time tracking: setting saved.",
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "The regular working time must be between 1 and 16 hours."
 }

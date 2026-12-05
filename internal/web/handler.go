@@ -791,6 +791,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/setup-max-web", h.InfraSetupMaxWeb)
 	r.Post("/core/settings/setup-web", h.SetupSettingsWeb)
 	r.Post("/core/settings/downtime-web", h.DowntimeSettingsWeb)
+	r.Post("/core/settings/time-web", h.TimeSettingsWeb)
 	// Stillstandsgründe: Katalog und Zuordnung (downtime_catalog.go), Auswertung (downtime_report.go)
 	r.Post("/downtime/reasons-web", h.DowntimeReasonsWeb)
 	r.Post("/downtime/reasons/{id}/move-web", h.DowntimeReasonMoveWeb)

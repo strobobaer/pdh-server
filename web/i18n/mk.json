@@ -2360,5 +2360,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Изберете лице од одржување или ИТ",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID-картичката не припаѓа на активен вработен од одржување или ИТ",
  "Bitte auswählen, wer die Aktion ausführt": "Изберете кој ја извршува акцијата",
- "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда",
+ "Zeiterfassung: Regelarbeitszeit": "Евидентирање на време: редовно работно време",
+ "Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.": "Важи за сите. Ако некое време трае подолго од 18 часа и се прекине со започнување на ново време, се книжи само до редовното работно време и добива забелешка.",
+ "Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)": "Редовно работно време на ден (часови, на пр. 8:00 или 7,5)",
+ "Zeiterfassung: Einstellung gespeichert.": "Евидентирање на време: поставката е зачувана.",
+ "Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.": "Редовното работно време мора да биде меѓу 1 и 16 часа."
 }
