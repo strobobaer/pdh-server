@@ -44,9 +44,12 @@ func scanGoSources(t *testing.T, visit func(rel string, src []byte)) {
 //
 // Begründete Ausnahmen (keine Einträge, sie treffen das Suchmuster nicht oder liegen außerhalb der Wurzeln):
 //   - internal/core/recmove setzt beim Umwandeln eines Vorgangs nur ref_type/ref_id um; der Tabellenname kommt als
-//     Wert aus tables.go (kein Treffer) und der Auslöser für Überschneidungen bleibt unberührt.
+//     Wert aus tables.go (kein Treffer) und der Auslöser für Überschneidungen bleibt unberührt. Die Personen sperrt
+//     es vorher wie jede Schreibstelle (lockPeople, geprüft in TestWorkSessionsWriteSites).
 //   - pkg/database/migrations.go nennt time_entries nur als Tabellennamen in einer Liste.
-//   - internal/web/backup.go (Wiederherstellen einer Sicherung) kopiert alle Tabellen mit abgeschalteten Auslösern (COPY, Tabellenname aus einer Liste,\n//     kein Treffer): ein in sich stimmiger gesicherter Stand ersetzt den Bestand, TRUNCATE/ALTER sperren die Tabellen ohnehin ganz.\n//   - deploy/lab (Lasttest-Werkzeug, räumt seine Testdaten auf) liegt außerhalb der gescannten Wurzeln.
+//   - internal/web/backup.go (Wiederherstellen einer Sicherung) kopiert alle Tabellen mit abgeschalteten Auslösern (COPY, Tabellenname aus einer Liste,
+//     kein Treffer): ein in sich stimmiger gesicherter Stand ersetzt den Bestand, TRUNCATE/ALTER sperren die Tabellen ohnehin ganz.
+//   - deploy/lab (Lasttest-Werkzeug, räumt seine Testdaten auf) liegt außerhalb der gescannten Wurzeln.
 func TestTimeEntriesSingleWriter(t *testing.T) {
 	re := sqlWriteRe("time_entries")
 	const allowedDir = "internal/core/timecheck/"
@@ -91,12 +94,12 @@ func TestWorkSessionsStartOnlyAtTerminal(t *testing.T) {
 // attWorkChange, terminal_zeit.go über workStopTx/zeitWorkStart (Aufrufer sperren zuerst). Kommt eine Stelle dazu
 // (auch in diesen Dateien), muss die Sperrreihenfolge geprüft und die Zahl hier angepasst werden.
 //
-// Bekannte Schreibstelle ohne Personensperre (trifft das Muster nicht, Tabellen aus tables.go): internal/core/recmove
-// (recmove.go:1022, tables.go:73–74) hängt beim Umwandeln eines Vorgangs ref_id in time_entries und danach in
-// work_sessions um, ohne die Person zu sperren – gegenläufig zu attWorkChange (attendance.go:843: erst Sitzung, dann
-// Zeitbuchung). Offener Punkt: Personen sortiert sperren, bevor recmove Zeitbuchungen und Sitzungen umhängt.
+// internal/core/recmove hängt beim Umwandeln eines Vorgangs ref_id in time_entries und work_sessions um (trifft das
+// Muster nicht, Tabellen aus tables.go). Auch dort zuerst die Personen, aufsteigend und jede einmal (lockPeople in
+// convertMove), dann die Zeilen – das prüft dieser Test am Quelltext, TestRecmoveLockOrder am Verhalten.
 // Das Wiederherstellen einer Sicherung (internal/web/backup.go) ist wie bei time_entries ausgenommen.
 func TestWorkSessionsWriteSites(t *testing.T) {
+	recmoveLocksPeople(t)
 	re := sqlWriteRe("work_sessions")
 	allowed := map[string]int{
 		"internal/web/attendance.go":    3,
@@ -121,5 +124,26 @@ func TestWorkSessionsWriteSites(t *testing.T) {
 		if found[rel] == 0 {
 			t.Errorf("%s: keine Schreibstelle auf work_sessions gefunden – stimmt das Suchmuster noch?", rel)
 		}
+	}
+}
+
+// recmoveLocksPeople: convertMove sperrt die Personen (lockPeople → timecheck.Lock), bevor es etwas umhängt (m.run).
+func recmoveLocksPeople(t *testing.T) {
+	t.Helper()
+	b, err := os.ReadFile("../../internal/core/recmove/recmove.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	body := regexp.MustCompile(`(?s)\nfunc convertMove\(.*?\n}\r?\n`).FindString(src) // Arbeitskopie unter Windows mit CRLF
+	lock, run := strings.Index(body, "lockPeople(ctx, tx, s)"), strings.Index(body, "m.run(ctx)")
+	if body == "" || run < 0 {
+		t.Fatal("internal/core/recmove/recmove.go: convertMove mit m.run nicht gefunden – stimmt das Suchmuster noch?")
+	}
+	if lock < 0 || lock > run {
+		t.Error("internal/core/recmove: convertMove hängt Zeitbuchungen und Sitzungen um, ohne vorher die Personen zu sperren (lockPeople)")
+	}
+	if !regexp.MustCompile(`(?s)\nfunc lockPeople\(.*?timecheck\.Lock\(ctx, tx, `).MatchString(src) {
+		t.Error("internal/core/recmove: lockPeople sperrt nicht über timecheck.Lock")
 	}
 }
