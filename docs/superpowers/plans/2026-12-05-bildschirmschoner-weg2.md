@@ -3,11 +3,12 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task.
 
-**Voraussetzung: Weg 1 auf `main`** (Plan `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg1.md`, vorläufig
-0.82.113, Migration 256: Schoner-Profile mit Systembenutzer, Schoner-Ausweis `pdh_saver`, Wege unter `/schoner`,
-`slideViewer`, Seite `screensaver.gohtml`) und damit 0.82.112 („Anmeldung absichern“: `requestOrigin`, Bremse).
-Vorher nicht beginnen. Versions- und Migrationsnummern sind **vorläufig** (0.82.114, Migration 257); beim Bau gegen
-`origin/main` neu vergeben. Die offenen Fragen am Ende vor dem Bau klären; die Empfehlungen sind eingeplant.
+**Voraussetzung: Weg 1 ist auf `main`** (Plan `docs/superpowers/plans/2026-12-05-bildschirmschoner-weg1.md`,
+vorläufig 0.82.113, Migration 256) und damit 0.82.112 („Anmeldung absichern“: `requestOrigin`, Bremse). Vorher nicht
+beginnen. Der Bau-Zeitpunkt ist noch nicht entschieden. Vor Aufgabe 1 die Liste „Erwartete Schnittstellen aus Weg 1“
+(unten) gegen den gebauten Stand abgleichen und Abweichungen hier nachtragen. Versions- und Migrationsnummern sind
+**vorläufig** (0.82.114, Migration 257); beim Bau gegen `origin/main` neu vergeben. Die fünf Fragen der Planung hat der
+Anwender am 05.12.2026 entschieden (Abschnitt „Vom Anwender entschieden“); der Plan ist danach ausgerichtet.
 
 **Goal:** Ein Windows-PC zeigt als Bildschirmschoner (`pdh-bildschirmschoner.scr`) die freigegebenen Folien seines
 Schoner-Profils – nur lesend, nur die Abteilung des Profils samt Unterabteilungen, auch ohne offenes PDH. Die Firma
@@ -35,6 +36,54 @@ eine `.scr` von 6,1 MB (amd64) ohne Zusatzinstallation; belegt: `/s` mit einem F
 Server nie), Ausweis als HttpOnly-Cookie per Cookie-Verwaltung (im Skript unsichtbar), Start auf einem unsichtbaren
 zweiten Desktop. Nicht geprüft: echter Start durch Windows, Signatur, Ressourcen (Name in der Auswahlliste).
 
+## Vom Anwender entschieden (05.12.2026)
+
+1. **Signierte Datei: A.** Das Programm hat eine eigene Versionsnummer (`internal/schoner.ProgramVersion`), die nur
+   steigt, wenn sich der Bildschirmschoner selbst ändert. Die Firma lädt die Datei einmal herunter, signiert sie mit
+   dem Firmenzertifikat und lädt sie im PDH hoch; die PCs holen sich die signierte Fassung selbst (Aufgaben 6, 7, 10, 14).
+2. **Windows-Einstellungen: C.** Das Programm setzt **nichts** in Windows – weder Wartezeit noch „Bei Reaktivierung
+   Anmeldeseite anzeigen“ noch die Auswahl des Bildschirmschoners (`SCRNSAVE.EXE`); kein `SystemParametersInfo`, kein
+   Schreiben unter `Control Panel\Desktop`. Das regelt die IT per Gruppenrichtlinie; das Handbuch nennt die sinnvollen
+   Richtlinien (Aufgaben 7, 13, 15). Wächter `TestNoWindowsSettingsWritten` (Aufgabe 13). Abnahme: „PC ist nach dem
+   Schoner gesperrt – per Richtlinie“ (Aufgabe 15).
+3. **Verbindung: A.** Nur https. http nur im **Laborbetrieb**: ein Schalter, den es nur im Laborbau gibt
+   (`-tags schonerlabor`, Konstante `laborBuild`); im Auslieferungsstand ist er aus und nicht einschaltbar
+   (Aufgaben 10–13, Wächter `TestShippedBuildHTTPSOnly`).
+4. **Verteilcodes und PCs verwalten: A.** Mit dem Recht „Bildschirmschoner für Windows“ (`screensaver.windows`) für
+   Profile der eigenen Abteilung samt Unterabteilungen; Profil „Allgemein“ (ohne Abteilung) nur mit dem Recht überall
+   (Aufgaben 3, 7).
+5. **PCs ohne Kontakt: A.** Nach 180 Tagen ohne Kontakt sperrt der nächtliche Lauf den PC automatisch; er bleibt in der
+   Liste sichtbar („gesperrt – 180 Tage ohne Kontakt“) und lässt sich mit einem neuen Verteilcode wieder koppeln
+   (Aufgaben 1, 8).
+
+Folge aus 2 (vom Entwurf 6.7 abweichend, Festlegung 17): „Für mich ablegen“ in `/c` kopiert nur die Datei nach
+`%LOCALAPPDATA%\Programs\PDH\` und zeigt sie im Explorer mit dem Hinweis „Rechtsklick → Installieren“ – Windows selbst
+trägt den Schoner dann für die Person ein. Ohne diesen Schritt der Person oder eine Richtlinie der IT („Bestimmten
+Bildschirmschoner erzwingen“ mit dem Pfad der Datei) startet Windows den Schoner nicht.
+
+## Erwartete Schnittstellen aus Weg 1
+
+Stand: Plan Weg 1 (`docs/superpowers/plans/2026-12-05-bildschirmschoner-weg1.md`). Nach dem Bau von Weg 1 abgleichen;
+ändert sich ein Name oder eine Signatur, die betroffenen Aufgaben hier anpassen.
+
+| Was | Name / Signatur | Datei (Weg 1) | genutzt in |
+|---|---|---|---|
+| Migration | `256_screensaver` (Tabelle `screensaver_profiles` mit `system_user_id`, `department_id`, `is_default`; Rolle `bildschirmschoner`) | `migrations/256_screensaver.up.sql` | A1, A3 |
+| Profil | `type saverProfile struct{ ID, Name, DepartmentID, DepartmentName, SystemUserID string; IsDefault bool; … }` | `internal/web/screensaver_profiles.go` | A3–A8 |
+| Profile lesen | `listSaverProfiles(ctx) ([]saverProfile, error)`, `saverProfileByID(ctx, id)`, `defaultSaverProfile(ctx)` | `internal/web/screensaver_profiles.go` | A3, A5, A7 |
+| Profile ändern | `createSaverProfile(ctx, name, deptID, by)`, `deleteSaverProfile(ctx, id, by) error` (wird um das Umhängen der PCs erweitert) | `internal/web/screensaver_profiles.go` | A5, Tests |
+| Schutz Schoner-Benutzer | `saverUserGuard(next)`, `isSaverUser(ctx, uid)` | `internal/web/screensaver_profiles.go` | A2 (unverändert) |
+| Betrachter | `saverViewer(ctx, p saverProfile, inside bool) (slideViewer, error)`, `buildSlidesDoc(ctx, v) (terminalSlidesDoc, error)` | `internal/web/slide_viewer.go`, `terminal_global.go` | A5 (`saverAllowPrefixes`) |
+| Einstellungen | `currentSaverSettings(ctx) saverSettings` (Schalter `screensaver.on`) | `internal/web/screensaver_settings.go` | A5 |
+| Ausweis | `saverPassCookie = "pdh_saver"`, `saverPassScope = "schoner"`, `type saverPass struct{ Device, LockUser, LockFP string; LockUntil, Exp time.Time }`, `issueSaverPass(p) (string, error)`, `parseSaverPass(raw) (saverPass, bool)`, `saverPassFrom(r) (saverPass, bool)` | `internal/web/screensaver_pass.go` | A5, A6 |
+| Wege `/schoner` | `saverPublicPath(p string) bool`, `saverProfileFor(r) (saverProfile, string)`, `SaverPage`, `SaverSlidesJSON`, `SaverSlideImage`, `saverDocCache` (Schlüssel Profil\|Zone) | `internal/web/screensaver.go` | A4, A5, A6 |
+| Geräte-Cookie Browser | `saverDeviceCookie = "pdh_saver_device"` | `internal/web/screensaver_device.go` | A5 (Browser-Zweig von `saverPassProfile`) |
+| Zuordnungs-Recht | `permSaverAssign`, `recordDeptQuery["screensaver_profile"]` | `internal/web/screensaver_device.go`, `perm_gate.go` | A3, A7 |
+| Seite | `saverPageData{…}` (bekommt `PC bool`), Vorlage `screensaver.gohtml`, Skript `pdh-schoner.js` mit `swallowWake`, `wakeAllowed` | `web/templates/screensaver.gohtml`, `web/static/ui/pdh-schoner.js` | A5 |
+| Spiegel | `mirrorAllowedWrite` kennt `/schoner/start` | `internal/web/mirror.go` | A4, A5 |
+| Test-Hilfen | `e.saverH()`, `e.saverSlide(kind, released, infra)`, `e.setting(k, v)`, `saverReq(method, path, body, cookies…)`, `cookieOf(w, name)`, `TestSaverRoutesWired`, `TestSaverPageRender`, `TestSaverWakeSwallow` | `internal/web/*_test.go` aus Weg 1 | A2–A7 |
+| Aus dem Bestand (nicht Weg 1) | `newDeviceSecret`, `hashDeviceSecret`, `deviceActiveSQL`, `deviceByID`, `newDeviceCache`, `terminalFailLimit`, `newFailLimiter`, `pairingAlphabet`, `normalizePairingCode`, `validDeviceName`, `dataNetClientDir`, `h.requestOrigin(r).Zone()` (0.82.112), `h.hasPermRec`, `h.stockPermAll`, `StartArchiveScheduler`/`archiveTick` | `internal/web/terminal_*.go`, `datanet_pages.go`, `archive_job.go` u. a. | A2–A9 |
+
 ## Global Constraints
 
 - „Ein Windows-Bildschirmschoner (`.scr`) zeigt die Folienschau seines Profils, auch ohne offenes PDH.“
@@ -50,7 +99,12 @@ zweiten Desktop. Nicht geprüft: echter Start durch Windows, Signatur, Ressource
 - „Koppeln und Geräteanmeldung nur aus Netzen „innerhalb“; außerhalb zeigt der Schoner die Ersatzseite. Gesperrte oder entfernte Geräte → 401 → „Gerät nicht mehr gekoppelt“. Fehlversuche über `terminalFailLimit`.“
 - „Eingebaute Ersatzseite (Uhr, Logo, „PDH nicht erreichbar – neuer Versuch in 60 s“); keine Daten auf der Platte außer dem Bild-Zwischenspeicher von WebView2.“
 - „Vorgabe: auf jedem Bildschirm die Folienschau; in `/c` umschaltbar auf „nur Hauptbildschirm“.“
-- „Installation je Benutzer ohne Adminrechte (`%LOCALAPPDATA%\Programs\PDH\`, Eintrag `HKCU\Control Panel\Desktop\SCRNSAVE.EXE`), für die IT Anleitung per Gruppenrichtlinie.“
+- „Installation je Benutzer ohne Adminrechte (`%LOCALAPPDATA%\Programs\PDH\`, Eintrag `HKCU\Control Panel\Desktop\SCRNSAVE.EXE`), für die IT Anleitung per Gruppenrichtlinie.“ – **eingeschränkt durch Entscheidung 2:** Das Programm kopiert nur die Datei; den Eintrag macht Windows („Rechtsklick → Installieren“) oder die IT per Richtlinie, nie das Programm.
+- Entscheidung 1 (Anwender 05.12.2026): „eigene Versionsnummer des Programms, die nur steigt, wenn sich der Bildschirmschoner selbst ändert; einmal herunterladen, mit dem Firmenzertifikat signieren, im PDH hochladen; die PCs holen sich die signierte Fassung selbst.“
+- Entscheidung 2 (Anwender 05.12.2026): „das Programm setzt NICHTS (weder Wartezeit noch „Anmeldeseite bei Reaktivierung“); das regelt die IT per Gruppenrichtlinie.“
+- Entscheidung 3 (Anwender 05.12.2026): „nur https; http nur im Testbetrieb im Labor (klar als Schalter für das Labor benennen, im Auslieferungsstand aus).“
+- Entscheidung 4 (Anwender 05.12.2026): „wer das Recht „Bildschirmschoner für Windows“ hat, für Profile seiner Abteilung; Profil „Allgemein“ nur mit dem Recht überall.“
+- Entscheidung 5 (Anwender 05.12.2026): „nach 180 Tagen automatisch sperren (in der Liste sichtbar, mit neuem Code wieder koppelbar).“
 - „neuere Fassung über die Gerätesitzung laden, Prüfsumme und Signatur prüfen, beim nächsten Start tauschen. Bei Installation durch die IT (Programmordner) nur Hinweis in der PC-Liste. Ohne WebView2 Hinweis in `/c`.“
 - „Das Programm wird mit dem Code-Signing-Zertifikat der Firma signiert; unsigniert nur zum Testen.“ – „Ohne Signatur gibt es kein Selbst-Update; dann zeigt das PDH in der PC-Liste und auf der Download-Seite den Hinweis „Neue Version verfügbar““
 - „`screensaver.windows` (neu) | Windows-Schoner einrichten, PCs koppeln, Profil zuordnen, entfernen | System & Sicherheit | Rollen mit `system.manage_users` überall“
@@ -75,10 +129,19 @@ zweiten Desktop. Nicht geprüft: echter Start durch Windows, Signatur, Ressource
 4. **Signierte Datei austauschen:** Hochgeladen wird nur eine Datei, deren Authenticode-Hash dem eigenen Serverbau
    derselben Programmversion entspricht (gleicher Code, nur Signatur angehängt). Test
    `TestSaverPCProgramUpload` (Aufgabe 6). Am PC zusätzlich: Selbst-Update nur, wenn neue und laufende Datei vom
-   selben Zertifikat signiert sind (Aufgabe 13).
+   selben Zertifikat signiert sind (Aufgabe 14).
 5. **Sperrliste im Programm:** Alles außer `/schoner`, `/schoner/…`, `/vendor/…` des eigenen Servers und den vom Server
    genannten Folienquellen bekommt im Programm 403, auch Unterrahmen, `fetch` und Navigation; `..`, `%2e`, `%2f`,
-   `user@`, http bei https-Server abgelehnt. Test `TestAllowList` (Aufgabe 9).
+   `user@`, http bei https-Server abgelehnt. Test `TestAllowList` (Aufgabe 10).
+6. **http nur im Laborbau:** Im ausgelieferten Programm darf keine Einstellung, Richtlinie oder Seitennachricht http
+   einschalten; nur der Bau mit `-tags schonerlabor` kennt `laborBuild = true`. Test `TestShippedBuildHTTPSOnly`
+   (Aufgabe 10) und der Bauweg in `install_update.sh` ohne dieses Tag (Aufgabe 9).
+7. **Keine Windows-Einstellungen schreiben:** Kein `SystemParametersInfo`, kein Schreiben unter
+   `HKCU\Control Panel\Desktop` oder in andere Windows-Einstellungen; Registry nur lesen (Richtlinien) und eigene
+   Dateien unter `%LOCALAPPDATA%`. Wächter `TestNoWindowsSettingsWritten` (Aufgabe 13).
+8. **Automatisch sperren nach 180 Tagen:** nur PCs (`client_kind = 'schoner-pc'`), nie Terminals; Maßstab
+   `COALESCE(last_seen_at, created_at)`; nicht am Spiegel und nicht in der Wartungssperre; der Grund ist in der Liste
+   sichtbar. Test `TestSaverPCStaleLock` (Aufgabe 8).
 
 ## Dateistruktur
 
@@ -92,16 +155,18 @@ zweiten Desktop. Nicht geprüft: echter Start durch Windows, Signatur, Ressource
 | `internal/web/screensaver_pc_api.go` | neu | `/schoner/pc/koppeln`, `/anmelden`, `/abmelden`, `/programm`; PC-Prüfung |
 | `internal/web/screensaver_pc_program.go` | neu | Serverbau finden, signierte Datei hochladen/ausliefern |
 | `internal/web/screensaver_pc_admin.go`, `web/templates/saver_windows.gohtml` | neu | Seite „Bildschirmschoner für Windows“ |
+| `internal/web/screensaver_pc_stale.go`, `archive_job.go` | neu / geändert | PCs nach 180 Tagen ohne Kontakt sperren (im nächtlichen Lauf) |
 | `internal/web/screensaver.go`, `screensaver_profiles.go` | geändert | Profil aus PC-Ausweis (`saverPassProfile`), PCs beim Löschen eines Profils auf die Vorgabe |
 | `web/templates/screensaver.gohtml`, `web/static/ui/pdh-schoner.js` | geändert | `?pc=1`: kein Aufwecken, kein Wach halten |
 | `internal/web/handler.go`, `mirror.go`, `perm_gate.go`, `nav.go`, `ribbon.go`, `page_templates.go`, `help.go` | geändert | Routen, Spiegel, Gate, Menü, Vorlage, Kapitel |
 | `web/templates/help.gohtml`, `widgets/help_figures.gohtml`, `web/i18n/*.json` | geändert | Handbuch, Skizze, Übersetzungen |
 | `install_update.sh`, `Dockerfile`, `Makefile`, `cmd/update-agent/update_test.go` | geändert | `.scr` beim Serverbau mitbauen |
 | `cmd/pdh-schoner/main.go`, `main_other.go`, `args.go`, `allow.go` | neu | Aufrufarten, Sperrliste, Einstieg (Windows), Hinweis auf anderen Systemen |
+| `cmd/pdh-schoner/labor_on.go`, `labor_off.go` | neu | Laborschalter `laborBuild` (nur mit `-tags schonerlabor`: http, kleines Fenster, höchstens 5 s) |
 | `cmd/pdh-schoner/config.go`, `config_windows.go` | neu | Einstellungen, Geheimnis mit DPAPI, Gruppenrichtlinie |
 | `cmd/pdh-schoner/client.go` | neu | Gespräch mit dem PDH (koppeln, anmelden, abmelden, Programm) |
 | `cmd/pdh-schoner/show.go`, `show_windows.go`, `webview_windows.go`, `win_windows.go`, `pages/*.html` | neu | `/s`, `/p`, Fenster je Bildschirm, WebView2-Hülle, Ersatzseiten |
-| `cmd/pdh-schoner/dialog_windows.go`, `install.go`, `install_windows.go`, `pages/einstellungen.html` | neu | `/c`, Installieren/Entfernen je Benutzer |
+| `cmd/pdh-schoner/dialog_windows.go`, `install.go`, `install_windows.go`, `pages/einstellungen.html` | neu | `/c`, Datei für die Person ablegen/entfernen (ohne Windows-Einstellungen) |
 | `cmd/pdh-schoner/update.go`, `trust_windows.go` | neu | Selbst-Update mit Signaturprüfung |
 | `cmd/pdh-schoner/winres/`, `cmd/pdh-schoner/rsrc_windows_amd64.syso`, `cmd/pdh-schoner/QUELLSTAND` | neu | Name/Symbol/Versionsangaben; Wächter „Programm geändert → Version anheben“ |
 
@@ -118,7 +183,7 @@ zweiten Desktop. Nicht geprüft: echter Start durch Windows, Signatur, Ressource
 
 **Interfaces:**
 - Consumes: `pdh_uuid_v7()`, `permissions`, `role_permissions(role_id, permission_id, department_id)`, `terminal_devices`, `screensaver_profiles` (Weg 1).
-- Produces: Recht `screensaver.windows` (Kategorie „System & Sicherheit“) bei jeder Rolle mit `system.manage_users` in derselben Abteilungsebene; Spalten `terminal_devices.client_kind TEXT NOT NULL DEFAULT 'terminal' CHECK (client_kind IN ('terminal','schoner-pc'))` und `terminal_devices.client_os TEXT`; Tabellen `screensaver_pc_codes(id, code_sha256, profile_id, max_uses, uses, expires_at, revoked_at, created_by, created_at)` und `screensaver_pc_programs(version, sha256, size, data, uploaded_by, uploaded_at)`.
+- Produces: Recht `screensaver.windows` (Kategorie „System & Sicherheit“) bei jeder Rolle mit `system.manage_users` in derselben Abteilungsebene; Spalten `terminal_devices.client_kind TEXT NOT NULL DEFAULT 'terminal' CHECK (client_kind IN ('terminal','schoner-pc'))`, `terminal_devices.client_os TEXT` und `terminal_devices.revoked_reason TEXT` (`hand` | `selbst` | `ohne-kontakt`); Tabellen `screensaver_pc_codes(id, code_sha256, profile_id, max_uses, uses, expires_at, revoked_at, created_by, created_at)` und `screensaver_pc_programs(version, sha256, size, data, uploaded_by, uploaded_at)`.
 
 - [ ] **Schritt 1: Fehlschlagender Test**
 
@@ -142,8 +207,13 @@ func TestScreensaverWindowsMigration(t *testing.T) {
 	if n := mustInt(e, `SELECT count(*) FROM terminal_devices WHERE client_kind <> 'terminal'`); n != 0 {
 		t.Fatalf("%d bestehende Geräte nicht als Terminal markiert", n)
 	}
-	if _, err := e.pool.Exec(e.ctx, `UPDATE terminal_devices SET client_kind = 'anderes' WHERE false`); err != nil {
-		t.Fatal(err)
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO terminal_devices (user_id, name, secret_sha256, client_kind)
+		SELECT system_user_id, 'x', 'mig-'||gen_random_uuid(), 'anderes' FROM screensaver_profiles WHERE is_default`); err == nil {
+		t.Fatal("unbekannte Geräteart angenommen")
+	}
+	if _, err := e.pool.Exec(e.ctx, `INSERT INTO terminal_devices (user_id, name, secret_sha256, revoked_reason)
+		SELECT system_user_id, 'x', 'mig-'||gen_random_uuid(), 'irgendwas' FROM screensaver_profiles WHERE is_default`); err == nil {
+		t.Fatal("unbekannter Sperrgrund angenommen")
 	}
 	if _, err := e.pool.Exec(e.ctx, `INSERT INTO screensaver_pc_codes (code_sha256, profile_id, max_uses, expires_at)
 		SELECT 'x', id, 51, NOW() + interval '1 hour' FROM screensaver_profiles WHERE is_default`); err == nil {
@@ -182,6 +252,11 @@ ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS client_kind TEXT NOT NULL 
 ALTER TABLE terminal_devices DROP CONSTRAINT IF EXISTS terminal_devices_client_kind_check;
 ALTER TABLE terminal_devices ADD CONSTRAINT terminal_devices_client_kind_check CHECK (client_kind IN ('terminal', 'schoner-pc'));
 ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS client_os TEXT;
+-- Grund einer Sperre, sichtbar in der PC-Liste (Entscheidung 5): von Hand, vom PC selbst, 180 Tage ohne Kontakt
+ALTER TABLE terminal_devices ADD COLUMN IF NOT EXISTS revoked_reason TEXT;
+ALTER TABLE terminal_devices DROP CONSTRAINT IF EXISTS terminal_devices_revoked_reason_check;
+ALTER TABLE terminal_devices ADD CONSTRAINT terminal_devices_revoked_reason_check
+    CHECK (revoked_reason IS NULL OR revoked_reason IN ('hand', 'selbst', 'ohne-kontakt'));
 CREATE INDEX IF NOT EXISTS terminal_devices_kind ON terminal_devices (client_kind);
 
 CREATE TABLE IF NOT EXISTS screensaver_pc_codes (
@@ -380,7 +455,10 @@ const (
 	PathProgram = "/schoner/pc/programm"
 	PathShow    = "/schoner?pc=1"
 )
-type PairRequest struct{ Code, Name, Version, OS string }       // json: code, name, version, os
+type PairRequest struct {                                       // json: code, name, version, os, prev_device_id, prev_secret
+	Code, Name, Version, OS  string
+	PrevDeviceID, PrevSecret string // freiwillig: frühere (z. B. gesperrte) Kopplung dieses PCs, wird ersetzt
+}
 type PairResponse struct{ DeviceID, Secret, Profile string }   // json: device_id, secret, profile
 type LoginRequest struct{ Secret, Version, OS string }          // json: secret, version, os
 type LoginResponse struct {
@@ -489,6 +567,19 @@ func TestSaverPCPair(t *testing.T) {
 	if w.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("Formular: %d, want 415", w.Code)
 	}
+	// Wieder koppeln nach automatischer Sperre (Entscheidung 5): neuer Code, alte Zeile wird ersetzt
+	e.exec(`UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'ohne-kontakt' WHERE id = $1::uuid`, out.DeviceID)
+	code3, _, _ := h.createPCCode(e.ctx, p.ID, 1, 1, admin)
+	b, _ := json.Marshal(schoner.PairRequest{Code: code3, Name: "PC Meisterbüro", Version: "1.0.0", OS: "Windows 11",
+		PrevDeviceID: out.DeviceID, PrevSecret: out.Secret})
+	r = httptest.NewRequest("POST", schoner.PathPair, bytes.NewReader(b))
+	r.Header.Set("Content-Type", "application/json")
+	r.RemoteAddr = "10.20.32.5:5000"
+	w = httptest.NewRecorder()
+	h.SaverPCPair(w, r)
+	if w.Code != http.StatusOK || mustInt(e, `SELECT count(*) FROM terminal_devices WHERE id = $1::uuid`, out.DeviceID) != 0 {
+		t.Fatalf("erneute Kopplung: %d, alte Zeile noch da", w.Code)
+	}
 }
 ```
 
@@ -503,7 +594,10 @@ func TestSaverPCPair(t *testing.T) {
     „voll“ (409, `Kind: "voll"`, kein Fehlversuch) von „ungültig/abgelaufen/zurückgezogen“ (422, Fehlversuch,
     `authLog(r, false, "schoner-pc-kopplung", …)`). Profil laden (`system_user_id`, Benutzer aktiv), Geheimnis mit
     `newDeviceSecret`, `INSERT INTO terminal_devices (user_id, name, secret_sha256, client_kind, client_version,
-    client_os)`. Nach Commit Verlauf am Profil (`screensaver_profile`, `pc_paired`, Name) und `authLog(…, true, …)`.
+    client_os)`. Nennt die Anfrage `PrevDeviceID` und `PrevSecret` und passen beide (Hash) zu einer Zeile mit
+    `client_kind = 'schoner-pc'` – gesperrt oder nicht –, wird diese in derselben Transaktion gelöscht (wie
+    `movePreviousDevice`, nur für PCs); passt es nicht, bleibt alles andere unberührt und die Kopplung gilt trotzdem.
+    Nach Commit Verlauf am Profil (`screensaver_profile`, `pc_paired`, Name) und `authLog(…, true, …)`.
   - Antwort `schoner.PairResponse`, `Cache-Control: no-store`, nie `Set-Cookie`.
 - [ ] **Schritt 4: Grün** – beide Befehle, dazu ohne Tag `-run 'TestSaverRoutesWired'` (aus Weg 1, um die vier
   PC-Pfade erweitert: `saverPublicPath` wahr, `mirrorAllowedWrite(PathPair)` falsch). Erwartet: PASS.
@@ -671,7 +765,7 @@ Zusätzlich ohne Tag in `TestSaverPageRender` (Weg 1): mit `PC: true` enthält d
     Grafana-Folien des Schoner-Dokuments dieses Profils; eigene Grafana-Folie als `<Server>/grafana/`, fremde als
     Ursprung `https://host`), `Program` aus `currentPCProgram` (Aufgabe 6, bis dahin `nil`). `client_version`,
     `client_os`, `last_seen_at` schreiben – höchstens alle 10 min und nie am Spiegel. `authLog` nur bei Fehlern.
-  - `SaverPCLogout`: gleiches Geheimnis → `revoked_at = NOW()`, `saverPCDevices.forget`, Verlauf `pc_removed_self`;
+  - `SaverPCLogout`: gleiches Geheimnis → `revoked_at = NOW()`, `revoked_reason = 'selbst'`, `saverPCDevices.forget`, Verlauf `pc_removed_self`;
     nicht am Spiegel (503).
   - `saverPassProfile`: `Device` mit Präfix `pc:` → `saverPCProfile` (Zwischenspeicher `saverPCDevices` mit
     `pcDeviceByID`); inaktiv → `false`. Sonst `saverProfileFor(r)` wie Weg 1. `SaverPage`, `SaverSlidesJSON`,
@@ -826,6 +920,7 @@ mit PC-Ausweis und nur Serverbau 404, mit signierter Fassung 200 samt `Content-L
 ```go
 type pcRow struct {
 	ID, Name, ProfileID, ProfileName, Version, OS, LastSeen string
+	RevokedReason                                           string // "" | hand | selbst | ohne-kontakt
 	Revoked, Outdated                                       bool
 }
 type saverWindowsData struct {
@@ -855,12 +950,13 @@ func (h *Handler) SaverPCUpload(w http.ResponseWriter, r *http.Request)      // 
 - Code für ein Profil aus D → 200; für ein fremdes Profil oder „Allgemein“ → 403; von außen (`192.0.2.1`) → 403
   „Verteilcodes nur aus dem Firmennetz“.
 - PC aus D auf ein Profil einer fremden Abteilung umhängen → 403; innerhalb von D → 200, `saverPCDevices` vergisst
-  den PC; Sperren und Entfernen eines fremden PCs → 403, eines eigenen → 200 (Entfernen löscht die Zeile).
+  den PC; Sperren und Entfernen eines fremden PCs → 403, eines eigenen → 200 (Sperren setzt `revoked_reason = 'hand'`,
+  Entfernen löscht die Zeile).
 - Ohne das Recht: Seite, Download und Upload 403 (Gate), Recht überall: alles.
 - `matchGate` für alle neuen Wege liefert `screensaver.windows`; `mirrorAllowedWrite` für keinen.
 
 `TestSaverWindowsPageRender` (ohne Tag): Vorlage `saver_windows` mit Beispieldaten enthält Download-Knopf, Größe und
-SHA-256, „Neue Version verfügbar“ bei `Outdated`, den Code als `XXXX-XXXX-XXXX` nur in `NewCode`, maskierte
+SHA-256, „Neue Version verfügbar“ bei `Outdated`, „gesperrt – 180 Tage ohne Kontakt“ bei `RevokedReason = "ohne-kontakt"`, den Code als `XXXX-XXXX-XXXX` nur in `NewCode`, maskierte
 PC-Namen (`<b>` → `&lt;b&gt;`), keine Farbwerte außer Tokens; `TestHelpCoversAllPages`, `TestHelpChaptersMatch`,
 `TestEveryPageExactlyOneTemplate`, `TestFrameHasWizards`.
 
@@ -868,19 +964,26 @@ PC-Namen (`<b>` → `&lt;b&gt;`), keine Farbwerte außer Tokens; `TestHelpCovers
 - [ ] **Schritt 3: Umsetzung**
   - Gate: alle Wege `screensaver.windows` irgendwo; der Handler prüft je Datensatz `hasPermRec(r, permSaverWindows,
     "screensaver_profile" | "screensaver_pc" | "screensaver_pc_code", id)`; Profil ohne Abteilung nur mit Recht
-    überall. Umhängen braucht das Recht an altem und neuem Profil.
+    überall (Entscheidung 4). Umhängen braucht das Recht an altem und neuem Profil.
   - Verteilcode erzeugen nur mit Herkunft innen/server; der Code steht nur in der Antwort (danach nie wieder
     lesbar), dazu „Gilt für höchstens N PCs bis <Datum, Uhrzeit>“ und die Anleitung für die IT (Gruppenrichtlinie mit
     Server und Code, Aufgabe 11).
   - PC-Liste: Name, Profil, Version (`Outdated`, wenn ≠ `schoner.ProgramVersion`), Windows, zuletzt gesehen,
-    gesperrt; Knöpfe Umhängen, Sperren, Entfernen (mit Nachfrage). Kein `.admin`-Recht (Entwurf 8).
+    gesperrt mit Grund („von Hand“, „am PC entfernt“, „180 Tage ohne Kontakt – mit neuem Verteilcode wieder
+    koppeln“); Knöpfe Umhängen, Sperren, Entfernen (mit Nachfrage). Kein `.admin`-Recht (Entwurf 8).
   - Download: `currentPCProgram`, Dateiname `pdh-bildschirmschoner.scr`; unsigniert mit Hinweis „Nur zum Testen –
     für den Betrieb signieren“ und Schritt-für-Schritt-Kasten: herunterladen, mit dem Firmenzertifikat signieren
     (`signtool sign /fd SHA256 /tr <Zeitstempeldienst> /td SHA256 pdh-bildschirmschoner.scr`), hier hochladen.
   - Upload: `MaxBytesReader` 32 MB; Fehler aus `storeSignedPCProgram` als Meldung; nicht am Spiegel.
   - Handbuch (Kapitel `infobildschirm`, Abschnitt „Bildschirmschoner für Windows“): „So geht's“ Herunterladen,
     Signieren und Hochladen, Verteilcode erzeugen, an einem PC einrichten, über Gruppenrichtlinie verteilen, PC
-    sperren/umhängen/entfernen. Skizze der Seite in `help_figures.gohtml`. Kapitel `admin`: Recht
+    sperren/umhängen/entfernen, automatische Sperre nach 180 Tagen. Kasten **„Für die IT: Richtlinien“**
+    (Entscheidung 2 – das Programm setzt nichts in Windows): „Bildschirmschoner aktivieren“, „Bestimmten
+    Bildschirmschoner erzwingen“ (Pfad der Datei), „Zeitlimit für Bildschirmschoner“ und „Bildschirmschoner
+    kennwortgeschützt“ (= Anmeldeseite bei Reaktivierung) unter Benutzerkonfiguration › Administrative Vorlagen ›
+    Systemsteuerung › Anpassung; dazu die Werte des Programms unter `Software\Policies\PDH\Bildschirmschoner` (Server,
+    Verteilcode, nur Hauptbildschirm). Ohne Richtlinie: die Person legt die Datei mit `/c` ab und wählt im Explorer
+    „Rechtsklick → Installieren“. Skizze der Seite in `help_figures.gohtml`. Kapitel `admin`: Recht
     `screensaver.windows`.
   - Seite in beiden Rahmen, Fiori/Fluent, hell/dunkel; nur Werte aus `tokens.css`.
 - [ ] **Schritt 4: Grün** – beide Befehle plus `-run 'TestUIFilesNoTemplateSyntax|TestColorLiteralsRatchet|TestClassicTopbarUnchanged'`. Erwartet: PASS.
@@ -888,7 +991,87 @@ PC-Namen (`<b>` → `&lt;b&gt;`), keine Farbwerte außer Tokens; `TestHelpCovers
 
 ---
 
-### Aufgabe 8: Serverbau baut die `.scr` mit
+### Aufgabe 8: PCs ohne Kontakt nach 180 Tagen sperren
+
+**Files:**
+- Create: `internal/web/screensaver_pc_stale.go`
+- Modify: `internal/web/archive_job.go` (`archiveTick` ruft den Lauf mit auf), `web/templates/help.gohtml` (Satz im Abschnitt „Bildschirmschoner für Windows“)
+- Test: `internal/web/screensaver_pc_stale_integration_test.go`
+
+**Interfaces:**
+- Consumes: `archiveTick` (nächtlicher Lauf 02:30, nicht in der Wartungssperre), `h.addHistory`, `saverPCDevices.forget`.
+- Produces:
+```go
+const saverPCStaleAfter = 180 * 24 * time.Hour
+// lockStalePCs sperrt PCs (client_kind = 'schoner-pc'), die seit saverPCStaleAfter keinen Kontakt hatten
+// (Maßstab COALESCE(last_seen_at, created_at)); setzt revoked_reason = 'ohne-kontakt', schreibt je PC einen
+// Verlauf am Profil und vergisst ihn im Zwischenspeicher. Liefert die Zahl der gesperrten PCs.
+func (h *Handler) lockStalePCs(ctx context.Context, now time.Time) (int, error)
+```
+
+- [ ] **Schritt 1: Fehlschlagender Test**
+
+```go
+func TestSaverPCStaleLock(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	admin := e.user("pcStaleAdm", "admin", false)
+	p, err := h.createSaverProfile(e.ctx, "PC-Stale "+e.sfx, e.dept("PCStale"), admin)
+	e.must(err)
+	t.Cleanup(func() { _ = h.deleteSaverProfile(context.Background(), p.ID, admin) })
+	now := time.Now()
+	old, _ := e.pcDevice(p)
+	fresh, _ := e.pcDevice(p)
+	never, _ := e.pcDevice(p)
+	e.exec(`UPDATE terminal_devices SET last_seen_at = $2 WHERE id = $1::uuid`, old, now.Add(-181*24*time.Hour))
+	e.exec(`UPDATE terminal_devices SET last_seen_at = $2 WHERE id = $1::uuid`, fresh, now.Add(-179*24*time.Hour))
+	e.exec(`UPDATE terminal_devices SET created_at = $2, last_seen_at = NULL WHERE id = $1::uuid`, never, now.Add(-200*24*time.Hour))
+	// Ein Terminal ohne Kontakt bleibt unberührt
+	tsec, _ := newDeviceSecret()
+	term := e.id(`INSERT INTO terminal_devices (user_id, name, secret_sha256, last_seen_at) VALUES ($1::uuid, 'T', $2, $3) RETURNING id::text`,
+		e.user("pcStaleTerm", "terminal", true), hashDeviceSecret(tsec), now.Add(-400*24*time.Hour))
+	t.Cleanup(func() { e.exec(`DELETE FROM terminal_devices WHERE id = $1::uuid`, term) })
+	n, err := h.lockStalePCs(e.ctx, now)
+	e.must(err)
+	if n < 2 {
+		t.Fatalf("gesperrt: %d, want mindestens 2", n)
+	}
+	for id, want := range map[string]string{old: "ohne-kontakt", never: "ohne-kontakt", fresh: "", term: ""} {
+		got := e.id(`SELECT COALESCE(revoked_reason, '') FROM terminal_devices WHERE id = $1::uuid`, id)
+		if got != want {
+			t.Errorf("%s: Grund %q, want %q", id, got, want)
+		}
+	}
+	// Zweiter Lauf ändert nichts mehr; Zeitpunkt der Sperre bleibt
+	before := e.id(`SELECT revoked_at::text FROM terminal_devices WHERE id = $1::uuid`, old)
+	_, _ = h.lockStalePCs(e.ctx, now.Add(time.Hour))
+	if after := e.id(`SELECT revoked_at::text FROM terminal_devices WHERE id = $1::uuid`, old); after != before {
+		t.Fatal("zweiter Lauf hat die Sperre verschoben")
+	}
+	// Von Hand gesperrte PCs behalten ihren Grund
+	hand, _ := e.pcDevice(p)
+	e.exec(`UPDATE terminal_devices SET revoked_at = NOW(), revoked_reason = 'hand', last_seen_at = $2 WHERE id = $1::uuid`, hand, now.Add(-300*24*time.Hour))
+	_, _ = h.lockStalePCs(e.ctx, now)
+	if got := e.id(`SELECT revoked_reason FROM terminal_devices WHERE id = $1::uuid`, hand); got != "hand" {
+		t.Fatalf("Grund überschrieben: %s", got)
+	}
+}
+```
+
+- [ ] **Schritt 2: Rot** – Integration `-run 'TestSaverPCStaleLock'`. Erwartet: Build-Fehler.
+- [ ] **Schritt 3: Umsetzung** – ein `UPDATE terminal_devices SET revoked_at = $1, revoked_reason = 'ohne-kontakt' WHERE
+  client_kind = 'schoner-pc' AND revoked_at IS NULL AND COALESCE(last_seen_at, created_at) < $1 - interval '180 days'
+  RETURNING id, user_id, name`; danach Verlauf am Profil (`screensaver_profile`, `pc_locked_stale`, Name) und
+  `saverPCDevices.forget`. In `archiveTick` nach `archiveRun` aufrufen (eigener Zeitrahmen, Fehler nur ins Protokoll
+  `componentLog("schoner")`, Anzahl als Info); damit läuft er nur, wo auch archiviert wird (nicht in der Wartungssperre,
+  nicht am Spiegel). Handbuch: „Meldet sich ein PC 180 Tage nicht, sperrt das PDH ihn nachts. Er bleibt in der Liste;
+  mit einem neuen Verteilcode wird er wieder gekoppelt.“
+- [ ] **Schritt 4: Grün** – derselbe Befehl plus `-run 'TestArchive'` (Integration und ohne Tag). Erwartet: PASS.
+- [ ] **Schritt 5: Commit** – `git commit -m "Bildschirmschoner Windows: PCs nach 180 Tagen ohne Kontakt automatisch sperren"`
+
+---
+
+### Aufgabe 9: Serverbau baut die `.scr` mit
 
 **Files:**
 - Modify: `install_update.sh`, `Dockerfile`, `Makefile` (Ziel `build-schoner`), `cmd/update-agent/update_test.go`
@@ -901,7 +1084,8 @@ PC-Namen (`<b>` → `&lt;b&gt;`), keine Farbwerte außer Tokens; `TestHelpCovers
   `TestInstallScriptBuildsDataClient`: `install_update.sh` enthält `./cmd/pdh-schoner`, `GOOS=windows`,
   `-H windowsgui`, `pdh-bildschirmschoner.scr.neu`; der Bau steht vor `mv -f "$bin_dir/pdh.neu"`; ein Fehler setzt
   `clients_ok=0` mit Warnung „WARNUNG: Der Bildschirmschoner …“ und stoppt das Update nicht; das `rm -f` am Anfang
-  nennt die `.neu`-Datei. Dasselbe für `Dockerfile` (`/out/clients/pdh-bildschirmschoner.scr`) und `Makefile`.
+  nennt die `.neu`-Datei; der Bau nennt **kein** `schonerlabor` (Entscheidung 3: ausgeliefert wird nur der Bau ohne
+  Laborschalter). Dasselbe für `Dockerfile` (`/out/clients/pdh-bildschirmschoner.scr`) und `Makefile`.
 - [ ] **Schritt 2: Rot** – `go test ./cmd/update-agent -run 'TestInstallScriptBuilds' -count=1`. Erwartet: FAIL.
 - [ ] **Schritt 3: Umsetzung** – in den vorhandenen Block des Daten-Clients einreihen (eigene Variable
   `schoner_ok`, damit ein Fehler am Schoner den Daten-Client nicht verwirft), `mv -f` nur bei Erfolg. Kein
@@ -918,10 +1102,10 @@ Win32/WebView2 nur in `*_windows.go`. `main_other.go` (`//go:build !windows`) gi
 Code 1, damit `go build ./...` und `go vet ./...` überall gehen. Eingaben vom Server sind Daten, nie Befehle. Texte im
 Programm deutsch, Englisch wenn die Windows-Anzeigesprache nicht Deutsch ist (`GetUserDefaultUILanguage`).
 
-### Aufgabe 9: Grundgerüst – Aufrufarten, Sperrliste, Ressourcen, Versionswächter
+### Aufgabe 10: Grundgerüst – Aufrufarten, Sperrliste, Ressourcen, Versionswächter
 
 **Files:**
-- Create: `cmd/pdh-schoner/main.go` (`//go:build windows`), `main_other.go`, `args.go`, `allow.go`, `args_test.go`, `allow_test.go`, `cmd/pdh-schoner/winres/gen.go` (`//go:build ignore`, erzeugt die `.syso`), `cmd/pdh-schoner/winres/icon.png`, `cmd/pdh-schoner/rsrc_windows_amd64.syso`, `cmd/pdh-schoner/QUELLSTAND`, `cmd/pdh-schoner/version_test.go`
+- Create: `cmd/pdh-schoner/main.go` (`//go:build windows`), `main_other.go`, `args.go`, `allow.go`, `args_test.go`, `allow_test.go`, `labor_on.go` (`//go:build schonerlabor`), `labor_off.go` (`//go:build !schonerlabor`), `labor_test.go`, `cmd/pdh-schoner/winres/gen.go` (`//go:build ignore`, erzeugt die `.syso`), `cmd/pdh-schoner/winres/icon.png`, `cmd/pdh-schoner/rsrc_windows_amd64.syso`, `cmd/pdh-schoner/QUELLSTAND`, `cmd/pdh-schoner/version_test.go`
 - Modify: `go.mod`, `go.sum` (`github.com/wailsapp/go-webview2` neueste Version, `github.com/tc-hib/winres`)
 
 **Interfaces:**
@@ -930,8 +1114,11 @@ type mode int
 const (modeConfig mode = iota; modeShow; modePreview)
 func parseArgs(args []string) (mode, uintptr) // "/s" "-S" "/c" "/c:123" "/p 123" "/p:123"; "/p" ohne Zahl → modeConfig
 type allowList struct{ base *url.URL; extra []string }
-func newAllowList(server string, extra []string, testMode bool) (*allowList, error) // https Pflicht außer testMode
+func newAllowList(server string, extra []string, allowHTTP bool) (*allowList, error) // https Pflicht; Aufrufer geben laborBuild mit
 func (a *allowList) allowed(raw string) bool
+// Laborschalter (Entscheidung 3): nur im Laborbau true; schaltet http, `--fenster` (640×360) und `--dauer` (≤ 5 s) frei.
+const laborBuild = false // labor_off.go; in labor_on.go: true
+func laborFlags(args []string) (rest []string, small bool, limit time.Duration) // ohne laborBuild: Schalter werden ignoriert
 ```
 Ressourcen: Zeichenfolge 1 = „PDH-Bildschirmschoner“ (Windows zeigt sie in der Auswahl), Symbol, Versionsangaben
 (Firma leer, Produkt „PDH“, Datei-Version = `schoner.ProgramVersion`), Manifest mit `PerMonitorV2`-DPI und
@@ -964,13 +1151,19 @@ func TestAllowList(t *testing.T) {
 		}
 	}
 	if _, err := newAllowList("http://pdh.example", nil, false); err == nil {
-		t.Error("http ohne Testbetrieb angenommen")
+		t.Error("http ohne Laborschalter angenommen")
 	}
 	if _, err := newAllowList("https://pdh.example", []string{"https://pdh.example/"}, false); err == nil {
 		t.Error("ganzer eigener Server als Zusatz angenommen")
 	}
 }
 ```
+
+`TestShippedBuildHTTPSOnly` (`labor_test.go`, `//go:build !schonerlabor`): `laborBuild` ist false;
+`newClient("http://pdh.example", laborBuild)` und `newAllowList("http://pdh.example", nil, laborBuild)` liefern Fehler;
+`laborFlags([]string{"--fenster", "--dauer=5s", "/s"})` liefert `["/s"]`, `small = false`, `limit = 0`; keine Datei
+ohne Build-Tag liest `http://`-Adressen aus Einstellungen, Richtlinie oder Dialog ein (Quelltextsuche: das Wort
+`laborBuild` ist der einzige Weg zu `allowHTTP = true`).
 
 `TestSchonerSourceVersion` (`version_test.go`): SHA-256 über alle `*.go`, `pages/*` und die `.syso` in
 `cmd/pdh-schoner` sowie `internal/schoner/*.go` (sortiert, ohne `_test.go`) muss in `QUELLSTAND` stehen, zusammen mit
@@ -990,7 +1183,7 @@ TestSchonerSourceVersion`“. `TestSysoUpToDate`: `go run ./cmd/pdh-schoner/winr
 
 ---
 
-### Aufgabe 10: Einstellungen, Geheimnis und Gespräch mit dem PDH
+### Aufgabe 11: Einstellungen, Geheimnis und Gespräch mit dem PDH
 
 **Files:**
 - Create: `cmd/pdh-schoner/config.go`, `config_windows.go`, `config_test.go`, `config_windows_test.go`, `client.go`, `client_test.go`
@@ -1003,7 +1196,7 @@ type config struct {
 	Secret   []byte `json:"secret"` // mit DPAPI (Benutzer) geschützt
 	Name     string `json:"name"`
 	MainOnly bool   `json:"nur_hauptbildschirm"`
-	TestMode bool   `json:"testbetrieb"` // http erlaubt (nur Labor)
+	// kein Feld für http: das entscheidet allein laborBuild (Entscheidung 3)
 }
 type protector interface {
 	Protect([]byte) ([]byte, error)
@@ -1025,8 +1218,8 @@ var (
 	errMirror   = errors.New("PDH gerade nur lesend – später erneut")
 	errDisabled = errors.New("Bildschirmschoner im PDH ausgeschaltet")
 )
-func newClient(server string, testMode bool) (*client, error) // Zeitlimit 10 s, keine Weiterleitung auf andere Hosts
-func (c *client) pair(ctx context.Context, code, name, osInfo string) (schoner.PairResponse, error)
+func newClient(server string, allowHTTP bool) (*client, error) // Aufrufer geben laborBuild mit; Zeitlimit 10 s, keine Weiterleitung auf andere Hosts
+func (c *client) pair(ctx context.Context, code, name, osInfo, prevID, prevSecret string) (schoner.PairResponse, error)
 func (c *client) login(ctx context.Context, secret, osInfo string) (schoner.LoginResponse, error)
 func (c *client) logout(ctx context.Context, secret string) error
 func (c *client) program(ctx context.Context, pass string, dst io.Writer, max int64) error
@@ -1051,7 +1244,7 @@ func (c *client) program(ctx context.Context, pass string, dst io.Writer, max in
 
 ---
 
-### Aufgabe 11: Anzeige `/s` und Vorschau `/p`
+### Aufgabe 12: Anzeige `/s` und Vorschau `/p`
 
 **Files:**
 - Create: `cmd/pdh-schoner/show.go`, `show_test.go`, `show_windows.go`, `webview_windows.go`, `win_windows.go`, `preview_windows.go`, `cmd/pdh-schoner/pages/ersatz.html`
@@ -1121,8 +1314,11 @@ func TestStartState(t *testing.T) {
 
 - [ ] **Schritt 2: Rot** – `go test ./cmd/pdh-schoner -run 'TestInputWatch|TestStartState' -count=1`. Erwartet: Build-Fehler.
 - [ ] **Schritt 3: Umsetzung**
-  - `/s`: Update aus Aufgabe 13 anwenden (`applyStaged`), Einstellungen laden; fehlt das Geheimnis, aber die
-    Gruppenrichtlinie nennt Server und Verteilcode → koppeln (Name = Computername); dann anmelden. Ein Fenster je
+  - `/s`: Update aus Aufgabe 14 anwenden (`applyStaged`), Einstellungen laden; fehlt das Geheimnis, aber die
+    Gruppenrichtlinie nennt Server und Verteilcode → koppeln (Name = Computername); dann anmelden. Meldet die
+    Anmeldung „gesperrt“ (z. B. 180 Tage ohne Kontakt) und nennt die Richtlinie einen Verteilcode → einmal neu koppeln
+    mit `prevID`/`prevSecret` (die alte Zeile verschwindet aus der Liste); sonst Ersatzseite „Gerät nicht mehr
+    gekoppelt – mit neuem Verteilcode in den Einstellungen wieder koppeln“. Ein Fenster je
     Bildschirm (`EnumDisplayMonitors`, `WS_POPUP`, `WS_EX_TOPMOST|WS_EX_TOOLWINDOW`, Zeiger aus), bei „nur
     Hauptbildschirm“ die übrigen schwarz ohne WebView2. Je Fenster `newView`, `setPass`, `navigate(base+PathShow)`.
     Zeitgeber 100 ms: `inputWatch.step(GetLastInputInfo, GetCursorPos)`; `onEnd` → `PostQuitMessage`.
@@ -1133,19 +1329,23 @@ func TestStartState(t *testing.T) {
   - Fehlerwege der Bibliothek abfangen: `WebResourceRequestedCallback` ohne `log.Fatal`-Weg (eigene Prüfung von
     `GetRequest`), keine Antwort mit Inhalt nötig (403 leer).
   - `/p <HWND>`: Kindfenster, GDI-Logo, kein WebView2, kein Netz; endet mit dem Elternfenster.
-  - Probe am Entwicklungs-PC (wie im Prototyp, nie Vollbild auf dem Arbeitsbildschirm): Schalter nur im Testbau
-    (`-tags schonertest`: `--fenster`, `--dauer` ≤ 5 s); im ausgelieferten Programm gibt es sie nicht.
-- [ ] **Schritt 4: Grün** – derselbe Befehl, `go vet` für windows/linux, `go build -tags schonertest` und eine Probe
-  `--fenster --dauer=5s /s` gegen den lokalen Laborserver mit Testbetrieb. Erwartet: PASS; Protokoll zeigt Folien,
-  `/tickets` 403 im Programm.
+  - Probe am Entwicklungs-PC (wie im Prototyp, nie Vollbild auf dem Arbeitsbildschirm): Schalter nur im Laborbau
+    (`-tags schonerlabor`: `--fenster`, `--dauer` ≤ 5 s, http); im ausgelieferten Programm gibt es sie nicht.
+- [ ] **Schritt 4: Grün** – derselbe Befehl, `go vet` für windows/linux (mit und ohne `schonerlabor`),
+  `go build -tags schonerlabor` und eine Probe `--fenster --dauer=5s /s` gegen den lokalen Laborserver (http).
+  Erwartet: PASS; Protokoll zeigt Folien, `/tickets` 403 im Programm.
 - [ ] **Schritt 5: Commit** – `git commit -m "Bildschirmschoner Windows: Anzeige auf allen Bildschirmen und Vorschau"`
 
 ---
 
-### Aufgabe 12: Einstellungsdialog `/c`, Installieren und Entfernen
+### Aufgabe 13: Einstellungsdialog `/c`, Datei ablegen und entfernen (ohne Windows-Einstellungen)
+
+Entscheidung 2: Das Programm schreibt **keine** Windows-Einstellungen – weder `SCRNSAVE.EXE` noch Wartezeit noch
+„Anmeldeseite bei Reaktivierung“. Es legt nur seine eigene Datei und seine eigenen Einstellungen ab und liest
+Richtlinien.
 
 **Files:**
-- Create: `cmd/pdh-schoner/dialog_windows.go`, `cmd/pdh-schoner/pages/einstellungen.html`, `install.go`, `install_test.go`, `install_windows.go`
+- Create: `cmd/pdh-schoner/dialog_windows.go`, `cmd/pdh-schoner/pages/einstellungen.html`, `install.go`, `install_test.go`, `install_windows.go`, `nowinsettings_test.go`
 
 **Interfaces:**
 ```go
@@ -1155,37 +1355,55 @@ type installPlan struct {
 	ITInstall bool   // läuft aus %ProgramFiles% oder %SystemRoot% → nichts kopieren, kein Selbst-Update
 }
 func planInstall(exe, localAppData, programFiles, systemRoot string) installPlan
-type winSettings struct{ IdleMin int; Secure bool } // aus der Antwort auf Frage 2
-func install(p installPlan, s winSettings) error // Kopie nur des Datenstroms (ohne Zone.Identifier), HKCU SCRNSAVE.EXE, SystemParametersInfo
-func uninstall(c *client, secret string) error   // abmelden am PDH, Registry nur zurücksetzen, wenn sie auf uns zeigt, Dateien und Einstellungen löschen
-func policyLocked() bool                          // HKCU\Software\Policies\Microsoft\Windows\Control Panel\Desktop setzt Schoner fest → Hinweis
-// Nachrichten der Seite an Go (JSON): {"tat":"koppeln","server","code","name","nurHaupt"} | {"tat":"installieren"} | {"tat":"entfernen"} | {"tat":"speichern","nurHaupt"}
+func placeFile(p installPlan) error                // Kopie nur des Datenstroms (ohne Zone.Identifier); sonst nichts
+func showInExplorer(path string) error             // öffnet den Ordner mit markierter Datei (Hinweis „Rechtsklick → Installieren“)
+func uninstall(c *client, secret string) (stillSelected bool, err error) // abmelden am PDH, eigene Datei, Einstellungen und WebView2-Ordner löschen; Windows-Auswahl nur lesen
+type saverSetup struct {                           // nur gelesen, für Hinweise im Dialog
+	Selected   string // SCRNSAVE.EXE (Benutzer bzw. Richtlinie)
+	IsUs       bool
+	ByPolicy   bool   // Richtlinie legt den Schoner fest
+	SecureOn   bool   // „kennwortgeschützt“ (Anmeldeseite bei Reaktivierung) an
+	TimeoutSec int
+}
+func readSaverSetup() saverSetup
+// Nachrichten der Seite an Go (JSON): {"tat":"koppeln","server","code","name","nurHaupt"} | {"tat":"ablegen"} | {"tat":"entfernen"} | {"tat":"speichern","nurHaupt"}
 ```
 
-- [ ] **Schritt 1: Fehlschlagender Test** – `TestPlanInstall`: aus `Downloads` → `CopySelf`, Ziel unter
-  `localAppData\Programs\PDH`; aus dem Ziel selbst → nichts kopieren; aus `C:\Program Files\PDH` → `ITInstall`;
-  Groß-/Kleinschreibung und `\\?\`-Präfix gleich behandelt. `TestDialogMessages`: Parser der Seitennachrichten
-  lehnt unbekannte `tat`, zu lange Felder (> 200 Zeichen) und Server ohne https (außer Testbetrieb) ab.
-- [ ] **Schritt 2: Rot** – `go test ./cmd/pdh-schoner -run 'TestPlanInstall|TestDialogMessages' -count=1`. Erwartet: Build-Fehler.
+- [ ] **Schritt 1: Fehlschlagende Tests**
+  - `TestPlanInstall`: aus `Downloads` → `CopySelf`, Ziel unter `localAppData\Programs\PDH`; aus dem Ziel selbst →
+    nichts kopieren; aus `C:\Program Files\PDH` → `ITInstall`; Groß-/Kleinschreibung und `\\?\`-Präfix gleich
+    behandelt.
+  - `TestDialogMessages`: Parser der Seitennachrichten lehnt unbekannte `tat`, zu lange Felder (> 200 Zeichen) und
+    Server ohne https ab (http nur mit `laborBuild`).
+  - `TestNoWindowsSettingsWritten` (`nowinsettings_test.go`, ohne Build-Tag, Quelltextsuche über `cmd/pdh-schoner/*.go`
+    ohne `_test.go`): kein `SystemParametersInfo`, kein `SPI_SET`, kein `SetStringValue`/`SetDWordValue`/`CreateKey`/
+    `DeleteValue`/`DeleteKey` aus `golang.org/x/sys/windows/registry`, kein `RegSetValue`/`RegCreateKey`, keine
+    Zeichenfolge `Control Panel\\Desktop` außerhalb von `readSaverSetup`, kein Aufruf von `desk.cpl`/`InstallScreenSaver`.
+    Registry-Schlüssel werden nur mit `registry.QUERY_VALUE` geöffnet.
+- [ ] **Schritt 2: Rot** – `go test ./cmd/pdh-schoner -run 'TestPlanInstall|TestDialogMessages|TestNoWindowsSettingsWritten' -count=1`. Erwartet: Build-Fehler.
 - [ ] **Schritt 3: Umsetzung**
   - `/c` (auch ohne Argument, Rechtsklick „Konfigurieren“): Fenster 520×420 mit eingebetteter Seite (`NavigateToString`,
     keine Netzquellen); vorbelegt aus Einstellungen bzw. Gruppenrichtlinie. Knöpfe „Koppeln“ (Server, Code,
-    Name = Computername), „Für mich installieren“ (nur wenn `CopySelf`), „Nur Hauptbildschirm“, „Entfernen“ (mit
+    Name = Computername), „Für mich ablegen“ (nur wenn `CopySelf`), „Nur Hauptbildschirm“, „Entfernen“ (mit
     Nachfrage). Zustand „gekoppelt mit Profil … seit …“. Fehlt WebView2: schlichtes Win32-Meldungsfenster mit Link
     zur Microsoft-Seite der WebView2-Laufzeit.
-  - `install`: Kopie ohne Alternate Data Streams; `HKCU\Control Panel\Desktop\SCRNSAVE.EXE` = Ziel (kurzer 8.3-Pfad,
-    wenn vorhanden); je nach Antwort auf Frage 2 `SPI_SETSCREENSAVETIMEOUT` (Wartezeit aus dem PDH, über die Anmeldung
-    geliefert) und `SPI_SETSCREENSAVESECURE` mit `SPIF_UPDATEINIFILE|SPIF_SENDCHANGE`; `SPI_SETSCREENSAVEACTIVE`.
-    Setzt eine Gruppenrichtlinie den Schoner fest: nur Hinweis „Von der IT festgelegt“.
-  - `uninstall`: `logout` am PDH (Fehler nur melden), Einträge nur entfernen, wenn `SCRNSAVE.EXE` auf unsere Datei
-    zeigt; Datei löschen (läuft sie gerade: beim nächsten Start über `.alt`), `configDir` und WebView2-Ordner löschen.
+  - Hinweise aus `readSaverSetup` (nur lesen): „Von der IT festgelegt“, wenn eine Richtlinie den Schoner bestimmt;
+    „Windows startet den PDH-Bildschirmschoner noch nicht – im Explorer Rechtsklick → Installieren, oder die IT legt
+    ihn per Richtlinie fest“, wenn `!IsUs`; „Nach dem Schoner ist der PC nicht gesperrt – bitte die IT fragen“, wenn
+    `!SecureOn`.
+  - „Für mich ablegen“: `placeFile`, danach `showInExplorer` mit dem Hinweis „Rechtsklick → Installieren“ (die
+    Auswahl trägt dann Windows selbst ein, nicht das Programm).
+  - `uninstall`: `logout` am PDH (Fehler nur melden); eigene Datei (läuft sie gerade: beim nächsten Start über
+    `.alt`), `configDir` und WebView2-Ordner löschen; Windows-Einstellungen bleiben unberührt. Ist der PDH-Schoner noch
+    ausgewählt (`stillSelected`): Hinweis „In den Windows-Einstellungen einen anderen Bildschirmschoner wählen“.
   - Ohne Adminrechte; nie nach `C:\Windows` schreiben.
-- [ ] **Schritt 4: Grün** – derselbe Befehl; Probe `/c` mit `-tags schonertest --dauer=5s`. Erwartet: PASS.
-- [ ] **Schritt 5: Commit** – `git commit -m "Bildschirmschoner Windows: Einstellungen, Installieren und Entfernen je Benutzer"`
+- [ ] **Schritt 4: Grün** – derselbe Befehl; Probe `/c` mit `-tags schonerlabor --dauer=5s` (nur Dialog, „Für mich
+  ablegen“ nicht drücken). Erwartet: PASS.
+- [ ] **Schritt 5: Commit** – `git commit -m "Bildschirmschoner Windows: Einstellungsdialog, Datei ablegen und entfernen ohne Windows-Einstellungen"`
 
 ---
 
-### Aufgabe 13: Selbst-Update mit Signaturprüfung
+### Aufgabe 14: Selbst-Update mit Signaturprüfung
 
 **Files:**
 - Create: `cmd/pdh-schoner/update.go`, `update_test.go`, `trust_windows.go`, `trust_windows_test.go`
@@ -1221,7 +1439,7 @@ func verifySameSigner(own, candidate string) error
 
 ---
 
-### Aufgabe 14: Abschluss
+### Aufgabe 15: Abschluss
 
 **Files:**
 - Modify: `VERSION`, `CHANGELOG.md`, `web/templates/help.gohtml` (Restkapitel), `AGENTS.md` (offener Punkt)
@@ -1236,35 +1454,44 @@ func verifySameSigner(own, candidate string) error
 - Bildschirmschoner für Windows: Ein PC zeigt in Pausen die freigegebenen Folien des Infobildschirms, auch ohne geöffnetes PDH.
 - Unter Verwaltung → „Bildschirmschoner für Windows“ gibt es den Download, Verteilcodes für bis zu 50 PCs und die Liste aller PCs mit Profil, Version und „zuletzt gesehen“.
 - Die IT kann den Bildschirmschoner per Gruppenrichtlinie mit Server und Verteilcode verteilen; jeder PC koppelt sich beim ersten Start selbst.
+- Das Handbuch nennt die Windows-Richtlinien für Wartezeit und Sperre nach dem Schoner; das Programm selbst ändert keine Windows-Einstellungen.
 
 ### Sicherheit
 - Jeder PC hat ein eigenes Gerätegeheimnis, ist einzeln sperrbar und zeigt nur die freigegebenen Folien seines Profils – außerhalb des Firmennetzes keine Daten.
-- Ein PC-Geheimnis gilt nie als Anmeldung am PDH oder an einem Terminal; der Bildschirmschoner öffnet nur seine eigenen Seiten.
+- Ein PC-Geheimnis gilt nie als Anmeldung am PDH oder an einem Terminal; der Bildschirmschoner öffnet nur seine eigenen Seiten und spricht nur verschlüsselt (https) mit dem PDH.
+- PCs, die sich 180 Tage nicht melden, sperrt das PDH nachts automatisch; mit einem neuen Verteilcode lassen sie sich wieder koppeln.
 - Selbst-Updates nur für Dateien mit der Signatur der Firma; neues Recht „Bildschirmschoner für Windows einrichten und PCs verwalten“ für die Rollen, die bisher Geräte koppeln durften.
 ```
 
 - [ ] **Schritt 2: Handbuch-Rest** – Abschnitt „Bildschirmschoner für Windows“ vollständig (Download, Signieren und
-  Hochladen, Koppeln mit Profil, Installieren, Gruppenrichtlinie, Entfernen, ohne Netz, außerhalb des Firmennetzes,
-  mehrere Bildschirme, „Bei Reaktivierung Anmeldeseite anzeigen“); Kapitel `admin` mit `screensaver.windows`.
+  Hochladen, Koppeln mit Profil, Datei ablegen und im Explorer installieren, Verteilen per Gruppenrichtlinie, Entfernen,
+  ohne Netz, außerhalb des Firmennetzes, mehrere Bildschirme, automatische Sperre nach 180 Tagen) samt Kasten
+  „Für die IT: Richtlinien“ (Wartezeit, „Bildschirmschoner kennwortgeschützt“ = Anmeldeseite bei Reaktivierung,
+  bestimmten Bildschirmschoner erzwingen; das Programm setzt selbst nichts); Kapitel `admin` mit `screensaver.windows`.
   `TestChangelogMatchesVersion`, `TestHelpCoversAllPages`, `TestHelpChaptersMatch` grün.
 - [ ] **Schritt 3: AGENTS.md** – offenen Punkt „0.82.114 Bildschirmschoner Weg 2“ (Branch, Migration, Recht,
-  Programmversion, Prüfstand; offen: Signieren und Hochladen durch den Anwender, Abnahme am Test-PC) eintragen.
+  Programmversion, Prüfstand; offen: Signieren und Hochladen durch den Anwender, Richtlinien durch die IT, Abnahme am
+  Test-PC) eintragen.
 - [ ] **Schritt 4: Voller Lauf** – in Git Bash mit `PDH_TEST_DSN` der Labor-Datenbank:
-  `go vet ./... && go vet -tags integration ./... && GOOS=linux go vet ./cmd/pdh-schoner && go test ./... -count=1 -timeout 30m && go test -tags integration ./... -count=1 -timeout 30m`.
+  `go vet ./... && go vet -tags integration ./... && GOOS=linux go vet ./cmd/pdh-schoner && GOOS=windows go vet -tags schonerlabor ./cmd/pdh-schoner && go test ./... -count=1 -timeout 30m && go test -tags integration ./... -count=1 -timeout 30m`.
   Erwartet: grün bis auf die in AGENTS.md als bekannt rot geführten Tests (Liste vorher und nachher vergleichen).
 - [ ] **Schritt 5: Browserprüfung lokal** (Edge über `playwright-core`, Labor-Datenbank): Seite „Bildschirmschoner für
   Windows“ in beiden Rahmen, Fiori/Fluent, hell/dunkel, 320/390/768/1024/1366 px, 120 und 160 %: Download, Code
-  erzeugen (nur einmal sichtbar), PC umhängen/sperren/entfernen, Upload mit falscher Datei (Meldung). Keine
+  erzeugen (nur einmal sichtbar), PC umhängen/sperren/entfernen, PC mit Grund „180 Tage ohne Kontakt“ (per SQL
+  vorbereitet), Upload mit falscher Datei (Meldung), Rolle mit dem Recht nur in einer Abteilung. Keine
   Konsolenfehler, kein Überlauf; Testdaten entfernen.
-- [ ] **Schritt 6: Probe am Entwicklungs-PC** (nur `-tags schonertest`, `--fenster --dauer=5s`, gegen den lokalen
-  Laborserver im Testbetrieb): koppeln über `/c`, Anzeige auf beiden Bildschirmen klein, Sperren in der PC-Liste →
-  nach höchstens 30 s Ersatzseite „Gerät nicht mehr gekoppelt“. **Nichts in Windows eintragen.**
+- [ ] **Schritt 6: Probe am Entwicklungs-PC** (nur Laborbau `-tags schonerlabor`, `--fenster --dauer=5s`, gegen den
+  lokalen Laborserver über http): koppeln über `/c`, Anzeige auf beiden Bildschirmen klein, Sperren in der PC-Liste →
+  nach höchstens 30 s Ersatzseite „Gerät nicht mehr gekoppelt“. Der ausgelieferte Bau (ohne Tag) lehnt dieselbe
+  http-Adresse ab. **Nichts in Windows eintragen, „Für mich ablegen“ nicht drücken.**
 - [ ] **Schritt 7: Commit** – `git commit -m "Bildschirmschoner Weg 2: Version, Änderungsprotokoll, Handbuch (0.82.114)"`
 - [ ] **Schritt 8: Abnahme durch den Anwender** (nach Merge und Testverbund, nicht durch den Bauenden): Datei
-  herunterladen, mit dem Firmenzertifikat signieren, hochladen; an einem Test-PC mit zwei Bildschirmen installieren,
-  „Bei Reaktivierung Anmeldeseite anzeigen“ an; Schoner springt an → Folien auf beiden Bildschirmen; Maus/Taste →
-  Windows-Anmeldung; PC in der Liste sperren → Ersatzseite; Laptop außerhalb des Firmennetzes → Ersatzseite ohne
-  Daten; Version anheben → PC lädt die signierte Fassung und tauscht beim nächsten Start.
+  herunterladen, mit dem Firmenzertifikat signieren, hochladen; Richtlinien an einem Test-PC mit zwei Bildschirmen
+  durch die IT (Schoner festlegen, Wartezeit, kennwortgeschützt, Server und Verteilcode); Schoner springt an → PC
+  koppelt sich selbst, Folien auf beiden Bildschirmen; Maus/Taste → **PC ist nach dem Schoner gesperrt – per
+  Richtlinie** (Windows-Anmeldung, nicht durch das Programm); PC in der Liste sperren → Ersatzseite; Laptop außerhalb
+  des Firmennetzes → Ersatzseite ohne Daten; Programmversion anheben → PC lädt die signierte Fassung und tauscht beim
+  nächsten Start. Zusätzlich ein PC ohne Richtlinie: Datei mit `/c` ablegen, im Explorer „Rechtsklick → Installieren“.
 
 ---
 
@@ -1272,11 +1499,10 @@ func verifySameSigner(own, candidate string) error
 
 1. **Prototyp bestätigt die Wahl** Go + `wailsapp/go-webview2` (reines Go, Lader ohne Microsoft-DLL). .NET verworfen:
    eine Datei nur mit 70–150 MB oder Laufzeit auf jedem PC; zweite Werkzeugkette im Serverbau.
-2. **Eigene Programmversion** (`internal/schoner.ProgramVersion`, Start 1.0.0) statt der PDH-Version: das PDH bekommt
-   mehrmals am Tag eine Korrekturversion; müsste jede davon signiert und hochgeladen werden, stünde jeder PC dauernd
-   auf „Neue Version verfügbar“. Die Version steigt nur, wenn sich das Programm ändert – erzwungen durch
+2. **Eigene Programmversion** (`internal/schoner.ProgramVersion`, Start 1.0.0) statt der PDH-Version – vom Anwender
+   bestätigt (Entscheidung 1). Die Version steigt nur, wenn sich das Programm ändert – erzwungen durch
    `TestSchonerSourceVersion` (Quellstand-Hash in `QUELLSTAND`). Weicht vom Entwurf („passt immer zur Serverversion“)
-   ab; die Schnittstelle `/schoner/pc/*` bleibt dafür abwärtskompatibel. Siehe Frage 1.
+   ab; die Schnittstelle `/schoner/pc/*` bleibt dafür abwärtskompatibel.
 3. **Eigene Kopplungswege unter `/schoner/pc/`** statt `/api/terminal/v1/pair` (Entwurf 6.2): Terminal-Codes sind
    einmalig und an einen Benutzer gebunden, der Verteilcode gilt für bis zu 50 PCs und ein Profil; eigene Wege halten
    die Terminal-Schnittstelle unverändert. Wiederverwendet werden `newDeviceSecret`, `hashDeviceSecret`,
@@ -1290,9 +1516,9 @@ func verifySameSigner(own, candidate string) error
 7. **Profil je Anfrage:** Der Ausweis nennt nur das Gerät (`pc:<Kennung>`); das Profil kommt bei jeder Anfrage aus dem
    Systembenutzer der Kopplung. Umhängen wirkt damit ohne neue Kopplung.
 8. **Profil gelöscht → PCs auf die Vorgabe** (wie Browser-Geräte in Weg 1), Verteilcodes fallen mit dem Profil.
-9. **`screensaver.windows` mit Abteilungsebene** (AGENTS.md): wer es nur in einer Abteilung hat, sieht und verwaltet
-   nur Profile, Codes und PCs dieser Abteilung samt Unterabteilungen; „Allgemein“ (ohne Abteilung) nur mit Recht
-   überall. Siehe Frage 4.
+9. **`screensaver.windows` mit Abteilungsebene** (Entscheidung 4): wer es nur in einer Abteilung hat, sieht und
+   verwaltet nur Profile, Codes und PCs dieser Abteilung samt Unterabteilungen; „Allgemein“ (ohne Abteilung) nur mit
+   Recht überall.
 10. **Signatur am Server: „gleicher Code“, nicht „gültige Signatur“.** Der Server vergleicht den Authenticode-Hash der
     hochgeladenen Datei mit seinem eigenen Bau; ob die Signatur gültig und vom Firmenzertifikat ist, prüft der PC
     (WinVerifyTrust, gleicher Unterzeichner wie die laufende Datei). Damit braucht der Linux-Server keine
@@ -1307,52 +1533,47 @@ func verifySameSigner(own, candidate string) error
 14. **Nur amd64.** Windows 11 auf ARM führt amd64-Programme aus; ein eigener arm64-Bau (5,6 MB, im Prototyp gebaut)
     kann später ergänzt werden.
 15. **Kein Schoner auf dem Windows-Anmeldebildschirm** (ohne angemeldete Person): nicht unterstützt.
-16. **Prüfschalter nur im Testbau** (`-tags schonertest`: kleines Fenster, höchstens 5 s); das ausgelieferte Programm
-    kennt nur `/s`, `/c`, `/p`.
-17. **Testbetrieb mit http** nur über die Einstellung `testbetrieb` (Labor); sonst ist https Pflicht. Siehe Frage 3.
+16. **Laborschalter nur im Laborbau** (Entscheidung 3): `-tags schonerlabor` schaltet http, kleines Fenster und
+    höchstens 5 s frei; der Serverbau verwendet das Tag nie, das ausgelieferte Programm kennt nur `/s`, `/c`, `/p` und
+    nur https. Es gibt keine Einstellung, Richtlinie oder Seitennachricht, die http einschaltet.
+17. **Keine Windows-Einstellungen** (Entscheidung 2): Das Programm liest Richtlinien und die Auswahl nur, um Hinweise zu
+    zeigen. Die Auswahl des Schoners trägt Windows selbst ein („Rechtsklick → Installieren“ im Explorer) oder die IT per
+    Richtlinie. Folge: Ohne einen dieser Schritte startet der Schoner nicht – im Handbuch und im Dialog `/c` deutlich
+    gesagt. Weicht vom Entwurf 6.7 ab („Eintrag `HKCU\Control Panel\Desktop\SCRNSAVE.EXE`“).
 18. **PC-Name** = Computername (änderbar); kein Windows-Benutzername wird übertragen oder gespeichert.
+19. **Automatische Sperre nach 180 Tagen** (Entscheidung 5) im nächtlichen Lauf des Archivs (02:30, nicht in der
+    Wartungssperre); Grund in `terminal_devices.revoked_reason`. Ein gesperrter PC koppelt sich mit einem neuen
+    Verteilcode wieder; dabei ersetzt er seine alte Zeile (`PrevDeviceID`/`PrevSecret`), damit die Liste keine
+    doppelten Einträge sammelt. Terminals sind ausgenommen.
+
+## Offene Fragen an den Anwender
+
+Keine. Die fünf Fragen der Planung sind am 05.12.2026 beantwortet (Abschnitt „Vom Anwender entschieden (05.12.2026)“
+oben): 1 A, 2 **C** (abweichend von der Empfehlung A), 3 A, 4 A, 5 A. Offen ist nur der Bau-Zeitpunkt (nach Weg 1 auf
+`main`).
 
 ## Selbstprüfung
 
-- **Abdeckung des Entwurfs (Paket 2):** Prototyp vorab (erledigt, Ergebnis oben); Programm Go + WebView2 (A9–A13),
-  `/s`, `/c`, `/p`, mehrere Bildschirme und „nur Hauptbildschirm“ (A11, A12); Kopplung mit Profil und Verteilcode
+- **Abdeckung des Entwurfs (Paket 2):** Prototyp vorab (erledigt, Ergebnis oben); Programm Go + WebView2 (A10–A14),
+  `/s`, `/c`, `/p`, mehrere Bildschirme und „nur Hauptbildschirm“ (A12, A13); Kopplung mit Profil und Verteilcode
   50 PCs/24 h/nur innen/zurückziehbar/je PC eigenes Geheimnis (A3, A4); Anzeige nur freigegebener Folien über die
-  Wege aus Weg 1 (A5); außerhalb Ersatzseite, gesperrt → 401 (A5, A11); Ersatzseite ohne Netz (A11); Installation je
-  Benutzer und Gruppenrichtlinie (A10, A12); Updates mit Prüfsumme und Signatur, ohne Signatur nur Hinweis (A6, A7,
-  A13); Seite in der Verwaltung mit Download, Anleitung, PC-Liste (A7); Recht `screensaver.windows` und
-  `client_kind` (A1, A2); Serverbau (A8); Handbuch und Änderungsprotokoll (A7, A14); Abnahme mit zwei Bildschirmen und
-  Sperre bei Reaktivierung (A14 Schritt 8). Weg 3 nicht enthalten.
+  Wege aus Weg 1 (A5); außerhalb Ersatzseite, gesperrt → 401 (A5, A12); Ersatzseite ohne Netz (A12); Installation je
+  Benutzer ohne Adminrechte und Anleitung für die Gruppenrichtlinie (A7, A11, A13 – ohne Windows-Einstellungen,
+  Entscheidung 2); Updates mit Prüfsumme und Signatur, ohne Signatur nur Hinweis (A6, A7, A14); Seite in der
+  Verwaltung mit Download, Anleitung, PC-Liste (A7); Recht `screensaver.windows` und `client_kind` (A1, A2); Serverbau
+  (A9); Handbuch und Änderungsprotokoll (A7, A8, A15); Abnahme mit zwei Bildschirmen und Sperre bei Reaktivierung per
+  Richtlinie (A15 Schritt 8). Weg 3 nicht enthalten.
+- **Entscheidungen des Anwenders:** 1 → A6, A7, A10 (`TestSchonerSourceVersion`), A14; 2 → A13
+  (`TestNoWindowsSettingsWritten`), Handbuch-Kasten in A7/A15, Abnahmepunkt in A15; 3 → A9 (Serverbau ohne Tag), A10
+  (`laborBuild`, `TestShippedBuildHTTPSOnly`), A11, A12, A13; 4 → A3, A7 (`TestSaverWindowsRights`); 5 → A1
+  (`revoked_reason`), A4 (wieder koppeln), A7 (Grund in der Liste), A8 (`TestSaverPCStaleLock`), A12.
 - **Darf nicht passieren:** 1 (nur freigegeben, Abteilung) über `saverViewer` aus Weg 1 und Profil je Anfrage (A5);
   6 (außerhalb, Sitzung ohne Ablauf) über Zone-Prüfung bei Koppeln/Anmelden (A4, A5), Ausweis 1 h, PC-Geheimnis nie
   als Sitzung (A2, A5).
 - **Namen und Typen:** `permSaverWindows`, `pcClientKind`, `pcDeviceActiveSQL`, `saverPCDevices`, `saverPCDevicePrefix`,
-  `saverPassProfile`, `pcCode`, `pcProgram`, `schoner.LoginResponse`/`ProgramInfo` in allen Aufgaben gleich; Pfade nur
-  aus `internal/schoner`.
-- **Proportion:** 14 Aufgaben (8 Server, 5 Programm, Abschluss); Testcode ausgeschrieben nur für Regeln mit
-  Sicherheitsfolgen (Terminal-Ausschluss, Limit 50, Ausweis, Sperren, Signatur, Sperrliste, Eingabe-Ende).
-
-## Offene Fragen an den Anwender
-
-1. **Wie kommt die signierte Datei ins PDH?**
-   - **A (empfohlen):** Das Programm bekommt eine eigene Versionsnummer, die nur steigt, wenn sich der Bildschirmschoner
-     selbst ändert (selten). Dann einmal herunterladen, mit dem Firmenzertifikat signieren und im PDH hochladen; alle
-     PCs holen sich die signierte Fassung selbst.
-   - B: Bei jedem PDH-Update (mehrmals am Tag möglich) neu signieren und hochladen; sonst zeigen die PCs „Neue Version
-     verfügbar“.
-   - C: Gar nicht hochladen – die IT signiert und verteilt die Datei selbst per Gruppenrichtlinie; kein Selbst-Update.
-2. **Soll das Programm beim Installieren Windows-Einstellungen setzen?**
-   - **A (empfohlen):** Ja: Wartezeit wie im PDH eingestellt und „Bei Reaktivierung Anmeldeseite anzeigen“ an – so ist
-     der PC nach dem Schoner immer gesperrt.
-   - B: Nur „Anmeldeseite bei Reaktivierung“ an; die Wartezeit bleibt, wie sie am PC eingestellt ist.
-   - C: Nichts setzen – das regelt die IT per Gruppenrichtlinie.
-3. **Darf der Bildschirmschoner auch ohne Verschlüsselung (http) mit dem PDH sprechen?**
-   - **A (empfohlen):** Nein, nur https; http nur im Testbetrieb im Labor.
-   - B: Ja, im Firmennetz auch http (das Gerätegeheimnis ginge dann unverschlüsselt durchs Netz).
-4. **Wer darf Verteilcodes erzeugen und PCs verwalten?**
-   - **A (empfohlen):** Wer das Recht „Bildschirmschoner für Windows“ hat – für Profile seiner Abteilung (z. B. ein
-     Meister für seine Halle); Profil „Allgemein“ nur mit dem Recht überall.
-   - B: Nur mit dem Recht überall (IT bzw. Administration).
-5. **Was passiert mit PCs, die sich lange nicht melden?**
-   - **A (empfohlen):** Nach 180 Tagen ohne Kontakt automatisch sperren (in der Liste sichtbar, mit neuem Code wieder
-     koppelbar).
-   - B: Nie automatisch – nur von Hand sperren oder entfernen.
+  `saverPassProfile`, `pcCode`, `pcProgram`, `lockStalePCs`, `laborBuild`, `schoner.PairRequest`/`LoginResponse`/
+  `ProgramInfo` in allen Aufgaben gleich; Pfade nur aus `internal/schoner`; Sperrgründe nur `hand`, `selbst`,
+  `ohne-kontakt`.
+- **Proportion:** 15 Aufgaben (9 Server, 5 Programm, Abschluss); Testcode ausgeschrieben nur für Regeln mit
+  Sicherheitsfolgen (Terminal-Ausschluss, Limit 50, Ausweis, Sperren, automatische Sperre, Signatur, Sperrliste,
+  Eingabe-Ende).
