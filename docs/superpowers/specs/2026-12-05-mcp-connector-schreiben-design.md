@@ -48,10 +48,24 @@ Befund am Code (05.12.2026): An `/login` und `/login/rfid` darf man beliebig oft
 auch aus dem Internet an, ohne Kennwort.
 1. **Bremse:** Nach 5 falschen Kennwörtern für ein Konto wächst die Wartezeit (30 s bis höchstens 15 min), gemeinsam für beide Server. Keine dauerhafte Sperre, damit niemand ein Konto absichtlich
    lahmlegt. Ein bereits angemeldetes Gerät ist nicht betroffen. Ebenso für Karten: je Absender. Gilt auch für Schnittstelle, App-Freigabe und die neue Freigabeseite.
-2. **Karte nur im Firmennetz:** Von außen (Tunnel, öffentliche Adresse) lehnt das PDH die Kartenanmeldung ab. Schalter in den Server-Einstellungen, falls jemand sie außen braucht.
+2. **Karte nur innerhalb** (Anwender 05.12.2026). Innen und außen gilt dieselbe Adresse, deshalb zählt der Weg der Anfrage, nicht der Name:
+   - Kommt die Anfrage über Cloudflare (dessen Kopfzeile ist da) oder von einer öffentlichen Adresse, lehnt das PDH die Karte ab.
+     Im Zweifel gilt „außen“, zum Beispiel wenn ein Gerät im Haus über IPv6 den Umweg über Cloudflare nimmt.
+   - Schalter „Karten nur an gekoppelten Terminals über das Tailnet“ (Server-Einstellungen): Danach nimmt das PDH Karten nur noch von einem gekoppelten Terminal an,
+     dessen Anfrage wirklich aus dem Tailnet kommt. Die Angabe des Geräts (`X-Terminal-Route`) allein genügt nicht.
+   - Vor dem Einschalten zeigt die Seite, welche Terminals noch über das Hausnetz oder Cloudflare kommen. Bis dahin dürfen gekoppelte Terminals wie bisher buchen;
+     niemand wird durch das Update ausgesperrt.
+   - Gilt an allen Stellen, die eine Karte annehmen (Anmeldung, Leitstand, Terminal).
 3. Häufung falscher Anmeldungen steht im Server-Protokoll und geht als Hinweis an Administratoren.
 
 ---
+
+### Handy und Tablet: persönlicher Nachweis am Gerät (Weg noch offen)
+Wunsch: Anmeldung am Handy oder Tablet mit einem Benutzerzertifikat. Befund: Über den Cloudflare-Tunnel endet die Verschlüsselung bei Cloudflare, ein vom PDH ausgestelltes
+Zertifikat kommt dort nicht an; eine eigene Zertifikatsstelle nimmt Cloudflare nur bei Enterprise-Konten.
+- **A Passkey (Empfehlung):** eigener Schlüssel je Person und Gerät, freigegeben mit Fingerabdruck, Gesicht oder Geräte-PIN; an die PDH-Adresse gebunden, geht innen und außen gleich, nichts zu installieren.
+- **B Zertifikat vom PDH:** nur wenn das Gerät direkt zum Server kommt (Hausnetz oder Tailnet-App am Handy); Datei einspielen, jedes Jahr erneuern.
+- **C Zertifikat von Cloudflare:** nur außen, höchstens 100 je Domain, im Haus bräuchte es trotzdem A oder B.
 
 ## Paket 1: Anmeldung und Connector
 (danach; eine Migration)
