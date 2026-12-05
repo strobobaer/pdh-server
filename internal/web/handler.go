@@ -563,6 +563,7 @@ func NewHandler(
 func (h *Handler) Routes() chi.Router {
 	r := chi.NewRouter()
 	r.Use(h.authMiddleware)
+	r.Use(h.saverUserGuard) // Schoner-Benutzer nicht über die Benutzerverwaltung ändern (screensaver_profiles.go)
 	r.Use(h.LangMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
 	r.Use(h.RequestOnceMiddleware) // Doppel-Absende-Sperre (request_once.go)
