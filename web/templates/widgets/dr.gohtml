@@ -46,7 +46,7 @@
 <div class="card" id="dr-settings">
   <div class="card-title"><span><i class="ti ti-settings"></i> Einstellungen</span></div>
   {{if not .DBLocal}}<div class="vp-msg err"><i class="ti ti-alert-triangle"></i> Ausfallschutz-Sicherung braucht die Datenbank auf diesem Server.</div>{{end}}
-  <form method="post" action="/admin/server-config/dr/settings" class="vp-form" data-settings-form="Ausfallschutz: Einstellungen">
+  <form method="post" action="/admin/server-config/dr/settings" class="vp-form"{{if .NewFrame}} data-settings-form="Ausfallschutz: Einstellungen"{{end}}>
     <div><label class="form-label">Ausfallschutz</label>
       <select class="form-input" name="enabled"><option value="">ausgeschaltet</option><option value="1"{{if .Status.Config.Enabled}} selected{{end}}>eingeschaltet</option></select></div>
     <div><label class="form-label">Netzlaufwerk</label>
@@ -76,7 +76,7 @@
 <div class="card" id="dr-vm">
   <div class="card-title"><span><i class="ti ti-server"></i> VM-Sicherung</span>{{if .VMAge}}<span class="vp-state {{if .VMWarn}}down{{else}}ok{{end}}">zuletzt {{.VMAge}}</span>{{end}}</div>
   <p class="vp-hint">Läuft das PDH in einer VM, sollte zusätzlich der Hypervisor die ganze VM regelmäßig auf ein anderes Ziel sichern. Hier das Datum der letzten VM-Sicherung eintragen – oder eine Datei auf dem Netzlaufwerk nennen, die die VM-Sicherung bei jedem Lauf aktualisiert.</p>
-  <form method="post" action="/admin/server-config/dr/vm" class="vp-form" data-settings-form="Ausfallschutz: VM-Sicherung">
+  <form method="post" action="/admin/server-config/dr/vm" class="vp-form"{{if .NewFrame}} data-settings-form="Ausfallschutz: VM-Sicherung"{{end}}>
     <div><label class="form-label">Letzte VM-Sicherung</label><input class="form-input" type="date" name="vm_last" value="{{.VMLast}}"></div>
     <div><label class="form-label">oder Zeitstempel-Datei (auf dem Laufwerk)</label><input class="form-input" name="vm_stamp" value="{{.VMStamp}}" placeholder="z. B. VM-Sicherung/letzter-lauf.txt"></div>
     <div><label class="form-label">Warnen nach (Tagen)</label><input class="form-input" type="number" name="vm_max_days" min="1" max="90" value="{{if .VMMaxDays}}{{.VMMaxDays}}{{else}}7{{end}}"></div>

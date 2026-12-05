@@ -329,6 +329,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		}
 		vpnMode := h.sortMode(r, "vpn")
 		d.VPN = h.vpnLoadView(r.Context(), getUser(r).ID, true, show, vpnMode)
+		d.VPN.NewFrame = d.NewFrame
 		d.VPN.EventsBar = h.sortBar(r, "vpn", vpnMode, r.URL.Path+"?tab=vpn", "")
 		if d.Tab == "vpn" && vpnZipIDsOK(q.Get("zip")) {
 			d.VPN.ZipIDs = q.Get("zip")
@@ -336,6 +337,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if d.Tab == "dr" { // fragt den Update-Agenten – nur wenn der Reiter offen ist
 		d.DR = h.drLoadView(r.Context())
+		d.DR.NewFrame = d.NewFrame
 		d.DR.HA = h.haLoadView(r.Context()) // Betriebsart: pdh-ha über den Socket (ha.go)
 		h.maintFillView(r.Context(), &d.DR, time.Now())
 		noWin := !h.maintMayWindow(r, permMaintWindow)

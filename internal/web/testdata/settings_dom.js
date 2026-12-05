@@ -26,6 +26,7 @@ const PAGE = '<div class="wt-main">' +
   '<input id="a" name="a" value="1" type="text"><input id="c" name="c" type="checkbox" checked><button type="submit">Speichern</button></form>' +
   '<form id="f2" method="POST" action="/core/settings/setup-web" data-settings-form="Rüstzeiten"><input id="b" name="b" value="x" required></form>' +
   '<form id="act" method="POST" action="/core/settings/test"><input id="probe" name="probe" value="p"><button id="testen" type="button" hx-post="/t">Testen</button></form>' +
+  '<div data-settings-watch="UniFi"><form id="w1" hx-post="/admin/server-config/unifi"><input id="u" name="u" value="a" type="text"><button id="wb" type="submit">Speichern</button></form></div>' +
   '<a id="lnk" href="/tickets">Weg</a></div>';
 
 function load(loc) {
@@ -41,7 +42,7 @@ function load(loc) {
   const commit = window.pdhEdit.commit; window.pdhEdit.commit = () => { p.commits++; commit(); };
   run(settingsJS);
   const id = x => document.getElementById(x);
-  ['f1', 'f2', 'act'].forEach(i => {
+  ['f1', 'f2', 'act', 'w1'].forEach(i => {
     const f = id(i);
     f.requestSubmit = () => { p.sent.push(i); };
     f.reportValidity = () => (i === 'f2' ? p.valid : true);
@@ -148,7 +149,35 @@ const cases = {
     p = load(); p.edit('a', '2'); p.click('lnk'); await p.press('Verwerfen'); eq('nach Verwerfen in der Nachfrage', ask(p), false);
     p = load(); p.edit('probe', 'q'); eq('nur Aktionsformular', ask(p), false);
   },
-  // mit zwei geänderten Formularen sichert das mit dem Fokus; das zuletzt geänderte, wenn der Fokus woanders ist
+  // N1: Formulare, die über eigene Knöpfe speichern (data-settings-watch), werden überwacht
+  'überwachtes Formular': async () => {
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
+    const done = (p, ok) => p.id('w1').fire('htmx:afterRequest', { detail: { successful: ok } });
+    let p = load();
+    eq('ohne Änderung', ask(p), false);
+    p.edit('u', 'b'); eq('mit Änderung', ask(p), true);
+    p.submit('w1'); eq('beim Speichern noch ungespeichert', ask(p), true);
+    done(p, true); eq('nach erfolgreichem Speichern', ask(p), false);
+    p = load(); p.edit('u', 'b'); p.submit('w1'); done(p, false); eq('nach Fehler', ask(p), true);
+    p.click('lnk'); eq('Nachfrage nach Fehler', !!p.dialog(), true);
+    p = load(); p.edit('u', 'b'); p.click('lnk'); eq('Blattwechsel fragt', !!p.dialog(), true); eq('noch hier', p.loc.href, '');
+    await p.press('Verwerfen'); eq('Verwerfen geht weiter', p.loc.href, '/tickets'); eq('nicht gesendet', p.sent.length, 0);
+    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern');
+    eq('Speichern sendet', p.sent.join(), 'w1'); eq('wartet auf die Antwort', p.loc.href, '');
+    done(p, true); await tick(); await tick(); eq('danach weiter', p.loc.href, '/tickets');
+    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern'); done(p, false); await tick(); await tick();
+    eq('Fehler: bleibt', p.loc.href, ''); eq('Nachfrage bleibt', !!p.dialog(), true);
+    p = load(); p.edit('u', 'b'); p.window.pdhSettings.reset(); eq('nach Verwerfen', ask(p), false);
+  },
+  // N5: das abgesendete Formular schaltet den Hinweis nicht ab, solange ein anderes geändert ist
+  'zwei geänderte Abschnitte': async () => {
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
+    let p = load(); p.edit('a', '2'); p.edit('b', 'y'); p.submit('f1'); eq('anderer Abschnitt geändert', ask(p), true);
+    p = load(); p.edit('a', '2'); p.submit('f1'); eq('nur das abgesendete', ask(p), false);
+    p = load(); p.edit('a', '2'); p.edit('u', 'b'); p.submit('f1'); eq('überwachtes Formular daneben', ask(p), true);
+    p = load(); p.edit('a', '2'); p.submit('f1'); p.id('f1').fire('htmx:afterRequest', { detail: { successful: false } });
+    p.edit('a', '3'); eq('Absenden endete ohne Seitenwechsel', ask(p), true);
+  },  // mit zwei geänderten Formularen sichert das mit dem Fokus; das zuletzt geänderte, wenn der Fokus woanders ist
   'Ziel bei zwei Formularen': async () => {
     const p = load();
     p.edit('a', '2'); p.edit('b', 'y');

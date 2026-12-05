@@ -3,6 +3,9 @@
 // settings-reset) wirken auf das geänderte Einstellformular (data-settings-form) der Seite; wer mit
 // ungespeicherten Änderungen weggeht, wird von pdh-edit.js gefragt. Formulare ohne diese Markierung
 // sind Aktionen (Testen, Prüfen, Hinzufügen …): ihre Eingaben zählen nicht als Änderung.
+// Formulare in einem Bereich mit data-settings-watch speichern über eigene Knöpfe (htmx): das Menüband
+// speichert dort nicht, aber ihre Eingaben werden überwacht (Nachfrage beim Wechsel, Hinweis beim
+// Verlassen); nach erfolgreichem Speichern gelten sie wieder als sauber, nach einem Fehler nicht.
 (function () {
   'use strict';
   var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
@@ -30,14 +33,19 @@
 
   function toArray(l) { return [].slice.call(l || []); }
   function main() { return document.querySelector('.wt-main') || document.body; }
-  // Einstellformulare der Seite; in den Server-Einstellungen nur die des gezeigten Reiters
+  // Einheit = Einstellformular (data-settings-form) oder Formular in einem Überwachungsbereich
+  function isUnit(f) { return !!f && (f.hasAttribute('data-settings-form') || !!f.closest('[data-settings-watch]')); }
+  function isWatch(f) { return !f.hasAttribute('data-settings-form'); }
+  function unitOf(el) { var f = el && el.closest ? el.closest('form') : null; return isUnit(f) ? f : null; }
+  // Einheiten der Seite; in den Server-Einstellungen nur die des gezeigten Reiters
   function forms() {
-    return toArray(main().querySelectorAll('form[data-settings-form]')).filter(function (f) {
+    return toArray(main().querySelectorAll('form')).filter(function (f) {
+      if (!isUnit(f)) return false;
       var pane = f.closest('.rec-pane');
       return !pane || pane.classList.contains('active');
     });
   }
-  function title(f) { return f.getAttribute('data-settings-form') || ''; }
+  function title(f) { return f.getAttribute('data-settings-form') || (f.closest('[data-settings-watch]') || f).getAttribute('data-settings-watch') || ''; }
   function sig(f) {
     return toArray(f.querySelectorAll('input,select,textarea')).filter(function (el) {
       return el.name && el.type !== 'submit' && el.type !== 'button' && el.type !== 'file';
@@ -48,7 +56,7 @@
   function snap(f) { if (f._pdhSig === undefined) f._pdhSig = sig(f); }
   function changed() { return forms().filter(function (f) { snap(f); return sig(f) !== f._pdhSig; }); }
 
-  var last = null, sending = null, submitting = false;
+  var last = null, sending = null, sendRes = null, submitUnit = null, lastSent = null;
   // das Formular mit dem Fokus, sonst das zuletzt geänderte
   function pick(list) {
     var a = document.activeElement;
@@ -56,14 +64,19 @@
     return last && list.indexOf(last) >= 0 ? last : list[list.length - 1];
   }
 
-  // Formulare ohne data-settings-form sind Aktionen: ihre Eingaben sind keine Schritte (pdh-edit.js)
+  // Formulare ohne Markierung sind Aktionen: ihre Eingaben sind keine Schritte (pdh-edit.js)
   function markFree() {
     toArray(main().querySelectorAll('form')).forEach(function (f) {
-      if (!f.hasAttribute('data-settings-form')) f.setAttribute('data-edit-free', '');
+      if (!isUnit(f)) f.setAttribute('data-edit-free', '');
     });
     forms().forEach(snap);
   }
 
+  function begin() {
+    var fs = forms();
+    if (!window.pdhEdit || !fs.length) return;
+    window.pdhEdit.begin({ name: title(fs[0]), save: doSave, discard: doDiscard });
+  }
   function doSave() {
     if (sending) return sending;
     var list = changed();
@@ -71,21 +84,42 @@
     var f = pick(list);
     if (typeof f.reportValidity === 'function' && !f.reportValidity()) return false;
     if (window.pdhEdit) window.pdhEdit.commit();
-    // Die Seite wechselt mit der Antwort des Servers; das Versprechen wird nie erfüllt, damit die
-    // Nachfrage von pdh-edit.js die gewünschte Navigation nicht vor dem Ergebnis ausführt.
-    sending = new Promise(function () {});
-    var timer = setTimeout(function () { sending = null; }, 20000); // ging nichts ab: wieder freigeben
+    var timer;
+    if (isWatch(f)) {
+      // htmx: die Seite bleibt stehen; die Antwort entscheidet (afterRequest)
+      lastSent = f;
+      sending = new Promise(function (res) { sendRes = res; });
+      timer = setTimeout(function () { endSend(false); }, 60000);
+    } else {
+      // Die Seite wechselt mit der Antwort des Servers; das Versprechen wird nie erfüllt, damit die
+      // Nachfrage von pdh-edit.js die gewünschte Navigation nicht vor dem Ergebnis ausführt.
+      submitUnit = f;
+      sending = new Promise(function () {});
+      timer = setTimeout(function () { sending = null; submitUnit = null; }, 20000); // ging nichts ab: wieder freigeben
+    }
     if (timer && timer.unref) timer.unref();
+    var p = sending;
     if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.submit();
-    return sending;
+    return p;
   }
   function doDiscard() {
     forms().forEach(function (f) { if (typeof f.reset === 'function') f.reset(); f._pdhSig = sig(f); });
   }
-  function begin() {
-    var fs = forms();
-    if (!window.pdhEdit || !fs.length) return;
-    window.pdhEdit.begin({ name: title(fs[0]), save: doSave, discard: doDiscard });
+  // Ende einer htmx-Anfrage aus einem überwachten Formular
+  function endSend(ok) {
+    var f = lastSent; lastSent = null;
+    if (ok && f && main().contains(f)) f._pdhSig = sig(f); // ohne Austausch: jetzt gespeichert
+    if (!ok && f && window.pdhEdit && window.pdhEdit.step && main().contains(f)) {
+      // Fehler: die Eingaben bleiben ungespeichert, auch für die Nachfrage beim Wechsel
+      if (!window.pdhEdit.active()) begin();
+      if (!window.pdhEdit.dirty()) window.pdhEdit.step(T('Eingabe geändert'), function () {});
+    }
+    var r = sendRes; sending = null; sendRes = null;
+    if (r) {
+      r(ok);
+      // pdh-edit.js beendet die Bearbeitung nach dem Speichern – die Seite bleibt aber stehen
+      if (ok) setTimeout(function () { if (window.pdhEdit && !window.pdhEdit.active()) begin(); }, 0);
+    }
   }
 
   window.pdhSettings = {
@@ -98,36 +132,59 @@
   };
 
   function touched(e) {
-    var f = e.target && e.target.closest ? e.target.closest('form[data-settings-form]') : null;
+    var f = unitOf(e.target);
     if (f) last = f;
   }
   document.addEventListener('focusin', function (e) {
-    var f = e.target && e.target.closest ? e.target.closest('form[data-settings-form]') : null;
+    var f = unitOf(e.target);
     if (f) snap(f);
   }, true);
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
   document.addEventListener('htmx:afterSettle', markFree);
+  document.addEventListener('htmx:afterRequest', function (e) {
+    var ok = !!(e.detail && e.detail.successful);
+    var f = unitOf(e.target) || lastSent;
+    if (submitUnit && submitUnit === f) submitUnit = null; // Absenden ohne Seitenwechsel beendet
+    if (f && isWatch(f)) { lastSent = f; endSend(ok); }
+    else if (!f) submitUnit = null;
+    markFree();
+  });
+  ['htmx:responseError', 'htmx:sendError', 'htmx:sendAbort', 'htmx:timeout'].forEach(function (t) {
+    document.addEventListener(t, function () { submitUnit = null; if (lastSent) endSend(false); });
+  });
   // Speichern-Knopf im Abschnitt und Enter im Feld: pdh-edit.js soll nicht noch einmal fragen
   // (window kommt vor document dran)
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('submit', function (e) {
       var f = e.target;
-      if (f && f.matches && f.matches('form[data-settings-form]')) {
+      if (f && f.matches && f.matches('form') && isUnit(f)) {
         if (window.pdhEdit) window.pdhEdit.commit();
-        submitting = true; // die Seite wechselt gleich: kein Hinweis beim Verlassen
-        var s = setTimeout(function () { submitting = false; }, 20000);
-        if (s && s.unref) s.unref();
+        if (isWatch(f)) {
+          lastSent = f;
+          if (!sending) {
+            // Enter im Feld oder eigener Knopf: Ende meldet afterRequest
+            var t = setTimeout(function () { if (lastSent === f && !sendRes) lastSent = null; }, 60000);
+            if (t && t.unref) t.unref();
+          }
+        } else {
+          // die Seite wechselt gleich: kein Hinweis für dieses Formular; geänderte ANDERE melden weiter
+          submitUnit = f;
+          var s = setTimeout(function () { if (submitUnit === f) submitUnit = null; }, 20000);
+          if (s && s.unref) s.unref();
+        }
       }
     }, true);
     // Neuladen, „Zurück“, Tab schließen, eingetippte Adresse: der Browser fragt, solange etwas ungespeichert
-    // ist (nicht beim Speichern, nicht nach Verwerfen – dann sind die Werte wieder die gespeicherten)
+    // ist (nicht beim Speichern, nicht nach Verwerfen – dann sind die Werte wieder die gespeicherten).
+    // Das gerade abgesendete Formular zählt nicht, ein anderes geändertes schon.
     window.addEventListener('beforeunload', function (e) {
-      if (sending || submitting || !changed().length) return;
+      var rest = changed().filter(function (f) { return f !== submitUnit; });
+      if (!rest.length) return;
       e.preventDefault();
       e.returnValue = '';
     });
-    window.addEventListener('pageshow', function (e) { if (e && e.persisted) { sending = null; submitting = false; } });
+    window.addEventListener('pageshow', function (e) { if (e && e.persisted) { sending = null; sendRes = null; submitUnit = null; } });
   }
 
   markFree();

@@ -244,22 +244,22 @@
 </div>
 
 <!-- ── UniFi: Anbindung an die UDM Pro für die Namen im Haus (certs_lan.go, widgets/unifi.gohtml) ── -->
-{{if .Unifi.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "unifi")}} active{{end}}" data-pane="unifi">
+{{if .Unifi.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "unifi")}} active{{end}}" data-pane="unifi"{{if $.NewFrame}} data-settings-watch="UniFi"{{end}}>
 {{template "unifi-panel" .Unifi}}
 </div>{{end}}
 
 <!-- ── Omada: Anbindung an den Omada-Controller für den Netz-Abgleich (omada_web.go, widgets/omada.gohtml) ── -->
-{{if .Omada.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "omada")}} active{{end}}" data-pane="omada">
+{{if .Omada.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "omada")}} active{{end}}" data-pane="omada"{{if $.NewFrame}} data-settings-watch="Omada"{{end}}>
 {{template "omada-panel" .Omada}}
 </div>{{end}}
 
 <!-- ── SNMP: Zugangsprofile für den Netz-Abgleich (snmp_web.go, widgets/snmp.gohtml) ── -->
-{{if .SNMP.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "snmp")}} active{{end}}" data-pane="snmp">
+{{if .SNMP.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "snmp")}} active{{end}}" data-pane="snmp"{{if $.NewFrame}} data-settings-watch="SNMP"{{end}}>
 {{template "snmp-panel" .SNMP}}
 </div>{{end}}
 
 <!-- ── ESPPDH: Compiler-Umgebung (ESPHome), Schalter und Zustand (esppdh_settings.go, widgets/esppdh_settings.gohtml) ── -->
-<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "esppdh")}} active{{end}}" data-pane="esppdh">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "esppdh")}} active{{end}}" data-pane="esppdh"{{if $.NewFrame}} data-settings-watch="ESPPDH"{{end}}>
 {{if eq .Tab "esppdh"}}{{template "esppdh-panel" .ESPPDH}}{{else}}<div class="card"><a class="btn" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH laden</a></div>{{end}}
 </div>
 

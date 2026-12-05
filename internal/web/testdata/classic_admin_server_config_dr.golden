@@ -1325,7 +1325,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 
 <div class="card" id="settings">
   <div class="card-title"><span><i class="ti ti-settings"></i> Einstellungen</span></div>
-  <form method="post" action="/admin/server-config/vpn/settings" class="vp-form" data-settings-form="VPN: Einstellungen">
+  <form method="post" action="/admin/server-config/vpn/settings" class="vp-form">
     <div><label class="form-label">VPN</label>
       <select class="form-input" name="enabled"><option value="">ausgeschaltet</option><option value="1">eingeschaltet</option></select></div>
     <div><label class="form-label">Öffentlicher Name oder IP des Servers</label><input class="form-input" name="endpoint" value="" placeholder="vpn.firma.de"></div>
@@ -1664,7 +1664,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 <div class="card" id="dr-settings">
   <div class="card-title"><span><i class="ti ti-settings"></i> Einstellungen</span></div>
   
-  <form method="post" action="/admin/server-config/dr/settings" class="vp-form" data-settings-form="Ausfallschutz: Einstellungen">
+  <form method="post" action="/admin/server-config/dr/settings" class="vp-form">
     <div><label class="form-label">Ausfallschutz</label>
       <select class="form-input" name="enabled"><option value="">ausgeschaltet</option><option value="1">eingeschaltet</option></select></div>
     <div><label class="form-label">Netzlaufwerk</label>
@@ -1694,7 +1694,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 <div class="card" id="dr-vm">
   <div class="card-title"><span><i class="ti ti-server"></i> VM-Sicherung</span></div>
   <p class="vp-hint">Läuft das PDH in einer VM, sollte zusätzlich der Hypervisor die ganze VM regelmäßig auf ein anderes Ziel sichern. Hier das Datum der letzten VM-Sicherung eintragen – oder eine Datei auf dem Netzlaufwerk nennen, die die VM-Sicherung bei jedem Lauf aktualisiert.</p>
-  <form method="post" action="/admin/server-config/dr/vm" class="vp-form" data-settings-form="Ausfallschutz: VM-Sicherung">
+  <form method="post" action="/admin/server-config/dr/vm" class="vp-form">
     <div><label class="form-label">Letzte VM-Sicherung</label><input class="form-input" type="date" name="vm_last" value=""></div>
     <div><label class="form-label">oder Zeitstempel-Datei (auf dem Laufwerk)</label><input class="form-input" name="vm_stamp" value="" placeholder="z. B. VM-Sicherung/letzter-lauf.txt"></div>
     <div><label class="form-label">Warnen nach (Tagen)</label><input class="form-input" type="number" name="vm_max_days" min="1" max="90" value="7"></div>
