@@ -1,6 +1,7 @@
 package extsync
 
 import (
+	"fmt"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -287,5 +288,228 @@ func TestFeedbackFingerprint(t *testing.T) {
 	// Jede Angabe der Rückmeldung muss oben vorkommen.
 	if n := reflect.TypeOf(Feedback{}).NumField(); n != 8 {
 		t.Errorf("Feedback hat %d Angaben – den Test oben ergänzen", n)
+	}
+}
+
+// --- Werte und Vorbedingungen (Aufgabe 2) ---
+
+func fbRow(resolved any, needs any, by any, end any) map[string]any {
+	return map[string]any{"Resolved": resolved, "NeedsResolvement": needs, "ResolvedBy": by, "FaultEnd": end}
+}
+
+func fbRec() FeedbackRecord {
+	return FeedbackRecord{Closed: true, ClosedAt: time.Date(2026, 12, 5, 9, 30, 15, 123, time.UTC),
+		Resolution: "Motor getauscht", Actor: FeedbackActor{UserID: "u1", Name: "Anna Muster"}}
+}
+
+func TestPlanClose(t *testing.T) {
+	d := &mssqlDialect{}
+	info := feedbackInfo()
+	berlin, _ := time.LoadLocation("Europe/Berlin")
+	endText := "2026-12-05T10:30:15Z" // 09:30:15 UTC als Wanduhr in Berlin, auf Sekunden
+	run := func(f *Feedback, row map[string]any, rec FeedbackRecord, st *CloseState) ClosePlan {
+		t.Helper()
+		pl, err := PlanClose(f, info, d, row, rec, st, berlin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pl
+	}
+	t.Run("Bedingung falsch", func(t *testing.T) {
+		pl := run(fullFeedback(), fbRow(false, false, nil, nil), fbRec(), nil)
+		if pl.Skip != "condition" || len(pl.Set) != 0 {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("schon erledigt", func(t *testing.T) {
+		pl := run(fullFeedback(), fbRow(true, true, nil, nil), fbRec(), nil)
+		if pl.Skip != "already" || pl.Own {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("Phase sending mit gleichen Werten ist unser", func(t *testing.T) {
+		st := &CloseState{Phase: "sending", Values: map[string]string{"Resolved": "1", "ResolvedBy": "Anna Muster", "FaultEnd": endText}, EndOwn: true}
+		pl := run(fullFeedback(), fbRow(true, true, "Anna Muster", time.Date(2026, 12, 5, 10, 30, 15, 0, time.UTC)), fbRec(), st)
+		if !pl.Own || pl.Skip != "" || len(pl.Set) != 0 {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("Phase sending mit abweichendem Wert ist already", func(t *testing.T) {
+		st := &CloseState{Phase: "sending", Values: map[string]string{"Resolved": "1", "ResolvedBy": "Anna Muster"}}
+		pl := run(fullFeedback(), fbRow(true, true, "Bert", nil), fbRec(), st)
+		if pl.Own || pl.Skip != "already" {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("Ende schon gesetzt bleibt", func(t *testing.T) {
+		pl := run(fullFeedback(), fbRow(false, true, nil, time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)), fbRec(), nil)
+		if pl.EndOwn || pl.Set["FaultEnd"] != nil || pl.Set["Resolved"] != true || pl.Set["ResolvedBy"] != "Anna Muster" {
+			t.Fatalf("%+v", pl)
+		}
+		if _, ok := pl.Text["FaultEnd"]; ok {
+			t.Fatalf("Text: %+v", pl.Text)
+		}
+	})
+	t.Run("Ende leer wird am Ort des Profils gesetzt", func(t *testing.T) {
+		pl := run(fullFeedback(), fbRow(false, true, nil, nil), fbRec(), nil)
+		if !pl.EndOwn {
+			t.Fatalf("%+v", pl)
+		}
+		want := time.Date(2026, 12, 5, 10, 30, 15, 0, time.UTC)
+		if got, ok := pl.Set["FaultEnd"].(time.Time); !ok || !got.Equal(want) {
+			t.Fatalf("Ende: %#v", pl.Set["FaultEnd"])
+		}
+		if pl.Text["FaultEnd"] != endText || pl.Text["Resolved"] != "1" || pl.Text["ResolvedBy"] != "Anna Muster" {
+			t.Fatalf("Text: %+v", pl.Text)
+		}
+	})
+	t.Run("Verfasser wird gekürzt", func(t *testing.T) {
+		rec := fbRec()
+		rec.Actor.Name = "Maximilian Mustermann-Musterfrau"
+		pl := run(fullFeedback(), fbRow(false, true, nil, nil), rec, nil)
+		if got := pl.Set["ResolvedBy"].(string); len([]rune(got)) != 20 || pl.Text["ResolvedBy"] != got {
+			t.Fatalf("%q / %q", got, pl.Text["ResolvedBy"])
+		}
+	})
+	t.Run("Name leer ist PDH", func(t *testing.T) {
+		rec := fbRec()
+		rec.Actor.Name = "  "
+		pl := run(fullFeedback(), fbRow(false, true, nil, nil), rec, nil)
+		if pl.Set["ResolvedBy"] != "PDH" {
+			t.Fatalf("%+v", pl.Set)
+		}
+	})
+	t.Run("ohne Erledigt: Beendet am gesetzt heißt schon beendet", func(t *testing.T) {
+		f := fullFeedback()
+		f.DoneColumn, f.DoneValue, f.OpenValue = "", "", ""
+		pl := run(f, fbRow(false, true, nil, time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)), fbRec(), nil)
+		if pl.Skip != "already" {
+			t.Fatalf("%+v", pl)
+		}
+		pl = run(f, fbRow(false, true, nil, nil), fbRec(), nil)
+		if pl.Skip != "" || !pl.EndOwn {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("ohne Erledigt und Beendet am: Beendet von nicht leer heißt schon beendet", func(t *testing.T) {
+		f := fullFeedback()
+		f.DoneColumn, f.DoneValue, f.OpenValue, f.EndColumn = "", "", "", ""
+		if pl := run(f, fbRow(false, true, "Bert", nil), fbRec(), nil); pl.Skip != "already" {
+			t.Fatalf("%+v", pl)
+		}
+		if pl := run(f, fbRow(false, true, nil, nil), fbRec(), nil); pl.Skip != "" || pl.Set["ResolvedBy"] != "Anna Muster" {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("ohne Bedingung gilt immer", func(t *testing.T) {
+		f := fullFeedback()
+		f.Only = RowRule{}
+		if pl := run(f, fbRow(false, false, nil, nil), fbRec(), nil); pl.Skip != "" {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("andere Erledigt-Werte zählen als nicht erledigt", func(t *testing.T) {
+		if pl := run(fullFeedback(), fbRow(nil, true, nil, nil), fbRec(), nil); pl.Skip != "" {
+			t.Fatalf("%+v", pl)
+		}
+	})
+	t.Run("Spalte fehlt im Aufbau", func(t *testing.T) {
+		f := fullFeedback()
+		f.ByColumn = "Gibtsnicht"
+		if _, err := PlanClose(f, info, d, fbRow(false, true, nil, nil), fbRec(), nil, berlin); err == nil {
+			t.Fatal("Fehler erwartet")
+		}
+	})
+}
+
+func TestPlanReopen(t *testing.T) {
+	d := &mssqlDialect{}
+	info := feedbackInfo()
+	f := fullFeedback()
+	written := &CloseState{Phase: "written", EndOwn: true,
+		Values: map[string]string{"Resolved": "1", "ResolvedBy": "Anna Muster", "FaultEnd": "2026-12-05T10:30:15Z"}}
+	endT := time.Date(2026, 12, 5, 10, 30, 15, 0, time.UTC)
+	t.Run("nie beendet", func(t *testing.T) {
+		set, err := PlanReopen(f, info, d, fbRow(true, true, "Anna Muster", endT), nil)
+		if err != nil || len(set) != 0 {
+			t.Fatalf("%v %v", set, err)
+		}
+	})
+	t.Run("alles zurück", func(t *testing.T) {
+		row := fbRow(true, true, "Anna Muster", endT)
+		before := fmt.Sprint(row)
+		set, err := PlanReopen(f, info, d, row, written)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if set["Resolved"] != false || set["ResolvedBy"] != nil || set["FaultEnd"] != nil || len(set) != 3 {
+			t.Fatalf("%#v", set)
+		}
+		if _, ok := set["ResolvedBy"]; !ok {
+			t.Fatal("ResolvedBy muss auf NULL stehen")
+		}
+		if fmt.Sprint(row) != before {
+			t.Fatal("Zeile verändert")
+		}
+	})
+	t.Run("Ende nicht von uns", func(t *testing.T) {
+		st := *written
+		st.EndOwn = false
+		set, err := PlanReopen(f, info, d, fbRow(true, true, "Anna Muster", endT), &st)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := set["FaultEnd"]; ok || len(set) != 2 {
+			t.Fatalf("%#v", set)
+		}
+	})
+	t.Run("jemand hat weitergearbeitet", func(t *testing.T) {
+		set, err := PlanReopen(f, info, d, fbRow(true, true, "Bert", endT), written)
+		if err != nil || len(set) != 0 {
+			t.Fatalf("%v %v", set, err)
+		}
+	})
+	t.Run("Spalte ohne NULL: leerer Text", func(t *testing.T) {
+		inf := feedbackInfo()
+		for i := range inf.Columns {
+			if inf.Columns[i].Name == "ResolvedBy" {
+				inf.Columns[i].Nullable = false
+			}
+		}
+		set, err := PlanReopen(f, inf, d, fbRow(true, true, "Anna Muster", endT), written)
+		if err != nil || set["ResolvedBy"] != "" {
+			t.Fatalf("%#v %v", set, err)
+		}
+	})
+	t.Run("Spalte fehlt im Aufbau", func(t *testing.T) {
+		g := fullFeedback()
+		g.EndColumn = "Gibtsnicht"
+		if set, err := PlanReopen(g, info, d, fbRow(true, true, "Anna Muster", endT), written); err == nil || set != nil {
+			t.Fatalf("%v %v", set, err)
+		}
+	})
+}
+
+func TestFoldsInto(t *testing.T) {
+	cases := []struct {
+		action, res string
+		want        bool
+	}{
+		{"Motor getauscht", "Motor getauscht", true},
+		{"  Motor\n getauscht ", "Motor getauscht", true},
+		{"Motor", "Motor getauscht, Probelauf ok", true},
+		{"Motor getauscht\n\nBeteiligt: Anna", "Motor getauscht", true},
+		{"Motor getauscht\r\n\r\nBeteiligt: Anna", "Motor getauscht", true},
+		{"Ok, Motor getauscht", "Ok", false},
+		{"Motor getauscht, Probelauf", "Motor getauscht", false},
+		{"Motor getauscht", "", false},
+		{"", "Motor getauscht", false},
+		{"", "", false},
+		{"Etwas anderes", "Motor getauscht", false},
+	}
+	for _, c := range cases {
+		if got := foldsInto(c.action, c.res); got != c.want {
+			t.Errorf("foldsInto(%q, %q) = %v, will %v", c.action, c.res, got, c.want)
+		}
 	}
 }

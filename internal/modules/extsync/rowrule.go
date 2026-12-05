@@ -201,7 +201,7 @@ func (r RowRule) Validate(known func(col string) bool, name func(col string) str
 		name = func(c string) string { return c }
 	}
 	if len(r.Any) > RuleMaxGroups {
-		return fmt.Errorf("Höchstens %d Gruppen in der Störungsregel", RuleMaxGroups)
+		return fmt.Errorf("Höchstens %d Gruppen", RuleMaxGroups)
 	}
 	for gi, g := range r.Any {
 		if len(g.All) > RuleMaxConds {

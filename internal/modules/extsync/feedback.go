@@ -1,10 +1,13 @@
 package extsync
 
 import (
+	"errors"
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Rückmeldung ins Fremdsystem (0.82.107, Entwurf Teil A): Wer im PDH einen
@@ -149,7 +152,7 @@ func CheckFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite bool) [
 		return nil
 	}
 	if t == nil {
-		return []RunError{{Message: "Aufbau der Tabelle ist nicht gelesen"}}
+		return []RunError{{Message: "Rückmeldung: Aufbau der Tabelle ist nicht gelesen"}}
 	}
 	if !allowWrite {
 		return []RunError{{Message: "Rückmeldung: Schreiben ist an der Verbindung nicht erlaubt"}}
@@ -228,4 +231,248 @@ func checkFeedbackValues(t *TableInfo, f *Feedback, bad func(string, ...any)) {
 	if same {
 		bad("Wert für erledigt und Wert für offen sind gleich")
 	}
+}
+// FeedbackActor ist, wer den Vorgang beendet hat. Name leer: „PDH“.
+type FeedbackActor struct{ UserID, Name string }
+
+// FeedbackRecord sind die Angaben des PDH-Vorgangs für das Beenden.
+type FeedbackRecord struct {
+	Closed     bool
+	ClosedAt   time.Time // resolved_at bzw. ended_at
+	Resolution string    // Ticket/Störung: resolution, Rüstzeit/Stillstand: note
+	Actor      FeedbackActor
+	System     bool // vom Systembenutzer des Abgleichs oder automatisch beendet
+}
+
+// ClosePlan sagt, was beim Beenden in die Fremdzeile geschrieben wird.
+type ClosePlan struct {
+	Skip   string            // Grund, wenn nichts zu schreiben ist: "condition" | "already" | ""
+	Own    bool              // Fremdzeile trägt schon unsere Werte aus Phase "sending"
+	Set    map[string]any    // für Dialect.UpdateRow
+	Text   map[string]string // dieselben Werte in Textform für close_state
+	EndOwn bool              // „Beendet am“ schreibt das PDH
+}
+
+// feedbackColumns liest die Spalten der Rückmeldung aus dem Aufbau; fehlt eine,
+// ist es ein Fehler (nie eine Teiländerung).
+func feedbackColumns(f *Feedback, t *TableInfo) (map[string]*Column, error) {
+	out := map[string]*Column{}
+	if t == nil {
+		return nil, errors.New("Rückmeldung: Aufbau der Tabelle ist nicht gelesen")
+	}
+	for _, name := range []string{f.DoneColumn, f.EndColumn, f.ByColumn} {
+		if name == "" {
+			continue
+		}
+		c, ok := findColumn(t, name)
+		if !ok {
+			return nil, fmt.Errorf("Rückmeldung: Spalte ‚%s‘ gibt es in ‚%s.%s‘ nicht", name, t.Schema, t.Name)
+		}
+		out[name] = c
+	}
+	return out, nil
+}
+
+// typedValue wandelt den Text eines Werts in den Typ der Spalte.
+func typedValue(c *Column, s string) any {
+	switch {
+	case isBitColumn(c):
+		if b, ok := bitValue(s); ok {
+			return b
+		}
+	case isNumberColumn(c):
+		if n, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil {
+			return n
+		}
+		if x, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil {
+			return x
+		}
+	}
+	return s
+}
+
+// valueText ist die Textform, in der die Spalte einen geschriebenen Wert zurückgibt.
+func valueText(c *Column, v any) string {
+	if tm, ok := v.(time.Time); ok {
+		return tm.UTC().Format(time.RFC3339Nano)
+	}
+	return foreignText(v)
+}
+
+// cellIs sagt, ob die Zelle den Wert in Textform trägt: Ja/Nein und Zahlen nach
+// dem Wert, Zeiten nach dem Zeitpunkt, sonst Text ohne Groß/Klein.
+func cellIs(c *Column, cell any, text string) bool {
+	got := foreignText(cell)
+	text = strings.TrimSpace(text)
+	if strings.EqualFold(got, text) {
+		return true
+	}
+	switch {
+	case isBitColumn(c):
+		a, ok1 := bitValue(got)
+		b, ok2 := bitValue(text)
+		return ok1 && ok2 && a == b
+	case isNumberColumn(c):
+		a, err1 := strconv.ParseFloat(got, 64)
+		b, err2 := strconv.ParseFloat(text, 64)
+		return err1 == nil && err2 == nil && a == b
+	case isClockColumn(c):
+		a, ok1 := parseTime(got)
+		b, ok2 := parseTime(text)
+		return ok1 && ok2 && a.Equal(b)
+	}
+	return false
+}
+
+// cellEmpty: die Zelle ist leer (NULL oder nur Leerraum).
+func cellEmpty(cell any) bool { return foreignText(cell) == "" }
+
+// PlanClose plant das Beenden einer Fremdzeile. row ist die gelesene Zeile
+// (Fremdspalte → Wert), st der Stand der Verknüpfung (nil = nie zurückgemeldet).
+// Ändert row und st nie. Fehlt eine Spalte im Aufbau, ist das ein Fehler.
+func PlanClose(f *Feedback, t *TableInfo, d Dialect, row map[string]any, rec FeedbackRecord, st *CloseState, loc *time.Location) (ClosePlan, error) {
+	if f == nil {
+		return ClosePlan{}, errors.New("Rückmeldung: nicht eingerichtet")
+	}
+	cols, err := feedbackColumns(f, t)
+	if err != nil {
+		return ClosePlan{}, err
+	}
+	// Stand „sending“: der Befehl ging vielleicht schon hinaus. Trägt die Zeile
+	// alle Werte, die wir schreiben wollten, ist sie unser.
+	if st != nil && st.Phase == "sending" && len(st.Values) > 0 {
+		own := true
+		for col, text := range st.Values {
+			c, ok := findColumn(t, col)
+			if !ok || !cellIs(c, row[col], text) {
+				own = false
+				break
+			}
+		}
+		if own {
+			return ClosePlan{Own: true, EndOwn: st.EndOwn, Set: map[string]any{}, Text: map[string]string{}}, nil
+		}
+	}
+	if only := f.Only.Normalize(); len(only.Any) > 0 {
+		if ok, _ := only.Match(row); !ok {
+			return ClosePlan{Skip: "condition"}, nil
+		}
+	}
+	switch {
+	case f.DoneColumn != "":
+		if cellIs(cols[f.DoneColumn], row[f.DoneColumn], f.DoneValue) {
+			return ClosePlan{Skip: "already"}, nil
+		}
+	case f.EndColumn != "":
+		if !cellEmpty(row[f.EndColumn]) {
+			return ClosePlan{Skip: "already"}, nil
+		}
+	case f.ByColumn != "":
+		if !cellEmpty(row[f.ByColumn]) {
+			return ClosePlan{Skip: "already"}, nil
+		}
+	}
+	pl := ClosePlan{Set: map[string]any{}, Text: map[string]string{}}
+	put := func(col string, v any) {
+		pl.Set[col] = v
+		pl.Text[col] = valueText(cols[col], v)
+	}
+	if f.DoneColumn != "" {
+		put(f.DoneColumn, typedValue(cols[f.DoneColumn], f.DoneValue))
+	}
+	if f.ByColumn != "" {
+		name := strings.TrimSpace(rec.Actor.Name)
+		if name == "" {
+			name = "PDH"
+		}
+		put(f.ByColumn, truncateFor(d, t, f.ByColumn, name))
+	}
+	if f.EndColumn != "" && cellEmpty(row[f.EndColumn]) {
+		if loc == nil {
+			loc = time.UTC
+		}
+		tm := rec.ClosedAt.Truncate(time.Second)
+		if strings.EqualFold(cols[f.EndColumn].Type, "smalldatetime") {
+			tm = rec.ClosedAt.Round(time.Minute)
+		}
+		put(f.EndColumn, foreignTime(t, f.EndColumn, d, tm, loc))
+		pl.EndOwn = true
+	}
+	if len(pl.Set) == 0 {
+		return ClosePlan{Skip: "already"}, nil
+	}
+	return pl, nil
+}
+
+// PlanReopen plant das Wiederöffnen: setzt zurück, was die Rückmeldung geschrieben
+// hat. nil, wenn das PDH nie beendet hat oder in einer Spalte inzwischen etwas
+// anderes steht (dann hat dort jemand weitergearbeitet – die Zeile bleibt
+// unberührt). Ändert row und st nie.
+func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *CloseState) (set map[string]any, err error) {
+	if f == nil {
+		return nil, errors.New("Rückmeldung: nicht eingerichtet")
+	}
+	cols, err := feedbackColumns(f, t)
+	if err != nil {
+		return nil, err
+	}
+	if st == nil {
+		return nil, nil
+	}
+	for col, text := range st.Values {
+		c, ok := findColumn(t, col)
+		if !ok || !cellIs(c, row[col], text) {
+			return nil, nil
+		}
+	}
+	nothing := func(c *Column) any {
+		if c.Nullable {
+			return nil
+		}
+		return ""
+	}
+	set = map[string]any{}
+	if _, ok := st.Values[f.DoneColumn]; ok && f.DoneColumn != "" {
+		c := cols[f.DoneColumn]
+		if f.OpenValue == "" && !isBitColumn(c) {
+			set[f.DoneColumn] = nothing(c)
+		} else {
+			set[f.DoneColumn] = typedValue(c, f.OpenValue)
+		}
+	}
+	if _, ok := st.Values[f.ByColumn]; ok && f.ByColumn != "" {
+		set[f.ByColumn] = nothing(cols[f.ByColumn])
+	}
+	if _, ok := st.Values[f.EndColumn]; ok && f.EndColumn != "" && st.EndOwn {
+		set[f.EndColumn] = nothing(cols[f.EndColumn])
+	}
+	if len(set) == 0 {
+		return nil, nil
+	}
+	return set, nil
+}
+
+// foldsInto sagt, ob die Maßnahme schon im Lösungstext steckt (dann geht nur der
+// Lösungstext hinaus): Leerraum und Zeilenumbrüche zählen nicht; die Lösung
+// beginnt mit der Maßnahme, oder die Maßnahme ist die Lösung, eine Leerzeile und
+// ein Zusatz („Beteiligt: …“). Eine längere Maßnahme als die Lösung ist nicht
+// gefaltet.
+func foldsInto(action, resolution string) bool {
+	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	a, r := norm(action), norm(resolution)
+	if a == "" || r == "" {
+		return false
+	}
+	if strings.HasPrefix(r, a) {
+		return true
+	}
+	raw := strings.ReplaceAll(action, "\r\n", "\n")
+	raw = strings.TrimSpace(raw)
+	res := strings.TrimSpace(strings.ReplaceAll(resolution, "\r\n", "\n"))
+	rest, ok := strings.CutPrefix(raw, res)
+	if !ok {
+		return false
+	}
+	lead := rest[:len(rest)-len(strings.TrimLeft(rest, " \t\n"))]
+	return strings.Count(lead, "\n") >= 2
 }
