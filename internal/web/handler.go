@@ -4551,7 +4551,7 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		case out.Place():
 			http.Redirect(w, r, "/?override_error=karte_ort", http.StatusFound)
 		case out.Blocked():
-			http.Redirect(w, r, "/?override_error=gebremst", http.StatusFound)
+			http.Redirect(w, r, "/?override_error="+overrideBlockedCode(out), http.StatusFound)
 		case out.Down():
 			http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		default:
@@ -4603,7 +4603,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	if !out.OK {
 		switch {
 		case out.Blocked():
-			http.Redirect(w, r, "/?override_error=gebremst", http.StatusFound)
+			http.Redirect(w, r, "/?override_error="+overrideBlockedCode(out), http.StatusFound)
 		case out.Down():
 			http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		default:

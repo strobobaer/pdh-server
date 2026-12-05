@@ -25,8 +25,13 @@ const keyAuthCardsTailnetOnly = "auth_cards_tailnet_only"
 // ersten Haken „Karten erlaubt“; bleibt, wenn der letzte Haken ohne Zutun eines Administrators wegfällt
 // (Übernahme aus UniFi/Omada). Dann gehen Karte und Namensauswahl nur noch an gekoppelten Terminals –
 // nie zurück auf „jede private Adresse“. Zurück auf „0“ nur, wenn ein Administrator den letzten Haken
-// selbst abwählt oder das Netz selbst löscht (network.go).
+// selbst abwählt oder das Netz selbst löscht (network.go). Fehlt der Stand, gilt eine vorhandene
+// Auswahl als ausdrücklich (cardNetsExplicit). Jede Änderung an den Haken „Karten erlaubt“ nimmt
+// die Sperre cardNetsLockName (lockCardNetsTx), damit zwei gleichzeitige Änderungen einander sehen.
 const keyAuthCardNetsExplicit = "auth_card_nets_explicit"
+
+// cardNetsLockName: Name der Transaktionssperre für Änderungen an den Kartennetzen.
+const cardNetsLockName = "auth_card_nets"
 
 const (
 	authNetsTTL       = 30 * time.Second // so lange gilt ein gelesener Stand je Server
@@ -192,8 +197,18 @@ func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {
 		return authNetConfig{Broken: true}
 	}
 	cfg.TailnetOnly = tailOnly != nil && strings.TrimSpace(*tailOnly) == "1"
-	cfg.CardsExplicit = explicit != nil && strings.TrimSpace(*explicit) == "1"
+	cfg.CardsExplicit = cardNetsExplicit(explicit, cfg)
 	return cfg
+}
+
+// cardNetsExplicit: Sind Kartennetze ausdrücklich gewählt? Gespeichert „1“/„0“ gilt. Fehlt der Stand
+// (Installationen von vor 0.82.112), gilt eine vorhandene Auswahl als ausdrücklich: Hat ein Netz den
+// Haken „Karten erlaubt“, wurde er bewusst gesetzt.
+func cardNetsExplicit(setting *string, cfg authNetConfig) bool {
+	if setting != nil {
+		return strings.TrimSpace(*setting) == "1"
+	}
+	return len(cfg.Cards) > 0 || cfg.CardsBad
 }
 
 // defaultPrivate: ohne Haken gilt eine private Adresse als innen und als Kartennetz – das Tailnet

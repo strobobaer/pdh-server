@@ -38,8 +38,8 @@ func authTestHash(pw string) string {
 	return string(b)
 }
 
-// countingThrottle zählt die Aufrufe, die schreiben. FailBoth zählt in beiden Zählern mit und
-// zusätzlich in failBoth.
+// countingThrottle zählt die Aufrufe, die schreiben. FailBoth zählt in beiden Zählern mit (ohne
+// Konto nur am Absender) und zusätzlich in failBoth.
 type countingThrottle struct {
 	throttleStore
 	mu                      sync.Mutex
@@ -48,13 +48,15 @@ type countingThrottle struct {
 	resets                  int
 }
 
-func (c *countingThrottle) FailBoth(ctx context.Context, akey, skey string, now time.Time) (throttleState, throttleState, error) {
+func (c *countingThrottle) FailBoth(ctx context.Context, akey string, skeys []string, now time.Time) (throttleState, throttleState, error) {
 	c.mu.Lock()
 	c.failBoth++
-	c.failAccount++
+	if akey != "" {
+		c.failAccount++
+	}
 	c.failSender++
 	c.mu.Unlock()
-	return c.throttleStore.FailBoth(ctx, akey, skey, now)
+	return c.throttleStore.FailBoth(ctx, akey, skeys, now)
 }
 
 func (c *countingThrottle) FailAccount(ctx context.Context, key string, now time.Time) (throttleState, error) {
@@ -91,7 +93,7 @@ func (failingThrottle) FailAccount(context.Context, string, time.Time) (throttle
 func (failingThrottle) FailSender(context.Context, string, time.Time) (throttleState, error) {
 	return throttleState{}, errThrottleDown
 }
-func (failingThrottle) FailBoth(context.Context, string, string, time.Time) (throttleState, throttleState, error) {
+func (failingThrottle) FailBoth(context.Context, string, []string, time.Time) (throttleState, throttleState, error) {
 	return throttleState{}, throttleState{}, errThrottleDown
 }
 func (failingThrottle) Reset(context.Context, string) error { return errThrottleDown }
@@ -321,7 +323,7 @@ func (writeFailThrottle) FailAccount(context.Context, string, time.Time) (thrott
 	return throttleState{}, errThrottleDown
 }
 
-func (writeFailThrottle) FailBoth(context.Context, string, string, time.Time) (throttleState, throttleState, error) {
+func (writeFailThrottle) FailBoth(context.Context, string, []string, time.Time) (throttleState, throttleState, error) {
 	return throttleState{}, throttleState{}, errThrottleDown
 }
 

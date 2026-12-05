@@ -430,6 +430,11 @@ func (h *Handler) NetworkSegmentSaveWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockCardNetsTx(ctx, tx); err != nil {
+		componentLog("netzwerk").Error().Err(err).Msg("netz speichern")
+		networkBack(w, r, "", "save")
+		return
+	}
 	notice := "seg-new"
 	inside, cards := seg.Inside, seg.Cards
 	if id == "" {
@@ -533,8 +538,11 @@ func (h *Handler) NetworkSegmentDeleteWeb(w http.ResponseWriter, r *http.Request
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var hadCards bool
-	err = tx.QueryRow(ctx, `DELETE FROM net_segments WHERE id = $1::uuid AND ($2 OR NOT (counts_inside OR cards_allowed))
-		RETURNING cards_allowed`, id, h.canServerConfig(r)).Scan(&hadCards)
+	err = lockCardNetsTx(ctx, tx)
+	if err == nil {
+		err = tx.QueryRow(ctx, `DELETE FROM net_segments WHERE id = $1::uuid AND ($2 OR NOT (counts_inside OR cards_allowed))
+			RETURNING cards_allowed`, id, h.canServerConfig(r)).Scan(&hadCards)
+	}
 	gone := errors.Is(err, pgx.ErrNoRows)
 	if err == nil && hadCards {
 		// Ein Administrator löscht das letzte Kartennetz selbst: wieder „jede private Adresse“, mit Hinweis.
@@ -562,6 +570,14 @@ func (h *Handler) NetworkSegmentDeleteWeb(w http.ResponseWriter, r *http.Request
 		componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Str("tabelle", "net_segments").Str("id", id).Msg("eintrag gelöscht")
 		networkBack(w, r, notice, "")
 	}
+}
+
+// lockCardNetsTx: Änderungen an den Haken „Karten erlaubt“ (Speichern, Löschen, Übernahme) laufen
+// nacheinander – sonst sähen zwei gleichzeitige Abwahlen je den Haken des anderen, und keine merkte,
+// dass sie den letzten entfernt. Die Sperre gilt bis zum Ende der Transaktion, auch über beide Server.
+func lockCardNetsTx(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, cardNetsLockName)
+	return err
 }
 
 // setCardNetsExplicitTx schreibt den Stand „Kartennetze ausdrücklich gewählt“ (keyAuthCardNetsExplicit)

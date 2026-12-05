@@ -92,7 +92,7 @@ func (h *Handler) TerminalCard(w http.ResponseWriter, r *http.Request) {
 		cardFail(w, http.StatusForbidden, out.Msg) // msgCardPlace oder msgCardBroken
 		return
 	case out.Blocked():
-		cardFail(w, http.StatusTooManyRequests, msgCardTooMany)
+		cardFail(w, http.StatusTooManyRequests, terminalBlockedText(out, msgCardTooMany))
 		return
 	case out.Down():
 		cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")

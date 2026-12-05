@@ -21,8 +21,14 @@ func TestTerminalLoginHandler(t *testing.T) {
 	h.tmpl = loadTestTemplates(t)
 	terminalTemplatePath = "../../web/templates/terminal.gohtml"
 	cardFailLimit = newFailLimiter(10, time.Minute)
+	// unbekannte Namen dieses Tests (nur als Prüfsumme gespeichert): nur die eigenen löschen
+	var unknown []string
+	for i := 0; i < 10; i++ {
+		unknown = append(unknown, "niemand"+string(rune('a'+i))+e.sfx)
+	}
+	unknownKeys := unknownAccountKeys(unknown...)
 	cleanThrottle := func() {
-		_, _ = e.pool.Exec(e.ctx, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:n:%' OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`) // unbekannte Namen: nur als Prüfsumme
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM auth_throttle WHERE key = ANY($1) OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, unknownKeys)
 	}
 	cleanThrottle()
 	t.Cleanup(func() { cardFailLimit = newFailLimiter(10, time.Minute); cleanThrottle() })

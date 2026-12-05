@@ -115,7 +115,7 @@ func TestDBThrottleFailBothAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad := "absender:zz-" + hex.EncodeToString(raw) // nicht komprimierbar, größer als ein Indexeintrag
-	if _, _, err := d.FailBoth(ctx, akey, bad, time.Now()); err == nil {
+	if _, _, err := d.FailBoth(ctx, akey, []string{bad}, time.Now()); err == nil {
 		_, _ = e.pool.Exec(ctx, `DELETE FROM auth_throttle WHERE key = $1`, bad)
 		t.Fatal("überlanger Absender: kein Fehler")
 	}
@@ -129,8 +129,41 @@ func TestDBThrottleFailBothAtomic(t *testing.T) {
 	// ohne Fehler: beide gezählt
 	skey := "absender:zz-fb" + e.sfx
 	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM auth_throttle WHERE key = $1`, skey) })
-	acc, snd, err := d.FailBoth(ctx, akey, skey, time.Now())
+	acc, snd, err := d.FailBoth(ctx, akey, []string{skey}, time.Now())
 	if err != nil || acc.Fails != 1 || snd.Fails != 1 {
 		t.Fatalf("beide: %+v %+v %v", acc, snd, err)
+	}
+}
+
+// G1: Die zweite Stufe (/64) zählt in der Datenbank mit ihrer höheren Grenze; ohne Konto zählt nur
+// der Absender.
+func TestDBThrottleSenderNetLimit(t *testing.T) {
+	e := newATEnv(t)
+	ctx := context.Background()
+	d := &dbThrottle{db: e.pool}
+	addr := "absender:2001:db8:zz::" + e.sfx[len(e.sfx)-4:]
+	nkey := senderNetPrefix + "2001:db8:zz" + e.sfx + "::/64"
+	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM auth_throttle WHERE key = ANY($1)`, []string{addr, nkey}) })
+	now := time.Now()
+	var snd throttleState
+	for i := 0; i < senderMaxFails; i++ {
+		var err error
+		if _, snd, err = d.FailBoth(ctx, "", []string{addr, nkey}, now.Add(time.Duration(i)*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if snd.Fails != senderMaxFails || snd.BlockedUntil.IsZero() {
+		t.Fatalf("Adresse nach %d: %+v", senderMaxFails, snd)
+	}
+	if until, _ := d.Blocked(ctx, nkey, now.Add(time.Second)); !until.IsZero() {
+		t.Error("das /64 ist nach 20 Fehlversuchen noch nicht gesperrt")
+	}
+	for i := senderMaxFails; i < senderNetMaxFails; i++ {
+		if _, err := d.FailSender(ctx, nkey, now.Add(time.Duration(i)*time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if until, _ := d.Blocked(ctx, nkey, now.Add(time.Second)); until.IsZero() {
+		t.Errorf("das /64 nach %d Fehlversuchen nicht gesperrt", senderNetMaxFails)
 	}
 }

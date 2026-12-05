@@ -2,10 +2,12 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"pdh/internal/core/users"
 )
@@ -37,12 +39,20 @@ const (
 // authReasonQueue: zu viele Wartende an Absender oder Konto, oder die Anfrage wurde abgebrochen.
 const authReasonQueue = "gebremst_warteschlange"
 
-// Längste Eingaben: Ein längerer Anmeldename (E-Mail höchstens 254 Zeichen) oder eine längere
-// Kartennummer ist immer ungültig und zählt als Fehlversuch des Absenders – ohne Nachschlagen.
+// Längste Eingaben in Zeichen (ohne Leerzeichen am Rand), wie die Spalten: Anmeldename höchstens so
+// lang wie users.email (VARCHAR(255); users.username ist VARCHAR(50)), Kartennummer wie
+// users.rfid_uid (VARCHAR(100)). Was länger ist, kann zu keinem Konto passen: immer ungültig, ein
+// Fehlversuch des Absenders – ohne Nachschlagen.
 const (
-	authIdentMax = 254
-	authCardMax  = 64
+	authIdentMax = 255
+	authCardMax  = 100
 )
+
+// authTooLong: mehr als max Zeichen (ohne Leerzeichen am Rand)?
+func authTooLong(s string, max int) bool {
+	s = strings.TrimSpace(s)
+	return len(s) > max && utf8.RuneCountInString(s) > max
+}
 
 // authCountTimeout: so lange darf das Zählen eines ausgeführten Vergleichs dauern – unabhängig
 // davon, ob die Anfrage inzwischen abgebrochen ist.
@@ -168,16 +178,13 @@ func (h *Handler) checkCurrentPassword(r *http.Request, u *users.User, current s
 	return h.verifyPassword(r, "", current, "passwort-aendern", func(context.Context) *users.User { return u }, nil)
 }
 
-// authLogLogin: der Anmeldename fürs Protokoll – höchstens authIdentMax Zeichen.
+// authLogLogin: der Anmeldename fürs Protokoll – höchstens authIdentMax Zeichen; „…“ nur, wenn
+// wirklich gekürzt wurde.
 func authLogLogin(s string) string {
-	if len(s) <= authIdentMax {
+	if len(s) <= authIdentMax || utf8.RuneCountInString(s) <= authIdentMax {
 		return s
 	}
-	r := []rune(s)
-	if len(r) > authIdentMax {
-		r = r[:authIdentMax]
-	}
-	return string(r) + "…"
+	return string([]rune(s)[:authIdentMax]) + "…"
 }
 
 // authReject füllt ein abgelehntes Ergebnis und schreibt genau einen Protokolleintrag (ohne Passwort
@@ -210,7 +217,8 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	o := h.requestOrigin(r)
 	out := authOutcome{Origin: o}
 	store := h.authThrottle()
-	skey := senderKey(o)
+	skeys := senderKeys(o)
+	skey := skeys[0]
 
 	reject := func(kind, reason string, wait time.Duration, u *users.User) authOutcome {
 		return authReject(r, out, method, identifier, kind, reason, wait, u)
@@ -219,6 +227,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	// 0. Je Absender und je Konto nacheinander (immer erst Absender, dann Konto): Sonst kämen viele
 	// gleichzeitige Anfragen alle an der Bremse vorbei, bevor der erste Fehlversuch gezählt ist.
 	// Zu viele Wartende oder eine abgebrochene Anfrage: ohne Vergleich und ohne Zählen abweisen.
+	// Die Warteschlange gilt je Adresse (die erste Stufe).
 	relS, ok := h.authLock.acquire(ctx, skey)
 	if !ok {
 		return reject(authWait, authReasonQueue, time.Minute, nil)
@@ -226,20 +235,15 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	defer relS()
 	now := h.authNow() // für die Absender-Prüfung; nach dem Warten auf die Konto-Sperre neu gelesen
 
-	// 1. Absender gesperrt? Dann weder nachschlagen noch vergleichen noch zählen.
-	until, err := store.Blocked(ctx, skey, now)
-	if err != nil {
-		componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
-		return reject(authDown, "bremse nicht lesbar", 0, nil)
-	}
-	if until.After(now) {
-		return reject(authWait, "absender gesperrt", until.Sub(now), nil)
+	// 1. Absender gesperrt (Adresse oder ihr /64)? Dann weder nachschlagen noch vergleichen noch zählen.
+	if res, stop := h.authSenderBlocked(ctx, store, skeys, now, reject); stop {
+		return res
 	}
 
 	// 1b. Zu langer Anmeldename: immer ungültig, ohne Nachschlagen und Vergleich – ein Fehlversuch des
 	// Absenders (ein Konto gibt es dazu nicht).
-	if len(identifier) > authIdentMax {
-		return h.authFailSender(r, store, skey, now, func(wait time.Duration) authOutcome {
+	if authTooLong(identifier, authIdentMax) {
+		return h.authFailSender(r, store, skeys, now, func(wait time.Duration) authOutcome {
 			res := reject(authBad, "anmeldename zu lang", 0, nil)
 			res.Wait = wait
 			return res
@@ -259,7 +263,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	}
 	defer relA()
 	now = h.authNow() // Das Warten auf die Konto-Sperre kann dauern: die Zeit dahinter gilt für Prüfung und Zählen.
-	until, err = store.Blocked(ctx, akey, now)
+	until, err := store.Blocked(ctx, akey, now)
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
 		return reject(authDown, "bremse nicht lesbar", 0, u)
@@ -277,30 +281,38 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	if verify == nil {
 		verify = users.VerifyPassword
 	}
-	// Ab hier ist verglichen: Zählen und Zurücksetzen hängen nicht mehr an der Anfrage.
+	// Darf die Person hier angemeldet werden (Spiegel)? Für jedes gefundene Konto vor dem Vergleich
+	// und unabhängig von dessen Ergebnis – sonst verriete die Laufzeit, ob das Passwort stimmt.
+	allowed, denied := true, ""
+	if accept != nil && u != nil {
+		allowed, denied = accept(u)
+	}
+	match := verify(hash, password)
+	// Ab hier ist verglichen: Zählen und Zurücksetzen hängen nicht mehr an der Anfrage; ihre Frist
+	// beginnt erst jetzt.
 	cctx, cancel := authCountCtx(ctx)
 	defer cancel()
 	reason := "falsches passwort"
 	if u == nil {
 		reason = "benutzer nicht gefunden"
 	}
-	if verify(hash, password) {
-		allowed := true
-		if accept != nil {
-			allowed, reason = accept(u)
+	if match && allowed {
+		if err := store.Reset(cctx, akey); err != nil {
+			// Das Passwort stimmt; ein nicht gelöschter Zähler ist kein Grund, die Anmeldung zu verweigern.
+			componentLog("auth").Warn().Err(err).Msg("bremse: zähler nicht zurückgesetzt")
 		}
-		if allowed {
-			if err := store.Reset(cctx, akey); err != nil {
-				// Das Passwort stimmt; ein nicht gelöschter Zähler ist kein Grund, die Anmeldung zu verweigern.
-				componentLog("auth").Warn().Err(err).Msg("bremse: zähler nicht zurückgesetzt")
-			}
-			out.OK, out.User = true, u
-			return out
-		}
+		out.OK, out.User = true, u
+		return out
+	}
+	if match {
+		reason = denied
 	}
 
-	// 5. falsch (oder hier nicht zugelassen): Konto und Absender zählen – beide zusammen
-	acc, snd, err := store.FailBoth(cctx, akey, skey, now)
+	// 5. falsch (oder hier nicht zugelassen): Konto und Absender zählen – alle zusammen
+	acc, snd, err := store.FailBoth(cctx, akey, skeys, now)
+	if errors.Is(err, errThrottleFull) {
+		return reject(authWait, authReasonQueue, time.Minute, u)
+	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
 		return reject(authDown, "bremse nicht schreibbar", 0, u)
@@ -319,13 +331,41 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	return res
 }
 
+// authSenderBlocked: Ist einer der Absender-Schlüssel gesperrt (Adresse oder ihr /64)? stop: Die
+// Anfrage ist mit res beantwortet.
+func (h *Handler) authSenderBlocked(ctx context.Context, store throttleStore, skeys []string, now time.Time,
+	reject func(kind, reason string, wait time.Duration, u *users.User) authOutcome) (res authOutcome, stop bool) {
+	var until time.Time
+	reason := ""
+	for _, k := range skeys {
+		t, err := store.Blocked(ctx, k, now)
+		if err != nil {
+			componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
+			return reject(authDown, "bremse nicht lesbar", 0, nil), true
+		}
+		if t.After(until) {
+			until, reason = t, "absender gesperrt"
+			if strings.HasPrefix(k, senderNetPrefix) {
+				reason = "absender-netz gesperrt"
+			}
+		}
+	}
+	if until.After(now) {
+		return reject(authWait, reason, until.Sub(now), nil), true
+	}
+	return authOutcome{}, false
+}
+
 // authFailSender zählt einen Fehlversuch nur am Absender (Karte, zu lange Eingabe) und liefert das
 // Ergebnis von bad mit der Wartezeit für Retry-After; kann nicht gezählt werden, „gestört“.
-func (h *Handler) authFailSender(r *http.Request, store throttleStore, skey string, now time.Time,
+func (h *Handler) authFailSender(r *http.Request, store throttleStore, skeys []string, now time.Time,
 	bad func(wait time.Duration) authOutcome, reject func(kind, reason string, wait time.Duration, u *users.User) authOutcome) authOutcome {
 	cctx, cancel := authCountCtx(r.Context())
 	defer cancel()
-	snd, err := store.FailSender(cctx, skey, now)
+	_, snd, err := store.FailBoth(cctx, "", skeys, now)
+	if errors.Is(err, errThrottleFull) {
+		return reject(authWait, authReasonQueue, time.Minute, nil)
+	}
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
 		return reject(authDown, "bremse nicht schreibbar", 0, nil)
@@ -386,25 +426,20 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 
 	// 2. Absender gesperrt? (nacheinander je Absender, derselbe Schlüssel wie bei Passwörtern)
 	store := h.authThrottle()
-	skey := senderKey(o)
-	rel, ok := h.authLock.acquire(ctx, skey)
+	skeys := senderKeys(o)
+	rel, ok := h.authLock.acquire(ctx, skeys[0])
 	if !ok {
 		return reject(authWait, authReasonQueue, time.Minute, nil)
 	}
 	defer rel()
 	now := h.authNow()
-	until, err := store.Blocked(ctx, skey, now)
-	if err != nil {
-		componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
-		return reject(authDown, "bremse nicht lesbar", 0, nil)
-	}
-	if until.After(now) {
-		return reject(authWait, "absender gesperrt", until.Sub(now), nil)
+	if res, stop := h.authSenderBlocked(ctx, store, skeys, now, reject); stop {
+		return res
 	}
 
 	// 2b. Zu lange Kartennummer: ungültig, ohne Nachschlagen – ein Fehlversuch des Absenders.
-	if len(uid) > authCardMax {
-		return h.authFailSender(r, store, skey, now, unknown("kartennummer zu lang"), reject)
+	if authTooLong(uid, authCardMax) {
+		return h.authFailSender(r, store, skeys, now, unknown("kartennummer zu lang"), reject)
 	}
 
 	// 3. Nachschlagen
@@ -413,13 +448,20 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 		componentLog("auth").Error().Err(err).Str("verfahren", method).Msg("karte nachschlagen")
 		return reject(authDown, "karte nachschlagen", 0, nil)
 	}
-	if err != nil || u == nil || !u.Active || u.IsSystemUser {
-		return h.authFailSender(r, store, skey, now, unknown("karte unbekannt oder nicht zulässig"), reject)
+	if err != nil {
+		u = nil
 	}
-	if accept != nil {
-		if allowed, reason := accept(u); !allowed {
-			return h.authFailSender(r, store, skey, now, unknown(reason), reject)
-		}
+	// Spiegel: Für jede gefundene Karte die Rechte abfragen, auch wenn sie danach nicht gilt (inaktiv,
+	// Systembenutzer) – die Laufzeit hängt dann nicht davon ab, ob die Karte gilt.
+	allowed, denied := true, ""
+	if accept != nil && u != nil {
+		allowed, denied = accept(u)
+	}
+	if u == nil || !u.Active || u.IsSystemUser {
+		return h.authFailSender(r, store, skeys, now, unknown("karte unbekannt oder nicht zulässig"), reject)
+	}
+	if !allowed {
+		return h.authFailSender(r, store, skeys, now, unknown(denied), reject)
 	}
 	out.OK, out.User = true, u
 	return out
@@ -534,7 +576,9 @@ func (h *Handler) issueSessionWith(u *users.User, ttl time.Duration, amr string,
 
 // apiLoginCheck ist der Prüfer für POST /api/v1/users/login (users.Handler.LoginCheck).
 func (h *Handler) apiLoginCheck(r *http.Request, identifier, password string) (string, *users.User, int, string) {
-	out := h.checkPassword(r, identifier, password, "api")
+	// Am Spiegel, der nur Administratoren zulässt: richtiges Passwort eines anderen wie ein falsches
+	// (gleiche Antwort 401, gleiches Zählen) – wie auf der Anmeldeseite (mirror.go).
+	out := h.checkPasswordAt(r, identifier, password, "api", h.mirrorLoginAccept(r))
 	switch {
 	case out.Blocked():
 		users.SetRetryAfter(r, out.Wait)

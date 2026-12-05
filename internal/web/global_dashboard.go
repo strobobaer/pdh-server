@@ -506,10 +506,10 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 
 	if h.boardPickAllowed(r) {
 		data.Actors = h.boardActors(ctx)
-	} else if ok, _ := h.cardPlaceOK(r); !ok {
+	} else if ok, why := h.cardPlaceOK(r); !ok {
 		data.Self = h.boardSelf(r) != nil
 		if !data.Self {
-			data.Place, data.PlaceText = true, tr(h.requestLang(r), msgBoardPlace)
+			data.Place, data.PlaceText = true, tr(h.requestLang(r), boardPlaceText(why))
 		}
 	}
 

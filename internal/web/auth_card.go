@@ -17,6 +17,32 @@ const msgCardBroken = "Anmeldung mit Karte ist gerade gestört – bitte mit Pas
 // msgBoardPlace: Leitstand, wenn weder Karte noch Auswahl erlaubt sind und niemand angemeldet ist.
 const msgBoardPlace = "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl."
 
+// boardPlaceText: Hinweis am Leitstand, wenn Karte und Auswahl hier nicht gelten – bei gestörter
+// Netz-Einstellung deren Text.
+func boardPlaceText(why string) string {
+	if why == msgCardBroken {
+		return msgCardBroken
+	}
+	return msgBoardPlace
+}
+
+// terminalBlockedText: Text am Terminal für eine gebremste Anmeldung – bei voller Warteschlange
+// msgAuthBusy (sagt nichts über Fehlversuche), sonst der Text des Terminals.
+func terminalBlockedText(out authOutcome, tooMany string) string {
+	if out.Reason == authReasonQueue {
+		return msgAuthBusy
+	}
+	return tooMany
+}
+
+// overrideBlockedCode: Kennung für ?override_error= bei einer gebremsten Override-Anmeldung.
+func overrideBlockedCode(out authOutcome) string {
+	if out.Reason == authReasonQueue {
+		return "warteschlange"
+	}
+	return "gebremst"
+}
+
 // cardPlaceRule sagt, ob an dieser Stelle mit Karte (oder Namensauswahl) gehandelt werden darf.
 // paired: Die Anfrage kommt von einem gekoppelten, aktiven Terminal (Geräte-Token).
 //   - Einstellungen nicht lesbar (cfg.Broken): nirgends, auch nicht am gekoppelten Terminal.

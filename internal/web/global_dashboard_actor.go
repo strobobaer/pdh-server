@@ -77,11 +77,11 @@ func (h *Handler) boardSelf(r *http.Request) *coreusers.User {
 func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *coreusers.User, how string, err error) {
 	userID, rfidUID = strings.TrimSpace(userID), strings.TrimSpace(rfidUID)
 	lang := h.requestLang(r)
-	if ok, _ := h.cardPlaceOK(r); !ok {
+	if ok, why := h.cardPlaceOK(r); !ok {
 		if u := h.boardSelf(r); u != nil {
 			return u, "Anmeldung", nil
 		}
-		return nil, "", errors.New(tr(lang, msgBoardPlace))
+		return nil, "", errors.New(tr(lang, boardPlaceText(why)))
 	}
 	switch {
 	case userID != "":

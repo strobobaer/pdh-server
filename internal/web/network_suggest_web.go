@@ -464,6 +464,9 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockCardNetsTx(ctx, tx); err != nil {
+		return err
+	}
 	key := h.networkKey()
 	var clearedNets []string // Nachrichten an die Administratoren, erst nach dem Speichern
 	cardsCleared := false    // mindestens ein Haken „Karten erlaubt“ ohne Zutun eines Administrators entfernt
@@ -626,22 +629,33 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 	h.forgetAuthNets()
 	if len(clearedNets) > 0 {
 		// Hat danach kein Netz mehr den Haken „innerhalb“, gilt wieder jede private Adresse als innerhalb;
-		// ohne Kartennetz gehen Karten nur noch an gekoppelten Terminals – das sagt die Nachricht
+		// ohne Kartennetz sagt die Nachricht, was jetzt für Karten gilt (adoptCardsNote)
 		extra := ""
 		var anyIn, anyCards bool
 		if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM net_segments WHERE counts_inside), EXISTS (SELECT 1 FROM net_segments WHERE cards_allowed)`).Scan(&anyIn, &anyCards) == nil {
 			if !anyIn {
 				extra += " Kein Netz ist mehr als innerhalb markiert – bis wieder ein Haken gesetzt ist, gilt jede private Adresse als innerhalb."
 			}
-			if !anyCards {
-				extra += " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, gehen Karte und Namensauswahl nur noch an gekoppelten Terminals."
-			}
+			extra += adoptCardsNote(anyCards, h.authNets(ctx))
 		}
 		for _, msg := range clearedNets {
 			h.notifyAdmins(context.WithoutCancel(ctx), msg+extra)
 		}
 	}
 	return nil
+}
+
+// adoptCardsNote: Zusatz der Nachricht nach einer Übernahme, wenn kein Netz mehr den Haken „Karten
+// erlaubt“ hat – je nachdem, ob Kartennetze ausdrücklich gewählt sind (dann nur gekoppelte Terminals)
+// oder nie gewählt wurden (dann weiter jede private Adresse).
+func adoptCardsNote(anyCards bool, cfg authNetConfig) string {
+	switch {
+	case anyCards || cfg.Broken:
+		return ""
+	case cfg.CardsExplicit:
+		return " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, gehen Karte und Namensauswahl nur noch an gekoppelten Terminals."
+	}
+	return " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, darf jede private Adresse Karten anmelden."
 }
 
 func netCount(rows []netSuggRow) (nets, wlans int) {

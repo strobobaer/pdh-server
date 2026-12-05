@@ -341,6 +341,65 @@ func keepCardNetsExplicit(t *testing.T, h *Handler, pool interface {
 	})
 }
 
+// G5: Bestand ohne gespeicherten Stand – ein Netz mit Haken gilt als ausdrücklich gewählt. Änderungen an
+// den Kartennetzen warten auf die Sperre cardNetsLockName.
+func TestCardNetsLegacyAndLockIntegration(t *testing.T) {
+	h, pool, _ := itNetPageEnv(t)
+	h.hasPermHook = func(_ *http.Request, p string) bool { return p != "" }
+	ctx := context.Background()
+	keepCardNetsExplicit(t, h, pool)
+	var others int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM net_segments WHERE cards_allowed`).Scan(&others)
+	if others > 0 {
+		t.Skipf("%d Netze mit Haken „Karten erlaubt“ in der Testdatenbank", others)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keyAuthCardNetsExplicit); err != nil {
+		t.Fatal(err)
+	}
+	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
+	name := "ZZ-Bestand " + sfx
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM net_segments WHERE name = $1`, name) })
+	// wie vor dem Update: Netz mit Haken, aber kein Stand
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO net_segments (name, subnet, cards_allowed) VALUES ($1, '10.99.71.0/24', true) RETURNING id::text`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	h.forgetAuthNets()
+	if cfg := h.authNets(ctx); !cfg.CardsExplicit || cfg.NoCardNets() {
+		t.Fatalf("Bestand mit Kartennetz: %+v", cfg)
+	}
+	// eine laufende Änderung hält das Speichern auf, bis sie fertig ist
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, cardNetsLockName); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan string, 1)
+	go func() {
+		w := netAuthDo(h.NetworkSegmentSaveWeb, id, users.RoleAdmin, url.Values{"name": {name}, "subnet": {"10.99.71.0/24"}})
+		done <- w.Header().Get("Location")
+	}()
+	select {
+	case l := <-done:
+		t.Fatalf("Speichern lief trotz Sperre durch: %s", l)
+	case <-time.After(400 * time.Millisecond):
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case l := <-done:
+		if !strings.Contains(l, "n=cards-private") {
+			t.Errorf("nach der Sperre: %s", l)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Speichern hängt")
+	}
+}
+
 // Kartennetze ausdrücklich gewählt (F7): Der erste Haken setzt den Stand; fällt der letzte Haken durch
 // eine Übernahme aus dem Controller weg, gehen Karten nur noch an gekoppelten Terminals. Wählt ein
 // Administrator den letzten Haken selbst ab oder löscht das Netz, gilt wieder „jede private Adresse“ –

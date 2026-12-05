@@ -104,7 +104,7 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 		out := h.checkPassword(r, user, in.Password, "terminal-"+in.Kind)
 		switch {
 		case out.Blocked():
-			cardFail(w, http.StatusTooManyRequests, msgLoginTooMany)
+			cardFail(w, http.StatusTooManyRequests, terminalBlockedText(out, msgLoginTooMany))
 			return
 		case out.Down():
 			cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
@@ -125,7 +125,7 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 			cardFail(w, http.StatusForbidden, out.Msg) // msgCardPlace oder msgCardBroken
 			return
 		case out.Blocked():
-			cardFail(w, http.StatusTooManyRequests, msgLoginTooMany)
+			cardFail(w, http.StatusTooManyRequests, terminalBlockedText(out, msgLoginTooMany))
 			return
 		case out.Down():
 			cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")

@@ -23,48 +23,7 @@ import (
 
 // Korrekturwelle der Schlussprüfung (0.82.112): je Punkt F1–F10 die Tests.
 
-// ---- F1: IPv6-Absender je /64, Hinweise zu unbekannten Namen begrenzt ----
-
-func TestSenderKeyIPv6OutsideUsesPrefix(t *testing.T) {
-	out := func(s string) requestOrigin { return classifyOrigin(mustAddr(s), viaProxy, authNetConfig{}) }
-	a, b := senderKey(out("2001:db8:1:2::5")), senderKey(out("2001:db8:1:2:ffff:1:2:3"))
-	if a != b || a != "absender:2001:db8:1:2::/64" {
-		t.Fatalf("gleiches /64 von außen: %q %q", a, b)
-	}
-	if c := senderKey(out("2001:db8:1:3::5")); c == a {
-		t.Errorf("anderes /64 muss anders zählen: %q", c)
-	}
-	if got := senderKey(out("203.0.113.7")); got != "absender:203.0.113.7" {
-		t.Errorf("IPv4 bleibt die volle Adresse: %q", got)
-	}
-	// im Firmennetz, im Tailnet und Link-Local: volle Adresse (ein /64 ist dort ein ganzes Netz)
-	for _, s := range []string{"fd00:20::5", "fd7a:115c:a1e0:ab12::5", "fe80::1"} {
-		o := classifyOrigin(mustAddr(s), viaDirect, authNetConfig{})
-		if got := senderKey(o); got != "absender:"+s {
-			t.Errorf("%s: %q", s, got)
-		}
-	}
-	if got := senderKey(requestOrigin{}); got != "absender:unbekannt" {
-		t.Errorf("ohne Adresse: %q", got)
-	}
-}
-
-// Wechselnde Adressen aus demselben /64 teilen sich die Absenderbremse.
-func TestCheckPasswordSenderLimitIPv6Rotation(t *testing.T) {
-	h, _, _ := authTestHandler(t)
-	for i := 0; i < senderMaxFails; i++ {
-		ip := fmt.Sprintf("2001:db8:7:7:%x::1", i+1)
-		if out := h.checkPassword(outsideReq(ip), fmt.Sprintf("zz-rot-%d", i), "falsch", "passwort"); out.Blocked() {
-			t.Fatalf("Versuch %d schon gebremst", i+1)
-		}
-	}
-	if out := h.checkPassword(outsideReq("2001:db8:7:7:abcd::9"), "zz-brems", "richtig", "passwort"); out.OK || !out.Blocked() {
-		t.Fatalf("neue Adresse im selben /64 muss gesperrt sein: %+v", out)
-	}
-	if out := h.checkPassword(outsideReq("2001:db8:7:8::1"), "zz-brems", "richtig", "passwort"); !out.OK {
-		t.Fatalf("anderes /64 bleibt frei: %+v", out)
-	}
-}
+// ---- F1: Hinweise zu unbekannten Namen begrenzt (IPv6-Absender: auth_fix2_test.go, G1) ----
 
 // Hinweise an die Administratoren zu unbekannten Anmeldenamen: höchstens einer je Stunde, egal wie
 // viele Namen. Bekannte Konten melden weiter je Konto.
@@ -187,14 +146,14 @@ func (c ctxThrottle) FailSender(ctx context.Context, key string, now time.Time) 
 	return c.countingThrottle.FailSender(ctx, key, now)
 }
 
-func (c ctxThrottle) FailBoth(ctx context.Context, akey, skey string, now time.Time) (throttleState, throttleState, error) {
+func (c ctxThrottle) FailBoth(ctx context.Context, akey string, skeys []string, now time.Time) (throttleState, throttleState, error) {
 	if err := ctx.Err(); err != nil {
 		return throttleState{}, throttleState{}, err
 	}
 	if _, ok := ctx.Deadline(); !ok {
 		return throttleState{}, throttleState{}, errors.New("ohne Zeitlimit")
 	}
-	return c.countingThrottle.FailBoth(ctx, akey, skey, now)
+	return c.countingThrottle.FailBoth(ctx, akey, skeys, now)
 }
 
 func TestCheckPasswordCountsAfterCancel(t *testing.T) {

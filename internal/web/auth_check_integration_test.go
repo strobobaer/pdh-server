@@ -35,13 +35,26 @@ func authAccount(e *atEnv, name, role, pw string, system bool) (uid, login strin
 	e.must(err)
 	e.exec(`UPDATE users SET password_hash = $2, first_name = $3, last_name = 'Brems' WHERE id = $1::uuid`, uid, string(hash), "ZZ"+name+e.sfx)
 	login = name + e.sfx
+	// unbekannte Namen dieses Tests (nur als Prüfsumme gespeichert): nur die eigenen löschen
+	unknown := unknownAccountKeys(login, login+"@x", "zz-gibtsnicht"+e.sfx)
 	clean := func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1 OR key LIKE 'konto:%:n:%' OR key LIKE 'absender:203.0.113.%' OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, uid) // unbekannte Namen: nur noch als Prüfsumme, deshalb alle
+		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1 OR key = ANY($2) OR key LIKE 'absender:203.0.113.%' OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, uid, unknown)
 	}
 	clean()
 	e.t.Cleanup(clean)
 	return uid, login
+}
+
+// unknownAccountKeys: Schlüssel der Bremse für unbekannte Anmeldenamen in allen Zonen.
+func unknownAccountKeys(names ...string) []string {
+	var keys []string
+	for _, n := range names {
+		for _, z := range []string{"innen", "aussen", "server"} {
+			keys = append(keys, accountKey(z, "", n))
+		}
+	}
+	return keys
 }
 
 func authCountMessages(e *atEnv, adminID, needle string) int {

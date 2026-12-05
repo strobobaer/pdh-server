@@ -36,19 +36,39 @@ func isTailnetAddr(a netip.Addr) bool {
 	return false
 }
 
-// senderKey ist der Schlüssel für Bremsen und Zähler je Absender. Eine öffentliche IPv6-Adresse
-// von außerhalb zählt mit ihrem ganzen /64: Jeder Anschluss hat mindestens so viele Adressen und
-// könnte sonst je Versuch eine neue nehmen. Im Firmennetz, im Tailnet und bei Link-Local ist ein
-// /64 dagegen ein ganzes Netz vieler Geräte – dort zählt die volle Adresse, ebenso bei IPv4.
+// senderKey ist der Schlüssel für Bremsen, Zähler und Warteschlange je Absender: immer die volle
+// Adresse (IPv4 und IPv6).
 func senderKey(o requestOrigin) string {
 	a := normAddr(o.Addr)
 	if !a.IsValid() {
 		return "absender:unbekannt"
 	}
-	if a.Is6() && !o.Inside && a.IsGlobalUnicast() && !a.IsPrivate() && !isTailnetAddr(a) {
-		return "absender:" + netip.PrefixFrom(a, 64).Masked().String()
-	}
 	return "absender:" + a.String()
+}
+
+// senderNetPrefix: Schlüsselanfang der zweiten Stufe – das /64 einer öffentlichen IPv6-Adresse.
+const senderNetPrefix = "absender-netz:"
+
+// senderNetKey: Eine öffentliche IPv6-Adresse von außerhalb zählt zusätzlich mit ihrem ganzen /64,
+// mit höherer Grenze (senderNetMaxFails): Jeder Anschluss hat so viele Adressen und könnte sonst je
+// Versuch eine neue nehmen. Die erste Stufe bleibt je Adresse – ein einzelnes Gerät mit altem
+// Passwort sperrt so nicht alle, die über dasselbe /64 kommen (z. B. die Firma über Cloudflare).
+// Im Firmennetz, im Tailnet, bei ULA und Link-Local ist ein /64 ein ganzes Netz vieler Geräte – dort
+// gibt es keine zweite Stufe, ebenso bei IPv4. "" = keine zweite Stufe.
+func senderNetKey(o requestOrigin) string {
+	a := normAddr(o.Addr)
+	if a.IsValid() && a.Is6() && !o.Inside && a.IsGlobalUnicast() && !a.IsPrivate() && !isTailnetAddr(a) {
+		return senderNetPrefix + netip.PrefixFrom(a, 64).Masked().String()
+	}
+	return ""
+}
+
+// senderKeys: alle Absender-Schlüssel einer Anfrage, die volle Adresse immer zuerst.
+func senderKeys(o requestOrigin) []string {
+	if nk := senderNetKey(o); nk != "" {
+		return []string{senderKey(o), nk}
+	}
+	return []string{senderKey(o)}
 }
 
 func normAddr(a netip.Addr) netip.Addr {
