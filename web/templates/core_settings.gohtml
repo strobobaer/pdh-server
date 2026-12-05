@@ -1,14 +1,14 @@
 {{template "base" .}}
 {{define "content"}}
 <div style="margin-bottom:18px">
-  <h1 style="font-size:19px;font-weight:600">Core-Einstellungen</h1>
+  {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Core-Einstellungen</h1>{{end}}
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Systemweite Einstellungen und Updates</p>
   {{template "origin_hint" .Origin}}
 </div>
 
 {{if .Notice}}<div class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}
 
-<div class="card" style="margin-bottom:14px">
+{{if not .NewFrame}}<div class="card" style="margin-bottom:14px">
   <div class="card-title">Verwaltung</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     {{if .CanManageUsers}}<a href="/users" class="btn" style="font-size:12px"><i class="ti ti-users"></i> Benutzerverwaltung</a>{{end}}
@@ -26,10 +26,10 @@
     {{if .CanCode}}<a href="/code/" target="_blank" rel="noopener" class="btn" style="font-size:12px" title="VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab"><i class="ti ti-code"></i> Code-Editor (code-server)</a>
     {{range .AdminTools}}<a href="{{.Prefix}}/" target="_blank" rel="noopener" class="btn" style="font-size:12px" title="Öffnet in einem neuen Tab – nur Administratoren"><i class="ti {{.Icon}}"></i> {{.Label}}</a>{{end}}{{end}}
   </div>
-</div>
+</div>{{end}}
 
 {{with .Defaults}}{{if .Allowed}}
-<div class="card" id="defaults" style="margin-bottom:14px">
+{{if $.Sec "vorgaben"}}<div class="card" id="defaults" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-users-group"></i> Standards für alle</span></div>
   <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Richte Darstellung, Menü und Dashboard bei dir ein und übernimm sie hier als Standard. Alle, die nichts Eigenes gespeichert haben, sehen dann deinen Stand; jeder kann danach für sich weiter anpassen. Der Leitstand zeigt immer die Standard-Darstellung.</p>
   <div class="df-rows">
@@ -74,11 +74,11 @@
 .df-t a{color:var(--accent)}
 .df-f{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .df-f label{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px}
-</style>
+</style>{{end}}
 {{end}}{{end}}
 
 <div class="grid2" style="grid-template-columns:1fr 1fr;gap:14px">
-  <div class="card">
+  {{if $.Sec "updates"}}<div class="card">
     <div class="card-title">{{t "GitHub-Updates"}}</div>
     <p style="font-size:13px;color:var(--muted);margin:0 0 12px">Repository: strobobaer/pdh-server · Branch: {{.UpdateBranch}}</p>
     <dl style="display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;font-size:13px">
@@ -125,12 +125,12 @@
     <p style="font-size:12px;color:var(--muted);margin:10px 0 0"><a href="/admin/server-config?tab=dr#maint-window">{{t "Wartungsfenster einstellen"}}</a></p>
     {{end}}
     {{if not .AgentConfigured}}<p style="font-size:12px;color:var(--muted);margin-bottom:0">{{t "Der Update-Agent ist nicht erreichbar oder nicht konfiguriert. Installationsskript und Agent-Konfiguration prüfen."}}</p>{{end}}
-  </div>
+  </div>{{end}}
 
-  {{with .OS}}{{template "os-update-card" .}}{{end}}
+  {{if $.Sec "betriebssystem"}}{{with .OS}}{{template "os-update-card" .}}{{end}}{{end}}
 
   {{with .NC}}
-  <div class="card" id="nextcloud-updates">
+  {{if $.Sec "nextcloud"}}<div class="card" id="nextcloud-updates">
     <div class="card-title"><span><i class="ti ti-cloud"></i> Nextcloud-Updates</span>{{if and .Check (not .Check.Error)}}{{if .Check.UpToDate}}<span class="badge b-green">aktuell</span>{{else if .UpdateCount}}<span class="badge b-amber">{{.UpdateCount}} Update(s)</span>{{end}}{{end}}</div>
     <dl style="display:grid;grid-template-columns:max-content 1fr;gap:8px 12px;font-size:13px">
       <dt style="color:var(--muted)">Installierte Version</dt><dd style="margin:0">{{if and .Check .Check.Version}}<b>{{.Check.Version}}</b>{{else}}noch nicht geprüft{{end}}</dd>
@@ -153,10 +153,10 @@
       <button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </form>
     <p style="font-size:12px;color:var(--muted);margin-bottom:0">Funktioniert, wenn Nextcloud auf demselben Server wie das PDH läuft. Ausgeführt werden die offiziellen Befehle (<code>occ update:check</code>, <code>occ app:update --all</code>, <code>updater.phar</code>) als Eigentümer von <code>occ</code>.{{if not .AgentReady}} Dafür muss der Update-Agent eingerichtet sein.{{end}}</p>
-  </div>
+  </div>{{end}}
   {{end}}
 
-  <div class="card">
+  {{if $.Sec "faelligkeiten"}}<div class="card">
     <div class="card-title">Standard-Fälligkeiten</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Greift, wenn beim Anlegen kein eigener Termin angegeben wird - Anzahl Tage nach Erstellung.</p>
     <form method="POST" action="/core/settings/due-dates">
@@ -168,9 +168,9 @@
       </div>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>
+  </div>{{end}}
 
-  <div class="card">
+  {{if $.Sec "verantwortliche"}}<div class="card">
     <div class="card-title">Verantwortliche aus der Infrastruktur</div>
     <form method="POST" action="/core/settings/infra-responsible" style="font-size:13px">
       <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
@@ -179,9 +179,9 @@
       </label>
     </form>
     <p style="font-size:12px;color:var(--muted);margin:8px 0 0">Wer beim Anlegen ausdrücklich eingetragen wird – auch aus dem Wartungsplan –, bleibt. Bestehende Vorgänge ändern sich nicht.</p>
-  </div>
+  </div>{{end}}
 
-  {{if .CanSetupEdit}}
+  {{if $.Sec "ruestzeiten"}}{{if .CanSetupEdit}}
   <div class="card" id="setup">
     <div class="card-title">Rüstzeiten: Höchstdauer und Karenzzeit</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Läuft eine Rüstzeit länger als die Höchstdauer und noch die Karenzzeit darüber hinaus, entsteht eine Störmeldung „Störung durch Rüsten“. Einzelne Anlagen dürfen eine kürzere Höchstdauer haben (Stammdaten der Anlage), keine längere.</p>
@@ -203,9 +203,9 @@
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
   </div>
-  {{end}}
+  {{end}}{{end}}
 
-  {{if .CanDowntimeEdit}}
+  {{if $.Sec "stillstaende"}}{{if .CanDowntimeEdit}}
   <div class="card" id="downtime">
     <div class="card-title">{{t "Stillstände: automatisch archivieren"}}</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">{{t "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern."}}</p>
@@ -219,27 +219,27 @@
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" (t "Speichern"))}}
     </form>
   </div>
-  {{end}}
+  {{end}}{{end}}
 
-  <div class="card">
+  {{if $.Sec "easy"}}<div class="card">
     <div class="card-title">Easy-Mode: Melden per QR-Code ohne Anmeldung</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Wer den QR-Code einer Anlage scannt und nicht angemeldet ist, kommt auf eine einfache Meldeseite in der Sprache seines Handys: die letzten 5 Meldungen der Anlage und „Störung +“ / „Ticket +“. Die Meldung wird automatisch ins Deutsche übersetzt (Copilot). Ausgeschaltet führen QR-Codes zur Anmeldung.</p>
     <form method="POST" action="/core/settings/easy-mode">
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="enabled" {{if .EasyMode}}checked{{end}} style="width:18px;height:18px"> Meldungen ohne Anmeldung per QR-Code erlauben</label>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>
+  </div>{{end}}
 
-  {{if .CanTerminalSettings}}<div class="card" id="terminal-idle">
+  {{if $.Sec "terminal"}}{{if .CanTerminalSettings}}<div class="card" id="terminal-idle">
     <div class="card-title">Anlagenterminal: Rückkehrzeit</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Nach so vielen Sekunden ohne Berührung kehrt das Terminal zum Bildschirmschoner zurück (30 bis 3600, Standard 120). Je Terminal lässt sich der Wert am System-Benutzer überschreiben.</p>
     <form method="POST" action="/core/settings/terminal">
       <div class="form-group"><label class="form-label" for="terminal-idle-seconds">Sekunden</label><input class="form-input" id="terminal-idle-seconds" name="idle_seconds" inputmode="numeric" pattern="[0-9]*" value="{{.TerminalIdle}}" style="max-width:140px"></div>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>{{end}}
+  </div>{{end}}{{end}}
 
-  <div class="card" id="autologout">
+  {{if $.Sec "abmelden"}}<div class="card" id="autologout">
     <div class="card-title">Auto-Logout</div>
     <form method="POST" action="/admin/settings">
       <div class="grid2" style="gap:10px">
@@ -255,9 +255,9 @@
       <p style="font-size:11px;color:var(--muted);margin:-4px 0 10px">Systemnutzer (Häkchen in der Benutzerverwaltung) sind von der Auto-Logout-Zeit ausgenommen und bleiben dauerhaft eingeloggt. Die Override-Zeit gilt auch für den Kurzzugang per Karte aus dem Leitstand.</p>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>
+  </div>{{end}}
 
-  <div class="card" id="push">
+  {{if $.Sec "push"}}<div class="card" id="push">
     <div class="card-title">Push-Benachrichtigungen aufs Handy</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Bei jeder neuen Störung bzw. jedem neuen Ticket bekommen die Mitglieder der gewählten Benutzergruppen eine Nachricht aufs Handy – mit Inhalt und <b>Annehmen</b>. Wer zuerst annimmt, wird zuständig; bei allen anderen verschwindet die Nachricht. Ist <b>Anlage steht</b> angehakt, wiederholt sich der Alarm, bis jemand annimmt, und erscheint in der PDH-App bildschirmfüllend. Jede Person schaltet Push auf ihrem Handy unter <a href="/users/me?tab=account" style="color:var(--accent)">Mein Konto → Konto &amp; Dienste</a> ein.</p>
     {{with .Push}}
@@ -280,18 +280,18 @@
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
     {{end}}
-  </div>
+  </div>{{end}}
 
-  <div class="card">
+  {{if $.Sec "leitstand"}}<div class="card">
     <div class="card-title">Leitstand: Wer führt aus?</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Annehmen, Verwerfen und Fertigmelden am Leitstand wählt man aus der Liste der Mitarbeitenden aus Instandhaltung und IT, wer die Aktion ausführt – ohne Nachweis. Eingeschaltet gibt es die Liste nur an angemeldeten Terminals (Systembenutzer); an allen anderen Geräten, z. B. über den Cloudflare-Tunnel, muss dann wie früher die RFID-Karte gescannt werden.</p>
     <form method="POST" action="/core/settings/board-pick">
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="terminal_only" {{if .BoardPickTerminalOnly}}checked{{end}} style="width:18px;height:18px"> Personenauswahl nur am Terminal, sonst RFID-Karte</label>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>
+  </div>{{end}}
 
-  <div class="card">
+  {{if $.Sec "abschluss"}}<div class="card">
     <div class="card-title">Abschluss-Assistent: Wer war dabei?</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Abschließen von Tickets, Störungen, Aufgaben und Wartungen fragt das PDH, wer mitgearbeitet hat. Vorgeschlagen werden Mitarbeitende dieser Abteilungen (Teilwort genügt, z. B. „Elektro“ passt auf „Elektrowerkstatt“); alle anderen lassen sich im Assistenten zuschalten.</p>
     <form method="POST" action="/core/settings/completion">
@@ -301,9 +301,9 @@
       </div>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>
+  </div>{{end}}
 
-  <div class="card">
+  {{if $.Sec "updates"}}<div class="card">
     <div class="card-title">Automatische Update-Prüfung</div>
     <form method="POST" action="/core/settings">
       <div class="form-group" style="margin-bottom:12px">
@@ -319,6 +319,6 @@
       <p style="font-size:12px;color:var(--muted)">Die Prüfung installiert nichts automatisch. Updates werden nur nach einem Admin-Klick eingespielt.</p>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
-  </div>
+  </div>{{end}}
 </div>
 {{end}}

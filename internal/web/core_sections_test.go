@@ -1,0 +1,91 @@
+package web
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Aufgabe 5 (Baum und Detail Paket 3a): jede Karte der Core-Einstellungen gehört zu genau
+// einem Abschnitt; im neuen Rahmen zeigt die Seite nur den gewählten Abschnitt.
+
+func TestCoreSectionsInTemplate(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "core_settings.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(raw)
+	for _, k := range coreSectionKeys {
+		want := 1
+		if k == "updates" { // GitHub-Updates und automatische Prüfung
+			want = 2
+		}
+		if got := strings.Count(src, `{{if $.Sec "`+k+`"}}`); got != want {
+			t.Errorf("Abschnitt %q: %d Karten-Bedingungen statt %d", k, got, want)
+		}
+	}
+}
+
+func TestCoreSettingsSectionRender(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	base := func(section string) CoreSettingsPageData {
+		d := CoreSettingsPageData{Origin: "Störungen", Notice: "Gespeichert-Hinweis", Section: section,
+			CanSetupEdit: true, CanDowntimeEdit: true, CanTerminalSettings: true}
+		d.NewFrame = true
+		return d
+	}
+	const tile = "/core/settings/microsoft" // Kachel-Karte „Verwaltung“
+
+	one := renderPage(t, tmpl, "core_settings", base("push"))
+	if !strings.Contains(one, "Push-Benachrichtigungen aufs Handy") {
+		t.Error("Abschnitt push: Karte fehlt")
+	}
+	for _, no := range []string{"Standard-Fälligkeiten", tile, "<h1"} {
+		if strings.Contains(one, no) {
+			t.Errorf("Abschnitt push: %q darf nicht vorkommen", no)
+		}
+	}
+	if !strings.Contains(one, "Gespeichert-Hinweis") {
+		t.Error("Abschnitt push: Hinweis (Notice) fehlt")
+	}
+	if !strings.Contains(one, "Störungen") { // Herkunftshinweis (origin_hint) steht oben
+		t.Error("Abschnitt push: Herkunftshinweis fehlt")
+	}
+
+	all := renderPage(t, tmpl, "core_settings", base(""))
+	for _, no := range []string{tile, "<h1"} {
+		if strings.Contains(all, no) {
+			t.Errorf("ohne Abschnitt: %q darf nicht vorkommen", no)
+		}
+	}
+	for _, yes := range []string{"Standard-Fälligkeiten", "Push-Benachrichtigungen aufs Handy", "GitHub-Updates",
+		"Auto-Logout", "Leitstand: Wer führt aus?"} {
+		if !strings.Contains(all, yes) {
+			t.Errorf("ohne Abschnitt: Karte %q fehlt", yes)
+		}
+	}
+
+	// Klassisch: Kacheln und Überschrift bleiben.
+	cl := base("push")
+	cl.NewFrame = false
+	classic := renderPage(t, tmpl, "core_settings", cl)
+	if !strings.Contains(classic, tile) || !strings.Contains(classic, "<h1") {
+		t.Error("klassischer Rahmen: Kachel-Karte oder Überschrift fehlt")
+	}
+}
+
+func TestCoreSecFormula(t *testing.T) {
+	d := CoreSettingsPageData{}
+	if !d.Sec("push") {
+		t.Error("ohne Abschnitt und ohne secOK sind alle Karten da")
+	}
+	d.Section = "push"
+	if !d.Sec("push") || d.Sec("easy") {
+		t.Error("Abschnitt push zeigt nur push")
+	}
+	d.secOK = map[string]bool{"push": false}
+	if d.Sec("push") {
+		t.Error("secOK=false sperrt die Karte")
+	}
+}

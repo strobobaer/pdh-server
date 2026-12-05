@@ -88,6 +88,14 @@ type CoreSettingsPageData struct {
 	OverrideTimeout       int
 	BoardPickTerminalOnly bool             // Leitstand: Personenauswahl nur am Terminal (global_dashboard_actor.go)
 	Push                  pushSettingsView // Push-Benachrichtigungen (push.go)
+
+	Section string          // gewählter Abschnitt (?abschnitt=, geprüft); "" = alle Karten
+	secOK   map[string]bool // Rechte je Abschnitt (Aufgabe 8); nil = alle erlaubt
+}
+
+// Sec: Karte des Abschnitts zeigen? Der Abschnitt passt ("" = alle) und das Recht ist da.
+func (d CoreSettingsPageData) Sec(key string) bool {
+	return (d.Section == "" || d.Section == key) && (d.secOK == nil || d.secOK[key])
 }
 
 type UpdateCommitView struct {
@@ -183,6 +191,9 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 		OverrideTimeout:           h.rbac.OverrideTimeoutMinutes(),
 		Push:                      h.pushSettingsView(ctx),
 		BoardPickTerminalOnly:     h.boardPickTerminalOnly(ctx),
+	}
+	if data.Settings != nil {
+		data.Section = data.Settings.Section
 	}
 	if data.CanSetupEdit = h.setupCan(r, permSetupEdit, ""); data.CanSetupEdit {
 		if st := h.setupStore(); st != nil {
