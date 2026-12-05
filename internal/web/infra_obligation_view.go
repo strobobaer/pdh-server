@@ -150,10 +150,15 @@ func obligationEditKinds(kinds []obligationKindView) []obligationKindDef {
 // Nachweise werden erst danach nachgeladen – für unsichtbare Einträge gar nicht.
 func (h *Handler) obligationKindsOf(ctx context.Context, r *http.Request, infraID string, mode listsort.Mode) []obligationKindView {
 	list := h.scanObligations(ctx, `o.infrastructure_id = $1::uuid`, infraID)
-	kinds := buildObligationKinds(list, h.obligationRightsFn(r, infraID))
+	rightsFn := h.obligationRightsFn(r, infraID)
+	kinds := buildObligationKinds(list, rightsFn)
+	// Die Folgeabfragen prüfen die Art selbst (zum Zeitpunkt ihrer Abfrage): wechselt ein Eintrag zwischen
+	// dem Lesen der Liste und dem Nachladen auf Cybersecurity, kommen seine Nachweise und Dateinamen ohne
+	// das Recht nicht mit.
+	cyberOK := rightsFn("cybersecurity").View
 	for i := range kinds {
-		h.loadObligationLogs(ctx, kinds[i].Items, mode)
-		h.loadObligationFiles(ctx, kinds[i].Items)
+		h.loadObligationLogs(ctx, kinds[i].Items, mode, cyberOK)
+		h.loadObligationFiles(ctx, kinds[i].Items, cyberOK)
 	}
 	return kinds
 }

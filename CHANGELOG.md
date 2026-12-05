@@ -16,7 +16,6 @@ im Kapitel „Versionen & Updates“ an.
 - Der Reiter *Prüfungen & Nachweise* jeder Anlage kennt jetzt zwei neue Arten: *Cybersecurity* (Schutzbedarf, Fernzugang, Netz, Firmware-/Patchstand) und *Pflichtenheft* (Dokumentart, Fassung, Lieferant, Status Entwurf, Freigegeben, Abgenommen oder Ersetzt).
 - Ein Pflichtenheft lässt sich freigeben, als abgenommen setzen, zurück auf Entwurf setzen und als neue Fassung anlegen; die bisherige Fassung steht danach unter *Frühere Fassungen*.
 - An Prüfungen, Gefährdungsbeurteilungen, Cybersecurity-Einträgen und Pflichtenheften lassen sich Dateien ablegen; beim Erledigen kann der Prüfbericht gleich mitgegeben werden.
-- Neues Recht *Cybersecurity-Einträge ansehen und pflegen*. Beim Update bekommen es alle Rollen, die Infrastruktur oder IT bearbeiten dürfen (in der Grundeinstellung alle außer dem Betrachter). Prüfe unter *Rollen & Rechte*, ob das für deinen Betrieb passt, und nimm es Rollen weg, die Cybersecurity-Einträge nicht sehen sollen.
 - Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern; lege dann einen neuen Eintrag an.
 
 ### Geändert
@@ -31,6 +30,7 @@ im Kapitel „Versionen & Updates“ an.
 - Cybersecurity-Einträge sieht nur, wer das Recht dafür an der Anlage hat – auch im Überblick, im Kalender, im Planer und in „Mein Kalender“; sie färben den Kasten der Schnellübersicht nie.
 - Dateien an Prüfungen und Nachweisen sind nur über die Seite der Anlage abrufbar.
 - Einen Eintrag endgültig löschen darf nur noch der Bereichsadministrator Infrastruktur.
+- Das neue Recht *Cybersecurity-Einträge ansehen und pflegen* bekommen beim Update bekommen es alle Rollen, die Infrastruktur oder IT bearbeiten dürfen (in der Grundeinstellung alle außer dem Betrachter). Prüfe unter *Rollen & Rechte*, ob das für deinen Betrieb passt, und nimm es Rollen weg, die Cybersecurity-Einträge nicht sehen sollen.
 - Wer die Anlagenseiten nicht sehen darf, hat auch an Einträgen keine Rechte – selbst mit dem Recht für Cybersecurity oder Prüfpflichten.
 - Wer kein Recht zum Erledigen hat, bringt das Programm nicht mehr dazu, einen hochgeladenen Prüfbericht zu lesen; ein kaputter Upload erzeugt keinen Nachweis mehr.
 

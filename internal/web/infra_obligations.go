@@ -200,16 +200,17 @@ func obligationLogOrder(m listsort.Mode) string {
 // infraObligations: alle Einträge einer Anlage mit den letzten Nachweisen.
 func (h *Handler) infraObligations(ctx context.Context, infraID string, mode listsort.Mode) []obligationView {
 	list := h.scanObligations(ctx, `o.infrastructure_id = $1::uuid`, infraID)
-	h.loadObligationLogs(ctx, list, mode)
+	h.loadObligationLogs(ctx, list, mode, true) // ohne Personenbezug (Tests, Sortierung): alle Arten
 	return list
 }
 
-// loadObligationLogs hängt die letzten Nachweise an die Einträge (in der Reihenfolge der Sortierung).
-func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView, mode listsort.Mode) {
+// loadObligationLogs hängt die letzten Nachweise an die Einträge (in der Reihenfolge der Sortierung). Nachweise
+// von Cybersecurity-Einträgen kommen nur mit cyberOK – geprüft an der Art des Eintrags zum Zeitpunkt der Abfrage.
+func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView, mode listsort.Mode, cyberOK bool) {
 	for i := range list {
 		rows, err := h.db.Query(ctx, `SELECT l.id::text, l.done_on, l.result, l.note, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
-			FROM infra_obligation_log l LEFT JOIN users u ON u.id = l.done_by
-			WHERE l.obligation_id = $1::uuid ORDER BY `+obligationLogOrder(mode)+` LIMIT 10`, list[i].ID)
+			FROM infra_obligation_log l JOIN infra_obligations o ON o.id = l.obligation_id LEFT JOIN users u ON u.id = l.done_by
+			WHERE l.obligation_id = $1::uuid AND (o.kind <> 'cybersecurity' OR $2::bool) ORDER BY `+obligationLogOrder(mode)+` LIMIT 10`, list[i].ID, cyberOK)
 		if err != nil {
 			continue
 		}
@@ -498,13 +499,20 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
-	// Das Formular darf einen Prüfbericht mitschicken. Es liest auch das einfache Formular (ErrNotMultipart ist
-	// dann kein Fehler); jeder andere Lesefehler bricht vor jedem Schreiben ab – nie wird aus einem kaputten Körper
+	// Das Formular darf einen Prüfbericht mitschicken. Jeder Lesefehler bricht vor jedem Schreiben ab – nie wird aus einem kaputten Körper
 	// ein Nachweis mit dem Datum aus der Adresse oder die Meldung „Datum fehlt“.
 	r.Body = http.MaxBytesReader(w, r.Body, obligationUploadMax)
-	if perr := r.ParseMultipartForm(32 << 20); perr != nil && !errors.Is(perr, http.ErrNotMultipart) {
-		componentLog("pruefpflichten").Warn().Err(perr).Msg("erledigen: formular lesen")
-		http.Redirect(w, r, obligationBack(infraID, "", errObligationFileUnreadable), http.StatusSeeOther)
+	// Nach dem Inhaltstyp getrennt: ParseMultipartForm verdeckt bei einem einfachen Formular einen Fehler von
+	// ParseForm hinter ErrNotMultipart.
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		if perr := r.ParseMultipartForm(32 << 20); perr != nil {
+			componentLog("pruefpflichten").Warn().Err(perr).Msg("erledigen: formular lesen")
+			http.Redirect(w, r, obligationBack(infraID, "", errObligationFileUnreadable), http.StatusSeeOther)
+			return
+		}
+	} else if perr := r.ParseForm(); perr != nil {
+		componentLog("pruefpflichten").Warn().Err(perr).Msg("erledigen: einfaches formular lesen")
+		http.Redirect(w, r, obligationBack(infraID, "", errObligationFormUnreadable), http.StatusSeeOther)
 		return
 	}
 	kind := acc.Kind
@@ -520,12 +528,22 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		result = "ok"
 	}
 	ctx := r.Context()
-	// Speichert dieser Aufruf eine Datei, belegt er vor der Transaktion einen der wenigen Plätze (zweite Verbindung).
+	// Ein mitgeschickter Prüfbericht wird VOR der Transaktion gespeichert: unter der Zeilensperre des Eintrags darf
+	// diese Anfrage keine zweite Verbindung aus dem Pool anfordern (viele gleichzeitige Anfragen könnten sich so
+	// gegenseitig aushungern). Die Kennung des Nachweises entsteht dafür vorab. Scheitert nur die Datei, bleibt der
+	// Nachweis – die Meldung sagt es. Scheitert die Transaktion, wird die Datei danach wieder entfernt.
+	var saved []*attachments.Attachment
+	fileLost := false
+	logID := ""
 	if err == nil && obligationHasUpload(r) {
-		if release, aerr := acquireUploadSlot(ctx, obligationUploadSlots); aerr != nil {
-			err = aerr
+		if dbe := h.db.QueryRow(ctx, `SELECT pdh_uuid_v7()::text`).Scan(&logID); dbe != nil {
+			err = obligationPlainErr(dbe)
 		} else {
-			defer release() // läuft nach dem Rollback bzw. Commit der Transaktion (defer rückwärts)
+			var uerr error
+			if saved, uerr = attachments.NewService(attachments.NewRepository(h.db)).Upload(ctx, refObligationLog, logID, getUser(r).ID, r); uerr != nil {
+				componentLog("pruefpflichten").Warn().Err(uerr).Msg("nachweis: datei")
+			}
+			fileLost = len(saved) == 0
 		}
 	}
 	var months int
@@ -533,11 +551,11 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	var tx pgx.Tx
 	if err == nil {
 		// Status und Schreiben in einer Transaktion: eine gleichzeitige Ersetzung wird nicht überschrieben.
+		// Innerhalb gibt es keinen Aufruf über h.db (Pool) – nur tx.
 		var dbe error
 		if tx, dbe = h.db.Begin(ctx); dbe != nil {
 			err = obligationPlainErr(dbe)
 		} else {
-			defer tx.Rollback(ctx)
 			var status string
 			if qerr := tx.QueryRow(ctx, `SELECT interval_months, title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&months, &title, &status); qerr != nil {
 				err = obligationReadErr(qerr, "erledigen lesen")
@@ -546,23 +564,12 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
-	var logID string
 	if err == nil {
-		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (id, obligation_id, done_on, result, note, done_by) VALUES (pdh_uuid_v7(), $1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
-			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)).Scan(&logID); dbe != nil {
+		var newID string
+		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (id, obligation_id, done_on, result, note, done_by) VALUES (COALESCE(NULLIF($6, '')::uuid, pdh_uuid_v7()), $1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
+			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID), logID).Scan(&newID); dbe != nil {
 			err = obligationPlainErr(dbe)
 		}
-	}
-	// Ein mitgeschickter Prüfbericht wird noch unter der Sperre des Eintrags gespeichert (ein
-	// gleichzeitiges Löschen wartet). Scheitert nur die Datei, bleibt der Nachweis – die Meldung sagt es.
-	var saved []*attachments.Attachment
-	fileLost := false
-	if err == nil && obligationHasUpload(r) {
-		var uerr error
-		if saved, uerr = attachments.NewService(attachments.NewRepository(h.db)).Upload(ctx, refObligationLog, logID, getUser(r).ID, r); uerr != nil {
-			componentLog("pruefpflichten").Warn().Err(uerr).Msg("nachweis: datei")
-		}
-		fileLost = len(saved) == 0
 	}
 	if err == nil {
 		if _, dbe := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
@@ -571,6 +578,9 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		} else if dbe = tx.Commit(ctx); dbe != nil {
 			err = obligationPlainErr(dbe)
 		}
+	}
+	if tx != nil {
+		tx.Rollback(ctx) // nach dem Commit ohne Wirkung; sonst jetzt, bevor irgendetwas anderes die Verbindung braucht
 	}
 	if err != nil {
 		h.discardObligationAttachments(ctx, saved) // der Nachweis wurde nicht gespeichert, die Datei auch nicht

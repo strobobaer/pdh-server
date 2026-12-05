@@ -6,7 +6,9 @@
 package web
 
 import (
+	"bytes"
 	"context"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -14,7 +16,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/internal/core/listsort"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/attachments"
 )
@@ -388,5 +396,221 @@ func TestObligationFixCalendarLayerRule(t *testing.T) {
 	r2 := withUser(httptest.NewRequest("GET", "/calendar", nil), &users.User{ID: u2, Role: users.Role("viewer")})
 	if h.calendarObligationLayer(r2) {
 		t.Errorf("ohne jedes Recht: Ebene da")
+	}
+}
+
+// ── Runde 2 ────────────────────────────────────────────────────────────────────────────────────────────
+
+// handlerWithOnePool: ein Handler mit einem Pool aus genau einer Verbindung – wer unter einer offenen
+// Transaktion eine zweite Verbindung anfordert, bleibt hängen.
+func (e *obFilesEnv) handlerWithOnePool() *Handler {
+	e.t.Helper()
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	cfg.MaxConns = 1
+	p, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	e.t.Cleanup(p.Close)
+	return &Handler{db: p, rbac: e.rb, jwtSecret: "test-geheim"}
+}
+
+// G1 (a)-(c): Die Datei wird vor der Prüfung gespeichert und bei Ablehnung wieder entfernt.
+func TestObligationFixUploadChecksAfterSave(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("G1-A", "", "")
+	u := e.user("g1u", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.grant(u, "infrastructure.edit", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	base := "/infrastructure/" + infra + "/obligations/"
+
+	// (a) freigegeben: abgelehnt, keine Zeile, keine Datei
+	rel := e.obligation(infra, "specification", "G1-R", "released")
+	if em, _ := redirected(t, e.send(u, base+rel+"/files", nil, map[string]string{"a.pdf": "A"})); em != errObligationLocked.Error() {
+		t.Errorf("hochladen am freigegebenen: %q", em)
+	}
+	if n := e.count(`SELECT count(*) FROM attachments WHERE created_by = $1::uuid`, u); n != 0 || e.onDisk(refObligation, rel) != 0 {
+		t.Errorf("(a) Anhänge %d, Dateien %d", n, e.onDisk(refObligation, rel))
+	}
+	// (b) ersetzt: Erledigen mit Datei abgelehnt, kein Nachweis, keine Zeile, keine Datei
+	sup := e.obligation(infra, "specification", "G1-S", "superseded")
+	if em, _ := redirected(t, e.send(u, base+sup+"/done", url.Values{"done_on": {"2020-01-01"}}, map[string]string{"b.pdf": "B"})); em != errObligationSuperseded.Error() {
+		t.Errorf("erledigen am ersetzten: %q", em)
+	}
+	if n := e.count(`SELECT count(*) FROM infra_obligation_log WHERE obligation_id = $1::uuid`, sup); n != 0 {
+		t.Errorf("(b) Nachweis am ersetzten: %d", n)
+	}
+	if n := e.count(`SELECT count(*) FROM attachments WHERE created_by = $1::uuid`, u); n != 0 {
+		t.Errorf("(b) Anhänge: %d", n)
+	}
+	if ents, _ := os.ReadDir(filepath.Join(e.work, "uploads", refObligationLog)); len(ents) != 0 {
+		t.Errorf("(b) Ordner der Nachweise nicht leer: %d", len(ents))
+	}
+	// (c) ohne Status: Nachweis und Datei, der Anhang hängt an genau diesem Nachweis
+	insp := e.obligation(infra, "inspection", "G1-P", "")
+	e.must0(e.send(u, base+insp+"/done", url.Values{"done_on": {"2020-01-02"}}, map[string]string{"c.pdf": "C"}))
+	logID := e.id(`SELECT id::text FROM infra_obligation_log WHERE obligation_id = $1::uuid`, insp)
+	if e.files(refObligationLog, logID) != 1 || e.onDisk(refObligationLog, logID) != 1 {
+		t.Errorf("(c) Datei am Nachweis: %d Zeilen, %d Dateien", e.files(refObligationLog, logID), e.onDisk(refObligationLog, logID))
+	}
+	if v := e.id(`SELECT substr(id::text, 15, 1) FROM infra_obligation_log WHERE id = $1::uuid`, logID); v != "7" {
+		t.Errorf("Kennung des Nachweises nicht UUIDv7: %s", v)
+	}
+	// ohne Datei entsteht die Kennung weiter in der Anweisung
+	e.must0(e.postForm(u, base+insp+"/done", url.Values{"done_on": {"2020-01-03"}}))
+	if n := e.count(`SELECT count(*) FROM infra_obligation_log WHERE obligation_id = $1::uuid`, insp); n != 2 {
+		t.Errorf("Nachweise nach Erledigen ohne Datei: %d, erwartet 2", n)
+	}
+	// Datei am Eintrag (Entwurf): geht
+	dr := e.obligation(infra, "specification", "G1-D", "draft")
+	e.exec(`UPDATE infra_obligations SET details = '{"doc_type":"pflichtenheft"}' WHERE id = $1::uuid`, dr)
+	e.must0(e.send(u, base+dr+"/files", nil, map[string]string{"d.pdf": "D"}))
+	if e.files(refObligation, dr) != 1 || e.onDisk(refObligation, dr) != 1 {
+		t.Errorf("Datei am Entwurf fehlt")
+	}
+}
+
+// G1 (d): Mit einem Pool aus einer einzigen Verbindung laufen Upload und Erledigen mit Datei durch – unter einer
+// offenen Transaktion wird keine zweite Verbindung angefordert.
+func TestObligationFixNoSecondConnectionUnderLock(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("G1D-A", "", "")
+	u := e.user("g1d", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	h1 := e.handlerWithOnePool()
+	r := chi.NewRouter()
+	r.Post("/infrastructure/{id}/obligations/{oid}/files", h1.InfraObligationFileUploadWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/done", h1.InfraObligationDoneWeb)
+	oid := e.obligation(infra, "inspection", "G1D-P", "")
+	base := "/infrastructure/" + infra + "/obligations/" + oid
+
+	run := func(path string, fields url.Values, name string) *httptest.ResponseRecorder {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		for k, vs := range fields {
+			for _, v := range vs {
+				e.must(mw.WriteField(k, v))
+			}
+		}
+		fw, err := mw.CreateFormFile("file", name)
+		e.must(err)
+		_, err = fw.Write([]byte("X"))
+		e.must(err)
+		e.must(mw.Close())
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		req := withUser(httptest.NewRequest("POST", path, &b).WithContext(ctx), &users.User{ID: u, Role: users.Role("viewer")})
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec
+	}
+	if em, _ := redirected(t, run(base+"/files", nil, "u.pdf")); em != "" {
+		t.Errorf("Upload mit einer Verbindung: %q", em)
+	}
+	if em, _ := redirected(t, run(base+"/done", url.Values{"done_on": {"2020-01-02"}}, "n.pdf")); em != "" {
+		t.Errorf("Erledigen mit Datei mit einer Verbindung: %q", em)
+	}
+	if e.files(refObligation, oid) != 1 {
+		t.Errorf("Datei am Eintrag fehlt")
+	}
+	logID := e.id(`SELECT id::text FROM infra_obligation_log WHERE obligation_id = $1::uuid`, oid)
+	if e.files(refObligationLog, logID) != 1 {
+		t.Errorf("Datei am Nachweis fehlt")
+	}
+}
+
+// G2: Auch ein kaputtes einfaches Formular bricht vor jedem Schreiben ab.
+func TestObligationFixDoneBrokenSimpleForm(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("G2-A", "", "")
+	u := e.user("g2u", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "inspection", "G2-P", "")
+	path := "/infrastructure/" + infra + "/obligations/" + oid + "/done?done_on=2020-01-03"
+	req := withUser(httptest.NewRequest("POST", path, strings.NewReader("done_on=2020-01-03&note=%ZZ")), &users.User{ID: u, Role: users.Role("viewer")})
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	em, _ := redirected(t, rec)
+	if em != errObligationFormUnreadable.Error() {
+		t.Errorf("Meldung: %q", em)
+	}
+	if n := e.count(`SELECT count(*) FROM infra_obligation_log WHERE obligation_id = $1::uuid`, oid); n != 0 {
+		t.Errorf("Nachweis trotz kaputtem Formular: %d", n)
+	}
+}
+
+// G3: Nachweise und Dateien prüfen die Art in ihrer eigenen Abfrage.
+func TestObligationFixFollowUpQueriesCheckKind(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("G3-A", "", "")
+	u := e.user("g3u", "viewer", false)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "inspection", "G3-P", "")
+	logID := e.id(`INSERT INTO infra_obligation_log (obligation_id, done_on) VALUES ($1::uuid, CURRENT_DATE) RETURNING id::text`, oid)
+	e.exec(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by) VALUES ('obligation', $1::uuid, 'e.pdf', 'obligation/x/e.pdf', 'application/pdf', 1, $2::uuid),
+		('obligation_log', $3::uuid, 'n.pdf', 'obligation_log/x/n.pdf', 'application/pdf', 1, $2::uuid)`, oid, u, logID)
+	// Die Liste wurde als Prüfpflicht gelesen ...
+	load := func(cyberOK bool) obligationView {
+		list := []obligationView{{ID: oid, Kind: "inspection"}}
+		e.h.loadObligationLogs(e.ctx, list, listsort.Newest, cyberOK)
+		e.h.loadObligationFiles(e.ctx, list, cyberOK)
+		return list[0]
+	}
+	if o := load(false); len(o.Log) != 1 || len(o.Files) != 1 || len(o.Log[0].Files) != 1 {
+		t.Errorf("Prüfpflicht: %d Nachweise, %d Dateien", len(o.Log), len(o.Files))
+	}
+	// ... und ist inzwischen Cybersecurity
+	e.exec(`UPDATE infra_obligations SET kind = 'cybersecurity' WHERE id = $1::uuid`, oid)
+	if o := load(false); len(o.Log) != 0 || len(o.Files) != 0 {
+		t.Errorf("ohne Cyber-Recht: %d Nachweise, %d Dateien", len(o.Log), len(o.Files))
+	}
+	if o := load(true); len(o.Log) != 1 || len(o.Files) != 1 || len(o.Log[0].Files) != 1 {
+		t.Errorf("mit Cyber-Recht: %d Nachweise, %d Dateien", len(o.Log), len(o.Files))
+	}
+}
+
+// G4: Die Gate-Regel der Löschroute nimmt die Anlage (erste Kennung) für die Abteilungsprüfung.
+func TestObligationFixDeleteGateUsesInfraID(t *testing.T) {
+	e := newObEnv(t)
+	deptA, deptB := e.dept("G4-A"), e.dept("G4-B")
+	infraA, infraB := e.infra("G4-Anlage-A", deptA, ""), e.infra("G4-Anlage-B", deptB, "")
+	u := e.user("g4u", "viewer", false)
+	e.grant(u, "infrastructure.admin", deptA, true)
+	e.warm()
+	e.cleanupObligations(infraA, infraB)
+	oidA, oidB := e.obligation(infraA, "inspection", "G4-A", ""), e.obligation(infraB, "inspection", "G4-B", "")
+	const secret = "test-secret-g4-0123456789abcdef0123"
+	h := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), secret, 1), jwtSecret: secret}
+	reached := false
+	gate := h.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { reached = true }))
+	through := func(infra, oid string) bool {
+		tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": u}).SignedString([]byte(secret))
+		e.must(err)
+		req := httptest.NewRequest("POST", "/infrastructure/"+infra+"/obligations/"+oid+"/delete", nil)
+		req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+		reached = false
+		gate.ServeHTTP(httptest.NewRecorder(), req)
+		return reached
+	}
+	if !through(infraA, oidA) {
+		t.Errorf("Löschen an einer Anlage der eigenen Abteilung wird abgewiesen")
+	}
+	if through(infraB, oidB) {
+		t.Errorf("Löschen an einer Anlage einer fremden Abteilung wird durchgelassen")
 	}
 }

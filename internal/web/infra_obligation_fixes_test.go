@@ -1,64 +1,9 @@
 package web
 
 import (
-	"context"
-	"errors"
 	"strings"
 	"testing"
-	"time"
 )
-
-// F6: Die Begrenzung der gleichzeitigen Uploads – belegen, freigeben, Abbruch über den Kontext.
-func TestAcquireUploadSlot(t *testing.T) {
-	slots := make(chan struct{}, 2)
-	r1, err := acquireUploadSlot(context.Background(), slots)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r2, err := acquireUploadSlot(context.Background(), slots)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// voll: das Warten bricht mit dem Kontext der Anfrage ab
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
-	defer cancel()
-	if _, err := acquireUploadSlot(ctx, slots); !errors.Is(err, errObligationUploadBusy) {
-		t.Errorf("bei vollen Plätzen: %v, erwartet errObligationUploadBusy", err)
-	}
-	// ein Platz wird frei – ein Wartender kommt dran
-	got := make(chan error, 1)
-	go func() {
-		rel, err := acquireUploadSlot(context.Background(), slots)
-		if err == nil {
-			rel()
-		}
-		got <- err
-	}()
-	time.Sleep(20 * time.Millisecond)
-	r1()
-	select {
-	case err := <-got:
-		if err != nil {
-			t.Errorf("Wartender: %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("der Wartende kommt nach dem Freigeben nicht dran")
-	}
-	r1() // doppeltes Freigeben schadet nicht (und gibt keinen fremden Platz frei)
-	r2()
-	if len(slots) != 0 {
-		t.Errorf("belegte Plätze am Ende: %d", len(slots))
-	}
-	// ein schon abgebrochener Kontext belegt nichts
-	cctx, ccancel := context.WithCancel(context.Background())
-	ccancel()
-	if _, err := acquireUploadSlot(cctx, slots); err == nil || len(slots) != 0 {
-		t.Errorf("abgebrochener Kontext: %v, belegt %d", err, len(slots))
-	}
-	if cap(obligationUploadSlots) < 1 || cap(obligationUploadSlots) > 8 {
-		t.Errorf("Größe der gemeinsamen Begrenzung: %d", cap(obligationUploadSlots))
-	}
-}
 
 // F8 und F9 (Anzeige): Neue Fassung nur, wenn der Server sie annähme; ersetzte Fassungen ohne „fällig“ und Warnsymbol;
 // Überschrift des Überblicks.
@@ -100,7 +45,7 @@ func TestObligationFixTemplates(t *testing.T) {
 	if j := strings.Index(older, "</details>"); j > 0 {
 		older = older[:j]
 	}
-	if strings.Contains(older, "fällig 01.01.2026") || strings.Contains(older, "ti-alert-octagon") || strings.Contains(older, "ob-overdue") {
+	if strings.Contains(older, "fällig 01.01.2026") || strings.Contains(older, "ti-alert-octagon") || strings.Contains(older, "ob-overdue") || strings.Contains(older, "überfällig") || strings.Contains(older, "b-red") { // auch das Abzeichen
 		t.Errorf("ersetzte Fassung zeigt Fälligkeit oder Warnsymbol")
 	}
 	// eine offene Fassung mit Termin zeigt beides weiter

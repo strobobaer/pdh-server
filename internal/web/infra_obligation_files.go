@@ -9,7 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -30,32 +30,9 @@ const (
 	obligationUploadMax = 64 << 20 // Formular insgesamt; je Datei gilt die Grenze des Anhangs-Dienstes
 )
 
-// errObligationUploadBusy: alle Plätze für gleichzeitige Uploads sind belegt und die Anfrage wurde beendet.
-var errObligationUploadBusy = errors.New("Gerade werden andere Dateien gespeichert. Bitte gleich noch einmal versuchen.")
-
-// obligationUploadSlots begrenzt, wie viele Anfragen gleichzeitig eine Datei an einem Eintrag speichern. Jede hält
-// eine Transaktion mit Zeilensperre und holt für den Anhangs-Dienst eine zweite Verbindung aus demselben Pool
-// (pkg/database: 25 Verbindungen). Ohne Grenze könnten so viele Uploads, wie der Pool Verbindungen hat, alle
-// ihre erste Verbindung halten und auf die zweite warten. Vier Plätze belegen höchstens 8 von 25 Verbindungen;
-// mehr als 17 bleiben für den Rest des Programms frei.
-var obligationUploadSlots = make(chan struct{}, 4)
-
-// acquireUploadSlot belegt einen Platz (vor der Transaktion) und liefert die Freigabe (nach Commit oder Rollback;
-// mehrfaches Aufrufen schadet nicht). Das Warten endet mit dem Kontext der Anfrage.
-func acquireUploadSlot(ctx context.Context, slots chan struct{}) (func(), error) {
-	if ctx.Err() != nil {
-		return nil, errObligationUploadBusy
-	}
-	select {
-	case slots <- struct{}{}:
-		var once sync.Once
-		return func() { once.Do(func() { <-slots }) }, nil
-	case <-ctx.Done():
-		return nil, errObligationUploadBusy
-	}
-}
-
 var errObligationFileRejected = errors.New("Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB")
+
+var errObligationFormUnreadable = errors.New("Die Eingabe konnte nicht gelesen werden. Bitte noch einmal versuchen.")
 
 var errObligationFileUnreadable = errors.New("Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen")
 
@@ -134,28 +111,20 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 		return
 	}
 	ctx := r.Context()
-	release, err := acquireUploadSlot(ctx, obligationUploadSlots)
-	if err != nil {
-		back("", err)
-		return
-	}
-	defer release() // erst nach dem Rollback bzw. Commit unten (defer läuft rückwärts)
-	tx, err := h.db.Begin(ctx)
-	if err != nil {
-		back("", obligationPlainErr(err))
-		return
-	}
-	defer tx.Rollback(ctx)
+	// Vorprüfung ohne Sperre: ein offensichtlich gesperrter Eintrag nimmt gar keine Datei an.
 	var status string
-	if err := tx.QueryRow(ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR SHARE`,
+	if err := h.db.QueryRow(ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3`,
 		oid, infraID, acc.Kind).Scan(&status); err != nil {
-		obligationFileErr(w, r, infraID, obligationReadErr(err, "datei: eintrag sperren"))
+		obligationFileErr(w, r, infraID, obligationReadErr(err, "datei: eintrag lesen"))
 		return
 	}
 	if err := obligationLockErr(acc.Kind, status); err != nil {
 		back("", err)
 		return
 	}
+	// Die Datei wird OHNE offene Transaktion gespeichert: unter einer Zeilensperre darf diese Anfrage keine
+	// Pool-Verbindung anfordern. Danach prüft eine kurze Transaktion maßgeblich (FOR SHARE); besteht die
+	// Prüfung nicht, wird die Datei wieder entfernt.
 	uid := getUser(r).ID
 	saved, err := attachments.NewService(attachments.NewRepository(h.db)).Upload(ctx, refObligation, oid, uid, r)
 	if err != nil {
@@ -165,6 +134,11 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 	}
 	if len(saved) == 0 {
 		back("", errObligationFileRejected)
+		return
+	}
+	if cerr := h.obligationLockCheck(ctx, infraID, oid, acc.Kind); cerr != nil {
+		h.discardObligationAttachments(ctx, saved)
+		obligationFileErr(w, r, infraID, cerr)
 		return
 	}
 	names := make([]string, len(saved))
@@ -295,6 +269,23 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 	http.ServeContent(w, r, name, fi.ModTime(), f)
 }
 
+// obligationLockCheck prüft in einer kurzen Transaktion (FOR SHARE), dass der Eintrag noch zu dieser Anlage und Art gehört und nicht gesperrt ist.
+// Die Transaktion ist beendet, bevor die Funktion zurückkehrt.
+func (h *Handler) obligationLockCheck(ctx context.Context, infraID, oid, kind string) error {
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		return obligationPlainErr(err)
+	}
+	var status string
+	err = tx.QueryRow(ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR SHARE`,
+		oid, infraID, kind).Scan(&status)
+	tx.Rollback(ctx)
+	if err != nil {
+		return obligationReadErr(err, "datei: eintrag sperren")
+	}
+	return obligationLockErr(kind, status)
+}
+
 // obligationFileRow liest Name und Pfad eines Anhangs des Eintrags. Die Abfrage verlangt zugleich, dass der Eintrag
 // zu dieser Anlage gehört und noch die Art hat, für die das Recht geprüft wurde – wechselt die Art zwischen
 // Prüfung und Abfrage, gibt es keine Datei (pgx.ErrNoRows).
@@ -341,7 +332,8 @@ func removeObligationFiles(paths []string) {
 // entfernt, wenn die Zeile wirklich gelöscht ist – scheitert das Löschen, bleiben beide und es steht im
 // Protokoll; nie bleibt eine Zeile ohne Datei zurück.
 func (h *Handler) discardObligationAttachments(ctx context.Context, saved []*attachments.Attachment) {
-	ctx = context.WithoutCancel(ctx)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
 	for _, a := range saved {
 		if _, err := h.db.Exec(ctx, `DELETE FROM attachments WHERE id = $1::uuid`, a.ID); err != nil {
 			componentLog("pruefpflichten").Error().Err(err).Str("anhang", a.ID).Msg("anhang zurücknehmen: zeile bleibt, datei auch")
@@ -385,7 +377,7 @@ func obligationHasUpload(r *http.Request) bool {
 
 // loadObligationFiles hängt die Dateien an die Einträge und ihre (geladenen) Nachweise. Nur für
 // Einträge, die die Person sehen darf – der Aufruf bekommt nur diese.
-func (h *Handler) loadObligationFiles(ctx context.Context, list []obligationView) {
+func (h *Handler) loadObligationFiles(ctx context.Context, list []obligationView, cyberOK bool) {
 	for i := range list {
 		o := &list[i]
 		logs := make([]string, 0, len(o.Log))
@@ -393,8 +385,10 @@ func (h *Handler) loadObligationFiles(ctx context.Context, list []obligationView
 			logs = append(logs, l.ID)
 		}
 		rows, err := h.db.Query(ctx, `SELECT a.ref_type, a.ref_id::text, a.id::text, a.filename, a.size_bytes FROM attachments a
-			WHERE (a.ref_type = 'obligation' AND a.ref_id = $1::uuid) OR (a.ref_type = 'obligation_log' AND a.ref_id = ANY($2::uuid[]))
-			ORDER BY a.created_at, a.id`, o.ID, logs)
+			JOIN infra_obligations o ON o.id = $1::uuid
+			WHERE ((a.ref_type = 'obligation' AND a.ref_id = $1::uuid) OR (a.ref_type = 'obligation_log' AND a.ref_id = ANY($2::uuid[])))
+			AND (o.kind <> 'cybersecurity' OR $3::bool)
+			ORDER BY a.created_at, a.id`, o.ID, logs, cyberOK)
 		if err != nil {
 			componentLog("pruefpflichten").Warn().Err(err).Msg("dateien laden")
 			continue
