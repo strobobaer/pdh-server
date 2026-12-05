@@ -269,7 +269,7 @@ func (h *Handler) ChangeTrackingMiddleware(next http.Handler) http.Handler {
 					fmt.Fprint(w, `{"data":{"status":"marked_for_deletion","message":"Stammdaten werden nicht direkt gelöscht – der Datensatz wurde zum Löschen vorgemerkt."}}`)
 					return
 				}
-				if !strings.HasPrefix(sub, "comments") && h.recordLocked(r.Context(), module, id) {
+				if !strings.HasPrefix(sub, "comments") && h.recordMasterLocked(r.Context(), module, id) {
 					msg := "Dieser Datensatz ist gesperrt und kann nicht geändert werden. Bitte zuerst entsperren."
 					if r.Header.Get("HX-Request") == "true" || strings.HasPrefix(r.URL.Path, "/api/") {
 						http.Error(w, msg, http.StatusLocked)

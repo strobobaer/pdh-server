@@ -12,12 +12,6 @@
 #                          Anlagennamen (dazu die Quelle der Sperre und vom Anwender ausgenommene Typen)
 # Aufgabe 12 prüft, dass danach nur „B2“ und „kein Vorgang“ übrig sind.
 
-# Aufgabe 4: Datensatz-Rechte und Pfad-Sperren
-perm_gate.go	Aufgabe 4	Abteilung eines einzelnen Datensatzes für recordPermFor und die Middleware
-view_rights.go	Aufgabe 4	Listenfilter hinter viewFilter/viewSplit, Zeile 174
-handler.go	Aufgabe 4	Bearbeiten/Löschen einer fremden Zeitbuchung nach Kennung (timeEntryDepts, deleteTimeEntry) prüft die Bau-Sperre noch nicht
-completion.go	Aufgabe 4	Fertigstellen-Assistent liest einen Vorgang nach Kennung (Pflicht Ursache, Beteiligung) hinter recordPermFor
-esppdh_flash.go	Aufgabe 4	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec)
 
 # Aufgabe 6: Bäume und Anlagen-Auswahl
 infra_web.go	Aufgabe 6	Abteilung einer Anlage im Bearbeiten-Formular
@@ -71,3 +65,8 @@ esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netz
 network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt wird, Kennung des Freigabe-Tickets
 energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
 sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
+perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
+view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (keine Anlage in scopeTables); canViewRec prüft recordLocked
+handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
+completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) kommt mit B2
+esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/

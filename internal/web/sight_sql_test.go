@@ -539,6 +539,11 @@ func TestSightSQLEverywhere(t *testing.T) {
 			t.Errorf("%s: fragt %s ab, ohne Sichtregel (sightSQL, sightCond, sightInfraCond, idSight, scopeAllowedIDs, recordInScope…) und ohne Eintrag in testdata/construction_allow.txt", f, strings.Join(recs, ", "))
 		}
 	}
+	// Die Liste gilt auch für TestRecordPermThroughSight: eine Zeile ist erst veraltet, wenn keiner
+	// der beiden Wächter sie braucht.
+	for f := range recordPermNeeds(t, files) {
+		needed[f] = true
+	}
 	for _, p := range allowProblems(allow, files, needed) {
 		t.Errorf("construction_allow.txt: %s", p)
 	}

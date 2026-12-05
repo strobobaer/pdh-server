@@ -440,6 +440,37 @@ func timeRecLockSQL(s *deptScope, recs []string, a string, n int) (string, []any
 	return fmt.Sprintf("COALESCE((%[1]s.ref_type::text, %[1]s.ref_id) NOT IN (%[2]s), true)", a, strings.Join(timeRecLockSets(n+1), " UNION ALL ")), []any{s.Blocked}
 }
 
+// timeEntryLocked: ist eine fremde Buchung für die angemeldete Person wegen einer Anlage im Bau
+// gesperrt – an der Anlage der Buchung oder an der Anlage ihres Vorgangs? Dieselbe Regel wie in der
+// Liste (sightLockExpr über die eigene Anlage und über timeRecInfraSQL). Stand oder Anlage nicht
+// ladbar: gesperrt. Ohne Datenbank gibt es keine Anlagen im Bau (wie deptScopeForErr). Wer die
+// Buchung selbst gebucht hat, fragt hier nicht (die Aufrufer prüfen das vorher).
+func (h *Handler) timeEntryLocked(r *http.Request, cur timeEntryCur) bool {
+	if h.db == nil {
+		return false
+	}
+	cs := h.constructionSight(r)
+	if !cs.Active() {
+		return false
+	}
+	s := &deptScope{All: true, Blocked: idList(cs.Blocked), Broken: cs.Broken}
+	own, a1 := sightLockExpr(s, "te.infrastructure_id", 3)
+	rec, a2 := sightLockExpr(s, timeRecInfraSQL("te"), 3+len(a1))
+	if own == "" || rec == "" {
+		return false
+	}
+	args := append([]any{nullID(cur.InfraID), cur.RefType, nullID(cur.RefID)}, a1...)
+	args = append(args, a2...)
+	var visible bool
+	err := h.db.QueryRow(r.Context(), `SELECT (`+own+`) AND (`+rec+`)
+		  FROM (SELECT $1::uuid AS infrastructure_id, $2::text AS ref_type, $3::uuid AS ref_id) te`, args...).Scan(&visible)
+	if err != nil {
+		componentLog("zeit").Error().Err(err).Msg("bau-sperre der buchung prüfen")
+		return true
+	}
+	return !visible
+}
+
 // timeRecArchivedSQL: ist der Vorgang der Buchung te archiviert?
 const timeRecArchivedSQL = `COALESCE(CASE te.ref_type::text
 		WHEN 'ticket' THEN (SELECT x.archived_at IS NOT NULL FROM tickets x WHERE x.id = te.ref_id)

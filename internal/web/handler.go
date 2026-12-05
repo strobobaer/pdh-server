@@ -4871,6 +4871,12 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 		return
 	}
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung, deren Antwort
+	// sonst verriete, dass es den Vorgang gibt
+	if cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
+		http.Error(w, errTimeEntryHidden, http.StatusNotFound)
+		return
+	}
 	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
 	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
 	if code != 0 {
@@ -4937,6 +4943,10 @@ const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
 // mit in deleteTimeEntry.
 func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts string, need, ok bool) {
 	if !h.hasPerm(r, "timetracking.view_all") {
+		return "", false, false
+	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
 		return "", false, false
 	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
@@ -5020,6 +5030,11 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	own := cur.UserID == u.ID
+	// fremde Buchung an einer Anlage im Bau: wie unbekannt – vor der Archivprüfung
+	if !own && h.timeEntryLocked(r, cur) {
+		fail(http.StatusNotFound, errTimeEntryHidden)
+		return
+	}
 	// Vorgang archiviert: nur mit „Zeiten aller sehen“ in der Abteilung und Grund (Festlegung 8)
 	archived, reason, code, msg := h.timeArchivedCheck(r, cur)
 	if code != 0 {
@@ -5238,6 +5253,10 @@ func (h *Handler) timeEntryDepts(ctx context.Context, cur timeEntryCur) (depts [
 // (timeEntryDepts). Wer das Recht überall hat, darf wie bisher jede Buchung ändern.
 func (h *Handler) mayEditOtherTime(r *http.Request, cur timeEntryCur) bool {
 	if !h.hasPerm(r, "timetracking.view_all") {
+		return false
+	}
+	// fremde Buchung an einer Anlage im Bau (eigene Anlage oder die ihres Vorgangs): nur Mitglieder
+	if u := getUser(r); u != nil && cur.UserID != u.ID && h.timeEntryLocked(r, cur) {
 		return false
 	}
 	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen

@@ -209,19 +209,30 @@ func (h *Handler) viewMode(r *http.Request, perm string) (all bool, depts []stri
 	return all, depts, true
 }
 
-// canViewRec: darf die angemeldete Person diesen Datensatz sehen? Typen ohne
-// Ansichtsrecht: immer ja. Ohne angemeldeten Benutzer: nein.
+// canViewRec: darf die angemeldete Person diesen Datensatz sehen? Datensätze an einer Anlage im
+// Bau nur für Mitglieder (recordLocked, auch für bisher Beteiligte). Sonst: Typen ohne
+// Ansichtsrecht immer ja; ohne angemeldeten Benutzer nein.
 func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 	refType = refAlias(refType)
 	perm, ok := viewRights[refType]
 	if !ok {
-		return true
+		if !constructionLockable(refType) {
+			return true
+		}
+		uid, role := "", ""
+		if u := getUser(r); u != nil {
+			uid, role = u.ID, string(u.Role)
+		}
+		return !h.recordLocked(r.Context(), uid, role, refType, id)
 	}
 	if !bareUUIDRe.MatchString(id) {
 		return false
 	}
 	u := getUser(r)
 	if u == nil || u.ID == "" {
+		return false
+	}
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), refType, id) {
 		return false
 	}
 	if all, depts, _ := h.viewMode(r, perm); all {
@@ -238,9 +249,9 @@ func (h *Handler) canViewRec(r *http.Request, refType, id string) bool {
 
 // canViewRecAs: wie canViewRec für eine Person, die nicht aus der Web-Anmeldung kommt
 // (Schnittstelle, Absender einer Chat-Nachricht). Nicht ladbare oder deaktivierte Personen
-// sehen nichts. Typen ohne Ansichtsrecht: immer ja.
+// sehen nichts. Typen ohne Ansichtsrecht, die keine Anlage im Bau sperren kann: immer ja.
 func (h *Handler) canViewRecAs(ctx context.Context, uid, refType, id string) bool {
-	if _, ok := viewRights[refAlias(refType)]; !ok {
+	if _, ok := viewRights[refAlias(refType)]; !ok && !constructionLockable(refType) {
 		return true
 	}
 	if uid == "" || (h.users == nil && h.userByIDFn == nil) {

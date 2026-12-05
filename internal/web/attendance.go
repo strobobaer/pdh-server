@@ -836,14 +836,21 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		return
 	}
 	_ = via
+	// Fremde Arbeitszeit an einer Anlage im Bau (Anlage der Buchung oder ihres Vorgangs): nur
+	// Mitglieder – sonst wie ein unbekannter Eintrag (timeEntryLocked, time_list.go)
+	if u := getUser(r); u == nil || (owner != u.ID && h.timeEntryLocked(r, timeEntryCur{UserID: owner, InfraID: infra, RefType: rt, RefID: refID})) {
+		attDenied(w, r)
+		return
+	}
 	if en == nil {
 		attBack(w, r, "running")
 		return
 	}
-	// Zeiteintrag am Vorgang: nur solange unbestätigt oder mit dem Recht am Vorgang (Abteilung der Anlage) änderbar
+	// Zeiteintrag am Vorgang: nur solange unbestätigt oder mit dem Recht am Vorgang (Abteilung der
+	// Anlage, Bau-Sperre: recordPermFor) änderbar
 	if zeitTargetKind(rt) == "" && (entry == nil || !pending) {
 		u := getUser(r)
-		if h.rbac == nil || u == nil || !h.rbac.HasPermissionInDepartment(u.ID, string(u.Role), zeitKindOf(rt).EditPerm, h.recordDepartments(ctx, rt, refID)) {
+		if h.rbac == nil || u == nil || !h.recordPermFor(ctx, u.ID, string(u.Role), zeitKindOf(rt).EditPerm, rt, refID) {
 			http.Error(w, "Diese Zeit gehört zu einem Vorgang und ist bestätigt – bitte direkt am Vorgang korrigieren (dort braucht es das Bearbeitungsrecht für den Vorgang).", http.StatusForbidden)
 			return
 		}
@@ -852,7 +859,7 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	// bearbeiten darf (mayEditOtherTime); den Grund verlangt attGate schon, er geht in den
 	// Verlauf des Vorgangs (itemHist).
 	if zeitTargetKind(rt) == "" && refID != "" && h.recordArchived(ctx, rt, refID) &&
-		!h.mayEditOtherTime(r, timeEntryCur{UserID: owner, InfraID: infra}) {
+		!h.mayEditOtherTime(r, timeEntryCur{UserID: owner, InfraID: infra, RefType: rt, RefID: refID}) {
 		lang := h.requestLang(r)
 		http.Error(w, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")+" "+
 			tr(lang, "Zeitbuchungen archivierter Vorgänge ändert nur, wer fremde Zeiten bearbeiten darf."), http.StatusLocked)

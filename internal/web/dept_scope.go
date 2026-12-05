@@ -444,12 +444,29 @@ func (h *Handler) recordLockedBySight(ctx context.Context, s *deptScope, refType
 	return locked, nil
 }
 
-// scopeDeniedText: Meldung für einen verborgenen Datensatz (Bau-Sperre oder andere Abteilung).
-func (h *Handler) scopeDeniedText(ctx context.Context, s *deptScope, refType, id string) string {
-	if locked, err := h.recordLockedBySight(ctx, s, refType, id); err == nil && locked {
-		return msgConstructionLocked
+// scopeLockDenied: ist der Datensatz wegen der Bau-Sperre verborgen? Ein Lesefehler zählt als
+// gesperrt (die Prüfung kommt vor der Abteilung, deren Meldung sonst greifen würde).
+func (h *Handler) scopeLockDenied(ctx context.Context, s *deptScope, refType, id string) bool {
+	locked, err := h.recordLockedBySight(ctx, s, refType, id)
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Str("typ", refType).Msg("bau-sperre des datensatzes prüfen")
+		return true
 	}
-	return "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung."
+	return locked
+}
+
+// msgOtherDepartment: Meldung für einen Vorgang einer anderen Abteilung (Web-Oberfläche).
+const msgOtherDepartment = "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung."
+
+// apiDenyJSON: Ablehnung der Schnittstelle (403) mit sauber kodiertem Text.
+func apiDenyJSON(w http.ResponseWriter, msg string) {
+	b, _ := json.Marshal(struct {
+		Success bool   `json:"success"`
+		Error   string `json:"error"`
+	}{false, msg})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusForbidden)
+	_, _ = w.Write(b)
 }
 
 // ── Pfade → Datensatz ──
@@ -518,9 +535,16 @@ func kvpAttachmentTarget(path string) string {
 func (h *Handler) DepartmentScopeMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if refType, id, ok := scopeTarget(r.URL.Path); ok {
-			if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, refType, id) {
-				http.Error(w, h.scopeDeniedText(r.Context(), s, refType, id), http.StatusForbidden)
-				return
+			if s := h.requestScope(r); s != nil {
+				// zuerst die Bau-Sperre (eigene Meldung), dann die Abteilung
+				if h.scopeLockDenied(r.Context(), s, refType, id) {
+					http.Error(w, msgConstructionLocked, http.StatusForbidden)
+					return
+				}
+				if !h.recordInScope(r.Context(), s, refType, id) {
+					http.Error(w, msgOtherDepartment, http.StatusForbidden)
+					return
+				}
 			}
 		}
 		next.ServeHTTP(w, r)
@@ -554,8 +578,13 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 		}
 		return no
 	}
-	if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, "maintenance_task", m[1]) {
-		return no + ": andere Abteilung"
+	if s := h.requestScope(r); s != nil {
+		if h.scopeLockDenied(r.Context(), s, "maintenance_task", m[1]) {
+			return msgConstructionLocked
+		}
+		if !h.recordInScope(r.Context(), s, "maintenance_task", m[1]) {
+			return no + ": andere Abteilung"
+		}
 	}
 	if h.mayOnRecord(r, "maintenance.view", "maintenance_task", m[1]) || h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
 		return ""
@@ -617,7 +646,7 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 		req := r.WithContext(context.WithValue(r.Context(), "user", u))
 		if checklistRead {
 			if why := h.checklistReadDenied(req, path); why != "" {
-				http.Error(w, `{"success":false,"error":"`+why+`"}`, http.StatusForbidden)
+				apiDenyJSON(w, why)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -694,9 +723,16 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 			return
 		}
 		if single {
-			if s != nil && !h.recordInScope(r.Context(), s, refType, id) && !(pendingPartsPathRe.MatchString(path) && h.boardTokenFor(r, refType, id)) {
-				http.Error(w, `{"success":false,"error":"Kein Zugriff: andere Abteilung"}`, http.StatusForbidden)
-				return
+			if s != nil && !(pendingPartsPathRe.MatchString(path) && h.boardTokenFor(r, refType, id)) {
+				// zuerst die Bau-Sperre (eigene Meldung), dann die Abteilung
+				if h.scopeLockDenied(r.Context(), s, refType, id) {
+					apiDenyJSON(w, msgConstructionLocked)
+					return
+				}
+				if !h.recordInScope(r.Context(), s, refType, id) {
+					http.Error(w, `{"success":false,"error":"Kein Zugriff: andere Abteilung"}`, http.StatusForbidden)
+					return
+				}
 			}
 			if viewType != "" && !h.canViewRec(req, viewType, id) {
 				http.Error(w, `{"success":false,"error":"Kein Zugriff"}`, http.StatusForbidden)

@@ -362,8 +362,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	lang := ctxLang(ctx)
 	var in completionRequest
-	var status string // gelesener Status des Vorgangs
-	moved := false    // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
+	var status string             // gelesener Status des Vorgangs
+	moved := false                // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
 	var booking completionBooking // in dieser Anfrage gebuchte Zeit (für die Rücknahme)
 	fail := func(code int, err error) {
 		// Speichern gescheitert: in dieser Anfrage gebuchte Zeit zurücknehmen, damit
@@ -838,8 +838,14 @@ func (h *Handler) completionInvolvedErr(r *http.Request, k completionKind, id st
 			OR EXISTS (SELECT 1 FROM user_group_members g WHERE g.group_id = x.assigned_group_id AND g.user_id = $2::uuid)
 			OR (x.assigned_to IS NULL AND x.assigned_group_id IS NULL)))`, k.Table)
 	}
-	err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok)
-	return ok, err
+	if err = h.db.QueryRow(r.Context(), q, id, u.ID).Scan(&ok); err != nil || !ok {
+		return ok, err
+	}
+	// an einer Anlage im Bau zählt Beteiligung nur für Mitglieder (recordLocked: Fehler = gesperrt)
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), refAlias(k.RefType), id) {
+		return false, nil
+	}
+	return true, nil
 }
 
 // historyRef: ref_type im Verlauf (Wartungsauftraege stehen unter maintenance_task).
