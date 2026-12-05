@@ -1,9 +1,12 @@
 package users
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
@@ -26,6 +29,21 @@ type Handler struct {
 	RegisterAllowed func(r *http.Request, in *CreateUserInput) (status int, msg string)
 	// DeactivateAllowed: Konto id deaktivieren; role ist die geprüfte Rolle des Kontos.
 	DeactivateAllowed func(r *http.Request, id string) (role Role, status int, msg string)
+
+	// LoginCheck prüft die Zugangsdaten mit Bremse gegen Raten und stellt das Token aus
+	// (internal/web/auth_check.go, apiLoginCheck). status 0 = angemeldet, sonst Code und Text der
+	// Ablehnung (401 falsch, 429 gebremst, 503 nicht möglich). Bei 429 nennt SetRetryAfter die Wartezeit.
+	// Ohne Prüfer ist die Anmeldung nicht verfügbar – es gibt keinen Weg an der Bremse vorbei.
+	LoginCheck func(r *http.Request, identifier, password string) (token string, u *User, status int, msg string)
+}
+
+type retryAfterKey struct{}
+
+// SetRetryAfter: LoginCheck meldet bei 429, wie lange die Person warten soll (Kopfzeile Retry-After).
+func SetRetryAfter(r *http.Request, d time.Duration) {
+	if p, ok := r.Context().Value(retryAfterKey{}).(*time.Duration); ok && p != nil {
+		*p = d
+	}
 }
 
 // msgNoPerm: eine Antwort für alle Ablehnungen – sie verrät nicht, ob es ein Konto gibt.
@@ -75,11 +93,24 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, user, err := h.svc.Login(r.Context(), in.Email, in.Password)
-	if err != nil {
-		log.Warn().Str("bereich", "auth").Str("verfahren", "api").Str("login", in.Email).Str("ip", r.RemoteAddr).Str("grund", err.Error()).Msg("anmeldung fehlgeschlagen")
-		// Eine Antwort für alle Gründe: Wer kein Konto hat, erfährt nicht, welche Namen es gibt.
-		response.Error(w, http.StatusUnauthorized, "benutzername oder passwort falsch")
+	if h.LoginCheck == nil {
+		response.Error(w, http.StatusServiceUnavailable, "anmeldung nicht verfügbar")
+		return
+	}
+	var wait time.Duration
+	r = r.WithContext(context.WithValue(r.Context(), retryAfterKey{}, &wait))
+	// Fehlversuche stehen im Protokoll, geschrieben von der Prüfung (checkPassword). Eine Antwort für
+	// alle Gründe: Wer kein Konto hat, erfährt nicht, welche Namen es gibt.
+	token, user, status, msg := h.LoginCheck(r, in.Email, in.Password)
+	if status != 0 {
+		if status == http.StatusTooManyRequests {
+			secs := int((wait + time.Second - 1) / time.Second)
+			if secs < 1 {
+				secs = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(secs))
+		}
+		response.Error(w, status, msg)
 		return
 	}
 	if !user.IsSystemUser && h.svc.PasswordState(r.Context(), user.ID).Required() {

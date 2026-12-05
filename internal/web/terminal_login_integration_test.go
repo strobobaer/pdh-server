@@ -21,7 +21,11 @@ func TestTerminalLoginHandler(t *testing.T) {
 	h.tmpl = loadTestTemplates(t)
 	terminalTemplatePath = "../../web/templates/terminal.gohtml"
 	cardFailLimit = newFailLimiter(10, time.Minute)
-	t.Cleanup(func() { cardFailLimit = newFailLimiter(10, time.Minute) })
+	cleanThrottle := func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:n:%'||$1 OR key LIKE 'absender:192.0.2.%'`, e.sfx)
+	}
+	cleanThrottle()
+	t.Cleanup(func() { cardFailLimit = newFailLimiter(10, time.Minute); cleanThrottle() })
 
 	term := e.user("lgterm", "user", true)
 	t.Cleanup(func() { e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
@@ -176,7 +180,8 @@ func TestTerminalLoginHandler(t *testing.T) {
 	// M5: die Bremse gilt auch für Passwort und nur Karte
 	setKind(loginPassword, true)
 	for i := 0; i < 10; i++ {
-		rec, m = post(pwBody("niemand"+e.sfx, "falsch"))
+		// verschiedene Namen: Die Bremse je Konto (auth_check.go) würde denselben Namen sonst schon früher sperren
+		rec, m = post(pwBody("niemand"+string(rune('a'+i))+e.sfx, "falsch"))
 		failed("Passwort-Fehlschlag", rec, m)
 	}
 	rec, m = post(pwBody("lgpw"+e.sfx, "geheim-pw"))

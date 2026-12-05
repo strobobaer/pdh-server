@@ -2278,5 +2278,8 @@
  "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.": "Ranges larger than /8 are not allowed for \"inside\".",
  "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.": "IPv6 ranges larger than /32 are not allowed for \"inside\".",
  "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.": "Only private ranges (10.x, 172.16–31.x, 192.168.x, fd…) and the Tailnet are allowed for \"inside\".",
- "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "A network with a tick needs at least one address range."
+ "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "A network with a tick needs at least one address range.",
+ "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.": "Too many failed attempts. Please try again in %d minutes.",
+ "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Sign-in is not possible right now. Please try again later.",
+ "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Too many failed attempts. Please try again later."
 }

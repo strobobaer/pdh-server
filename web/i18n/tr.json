@@ -2278,5 +2278,8 @@
  "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.": "/8’den büyük aralıklar “içeride” için izin verilmez.",
  "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.": "/32’den büyük IPv6 aralıkları “içeride” için izin verilmez.",
  "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.": "“İçeride” için yalnızca özel aralıklara (10.x, 172.16–31.x, 192.168.x, fd…) ve Tailnet’e izin verilir.",
- "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "İşaretli bir ağ için en az bir adres aralığı gerekir."
+ "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "İşaretli bir ağ için en az bir adres aralığı gerekir.",
+ "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.": "Çok fazla başarısız deneme. Lütfen %d dakika sonra tekrar dene.",
+ "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Oturum açma şu anda mümkün değil. Lütfen daha sonra tekrar dene.",
+ "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Çok fazla başarısız deneme. Lütfen daha sonra tekrar dene."
 }

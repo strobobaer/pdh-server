@@ -241,11 +241,24 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Die beiden neuen Passwörter stimmen nicht überein.")
 		return
 	}
+	// Das aktuelle Passwort wird wie bei der Anmeldung gebremst geprüft (Konto und Absender). Bei einem
+	// Konto ohne Passwort gibt es nichts zu prüfen. Die Prüfung nimmt den Stand aus der Datenbank,
+	// nicht den aus der Sitzung.
+	cur := u
+	if fresh, err := h.users.GetByID(r.Context(), u.ID); err == nil {
+		cur = fresh
+	}
+	if out := h.checkCurrentPassword(r, cur, r.FormValue("current")); !out.OK {
+		// Das Protokoll hat checkPassword geschrieben.
+		if out.Blocked() || out.Down() {
+			fail(out.Text(h.requestLang(r)))
+		} else {
+			fail(users.ErrWrongPassword.Error())
+		}
+		return
+	}
 	err := h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw)
 	if err != nil {
-		if errors.Is(err, users.ErrWrongPassword) {
-			authLog(r, false, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "aktuelles passwort falsch")
-		}
 		fail(err.Error())
 		return
 	}

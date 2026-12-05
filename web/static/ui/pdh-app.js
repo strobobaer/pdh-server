@@ -279,7 +279,8 @@ document.addEventListener('click', function(e){
       'unbekannte_karte': 'Diese RFID-Karte ist keinem Konto zugeordnet.',
       'keine_berechtigung': 'Dieses Konto hat keine Berechtigung für die Override-Anmeldung.',
       'passwort_aendern': 'Für dieses Konto muss zuerst das Passwort geändert werden – bitte einmal normal anmelden.',
-      'token': 'Anmeldung fehlgeschlagen, bitte erneut versuchen.'
+      'token': 'Anmeldung fehlgeschlagen, bitte erneut versuchen.',
+      'gebremst': typeof window.pdhT === 'function' ? window.pdhT('Zu viele Fehlversuche. Bitte später erneut versuchen.') : 'Zu viele Fehlversuche. Bitte später erneut versuchen.'
     };
     alert(messages[overrideErr] || 'Anmeldung fehlgeschlagen.');
     history.replaceState({}, '', location.pathname);

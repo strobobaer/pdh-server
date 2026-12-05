@@ -762,12 +762,13 @@ func mirrorLoginHandler(admin bool) *Handler {
 	h.SetMirror(MirrorInfo{On: true})
 	h.mirrorAdminFn = func(*http.Request) bool { return admin }
 	h.mirrorPeerFetch = func(context.Context) (haStatus, error) { return mirrorStatus(true), nil }
-	u := &users.User{ID: "u1", FirstName: "Max", Role: users.RoleTechnician, Active: true}
-	h.loginFn = func(_ context.Context, email, pw string) (string, *users.User, error) {
-		if email != "max" || pw != "geheim" {
-			return "", nil, errors.New("falsch")
+	u := &users.User{ID: "u1", FirstName: "Max", Role: users.RoleTechnician, Active: true, PasswordHash: authTestHash("geheim")}
+	h.users = users.NewService(nil, "test-geheim", 24)
+	h.userLookupFn = func(_ context.Context, id string) (*users.User, error) {
+		if id != "max" {
+			return nil, errors.New("falsch")
 		}
-		return "tok", u, nil
+		return u, nil
 	}
 	h.loginRFIDFn = func(_ context.Context, uid string) (string, *users.User, error) {
 		if uid != "AB12" {

@@ -98,21 +98,23 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 	login := ""
 	if in.Kind == loginPassword {
 		login = "Benutzer " + user
-		u, err := h.users.GetByIdentifier(r.Context(), user)
+		// Dieselbe Prüfung mit Bremse wie überall (auth_check.go) – zusätzlich zur Grenze je Terminal.
+		// Konto ohne Passwort und unbekannter Benutzer: nie, gleiche Dauer; die Antwort bleibt
+		// in jedem Fall „Anmeldung fehlgeschlagen“. checkPassword hat Fehlversuche schon protokolliert.
+		out := h.checkPassword(r, user, in.Password, "terminal-"+in.Kind)
 		switch {
-		case err == nil:
-			if users.VerifyPassword(u.PasswordHash, in.Password) { // Konto ohne Passwort: nie, gleiche Dauer
-				p = u
-			}
-		default:
-			// Unbekannter Benutzer: trotzdem ein bcrypt-Vergleich (VerifyPassword), damit die
-			// Antwortzeit nichts über die Existenz des Benutzers verrät. Nur echte DB-Fehler loggen;
-			// die Antwort bleibt in jedem Fall "Anmeldung fehlgeschlagen".
-			users.VerifyPassword("", in.Password)
-			if !isNoRows(err) {
-				componentLog("terminal").Error().Err(err).Msg("benutzer nachschlagen")
-			}
+		case out.Blocked():
+			cardFail(w, http.StatusTooManyRequests, msgLoginTooMany)
+			return
+		case out.Down():
+			cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
+			return
+		case !out.OK:
+			cardFailLimit.fail(key, time.Now())
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": msgLoginFailed})
+			return
 		}
+		p = out.User
 	} else {
 		login = "Karte " + maskUID(card)
 		u, err := h.users.GetByRFID(r.Context(), card)

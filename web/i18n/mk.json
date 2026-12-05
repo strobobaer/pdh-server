@@ -2278,5 +2278,8 @@
  "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.": "Опсези поголеми од /8 не се дозволени за „внатре“.",
  "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.": "IPv6-опсези поголеми од /32 не се дозволени за „внатре“.",
  "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.": "За „внатре“ се дозволени само приватни опсези (10.x, 172.16–31.x, 192.168.x, fd…) и Tailnet.",
- "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "Мрежата со штиклирана ознака бара барем еден опсег на адреси."
+ "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "Мрежата со штиклирана ознака бара барем еден опсег на адреси.",
+ "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.": "Премногу неуспешни обиди. Обидете се повторно по %d минути.",
+ "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Најавата моментално не е можна. Обидете се повторно подоцна.",
+ "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Премногу неуспешни обиди. Обидете се повторно подоцна."
 }

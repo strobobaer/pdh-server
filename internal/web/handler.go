@@ -364,8 +364,10 @@ type Handler struct {
 	mirrorLagFetch    func(context.Context) (time.Duration, time.Time, error) // Rückstand; nil → mirror.ReplayLag (Tests tauschen aus)
 	mirrorLagC        mirrorCache[mirrorLag]
 	mirrorCurFetch    func(context.Context) (bool, error) // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)
-	loginFn           func(ctx context.Context, email, password string) (string, *users.User, error)
-	loginRFIDFn       func(ctx context.Context, uid string) (string, *users.User, error)
+	userLookupFn      func(ctx context.Context, identifier string) (*users.User, error) // Konto zum Anmeldenamen; nil → users.GetByIdentifier (Tests)
+	throttleFn        func() throttleStore                                              // nur Tests: Speicher der Bremse; nil → throttle()
+	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
+	loginRFIDFn      func(ctx context.Context, uid string) (string, *users.User, error)
 	mirrorAdminFn     func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn        func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
 	db                *pgxpool.Pool
@@ -2684,20 +2686,17 @@ func loginNext(next string) string {
 
 func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	login := h.loginFn // Tests; nil → users.Login
-	if login == nil {
-		login = h.users.Login
-	}
-	token, user, err := login(r.Context(), r.FormValue("email"), r.FormValue("password"))
-	if err != nil {
-		authLog(r, false, "passwort", r.FormValue("email"), "", "", err.Error())
-		d := h.loginDataFor(r, "Ungültige Anmeldedaten")
+	out := h.checkPassword(r, r.FormValue("email"), r.FormValue("password"), "passwort")
+	if !out.OK {
+		// Das Protokoll hat checkPassword geschrieben.
+		d := h.loginDataFor(r, out.Text(h.requestLang(r)))
 		if n := loginNext(r.FormValue("next")); n != "/" {
 			d.Next = n
 		}
 		h.render(w, "login", d)
 		return
 	}
+	user := out.User
 	if h.mirrorLoginRefused(w, r, user, "passwort", r.FormValue("email")) {
 		return
 	}
@@ -2705,6 +2704,12 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 		// Pflichtwechsel: noch keine Sitzung, erst das neue Passwort (password_policy.go)
 		authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "passwortwechsel noetig: "+reason)
 		h.startPasswordChange(w, r, user, loginNext(r.FormValue("next")))
+		return
+	}
+	token, err := h.issueSession(user, "pwd", out.Origin)
+	if err != nil {
+		authLog(r, false, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
+		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
@@ -4545,11 +4550,19 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.ParseForm()
-	overrideUser, err := h.users.Authenticate(r.Context(), r.FormValue("email"), r.FormValue("password"))
-	if err != nil {
-		http.Redirect(w, r, "/?override_error=zugangsdaten", http.StatusFound)
+	out := h.checkPassword(r, r.FormValue("email"), r.FormValue("password"), "override")
+	if !out.OK {
+		switch {
+		case out.Blocked():
+			http.Redirect(w, r, "/?override_error=gebremst", http.StatusFound)
+		case out.Down():
+			http.Redirect(w, r, "/?override_error=token", http.StatusFound)
+		default:
+			http.Redirect(w, r, "/?override_error=zugangsdaten", http.StatusFound)
+		}
 		return
 	}
+	overrideUser := out.User
 	if !h.rbac.HasPermissionForUser(overrideUser.ID, string(overrideUser.Role), "system.override") {
 		http.Redirect(w, r, "/?override_error=keine_berechtigung", http.StatusFound)
 		return
@@ -4567,7 +4580,7 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
-	tokenStr, err := h.users.IssueToken(overrideUser, overrideTTL, map[string]interface{}{"override": true})
+	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "pwd", out.Origin, map[string]interface{}{"override": true})
 	if err != nil {
 		http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		return
