@@ -2360,5 +2360,19 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Te rugăm să selectezi o persoană din mentenanță sau IT",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "Cardul RFID nu aparține unui angajat activ din mentenanță sau IT",
  "Bitte auswählen, wer die Aktion ausführt": "Te rugăm să selectezi cine execută acțiunea",
- "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare",
+ "Anlage im Bau": "Instalație în construcție",
+ "im Bau, kein Zugang": "în construcție, fără acces",
+ "Im Bau": "În construcție",
+ "Diese Anlage ist im Bau.": "Această instalație este în construcție.",
+ "Zugang haben nur die Mitglieder des Projekts „%s“.": "Acces au doar membrii proiectului „%s”.",
+ "Zugang haben nur die Mitglieder des Projekts.": "Acces au doar membrii proiectului.",
+ "Ansprechperson:": "Persoană de contact:",
+ "An dieser Anlage gibt es %d IT-Geräte und %d Messstellen": "La această instalație există %d dispozitive IT și %d puncte de măsurare",
+ "An dieser Anlage gibt es %d IT-Geräte": "La această instalație există %d dispozitive IT",
+ "An dieser Anlage gibt es %d Messstellen": "La această instalație există %d puncte de măsurare",
+ "du findest sie unter": "le găsești la",
+ "IT": "IT",
+ "bzw.": "respectiv",
+ "Energie": "Energie"
 }

@@ -392,6 +392,18 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 		}
 	}
 	if len(infraIDs) > 0 {
+		// Anlagen im Bau: Etiketten nur für Projektmitglieder (construction_guard.go)
+		if sight := h.constructionSight(r); sight.Active() {
+			kept := infraIDs[:0]
+			for _, id := range infraIDs {
+				if !sight.Locked(strings.ToLower(id)) {
+					kept = append(kept, id)
+				}
+			}
+			infraIDs = kept
+		}
+	}
+	if len(infraIDs) > 0 {
 		rows, err := h.db.Query(ctx, `SELECT i.id::text, i.name, i.type::text, COALESCE(i.serial_no, ''), COALESCE(i.model, ''), `+assetPathExpr("i.id")+`
 			FROM infrastructure i WHERE i.id = ANY($1::uuid[]) AND i.hidden_at IS NULL ORDER BY 6`, infraIDs)
 		if err != nil {

@@ -2360,5 +2360,19 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Изберете лице од одржување или ИТ",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID-картичката не припаѓа на активен вработен од одржување или ИТ",
  "Bitte auswählen, wer die Aktion ausführt": "Изберете кој ја извршува акцијата",
- "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда",
+ "Anlage im Bau": "Постројка во изградба",
+ "im Bau, kein Zugang": "во изградба, нема пристап",
+ "Im Bau": "Во изградба",
+ "Diese Anlage ist im Bau.": "Оваа постројка е во изградба.",
+ "Zugang haben nur die Mitglieder des Projekts „%s“.": "Пристап имаат само членовите на проектот „%s“.",
+ "Zugang haben nur die Mitglieder des Projekts.": "Пристап имаат само членовите на проектот.",
+ "Ansprechperson:": "Лице за контакт:",
+ "An dieser Anlage gibt es %d IT-Geräte und %d Messstellen": "На оваа постројка има %d ИТ-уреди и %d мерни места",
+ "An dieser Anlage gibt es %d IT-Geräte": "На оваа постројка има %d ИТ-уреди",
+ "An dieser Anlage gibt es %d Messstellen": "На оваа постројка има %d мерни места",
+ "du findest sie unter": "ќе ги најдеш под",
+ "IT": "ИТ",
+ "bzw.": "односно",
+ "Energie": "Енергија"
 }

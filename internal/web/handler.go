@@ -571,8 +571,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Use(h.authMiddleware)
 	r.Use(h.LangMiddleware)
 	r.Use(h.DepartmentScopeMiddleware)
-	r.Use(h.RequestOnceMiddleware) // Doppel-Absende-Sperre (request_once.go)
-	r.Use(h.NCSyncTrigger)         // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
+	r.Use(h.ConstructionInfraMiddleware) // Anlage im Bau: Hinweisseite statt Anlage (construction_guard.go)
+	r.Use(h.RequestOnceMiddleware)       // Doppel-Absende-Sperre (request_once.go)
+	r.Use(h.NCSyncTrigger)               // Änderungen an Benutzern, Gruppen, Rollen, Laufwerken → Abgleich mit Nextcloud (nextcloud_sync.go)
 
 	r.Get("/", h.Dashboard)
 	r.Get("/assignments/new", h.AssignmentNewPage)
@@ -3978,6 +3979,10 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Formular konnte nicht gelesen werden", http.StatusBadRequest)
 		return
 	}
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	ctx := r.Context()
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	username := strings.TrimSpace(r.FormValue("username"))
@@ -4737,7 +4742,11 @@ func parseDateTimeLocal(v string) (time.Time, error) {
 }
 
 func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	in := &timetracking.CreateEntryInput{
 		RefType:     timetracking.RefType(r.FormValue("ref_type")),
@@ -4809,7 +4818,11 @@ func (h *Handler) timeAfterStart(w http.ResponseWriter, r *http.Request, e *time
 }
 
 func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
-	r.ParseMultipartForm(32 << 20) // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	r.ParseMultipartForm(32 << 20)                     // FIX: r.ParseForm() parst kein multipart/form-data (FormData+fetch)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	u := getUser(r)
 	startedAt, err := parseDateTimeLocal(r.FormValue("started_at"))
 	if err != nil || startedAt.IsZero() {
@@ -4981,6 +4994,10 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	isAdmin := h.hasPerm(r, "timetracking.view_all")
 	r.ParseMultipartForm(32 << 20)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	started, err := time.ParseInLocation("2006-01-02T15:04", r.FormValue("started_at"), time.Local)
 	if err != nil {
 		http.Error(w, "ungueltiges startdatum", http.StatusBadRequest)

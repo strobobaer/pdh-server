@@ -791,6 +791,10 @@ func (h *Handler) maintTaskInfraAllowed(r *http.Request, taskID, oldID, newID st
 	if u == nil || u.ID == "" || !h.recordInvolved(r.Context(), u.ID, "maintenance_task", taskID) {
 		return false
 	}
+	// Anlage im Bau: der Weg der Beteiligten (auch über die Abteilung) nur für Projektmitglieder
+	if h.recordLocked(r.Context(), u.ID, string(u.Role), "infrastructure", newID) {
+		return false
+	}
 	if h.hasPermRec(r, "maintenance.view", "infrastructure", newID) ||
 		h.hasPermRec(r, "maintenance.complete", "infrastructure", newID) {
 		return true

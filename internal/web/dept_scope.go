@@ -601,6 +601,11 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/api/v1")
+		// Anlage im Bau selbst und ihre Anhänge (construction_guard.go): vor allem anderen
+		if h.constructionAPIDenied(r, path) {
+			apiDenyJSON(w, msgConstructionLocked)
+			return
+		}
 		if isWriteMethod(r.Method) && pendingPartsPathRe.MatchString(path) {
 			next.ServeHTTP(w, r)
 			return

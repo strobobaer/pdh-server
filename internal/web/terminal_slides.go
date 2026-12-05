@@ -520,6 +520,10 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s, msg := slideFromRequest(w, r)
+	if err := h.constructionGuardForm(r); err != nil { // Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	s.ID = id
 	hasImage := old.ImageType != "" // das vorhandene Bild (bei neuer Folie keines)
 	if msg == "" {

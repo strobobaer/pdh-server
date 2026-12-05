@@ -38,6 +38,7 @@ ti-arrows-sort
 ti-article
 ti-ban
 ti-barcode
+ti-barrier-block
 ti-beach
 ti-bell
 ti-bell-off

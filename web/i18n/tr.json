@@ -2360,5 +2360,19 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Lütfen bakım veya BT biriminden bir kişi seç",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID kartı bakım veya BT biriminden aktif bir çalışana ait değil",
  "Bitte auswählen, wer die Aktion ausführt": "Lütfen işlemi kimin yaptığını seç",
- "Bitte RFID-Karte zur Bestätigung scannen": "Onaylamak için lütfen RFID kartını okut"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Onaylamak için lütfen RFID kartını okut",
+ "Anlage im Bau": "Yapım aşamasındaki tesis",
+ "im Bau, kein Zugang": "yapım aşamasında, erişim yok",
+ "Im Bau": "Yapım aşamasında",
+ "Diese Anlage ist im Bau.": "Bu tesis yapım aşamasında.",
+ "Zugang haben nur die Mitglieder des Projekts „%s“.": "Yalnızca „%s“ projesinin üyeleri erişebilir.",
+ "Zugang haben nur die Mitglieder des Projekts.": "Yalnızca projenin üyeleri erişebilir.",
+ "Ansprechperson:": "İletişim kişisi:",
+ "An dieser Anlage gibt es %d IT-Geräte und %d Messstellen": "Bu tesiste %d BT cihazı ve %d ölçüm noktası var",
+ "An dieser Anlage gibt es %d IT-Geräte": "Bu tesiste %d BT cihazı var",
+ "An dieser Anlage gibt es %d Messstellen": "Bu tesiste %d ölçüm noktası var",
+ "du findest sie unter": "bunları şurada bulabilirsin:",
+ "IT": "BT",
+ "bzw.": "veya",
+ "Energie": "Enerji"
 }

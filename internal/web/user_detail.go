@@ -465,6 +465,10 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		userRedirect(w, r, id, "master", "", errors.New("Formular konnte nicht gelesen werden"))
 		return
 	}
+	if err := h.constructionGuardForm(r); err != nil { // Terminal-Anlage im Bau (Projektmodus)
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
 	// Vorgesetzte: nur die Felder aus user_team.go, in einem Schritt; eine Ablehnung steht im Formular
 	if !manage {
 		old := h.loadUserMaster(ctx, id)
