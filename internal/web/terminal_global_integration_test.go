@@ -276,17 +276,20 @@ func TestTerminalGlobalSlidesJSON(t *testing.T) {
 	}
 
 	// leer = alle Anlagen, nur Störungen; fremde Abteilung (B) bleibt außen vor; höchstens 12
+	// Die Zahl vorher dient als Ausgangswert: in einer gebrauchten Labor-Datenbank liegen weitere offene Störungen.
+	s5 := g.slide(terminalSlide{Kind: "vorgaenge", Title: "Alle", ShowFaults: true, ShowTickets: false, Active: true})
+	d = g.slidesJSON(cG)
+	base := d.Slides[len(d.Slides)-1].FaultsTotal
 	for i := 0; i < 14; i++ {
 		g.e.exec(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('F-Viele', 'detected'::fault_status, $1::uuid, $2::uuid)`, g.infraC, g.termG)
 	}
-	s5 := g.slide(terminalSlide{Kind: "vorgaenge", Title: "Alle", ShowFaults: true, ShowTickets: false, Active: true})
 	d = g.slidesJSON(cG)
 	var all = d.Slides[len(d.Slides)-1]
 	if all.ID != s5 {
 		t.Fatalf("letzte Folie: %+v", all)
 	}
-	if len(all.Faults) != 12 || all.FaultsTotal != 2+15 { // F-A, F-A1, F-C und 14 weitere
-		t.Errorf("alle Anlagen: %d Einträge, total %d", len(all.Faults), all.FaultsTotal)
+	if len(all.Faults) != 12 || all.FaultsTotal != base+14 || base < 3 { // F-A, F-A1, F-C und 14 weitere
+		t.Errorf("alle Anlagen: %d Einträge, total %d (vorher %d)", len(all.Faults), all.FaultsTotal, base)
 	}
 	for _, it := range all.Faults {
 		if it.Title == "F-B" {
