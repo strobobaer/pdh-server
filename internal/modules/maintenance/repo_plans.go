@@ -321,8 +321,13 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 		default:
 			// Vorlauf wie eben gespeichert; Einstellungen und Feiertage über diese Transaktion – unter den
 			// gehaltenen Sperren nie eine zweite Verbindung aus dem Pool.
+			// Ein Lesefehler kommt mit seiner Ursache zurück, nicht erst als Folgefehler der abgebrochenen Transaktion.
+			order, err := orderDayQ(ctx, tx, dayStart(*next), in.LeadWorkdays)
+			if err != nil {
+				return fmt.Errorf("Vorlauf und Feiertage lesen: %w", err)
+			}
 			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET upcoming_from = $2::date WHERE id = $1::uuid`,
-				taskID, orderDayQ(ctx, tx, dayStart(*next), in.LeadWorkdays).Format("2006-01-02")); err != nil {
+				taskID, order.Format("2006-01-02")); err != nil {
 				return err
 			}
 		}

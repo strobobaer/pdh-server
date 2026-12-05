@@ -5,6 +5,7 @@ package workdays
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -96,10 +97,15 @@ func GermanHolidays(y int, state string) map[string]string {
 // im Zeitraum, Datum → Bezeichnung. Ohne Datenbank nur bundesweite
 // Feiertage; ein Lesefehler bei der Betriebsruhe lässt nur die Feiertage.
 func FreeDays(ctx context.Context, db *pgxpool.Pool, from, to time.Time) map[string]string {
+	// Lesefehler bewusst verworfen: Planer, Kalender und Hintergrundläufe rechnen wie bisher mit der
+	// Rückfall-Liste weiter (eigene Verbindung, keine Transaktion, die dadurch abbräche).
+	var free map[string]string
 	if db == nil {
-		return FreeDaysQ(ctx, nil, from, to)
+		free, _ = FreeDaysQ(ctx, nil, from, to)
+	} else {
+		free, _ = FreeDaysQ(ctx, db, from, to)
 	}
-	return FreeDaysQ(ctx, db, from, to)
+	return free
 }
 
 // Querier: Pool oder Transaktion. Unter gehaltenen Sperren mit der Transaktion lesen – eine zweite
@@ -109,13 +115,26 @@ type Querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// FreeDaysQ: wie FreeDays über db (nil = ohne Datenbank).
-func FreeDaysQ(ctx context.Context, db Querier, from, to time.Time) map[string]string {
+// FreeDaysQ: wie FreeDays über db (nil = ohne Datenbank). Ein echter Lesefehler kommt als Fehler zurück
+// (der erste; in einer Transaktion ist sie danach abgebrochen); keine Einstellung ist keiner. Die Liste
+// daneben ist immer der Rückfall wie bisher: ohne lesbares Bundesland nur bundesweite Feiertage, ohne
+// lesbare Betriebsruhe nur die Feiertage, unlesbare Zeilen übersprungen.
+func FreeDaysQ(ctx context.Context, db Querier, from, to time.Time) (map[string]string, error) {
+	var first error
+	keep := func(err error) {
+		if err != nil && first == nil {
+			first = err
+		}
+	}
 	state := ""
 	if db != nil {
 		var v string
-		if err := db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, HolidayStateKey).Scan(&v); err == nil {
+		err := db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key=$1`, HolidayStateKey).Scan(&v)
+		switch {
+		case err == nil:
 			state = v
+		case !errors.Is(err, pgx.ErrNoRows):
+			keep(err)
 		}
 	}
 	out := map[string]string{}
@@ -125,18 +144,24 @@ func FreeDaysQ(ctx context.Context, db Querier, from, to time.Time) map[string]s
 		}
 	}
 	if db == nil {
-		return out
+		return out, nil
 	}
-	if rows, err := db.Query(ctx, `SELECT day::text, name FROM planner_closures WHERE day BETWEEN $1 AND $2`, from, to); err == nil {
-		for rows.Next() {
-			var d, n string
-			if rows.Scan(&d, &n) == nil {
-				out[d] = n
-			}
+	rows, err := db.Query(ctx, `SELECT day::text, name FROM planner_closures WHERE day BETWEEN $1 AND $2`, from, to)
+	if err != nil {
+		keep(err)
+		return out, first
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var d, n string
+		if err := rows.Scan(&d, &n); err != nil {
+			keep(err)
+			continue
 		}
-		rows.Close()
+		out[d] = n
 	}
-	return out
+	keep(rows.Err())
+	return out, first
 }
 
 // IsWorkday: Montag bis Freitag und nicht in free.
@@ -171,16 +196,23 @@ func BackWorkdays(day time.Time, n int, free map[string]string) time.Time {
 // LeadDay: Termin day minus n Arbeitstage; lädt dafür die freien Tage der
 // zurückliegenden (2n+30) Tage.
 func LeadDay(ctx context.Context, db *pgxpool.Pool, day time.Time, n int) time.Time {
+	// Lesefehler bewusst verworfen (wie FreeDays): Rechnen mit der Rückfall-Liste wie bisher.
+	var d time.Time
 	if db == nil {
-		return LeadDayQ(ctx, nil, day, n)
+		d, _ = LeadDayQ(ctx, nil, day, n)
+	} else {
+		d, _ = LeadDayQ(ctx, db, day, n)
 	}
-	return LeadDayQ(ctx, db, day, n)
+	return d
 }
 
-// LeadDayQ: wie LeadDay, liest über q (z. B. die Transaktion, die Sperren hält).
-func LeadDayQ(ctx context.Context, q Querier, day time.Time, n int) time.Time {
+// LeadDayQ: wie LeadDay, liest über q (z. B. die Transaktion, die Sperren hält). Bei einem Lesefehler kommt
+// das Datum aus der Rückfall-Liste zusammen mit dem Fehler; wer in einer Transaktion liest, gibt den Fehler
+// weiter (die Transaktion ist dann abgebrochen).
+func LeadDayQ(ctx context.Context, q Querier, day time.Time, n int) (time.Time, error) {
 	if n < 0 {
 		n = 0
 	}
-	return BackWorkdays(day, n, FreeDaysQ(ctx, q, day.AddDate(0, 0, -(2*n+30)), day))
+	free, err := FreeDaysQ(ctx, q, day.AddDate(0, 0, -(2*n+30)), day)
+	return BackWorkdays(day, n, free), err
 }
