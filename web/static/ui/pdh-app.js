@@ -800,7 +800,18 @@ function pdhLoggedOut(url) {
   try { p = new URL(url, location.href).pathname; } catch(e) { return false; }
   return /^\/(login|global)(\/|$)/.test(p) || (/^\/terminal\/?$/.test(p) && !/^\/terminal(\/|$)/.test(location.pathname));
 }
-let pdhAuthGone = false; // erkannt abgelaufen: keine Abfragen im Hintergrund mehr, bis wieder etwas gelingt
+// Abgelaufene Anmeldung erkannt (Umleitung oder 401 mit diesem Grund): keine Abfragen im Hintergrund mehr –
+// höchstens eine je Minute als Probe –, bis eine Anfrage gelingt, die nach dem Erkennen gestartet wurde.
+// Eine ältere, die erst danach zurückkommt, zählt nicht. pdhReqSeq nummeriert die Anfragen.
+let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhProbeAt = 0;
+function pdhAuthSeen(seq, gone, ok) {
+  if(gone) { pdhAuthGone = true; pdhGoneSeq = pdhReqSeq; pdhProbeAt = Date.now(); }
+  else if(ok && seq > pdhGoneSeq) pdhAuthGone = false;
+}
+// pdhGone401: eine direkte 401, deren Grund die abgelaufene Anmeldung ist (nicht z. B. „Bitte RFID-Karte scannen“)
+function pdhGone401(status, type, text, head) {
+  return status === 401 && pdhErrText(401, type, text, head) === window.pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
+}
 // pdhReadSome: Text einer Ablehnung aus einer Kopie – der Aufrufer bekommt die Antwort weiter ganz.
 // Nur JSON und Klartext, höchstens 64 KB und 3 Sekunden, sonst ''.
 function pdhReadSome(response) {
@@ -1078,18 +1089,20 @@ if(pdhNativeFetch) {
   window.fetch = async function(input, init) {
     if(init && init.pdhQuiet) return pdhNativeFetch(input, init);
     setGlobalStatus('busy', pdhStatusWhat(document.activeElement, init && init.method));
+    const seq = ++pdhReqSeq;
     try {
       const response = await pdhNativeFetch(input, init);
       const head = response.headers.get('X-PDH-Error');
       const gone = response.redirected && pdhLoggedOut(response.url);
-      if(gone || response.ok) pdhAuthGone = gone;
+      pdhAuthSeen(seq, gone, response.ok);
       if(gone) pdhShowRefusal(401);
       else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
       else {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
-        const said = pdhStatus.said;
+        const said = pdhStatus.said, type = response.headers.get('content-type');
         pdhReadSome(response).then(text => {
-          if(pdhStatus.said === said) pdhShowRefusal(response.status, response.headers.get('content-type'), text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
+          if(pdhGone401(response.status, type, text, head)) pdhAuthSeen(seq, true, false);
+          if(pdhStatus.said === said) pdhShowRefusal(response.status, type, text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
         });
       }
       return response;
@@ -1107,9 +1120,14 @@ function pdhHtmxQuiet(event) {
 }
 document.body.addEventListener('htmx:beforeRequest', (event) => {
   if(pdhHtmxQuiet(event)) {
-    if(pdhAuthGone && /every/.test(event.detail.elt.getAttribute('hx-trigger'))) event.preventDefault();
+    if(pdhAuthGone && /every/.test(event.detail.elt.getAttribute('hx-trigger'))) {
+      if(Date.now() - pdhProbeAt < 60000) { event.preventDefault(); return; }
+      pdhProbeAt = Date.now(); // diese darf als Probe durch
+    }
+    if(event.detail.xhr) event.detail.xhr.pdhSeq = ++pdhReqSeq;
     return;
   }
+  if(event.detail.xhr) event.detail.xhr.pdhSeq = ++pdhReqSeq;
   const verb = event.detail.requestConfig ? event.detail.requestConfig.verb : 'get';
   setGlobalStatus('busy', pdhStatusWhat(event.detail.elt, verb));
 });
@@ -1124,7 +1142,7 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 });
 document.body.addEventListener('htmx:afterRequest', (event) => {
   const xhr = event.detail && event.detail.xhr, head = xhr && xhr.getResponseHeader('X-PDH-Error');
-  if(xhr && xhr.status >= 200 && xhr.status < 400) pdhAuthGone = pdhLoggedOut(xhr.responseURL);
+  if(xhr) pdhAuthSeen(xhr.pdhSeq || 0, pdhLoggedOut(xhr.responseURL) || pdhGone401(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head), xhr.status >= 200 && xhr.status < 400);
   if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
   else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));

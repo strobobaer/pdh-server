@@ -27,7 +27,7 @@ function load(path) {
 const res = (status, body, type, more) => Object.assign(new Response(body, { status, headers: Object.assign(type ? { 'Content-Type': type } : {}, more && more.headers) }), {});
 const send = async (p, r, init) => { p.next = async () => r; const got = await p.window.fetch('/x', init || { method: 'POST' }); await settle(); return got; };
 const xhr = (status, text, type, headers) => ({ status, responseText: text, responseURL: 'https://pdh.example/x', getResponseHeader: k => k.toLowerCase() === 'content-type' ? type || null : (headers || {})[k] || null });
-const htmx = (p, x, elt) => { p.fire('htmx:beforeRequest', { elt: {}, requestConfig: { verb: 'post' } }); const d = { xhr: x, elt: elt || {} }; if (x.status >= 400) p.fire('htmx:responseError', d); p.fire('htmx:afterRequest', d); };
+const htmx = (p, x, elt) => { p.fire('htmx:beforeRequest', { elt: {}, xhr: x, requestConfig: { verb: 'post' } }); const d = { xhr: x, elt: elt || {} }; if (x.status >= 400) p.fire('htmx:responseError', d); p.fire('htmx:afterRequest', d); };
 
 const moved = to => { const r = res(200, '<html>', 'text/html'); Object.defineProperty(r, 'redirected', { value: true }); Object.defineProperty(r, 'url', { value: 'https://pdh.example' + to }); return r; };
 
@@ -134,6 +134,32 @@ const cases = {
       const p = load(); eq(what + ': vorher', ask(p, poll('every 30s')), false); await happen(p);
       eq(what + ': Abfrage', ask(p, poll('load, every 30s')), true); eq(what + ': Nachladen', ask(p, poll('load')), false); eq(what + ': Klick', ask(p, poll('click, every 30s'), true), false); eq(what + ': Knopf', ask(p, poll('')), false);
       htmx(p, xhr(200, '<div>', HT)); eq(what + ': wieder angemeldet', ask(p, poll('every 30s')), false);
+    }
+    // eine direkte 401 zählt wie die Umleitung – außer sie nennt einen anderen Grund (Karte am Terminal)
+    for (const [what, happen, want] of [
+      ['fetch 401', p => send(p, res(401, '{"error":"ungültiger token"}', JS)), true], ['fetch 401 leer', p => send(p, res(401, '', '')), true],
+      ['fetch 401 Karte', p => send(p, res(401, '{"error":"Bitte RFID-Karte scannen"}', JS)), false],
+      ['htmx 401', async p => htmx(p, xhr(401, '<html>', HT)), true], ['htmx 401 Karte', async p => htmx(p, xhr(401, '{"error":"Bitte RFID-Karte scannen"}', JS)), false],
+    ]) { const p = load(); await happen(p); eq(what, ask(p, poll('every 30s')), want); }
+    // eine ältere Anfrage, die erst nach dem Erkennen mit 200 zurückkommt, hebt die Sperre nicht auf
+    {
+      const p = load(); let answer; p.next = () => new Promise(ok => { answer = ok; }); const old = p.window.fetch('/alt'); await settle();
+      const oldX = xhr(200, '<div>', HT); p.fire('htmx:beforeRequest', { elt: {}, xhr: oldX, requestConfig: { verb: 'get' } });
+      htmx(p, Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' }));
+      answer(res(200, '{}', JS)); await old; await settle(); eq('ältere fetch-Antwort', ask(p, poll('every 30s')), true);
+      p.fire('htmx:afterRequest', { xhr: oldX, elt: {} }); eq('ältere htmx-Antwort', ask(p, poll('every 30s')), true);
+      await send(p, res(200, '{}', JS)); eq('neue Anfrage gelingt', ask(p, poll('every 30s')), false);
+    }
+    // nach einer neuen Anmeldung in einem anderen Tab erholen sich die Kacheln: höchstens einmal je Minute fragt eine durch
+    {
+      const real = Date.now; let now = 1e12; Date.now = () => now;
+      try {
+        const p = load(); htmx(p, Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' }));
+        now += 30000; eq('nach 30 s', ask(p, poll('every 30s')), true);
+        now += 31000; const x = xhr(200, '<div>', HT), e = p.fire('htmx:beforeRequest', { elt: poll('every 30s'), xhr: x, requestConfig: { verb: 'get' } });
+        eq('nach 61 s eine Probe', e.defaultPrevented, false); eq('gleich danach', ask(p, poll('every 30s')), true);
+        p.fire('htmx:afterRequest', { xhr: x, elt: poll('every 30s') }); eq('Probe gelingt', ask(p, poll('every 30s')), false);
+      } finally { Date.now = real; }
     }
   },
   'Warnung und Fehler füllen den Balken nie': async () => {
