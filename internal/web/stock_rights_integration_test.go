@@ -521,7 +521,7 @@ func TestMovementsStorageDept(t *testing.T) {
 		f := movesFilterFrom(req.URL.Query(), e.h.infraTreeViews(e.ctx))
 		e.must(e.h.movesScope(req, &f))
 		f.part = part
-		rows, err := e.h.loadMovements(e.ctx, f, 100, stockPlaces{}, nil)
+		rows, err := e.h.loadMovements(e.ctx, f, 100, nil, nil)
 		e.must(err)
 		var ids []string
 		for _, r := range rows {

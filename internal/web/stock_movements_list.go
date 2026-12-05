@@ -88,8 +88,7 @@ type movesFilter struct {
 	scopeAll                                   bool
 	movesRefSight                              // Person (uid) und was sie an Vorgängen sieht
 	deps                                       []string
-	stock                                      stockScope // Lagerorte, die die Person sieht (Anzeige und Filter)
-	ownOnly                                    bool       // nur eigene Buchungen (ohne Rechtedienst)
+	ownOnly                                    bool // nur eigene Buchungen (ohne Rechtedienst)
 }
 
 // movesFilterFrom liest die Auswahl; ungültige Kennungen fallen weg.
@@ -202,11 +201,8 @@ func (f movesFilter) where(withTab bool) (string, []any) {
 		conds = append(conds, fmt.Sprintf(`(%s ILIKE $%d OR (m.eff_ok AND m.eff::text = ANY($%d::text[])))`, movesShownSQL, len(args)-1, len(args)))
 	}
 	if f.storage != "" {
-		// nur über sichtbare Orte – sonst verriete der Filter, was an einem fremden Ort liegt
-		args = append(args, f.stock.Arg())
-		vis := len(args)
-		add(`m.storage_node_id IN (WITH RECURSIVE s AS (SELECT x.id FROM storage_nodes x WHERE x.id = $?::uuid AND `+stockNodeVisibleSQL("x", vis)+`
-			UNION SELECT n.id FROM storage_nodes n JOIN s ON n.parent_id = s.id) SELECT s.id FROM s WHERE `+stockNodeVisibleSQL("s", vis)+`)`, f.storage)
+		add(`m.storage_node_id IN (WITH RECURSIVE s AS (SELECT id FROM storage_nodes WHERE id = $?::uuid
+			UNION SELECT n.id FROM storage_nodes n JOIN s ON n.parent_id = s.id) SELECT id FROM s)`, f.storage)
 	}
 	if f.infra != "" {
 		add("m.eff_ok AND m.eff::text = ANY($?::text[])", f.infraIDs) // sonst verriete der Filter, was an einer fremden Anlage liegt
@@ -233,9 +229,6 @@ func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 		return err
 	}
 	f.movesRefSight = sight
-	if f.stock, err = h.stockScopeFor(r); err != nil {
-		return err
-	}
 	if h.actorIsAdmin(r) {
 		f.scopeAll = true
 		return nil
@@ -260,9 +253,8 @@ func (h *Handler) movesScope(r *http.Request, f *movesFilter) error {
 	return nil
 }
 
-// loadMovements: Bewegungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“). Lagerorte nennt places wie auf der
-// Teileseite: fremde ohne Namen, Pfad und Kennung.
-func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, places stockPlaces, infraPaths map[string]string) ([]MovementRow, error) {
+// loadMovements: Bewegungen der Auswahl, neueste zuerst (limit+1 = „mehr da?“).
+func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, paths map[string]string, infraPaths map[string]string) ([]MovementRow, error) {
 	where, args := f.where(true)
 	args = append(args, limit)
 	rows, err := h.db.Query(ctx, movesBaseSQL+`
@@ -288,7 +280,7 @@ func (h *Handler) loadMovements(ctx context.Context, f movesFilter, limit int, p
 		mv.At = mv.at.In(workLocation).Format("02.01.2006 15:04")
 		mv.TypeLabel = movementLabel(mv.TypeKey, transfer)
 		mv.Qty, mv.Before, mv.After = formatQty(qty), formatQty(before), formatQty(after)
-		mv.StorageID, mv.Path = places.show(mv.StorageID)
+		mv.Path = paths[mv.StorageID]
 		if mv.InfraHidden {
 			mv.InfraID, mv.InfraName = "", movesForeign
 		}
@@ -355,20 +347,11 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
-	lang := h.requestLang(r)
-	if q.Get("export") == "csv" { // der Export ist immer deutsch
-		lang = ""
-	}
-	places, err := h.loadStockPlaces(ctx, lang, f.stock)
-	if err != nil {
-		componentLog("lager").Error().Err(err).Msg("lagerorte für lagerbewegungen")
-		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
-		return
-	}
+	_, paths := h.storagePaths(ctx) // Pfad an der Buchung: auch fremde Orte (Entscheidung 4)
 	infraPaths := infraPathByID(nodes)
 
 	if q.Get("export") == "csv" {
-		rows, err := h.loadMovements(ctx, f, movesCSVLimit+1, places, infraPaths)
+		rows, err := h.loadMovements(ctx, f, movesCSVLimit+1, paths, infraPaths)
 		if err != nil {
 			componentLog("lager").Error().Err(err).Msg("lagerbewegungen exportieren")
 			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
@@ -397,8 +380,11 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		People: h.userOptions(ctx), Limit: movesShowLimit,
 		BaseURL: "/inventory/movements", ResetURL: "/inventory/movements",
 	}
-	if !d.NewFrame { // Auswahl Lagerort: nur sichtbare Orte; im neuen Rahmen wählt der Baum den Ort
-		d.Storages, _, _ = h.stockVisiblePaths(ctx, f.stock)
+	// Auswahl Lagerort: nur sichtbare Orte (Abteilung, 0.82.100); Fehler heißen „keine“
+	if !d.NewFrame { // im neuen Rahmen wählt der Baum den Ort
+		if sc, err := h.stockScopeFor(r); err == nil {
+			d.Storages, _, _ = h.stockVisiblePaths(ctx, sc)
+		}
 	}
 	for _, k := range movesRefKinds {
 		d.RefKinds = append(d.RefKinds, partnerOption{Value: k.Key, Label: k.Label})
@@ -410,7 +396,7 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 	}
 	d.ExportURL = listURL(d.BaseURL, q, map[string]string{"export": "csv", "sel": ""})
 	d.Tabs = h.movesTabs(ctx, f, q)
-	rows, err := h.loadMovements(ctx, f, movesShowLimit+1, places, infraPaths)
+	rows, err := h.loadMovements(ctx, f, movesShowLimit+1, paths, infraPaths)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("lagerbewegungen laden")
 		d.Error = "Die Bewegungen konnten nicht geladen werden."
@@ -424,6 +410,9 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		if rows[i].ID == sel {
 			rows[i].Selected = true
 			mv := rows[i]
+			if mv.StorageID != "" && !h.canSeeStorage(r, mv.StorageID) {
+				mv.StorageID = "" // der Pfad bleibt (Entscheidung 4), aber ohne Link auf eine gesperrte Seite
+			}
 			d.Sel = &mv
 		}
 	}

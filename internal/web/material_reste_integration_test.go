@@ -1,21 +1,20 @@
 //go:build integration
 
-// Reste der Material-Sicht (nach 0.82.106): fremde Lagerorte in den Lagerbewegungen, am Etikett der Teileseite und
-// in den Gründen des Menübands.
+// Reste der Material-Sicht (nach 0.82.106): Lagerorte anderer Abteilungen in den Lagerbewegungen, am Etikett der
+// Teileseite und in den Gründen des Menübands.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run Reste ./internal/web/
 package web
 
 import (
-	"context"
 	"html"
 	"net/http"
-	"net/url"
 	"strings"
 	"testing"
 )
 
-// Ein Lagerort einer anderen Abteilung steht in den Lagerbewegungen wie auf der Teileseite: ohne Namen, Pfad und
-// Kennung. Weder die Suche noch der Filter Lagerort verraten, was dort liegt.
+// Entscheidung des Anwenders vom 02.12.2026 (Plan „Baum und Detail Paket 2 Material“, Entscheidung 4): Eine Bewegung
+// ist sichtbar, wenn Anlage oder Ort in der eigenen Abteilung liegt, und zeigt dann auch den Pfad eines fremden Orts –
+// anders als die Teileseite (Entscheidung 2). Ein Link ist der Ort nur, wenn die Person ihn öffnen darf.
 func TestResteMovementsForeignPlace(t *testing.T) {
 	e := newSTAPI(t)
 	plant := e.plant("RM-Anlage ", e.dA)
@@ -44,54 +43,41 @@ func TestResteMovementsForeignPlace(t *testing.T) {
 	}
 	rows := func(uid, query string) [][]string { return csvRows(t, get(uid, "&export=csv"+query)) }
 	const foreign = "Lagerort einer anderen Abteilung"
+	shelfPath, innerPath := "RM-Geheim "+e.sfx+" › RM-GeheimRegal "+e.sfx, "RM-Geheim "+e.sfx+" › RM-Innen "+e.sfx
+	link := func(node string) string { return `href="/storage/` + node + `"` }
+	detail := func(body string) string { // nur die Angaben der gewählten Bewegung
+		_, rest, ok := strings.Cut(body, `id="lb-detail"`)
+		if !ok {
+			t.Fatal("Detail der Bewegung fehlt")
+		}
+		out, _, _ := strings.Cut(rest, "</dl>")
+		return out
+	}
 	for _, frame := range []string{"classic", "new"} {
 		e.exec(`UPDATE users SET ui_frame = $2 WHERE id = ANY($1::uuid[])`, []string{onlyA, all}, frame)
-		out := map[string]string{"Liste": get(onlyA, ""), "ohne Gruppen": get(onlyA, "&gruppe=keine"), "Export": get(onlyA, "&export=csv"),
-			"Detail fremd": get(onlyA, "&sel="+ids[shelf]), "Detail fremd, deaktiviert": get(onlyA, "&sel="+ids[gone]), "Detail eigen": get(onlyA, "&sel="+ids[inner])}
-		for place, body := range out {
-			for _, s := range []string{"RM-Geheim", secret, shelf, gone} {
-				if i := strings.Index(body, s); i >= 0 {
-					t.Errorf("%s, %s: %q in der Ausgabe: …%s…", frame, place, s, body[max(0, i-120):min(len(body), i+60)])
-				}
-			}
-			if !strings.Contains(body, foreign) || !strings.Contains(body, "RM-Eigen "+e.sfx) || !strings.Contains(body, "RM-Innen "+e.sfx) {
-				t.Errorf("%s, %s: ohne %q oder ohne die eigenen Orte", frame, place, foreign)
+		for place, query := range map[string]string{"Liste": "", "ohne Gruppen": "&gruppe=keine", "Export": "&export=csv"} {
+			body := get(onlyA, query)
+			if !strings.Contains(body, shelfPath) || !strings.Contains(body, innerPath) || !strings.Contains(body, "RM-Eigen "+e.sfx) || strings.Contains(body, foreign) {
+				t.Errorf("%s, %s: Pfad eines Lagerorts fehlt", frame, place)
 			}
 		}
-		if !strings.Contains(out["Detail eigen"], `href="/storage/`+inner+`"`) {
-			t.Errorf("%s: Verweis auf den eigenen Ort fehlt", frame)
+		if d := detail(get(onlyA, "&sel="+ids[shelf])); !strings.Contains(d, shelfPath) || strings.Contains(d, "/storage/") {
+			t.Errorf("%s: fremder Ort im Detail: Pfad ohne Link erwartet: %s", frame, d)
 		}
-		if body := get(all, "&sel="+ids[shelf]); !strings.Contains(body, `<a href="/storage/`+shelf+`">RM-Geheim `+e.sfx+" › RM-GeheimRegal "+e.sfx) || strings.Contains(body, foreign) {
-			t.Errorf("%s: mit Recht überall fehlt Pfad oder Verweis", frame)
+		if d := detail(get(onlyA, "&sel="+ids[inner])); !strings.Contains(d, innerPath) || !strings.Contains(d, link(inner)) {
+			t.Errorf("%s: eigener Ort im Detail: Pfad mit Link erwartet: %s", frame, d)
 		}
-	}
-	// Anzahl und Zeilen bleiben; Suche und Filter gehen nicht über fremde Orte
-	if n := len(rows(onlyA, "")); n != 4 {
-		t.Errorf("%d Zeilen, erwartet 4", n)
-	}
-	for q, want := range map[string]int{"&q=" + url.QueryEscape("RM-Geheim"): 0, "&q=" + shelf: 0, "&lagerort=" + secret: 0, "&lagerort=" + shelf: 0,
-		"&lagerort=" + gone: 0, "&lagerort=" + own: 1, "&lagerort=" + inner: 1} {
-		if n := len(rows(onlyA, q)); n != want {
-			t.Errorf("Recht in A, %s: %d Zeilen, erwartet %d", q, n, want)
+		if d := detail(get(all, "&sel="+ids[shelf])); !strings.Contains(d, shelfPath) || !strings.Contains(d, link(shelf)) {
+			t.Errorf("%s: mit Recht überall: Pfad mit Link erwartet: %s", frame, d)
 		}
 	}
-	for q, want := range map[string]int{"&lagerort=" + secret: 2, "&lagerort=" + gone: 1} {
-		if n := len(rows(all, q)); n != want {
-			t.Errorf("Recht überall, %s: %d Zeilen, erwartet %d", q, n, want)
+	// der Filter Lagerort geht über alle sichtbaren Bewegungen, auch an fremden Orten
+	for _, uid := range []string{onlyA, all} {
+		for q, want := range map[string]int{"": 4, "&lagerort=" + secret: 2, "&lagerort=" + shelf: 1, "&lagerort=" + gone: 1, "&lagerort=" + own: 1, "&lagerort=" + inner: 1} {
+			if n := len(rows(uid, q)); n != want {
+				t.Errorf("%s: %d Zeilen, erwartet %d", q, n, want)
+			}
 		}
-	}
-}
-
-// Sind die Abteilungen oder Lagerorte nicht lesbar, gibt es keine Lagerbewegungen statt aller Namen.
-func TestResteMovementsLoadError(t *testing.T) {
-	e := newSTAPI(t)
-	uid := e.person("rmle", "inventory.view@"+e.dA)
-	e.warm()
-	req := e.req("GET", "/inventory/movements?export=csv", uid, nil)
-	ctx, stop := context.WithCancel(req.Context())
-	stop()
-	if w := e.serve("/inventory/movements", e.h.InventoryMovementsPage, req.WithContext(ctx)); w.Code != http.StatusInternalServerError {
-		t.Errorf("HTTP %d, erwartet 500", w.Code)
 	}
 }
 
@@ -102,6 +88,10 @@ func TestResteForeignPlaceElsewhere(t *testing.T) {
 	part := e.part("RE-Teil ", "")
 	e.stock(part, own, 1)
 	e.stock(part, secret, 4)
+	oldOwn, oldSecret := e.node("RE-EigenAlt ", "lagerort", "", e.dA), e.node("RE-GeheimAlt ", "lagerort", "", e.dB)
+	e.stock(part, oldOwn, 2)
+	e.stock(part, oldSecret, 3)
+	e.exec(`UPDATE storage_nodes SET active = false WHERE id = ANY($1::uuid[])`, []string{oldOwn, oldSecret})
 	onlyA := e.newFrameUser("reva", "inventory.view@"+e.dA, "inventory.book@"+e.dA, "inventory.edit@"+e.dA)
 	all := e.newFrameUser("real", "inventory.view")
 	e.warm()
@@ -119,11 +109,14 @@ func TestResteForeignPlaceElsewhere(t *testing.T) {
 	for _, frame := range []string{"classic", "new"} {
 		e.exec(`UPDATE users SET ui_frame = $2 WHERE id = ANY($1::uuid[])`, []string{onlyA, all}, frame)
 		body := get(onlyA, "/inventory/{id}", e.h.PartDetailPage, "/inventory/"+part)
-		if strings.Contains(body, secret) || !strings.Contains(body, "Lagerort einer anderen Abteilung") || strings.Contains(body, "part="+part+"&loc=\"") {
+		if strings.Contains(body, secret) || strings.Contains(body, oldSecret) || !strings.Contains(body, "Lagerort einer anderen Abteilung") || strings.Contains(body, "part="+part+"&loc=\"") {
 			t.Errorf("%s: Teileseite mit Kennung des fremden Orts", frame)
 		}
 		if !strings.Contains(body, "/inventory/labels?part="+part+"&loc="+own) {
 			t.Errorf("%s: Etikett für den eigenen Ort fehlt", frame)
+		}
+		if !strings.Contains(body, "/inventory/labels?part="+part+"&loc="+oldOwn) {
+			t.Errorf("%s: Etikett für den eigenen, nicht mehr aktiven Ort fehlt", frame)
 		}
 		if body := get(all, "/inventory/{id}", e.h.PartDetailPage, "/inventory/"+part); !strings.Contains(body, "/inventory/labels?part="+part+"&loc="+secret) {
 			t.Errorf("%s: Etikett mit Recht überall fehlt", frame)

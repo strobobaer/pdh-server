@@ -80,7 +80,7 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.part = part // nur dieses Testteil
-		rows, err := h.loadMovements(e.ctx, f, 100, stockPlaces{}, nil)
+		rows, err := h.loadMovements(e.ctx, f, 100, nil, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +122,7 @@ func TestBausteinListeMovementsScope(t *testing.T) {
 		f := movesFilterFrom(req.URL.Query(), h.infraTreeViews(e.ctx))
 		e.must(h.movesScope(req, &f))
 		f.part = part
-		rows, err := h.loadMovements(e.ctx, f, 100, stockPlaces{}, nil)
+		rows, err := h.loadMovements(e.ctx, f, 100, nil, nil)
 		e.must(err)
 		for _, r := range rows {
 			if r.ID == mFault {
