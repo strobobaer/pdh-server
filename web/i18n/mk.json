@@ -2190,8 +2190,11 @@
  "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Книжењето можеби е веќе извршено – проверете ги движењата на залихата.",
  "Unverändert erneut senden": "Испрати повторно непроменето",
  "Neue Buchung beginnen": "Започни ново книжење",
- "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Досегашните внесувања ќе бидат отфрлени. Ако книжењето сè уште не се гледа во движењата на залиха и книжиш повторно, може да настане двапати.",
- "Noch kurz warten – die erste Buchung kann noch laufen": "Почекај малку – првото книжење можеби сè уште трае",
+ "Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.": "Првото книжење ќе биде отфрлено, ако сè уште не е извршено. Потоа можеш да ги смениш внесувањата и да книжиш повторно.",
+ "Verwerfe die erste Buchung …": "Се отфрла првото книжење …",
+ "Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.": "Првото книжење е отфрлено и повеќе нема да се изврши. Можеш да ги смениш внесувањата и да книжиш повторно.",
+ "Die Buchung ist schon ausgeführt. „Neue Buchung beginnen“ lädt die Seite neu.": "Книжењето е веќе извршено. „Започни ново книжење“ ја вчитува страницата повторно.",
+ "Die erste Buchung ließ sich nicht sicher verwerfen. Bitte gleich noch einmal versuchen.": "Првото книжење не можеше сигурно да се отфрли. Обиди се повторно за момент.",
  "Bereits gebucht": "Веќе книжено",
  "Noch nicht gebucht": "Сè уште не е книжено",
  "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise.": "Податоците за најава ги менува управувањето со корисници. Вие ги менувате името, телефонот, одделот, претпоставениот, квалификациите за планот на смени и доказите.",
@@ -2217,5 +2220,7 @@
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Ова лице во одделот „%s“ може да го премести само управувањето со корисници, бидејќи таму вие одобрувате уреди за апликацијата. Ништо не е зачувано.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "Ова лице повеќе не ви е подредено. Ништо не е зачувано.",
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Не смееш да ги менуваш основните податоци на ова лице, на пример затоа што повеќе не ти е подредено. Ништо не е зачувано.",
- "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Сметката повеќе не постои. Ништо не е зачувано."
+ "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Сметката повеќе не постои. Ништо не е зачувано.",
+ "Bis jetzt nicht gebucht": "Досега не е книжено",
+ "Verworfen – wird nicht mehr gebucht": "Отфрлено – повеќе нема да се книжи"
 }

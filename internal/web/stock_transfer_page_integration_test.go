@@ -36,7 +36,7 @@ func (e *srEnv) postTransfer(uid string, f url.Values) *httptest.ResponseRecorde
 
 func (e *srEnv) cleanOnce(uids ...string) {
 	e.t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE path IN ('/inventory/transfer', '/inventory/book') AND user_id = ANY($1::uuid[])`, uids)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE path IN ('/inventory/transfer', '/inventory/book', '/inventory/transfer:closed', '/inventory/book:closed') AND user_id = ANY($1::uuid[])`, uids)
 	})
 }
 

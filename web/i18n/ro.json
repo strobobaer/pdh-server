@@ -2190,8 +2190,11 @@
  "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Este posibil ca înregistrarea să fi fost deja efectuată – verifică mișcările de stoc.",
  "Unverändert erneut senden": "Retrimite neschimbat",
  "Neue Buchung beginnen": "Începe o înregistrare nouă",
- "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Datele introduse până acum vor fi eliminate. Dacă înregistrarea nu apare încă în mișcările de stoc și înregistrezi din nou, poate apărea de două ori.",
- "Noch kurz warten – die erste Buchung kann noch laufen": "Mai așteaptă puțin – prima înregistrare poate fi încă în curs",
+ "Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.": "Prima înregistrare va fi anulată, dacă nu a fost încă efectuată. Apoi poți modifica datele și înregistra din nou.",
+ "Verwerfe die erste Buchung …": "Se anulează prima înregistrare …",
+ "Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.": "Prima înregistrare este anulată și nu va mai fi efectuată. Poți modifica datele și înregistra din nou.",
+ "Die Buchung ist schon ausgeführt. „Neue Buchung beginnen“ lädt die Seite neu.": "Înregistrarea este deja efectuată. „Începe o înregistrare nouă” reîncarcă pagina.",
+ "Die erste Buchung ließ sich nicht sicher verwerfen. Bitte gleich noch einmal versuchen.": "Prima înregistrare nu a putut fi anulată sigur. Încearcă din nou imediat.",
  "Bereits gebucht": "Deja înregistrat",
  "Noch nicht gebucht": "Încă neînregistrat",
  "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise.": "Datele de conectare sunt modificate de administrarea utilizatorilor. Dumneavoastră modificați numele, telefonul, departamentul, superiorul, calificările pentru planul de schimb și dovezile.",
@@ -2217,5 +2220,7 @@
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Doar administrarea utilizatorilor mută această persoană în departamentul „%s”, deoarece acolo aprobați dispozitive pentru aplicație. Nu s-a salvat nimic.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "Această persoană nu vă mai este subordonată. Nu s-a salvat nimic.",
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Nu ai voie să modifici datele de bază ale acestei persoane, de exemplu pentru că nu îți mai este subordonată. Nu s-a salvat nimic.",
- "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Contul nu mai există. Nu s-a salvat nimic."
+ "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Contul nu mai există. Nu s-a salvat nimic.",
+ "Bis jetzt nicht gebucht": "Neînregistrat până acum",
+ "Verworfen – wird nicht mehr gebucht": "Anulată – nu va mai fi înregistrată"
 }

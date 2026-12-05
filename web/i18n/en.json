@@ -2190,8 +2190,11 @@
  "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "The booking may already have been made – please check the stock movements.",
  "Unverändert erneut senden": "Send again unchanged",
  "Neue Buchung beginnen": "Start a new booking",
- "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Your previous entries will be discarded. If the booking does not yet appear in the stock movements and you book again, it may be recorded twice.",
- "Noch kurz warten – die erste Buchung kann noch laufen": "Please wait a moment – the first booking may still be running",
+ "Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.": "The first booking will be discarded if it has not been made yet. Then you can change your entries and book again.",
+ "Verwerfe die erste Buchung …": "Discarding the first booking …",
+ "Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.": "The first booking has been discarded and will no longer be made. You can change your entries and book again.",
+ "Die Buchung ist schon ausgeführt. „Neue Buchung beginnen“ lädt die Seite neu.": "The booking has already been made. “Start a new booking” reloads the page.",
+ "Die erste Buchung ließ sich nicht sicher verwerfen. Bitte gleich noch einmal versuchen.": "The first booking could not be discarded reliably. Please try again in a moment.",
  "Bereits gebucht": "Already booked",
  "Noch nicht gebucht": "Not booked yet",
  "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise.": "Sign-in details are changed by user administration. You change name, phone, department, manager, the qualifications for the shift plan and the certificates.",
@@ -2217,5 +2220,7 @@
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Only user administration can move this person to the department “%s”, because you approve app devices there. Nothing was saved.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "This person no longer reports to you. Nothing was saved.",
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "You may not change this person's master data, for example because they no longer report to you. Nothing was saved.",
- "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "The account no longer exists. Nothing was saved."
+ "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "The account no longer exists. Nothing was saved.",
+ "Bis jetzt nicht gebucht": "Not booked so far",
+ "Verworfen – wird nicht mehr gebucht": "Discarded – will no longer be booked"
 }

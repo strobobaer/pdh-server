@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
@@ -23,6 +25,7 @@ import (
 //	GET  /inventory/book          Seite (Vorbelegung ?teil=…&loc=…&art=…&ref=kind:id&anlage=…)
 //	GET  /inventory/book/part     Teil suchen oder scannen (JSON, mit Bestand je Lagerort)
 //	GET  /inventory/book/once     schon gebucht? (eigene Einmal-Kennung, nach unklarem Ausgang)
+//	POST /inventory/book/once/close  Kennung verbindlich verwerfen („Neue Buchung beginnen“)
 //	POST /inventory/book          alle Positionen in einer Transaktion buchen (BookBatch)
 //
 // Arten: Entnahme (Bezug Pflicht), Zugang, Reservierung (Bezug Pflicht), Rückgabe (Zugang mit
@@ -151,56 +154,170 @@ func bookOnceClaimTx(userID, once string) func(ctx context.Context, tx pgx.Tx) e
 	return pageOnceClaimTx("book", "/inventory/book", userID, once)
 }
 
-// pageOnceClaimTx: wie bookOnceClaimTx für jede Buchungsseite, mit deren eigenem Pfad.
+// pageOnceClaimTx: wie bookOnceClaimTx für jede Buchungsseite, mit deren eigenem Pfad. Ist die Kennung
+// verworfen (Eintrag „<Pfad>:closed“, closeBookOnce), bucht sie nie mehr: errBookClosed.
 func pageOnceClaimTx(kind, path, userID, once string) func(ctx context.Context, tx pgx.Tx) error {
 	return func(ctx context.Context, tx pgx.Tx) error {
-		var uid any
-		if isUUIDString(userID) {
-			uid = userID
-		}
+		token := pageOnceToken(kind, userID, once)
 		tag, err := tx.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)
-			ON CONFLICT (token) DO NOTHING`, pageOnceToken(kind, userID, once), uid, path)
+			ON CONFLICT (token) DO NOTHING`, token, onceUserArg(userID), path)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
+			var got string
+			if err := tx.QueryRow(ctx, `SELECT path FROM request_once WHERE token = $1::uuid`, token).Scan(&got); err == nil && got == path+onceClosedSuffix {
+				return errBookClosed
+			}
 			return errBookDone
 		}
 		return nil
 	}
 }
 
-// MaterialBookOnceWeb: GET /inventory/book/once?once=…[&art=transfer] – ist die Buchung mit dieser
-// Einmal-Kennung schon gebucht? Für die Seite nach einem unklaren Ausgang (pdh-book.js). Der Schlüssel
-// enthält die Person (getUser wie beim Eintragen, am Terminal der Systembenutzer), also gibt es nur
-// Auskunft über eigene Buchungen; Recht wie beim Buchen. Eingetragen wird in derselben Transaktion wie
-// die Buchung: „done“ heißt gebucht, „open“ heißt bis jetzt nicht gebucht (läuft sie noch, kommt sie
-// später), „unknown“ bei einem Fehler.
-func (h *Handler) MaterialBookOnceWeb(w http.ResponseWriter, r *http.Request) {
+// errBookClosed: die Kennung wurde nach einem unklaren Ausgang verworfen („Neue Buchung beginnen“).
+var errBookClosed = errors.New("Diese Buchung wurde verworfen und nicht ausgeführt. Bitte die Eingaben prüfen und neu buchen.")
+
+// onceClosedSuffix: Pfad-Zusatz eines verworfenen Eintrags in request_once („/inventory/book:closed“).
+const onceClosedSuffix = ":closed"
+
+// onceCloseWait: so lange wartet „verwerfen“ höchstens auf eine noch laufende Buchung derselben Kennung.
+var onceCloseWait = 15 * time.Second // Variable nur für den Test der Zeitgrenze
+
+func onceUserArg(userID string) any {
+	if isUUIDString(userID) {
+		return userID
+	}
+	return nil
+}
+
+// bookOncePage: Art und Pfad der Buchungsseite zur Angabe „art“ (transfer = Umbuchen).
+func bookOncePage(art string) (kind, path string) {
+	if art == "transfer" {
+		return "transfer", "/inventory/transfer"
+	}
+	return "book", "/inventory/book"
+}
+
+// bookOnceState: Stand einer Einmal-Kennung nach dem Pfad ihres Eintrags – „done“ (gebucht),
+// „closed“ (verworfen) oder „open“ (kein Eintrag: bis jetzt nicht gebucht).
+func bookOnceState(path, got string, found bool) string {
+	switch {
+	case !found:
+		return "open"
+	case got == path+onceClosedSuffix:
+		return "closed"
+	}
+	return "done"
+}
+
+// closeBookOnce verwirft die Einmal-Kennung verbindlich: Es trägt „<Pfad>:closed“ ein. Hält eine noch
+// laufende Buchung derselben Kennung den Eintrag schon (in ihrer Transaktion), wartet das INSERT am
+// eindeutigen Schlüssel, bis sie festschreibt („done“) oder zurückrollt (dann gilt der Eintrag: „closed“).
+// Kommt die Buchung erst danach an, scheitert sie mit errBookClosed. Ergebnis also nie „open“.
+func closeBookOnce(ctx context.Context, db *pgxpool.Pool, kind, path, userID, once string) (string, error) {
+	token := pageOnceToken(kind, userID, once)
+	for try := 0; try < 2; try++ { // zweiter Versuch nur, falls der Eintrag zwischen INSERT und SELECT verschwand
+		tag, err := db.Exec(ctx, `INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)
+			ON CONFLICT (token) DO NOTHING`, token, onceUserArg(userID), path+onceClosedSuffix)
+		if err != nil {
+			return "unknown", err
+		}
+		if tag.RowsAffected() == 1 {
+			return "closed", nil
+		}
+		var got string
+		err = db.QueryRow(ctx, `SELECT path FROM request_once WHERE token = $1::uuid`, token).Scan(&got)
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return "unknown", err
+		}
+		return bookOnceState(path, got, true), nil
+	}
+	return "unknown", errors.New("Eintrag der Einmal-Kennung verschwand zweimal")
+}
+
+// bookOnceReq: gemeinsame Prüfung für „schon gebucht?“ und „verwerfen“ – Recht wie beim Buchen
+// (Umbuchen: nur inventory.book), am Terminal wie beim Buchen (systemBookOK), Person aus getUser wie
+// beim Eintragen (am Terminal der Systembenutzer). Bei false ist die Antwort schon geschrieben.
+func (h *Handler) bookOnceReq(w http.ResponseWriter, r *http.Request, art, once string) (kind, path, uid string, ok bool) {
 	book, correct := h.canBookMaterial(r)
-	kind := "book"
-	if r.URL.Query().Get("art") == "transfer" {
-		kind, correct = "transfer", false
+	kind, path = bookOncePage(art)
+	if kind == "transfer" {
+		correct = false
 	}
 	u := getUser(r)
-	if (!book && !correct) || u == nil || !h.systemBookOK(r) {
+	if (!book && !correct) || u == nil || u.ID == "" || !h.systemBookOK(r) {
 		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung."})
-		return
+		return "", "", "", false
 	}
-	once := r.URL.Query().Get("once")
 	if once == "" || len(once) > bookOnceMaxLen {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Kennung fehlt."})
+		return "", "", "", false
+	}
+	return kind, path, u.ID, true
+}
+
+// MaterialBookOnceWeb: GET /inventory/book/once?once=…[&art=transfer] – ist die Buchung mit dieser
+// Einmal-Kennung schon gebucht? Für die Seite nach einem unklaren Ausgang (pdh-book.js). Der Schlüssel
+// enthält die Person, also gibt es nur Auskunft über eigene Buchungen. Eingetragen wird in derselben
+// Transaktion wie die Buchung: „done“ heißt gebucht, „closed“ verworfen, „open“ bis jetzt nicht gebucht
+// (läuft sie noch, kommt sie später – verbindlich ist erst POST …/close), „unknown“ bei einem Fehler.
+func (h *Handler) MaterialBookOnceWeb(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	kind, path, uid, ok := h.bookOnceReq(w, r, q.Get("art"), q.Get("once"))
+	if !ok {
 		return
 	}
 	state := "unknown"
-	var done bool
 	if h.db != nil {
-		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM request_once WHERE token = $1::uuid)`,
-			pageOnceToken(kind, u.ID, once)).Scan(&done); err == nil {
-			state = map[bool]string{true: "done", false: "open"}[done]
+		var got string
+		err := h.db.QueryRow(r.Context(), `SELECT path FROM request_once WHERE token = $1::uuid`, pageOnceToken(kind, uid, q.Get("once"))).Scan(&got)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			state = "open"
+		case err == nil:
+			state = bookOnceState(path, got, true)
+		default:
+			componentLog("lager").Warn().Err(err).Msg("stand der einmal-kennung lesen")
 		}
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"state": state})
+}
+
+// MaterialBookOnceCloseWeb: POST /inventory/book/once/close (Felder once, art=transfer) – „Neue Buchung
+// beginnen“ nach einem unklaren Ausgang. Verwirft die Kennung verbindlich (closeBookOnce): „closed“ mit
+// einer neuen Kennung für die Seite (die alte kann nie mehr buchen), „done“ (die Buchung ist ausgeführt)
+// oder „unknown“ (Fehler oder nach 15 s noch keine Entscheidung – dann bleibt die Seite gesperrt).
+func (h *Handler) MaterialBookOnceCloseWeb(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := r.ParseForm(); err != nil {
+		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Ungültige Eingabe."})
+		return
+	}
+	once := r.PostFormValue("once")
+	kind, path, uid, ok := h.bookOnceReq(w, r, r.PostFormValue("art"), once)
+	if !ok {
+		return
+	}
+	state := "unknown"
+	if h.db != nil {
+		ctx, cancel := context.WithTimeout(r.Context(), onceCloseWait)
+		s, err := closeBookOnce(ctx, h.db, kind, path, uid, once)
+		cancel()
+		if err != nil {
+			componentLog("lager").Warn().Err(err).Str("seite", path).Msg("einmal-kennung verwerfen")
+		}
+		state = s
+	}
+	out := map[string]any{"state": state}
+	if state == "closed" {
+		out["once"] = newBookOnce()
+		componentLog("lager").Info().Str("seite", path).Str("von", uid).Msg("unklare buchung verworfen")
+	}
+	completionJSON(w, http.StatusOK, out)
 }
 
 // canBookMaterial: darf die Person (bzw. das Terminal) überhaupt buchen oder korrigieren?

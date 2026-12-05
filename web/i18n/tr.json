@@ -2190,8 +2190,11 @@
  "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Kayıt zaten yapılmış olabilir – lütfen stok hareketlerini kontrol edin.",
  "Unverändert erneut senden": "Değiştirmeden yeniden gönder",
  "Neue Buchung beginnen": "Yeni kayıt başlat",
- "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Önceki girişlerin silinecek. Kayıt stok hareketlerinde henüz görünmüyorsa ve yeniden kaydedersen, iki kez oluşabilir.",
- "Noch kurz warten – die erste Buchung kann noch laufen": "Biraz bekle – ilk kayıt hâlâ sürüyor olabilir",
+ "Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.": "İlk kayıt henüz yapılmadıysa iptal edilecek. Ardından girişlerini değiştirip yeniden kaydedebilirsin.",
+ "Verwerfe die erste Buchung …": "İlk kayıt iptal ediliyor …",
+ "Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.": "İlk kayıt iptal edildi ve artık yapılmayacak. Girişlerini değiştirip yeniden kaydedebilirsin.",
+ "Die Buchung ist schon ausgeführt. „Neue Buchung beginnen“ lädt die Seite neu.": "Kayıt zaten yapıldı. “Yeni kayıt başlat” sayfayı yeniden yükler.",
+ "Die erste Buchung ließ sich nicht sicher verwerfen. Bitte gleich noch einmal versuchen.": "İlk kayıt güvenli şekilde iptal edilemedi. Lütfen birazdan yeniden dene.",
  "Bereits gebucht": "Zaten kaydedildi",
  "Noch nicht gebucht": "Henüz kaydedilmedi",
  "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise.": "Oturum açma bilgilerini kullanıcı yönetimi değiştirir. Siz adı, telefonu, bölümü, amiri, vardiya planı yeterliliklerini ve belgeleri değiştirirsiniz.",
@@ -2217,5 +2220,7 @@
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Bu kişiyi “%s” bölümüne yalnızca kullanıcı yönetimi taşıyabilir, çünkü orada uygulama cihazlarını siz onaylıyorsunuz. Hiçbir şey kaydedilmedi.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "Bu kişi artık size bağlı değil. Hiçbir şey kaydedilmedi.",
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Bu kişinin ana verilerini değiştiremezsin; örneğin artık sana bağlı değil. Hiçbir şey kaydedilmedi.",
- "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Hesap artık yok. Hiçbir şey kaydedilmedi."
+ "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Hesap artık yok. Hiçbir şey kaydedilmedi.",
+ "Bis jetzt nicht gebucht": "Şu ana kadar kaydedilmedi",
+ "Verworfen – wird nicht mehr gebucht": "İptal edildi – artık kaydedilmeyecek"
 }

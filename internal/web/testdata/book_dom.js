@@ -17,17 +17,35 @@ function load(page, store) {
   p.due = async ms => { p.late.filter(t => t.ms === ms && !t.off).forEach(t => { t.off = true; t.f(); }); await tick(); };
   const sessionStorage = { getItem: k => (k in p.store ? p.store[k] : null), setItem: (k, v) => { p.store[k] = String(v); }, removeItem: k => { delete p.store[k]; } };
   p.auth = async () => ({ ok: true, redirected: false }); // Anfrage vor dem Absenden: ist die Person noch angemeldet?
-  // schon gebucht? (/inventory/book/once) – p.asks merkt die Adressen, p.onceState ist die Antwort
-  p.asks = []; p.onceState = 'open';
-  const fetch = async (url, o) => (/\/inventory\/book\/once\?/.test(url) ? (p.asks.push(url), { ok: true, json: async () => ({ state: p.onceState }) })
-    : /[?&]$/.test(url) ? p.auth(url, o) : { ok: true, json: async () => ({ results: [fx.part] }) }); // sonst Scan und Bestand neu laden
+  // schon gebucht? (/inventory/book/once) – p.asks merkt die Adressen, p.onceState ist die Antwort. Mit p.later = true
+  // bleiben die Antworten offen: p.answer(i, state) beantwortet die i-te Frage (Reihenfolge der Antworten prüfen).
+  p.asks = []; p.onceState = 'open'; p.later = false; p.open = [];
+  p.answer = async (i, state) => { p.open[i]({ ok: true, json: async () => ({ state }) }); await tick(); await tick(); };
+  // verwerfen (POST /inventory/book/once/close) – p.closes merkt Methode und Inhalt, p.closeReply ist die Antwort
+  // (null = Netzfehler, Funktion = selbst beantworten)
+  p.closes = []; p.closeReply = { state: 'closed', once: 'neu1' };
+  const fetch = async (url, o) => {
+    if (/\/inventory\/book\/once\?/.test(url)) {
+      p.asks.push(url);
+      return p.later ? new Promise(ok => p.open.push(ok)) : { ok: true, json: async () => ({ state: p.onceState }) };
+    }
+    if (url === '/inventory/book/once/close') {
+      p.closes.push([o.method, o.body].join(' '));
+      if (typeof p.closeReply === 'function') return p.closeReply();
+      if (!p.closeReply) throw new Error('weg');
+      const reply = p.closeReply;
+      return { ok: true, json: async () => reply };
+    }
+    return /[?&]$/.test(url) ? p.auth(url, o) : { ok: true, json: async () => ({ results: [fx.part] }) }; // sonst Scan und Bestand neu laden
+  };
+  p.stopped = 0; window.stop = () => { p.stopped++; }; // laufende Navigation der verworfenen Buchung abbrechen
   const sel = id => document.getElementById(id), from = sel('mb-from'), to = sel('mb-to');
   if (from) [from, to].forEach(x => { const o = x.querySelector('option[selected]'); x.value = o ? o.attrs.value : ''; });
   const notes = body.querySelector('textarea[name="notes"]'); // Wert eines Textfelds = sein Inhalt
   notes.value = notes.textContent;
   new Function('window', 'document', 'location', 'fetch', 'sessionStorage', 'setTimeout', 'clearTimeout', script)(window, document, p.loc, fetch, sessionStorage, setTimeout, clearTimeout);
   p.once = () => body.querySelector('input[name="once"]').value;
-  p.notes = notes;
+  p.notes = notes; p.form = sel('mb-form');
   p.warn = () => body.querySelectorAll('#mb-rows .mb-w').map(w => w.className.replace('mb-w', '').trim() + ': ' + w.textContent);
   p.qty = (i, v) => { const q = body.querySelectorAll('#mb-rows .mb-qty')[i]; q.value = v; q.fire('input'); };
   p.scan = () => { sel('mb-find').value = 'x'; sel('mb-find').fire('keydown', { key: 'Enter' }); return tick(); };
@@ -38,8 +56,8 @@ function load(page, store) {
   // unklarer Ausgang: was die Seite anbietet ('' = nichts), und ein Druck darauf
   p.unsure = () => { const u = sel('mb-unsure'); return !u || u.hidden ? '' : u.querySelectorAll('[data-mb]').map(b => b.getAttribute('data-mb')).concat(u.querySelectorAll('a[href="/inventory/movements"]').map(() => 'Lagerbewegungen')).join(); };
   p.press = async what => { sel('mb-unsure').querySelector('[data-mb="' + what + '"]').click(); await tick(); };
-  // „Neue Buchung beginnen“: grau mit Hinweis bis 60 s nach dem letzten Absenden; Stand „schon gebucht?“
-  p.fresh = () => (sel('mb-unsure').querySelector('[data-mb="fresh"]').disabled === true ? 'wartet' : 'frei') + (sel('mb-unsure-wait').hidden ? '' : ' mit Hinweis');
+  // „Neue Buchung beginnen“ (grau, solange das Verwerfen läuft); Stand „schon gebucht?“
+  p.fresh = () => (sel('mb-unsure').querySelector('[data-mb="fresh"]').disabled === true ? 'wartet' : 'frei');
   p.state = () => (sel('mb-unsure-state').hidden ? '' : sel('mb-unsure-state').textContent);
   p.tab = () => { const a = sel('mb-unsure').querySelector('a[href="/inventory/movements"]'); return a.getAttribute('target') + ' ' + a.getAttribute('rel'); };
   // Absenden, aber die Frage nach der Anmeldung bleibt offen, bis der Test antwortet
@@ -129,29 +147,24 @@ const cases = {
   // gesendet, aber die Seite bleibt stehen (Navigation abgebrochen) oder kommt aus dem Speicher des Browsers zurück.
   // Die Eingaben bleiben gesperrt: Geänderte Daten mit derselben Kennung nähme der Server als Wiederholung der
   // ersten Buchung, die Änderung ginge still verloren. Angeboten: unverändert erneut senden (dieselbe Kennung),
-  // die Lagerbewegungen und – nach Rückfrage – eine neue Buchung (neu laden, neue Kennung).
+  // die Lagerbewegungen und „Neue Buchung beginnen“: Das verwirft die erste Buchung erst am Server verbindlich.
   'gesendet, Seite bleibt stehen': async () => {
     const hint = 'warn: Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.', offer = 'resend,fresh,Lagerbewegungen';
-    const ask = 'Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.';
     for (const page of ['umbuchen', 'entnahme']) {
       const p = load(page); await p.scan(); p.qty(0, '0,1'); const once = p.once(); eq(page + ' abgeschickt', await p.submit(), true);
       eq(page + ' gesperrt', p.button(), 'gesperrt, Seite gesperrt'); eq(page + ' vorher nichts angeboten', p.unsure(), ''); await p.due(20000);
       eq(page + ' Hinweis', p.log.pop(), hint); eq(page + ' Eingaben gesperrt', p.button(), 'gesperrt, Formular gesperrt'); eq(page + ' Angebot', p.unsure(), offer);
       eq(page + ' neuer Tab', p.tab(), '_blank noopener');
-      // schon gebucht? – eigene Kennung, bei Umbuchen mit art=transfer
-      eq(page + ' gefragt', p.asks.join(), '/inventory/book/once?' + (page === 'umbuchen' ? 'art=transfer&' : '') + 'once=' + once); eq(page + ' Stand', p.state(), 'Noch nicht gebucht');
-      // die erste Buchung kann noch laufen: neu beginnen erst 60 s nach dem Absenden
-      eq(page + ' neu beginnen', p.fresh(), 'wartet mit Hinweis'); let early = ''; p.window.confirm = q => { early = q; return true; }; await p.press('fresh');
-      eq(page + ' zu früh: keine Rückfrage', early, ''); eq(page + ' zu früh: nicht neu geladen', p.loc.href, ''); p.window.confirm = () => true;
-      await p.due(60000); eq(page + ' nach 60 s', p.fresh(), 'frei'); eq(page + ' nach 60 s erneut gefragt', p.asks.length, 2);
+      // schon gebucht? – eigene Kennung, bei Umbuchen mit art=transfer; „bis jetzt nicht“ ist kein endgültiger Stand
+      eq(page + ' gefragt', p.asks.join(), '/inventory/book/once?' + (page === 'umbuchen' ? 'art=transfer&' : '') + 'once=' + once); eq(page + ' Stand', p.state(), 'Bis jetzt nicht gebucht');
+      eq(page + ' neu beginnen sofort möglich', p.fresh(), 'frei');
       await p.scan(); eq(page + ' Scan', p.warn().length, 1); p.window.pdhBook.removeRow(); eq(page + ' Entfernen', p.warn().length, 1);
       eq(page + ' Buchen', await p.submit(), false); eq(page + ' Buchen meldet', p.log.pop(), hint); p.window.pdhBook.cancel(); eq(page + ' Abbrechen', p.loc.href, '');
       await p.press('resend'); eq(page + ' unverändert erneut', p.sent, 2); eq(page + ' dieselbe Kennung', p.once(), once); eq(page + ' Angebot weg', p.unsure(), '');
       eq(page + ' wartet wieder', p.button(), 'gesperrt, Seite gesperrt'); p.onceState = 'done'; await p.due(20000); eq(page + ' wieder unklar', p.unsure(), offer);
-      eq(page + ' gebucht', p.state(), 'Bereits gebucht'); eq(page + ' wieder 60 s ab dem letzten Absenden', p.fresh(), 'wartet mit Hinweis'); await p.due(60000);
-      let asked = ''; p.window.confirm = q => { asked = q; return false; }; await p.press('fresh');
-      eq(page + ' Rückfrage', asked, ask); eq(page + ' bleibt', p.loc.href, ''); eq(page + ' bleibt gesperrt', p.button(), 'gesperrt, Formular gesperrt');
-      p.window.confirm = () => true; await p.press('fresh'); eq(page + ' neue Buchung', p.loc.href, 'neu geladen'); eq(page + ' gesendet insgesamt', p.sent, 2);
+      // gebucht: „Neue Buchung beginnen“ lädt ohne Rückfrage neu und verwirft nichts am Server
+      eq(page + ' gebucht', p.state(), 'Bereits gebucht'); let asked = ''; p.window.confirm = q => { asked = q; return true; }; await p.press('fresh');
+      eq(page + ' gebucht: keine Rückfrage', asked, ''); eq(page + ' gebucht: nichts verworfen', p.closes.length, 0); eq(page + ' neue Buchung', p.loc.href, 'neu geladen'); eq(page + ' gesendet insgesamt', p.sent, 2);
       const q = load(page); await q.scan(); q.qty(0, '0,1'); const once2 = q.once(); eq(page + ' abgeschickt (Speicher)', await q.submit(), true);
       q.on.pageshow({ persisted: true }); eq(page + ' zurück: Angebot', q.unsure(), offer); eq(page + ' zurück: Hinweis', q.log.pop(), hint);
       eq(page + ' zurück: gesperrt', q.button(), 'gesperrt, Formular gesperrt'); eq(page + ' zurück: nicht neu geladen', q.loc.href, ''); eq(page + ' zurück: Kennung', q.once(), once2);
@@ -169,6 +182,76 @@ const cases = {
       eq(what + ' überholt: nicht gesendet', p.sent, 1); eq(what + ' bleibt unklar', p.unsure(), 'resend,fresh,Lagerbewegungen');
       eq(what + ' bleibt gesperrt', p.button(), 'gesperrt, Formular gesperrt'); eq(what + ' keine Meldung', p.log.length, n);
       p.auth = async () => ({ ok: true, redirected: false }); await p.press('resend'); eq(what + ' neuer Versuch', p.sent, 2);
+    }
+  },
+  // „Neue Buchung beginnen“: erst nach Rückfrage, dann verwirft der Server die erste Buchung verbindlich. Nur bei
+  // „verworfen“ gibt es eine neue Kennung und die Eingaben werden wieder frei (sie bleiben stehen).
+  'Neue Buchung beginnen verwirft verbindlich': async () => {
+    const ask = 'Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.';
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); const once = p.once(); await p.submit(); await p.due(20000);
+      let asked = ''; p.window.confirm = q => { asked = q; return false; }; await p.press('fresh');
+      eq(page + ' Rückfrage', asked, ask); eq(page + ' ohne Ja nichts verworfen', p.closes.length, 0); eq(page + ' ohne Ja gesperrt', p.button(), 'gesperrt, Formular gesperrt');
+      p.window.confirm = () => true; await p.press('fresh'); await tick();
+      eq(page + ' verworfen', p.closes.join(), 'POST once=' + once + (page === 'umbuchen' ? '&art=transfer' : ''));
+      eq(page + ' neue Kennung', p.once(), 'neu1'); eq(page + ' frei', p.button(), 'frei'); eq(page + ' Angebot weg', p.unsure(), ''); eq(page + ' Stand weg', p.state(), '');
+      eq(page + ' alte Navigation abgebrochen', p.stopped, 1); eq(page + ' Eingaben bleiben', p.warn().length, 1); eq(page + ' nicht neu geladen', p.loc.href, '');
+      eq(page + ' Meldung', p.log.pop(), 'ok: Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.');
+      await p.scan(); eq(page + ' Scan danach', p.warn().length, 2); p.window.pdhBook.removeRow(); eq(page + ' Entfernen danach', p.warn().length, 1);
+      eq(page + ' neu gebucht', await p.submit(), true); eq(page + ' gesendet', p.sent, 2); eq(page + ' mit neuer Kennung', p.once(), 'neu1');
+    }
+  },
+  // Die `_once`-Kennung der Doppel-Absende-Sperre (action-Attribut, dataset.once) wird mit verworfen, sonst gälte sie
+  // beim nächsten Absenden als verbraucht.
+  'Neue Buchung erneuert die Kennung der Doppel-Absende-Sperre': async () => {
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page), f = p.form; await p.scan(); p.qty(0, '0,1');
+      const base = f.getAttribute('action'); f.setAttribute('action', base + '?x=1&_once=alt#h'); f.dataset.once = 'alt';
+      await p.submit(); await p.due(20000);
+      p.window.confirm = () => true; await p.press('fresh'); await tick();
+      eq(page + ' Buchungskennung neu', p.once(), 'neu1'); eq(page + ' action ohne _once', f.getAttribute('action'), base + '?x=1#h');
+      eq(page + ' dataset.once leer', f.dataset.once, undefined);
+    }
+  },
+  'Neue Buchung: schon gebucht oder keine Entscheidung': async () => {
+    const locked = 'gesperrt, Formular gesperrt';
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); const once = p.once(); await p.submit(); await p.due(20000);
+      // keine Antwort oder „unknown“: nichts wird frei, neu versuchen geht
+      for (const [what, reply] of [['Netzfehler', null], ['unbekannt', { state: 'unknown' }], ['ohne Kennung', { state: 'closed' }]]) {
+        p.closeReply = reply; await p.press('fresh'); await tick();
+        eq(page + ', ' + what + ': gesperrt', p.button(), locked); eq(page + ', ' + what + ': Kennung', p.once(), once); eq(page + ', ' + what + ': Taste', p.fresh(), 'frei');
+        eq(page + ', ' + what + ': Meldung', p.log.pop(), 'error: Nicht ausgeführt – Die erste Buchung ließ sich nicht sicher verwerfen. Bitte gleich noch einmal versuchen.');
+      }
+      // während das Verwerfen läuft: kein zweites Verwerfen, kein erneutes Senden
+      let reply = null; p.closeReply = () => new Promise(ok => { reply = ok; }); const n = p.closes.length;
+      await p.press('fresh'); eq(page + ' läuft: Taste', p.fresh(), 'wartet'); await p.press('fresh'); await p.press('resend');
+      eq(page + ' läuft: einmal verworfen', p.closes.length, n + 1); eq(page + ' läuft: nicht gesendet', p.sent, 1);
+      // gebucht: Stand zeigen, gesperrt lassen; danach lädt „Neue Buchung beginnen“ neu
+      reply({ ok: true, json: async () => ({ state: 'done' }) }); await tick(); await tick();
+      eq(page + ' gebucht: Stand', p.state(), 'Bereits gebucht'); eq(page + ' gebucht: gesperrt', p.button(), locked); eq(page + ' gebucht: Kennung', p.once(), once);
+      eq(page + ' gebucht: Meldung', p.log.pop(), 'warn: Die Buchung ist schon ausgeführt. „Neue Buchung beginnen“ lädt die Seite neu.');
+      await p.press('fresh'); eq(page + ' gebucht: neu geladen', p.loc.href, 'neu geladen'); eq(page + ' gebucht: nicht noch einmal verworfen', p.closes.length, n + 1);
+    }
+  },
+  // Antworten kommen in anderer Reihenfolge an: eine ältere gilt nicht mehr, „gebucht“ und „verworfen“ bleiben
+  'Reihenfolge der Antworten': async () => {
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); p.later = true; await p.submit(); await p.due(20000);
+      p.on.pageshow({ persisted: true }); eq(page + ' zwei Fragen', p.asks.length, 2);
+      await p.answer(1, 'done'); eq(page + ' neuere: gebucht', p.state(), 'Bereits gebucht');
+      await p.answer(0, 'open'); eq(page + ' ältere überschreibt nicht', p.state(), 'Bereits gebucht');
+      const q = load(page); await q.scan(); q.qty(0, '0,1'); q.later = true; await q.submit(); await q.due(20000); q.on.pageshow({ persisted: true });
+      await q.answer(1, 'open'); eq(page + ' neuere: offen', q.state(), 'Bis jetzt nicht gebucht');
+      await q.answer(0, 'done'); eq(page + ' ältere, aber endgültig', q.state(), 'Bereits gebucht');
+      // „verworfen“ kommt nach einem später gefragten „bis jetzt nicht gebucht“: gilt trotzdem
+      const r = load(page); await r.scan(); r.qty(0, '0,1'); r.later = true; await r.submit(); await r.due(20000);
+      let reply = null; r.closeReply = () => new Promise(ok => { reply = ok; }); await r.press('fresh');
+      r.on.pageshow({ persisted: true }); await r.answer(1, 'open'); eq(page + ' vor dem Verwerfen', r.button(), 'gesperrt, Formular gesperrt');
+      reply({ ok: true, json: async () => ({ state: 'closed', once: 'neu2' }) }); await tick(); await tick();
+      eq(page + ' verworfen trotz späterer Frage', r.once(), 'neu2'); eq(page + ' frei', r.button(), 'frei');
+      // eine Antwort zur alten Kennung ändert nach dem Verwerfen nichts mehr
+      await r.answer(0, 'done'); eq(page + ' alte Kennung: kein Stand', r.state(), ''); eq(page + ' alte Kennung: frei', r.button(), 'frei'); eq(page + ' alte Kennung: kein Angebot', r.unsure(), '');
     }
   },
   'zweimal klicken sendet einmal': async () => {
