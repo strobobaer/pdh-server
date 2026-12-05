@@ -2167,5 +2167,7 @@
  "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Kayıt tamamlandı – ekleme yapmak için önce yeniden açın.",
  "Der Vorgang ist nicht erledigt.": "Kayıt tamamlanmamış.",
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Kayıt 90 günden uzun süre önce kapatıldı – iade artık mümkün değil.",
- "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Yetki yok: bu kaydı düzenleyemezsiniz."
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Yetki yok: bu kaydı düzenleyemezsiniz.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "İşlem tamamlandı – önce “Yeniden aç”.",
+ "Material zurückgeben": "Malzeme iade et"
 }

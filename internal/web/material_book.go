@@ -100,6 +100,7 @@ type MaterialBookData struct {
 	Target              string          // record | infra
 	RefValue, RefLabel  string
 	RefNote             string // warum der Vorgang aus der Adresse kein Bezug ist
+	RefReturn           string // Adresse der Rückgabe dazu (erledigter Wartungsauftrag)
 	Infra, InfraLabel   string
 	Reference, Notes    string
 	Reason, ReasonText  string
@@ -259,6 +260,11 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 					d.RefValue, d.RefLabel = ref, label
 				} else {
 					d.RefNote = h.bookRefNote(ctx, d.Lang, kind, rid, d.Art == "return")
+					if kind == "maintenance_task" && d.Art != "return" && book { // der einzige Weg, der dort noch geht (90 Tage)
+						if _, err := h.bookRefLabel(ctx, kind, rid, true); err == nil {
+							d.RefReturn = "/inventory/book?" + url.Values{"art": {"return"}, "ref": {ref}}.Encode()
+						}
+					}
 				}
 			}
 		}

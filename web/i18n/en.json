@@ -2167,5 +2167,7 @@
  "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "The case is done – reopen it first to add something.",
  "Der Vorgang ist nicht erledigt.": "The case is not done.",
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "The case was closed more than 90 days ago – a return is no longer possible.",
- "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "No permission: you may not edit this case."
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "No permission: you may not edit this case.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "The case is done – first use “Reopen”.",
+ "Material zurückgeben": "Return material"
 }

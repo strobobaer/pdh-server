@@ -255,8 +255,12 @@ func TestOpenAgainMaterialHint(t *testing.T) {
 		}
 		shut, foreign := e.record(k, plantA, ""), e.record(k, plantB, "")
 		e.exec(`UPDATE `+k.table+` `+shutSQL+` WHERE id = ANY($1::uuid[])`, []string{shut, foreign})
-		if s := page(k.inv, shut, "out"); !strings.Contains(s, box) || !strings.Contains(s, note) {
+		s, back := page(k.inv, shut, "out"), `href="/inventory/book?`+url.Values{"art": {"return"}, "ref": {k.inv + ":" + shut}}.Encode()+`"`
+		if !strings.Contains(s, box) || !strings.Contains(s, note) {
 			t.Errorf("%s: kein Hinweis", k.typ)
+		}
+		if got := strings.Contains(s, back); got != (k.typ == "maintenance") { // nur dort ist die Rückgabe der einzige Weg
+			t.Errorf("%s: Verweis auf die Rückgabe %v", k.typ, got)
 		}
 		if s := page(k.inv, shut, "return"); strings.Contains(s, box) || !strings.Contains(s, `value="`+k.inv+":"+shut+`"`) {
 			t.Errorf("%s: Rückgabe ohne Bezug oder mit Hinweis", k.typ)

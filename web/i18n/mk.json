@@ -2167,5 +2167,7 @@
  "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Случајот е завршен – за дополнување прво отворете го повторно.",
  "Der Vorgang ist nicht erledigt.": "Случајот не е завршен.",
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Случајот е затворен пред повеќе од 90 дена – враќање повеќе не е можно.",
- "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Нема дозвола: не смеете да го уредувате овој случај."
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Нема дозвола: не смеете да го уредувате овој случај.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Предметот е завршен – прво „Повторно отвори“.",
+ "Material zurückgeben": "Врати материјал"
 }

@@ -257,6 +257,19 @@ func TestBuildWorkRecActs(t *testing.T) {
 		t.Errorf("abgeschlossen: Material=%+v Edit=%+v", a.Material, a.Edit)
 	}
 
+	// erledigte Störung oder Aufgabe: „Status“ nennt den Weg zurück, archiviert den aus dem Archiv
+	for _, kind := range []string{"fault", "task"} {
+		in = base(kind, kind+"s.edit")
+		in.Open = false
+		if a := buildWorkRecActs(in); a.Status.OK || a.Status.Why != "Der Vorgang ist erledigt – zuerst „Wieder öffnen“." {
+			t.Errorf("%s erledigt: Status %+v", kind, a.Status)
+		}
+		in.Archived = true
+		if a := buildWorkRecActs(in); a.Status.Why != "Archiviert – zuerst aus dem Archiv zurückholen." {
+			t.Errorf("%s archiviert: Status %+v", kind, a.Status)
+		}
+	}
+
 	// laufende Zeit
 	in = base("task")
 	in.TimeRunning = true
