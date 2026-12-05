@@ -200,6 +200,29 @@ func TestProbeFeedbackChecked(t *testing.T) {
 	}
 }
 
+// Eine Spalte aus „Nur wenn …“ ist zugleich ausgehend zugeordnet: Der Probe-UPDATE der
+// Feldzuordnungen ändert sie in derselben Transaktion zuerst. Der Befehl der Rückmeldung
+// vergleicht mit der Zeile, wie sie dann in der Transaktion steht – nicht mit dem Stand davor.
+func TestProbeFeedbackConditionColumnChangedByProbe(t *testing.T) {
+	db := openLab(t)
+	ms, err := DialectFor("mssql")
+	must(t, err)
+	p, _ := rueckProfile()
+	p.Feedback.Only = RowRule{Any: []RuleGroup{{All: []RuleCond{{Column: "Titel", Op: RuleNotEmpty}}}}}
+	maps := []FieldMap{{ForeignColumn: "Titel", PDHField: "title", Direction: DirOut, Position: 1}}
+	before := rueckState(t, db)
+	res := ProbeWrite(context.Background(), db, ms, p, maps, EncodeKey([]string{"1"}), map[string]string{"title": "Probe-Titel"}, true, 30*time.Second)
+	if !res.OK || !res.RolledBack || res.Error != "" {
+		t.Fatalf("Schreibversuch: %+v", res)
+	}
+	if res.Statement == "" || res.FeedbackStatement == "" {
+		t.Fatalf("beide Befehle erwartet: %q / %q", res.Statement, res.FeedbackStatement)
+	}
+	if after := rueckState(t, db); after != before {
+		t.Fatal("Stand verändert")
+	}
+}
+
 // Ein Profil, das nur zurückmeldet, besteht erst mit dem Schreibversuch: MarkTest lässt es
 // nach dem Trockenlauf Entwurf, Arm verlangt die Stufe „write“.
 func TestMarkTestArmFeedbackOnly(t *testing.T) {

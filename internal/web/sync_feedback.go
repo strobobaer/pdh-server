@@ -150,7 +150,8 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 	if r.FormValue("fb_close") != "1" && r.FormValue("fb_actions") != "1" {
 		trim := strings.TrimSpace
 		only := syncRuleFromPrefix(r, 1)
-		wasActive, state := p.Feedback.Active(), p.State
+		old := p.Feedback
+		wasActive := old.Active()
 		p.Feedback = &extsync.Feedback{DoneColumn: trim(r.FormValue("fb_done_col")), DoneValue: trim(r.FormValue("fb_done_value")),
 			OpenValue: trim(r.FormValue("fb_open_value")), EndColumn: trim(r.FormValue("fb_end_col")), ByColumn: trim(r.FormValue("fb_by_col")),
 			Only: only}
@@ -160,10 +161,11 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		msg := "Rückmeldung gespeichert"
 		if wasActive {
-			// Nur ausgeschaltet: Zustand bleibt. Mit geänderten Angaben wird es ein Entwurf.
-			msg = syncFeedbackOffMsg
-			if q, err := h.syncStore().GetProfile(ctx, p.ID); err == nil && q.State != state {
-				msg = "Rückmeldung ausgeschaltet und Angaben geändert – das Profil ist danach ein Entwurf"
+			// Nur ausgeschaltet: Zustand bleibt. Mit geänderten Angaben wird es ein Entwurf
+			// (auch wenn es schon einer war) – der Text folgt der Änderung, nicht dem Zustand.
+			msg = "Rückmeldung ausgeschaltet und Angaben geändert – das Profil ist danach ein Entwurf"
+			if extsync.FeedbackOnlyOff(old, p.Feedback) {
+				msg = syncFeedbackOffMsg
 			}
 		}
 		http.Redirect(w, r, syncBack(p.ID, "feedback", msg, ""), http.StatusSeeOther)

@@ -790,6 +790,23 @@ func (d *mssqlDialect) updateStmt(t *TableInfo, keyCols, keyVals []string, set, 
 	}, nil
 }
 
+// comparableColumn: die Spaltentypen, deren gelesener Wert sich in einer WHERE-Bedingung
+// vergleichen lässt (bedingtes Schreiben der Rückmeldung). Alles andere (geography,
+// geometry, hierarchyid, uniqueidentifier, sql_variant …) wird beim Einrichten abgewiesen.
+func comparableColumn(c *Column) bool {
+	if c.IsRowVersion {
+		return false
+	}
+	switch strings.ToLower(c.Type) {
+	case "bit", "tinyint", "smallint", "int", "bigint", "decimal", "numeric", "float", "real", "money", "smallmoney",
+		"char", "varchar", "nchar", "nvarchar", "sysname", "text", "ntext", "xml",
+		"binary", "varbinary", "image", "time":
+		return true
+	}
+	_, ok := tsCast(c.Type)
+	return ok
+}
+
 // expectCond: Bedingung „Spalte trägt noch den gelesenen Wert v“ (v wie vom Treiber gelesen).
 func (d *mssqlDialect) expectCond(t *TableInfo, name string, v any, args []any) (string, []any, error) {
 	if err := checkIdent("Spaltenname", name); err != nil {
@@ -798,6 +815,10 @@ func (d *mssqlDialect) expectCond(t *TableInfo, name string, v any, args []any) 
 	c, ok := findColumn(t, name)
 	if !ok {
 		return "", nil, fmt.Errorf("Spalte %q gibt es in %s.%s nicht", name, t.Schema, t.Name)
+	}
+	// Dieselbe Liste wie beim Einrichten (checkFeedbackColumns): kein Typ scheitert erst im Betrieb.
+	if !comparableColumn(c) {
+		return "", nil, fmt.Errorf("Spalte %q (Typ %s) lässt sich nicht vergleichen", name, c.Type)
 	}
 	q := d.Quote(name)
 	if v == nil {
@@ -811,10 +832,15 @@ func (d *mssqlDialect) expectCond(t *TableInfo, name string, v any, args []any) 
 	switch x := v.(type) {
 	case time.Time:
 		cast, ok := tsCast(c.Type)
+		if typ == "time" {
+			cast, ok = "time(7)", true // Zeit des Tages (der Treiber liefert sie mit dem Datum 0001-01-01)
+		}
 		if !ok {
 			return "", nil, fmt.Errorf("Spalte %q (Typ %s) lässt sich nicht vergleichen", name, c.Type)
 		}
 		return q + " = CAST(" + p(x.UTC()) + " AS " + cast + ")", args, nil
+	case float32:
+		return q + " = " + p(float64(x)), args, nil // real kommt als float32
 	case string:
 		if typ == "text" || typ == "ntext" || typ == "xml" {
 			return "CAST(" + q + " AS nvarchar(max)) = " + p(x), args, nil

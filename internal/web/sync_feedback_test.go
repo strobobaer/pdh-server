@@ -339,6 +339,37 @@ func TestSyncFeedbackOffKeepsArmed(t *testing.T) {
 	}
 }
 
+// War das Profil schon ein Entwurf, sagt die Meldung beim Ausschalten mit geänderten Angaben
+// nicht „läuft unverändert weiter“ – ein Entwurf läuft nicht. Maßgeblich ist, ob nur der
+// Schalter ausgeschaltet wurde, nicht ob sich der Zustand des Profils ändert.
+func TestSyncFeedbackOffMessageByChange(t *testing.T) {
+	h, connID := syncFeedbackHandler(t, true)
+	id := syncWithSource(t, h, connID)
+	on := url.Values{"fb_sent": {"1"}, "fb_close": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}
+	post := func(form url.Values) string {
+		t.Helper()
+		return syncLocation(t, syncDo(h.SyncFeedbackWeb, "POST", "/sync/"+id+"/feedback-web", id, form, false))
+	}
+	if loc := post(on); !strings.Contains(loc, "Rückmeldung gespeichert") {
+		t.Fatalf("Einschalten: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.State != extsync.StateDraft {
+		t.Fatalf("Zustand %s, erwartet Entwurf", p.State)
+	}
+	// Entwurf, Haken heraus und Wert geändert.
+	changed := url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"2"}, "fb_open_value": {"0"}}
+	loc := post(changed)
+	if strings.Contains(loc, "läuft unverändert weiter") || !strings.Contains(loc, "Angaben geändert") {
+		t.Fatalf("Entwurf, Angaben geändert: %s", loc)
+	}
+	// Entwurf, Haken heraus, Angaben gleich: nur ausgeschaltet.
+	post(on)
+	same := url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}
+	if loc := post(same); !strings.Contains(loc, "läuft unverändert weiter") {
+		t.Fatalf("Entwurf, nur ausgeschaltet: %s", loc)
+	}
+}
+
 // Vorlage oder KI-Entwurf ohne feedback lässt die Rückmeldung des Profils stehen – und
 // prüft sie trotzdem voll: Maßnahmen ohne Kommentartabelle werden abgelehnt; scharf
 // schalten geht in diesem Zustand nie (Korrekturrunde 1, Befund 1).

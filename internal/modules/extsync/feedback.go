@@ -159,6 +159,8 @@ func withoutResolving(ct *CommentTable) *CommentTable {
 // feedbackOnlyOff: Die neuen Angaben schalten eine eingeschaltete Rückmeldung nur aus –
 // alles andere ist gleich. Dann bleibt der Zustand des Profils (Anwender 05.12.2026:
 // „rückmeldung ausschalten schaltet nur die rückmeldung aus“).
+func FeedbackOnlyOff(old, cur *Feedback) bool { return feedbackOnlyOff(old, cur) }
+
 func feedbackOnlyOff(old, cur *Feedback) bool {
 	if !old.Active() || cur == nil || cur.Active() {
 		return false
@@ -237,8 +239,11 @@ func checkFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite, commen
 
 func checkFeedbackColumns(t *TableInfo, p *Profile, f *Feedback, maps []FieldMap, bad func(string, ...any)) {
 	for _, col := range f.Columns() {
-		if _, ok := findColumn(t, col); !ok {
+		if c, ok := findColumn(t, col); !ok {
 			bad("Spalte ‚%s‘ gibt es in ‚%s.%s‘ nicht", col, t.Schema, t.Name)
+		} else if !comparableColumn(c) {
+			// Das bedingte Schreiben vergleicht jede dieser Spalten (auch die aus „Nur wenn …“).
+			bad("Die Spalte „%s“ (Typ %s) lässt sich nicht vergleichen – bitte eine andere Spalte wählen", col, c.Type)
 		}
 	}
 	// Die Spalten, die geschrieben werden (die der Bedingung werden nur gelesen).

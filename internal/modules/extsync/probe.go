@@ -401,7 +401,27 @@ func feedbackExec(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *pr
 	if pl.closing.reopen {
 		first, second = second, first
 	}
-	after, err := feedbackStep(ctx, tx, d, p, pl, first, pl.closing.stmt, pl.closing.set)
+	stmt := pl.closing.stmt
+	if pl.update != nil {
+		// Der Versuch der Feldzuordnungen hat die Zeile in dieser Transaktion schon geändert
+		// (auch eine Spalte aus „Nur wenn …“ kann ausgehend zugeordnet sein): erwartet wird die
+		// Zeile, wie sie jetzt dort steht, nicht der Stand davor.
+		sel, err := d.SelectOne(pl.t, p.Feedback.Columns(), p.KeyColumns, pl.kv)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, sel)
+		if err != nil {
+			return fmt.Errorf("Fremddatenbank lesen: %w", err)
+		}
+		if len(rows) == 0 {
+			return errors.New(ProbeRowNotFound)
+		}
+		if stmt, err = d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, pl.closing.set, expectedValues(p.Feedback, rows[0])); err != nil {
+			return err
+		}
+	}
+	after, err := feedbackStep(ctx, tx, d, p, pl, first, stmt, pl.closing.set)
 	if err != nil {
 		return err
 	}

@@ -27,6 +27,7 @@ im Kapitel „Versionen & Updates“ an.
 - Wird ein Vorgang erledigt, wieder geöffnet und neu erledigt, bevor das erste Beenden hinausging, meldet das PDH nur den letzten Abschluss mit seinem eigenen Lösungstext.
 - Solange die Rückmeldung eingeschaltet ist und die Verbindung „Schreiben nicht erlaubt“ hat, lassen sich die Zuordnungen nicht speichern: erst Schreiben erlauben oder die Rückmeldung ausschalten (geht auch ohne lesbare Fremddatenbank).
 - „Maßnahmen als Kommentar übertragen“ braucht eine Kommentartabelle.
+- Spalten, deren Typ sich nicht vergleichen lässt (z. B. geography), meldet der Schritt „Rückmeldung“ schon beim Einrichten statt erst im Betrieb.
 - Die Rückmeldung auszuschalten schaltet nur die Rückmeldung aus: Ein scharfes Profil läuft ohne neuen Test weiter, noch nicht gesendete Rückmeldungen werden verworfen und gehen auch nach dem Wiedereinschalten nicht hinaus.
 
 ## [0.82.106] – 2026-12-04
