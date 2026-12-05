@@ -15,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -242,9 +243,18 @@ func (h *Handler) isSaverUser(ctx context.Context, uid string) bool {
 	return ok
 }
 
-// Groß-/Kleinschreibung egal: PostgreSQL nimmt Kennungen in beiden Schreibweisen an.
-var saverUserPath = regexp.MustCompile(`(?i)^/(?:api/v1/)?users/([0-9a-f-]{36})(?:/|$)`)
-var saverUUID = regexp.MustCompile(`(?i)^[0-9a-f-]{36}$`)
+var saverUserPath = regexp.MustCompile(`^/(?:api/v1/)?users/([^/]+)(?:/|$)`)
+
+// saverNormID: Kennung in der Schreibweise der Datenbank. uuid.Parse nimmt wie PostgreSQL die Formen mit und
+// ohne Bindestriche, mit Klammern und in beliebiger Groß-/Kleinschreibung. Was keine Kennung ist
+// (me, save-web), liefert false.
+func saverNormID(s string) (string, bool) {
+	u, err := uuid.Parse(strings.TrimSpace(s))
+	if err != nil {
+		return "", false
+	}
+	return u.String(), true
+}
 
 // saverUserGuard: schreibende Wege der Benutzerverwaltung lehnen Schoner-Benutzer ab (409).
 // Rechte entziehen und Verbote setzen bleibt über /permissions möglich (dort prüft
@@ -255,25 +265,28 @@ func (h *Handler) saverUserGuard(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		target := ""
-		if m := saverUserPath.FindStringSubmatch(r.URL.Path); m != nil {
-			if !strings.HasSuffix(strings.TrimRight(r.URL.Path, "/"), "/permissions") {
-				target = m[1]
-			}
-		} else if r.URL.Path == "/users/save-web" {
+		var targets []string
+		if r.URL.Path == "/users/save-web" {
 			if err := r.ParseMultipartForm(32 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 				response.Error(w, http.StatusBadRequest, "Formular konnte nicht gelesen werden")
 				return
 			}
 			for _, k := range []string{"id", "user_id"} {
-				if v := strings.TrimSpace(r.FormValue(k)); saverUUID.MatchString(v) && h.isSaverUser(r.Context(), v) {
-					target = v
+				if id, ok := saverNormID(r.FormValue(k)); ok {
+					targets = append(targets, id)
 				}
 			}
+		} else if m := saverUserPath.FindStringSubmatch(r.URL.Path); m != nil &&
+			!strings.HasSuffix(strings.TrimRight(r.URL.Path, "/"), "/permissions") {
+			if id, ok := saverNormID(m[1]); ok {
+				targets = append(targets, id)
+			}
 		}
-		if target != "" && h.isSaverUser(r.Context(), target) {
-			response.Fail(w, http.StatusConflict, errSaverUser)
-			return
+		for _, id := range targets {
+			if h.isSaverUser(r.Context(), id) {
+				response.Fail(w, http.StatusConflict, errSaverUser)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

@@ -4,7 +4,9 @@ package web
 
 import (
 	"context"
+	"bytes"
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -123,6 +125,41 @@ func TestSaverUserGuard(t *testing.T) {
 	h.saverUserGuard(next).ServeHTTP(rec, withUser(req, au))
 	if rec.Code != http.StatusConflict {
 		t.Errorf("save-web: %d, want 409", rec.Code)
+	}
+	// Kennung ohne Bindestriche und in Klammern: dieselbe Sperre
+	bare := strings.ReplaceAll(p.SystemUserID, "-", "")
+	for _, path := range []string{"/users/" + bare + "/role-web", "/api/v1/users/" + bare + "/password", "/users/{" + p.SystemUserID + "}/role-web"} {
+		rec := httptest.NewRecorder()
+		h.saverUserGuard(next).ServeHTTP(rec, withUser(httptest.NewRequest("POST", path, nil), au))
+		if rec.Code != http.StatusConflict {
+			t.Errorf("POST %s: %d, want 409", path, rec.Code)
+		}
+	}
+	// echter Weg: multipart mit user_id (auch ohne Bindestriche); Neuanlage ohne Kennung und /users/me bleiben offen
+	multi := func(path string, fields map[string]string) int {
+		var buf bytes.Buffer
+		mw := multipart.NewWriter(&buf)
+		for k, v := range fields {
+			_ = mw.WriteField(k, v)
+		}
+		_ = mw.Close()
+		rq := httptest.NewRequest("POST", path, &buf)
+		rq.Header.Set("Content-Type", mw.FormDataContentType())
+		w := httptest.NewRecorder()
+		h.saverUserGuard(next).ServeHTTP(w, withUser(rq, au))
+		return w.Code
+	}
+	if c := multi("/users/save-web", map[string]string{"user_id": p.SystemUserID, "role": "admin"}); c != http.StatusConflict {
+		t.Errorf("save-web multipart user_id: %d, want 409", c)
+	}
+	if c := multi("/users/save-web", map[string]string{"user_id": bare}); c != http.StatusConflict {
+		t.Errorf("save-web multipart user_id ohne Bindestriche: %d, want 409", c)
+	}
+	if c := multi("/users/save-web", map[string]string{"username": "neu"}); c != http.StatusOK {
+		t.Errorf("save-web ohne Kennung: %d, want 200", c)
+	}
+	if c := multi("/users/me/role-web", nil); c != http.StatusOK {
+		t.Errorf("/users/me: %d, want 200", c)
 	}
 	// Rechte: Ansichtsrecht in der Profil-Abteilung ja, überall nein, Schreibrecht nein
 	set := func(perm, dept string) int {
