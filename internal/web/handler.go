@@ -369,6 +369,8 @@ type Handler struct {
 	mirrorAdminFn     func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn        func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
 	db                *pgxpool.Pool
+	throttleOnce      sync.Once       // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	throttleMem       *memThrottle
 	itNet             itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
 	omadaC            omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
 	netSugg           struct {   // Seite „Netzwerk“: Abruf von UniFi/Omada, 5 Minuten im Speicher (network_suggest_web.go)
