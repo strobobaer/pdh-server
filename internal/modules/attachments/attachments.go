@@ -21,6 +21,13 @@ import (
 
 const UploadDir = "uploads"
 
+// Mirrored: wird ein Anhang dieser Art auch nach Nextcloud gespiegelt? Nicht die Dokumente und
+// Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
+// Weg an der Anlage heraus, in Nextcloud gälten andere Rechte.
+func Mirrored(refType string) bool {
+	return refType != "obligation" && refType != "obligation_log"
+}
+
 type Attachment struct {
 	ID            string    `json:"id"`
 	RefType       string    `json:"ref_type"`
@@ -241,7 +248,7 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 		if err := s.repo.Save(ctx, a); err == nil {
 			a.URL = "/uploads/" + relPath
 			a.IsImage = strings.HasPrefix(strings.ToLower(a.Mimetype), "image/")
-			if ncClient.Enabled() {
+			if ncClient.Enabled() && Mirrored(refType) {
 				if p, err := ncClient.UploadAttachment(ctx, refType, refID, fh.Filename, bytes.NewReader(buf.Bytes())); err == nil {
 					a.NextcloudPath = p
 					log.Info().Str("ref_type", refType).Str("ref_id", refID).Str("filename", fh.Filename).Str("nextcloud_path", p).Msg("attachment nach nextcloud gespiegelt")
@@ -284,7 +291,7 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 		}
 	}
 	ncClient := nextcloudClientFromEnv()
-	if ncClient.Enabled() {
+	if ncClient.Enabled() && Mirrored(a.RefType) {
 		if p, err := ncClient.DeleteAttachment(ctx, a.RefType, a.RefID, a.Filename); err != nil {
 			log.Error().Err(err).Str("attachment_id", a.ID).Str("ref_type", a.RefType).Str("ref_id", a.RefID).Str("filename", a.Filename).Str("nextcloud_path", p).Msg("attachment nextcloud webdav löschen fehlgeschlagen")
 		} else {
@@ -313,6 +320,12 @@ type Handler struct {
 	// Gesetzt von internal/web; ohne Prüfer wird abgelehnt. refType und refID werden Teil des
 	// Dateipfads – der Prüfer lässt nur bekannte Arten und UUIDs zu.
 	WriteAllowed func(r *http.Request, refType, refID string) (status int, msg string)
+	// ListAllowed: darf die Liste der Anhänge dieses Datensatzes abgerufen werden? status 0 = ja.
+	// Ohne Prüfer wie bisher (frei für Angemeldete); gesetzt von internal/web.
+	ListAllowed func(r *http.Request, refType, refID string) (status int, msg string)
+	// DeleteAllowed: darf dieser Anhang über die Schnittstelle gelöscht werden? status 0 = ja.
+	// Ohne Prüfer wie bisher (nur selbst hochgeladene Dateien, das prüft die Abfrage).
+	DeleteAllowed func(r *http.Request, id string) (status int, msg string)
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -356,7 +369,14 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	files, err := h.svc.List(r.Context(), chi.URLParam(r, "refType"), chi.URLParam(r, "refID"))
+	refType, refID := chi.URLParam(r, "refType"), chi.URLParam(r, "refID")
+	if h.ListAllowed != nil {
+		if code, msg := h.ListAllowed(r, refType, refID); code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
+	}
+	files, err := h.svc.List(r.Context(), refType, refID)
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
@@ -365,6 +385,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	if h.DeleteAllowed != nil {
+		if code, msg := h.DeleteAllowed(r, chi.URLParam(r, "id")); code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	h.svc.Delete(r.Context(), chi.URLParam(r, "id"), userID)
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})

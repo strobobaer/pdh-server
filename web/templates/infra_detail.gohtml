@@ -522,13 +522,14 @@
         {{if $o.Log}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-log')"><i class="ti ti-history"></i> Nachweise ({{len $o.Log}})</button>{{end}}
         {{if $rt.Delete}}<form method="post" action="{{$base}}/delete" onsubmit="return confirm('„{{$o.Title}}“ mit allen Nachweisen löschen?')" style="margin-left:auto"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
         {{if and $rt.Edit (not $old)}}
-        <form class="ob-sub ob-done rec-form" method="post" action="{{$base}}/done" hidden>
+        <form class="ob-sub ob-done rec-form" method="post" action="{{$base}}/done" enctype="multipart/form-data" hidden>
           <div class="cols">
             <div class="form-group"><label class="form-label">Durchgeführt am *</label><input type="date" name="done_on" class="form-input" value="{{.Today}}" max="{{.Today}}" required></div>
             <div class="form-group"><label class="form-label">Ergebnis</label><select name="result" class="form-input"><option value="ok">ohne Mängel</option><option value="defects">mit Mängeln</option></select></div>
           </div>
           <div class="form-group"><label class="form-label">Bemerkung / Prüfbericht-Nr.</label><input name="note" class="form-input" maxlength="1000"></div>
-          <p class="rec-sub" style="margin:-4px 0 8px">{{if $o.IntervalMonths}}Nächste Fälligkeit: Datum + {{$o.IntervalMonths}} Monate.{{else}}Einmalig – danach ohne neue Fälligkeit.{{end}} Den Prüfbericht unter <b>Dokumente</b> ablegen.</p>
+          <div class="form-group"><label class="form-label">{{t "Prüfbericht als Datei (freiwillig)"}}</label><input type="file" name="file" class="form-input" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"></div>
+          <p class="rec-sub" style="margin:-4px 0 8px">{{if $o.IntervalMonths}}Nächste Fälligkeit: Datum + {{$o.IntervalMonths}} Monate.{{else}}Einmalig – danach ohne neue Fälligkeit.{{end}}</p>
           <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Durchführung speichern</button>
         </form>
         {{end}}
@@ -540,7 +541,15 @@
           <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-copy-plus"></i> {{t "Neue Fassung anlegen"}}</button>
         </form>
         {{end}}
-        {{if $o.Log}}<div class="ob-sub ob-log" hidden>{{range $o.Log}}<div class="rec-f"><div class="rec-l">{{.DoneOn}}</div><div class="rec-v"><span class="badge {{if .Defects}}b-amber{{else}}b-green{{end}}">{{if .Defects}}mit Mängeln{{else}}ohne Mängel{{end}}</span> {{.Note}}{{if .DoneBy}} <span class="rec-sub">· {{.DoneBy}}</span>{{end}}</div></div>{{end}}</div>{{end}}
+        {{if $o.Log}}<div class="ob-sub ob-log" hidden>{{range $o.Log}}<div class="rec-f"><div class="rec-l">{{.DoneOn}}</div><div class="rec-v"><span class="badge {{if .Defects}}b-amber{{else}}b-green{{end}}">{{if .Defects}}mit Mängeln{{else}}ohne Mängel{{end}}</span> {{.Note}}{{if .DoneBy}} <span class="rec-sub">· {{.DoneBy}}</span>{{end}}{{range .Files}} <a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>{{end}}</div></div>{{end}}</div>{{end}}
+        {{if or $o.Files (and $rt.Edit (not $locked))}}
+        <div class="ob-files" style="flex-basis:100%">
+          <div class="rec-sub"><i class="ti ti-files"></i> {{t "Dokumente"}}</div>
+          {{range $o.Files}}<div class="rec-f"><div class="rec-v"><a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>
+            {{if and $rt.Edit (not $locked)}}<form method="post" action="{{$base}}/files/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('{{t "Diese Datei löschen?"}}')"><button class="btn btn-small" title="{{t "Datei löschen"}}" aria-label="{{t "Datei löschen"}}"><i class="ti ti-trash"></i></button></form>{{end}}</div></div>{{end}}
+          {{if and $rt.Edit (not $locked)}}<form class="rec-form" method="post" action="{{$base}}/files" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="file" name="file" multiple required class="form-input" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv" style="flex:1 1 220px"><button class="btn btn-small" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button></form>{{end}}
+        </div>
+        {{end}}
       </template>
     </div>
 {{end}}

@@ -2266,5 +2266,15 @@
  "Noch keine Prüfpflichten – z. B. DGUV V3, UVV-Prüfung, Druckbehälter, Leitern und Tritte.": "No inspection duties yet – e.g. electrical safety checks, accident-prevention inspections, pressure vessels, ladders and steps.",
  "Noch keine Gefährdungsbeurteilung – nach ArbSchG §5 für jede Anlage bzw. jeden Arbeitsplatz.": "No risk assessment yet – required for every machine or workplace under §5 ArbSchG.",
  "Noch keine Cybersecurity-Bewertung – z. B. nach IEC 62443 oder NIS-2: Fernzugang, Netz, Patchstand.": "No cybersecurity assessment yet – e.g. per IEC 62443 or NIS2: remote access, network, patch level.",
- "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen.": "No specification yet – store the machine's requirements or functional specification here (e.g. per VDI 2519)."
+ "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen.": "No specification yet – store the machine's requirements or functional specification here (e.g. per VDI 2519).",
+ "Prüfbericht als Datei (freiwillig)": "Inspection report as a file (optional)",
+ "Datei herunterladen": "Download file",
+ "Diese Datei löschen?": "Delete this file?",
+ "Datei löschen": "Delete file",
+ "Hochladen": "Upload",
+ "Datei gespeichert": "File saved",
+ "Datei gelöscht": "File deleted",
+ "Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "The file was not saved – images, PDF, Office files, text and CSV up to 20 MB are allowed",
+ "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "The inspection is recorded, but the file was not saved – images, PDF, Office files, text and CSV up to 20 MB are allowed",
+ "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "The file could not be saved – please choose a file and try again"
 }

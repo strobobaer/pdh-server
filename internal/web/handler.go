@@ -794,6 +794,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/obligations/{oid}/delete", h.InfraObligationDeleteWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}/status", h.InfraObligationStatusWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}/new-version", h.InfraObligationNewVersionWeb)
+	// Dateien an Einträgen und Nachweisen (infra_obligation_files.go) – nur über diese Wege, nie /uploads
+	r.Post("/infrastructure/{id}/obligations/{oid}/files", h.InfraObligationFileUploadWeb)
+	r.Get("/infrastructure/{id}/obligations/{oid}/files/{aid}", h.InfraObligationFileWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/files/{aid}/delete", h.InfraObligationFileDeleteWeb)
 	r.Get("/it", h.ITPage)
 	r.Post("/it", h.ITCreate)
 	// Netz-Abgleich (it_net_web.go): Seite, Einstellungen, Vorschläge, Schalter am Asset

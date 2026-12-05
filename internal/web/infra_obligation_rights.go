@@ -279,11 +279,30 @@ func (h *Handler) obligationLockedErr(ctx context.Context, oid string) error {
 	if err := h.db.QueryRow(ctx, `SELECT kind, status FROM infra_obligations WHERE id = $1::uuid`, oid).Scan(&kind, &status); err != nil {
 		return obligationReadErr(err, "sperre lesen")
 	}
+	if err := obligationLockErr(kind, status); err != nil {
+		return err
+	}
+	return errors.New("Der Eintrag wurde inzwischen geändert – bitte neu laden")
+}
+
+// obligationLockErr ist die Sperrregel der Pflichtenhefte (ändern, Dateien am Eintrag): eine
+// ersetzte Fassung bleibt, wie sie ist; ein freigegebenes oder abgenommenes Pflichtenheft ändert
+// sich erst nach „zurück auf Entwurf“ oder in einer neuen Fassung. nil = nicht gesperrt.
+func obligationLockErr(kind, status string) error {
 	switch {
 	case kind == "specification" && status == "superseded":
 		return errObligationSuperseded
 	case kind == "specification" && (status == "released" || status == "accepted"):
 		return errObligationLocked
 	}
-	return errors.New("Der Eintrag wurde inzwischen geändert – bitte neu laden")
+	return nil
+}
+
+// obligationLogFileLockErr: Dateien an einem Nachweis sperrt nur die ersetzte Fassung – erledigen
+// (und damit ein Nachweis samt Datei) bleibt am freigegebenen und abgenommenen Pflichtenheft möglich.
+func obligationLogFileLockErr(kind, status string) error {
+	if err := obligationLockErr(kind, status); err != errObligationLocked {
+		return err
+	}
+	return nil
 }

@@ -2266,5 +2266,15 @@
  "Noch keine Prüfpflichten – z. B. DGUV V3, UVV-Prüfung, Druckbehälter, Leitern und Tritte.": "Încă nu există obligații de inspecție – de ex. verificări electrice, inspecții de prevenire a accidentelor, recipiente sub presiune, scări.",
  "Noch keine Gefährdungsbeurteilung – nach ArbSchG §5 für jede Anlage bzw. jeden Arbeitsplatz.": "Încă nu există evaluare a riscurilor – necesară pentru fiecare instalație sau loc de muncă conform §5 ArbSchG.",
  "Noch keine Cybersecurity-Bewertung – z. B. nach IEC 62443 oder NIS-2: Fernzugang, Netz, Patchstand.": "Încă nu există evaluare de securitate cibernetică – de ex. conform IEC 62443 sau NIS2: acces la distanță, rețea, nivel de patch.",
- "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen.": "Încă nu există caiet de sarcini – păstrați aici caietul de cerințe sau de sarcini al instalației (de ex. conform VDI 2519)."
+ "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen.": "Încă nu există caiet de sarcini – păstrați aici caietul de cerințe sau de sarcini al instalației (de ex. conform VDI 2519).",
+ "Prüfbericht als Datei (freiwillig)": "Raport de verificare ca fișier (opțional)",
+ "Datei herunterladen": "Descarcă fișierul",
+ "Diese Datei löschen?": "Ștergeți acest fișier?",
+ "Datei löschen": "Șterge fișierul",
+ "Hochladen": "Încarcă",
+ "Datei gespeichert": "Fișier salvat",
+ "Datei gelöscht": "Fișier șters",
+ "Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Fișierul nu a fost salvat – sunt permise imagini, PDF, fișiere Office, text și CSV până la 20 MB",
+ "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Efectuarea a fost înregistrată, dar fișierul nu a fost salvat – sunt permise imagini, PDF, fișiere Office, text și CSV până la 20 MB",
+ "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Fișierul nu a putut fi salvat – alegeți un fișier și încercați din nou"
 }

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/attachments"
 )
 
 // Prüfpflichten und Gefährdungsbeurteilungen je Anlage (migrations/109):
@@ -206,7 +207,7 @@ func (h *Handler) infraObligations(ctx context.Context, infraID string, mode lis
 // loadObligationLogs hängt die letzten Nachweise an die Einträge (in der Reihenfolge der Sortierung).
 func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView, mode listsort.Mode) {
 	for i := range list {
-		rows, err := h.db.Query(ctx, `SELECT l.done_on, l.result, l.note, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
+		rows, err := h.db.Query(ctx, `SELECT l.id::text, l.done_on, l.result, l.note, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
 			FROM infra_obligation_log l LEFT JOIN users u ON u.id = l.done_by
 			WHERE l.obligation_id = $1::uuid ORDER BY `+obligationLogOrder(mode)+` LIMIT 10`, list[i].ID)
 		if err != nil {
@@ -215,7 +216,7 @@ func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView,
 		for rows.Next() {
 			var l obligationLog
 			var d time.Time
-			if rows.Scan(&d, &l.Result, &l.Note, &l.DoneBy) == nil {
+			if rows.Scan(&l.ID, &d, &l.Result, &l.Note, &l.DoneBy) == nil {
 				l.DoneOn, l.Defects = d.Format("02.01.2006"), l.Result == "defects"
 				list[i].Log = append(list[i].Log, l)
 			}
@@ -449,7 +450,8 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 // erfassen (Nachweis) und nächste Fälligkeit setzen.
 func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	r.ParseForm()
+	r.Body = http.MaxBytesReader(w, r.Body, obligationUploadMax) // das Formular darf einen Prüfbericht mitschicken
+	_ = r.ParseMultipartForm(32 << 20)                           // liest auch das einfache Formular (ErrNotMultipart ist dann kein Fehler)
 	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
 	if err != nil {
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
@@ -486,11 +488,23 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
+	var logID string
 	if err == nil {
-		if _, dbe := tx.Exec(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid)`,
-			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)); dbe != nil {
+		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (id, obligation_id, done_on, result, note, done_by) VALUES (pdh_uuid_v7(), $1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
+			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)).Scan(&logID); dbe != nil {
 			err = obligationPlainErr(dbe)
 		}
+	}
+	// Ein mitgeschickter Prüfbericht wird noch unter der Sperre des Eintrags gespeichert (ein
+	// gleichzeitiges Löschen wartet). Scheitert nur die Datei, bleibt der Nachweis – die Meldung sagt es.
+	var saved []*attachments.Attachment
+	fileLost := false
+	if err == nil && obligationHasUpload(r) {
+		var uerr error
+		if saved, uerr = attachments.NewService(attachments.NewRepository(h.db)).Upload(ctx, refObligationLog, logID, getUser(r).ID, r); uerr != nil {
+			componentLog("pruefpflichten").Warn().Err(uerr).Msg("nachweis: datei")
+		}
+		fileLost = len(saved) == 0
 	}
 	if err == nil {
 		if _, dbe := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
@@ -501,6 +515,7 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if err != nil {
+		h.discardObligationAttachments(ctx, saved) // der Nachweis wurde nicht gespeichert, die Datei auch nicht
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
@@ -509,6 +524,10 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		res = "mit Mängeln"
 	}
 	h.obligationHistory(ctx, infraID, oid, obligationIsCyber(kind), obligationKinds[kind], "", title+" – "+done.Format("02.01.2006")+" "+res, obligationKinds[kind]+" durchgeführt", getUser(r).ID)
+	if fileLost {
+		http.Redirect(w, r, obligationBack(infraID, "", errors.New("Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB")), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, obligationBack(infraID, "Durchführung erfasst ("+res+")", nil), http.StatusSeeOther)
 }
 
@@ -522,12 +541,42 @@ func (h *Handler) InfraObligationDeleteWeb(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	kind := acc.Kind
+	// Anhänge und Dateien des Eintrags und seiner Nachweise gehen mit: erst der Eintrag unter Sperre (kein
+	// Upload mehr dazwischen), dann die Anhang-Zeilen, dann der Eintrag – alles in einer Transaktion.
+	// Die Dateien folgen danach; scheitert das Entfernen, steht es im Protokoll, der Eintrag bleibt gelöscht.
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		http.Redirect(w, r, obligationBack(infraID, "", obligationPlainErr(err)), http.StatusSeeOther)
+		return
+	}
+	defer tx.Rollback(ctx)
 	var title string
-	err = h.db.QueryRow(r.Context(), `DELETE FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 RETURNING title`, oid, infraID, kind).Scan(&title)
+	var paths []string
+	if err = tx.QueryRow(ctx, `SELECT title FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&title); err == nil {
+		var rows pgx.Rows
+		if rows, err = tx.Query(ctx, `DELETE FROM attachments a WHERE `+strings.ReplaceAll(obligationAttachmentOwned, "$2", "$1")+` RETURNING a.filepath`, oid); err == nil {
+			for rows.Next() {
+				var fp string
+				if rows.Scan(&fp) == nil {
+					paths = append(paths, fp)
+				}
+			}
+			rows.Close()
+			err = rows.Err()
+		}
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM infra_obligations WHERE id = $1::uuid`, oid)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
 	if err != nil {
 		http.Redirect(w, r, obligationBack(infraID, "", obligationReadErr(err, "löschen")), http.StatusSeeOther)
 		return
 	}
+	removeObligationFiles(paths)
 	h.obligationHistory(r.Context(), infraID, oid, obligationIsCyber(kind), obligationKinds[kind], title, "", obligationKinds[kind]+" gelöscht", getUser(r).ID)
 	http.Redirect(w, r, obligationBack(infraID, obligationKinds[kind]+" gelöscht", nil), http.StatusSeeOther)
 }

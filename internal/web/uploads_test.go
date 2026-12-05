@@ -123,3 +123,52 @@ func TestUploadsNoDirectoryListing(t *testing.T) {
 	uploadsAssertHidden(t, h, "/uploads/esppdh/")
 	uploadsAssertHidden(t, h, "/uploads/esppdh/dev/x.bin.enc")
 }
+
+// uploads/obligation und uploads/obligation_log: Dokumente und Nachweise der Einträge einer Anlage
+// (Cybersecurity, Pflichtenhefte, Prüfberichte). Sie gibt nur der geprüfte Weg an der Anlage heraus
+// (/infrastructure/{id}/obligations/{oid}/files/…); /uploads antwortet für beide Ordner immer 404.
+func TestUploadsHidesObligationFiles(t *testing.T) {
+	dir := uploadsTestDir(t)
+	for _, f := range []string{"obligation/x/1.pdf", "obligation_log/y/2.pdf", "ticket/x/1.jpg"} {
+		p := filepath.Join(dir, filepath.FromSlash(f))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("GEHEIM"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := UploadsHandler(dir)
+	for _, p := range []string{"/uploads/obligation/x/1.pdf", "/uploads/Obligation/x/1.pdf", "/uploads/OBLIGATION/x/1.pdf", "/uploads/obligation./x/1.pdf",
+		"/uploads/obligation /x/1.pdf", "/uploads/obligation::$DATA/x/1.pdf", "/uploads/obligation_log/y/2.pdf", "/uploads/Obligation_Log/y/2.pdf",
+		"/uploads/obligation_log./y/2.pdf", "/uploads/a/../obligation/x/1.pdf", "/uploads/./obligation_log/y/2.pdf", "/uploads//obligation/x/1.pdf",
+		"/uploads/obligation/", "/uploads/obligation", "/uploads/obligation_log/", "/uploads/obligation/x/", "/uploads/.../obligation/x/1.pdf"} {
+		if !uploadsHidden(p) {
+			t.Errorf("%s: nicht gesperrt", p)
+		}
+		if w := uploadsGet(h, p); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "GEHEIM") || strings.Contains(w.Body.String(), "1.pdf") {
+			t.Errorf("%s: %d %q", p, w.Code, w.Body.String())
+		}
+	}
+	// andere Ordner mit ähnlichem Namen und andere Anhänge bleiben erreichbar
+	for _, p := range []string{"/uploads/ticket/x/1.jpg"} {
+		if w := uploadsGet(h, p); w.Code != http.StatusOK || w.Body.String() != "GEHEIM" {
+			t.Errorf("%s: %d %q", p, w.Code, w.Body.String())
+		}
+	}
+	for _, p := range []string{"/uploads/obligations/x", "/uploads/x/obligation/1.pdf", "/uploads/obligation-alt/x"} {
+		if uploadsHidden(p) {
+			t.Errorf("%s: gesperrt, sollte frei sein", p)
+		}
+	}
+	// auch über einen Verweis im Dateisystem auf einen der beiden Ordner
+	if err := os.Symlink(filepath.Join(dir, "obligation"), filepath.Join(dir, "ob")); err == nil {
+		uploadsAssertHidden(t, h, "/uploads/ob/x/1.pdf")
+		uploadsAssertHidden(t, h, "/uploads/OB/x/1.pdf")
+	}
+	if err := os.Symlink(filepath.Join(dir, "obligation_log"), filepath.Join(dir, "oblog")); err == nil {
+		uploadsAssertHidden(t, h, "/uploads/oblog/y/2.pdf")
+	}
+	// und weiter: die Firmware
+	uploadsAssertHidden(t, h, "/uploads/esppdh/dev/x.bin.enc")
+}

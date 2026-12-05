@@ -153,6 +153,7 @@ func (h *Handler) obligationKindsOf(ctx context.Context, r *http.Request, infraI
 	kinds := buildObligationKinds(list, h.obligationRightsFn(r, infraID))
 	for i := range kinds {
 		h.loadObligationLogs(ctx, kinds[i].Items, mode)
+		h.loadObligationFiles(ctx, kinds[i].Items)
 	}
 	return kinds
 }
