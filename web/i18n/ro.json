@@ -2320,5 +2320,5 @@
  "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "Fișierul nu a putut fi citit – este prea mare (cel mult 64 MB per trimitere) sau transferul a fost întrerupt",
  "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Doar administrarea utilizatorilor poate seta o persoană fără departament. Alege un departament. Nu s-a salvat nimic.",
  "Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern. Bitte einen neuen Eintrag anlegen.": "O intrare de securitate cibernetică cu dovezi sau fișiere nu poate fi schimbată într-un alt tip. Creați o intrare nouă.",
- "Gerade werden andere Dateien gespeichert. Bitte gleich noch einmal versuchen.": "Se salvează acum alte fișiere. Încercați din nou imediat."
+ "Die Eingabe konnte nicht gelesen werden. Bitte noch einmal versuchen.": "Datele introduse nu au putut fi citite. Încercați din nou."
 }

@@ -253,32 +253,6 @@ func TestObligationFixCyberKindSwitch(t *testing.T) {
 	}
 }
 
-// F5: Aufräumen auch bei abgebrochenem Kontext; eine Zeile ohne Datei bleibt nie zurück.
-func TestObligationFixDiscardAttachments(t *testing.T) {
-	e := newObFilesEnv(t)
-	infra := e.infra("F5-A", "", "")
-	u := e.user("f5u", "viewer", false)
-	e.warm()
-	e.cleanupObligations(infra)
-	e.cleanupFiles(u)
-	oid := e.obligation(infra, "inspection", "F5-P", "")
-	logID := e.id(`INSERT INTO infra_obligation_log (obligation_id, done_on) VALUES ($1::uuid, CURRENT_DATE) RETURNING id::text`, oid)
-	fp := "obligation_log/" + logID + "/f.pdf"
-	e.must(os.MkdirAll(filepath.Join(e.work, "uploads", "obligation_log", logID), 0o755))
-	e.must(os.WriteFile(filepath.Join(e.work, "uploads", fp), []byte("x"), 0o644))
-	aid := e.id(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by) VALUES ('obligation_log', $1::uuid, 'f.pdf', $2, 'application/pdf', 1, $3::uuid) RETURNING id::text`, logID, fp, u)
-
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel() // die Anfrage ist schon abgebrochen
-	e.h.discardObligationAttachments(ctx, []*attachments.Attachment{{ID: aid, Filepath: fp}})
-	if e.files(refObligationLog, logID) != 0 {
-		t.Errorf("Anhang-Zeile nach dem Zurücknehmen mit abgebrochenem Kontext noch da")
-	}
-	if e.onDisk(refObligationLog, logID) != 0 {
-		t.Errorf("Datei nach dem Zurücknehmen noch da")
-	}
-}
-
 // F7: Der Download verlangt in derselben Abfrage die Art, für die das Recht geprüft wurde.
 func TestObligationFixDownloadKindInQuery(t *testing.T) {
 	e := newObFilesEnv(t)
@@ -414,8 +388,8 @@ func (e *obFilesEnv) handlerWithOnePool() *Handler {
 	return &Handler{db: p, rbac: e.rb, jwtSecret: "test-geheim"}
 }
 
-// G1 (a)-(c): Die Datei wird vor der Prüfung gespeichert und bei Ablehnung wieder entfernt.
-func TestObligationFixUploadChecksAfterSave(t *testing.T) {
+// G1 (a)-(c) / H2: Abgelehnte Uploads hinterlassen weder Zeile noch Datei; Erledigen mit Datei hängt den Anhang an den Nachweis.
+func TestObligationFixUploadRejectedLeavesNothing(t *testing.T) {
 	e := newObFilesEnv(t)
 	infra := e.infra("G1-A", "", "")
 	u := e.user("g1u", "viewer", false)
@@ -612,5 +586,169 @@ func TestObligationFixDeleteGateUsesInfraID(t *testing.T) {
 	}
 	if through(infraB, oidB) {
 		t.Errorf("Löschen an einer Anlage einer fremden Abteilung wird durchgelassen")
+	}
+}
+
+// ── Runde 3 ────────────────────────────────────────────────────────────────────────────────────────────
+
+// obHistoryRows: Verlaufszeilen zu einem Eintrag oder Nachweis (ref_type obligation / obligation_log).
+func (e *obFilesEnv) obHistoryRows(refID string) int {
+	return e.count(`SELECT count(*) FROM record_history WHERE ref_type IN ('obligation', 'obligation_log') AND ref_id = $1`, refID)
+}
+
+// raceUpload: Eine zweite Verbindung hält den Eintrag mit FOR UPDATE gesperrt und führt change aus (noch nicht
+// festgeschrieben). Der Upload läuft parallel und muss warten. Geliefert: Anhang-Zeilen und Dateien WÄHREND des
+// Wartens sowie die Antwort des Uploads nach dem Festschreiben.
+func (e *obFilesEnv) raceUpload(u, infra, oid, change string) (rec *httptest.ResponseRecorder, rowsWhileWaiting, filesWhileWaiting int) {
+	e.t.Helper()
+	conn, err := e.pool.Acquire(e.ctx)
+	e.must(err)
+	defer conn.Release()
+	tx, err := conn.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx)
+	_, err = tx.Exec(e.ctx, `SELECT 1 FROM infra_obligations WHERE id = $1::uuid FOR UPDATE`, oid)
+	e.must(err)
+	_, err = tx.Exec(e.ctx, change, oid)
+	e.must(err)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		done <- e.send(u, "/infrastructure/"+infra+"/obligations/"+oid+"/files", nil, map[string]string{"race.pdf": "R"})
+	}()
+	select {
+	case <-done:
+		e.t.Fatalf("der Upload hat nicht auf die Sperre gewartet")
+	case <-time.After(700 * time.Millisecond):
+	}
+	rowsWhileWaiting = e.files(refObligation, oid)
+	filesWhileWaiting = e.onDisk(refObligation, oid)
+	e.must(tx.Commit(e.ctx))
+	select {
+	case rec = <-done:
+	case <-time.After(15 * time.Second):
+		e.t.Fatalf("der Upload ist nach dem Festschreiben nicht fertig geworden")
+	}
+	return
+}
+
+// H5 (a): Art-Wechsel gegen Upload. Der Upload wartet auf die Sperre; vor dem Festschreiben ist nichts von ihm
+// sichtbar, danach wird er abgelehnt – keine Zeile, keine Datei, keine Verlaufszeile.
+func TestObligationFixUploadWaitsForKindSwitch(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("H5A-A", "", "")
+	u := e.user("h5a", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.cyber", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "cybersecurity", "H5A-C", "")
+	rec, rows, disk := e.raceUpload(u, infra, oid, `UPDATE infra_obligations SET kind = 'inspection' WHERE id = $1::uuid`)
+	if rows != 0 || disk != 0 {
+		t.Errorf("während des Wartens sichtbar: %d Zeilen, %d Dateien", rows, disk)
+	}
+	if !obRefused(rec) {
+		t.Errorf("Upload nach dem Art-Wechsel nicht abgelehnt: Status %d, %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if e.files(refObligation, oid) != 0 || e.onDisk(refObligation, oid) != 0 || e.obHistoryRows(oid) != 0 {
+		t.Errorf("nach der Ablehnung: %d Zeilen, %d Dateien, %d Verlaufszeilen", e.files(refObligation, oid), e.onDisk(refObligation, oid), e.obHistoryRows(oid))
+	}
+}
+
+// H5 (b): Freigabe gegen Upload am Entwurf eines Pflichtenhefts.
+func TestObligationFixUploadWaitsForRelease(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("H5B-A", "", "")
+	u := e.user("h5b", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.grant(u, "infrastructure.edit", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "specification", "H5B-S", "draft")
+	e.exec(`UPDATE infra_obligations SET details = '{"doc_type":"pflichtenheft"}' WHERE id = $1::uuid`, oid)
+	rec, rows, disk := e.raceUpload(u, infra, oid, `UPDATE infra_obligations SET status = 'released' WHERE id = $1::uuid`)
+	if rows != 0 || disk != 0 {
+		t.Errorf("während des Wartens sichtbar: %d Zeilen, %d Dateien", rows, disk)
+	}
+	if em, _ := redirected(t, rec); em != errObligationLocked.Error() {
+		t.Errorf("Upload nach der Freigabe: %q", em)
+	}
+	if e.files(refObligation, oid) != 0 || e.onDisk(refObligation, oid) != 0 || e.obHistoryRows(oid) != 0 {
+		t.Errorf("nach der Ablehnung: %d Zeilen, %d Dateien, %d Verlaufszeilen", e.files(refObligation, oid), e.onDisk(refObligation, oid), e.obHistoryRows(oid))
+	}
+}
+
+// H5 (d): Erledigen mit Datei, der Anhang scheitert an der Datenbank: der Nachweis bleibt, keine Anhangszeile,
+// keine Datei, die Meldung sagt es.
+func TestObligationFixDoneFileDBFailure(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("H5D-A", "", "")
+	u := e.user("h5d", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	e.exec(`CREATE OR REPLACE FUNCTION pdh_test_h5_boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'h5 boom'; END $$`)
+	e.exec(`CREATE TRIGGER pdh_test_h5_boom BEFORE INSERT ON attachments FOR EACH ROW WHEN (NEW.filename = 'boom.pdf') EXECUTE FUNCTION pdh_test_h5_boom()`)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DROP TRIGGER IF EXISTS pdh_test_h5_boom ON attachments`)
+		_, _ = e.pool.Exec(bg, `DROP FUNCTION IF EXISTS pdh_test_h5_boom()`)
+	})
+	oid := e.obligation(infra, "inspection", "H5D-P", "")
+	em, _ := redirected(t, e.send(u, "/infrastructure/"+infra+"/obligations/"+oid+"/done", url.Values{"done_on": {"2020-01-02"}}, map[string]string{"boom.pdf": "B"}))
+	if !strings.HasPrefix(em, "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert") {
+		t.Errorf("Meldung: %q", em)
+	}
+	logID := e.id(`SELECT id::text FROM infra_obligation_log WHERE obligation_id = $1::uuid`, oid)
+	if e.files(refObligationLog, logID) != 0 || e.onDisk(refObligationLog, logID) != 0 || e.obHistoryRows(logID) != 0 {
+		t.Errorf("nach dem Fehler: %d Zeilen, %d Dateien, %d Verlaufszeilen", e.files(refObligationLog, logID), e.onDisk(refObligationLog, logID), e.obHistoryRows(logID))
+	}
+}
+
+// H1: Der Anhangs-Dienst schreibt über eine Transaktion: Rollback nimmt Anhangszeile und Verlaufszeile mit,
+// Commit macht beide sichtbar.
+func TestObligationFixAttachmentsViaTx(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("H1-A", "", "")
+	u := e.user("h1u", "viewer", false)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "inspection", "H1-P", "")
+	upload := func(commit bool) {
+		var b bytes.Buffer
+		mw := multipart.NewWriter(&b)
+		fw, err := mw.CreateFormFile("file", "tx.pdf")
+		e.must(err)
+		_, err = fw.Write([]byte("T"))
+		e.must(err)
+		e.must(mw.Close())
+		req := httptest.NewRequest("POST", "/x", &b)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		saved, err := attachments.NewService(attachments.NewRepositoryTx(tx)).Upload(e.ctx, refObligation, oid, u, req)
+		e.must(err)
+		if len(saved) != 1 {
+			t.Fatalf("gespeichert: %d", len(saved))
+		}
+		if commit {
+			e.must(tx.Commit(e.ctx))
+		} else {
+			e.must(tx.Rollback(e.ctx))
+		}
+	}
+	upload(false)
+	if e.files(refObligation, oid) != 0 || e.obHistoryRows(oid) != 0 {
+		t.Errorf("nach Rollback: %d Zeilen, %d Verlaufszeilen", e.files(refObligation, oid), e.obHistoryRows(oid))
+	}
+	upload(true)
+	if e.files(refObligation, oid) != 1 || e.obHistoryRows(oid) != 1 {
+		t.Errorf("nach Commit: %d Zeilen, %d Verlaufszeilen", e.files(refObligation, oid), e.obHistoryRows(oid))
 	}
 }

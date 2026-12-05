@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -92,8 +91,10 @@ func (h *Handler) obligationFileTarget(w http.ResponseWriter, r *http.Request, n
 
 // InfraObligationFileUploadWeb: POST /infrastructure/{id}/obligations/{oid}/files – Datei(en) an den
 // Eintrag hängen (Feld „file“). Am ersetzten, freigegebenen und abgenommenen Pflichtenheft gesperrt
-// (obligationLockErr); die Sperre hält der Eintrag bis zum Ende des Speicherns (FOR SHARE), eine
-// gleichzeitige Freigabe wartet.
+// (obligationLockErr). Alles geschieht in EINER Transaktion über EINE Verbindung: erst der Eintrag unter
+// FOR SHARE (Art, Anlage und Status werden dort geprüft), dann die Datei samt Anhangszeile und Verlaufszeile.
+// Bis zum Festschreiben ist von der Datei für niemanden etwas sichtbar; eine gleichzeitige Freigabe oder ein
+// Wechsel der Art wartet auf das Ende und sieht danach den Anhang (und lehnt sich selbst ab).
 func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid, acc, ok := h.obligationFileTarget(w, r, func(rt obligationRights) bool { return rt.Edit })
 	if !ok {
@@ -122,23 +123,43 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 		back("", err)
 		return
 	}
-	// Die Datei wird OHNE offene Transaktion gespeichert: unter einer Zeilensperre darf diese Anfrage keine
-	// Pool-Verbindung anfordern. Danach prüft eine kurze Transaktion maßgeblich (FOR SHARE); besteht die
-	// Prüfung nicht, wird die Datei wieder entfernt.
 	uid := getUser(r).ID
-	saved, err := attachments.NewService(attachments.NewRepository(h.db)).Upload(ctx, refObligation, oid, uid, r)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		componentLog("pruefpflichten").Warn().Err(err).Msg("datei am eintrag: formular")
-		back("", errors.New("Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen"))
+		back("", obligationPlainErr(err))
 		return
 	}
-	if len(saved) == 0 {
+	defer tx.Rollback(ctx) // nach dem Commit ohne Wirkung
+	// Maßgebliche Prüfung unter der Sperre, VOR dem Speichern. Unter der offenen Transaktion geht nichts über h.db.
+	if err = tx.QueryRow(ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR SHARE`,
+		oid, infraID, acc.Kind).Scan(&status); err != nil {
+		obligationFileErr(w, r, infraID, obligationReadErr(err, "datei: eintrag sperren"))
+		return
+	}
+	if err = obligationLockErr(acc.Kind, status); err != nil {
+		back("", err)
+		return
+	}
+	saved, err := attachments.NewService(attachments.NewRepositoryTx(tx)).Upload(ctx, refObligation, oid, uid, r)
+	paths := make([]string, len(saved))
+	for i, a := range saved {
+		paths[i] = a.Filepath
+	}
+	if err == nil && len(saved) > 0 {
+		err = tx.Commit(ctx)
+	}
+	if err != nil || len(saved) == 0 {
+		// Erst zurückrollen, dann die Dateien dieses Aufrufs entfernen: nie eine Zeile ohne Datei.
+		if rerr := tx.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
+			componentLog("pruefpflichten").Error().Err(rerr).Msg("datei am eintrag: zurückrollen")
+		}
+		removeObligationFiles(paths)
+		if err != nil {
+			componentLog("pruefpflichten").Warn().Err(err).Msg("datei am eintrag: speichern")
+			back("", errors.New("Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen"))
+			return
+		}
 		back("", errObligationFileRejected)
-		return
-	}
-	if cerr := h.obligationLockCheck(ctx, infraID, oid, acc.Kind); cerr != nil {
-		h.discardObligationAttachments(ctx, saved)
-		obligationFileErr(w, r, infraID, cerr)
 		return
 	}
 	names := make([]string, len(saved))
@@ -269,21 +290,33 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 	http.ServeContent(w, r, name, fi.ModTime(), f)
 }
 
-// obligationLockCheck prüft in einer kurzen Transaktion (FOR SHARE), dass der Eintrag noch zu dieser Anlage und Art gehört und nicht gesperrt ist.
-// Die Transaktion ist beendet, bevor die Funktion zurückkehrt.
-func (h *Handler) obligationLockCheck(ctx context.Context, infraID, oid, kind string) error {
-	tx, err := h.db.Begin(ctx)
+// obligationLogUpload speichert den Prüfbericht eines Nachweises in einem Sicherungspunkt der Transaktion tx
+// (dieselbe Verbindung, dieselbe Sperre auf dem Eintrag). Gibt true zurück, wenn nichts gespeichert wurde – dann
+// ist der Sicherungspunkt zurückgenommen und die Datei entfernt, der Nachweis in tx bleibt. Sonst die Pfade der
+// gespeicherten Dateien, die der Aufrufer entfernt, falls die äußere Transaktion scheitert.
+func (h *Handler) obligationLogUpload(ctx context.Context, tx pgx.Tx, logID, uid string, r *http.Request) (lost bool, paths []string) {
+	sp, err := tx.Begin(ctx)
 	if err != nil {
-		return obligationPlainErr(err)
+		componentLog("pruefpflichten").Warn().Err(err).Msg("nachweis: sicherungspunkt")
+		return true, nil
 	}
-	var status string
-	err = tx.QueryRow(ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR SHARE`,
-		oid, infraID, kind).Scan(&status)
-	tx.Rollback(ctx)
-	if err != nil {
-		return obligationReadErr(err, "datei: eintrag sperren")
+	saved, uerr := attachments.NewService(attachments.NewRepositoryTx(sp)).Upload(ctx, refObligationLog, logID, uid, r)
+	for _, a := range saved {
+		paths = append(paths, a.Filepath)
 	}
-	return obligationLockErr(kind, status)
+	if uerr == nil && len(saved) > 0 {
+		if uerr = sp.Commit(ctx); uerr == nil {
+			return false, paths
+		}
+	}
+	if uerr != nil {
+		componentLog("pruefpflichten").Warn().Err(uerr).Msg("nachweis: datei")
+	}
+	if rerr := sp.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
+		componentLog("pruefpflichten").Error().Err(rerr).Msg("nachweis: sicherungspunkt zurücknehmen")
+	}
+	removeObligationFiles(paths) // erst nach dem Zurücknehmen: nie eine Zeile ohne Datei
+	return true, nil
 }
 
 // obligationFileRow liest Name und Pfad eines Anhangs des Eintrags. Die Abfrage verlangt zugleich, dass der Eintrag
@@ -324,22 +357,6 @@ func removeObligationFiles(paths []string) {
 			continue
 		}
 		_ = os.Remove(filepath.Dir(full)) // nur wenn leer
-	}
-}
-
-// discardObligationAttachments nimmt frisch gespeicherte Anhänge zurück (Datensatz und Datei). Es arbeitet auch
-// weiter, wenn die Anfrage schon abgebrochen ist (gerade dann bleibt sonst Müll liegen). Die Datei wird nur
-// entfernt, wenn die Zeile wirklich gelöscht ist – scheitert das Löschen, bleiben beide und es steht im
-// Protokoll; nie bleibt eine Zeile ohne Datei zurück.
-func (h *Handler) discardObligationAttachments(ctx context.Context, saved []*attachments.Attachment) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
-	defer cancel()
-	for _, a := range saved {
-		if _, err := h.db.Exec(ctx, `DELETE FROM attachments WHERE id = $1::uuid`, a.ID); err != nil {
-			componentLog("pruefpflichten").Error().Err(err).Str("anhang", a.ID).Msg("anhang zurücknehmen: zeile bleibt, datei auch")
-			continue
-		}
-		removeObligationFiles([]string{a.Filepath})
 	}
 }
 

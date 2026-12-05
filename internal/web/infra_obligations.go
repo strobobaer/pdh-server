@@ -17,7 +17,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/listsort"
-	"pdh/internal/modules/attachments"
 )
 
 // Prüfpflichten und Gefährdungsbeurteilungen je Anlage (migrations/109):
@@ -421,9 +420,10 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		if in.kind == "specification" {
 			newStatus = "draft"
 		}
-		// Der Eintrag wird unter Sperre gelesen und geschrieben (eine gleichzeitige Erledigung oder ein Upload
-		// wartet bzw. ist schon sichtbar): so gibt es kein Fenster, in dem ein Cybersecurity-Eintrag mit
-		// Nachweis in eine sichtbare Art rutscht.
+		// Der Eintrag wird unter Sperre gelesen und geschrieben. Eine gleichzeitige Erledigung oder ein Upload
+		// hält dieselbe Sperre bis zu seinem Festschreiben (der Anhang entsteht in dessen Transaktion): wir
+		// warten und sehen danach Nachweis bzw. Datei – so rutscht kein Cybersecurity-Eintrag mit Nachweis
+		// in eine sichtbare Art.
 		tx, terr := h.db.Begin(ctx)
 		if terr != nil {
 			back(obligationPlainErr(terr))
@@ -528,30 +528,15 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		result = "ok"
 	}
 	ctx := r.Context()
-	// Ein mitgeschickter Prüfbericht wird VOR der Transaktion gespeichert: unter der Zeilensperre des Eintrags darf
-	// diese Anfrage keine zweite Verbindung aus dem Pool anfordern (viele gleichzeitige Anfragen könnten sich so
-	// gegenseitig aushungern). Die Kennung des Nachweises entsteht dafür vorab. Scheitert nur die Datei, bleibt der
-	// Nachweis – die Meldung sagt es. Scheitert die Transaktion, wird die Datei danach wieder entfernt.
-	var saved []*attachments.Attachment
+	// Alles in einer Transaktion über eine Verbindung: Eintrag sperren, Nachweis einfügen, ein mitgeschickter
+	// Prüfbericht in einem Sicherungspunkt, Fälligkeit setzen. Scheitert nur die Datei, wird nur der Sicherungspunkt
+	// zurückgenommen: der Nachweis bleibt, die Meldung sagt es. Innerhalb gibt es keinen Aufruf über h.db.
+	var paths []string // Dateien dieses Aufrufs auf der Platte
 	fileLost := false
-	logID := ""
-	if err == nil && obligationHasUpload(r) {
-		if dbe := h.db.QueryRow(ctx, `SELECT pdh_uuid_v7()::text`).Scan(&logID); dbe != nil {
-			err = obligationPlainErr(dbe)
-		} else {
-			var uerr error
-			if saved, uerr = attachments.NewService(attachments.NewRepository(h.db)).Upload(ctx, refObligationLog, logID, getUser(r).ID, r); uerr != nil {
-				componentLog("pruefpflichten").Warn().Err(uerr).Msg("nachweis: datei")
-			}
-			fileLost = len(saved) == 0
-		}
-	}
 	var months int
 	var title string
 	var tx pgx.Tx
 	if err == nil {
-		// Status und Schreiben in einer Transaktion: eine gleichzeitige Ersetzung wird nicht überschrieben.
-		// Innerhalb gibt es keinen Aufruf über h.db (Pool) – nur tx.
 		var dbe error
 		if tx, dbe = h.db.Begin(ctx); dbe != nil {
 			err = obligationPlainErr(dbe)
@@ -565,10 +550,12 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if err == nil {
-		var newID string
-		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (id, obligation_id, done_on, result, note, done_by) VALUES (COALESCE(NULLIF($6, '')::uuid, pdh_uuid_v7()), $1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
-			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID), logID).Scan(&newID); dbe != nil {
+		var logID string
+		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
+			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)).Scan(&logID); dbe != nil {
 			err = obligationPlainErr(dbe)
+		} else if obligationHasUpload(r) {
+			fileLost, paths = h.obligationLogUpload(ctx, tx, logID, getUser(r).ID, r)
 		}
 	}
 	if err == nil {
@@ -580,10 +567,10 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	if tx != nil {
-		tx.Rollback(ctx) // nach dem Commit ohne Wirkung; sonst jetzt, bevor irgendetwas anderes die Verbindung braucht
+		tx.Rollback(ctx) // nach dem Commit ohne Wirkung
 	}
 	if err != nil {
-		h.discardObligationAttachments(ctx, saved) // der Nachweis wurde nicht gespeichert, die Datei auch nicht
+		removeObligationFiles(paths) // erst nach dem Zurückrollen: der Nachweis wurde nicht gespeichert, die Datei auch nicht
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}

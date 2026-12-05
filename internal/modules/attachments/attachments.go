@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 	"pdh/internal/integrations/nextcloud"
@@ -49,9 +51,20 @@ type Attachment struct {
 	SourceCheckedAt *time.Time `json:"source_checked_at,omitempty"`
 }
 
-type Repository struct{ db *pgxpool.Pool }
+// DB: der Pool oder eine laufende Transaktion – mehr braucht der Anhangs-Dienst nicht.
+type DB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+type Repository struct{ db DB }
 
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
+
+// NewRepositoryTx schreibt über eine laufende Transaktion (dieselbe Verbindung, dieselbe Sperre): Zeile und
+// Verlaufszeile eines Anhangs werden erst mit dem Festschreiben sichtbar und verschwinden mit einem Rollback.
+func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx} }
 
 func (r *Repository) Save(ctx context.Context, a *Attachment) error {
 	return r.db.QueryRow(ctx, `
@@ -268,6 +281,10 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 			saved = append(saved, a)
 		} else {
 			log.Error().Err(err).Str("ref_type", refType).Str("ref_id", refID).Str("filename", fh.Filename).Msg("attachment metadaten speichern fehlgeschlagen")
+			// ohne Zeile keine Datei: sie wäre sonst verwaist
+			if rerr := os.Remove(absPath); rerr != nil && !os.IsNotExist(rerr) {
+				log.Error().Err(rerr).Str("path", absPath).Msg("attachment verwaiste datei entfernen fehlgeschlagen")
+			}
 		}
 	}
 	return saved, nil

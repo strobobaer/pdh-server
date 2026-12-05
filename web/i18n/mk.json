@@ -2320,5 +2320,5 @@
  "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "Датотеката не можеше да се прочита – е преголема (најмногу 64 MB по испраќање) или преносот е прекинат",
  "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Само администрацијата на корисници може да постави лице без оддел. Изберете оддел. Ништо не е зачувано.",
  "Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern. Bitte einen neuen Eintrag anlegen.": "Записот за сајбер безбедност со докази или датотеки не може да се смени во друг тип. Креирајте нов запис.",
- "Gerade werden andere Dateien gespeichert. Bitte gleich noch einmal versuchen.": "Моментално се зачувуваат други датотеки. Обидете се повторно за момент."
+ "Die Eingabe konnte nicht gelesen werden. Bitte noch einmal versuchen.": "Внесеното не можеше да се прочита. Обидете се повторно."
 }
