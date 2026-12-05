@@ -446,6 +446,7 @@ type Handler struct {
 	termEventsOnce   sync.Once
 	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
+	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.

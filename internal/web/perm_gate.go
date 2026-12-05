@@ -346,6 +346,7 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.admin", "", false, `^/maintenance/rules$`),
 	gr(wPost, "maintenance.edit", "", false, `^/maintenance/visits`+gID+`/(?:move|staff|reset)$`), // Plan-Recht prüft visitGuard
 	gr(wPost, "maintenance.edit", "maintenance_task", true, `^/maintenance/tasks`+gID+`/(?:start-web|edit-web)$`),
+	gr(wAll, "maintenance.edit", "maintenance_plan", false, apiV1+`/maintenance/plans`+gID+gAny), // wie der Plan-Editor: Abteilung des Plans
 	gr(wAll, "maintenance.edit", "", false, apiV1+`/maintenance/(?:plans|checklists|checklist-items)(?:/.*)?$`),
 	gr(wPost, "maintenance.edit", "", false, apiV1+`/maintenance/tasks(?:/generate)?/?$`),
 	gr(wPost, "maintenance.complete", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/complete$`),
@@ -390,6 +391,19 @@ var gateRules = []gateRule{
 	// ── Hersteller & Lieferanten über die Schnittstelle ──
 	gr(wPost, "directory.edit", "", false, apiV1+`/directory/?$`),
 	gr(wPost, "directory.edit", "business_partner", false, apiV1+`/directory`+gID+gEnd),
+	// ── Benutzer über die Schnittstelle: Rang und Admin-Rolle prüft der Handler (api_guard.go) ──
+	gr(wPost, "system.manage_users", "", false, apiV1+`/users/register$`),
+	gr("DELETE", "system.manage_users", "", false, apiV1+`/users/[^/]+/?$`),
+	// ── Infrastruktur über die Schnittstelle: ändern in der Abteilung des Elements, beim Anlegen prüft
+	// der Handler das übergeordnete Element (api_guard.go) ──
+	gr(wPost, "infrastructure.edit", "", false, apiV1+`/infrastructure/?$`),
+	gr(wPost, "infrastructure.edit", "infrastructure", false, apiV1+`/infrastructure`+gID+gEnd),
+	// ── Kostenstellen über die Schnittstelle: ändern und deaktivieren wie in den Stammdaten; anlegen
+	// bietet die Auswahl „Kostenstelle“ jedem an ──
+	gr("POST DELETE", permCostCenters, "", false, apiV1+`/costcenters/[^/]+/?$`),
+	// ── Schichten über die Schnittstelle (Abwesenheit beantragen prüft der Handler) ──
+	gr(wPost, "absences.approve", "", false, apiV1+`/shifts/absences/[^/]+/approve$`),
+	gr(wAll, "shifts.edit", "", false, apiV1+`/shifts/(?:models|assign|patterns|plans|teams)(?:/.*)?$`),
 	// ── Energiedaten: Messstellen anlegen und ändern mit energy.edit (Anlage bzw. Datensatz prüft der Handler) ──
 	gr(wPost, permEnergyEdit, "", false, `^/energy/meters/save-web$`),
 	gr(wPost, permEnergyThresholds, meterRef, false, `^/energy/meters`+gID+`/thresholds/save-web$`),
@@ -525,8 +539,9 @@ func gateDeny(w http.ResponseWriter, r *http.Request, jsonMsg, textMsg string) {
 // gateAltPerms: Rechte, die ein Gate-Recht ersetzen (eines von beiden genügt). Nur für
 // Regeln ohne Datensatz-ID – die Abteilungsprüfung danach gilt dem Gate-Recht.
 var gateAltPerms = map[string][]string{
-	permCerts: {permCertsAdmin}, // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
-	permSNMP:  {permSNMPAdmin},  // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
+	permCerts:       {permCertsAdmin},        // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
+	permSNMP:        {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
+	permCostCenters: {"system.manage_roles"}, // wie canManageCostCenters
 }
 
 // gatePermOK: hat jemand das Gate-Recht oder eines seiner Ersatzrechte?

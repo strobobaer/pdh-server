@@ -7,11 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
-	"pdh/pkg/middleware"
 )
 
 // Rechte im Lager je Handler (Baum und Detail – Paket 2 Material, Plan 2026-12-02,
@@ -264,27 +261,11 @@ func (h *Handler) bookAllowedAt(r *http.Request, perm, pid, loc string) bool {
 	return h.hasPermIn(r, perm, depts)
 }
 
-// stockAPIReq: Anfrage mit der angemeldeten Person für getUser. Auf den Seiten steht sie schon
-// im Kontext; an der Schnittstelle kennt middleware.Auth nur die Kennung – ohne das Laden
-// prüften die Rechte einen Gast und lehnten jede Person ab (Buchen und Inventur bis 0.82.102).
+// stockAPIReq: Anfrage mit der angemeldeten Person für getUser (apiReq, api_guard.go) – ohne das
+// Laden prüften die Rechte einen Gast und lehnten jede Person ab (Buchen und Inventur bis 0.82.102).
 // code 0 = gefunden.
 func (h *Handler) stockAPIReq(r *http.Request) (req *http.Request, code int, msg string) {
-	if _, ok := r.Context().Value("user").(*users.User); ok {
-		return r, 0, ""
-	}
-	uid, _ := r.Context().Value(middleware.UserIDKey).(string)
-	if uid == "" || (h.users == nil && h.userByIDFn == nil) {
-		return nil, http.StatusForbidden, stocktakeNoPerm
-	}
-	u, err := h.userByID(r.Context(), uid)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows): // unbekannt oder nicht mehr aktiv
-		return nil, http.StatusForbidden, stocktakeNoPerm
-	case err != nil || u == nil:
-		componentLog("lager").Error().Err(err).Msg("person der anfrage laden")
-		return nil, http.StatusInternalServerError, "angemeldete person nicht lesbar"
-	}
-	return r.WithContext(context.WithValue(r.Context(), "user", u)), 0, ""
+	return h.apiReq(r, stocktakeNoPerm)
 }
 
 // stocktakeCheckTimeout begrenzt die Rechteprüfung beim Buchen: Sie läuft in der

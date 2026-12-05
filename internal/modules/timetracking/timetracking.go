@@ -647,6 +647,9 @@ type Handler struct {
 	can func(r *http.Request, perm string) bool
 	// resolve prüft Ziele ohne Vorgang (target_kind); nil = nicht unterstützt
 	resolve TargetResolver
+	// DeleteOtherAllowed: fremde Zeitbuchung löschen (Recht in der Abteilung der Buchung, gesetzt von
+	// internal/web). Ohne Prüfer lassen sich nur eigene Buchungen löschen.
+	DeleteOtherAllowed func(r *http.Request, id string) bool
 }
 
 func NewHandler(svc *Service) *Handler {
@@ -860,7 +863,8 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	if err := h.svc.Delete(r.Context(), id, userID, h.viewAll(r)); err != nil {
+	other := h.viewAll(r) && h.DeleteOtherAllowed != nil && h.DeleteOtherAllowed(r, id)
+	if err := h.svc.Delete(r.Context(), id, userID, other); err != nil {
 		response.Error(w, 500, err.Error())
 		return
 	}

@@ -74,8 +74,10 @@ func hoursText(min int) string {
 	return strings.Replace(strconv.FormatFloat(h, 'f', 1, 64), ".", ",", 1) + " h"
 }
 
+const permCostCenters = "costcenters.manage"
+
 func (h *Handler) canManageCostCenters(r *http.Request) bool {
-	return h.hasPerm(r, "costcenters.manage") || h.canManageRoles(r)
+	return h.hasPerm(r, permCostCenters) || h.canManageRoles(r)
 }
 
 func costCenterBack(w http.ResponseWriter, r *http.Request, tab, msg string, err error) {
