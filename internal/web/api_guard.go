@@ -27,7 +27,7 @@ import (
 func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timetracking.Handler, a *attachments.Handler) {
 	u.ReadAllowed, u.RegisterAllowed, u.DeactivateAllowed = h.apiUserRead, h.apiUserRegister, h.apiUserDeactivate
 	i.ParentAllowed = h.apiInfraParent
-	t.DeleteOtherAllowed = h.apiTimeDeleteOther
+	t.DeleteOther = h.apiTimeDeleteOther
 	a.WriteAllowed = h.apiAttachmentWrite
 	middleware.SetAccountCheck(h.apiAccount)
 }
@@ -105,30 +105,31 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 	return 0, ""
 }
 
-// apiUserDeactivate: nur mit „Benutzer verwalten“ und nur Konten mit niedrigerem Rang.
-func (h *Handler) apiUserDeactivate(r *http.Request, id string) (int, string) {
+// apiUserDeactivate: nur mit „Benutzer verwalten“ und nur Konten mit niedrigerem Rang. Die geprüfte
+// Rolle geht mit ins Schreiben (users.ErrRoleChanged).
+func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, int, string) {
 	req, code, msg := h.apiReq(r, apiNoPerm)
 	if code != 0 {
-		return code, msg
+		return "", code, msg
 	}
 	if !h.canManageUsers(req) {
-		return http.StatusForbidden, apiNoPerm
+		return "", http.StatusForbidden, apiNoPerm
 	}
 	if !bareUUIDRe.MatchString(id) {
-		return http.StatusNotFound, "benutzer nicht gefunden"
+		return "", http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	target, err := h.userByID(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return http.StatusNotFound, "benutzer nicht gefunden"
+		return "", http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	if err != nil || target == nil {
 		componentLog("rechte").Error().Err(err).Msg("konto zum deaktivieren laden")
-		return http.StatusInternalServerError, "benutzer nicht lesbar"
+		return "", http.StatusInternalServerError, "benutzer nicht lesbar"
 	}
 	if !h.outranksRole(req, string(target.Role)) {
-		return http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
+		return "", http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
 	}
-	return 0, ""
+	return target.Role, 0, ""
 }
 
 // ── Infrastruktur, Zeiten, Anhänge ──
@@ -150,14 +151,35 @@ func (h *Handler) apiInfraParent(r *http.Request, parentID string) (int, string)
 }
 
 // apiTimeDeleteOther: fremde Zeitbuchung löschen wie TimeDeleteWeb – „Zeiten aller sehen“ in der
-// Abteilung der Buchung. Eigene Buchungen fragt das Modul nicht.
-func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) bool {
-	req, code, _ := h.apiReq(r, apiNoPerm)
-	if code != 0 || h.db == nil || !bareUUIDRe.MatchString(id) {
-		return false
+// Abteilung der Buchung, gelöscht nur im geprüften Stand (deleteTimeEntry). Eigene Buchungen löscht das
+// Modul selbst. status 0 = gelöscht.
+func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) (status int, err error) {
+	req, code, msg := h.apiReq(r, apiNoPerm)
+	if code != 0 {
+		return code, errors.New(msg)
+	}
+	if h.db == nil || !bareUUIDRe.MatchString(id) {
+		return http.StatusNotFound, timetracking.ErrEntryNotFound
 	}
 	cur, err := readTimeEntryCur(r.Context(), h.db, id, false)
-	return err == nil && h.mayEditOtherTime(req, cur)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusInternalServerError, err
+	}
+	if err != nil {
+		return http.StatusNotFound, timetracking.ErrEntryNotFound
+	}
+	depts, need, ok := h.timeDeleteScope(req, cur)
+	if !ok {
+		return http.StatusNotFound, timetracking.ErrEntryNotFound
+	}
+	gone, err := deleteTimeEntry(r.Context(), h.db, id, cur, depts, need)
+	switch {
+	case err != nil:
+		return http.StatusInternalServerError, err
+	case !gone:
+		return http.StatusConflict, errors.New(errTimeEntryMoved)
+	}
+	return 0, nil
 }
 
 // apiAttachmentWrite: Datei an einen Datensatz hängen und Datensatzbild setzen – wer es auf der Seite
@@ -229,7 +251,7 @@ var apiV1OpenWrites = map[string]string{
 	// Eigene Zeiten, Anhänge und Abwesenheiten
 	"POST /time":                          "eigene Zeit starten",
 	"POST /time/{id}/stop":                "nur eigene Zeit (user_id in der Abfrage)",
-	"DELETE /time/{id}":                   "eigene Zeit; fremde nur mit Recht in der Abteilung der Buchung (DeleteOtherAllowed)",
+	"DELETE /time/{id}":                   "eigene Zeit; fremde nur mit Recht in der Abteilung der Buchung (DeleteOther)",
 	"POST /shifts/absences":               "eigene mit absences.request, fremde mit absences.approve – prüft der Handler",
 	"POST /attachments/{refType}/{refID}": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
 	"POST /attachments/{refType}/{refID}/{id}/record-image": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
@@ -304,13 +326,19 @@ func (c *apiAccounts) get(id string) (apiAccountEntry, bool) {
 	return e, ok && time.Since(e.checked) < apiAccountRecheck
 }
 
-func (c *apiAccounts) set(id string, e apiAccountEntry) {
+// set merkt das Ergebnis und liefert das geltende: checked ist der Beginn der Abfrage, eine ältere
+// Abfrage ersetzt keine frischere.
+func (c *apiAccounts) set(id string, e apiAccountEntry) apiAccountEntry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if old, ok := c.m[id]; ok && old.checked.After(e.checked) {
+		return old
+	}
 	if c.m == nil || len(c.m) >= apiAccountCacheMax {
 		c.m = map[string]apiAccountEntry{}
 	}
 	c.m[id] = e
+	return e
 }
 
 // apiAccount: Gibt es das Konto des Tokens noch und ist es aktiv (middleware.Auth)? Die Oberfläche lädt
@@ -334,7 +362,7 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 			}
 			return "", http.StatusServiceUnavailable
 		}
-		h.apiAcc.set(sub, e)
+		e = h.apiAcc.set(sub, e)
 	}
 	if e.role == "" {
 		return "", http.StatusUnauthorized

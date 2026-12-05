@@ -215,3 +215,35 @@ func TestAPIV1AccountCheckKeepsTerminals(t *testing.T) {
 	e.h.apiAcc = apiAccounts{} // statt apiAccountRecheck abzuwarten
 	e.want("deaktivierter Systembenutzer", e.call("GET", "/time/running", term, e.roleTech, ""), http.StatusUnauthorized)
 }
+
+// Wechselt die Buchung zwischen Prüfung und Löschen in eine fremde Abteilung, bleibt sie stehen.
+func TestAPIV1TimeDeleteRace(t *testing.T) {
+	e := newAPIEnv(t)
+	mine, other := e.dept("apimein"), e.dept("apifremd")
+	worker := e.user("apiwerker", e.roleTech, false)
+	u := e.user("apizeit", e.roleTech, false)
+	e.grant(u, "timetracking.view_all", mine, true)
+	e.warm()
+	near, far := e.infra("apir1", mine, ""), e.infra("apir2", other, "")
+	id := e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, infrastructure_id, target_kind, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'production', $2::uuid, $2::uuid, 'plant', NOW() - interval '1 hour', NOW(), 60) RETURNING id::text`, worker, near)
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE user_id = $1::uuid`, worker)
+	})
+	moved := false
+	e.h.hasPermHook = func(r *http.Request, perm string) bool { // nach dem Lesen der Buchung, vor dem Löschen
+		moved = true
+		e.exec(`UPDATE time_entries SET infrastructure_id = $2::uuid WHERE id = $1::uuid`, id, far)
+		return e.rb.HasPermissionForUser(getUser(r).ID, string(getUser(r).Role), perm)
+	}
+	w := e.call("DELETE", "/time/"+id, u, e.roleTech, "")
+	e.h.hasPermHook = nil
+	if !moved {
+		t.Fatal("Prüfung nicht durchlaufen")
+	}
+	if n := e.id(`SELECT count(*)::text FROM time_entries WHERE id = $1::uuid`, id); n != "1" {
+		t.Errorf("inzwischen fremde Buchung wurde gelöscht (%d)", w.Code)
+	}
+	e.want("verschobene Buchung", w, http.StatusConflict)
+	e.want("unbekannte Buchung", e.call("DELETE", "/time/01900000-0000-7000-8000-00000000aaaa", u, e.roleTech, ""), http.StatusNotFound)
+}
