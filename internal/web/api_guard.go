@@ -266,7 +266,6 @@ var apiV1OpenWrites = map[string]string{
 	"POST /tickets":               "Ticket melden: jede angemeldete Person",
 	"POST /tickets/{id}/comments": "Ticket kommentieren: jeder, der es sieht",
 	"POST /faults/{id}/chat":      "Frage an den Copilot zur Störung (wie /faults/{id}/chat-web): ändert keinen Datensatz",
-	"POST /costcenters":           "Auswahl „Kostenstelle“ (cost_center_picker.gohtml) bietet „Neu“ auf allen Formularen jedem an",
 
 	// Material am Vorgang: eigene Regel mit Person, Sicht, Zustand und Lagerort (record_material.go); ohne sie 503
 	"POST /tickets/{id}/pending-parts":                          "PendingPartAllowed",

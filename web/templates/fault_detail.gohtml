@@ -112,7 +112,7 @@
     <div class="w11-row" data-save="/api/v1/faults/{{$f.ID}}/cost-center" data-label="Kostenstelle">
       <i class="ti ti-coin w11-row-icon"></i>
       <div class="w11-row-text"><b>Kostenstelle</b><span>Auf welche Kostenstelle Material und Zeit gehen.</span></div>
-      <div class="w11-row-ctl">{{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "fault-cost-center-id" "Value" $f.CostCenterID)}}</div>
+      <div class="w11-row-ctl">{{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "fault-cost-center-id" "Value" $f.CostCenterID)}}</div>
     </div>
     <div class="w11-actions">
       <div class="w11-infobar" role="status"></div>

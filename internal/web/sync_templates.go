@@ -393,6 +393,9 @@ type syncApplyResult struct {
 	Entries    int
 	Unresolved []string
 	Kept       int // schon zugeordnete Nummern, die unverändert blieben
+	// Notes: Teile der Vorlage, die bewusst nicht übernommen wurden (z. B. die
+	// Rückmeldung an einer Verbindung ohne „Schreiben erlaubt“).
+	Notes []string
 }
 
 // syncApplyOpts: Bedingungen beim Anwenden einer Vorlage.
@@ -528,6 +531,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	}
 
 	var comments *extsync.TableInfo
+	old := p.CommentTable
 	p.CommentTable = nil
 	if ct := tpl.CommentTable; ct != nil {
 		if comments, err = describe(ct.Schema, ct.Table, "Kommentare"); err != nil {
@@ -541,6 +545,11 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		p.CommentTable = &extsync.CommentTable{Schema: comments.Schema, Table: comments.Name, FKColumn: fix(ct.FKColumn),
 			TextColumn: fix(ct.TextColumn), AuthorColumn: fix(ct.AuthorColumn), TimeColumn: fix(ct.TimeColumn)}
+		if ct.ResolvingColumn != nil {
+			p.CommentTable.ResolvingColumn = fix(*ct.ResolvingColumn) // leer genannt = keine Spalte
+		} else {
+			p.CommentTable.KeepResolving(old) // ältere Vorlagen nennen die Spalte für „Lösung“ nicht
+		}
 		// Kommentar-Regeln: Spalten in der Schreibweise der Kommentartabelle.
 		p.CommentRules = nil
 		for _, cr := range tpl.CommentRules {
@@ -558,6 +567,21 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 	} else {
 		p.CommentRules = nil
+	}
+
+	// Rückmeldung (0.82.109): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
+	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen
+	// (auch eine, die am Profil schon eingeschaltet war).
+	var notes []string
+	kept := tpl.Feedback == nil // Rückmeldung des Profils bleibt (ältere Vorlage, Entwurf ohne feedback)
+	if fb := tpl.FeedbackFor(src); fb != nil {
+		p.Feedback = fb
+	}
+	if p.Feedback.Active() && !allowWrite {
+		fb := p.Feedback.Copy()
+		fb.Close, fb.Actions = false, false
+		p.Feedback = fb
+		notes = append(notes, "Rückmeldung ausgeschaltet übernommen: Schreiben ist an der Verbindung nicht erlaubt")
 	}
 
 	maps := tpl.FieldMaps(src)
@@ -578,10 +602,25 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		return nil, errors.New(strings.Join(msgs, " · "))
 	}
+	// Volle Prüfung der Rückmeldung mit Kommentartabelle (Maßnahmen brauchen eine) –
+	// immer, sobald sie eingeschaltet ist: Auch eine Vorlage ohne feedback kann Quelle
+	// oder Kommentartabelle ändern, die die Rückmeldung des Profils braucht.
+	if errs := extsync.CheckFeedback(src, p, maps, allowWrite); len(errs) > 0 {
+		msgs := make([]string, 0, len(errs))
+		for _, e := range errs {
+			msgs = append(msgs, e.Message)
+		}
+		msg := strings.Join(msgs, " · ")
+		if kept {
+			msg = "Die Vorlage passt nicht zur eingeschalteten Rückmeldung des Profils – " + msg +
+				". Nimm die Kommentartabelle in die Vorlage auf oder schalte im Schritt „Rückmeldung“ zuerst aus, was nicht mehr passt."
+		}
+		return nil, errors.New(msg)
+	}
 
 	// Zuordnungslisten: Ziele nach Pfad bzw. Name – nur eindeutige Treffer und nur
 	// Anlagen, die die Person bearbeiten darf (syncMapTargets).
-	res := &syncApplyResult{}
+	res := &syncApplyResult{Notes: notes}
 	stored := map[[2]string]string{}
 	exists := map[[2]string]bool{}
 	if !isNew {
@@ -711,6 +750,7 @@ func syncApplyNotice(res *syncApplyResult) string {
 	if len(res.Missing) > 0 {
 		parts = append(parts, "es fehlt noch ein Pflichtfeld: "+res.Missing[0])
 	}
+	parts = append(parts, res.Notes...)
 	return strings.Join(parts, " · ")
 }
 

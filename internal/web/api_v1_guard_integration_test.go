@@ -54,8 +54,13 @@ func TestAPIV1CostCenters(t *testing.T) {
 	if len(no) > 18 {
 		no = no[:18]
 	}
-	// die Auswahl „Kostenstelle“ bietet „Neu“ auf allen Formularen jedem an
-	e.want("Techniker legt an", e.call("POST", "/costcenters", tech, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusCreated)
+	// Anlegen verlangt seit 0.82.110 das Recht costcenters.manage (die Auswahl zeigt „Neu“ nur damit)
+	e.want("Techniker legt an", e.call("POST", "/costcenters", tech, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusForbidden)
+	e.want("Techniker legt an (mit Schrägstrich)", e.call("POST", "/costcenters/", tech, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusForbidden)
+	if n := e.id(`SELECT count(*)::text FROM cost_centers WHERE number = $1`, no); n != "0" {
+		t.Fatalf("Techniker hat trotz 403 eine Kostenstelle angelegt: %s", n)
+	}
+	e.want("mit Recht anlegen", e.call("POST", "/costcenters/", boss, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusCreated)
 	id := e.id(`SELECT id::text FROM cost_centers WHERE number = $1`, no)
 	e.want("Techniker ändert", e.call("POST", "/costcenters/"+id, tech, e.roleTech, `{"number":"`+no+`","name":"Neu"}`), http.StatusForbidden)
 	e.want("Techniker deaktiviert", e.call("DELETE", "/costcenters/"+id, tech, e.roleTech, ""), http.StatusForbidden)
@@ -63,6 +68,22 @@ func TestAPIV1CostCenters(t *testing.T) {
 		t.Errorf("Kostenstelle ist jetzt %s", got)
 	}
 	e.want("mit Recht ändern", e.call("POST", "/costcenters/"+id, boss, e.roleTech, `{"number":"`+no+`","name":"Neu"}`), http.StatusOK)
+}
+
+// Ersatzrecht: „Rollen verwalten“ genügt wie in der Anzeige (CanCostCenters) und den Stammdaten (gateAltPerms).
+func TestAPIV1CostCentersAltPerm(t *testing.T) {
+	e := newAPIEnv(t)
+	roles := e.user("apiroles", e.roleTech, false)
+	e.grant(roles, "system.manage_roles", "", true)
+	e.warm()
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM cost_centers WHERE created_by = $1::uuid`, roles)
+	})
+	no := "R" + e.sfx
+	if len(no) > 18 {
+		no = no[:18]
+	}
+	e.want("Rollen verwalten legt an", e.call("POST", "/costcenters", roles, e.roleTech, `{"number":"`+no+`","name":"Ersatz"}`), http.StatusCreated)
 }
 
 func TestAPIV1InfrastructureDepartment(t *testing.T) {

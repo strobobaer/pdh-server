@@ -194,7 +194,7 @@
     </div>
 
     <div class="rec-sec">Zuordnung</div>
-    {{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "infra-edit-cost-center-id" "Value" $n.CostCenterID)}}
+    {{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "infra-edit-cost-center-id" "Value" $n.CostCenterID)}}
     <div class="form-group"><label class="form-label">Abteilung</label>
       <select name="department_id" class="form-input"><option value="">– von übergeordneter Anlage erben –</option>{{range .Departments}}<option value="{{.ID}}" {{if eq .ID $.DepartmentID}}selected{{end}}>{{.Name}}</option>{{end}}</select>
       <div class="rec-sub" style="margin-top:3px">Bestimmt, welche Abteilung die Vorgänge dieser Anlage sieht. Gilt auch für alle Unteranlagen ohne eigene Abteilung.</div></div>

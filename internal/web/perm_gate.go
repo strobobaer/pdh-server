@@ -317,7 +317,7 @@ var gateRules = []gateRule{
 	gr(wPost, "export.write", "", false, `^/export/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
 	// ── Abgleich mit Fremdsystemen: löschen nur Bereichsadministrator, einrichten mit sync.edit ──
 	gr(wPost, permSyncAdmin, syncRef, false, `^/sync`+gID+`/delete-web$`),
-	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|test-dry|test-write|interval|template)-web$`),
+	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|feedback|test-dry|test-write|interval|template)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/(?:arm|pause|run|retro-preview|retro)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/outbox/[0-9]+/retry-web$`),
 	gr(wPost, permSyncEdit, "", false, `^/sync/new-web$`),
@@ -401,8 +401,10 @@ var gateRules = []gateRule{
 	// der Handler das übergeordnete Element (api_guard.go) ──
 	gr(wPost, "infrastructure.edit", "", false, apiV1+`/infrastructure/?$`),
 	gr(wPost, "infrastructure.edit", "infrastructure", false, apiV1+`/infrastructure`+gID+gEnd),
-	// ── Kostenstellen über die Schnittstelle: ändern und deaktivieren wie in den Stammdaten; anlegen
-	// bietet die Auswahl „Kostenstelle“ jedem an ──
+	// ── Kostenstellen über die Schnittstelle: anlegen, ändern und deaktivieren wie in den Stammdaten
+	// (seit 0.82.110 auch das Anlegen; die Auswahl „Kostenstelle“ zeigt „Neu“ nur mit dem Recht). Ersatzrecht
+	// system.manage_roles über gateAltPerms – wie die Anzeige CanCostCenters (handler.go) ──
+	gr(wPost, permCostCenters, "", false, apiV1+`/costcenters/?$`),
 	gr("POST DELETE", permCostCenters, "", false, apiV1+`/costcenters/[^/]+/?$`),
 	// ── Schichten über die Schnittstelle (Abwesenheit beantragen prüft der Handler) ──
 	gr(wPost, "absences.approve", "", false, apiV1+`/shifts/absences/[^/]+/approve$`),

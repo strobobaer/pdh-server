@@ -233,7 +233,7 @@
         <div class="form-group"><label class="form-label">Vorschlag *</label><textarea name="proposal" class="form-input" rows="3" required>{{$k.Proposal}}</textarea></div>
         <div class="form-group"><label class="form-label">Nutzen</label><textarea name="benefit" class="form-input" rows="2">{{$k.Benefit}}</textarea></div>
         {{template "infra-tree-picker" (dict "TargetID" "kvp-infra" "SelectedLabelID" "kvp-infra-label" "Label" "Anlage / Bereich" "Value" $k.InfraID "SelectedLabel" $k.InfraName)}}
-        {{template "cost-center-picker" (dict "Label" "Kostenstelle" "Value" $k.CostCenterID)}}
+        {{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "Value" $k.CostCenterID)}}
         {{if .CanManage}}<div class="form-group"><label class="form-label">Eingereicht von</label><select name="submitter_id" class="form-input">{{range .Users}}<option value="{{.ID}}" {{if eq .ID $k.SubmitterID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>{{end}}
         <div class="form-group"><label class="form-label">Team – Miteinreichende</label>
           <select name="member_ids" class="form-input" multiple size="4">{{range .Users}}<option value="{{.ID}}" {{if $k.HasMember .ID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>

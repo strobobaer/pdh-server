@@ -1,4 +1,4 @@
-{{/* Abgleich – Schritt 5 „Betrieb“: scharf schalten, anhalten, Takt, Warteliste, Läufe.
+{{/* Abgleich – Schritt 7 „Betrieb“: scharf schalten, anhalten, Takt, Warteliste, Läufe.
      Bausteine: sync-ops (ganzer Schritt), sync-runs (per htmx aktualisiert). */}}
 
 {{define "sync-runs"}}
@@ -104,7 +104,7 @@
       {{range $o.Entries}}
         <tr>
           <td>{{if .RefPath}}<a href="{{.RefPath}}" style="color:var(--accent)">{{.Key}}</a>{{else}}{{.Key}}{{end}}</td>
-          <td>{{.Kind}}</td>
+          <td>{{t .Kind}}</td>
           <td style="white-space:nowrap">{{.Since}}</td>
           <td>{{if .Attempts}}<span style="color:var(--red)">{{.Attempts}} Fehlversuch(e): {{.LastError}}</span><div class="sy-note">nächster Versuch {{.NextTry}}</div>{{else}}<span class="sy-note">wartet</span>{{end}}</td>
           <td>{{if and $.CanRun .Attempts}}<form method="POST" action="/sync/{{$p.ID}}/outbox/{{.ID}}/retry-web"><button class="btn btn-small" type="submit"><i class="ti ti-refresh"></i> Erneut versuchen</button></form>{{end}}</td>

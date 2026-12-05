@@ -65,17 +65,17 @@ const profileCols = `id::text, name, connection_id::text, department_id::text, t
 	source_schema, source_table, key_columns, COALESCE(change_column, ''), change_kind, created_column,
 	filter_sql, window_days, defaults, comment_table, interval_minutes, max_new,
 	state, state_note, test_dry_at, test_write_at, next_run_at, cursor, fail_count, notify_from, time_zone,
-	template, row_target_rules, row_target_default, comment_rules, comments_from`
+	template, row_target_rules, row_target_default, comment_rules, comments_from, feedback, feedback_from`
 
 func scanProfile(row pgx.Row) (*Profile, error) {
 	var p Profile
-	var defaults, comment, rule, rules, crules []byte
+	var defaults, comment, rule, rules, crules, feedback []byte
 	if err := row.Scan(&p.ID, &p.Name, &p.ConnectionID, &p.DepartmentID, &p.TargetType,
 		&p.RowTargetColumn, &p.RowTargetFaultValue, &rule,
 		&p.SourceSchema, &p.SourceTable, &p.KeyColumns, &p.ChangeColumn, &p.ChangeKind, &p.CreatedColumn,
 		&p.FilterSQL, &p.WindowDays, &defaults, &comment, &p.IntervalMinutes, &p.MaxNew,
 		&p.State, &p.StateNote, &p.TestDryAt, &p.TestWriteAt, &p.NextRunAt, &p.Cursor, &p.FailCount, &p.NotifyFrom, &p.TimeZone,
-		&p.Template, &rules, &p.RowDefault, &crules, &p.CommentsFrom); err != nil {
+		&p.Template, &rules, &p.RowDefault, &crules, &p.CommentsFrom, &feedback, &p.FeedbackFrom); err != nil {
 		return nil, err
 	}
 	p.RowRule = parseRowRule(rule)
@@ -85,12 +85,16 @@ func scanProfile(row pgx.Row) (*Profile, error) {
 	if p.Defaults, err = decodeMap(defaults); err != nil {
 		return nil, fmt.Errorf("vorgaben: %w", err)
 	}
+	if p.Feedback, err = parseFeedback(feedback); err != nil {
+		return nil, err
+	}
 	if len(comment) > 0 && string(comment) != "null" {
 		var ct CommentTable
 		if err := json.Unmarshal(comment, &ct); err != nil {
 			return nil, fmt.Errorf("kommentartabelle: %w", err)
 		}
 		p.CommentTable = &ct
+		p.CommentTable = p.SavedCommentTable()
 	}
 	return &p, nil
 }
@@ -147,12 +151,16 @@ func sameStrings(a, b []string) bool {
 // abgelehnt (ErrSourceLocked), sonst träfen alte Schlüssel fremde Zeilen.
 // Ändert sich Verbindung, Ziel, Abteilung, Quelle, Schlüssel, Änderungsspalte,
 // Anlagedatum-Spalte (sie entscheidet, was still angelegt wird), Zeitzone,
-// Filter, Zeitfenster, Vorgaben oder Kommentartabelle, wird das Profil wieder
-// Entwurf; Testzeiten und Fortschrittsmarke werden geleert. Name, Takt und
+// Filter, Zeitfenster, Vorgaben, Kommentartabelle oder Rückmeldung, wird das Profil
+// wieder Entwurf; Testzeiten und Fortschrittsmarke werden geleert. Name, Takt und
 // Höchstzahl ändern den Zustand nicht. Der Zustand selbst wird nur über SetState
 // bzw. Arm gesetzt. Ändert sich die Zeitzone, wird zusätzlich seen_mark aller
 // Verknüpfungen geleert: Die Änderungsmarke (Rohwert) bliebe sonst gleich und
 // die mit der alten Zone gelesenen Zeitwerte würden nie berichtigt.
+//
+// feedback_from führt allein diese Funktion: jetzt, wenn die Rückmeldung
+// eingeschaltet wird (Feedback.Active), leer, wenn sie aus ist, sonst
+// unverändert. p.FeedbackFrom wird nicht übernommen.
 func (s *Store) SaveProfile(ctx context.Context, p *Profile, userID string) error {
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
@@ -193,8 +201,8 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 		keys = []string{}
 	}
 	var comment any
-	if p.CommentTable != nil {
-		b, _ := json.Marshal(p.CommentTable)
+	if ct := p.SavedCommentTable(); ct != nil {
+		b, _ := json.Marshal(ct)
 		comment = b
 	}
 	defaults := encodeMap(p.Defaults)
@@ -219,6 +227,10 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}
+	feedback, err := marshalFeedback(p.Feedback)
+	if err != nil {
+		return fmt.Errorf("abgleich: profil speichern: %w", err)
+	}
 
 	if p.ID == "" {
 		err := tx.QueryRow(ctx, `INSERT INTO sync_profiles
@@ -226,14 +238,15 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 			 change_column, change_kind, filter_sql, window_days, defaults, comment_table,
 			 interval_minutes, max_new, created_by, created_column, time_zone,
 			 row_target_column, row_target_fault_value, template, row_target_rule,
-			 row_target_rules, row_target_default, comment_rules)
+			 row_target_rules, row_target_default, comment_rules, feedback, feedback_from)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13::jsonb,$14,$15,$16,$17,$18,$19,$20,$21,$22::jsonb,
-			 $23::jsonb,$24,$25::jsonb)
+			 $23::jsonb,$24,$25::jsonb,$26::jsonb,CASE WHEN $27::boolean THEN now() END)
 			RETURNING id::text`,
 			p.Name, p.ConnectionID, p.DepartmentID, p.TargetType, p.SourceSchema, p.SourceTable, keys,
 			nilIfEmpty(p.ChangeColumn), p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
 			p.IntervalMinutes, p.MaxNew, nilIfEmpty(userID), p.CreatedColumn, p.TimeZone,
-			p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules).Scan(&p.ID)
+			p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules,
+			feedback, p.Feedback.Active()).Scan(&p.ID)
 		if err != nil {
 			return fmt.Errorf("abgleich: profil anlegen: %w", err)
 		}
@@ -242,23 +255,31 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 
 	// Rechte Seite eines UPDATE sieht immer die alten Werte: der Vergleich
 	// "alt IS DISTINCT FROM neu" erkennt Änderungen an Quelle/Ziel.
+	// Nur ausschalten ($28): Die Rückmeldung gilt dann als unverändert – das Profil bleibt
+	// in seinem Zustand (Anwender 05.12.2026).
 	const changed = `(connection_id, department_id, target_type, source_schema, source_table, key_columns,
 			COALESCE(change_column, ''), change_kind, filter_sql, window_days, defaults, comment_table, created_column, time_zone,
 			row_target_column, row_target_fault_value, template, row_target_rule,
-			row_target_rules, row_target_default, comment_rules)
+			row_target_rules, row_target_default, comment_rules, CASE WHEN $28::boolean THEN $26::jsonb ELSE feedback END)
 		IS DISTINCT FROM
 		($2::uuid, $3::uuid, $4::text, $5::text, $6::text, $7::text[], $8::text, $9::text, $10::text, $11::int,
 			$12::jsonb, $13::jsonb, $17::text, $18::text, $19::text, $20::text, $21::text, $22::jsonb,
-			$23::jsonb, $24::text, $25::jsonb)`
+			$23::jsonb, $24::text, $25::jsonb, $26::jsonb)`
 	var oldZone, oldConn, oldSchema, oldTable string
 	var oldKeys []string
+	var oldFeedbackRaw []byte
 	// FOR UPDATE wartet auf Transaktionen, die gerade eine Verknüpfung des Profils
 	// anlegen (deren Fremdschlüsselprüfung hält FOR KEY SHARE), und hält neue auf,
 	// bis hier entschieden ist: Prüfen und Ändern sind damit eins (R31).
-	if err := tx.QueryRow(ctx, `SELECT time_zone, connection_id::text, source_schema, source_table, key_columns
-		FROM sync_profiles WHERE id = $1 FOR UPDATE`, p.ID).Scan(&oldZone, &oldConn, &oldSchema, &oldTable, &oldKeys); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT time_zone, connection_id::text, source_schema, source_table, key_columns, feedback
+		FROM sync_profiles WHERE id = $1 FOR UPDATE`, p.ID).Scan(&oldZone, &oldConn, &oldSchema, &oldTable, &oldKeys, &oldFeedbackRaw); err != nil {
 		return notFound(err, "profil speichern")
 	}
+	oldFeedback, err := parseFeedback(oldFeedbackRaw)
+	if err != nil {
+		return fmt.Errorf("abgleich: profil speichern: %w", err)
+	}
+	onlyOff := feedbackOnlyOff(oldFeedback, p.Feedback)
 	if oldConn != p.ConnectionID || oldSchema != p.SourceSchema || oldTable != p.SourceTable || !sameStrings(oldKeys, keys) {
 		var linked bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sync_links WHERE profile_id = $1)`, p.ID).Scan(&linked); err != nil {
@@ -283,18 +304,25 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 			row_target_column = $19, row_target_fault_value = $20, template = $21,
 			row_target_rule = $22::jsonb,
 			row_target_rules = $23::jsonb, row_target_default = $24,
-			comment_rules = $25::jsonb,
+			comment_rules = $25::jsonb, feedback = $26::jsonb,
+			feedback_from = CASE WHEN $27::boolean THEN COALESCE(feedback_from, now()) END,
 			updated_at = now()
 		WHERE id = $1`,
 		p.ID, p.ConnectionID, p.DepartmentID, p.TargetType, p.SourceSchema, p.SourceTable, keys,
 		p.ChangeColumn, p.ChangeKind, p.FilterSQL, p.WindowDays, defaults, comment,
 		p.Name, p.IntervalMinutes, p.MaxNew, p.CreatedColumn, p.TimeZone,
-		p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules)
+		p.RowTargetColumn, p.RowTargetFaultValue, p.Template, rule, rules, p.RowDefault, crules,
+		feedback, p.Feedback.Active(), onlyOff)
 	if err != nil {
 		return fmt.Errorf("abgleich: profil speichern: %w", err)
 	}
 	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("abgleich: profil speichern: %w", ErrNotFound)
+	}
+	if oldFeedback.Active() && !p.Feedback.Active() {
+		if err := discardFeedbackTx(ctx, tx, p.ID); err != nil {
+			return err
+		}
 	}
 	if oldZone != p.TimeZone {
 		if _, err := tx.Exec(ctx, `UPDATE sync_links SET seen_mark = '', updated_at = now() WHERE profile_id = $1`, p.ID); err != nil {
@@ -326,6 +354,11 @@ func (s *Store) Arm(ctx context.Context, id string, dayStart time.Time) error {
 	if err != nil {
 		return notFound(err, "scharf schalten")
 	}
+	// Maßnahmen ohne Kommentartabelle gingen nie hinaus (sie blieben in der Warteliste
+	// hängen): so wird kein Profil scharf, auch wenn die Teststufen bestanden sind.
+	if ts.actionsNoComments {
+		return ErrFeedbackNoComments
+	}
 	if ts.state != StateArmed {
 		switch {
 		case !ts.dry:
@@ -352,6 +385,8 @@ type testState struct {
 	state      string
 	dry, write bool
 	needsWrite bool
+	// actionsNoComments: Maßnahmen als Kommentar übertragen, aber keine Kommentartabelle.
+	actionsNoComments bool
 }
 
 // loadTestState liest Zustand und Testzeiten FOR UPDATE und bestimmt mit der
@@ -359,11 +394,15 @@ type testState struct {
 func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error) {
 	var ts testState
 	var p Profile
-	var comment []byte
+	var comment, feedback []byte
 	if err := tx.QueryRow(ctx, `SELECT state, test_dry_at IS NOT NULL, test_write_at IS NOT NULL,
-			target_type, key_columns, comment_table
+			target_type, key_columns, comment_table, feedback
 		FROM sync_profiles WHERE id = $1 FOR UPDATE`, id).Scan(&ts.state, &ts.dry, &ts.write,
-		&p.TargetType, &p.KeyColumns, &comment); err != nil {
+		&p.TargetType, &p.KeyColumns, &comment, &feedback); err != nil {
+		return nil, err
+	}
+	var err error
+	if p.Feedback, err = parseFeedback(feedback); err != nil {
 		return nil, err
 	}
 	if len(comment) > 0 && string(comment) != "null" {
@@ -372,12 +411,14 @@ func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error
 			return nil, fmt.Errorf("kommentartabelle: %w", err)
 		}
 		p.CommentTable = &ct
+		p.CommentTable = p.SavedCommentTable()
 	}
 	maps, err := listMaps(ctx, tx, id)
 	if err != nil {
 		return nil, err
 	}
 	ts.needsWrite = NeedsWriteTest(maps, &p)
+	ts.actionsNoComments = p.Feedback != nil && p.Feedback.Actions && (p.CommentTable == nil || p.CommentTable.Table == "")
 	return &ts, nil
 }
 
@@ -585,12 +626,12 @@ func replaceMapsTx(ctx context.Context, tx pgx.Tx, profileID string, maps []Fiel
 // ── Verknüpfungen ────────────────────────────────────────────────────────
 
 const linkCols = `l.id::text, l.profile_id::text, l.foreign_key, l.ref_type, l.ref_id::text,
-	l.seen_mark, l.seen_values, l.written_values, l.last_error`
+	l.seen_mark, l.seen_values, l.written_values, l.last_error, l.close_state`
 
 func scanLink(row pgx.Row) (*Link, error) {
 	var l Link
-	var seen, written []byte
-	if err := row.Scan(&l.ID, &l.ProfileID, &l.ForeignKey, &l.RefType, &l.RefID, &l.SeenMark, &seen, &written, &l.LastError); err != nil {
+	var seen, written, closeState []byte
+	if err := row.Scan(&l.ID, &l.ProfileID, &l.ForeignKey, &l.RefType, &l.RefID, &l.SeenMark, &seen, &written, &l.LastError, &closeState); err != nil {
 		return nil, err
 	}
 	var err error
@@ -598,6 +639,9 @@ func scanLink(row pgx.Row) (*Link, error) {
 		return nil, err
 	}
 	if l.WrittenValues, err = decodeMap(written); err != nil {
+		return nil, err
+	}
+	if l.CloseState, err = parseCloseState(closeState); err != nil {
 		return nil, err
 	}
 	return &l, nil
@@ -812,8 +856,10 @@ func (s *Store) OrphanLinks(ctx context.Context, profileID string) ([]Link, erro
 // RetryLinks liefert Verknüpfungen eines Profils, die erneut zu versuchen sind:
 // reserviert ohne Datensatz oder mit Fehler, außer Endzuständen (z. B. gelöschter
 // PDH-Datensatz, LinkErrRecordGone) und wartenden rückwirkenden Meldungen
-// (LinkErrBackfillWaiting, siehe BackfillLinks). Am längsten nicht angefasste
-// zuerst; jeder Versuch setzt updated_at, so kommen alle reihum dran.
+// (LinkErrBackfillWaiting, siehe BackfillLinks). Was auf eine Rückmeldung wartet
+// (LinkErrFeedbackWaiting), kommt erst, wenn sie erledigt oder ausgeschaltet ist. Am
+// längsten nicht angefasste zuerst; jeder Versuch setzt updated_at, so kommen alle
+// reihum dran.
 func (s *Store) RetryLinks(ctx context.Context, profileID string, limit int) ([]Link, error) {
 	if limit <= 0 {
 		limit = 50
@@ -821,7 +867,9 @@ func (s *Store) RetryLinks(ctx context.Context, profileID string, limit int) ([]
 	return s.queryLinks(ctx, "zu wiederholende verknüpfungen laden", `SELECT `+linkCols+` FROM sync_links l
 		WHERE l.profile_id = $1 AND (l.ref_id IS NULL OR l.last_error <> '') AND NOT (l.last_error = ANY($2))
 		  AND l.last_error <> $4
-		ORDER BY l.updated_at, l.id LIMIT $3`, profileID, terminalLinkErrors, limit, LinkErrBackfillWaiting)
+		  AND NOT (l.last_error = $5 AND EXISTS (SELECT 1 FROM sync_outbox o JOIN sync_profiles p ON p.id = l.profile_id AND p.feedback->>'close' = 'true'
+			WHERE o.link_id = l.id AND o.done_at IS NULL AND o.kind IN ('close', 'reopen')))
+		ORDER BY l.updated_at, l.id LIMIT $3`, profileID, terminalLinkErrors, limit, LinkErrBackfillWaiting, LinkErrFeedbackWaiting)
 }
 
 // BackfillLinks liefert reservierte rückwirkende Meldungen, die auf ihre
@@ -861,8 +909,10 @@ type HistoryNote struct {
 //
 // written_values wird FELDWEISE geändert (R23), auf dem aktuellen Stand der
 // Zeile unter Zeilensperre: andere Schreiber (Hinausschreiben) gehen nicht
-// verloren. seen_values schreibt allein der hereinkommende Lauf (unter der
-// Profilsperre), deshalb wird es ganz ersetzt. last_error setzt das
+// verloren. seen_values schreibt der hereinkommende Lauf (unter der Profilsperre),
+// deshalb wird es ganz ersetzt; die Rückmeldung ändert dort nur ihre eigenen Felder
+// (FinishClose, FinishReopen), nie gleichzeitig mit ihm (Schloss der Verbindung,
+// Runner). last_error setzt das
 // Hinausschreiben nur für den Endzustand LinkErrForeignGone (MarkLinkForeignGone);
 // ein späteres LastError hier ("" nach erfolgreichem Lesen der Zeile) löst ihn.
 type InboundUpdate struct {
@@ -875,6 +925,9 @@ type InboundUpdate struct {
 	LastError  *string           // Fehlertext ("" löscht)
 	Notes      []HistoryNote     // Verlaufseinträge
 	Outbox     map[string]string // Felder für einen Wartelisteneintrag "update"
+	// Reopened: der Vorgang ist offen, der Stand der Rückmeldung (close_state) gilt nicht
+	// mehr. Wartet schon wieder ein Beenden oder Wiederöffnen, bleibt er – es braucht ihn.
+	Reopened bool
 }
 
 // SaveInbound schreibt Verknüpfung, Verlauf und Wartelisteneintrag in EINER
@@ -914,8 +967,10 @@ func (s *Store) SaveInbound(ctx context.Context, linkID string, u InboundUpdate)
 			seen_values = COALESCE($4::jsonb, seen_values),
 			written_values = $5::jsonb,
 			last_error = COALESCE($6::text, last_error),
+			close_state = CASE WHEN $8::bool AND NOT EXISTS (SELECT 1 FROM sync_outbox o
+				WHERE o.link_id = sync_links.id AND o.done_at IS NULL AND o.kind IN ('close', 'reopen')) THEN NULL ELSE close_state END,
 			updated_at = now()
-		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError, u.RefType)
+		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError, u.RefType, u.Reopened)
 	if err != nil {
 		return fmt.Errorf("abgleich: verknüpfung speichern: %w", err)
 	}
@@ -1266,6 +1321,7 @@ type OutboxEntry struct {
 	ForeignKey string
 	RefID      *string
 	RefType    string // Zielart der Verknüpfung (leer bei alten: Profilziel)
+	Action     bool   // Kommentar aus einer Maßnahme (Rückmeldung, 0.82.109)
 }
 
 // OpenOutbox liefert die offenen Einträge eines Profils: zuerst die mit
@@ -1275,7 +1331,7 @@ func (s *Store) OpenOutbox(ctx context.Context, profileID string, limit int) ([]
 		limit = 50
 	}
 	rows, err := s.db.Query(ctx, `SELECT o.id, o.kind, o.attempts, o.last_error, o.next_try_at, o.created_at, l.foreign_key, l.ref_id::text,
-			COALESCE(l.ref_type, '')
+			COALESCE(l.ref_type, ''), COALESCE(o.payload->>'action', '') = 'true'
 		FROM sync_outbox o JOIN sync_links l ON l.id = o.link_id
 		WHERE l.profile_id = $1 AND o.done_at IS NULL
 		ORDER BY (o.attempts > 0) DESC, o.id LIMIT $2`, profileID, limit)
@@ -1286,7 +1342,7 @@ func (s *Store) OpenOutbox(ctx context.Context, profileID string, limit int) ([]
 	out := []OutboxEntry{}
 	for rows.Next() {
 		var e OutboxEntry
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Attempts, &e.LastError, &e.NextTryAt, &e.CreatedAt, &e.ForeignKey, &e.RefID, &e.RefType); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Attempts, &e.LastError, &e.NextTryAt, &e.CreatedAt, &e.ForeignKey, &e.RefID, &e.RefType, &e.Action); err != nil {
 			return nil, fmt.Errorf("abgleich: warteliste laden: %w", err)
 		}
 		out = append(out, e)

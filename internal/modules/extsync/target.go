@@ -636,8 +636,9 @@ func (t *recordTarget) applyTx(ctx context.Context, tx pgx.Tx, id string, values
 //   - Geleert (Festlegung 9): wieder geöffnet auf den Status vor dem Abschluss
 //     (prevOpenStatus) – nur, wenn kein zugeordneter Status in values
 //     „erledigt“ sagt und die Lösungszeit aus dem Abgleich kam (letzter
-//     Verlaufseintrag closed_at); ein im PDH abgeschlossener Vorgang bleibt
-//     erledigt. Auslöser 108 leert Archiv- und Lösungszeit.
+//     Verlaufseintrag closed_at) oder zurückgemeldet war (withOwnEnd); sonst
+//     bleibt ein im PDH abgeschlossener Vorgang erledigt. Auslöser 108 leert
+//     Archiv- und Lösungszeit.
 //
 // Archiviert wird nie sofort (0.82.102): das macht der Tageslauf nach der Frist.
 //
@@ -653,7 +654,7 @@ func (t *recordTarget) closedAtTx(ctx context.Context, tx pgx.Tx, id string, cur
 		if err != nil {
 			return false, fmt.Errorf("abgleich: %s ändern (closed_at): %w", t.refType, err)
 		}
-		if last != ov {
+		if last != ov && !isOwnEnd(ctx) {
 			return false, nil // nicht aus dem Abgleich abgeschlossen: bleibt erledigt
 		}
 		prev, err := t.prevOpenStatus(ctx, tx, id)

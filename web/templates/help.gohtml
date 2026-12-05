@@ -1987,7 +1987,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="costcenters" data-title="Kostenstellen &amp; Tätigkeiten" data-pages="costcenters">
   <h2><i class="ti ti-building-bank"></i> Kostenstellen &amp; Tätigkeiten</h2>
-  <p>Unter <b>Navigation → Kostenstellen</b> (oder Core-Einstellungen → Kostenstellen &amp; Tätigkeiten) pflegst du Kostenstellen, ihre Unterstellen und die Tätigkeiten für die Zeiterfassung. Dafür brauchst du das Recht <i>Kostenstellen, Unterstellen &amp; Tätigkeiten verwalten</i>.</p>
+  <p>Unter <b>Navigation → Kostenstellen</b> (oder Core-Einstellungen → Kostenstellen &amp; Tätigkeiten) pflegst du Kostenstellen, ihre Unterstellen und die Tätigkeiten für die Zeiterfassung. Dafür brauchst du das Recht <i>Kostenstellen, Unterstellen &amp; Tätigkeiten verwalten</i>. Auch das Plus-Zeichen neben der Kostenstellen-Auswahl (neue Kostenstelle gleich dort anlegen) gibt es nur mit diesem Recht – ersatzweise mit „Rollen verwalten“ – und zwar an allen Stellen: in Störungen, Tickets, Anlagen, KVP-Vorschlägen, Wartungsplänen und auf der Personenseite. Ohne das Recht wählst du aus den vorhandenen.</p>
   <p>Das <b>Dashboard</b> zeigt für das gewählte Jahr: Anzahl der Kostenstellen und Tätigkeiten, die gebuchten Stunden, die Stunden je Kostenstelle und je Tätigkeit sowie offene Tickets und Störungen je Kostenstelle. Unterstellen zählen bei ihrer Hauptkostenstelle mit.</p>
   <div class="hb-howto"><b><i class="ti ti-building-bank"></i> So legst du eine Unterstelle an</b>
     <ol class="hb-steps">
@@ -2087,8 +2087,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Bei der Person auf <i class="ti ti-dots"></i> tippen. Der Reiter <b>Stammdaten</b> geht auf.</li>
       <li>Vor- und Nachname, Telefon, Durchwahl, Mobil, Abteilung, Vorgesetzte/n und die <b>Qualifikationen (Schichtplan)</b> wie Schichtführer, Bereitschaft oder Schichtschlosser anpassen und <b>Speichern</b>.</li>
     </ol>
-    Auch die <b>Nachweise</b> (Führerschein, Lehrgänge) im gleichnamigen Reiter pflegst du selbst. Alles andere pflegt die Benutzerverwaltung: E-Mail, Passwort, RFID-Karte, Nextcloud-Konto, Systemnutzer, Rolle, Gruppen und die übrigen Stammdaten. Die Kartennummer siehst du nicht. Bei der Abteilung wählst du eine vorhandene. Gibst du in der neuen Abteilung selbst App-Geräte frei, in der bisherigen aber nicht, übernimmt auch den Wechsel die Benutzerverwaltung.</div>
-  <p>In der <b>Benutzerliste</b> öffnet <i class="ti ti-dots"></i> direkt die Bearbeitung. Der Benutzerstamm hat die Reiter Übersicht, Stammdaten, Privat, Nachweise, Einzelrechte, Zuständigkeiten, Feldsätze und Historie. <b>Einzelrechte</b> erlauben oder verbieten einzelne Funktionen abweichend von der Rolle; „Admin machen“ sehen nur Administratoren. <b>Zuständigkeiten</b> listet alle offenen Vorgänge, in denen die Person zugewiesen oder verantwortlich ist – auch über eine zugewiesene Gruppe (Rolle „Gruppe“). Ist die Person Broker, steht darunter <b>Wartet auf Zuweisung (als Broker)</b>: offene Vorgänge ihrer Arten, die noch niemandem gehören. Die gelbe Zahl am Reiter zeigt, wie viele. Zugewiesen wird über <b>Zur Zuweisung</b>.</p>
+    Auch die <b>Nachweise</b> (Führerschein, Lehrgänge) im gleichnamigen Reiter pflegst du selbst. Alles andere pflegt die Benutzerverwaltung: E-Mail, Passwort, RFID-Karte, Nextcloud-Konto, Systemnutzer, Rolle, Gruppen und die übrigen Stammdaten. Die Kartennummer siehst du nicht. Bei der Abteilung wählst du eine vorhandene und setzt die Person damit um; „keine Abteilung“ ist für dich nicht wählbar – das setzt nur die Benutzerverwaltung. Hat die Person schon keine Abteilung, bleibt „– keine –“ stehen. Gibst du in der neuen Abteilung selbst App-Geräte frei, in der bisherigen aber nicht, übernimmt auch den Wechsel die Benutzerverwaltung.</div>
+  <p>In der <b>Benutzerliste</b> öffnet <i class="ti ti-dots"></i> direkt die Bearbeitung. Der Benutzerstamm hat die Reiter Übersicht, Stammdaten, Privat, Nachweise, Einzelrechte, Zuständigkeiten, Feldsätze und Historie; <b>Feldsätze</b> siehst du nur, wenn du die Zusatzfelder der Person ansehen darfst. <b>Einzelrechte</b> erlauben oder verbieten einzelne Funktionen abweichend von der Rolle; „Admin machen“ sehen nur Administratoren. <b>Zuständigkeiten</b> listet alle offenen Vorgänge, in denen die Person zugewiesen oder verantwortlich ist – auch über eine zugewiesene Gruppe (Rolle „Gruppe“). Ist die Person Broker, steht darunter <b>Wartet auf Zuweisung (als Broker)</b>: offene Vorgänge ihrer Arten, die noch niemandem gehören. Die gelbe Zahl am Reiter zeigt, wie viele. Zugewiesen wird über <b>Zur Zuweisung</b>.</p>
   <div class="hb-howto"><b><i class="ti ti-mail"></i> So prüfst du den E-Mail-Versand und schaltest Statusmeldungen per E-Mail ein</b>
     <ol class="hb-steps">
       <li>Den Benutzerstamm der Person öffnen (oder <b>Mein Konto</b>), Reiter <b>Übersicht</b>, Karte <b>E-Mail</b>.</li>
@@ -3787,7 +3787,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     Gibt das Fremdsystem einen Namen oder eine Adresse mit (Feld <b>Gemeldet von</b>), sucht das PDH beim Anlegen nach genau einer passenden aktiven Person – über Benutzername, Vor- und Nachname (auch umgekehrt) und E-Mail-Adresse. Passt genau eine, wird sie der <b>Ersteller</b> und bekommt die Benachrichtigung; der Text steht zusätzlich am Datensatz. Passen keine oder mehrere, bleibt es beim Text als <b>externem Meldenden</b>. Der Name steht dann in der Detailansicht unter <b>Gemeldet von</b>.</div>
   <p>Unter <b>Abgleich</b> (Navigation → Daten) holt das PDH Meldungen aus einer fremden SQL-Server-Datenbank und macht daraus <b>Tickets</b> oder <b>Störmeldungen</b>. Was du im PDH an einer solchen Meldung änderst, kann zurück in die fremde Zeile geschrieben werden. Der Abgleich ist ein Zusatz: Ohne Profil ändert sich am PDH nichts.</p>
   {{template "hb-fig-abgleich"}}
-  <p><b>Was der Abgleich nie tut:</b> Er löscht nichts im Fremdsystem und legt dort keine Meldungen an. Geschrieben wird nur eine vorhandene Zeile über ihren Schlüssel und – wenn eingerichtet – ein neuer Kommentar in eine Nebentabelle.</p>
+  <p><b>Was der Abgleich nie tut:</b> Er löscht nichts im Fremdsystem und legt dort keine Meldungen an. Geschrieben wird nur eine vorhandene Zeile über ihren Schlüssel (Änderungen und die <a href="#hb-sync-rueckmeldung">Rückmeldung</a> beim Beenden) und – wenn eingerichtet – ein neuer Kommentar in eine Nebentabelle.</p>
   <p>Ein <b>Profil</b> verbindet genau eine Tabelle des Fremdsystems mit Störmeldungen, Tickets, Rüstzeiten, Ordnung &amp; Sauberkeit oder Stillständen. Jedes Profil hat einen Zustand: <b>Entwurf</b> (wird eingerichtet), <b>Getestet</b>, <b>Scharf</b> (läuft im Takt) oder <b>Angehalten</b>. Jede Änderung an Quelle, Ziel oder Zuordnungen setzt das Profil zurück auf Entwurf.</p>
   <div class="hb-howto"><b><i class="ti ti-user-shield"></i> Vorbereitung im Fremdsystem</b>
     <ol class="hb-steps">
@@ -3806,7 +3806,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-plus"></i> So legst du ein Profil an</b>
     <ol class="hb-steps">
       <li><b>Abgleich</b> öffnen, unten Namen, Verbindung und Ziel (Ticket oder Störmeldung) wählen, <b>Profil anlegen</b>.</li>
-      <li>Im Cockpit die sechs Schritte der Reihe nach durchgehen: <b>1 Quelle</b>, <b>2 Ziel</b>, <b>3 Zuordnungen</b>, <b>4 Kommentare</b>, <b>5 Test</b>, <b>6 Betrieb</b>.</li>
+      <li>Im Cockpit die sieben Schritte der Reihe nach durchgehen: <b>1 Quelle</b>, <b>2 Ziel</b>, <b>3 Zuordnungen</b>, <b>4 Kommentare</b>, <b>5 Rückmeldung</b>, <b>6 Test</b>, <b>7 Betrieb</b>.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-database"></i> Schritt 1 – Quelle</b>
     <ol class="hb-steps">
@@ -3837,20 +3837,49 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Unter <b>Regeln – wohin kommt welcher Kommentar?</b> festlegen, welche Kommentarzeilen eine <b>Maßnahme</b> oder die <b>Ursache</b> werden, z. B. Spalte „Art“ ist eins von „M“ → Maßnahme. Alle anderen werden Kommentare.</li>
       <li><b>Kommentare speichern</b>.</li>
     </ol></div>
-  <div class="hb-howto"><b><i class="ti ti-flask"></i> Schritt 5 – Test</b>
+  <div class="hb-howto"><b><i class="ti ti-arrow-back-up"></i> Schritt 5 – Rückmeldung</b>
+    <ol class="hb-steps">
+      <li>Vorher an der Verbindung <b>Schreiben erlaubt</b> einschalten und dem Datenbankbenutzer das Recht <b>Ändern</b> auf der Meldungstabelle geben. Für Maßnahmen als Kommentar braucht er zusätzlich <b>Anfügen</b> auf der Kommentartabelle.</li>
+      <li>Im Schritt <b>Rückmeldung</b> <b>Beenden zurückmelden</b> ankreuzen. Dann wählen: die Spalte <b>Erledigt</b> mit dem <b>Wert für erledigt</b> und dem <b>Wert für offen</b> (für das Wiederöffnen), dazu <b>Beendet am</b> und <b>Beendet von</b>. Das PDH schlägt Spalten nach ihren Namen vor; erst das Speichern setzt sie in Kraft.</li>
+      <li>Unter <b>Nur wenn …</b> kannst du eine Bedingung auf Spalten der Meldung setzen (wie bei der Störungsregel). Dann geht das Beenden nur für Meldungen hinaus, die sie erfüllen. Leer heißt: immer.</li>
+      <li>Bei Bedarf <b>Maßnahmen als Kommentar übertragen</b> ankreuzen.</li>
+      <li><b>Rückmeldung speichern</b>. Nach dem Einschalten oder Ändern steht das Profil auf <b>Entwurf</b>: Neu testen (Schritt 6) und scharf schalten (Schritt 7). Ein bestehendes Profil schreibt also erst Neues zurück, wenn du den Schritt gespeichert, getestet und scharf geschaltet hast.</li>
+      <li>Danach im Schritt <b>Kommentare</b> bei <b>Spalte für „Lösung“</b> (freiwillig) die Ja/Nein-Spalte der Kommentartabelle eintragen, in der das Fremdsystem die Lösung markiert. Das PDH schlägt eine passende Spalte vor. Vor dem Speichern der Rückmeldung ist das Feld gesperrt, weil die Spalte zur Rückmeldung gehört.</li>
+    </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-ban"></i> Was nicht hinausgeht</b>
+    <ul>
+      <li>Was das PDH selbst setzt: der Abgleich, die Überwachung (eine von ihr beendete Rüstzeit gilt nicht als von einer Person erledigt) und alles, was <b>vor dem Einschalten</b> erledigt wurde.</li>
+      <li>Ein <b>Stillstand an einer Störung</b> meldet nicht eigens; die Störung meldet.</li>
+      <li>Gelöscht wird im Fremdsystem nie, und es entsteht dort keine neue Meldung.</li>
+      <li>Ist beim Beenden keine Person bekannt, steht als <b>Beendet von</b> „PDH“.</li>
+    </ul></div>
+  <div class="hb-howto" id="hb-sync-rueckmeldung"><b><i class="ti ti-arrow-back-up"></i> Wer zuerst beendet, steht drin</b>
+    <ul>
+      <li><b>Beenden</b> geht frühestens <b>5 Sekunden</b> nach dem Erledigen hinaus, damit der Name der Person sicher vorliegt. Danach folgt es in Sekunden über die Warteliste.</li>
+      <li>In <b>Beendet am</b> schreibt das PDH nur, wenn es dort noch leer ist; ein vorhandenes Ende bleibt. Wer zuerst beendet – im Fremdsystem oder im PDH –, steht also drin.</li>
+      <li>Wird der Vorgang im PDH <b>wieder geöffnet</b>, wird die Meldung dort wieder offen (mit dem Wert für offen). Hat im Fremdsystem nach der Rückmeldung jemand etwas geändert, lässt das PDH die Zeile unberührt.</li>
+      <li>Ändert jemand die Meldung im Fremdsystem genau dann, wenn das PDH beenden oder wieder öffnen will, schreibt das PDH nicht darüber: Es liest die Zeile neu und entscheidet noch einmal.</li>
+      <li>Wird ein Vorgang erledigt, wieder geöffnet und neu erledigt, bevor das erste Beenden hinausging, geht nur der letzte Abschluss mit seinem Lösungstext hinaus.</li>
+      <li>Bei Rüstzeit, Ordnung &amp; Sauberkeit und Stillstand öffnet schon das <b>geleerte Ende</b> im Fremdsystem den Vorgang im PDH wieder.</li>
+      <li><b>Maßnahmen als Kommentar:</b> Jede Maßnahme geht als neue Zeile in die Kommentartabelle. Die <b>Lösung</b> ist eine Maßnahme: Beim Beenden geht sie als <b>ein</b> Kommentar hinaus, nicht doppelt. Fehlt der Lösungstext, steht „Im PDH erledigt“. Ist die Spalte für „Lösung“ eingetragen, steht dort „ja“ beim Lösungstext und „nein“ bei allen anderen. Die Maßnahmen brauchen eine Kommentartabelle (Schritt Kommentare); ohne sie lehnt das PDH das Speichern ab und das Profil lässt sich nicht scharf schalten.</li>
+      <li>Ist das Profil im <b>Entwurf</b>, sammeln sich die Rückmeldungen und gehen beim Scharfschalten hinaus.</li>
+      <li>Ist die Rückmeldung eingeschaltet und die Verbindung auf <b>Schreiben nicht erlaubt</b>, lassen sich die Zuordnungen nicht speichern. Erst Schreiben erlauben – oder die Rückmeldung ausschalten: alle Haken heraus, speichern. Ausschalten geht auch ohne lesbare Fremddatenbank (Knopf <b>Rückmeldung ausschalten</b>). Nur Ausschalten lässt das Profil, wie es ist: Ein scharfes Profil läuft ohne neuen Test weiter. Noch nicht gesendete Rückmeldungen werden dabei verworfen und gehen auch nach dem Wiedereinschalten nicht hinaus. Ist eine Spalte für „Lösung“ eingetragen, schreiben gewöhnliche Kommentare dort weiter „nein“; einen Lösungskommentar gibt es erst wieder nach dem Einschalten. Ausgeschaltet heißt nur „keine Rückmeldung“ – ausgehende Felder und Kommentare gelten weiter wie festgelegt.</li>
+    </ul></div>
+  <div class="hb-howto"><b><i class="ti ti-flask"></i> Schritt 6 – Test</b>
     <ol class="hb-steps">
       <li><b>Stufe 1 – Trockenlauf starten.</b> Das PDH liest die Meldungen und zeigt, was entstünde: wie viele neu, rückwirkend, geändert – und welche Zeilen Fehler haben (z. B. ein Wert ohne Übersetzung). Geschrieben wird nirgends.</li>
-      <li>Schreibt das Profil zurück, vorher eine <b>Meldung für den Test hinaus</b> wählen. Der Trockenlauf zeigt dann den genauen Befehl, der an das Fremdsystem ginge.</li>
+      <li>Schreibt das Profil zurück, vorher eine <b>Meldung für den Test hinaus</b> wählen. Der Trockenlauf zeigt dann den genauen Befehl, der an das Fremdsystem ginge – bei eingeschalteter <a href="#hb-sync-rueckmeldung">Rückmeldung</a> auch, was beim Beenden hinausginge.</li>
       <li><b>Stufe 2 – Schreibversuch starten</b> (nur wenn das Profil zurückschreibt). Das PDH ändert die gewählte Meldung in einer Transaktion, liest sie zur Kontrolle und <b>nimmt alles zurück</b>. Danach prüft es, dass die Meldung wie vorher ist.</li>
+      <li>Der Schreibversuch probiert auch die Rückmeldung in beiden Richtungen aus – Beenden und Wiederöffnen nacheinander – und nimmt beides zurück. Lehnt das Fremdsystem eine der beiden ab, ist der Versuch nicht bestanden.</li>
       <li>Hat die Tabelle <b>Auslöser (Trigger)</b>, zeigt das PDH erst ihre Namen und fragt nach. Auslöser können Wirkungen haben, die eine Rücknahme nicht aufhebt – im Zweifel mit dem Betreuer des Fremdsystems klären.</li>
       <li>Sind die nötigen Stufen bestanden, steht das Profil auf <b>Getestet</b>.</li>
     </ol></div>
-  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Schritt 6 – Betrieb</b>
+  <div class="hb-howto"><b><i class="ti ti-bolt"></i> Schritt 7 – Betrieb</b>
     <ol class="hb-steps">
       <li><b>Scharf schalten.</b> Beim ersten Mal zeigt das PDH vorher, wie viele Meldungen der erste Lauf anlegen würde. Mit <b>Ja, scharf schalten</b> läuft der Abgleich im Takt.</li>
       <li>Den <b>Takt</b> hereinkommend auf 5 bis 30 Minuten stellen. Änderungen aus dem PDH gehen innerhalb weniger Sekunden zurück.</li>
       <li><b>Jetzt abgleichen</b> holt sofort, ohne auf den Takt zu warten. <b>Anhalten</b> stoppt das Profil; nichts geht verloren, nach <b>Fortsetzen</b> wird nachgeholt.</li>
-      <li>Die <b>Warteliste</b> zeigt, was noch ins Fremdsystem geschrieben werden muss. Bei einem Fehler steht der Grund dabei; <b>Erneut versuchen</b> stößt den Eintrag sofort an.</li>
+      <li>Die <b>Warteliste</b> zeigt, was noch ins Fremdsystem geschrieben werden muss – Änderungen, Rückmeldungen (Beenden, Wiederöffnen) und Kommentare. Bei einem Fehler steht der Grund dabei; <b>Erneut versuchen</b> stößt den Eintrag sofort an.</li>
       <li><b>Letzte Läufe</b> zeigt je Lauf, was übernommen oder zurückgeschrieben wurde, und Fehler mit Meldung und Feld.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-template"></i> So speicherst du ein Profil als Vorlage und nutzt sie wieder</b>

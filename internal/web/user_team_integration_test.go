@@ -58,6 +58,7 @@ func newTeamEnv(t *testing.T) *teamEnv {
 	e.r.Post("/users/save-web", h.UserSaveWeb)
 	e.r.Post("/users/{id}/master", h.UserMasterSaveWeb)
 	e.r.Get("/records/history/{module}/{id}", h.RecordHistoryWeb)
+	e.r.Get("/records/fields/{module}/{id}", h.RecordFieldsWeb)
 	e.r.Post("/users/{id}/groups", h.UserGroupsSaveWeb)
 	e.r.Post("/users/{id}/mail-notifications", h.UserMailNotificationsWeb)
 	wd, err := os.Getwd()
@@ -403,6 +404,37 @@ func TestUserTeamPagesHideLogin(t *testing.T) {
 	}
 }
 
+// Seite der Person für Vorgesetzte: „keine Abteilung“ steht nicht zur Wahl (außer die Person hat heute keine),
+// und der Reiter „Feldsätze“ fragt die Zusatzfelder nicht an (die Verwaltung bekäme sie, Vorgesetzte 403).
+func TestUserTeamPageDepartmentChoiceAndFields(t *testing.T) {
+	e := newTeamEnv(t)
+	own := e.dept("Eigene")
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, e.emp, own)
+	none := `<option value="">– keine –</option>`
+	// Person MIT Abteilung: Benutzerverwaltung sieht „keine“, Vorgesetzte nicht
+	if p := e.as(e.mgr, "GET", "/users/"+e.emp, nil).Body.String(); !strings.Contains(p, none) {
+		t.Error("Benutzerverwaltung sieht „– keine –“ bei einer Person mit Abteilung nicht")
+	}
+	page := e.as(e.lead, "GET", "/users/"+e.emp, nil).Body.String()
+	if strings.Contains(page, none) {
+		t.Error("Vorgesetzte bekommen „keine“ als Abteilung angeboten, obwohl die Person eine hat")
+	}
+	if strings.Contains(page, "/records/fields/user/") || strings.Contains(page, `data-tab="fields"`) {
+		t.Error("Vorgesetzte fragen die Zusatzfelder an, dürfen sie aber nicht sehen")
+	}
+	e.exec(`UPDATE users SET department_id = NULL WHERE id = $1::uuid`, e.emp)
+	if page = e.as(e.lead, "GET", "/users/"+e.emp, nil).Body.String(); !strings.Contains(page, none) {
+		t.Error("Person ohne Abteilung: „keine“ muss als unveränderter Zustand wählbar bleiben")
+	}
+	page = e.as(e.mgr, "GET", "/users/"+e.emp, nil).Body.String()
+	if !strings.Contains(page, none) || !strings.Contains(page, "/records/fields/user/"+e.emp) {
+		t.Error("Benutzerverwaltung verliert „keine“ oder die Feldsätze")
+	}
+	if w := e.as(e.lead, "GET", "/records/fields/user/"+e.emp, nil); w.Code != http.StatusForbidden {
+		t.Errorf("Abruf der Zusatzfelder ohne Recht: %d", w.Code)
+	}
+}
+
 // Abteilung: Wer dort App-Geräte freigeben darf, holt sich niemanden dorthin (sonst gäbe er danach ein
 // eigenes Handy für die Person frei). Und es entstehen keine neuen Abteilungen.
 func TestUserTeamDepartment(t *testing.T) {
@@ -458,9 +490,20 @@ func TestUserTeamDepartment(t *testing.T) {
 			}
 		}
 		set(e.emp, own)
-		if w := way.send(e, e.lead, e.emp, url.Values{"department": {""}}); refused(w) != "" || deptOf(e.emp) != "" {
-			t.Errorf("%s: Abteilung leeren: %s", way.name, refused(w))
+		// „keine Abteilung“ setzt nur die Benutzerverwaltung (Entscheidung 05.12.2026): Vorgesetzte dürfen umsetzen, nie leeren
+		if w := way.send(e, e.lead, e.emp, url.Values{"department": {""}}); !strings.Contains(refused(w), "Benutzerverwaltung") || deptOf(e.emp) != own {
+			t.Errorf("%s: Abteilung leeren muss abgelehnt werden: %q, Abteilung %q", way.name, refused(w), deptOf(e.emp))
 		}
+		// nur Leerzeichen zählt als leer
+		if w := way.send(e, e.lead, e.emp, url.Values{"department": {"   "}}); !strings.Contains(refused(w), "Benutzerverwaltung") || deptOf(e.emp) != own {
+			t.Errorf("%s: Abteilung aus Leerzeichen muss abgelehnt werden: %q, Abteilung %q", way.name, refused(w), deptOf(e.emp))
+		}
+		// hat die Person schon keine Abteilung, bleibt „keine“ als unveränderter Zustand möglich
+		set(e.emp, "")
+		if w := way.send(e, e.lead, e.emp, url.Values{"department": {""}}); refused(w) != "" || deptOf(e.emp) != "" {
+			t.Errorf("%s: leer bleibt leer: %s", way.name, refused(w))
+		}
+		set(e.emp, own)
 	}
 	if got := count(); got != n {
 		t.Errorf("Abteilungen: vorher %s, jetzt %s", n, got)

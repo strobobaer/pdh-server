@@ -87,9 +87,9 @@ func TestSetupMigration(t *testing.T) {
 		t.Fatalf("setup.admin für admin: %d, %v", n, err)
 	}
 
-	// Keine Auslöser für Änderungshinweise oder den Abgleich; nur die Archivfrist (Migration 251).
+	// Keine Auslöser für Änderungshinweise oder den Abgleich; nur die Archivfrist (Migration 251) und die Rückmeldung ins Fremdsystem (Migration 253).
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM pg_trigger t WHERE t.tgrelid = 'setup_times'::regclass AND NOT t.tgisinternal
-		AND t.tgname <> 'trg_pdh_closed_seen'`).Scan(&n); err != nil || n != 0 {
+		AND t.tgname NOT IN ('trg_pdh_closed_seen', 'trg_pdh_syncback')`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("Auslöser auf setup_times: %d, %v", n, err)
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM categories WHERE name = 'Störung durch Rüsten'`).Scan(&n); err != nil || n != 1 {

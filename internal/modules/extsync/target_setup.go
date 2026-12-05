@@ -179,8 +179,8 @@ func endFirst(nv string, start time.Time) bool {
 // applyEndTx übernimmt „Beendet am“ (nv, leer = geleert) als Ende einer Rüstzeit
 // bzw. eines Stillstands mit Beginn start und jetzigem Ende ov (PDH-Form). set
 // schreibt das Ende (nil = läuft wieder). Geleert wird nur ein Ende, das aus dem
-// Abgleich kam (syncedClosedAt) – ein am Terminal oder von Hand gesetztes Ende
-// bleibt. Ein Ende nicht nach dem Beginn und ein von set abgelehntes Ende
+// Abgleich kam (syncedClosedAt) oder zurückgemeldet war (withOwnEnd) – ein anderes
+// am Terminal oder von Hand gesetztes Ende bleibt. Ein Ende nicht nach dem Beginn und ein von set abgelehntes Ende
 // (endRejected) stehen als Vermerk im Verlauf; die Zeile läuft weiter.
 // Liefert das neue Ende und ob es geschrieben wurde.
 func applyEndTx(ctx context.Context, tx pgx.Tx, histRef, id, nv, ov string, start time.Time,
@@ -207,7 +207,7 @@ func applyEndTx(ctx context.Context, tx pgx.Tx, histRef, id, nv, ov string, star
 		if err != nil {
 			return nil, false, fmt.Errorf("abgleich: ende lesen: %w", err)
 		}
-		if last != ov {
+		if last != ov && !isOwnEnd(ctx) {
 			return nil, false, nil // Ende nicht aus dem Abgleich: bleibt
 		}
 	}
