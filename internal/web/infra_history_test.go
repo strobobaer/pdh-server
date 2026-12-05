@@ -316,8 +316,9 @@ func TestInfraHistoryScopeCounts(t *testing.T) {
 	}
 }
 
-// Hinweis „Nur die neuesten … berücksichtigt“ bleibt auch für Benutzer mit Abteilungsbeschränkung,
-// obwohl der Zähler nach dem Filter nur noch ihre sichtbaren Einträge kennt.
+// Hinweis „Nur die neuesten … berücksichtigt“ für Benutzer mit Abteilungsbeschränkung: Die Grenze
+// zählt seit 0.82.114 nur ihre sichtbaren Einträge (Abteilungsgrenze in der Abfrage) – neuere
+// Einträge fremder Abteilungen verdrängen keine eigenen mehr.
 func TestInfraHistoryCapNoticeWithScope(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Mia", "Macher")
@@ -325,12 +326,12 @@ func TestInfraHistoryCapNoticeWithScope(t *testing.T) {
 	root := e.infra("Wurzel", "", "")
 	inA := e.infra("Halle A", root, a)
 	inB := e.infra("Halle B", root, b)
-	// erst B, dann A: unter den neuesten 3 sind beide Abteilungen, der eingeschränkte Benutzer sieht nur A
+	// erst 4 in A, dann 3 in B: die neuesten 3 liegen alle in B, der eingeschränkte Benutzer sieht nur A
+	for i := 0; i < 4; i++ {
+		e.fault("Pumpe tropft", "", inA, maker)
+	}
 	for i := 0; i < 3; i++ {
 		e.fault("Pumpe tropft", "", inB, maker)
-	}
-	for i := 0; i < 2; i++ {
-		e.fault("Pumpe tropft", "", inA, maker)
 	}
 	role := "scopedcap" + e.sfx
 	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Nur A', $2::uuid)`, role, a)
@@ -344,13 +345,13 @@ func TestInfraHistoryCapNoticeWithScope(t *testing.T) {
 	infraHistoryGroupLimit = 3
 	t.Cleanup(func() { infraHistoryGroupLimit = old })
 	body := e.getInfra(scoped, root, "filtered=1&children=1&module=fault&ls_timeline=freq").Body.String()
-	if !strings.Contains(body, "Nur die neuesten 3 Einträge berücksichtigt") {
-		t.Errorf("Hinweis fehlt für eingeschränkten Benutzer: %s", body)
+	if !strings.Contains(body, "Nur die neuesten 3 Einträge berücksichtigt") || !strings.Contains(body, "3× Pumpe tropft") {
+		t.Errorf("eingeschränkt, Grenze 3: Hinweis und 3 eigene Einträge erwartet: %s", body)
 	}
-	// Grenze nicht erreicht: kein Hinweis
+	// Grenze nicht erreicht: kein Hinweis, alle 4 eigenen Einträge
 	infraHistoryGroupLimit = 100
-	if body := e.getInfra(scoped, root, "filtered=1&children=1&module=fault&ls_timeline=freq").Body.String(); strings.Contains(body, "Nur die neuesten") {
-		t.Errorf("Hinweis ohne erreichte Grenze: %s", body)
+	if body := e.getInfra(scoped, root, "filtered=1&children=1&module=fault&ls_timeline=freq").Body.String(); strings.Contains(body, "Nur die neuesten") || !strings.Contains(body, "4× Pumpe tropft") {
+		t.Errorf("Grenze nicht erreicht: kein Hinweis und 4× erwartet: %s", body)
 	}
 }
 

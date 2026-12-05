@@ -2246,6 +2246,33 @@ und 3 drückt bis auf Weiteres der Anwender.
     `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
     den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
     `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
+    Am Testverbund abgenommen (05.12.2026; beide Server und Zeuge 0.82.113, aktiv
+    `pdh-server` 10.10.0.17): Kalender-Verschieben von Ticket, Störung und Wartung per Anfrage
+    geprüft (nicht per Maus – der Kalender zeigt Vorgänge nur in Personenzeilen), Historie und
+    CSV mit einer Rolle ohne `faults.view`/`maintenance.view` ohne deren Vorgänge; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt.
+    **0.82.114** (Branch `fix/historie-bezug`): Auswahlfeld „Bezug zu einem Vorgang“ und
+    Filter-Haken der Anlagen-Historie folgen derselben Regel; Projekte-Zähler nur mit Sicht; die
+    Abteilungsgrenze der Rolle wirkt in der Abfrage der Anlagen-Historie (auch Ersatzteile,
+    Maßnahmen, Kommentare mit Bezug, Zähler, Suche, CSV) statt in einem Nachfilter; abgelehnte
+    Bezüge haben eine einheitliche Meldung und nehmen denselben Weg wie unbekannte
+    (`infraCommentRefCheckSQL`, eine Abfrage). Projektname einer Aufgabe nur mit Projektsicht
+    (Bedingung in der Verknüpfung Aufgabe → Projekt); Bearbeiten, Anheften und Löschen eines
+    Kommentars prüfen Verfasser bzw. `system.manage_users` und die Sicht in der Schreib-Abfrage
+    (`infraCommentModerate`, auch für den Verfasser; unbekannt, nicht sichtbar und Fehler
+    antworten gleich); Speichern meldet Datenbankfehler; Lesefehler bei angehefteten Kommentaren
+    und der Ersatzteil-Auswertung brechen ab. Entschieden (Ledger): Beteiligung lockert die
+    Abteilungsgrenze auch innerhalb des Anlagenbaums (Regel aus `scopeCond`).
+    Korrekturrunde 3: Ein Kommentar ist als Verfasser bzw. mit Moderationsrecht genau dann
+    änderbar, wenn ihn die Historie dieser Anlage der Person zeigt – Liste, angeheftete Kommentare
+    und Ändern nutzen dieselbe Bedingung `infraCommentVisibleSQL` (NULL-fest, freie Kommentare
+    bleiben änderbar).
+    Frage an den Anwender: Das Kennzeichen „Rüsten“/„Störung durch Rüsten“ im Kopf der
+    Anlagenseite erscheint auch ohne `setup.view` (Zustand der Anlage) – so lassen oder an das
+    Recht binden? Bestand, offen: Detailseiten der Vorgänge prüfen kein Ansichtsrecht (Paket
+    „Ansichtsrechte mit Abteilungsebene“, Entwurf wartet auf Antworten); Rechte, die per SQL
+    gesetzt werden, greifen erst nach einer Rechteänderung über die Oberfläche
+    (Zwischenspeicher).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
