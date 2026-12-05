@@ -600,17 +600,21 @@ func slideReleaseText(on bool) string {
 // mayReleaseSaver: darf die Person Folien für den Bildschirmschoner freigeben? Das Recht muss überall gelten (Folien haben
 // keine Abteilung; ein Recht nur in einer Abteilung gäbe sonst alle Folien frei). Administratoren immer.
 func (h *Handler) mayReleaseSaver(r *http.Request) bool {
-	if !h.hasPerm(r, permSaverRelease) {
-		return false
-	}
-	if h.hasPermHook != nil || h.rbac == nil {
-		return true // Prüfhaken der Tests: schon über hasPerm entschieden
+	return h.hasPermEverywhere(r, permSaverRelease)
+}
+
+// hasPermEverywhere: hat die Person das Recht in allen Abteilungen? Dieselbe Regel wie gateEverywhere in der
+// Rechte-Sperre (perm_gate.go): Recht überall oder Rolle Administrator. Ohne Rechte-Dienst oder ohne Person:
+// nein. Nur der Prüfhaken der Tests (hasPermHook) entscheidet allein.
+func (h *Handler) hasPermEverywhere(r *http.Request, perm string) bool {
+	if h.hasPermHook != nil {
+		return h.hasPermHook(r, perm)
 	}
 	u := getUser(r)
-	if u == nil {
+	if h.rbac == nil || u == nil || u.ID == "" || !h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) {
 		return false
 	}
-	all, _ := h.rbac.Scope(u.ID, string(u.Role), permSaverRelease)
+	all, _ := h.rbac.Scope(u.ID, string(u.Role), perm)
 	return all || u.Role == users.RoleAdmin
 }
 
@@ -703,6 +707,7 @@ func (h *Handler) TerminalSlideSaverWeb(w http.ResponseWriter, r *http.Request) 
 	}
 	slidesBack(w, r, "")
 }
+
 // TerminalSlideDeleteWeb: POST /terminal-slides/{id}/delete.
 func (h *Handler) TerminalSlideDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.slidesAllowed(w, r) {
