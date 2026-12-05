@@ -2176,8 +2176,16 @@ und 3 drückt bis auf Weiteres der Anwender.
     (nur Erledigen mit Nachweis bleibt), eine ersetzte Fassung ist nur lesbar und nirgends fällig.
     Die Historie der Cybersecurity-Einträge liegt unter `ref_type='obligation'` und wird nirgends
     angezeigt. Die Erinnerung an einen fälligen Cybersecurity-Eintrag nennt den Titel und geht an
-    die eingetragene verantwortliche Person. Offen: Schlussprüfung, Merge, Testverbund,
-    Browserabnahme, 10.10.0.202 (Anwender, mit Sicherung).
+    die eingetragene verantwortliche Person. Dateien an Einträgen hängen in derselben
+    Transaktion wie die Prüfung (`attachments.NewRepositoryTx`); scheitert nur die Datei beim
+    Erledigen, bleibt der Nachweis (Sicherungspunkt). Nach einem Fehler des Commits werden
+    Dateien nur entfernt, wenn `pg_xact_status` „aborted“ meldet – im Zweifel bleibt eine Datei
+    ohne Zeile, nie eine Zeile ohne Datei. Schlussprüfung (Claude und Codex) mit fünf
+    Korrekturrunden erledigt (Ledger: `final-fixes*.md`, `final-fix-report.md`). Offen: Merge,
+    Testverbund, Browserabnahme, 10.10.0.202 (Anwender, mit Sicherung). Zurückgestellt (klein):
+    kein Test mit Verbindungsabbruch während des Wartens auf den Spiegel (Stellvertreter: offene
+    Transaktion); Fall „Transaktionsnummer zu alt“ (NULL) ohne eigenen Test; `AfterSave` startet
+    für gespiegelte Arten vor dem Commit des Aufrufers (heute ohne Aufrufer mit Transaktion).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

@@ -155,7 +155,8 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 	}
 	if err != nil || len(saved) == 0 {
 		// Erst zurückrollen, dann die Dateien dieses Aufrufs entfernen: nie eine Zeile ohne Datei. Nach einem
-		// Fehler des Commits selbst ist der Ausgang unklar: dann nur Dateien ohne Anhangszeile.
+		// Fehler des Commits selbst ist der Ausgang unklar: dann nur entfernen, wenn die Transaktion sicher
+		// abgebrochen ist (pg_xact_status = aborted).
 		if rerr := tx.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
 			componentLog("pruefpflichten").Error().Err(rerr).Msg("datei am eintrag: zurückrollen")
 		}
