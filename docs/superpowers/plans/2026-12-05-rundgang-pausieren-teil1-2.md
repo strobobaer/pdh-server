@@ -563,6 +563,9 @@ Die fünf wahrscheinlichsten Fehler. Jeder hat einen Test in der Aufgabe, die de
   Abschluss in **einer** Transaktion unter `LockTask`. Test: eine zweite Sitzung leert einen Pflichtpunkt zwischen
   Prüfung und Abschluss → der Abschluss wird abgelehnt. Sperrreihenfolge wie in `UpdatePlan` und beim
   Deaktivieren: erst `lockPlan`, dann `LockTask` – wer `LockTask` hält, nimmt danach kein `lockPlan` mehr.
+  Die Folgeplanung (`ScheduleNext` → `RecalcVisits`/`ensureTaskForPlan`) läuft deshalb erst **nach** dem Commit
+  der Abschluss-Transaktion; solange `LockTask` gehalten wird, kein `lockPlan` – auch nicht über eine zweite
+  Verbindung aus dem Pool (die Datenbank erkennt dieses Warten aufeinander nicht).
 - [ ] **Step 4: GRÜN** – Tests aus Step 2, `TestCompletion*`, `TestBoardMaintenanceFlowIntegration`.
 - [ ] **Step 5: Commit** – „Wartung: Fertig schließt alle Abschnitte, andere bekommen einen Zeitvorschlag“.
 
