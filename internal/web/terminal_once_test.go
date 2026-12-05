@@ -1,7 +1,9 @@
 package web
 
 import (
+	"bytes"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -60,6 +62,30 @@ func TestTerminalWizOnceWithoutKey(t *testing.T) {
 	var rep terminalWizReply
 	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || !rep.OK || rep.Message != "ja" {
 		t.Fatalf("Antwort %s (%v)", w.Body.String(), err)
+	}
+}
+
+func TestTerminalOnceKeyMultipart(t *testing.T) {
+	good := strings.Repeat("cd34", 8)
+	body := &bytes.Buffer{}
+	mw := multipart.NewWriter(body)
+	_ = mw.WriteField("once", good)
+	_ = mw.WriteField("text", "x")
+	_ = mw.Close()
+	r := httptest.NewRequest(http.MethodPost, "/x", body)
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	if got := terminalOnceKey(r); got != good {
+		t.Fatalf("multipart: %q", got)
+	}
+	// nur in der Adresse: leer
+	body2 := &bytes.Buffer{}
+	mw2 := multipart.NewWriter(body2)
+	_ = mw2.WriteField("text", "x")
+	_ = mw2.Close()
+	r2 := httptest.NewRequest(http.MethodPost, "/x?once="+good+"&_once="+good, body2)
+	r2.Header.Set("Content-Type", mw2.FormDataContentType())
+	if got := terminalOnceKey(r2); got != "" {
+		t.Fatalf("Adresse: %q", got)
 	}
 }
 

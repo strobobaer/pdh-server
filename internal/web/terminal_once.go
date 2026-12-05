@@ -22,6 +22,8 @@ const (
 	onceDone    terminalOnceState = "done"
 	onceBusy    terminalOnceState = "busy"
 	onceUnclear terminalOnceState = "unclear"
+	// onceForeign: dieselbe Kennung wurde schon an einer anderen Route benutzt.
+	onceForeign terminalOnceState = "foreign"
 )
 
 // terminalOnceWait: so lange wartet ein zweiter Aufruf auf einen noch laufenden ersten (Variable für Tests).
@@ -39,7 +41,12 @@ var terminalOnceRe = regexp.MustCompile(`^[0-9a-f]{16,64}$`)
 // terminalOnceKey liest die Einmal-Kennung aus dem Formularfeld „once“ (nur Formularkörper).
 func terminalOnceKey(r *http.Request) string {
 	if r.PostForm == nil {
-		if err := r.ParseForm(); err != nil {
+		if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+			// gleiche Grenze wie das Melden mit Foto (terminal_report.go)
+			if err := r.ParseMultipartForm(8 << 20); err != nil {
+				return ""
+			}
+		} else if err := r.ParseForm(); err != nil {
 			return ""
 		}
 	}
@@ -69,14 +76,21 @@ func (h *Handler) terminalOnceClaim(ctx context.Context, uid, path, key string) 
 		var got string
 		var secs float64
 		err = h.db.QueryRow(ctx, `SELECT path, EXTRACT(EPOCH FROM (NOW() - created_at))::float8 FROM request_once WHERE token = $1::uuid`, token).Scan(&got, &secs)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue // erster Versuch gescheitert und gelöscht: erneut eintragen
-		}
-		if err != nil {
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			// erster Versuch gescheitert und gelöscht: erneut eintragen – aber nur innerhalb der Frist
+			if !time.Now().Before(deadline) {
+				return onceBusy, nil
+			}
+			continue
+		case err != nil:
 			return onceNew, err
 		}
+		if got != path && got != path+terminalOnceOK {
+			return onceForeign, nil // dieselbe Kennung gehört zu einer anderen Route
+		}
 		age := time.Duration(secs * float64(time.Second))
-		if strings.HasSuffix(got, terminalOnceOK) {
+		if got == path+terminalOnceOK {
 			return onceDone, nil
 		}
 		if age > terminalOnceStale {
@@ -101,10 +115,18 @@ func (h *Handler) terminalOnceSettle(ctx context.Context, uid, path, key string,
 	ctx = context.WithoutCancel(ctx)
 	token := pageOnceToken("terminal", uid, key)
 	if ok {
-		_, _ = h.db.Exec(ctx, `UPDATE request_once SET path = path || $2 WHERE token = $1::uuid`, token, terminalOnceOK)
+		if _, err := h.db.Exec(ctx, `UPDATE request_once SET path = path || $2 WHERE token = $1::uuid AND path = $3`, token, terminalOnceOK, path); err != nil {
+			componentLog("terminal").Warn().Err(err).Str("path", path).Msg("Einmal-Kennung: Erfolg konnte nicht vermerkt werden")
+		}
 		return
 	}
-	_, _ = h.db.Exec(ctx, `DELETE FROM request_once WHERE token = $1::uuid`, token)
+	var err error
+	for try := 0; try < 2; try++ { // ein zweiter Versuch: ein liegen gebliebener offener Eintrag täuscht „unklar“ vor
+		if _, err = h.db.Exec(ctx, `DELETE FROM request_once WHERE token = $1::uuid`, token); err == nil {
+			return
+		}
+	}
+	componentLog("terminal").Warn().Err(err).Str("path", path).Msg("Einmal-Kennung: offener Eintrag konnte nicht gelöscht werden")
 }
 
 // terminalWantsJSON: der Aufrufer (Assistent) will JSON statt Weiterleitung.
@@ -140,10 +162,14 @@ func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, d
 	path := r.URL.Path
 	st, err := h.terminalOnceClaim(r.Context(), uid, path, key)
 	if err != nil {
+		componentLog("terminal").Warn().Err(err).Str("path", path).Msg("Einmal-Kennung: Eintrag nicht möglich")
 		terminalWizSend(w, http.StatusServiceUnavailable, terminalWizReply{Step: "pruefen", Error: "Das hat nicht geklappt – bitte nochmal versuchen."})
 		return
 	}
 	switch st {
+	case onceForeign:
+		terminalWizSend(w, http.StatusConflict, terminalWizReply{Step: "pruefen",
+			Error: "Diese Meldung gehört zu einem anderen Vorgang – bitte neu beginnen."})
 	case onceDone:
 		terminalWizSend(w, http.StatusOK, terminalWizReply{OK: true, Again: true, Message: doneMsg})
 	case onceUnclear:
@@ -153,7 +179,14 @@ func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, d
 		terminalWizSend(w, http.StatusConflict, terminalWizReply{Busy: true, Step: "pruefen",
 			Error: "Wird noch gespeichert – bitte gleich nochmal versuchen."})
 	default:
+		settled := false
+		defer func() { // Panik in do(): kein offener Eintrag zurücklassen, Panik weiterreichen
+			if !settled {
+				h.terminalOnceSettle(r.Context(), uid, path, key, false)
+			}
+		}()
 		status, rep := do()
+		settled = true
 		h.terminalOnceSettle(r.Context(), uid, path, key, rep.OK)
 		terminalWizSend(w, status, rep)
 	}

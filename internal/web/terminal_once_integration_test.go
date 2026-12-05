@@ -4,22 +4,20 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
 func onceTestKey(e *atEnv, n string) string {
-	k := strings.ToLower(strings.ReplaceAll(e.sfx+n+"0123456789abcdef", "g", "a"))
-	if len(k) > 40 {
-		k = k[:40]
-	}
-	return k
+	s := sha256.Sum256([]byte(e.sfx + n))
+	return hex.EncodeToString(s[:16])
 }
 
 func TestTerminalOnceStates(t *testing.T) {
@@ -68,6 +66,72 @@ func TestTerminalOnceStates(t *testing.T) {
 	e.exec(`UPDATE request_once SET created_at = NOW() - INTERVAL '3 minutes' WHERE token = $1::uuid`, pageOnceToken("terminal", uid2, key))
 	if st := claim(uid2); st != onceUnclear {
 		t.Fatalf("alt: %s", st)
+	}
+}
+
+// Antworten von terminalWizOnce für done, fremde Route, busy, unklar.
+func TestTerminalWizOnceReplies(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool}
+	uid := e.user("once-r", "viewer", true)
+	key := onceTestKey(e, "4")
+	key2 := onceTestKey(e, "5")
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token IN ($1::uuid, $2::uuid)`,
+			pageOnceToken("terminal", uid, key), pageOnceToken("terminal", uid, key2))
+	})
+	old := terminalOnceWait
+	terminalOnceWait = 300 * time.Millisecond
+	t.Cleanup(func() { terminalOnceWait = old })
+	call := func(path, k string, do func() (int, terminalWizReply)) (int, terminalWizReply) {
+		w := httptest.NewRecorder()
+		h.terminalWizOnce(w, onceReq(path, url.Values{"once": {k}}), uid, "schon da", do)
+		var rep terminalWizReply
+		_ = json.Unmarshal(w.Body.Bytes(), &rep)
+		return w.Code, rep
+	}
+	path := "/terminal/assistent/stoerung"
+	ok := func() (int, terminalWizReply) { return 200, terminalWizReply{OK: true} }
+	if c, r := call(path, key, ok); c != 200 || !r.OK || r.Again {
+		t.Fatalf("erst: %d %+v", c, r)
+	}
+	if c, r := call(path, key, ok); c != 200 || !r.OK || !r.Again || r.Message != "schon da" {
+		t.Fatalf("done: %d %+v", c, r)
+	}
+	if c, r := call("/terminal/assistent/ticket", key, ok); c != 409 || r.OK || r.Step != "pruefen" || r.Error == "" {
+		t.Fatalf("fremd: %d %+v", c, r)
+	}
+	e.exec(`INSERT INTO request_once (token, user_id, path) VALUES ($1::uuid, $2::uuid, $3)`, pageOnceToken("terminal", uid, key2), uid, path)
+	if c, r := call(path, key2, ok); c != 409 || !r.Busy || r.Step != "pruefen" {
+		t.Fatalf("busy: %d %+v", c, r)
+	}
+	e.exec(`UPDATE request_once SET created_at = NOW() - INTERVAL '3 minutes' WHERE token = $1::uuid`, pageOnceToken("terminal", uid, key2))
+	if c, r := call(path, key2, ok); c != 200 || !r.OK || !r.Again || !r.Unclear {
+		t.Fatalf("unklar: %d %+v", c, r)
+	}
+}
+
+func TestTerminalWizOncePanic(t *testing.T) {
+	e := newATEnv(t)
+	h := &Handler{db: e.pool}
+	uid := e.user("once-x", "viewer", true)
+	key := onceTestKey(e, "6")
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, pageOnceToken("terminal", uid, key))
+	})
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("Panik wurde verschluckt")
+			}
+		}()
+		h.terminalWizOnce(httptest.NewRecorder(), onceReq("/terminal/assistent/stoerung", url.Values{"once": {key}}), uid, "x",
+			func() (int, terminalWizReply) { panic("boom") })
+	}()
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM request_once WHERE token = $1::uuid`, pageOnceToken("terminal", uid, key)).Scan(&n))
+	if n != 0 {
+		t.Fatalf("offener Eintrag nach Panik: %d", n)
 	}
 }
 
