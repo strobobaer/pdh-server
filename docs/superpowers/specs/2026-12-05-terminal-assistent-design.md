@@ -2,6 +2,9 @@
 
 Stand 05.12.2026, Branch `feature/terminal-assistent` (Stand `main` 0.82.110).
 Mit **Vorschlag** markierte Punkte hat Claude festgelegt; sie stehen in Abschnitt 9.
+**Vom Anwender am 05.12.2026 bestätigt („Passt, Plan und Bau“)**; seine Antworten auf die
+Fragen aus Abschnitt 9 stehen in Abschnitt 11. Bauplan Paket 1:
+`docs/superpowers/plans/2026-12-05-terminal-assistent-paket1.md`.
 
 ## 1. Anlass und Ziel
 
@@ -258,7 +261,8 @@ einem anderen Gerät fortsetzen.
 5. Leerlauf-Hinweis 20 s vor der Rückkehr; die eingestellte Rückkehrzeit bleibt.
 6. Neue Regeln nur mit den Farbvariablen der Terminalseite, keine festen Farben.
 
-**Offene Fragen an den Anwender:**
+**Fragen an den Anwender** (am 05.12.2026 beantwortet – die Antworten stehen in Abschnitt 11
+und gehen den Vorschlägen hier vor):
 1. **Was muss am 12.12. laufen?** Vorschlag: Störung, Ticket, Stillstand, Rüsten als
    Assistent (Paket 1); Vorgänge, Zeiterfassung, Wartungen, HMI, Schichtplan danach.
 2. **Start:** Sollen die Kacheln weiter nach „Neu“ kommen, oder gleich auf der Startseite
@@ -305,3 +309,20 @@ Ein Prüfer hat den Entwurf wie ein Bauender gelesen. Seine Fragen sind so beant
    Weg aus nicht mehr verlinkt; ihre Tests bleiben.
 10. **Ohne Antwort auf die Fragen 2 und 5** gilt der Vorschlag: Kacheln wie heute, Rüsttaste
     und Stillstandsgrund starten mit einem Tippen.
+
+## 11. Vom Anwender entschieden (05.12.2026)
+
+Antwort „Passt, Plan und Bau“ – Plan und Bau ohne erneutes Vorlegen. Zu den fünf Fragen aus
+Abschnitt 9:
+
+1. **Am 12.12. muss Paket 1 laufen:** Störung, Ticket, Stillstand und Rüsten als Assistent.
+   Wird es knapp, bleiben in dieser Reihenfolge erst **Nachtragen**, dann **Rüsten**, dann
+   **Stillstand** auf der heutigen Seite (Bauordnung aus Abschnitt 10 Punkt 5: Muster →
+   Störung → Ticket → Stillstand → Rüsten → Nachtragen).
+2. **Start:** Die Kacheln kommen wie heute nach „Neu“; nach „Fertig“ geht es zurück zur
+   **Startseite** (`/terminal/info`).
+3. **Material:** später ein **eigener kurzer Assistent „Entnahme für diese Anlage“** – nicht
+   in Paket 1. In Paket 1 bleibt der Sprung in die PDH-Seite „Material buchen“.
+4. **Wartungen:** Starten und Fertig melden am Terminal – in **Paket 2**.
+5. **Ein Tippen startet:** Rüsttaste und Stillstandsgrund starten weiter mit einem Tippen,
+   ohne Schritt „Prüfen“ davor.
