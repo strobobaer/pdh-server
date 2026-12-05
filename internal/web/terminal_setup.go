@@ -118,8 +118,9 @@ var terminalSetupDone = map[string]string{"start": "Rüsten gestartet.", "finish
 
 // terminalSetupReply ordnet die Hinweiskennung des Formularwegs (setupNotice) Status und Antwort des Assistenten zu:
 // "" bzw. added → 200; same/none → 409 und gone → 422 am Schritt taste (die Seite lädt die Anlage neu); rate → 429;
-// badtime → 422; sonst 500. Beim Nachtragen (act add) gehört gone zum Schritt nachtaste und badtime zum Schritt beginn.
-// Die Texte kommen aus setupNotice.
+// badtime → 422; sonst 500. Beim Nachtragen (act add) gehört gone zum Schritt nachtaste und badtime zum Schritt beginn;
+// same/none, rate und der allgemeine Fehler nennen dort den Schritt pruefen statt taste (terminalSetupStay), damit der Bediener im
+// Weg Nachtragen bleibt. Die Texte kommen aus setupNotice, nur badtime hat im Assistenten einen eigenen Satz (terminalSetupBadTimeAdd).
 func terminalSetupReply(act, code string) (int, terminalWizReply) {
 	switch code {
 	case "", "added":
@@ -220,7 +221,7 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 		terminalWizSend(w, status, terminalWizReply{Step: step, Error: text})
 	}
 	if _, err := terminalOnceKeyRead(w, r); err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
-		fail(http.StatusBadRequest, stay,setupNotice("de", "err"))
+		fail(http.StatusBadRequest, stay, setupNotice("de", "err"))
 		return
 	}
 	if !h.terminalDeviceSession(r) && !h.terminalSetupActor(r, uid, p.InfraID).Card {
