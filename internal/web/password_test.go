@@ -128,7 +128,7 @@ func TestPasswordPolicyPages(t *testing.T) {
 	if strings.Contains(out, `name="change_after_admin_reset" checked`) {
 		t.Error("Admin-Reset-Zwang ist aus, aber angehakt")
 	}
-	ud := renderPage(t, tmpl, "user_detail", UserDetailData{User: UserView{ID: "u1"}, CanEditCore: true, CanEditMaster: true,
+	ud := renderPage(t, tmpl, "user_detail", UserDetailData{User: UserView{ID: "u1"}, CanAccount: true, CanEditMaster: true,
 		AdminPasswordHint: "Richtlinie: mindestens 12 Zeichen. Die Person muss es bei der nächsten Anmeldung ändern.",
 		Password:          users.PasswordState{MustChange: true}})
 	for _, want := range []string{"Die Person muss es bei der nächsten Anmeldung ändern.", "Wechsel bei nächster Anmeldung", `hx-post="/users/u1/password-change"`} {

@@ -2162,5 +2162,8 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Not deleted – there is still stock here: %s. Transfer or book it out first.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Your sign-in has expired. Please sign in again or reopen the assistant.",
  "Die reservierten Teile konnten nicht geladen werden.": "The reserved parts could not be loaded.",
- "Erneut laden": "Load again"
+ "Erneut laden": "Load again",
+ "Anmeldedaten ändert die Benutzerverwaltung. Auch Rolle, Gruppen und die übrigen Angaben pflegt sie.": "Sign-in details are changed by user administration, which also maintains the role, groups and the other details.",
+ "„%s“ ändert bei dieser Person nur die Benutzerverwaltung. Es wurde nichts gespeichert.": "“%s” can only be changed by user administration for this person. Nothing was saved.",
+ "Vorname und Nachname sind Pflichtfelder": "First name and last name are required"
 }

@@ -2162,5 +2162,8 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Silinmedi – burada hâlâ stok var: %s. Önce taşı veya çıkışını yap.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Oturumun süresi doldu. Lütfen yeniden oturum aç ya da asistanı yeniden aç.",
  "Die reservierten Teile konnten nicht geladen werden.": "Ayrılan parçalar yüklenemedi.",
- "Erneut laden": "Yeniden yükle"
+ "Erneut laden": "Yeniden yükle",
+ "Anmeldedaten ändert die Benutzerverwaltung. Auch Rolle, Gruppen und die übrigen Angaben pflegt sie.": "Oturum açma bilgilerini kullanıcı yönetimi değiştirir. Rolü, grupları ve diğer bilgileri de o yönetir.",
+ "„%s“ ändert bei dieser Person nur die Benutzerverwaltung. Es wurde nichts gespeichert.": "“%s” bu kişide yalnızca kullanıcı yönetimi tarafından değiştirilebilir. Hiçbir şey kaydedilmedi.",
+ "Vorname und Nachname sind Pflichtfelder": "Ad ve soyad zorunlu alanlardır"
 }

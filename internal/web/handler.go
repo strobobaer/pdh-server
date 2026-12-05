@@ -3699,8 +3699,10 @@ type UserView struct {
 	Department      string
 	Phone           string
 	Active          bool
-	CanManage       bool // ob der angemeldete Benutzer diesen Nutzer laut Rollenhierarchie verwalten darf (inkl. Rolle/Deaktivieren)
-	CanEditProfile  bool // CanManage ODER dieser Nutzer ist ein (indirekter) Unteruser - erlaubt nur die Profil-Bearbeitung, keine Rollenaenderung
+	HasCard         bool // Karte hinterlegt; die Nummer selbst (RFIDUID) nur bei CanAccount
+	CanManage       bool // „Benutzer verwalten“ und höherer Rang: Rolle ändern, deaktivieren
+	CanAccount      bool // darf das Konto verwalten (mayManageAccount): Anmeldedaten sehen und ändern
+	CanEditProfile  bool // CanAccount ODER dieser Nutzer ist ein (indirekter) Unteruser (user_team.go)
 	ManagerID       string
 	ManagerName     string
 
@@ -3746,7 +3748,7 @@ func avatarFor(firstName, lastName string) (initials, bg string) {
 	return initials, bg
 }
 
-func (h *Handler) userView(actorRoleKey string, u *users.User, roleLabels, userNames map[string]string, subordinateIDs map[string]bool) UserView {
+func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames map[string]string, subordinateIDs map[string]bool) UserView {
 	roleClasses := map[users.Role]string{
 		"admin": "b-red", "manager": "b-blue", "technician": "b-green",
 		"worker": "b-gray", "viewer": "b-gray",
@@ -3761,12 +3763,18 @@ func (h *Handler) userView(actorRoleKey string, u *users.User, roleLabels, userN
 	if label == "" {
 		label = string(u.Role)
 	}
-	canManage := h.rbac.Outranks(actorRoleKey, string(u.Role))
+	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role))
+	canAccount := h.mayManageAccount(r, u.ID, string(u.Role))
 	managerID := derefOr(u.ManagerID, "")
+	// Kartennummer und Nextcloud-Kennung gehören zur Anmeldung: nur für die Verwaltung dieses Kontos
+	card, nextcloudID := "", ""
+	if canAccount {
+		card, nextcloudID = derefOr(u.RFIDUID, ""), u.NextcloudUserID
+	}
 
 	return UserView{
 		ID: u.ID, Username: u.Username, Email: u.Email,
-		NextcloudUserID: u.NextcloudUserID,
+		NextcloudUserID: nextcloudID,
 		FirstName:       u.FirstName, LastName: u.LastName,
 		FullName: u.FirstName + " " + u.LastName,
 		Initials: initials, AvatarBg: bg,
@@ -3774,10 +3782,12 @@ func (h *Handler) userView(actorRoleKey string, u *users.User, roleLabels, userN
 		RoleLabel:    label,
 		RoleClass:    roleClass,
 		IsSystemUser: u.IsSystemUser,
-		RFIDUID:      derefOr(u.RFIDUID, ""),
+		RFIDUID:      card,
+		HasCard:      derefOr(u.RFIDUID, "") != "",
 		Department:   u.Department, Phone: u.Phone, Active: u.Active,
 		CanManage:      canManage,
-		CanEditProfile: canManage || subordinateIDs[u.ID],
+		CanAccount:     canAccount,
+		CanEditProfile: canAccount || subordinateIDs[u.ID],
 		ManagerID:      managerID,
 		ManagerName:    userNames[managerID],
 		OnCallDuty:     u.OnCallDuty, ShiftLocksmith1: u.ShiftLocksmith1, ShiftLocksmith2: u.ShiftLocksmith2,
@@ -3798,10 +3808,6 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	if !canFullyManage && len(subordinateSet) == 0 {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
-	}
-	if canFullyManage {
-		// Benutzerverwaltung darf das eigene Konto immer bearbeiten
-		subordinateSet[actor.ID] = true
 	}
 
 	filter := r.URL.Query().Get("role")
@@ -3858,7 +3864,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			if (filter == "" || string(u.Role) == filter) &&
 				(deptFilter == "" || strings.EqualFold(strings.TrimSpace(u.Department), deptFilter)) &&
 				(groupMembers == nil || groupMembers[u.ID]) {
-				data.Users = append(data.Users, h.userView(actorRoleKey, u, roleLabelByKey, userNames, subordinateSet))
+				data.Users = append(data.Users, h.userView(r, u, roleLabelByKey, userNames, subordinateSet))
 			}
 		}
 		avatars := h.avatarPaths(r.Context())
@@ -3913,24 +3919,25 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	actor := getUser(r)
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	username := strings.TrimSpace(r.FormValue("username"))
 	email := strings.TrimSpace(r.FormValue("email"))
 	firstName := strings.TrimSpace(r.FormValue("first_name"))
 	lastName := strings.TrimSpace(r.FormValue("last_name"))
 	password := r.FormValue("password")
-	if username == "" || email == "" || firstName == "" || lastName == "" {
+	missing := func() bool {
+		if username != "" && email != "" && firstName != "" && lastName != "" {
+			return false
+		}
 		http.Error(w, "Vorname, Nachname, Benutzername und E-Mail sind Pflichtfelder", http.StatusBadRequest)
-		return
+		return true
 	}
 	roleValue := strings.TrimSpace(r.FormValue("role"))
 	canFullyManage := h.canManageUsers(r)
 
-	// common setzt die Profilfelder, die sowohl volle Verwalter als auch
-	// Vorgesetzte (fuer ihre Unteruser) aendern duerfen. Rolle und
-	// Benutzername sind bewusst NICHT enthalten: die Rolle wird separat
-	// ueber die Rang-Hierarchie freigegeben (siehe unten), der
+	// common setzt die Felder, die nur die Verwaltung des Kontos schreibt (Vorgesetzte:
+	// saveTeamProfile, user_team.go). Rolle und Benutzername sind bewusst NICHT
+	// enthalten: die Rolle wird separat ueber die Rang-Hierarchie freigegeben (siehe unten), der
 	// Benutzername ist nach dem Anlegen nicht mehr aenderbar.
 	common := func(u *users.User, managerID *string) {
 		u.Email = email
@@ -3956,6 +3963,9 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		// bestehender Personen.
 		if !canFullyManage {
 			http.Error(w, "keine berechtigung", http.StatusForbidden)
+			return
+		}
+		if missing() {
 			return
 		}
 		if roleValue == "" {
@@ -4005,26 +4015,23 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	// Hierarchie: eine Rolle darf nur Benutzer und Rollen mit echt
-	// niedrigerem Rang verwalten (Ausnahme: die ranghoechste Rolle darf
-	// auch Gleichrangige verwalten) - siehe rbac.Service.Outranks.
-	// Wer die Benutzerverwaltung hat, darf auch das eigene Konto pflegen - auch
-	// wenn die eigene Rolle nicht als ranghoechste eingetragen ist.
-	canManageThisUser := canFullyManage && (h.outranksRole(r, string(currentUser.Role)) || currentUser.ID == actor.ID)
-	if !canManageThisUser {
-		// Zweite, unabhaengige Zugriffsart: jeder darf seine direkten und
-		// indirekten Unteruser bearbeiten (Profilfelder), unabhaengig von
-		// system.manage_users und der Rang-Hierarchie - aber ohne die
-		// Rolle aendern zu duerfen (siehe unten).
-		isSubordinate, subErr := h.users.IsSubordinate(ctx, actor.ID, userID)
-		if subErr != nil || !isSubordinate {
-			http.Error(w, "keine berechtigung, diesen Benutzer zu bearbeiten", http.StatusForbidden)
-			return
-		}
+	// Verwalten (Recht und Rang, mayManageAccount) oder nur Vorgesetzter: dann allein die
+	// Felder aus user_team.go, Anmeldedaten und Rolle bleiben.
+	_, mayEdit, manage, _ := h.userAccess(r, userID, string(currentUser.Role))
+	if !mayEdit {
+		http.Error(w, "keine berechtigung, diesen Benutzer zu bearbeiten", http.StatusForbidden)
+		return
+	}
+	if !manage {
+		h.saveTeamProfile(w, r, currentUser)
+		return
+	}
+	if missing() {
+		return
 	}
 
 	role := currentUser.Role
-	if canManageThisUser && roleValue != "" {
+	if roleValue != "" {
 		newRole := users.Role(roleValue)
 		if newRole != currentUser.Role {
 			if !h.outranksRole(r, string(newRole)) {
@@ -4174,6 +4181,13 @@ func (h *Handler) actorIsAdmin(r *http.Request) bool {
 func (h *Handler) canManageUsers(r *http.Request) bool {
 	u := getUser(r)
 	return h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_users")
+}
+
+// mayManageAccount: darf die angemeldete Person dieses Konto verwalten? „Benutzer verwalten“ und
+// echt höherer Rang (Ausnahme: die ranghöchste Rolle verwaltet auch Gleichrangige, rbac.Outranks).
+// Wer das Recht hat, pflegt auch das eigene Konto. Vorgesetzter zu sein genügt nie (user_team.go).
+func (h *Handler) mayManageAccount(r *http.Request, targetID, targetRole string) bool {
+	return h.canManageUsers(r) && (getUser(r).ID == targetID || h.outranksRole(r, targetRole))
 }
 
 // outranksRole prueft, ob der angemeldete Benutzer die uebergebene Rolle

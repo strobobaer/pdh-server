@@ -2162,5 +2162,8 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Не е избришано – тука сè уште има залиха: %s. Прво премести или одјави.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Најавата истече. Најавете се повторно или отворете го асистентот повторно.",
  "Die reservierten Teile konnten nicht geladen werden.": "Резервираните делови не можеа да се вчитаат.",
- "Erneut laden": "Вчитај повторно"
+ "Erneut laden": "Вчитај повторно",
+ "Anmeldedaten ändert die Benutzerverwaltung. Auch Rolle, Gruppen und die übrigen Angaben pflegt sie.": "Податоците за најава ги менува управувањето со корисници. Тоа ги одржува и улогата, групите и другите податоци.",
+ "„%s“ ändert bei dieser Person nur die Benutzerverwaltung. Es wurde nichts gespeichert.": "„%s“ кај ова лице може да го менува само управувањето со корисници. Ништо не е зачувано.",
+ "Vorname und Nachname sind Pflichtfelder": "Името и презимето се задолжителни полиња"
 }

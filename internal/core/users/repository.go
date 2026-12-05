@@ -220,10 +220,23 @@ func (r *Repository) Update(ctx context.Context, u *User) error {
 	return err
 }
 
+// UpdateTeamProfile speichert nur, was Vorgesetzte an ihren Mitarbeitenden aendern duerfen
+// (internal/web/user_team.go). Anmeldedaten, Rolle und Systembenutzer stehen bewusst nicht in der
+// Anweisung: Aendert die Benutzerverwaltung sie gleichzeitig, gewinnt sie.
+func (r *Repository) UpdateTeamProfile(ctx context.Context, u *User) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET first_name=$1, last_name=$2, department=$3, phone=$4, manager_id=$5,
+		on_call_duty=$6, shift_locksmith_1=$7, shift_locksmith_2=$8, sharpening=$9, heating_fill=$10, shift_leader=$11, updated_at=NOW()
+		WHERE id=$12 AND active`,
+		u.FirstName, u.LastName, u.Department, u.Phone, u.ManagerID,
+		u.OnCallDuty, u.ShiftLocksmith1, u.ShiftLocksmith2, u.Sharpening, u.HeatingFill, u.ShiftLeader, u.ID)
+	return err
+}
+
 // IsSubordinate prueft, ob targetID ein direkter oder indirekter
 // Unteruser von managerID ist (rekursiv ueber manager_id) - Grundlage
 // fuer "jeder darf seine Unteruser und deren Unteruser bearbeiten",
-// unabhaengig von Rolle/system.manage_users.
+// unabhaengig von Rolle/system.manage_users - aber nur die Felder aus
+// UpdateTeamProfile.
 func (r *Repository) IsSubordinate(ctx context.Context, managerID, targetID string) (bool, error) {
 	if managerID == "" || targetID == "" || managerID == targetID {
 		return false, nil

@@ -187,6 +187,11 @@ func (s *Service) Update(ctx context.Context, u *User) error {
 	return s.repo.Update(ctx, u)
 }
 
+// UpdateTeamProfile: Felder, die Vorgesetzte an ihren Mitarbeitenden aendern duerfen.
+func (s *Service) UpdateTeamProfile(ctx context.Context, u *User) error {
+	return s.repo.UpdateTeamProfile(ctx, u)
+}
+
 // UpdateWithPassword speichert das Profil; ein vom Administrator gesetztes
 // Passwort muss (je nach Richtlinie) bei der naechsten Anmeldung geaendert werden.
 func (s *Service) UpdateWithPassword(ctx context.Context, u *User, password string) error {

@@ -10,7 +10,7 @@ func TestTerminalLocationOnUserDetail(t *testing.T) {
 	d := UserDetailData{
 		User:   UserView{ID: "u9", Username: "terminal1", FirstName: "Terminal", LastName: "Halle 2", RoleValue: "worker", RoleLabel: "Werker", IsSystemUser: true},
 		Master: userMaster{Language: "de", TerminalInfraID: "i-42", TerminalInfraPath: "Werk › Halle 2 › Linie 3"},
-		CanEditMaster: true, CanBroker: true,
+		CanEditMaster: true, CanAccount: true,
 	}
 	out := renderPage(t, tmpl, "user_detail", d)
 	for _, want := range []string{`name="terminal_infrastructure_id" value="i-42"`, "Standort des Terminals", "Werk › Halle 2 › Linie 3", `href="/infrastructure/i-42"`, "Terminal-Standort"} {
@@ -19,7 +19,7 @@ func TestTerminalLocationOnUserDetail(t *testing.T) {
 		}
 	}
 	// ohne Benutzerverwaltung: keine Auswahl (nur Anzeige)
-	d.CanBroker = false
+	d.CanAccount = false
 	if out := renderPage(t, tmpl, "user_detail", d); strings.Contains(out, `name="terminal_infrastructure_id"`) {
 		t.Error("Terminal-Standort ohne Berechtigung änderbar")
 	}

@@ -32,7 +32,7 @@ func TestOrgUnitsPageRenders(t *testing.T) {
 func TestUserDetailGroupsAndDepartment(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	d := UserDetailData{User: UserView{ID: "u1", Username: "eva", Department: "Alt"}, Master: userMaster{Language: "de"},
-		CanEditMaster: true, Departments: []string{"Elektro"},
+		CanEditMaster: true, CanAccount: true, Departments: []string{"Elektro"},
 		Groups:    []UserGroupRef{{ID: "g1", Name: "Ersthelfer"}},
 		AllGroups: []groupView{{ID: "g1", Name: "Ersthelfer"}, {ID: "g2", Name: "Frühschicht"}}}
 	out := renderPage(t, tmpl, "user_detail", d)

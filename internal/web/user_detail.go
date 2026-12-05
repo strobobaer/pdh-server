@@ -18,7 +18,7 @@ import (
 // Benutzer-Detailseite (/users/{id}) mit Reitern: Uebersicht, Stammdaten,
 // Privat, Zustaendigkeiten, Feldsaetze, Historie.
 // Zugriff: Benutzerverwaltung (system.manage_users), Vorgesetzte fuer ihre
-// (in)direkten Mitarbeiter und jede Person fuer sich selbst.
+// (in)direkten Mitarbeiter (nur die Felder aus user_team.go) und jede Person fuer sich selbst.
 // Private Daten: Berechtigung users.private_data (Standard Admin/Manager)
 // oder die Person selbst.
 
@@ -72,9 +72,8 @@ type UserDetailData struct {
 	PasswordHint        string              // Richtlinie fuer das eigene Passwort
 	AdminPasswordHint   string              // Richtlinie + Wechselzwang beim Setzen durch die Verwaltung
 	Password            users.PasswordState // Wechsel faellig? (Benutzerstamm)
-	CanEditMaster       bool
-	CanEditCore         bool                // Grunddaten-Dialog in der Benutzerliste
-	CanBroker           bool                // Broker-Rollen vergeben (nur Benutzerverwaltung)
+	CanEditMaster       bool                // Reiter Stammdaten: Verwaltung des Kontos oder Vorgesetzte (wenige Felder)
+	CanAccount          bool                // darf das Konto verwalten (mayManageAccount): Anmeldedaten, Rolle, Gruppen, Broker, Terminal
 	PINSet              bool                // Benutzer hat eine Terminal-PIN (die PIN selbst ist nie lesbar)
 	PINLockedUntil      string              // "HH:MM", wenn die PIN gesperrt ist
 	CanSetPIN           bool                // PIN setzen/entfernen (Benutzerverwaltung, Rang über dem Ziel)
@@ -114,16 +113,16 @@ type UserDetailData struct {
 	AllGroups           []groupView    // Auswahl (nur mit Bearbeitungsrecht)
 }
 
-// userAccess ermittelt die Rechte des angemeldeten Benutzers auf targetID.
-func (h *Handler) userAccess(r *http.Request, targetID, targetRole string) (view, editMaster, editCore, self bool) {
+// userAccess ermittelt die Rechte des angemeldeten Benutzers auf targetID. editMaster: Stammdaten
+// öffnen und speichern (Verwaltung oder Vorgesetzte); manage: das Konto verwalten. Ohne manage gelten
+// nur die Felder aus user_team.go.
+func (h *Handler) userAccess(r *http.Request, targetID, targetRole string) (view, editMaster, manage, self bool) {
 	actor := getUser(r)
 	self = actor.ID == targetID
-	full := h.canManageUsers(r)
 	sub, _ := h.users.IsSubordinate(r.Context(), actor.ID, targetID)
-	// Benutzerverwaltung darf auch das eigene Konto voll pflegen
-	editCore = (full && (h.outranksRole(r, targetRole) || self)) || sub
-	editMaster = editCore
-	view = self || full || sub
+	manage = h.mayManageAccount(r, targetID, targetRole)
+	editMaster = manage || sub
+	view = self || h.canManageUsers(r) || sub
 	return
 }
 
@@ -147,12 +146,11 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/users", http.StatusFound)
 		return
 	}
-	view, editMaster, editCore, self := h.userAccess(r, id, string(u.Role))
+	view, editMaster, manage, self := h.userAccess(r, id, string(u.Role))
 	if !view {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
-	actor := getUser(r)
 	userNames := map[string]string{}
 	for _, o := range h.userOptions(ctx) {
 		userNames[o.ID] = o.Name
@@ -161,9 +159,8 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 	d := UserDetailData{
 		BaseData: h.baseData(r, "users", strings.TrimSpace(u.FirstName+" "+u.LastName), "Team"),
 		Tab:      q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"),
-		User:   h.userView(string(actor.Role), u, h.roleLabelMap(ctx), userNames, map[string]bool{}),
-		IsSelf: self, HasPassword: self && u.PasswordHash != "", CanEditMaster: editMaster, CanEditCore: editCore,
-		CanBroker:      h.canManageUsers(r),
+		User:   h.userView(r, u, h.roleLabelMap(ctx), userNames, map[string]bool{}),
+		IsSelf: self, HasPassword: self && u.PasswordHash != "", CanEditMaster: editMaster, CanAccount: manage,
 		CanSetPIN:      h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))),
 		CanDevices:     u.IsSystemUser && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)),
 		Boards:         h.listLeitstaende(ctx),
@@ -190,7 +187,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 			h.pkiRevealNew(ctx, d.MyCerts, q.Get("new"))
 		}
 	}
-	if d.CanMailSettings = self || editMaster; d.CanMailSettings && h.db != nil {
+	if d.CanMailSettings = self || manage; d.CanMailSettings && h.db != nil {
 		_ = h.db.QueryRow(ctx, `SELECT mail_notifications FROM users WHERE id = $1::uuid`, id).Scan(&d.MailNotifications)
 		d.MailReady = h.mailConfigured()
 	}
@@ -234,9 +231,11 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Quals, d.QualWarn = h.loadUserQualifications(ctx, id, d.CanPrivate)
 	d.QualKinds = qualKinds
-	if editCore {
+	if editMaster {
 		d.ManagerOptions = h.userOptions(ctx)
-		d.CanChangeRole = h.canManageUsers(r) && (h.outranksRole(r, string(u.Role)) || self)
+	}
+	if manage {
+		d.CanChangeRole = true
 		if roles, err := h.rbac.ListRoles(ctx); err == nil {
 			for _, ro := range roles {
 				// Admin-Rolle nur fuer Admins waehlbar
@@ -249,7 +248,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 	d.Departments = h.departmentNames(ctx)
 	d.Groups = h.userGroups(ctx, d.User.ID)
 	d.User.AvatarURL = h.userAvatarURL(ctx, d.User.ID)
-	if d.CanEditMaster {
+	if d.CanAccount {
 		d.AllGroups = h.loadGroups(ctx)
 	}
 	h.render(w, "user_detail", d)
@@ -422,8 +421,8 @@ func optDate(v string) (interface{}, error) {
 	return v, nil
 }
 
-// UserMasterSaveWeb speichert die betrieblichen Stammdaten (und - nur fuer
-// die Benutzerverwaltung - die Broker-Rollen).
+// UserMasterSaveWeb speichert die Stammdaten. Vorgesetzte ohne Verwaltungsrecht an diesem Konto
+// aendern nur die Felder aus user_team.go.
 func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
@@ -432,13 +431,17 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	_, editMaster, _, _ := h.userAccess(r, id, string(u.Role))
+	_, editMaster, manage, _ := h.userAccess(r, id, string(u.Role))
 	if !editMaster {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
 		userRedirect(w, r, id, "master", "", errors.New("Formular konnte nicht gelesen werden"))
+		return
+	}
+	// Vorgesetzte: gesperrte Felder mit anderem Wert ablehnen, bevor irgendetwas gespeichert ist
+	if !manage && !h.teamFieldsOK(w, r, u) {
 		return
 	}
 	// Grunddaten (Name, E-Mail, Rolle, Passwort, Vorgesetzte/r, Qualifikationen)
@@ -464,7 +467,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Rückkehrzeit des Terminals vorab prüfen (nur Benutzerverwaltung, nur System-Benutzer)
 	idleSent := false
-	if _, sent := r.Form["terminal_idle_seconds"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_idle_seconds"]; sent && manage {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -483,7 +486,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Anmeldeart des Terminals vorab prüfen (nur Benutzerverwaltung, nur System-Benutzer, nur wenn das Feld gesendet wurde)
 	loginSent := false
-	if _, sent := r.Form["terminal_manual_login"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_manual_login"]; sent && manage {
 		if !validLoginKind(v("terminal_manual_login")) {
 			userRedirect(w, r, id, "master", "", errTerminalLoginKind)
 			return
@@ -499,7 +502,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Benachrichtigung beim Kartenlesen (nur Benutzerverwaltung, nur System-Benutzer; ältere Formulare senden den Marker nicht)
 	notifySent := false
 	var notifyKinds []string
-	if _, sent := r.Form["terminal_card_notify_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_card_notify_sent"]; sent && manage {
 		var err error
 		if notifyKinds, err = normalizeCardNotify(r.Form["terminal_card_notify"]); err != nil {
 			userRedirect(w, r, id, "master", "", err)
@@ -515,7 +518,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Globales Terminal (Infobildschirm): nur Benutzerverwaltung, nur System-Benutzer, nur mit Marker
 	globalSent := false
-	if _, sent := r.Form["terminal_global_screen_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_global_screen_sent"]; sent && manage {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -526,7 +529,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Folienschau als Bildschirmschoner: eigener Marker, damit ein Formular ohne das Feld den Wert nicht zurücksetzt
 	saverSent := false
-	if _, sent := r.Form["terminal_saver_slides_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_saver_slides_sent"]; sent && manage {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -537,7 +540,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Funktionen-Schalter und Farbschema (eigener Marker: ein Formular ohne die Felder ändert nichts)
 	fnSent := false
-	if _, sent := r.Form["terminal_fn_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_fn_sent"]; sent && manage {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -549,7 +552,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Schichtplan beim Öffnen: eigener Marker, nur Benutzerverwaltung, nur Systembenutzer; der Plan wird geprüft,
 	// bevor irgendein Feld gespeichert wird (kein Teilstand)
 	shiftPlanSent := false
-	if _, sent := r.Form["terminal_shift_plan_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_shift_plan_sent"]; sent && manage {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -577,11 +580,16 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	old := h.loadUserMaster(ctx, id)
 	brokerT, brokerF, brokerA, brokerM := old.BrokerTickets, old.BrokerFaults, old.BrokerTasks, old.BrokerMaintenance
-	if h.canManageUsers(r) {
+	if manage {
 		brokerT, brokerF = r.FormValue("broker_tickets") == "on", r.FormValue("broker_faults") == "on"
 		brokerA, brokerM = r.FormValue("broker_tasks") == "on", r.FormValue("broker_maintenance") == "on"
 	}
-	if _, err := h.db.Exec(ctx, `
+	if !manage {
+		if err := h.saveTeamPhones(r, id); err != nil {
+			userRedirect(w, r, id, "master", "", err)
+			return
+		}
+	} else if _, err := h.db.Exec(ctx, `
 		UPDATE users SET personnel_no=$1, job_title=$2, cost_center_id=NULLIF($3, '')::uuid, work_location=$4,
 		       phone_internal=$5, phone_mobile=$6, entry_date=$7::date, exit_date=$8::date, language=$9, master_notes=$10,
 		       broker_tickets=$11, broker_faults=$12, broker_tasks=$14, broker_maintenance=$15, updated_at=NOW()
@@ -592,7 +600,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Live-Übersetzung: an/aus und Zielsprache (leer = Sprache der Oberfläche)
-	if r.FormValue("lt_submitted") == "1" {
+	if manage && r.FormValue("lt_submitted") == "1" {
 		target := v("translate_lang")
 		if _, ok := translateLangByCode(target); !ok {
 			target = ""
@@ -604,7 +612,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Terminal-Standort: nur Benutzerverwaltung, nur fuer Systembenutzer
-	if _, sent := r.Form["terminal_infrastructure_id"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_infrastructure_id"]; sent && manage {
 		if _, err := h.db.Exec(ctx, `
 			UPDATE users SET terminal_infrastructure_id = CASE WHEN is_system_user THEN NULLIF($1, '')::uuid END
 			WHERE id = $2::uuid`, v("terminal_infrastructure_id"), id); err != nil {
@@ -723,7 +731,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Freier Terminal-Benutzer: eigener Marker, nur Benutzerverwaltung, nur Systembenutzer
-	if _, sent := r.Form["terminal_free_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_free_sent"]; sent && manage {
 		sys, err := h.isTerminalUser(ctx, id)
 		if err == nil && sys {
 			err = h.saveTerminalFree(ctx, id, r.FormValue("terminal_free") == "on", getUser(r).ID)
@@ -735,7 +743,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Personenauswahl am Terminal (zusätzliche Quellen): eigener Marker, nur Benutzerverwaltung, nur Terminals
-	if _, sent := r.Form["terminal_pick_sent"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["terminal_pick_sent"]; sent && manage {
 		sys, err := h.isTerminalUser(ctx, id)
 		if err == nil && sys {
 			err = h.saveTerminalPickSources(ctx, id, r.Form["terminal_pick_groups"], r.Form["terminal_pick_depts"], r.Form["terminal_pick_people"], getUser(r).ID)
@@ -750,7 +758,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Leitstand des Terminals: direkt gewählt geht vor Gruppe/Abteilung
-	if _, sent := r.Form["leitstand_id"]; sent && h.canManageUsers(r) {
+	if _, sent := r.Form["leitstand_id"]; sent && manage {
 		if _, err := h.db.Exec(ctx, `
 			UPDATE users SET leitstand_id = CASE WHEN is_system_user THEN NULLIF($1, '')::uuid END
 			WHERE id = $2::uuid`, v("leitstand_id"), id); err != nil {
