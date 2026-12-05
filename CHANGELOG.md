@@ -16,6 +16,8 @@ im Kapitel „Versionen & Updates“ an.
 - Die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren an einer Anlage nennt nur noch Vorgänge, die du ansehen darfst; einen Bezug auf einen anderen Vorgang lehnt das PDH beim Speichern ab.
 - Die Filter der Anlagen-Historie zeigen nur noch Arten, die du ansehen darfst.
 - Filter und Zähler „Projekte“ der Anlagen-Historie siehst du nur noch mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist.
+- Ist deine Rolle auf eine Abteilung begrenzt, zeigt die Anlagen-Historie keine Titel und Nummern von Vorgängen anderer Abteilungen mehr – auch nicht über gebuchte Ersatzteile, Maßnahmen, Kommentare, die Suche, die Zähler oder den Export.
+- Wird ein Bezug beim Kommentieren abgelehnt, lautet die Meldung immer gleich, und Fehler der Datenbank erscheinen in der Anlagen-Historie nur noch als allgemeiner Hinweis.
 
 ## [0.82.113] – 2026-12-05
 

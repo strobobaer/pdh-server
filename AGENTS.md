@@ -2252,7 +2252,12 @@ und 3 drückt bis auf Weiteres der Anwender.
     CSV mit einer Rolle ohne `faults.view`/`maintenance.view` ohne deren Vorgänge; 32 Ansichten
     ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt. **0.82.114**:
     Auswahlfeld „Bezug zu einem Vorgang“ und Filter-Haken der Anlagen-Historie folgen derselben
-    Regel; Projekte-Zähler nur mit Sicht. Bestand, offen: Detailseiten der Vorgänge prüfen kein
+    Regel; Projekte-Zähler nur mit Sicht; die Abteilungsgrenze der Rolle wirkt in der Abfrage der
+    Anlagen-Historie (auch Ersatzteile, Maßnahmen, Kommentare mit Bezug, Zähler, Suche, CSV) statt
+    in einem Nachfilter, abgelehnte Bezüge haben eine einheitliche Meldung. Frage an den Anwender:
+    Das Kennzeichen „Rüsten“/„Störung durch Rüsten“ im Kopf der Anlagenseite erscheint auch ohne
+    `setup.view` (Zustand der Anlage) – so lassen oder an das Recht binden? Bestand, offen:
+    Detailseiten der Vorgänge prüfen kein
     Ansichtsrecht (Paket „Ansichtsrechte mit Abteilungsebene“, Entwurf wartet auf Antworten);
     Rechte, die per SQL gesetzt werden, greifen erst nach einer Rechteänderung über die
     Oberfläche (Zwischenspeicher).
