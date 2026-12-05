@@ -1108,6 +1108,12 @@ document.body.addEventListener('htmx:beforeRequest', (event) => {
 document.body.addEventListener('htmx:xhr:progress', (event) => {
   if(event.detail && event.detail.lengthComputable && event.detail.total > 0) pdhStatusProgress(event.detail.loaded / event.detail.total * 95);
 });
+// Anmeldung abgelaufen: Die Antwort ist der Leitstand. Nichts davon einsetzen, und die Anfrage gilt als
+// gescheitert (event.detail.successful) – Vorlagen laden dann nicht neu und melden keinen Erfolg.
+document.body.addEventListener('htmx:beforeSwap', (event) => {
+  const d = event.detail;
+  if(d && d.xhr && pdhLoggedOut(d.xhr.responseURL)) { d.shouldSwap = false; d.isError = true; }
+});
 document.body.addEventListener('htmx:afterRequest', (event) => {
   const xhr = event.detail && event.detail.xhr, head = xhr && xhr.getResponseHeader('X-PDH-Error');
   if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }

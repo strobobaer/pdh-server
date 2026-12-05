@@ -397,8 +397,18 @@
     keepNotes('');
     location.href = data.back || '/inventory';
   }
+  // signedIn: gilt die Anmeldung noch? Sonst landete das Formular am Leitstand und die Eingaben wären weg.
+  // Keine Antwort (auch nach 8 s nicht) hält nichts auf – dann entscheidet der Server.
+  function signedIn() {
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, tmo = null;
+    var ask = fetch(PART, { credentials: 'same-origin', pdhQuiet: true, signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { return !r.redirected; }, function () { return true; });
+    var late = new Promise(function (ok) { tmo = setTimeout(function () { ok(true); if (ctl) ctl.abort(); }, 8000); });
+    return Promise.race([ask, late]).then(function (ok) { clearTimeout(tmo); return ok; });
+  }
   var sending = false;
   form.addEventListener('submit', function (e) {
+    e.preventDefault(); // abgesendet wird unten, wenn die Anmeldung noch gilt
     flushDraw(); // zurückgestellte Scan-Zeilen ins Formular, bevor es gesendet wird
     var msg = '';
     if (scansOpen > 0) msg = T('Ein Scan wird noch verarbeitet. Bitte kurz warten.');
@@ -408,7 +418,6 @@
     else if (rows.some(function (r) { var x = warnFor(r); return x && x.level === 'err'; })) msg = T('Bitte die markierten Positionen prüfen');
     else if (['out', 'reserve', 'return'].indexOf(art()) >= 0 && target() === 'record' && !refHidden.value) msg = T('Bitte den Vorgang oder die Anlage wählen');
     if (msg || sending) {
-      e.preventDefault();
       if (msg) {
         if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', msg);
         else window.alert(msg);
@@ -417,8 +426,17 @@
     }
     sending = true;
     keepNotes(notes.value.trim());
-    document.getElementById('mb-submit').disabled = true;
+    var btn = document.getElementById('mb-submit');
+    btn.disabled = true;
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
+    signedIn().then(function (ok) {
+      if (ok) { form.submit(); return; }
+      sending = false;
+      btn.disabled = false;
+      var gone = T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
+      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), 0, gone);
+      else window.alert(gone);
+    });
   });
 
   // Start: nach einem Erfolg Liste leeren, sonst gemerkte Positionen zurückholen, dann Vorbelegung

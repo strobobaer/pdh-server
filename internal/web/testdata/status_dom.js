@@ -108,6 +108,11 @@ const cases = {
     const p = load(), x = xhr(200, '<html>', HT); x.responseURL = 'https://pdh.example/global/'; htmx(p, x); eq('abgemeldet', p.see(), why('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
     const q = load(); htmx(q, xhr(403, 'nein', TX), { hasAttribute: a => a === 'data-quiet-denied', getAttribute: () => 'Keine Historie', replaceChildren() {} }); eq('leise abgelehnt', q.see().startsWith('error'), false);
   },
+  // sonst stünde der Leitstand in der Liste, und „nach dem Löschen neu laden“ führte dorthin
+  'htmx: abgelaufene Anmeldung tauscht nichts aus und gilt als Fehler': async () => {
+    const swap = (url, status) => { const p = load(), d = { xhr: Object.assign(xhr(status || 200, '<html>', HT), { responseURL: 'https://pdh.example' + url }), shouldSwap: true, isError: false }; p.fire('htmx:beforeSwap', d); return d.shouldSwap + ',' + d.isError; };
+    eq('Leitstand', swap('/global/'), 'false,true'); eq('Anmeldeseite', swap('/login?next=x'), 'false,true'); eq('normale Antwort', swap('/storage/1/delete-web'), 'true,false');
+  },
   'Warnung und Fehler füllen den Balken nie': async () => {
     const p = load(); p.api.setGlobalStatus('warn', 'Keine Detailansicht', 100, 'x'); eq('Warnung', p.see(), 'warn | Keine Detailansicht | x | 0%'); eq('Text im Balken', p.label(), 'Keine Detailansicht');
     p.api.setGlobalStatus('error', 'Nicht gespeichert', null, 'Grund'); eq('Fehler', p.see(), 'error | Nicht gespeichert | Grund | 0%'); eq('am Handy steht der Grund', p.label(), 'Grund');
