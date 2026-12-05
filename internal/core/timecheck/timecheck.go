@@ -106,6 +106,8 @@ type AfterWrite func(ctx context.Context, tx pgx.Tx, userID string, from, to tim
 type Writer struct {
 	pool  *pgxpool.Pool
 	after AfterWrite
+
+	beforeInsert func() // nur für Tests: läuft in Create nach der Vorprüfung, vor dem Anlegen
 }
 
 func New(pool *pgxpool.Pool) *Writer { return &Writer{pool: pool} }

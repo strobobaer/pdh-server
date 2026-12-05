@@ -117,38 +117,43 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 		if res.Skipped {
 			return nil
 		}
+		if w.beforeInsert != nil {
+			w.beforeInsert()
+		}
 		id, err := w.insert(ctx, tx, e, ws, we)
 		if err != nil {
 			return err
 		}
 		res.ID, res.StartedAt, res.EndedAt, res.Minutes = id, ws, we, minutesVal(ws, we)
+		from, to = minTime(from, ws), maxTime(to, endOrNow(we))
 		return nil
 	}
-	if o.StopRunning {
-		sp, err := tx.Begin(ctx) // SAVEPOINT
-		if err != nil {
-			return Result{}, err
-		}
+	if err := inSavepoint(ctx, tx, func(sp pgx.Tx) error {
 		if err := work(sp); err != nil {
-			_ = sp.Rollback(context.WithoutCancel(ctx))
-			return Result{}, err
+			return err
 		}
-		if err := sp.Commit(ctx); err != nil {
-			return Result{}, err
+		if res.Skipped && len(res.Stopped) == 0 {
+			return nil
 		}
-	} else if err := work(tx); err != nil {
-		return Result{}, err
-	}
-	if res.Skipped && len(res.Stopped) == 0 {
-		return res, nil
-	}
-	if !res.Skipped {
-		from, to = minTime(from, ws), maxTime(to, endOrNow(we))
-	}
-	if err := w.afterWrite(ctx, tx, e.UserID, from, to); err != nil {
+		return w.afterWrite(ctx, sp, e.UserID, from, to)
+	}); err != nil {
 		return Result{}, err
 	}
 	return res, nil
+}
+
+// inSavepoint führt fn in einem SAVEPOINT aus: bei einem Fehler wird darauf zurückgerollt, sodass
+// die äußere Transaktion ohne Teilzustand weiter benutzbar (auch bestätigbar) bleibt.
+func inSavepoint(ctx context.Context, tx pgx.Tx, fn func(sp pgx.Tx) error) error {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	if err := fn(sp); err != nil {
+		_ = sp.Rollback(context.WithoutCancel(ctx))
+		return err
+	}
+	return sp.Commit(ctx)
 }
 
 // Change ändert Beginn, Ende und Beschreibung. Bleiben die Zeiten gleich (auch bei einer Altzeile
@@ -228,27 +233,30 @@ func (w *Writer) Stop(ctx context.Context, tx pgx.Tx, id, owner string, at time.
 	if at.After(time.Now().Add(futureTolerance)) {
 		return Result{}, &database.Refusal{Msg: msgFuture}
 	}
-	chain, cf, ct, err := stopChain(ctx, tx, ri.userID, &runKey{id: id, start: ri.start}, ri.start)
-	if err != nil {
-		return Result{}, err
-	}
-	res := Result{ID: id, Stopped: chain}
-	from, to := ri.start, maxTime(at, time.Now()) // die Zeile lief: der Zeitraum reicht bis mindestens jetzt
-	if len(chain) > 0 {
-		from, to = minTime(from, cf), maxTime(to, ct)
-	}
-	gs, ge, short, ok, err := fit(ctx, tx, ri.userID, id, ri.start, &at, false)
-	if err != nil {
-		return Result{}, err
-	}
-	if !ok {
-		gs, ge, short, res.Skipped = ri.start, &ri.start, false, true
-	}
-	if err := update(ctx, tx, id, gs, ge, nil); err != nil {
-		return Result{}, err
-	}
-	res.StartedAt, res.EndedAt, res.Minutes, res.Shortened = gs, ge, minutesVal(gs, ge), short
-	if err := w.afterWrite(ctx, tx, ri.userID, from, to); err != nil {
+	var res Result
+	if err := inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+		chain, cf, ct, err := stopChain(ctx, sp, ri.userID, &runKey{id: id, start: ri.start}, ri.start)
+		if err != nil {
+			return err
+		}
+		res = Result{ID: id, Stopped: chain}
+		from, to := ri.start, maxTime(at, time.Now()) // die Zeile lief: der Zeitraum reicht bis mindestens jetzt
+		if len(chain) > 0 {
+			from, to = minTime(from, cf), maxTime(to, ct)
+		}
+		gs, ge, short, ok, err := fit(ctx, sp, ri.userID, id, ri.start, &at, false)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			gs, ge, short, res.Skipped = ri.start, &ri.start, false, true
+		}
+		if err := update(ctx, sp, id, gs, ge, nil); err != nil {
+			return err
+		}
+		res.StartedAt, res.EndedAt, res.Minutes, res.Shortened = gs, ge, minutesVal(gs, ge), short
+		return w.afterWrite(ctx, sp, ri.userID, from, to)
+	}); err != nil {
 		return Result{}, err
 	}
 	return res, nil
@@ -262,14 +270,21 @@ func (w *Writer) StopRunning(ctx context.Context, tx pgx.Tx, userID string, at t
 	if err := Lock(ctx, tx, userID); err != nil {
 		return nil, err
 	}
-	st, from, to, err := stopChain(ctx, tx, userID, nil, trunc(at))
-	if err != nil {
+	at = trunc(at)
+	if err := validate(at, nil, time.Now()); err != nil { // nur die Zukunft: at liegt nie vor sich selbst
 		return nil, err
 	}
-	if len(st) > 0 {
-		if err := w.afterWrite(ctx, tx, userID, from, to); err != nil {
-			return nil, err
+	var st []Stopped
+	if err := inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+		var from, to time.Time
+		var err error
+		st, from, to, err = stopChain(ctx, sp, userID, nil, at)
+		if err != nil || len(st) == 0 {
+			return err
 		}
+		return w.afterWrite(ctx, sp, userID, from, to)
+	}); err != nil {
+		return nil, err
 	}
 	return st, nil
 }
@@ -321,6 +336,9 @@ func stopChain(ctx context.Context, tx pgx.Tx, userID string, before *runKey, la
 		e := lastEnd
 		if i+1 < len(runs) {
 			e = runs[i+1].start
+		}
+		if e.After(lastEnd) { // nichts ragt über den Endpunkt der Kette hinaus (Create: nie in die neue Buchung)
+			e = lastEnd
 		}
 		if e.Before(r.start) {
 			e = r.start

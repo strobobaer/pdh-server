@@ -907,3 +907,86 @@ func TestChangeFitGapNoGapKeepsDescription(t *testing.T) {
 		t.Errorf("Ergebnis %+v, Zeile %+v", res, r)
 	}
 }
+
+// Zwei laufende Altzeiten (08:00 und 10:00), neue Buchung ab 09:00 mit StopRunning: die ältere endet
+// um 09:00 (nicht um 10:00), die jüngere – sie begann nach dem gewünschten Beginn – bei ihrem
+// eigenen Beginn mit 0 Minuten. Check und Create stimmen überein.
+func TestCreateStopRunningBackdated(t *testing.T) {
+	for _, mode := range []Mode{Strict, FitGap} {
+		e := newEnv(t)
+		w := e.writer()
+		u := e.user("backdated")
+		e.legacy(func() {
+			e.must(e.add(u, e.day(1, 8, 0), nil))
+			e.must(e.add(u, e.day(1, 10, 0), nil))
+		})
+		en := e.entry(u, e.day(1, 9, 0), tp(e.day(1, 9, 30)))
+		if err := w.Check(e.ctx, e.pool, en, Opts{Mode: mode, StopRunning: true}); err != nil {
+			t.Fatalf("Modus %v: Check: %v", mode, err)
+		}
+		res, err := e.create(w, en, Opts{Mode: mode, StopRunning: true})
+		if err != nil {
+			t.Fatalf("Modus %v: Create: %v", mode, err)
+		}
+		if len(res.Stopped) != 2 || res.Skipped || res.Minutes != 30 {
+			t.Fatalf("Modus %v: %+v", mode, res)
+		}
+		if st := res.Stopped[0]; st.Minutes != 60 || !st.EndedAt.Equal(e.day(1, 9, 0)) {
+			t.Errorf("Modus %v, ältere: %+v", mode, st)
+		}
+		if st := res.Stopped[1]; st.Minutes != 0 || !st.EndedAt.Equal(e.day(1, 10, 0)) || !st.Skipped {
+			t.Errorf("Modus %v, jüngere: %+v", mode, st)
+		}
+	}
+}
+
+// Eine Ablehnung des Auslösers NACH der Vorprüfung rollt Kette und Anlegen auf den SAVEPOINT
+// zurück; die äußere Transaktion darf bestätigt werden.
+func TestCreateStopRunningSavepointRollback(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("savepoint")
+	now := time.Now()
+	e.must(e.add(u, now.Add(-5*time.Hour), nil))
+	w.beforeInsert = func() { // Terminal-Arbeit beginnt, nachdem die Vorprüfung ja gesagt hat
+		_, err := e.pool.Exec(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2)`, u, now.Add(-time.Hour))
+		e.must(err)
+	}
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = w.Create(e.ctx, tx, e.entry(u, now.Add(-30*time.Minute), tp(now)), Opts{StopRunning: true})
+	rf := refusal(t, err)
+	if !strings.Contains(rf.Msg, "laufenden Arbeit am Terminal") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	e.must(tx.Commit(e.ctx))
+	var running, total int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FILTER (WHERE ended_at IS NULL), count(*) FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&running, &total))
+	if running != 1 || total != 1 {
+		t.Errorf("laufend %d, Zeilen %d; erwartet 1 und 1", running, total)
+	}
+}
+
+// StopRunning mit einem at, das abgelehnt wird, hinterlässt keine beendete Zeit.
+func TestStopRunningRefusedNoPartialState(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("srpartial")
+	now := time.Now()
+	e.legacy(func() {
+		e.must(e.add(u, now.Add(-5*time.Hour), nil))
+		e.must(e.add(u, now.Add(-3*time.Hour), nil))
+	})
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = w.StopRunning(e.ctx, tx, u, now.Add(time.Hour))
+	if rf := refusal(t, err); rf.Msg != "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen." {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	e.must(tx.Commit(e.ctx))
+	var running int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, u).Scan(&running))
+	if running != 2 {
+		t.Errorf("laufend %d, erwartet 2", running)
+	}
+}
