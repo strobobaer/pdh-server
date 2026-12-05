@@ -770,6 +770,16 @@ func (r *Runner) outConnection(ctx context.Context, connectionID string, jobs []
 			st = &outStats{}
 			stats[j.p.ID] = st
 		}
+		// Frisch lesen: Zwischen dem Laden der Warteliste und dem Schloss der Verbindung kann
+		// ein Lauf die Verknüpfung geändert haben (Stand der Rückmeldung, Ausgangswerte).
+		link, err := r.c.Store.LinkByID(ctx, j.link.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue // Verknüpfung samt Eintrag gelöscht
+		}
+		if err != nil {
+			return // PDH-Datenbank: nächster Durchgang
+		}
+		j.link = link
 		res, err := r.c.Out.Process(ctx, j.item, j.link, j.p, m, f, d, allowWrite)
 		sctx, cancel := saveCtx(ctx)
 		if err != nil {

@@ -128,7 +128,9 @@ func (s *Store) ReleaseCommentImport(ctx context.Context, linkID, commentKey str
 
 // SentCommentTexts liefert je Verknüpfung die Texte der Kommentare, die das PDH
 // ins Fremdsystem geschrieben hat oder vielleicht geschrieben hat (Warteliste,
-// Art comment, mit Sendemarke) – eine Abfrage je Seite.
+// Art comment, mit Sendemarke) – eine Abfrage je Seite. Maßnahmen und der
+// Lösungskommentar der Rückmeldung zählen mit; eine zurückgehaltene Maßnahme hat
+// keine Sendemarke und zählt nicht.
 func (s *Store) SentCommentTexts(ctx context.Context, linkIDs []string) (map[string][]string, error) {
 	out := map[string][]string{}
 	if len(linkIDs) == 0 {

@@ -832,7 +832,7 @@ func (h *Handler) syncOrigin(r *http.Request, refType, refID string) *SyncOrigin
 	v := &SyncOriginView{ProfileID: p.ID, Profile: p.Name, Key: syncKeyText(l.ForeignKey), Status: "aktuell"}
 	v.Open, _ = store.LinkOpenCount(ctx, l.ID)
 	switch {
-	case l.LastError != "" && l.LastError != extsync.LinkErrBackfillWaiting:
+	case l.LastError != "" && l.LastError != extsync.LinkErrBackfillWaiting && l.LastError != extsync.LinkErrFeedbackWaiting:
 		v.Status, v.Bad = "Fehler: "+l.LastError, true
 	case v.Open > 0:
 		v.Status = fmt.Sprintf("%d Änderung(en) warten auf das Zurückschreiben", v.Open)

@@ -36,7 +36,8 @@ import (
 //   - Reihenfolge je Eintrag: Fremdbefehl → written[f] feldweise (Zeilensperre,
 //     Store.UpdateLinkWritten) → Kürzungsvermerk → erledigt (Aufrufer). Jeder
 //     Fehler lässt den Eintrag wiederholbar; ein UPDATE ist wiederholbar.
-//   - seen_values und seen_mark schreibt nur der hereinkommende Lauf. last_error
+//   - seen_values und seen_mark schreibt nur der hereinkommende Lauf – und die Rückmeldung
+//     (Store.FinishClose, FinishReopen): ihre eigenen Felder, dazu leert sie die Marke. last_error
 //     der Verknüpfung (Wiederholungsmarke des hereinkommenden Laufs) setzt der
 //     Ausgang allein für den Endzustand LinkErrForeignGone (Store.MarkLinkForeignGone);
 //     eigene Fehler stehen am Eintrag (sync_outbox.last_error/attempts), hängende

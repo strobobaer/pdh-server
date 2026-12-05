@@ -291,13 +291,16 @@ func RowMark(changeKind string, changeVal any, mapped map[string]string) string 
 	return hex.EncodeToString(sum[:])
 }
 
-// Decision sagt je PDH-Feld, was zu tun ist. Alle drei Maps sind nie nil und
+// Decision sagt je PDH-Feld, was zu tun ist. Die ersten drei Maps sind nie nil und
 // enthalten nur Felder mit Handlungsbedarf. KeepPDH und ForeignLost haben
 // stets dieselben Schlüssel.
 type Decision struct {
 	Apply       map[string]string // Fremdwert ins PDH übernehmen
 	KeepPDH     map[string]string // PDH-Wert bleibt (und geht auf die Warteliste)
 	ForeignLost map[string]string // der dabei verworfene Fremdwert, für den Verlauf
+	// Held: erst zu entscheiden, wenn die Rückmeldung erledigt ist (holdClose); in keiner
+	// der anderen Maps, der Fremdwert gilt nicht als gesehen.
+	Held map[string]bool
 }
 
 // Decide entscheidet je Feld mit Richtung herein/beides. Alle Werte stehen in

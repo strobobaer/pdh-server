@@ -72,6 +72,13 @@ func (o *Outbound) feedbackClose(ctx context.Context, item OutboxItem, link *Lin
 	if err != nil {
 		return OutResult{}, err
 	}
+	pdhNow, err := o.pdhValues(ctx, link, p)
+	if err != nil {
+		return OutResult{}, err
+	}
+	if isOpen(linkRefType(link, p), pdhNow) {
+		pdhNow = nil // gerade wieder geöffnet, das steht auch schon in der Warteliste
+	}
 	st := CloseState{Values: plan.Text, EndOwn: plan.EndOwn, ItemID: item.ID}
 	var cols []string
 	if plan.Own {
@@ -91,8 +98,8 @@ func (o *Outbound) feedbackClose(ctx context.Context, item OutboxItem, link *Lin
 	// Ab hier steht es im Fremdsystem: Ein Halt des PDH soll das Festhalten nicht treffen.
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentInsertTimeout)
 	defer cancel()
-	written := writtenBack(t, d, fieldMaps, Fields(linkRefType(link, p)), row, cols, loc, p.Defaults)
-	if err := o.Store.FinishClose(fctx, link.ID, st, written, resolvingComment(p, rec)); err != nil {
+	seen, written := agreedValues(writtenBack(t, d, fieldMaps, Fields(linkRefType(link, p)), row, cols, loc, p.Defaults), pdhNow)
+	if err := o.Store.FinishClose(fctx, link.ID, st, seen, written, resolvingComment(p, rec)); err != nil {
 		return OutResult{}, err
 	}
 	return OutResult{Done: true, Written: len(cols)}, nil
@@ -205,6 +212,19 @@ func (o *Outbound) feedbackReopen(ctx context.Context, item OutboxItem, link *Li
 	if err != nil {
 		return OutResult{}, err
 	}
+	// Vor dem Befehl geladen: Danach soll nichts mehr scheitern, was nicht muss.
+	loc, err := p.ForeignLocation(o.loc())
+	if err != nil {
+		return OutResult{}, err
+	}
+	fieldMaps, err := o.Store.ListMaps(ctx, p.ID)
+	if err != nil {
+		return OutResult{}, err
+	}
+	pdhNow, err := o.pdhValues(ctx, link, p)
+	if err != nil {
+		return OutResult{}, err
+	}
 	if len(set) > 0 {
 		upd, err := d.UpdateRow(t, p.KeyColumns, kv, set)
 		if err != nil {
@@ -225,10 +245,30 @@ func (o *Outbound) feedbackReopen(ctx context.Context, item OutboxItem, link *Li
 			return OutResult{}, err
 		}
 	}
-	if err := o.Store.ClearClose(context.WithoutCancel(ctx), link.ID); err != nil {
+	row = maps.Clone(row)
+	maps.Copy(row, set)
+	cols := slices.Collect(maps.Keys(link.CloseState.Values))
+	vals := writtenBack(t, d, fieldMaps, Fields(linkRefType(link, p)), row, cols, loc, p.Defaults)
+	fields := slices.Collect(maps.Keys(vals))
+	// Steht die Meldung dort weiter als beendet (jemand hat weitergearbeitet), gilt, was der
+	// letzte Lauf gesehen hat.
+	maps.DeleteFunc(vals, func(k, v string) bool { return k == "closed_at" && v != "" || k == "status" && isFinalStatus(v) })
+	seen, written := agreedValues(vals, pdhNow)
+	maps.DeleteFunc(written, func(k, v string) bool { return v == seen[k] })
+	if err := o.Store.FinishReopen(context.WithoutCancel(ctx), link.ID, fields, seen, written); err != nil {
 		return OutResult{}, err
 	}
 	return OutResult{Done: true, Written: len(set)}, nil
+}
+
+// pdhValues liest den Vorgang der Verknüpfung, wie ihn der hereinkommende Lauf sieht.
+func (o *Outbound) pdhValues(ctx context.Context, link *Link, p *Profile) (map[string]string, error) {
+	kind := linkRefType(link, p)
+	t := o.Targets[kind]
+	if t == nil {
+		return nil, fmt.Errorf("Ziel %q ist nicht eingerichtet", kind)
+	}
+	return t.Read(ctx, *link.RefID)
 }
 
 // foldAction sagt, ob die Maßnahme text nicht hinausgeht, weil ein Lösungskommentar sie

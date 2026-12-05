@@ -251,7 +251,8 @@ func (g *retroGuard) restore(ctx context.Context, tx pgx.Tx, refType, id, user s
 // archivierten Vorgang nicht übernommen werden konnte (healedSeen). Beim rückwirkenden
 // Anwenden zusätzlich: ist „Beendet am“ nicht mehr zugeordnet, gilt es als leer
 // (closedUnmapped), und was eine Person abgeschlossen hat, bleibt erledigt – dann meldet
-// stays = true. mapped ist der Fremdstand nach foldTruncated.
+// stays = true. Zuletzt bleibt liegen, was auf die Rückmeldung einer Person wartet
+// (holdClose). mapped ist der Fremdstand nach foldTruncated.
 func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow map[string]string) (dec Decision, mapped map[string]string, stays bool, err error) {
 	seen, err := r.healedSeen(ctx, c, link, pdhNow)
 	if err != nil {
@@ -280,7 +281,8 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 		return dec, nil, false, err
 	}
 	if r.retro == nil {
-		return dec, mapped, false, nil
+		err := r.holdClose(ctx, &dec, link, pdhNow)
+		return dec, mapped, false, err
 	}
 	unmapped, err := r.closedUnmapped(ctx, mapped, link, pdhNow)
 	if err != nil {
@@ -299,7 +301,8 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 			stays = true
 		}
 	}
-	return dec, mapped, stays, nil
+	err = r.holdClose(ctx, &dec, link, pdhNow)
+	return dec, mapped, stays, err
 }
 
 // manualFields: unter welchem Feldnamen eine Änderung durch eine Person im Verlauf steht.

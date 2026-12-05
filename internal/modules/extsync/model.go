@@ -71,6 +71,10 @@ const (
 	// Lauf lag; reserviert ohne Datensatz, ein späterer Lauf legt sie an. KEIN
 	// Fehler und kein Endzustand: zählt nicht als fehlgeschlagen.
 	LinkErrBackfillWaiting = "Rückwirkend, wartet auf Übernahme"
+	// LinkErrFeedbackWaiting: Status oder Ende der Fremdzeile sind noch nicht verglichen,
+	// weil die Rückmeldung einer Person wartet (feedback_in.go). KEIN Fehler: Ist sie
+	// erledigt, liest RetryLinks die Zeile noch einmal, auch wenn sie sich nicht mehr ändert.
+	LinkErrFeedbackWaiting = "Rückmeldung ins Fremdsystem wartet"
 )
 
 // ErrNotFound meldet, dass ein Datensatz nicht existiert.

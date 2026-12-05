@@ -71,7 +71,8 @@ func (s *Store) FeedbackRecord(ctx context.Context, refType, id, systemUser stri
 	var rec FeedbackRecord
 	var label string
 	var auto, inHistory bool
-	err := s.db.QueryRow(ctx, `SELECT x.seen, x.at, x.resolution, x.who::text, x.label, x.auto, h.who::text, h.found IS NOT NULL
+	q := connOf(ctx, s.db)
+	err := q.QueryRow(ctx, `SELECT x.seen, x.at, x.resolution, x.who::text, x.label, x.auto, h.who::text, h.found IS NOT NULL
 		FROM (SELECT r.id, r.closed_seen_at, `+cols+` FROM `+table+` r WHERE r.id = $1::uuid)
 			AS x(id, seen, at, resolution, who, label, auto)
 		LEFT JOIN LATERAL (SELECT rh.created_by AS who, true AS found FROM record_history rh
@@ -94,7 +95,7 @@ func (s *Store) FeedbackRecord(ctx context.Context, refType, id, systemUser stri
 	}
 	if user != nil {
 		rec.Actor.UserID = *user
-		err := s.db.QueryRow(ctx, `SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM users WHERE id = $1::uuid`,
+		err := q.QueryRow(ctx, `SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM users WHERE id = $1::uuid`,
 			*user).Scan(&rec.Actor.Name)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return FeedbackRecord{}, fmt.Errorf("abgleich: person der Rückmeldung lesen: %w", err)
@@ -126,21 +127,26 @@ func (s *Store) BeginClose(ctx context.Context, linkID string, st CloseState) (o
 }
 
 // FinishClose hält das Beenden fest, sobald es im Fremdsystem steht – in EINER
-// Transaktion: Stand „written“, die Ausgangswerte der geschriebenen Felder (feldweise,
-// wie UpdateLinkWritten) und der Lösungskommentar in der Warteliste (nil = keiner).
+// Transaktion: Stand „written“, die gesehenen Werte und die Ausgangswerte der
+// geschriebenen Felder (agreedValues, feldweise wie UpdateLinkWritten) und der
+// Lösungskommentar in der Warteliste (nil = keiner).
 // Zurückgehaltene Maßnahmen, die er nicht enthält, gehen wieder in die Warteliste: Die
 // Lösung kann sich seit dem Zurückhalten geändert haben. So gibt es je Abschluss genau
 // einen Lösungskommentar: Ist derselbe Eintrag schon festgehalten, geschieht nichts.
 // Leere st.Values: es bleiben die Werte aus BeginClose.
-func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, written map[string]string, comment *CommentPayload) error {
+//
+// Die Änderungsmarke ist danach leer (auch nach FinishReopen): Der nächste Lauf vergleicht
+// die Zeile immer. Ohne Änderungsspalte ist die Marke eine Prüfsumme – macht dort jemand
+// vorher alles rückgängig, sähe die Zeile sonst unverändert aus.
+func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, seen, written map[string]string, comment *CommentPayload) error {
 	fail := func(err error) error { return fmt.Errorf("abgleich: rückmeldung festhalten: %w", err) }
 	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		return fail(err)
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
-	var curState, curWritten []byte
-	if err := tx.QueryRow(ctx, `SELECT close_state, written_values FROM sync_links WHERE id = $1 FOR UPDATE`, linkID).Scan(&curState, &curWritten); err != nil {
+	var curState []byte
+	if err := tx.QueryRow(ctx, `SELECT close_state FROM sync_links WHERE id = $1 FOR UPDATE`, linkID).Scan(&curState); err != nil {
 		return notFound(err, "rückmeldung festhalten")
 	}
 	cur, err := parseCloseState(curState)
@@ -156,19 +162,13 @@ func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, w
 		}
 	}
 	st.Phase = closeWritten
-	m, err := decodeMap(curWritten)
-	if err != nil {
-		return fail(err)
-	}
-	for k, v := range written {
-		m[k] = v
-	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		return fail(err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE sync_links SET close_state = $2::jsonb, written_values = $3::jsonb, updated_at = now() WHERE id = $1`,
-		linkID, b, encodeMap(m)); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE sync_links SET close_state = $2::jsonb, seen_values = seen_values || $3::jsonb,
+		seen_mark = '', written_values = written_values || $4::jsonb, updated_at = now() WHERE id = $1`,
+		linkID, b, encodeMap(seen), encodeMap(written)); err != nil {
 		return fail(err)
 	}
 	resolving := ""
@@ -193,8 +193,17 @@ func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, w
 	return nil
 }
 
-// ClearClose vergisst den Stand der Rückmeldung (wieder geöffnet, oder der Befehl ist
-// sicher nicht angekommen).
+// FinishReopen hält das Wiederöffnen fest: kein Stand der Rückmeldung mehr, und die
+// Ausgangswerte der Felder fields gelten nicht weiter – sonst hielte ein späterer Lauf das
+// Beenden durch jemanden im Fremdsystem für das eigene von früher. seen und written
+// (feldweise): was danach gilt (agreedValues).
+func (s *Store) FinishReopen(ctx context.Context, linkID string, fields []string, seen, written map[string]string) error {
+	return s.execLink(ctx, "wiederöffnen festhalten", `UPDATE sync_links SET close_state = NULL, seen_values = seen_values || $3::jsonb,
+		seen_mark = '', written_values = (written_values - COALESCE($2::text[], '{}')) || $4::jsonb, updated_at = now() WHERE id = $1`,
+		linkID, fields, encodeMap(seen), encodeMap(written))
+}
+
+// ClearClose vergisst den Stand eines Versuchs, der sicher nicht angekommen ist.
 func (s *Store) ClearClose(ctx context.Context, linkID string) error {
 	return s.execLink(ctx, "rückmeldung zurücksetzen", `UPDATE sync_links SET close_state = NULL, updated_at = now() WHERE id = $1`, linkID)
 }

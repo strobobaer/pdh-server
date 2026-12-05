@@ -829,8 +829,10 @@ func (s *Store) OrphanLinks(ctx context.Context, profileID string) ([]Link, erro
 // RetryLinks liefert Verknüpfungen eines Profils, die erneut zu versuchen sind:
 // reserviert ohne Datensatz oder mit Fehler, außer Endzuständen (z. B. gelöschter
 // PDH-Datensatz, LinkErrRecordGone) und wartenden rückwirkenden Meldungen
-// (LinkErrBackfillWaiting, siehe BackfillLinks). Am längsten nicht angefasste
-// zuerst; jeder Versuch setzt updated_at, so kommen alle reihum dran.
+// (LinkErrBackfillWaiting, siehe BackfillLinks). Was auf eine Rückmeldung wartet
+// (LinkErrFeedbackWaiting), kommt erst, wenn sie erledigt oder ausgeschaltet ist. Am
+// längsten nicht angefasste zuerst; jeder Versuch setzt updated_at, so kommen alle
+// reihum dran.
 func (s *Store) RetryLinks(ctx context.Context, profileID string, limit int) ([]Link, error) {
 	if limit <= 0 {
 		limit = 50
@@ -838,7 +840,9 @@ func (s *Store) RetryLinks(ctx context.Context, profileID string, limit int) ([]
 	return s.queryLinks(ctx, "zu wiederholende verknüpfungen laden", `SELECT `+linkCols+` FROM sync_links l
 		WHERE l.profile_id = $1 AND (l.ref_id IS NULL OR l.last_error <> '') AND NOT (l.last_error = ANY($2))
 		  AND l.last_error <> $4
-		ORDER BY l.updated_at, l.id LIMIT $3`, profileID, terminalLinkErrors, limit, LinkErrBackfillWaiting)
+		  AND NOT (l.last_error = $5 AND EXISTS (SELECT 1 FROM sync_outbox o JOIN sync_profiles p ON p.id = l.profile_id AND p.feedback->>'close' = 'true'
+			WHERE o.link_id = l.id AND o.done_at IS NULL AND o.kind IN ('close', 'reopen')))
+		ORDER BY l.updated_at, l.id LIMIT $3`, profileID, terminalLinkErrors, limit, LinkErrBackfillWaiting, LinkErrFeedbackWaiting)
 }
 
 // BackfillLinks liefert reservierte rückwirkende Meldungen, die auf ihre
@@ -878,8 +882,10 @@ type HistoryNote struct {
 //
 // written_values wird FELDWEISE geändert (R23), auf dem aktuellen Stand der
 // Zeile unter Zeilensperre: andere Schreiber (Hinausschreiben) gehen nicht
-// verloren. seen_values schreibt allein der hereinkommende Lauf (unter der
-// Profilsperre), deshalb wird es ganz ersetzt. last_error setzt das
+// verloren. seen_values schreibt der hereinkommende Lauf (unter der Profilsperre),
+// deshalb wird es ganz ersetzt; die Rückmeldung ändert dort nur ihre eigenen Felder
+// (FinishClose, FinishReopen), nie gleichzeitig mit ihm (Schloss der Verbindung,
+// Runner). last_error setzt das
 // Hinausschreiben nur für den Endzustand LinkErrForeignGone (MarkLinkForeignGone);
 // ein späteres LastError hier ("" nach erfolgreichem Lesen der Zeile) löst ihn.
 type InboundUpdate struct {
@@ -892,6 +898,9 @@ type InboundUpdate struct {
 	LastError  *string           // Fehlertext ("" löscht)
 	Notes      []HistoryNote     // Verlaufseinträge
 	Outbox     map[string]string // Felder für einen Wartelisteneintrag "update"
+	// Reopened: der Vorgang ist offen, der Stand der Rückmeldung (close_state) gilt nicht
+	// mehr. Wartet schon wieder ein Beenden oder Wiederöffnen, bleibt er – es braucht ihn.
+	Reopened bool
 }
 
 // SaveInbound schreibt Verknüpfung, Verlauf und Wartelisteneintrag in EINER
@@ -931,8 +940,10 @@ func (s *Store) SaveInbound(ctx context.Context, linkID string, u InboundUpdate)
 			seen_values = COALESCE($4::jsonb, seen_values),
 			written_values = $5::jsonb,
 			last_error = COALESCE($6::text, last_error),
+			close_state = CASE WHEN $8::bool AND NOT EXISTS (SELECT 1 FROM sync_outbox o
+				WHERE o.link_id = sync_links.id AND o.done_at IS NULL AND o.kind IN ('close', 'reopen')) THEN NULL ELSE close_state END,
 			updated_at = now()
-		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError, u.RefType)
+		WHERE id = $1`, linkID, u.RefID, u.SeenMark, seen, encodeMap(written), u.LastError, u.RefType, u.Reopened)
 	if err != nil {
 		return fmt.Errorf("abgleich: verknüpfung speichern: %w", err)
 	}

@@ -332,8 +332,8 @@ func TestFeedbackCloseLab(t *testing.T) {
 		if !reflect.DeepEqual(l.WrittenValues, wantWritten) {
 			t.Errorf("%s: geschriebene Werte %v, erwartet %v", k.ref, l.WrittenValues, wantWritten)
 		}
-		if len(l.SeenValues) != 0 {
-			t.Errorf("%s: gesehene Werte geändert: %v", k.ref, l.SeenValues)
+		if !reflect.DeepEqual(l.SeenValues, wantWritten) { // die Fremdzeile sagt jetzt dasselbe
+			t.Errorf("%s: gesehene Werte %v, erwartet %v", k.ref, l.SeenValues, wantWritten)
 		}
 	}
 	if n := len(f.fr.log); n != 10 {
@@ -561,7 +561,7 @@ func TestFeedbackCrashAfterWrite(t *testing.T) {
 	f.sent(true)
 	f.wantComments(1, "dritter Versuch", "true|Erika Muster|Motor getauscht")
 	st := *f.linkOf(id).CloseState
-	must(t, f.s.FinishClose(context.Background(), f.linkOf(id).ID, st, nil, &CommentPayload{Text: &crashText}))
+	must(t, f.s.FinishClose(context.Background(), f.linkOf(id).ID, st, nil, nil, &CommentPayload{Text: &crashText}))
 	f.want(id, "FinishClose wiederholt", KindClose, KindComment)
 
 	// Abbruch, dann im PDH wieder geöffnet: das halb Gemeldete wird zurückgenommen.
