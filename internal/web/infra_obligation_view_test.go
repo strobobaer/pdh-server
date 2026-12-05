@@ -23,7 +23,9 @@ func TestObligationPagesRender(t *testing.T) {
 		Details: map[string]string{"doc_type": "pflichtenheft"}}
 	cyber := obligationView{ID: "o4", InfraID: "n1", Kind: "cybersecurity", KindLabel: "Cybersecurity", Title: "Bewertung Steuerung 62443", State: "soon", StateLabel: "in 10 Tagen fällig", StateClass: "b-amber",
 		Details: map[string]string{"protection": "high", "remote": "vpn", "network": "VLAN 30"}}
-	all := func(string) obligationRights { return obligationRights{View: true, Edit: true, Release: true, Delete: true} }
+	all := func(string) obligationRights {
+		return obligationRights{View: true, Edit: true, Release: true, Delete: true}
+	}
 	mk := func(rt func(string) obligationRights, items ...obligationView) InfraDetailData {
 		kinds := buildObligationKinds(items, rt)
 		due, n, hasLog := obligationSummary(kinds)
@@ -235,7 +237,9 @@ func TestBuildObligationKinds(t *testing.T) {
 		{ID: "c", Kind: "specification", State: "soon", Status: "superseded"},
 		{ID: "d", Kind: "specification", State: "ok", Status: "draft"},
 	}
-	kinds := buildObligationKinds(list, func(k string) obligationRights { return obligationRights{View: k != "cybersecurity", Edit: k == "inspection"} })
+	kinds := buildObligationKinds(list, func(k string) obligationRights {
+		return obligationRights{View: k != "cybersecurity", Edit: k == "inspection"}
+	})
 	if len(kinds) != 3 || kinds[0].Def.Key != "inspection" || kinds[1].Def.Key != "risk_assessment" || kinds[2].Def.Key != "specification" || len(kinds[2].Items) != 2 {
 		t.Fatalf("Arten: %+v", kinds)
 	}
