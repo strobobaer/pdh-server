@@ -11,6 +11,7 @@
   var T_NOPERM = 'Keine Berechtigung';
   var T_OFF = 'Diese Funktion ist am Terminal gerade ausgeschaltet.';
   var T_FAIL = 'Das hat nicht geklappt – bitte nochmal versuchen.';
+  var T_BIG = 'Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden.'; // wie terminalPhotosTooBig (Server)
   var T_OFFLINE = 'Keine Verbindung – die Eingaben stehen noch da. Bitte nochmal versuchen.';
   var T_PLANT_NOPERM = 'Keine Berechtigung für diese Anlage';
 
@@ -65,11 +66,39 @@
       r.reload = body.reload === true;
       r.relogin = body.relogin === true; // Kartensitzung abgelaufen: die angezeigte Person gilt nicht mehr
       r.person = typeof body.person === 'string' ? body.person : ''; // die tatsächlich angemeldete Person
-      if (!r.ok && !r.text) r.text = status === 403 ? T_NOPERM : status === 404 ? T_OFF : T_FAIL;
+      if (!r.ok && !r.text) r.text = byStatus(status);
       return r;
     }
-    r.text = status === 403 ? T_NOPERM : status === 404 ? T_OFF : T_FAIL;
+    r.text = byStatus(status);
     return r;
+  };
+  var byStatus = function (status) {
+    return status === 403 ? T_NOPERM : status === 404 ? T_OFF : status === 413 ? T_BIG : T_FAIL;
+  };
+
+  // Geräteangaben aus dem Navigator: mobile (userAgentData.mobile === true), User-Agent, Berührungspunkte.
+  TW.uaOf = function (nav) {
+    nav = nav || {};
+    return {
+      mobile: !!nav.userAgentData && nav.userAgentData.mobile === true,
+      agent: typeof nav.userAgent === 'string' ? nav.userAgent : '',
+      touch: typeof nav.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0
+    };
+  };
+  // Handy oder Tablet? userAgentData.mobile, sonst Mobil-Kennung im User-Agent (Android-Tablets melden mobile = false);
+  // iPadOS gibt sich als Mac aus (Macintosh) und fällt nur durch mehrere Berührungspunkte auf.
+  var handheld = function (ua) {
+    if (!ua) return false;
+    if (ua.mobile === true) return true;
+    var a = String(ua.agent || '');
+    if (/Android|iPhone|iPad|Mobile/i.test(a)) return true;
+    return /Macintosh/.test(a) && (ua.touch | 0) > 1;
+  };
+  // Gibt es den Schritt „Foto“? hasApi = navigator.mediaDevices.enumerateDevices gibt es (sicherer Kontext); dann gilt allein,
+  // ob die Schnittstelle eine Kamera meldet. Ohne Schnittstelle (z. B. Handy über http) gibt es den Schritt an Handy und
+  // Tablet – dort öffnet das Dateifeld mit capture die Kamera –, nie an fest montierten Terminals (Linux/X11, Windows-Kiosk).
+  TW.photoStep = function (hasApi, camera, ua) {
+    return hasApi ? !!camera : handheld(ua);
   };
 
   // Wann erscheint „Noch da?“ (Sekunden nach der letzten Berührung)? 20 s vor der Rückkehr, bei kurzer Zeit die Hälfte.
@@ -280,7 +309,10 @@
         file.setAttribute('capture', 'environment');
         file.hidden = true;
         file.addEventListener('change', function () {
-          var picked = Array.prototype.slice.call(file.files || [], 0, Math.max(0, max - s.photos.length));
+          // nur Bilder (alles andere still verworfen); sie zählen erst danach gegen das Höchstmaß
+          var picked = Array.prototype.slice.call(file.files || [], 0).filter(function (f) {
+            return !!f && typeof f.type === 'string' && f.type.indexOf('image/') === 0;
+          }).slice(0, Math.max(0, max - s.photos.length));
           file.value = '';
           if (!picked.length) return;
           s.touched = true;
@@ -302,9 +334,9 @@
             x.setAttribute('type', 'button');
             x.setAttribute('aria-label', 'Foto ' + (i + 1) + ' entfernen');
             x.addEventListener('click', function () {
-              if (s.sending) return;
+              if (busy()) return;
               s.photos.splice(i, 1);
-              if (ph.twUrl && win.URL && win.URL.revokeObjectURL) win.URL.revokeObjectURL(ph.twUrl);
+              freePhoto(ph);
               render();
             });
             box.appendChild(img);
@@ -330,6 +362,10 @@
         c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
         return new Promise(function (res) { c.toBlob(function (b) { res(b || f); }, 'image/jpeg', 0.85); });
       }).then(null, function () { return f; });
+    };
+    var freePhoto = function (ph) {
+      if (ph && ph.twUrl && win.URL && win.URL.revokeObjectURL) { try { win.URL.revokeObjectURL(ph.twUrl); } catch (e) { /* schon frei */ } }
+      if (ph) ph.twUrl = '';
     };
     var photoURL = function (ph) {
       if (!ph.twUrl && win.URL && win.URL.createObjectURL) {
@@ -520,6 +556,8 @@
     // ----- Absenden: genau einmal, Eingaben bleiben stehen -----
     var finish = function (rep) {
       s.done = true;
+      (s.photos || []).forEach(freePhoto); // die Vorschau-Adressen werden nicht mehr gebraucht
+      s.photos = [];
       if (idleT) { win.clearTimeout(idleT); idleT = null; }
       el.idle.hidden = true;
       el.doneMsg.textContent = rep.text || 'Danke';
@@ -666,14 +704,18 @@
         render();
       }
     }
-    // Kamera: Liste der Geräte (ohne Freigabe nur die Arten); kommt sie später, Punkte und Tasten nachziehen
+    // Kamera: Liste der Geräte (ohne Freigabe nur die Arten); kommt sie später, Punkte und Tasten nachziehen.
+    // Ohne die Schnittstelle (kein sicherer Kontext) entscheidet das Gerät: Handy und Tablet ja, feste Terminals nein.
     try {
-      var md = win.navigator && win.navigator.mediaDevices;
+      var nav = win.navigator;
+      var md = nav && nav.mediaDevices;
       if (md && md.enumerateDevices) {
         md.enumerateDevices().then(function (list) {
-          camera = (list || []).some(function (d) { return !!d && d.kind === 'videoinput'; });
+          camera = TW.photoStep(true, (list || []).some(function (d) { return !!d && d.kind === 'videoinput'; }), null);
           if (camera && !s.done) { paintDots(position()); syncButtons(); }
         }, function () { camera = false; });
+      } else {
+        camera = TW.photoStep(false, false, TW.uaOf(nav));
       }
     } catch (e) { camera = false; }
     fit();

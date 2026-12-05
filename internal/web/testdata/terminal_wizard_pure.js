@@ -26,6 +26,48 @@ const eq = (what, got, want) => { try { assert.deepStrictEqual(got, want); } cat
     eq('einzelne Anlage mit Kamera', TW.reportSteps(st({ plant: { a: { texts: [] } } }), { pick: 'a', camera: true }), ['text', 'art', 'zustand', 'foto', 'pruefen']);
   }
 }
+// ---- Foto-Schritt: TW.photoStep(hasApi, camera, ua), TW.uaOf(navigator) ----
+{
+  eq('photoStep ist eine Funktion', typeof TW.photoStep, 'function');
+  eq('uaOf ist eine Funktion', typeof TW.uaOf, 'function');
+  if (typeof TW.photoStep === 'function' && typeof TW.uaOf === 'function') {
+    const U = {
+      android: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36',
+      tablet: 'Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+      iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+      ipad: 'Mozilla/5.0 (iPad; CPU OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+      ipados: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
+      linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+      windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+    };
+    const ua = (agent, o) => Object.assign({ agent, mobile: false, touch: 0 }, o);
+    const rows = [
+      // [Name, Schnittstelle da, Kamera gemeldet, ua, erwartet]
+      ['Kamera gemeldet (Linux-Kiosk)', true, true, ua(U.linux), true],
+      ['Kamera gemeldet, keine Angaben zum Gerät', true, true, undefined, true],
+      ['Schnittstelle meldet keine Kamera, Handy', true, false, ua(U.android, { mobile: true }), false],
+      ['Schnittstelle meldet keine Kamera, iPhone', true, false, ua(U.iphone), false],
+      ['keine Schnittstelle, Android-Handy (mobile)', false, false, ua(U.android, { mobile: true }), true],
+      ['keine Schnittstelle, Android-Handy nur am User-Agent', false, false, ua(U.android), true],
+      ['keine Schnittstelle, Android-Tablet (mobile false, ohne „Mobile“)', false, false, ua(U.tablet), true],
+      ['keine Schnittstelle, iPhone', false, false, ua(U.iphone), true],
+      ['keine Schnittstelle, iPad', false, false, ua(U.ipad), true],
+      ['keine Schnittstelle, iPadOS als Mac mit Berührung', false, false, ua(U.ipados, { touch: 5 }), true],
+      ['keine Schnittstelle, Mac ohne Berührung', false, false, ua(U.ipados), false],
+      ['keine Schnittstelle, Mac mit einem Berührungspunkt', false, false, ua(U.ipados, { touch: 1 }), false],
+      ['keine Schnittstelle, Linux/X11 (fest montiertes Terminal)', false, false, ua(U.linux), false],
+      ['keine Schnittstelle, Linux mit Touch-Bildschirm', false, false, ua(U.linux, { touch: 10 }), false],
+      ['keine Schnittstelle, Windows-Kiosk', false, false, ua(U.windows), false],
+      ['keine Schnittstelle, keine Angaben', false, false, undefined, false],
+      ['keine Schnittstelle, „Kamera gemeldet“ gilt nicht', false, true, ua(U.linux), false],
+    ];
+    rows.forEach(r => eq('photoStep: ' + r[0], TW.photoStep(r[1], r[2], r[3]), r[4]));
+    eq('uaOf: alles da', TW.uaOf({ userAgentData: { mobile: true }, userAgent: 'x', maxTouchPoints: 5 }), { mobile: true, agent: 'x', touch: 5 });
+    eq('uaOf: ohne userAgentData', TW.uaOf({ userAgent: 'y' }), { mobile: false, agent: 'y', touch: 0 });
+    eq('uaOf: nur mobile === true zählt', TW.uaOf({ userAgentData: { mobile: 'ja' }, userAgent: '' }).mobile, false);
+    eq('uaOf: ohne Navigator', TW.uaOf(undefined), { mobile: false, agent: '', touch: 0 });
+  }
+}
 if (process.argv[3] === 'reportSteps') {
   if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
   console.log('ok');
@@ -65,6 +107,9 @@ eq('422 step', [r422.ok, r422.step, r422.text], [false, 'wo', 'x']);
 eq('403 HTML', TW.reply(403, false, '<html>').text, 'Keine Berechtigung');
 eq('404', TW.reply(404, false).text, 'Diese Funktion ist am Terminal gerade ausgeschaltet.');
 eq('502', TW.reply(502, false, 'x').text, 'Das hat nicht geklappt – bitte nochmal versuchen.');
+eq('413 ohne JSON (Proxy)', TW.reply(413, false, '<html>').text, 'Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden.');
+eq('413 mit JSON ohne Text', TW.reply(413, true, { step: 'foto' }).text, 'Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden.');
+eq('413 mit Text vom Server', TW.reply(413, true, { step: 'foto', error: 'Eigener Text' }).text, 'Eigener Text');
 const ok = TW.reply(200, true, { ok: true, again: true, unclear: true, message: 'Danke' });
 eq('ok', [ok.ok, ok.again, ok.unclear, ok.text], [true, true, true, 'Danke']);
 eq('busy', TW.reply(409, true, { busy: true, step: 'pruefen', error: 'Wird noch gespeichert' }).busy, true);

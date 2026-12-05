@@ -92,7 +92,7 @@ func TestTerminalReportFail(t *testing.T) {
 		step, text string
 		reload     bool
 	}{
-		{"Fotos zu groß", "form", nil, 413, "foto", "Die Fotos sind zu groß.", false},
+		{"Fotos zu groß", "form", nil, 413, "foto", terminalPhotosTooBig, false},
 		{"weder Karte noch Gerätesitzung", "device", nil, 403, "pruefen", "Diese Seite ist nur für das Terminal selbst bestimmt.", false},
 		{"keine Anlage", "plant", nil, 422, "wo", terminalReportNotices["plant"], false},
 		{"Anlage nicht im Baum", "tree", nil, 422, "wo", "Diese Anlage gibt es an diesem Terminal nicht.", false},
@@ -122,6 +122,20 @@ func TestTerminalReportFail(t *testing.T) {
 	// mit Validierungsfehler, aber unbekanntem Schlüssel: am Schritt „Prüfen“
 	if st, step := terminalReportFail("input", errors.New("anders")); st != 422 || step != "pruefen" {
 		t.Errorf("unbekannter Prüffehler: %d %q", st, step)
+	}
+}
+
+// Der Text „Fotos zu groß“ ist am Server (beide Wege) und im Skript derselbe.
+func TestTerminalPhotosTooBigText(t *testing.T) {
+	js, err := os.ReadFile(wizScriptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(js), terminalPhotosTooBig) {
+		t.Errorf("terminal-wizard.js enthält den Text %q nicht", terminalPhotosTooBig)
+	}
+	if terminalReportWizTexts["form"] != terminalPhotosTooBig {
+		t.Errorf("Meldeweg: %q", terminalReportWizTexts["form"])
 	}
 }
 
@@ -317,6 +331,14 @@ func TestTerminalWizardNoScrollCSS(t *testing.T) {
 	}
 	if re := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(`); re.MatchString(css) {
 		t.Errorf("fester Farbwert im Assistenten: %q", re.FindString(css))
+	}
+	// Vorschau der Fotos: die Taste „×“ steht neben dem Bild, nicht darüber (bei 800 × 480 deckte sie fast das ganze Bild ab)
+	if m := regexp.MustCompile(`\.tw-photo button\{([^}]*)\}`).FindStringSubmatch(css); m == nil {
+		t.Error("Regel für .tw-photo button fehlt")
+	} else if strings.Contains(m[1], "position:absolute") {
+		t.Errorf("Foto-Taste liegt über dem Bild: %s", m[1])
+	} else if !strings.Contains(m[1], "min-width:64px") || !strings.Contains(m[1], "min-height:64px") {
+		t.Errorf("Foto-Taste ohne Berührfläche 64 px: %s", m[1])
 	}
 	// Trefferflächen mindestens 64 px: keine kleinere Mindesthöhe an den Tasten
 	for _, m := range regexp.MustCompile(`min-height:([0-9]+)px`).FindAllStringSubmatch(css, -1) {

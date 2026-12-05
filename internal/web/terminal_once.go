@@ -148,6 +148,9 @@ func (h *Handler) terminalOnceSettle(ctx context.Context, uid, path, key string,
 	componentLog("terminal").Warn().Err(err).Str("path", path).Msg("Einmal-Kennung: offener Eintrag konnte nicht gelöscht werden")
 }
 
+// terminalPhotosTooBig: der eine Text für zu große Fotos (Schreibwege des Assistenten und Skript terminal-wizard.js, T_BIG).
+const terminalPhotosTooBig = "Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden."
+
 // terminalWantsJSON: der Aufrufer (Assistent) will JSON statt Weiterleitung.
 func terminalWantsJSON(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "application/json")
@@ -180,7 +183,7 @@ func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, d
 		msg := "Das hat nicht geklappt – bitte nochmal versuchen."
 		var tooBig *http.MaxBytesError
 		if errors.As(kerr, &tooBig) {
-			status, msg = http.StatusRequestEntityTooLarge, "Die Fotos sind zu groß – bitte weniger oder kleinere Fotos senden."
+			status, msg = http.StatusRequestEntityTooLarge, terminalPhotosTooBig
 		}
 		terminalWizSend(w, status, terminalWizReply{Step: "foto", Error: msg})
 		return

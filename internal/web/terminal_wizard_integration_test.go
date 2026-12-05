@@ -22,7 +22,7 @@ import (
 	"pdh/internal/modules/tickets"
 )
 
-// Terminal-Assistent, Muster: Seite und Leseroute mit einer Test-Definition „probe“ (terminalWizardDefs ist leer).
+// Terminal-Assistent, Muster: Seite und Leseroute mit einer Test-Definition „probe“ (sie steht nicht in terminalWizardDefs, sondern nur in diesem Test).
 func TestTerminalWizardFrame(t *testing.T) {
 	e := newATEnv(t)
 	plant := e.infra("WZAnlage", "", "")
@@ -350,6 +350,29 @@ func TestTerminalWizardFault(t *testing.T) {
 	easyLimit.mu.Lock()
 	delete(easyLimit.hits, "asset:"+sub)
 	easyLimit.mu.Unlock()
+
+	// zu große Fotos (Körper über der Grenze): 413 mit dem einen Text am Schritt Foto, nichts angelegt, die Kennung bleibt frei
+	var bigBody bytes.Buffer
+	bmw := multipart.NewWriter(&bigBody)
+	onceBig := "e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5"
+	for k, v := range form(map[string]string{"once": onceBig}) {
+		_ = bmw.WriteField(k, v)
+	}
+	bw, _ := bmw.CreateFormFile("files", "foto1.jpg")
+	_, _ = bw.Write(make([]byte, terminalFormMax+1024))
+	_ = bmw.Close()
+	bigReq := httptest.NewRequest("POST", "/terminal/stoerung", &bigBody)
+	bigReq.Header.Set("Content-Type", bmw.FormDataContentType())
+	bigReq.Header.Set("Accept", "application/json")
+	rec = send(bigReq, true)
+	if rep := reply(rec); rec.Code != 413 || rep.Step != "foto" || rep.Error != terminalPhotosTooBig || rep.OK || count() != before {
+		t.Errorf("zu große Fotos: %d %+v (%d Störungen neu)", rec.Code, rep, count()-before)
+	}
+	rec = post(form(map[string]string{"once": onceBig}), true, true)
+	if rep := reply(rec); rec.Code != 200 || !rep.OK || rep.Again || count() != before+1 {
+		t.Errorf("Kennung nach 413: %d %+v (%d Störungen neu)", rec.Code, rep, count()-before)
+	}
+	before = count()
 
 	// Kartensitzung A, dann B: angelegt wird von B
 	e.exec(`INSERT INTO terminal_card_sessions (terminal_user_id, person_id) VALUES ($1::uuid, $2::uuid)`, term, anna)

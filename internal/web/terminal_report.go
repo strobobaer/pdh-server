@@ -42,7 +42,7 @@ var terminalReportNotices = map[string]string{
 // Texte des Assistenten (terminal_wizard.go) für Fälle, die die Weiterleitung der Meldeseite nicht kennt;
 // sonst gelten die Hinweise der Meldeseite (terminalReportNotices).
 var terminalReportWizTexts = map[string]string{
-	"form":   "Die Fotos sind zu groß.",
+	"form":   terminalPhotosTooBig,
 	"device": "Diese Seite ist nur für das Terminal selbst bestimmt.",
 	"tree":   "Diese Anlage gibt es an diesem Terminal nicht.",
 	"preset": "Diesen Meldetext gibt es an dieser Anlage nicht (mehr).",

@@ -22,7 +22,8 @@ const resp = (status, text) => ({ ok: status < 400, status, text: async () => te
 function load(opts) {
   opts = opts || {};
   // fault: 'multi' (Störung, Baum) oder 'pick' (Störung, Terminal-Anlage ohne Unteranlagen) – die Funktion meldet das Skript selbst an
-  const { body: root, document } = dom.open(opts.fault === 'pick' ? fx.pageFaultPick : opts.fault ? fx.pageFault : fx.page);
+  const pg = opts.fn === 'ticket' ? 'pageTicket' : 'pageFault';
+  const { body: root, document } = dom.open(opts.fault === 'pick' ? fx[pg + 'Pick'] : opts.fault ? fx[pg] : fx.page);
   const body = root.querySelector('body');
   document.body = body;
   const p = { body, document, root, fetches: [], replaced: [], reloaded: 0, timers: [], now: 0, canMap: Object.assign({}, opts.canMap || {}), post: async () => resp(200, '{"ok":true}') };
@@ -47,7 +48,12 @@ function load(opts) {
       return p.post(url, o);
     },
   };
-  if (opts.camera) win.navigator = { mediaDevices: { enumerateDevices: async () => [{ kind: 'audioinput' }, { kind: 'videoinput' }] } };
+  // Kamera: camera = Schnittstelle meldet eine Kamera; nav = eigener Navigator (Handy ohne https, Linux-Kiosk …)
+  if (opts.nav) win.navigator = opts.nav;
+  else if (opts.camera) win.navigator = { mediaDevices: { enumerateDevices: async () => [{ kind: 'audioinput' }, { kind: 'videoinput' }] } };
+  // Object-URLs der Vorschaubilder: p.revoked sammelt die freigegebenen
+  p.revoked = []; p.made = 0;
+  win.URL = { createObjectURL: () => 'blob:t' + (++p.made), revokeObjectURL: u => p.revoked.push(u) };
   p.win = win;
   p.advance = async ms => {
     const end = p.now + ms;
@@ -710,6 +716,73 @@ const cases = {
     await p.advance(400);
     p.next().fire('click'); await tick(); await tick();
     eq('drei Dateien gesendet', p.posts()[0].o.body.parts.filter(x => x[0] === 'files').length, 3);
+  },
+
+  // ---- Nacharbeit Aufgabe 3: Fotoschritt auch am Handy ohne https, nur Bilder, Adressen freigeben ----
+
+  'Foto: ohne Schnittstelle nur an Handy und Tablet, nie an festen Terminals': async () => {
+    const UA = {
+      android: 'Mozilla/5.0 (Linux; Android 14; SM-S911B) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36',
+      tablet: 'Mozilla/5.0 (Linux; Android 13; SM-X700) AppleWebKit/537.36 Chrome/130.0 Safari/537.36',
+      mac: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/17.5 Safari/605.1.15',
+      linux: 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36',
+      windows: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36',
+    };
+    const devs = kinds => ({ enumerateDevices: async () => kinds.map(k => ({ kind: k })) });
+    const rows = [
+      ['Android-Handy ohne https', { userAgent: UA.android, userAgentData: { mobile: true } }, 6],
+      ['Android-Handy nur am User-Agent', { userAgent: UA.android }, 6],
+      ['Android-Tablet', { userAgent: UA.tablet, userAgentData: { mobile: false } }, 6],
+      ['iPadOS als Mac mit Berührung', { userAgent: UA.mac, maxTouchPoints: 5 }, 6],
+      ['Mac ohne Berührung', { userAgent: UA.mac, maxTouchPoints: 0 }, 5],
+      ['Linux-Kiosk ohne Schnittstelle', { userAgent: UA.linux }, 5],
+      ['Windows-Kiosk ohne Schnittstelle', { userAgent: UA.windows }, 5],
+      ['Handy, Schnittstelle meldet keine Kamera', { userAgent: UA.android, userAgentData: { mobile: true }, mediaDevices: devs(['audioinput']) }, 5],
+      ['Linux, Schnittstelle meldet Kamera', { userAgent: UA.linux, mediaDevices: devs(['videoinput']) }, 6],
+    ];
+    for (const [what, nav, n] of rows) {
+      const p = load({ fault: 'pick', nav, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+      await tick(); await tick();
+      eq(what, dots(p), 'Schritt 1 von ' + n);
+    }
+  },
+
+  'Foto: nur Bilder, höchstens 3, „×“ nicht in der Sperre, Adressen werden freigegeben': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    eq('Foto', p.q(), 'Foto dazu?');
+    const pic = n => ({ type: 'image/jpeg', name: 'f' + n + '.jpg' });
+    const other = [{ type: 'application/pdf', name: 'a.pdf' }, { type: '', name: 'b' }, { type: 'text/plain', name: 'c.txt' }];
+    // andere Dateien werden still verworfen
+    let file = p.one('input[type="file"]');
+    file.files = other; file.fire('change'); await tick();
+    eq('keine Datei außer Bildern', p.all('.tw-photo').length, 0);
+    eq('Weiter wie ohne Foto', p.next().textContent, 'Ohne Foto weiter');
+    // gemischt: nur die Bilder zählen (die Nicht-Bilder verbrauchen keinen Platz)
+    file = p.one('input[type="file"]');
+    file.files = [other[0], pic(1), other[1], pic(2), other[2]]; file.fire('change'); await tick();
+    eq('zwei Bilder', p.all('.tw-photo').length, 2);
+    // „×“ gilt während der Sperre (kurz nach dem Schritt vorwärts) nicht
+    p.one('.tw-photo button').fire('click'); await tick();
+    eq('Sperre: nichts entfernt', p.all('.tw-photo').length, 2);
+    eq('Sperre: nichts freigegeben', p.revoked.length, 0);
+    await p.advance(400);
+    p.one('.tw-photo button').fire('click'); await tick();
+    eq('entfernt', p.all('.tw-photo').length, 1);
+    eq('Adresse des entfernten Fotos frei', p.revoked.join(','), 'blob:t1');
+    // das letzte Foto geht mit der Meldung: nach dem Senden freigeben (nicht vorher, nicht nach einem Fehler)
+    p.next().fire('click'); await tick();
+    await p.advance(400);
+    p.post = async () => resp(500, JSON.stringify({ step: 'pruefen', error: 'Das hat nicht geklappt – bitte nochmal versuchen.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('nach Fehler: nichts freigegeben', p.revoked.join(','), 'blob:t1');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Störung gemeldet – danke.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('Danke', p.doneShown(), true);
+    eq('nach dem Senden alle Adressen frei', p.revoked.join(','), 'blob:t1,blob:t2');
   },
 };
 
