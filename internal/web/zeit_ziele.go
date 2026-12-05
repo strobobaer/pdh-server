@@ -179,7 +179,7 @@ func (h *Handler) TimeITAssets(w http.ResponseWriter, r *http.Request) {
 	if utf8.RuneCountInString(q) > 80 {
 		q = string([]rune(q)[:80])
 	}
-	cond, args := scopeSQL(h.deptScopeFor(r.Context(), u.ID, string(u.Role)), "it_asset", "a", 1)
+	cond, args := sightSQL(h.deptScopeFor(r.Context(), u.ID, string(u.Role)), "it_asset", "a", 1)
 	args = append([]any{"%" + escapeLike(q) + "%"}, args...)
 	rows, err := h.db.Query(r.Context(), `SELECT a.id::text, a.name, COALESCE(i.name, ''), COALESCE((SELECT array_agg(idp.department_id::text) FROM infrastructure_department idp WHERE idp.infrastructure_id = a.infrastructure_id), '{}') FROM it_assets a LEFT JOIN infrastructure i ON i.id = a.infrastructure_id
 		WHERE ($1 = '%%' OR a.name ILIKE $1 OR COALESCE(a.hostname,'') ILIKE $1 OR COALESCE(a.ip_address,'') ILIKE $1 OR COALESCE(a.serial_no,'') ILIKE $1 OR COALESCE(i.name,'') ILIKE $1)`+cond+`

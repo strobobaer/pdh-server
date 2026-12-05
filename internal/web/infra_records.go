@@ -29,9 +29,44 @@ var infraRecordKinds = []string{"fault", "ticket", "task", "maintenance_task", "
 // infraRecordsCTE: je Art Zeilen (kind, id, title, state, closed_at, at, who_id, who, url),
 // gefiltert in „hits“. Der Zustand kommt aus archive.Kinds: archiviert = archived_at gesetzt,
 // erledigt = DoneCond, sonst offen. Parameter: $1 Anlage, $2 Unteranlagen, $3 Suche, $4 von,
-// $5 bis, $6 Arten, $7 Zustand (leer = alle), $8 Benutzer, $9 Abteilungen, $10 eingeschränkt.
-// Liste und Zählung nehmen dieselbe Abfrage und damit dieselbe Rechte- und Abteilungssicht.
-func infraRecordsCTE() string {
+// $5 bis, $6 Arten, $7 Zustand (leer = alle), danach die Argumente der Sicht (Rückgabe). Liste
+// und Zählung nehmen dieselbe Abfrage und damit dieselbe Rechte- und Abteilungssicht.
+//
+// Sicht wie sightCond, aber je Anlage einmal vorab berechnet – je Zeile nachgesehen dauerte es
+// bei 3000 Vorgängen mehrere Sekunden: „vis“ = Anlagen, die die Person über Abteilung oder
+// Mitgliedschaft sieht und die nicht gesperrt sind (sightInfraCond), „unlocked“ = nicht gesperrte
+// Anlagen (sightLockCond). Ein Vorgang ist sichtbar, wenn seine Anlage in „vis“ liegt oder die
+// Person beteiligt ist und die Anlage in „unlocked“ liegt (Beteiligung hebt die Bau-Sperre nie auf).
+func infraRecordsCTE(s *deptScope) (string, []any) {
+	var sargs []any
+	nodeSet := func(cond string, a []any) string {
+		sargs = append(sargs, a...)
+		if cond == "" {
+			cond = "TRUE"
+		}
+		return `SELECT x.infrastructure_id AS id FROM (SELECT id AS infrastructure_id FROM scope) x WHERE ` + cond
+	}
+	sets, pUser := "", 0
+	if s != nil {
+		visCond, visArgs := sightInfraCond(s, "x", 7)
+		sets = ",\nvis AS MATERIALIZED (" + nodeSet(visCond, visArgs) + ")"
+		if !s.All {
+			lockCond, lockArgs := sightLockCond(s, "x", 7+len(sargs))
+			sets += ",\nunlocked AS MATERIALIZED (" + nodeSet(lockCond, lockArgs) + ")"
+			sargs = append(sargs, s.UserID)
+			pUser = 7 + len(sargs)
+		}
+	}
+	recScope := func(kind, alias string) string {
+		switch {
+		case s == nil:
+			return "TRUE"
+		case s.All:
+			return alias + ".infrastructure_id IN (SELECT id FROM vis)"
+		}
+		return "(" + alias + ".infrastructure_id IN (SELECT id FROM vis) OR ((" + scopePeople(scopeTables[kind], alias, pUser) +
+			") AND " + alias + ".infrastructure_id IN (SELECT id FROM unlocked)))"
+	}
 	k := archive.Kinds
 	state := func(kind string) string {
 		return `CASE WHEN archived_at IS NOT NULL THEN 'archiviert' WHEN ` + k[kind].DoneCond + ` THEN 'erledigt' ELSE 'offen' END`
@@ -39,12 +74,8 @@ func infraRecordsCTE() string {
 	closed := func(kind string) string {
 		return `CASE WHEN archived_at IS NOT NULL OR ` + k[kind].DoneCond + ` THEN ` + k[kind].ClosedExpr + ` END`
 	}
-	return `
-WITH RECURSIVE` + infraScopeCTE + `,
-free AS MATERIALIZED (
-	SELECT s.id FROM scope s LEFT JOIN infrastructure_department d ON d.infrastructure_id = s.id
-	 WHERE d.department_id IS NULL OR d.department_id::text = ANY($9)
-),
+	cte := `
+WITH RECURSIVE` + infraScopeCTE + sets + `,
 recs AS (
 	SELECT 'fault'::text AS kind, id::text AS id, title::text AS title, ` + state("fault") + ` AS state,
 	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url
@@ -74,33 +105,26 @@ hits AS (
 	   AND ($6::text[] IS NULL OR kind = ANY($6::text[]))
 	   AND ($7::text = '' OR state = $7::text)
 )`
+	return cte, sargs
 }
 
-// infraRecordsSQL: die nächsten Zeilen nach der Seitenmarke ($11 Zeitpunkt, NULL = von vorn,
-// $12 Art, $13 Kennung; $14 Grenze), neueste zuerst. Die Namen der Zuständigen erst für die
-// Zeilen der Seite.
-func infraRecordsSQL() string {
+// infraRecordsSQL: die nächsten Zeilen nach der Seitenmarke ($n+1 Zeitpunkt, NULL = von vorn,
+// $n+2 Art, $n+3 Kennung; $n+4 Grenze; n = Argumente der CTE), neueste zuerst. Die Namen der
+// Zuständigen erst für die Zeilen der Seite.
+func infraRecordsSQL(cte string, n int) string {
 	const who = `COALESCE(NULLIF(TRIM(COALESCE(u.first_name,'') || ' ' || COALESCE(u.last_name,'')), ''), '')`
-	return infraRecordsCTE() + `,
+	return cte + fmt.Sprintf(`,
 page AS (
 	SELECT * FROM hits
-	 WHERE $11::timestamptz IS NULL OR at < $11::timestamptz OR at = $11::timestamptz AND (kind, id) > ($12::text, $13::text)
+	 WHERE $%[1]d::timestamptz IS NULL OR at < $%[1]d::timestamptz OR at = $%[1]d::timestamptz AND (kind, id) > ($%[2]d::text, $%[3]d::text)
 	 ORDER BY at DESC, kind, id
-	 LIMIT $14
-)
+	 LIMIT $%[4]d
+)`, n+1, n+2, n+3, n+4) + `
 SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at,
        COALESCE(CASE WHEN p.kind = 'task' THEN (SELECT string_agg(` + who + `, ', ') FROM task_assignees tas JOIN users u ON u.id = tas.user_id WHERE tas.task_id = p.id::uuid)
                      WHEN p.who_id IS NOT NULL THEN (SELECT ` + who + ` FROM users u WHERE u.id = p.who_id) END, p.who, ''), p.url
   FROM page p
  ORDER BY p.at DESC, p.kind, p.id`
-}
-
-// recScope: Abteilungssicht der Art in der Abfrage ($8 Benutzer, $9 Abteilungen, $10
-// eingeschränkt) wie scopeCond: Anlage ohne Abteilung, in einer erlaubten oder beteiligt. Die
-// Abteilungen der Anlagen stehen einmal in „free“ – je Zeile nachgesehen dauerte es bei 3000
-// Vorgängen fast eine Sekunde.
-func recScope(kind, alias string) string {
-	return "(NOT $10::bool OR " + alias + ".infrastructure_id IN (SELECT id FROM free) OR " + scopePeople(scopeTables[kind], alias, 8) + ")"
 }
 
 // infraRecordsMark: Seitenmarke „Zeitpunkt|Art|Kennung“ der letzten gezeigten Zeile.
@@ -204,8 +228,8 @@ func (h *Handler) infraRecordKindsVisible(r *http.Request) map[string]bool {
 }
 
 // loadInfraRecords lädt die nächsten Vorgänge der Anlage, beim ersten Schritt samt
-// Gesamtzahlen. Nur Arten mit Ansichtsrecht; die Abteilungssicht (wie in den Listen: Anlage in
-// der Abteilung oder beteiligt) gilt in der Abfrage selbst, so stimmen Zeilen und Zahlen.
+// Gesamtzahlen. Nur Arten mit Ansichtsrecht; die Sicht (wie in den Listen: sightCond mit
+// Abteilung, Beteiligung und Bau-Sperre) gilt in der Abfrage selbst, so stimmen Zeilen und Zahlen.
 func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID string) (*InfraRecordsResult, error) {
 	kinds, state, search, from, to, children := parseInfraRecordsFilter(r)
 	visible := h.infraRecordKindsVisible(r)
@@ -215,16 +239,13 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 			kindList = append(kindList, k)
 		}
 	}
-	scoped, userID, deps := false, "00000000-0000-0000-0000-000000000000", []string{}
-	if s := h.requestScope(r); s != nil {
-		scoped, userID, deps = true, s.UserID, append(deps, s.Departments...)
-	}
-	args := []any{infraID, children, search, from, to, kindList, state, userID, deps, scoped}
+	cte, sargs := infraRecordsCTE(h.requestScope(r))
+	args := append([]any{infraID, children, search, from, to, kindList, state}, sargs...)
 	q := r.URL.Query()
 	mark := parseInfraRecordsMark(q.Get("after"))
 	res := &InfraRecordsResult{Lang: h.requestLang(r)}
 	if mark.At == nil {
-		if err := h.countInfraRecords(ctx, res, args); err != nil {
+		if err := h.countInfraRecords(ctx, res, cte, args); err != nil {
 			return nil, err
 		}
 	} else { // Zahlen nur für die Anzeige „400 von 450“
@@ -232,7 +253,7 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 		res.Shown, _ = strconv.Atoi(q.Get("shown"))
 		res.Total, _ = strconv.Atoi(q.Get("total"))
 	}
-	rows, err := h.db.Query(ctx, infraRecordsSQL(), append(args, mark.At, mark.Kind, mark.ID, infraRecordsLimit+1)...)
+	rows, err := h.db.Query(ctx, infraRecordsSQL(cte, len(args)), append(args, mark.At, mark.Kind, mark.ID, infraRecordsLimit+1)...)
 	if err != nil {
 		return nil, err
 	}
@@ -274,8 +295,8 @@ func infraRecordsURL(infraID string, q url.Values) string {
 }
 
 // countInfraRecords: Gesamtzahl je Zustand zur gewählten Filterung (args wie infraRecordsCTE).
-func (h *Handler) countInfraRecords(ctx context.Context, res *InfraRecordsResult, args []any) error {
-	rows, err := h.db.Query(ctx, infraRecordsCTE()+`
+func (h *Handler) countInfraRecords(ctx context.Context, res *InfraRecordsResult, cte string, args []any) error {
+	rows, err := h.db.Query(ctx, cte+`
 SELECT state, count(*)::int FROM hits GROUP BY state
  ORDER BY CASE state WHEN 'offen' THEN 0 WHEN 'erledigt' THEN 1 ELSE 2 END`, args...)
 	if err != nil {

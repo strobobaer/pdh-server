@@ -1,0 +1,26 @@
+# Ausnahmen von der zentralen Sichtregel (sightSQL/sightCond) – TestSightSQLEverywhere.
+# Format: „datei.go  Grund“ (Muster wie terminal_*.go erlaubt). Jede Datei hier fragt
+# infrastructure_department ab, ohne die Bau-Sperre über sightSQL/sightCond zu nehmen.
+# Neue Einträge nur mit Grund; B2 = kommt mit Paket B2 des Projektmodus.
+
+app_assets.go  App: B2 (Abteilung über deptList, Bau-Sperre folgt)
+app_scan.go  App: B2 (Abteilung über deptList; Vorgangsliste schon mit sightSQL)
+movement_ref.go  Lager: B2
+stock_scope.go  Lager: B2
+stock_movements_list.go  Lager: B2
+material_book.go  Lager: B2
+parts.go  Lager: B2
+mcp_io.go  Messwerte, KI-Zugang, Abgleich: B2
+mcp_syncmap.go  Messwerte, KI-Zugang, Abgleich: B2
+sync_mapentries.go  Messwerte, KI-Zugang, Abgleich: B2
+terminal_*.go  Terminals, Leitstand: B2
+leitstand_boards.go  Terminals, Leitstand: B2
+it_perm.go  IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026; Anlage nur über constructionInfraLabel
+perm_gate.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+view_rights.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+time_list.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+zeit_ziele.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+infra_web.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+infra_obligation_sight.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+handler.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
+construction_sight.go  Stand der Anlagen im Bau selbst (Quelle der Sperre)

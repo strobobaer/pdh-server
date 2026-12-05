@@ -145,6 +145,11 @@ func (h *Handler) loadConstructionSnapshot(ctx context.Context) (*constructionSn
 // einem Fehler wird erst nach constructionRetry neu versucht.
 func (h *Handler) constructionSnap(ctx context.Context) (*constructionSnapshot, error) {
 	c := h.construction
+	if c == nil && h.db != nil {
+		// ohne Zwischenspeicher (Handler ohne NewHandler, z. B. in Tests): jedes Mal frisch
+		// laden; ein Fehler sperrt wie sonst auch
+		return h.loadConstructionSnapshot(ctx)
+	}
 	if c == nil || c.load == nil {
 		return nil, errors.New("Anlagen im Bau: kein Zwischenspeicher")
 	}

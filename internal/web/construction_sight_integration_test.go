@@ -25,7 +25,7 @@ func TestLoadConstructionSnapshotIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close) // erst nach dem Aufräumen (t.Cleanup läuft rückwärts)
 	if err := database.RunMigrations(ctx, pool, "../../migrations"); err != nil {
 		t.Fatal(err)
 	}

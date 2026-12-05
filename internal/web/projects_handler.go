@@ -205,7 +205,7 @@ func (h *Handler) ProjectsPage(w http.ResponseWriter, r *http.Request) {
 	tagIDs := h.categoryFilterIDs(r, "project")
 	counts := map[string]int{}
 	for _, p := range all {
-		if visible != nil && !visible[p.ID] || scopeIDs != nil && !scopeIDs[p.ID] {
+		if visible != nil && !visible[p.ID] || !scopeIDs.OK(p.ID) {
 			continue
 		}
 		counts[""]++

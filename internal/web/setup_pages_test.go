@@ -596,7 +596,7 @@ func TestSetupDeptScope(t *testing.T) {
 		t.Error("Ersteller bleibt beteiligt und sieht die Rüstzeit")
 	}
 	ids := f.h.allowedIDsFor(f.ctx, &deptScope{UserID: other, Departments: []string{dep2}}, setupRef)
-	if ids[e.ID] {
+	if ids.OK(e.ID) {
 		t.Error("Liste: fremde Abteilung darf nicht auftauchen")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -27,10 +28,27 @@ import (
 // Rollen ohne Abteilung oder in einer uebergeordneten Abteilung
 // (Instandhaltung, IT, Office, GL) sind nicht eingeschraenkt.
 
-// deptScope: nil = keine Einschraenkung.
+// deptScope: was eine Person sehen darf – Abteilungsgrenze und Bau-Sperre (Projektmodus,
+// construction_sight.go) in einem. nil = keine Einschraenkung.
 type deptScope struct {
 	UserID      string
-	Departments []string // erlaubte Abteilungen (inkl. Unterabteilungen)
+	Departments []string // erlaubte Abteilungen (inkl. Unterabteilungen); nur bei !All
+	All         bool     // keine Abteilungsgrenze
+	Blocked     []string // gesperrte Anlagen im Bau (sortiert)
+	Member      []string // Anlagen im Bau, an deren Projekt die Person beteiligt ist (sortiert)
+	Broken      bool     // Stand der Anlagen im Bau nicht ladbar: alles mit Anlage gesperrt
+}
+
+// deptList: die Abteilungsliste für Stellen, die noch ohne sightSQL nach Abteilungen fragen
+// (Ausnahmeliste testdata/construction_allow.txt, „B2“); nil = keine Abteilungsgrenze.
+func (s *deptScope) deptList() []string {
+	if s == nil || s.All {
+		return nil
+	}
+	if s.Departments == nil {
+		return []string{}
+	}
+	return s.Departments
 }
 
 type scopeTable struct {
@@ -59,17 +77,89 @@ var scopeTables = map[string]scopeTable{
 	esppdhRef: {"esppdh_devices", `r.created_by = $1::uuid`},
 }
 
-// scopeWhere: Bedingung "Vorgang r sichtbar" ($1 = Benutzer, $2 = erlaubte Abteilungen).
-func scopeWhere(st scopeTable) string { return scopeCond(st, "r", 1, 2) }
+// sightSQL: zusaetzliche WHERE-Bedingung (" AND …") samt Argumenten fuer eine Abfrage, die
+// schon n Platzhalter nutzt; leer, wenn nicht eingeschraenkt. Eine Regel fuer Abteilung und
+// Bau-Sperre (sightCond).
+func sightSQL(s *deptScope, refType, alias string, n int) (string, []any) {
+	cond, args := sightCond(s, refType, alias, n)
+	if cond == "" {
+		return "", nil
+	}
+	return " AND " + cond, args
+}
 
-// scopeCond: dieselbe Bedingung fuer einen beliebigen Tabellen-Alias und
-// beliebige Platzhalter (pUser = Benutzer-ID, pDeps = Abteilungsliste).
-func scopeCond(st scopeTable, alias string, pUser, pDeps int) string {
-	people := scopePeople(st, alias, pUser)
-	return fmt.Sprintf(`(%[1]s.infrastructure_id IS NULL
+// sightCond: Bedingung "Datensatz <alias> sichtbar" (ohne " AND ") ab Platzhalter $n+1:
+//
+//	(<Abteilung wie bisher, bei All weggelassen> OR <alias>.infrastructure_id = ANY(Mitglied))
+//	AND (<alias>.infrastructure_id IS NULL OR <alias>.infrastructure_id <> ALL(gesperrt))
+//
+// Broken: zweiter Teil "<alias>.infrastructure_id IS NULL". Fuer die Typen aus constructionExempt
+// entfallen Mitglied und Sperre (sie folgen nur ihren eigenen Rechten samt Abteilung). Nur
+// benutzte Platzhalter, fortlaufend; Argumente in derselben Reihenfolge (Benutzer, Abteilungen,
+// Mitglied, gesperrt). Leer = keine Einschraenkung; unbekannter Typ = keine Einschraenkung.
+func sightCond(s *deptScope, refType, alias string, n int) (string, []any) {
+	st, ok := scopeTables[refType]
+	if s == nil || !ok {
+		return "", nil
+	}
+	_, exempt := constructionExempt[refType]
+	return sightCondTable(s, st, exempt, alias, n)
+}
+
+// sightInfraCond: dieselbe Regel fuer Datensaetze an einer Anlage ohne Beteiligte (z. B.
+// Import-Zuordnungen): sichtbar, wenn die Anlage es fuer die Person ist.
+func sightInfraCond(s *deptScope, alias string, n int) (string, []any) {
+	if s == nil {
+		return "", nil
+	}
+	return sightCondTable(s, scopeTable{}, false, alias, n)
+}
+
+// sightLockCond: nur der Sperrteil von sightCond (Anlagen im Bau, bei Broken nur ohne Anlage) –
+// fuer Abfragen, die die Sicht je Anlage vorab berechnen (infraRecordsCTE).
+func sightLockCond(s *deptScope, alias string, n int) (string, []any) {
+	if s == nil {
+		return "", nil
+	}
+	return sightCondTable(&deptScope{All: true, Blocked: s.Blocked, Broken: s.Broken}, scopeTable{}, false, alias, n)
+}
+
+func sightCondTable(s *deptScope, st scopeTable, exempt bool, alias string, n int) (string, []any) {
+	var args []any
+	ph := func(v any) int {
+		args = append(args, v)
+		return n + len(args)
+	}
+	var parts []string
+	if !s.All {
+		pUser := 0
+		if strings.Contains(st.people, "$1") {
+			pUser = ph(s.UserID)
+		}
+		deps := s.Departments
+		if deps == nil {
+			deps = []string{}
+		}
+		cond := fmt.Sprintf(`(%[1]s.infrastructure_id IS NULL
 	   OR NOT EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id)
-	   OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id AND idp.department_id::text = ANY($%[2]d))
-	   OR %[3]s)`, alias, pDeps, people)
+	   OR EXISTS (SELECT 1 FROM infrastructure_department idp WHERE idp.infrastructure_id = %[1]s.infrastructure_id AND idp.department_id::text = ANY($%[2]d))`, alias, ph(deps))
+		if st.people != "" {
+			cond += "\n\t   OR " + scopePeople(st, alias, pUser)
+		}
+		if !exempt && len(s.Member) > 0 {
+			cond += fmt.Sprintf("\n\t   OR %s.infrastructure_id = ANY($%d::uuid[])", alias, ph(s.Member))
+		}
+		parts = append(parts, cond+")")
+	}
+	if !exempt {
+		switch {
+		case s.Broken:
+			parts = append(parts, "("+alias+".infrastructure_id IS NULL)")
+		case len(s.Blocked) > 0:
+			parts = append(parts, fmt.Sprintf("(%[1]s.infrastructure_id IS NULL OR %[1]s.infrastructure_id <> ALL($%[2]d::uuid[]))", alias, ph(s.Blocked)))
+		}
+	}
+	return strings.Join(parts, " AND "), args
 }
 
 // scopePeople: Bedingung „an diesem Vorgang beteiligt“ für den Alias ($pUser = Benutzer).
@@ -77,42 +167,69 @@ func scopePeople(st scopeTable, alias string, pUser int) string {
 	return strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.people)
 }
 
-// scopeForUserID: Einschraenkung fuer eine Benutzer-ID (Rolle aus der Datenbank).
+// scopeForUserID: Einschraenkung fuer eine Benutzer-ID (Rolle aus der Datenbank). Ist die Rolle
+// nicht lesbar, gilt wie bisher keine Abteilungsgrenze – die Bau-Sperre aber immer.
 func (h *Handler) scopeForUserID(ctx context.Context, uid string) *deptScope {
-	var role string
-	if h.db == nil || uid == "" || h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+	if h.db == nil {
 		return nil
+	}
+	var role string
+	if uid != "" && h.db.QueryRow(ctx, `SELECT role FROM users WHERE id = $1::uuid`, uid).Scan(&role) != nil {
+		role = ""
 	}
 	return h.deptScopeFor(ctx, uid, role)
 }
 
-// scopeSQL: zusaetzliche WHERE-Bedingung (" AND …") samt Argumenten fuer eine
-// Abfrage, die schon n Platzhalter nutzt; leer, wenn nicht eingeschraenkt.
-func scopeSQL(s *deptScope, refType, alias string, n int) (string, []any) {
-	st, ok := scopeTables[refType]
-	if s == nil || !ok {
-		return "", nil
-	}
-	return " AND " + scopeCond(st, alias, n+1, n+2), []any{s.UserID, s.Departments}
-}
-
 // deptScopeFor ermittelt die Einschraenkung fuer eine Person (nil = keine). Bei einem
-// Datenbankfehler gilt keine Einschraenkung (bekannter Bestand) – wer daraus ein Recht ableitet,
-// nimmt deptScopeForErr.
+// Datenbankfehler der Abteilungsabfrage gilt keine Abteilungsgrenze (bekannter Bestand) – wer
+// daraus ein Recht ableitet, nimmt deptScopeForErr. Die Bau-Sperre gilt immer.
 func (h *Handler) deptScopeFor(ctx context.Context, userID, roleKey string) *deptScope {
 	s, err := h.deptScopeForErr(ctx, userID, roleKey)
 	if err != nil {
 		componentLog("rechte").Error().Err(err).Str("rolle", roleKey).Msg("abteilungsrechte ermitteln")
-		return nil
 	}
 	return s
 }
 
-// deptScopeForErr wie deptScopeFor, aber mit Fehler.
+// deptScopeForErr wie deptScopeFor, aber mit Fehler. Auch beim Fehler kommt die Sicht mit der
+// Bau-Sperre (ohne Abteilungsgrenze) zurück; ohne Abteilungsgrenze und ohne Sperre nil.
 func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (*deptScope, error) {
-	if h.db == nil || userID == "" {
+	if h.db == nil {
 		return nil, nil
 	}
+	s := &deptScope{UserID: userID, All: true}
+	var err error
+	if userID != "" {
+		var deps []string
+		deps, err = h.scopeDepartments(ctx, roleKey)
+		if err == nil && len(deps) > 0 {
+			s.All, s.Departments = false, deps
+		}
+	}
+	sight := h.constructionSightFor(ctx, userID, roleKey)
+	s.Broken = sight.Broken
+	s.Blocked, s.Member = idList(sight.Blocked), idList(sight.Member)
+	if s.All && !s.Broken && len(s.Blocked) == 0 {
+		s = nil
+	}
+	return s, err
+}
+
+// idList: die Schlüssel einer Menge, sortiert (nil bei leerer Menge).
+func idList(m map[string]bool) []string {
+	var out []string
+	for id, ok := range m {
+		if ok {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// scopeDepartments: erlaubte Abteilungen der Rolle samt Unterabteilungen; nil = keine Grenze
+// (Rolle ohne Abteilung oder in einer übergeordneten).
+func (h *Handler) scopeDepartments(ctx context.Context, roleKey string) ([]string, error) {
 	var deps []string
 	var global bool
 	err := h.db.QueryRow(ctx, `
@@ -136,7 +253,7 @@ func (h *Handler) deptScopeForErr(ctx context.Context, userID, roleKey string) (
 	if global || len(deps) == 0 {
 		return nil, nil
 	}
-	return &deptScope{UserID: userID, Departments: deps}, nil
+	return deps, nil
 }
 
 func (h *Handler) requestScope(r *http.Request) *deptScope {
@@ -144,31 +261,106 @@ func (h *Handler) requestScope(r *http.Request) *deptScope {
 	return h.deptScopeFor(r.Context(), u.ID, string(u.Role))
 }
 
+// idSight: sichtbare Kennungen eines Moduls für Listen. nil = alles; allow gesetzt = nur diese
+// (mit Abteilungsgrenze); sonst alles außer deny (Rechte überall, Vorgänge an gesperrten
+// Anlagen im Bau) – so lädt eine Person mit Rechten überall nicht alle Kennungen.
+type idSight struct{ allow, deny map[string]bool }
+
+// OK: ist die Kennung sichtbar?
+func (s *idSight) OK(id string) bool {
+	if s == nil {
+		return true
+	}
+	if s.allow != nil {
+		return s.allow[id]
+	}
+	return !s.deny[id]
+}
+
+// SQL: Bedingung " AND col = ANY($k)" bzw. " AND NOT (col = ANY($k))", Werte an args angehängt
+// (col als Text, z. B. "r.id::text"); leer = keine Einschränkung.
+func (s *idSight) SQL(col string, args *[]any) string {
+	if s == nil {
+		return ""
+	}
+	if s.allow != nil {
+		ids := idList(s.allow)
+		if ids == nil {
+			ids = []string{} // leere Liste: nichts sichtbar (nicht NULL)
+		}
+		*args = append(*args, ids)
+		return fmt.Sprintf(" AND %s = ANY($%d)", col, len(*args))
+	}
+	if len(s.deny) == 0 {
+		return ""
+	}
+	*args = append(*args, idList(s.deny))
+	return fmt.Sprintf(" AND NOT (%s = ANY($%d))", col, len(*args))
+}
+
+// allowSet: die erlaubten Kennungen als Menge (nil = alles) für Aufrufer, die eine Liste
+// weiterreichen. Nur Ausschlüsse lassen sich nicht als Liste schreiben: dann nichts
+// (fail-closed) – das trifft nur Typen mit Bau-Sperre; IT-Geräte und Messstellen
+// (constructionExempt) haben nie Ausschlüsse.
+func (s *idSight) allowSet() map[string]bool {
+	if s == nil {
+		return nil
+	}
+	if s.allow != nil {
+		return s.allow
+	}
+	if len(s.deny) == 0 {
+		return nil
+	}
+	return map[string]bool{}
+}
+
 // scopeAllowedIDs: sichtbare IDs eines Moduls (nil = keine Einschraenkung) –
 // fuer Listen, analog zu categoryFilterIDs.
-func (h *Handler) scopeAllowedIDs(r *http.Request, refType string) map[string]bool {
+func (h *Handler) scopeAllowedIDs(r *http.Request, refType string) *idSight {
 	return h.allowedIDsFor(r.Context(), h.requestScope(r), refType)
 }
 
-func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType string) map[string]bool {
+// allowedIDsFor: mit Abteilungsgrenze (oder bei Ladefehler der Sperre) die sichtbaren
+// Kennungen, sonst nur die gesperrten. Fehler: nichts sichtbar.
+func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType string) *idSight {
 	st, ok := scopeTables[refType]
 	if s == nil || !ok {
 		return nil
 	}
-	out := map[string]bool{}
-	rows, err := h.db.Query(ctx, `SELECT r.id::text FROM `+st.table+` r WHERE `+scopeWhere(st), s.UserID, s.Departments)
+	cond, args := sightCond(s, refType, "r", 0)
+	if cond == "" {
+		return nil
+	}
+	list := !s.All || s.Broken
+	q := `SELECT r.id::text FROM ` + st.table + ` r WHERE ` + cond
+	if !list {
+		q = `SELECT r.id::text FROM ` + st.table + ` r WHERE NOT COALESCE((` + cond + `), false)`
+	}
+	none := &idSight{allow: map[string]bool{}}
+	rows, err := h.db.Query(ctx, q, args...)
 	if err != nil {
 		componentLog("rechte").Error().Err(err).Str("modul", refType).Msg("abteilungsfilter")
-		return out // im Fehlerfall lieber nichts zeigen
+		return none // im Fehlerfall lieber nichts zeigen
 	}
 	defer rows.Close()
+	ids := map[string]bool{}
 	for rows.Next() {
 		var id string
-		if rows.Scan(&id) == nil {
-			out[id] = true
+		if err := rows.Scan(&id); err != nil {
+			componentLog("rechte").Error().Err(err).Str("modul", refType).Msg("abteilungsfilter")
+			return none // eine fehlende Kennung in den Ausschlüssen wäre offen
 		}
+		ids[id] = true
 	}
-	return out
+	if rows.Err() != nil {
+		componentLog("rechte").Error().Err(rows.Err()).Str("modul", refType).Msg("abteilungsfilter")
+		return none
+	}
+	if list {
+		return &idSight{allow: ids}
+	}
+	return &idSight{deny: ids}
 }
 
 // recordInScope: darf die Person den Vorgang sehen? Unbekannte IDs gelten als
@@ -186,13 +378,48 @@ func (h *Handler) recordInScopeErr(ctx context.Context, s *deptScope, refType, i
 	if s == nil || !ok {
 		return true, nil
 	}
+	cond, args := sightCond(s, refType, "r", 1)
+	if cond == "" {
+		return true, nil
+	}
 	var exists, allowed bool
-	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $3::uuid),
-		EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $3::uuid AND `+scopeWhere(st)+`)`, s.UserID, s.Departments, id).Scan(&exists, &allowed)
+	err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $1::uuid),
+		EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $1::uuid AND `+cond+`)`, append([]any{id}, args...)...).Scan(&exists, &allowed)
 	if err != nil {
 		return false, err
 	}
 	return !exists || allowed, nil
+}
+
+// recordLockedBySight: ist der Datensatz wegen der Bau-Sperre verborgen (für die Meldung
+// „Anlage im Bau“ statt „andere Abteilung“)? Ausgenommene Typen nie.
+func (h *Handler) recordLockedBySight(ctx context.Context, s *deptScope, refType, id string) (bool, error) {
+	st, ok := scopeTables[refType]
+	if s == nil || !ok || (!s.Broken && len(s.Blocked) == 0) {
+		return false, nil
+	}
+	if _, exempt := constructionExempt[refType]; exempt {
+		return false, nil
+	}
+	var locked bool
+	var err error
+	if s.Broken {
+		err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $1::uuid AND r.infrastructure_id IS NOT NULL)`, id).Scan(&locked)
+	} else {
+		err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $1::uuid AND r.infrastructure_id = ANY($2::uuid[]))`, id, s.Blocked).Scan(&locked)
+	}
+	if err != nil {
+		return false, err
+	}
+	return locked, nil
+}
+
+// scopeDeniedText: Meldung für einen verborgenen Datensatz (Bau-Sperre oder andere Abteilung).
+func (h *Handler) scopeDeniedText(ctx context.Context, s *deptScope, refType, id string) string {
+	if locked, err := h.recordLockedBySight(ctx, s, refType, id); err == nil && locked {
+		return msgConstructionLocked
+	}
+	return "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung."
 }
 
 // ── Pfade → Datensatz ──
@@ -262,7 +489,7 @@ func (h *Handler) DepartmentScopeMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if refType, id, ok := scopeTarget(r.URL.Path); ok {
 			if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, refType, id) {
-				http.Error(w, "Kein Zugriff: Dieser Vorgang gehört zu einer anderen Abteilung.", http.StatusForbidden)
+				http.Error(w, h.scopeDeniedText(r.Context(), s, refType, id), http.StatusForbidden)
 				return
 			}
 		}
@@ -454,7 +681,9 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 		body := rec.buf.Bytes()
 		if rec.status == http.StatusOK {
 			if s != nil {
-				body = filterJSONList(body, h.scopeAllowedIDs(req, listType))
+				if sight := h.allowedIDsFor(r.Context(), s, listType); sight != nil {
+					body = filterJSONFunc(body, sight.OK)
+				}
 			}
 			if viewType != "" && !h.viewsAll(req, viewType) {
 				body = filterJSONFunc(body, h.viewFilter(req, viewType))
@@ -576,7 +805,7 @@ func (h *Handler) SessionDepartmentScope(next http.Handler) http.Handler {
 // Abfrage je Vorgangsart statt je Eintrag.
 func (h *Handler) filterScoped(ctx context.Context, s *deptScope, urls []string) []bool {
 	keep := make([]bool, len(urls))
-	sets := map[string]map[string]bool{}
+	sets := map[string]*idSight{}
 	for i, u := range urls {
 		refType, id, ok := scopeTarget(u)
 		if s == nil || !ok {
@@ -588,7 +817,7 @@ func (h *Handler) filterScoped(ctx context.Context, s *deptScope, urls []string)
 			set = h.allowedIDsFor(ctx, s, refType)
 			sets[refType] = set
 		}
-		keep[i] = set == nil || set[id]
+		keep[i] = set.OK(id)
 	}
 	return keep
 }

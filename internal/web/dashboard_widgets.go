@@ -504,7 +504,7 @@ func count(ctx context.Context, h *Handler, q string, args ...any) int {
 
 func loadStatTickets(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	var open, crit int
-	cond, args := scopeSQL(h.scopeForUserID(ctx, uid), "ticket", "r", 0)
+	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "ticket", "r", 0)
 	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE priority = 'critical') FROM tickets r
 		WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL`+cond, args...).Scan(&open, &crit)
 	d := statData{Value: fmt.Sprint(open), Sub: tr(ctxLang(ctx), "%d kritisch", crit), Color: "blue", URL: "/tickets?tab=items&chip=open", Alert: crit > 0}
@@ -518,7 +518,7 @@ func loadStatTickets(h *Handler, ctx context.Context, uid string, _ WidgetInstan
 
 func loadStatFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	var active, fresh int
-	cond, args := scopeSQL(h.scopeForUserID(ctx, uid), "fault", "r", 0)
+	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "fault", "r", 0)
 	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE status = 'detected') FROM faults r
 		WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL`+cond, args...).Scan(&active, &fresh)
 	d := statData{Value: fmt.Sprint(active), Sub: tr(ctxLang(ctx), "%d neu gemeldet", fresh), Color: "red", URL: "/faults?tab=items&chip=open", Alert: fresh > 0}
@@ -532,7 +532,7 @@ func loadStatFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 
 func loadStatMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	var due, overdue int
-	cond, args := scopeSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "r", 0)
+	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "r", 0)
 	// due_date ist ein Zeitpunkt – fällig ist alles bis einschließlich heute (Chip „Fällig“)
 	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE due_date::date < CURRENT_DATE) FROM maintenance_tasks r
 		WHERE status::text IN ('open','in_progress','pending') AND due_date::date <= CURRENT_DATE AND archived_at IS NULL`+cond, args...).Scan(&due, &overdue)
@@ -600,8 +600,9 @@ type trendData struct {
 func loadChartTrend(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
 	d := trendData{ShowTickets: can("tickets.view"), ShowFaults: can("faults.view")}
 	sc := h.scopeForUserID(ctx, uid)
-	tCond, args := scopeSQL(sc, "ticket", "tk", 0)
-	fCond, _ := scopeSQL(sc, "fault", "fl", 0) // gleiche Platzhalter $1/$2
+	tCond, args := sightSQL(sc, "ticket", "tk", 0)
+	fCond, fArgs := sightSQL(sc, "fault", "fl", len(args)) // eigene Platzhalter nach denen der Tickets
+	args = append(args, fArgs...)
 	rows, err := h.db.Query(ctx, `
 		SELECT g::date,
 		       (SELECT COUNT(*) FROM tickets tk WHERE tk.created_at::date = g::date`+tCond+`)::int,
@@ -711,7 +712,7 @@ func loadListMine(h *Handler, ctx context.Context, uid string, _ WidgetInstance,
 }
 
 func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
-	cond, args := scopeSQL(h.scopeForUserID(ctx, uid), "fault", "f", 0)
+	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "fault", "f", 0)
 	rows, err := h.db.Query(ctx, `
 		SELECT f.id::text, f.title, f.severity::text, f.status::text, COALESCE(i.name, ''), COALESCE(f.detected_at, f.created_at)
 		FROM faults f LEFT JOIN infrastructure i ON i.id = f.infrastructure_id
@@ -745,7 +746,7 @@ func loadListFaults(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 }
 
 func loadListMaintenance(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
-	cond, args := scopeSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
+	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "maintenance_task", "m", 0)
 	rows, err := h.db.Query(ctx, `
 		SELECT m.id::text, m.title, COALESCE(i.name, ''), m.due_date::date
 		FROM maintenance_tasks m LEFT JOIN infrastructure i ON i.id = m.infrastructure_id

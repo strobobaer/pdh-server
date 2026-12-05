@@ -28,7 +28,7 @@ func TestConstructionMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close) // erst nach dem Aufräumen (t.Cleanup läuft rückwärts)
 	must := func(err error) {
 		t.Helper()
 		if err != nil {

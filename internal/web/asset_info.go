@@ -265,7 +265,7 @@ func (h *Handler) assetOpenItems(ctx context.Context, k copilotKind, cond string
 	if k.PrioCol != "" {
 		prio = "COALESCE(r." + k.PrioCol + "::text, '')"
 	}
-	scopeCond, scopeArgs := scopeSQL(scope, k.ScopeRef, "r", 1)
+	scopeCond, scopeArgs := sightSQL(scope, k.ScopeRef, "r", 1)
 	q := fmt.Sprintf(`SELECT r.id::text, r.%s, r.status::text, %s,
 			COALESCE(to_char(r.due_date, 'DD.MM.YYYY'), ''), COALESCE(r.due_date < NOW(), false),
 			COALESCE(r.infrastructure_id::text, ''), COALESCE(i.name, '')
@@ -368,7 +368,7 @@ func (h *Handler) assetLabelItems(r *http.Request, q url.Values) ([]labelItem, e
 	}
 	itAllOK := map[string]bool{}
 	if q.Get("it_all") == "1" && h.canViewIT(r) {
-		sc, args := scopeSQL(h.requestScope(r), "it_asset", "r", 0)
+		sc, args := sightSQL(h.requestScope(r), "it_asset", "r", 0)
 		visible := h.itVisibleIDs(r) // Recht samt Abteilung, wie die Liste (einmal berechnet)
 		if rows, err := h.db.Query(ctx, `SELECT r.id::text FROM it_assets r WHERE r.status::text <> 'retired'`+sc+` ORDER BY r.name LIMIT 2000`, args...); err == nil {
 			for rows.Next() {

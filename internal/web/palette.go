@@ -86,7 +86,7 @@ func (h *Handler) paletteRecords(r *http.Request, q string) []paletteRecord {
 		// Die Abteilungsbegrenzung gilt schon in der Abfrage (wie die App-Listen):
 		// gesperrte Vorgänge verdrängen keine sichtbaren, und die Rechteprüfung am
 		// Datensatz läuft nur für wenige Kandidaten.
-		cond, extra := scopeSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
+		cond, extra := sightSQL(scope, myWorkKind[k.Kind].scopeRef, "r", 1)
 		args := append([]any{pat}, extra...)
 		rows, err := h.db.Query(ctx, `SELECT r.id::text, r.title, r.status::text FROM `+k.Table+` r
 			WHERE r.title ILIKE $1`+cond+` ORDER BY (r.archived_at IS NULL) DESC, r.created_at DESC LIMIT 10`, args...)

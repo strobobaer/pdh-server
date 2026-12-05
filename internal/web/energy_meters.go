@@ -178,7 +178,7 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	f := meterFilterFromQuery(q)
-	f.AllowedIDs = h.scopeAllowedIDs(r, meterRef)
+	f.AllowedIDs = h.scopeAllowedIDs(r, meterRef).allowSet() // Messstellen: nur Abteilung (constructionExempt)
 
 	d := EnergyMetersData{Sort: f.Sort, Desc: f.Desc, SortURL: map[string]string{}, SortMark: map[string]string{}}
 	d.Set, _ = st.Settings(ctx) // bei Fehler gelten die Vorgaben

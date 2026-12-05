@@ -218,7 +218,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		today := time.Now()
 		var openIDs []string
 		for _, p := range plans {
-			if planScope != nil && !planScope[p.ID] {
+			if !planScope.OK(p.ID) {
 				continue
 			}
 			if view == "rounds" && !p.IsRound {
@@ -273,7 +273,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 
 // maintArchiveRows: abgeschlossene Auftraege mit Filtern, seitenweise (neueste zuerst) –
 // archived = Chip „Archiv“ (nur archivierte), sonst Chip „Erledigt“ (noch nicht archiviert).
-func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *MaintenancePageData, scope map[string]bool, archived bool) {
+func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *MaintenancePageData, sight *idSight, archived bool) {
 	q := r.URL.Query()
 	a := &data.Archive
 	a.Q, a.Infra, a.Plan = strings.TrimSpace(q.Get("q")), q.Get("infra"), q.Get("plan")
@@ -291,8 +291,16 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 	if d, err := time.ParseInLocation("2006-01-02", a.To, time.Local); err == nil {
 		f.To = &d
 	}
-	// Abteilung und Kategorie (?tag=) wie die Zahlen der Chips (workVisibleCond)
+	// Abteilung, Bau-Sperre und Kategorie (?tag=) wie die Zahlen der Chips (workVisibleCond)
 	tags := h.categoryFilterIDs(r, "maintenance_task")
+	var scope map[string]bool // Liste der sichtbaren (Abteilungsgrenze); sonst nur Ausschlüsse
+	if sight != nil {
+		if sight.allow != nil {
+			scope = sight.allow
+		} else {
+			f.ExceptIDs = idList(sight.deny)
+		}
+	}
 	if scope != nil || tags != nil {
 		f.OnlyIDs = []string{}
 		src := scope
@@ -357,7 +365,7 @@ func (h *Handler) maintArchiveRows(ctx context.Context, r *http.Request, data *M
 
 // maintDueGroups: offene Auftraege nach Dringlichkeit; spaetere (vor dem Vorlauf) nur gezaehlt.
 // maintYearRows: je Plan die Termine des Jahres (erledigt, offen, geplant).
-func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, scope map[string]bool) {
+func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, scope *idSight) {
 	repo := h.maint.Repo()
 	from := time.Date(data.Year, 1, 1, 0, 0, 0, 0, time.Local)
 	to := from.AddDate(1, 0, 0)
@@ -370,7 +378,7 @@ func (h *Handler) maintYearRows(ctx context.Context, data *MaintenancePageData, 
 	today := time.Now()
 	todayStart := localDayStart(today)
 	for _, p := range plans {
-		if scope != nil && !scope[p.ID] {
+		if !scope.OK(p.ID) {
 			continue
 		}
 		row := yearRow{PlanID: p.ID, Name: p.Name, InfraName: p.InfraName, IntervalLabel: intervalLabel(p.IntervalUnit, p.IntervalCount)}

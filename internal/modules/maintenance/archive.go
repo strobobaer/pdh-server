@@ -16,6 +16,7 @@ type ArchiveFilter struct {
 	Status     string     // done | skipped | "" = beide
 	Deviations bool       // nur mit Messwerten ausserhalb Min/Max oder nicht abgehakten Punkten
 	OnlyIDs    []string   // Abteilungs-Sichtbarkeit (nil = alle)
+	ExceptIDs  []string   // nicht sichtbar (Anlagen im Bau bei Rechten überall)
 	// Archived: nil = erledigte und archivierte, true = nur archivierte (Chip „Archiv“),
 	// false = nur erledigte, noch nicht archivierte (Chip „Erledigt“, 0.82.102).
 	Archived *bool
@@ -79,6 +80,9 @@ func (r *Repository) ArchiveTasks(ctx context.Context, f ArchiveFilter) ([]*Arch
 	}
 	if f.OnlyIDs != nil {
 		add("mt.id::text = ANY(?)", f.OnlyIDs)
+	}
+	if len(f.ExceptIDs) > 0 {
+		add("NOT (mt.id::text = ANY(?))", f.ExceptIDs)
 	}
 	if f.Archived != nil {
 		if *f.Archived {

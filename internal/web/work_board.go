@@ -526,7 +526,7 @@ func workClosedWhere(k workKind, archived bool) string {
 // „ AND …“ (Alias r), Werte an args angehängt – damit Zählung, Seiten und LIMIT nur
 // Sichtbares erfassen.
 func (h *Handler) workVisibleCond(r *http.Request, k workKind, args *[]any) string {
-	cond := workScopeCond(h.scopeAllowedIDs(r, k.Module), args)
+	cond := h.scopeAllowedIDs(r, k.Module).SQL("r.id::text", args)
 	if tags := h.categoryFilterIDs(r, k.Module); tags != nil {
 		cond += workScopeCond(tags, args)
 	}
@@ -571,7 +571,8 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 	}
 	ctx := r.Context()
 	args := []any{nullID(getUser(r).ID)}
-	var tagIDs, scopeIDs map[string]bool
+	var tagIDs map[string]bool
+	var scopeIDs *idSight
 	if closed {
 		where += h.workVisibleCond(r, k, &args)
 	}
@@ -599,7 +600,7 @@ func (h *Handler) workCards(r *http.Request, k workKind, where, order string, cl
 			componentLog("arbeitsbereich").Warn().Err(err).Str("art", k.Key).Msg("vorgang lesen")
 			continue
 		}
-		if tagIDs != nil && !tagIDs[c.ID] || scopeIDs != nil && !scopeIDs[c.ID] {
+		if tagIDs != nil && !tagIDs[c.ID] || !scopeIDs.OK(c.ID) {
 			continue
 		}
 		if due != nil {
@@ -913,24 +914,18 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 	}
 }
 
-// workScopeCond: Abteilungs-Sichtbarkeit als SQL-Bedingung (IDs als Parameter).
+// workScopeCond: eine Menge sichtbarer Kennungen (z. B. Kategorie ?tag=) als SQL-Bedingung
+// (IDs als Parameter); die Sicht selbst kommt als idSight (scopeAllowedIDs(…).SQL).
 func workScopeCond(scope map[string]bool, args *[]any) string {
 	if scope == nil {
 		return ""
 	}
-	ids := make([]string, 0, len(scope))
-	for id, ok := range scope {
-		if ok {
-			ids = append(ids, id)
-		}
-	}
-	*args = append(*args, ids)
-	return fmt.Sprintf(" AND r.id::text = ANY($%d::text[])", len(*args))
+	return (&idSight{allow: scope}).SQL("r.id::text", args)
 }
 
 func (h *Handler) workRecentDone(ctx context.Context, r *http.Request, k workKind) []workCard {
 	var args []any
-	cond := workScopeCond(h.scopeAllowedIDs(r, k.Module), &args)
+	cond := h.scopeAllowedIDs(r, k.Module).SQL("r.id::text", &args)
 	rows, err := h.db.Query(ctx, `SELECT r.id::text, `+exprOr(k.TitleExpr, `r.title`)+`, COALESCE(i.name, ''), r.status::text, to_char(`+k.ClosedExpr+`, 'DD.MM.')
 		FROM `+k.src()+` r LEFT JOIN infrastructure i ON i.id = r.infrastructure_id
 		WHERE r.status::text IN ('`+strings.Join(k.DoneStatuses, "','")+`') AND `+k.ClosedExpr+` >= NOW() - INTERVAL '7 days'`+cond+`
@@ -968,7 +963,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 	inYear := k.ClosedExpr + " >= $1 AND " + k.ClosedExpr + " < $2"
 	scope := h.scopeAllowedIDs(r, k.Module)
 	args := []any{from, to}
-	cond := workScopeCond(scope, &args)
+	cond := scope.SQL("r.id::text", &args)
 
 	var created, finished, onTime, withDue int
 	var avgDays float64
@@ -1051,7 +1046,7 @@ func (h *Handler) workDashboard(ctx context.Context, r *http.Request, k workKind
 
 	// letzte 12 Monate: angelegt / erledigt
 	var margs []any
-	mcond := workScopeCond(scope, &margs)
+	mcond := scope.SQL("r.id::text", &margs)
 	if rows, err := h.db.Query(ctx, `SELECT EXTRACT(MONTH FROM m)::int,
 		(SELECT COUNT(*) FROM `+k.src()+` r WHERE date_trunc('month', r.created_at) = m`+mcond+`)::int,
 		(SELECT COUNT(*) FROM `+k.src()+` r WHERE `+done+` AND date_trunc('month', `+k.ClosedExpr+`) = m`+mcond+`)::int

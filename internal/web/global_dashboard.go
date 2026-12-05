@@ -427,10 +427,10 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	data.GanttItems = gantt
 	// Abteilungsrechte: nur fuer angemeldete, eingeschraenkte Personen (die
 	// oeffentliche Tafel ohne Anmeldung bleibt vollstaendig)
-	var scopeIDs map[string]map[string]bool
+	var scopeIDs map[string]*idSight
 	if u := h.sessionUser(r); u != nil {
 		if sc := h.deptScopeFor(ctx, u.ID, string(u.Role)); sc != nil {
-			scopeIDs = map[string]map[string]bool{
+			scopeIDs = map[string]*idSight{
 				"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
 				"maintenance": h.allowedIDsFor(ctx, sc, "maintenance_task"), "task": h.allowedIDsFor(ctx, sc, "task"),
 			}
@@ -461,7 +461,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if scopeIDs != nil {
-			if allowed := scopeIDs[item.TypeKey]; allowed != nil && !allowed[item.ID] {
+			if !scopeIDs[item.TypeKey].OK(item.ID) {
 				continue
 			}
 		}

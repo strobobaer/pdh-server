@@ -126,7 +126,7 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 	}
 	// offene Wartungsaufträge (Abteilungsrechte beachten)
 	args := []any{first, end}
-	scope, sargs := scopeSQL(h.requestScope(r), "maintenance_task", "t", len(args))
+	scope, sargs := sightSQL(h.requestScope(r), "maintenance_task", "t", len(args))
 	args = append(args, sargs...)
 	rows, err := h.db.Query(ctx, `
 		SELECT t.id::text, t.title, COALESCE(i.name, ''), COALESCE(t.assigned_to::text, ''), COALESCE(g.name, ''),
