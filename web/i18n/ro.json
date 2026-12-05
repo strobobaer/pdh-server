@@ -2185,5 +2185,6 @@
  "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.": "Departamentul „%s” nu există. Alegeți unul existent. Nu s-a salvat nimic.",
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Doar administrarea utilizatorilor mută această persoană în departamentul „%s”, deoarece acolo aprobați dispozitive pentru aplicație. Nu s-a salvat nimic.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "Această persoană nu vă mai este subordonată. Nu s-a salvat nimic.",
+ "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Nu ai voie să modifici datele de bază ale acestei persoane, de exemplu pentru că nu îți mai este subordonată. Nu s-a salvat nimic.",
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Contul nu mai există. Nu s-a salvat nimic."
 }

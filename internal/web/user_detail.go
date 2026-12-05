@@ -421,6 +421,17 @@ func optDate(v string) (interface{}, error) {
 	return v, nil
 }
 
+// masterRefused: Rücksprung, wenn die Stammdaten einer Person nicht (mehr) geändert werden dürfen – nicht
+// auf den Reiter Stammdaten (der gäbe nur 403), sondern auf ihre Seite, wenn man sie noch sieht, sonst zur
+// Benutzerliste; beide zeigen die Meldung.
+func (h *Handler) masterRefused(w http.ResponseWriter, r *http.Request, id, role string, err error) {
+	if view, _, _, _ := h.userAccess(r, id, role); view {
+		userRedirect(w, r, id, "overview", "", err)
+		return
+	}
+	http.Redirect(w, r, "/users?err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+}
+
 // UserMasterSaveWeb speichert die Stammdaten. Vorgesetzte ohne Verwaltungsrecht an diesem Konto
 // aendern nur die Felder aus user_team.go.
 func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
@@ -433,7 +444,8 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	_, editMaster, manage, _ := h.userAccess(r, id, string(u.Role))
 	if !editMaster {
-		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		h.masterRefused(w, r, id, string(u.Role), errors.New(tr(h.requestLang(r),
+			"Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.")))
 		return
 	}
 	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -444,6 +456,10 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !manage {
 		old := h.loadUserMaster(ctx, id)
 		if err := h.saveTeamProfile(r, u); err != nil {
+			if teamGone(err) { // beim Speichern nicht mehr unterstellt oder Konto weg
+				h.masterRefused(w, r, id, string(u.Role), err)
+				return
+			}
 			userRedirect(w, r, id, "master", "", err)
 			return
 		}

@@ -2185,5 +2185,6 @@
  "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.": "“%s” bölümü yok. Lütfen var olan bir bölüm seçin. Hiçbir şey kaydedilmedi.",
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Bu kişiyi “%s” bölümüne yalnızca kullanıcı yönetimi taşıyabilir, çünkü orada uygulama cihazlarını siz onaylıyorsunuz. Hiçbir şey kaydedilmedi.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "Bu kişi artık size bağlı değil. Hiçbir şey kaydedilmedi.",
+ "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Bu kişinin ana verilerini değiştiremezsin; örneğin artık sana bağlı değil. Hiçbir şey kaydedilmedi.",
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Hesap artık yok. Hiçbir şey kaydedilmedi."
 }

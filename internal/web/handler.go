@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -3672,6 +3673,7 @@ type UsersPageData struct {
 	RoleFilters     []RoleFilter // Rollen-Knöpfe, automatisch aus den vorhandenen Rollen
 	ShowInactive    bool         // ?inactive=1
 	InactiveUsers   int
+	Error           string // ?err= – z. B. nach dem Speichern an einer Person, die nicht mehr unterstellt ist
 }
 
 // RoleFilter: ein Rollen-Knopf über der Benutzerliste.
@@ -3805,7 +3807,9 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	for _, id := range subordinateList {
 		subordinateSet[id] = true
 	}
-	if !canFullyManage && len(subordinateSet) == 0 {
+	// Ohne Unterstellte gibt es nichts zu sehen – außer der Meldung, warum zuletzt nichts gespeichert wurde.
+	errMsg := strings.TrimSpace(r.URL.Query().Get("err"))
+	if !canFullyManage && len(subordinateSet) == 0 && errMsg == "" {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -3829,6 +3833,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		CanPromoteAdmin: h.actorIsAdmin(r) && h.rbac.Outranks(actorRoleKey, "admin"),
 		ScopedToOwnTeam: !canFullyManage,
 		ManagerOptions:  h.userOptions(ctx),
+		Error:           errMsg,
 	}
 
 	roles, _ := h.rbac.ListRoles(ctx)
@@ -4079,10 +4084,25 @@ func (h *Handler) validatedManagerID(ctx context.Context, userID, raw string) (*
 }
 
 // validManagerID: die Prüfung selbst; isSub läuft bei Vorgesetzten in deren Transaktion (user_team.go).
+// Beide Kennungen werden vorher in die Standardform gebracht (uuid.Parse → String):
+// eine groß oder mit Klammern geschriebene eigene Kennung umgeht den Selbstvergleich nicht,
+// gespeichert wird immer die Standardform.
 func validManagerID(userID, raw string, isSub func(managerID, targetID string) (bool, error)) (*string, error) {
-	managerID := optionalID(raw)
-	if managerID == nil {
+	if optionalID(raw) == nil {
 		return nil, nil
+	}
+	parsed, err := uuid.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("Die gewählte Person für Vorgesetzte/r ist ungültig")
+	}
+	canon := parsed.String()
+	managerID := &canon
+	if userID != "" {
+		u, err := uuid.Parse(strings.TrimSpace(userID))
+		if err != nil {
+			return nil, fmt.Errorf("Die gewählte Person für Vorgesetzte/r ist ungültig")
+		}
+		userID = u.String()
 	}
 	if *managerID == userID {
 		return nil, fmt.Errorf("Ein Benutzer kann nicht sein eigener Vorgesetzter sein")

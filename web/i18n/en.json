@@ -2185,5 +2185,6 @@
  "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.": "The department “%s” does not exist. Please choose an existing one. Nothing was saved.",
  "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.": "Only user administration can move this person to the department “%s”, because you approve app devices there. Nothing was saved.",
  "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.": "This person no longer reports to you. Nothing was saved.",
+ "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "You may not change this person's master data, for example because they no longer report to you. Nothing was saved.",
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "The account no longer exists. Nothing was saved."
 }

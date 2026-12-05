@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/users"
@@ -97,9 +98,24 @@ func teamDenied(form url.Values, fields []teamLockedField) string {
 type teamError struct {
 	status int
 	msg    string
+	gone   bool // Person nicht mehr unterstellt oder Konto weg: der Reiter Stammdaten ist kein Ziel mehr
 }
 
 func (e *teamError) Error() string { return e.msg }
+
+// canonicalID: Kennung in Standardform (wie gespeichert); keine gültige Kennung bleibt, wie sie ist.
+func canonicalID(v string) string {
+	if p, err := uuid.Parse(strings.TrimSpace(v)); err == nil {
+		return p.String()
+	}
+	return v
+}
+
+// teamGone: Die Person ist nicht mehr erreichbar (nicht mehr unterstellt, Konto weg).
+func teamGone(err error) bool {
+	var e *teamError
+	return errors.As(err, &e) && e.gone
+}
 
 // teamStatus: HTTP-Status zu einem Fehler aus saveTeamProfile.
 func teamStatus(err error) int {
@@ -135,7 +151,7 @@ func (h *Handler) teamMoveGivesAccess(r *http.Request, from, to string) bool {
 func (h *Handler) teamFieldsOK(r *http.Request, u *users.User) error {
 	m, err := h.loadUserMasterErr(r.Context(), u.ID)
 	if err != nil {
-		return &teamError{http.StatusInternalServerError, database.UserError(err).Error()}
+		return &teamError{http.StatusInternalServerError, database.UserError(err).Error(), false}
 	}
 	label := teamDenied(r.Form, teamLockedFields(u, m, h.userNextcloudAdmin(r.Context(), u.ID)))
 	if label == "" {
@@ -143,7 +159,7 @@ func (h *Handler) teamFieldsOK(r *http.Request, u *users.User) error {
 	}
 	h.logTeamDenied(r, u.ID, label)
 	lang := h.requestLang(r)
-	return &teamError{http.StatusForbidden, tr(lang, "„%s“ ändert bei dieser Person nur die Benutzerverwaltung. Es wurde nichts gespeichert.", tr(lang, label))}
+	return &teamError{http.StatusForbidden, tr(lang, "„%s“ ändert bei dieser Person nur die Benutzerverwaltung. Es wurde nichts gespeichert.", tr(lang, label)), false}
 }
 
 func (h *Handler) logTeamDenied(r *http.Request, id, what string) {
@@ -159,7 +175,7 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 	}
 	ctx, lang := r.Context(), h.requestLang(r)
 	internal := func(err error) error {
-		return &teamError{http.StatusInternalServerError, database.UserError(err).Error()}
+		return &teamError{http.StatusInternalServerError, database.UserError(err).Error(), false}
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -170,7 +186,7 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 	err = tx.QueryRow(ctx, `SELECT COALESCE(department, ''), COALESCE(department_id::text, ''), COALESCE(manager_id::text, '')
 		FROM users WHERE id = $1::uuid AND active FOR UPDATE`, u.ID).Scan(&dept, &deptID, &managerID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return &teamError{http.StatusNotFound, tr(lang, "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.")}
+		return &teamError{http.StatusNotFound, tr(lang, "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert."), true}
 	}
 	if err != nil {
 		return internal(err)
@@ -178,7 +194,7 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 	if sub, err := users.IsSubordinate(ctx, tx, getUser(r).ID, u.ID); err != nil {
 		return internal(err)
 	} else if !sub {
-		return &teamError{http.StatusForbidden, tr(lang, "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert.")}
+		return &teamError{http.StatusForbidden, tr(lang, "Diese Person ist dir nicht mehr unterstellt. Es wurde nichts gespeichert."), true}
 	}
 
 	var cols []string
@@ -197,13 +213,16 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 			continue
 		}
 		if v == "" && strings.HasSuffix(k, "_name") {
-			return &teamError{http.StatusBadRequest, tr(lang, "Vorname und Nachname sind Pflichtfelder")}
+			return &teamError{http.StatusBadRequest, tr(lang, "Vorname und Nachname sind Pflichtfelder"), false}
 		}
 		set(k, "", v)
 	}
+	// Mit duties_submitted gilt der Satz als Ganzes (fehlt = kein Haken). Ohne das Kennzeichen setzt nur „on“
+	// (der Wert der Vorlage) einen Haken; jeder andere oder leere Wert ändert nichts.
+	_, all := r.Form["duties_submitted"]
 	for _, k := range []string{"on_call_duty", "shift_locksmith_1", "shift_locksmith_2", "sharpening", "heating_fill", "shift_leader"} {
-		_, all := r.Form["duties_submitted"]
-		if v, ok := sent(k); ok || all {
+		v, _ := sent(k)
+		if all || v == "on" {
 			set(k, "", v == "on")
 		}
 	}
@@ -214,7 +233,7 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 		if name != "" {
 			err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE active AND lower(name) = lower($1)`, name).Scan(&to)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return &teamError{http.StatusBadRequest, tr(lang, "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.", name)}
+				return &teamError{http.StatusBadRequest, tr(lang, "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.", name), false}
 			}
 			if err != nil {
 				return internal(err)
@@ -222,16 +241,16 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 		}
 		if h.teamMoveGivesAccess(r, deptID, to) {
 			h.logTeamDenied(r, u.ID, "Abteilung")
-			return &teamError{http.StatusForbidden, tr(lang, "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.", name)}
+			return &teamError{http.StatusForbidden, tr(lang, "In die Abteilung „%s“ versetzt diese Person nur die Benutzerverwaltung, weil du dort App-Geräte freigibst. Es wurde nichts gespeichert.", name), false}
 		}
 		set("department_id", "::uuid", optionalID(to))
 	}
-	if v, ok := sent("manager_id"); ok && v != managerID {
+	if v, ok := sent("manager_id"); ok && canonicalID(v) != managerID {
 		to, err := validManagerID(u.ID, v, func(managerID, targetID string) (bool, error) {
 			return users.IsSubordinate(ctx, tx, managerID, targetID)
 		})
 		if err != nil {
-			return &teamError{http.StatusBadRequest, err.Error()}
+			return &teamError{http.StatusBadRequest, err.Error(), false}
 		}
 		set("manager_id", "::uuid", to)
 	}
@@ -246,7 +265,7 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 		err = tx.Commit(ctx)
 	}
 	if err != nil {
-		return &teamError{http.StatusBadRequest, database.UserError(err).Error()}
+		return &teamError{http.StatusBadRequest, database.UserError(err).Error(), false}
 	}
 	return nil
 }

@@ -267,14 +267,14 @@ func TestUserTeamLeadUnchangedLockedValues(t *testing.T) {
 	}
 }
 
-// Fremde Personen und das eigene Konto ohne Recht: gesperrt wie bisher.
+// Fremde Personen und das eigene Konto ohne Recht: gesperrt wie bisher (Reiter Stammdaten: zurück mit Meldung).
 func TestUserTeamStrangersAndOwnAccount(t *testing.T) {
 	e := newTeamEnv(t)
 	for _, way := range teamWays() {
 		for what, p := range map[string][2]string{"fremd": {e.lead, e.foreign}, "eigenes Konto": {e.emp, e.emp}, "nach oben": {e.emp, e.lead}, "Verwalter nach oben": {e.mgr, e.high}} {
 			prof := e.profile(p[1])
 			w := way.send(e, p[0], p[1], allowedForm(""))
-			if ok := w.Code == http.StatusForbidden; !ok {
+			if ok := w.Code == http.StatusForbidden || way.name == "master" && refused(w) != ""; !ok {
 				t.Errorf("%s, %s: %d", way.name, what, w.Code)
 			}
 			if e.profile(p[1]) != prof {
@@ -532,12 +532,12 @@ func TestUserTeamChecksWhileSaving(t *testing.T) {
 	}
 	u := load()
 	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.emp, e.foreign)
-	if err := save(u); err == nil || teamStatus(err) != http.StatusForbidden {
+	if err := save(u); err == nil || teamStatus(err) != http.StatusForbidden || !teamGone(err) {
 		t.Errorf("nicht mehr unterstellt: %v", err)
 	}
 	e.exec(`UPDATE users SET manager_id = $2::uuid, active = false WHERE id = $1::uuid`, e.emp, e.lead)
-	if err := save(u); err == nil {
-		t.Error("deaktiviertes Konto gespeichert")
+	if err := save(u); err == nil || !teamGone(err) {
+		t.Errorf("deaktiviertes Konto gespeichert: %v", err)
 	}
 	if got := e.id(`SELECT first_name FROM users WHERE id = $1::uuid`, e.emp); got != "Vor" {
 		t.Errorf("trotzdem gespeichert: %s", got)
@@ -566,5 +566,96 @@ func TestUserTeamManagerKeepsNewPassword(t *testing.T) {
 	e.must(e.h.users.UpdateWithPassword(e.ctx, u, "Von-Verwaltung-2026!"))
 	if !users.VerifyPassword(e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, e.emp), "Von-Verwaltung-2026!") {
 		t.Error("neues Passwort nicht gesetzt")
+	}
+}
+
+// Kennungen in anderer Schreibweise: die eigene bleibt verboten, eine andere wird in Standardform gespeichert.
+func TestUserTeamManagerIDSpelling(t *testing.T) {
+	e := newTeamEnv(t)
+	for _, way := range teamWays() {
+		for _, raw := range []string{strings.ToUpper(e.emp), "{" + e.emp + "}", "keine-kennung"} {
+			if w := way.send(e, e.lead, e.emp, url.Values{"manager_id": {raw}}); refused(w) == "" {
+				t.Errorf("%s: %q gespeichert", way.name, raw)
+			}
+		}
+		if got := e.id(`SELECT manager_id::text FROM users WHERE id = $1::uuid`, e.emp); got != e.lead {
+			t.Errorf("%s: Vorgesetzte/r jetzt %s", way.name, got)
+		}
+		// unveränderter Vorgesetzter in Großschreibung: nichts zu prüfen, nichts geändert
+		if w := way.send(e, e.lead, e.emp, url.Values{"manager_id": {strings.ToUpper(e.lead)}}); w.Code != way.done || refused(w) != "" {
+			t.Errorf("%s: unverändert: %d %s", way.name, w.Code, refused(w))
+		}
+		if w := way.send(e, e.lead, e.emp, url.Values{"manager_id": {" " + strings.ToUpper(e.high) + " "}}); w.Code != way.done || refused(w) != "" {
+			t.Errorf("%s: anderer Vorgesetzter: %d %s", way.name, w.Code, refused(w))
+		}
+		if got := e.id(`SELECT manager_id::text FROM users WHERE id = $1::uuid`, e.emp); got != e.high {
+			t.Errorf("%s: gespeichert %s, erwartet %s", way.name, got, e.high)
+		}
+		e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.emp, e.lead)
+	}
+}
+
+// Ohne duties_submitted setzt nur „on“ einen Haken; leere oder andere Werte ändern nichts.
+func TestUserTeamDutiesWithoutMarker(t *testing.T) {
+	e := newTeamEnv(t)
+	for _, way := range teamWays() {
+		e.exec(`UPDATE users SET shift_leader = true, sharpening = false WHERE id = $1::uuid`, e.emp)
+		for _, v := range []string{"", "off", "0", "false"} {
+			if w := way.send(e, e.lead, e.emp, url.Values{"shift_leader": {v}}); w.Code != way.done || refused(w) != "" {
+				t.Errorf("%s, %q: %d %s", way.name, v, w.Code, refused(w))
+			}
+			if got := e.profile(e.emp); !strings.HasSuffix(got, "|f|f|t") {
+				t.Errorf("%s, %q: Haken verändert: %s", way.name, v, got)
+			}
+		}
+		if w := way.send(e, e.lead, e.emp, url.Values{"sharpening": {"on"}}); refused(w) != "" || !strings.HasSuffix(e.profile(e.emp), "|t|f|t") {
+			t.Errorf("%s: Haken setzen: %s %s", way.name, refused(w), e.profile(e.emp))
+		}
+	}
+}
+
+// Ist die Person beim Speichern im Reiter Stammdaten nicht mehr unterstellt, führt der Rücksprung nicht auf
+// das Formular (dort gäbe es nur 403), sondern auf ihre Seite oder die Liste – mit der Meldung.
+func TestUserTeamGoneRedirect(t *testing.T) {
+	e := newTeamEnv(t)
+	master := func(actor, target string) *httptest.ResponseRecorder {
+		return e.as(actor, "POST", "/users/"+target+"/master", url.Values{"core_submitted": {"1"}, "first_name": {"Anders"}, "last_name": {"Nach"}})
+	}
+	follow := func(actor string, w *httptest.ResponseRecorder) (string, string) {
+		t.Helper()
+		loc := w.Header().Get("Location")
+		page := e.as(actor, "GET", loc, nil)
+		if page.Code != http.StatusOK {
+			t.Fatalf("%s: %d", loc, page.Code)
+		}
+		return loc, page.Body.String()
+	}
+	const msg = "nicht mehr unterstellt" // vor dem Speichern (Handler) und beim Speichern (saveTeamProfile)
+	// Vorgesetzter ohne Recht: zur Liste, noch mit anderen Unterstellten (high)
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.emp, e.foreign)
+	w := master(e.lead, e.emp)
+	loc, body := follow(e.lead, w)
+	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/users?err=") || !strings.Contains(body, msg) {
+		t.Errorf("Liste: %d %s, Meldung da = %v", w.Code, loc, strings.Contains(body, msg))
+	}
+	// … und ganz ohne Unterstellte: die Liste zeigt nur die Meldung, ohne Meldung geht es zur Startseite
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.high, e.foreign)
+	w = master(e.lead, e.emp)
+	loc, body = follow(e.lead, w)
+	if !strings.HasPrefix(loc, "/users?err=") || !strings.Contains(body, msg) || strings.Contains(body, e.emp) {
+		t.Errorf("leere Liste: %s, Meldung da = %v", loc, strings.Contains(body, msg))
+	}
+	if w := e.as(e.lead, "GET", "/users", nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
+		t.Errorf("ohne Meldung: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	// Verwalter mit niedrigerem Rang sieht die Person weiter: auf ihre Seite, Reiter Übersicht
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.chief, e.foreign)
+	w = master(e.mgr, e.chief)
+	loc, body = follow(e.mgr, w)
+	if !strings.HasPrefix(loc, "/users/"+e.chief+"?tab=overview&err=") || !strings.Contains(body, msg) {
+		t.Errorf("Seite der Person: %s, Meldung da = %v", loc, strings.Contains(body, msg))
+	}
+	if got := e.id(`SELECT concat_ws('|', (SELECT first_name FROM users WHERE id = $1::uuid), (SELECT first_name FROM users WHERE id = $2::uuid))`, e.emp, e.chief); got != "Vor|Vor" {
+		t.Errorf("trotzdem gespeichert: %s", got)
 	}
 }

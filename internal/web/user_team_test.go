@@ -150,3 +150,35 @@ func TestTeamLabelsTranslated(t *testing.T) {
 		}
 	}
 }
+
+// Kennungen zählen in Standardform: Groß- oder Klammerschreibweise der eigenen Kennung ist kein Ausweg.
+func TestValidManagerIDCanonical(t *testing.T) {
+	const self, other = "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b", "0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5c"
+	never := func(string, string) (bool, error) { return false, nil }
+	for _, c := range []struct{ user, raw string }{
+		{self, strings.ToUpper(self)},
+		{self, "{" + self + "}"},
+		{self, " urn:uuid:" + self + " "},
+		{strings.ToUpper(self), self},
+	} {
+		if got, err := validManagerID(c.user, c.raw, never); err == nil || !strings.Contains(err.Error(), "eigener") {
+			t.Errorf("%q als Vorgesetzte/r von %q: %v %v", c.raw, c.user, got, err)
+		}
+	}
+	for _, raw := range []string{"kein-uuid", self + "x", "'; DROP TABLE users; --"} {
+		if got, err := validManagerID(self, raw, never); err == nil || !strings.Contains(err.Error(), "ungültig") {
+			t.Errorf("%q: %v %v", raw, got, err)
+		}
+	}
+	var asked [2]string
+	got, err := validManagerID(strings.ToUpper(self), " "+strings.ToUpper(other)+" ", func(m, s string) (bool, error) {
+		asked = [2]string{m, s}
+		return false, nil
+	})
+	if err != nil || got == nil || *got != other || asked != [2]string{self, other} {
+		t.Errorf("Standardform: %v %v, gefragt %v", got, err, asked)
+	}
+	if got, err := validManagerID(self, "  ", never); got != nil || err != nil {
+		t.Errorf("leer: %v %v", got, err)
+	}
+}
