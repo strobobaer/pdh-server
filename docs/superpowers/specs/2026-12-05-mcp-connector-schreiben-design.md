@@ -44,48 +44,63 @@ modelcontextprotocol.io/specification/2025-11-25/basic/authorization.
 
 ---
 
-## Paket 0: Anmeldebremse (Sicherheit, vor dem Connector)
-Befund am Code (05.12.2026): An `/login` und `/login/rfid` darf man beliebig oft raten, es gibt nur einen Protokolleintrag. Die Kartenanmeldung nimmt die Kartennummer
-auch aus dem Internet an, ohne Kennwort.
-1. **Bremse:** Nach 5 falschen Kennwörtern für ein Konto wächst die Wartezeit (30 s bis höchstens 15 min), gemeinsam für beide Server. Keine dauerhafte Sperre, damit niemand ein Konto absichtlich
-   lahmlegt. Ein bereits angemeldetes Gerät ist nicht betroffen. Ebenso für Karten: je Absender. Gilt auch für Schnittstelle, App-Freigabe und die neue Freigabeseite.
-2. **Karte nur innerhalb** (Anwender 05.12.2026). Innen und außen gilt dieselbe Adresse, deshalb zählt der Weg der Anfrage, nicht der Name:
-   - Kommt die Anfrage über Cloudflare (dessen Kopfzeile ist da) oder von einer öffentlichen Adresse, lehnt das PDH die Karte ab.
-     Im Zweifel gilt „außen“, zum Beispiel wenn ein Gerät im Haus über IPv6 den Umweg über Cloudflare nimmt.
-   - Schalter „Karten nur an gekoppelten Terminals über das Tailnet“ (Server-Einstellungen): Danach nimmt das PDH Karten nur noch von einem gekoppelten Terminal an,
-     dessen Anfrage wirklich aus dem Tailnet kommt. Die Angabe des Geräts (`X-Terminal-Route`) allein genügt nicht.
-   - Vor dem Einschalten zeigt die Seite, welche Terminals noch über das Hausnetz oder Cloudflare kommen. Bis dahin dürfen gekoppelte Terminals wie bisher buchen;
-     niemand wird durch das Update ausgesperrt.
-   - Gilt an allen Stellen, die eine Karte annehmen (Anmeldung, Leitstand, Terminal).
-3. Häufung falscher Anmeldungen steht im Server-Protokoll und geht als Hinweis an Administratoren.
+## Paket 0: Anmeldung absichern (vor dem Connector)
+Befund am Code (05.12.2026): An `/login` und `/login/rfid` darf man beliebig oft raten. Die Kartennummer genügt zur Anmeldung, auch aus dem Internet. Am Leitstand genügt in der Vorgabe sogar die
+Auswahl des Namens, ebenfalls von außen. **Vorab als Hotfix:** Die Schnittstelle `/api/v1/users` prüfte kein Recht und gab Kartennummern aus (eigener Branch, nicht Teil dieses Entwurfs).
 
----
+### 0a: Innen und außen, Bremse (eine Migration)
+**Wo ist das Gerät?** Vorschlag des Anwenders: an den angelegten Netzen erkennen. Die Seite „Netzwerk“ kennt die Netze mit Adressbereich und die WLANs je Netz. Je Netz kommen zwei Haken dazu:
+*Gilt als innerhalb* und *Karten erlaubt*. Das Tailnet wird als eigenes Netz angelegt. Der Browser verrät den WLAN-Namen nicht; das WLAN ergibt sich aus seinem Netz.
 
-### Erkennung „innerhalb“ über die Netze (Vorschlag des Anwenders, 05.12.2026)
-Die Seite „Netzwerk“ kennt die Netze des Betriebs mit Adressbereich und die WLANs je Netz (aus UniFi/Omada oder von Hand). Je Netz kommen zwei Haken dazu:
-*Gilt als innerhalb* und *Karten erlaubt*. Das Tailnet steht als eigenes Netz in der Liste. Gastnetze bekommen keinen Haken.
-- Zugeordnet wird über die Absenderadresse, die unser Server selbst sieht (direkt oder letzter Eintrag von nginx), nie über Angaben des Geräts. Der Browser verrät den WLAN-Namen nicht;
-  das WLAN ergibt sich aus seinem Netz. Teilen sich zwei WLANs ein Netz, sind sie nicht zu unterscheiden.
-- Anfragen mit der Kopfzeile von Cloudflare gelten immer als „außerhalb“. Die öffentliche Adresse des Betriebs zählt nicht, weil auch das Gäste-WLAN sie benutzt.
-- Ohne gesetzte Haken bleibt die Anmeldung wie heute. Die Seite zeigt „Du kommst gerade aus: …“ und nimmt die Haken nur an, wenn ein Weg zur Kennwort-Anmeldung bleibt.
-- Das Netz sagt nur, wo ein Gerät ist, nicht, wer davor sitzt. Es ersetzt nie Karte, Kennwort oder Passkey.
+**Eine** Funktion entscheidet für das ganze PDH, im Zweifel „außerhalb“:
+- Weiterleitungs-Kopfzeilen zählen nur von `127.0.0.1`/`::1`. Kommt die Anfrage direkt, gilt ihre Absenderadresse; trägt sie dabei solche Kopfzeilen, gilt sie als außerhalb.
+- Jedes Merkmal von Cloudflare (`CF-Connecting-IP`, `Cf-Ray`, `Cdn-Loop`) heißt außerhalb. Von `127.0.0.1` mit Weiterleitung, aber ohne brauchbare Adresse: außerhalb.
+- Die öffentliche Adresse des Betriebs zählt nie als innerhalb, weil auch das Gäste-WLAN sie benutzt.
+- Vor dem Bauplan wird am Testverbund nachgesehen, mit welcher Adresse Terminals aus dem Tailnet wirklich ankommen.
 
-### Passkey für Handy, Tablet und PC (Anwender 05.12.2026: „A“)
+| Stand der Einstellungen | Karte und Namensauswahl am Leitstand | Kennwort |
+|---|---|---|
+| **Kein Haken gesetzt** (nach dem Update) | private Adressen ja; außerhalb nein, ausgenommen gekoppelte Terminals | wie heute |
+| **Haken „Karten erlaubt“** an mindestens einem Netz | nur aus diesen Netzen, dazu gekoppelte Terminals | wie heute |
+| **Schalter „Karten nur an gekoppelten Terminals über das Tailnet“** | nur gekoppelte Terminals, deren Anfrage aus dem Tailnet kommt; `X-Terminal-Route` allein genügt nicht | wie heute |
+
+- Der Leitstand bleibt außerhalb sichtbar wie heute, Handeln geht dort nur nach Anmeldung. Der gekoppelte Nachweis ist das Geräte-Geheimnis, nie eine Angabe im Formular.
+- Vor dem Schalter zeigt die Seite, welche Terminals noch anders kommen. Jede Seite der Einstellungen zeigt „Du kommst gerade aus: …“.
+- **Geprüft wird beim Anmelden**, nicht bei laufenden Sitzungen; das steht im Handbuch. Die Sitzung merkt sich aber Art (Kennwort, Karte, Passkey) und Ort. Neue Sitzungen ohne Ablauf (Systembenutzer) gibt es außerhalb nicht.
+- **Wer darf die Haken setzen:** nur mit dem Recht der Server-Einstellungen (Administrator). Das gilt auch für den Adressbereich eines Netzes mit Haken. Bereiche größer als /8 (IPv4) bzw. /32 (IPv6) und öffentliche Bereiche
+  nimmt das PDH dafür nicht an. Übernimmt jemand einen geänderten Bereich aus UniFi oder Omada, verliert das Netz seine Haken und die Administratoren bekommen einen Hinweis. Je Netz sind mehrere Bereiche möglich (IPv4 und IPv6).
+
+**Bremse:**
+- Nach 5 falschen Kennwörtern für ein Konto wächst die Wartezeit von 30 s bis höchstens 15 min. Gezählt wird **getrennt nach innerhalb und außerhalb**: Wer von außen rät, hält die Person innerhalb nicht auf.
+  Versuche während der Wartezeit verlängern sie nicht; auch das richtige Kennwort wird dann abgelehnt. Unbekannte Konten verhalten sich gleich.
+- Dazu eine Grenze je Absender (auch für Karten). Der Absender kommt aus der Funktion oben; eine frei mitgeschickte Cloudflare-Kopfzeile ändert ihn nicht.
+- Beide Server zählen gemeinsam in der Datenbank. Der Spiegel kann nicht schreiben: Er zählt im Speicher und antwortet auf richtiges und falsches Kennwort gleich.
+- Häufungen stehen im Server-Protokoll und gehen als Hinweis an Administratoren (höchstens einmal je Stunde und Konto).
+- **Alle Wege:** `/login`, `/login/rfid`, `/api/v1/users/login`, `/override-login` (auch Karte; bekommt erst damit einen Protokolleintrag), `/terminal/login`, `/wartung/anmelden`, das aktuelle Kennwort unter Mein Konto, Leitstand und die
+  neue Freigabeseite. Kennwort und Karte prüft danach je **eine** zentrale Funktion; ein Wächter-Test verbietet den direkten Vergleich anderswo.
+
+### 0b: Passkey für Handy, Tablet und PC (Anwender 05.12.2026: „A“; eine Migration)
 Wunsch war ein Benutzerzertifikat. Über den Cloudflare-Tunnel endet die Verschlüsselung bei Cloudflare, ein vom PDH ausgestelltes Zertifikat kommt dort nicht an (eigene Zertifikatsstelle nur bei
 Enterprise-Konten). Verworfen: Zertifikat vom PDH (ginge außen nur mit der Tailscale-App), Zertifikat von Cloudflare (nur außen, höchstens 100 aktive). Gewählt: Passkey – ein eigener Schlüssel je Person und Gerät,
 freigegeben mit Fingerabdruck, Gesicht oder Geräte-PIN, an die PDH-Adresse gebunden.
 1. **Einrichten** unter Mein Konto → „Passkeys“: Name, angelegt, zuletzt benutzt, „Entfernen“. Anlegen und Entfernen verlangen das Kennwort oder einen vorhandenen Passkey. Höchstens 10 je Person.
    Nicht für Systembenutzer und nicht am Terminal.
-2. **Anmelden:** Taste „Mit Passkey anmelden“ auf der Anmeldeseite, ohne E-Mail und ohne Kennwort. Das Gerät muss die Person prüfen (`userVerification: required`), deshalb genügt der Passkey allein.
-   Er gilt auch auf der Freigabeseite des Connectors statt des Kennworts.
-3. **Schalter „Außerhalb nur mit Passkey“** (Server-Einstellungen, Vorgabe aus): Danach lehnt das PDH Kennwörter von außerhalb ab, auch an der Schnittstelle. Einschalten geht nur, wenn mindestens ein Netz als „innerhalb“
-   gilt und die einschaltende Person gerade von dort kommt. Die Seite nennt, wer noch keinen Passkey hat.
-   Wer keinen hat, richtet ihn innerhalb ein oder bekommt vom Administrator einen Einmal-Link (24 Stunden, einmal gültig, verlangt zusätzlich das Kennwort).
-4. **Verlust:** Person oder Administrator (`system.manage_users`, nur bei niedrigerem Rang) entfernt den Passkey. Das beendet auch die Anmeldungen, die mit ihm entstanden sind. Sperren der Person sperrt alles.
-5. **Voraussetzung:** https und ein Name. Über `http://` oder eine reine IP-Adresse gibt es keine Passkeys; die Seite blendet die Taste aus und sagt warum. Ändert sich der Name des PDH, müssen Passkeys neu
-   angelegt werden; die Server-Einstellungen warnen davor.
-6. **Unverändert:** PDH-App (eigener Geräteschlüssel), KI-Zugangsschlüssel, gekoppelte Terminals, Anmeldung innerhalb.
-7. Beide Server im Verbund teilen die Passkeys; am Spiegel geht die Anmeldung auch ohne Schreiben. Einrichten geht nur am aktiven Server. Kein neues Recht.
+2. **Anmelden:** Taste „Mit Passkey anmelden“, ohne E-Mail und ohne Kennwort. Das Gerät muss die Person prüfen (`userVerification: required`), deshalb genügt der Passkey allein. Auch auf der Anmeldeseite während der Wartung,
+   damit jemand außerhalb ein Update abbrechen kann.
+3. **Schalter „Außerhalb nur mit Passkey“** (Server-Einstellungen, Vorgabe aus): Danach lehnt das PDH Kennwörter von außerhalb ab, auch an der Schnittstelle, und ebenso die Anmeldung über Nextcloud (sonst ein Umweg ohne Passkey).
+   Einschalten geht nur von innerhalb, mit mindestens einem Netz „innerhalb“. Die Seite nennt, wer noch keinen Passkey hat.
+   Wer keinen hat, richtet ihn innerhalb ein oder bekommt vom Administrator einen Einmal-Link (24 Stunden, einmal gültig, verlangt zusätzlich das Kennwort; ohne Kennwort geht nur der Weg innerhalb).
+4. **Nicht aussperren:** Jede Änderung, nach der kein Netz mehr „innerhalb“ wäre (löschen, Bereich ändern, aus UniFi/Omada angleichen), wird abgelehnt, solange der Schalter an ist. **Notausgang am Server:** Vom Server selbst
+   (`127.0.0.1` ohne Weiterleitung, zum Beispiel über einen SSH-Tunnel) geht das Kennwort immer; dazu ein Befehl am Server, der den Schalter ausschaltet. Beides steht im Handbuch.
+   Nach einer Rücksicherung auf einen anderen Server ist der Schalter aus.
+5. **Verlust:** Person oder Administrator (`system.manage_users`, nur bei niedrigerem Rang) entfernt den Passkey. Die Sitzung trägt dessen Kennung; Oberfläche **und** Schnittstelle prüfen sie, damit enden Anmeldungen und Connector-Verbindungen,
+   die mit ihm entstanden sind. Die Schnittstelle prüft dabei auch, ob das Konto noch aktiv ist.
+6. **Voraussetzung:** https und ein Name, nur aus „Öffentliche Adresse“ (`PDH_PUBLIC_URL`), nie aus der Anfrage. Über `http://`, eine IP-Adresse oder einen anderen Namen gibt es keine Passkeys; die Taste fehlt dann und die Seite sagt warum.
+   Ändert sich der Name, müssen Passkeys neu angelegt werden; die Server-Einstellungen warnen und verlangen vorher, dass der Schalter aus ist.
+7. **Verbund:** Beide Server teilen die Passkeys. Der Name führt immer zum aktiven Server; am Spiegel unter seiner eigenen Adresse gilt das Kennwort. Eingerichtet wird nur am aktiven Server.
+8. **Unverändert:** PDH-App (eigener Geräteschlüssel), KI-Zugangsschlüssel, gekoppelte Terminals, Anmeldung innerhalb. Kein neues Recht.
+
+---
 
 ## Paket 1: Anmeldung und Connector
 (danach; eine Migration)
@@ -102,19 +117,20 @@ freigegeben mit Fingerabdruck, Gesicht oder Geräte-PIN, an die PDH-Adresse gebu
   Angemeldet als Erika Muster              Zurück an: claude.ai
   Nur bestätigen, wenn du das gerade selbst in Claude gestartet hast.
 
-  (•) Nur lesen
-  ( ) Lesen, anlegen und ändern
+  Lesen ist immer dabei. Zusätzlich:
+  [ ] Anlegen und ändern
   Es gelten immer deine eigenen Rechte. Abfragen gehen an Anthropic.
 
-  PDH-Kennwort  [____________]
+  PDH-Kennwort  [____________]   oder  [Mit Passkey bestätigen]
   Gilt 90 Tage.                              [Abbrechen]  [Freigeben]
 ```
 4. Claude zeigt „verbunden“. Die Person bekommt eine Benachrichtigung über die neue Verbindung. Nach 90 Tagen fragt Claude erneut (wieder ab Schritt 0).
 
-Das Kennwort ist **immer** nötig: Die Anmeldung mit Karte ergibt heute dieselbe Sitzung wie die mit Kennwort. Wer keines hat (Karte, Nextcloud), setzt es über „Passwort vergessen“.
-Ein neues oder zurückgesetztes Kennwort beendet alle Connector-Verbindungen der Person; Schlüssel (`pdhmcp_…`) bleiben.
+Das Kennwort **oder ein frisch bestätigter Passkey** ist an genau dieser Freigabe immer nötig; eine bestehende Sitzung genügt nie, auch keine mit Passkey. Wer beides nicht hat (Karte, Nextcloud), richtet innerhalb einen
+Passkey ein oder setzt ein Kennwort. Ein neues oder zurückgesetztes Kennwort beendet alle Connector-Verbindungen der Person, das Entfernen eines Passkeys die damit freigegebenen; Schlüssel (`pdhmcp_…`) bleiben.
 
-„Löschen“ erscheint als dritte Stufe erst mit Paket 3, wenn es solche Werkzeuge gibt.
+**Einzelne Haken statt einer Leiter:** „Anlegen und ändern“, „Einrichten“ (ab Paket 3) und „Löschen“ (ab Paket 4) sind unabhängig. Wer löschen lässt, erlaubt damit nicht das Einrichten.
+Die Tabelle bekommt das schon in Paket 1; vorhandene Schlüssel behalten genau, was sie heute dürfen. Wo unten „Stufe“ steht, ist der jeweilige Haken gemeint.
 
 ### Seite „KI-Zugang (MCP)“
 - Neue Karte **„Mit Claude verbinden“**: Adresse zum Kopieren, Schritte, Client-ID für „Eigene Client-ID“, falls Claude danach fragt.
@@ -141,7 +157,7 @@ Welches Schreibrecht nötig ist, sagt **jedes Werkzeug selbst** statt pauschal `
 - `/oauth/authorize` prüft und legt die Anfrage unter einer kurzen Zufallskennung ab (10 min, Datenbank), weil der Rückweg nach der Anmeldung höchstens 500 Zeichen fasst.
   Die Kennung ist an den Browser gebunden (eigenes Cookie, HttpOnly). Obergrenze und Aufräumen gegen Überfluten.
 - Freigeben nur als echte Person: nicht am Terminal, nicht mit Kartensitzung, nicht als Systembenutzer, nicht am Spiegel, nicht in der Wartung. Schutz gegen fremde Seiten und Einbetten in Rahmen.
-  Falsche Kennwörter bremst die Anmeldebremse (Paket 0).
+  Falsche Kennwörter bremst die Anmeldebremse (Paket 0a).
 - Code: einmal gültig, 60 Sekunden, nur als SHA-256 gespeichert; zweites Einlösen zieht die Verbindung zurück. PKCE S256 ist Pflicht.
 - Zugriffs-Token 1 Stunde (`pdhmca_…`), Erneuerungs-Token (`pdhmcr_…`) wechselt bei jeder Nutzung. Das vorige gilt noch 60 Sekunden (verlorene Antwort, gleichzeitiges Erneuern) und
   liefert dann ein eigenes, gleichwertiges Paar, höchstens drei nebeneinander. Danach gilt seine Nutzung als Diebstahl und beendet die ganze Verbindung.
@@ -192,24 +208,25 @@ Schlüssel „lesen und schreiben“), `mcp.work` und das Fachrecht am Vorgang. 
 (eigene Korrekturversionen nach Paket 2, in drei Teilen; Migrationen für Änderungsstände, Vorschlagsarten und Recht)
 
 ### Stufe und Recht
-Eigene Stufe **„einrichten“** beim Freigeben (zwischen „anlegen und ändern“ und „löschen“) und eigenes Recht **`mcp.setup`**, per Migration nur an Rollen mit `system.manage_roles`.
-Dazu immer das Recht der jeweiligen Seite, samt Abteilung. Vorhandene Schlüssel bekommen die Stufe nicht; sie wird beim Freigeben oder Ausstellen gewählt.
+Eigener Haken **„Einrichten“** beim Freigeben, unabhängig von den anderen, und eigenes Recht **`mcp.setup`**, per Migration nur an Rollen mit `system.manage_roles`.
+Dazu immer das Recht der jeweiligen Seite, samt Abteilung. Vorhandene Schlüssel bekommen den Haken nicht; er wird beim Freigeben oder Ausstellen gewählt.
 
 ### Was die KI direkt ändert, was sie vorschlägt, was gesperrt ist
 | Direkt, mit „Zurücknehmen“ | Nur als Vorschlag, ein Mensch übernimmt | Gesperrt |
 |---|---|---|
 | **Teil a:** Checklistenvorlagen der Wartung, Wartungspläne (neue sind ausgeschaltet), Kategorien, Rüst- und Stillstandsgründe, Rüsttasten, Meldetexte, Standard-Fristen je Vorgangsart | Wartungsplan einschalten, Tage bis Archiv (wirken auf viele Vorgänge) | Kennwörter, Schlüssel und Zugangsdaten jeder Art |
-| **Teil b:** Etiketten, Export-Vorlagen, Export-Zuordnungen, Infobildschirm-Folien, Leitstände, Startseite, Schnellstart und Menü als Firmenvorgabe | neue Export-Verbindung (ohne Kennwort, ausgeschaltet; Kennwort und Einschalten durch den Menschen), Zeitplan eines Exports, Empfänger des Einkaufsberichts | Benutzer, Rollen und Rechte, KI-Zugang selbst, Kennwort-Regeln |
+| **Teil b:** Etiketten, Export-Vorlagen, Export-Zuordnungen **ausgeschalteter** Verbindungen, Infobildschirm-Folien ohne Internetadresse, Leitstände, Startseite, Schnellstart und Menü als Firmenvorgabe | Export-Zuordnungen eingeschalteter Verbindungen, Folien mit Internetadresse, neue Export-Verbindung (ohne Kennwort, ausgeschaltet; Kennwort und Einschalten durch den Menschen), Zeitplan eines Exports, Empfänger des Einkaufsberichts | Benutzer, Rollen und Rechte, KI-Zugang selbst, Kennwort-Regeln |
 | | **Teil c:** M365-Signaturen, Firmenstammdaten, Name und Farben des PDH, Regeln für Benachrichtigungen | Server-Einstellungen, Netzwerk, Firewall, Cloudflare, Zertifikate, VPN, Verbund, Updates, Datensicherung, Scharfschalten des Abgleichs, Meldeseite ohne Anmeldung |
 
 Nie löst die KI dabei etwas nach außen aus: kein Versand, kein „Signaturen übertragen“, kein Exportlauf, kein SharePoint-Abgleich.
+Das vorhandene Werkzeug `io_mappings_create` folgt derselben Regel: An einer eingeschalteten Export-Verbindung legt es nur noch einen Vorschlag an.
 
 ### Regeln
 1. **Feste Liste:** Jeder Bereich meldet sich mit Namen, Feldern, Grenzen und Recht an. Es gibt kein Werkzeug „beliebige Einstellung lesen oder schreiben“; in derselben Tabelle liegen auch Schlüssel.
    Ein Wächter-Test prüft, dass kein angemeldeter Bereich ein geheimes Feld liest oder schreibt.
 2. **Derselbe Weg wie die Seite:** Prüfen und Speichern werden aus den Formularen in gemeinsame Funktionen gezogen, die Seite und KI benutzen. Das Verhalten der Seiten bleibt gleich.
 3. **Alter Stand:** Vor jeder direkten Änderung merkt sich das PDH den vorigen Inhalt (neue Tabelle, 90 Tage). Auf der Seite „KI-Zugang“ steht „Vorher → Nachher“ mit der Taste **„Zurücknehmen“**.
-   Sie geht nur, solange niemand danach etwas geändert hat; sonst nennt sie, was sich geändert hat. Zurücknehmen darf, wer die Seite selbst bearbeiten darf. Angelegtes wird dabei ausgeschaltet, nicht gelöscht.
+   Sie geht nur, solange niemand danach etwas geändert hat; sonst nennt sie, was sich geändert hat. Zurücknehmen darf, wer die Seite selbst bearbeiten darf. Angelegtes wird dabei ausgeschaltet. Wo es keinen Schalter gibt (Meldetexte, Export-Vorlagen, Export-Zuordnungen), wird es gelöscht, aber nur unbenutzt und unverändert.
 4. **Stand statt Überschreiben** wie in Paket 2: Schreiben verlangt den zuletzt gelesenen Stand.
 5. **Vorschläge** liegen auf der Seite „KI-Vorschläge“ und zeigen „Bisher → Neu“ zum Ankreuzen. Beim Übernehmen prüft das PDH das Recht der Person, die übernimmt, und ob sich der Bestand geändert hat.
 6. **Wenige Werkzeuge:** `setup_areas` (Bereiche und Felder), `setup_get`, `setup_change`, `setup_propose`. Neue Bereiche kommen durch Anmelden dazu, nicht durch neue Werkzeuge.
