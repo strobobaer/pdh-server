@@ -78,7 +78,7 @@
 <div class="rec-tabs" role="tablist">
   <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-layout-dashboard"></i> Übersicht</a>
   {{if .CanEditInfra}}<a class="rec-tab" data-tab="master" href="?tab=master"><i class="ti ti-edit"></i> Stammdaten</a>{{end}}
-  <a class="rec-tab" data-tab="checks" href="?tab=checks"><i class="ti ti-clipboard-check"></i> Prüfungen &amp; GBU{{if .ObligationDue}} <b style="background:var(--amber);color:#000">{{.ObligationDue}}</b>{{else if .Obligations}} <b>{{len .Obligations}}</b>{{end}}</a>
+  <a class="rec-tab" data-tab="checks" href="?tab=checks"><i class="ti ti-clipboard-check"></i> {{t "Prüfungen & Nachweise"}}{{if .ObligationDue}} <b style="background:var(--amber);color:#000">{{.ObligationDue}}</b>{{else if .ObligationCount}} <b>{{.ObligationCount}}</b>{{end}}</a>
   {{if eq .Node.Type "drying_chamber"}}<a class="rec-tab" data-tab="chamber" href="?tab=chamber"><i class="ti ti-temperature"></i> Bauteile{{if .ChamberNOK}} <b style="background:var(--red);color:#fff">{{.ChamberNOK}} NOK</b>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="easy" href="?tab=easy"><i class="ti ti-hand-finger"></i> Meldetexte{{if .EasyTextCount}} <b>{{.EasyTextCount}}</b>{{end}}</a>
   <a class="rec-tab" data-tab="setup" href="?tab=setup"><i class="ti ti-player-play"></i> Rüsttasten{{if .SetupTab.Count}} <b>{{.SetupTab.Count}}</b>{{end}}</a>
@@ -216,50 +216,23 @@
 </div>
 {{end}}
 
-<!-- ── Prüfungen & Gefährdungsbeurteilungen (infra_obligations.go) ── -->
+<!-- ── Prüfungen & Nachweise (infra_obligations.go, infra_obligation_view.go) ── -->
 <div class="rec-pane" data-pane="checks">
   {{if .ObligationHasLog}}{{template "sort-bar" .ObligationBar}}{{end}}
-  {{range $kind := (list "inspection" "risk_assessment")}}
-  <div class="card">
-    <div class="card-title"><span><i class="ti {{if eq $kind "inspection"}}ti-clipboard-check{{else}}ti-shield-check{{end}}"></i> {{if eq $kind "inspection"}}Prüfpflichten{{else}}Gefährdungsbeurteilungen{{end}}</span>
-      {{if $.CanInfraObligations}}<button type="button" class="btn btn-small" onclick="obNew('{{$kind}}')"><i class="ti ti-plus"></i> Hinzufügen</button>{{end}}</div>
-    {{$any := false}}
-    {{range $.Obligations}}{{if eq .Kind $kind}}{{$any = true}}
-    <div class="rec-row ob-row ob-{{.State}}" data-rx data-rx-title="{{.Title}}">
-      <i class="ti {{if eq .State "overdue"}}ti-alert-octagon{{else if eq .State "soon"}}ti-bell-ringing{{else}}ti-circle-check{{end}} ob-ic"></i>
-      <div class="grow"><b>{{.Title}}</b>
-        <div class="rec-sub">{{if .Basis}}{{.Basis}} · {{end}}{{if .IntervalMonths}}alle {{.IntervalMonths}} Monate{{else}}einmalig{{end}}{{if .Inspector}} · {{.Inspector}}{{end}}{{if .ResponsibleName}} · <i class="ti ti-user"></i> {{.ResponsibleName}}{{end}}</div></div>
-      <div style="text-align:right;white-space:nowrap"><span class="badge {{.StateClass}}">{{.StateLabel}}</span>
-        <div class="rec-sub">{{if .NextDue}}fällig {{.NextDue}}{{end}}{{if .LastDone}} · zuletzt {{.LastDone}}{{end}}</div></div>
-      <template class="rx-more">
-        {{if .Notes}}<div class="rec-sub" style="flex-basis:100%;white-space:pre-wrap">{{.Notes}}</div>{{end}}
-        {{if $.CanInfraObligations}}
-        <button type="button" class="btn btn-small cw-finish" onclick="obToggle(this,'.ob-done')"><i class="ti ti-circle-check"></i> Erledigt erfassen</button>
-        <button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-edit')"><i class="ti ti-edit"></i> Bearbeiten</button>
-        {{end}}
-        {{if .Log}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-log')"><i class="ti ti-history"></i> Nachweise ({{len .Log}})</button>{{end}}
-        {{if $.CanInfraObligations}}
-        <form method="post" action="/infrastructure/{{$.Node.ID}}/obligations/{{.ID}}/delete" onsubmit="return confirm('„{{.Title}}“ mit allen Nachweisen löschen?')" style="margin-left:auto"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>
-        <form class="ob-sub ob-done rec-form" method="post" action="/infrastructure/{{$.Node.ID}}/obligations/{{.ID}}/done" hidden>
-          <div class="cols">
-            <div class="form-group"><label class="form-label">Durchgeführt am *</label><input type="date" name="done_on" class="form-input" value="{{$.Today}}" max="{{$.Today}}" required></div>
-            <div class="form-group"><label class="form-label">Ergebnis</label><select name="result" class="form-input"><option value="ok">ohne Mängel</option><option value="defects">mit Mängeln</option></select></div>
-          </div>
-          <div class="form-group"><label class="form-label">Bemerkung / Prüfbericht-Nr.</label><input name="note" class="form-input" maxlength="1000"></div>
-          <p class="rec-sub" style="margin:-4px 0 8px">{{if .IntervalMonths}}Nächste Fälligkeit: Datum + {{.IntervalMonths}} Monate.{{else}}Einmalig – danach ohne neue Fälligkeit.{{end}} Den Prüfbericht unter <b>Dokumente</b> ablegen.</p>
-          <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Durchführung speichern</button>
-        </form>
-        <div class="ob-sub ob-edit" hidden>{{template "obligation-form" (dict "O" . "Users" $.Users "Action" (printf "/infrastructure/%s/obligations/%s" $.Node.ID .ID) "Kind" .Kind)}}</div>
-        {{end}}
-        {{if .Log}}<div class="ob-sub ob-log" hidden>{{range .Log}}<div class="rec-f"><div class="rec-l">{{.DoneOn}}</div><div class="rec-v"><span class="badge {{if .Defects}}b-amber{{else}}b-green{{end}}">{{if .Defects}}mit Mängeln{{else}}ohne Mängel{{end}}</span> {{.Note}}{{if .DoneBy}} <span class="rec-sub">· {{.DoneBy}}</span>{{end}}</div></div>{{end}}</div>{{end}}
-      </template>
-    </div>
-    {{end}}{{end}}
-    {{if not $any}}<div class="rec-sub" style="padding:10px 0">{{if eq $kind "inspection"}}Noch keine Prüfpflichten – z. B. DGUV V3, UVV-Prüfung, Druckbehälter, Leitern und Tritte.{{else}}Noch keine Gefährdungsbeurteilung – nach ArbSchG §5 für jede Anlage bzw. jeden Arbeitsplatz.{{end}}</div>{{end}}
-    {{if $.CanInfraObligations}}<div id="ob-new-{{$kind}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $kind)}}</div>{{end}}
+  {{range $k := .ObKinds}}
+  <div class="card" data-ob-kind="{{$k.Def.Key}}">
+    <div class="card-title"><span><i class="ti {{$k.Def.Icon}}"></i> {{t $k.Def.Plural}}</span>
+      {{if $k.Rights.Edit}}<button type="button" class="btn btn-small" onclick="obNew('{{$k.Def.Key}}')"><i class="ti ti-plus"></i> {{t "Hinzufügen"}}</button>{{end}}</div>
+    {{range $k.Items}}{{if ne .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners)}}{{end}}{{end}}
+    {{$older := false}}{{range $k.Items}}{{if eq .Status "superseded"}}{{$older = true}}{{end}}{{end}}
+    {{if $older}}<details class="ob-older"><summary class="rec-sub">{{t "Frühere Fassungen"}}</summary>
+      {{range $k.Items}}{{if eq .Status "superseded"}}{{template "obligation-row" (dict "O" . "K" $k "NodeID" $.Node.ID "Users" $.Users "Today" $.Today "EditKinds" $.ObEditKinds "Partners" $.Partners)}}{{end}}{{end}}
+    </details>{{end}}
+    {{if not $k.Items}}<div class="rec-sub" style="padding:10px 0">{{t $k.Def.Empty}}</div>{{end}}
+    {{if $k.Rights.Edit}}<div id="ob-new-{{$k.Def.Key}}" class="ob-new" hidden>{{template "obligation-form" (dict "O" nil "Users" $.Users "Action" (printf "/infrastructure/%s/obligations" $.Node.ID) "Kind" $k.Def.Key "EditKinds" $.ObEditKinds "Partners" $.Partners)}}</div>{{end}}
   </div>
   {{end}}
-  <p class="rec-sub"><i class="ti ti-bell"></i> Erinnerung: Die verantwortliche Person (sonst die Admins) bekommt eine Chat-Nachricht von „Service“ – zu Beginn des Vorlaufs und noch einmal, wenn die Fälligkeit überschritten ist.</p>
+  <p class="rec-sub"><i class="ti ti-bell"></i> Erinnerung: Die verantwortliche Person (sonst die Admins) bekommt eine Chat-Nachricht von „Service“ – zu Beginn des Vorlaufs und noch einmal, wenn die Fälligkeit überschritten ist.{{range .ObKinds}}{{if .Def.Cyber}} {{t "Cybersecurity sehen nur Personen mit dem Recht dafür."}}{{end}}{{end}}</p>
 </div>
 
 <!-- ── Trockenkammer: Bauteile je Gruppe (chamber.go) ── -->
@@ -525,22 +498,106 @@
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "infrastructure" "ID" .Node.ID)}}</div>
 {{end}}
 
-{{/* Prüfpflicht / Gefährdungsbeurteilung anlegen oder ändern: O = obligationView oder nil */}}
-{{define "obligation-form"}}{{$o := .O}}
+{{/* Eintrag im Reiter „Prüfungen & Nachweise“: O = obligationView, K = obligationKindView (Art mit Rechten).
+     Knöpfe nur, wenn der Server die Aktion annähme: Rechte der Art und Status des Pflichtenhefts. */}}
+{{define "obligation-row"}}{{$o := .O}}{{$rt := .K.Rights}}{{$spec := .K.Def.HasStatus}}{{$old := eq $o.Status "superseded"}}{{$locked := and $spec (ne $o.Status "draft")}}{{$canVer := and $spec (not $old) (or (and (eq $o.Status "draft") $rt.Edit) (and $locked $rt.Release))}}{{$st := $o.State}}{{if $old}}{{$st = "none"}}{{end}}{{$base := printf "/infrastructure/%s/obligations/%s" .NodeID $o.ID}}
+    <div class="rec-row ob-row ob-{{$st}}" data-rx data-rx-title="{{$o.Title}}">
+      <i class="ti {{if eq $st "overdue"}}ti-alert-octagon{{else if eq $st "soon"}}ti-bell-ringing{{else if $spec}}{{.K.Def.Icon}}{{else}}ti-circle-check{{end}} ob-ic"></i>
+      <div class="grow"><b>{{$o.Title}}</b>
+        <div class="rec-sub">{{if $spec}}{{t $o.DocType}}{{if $o.Version}} · {{t "Fassung"}} {{$o.Version}}{{end}}{{if $o.PartnerName}} · {{t "Lieferant"}}: {{$o.PartnerName}}{{end}} · {{end}}{{if $o.Basis}}{{$o.Basis}} · {{end}}{{if $o.IntervalMonths}}alle {{$o.IntervalMonths}} Monate{{else}}einmalig{{end}}{{if $o.Inspector}} · {{$o.Inspector}}{{end}}{{if $o.ResponsibleName}} · <i class="ti ti-user"></i> {{$o.ResponsibleName}}{{end}}</div>
+        {{with $o.DetailItems}}<div class="rec-sub">{{range $i, $d := .}}{{if $i}} · {{end}}{{t $d.Label}}: {{if $d.Free}}{{$d.Value}}{{else}}{{t $d.Value}}{{end}}{{end}}</div>{{end}}
+        {{if and $spec $o.ReleasedOn (or (eq $o.Status "released") (eq $o.Status "accepted"))}}<div class="rec-sub">{{if eq $o.Status "accepted"}}{{t "Abgenommen"}}{{else}}{{t "Freigegeben"}}{{end}}{{if $o.ReleasedBy}} {{t "von"}} {{$o.ReleasedBy}}{{end}} {{t "am"}} {{$o.ReleasedOn}}</div>{{end}}</div>
+      <div style="text-align:right;white-space:nowrap">{{if $spec}}<span class="badge {{$o.StatusClass}}">{{t $o.StatusLabel}}</span> {{end}}{{if $o.ShowState}}<span class="badge {{$o.StateClass}}">{{$o.StateLabel}}</span>{{end}}
+        <div class="rec-sub">{{if and $o.NextDue (not $old)}}fällig {{$o.NextDue}}{{end}}{{if $o.LastDone}} · zuletzt {{$o.LastDone}}{{end}}</div></div>
+      <template class="rx-more">
+        {{if $o.Notes}}<div class="rec-sub" style="flex-basis:100%;white-space:pre-wrap">{{$o.Notes}}</div>{{end}}
+        {{if and $rt.Edit (not $old)}}<button type="button" class="btn btn-small cw-finish" onclick="obToggle(this,'.ob-done')"><i class="ti ti-circle-check"></i> Erledigt erfassen</button>{{end}}
+        {{if and $rt.Edit (not $locked)}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-edit')"><i class="ti ti-edit"></i> Bearbeiten</button>{{end}}
+        {{if and $spec $canVer}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-version')"><i class="ti ti-copy-plus"></i> {{t "Neue Fassung"}}</button>{{end}}
+        {{if and $spec $rt.Release (not $old)}}
+        {{if eq $o.Status "draft"}}<form method="post" action="{{$base}}/status"><input type="hidden" name="status" value="released"><button class="btn btn-small"><i class="ti ti-lock-check"></i> {{t "Freigeben"}}</button></form>{{end}}
+        {{if ne $o.Status "accepted"}}<form method="post" action="{{$base}}/status"><input type="hidden" name="status" value="accepted"><button class="btn btn-small"><i class="ti ti-certificate"></i> {{t "Als abgenommen setzen"}}</button></form>{{end}}
+        {{if ne $o.Status "draft"}}<form method="post" action="{{$base}}/status" onsubmit="return confirm('{{t "Zurück auf Entwurf setzen? Danach lässt sich das Pflichtenheft wieder ändern."}}')"><input type="hidden" name="status" value="draft"><button class="btn btn-small"><i class="ti ti-arrow-back-up"></i> {{t "Zurück auf Entwurf"}}</button></form>{{end}}
+        {{end}}
+        {{if $o.Log}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-log')"><i class="ti ti-history"></i> Nachweise ({{len $o.Log}})</button>{{end}}
+        {{if $rt.Delete}}<form method="post" action="{{$base}}/delete" onsubmit="return confirm('„{{$o.Title}}“ mit allen Nachweisen löschen?')" style="margin-left:auto"><button class="btn btn-small" style="color:var(--red)"><i class="ti ti-trash"></i> Löschen</button></form>{{end}}
+        {{if and $rt.Edit (not $old)}}
+        <form class="ob-sub ob-done rec-form" method="post" action="{{$base}}/done" enctype="multipart/form-data" hidden>
+          <div class="cols">
+            <div class="form-group"><label class="form-label">Durchgeführt am *</label><input type="date" name="done_on" class="form-input" value="{{.Today}}" max="{{.Today}}" required></div>
+            <div class="form-group"><label class="form-label">Ergebnis</label><select name="result" class="form-input"><option value="ok">ohne Mängel</option><option value="defects">mit Mängeln</option></select></div>
+          </div>
+          <div class="form-group"><label class="form-label">Bemerkung / Prüfbericht-Nr.</label><input name="note" class="form-input" maxlength="1000"></div>
+          <div class="form-group"><label class="form-label">{{t "Prüfbericht als Datei (freiwillig)"}}</label><input type="file" name="file" class="form-input" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv"></div>
+          <p class="rec-sub" style="margin:-4px 0 8px">{{if $o.IntervalMonths}}Nächste Fälligkeit: Datum + {{$o.IntervalMonths}} Monate.{{else}}Einmalig – danach ohne neue Fälligkeit.{{end}}</p>
+          <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-device-floppy"></i> Durchführung speichern</button>
+        </form>
+        {{end}}
+        {{if and $rt.Edit (not $locked)}}<div class="ob-sub ob-edit" hidden>{{template "obligation-form" (dict "O" $o "Users" .Users "Action" $base "Kind" $o.Kind "EditKinds" .EditKinds "Partners" .Partners)}}</div>{{end}}
+        {{if and $spec $canVer}}
+        <form class="ob-sub ob-version rec-form" method="post" action="{{$base}}/new-version" hidden>
+          <div class="form-group"><label class="form-label">{{t "Neue Fassung"}} *</label><input name="version" class="form-input" required maxlength="40" placeholder="{{t "z. B. 1.1"}}"></div>
+          <p class="rec-sub" style="margin:-4px 0 8px">{{t "Die bisherige Fassung gilt danach als ersetzt. Die neue startet als Entwurf."}}</p>
+          <button class="btn btn-primary btn-small" type="submit"><i class="ti ti-copy-plus"></i> {{t "Neue Fassung anlegen"}}</button>
+        </form>
+        {{end}}
+        {{if $o.Log}}<div class="ob-sub ob-log" hidden>{{range $o.Log}}<div class="rec-f"><div class="rec-l">{{.DoneOn}}</div><div class="rec-v"><span class="badge {{if .Defects}}b-amber{{else}}b-green{{end}}">{{if .Defects}}mit Mängeln{{else}}ohne Mängel{{end}}</span> {{.Note}}{{if .DoneBy}} <span class="rec-sub">· {{.DoneBy}}</span>{{end}}{{range .Files}} <a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>{{end}}</div></div>{{end}}</div>{{end}}
+        {{if or $o.Files (and $rt.Edit (not $locked))}}
+        <div class="ob-files" style="flex-basis:100%">
+          <div class="rec-sub"><i class="ti ti-files"></i> {{t "Dokumente"}}</div>
+          {{range $o.Files}}<div class="rec-f"><div class="rec-v"><a href="{{$base}}/files/{{.ID}}" title="{{t "Datei herunterladen"}}"><i class="ti ti-paperclip"></i> {{.Name}}</a> <span class="rec-sub">{{.Size}}</span>
+            {{if and $rt.Edit (not $locked)}}<form method="post" action="{{$base}}/files/{{.ID}}/delete" style="display:inline" onsubmit="return confirm('{{t "Diese Datei löschen?"}}')"><button class="btn btn-small" title="{{t "Datei löschen"}}" aria-label="{{t "Datei löschen"}}"><i class="ti ti-trash"></i></button></form>{{end}}</div></div>{{end}}
+          {{if and $rt.Edit (not $locked)}}<form class="rec-form" method="post" action="{{$base}}/files" enctype="multipart/form-data" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="file" name="file" multiple required class="form-input" accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.xls,.xlsx,.txt,.csv" style="flex:1 1 220px"><button class="btn btn-small" type="submit"><i class="ti ti-upload"></i> {{t "Hochladen"}}</button></form>{{end}}
+        </div>
+        {{end}}
+      </template>
+    </div>
+{{end}}
+
+{{/* Eintrag anlegen oder ändern: O = obligationView oder nil, Kind = vorgewählte Art, EditKinds = erlaubte Arten.
+     Die Felder einer Art stehen in einem Block mit data-ob-kinds; pdh (obSync) blendet die Blöcke der nicht
+     gewählten Art aus und deaktiviert sie. Ohne Skript sind alle sichtbar. Ein Status kommt nie aus dem Formular. */}}
+{{define "obligation-form"}}{{$o := .O}}{{$kind := .Kind}}{{$ed := .EditKinds}}{{$opt := obOptions}}{{$partners := .Partners}}
 <form class="rec-form ob-form" method="post" action="{{.Action}}">
   <div class="cols">
-    <div class="form-group"><label class="form-label">Art</label>
-      <select name="kind" class="form-input"><option value="inspection" {{if eq .Kind "inspection"}}selected{{end}}>Prüfpflicht</option><option value="risk_assessment" {{if eq .Kind "risk_assessment"}}selected{{end}}>Gefährdungsbeurteilung</option></select></div>
-    <div class="form-group" style="grid-column:span 2"><label class="form-label">Bezeichnung *</label><input name="title" class="form-input" required maxlength="200" value="{{if $o}}{{$o.Title}}{{end}}" placeholder="{{if eq .Kind "inspection"}}z. B. Prüfung elektrischer Anlagen (DGUV V3){{else}}z. B. GBU Bandsäge – Schnitt- und Lärmgefährdung{{end}}"></div>
-    <div class="form-group"><label class="form-label">Grundlage</label><input name="basis" class="form-input" maxlength="200" value="{{if $o}}{{$o.Basis}}{{end}}" placeholder="{{if eq .Kind "inspection"}}BetrSichV, DGUV V3 …{{else}}ArbSchG §5, BetrSichV §3{{end}}"></div>
-    <div class="form-group"><label class="form-label">{{if eq .Kind "inspection"}}Prüfer / Firma{{else}}Erstellt von{{end}}</label><input name="inspector" class="form-input" maxlength="200" value="{{if $o}}{{$o.Inspector}}{{end}}"></div>
-    <div class="form-group"><label class="form-label">Intervall (Monate, 0 = einmalig)</label><input type="number" name="interval_months" min="0" max="240" class="form-input" value="{{if $o}}{{$o.IntervalMonths}}{{else}}{{if eq .Kind "inspection"}}12{{else}}24{{end}}{{end}}"></div>
+    <div class="form-group"><label class="form-label">{{t "Art"}}</label>
+      <select name="kind" class="form-input">{{range $ed}}<option value="{{.Key}}" {{if eq .Key $kind}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
+    <div class="form-group" style="grid-column:span 2"><label class="form-label">Bezeichnung *</label><input name="title" class="form-input" required maxlength="200" value="{{if $o}}{{$o.Title}}{{end}}" placeholder="{{if eq $kind "inspection"}}z. B. Prüfung elektrischer Anlagen (DGUV V3){{else if eq $kind "cybersecurity"}}z. B. Cybersecurity-Bewertung Steuerung{{else if eq $kind "specification"}}z. B. Pflichtenheft Presse 3{{else}}z. B. GBU Bandsäge – Schnitt- und Lärmgefährdung{{end}}"></div>
+    <div class="form-group"><label class="form-label">Grundlage</label><input name="basis" class="form-input" maxlength="200" value="{{if $o}}{{$o.Basis}}{{end}}" placeholder="{{if eq $kind "inspection"}}BetrSichV, DGUV V3 …{{else if eq $kind "cybersecurity"}}IEC 62443, NIS-2, Cyber Resilience Act …{{else if eq $kind "specification"}}VDI 2519 …{{else}}ArbSchG §5, BetrSichV §3{{end}}"></div>
+    <div class="form-group"><label class="form-label">{{if or (eq $kind "inspection") (eq $kind "cybersecurity")}}Prüfer / Firma{{else}}Erstellt von{{end}}</label><input name="inspector" class="form-input" maxlength="200" value="{{if $o}}{{$o.Inspector}}{{end}}"></div>
+    <div class="form-group"><label class="form-label">Intervall (Monate, 0 = einmalig)</label><input type="number" name="interval_months" min="0" max="240" class="form-input" value="{{if $o}}{{$o.IntervalMonths}}{{else if eq $kind "specification"}}0{{else if eq $kind "risk_assessment"}}24{{else}}12{{end}}"></div>
     <div class="form-group"><label class="form-label">Zuletzt erledigt</label><input type="date" name="last_done" class="form-input" value="{{if $o}}{{$o.LastDoneISO}}{{end}}"></div>
     <div class="form-group"><label class="form-label">Nächste Fälligkeit</label><input type="date" name="next_due" class="form-input" value="{{if $o}}{{$o.NextDueISO}}{{end}}" title="leer = zuletzt erledigt + Intervall"></div>
     <div class="form-group"><label class="form-label">Erinnern (Tage vorher)</label><input type="number" name="remind_days" min="0" max="365" class="form-input" value="{{if $o}}{{$o.RemindDays}}{{else}}30{{end}}"></div>
     <div class="form-group"><label class="form-label">Verantwortlich (bekommt die Erinnerung)</label>
       <select name="responsible_to" class="form-input"><option value="">– Admins –</option>{{range .Users}}<option value="{{.ID}}" {{if and $o (eq .ID $o.ResponsibleID)}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
   </div>
+  {{range $ed}}
+  {{if eq .Key "cybersecurity"}}{{$prot := ""}}{{$rem := ""}}{{if $o}}{{$prot = index $o.Details "protection"}}{{$rem = index $o.Details "remote"}}{{end}}
+  <div class="ob-kind-fields" data-ob-kinds="cybersecurity">
+    <div class="cols">
+      <div class="form-group"><label class="form-label">{{t "Schutzbedarf"}}</label>
+        <select name="protection" class="form-input"><option value="">{{t "– nicht festgelegt –"}}</option>{{range $opt.Protection}}<option value="{{.Value}}" {{if eq .Value $prot}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
+      <div class="form-group"><label class="form-label">{{t "Fernzugang"}}</label>
+        <select name="remote" class="form-input"><option value="">{{t "– nicht festgelegt –"}}</option>{{range $opt.Remote}}<option value="{{.Value}}" {{if eq .Value $rem}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
+      <div class="form-group" style="grid-column:span 2"><label class="form-label">{{t "Hinweis zum Fernzugang"}}</label><input name="remote_note" class="form-input" maxlength="200" value="{{if $o}}{{index $o.Details "remote_note"}}{{end}}"></div>
+      <div class="form-group"><label class="form-label">{{t "Netz"}}</label><input name="network" class="form-input" maxlength="200" value="{{if $o}}{{index $o.Details "network"}}{{end}}" placeholder="{{t "z. B. VLAN 30"}}"></div>
+      <div class="form-group"><label class="form-label">{{t "Firmware-/Patchstand"}}</label><input name="firmware" class="form-input" maxlength="200" value="{{if $o}}{{index $o.Details "firmware"}}{{end}}"></div>
+    </div>
+  </div>
+  {{end}}
+  {{if eq .Key "specification"}}{{$doc := "pflichtenheft"}}{{$pid := ""}}{{if $o}}{{$pid = $o.PartnerID}}{{if index $o.Details "doc_type"}}{{$doc = index $o.Details "doc_type"}}{{end}}{{end}}{{$found := false}}
+  <div class="ob-kind-fields" data-ob-kinds="specification">
+    <div class="cols">
+      <div class="form-group"><label class="form-label">{{t "Dokumentart"}}</label>
+        <select name="doc_type" class="form-input">{{range $opt.DocType}}<option value="{{.Value}}" {{if eq .Value $doc}}selected{{end}}>{{t .Label}}</option>{{end}}</select></div>
+      <div class="form-group"><label class="form-label">{{t "Fassung"}}</label><input name="version" class="form-input" maxlength="40" value="{{if $o}}{{$o.Version}}{{end}}" placeholder="{{t "z. B. 1.0"}}"></div>
+      <div class="form-group"><label class="form-label">{{t "Lieferant"}}</label>
+        <select name="partner_id" class="form-input"><option value="">{{t "– kein Lieferant –"}}</option>{{range $partners}}<option value="{{.Value}}" {{if eq .Value $pid}}selected{{$found = true}}{{end}}>{{.Label}}</option>{{end}}{{if and $o $pid (not $found)}}<option value="{{$pid}}" selected>{{$o.PartnerName}}</option>{{end}}</select></div>
+    </div>
+  </div>
+  {{end}}
+  {{end}}
   <div class="form-group"><label class="form-label">Notiz</label><textarea name="notes" class="form-input" rows="2">{{if $o}}{{$o.Notes}}{{end}}</textarea></div>
   <div style="display:flex;justify-content:flex-end;gap:8px">
     <button type="button" class="btn btn-small" onclick="this.closest('.ob-new,.ob-sub').hidden=true">Abbrechen</button>
@@ -564,19 +621,32 @@
 function toggleMenu(id){const m=document.getElementById(id);m.style.display=m.style.display==='none'?'block':'none';}
 function closeMenu(id){document.getElementById(id).style.display='none';}
 document.addEventListener('click',e=>{if(!e.target.closest('[onclick*="toggleMenu"]')&&!e.target.closest('[id$="-menu"]'))document.querySelectorAll('[id$="-menu"]').forEach(m=>m.style.display='none');});
-// Prüfungen & GBU: Unterformulare im aufgeklappten Bereich, neues Formular je Art
+// Prüfungen & Nachweise: Unterformulare im aufgeklappten Bereich, neues Formular je Art
 function obToggle(btn, sel) {
   const box = btn.closest('.rx-box');
   box.querySelectorAll('.ob-sub').forEach(f => { if(!f.matches(sel)) f.hidden = true; });
   const f = box.querySelector(sel);
-  if(f){ f.hidden = !f.hidden; if(!f.hidden){ const i = f.querySelector('input,select'); if(i) i.focus(); } }
+  if(f){ f.hidden = !f.hidden; if(!f.hidden){ obSync(f.querySelector('.ob-form')); const i = f.querySelector('input,select'); if(i) i.focus(); } }
 }
 function obNew(kind) {
   const f = document.getElementById('ob-new-' + kind);
   if(!f) return;
   f.hidden = !f.hidden;
-  if(!f.hidden) f.querySelector('input[name="title"]').focus();
+  if(!f.hidden){ obSync(f.querySelector('.ob-form')); f.querySelector('input[name="title"]').focus(); }
 }
+// Felder je Art: Blöcke der nicht gewählten Art ausblenden und deaktivieren (werden nicht mitgesendet)
+function obSync(form) {
+  const sel = form && form.querySelector('select[name="kind"]');
+  if(!sel) return;
+  form.querySelectorAll('[data-ob-kinds]').forEach(w => {
+    const on = w.dataset.obKinds.split(' ').includes(sel.value);
+    w.hidden = !on;
+    w.querySelectorAll('input,select,textarea').forEach(x => { x.disabled = !on; });
+  });
+}
+document.addEventListener('change', e => {
+  if(e.target.matches && e.target.matches('.ob-form select[name="kind"]')) obSync(e.target.closest('.ob-form'));
+});
 function openAddChild() {
   recTab('overview');
   const box = document.getElementById('add-child');

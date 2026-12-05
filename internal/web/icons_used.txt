@@ -155,6 +155,7 @@ ti-columns
 ti-columns-3
 ti-confetti
 ti-copy
+ti-copy-plus
 ti-corner-up-left
 ti-cpu
 ti-cpu-2

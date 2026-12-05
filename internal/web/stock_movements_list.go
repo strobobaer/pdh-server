@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"pdh/internal/core/users"
 )
 
 // Seite „Lagerbewegungen“ (Entwurf 2026-11-30-vorlagen-buchung 4.2):
@@ -451,13 +453,17 @@ func movesRefTitleCSV(mv MovementRow) string {
 // Bearbeiten-Recht, zusammengenommen. ok = irgendwo; all = überall; sonst die
 // Abteilungen samt Unterabteilungen. Ein leeres Ansichtsrecht (Aufgaben) gilt überall.
 func (h *Handler) refPermScope(r *http.Request, perms ...string) (all bool, deps []string, ok bool, err error) {
-	if perms[0] == "" || h.actorIsAdmin(r) {
+	return h.permScopeOf(r.Context(), getUser(r), perms...)
+}
+
+// permScopeOf ist refPermScope für eine bekannte Person (ohne Anfrage, z. B. in Startseiten-Widgets).
+func (h *Handler) permScopeOf(ctx context.Context, u *users.User, perms ...string) (all bool, deps []string, ok bool, err error) {
+	if perms[0] == "" || u.Role == users.RoleAdmin {
 		return true, nil, true, nil
 	}
 	if h.rbac == nil {
 		return false, nil, false, nil
 	}
-	u := getUser(r)
 	var roots []string
 	for _, p := range perms {
 		if p == "" {
@@ -472,7 +478,7 @@ func (h *Handler) refPermScope(r *http.Request, perms ...string) (all bool, deps
 	if len(roots) == 0 {
 		return false, nil, false, nil
 	}
-	deps, err = h.deptSubtree(r.Context(), roots)
+	deps, err = h.deptSubtree(ctx, roots)
 	if deps == nil {
 		deps = []string{}
 	}
