@@ -18,7 +18,7 @@ import (
 )
 
 // migNumber liest die Nummer der Migration mit diesem Namensteil aus dem
-// Dateinamen in migrations/ (z. B. "maintenance_steps_stable" → 260). So bleibt
+// Dateinamen in migrations/ (z. B. "maintenance_steps_stable" → 256). So bleibt
 // der Test richtig, wenn die Nummer beim Merge noch einmal wechselt.
 func migNumber(t *testing.T, suffix string) int {
 	t.Helper()

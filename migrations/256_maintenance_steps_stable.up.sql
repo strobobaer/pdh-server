@@ -1,4 +1,4 @@
--- 260_maintenance_steps_stable.up.sql – Prüfpunkte je Auftrag eindeutig
+-- 256_maintenance_steps_stable.up.sql – Prüfpunkte je Auftrag eindeutig
 -- (Rundgang und Wartung unterbrechen, Teil 1, Entwurf 2026-12-05).
 --
 -- Bisher wurden die Prüfpunkte eines Wartungsauftrags beim Öffnen angelegt; öffneten

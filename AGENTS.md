@@ -276,7 +276,11 @@ und 3 drückt bis auf Weiteres der Anwender.
 - Prüfen in Fiori und Fluent, hell und dunkel, bei den in diesem Dokument
   genannten Breiten. Testdaten, die dabei entstehen, danach entfernen.
 - Danach das Konto **wieder sperren** (alten Sperrwert zurückschreiben,
-  `active = false`).
+  `active = false`) und die Sperre an **beiden** Servern selbst nachprüfen.
+- Der Nextcloud-Abgleich legt für Testbenutzer Konten in Nextcloud an und
+  löscht sie nie. Nach jeder Abnahme am aktiven Server nachsehen
+  (`sudo -n -u www-data php /var/www/nextcloud/occ user:list | grep -i zz`)
+  und Reste mit `occ user:delete <name>` entfernen.
 
 ## Arbeitsweise und offene Punkte
 
@@ -312,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
+### Offene Punkte (Stand 06.12.2026, 0.82.115 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1189,7 +1193,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Sicherheitsupdates `zstd`, `libzstd1`; Docker-Pakete starten Container neu).
     **Tests:** `TestITNetRunOnceNotConfigured` und
     `TestTerminalGlobalSlidesJSON` sind auf `main` rot (auch einzeln, gegen die
-    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – noch nicht untersucht.
+    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – mit 0.82.113 unabhängig von Resten in der Labor-Datenbank.
     `TestITNetRecipientsFallback` ist im vollen Lauf ab und zu rot (einzeln
     grün; parallele Tests legen `it.admin`-Benutzer in `pdh_test` an).
     Labor-Datenbank: Am 25.11.2026 stand dort eine alte `223_ui_defaults_permission`
@@ -1283,7 +1287,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jedem Öffnen neu angelegt (zweites Gerät, Spiegel), keine Sperre (letzter
     Schreiber gewinnt), Zeit an drei Stellen (Timer, `work_sessions`, App).
     Entschieden (Anwender 26.11.2026): **jeder darf weitermachen**, nicht nur
-    dieselbe Person (Schichtwechsel). Nächster Schritt: Entwurf.
+    dieselbe Person (Schichtwechsel). Entwurf und Teil 1 (0.82.115): siehe
+    Punkt 60.
 31. **0.82.66 Abmelden zieht das Token am Server zurück** (Anwender 25.11.2026:
     „2 ok“; bei der Abnahme von 0.82.65 gefunden: `/logout` löschte nur die
     Cookies, ein kopiertes Token galt bis zum Ablauf). Fingerabdruck (SHA-256
@@ -1844,8 +1849,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jetzt untereinander, nichts mehr abgeschnitten. Nicht im Browser gesehen: Nachtlauf 02:30,
     Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
     mit Sicherung). Bestand, nicht aus diesem Paket:
-    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
-    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883; mit 0.82.113 behoben);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art (mit 0.82.113 behoben); die Schnittstellen
     `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
     nicht (auch bei offenen Vorgängen). Frage an den Anwender: einmalige Nachtragsfrist
     für Vorgänge, die in den 10 Tagen vor dem Update erledigt wurden (Empfehlung ja)?
@@ -2229,6 +2234,92 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Anwender, mit Sicherung).
     **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
     Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
+59. **0.82.113 Reste** (05.12.2026, Branch `fix/reste-0114`; keine Migration, kein neues
+    Recht): Kalender-Verschieben von Tickets, Störungen und Wartung rechnet die Tage mit
+    Intervall (vorher Postgres 42883); die Historie einer Anlage zeigt Vorgänge, Maßnahmen,
+    Kommentare und Teile nur mit dem Ansichtsrecht der Art (Art jeder Zeile aus der
+    SQL-Quelle, `infraHistoryAllowedKinds`, Filter vor Zählung und Seitengrenze; Kommentare
+    an Rüstzeit und Stillstand mit `setup.view` bzw. `downtime.view`); zwei Tests laufen
+    unabhängig von Resten in der Labor-Datenbank. Schlussprüfung Claude und Codex (drei
+    Runden). **Sichtmodell (Bestand, am Code belegt):** Für Störungen, Tickets, Aufgaben,
+    Wartung und Rüstzeiten zählt beim Ansehen in der Oberfläche das Recht „irgendwo“ plus die
+    Abteilung der ROLLE (`requestScope`, `deptScopeFor`); die Abteilungsebene eines einzelnen
+    Ansichtsrechts gilt nur bei Projekten und KVP (`viewRights`). Der Anwender hat dazu am
+    05.12.2026 ein eigenes Paket beauftragt („1 ja“): Entwurf
+    `docs/superpowers/specs/2026-12-05-ansichtsrechte-abteilung-design.md` mit Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-05-ansichtsrechte-bestandsaufnahme.md` (Branch
+    `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
+    den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
+    `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
+    Am Testverbund abgenommen (05.12.2026; beide Server und Zeuge 0.82.113, aktiv
+    `pdh-server` 10.10.0.17): Kalender-Verschieben von Ticket, Störung und Wartung per Anfrage
+    geprüft (nicht per Maus – der Kalender zeigt Vorgänge nur in Personenzeilen), Historie und
+    CSV mit einer Rolle ohne `faults.view`/`maintenance.view` ohne deren Vorgänge; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt.
+    **0.82.114** (Branch `fix/historie-bezug`): Auswahlfeld „Bezug zu einem Vorgang“ und
+    Filter-Haken der Anlagen-Historie folgen derselben Regel; Projekte-Zähler nur mit Sicht; die
+    Abteilungsgrenze der Rolle wirkt in der Abfrage der Anlagen-Historie (auch Ersatzteile,
+    Maßnahmen, Kommentare mit Bezug, Zähler, Suche, CSV) statt in einem Nachfilter; abgelehnte
+    Bezüge haben eine einheitliche Meldung und nehmen denselben Weg wie unbekannte
+    (`infraCommentRefCheckSQL`, eine Abfrage). Projektname einer Aufgabe nur mit Projektsicht
+    (Bedingung in der Verknüpfung Aufgabe → Projekt); Bearbeiten, Anheften und Löschen eines
+    Kommentars prüfen Verfasser bzw. `system.manage_users` und die Sicht in der Schreib-Abfrage
+    (`infraCommentModerate`, auch für den Verfasser; unbekannt, nicht sichtbar und Fehler
+    antworten gleich); Speichern meldet Datenbankfehler; Lesefehler bei angehefteten Kommentaren
+    und der Ersatzteil-Auswertung brechen ab. Entschieden (Ledger): Beteiligung lockert die
+    Abteilungsgrenze auch innerhalb des Anlagenbaums (Regel aus `scopeCond`).
+    Korrekturrunde 3: Ein Kommentar ist als Verfasser bzw. mit Moderationsrecht genau dann
+    änderbar, wenn ihn die Historie dieser Anlage der Person zeigt – Liste, angeheftete Kommentare
+    und Ändern nutzen dieselbe Bedingung `infraCommentVisibleSQL` (NULL-fest, freie Kommentare
+    bleiben änderbar).
+    Frage an den Anwender: Das Kennzeichen „Rüsten“/„Störung durch Rüsten“ im Kopf der
+    Anlagenseite erscheint auch ohne `setup.view` (Zustand der Anlage) – so lassen oder an das
+    Recht binden? Bestand, offen: Detailseiten der Vorgänge prüfen kein Ansichtsrecht (Paket
+    „Ansichtsrechte mit Abteilungsebene“, Entwurf wartet auf Antworten); Rechte, die per SQL
+    gesetzt werden, greifen erst nach einer Rechteänderung über die Oberfläche
+    (Zwischenspeicher).
+    **0.82.114 auf `main`** (05.12.2026, Merge `1744d758`) und dem Testverbund (beide
+    Server und Zeuge 0.82.114, aktiv `pdh` 10.10.0.14); im Browser abgenommen (Bezug,
+    Filter, Kommentare ändern/anheften/löschen, Fall mit Abteilungsgrenze; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt, neun
+    Nextcloud-Testkonten gelöscht). Befunde dabei (Bestand): Ohne `faults.view` zeigt
+    `/faults` im neuen Rahmen Titel, und `/faults/{id}` sowie
+    `/maintenance/tasks/{id}` antworten 200 (gehört zum Paket „Ansichtsrechte“); ein
+    Benutzer mit Abteilungsgrenze öffnet die Seite einer Unteranlage fremder Abteilung;
+    die Statusleiste meldet „Keine Fehler“ bei einem abgelehnten Kommentar. Offen:
+    10.10.0.202 (Anwender, mit Sicherung).
+
+60. **0.82.115 Wartung und Rundgang: Prüfpunkte stabil (Rundgang pausieren, Teil 1)**
+    (Punkt 29; Anwender 05.12.2026: „Rundgang und Wartung unterbrechen gleich mitbauen“;
+    Entwurf `docs/superpowers/specs/2026-12-05-rundgang-pausieren-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-rundgang-pausieren-teil1-2.md`, Ledger
+    `.superpowers/sdd/2026-12-05-rundgang-pausieren-teil1-2/`, Branch
+    `feature/rundgang-pausieren`; **Migration 256** `256_maintenance_steps_stable`
+    (gebaut als 260), kein neues Recht). Ansehen einer Wartung schreibt nichts mehr
+    (Vorschau-Kennungen, auch am Spiegel); der Aufbau der Prüfpunkte gleicht mit dem Plan
+    ab statt zu löschen und neu anzulegen, unter einer Sperre je Auftrag
+    (`maintenance.LockTask`, in der Transaktion; **Sperrreihenfolge Plan → Auftrag →
+    Punkt**, nie eine Plansperre unter der Auftragssperre); Punkte sind je Auftrag
+    eindeutig (Index; die Migration räumt Doppel auf, behält Wert und Foto, weggefallene
+    Kennungen bleiben über eine Alias-Tabelle auflösbar); jeder Punkt hat eine Version,
+    ein veralteter Stand mit anderem Wert gibt 409 mit dem gespeicherten Wert, wer und
+    wann (gleicher Wert nie ein Konflikt; ein leerer Punkt nie; ohne Version – ältere App,
+    REST – berichtigt man nur den eigenen Wert, der Assistent der Oberfläche ist streng).
+    „Plan deaktivieren“ und das Entfernen einer Zusatz-Checkliste löschen nichts, an dem
+    ein Wert, Foto oder Anhang hängt; `UpdatePlan` speichert in einer Transaktion
+    (`updatePlanTx`, liest Vorlauf und Feiertage über dieselbe Transaktion –
+    `workdays.Querier`, Varianten mit `Q`); ein archivierter Auftrag antwortet der App mit
+    423 `app_archived`. Schlussprüfung Claude und Codex mit drei Korrekturwellen, beide
+    geben frei. Festlegungen (Ledger): Folgeplanung erst nach dem Commit; Punkte mit Foto
+    oder Messwert werden nie still gelöscht. Zurückgestellt (klein, Ledger): Die App kennt
+    `app_archived` noch nicht (zeigt den allgemeinen Fehler); eine geänderte Prüfanweisung
+    zwischen Ansehen und erstem Speichern (Wert kann unter geänderter Einheit landen);
+    „12,4“ und „12.4“ gelten als verschieden; ein neuer Auftrag genau zwischen Lesen und
+    Löschen in `UpdatePlan` (verwaiste Pflichtpunkte, kein Datenverlust); kein Test mit
+    echten gleichzeitigen Anfragen. **Teil 2 (Unterbrechen mit Abschnitten, Übergabe,
+    Weitermachen an einem anderen Gerät) ist geplant und nicht begonnen** – er hängt an
+    der Zeitbuchung (Paket „Zeit 1“, Sperrreihenfolge dann Plan → Auftrag → Person; die
+    Pause-Regel im Entwurf ist durch die Entscheidungen zu Zeit 1 überholt).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

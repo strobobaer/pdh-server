@@ -567,7 +567,7 @@ func (r *Repository) resolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref s
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return "", false, err
 	}
-	// weggefallene Kennung (Abgleich, Migration 260): Alias auf einen Punkt dieses Auftrags
+	// weggefallene Kennung (Abgleich, Migration 256): Alias auf einen Punkt dieses Auftrags
 	err = tx.QueryRow(ctx, `SELECT s.id::text FROM app_id_aliases a
 			JOIN maintenance_task_steps s ON s.id = a.target_id AND s.task_id = $2::uuid
 		WHERE a.id = $1::uuid AND a.target_type = 'maintenance_step'

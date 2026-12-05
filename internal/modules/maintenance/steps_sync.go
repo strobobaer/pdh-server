@@ -326,7 +326,7 @@ var adoptMove = zusatzOf("z") + ` AND NOT ` + samePlanItem("z", "p", "AND "+touc
 const adoptMoveSO = `COALESCE((SELECT w.so FROM want w WHERE w.pcl = l.pcl AND w.item = z.template_item_id), z.sort_order)`
 
 // adoptAliasSQL: Die weggefallene Kennung (d.id) bleibt über app_id_aliases auflösbar und zeigt auf den
-// verbleibenden Punkt (d.winner) – wie in Migration 260; ältere Aliase auf sie zeigen danach ebenfalls dorthin.
+// verbleibenden Punkt (d.winner) – wie in Migration 256; ältere Aliase auf sie zeigen danach ebenfalls dorthin.
 const adoptAliasSQL = `, ins AS (INSERT INTO app_id_aliases (id, target_type, target_id)
 		SELECT d.id, 'maintenance_step', d.winner FROM d WHERE d.winner IS NOT NULL ON CONFLICT (id) DO NOTHING)
 	UPDATE app_id_aliases al SET target_id = d.winner FROM d

@@ -343,7 +343,7 @@ func TestStepRefResolve(t *testing.T) {
 }
 
 // Fällt beim Aufgehen einer Zusatz-Checkliste ein doppelter leerer Punkt weg, bleibt seine Kennung über
-// einen Alias auflösbar (wie in Migration 260) – auch ein älterer Alias auf ihn zeigt danach auf den
+// einen Alias auflösbar (wie in Migration 256) – auch ein älterer Alias auf ihn zeigt danach auf den
 // verbleibenden Punkt.
 func TestAdoptAliasResolves(t *testing.T) {
 	for _, filled := range []string{"Zusatz", "Plan"} {
@@ -366,7 +366,7 @@ func TestAdoptAliasResolves(t *testing.T) {
 			if filled == "Plan" {
 				loser, winner = extra, plan
 			}
-			older := "0190f5a3-0000-7000-8000-0000000000b1" // Alias aus Migration 260 auf den späteren Verlierer
+			older := "0190f5a3-0000-7000-8000-0000000000b1" // Alias aus Migration 256 auf den späteren Verlierer
 			e.aliasCleanup(task, older, loser)
 			_, err := e.pool.Exec(e.ctx, `INSERT INTO app_id_aliases (id, target_type, target_id) VALUES ($1::uuid, 'maintenance_step', $2::uuid)`, older, loser)
 			e.must(err)
