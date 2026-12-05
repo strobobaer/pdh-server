@@ -33,7 +33,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/core/timecheck"
 	"pdh/internal/modules/timetracking"
+	"pdh/pkg/database"
 )
 
 // Buchungsarten.
@@ -43,7 +45,7 @@ const (
 	attPauseBegin  = "pause_beginn"
 	attPauseEnde   = "pause_ende"
 	zeitViaPDH     = "pdh"
-	attStaleAfter  = 18 * time.Hour // eine so lange offene Anwesenheit oder Arbeit gilt am Terminal als vergessen
+	attStaleAfter  = timecheck.StaleAfter // eine so lange offene Anwesenheit oder Arbeit gilt am Terminal als vergessen
 	zeitPickMax    = 50
 	zeitPlantsMax  = 100
 	zeitWhoMax     = 50
@@ -155,17 +157,30 @@ func attStateNow(ctx context.Context, q pgxQuerier, uid string, now time.Time) (
 	return attStateOf(k, at, now), nil
 }
 
-func zeitLock(ctx context.Context, tx pgx.Tx, uid string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('zeit:' || $1::text, 0))`, uid)
-	return err
-}
-
-// zeitStopped: eine beendete Arbeit (für Verlauf und Meldung nach dem Speichern).
+// zeitStopped: eine beendete Arbeit (für Verlauf und Meldung nach dem Speichern). Minutes = gebuchte Minuten;
+// Shortened = auf die freie Lücke gekürzt; NoTime = ohne Buchung beendet, die Zeit war schon anders gebucht.
 type zeitStopped struct {
 	RefType, RefID, Title, Via, Name string
 	Minutes                          int
 	Infra                            string
 	Forgotten                        bool
+	Shortened, NoTime                bool
+	EntryID                          string // die neue Zeitbuchung ("" ohne)
+	StartedAt                        time.Time
+}
+
+// noticeCode: Meldungscode nach einer beendeten Arbeit – base ohne Besonderheit, sonst base_kurz (nur die
+// freie Zeit gebucht) bzw. base_ohne (ohne Zeitbuchung). base ist der Stamm (gehen, pause, stop, wechsel).
+func (s *zeitStopped) noticeCode(base, plain string) string {
+	switch {
+	case s == nil:
+		return plain
+	case s.NoTime:
+		return base + "_ohne"
+	case s.Shortened:
+		return base + "_kurz"
+	}
+	return plain
 }
 
 // zeitTargetKind: Zielart einer Arbeitssitzung ohne Vorgang ("" = Vorgang). plant gehört dazu, seit 0.82.64 auch
@@ -203,7 +218,7 @@ func (h *Handler) workStopTx(ctx context.Context, tx pgx.Tx, uid string, now tim
 	if infra != nil {
 		s.Infra = *infra
 	}
-	s.Via = via
+	s.Via, s.StartedAt = via, started
 	if now.Before(started) {
 		now = started
 	}
@@ -215,37 +230,68 @@ func (h *Handler) workStopTx(ctx context.Context, tx pgx.Tx, uid string, now tim
 		}
 		return s, nil
 	}
-	s.Minutes = max(1, int(now.Sub(started).Minutes()))
-	var entryID *string
-	var eid string
-	if tk := zeitTargetKind(s.RefType); tk != "" {
-		desc := h.zeitSessionDescription(ctx, tk, s.RefID, s.Title, text)
-		if err := tx.QueryRow(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, pending_from, infrastructure_id, origin_via, target_kind, it_asset_id)
-			VALUES (pdh_uuid_v7(), $1::uuid, 'production'::time_ref_type, $2::uuid, $3, $4, $5, $6, $7, NULLIF($8, '')::uuid, NULLIF($9, '')::uuid, $10, $11, NULLIF($12, '')::uuid) RETURNING id::text`,
-			uid, s.RefID, desc, started, now, s.Minutes, via == vorgViaGewaehlt, termUID, s.Infra, via, tk, assetID).Scan(&eid); err != nil {
-			return nil, err
-		}
-		if err := setTimeActivityQ(ctx, tx, eid, activityID); err != nil { // Kostenstelle von der Tätigkeit, sonst von der Anlage
-			return nil, err
-		}
-		entryID = &eid
-	} else {
-		kind := zeitKindOf(s.RefType)
-		desc := "Arbeit am Terminal: " + kind.Label + ": " + s.Title
-		if n := vorgViaLabel[via]; n != "" {
-			desc += " – " + n
-		}
-		if err := tx.QueryRow(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, pending_from, infrastructure_id, origin_via)
-			VALUES (pdh_uuid_v7(), $1::uuid, $2::time_ref_type, $3::uuid, $4, $5, $6, $7, $8, NULLIF($9, '')::uuid, NULLIF($10, '')::uuid, $11) RETURNING id::text`,
-			uid, s.RefType, s.RefID, desc, started, now, s.Minutes, via == vorgViaGewaehlt, termUID, s.Infra, via).Scan(&eid); err != nil {
-			return nil, err
-		}
-		entryID = &eid
+	// Zeit 1: erst die Sitzung beenden (eine laufende Arbeit gilt für timecheck als belegt), dann die Zeit über
+	// die Schreibstelle – auf die späteste freie Lücke gekürzt, nichts frei: keine Buchung (time_entry_id NULL).
+	if _, err := tx.Exec(ctx, `UPDATE work_sessions SET ended_at = $2 WHERE id = $1::uuid`, id, now); err != nil {
+		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE work_sessions SET ended_at = $2, time_entry_id = $3::uuid WHERE id = $1::uuid`, id, now, entryID); err != nil {
+	ent := timecheck.Entry{UserID: uid, RefType: s.RefType, RefID: s.RefID, StartedAt: started, EndedAt: &now,
+		InfrastructureID: s.Infra, OriginVia: via, Pending: via == vorgViaGewaehlt, PendingFrom: termUID}
+	tk := zeitTargetKind(s.RefType)
+	if tk != "" { // Anlage, IT-Asset, Sonstiges: Zeit ohne Vorgang
+		ent.RefType, ent.TargetKind, ent.ITAssetID = string(timetracking.RefProduction), tk, assetID
+		ent.Description = h.zeitSessionDescription(ctx, tk, s.RefID, s.Title, text)
+	} else {
+		ent.Description = "Arbeit am Terminal: " + zeitKindOf(s.RefType).Label + ": " + s.Title
+		if n := vorgViaLabel[via]; n != "" {
+			ent.Description += " – " + n
+		}
+	}
+	res, err := h.timeWriter().Create(ctx, tx, ent, timecheck.Opts{Mode: timecheck.FitGap, ActorID: uid})
+	var rf *database.Refusal
+	if errors.As(database.Refused(err), &rf) {
+		// FitGap lehnt keine Überschneidung ab; was der Auslöser trotzdem ablehnt (Randfall), darf die Aktion
+		// am Terminal nicht verhindern: Arbeit ohne Buchung beenden (Create räumt seinen SAVEPOINT selbst auf)
+		componentLog("terminal").Warn().Str("refusal", rf.Msg).Msg("arbeitszeit nicht gebucht")
+		res, err = timecheck.Result{Skipped: true}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if res.Skipped {
+		s.NoTime = now.After(started) // 0 Minuten (sofort beendet) ist keine verdrängte Zeit
+		return s, nil
+	}
+	if tk != "" {
+		if err := timecheck.SetActivity(ctx, tx, res.ID, activityID); err != nil { // Kostenstelle von der Tätigkeit, sonst von der Anlage
+			return nil, err
+		}
+	}
+	s.Minutes, s.Shortened, s.EntryID = res.Minutes, res.Shortened, res.ID
+	if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, res.ID); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// workStopForStart beendet beim Start einer Zeit (timetracking.Service.StartWith, die Person ist schon gesperrt)
+// die laufende Arbeit der Person am Terminal – gebucht mit der freien Lücke wie am Terminal. Der Verlauf am
+// Vorgang („Arbeitszeit am Terminal erfasst“, Ort PDH, Buchender die Person) entsteht nach dem Commit.
+// Stopped.ID ist die Kennung der neuen Zeitbuchung (leer ohne Buchung), nie die der Sitzung.
+func (h *Handler) workStopForStart(ctx context.Context, tx pgx.Tx, userID string, at time.Time) (*timecheck.Stopped, func(), error) {
+	if err := timecheck.Lock(ctx, tx, userID); err != nil {
+		return nil, nil, err
+	}
+	s, err := h.workStopTx(ctx, tx, userID, at)
+	if err != nil || s == nil {
+		return nil, nil, err
+	}
+	st := &timecheck.Stopped{ID: s.EntryID, Title: s.Title, Work: true, StartedAt: s.StartedAt, EndedAt: at,
+		Minutes: s.Minutes, Shortened: s.Shortened, Skipped: s.NoTime, Stale: s.Forgotten, Detail: s}
+	if st.Title == "" {
+		st.Title = zeitKindLabelWhat(s.RefType, s.Title)
+	}
+	return st, func() { h.zeitStoppedHistory(context.WithoutCancel(ctx), s, userID, userID, "PDH") }, nil
 }
 
 // zeitSessionDescription: Beschreibung der Zeitbuchung zu einer Sitzung ohne Vorgang. Anlage: „Anlage: <Pfad>“, mit
@@ -280,8 +326,17 @@ func (h *Handler) zeitStoppedHistory(ctx context.Context, s *zeitStopped, person
 			by, s.Via, place, []string{personID})
 		return
 	}
-	h.vorgHistory(ctx, historyRef(s.RefType), s.RefID, "time", "Arbeitszeit", "", fmt.Sprintf("%d min", s.Minutes),
-		fmt.Sprintf("Arbeitszeit am Terminal erfasst: %s, %d min – %s (%s)", s.Name, s.Minutes, place, vorgViaLabel[s.Via]), by, s.Via, place, []string{personID})
+	if s.NoTime {
+		h.vorgHistory(ctx, historyRef(s.RefType), s.RefID, "time", "Arbeitszeit", "", "ohne Buchung",
+			fmt.Sprintf("Arbeit am Terminal beendet, ohne Zeitbuchung – die Zeit war schon anders gebucht: %s – %s (%s)", s.Name, place, vorgViaLabel[s.Via]),
+			by, s.Via, place, []string{personID})
+		return
+	}
+	msg := fmt.Sprintf("Arbeitszeit am Terminal erfasst: %s, %d min – %s (%s)", s.Name, s.Minutes, place, vorgViaLabel[s.Via])
+	if s.Shortened {
+		msg += " – nur die freie Zeit gebucht, davor war schon gebucht"
+	}
+	h.vorgHistory(ctx, historyRef(s.RefType), s.RefID, "time", "Arbeitszeit", "", fmt.Sprintf("%d min", s.Minutes), msg, by, s.Via, place, []string{personID})
 }
 
 // ---- Gate ----
@@ -379,14 +434,15 @@ func (h *Handler) zeitWho(ctx context.Context, c *zeitCtx, ids []string) ([]term
 
 // ---- Buchungen ----
 
-// zeitBook bucht eine Anwesenheit; beim Gehen und beim Pausenbeginn endet die laufende Arbeit (mit Meldung).
+// zeitBook bucht eine Anwesenheit; beim Gehen und beim Pausenbeginn endet die laufende Arbeit (Zeit nur in der
+// freien Lücke oder gar nicht). Liefert den Meldungscode (zeitNotices).
 func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, kind string, now time.Time) (string, *zeitErr) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, p.ID); err != nil {
+	if err := timecheck.Lock(ctx, tx, p.ID); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	cur, err := attStateNow(ctx, tx, p.ID, now)
@@ -411,22 +467,24 @@ func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, ki
 	if err := tx.Commit(ctx); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
-	msg := attKindLabel[kind] + " gebucht."
+	code := kind
 	if stopped != nil {
 		h.zeitStoppedHistory(ctx, stopped, p.ID, c.Act.TermUID, c.TermName)
-		msg += " Die laufende Arbeit „" + stopped.Title + "“ wurde beendet."
+		stem := map[string]string{attGehen: "gehen", attPauseBegin: "pause"}[kind]
+		code = stopped.noticeCode(stem, stem+"_arbeit")
 	}
-	return msg, nil
+	return code, nil
 }
 
-// zeitWorkStart beginnt die Arbeit; eine laufende andere Arbeit der Person wird beendet.
+// zeitWorkStart beginnt die Arbeit; laufende Zeiten der Zeiterfassung (vergessene nur bis zur
+// Regelarbeitszeit) und eine laufende andere Arbeit der Person werden beendet. Liefert den Meldungscode.
 func (h *Handler) zeitWorkStart(ctx context.Context, c *zeitCtx, p terminalPerson, st zeitStart, now time.Time) (string, *zeitErr) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, p.ID); err != nil {
+	if err := timecheck.Lock(ctx, tx, p.ID); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	cur, err := attStateNow(ctx, tx, p.ID, now)
@@ -444,6 +502,12 @@ func (h *Handler) zeitWorkStart(ctx context.Context, c *zeitCtx, p terminalPerso
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
+	// laufende Zeiten der Zeiterfassung enden jetzt (Zeit 1: eine Person, eine laufende Sache)
+	times, err := h.timeWriter().StopRunning(ctx, tx, p.ID, now)
+	if err != nil {
+		componentLog("terminal").Error().Err(err).Msg("laufende zeit beenden")
+		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+	}
 	stopped, err := h.workStopTx(ctx, tx, p.ID, now)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("arbeit beenden")
@@ -458,13 +522,24 @@ func (h *Handler) zeitWorkStart(ctx context.Context, c *zeitCtx, p terminalPerso
 	if err := tx.Commit(ctx); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
-	msg := "Arbeit begonnen."
+	code := "start"
 	if stopped != nil {
 		h.zeitStoppedHistory(ctx, stopped, p.ID, c.Act.TermUID, c.TermName)
-		msg = "Arbeit begonnen – die vorherige Arbeit „" + stopped.Title + "“ wurde beendet."
+		code = stopped.noticeCode("wechsel", "wechsel")
 	}
-	return msg, nil
+	for _, t := range times {
+		if t.Stale {
+			return "start_zeit_vergessen", nil
+		}
+	}
+	if len(times) > 0 && code == "start" {
+		code = "start_zeit"
+	}
+	return code, nil
 }
+
+// zeitNoticeRank: Gewicht eines Meldungscodes beim Start für mehrere Personen – die Seite zeigt den wichtigsten.
+var zeitNoticeRank = map[string]int{"start": 0, "wechsel": 1, "start_zeit": 2, "wechsel_kurz": 3, "wechsel_ohne": 4, "start_zeit_vergessen": 5}
 
 func (h *Handler) zeitWorkStop(ctx context.Context, c *zeitCtx, p terminalPerson, now time.Time) (string, *zeitErr) {
 	tx, err := h.db.Begin(ctx)
@@ -472,7 +547,7 @@ func (h *Handler) zeitWorkStop(ctx context.Context, c *zeitCtx, p terminalPerson
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, p.ID); err != nil {
+	if err := timecheck.Lock(ctx, tx, p.ID); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	stopped, err := h.workStopTx(ctx, tx, p.ID, now)
@@ -487,8 +562,11 @@ func (h *Handler) zeitWorkStop(ctx context.Context, c *zeitCtx, p terminalPerson
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	h.zeitStoppedHistory(ctx, stopped, p.ID, c.Act.TermUID, c.TermName)
-	return "Arbeit beendet.", nil
+	return stopped.noticeCode("stop", "stop"), nil
 }
+
+// zeitStopRank: Gewicht beim Beenden für mehrere Personen.
+var zeitStopRank = map[string]int{"stop": 0, "stop_kurz": 1, "stop_ohne": 2}
 
 // ---- Seite ----
 
@@ -528,6 +606,17 @@ var zeitNotices = map[string]string{
 	"kommen": "Kommen gebucht.", "gehen": "Gehen gebucht.", "pause_beginn": "Pause Beginn gebucht.", "pause_ende": "Pause Ende gebucht.",
 	"start": "Arbeit begonnen.", "wechsel": "Arbeit begonnen – die vorherige Arbeit wurde beendet.", "stop": "Arbeit beendet.",
 	"gehen_arbeit": "Gehen gebucht – die laufende Arbeit wurde beendet.", "pause_arbeit": "Pause Beginn gebucht – die laufende Arbeit wurde beendet.",
+	// Zeit 1: Arbeit nur in der freien Lücke (_kurz) oder ohne Buchung (_ohne); Start beendet die laufende Zeit
+	"stop_kurz":            "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.",
+	"stop_ohne":            "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.",
+	"gehen_kurz":           "Gehen gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.",
+	"gehen_ohne":           "Gehen gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.",
+	"pause_kurz":           "Pause Beginn gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.",
+	"pause_ohne":           "Pause Beginn gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.",
+	"wechsel_kurz":         "Arbeit begonnen – die vorherige Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.",
+	"wechsel_ohne":         "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.",
+	"start_zeit":           "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.",
+	"start_zeit_vergessen": "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.",
 }
 
 func zeitStateLabel(s attState) string {
@@ -800,14 +889,10 @@ func (h *Handler) TerminalZeitBuchen(w http.ResponseWriter, r *http.Request) {
 		h.zeitFail(w, r, c, e)
 		return
 	}
-	msg, e := h.zeitBook(r.Context(), c, people[0], kind, time.Now())
+	code, e := h.zeitBook(r.Context(), c, people[0], kind, time.Now())
 	if e != nil {
 		h.zeitFail(w, r, c, e)
 		return
-	}
-	code := kind
-	if strings.Contains(msg, "beendet") {
-		code = map[string]string{attGehen: "gehen_arbeit", attPauseBegin: "pause_arbeit"}[kind]
 	}
 	zeitBack(w, r, code, "")
 }
@@ -849,14 +934,16 @@ func (h *Handler) TerminalZeitArbeitStart(w http.ResponseWriter, r *http.Request
 	}
 	now := time.Now()
 	var errs []string
-	changed := false
+	changed, code := false, "start"
 	for _, p := range people {
-		msg, e := h.zeitWorkStart(ctx, c, p, *st, now)
+		got, e := h.zeitWorkStart(ctx, c, p, *st, now)
 		if e != nil {
 			errs = append(errs, p.Name+": "+e.Msg)
 			continue
 		}
-		_ = msg
+		if zeitNoticeRank[got] > zeitNoticeRank[code] {
+			code = got
+		}
 		changed = true
 	}
 	if len(errs) > 0 {
@@ -864,7 +951,7 @@ func (h *Handler) TerminalZeitArbeitStart(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if changed {
-		zeitBack(w, r, "start", "")
+		zeitBack(w, r, code, "")
 	}
 }
 
@@ -973,14 +1060,20 @@ func (h *Handler) TerminalZeitArbeitStop(w http.ResponseWriter, r *http.Request)
 	}
 	now := time.Now()
 	var errs []string
+	code := "stop"
 	for _, p := range people {
-		if _, e := h.zeitWorkStop(r.Context(), c, p, now); e != nil {
+		got, e := h.zeitWorkStop(r.Context(), c, p, now)
+		if e != nil {
 			errs = append(errs, p.Name+": "+e.Msg)
+			continue
+		}
+		if zeitStopRank[got] > zeitStopRank[code] {
+			code = got
 		}
 	}
 	if len(errs) > 0 {
 		h.zeitRender(w, r, c, strings.Join(errs, " "), true, http.StatusConflict)
 		return
 	}
-	zeitBack(w, r, "stop", "")
+	zeitBack(w, r, code, "")
 }

@@ -2372,5 +2372,16 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "“%s” süresi %s tarihinden beri çalışıyordu ve unutulmuştu – süre kaydedilmedi, bu zaman zaten başka şekilde kaydedilmişti. Lütfen bitişi sonradan girin.",
  "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "Yalnızca %d dakika kaydedildi – öncesindeki süre zaten kaydedilmişti.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Süre kaydedilmedi – bu zaman zaten başka şekilde kaydedilmişti.",
- "Die Zeit läuft schon.": "Süre zaten çalışıyor."
+ "Die Zeit läuft schon.": "Süre zaten çalışıyor.",
+ "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.": "İş bitirildi – yalnızca boş süre kaydedildi, öncesi zaten kayıtlıydı.",
+ "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.": "İş bitirildi – süre kaydı yapılmadı, süre zaten başka şekilde kayıtlıydı.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Çıkış kaydedildi – devam eden iş bitirildi, yalnızca boş süre kaydedildi, öncesi zaten kayıtlıydı.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Çıkış kaydedildi – devam eden iş bitirildi, süre kaydı yapılmadı, süre zaten başka şekilde kayıtlıydı.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Mola başlangıcı kaydedildi – devam eden iş bitirildi, yalnızca boş süre kaydedildi, öncesi zaten kayıtlıydı.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Mola başlangıcı kaydedildi – devam eden iş bitirildi, süre kaydı yapılmadı, süre zaten başka şekilde kayıtlıydı.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "İş başlatıldı – önceki iş bitirildi, yalnızca boş süre kaydedildi, öncesi zaten kayıtlıydı.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "İş başlatıldı – önceki iş bitirildi, süre kaydı yapılmadı, süre zaten başka şekilde kayıtlıydı.",
+ "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "İş başlatıldı – zaman kaydındaki devam eden süre bitirildi.",
+ "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "İş başlatıldı – zaman kaydındaki unutulan süre yalnızca normal çalışma süresine kadar kaydedildi. Lütfen bitişi PDH'de girin.",
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "Unutulmuştu ve süre kaydı yapılmadan bitirildi – lütfen PDH'de kontrol edin."
 }

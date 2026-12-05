@@ -2372,5 +2372,16 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "The time “%s” had been running since %s and was forgotten – no time was booked, the time was already booked otherwise. Please enter the end.",
  "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "Only %d minutes were booked – the time before was already booked.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "No time booked – the time was already booked otherwise.",
- "Die Zeit läuft schon.": "The time is already running."
+ "Die Zeit läuft schon.": "The time is already running.",
+ "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Work stopped – only the free time was booked, the time before was already booked.",
+ "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Work stopped – without a time booking, the time was already booked otherwise.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Leaving booked – the running work was stopped, only the free time was booked, the time before was already booked.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Leaving booked – the running work was stopped, without a time booking, the time was already booked otherwise.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Break start booked – the running work was stopped, only the free time was booked, the time before was already booked.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Break start booked – the running work was stopped, without a time booking, the time was already booked otherwise.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Work started – the previous work was stopped, only the free time was booked, the time before was already booked.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Work started – the previous work was stopped, without a time booking, the time was already booked otherwise.",
+ "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Work started – the running time in time tracking was stopped.",
+ "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Work started – the forgotten time in time tracking was only booked up to the regular working time. Please enter the end in PDH.",
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "It was forgotten and was stopped without a time booking – please check in PDH."
 }

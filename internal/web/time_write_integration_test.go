@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,7 @@ func newTWEnv(t *testing.T) *twEnv {
 	e := newATEnv(t)
 	t.Chdir("../..")
 	w := &twEnv{atEnv: e, role: "twtest" + e.sfx, h: &Handler{db: e.pool, rbac: e.rb, time: timetracking.NewService(timetracking.NewRepository(e.pool))}}
+	w.h.time.SetWorkStopper(w.h.workStopForStart) // wie NewHandler: Start einer Zeit beendet die Arbeit am Terminal
 	r := chi.NewRouter()
 	r.Post("/time/start-web", w.h.TimeStartWeb)
 	r.Post("/time/manual-web", w.h.TimeManualWeb)
@@ -354,23 +356,31 @@ func TestTimeStopWebReportsError(t *testing.T) {
 	}
 }
 
+// Zeit 1 (Aufgabe 6): Start an Störung, Ticket oder Aufgabe beendet die laufende Arbeit am Terminal – gebucht
+// bis jetzt, der Hinweis nennt sie (vorher: Ablehnung „überschneidet sich mit deiner laufenden Arbeit“).
 func TestFaultStartTimeShowsSentence(t *testing.T) {
 	w := newTWEnv(t)
-	u := w.person("twfs")
 	plant := w.infra("TW-Anlage ", "", "")
-	w.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at) VALUES ($1::uuid, 'plant', $2::uuid, $2::uuid, 'Rüsten', now() - interval '10 minutes')`, u, plant)
-	for _, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
+	for i, p := range []string{"/faults/", "/tickets/", "/tasks/"} {
+		u := w.person("twfs" + strconv.Itoa(i))
+		w.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at) VALUES ($1::uuid, 'plant', $2::uuid, $2::uuid, 'Rüsten', now() - interval '10 minutes')`, u, plant)
 		rec := w.req(u, "POST", p+newRefUUID()+"/time/start", nil)
 		body := rec.Body.String()
-		if rec.Code != http.StatusConflict || strings.Contains(body, "Fehler: ") || !strings.Contains(body, "Die Zeit überschneidet sich mit deiner laufenden Arbeit am Terminal") {
-			t.Errorf("%s: %d %s", p, rec.Code, body)
+		note, _ := url.PathUnescape(rec.Header().Get("X-PDH-Notice"))
+		if rec.Code != http.StatusOK || rec.Header().Get("X-PDH-Error") != "" || !strings.Contains(body, "Zeit gestartet") ||
+			!strings.Contains(note, "Die laufende Arbeit am Terminal „Rüsten“ wurde beendet.") || !strings.Contains(body, "Die laufende Arbeit am Terminal") {
+			t.Errorf("%s: %d Hinweis %q %s", p, rec.Code, note, body)
 		}
-		if head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error")); !strings.Contains(head, "laufenden Arbeit am Terminal") {
-			t.Errorf("%s: Kopfzeile %q", p, head)
+		if w.n(`work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, u) != 0 {
+			t.Errorf("%s: Arbeit läuft weiter", p)
 		}
-	}
-	if n := w.n(`time_entries WHERE user_id = $1::uuid`, u); n != 0 {
-		t.Errorf("trotz Ablehnung gebucht: %d", n)
+		var mins int
+		if err := w.pool.QueryRow(w.ctx, `SELECT t.duration_min FROM work_sessions s JOIN time_entries t ON t.id = s.time_entry_id WHERE s.user_id = $1::uuid`, u).Scan(&mins); err != nil || mins < 9 || mins > 11 {
+			t.Errorf("%s: Arbeit gebucht %d min (%v)", p, mins, err)
+		}
+		if n := w.n(`time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, u); n != 1 {
+			t.Errorf("%s: neue Zeit läuft nicht (%d)", p, n)
+		}
 	}
 }
 

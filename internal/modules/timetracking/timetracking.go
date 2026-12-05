@@ -850,18 +850,21 @@ type startResponse struct {
 
 // stoppedJSON: eine beim Start beendete Zeit; stale = vergessen, nur bis zur Regelarbeitszeit gebucht;
 // skipped = mit 0 Minuten beendet, die Strecke war schon anders gebucht (neu in Zeit 1, abwärtsverträglich).
+// work = laufende Arbeit am Terminal: id ist dann die Kennung der dabei angelegten Zeitbuchung (fehlt ohne
+// Buchung), nie die der Sitzung; stale = vergessen, ohne Buchung beendet.
 type stoppedJSON struct {
-	ID      string `json:"id"`
+	ID      string `json:"id,omitempty"`
 	Minutes int    `json:"minutes"`
 	Stale   bool   `json:"stale"`
 	Skipped bool   `json:"skipped"`
+	Work    bool   `json:"work,omitempty"`
 }
 
 // stoppedOut: die beendeten Zeiten für die Antwort (nil ohne).
 func stoppedOut(list []timecheck.Stopped) []stoppedJSON {
 	var out []stoppedJSON
 	for _, st := range list {
-		out = append(out, stoppedJSON{ID: st.ID, Minutes: st.Minutes, Stale: st.Stale, Skipped: st.Skipped})
+		out = append(out, stoppedJSON{ID: st.ID, Minutes: st.Minutes, Stale: st.Stale, Skipped: st.Skipped, Work: st.Work})
 	}
 	return out
 }

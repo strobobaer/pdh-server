@@ -2372,5 +2372,16 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "Timpul „%s” rula din %s și a fost uitat – nu s-a înregistrat timp, intervalul era deja înregistrat altfel. Vă rugăm să completați sfârșitul.",
  "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "S-au înregistrat doar %d minute – timpul de dinainte era deja înregistrat.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Nu s-a înregistrat timp – intervalul era deja înregistrat altfel.",
- "Die Zeit läuft schon.": "Timpul rulează deja."
+ "Die Zeit läuft schon.": "Timpul rulează deja.",
+ "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Lucrul a fost încheiat – s-a înregistrat doar timpul liber, timpul dinainte era deja înregistrat.",
+ "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Lucrul a fost încheiat – fără înregistrare de timp, timpul era deja înregistrat altfel.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Plecare înregistrată – lucrul în curs a fost încheiat, s-a înregistrat doar timpul liber, timpul dinainte era deja înregistrat.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Plecare înregistrată – lucrul în curs a fost încheiat, fără înregistrare de timp, timpul era deja înregistrat altfel.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Început de pauză înregistrat – lucrul în curs a fost încheiat, s-a înregistrat doar timpul liber, timpul dinainte era deja înregistrat.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Început de pauză înregistrat – lucrul în curs a fost încheiat, fără înregistrare de timp, timpul era deja înregistrat altfel.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Lucrul a început – lucrul anterior a fost încheiat, s-a înregistrat doar timpul liber, timpul dinainte era deja înregistrat.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Lucrul a început – lucrul anterior a fost încheiat, fără înregistrare de timp, timpul era deja înregistrat altfel.",
+ "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Lucrul a început – timpul în curs din pontaj a fost încheiat.",
+ "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Lucrul a început – timpul uitat din pontaj a fost înregistrat doar până la programul normal de lucru. Vă rugăm să completați sfârșitul în PDH.",
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "A fost uitat și a fost încheiat fără înregistrare de timp – vă rugăm să verificați în PDH."
 }

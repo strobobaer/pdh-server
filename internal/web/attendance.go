@@ -18,6 +18,7 @@ package web
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -28,6 +29,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/timecheck"
+	"pdh/pkg/database"
 )
 
 const (
@@ -666,7 +670,7 @@ func (h *Handler) AttendanceEventAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, uid); err != nil {
+	if err := timecheck.Lock(ctx, tx, uid); err != nil {
 		attBack(w, r, "err")
 		return
 	}
@@ -729,7 +733,7 @@ func (h *Handler) attEventChange(w http.ResponseWriter, r *http.Request, del boo
 		return
 	}
 	defer tx.Rollback(ctx)
-	if err := zeitLock(ctx, tx, owner); err != nil {
+	if err := timecheck.Lock(ctx, tx, owner); err != nil {
 		attBack(w, r, "err")
 		return
 	}
@@ -822,7 +826,12 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		return
 	}
 	defer tx.Rollback(ctx)
-	var rt, title, refID, infra, via string
+	// Sperrreihenfolge (Zeit 1): erst die Person (wie Terminal und Zeiterfassung), dann die Zeile
+	if err := timecheck.Lock(ctx, tx, owner); err != nil {
+		attBack(w, r, "err")
+		return
+	}
+	var rt, title, refID, infra, via, rowOwner string
 	var st time.Time
 	var en *time.Time
 	var entry *string
@@ -830,11 +839,24 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	var assetID, activityID, text string
 	if err := tx.QueryRow(ctx, `SELECT w.ref_type, w.title, w.ref_id::text, COALESCE(w.infrastructure_id::text, ''), w.started_at, w.ended_at, w.time_entry_id::text, w.forgotten, w.origin_via,
 			COALESCE((SELECT t.pending FROM time_entries t WHERE t.id = w.time_entry_id), false),
-			COALESCE(w.it_asset_id::text, ''), COALESCE(w.activity_id::text, ''), COALESCE(w.description, '')
-		FROM work_sessions w WHERE w.id = $1::uuid FOR UPDATE OF w`, id).Scan(&rt, &title, &refID, &infra, &st, &en, &entry, &forgotten, &via, &pending, &assetID, &activityID, &text); err != nil {
+			COALESCE(w.it_asset_id::text, ''), COALESCE(w.activity_id::text, ''), COALESCE(w.description, ''), w.user_id::text
+		FROM work_sessions w WHERE w.id = $1::uuid FOR UPDATE OF w`, id).Scan(&rt, &title, &refID, &infra, &st, &en, &entry, &forgotten, &via, &pending, &assetID, &activityID, &text, &rowOwner); err != nil || rowOwner != owner {
 		attBack(w, r, "gone")
 		return
 	}
+	// Ablehnung der Schreibstelle (Überschneidung, Zukunft …): Seite mit dem Satz, nichts gespeichert; sonst nie
+	// der Wortlaut der Datenbank
+	timeFailed := func(err error) {
+		var rf *database.Refusal
+		if errors.As(database.Refused(err), &rf) {
+			h.attFail(w, r, rf.Msg)
+			return
+		}
+		componentLog("zeit").Error().Err(err).Msg("arbeitszeit korrigieren")
+		attBack(w, r, "err")
+	}
+	tw := h.timeWriter()
+	by := getUser(r).ID
 	_ = via
 	if en == nil {
 		attBack(w, r, "running")
@@ -863,7 +885,6 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	if forgotten {
 		oldT += " (vergessen)"
 	}
-	by := getUser(r).ID
 	itemHist := func(action, newT string) {
 		if zeitTargetKind(rt) != "" {
 			return
@@ -876,8 +897,8 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 	}
 	if del {
 		if entry != nil {
-			if _, err := tx.Exec(ctx, `DELETE FROM time_entries WHERE id = $1::uuid`, *entry); err != nil {
-				attBack(w, r, "err")
+			if _, err := tw.Delete(ctx, tx, *entry, owner); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+				timeFailed(err)
 				return
 			}
 		}
@@ -920,48 +941,51 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		attBack(w, r, "overlap")
 		return
 	}
-	mins := max(1, int(ne.Sub(ns).Minutes()))
 	if _, err := tx.Exec(ctx, `UPDATE work_sessions SET started_at = $2, ended_at = $3, forgotten = false WHERE id = $1::uuid`, id, ns, ne); err != nil {
 		attBack(w, r, "err")
 		return
 	}
+	// Zeiten über die Schreibstelle (Zeit 1): die Person hat sie eingegeben – Überschneidung wird abgelehnt (Strict)
+	opts := timecheck.Opts{Mode: timecheck.Strict, ActorID: by}
+	create := func(e timecheck.Entry) (string, error) {
+		res, err := tw.Create(ctx, tx, e, opts)
+		return res.ID, err
+	}
+	var newEntry string
 	if entry != nil {
-		if _, err := tx.Exec(ctx, `UPDATE time_entries SET started_at = $2, ended_at = $3, duration_min = $4 WHERE id = $1::uuid`, *entry, ns, ne, mins); err != nil {
-			attBack(w, r, "err")
+		if _, err := tw.Change(ctx, tx, *entry, owner, timecheck.Change{StartedAt: ns, EndedAt: &ne}, opts); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+			timeFailed(err)
 			return
 		}
 	} else if tk := zeitTargetKind(rt); tk != "" {
 		// Anlage, IT-Asset, Sonstiges: nur eine vergessene Sitzung, nun geprüft, bekommt jetzt ihren Zeiteintrag
 		// (ältere Anlagen-Sitzungen ohne Buchung bleiben ohne)
 		if forgotten {
-			desc := h.zeitSessionDescription(ctx, tk, refID, title, text)
-			var eid string
-			if err := tx.QueryRow(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, infrastructure_id, origin_via, target_kind, it_asset_id)
-				VALUES (pdh_uuid_v7(), $1::uuid, 'production'::time_ref_type, $2::uuid, $3, $4, $5, $6, false, NULLIF($7, '')::uuid, $8, $9, NULLIF($10, '')::uuid) RETURNING id::text`,
-				owner, refID, desc, ns, ne, mins, infra, zeitViaPDH, tk, assetID).Scan(&eid); err != nil {
+			eid, err := create(timecheck.Entry{UserID: owner, RefType: "production", RefID: refID, Description: h.zeitSessionDescription(ctx, tk, refID, title, text),
+				StartedAt: ns, EndedAt: &ne, InfrastructureID: infra, ITAssetID: assetID, TargetKind: tk, OriginVia: zeitViaPDH})
+			if err != nil {
+				timeFailed(err)
+				return
+			}
+			if err := timecheck.SetActivity(ctx, tx, eid, activityID); err != nil {
 				attBack(w, r, "err")
 				return
 			}
-			if err := setTimeActivityQ(ctx, tx, eid, activityID); err != nil {
-				attBack(w, r, "err")
-				return
-			}
-			if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, eid); err != nil {
-				attBack(w, r, "err")
-				return
-			}
+			newEntry = eid
 		}
 	} else {
-		// vergessene Arbeit, nun geprüft: der Zeiteintrag am Vorgang entsteht jetzt
-		desc := "Arbeit am Terminal: " + zeitKindOf(rt).Label + ": " + title + " – in PDH geprüft und korrigiert"
-		var eid string
-		if err := tx.QueryRow(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, infrastructure_id, origin_via)
-			VALUES (pdh_uuid_v7(), $1::uuid, $2::time_ref_type, $3::uuid, $4, $5, $6, $7, false, NULLIF($8, '')::uuid, $9) RETURNING id::text`,
-			owner, rt, refID, desc, ns, ne, mins, infra, zeitViaPDH).Scan(&eid); err != nil {
-			attBack(w, r, "err")
+		// vergessene (oder ohne Buchung beendete) Arbeit, nun geprüft: der Zeiteintrag am Vorgang entsteht jetzt
+		eid, err := create(timecheck.Entry{UserID: owner, RefType: rt, RefID: refID,
+			Description: "Arbeit am Terminal: " + zeitKindOf(rt).Label + ": " + title + " – in PDH geprüft und korrigiert",
+			StartedAt:   ns, EndedAt: &ne, InfrastructureID: infra, OriginVia: zeitViaPDH})
+		if err != nil {
+			timeFailed(err)
 			return
 		}
-		if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, eid); err != nil {
+		newEntry = eid
+	}
+	if newEntry != "" {
+		if _, err := tx.Exec(ctx, `UPDATE work_sessions SET time_entry_id = $2::uuid WHERE id = $1::uuid`, id, newEntry); err != nil {
 			attBack(w, r, "err")
 			return
 		}

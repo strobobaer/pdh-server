@@ -33,8 +33,11 @@ func (z *zeitEnv) startZiel(who string, f url.Values) *httptest.ResponseRecorder
 	return z.req("POST", "/terminal/zeit/arbeit/start", f, z.devCookie, nil)
 }
 
-// stopAfter beendet die laufende Arbeit der Person nach der angegebenen Dauer.
+// stopAfter beendet die laufende Arbeit der Person nach der angegebenen Dauer. Zeit 1: Die schon gebuchten Zeiten
+// der Person rücken vorher zwei Tage zurück – sonst läge die zurückdatierte Arbeit auf ihnen, und die Arbeit
+// bekäme nur die freie Lücke (die Testdaten wären in sich widersprüchlich).
 func (z *zeitEnv) stopAfter(who, ago string) *httptest.ResponseRecorder {
+	z.e.exec(`UPDATE time_entries SET started_at = started_at - interval '2 days', ended_at = ended_at - interval '2 days' WHERE user_id = $1::uuid AND ended_at IS NOT NULL`, who)
 	z.e.exec(`UPDATE work_sessions SET started_at = now() - $2::interval WHERE user_id = $1::uuid AND ended_at IS NULL`, who, ago)
 	return z.req("POST", "/terminal/zeit/arbeit/stop", url.Values{"who": {who}}, z.devCookie, nil)
 }

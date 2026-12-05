@@ -2372,5 +2372,16 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "Времето „%s“ течеше од %s и беше заборавено – не е книжено време, времето веќе беше книжено поинаку. Ве молиме внесете го крајот.",
  "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.": "Книжени се само %d минути – времето пред тоа веќе беше книжено.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Не е книжено време – времето веќе беше книжено поинаку.",
- "Die Zeit läuft schon.": "Времето веќе тече."
+ "Die Zeit läuft schon.": "Времето веќе тече.",
+ "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Работата е завршена – евидентирано е само слободното време, претходното време веќе беше евидентирано.",
+ "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Работата е завршена – без евиденција на време, времето веќе беше поинаку евидентирано.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Заминување евидентирано – тековната работа е завршена, евидентирано е само слободното време, претходното време веќе беше евидентирано.",
+ "Gehen gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Заминување евидентирано – тековната работа е завршена, без евиденција на време, времето веќе беше поинаку евидентирано.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Почеток на пауза евидентиран – тековната работа е завршена, евидентирано е само слободното време, претходното време веќе беше евидентирано.",
+ "Pause Beginn gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Почеток на пауза евидентиран – тековната работа е завршена, без евиденција на време, времето веќе беше поинаку евидентирано.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.": "Работата е започната – претходната работа е завршена, евидентирано е само слободното време, претходното време веќе беше евидентирано.",
+ "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Работата е започната – претходната работа е завршена, без евиденција на време, времето веќе беше поинаку евидентирано.",
+ "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Работата е започната – тековното време во евиденцијата на време е завршено.",
+ "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Работата е започната – заборавеното време во евиденцијата на време е евидентирано само до редовното работно време. Ве молиме внесете го крајот во PDH.",
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "Беше заборавена и е завршена без евиденција на време – ве молиме проверете во PDH."
 }

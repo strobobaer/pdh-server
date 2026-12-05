@@ -76,8 +76,15 @@ func timeNote(lang string, res timecheck.Result) string {
 			title = "…"
 		}
 		switch {
-		case st.Work:
+		case st.Work: // gebucht mit der freien Lücke (workStopForStart); vergessene Arbeit ohne Buchung
 			out = append(out, tr(lang, "Die laufende Arbeit am Terminal „%s“ wurde beendet.", title))
+			if st.Stale {
+				out = append(out, tr(lang, "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen."))
+			} else if st.Skipped {
+				out = append(out, tr(lang, "Keine Zeit gebucht – die Zeit war schon anders gebucht."))
+			} else if st.Shortened {
+				out = append(out, tr(lang, "Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht.", st.Minutes))
+			}
 		case st.Stale && st.Skipped:
 			out = append(out, tr(lang, "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.",
 				title, timeAt(lang, st)))
