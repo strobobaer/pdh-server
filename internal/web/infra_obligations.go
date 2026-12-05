@@ -323,13 +323,17 @@ func readObligationForm(r *http.Request) (obligationInput, error) {
 	if obligationKinds[in.kind] == "" {
 		return in, errors.New("Bitte die Art wählen")
 	}
-	in.version = strings.TrimSpace(r.FormValue("version"))
-	if len([]rune(in.version)) > 40 {
-		return in, errors.New("Fassung: höchstens 40 Zeichen")
-	}
-	if in.partnerID = strings.TrimSpace(r.FormValue("partner_id")); in.partnerID != "" {
-		if _, perr := uuid.Parse(in.partnerID); perr != nil {
-			return in, errors.New("Ungültiger Lieferant")
+	// Fassung und Lieferant gibt es nur beim Pflichtenheft; bei den anderen Arten werden sie hier geleert
+	// (nicht nur im Formular ausgeblendet), der Status kommt nie aus dem Formular.
+	if in.kind == "specification" {
+		in.version = strings.TrimSpace(r.FormValue("version"))
+		if len([]rune(in.version)) > 40 {
+			return in, errors.New("Fassung: höchstens 40 Zeichen")
+		}
+		if in.partnerID = strings.TrimSpace(r.FormValue("partner_id")); in.partnerID != "" {
+			if _, perr := uuid.Parse(in.partnerID); perr != nil {
+				return in, errors.New("Ungültiger Lieferant")
+			}
 		}
 	}
 	var derr error
@@ -416,8 +420,42 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		if in.kind == "specification" {
 			newStatus = "draft"
 		}
+		// Der Eintrag wird unter Sperre gelesen und geschrieben (eine gleichzeitige Erledigung oder ein Upload
+		// wartet bzw. ist schon sichtbar): so gibt es kein Fenster, in dem ein Cybersecurity-Eintrag mit
+		// Nachweis in eine sichtbare Art rutscht.
+		tx, terr := h.db.Begin(ctx)
+		if terr != nil {
+			back(obligationPlainErr(terr))
+			return
+		}
+		defer tx.Rollback(ctx)
+		var lockedID string
+		if terr = tx.QueryRow(ctx, `SELECT id::text FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`,
+			oid, infraID, oldKind).Scan(&lockedID); terr != nil {
+			if errors.Is(terr, pgx.ErrNoRows) {
+				tx.Rollback(ctx)
+				back(h.obligationLockedErr(ctx, oid))
+				return
+			}
+			back(obligationReadErr(terr, "speichern: eintrag sperren"))
+			return
+		}
+		// Weg von Cybersecurity: nur ohne Nachweise und Dateien – sonst würden Titel, Dateinamen und Nachweise
+		// für Personen ohne das Cybersecurity-Recht sichtbar. Hin zu Cybersecurity bleibt erlaubt.
+		if oldKind == "cybersecurity" && in.kind != "cybersecurity" {
+			var has bool
+			if terr = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infra_obligation_log l WHERE l.obligation_id = $1::uuid)
+				OR EXISTS (SELECT 1 FROM attachments a WHERE `+strings.ReplaceAll(obligationAttachmentOwned, "$2", "$1")+`)`, oid).Scan(&has); terr != nil {
+				back(obligationReadErr(terr, "speichern: nachweise prüfen"))
+				return
+			}
+			if has {
+				back(errObligationCyberEvidence)
+				return
+			}
+		}
 		var tag pgconn.CommandTag
-		tag, err = h.db.Exec(ctx, `UPDATE infra_obligations SET kind = $3, title = $4, basis = $5, inspector = $6, interval_months = $7, last_done = $8, next_due = $9,
+		tag, err = tx.Exec(ctx, `UPDATE infra_obligations SET kind = $3, title = $4, basis = $5, inspector = $6, interval_months = $7, last_done = $8, next_due = $9,
 			remind_days = $10, responsible_to = $11::uuid, notes = $12, version = $13, partner_id = $14::uuid, details = $15::jsonb,
 			status = CASE WHEN $16::bool THEN $17 ELSE status END,
 			released_by = CASE WHEN $16::bool THEN NULL ELSE released_by END,
@@ -428,8 +466,12 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes,
 			in.version, nullID(in.partnerID), string(detailsJSON), kindChanged, newStatus, oldKind)
 		if err == nil && tag.RowsAffected() == 0 {
+			tx.Rollback(ctx)
 			back(h.obligationLockedErr(ctx, oid))
 			return
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
 		}
 	}
 	if err != nil {
@@ -450,11 +492,19 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 // erfassen (Nachweis) und nächste Fälligkeit setzen.
 func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	r.Body = http.MaxBytesReader(w, r.Body, obligationUploadMax) // das Formular darf einen Prüfbericht mitschicken
-	_ = r.ParseMultipartForm(32 << 20)                           // liest auch das einfache Formular (ErrNotMultipart ist dann kein Fehler)
+	// Erst das Recht, dann der Körper: wer nichts darf, bringt das Programm nicht zum Lesen einer Datei.
 	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
 	if err != nil {
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
+		return
+	}
+	// Das Formular darf einen Prüfbericht mitschicken. Es liest auch das einfache Formular (ErrNotMultipart ist
+	// dann kein Fehler); jeder andere Lesefehler bricht vor jedem Schreiben ab – nie wird aus einem kaputten Körper
+	// ein Nachweis mit dem Datum aus der Adresse oder die Meldung „Datum fehlt“.
+	r.Body = http.MaxBytesReader(w, r.Body, obligationUploadMax)
+	if perr := r.ParseMultipartForm(32 << 20); perr != nil && !errors.Is(perr, http.ErrNotMultipart) {
+		componentLog("pruefpflichten").Warn().Err(perr).Msg("erledigen: formular lesen")
+		http.Redirect(w, r, obligationBack(infraID, "", errObligationFileUnreadable), http.StatusSeeOther)
 		return
 	}
 	kind := acc.Kind
@@ -470,6 +520,14 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		result = "ok"
 	}
 	ctx := r.Context()
+	// Speichert dieser Aufruf eine Datei, belegt er vor der Transaktion einen der wenigen Plätze (zweite Verbindung).
+	if err == nil && obligationHasUpload(r) {
+		if release, aerr := acquireUploadSlot(ctx, obligationUploadSlots); aerr != nil {
+			err = aerr
+		} else {
+			defer release() // läuft nach dem Rollback bzw. Commit der Transaktion (defer rückwärts)
+		}
+	}
 	var months int
 	var title string
 	var tx pgx.Tx

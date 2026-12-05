@@ -192,7 +192,7 @@ func TestObligationPagesRender(t *testing.T) {
 	}
 	// Überblick auf der Infrastruktur-Seite
 	list := renderPage(t, tmpl, "infrastructure", InfraPageData{DueObligations: []obligationView{ob}})
-	if !strings.Contains(list, "Fällige Prüfungen &amp; GBU") || !strings.Contains(list, `data-rx-edit="/infrastructure/n1?tab=checks"`) {
+	if !strings.Contains(list, "Fällige Prüfungen &amp; Nachweise") || !strings.Contains(list, `data-rx-edit="/infrastructure/n1?tab=checks"`) {
 		t.Error("Überblick fälliger Prüfungen fehlt")
 	}
 }

@@ -510,15 +510,15 @@ func TestObligationCyberNotInInfraHistory(t *testing.T) {
 	if em, _ := e.post(uAdm, create+"/"+oid, obForm("cybersecurity", title, "remote", "vpn")); em != "" {
 		t.Fatalf("ändern: %s", em)
 	}
-	if em, _ := e.post(uAdm, create+"/"+oid+"/done", url.Values{"done_on": {"2020-01-01"}, "result": {"defects"}}); em != "" {
-		t.Fatalf("erledigen: %s", em)
-	}
-	// Art von und zu Cybersecurity
+	// Art von und zu Cybersecurity (solange es noch keinen Nachweis gibt – danach ist der Wechsel gesperrt)
 	if em, _ := e.post(uAdm, create+"/"+oid, obForm("inspection", title)); em != "" {
 		t.Fatalf("Art wechseln: %s", em)
 	}
 	if em, _ := e.post(uAdm, create+"/"+oid, obForm("cybersecurity", title)); em != "" {
 		t.Fatalf("Art zurück: %s", em)
+	}
+	if em, _ := e.post(uAdm, create+"/"+oid+"/done", url.Values{"done_on": {"2020-01-01"}, "result": {"defects"}}); em != "" {
+		t.Fatalf("erledigen: %s", em)
 	}
 	if em, _ := e.post(uAdm, create+"/"+oid+"/delete", url.Values{}); em != "" {
 		t.Fatalf("löschen: %s", em)

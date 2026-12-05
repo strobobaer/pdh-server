@@ -20,6 +20,8 @@ var (
 	errObligationNotFound   = errors.New("Eintrag nicht gefunden")
 	errObligationSuperseded = errors.New("Diese Fassung wurde ersetzt und lässt sich nicht mehr ändern")
 	errObligationLocked     = errors.New("Freigegebene und abgenommene Pflichtenhefte lassen sich nicht ändern – erst auf Entwurf zurücksetzen oder eine neue Fassung anlegen")
+	// Eine Art-Änderung weg von Cybersecurity würde Nachweise und Dateien für Personen ohne das Recht sichtbar machen.
+	errObligationCyberEvidence = errors.New("Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern. Bitte einen neuen Eintrag anlegen.")
 )
 
 // obligationRights: was die Person an einem Eintrag dieser Art darf.
@@ -50,9 +52,10 @@ func obligationRightsFrom(has func(perm string) bool, deptErr error, kind string
 }
 
 // obligationRightsFn liest die Abteilungen der Anlage einmal; die Funktion liefert die Rechte
-// der Person für jede Art. Ohne Rechteverwaltung oder bei einem Lesefehler: alles verweigert.
+// der Person für jede Art. Ohne Rechteverwaltung, ohne Sicht auf die Anlagenseiten (infrastructure.view
+// oder .edit) oder bei einem Lesefehler: alles verweigert – auch auf den schreibenden Wegen.
 func (h *Handler) obligationRightsFn(r *http.Request, infraID string) func(kind string) obligationRights {
-	if h.rbac == nil {
+	if h.rbac == nil || !h.canViewInfra(r) {
 		return func(string) obligationRights { return obligationRights{} }
 	}
 	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", infraID)
@@ -226,7 +229,7 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 		back(errors.New("Nur Pflichtenhefte haben Fassungen"))
 		return
 	}
-	if !acc.Rights.Edit {
+	if !acc.Rights.Edit && !acc.Rights.Release { // welches Recht gilt, hängt vom Status ab (unten, unter der Sperre)
 		back(errObligationDenied)
 		return
 	}
@@ -252,10 +255,21 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 		back(errObligationSuperseded)
 		return
 	}
+	// Eine freigegebene oder abgenommene Fassung zu ersetzen heißt, sie aus dem Verkehr zu ziehen: dafür
+	// braucht es das Recht zum Freigeben; ein Entwurf lässt sich mit dem Recht zum Bearbeiten ersetzen.
+	if (status == "released" || status == "accepted") && !acc.Rights.Release {
+		back(errObligationDenied)
+		return
+	}
+	if status == "draft" && !acc.Rights.Edit {
+		back(errObligationDenied)
+		return
+	}
 	uid := getUser(r).ID
-	_, err = tx.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, remind_days,
+	// Intervall und nächste Fälligkeit gehen mit (sonst ginge die Erinnerung verloren); „zuletzt erledigt“ nicht.
+	_, err = tx.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, remind_days, next_due,
 			responsible_to, notes, partner_id, details, version, status, created_by)
-		SELECT infrastructure_id, kind, title, basis, inspector, interval_months, remind_days,
+		SELECT infrastructure_id, kind, title, basis, inspector, interval_months, remind_days, next_due,
 			responsible_to, notes, partner_id, details, $2, 'draft', $3::uuid
 		FROM infra_obligations WHERE id = $1::uuid`, oid, version, nullID(uid))
 	if err == nil {
@@ -298,11 +312,3 @@ func obligationLockErr(kind, status string) error {
 	return nil
 }
 
-// obligationLogFileLockErr: Dateien an einem Nachweis sperrt nur die ersetzte Fassung – erledigen
-// (und damit ein Nachweis samt Datei) bleibt am freigegebenen und abgenommenen Pflichtenheft möglich.
-func obligationLogFileLockErr(kind, status string) error {
-	if err := obligationLockErr(kind, status); err != errObligationLocked {
-		return err
-	}
-	return nil
-}

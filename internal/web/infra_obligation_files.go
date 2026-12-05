@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -28,6 +29,31 @@ const (
 
 	obligationUploadMax = 64 << 20 // Formular insgesamt; je Datei gilt die Grenze des Anhangs-Dienstes
 )
+
+// errObligationUploadBusy: alle Plätze für gleichzeitige Uploads sind belegt und die Anfrage wurde beendet.
+var errObligationUploadBusy = errors.New("Gerade werden andere Dateien gespeichert. Bitte gleich noch einmal versuchen.")
+
+// obligationUploadSlots begrenzt, wie viele Anfragen gleichzeitig eine Datei an einem Eintrag speichern. Jede hält
+// eine Transaktion mit Zeilensperre und holt für den Anhangs-Dienst eine zweite Verbindung aus demselben Pool
+// (pkg/database: 25 Verbindungen). Ohne Grenze könnten so viele Uploads, wie der Pool Verbindungen hat, alle
+// ihre erste Verbindung halten und auf die zweite warten. Vier Plätze belegen höchstens 8 von 25 Verbindungen;
+// mehr als 17 bleiben für den Rest des Programms frei.
+var obligationUploadSlots = make(chan struct{}, 4)
+
+// acquireUploadSlot belegt einen Platz (vor der Transaktion) und liefert die Freigabe (nach Commit oder Rollback;
+// mehrfaches Aufrufen schadet nicht). Das Warten endet mit dem Kontext der Anfrage.
+func acquireUploadSlot(ctx context.Context, slots chan struct{}) (func(), error) {
+	if ctx.Err() != nil {
+		return nil, errObligationUploadBusy
+	}
+	select {
+	case slots <- struct{}{}:
+		var once sync.Once
+		return func() { once.Do(func() { <-slots }) }, nil
+	case <-ctx.Done():
+		return nil, errObligationUploadBusy
+	}
+}
 
 var errObligationFileRejected = errors.New("Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB")
 
@@ -108,6 +134,12 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 		return
 	}
 	ctx := r.Context()
+	release, err := acquireUploadSlot(ctx, obligationUploadSlots)
+	if err != nil {
+		back("", err)
+		return
+	}
+	defer release() // erst nach dem Rollback bzw. Commit unten (defer läuft rückwärts)
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		back("", obligationPlainErr(err))
@@ -149,7 +181,8 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 
 // InfraObligationFileDeleteWeb: POST /infrastructure/{id}/obligations/{oid}/files/{aid}/delete – eine Datei
 // am Eintrag oder an einem seiner Nachweise entfernen. Gehört der Anhang nicht zu diesem Eintrag: 404.
-// Am Eintrag gilt die Sperre der Pflichtenhefte, an einem Nachweis nur die ersetzte Fassung.
+// Die Sperre der Pflichtenhefte gilt für Dateien am Eintrag und an seinen Nachweisen (ein Nachweis samt Datei
+// entsteht nur beim Erledigen, das am freigegebenen und abgenommenen Pflichtenheft möglich bleibt).
 func (h *Handler) InfraObligationFileDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid, acc, ok := h.obligationFileTarget(w, r, func(rt obligationRights) bool { return rt.Edit })
 	if !ok {
@@ -188,11 +221,7 @@ func (h *Handler) InfraObligationFileDeleteWeb(w http.ResponseWriter, r *http.Re
 		back("", obligationPlainErr(err))
 		return
 	}
-	lock := obligationLockErr(acc.Kind, status)
-	if refType == refObligationLog {
-		lock = obligationLogFileLockErr(acc.Kind, status)
-	}
-	if lock != nil {
+	if lock := obligationLockErr(acc.Kind, status); lock != nil {
 		back("", lock) // die Zeile bleibt: der Rollback macht das Löschen rückgängig
 		return
 	}
@@ -214,7 +243,7 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 		infraForbidden(w)
 		return
 	}
-	_, oid, _, ok := h.obligationFileTarget(w, r, func(rt obligationRights) bool { return rt.View })
+	infraID, oid, acc, ok := h.obligationFileTarget(w, r, func(rt obligationRights) bool { return rt.View })
 	if !ok {
 		return
 	}
@@ -223,9 +252,7 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 		obligationFileNotFound(w)
 		return
 	}
-	var name, fp string
-	err := h.db.QueryRow(r.Context(), `SELECT a.filename, a.filepath FROM attachments a WHERE a.id = $1::uuid AND `+obligationAttachmentOwned,
-		aid, oid).Scan(&name, &fp)
+	name, fp, err := h.obligationFileRow(r.Context(), infraID, oid, aid, acc.Kind)
 	if errors.Is(err, pgx.ErrNoRows) {
 		obligationFileNotFound(w)
 		return
@@ -268,6 +295,16 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 	http.ServeContent(w, r, name, fi.ModTime(), f)
 }
 
+// obligationFileRow liest Name und Pfad eines Anhangs des Eintrags. Die Abfrage verlangt zugleich, dass der Eintrag
+// zu dieser Anlage gehört und noch die Art hat, für die das Recht geprüft wurde – wechselt die Art zwischen
+// Prüfung und Abfrage, gibt es keine Datei (pgx.ErrNoRows).
+func (h *Handler) obligationFileRow(ctx context.Context, infraID, oid, aid, kind string) (name, fp string, err error) {
+	err = h.db.QueryRow(ctx, `SELECT a.filename, a.filepath FROM attachments a
+		JOIN infra_obligations o ON o.id = $2::uuid AND o.infrastructure_id = $3::uuid AND o.kind = $4
+		WHERE a.id = $1::uuid AND `+obligationAttachmentOwned, aid, oid, infraID, kind).Scan(&name, &fp)
+	return
+}
+
 // obligationFilePath: der Pfad einer Datei auf der Platte aus dem Datensatz des Anhangs – nur unterhalb von
 // uploads/obligation und uploads/obligation_log.
 func obligationFilePath(fp string) (string, bool) {
@@ -299,11 +336,16 @@ func removeObligationFiles(paths []string) {
 	}
 }
 
-// discardObligationAttachments nimmt frisch gespeicherte Anhänge zurück (Datensatz und Datei).
+// discardObligationAttachments nimmt frisch gespeicherte Anhänge zurück (Datensatz und Datei). Es arbeitet auch
+// weiter, wenn die Anfrage schon abgebrochen ist (gerade dann bleibt sonst Müll liegen). Die Datei wird nur
+// entfernt, wenn die Zeile wirklich gelöscht ist – scheitert das Löschen, bleiben beide und es steht im
+// Protokoll; nie bleibt eine Zeile ohne Datei zurück.
 func (h *Handler) discardObligationAttachments(ctx context.Context, saved []*attachments.Attachment) {
+	ctx = context.WithoutCancel(ctx)
 	for _, a := range saved {
 		if _, err := h.db.Exec(ctx, `DELETE FROM attachments WHERE id = $1::uuid`, a.ID); err != nil {
-			componentLog("pruefpflichten").Error().Err(err).Msg("anhang zurücknehmen")
+			componentLog("pruefpflichten").Error().Err(err).Str("anhang", a.ID).Msg("anhang zurücknehmen: zeile bleibt, datei auch")
+			continue
 		}
 		removeObligationFiles([]string{a.Filepath})
 	}

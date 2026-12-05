@@ -500,20 +500,20 @@
 
 {{/* Eintrag im Reiter „Prüfungen & Nachweise“: O = obligationView, K = obligationKindView (Art mit Rechten).
      Knöpfe nur, wenn der Server die Aktion annähme: Rechte der Art und Status des Pflichtenhefts. */}}
-{{define "obligation-row"}}{{$o := .O}}{{$rt := .K.Rights}}{{$spec := .K.Def.HasStatus}}{{$old := eq $o.Status "superseded"}}{{$locked := and $spec (ne $o.Status "draft")}}{{$base := printf "/infrastructure/%s/obligations/%s" .NodeID $o.ID}}
-    <div class="rec-row ob-row ob-{{$o.State}}" data-rx data-rx-title="{{$o.Title}}">
-      <i class="ti {{if eq $o.State "overdue"}}ti-alert-octagon{{else if eq $o.State "soon"}}ti-bell-ringing{{else if $spec}}{{.K.Def.Icon}}{{else}}ti-circle-check{{end}} ob-ic"></i>
+{{define "obligation-row"}}{{$o := .O}}{{$rt := .K.Rights}}{{$spec := .K.Def.HasStatus}}{{$old := eq $o.Status "superseded"}}{{$locked := and $spec (ne $o.Status "draft")}}{{$canVer := and $spec (not $old) (or (and (eq $o.Status "draft") $rt.Edit) (and $locked $rt.Release))}}{{$st := $o.State}}{{if $old}}{{$st = "none"}}{{end}}{{$base := printf "/infrastructure/%s/obligations/%s" .NodeID $o.ID}}
+    <div class="rec-row ob-row ob-{{$st}}" data-rx data-rx-title="{{$o.Title}}">
+      <i class="ti {{if eq $st "overdue"}}ti-alert-octagon{{else if eq $st "soon"}}ti-bell-ringing{{else if $spec}}{{.K.Def.Icon}}{{else}}ti-circle-check{{end}} ob-ic"></i>
       <div class="grow"><b>{{$o.Title}}</b>
         <div class="rec-sub">{{if $spec}}{{t $o.DocType}}{{if $o.Version}} · {{t "Fassung"}} {{$o.Version}}{{end}}{{if $o.PartnerName}} · {{t "Lieferant"}}: {{$o.PartnerName}}{{end}} · {{end}}{{if $o.Basis}}{{$o.Basis}} · {{end}}{{if $o.IntervalMonths}}alle {{$o.IntervalMonths}} Monate{{else}}einmalig{{end}}{{if $o.Inspector}} · {{$o.Inspector}}{{end}}{{if $o.ResponsibleName}} · <i class="ti ti-user"></i> {{$o.ResponsibleName}}{{end}}</div>
         {{with $o.DetailItems}}<div class="rec-sub">{{range $i, $d := .}}{{if $i}} · {{end}}{{t $d.Label}}: {{if $d.Free}}{{$d.Value}}{{else}}{{t $d.Value}}{{end}}{{end}}</div>{{end}}
         {{if and $spec $o.ReleasedOn (or (eq $o.Status "released") (eq $o.Status "accepted"))}}<div class="rec-sub">{{if eq $o.Status "accepted"}}{{t "Abgenommen"}}{{else}}{{t "Freigegeben"}}{{end}}{{if $o.ReleasedBy}} {{t "von"}} {{$o.ReleasedBy}}{{end}} {{t "am"}} {{$o.ReleasedOn}}</div>{{end}}</div>
       <div style="text-align:right;white-space:nowrap">{{if $spec}}<span class="badge {{$o.StatusClass}}">{{t $o.StatusLabel}}</span> {{end}}{{if $o.ShowState}}<span class="badge {{$o.StateClass}}">{{$o.StateLabel}}</span>{{end}}
-        <div class="rec-sub">{{if $o.NextDue}}fällig {{$o.NextDue}}{{end}}{{if $o.LastDone}} · zuletzt {{$o.LastDone}}{{end}}</div></div>
+        <div class="rec-sub">{{if and $o.NextDue (not $old)}}fällig {{$o.NextDue}}{{end}}{{if $o.LastDone}} · zuletzt {{$o.LastDone}}{{end}}</div></div>
       <template class="rx-more">
         {{if $o.Notes}}<div class="rec-sub" style="flex-basis:100%;white-space:pre-wrap">{{$o.Notes}}</div>{{end}}
         {{if and $rt.Edit (not $old)}}<button type="button" class="btn btn-small cw-finish" onclick="obToggle(this,'.ob-done')"><i class="ti ti-circle-check"></i> Erledigt erfassen</button>{{end}}
         {{if and $rt.Edit (not $locked)}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-edit')"><i class="ti ti-edit"></i> Bearbeiten</button>{{end}}
-        {{if and $spec $rt.Edit (not $old)}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-version')"><i class="ti ti-copy-plus"></i> {{t "Neue Fassung"}}</button>{{end}}
+        {{if and $spec $canVer}}<button type="button" class="btn btn-small" onclick="obToggle(this,'.ob-version')"><i class="ti ti-copy-plus"></i> {{t "Neue Fassung"}}</button>{{end}}
         {{if and $spec $rt.Release (not $old)}}
         {{if eq $o.Status "draft"}}<form method="post" action="{{$base}}/status"><input type="hidden" name="status" value="released"><button class="btn btn-small"><i class="ti ti-lock-check"></i> {{t "Freigeben"}}</button></form>{{end}}
         {{if ne $o.Status "accepted"}}<form method="post" action="{{$base}}/status"><input type="hidden" name="status" value="accepted"><button class="btn btn-small"><i class="ti ti-certificate"></i> {{t "Als abgenommen setzen"}}</button></form>{{end}}
@@ -534,7 +534,7 @@
         </form>
         {{end}}
         {{if and $rt.Edit (not $locked)}}<div class="ob-sub ob-edit" hidden>{{template "obligation-form" (dict "O" $o "Users" .Users "Action" $base "Kind" $o.Kind "EditKinds" .EditKinds "Partners" .Partners)}}</div>{{end}}
-        {{if and $spec $rt.Edit (not $old)}}
+        {{if and $spec $canVer}}
         <form class="ob-sub ob-version rec-form" method="post" action="{{$base}}/new-version" hidden>
           <div class="form-group"><label class="form-label">{{t "Neue Fassung"}} *</label><input name="version" class="form-input" required maxlength="40" placeholder="{{t "z. B. 1.1"}}"></div>
           <p class="rec-sub" style="margin:-4px 0 8px">{{t "Die bisherige Fassung gilt danach als ersetzt. Die neue startet als Entwurf."}}</p>

@@ -137,15 +137,22 @@ func TestReadObligationFormVersion(t *testing.T) {
 	if _, err := readObligationForm(obligationReq(t, "", base...)); err != nil {
 		t.Fatalf("Grundfall: %v", err)
 	}
-	if _, err := readObligationForm(obligationReq(t, "", append(base, "version", strings.Repeat("v", 41))...)); err == nil || err.Error() != "Fassung: höchstens 40 Zeichen" {
+	spec0 := []string{"kind", "specification", "title", "T", "interval_months", "12", "remind_days", "30", "doc_type", "pflichtenheft"}
+	if _, err := readObligationForm(obligationReq(t, "", append(append([]string{}, spec0...), "version", strings.Repeat("v", 41))...)); err == nil || err.Error() != "Fassung: höchstens 40 Zeichen" {
 		t.Errorf("Fassung: %v", err)
 	}
-	if _, err := readObligationForm(obligationReq(t, "", append(base, "partner_id", "kein-uuid")...)); err == nil || err.Error() != "Ungültiger Lieferant" {
+	if _, err := readObligationForm(obligationReq(t, "", append(append([]string{}, spec0...), "partner_id", "kein-uuid")...)); err == nil || err.Error() != "Ungültiger Lieferant" {
 		t.Errorf("Lieferant: %v", err)
 	}
-	in, err := readObligationForm(obligationReq(t, "", append(base, "version", " 1.2 ", "partner_id", "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b")...))
-	if err != nil || in.version != "1.2" || in.partnerID != "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b" || len(in.details) != 0 {
-		t.Errorf("gültig: %+v %v", in, err)
+	// Fassung und Lieferant gibt es nur beim Pflichtenheft: bei anderen Arten leert sie der Server
+	in, err := readObligationForm(obligationReq(t, "", append(base, "version", " 1.2 ", "partner_id", "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b", "status", "released")...))
+	if err != nil || in.version != "" || in.partnerID != "" || len(in.details) != 0 {
+		t.Errorf("Prüfpflicht: %+v %v", in, err)
+	}
+	spec := []string{"kind", "specification", "title", "T", "interval_months", "12", "remind_days", "30", "doc_type", "pflichtenheft"}
+	in, err = readObligationForm(obligationReq(t, "", append(spec, "version", " 1.2 ", "partner_id", "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b")...))
+	if err != nil || in.version != "1.2" || in.partnerID != "0191a2b3-c4d5-7e6f-8a9b-0c1d2e3f4a5b" {
+		t.Errorf("Pflichtenheft: %+v %v", in, err)
 	}
 	if _, err := readObligationForm(obligationReq(t, "", "kind", "acceptance", "title", "T", "interval_months", "0", "remind_days", "0")); err == nil || err.Error() != "Bitte die Art wählen" {
 		t.Errorf("acceptance: %v", err)

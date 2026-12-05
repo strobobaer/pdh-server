@@ -48,13 +48,6 @@ func TestObligationLockErr(t *testing.T) {
 			t.Errorf("%s/%s: %v, erwartet %v", tc.kind, tc.status, got, tc.want)
 		}
 	}
-	// Nachweise bleiben am freigegebenen Pflichtenheft möglich, am ersetzten nicht
-	if err := obligationLogFileLockErr("specification", "released"); err != nil {
-		t.Errorf("Nachweis-Datei am freigegebenen Pflichtenheft: %v", err)
-	}
-	if err := obligationLogFileLockErr("specification", "superseded"); err != errObligationSuperseded {
-		t.Errorf("Nachweis-Datei am ersetzten Pflichtenheft: %v", err)
-	}
 }
 
 // Die Arten der Anhänge, die nicht nach Nextcloud gespiegelt werden, und die gesperrten Ordner
