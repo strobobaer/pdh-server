@@ -24,11 +24,13 @@ var labFeedback = Feedback{Close: true, DoneColumn: "Resolved", DoneValue: "1", 
 	EndColumn: "FaultEnd", ByColumn: "ResolvedBy", Actions: true,
 	Only: RowRule{Any: []RuleGroup{{All: []RuleCond{{Column: "NeedsResolvement", Op: RuleTrue}}}}}}
 
-// countForeign merkt sich die ausgeführten Befehle; onQuery kann gelesene Zeilen ändern.
+// countForeign merkt sich die ausgeführten Befehle; onQuery kann gelesene Zeilen ändern,
+// onExec einen Befehl scheitern lassen (run führt ihn aus).
 type countForeign struct {
 	txForeign
 	log     []Stmt
 	onQuery func(rows []map[string]any) ([]map[string]any, error)
+	onExec  func(run func() (int64, error)) (int64, error)
 }
 
 func (c *countForeign) Query(ctx context.Context, st Stmt) ([]map[string]any, error) {
@@ -41,7 +43,11 @@ func (c *countForeign) Query(ctx context.Context, st Stmt) ([]map[string]any, er
 
 func (c *countForeign) Exec(ctx context.Context, st Stmt) (int64, error) {
 	c.log = append(c.log, st)
-	return c.txForeign.Exec(ctx, st)
+	run := func() (int64, error) { return c.txForeign.Exec(ctx, st) }
+	if c.onExec != nil {
+		return c.onExec(run)
+	}
+	return run()
 }
 
 type fbOut struct {
@@ -372,6 +378,27 @@ func TestFeedbackClosePerson(t *testing.T) {
 	f.sent(true)
 	f.wantRow(4, "vom Abgleich geändert", [3]string{"1", "Erika Muster", f.endOf(setup, id)})
 
+	// Eine andere Person ändert die Rüstzeit danach; ebenso beim Kürzel ohne Benutzerkonto.
+	var other string
+	must(t, f.pool.QueryRow(ctx, `SELECT id::text FROM users WHERE id <> $1::uuid AND id <> $2::uuid ORDER BY id LIMIT 1`, f.user, systemUser).Scan(&other))
+	for i, k := range []fbKind{setup, fbKinds[3]} {
+		id = f.linked(k, 8+i)
+		f.finish(k, id, "Werkzeug gewechselt")
+		f.set(k, id, `updated_by = '`+other+`'`)
+		f.sent(true)
+		if by := f.rueck(8 + i)[1]; by != "Erika Muster" {
+			t.Errorf("%s später geändert: beendet von %q", k.ref, by)
+		}
+	}
+	id = f.linked(setup, 10)
+	f.set(setup, id, `operator_name = 'MS'`)
+	must(t, ruesten.NewStore(f.pool).Finish(ctx, id, "", ""))
+	f.set(setup, id, `updated_by = '`+other+`'`)
+	f.sent(true)
+	if by := f.rueck(10)[1]; by != "MS" {
+		t.Errorf("Kürzel, später geändert: beendet von %q", by)
+	}
+
 	// Der Vermerk importierter Rüstzeiten ist Titel und Beschreibung der Meldung, keine Lösung.
 	id = f.linked(setup, 5)
 	_, err = f.pool.Exec(ctx, `UPDATE sync_links SET seen_values = '{"title":"Rüsten  5","description":"Form 12"}' WHERE ref_id = $1::uuid`, id)
@@ -380,6 +407,41 @@ func TestFeedbackClosePerson(t *testing.T) {
 	f.finish(setup, id, "")
 	f.sent(true)
 	f.wantComments(5, "Vermerk aus dem Fremdsystem", "true|Erika Muster|Im PDH erledigt")
+}
+
+// Gelöst, dann geschlossen: Beendet hat, wer gelöst hat – auch wenn der Abgleich schließt.
+// Nach dem Wiederöffnen zählt der neue Abschluss.
+func TestFeedbackCloseFirstPerson(t *testing.T) {
+	f := newFbOut(t)
+	ctx := context.Background()
+	var other string
+	must(t, f.pool.QueryRow(ctx, `SELECT id::text FROM users WHERE id <> $1::uuid AND id <> $2::uuid ORDER BY id LIMIT 1`, f.user, systemUser).Scan(&other))
+	history := func(k fbKind, id, status, user string) {
+		t.Helper()
+		_, err := f.pool.Exec(ctx, `INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by) VALUES ($1, $2::uuid, 'status', 'status', $3, $4::uuid)`,
+			k.ref, id, status, user)
+		must(t, err)
+	}
+	for i, k := range fbKinds[:2] {
+		for j, by := range []string{other, systemUser} {
+			nr := 1 + 2*i + j
+			id := f.linked(k, nr)
+			f.finish(k, id, "Motor getauscht")
+			f.set(k, id, `status = 'closed'`)
+			history(k, id, "closed", by)
+			f.sent(true)
+			f.wantRow(nr, "gelöst, dann geschlossen", [3]string{"1", "Erika Muster", f.endOf(k, id)})
+		}
+	}
+	k := fbKinds[0]
+	id := f.linked(k, 5)
+	f.set(k, id, k.closeSet)
+	history(k, id, "resolved", other)
+	f.set(k, id, k.reopenSet)
+	history(k, id, "open", other)
+	f.finish(k, id, "Motor getauscht")
+	f.sent(true)
+	f.wantRow(5, "wieder geöffnet und neu beendet", [3]string{"1", "Erika Muster", f.endOf(k, id)})
 }
 
 func TestFeedbackCloseGuards(t *testing.T) {
@@ -534,6 +596,89 @@ func TestFeedbackCloseRejected(t *testing.T) {
 	}
 	f.sent(true)
 	f.wantRow(1, "nächster Versuch", [3]string{"1", "Erika Muster", f.endOf(k, id)})
+
+	// Lässt sich dann auch der Stand nicht zurücksetzen (Verknüpfung weg), nennt der Fehler beides.
+	id = f.linked(k, 2)
+	f.finish(k, id, "Motor getauscht")
+	l = f.linkOf(id)
+	must(t, f.pool.QueryRow(context.Background(), `SELECT id, link_id::text, payload FROM sync_outbox WHERE link_id = $1 AND kind = 'close'`, l.ID).Scan(&it.ID, &it.LinkID, &it.Payload))
+	f.fr.onExec = func(func() (int64, error)) (int64, error) {
+		_, err := f.pool.Exec(context.Background(), `DELETE FROM sync_links WHERE id = $1::uuid`, l.ID)
+		must(t, err)
+		return 0, errors.New("abgelehnt")
+	}
+	_, err := f.out.Process(context.Background(), it, l, f.p, f.maps, f.fr, f.d, true)
+	if err == nil || !strings.Contains(err.Error(), "abgelehnt") || !strings.Contains(err.Error(), "rückmeldung zurücksetzen") {
+		t.Errorf("Stand nicht zurückgesetzt: %v", err)
+	}
+}
+
+// Ungewisser Ausgang (Zeitgrenze) und Abbruch zwischen dem Merken und dem Befehl: „sending“
+// bleibt stehen, der nächste Versuch sieht nach – ein Beenden, ein Lösungskommentar.
+func TestFeedbackCloseUncertain(t *testing.T) {
+	f := newFbOut(t)
+	k := fbKinds[1]
+	for i, c := range []struct {
+		what string
+		exec func(run func() (int64, error)) (int64, error)
+		cmds int // Befehle insgesamt: Änderungen und ein Kommentar
+	}{
+		{"Zeitgrenze, angekommen", func(run func() (int64, error)) (int64, error) {
+			if n, err := run(); err != nil || n != 1 {
+				t.Errorf("Änderung: %d, %v", n, err)
+			}
+			return 0, context.DeadlineExceeded
+		}, 2},
+		{"Zeitgrenze, nicht angekommen", func(func() (int64, error)) (int64, error) { return 0, context.DeadlineExceeded }, 3},
+		{"Abbruch vor dem Befehl", func(func() (int64, error)) (int64, error) { panic("Absturz") }, 3},
+	} {
+		nr := i + 1
+		id := f.linked(k, nr)
+		f.act(k, id, "Motor getauscht")
+		f.finish(k, id, "Motor getauscht")
+		before := len(f.fr.log)
+		f.fr.onExec = c.exec
+		if err := f.drain(true); err == nil {
+			t.Errorf("%s: erster Versuch ohne Fehler", c.what)
+		}
+		f.fr.onExec = nil
+		if st := f.linkOf(id).CloseState; st == nil || st.Phase != closeSending || len(st.Values) != 3 {
+			t.Errorf("%s: Stand %+v", c.what, st)
+		}
+		f.wantComments(nr, c.what+", erster Versuch")
+		f.sent(true)
+		f.wantRow(nr, c.what, [3]string{"1", "Erika Muster", f.endOf(k, id)})
+		f.wantComments(nr, c.what, "true|Erika Muster|Motor getauscht")
+		if p := f.phase(id); p != closeWritten {
+			t.Errorf("%s: Stand %q", c.what, p)
+		}
+		if n := len(f.fr.log) - before; n != c.cmds {
+			t.Errorf("%s: %d Befehle, erwartet %d", c.what, n, c.cmds)
+		}
+	}
+}
+
+// Ein zweiter Lauf mit veraltetem Stand darf ein festgehaltenes Beenden nicht überschreiben.
+func TestFeedbackCloseStaleLink(t *testing.T) {
+	f := newFbOut(t)
+	ctx := context.Background()
+	k := fbKinds[0]
+	id := f.linked(k, 1)
+	f.finish(k, id, "Motor getauscht")
+	stale := f.linkOf(id)
+	it := OutboxItem{LinkID: stale.ID, Kind: KindClose}
+	must(t, f.pool.QueryRow(ctx, `SELECT id, payload FROM sync_outbox WHERE link_id = $1 AND kind = 'close'`, stale.ID).Scan(&it.ID, &it.Payload))
+	f.sent(true)
+	want := f.linkOf(id).CloseState
+	_, err := f.fr.tx.ExecContext(ctx, `UPDATE dbo.MeldungenRueck SET Resolved = 0, ResolvedBy = NULL, FaultEnd = NULL WHERE Nr = 1`)
+	must(t, err)
+	n := len(f.fr.log)
+	if res, err := f.out.Process(ctx, it, stale, f.p, f.maps, f.fr, f.d, true); err != nil || !res.Done {
+		t.Errorf("veralteter Stand: %+v, %v", res, err)
+	}
+	if got := f.linkOf(id).CloseState; len(f.fr.log) != n || !reflect.DeepEqual(got, want) {
+		t.Errorf("veralteter Stand: %d neue Befehle, Stand %+v, erwartet %+v", len(f.fr.log)-n, got, want)
+	}
 }
 
 // Eine Spalte ohne Unicode gibt den Namen verändert zurück: Gemerkt wird, was dort steht,
@@ -573,6 +718,35 @@ func TestFeedbackReadBack(t *testing.T) {
 		t.Errorf("Zurücklesen scheitert: Stand %+v, %v", st, l.WrittenValues)
 	}
 	f.wantComments(2, "Zurücklesen scheitert", "true|Erika Muster|Motor getauscht")
+}
+
+// Öffnet jemand die Meldung im Fremdsystem zwischen dem Schreiben und dem Zurücklesen, sind
+// seine Angaben keine eigenen: Das Wiederöffnen lässt sie stehen, und der nächste Lauf
+// erkennt sie als fremde Änderung.
+func TestFeedbackReadBackForeignChange(t *testing.T) {
+	f := newFbOut(t)
+	k := fbKinds[0]
+	id := f.linked(k, 1)
+	f.finish(k, id, "Motor getauscht")
+	end := f.endOf(k, id)
+	f.fr.onExec = func(run func() (int64, error)) (int64, error) {
+		n, err := run()
+		f.fr.onExec = nil
+		_, uerr := f.fr.tx.ExecContext(context.Background(), `UPDATE dbo.MeldungenRueck SET Resolved = 0, ResolvedBy = N'Huber' WHERE Nr = 1`)
+		must(t, uerr)
+		return n, err
+	}
+	f.sent(true)
+	l := f.linkOf(id)
+	if st := l.CloseState; st == nil || st.Values["Resolved"] != "1" || st.Values["ResolvedBy"] != "Erika Muster" {
+		t.Errorf("Stand %+v", st)
+	}
+	if l.WrittenValues["status"] != "resolved" {
+		t.Errorf("geschriebene Werte %v", l.WrittenValues)
+	}
+	f.set(k, id, k.reopenSet)
+	f.sent(true)
+	f.wantRow(1, "wieder geöffnet", [3]string{"0", "Huber", end})
 }
 
 type rejectForeign struct{ *countForeign }
@@ -782,6 +956,99 @@ func TestFeedbackActions(t *testing.T) {
 	f.feedback(func(fb *Feedback) { fb.Actions = false })
 	f.sent(true)
 	f.wantComments(10, "Maßnahmen aus")
+}
+
+// Die Lösung ändert sich, nachdem eine Maßnahme zurückgehalten wurde: Jede Maßnahme kommt
+// genau einmal an – im Lösungskommentar oder als gewöhnlicher Kommentar.
+func TestFeedbackFoldedThenChanged(t *testing.T) {
+	f := newFbOut(t)
+	k := fbKinds[1]
+	const motor, lager = "Motor getauscht", "Lager getauscht"
+	again := func(id, action, resolution string) {
+		t.Helper()
+		f.set(k, id, k.reopenSet)
+		if action != "" {
+			f.act(k, id, action)
+		}
+		f.finish(k, id, resolution)
+	}
+	start := func(nr int) string {
+		t.Helper()
+		id := f.linked(k, nr)
+		f.act(k, id, motor)
+		f.finish(k, id, motor)
+		f.untilFolded(id, motor)
+		return id
+	}
+
+	id := start(1)
+	again(id, lager, lager)
+	f.sent(true)
+	f.wantRow(1, "andere Lösung", [3]string{"1", "Erika Muster", f.endOf(k, id)})
+	f.wantComments(1, "andere Lösung", "false|Erika Muster|"+motor, "true|Erika Muster|"+lager)
+
+	// Die Maßnahme passt weiter: ein Kommentar.
+	id = start(2)
+	again(id, "", motor+", Probelauf ok")
+	f.sent(true)
+	f.wantComments(2, "Lösung ergänzt", "true|Erika Muster|"+motor+", Probelauf ok")
+
+	// Abbruch nach dem Schreiben, dann noch einmal vor dem Erledigen: nichts doppelt.
+	id = start(3)
+	again(id, lager, lager)
+	f.out.testHook = func(string) error { return errors.New("Absturz") }
+	if f.drain(true) == nil {
+		t.Error("Abbruch ohne Fehler")
+	}
+	f.out.testHook = nil
+	f.wantComments(3, "nach dem Abbruch")
+	f.sent(true)
+	_, err := f.pool.Exec(context.Background(), `UPDATE sync_outbox SET done_at = NULL WHERE kind = 'close' AND link_id = $1::uuid`, f.linkOf(id).ID)
+	must(t, err)
+	f.sent(true)
+	f.wantComments(3, "weitere Versuche", "false|Erika Muster|"+motor, "true|Erika Muster|"+lager)
+
+	// Schon beendet, zuletzt wieder mit der ersten Lösung: Die Maßnahme dazwischen geht hinaus.
+	id = f.linked(k, 4)
+	f.finish(k, id, motor)
+	f.sent(true)
+	again(id, lager, lager)
+	f.untilFolded(id, lager)
+	again(id, "", motor)
+	f.sent(true)
+	f.wantComments(4, "erste Lösung wieder", "true|Erika Muster|"+motor, "false|Erika Muster|"+lager)
+
+	// Der Lösungskommentar des ersten Beendens enthält die zweite Maßnahme schon, dann wird
+	// wieder geöffnet, ehe sie an der Reihe ist: Sie geht nicht noch einmal hinaus.
+	id = f.linked(k, 5)
+	f.finish(k, id, motor)
+	again(id, lager, lager)
+	f.until(id, `kind = 'close' AND done_at IS NOT NULL`)
+	f.set(k, id, k.reopenSet)
+	f.sent(true)
+	if got := f.rueck(5)[0]; got != "0" {
+		t.Error("Meldung 5 ist nicht wieder offen")
+	}
+	f.wantComments(5, "steht schon dort", "true|Erika Muster|"+lager)
+}
+
+// until bearbeitet Eintrag für Eintrag, bis die Verknüpfung einen mit cond hat.
+func (f *fbOut) until(id, cond string) {
+	f.t.Helper()
+	for i := 0; i < 20; i++ {
+		var ok bool
+		must(f.t, f.pool.QueryRow(context.Background(), `SELECT EXISTS (SELECT 1 FROM sync_outbox WHERE link_id = $1::uuid AND `+cond+`)`, f.linkOf(id).ID).Scan(&ok))
+		if ok {
+			return
+		}
+		must(f.t, f.drainOne())
+	}
+	f.t.Fatalf("kein Eintrag mit %s", cond)
+}
+
+func (f *fbOut) untilFolded(id, text string) {
+	f.t.Helper()
+	f.until(id, `payload->>'folded' = 'true' AND done_at IS NOT NULL AND payload->>'text' = '`+text+`'`)
 }
 
 // drainOne bearbeitet nur den ältesten offenen Eintrag.

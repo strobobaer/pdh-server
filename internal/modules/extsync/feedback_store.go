@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,11 +39,12 @@ type CommentPayload struct {
 // FeedbackRecord liest, was das Beenden vom Vorgang braucht. Beendet ist er, solange
 // closed_seen_at steht (Migration 251). Person:
 //
-//   - Ticket und Störung: jüngster Verlaufseintrag, der den Status auf gelöst oder
-//     geschlossen setzt, ab der Erledigung (zehn Sekunden Luft davor). Ältere Einträge
-//     gehören zu einem früheren Abschluss.
-//   - Rüstzeit und Ordnung & Sauberkeit: wer zuletzt geändert hat. War das der Abgleich,
-//     zählt der Verlauf des Beendens: Er ändert auch Rüstzeiten, die eine Person beendet hat.
+//   - Ticket, Störung, Rüstzeit und Ordnung & Sauberkeit: der Verlaufseintrag des Beendens,
+//     also der mit einem beendeten Status, der der Erledigung zeitlich am nächsten liegt
+//     (höchstens zehn Sekunden davor). Ein späteres „gelöst → geschlossen“ zählt nicht,
+//     ältere Einträge gehören zu einem früheren Abschluss.
+//   - Rüstzeit und Ordnung & Sauberkeit ohne solchen Eintrag (Ende von Hand gesetzt): wer
+//     zuletzt geändert hat.
 //   - Stillstand: wer ihn beendet hat. Ohne Benutzerkonto jeweils das Kürzel.
 //
 // System: vom Systembenutzer des Abgleichs beendet, oder eine Rüstzeit, die die
@@ -68,15 +70,15 @@ func (s *Store) FeedbackRecord(ctx context.Context, refType, id, systemUser stri
 	var user, histUser *string
 	var rec FeedbackRecord
 	var label string
-	var auto bool
-	err := s.db.QueryRow(ctx, `SELECT x.seen, x.at, x.resolution, x.who::text, x.label, x.auto, h.who::text
+	var auto, inHistory bool
+	err := s.db.QueryRow(ctx, `SELECT x.seen, x.at, x.resolution, x.who::text, x.label, x.auto, h.who::text, h.found IS NOT NULL
 		FROM (SELECT r.id, r.closed_seen_at, `+cols+` FROM `+table+` r WHERE r.id = $1::uuid)
 			AS x(id, seen, at, resolution, who, label, auto)
-		LEFT JOIN LATERAL (SELECT rh.created_by AS who FROM record_history rh
+		LEFT JOIN LATERAL (SELECT rh.created_by AS who, true AS found FROM record_history rh
 			WHERE rh.ref_type = $2 AND rh.ref_id = x.id AND rh.field_name = 'status' AND rh.new_value = ANY($3::text[])
 			  AND rh.created_at >= x.seen - interval '10 seconds'
-			ORDER BY rh.created_at DESC, rh.id DESC LIMIT 1) h ON true`, id, historyRef(refType), final).
-		Scan(&seen, &at, &rec.Resolution, &user, &label, &auto, &histUser)
+			ORDER BY abs(extract(epoch FROM rh.created_at - x.seen)), rh.id LIMIT 1) h ON true`, id, historyRef(refType), final).
+		Scan(&seen, &at, &rec.Resolution, &user, &label, &auto, &histUser, &inHistory)
 	if err != nil {
 		return FeedbackRecord{}, notFound(err, "vorgang für die Rückmeldung lesen")
 	}
@@ -87,8 +89,8 @@ func (s *Store) FeedbackRecord(ctx context.Context, refType, id, systemUser stri
 	if at != nil {
 		rec.ClosedAt = *at
 	}
-	if user == nil || (*user == systemUser && histUser != nil) {
-		user = histUser
+	if inHistory {
+		user = histUser // leer: am Terminal ohne Benutzerkonto beendet, dann gilt das Kürzel
 	}
 	if user != nil {
 		rec.Actor.UserID = *user
@@ -107,20 +109,29 @@ func (s *Store) FeedbackRecord(ctx context.Context, refType, id, systemUser stri
 
 // BeginClose merkt VOR dem Befehl, was jetzt in die Fremdzeile geschrieben wird. Bricht
 // der Versuch danach ab, erkennt der nächste die Zeile daran als eigene (PlanClose).
-func (s *Store) BeginClose(ctx context.Context, linkID string, st CloseState) error {
+// ok = false: Derselbe Eintrag ist schon festgehalten (oder die Verknüpfung ist weg) –
+// nichts gemerkt, und es darf nichts geschrieben werden.
+func (s *Store) BeginClose(ctx context.Context, linkID string, st CloseState) (ok bool, err error) {
 	st.Phase = closeSending
 	b, err := json.Marshal(st)
 	if err != nil {
-		return fmt.Errorf("abgleich: rückmeldung merken: %w", err)
+		return false, fmt.Errorf("abgleich: rückmeldung merken: %w", err)
 	}
-	return s.execLink(ctx, "rückmeldung merken", `UPDATE sync_links SET close_state = $2::jsonb, updated_at = now() WHERE id = $1`, linkID, b)
+	tag, err := s.db.Exec(ctx, `UPDATE sync_links SET close_state = $2::jsonb, updated_at = now() WHERE id = $1
+		AND (close_state->>'phase' = $3 AND (close_state->>'item_id')::bigint = $4) IS NOT TRUE`, linkID, b, closeWritten, st.ItemID)
+	if err != nil {
+		return false, fmt.Errorf("abgleich: rückmeldung merken: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 // FinishClose hält das Beenden fest, sobald es im Fremdsystem steht – in EINER
 // Transaktion: Stand „written“, die Ausgangswerte der geschriebenen Felder (feldweise,
-// wie UpdateLinkWritten) und der Lösungskommentar in der Warteliste (nil = keiner). So
-// gibt es je Abschluss genau einen: Ist derselbe Eintrag schon festgehalten, geschieht
-// nichts. Leere st.Values: es bleiben die Werte aus BeginClose.
+// wie UpdateLinkWritten) und der Lösungskommentar in der Warteliste (nil = keiner).
+// Zurückgehaltene Maßnahmen, die er nicht enthält, gehen wieder in die Warteliste: Die
+// Lösung kann sich seit dem Zurückhalten geändert haben. So gibt es je Abschluss genau
+// einen Lösungskommentar: Ist derselbe Eintrag schon festgehalten, geschieht nichts.
+// Leere st.Values: es bleiben die Werte aus BeginClose.
 func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, written map[string]string, comment *CommentPayload) error {
 	fail := func(err error) error { return fmt.Errorf("abgleich: rückmeldung festhalten: %w", err) }
 	tx, err := s.db.Begin(ctx)
@@ -160,7 +171,11 @@ func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, w
 		linkID, b, encodeMap(m)); err != nil {
 		return fail(err)
 	}
+	resolving := ""
 	if comment != nil {
+		if comment.Text != nil {
+			resolving = *comment.Text
+		}
 		c, err := json.Marshal(comment)
 		if err != nil {
 			return fail(err)
@@ -168,6 +183,9 @@ func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, w
 		if _, err := tx.Exec(ctx, `INSERT INTO sync_outbox (link_id, kind, payload) VALUES ($1, $2, $3::jsonb)`, linkID, KindComment, c); err != nil {
 			return fail(err)
 		}
+	}
+	if err := s.releaseActions(ctx, tx, linkID, st.ItemID, resolving); err != nil {
+		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return fail(err)
@@ -220,16 +238,57 @@ func (s *Store) foldAction(ctx context.Context, itemID int64) (bool, error) {
 	return tag.RowsAffected() > 0, nil
 }
 
-// releaseActions stellt die zu diesem Beenden zurückgehaltenen Maßnahmen wieder ein, als
-// gewöhnliche Kommentare: Es gibt keinen Lösungskommentar, der sie enthält. Zu diesem
-// Beenden gehören die Einträge seit dem vorigen. Ohne die Angabe „Maßnahme“ werden sie
-// nicht noch einmal zurückgehalten; eine Wiederholung findet nichts mehr.
-func (s *Store) releaseActions(ctx context.Context, linkID string, closeID int64) error {
-	if _, err := s.db.Exec(ctx, `UPDATE sync_outbox SET payload = payload - 'folded' - 'action', done_at = NULL, last_error = '', next_try_at = now()
-		WHERE link_id = $1::uuid AND kind = 'comment' AND payload->>'folded' = 'true' AND done_at IS NOT NULL AND sending_at IS NULL
-		  AND id < $2 AND id > COALESCE((SELECT max(c.id) FROM sync_outbox c WHERE c.link_id = $1::uuid AND c.kind = 'close' AND c.id < $2), 0)`,
-		linkID, closeID); err != nil {
+// actionSent: Steckt die Maßnahme itemID schon in einem Lösungskommentar, der nach ihr
+// entstanden ist? Ein älterer gehört zu einem früheren Abschluss.
+func (s *Store) actionSent(ctx context.Context, itemID int64, text string) (bool, error) {
+	var sent []string
+	err := s.db.QueryRow(ctx, `SELECT ARRAY(SELECT COALESCE(r.payload->>'text', '') FROM sync_outbox r
+			WHERE r.link_id = o.link_id AND r.kind = 'comment' AND r.payload->>'resolving' = 'true' AND r.id > o.id)
+		FROM sync_outbox o WHERE o.id = $1`, itemID).Scan(&sent)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return false, fmt.Errorf("abgleich: lösungskommentare lesen: %w", err)
+	}
+	return slices.ContainsFunc(sent, func(r string) bool { return foldsInto(text, r) }), nil
+}
+
+// releaseActions stellt die zu diesem Beenden zurückgehaltenen Maßnahmen wieder ein, die
+// der Lösungskommentar mit dem Text resolving nicht enthält ("" = es gibt keinen), als
+// gewöhnliche Kommentare. Zu diesem Beenden gehören die Einträge seit dem vorigen. Ohne die
+// Angabe „Maßnahme“ werden sie nicht noch einmal zurückgehalten; eine Wiederholung findet
+// nichts mehr. Sind Maßnahmen inzwischen ausgeschaltet, bleibt alles, wie es ist.
+func (s *Store) releaseActions(ctx context.Context, q dbConn, linkID string, closeID int64, resolving string) error {
+	fail := func(err error) error {
 		return fmt.Errorf("abgleich: zurückgehaltene Maßnahmen einstellen: %w", err)
+	}
+	rows, err := q.Query(ctx, `SELECT o.id, COALESCE(o.payload->>'text', '') FROM sync_outbox o
+		JOIN sync_links l ON l.id = o.link_id JOIN sync_profiles p ON p.id = l.profile_id AND p.feedback->>'actions' = 'true'
+		WHERE o.link_id = $1::uuid AND o.kind = 'comment' AND o.payload->>'folded' = 'true' AND o.done_at IS NOT NULL AND o.sending_at IS NULL
+		  AND o.id < $2 AND o.id > COALESCE((SELECT max(c.id) FROM sync_outbox c WHERE c.link_id = $1::uuid AND c.kind = 'close' AND c.id < $2), 0)`,
+		linkID, closeID)
+	if err != nil {
+		return fail(err)
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		var text string
+		if err := rows.Scan(&id, &text); err != nil {
+			return fail(err)
+		}
+		if !foldsInto(text, resolving) {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fail(err)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := q.Exec(ctx, `UPDATE sync_outbox SET payload = payload - 'folded' - 'action', done_at = NULL, last_error = '', next_try_at = now()
+		WHERE id = ANY($1) AND payload->>'folded' = 'true'`, ids); err != nil {
+		return fail(err)
 	}
 	return nil
 }
