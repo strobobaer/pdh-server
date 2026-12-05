@@ -1144,18 +1144,19 @@ const cases = {
 
   // ---- Rüstzeit nachtragen (Aufgabe 7): taste → Nachtragen → nachtaste → beginn → dauer → pruefen ----
 
-  'Nachtragen: die Taste gibt es nur mit „nachtragen“ der Leseroute, an erster Stelle (nach „Fertig“)': async () => {
+  'Nachtragen: die Taste gibt es nur mit „nachtragen“ der Leseroute, als letzte Kachel hinter den Rüsttasten (Nebenaktion)': async () => {
     const a = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
     await tick();
     eq('ohne Nachtragen', a.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
     const b = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
     await tick();
-    eq('mit Nachtragen', b.tiles().join('|'), 'Nachtragen|Formatwechsel|Werkzeugwechsel');
+    eq('mit Nachtragen', b.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel|Nachtragen');
+    eq('Nebenaktion: Rand der Hauptwahl (here), die Rüsttasten nicht', b.tile('Nachtragen').classList.contains('here') && !b.tile('Formatwechsel').classList.contains('here'), true);
     const run = { text: 'Rüsten: Formatwechsel seit 14:02', overrun: false };
     const btns = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
     const c = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: true } } });
     await tick();
-    eq('laufende Rüstzeit: Fertig, Nachtragen, Tasten', c.tiles().join('|'), 'Fertig|Nachtragen|Formatwechselläuft|Werkzeugwechsel');
+    eq('laufende Rüstzeit: Fertig, Tasten, Nachtragen', c.tiles().join('|'), 'Fertig|Formatwechselläuft|Werkzeugwechsel|Nachtragen');
     // ohne die Auswahlwerte der Seite (Seitendaten ago/dur) gibt es den Weg nicht
     const d = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } },
       before: (doc) => { const el = doc.getElementById('tw-data'); const j = JSON.parse(el.textContent); delete j.ago; delete j.dur; el.textContent = JSON.stringify(j); } });
@@ -1225,7 +1226,7 @@ const cases = {
     await p.click('[data-tw-back]');
     eq('zurück zur Tastenwahl des Rüstens', p.q(), 'Was wird gerüstet?');
     eq('Rüsten-Schritte wieder 1 von 1', dots(p), 'Schritt 1 von 1');
-    eq('Taste „Nachtragen“ wieder da', p.tiles()[0], 'Nachtragen');
+    eq('Taste „Nachtragen“ wieder da', p.tiles().slice(-1)[0], 'Nachtragen');
     // Nachtragen erneut: die frühere Taste ist noch gewählt
     await p.tap('Nachtragen'); await p.advance(400);
     eq('Taste noch gewählt', p.tile('Formatwechsel').classList.contains('on'), true);
@@ -1298,6 +1299,34 @@ const cases = {
     q.next().fire('click'); await tick(); await tick();
     eq('Wiederholung mit gleicher Kennung', q.onceOf(q.posts()[3]) === q.onceOf(q.posts()[2]), true);
     eq('Danke', q.doneShown(), true);
+  },
+
+  'Nachtragen: 429, 500 und 403 lassen den Bediener im Weg Nachtragen (Prüfen), mit allen Eingaben und derselben Kennung': async () => {
+    for (const c of [[429, 'pruefen', 'Zu viele Vorgänge an dieser Anlage – bitte kurz warten.'], [500, 'pruefen', 'Das hat nicht geklappt – bitte nochmal versuchen.'],
+      [403, 'pruefen', 'Keine Berechtigung zum Rüsten an dieser Anlage.'], [429, 'taste', 'Zu viele Vorgänge an dieser Anlage – bitte kurz warten.']]) {
+      const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
+      await tick();
+      await p.tap('Nachtragen'); await p.advance(400);
+      await p.tap('Werkzeugwechsel'); await p.advance(400);
+      await p.tap('vor 1 h'); await p.advance(400);
+      await p.tap('30 min'); await p.advance(400);
+      const inp = p.one('.tw-field input'); inp.value = 'AB'; inp.fire('input');
+      const tag = c[0] + '/' + c[1];
+      p.post = async () => resp(c[0], JSON.stringify({ ok: false, step: c[1], error: c[2] }));
+      p.next().fire('click'); await tick(); await tick();
+      eq(tag + ': bleibt bei Prüfen', p.q(), 'Alles richtig?');
+      eq(tag + ': Meldung', p.note(), c[2]);
+      eq(tag + ': kein Startfeld mit Rüsttasten', p.all('.tw-tile').length, 0);
+      eq(tag + ': Taste heißt Nachtragen', p.next().textContent, 'Nachtragen');
+      eq(tag + ': Kürzel bleibt', p.one('.tw-field input').value, 'AB');
+      eq(tag + ': Zusammenfassung', ['Werkzeugwechsel', 'vor 1 h', '30 min'].every(x => p.text('.tw-sum').indexOf(x) >= 0), true);
+      // erneutes Senden: wieder Nachtragen, dieselbe Einmal-Kennung
+      await p.advance(400);
+      p.next().fire('click'); await tick(); await tick();
+      eq(tag + ': zwei Versuche', p.posts().length, 2);
+      eq(tag + ': beide an /add', p.posts().every(f => f.url === '/terminal/rusten/add'), true);
+      eq(tag + ': dieselbe Kennung', !!p.onceOf(p.posts()[0]) && p.onceOf(p.posts()[0]) === p.onceOf(p.posts()[1]), true);
+    }
   },
 };
 const REASONS = [{ id: 'r1', name: 'Material fehlt' }, { id: 'r2', name: 'Wartung' }];

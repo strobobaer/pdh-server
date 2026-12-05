@@ -491,20 +491,20 @@ func TestTerminalWizardSetupAdd(t *testing.T) {
 		text   string
 		reload bool
 	}{
-		{"Dauer über dem Beginn", map[string]string{"ago": "15", "dur": "30"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Beginn nicht in der Auswahl", map[string]string{"ago": "45", "dur": "5"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Dauer nicht in der Auswahl", map[string]string{"ago": "60", "dur": "7"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Beginn keine Zahl", map[string]string{"ago": "abc"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Beginn leer", map[string]string{"ago": ""}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Dauer null", map[string]string{"dur": "0"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Beginn negativ", map[string]string{"ago": "-60"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Beginn zu weit zurück", map[string]string{"ago": "960", "dur": "30"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
-		{"Dauer zu lang", map[string]string{"ago": "480", "dur": "240"}, true, 422, "beginn", setupNotice("de", "badtime"), false},
+		{"Dauer über dem Beginn", map[string]string{"ago": "15", "dur": "30"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Beginn nicht in der Auswahl", map[string]string{"ago": "45", "dur": "5"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Dauer nicht in der Auswahl", map[string]string{"ago": "60", "dur": "7"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Beginn keine Zahl", map[string]string{"ago": "abc"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Beginn leer", map[string]string{"ago": ""}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Dauer null", map[string]string{"dur": "0"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Beginn negativ", map[string]string{"ago": "-60"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Beginn zu weit zurück", map[string]string{"ago": "960", "dur": "30"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Dauer zu lang", map[string]string{"ago": "480", "dur": "240"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
 		{"Taste einer anderen Anlage", map[string]string{"button_id": bf.ID}, true, 422, "nachtaste", setupNotice("de", "gone"), true},
 		{"Taste unbekannt", map[string]string{"button_id": "keine-taste"}, true, 422, "nachtaste", setupNotice("de", "gone"), true},
 		{"fremde Anlage", map[string]string{"infra": foreign, "button_id": bf.ID}, true, 422, "wo", terminalReportWizTexts["tree"], false},
 		{"keine Anlage", map[string]string{"infra": ""}, true, 422, "wo", terminalReportNotices["plant"], false},
-		{"ohne Gerätesitzung", nil, false, 403, "taste", terminalReportWizTexts["device"], false},
+		{"ohne Gerätesitzung", nil, false, 403, "pruefen", terminalReportWizTexts["device"], false},
 		{"angezeigte Person, keine Karte", map[string]string{"tw_person": "Anna Alt"}, true, 409, "pruefen", terminalWizPersonGone, false},
 	} {
 		f := map[string]string{"infra": plant, "button_id": b1.ID, "ago": "60", "dur": "30", "name": "AB", "tw_person": "", "once": fresh()}
@@ -564,7 +564,7 @@ func TestTerminalWizardSetupAdd(t *testing.T) {
 	}
 	n0 = count(``)
 	rec = add(nil)
-	if rep := reply(rec); rec.Code != 403 || rep.Step != "taste" || rep.OK || rep.Error == "" || count(``) != n0 {
+	if rep := reply(rec); rec.Code != 403 || rep.Step != "pruefen" || rep.OK || rep.Error == "" || count(``) != n0 {
 		t.Errorf("ohne Recht: %d %+v", rec.Code, rep)
 	}
 

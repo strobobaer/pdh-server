@@ -23,10 +23,10 @@ func TestTerminalSetupReply(t *testing.T) {
 		{"start", "gone", http.StatusUnprocessableEntity, false, true, "taste", "Diese Rüsttaste gibt es hier nicht (mehr)."},
 		{"add", "gone", http.StatusUnprocessableEntity, false, true, "nachtaste", "Diese Rüsttaste gibt es hier nicht (mehr)."},
 		{"start", "rate", http.StatusTooManyRequests, false, false, "taste", "Zu viele Vorgänge an dieser Anlage – bitte kurz warten."},
-		{"add", "rate", http.StatusTooManyRequests, false, false, "taste", "Zu viele Vorgänge an dieser Anlage – bitte kurz warten."},
-		{"add", "badtime", http.StatusUnprocessableEntity, false, false, "beginn", setupNotice("de", "badtime")},
+		{"add", "rate", http.StatusTooManyRequests, false, false, "pruefen", "Zu viele Vorgänge an dieser Anlage – bitte kurz warten."},
+		{"add", "badtime", http.StatusUnprocessableEntity, false, false, "beginn", terminalSetupBadTimeAdd},
 		{"start", "err", http.StatusInternalServerError, false, false, "taste", "Das hat nicht geklappt – bitte nochmal versuchen."},
-		{"add", "err", http.StatusInternalServerError, false, false, "taste", "Das hat nicht geklappt – bitte nochmal versuchen."},
+		{"add", "err", http.StatusInternalServerError, false, false, "pruefen", "Das hat nicht geklappt – bitte nochmal versuchen."},
 		{"start", "unbekannt", http.StatusInternalServerError, false, false, "taste", "Das hat nicht geklappt – bitte nochmal versuchen."},
 	} {
 		status, rep := terminalSetupReply(c.act, c.code)

@@ -125,7 +125,7 @@ func terminalSetupReply(act, code string) (int, terminalWizReply) {
 	case "", "added":
 		return http.StatusOK, terminalWizReply{OK: true, Message: terminalSetupDone[act]}
 	case "same", "none":
-		return http.StatusConflict, terminalWizReply{Step: "taste", Reload: true, Error: setupNotice("de", code)}
+		return http.StatusConflict, terminalWizReply{Step: terminalSetupStay(act), Reload: true, Error: setupNotice("de", code)}
 	case "gone":
 		step := "taste"
 		if act == "add" {
@@ -133,11 +133,27 @@ func terminalSetupReply(act, code string) (int, terminalWizReply) {
 		}
 		return http.StatusUnprocessableEntity, terminalWizReply{Step: step, Reload: true, Error: setupNotice("de", code)}
 	case "rate":
-		return http.StatusTooManyRequests, terminalWizReply{Step: "taste", Error: setupNotice("de", code)}
+		return http.StatusTooManyRequests, terminalWizReply{Step: terminalSetupStay(act), Error: setupNotice("de", code)}
 	case "badtime":
-		return http.StatusUnprocessableEntity, terminalWizReply{Step: "beginn", Error: setupNotice("de", code)}
+		text := setupNotice("de", code)
+		if act == "add" {
+			text = terminalSetupBadTimeAdd // der Assistent kennt nur die feste Auswahl: kurzer Satz ohne Ende und Fristen
+		}
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "beginn", Error: text}
 	}
-	return http.StatusInternalServerError, terminalWizReply{Step: "taste", Error: setupNotice("de", "err")}
+	return http.StatusInternalServerError, terminalWizReply{Step: terminalSetupStay(act), Error: setupNotice("de", "err")}
+}
+
+// terminalSetupBadTimeAdd: Hinweis im Assistenten, wenn Beginn und Dauer nicht zusammenpassen (die Altseite behält setupNotice).
+const terminalSetupBadTimeAdd = "Die Dauer darf nicht länger sein als die Zeit seit dem Beginn."
+
+// terminalSetupStay: der Schritt, an dem ein Fehler ohne Bezug zu einer Eingabe (zu viele Vorgänge, Fehler, kein Recht) angezeigt wird:
+// beim Nachtragen „pruefen“ (der Bediener bleibt im Weg Nachtragen, die Eingaben bleiben), sonst „taste“.
+func terminalSetupStay(act string) string {
+	if act == "add" {
+		return "pruefen"
+	}
+	return "taste"
 }
 
 // terminalSetupNoPerm: Text der Ablehnung ohne Recht zum Rüsten (Assistent).
@@ -199,15 +215,16 @@ func (h *Handler) terminalSetupAct(w http.ResponseWriter, r *http.Request, act s
 // Gerät oder Karte → Anlage im Baum (bei einem Baum mit Unteranlagen ausdrücklich gewählt) → Recht → genau einmal
 // (terminalWizOnce): Person wie angezeigt, Recht noch einmal, dann derselbe Ablauf wie der Formularweg (do).
 func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, act string, p terminalPage, uid string, do func(p terminalPage, a setupActor) (notice, back string)) {
+	stay := terminalSetupStay(act)
 	fail := func(status int, step, text string) {
 		terminalWizSend(w, status, terminalWizReply{Step: step, Error: text})
 	}
 	if _, err := terminalOnceKeyRead(w, r); err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
-		fail(http.StatusBadRequest, "taste", setupNotice("de", "err"))
+		fail(http.StatusBadRequest, stay,setupNotice("de", "err"))
 		return
 	}
 	if !h.terminalDeviceSession(r) && !h.terminalSetupActor(r, uid, p.InfraID).Card {
-		fail(http.StatusForbidden, "taste", terminalReportWizTexts["device"])
+		fail(http.StatusForbidden, stay, terminalReportWizTexts["device"])
 		return
 	}
 	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
@@ -223,7 +240,7 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 		fail(http.StatusUnprocessableEntity, "wo", terminalReportWizTexts["tree"])
 		return
 	case !h.terminalSetupActor(r, uid, infra).Can:
-		fail(http.StatusForbidden, "taste", terminalSetupNoPerm)
+		fail(http.StatusForbidden, stay, terminalSetupNoPerm)
 		return
 	}
 	p.InfraID = infra
@@ -238,7 +255,7 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 			return terminalWizPersonRefusal(a)
 		}
 		if !a.Can {
-			return http.StatusForbidden, terminalWizReply{Step: "taste", Error: terminalSetupNoPerm}
+			return http.StatusForbidden, terminalWizReply{Step: stay, Error: terminalSetupNoPerm}
 		}
 		if !a.Card {
 			a.Name = kurz

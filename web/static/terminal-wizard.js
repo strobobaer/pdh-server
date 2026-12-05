@@ -580,6 +580,8 @@
       s.retry = rep.busy === true;
       var pos = position();
       var key = rep.step && pos.list.indexOf(rep.step) >= 0 ? rep.step : s.step;
+      // beim Nachtragen bleibt ein Fehler im Weg Nachtragen: nie zurück zu den Rüsttasten (Antippen würde eine Rüstzeit starten)
+      if (key === 'taste' && s.rMode === 'add' && pos.list.indexOf('pruefen') >= 0) key = 'pruefen';
       var text = rep.text || T_FAIL;
       if (rep.relogin) { // Kartensitzung abgelaufen: die Person gilt nicht mehr, das Kürzelfeld kommt zurück
         s.person = '';
@@ -970,8 +972,9 @@
         if (!run && !TW.setupStartable(s)) u.nextOff(true);
         // das Kürzel gehört auch zum Wechsel der Taste bei laufender Rüstzeit (die neue Rüstzeit trägt es)
         if (list.length && !s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
-        if (TW.setupCanAdd(s, u.data)) items.push({ id: 'nachtragen', label: 'Nachtragen' }); // Rüstzeit nachtragen: eigener Weg
         list.forEach(function (b) { items.push({ id: b.id, label: b.name, sub: b.current ? 'läuft' : '', off: !!b.current, on: !b.current && s.buttonId === b.id }); });
+        // Nachtragen ist eine Nebenaktion: letzte Kachel, mit dem Rand der Hauptwahl (cls here) statt der Fläche einer Rüsttaste
+        if (TW.setupCanAdd(s, u.data)) items.push({ id: 'nachtragen', label: 'Nachtragen', cls: 'here' });
         if (items.length) {
           u.grid(items, function (it) {
             u.touch();
