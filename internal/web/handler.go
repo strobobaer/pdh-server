@@ -512,6 +512,11 @@ type Handler struct {
 		stop context.CancelFunc
 	}
 	esppdhNow func() time.Time
+
+	// Projektmodus B1 (construction_sight.go): Schnappschuss der Anlagen im Bau je Server;
+	// der Schalter zum Einschalten wirkt nur mit constructionSwitch (PDH_CONSTRUCTION_PREVIEW=1)
+	construction       *constructionCache
+	constructionSwitch bool
 }
 
 func NewHandler(
@@ -547,6 +552,7 @@ func NewHandler(
 		exportCron:  scheduler.NewCronManager(),
 		importPoll:  scheduler.NewIntervalManager(),
 	}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
