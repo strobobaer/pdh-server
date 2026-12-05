@@ -22,6 +22,7 @@ import (
 //
 //	GET  /inventory/book          Seite (Vorbelegung ?teil=…&loc=…&art=…&ref=kind:id&anlage=…)
 //	GET  /inventory/book/part     Teil suchen oder scannen (JSON, mit Bestand je Lagerort)
+//	GET  /inventory/book/once     schon gebucht? (eigene Einmal-Kennung, nach unklarem Ausgang)
 //	POST /inventory/book          alle Positionen in einer Transaktion buchen (BookBatch)
 //
 // Arten: Entnahme (Bezug Pflicht), Zugang, Reservierung (Bezug Pflicht), Rückgabe (Zugang mit
@@ -167,6 +168,39 @@ func pageOnceClaimTx(kind, path, userID, once string) func(ctx context.Context, 
 		}
 		return nil
 	}
+}
+
+// MaterialBookOnceWeb: GET /inventory/book/once?once=…[&art=transfer] – ist die Buchung mit dieser
+// Einmal-Kennung schon gebucht? Für die Seite nach einem unklaren Ausgang (pdh-book.js). Der Schlüssel
+// enthält die Person (getUser wie beim Eintragen, am Terminal der Systembenutzer), also gibt es nur
+// Auskunft über eigene Buchungen; Recht wie beim Buchen. Eingetragen wird in derselben Transaktion wie
+// die Buchung: „done“ heißt gebucht, „open“ heißt bis jetzt nicht gebucht (läuft sie noch, kommt sie
+// später), „unknown“ bei einem Fehler.
+func (h *Handler) MaterialBookOnceWeb(w http.ResponseWriter, r *http.Request) {
+	book, correct := h.canBookMaterial(r)
+	kind := "book"
+	if r.URL.Query().Get("art") == "transfer" {
+		kind, correct = "transfer", false
+	}
+	u := getUser(r)
+	if (!book && !correct) || u == nil || !h.systemBookOK(r) {
+		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung."})
+		return
+	}
+	once := r.URL.Query().Get("once")
+	if once == "" || len(once) > bookOnceMaxLen {
+		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Kennung fehlt."})
+		return
+	}
+	state := "unknown"
+	var done bool
+	if h.db != nil {
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM request_once WHERE token = $1::uuid)`,
+			pageOnceToken(kind, u.ID, once)).Scan(&done); err == nil {
+			state = map[bool]string{true: "done", false: "open"}[done]
+		}
+	}
+	completionJSON(w, http.StatusOK, map[string]any{"state": state})
 }
 
 // canBookMaterial: darf die Person (bzw. das Terminal) überhaupt buchen oder korrigieren?

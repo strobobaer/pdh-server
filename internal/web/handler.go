@@ -615,6 +615,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
+	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)    // schon gebucht? (eigene Einmal-Kennung)
 	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
 	r.Get("/inventory/transfer", h.StockTransferPage)       // Umbuchen (stock_transfer.go)
 	r.Post("/inventory/transfer", h.StockTransferWeb)       // alle Positionen als eine Umbuchung

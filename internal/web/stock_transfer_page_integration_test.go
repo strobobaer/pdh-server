@@ -7,6 +7,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -46,6 +47,7 @@ func TestStockTransferWebBooks(t *testing.T) {
 	e.stock(p1, n1, 5)
 	e.stock(p2, n1, 2)
 	uid := e.person("uwbo", "inventory.book")
+	other, none := e.person("uwbo2", "inventory.book"), e.person("uwbo3", "inventory.view") // für „schon gebucht?“
 	e.warm()
 	e.cleanOnce(uid)
 
@@ -99,6 +101,25 @@ func TestStockTransferWebBooks(t *testing.T) {
 		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM request_once WHERE token = $1::uuid AND path = $2`, token, path).Scan(&n))
 		if n != 1 {
 			t.Errorf("Einmal-Kennung für %s: %d Einträge", path, n)
+		}
+	}
+	// schon gebucht? – nur die eigene Kennung, Recht wie beim Buchen
+	onceState := func(who, query string) (int, string) {
+		w := e.serve("/inventory/book/once", e.h.MaterialBookOnceWeb, e.req("GET", "/inventory/book/once?"+query, who, nil))
+		var got struct{ State string }
+		_ = json.Unmarshal(w.Body.Bytes(), &got)
+		return w.Code, got.State
+	}
+	for _, c := range []struct {
+		who, query, want string
+		code             int
+	}{
+		{uid, "art=transfer&once=uw1-" + e.sfx, "done", 200}, {uid, "once=uw1-" + e.sfx, "done", 200},
+		{uid, "art=transfer&once=uw9-" + e.sfx, "open", 200}, {other, "art=transfer&once=uw1-" + e.sfx, "open", 200},
+		{none, "art=transfer&once=uw1-" + e.sfx, "", 403}, {uid, "art=transfer", "", 400},
+	} {
+		if code, got := onceState(c.who, c.query); code != c.code || got != c.want {
+			t.Errorf("schon gebucht? %s: %d %q, erwartet %d %q", c.query, code, got, c.code, c.want)
 		}
 	}
 
