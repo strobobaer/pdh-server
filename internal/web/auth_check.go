@@ -224,11 +224,10 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		return authReject(r, out, method, identifier, kind, reason, wait, u)
 	}
 
-	// 0. Je Absender und je Konto nacheinander (immer erst Absender, dann Konto): Sonst kämen viele
-	// gleichzeitige Anfragen alle an der Bremse vorbei, bevor der erste Fehlversuch gezählt ist.
+	// 0. Je Absender und je Konto nacheinander (immer erst /64, dann Adresse, dann Konto): Sonst kämen
+	// viele gleichzeitige Anfragen alle an der Bremse vorbei, bevor der erste Fehlversuch gezählt ist.
 	// Zu viele Wartende oder eine abgebrochene Anfrage: ohne Vergleich und ohne Zählen abweisen.
-	// Die Warteschlange gilt je Adresse (die erste Stufe).
-	relS, ok := h.authLock.acquire(ctx, skey)
+	relS, ok := h.authSenderLock(ctx, o, skey)
 	if !ok {
 		return reject(authWait, authReasonQueue, time.Minute, nil)
 	}
@@ -250,6 +249,19 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		}, reject)
 	}
 
+	// 1c. Platz in der Bremse vorhalten (Spiegelspeicher): für die Absender und den Namen, als gäbe es
+	// kein Konto dazu. Ohne Platz abweisen, ohne nachzuschlagen und zu vergleichen – sonst verriete
+	// die Antwort bei vollem Speicher, ob das Passwort stimmt. Echte Konten haben immer Platz.
+	release, err := throttleHold(ctx, store, now, append(append([]string{}, skeys...), accountKey(o.Zone(), "", identifier))...)
+	if errors.Is(err, errThrottleFull) {
+		return reject(authWait, authReasonQueue, time.Minute, nil)
+	}
+	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
+		return reject(authDown, "bremse nicht schreibbar", 0, nil)
+	}
+	defer release()
+
 	// 2. Konto, 3. Konto gesperrt? (innen und außen getrennt; bekannte und unbekannte gleich)
 	u := resolve(ctx)
 	uid := ""
@@ -270,6 +282,11 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	}
 	if until.After(now) {
 		return reject(authWait, "konto gesperrt", until.Sub(now), u)
+	}
+	// Während des Wartens am Konto kann der Absender oder sein /64 gesperrt worden sein: unmittelbar
+	// vor dem Vergleich noch einmal prüfen.
+	if res, stop := h.authSenderBlocked(ctx, store, skeys, now, reject); stop {
+		return res
 	}
 
 	// 4. Vergleich – auch für unbekannte Konten (gleiche Dauer, VerifyPassword nimmt dann den Platzhalter)
@@ -329,6 +346,29 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	res := reject(authBad, reason, 0, u)
 	res.Wait = wait // für Retry-After; die Antwort bleibt „ungültig“, erst der nächste Versuch wird gebremst
 	return res
+}
+
+// authNetSlotKey: Schlüssel der Prüfplätze je /64 (nur öffentliche IPv6 von außen), sonst "".
+func authNetSlotKey(o requestOrigin) string { return senderNetKey(o) }
+
+// authSenderLock nimmt die Plätze des Absenders in fester Reihenfolge: erst einen der authNetSlots
+// Plätze seines /64 (falls es eines gibt), dann die Sperre der Adresse. Danach folgt die Konto-Sperre.
+// So prüfen viele Adressen eines /64 nie mehr als authNetSlots Passwörter zugleich.
+func (h *Handler) authSenderLock(ctx context.Context, o requestOrigin, skey string) (func(), bool) {
+	relN := func() {}
+	if nk := authNetSlotKey(o); nk != "" {
+		rel, ok := h.authLock.acquireN(ctx, nk, authNetSlots, authNetQueueMax)
+		if !ok {
+			return nil, false
+		}
+		relN = rel
+	}
+	relS, ok := h.authLock.acquire(ctx, skey)
+	if !ok {
+		relN()
+		return nil, false
+	}
+	return func() { relS(); relN() }, true
 }
 
 // authSenderBlocked: Ist einer der Absender-Schlüssel gesperrt (Adresse oder ihr /64)? stop: Die
@@ -427,7 +467,7 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 	// 2. Absender gesperrt? (nacheinander je Absender, derselbe Schlüssel wie bei Passwörtern)
 	store := h.authThrottle()
 	skeys := senderKeys(o)
-	rel, ok := h.authLock.acquire(ctx, skeys[0])
+	rel, ok := h.authSenderLock(ctx, o, skeys[0])
 	if !ok {
 		return reject(authWait, authReasonQueue, time.Minute, nil)
 	}
@@ -441,6 +481,18 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 	if authTooLong(uid, authCardMax) {
 		return h.authFailSender(r, store, skeys, now, unknown("kartennummer zu lang"), reject)
 	}
+
+	// 2c. Platz in der Bremse vorhalten (Spiegelspeicher), bevor nachgeschlagen wird: Ohne Platz
+	// abweisen – sonst unterschiede sich bei vollem Speicher eine gültige von einer unbekannten Karte.
+	release, err := throttleHold(ctx, store, now, skeys...)
+	if errors.Is(err, errThrottleFull) {
+		return reject(authWait, authReasonQueue, time.Minute, nil)
+	}
+	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
+		return reject(authDown, "bremse nicht schreibbar", 0, nil)
+	}
+	defer release()
 
 	// 3. Nachschlagen
 	u, err := h.cardLookup(ctx, uid)

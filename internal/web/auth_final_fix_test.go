@@ -266,8 +266,9 @@ func TestMemThrottleBounded(t *testing.T) {
 	for i := 0; i < memThrottleMax+50; i++ {
 		m.FailAccount(ctx, fmt.Sprintf("konto:aussen:n:%d", i), now.Add(time.Duration(i)*time.Millisecond))
 	}
-	if n := m.size(); n > memThrottleMax {
-		t.Fatalf("Einträge: %d, höchstens %d", n, memThrottleMax)
+	// Grenze für Absender und unbekannte Namen; das echte Konto zählt nicht mit (H1, Runde 3)
+	if n := m.size(); n > memThrottleMax+1 {
+		t.Fatalf("Einträge: %d, höchstens %d und das echte Konto", n, memThrottleMax)
 	}
 	if until, _ := m.Blocked(ctx, "konto:aussen:gesperrt", now.Add(time.Second)); until.IsZero() {
 		t.Error("eine laufende Sperre darf nicht zuerst verdrängt werden")

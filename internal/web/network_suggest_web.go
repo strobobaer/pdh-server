@@ -646,12 +646,15 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 }
 
 // adoptCardsNote: Zusatz der Nachricht nach einer Übernahme, wenn kein Netz mehr den Haken „Karten
-// erlaubt“ hat – je nachdem, ob Kartennetze ausdrücklich gewählt sind (dann nur gekoppelte Terminals)
-// oder nie gewählt wurden (dann weiter jede private Adresse).
+// erlaubt“ hat – nach der Regel, die dann wirklich gilt: Karten nur über das Tailnet (Schalter, gilt
+// vor den Kartennetzen, cardPlaceRule), ausdrücklich gewählte Kartennetze (dann nur gekoppelte
+// Terminals) oder nie gewählt (dann weiter jede private Adresse).
 func adoptCardsNote(anyCards bool, cfg authNetConfig) string {
 	switch {
 	case anyCards || cfg.Broken:
 		return ""
+	case cfg.TailnetOnly:
+		return " Kein Netz ist mehr als Kartennetz markiert. Das ändert nichts: Karte und Namensauswahl gehen weiter nur an gekoppelten Terminals über das Tailnet."
 	case cfg.CardsExplicit:
 		return " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, gehen Karte und Namensauswahl nur noch an gekoppelten Terminals."
 	}

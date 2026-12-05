@@ -1,6 +1,7 @@
 package web
 
 import (
+	"container/heap"
 	"container/list"
 	"context"
 	"crypto/sha256"
@@ -102,6 +103,20 @@ type throttleStore interface {
 	Reset(ctx context.Context, key string) error
 }
 
+// throttleHolder: Speicher mit begrenztem Platz (Spiegel) halten vor dem Vergleich Platz für die
+// Schlüssel vor. Die Datenbank braucht das nicht.
+type throttleHolder interface {
+	Hold(ctx context.Context, keys []string, now time.Time) (release func(), err error)
+}
+
+// throttleHold hält Platz vor, wenn der Speicher das braucht; sonst ist nichts zu tun.
+func throttleHold(ctx context.Context, store throttleStore, now time.Time, keys ...string) (func(), error) {
+	if hs, ok := store.(throttleHolder); ok {
+		return hs.Hold(ctx, keys, now)
+	}
+	return func() {}, nil
+}
+
 // mergeSender fasst die Stände der Absender-Schlüssel zusammen.
 func mergeSender(states []throttleState) throttleState {
 	var out throttleState
@@ -136,25 +151,65 @@ type throttleRow struct {
 	UpdatedAt    time.Time
 }
 
-// memThrottleMax: höchstens so viele Einträge im Speicher (Spiegel). Für einen neuen Schlüssel fällt
-// der am längsten nicht berührte Eintrag ohne laufende Sperre heraus – laufende Sperren nie. Sind
-// alle gesperrt, bekommt ein neuer Schlüssel vorübergehend keinen Platz (errThrottleFull).
+// memThrottleMax: höchstens so viele Einträge für Absender und unbekannte Namen im Speicher (Spiegel).
+// Für einen neuen Schlüssel fällt der am längsten nicht berührte Eintrag ohne laufende Sperre heraus –
+// laufende Sperren nie, und nur, wenn danach der ganze Aufruf Platz hat. Sind alle gesperrt, bekommt
+// ein neuer Schlüssel vorübergehend keinen Platz (errThrottleFull). Schlüssel echter Konten zählen
+// nicht mit und bekommen immer Platz (ihre Zahl begrenzen die Benutzer): Die Konto-Bremse greift so
+// auch bei vollem Speicher.
 const (
 	memThrottleMax = 10000
 	memSweepEvery  = time.Minute // Bereinigung alter Einträge höchstens so oft
 )
 
 type memEntry struct {
-	key string
-	row throttleRow
+	key  string
+	row  throttleRow
+	real bool          // Schlüssel eines echten Kontos (realAccountKey)
+	pins int           // von laufenden Anmeldungen vorgehalten (Hold): nie verdrängen
+	el   *list.Element // in open (ohne laufende Sperre) bzw. accts (echte Konten)
+	hidx int           // Platz im Heap der gesperrten Einträge, −1 = nicht darin
+}
+
+// blockHeap: Einträge mit laufender Sperre, die früheste zuerst – abgelaufene wandern ohne Suche
+// zurück zu den verdrängbaren.
+type blockHeap []*memEntry
+
+func (b blockHeap) Len() int           { return len(b) }
+func (b blockHeap) Less(i, j int) bool { return b[i].row.BlockedUntil.Before(b[j].row.BlockedUntil) }
+func (b blockHeap) Swap(i, j int) {
+	b[i], b[j] = b[j], b[i]
+	b[i].hidx, b[j].hidx = i, j
+}
+func (b *blockHeap) Push(x any) {
+	e := x.(*memEntry)
+	e.hidx = len(*b)
+	*b = append(*b, e)
+}
+func (b *blockHeap) Pop() any {
+	old := *b
+	e := old[len(old)-1]
+	old[len(old)-1] = nil
+	*b = old[:len(old)-1]
+	e.hidx = -1
+	return e
 }
 
 type memThrottle struct {
 	mu        sync.Mutex
-	max       int                      // 0 = memThrottleMax (Tests stellen kleiner)
-	m         map[string]*list.Element // Wert: *memEntry
-	lru       *list.List               // vorne der am längsten nicht berührte Eintrag
+	max       int // 0 = memThrottleMax (Tests stellen kleiner)
+	m         map[string]*memEntry
+	open      *list.List // Absender/unbekannte Namen ohne laufende Sperre; vorne der am längsten nicht berührte
+	accts     *list.List // echte Konten; vorne der am längsten nicht berührte
+	blocked   blockHeap  // Absender/unbekannte Namen mit laufender Sperre
+	counted   int        // Einträge außer echten Konten (Grenze max)
 	lastSweep time.Time
+	lastFull  time.Time // letzte Warnung „Speicher voll“
+}
+
+// realAccountKey: Schlüssel eines Kontos, das es gibt (accountKey mit Benutzer-ID).
+func realAccountKey(key string) bool {
+	return strings.HasPrefix(key, "konto:") && !strings.Contains(key, ":n:")
 }
 
 func (m *memThrottle) limit() int {
@@ -166,29 +221,115 @@ func (m *memThrottle) limit() int {
 
 func (m *memThrottle) init() {
 	if m.m == nil {
-		m.m = map[string]*list.Element{}
-		m.lru = list.New()
+		m.m = map[string]*memEntry{}
+		m.open = list.New()
+		m.accts = list.New()
+	}
+}
+
+// place ordnet einen Eintrag nach einer Änderung ein (und markiert ihn als zuletzt berührt).
+func (m *memThrottle) place(e *memEntry, now time.Time) {
+	switch {
+	case e.real:
+		if e.el == nil {
+			e.el = m.accts.PushBack(e)
+		} else {
+			m.accts.MoveToBack(e.el)
+		}
+	case e.row.BlockedUntil.After(now):
+		if e.el != nil {
+			m.open.Remove(e.el)
+			e.el = nil
+		}
+		if e.hidx < 0 {
+			heap.Push(&m.blocked, e)
+		} else {
+			heap.Fix(&m.blocked, e.hidx)
+		}
+	default:
+		if e.hidx >= 0 {
+			heap.Remove(&m.blocked, e.hidx)
+		}
+		if e.el == nil {
+			e.el = m.open.PushBack(e)
+		} else {
+			m.open.MoveToBack(e.el)
+		}
+	}
+}
+
+// drop nimmt einen Eintrag ganz heraus.
+func (m *memThrottle) drop(e *memEntry) {
+	if e.el != nil {
+		if e.real {
+			m.accts.Remove(e.el)
+		} else {
+			m.open.Remove(e.el)
+		}
+		e.el = nil
+	}
+	if e.hidx >= 0 {
+		heap.Remove(&m.blocked, e.hidx)
+	}
+	delete(m.m, e.key)
+	if !e.real {
+		m.counted--
+	}
+}
+
+// expire legt Einträge, deren Sperre abgelaufen ist, zu den verdrängbaren zurück.
+func (m *memThrottle) expire(now time.Time) {
+	for m.blocked.Len() > 0 && !m.blocked[0].row.BlockedUntil.After(now) {
+		e := heap.Pop(&m.blocked).(*memEntry)
+		e.el = m.open.PushBack(e)
 	}
 }
 
 // reserve schafft Platz für alle noch fehlenden Schlüssel, bevor gezählt wird – so zählt ein Aufruf
-// alle Schlüssel oder keinen. Verdrängt werden nur Einträge ohne laufende Sperre (die ältesten zuerst)
-// und nie einer der Schlüssel dieses Aufrufs.
+// alle Schlüssel oder keinen. Verdrängt werden nur Einträge ohne laufende Sperre (die ältesten zuerst),
+// nie ein vorgehaltener und nie einer der Schlüssel dieses Aufrufs – und nur, wenn danach der ganze
+// Aufruf Platz hat; sonst bleibt alles, wie es ist. Echte Konten brauchen keinen Platz.
 func (m *memThrottle) reserve(now time.Time, keys ...string) error {
 	m.init()
+	m.expire(now)
 	m.sweep(now)
-	missing := 0
-	for _, k := range keys {
-		if k != "" && m.m[k] == nil {
-			missing++
+	need := 0
+	for i, k := range keys {
+		if k != "" && m.m[k] == nil && !realAccountKey(k) && !containsKey(keys[:i], k) {
+			need++
 		}
 	}
-	for len(m.m)+missing > m.limit() {
-		if !m.evict(now, keys) {
-			return errThrottleFull
+	over := m.counted + need - m.limit()
+	if over <= 0 {
+		return nil
+	}
+	victims := make([]*memEntry, 0, over)
+	for el := m.open.Front(); el != nil && len(victims) < over; el = el.Next() {
+		e := el.Value.(*memEntry)
+		if e.pins > 0 || containsKey(keys, e.key) {
+			continue
 		}
+		victims = append(victims, e)
+	}
+	if len(victims) < over {
+		m.warnFull(now)
+		return errThrottleFull
+	}
+	for _, e := range victims {
+		m.drop(e)
 	}
 	return nil
+}
+
+// warnFull: höchstens einmal je Minute eine Warnung im Protokoll – ein voller Speicher deutet auf
+// einen Angriff mit vielen Absendern.
+func (m *memThrottle) warnFull(now time.Time) {
+	if !m.lastFull.IsZero() && now.Sub(m.lastFull) < time.Minute {
+		return
+	}
+	m.lastFull = now
+	log.Warn().Str("bereich", "auth").Int("eintraege", m.counted).
+		Msg("bremse am spiegel: speicher voll mit laufenden sperren – neue anmeldungen werden abgewiesen")
 }
 
 // size: Zahl der Einträge (Tests).
@@ -198,38 +339,31 @@ func (m *memThrottle) size() int {
 	return len(m.m)
 }
 
+// openLen: Zahl der verdrängbaren Einträge (Tests).
+func (m *memThrottle) openLen() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.init()
+	return m.open.Len()
+}
+
 // sweep räumt Einträge ohne Bewegung seit throttleKeepRows – höchstens einmal je memSweepEvery und
-// nur von vorne (die ältesten), bis zum ersten frischen; kein voller Durchlauf.
+// nur von vorne (die ältesten), bis zum ersten frischen oder vorgehaltenen; kein voller Durchlauf.
 func (m *memThrottle) sweep(now time.Time) {
 	if !m.lastSweep.IsZero() && now.Sub(m.lastSweep) < memSweepEvery {
 		return
 	}
 	m.lastSweep = now
-	for el := m.lru.Front(); el != nil; {
-		e := el.Value.(*memEntry)
-		if now.Sub(e.row.UpdatedAt) <= throttleKeepRows {
-			break
+	for _, l := range []*list.List{m.open, m.accts} {
+		for el := l.Front(); el != nil; {
+			e := el.Value.(*memEntry)
+			if e.pins > 0 || now.Sub(e.row.UpdatedAt) <= throttleKeepRows {
+				break
+			}
+			el = el.Next()
+			m.drop(e)
 		}
-		next := el.Next()
-		m.lru.Remove(el)
-		delete(m.m, e.key)
-		el = next
 	}
-}
-
-// evict nimmt den am längsten nicht berührten Eintrag ohne laufende Sperre heraus (keiner aus keep).
-// false: Es gibt keinen solchen Eintrag.
-func (m *memThrottle) evict(now time.Time, keep []string) bool {
-	for el := m.lru.Front(); el != nil; el = el.Next() {
-		e := el.Value.(*memEntry)
-		if e.row.BlockedUntil.After(now) || containsKey(keep, e.key) {
-			continue
-		}
-		m.lru.Remove(el)
-		delete(m.m, e.key)
-		return true
-	}
-	return false
 }
 
 func containsKey(keys []string, k string) bool {
@@ -241,24 +375,56 @@ func containsKey(keys []string, k string) bool {
 	return false
 }
 
-// row liefert die Zeile zum Schlüssel; fehlt sie, wird sie angelegt – Platz hat reserve geschaffen.
-func (m *memThrottle) row(key string, now time.Time) *throttleRow {
-	if el := m.m[key]; el != nil {
-		m.lru.MoveToBack(el)
-		return &el.Value.(*memEntry).row
+// entry liefert den Eintrag zum Schlüssel; fehlt er, wird er angelegt – Platz hat reserve geschaffen.
+func (m *memThrottle) entry(key string, now time.Time) *memEntry {
+	if e := m.m[key]; e != nil {
+		return e
 	}
-	e := &memEntry{key: key, row: throttleRow{WindowStart: now}}
-	m.m[key] = m.lru.PushBack(e)
-	return &e.row
+	e := &memEntry{key: key, row: throttleRow{WindowStart: now}, real: realAccountKey(key), hidx: -1}
+	m.m[key] = e
+	if !e.real {
+		m.counted++
+	}
+	m.place(e, now)
+	return e
+}
+
+// Hold hält vor dem Vergleich Platz für die Schlüssel vor (throttleHolder). Ohne Platz kommt
+// errThrottleFull, und die Anmeldung wird ohne Vergleich abgewiesen – sonst verriete die Antwort bei
+// vollem Speicher, ob ein Passwort stimmt (nur ein falsches bräuchte Platz). release gibt den Platz
+// frei; ein vorgehaltener Eintrag ohne Fehlversuch verschwindet dann wieder.
+func (m *memThrottle) Hold(_ context.Context, keys []string, now time.Time) (func(), error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.reserve(now, keys...); err != nil {
+		return nil, err
+	}
+	held := make([]*memEntry, 0, len(keys))
+	for i, k := range keys {
+		if k == "" || containsKey(keys[:i], k) {
+			continue
+		}
+		e := m.entry(k, now)
+		e.pins++
+		held = append(held, e)
+	}
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		for _, e := range held {
+			e.pins--
+			if e.pins == 0 && e.row.Fails == 0 && m.m[e.key] == e {
+				m.drop(e)
+			}
+		}
+	}, nil
 }
 
 func (m *memThrottle) Blocked(_ context.Context, key string, now time.Time) (time.Time, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if el := m.m[key]; el != nil {
-		if r := &el.Value.(*memEntry).row; r.BlockedUntil.After(now) {
-			return r.BlockedUntil, nil
-		}
+	if e := m.m[key]; e != nil && e.row.BlockedUntil.After(now) {
+		return e.row.BlockedUntil, nil
 	}
 	return time.Time{}, nil
 }
@@ -273,7 +439,9 @@ func (m *memThrottle) FailAccount(_ context.Context, key string, now time.Time) 
 }
 
 func (m *memThrottle) failAccount(key string, now time.Time) throttleState {
-	r := m.row(key, now)
+	e := m.entry(key, now)
+	defer m.place(e, now)
+	r := &e.row
 	if !r.UpdatedAt.IsZero() && now.Sub(r.UpdatedAt) > throttleForget {
 		*r = throttleRow{WindowStart: now}
 	}
@@ -303,7 +471,9 @@ func (m *memThrottle) FailSender(_ context.Context, key string, now time.Time) (
 }
 
 func (m *memThrottle) failSender(key string, now time.Time) throttleState {
-	r := m.row(key, now)
+	e := m.entry(key, now)
+	defer m.place(e, now)
+	r := &e.row
 	if r.Fails == 0 || now.Sub(r.WindowStart) > senderWindow {
 		r.Fails, r.WindowStart = 0, now
 		r.BlockedUntil = time.Time{}
@@ -337,9 +507,8 @@ func (m *memThrottle) FailBoth(_ context.Context, akey string, skeys []string, n
 func (m *memThrottle) Reset(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if el := m.m[key]; el != nil {
-		m.lru.Remove(el)
-		delete(m.m, key)
+	if e := m.m[key]; e != nil {
+		m.drop(e)
 	}
 	return nil
 }

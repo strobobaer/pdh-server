@@ -26,9 +26,10 @@ func TestTerminalLoginHandler(t *testing.T) {
 	for i := 0; i < 10; i++ {
 		unknown = append(unknown, "niemand"+string(rune('a'+i))+e.sfx)
 	}
-	unknownKeys := unknownAccountKeys(unknown...)
+	a := runAddrs(e) // eigene Absenderadresse dieses Laufs (auth_check_integration_test.go)
+	throttleKeys := append(unknownAccountKeys(unknown...), a.keys()...)
 	cleanThrottle := func() {
-		_, _ = e.pool.Exec(e.ctx, `DELETE FROM auth_throttle WHERE key = ANY($1) OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, unknownKeys)
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM auth_throttle WHERE key = ANY($1)`, throttleKeys)
 	}
 	cleanThrottle()
 	t.Cleanup(func() { cardFailLimit = newFailLimiter(10, time.Minute); cleanThrottle() })
@@ -57,7 +58,7 @@ func TestTerminalLoginHandler(t *testing.T) {
 		e.must(h.saveTerminalLoginSettings(e.ctx, term, terminalLoginSettings{ManualLogin: kind, PasswordButton: button}))
 	}
 	post := func(body string) (*httptest.ResponseRecorder, map[string]any) {
-		rec := cardHTTP(e, h, term, "/terminal/login", body)
+		rec := cardHTTPFrom(e, h, a.inR(5), term, "/terminal/login", body)
 		var m map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &m)
 		return rec, m
@@ -172,7 +173,7 @@ func TestTerminalLoginHandler(t *testing.T) {
 	setKind(loginCardPIN, true)
 	reset()
 	for i := 0; i < 5; i++ {
-		cardHTTP(e, h, term, "/terminal/card", `{"uid":"NOPE`+e.sfx+`"}`)
+		cardHTTPFrom(e, h, a.inR(5), term, "/terminal/card", `{"uid":"NOPE`+e.sfx+`"}`)
 	}
 	for i := 0; i < 5; i++ {
 		rec, m = post(cardBody("card_pin", "NOPE"+e.sfx, "2580"))

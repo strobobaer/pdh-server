@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -35,15 +36,40 @@ func authAccount(e *atEnv, name, role, pw string, system bool) (uid, login strin
 	e.must(err)
 	e.exec(`UPDATE users SET password_hash = $2, first_name = $3, last_name = 'Brems' WHERE id = $1::uuid`, uid, string(hash), "ZZ"+name+e.sfx)
 	login = name + e.sfx
-	// unbekannte Namen dieses Tests (nur als Prüfsumme gespeichert): nur die eigenen löschen
-	unknown := unknownAccountKeys(login, login+"@x", "zz-gibtsnicht"+e.sfx)
+	// unbekannte Namen und Absender dieses Laufs (runAddrs): nur die eigenen Schlüssel löschen
+	keys := append(unknownAccountKeys(login, login+"@x", "zz-gibtsnicht"+e.sfx), runAddrs(e).keys()...)
 	clean := func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1 OR key = ANY($2) OR key LIKE 'absender:203.0.113.%' OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, uid, unknown)
+		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1 OR key = ANY($2)`, uid, keys)
 	}
 	clean()
 	e.t.Cleanup(clean)
 	return uid, login
+}
+
+// runAddr: Absenderadressen nur für diesen Testlauf, gebildet aus dem Zeitstempel e.sfx (12 Ziffern) –
+// parallele Läufe gegen dieselbe Datenbank teilen keine Zähler, und das Aufräumen löscht nur die
+// eigenen Schlüssel. out: öffentlich (Dokumentationsbereich 2001:db8::/32, alle eines Laufs im selben
+// /64), in: privat (ULA), für RemoteAddr in eckigen Klammern (inR).
+type runAddr struct{ g1, g2, g3 string }
+
+func runAddrs(e *atEnv) runAddr {
+	return runAddr{e.sfx[0:4], e.sfx[4:8], e.sfx[8:12]}
+}
+
+func (a runAddr) out(n int) string  { return fmt.Sprintf("2001:db8:%s:%s:%s::%x", a.g1, a.g2, a.g3, n) }
+func (a runAddr) in(n int) string   { return fmt.Sprintf("fd00:%s:%s:%s::%x", a.g1, a.g2, a.g3, n) }
+func (a runAddr) inR(n int) string  { return "[" + a.in(n) + "]" }
+func (a runAddr) outR(n int) string { return "[" + a.out(n) + "]" }
+
+// keys: alle Absender-Schlüssel der Adressen 1–20 dieses Laufs (Adresse und /64).
+func (a runAddr) keys() []string {
+	var keys []string
+	for n := 1; n <= 20; n++ {
+		keys = append(keys, senderKeys(classifyOrigin(mustAddr(a.out(n)), viaProxy, authNetConfig{}))...)
+		keys = append(keys, senderKeys(classifyOrigin(mustAddr(a.in(n)), viaDirect, authNetConfig{}))...)
+	}
+	return keys
 }
 
 // unknownAccountKeys: Schlüssel der Bremse für unbekannte Anmeldenamen in allen Zonen.
@@ -78,6 +104,7 @@ func authCleanChat(e *atEnv, adminID string) {
 func TestCheckPasswordBrakeDB(t *testing.T) {
 	e := newATEnv(t)
 	h := authDBHandler(e)
+	a := runAddrs(e)
 	admin := e.user("brAdm", "admin", false)
 	authCleanChat(e, admin)
 	uid, login := authAccount(e, "zz-brems", "user", "richtig", false)
@@ -85,47 +112,47 @@ func TestCheckPasswordBrakeDB(t *testing.T) {
 
 	out := authOutcome{}
 	for i := 1; i <= 5; i++ {
-		out = h.checkPassword(outsideReq("203.0.113.7"), login, "falsch", "passwort")
+		out = h.checkPassword(outsideReq(a.out(7)), login, "falsch", "passwort")
 		if out.OK || out.Msg != msgAuthBad {
 			t.Fatalf("Versuch %d: %+v", i, out)
 		}
 	}
-	out = h.checkPassword(outsideReq("203.0.113.7"), login, "richtig", "passwort")
+	out = h.checkPassword(outsideReq(a.out(7)), login, "richtig", "passwort")
 	if out.OK || out.Wait <= 0 || !strings.HasPrefix(out.Msg, "Zu viele Fehlversuche") {
 		t.Fatalf("6. Versuch mit richtigem Passwort: %+v", out)
 	}
 	wait := out.Msg
 	// derselbe Benutzer von innen: frei (Zonen getrennt)
-	in := h.checkPassword(insideReq("10.10.20.5"), login, "richtig", "passwort")
+	in := h.checkPassword(insideReq(a.inR(5)), login, "richtig", "passwort")
 	if !in.OK || in.User == nil || in.User.ID != uid {
 		t.Fatalf("innen: %+v", in)
 	}
 	// E-Mail und Benutzername zählen in denselben Zähler (Konto, nicht Eingabe). Die Suche ist
 	// genau: Eine Schreibweise in Großschrift findet kein Konto, kann sich also nicht anmelden.
-	if o := h.checkPassword(outsideReq("203.0.113.8"), login+"@x", "richtig", "passwort"); o.OK || !strings.HasPrefix(o.Msg, "Zu viele Fehlversuche") {
+	if o := h.checkPassword(outsideReq(a.out(8)), login+"@x", "richtig", "passwort"); o.OK || !strings.HasPrefix(o.Msg, "Zu viele Fehlversuche") {
 		t.Errorf("E-Mail: %+v", o)
 	}
-	if o := h.checkPassword(outsideReq("203.0.113.8"), strings.ToUpper(login), "richtig", "passwort"); o.OK {
+	if o := h.checkPassword(outsideReq(a.out(8)), strings.ToUpper(login), "richtig", "passwort"); o.OK {
 		t.Errorf("Großschrift darf kein Konto finden: %+v", o)
 	}
 	// unbekanntes Konto: gleicher Ablauf, gleicher Text
 	var unk authOutcome
 	for i := 0; i < 6; i++ {
-		unk = h.checkPassword(outsideReq("203.0.113.9"), "zz-gibtsnicht"+e.sfx, "falsch", "passwort")
+		unk = h.checkPassword(outsideReq(a.out(9)), "zz-gibtsnicht"+e.sfx, "falsch", "passwort")
 	}
 	if unk.Msg != wait {
 		t.Errorf("unbekanntes Konto %q, bekanntes %q", unk.Msg, wait)
 	}
 	// Reset durch richtige Anmeldung von innen: Zähler innen 0
 	for i := 0; i < 2; i++ {
-		h.checkPassword(insideReq("10.10.20.5"), login, "falsch", "passwort")
+		h.checkPassword(insideReq(a.inR(5)), login, "falsch", "passwort")
 	}
 	var n int
 	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM auth_throttle WHERE key = $1`, accountKey("innen", uid, "")).Scan(&n))
 	if n != 1 {
 		t.Fatalf("Zähler innen fehlt (%d)", n)
 	}
-	if o := h.checkPassword(insideReq("10.10.20.5"), login, "richtig", "passwort"); !o.OK {
+	if o := h.checkPassword(insideReq(a.inR(5)), login, "richtig", "passwort"); !o.OK {
 		t.Fatalf("innen nach Fehlversuchen: %+v", o)
 	}
 	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM auth_throttle WHERE key = $1`, accountKey("innen", uid, "")).Scan(&n))
@@ -141,6 +168,7 @@ func TestCheckPasswordBrakeDB(t *testing.T) {
 func TestLoginPathsUseBrake(t *testing.T) {
 	e := newATEnv(t)
 	h := authDBHandler(e)
+	a := runAddrs(e)
 	h.tmpl = loadTestTemplates(t)
 	terminalTemplatePath = "../../web/templates/terminal.gohtml"
 	cardFailLimit = newFailLimiter(10, time.Minute)
@@ -151,7 +179,7 @@ func TestLoginPathsUseBrake(t *testing.T) {
 
 	// 5 Fehlversuche von außen: das Konto ist gesperrt, auch für das richtige Passwort
 	for i := 0; i < 5; i++ {
-		if o := h.checkPassword(outsideReq("203.0.113.7"), login, "falsch", "passwort"); o.OK {
+		if o := h.checkPassword(outsideReq(a.out(7)), login, "falsch", "passwort"); o.OK {
 			t.Fatal("Vorbereitung")
 		}
 	}
@@ -167,7 +195,7 @@ func TestLoginPathsUseBrake(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(vals.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.RemoteAddr = "127.0.0.1:5000"
-		r.Header.Set("X-Forwarded-For", "203.0.113.7")
+		r.Header.Set("X-Forwarded-For", a.out(7))
 		return r
 	}
 	creds := url.Values{"email": {login}, "password": {"richtig"}}
@@ -206,7 +234,7 @@ func TestLoginPathsUseBrake(t *testing.T) {
 		body, _ := json.Marshal(map[string]string{"email": login, "password": "richtig"})
 		r := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(string(body)))
 		r.RemoteAddr = "127.0.0.1:5000"
-		r.Header.Set("X-Forwarded-For", "203.0.113.7")
+		r.Header.Set("X-Forwarded-For", a.out(7))
 		rec := httptest.NewRecorder()
 		uh.Login(rec, r)
 		if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" || strings.Contains(rec.Body.String(), `"token"`) {
@@ -218,7 +246,7 @@ func TestLoginPathsUseBrake(t *testing.T) {
 		t.Cleanup(func() { e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
 		e.must(h.saveTerminalLoginSettings(e.ctx, term, terminalLoginSettings{ManualLogin: loginPassword, PasswordButton: true}))
 		b, _ := json.Marshal(map[string]string{"kind": "password", "user": login, "password": "richtig"})
-		rec := cardHTTPFrom(e, h, "192.0.2.1", term, "/terminal/login", string(b)) // von außen wie die anderen Wege dieses Tests
+		rec := cardHTTPFrom(e, h, a.outR(1), term, "/terminal/login", string(b)) // von außen wie die anderen Wege dieses Tests
 		if rec.Code != http.StatusTooManyRequests || cardRows(e, term) != 0 {
 			t.Fatalf("%d %s (Sitzungen: %d)", rec.Code, rec.Body.String(), cardRows(e, term))
 		}
@@ -265,6 +293,7 @@ func logCount(sb *strings.Builder, verfahren, msg, grund string) int {
 func TestOverrideLoginLogsOnce(t *testing.T) {
 	e := newATEnv(t)
 	h := authDBHandler(e)
+	a := runAddrs(e)
 	sysUID := e.user("zz-osys", "user", true)
 	okUID, okLogin := authAccount(e, "zz-ovok", "user", "richtig", false)
 	_, noLogin := authAccount(e, "zz-ovno", "user", "richtig", false)
@@ -278,7 +307,7 @@ func TestOverrideLoginLogsOnce(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, "/override-login", strings.NewReader(url.Values{"email": {login}, "password": {pw}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.RemoteAddr = "127.0.0.1:5000"
-		r.Header.Set("X-Forwarded-For", "203.0.113.7")
+		r.Header.Set("X-Forwarded-For", a.out(7))
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: "systemsitzung"})
 		r = withUser(r, sys)
 		rec := httptest.NewRecorder()

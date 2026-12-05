@@ -19,13 +19,27 @@ type keyedLock struct {
 }
 
 type keyedEntry struct {
-	sem chan struct{} // Fassungsvermögen 1: wer sendet, hält die Sperre
+	sem chan struct{} // Fassungsvermögen = Zahl der Plätze: wer sendet, hält einen Platz
 	n   int           // Halter und Wartende
 }
+
+// authNetSlots, authNetQueueMax: Je /64 einer öffentlichen IPv6-Adresse von außen laufen höchstens
+// authNetSlots Prüfungen gleichzeitig, authNetQueueMax weitere dürfen warten (auth_check.go). Die
+// Warteschlange je Adresse (authQueueMax) allein hielte viele Adressen eines /64 nicht auf.
+const (
+	authNetSlots    = 16
+	authNetQueueMax = 32
+)
 
 // acquire wartet auf die Sperre des Schlüssels. ok ist false, wenn schon authQueueMax Anfragen
 // warten oder der Kontext endet; dann ist nichts zu entsperren.
 func (k *keyedLock) acquire(ctx context.Context, key string) (release func(), ok bool) {
+	return k.acquireN(ctx, key, 1, authQueueMax)
+}
+
+// acquireN wie acquire, mit slots gleichzeitigen Haltern und höchstens queue Wartenden. Ein Schlüssel
+// wird immer mit denselben Werten genommen.
+func (k *keyedLock) acquireN(ctx context.Context, key string, slots, queue int) (release func(), ok bool) {
 	if ctx.Err() != nil {
 		return nil, false
 	}
@@ -35,10 +49,10 @@ func (k *keyedLock) acquire(ctx context.Context, key string) (release func(), ok
 	}
 	e := k.m[key]
 	if e == nil {
-		e = &keyedEntry{sem: make(chan struct{}, 1)}
+		e = &keyedEntry{sem: make(chan struct{}, slots)}
 		k.m[key] = e
 	}
-	if e.n >= 1+authQueueMax {
+	if e.n >= slots+queue {
 		k.mu.Unlock()
 		return nil, false
 	}

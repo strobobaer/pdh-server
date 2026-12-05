@@ -26,7 +26,8 @@ im Kapitel „Versionen & Updates“ an.
 - Der Spiegel antwortet Personen ohne Administratorrecht auf ein richtiges und ein falsches Passwort gleich und verrät so kein Passwort.
 - Wechselnde IPv6-Adressen von außerhalb umgehen die Bremse nicht mehr: Neben jeder einzelnen Adresse zählt das ganze Netz (/64) mit höchstens 100 Fehlversuchen in 10 Minuten; für unbekannte Anmeldenamen kommt höchstens ein Sammelhinweis je Stunde.
 - Ein geprüftes Passwort zählt als Fehlversuch, auch wenn die Seite gleich danach geschlossen wird; Anmeldenamen über 255 und Kartennummern über 100 Zeichen sind immer ungültig.
-- Am Spiegel gehen laufende Sperren nicht verloren, wenn viele verschiedene Absender es versuchen; ist der Speicher voll, heißt es „Gerade melden sich viele gleichzeitig an“.
+- Am Spiegel gehen laufende Sperren nicht verloren, wenn viele verschiedene Absender es versuchen; ist der Speicher voll, heißt es für neue Absender vor jeder Prüfung „Gerade melden sich viele gleichzeitig an“, sodass die Antwort nichts über das Passwort verrät, und Konten, die es gibt, werden weiter gebremst.
+- Aus einem IPv6-Netz (/64) von außerhalb laufen höchstens 16 Passwortprüfungen gleichzeitig, und eine Sperre, die während des Wartens greift, gilt sofort.
 - Am Spiegel antwortet auch die Schnittstelle Personen ohne Administratorrecht auf ein richtiges Passwort wie auf ein falsches, und der Versuch zählt.
 - Ältere Einstellungen mit Haken „Karten erlaubt“ gelten als bewusste Auswahl; gleichzeitige Änderungen an den Haken kommen sich nicht mehr in die Quere.
 - Fällt der letzte Haken „Karten erlaubt“ durch eine Übernahme aus UniFi oder Omada weg, gehen Karten nur noch an gekoppelten Terminals statt wieder überall im Haus; die Meldung sagt das nur noch, wenn es auch so ist.
@@ -37,6 +38,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Behoben
 - Bei voller Warteschlange heißt es „Gerade melden sich viele gleichzeitig an“ statt „Zu viele Fehlversuche“ – jetzt auch am Leitstand, am Terminal und beim Wechsel der Person –, und bei einer Minute steht „in einer Minute“.
 - Sind die Netz-Einstellungen gestört, sagt der Leitstand das, statt nur „nicht erlaubt“ zu melden.
+- Ist „Karten nur über das Tailnet“ eingeschaltet, nennt die Nachricht nach einer Übernahme aus UniFi oder Omada diese Regel statt „jede private Adresse“.
 - Leitstand und „Passwort ändern“ zeigen bei Datenbankfehlern einen verständlichen Satz statt technischer Meldungen.
 
 ## [0.82.111] – 2026-12-05
