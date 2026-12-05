@@ -247,7 +247,7 @@ func TestProjectAPIViewRights(t *testing.T) {
 
 	// Benutzer ohne Abteilungssperre und ohne Ansichtsrecht
 	none := e.person("vf_a1", e.roleNone)
-	if w := call(none, "/api/v1/projects/"+pa); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"error":"kein zugriff"`) {
+	if w := call(none, "/api/v1/projects/"+pa); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"error":"Kein Zugriff"`) {
 		t.Errorf("einzeln ohne Recht: %d %s", w.Code, w.Body.String())
 	}
 	if got := ids(call(none, "/api/v1/projects")); got != "" {
