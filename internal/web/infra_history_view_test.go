@@ -529,19 +529,21 @@ func histDeptEnv(t *testing.T) (e *histEnv, root string, u *users.User) {
 	part := e.id(`INSERT INTO spare_parts (part_number, name, created_by) VALUES ($1, 'HG-Teil-B', $2::uuid) RETURNING id::text`, "HG"+e.sfx, maker.ID)
 	t.Cleanup(func() {
 		c := context.Background()
-		_, _ = e.pool.Exec(c, `DELETE FROM infrastructure_comments WHERE infrastructure_id IN ($1::uuid, $2::uuid)`, inA, inB)
+		_, _ = e.pool.Exec(c, `DELETE FROM infrastructure_comments WHERE infrastructure_id IN ($1::uuid, $2::uuid, $3::uuid)`, inA, inB, root)
 		_, _ = e.pool.Exec(c, `DELETE FROM fault_actions WHERE fault_id = $1::uuid`, fb)
 		_, _ = e.pool.Exec(c, `DELETE FROM stock_movements WHERE part_id = $1::uuid`, part)
 		_, _ = e.pool.Exec(c, `DELETE FROM spare_parts WHERE id = $1::uuid`, part)
 	})
 	e.exec(`INSERT INTO stock_movements (part_id, type, qty, qty_before, qty_after, created_by, fault_id) VALUES ($1::uuid, 'out', 1, 5, 4, $2::uuid, $3::uuid)`, part, maker.ID, fb)
-	com := func(text, refID string, pinned bool) {
+	com := func(at, text, refID string, pinned bool) {
 		e.exec(`INSERT INTO infrastructure_comments (infrastructure_id, ref_type, ref_id, text, pinned, created_by)
-			VALUES ($1::uuid, CASE WHEN $2 = '' THEN NULL ELSE 'fault' END, NULLIF($2,'')::uuid, $3, $4, $5::uuid)`, inB, refID, text, pinned, maker.ID)
+			VALUES ($1::uuid, CASE WHEN $2 = '' THEN NULL ELSE 'fault' END, NULLIF($2,'')::uuid, $3, $4, $5::uuid)`, at, refID, text, pinned, maker.ID)
 	}
-	com("HG-Kommentar-B", fb, false)
-	com("HG-Pin-B", fb, true)
-	com("HG-Frei-B", "", false)
+	com(inB, "HG-Kommentar-B", fb, false)
+	com(inB, "HG-Pin-B", fb, true)
+	com(inB, "HG-Frei-B", "", false)
+	// angeheftet direkt an der aufgerufenen Anlage (eigene Abfrage der angehefteten Hinweise)
+	com(root, "HG-PinWurzel-B", fb, true)
 	role := "deptgeh" + e.sfx
 	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Nur A', $2::uuid)`, role, a)
 	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
@@ -553,7 +555,7 @@ func histDeptEnv(t *testing.T) (e *histEnv, root string, u *users.User) {
 }
 
 // histDeptSecrets: alles, was aus Abteilung B nicht erscheinen darf.
-var histDeptSecrets = []string{"HG-Fault-B-Geheim", "HG-Fault-B2", "HG-Massnahme-B", "HG-Kommentar-B", "HG-Pin-B", "HG-Teil-B"}
+var histDeptSecrets = []string{"HG-Fault-B-Geheim", "HG-Fault-B2", "HG-Massnahme-B", "HG-Kommentar-B", "HG-Pin-B", "HG-PinWurzel-B", "HG-Teil-B"}
 
 // histFaultCount: Zähler „Störungen“ und Ersatzteil-Auswertung der Historie für die Abfrage q.
 func histFaultCount(t *testing.T, e *histEnv, u *users.User, root, q string) (int, []InfraPartUsage) {
@@ -631,10 +633,36 @@ func TestInfraHistoryDeptBoundaryUnscopedSeesAll(t *testing.T) {
 	e, root, _ := histDeptEnv(t)
 	all := e.recordsViewer("Ulla", "faults.view")
 	body := e.getInfra(all, root, "").Body.String()
-	histHas(t, body, true, "HG-Fault-A", "HG-Fault-B-Geheim", "HG-Fault-B2", "HG-Massnahme-B", "HG-Kommentar-B", "HG-Pin-B", "HG-Teil-B", "HG-Frei-B")
+	histHas(t, body, true, "HG-Fault-A", "HG-Fault-B-Geheim", "HG-Fault-B2", "HG-Massnahme-B", "HG-Kommentar-B", "HG-Pin-B", "HG-PinWurzel-B", "HG-Teil-B", "HG-Frei-B")
 	histHas(t, histCSV(t, e, all, root, ""), true, "HG-Fault-B-Geheim", "HG-Massnahme-B", "HG-Kommentar-B", "HG-Teil-B")
 	if n, parts := histFaultCount(t, e, all, root, ""); n != 3 || len(parts) != 1 {
 		t.Errorf("ohne Grenze: Zähler %d (erwartet 3), Teile %d (erwartet 1)", n, len(parts))
+	}
+	if !strings.Contains(histPinned(t, e, all, root), "HG-PinWurzel-B") {
+		t.Error("ohne Grenze: angehefteter Hinweis an der Wurzel fehlt im Bereich „Angeheftete Hinweise“")
+	}
+}
+
+// histPinned: die Texte im Bereich „Angeheftete Hinweise“ der Historie.
+func histPinned(t *testing.T, e *histEnv, u *users.User, root string) string {
+	t.Helper()
+	res, err := e.h.loadInfraHistory(context.Background(), histReq(u, root), root, parseInfraHistoryFilter(histReq(u, root)), infraHistoryPageLimit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s []string
+	for _, p := range res.Pinned {
+		s = append(s, p.Body)
+	}
+	return strings.Join(s, "|")
+}
+
+// K-c: Ein angehefteter Hinweis direkt an der aufgerufenen Anlage mit Bezug auf die Störung aus B
+// erscheint für die auf A begrenzte Rolle nicht (eigene Abfrage der angehefteten Hinweise).
+func TestInfraHistoryPinnedDeptBoundary(t *testing.T) {
+	e, root, u := histDeptEnv(t)
+	if got := histPinned(t, e, u, root); strings.Contains(got, "HG-PinWurzel-B") {
+		t.Errorf("begrenzte Rolle sieht den angehefteten Hinweis aus B: %q", got)
 	}
 }
 

@@ -253,7 +253,8 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		SELECT 'task', tk.id::text, tk.title, COALESCE(tk.description, '') || ' ' || COALESCE(tk.resolution, ''),
 		       tk.status, tk.created_at, tk.resolved_at, '/tasks/' || tk.id, tk.created_by, tk.infrastructure_id,
 		       COALESCE('Projekt: ' || p.name, ''), NULL, '', false, ARRAY['task']::text[]
-		FROM tasks tk LEFT JOIN projects p ON p.id = tk.project_id
+		FROM tasks tk LEFT JOIN projects p ON p.id = tk.project_id` + infraHistoryProjNameMark + `
+		       AND ` + infraHistoryProjNameScope(p) + `
 		WHERE tk.infrastructure_id IN (SELECT id FROM scope)` + sc("task", "tk") + `
 		UNION ALL
 		SELECT 'maintenance', m.id::text, m.title, COALESCE(m.description, '') || ' ' || COALESCE(m.notes, ''),
@@ -336,6 +337,20 @@ var infraHistoryModuleKind = map[string]string{"fault": "fault", "ticket": "tick
 
 const infraHistoryHideMark = ` /*HIDE*/`
 
+// infraHistoryProjNameMark: Platzhalter in der Verknüpfung Aufgabe → Projekt; dort kommen die
+// nicht sichtbaren Projekte hinein (infraHistorySQL). Der Projektname einer sichtbaren Aufgabe
+// erscheint nur, wenn die Person das Projekt sehen darf – sonst ist p leer, und weder Anzeige noch
+// Suche, Sortierung, Gruppen oder CSV kennen den Namen.
+const infraHistoryProjNameMark = ` /*PROJNAME*/`
+
+// infraHistoryProjNameScope: Abteilungsgrenze der Rolle für das Projekt einer Aufgabe – dieselbe
+// Regel wie recordInScope (Abteilung der Projekt-Anlage oder beteiligt), unabhängig davon, ob die
+// Projekt-Anlage im Baum der aufgerufenen Anlage liegt ($p Benutzer, $p+1 Abteilungen,
+// $p+2 eingeschränkt).
+func infraHistoryProjNameScope(p int) string {
+	return fmt.Sprintf(`(NOT $%d::bool OR %s)`, p+2, scopeCond(scopeTables["project"], "p", p, p+1))
+}
+
 // infraCommentKindsSQL: die Art des Vorgangs, auf den ein Anlagen-Kommentar zeigt, aus der Quelle
 // (ref_type), nie aus der Anzeige-Adresse. Ein freier Kommentar ohne Bezug hat keine Art; ein
 // Bezug mit leerer Art gilt als „?“ und ist damit unbekannt (verborgen).
@@ -356,12 +371,14 @@ func infraHistorySQL(hidden, allowed []string) string {
 			urls = append(urls, `'/projects/`+id+`'`)
 		}
 	}
-	cond := ""
+	cond, projName := "", ""
 	if len(urls) > 0 {
 		cond = ` AND e.url <> ALL(ARRAY[` + strings.Join(urls, ",") + `]::text[])`
+		projName = ` AND '/projects/' || p.id::text <> ALL(ARRAY[` + strings.Join(urls, ",") + `]::text[])`
 	}
 	cond += ` AND e.kinds <@ ` + infraKindsLiteral(allowed)
-	return strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, cond, 1)
+	q := strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, cond, 1)
+	return strings.Replace(q, infraHistoryProjNameMark, projName, 1)
 }
 
 // infraKindsLiteral: die erlaubten Arten als SQL-Liste; die Werte stammen nur aus festen Namen.
@@ -683,7 +700,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		var qty *float64
 		if err := lrows.Scan(&e.Module, &e.ID, &e.Title, &e.Body, &status, &e.OccurredAt, &closedAt,
 			&e.DetailURL, &e.Author, &authorID, &e.InfraID, &e.InfraName, &e.ParentTitle, &qty, &unit, &e.Pinned); err != nil {
-			continue
+			return nil, err
 		}
 		e.AuthorID = authorID
 		if mod, ok := infraHistoryModuleByKey(e.Module); ok {
@@ -730,7 +747,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 	// Angeheftete Kommentare - unabhaengig von Filtern immer sichtbar, mit derselben Art- und
 	// Abteilungsgrenze wie die Liste ($2–$4 Abteilungsgrenze)
 	pinArgs := append([]any{infraID}, sight.scopeArgs()...)
-	if prow, err := h.db.Query(ctx, `
+	prow, err := h.db.Query(ctx, `
 		WITH RECURSIVE`+infraHistoryTreeCTE(3)+`
 		SELECT c.id::text, c.text, c.created_at, COALESCE(c.created_by::text, ''),
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System'),
@@ -738,24 +755,33 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		FROM infrastructure_comments c LEFT JOIN users u ON u.id = c.created_by`+infraCommentRefJoins+`
 		WHERE c.infrastructure_id = $1 AND c.pinned AND `+infraCommentKindsSQL+` <@ `+infraKindsLiteral(allowed)+`
 		  AND `+infraCommentScopeSQL(2)+`
-		ORDER BY c.created_at DESC`, pinArgs...); err == nil {
-		hiddenSet := map[string]bool{}
-		for _, id := range sight.hidden {
-			hiddenSet[id] = true
+		ORDER BY c.created_at DESC`, pinArgs...)
+	if err != nil {
+		return nil, err
+	}
+	hiddenSet := map[string]bool{}
+	for _, id := range sight.hidden {
+		hiddenSet[id] = true
+	}
+	// Ein Lesefehler bricht ab: nie eine halbe Liste der angehefteten Kommentare
+	for prow.Next() {
+		var e InfraHistoryEntry
+		var authorID, projRef, refType string
+		if err := prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef, &refType); err != nil {
+			prow.Close()
+			return nil, err
 		}
-		for prow.Next() {
-			var e InfraHistoryEntry
-			var authorID, projRef, refType string
-			if prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef, &refType) == nil && !hiddenSet[projRef] {
-				e.Module, e.Pinned = "comment", true
-				e.DateLabel = e.OccurredAt.Local().Format("02.01.2006 15:04")
-				e.CanEdit = h.canModerateInfraComment(r, authorID)
-				res.Pinned = append(res.Pinned, e)
-			}
+		if hiddenSet[projRef] {
+			continue
 		}
-		prow.Close()
-	} else {
-		componentLog("anlagen").Error().Err(err).Str("anlage", infraID).Msg("anlagen-historie: angeheftete kommentare")
+		e.Module, e.Pinned = "comment", true
+		e.DateLabel = e.OccurredAt.Local().Format("02.01.2006 15:04")
+		e.CanEdit = h.canModerateInfraComment(r, authorID)
+		res.Pinned = append(res.Pinned, e)
+	}
+	prow.Close()
+	if err := prow.Err(); err != nil {
+		return nil, err
 	}
 
 	// Ersatzteil-Auswertung (gleicher Scope, Zeitraum, Suchtext und Abteilungsgrenze $6–$8)
@@ -774,26 +800,30 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		GROUP BY sp.id, sp.part_number, sp.name, sp.unit, sp.price
 		HAVING SUM(mv.net_qty) <> 0
 		ORDER BY MAX(mv.created_at) DESC`, partArgs...)
-	if err == nil {
-		var total float64
-		for prows.Next() {
-			var p InfraPartUsage
-			var qty, cost float64
-			var last time.Time
-			if prows.Scan(&p.PartID, &p.PartNumber, &p.Name, &p.Unit, &qty, &p.Records, &last, &cost) != nil {
-				continue
-			}
-			p.QtyLabel = formatQty(qty)
-			p.LastUsed = last.Local().Format("02.01.2006")
-			p.CostLabel = formatEuro(cost)
-			total += cost
-			res.Parts = append(res.Parts, p)
-		}
-		prows.Close()
-		res.PartsCost = formatEuro(total)
-	} else {
-		componentLog("anlagen").Error().Err(err).Str("anlage", infraID).Msg("anlagen-historie: ersatzteil-auswertung")
+	if err != nil {
+		return nil, err
 	}
+	// Ein Lesefehler bricht ab: nie eine halbe Auswertung mit falscher Summe
+	var total float64
+	for prows.Next() {
+		var p InfraPartUsage
+		var qty, cost float64
+		var last time.Time
+		if err := prows.Scan(&p.PartID, &p.PartNumber, &p.Name, &p.Unit, &qty, &p.Records, &last, &cost); err != nil {
+			prows.Close()
+			return nil, err
+		}
+		p.QtyLabel = formatQty(qty)
+		p.LastUsed = last.Local().Format("02.01.2006")
+		p.CostLabel = formatEuro(cost)
+		total += cost
+		res.Parts = append(res.Parts, p)
+	}
+	prows.Close()
+	if err := prows.Err(); err != nil {
+		return nil, err
+	}
+	res.PartsCost = formatEuro(total)
 	return res, nil
 }
 
@@ -1100,22 +1130,6 @@ func (h *Handler) infraCommentRefOptions(r *http.Request, infraID string, sight 
 	return list
 }
 
-// infraHistoryShowsRec: zeigt die Historie diesen Vorgang der Person? Art erlaubt, Projekt nicht
-// verborgen und – bei einer Rolle mit Abteilung – in deren Grenze (recordInScopeErr). Fehler: nein.
-func (h *Handler) infraHistoryShowsRec(r *http.Request, sight infraHistorySight, kind, id string) bool {
-	if sight.err != nil || !containsStr(sight.allowed, kind) || (kind == "project" && containsStr(sight.hidden, id)) {
-		return false
-	}
-	if sight.scope == nil {
-		return true
-	}
-	ok, err := h.recordInScopeErr(r.Context(), sight.scope, kind, id)
-	if err != nil {
-		componentLog("rechte").Error().Err(err).Str("art", kind).Msg("anlagen-kommentar: abteilung des bezugs")
-	}
-	return ok && err == nil
-}
-
 // msgInfraRefRejected: die eine Antwort für jeden abgelehnten Bezug eines Anlagen-Kommentars – ohne
 // Sicht, aus einer fremden Abteilung, unbekannt, an einer anderen Anlage oder bei einem Fehler. So
 // verrät die Antwort nicht, ob es den Vorgang gibt oder wo er liegt.
@@ -1123,9 +1137,9 @@ const msgInfraRefRejected = "Diesen Vorgang kannst du hier nicht als Bezug wähl
 
 // parseInfraCommentRef prueft einen Bezug "<ref_type>:<id>" und stellt
 // sicher, dass der Vorgang zur Anlage (oder einer Unteranlage) gehoert und
-// die Person ihn sehen darf: Projekte mit Ansichtsrecht oder beteiligt (canViewRec), alle Arten
-// nach derselben Regel wie die Anlagen-Historie (infraHistoryShowsRec). Die Kennung wird vorher
-// als UUID gelesen und einheitlich geschrieben; jede Ablehnung danach hat denselben Text.
+// die Person ihn sehen darf – Art mit Ansichtsrecht, Projekte mit Ansichtsrecht oder beteiligt,
+// Abteilungsgrenze der Rolle –, alles in einer Abfrage (infraCommentRefCheckSQL). Die Kennung wird
+// vorher als UUID gelesen und einheitlich geschrieben; jede Ablehnung danach hat denselben Text.
 func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (refType, refID interface{}, err error) {
 	ctx := r.Context()
 	raw = strings.TrimSpace(raw)
@@ -1143,14 +1157,17 @@ func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (re
 	}
 	kind, rid := parts[0], id.String()
 	reject := fmt.Errorf("%s", msgInfraRefRejected)
-	if !h.canViewRec(r, kind, rid) || !h.infraHistoryShowsRec(r, h.infraHistorySightOf(r), kind, rid) {
+	sight := h.infraHistorySightOf(r)
+	if sight.err != nil {
+		componentLog("rechte").Error().Err(sight.err).Msg("anlagen-kommentar: sicht für den bezug")
 		return nil, nil, reject
 	}
+	if !containsStr(sight.allowed, kind) {
+		return nil, nil, reject
+	}
+	q, args := infraCommentRefCheckSQL(def.Table, kind, infraID, rid, sight)
 	var exists bool
-	query := fmt.Sprintf(`
-		WITH RECURSIVE`+infraScopeCTE+`
-		SELECT EXISTS (SELECT 1 FROM %s WHERE id = $3::uuid AND infrastructure_id IN (SELECT id FROM scope))`, def.Table)
-	if err := h.db.QueryRow(ctx, query, infraID, true, rid).Scan(&exists); err != nil {
+	if err := h.db.QueryRow(ctx, q, args...).Scan(&exists); err != nil {
 		componentLog("anlagen").Error().Err(err).Str("anlage", infraID).Msg("anlagen-kommentar: bezug prüfen")
 		return nil, nil, reject
 	}
@@ -1158,6 +1175,55 @@ func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (re
 		return nil, nil, reject
 	}
 	return kind, rid, nil
+}
+
+// infraCommentRefCheckSQL: eine Abfrage für alles, was einen Bezug zulässt – den Vorgang gibt es,
+// er liegt an der Anlage oder einer Unteranlage, ein Projekt ist nicht verborgen (projects.view
+// oder beteiligt, hiddenProjectIDs) und er liegt in der Abteilungsgrenze der Rolle (scopeCond wie
+// recordInScope). Ein unbekannter und ein nicht sichtbarer Vorgang nehmen so denselben Weg mit
+// derselben Zahl an Abfragen ($1 Anlage, $2 Unteranlagen, $3 Vorgang, danach nur, was gebraucht wird).
+func infraCommentRefCheckSQL(table, kind, infraID, rid string, sight infraHistorySight) (string, []any) {
+	args := []any{infraID, true, rid}
+	arg := func(v any) int { args = append(args, v); return len(args) }
+	q := `WITH RECURSIVE` + infraScopeCTE + `
+		SELECT EXISTS (SELECT 1 FROM ` + table + ` r WHERE r.id = $3::uuid AND r.infrastructure_id IN (SELECT id FROM scope)`
+	if kind == "project" {
+		q += fmt.Sprintf(` AND NOT (r.id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
+	}
+	if sight.scope != nil {
+		pu := arg(sight.scope.UserID)
+		pd := arg(nonNilStrings(sight.scope.Departments))
+		q += ` AND ` + scopeCond(scopeTables[kind], "r", pu, pd)
+	}
+	return q + `)`, args
+}
+
+// infraCommentSightCond: „die Person sieht den Bezug des Kommentars c“ – dieselbe Regel wie beim
+// Wählen des Bezugs (infraCommentRefCheckSQL): Art mit Ansichtsrecht, Projekt nicht verborgen, Vorgang in der
+// Abteilungsgrenze der Rolle (ein nicht mehr vorhandener Vorgang verbirgt nichts, wie
+// recordInScope). Ein Kommentar ohne Bezug ist frei. Braucht infraCommentRefJoins; Platzhalter
+// vergibt arg.
+func infraCommentSightCond(sight infraHistorySight, arg func(any) int) string {
+	cond := infraCommentKindsSQL + ` <@ ` + infraKindsLiteral(sight.allowed) +
+		fmt.Sprintf(` AND NOT (c.ref_type = 'project' AND c.ref_id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
+	if sight.scope != nil {
+		pu := arg(sight.scope.UserID)
+		pd := arg(nonNilStrings(sight.scope.Departments))
+		ref := func(kind, alias string) string {
+			return `(` + alias + `.id IS NULL OR ` + scopeCond(scopeTables[kind], alias, pu, pd) + `)`
+		}
+		cond += ` AND (CASE c.ref_type
+			WHEN 'fault' THEN ` + ref("fault", "cf") + `
+			WHEN 'ticket' THEN ` + ref("ticket", "ct") + `
+			WHEN 'task' THEN ` + ref("task", "cta") + `
+			WHEN 'maintenance_task' THEN ` + ref("maintenance_task", "cm") + `
+			WHEN 'project' THEN ` + ref("project", "cp") + `
+			WHEN 'setup' THEN ` + ref(setupRef, "cs") + `
+			WHEN 'clean' THEN ` + ref(setupRef, "cs") + `
+			WHEN 'downtime' THEN ` + ref("downtime", "cdt") + `
+			ELSE true END)`
+	}
+	return `(` + cond + `)`
 }
 
 func infraHistoryRefresh(w http.ResponseWriter) {
@@ -1196,71 +1262,79 @@ func (h *Handler) InfraCommentAddWeb(w http.ResponseWriter, r *http.Request) {
 		VALUES ($1, $2, $3, $4, $5, $6)`,
 		id, refType, refID, text, r.FormValue("pinned") == "on", nullID(u.ID)); err != nil {
 		componentLog("anlagen").Error().Err(err).Str("anlage", id).Msg("anlagen-kommentar speichern")
+		// Meldung statt leerer Antwort: das Formular behält den Text, die Statusleiste nennt den Grund.
+		infraCommentError(w, h.errText(r, err))
 		return
 	}
 	infraHistoryRefresh(w)
 	fmt.Fprint(w, `<div style="color:var(--green);font-size:12px"><i class="ti ti-check"></i> Kommentar gespeichert</div>`)
 }
 
-// infraCommentAuthor liefert den Ersteller eines Kommentars der Anlage.
-func (h *Handler) infraCommentAuthor(ctx context.Context, infraID, commentID string) (string, bool) {
-	var author string
-	err := h.db.QueryRow(ctx, `
-		SELECT COALESCE(created_by::text, '') FROM infrastructure_comments
-		WHERE id = $1 AND infrastructure_id = $2`, commentID, infraID).Scan(&author)
-	return author, err == nil
-}
-
-// InfraCommentEditWeb aendert Text (und optional Anheftung) eines Kommentars.
+// InfraCommentEditWeb aendert den Text eines Kommentars.
 func (h *Handler) InfraCommentEditWeb(w http.ResponseWriter, r *http.Request) {
-	id, cid := chi.URLParam(r, "id"), chi.URLParam(r, "commentId")
-	author, ok := h.infraCommentAuthor(r.Context(), id, cid)
-	if !ok || !h.canModerateInfraComment(r, author) {
-		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
-		return
-	}
 	r.ParseForm()
 	text := strings.TrimSpace(r.FormValue("text"))
 	if text == "" {
 		http.Error(w, "Kommentar ist leer", http.StatusBadRequest)
 		return
 	}
-	if _, err := h.db.Exec(r.Context(), `
-		UPDATE infrastructure_comments SET text = $1, edited_at = NOW(), updated_at = NOW()
-		WHERE id = $2 AND infrastructure_id = $3`, text, cid, id); err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
-	}
-	infraHistoryRefresh(w)
+	h.infraCommentModerate(w, r, func(arg func(any) int) string {
+		return fmt.Sprintf(`UPDATE infrastructure_comments SET text = $%d, edited_at = NOW(), updated_at = NOW()`, arg(text))
+	})
 }
 
 // InfraCommentPinWeb heftet einen Kommentar an bzw. loest ihn.
 func (h *Handler) InfraCommentPinWeb(w http.ResponseWriter, r *http.Request) {
-	id, cid := chi.URLParam(r, "id"), chi.URLParam(r, "commentId")
-	author, ok := h.infraCommentAuthor(r.Context(), id, cid)
-	if !ok || !h.canModerateInfraComment(r, author) {
-		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
-		return
-	}
-	if _, err := h.db.Exec(r.Context(), `
-		UPDATE infrastructure_comments SET pinned = NOT pinned, updated_at = NOW()
-		WHERE id = $1 AND infrastructure_id = $2`, cid, id); err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return
-	}
-	infraHistoryRefresh(w)
+	h.infraCommentModerate(w, r, func(func(any) int) string {
+		return `UPDATE infrastructure_comments SET pinned = NOT pinned, updated_at = NOW()`
+	})
 }
 
 // InfraCommentDeleteWeb loescht einen Kommentar (Ersteller oder Admin).
 func (h *Handler) InfraCommentDeleteWeb(w http.ResponseWriter, r *http.Request) {
-	id, cid := chi.URLParam(r, "id"), chi.URLParam(r, "commentId")
-	author, ok := h.infraCommentAuthor(r.Context(), id, cid)
-	if !ok || !h.canModerateInfraComment(r, author) {
-		http.Error(w, "Keine Berechtigung", http.StatusForbidden)
+	h.infraCommentModerate(w, r, func(func(any) int) string { return `DELETE FROM infrastructure_comments` })
+}
+
+// infraCommentModerate: Bearbeiten, Anheften und Löschen eines Anlagen-Kommentars in einer
+// Schreib-Abfrage, die selbst prüft: Kommentar an dieser Anlage, Ersteller oder
+// system.manage_users (canModerateInfraComment) und Sicht auf den Bezug (infraCommentSightCond –
+// auch für den Ersteller). Unbekannt, ungültig, nicht sichtbar oder nicht berechtigt geben
+// dieselbe Antwort (403, gleicher Text, kein HX-Trigger); so verrät sie nicht, ob es den
+// Kommentar gibt oder worauf er zeigt.
+func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, head func(arg func(any) int) string) {
+	deny := func() { http.Error(w, "Keine Berechtigung", http.StatusForbidden) }
+	infraID, err1 := uuid.Parse(chi.URLParam(r, "id"))
+	commentID, err2 := uuid.Parse(chi.URLParam(r, "commentId"))
+	if err1 != nil || err2 != nil || h.db == nil {
+		deny()
 		return
 	}
-	if _, err := h.db.Exec(r.Context(), `DELETE FROM infrastructure_comments WHERE id = $1 AND infrastructure_id = $2`, cid, id); err != nil {
+	sight := h.infraHistorySightOf(r)
+	if sight.err != nil {
+		componentLog("rechte").Error().Err(sight.err).Msg("anlagen-kommentar ändern: sicht")
+		deny()
+		return
+	}
+	uid, all := "", false
+	if u := getUser(r); u != nil {
+		uid = u.ID
+		all = h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_users")
+	}
+	args := []any{commentID.String(), infraID.String(), uid, all}
+	arg := func(v any) int { args = append(args, v); return len(args) }
+	q := head(arg) + `
+		WHERE id = $1::uuid AND infrastructure_id = $2::uuid
+		  AND ($4::bool OR (created_by IS NOT NULL AND created_by::text = $3::text AND $3::text <> ''))
+		  AND EXISTS (SELECT 1 FROM infrastructure_comments c` + infraCommentRefJoins + `
+		              WHERE c.id = $1::uuid AND ` + infraCommentSightCond(sight, arg) + `)`
+	tag, err := h.db.Exec(r.Context(), q, args...)
+	if err != nil {
+		componentLog("anlagen").Error().Err(err).Str("anlage", infraID.String()).Msg("anlagen-kommentar ändern")
 		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		deny()
 		return
 	}
 	infraHistoryRefresh(w)
