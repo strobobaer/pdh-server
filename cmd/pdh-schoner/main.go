@@ -7,17 +7,15 @@ package main
 import (
 	"os"
 	"runtime"
-	"time"
 
-	_ "github.com/wailsapp/go-webview2/pkg/edge" // WebView2-Hülle folgt mit der Anzeige (Aufgabe 12)
 	"golang.org/x/sys/windows"
 )
 
-// Die drei Aufrufarten. Aufgaben 11 bis 13 ersetzen diese Platzhalter.
+// Die drei Aufrufarten. Aufgabe 13 ersetzt den Platzhalter für die Einstellungen.
 var (
-	runShow    = func(small bool, limit time.Duration) int { return 0 } // /s
-	runPreview = func(hwnd uintptr) int { return 0 }                    // /p <HWND>
-	runConfig  = func(hwnd uintptr) int { return 0 }                    // /c
+	runShow    = showMain                            // /s
+	runPreview = previewMain                         // /p <HWND>
+	runConfig  = func(hwnd uintptr) int { return 0 } // /c
 )
 
 func init() {

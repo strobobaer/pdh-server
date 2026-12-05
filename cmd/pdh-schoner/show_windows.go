@@ -1,0 +1,500 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"golang.org/x/sys/windows"
+
+	"pdh/internal/schoner"
+)
+
+// Anzeige /s: ein Fenster je Bildschirm, die Folienschau des Profils in WebView2, Ende bei jeder Eingabe.
+
+const (
+	showClass      = "PDHBildschirmschoner"
+	timerInput     = 1
+	timerLimit     = 2
+	timerQuit      = 3
+	wmResult       = wmApp + 1
+	inputEvery     = 100 // ms
+	quitDelay      = 300 // ms: DeleteAllCookies vor dem Schließen Zeit geben (Fenster sind dann schon unsichtbar)
+	hangAfter      = 2 * time.Second
+	loginTimeout   = 30 * time.Second
+	smallW, smallH = 640, 360
+)
+
+type screen struct {
+	hwnd    uintptr
+	mon     monitor
+	content bool // zeigt Folien (sonst nur schwarz, ohne WebView2)
+	view    *view
+}
+
+type shower struct {
+	small   bool
+	lang    string
+	dataDir string
+	screens []*screen
+	main    uintptr
+
+	watch     *inputWatch
+	heartbeat atomic.Int64 // letzter Takt der Eingabe-Prüfung im Fenster-Thread
+	ended     bool
+
+	ctx    context.Context
+	cancel context.CancelFunc
+	mu     sync.Mutex
+	queue  []func()
+
+	gen   int // jede neue Lage verwirft ältere Zeitgeber
+	env   connectEnv
+	sess  session
+	allow *allowList
+}
+
+var sh *shower
+
+// post führt fn im Fenster-Thread aus (aus jeder Goroutine).
+func (s *shower) post(fn func()) {
+	s.mu.Lock()
+	s.queue = append(s.queue, fn)
+	s.mu.Unlock()
+	postMessage(s.main, wmResult, 0, 0)
+}
+
+func (s *shower) drain() {
+	s.mu.Lock()
+	q := s.queue
+	s.queue = nil
+	s.mu.Unlock()
+	for _, fn := range q {
+		if !s.ended {
+			fn()
+		}
+	}
+}
+
+// after ruft fn nach d im Fenster-Thread, wenn sich die Lage bis dahin nicht geändert hat.
+func (s *shower) after(d time.Duration, fn func()) {
+	gen := s.gen
+	time.AfterFunc(d, func() {
+		s.post(func() {
+			if gen == s.gen {
+				fn()
+			}
+		})
+	})
+}
+
+func showMain(small bool, limit time.Duration) int {
+	if exe, err := os.Executable(); err == nil {
+		if applied, err := applyStaged(exe); err != nil {
+			logf("Update nicht eingespielt: %v", err)
+		} else if applied {
+			logf("Update eingespielt")
+		}
+	}
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil {
+		logf("COM: %v", err)
+	}
+
+	dir := configDir()
+	cfg, secret, err := loadConfig(dir, systemProtector())
+	if err != nil {
+		logf("Einstellungen: %v", err)
+	}
+	pol := readPolicy()
+	host, _ := os.Hostname()
+	ctx, cancel := context.WithCancel(context.Background())
+	s := &shower{small: small, lang: uiLang(), ctx: ctx, cancel: cancel}
+	if dir != "" {
+		s.dataDir = filepath.Join(dir, "WebView2")
+	}
+	s.env = connectEnv{
+		cfg: cfg, secret: secret, pol: pol, name: host, osInfo: osInfo(), noSave: dir == "",
+		save: func(c config, sec string) error { return saveConfig(dir, c, sec, systemProtector()) },
+		dial: func(server string) (connector, error) {
+			c, err := newClient(server, laborBuild)
+			if err != nil {
+				return nil, err // kein typisiertes nil in der Schnittstelle
+			}
+			return c, nil
+		},
+	}
+	sh = s
+
+	if err := registerClass(showClass, windows.NewCallback(showProc)); err != nil {
+		logf("Fensterklasse: %v", err)
+		return 1
+	}
+	mainOnly := cfg.MainOnly || pol.MainOnly
+	if err := s.createWindows(mainOnly); err != nil {
+		logf("Fenster: %v", err)
+		return 1
+	}
+	for _, sc := range s.screens {
+		if !sc.content {
+			continue
+		}
+		v, err := newView(sc.hwnd, s.dataDir, nil, func(why string) { s.end(why) })
+		if err != nil {
+			logf("WebView2: %v", err)
+			invalidate(sc.hwnd)
+			continue
+		}
+		v.onNav = s.navDone
+		sc.view = v
+	}
+
+	s.watch = newInputWatch(lastInput(), cursorPos())
+	s.heartbeat.Store(time.Now().UnixNano())
+	setTimer(s.main, timerInput, inputEvery)
+	if limit > 0 {
+		setTimer(s.main, timerLimit, uint32(limit/time.Millisecond))
+	}
+	go s.watchdog()
+	s.connect()
+	messageLoop()
+	s.cancel()
+	return 0
+}
+
+// createWindows legt die Fenster an: im Laborbau mit --fenster ein kleines Fenster mit Titel, sonst eines je
+// Bildschirm (Hauptbildschirm zuerst), randlos und zuoberst.
+func (s *shower) createWindows(mainOnly bool) error {
+	title := "PDH"
+	if s.small {
+		hwnd, err := createWindow(0, showClass, title+" (Labor)", wsCaption|wsVisible|wsClipChildren,
+			40, 40, smallW, smallH, 0)
+		if err != nil {
+			return err
+		}
+		s.screens = append(s.screens, &screen{hwnd: hwnd, content: true})
+		s.main = hwnd
+		return nil
+	}
+	mons := monitors()
+	if len(mons) == 0 {
+		return errors.New("kein Bildschirm gefunden")
+	}
+	for i, m := range mons {
+		hwnd, err := createWindow(wsExTopmost|wsExToolWindow, showClass, title, wsPopup|wsVisible|wsClipChildren,
+			m.r.Left, m.r.Top, m.r.w(), m.r.h(), 0)
+		if err != nil {
+			if i == 0 {
+				return err
+			}
+			logf("Fenster für Bildschirm %d: %v", i+1, err)
+			continue
+		}
+		s.screens = append(s.screens, &screen{hwnd: hwnd, mon: m, content: !mainOnly || i == 0})
+	}
+	s.main = s.screens[0].hwnd
+	procSetForegroundWindow.Call(s.main)
+	hideCursor()
+	return nil
+}
+
+func (s *shower) screenOf(hwnd uintptr) *screen {
+	for _, sc := range s.screens {
+		if sc.hwnd == hwnd {
+			return sc
+		}
+	}
+	return nil
+}
+
+// connect koppelt bzw. meldet im Hintergrund an; das Ergebnis kommt im Fenster-Thread an.
+func (s *shower) connect() {
+	env := s.env
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, 2*loginTimeout)
+		res := connect(ctx, env)
+		cancel()
+		s.post(func() { s.apply(res) })
+	}()
+}
+
+// apply zeigt die neue Lage: Folien oder Ersatzseite.
+func (s *shower) apply(res session) {
+	s.gen++
+	if res.secret != "" {
+		s.env.cfg, s.env.secret = res.cfg, res.secret
+	}
+	s.sess = res
+	logf("Lage: %d", res.state)
+	if res.state == stateShow {
+		if s.showSlides() {
+			s.after(renewDelay(res.login.RenewAfter), s.renew)
+			return
+		}
+		res.state = stateNotPaired
+		s.sess.state = res.state
+	}
+	html := fallbackHTML(res.state, s.lang)
+	for _, sc := range s.screens {
+		if sc.view != nil {
+			sc.view.showHTML(html)
+		}
+		invalidate(sc.hwnd)
+	}
+	if retryState(res.state) {
+		s.after(retryAfter, s.connect)
+	}
+}
+
+// buildAllow: Sperrliste aus Server und den freigegebenen Quellen; ist eine Quelle ungültig, nur der Server.
+func buildAllow(server string, extra []string) (*allowList, error) {
+	a, err := newAllowList(server, extra, laborBuild)
+	if err == nil {
+		return a, nil
+	}
+	logf("Freigegebene Quellen ungültig (%v), nur der PDH-Server", err)
+	return newAllowList(server, nil, laborBuild)
+}
+
+func (s *shower) showSlides() bool {
+	a, err := buildAllow(s.sess.server, s.sess.login.Allow)
+	if err != nil {
+		logf("Serveradresse: %v", err)
+		return false
+	}
+	s.allow = a
+	u := a.base.Scheme + "://" + a.base.Host + schoner.PathShow
+	for _, sc := range s.screens {
+		if sc.view == nil {
+			continue
+		}
+		sc.view.setAllow(a)
+		if err := sc.view.setPass(a.base.Hostname(), s.sess.login.Pass); err != nil {
+			logf("Ausweis: %v", err)
+			sc.view.fail("Ausweis nicht gesetzt")
+			continue
+		}
+		sc.view.navigate(u)
+	}
+	return true
+}
+
+// renew holt vor Ablauf einen neuen Ausweis; die Seite läuft dabei weiter.
+func (s *shower) renew() {
+	conn, secret, gen := s.sess.conn, s.sess.secret, s.gen
+	if conn == nil {
+		return
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(s.ctx, loginTimeout)
+		lr, err := conn.login(ctx, secret, osInfo())
+		cancel()
+		s.post(func() {
+			if gen == s.gen {
+				s.renewed(lr, err)
+			}
+		})
+	}()
+}
+
+func (s *shower) renewed(lr schoner.LoginResponse, err error) {
+	switch {
+	case err == nil:
+		s.sess.login = lr
+		a, aerr := buildAllow(s.sess.server, lr.Allow)
+		if aerr != nil {
+			s.apply(session{state: stateNotPaired})
+			return
+		}
+		s.allow = a
+		for _, sc := range s.screens {
+			if sc.view == nil {
+				continue
+			}
+			sc.view.setAllow(a)
+			if perr := sc.view.setPass(a.base.Hostname(), lr.Pass); perr != nil {
+				logf("Ausweis: %v", perr)
+				sc.view.fail("Ausweis nicht gesetzt")
+			}
+		}
+		logf("Ausweis erneuert")
+		s.after(renewDelay(lr.RenewAfter), s.renew)
+	case errors.Is(err, errOffline), errors.Is(err, errMirror):
+		logf("Erneuern: %v – neuer Versuch in %s", err, retryAfter)
+		s.after(retryAfter, s.renew)
+	default:
+		logf("Erneuern: %v", err)
+		res := s.sess
+		res.state = startState(true, err)
+		s.apply(res)
+	}
+}
+
+// navDone wertet das Laden der Folienseite aus.
+func (s *shower) navDone(ok bool, webErr, status int) {
+	if s.sess.state != stateShow {
+		return
+	}
+	res := s.sess
+	switch {
+	case status == 401:
+		res.state = stateRevoked
+	case status == 403:
+		res.state = stateOutside
+	case status == 409:
+		res.state = stateDisabled
+	case !ok && webErr == webErrorCanceled:
+		return
+	case !ok || status >= 500:
+		res.state = stateOffline
+	default:
+		return
+	}
+	logf("Folienseite: ok=%v Fehler %d Status %d", ok, webErr, status)
+	s.apply(res)
+}
+
+// end beendet die Anzeige genau einmal: Cookies löschen, Ansichten schließen, Fenster weg.
+func (s *shower) end(why string) {
+	if s.ended {
+		return
+	}
+	s.ended = true
+	logf("Ende: %s", why)
+	s.cancel()
+	for _, sc := range s.screens {
+		procShowWindow.Call(sc.hwnd, 0) // SW_HIDE: der Arbeitsplatz ist sofort wieder zu sehen
+	}
+	for _, sc := range s.screens {
+		if sc.view != nil {
+			sc.view.clearCookies()
+		}
+	}
+	// Sicherheitsnetz: hängt danach irgendetwas, endet der Prozess trotzdem.
+	go func() {
+		time.Sleep(3 * time.Second)
+		logf("Ende erzwungen")
+		os.Exit(0)
+	}()
+	setTimer(s.main, timerQuit, quitDelay)
+}
+
+func (s *shower) quit() {
+	for _, sc := range s.screens {
+		if sc.view != nil {
+			sc.view.close()
+		}
+	}
+	postQuit()
+}
+
+// watchdog: bleibt der Fenster-Thread hängen (z. B. in WebView2), beendet jede Eingabe den Prozess trotzdem.
+func (s *shower) watchdog() {
+	var w *inputWatch
+	for {
+		time.Sleep(200 * time.Millisecond)
+		if time.Since(time.Unix(0, s.heartbeat.Load())) < hangAfter {
+			w = nil
+			continue
+		}
+		if w == nil {
+			w = newInputWatch(lastInput(), cursorPos())
+			logf("Fenster reagiert nicht – Eingaben werden direkt überwacht")
+			continue
+		}
+		if end, why := w.step(lastInput(), cursorPos()); end {
+			logf("Ende (Fenster hängt): %s", why)
+			os.Exit(0)
+		}
+	}
+}
+
+func (s *shower) tick() {
+	s.heartbeat.Store(time.Now().UnixNano())
+	if end, why := s.watch.step(lastInput(), cursorPos()); end {
+		s.end(why)
+		return
+	}
+	now := time.Now()
+	for _, sc := range s.screens {
+		if sc.view != nil {
+			sc.view.checkTimeout(now)
+		}
+	}
+}
+
+func showProc(hwnd uintptr, m uint32, wp, lp uintptr) (r uintptr) {
+	defer func() {
+		if p := recover(); p != nil {
+			logf("Fehler im Fenster: %v", p)
+			r = 0
+		}
+	}()
+	s := sh
+	if s == nil {
+		return defWindowProc(hwnd, m, wp, lp)
+	}
+	switch m {
+	case wmKeyDown, wmSysKeyDown, wmLButtonDown, wmRButtonDown, wmMButtonDown, wmXButtonDown, wmMouseWheel, wmMouseHWheel:
+		s.end("Eingabe im Fenster")
+		return 0
+	case wmSetCursor:
+		if !s.small {
+			procSetCursor.Call(0)
+			return 1
+		}
+	case wmSysCommand:
+		if wp&0xFFF0 == scScreenSave {
+			return 0 // kein zweiter Bildschirmschoner
+		}
+	case wmSize:
+		if sc := s.screenOf(hwnd); sc != nil && sc.view != nil {
+			sc.view.resize()
+		}
+	case wmEraseBkgnd:
+		return 1
+	case wmPaint:
+		sc := s.screenOf(hwnd)
+		if sc != nil && sc.content && !s.ended && (sc.view == nil || sc.view.failed) {
+			title, line := stateText(stateNoWebView, s.lang)
+			paintText(hwnd, title, line)
+		} else {
+			paintText(hwnd, "", "")
+		}
+		return 0
+	case wmTimer:
+		switch wp {
+		case timerInput:
+			s.tick()
+		case timerLimit:
+			killTimer(hwnd, timerLimit)
+			s.end("Laborgrenze erreicht")
+		case timerQuit:
+			killTimer(hwnd, timerQuit)
+			s.quit()
+		}
+		return 0
+	case wmResult:
+		s.drain()
+		return 0
+	case wmClose:
+		s.end("Fenster geschlossen")
+		return 0
+	}
+	return defWindowProc(hwnd, m, wp, lp)
+}
+
+// osInfo: Windows-Version für die Geräteliste im PDH (keine Benutzerdaten).
+func osInfo() string {
+	v := windows.RtlGetVersion()
+	if v == nil {
+		return "Windows"
+	}
+	return fmt.Sprintf("Windows %d.%d.%d", v.MajorVersion, v.MinorVersion, v.BuildNumber)
+}

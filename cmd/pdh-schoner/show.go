@@ -1,0 +1,347 @@
+package main
+
+import (
+	"context"
+	_ "embed"
+	"errors"
+	"html"
+	"log"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"pdh/internal/schoner"
+)
+
+// Plattformunabhängiger Teil der Anzeige (/s): Zustände, Ersatzseite, Eingabe-Erkennung, Prüfung der
+// Navigationen und der Ablauf von Kopplung und Anmeldung. Fenster und WebView2 stehen in *_windows.go.
+
+// screenState ist das, was der Schoner gerade zeigt.
+type screenState int
+
+const (
+	stateShow      screenState = iota // Folienschau des PDH
+	stateNotPaired                    // nicht gekoppelt
+	stateOffline                      // PDH nicht erreichbar (neuer Versuch in 60 s)
+	stateOutside                      // außerhalb des Firmennetzes
+	stateRevoked                      // Gerät gesperrt oder entfernt
+	stateDisabled                     // Bildschirmschoner im PDH ausgeschaltet
+	stateNoWebView                    // WebView2 fehlt oder reagiert nicht
+)
+
+// retryAfter ist die Wartezeit bis zum neuen Versuch (offline, außerhalb, ausgeschaltet).
+const retryAfter = 60 * time.Second
+
+// startState ordnet das Ergebnis von Kopplung und Anmeldung einem Zustand zu. Ohne Geheimnis ist der PC
+// nicht gekoppelt, es sei denn, das PDH war gar nicht erreichbar.
+func startState(hasSecret bool, err error) screenState {
+	switch {
+	case err == nil && hasSecret:
+		return stateShow
+	case err == nil:
+		return stateNotPaired
+	case errors.Is(err, errRevoked):
+		return stateRevoked
+	case errors.Is(err, errOutside):
+		return stateOutside
+	case errors.Is(err, errDisabled):
+		return stateDisabled
+	case errors.Is(err, errCode), errors.Is(err, errFull):
+		return stateNotPaired
+	}
+	// errOffline, errMirror und alles Unerwartete (kaputte Antwort, Weiterleitung, Fehlercode): neuer Versuch
+	return stateOffline
+}
+
+// retryState: Zustände, aus denen das Programm nach retryAfter selbst neu versucht.
+func retryState(s screenState) bool {
+	return s == stateOffline || s == stateOutside || s == stateDisabled
+}
+
+//go:embed pages/ersatz.html
+var ersatzPage string
+
+// stateText liefert Überschrift und Zeile für Ersatzseite und GDI-Text.
+func stateText(s screenState, lang string) (title, line string) {
+	en := lang != "de"
+	pick := func(de1, de2, en1, en2 string) (string, string) {
+		if en {
+			return en1, en2
+		}
+		return de1, de2
+	}
+	switch s {
+	case stateNotPaired:
+		return pick("Bildschirmschoner nicht gekoppelt", "In den Einstellungen des Bildschirmschoners mit einem Verteilcode koppeln.",
+			"Screen saver not paired", "Pair it with a distribution code in the screen saver settings.")
+	case stateOffline:
+		return pick("PDH nicht erreichbar", "Neuer Versuch in 60 s",
+			"PDH not reachable", "Retrying in 60 s")
+	case stateOutside:
+		return pick("Nur im Firmennetz", "Das PDH zeigt seine Folien nur im Firmennetz. Neuer Versuch in 60 s",
+			"Company network only", "PDH shows its slides only inside the company network. Retrying in 60 s")
+	case stateRevoked:
+		return pick("Gerät nicht mehr gekoppelt", "Mit neuem Verteilcode in den Einstellungen wieder koppeln.",
+			"Device no longer paired", "Pair it again with a new distribution code in the settings.")
+	case stateDisabled:
+		return pick("Bildschirmschoner im PDH ausgeschaltet", "Neuer Versuch in 60 s",
+			"Screen saver switched off in PDH", "Retrying in 60 s")
+	case stateNoWebView:
+		return pick("WebView2 fehlt", "WebView2 fehlt oder reagiert nicht. Die IT kann die WebView2-Laufzeit von Microsoft installieren.",
+			"WebView2 missing", "WebView2 is missing or not responding. IT can install the Microsoft WebView2 runtime.")
+	}
+	return "", ""
+}
+
+// fallbackHTML ist die eingebaute Ersatzseite (Uhr, Logo, Text). Sie lädt nichts von außen (eigene
+// Content-Security-Policy "default-src 'none'"); die Uhr läuft im Skript der Seite ohne Netz.
+func fallbackHTML(s screenState, lang string) string {
+	if lang != "de" {
+		lang = "en" // nur bekannte Kennungen gelangen in die Seite
+	}
+	title, line := stateText(s, lang)
+	return strings.NewReplacer(
+		"{{LANG}}", lang,
+		"{{TITLE}}", html.EscapeString(title),
+		"{{TEXT}}", html.EscapeString(line),
+	).Replace(ersatzPage)
+}
+
+// langFromLangID: Deutsch, wenn die Windows-Anzeigesprache Deutsch ist (primäre Sprache 0x07), sonst Englisch.
+func langFromLangID(id uint16) string {
+	if id&0x3FF == 0x07 {
+		return "de"
+	}
+	return "en"
+}
+
+// point ist eine Bildschirmposition in Pixeln.
+type point struct{ X, Y int32 }
+
+// moveLimit: Bewegung des Zeigers (Summe der Abstände in x und y) ab der der Schoner endet.
+const moveLimit = 10
+
+// inputWatch erkennt Eingaben aus dem Zeitpunkt der letzten Eingabe (GetLastInputInfo) und der Zeigerposition.
+type inputWatch struct {
+	lastTick    uint32
+	start, last point
+}
+
+func newInputWatch(tick uint32, p point) *inputWatch {
+	return &inputWatch{lastTick: tick, start: p, last: p}
+}
+
+func absDiff(a, b int32) int64 {
+	d := int64(a) - int64(b)
+	if d < 0 {
+		return -d
+	}
+	return d
+}
+
+// step prüft eine Messung (alle 100 ms). Ende bei Bewegung um mehr als 10 px gegenüber dem Start oder wenn
+// sich der Eingabe-Zeitpunkt ändert, ohne dass sich der Zeiger bewegt hat (Taste, Klick, Rad). Kleines
+// Zittern der Maus (Zeitpunkt neu, Zeiger kaum bewegt) beendet nicht.
+func (w *inputWatch) step(tick uint32, p point) (end bool, why string) {
+	if absDiff(p.X, w.start.X)+absDiff(p.Y, w.start.Y) > moveLimit {
+		return true, "Mausbewegung"
+	}
+	if tick != w.lastTick {
+		if p == w.last {
+			return true, "Taste, Klick oder Rad"
+		}
+		w.lastTick, w.last = tick, p
+	}
+	return false, ""
+}
+
+// wakeScript läuft in jeder Seite und jedem Rahmen vor deren eigenen Skripten (Einfangphase): jede Eingabe
+// meldet "ende" an das Programm; neue Fenster gibt es nicht.
+const wakeScript = `(function () {
+  try { window.open = function () { return null; }; } catch (e) {}
+  var gesendet = false;
+  function ende() {
+    if (gesendet) { return; }
+    gesendet = true;
+    try { window.chrome.webview.postMessage("ende"); } catch (e) {}
+  }
+  ["keydown", "pointerdown", "mousedown", "wheel", "touchstart"].forEach(function (t) {
+    window.addEventListener(t, ende, true);
+  });
+  window.addEventListener("contextmenu", function (e) { e.preventDefault(); ende(); }, true);
+  var sx = null, sy = null;
+  window.addEventListener("mousemove", function (e) {
+    if (sx === null) { sx = e.screenX; sy = e.screenY; return; }
+    if (Math.abs(e.screenX - sx) + Math.abs(e.screenY - sy) > 10) { ende(); }
+  }, true);
+})();`
+
+// navAllowed prüft eine Navigation (Hauptseite oder Rahmen). Erlaubt sind die Adressen der Sperrliste, die leere
+// Seite, im Rahmen "about:srcdoc" und in der Hauptseite die eigene Ersatzseite, wenn das Programm sie gerade
+// selbst per NavigateToString öffnet (expectHTML). Alles andere (data:, blob:, javascript:, file:, mailto: …) nie.
+func navAllowed(a *allowList, uri string, frame, expectHTML bool) bool {
+	switch {
+	case uri == "about:blank":
+		return true
+	case frame && uri == "about:srcdoc":
+		return true
+	case !frame && expectHTML && strings.HasPrefix(uri, "data:text/html"):
+		return true
+	}
+	return resourceAllowed(a, uri)
+}
+
+// resourceAllowed prüft eine Anfrage an das Netz (jede Ressource, auch Navigationen): nur die Sperrliste.
+func resourceAllowed(a *allowList, uri string) bool {
+	return a != nil && a.base != nil && a.allowed(uri)
+}
+
+// logURL kürzt eine Adresse für das Protokoll auf Schema, Host und Pfad (ohne Anfrageteil und Zugangsdaten).
+func logURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" {
+		return "(nicht lesbar)"
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http", "https", "ws", "wss":
+		return u.Scheme + "://" + u.Host + u.EscapedPath()
+	}
+	return u.Scheme + ":…"
+}
+
+// renewDelay: Zeit bis zur Erneuerung des Ausweises (Vorgabe des PDH, zwischen 1 min und 1 h; ohne Angabe 30 min).
+func renewDelay(sec int) time.Duration {
+	switch {
+	case sec <= 0:
+		return 30 * time.Minute
+	case sec < 60:
+		return time.Minute
+	case sec > 3600:
+		return time.Hour
+	}
+	return time.Duration(sec) * time.Second
+}
+
+// logger schreibt das Protokoll nach stderr (nie in eine Datei: keine Daten auf der Platte). Nie Geheimnis oder Ausweis.
+var logger = log.New(os.Stderr, "pdh-schoner: ", log.LstdFlags)
+
+func logf(format string, args ...any) { logger.Printf(format, args...) }
+
+// connector ist der Teil des Clients, den die Anzeige braucht (in Tests ersetzbar).
+type connector interface {
+	pair(ctx context.Context, code, name, osInfo, prevID, prevSecret string) (schoner.PairResponse, error)
+	login(ctx context.Context, secret, osInfo string) (schoner.LoginResponse, error)
+}
+
+// connectEnv ist alles, was connect braucht.
+type connectEnv struct {
+	cfg    config
+	secret string
+	pol    policy
+	name   string // Computername (für neue Kopplungen, wenn die Einstellungen keinen Namen haben)
+	osInfo string
+	noSave bool                                // kein Ordner für Einstellungen: nie koppeln
+	save   func(c config, secret string) error // speichert Einstellungen und Geheimnis
+	dial   func(server string) (connector, error)
+}
+
+// session ist das Ergebnis von connect.
+type session struct {
+	state  screenState
+	server string
+	cfg    config
+	secret string
+	login  schoner.LoginResponse
+	conn   connector
+}
+
+// sameServer vergleicht zwei Serveradressen nach Ursprung (Schema, Host, Port ohne Standardport).
+func sameServer(a, b string) bool {
+	ua, err1 := url.Parse(strings.TrimSpace(a))
+	ub, err2 := url.Parse(strings.TrimSpace(b))
+	return err1 == nil && err2 == nil && ua.Host != "" && sameOrigin(ua, ub)
+}
+
+// connect koppelt bei Bedarf und meldet an:
+//   - ohne Geheimnis, aber mit Server und Verteilcode aus der Gruppenrichtlinie: koppeln (Name = Computername),
+//     speichern, dann anmelden;
+//   - meldet die Anmeldung "gesperrt" und nennt die Richtlinie einen Verteilcode (für denselben Server): einmal neu
+//     koppeln mit alter Kennung und altem Geheimnis (die alte Zeile wird ersetzt), dann anmelden.
+//
+// Der Aufruf sperrt nichts am PDH; logout wird hier nie verwendet.
+func connect(ctx context.Context, e connectEnv) session {
+	cfg, secret := e.cfg, e.secret
+	name := strings.TrimSpace(cfg.Name)
+	if name == "" {
+		name = e.name
+	}
+	if secret == "" {
+		if e.noSave || e.pol.Server == "" || e.pol.Code == "" {
+			return session{state: stateNotPaired}
+		}
+		c, err := e.dial(e.pol.Server)
+		if err != nil {
+			logf("Server aus der Richtlinie nicht nutzbar: %v", err)
+			return session{state: stateNotPaired}
+		}
+		pr, err := c.pair(ctx, e.pol.Code, name, e.osInfo, "", "")
+		if err != nil {
+			logf("Kopplung über die Richtlinie: %v", err)
+			return session{state: startState(false, err)}
+		}
+		cfg = config{Server: e.pol.Server, DeviceID: pr.DeviceID, Name: name, MainOnly: cfg.MainOnly}
+		secret = pr.Secret
+		if err := e.save(cfg, secret); err != nil {
+			logf("Einstellungen nicht gespeichert: %v", err)
+		}
+		logf("gekoppelt über die Richtlinie (Profil %q)", pr.Profile)
+	}
+	if cfg.Server == "" {
+		return session{state: stateNotPaired}
+	}
+	c, err := e.dial(cfg.Server)
+	if err != nil {
+		logf("Serveradresse nicht nutzbar: %v", err)
+		return session{state: stateNotPaired}
+	}
+	lr, err := c.login(ctx, secret, e.osInfo)
+	if errors.Is(err, errRevoked) && e.pol.Code != "" && !e.noSave && (e.pol.Server == "" || sameServer(e.pol.Server, cfg.Server)) {
+		pr, perr := c.pair(ctx, e.pol.Code, name, e.osInfo, cfg.DeviceID, secret)
+		if perr != nil {
+			logf("neue Kopplung nach Sperre: %v", perr)
+		} else {
+			cfg.DeviceID, cfg.Name = pr.DeviceID, name
+			secret = pr.Secret
+			if serr := e.save(cfg, secret); serr != nil {
+				logf("Einstellungen nicht gespeichert: %v", serr)
+			}
+			logf("nach Sperre neu gekoppelt (Profil %q)", pr.Profile)
+			lr, err = c.login(ctx, secret, e.osInfo)
+		}
+	}
+	if err != nil {
+		logf("Anmeldung: %v", err)
+	}
+	return session{state: startState(true, err), server: cfg.Server, cfg: cfg, secret: secret, login: lr, conn: c}
+}
+
+// maxPass ist die größte Länge des Ausweises, die das Programm als Cookie setzt.
+const maxPass = 4096
+
+// validPass: nur Zeichen, die in einem Cookie-Wert unverändert bleiben (Base64, URL-sicher, Punkt), 1 bis maxPass.
+func validPass(p string) bool {
+	if p == "" || len(p) > maxPass {
+		return false
+	}
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case strings.IndexByte("._~+/=-", c) >= 0:
+		default:
+			return false
+		}
+	}
+	return true
+}
