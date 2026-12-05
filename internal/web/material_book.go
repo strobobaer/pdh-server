@@ -812,7 +812,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 		return code, msg
 	}
 	if getUser(r).IsSystemUser { // Terminals buchen nur über „Material buchen“ (Schalter, Karte)
-		return http.StatusForbidden, "terminals buchen über die seite „material buchen“"
+		return http.StatusForbidden, "Terminals buchen über die Seite „Material buchen“"
 	}
 	perm := "inventory.book"
 	switch in.Type {
@@ -820,20 +820,20 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	case inventory.MovementCorrect, inventory.MovementInventory:
 		perm = "inventory.correct"
 	default:
-		return http.StatusBadRequest, "unbekannte oder nicht erlaubte buchungsart"
+		return http.StatusBadRequest, "unbekannte oder nicht erlaubte Buchungsart"
 	}
 	if !isUUIDString(in.PartID) || !isUUIDString(in.StorageNodeID) {
-		return http.StatusBadRequest, "teil und lagerort sind pflicht"
+		return http.StatusBadRequest, "Teil und Lagerort sind Pflicht"
 	}
 	transfer := in.Type == inventory.MovementTransfer
 	if transfer && !isUUIDString(in.ToStorageNodeID) {
 		return http.StatusBadRequest, "Umbuchen braucht einen Ziel-Lagerort"
 	}
 	if !h.bookAllowedAt(r, perm, in.PartID, in.StorageNodeID) { // Abteilung des Orts, ohne sie die der Anlage
-		return http.StatusForbidden, "keine berechtigung für diesen lagerort"
+		return http.StatusForbidden, "keine Berechtigung für diesen Lagerort"
 	}
 	if transfer && !h.bookAllowedAt(r, perm, in.PartID, in.ToStorageNodeID) {
-		return http.StatusForbidden, "keine berechtigung für den ziel-lagerort"
+		return http.StatusForbidden, "keine Berechtigung für den Ziel-Lagerort"
 	}
 	refs := []struct{ kind, id string }{{"fault", in.FaultID}, {"ticket", in.TicketID}, {"task", in.TaskID},
 		{"maintenance_task", in.MaintenanceTaskID}, {"infrastructure", in.InfrastructureID}}
@@ -843,7 +843,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 			continue
 		}
 		if kind != "" {
-			return http.StatusBadRequest, "höchstens ein bezug je buchung"
+			return http.StatusBadRequest, "höchstens ein Bezug je Buchung"
 		}
 		kind, id = x.kind, x.id
 	}
@@ -851,7 +851,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 		return 0, ""
 	}
 	if transfer || perm == "inventory.correct" {
-		return http.StatusBadRequest, "korrektur, inventur und umlagerung ohne bezug"
+		return http.StatusBadRequest, "Korrektur, Inventur und Umlagerung ohne Bezug"
 	}
 	target, ref := "record", kind+":"+id
 	if kind == "infrastructure" {
@@ -861,7 +861,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 		if code == 0 {
 			code = http.StatusBadRequest
 		}
-		return code, strings.ToLower(err.Error())
+		return code, err.Error()
 	}
 	return 0, ""
 }

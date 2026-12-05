@@ -919,8 +919,8 @@ func friendlyPartError(err error) string {
 	return plainErr(err)
 }
 
-// plainErr: Fehler für die Anzeige auf den Lagerseiten. Der Kern schreibt klein („position 2 (…): nicht genug
-// bestand“), hier steht ein großer Anfang; Texte der Datenbank werden zum allgemeinen Satz.
+// plainErr: Fehler für die Anzeige auf den Lagerseiten. Der Kern fängt klein an („nicht genug Bestand
+// am Lagerort“), hier steht ein großer Anfang; Texte der Datenbank werden zum allgemeinen Satz.
 func plainErr(err error) string { return upperFirst(database.UserError(err).Error()) }
 
 func formFloat(r *http.Request, key string) (float64, error) {

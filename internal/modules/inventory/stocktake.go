@@ -101,17 +101,17 @@ func (e *StocktakeError) Error() string { return e.Msg }
 
 var (
 	// ErrStocktakeClosed: Zählen, Ergänzen, Buchen und Abbrechen gehen nur an offenen Inventuren.
-	ErrStocktakeClosed error = &StocktakeError{http.StatusConflict, "inventur ist nicht mehr offen (schon gebucht oder abgebrochen)"}
+	ErrStocktakeClosed error = &StocktakeError{http.StatusConflict, "Inventur ist nicht mehr offen (schon gebucht oder abgebrochen)"}
 
 	// ErrStocktakeChanged: An der Zeile steht ein anderes Teil oder eine andere gezählte Menge, als
 	// der Absender sieht.
-	ErrStocktakeChanged error = &StocktakeError{http.StatusConflict, "die zeile wurde inzwischen geändert – bitte die zählliste neu laden"}
+	ErrStocktakeChanged error = &StocktakeError{http.StatusConflict, "die Zeile wurde inzwischen geändert – bitte die Zählliste neu laden"}
 
-	errStocktakeRange error = &StocktakeError{http.StatusConflict, "der bereich hat sich gerade geändert – bitte erneut anlegen"}
+	errStocktakeRange error = &StocktakeError{http.StatusConflict, "der Bereich hat sich gerade geändert – bitte erneut anlegen"}
 
-	errStocktakeNotFound error = &StocktakeError{http.StatusNotFound, "inventur nicht gefunden"}
-	errStocktakeNoPart   error = &StocktakeError{http.StatusBadRequest, "ersatzteil nicht gefunden"}
-	errStocktakeDouble   error = &StocktakeError{http.StatusBadRequest, "das ersatzteil steht an diesem lagerort schon in der zählliste"}
+	errStocktakeNotFound error = &StocktakeError{http.StatusNotFound, "Inventur nicht gefunden"}
+	errStocktakeNoPart   error = &StocktakeError{http.StatusBadRequest, "Ersatzteil nicht gefunden"}
+	errStocktakeDouble   error = &StocktakeError{http.StatusBadRequest, "das Ersatzteil steht an diesem Lagerort schon in der Zählliste"}
 )
 
 // StocktakeRowError: Ablehnung einer Zeile beim Zählen (Row ab 1, Stelle in der Eingabe). Die
@@ -121,7 +121,7 @@ type StocktakeRowError struct {
 	Err error
 }
 
-func (e *StocktakeRowError) Error() string { return fmt.Sprintf("zeile %d: %v", e.Row, e.Err) }
+func (e *StocktakeRowError) Error() string { return fmt.Sprintf("Zeile %d: %v", e.Row, e.Err) }
 func (e *StocktakeRowError) Unwrap() error { return e.Err }
 
 func stocktakeBad(msg string) error { return &StocktakeError{http.StatusBadRequest, msg} }
@@ -190,7 +190,7 @@ func resolveRange(ctx context.Context, q rangeQuerier, fromNodeID, toNodeID stri
 			}
 		}
 		if err != nil {
-			return nil, stocktakeBad("lagerort '" + which + "' nicht gefunden")
+			return nil, stocktakeBad("Lagerort '" + which + "' nicht gefunden")
 		}
 		return parent, nil
 	}
@@ -242,7 +242,7 @@ func resolveRange(ctx context.Context, q rangeQuerier, fromNodeID, toNodeID stri
 		}
 	}
 	if fromIdx == -1 || toIdx == -1 {
-		return nil, stocktakeBad("lagerorte konnten in der geschwisterliste nicht gefunden werden")
+		return nil, stocktakeBad("Lagerorte konnten in der Geschwisterliste nicht gefunden werden")
 	}
 	if fromIdx > toIdx {
 		fromIdx, toIdx = toIdx, fromIdx
@@ -285,14 +285,14 @@ func sameNodes(a, b []rangeNode) bool {
 // sein – ausblenden und löschen nehmen dieselbe Sperre geteilt (storage.GuardStocktake).
 func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toNodeID, userID string, check func(nodeIDs []string) error) (*StocktakeSession, []*StocktakeItem, error) {
 	if check == nil {
-		return nil, nil, errors.New("inventur anlegen: prüfung der rechte fehlt")
+		return nil, nil, errors.New("Inventur anlegen: Prüfung der Rechte fehlt")
 	}
 	nodes, err := resolveRange(ctx, r.db, fromNodeID, toNodeID)
 	if err != nil {
 		return nil, nil, err
 	}
 	if len(nodes) == 0 {
-		return nil, nil, stocktakeBad("im gewählten bereich wurden keine lagerorte gefunden")
+		return nil, nil, stocktakeBad("im gewählten Bereich wurden keine Lagerorte gefunden")
 	}
 	ids := make([]string, len(nodes))
 	for i, n := range nodes {
@@ -359,7 +359,7 @@ func (r *Repository) CreateStocktakeSession(ctx context.Context, fromNodeID, toN
 		return nil, nil, err
 	}
 	if locked {
-		return nil, nil, stocktakeBad("mindestens ein lagerort im gewählten bereich ist bereits durch eine laufende inventur gesperrt")
+		return nil, nil, stocktakeBad("mindestens ein Lagerort im gewählten Bereich ist bereits durch eine laufende Inventur gesperrt")
 	}
 
 	session := &StocktakeSession{FromNodeID: fromNodeID, ToNodeID: toNodeID, Status: StocktakeOpen, CreatedBy: userID}
@@ -591,7 +591,7 @@ func (r *Repository) SubmitCounts(ctx context.Context, sessionID string, items [
 			it := byID[normID(in.ItemID)]
 			var err error
 			if it != nil && done[it.ID] { // vor dem Vergleich mit SeenPartID: die erste kann das Teil geändert haben
-				err = stocktakeBad("die zeile kommt mehrfach vor")
+				err = stocktakeBad("die Zeile kommt mehrfach vor")
 			} else {
 				err = checkStocktakeCount(rows, it, in, known)
 			}
@@ -621,7 +621,7 @@ func (in CountItemInput) assigns() string {
 // ordnet in it das Teil zu. known: vorhandene Teile (lockStocktakeParts).
 func checkStocktakeCount(rows []*StocktakeItem, it *StocktakeItem, in CountItemInput, known map[string]bool) error {
 	if it == nil {
-		return stocktakeBad("die zeile gehört nicht zu dieser inventur")
+		return stocktakeBad("die Zeile gehört nicht zu dieser Inventur")
 	}
 	if in.CountedQty == nil {
 		return nil
@@ -637,7 +637,7 @@ func checkStocktakeCount(rows []*StocktakeItem, it *StocktakeItem, in CountItemI
 		return stocktakeBad(err.Error())
 	}
 	if *in.CountedQty < 0 {
-		return stocktakeBad("menge darf nicht negativ sein")
+		return stocktakeBad("Menge darf nicht negativ sein")
 	}
 	part := in.assigns()
 	if err := checkSeenQty(it.CountedQty, in.SeenCountedQty, *in.CountedQty, part == "" || stocktakePartID(part) == now); err != nil {
@@ -667,7 +667,7 @@ func checkSeenQty(stored *float64, seen *string, sent float64, samePart bool) er
 	}
 	q, err := strconv.ParseFloat(text, 64)
 	if err != nil || checkQty(q) != nil {
-		return stocktakeBad("gesehene menge ungültig")
+		return stocktakeBad("gesehene Menge ungültig")
 	}
 	if stored == nil || !same(*stored, q) && !(samePart && same(*stored, sent)) {
 		return ErrStocktakeChanged
@@ -683,7 +683,7 @@ func assignStocktakePart(rows []*StocktakeItem, it *StocktakeItem, partID string
 	case it.PartID != nil && *it.PartID == partID:
 		return nil
 	case it.PartID != nil && it.ExpectedQty != 0:
-		return stocktakeBad("hier wird ein anderes teil gezählt – bitte das gefundene teil am lagerort ergänzen")
+		return stocktakeBad("hier wird ein anderes Teil gezählt – bitte das gefundene Teil am Lagerort ergänzen")
 	case !known[partID]:
 		return errStocktakeNoPart
 	case stocktakeHas(rows, partID, it.StorageNodeID):
@@ -714,7 +714,7 @@ func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNod
 			}
 		}
 		if !inSession {
-			return stocktakeBad("der lagerort gehört nicht zu dieser inventur")
+			return stocktakeBad("der Lagerort gehört nicht zu dieser Inventur")
 		}
 		part := stocktakePartID(partID)
 		if part == "" {
@@ -760,7 +760,7 @@ func (r *Repository) AddStocktakeItem(ctx context.Context, sessionID, storageNod
 // Sperrreihenfolge: Inventursperre geteilt, Inventur, Zeilen, Teile sortiert, Lagerplätze.
 func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID, userID string, check func([]PartAtNode) error) error {
 	if check == nil {
-		return errors.New("inventur buchen: prüfung der rechte fehlt")
+		return errors.New("Inventur buchen: Prüfung der Rechte fehlt")
 	}
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -779,7 +779,7 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 	}
 	for _, it := range items {
 		if it.CountedQty == nil {
-			return stocktakeBad("es sind noch nicht alle positionen gezählt worden")
+			return stocktakeBad("es sind noch nicht alle Positionen gezählt worden")
 		}
 	}
 	for _, it := range items {
@@ -788,7 +788,7 @@ func (r *Repository) BookStocktakeSessionChecked(ctx context.Context, sessionID,
 			if err := tx.QueryRow(ctx, `SELECT name FROM storage_nodes WHERE id = $1`, it.StorageNodeID).Scan(&name); err != nil {
 				return err
 			}
-			return stocktakeBad("am lagerort " + name + " wurde eine menge ohne ersatzteil gezählt – bitte ein teil zuordnen oder 0 eintragen")
+			return stocktakeBad("am Lagerort " + name + " wurde eine Menge ohne Ersatzteil gezählt – bitte ein Teil zuordnen oder 0 eintragen")
 		}
 	}
 	if err := check(StocktakeBookPairs(items)); err != nil {
@@ -927,7 +927,7 @@ func (s *Service) BookRefusal(ctx context.Context, sessionID string, err error, 
 		lerr = hide(items)
 	}
 	if lerr != nil || slices.ContainsFunc(items, func(it *StocktakeItem) bool { return it.PartHidden }) {
-		return &StocktakeError{http.StatusConflict, "ein ersatzteil oder lagerplatz dieser inventur ist gesperrt – keine buchung möglich"}
+		return &StocktakeError{http.StatusConflict, "ein Ersatzteil oder Lagerplatz dieser Inventur ist gesperrt – keine Buchung möglich"}
 	}
 	return err
 }
@@ -953,7 +953,7 @@ func stocktakeFail(w http.ResponseWriter, err error) {
 		return
 	}
 	log.Error().Err(err).Str("component", "lager").Msg("inventur")
-	response.Error(w, http.StatusInternalServerError, "die inventur ist gerade nicht erreichbar – bitte erneut versuchen")
+	response.Error(w, http.StatusInternalServerError, "die Inventur ist gerade nicht erreichbar – bitte erneut versuchen")
 }
 
 // stocktakeNames: „von“ und „bis“ nur für Orte beim Namen, die die Person sehen darf (StocktakeNames).

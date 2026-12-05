@@ -317,14 +317,14 @@ func (s *Service) resolveFrom(ctx context.Context, faultID, from, resolution, ro
 		return err
 	}
 	if !noPartsNeeded && len(pendingParts) == 0 {
-		return fmt.Errorf(`bitte verwendete ersatzteile erfassen oder "keine teile benötigt" bestätigen`)
+		return fmt.Errorf(`bitte verwendete Ersatzteile erfassen oder "keine Teile benötigt" bestätigen`)
 	}
 
 	// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
 	// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 	if invService != nil {
 		if err := invService.ConsumeReservations(ctx, "fault", faultID); err != nil {
-			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
+			return fmt.Errorf("Reservierungen konnten nicht verbucht werden: %w", err)
 		}
 	}
 	// Merkliste leeren, Teile buchen (Warenausgang) und die Störung abschließen in EINER
@@ -367,7 +367,7 @@ func (s *Service) resolveFrom(ctx context.Context, faultID, from, resolution, ro
 				StorageNodeID: pp.StorageNodeID, Reference: "Störung " + faultID, FaultID: faultID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
-				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
+				return fmt.Errorf("Buchung für Ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
 			booked = append(booked, m)
 		}

@@ -31,7 +31,7 @@ func (f PendingPartCheck) Reserve(r *http.Request, id, partID, nodeID string) (i
 	case f == nil:
 		return http.StatusServiceUnavailable, pendingNotWired
 	case normID(partID) == "" || normID(nodeID) == "":
-		return http.StatusBadRequest, "ersatzteil und lagerort sind pflicht"
+		return http.StatusBadRequest, "Ersatzteil und Lagerort sind Pflicht"
 	}
 	return f(r, id, partID, nodeID)
 }
@@ -61,7 +61,7 @@ var (
 	// ErrRecordArchived: archivierte Vorgänge sind schreibgeschützt.
 	ErrRecordArchived = &RecordError{http.StatusLocked, archive.BlockText}
 	// ErrPendingUnknown: Den Eintrag gibt es nicht oder er gehört zu einem anderen Vorgang.
-	ErrPendingUnknown = &RecordError{http.StatusNotFound, "reservierung nicht gefunden"}
+	ErrPendingUnknown = &RecordError{http.StatusNotFound, "Reservierung nicht gefunden"}
 )
 
 // RecordState prüft, ob der Vorgang für Material offen ist: nil, ErrRecordUnknown, ErrRecordArchived
@@ -73,7 +73,7 @@ func RecordState(ctx context.Context, q archive.Querier, kind, id string) error 
 func recordState(ctx context.Context, q archive.Querier, kind, id, lock string) error {
 	k, ok := archive.Kinds[kind]
 	if !ok {
-		return errors.New("unbekannte vorgangsart " + kind)
+		return errors.New("unbekannte Vorgangsart " + kind)
 	}
 	if uuid.Validate(id) != nil {
 		return ErrRecordUnknown
@@ -111,7 +111,7 @@ func lockOpenRecord(ctx context.Context, tx pgx.Tx, kind, id string) error {
 func LockRecord(ctx context.Context, tx pgx.Tx, kind, id string) error {
 	k, ok := archive.Kinds[kind]
 	if !ok {
-		return errors.New("unbekannte vorgangsart " + kind)
+		return errors.New("unbekannte Vorgangsart " + kind)
 	}
 	_, err := tx.Exec(ctx, `SELECT 1 FROM `+k.Table+` WHERE id = $1::uuid FOR NO KEY UPDATE`, id)
 	return err

@@ -16,7 +16,7 @@ import (
 // nach dem Commit mit PublishBooked.
 func (s *Service) BookInTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput, userID string) (*StockMovement, error) {
 	if strings.TrimSpace(in.StorageNodeID) == "" {
-		return nil, fmt.Errorf("lagerort ist pflicht")
+		return nil, fmt.Errorf("Lagerort ist Pflicht")
 	}
 	in.PartID, in.StorageNodeID = normID(in.PartID), normID(in.StorageNodeID)
 	// geteilte Inventursperre in der Transaktion des Aufrufers (gilt bis zu deren Ende)
@@ -25,7 +25,7 @@ func (s *Service) BookInTx(ctx context.Context, tx pgx.Tx, in *BookMovementInput
 		return nil, err
 	}
 	if locked {
-		return nil, fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
+		return nil, fmt.Errorf("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 	if err := checkMove(in); err != nil {
 		return nil, err

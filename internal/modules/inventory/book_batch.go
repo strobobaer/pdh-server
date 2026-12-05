@@ -65,7 +65,7 @@ const MaxQty = 1_000_000
 // checkQty: endliche Zahl, nicht größer als MaxQty.
 func checkQty(q float64) error {
 	if math.IsNaN(q) || math.IsInf(q, 0) || math.Abs(q) > MaxQty {
-		return fmt.Errorf("menge ungültig (höchstens %d)", MaxQty)
+		return fmt.Errorf("Menge ungültig (höchstens %d)", MaxQty)
 	}
 	return nil
 }
@@ -75,40 +75,40 @@ func lockPart(ctx context.Context, tx pgx.Tx, partID string) error {
 	var x int
 	err := tx.QueryRow(ctx, `SELECT 1 FROM spare_parts WHERE id = $1 FOR UPDATE`, partID).Scan(&x)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errors.New("ersatzteil nicht gefunden")
+		return errors.New("Ersatzteil nicht gefunden")
 	}
 	return err
 }
 
 // errOneSidedTransfer: Umlagerungen bucht nur Transfer (Quelle und Ziel zusammen). Bis 0.82.102
 // buchte die Art „transfer“ über Book und BookBatch nur die Quelle ab.
-var errOneSidedTransfer = errors.New("umlagerungen brauchen quell- und ziel-lagerort (umbuchen)")
+var errOneSidedTransfer = errors.New("Umlagerungen brauchen Quell- und Ziel-Lagerort (umbuchen)")
 
 // checkMove: Prüfungen für Book, BookInTx-Aufrufer über Book und BookBatch (ohne Inventursperre,
 // die prüft die Transaktion).
 func checkMove(in *BookMovementInput) error {
 	if strings.TrimSpace(in.PartID) == "" || strings.TrimSpace(in.StorageNodeID) == "" {
-		return fmt.Errorf("lagerort ist pflicht")
+		return fmt.Errorf("Lagerort ist Pflicht")
 	}
 	if err := checkQty(in.Qty); err != nil {
 		return err
 	}
 	if in.Type == MovementReserve || in.Type == MovementUnreserve {
-		return fmt.Errorf("reservierungen werden über den vorgang gebucht")
+		return fmt.Errorf("Reservierungen werden über den Vorgang gebucht")
 	}
 	switch in.Type {
 	case MovementTransfer:
 		return errOneSidedTransfer
 	case MovementIn, MovementOut:
 		if in.Qty <= 0 {
-			return fmt.Errorf("menge muss größer als 0 sein")
+			return fmt.Errorf("Menge muss größer als 0 sein")
 		}
 	case MovementCorrect, MovementInventory:
 		if in.Qty < 0 {
-			return fmt.Errorf("menge darf nicht negativ sein")
+			return fmt.Errorf("Menge darf nicht negativ sein")
 		}
 	default:
-		return fmt.Errorf("unbekannte buchungsart %q", string(in.Type))
+		return fmt.Errorf("unbekannte Buchungsart %q", string(in.Type))
 	}
 	return nil
 }
@@ -118,16 +118,16 @@ func checkReserve(in *ReserveInput) error {
 		return err
 	}
 	if in.PartID == "" || in.StorageNodeID == "" {
-		return errors.New("ersatzteil und lagerort sind pflicht")
+		return errors.New("Ersatzteil und Lagerort sind Pflicht")
 	}
 	if in.RefID == "" {
-		return errors.New("vorgang ist pflicht")
+		return errors.New("Vorgang ist Pflicht")
 	}
 	if err := checkQty(in.Qty); err != nil {
 		return err
 	}
 	if in.Qty <= 0 {
-		return errors.New("menge muss größer als 0 sein")
+		return errors.New("Menge muss größer als 0 sein")
 	}
 	return nil
 }
@@ -181,7 +181,7 @@ func (s *Service) BookBatch(ctx context.Context, items []BatchItem, userID strin
 // BookBatchWith: wie BookBatch, mit Zusätzen (BookBatchOpts).
 func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID string, opts BookBatchOpts) ([]BatchResult, error) {
 	if len(items) == 0 {
-		return nil, errors.New("keine position")
+		return nil, errors.New("keine Position")
 	}
 	for _, it := range items {
 		normalizeItem(it)
@@ -190,14 +190,14 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 		var err error
 		switch {
 		case (it.Move == nil) == (it.Reserve == nil):
-			err = errors.New("ungültige position")
+			err = errors.New("ungültige Position")
 		case it.Move != nil:
 			err = checkMove(it.Move)
 		default:
 			err = checkReserve(it.Reserve)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("position %d: %w", i+1, err)
+			return nil, fmt.Errorf("Position %d: %w", i+1, err)
 		}
 	}
 	order := make([]int, len(items))
@@ -232,7 +232,7 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 		if p, _ := items[i].key(); !locked[p] {
 			locked[p] = true
 			if err := lockPart(ctx, tx, p); err != nil {
-				return nil, fmt.Errorf("position %d: %w", i+1, err)
+				return nil, fmt.Errorf("Position %d: %w", i+1, err)
 			}
 		}
 	}
@@ -245,12 +245,12 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 			return nil, err
 		}
 		if locked {
-			return nil, fmt.Errorf("position %d: dieser lagerort ist aktuell durch eine laufende inventur gesperrt", i+1)
+			return nil, fmt.Errorf("Position %d: dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt", i+1)
 		}
 		if it.Reserve != nil {
 			id, m, err := reserveTx(ctx, tx, it.Reserve, userID)
 			if err != nil {
-				return nil, fmt.Errorf("position %d: %w", i+1, err)
+				return nil, fmt.Errorf("Position %d: %w", i+1, err)
 			}
 			res[i] = BatchResult{Move: m, ReservationID: id}
 			continue
@@ -263,7 +263,7 @@ func (s *Service) BookBatchWith(ctx context.Context, items []BatchItem, userID s
 			NoNegative: in.NoNegative, CreatedBy: userID,
 		}
 		if err := bookTx(ctx, tx, m); err != nil {
-			return nil, fmt.Errorf("position %d: %w", i+1, err)
+			return nil, fmt.Errorf("Position %d: %w", i+1, err)
 		}
 		res[i] = BatchResult{Move: m}
 	}
@@ -293,7 +293,7 @@ func reserveTx(ctx context.Context, tx pgx.Tx, in *ReserveInput, userID string) 
 		return "", nil, err
 	}
 	if free < in.Qty {
-		return "", nil, fmt.Errorf("nicht genug bestand am lagerort (frei: %s)", fmtQty(free))
+		return "", nil, fmt.Errorf("nicht genug Bestand am Lagerort (frei: %s)", fmtQty(free))
 	}
 	var id string
 	if err := tx.QueryRow(ctx, `INSERT INTO `+k.table+` (id, `+k.refCol+`, part_id, storage_node_id, qty, created_by, reserved)

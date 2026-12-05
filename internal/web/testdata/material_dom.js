@@ -128,7 +128,7 @@ const cases = {
     await p.last().answer(403, no('Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen.'));
     eq('Servertext', p.msg(), 'Aus diesem Lagerort darfst du für diesen Vorgang kein Material nehmen.'); eq('Menge bleibt', p.at('qty').value, '2,5'); eq('Ort bleibt', p.at('loc').value, 'n1'); has('Teil bleibt', p.at('sel').textContent, 'Lager'); eq('nicht fertig', p.done, '');
     p.at('qty').value = '0.25'; p.key('Enter', p.at('qty')); await tick(); eq('Punkt, Enter', p.last().body.qty, 0.25);
-    await p.last().answer(400, no('nicht genug bestand am lagerplatz (vorhanden: 0.1)')); eq('beginnt groß', p.msg(), 'Nicht genug bestand am lagerplatz (vorhanden: 0.1)');
+    await p.last().answer(400, no('nicht genug Bestand am Lagerplatz (vorhanden: 0.1)')); eq('beginnt groß', p.msg(), 'Nicht genug Bestand am Lagerplatz (vorhanden: 0.1)');
     p.at('go').click(); await tick(); await p.last().answer(503, 'Wartung läuft, bitte später.'); eq('Klartext', p.msg(), 'Wartung läuft, bitte später.');
     p.at('go').click(); await tick(); await p.last().answer(201, { success: true, data: { id: 'x' } });
     eq('fertig', p.done, 'maintenance:m1 true'); eq('leer für das nächste Teil', p.at('sel').hidden + ' ' + p.at('qty').value, 'true 1'); has('Meldung', p.msg(), 'Reserviert'); eq('Fokus', p.body.activeElement === p.at('q'), true);
@@ -152,7 +152,7 @@ const cases = {
     const c = await go(); eq('kein Netz: dieselbe', c.once, a.once); await c.answer(502, '<html>Bad Gateway');
     p.at('qty').value = '2'; const d = await go(); eq('andere Menge: neue', d.once !== a.once, true); await p.wait(60000);
     p.at('loc').value = 'n2'; const e = await go(); eq('anderer Ort: neue', e.once !== d.once, true); await p.wait(60000);
-    const f = await go(); eq('wieder dieselbe', f.once, e.once); await f.answer(400, no('nicht genug bestand'));
+    const f = await go(); eq('wieder dieselbe', f.once, e.once); await f.answer(400, no('nicht genug Bestand'));
     const g = await go(); eq('nach einer Antwort: neue', g.once !== f.once, true); await g.answer(201, { success: true, data: { id: 'x' } }); eq('fertig', p.done.pop(), 'fault:f1 true');
     await find(); p.at('qty').value = '2'; const h = await go(); eq('zweite gewollte Buchung: neue', h.once !== g.once, true); await p.wait(60000);
     p.open('ticket', 't1'); await find(); p.at('qty').value = '2'; eq('anderer Vorgang: neue', (await go()).once !== h.once, true);
