@@ -583,10 +583,6 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 	slidesBack(w, r, "saved")
 }
 
-// saverSlidesChanged: Freigabe oder Inhalt einer Folie hat sich geändert (wird aus notifySlideTerminals gerufen, also bei
-// jedem Anlegen, Ändern, Löschen, Verschieben und Freigeben). Der Zwischenspeicher des Schoners (Aufgabe 7) hängt sich hier ein.
-func (h *Handler) saverSlidesChanged() {}
-
 // slideReleaseText: Klartext für den Verlauf.
 func slideReleaseText(on bool) string {
 	if on {

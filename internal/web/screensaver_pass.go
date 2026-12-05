@@ -81,7 +81,8 @@ func saverPassValid(dev, lk, lfp string, lku, exp int64) bool {
 }
 
 // issueSaverPass stellt einen Ausweis aus (HS256 mit dem Geheimnis des Servers). Die Frist der Sperre
-// wird auf den Ablauf begrenzt. Abgelaufene oder unstimmige Angaben werden nicht ausgestellt.
+// wird auf den Ablauf und auf saverLockMaxLife begrenzt. Abgelaufene oder unstimmige Angaben und eine Laufzeit
+// über saverPassMaxLife werden nicht ausgestellt.
 func (h *Handler) issueSaverPass(p saverPass) (string, error) {
 	if h.jwtSecret == "" {
 		return "", errors.New("schoner-ausweis: kein geheimnis")
@@ -90,13 +91,16 @@ func (h *Handler) issueSaverPass(p saverPass) (string, error) {
 	if p.Exp.IsZero() || p.Exp.Unix() <= now.Unix() {
 		return "", errors.New("schoner-ausweis: ablauf fehlt oder ist vorbei")
 	}
+	if p.Exp.Sub(now) > saverPassMaxLife {
+		return "", errors.New("schoner-ausweis: laufzeit über der obergrenze")
+	}
 	exp := p.Exp.Unix()
 	var lku int64
 	if p.LockUser != "" {
 		if p.LockUntil.IsZero() {
 			return "", errors.New("schoner-ausweis: sperre ohne frist")
 		}
-		lku = min(p.LockUntil.Unix(), exp)
+		lku = min(p.LockUntil.Unix(), exp, now.Add(saverLockMaxLife).Unix())
 	} else if !p.LockUntil.IsZero() {
 		return "", errors.New("schoner-ausweis: frist ohne gesperrte person")
 	}
@@ -131,7 +135,8 @@ func saverPassInt(v any) (int64, bool) {
 
 // parseSaverPass prüft einen Ausweis: nur HS256 mit dem Geheimnis des Servers, scope "schoner", kein sub
 // und keine fremden Angaben, Ablauf Pflicht und nicht vorbei, Ausstellung nicht mehr als saverPassSkew in
-// der Zukunft, Angaben stimmig. ok = false bei allem anderen.
+// der Zukunft, Laufzeit höchstens saverPassMaxLife und Sperre höchstens saverLockMaxLife ab der Ausstellung
+// (je plus saverPassSkew), Angaben stimmig. ok = false bei allem anderen.
 func (h *Handler) parseSaverPass(raw string) (saverPass, bool) {
 	if h.jwtSecret == "" || raw == "" || len(raw) > saverPassMaxLen {
 		return saverPass{}, false
@@ -171,6 +176,11 @@ func (h *Handler) parseSaverPass(raw string) (saverPass, bool) {
 	}
 	now := time.Now()
 	if exp <= now.Unix() || time.Unix(iat, 0).After(now.Add(saverPassSkew)) || !saverPassValid(dev, lk, lfp, lku, exp) {
+		return saverPass{}, false
+	}
+	// harte Obergrenzen ab der Ausstellung (Laufzeit 24 h, Sperre 480 min), auch für einen gültig signierten Ausweis
+	maxSkew := int64(saverPassSkew / time.Second)
+	if exp-iat > int64(saverPassMaxLife/time.Second)+maxSkew || (lk != "" && lku-iat > int64(saverLockMaxLife/time.Second)+maxSkew) {
 		return saverPass{}, false
 	}
 	p := saverPass{Device: dev, LockUser: lk, LockFP: lfp, Exp: time.Unix(exp, 0)}

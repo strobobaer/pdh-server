@@ -5,9 +5,15 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/tls"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -425,15 +431,32 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 			t.Errorf("sessionUser (%s): angenommen", via)
 		}
 	}
-	// 2. authMiddleware (alle Seiten, auch Leitstand-Fertigmeldung und Terminal)
+	// 2. authMiddleware (alle Seiten, auch Leitstand-Fertigmeldung und Terminal). Die Wege unter /schoner stehen
+	// nicht mehr in der Liste: Seit Aufgabe 7 lässt authMiddleware sie ohne Sitzung durch (saverPublicPath), sie
+	// prüfen selbst – Daten nur mit dem Ausweis im Cookie pdh_saver, nie aus pdh_token, Bearer oder Abfrage
+	// (TestSaverRoutesOutsideAuth, TestSaverStartRefusals). Dass authMiddleware dabei keinen Benutzer setzt, prüft
+	// der Teil 2b unten.
 	for _, path := range []string{"/tickets", "/api/v1/tickets", "/terminal", "/terminal/vorgaenge", "/a/" + rid,
-		"/complete/ticket/" + rid, "/complete/ticket/" + rid + "/steps/1", "/schoner", "/global/"} {
+		"/complete/ticket/" + rid, "/complete/ticket/" + rid + "/steps/1", "/schoner/geraet", "/global/"} {
 		for _, via := range vias {
 			called := false
 			w := httptest.NewRecorder()
 			h.authMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })).ServeHTTP(w, req("GET", path, via))
 			if called || w.Code == http.StatusOK {
 				t.Errorf("authMiddleware %s (%s): durchgelassen, %d", path, via, w.Code)
+			}
+		}
+	}
+	// 2b. Die öffentlichen Wege unter /schoner: authMiddleware reicht sie durch, aber nie mit einem Benutzer
+	for _, path := range []string{"/schoner", "/schoner/slides.json", "/schoner/start"} {
+		for _, via := range vias {
+			var got *users.User
+			w := httptest.NewRecorder()
+			h.authMiddleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+				got, _ = r.Context().Value("user").(*users.User)
+			})).ServeHTTP(w, req("GET", path, via))
+			if got != nil {
+				t.Errorf("authMiddleware %s (%s): Benutzer %q gesetzt", path, via, got.ID)
 			}
 		}
 	}
@@ -546,5 +569,156 @@ func TestSaverPassRejectedByEveryChecker(t *testing.T) {
 		if _, ok := h.terminalBearer(w, req("GET", "/api/terminal/v1/device", via)); ok || w.Code != http.StatusUnauthorized {
 			t.Errorf("terminalBearer (%s): %d", via, w.Code)
 		}
+	}
+}
+
+// Obergrenzen des Ausweises: Laufzeit höchstens 24 h, Sperrfrist höchstens 480 min ab Ausstellung (je plus die
+// Uhren-Toleranz) – auch ein mit dem Geheimnis signierter Ausweis mit längerer Laufzeit gilt nicht; der
+// Aussteller stellt keinen solchen aus und kürzt die Sperrfrist.
+func TestSaverPassLifetimeCap(t *testing.T) {
+	h := &Handler{jwtSecret: saverTestSecret}
+	now := time.Now()
+	base := saverTestClaims(now)
+	for _, c := range []struct {
+		name string
+		c    jwt.MapClaims
+		ok   bool
+	}{
+		{"24 h", saverWith(base, "exp", now.Add(24*time.Hour).Unix()), true},
+		{"24 h plus Toleranz", saverWith(base, "exp", now.Add(24*time.Hour+saverPassSkew).Unix()), true},
+		{"über 24 h", saverWith(base, "exp", now.Add(24*time.Hour+saverPassSkew+time.Minute).Unix()), false},
+		{"ein Jahr", saverWith(base, "exp", now.Add(365*24*time.Hour).Unix()), false},
+		{"Ausstellung lange her", saverWith(base, "iat", now.Add(-25*time.Hour).Unix()), false},
+		{"Sperre 480 min", saverWith(base, "exp", now.Add(9*time.Hour).Unix(), "lku", now.Add(480*time.Minute).Unix()), true},
+		{"Sperre über 480 min", saverWith(base, "exp", now.Add(9*time.Hour).Unix(), "lku", now.Add(480*time.Minute+saverPassSkew+time.Minute).Unix()), false},
+		{"ohne Sperre lange Laufzeit", saverWith(base, "lk", "", "lfp", "", "lku", 0, "exp", now.Add(30*time.Hour).Unix()), false},
+	} {
+		if _, ok := h.parseSaverPass(saverHS256(t, c.c)); ok != c.ok {
+			t.Errorf("%s: angenommen=%v, want %v", c.name, ok, c.ok)
+		}
+	}
+	fp := strings.Repeat("c", 64)
+	if s, err := h.issueSaverPass(saverPass{Exp: now.Add(25 * time.Hour)}); err == nil || s != "" {
+		t.Error("Ausweis über 24 h ausgestellt")
+	}
+	raw, err := h.issueSaverPass(saverPass{LockUser: "u1", LockFP: fp, LockUntil: now.Add(20 * time.Hour), Exp: now.Add(20 * time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := h.parseSaverPass(raw)
+	if !ok || p.LockUntil.After(now.Add(480*time.Minute+time.Second)) || p.LockUntil.Before(now.Add(479*time.Minute)) {
+		t.Fatalf("Sperrfrist nicht auf 480 min gekürzt: %+v ok=%v", p, ok)
+	}
+}
+
+// jwtCheckSites: alle Stellen außerhalb von Tests, die ein JWT prüfen (Datei: Funktion). Jede ist in
+// TestSaverPassRejectedByEveryChecker abgedeckt (bzw. ist der Parser des Ausweises selbst).
+var jwtCheckSites = map[string]string{
+	"internal/web/dept_scope.go:apiTokenClaims":                   "Teil 4 (apiTokenUser) und 5",
+	"internal/web/global_dashboard_complete.go:boardCompleteClaims": "Teil 3",
+	"internal/web/handler.go:tokenDevice":                         "Teil 1",
+	"internal/web/handler.go:parseSessionToken":                   "Teil 1 und 2",
+	"internal/web/handler.go:OverrideLogoutWeb":                   "Teil 6",
+	"internal/web/password_policy.go:pwChangeUser":                "Teil 7",
+	"internal/web/terminal_location.go:terminalUserID":            "Teil 6",
+	"pkg/middleware/middleware.go:Auth":                           "Teil 5",
+	"internal/web/screensaver_pass.go:parseSaverPass":             "der Ausweis selbst",
+}
+
+// Wächter: Kommt eine neue Stelle hinzu, die ein JWT prüft (jwt.Parse, jwt.ParseWithClaims, jwt.NewParser,
+// ParseWithClaims/ParseUnverified an einem Parser) oder eine andere JWT-Bibliothek, muss sie in
+// TestSaverPassRejectedByEveryChecker aufgenommen und hier eingetragen werden – sonst könnte sie den Ausweis
+// als Anmeldung annehmen.
+func TestJWTCheckSitesKnown(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	fset := token.NewFileSet()
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		name := d.Name()
+		if d.IsDir() {
+			if path != root && (strings.HasPrefix(name, ".") || name == "vendor" || name == "node_modules" || name == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		jwtName := ""
+		for _, imp := range f.Imports {
+			p := strings.Trim(imp.Path.Value, `"`)
+			low := strings.ToLower(p)
+			if p == "github.com/golang-jwt/jwt/v5" {
+				jwtName = "jwt"
+				if imp.Name != nil {
+					jwtName = imp.Name.Name
+				}
+			} else if strings.Contains(low, "jwt") || strings.Contains(low, "jose") || strings.Contains(low, "paseto") {
+				t.Errorf("%s: weitere Token-Bibliothek %q – Prüfstellen in TestSaverPassRejectedByEveryChecker aufnehmen", rel, p)
+			}
+		}
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok {
+				continue
+			}
+			ast.Inspect(fn, func(n ast.Node) bool {
+				call, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				hit := false
+				if id, ok := sel.X.(*ast.Ident); ok && jwtName != "" && id.Name == jwtName &&
+					(strings.HasPrefix(sel.Sel.Name, "Parse") || sel.Sel.Name == "NewParser") {
+					hit = true
+				}
+				if sel.Sel.Name == "ParseWithClaims" || sel.Sel.Name == "ParseUnverified" {
+					hit = true
+				}
+				if hit {
+					found[rel+":"+fn.Name.Name] = true
+				}
+				return true
+			})
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var unknown, gone []string
+	for k := range found {
+		if _, ok := jwtCheckSites[k]; !ok {
+			unknown = append(unknown, k)
+		}
+	}
+	for k := range jwtCheckSites {
+		if !found[k] {
+			gone = append(gone, k)
+		}
+	}
+	sort.Strings(unknown)
+	sort.Strings(gone)
+	for _, k := range unknown {
+		t.Errorf("neue Stelle prüft ein JWT: %s – in TestSaverPassRejectedByEveryChecker aufnehmen (der Schoner-Ausweis darf dort nicht als Anmeldung gelten) und in jwtCheckSites eintragen", k)
+	}
+	for _, k := range gone {
+		t.Errorf("Stelle %s prüft kein JWT mehr – aus jwtCheckSites entfernen", k)
 	}
 }

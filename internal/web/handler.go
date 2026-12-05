@@ -382,6 +382,7 @@ type Handler struct {
 	saverReadFn   func(context.Context) (saverSettings, error)       // nil → app_settings lesen (Tests)
 	db            *pgxpool.Pool
 	saverCache    saverSettingsCache
+	saverDocCache saverDocStore // Folien des Bildschirmschoners je Profil und Zone, 60 s (screensaver.go)
 	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem   *memThrottle
 	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
@@ -1493,6 +1494,16 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/login/change", h.LoginChangePage) // Pflichtwechsel (password_policy.go)
 	r.Post("/login/change", h.LoginChangePost)
 	r.Get("/logout", h.Logout)
+
+	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
+	r.Get("/schoner", h.SaverPage)
+	r.Post("/schoner/start", h.SaverStart)
+	r.Post("/schoner/entsperren", h.saverNotYet) // Aufgabe 8: h.SaverUnlock
+	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
+	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
+	// Gerät zuordnen: hinter der Sitzungsprüfung, Recht screensaver.assign (gateRules) – Aufgabe 9
+	r.Get("/schoner/geraet", h.saverNotYet)
+	r.Post("/schoner/geraet", h.saverNotYet)
 
 	return r
 }
@@ -2961,6 +2972,12 @@ func (h *Handler) sessionUser(r *http.Request) *users.User {
 
 func (h *Handler) authMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Bildschirmschoner: eigene Prüfung mit dem Ausweis (pdh_saver), nie mit einem Benutzer im Kontext –
+		// vor allen anderen Ausnahmen, damit keine Sitzung, Gerätesitzung oder Fertigmeldung hier greift (screensaver.go)
+		if saverPublicPath(r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
 		// Anmeldeseite samt RFID-Anmeldung und Passwort vergessen/zuruecksetzen sind oeffentlich
 		if r.URL.Path == "/login" || strings.HasPrefix(r.URL.Path, "/login/") || r.URL.Path == "/lang" || (r.URL.Path == "/terminal/geraet" && r.Method == http.MethodPost) {
 			next.ServeHTTP(w, r)
