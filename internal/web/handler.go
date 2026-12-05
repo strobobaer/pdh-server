@@ -625,6 +625,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
+	// Einmal-Kennung verbindlich verwerfen („Neue Buchung beginnen“ nach unklarem Ausgang, material_book.go)
+	r.Post("/inventory/book/once/close", h.MaterialBookOnceCloseWeb)
 	r.Post("/inventory/stocktake/{id}/counts", h.StocktakeCountsWeb)
 	r.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
 	r.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
