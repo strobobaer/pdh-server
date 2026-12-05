@@ -22,7 +22,7 @@ import (
 func TestUserErrorLog(t *testing.T) {
 	old := log.Logger
 	defer func() { log.Logger = old }()
-	for err, want := range map[error]int{context.Canceled: 0, fmt.Errorf("lesen: %w", context.Canceled): 0, context.DeadlineExceeded: 1, errors.New("nicht genug bestand"): 0} {
+	for err, want := range map[error]int{context.Canceled: 0, fmt.Errorf("lesen: %w", context.Canceled): 0, context.DeadlineExceeded: 1, errors.New("nicht genug Bestand"): 0} {
 		var out strings.Builder
 		log.Logger = zerolog.New(&out)
 		UserError(err)
@@ -43,7 +43,7 @@ func TestUserError(t *testing.T) {
 	if noServer == nil {
 		t.Fatal("Verbindung zu Port 1")
 	}
-	for _, err := range []error{pe, fmt.Errorf("position 2: %w", pe), errors.New("Buchen: " + pe.Error()), errors.New("FEHLER: Spalte fehlt"),
+	for _, err := range []error{pe, fmt.Errorf("Position 2: %w", pe), errors.New("Buchen: " + pe.Error()), errors.New("FEHLER: Spalte fehlt"),
 		noServer, &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset")}, context.DeadlineExceeded, pgx.ErrNoRows, pgx.ErrTxClosed, errors.New("conn closed"),
 		fmt.Errorf("lesen: %w", io.ErrUnexpectedEOF)} {
 		got := UserError(err)
@@ -54,7 +54,7 @@ func TestUserError(t *testing.T) {
 			t.Errorf("%v: Ursache verloren", err)
 		}
 	}
-	for _, msg := range []string{"position 2 (6205): nicht genug bestand", "reservierung nicht gefunden", "Fehler im Formular"} {
+	for _, msg := range []string{"Position 2 (6205): nicht genug Bestand", "Reservierung nicht gefunden", "Fehler im Formular"} {
 		if err := errors.New(msg); UserError(err) != err {
 			t.Errorf("%q wurde zu %q", msg, UserError(err))
 		}

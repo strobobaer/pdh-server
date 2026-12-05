@@ -125,7 +125,7 @@ func TestStocktakeBookOnce(t *testing.T) {
 		switch err := <-res; {
 		case err == nil:
 			ok++
-		case errors.Is(err, ErrStocktakeClosed) && strings.Contains(err.Error(), "inventur ist nicht mehr offen"):
+		case errors.Is(err, ErrStocktakeClosed) && strings.Contains(err.Error(), "Inventur ist nicht mehr offen"):
 			closed++
 		default:
 			t.Errorf("unerwarteter Fehler: %v", err)
@@ -164,7 +164,7 @@ func TestStocktakeBookAllOrNothing(t *testing.T) {
 	if err := e.count(sid, CountItemInput{ItemID: i1.ID, CountedQty: fp(3)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err == nil || !strings.Contains(err.Error(), "nicht alle positionen") {
+	if err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll); err == nil || !strings.Contains(err.Error(), "nicht alle Positionen") {
 		t.Errorf("unvollständig gezählt: %v", err)
 	}
 	untouched("unvollständig")
@@ -309,7 +309,7 @@ func TestStocktakeCountChecked(t *testing.T) {
 		"Zeile doppelt":  {ItemID: row.ID, CountedQty: fp(3)},
 	} {
 		err := e.count(sid, CountItemInput{ItemID: row.ID, CountedQty: fp(2)}, bad)
-		if err == nil || !strings.Contains(err.Error(), "zeile 2") {
+		if err == nil || !strings.Contains(err.Error(), "Zeile 2") {
 			t.Errorf("%s: %v", name, err)
 		}
 		for _, it := range e.items(t, sid) {
@@ -343,13 +343,13 @@ func TestStocktakeCountAssign(t *testing.T) {
 	assign := func(item, part string) error {
 		return e.count(sid, CountItemInput{ItemID: item, PartID: &part, CountedQty: fp(2)})
 	}
-	if err := assign(row.ID, p2); err == nil || !strings.Contains(err.Error(), "anderes teil") {
+	if err := assign(row.ID, p2); err == nil || !strings.Contains(err.Error(), "anderes Teil") {
 		t.Errorf("anderes Teil an einer Zeile mit Soll: %v", err)
 	}
 	if err := assign(row.ID, strings.ToUpper(e.part)); err != nil {
 		t.Errorf("dasselbe Teil: %v", err)
 	}
-	if err := assign(empty.ID, uuid.NewString()); err == nil || !strings.Contains(err.Error(), "ersatzteil nicht gefunden") {
+	if err := assign(empty.ID, uuid.NewString()); err == nil || !strings.Contains(err.Error(), "Ersatzteil nicht gefunden") {
 		t.Errorf("unbekanntes Teil: %v", err)
 	}
 	for _, p := range []string{p2, p3} { // zuordnen und neu zuordnen
@@ -363,7 +363,7 @@ func TestStocktakeCountAssign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := assign(extra.ID, p3); err == nil || !strings.Contains(err.Error(), "schon in der zählliste") {
+	if err := assign(extra.ID, p3); err == nil || !strings.Contains(err.Error(), "schon in der Zählliste") {
 		t.Errorf("doppelt am Ort: %v", err)
 	}
 	if err := e.count(sid, CountItemInput{ItemID: extra.ID, CountedQty: fp(0)}); err != nil {
@@ -460,7 +460,7 @@ func TestStocktakeCountSeenPart(t *testing.T) {
 	} {
 		err := e.count(sid, first, stale)
 		var se *StocktakeError
-		if !errors.Is(err, ErrStocktakeChanged) || !errors.As(err, &se) || se.Status != 409 || !strings.HasPrefix(err.Error(), "zeile 2: ") {
+		if !errors.Is(err, ErrStocktakeChanged) || !errors.As(err, &se) || se.Status != 409 || !strings.HasPrefix(err.Error(), "Zeile 2: ") {
 			t.Errorf("%s: %v", name, err)
 		}
 		for _, it := range e.items(t, sid) {
@@ -476,7 +476,7 @@ func TestStocktakeCountSeenPart(t *testing.T) {
 	seen := CountItemInput{ItemID: empty.ID, SeenPartID: &p2, PartID: &p3, CountedQty: fp(1)}
 	err := e.count(sid, first, seen, seen)
 	var re *StocktakeRowError
-	if err == nil || err.Error() != "zeile 3: die zeile kommt mehrfach vor" || !errors.As(err, &re) || re.Row != 3 {
+	if err == nil || err.Error() != "Zeile 3: die Zeile kommt mehrfach vor" || !errors.As(err, &re) || re.Row != 3 {
 		t.Errorf("Zeile zweimal: %v", err)
 	}
 	// ohne Menge ändert sich nichts – keine Ablehnung; richtig gesehen oder ohne Angabe: gezählt
@@ -508,7 +508,7 @@ func TestStocktakeBookQtyWithoutPart(t *testing.T) {
 	}
 	count(4, nil)
 	err := e.svc.BookStocktakeChecked(ctx, sid, e.uid, allowAll)
-	want := "am lagerort " + empty.StorageName + " wurde eine menge ohne ersatzteil gezählt – bitte ein teil zuordnen oder 0 eintragen"
+	want := "am Lagerort " + empty.StorageName + " wurde eine Menge ohne Ersatzteil gezählt – bitte ein Teil zuordnen oder 0 eintragen"
 	var se *StocktakeError
 	if !errors.As(err, &se) || se.Status != 400 || err.Error() != want {
 		t.Errorf("Menge ohne Teil: %v, erwartet %q", err, want)
@@ -542,11 +542,11 @@ func TestStocktakeAddItem(t *testing.T) {
 		t.Errorf("gespeichert: %+v", got)
 	}
 	for name, c := range map[string][3]string{
-		"fremder Ort":        {e.n2, p3, "gehört nicht zu dieser inventur"},
-		"doppelt (Soll)":     {e.n1, e.part, "schon in der zählliste"},
-		"doppelt (ergänzt)":  {e.n1, p2, "schon in der zählliste"},
-		"unbekanntes Teil":   {e.n1, uuid.NewString(), "ersatzteil nicht gefunden"},
-		"Teil keine Kennung": {e.n1, "teil", "ersatzteil nicht gefunden"},
+		"fremder Ort":        {e.n2, p3, "gehört nicht zu dieser Inventur"},
+		"doppelt (Soll)":     {e.n1, e.part, "schon in der Zählliste"},
+		"doppelt (ergänzt)":  {e.n1, p2, "schon in der Zählliste"},
+		"unbekanntes Teil":   {e.n1, uuid.NewString(), "Ersatzteil nicht gefunden"},
+		"Teil keine Kennung": {e.n1, "teil", "Ersatzteil nicht gefunden"},
 	} {
 		if _, err := e.svc.AddStocktakeItem(ctx, sid, c[0], c[1]); err == nil || !strings.Contains(err.Error(), c[2]) {
 			t.Errorf("%s: %v", name, err)
@@ -678,7 +678,7 @@ func TestStocktakeInnerNodes(t *testing.T) {
 			}
 		}
 		// überschneidet sich mit der laufenden am mittleren Ort
-		if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid, allowNodes); err == nil || !strings.Contains(err.Error(), "laufende inventur") {
+		if _, _, err := e.svc.CreateStocktake(ctx, &CreateStocktakeInput{FromNodeID: e.n1, ToNodeID: e.n1}, e.uid, allowNodes); err == nil || !strings.Contains(err.Error(), "laufende Inventur") {
 			t.Errorf("%s: zweite Inventur %v", c.name, err)
 		}
 		if c.from == e.n1 {
@@ -722,7 +722,7 @@ func TestStocktakeCountSeenQty(t *testing.T) {
 	}
 	changed := func(name string, err error) {
 		t.Helper()
-		if !errors.Is(err, ErrStocktakeChanged) || !strings.HasPrefix(err.Error(), "zeile 2: ") {
+		if !errors.Is(err, ErrStocktakeChanged) || !strings.HasPrefix(err.Error(), "Zeile 2: ") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -810,8 +810,8 @@ func TestStocktakeCreateChecked(t *testing.T) {
 			return err
 		})
 		var se *StocktakeError
-		if !errors.As(err, &se) || se.Status != 409 || !strings.Contains(se.Msg, "bereich hat sich gerade geändert") {
-			t.Errorf("%s: %v, erwartet „bereich hat sich gerade geändert“", c.name, err)
+		if !errors.As(err, &se) || se.Status != 409 || !strings.Contains(se.Msg, "Bereich hat sich gerade geändert") {
+			t.Errorf("%s: %v, erwartet „Bereich hat sich gerade geändert“", c.name, err)
 		}
 		if n := e.num(t, `SELECT COUNT(*)::float8 FROM inventory_sessions WHERE created_by = $1::uuid`, e.uid); n != 0 {
 			t.Errorf("%s: trotzdem angelegt", c.name)

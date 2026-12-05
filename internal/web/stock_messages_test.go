@@ -17,8 +17,8 @@ import (
 // Meldungen aus dem Lagerkern stehen auf den Lagerseiten mit großem Anfang; der Kern behält seine Texte
 // (Schnittstelle und Protokoll kennen sie so).
 func TestStockMessagesStartUpper(t *testing.T) {
-	core := errors.New("position 2 (6205): nicht genug bestand am lagerplatz (vorhanden: 3)")
-	const want = "Position 2 (6205): nicht genug bestand am lagerplatz (vorhanden: 3)"
+	core := errors.New("nicht genug Bestand am Lagerplatz (vorhanden: 3)")
+	const want = "Nicht genug Bestand am Lagerplatz (vorhanden: 3)"
 	shows := map[string]func(w *httptest.ResponseRecorder, err error){
 		"Material buchen, Umbuchen": func(w *httptest.ResponseRecorder, err error) {
 			bookBackTo(w, httptest.NewRequest("POST", "/", nil), "/inventory/book", url.Values{}, "", err)
@@ -55,7 +55,7 @@ func TestStockMessagesStartUpper(t *testing.T) {
 		for _, c := range []struct {
 			err  error
 			want string
-		}{{raw, database.GeneralText}, {fmt.Errorf("position 2: %w", raw), database.GeneralText}, {trigger, trigger.Message}} {
+		}{{raw, database.GeneralText}, {fmt.Errorf("Position 2: %w", raw), database.GeneralText}, {trigger, trigger.Message}} {
 			w := httptest.NewRecorder()
 			show(w, c.err)
 			u, _ := url.Parse(w.Header().Get("Location"))

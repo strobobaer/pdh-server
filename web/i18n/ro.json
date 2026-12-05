@@ -2179,5 +2179,19 @@
  "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "Nicio propunere deschisă. Imediat ce un instrument AI propune un set de câmpuri sau modificări la o listă de corespondențe, propunerea apare aici timp de 7 zile pentru preluare.",
  "Die Seite zeigt nur die neuesten 200 Vorschläge.": "Pagina afișează doar cele mai recente 200 de propuneri.",
  "Erledigt/Abgelaufen": "Finalizate/Expirate",
- "Vorschlag verworfen – nichts geändert.": "Propunere respinsă – nu s-a schimbat nimic."
+ "Vorschlag verworfen – nichts geändert.": "Propunere respinsă – nu s-a schimbat nimic.",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "Comanda este finalizată – pentru ea se mai poate doar returna material.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Cazul este finalizat – pentru completări redeschideți-l mai întâi.",
+ "Der Vorgang ist nicht erledigt.": "Cazul nu este finalizat.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Cazul este închis de mai mult de 90 de zile – returnarea nu mai este posibilă.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Fără permisiune: nu aveți voie să editați acest caz.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Cazul este finalizat – mai întâi „Redeschide”.",
+ "Material zurückgeben": "Returnează material",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Este posibil ca înregistrarea să fi fost deja efectuată – verifică mișcările de stoc.",
+ "Unverändert erneut senden": "Retrimite neschimbat",
+ "Neue Buchung beginnen": "Începe o înregistrare nouă",
+ "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Datele introduse până acum vor fi eliminate. Dacă înregistrarea nu apare încă în mișcările de stoc și înregistrezi din nou, poate apărea de două ori.",
+ "Noch kurz warten – die erste Buchung kann noch laufen": "Mai așteaptă puțin – prima înregistrare poate fi încă în curs",
+ "Bereits gebucht": "Deja înregistrat",
+ "Noch nicht gebucht": "Încă neînregistrat"
 }

@@ -475,6 +475,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 
 {{/* „Durchfuehren“-Karte oben auf der Detailseite – wie beim Wartungsauftrag.
      (dict "Kind" "ticket" "ID" … "Open" bool "Title" … "Label" … "Icon" … "Due" … "DoneTitle" … "Base" "/tickets" "Archived" bool)
+     "OpenAgain" (Störung, Aufgabe): Adresse für „Wieder öffnen“, leer = keine Taste.
      Abgeschlossen: Verweis auf „Erledigt“ (?view=done), archiviert auf „Archiv“ (0.82.102 –
      Erledigtes wird erst nach der eingestellten Frist archiviert). */}}
 {{define "work-do"}}
@@ -491,7 +492,8 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   <div class="md-done-head"><i class="ti ti-circle-check"></i>
     {{if .Archived}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie und im Archiv."}}</span></div>
     <a class="btn" href="{{.Base}}?view=archive"><i class="ti ti-archive"></i> {{t "Archiv"}}</a>
-    {{else}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar."}}</span></div>
+    {{else}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar."}}</span></div>{{with .OpenAgain}}
+    <button type="button" class="btn" data-open-again="{{.}}"><i class="ti ti-restore"></i> {{t "Wieder öffnen"}}</button>{{end}}
     <a class="btn" href="{{.Base}}?view=done"><i class="ti ti-circle-check"></i> {{t "Erledigt"}}</a>{{end}}
   </div>
 </div>
@@ -575,6 +577,17 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   }
   const fields = sec => Array.from(sec.querySelectorAll('[name]')).filter(el => !el.disabled);
   const dirty = sec => fields(sec).some(el => !vals(el).includes('__keep__') && vals(el).join(',') !== initial(el));
+  // recErr: warum nicht gespeichert wurde, mit den Regeln der Statusleiste (pdhErrText); '' = gespeichert.
+  // HTML-Endpunkte melden Fehler als roten Text, auch mit Status 200. Eine ganze Seite ist nie ein Text.
+  function recErr(res, text){
+    if(res.redirected && pdhLoggedOut(res.url)) return pdhErrText(401);
+    const page = /^\s*<(!doctype|html)/i.test(text), red = !page && /<(div|span)[^>]*var\(--red\)[^>]*>([\s\S]*?)<\/\1>/.exec(text);
+    let no = !res.ok || !!red, type = res.headers.get('Content-Type');
+    try{ const j = JSON.parse(text); if(j && j.success === false) no = true; }catch(e){}
+    if(!no) return '';
+    if(!page && /^\s*</.test(text)){ text = (red ? red[2] : text).replace(/<[^>]*>/g, ''); type = 'text/plain'; }
+    return pdhErrText(res.status, type, text, res.headers.get('X-PDH-Error')) || (res.ok ? window.pdhT('Nicht ausgeführt') : window.pdhT('Nicht ausgeführt (Fehler %s)').replace('%s', res.status));
+  }
   async function send(sec){
     const opts = {method: 'POST', credentials: 'same-origin'};
     if(sec.hasAttribute('data-json')){
@@ -590,11 +603,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
       opts.body = p;
     }
     const res = await fetch(sec.dataset.save, opts), text = await res.text();
-    let err = '';
-    try{ const j = JSON.parse(text); if(j && j.success === false) err = j.error || 'Fehler'; }catch(e){}
-    // HTML-Endpunkte melden Fehler als roten Text mit Status 200.
-    if(!err && text.includes('var(--red)')) err = text.replace(/<[^>]*>/g, '').trim();
-    if(!res.ok && !err) err = text.replace(/<[^>]*>/g, '').trim() || ('HTTP ' + res.status);
+    const err = recErr(res, text);
     if(err) throw new Error((sec.dataset.label ? sec.dataset.label + ': ' : '') + err);
   }
   window.pdhRecSave = async function(btn){

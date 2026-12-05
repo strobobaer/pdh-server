@@ -81,6 +81,9 @@ type BaseData struct {
 	// RecReopen: Adresse des Fensters „Aus dem Archiv zurückholen“ (record_reopen.go),
 	// nur wenn der Vorgang archiviert ist und die Person ihn zurückholen darf.
 	RecReopen string
+	// RecOpenAgain: Adresse für „Wieder öffnen“ (record_open_again.go), nur an erledigten, nicht
+	// archivierten Störungen und Aufgaben, die die Person bearbeiten darf.
+	RecOpenAgain string
 	// Material: was die Person am gezeigten Vorgang mit Material tun darf (record_material.go)
 	Material materialView
 
@@ -614,6 +617,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
+	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)    // schon gebucht? (eigene Einmal-Kennung)
 	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
 	r.Get("/inventory/transfer", h.StockTransferPage)       // Umbuchen (stock_transfer.go)
 	r.Post("/inventory/transfer", h.StockTransferWeb)       // alle Positionen als eine Umbuchung
@@ -857,6 +861,7 @@ func (h *Handler) Routes() chi.Router {
 	// Aus dem Archiv zurückholen (record_reopen.go): Fenster und Ausführung; Recht in gateRules
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
+	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
 	r.Get("/records/fields/{module}/{id}", h.RecordFieldsWeb)
@@ -3142,6 +3147,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "fault", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.RecOpenAgain = h.openAgainFor(r, "fault", id, !closedStatus[data.Fault.Status], data.RecArchived)
 	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
@@ -5206,6 +5212,10 @@ func applyTimeInfraQ(ctx context.Context, q execQ, entryID, infraID string) erro
 }
 
 func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, "maintenance.view") { // wie GET /api/v1/checklists (dept_scope.go)
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
 	type checklistView struct {
 		ID          string
 		Name        string
@@ -5215,8 +5225,9 @@ func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		BaseData
 		Total      int
+		CanEdit    bool // anlegen: dasselbe Recht wie POST /api/v1/checklists (perm_gate.go)
 		Checklists []checklistView
-	}{BaseData: h.baseData(r, "checklists", "Checklisten-Vorlagen", "Feldtypen")}
+	}{BaseData: h.baseData(r, "checklists", "Checklisten-Vorlagen", "Feldtypen"), CanEdit: h.hasPerm(r, "maintenance.edit")}
 	if h.checks != nil {
 		if list, err := h.checks.List(r.Context(), r.URL.Query().Get("category")); err == nil {
 			data.Total = len(list)

@@ -48,7 +48,7 @@ func TestRecordErrorStatus(t *testing.T) {
 		err  error
 		code int
 	}{{ErrRecordUnknown, 404}, {ErrRecordClosed, 409}, {ErrRecordArchived, 423}, {ErrPendingUnknown, 404},
-		{fmt.Errorf("reservieren: %w", ErrRecordClosed), 409}, {errors.New("nicht genug bestand"), 400}} {
+		{fmt.Errorf("reservieren: %w", ErrRecordClosed), 409}, {errors.New("nicht genug Bestand"), 400}} {
 		w := httptest.NewRecorder()
 		response.Fail(w, http.StatusBadRequest, c.err)
 		if w.Code != c.code || !strings.Contains(w.Body.String(), c.err.Error()) {

@@ -61,7 +61,7 @@ func TestStockTransferAPI(t *testing.T) {
 	}{
 		{"ohne Ziel", both, body("to_storage_node_id", ""), 400, "Umbuchen braucht einen Ziel-Lagerort"},
 		{"Ziel keine Kennung", both, body("to_storage_node_id", "regal"), 400, "Umbuchen braucht einen Ziel-Lagerort"},
-		{"mit Bezug", both, body("infrastructure_id", plant), 400, "ohne bezug"},
+		{"mit Bezug", both, body("infrastructure_id", plant), 400, "ohne Bezug"},
 		{"Ziel gleich Quelle", both, body("to_storage_node_id", nA), 400, "gleich"},
 		{"Recht nur an der Quelle", onlyA, body(), 403, ""},
 		{"Recht nur am Ziel", onlyB, body(), 403, ""},
@@ -95,7 +95,7 @@ func TestStockTransferAPI(t *testing.T) {
 		t.Errorf("%d Bewegungen der Umbuchung, erwartet 2", n)
 	}
 	// mehr als vorhanden: 400, kein Minusbestand; als Formular genauso
-	if w := post(both, map[string]any{"type": "transfer", "part_id": p, "storage_node_id": nA, "to_storage_node_id": nB, "qty": 4}); w.Code != 400 || !strings.Contains(w.Body.String(), "nicht genug bestand") {
+	if w := post(both, map[string]any{"type": "transfer", "part_id": p, "storage_node_id": nA, "to_storage_node_id": nB, "qty": 4}); w.Code != 400 || !strings.Contains(w.Body.String(), "nicht genug Bestand") {
 		t.Errorf("mehr als vorhanden: HTTP %d %s", w.Code, w.Body.String())
 	}
 	form := url.Values{"type": {"transfer"}, "part_id": {p}, "storage_node_id": {nA}, "to_storage_node_id": {nB}, "qty": {"0,5"}}

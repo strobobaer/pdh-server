@@ -2179,5 +2179,19 @@
  "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "Açık öneri yok. Bir yapay zekâ aracı bir alan seti veya eşleme listesinde değişiklik önerdiğinde, öneri uygulanmak üzere 7 gün boyunca burada yer alır.",
  "Die Seite zeigt nur die neuesten 200 Vorschläge.": "Sayfa yalnızca en yeni 200 öneriyi gösterir.",
  "Erledigt/Abgelaufen": "Tamamlandı/Süresi doldu",
- "Vorschlag verworfen – nichts geändert.": "Öneri reddedildi – hiçbir şey değişmedi."
+ "Vorschlag verworfen – nichts geändert.": "Öneri reddedildi – hiçbir şey değişmedi.",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "İş emri tamamlandı – bunun için yalnızca malzeme iade edilebilir.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Kayıt tamamlandı – ekleme yapmak için önce yeniden açın.",
+ "Der Vorgang ist nicht erledigt.": "Kayıt tamamlanmamış.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Kayıt 90 günden uzun süre önce kapatıldı – iade artık mümkün değil.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Yetki yok: bu kaydı düzenleyemezsiniz.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "İşlem tamamlandı – önce “Yeniden aç”.",
+ "Material zurückgeben": "Malzeme iade et",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Kayıt zaten yapılmış olabilir – lütfen stok hareketlerini kontrol edin.",
+ "Unverändert erneut senden": "Değiştirmeden yeniden gönder",
+ "Neue Buchung beginnen": "Yeni kayıt başlat",
+ "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Önceki girişlerin silinecek. Kayıt stok hareketlerinde henüz görünmüyorsa ve yeniden kaydedersen, iki kez oluşabilir.",
+ "Noch kurz warten – die erste Buchung kann noch laufen": "Biraz bekle – ilk kayıt hâlâ sürüyor olabilir",
+ "Bereits gebucht": "Zaten kaydedildi",
+ "Noch nicht gebucht": "Henüz kaydedilmedi"
 }

@@ -22,6 +22,7 @@ import (
 //
 //	GET  /inventory/book          Seite (Vorbelegung ?teil=…&loc=…&art=…&ref=kind:id&anlage=…)
 //	GET  /inventory/book/part     Teil suchen oder scannen (JSON, mit Bestand je Lagerort)
+//	GET  /inventory/book/once     schon gebucht? (eigene Einmal-Kennung, nach unklarem Ausgang)
 //	POST /inventory/book          alle Positionen in einer Transaktion buchen (BookBatch)
 //
 // Arten: Entnahme (Bezug Pflicht), Zugang, Reservierung (Bezug Pflicht), Rückgabe (Zugang mit
@@ -99,6 +100,8 @@ type MaterialBookData struct {
 	Storages            []partnerOption // alle Lagerorte (Zugang, Rückgabe, Korrektur)
 	Target              string          // record | infra
 	RefValue, RefLabel  string
+	RefNote             string // warum der Vorgang aus der Adresse kein Bezug ist
+	RefReturn           string // Adresse der Rückgabe dazu (erledigter Wartungsauftrag)
 	Infra, InfraLabel   string
 	Reference, Notes    string
 	Reason, ReasonText  string
@@ -165,6 +168,39 @@ func pageOnceClaimTx(kind, path, userID, once string) func(ctx context.Context, 
 		}
 		return nil
 	}
+}
+
+// MaterialBookOnceWeb: GET /inventory/book/once?once=…[&art=transfer] – ist die Buchung mit dieser
+// Einmal-Kennung schon gebucht? Für die Seite nach einem unklaren Ausgang (pdh-book.js). Der Schlüssel
+// enthält die Person (getUser wie beim Eintragen, am Terminal der Systembenutzer), also gibt es nur
+// Auskunft über eigene Buchungen; Recht wie beim Buchen. Eingetragen wird in derselben Transaktion wie
+// die Buchung: „done“ heißt gebucht, „open“ heißt bis jetzt nicht gebucht (läuft sie noch, kommt sie
+// später), „unknown“ bei einem Fehler.
+func (h *Handler) MaterialBookOnceWeb(w http.ResponseWriter, r *http.Request) {
+	book, correct := h.canBookMaterial(r)
+	kind := "book"
+	if r.URL.Query().Get("art") == "transfer" {
+		kind, correct = "transfer", false
+	}
+	u := getUser(r)
+	if (!book && !correct) || u == nil || !h.systemBookOK(r) {
+		completionJSON(w, http.StatusForbidden, map[string]any{"error": "Keine Berechtigung."})
+		return
+	}
+	once := r.URL.Query().Get("once")
+	if once == "" || len(once) > bookOnceMaxLen {
+		completionJSON(w, http.StatusBadRequest, map[string]any{"error": "Kennung fehlt."})
+		return
+	}
+	state := "unknown"
+	var done bool
+	if h.db != nil {
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM request_once WHERE token = $1::uuid)`,
+			pageOnceToken(kind, u.ID, once)).Scan(&done); err == nil {
+			state = map[bool]string{true: "done", false: "open"}[done]
+		}
+	}
+	completionJSON(w, http.StatusOK, map[string]any{"state": state})
 }
 
 // canBookMaterial: darf die Person (bzw. das Terminal) überhaupt buchen oder korrigieren?
@@ -253,8 +289,17 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if ref := q.Get("ref"); ref != "" {
 		if kind, rid, ok := strings.Cut(ref, ":"); ok {
-			if label, err := h.bookRefLabel(ctx, kind, rid, d.Art == "return"); err == nil && h.recordInScope(ctx, h.requestScope(r), kind, rid) {
-				d.RefValue, d.RefLabel = ref, label
+			if label, err := h.bookRefLabel(ctx, kind, rid, d.Art == "return"); h.recordInScope(ctx, h.requestScope(r), kind, rid) {
+				if err == nil {
+					d.RefValue, d.RefLabel = ref, label
+				} else {
+					d.RefNote = h.bookRefNote(ctx, d.Lang, kind, rid, d.Art == "return")
+					if kind == "maintenance_task" && d.Art != "return" && book { // der einzige Weg, der dort noch geht (90 Tage)
+						if _, err := h.bookRefLabel(ctx, kind, rid, true); err == nil {
+							d.RefReturn = "/inventory/book?" + url.Values{"art": {"return"}, "ref": {ref}}.Encode()
+						}
+					}
+				}
 			}
 		}
 	}
@@ -514,6 +559,29 @@ func (h *Handler) bookRefLabel(ctx context.Context, kind, id string, returning b
 		return k.Label + ": " + title, nil
 	}
 	return "", errors.New("Unbekannte Vorgangsart")
+}
+
+// bookRefNote: warum der Vorgang aus der Adresse nicht als Bezug übernommen ist ("" = es gibt ihn nicht).
+func (h *Handler) bookRefNote(ctx context.Context, lang, kind, id string, returning bool) string {
+	for _, k := range bookingRefKinds {
+		if k.Kind != kind || !isUUIDString(id) {
+			continue
+		}
+		var archived bool
+		if h.db.QueryRow(ctx, `SELECT r.archived_at IS NOT NULL FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&archived) != nil {
+			return ""
+		}
+		switch {
+		case returning:
+			return tr(lang, "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.")
+		case archived:
+			return tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")
+		case kind == "maintenance_task": // geht nur aus dem Archiv wieder auf
+			return tr(lang, "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.")
+		}
+		return tr(lang, "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.")
+	}
+	return ""
 }
 
 // bookTarget: geprüfter Bezug einer Buchung.
@@ -812,7 +880,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 		return code, msg
 	}
 	if getUser(r).IsSystemUser { // Terminals buchen nur über „Material buchen“ (Schalter, Karte)
-		return http.StatusForbidden, "terminals buchen über die seite „material buchen“"
+		return http.StatusForbidden, "Terminals buchen über die Seite „Material buchen“"
 	}
 	perm := "inventory.book"
 	switch in.Type {
@@ -820,20 +888,20 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 	case inventory.MovementCorrect, inventory.MovementInventory:
 		perm = "inventory.correct"
 	default:
-		return http.StatusBadRequest, "unbekannte oder nicht erlaubte buchungsart"
+		return http.StatusBadRequest, "unbekannte oder nicht erlaubte Buchungsart"
 	}
 	if !isUUIDString(in.PartID) || !isUUIDString(in.StorageNodeID) {
-		return http.StatusBadRequest, "teil und lagerort sind pflicht"
+		return http.StatusBadRequest, "Teil und Lagerort sind Pflicht"
 	}
 	transfer := in.Type == inventory.MovementTransfer
 	if transfer && !isUUIDString(in.ToStorageNodeID) {
 		return http.StatusBadRequest, "Umbuchen braucht einen Ziel-Lagerort"
 	}
 	if !h.bookAllowedAt(r, perm, in.PartID, in.StorageNodeID) { // Abteilung des Orts, ohne sie die der Anlage
-		return http.StatusForbidden, "keine berechtigung für diesen lagerort"
+		return http.StatusForbidden, "keine Berechtigung für diesen Lagerort"
 	}
 	if transfer && !h.bookAllowedAt(r, perm, in.PartID, in.ToStorageNodeID) {
-		return http.StatusForbidden, "keine berechtigung für den ziel-lagerort"
+		return http.StatusForbidden, "keine Berechtigung für den Ziel-Lagerort"
 	}
 	refs := []struct{ kind, id string }{{"fault", in.FaultID}, {"ticket", in.TicketID}, {"task", in.TaskID},
 		{"maintenance_task", in.MaintenanceTaskID}, {"infrastructure", in.InfrastructureID}}
@@ -843,7 +911,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 			continue
 		}
 		if kind != "" {
-			return http.StatusBadRequest, "höchstens ein bezug je buchung"
+			return http.StatusBadRequest, "höchstens ein Bezug je Buchung"
 		}
 		kind, id = x.kind, x.id
 	}
@@ -851,7 +919,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 		return 0, ""
 	}
 	if transfer || perm == "inventory.correct" {
-		return http.StatusBadRequest, "korrektur, inventur und umlagerung ohne bezug"
+		return http.StatusBadRequest, "Korrektur, Inventur und Umlagerung ohne Bezug"
 	}
 	target, ref := "record", kind+":"+id
 	if kind == "infrastructure" {
@@ -861,7 +929,7 @@ func (h *Handler) InventoryBookAllowed(r *http.Request, in *inventory.BookMoveme
 		if code == 0 {
 			code = http.StatusBadRequest
 		}
-		return code, strings.ToLower(err.Error())
+		return code, err.Error()
 	}
 	return 0, ""
 }

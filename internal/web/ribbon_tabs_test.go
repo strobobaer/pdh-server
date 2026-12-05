@@ -54,6 +54,10 @@ say('Rad ohne Platznot', wheel(mk(2, 300), { deltaY: 120 }));
 const key = (b, i, k, x) => { focus = null; let p = false; tabsKey(b, Object.assign({ key: k, target: b.tabs[i], preventDefault() { p = true; } }, x)); return focus + (p ? '!' : ''); };
 b = mk(4, 300); b.tabs[2].getClientRects = () => [];
 say('Tasten', key(b, 0, 'ArrowRight'), key(b, 1, 'ArrowRight'), key(b, 3, 'ArrowRight'), key(b, 0, 'ArrowLeft'), key(b, 1, 'End'), key(b, 3, 'Home'), key(b, 0, 'Enter'), key(b, 0, 'ArrowRight', { altKey: true }));
+// ein teilweise verdecktes Band rückt ganz ins Bild, sobald es den Fokus bekommt (der Browser lässt es stehen)
+b = mk(10, 300); b.scrollLeft = 50; key(b, 2, 'ArrowRight'); say('rechts verdeckt', whole(b, 3), b.edges());
+b.scrollLeft = 350; key(b, 4, 'ArrowLeft'); say('links verdeckt', whole(b, 3), b.edges());
+key(b, 3, 'End'); say('Ende', whole(b, 9), b.edges());
 console.log(out.join('\n'));
 `
 	f := filepath.Join(t.TempDir(), "probe.js")
@@ -75,6 +79,9 @@ console.log(out.join('\n'));
 		"Rad 120! 168! 700! 700 700 700",
 		"Rad ohne Platznot 0",
 		"Tasten 1! 3! 0! 3! 3! 0! null null",
+		"rechts verdeckt true more-l+more-r",
+		"links verdeckt true more-l+more-r",
+		"Ende true more-l",
 	}, "\n")
 	if got := strings.ReplaceAll(strings.TrimSpace(string(b)), "\r", ""); got != want {
 		t.Errorf("Bänder schieben:\n%s\nerwartet:\n%s", got, want)

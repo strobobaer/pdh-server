@@ -2179,5 +2179,19 @@
  "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "Нема отворени предлози. Штом алатка за ВИ предложи група полиња или промени во листа на доделувања, предлогот стои тука 7 дена за преземање.",
  "Die Seite zeigt nur die neuesten 200 Vorschläge.": "Страницата ги покажува само најновите 200 предлози.",
  "Erledigt/Abgelaufen": "Завршени/Истечени",
- "Vorschlag verworfen – nichts geändert.": "Предлогот е отфрлен – ништо не е сменето."
+ "Vorschlag verworfen – nichts geändert.": "Предлогот е отфрлен – ништо не е сменето.",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "Налогот е завршен – за него може само да се врати материјал.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Случајот е завршен – за дополнување прво отворете го повторно.",
+ "Der Vorgang ist nicht erledigt.": "Случајот не е завршен.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Случајот е затворен пред повеќе од 90 дена – враќање повеќе не е можно.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Нема дозвола: не смеете да го уредувате овој случај.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Предметот е завршен – прво „Повторно отвори“.",
+ "Material zurückgeben": "Врати материјал",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Книжењето можеби е веќе извршено – проверете ги движењата на залихата.",
+ "Unverändert erneut senden": "Испрати повторно непроменето",
+ "Neue Buchung beginnen": "Започни ново книжење",
+ "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Досегашните внесувања ќе бидат отфрлени. Ако книжењето сè уште не се гледа во движењата на залиха и книжиш повторно, може да настане двапати.",
+ "Noch kurz warten – die erste Buchung kann noch laufen": "Почекај малку – првото книжење можеби сè уште трае",
+ "Bereits gebucht": "Веќе книжено",
+ "Noch nicht gebucht": "Сè уште не е книжено"
 }

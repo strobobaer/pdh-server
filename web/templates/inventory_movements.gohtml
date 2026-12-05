@@ -68,7 +68,7 @@
         <dt>{{t "Zeitpunkt"}}</dt><dd>{{.At}}</dd>
         <dt>{{t "Teil"}}</dt><dd><a href="/inventory/{{.PartID}}">{{.PartLabel}}</a></dd>
         <dt>{{t "Bestand"}}</dt><dd>{{.Before}} → {{.After}} {{.Unit}}</dd>
-        <dt>{{t "Lagerort"}}</dt><dd>{{if .Path}}<a href="/storage/{{.StorageID}}">{{.Path}}</a>{{else}}–{{end}}</dd>
+        <dt>{{t "Lagerort"}}</dt><dd>{{if and .Path .StorageID}}<a href="/storage/{{.StorageID}}">{{.Path}}</a>{{else}}{{or .Path "–"}}{{end}}</dd>
         <dt>{{t "Anlage"}}</dt><dd>{{if .InfraID}}<a href="/a/{{.InfraID}}">{{.InfraPath}}</a>{{else if .InfraHidden}}{{t .InfraPath}}{{else}}–{{end}}</dd>
         <dt>{{t "Vorgang"}}</dt><dd>{{if .RefURL}}<a href="{{.RefURL}}">{{t .RefLabel}}: {{.RefTitle}}</a>{{else if .RefHidden}}{{t .RefLabel}} ({{t "kein Zugriff"}}){{else}}{{t "ohne Vorgang"}}{{end}}</dd>
         {{if .Reserved}}<dt>{{t "Ursprung"}}</dt><dd>{{t "Reservierung"}}</dd>{{end}}

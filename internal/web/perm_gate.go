@@ -351,6 +351,9 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.edit", "", false, apiV1+`/maintenance/tasks(?:/generate)?/?$`),
 	gr(wPost, "maintenance.complete", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/complete$`),
 	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/(?:due-date|start|steps|checklists|actions)`+gAny),
+	// Älteres Checklisten-Modul (Seite „Checklisten-Vorlagen“): Protokoll am Auftrag, sonst Vorlagen
+	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/checklists/task`+gID+gAny),
+	gr(wAll, "maintenance.edit", "", false, apiV1+`/checklists`+gAny),
 	// ── Aufgaben und Projekte ──
 	gr(wPost, "tasks.edit", "", false, apiV1+`/tasks/?$`),
 	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions)`+gAny),
@@ -443,6 +446,9 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.reopen", "maintenance_task", false, `^/records/maintenance_task`+gID+`/reopen$`),
 	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
 	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
+	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
+	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
+	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?s:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)

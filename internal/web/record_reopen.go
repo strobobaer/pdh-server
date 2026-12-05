@@ -48,21 +48,23 @@ func reopenURL(kind, id string) string {
 // lesbar → nein (lieber nicht anbieten als ungeprüft).
 func (h *Handler) mayReopen(r *http.Request, kind, id string) bool {
 	rk, ok := reopenKinds[kind]
-	if !ok || id == "" {
-		return false
-	}
+	return ok && id != "" && h.mayOnRecord(r, rk.Perm, kind, id)
+}
+
+// mayOnRecord: Recht am Vorgang (Abteilung zählt); Abteilungen nicht lesbar → nein.
+func (h *Handler) mayOnRecord(r *http.Request, perm, kind, id string) bool {
 	if h.rbac == nil { // Tests ohne Rechte-Dienst
-		return h.hasPermHook != nil && h.hasPermHook(r, rk.Perm)
+		return h.hasPermHook != nil && h.hasPermHook(r, perm)
 	}
-	if !h.hasPerm(r, rk.Perm) {
+	if !h.hasPerm(r, perm) {
 		return false
 	}
 	depts, err := h.recordDepartmentsErr(r.Context(), kind, id)
 	if err != nil {
-		componentLog("archiv").Warn().Err(err).Str("art", kind).Str("id", id).Msg("zurückholen: abteilungen nicht lesbar")
+		componentLog("archiv").Warn().Err(err).Str("art", kind).Str("id", id).Str("recht", perm).Msg("abteilungen nicht lesbar")
 		return false
 	}
-	return h.hasPermIn(r, rk.Perm, depts)
+	return h.hasPermIn(r, perm, depts)
 }
 
 // reopenURLFor: Fenster-Adresse, wenn die Person den (archivierten) Vorgang zurückholen

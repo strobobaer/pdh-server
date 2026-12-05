@@ -2179,5 +2179,19 @@
  "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "No open proposals. As soon as an AI tool proposes a field set or changes to a mapping list, the proposal is listed here for 7 days, ready to be applied.",
  "Die Seite zeigt nur die neuesten 200 Vorschläge.": "The page shows only the 200 most recent proposals.",
  "Erledigt/Abgelaufen": "Done/Expired",
- "Vorschlag verworfen – nichts geändert.": "Proposal discarded – nothing changed."
+ "Vorschlag verworfen – nichts geändert.": "Proposal discarded – nothing changed.",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "The job is done – you can only return material for it.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "The case is done – reopen it first to add something.",
+ "Der Vorgang ist nicht erledigt.": "The case is not done.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "The case was closed more than 90 days ago – a return is no longer possible.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "No permission: you may not edit this case.",
+ "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "The case is done – first use “Reopen”.",
+ "Material zurückgeben": "Return material",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "The booking may already have been made – please check the stock movements.",
+ "Unverändert erneut senden": "Send again unchanged",
+ "Neue Buchung beginnen": "Start a new booking",
+ "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Your previous entries will be discarded. If the booking does not yet appear in the stock movements and you book again, it may be recorded twice.",
+ "Noch kurz warten – die erste Buchung kann noch laufen": "Please wait a moment – the first booking may still be running",
+ "Bereits gebucht": "Already booked",
+ "Noch nicht gebucht": "Not booked yet"
 }
