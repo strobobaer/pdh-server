@@ -1,0 +1,101 @@
+package web
+
+import (
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+// Baum und Detail Paket 3a – Verwaltung, Aufgabe 4: Anbindung des Einstellbaums
+// (settings_tree.go) an alle Einstellseiten. baseData hängt ihn im neuen Rahmen zentral an,
+// sobald die Adresse zu einem Blatt passt – die Handler der Einstellseiten bleiben
+// unberührt. Den Baum zeichnet frame.gohtml über BaseData.SideTree() mit der Vorlage
+// widgets/work_tree.gohtml wie bei Vorgängen und Lager.
+
+// settingsCanFor: was die Person im Einstellbaum darf – aus denselben Prüfungen wie die
+// Seiten selbst (CoreSettingsPage, ServerConfigPage, PKIPage, Feldsätze, Karten der
+// Abschnitte, Reiter UniFi/Omada/SNMP, navDefs).
+func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
+	c := settingsCan{
+		ManageRoles:  h.canManageRoles(r),
+		ManageUsers:  b.CanManageUsers, // baseData: dieselbe Prüfung wie canManageUsers
+		ServerConfig: h.canServerConfig(r),
+		PKI:          h.canPKI(r),
+		FieldSets:    h.canManageFieldSets(r),
+		Defaults:     h.canSetDefaults(r),
+		SetupEdit:    h.setupCan(r, permSetupEdit, ""),
+		DowntimeEdit: h.hasPerm(r, permDowntimeEdit),
+		Unifi:        h.hasPerm(r, permUnifi), // wie unifiTabFor (Unifi.Can)
+		Omada:        h.hasPerm(r, permOmada), // wie omadaTabFrom (Omada.Can)
+		SNMP:         h.snmpCanManage(r),      // wie snmpTabFor (SNMP.Can)
+	}
+	c.Nav = func(k string) bool {
+		d, ok := navDefByKey(k)
+		return ok && d.show(b)
+	}
+	return c
+}
+
+// attachSettingsTree: Einstellbaum für die Seite (BaseData.Settings). Nur im neuen Rahmen,
+// nur für angemeldete Personen (kein Gast, kein Systembenutzer am Terminal), nicht
+// eingebettet (?embed=1), nicht für HTMX-Teilantworten und nicht neben einem Vorgangs- oder
+// Lagerbaum. Das Menüband baut baseData gleich danach.
+func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
+	if b == nil || !b.NewFrame || b.Work != nil || b.Stock != nil || b.IsSystemUser {
+		return
+	}
+	if u := getUser(r); u.ID == "" || u.IsSystemUser {
+		return
+	}
+	q := r.URL.Query()
+	if q.Get("embed") == "1" || r.Header.Get("HX-Request") == "true" {
+		return
+	}
+	leaf, ok := settingsLeafFor(r.URL.Path, q)
+	if !ok {
+		return
+	}
+	c := h.settingsCanFor(r, b)
+	if !settingsAny(c) {
+		return // kein einziges Blatt: kein leerer Baum
+	}
+	f := &settingsFrame{}
+	if leaf != "" && settingsLeafVisible(leaf, c) { // ein Blatt ohne Recht ist keine Auswahl
+		f.Sel = settingsSel{Leaf: leaf, Group: settingsGroupOf(leaf)}
+	}
+	if r.URL.Path == "/core/settings" && strings.HasPrefix(f.Sel.Leaf, "core:") {
+		if k := strings.TrimPrefix(f.Sel.Leaf, "core:"); coreSectionAllowed(k, c) {
+			f.Section = k
+		}
+	}
+	v := buildSettingsTree(c, f.Sel, b.Lang)
+	v.View = settingsTreeView(r.URL.Path, q)
+	v.BackURL = (&url.URL{Path: r.URL.Path, RawQuery: "baum=1"}).String()
+	f.Tree = &v
+	b.Settings = f
+}
+
+// settingsGroupOf: Gruppe eines Blatts ("" = unbekannt).
+func settingsGroupOf(leaf string) string {
+	for _, g := range settingsGroups {
+		for _, l := range g.Leaves {
+			if l.Key == leaf {
+				return g.Key
+			}
+		}
+	}
+	return ""
+}
+
+// settingsTreeView: was am Handy zuerst zu sehen ist – "tree" (der Baum) oder "detail"
+// (die Seite mit „Zurück“). Core-Einstellungen ohne Abschnitt und ohne Meldung zeigen den
+// Baum, jede andere Einstellseite die Seite; ?baum=1 (Ziel von „Zurück“) immer den Baum.
+func settingsTreeView(path string, q url.Values) string {
+	if q.Get("baum") == "1" {
+		return "tree"
+	}
+	if path == "/core/settings" && q.Get("abschnitt") == "" && q.Get("notice") == "" {
+		return "tree"
+	}
+	return "detail"
+}

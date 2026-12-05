@@ -1766,6 +1766,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			h.navAssignment(r.Context()))
 		b.quickOwn = h.ownQuick(r.Context(), areasUID)
 		b.quickFirm = h.firmQuick(r.Context())
+		h.attachSettingsTree(r, &b) // Einstellseiten: Baum links (settings_frame.go)
 		b.Ribbon = ribbonFor(&b)
 		b.TemplateTip = h.templateTipFor(r.Context(), &b)
 		b.UsersOnline, b.UsersTotal = h.presenceCounts(r.Context())
