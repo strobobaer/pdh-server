@@ -132,23 +132,29 @@ heute gar nicht nach Abteilung gefiltert.
 | Recht | Bedeutung | Kategorie | Per Migration an |
 |---|---|---|---|
 | `infrastructure.cyber` | Cybersecurity-Einträge ansehen und pflegen | Infrastruktur & Anlagen | Rollen mit `infrastructure.edit` und Rollen mit `it.edit` (gleiche Abteilungsebene wie dort) – Entscheidung 6 |
-| `infrastructure.invest` | **Investitionen:** Anlagen im Bau verwalten (Projektmodus ein, Mitglieder pflegen) und als Mitglied über Abteilungsgrenzen bearbeiten | Infrastruktur & Anlagen | Rollen `admin` und `manager`, überall – Entscheidung 2 |
+| `infrastructure.invest` | **Investitionen:** als Projektmitglied Anlagen im Bau auch aus anderen Abteilungen bearbeiten | Infrastruktur & Anlagen | Rolle `admin`, überall – Entscheidung 2 |
+| `infrastructure.construction` | **Anlagen im Bau – Sonderrecht:** ohne Mitgliedschaft ansehen und bearbeiten, Projektmodus ein- und ausschalten (auch Übergabe), Mitglieder pflegen | Infrastruktur & Anlagen | Rolle `admin`, überall – Entscheidung 1 |
 
-Das ursprünglich geplante Sonder-Ansichtsrecht `infrastructure.construction_view` **entfällt** (Entscheidung 1),
-ebenso ein eigenes Recht `infrastructure.construction`.
+**Zwei Rechte, so wenige wie sinnvoll (meine Festlegung):** Die beiden Rechte wirken verschieden und gehören
+nicht zusammen. „Investitionen“ ist an die Mitgliedschaft gebunden und hebt nur die **Abteilungsgrenze** auf; das
+Sonderrecht hebt die **Sperre** auf (Durchgriff ohne Mitgliedschaft). Das **Schalten** des Projektmodus und das
+**Pflegen der Mitglieder** gehören zum Sonderrecht, nicht zu „Investitionen“: Wer Zugang verteilt und Anlagen der
+Sicht anderer entzieht, braucht den Durchgriff ohnehin, sonst könnte er sich aus einem verwaisten Projekt nicht
+selbst helfen. Ein drittes Recht nur fürs Schalten wäre feiner, bringt aber keinen erkennbaren Nutzen. Einzige
+Erleichterung: Die **Projektleitung** (verantwortliche Person des Projekts) pflegt die Mitglieder ihres Projekts
+auch ohne Sonderrecht – das ist kein Recht, sondern ihre Rolle am Projekt.
 
-**Ein Recht statt zwei (Empfehlung, meine Festlegung):** „Investitionen“ ist zugleich das Recht für den
-Projektmodus. Begründung: Wer eine Investition verantwortet (Projektleitung, Konstruktion, Werkleitung), ist dieselbe
-Person, die den Modus einschaltet und das Team zusammenstellt; zwei Rechte mit fast gleichem Kreis wären schwer zu
-verstehen. Die heikle Stelle – das **Beenden** (Übergabe in den Betrieb) – bekommt trotzdem eine zweite Hand:
-Übergeben verlangt `infrastructure.invest` **und** `infrastructure.edit` an der Anlage (in deren Abteilung), also
-die Zustimmung des Bereichs, der die Anlage künftig betreibt. Die Alternative (eigenes Recht
-`infrastructure.construction` für Ein/Aus, „Investitionen“ nur für das abteilungsübergreifende Bearbeiten) wäre
-feiner, bringt aber für den Betrieb keinen erkennbaren Nutzen.
+**Sonderrecht und Fachrechte (meine Festlegung, Empfehlung des Koordinators):** Das Sonderrecht hebt nur die Sperre
+auf; es ersetzt keine Fachrechte. Wer es hat, sieht und bearbeitet die Anlage im Bau so, als wäre sie nicht im Bau –
+also im Rahmen seiner übrigen Rechte (`infrastructure.edit`, `faults.edit` …) und deren Abteilungsebene. Es gilt in
+der Abteilung, für die es vergeben ist. Administratoren haben alle Fachrechte überall – damit „dürfen sie alles“.
+Ein Admin-Durchgriff im Code gibt es nicht (Rechte kommen auch für `admin` aus `role_permissions`); deshalb bekommt
+die Rolle Administrator beide Rechte per Migration, wie bei jedem neuen Recht.
 
-**Migration (meine Festlegung):** `infrastructure.invest` bekommen die Rollen Administrator und Manager (überall),
-weitere Rollen (z. B. Anlagenverantwortliche) vergibt der Betreiber. Niemand wird ausgesperrt, weil es die Funktion
-bisher nicht gab; der Bereichsadministrator `infrastructure.admin` hat das Recht ohnehin (`rbac.AreaAdminKey`).
+**Migration (meine Festlegung):** beide Rechte nur an die Rolle Administrator (überall); weitere Rollen (z. B. Manager,
+Anlagenverantwortliche, Projektleitungen für „Investitionen“) vergibt der Betreiber. Niemand wird ausgesperrt, weil
+es die Funktion bisher nicht gab. Der Bereichsadministrator `infrastructure.admin` hat beide ohnehin
+(`rbac.AreaAdminKey`).
 
 Weitere Festlegungen:
 - Pflichtenhefte anlegen, ändern, Nachweise erfassen: `infrastructure.obligations` (wie bisher). **Freigeben**
@@ -156,41 +162,37 @@ Weitere Festlegungen:
 - Alle Schreibwege der Reiter-Einträge prüfen künftig `hasPermRec(…, "infrastructure", id)` (Befund aus 2).
   **Endgültig löschen** eines Eintrags nur noch `infrastructure.admin` (AGENTS-Regel; Änderung am Bestand, steht
   im Änderungsprotokoll unter „Sicherheit“).
-- `infrastructure.admin` schließt beide neuen Rechte ein (Bereichsadministrator).
-- **Mitgliedschaft und Abteilung (Entscheidung 2, so verstanden):**
-  - Mitglied **mit** `infrastructure.invest`: An der Anlage im Bau (samt Unteranlagen und ihren Vorgängen) gilt die
-    Abteilungsgrenze nicht – die Rechte der Rolle (z. B. `faults.edit`, `infrastructure.edit`) wirken dort, als
-    läge die Anlage in der eigenen Abteilung. Technisch: Für diese Person liefert `recordDepartments` an der
-    Anlage „keine Abteilung“ (dann zählt ein Recht irgendwo, `HasPermissionInDepartment`).
-  - Mitglied **ohne** das Recht: sieht die Anlage und ihre Vorgänge (lesend, auch außerhalb der eigenen Abteilung,
-    wie „beteiligt“); bearbeitet nur im Rahmen seiner sonstigen Rechte und Abteilung.
-  - Nicht-Mitglied: nur ausgegraut mit „Im Bau“, auch mit Recht überall.
-- **Verwalten ohne Einblick (Entscheidung 1, so verstanden):** Wer `infrastructure.invest` an der Anlage hat, aber
-  kein Mitglied ist (auch Administratoren und der Bereichsadministrator), sieht weiter nur die Hinweisseite – dort
-  aber die Tasten **„Mitglieder verwalten“** (öffnet die Karte „Mitglieder“ am Projekt) und **„In Betrieb
-  übergeben“** (mit `infrastructure.edit`). Am Projekt sieht er Mitgliederliste und „Anlagen im Bau“ (nur Name und
-  Pfad). So kann niemand die Anlage verwaisen lassen; sich selbst aufzunehmen ist möglich, steht aber in der
-  Historie von Projekt und Anlage und geht als Hinweis an die Projektleitung. Inhalte (Vorgänge, Prüfungen,
-  Messwerte) sieht er erst als Mitglied.
-- Mitglieder hinzufügen und entfernen: `infrastructure.invest` an der Anlage **oder** `projects.edit` am Projekt
-  und selbst Mitglied – Zugang nur weitergeben, den man selbst hat. Die Projektleitung kann sich nicht entfernen.
+- `infrastructure.admin` schließt alle drei neuen Rechte ein (Bereichsadministrator).
+- **Wer was an einer Anlage im Bau darf:**
+  - Mitglied **mit** „Investitionen“: Die Abteilungsgrenze gilt an der Anlage (samt Unteranlagen und Vorgängen)
+    nicht – die Rechte der Rolle (z. B. `faults.edit`, `infrastructure.edit`) wirken dort, als läge die Anlage in der
+    eigenen Abteilung. Technisch: Für diese Person liefert `recordDepartments` an der Anlage „keine Abteilung“
+    (dann zählt ein Recht irgendwo, `HasPermissionInDepartment`).
+  - Mitglied **ohne** „Investitionen“: sieht die Anlage und ihre Vorgänge (auch außerhalb der eigenen Abteilung, wie
+    „beteiligt“); bearbeitet nur im Rahmen seiner übrigen Rechte und seiner Abteilung.
+  - **Sonderrecht** ohne Mitgliedschaft: wie ein Mitglied ohne „Investitionen“, aber auch bearbeiten im Rahmen der
+    übrigen Rechte; dazu Schalten und Mitglieder pflegen.
+  - Alle anderen (auch mit Recht überall): nur ausgegraut mit „Im Bau“.
+- Mitglieder hinzufügen und entfernen: Sonderrecht an der Anlage **oder** Projektleitung des Projekts. Jede
+  Änderung steht in der Historie von Projekt und Anlage. Die Projektleitung kann sich nicht selbst entfernen.
+- Verwaisen kann eine Anlage nicht: Wer das Sonderrecht hat (mindestens die Administratoren), kommt immer hinein.
 
 ### 4.3 Projektmodus genau
 
 **Einschalten.** Beim Anlegen einer Anlage Haken „Anlage im Bau (Projektmodus)“ mit Auswahl des Projekts oder
 „Neues Projekt anlegen“; bei einer bestehenden Anlage im Menüband (Gruppe „Projekt“) bzw. klassisch in der Karte
-„Projektmodus“ im Reiter Stammdaten. Recht: `infrastructure.invest` an der Anlage und Sicht auf das Projekt
-(`projects.view` oder beteiligt). Die Nachfrage nennt, was für Nicht-Mitglieder verschwindet („12 offene Vorgänge, 3 Prüfpflichten,
+„Projektmodus“ im Reiter Stammdaten. Recht: Sonderrecht `infrastructure.construction` an der Anlage und Sicht auf
+das Projekt (`projects.view` oder beteiligt). Die Nachfrage nennt, was für Nicht-Mitglieder verschwindet („12 offene Vorgänge, 3 Prüfpflichten,
 2 Messwerte“) und listet Personen, die an diesen Vorgängen beteiligt, aber keine Mitglieder sind – mit Haken
 „als Mitglied aufnehmen“. Wer einschaltet, wird Mitglied. Die Anlage zeigt danach auf das Projekt; das Projekt
 zeigt eine Karte „Anlagen im Bau“. Hat das Projekt noch keine Anlage (`projects.infrastructure_id`), wird diese
 gesetzt; ein Projekt kann aber mehrere Anlagen im Bau haben (z. B. ganze Linie samt Nebenanlagen).
 
 **Unteranlagen** erben den Modus (auch später angelegte oder hineingezogene). Herausziehen einer Unteranlage
-aus dem Bau braucht `infrastructure.invest` an ihr. Anlegen unter einer Anlage im Bau nur für Mitglieder.
+aus dem Bau braucht das Sonderrecht an ihr. Anlegen unter einer Anlage im Bau nur für Mitglieder und mit
+Sonderrecht (jeweils mit `infrastructure.edit`).
 
-**Ausschalten = Übergabe in den Betrieb.** Taste „In Betrieb übergeben“ (Recht `infrastructure.invest` und
-`infrastructure.edit` an der Anlage; Mitglied oder von der Hinweisseite aus). Ein kurzer Assistent zeigt eine
+**Ausschalten = Übergabe in den Betrieb.** Taste „In Betrieb übergeben“ (Sonderrecht an der Anlage). Ein kurzer Assistent zeigt eine
 Prüfliste: Pflichtenheft abgenommen?, Gefährdungsbeurteilung vorhanden?, Abnahme / Prüfung vor Inbetriebnahme
 (BetrSichV §14) erfasst?, Cybersecurity-Bewertung vorhanden?, offene Vorgänge der Bauphase. Offene Punkte
 **warnen**; wer trotzdem übergibt, nennt einen Grund, der in der Historie steht – gesperrt wird nicht
@@ -198,15 +200,14 @@ Prüfliste: Pflichtenheft abgenommen?, Gefährdungsbeurteilung vorhanden?, Abnah
 = Übergabetag, falls leer; Historie; Hinweis im System-Chat an die Anlagenverantwortliche Person; Angebot,
 das Projekt abzuschließen. Für einen späteren **Umbau** lässt sich der Modus wieder einschalten.
 
-**Wer ist Mitglied:** siehe Sicht `project_people`. Es gibt **keinen** Durchgriff ohne Mitgliedschaft – auch nicht
-für Administratoren (Entscheidung 1); verwalten geht ohne Einblick (4.2).
+**Wer ist Mitglied:** siehe Sicht `project_people`. Durchgriff ohne Mitgliedschaft nur mit dem Sonderrecht (4.2).
 
-**Was Nicht-Mitglieder sehen** (alle, mit welchen Rechten auch immer):
+**Was Nicht-Mitglieder ohne Sonderrecht sehen** (mit welchen übrigen Rechten auch immer):
 
 | Weg | Verhalten |
 |---|---|
 | Infrastruktur-Baum (klassisch und neuer Rahmen, auch Baum bei Vorgängen und Lager) | Nur der **oberste** Knoten im Bau ist sichtbar: Name und Typ, ausgegraut, Wasserzeichen „Im Bau“. Unteranlagen verborgen und nicht aufklappbar, keine Zahl offener Vorgänge, keine Blätter (Entscheidung 3) |
-| Detailseite `/infrastructure/{id}` samt aller Reiter (Stammdaten, Prüfungen, Historie, Kommentare, Feldsätze, HMI, ESPPDH, Bauteile, Meldetexte, Rüsttasten, Arbeitszeiten, Vorgänge) | Hinweisseite statt Inhalt: Name, Pfad, „Im Bau“, Projekt (Name nur mit Sicht auf das Projekt), Projektleitung als Ansprechperson; mit `infrastructure.invest` die Tasten „Mitglieder verwalten“ und „In Betrieb übergeben“. Eine Unteranlage im Bau führt zur Hinweisseite ihres obersten Knotens. Fragmente und Exporte (`history.csv`, Etiketten) 403 |
+| Detailseite `/infrastructure/{id}` samt aller Reiter (Stammdaten, Prüfungen, Historie, Kommentare, Feldsätze, HMI, ESPPDH, Bauteile, Meldetexte, Rüsttasten, Arbeitszeiten, Vorgänge) | Hinweisseite statt Inhalt: Name, Pfad, „Im Bau“, Projekt (Name nur mit Sicht auf das Projekt), Projektleitung als Ansprechperson. Eine Unteranlage im Bau führt zur Hinweisseite ihres obersten Knotens. Fragmente und Exporte (`history.csv`, Etiketten) 403 |
 | QR-Infoseite `/a/{id}` | dieselbe Hinweisseite, keine Knöpfe zum Neuanlegen |
 | Strg+K | nur der oberste Knoten als Treffer mit Schild „Im Bau“, führt zur Hinweisseite; keine Unteranlagen, keine Vorgänge aus dem Teilbaum |
 | Anlagen-Auswahl in Formularen (Ticket, Störung, Wartung, Zuordnung …) | Eintrag ausgegraut „Im Bau“, nicht wählbar; der Server lehnt ab |
@@ -234,8 +235,9 @@ nicht zugewiesen.
 ### 4.4 Umsetzung der Sperre (meine Festlegung)
 
 - Eine Stelle entscheidet: `h.constructionSight(r)` liefert je Anfrage die **gesperrten Anlagen-Kennungen** dieser
-  Person (Anlagen im Bau minus die Projekte, in denen sie Mitglied ist – ohne Ausnahme für Rollen), dazu die
-  Menge der Anlagen, an denen für sie die Abteilungsgrenze entfällt (Mitglied mit `infrastructure.invest`).
+  Person (Anlagen im Bau minus die Projekte, in denen sie Mitglied ist, minus Anlagen in Abteilungen, in denen sie
+  das Sonderrecht hat), dazu die Menge der Anlagen, an denen für sie die Abteilungsgrenze entfällt (Mitglied mit
+  `infrastructure.invest`).
   Zwischenspeicher je Server 30 s, verworfen bei jeder Änderung an Modus oder Mitgliedern (Muster wie
   `session_revoke.go`). Es gibt nur wenige Bauprojekte – die Menge ist klein.
 - SQL-Listen bekommen **immer** (auch ohne Abteilungseinschränkung) die Bedingung
@@ -307,7 +309,7 @@ eingerichtete Dokumentenablage (Netzlaufwerk, Nextcloud) – Hinweis im Handbuch
 - Kapitel `infrastructure`: Abschnitt `#obligations` → „Prüfungen & Nachweise“ mit Cybersecurity und
   Pflichtenheft (So-geht's: „Pflichtenheft anlegen und freigeben“); neuer Abschnitt `#construction`
   „Anlagen im Bau (Projektmodus)“ mit drei So-geht's: einschalten, Mitglieder aufnehmen, in Betrieb übergeben.
-- Projekte: „Projektmitglieder“. Administration: die zwei neuen Rechte. Skizze in
+- Projekte: „Projektmitglieder“. Administration: die drei neuen Rechte. Skizze in
   `widgets/help_figures.gohtml`: Baumzeile mit Wasserzeichen.
 - Keine neue Seite, also kein neuer Eintrag in `helpChapterIDs`; `TestHelpChaptersMatch` mit neuem Abschnitt.
 - `CHANGELOG.md` je Teilpaket (Neu, Sicherheit), Texte in `web/i18n/*.json`.
@@ -317,8 +319,9 @@ eingerichtete Dokumentenablage (Netzlaufwerk, Nextcloud) – Hinweis im Handbuch
 - `TestObligationKindsComplete`: jede Art hat Beschriftung, Übersetzung, Abschnitt im Reiter und im Handbuch.
 - `TestObligationWritesUseRecordPerm`: alle Schreibwege der Reiter-Einträge prüfen mit `hasPermRec`.
 - `TestConstructionSightCoverage` (Integration, Muster `dept_scope_integration_test.go`): Tabelle **aller** Wege aus
-  4.3 – Nicht-Mitglied (auch Administrator) bekommt Hinweis/403/kein Treffer, Mitglied 200; Mitglied mit
-  `infrastructure.invest` bearbeitet über die Abteilungsgrenze, Mitglied ohne nur lesend.
+  4.3 – Nicht-Mitglied ohne Sonderrecht (auch mit Rechten überall) bekommt Hinweis/403/kein Treffer, Mitglied 200;
+  Mitglied mit „Investitionen“ bearbeitet über die Abteilungsgrenze, Mitglied ohne nur in der eigenen Abteilung;
+  Sonderrecht ohne Mitgliedschaft wie ohne Projektmodus; Administrator darf alles.
 - Statischer Wächter `TestSightSQLEverywhere`: keine Listenabfrage mehr mit `scopeSQL` allein; jede Stelle mit
   `infrastructure_department` als Sicht nutzt `sightSQL` (Ausnahmeliste mit Begründung).
 - `TestConstructionFailsClosed`: Datenbankfehler in der Sperre ⇒ gesperrt.
@@ -333,8 +336,8 @@ eingerichtete Dokumentenablage (Netzlaufwerk, Nextcloud) – Hinweis im Handbuch
    Status/Fassung/Freigabe, Anhänge an Einträgen und Nachweisen über den geprüften Weg, Reiter „Prüfungen &
    Nachweise“, Erinnerung/Kalender/Planer, Abteilungsprüfung der Schreibwege, Löschen nur Bereichsadministrator.
    Unabhängig von Teil 2, sofort nutzbar.
-2. **B1 – Projektmodus: Grundlage und Weboberfläche** (Migration 255, Recht `infrastructure.invest`):
-   Mitglieder am Projekt, Verwalten ohne Einblick, Sperre (`constructionSight`, `sightSQL`,
+2. **B1 – Projektmodus: Grundlage und Weboberfläche** (Migration 255, Rechte `infrastructure.construction`
+   (Sonderrecht) und `infrastructure.invest`): Mitglieder am Projekt, Sperre (`constructionSight`, `sightSQL`,
    `hasPermRec`), Baum mit Wasserzeichen, Hinweisseite, QR, Strg+K, Auswahl, Listen, Kalender, Planer, Widgets,
    Benachrichtigungen. **Der Schalter zum Einschalten bleibt bis B2 verborgen** – sonst wäre die Anlage über
    Schnittstelle und App noch offen.
@@ -348,16 +351,18 @@ Bauplan Teil A: `docs/superpowers/plans/2026-12-05-pflichtenhefte-cybersecurity.
 ## 6. Entscheidungen des Anwenders (05.12.2026)
 
 Antwort wörtlich: „1-alle nur ausgegraut, 2 ja mit recht investitionen, 3 ja, 4 ja, 5 ja., 6 passt, 7 ja“.
+Berichtigung zu 1 (wörtlich): „1. mit sonderrech ansehen und bearbeiten Administatoren dürfen alles“.
+Zu 2 bestätigt (wörtlich): „2 passt“ (zur unten stehenden Lesart).
 
-1. **Kein Durchgriff ohne Mitgliedschaft** – *so verstanden:* Wer nicht Mitglied ist, sieht eine Anlage im Bau nur
-   ausgegraut mit „Im Bau“, **alle**, auch Administratoren. Das geplante Recht `infrastructure.construction_view`
-   entfällt. Verwalten (Projektmodus, Mitglieder, Übergabe) geht über `infrastructure.invest` ohne Einblick in den
-   Inhalt (4.2, „Verwalten ohne Einblick“).
-2. **Mitglieder aus anderen Abteilungen bearbeiten – mit dem Recht „Investitionen“** – *so verstanden:*
-   Mitgliedschaft **und** `infrastructure.invest` heben an der Anlage im Bau die Abteilungsgrenze auf; Mitglied
-   ohne das Recht sieht lesend und bearbeitet nur im Rahmen seiner sonstigen Rechte und Abteilung. Das Recht ist
-   zugleich das Recht für den Projektmodus (ein Recht statt zwei, Begründung in 4.2); Übergeben verlangt dazu
-   `infrastructure.edit` an der Anlage. Per Migration an Administrator und Manager.
+1. **Sonderrecht für den Durchgriff.** Wörtlich: alle ohne Mitgliedschaft nur ausgegraut; „mit sonderrech ansehen
+   und bearbeiten“; „Administatoren dürfen alles“. *So verstanden:* Wer weder Mitglied ist noch das Sonderrecht
+   `infrastructure.construction` hat, sieht die Anlage im Bau nur ausgegraut mit „Im Bau“. Mit dem Sonderrecht
+   ansehen und bearbeiten ohne Mitgliedschaft (im Rahmen der übrigen Rechte). Die Rolle Administrator bekommt es
+   per Migration. *Meine Festlegung:* Schalten und Mitglieder pflegen gehören zum Sonderrecht (4.2).
+2. **„Investitionen“.** Wörtlich: „ja mit recht investitionen“, bestätigt mit „2 passt“: Mitglieder **mit** dem
+   Recht `infrastructure.invest` bearbeiten die Anlage im Bau auch aus anderen Abteilungen; Mitglieder ohne das
+   Recht sehen sie und bearbeiten nur im Rahmen ihrer übrigen Rechte und ihrer Abteilung. Das Recht wirkt nur
+   zusammen mit der Mitgliedschaft. Per Migration an die Rolle Administrator.
 3. Nicht-Mitglieder sehen nur den **obersten** Knoten mit „Im Bau“; Unteranlagen bleiben verborgen.
 4. Wartungspläne an Anlagen im Bau **ruhen** bis zur Übergabe.
 5. Übergabe bei offenen Punkten: **warnen und mit Grund bestätigen**, nicht sperren.
