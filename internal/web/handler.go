@@ -5179,6 +5179,10 @@ func applyTimeInfraQ(ctx context.Context, q execQ, entryID, infraID string) erro
 }
 
 func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, "maintenance.view") { // wie GET /api/v1/checklists (dept_scope.go)
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
 	type checklistView struct {
 		ID          string
 		Name        string

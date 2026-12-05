@@ -289,7 +289,7 @@ var (
 // Vorlagen: maintenance.view. Protokoll eines Auftrags: Sicht auf den Auftrag wie an den übrigen
 // Wegen der Wartung und dazu maintenance.view in dessen Abteilung oder beteiligt.
 func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
-	const no = "kein zugriff"
+	const no = "Kein Zugriff"
 	m := checklistTaskLogRe.FindStringSubmatch(path)
 	if m == nil {
 		if h.hasPerm(r, "maintenance.view") {
@@ -298,7 +298,7 @@ func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
 		return no
 	}
 	if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, "maintenance_task", m[1]) {
-		return no + ": andere abteilung"
+		return no + ": andere Abteilung"
 	}
 	if h.mayOnRecord(r, "maintenance.view", "maintenance_task", m[1]) || h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
 		return ""
@@ -337,7 +337,7 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		deny := func() { http.Error(w, `{"success":false,"error":"kein zugriff"}`, http.StatusForbidden) }
+		deny := func() { http.Error(w, `{"success":false,"error":"Kein Zugriff"}`, http.StatusForbidden) }
 		if uid == "" {
 			deny()
 			return
@@ -384,7 +384,7 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 				infra = strings.TrimSpace(*in.InfrastructureID)
 			}
 			if !h.mayEditITIn(req, infra) {
-				http.Error(w, `{"success":false,"error":"kein zugriff: it.edit für diese anlage fehlt"}`, http.StatusForbidden)
+				http.Error(w, `{"success":false,"error":"Kein Zugriff: it.edit für diese Anlage fehlt"}`, http.StatusForbidden)
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -394,7 +394,7 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 		// samt Abteilung zeigt (it_perm.go) – wie die Seite „IT-Assets“
 		if itList := !single && listType == "it_asset" && isList; itList || itStats {
 			if !h.canViewIT(req) {
-				http.Error(w, `{"success":false,"error":"kein zugriff"}`, http.StatusForbidden)
+				http.Error(w, `{"success":false,"error":"Kein Zugriff"}`, http.StatusForbidden)
 				return
 			}
 			if itStats {
@@ -438,11 +438,11 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 		}
 		if single {
 			if s != nil && !h.recordInScope(r.Context(), s, refType, id) && !(pendingPartsPathRe.MatchString(path) && h.boardTokenFor(r, refType, id)) {
-				http.Error(w, `{"success":false,"error":"kein zugriff: andere abteilung"}`, http.StatusForbidden)
+				http.Error(w, `{"success":false,"error":"Kein Zugriff: andere Abteilung"}`, http.StatusForbidden)
 				return
 			}
 			if viewType != "" && !h.canViewRec(req, viewType, id) {
-				http.Error(w, `{"success":false,"error":"kein zugriff"}`, http.StatusForbidden)
+				http.Error(w, `{"success":false,"error":"Kein Zugriff"}`, http.StatusForbidden)
 				return
 			}
 			next.ServeHTTP(w, r)

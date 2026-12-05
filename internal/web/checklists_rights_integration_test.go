@@ -69,7 +69,7 @@ func TestChecklistsRightsTemplates(t *testing.T) {
 	// Lesen: nur mit maintenance.view
 	for _, p := range []string{base, base + "/", base + "/" + list} {
 		w := e.as(none, "GET", p, nil)
-		e.want("lesen ohne Recht "+p, w, http.StatusForbidden, "kein zugriff")
+		e.want("lesen ohne Recht "+p, w, http.StatusForbidden, "Kein Zugriff")
 		if strings.Contains(w.Body.String(), "CL ") {
 			t.Errorf("%s: Ablehnung nennt eine Vorlage: %s", p, w.Body.String())
 		}
@@ -114,7 +114,7 @@ func TestChecklistsRightsTaskLog(t *testing.T) {
 	// Protokoll lesen: maintenance.view in der Abteilung des Auftrags oder beteiligt
 	for name, uid := range map[string]string{"ohne Recht": none, "fremde Abteilung": viewB} {
 		w := e.as(uid, "GET", logsURL, nil)
-		e.want("lesen "+name, w, http.StatusForbidden, "kein zugriff")
+		e.want("lesen "+name, w, http.StatusForbidden, "Kein Zugriff")
 		if strings.Contains(w.Body.String(), "CL-") {
 			t.Errorf("lesen %s: Ablehnung nennt den Eintrag: %s", name, w.Body.String())
 		}
@@ -146,7 +146,7 @@ func TestChecklistsRightsRoleScope(t *testing.T) {
 	e.want("ohne Abteilungssperre", e.as(uid, "GET", logs, nil), http.StatusOK, "")
 	e.exec(`INSERT INTO roles (key, label, level, department_id) VALUES ($1, 'CL', 10, $2::uuid)`, e.role, e.dA)
 	t.Cleanup(func() { e.exec(`DELETE FROM roles WHERE key = $1`, e.role) })
-	e.want("mit Abteilungssperre", e.as(uid, "GET", logs, nil), http.StatusForbidden, "andere abteilung")
+	e.want("mit Abteilungssperre", e.as(uid, "GET", logs, nil), http.StatusForbidden, "Kein Zugriff: andere Abteilung")
 }
 
 // Seite „Checklisten-Vorlagen“: Knopf und Formular nur mit maintenance.edit.
@@ -167,8 +167,15 @@ func TestChecklistsPageCreateButton(t *testing.T) {
 		return w.Body.String()
 	}
 	marks := []string{"Neue Vorlage", `id="builder"`, "saveChecklist", "/api/v1/checklists"}
-	editor, viewer := e.person("clpe", "maintenance.edit@"+e.dA), e.person("clpv", "maintenance.view")
+	editor, viewer := e.person("clpe", "maintenance.edit@"+e.dA, "maintenance.view@"+e.dA), e.person("clpv", "maintenance.view")
+	none := e.person("clpn", "maintenance.complete", "faults.view")
 	e.warm()
+	// ohne Ansichtsrecht keine Seite, wie an der Schnittstelle
+	w := httptest.NewRecorder()
+	e.h.ChecklistsPage(w, e.req("GET", "/checklists", none, nil))
+	if s := w.Body.String(); w.Code != http.StatusForbidden || strings.Contains(s, "CL Seite") || !strings.Contains(s, "Keine Berechtigung") {
+		t.Errorf("ohne Ansichtsrecht: %d %.200s", w.Code, s)
+	}
 	with, without := page(editor), page(viewer)
 	for _, m := range marks {
 		if !strings.Contains(with, m) {
