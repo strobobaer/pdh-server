@@ -71,6 +71,7 @@ type terminalSlide struct {
 	TaskUntil                        string   // Aufgabenfolie, Zeitraum date: letzter Fälligkeitstag (JJJJ-MM-TT)
 	YearMode                         string   // Projektfolie: current, next, rolling
 	OnlyActive                       bool     // Projektfolie: nur Projekte mit Status „aktiv“
+	SaverRelease                     bool     // für den Bildschirmschoner freigegeben (Migration 256; Vorgabe aus)
 	UpdatedAt                        time.Time
 }
 
@@ -279,13 +280,13 @@ func validateTerminalSlide(s *terminalSlide) error {
 const slideColumns = `id::text, position, kind, title, body, image_type, COALESCE(infra_ids, '{}')::text[],
 	show_faults, show_tickets, duration_seconds, active, stats_days, url, reload_minutes,
 	plan_range, plan_days, COALESCE(department_ids, '{}')::text[], COALESCE(shift_plan_id::text, ''),
-	task_range, COALESCE(task_until::text, ''), year_mode, only_active, updated_at`
+	task_range, COALESCE(task_until::text, ''), year_mode, only_active, screensaver_release, updated_at`
 
 func scanSlide(row pgx.Row) (terminalSlide, error) {
 	var s terminalSlide
 	err := row.Scan(&s.ID, &s.Position, &s.Kind, &s.Title, &s.Body, &s.ImageType, &s.InfraIDs,
 		&s.ShowFaults, &s.ShowTickets, &s.DurationSeconds, &s.Active, &s.StatsDays, &s.URL, &s.ReloadMinutes, &s.PlanRange, &s.PlanDays, &s.DepartmentIDs, &s.ShiftPlanID,
-		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.UpdatedAt)
+		&s.TaskRange, &s.TaskUntil, &s.YearMode, &s.OnlyActive, &s.SaverRelease, &s.UpdatedAt)
 	return s, err
 }
 
