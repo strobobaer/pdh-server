@@ -43,7 +43,26 @@ func TestConfigRoundTrip(t *testing.T) {
 	if sec != secret || got.Server != c.Server || got.DeviceID != c.DeviceID || got.Name != c.Name || !got.MainOnly {
 		t.Fatalf("Rundreise: %+v %q", got, sec)
 	}
-	// Überschreiben ersetzt die Datei (atomar, auch wenn sie schon da ist)
+	// Name ändern mit leerem Geheimnis löscht das gespeicherte NICHT still
+	if err := saveConfig(dir, config{Server: "https://anders.example"}, "", xorProtector{}); err == nil {
+		t.Fatal("leeres Geheimnis löschte das gespeicherte still")
+	}
+	if _, s, _ := loadConfig(dir, xorProtector{}); s != secret {
+		t.Fatal("Geheimnis nach abgelehntem Speichern verändert")
+	}
+	// Entkoppeln: eigene Funktion; danach geht das Speichern ohne Geheimnis
+	if err := clearConfig(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := clearConfig(dir); err != nil {
+		t.Fatalf("zweites Entfernen: %v", err)
+	}
+	if c, s, err := loadConfig(dir, xorProtector{}); err != nil || s != "" || c.Server != "" {
+		t.Fatalf("nach clearConfig: %+v %q %v", c, s, err)
+	}
+	if err := clearConfig(""); err == nil {
+		t.Error("clearConfig ohne Ordner")
+	}
 	if err := saveConfig(dir, config{Server: "https://anders.example"}, "", xorProtector{}); err != nil {
 		t.Fatal(err)
 	}
@@ -60,16 +79,20 @@ func TestConfigBroken(t *testing.T) {
 		t.Fatalf("fehlend: %+v %q %v", c, s, err)
 	}
 	// kaputt: leer, ohne Absturz
-	for _, content := range []string{"{kaputt", "", "null", `{"secret":"!!!"}`, `{"server":"x","secret":"AAAA"}`} {
-		if err := os.WriteFile(filepath.Join(dir, "schoner.json"), []byte(content), 0o600); err != nil {
+	for _, tc := range []struct {
+		content string
+		wantErr bool
+	}{
+		{"{kaputt", true}, {"", true}, {"null", false}, {`{"secret":"!!!"}`, true},
+		{`{"server":"x","secret":"AAAA"}`, true}, // Entschlüsseln scheitert
+		{`{"server":"x"}`, false},                // gültig, aber ohne Geheimnis
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "schoner.json"), []byte(tc.content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		c, s, _ := loadConfig(dir, failProtector{})
-		if s != "" {
-			t.Errorf("%q: Geheimnis %q", content, s)
-		}
-		if content != "null" && content != `{"server":"x","secret":"AAAA"}` && content != "" && c.Server != "" {
-			t.Errorf("%q: %+v", content, c)
+		c, s, err := loadConfig(dir, failProtector{})
+		if s != "" || (tc.wantErr && (err == nil || c.Server != "" || c.DeviceID != "")) || (!tc.wantErr && err != nil) {
+			t.Errorf("%q: %+v %q %v", tc.content, c, s, err)
 		}
 	}
 	// Entschlüsseln scheitert: leere Einstellung, Fehler, kein Geheimnis
@@ -100,3 +123,12 @@ type failProtector struct{}
 
 func (failProtector) Protect([]byte) ([]byte, error)   { return nil, os.ErrInvalid }
 func (failProtector) Unprotect([]byte) ([]byte, error) { return nil, os.ErrInvalid }
+
+func TestSaveConfigEmptyDirWritesNothing(t *testing.T) {
+	if err := saveConfig("", config{Server: "https://pdh.example"}, "x", xorProtector{}); err == nil {
+		t.Fatal("kein Fehler")
+	}
+	if _, err := os.Stat("schoner.json"); err == nil {
+		t.Fatal("Datei im Arbeitsverzeichnis")
+	}
+}

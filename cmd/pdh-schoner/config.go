@@ -39,12 +39,12 @@ type policy struct {
 // configDir ist %LOCALAPPDATA%\PDH\Bildschirmschoner; leer, wenn kein Benutzerordner bekannt ist.
 func configDir() string {
 	base := os.Getenv("LOCALAPPDATA")
+	// Nie %APPDATA% (Roaming): das wandert bei servergespeicherten Profilen auf andere PCs (Festlegung 4).
 	if base == "" {
-		d, err := os.UserConfigDir()
-		if err != nil {
-			return ""
-		}
-		base = d
+		base = localAppDataFallback()
+	}
+	if base == "" {
+		return ""
 	}
 	return filepath.Join(base, "PDH", "Bildschirmschoner")
 }
@@ -86,13 +86,21 @@ func loadConfig(dir string, p protector) (config, string, error) {
 }
 
 // saveConfig schreibt die Einstellungen atomar (über .tmp, Datei 0600). Das Geheimnis wird geschützt gespeichert;
-// c.Secret wird dabei überschrieben. Ist secret leer, bleibt es leer.
+// c.Secret wird dabei überschrieben. Ein leeres secret löscht ein gespeichertes Geheimnis NICHT still: gibt es
+// eins, ist das ein Fehler (zum Entkoppeln dient clearConfig).
 func saveConfig(dir string, c config, secret string, p protector) error {
 	if dir == "" {
 		return errors.New("kein Ordner für die Einstellungen")
 	}
 	c.Secret = nil
-	if secret != "" {
+	if secret == "" {
+		if old, err := os.ReadFile(filepath.Join(dir, configFile)); err == nil {
+			var o config
+			if json.Unmarshal(old, &o) == nil && len(o.Secret) > 0 {
+				return errors.New("gespeichertes Geheimnis würde gelöscht (clearConfig verwenden)")
+			}
+		}
+	} else {
 		if p == nil {
 			return errors.New("Geheimnis kann nicht geschützt werden")
 		}
@@ -111,12 +119,36 @@ func saveConfig(dir string, c config, secret string, p protector) error {
 	}
 	final := filepath.Join(dir, configFile)
 	tmp := final + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		_ = os.Remove(tmp)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
 		return err
+	}
+	_, werr := f.Write(raw)
+	if werr == nil {
+		werr = f.Sync() // vor dem Umbenennen auf den Datenträger, sonst kann nach einem Stromausfall eine leere Datei stehen
+	}
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(tmp)
+		return werr
 	}
 	if err := os.Rename(tmp, final); err != nil {
 		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// clearConfig entfernt die Einstellungsdatei (Entkoppeln). Fehlt sie, ist das kein Fehler.
+func clearConfig(dir string) error {
+	if dir == "" {
+		return errors.New("kein Ordner für die Einstellungen")
+	}
+	final := filepath.Join(dir, configFile)
+	_ = os.Remove(final + ".tmp")
+	if err := os.Remove(final); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil

@@ -86,3 +86,12 @@ func readPolicy() policy {
 	}
 	return p
 }
+
+// localAppDataFallback: Ordner Local über Windows selbst, wenn LOCALAPPDATA fehlt (nie Roaming).
+func localAppDataFallback() string {
+	d, err := windows.KnownFolderPath(windows.FOLDERID_LocalAppData, 0)
+	if err != nil {
+		return ""
+	}
+	return d
+}

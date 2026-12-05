@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -60,24 +61,69 @@ func newClient(server string, allowHTTP bool) (*client, error) {
 
 // newClientWith erlaubt Tests, den Transport (z. B. mit dem Zertifikat eines Testservers) zu tauschen.
 func newClientWith(base *url.URL, tr http.RoundTripper) *client {
-	hc := &http.Client{
-		Timeout:   clientTimeout,
-		Transport: tr,
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= maxRedirects {
-				return errRedirect
-			}
-			if req.URL.Scheme != base.Scheme || hostKey(req.URL) != hostKey(base) {
-				return errRedirect
-			}
-			return nil
-		},
+	return &client{base: base, hc: &http.Client{Timeout: clientTimeout, Transport: tr, CheckRedirect: redirectRule(base)}}
+}
+
+// redirectRule: keine Weiterleitung auf anderes Schema, anderen Host oder Port; höchstens maxRedirects Schritte.
+func redirectRule(base *url.URL) func(*http.Request, []*http.Request) error {
+	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return errRedirect
+		}
+		if req.URL.Scheme != base.Scheme || hostKey(req.URL) != hostKey(base) {
+			return errRedirect
+		}
+		return nil
 	}
-	return &client{base: base, hc: hc}
+}
+
+// Herunterladen der Programmdatei: Abbruch, wenn so lange kein Byte kommt; harte Obergrenze für die ganze Dauer.
+// Variablen, damit Tests sie verkürzen können.
+var (
+	programIdleTimeout = 30 * time.Second
+	programMaxTotal    = 10 * time.Minute
+)
+
+// programClient ist der Client für das Herunterladen der Programmdatei: kein Gesamtlimit (die Datei ist mehrere MB
+// groß), dafür Zeitlimits für Verbindungsaufbau, TLS und Antwortkopf; Stillstand beim Lesen und Gesamtdauer
+// überwacht do. Gleiche Weiterleitungsregel und gleiche TLS-Einstellung wie c.hc.
+func (c *client) programClient() *http.Client {
+	tr := c.hc.Transport
+	if t, ok := tr.(*http.Transport); ok {
+		t = t.Clone()
+		t.DialContext = (&net.Dialer{Timeout: clientTimeout}).DialContext
+		t.TLSHandshakeTimeout = clientTimeout
+		t.ResponseHeaderTimeout = clientTimeout
+		tr = t
+	}
+	return &http.Client{Transport: tr, CheckRedirect: redirectRule(c.base)}
+}
+
+// idleReader setzt den Stillstands-Wächter bei jedem gelesenen Byte zurück.
+type idleReader struct {
+	r    io.Reader
+	t    *time.Timer
+	idle time.Duration
+}
+
+func (i *idleReader) Read(p []byte) (int, error) {
+	n, err := i.r.Read(p)
+	if n > 0 {
+		i.t.Reset(i.idle)
+	}
+	return n, err
 }
 
 // do führt eine Anfrage aus und ordnet Statuscodes den Fehlern zu. op ist "pair", "login", "logout" oder "program".
-func (c *client) do(ctx context.Context, op, method, path string, body any, cookie *http.Cookie, out any, dst io.Writer, max int64) error {
+func (c *client) do(ctx context.Context, hc *http.Client, op, method, path string, body any, cookie *http.Cookie, out any, dst io.Writer, max int64) error {
+	var idle *time.Timer
+	if dst != nil { // Herunterladen: eigene Zeitüberwachung statt Gesamtlimit
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, programMaxTotal)
+		defer cancel()
+		idle = time.AfterFunc(programIdleTimeout, cancel)
+		defer idle.Stop()
+	}
 	var rd io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -99,7 +145,7 @@ func (c *client) do(ctx context.Context, op, method, path string, body any, cook
 		req.AddCookie(cookie)
 	}
 	req.Header.Set("Accept", "application/json")
-	resp, err := c.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		// Fehlertext des Transports nennt nur die Adresse, nie den Körper; trotzdem keine Einzelheiten weitergeben.
 		if errors.Is(err, errRedirect) {
@@ -119,7 +165,7 @@ func (c *client) do(ctx context.Context, op, method, path string, body any, cook
 		if max <= 0 {
 			return errTooBig
 		}
-		n, err := io.Copy(dst, io.LimitReader(resp.Body, max+1))
+		n, err := io.Copy(dst, io.LimitReader(&idleReader{r: resp.Body, t: idle, idle: programIdleTimeout}, max+1))
 		if err != nil {
 			return errOffline
 		}
@@ -167,7 +213,7 @@ func statusError(op string, status int, kind string) error {
 // pair koppelt diesen PC mit einem Verteilcode.
 func (c *client) pair(ctx context.Context, code, name, osInfo, prevID, prevSecret string) (schoner.PairResponse, error) {
 	var out schoner.PairResponse
-	err := c.do(ctx, "pair", http.MethodPost, schoner.PathPair, schoner.PairRequest{
+	err := c.do(ctx, c.hc, "pair", http.MethodPost, schoner.PathPair, schoner.PairRequest{
 		Code: code, Name: name, Version: schoner.ProgramVersion, OS: osInfo, PrevDeviceID: prevID, PrevSecret: prevSecret,
 	}, nil, &out, nil, 0)
 	if err != nil {
@@ -182,7 +228,7 @@ func (c *client) pair(ctx context.Context, code, name, osInfo, prevID, prevSecre
 // login tauscht das Geheimnis gegen einen Ausweis.
 func (c *client) login(ctx context.Context, secret, osInfo string) (schoner.LoginResponse, error) {
 	var out schoner.LoginResponse
-	err := c.do(ctx, "login", http.MethodPost, schoner.PathLogin, schoner.LoginRequest{
+	err := c.do(ctx, c.hc, "login", http.MethodPost, schoner.PathLogin, schoner.LoginRequest{
 		Secret: secret, Version: schoner.ProgramVersion, OS: osInfo,
 	}, nil, &out, nil, 0)
 	if err != nil {
@@ -194,12 +240,16 @@ func (c *client) login(ctx context.Context, secret, osInfo string) (schoner.Logi
 	return out, nil
 }
 
-// logout meldet den PC ab (der Ausweis verfällt von selbst; das Gerät bleibt gekoppelt).
+// logout ENTKOPPELT diesen PC am PDH: der Server sperrt das Gerät (revoked_reason "selbst"); danach muss mit einem
+// neuen Verteilcode neu gekoppelt werden. Nur beim Entfernen des Schoners aufrufen, NIE am Ende einer
+// Schoner-Sitzung (der Ausweis verfällt von selbst).
 func (c *client) logout(ctx context.Context, secret string) error {
-	return c.do(ctx, "logout", http.MethodPost, schoner.PathLogout, schoner.LoginRequest{Secret: secret}, nil, nil, nil, 0)
+	return c.do(ctx, c.hc, "logout", http.MethodPost, schoner.PathLogout, schoner.LoginRequest{Secret: secret}, nil, nil, nil, 0)
 }
 
-// program lädt die signierte Programmdatei (Ausweis als Sitzungs-Cookie) in dst, höchstens max Bytes.
+// program lädt die signierte Programmdatei (Ausweis als Sitzungs-Cookie) in dst, höchstens max Bytes. Kein
+// Gesamtlimit von 10 s: Abbruch erst nach programIdleTimeout ohne Byte, spätestens nach programMaxTotal.
+// Nach einem Fehler kann dst Teilinhalt enthalten und ist zu verwerfen.
 func (c *client) program(ctx context.Context, pass string, dst io.Writer, max int64) error {
-	return c.do(ctx, "program", http.MethodGet, schoner.PathProgram, nil, &http.Cookie{Name: "pdh_saver", Value: pass}, nil, dst, max)
+	return c.do(ctx, c.programClient(), "program", http.MethodGet, schoner.PathProgram, nil, &http.Cookie{Name: "pdh_saver", Value: pass}, nil, dst, max)
 }

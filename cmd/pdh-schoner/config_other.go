@@ -14,3 +14,5 @@ func (noProtector) Unprotect([]byte) ([]byte, error) { return nil, errors.New("n
 func systemProtector() protector { return noProtector{} }
 
 func readPolicy() policy { return policy{} }
+
+func localAppDataFallback() string { return "" }

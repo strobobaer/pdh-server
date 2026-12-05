@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 )
 
@@ -40,4 +41,16 @@ func TestDPAPIRoundTrip(t *testing.T) {
 
 func TestReadPolicyNoPanic(t *testing.T) {
 	_ = readPolicy() // nur lesen; ohne Richtlinie leer
+}
+
+func TestConfigDirNeverRoaming(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", "")
+	d := configDir()
+	if d == "" || strings.Contains(strings.ToLower(d), "roaming") || !strings.Contains(strings.ToLower(d), "local") {
+		t.Fatalf("configDir ohne LOCALAPPDATA: %q", d)
+	}
+	t.Setenv("LOCALAPPDATA", `C:\Test\Local`)
+	if d := configDir(); d != `C:\Test\Local\PDH\Bildschirmschoner` {
+		t.Errorf("configDir mit LOCALAPPDATA: %q", d)
+	}
 }

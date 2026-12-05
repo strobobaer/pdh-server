@@ -276,3 +276,65 @@ func TestNewClientRules(t *testing.T) {
 		t.Errorf("Laborbau: %v", err)
 	}
 }
+
+// Herunterladen der Programmdatei: kein 10-s-Gesamtlimit, nur Stillstand zählt.
+func TestClientProgramSlowButSteady(t *testing.T) {
+	old := programIdleTimeout
+	programIdleTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { programIdleTimeout = old })
+	c, _ := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for i := 0; i < 20; i++ { // 1 s in Stücken zu 50 ms: länger als die Stillstandsgrenze, aber nie still
+			_, _ = w.Write([]byte("0123456789"))
+			w.(http.Flusher).Flush()
+			time.Sleep(50 * time.Millisecond)
+		}
+	}))
+	var buf bytes.Buffer
+	if err := c.program(context.Background(), "p", &buf, 1000); err != nil || buf.Len() != 200 {
+		t.Fatalf("langsam, aber stetig: %v %d", err, buf.Len())
+	}
+	if c.hc.Timeout != clientTimeout || c.programClient().Timeout != 0 {
+		t.Error("Gesamtlimit: normaler Client 10 s, Programm-Client keins")
+	}
+}
+
+func TestClientProgramStall(t *testing.T) {
+	old := programIdleTimeout
+	programIdleTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { programIdleTimeout = old })
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	c, _ := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("kopf"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-done:
+		case <-r.Context().Done():
+		}
+	}))
+	start := time.Now()
+	var buf bytes.Buffer
+	err := c.program(context.Background(), "p", &buf, 1000)
+	if !errors.Is(err, errOffline) {
+		t.Fatalf("Stillstand: %v", err)
+	}
+	if d := time.Since(start); d < 250*time.Millisecond || d > 3*time.Second {
+		t.Errorf("Abbruch nach %v", d)
+	}
+}
+
+func TestClientProgramRedirect(t *testing.T) {
+	var other atomic.Int32
+	otherSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		other.Add(1)
+		_, _ = w.Write([]byte("fremd"))
+	}))
+	defer otherSrv.Close()
+	c, _ := testClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, otherSrv.URL+"/x", http.StatusFound)
+	}))
+	var buf bytes.Buffer
+	if err := c.program(context.Background(), "p", &buf, 100); !errors.Is(err, errRedirect) || other.Load() != 0 || buf.Len() != 0 {
+		t.Errorf("Weiterleitung: %v %d %d", err, other.Load(), buf.Len())
+	}
+}

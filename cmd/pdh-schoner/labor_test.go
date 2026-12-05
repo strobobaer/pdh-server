@@ -33,7 +33,8 @@ func TestShippedBuildHTTPSOnly(t *testing.T) {
 	// Quelltextsuche: Dateien ohne Laborbau-Tag lesen nie eine http-Adresse ein; allowHTTP = true
 	// kommt nur über laborBuild zustande.
 	files, _ := filepath.Glob("*.go")
-	bad := regexp.MustCompile(`"http://|allowHTTP\s*(:|=|:=)\s*true|newAllowList\([^)]*\btrue\s*\)`)
+	bad := regexp.MustCompile(`"http://|allowHTTP\s*(:|=|:=)\s*true|(newAllowList|newClient)\([^)]*\btrue\s*\)`)
+	calls := regexp.MustCompile(`\b(newClient|newAllowList)\((?:[^()]|\([^()]*\))*\)`)
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
@@ -48,6 +49,15 @@ func TestShippedBuildHTTPSOnly(t *testing.T) {
 		}
 		if m := bad.FindString(src); m != "" {
 			t.Errorf("%s: %q schaltet http ein", f, m)
+		}
+		// Jeder Aufruf von newClient/newAllowList trägt laborBuild als letztes Argument.
+		for _, loc := range calls.FindAllStringIndex(src, -1) {
+			if strings.HasSuffix(src[:loc[0]], "func ") {
+				continue
+			}
+			if call := src[loc[0]:loc[1]]; !strings.HasSuffix(strings.TrimSpace(strings.TrimSuffix(call, ")")), ", laborBuild") {
+				t.Errorf("%s: %q ohne laborBuild als letztes Argument", f, call)
+			}
 		}
 	}
 }
