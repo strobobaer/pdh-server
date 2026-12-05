@@ -25,7 +25,10 @@ type setupActor struct {
 	Can      bool // setup.edit des Terminal-Benutzers (Rolle Terminal) für die Anlage
 }
 
-type terminalChoice struct{ Value, Label string }
+type terminalChoice struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+}
 
 // terminalSetupActor bestimmt, wer rüstet (angemeldete Person) und ob das Terminal es darf.
 func (h *Handler) terminalSetupActor(r *http.Request, uid, infraID string) setupActor {

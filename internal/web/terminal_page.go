@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"strings"
 	"time"
@@ -13,7 +12,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
-	"pdh"
 	"pdh/internal/core/users"
 	"pdh/pkg/middleware"
 )
@@ -103,6 +101,7 @@ type terminalPage struct {
 	Bar            leisteView        // Vorgangsleiste auf der Info-Seite (terminal_leiste.go)
 	Fn             terminalFnFlags   // Funktionen-Schalter des Terminal-Benutzers (terminal_functions.go): ausgeschaltet = Kachel und Seite entfallen
 	Scheme         string            // Farbschema: dark | light (Einstellung des Terminal-Benutzers)
+	Wiz            terminalWizPage   // Assistent (Modus assistent; terminal_wizard.go)
 }
 
 // terminalLocalAdminURL: lokale Admin-Seite des gekoppelten PDH-Terminals (Loopback am Terminal; gleich
@@ -139,6 +138,8 @@ func (h *Handler) terminalRoutes(r chi.Router) {
 	r.Get("/terminal/vorgang/{kind}/{id}", h.TerminalVorgang)
 	r.Get("/terminal/sensors.json", h.TerminalSensorsJSON) // ESPPDH-Sensoren nach Kartenanmeldung (terminal_sensors.go)
 	r.Get("/terminal/terminal.js", h.TerminalScript)
+	r.Get("/terminal/terminal-wizard.js", h.TerminalWizardScript)
+	h.terminalWizardRoutes(r) // Assistent (terminal_wizard.go): je Funktion Seite und Leseroute
 	r.Post("/terminal/pdh", h.TerminalPDHStart) // PDH öffnen (terminal_pdh.go)
 	r.Get("/terminal/hmi", h.terminalFnRoute("hmi", h.TerminalHMIPage))
 	r.Get("/terminal/hmi/{infra}/{id}", h.terminalFnRoute("hmi", h.TerminalHMIView))
@@ -559,14 +560,7 @@ func (h *Handler) TerminalInfoJSON(w http.ResponseWriter, r *http.Request) {
 
 // TerminalScript: GET /terminal/terminal.js (eingebettet aus web/static)
 func (h *Handler) TerminalScript(w http.ResponseWriter, r *http.Request) {
-	b, err := fs.ReadFile(pdh.Static, "web/static/terminal.js")
-	if err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	_, _ = w.Write(b)
+	h.terminalStaticScript(w, r, "terminal.js")
 }
 
 // terminalDeviceSession: trägt die Sitzung ein Geräte-Token (Claim device, gekoppelter

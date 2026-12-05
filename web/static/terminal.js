@@ -510,7 +510,9 @@
     var timer = null;
     var reset = function () {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(function () { document.dispatchEvent(new CustomEvent('pdh-idle')); if (mode === 'vorgang') leaveVorgang(); else location.replace('/terminal'); }, idle * 1000);
+      // Rückkehrzeit bei jeder Rücksetzung neu aus data-idle lesen (eine geänderte Einstellung gilt sofort; der Assistent liest sie ebenfalls)
+      var sec = parseInt(body.dataset.idle, 10) || idle;
+      timer = setTimeout(function () { document.dispatchEvent(new CustomEvent('pdh-idle')); if (mode === 'vorgang') leaveVorgang(); else location.replace('/terminal'); }, sec * 1000);
     };
     document.addEventListener('pointerdown', reset, true);
     document.addEventListener('keydown', reset, true);
@@ -885,6 +887,8 @@
           pwBtn.hidden = !btn;
           dialog.hidden = !open;
           panel.hidden = loginMsg.hidden && fieldsEl.hidden && pwBtn.hidden;
+          // der Assistent zeigt „Anmelden“ im Kopf nur, wenn es etwas anzumelden gibt
+          document.dispatchEvent(new CustomEvent('pdh-login-panel', { detail: !panel.hidden }));
         };
         onLoginChange = render;
         var clearInputs = function (keepFocus) {
@@ -981,7 +985,7 @@
             if (typeof d.manual_login === 'string') settings.manual_login = d.manual_login;
             if (typeof d.password_button === 'boolean') settings.password_button = d.password_button;
             // neue Rückkehrzeit gilt ab dem nächsten Zurücksetzen des Timers
-            if (typeof d.idle === 'number' && d.idle > 0) { idle = d.idle; settings.idle = d.idle; }
+            if (typeof d.idle === 'number' && d.idle > 0) { idle = d.idle; settings.idle = d.idle; body.dataset.idle = String(d.idle); }
             if (Array.isArray(d.card_notify)) notify = parseNotify(JSON.stringify(d.card_notify));
             render();
           });

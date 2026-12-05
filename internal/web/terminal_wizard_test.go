@@ -1,0 +1,285 @@
+package web
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// Terminal-Assistent, Muster (Aufgabe 2): Seite, CSS-Wächter, Haken in terminal.js, Skript mit node.
+
+const (
+	wizRoot = "00000000-0000-4000-8000-000000000001"
+)
+
+func wizID(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n+100) }
+
+// wizTestNodes: Wurzel mit 14 Unteranlagen K01…K14, K03 mit L1 und L2.
+func wizTestNodes() (nodes []terminalWizNode, ids map[string]string) {
+	ids = map[string]string{"Wurzel": wizRoot}
+	nodes = []terminalWizNode{{ID: wizRoot, Name: "Wurzel"}}
+	for i := 1; i <= 14; i++ {
+		name := fmt.Sprintf("K%02d", i)
+		ids[name] = wizID(i)
+		nodes = append(nodes, terminalWizNode{ID: wizID(i), Name: name, Parent: wizRoot})
+		if i == 3 {
+			for j, l := range []string{"L1", "L2"} {
+				ids[l] = wizID(50 + j)
+				nodes = append(nodes, terminalWizNode{ID: wizID(50 + j), Name: l, Parent: wizID(i)})
+			}
+		}
+	}
+	return nodes, ids
+}
+
+func wizTestPage(nodes []terminalWizNode, pick string) terminalPage {
+	return terminalPage{Mode: "assistent", Idle: 120, CardEvents: true, ManualLogin: "card_pin", PasswordButton: true, CardNotify: "[]",
+		InfraID: wizRoot, Name: "Wurzel",
+		Wiz: terminalWizPage{Fn: "probe", Title: "Probe", Can: true, Data: terminalWizData{
+			Fn: "probe", Title: "Probe", Root: wizRoot, RootName: "Wurzel", Nodes: nodes, Pick: pick,
+			Card: false, Person: "", Device: true, Home: "/terminal/info", Back: "/terminal/neu"}}}
+}
+
+func wizRender(t *testing.T, d terminalPage) string {
+	t.Helper()
+	h, _ := terminalTestHandler(t)
+	rec := httptest.NewRecorder()
+	h.renderTerminal(rec, d)
+	if rec.Code != 200 {
+		t.Fatalf("Status %d", rec.Code)
+	}
+	return rec.Body.String()
+}
+
+func wizNode(t *testing.T, args ...string) {
+	t.Helper()
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	if out, err := exec.Command(node, args...).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+func wizScriptPath() string { return filepath.Join("..", "..", "web", "static", "terminal-wizard.js") }
+
+// Reine Hilfsfunktionen: Seitengröße, Blättern, Ebenen, Antworten, Leerlauf, Einmal-Kennung.
+func TestTerminalWizardPureFunctions(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_pure.js"), wizScriptPath())
+}
+
+// Die Seite aus der echten Vorlage: Anfangsdaten, Kopf mit Kartenleiste, Anmeldefenster, Fuß, Skript.
+func TestTerminalWizardTemplate(t *testing.T) {
+	nodes, _ := wizTestNodes()
+	b := wizRender(t, wizTestPage(nodes, ""))
+	m := regexp.MustCompile(`(?s)<script type="application/json" id="tw-data">(.*?)</script>`).FindStringSubmatch(b)
+	if m == nil {
+		t.Fatalf("tw-data fehlt:\n%.2000s", b)
+	}
+	var data terminalWizData
+	if err := json.Unmarshal([]byte(m[1]), &data); err != nil {
+		t.Fatalf("tw-data ist kein JSON: %v\n%s", err, m[1])
+	}
+	if data.Fn != "probe" || data.Root != wizRoot || len(data.Nodes) != len(nodes) || data.Home != "/terminal/info" || data.Back != "/terminal/neu" {
+		t.Errorf("tw-data: %+v", data)
+	}
+	head := b[strings.Index(b, `<header class="tw-head">`):]
+	head = head[:strings.Index(head, `</header>`)]
+	for _, want := range []string{"data-card-bar", "data-card-name", "data-card-logout", "data-card-msg", "data-tw-person", "data-clock", "data-tw-dots"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("Kopf ohne %s", want)
+		}
+	}
+	if strings.Contains(head, "data-pdh-open") || strings.Contains(b, "data-pdh-open") {
+		t.Error("„PDH öffnen“ darf im Assistenten nicht stehen")
+	}
+	if n := strings.Count(b, "data-card-bar"); n != 1 {
+		t.Errorf("data-card-bar %d-mal", n)
+	}
+	// Anmeldeteil im Fenster data-tw-login
+	i, j, k := strings.Index(b, "data-tw-login hidden"), strings.Index(b, `id="login-panel"`), strings.Index(b, "data-tw-login-close")
+	if i < 0 || j < i || k < j {
+		t.Errorf("login-panel nicht im Fenster data-tw-login (%d %d %d)", i, j, k)
+	}
+	if !strings.Contains(b, `<script src="/terminal/terminal-wizard.js?v=`) {
+		t.Error("Skript terminal-wizard.js fehlt")
+	}
+	foot := b[strings.Index(b, `<footer class="tw-foot">`):]
+	foot = foot[:strings.Index(foot, `</footer>`)]
+	for _, want := range []string{"Abbrechen", "Zurück", "Weiter", "data-tw-pager"} {
+		if !strings.Contains(foot, want) {
+			t.Errorf("Fuß ohne %s", want)
+		}
+	}
+	for _, want := range []string{"data-tw-idle", "Noch da?", "Weitermachen", "data-tw-done", "Danke", `role="alert"`, `data-mode="assistent"`, `data-idle="120"`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Seite ohne %s", want)
+		}
+	}
+	// ohne Kartenleser (kein Geräte-Token): keine Leiste, kein Anmeldeteil, das Skript läuft trotzdem
+	d := wizTestPage(nodes, "")
+	d.CardEvents = false
+	nb := wizRender(t, d)
+	if strings.Contains(nb, "data-card-bar") || strings.Contains(nb, "login-panel") || !strings.Contains(nb, "terminal-wizard.js") {
+		t.Error("ohne Kartenleser: Leiste oder Anmeldeteil da, oder Skript fehlt")
+	}
+	// ohne Recht: Hinweis mit Zurück, kein Assistent
+	d = wizTestPage(nodes, "")
+	d.Wiz.Can = false
+	nb = wizRender(t, d)
+	if !strings.Contains(nb, "Keine Berechtigung") || strings.Contains(nb, `<header class="tw-head">`) || strings.Contains(nb, "terminal-wizard.js") || !strings.Contains(nb, `href="/terminal/neu"`) {
+		t.Error("ohne Recht: falsche Seite")
+	}
+	// die übrigen Seiten tragen die Kartenleiste genau einmal und nicht im Assistenten-Kopf
+	for _, mode := range []string{"info", "neu", "melden"} {
+		p := terminalPage{Mode: mode, Idle: 45, CardEvents: true, CanFaults: true, CanTickets: true, InfraID: wizRoot, Name: "Presse", ManualLogin: "card_pin", PasswordButton: true, CardNotify: "[]",
+			Report: terminalReport{Type: "fault", Title: "Störung melden", Can: true}}
+		pb := wizRender(t, p)
+		if n := strings.Count(pb, "data-card-bar"); n != 1 {
+			t.Errorf("Modus %s: data-card-bar %d-mal", mode, n)
+		}
+		if strings.Contains(pb, `<header class="tw-head">`) || !strings.Contains(pb, "data-pdh-open") || !strings.Contains(pb, `id="login-panel"`) || strings.Contains(pb, "terminal-wizard.js") {
+			t.Errorf("Modus %s: Kartenleiste oder Anmeldeteil verändert", mode)
+		}
+	}
+}
+
+// Wächter: im CSS des Assistenten kein Scrollen und keine festen Farbwerte.
+func TestTerminalWizardNoScrollCSS(t *testing.T) {
+	terminalTemplatePath = "../../web/templates/terminal.gohtml"
+	b, err := os.ReadFile(terminalTemplatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i, j := strings.Index(s, "/* tw: Assistent */"), strings.Index(s, "/* tw: Ende */")
+	if i < 0 || j < i {
+		t.Fatal("CSS-Block /* tw: Assistent */ … /* tw: Ende */ fehlt")
+	}
+	css := s[i:j]
+	if re := regexp.MustCompile(`overflow(-y|-x)?:\s*(auto|scroll)`); re.MatchString(css) {
+		t.Errorf("Scrollen im Assistenten: %q", re.FindString(css))
+	}
+	if re := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(`); re.MatchString(css) {
+		t.Errorf("fester Farbwert im Assistenten: %q", re.FindString(css))
+	}
+	// Trefferflächen mindestens 64 px: keine kleinere Mindesthöhe an den Tasten
+	for _, m := range regexp.MustCompile(`min-height:([0-9]+)px`).FindAllStringSubmatch(css, -1) {
+		var n int
+		fmt.Sscan(m[1], &n)
+		if n < 64 && !strings.Contains(m[0], "min-height:0") {
+			t.Errorf("Mindesthöhe %s unter 64 px", m[0])
+		}
+	}
+}
+
+// terminal.js: Haken für den Assistenten – Kartenwechsel lädt dort nicht neu, Anmeldeteil meldet sich, Rückkehrzeit aus data-idle.
+func TestTerminalScriptWizardHooks(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "terminal.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	// Modi mit Neuladen bei Kartenwechsel
+	k := strings.Index(js, `document.addEventListener('pdh-card-login', function (e) { if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload(); });`)
+	if k < 0 {
+		t.Fatal("Neuladen bei Kartenwechsel nicht gefunden")
+	}
+	ifLine := js[strings.LastIndex(js[:k], "\n  if (")+1 : k]
+	if strings.Contains(ifLine, "assistent") {
+		t.Errorf("Kartenwechsel lädt im Assistenten neu: %s", ifLine)
+	}
+	if !strings.Contains(js, "new CustomEvent('pdh-login-panel'") {
+		t.Error("render() sendet pdh-login-panel nicht")
+	}
+	// Rückkehrzeit bei jeder Rücksetzung aus data-idle
+	i := strings.Index(js, "var reset = function () {")
+	j := strings.Index(js, "document.addEventListener('pointerdown', reset, true);")
+	if i < 0 || j < i || !strings.Contains(js[i:j], "body.dataset.idle") {
+		t.Error("reset() liest die Rückkehrzeit nicht aus body.dataset.idle")
+	}
+	if !strings.Contains(js, "body.dataset.idle = String(d.idle)") {
+		t.Error("neue Rückkehrzeit steht nicht in body.dataset.idle")
+	}
+}
+
+// Verhalten des Skripts (testdata/terminal_wizard_dom.js) mit der Seite aus der echten Vorlage.
+func TestTerminalWizardScriptBehaviour(t *testing.T) {
+	nodes, ids := wizTestNodes()
+	fx := map[string]any{
+		"page":     wizRender(t, wizTestPage(nodes, "")),
+		"pagePick": wizRender(t, wizTestPage(nodes[:1], wizRoot)),
+		"ids":      ids,
+	}
+	b, err := json.Marshal(fx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(t.TempDir(), "fixtures.json")
+	if err := os.WriteFile(f, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_dom.js"), wizScriptPath(), f)
+}
+
+// Vorschau für deploy/lab/terminal-assistent/pruefung.js: PDH_TW_PREVIEW=<Ordner> schreibt je Funktion die Seiten
+// (Karte/ohne Karte, dunkel/hell) und die Antwort der Leseroute. Ohne die Umgebungsvariable übersprungen.
+func TestTerminalWizardPreview(t *testing.T) {
+	dir := os.Getenv("PDH_TW_PREVIEW")
+	if dir == "" {
+		t.Skip("PDH_TW_PREVIEW nicht gesetzt")
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	nodes, ids := wizTestNodes()
+	for _, fn := range []string{"probe"} { // die Funktionen der Aufgaben 3–7 kommen mit ihren Einträgen dazu
+		for _, c := range []struct {
+			name           string
+			card, dark, wo bool
+		}{{"karte-dunkel", true, true, true}, {"ohne-hell", false, false, true}, {"karte-hell", true, false, true}, {"ohne-dunkel", false, true, true}} {
+			d := wizTestPage(nodes, "")
+			d.Wiz.Fn, d.Wiz.Data.Fn = fn, fn
+			d.Scheme = "light"
+			if c.dark {
+				d.Scheme = "dark"
+			}
+			if c.card {
+				d.Wiz.Data.Card, d.Wiz.Data.Person = true, "B. Beispiel"
+			} else {
+				d.CardEvents = false
+			}
+			if err := os.WriteFile(filepath.Join(dir, fn+"-"+c.name+".html"), []byte(wizRender(t, d)), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		// Terminal-Anlage ohne Unteranlagen: kein Schritt „Wo?“
+		d := wizTestPage(nodes[:1], wizRoot)
+		d.Wiz.Fn, d.Wiz.Data.Fn = fn, fn
+		if err := os.WriteFile(filepath.Join(dir, fn+"-einzeln-dunkel.html"), []byte(wizRender(t, d)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Antwort der Leseroute: eine Anlage mit Meldetexten, Gründen und Tasten in Testmenge
+		plant := map[string]any{"can": true, "texts": wizSamples("Meldetext", 12), "reasons": wizSamples("Grund", 14), "buttons": wizSamples("Taste", 16)}
+		b, _ := json.Marshal(plant)
+		if err := os.WriteFile(filepath.Join(dir, fn+"-anlage.json"), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_ = ids
+	}
+}
+
+func wizSamples(prefix string, n int) []terminalChoice {
+	var out []terminalChoice
+	for i := 1; i <= n; i++ {
+		out = append(out, terminalChoice{Value: fmt.Sprint(i), Label: fmt.Sprintf("%s %d", prefix, i)})
+	}
+	return out
+}
