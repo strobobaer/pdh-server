@@ -6,7 +6,8 @@ System sollte erst dann funktionieren“. Entschieden:
 - **Weg 1:** Das PDH meldet selbst an (OAuth). Claude im Browser, am Handy und auf dem Desktop verbindet sich als eigener Connector.
 - **Fremdsystem („A“):** Geschrieben wird dort nur über den scharfen Abgleich, nie direkt durch die KI.
 - **Freigabe:** lesen, anlegen und ändern, löschen; 90 Tage, jederzeit widerrufbar.
-- **Reihenfolge:** Anmeldung → Störungen, Tickets, Aufgaben → später Wartung, Material, Zeiten, Löschen.
+- **Reihenfolge:** Anmeldung → Störungen, Tickets, Aufgaben → Einrichten → später Wartung, Material, Zeiten, Löschen.
+- **Einrichten** (05.12.2026): „Der Mcp soll aber viel mehr dürfen, Vorlagen, Exporte, Signaturen Einstellungen ...“
 
 **Warum:** Heute muss ein Schlüssel von Hand in jedes Programm. In claude.ai und am Handy geht das gar nicht, und die KI kann im PDH keine Vorgänge bearbeiten.
 
@@ -16,7 +17,7 @@ System sollte erst dann funktionieren“. Entschieden:
 3. Jede Änderung ist im Verlauf als „über den KI-Zugang“ erkennbar.
 
 **Nicht enthalten:** direkte Schreibwerkzeuge für Fremddatenbanken; Scharfschalten durch die KI; andere KI-Anbieter als Claude; Protokollversion 2026-07-28;
-Wartung, Material, Zeiten, Löschen (Paket 3, eigener Entwurf).
+Wartungsaufträge, Material, Zeiten, Löschen (Paket 4, eigener Entwurf).
 
 **Darf nicht passieren:** Die KI kann mehr als die Person im PDH. Ein Fremder bekommt über die Anmeldung einen Zugang. Das PDH braucht den Connector zum Laufen.
 Vorhandene Zugangsschlüssel (`pdhmcp_…`) hören auf zu funktionieren.
@@ -175,6 +176,40 @@ Welches Schreibrecht nötig ist, sagt **jedes Werkzeug selbst** statt pauschal `
 ### Rechte
 Neu **`mcp.work`** „KI-Zugang (MCP): Störungen, Tickets und Aufgaben anlegen und ändern“, per Migration an Rollen mit `mcp.write`; weitere Rollen (z. B. Techniker, mit `mcp.use` und `mcp.connect`) gibt der Administrator frei. Nötig sind Stufe „anlegen und ändern“ (Verbindung oder
 Schlüssel „lesen und schreiben“), `mcp.work` und das Fachrecht am Vorgang. Vorhandene Schreib-Schlüssel dieser Personen können die neuen Werkzeuge damit sofort; das steht im Änderungsprotokoll.
+
+---
+
+## Paket 3: Einrichten
+(eigene Korrekturversionen nach Paket 2, in drei Teilen; Migrationen für Änderungsstände, Vorschlagsarten und Recht)
+
+### Stufe und Recht
+Eigene Stufe **„einrichten“** beim Freigeben (zwischen „anlegen und ändern“ und „löschen“) und eigenes Recht **`mcp.setup`**, per Migration nur an Rollen mit `system.manage_roles`.
+Dazu immer das Recht der jeweiligen Seite, samt Abteilung. Vorhandene Schlüssel bekommen die Stufe nicht; sie wird beim Freigeben oder Ausstellen gewählt.
+
+### Was die KI direkt ändert, was sie vorschlägt, was gesperrt ist
+| Direkt, mit „Zurücknehmen“ | Nur als Vorschlag, ein Mensch übernimmt | Gesperrt |
+|---|---|---|
+| **Teil a:** Checklistenvorlagen der Wartung, Wartungspläne (neue sind ausgeschaltet), Kategorien, Rüst- und Stillstandsgründe, Rüsttasten, Meldetexte, Standard-Fristen je Vorgangsart | Wartungsplan einschalten, Tage bis Archiv (wirken auf viele Vorgänge) | Kennwörter, Schlüssel und Zugangsdaten jeder Art |
+| **Teil b:** Etiketten, Export-Vorlagen, Export-Zuordnungen, Infobildschirm-Folien, Leitstände, Startseite, Schnellstart und Menü als Firmenvorgabe | neue Export-Verbindung (ohne Kennwort, ausgeschaltet; Kennwort und Einschalten durch den Menschen), Zeitplan eines Exports, Empfänger des Einkaufsberichts | Benutzer, Rollen und Rechte, KI-Zugang selbst, Kennwort-Regeln |
+| | **Teil c:** M365-Signaturen, Firmenstammdaten, Name und Farben des PDH, Regeln für Benachrichtigungen | Server-Einstellungen, Netzwerk, Firewall, Cloudflare, Zertifikate, VPN, Verbund, Updates, Datensicherung, Scharfschalten des Abgleichs, Meldeseite ohne Anmeldung |
+
+Nie löst die KI dabei etwas nach außen aus: kein Versand, kein „Signaturen übertragen“, kein Exportlauf, kein SharePoint-Abgleich.
+
+### Regeln
+1. **Feste Liste:** Jeder Bereich meldet sich mit Namen, Feldern, Grenzen und Recht an. Es gibt kein Werkzeug „beliebige Einstellung lesen oder schreiben“; in derselben Tabelle liegen auch Schlüssel.
+   Ein Wächter-Test prüft, dass kein angemeldeter Bereich ein geheimes Feld liest oder schreibt.
+2. **Derselbe Weg wie die Seite:** Prüfen und Speichern werden aus den Formularen in gemeinsame Funktionen gezogen, die Seite und KI benutzen. Das Verhalten der Seiten bleibt gleich.
+3. **Alter Stand:** Vor jeder direkten Änderung merkt sich das PDH den vorigen Inhalt (neue Tabelle, 90 Tage). Auf der Seite „KI-Zugang“ steht „Vorher → Nachher“ mit der Taste **„Zurücknehmen“**.
+   Sie geht nur, solange niemand danach etwas geändert hat; sonst nennt sie, was sich geändert hat. Zurücknehmen darf, wer die Seite selbst bearbeiten darf. Angelegtes wird dabei ausgeschaltet, nicht gelöscht.
+4. **Stand statt Überschreiben** wie in Paket 2: Schreiben verlangt den zuletzt gelesenen Stand.
+5. **Vorschläge** liegen auf der Seite „KI-Vorschläge“ und zeigen „Bisher → Neu“ zum Ankreuzen. Beim Übernehmen prüft das PDH das Recht der Person, die übernimmt, und ob sich der Bestand geändert hat.
+6. **Wenige Werkzeuge:** `setup_areas` (Bereiche und Felder), `setup_get`, `setup_change`, `setup_propose`. Neue Bereiche kommen durch Anmelden dazu, nicht durch neue Werkzeuge.
+
+### Stand heute, der dabei zählt
+- Vorlagen für Projekte, Aufgaben, KVP und Textbausteine gibt es im PDH noch nicht; sie kommen mit „Vorlagen und Buchung“ und melden sich dann hier an.
+- Word-, Excel- und PowerPoint-Vorlagen sind Dateien; die KI ändert sie nicht.
+- Es gibt heute für keine Einstellung einen gemerkten alten Stand. Der neue Baustein ist auch für die Seiten selbst nutzbar (später).
+- Das alte Checklisten-Modul (`/api/v1/checklists`) prüft außer der Anmeldung kein Recht. Das wird vorab als Sicherheitskorrektur geschlossen, unabhängig von diesem Paket.
 
 ---
 
