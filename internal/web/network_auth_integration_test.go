@@ -194,49 +194,99 @@ func TestNetworkAdoptClearsFlagsIntegration(t *testing.T) {
 		return netSuggRow{Kind: netKindSegment, State: netStateDiff, Source: "unifi", PDHID: id, ExtID: "zz-" + sfx,
 			net: &netCtlNet{Name: name, Subnet: subnet, ExtID: "zz-" + sfx}}
 	}
-	msgs := func() int {
+	msgsLike := func(suffix string) int {
 		var n int
-		_ = pool.QueryRow(ctx, `SELECT count(*) FROM chat_messages WHERE body LIKE $1`, "%Netz „"+name+"“: Adressbereich aus UniFi übernommen%").Scan(&n)
+		_ = pool.QueryRow(ctx, `SELECT count(*) FROM chat_messages WHERE body LIKE $1`, "%Netz „"+name+"“: Adressbereich aus UniFi übernommen%"+suffix+"%").Scan(&n)
 		return n
 	}
-	// gleicher Bereich: nichts ändert sich
-	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.41.0/24")}); err != nil {
+	msgs := func() int { return msgsLike("") }
+	state := func() (sub string, in, ca bool) {
+		_ = pool.QueryRow(ctx, `SELECT subnet, counts_inside, cards_allowed FROM net_segments WHERE id = $1::uuid`, id).Scan(&sub, &in, &ca)
+		return
+	}
+	reset := func(sub string, in, ca bool) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `UPDATE net_segments SET subnet = $2, counts_inside = $3, cards_allowed = $4 WHERE id = $1::uuid`, id, sub, in, ca); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = pool.Exec(ctx, `DELETE FROM chat_messages WHERE body LIKE $1`, "%"+name+"%")
+		h.forgetAuthNets()
+	}
+	inCache := func() bool {
+		for _, p := range h.authNets(ctx).Inside {
+			if p.Name == name {
+				return true
+			}
+		}
+		return false
+	}
+	var others int // andere Netze mit Haken in der Testdatenbank (außer diesem)
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM net_segments WHERE (counts_inside OR cards_allowed) AND id <> $1::uuid`, id).Scan(&others)
+	const noneMsg = "Kein Netz ist mehr als innerhalb markiert"
+
+	// gleicher Bereich: nichts ändert sich, auch ohne Server-Einstellungen
+	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.41.0/24")}, false); err != nil {
 		t.Fatal(err)
 	}
-	var in, ca bool
-	_ = pool.QueryRow(ctx, `SELECT counts_inside, cards_allowed FROM net_segments WHERE id = $1::uuid`, id).Scan(&in, &ca)
-	if !in || !ca || msgs() != 0 {
-		t.Fatalf("gleicher Bereich: inside=%v cards=%v Nachrichten=%d", in, ca, msgs())
+	if sub, in, ca := state(); sub != "10.99.41.0/24" || !in || !ca || msgs() != 0 {
+		t.Fatalf("gleicher Bereich: %q inside=%v cards=%v Nachrichten=%d", sub, in, ca, msgs())
 	}
-	// anderer Bereich: Haken weg, Nachricht an jeden Administrator
-	h.forgetAuthNets()
-	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.43.0/24")}); err != nil {
+	// (a) anderer Bereich, Netz mit Haken, ohne Server-Einstellungen: abgelehnt, nichts ändert sich
+	err := h.netAdopt(ctx, []netSuggRow{row("10.99.43.0/24")}, false)
+	if netAdoptKey(err, "") != "auth-perm" {
+		t.Fatalf("ohne Recht: Fehler %v, erwartet auth-perm", err)
+	}
+	if sub, in, ca := state(); sub != "10.99.41.0/24" || !in || !ca || msgs() != 0 {
+		t.Fatalf("abgelehnt, aber geändert: %q inside=%v cards=%v Nachrichten=%d", sub, in, ca, msgs())
+	}
+	// (c1) mit Server-Einstellungen: Haken weg, Nachricht an jeden Administrator
+	if !inCache() {
+		t.Fatal("Netz mit Haken nicht im Zwischenspeicher")
+	}
+	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.43.0/24")}, true); err != nil {
 		t.Fatal(err)
 	}
-	var sub string
-	_ = pool.QueryRow(ctx, `SELECT subnet, counts_inside, cards_allowed FROM net_segments WHERE id = $1::uuid`, id).Scan(&sub, &in, &ca)
-	if sub != "10.99.43.0/24" || in || ca {
+	if sub, in, ca := state(); sub != "10.99.43.0/24" || in || ca {
 		t.Fatalf("anderer Bereich: %q inside=%v cards=%v", sub, in, ca)
 	}
 	admins := len(h.adminIDs(ctx))
 	if got := msgs(); admins == 0 || got != admins {
 		t.Errorf("Nachrichten: %d, erwartet %d (je Administrator eine)", got, admins)
 	}
-	for _, p := range h.authNets(ctx).Inside {
-		if p.Name == name {
-			t.Error("Zwischenspeicher nach dem Übernehmen nicht verworfen")
-		}
+	if inCache() {
+		t.Error("Zwischenspeicher nach dem Übernehmen nicht verworfen")
 	}
-	// ein Netz ohne Haken bekommt keine Nachricht
-	before := msgs()
-	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.44.0/24")}); err != nil {
+	if others == 0 && msgsLike(noneMsg) != admins {
+		t.Error("Netz war das einzige mit Haken: Zusatz „Kein Netz ist mehr …“ fehlt")
+	}
+	if others > 0 {
+		t.Logf("%d andere Netze mit Haken in der Testdatenbank – Zusatz nur mit zweitem Netz geprüft", others)
+	}
+	// (c2) ein zweites Netz hat die Haken noch: kein Zusatz
+	var otherID string
+	if err := pool.QueryRow(ctx, `INSERT INTO net_segments (name, subnet, counts_inside, cards_allowed) VALUES ($1, '10.99.45.0/24', true, true) RETURNING id::text`, name+" zwei").Scan(&otherID); err != nil {
 		t.Fatal(err)
 	}
-	if msgs() != before {
-		t.Error("Nachricht für ein Netz ohne Haken")
+	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM net_segments WHERE id = $1::uuid`, otherID) })
+	reset("10.99.41.0/24", true, true)
+	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.46.0/24")}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := msgs(); admins == 0 || got != admins {
+		t.Errorf("zweites Netz: Nachrichten %d, erwartet %d", got, admins)
+	}
+	if msgsLike(noneMsg) != 0 {
+		t.Error("Zusatz „Kein Netz ist mehr …“ trotz zweitem Netz mit Haken")
+	}
+	// (b) Netz ohne Haken: auch ohne Server-Einstellungen übernommen, keine Nachricht
+	reset("10.99.41.0/24", false, false)
+	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.44.0/24")}, false); err != nil {
+		t.Fatal(err)
+	}
+	if sub, _, _ := state(); sub != "10.99.44.0/24" || msgs() != 0 {
+		t.Errorf("Netz ohne Haken: %q Nachrichten=%d", sub, msgs())
 	}
 }
-
 // Ein NULL-Element in extra_subnets macht nicht die ganze Einstellung „gestört“.
 func TestAuthNetsNullElementIntegration(t *testing.T) {
 	h, pool, _ := itNetPageEnv(t)

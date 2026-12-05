@@ -456,7 +456,9 @@ func netTrunc(s string, n int) string {
 // dann Neuanlegen (INSERT), damit ein frei gewordener Name oder eine frei gewordene VLAN-Nummer in
 // derselben Übernahme wieder vergeben werden kann. Alles oder nichts.
 // Nur Werte des Controllers (row.net / row.wlan) – Zweck, Notiz und ESPPDH-Haken bleiben unberührt.
-func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow) error {
+// canAuth: darf die Person die Server-Einstellungen bearbeiten (h.canServerConfig)? Nur sie darf den
+// Adressbereich eines Netzes mit Haken ändern – sonst wird die Übernahme abgelehnt (auth-perm), alles bleibt.
+func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -490,6 +492,18 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow) error {
 		// Ändert sich der Adressbereich eines Netzes mit Haken („innerhalb“, „Karten erlaubt“), fallen
 		// beide Haken weg: der Controller darf nicht still ändern, was als sicher markiert wurde.
 		// Die Zeile wird gesperrt gelesen, damit ein gleichzeitiges Speichern nichts übergeht.
+		var oldSub string
+		var oldIn, oldCards bool
+		switch e := tx.QueryRow(ctx, `SELECT subnet, counts_inside, cards_allowed FROM net_segments WHERE id = $1::uuid FOR UPDATE`, r.PDHID).
+			Scan(&oldSub, &oldIn, &oldCards); {
+		case errors.Is(e, pgx.ErrNoRows):
+			return &netAdoptError{Key: "sugg-stale"}
+		case e != nil:
+			return e
+		}
+		if !canAuth && (oldIn || oldCards) && n.Subnet != "" && n.Subnet != oldSub {
+			return &netAdoptError{Key: "auth-perm"}
+		}
 		var name string
 		var cleared bool
 		err := tx.QueryRow(ctx, `WITH old AS (
@@ -600,8 +614,21 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow) error {
 		return err
 	}
 	h.forgetAuthNets()
-	for _, msg := range clearedNets {
-		h.notifyAdmins(context.WithoutCancel(ctx), msg)
+	if len(clearedNets) > 0 {
+		// Hat danach kein Netz mehr einen Haken, gilt wieder jede private Adresse – das sagt die Nachricht
+		extra := ""
+		var anyIn, anyCards bool
+		if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM net_segments WHERE counts_inside), EXISTS (SELECT 1 FROM net_segments WHERE cards_allowed)`).Scan(&anyIn, &anyCards) == nil {
+			if !anyIn {
+				extra += " Kein Netz ist mehr als innerhalb markiert – bis wieder ein Haken gesetzt ist, gilt jede private Adresse als innerhalb."
+			}
+			if !anyCards {
+				extra += " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, darf jede private Adresse Karten anmelden."
+			}
+		}
+		for _, msg := range clearedNets {
+			h.notifyAdmins(context.WithoutCancel(ctx), msg+extra)
+		}
 	}
 	return nil
 }
@@ -645,7 +672,7 @@ func (h *Handler) NetworkSuggAdoptWeb(w http.ResponseWriter, r *http.Request) {
 		h.netSuggRefuse(w, r, key)
 		return
 	}
-	err := h.netAdopt(r.Context(), []netSuggRow{*row})
+	err := h.netAdopt(r.Context(), []netSuggRow{*row}, h.canServerConfig(r))
 	h.netSuggDone(w, r, r.PostForm.Get("source"), []netSuggRow{*row}, "sugg-adopted", err)
 }
 
@@ -673,7 +700,7 @@ func (h *Handler) NetworkSuggAdoptAllWeb(w http.ResponseWriter, r *http.Request)
 		h.netSuggRefuse(w, r, "sugg-stale")
 		return
 	}
-	err := h.netAdopt(r.Context(), todo)
+	err := h.netAdopt(r.Context(), todo, h.canServerConfig(r))
 	h.netSuggDone(w, r, src, todo, "sugg-all", err)
 }
 
