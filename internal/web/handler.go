@@ -383,7 +383,7 @@ type Handler struct {
 	db            *pgxpool.Pool
 	saverCache    saverSettingsCache
 	saverDocCache saverDocStore // Folien des Bildschirmschoners je Profil und Zone, 60 s (screensaver.go)
-	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	throttleOnce  sync.Once     // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem   *memThrottle
 	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
 	omadaC        omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
@@ -1498,7 +1498,7 @@ func (h *Handler) Routes() chi.Router {
 	// Bildschirmschoner (screensaver.go): ohne Sitzungsprüfung (saverPublicPath), eigene Prüfung mit dem Ausweis
 	r.Get("/schoner", h.SaverPage)
 	r.Post("/schoner/start", h.SaverStart)
-	r.Post("/schoner/entsperren", h.saverNotYet) // Aufgabe 8: h.SaverUnlock
+	r.Post("/schoner/entsperren", h.SaverUnlock)
 	r.Get("/schoner/slides.json", h.SaverSlidesJSON)
 	r.Get("/schoner/slides/{id}/image", h.SaverSlideImage)
 	// Gerät zuordnen: hinter der Sitzungsprüfung, Recht screensaver.assign (gateRules) – Aufgabe 9
@@ -2755,6 +2755,7 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	clearSaverPassCookie(w, r) // eine Sperre des Bildschirmschoners überdauert keine neue Anmeldung (screensaver_unlock.go)
 	authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusFound)
 }
@@ -2802,6 +2803,7 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	clearSaverPassCookie(w, r) // eine Sperre des Bildschirmschoners überdauert keine neue Anmeldung (screensaver_unlock.go)
 	authLog(r, true, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "")
 	http.Redirect(w, r, loginNext(r.FormValue("next")), http.StatusFound)
 }
@@ -2820,6 +2822,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: "", Path: "/", MaxAge: -1})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_return_token", Value: "", Path: "/", MaxAge: -1})
 	http.SetCookie(w, &http.Cookie{Name: boardVisitCookie, Value: "", Path: "/", MaxAge: -1})
+	clearSaverPassCookie(w, r) // Abmelden beendet auch eine Sperre des Bildschirmschoners (screensaver_unlock.go)
 	http.Redirect(w, r, "/global/", http.StatusFound)
 }
 
@@ -2894,6 +2897,7 @@ func (h *Handler) sessionToken(r *http.Request) (string, int64, string) {
 type sessionTok struct {
 	sub, device, scope, problem string
 	tsess, tdev                 string // PDH-Sitzung am Terminal (terminal_pdh.go): Sitzungs-ID und Geräte-ID
+	override                    bool   // Kurzsitzung (Override am Terminal, PDH-Sitzung am Terminal): Claim override
 	iat, exp                    int64  // Ausstellung und Ablauf (Unix-Sekunden; 0 = fehlt)
 	err                         error
 }
@@ -2933,6 +2937,7 @@ func (h *Handler) parseSessionToken(raw string) sessionTok {
 	s.device, _ = claims["device"].(string)
 	s.tsess, _ = claims["tsess"].(string)
 	s.tdev, _ = claims["tdev"].(string)
+	s.override, _ = claims["override"].(bool)
 	return s
 }
 

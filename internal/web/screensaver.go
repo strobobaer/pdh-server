@@ -6,13 +6,14 @@ package web
 //	POST /schoner/start               {"gesperrt": bool} – meldet die Person ab und stellt den Ausweis aus
 //	GET  /schoner/slides.json         freigegebene Folien des Profils (nur mit Ausweis)
 //	GET  /schoner/slides/{id}/image   Bild einer freigegebenen Bildfolie (nur mit Ausweis)
-//	POST /schoner/entsperren          Aufgabe 8
+//	POST /schoner/entsperren          {"art": "passwort"|"karte", …} – neue Anmeldung nur für die gesperrte Person (screensaver_unlock.go)
 //
 // Diese Wege laufen ohne Sitzungsprüfung (saverPublicPath in authMiddleware) und prüfen selbst: Daten gibt es
 // nur mit einem gültigen Ausweis im Cookie pdh_saver (screensaver_pass.go), nie aus pdh_token, einem Kopf oder
 // der Adresse. Der Ausweis enthält keine Rechte: gezeigt wird, was der Schoner-Benutzer des Profils sehen darf
 // (saverViewer, slide_viewer.go), nur freigegebene Folien, Daten nur von innen. Kein Weg setzt ein Cookie außer
-// start (löscht die Sitzung, setzt den Ausweis). /schoner/geraet (Aufgabe 9) bleibt hinter der Sitzungsprüfung.
+// start (löscht die Sitzung, setzt den Ausweis) und entsperren (neue Sitzung, Ausweis ohne Sperre).
+// /schoner/geraet (Aufgabe 9) bleibt hinter der Sitzungsprüfung.
 
 import (
 	"context"
@@ -276,8 +277,10 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tok := h.parseSessionToken(c.Value)
+	// Kurzsitzung: am Rückkehr-Cookie (Terminal) und am Claim override des Tokens – das Cookie allein kann der
+	// Browser weglassen.
 	_, overrideErr := r.Cookie("pdh_return_token")
-	if u.IsSystemUser || overrideErr == nil || isBoardVisit(r) || tok.device != "" || tok.tsess != "" {
+	if u.IsSystemUser || overrideErr == nil || tok.override || isBoardVisit(r) || tok.device != "" || tok.tsess != "" {
 		saverFail(w, http.StatusForbidden, "Für diese Anmeldung gibt es keinen Bildschirmschoner.")
 		return
 	}
@@ -392,7 +395,7 @@ func (h *Handler) SaverSlideImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// saverNotYet: Platzhalter für Wege, die eine spätere Aufgabe baut (Entsperren: Aufgabe 8, Gerät: Aufgabe 9).
+// saverNotYet: Platzhalter für Wege, die eine spätere Aufgabe baut (Gerät: Aufgabe 9).
 func (h *Handler) saverNotYet(w http.ResponseWriter, r *http.Request) {
 	saverFail(w, http.StatusNotImplemented, "Noch nicht verfügbar.")
 }

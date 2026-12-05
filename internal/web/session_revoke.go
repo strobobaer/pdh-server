@@ -143,13 +143,22 @@ func (h *Handler) revokeRequestSession(r *http.Request) {
 
 // revokeSessionToken: Token raw bis exp zurückziehen. Ohne Datenbank nur im Speicher.
 func (h *Handler) revokeSessionToken(ctx context.Context, raw, sub string, exp time.Time) {
-	fp := tokenFingerprint(raw)
+	if err := h.revokeSessionFP(ctx, tokenFingerprint(raw), sub, exp); err != nil {
+		// z. B. am Spiegel (nur lesen): das Cookie ist trotzdem gelöscht, dieser Server kennt den Rückzug
+		log.Warn().Err(err).Str("bereich", "auth").Msg("abmeldung: token nicht serverseitig zurückgezogen")
+	}
+}
+
+// revokeSessionFP: das Token mit dem Fingerabdruck fp (tokenFingerprint) bis exp zurückziehen – sofort im
+// Speicher dieses Servers, dann in session_revocations für beide Server (ein vorhandener Eintrag bleibt).
+// Fehler: der Rückzug steht nur im Speicher dieses Servers. Ohne Datenbank nur im Speicher.
+func (h *Handler) revokeSessionFP(ctx context.Context, fp, sub string, exp time.Time) error {
 	if exp.IsZero() {
 		exp = time.Now().Add(24 * time.Hour) // Token ohne Ablauf: so lange wie das Cookie
 	}
 	h.sessRev.set(fp, true, exp, time.Now())
 	if h.db == nil {
-		return
+		return nil
 	}
 	var uid any
 	if slideUUIDRe.MatchString(sub) {
@@ -160,11 +169,10 @@ func (h *Handler) revokeSessionToken(ctx context.Context, raw, sub string, exp t
 	defer cancel()
 	if _, err := h.db.Exec(ctx, `INSERT INTO session_revocations (token_hash, user_id, expires_at)
 		VALUES ($1, $2::uuid, $3) ON CONFLICT (token_hash) DO NOTHING`, fp, uid, exp); err != nil {
-		// z. B. am Spiegel (nur lesen): das Cookie ist trotzdem gelöscht, dieser Server kennt den Rückzug
-		log.Warn().Err(err).Str("bereich", "auth").Msg("abmeldung: token nicht serverseitig zurückgezogen")
-		return
+		return err
 	}
 	_, _ = h.db.Exec(ctx, `DELETE FROM session_revocations WHERE expires_at < now()`)
+	return nil
 }
 
 // sessionTokenRevoked: wurde das Token beim Abmelden zurückgezogen? Datenbankfehler zählen

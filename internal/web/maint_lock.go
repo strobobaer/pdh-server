@@ -650,6 +650,7 @@ func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.Up
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: user.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	clearSaverPassCookie(w, r) // eine Sperre des Bildschirmschoners überdauert keine neue Anmeldung (screensaver_unlock.go)
 	authLog(r, true, "wartung", email, user.ID, name, "")
 	http.Redirect(w, r, "/wartung", http.StatusSeeOther)
 }

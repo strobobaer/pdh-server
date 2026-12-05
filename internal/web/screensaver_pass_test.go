@@ -611,22 +611,120 @@ func TestSaverPassLifetimeCap(t *testing.T) {
 	}
 }
 
-// jwtCheckSites: alle Stellen außerhalb von Tests, die ein JWT prüfen (Datei: Funktion). Jede ist in
-// TestSaverPassRejectedByEveryChecker abgedeckt (bzw. ist der Parser des Ausweises selbst).
-var jwtCheckSites = map[string]string{
-	"internal/web/dept_scope.go:apiTokenClaims":                   "Teil 4 (apiTokenUser) und 5",
-	"internal/web/global_dashboard_complete.go:boardCompleteClaims": "Teil 3",
-	"internal/web/handler.go:tokenDevice":                         "Teil 1",
-	"internal/web/handler.go:parseSessionToken":                   "Teil 1 und 2",
-	"internal/web/handler.go:OverrideLogoutWeb":                   "Teil 6",
-	"internal/web/password_policy.go:pwChangeUser":                "Teil 7",
-	"internal/web/terminal_location.go:terminalUserID":            "Teil 6",
-	"pkg/middleware/middleware.go:Auth":                           "Teil 5",
-	"internal/web/screensaver_pass.go:parseSaverPass":             "der Ausweis selbst",
+// jwtCheckSite: so viele Aufrufe, die ein JWT prüfen, stehen in der Deklaration (n), und wo sie in
+// TestSaverPassRejectedByEveryChecker abgedeckt sind (bzw. dass es der Parser des Ausweises selbst ist).
+type jwtCheckSite struct {
+	n       int
+	covered string
+}
+
+// jwtCheckSites: alle Stellen außerhalb von Tests, die ein JWT prüfen (Datei:Deklaration, Zählung wie
+// jwtCheckCalls). Eine Kette wie jwt.NewParser(…).ParseWithClaims(…) zählt zwei Aufrufe.
+var jwtCheckSites = map[string]jwtCheckSite{
+	"internal/web/dept_scope.go:apiTokenClaims":                     {1, "Teil 4 (apiTokenUser) und 5"},
+	"internal/web/global_dashboard_complete.go:boardCompleteClaims": {1, "Teil 3"},
+	"internal/web/handler.go:tokenDevice":                           {1, "Teil 1"},
+	"internal/web/handler.go:parseSessionToken":                     {1, "Teil 1 und 2"},
+	"internal/web/handler.go:OverrideLogoutWeb":                     {1, "Teil 6"},
+	"internal/web/password_policy.go:pwChangeUser":                  {1, "Teil 7"},
+	"internal/web/terminal_location.go:terminalUserID":              {1, "Teil 6"},
+	"pkg/middleware/middleware.go:Auth":                             {1, "Teil 5"},
+	"internal/web/screensaver_pass.go:parseSaverPass":               {2, "der Ausweis selbst"},
+}
+
+// jwtCheckCalls zählt in einer Datei die Aufrufe, die ein JWT prüfen (jwtName.Parse*, jwtName.NewParser,
+// ParseWithClaims/ParseUnverified an einem Parser), je umgebender Deklaration: Funktionen und Methoden mit
+// ihrem Namen, Variablen und Konstanten auf Paketebene (samt Funktionsliteralen darin) als "var <Namen>",
+// Typen als "type <Name>". Gezählt wird je Aufruf – eine zweite Prüfstelle in einer bekannten Funktion fällt auf.
+func jwtCheckCalls(f *ast.File, jwtName string) map[string]int {
+	out := map[string]int{}
+	count := func(key string, root ast.Node) {
+		ast.Inspect(root, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			hit := false
+			if id, ok := sel.X.(*ast.Ident); ok && jwtName != "" && id.Name == jwtName &&
+				(strings.HasPrefix(sel.Sel.Name, "Parse") || sel.Sel.Name == "NewParser") {
+				hit = true
+			}
+			if sel.Sel.Name == "ParseWithClaims" || sel.Sel.Name == "ParseUnverified" {
+				hit = true
+			}
+			if hit {
+				out[key]++
+			}
+			return true
+		})
+	}
+	for _, decl := range f.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			count(d.Name.Name, d)
+		case *ast.GenDecl:
+			for _, spec := range d.Specs {
+				switch s := spec.(type) {
+				case *ast.ValueSpec:
+					names := make([]string, 0, len(s.Names))
+					for _, n := range s.Names {
+						names = append(names, n.Name)
+					}
+					count("var "+strings.Join(names, ","), s)
+				case *ast.TypeSpec:
+					count("type "+s.Name.Name, s)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// Der Zähler des Wächters findet auch Prüfstellen in Funktionen auf Paketebene und zählt eine zweite Stelle
+// in derselben Funktion.
+func TestJWTCheckCallsCountsEverySite(t *testing.T) {
+	const src = `package x
+
+import j "github.com/golang-jwt/jwt/v5"
+
+var lose = func(s string) { _, _ = j.Parse(s, nil) }
+
+var a, b = j.NewParser(), 1
+
+func eins(s string, p *j.Parser) {
+	_, _ = j.Parse(s, nil)
+	_, _ = p.ParseWithClaims(s, nil, nil)
+}
+
+type T struct{}
+
+func (T) zwei(s string) { _ = func() { _, _, _ = new(j.Parser).ParseUnverified(s, nil) } }
+
+func ohne() { _ = j.MapClaims{} }
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "x.go", src, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := jwtCheckCalls(f, "j")
+	want := map[string]int{"var lose": 1, "var a,b": 1, "eins": 2, "zwei": 1}
+	if len(got) != len(want) {
+		t.Errorf("gefunden %v, want %v", got, want)
+	}
+	for k, n := range want {
+		if got[k] != n {
+			t.Errorf("%s: %d Aufrufe, want %d (gefunden %v)", k, got[k], n, got)
+		}
+	}
 }
 
 // Wächter: Kommt eine neue Stelle hinzu, die ein JWT prüft (jwt.Parse, jwt.ParseWithClaims, jwt.NewParser,
-// ParseWithClaims/ParseUnverified an einem Parser) oder eine andere JWT-Bibliothek, muss sie in
+// ParseWithClaims/ParseUnverified an einem Parser) – auch eine weitere in einer schon bekannten Funktion oder
+// eine in einer Funktion auf Paketebene – oder eine andere JWT-Bibliothek, muss sie in
 // TestSaverPassRejectedByEveryChecker aufgenommen und hier eingetragen werden – sonst könnte sie den Ausweis
 // als Anmeldung annehmen.
 func TestJWTCheckSitesKnown(t *testing.T) {
@@ -634,7 +732,7 @@ func TestJWTCheckSitesKnown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := map[string]bool{}
+	found := map[string]int{}
 	fset := token.NewFileSet()
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -669,54 +767,37 @@ func TestJWTCheckSitesKnown(t *testing.T) {
 				t.Errorf("%s: weitere Token-Bibliothek %q – Prüfstellen in TestSaverPassRejectedByEveryChecker aufnehmen", rel, p)
 			}
 		}
-		for _, decl := range f.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			ast.Inspect(fn, func(n ast.Node) bool {
-				call, ok := n.(*ast.CallExpr)
-				if !ok {
-					return true
-				}
-				sel, ok := call.Fun.(*ast.SelectorExpr)
-				if !ok {
-					return true
-				}
-				hit := false
-				if id, ok := sel.X.(*ast.Ident); ok && jwtName != "" && id.Name == jwtName &&
-					(strings.HasPrefix(sel.Sel.Name, "Parse") || sel.Sel.Name == "NewParser") {
-					hit = true
-				}
-				if sel.Sel.Name == "ParseWithClaims" || sel.Sel.Name == "ParseUnverified" {
-					hit = true
-				}
-				if hit {
-					found[rel+":"+fn.Name.Name] = true
-				}
-				return true
-			})
+		for k, n := range jwtCheckCalls(f, jwtName) {
+			found[rel+":"+k] += n
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	var unknown, gone []string
-	for k := range found {
-		if _, ok := jwtCheckSites[k]; !ok {
+	var unknown, gone, more []string
+	for k, n := range found {
+		site, ok := jwtCheckSites[k]
+		switch {
+		case !ok:
 			unknown = append(unknown, k)
+		case n != site.n:
+			more = append(more, k)
 		}
 	}
 	for k := range jwtCheckSites {
-		if !found[k] {
+		if found[k] == 0 {
 			gone = append(gone, k)
 		}
 	}
 	sort.Strings(unknown)
 	sort.Strings(gone)
+	sort.Strings(more)
 	for _, k := range unknown {
-		t.Errorf("neue Stelle prüft ein JWT: %s – in TestSaverPassRejectedByEveryChecker aufnehmen (der Schoner-Ausweis darf dort nicht als Anmeldung gelten) und in jwtCheckSites eintragen", k)
+		t.Errorf("neue Stelle prüft ein JWT: %s (%d Aufrufe) – in TestSaverPassRejectedByEveryChecker aufnehmen (der Schoner-Ausweis darf dort nicht als Anmeldung gelten) und in jwtCheckSites eintragen", k, found[k])
+	}
+	for _, k := range more {
+		t.Errorf("%s prüft jetzt %d-mal ein JWT (bekannt: %d) – die geänderte Stelle in TestSaverPassRejectedByEveryChecker abdecken und die Zahl in jwtCheckSites anpassen", k, found[k], jwtCheckSites[k].n)
 	}
 	for _, k := range gone {
 		t.Errorf("Stelle %s prüft kein JWT mehr – aus jwtCheckSites entfernen", k)

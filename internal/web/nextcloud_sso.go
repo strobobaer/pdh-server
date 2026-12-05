@@ -80,6 +80,7 @@ func NextcloudSSOHandler(db *pgxpool.Pool, jwtSecret string) http.HandlerFunc {
 		secure := r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
 		http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
 		http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: pdhUser.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode, Secure: secure, HttpOnly: true})
+		clearSaverPassCookie(w, r) // eine Sperre des Bildschirmschoners überdauert keine neue Anmeldung (screensaver_unlock.go)
 
 		next := safeLocalPath(r.URL.Query().Get("next"))
 		http.Redirect(w, r, next, http.StatusFound)

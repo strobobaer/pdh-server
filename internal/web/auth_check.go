@@ -178,6 +178,18 @@ func (h *Handler) checkCurrentPassword(r *http.Request, u *users.User, current s
 	return h.verifyPassword(r, "", current, "passwort-aendern", func(context.Context) *users.User { return u }, nil)
 }
 
+// checkPersonPassword prüft das Passwort einer schon bekannten Person (Entsperren des Bildschirmschoners) mit
+// derselben Bremse wie die Anmeldung: Konto-Schlüssel der Person (accountKey mit ihrer Kennung, je Zone) und die
+// Absender. Fehlversuche hier und auf der Anmeldeseite zählen also zusammen. Anders als checkCurrentPassword gilt
+// ein Konto ohne Passwort als falsch: VerifyPassword vergleicht dann mit dem Platzhalter – gleiche Dauer, ein
+// Fehlversuch zählt, dieselbe Antwort. accept wie bei checkPasswordAt (Spiegel).
+func (h *Handler) checkPersonPassword(r *http.Request, u *users.User, password, method string, accept authAccept) authOutcome {
+	if u == nil {
+		return authReject(r, authOutcome{Origin: h.requestOrigin(r)}, method, "", authBad, "benutzer nicht gefunden", 0, nil)
+	}
+	return h.verifyPassword(r, "", password, method, func(context.Context) *users.User { return u }, accept)
+}
+
 // authLogLogin: der Anmeldename fürs Protokoll – höchstens authIdentMax Zeichen; „…“ nur, wenn
 // wirklich gekürzt wurde.
 func authLogLogin(s string) string {
