@@ -122,7 +122,7 @@ func readStatic(t *testing.T, p string) string {
 
 // Der Rahmen (Player und Vorschau) trägt genau die vorgesehenen Einschränkungen.
 func TestWebsiteFrameAttributes(t *testing.T) {
-	for _, f := range []string{"../../web/static/terminal.js", "../../web/templates/terminal_slide_form.gohtml"} {
+	for _, f := range []string{"../../web/static/ui/pdh-slides.js", "../../web/templates/terminal_slide_form.gohtml"} {
 		src := readStatic(t, f)
 		for _, want := range []string{
 			`setAttribute('sandbox', 'allow-scripts allow-same-origin')`,
@@ -144,14 +144,14 @@ func TestWebsiteFrameAttributes(t *testing.T) {
 			}
 		}
 	}
-	js := readStatic(t, "../../web/static/terminal.js")
+	js := readStatic(t, "../../web/static/ui/pdh-slides.js")
 	// Der Rahmen entsteht beim Zeigen und verschwindet beim Wechsel (draw leert die Bühne), Berührungen fängt eine Schicht.
 	for _, want := range []string{"el('iframe', 'g-frame g-web')", "el('div', 'g-shield')", "stage.textContent = '';", "clearInterval(reloadTimer)"} {
 		if !strings.Contains(js, want) {
-			t.Errorf("terminal.js enthält %q nicht", want)
+			t.Errorf("pdh-slides.js enthält %q nicht", want)
 		}
 	}
-	css := readStatic(t, "../../web/templates/terminal.gohtml")
+	css := readStatic(t, "../../web/static/ui/pdh-slides.css")
 	if !strings.Contains(css, ".g-shield{position:absolute;inset:0") {
 		t.Error("Schicht über dem Rahmen fehlt im Stil")
 	}
@@ -169,7 +169,7 @@ func TestTerminalScriptWebsiteFunctions(t *testing.T) {
 	if err != nil {
 		t.Skip("node fehlt")
 	}
-	src := []byte(readStatic(t, "../../web/static/terminal.js"))
+	src := slidePlayerSource(t) // websiteFrameUrl und showableIndex im Player, cachePayload im Terminal
 	var fns []string
 	for _, name := range []string{"websiteFrameUrl", "showableIndex", "cachePayload"} {
 		m := regexp.MustCompile(`(?s)\n  function ` + name + `\(.*?\n  \}\n`).Find(src)

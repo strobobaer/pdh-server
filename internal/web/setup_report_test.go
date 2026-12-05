@@ -421,10 +421,7 @@ const all = (n, tag, acc = []) => { if (n.tag === tag) acc.push(n); n.children.f
 `
 
 func TestPieDrawing(t *testing.T) {
-	src, err := os.ReadFile("../../web/static/terminal.js")
-	if err != nil {
-		t.Fatal(err)
-	}
+	src := slidePlayerSource(t) // Player seit der Auslagerung in web/static/ui/pdh-slides.js
 	tpl, err := os.ReadFile("../../web/templates/setup_report.gohtml")
 	if err != nil {
 		t.Fatal(err)
@@ -539,7 +536,7 @@ eq(detail.children.length, 1, 'andere Taste tut nichts');
 eq(drawPieSet([]).children.length, 0, 'ohne Diagramme leer');
 if (out.length) console.log(out.join('\n'));
 `
-	for name, text := range map[string][]byte{"terminal.js": src, "setup_report.gohtml": tpl} {
+	for name, text := range map[string][]byte{"pdh-slides.js": src, "setup_report.gohtml": tpl} {
 		funcs := extractJSFuncs(t, text, names...)
 		if !strings.Contains(strings.ReplaceAll(string(text), "\r\n", "\n"), "  var pieSeq = 0;\n") {
 			t.Fatalf("%s: pieSeq fehlt", name)
@@ -552,7 +549,7 @@ if (out.length) console.log(out.join('\n'));
 	a := extractJSFuncs(t, src, names...)
 	b := extractJSFuncs(t, tpl, names...)
 	if a != b {
-		t.Error("Kreisdiagramm-Code in terminal.js und setup_report.gohtml ist nicht identisch")
+		t.Error("Kreisdiagramm-Code in pdh-slides.js und setup_report.gohtml ist nicht identisch")
 	}
 	if strings.Contains(string(tpl), "innerHTML") || strings.Contains(a, "innerHTML") {
 		t.Error("innerHTML ist für Daten verboten")
