@@ -2173,5 +2173,8 @@
  "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Kayıt zaten yapılmış olabilir – lütfen stok hareketlerini kontrol edin.",
  "Unverändert erneut senden": "Değiştirmeden yeniden gönder",
  "Neue Buchung beginnen": "Yeni kayıt başlat",
- "Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?": "Kaydın zaten var olup olmadığını stok hareketlerinde kontrol ettin mi?"
+ "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Önceki girişlerin silinecek. Kayıt stok hareketlerinde henüz görünmüyorsa ve yeniden kaydedersen, iki kez oluşabilir.",
+ "Noch kurz warten – die erste Buchung kann noch laufen": "Biraz bekle – ilk kayıt hâlâ sürüyor olabilir",
+ "Bereits gebucht": "Zaten kaydedildi",
+ "Noch nicht gebucht": "Henüz kaydedilmedi"
 }

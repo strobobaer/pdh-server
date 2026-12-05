@@ -12,11 +12,13 @@
   {{/* gesendet, aber keine Antwort (pdh-book.js unsure): Eingaben bleiben gesperrt, nur diese Wege */}}
   <div class="w11-infobar warning mb-unsure" id="mb-unsure" role="alert" hidden>
     <p>{{t "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen."}}</p>
+    <p id="mb-unsure-state" role="status" hidden></p>
     <div class="mb-unsure-go">
       <button type="button" class="btn btn-primary btn-small" data-mb="resend"><i class="ti ti-send" aria-hidden="true"></i> {{t "Unverändert erneut senden"}}</button>
-      <button type="button" class="btn btn-small" data-mb="fresh"><i class="ti ti-file-plus" aria-hidden="true"></i> {{t "Neue Buchung beginnen"}}</button>
-      {{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements"><i class="ti ti-history" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</a>{{end}}
+      <button type="button" class="btn btn-small" data-mb="fresh" aria-describedby="mb-unsure-wait" disabled><i class="ti ti-file-plus" aria-hidden="true"></i> {{t "Neue Buchung beginnen"}}</button>
+      {{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements" target="_blank" rel="noopener"><i class="ti ti-history" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</a>{{end}}
     </div>
+    <small id="mb-unsure-wait">{{t "Noch kurz warten – die erste Buchung kann noch laufen"}}</small>
   </div>{{end}}
 
 {{/* Teile: Suche/Scan und Positionsliste. Loc = eigene Spalte Lagerort je Position */}}

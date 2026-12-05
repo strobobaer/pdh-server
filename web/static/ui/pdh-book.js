@@ -465,15 +465,22 @@
     keepNotes(notes.value.trim());
     go();
   });
-  // go: sperren, nach der Anmeldung fragen, dann genau das Geprüfte absenden
+  // go: sperren, nach der Anmeldung fragen, dann genau das Geprüfte absenden. Jeder Versuch hat eine Nummer:
+  // Ist er inzwischen überholt (die Seite wurde wieder unklar, unsure), sendet sein Rückruf nie.
+  var attempt = 0;
   function go() {
+    var my = ++attempt;
     hold(true);
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
     obstacle().then(function (why) {
-      if (cancelled) return;
+      if (cancelled || my !== attempt || unclear) return;
       if (!why) {
         sent = true;
         form.submit();
+        // neu beginnen (neue Kennung) erst 60 s nach dem letzten Absenden – so lange kann die Buchung noch laufen
+        freshReady = false;
+        clearTimeout(freshTimer);
+        freshTimer = setTimeout(function () { freshReady = true; showFresh(); checkOnce(); }, 60000);
         stuck = setTimeout(unsure, 20000); // noch da: abgebrochene Navigation oder sehr lange Buchung
         return;
       }
@@ -486,26 +493,51 @@
   // bleiben gesperrt: Geänderte Daten mit derselben Einmal-Kennung nähme der Server als Wiederholung der ersten
   // Buchung, die Änderung ginge still verloren. Es gibt nur „Unverändert erneut senden“ (dieselbe Kennung, also
   // nie doppelt), die Lagerbewegungen und „Neue Buchung beginnen“ (neu laden mit neuer Kennung).
-  var stuck = null;
+  var stuck = null, freshReady = false, freshTimer = null;
   function unsure() {
     clearTimeout(stuck);
     if (!sent) return;
+    attempt++; // ein laufendes erneutes Senden ist damit überholt
     unclear = true;
     root.inert = false;
     form.inert = true;
     if (unsureBox) unsureBox.hidden = false;
+    showFresh();
     say('warn', maybe);
     var b = unsureBox && unsureBox.querySelector('[data-mb="resend"]');
     if (b) b.focus();
+    checkOnce();
+  }
+  // showFresh: „Neue Buchung beginnen“ grau mit Hinweis, bis 60 s seit dem letzten Absenden vorbei sind
+  function showFresh() {
+    var b = unsureBox && unsureBox.querySelector('[data-mb="fresh"]'), wait = document.getElementById('mb-unsure-wait');
+    if (b) b.disabled = !freshReady;
+    if (wait) wait.hidden = freshReady;
+  }
+  // checkOnce: Ist die Buchung mit dieser Einmal-Kennung schon gebucht? Nur die eigene, nur als Hinweis.
+  function checkOnce() {
+    var box = document.getElementById('mb-unsure-state'), once = form.querySelector('input[name="once"]');
+    if (!box || !once || !unclear) return;
+    fetch('/inventory/book/once?' + (MOVE ? 'art=transfer&' : '') + 'once=' + encodeURIComponent(once.value), { credentials: 'same-origin', pdhQuiet: true })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        var s = d && d.state;
+        box.hidden = !unclear || (s !== 'done' && s !== 'open');
+        box.textContent = s === 'done' ? T('Bereits gebucht') : s === 'open' ? T('Noch nicht gebucht') : '';
+      })
+      .catch(function () { box.hidden = true; });
   }
   function resend() {
     if (!unclear) return;
     unclear = false;
     if (unsureBox) unsureBox.hidden = true;
+    var box = document.getElementById('mb-unsure-state');
+    if (box) box.hidden = true; // der Stand gilt für den vorigen Versuch
     go();
   }
   function fresh() {
-    if (!unclear || !window.confirm(T('Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?'))) return;
+    if (!unclear || !freshReady) return; // die erste Buchung kann noch laufen (Taste grau, showFresh)
+    if (!window.confirm(T('Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.'))) return;
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
     keepNotes('');
     location.reload(); // neue Seite, neue Einmal-Kennung

@@ -2173,5 +2173,8 @@
  "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Книжењето можеби е веќе извршено – проверете ги движењата на залихата.",
  "Unverändert erneut senden": "Испрати повторно непроменето",
  "Neue Buchung beginnen": "Започни ново книжење",
- "Hast du in den Lagerbewegungen geprüft, ob die Buchung schon da ist?": "Дали провери во движењата на залиха дали книжењето веќе постои?"
+ "Die bisherigen Eingaben werden verworfen. Ist die Buchung in den Lagerbewegungen noch nicht zu sehen und du buchst neu, kann sie doppelt entstehen.": "Досегашните внесувања ќе бидат отфрлени. Ако книжењето сè уште не се гледа во движењата на залиха и книжиш повторно, може да настане двапати.",
+ "Noch kurz warten – die erste Buchung kann noch laufen": "Почекај малку – првото книжење можеби сè уште трае",
+ "Bereits gebucht": "Веќе книжено",
+ "Noch nicht gebucht": "Сè уште не е книжено"
 }
