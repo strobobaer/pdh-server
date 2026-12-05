@@ -47,15 +47,18 @@ func validate(s time.Time, e *time.Time, now time.Time) error {
 
 // readBusy liest die belegten Strecken der Person im Bereich [s, e) (e nil = offen) genau wie der
 // Auslöser pdh_time_hard_rules: eigene Zeile ausgenommen, leere und negative Zeilen ausgenommen,
-// Terminal-Arbeit nur jünger als StaleAfter. Abgeschlossene und laufende Zeiten zuerst (nach
+// Terminal-Arbeit nur jünger als StaleAfter. Mit skipRunning (Create mit StopRunning) zählen die
+// laufenden Zeitbuchungen nicht – StopRunning beendet sie vorher; die Terminal-Arbeit bleibt.
+// Abgeschlossene und laufende Zeiten zuerst (nach
 // Beginn), danach die Terminal-Arbeit.
-func readBusy(ctx context.Context, q Querier, userID, excludeID string, s time.Time, e *time.Time) ([]busyIv, error) {
+func readBusy(ctx context.Context, q Querier, userID, excludeID string, s time.Time, e *time.Time, skipRunning bool) ([]busyIv, error) {
 	var out []busyIv
 	rows, err := q.Query(ctx, `SELECT t.started_at, t.ended_at FROM time_entries t
 		WHERE t.user_id = $1::uuid AND t.id IS DISTINCT FROM NULLIF($2::text, '')::uuid
 		  AND t.started_at < COALESCE($4::timestamptz, 'infinity') AND COALESCE(t.ended_at, 'infinity') > $3::timestamptz
 		  AND COALESCE(t.ended_at, 'infinity') > t.started_at
-		ORDER BY t.started_at`, userID, excludeID, s, e)
+		  AND ($5::boolean IS NOT TRUE OR t.ended_at IS NOT NULL)
+		ORDER BY t.started_at`, userID, excludeID, s, e, skipRunning)
 	if err != nil {
 		return nil, err
 	}
@@ -106,11 +109,11 @@ func readBusy(ctx context.Context, q Querier, userID, excludeID string, s time.T
 }
 
 // precheck: Strict-Vorprüfung. Liefert eine *database.Refusal mit dem Satz für die Person.
-func precheck(ctx context.Context, q Querier, userID, actorID, excludeID string, s time.Time, e *time.Time) error {
+func precheck(ctx context.Context, q Querier, userID, actorID, excludeID string, s time.Time, e *time.Time, skipRunning bool) error {
 	if e != nil && !e.After(s) {
 		return nil // leere Zeit belegt nichts
 	}
-	busy, err := readBusy(ctx, q, userID, excludeID, s, e)
+	busy, err := readBusy(ctx, q, userID, excludeID, s, e, skipRunning)
 	if err != nil {
 		return err
 	}
@@ -134,7 +137,7 @@ func (w *Writer) Check(ctx context.Context, q Querier, e Entry, o Opts) error {
 	if o.Mode != Strict {
 		return nil
 	}
-	return precheck(ctx, q, e.UserID, o.ActorID, "", s, end)
+	return precheck(ctx, q, e.UserID, o.ActorID, "", s, end, o.StopRunning)
 }
 
 // overlapText: der Satz für eine Überschneidung (wörtlich nach dem Entwurf).

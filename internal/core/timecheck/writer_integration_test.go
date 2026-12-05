@@ -744,3 +744,166 @@ func TestReopen(t *testing.T) {
 		t.Errorf("nicht geöffnet: %+v", r)
 	}
 }
+
+// Check und Create (mit StopRunning) müssen dasselbe Urteil fällen.
+func TestCheckStopRunningMatchesCreate(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	now := time.Now()
+	type tc struct {
+		name  string
+		setup func(u string)
+		s     time.Time
+		end   *time.Time
+		mode  Mode
+		want  bool // abgelehnt?
+	}
+	running := func(u string) { e.must(e.add(u, e.day(1, 8, 0), nil)) }
+	cases := []tc{
+		{"laufende Zeit wird beendet", running, e.day(1, 12, 0), tp(e.day(1, 13, 0)), Strict, false},
+		{"laufende Zeit, FitGap", running, e.day(1, 12, 0), tp(e.day(1, 13, 0)), FitGap, false},
+		{"Buchung belegt weiter", func(u string) {
+			e.legacy(func() {
+				e.must(e.add(u, e.day(1, 8, 0), nil))
+				e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+			})
+		}, e.day(1, 10, 30), tp(e.day(1, 11, 30)), Strict, true},
+		{"Terminal-Arbeit wird nicht beendet", func(u string) {
+			_, err := e.pool.Exec(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2)`, u, now.Add(-time.Hour))
+			e.must(err)
+		}, now.Add(-30 * time.Minute), tp(now), Strict, true},
+	}
+	for i, c := range cases {
+		u := e.user("cr" + string(rune('a'+i)))
+		c.setup(u)
+		en := e.entry(u, c.s, c.end)
+		checkErr := w.Check(e.ctx, e.pool, en, Opts{Mode: c.mode, StopRunning: true})
+		_, createErr := e.create(w, en, Opts{Mode: c.mode, StopRunning: true})
+		if (checkErr != nil) != c.want || (createErr != nil) != c.want {
+			t.Errorf("%s: Check = %v, Create = %v, abgelehnt erwartet: %v", c.name, checkErr, createErr, c.want)
+		}
+	}
+	// ohne StopRunning bleibt die bisherige Ablehnung mit wörtlichem Text
+	u := e.user("cr-ohne")
+	e.must(e.add(u, e.day(1, 8, 0), nil))
+	err := w.Check(e.ctx, e.pool, e.entry(u, e.day(1, 12, 0), tp(e.day(1, 13, 0))), Opts{})
+	rf := refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, "Die Zeit überschneidet sich mit deiner laufenden Zeit seit ") || !strings.HasSuffix(rf.Msg, "08:00 – bitte sie zuerst beenden.") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+}
+
+// Eine Ablehnung in Create mit StopRunning darf keine beendeten Zeiten hinterlassen, auch wenn
+// der Aufrufer die äußere Transaktion danach bestätigt.
+func TestCreateStopRunningRefusedNoPartialState(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("partial")
+	e.legacy(func() {
+		e.must(e.add(u, e.day(1, 8, 0), nil))
+		e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+	})
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = w.Create(e.ctx, tx, e.entry(u, e.day(1, 10, 30), tp(e.day(1, 11, 30))), Opts{StopRunning: true})
+	refusal(t, err)
+	e.must(tx.Commit(e.ctx))
+	var running, total int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FILTER (WHERE ended_at IS NULL), count(*) FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&running, &total))
+	if running != 1 || total != 2 {
+		t.Errorf("laufend %d, Zeilen %d; erwartet 1 und 2", running, total)
+	}
+}
+
+// AfterWrite meldet bei einer laufenden Zeile einen Zeitraum bis mindestens jetzt.
+func TestAfterWriteRunningUntilNow(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	var got [][2]time.Time
+	w.SetAfterWrite(func(ctx context.Context, tx pgx.Tx, uid string, from, to time.Time) error {
+		got = append(got, [2]time.Time{from, to})
+		return nil
+	})
+	u := e.user("awnow")
+	var id string
+	e.must(e.add(u, e.day(1, 13, 0), nil))
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	before := time.Now()
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		_, err := w.Stop(e.ctx, tx, id, u, e.day(1, 14, 0))
+		return err
+	}))
+	if len(got) != 1 || got[0][1].Before(before) || got[0][0].After(e.day(1, 13, 0)) {
+		t.Errorf("Stop: %v, erwartet bis mindestens %v", got, before)
+	}
+	got = nil
+	u2 := e.user("awnow2")
+	e.must(e.add(u2, e.day(1, 13, 0), nil))
+	before = time.Now()
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		_, err := w.StopRunning(e.ctx, tx, u2, e.day(1, 14, 0))
+		return err
+	}))
+	if len(got) != 1 || got[0][1].Before(before) || got[0][0].After(e.day(1, 13, 0)) {
+		t.Errorf("StopRunning: %v, erwartet bis mindestens %v", got, before)
+	}
+}
+
+func TestLockCanonicalKey(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("lockkey")
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx)
+	e.must(Lock(e.ctx, tx, strings.ToUpper(u)))
+	tx2, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx2.Rollback(e.ctx)
+	var got bool
+	e.must(tx2.QueryRow(e.ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('zeit:' || $1::uuid::text, 0))`, u).Scan(&got))
+	if got {
+		t.Error("Kennung in Großbuchstaben muss denselben Schlüssel sperren")
+	}
+}
+
+func TestInTxPanicRollsBack(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("panic")
+	func() {
+		defer func() { _ = recover() }()
+		_ = w.InTx(e.ctx, func(tx pgx.Tx) error {
+			e.must(Lock(e.ctx, tx, u))
+			panic("x")
+		})
+	}()
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx.Rollback(e.ctx)
+	var got bool
+	e.must(tx.QueryRow(e.ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('zeit:' || $1::uuid::text, 0))`, u).Scan(&got))
+	if !got {
+		t.Error("Transaktion nach Panic noch offen")
+	}
+}
+
+func TestChangeFitGapNoGapKeepsDescription(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("chgnogap")
+	e.must(e.add(u, e.day(1, 9, 0), tp(e.day(1, 12, 0))))
+	e.must(e.add(u, e.day(1, 13, 0), tp(e.day(1, 14, 0))))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid AND started_at = $2`, u, e.day(1, 13, 0)).Scan(&id))
+	txt := "bleibt"
+	var res Result
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		res, err = w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 10, 0), EndedAt: tp(e.day(1, 11, 0)), Description: &txt}, Opts{Mode: FitGap})
+		return err
+	}))
+	r := e.row(id)
+	if !res.Skipped || res.ID != id || r.desc != txt || !r.start.Equal(e.day(1, 13, 0)) {
+		t.Errorf("Ergebnis %+v, Zeile %+v", res, r)
+	}
+}

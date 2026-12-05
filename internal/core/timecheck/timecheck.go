@@ -75,8 +75,8 @@ type Stopped struct {
 }
 
 // Result: Ergebnis von Create, Change, Stop, Delete.
-// ID ist bei Create und Change leer, wenn nichts gebucht wurde (Skipped); bei Stop ist es die
-// Kennung der Zeile, die mit 0 Minuten beendet wurde.
+// ID ist bei Create leer, wenn nichts gebucht wurde (Skipped); bei Stop ist es die Kennung der
+// Zeile, die mit 0 Minuten beendet wurde, bei Change mit FitGap und Skipped die der unveränderten Zeile.
 type Result struct {
 	ID        string
 	StartedAt time.Time
@@ -101,7 +101,8 @@ var (
 // AfterWrite: Zeit 2 rechnet hier Tag und Woche neu. Läuft in der Transaktion nach jedem Schreiben.
 type AfterWrite func(ctx context.Context, tx pgx.Tx, userID string, from, to time.Time) error
 
-// Writer ist die einzige Stelle, die time_entries schreibt.
+// Writer ist die einzige Stelle, die time_entries schreibt. Bei jedem Fehler rollt der Aufrufer
+// zurück; die Methoden hinterlassen auch ohne das keinen Teilzustand.
 type Writer struct {
 	pool  *pgxpool.Pool
 	after AfterWrite
@@ -118,10 +119,16 @@ func (w *Writer) InTx(ctx context.Context, fn func(tx pgx.Tx) error) error {
 	if err != nil {
 		return err
 	}
+	done := false
+	defer func() { // auch bei einer Panic in fn bleibt nichts offen
+		if !done {
+			_ = tx.Rollback(context.WithoutCancel(ctx))
+		}
+	}()
 	if err := fn(tx); err != nil {
-		_ = tx.Rollback(context.WithoutCancel(ctx))
 		return database.Refused(err)
 	}
+	done = true
 	if err := tx.Commit(ctx); err != nil {
 		return database.Refused(err)
 	}

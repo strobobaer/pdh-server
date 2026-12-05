@@ -21,6 +21,6 @@ const StaleAfter = 18 * time.Hour
 // Lock sperrt die Person bis zum Ende der Transaktion. Regel: erst Lock, dann Zeilen von
 // time_entries oder work_sessions lesen (FOR UPDATE) – nie umgekehrt.
 func Lock(ctx context.Context, tx pgx.Tx, userID string) error {
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || $2::text, 0))`, LockPrefix, userID)
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1 || $2::uuid::text, 0))`, LockPrefix, userID)
 	return err
 }

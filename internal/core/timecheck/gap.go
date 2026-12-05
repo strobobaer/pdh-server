@@ -62,8 +62,8 @@ func latestGap(ws, we time.Time, busy []busyIv) (gs, ge time.Time, ok bool) {
 
 // fit sucht für [s, e) die späteste freie Lücke. Ohne Ende (läuft) gibt es nichts zu kürzen: ist
 // die Strecke ab dem Beginn belegt, ist ok = false, sonst bleibt alles, wie es ist.
-func fit(ctx context.Context, q Querier, userID, excludeID string, s time.Time, e *time.Time) (gs time.Time, ge *time.Time, shortened, ok bool, err error) {
-	busy, err := readBusy(ctx, q, userID, excludeID, s, e)
+func fit(ctx context.Context, q Querier, userID, excludeID string, s time.Time, e *time.Time, skipRunning bool) (gs time.Time, ge *time.Time, shortened, ok bool, err error) {
+	busy, err := readBusy(ctx, q, userID, excludeID, s, e, skipRunning)
 	if err != nil {
 		return
 	}

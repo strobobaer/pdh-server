@@ -71,9 +71,12 @@ func (w *Writer) insert(ctx context.Context, tx pgx.Tx, e Entry, s time.Time, en
 }
 
 // Create legt eine Buchung an. Strict: Überschneidung → Ablehnung; FitGap: auf die späteste freie
-// Lücke kürzen, nichts frei → Result{Skipped: true} ohne Zeile. Mit StopRunning werden vorher die
-// laufenden Zeiten der Person beendet. Eine laufende Buchung (EndedAt nil) wird im Modus FitGap
-// nicht verschoben: ist ihre Strecke ab dem Beginn belegt, wird nichts gebucht.
+// Lücke kürzen, nichts frei → Result{Skipped: true} ohne Zeile. Mit StopRunning werden die
+// laufenden Zeiten der Person beendet; sie gelten für die Vorprüfung schon als beendet, und alles,
+// was in Go ablehnen kann, wird VOR dem Beenden geprüft. Kette und Anlegen laufen in einem
+// SAVEPOINT: lehnt der Auslöser danach ab, bleibt keine beendete Zeit ohne neue Buchung zurück.
+// Eine laufende Buchung (EndedAt nil) wird im Modus FitGap nicht verschoben: ist ihre Strecke ab
+// dem Beginn belegt, wird nichts gebucht.
 func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result, error) {
 	s, end := trunc(e.StartedAt), truncPtr(e.EndedAt)
 	if err := validate(s, end, time.Now()); err != nil {
@@ -83,44 +86,66 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 		return Result{}, err
 	}
 	var res Result
-	from, to := s, endOrNow(end)
-	if o.StopRunning {
-		st, sf, sto, err := stopChain(ctx, tx, e.UserID, nil, s)
-		if err != nil {
-			return Result{}, err
-		}
-		res.Stopped = st
-		if len(st) > 0 {
-			from, to = minTime(from, sf), maxTime(to, sto)
-		}
-	}
 	ws, we := s, end
 	if o.Mode == Strict {
-		if err := precheck(ctx, tx, e.UserID, o.ActorID, "", s, end); err != nil {
+		if err := precheck(ctx, tx, e.UserID, o.ActorID, "", s, end, o.StopRunning); err != nil {
 			return Result{}, err
 		}
 	} else {
-		gs, ge, short, ok, err := fit(ctx, tx, e.UserID, "", s, end)
+		gs, ge, short, ok, err := fit(ctx, tx, e.UserID, "", s, end, o.StopRunning)
 		if err != nil {
 			return Result{}, err
 		}
 		if !ok {
 			res.Skipped = true
-			if len(res.Stopped) > 0 {
-				if err := w.afterWrite(ctx, tx, e.UserID, from, to); err != nil {
-					return Result{}, err
-				}
-			}
-			return res, nil
+		} else {
+			ws, we, res.Shortened = gs, ge, short
 		}
-		ws, we, res.Shortened = gs, ge, short
 	}
-	id, err := w.insert(ctx, tx, e, ws, we)
-	if err != nil {
+	from, to := s, endOrNow(end)
+	work := func(tx pgx.Tx) error {
+		if o.StopRunning {
+			st, sf, sto, err := stopChain(ctx, tx, e.UserID, nil, s)
+			if err != nil {
+				return err
+			}
+			res.Stopped = st
+			if len(st) > 0 {
+				from, to = minTime(from, sf), maxTime(to, sto)
+			}
+		}
+		if res.Skipped {
+			return nil
+		}
+		id, err := w.insert(ctx, tx, e, ws, we)
+		if err != nil {
+			return err
+		}
+		res.ID, res.StartedAt, res.EndedAt, res.Minutes = id, ws, we, minutesVal(ws, we)
+		return nil
+	}
+	if o.StopRunning {
+		sp, err := tx.Begin(ctx) // SAVEPOINT
+		if err != nil {
+			return Result{}, err
+		}
+		if err := work(sp); err != nil {
+			_ = sp.Rollback(context.WithoutCancel(ctx))
+			return Result{}, err
+		}
+		if err := sp.Commit(ctx); err != nil {
+			return Result{}, err
+		}
+	} else if err := work(tx); err != nil {
 		return Result{}, err
 	}
-	res.ID, res.StartedAt, res.EndedAt, res.Minutes = id, ws, we, minutesVal(ws, we)
-	if err := w.afterWrite(ctx, tx, e.UserID, minTime(from, ws), maxTime(to, endOrNow(we))); err != nil {
+	if res.Skipped && len(res.Stopped) == 0 {
+		return res, nil
+	}
+	if !res.Skipped {
+		from, to = minTime(from, ws), maxTime(to, endOrNow(we))
+	}
+	if err := w.afterWrite(ctx, tx, e.UserID, from, to); err != nil {
 		return Result{}, err
 	}
 	return res, nil
@@ -154,16 +179,24 @@ func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Chan
 	}
 	ws, we := ns, ne
 	if o.Mode == Strict {
-		if err := precheck(ctx, tx, ri.userID, o.ActorID, id, ns, ne); err != nil {
+		if err := precheck(ctx, tx, ri.userID, o.ActorID, id, ns, ne, false); err != nil {
 			return Result{}, err
 		}
 	} else {
-		gs, ge, short, ok, err := fit(ctx, tx, ri.userID, id, ns, ne)
+		gs, ge, short, ok, err := fit(ctx, tx, ri.userID, id, ns, ne, false)
 		if err != nil {
 			return Result{}, err
 		}
-		if !ok {
-			return Result{Skipped: true}, nil
+		if !ok { // Zeit bleibt, wie sie ist; was nichts mit der Zeit zu tun hat, wird gespeichert
+			if c.Description != nil {
+				if _, err := tx.Exec(ctx, `UPDATE time_entries SET description = $2 WHERE id = $1::uuid`, id, *c.Description); err != nil {
+					return Result{}, database.Refused(err)
+				}
+			}
+			if err := w.afterWrite(ctx, tx, ri.userID, from, to); err != nil {
+				return Result{}, err
+			}
+			return Result{ID: id, StartedAt: ri.start, EndedAt: ri.end, Minutes: minutesVal(ri.start, ri.end), Skipped: true}, nil
 		}
 		ws, we, res.Shortened = gs, ge, short
 	}
@@ -200,11 +233,11 @@ func (w *Writer) Stop(ctx context.Context, tx pgx.Tx, id, owner string, at time.
 		return Result{}, err
 	}
 	res := Result{ID: id, Stopped: chain}
-	from, to := ri.start, at
+	from, to := ri.start, maxTime(at, time.Now()) // die Zeile lief: der Zeitraum reicht bis mindestens jetzt
 	if len(chain) > 0 {
 		from, to = minTime(from, cf), maxTime(to, ct)
 	}
-	gs, ge, short, ok, err := fit(ctx, tx, ri.userID, id, ri.start, &at)
+	gs, ge, short, ok, err := fit(ctx, tx, ri.userID, id, ri.start, &at, false)
 	if err != nil {
 		return Result{}, err
 	}
@@ -282,6 +315,7 @@ func stopChain(ctx context.Context, tx pgx.Tx, userID string, before *runKey, la
 		return nil, time.Time{}, time.Time{}, err
 	}
 	var out []Stopped
+	now := time.Now()
 	var from, to time.Time
 	for i, r := range runs {
 		e := lastEnd
@@ -307,7 +341,7 @@ func stopChain(ctx context.Context, tx pgx.Tx, userID string, before *runKey, la
 		}
 		gs, ge, short := r.start, &r.start, false
 		if e.After(r.start) {
-			a, b, s2, ok, err := fit(ctx, tx, userID, r.id, r.start, &e)
+			a, b, s2, ok, err := fit(ctx, tx, userID, r.id, r.start, &e, false)
 			if err != nil {
 				return nil, time.Time{}, time.Time{}, err
 			}
@@ -322,9 +356,9 @@ func stopChain(ctx context.Context, tx pgx.Tx, userID string, before *runKey, la
 		st.StartedAt, st.EndedAt, st.Minutes, st.Shortened = gs, *ge, minutesVal(gs, ge), short
 		out = append(out, st)
 		if i == 0 {
-			from, to = r.start, *ge
+			from, to = r.start, now
 		}
-		from, to = minTime(from, minTime(r.start, gs)), maxTime(to, maxTime(*ge, e))
+		from, to = minTime(from, minTime(r.start, gs)), maxTime(to, maxTime(maxTime(*ge, e), now)) // lief bis jetzt
 	}
 	return out, from, to, nil
 }
