@@ -190,22 +190,28 @@ func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartU
 
 // ── Status setzen / Resolve ───────────────────────────────────
 
-// SetStatusDirect wird nur vom synclink-Paket aufgerufen.
+// SetStatusDirect wird nur vom synclink-Paket aufgerufen. Archiviertes wird nie mitgeändert.
 func (r *Repository) SetStatusDirect(ctx context.Context, taskID, status, userID string) error {
+	_, err := r.setStatus(ctx, taskID, status)
+	return synclink.LinkedRefused(ctx, r.db, "task", taskID, userID, err)
+}
+
+// setStatus: false = nichts geändert (archiviert oder gelöscht).
+func (r *Repository) setStatus(ctx context.Context, taskID, status string) (bool, error) {
 	query := `UPDATE tasks SET status=$1, updated_at=NOW()`
 	if status == "resolved" || status == "closed" {
 		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
-	query += ` WHERE id=$2`
-	if status != "resolved" && status != "closed" {
-		query += ` AND archived_at IS NULL` // Archiviertes geht nie mit auf
-	}
-	_, err := r.db.Exec(ctx, query, status, taskID)
-	return synclink.LinkedRefused(ctx, r.db, "task", taskID, userID, err)
+	tag, err := r.db.Exec(ctx, query+` WHERE id=$2 AND archived_at IS NULL`, status, taskID)
+	return tag.RowsAffected() > 0, err
 }
 
+// UpdateStatus: archiviert oder inzwischen weg → ErrAlreadyClosed, Verknüpftes bleibt, wie es ist.
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status, userID string) error {
-	err := r.SetStatusDirect(ctx, id, string(status), userID)
+	changed, err := r.setStatus(ctx, id, string(status))
+	if err = synclink.LinkedRefused(ctx, r.db, "task", id, userID, err); err == nil && !changed {
+		return ErrAlreadyClosed
+	}
 	if err == nil && taskLinker != nil && userID != "" {
 		taskLinker.OnTaskStatusChanged(ctx, id, string(status), userID)
 	}
