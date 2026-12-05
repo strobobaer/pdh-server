@@ -60,9 +60,19 @@ auch aus dem Internet an, ohne Kennwort.
 
 ---
 
+### Erkennung „innerhalb“ über die Netze (Vorschlag des Anwenders, 05.12.2026)
+Die Seite „Netzwerk“ kennt die Netze des Betriebs mit Adressbereich und die WLANs je Netz (aus UniFi/Omada oder von Hand). Je Netz kommen zwei Haken dazu:
+*Gilt als innerhalb* und *Karten erlaubt*. Das Tailnet steht als eigenes Netz in der Liste. Gastnetze bekommen keinen Haken.
+- Zugeordnet wird über die Absenderadresse, die unser Server selbst sieht (direkt oder letzter Eintrag von nginx), nie über Angaben des Geräts. Der Browser verrät den WLAN-Namen nicht;
+  das WLAN ergibt sich aus seinem Netz. Teilen sich zwei WLANs ein Netz, sind sie nicht zu unterscheiden.
+- Anfragen mit der Kopfzeile von Cloudflare gelten immer als „außerhalb“. Die öffentliche Adresse des Betriebs zählt nicht, weil auch das Gäste-WLAN sie benutzt.
+- Ohne gesetzte Haken bleibt die Anmeldung wie heute. Die Seite zeigt „Du kommst gerade aus: …“ und nimmt die Haken nur an, wenn ein Weg zur Kennwort-Anmeldung bleibt.
+- Das Netz sagt nur, wo ein Gerät ist, nicht, wer davor sitzt. Es ersetzt nie Karte, Kennwort oder Passkey.
+
 ### Handy und Tablet: persönlicher Nachweis am Gerät (Weg noch offen)
 Wunsch: Anmeldung am Handy oder Tablet mit einem Benutzerzertifikat. Befund: Über den Cloudflare-Tunnel endet die Verschlüsselung bei Cloudflare, ein vom PDH ausgestelltes
 Zertifikat kommt dort nicht an; eine eigene Zertifikatsstelle nimmt Cloudflare nur bei Enterprise-Konten.
+Mit der Netz-Erkennung braucht es den zusätzlichen Nachweis nur außerhalb; innerhalb bleibt die Anmeldung wie heute.
 - **A Passkey (Empfehlung):** eigener Schlüssel je Person und Gerät, freigegeben mit Fingerabdruck, Gesicht oder Geräte-PIN; an die PDH-Adresse gebunden, geht innen und außen gleich, nichts zu installieren.
 - **B Zertifikat vom PDH:** nur wenn das Gerät direkt zum Server kommt (Hausnetz oder Tailnet-App am Handy); Datei einspielen, jedes Jahr erneuern.
 - **C Zertifikat von Cloudflare:** nur außen, höchstens 100 je Domain, im Haus bräuchte es trotzdem A oder B.
