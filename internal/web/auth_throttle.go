@@ -107,16 +107,17 @@ type throttleStore interface {
 // Schlüssel vor. Die Datenbank braucht das nicht.
 type throttleHolder interface {
 	// Hold: must braucht Platz (alle oder keiner, sonst errThrottleFull), may bekommt ihn nur, soweit
-	// welcher da ist; held nennt die vorgehaltenen Schlüssel aus may.
-	Hold(ctx context.Context, must, may []string, now time.Time) (held []string, release func(), err error)
+	// welcher da ist; held nennt die vorgehaltenen Schlüssel aus may. release bekommt die Zeit der
+	// Freigabe (dieselbe Zeitquelle wie now): Danach werden die Einträge eingeordnet.
+	Hold(ctx context.Context, must, may []string, now time.Time) (held []string, release func(now time.Time), err error)
 }
 
 // throttleHold hält Platz vor, wenn der Speicher das braucht; sonst gelten alle Schlüssel als vorgehalten.
-func throttleHold(ctx context.Context, store throttleStore, now time.Time, must, may []string) ([]string, func(), error) {
+func throttleHold(ctx context.Context, store throttleStore, now time.Time, must, may []string) ([]string, func(time.Time), error) {
 	if hs, ok := store.(throttleHolder); ok {
 		return hs.Hold(ctx, must, may, now)
 	}
-	return may, func() {}, nil
+	return may, func(time.Time) {}, nil
 }
 
 // mergeSender fasst die Stände der Absender-Schlüssel zusammen.
@@ -157,8 +158,8 @@ type throttleRow struct {
 // Für einen neuen Schlüssel fällt der am längsten nicht berührte Eintrag ohne laufende Sperre heraus
 // (abgelaufene Sperren zuerst) – laufende Sperren und vorgehaltene Einträge nie, und nur, wenn danach
 // der ganze Aufruf Platz hat. Sind alle gesperrt, bekommt ein neuer Schlüssel vorübergehend keinen
-// Platz (errThrottleFull): Ein unbekannter Name oder eine unbekannte Karte wird dann ohne Vergleich
-// abgewiesen, ein neuer Absender für diesen Versuch nicht gezählt. Schlüssel echter Konten zählen
+// Platz (errThrottleFull): Ein unbekannter Name wird dann ohne Vergleich abgewiesen, eine Karte einer
+// neuen Adresse ohne Nachschlagen; beim Passwort wird ein neuer Absender für diesen Versuch nicht gezählt. Schlüssel echter Konten zählen
 // nicht mit und bekommen immer Platz (ihre Zahl begrenzen die Benutzer): Echte Konten melden sich auch
 // bei vollem Speicher an, und die Konto-Bremse greift weiter.
 const (
@@ -347,7 +348,7 @@ func (m *memThrottle) warnFull(now time.Time) {
 	}
 	m.lastFull = now
 	log.Warn().Str("bereich", "auth").Int("eintraege", m.counted).
-		Msg("bremse am spiegel: speicher voll mit laufenden sperren – unbekannte namen und karten werden abgewiesen, neue absender nicht gezählt")
+		Msg("bremse am spiegel: speicher voll mit laufenden sperren – unbekannte namen und karten neuer absender werden abgewiesen, neue absender nicht gezählt")
 }
 
 // size: Zahl der Einträge (Tests).
@@ -418,7 +419,7 @@ func (m *memThrottle) entry(key string, now time.Time) *memEntry {
 //
 // Vorgehaltene Einträge stehen nicht in der Liste der verdrängbaren. release gibt den Platz frei; ein
 // Eintrag ohne Fehlversuch verschwindet dann wieder, die übrigen werden neu eingeordnet.
-func (m *memThrottle) Hold(_ context.Context, must, may []string, now time.Time) ([]string, func(), error) {
+func (m *memThrottle) Hold(_ context.Context, must, may []string, now time.Time) ([]string, func(time.Time), error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.init()
@@ -468,10 +469,10 @@ func (m *memThrottle) Hold(_ context.Context, must, may []string, now time.Time)
 		pin(k)
 		held = append(held, k)
 	}
-	return held, func() {
+	return held, func(at time.Time) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.unpin(pinned, now)
+		m.unpin(pinned, at) // mit der Zeit der Freigabe: Eine inzwischen abgelaufene Sperre wird verdrängbar
 	}, nil
 }
 

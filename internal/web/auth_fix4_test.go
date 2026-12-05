@@ -69,7 +69,7 @@ func TestMirrorFullMemoryRealAccountLogsIn(t *testing.T) {
 	if o := h.checkPasswordAt(insideReq("10.20.30.5"), "max", "geheim", "passwort", accept); o.OK || !o.Blocked() || o.Reason != "konto gesperrt" {
 		t.Fatalf("nach 5 Fehlversuchen: %+v", o)
 	}
-	// ein anderes Konto ist davon nicht betroffen; Absender ohne Platz wurden nicht gezählt
+	// der Absender ohne Platz wurde nicht gezählt
 	if full.has("absender:10.20.30.5") {
 		t.Error("Absender ohne Platz trotzdem gezählt")
 	}
@@ -130,23 +130,8 @@ func TestFullMemoryRealAccountOutside(t *testing.T) {
 	}
 }
 
-// Kartenweg: gültige Karte meldet an, unbekannte wird abgewiesen wie bei voller Warteschlange.
-func TestMirrorFullMemoryCard(t *testing.T) {
-	h := mirrorLoginHandler(true)
-	now := time.Now()
-	full := fullMem(t, now)
-	h.throttleFn = func() throttleStore { return full }
-	accept := h.mirrorLoginAccept(insideReq("10.20.30.6"))
-	if out := h.checkCardAt(insideReq("10.20.30.6"), "AB12", "rfid", accept); !out.OK {
-		t.Fatalf("gültige Karte: %+v", out)
-	}
-	if out := h.checkCardAt(insideReq("10.20.30.6"), "ZZ99", "rfid", accept); out.OK || out.Reason != authReasonQueue || out.Text("de") != msgAuthBusy {
-		t.Fatalf("unbekannte Karte: %+v", out)
-	}
-	if n := full.countedLen(); n != 2 {
-		t.Errorf("gezählte Einträge %d, erwartet 2", n)
-	}
-}
+// Kartenweg bei vollem Speicher: auth_fix5_test.go (Runde 5, J1 – Karten neuer Adressen werden vor dem
+// Nachschlagen abgewiesen).
 
 // ---- I2: vorgehaltene Einträge stehen nicht in der Liste der verdrängbaren ----
 
@@ -166,7 +151,7 @@ func TestMemThrottleHoldLeavesOpenList(t *testing.T) {
 	if n := m.openLen(); n != 1 {
 		t.Errorf("verdrängbar während des Vorhaltens: %d, erwartet 1", n)
 	}
-	release()
+	release(now)
 	if n := m.openLen(); n != 2 {
 		t.Errorf("verdrängbar danach: %d, erwartet 2 (neuer Schlüssel ohne Fehlversuch fällt weg)", n)
 	}

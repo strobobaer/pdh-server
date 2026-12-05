@@ -274,7 +274,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
 		return reject(authDown, "bremse nicht schreibbar", 0, nil)
 	}
-	defer release()
+	defer func() { release(h.authNow()) }()
 
 	// 3. Konto gesperrt? (innen und außen getrennt; bekannte und unbekannte gleich)
 	relA, ok := h.authLock.acquire(ctx, akey)
@@ -490,9 +490,22 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 		return h.authFailSender(r, store, skeys, now, unknown("kartennummer zu lang"), reject)
 	}
 
-	// 3. Nachschlagen. Eine gültige Karte meldet an und braucht keinen Platz in der Bremse; eine
-	// unbekannte zählt am Absender (authFailSender) – ist der Spiegelspeicher voll, wird sie mit dem
-	// Text der Warteschlange abgewiesen, ohne zu zählen.
+	// 2c. Platz für den Absender vorhalten (Spiegelspeicher), bevor nachgeschlagen wird: Bei Karten ist
+	// die Absenderbremse die einzige (es gibt kein Konto). Hat die Adresse noch keinen Eintrag und ist
+	// kein Platz für ihn, wird die Karte ohne Nachschlagen abgewiesen (Text der Warteschlange) – sonst
+	// ließen sich Kartennummern von neuen Adressen ungezählt raten, und eine gültige unterschiede sich
+	// von einer unbekannten. Bekannte Adressen haben ihren Eintrag und werden weiter gezählt.
+	_, release, err := throttleHold(ctx, store, now, skeys, nil)
+	if errors.Is(err, errThrottleFull) {
+		return reject(authWait, authReasonQueue, time.Minute, nil)
+	}
+	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
+		return reject(authDown, "bremse nicht schreibbar", 0, nil)
+	}
+	defer func() { release(h.authNow()) }()
+
+	// 3. Nachschlagen. Eine unbekannte Karte zählt am vorgehaltenen Absender (authFailSender).
 	u, err := h.cardLookup(ctx, uid)
 	if err != nil && !isNoRows(err) {
 		componentLog("auth").Error().Err(err).Str("verfahren", method).Msg("karte nachschlagen")
