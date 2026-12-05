@@ -81,8 +81,11 @@ ON CONFLICT (id) DO NOTHING;
 -- Ein erfasster Wert, der abweicht und nicht bleibt, geht nicht still verloren. Der
 -- Eintrag ist eine Handlung des Systems (created_by leer); wer den Wert erfasst hatte,
 -- steht im Text. Der Text beginnt nie mit „ (appReplayHint liest solche Einträge).
+-- Längen: field_name ist VARCHAR(100) → Beschriftung auf 100 Zeichen gekürzt (left zählt
+-- Zeichen, wie VARCHAR); ref_type/action sind feste kurze Werte; old_value, new_value und
+-- message sind TEXT – dort steht die Beschriftung vollständig.
 INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
-SELECT 'maintenance_task', l.task_id, 'update', COALESCE(NULLIF(l.label, ''), 'Prüfpunkt'), l.value, w.value,
+SELECT 'maintenance_task', l.task_id, 'update', COALESCE(NULLIF(left(l.label, 100), ''), 'Prüfpunkt'), l.value, w.value,
        'Doppelter Prüfpunkt „' || COALESCE(NULLIF(l.label, ''), 'Prüfpunkt') || '“ zusammengeführt: Wert „' || l.value || '“'
          || COALESCE(' (erfasst ' || NULLIF(concat_ws(' ',
                 to_char(l.checked_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.YYYY HH24:MI'),

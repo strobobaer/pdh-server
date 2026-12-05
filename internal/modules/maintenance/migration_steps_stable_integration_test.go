@@ -238,6 +238,23 @@ func TestMigrationStepsStable(t *testing.T) {
 		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'Sichtkontrolle', $5::uuid, 'Presse', 'Punkt A', 'text') RETURNING id::text`,
 		guardTask, pcl1, tpl, item["A"], st1)
 
+	// Lange Beschriftung (über 100 Zeichen, mit Mehrbyte-Zeichen; record_history.field_name ist
+	// VARCHAR(100)) an einem Doppel mit abweichendem Wert: die Migration darf nicht abbrechen.
+	longLabel := strings.Repeat("Ölstand am Getriebe prüfen – ", 5) + "Ende" // 149 Zeichen, mehr Bytes
+	if n := len([]rune(longLabel)); n <= 100 || len(longLabel) <= n {
+		t.Fatalf("Testbeschriftung: %d Zeichen, %d Bytes", n, len(longLabel))
+	}
+	longTask := task("Lange Beschriftung")
+	longItem := id(`INSERT INTO maintenance_checklist_template_items (template_id, label, item_type, required, sort_order)
+		VALUES ($1::uuid, $2, 'text', true, 99) RETURNING id::text`, tpl, longLabel)
+	longStep := func(value, ago string) string {
+		return id(`INSERT INTO maintenance_task_steps (task_id, plan_checklist_id, template_id, template_item_id, checklist_name,
+				label, item_type, value, done, checked_by, checked_at)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'Sichtkontrolle', $5, 'text', $6, true, $7::uuid, NOW() - $8::interval) RETURNING id::text`,
+			longTask, pcl, tpl, longItem, longLabel, value, user, ago)
+	}
+	longLoser, longWinner := longStep("alt", "2 hours"), longStep("neu", "1 hour")
+
 	photosBefore := count(`SELECT COUNT(*) FROM attachments WHERE ref_type='maint_check_result'`)
 
 	// ── neue Migration ──
@@ -333,6 +350,16 @@ func TestMigrationStepsStable(t *testing.T) {
 		t.Errorf("Station mit Plan-Checkliste: Doppel noch da (%v) oder Alias %q statt %s", exists(guard1Dup), alias(guard1Dup), guard1)
 	}
 	losers++
+	// Lange Beschriftung: Feld auf 100 Zeichen gekürzt (nach Zeichen, nicht Bytes), im Text vollständig.
+	if exists(longLoser) || !exists(longWinner) || alias(longLoser) != longWinner {
+		t.Errorf("Lange Beschriftung: Verlierer da %v, Gewinner da %v, Alias %q", exists(longLoser), exists(longWinner), alias(longLoser))
+	}
+	losers++
+	if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
+			AND field_name = left($2::text, 100) AND char_length(field_name) = 100
+			AND old_value = 'alt' AND new_value = 'neu' AND position('„'||$2::text||'“' IN message) > 0`, longTask, longLabel); n != 1 {
+		t.Errorf("Lange Beschriftung: %d passende Verlaufseinträge, erwartet 1", n)
+	}
 	// Aliase nur für entfernte Punkte: genau so viele wie Verlierer.
 	if n := count(`SELECT COUNT(*) FROM app_id_aliases WHERE target_type='maintenance_step'`); n != losers {
 		t.Errorf("%d Aliase, erwartet %d", n, losers)
