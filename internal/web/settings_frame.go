@@ -17,14 +17,15 @@ import (
 // Abschnitte, Reiter UniFi/Omada/SNMP, navDefs).
 func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 	c := settingsCan{
-		ManageRoles:  h.canManageRoles(r),
-		ManageUsers:  b.CanManageUsers, // baseData: dieselbe Prüfung wie canManageUsers
+		ManageRoles:  h.canManageRoles(r), // Unterseiten Microsoft, Grafana, Netzlaufwerke (eigene Prüfung)
+		CoreRoles:    h.coreMay(r, permManageRoles),
+		ManageUsers:  h.coreMay(r, permManageUsers),
 		ServerConfig: h.canServerConfig(r),
 		PKI:          h.canPKI(r),
 		FieldSets:    h.canManageFieldSets(r),
 		Defaults:     h.canSetDefaults(r),
-		SetupEdit:    h.setupCan(r, permSetupEdit, ""),
-		DowntimeEdit: h.hasPerm(r, permDowntimeEdit),
+		SetupEdit:    h.coreMay(r, permSetupEdit),
+		DowntimeEdit: h.coreMay(r, permDowntimeEdit),
 		Unifi:        h.hasPerm(r, permUnifi), // wie unifiTabFor (Unifi.Can)
 		Omada:        h.hasPerm(r, permOmada), // wie omadaTabFrom (Omada.Can)
 		SNMP:         h.snmpCanManage(r),      // wie snmpTabFor (SNMP.Can)
@@ -40,11 +41,10 @@ func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 // (Schlüssel → erlaubt, alle Schlüssel aus coreSectionKeys). Eine Quelle für Navigation
 // (BaseData.CanCoreSettings), Einstellbaum und Seite (CoreSettingsPageData.secOK):
 // coreSectionAllowed über settingsCanFor – dieselben Prüfungen wie die Schreibwege.
-// Gäste und Systembenutzer (Terminal) bekommen keinen Abschnitt.
+// Gäste, Systembenutzer (Terminal) und die Kurzsitzung am Leitstand bekommen keinen Abschnitt.
 func (h *Handler) coreSectionsFor(r *http.Request, b *BaseData) map[string]bool {
 	out := make(map[string]bool, len(coreSectionKeys))
-	u := getUser(r)
-	closed := u.ID == "" || u.IsSystemUser || b == nil || b.IsSystemUser
+	closed := !coreOpen(r) || b == nil || b.IsSystemUser
 	var c settingsCan
 	if !closed {
 		c = h.settingsCanFor(r, b)
@@ -54,6 +54,45 @@ func (h *Handler) coreSectionsFor(r *http.Request, b *BaseData) map[string]bool 
 	}
 	return out
 }
+
+// Rechte der Core-Einstellungen, die nicht schon als Konstante bestehen.
+const (
+	permManageRoles = "system.manage_roles"
+	permManageUsers = "system.manage_users"
+)
+
+// coreMay: firmenweiter Wert der Core-Einstellungen (Entscheidung des Anwenders 05.12.2026,
+// „Nur Recht überall“). Das Recht muss ohne Abteilungsgrenze vorliegen (wie maintMayWindow;
+// der Bereichsadministrator zählt mit) – ein nur in einer Abteilung vergebenes Recht öffnet
+// weder Abschnitt noch Schreibweg. Nie für Gäste, Systembenutzer (Terminal) und die
+// Kurzsitzung am Leitstand. Abschnitt (coreSectionsFor) und Schreibweg prüfen dasselbe.
+// Nur für die Core-Einstellungen; canManageRoles bleibt für alle übrigen Seiten wie es ist.
+func (h *Handler) coreMay(r *http.Request, perm string) bool {
+	return coreOpen(r) && h.maintMayWindow(r, perm)
+}
+
+// coreOpen: angemeldete Person (kein Gast, kein Systembenutzer am Terminal) außerhalb der
+// Kurzsitzung am Leitstand.
+func coreOpen(r *http.Request) bool {
+	u := getUser(r)
+	return u != nil && u.ID != "" && !u.IsSystemUser && !isBoardVisit(r)
+}
+
+// coreNoticeMax: höchstens so viele Zeichen aus ?notice= erscheinen auf der Seite.
+const coreNoticeMax = 200
+
+// coreNotice: Hinweis aus der Adresse, gekürzt (nur als Text ausgegeben).
+func coreNotice(s string) string {
+	s = strings.TrimSpace(s)
+	if rs := []rune(s); len(rs) > coreNoticeMax {
+		return string(rs[:coreNoticeMax]) + "…"
+	}
+	return s
+}
+
+// CoreSection: darf die Person den Abschnitt der Core-Einstellungen öffnen? Aus baseData
+// (coreSectionsFor) – Verweise in Menüband und Seitenaktionen fragen dasselbe wie die Seite.
+func (b *BaseData) CoreSection(key string) bool { return b != nil && b.coreSec[key] }
 
 // coreSectionsAny: mindestens ein Abschnitt erlaubt.
 func coreSectionsAny(sec map[string]bool) bool {

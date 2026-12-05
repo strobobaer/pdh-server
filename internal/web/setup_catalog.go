@@ -426,7 +426,7 @@ const setupMaxMinutesLimit = 7 * 24 * 60
 // SetupSettingsWeb: POST /core/settings/setup-web (max_minutes, grace_minutes)
 // – maximale Rüstzeit (mindestens 1) und Karenzzeit (mindestens 0).
 func (h *Handler) SetupSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.setupCan(r, permSetupEdit, "") {
+	if !h.coreMay(r, permSetupEdit) { // firmenweit: Recht überall
 		setupDenied(w, r)
 		return
 	}

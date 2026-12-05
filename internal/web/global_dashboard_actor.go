@@ -120,7 +120,7 @@ func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *co
 
 // BoardPickSettingsWeb: POST /core/settings/board-pick (terminal_only=on) – Core-Einstellungen.
 func (h *Handler) BoardPickSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

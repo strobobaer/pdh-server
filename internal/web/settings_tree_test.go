@@ -189,7 +189,7 @@ func TestCoreSectionRights(t *testing.T) {
 		return out
 	}
 	rest := []string{"faelligkeiten", "verantwortliche", "abschluss", "easy", "abmelden", "push", "updates", "betriebssystem", "nextcloud", "leitstand"}
-	all := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
+	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
 		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
 		Nav: func(string) bool { return true }}
 	cases := []struct {
@@ -202,7 +202,9 @@ func TestCoreSectionRights(t *testing.T) {
 		{"SetupEdit", settingsCan{SetupEdit: true}, []string{"ruestzeiten"}},
 		{"DowntimeEdit", settingsCan{DowntimeEdit: true}, []string{"stillstaende"}},
 		{"ManageUsers", settingsCan{ManageUsers: true}, []string{"terminal"}},
-		{"ManageRoles", settingsCan{ManageRoles: true}, rest},
+		{"CoreRoles", settingsCan{CoreRoles: true}, rest},
+		// Rollenverwaltung nur in einer Abteilung (ManageRoles ohne CoreRoles): kein Core-Abschnitt
+		{"ManageRoles ohne CoreRoles", settingsCan{ManageRoles: true}, nil},
 		{"ServerConfig", settingsCan{ServerConfig: true, PKI: true, FieldSets: true, Nav: func(string) bool { return true }}, nil},
 		{"alles", all, coreSectionKeys},
 	}
@@ -236,7 +238,7 @@ func TestSettingsTreeRights(t *testing.T) {
 	}
 
 	// nur ManageRoles: genau die Blätter mit diesem Recht, keine srv:-Blätter
-	mr := settingsCan{ManageRoles: true}
+	mr := settingsCan{ManageRoles: true, CoreRoles: true}
 	got := visibleSettingsLeaves(t, buildSettingsTree(mr, settingsSel{}, "de"))
 	var flat []string
 	for _, g := range settingsGroups {
@@ -255,6 +257,16 @@ func TestSettingsTreeRights(t *testing.T) {
 		if strings.HasPrefix(k, "srv:") || strings.HasPrefix(k, "nav:") {
 			t.Errorf("nur ManageRoles zeigt %s", k)
 		}
+	}
+
+	// Rollenverwaltung nur in einer Abteilung: die Unterseiten mit eigener Prüfung, kein Core-Abschnitt
+	got = visibleSettingsLeaves(t, buildSettingsTree(settingsCan{ManageRoles: true}, settingsSel{}, "de"))
+	flat = nil
+	for _, g := range settingsGroups {
+		flat = append(flat, got[g.Key]...)
+	}
+	if strings.Join(flat, ",") != "page:microsoft,page:grafana,page:drives" {
+		t.Errorf("ManageRoles ohne CoreRoles: %v", flat)
 	}
 
 	// ServerConfig ohne Unifi/Omada/SNMP: keine dieser Reiter
@@ -306,7 +318,7 @@ func TestSettingsTreeRights(t *testing.T) {
 	if len(nt) != 1 || strings.Join(nt["g:updates"], ",") != "nav:backup" {
 		t.Errorf("nur Nav(backup): %v", nt)
 	}
-	noNav := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
+	noNav := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
 		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true}
 	for _, ls := range visibleSettingsLeaves(t, buildSettingsTree(noNav, settingsSel{}, "de")) {
 		for _, k := range ls {
@@ -391,7 +403,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		}
 	}
 	// Der aufgebaute Baum mit allen Rechten zeigt dieselbe Ordnung.
-	all := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
+	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
 		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
 		Nav: func(string) bool { return true }}
 	v := buildSettingsTree(all, settingsSel{}, "de")
@@ -428,7 +440,7 @@ func TestSettingsTreeSingleRightsPKIFieldSets(t *testing.T) {
 		}
 	}
 	// umgekehrt: alle Rechte außer PKI bzw. FieldSets → das Blatt fehlt
-	all := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
+	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
 		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
 		Nav: func(string) bool { return true }}
 	noPKI, noFS := all, all

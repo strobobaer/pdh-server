@@ -17,8 +17,11 @@ import (
 // Navigationseintrag.
 
 // settingsCan: was die Person darf – einmal je Anfrage berechnet (Aufgabe 4).
+// ManageRoles = Rollenverwaltung (Unterseiten Microsoft, Grafana, Netzlaufwerke); CoreRoles,
+// ManageUsers, Defaults, SetupEdit, DowntimeEdit = Rechte der Core-Abschnitte, nur überall (coreMay).
 type settingsCan struct {
-	ManageRoles, ManageUsers, ServerConfig, PKI, FieldSets bool
+	ManageRoles, CoreRoles, ManageUsers, ServerConfig, PKI bool
+	FieldSets                                              bool
 	Defaults, SetupEdit, DowntimeEdit                      bool
 	Unifi, Omada, SNMP                                     bool                     // Bedingungen der Reiter
 	Nav                                                    func(navKey string) bool // navDef.show(b) des Eintrags
@@ -56,7 +59,7 @@ func coreSectionAllowed(key string, c settingsCan) bool {
 	case "terminal":
 		return c.ManageUsers
 	}
-	return c.ManageRoles
+	return c.CoreRoles
 }
 
 func coreSectionKnown(key string) bool {

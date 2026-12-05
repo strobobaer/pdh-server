@@ -183,7 +183,7 @@ func TestSettingsCanForUsesPageChecks(t *testing.T) {
 	viewer := r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u2", Role: "viewer"})) //nolint:staticcheck // Schlüssel wie getUser
 	h := sfHandler("system.server_config", "system.manage_roles", "fieldsets.manage", "setup.edit", "system.unifi")
 	c := h.settingsCanFor(viewer, sfBase(h, viewer))
-	if c.ServerConfig || !c.ManageRoles || !c.PKI || !c.FieldSets || !c.SetupEdit || c.DowntimeEdit || c.Defaults || c.Omada || c.SNMP {
+	if c.ServerConfig || !c.ManageRoles || !c.CoreRoles || !c.PKI || !c.FieldSets || !c.SetupEdit || c.DowntimeEdit || c.Defaults || c.Omada || c.SNMP {
 		t.Errorf("viewer: %+v", c)
 	}
 	if !c.Unifi {
@@ -205,11 +205,25 @@ func TestSettingsCanForUsesPageChecks(t *testing.T) {
 	if !c.Defaults || !c.DowntimeEdit || !c.SNMP || c.ManageRoles {
 		t.Errorf("Einzelrechte: %+v", c)
 	}
-	// Benutzerverwaltung kommt aus BaseData (gleiche Prüfung wie canManageUsers)
+	// Benutzerverwaltung: eigenes Recht überall (coreMay), nicht BaseData.CanManageUsers
 	b := sfBase(hs, r)
 	b.CanManageUsers = true
-	if c := hs.settingsCanFor(r, b); !c.ManageUsers {
+	if c := hs.settingsCanFor(r, b); c.ManageUsers {
+		t.Error("ManageUsers ohne system.manage_users")
+	}
+	hu := sfHandler("system.manage_users")
+	if c := hu.settingsCanFor(r, sfBase(hu, r)); !c.ManageUsers {
 		t.Error("ManageUsers nicht übernommen")
+	}
+	// Kurzsitzung am Leitstand und Systembenutzer: keine Rechte der Core-Abschnitte
+	all := sfHandler("system.manage_roles", "system.manage_users", permDefaults, permSetupEdit, permDowntimeEdit)
+	bv := withTestUser(httptest.NewRequest("GET", "/core/settings", nil))
+	bv.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+	sys := r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u3", Role: "terminal", IsSystemUser: true})) //nolint:staticcheck // Schlüssel wie getUser
+	for name, rq := range map[string]*http.Request{"Kurzsitzung": bv, "Systembenutzer": sys} {
+		if c := all.settingsCanFor(rq, sfBase(all, rq)); c.CoreRoles || c.ManageUsers || c.Defaults || c.SetupEdit || c.DowntimeEdit {
+			t.Errorf("%s: %+v", name, c)
+		}
 	}
 	// Navigation: wie navDef.show
 	b = sfBase(hs, r)

@@ -183,7 +183,8 @@ func TestRibbonTerminalButtons(t *testing.T) {
 }
 
 func TestRibbonSettingsHiddenWithoutRights(t *testing.T) {
-	d := frameData(t, func(b *BaseData) { b.navCan = func(string) bool { return false } })
+	// ohne Rechte gibt es auch keine Core-Abschnitte (baseData leitet coreSec aus den Rechten ab)
+	d := frameData(t, func(b *BaseData) { b.navCan, b.coreSec = func(string) bool { return false }, nil })
 	for _, k := range tabKeys(d.Ribbon) {
 		if k == "einstellungen" {
 			t.Error("leerer Reiter Einstellungen sichtbar")

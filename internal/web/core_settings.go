@@ -210,7 +210,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	data := CoreSettingsPageData{
 		BaseData:           base,
-		Notice:             r.URL.Query().Get("notice"),
+		Notice:             coreNotice(r.URL.Query().Get("notice")),
 		IdleTimeoutMinutes: h.rbac.IdleTimeoutMinutes(), // auch Zeitgeber der Seite (base.gohtml), kein Geheimnis
 		OverrideTimeout:    h.rbac.OverrideTimeoutMinutes(),
 		secOK:              secOK,
@@ -227,7 +227,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	if secOK["easy"] {
 		data.EasyMode = h.easyModeEnabled(ctx)
 	}
-	data.CanTerminalSettings = h.canManageUsers(r)
+	data.CanTerminalSettings = secOK["terminal"]
 	if secOK["terminal"] {
 		data.TerminalIdle = h.globalTerminalIdle(ctx)
 	}
@@ -240,13 +240,13 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	if secOK["leitstand"] {
 		data.BoardPickTerminalOnly = h.boardPickTerminalOnly(ctx)
 	}
-	if data.CanSetupEdit = h.setupCan(r, permSetupEdit, ""); data.CanSetupEdit && secOK["ruestzeiten"] {
+	if data.CanSetupEdit = secOK["ruestzeiten"]; data.CanSetupEdit {
 		if st := h.setupStore(); st != nil {
 			data.SetupMaxMinutes, data.SetupGraceMinutes = st.GlobalMax(ctx), st.Grace(ctx)
 		}
 		data.SetupArchiveDays = h.archiveDays(ctx, "setup")
 	}
-	if data.CanDowntimeEdit = h.hasPerm(r, permDowntimeEdit); data.CanDowntimeEdit && secOK["stillstaende"] {
+	if data.CanDowntimeEdit = secOK["stillstaende"]; data.CanDowntimeEdit {
 		data.DowntimeArchiveDays = h.archiveDays(ctx, "downtime")
 	}
 	if secOK["abschluss"] { // Abteilungsliste nur für den Abschluss-Assistenten
@@ -353,7 +353,7 @@ const infraRespDefaultSetting = "infra_responsible_default"
 
 // InfraRespDefaultWeb: POST /core/settings/infra-responsible (on=1|leer)
 func (h *Handler) InfraRespDefaultWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -362,13 +362,13 @@ func (h *Handler) InfraRespDefaultWeb(w http.ResponseWriter, r *http.Request) {
 		v, msg = "1", "Neue Vorgänge übernehmen die Verantwortlichen der Anlage"
 	}
 	if err := h.setUpdateSetting(r.Context(), infraRespDefaultSetting, v); err != nil {
-		msg = "Einstellung konnte nicht gespeichert werden: " + err.Error()
+		msg = "Einstellung konnte nicht gespeichert werden: " + plainErr(err)
 	}
 	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=verantwortliche&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }
 
 func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -397,7 +397,7 @@ func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
 // Anlage), die greifen, wenn beim Anlegen einer Störung/eines Tickets/
 // einer Aufgabe/einer Wartung kein eigener Termin angegeben wird.
 func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -433,12 +433,13 @@ func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	if err := h.checkGitHubUpdate(r.Context()); err != nil {
-		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen: "+err.Error())), http.StatusSeeOther)
+		componentLog("update").Warn().Err(err).Msg("github-prüfung fehlgeschlagen")
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen. Den Grund nennt das Server-Protokoll.")), http.StatusSeeOther)
 		return
 	}
 	if h.buildCommit == "" || h.buildCommit == "unknown" {

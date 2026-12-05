@@ -93,7 +93,8 @@ func (h *Handler) companyWidgets(ctx context.Context) []WidgetInstance {
 	return append([]WidgetInstance(nil), defaultsCache.widgets...)
 }
 
-func (h *Handler) canSetDefaults(r *http.Request) bool { return h.hasPerm(r, permDefaults) }
+// canSetDefaults: „Standards für alle“ gelten für die ganze Firma – Recht nur überall (coreMay).
+func (h *Handler) canSetDefaults(r *http.Request) bool { return h.coreMay(r, permDefaults) }
 
 // DefaultsView: Anzeige der Karte „Standards für alle“.
 type DefaultsView struct {

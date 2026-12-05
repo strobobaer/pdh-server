@@ -43,7 +43,7 @@ func pageActions(b *BaseData) pageActs {
 			Start: []ribbonItem{it("dashboard-edit", "Bearbeiten", "ti-edit", "idle"), save, it("cancel-edit", "Abbrechen", "ti-x", "editing")},
 		}
 		var firm []ribbonItem
-		if can(permDefaults) {
+		if b.CoreSection("vorgaben") { // schreibt über /core/settings/defaults (Recht überall, coreMay)
 			firm = append(firm, it("dash-standard", "Als Standard für alle setzen", "ti-users", "idle"))
 		}
 		if can(permUIDefaults) { // Startseite je Rolle (dashboard_roles.go)

@@ -422,7 +422,7 @@ func (h *Handler) buildWorkAreaFrame(r *http.Request, k workKind, tab string, ne
 		if !k.NoBroker {
 			a.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDsByColumn(ctx, k.BrokerColumn)), ", ")
 		}
-		a.CanSettings = h.canManageRoles(r)
+		a.CanSettings = h.coreMay(r, permManageRoles) // Fristen und Archiv gelten firmenweit (wie Core-Einstellungen)
 		if !k.NoArchive() {
 			a.ArchiveDays = h.archiveDays(ctx, k.Module)
 		}
@@ -1148,7 +1148,7 @@ func (h *Handler) WorkSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

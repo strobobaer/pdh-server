@@ -111,7 +111,7 @@ func (h *Handler) saveTerminalIdle(ctx context.Context, userID, raw string) erro
 
 // TerminalSettingsWeb: POST /core/settings/terminal – globale Rückkehrzeit.
 func (h *Handler) TerminalSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageUsers(r) {
+	if !h.coreMay(r, permManageUsers) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

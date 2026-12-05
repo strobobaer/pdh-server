@@ -168,9 +168,10 @@ func (h *Handler) osEverywhere(r *http.Request, perm string) bool {
 }
 
 // osMayAct: Betriebssystem prüfen, aktualisieren, Haken setzen – Rollenverwaltung (wie die Seite) und
-// system.os_update, beide überall.
+// system.os_update, beide überall; wie alle Core-Abschnitte nie am Terminal oder in der Kurzsitzung
+// am Leitstand (coreOpen).
 func (h *Handler) osMayAct(r *http.Request) bool {
-	return h.osEverywhere(r, "system.manage_roles") && h.osEverywhere(r, permOSUpdate)
+	return coreOpen(r) && h.osEverywhere(r, permManageRoles) && h.osEverywhere(r, permOSUpdate)
 }
 
 // osMayAbort: Recht „Automatische Wartung abbrechen“ (überall) – wie der Abbruch-Knopf im Band.

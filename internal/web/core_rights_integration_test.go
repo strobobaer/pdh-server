@@ -2,24 +2,29 @@
 
 // Core-Einstellungen nach Einzelrecht gegen die Labor-Datenbank (Baum und Detail Paket 3a,
 // Aufgabe 8): jede Person sieht genau ihre Abschnitte, im klassischen und im neuen Rahmen;
-// jeder Schreibweg prüft sein eigenes Recht.
+// jeder Schreibweg prüft sein eigenes Recht – firmenweite Werte nur mit dem Recht überall.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'TestCoreSettingsSingleRightsIntegration|TestCoreWriteRoutesKeepChecks|TestCoreSectionsDeptScopeIntegration' ./internal/web/
 package web
 
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
+
 	"pdh/internal/core/users"
-	"pdh/pkg/appsettings"
+	"pdh/pkg/middleware"
 )
 
 // coreAllPerms: die Rechte, an denen Core-Abschnitte und ihre Schreibwege hängen.
-var coreAllPerms = []string{"system.manage_roles", "system.manage_users", permDefaults, permSetupEdit, permDowntimeEdit, permOSUpdate}
+var coreAllPerms = []string{permManageRoles, permManageUsers, permDefaults, permSetupEdit, permDowntimeEdit, permOSUpdate}
 
 func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 	e := newSREnv(t)
@@ -158,120 +163,370 @@ func appSettingsSnapshot(e *srEnv) string {
 	return e.id(`SELECT COALESCE(string_agg(key || '=' || value || '@' || updated_at::text, ';' ORDER BY key), '') FROM app_settings`)
 }
 
-func TestCoreWriteRoutesKeepChecks(t *testing.T) {
-	e := newSREnv(t)
-	h := e.h
-	routes := []struct {
-		path string
-		fn   http.HandlerFunc
-		perm string
-		form url.Values
-	}{
-		{"/core/settings", h.SaveCoreSettings, "system.manage_roles", url.Values{"auto_check_enabled": {"on"}, "check_interval_hours": {"7"}}},
-		{"/core/settings/due-dates", h.SaveDueDateSettings, "system.manage_roles", url.Values{"due_days_fault": {"11"}, "due_days_ticket": {"11"}, "due_days_task": {"11"}, "due_days_maintenance": {"11"}}},
-		{"/core/settings/infra-responsible", h.InfraRespDefaultWeb, "system.manage_roles", url.Values{"on": {"0"}}},
-		{"/core/settings/completion", h.CompletionSettingsWeb, "system.manage_roles", url.Values{"departments": {"Testabteilung"}}},
-		{"/core/settings/easy-mode", h.EasyModeSettingsWeb, "system.manage_roles", url.Values{"enabled": {"on"}}},
-		{"/core/settings/board-pick", h.BoardPickSettingsWeb, "system.manage_roles", url.Values{"terminal_only": {"on"}}},
-		{"/core/settings/push", h.PushSettingsWeb, "system.manage_roles", url.Values{"enabled": {"on"}}},
-		{"/core/settings/check-update", h.CheckUpdateWeb, "system.manage_roles", url.Values{}},
-		{"/core/settings/install-update", h.InstallUpdateWeb, "system.manage_roles", url.Values{"force": {"1"}}},
-		{"/core/settings/nextcloud/check", h.NextcloudCheckWeb, "system.manage_roles", url.Values{}},
-		{"/core/settings/nextcloud/update", h.NextcloudUpdateWeb, "system.manage_roles", url.Values{"what": {"apps"}}},
-		{"/core/settings/nextcloud/dir", h.NextcloudDirWeb, "system.manage_roles", url.Values{"dir": {"/var/www/anders"}}},
-		{"/admin/settings", h.SettingsWeb, "system.manage_roles", url.Values{"idle_timeout_minutes": {"77"}, "override_timeout_minutes": {"7"}}},
-		{"/core/settings/terminal", h.TerminalSettingsWeb, "system.manage_users", url.Values{"idle_seconds": {"222"}}},
-		{"/core/settings/defaults", h.DefaultsSaveWeb, permDefaults, url.Values{"what": {"design"}, "action": {"reset"}}},
-		{"/core/settings/setup-web", h.SetupSettingsWeb, permSetupEdit, url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
-		{"/core/settings/downtime-web", h.DowntimeSettingsWeb, permDowntimeEdit, url.Values{"archive_days": {"33"}}},
-		{"/core/settings/os-update/check", h.OSUpdateCheckWeb, permOSUpdate, url.Values{}},
-		{"/core/settings/os-update/install", h.OSUpdateInstallWeb, permOSUpdate, url.Values{}},
-		{"/core/settings/os-update/config", h.OSUpdateConfigWeb, permOSUpdate, url.Values{"with_pdh_update": {"on"}}},
+// appSettingsKeep: Einstellungen vor dem Test merken und danach genau so zurückschreiben
+// (positive Proben speichern wirklich).
+func appSettingsKeep(e *srEnv) {
+	e.t.Helper()
+	old := map[string]string{}
+	rows, err := e.pool.Query(e.ctx, `SELECT key, value FROM app_settings`)
+	e.must(err)
+	for rows.Next() {
+		var k, v string
+		e.must(rows.Scan(&k, &v))
+		old[k] = v
 	}
-	// je Recht eine Person mit allen übrigen Core-Rechten
-	without := map[string]string{}
-	for i, perm := range coreAllPerms {
-		var grants []string
-		for _, p := range coreAllPerms {
-			if p != perm {
-				grants = append(grants, p)
+	rows.Close()
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		rows, err := e.pool.Query(bg, `SELECT key FROM app_settings`)
+		if err != nil {
+			return
+		}
+		var now []string
+		for rows.Next() {
+			var k string
+			if rows.Scan(&k) == nil {
+				now = append(now, k)
 			}
 		}
-		without[perm] = e.person("cw"+strconv.Itoa(i), grants...)
-	}
-	allRights := e.person("cwall", coreAllPerms...)
-	e.warm()
-	e.inRepoRoot()
-
-	for _, rt := range routes {
-		uid := without[rt.perm]
-		before := appSettingsSnapshot(e)
-		w := e.serve(rt.path, rt.fn, e.req("POST", rt.path, uid, rt.form))
-		denied := w.Code == http.StatusForbidden || (w.Code >= 300 && w.Code < 400 && w.Header().Get("Location") == "/")
-		if !denied {
-			t.Errorf("%s ohne %s: HTTP %d %q", rt.path, rt.perm, w.Code, w.Header().Get("Location"))
-		}
-		if after := appSettingsSnapshot(e); after != before {
-			t.Errorf("%s ohne %s: Einstellungen geändert", rt.path, rt.perm)
-		}
-	}
-
-	// Gegenprobe: mit dem Recht schreibt derselbe Weg wirklich (der Test sieht Änderungen)
-	keys := []string{appsettings.KeyDefaultDueDaysFault, appsettings.KeyDefaultDueDaysTicket, appsettings.KeyDefaultDueDaysTask, appsettings.KeyDefaultDueDaysMaintenance}
-	old := map[string]string{}
-	for _, k := range keys {
-		var v string
-		if e.pool.QueryRow(e.ctx, `SELECT value FROM app_settings WHERE key = $1`, k).Scan(&v) == nil {
-			old[k] = v
-		}
-	}
-	t.Cleanup(func() {
-		bg := context.Background()
-		for _, k := range keys {
-			if v, ok := old[k]; ok {
-				_, _ = e.pool.Exec(bg, `UPDATE app_settings SET value = $2 WHERE key = $1`, k, v)
-			} else {
+		rows.Close()
+		for _, k := range now {
+			if _, ok := old[k]; !ok {
 				_, _ = e.pool.Exec(bg, `DELETE FROM app_settings WHERE key = $1`, k)
 			}
 		}
+		for k, v := range old {
+			_, _ = e.pool.Exec(bg, `INSERT INTO app_settings (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, k, v)
+		}
+		resetDefaultsCache()
 	})
-	before := appSettingsSnapshot(e)
-	w := e.serve("/core/settings/due-dates", h.SaveDueDateSettings, e.req("POST", "/core/settings/due-dates", allRights, routes[1].form))
-	if w.Code != http.StatusSeeOther || appSettingsSnapshot(e) == before {
-		t.Errorf("Gegenprobe mit Recht: HTTP %d, Änderung %v", w.Code, appSettingsSnapshot(e) != before)
+}
+
+// coreRole: eigene Rolle mit Rechten auf Rollenebene ("perm@dept", dept leer = überall).
+// Die Rolle wird vor ihren Benutzern angelegt, damit das Aufräumen (rückwärts) erst die
+// Benutzer und dann die Rolle entfernt.
+func coreRole(e *srEnv, name string, grants ...string) string {
+	e.t.Helper()
+	key := name + e.sfx
+	rid := e.id(`INSERT INTO roles (key, label, level) VALUES ($1, $1, 1) RETURNING id::text`, key)
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM role_permissions WHERE role_id = $1::uuid`, rid)
+		_, _ = e.pool.Exec(bg, `DELETE FROM roles WHERE id = $1::uuid`, rid)
+	})
+	for _, g := range grants {
+		perm, dept, _ := strings.Cut(g, "@")
+		e.exec(`INSERT INTO role_permissions (role_id, permission_id, department_id)
+			SELECT $1::uuid, id, NULLIF($3, '')::uuid FROM permissions WHERE key = $2`, rid, perm, dept)
+	}
+	return key
+}
+
+// coreReq: Anfrage mit der Person wie nach der Anmeldung (Rolle und Systembenutzer aus dem
+// Benutzerstamm), für baseData.
+func coreReq(e *srEnv, uid string) *http.Request {
+	e.t.Helper()
+	u, err := e.h.users.GetByID(e.ctx, uid)
+	e.must(err)
+	r := httptest.NewRequest("GET", "/", nil)
+	ctx := context.WithValue(r.Context(), "user", u)
+	return r.WithContext(context.WithValue(ctx, middleware.UserIDKey, uid))
+}
+
+// coreServer: der echte Router (Routes) hinter der Rechte-Sperre wie im Programm – Anmeldung
+// über das Cookie pdh_token (authMiddleware), Sperre, Middleware-Kette, Handler.
+func coreServer(e *srEnv) http.Handler {
+	e.h.users, e.h.jwtSecret = users.NewService(users.NewRepository(e.pool), matSecret, 1), matSecret
+	return e.h.PermissionGateMiddleware(e.h.Routes())
+}
+
+// coreSend: Anfrage wie aus dem Browser; extra = weitere Cookies (Kurzsitzung, Override).
+func coreSend(e *srEnv, srv http.Handler, method, path, uid string, form url.Values, extra ...*http.Cookie) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var r *http.Request
+	if form != nil {
+		r = httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else {
+		r = httptest.NewRequest(method, path, nil)
+	}
+	r.AddCookie(&http.Cookie{Name: "pdh_token", Value: matSign(e.t, matSecret, jwt.MapClaims{"sub": uid})})
+	for _, c := range extra {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	srv.ServeHTTP(w, r)
+	return w
+}
+
+var (
+	coreBoardVisit = &http.Cookie{Name: boardVisitCookie, Value: "1"}
+	coreOverride   = &http.Cookie{Name: "pdh_return_token", Value: "systemnutzer"}
+)
+
+// coreWrite: Schreibweg eines Core-Abschnitts – Recht (nur überall), Adresse und Formular der Probe.
+type coreWrite struct {
+	perm, path string
+	form       url.Values
+}
+
+// coreWriteRoutes: alle Schreibwege der Core-Abschnitte (Schlüssel wie chi.Walk: Methode und
+// Muster). Ein neuer Schreibweg unter /core/settings oder /admin/settings ohne Eintrag hier
+// oder in coreWriteOther lässt TestCoreWriteRoutesKeepChecks scheitern.
+var coreWriteRoutes = map[string]coreWrite{
+	"POST /core/settings":                   {permManageRoles, "", url.Values{"auto_check_enabled": {"on"}, "check_interval_hours": {"7"}}},
+	"POST /core/settings/due-dates":         {permManageRoles, "", url.Values{"due_days_fault": {"11"}, "due_days_ticket": {"11"}, "due_days_task": {"11"}, "due_days_maintenance": {"11"}}},
+	"POST /core/settings/infra-responsible": {permManageRoles, "", url.Values{"on": {"0"}}},
+	"POST /core/settings/completion":        {permManageRoles, "", url.Values{"departments": {"Testabteilung"}}},
+	"POST /core/settings/easy-mode":         {permManageRoles, "", url.Values{"enabled": {"on"}}},
+	"POST /core/settings/board-pick":        {permManageRoles, "", url.Values{"terminal_only": {"on"}}},
+	"POST /core/settings/push":              {permManageRoles, "", url.Values{"enabled": {"on"}}},
+	"POST /core/settings/check-update":      {permManageRoles, "", url.Values{}},
+	"POST /core/settings/install-update":    {permManageRoles, "", url.Values{"force": {"1"}}},
+	"POST /core/settings/nextcloud/check":   {permManageRoles, "", url.Values{}},
+	"POST /core/settings/nextcloud/update":  {permManageRoles, "", url.Values{"what": {"apps"}}},
+	"POST /core/settings/nextcloud/dir":     {permManageRoles, "", url.Values{"dir": {"/var/www/anders"}}},
+	"POST /admin/settings":                  {permManageRoles, "", url.Values{"idle_timeout_minutes": {"77"}, "override_timeout_minutes": {"7"}}},
+	"POST /core/settings/terminal":          {permManageUsers, "", url.Values{"idle_seconds": {"222"}}},
+	"POST /core/settings/defaults":          {permDefaults, "", url.Values{"what": {"nav"}, "action": {"reset"}}},
+	"POST /core/settings/setup-web":         {permSetupEdit, "", url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
+	"POST /core/settings/downtime-web":      {permDowntimeEdit, "", url.Values{"archive_days": {"33"}}},
+	"POST /core/settings/os-update/check":   {permOSUpdate, "", url.Values{}},
+	"POST /core/settings/os-update/install": {permOSUpdate, "", url.Values{}},
+	"POST /core/settings/os-update/config":  {permOSUpdate, "", url.Values{"with_pdh_update": {"on"}}},
+	"POST /work/{kind}/settings":            {permManageRoles, "/work/ticket/settings", url.Values{"due_days": {"12"}, "archive_days": {"13"}}}, // gleiche Fristen wie „Standard-Fälligkeiten“
+}
+
+// coreWriteOther: Schreibwege unter /core/settings/…, die kein Core-Abschnitt sind – eigene
+// Seiten mit eigener Prüfung (der Einstellbaum führt sie als Seiten, nicht über coreSectionsFor).
+var coreWriteOther = map[string]string{
+	"POST /core/settings/grafana":                      "Grafana & Statistik",
+	"POST /core/settings/grafana/base":                 "Grafana & Statistik",
+	"POST /core/settings/grafana/adopt":                "Grafana & Statistik",
+	"POST /core/settings/grafana/{id}":                 "Grafana & Statistik",
+	"POST /core/settings/grafana/{id}/{action}":        "Grafana & Statistik",
+	"POST /core/settings/drives":                       "Netzlaufwerke",
+	"POST /core/settings/drives/sync-documents":        "Netzlaufwerke",
+	"POST /core/settings/drives/{id}/{action}":         "Netzlaufwerke",
+	"POST /core/settings/microsoft/sync":               "Microsoft 365: Organisation",
+	"POST /core/settings/microsoft/nextcloud":          "Microsoft 365: Organisation",
+	"POST /core/settings/microsoft/nextcloud-login":    "Microsoft 365: Organisation",
+	"POST /core/settings/microsoft/assign":             "Microsoft 365: Organisation",
+	"POST /core/settings/microsoft/{id}/unassign":      "Microsoft 365: Organisation",
+	"POST /core/settings/pki/issue":                    "Zertifikate",
+	"POST /core/settings/pki/self-service":             "Zertifikate",
+	"POST /core/settings/kiosk-terminals":              "Kiosk-Terminals",
+	"POST /core/settings/kiosk-terminals/{tid}/delete": "Kiosk-Terminals",
+	"POST /core/settings/kiosk-terminals/{tid}/check":  "Kiosk-Terminals",
+}
+
+// M4: Alle Schreibwege (POST/PUT/PATCH/DELETE) unter /core/settings und /admin/settings stehen
+// in einer der Listen; jeder Weg eines Core-Abschnitts lehnt über den echten Router samt
+// Rechte-Sperre ab: Rechte nur in einer Abteilung, Kurzsitzung am Leitstand, Systembenutzer.
+// Die Einstellungen bleiben dabei unverändert.
+func TestCoreWriteRoutesKeepChecks(t *testing.T) {
+	e := newSREnv(t)
+	appSettingsKeep(e)
+	srv := coreServer(e)
+
+	seen := map[string]bool{}
+	err := chi.Walk(e.h.Routes(), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
+			return nil
+		}
+		key := method + " " + route
+		if _, ok := coreWriteRoutes[key]; ok {
+			seen[key] = true
+			return nil
+		}
+		under := strings.HasPrefix(route, "/core/settings") || route == "/admin/settings" || strings.HasPrefix(route, "/admin/settings/")
+		if _, ok := coreWriteOther[key]; ok && under {
+			seen[key] = true
+			return nil
+		}
+		if under {
+			t.Errorf("Schreibweg %s ohne Eintrag in coreWriteRoutes oder coreWriteOther", key)
+		}
+		return nil
+	})
+	e.must(err)
+	for k := range coreWriteRoutes {
+		if !seen[k] {
+			t.Errorf("%s steht in coreWriteRoutes, fehlt aber am Router", k)
+		}
+	}
+	for k := range coreWriteOther {
+		if !seen[k] {
+			t.Errorf("%s steht in coreWriteOther, fehlt aber am Router", k)
+		}
+	}
+
+	var dept, all []string
+	for _, p := range coreAllPerms {
+		dept = append(dept, p+"@"+e.dA)
+		all = append(all, p)
+	}
+	roleDept := coreRole(e, "cwdept", dept...)
+	roleAll := coreRole(e, "cwall", all...)
+	inDept := e.user("cwd", roleDept, false)
+	everywhere := e.user("cwa", roleAll, false)
+	system := e.user("cws", roleAll, true)
+	e.warm()
+	e.inRepoRoot()
+
+	keys := make([]string, 0, len(coreWriteRoutes))
+	for k := range coreWriteRoutes {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		rt := coreWriteRoutes[k]
+		method, path, _ := strings.Cut(k, " ")
+		if rt.path != "" {
+			path = rt.path
+		}
+		for _, probe := range []struct {
+			who   string
+			uid   string
+			extra []*http.Cookie
+		}{
+			{"Rechte nur in einer Abteilung", inDept, nil},
+			{"Kurzsitzung am Leitstand", everywhere, []*http.Cookie{coreBoardVisit}},
+			{"Systembenutzer", system, nil},
+			{"Override mit Rechten nur in einer Abteilung", inDept, []*http.Cookie{coreOverride}},
+		} {
+			before := appSettingsSnapshot(e)
+			w := coreSend(e, srv, method, path, probe.uid, rt.form, probe.extra...)
+			if w.Code != http.StatusForbidden {
+				t.Errorf("%s, %s: HTTP %d %q, erwartet 403", k, probe.who, w.Code, w.Header().Get("Location"))
+			}
+			if appSettingsSnapshot(e) != before {
+				t.Errorf("%s, %s: Einstellungen geändert", k, probe.who)
+			}
+		}
+	}
+	// Gegenprobe über denselben Router: mit den Rechten überall schreibt der Weg wirklich –
+	// auch in einer Override-Sitzung (es zählen die Rechte der angemeldeten Person).
+	for _, extra := range [][]*http.Cookie{nil, {coreOverride}} {
+		before := appSettingsSnapshot(e)
+		w := coreSend(e, srv, "POST", "/core/settings/due-dates", everywhere, coreWriteRoutes["POST /core/settings/due-dates"].form, extra...)
+		if w.Code != http.StatusSeeOther || appSettingsSnapshot(e) == before {
+			t.Errorf("Gegenprobe (Override %v): HTTP %d, Änderung %v", extra != nil, w.Code, appSettingsSnapshot(e) != before)
+		}
 	}
 }
 
-// Abteilungsebene: Ein Recht nur in einer Abteilung öffnet den Abschnitt genau dann, wenn der
-// Schreibweg es auch annimmt (dieselbe Prüfung, keine schärfere und keine weichere).
+// I1/B1: Firmenweite Werte der Core-Einstellungen nur mit dem Recht ohne Abteilungsgrenze
+// (Entscheidung des Anwenders 05.12.2026). Je Recht: Rolle mit dem Recht nur in einer
+// Abteilung – kein Menüpunkt, die Seite zeigt den Abschnitt nicht, der Schreibweg lehnt ab
+// (403) und der Wert bleibt; dieselbe Rolle mit dem Recht überall – sichtbar und speicherbar.
+// In der Kurzsitzung am Leitstand: kein Abschnitt, Schreibweg 403.
 func TestCoreSectionsDeptScopeIntegration(t *testing.T) {
 	e := newSREnv(t)
-	type pc struct {
-		perm, key string
-		write     func(r *http.Request) bool
+	appSettingsKeep(e)
+	srv := coreServer(e)
+	cases := []struct {
+		perm, key, anchor, path string
+		form                    url.Values
+	}{
+		{permSetupEdit, "ruestzeiten", permDowntimeEdit, "/core/settings/setup-web", url.Values{"max_minutes": {"78"}, "grace_minutes": {"4"}}},
+		{permDowntimeEdit, "stillstaende", permSetupEdit, "/core/settings/downtime-web", url.Values{"archive_days": {"34"}}},
+		{permDefaults, "vorgaben", permSetupEdit, "/core/settings/defaults", url.Values{"what": {"nav"}, "action": {"reset"}}},
+		{permManageUsers, "terminal", permSetupEdit, "/core/settings/terminal", url.Values{"idle_seconds": {"223"}}},
+		{permManageRoles, "faelligkeiten", permSetupEdit, "/core/settings/due-dates", url.Values{"due_days_fault": {"12"}, "due_days_ticket": {"12"}, "due_days_task": {"12"}, "due_days_maintenance": {"12"}}},
 	}
-	h := e.h
-	checks := []pc{
-		{permSetupEdit, "ruestzeiten", func(r *http.Request) bool { return h.setupCan(r, permSetupEdit, "") }},
-		{permDowntimeEdit, "stillstaende", func(r *http.Request) bool { return h.hasPerm(r, permDowntimeEdit) }},
-		{permDefaults, "vorgaben", h.canSetDefaults},
-		{"system.manage_users", "terminal", h.canManageUsers},
-		{"system.manage_roles", "faelligkeiten", h.canManageRoles},
+	type people struct{ dept, anchored, all string }
+	who := map[string]people{}
+	for i, c := range cases {
+		n := strconv.Itoa(i)
+		who[c.perm] = people{
+			dept:     e.user("csdd"+n, coreRole(e, "csdept"+n, c.perm+"@"+e.dA), false),
+			anchored: e.user("csda"+n, coreRole(e, "csanch"+n, c.perm+"@"+e.dA, c.anchor), false),
+			all:      e.user("csdw"+n, coreRole(e, "csall"+n, c.perm), false),
+		}
 	}
-	uids := map[string]string{}
-	for _, c := range checks {
-		uids[c.perm] = e.person("csd"+c.key[:4], c.perm+"@"+e.dA)
-	}
+	sysDefaults := e.user("csdsys", coreRole(e, "csdsys", permDefaults), true)
 	e.warm()
-	for _, c := range checks {
-		r := e.req("GET", "/core/settings", uids[c.perm], nil)
-		b := h.baseData(r, "core-settings", "Core-Einstellungen", "")
-		sec := h.coreSectionsFor(r, &b)
-		if sec[c.key] != c.write(r) {
-			t.Errorf("%s nur in Abteilung: Abschnitt %v, Schreibweg %v", c.perm, sec[c.key], c.write(r))
+	e.inRepoRoot()
+
+	page := func(uid, key string, extra ...*http.Cookie) (int, string, string) {
+		w := coreSend(e, srv, "GET", "/core/settings?abschnitt="+key, uid, nil, extra...)
+		return w.Code, w.Header().Get("Location"), w.Body.String()
+	}
+	base := func(uid string, extra ...*http.Cookie) BaseData {
+		r := coreReq(e, uid)
+		for _, c := range extra {
+			r.AddCookie(c)
 		}
-		if b.CanCoreSettings != sec[c.key] {
-			t.Errorf("%s nur in Abteilung: CanCoreSettings %v", c.perm, b.CanCoreSettings)
+		return e.h.baseData(r, "dashboard", "Dashboard", "")
+	}
+	for _, c := range cases {
+		p := who[c.perm]
+		mark := coreSectionMarks[c.key]
+		// nur in einer Abteilung: kein Menüpunkt, keine Seite
+		if b := base(p.dept); b.CanCoreSettings || navHasKey(b.Nav, "core") || b.CoreSection(c.key) {
+			t.Errorf("%s nur in Abteilung: Menüpunkt (CanCoreSettings %v, Navigation %v)", c.perm, b.CanCoreSettings, navHasKey(b.Nav, "core"))
 		}
+		if code, loc, _ := page(p.dept, c.key); code != http.StatusFound || loc != "/" {
+			t.Errorf("%s nur in Abteilung: Seite %d %q statt Weiterleitung auf /", c.perm, code, loc)
+		}
+		// mit einem anderen Abschnitt (Recht überall): die Seite zeigt nur diesen
+		code, _, body := page(p.anchored, c.key)
+		if code != http.StatusOK || strings.Contains(body, mark) {
+			t.Errorf("%s nur in Abteilung (mit anderem Abschnitt): HTTP %d, Karte sichtbar %v", c.perm, code, strings.Contains(body, mark))
+		}
+		// Schreibweg lehnt ab, Wert bleibt
+		for _, uid := range []string{p.dept, p.anchored} {
+			before := appSettingsSnapshot(e)
+			if w := coreSend(e, srv, "POST", c.path, uid, c.form); w.Code != http.StatusForbidden {
+				t.Errorf("%s nur in Abteilung: Schreibweg HTTP %d", c.perm, w.Code)
+			}
+			if appSettingsSnapshot(e) != before {
+				t.Errorf("%s nur in Abteilung: Wert geändert", c.perm)
+			}
+		}
+		// dieselbe Rolle mit dem Recht überall: Menüpunkt, Abschnitt, Speichern
+		if b := base(p.all); !b.CanCoreSettings || !navHasKey(b.Nav, "core") || !b.CoreSection(c.key) {
+			t.Errorf("%s überall: Menüpunkt fehlt", c.perm)
+		}
+		if code, _, body := page(p.all, c.key); code != http.StatusOK || !strings.Contains(body, mark) {
+			t.Errorf("%s überall: HTTP %d, Karte sichtbar %v", c.perm, code, strings.Contains(body, mark))
+		}
+		before := appSettingsSnapshot(e)
+		if w := coreSend(e, srv, "POST", c.path, p.all, c.form); w.Code != http.StatusSeeOther || appSettingsSnapshot(e) == before {
+			t.Errorf("%s überall: Schreibweg HTTP %d %.200s, gespeichert %v", c.perm, w.Code, w.Body.String(), appSettingsSnapshot(e) != before)
+		}
+		// Kurzsitzung am Leitstand: kein Abschnitt, Schreibweg 403
+		if b := base(p.all, coreBoardVisit); b.CanCoreSettings || b.CoreSection(c.key) {
+			t.Errorf("%s Kurzsitzung: Abschnitt offen", c.perm)
+		}
+		if code, loc, _ := page(p.all, c.key, coreBoardVisit); code != http.StatusFound || loc != "/" {
+			t.Errorf("%s Kurzsitzung: Seite %d %q", c.perm, code, loc)
+		}
+		before = appSettingsSnapshot(e)
+		if w := coreSend(e, srv, "POST", c.path, p.all, c.form, coreBoardVisit); w.Code != http.StatusForbidden || appSettingsSnapshot(e) != before {
+			t.Errorf("%s Kurzsitzung: Schreibweg HTTP %d, geändert %v", c.perm, w.Code, appSettingsSnapshot(e) != before)
+		}
+		// Override-Sitzung: es zählen die Rechte der angemeldeten Person
+		if b := base(p.all, coreOverride); !b.CoreSection(c.key) {
+			t.Errorf("%s Override mit Recht überall: Abschnitt fehlt", c.perm)
+		}
+		if b := base(p.dept, coreOverride); b.CoreSection(c.key) {
+			t.Errorf("%s Override mit Recht nur in Abteilung: Abschnitt offen", c.perm)
+		}
+	}
+	// M1: Systembenutzer mit „Standards für alle“ überall – kein Verweis „Startseite-Vorgaben“
+	b := base(sysDefaults)
+	if !b.IsSystemUser {
+		t.Fatal("Systembenutzer nicht als solcher geladen")
+	}
+	for _, it := range areaSettings(&b, "start") {
+		if it.Key == "set-defaults" {
+			t.Error("Systembenutzer: Verweis Startseite-Vorgaben ins Leere")
+		}
+	}
+	b.Page = "dashboard"
+	if hasAction(pageActions(&b).Band, "dash-standard") {
+		t.Error("Systembenutzer: „Als Standard für alle“")
 	}
 }

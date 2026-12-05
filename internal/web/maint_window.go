@@ -386,7 +386,7 @@ func installRedirect(w http.ResponseWriter, r *http.Request, q url.Values) {
 // Verbund: pdh-ha legt den Auftrag an; Einzelserver (systemd): Auftrag des
 // Update-Agenten; Docker (Testsystem): wie bisher.
 func (h *Handler) InstallUpdateWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

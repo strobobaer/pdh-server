@@ -700,7 +700,7 @@ func (h *Handler) TimeConfirmWeb(w http.ResponseWriter, r *http.Request) {
 
 // CompletionSettingsWeb: POST /core/settings/completion (Abteilungen)
 func (h *Handler) CompletionSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

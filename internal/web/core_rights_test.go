@@ -75,7 +75,9 @@ func TestCoreSectionsForSingleRights(t *testing.T) {
 	}{
 		{"nur Rüstzeiten", []string{permSetupEdit}, false, []string{"ruestzeiten"}},
 		{"nur Stillstände", []string{permDowntimeEdit}, false, []string{"stillstaende"}},
-		{"nur Benutzer verwalten", nil, true, []string{"terminal"}},
+		{"nur Benutzer verwalten", []string{"system.manage_users"}, false, []string{"terminal"}},
+		// BaseData.CanManageUsers (Recht auch nur in einer Abteilung) öffnet den Abschnitt nicht
+		{"Benutzerverwaltung nur aus BaseData", nil, true, nil},
 		{"nur Standards für alle", []string{permDefaults}, false, []string{"vorgaben"}},
 		{"nichts davon", []string{"system.backup", "fieldsets.manage"}, false, nil},
 	}
@@ -246,7 +248,7 @@ func TestAreaSettingsNoDeadEnd(t *testing.T) {
 		}
 		return ribbonItem{}, false
 	}
-	with := &BaseData{navCan: func(p string) bool { return p == permDefaults }, CanCoreSettings: true}
+	with := &BaseData{navCan: func(p string) bool { return p == permDefaults }, CanCoreSettings: true, coreSec: map[string]bool{"vorgaben": true}}
 	it, ok := find(areaSettings(with, "start"))
 	if !ok || it.Href != "/core/settings?abschnitt=vorgaben" {
 		t.Errorf("mit Recht: %v %q", ok, it.Href)
@@ -254,6 +256,63 @@ func TestAreaSettingsNoDeadEnd(t *testing.T) {
 	without := &BaseData{navCan: func(string) bool { return false }}
 	if _, ok := find(areaSettings(without, "start")); ok {
 		t.Error("ohne Recht: Eintrag set-defaults da")
+	}
+	// M1: Recht vorhanden (Navigation), aber kein Abschnitt – Systembenutzer, Kurzsitzung am
+	// Leitstand oder Recht nur in einer Abteilung: kein Verweis ins Leere
+	h := coreRightsHandler(permDefaults)
+	bv := coreRightsReq(&users.User{ID: "u-bv", Role: users.Role("viewer")})
+	bv.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+	for name, r := range map[string]*http.Request{
+		"Systembenutzer": coreRightsReq(&users.User{ID: "u-term", Role: users.Role("terminal"), IsSystemUser: true}),
+		"Kurzsitzung":    bv,
+	} {
+		b := &BaseData{navCan: func(p string) bool { return p == permDefaults }, IsSystemUser: getUser(r).IsSystemUser}
+		b.coreSec = h.coreSectionsFor(r, b)
+		if _, ok := find(areaSettings(b, "start")); ok {
+			t.Errorf("%s: Eintrag Startseite-Vorgaben ohne Abschnitt", name)
+		}
+		if b.Page = "dashboard"; hasAction(pageActions(b).Band, "dash-standard") {
+			t.Errorf("%s: „Als Standard für alle“ ohne Abschnitt", name)
+		}
+	}
+	// gleiche Person ohne Kurzsitzung: Eintrag da (Gegenprobe)
+	r := coreRightsReq(&users.User{ID: "u-bv", Role: users.Role("viewer")})
+	b := &BaseData{navCan: func(p string) bool { return p == permDefaults }}
+	b.coreSec = h.coreSectionsFor(r, b)
+	if _, ok := find(areaSettings(b, "start")); !ok {
+		t.Error("Gegenprobe: Eintrag Startseite-Vorgaben fehlt")
+	}
+}
+
+// Kurzsitzung am Leitstand (Karte am Wandbildschirm): keine Core-Einstellungen, auch mit allen
+// Rechten überall (Entscheidung 05.12.2026).
+func TestCoreSectionsNoBoardVisit(t *testing.T) {
+	h := &Handler{hasPermHook: func(*http.Request, string) bool { return true }}
+	r := coreRightsReq(&users.User{ID: "u-bv", Role: users.RoleAdmin})
+	r.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+	for k, on := range h.coreSectionsFor(r, &BaseData{IsBoardVisit: true}) {
+		if on {
+			t.Errorf("Kurzsitzung: Abschnitt %q erlaubt", k)
+		}
+	}
+	for _, p := range []string{permManageRoles, permManageUsers, permDefaults, permSetupEdit, permDowntimeEdit} {
+		if h.coreMay(r, p) {
+			t.Errorf("Kurzsitzung: coreMay(%s)", p)
+		}
+	}
+	if h.osMayAct(r) {
+		t.Error("Kurzsitzung: Betriebssystem-Update erlaubt")
+	}
+}
+
+// M3: ?notice= erscheint höchstens mit coreNoticeMax Zeichen.
+func TestCoreNoticeCapped(t *testing.T) {
+	long := strings.Repeat("ä", coreNoticeMax+50)
+	if got := coreNotice(long); len([]rune(got)) != coreNoticeMax+1 || !strings.HasSuffix(got, "…") {
+		t.Errorf("gekürzt: %d Zeichen", len([]rune(got)))
+	}
+	if got := coreNotice("  Gespeichert "); got != "Gespeichert" {
+		t.Errorf("kurz: %q", got)
 	}
 }
 

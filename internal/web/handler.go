@@ -61,6 +61,7 @@ type BaseData struct {
 	quickOwn      map[string][]string    // eigene Schnellstart-Auswahl je Bereich (quickstart.go)
 	quickFirm     map[string][]string    // Schnellstart-Vorgabe der Firma je Bereich
 	reqPath       string                 // aufgerufene Adresse (Seitenvorlage der Detail-, Aktions- und Druckseiten)
+	coreSec       map[string]bool        // Abschnitte der Core-Einstellungen (coreSectionsFor); CoreSection fragt ab
 	reqQuery      url.Values             // Abfrage der Adresse (z. B. gewählte Vorlage auf „Seitenaufbau“)
 	Title         string
 	Page          string
@@ -1747,7 +1748,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
 	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
-	b.CanCoreSettings = coreSectionsAny(h.coreSectionsFor(r, &b))
+	b.coreSec = h.coreSectionsFor(r, &b)
+	b.CanCoreSettings = coreSectionsAny(b.coreSec)
 	if b.CanServices {
 		b.HasServices = h.hasVisibleServices(r.Context(), string(u.Role))
 	}
@@ -4505,7 +4507,7 @@ func (h *Handler) RoleMatrixWeb(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

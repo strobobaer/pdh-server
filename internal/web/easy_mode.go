@@ -386,7 +386,7 @@ func (h *Handler) EasyReportWeb(w http.ResponseWriter, r *http.Request) {
 
 // EasyModeSettingsWeb: POST /core/settings/easy-mode (enabled=on) – Core-Einstellungen.
 func (h *Handler) EasyModeSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

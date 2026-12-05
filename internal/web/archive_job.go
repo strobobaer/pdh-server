@@ -96,7 +96,7 @@ func (h *Handler) saveArchiveDays(ctx context.Context, kind, raw string) error {
 // Das Feld steht in den Core-Einstellungen und auf der Karte „Stillstandsgründe“
 // (back=catalog: zurück auf /infrastructure; ein anderes Ziel wird nie übernommen).
 func (h *Handler) DowntimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permDowntimeEdit) {
+	if !h.coreMay(r, permDowntimeEdit) { // firmenweit: Recht überall
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

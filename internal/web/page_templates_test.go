@@ -274,6 +274,7 @@ func frameData(t *testing.T, mod func(*BaseData)) ServerConfigData {
 	d := frameTestData(true)
 	d.Page = "dashboard"
 	d.navCan = func(string) bool { return true }
+	d.coreSec = map[string]bool{"vorgaben": true} // wie baseData für jemanden mit allen Rechten überall
 	if mod != nil {
 		mod(&d.BaseData)
 	}
