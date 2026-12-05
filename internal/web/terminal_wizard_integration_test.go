@@ -311,6 +311,11 @@ func terminalWizReportCase(t *testing.T, typ string) {
 	if by != term || !strings.Contains(desc, "MK7") || title != preset {
 		t.Errorf("%s: Ersteller %s (erwartet %s), Titel %q, Beschreibung %q", typ, by, term, title, desc)
 	}
+	var origin string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT origin FROM `+table+` WHERE infrastructure_id = $1::uuid`, sub).Scan(&origin))
+	if origin != "terminal" {
+		t.Errorf("%s: Herkunft %q, erwartet \"terminal\"", typ, origin)
+	}
 	// dieselbe Kennung zweimal: eine Störung, zweite Antwort again
 	rec = post(form(map[string]string{"once": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "text_id": textID, "text": ""}), true, true)
 	if rep := reply(rec); rec.Code != 200 || !rep.OK || !rep.Again || count() != 1 {

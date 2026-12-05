@@ -340,6 +340,24 @@ func TestTerminalWizardNoScrollCSS(t *testing.T) {
 	} else if !strings.Contains(m[1], "min-width:64px") || !strings.Contains(m[1], "min-height:64px") {
 		t.Errorf("Foto-Taste ohne Berührfläche 64 px: %s", m[1])
 	}
+	// Hochformat und schmale Fenster: drei Spalten gleicher Breite (minmax(0,1fr)), Taste unter dem Bild – sonst läuft die
+	// Vorschau über und .tw-body schneidet das zweite und dritte Foto samt „×“ ab; eine Zeile ohne Umbruch (display:flex) gibt es nicht
+	if i := strings.Index(css, "@media (orientation:portrait),(max-width:640px){"); i < 0 {
+		t.Error("Regel für Hochformat/schmale Fenster der Fotovorschau fehlt")
+	} else {
+		rule := css[i:]
+		if j := strings.Index(rule, "\n"); j > 0 {
+			rule = rule[:j]
+		}
+		for _, want := range []string{".tw-photos{grid-template-columns:repeat(3,minmax(0,1fr))", ".tw-photo{flex-direction:column", ".tw-photo img{width:100%;min-width:0}"} {
+			if !strings.Contains(rule, want) {
+				t.Errorf("Fotovorschau im Hochformat ohne %q", want)
+			}
+		}
+	}
+	if m := regexp.MustCompile(`\.tw-photos\{([^}]*)\}`).FindStringSubmatch(css); m == nil || strings.Contains(m[1], "display:flex") {
+		t.Errorf("Fotovorschau ohne Raster oder als nicht umbrechende Zeile: %v", m)
+	}
 	// Trefferflächen mindestens 64 px: keine kleinere Mindesthöhe an den Tasten
 	for _, m := range regexp.MustCompile(`min-height:([0-9]+)px`).FindAllStringSubmatch(css, -1) {
 		var n int
