@@ -133,6 +133,8 @@ var navDefs = []navDef{
 	{navItem{"services-admin", "/admin/dienste", "ti-apps", "Dienste verwalten", "services-admin", false}, "admin", func(b *BaseData) bool { return b.CanServicesAdmin }},
 	// KI-Zugang (MCP, mcp_tokens.go): eigene Zugangsschlüssel bzw. alle (mcp.admin)
 	{navItem{"mcp", "/mcp-zugang", "ti-plug-connected", "KI-Zugang (MCP)", "mcp", false}, "admin", needs(permMCPUse, permMCPAdmin)},
+	// Liste der KI-Vorschläge (mcp_proposals.go): wie canOpenMCPProposals
+	{navItem{"mcp-proposals", "/ki-vorschlaege", "ti-sparkles", "KI-Vorschläge", "mcp-proposals", false}, "admin", needs(permMCPUse, permMCPAdmin, "fieldsets.manage", permSyncEdit)},
 	// Adresse aus Server-Einstellungen → Nextcloud (buildNav setzt sie ein); ohne Adresse kein Eintrag
 	{navItem{"nextcloud", "", "ti-cloud", "Nextcloud", "", true}, "links", func(*BaseData) bool { return nextcloudLink() != "" }},
 }

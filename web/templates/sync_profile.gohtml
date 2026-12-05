@@ -84,6 +84,7 @@
 </div>
 
 {{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
+{{if .BackKI}}<p style="margin:0 0 var(--sp-3)"><a class="btn btn-small" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Zu den KI-Vorschlägen"}}</a></p>{{end}}
 {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
 {{if and .ReadErr (or (eq .Tab "source") (eq .Tab "maps") (eq .Tab "comments"))}}<div class="sy-warn" role="alert"><i class="ti ti-plug-connected-x"></i> <span>Die Fremddatenbank ist gerade nicht lesbar: {{.ReadErr}}. Gespeichertes wird angezeigt, ändern geht erst wieder mit Verbindung.</span></div>{{end}}
 

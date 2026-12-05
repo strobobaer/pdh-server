@@ -262,10 +262,6 @@ var apiV1OpenWrites = map[string]string{
 	"POST /addins/{id}":      "RequireRole(admin)",
 	"POST /addins/{id}/test": "RequireRole(admin)",
 	"DELETE /addins/{id}":    "RequireRole(admin)",
-
-	// Altes Checklisten-Modul: UNGESCHÜTZT, wird in einem eigenen Paket entfernt bzw. geschützt
-	"POST /checklists":                   "offen – eigenes Paket",
-	"POST /checklists/task/{taskID}/log": "offen – eigenes Paket",
 }
 
 // apiV1OpenRes: apiV1OpenWrites als Muster; Platzhalter sind Kennungen in der üblichen Schreibweise,

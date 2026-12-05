@@ -111,6 +111,9 @@ type MCPAccessData struct {
 	Plain    bool   // Seite über http – Hinweis: nur im Firmennetz
 	Msg      string
 	ReadErr  bool
+	// Verweis auf die Liste „KI-Vorschläge“ (mcp_proposals.go): offene, die die Person sehen darf.
+	Proposals    int
+	ProposalsErr bool
 	// Protokoll (mcp_calls) – nur mit mcp.admin überall.
 	Calls     []mcpCallRow
 	CallsErr  bool
@@ -213,6 +216,10 @@ func (h *Handler) mcpAccessData(r *http.Request) MCPAccessData {
 	if d.Tokens, err = h.listMCPTokens(r.Context(), getUser(r).ID); err != nil {
 		d.ReadErr = true
 	}
+	if _, d.Proposals, err = h.listMCPProposals(r, false); err != nil {
+		componentLog("mcp").Warn().Err(err).Msg("mcp: offene vorschläge zählen")
+		d.ProposalsErr = true
+	}
 	if d.IsAdmin {
 		if d.All, err = h.listMCPTokens(r.Context(), ""); err != nil {
 			d.ReadErr = true
@@ -275,7 +282,7 @@ func mcpLogRow(c mcpCallRow, now time.Time) mcpCallRow {
 
 // MCPAccessPage: GET /mcp-zugang.
 func (h *Handler) MCPAccessPage(w http.ResponseWriter, r *http.Request) {
-	if !h.hasPerm(r, permMCPUse) && !h.mcpAdminAll(r) {
+	if !h.canOpenMCPAccess(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

@@ -4,8 +4,8 @@
 const fs = require('fs'), code = fs.readFileSync(process.argv[2], 'utf8');
 const tick = () => new Promise(ok => setImmediate(ok)), settle = async () => { for (let i = 0; i < 20; i++) await tick(); };
 
-function load() {
-  const els = {}, on = {}, p = { timers: [], els, next: null };
+function load(path) {
+  const els = {}, on = {}, p = { timers: [], els, next: null, loc: { origin: 'https://pdh.example', href: 'https://pdh.example' + (path || '/storage'), pathname: path || '/storage', reload() { p.reloaded = true; } } };
   const el = id => els[id] || (els[id] = { id, style: {}, className: '', attrs: {}, kids: [], _t: '',
     setAttribute(k, v) { this.attrs[k] = v; }, appendChild(n) { this.kids.push(n); },
     get textContent() { return this._t + this.kids.map(k => k.textContent).join(' '); }, set textContent(v) { this._t = String(v); this.kids = []; },
@@ -14,10 +14,10 @@ function load() {
   const document = { getElementById: el, body, activeElement: null, documentElement: { classList: { toggle() {} } }, addEventListener: body.addEventListener,
     createTextNode: t => ({ textContent: t }), createElement: () => ({ textContent: '', style: {}, replaceChildren() {} }) };
   const window = { fetch: () => p.next(), addEventListener() {}, setTimeout: (f, ms) => p.timers.push({ f, ms }), clearTimeout() {}, setInterval: () => 1, clearInterval() {}, pdhT: s => s };
-  const fn = new Function('window', 'document', 'location', 'TextDecoder', 'URL', code + '\nreturn { setGlobalStatus, showGlobalError };');
-  p.api = fn(window, document, { origin: 'https://pdh.example', href: 'https://pdh.example/storage' }, TextDecoder, URL);
+  const fn = new Function('window', 'document', 'location', 'TextDecoder', 'URL', 'fetch', 'csrfHeaders', 'getSelectedListItem', code + '\nreturn { setGlobalStatus, showGlobalError, pdhLoggedOut, runSelectedItemAction };');
+  p.api = fn(window, document, p.loc, TextDecoder, URL, (...a) => window.fetch(...a), () => ({}), () => p.item);
   p.window = window;
-  p.fire = (t, detail) => (on[t] || []).forEach(f => f({ detail }));
+  p.fire = (t, detail) => { const e = { detail, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }; (on[t] || []).forEach(f => f(e)); return e; };
   p.wait = ms => { const due = p.timers.filter(x => x.ms <= ms); p.timers = p.timers.filter(x => x.ms > ms); due.forEach(x => x.f()); return settle(); };
   // was man sieht: Zustand | links | rechts | Balken in %
   p.see = () => [els['global-status-footer'].className.replace('global-footer ', ''), el('footer-status-text').textContent, el('footer-status-error').textContent, el('footer-progress-fill').style.width].join(' | ');
@@ -27,7 +27,9 @@ function load() {
 const res = (status, body, type, more) => Object.assign(new Response(body, { status, headers: Object.assign(type ? { 'Content-Type': type } : {}, more && more.headers) }), {});
 const send = async (p, r, init) => { p.next = async () => r; const got = await p.window.fetch('/x', init || { method: 'POST' }); await settle(); return got; };
 const xhr = (status, text, type, headers) => ({ status, responseText: text, responseURL: 'https://pdh.example/x', getResponseHeader: k => k.toLowerCase() === 'content-type' ? type || null : (headers || {})[k] || null });
-const htmx = (p, x, elt) => { p.fire('htmx:beforeRequest', { elt: {}, requestConfig: { verb: 'post' } }); const d = { xhr: x, elt: elt || {} }; if (x.status >= 400) p.fire('htmx:responseError', d); p.fire('htmx:afterRequest', d); };
+const htmx = (p, x, elt) => { p.fire('htmx:beforeRequest', { elt: {}, xhr: x, requestConfig: { verb: 'post' } }); const d = { xhr: x, elt: elt || {} }; if (x.status >= 400) p.fire('htmx:responseError', d); p.fire('htmx:afterRequest', d); };
+
+const moved = to => { const r = res(200, '<html>', 'text/html'); Object.defineProperty(r, 'redirected', { value: true }); Object.defineProperty(r, 'url', { value: 'https://pdh.example' + to }); return r; };
 
 const fails = [];
 let name = '';
@@ -107,6 +109,72 @@ const cases = {
     ]) { const p = load(); htmx(p, x); eq(what, p.see(), want); }
     const p = load(), x = xhr(200, '<html>', HT); x.responseURL = 'https://pdh.example/global/'; htmx(p, x); eq('abgemeldet', p.see(), why('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
     const q = load(); htmx(q, xhr(403, 'nein', TX), { hasAttribute: a => a === 'data-quiet-denied', getAttribute: () => 'Keine Historie', replaceChildren() {} }); eq('leise abgelehnt', q.see().startsWith('error'), false);
+  },
+  // sonst stünde der Leitstand in der Liste, und „nach dem Löschen neu laden“ führte dorthin
+  'htmx: abgelaufene Anmeldung tauscht nichts aus und gilt als Fehler': async () => {
+    const swap = (url, status) => { const p = load(), d = { xhr: Object.assign(xhr(status || 200, '<html>', HT), { responseURL: 'https://pdh.example' + url }), shouldSwap: true, isError: false }; p.fire('htmx:beforeSwap', d); return d.shouldSwap + ',' + d.isError; };
+    eq('Leitstand', swap('/global/'), 'false,true'); eq('Anmeldeseite', swap('/login?next=x'), 'false,true'); eq('normale Antwort', swap('/storage/1/delete-web'), 'true,false');
+  },
+  // am Terminal führt eine beendete Anmeldung auf /terminal zurück; dort selbst ist das eine normale Antwort
+  'abgelaufene Anmeldung am Terminal': async () => {
+    for (const [on, to, want] of [['/storage', '/terminal', true], ['/storage', '/terminal/', true], ['/storage', '/terminal-slides', false], ['/terminal/info', '/terminal', false], ['/terminal', '/terminal', false], ['/terminal/info', '/global/', true], ['/terminal-slides', '/terminal', true]]) eq(on + ' → ' + to, load(on).api.pdhLoggedOut('https://pdh.example' + to), want);
+    const p = load(); await send(p, moved('/terminal')); eq('fetch', p.see(), why(GONE));
+  },
+  // Aktion an der gewählten Zeile: umgeleitet auf die Anmeldung ist nichts ausgeführt
+  'Aktion an der gewählten Zeile': async () => {
+    const run = async r => { const p = load(); p.item = { dataset: { deleteUrl: '/x' } }; p.next = async () => r; await p.api.runSelectedItemAction('delete'); await settle(); const seen = p.see(); await p.wait(400); return [seen, !!p.reloaded].join(' '); };
+    for (const to of ['/global/', '/login', '/terminal']) eq(to, await run(moved(to)), 'error | Aktion fehlgeschlagen | ' + GONE + ' | 0% false');
+    eq('ausgeführt', await run(res(200, '{}', JS)), 'ok | Aktion ausgefuehrt | Keine Fehler | 100% true'); eq('andere Weiterleitung', (await run(moved('/storage'))).slice(0, 4), 'ok |');
+  },
+  // sonst fragt jede Kachel weiter, und jede Antwort meldet die Anmeldung neu
+  'nach der abgelaufenen Anmeldung fragt nichts mehr im Hintergrund': async () => {
+    const poll = t => ({ getAttribute: () => t, hasAttribute: () => false }), ask = (p, elt, trusted) => p.fire('htmx:beforeRequest', { elt, requestConfig: { verb: 'get', triggeringEvent: { isTrusted: !!trusted } } }).defaultPrevented;
+    const gone = () => Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' });
+    for (const [what, happen] of [['htmx', async p => htmx(p, gone())], ['fetch', async p => { await send(p, moved('/global/')); }]]) {
+      const p = load(); eq(what + ': vorher', ask(p, poll('every 30s')), false); await happen(p);
+      eq(what + ': Abfrage', ask(p, poll('load, every 30s')), true); eq(what + ': Nachladen', ask(p, poll('load')), false); eq(what + ': Klick', ask(p, poll('click, every 30s'), true), false); eq(what + ': Knopf', ask(p, poll('')), false);
+      htmx(p, xhr(200, '<div>', HT)); eq(what + ': wieder angemeldet', ask(p, poll('every 30s')), false);
+    }
+    // eine direkte 401 zählt wie die Umleitung – außer sie nennt einen anderen Grund (Karte am Terminal)
+    for (const [what, happen, want] of [
+      ['fetch 401', p => send(p, res(401, '{"error":"ungültiger token"}', JS)), true], ['fetch 401 leer', p => send(p, res(401, '', '')), true],
+      ['fetch 401 Karte', p => send(p, res(401, '{"error":"Bitte RFID-Karte scannen"}', JS)), false],
+      ['htmx 401', async p => htmx(p, xhr(401, '<html>', HT)), true], ['htmx 401 Karte', async p => htmx(p, xhr(401, '{"error":"Bitte RFID-Karte scannen"}', JS)), false],
+    ]) { const p = load(); await happen(p); eq(what, ask(p, poll('every 30s')), want); }
+    // eine ältere Anfrage, die erst nach dem Erkennen mit 200 zurückkommt, hebt die Sperre nicht auf
+    {
+      const p = load(); let answer; p.next = () => new Promise(ok => { answer = ok; }); const old = p.window.fetch('/alt'); await settle();
+      const oldX = xhr(200, '<div>', HT); p.fire('htmx:beforeRequest', { elt: {}, xhr: oldX, requestConfig: { verb: 'get' } });
+      htmx(p, Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' }));
+      answer(res(200, '{}', JS)); await old; await settle(); eq('ältere fetch-Antwort', ask(p, poll('every 30s')), true);
+      p.fire('htmx:afterRequest', { xhr: oldX, elt: {} }); eq('ältere htmx-Antwort', ask(p, poll('every 30s')), true);
+      await send(p, res(200, '{}', JS)); eq('neue Anfrage gelingt', ask(p, poll('every 30s')), false);
+    }
+    // eine ältere Abmeldung (Umleitung oder 401, auch erst nach dem Lesen des Textes erkannt), die nach einer
+    // gelungenen neueren Anfrage eintrifft, sperrt nicht und meldet nichts
+    {
+      const p = load(), oldX = Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' });
+      p.fire('htmx:beforeRequest', { elt: {}, xhr: oldX, requestConfig: { verb: 'get' } }); htmx(p, xhr(200, '<div>', HT)); const seen = p.see();
+      p.fire('htmx:afterRequest', { xhr: oldX, elt: {} }); eq('alte htmx-Umleitung sperrt nicht', ask(p, poll('every 30s')), false); eq('alte htmx-Umleitung meldet nichts', p.see(), seen);
+      const oldY = xhr(401, '<html>', HT); p.fire('htmx:beforeRequest', { elt: {}, xhr: oldY, requestConfig: { verb: 'get' } }); htmx(p, xhr(200, '<div>', HT));
+      p.fire('htmx:afterRequest', { xhr: oldY, elt: {} }); eq('alte htmx-401 sperrt nicht', ask(p, poll('every 30s')), false); eq('alte htmx-401 meldet nichts', p.see(), seen);
+      for (const [what, late] of [['fetch-401', () => res(401, '{"error":"ungültiger token"}', JS)], ['fetch-Umleitung', () => moved('/global/')]]) {
+        const q = load(); let answer; q.next = () => new Promise(ok => { answer = ok; }); const old = q.window.fetch('/alt', { method: 'POST' }); await settle();
+        await send(q, res(200, '{}', JS)); const before = q.see(); answer(late()); await old; await settle();
+        eq('alte ' + what + ' sperrt nicht', ask(q, poll('every 30s')), false); eq('alte ' + what + ' meldet nichts', q.see(), before);
+      }
+    }
+    // nach einer neuen Anmeldung in einem anderen Tab erholen sich die Kacheln: höchstens einmal je Minute fragt eine durch
+    {
+      const real = Date.now; let now = 1e12; Date.now = () => now;
+      try {
+        const p = load(); htmx(p, Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' }));
+        now += 30000; eq('nach 30 s', ask(p, poll('every 30s')), true);
+        now += 31000; const x = xhr(200, '<div>', HT), e = p.fire('htmx:beforeRequest', { elt: poll('every 30s'), xhr: x, requestConfig: { verb: 'get' } });
+        eq('nach 61 s eine Probe', e.defaultPrevented, false); eq('gleich danach', ask(p, poll('every 30s')), true);
+        p.fire('htmx:afterRequest', { xhr: x, elt: poll('every 30s') }); eq('Probe gelingt', ask(p, poll('every 30s')), false);
+      } finally { Date.now = real; }
+    }
   },
   'Warnung und Fehler füllen den Balken nie': async () => {
     const p = load(); p.api.setGlobalStatus('warn', 'Keine Detailansicht', 100, 'x'); eq('Warnung', p.see(), 'warn | Keine Detailansicht | x | 0%'); eq('Text im Balken', p.label(), 'Keine Detailansicht');

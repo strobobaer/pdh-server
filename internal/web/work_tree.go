@@ -41,7 +41,10 @@ type workRecActs struct {
 	// Reopen: „Aus dem Archiv zurückholen“ – nur an archivierten Vorgängen mit Recht
 	// (Arg = Adresse des Fensters, record_reopen.go); sonst leer (die Taste fehlt).
 	Reopen workAct
-	DoneLabel, DoneIcon                                                   string
+	// OpenAgain: „Wieder öffnen“ an erledigten, nicht archivierten Störungen und Aufgaben
+	// (Arg = Adresse, record_open_again.go); sonst leer (die Taste fehlt).
+	OpenAgain           workAct
+	DoneLabel, DoneIcon string
 }
 
 // workTab: ein Reiter der Detailseite (Gruppe „Vorgang“ im Menüband).

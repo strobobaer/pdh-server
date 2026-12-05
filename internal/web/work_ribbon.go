@@ -259,6 +259,11 @@ func workEditItems(b *BaseData, k workKind, id string, rec *workRecActs, gate fu
 		out = append(out, ribbonItem{Key: "rec-reopen", Label: tr(b.Lang, "Aus dem Archiv zurückholen"), Icon: "ti-restore",
 			Action: "rec-reopen", Arg: rec.Reopen.Arg, Primary: true})
 	}
+	if a := rec.OpenAgain; a.OK || a.Why != "" { // erledigt, nicht archiviert: „Wieder öffnen“ vorn
+		reopen = reopen || a.OK
+		out = append(out, gate(ribbonItem{Key: "rec-open-again", Label: tr(b.Lang, "Wieder öffnen"), Icon: "ti-restore",
+			Action: "rec-open-again", Arg: a.Arg, Primary: a.OK}, a))
+	}
 	// Fertigstellen (Assistent) bzw. Beenden (Rüstzeit, POST)
 	label, icon := rec.DoneLabel, rec.DoneIcon
 	if label == "" {

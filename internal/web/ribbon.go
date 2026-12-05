@@ -47,7 +47,7 @@ func (t ribbonTab) Panel() bool { return !t.Band || t.Page }
 // ribbonActions: alle Aktionen, die pdh-frame.js ausführt (Test prüft beide Seiten).
 var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscreen", "fav", "areas-order",
 	"dashboard-edit", "areas-firm", "style", "mode", "palette", "density", "search", "share-chat", "override-login",
-	"undo", "rec-reopen", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
+	"undo", "rec-reopen", "rec-open-again", "save-edit", "cancel-edit", "time-start", "time-stop", "time-manual", "dash-standard", "leit-standard", "addw", "dash-reset", "noop", "service-reload", "service-open",
 	"list-cols", "list-print", "book-submit", "book-cancel", "book-add", "book-scan", "book-remove",
 	// Inventur (stock_stocktake.go, pdh-stocktake.js)
 	"st-save", "st-book", "st-cancel", "st-scan",

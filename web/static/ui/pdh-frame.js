@@ -112,6 +112,8 @@
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
     // Aus dem Archiv zurückholen: Fenster vom Server (pdh-app.js, record_reopen.go)
     'rec-reopen': function (arg) { if (typeof window.pdhReopen === 'function') window.pdhReopen(arg); },
+    // erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go)
+    'rec-open-again': function (arg, el) { withGuard(function () { if (typeof window.pdhOpenAgain === 'function') window.pdhOpenAgain(arg, el); }); },
     // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
     'tree-move': function (arg) {
@@ -701,7 +703,8 @@
     var to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
     if (i < 0 || to === undefined) return;
     e.preventDefault();
-    all[to].focus(); // der Browser holt es ins Bild (scroll-padding in frame.css)
+    all[to].focus();
+    tabsShow(box, all[to]); // ein teilweise verdecktes Band lässt der Browser stehen
   }
   var tabsBox = $('.ribbon-tabs');
   function tabsSelected() { if (tabsBox) tabsShow(tabsBox, $('.ribbon-tab[aria-selected="true"]', tabsBox)); }
@@ -709,6 +712,8 @@
     tabsBox.addEventListener('scroll', function () { tabsEdges(tabsBox); }, { passive: true });
     tabsBox.addEventListener('wheel', function (e) { tabsWheel(tabsBox, e); }, { passive: false });
     tabsBox.addEventListener('keydown', function (e) { tabsKey(tabsBox, e); });
+    // mit der Tab-Taste erreicht: ebenfalls ganz zeigen
+    tabsBox.addEventListener('keyup', function (e) { if (e.key === 'Tab' && e.target.closest('.ribbon-tab')) tabsShow(tabsBox, e.target); });
     tabsSelected();
     // andere Breite: Fenster, Größe, rechte Leiste, nachgeladene Schrift, Menüband am Handy aufgeklappt
     if (typeof ResizeObserver === 'function') {

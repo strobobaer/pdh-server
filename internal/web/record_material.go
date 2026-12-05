@@ -290,7 +290,7 @@ func (h *Handler) materialNodeOK(g materialGrant, node string) (bool, error) {
 
 // materialPlace: gehören Lagerort und Teil zu dem, was die Auswahl zeigt? code 0 = ja. Zuerst der Ort;
 // ein Teil, das an keinem erlaubten Ort geführt wird, klingt wie ein unbekanntes oder gelöschtes. Die
-// Menge prüft erst die Buchung („nicht genug bestand“).
+// Menge prüft erst die Buchung („nicht genug Bestand“).
 func (h *Handler) materialPlace(g materialGrant, partID, nodeID string) (code int, msg string, err error) {
 	partID, nodeID = strings.ToLower(strings.TrimSpace(partID)), strings.ToLower(strings.TrimSpace(nodeID)) // wie die Buchung
 	sc, err := h.materialScope(g)

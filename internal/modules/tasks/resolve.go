@@ -190,19 +190,28 @@ func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartU
 
 // ── Status setzen / Resolve ───────────────────────────────────
 
-// SetStatusDirect wird nur vom synclink-Paket aufgerufen.
+// SetStatusDirect wird nur vom synclink-Paket aufgerufen. Archiviertes wird nie mitgeändert.
 func (r *Repository) SetStatusDirect(ctx context.Context, taskID, status, userID string) error {
+	_, err := r.setStatus(ctx, taskID, status)
+	return synclink.LinkedRefused(ctx, r.db, "task", taskID, userID, err)
+}
+
+// setStatus: false = nichts geändert (archiviert oder gelöscht).
+func (r *Repository) setStatus(ctx context.Context, taskID, status string) (bool, error) {
 	query := `UPDATE tasks SET status=$1, updated_at=NOW()`
 	if status == "resolved" || status == "closed" {
 		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
-	query += ` WHERE id=$2`
-	_, err := r.db.Exec(ctx, query, status, taskID)
-	return synclink.LinkedRefused(ctx, r.db, "task", taskID, userID, err)
+	tag, err := r.db.Exec(ctx, query+` WHERE id=$2 AND archived_at IS NULL`, status, taskID)
+	return tag.RowsAffected() > 0, err
 }
 
+// UpdateStatus: archiviert oder inzwischen weg → ErrAlreadyClosed, Verknüpftes bleibt, wie es ist.
 func (r *Repository) UpdateStatus(ctx context.Context, id string, status Status, userID string) error {
-	err := r.SetStatusDirect(ctx, id, string(status), userID)
+	changed, err := r.setStatus(ctx, id, string(status))
+	if err = synclink.LinkedRefused(ctx, r.db, "task", id, userID, err); err == nil && !changed {
+		return ErrAlreadyClosed
+	}
 	if err == nil && taskLinker != nil && userID != "" {
 		taskLinker.OnTaskStatusChanged(ctx, id, string(status), userID)
 	}
@@ -357,10 +366,10 @@ func (s *Service) DeleteAction(ctx context.Context, taskID, id string) error {
 }
 func (s *Service) AddPendingPart(ctx context.Context, taskID string, in *AddPendingPartInput, userID string) (*PendingPart, error) {
 	if in.PartID == "" || in.StorageNodeID == "" {
-		return nil, fmt.Errorf("ersatzteil und lagerort sind pflicht")
+		return nil, fmt.Errorf("Ersatzteil und Lagerort sind Pflicht")
 	}
 	if in.Qty <= 0 {
-		return nil, fmt.Errorf("menge muss größer als 0 sein")
+		return nil, fmt.Errorf("Menge muss größer als 0 sein")
 	}
 	if invService != nil {
 		// Reservierung: Menge wird sofort vom Lagerort abgebucht
@@ -451,13 +460,13 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 		return err
 	}
 	if !noPartsNeeded && len(pendingParts) == 0 {
-		return fmt.Errorf(`bitte verwendete ersatzteile erfassen oder "keine teile benötigt" bestätigen`)
+		return fmt.Errorf(`bitte verwendete Ersatzteile erfassen oder "keine Teile benötigt" bestätigen`)
 	}
 	// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
 	// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 	if invService != nil {
 		if err := invService.ConsumeReservations(ctx, "task", taskID); err != nil {
-			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
+			return fmt.Errorf("Reservierungen konnten nicht verbucht werden: %w", err)
 		}
 	}
 	// Merkliste leeren, Teile buchen (Warenausgang) und die Aufgabe abschließen in EINER
@@ -500,7 +509,7 @@ func (s *Service) resolveFrom(ctx context.Context, taskID, from, resolution, roo
 				StorageNodeID: pp.StorageNodeID, Reference: "Aufgabe " + taskID, TaskID: taskID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
-				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
+				return fmt.Errorf("Buchung für Ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
 			booked = append(booked, m)
 		}

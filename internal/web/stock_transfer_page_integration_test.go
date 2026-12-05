@@ -7,6 +7,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -35,7 +36,7 @@ func (e *srEnv) postTransfer(uid string, f url.Values) *httptest.ResponseRecorde
 
 func (e *srEnv) cleanOnce(uids ...string) {
 	e.t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE path IN ('/inventory/transfer', '/inventory/book') AND user_id = ANY($1::uuid[])`, uids)
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE path IN ('/inventory/transfer', '/inventory/book', '/inventory/transfer:closed', '/inventory/book:closed') AND user_id = ANY($1::uuid[])`, uids)
 	})
 }
 
@@ -46,6 +47,7 @@ func TestStockTransferWebBooks(t *testing.T) {
 	e.stock(p1, n1, 5)
 	e.stock(p2, n1, 2)
 	uid := e.person("uwbo", "inventory.book")
+	other, none := e.person("uwbo2", "inventory.book"), e.person("uwbo3", "inventory.view") // für „schon gebucht?“
 	e.warm()
 	e.cleanOnce(uid)
 
@@ -101,13 +103,32 @@ func TestStockTransferWebBooks(t *testing.T) {
 			t.Errorf("Einmal-Kennung für %s: %d Einträge", path, n)
 		}
 	}
+	// schon gebucht? – nur die eigene Kennung, Recht wie beim Buchen
+	onceState := func(who, query string) (int, string) {
+		w := e.serve("/inventory/book/once", e.h.MaterialBookOnceWeb, e.req("GET", "/inventory/book/once?"+query, who, nil))
+		var got struct{ State string }
+		_ = json.Unmarshal(w.Body.Bytes(), &got)
+		return w.Code, got.State
+	}
+	for _, c := range []struct {
+		who, query, want string
+		code             int
+	}{
+		{uid, "art=transfer&once=uw1-" + e.sfx, "done", 200}, {uid, "once=uw1-" + e.sfx, "done", 200},
+		{uid, "art=transfer&once=uw9-" + e.sfx, "open", 200}, {other, "art=transfer&once=uw1-" + e.sfx, "open", 200},
+		{none, "art=transfer&once=uw1-" + e.sfx, "", 403}, {uid, "art=transfer", "", 400},
+	} {
+		if code, got := onceState(c.who, c.query); code != c.code || got != c.want {
+			t.Errorf("schon gebucht? %s: %d %q, erwartet %d %q", c.query, code, got, c.code, c.want)
+		}
+	}
 
 	// Fehler: nichts gebucht, Eingaben bleiben, Kennung bleibt frei
 	f = transferForm("uw2-"+e.sfx, n1, n2, p1, "1", p2, "9")
 	f.Set("reference", "R1")
 	f.Set("notes", "N1")
 	w = e.postTransfer(uid, f)
-	if _, er = redirectMsg(t, w); !strings.HasPrefix(er, "Position 2") || !strings.Contains(er, "nicht genug bestand") || e.stockAt(p1, n1) != 3 {
+	if _, er = redirectMsg(t, w); !strings.HasPrefix(er, "Position 2") || !strings.Contains(er, "nicht genug Bestand") || e.stockAt(p1, n1) != 3 {
 		t.Errorf("zu viel: %q, Bestand %v", er, e.stockAt(p1, n1))
 	}
 	loc, _ = url.Parse(w.Header().Get("Location"))

@@ -133,7 +133,7 @@ func TestStockAPINoDBText(t *testing.T) {
 		check(b, a.apiDo(uid, "POST", "/inventory/book", b))
 	}
 	// fachliche Texte bleiben
-	if w := a.apiDo(uid, "POST", "/inventory/book", strings.Replace(book(`"type":"out"`), `"qty":1`, `"qty":11`, 1)); w.Code != 400 || !strings.Contains(w.Body.String(), "bestand") {
+	if w := a.apiDo(uid, "POST", "/inventory/book", strings.Replace(book(`"type":"out"`), `"qty":1`, `"qty":11`, 1)); w.Code != 400 || !strings.Contains(w.Body.String(), "Bestand") {
 		t.Errorf("zu wenig Bestand: HTTP %d %s", w.Code, w.Body.String())
 	}
 	// Abfragen auf unlesbare Daten: alle Lesewege

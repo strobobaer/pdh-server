@@ -284,7 +284,7 @@ func (r *Repository) SetStatusDirect(ctx context.Context, ticketID, status, user
 		}
 		query += `, resolved_at=COALESCE(resolved_at,NOW())` // archiviert erst der Tageslauf
 	}
-	query += ` WHERE id=$2`
+	query += ` WHERE id=$2 AND archived_at IS NULL` // Archiviertes wird nie mitgeändert
 	_, err := r.db.Exec(ctx, query, status, ticketID)
 	return synclink.LinkedRefused(ctx, r.db, "ticket", ticketID, userID, err)
 }

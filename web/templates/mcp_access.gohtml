@@ -5,6 +5,7 @@
 .mcp{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
 .mcp h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .mcp-note{font-size:var(--fs-sm);color:var(--muted)}
+.mcp-prop{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;margin:0}
 .mcp-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
 .mcp-new{border:1px solid var(--ok);background:var(--ok-soft);border-radius:var(--r-m);padding:var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-2)}
 .mcp-key{display:flex;gap:var(--sp-2);flex-wrap:wrap}
@@ -32,6 +33,8 @@
   <h1><i class="ti ti-plug-connected"></i> {{t "KI-Zugang (MCP)"}}</h1>
   <p class="mcp-note">{{t "KI-Werkzeuge wie Claude Desktop oder Claude Code können das PDH über das Model Context Protocol (MCP) abfragen – Störungen, Tickets, Aufgaben, Wartung, Anlagen, Ersatzteile und Messwerte. Sie sehen genau das, was du im PDH sehen darfst. Mit einem Schlüssel „nur lesen“ können sie nichts ändern."}}</p>
   {{if .CanWrite}}<p class="mcp-note">{{t "Mit einem Schlüssel „lesen und schreiben“ dürfen sie zusätzlich Zuordnungen und Abgleich-Entwürfe anlegen und testen – mit deinen Rechten. Scharf schaltet und bestätigt immer ein Mensch im PDH. Jeder schreibende Aufruf wird protokolliert."}}</p>{{end}}
+  <p class="mcp-prop"><a class="btn" href="/ki-vorschlaege"><i class="ti ti-sparkles"></i> {{t "KI-Vorschläge"}}</a>
+    <span class="mcp-note">{{if .ProposalsErr}}{{t "Die Zahl der offenen Vorschläge ist gerade nicht lesbar."}}{{else}}{{t "Offene Vorschläge, die du ansehen darfst"}}: <b data-ki-open>{{.Proposals}}</b>{{end}}</span></p>
   {{if .Msg}}<div class="mcp-msg" role="status">{{.Msg}}</div>{{end}}
   {{if .ReadErr}}<div class="mcp-msg" role="status"><i class="ti ti-alert-circle"></i> {{t "Zugangsschlüssel sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>{{end}}
 

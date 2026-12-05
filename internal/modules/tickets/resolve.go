@@ -374,14 +374,14 @@ func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, r
 		return err
 	}
 	if !noPartsNeeded && len(pendingParts) == 0 {
-		return fmt.Errorf(`bitte verwendete ersatzteile erfassen oder "keine teile benötigt" bestätigen`)
+		return fmt.Errorf(`bitte verwendete Ersatzteile erfassen oder "keine Teile benötigt" bestätigen`)
 	}
 
 	// Reservierungen sind bereits abgebucht und werden nur noch zum Verbrauch
 	// (bedingt auf „reserviert“, ein zweiter Aufruf ändert nichts mehr)
 	if invService != nil {
 		if err := invService.ConsumeReservations(ctx, "ticket", ticketID); err != nil {
-			return fmt.Errorf("reservierungen konnten nicht verbucht werden: %w", err)
+			return fmt.Errorf("Reservierungen konnten nicht verbucht werden: %w", err)
 		}
 	}
 	// Merkliste leeren, Teile buchen und Ticket abschließen in EINER Transaktion: ganz
@@ -423,7 +423,7 @@ func (s *Service) resolveFrom(ctx context.Context, ticketID, from, resolution, r
 				StorageNodeID: pp.StorageNodeID, Reference: "Ticket " + ticketID, TicketID: ticketID,
 			}, pp.CreatedBy)
 			if bookErr != nil {
-				return fmt.Errorf("buchung für ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
+				return fmt.Errorf("Buchung für Ersatzteil \"%s\" fehlgeschlagen: %w", pp.PartName, bookErr)
 			}
 			booked = append(booked, m)
 		}
@@ -486,10 +486,10 @@ func (s *Service) DeleteAction(ctx context.Context, ticketID, id string) error {
 }
 func (s *Service) AddPendingPart(ctx context.Context, ticketID string, in *AddPendingPartInput, userID string) (*PendingPart, error) {
 	if in.PartID == "" || in.StorageNodeID == "" {
-		return nil, fmt.Errorf("ersatzteil und lagerort sind pflicht")
+		return nil, fmt.Errorf("Ersatzteil und Lagerort sind Pflicht")
 	}
 	if in.Qty <= 0 {
-		return nil, fmt.Errorf("menge muss größer als 0 sein")
+		return nil, fmt.Errorf("Menge muss größer als 0 sein")
 	}
 	if invService != nil {
 		// Reservierung: Menge wird sofort vom Lagerort abgebucht

@@ -152,7 +152,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 	if out = x.page(ben, "/inventory/stocktake", 200); !strings.Contains(out, path) || !strings.Contains(out, "0 von 4 gezählt") {
 		t.Error("offene Inventur fehlt in der Übersicht der zweiten Person")
 	}
-	if w := x.do(ben, "POST", "/inventory/stocktake", url.Values{"loc": {n1}}, nil); !strings.Contains(w.Header().Get("Location"), "laufende+inventur") {
+	if w := x.do(ben, "POST", "/inventory/stocktake", url.Values{"loc": {n1}}, nil); !strings.Contains(w.Header().Get("Location"), "laufende+Inventur") {
 		t.Errorf("zweite Inventur am selben Ort: %s", w.Header().Get("Location"))
 	}
 
@@ -195,7 +195,7 @@ func TestStocktakeWebFlow(t *testing.T) {
 	if !old.Reload || old.Closed || old.Row != empty || !strings.Contains(old.Error, "inzwischen jemand geändert") || !strings.Contains(old.Error, "IW-F2 ") {
 		t.Errorf("veraltete Seite: %+v", old)
 	}
-	if bad := x.json("doppelt ergänzen", anna, path+"/items", map[string]string{"node": n2, "part": p3}, 400); !strings.Contains(bad.Error, "schon in der zählliste") {
+	if bad := x.json("doppelt ergänzen", anna, path+"/items", map[string]string{"node": n2, "part": p3}, 400); !strings.Contains(bad.Error, "schon in der Zählliste") {
 		t.Errorf("doppelt: %+v", bad)
 	}
 	x.json("ergänztes Teil zählen", anna, path+"/counts", stItems(stocktakeCount{ID: empty, Seen: p3, Qty: "1"}), 200)
@@ -333,7 +333,7 @@ func TestStocktakeWebScope(t *testing.T) {
 		t.Error("Recht überall: Name fehlt")
 	}
 	// fremdes Teil ergänzen
-	if bad := x.json("fremdes Teil", onlyA, path+"/items", map[string]string{"node": inA, "part": foreign}, 400); !strings.Contains(bad.Error, "ersatzteil gibt es nicht") || strings.Contains(bad.Error, "Fremd") {
+	if bad := x.json("fremdes Teil", onlyA, path+"/items", map[string]string{"node": inA, "part": foreign}, 400); !strings.Contains(bad.Error, "Ersatzteil gibt es nicht") || strings.Contains(bad.Error, "Fremd") {
 		t.Errorf("fremdes Teil: %+v", bad)
 	}
 
@@ -415,7 +415,7 @@ func TestStocktakeWebCreateErrors(t *testing.T) {
 		}
 	}
 	x.create(uid, n)
-	if _, er := redirectMsg(t, x.do(uid, "POST", "/inventory/stocktake", url.Values{"loc": {n}}, nil)); !strings.Contains(er, "laufende inventur") {
+	if _, er := redirectMsg(t, x.do(uid, "POST", "/inventory/stocktake", url.Values{"loc": {n}}, nil)); !strings.Contains(er, "laufende Inventur") {
 		t.Errorf("zweite Inventur: %q", er)
 	}
 }

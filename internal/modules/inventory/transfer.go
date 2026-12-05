@@ -48,10 +48,10 @@ func roundQty(q float64) float64 { return math.Round(q*1000) / 1000 }
 // dann Lagerplätze sortiert nach (Teil, Ort). Ob der Bestand reicht, steht bei checkTransferStock.
 func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID string, opts TransferOpts) (string, []*StockMovement, error) {
 	if len(items) == 0 {
-		return "", nil, errors.New("keine position")
+		return "", nil, errors.New("keine Position")
 	}
 	if len(items) > MaxTransferItems {
-		return "", nil, fmt.Errorf("höchstens %d positionen je umbuchung", MaxTransferItems)
+		return "", nil, fmt.Errorf("höchstens %d Positionen je Umbuchung", MaxTransferItems)
 	}
 	items = append([]TransferItem(nil), items...) // die Eingabe des Aufrufers bleibt unverändert
 	var parts, nodes []string                     // ohne Doppelte, sortiert
@@ -68,13 +68,13 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 		for n, f := range []struct {
 			id   *string
 			name string
-		}{{&it.PartID, "ersatzteil"}, {&it.FromNodeID, "quell-lagerort"}, {&it.ToNodeID, "ziel-lagerort"}} {
+		}{{&it.PartID, "Ersatzteil"}, {&it.FromNodeID, "Quell-Lagerort"}, {&it.ToNodeID, "Ziel-Lagerort"}} {
 			u, err := uuid.Parse(normID(*f.id))
 			switch {
 			case err == nil:
 				*f.id = u.String()
 			case n == 0:
-				return "", nil, fmt.Errorf("position %d: %s fehlt oder ist ungültig", i+1, f.name)
+				return "", nil, fmt.Errorf("Position %d: %s fehlt oder ist ungültig", i+1, f.name)
 			case badNode == "":
 				badPos, badNode = i, f.name
 			}
@@ -102,9 +102,9 @@ func (s *Service) Transfer(ctx context.Context, items []TransferItem, userID str
 	}
 	fail := func(i int, err error) error {
 		if no := numbers[items[i].PartID]; no != "" {
-			return fmt.Errorf("position %d (%s): %w", i+1, no, err)
+			return fmt.Errorf("Position %d (%s): %w", i+1, no, err)
 		}
-		return fmt.Errorf("position %d: %w", i+1, err)
+		return fmt.Errorf("Position %d: %w", i+1, err)
 	}
 	if badNode != "" {
 		return "", nil, fail(badPos, fmt.Errorf("%s fehlt oder ist ungültig", badNode))
@@ -196,16 +196,16 @@ func partNumbers(ctx context.Context, tx pgx.Tx, parts []string) (map[string]str
 // checkTransferItem prüft eine Position für sich und rundet ihre Menge (roundQty).
 func checkTransferItem(it *TransferItem, numbers map[string]string) error {
 	if _, ok := numbers[it.PartID]; !ok {
-		return errors.New("ersatzteil nicht gefunden")
+		return errors.New("Ersatzteil nicht gefunden")
 	}
 	if it.FromNodeID == it.ToNodeID {
-		return errors.New("quell- und ziel-lagerort sind gleich")
+		return errors.New("Quell- und Ziel-Lagerort sind gleich")
 	}
 	if err := checkQty(it.Qty); err != nil {
 		return err
 	}
 	if it.Qty = roundQty(it.Qty); it.Qty <= 0 {
-		return errors.New("menge muss größer als 0 sein")
+		return errors.New("Menge muss größer als 0 sein")
 	}
 	return nil
 }
@@ -242,13 +242,13 @@ func checkTransferNodes(ctx context.Context, tx pgx.Tx, items []TransferItem, no
 		to, okTo := known[it.ToNodeID]
 		switch {
 		case !okFrom:
-			return i, errors.New("quell-lagerort nicht gefunden")
+			return i, errors.New("Quell-Lagerort nicht gefunden")
 		case !okTo || !to.active:
-			return i, errors.New("ziel-lagerort nicht gefunden")
+			return i, errors.New("Ziel-Lagerort nicht gefunden")
 		case from.counting:
-			return i, errors.New("der quell-lagerort ist aktuell durch eine laufende inventur gesperrt")
+			return i, errors.New("der Quell-Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 		case to.counting:
-			return i, errors.New("der ziel-lagerort ist aktuell durch eine laufende inventur gesperrt")
+			return i, errors.New("der Ziel-Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 		}
 	}
 	return 0, nil
@@ -300,7 +300,7 @@ func checkTransferStock(items []TransferItem, stock map[stockKey]float64) (int, 
 		from := stockKey{it.PartID, it.FromNodeID}
 		free := roundQty(math.Min(left[from], supplyOf(items, stock, from)))
 		if it.Qty > free {
-			return i, fmt.Errorf("nicht genug bestand am quell-lagerort (verfügbar: %s)", fmtQty(free))
+			return i, fmt.Errorf("nicht genug Bestand am Quell-Lagerort (verfügbar: %s)", fmtQty(free))
 		}
 		left[from] -= it.Qty
 	}

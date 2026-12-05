@@ -274,9 +274,9 @@ func (h *Handler) stockAPIReq(r *http.Request) (req *http.Request, code int, msg
 const stocktakeCheckTimeout = 10 * time.Second
 
 const (
-	stocktakeNoPerm    = "keine berechtigung (lager buchen)"
-	stocktakeNoBook    = "für einen lagerort dieser inventur fehlt das recht zum buchen"
-	stocktakeNoCorrect = "für das buchen der inventur fehlt das recht bestandskorrektur"
+	stocktakeNoPerm    = "keine Berechtigung (Lager buchen)"
+	stocktakeNoBook    = "für einen Lagerort dieser Inventur fehlt das Recht zum Buchen"
+	stocktakeNoCorrect = "für das Buchen der Inventur fehlt das Recht Bestandskorrektur"
 )
 
 // stocktakeAccess: Person der Anfrage und Abteilungen der Lagerorte einer Inventur – samt
@@ -290,13 +290,13 @@ func (h *Handler) stocktakeAccess(r *http.Request, nodeIDs []string) (req *http.
 		return nil, nil, http.StatusForbidden, stocktakeNoPerm
 	}
 	if getUser(req).IsSystemUser {
-		return nil, nil, http.StatusForbidden, "eine inventur gibt es am terminal nicht"
+		return nil, nil, http.StatusForbidden, "eine Inventur gibt es am Terminal nicht"
 	}
 	var ids []string
 	seen := map[string]bool{}
 	for _, id := range nodeIDs {
 		if !bareUUIDRe.MatchString(id) {
-			return nil, nil, http.StatusBadRequest, "ungültiger lagerort"
+			return nil, nil, http.StatusBadRequest, "ungültiger Lagerort"
 		}
 		if id = strings.ToLower(id); !seen[id] { // wie die Kennungen in depts
 			seen[id] = true
@@ -305,7 +305,7 @@ func (h *Handler) stocktakeAccess(r *http.Request, nodeIDs []string) (req *http.
 	}
 	depts, ok := h.recordDepartmentsBatch(req.Context(), "storage", ids)
 	if !ok {
-		return nil, nil, http.StatusInternalServerError, "abteilungen der lagerorte nicht lesbar"
+		return nil, nil, http.StatusInternalServerError, "Abteilungen der Lagerorte nicht lesbar"
 	}
 	for _, id := range ids {
 		if !h.hasPermIn(req, "inventory.book", depts[id]) {
@@ -347,14 +347,14 @@ func (h *Handler) InventoryStocktakeBookAllowed(r *http.Request, nodeIDs []strin
 	pairDepts, err := h.bookDeptsForPairs(ctx, pairs)
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("abteilungen der inventur-zeilen laden")
-		return http.StatusInternalServerError, "abteilungen der inventur nicht lesbar"
+		return http.StatusInternalServerError, "Abteilungen der Inventur nicht lesbar"
 	}
 	for _, p := range pairs {
 		if !h.hasPermIn(req, "inventory.correct", pairDepts[p]) {
 			return http.StatusForbidden, stocktakeNoCorrect
 		}
 		if !h.hasPermIn(req, "inventory.book", pairDepts[p]) {
-			return http.StatusForbidden, "für ein teil dieser inventur fehlt das recht zum buchen"
+			return http.StatusForbidden, "für ein Teil dieser Inventur fehlt das Recht zum Buchen"
 		}
 	}
 	return 0, ""
@@ -369,7 +369,7 @@ func (h *Handler) InventoryStocktakePartsAllowed(r *http.Request, partIDs []stri
 	if code != 0 {
 		return -1, code, msg
 	}
-	const missing = "das ersatzteil gibt es nicht, oder für seine abteilung fehlt das recht zum buchen"
+	const missing = "das Ersatzteil gibt es nicht, oder für seine Abteilung fehlt das Recht zum Buchen"
 	ids := make([]string, len(partIDs))
 	var valid []string
 	for i, id := range partIDs {
@@ -384,7 +384,7 @@ func (h *Handler) InventoryStocktakePartsAllowed(r *http.Request, partIDs []stri
 	}
 	if err != nil {
 		componentLog("lager").Error().Err(err).Msg("teile der inventur laden")
-		return -1, http.StatusInternalServerError, "ersatzteile nicht lesbar"
+		return -1, http.StatusInternalServerError, "Ersatzteile nicht lesbar"
 	}
 	for i, id := range ids {
 		if !visible[id] {
