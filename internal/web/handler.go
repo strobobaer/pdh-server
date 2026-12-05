@@ -369,9 +369,9 @@ type Handler struct {
 	verifyFn          func(hash, pw string) bool                                        // nur Tests: Passwortvergleich; nil → Standardvergleich
 	authLock          keyedLock                                                         // Passwortprüfung je Absender und Konto nacheinander (auth_serial.go)
 	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
-	loginRFIDFn       func(ctx context.Context, uid string) (string, *users.User, error)
-	mirrorAdminFn     func(*http.Request) bool                           // nil → canServerConfig (Tests)
-	userByIDFn        func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
+	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
+	mirrorAdminFn     func(*http.Request) bool                                          // nil → canServerConfig (Tests)
+	userByIDFn        func(context.Context, string) (*users.User, error)                // nil → users.GetByID (Tests)
 	db                *pgxpool.Pool
 	throttleOnce      sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem       *memThrottle
@@ -2731,21 +2731,28 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Keine Karte erkannt"))
 		return
 	}
-	loginRFID := h.loginRFIDFn // Tests; nil → users.LoginByRFID
-	if loginRFID == nil {
-		loginRFID = h.users.LoginByRFID
-	}
-	token, user, err := loginRFID(r.Context(), uid)
-	if err != nil {
-		authLog(r, false, "rfid", "Karte "+maskUID(uid), "", "", err.Error())
-		d := h.loginDataFor(r, "Unbekannte Karte")
+	// Ort, Bremse und Nachschlagen in einer Prüfung (auth_check.go); das Protokoll hat checkCard geschrieben.
+	out := h.checkCard(r, uid, "rfid")
+	if !out.OK {
+		msg := "Unbekannte Karte"
+		if out.Place() || out.Blocked() || out.Down() {
+			msg = out.Text(h.requestLang(r))
+		}
+		d := h.loginDataFor(r, msg)
 		if n := loginNext(r.FormValue("next")); n != "/" {
 			d.Next = n
 		}
 		h.render(w, "login", d)
 		return
 	}
+	user := out.User
 	if h.mirrorLoginRefused(w, r, user, "rfid", "Karte "+maskUID(uid)) {
+		return
+	}
+	token, err := h.issueSession(user, "card", out.Origin)
+	if err != nil {
+		authLog(r, false, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
+		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
@@ -4513,12 +4520,26 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
 		return
 	}
-	overrideUser, err := h.users.GetByRFID(r.Context(), uid)
-	if err != nil {
-		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
+	// Ort, Bremse und Nachschlagen in einer Prüfung; Fehlschläge hat checkCard schon protokolliert.
+	out := h.checkCard(r, uid, "override-rfid")
+	if !out.OK {
+		switch {
+		case out.Place():
+			http.Redirect(w, r, "/?override_error=karte_ort", http.StatusFound)
+		case out.Blocked():
+			http.Redirect(w, r, "/?override_error=gebremst", http.StatusFound)
+		case out.Down():
+			http.Redirect(w, r, "/?override_error=token", http.StatusFound)
+		default:
+			http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
+		}
 		return
 	}
+	overrideUser := out.User
+	ovLogin := "Karte " + maskUID(uid)
+	ovName := strings.TrimSpace(overrideUser.FirstName + " " + overrideUser.LastName)
 	if !h.rbac.HasPermissionForUser(overrideUser.ID, string(overrideUser.Role), "system.override") {
+		authLog(r, false, "override-rfid", ovLogin, overrideUser.ID, ovName, "keine_berechtigung")
 		http.Redirect(w, r, "/?override_error=keine_berechtigung", http.StatusFound)
 		return
 	}
@@ -4528,14 +4549,16 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
-	tokenStr, err := h.users.IssueToken(overrideUser, overrideTTL, map[string]interface{}{"override": true})
+	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "card", out.Origin, map[string]interface{}{"override": true})
 	if err != nil {
+		authLog(r, false, "override-rfid", ovLogin, overrideUser.ID, ovName, "token")
 		http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	authLog(r, true, "override-rfid", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 

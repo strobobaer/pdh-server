@@ -44,6 +44,9 @@ type GlobalDashboardData struct {
 	// Actors: Instandhaltung/IT zur Auswahl „Wer führt aus?“ – leer, wenn an
 	// diesem Gerät die RFID-Karte Pflicht ist (global_dashboard_actor.go)
 	Actors []UserOption `json:"actors"`
+	// Self: Von hier sind Karte und Auswahl nicht erlaubt; es handelt die angemeldete Person
+	// selbst (Instandhaltung/IT) – das Formular fragt dann weder Karte noch Person.
+	Self bool `json:"self"`
 }
 
 func (h *Handler) GlobalDashboardRoutes() chi.Router {
@@ -499,6 +502,8 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 
 	if h.boardPickAllowed(r) {
 		data.Actors = h.boardActors(ctx)
+	} else if ok, _ := h.cardPlaceOK(r); !ok {
+		data.Self = h.boardSelf(r) != nil
 	}
 
 	infraRows, err := h.db.Query(ctx, `

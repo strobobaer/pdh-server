@@ -627,6 +627,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   const actorSelect = document.getElementById('actor-id');
   const rfidInput = document.getElementById('rfid-uid');
   let pickActor = true; // Liste statt Karte (Server: /global/data liefert actors)
+  let selfActor = false; // Karte und Liste hier nicht erlaubt: die angemeldete Person handelt selbst (Server: self)
   const loadState = document.getElementById('load-state');
 
   // ── Öffnen: angemeldet direkt, sonst erst RFID-Karte (Kurzzugang, /global/open)
@@ -703,15 +704,15 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     pickActor = !!(actors && actors.length);
     fillSelect(actorSelect, actors, 'Person auswählen …');
     document.getElementById('actor-field').classList.toggle('hidden', !pickActor);
-    document.getElementById('rfid-field').classList.toggle('hidden', pickActor);
+    document.getElementById('rfid-field').classList.toggle('hidden', pickActor || selfActor);
     actorSelect.required = pickActor;
-    rfidInput.required = !pickActor;
+    rfidInput.required = !pickActor && !selfActor;
   }
   // Annehmen: wer annimmt, ist vorgeschlagen zuständig
   actorSelect.addEventListener('change', function(){
     if(current && current.action === 'accept' && !workerSelect.value && actorSelect.value) workerSelect.value = actorSelect.value;
   });
-  function actorPayload(){ return pickActor ? {user_id: actorSelect.value} : {rfid_uid: rfidInput.value.trim()}; }
+  function actorPayload(){ return selfActor ? {} : (pickActor ? {user_id: actorSelect.value} : {rfid_uid: rfidInput.value.trim()}); }
 
   // ── Zeitstrahl: frappe-gantt, identisch zum Dashboard der angemeldeten
   // Nutzer (dashboard.gohtml) - inklusive Drag-to-Reschedule und
@@ -1269,7 +1270,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     workerSelect.required = action === 'accept';
     editActions.classList.add('hidden');
     form.classList.remove('hidden');
-    (pickActor ? actorSelect : rfidInput).focus();
+    if(!selfActor) (pickActor ? actorSelect : rfidInput).focus();
   }
 
   // Fertig: Karte pruefen lassen, dann den Assistenten mit dem Token dieser Person oeffnen
@@ -1325,6 +1326,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   function render(data){
     latestData = data;
     setOptions(data.workers || []);
+    selfActor = !!data.self;
     setActors(data.actors || []);
     document.getElementById('item-count').textContent = data.items.length + (data.items.length === 1 ? ' Eintrag' : ' Einträge');
     dashGanttItems = (data.gantt_items || []).map(function(t){

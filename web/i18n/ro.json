@@ -2281,5 +2281,7 @@
  "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "O rețea cu bifă are nevoie de cel puțin un interval de adrese.",
  "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.": "Prea multe încercări eșuate. Încearcă din nou peste %d minute.",
  "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Autentificarea nu este posibilă momentan. Încearcă din nou mai târziu.",
- "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Prea multe încercări eșuate. Încearcă din nou mai târziu."
+ "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Prea multe încercări eșuate. Încearcă din nou mai târziu.",
+ "Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.": "Autentificarea cu cardul nu este posibilă de aici – te rugăm să te autentifici cu parola.",
+ "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Te rugăm să te autentifici – de aici nu merge cu card sau cu selecție."
 }

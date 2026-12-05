@@ -28,6 +28,8 @@ const (
 	authBad  = "falsch" // Zugangsdaten stimmen nicht
 	authWait = "gebremst"
 	authDown = "gestört" // Bremse nicht lesbar oder nicht schreibbar
+	// authPlace: Karte oder Namensauswahl sind von dieser Stelle aus nicht erlaubt (auth_card.go).
+	authPlace = "ort"
 )
 
 // authReasonQueue: zu viele Wartende an Absender oder Konto, oder die Anfrage wurde abgebrochen.
@@ -41,7 +43,7 @@ type authOutcome struct {
 	Wait   time.Duration // bei Sperre: so lange noch
 	Msg    string        // für die Person (deutsch; Text(lang) übersetzt)
 	Reason string        // fürs Protokoll
-	Kind   string        // "", authBad, authWait oder authDown
+	Kind   string        // "", authBad, authWait, authDown oder authPlace
 }
 
 // Blocked: abgelehnt wegen Sperre.
@@ -49,6 +51,9 @@ func (a authOutcome) Blocked() bool { return a.Kind == authWait }
 
 // Down: abgelehnt, weil die Bremse nicht arbeiten konnte.
 func (a authOutcome) Down() bool { return a.Kind == authDown }
+
+// Place: abgelehnt, weil Karte oder Auswahl von dieser Stelle aus nicht erlaubt sind.
+func (a authOutcome) Place() bool { return a.Kind == authPlace }
 
 // waitMinutes: Wartezeit in ganzen Minuten, aufgerundet, mindestens 1.
 func waitMinutes(d time.Duration) int {
@@ -66,6 +71,8 @@ func (a authOutcome) Text(lang string) string {
 		return tr(lang, "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.", waitMinutes(a.Wait))
 	case authDown:
 		return tr(lang, "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.")
+	case authPlace:
+		return tr(lang, msgCardPlace)
 	}
 	return tr(lang, "Ungültige Anmeldedaten")
 }
@@ -117,6 +124,28 @@ func (h *Handler) checkCurrentPassword(r *http.Request, u *users.User, current s
 	return h.verifyPassword(r, "", current, "passwort-aendern", func(context.Context) *users.User { return u })
 }
 
+// authReject füllt ein abgelehntes Ergebnis und schreibt genau einen Protokolleintrag (ohne Passwort
+// und ohne Kartennummer – identifier ist bei Karten schon maskiert).
+func authReject(r *http.Request, out authOutcome, method, identifier, kind, reason string, wait time.Duration, u *users.User) authOutcome {
+	out.OK, out.Kind, out.Reason, out.Wait, out.User = false, kind, reason, wait, nil
+	switch kind {
+	case authWait:
+		out.Msg = fmt.Sprintf(msgAuthWait, waitMinutes(wait))
+	case authDown:
+		out.Msg = msgAuthDown
+	case authPlace:
+		out.Msg = msgCardPlace
+	default:
+		out.Msg = msgAuthBad
+	}
+	uid, name := "", ""
+	if u != nil {
+		uid, name = u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName)
+	}
+	authLog(r, false, method, identifier, uid, name, reason)
+	return out
+}
+
 func (h *Handler) verifyPassword(r *http.Request, identifier, password, method string, resolve func(context.Context) *users.User) authOutcome {
 	ctx := r.Context()
 	o := h.requestOrigin(r)
@@ -125,21 +154,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	skey := senderKey(o.Addr)
 
 	reject := func(kind, reason string, wait time.Duration, u *users.User) authOutcome {
-		out.Kind, out.Reason, out.Wait, out.User = kind, reason, wait, nil
-		switch kind {
-		case authWait:
-			out.Msg = fmt.Sprintf(msgAuthWait, waitMinutes(wait))
-		case authDown:
-			out.Msg = msgAuthDown
-		default:
-			out.Msg = msgAuthBad
-		}
-		uid, name := "", ""
-		if u != nil {
-			uid, name = u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName)
-		}
-		authLog(r, false, method, identifier, uid, name, reason)
-		return out
+		return authReject(r, out, method, identifier, kind, reason, wait, u)
 	}
 
 	// 0. Je Absender und je Konto nacheinander (immer erst Absender, dann Konto): Sonst kämen viele
@@ -150,7 +165,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		return reject(authWait, authReasonQueue, time.Minute, nil)
 	}
 	defer relS()
-	now := h.authNow()
+	now := h.authNow() // für die Absender-Prüfung; nach dem Warten auf die Konto-Sperre neu gelesen
 
 	// 1. Absender gesperrt? Dann weder nachschlagen noch vergleichen noch zählen.
 	until, err := store.Blocked(ctx, skey, now)
@@ -174,6 +189,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		return reject(authWait, authReasonQueue, time.Minute, u)
 	}
 	defer relA()
+	now = h.authNow() // Das Warten auf die Konto-Sperre kann dauern: die Zeit dahinter gilt für Prüfung und Zählen.
 	until, err = store.Blocked(ctx, akey, now)
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
@@ -228,6 +244,80 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	res := reject(authBad, reason, 0, u)
 	res.Wait = wait // für Retry-After; die Antwort bleibt „ungültig“, erst der nächste Versuch wird gebremst
 	return res
+}
+
+func (h *Handler) cardLookup(ctx context.Context, uid string) (*users.User, error) {
+	if h.cardLookupFn != nil {
+		return h.cardLookupFn(ctx, uid)
+	}
+	return h.users.GetByRFID(ctx, uid)
+}
+
+// checkCard prüft eine Karte für Anmeldung, Override, Terminal und Leitstand: erst der Ort
+// (cardPlaceRule), dann – je Absender nacheinander – die Sperre des Absenders, dann das
+// Nachschlagen. Eine unbekannte, inaktive oder einem Systembenutzer gehörende Karte zählt als
+// Fehlversuch des Absenders und gibt immer dieselbe Antwort (msgCardUnknown); sonst ließen sich
+// Kartennummern in einem Stoß raten. Ein Konto gibt es dabei nicht, also keine Konto-Sperre.
+// Jeder abgelehnte Ausgang schreibt genau einen Protokolleintrag (Kartennummer nur maskiert); den
+// erfolgreichen schreibt der Weg selbst. method z. B. "rfid", "override-rfid", "rfid-terminal".
+func (h *Handler) checkCard(r *http.Request, uid, method string) authOutcome {
+	ctx := r.Context()
+	o := h.requestOrigin(r)
+	out := authOutcome{Origin: o}
+	login := "Karte " + maskUID(uid)
+	reject := func(kind, reason string, wait time.Duration) authOutcome {
+		res := authReject(r, out, method, login, kind, reason, wait, nil)
+		if kind == authBad {
+			res.Msg = msgCardUnknown
+		}
+		return res
+	}
+
+	// 1. Ort: Von hier ist eine Karte nicht erlaubt – ohne Nachschlagen, ohne Zählen.
+	if ok, _ := cardPlaceRule(h.authNets(ctx), o, h.pairedTerminal(r)); !ok {
+		return reject(authPlace, "karte: ort nicht erlaubt", 0)
+	}
+
+	// 2. Absender gesperrt? (nacheinander je Absender, derselbe Schlüssel wie bei Passwörtern)
+	store := h.authThrottle()
+	skey := senderKey(o.Addr)
+	rel, ok := h.authLock.acquire(ctx, skey)
+	if !ok {
+		return reject(authWait, authReasonQueue, time.Minute)
+	}
+	defer rel()
+	now := h.authNow()
+	until, err := store.Blocked(ctx, skey, now)
+	if err != nil {
+		componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
+		return reject(authDown, "bremse nicht lesbar", 0)
+	}
+	if until.After(now) {
+		return reject(authWait, "absender gesperrt", until.Sub(now))
+	}
+
+	// 3. Nachschlagen
+	u, err := h.cardLookup(ctx, uid)
+	if err != nil && !isNoRows(err) {
+		componentLog("auth").Error().Err(err).Str("verfahren", method).Msg("karte nachschlagen")
+		return reject(authDown, "karte nachschlagen", 0)
+	}
+	if err != nil || u == nil || !u.Active || u.IsSystemUser {
+		snd, ferr := store.FailSender(ctx, skey, now)
+		if ferr != nil {
+			componentLog("auth").Error().Err(ferr).Msg("bremse nicht schreibbar")
+			return reject(authDown, "bremse nicht schreibbar", 0)
+		}
+		var wait time.Duration
+		if snd.BlockedUntil.After(now) {
+			wait = snd.BlockedUntil.Sub(now)
+		}
+		res := reject(authBad, "karte unbekannt oder nicht zulässig", 0)
+		res.Wait = wait // für Retry-After; erst der nächste Versuch wird gebremst
+		return res
+	}
+	out.OK, out.User = true, u
+	return out
 }
 
 // authBrakeNotice meldet eine neue Sperre: Warnung im Protokoll und eine Nachricht an die

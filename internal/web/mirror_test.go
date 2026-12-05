@@ -770,11 +770,11 @@ func mirrorLoginHandler(admin bool) *Handler {
 		}
 		return u, nil
 	}
-	h.loginRFIDFn = func(_ context.Context, uid string) (string, *users.User, error) {
+	h.cardLookupFn = func(_ context.Context, uid string) (*users.User, error) {
 		if uid != "AB12" {
-			return "", nil, errors.New("unbekannt")
+			return nil, pgx.ErrNoRows
 		}
-		return "tok", u, nil
+		return u, nil
 	}
 	return h
 }
@@ -793,6 +793,7 @@ func TestMirrorLoginPostRuleC(t *testing.T) {
 			h := mirrorLoginHandler(admin)
 			req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(c.body))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.RemoteAddr = "10.10.20.5:4000" // Kartenanmeldung gilt nur im Kartennetz (auth_card.go)
 			rec := httptest.NewRecorder()
 			c.call(h, rec, req)
 			var tok bool

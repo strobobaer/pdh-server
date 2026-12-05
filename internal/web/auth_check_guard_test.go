@@ -21,15 +21,17 @@ func TestCredentialChecksCentral(t *testing.T) {
 		".GetByIdentifier(",
 		"h.users.Login(",
 		".ChangePassword(",
-		// Aufgabe 6 (Karten) ergänzt hier: ".LoginByRFID(" und ".GetByRFID(" – dann gehören auch die
-		// Kartenwege durch die zentrale Prüfung, und die Ausnahmen unten werden mit ihr festgelegt.
+		// Karten: Anmeldung, Override, Terminal und Leitstand gehen durch checkCard (Ort, Bremse je Absender)
+		".LoginByRFID(",
+		".GetByRFID(",
 	}
 	// Datei → Muster → Begründung
 	allowed := map[string]map[string]string{
 		"auth_check.go": {
 			"users.VerifyPassword": "die zentrale Prüfung",
 			"verifyFn":             "die zentrale Prüfung: einziger Aufrufer des Testvergleichs",
-			".GetByIdentifier(":     "die zentrale Prüfung: Konto nachschlagen",
+			".GetByIdentifier(":    "die zentrale Prüfung: Konto nachschlagen",
+			".GetByRFID(":          "die zentrale Prüfung der Karten (checkCard): Karte nachschlagen",
 		},
 		"handler.go": {
 			"verifyFn": "nur das Feld des Handlers für den Testvergleich (nil im Betrieb)",

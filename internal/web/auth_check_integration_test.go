@@ -205,7 +205,7 @@ func TestLoginPathsUseBrake(t *testing.T) {
 		t.Cleanup(func() { e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
 		e.must(h.saveTerminalLoginSettings(e.ctx, term, terminalLoginSettings{ManualLogin: loginPassword, PasswordButton: true}))
 		b, _ := json.Marshal(map[string]string{"kind": "password", "user": login, "password": "richtig"})
-		rec := cardHTTP(e, h, term, "/terminal/login", string(b))
+		rec := cardHTTPFrom(e, h, "192.0.2.1", term, "/terminal/login", string(b)) // von außen wie die anderen Wege dieses Tests
 		if rec.Code != http.StatusTooManyRequests || cardRows(e, term) != 0 {
 			t.Fatalf("%d %s (Sitzungen: %d)", rec.Code, rec.Body.String(), cardRows(e, term))
 		}

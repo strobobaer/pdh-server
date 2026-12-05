@@ -24,8 +24,13 @@ func (h *Handler) boardPickTerminalOnly(ctx context.Context) bool {
 	return h.db != nil && appsettings.GetInt(ctx, h.db, KeyBoardPickTerminalOnly, 0) == 1
 }
 
-// boardPickAllowed: darf an diesem Geraet aus der Liste gewaehlt werden?
+// boardPickAllowed: darf an diesem Geraet aus der Liste gewaehlt werden? Die Auswahl gilt nur an
+// den Stellen, an denen auch Karten erlaubt sind (cardPlaceOK): von ausserhalb kein Nachweis,
+// also auch keine Liste.
 func (h *Handler) boardPickAllowed(r *http.Request) bool {
+	if ok, _ := h.cardPlaceOK(r); !ok {
+		return false
+	}
 	if !h.boardPickTerminalOnly(r.Context()) {
 		return true
 	}
@@ -57,9 +62,26 @@ func (h *Handler) boardActors(ctx context.Context) []UserOption {
 	return out
 }
 
-// boardActor ermittelt die handelnde Person; how = "Auswahl" oder "Karte" (Protokoll).
+// boardSelf: Von dieser Stelle sind Karte und Auswahl nicht erlaubt (cardPlaceOK). Handeln darf
+// dann nur die angemeldete Person selbst, wenn sie zu Instandhaltung oder IT gehört.
+func (h *Handler) boardSelf(r *http.Request) *coreusers.User {
+	if u := h.sessionUser(r); boardActorEligible(u) {
+		return u
+	}
+	return nil
+}
+
+// boardActor ermittelt die handelnde Person; how = "Auswahl", "Karte" oder "Anmeldung" (Protokoll).
+// Nur an erlaubten Stellen gelten Auswahl und Karte; sonst handelt die angemeldete Person selbst.
 func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *coreusers.User, how string, err error) {
 	userID, rfidUID = strings.TrimSpace(userID), strings.TrimSpace(rfidUID)
+	lang := h.requestLang(r)
+	if ok, _ := h.cardPlaceOK(r); !ok {
+		if u := h.boardSelf(r); u != nil {
+			return u, "Anmeldung", nil
+		}
+		return nil, "", errors.New(tr(lang, msgBoardPlace))
+	}
 	switch {
 	case userID != "":
 		if !h.boardPickAllowed(r) {
@@ -71,11 +93,18 @@ func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *co
 		}
 		return u, "Auswahl", nil
 	case rfidUID != "":
-		_, u, e := h.users.LoginByRFID(r.Context(), rfidUID)
-		if e != nil || !boardActorEligible(u) {
+		// Ort, Bremse und Nachschlagen in einer Prüfung (auth_check.go); Fehlschläge dort protokolliert.
+		out := h.checkCard(r, rfidUID, "rfid-leitstand")
+		if out.Place() || out.Blocked() || out.Down() {
+			return nil, "", errors.New(out.Text(lang))
+		}
+		if !out.OK || !boardActorEligible(out.User) {
+			if out.OK { // gültige Karte, aber nicht Instandhaltung/IT
+				authLog(r, false, "rfid-leitstand", "Karte "+maskUID(rfidUID), out.User.ID, strings.TrimSpace(out.User.FirstName+" "+out.User.LastName), "karte nicht berechtigt")
+			}
 			return nil, "", errors.New("RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT")
 		}
-		return u, "Karte", nil
+		return out.User, "Karte", nil
 	}
 	if h.boardPickAllowed(r) {
 		return nil, "", errors.New("Bitte auswählen, wer die Aktion ausführt")

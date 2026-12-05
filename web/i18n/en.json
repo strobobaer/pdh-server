@@ -2281,5 +2281,7 @@
  "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "A network with a tick needs at least one address range.",
  "Zu viele Fehlversuche. Bitte in %d Minuten erneut versuchen.": "Too many failed attempts. Please try again in %d minutes.",
  "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Sign-in is not possible right now. Please try again later.",
- "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Too many failed attempts. Please try again later."
+ "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Too many failed attempts. Please try again later.",
+ "Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.": "Signing in with a card is not possible from here – please sign in with your password.",
+ "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Please sign in – from here, a card or selection is not possible."
 }

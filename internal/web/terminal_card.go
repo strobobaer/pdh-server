@@ -84,19 +84,26 @@ func (h *Handler) TerminalCard(w http.ResponseWriter, r *http.Request) {
 		cardFail(w, http.StatusTooManyRequests, msgCardTooMany)
 		return
 	}
-	p, err := h.users.GetByRFID(r.Context(), uid)
-	if err != nil && !isNoRows(err) {
-		componentLog("terminal").Error().Err(err).Msg("karte nachschlagen")
+	// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go), zusätzlich zur
+	// Grenze je Terminal. Fehlschläge hat checkCard schon protokolliert.
+	out := h.checkCard(r, uid, "rfid-terminal")
+	switch {
+	case out.Place():
+		cardFail(w, http.StatusForbidden, msgCardPlace)
+		return
+	case out.Blocked():
+		cardFail(w, http.StatusTooManyRequests, msgCardTooMany)
+		return
+	case out.Down():
 		cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
 		return
-	}
-	// Unbekannt, inaktiv (GetByRFID filtert) und Systembenutzer gelten gleich.
-	if err != nil || p == nil || !p.Active || p.IsSystemUser {
+	case !out.OK:
+		// Unbekannt, inaktiv und Systembenutzer gelten gleich.
 		cardFailLimit.fail(key, time.Now())
-		authLog(r, false, "rfid-terminal", "Karte "+maskUID(uid), "", "", "karte unbekannt oder nicht zulässig")
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": msgCardUnknown})
 		return
 	}
+	p := out.User
 	if err := h.cardSessionStart(r.Context(), term, p.ID); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("kartensitzung starten")
 		cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")

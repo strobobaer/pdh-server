@@ -127,6 +127,12 @@ func TestTerminalCardPersonCan(t *testing.T) {
 
 // cardHTTP: Router mit Karten- und Schoner-Routen; Nutzer im Kontext wie die Middleware.
 func cardHTTP(e *atEnv, h *Handler, termID, path, body string) *httptest.ResponseRecorder {
+	// Karten gelten nur im Kartennetz bzw. am gekoppelten Terminal (auth_card.go): eine private Adresse
+	return cardHTTPFrom(e, h, "10.10.20.5", termID, path, body)
+}
+
+// cardHTTPFrom wie cardHTTP, aber von der Adresse addr.
+func cardHTTPFrom(e *atEnv, h *Handler, addr, termID, path, body string) *httptest.ResponseRecorder {
 	r := chi.NewRouter()
 	h.terminalRoutes(r)
 	method := "POST"
@@ -135,6 +141,7 @@ func cardHTTP(e *atEnv, h *Handler, termID, path, body string) *httptest.Respons
 	}
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = addr + ":5000"
 	u, err := h.userByID(e.ctx, termID)
 	e.must(err)
 	req = req.WithContext(context.WithValue(req.Context(), "user", u))

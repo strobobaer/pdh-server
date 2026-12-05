@@ -116,6 +116,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Stimmt das Passwort nicht, erscheint „Ungültige Anmeldedaten“ – PDH sagt nie, ob es das Konto gibt.</li>
       <li>Nach mehreren falschen Passwörtern hintereinander musst du warten: „Zu viele Fehlversuche. Bitte in … Minuten erneut versuchen.“ Das gilt auch, wenn du jetzt das richtige Passwort eingibst. Versuche während der Wartezeit zählen nicht mit. Gibst du nach Ablauf wieder ein falsches Passwort ein, wartest du doppelt so lange – höchstens 15 Minuten.</li>
       <li>Aus dem Firmennetz und von außerhalb zählt PDH getrennt: Bist du von außen gesperrt, kannst du dich im Haus trotzdem anmelden.</li>
+      <li><b>Mit Karte</b> meldest du dich nur an erlaubten Stellen an (im Firmennetz bzw. in den Netzen, die der Administrator dafür freigegeben hat, und an gekoppelten Terminals). Von anderswo zeigt die Anmeldeseite statt des Kartenfeldes den Satz „Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.“ Auch viele unbekannte Karten hintereinander von demselben Gerät führen zu einer Wartezeit.</li>
       <li>Die Wartezeit trifft nur das Anmelden. Wer schon angemeldet ist, arbeitet weiter. Passwort vergessen? <b>Passwort vergessen?</b> unter dem Anmelden-Knopf schickt dir einen Link.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-download"></i> So installierst du das PDH als App</b>
@@ -408,7 +409,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-id-badge-2"></i> So öffnest du einen Vorgang am Leitstand</b>
     <ol class="hb-steps">
       <li>Einen Balken im Zeitstrahl doppelt antippen.</li>
-      <li>Ist am Leitstand niemand angemeldet, fragt er nach der <b>RFID-Karte</b>. Karte scannen, die Seite öffnet sich mit deinen Rechten.</li>
+      <li>Ist am Leitstand niemand angemeldet, fragt er nach der <b>RFID-Karte</b>. Karte scannen, die Seite öffnet sich mit deinen Rechten. Das geht nur an erlaubten Stellen (Firmennetz bzw. freigegebene Netze, gekoppelte Terminals); von anderswo meldest du dich zuerst mit deinem Konto an.</li>
       <li>Das ist <b>keine dauerhafte Anmeldung</b>: Oben rechts steht <b>Zurück zum Leitstand</b>. Der Zugang endet damit, bei Inaktivität (Override-Zeit unter <b>Core-Einstellungen → Auto-Logout</b>), beim Schließen des Browsers oder sobald jemand den Leitstand wieder aufruft.</li>
     </ol></div>
   <div class="hb-howto"><b><i class="ti ti-circle-check"></i> So meldest du am Leitstand fertig</b>
@@ -419,7 +420,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Fertig</b> schließt den Vorgang ab (Status „Gelöst“ bzw. „Erledigt“). <b>Geht noch weiter</b> speichert Zeit und Kommentar, der Vorgang steht dann auf <i>In Arbeit</i>.</li>
     </ol>
     Die Freigabe gilt nur für diesen einen Vorgang und höchstens 20 Minuten. Wer am Leitstand fertig melden darf (Instandhaltung und IT), darf dort auch abschließen – unabhängig vom Bearbeiten- und Abschluss-Recht seiner Rolle.<br>
-    <b>Nur am Terminal:</b> Ist unter <b>Core-Einstellungen → Leitstand: Wer führt aus?</b> „Personenauswahl nur am Terminal“ eingeschaltet, gibt es die Namensliste nur an angemeldeten Terminals. An allen anderen Geräten steht stattdessen das Feld <b>RFID-Karte</b> – dann wie früher die Karte scannen.</div>
+    <b>Nur am Terminal:</b> Ist unter <b>Core-Einstellungen → Leitstand: Wer führt aus?</b> „Personenauswahl nur am Terminal“ eingeschaltet, gibt es die Namensliste nur an angemeldeten Terminals. An allen anderen Geräten steht stattdessen das Feld <b>RFID-Karte</b> – dann wie früher die Karte scannen.<br>
+    <b>Von nicht erlaubten Stellen:</b> Karte und Namensliste gibt es nur an den Stellen, an denen Karten erlaubt sind (Firmennetz bzw. freigegebene Netze, gekoppelte Terminals). Von anderswo fragt der Leitstand weder Karte noch Namen: Ist jemand aus Instandhaltung oder IT angemeldet, handelt diese Person selbst; sonst erscheint „Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.“</div>
   <div class="hb-howto"><b><i class="ti ti-hourglass"></i> Was die Leitstand-Aktionen am Status ändern</b>
     <ul>
       <li><b>Annehmen</b> – Vorgang wird zugewiesen und steht auf <i>In Arbeit</i>. Als Zuständiger ist die Person vorgeschlagen, die ausführt.</li>
@@ -1311,6 +1313,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   </ul>
   <h3>Kartenleser und Kartensitzung</h3>
   <p>Ist am Terminal ein Kartenleser angeschlossen, meldet sich eine Person mit ihrer registrierten Karte an: Karte auflegen, dann zeigt das Terminal unten <b>Angemeldet: Name</b>. Die Kartensitzung endet nach <b>2 Minuten</b> ohne Berührung, mit dem Knopf <b>Abmelden</b> oder sobald das Terminal zum Bildschirmschoner zurückkehrt. Eine nicht registrierte Karte meldet niemanden an: das Terminal zeigt kurz <b>Karte nicht registriert</b>. Nach 10 unbekannten Karten innerhalb einer Minute bittet das Terminal, kurz zu warten. Der Kartenleser gehört zum gekoppelten Terminal; in einem normalen Browser gibt es ihn nicht.</p>
+  <p>Ein <b>gekoppeltes</b> Terminal darf Karten von überall melden, auch über einen anderen Weg als das Firmennetz. Hat der Administrator Karten auf das Tailnet beschränkt, nimmt PDH Karten nur von gekoppelten Terminals, die wirklich aus dem Tailnet kommen – auch dann, wenn die Anfrage eines Terminals im Firmennetz anderes behauptet. Ein gesperrtes oder entkoppeltes Terminal zählt nicht als gekoppelt. Wird eine Karte von einer nicht erlaubten Stelle gelesen, zeigt das Terminal „Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.“ Viele unbekannte Karten vom selben Absender hintereinander führen auch hier zu einer Wartezeit.</p>
   <h3>Anmeldung ohne Kartenleser</h3>
   <p>Mit Kartenleser bleibt die Karte der normale Weg; dazu zeigt das Terminal den Knopf <b>Mit Benutzer und Passwort</b> (je Terminal abschaltbar). Meldet das Terminal <b>keinen Kartenleser</b> oder einen gestörten Leser, gilt die <b>Anmeldeart</b> des Terminals. Sie wird am Systembenutzer des Terminals eingestellt:</p>
   <ul>
@@ -2961,7 +2964,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h3 id="hb-login-schutz"><i class="ti ti-shield-lock"></i> Schutz der Anmeldung</h3>
   <p>Jeder Weg, auf dem ein Passwort geprüft wird, geht durch dieselbe Prüfung: die Anmeldeseite, die Anmeldung während der Wartung, die Override-Anmeldung am Systembenutzer, „Mein Konto → Passwort ändern“ (das aktuelle Passwort), die Passwort-Anmeldung am Anlagenterminal und die Anmeldung an der Schnittstelle (<code>/api/v1/users/login</code>). So kann niemand durch einen anderen Weg ungebremst Passwörter durchprobieren.</p>
   <ul>
-    <li><b>Bremse je Konto:</b> Die ersten fünf falschen Passwörter kosten nur den Versuch. Danach muss man warten – erst 30 Sekunden, nach jeder weiteren Reihe von Fehlversuchen (also nach Ablauf der Wartezeit) doppelt so lange, höchstens 15 Minuten. Versuche während der Sperre zählen nicht mit. Wer das richtige Passwort eingibt, während die Sperre läuft, wird trotzdem abgewiesen. Eine richtige Anmeldung setzt den Zähler zurück, ebenso 24 Stunden ohne Fehlversuch.</li>
+    <li><b>Bremse je Konto:</b> Die ersten fünf falschen Passwörter kosten nur den Versuch. Danach muss man warten – erst 30 Sekunden. Gibt man nach Ablauf der Wartezeit wieder ein falsches Passwort ein, verdoppelt sich die Wartezeit, höchstens auf 15 Minuten. Versuche während der Sperre zählen nicht mit. Wer das richtige Passwort eingibt, während die Sperre läuft, wird trotzdem abgewiesen. Eine richtige Anmeldung setzt den Zähler zurück, ebenso 24 Stunden ohne Fehlversuch.</li>
     <li><b>Innen und außen getrennt:</b> Die Zähler gelten getrennt für Anfragen aus dem Firmennetz und von außerhalb (Haken <b>Gilt als innerhalb</b> an den Netzen, siehe <a href="#netzwerk">Netzwerk</a>; ohne Haken gilt jede private Adresse als innen, eine Anfrage über Cloudflare immer als außen). Wer von außen gesperrt ist, kann sich im Haus weiter anmelden – und umgekehrt.</li>
     <li><b>Bremse je Absender:</b> Wer innerhalb von 10 Minuten 20 falsche Passwörter von derselben Adresse eingibt – auch für verschiedene Konten –, wird 15 Minuten ganz gesperrt. Weitere Versuche in dieser Zeit verlängern die Sperre nicht und verkürzen sie nicht.</li>
     <li><b>Unbekannte Konten</b> werden genauso behandelt wie bekannte: gleiche Wartezeit, gleicher Text, gleiche Antwortzeit. Von außen lässt sich so nicht erkennen, welche Konten es gibt.</li>

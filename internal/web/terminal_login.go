@@ -117,15 +117,25 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 		p = out.User
 	} else {
 		login = "Karte " + maskUID(card)
-		u, err := h.users.GetByRFID(r.Context(), card)
-		if err != nil && !isNoRows(err) {
-			componentLog("terminal").Error().Err(err).Msg("karte nachschlagen")
+		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go) – wie /terminal/card.
+		// Unbekannt, inaktiv und Systembenutzer gelten gleich; checkCard hat Fehlschläge schon protokolliert.
+		out := h.checkCard(r, card, "terminal-"+in.Kind)
+		switch {
+		case out.Place():
+			cardFail(w, http.StatusForbidden, msgCardPlace)
+			return
+		case out.Blocked():
+			cardFail(w, http.StatusTooManyRequests, msgLoginTooMany)
+			return
+		case out.Down():
 			cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
 			return
+		case !out.OK:
+			cardFailLimit.fail(key, time.Now())
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": msgLoginFailed})
+			return
 		}
-		if err == nil {
-			p = u
-		}
+		p = out.User
 	}
 	// Unbekannt, inaktiv und Systembenutzer gelten gleich.
 	good := p != nil && p.Active && !p.IsSystemUser
