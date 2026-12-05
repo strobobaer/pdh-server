@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"golang.org/x/crypto/bcrypt"
 
 	"pdh/internal/core/users"
@@ -222,4 +224,102 @@ func TestLoginPathsUseBrake(t *testing.T) {
 			t.Error("Passwort wurde trotz Sperre geändert")
 		}
 	})
+}
+
+// logCapture fängt die Protokollzeilen des Pakets ab (zerolog, globaler Logger).
+func logCapture(t *testing.T) *strings.Builder {
+	t.Helper()
+	var sb strings.Builder
+	old := log.Logger
+	log.Logger = zerolog.New(&sb)
+	t.Cleanup(func() { log.Logger = old })
+	return &sb
+}
+
+func logCount(sb *strings.Builder, verfahren, msg, grund string) int {
+	n := 0
+	for _, l := range strings.Split(sb.String(), "\n") {
+		if strings.Contains(l, `"verfahren":"`+verfahren+`"`) && strings.Contains(l, `"message":"`+msg+`"`) &&
+			(grund == "" || strings.Contains(l, `"grund":"`+grund+`"`)) {
+			n++
+		}
+	}
+	return n
+}
+
+// Override-Anmeldung: genau ein Protokolleintrag je Ausgang (Erfolg, fehlende Berechtigung, falsches
+// Passwort) – keine doppelten, keine fehlenden.
+func TestOverrideLoginLogsOnce(t *testing.T) {
+	e := newATEnv(t)
+	h := authDBHandler(e)
+	sysUID := e.user("zz-osys", "user", true)
+	okUID, okLogin := authAccount(e, "zz-ovok", "user", "richtig", false)
+	_, noLogin := authAccount(e, "zz-ovno", "user", "richtig", false)
+	e.grant(okUID, "system.override", "", true)
+	e.warm()
+	sys, err := h.userByID(e.ctx, sysUID)
+	e.must(err)
+
+	run := func(login, pw string) (*httptest.ResponseRecorder, *strings.Builder) {
+		sb := logCapture(t)
+		r := httptest.NewRequest(http.MethodPost, "/override-login", strings.NewReader(url.Values{"email": {login}, "password": {pw}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = "127.0.0.1:5000"
+		r.Header.Set("X-Forwarded-For", "203.0.113.7")
+		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: "systemsitzung"})
+		r = withUser(r, sys)
+		rec := httptest.NewRecorder()
+		h.OverrideLoginWeb(rec, r)
+		return rec, sb
+	}
+	rec, sb := run(okLogin, "richtig")
+	if rec.Header().Get("Location") != "/" {
+		t.Fatalf("Erfolg: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if n, f := logCount(sb, "override", "anmeldung erfolgreich", ""), logCount(sb, "override", "anmeldung fehlgeschlagen", ""); n != 1 || f != 0 {
+		t.Errorf("Erfolg: %d erfolgreich, %d fehlgeschlagen\n%s", n, f, sb.String())
+	}
+	rec, sb = run(noLogin, "richtig")
+	if rec.Header().Get("Location") != "/?override_error=keine_berechtigung" {
+		t.Fatalf("ohne Recht: %q", rec.Header().Get("Location"))
+	}
+	if n, f := logCount(sb, "override", "anmeldung erfolgreich", ""), logCount(sb, "override", "anmeldung fehlgeschlagen", "keine_berechtigung"); n != 0 || f != 1 {
+		t.Errorf("ohne Recht: %d erfolgreich, %d keine_berechtigung\n%s", n, f, sb.String())
+	}
+	if all := logCount(sb, "override", "anmeldung fehlgeschlagen", ""); all != 1 {
+		t.Errorf("ohne Recht: %d Fehlschläge insgesamt, erwartet 1", all)
+	}
+	rec, sb = run(okLogin, "falsch")
+	if rec.Header().Get("Location") != "/?override_error=zugangsdaten" {
+		t.Fatalf("falsch: %q", rec.Header().Get("Location"))
+	}
+	if n, f := logCount(sb, "override", "anmeldung erfolgreich", ""), logCount(sb, "override", "anmeldung fehlgeschlagen", ""); n != 0 || f != 1 {
+		t.Errorf("falsch: %d erfolgreich, %d fehlgeschlagen\n%s", n, f, sb.String())
+	}
+}
+
+// Mein Konto: lässt sich der Stand des Kontos nicht lesen, wird abgebrochen – kein Rückfall auf den
+// Sitzungsstand, kein Wechsel des Passworts.
+func TestAccountPasswordFailsClosed(t *testing.T) {
+	e := newATEnv(t)
+	h := authDBHandler(e)
+	uid, _ := authAccount(e, "zz-mk", "user", "richtig", false)
+	hashBefore := e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, uid)
+	u, err := h.userByID(e.ctx, uid)
+	e.must(err)
+	ghost := *u
+	ghost.ID = "00000000-0000-7000-8000-00000000dead" // Sitzung kennt das Konto, die Datenbank nicht
+	r := httptest.NewRequest(http.MethodPost, "/users/me/password", strings.NewReader(url.Values{
+		"current": {"richtig"}, "password": {"Neu-Passwort-2026!x"}, "password2": {"Neu-Passwort-2026!x"}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.RemoteAddr = "127.0.0.1:5000"
+	r = withUser(r, &ghost)
+	rec := httptest.NewRecorder()
+	h.AccountPasswordWeb(rec, r)
+	if !strings.Contains(rec.Body.String(), "Anmeldung gerade nicht möglich") || strings.Contains(rec.Body.String(), "Passwort geändert") {
+		t.Fatalf("%d %q", rec.Code, rec.Body.String())
+	}
+	if after := e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, uid); after != hashBefore {
+		t.Error("Passwort wurde geändert")
+	}
 }

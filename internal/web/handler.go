@@ -363,15 +363,17 @@ type Handler struct {
 	mirrorPeerC       mirrorCache[mirrorPeer]
 	mirrorLagFetch    func(context.Context) (time.Duration, time.Time, error) // Rückstand; nil → mirror.ReplayLag (Tests tauschen aus)
 	mirrorLagC        mirrorCache[mirrorLag]
-	mirrorCurFetch    func(context.Context) (bool, error) // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)
+	mirrorCurFetch    func(context.Context) (bool, error)                               // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)
 	userLookupFn      func(ctx context.Context, identifier string) (*users.User, error) // Konto zum Anmeldenamen; nil → users.GetByIdentifier (Tests)
 	throttleFn        func() throttleStore                                              // nur Tests: Speicher der Bremse; nil → throttle()
+	verifyFn          func(hash, pw string) bool                                        // nur Tests: Passwortvergleich; nil → Standardvergleich
+	authLock          keyedLock                                                         // Passwortprüfung je Absender und Konto nacheinander (auth_serial.go)
 	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
-	loginRFIDFn      func(ctx context.Context, uid string) (string, *users.User, error)
+	loginRFIDFn       func(ctx context.Context, uid string) (string, *users.User, error)
 	mirrorAdminFn     func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn        func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
 	db                *pgxpool.Pool
-	throttleOnce      sync.Once       // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	throttleOnce      sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem       *memThrottle
 	itNet             itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
 	omadaC            omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
@@ -4563,11 +4565,16 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	overrideUser := out.User
+	// Genau ein Eintrag je Ausgang: Falsch, gebremst und gestört hat checkPassword schon geschrieben.
+	ovLogin := r.FormValue("email")
+	ovName := strings.TrimSpace(overrideUser.FirstName + " " + overrideUser.LastName)
 	if !h.rbac.HasPermissionForUser(overrideUser.ID, string(overrideUser.Role), "system.override") {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "keine_berechtigung")
 		http.Redirect(w, r, "/?override_error=keine_berechtigung", http.StatusFound)
 		return
 	}
 	if due, _ := h.passwordChangeDue(r, overrideUser); due {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "passwort_aendern")
 		http.Redirect(w, r, "/?override_error=passwort_aendern", http.StatusFound)
 		return
 	}
@@ -4582,12 +4589,14 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
 	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "pwd", out.Origin, map[string]interface{}{"override": true})
 	if err != nil {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "token")
 		http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	authLog(r, true, "override", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 

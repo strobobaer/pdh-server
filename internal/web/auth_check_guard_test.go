@@ -14,22 +14,29 @@ import (
 // Begründung in der Liste.
 func TestCredentialChecksCentral(t *testing.T) {
 	patterns := []string{
-		"users.VerifyPassword(",
+		"users.VerifyPassword", // auch als Funktionswert (verify = users.VerifyPassword)
+		"verifyFn",             // der Testvergleich des Handlers
 		"users.CheckPassword(",
 		".Authenticate(",
 		".GetByIdentifier(",
 		"h.users.Login(",
+		".ChangePassword(",
 		// Aufgabe 6 (Karten) ergänzt hier: ".LoginByRFID(" und ".GetByRFID(" – dann gehören auch die
 		// Kartenwege durch die zentrale Prüfung, und die Ausnahmen unten werden mit ihr festgelegt.
 	}
 	// Datei → Muster → Begründung
 	allowed := map[string]map[string]string{
 		"auth_check.go": {
-			"users.VerifyPassword(": "die zentrale Prüfung",
+			"users.VerifyPassword": "die zentrale Prüfung",
+			"verifyFn":             "die zentrale Prüfung: einziger Aufrufer des Testvergleichs",
 			".GetByIdentifier(":     "die zentrale Prüfung: Konto nachschlagen",
+		},
+		"handler.go": {
+			"verifyFn": "nur das Feld des Handlers für den Testvergleich (nil im Betrieb)",
 		},
 		"password.go": {
 			".GetByIdentifier(": "„Passwort vergessen“ schlägt das Konto nur nach, um einen Link zu schicken – keine Anmeldung, kein Passwort",
+			".ChangePassword(":  "Mein Konto: checkCurrentPassword (mit Bremse) läuft unmittelbar davor; ChangePassword prüft das bisherige Passwort danach selbst noch einmal",
 		},
 		"password_policy.go": {
 			"users.CheckPassword(": "Pflichtwechsel: das neue Passwort darf nicht das bisherige sein – die Person ist über das Wechsel-Token schon geprüft angemeldet",

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -39,9 +41,9 @@ func authTestHash(pw string) string {
 // countingThrottle zählt die Aufrufe, die schreiben.
 type countingThrottle struct {
 	throttleStore
-	mu                       sync.Mutex
-	failAccount, failSender  int
-	resets                   int
+	mu                      sync.Mutex
+	failAccount, failSender int
+	resets                  int
 }
 
 func (c *countingThrottle) FailAccount(ctx context.Context, key string, now time.Time) (throttleState, error) {
@@ -369,5 +371,228 @@ func TestAPILoginCheckStatus(t *testing.T) {
 	uh.LoginCheck = nil
 	if rec := post("203.0.113.10", "richtig"); rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("ohne Prüfer: %d", rec.Code)
+	}
+}
+
+// ---- Serialisierung der Passwortprüfung (auth_serial.go) ----
+
+// lockHandler: Handler mit zählendem Vergleich. Der Vergleich dauert kurz, damit gleichzeitige
+// Anfragen wirklich ineinanderlaufen; ohne Sperre käme jede an der Bremse vorbei.
+func lockHandler(t *testing.T) (*Handler, *countingThrottle, *int32) {
+	t.Helper()
+	h, ct, _ := authTestHandler(t)
+	var n int32
+	h.verifyFn = func(hash, pw string) bool {
+		atomic.AddInt32(&n, 1)
+		time.Sleep(15 * time.Millisecond)
+		return users.VerifyPassword(hash, pw)
+	}
+	return h, ct, &n
+}
+
+func ipN(i int) string { return strconv.Itoa(i) }
+
+// (a) 40 gleichzeitige Fehlversuche auf EIN Konto von 40 Absendern: höchstens so viele echte
+// Vergleiche, wie die Kontobremse zulässt.
+func TestCheckPasswordParallelOneAccount(t *testing.T) {
+	h, ct, cmp := lockHandler(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			h.checkPassword(outsideReq("203.0.113."+ipN(i+1)), "zz-brems", "falsch", "passwort")
+		}(i)
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(cmp); got < 1 || got > throttleFreeFails {
+		t.Errorf("Vergleiche = %d, erlaubt höchstens %d", got, throttleFreeFails)
+	}
+	if ct.failAccount > throttleFreeFails {
+		t.Errorf("gezählte Fehlversuche am Konto = %d", ct.failAccount)
+	}
+	if h.authLock.size() != 0 {
+		t.Errorf("Sperrliste nicht leer: %d", h.authLock.size())
+	}
+}
+
+// (b) 40 gleichzeitige Fehlversuche EINES Absenders auf 40 Konten: höchstens so viele Vergleiche,
+// wie die Absenderbremse zulässt.
+func TestCheckPasswordParallelOneSender(t *testing.T) {
+	h, ct, cmp := lockHandler(t)
+	var wg sync.WaitGroup
+	for i := 0; i < 40; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			h.checkPassword(outsideReq("203.0.113.77"), "zz-unbekannt-"+ipN(i), "falsch", "passwort")
+		}(i)
+	}
+	wg.Wait()
+	if got := atomic.LoadInt32(cmp); got < 1 || got > senderMaxFails {
+		t.Errorf("Vergleiche = %d, erlaubt höchstens %d", got, senderMaxFails)
+	}
+	if ct.failSender > senderMaxFails {
+		t.Errorf("gezählte Fehlversuche am Absender = %d", ct.failSender)
+	}
+	if h.authLock.size() != 0 {
+		t.Errorf("Sperrliste nicht leer: %d", h.authLock.size())
+	}
+}
+
+// Genau so viele gleichzeitige Anfragen, wie die Warteschlange fasst (Halter + authQueueMax),
+// dürfen an die Bremse – mehr nicht. Die überzähligen kommen sofort als „gebremst“ zurück, ohne
+// Vergleich und ohne Zählen.
+func TestCheckPasswordQueueFull(t *testing.T) {
+	h, ct, _ := authTestHandler(t)
+	var cmp int32
+	gate := make(chan struct{})
+	h.verifyFn = func(hash, pw string) bool {
+		atomic.AddInt32(&cmp, 1)
+		<-gate
+		return false
+	}
+	skey := senderKey(h.requestOrigin(outsideReq("203.0.113.7")).Addr)
+	var wg sync.WaitGroup
+	start := func() {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			h.checkPassword(outsideReq("203.0.113.7"), "zz-brems", "falsch", "passwort")
+		}()
+	}
+	for i := 0; i < 1+authQueueMax; i++ {
+		start()
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for h.authLock.waiting(skey) < 1+authQueueMax && time.Now().Before(deadline) {
+		time.Sleep(2 * time.Millisecond)
+	}
+	if got := h.authLock.waiting(skey); got != 1+authQueueMax {
+		t.Fatalf("wartend = %d, erwartet %d", got, 1+authQueueMax)
+	}
+	begin := time.Now()
+	out := h.checkPassword(outsideReq("203.0.113.7"), "zz-brems", "falsch", "passwort")
+	if time.Since(begin) > time.Second {
+		t.Errorf("Überzählige Anfrage hat gewartet: %v", time.Since(begin))
+	}
+	if out.OK || out.Kind != authWait || out.Reason != authReasonQueue || out.Wait != time.Minute {
+		t.Errorf("Überzählige Anfrage: %+v", out)
+	}
+	if got := atomic.LoadInt32(&cmp); got != 1 {
+		t.Errorf("Vergleiche während der Sperre = %d, erwartet 1 (der Halter)", got)
+	}
+	if ct.failAccount != 0 || ct.failSender != 0 {
+		t.Errorf("Überzählige Anfrage hat gezählt: %d/%d", ct.failAccount, ct.failSender)
+	}
+	close(gate)
+	wg.Wait()
+	if h.authLock.size() != 0 {
+		t.Errorf("Sperrliste nicht leer: %d", h.authLock.size())
+	}
+}
+
+// (d) Endet die Anfrage beim Warten, gibt es keinen Vergleich und keinen Zähler.
+func TestCheckPasswordCancelledWhileWaiting(t *testing.T) {
+	h, ct, _ := authTestHandler(t)
+	var cmp int32
+	gate := make(chan struct{})
+	h.verifyFn = func(hash, pw string) bool {
+		atomic.AddInt32(&cmp, 1)
+		<-gate
+		return false
+	}
+	skey := senderKey(h.requestOrigin(outsideReq("203.0.113.7")).Addr)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.checkPassword(outsideReq("203.0.113.7"), "zz-brems", "falsch", "passwort")
+	}()
+	for i := 0; i < 1000 && atomic.LoadInt32(&cmp) == 0; i++ {
+		time.Sleep(2 * time.Millisecond)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	res := make(chan authOutcome, 1)
+	go func() {
+		res <- h.checkPassword(outsideReq("203.0.113.7").WithContext(ctx), "zz-brems", "falsch", "passwort")
+	}()
+	for i := 0; i < 1000 && h.authLock.waiting(skey) < 2; i++ {
+		time.Sleep(2 * time.Millisecond)
+	}
+	cancel()
+	var out authOutcome
+	select {
+	case out = <-res:
+	case <-time.After(5 * time.Second):
+		t.Fatal("abgebrochene Anfrage wartet weiter")
+	}
+	if out.OK || out.Kind != authWait || out.Reason != authReasonQueue {
+		t.Errorf("abgebrochen: %+v", out)
+	}
+	if got := atomic.LoadInt32(&cmp); got != 1 {
+		t.Errorf("Vergleiche = %d, erwartet 1 (nur der Halter)", got)
+	}
+	if ct.failAccount != 0 {
+		t.Errorf("zu früh gezählt: %d", ct.failAccount)
+	}
+	close(gate)
+	<-done
+	if ct.failAccount != 1 || ct.failSender != 1 {
+		t.Errorf("nur der Halter zählt: Konto %d, Absender %d", ct.failAccount, ct.failSender)
+	}
+	if h.authLock.size() != 0 {
+		t.Errorf("Sperrliste nicht leer: %d", h.authLock.size())
+	}
+}
+
+// keyedLock allein: Halter, acht Wartende, der neunte Wartende wird sofort abgewiesen; andere
+// Schlüssel sind frei; nach der letzten Freigabe ist die Liste leer.
+func TestKeyedLock(t *testing.T) {
+	var k keyedLock
+	ctx := context.Background()
+	rel, ok := k.acquire(ctx, "a")
+	if !ok {
+		t.Fatal("erster Halter")
+	}
+	got := make(chan func(), authQueueMax)
+	for i := 0; i < authQueueMax; i++ {
+		go func() {
+			r, ok := k.acquire(ctx, "a")
+			if ok {
+				got <- r
+			} else {
+				got <- nil
+			}
+		}()
+	}
+	for i := 0; i < 1000 && k.waiting("a") < 1+authQueueMax; i++ {
+		time.Sleep(2 * time.Millisecond)
+	}
+	if k.waiting("a") != 1+authQueueMax {
+		t.Fatalf("wartend = %d", k.waiting("a"))
+	}
+	if r, ok := k.acquire(ctx, "a"); ok || r != nil {
+		t.Error("der neunte Wartende muss sofort abgewiesen werden")
+	}
+	if r, ok := k.acquire(ctx, "b"); !ok {
+		t.Error("anderer Schlüssel ist frei")
+	} else {
+		r()
+	}
+	rel()
+	for i := 0; i < authQueueMax; i++ {
+		r := <-got
+		if r == nil {
+			t.Fatal("Wartender wurde abgewiesen")
+		}
+		r()
+	}
+	if k.size() != 0 {
+		t.Errorf("Liste nicht leer: %d", k.size())
+	}
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, ok := k.acquire(cctx, "c"); ok || k.size() != 0 {
+		t.Errorf("abgebrochener Kontext darf keinen Eintrag hinterlassen (size %d)", k.size())
 	}
 }

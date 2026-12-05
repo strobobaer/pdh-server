@@ -30,6 +30,9 @@ const (
 	authDown = "gestört" // Bremse nicht lesbar oder nicht schreibbar
 )
 
+// authReasonQueue: zu viele Wartende an Absender oder Konto, oder die Anfrage wurde abgebrochen.
+const authReasonQueue = "gebremst_warteschlange"
+
 // authOutcome ist das Ergebnis einer Passwortprüfung.
 type authOutcome struct {
 	User   *users.User
@@ -118,7 +121,6 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	ctx := r.Context()
 	o := h.requestOrigin(r)
 	out := authOutcome{Origin: o}
-	now := h.authNow()
 	store := h.authThrottle()
 	skey := senderKey(o.Addr)
 
@@ -140,6 +142,16 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		return out
 	}
 
+	// 0. Je Absender und je Konto nacheinander (immer erst Absender, dann Konto): Sonst kämen viele
+	// gleichzeitige Anfragen alle an der Bremse vorbei, bevor der erste Fehlversuch gezählt ist.
+	// Zu viele Wartende oder eine abgebrochene Anfrage: ohne Vergleich und ohne Zählen abweisen.
+	relS, ok := h.authLock.acquire(ctx, skey)
+	if !ok {
+		return reject(authWait, authReasonQueue, time.Minute, nil)
+	}
+	defer relS()
+	now := h.authNow()
+
 	// 1. Absender gesperrt? Dann weder nachschlagen noch vergleichen noch zählen.
 	until, err := store.Blocked(ctx, skey, now)
 	if err != nil {
@@ -157,6 +169,11 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		uid = u.ID
 	}
 	akey := accountKey(o.Zone(), uid, identifier)
+	relA, ok := h.authLock.acquire(ctx, akey)
+	if !ok {
+		return reject(authWait, authReasonQueue, time.Minute, u)
+	}
+	defer relA()
 	until, err = store.Blocked(ctx, akey, now)
 	if err != nil {
 		componentLog("auth").Error().Err(err).Msg("bremse nicht lesbar")
@@ -171,7 +188,11 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	if u != nil {
 		hash = u.PasswordHash
 	}
-	if users.VerifyPassword(hash, password) {
+	verify := h.verifyFn // nur Tests: Vergleiche zählen; nil → users.VerifyPassword
+	if verify == nil {
+		verify = users.VerifyPassword
+	}
+	if verify(hash, password) {
 		if err := store.Reset(ctx, akey); err != nil {
 			// Das Passwort stimmt; ein nicht gelöschter Zähler ist kein Grund, die Anmeldung zu verweigern.
 			componentLog("auth").Warn().Err(err).Msg("bremse: zähler nicht zurückgesetzt")

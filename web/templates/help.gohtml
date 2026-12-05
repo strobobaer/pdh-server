@@ -114,7 +114,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Benutzername oder E-Mail und Passwort eingeben, <b>Anmelden</b>.</li>
       <li>Stimmt das Passwort nicht, erscheint „Ungültige Anmeldedaten“ – PDH sagt nie, ob es das Konto gibt.</li>
-      <li>Nach mehreren falschen Passwörtern hintereinander musst du warten: „Zu viele Fehlversuche. Bitte in … Minuten erneut versuchen.“ Das gilt auch, wenn du jetzt das richtige Passwort eingibst. Die Wartezeit wird bei jedem weiteren Fehlversuch länger, höchstens 15 Minuten.</li>
+      <li>Nach mehreren falschen Passwörtern hintereinander musst du warten: „Zu viele Fehlversuche. Bitte in … Minuten erneut versuchen.“ Das gilt auch, wenn du jetzt das richtige Passwort eingibst. Versuche während der Wartezeit zählen nicht mit. Gibst du nach Ablauf wieder ein falsches Passwort ein, wartest du doppelt so lange – höchstens 15 Minuten.</li>
       <li>Aus dem Firmennetz und von außerhalb zählt PDH getrennt: Bist du von außen gesperrt, kannst du dich im Haus trotzdem anmelden.</li>
       <li>Die Wartezeit trifft nur das Anmelden. Wer schon angemeldet ist, arbeitet weiter. Passwort vergessen? <b>Passwort vergessen?</b> unter dem Anmelden-Knopf schickt dir einen Link.</li>
     </ol></div>
@@ -2961,7 +2961,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h3 id="hb-login-schutz"><i class="ti ti-shield-lock"></i> Schutz der Anmeldung</h3>
   <p>Jeder Weg, auf dem ein Passwort geprüft wird, geht durch dieselbe Prüfung: die Anmeldeseite, die Anmeldung während der Wartung, die Override-Anmeldung am Systembenutzer, „Mein Konto → Passwort ändern“ (das aktuelle Passwort), die Passwort-Anmeldung am Anlagenterminal und die Anmeldung an der Schnittstelle (<code>/api/v1/users/login</code>). So kann niemand durch einen anderen Weg ungebremst Passwörter durchprobieren.</p>
   <ul>
-    <li><b>Bremse je Konto:</b> Die ersten vier falschen Passwörter kosten nichts. Ab dem fünften muss man warten – erst 30 Sekunden, dann jeweils doppelt so lange, höchstens 15 Minuten. Wer das richtige Passwort eingibt, während die Sperre läuft, wird trotzdem abgewiesen. Eine richtige Anmeldung setzt den Zähler zurück.</li>
+    <li><b>Bremse je Konto:</b> Die ersten fünf falschen Passwörter kosten nur den Versuch. Danach muss man warten – erst 30 Sekunden, nach jeder weiteren Reihe von Fehlversuchen (also nach Ablauf der Wartezeit) doppelt so lange, höchstens 15 Minuten. Versuche während der Sperre zählen nicht mit. Wer das richtige Passwort eingibt, während die Sperre läuft, wird trotzdem abgewiesen. Eine richtige Anmeldung setzt den Zähler zurück, ebenso 24 Stunden ohne Fehlversuch.</li>
     <li><b>Innen und außen getrennt:</b> Die Zähler gelten getrennt für Anfragen aus dem Firmennetz und von außerhalb (Haken <b>Gilt als innerhalb</b> an den Netzen, siehe <a href="#netzwerk">Netzwerk</a>; ohne Haken gilt jede private Adresse als innen, eine Anfrage über Cloudflare immer als außen). Wer von außen gesperrt ist, kann sich im Haus weiter anmelden – und umgekehrt.</li>
     <li><b>Bremse je Absender:</b> Wer innerhalb von 10 Minuten 20 falsche Passwörter von derselben Adresse eingibt – auch für verschiedene Konten –, wird 15 Minuten ganz gesperrt. Weitere Versuche in dieser Zeit verlängern die Sperre nicht und verkürzen sie nicht.</li>
     <li><b>Unbekannte Konten</b> werden genauso behandelt wie bekannte: gleiche Wartezeit, gleicher Text, gleiche Antwortzeit. Von außen lässt sich so nicht erkennen, welche Konten es gibt.</li>

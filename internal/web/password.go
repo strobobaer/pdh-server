@@ -244,9 +244,13 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 	// Das aktuelle Passwort wird wie bei der Anmeldung gebremst geprüft (Konto und Absender). Bei einem
 	// Konto ohne Passwort gibt es nichts zu prüfen. Die Prüfung nimmt den Stand aus der Datenbank,
 	// nicht den aus der Sitzung.
-	cur := u
-	if fresh, err := h.users.GetByID(r.Context(), u.ID); err == nil {
-		cur = fresh
+	cur, err := h.users.GetByID(r.Context(), u.ID)
+	if err != nil || cur == nil {
+		// Der Stand lässt sich nicht lesen: nicht auf den Sitzungsstand zurückfallen, sondern abbrechen.
+		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("passwort ändern: konto nicht lesbar")
+		authLog(r, false, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "konto nicht lesbar")
+		fail(tr(h.requestLang(r), "Anmeldung gerade nicht möglich. Bitte später erneut versuchen."))
+		return
 	}
 	if out := h.checkCurrentPassword(r, cur, r.FormValue("current")); !out.OK {
 		// Das Protokoll hat checkPassword geschrieben.
@@ -257,7 +261,7 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	err := h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw)
+	err = h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw)
 	if err != nil {
 		fail(err.Error())
 		return
