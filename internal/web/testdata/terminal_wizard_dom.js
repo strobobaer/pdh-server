@@ -30,7 +30,7 @@ function load(opts) {
   document.emit = (t, detail) => (on[t] || []).forEach(f => f({ type: t, detail, target: document }));
   const win = {
     location: { replace: u => p.replaced.push(u), reload: () => { p.reloaded++; } },
-    innerHeight: 480, crypto: require('crypto').webcrypto,
+    innerHeight: 480, innerWidth: 800, crypto: require('crypto').webcrypto,
     visualViewport: { height: 480, on: {}, addEventListener(t, f) { this.on[t] = f; } },
     addEventListener() {},
     FormData: class { constructor() { this.parts = []; } append(k, v) { this.parts.push([k, v]); } },
@@ -39,6 +39,7 @@ function load(opts) {
     fetch: async (url, o) => {
       p.fetches.push({ url, o });
       if (/\/anlage\?/.test(url)) {
+        if (p.hangPlant) return new Promise(() => {});
         const id = decodeURIComponent(url.split('infra=')[1]);
         return resp(200, JSON.stringify(id in p.canMap ? p.canMap[id] : { can: true }));
       }
@@ -58,11 +59,18 @@ function load(opts) {
   const mod = { exports: {} };
   new Function('module', 'window', 'document', script)(mod, win, document);
   const TW = mod.exports;
-  TW.register('probe', {
-    read: true,
-    steps: (s, env) => (env.pick ? ['pruefen'] : ['wo', 'pruefen']),
-    submit: s => ({ url: '/terminal/assistent/probe', fields: [['infra', s.infra], ['name', s.name || '']], files: [] }),
-  });
+  // „three“: wo → was → pruefen (Textschritt mit Prüfung), sonst wo → pruefen
+  const submit = s => ({ url: s.alt ? '/terminal/assistent/probe2' : '/terminal/assistent/probe', fields: [['infra', s.infra], ['name', s.person ? '' : (s.name || '')]], files: [] });
+  if (!opts.noreg) {
+    TW.register('probe', opts.three ? {
+      read: true,
+      steps: (s, env) => (env.pick ? ['was', 'pruefen'] : ['wo', 'was', 'pruefen']),
+      render: { was: (u, s) => { u.q('Was?'); u.field({ key: 'what', label: 'Was' }); } },
+      check: { was: s => (s.what ? '' : 'Bitte etwas eintragen.') },
+      submit,
+    } : { read: true, steps: (s, env) => (env.pick ? ['pruefen'] : ['wo', 'pruefen']), submit });
+  }
+  if (opts.before) opts.before(document, root);
   p.api = TW.start(document, win);
   // Hilfen
   const one = sel => body.querySelector(sel), all = sel => body.querySelectorAll(sel);
@@ -87,7 +95,8 @@ const fails = [];
 let name = '';
 const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(name + ', ' + what + ': ' + got + ' – erwartet: ' + want); };
 // bis „Prüfen“: erste Ebene → Blatt K01
-const toPruefen = async p => { await p.tap('K01'); eq('Prüfen erreicht', p.q(), 'Alles richtig?'); };
+// (400 ms weiter: so lange nimmt das Muster nach einem Schritt vorwärts nichts an – gegen Doppeltipps)
+const toPruefen = async p => { await p.tap('K01'); eq('Prüfen erreicht', p.q(), 'Alles richtig?'); await p.advance(400); };
 
 const cases = {
   'Wo: Seiten, Ebenen, Blatt, Zwischenspeicher, Recht': async () => {
@@ -323,6 +332,174 @@ const cases = {
     eq('Prüfen gleich da', document.querySelector('[data-tw-q]').textContent, 'Alles richtig?');
     eq('Anlage vorab geholt', fetches.length, 1);
     eq('Punkte', document.querySelector('[data-tw-dots]').getAttribute('aria-label'), 'Schritt 1 von 1');
+  },
+
+  // ---- Korrekturrunde 1 ----
+
+  'Karte: gleicher Name zeichnet nichts neu (Feld, Fokus, Hinweis bleiben)': async () => {
+    const p = load({ three: true });
+    await p.tap('K01'); await p.advance(400);
+    eq('Textschritt', p.q(), 'Was?');
+    const inp = p.one('.tw-field input'); inp.focus();
+    p.next().fire('click'); await tick();
+    eq('Hinweis', p.note(), 'Bitte etwas eintragen.');
+    // terminal.js sendet das Ereignis nach jeder Nachfrage: erst der Wechsel auf B …
+    p.setCard('B. Beispiel'); p.document.emit('pdh-card-login', true);
+    eq('Person B', p.api.state.person, 'B. Beispiel');
+    eq('Feld unverändert (Wechsel, Schritt hängt nicht an der Person)', p.one('.tw-field input') === inp, true);
+    // … dann wiederholt mit gleichem Namen
+    p.document.emit('pdh-card-login', true); p.document.emit('pdh-card-login', true);
+    eq('Feld dasselbe Objekt', p.one('.tw-field input') === inp, true);
+    eq('Fokus bleibt', p.root.activeElement === inp, true);
+    eq('Hinweis bleibt', p.note(), 'Bitte etwas eintragen.');
+    eq('Name nur einmal im Kopf (Kartenleiste zeigt ihn)', p.one('[data-tw-person]').hidden, true);
+    // Abmelden: auch das zeichnet diesen Schritt nicht neu
+    p.setCard(''); p.document.emit('pdh-card-login', false);
+    eq('abgemeldet', p.api.state.person, '');
+    eq('Feld dasselbe Objekt nach Abmelden', p.one('.tw-field input') === inp, true);
+    // Prüfen ohne Person: gleiche Meldung „keine Person“ lässt das Kürzelfeld stehen
+    await p.advance(400);
+    inp.value = 'x'; inp.fire('input');
+    p.next().fire('click'); await tick();
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    const k = p.one('.tw-field input');
+    p.document.emit('pdh-card-login', false); p.document.emit('pdh-card-login', false);
+    eq('Kürzelfeld dasselbe Objekt', p.one('.tw-field input') === k, true);
+  },
+
+  'Doppeltipp: Blatt wählt einmal, Weiter überspringt nichts': async () => {
+    let p = load({ three: true });
+    p.tile('K01').fire('click'); p.tile('K01').fire('click'); await tick();
+    eq('genau ein Schritt weiter', p.q(), 'Was?');
+    eq('nur eine Abfrage', p.fetches.length, 1);
+    // Doppelklick auf Weiter vor Prüfen: nie ohne Zusammenfassung senden
+    await p.advance(400);
+    const inp = p.one('.tw-field input'); inp.value = 'Text'; inp.fire('input');
+    p.next().fire('click'); p.next().fire('click'); await tick(); await tick();
+    eq('Prüfen sichtbar', p.q(), 'Alles richtig?');
+    eq('nichts gesendet', p.posts().length, 0);
+    // nach der Sperre gilt Weiter wieder
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    eq('jetzt gesendet', p.posts().length, 1);
+    // Doppeltipp, solange die Abfrage der Anlage noch läuft: ein Schritt, auch wenn Weiter gedrückt wird
+    p = load({ three: true });
+    let release;
+    p.win.fetch = async (url, o) => { p.fetches.push({ url, o }); await new Promise(ok => { release = ok; }); return resp(200, '{"can":true}'); };
+    p.tile('K01').fire('click'); p.tile('K01').fire('click'); await tick();
+    eq('Kachel sofort markiert', p.tile('K01').classList.contains('on'), true);
+    eq('Lädt …', p.note(), 'Lädt …');
+    eq('Weiter gesperrt', p.next().disabled, true);
+    p.next().fire('click'); await tick();
+    eq('Weiter wirkt nicht', p.q(), 'Wo?');
+    eq('eine Abfrage', p.fetches.length, 1);
+    release(); await tick(); await tick();
+    eq('ein Schritt weiter', p.q(), 'Was?');
+  },
+
+  'Zeitlimit: Leseroute 8 s': async () => {
+    const p = load();
+    p.hangPlant = true;
+    p.tile('K01').fire('click'); await tick();
+    eq('Lädt …', p.note(), 'Lädt …');
+    await p.advance(7999);
+    eq('noch da', p.note(), 'Lädt …');
+    await p.advance(1);
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    eq('wieder bei Wo', p.q(), 'Wo?');
+    eq('keine Anlage gewählt', p.api.state.infra, '');
+    p.hangPlant = false;
+    await p.tap('K01');
+    eq('Anlage wieder wählbar', p.q(), 'Alles richtig?');
+    eq('zwei Abfragen', p.fetches.filter(f => /\/anlage\?/.test(f.url)).length, 2);
+  },
+
+  'Zeitlimit: Absenden 20 s, Nochmal mit derselben Kennung': async () => {
+    const p = load();
+    await toPruefen(p);
+    p.post = () => new Promise(() => {});
+    p.next().fire('click'); await tick();
+    eq('gesperrt', p.next().disabled, true);
+    await p.advance(19999);
+    eq('noch gesperrt', p.next().disabled, true);
+    await p.advance(1);
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    eq('Taste Nochmal', p.next().textContent, 'Nochmal');
+    eq('Taste frei', p.next().disabled, false);
+    const once1 = p.onceOf(p.posts()[0]);
+    p.post = async () => resp(200, '{"ok":true}');
+    p.next().fire('click'); await tick(); await tick();
+    eq('zwei POSTs', p.posts().length, 2);
+    eq('dieselbe Kennung', p.onceOf(p.posts()[1]), once1);
+    eq('Danke', p.doneShown(), true);
+  },
+
+  'Person beim Absenden: tw_person, abgelaufene Karte zeigt das Kürzelfeld wieder': async () => {
+    let p = load();
+    await toPruefen(p);
+    p.next().fire('click'); await tick(); await tick();
+    const part = (q, k) => (q.o.body.parts.find(x => x[0] === k) || [])[1];
+    eq('ohne Karte leer', part(p.posts()[0], 'tw_person'), '');
+    p = load();
+    await toPruefen(p);
+    p.setCard('B. Beispiel'); p.document.emit('pdh-card-login', true);
+    eq('Kürzelfeld weg', p.one('.tw-field'), null);
+    p.post = async () => resp(409, JSON.stringify({ step: 'pruefen', relogin: true, error: 'Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('angezeigte Person wird mitgeschickt', part(p.posts()[0], 'tw_person'), 'B. Beispiel');
+    eq('Text', p.note(), 'Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen');
+    eq('Person weg', p.api.state.person, '');
+    eq('Kürzelfeld wieder da', !!p.one('.tw-field input'), true);
+    eq('Taste frei', p.next().disabled, false);
+    eq('bleibt bei Prüfen', p.q(), 'Alles richtig?');
+  },
+
+  'Einmal-Kennung gilt je Adresse': async () => {
+    const p = load();
+    await toPruefen(p);
+    p.post = async () => { throw new Error('weg'); };
+    p.next().fire('click'); await tick(); await tick();
+    const once1 = p.onceOf(p.posts()[0]);
+    p.next().fire('click'); await tick(); await tick();
+    eq('dieselbe Adresse, dieselbe Kennung', p.onceOf(p.posts()[1]), once1);
+    p.api.state.alt = true; // submit() liefert jetzt eine andere Adresse
+    p.next().fire('click'); await tick(); await tick();
+    eq('andere Adresse', p.posts()[2].url, '/terminal/assistent/probe2');
+    eq('andere Kennung', p.onceOf(p.posts()[2]) !== once1 && /^[0-9a-f]{32}$/.test(p.onceOf(p.posts()[2])), true);
+  },
+
+  'Drehen: tw-kb nicht hängen lassen': async () => {
+    const p = load();
+    p.win.innerWidth = 480; p.win.innerHeight = 800; p.win.visualViewport.height = 800; p.win.visualViewport.on.resize();
+    eq('Hochformat ohne Tastatur', p.body.classList.contains('tw-kb'), false);
+    p.win.innerWidth = 800; p.win.innerHeight = 480; p.win.visualViewport.height = 480; p.win.visualViewport.on.resize();
+    eq('Querformat ohne Tastatur', p.body.classList.contains('tw-kb'), false);
+    p.win.visualViewport.height = 240; p.win.visualViewport.on.resize();
+    eq('Tastatur im Querformat', p.body.classList.contains('tw-kb'), true);
+  },
+
+  'Start: Anmeldefenster-Zustand direkt lesen': async () => {
+    const p = load({ before: d => { d.getElementById('login-panel').hidden = false; } });
+    eq('Anmelden im Kopf', p.one('[data-tw-loginbtn]').hidden, false);
+    eq('Karte vorhalten weg', p.one('[data-tw-cardhint]').hidden, true);
+  },
+
+  'Unbekannte Funktion: zurück zu den Kacheln': async () => {
+    const p = load({ noreg: true });
+    eq('Rückkehr', p.replaced.join(), '/terminal/neu');
+  },
+
+  'Nachladen nach reload: Lädt … und Taste gesperrt': async () => {
+    const p = load();
+    await toPruefen(p);
+    p.post = async () => resp(409, JSON.stringify({ reload: true, error: 'Stand geändert' }));
+    p.hangPlant = true;
+    p.next().fire('click'); await tick(); await tick(); await tick();
+    eq('Lädt …', p.note(), 'Lädt …');
+    eq('Taste gesperrt', p.next().disabled, true);
+    await p.advance(8000);
+    eq('danach Text', p.note(), 'Stand geändert');
+    eq('Taste frei', p.next().disabled, false);
   },
 };
 

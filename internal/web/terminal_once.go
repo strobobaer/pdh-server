@@ -160,6 +160,7 @@ type terminalWizReply struct {
 	Unclear bool   `json:"unclear,omitempty"`
 	Busy    bool   `json:"busy,omitempty"`
 	Reload  bool   `json:"reload,omitempty"`
+	Relogin bool   `json:"relogin,omitempty"` // Kartensitzung abgelaufen: das Skript blendet die Person aus, das Kürzelfeld kommt zurück
 	Step    string `json:"step,omitempty"`
 	Error   string `json:"error,omitempty"`
 	Message string `json:"message,omitempty"`

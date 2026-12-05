@@ -3,7 +3,9 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -148,6 +150,56 @@ func TestTerminalWizardTemplate(t *testing.T) {
 		if strings.Contains(pb, `<header class="tw-head">`) || !strings.Contains(pb, "data-pdh-open") || !strings.Contains(pb, `id="login-panel"`) || strings.Contains(pb, "terminal-wizard.js") {
 			t.Errorf("Modus %s: Kartenleiste oder Anmeldeteil verändert", mode)
 		}
+	}
+}
+
+// terminalWizPersonOK: die vom Skript angezeigte Person (tw_person) gegen die tatsächlich handelnde.
+func TestTerminalWizPersonOK(t *testing.T) {
+	h := &Handler{}
+	req := func(person string, set bool) *http.Request {
+		form := url.Values{"once": {"0123456789abcdef0123456789abcdef"}}
+		if set {
+			form.Set("tw_person", person)
+		}
+		r := httptest.NewRequest("POST", "/terminal/assistent/probe", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		if err := r.ParseForm(); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	card := func(name string) setupActor { return setupActor{ID: "p1", Name: name, Card: true} }
+	none := setupActor{ID: "terminal"}
+	for _, c := range []struct {
+		what   string
+		r      *http.Request
+		actor  setupActor
+		wantOK bool
+	}{
+		{"Karte passt", req("B. Beispiel", true), card("B. Beispiel"), true},
+		{"Karte passt, Leerzeichen am Rand", req(" B. Beispiel ", true), card("B. Beispiel"), true},
+		{"abgelaufen: Person angezeigt, Server sieht den Systembenutzer", req("B. Beispiel", true), none, false},
+		{"andere Person", req("A. Anders", true), card("B. Beispiel"), false},
+		{"ohne Karte, nichts angezeigt", req("", true), none, true},
+		{"ohne Karte, Feld fehlt (alter Aufrufer)", req("", false), none, true},
+		{"nichts angezeigt, aber die Karte wurde gerade vorgehalten", req("", true), card("B. Beispiel"), true},
+	} {
+		if got := h.terminalWizPersonOK(c.r, c.actor); got != c.wantOK {
+			t.Errorf("%s: %v, erwartet %v", c.what, got, c.wantOK)
+		}
+	}
+	// nicht gelesener Körper: nie „ok“ raten
+	if h.terminalWizPersonOK(httptest.NewRequest("POST", "/x", nil), card("B. Beispiel")) {
+		t.Error("ohne gelesenes Formular muss der Helfer ablehnen")
+	}
+	status, rep := terminalWizPersonRefusal()
+	if status != http.StatusConflict || rep.OK || rep.Step != "pruefen" || !rep.Relogin || rep.Reload ||
+		rep.Error != "Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen" {
+		t.Errorf("Ablehnung: %d %+v", status, rep)
+	}
+	b, _ := json.Marshal(rep)
+	if !strings.Contains(string(b), `"relogin":true`) || !strings.Contains(string(b), `"step":"pruefen"`) {
+		t.Errorf("JSON der Ablehnung: %s", b)
 	}
 }
 

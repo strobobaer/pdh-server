@@ -53,7 +53,7 @@
 
   // Antwort eines Schreibwegs. status 0 = kein Netz. Ohne JSON gilt der Text nach dem Status.
   TW.reply = function (status, isJSON, body) {
-    var r = { ok: false, step: '', text: '', again: false, unclear: false, busy: false, reload: false, offline: false };
+    var r = { ok: false, step: '', text: '', again: false, unclear: false, busy: false, reload: false, relogin: false, offline: false };
     if (!status) { r.offline = true; return r; }
     if (isJSON && body && typeof body === 'object') {
       r.ok = body.ok === true;
@@ -63,6 +63,7 @@
       r.unclear = body.unclear === true;
       r.busy = body.busy === true;
       r.reload = body.reload === true;
+      r.relogin = body.relogin === true; // Kartensitzung abgelaufen: die angezeigte Person gilt nicht mehr
       if (!r.ok && !r.text) r.text = status === 403 ? T_NOPERM : status === 404 ? T_OFF : T_FAIL;
       return r;
     }
@@ -106,7 +107,10 @@
     var data;
     try { data = JSON.parse(dataEl.textContent); } catch (e) { return null; }
     var def = TW.defs[data.fn];
-    if (!def) return null;
+    if (!def) { // Eintrag ohne passendes TW.register: nicht auf einer toten Seite stehen bleiben
+      if (win.location && win.location.replace) win.location.replace(data.back || '/terminal/neu');
+      return null;
+    }
     var body = doc.body;
     var q = function (sel) { return doc.querySelector(sel); };
     var el = {
@@ -121,11 +125,15 @@
     var by = {};
     (data.nodes || []).forEach(function (n) { by[n.id] = n; });
     var s = {
-      step: '', infra: '', infraName: '', nav: data.root, plant: {}, once: '', sending: false, touched: false,
+      step: '', infra: '', infraName: '', nav: data.root, plant: {}, once: '', onceUrl: '', sending: false, touched: false,
       person: data.person || '', loginOn: false, retry: false, pages: {}, done: false
     };
     var plantP = {}; // laufende und fertige Abfragen der Leseroute je Anlage
     var pagerGo = null, relayout = null, nextOff = false, nextLabel = '', loadErr = false;
+    var locked = false, lockT = null; // kurze Sperre nach einem Schritt vorwärts: ein Doppeltipp zählt einmal
+    var loadingPlant = false, chooseSeq = 0, chooseId = ''; // Anlage wird gerade geholt
+    var T_LOCK = 400, T_SEND = 20000, T_READ = 8000; // Sperre, Zeitlimit Absenden, Zeitlimit Leseroute (ms)
+    var T_LOADING = 'Lädt …';
 
     // ----- kleine Helfer -----
     var setVar = function (node, k, v) {
@@ -159,7 +167,7 @@
     var syncHead = function () {
       var hasBar = !!q('[data-card-bar]');
       el.person.textContent = s.person;
-      el.person.hidden = !s.person;
+      el.person.hidden = !s.person || hasBar; // mit Kartenleiste steht der Name schon dort
       if (el.loginBtn) el.loginBtn.hidden = !(hasBar && !s.person && s.loginOn);
       if (el.hint) el.hint.hidden = !(hasBar && !s.person && !s.loginOn);
       el.plant.textContent = s.infra ? plantLabel(s.infra) : '';
@@ -173,7 +181,7 @@
       var pos = position();
       var last = pos.i >= pos.list.length - 1;
       el.next.textContent = nextLabel || (s.retry && last ? 'Nochmal' : last ? (def.finish || 'Senden') : 'Weiter');
-      el.next.disabled = !!(s.sending || nextOff || blocked());
+      el.next.disabled = !!(s.sending || loadingPlant || nextOff || blocked());
       el.back.disabled = !!(s.sending || (pos.i === 0 && !(s.step === 'wo' && s.nav !== data.root)));
       el.cancel.disabled = !!s.sending;
     };
@@ -288,14 +296,36 @@
       }
     };
 
+    // Anfrage mit Zeitlimit: nach ms bricht sie ab (AbortController, wo es ihn gibt) und gilt als „keine Verbindung“.
+    // start(signal) liefert das Ergebnis; ein spätes Ergebnis nach dem Zeitlimit zählt nicht mehr.
+    var timed = function (ms, start) {
+      return new Promise(function (resolve, reject) {
+        var ctl = null, over = false;
+        try { ctl = win.AbortController ? new win.AbortController() : null; } catch (e) { ctl = null; }
+        var t = win.setTimeout(function () {
+          if (over) return;
+          over = true;
+          if (ctl) { try { ctl.abort(); } catch (e) { /* ok */ } }
+          reject(new Error('timeout'));
+        }, ms);
+        var p;
+        try { p = start(ctl ? ctl.signal : undefined); } catch (e) { p = Promise.reject(e); }
+        p.then(function (v) { if (over) return; over = true; win.clearTimeout(t); resolve(v); },
+          function (e) { if (over) return; over = true; win.clearTimeout(t); reject(e); });
+      });
+    };
+
     // ----- Leseroute je Anlage -----
     var loadPlant = function (id) {
       if (def.read === false) return Promise.resolve({ can: true });
       if (s.plant[id]) return Promise.resolve(s.plant[id]);
       if (plantP[id]) return plantP[id];
       var url = '/terminal/assistent/' + encodeURIComponent(data.fn) + '/anlage?infra=' + encodeURIComponent(id);
-      plantP[id] = win.fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.text().then(function (t) { return { status: r.status, text: t }; }); })
+      plantP[id] = timed(T_READ, function (signal) {
+        var o = { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } };
+        if (signal) o.signal = signal;
+        return win.fetch(url, o).then(function (r) { return r.text().then(function (t) { return { status: r.status, text: t }; }); });
+      })
         .then(function (r) {
           var j = null;
           try { j = JSON.parse(r.text); } catch (e) { j = null; }
@@ -314,17 +344,27 @@
 
     // Anlage gewählt: Daten holen, dann weiter
     var choose = function (id) {
+      if (locked || (loadingPlant && chooseId === id)) return; // Doppeltipp, oder dieselbe Anlage wird schon geholt
+      var from = s.step, seq = ++chooseSeq;
       s.infra = id;
+      chooseId = id;
       s.touched = true;
       syncHead();
-      ui.note('');
+      // Kachel sofort markieren, „Lädt …“ zeigen, Weiter sperren bis die Daten da sind
+      el.body.querySelectorAll('.tw-tile').forEach(function (t) { t.classList.toggle('on', t.getAttribute('data-id') === id); });
+      loadingPlant = !s.plant[id] && def.read !== false;
+      ui.note(loadingPlant ? T_LOADING : '');
+      syncButtons();
+      var stale = function () { return seq !== chooseSeq || s.infra !== id || s.step !== from; };
       loadPlant(id).then(function (p) {
-        if (s.infra !== id) return;
+        if (seq === chooseSeq) loadingPlant = false;
+        if (stale()) { syncButtons(); return; }
         if (p.can === false) { render(); ui.note(T_PLANT_NOPERM); return; }
         var pos = position();
-        if (pos.i < pos.list.length - 1) show(pos.list[pos.i + 1]); else render();
+        if (pos.i < pos.list.length - 1) show(pos.list[pos.i + 1], '', true); else render();
       }, function (e) {
-        if (s.infra !== id) return;
+        if (seq === chooseSeq) loadingPlant = false;
+        if (stale()) { syncButtons(); return; }
         s.infra = '';
         render();
         ui.note(e && e.reply && !e.reply.offline && e.reply.text ? e.reply.text : T_OFFLINE);
@@ -353,15 +393,22 @@
       }
       syncButtons();
     };
-    var show = function (key, text) {
+    var unlock = function () { locked = false; if (lockT) win.clearTimeout(lockT); lockT = null; };
+    // lock = true bei einem Schritt vorwärts: kurz nichts annehmen, damit ein Doppeltipp keinen Schritt (z. B. „Prüfen“) überspringt
+    var show = function (key, text, lock) {
       s.step = key;
       render();
       if (text) ui.note(text);
+      if (lock) {
+        unlock();
+        locked = true;
+        lockT = win.setTimeout(function () { lockT = null; locked = false; }, T_LOCK);
+      }
     };
 
     // ----- Weiter, Zurück, Abbrechen -----
     function onNext() {
-      if (s.sending) return;
+      if (s.sending || loadingPlant || locked) return;
       if (loadErr) { init(); return; }
       var pos = position();
       var key = pos.list[pos.i];
@@ -371,10 +418,11 @@
       if (blocked()) { ui.note(T_PLANT_NOPERM); return; }
       if (pos.i >= pos.list.length - 1) { send(); return; }
       s.retry = false;
-      show(pos.list[pos.i + 1]);
+      show(pos.list[pos.i + 1], '', true);
     }
     var onBack = function () {
       if (s.sending) return;
+      unlock();
       var pos = position();
       if (s.step === 'wo' && s.nav !== data.root) {
         s.nav = (by[s.nav] && by[s.nav].parent) || data.root;
@@ -415,10 +463,19 @@
       var pos = position();
       var key = rep.step && pos.list.indexOf(rep.step) >= 0 ? rep.step : s.step;
       var text = rep.text || T_FAIL;
+      if (rep.relogin) { // Kartensitzung abgelaufen: die Person gilt nicht mehr, das Kürzelfeld kommt zurück
+        s.person = '';
+        syncHead();
+      }
       if (rep.reload && s.infra) {
         delete s.plant[s.infra];
         var id = s.infra;
-        loadPlant(id).then(function () { show(key, text); }, function () { show(key, text); });
+        // bis die Anlage neu da ist: „Lädt …“ und keine Taste
+        loadingPlant = true;
+        ui.note(T_LOADING);
+        syncButtons();
+        var back = function () { loadingPlant = false; show(key, text); };
+        loadPlant(id).then(back, back);
         return;
       }
       show(key, text);
@@ -427,25 +484,28 @@
       if (s.sending) return;
       var sub = def.submit(s);
       s.sending = true;
-      s.once = s.once || TW.newOnce(win.crypto);
+      // eine Einmal-Kennung gilt für eine Adresse: andere Adresse (z. B. Rüsten Start/Fertig), neue Kennung
+      if (!s.once || s.onceUrl !== sub.url) { s.once = TW.newOnce(win.crypto); s.onceUrl = sub.url; }
       syncButtons();
       ui.note('');
       var fd = new win.FormData();
       (sub.fields || []).forEach(function (f) { fd.append(f[0], f[1]); });
       (sub.files || []).forEach(function (b, i) { fd.append('files', b, 'foto' + (i + 1) + '.jpg'); });
+      // die angezeigte Person: der Server lehnt ab, wenn die Kartensitzung inzwischen abgelaufen ist (terminalWizPersonOK)
+      fd.append('tw_person', s.person || '');
       fd.append('once', s.once);
-      var req;
-      try {
-        req = win.fetch(sub.url, { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: fd });
-      } catch (e) { req = Promise.reject(e); }
-      req.then(function (r) {
-        return r.text().then(function (t) {
-          var j = null;
-          try { j = JSON.parse(t); } catch (e) { j = null; }
-          var isJ = !!j && typeof j === 'object';
-          return TW.reply(r.status, isJ, isJ ? j : t);
+      timed(T_SEND, function (signal) {
+        var o = { method: 'POST', credentials: 'same-origin', headers: { Accept: 'application/json' }, body: fd };
+        if (signal) o.signal = signal;
+        return win.fetch(sub.url, o).then(function (r) {
+          return r.text().then(function (t) {
+            var j = null;
+            try { j = JSON.parse(t); } catch (e) { j = null; }
+            var isJ = !!j && typeof j === 'object';
+            return TW.reply(r.status, isJ, isJ ? j : t);
+          });
         });
-      }, function () { return TW.reply(0, false); }).then(handle, function () { handle(TW.reply(0, false)); });
+      }).then(handle, function () { handle(TW.reply(0, false)); });
     }
 
     // ----- Leerlauf: 20 s vor der Rückkehr „Noch da?“ -----
@@ -460,10 +520,11 @@
 
     // ----- Bildschirmtastatur: sichtbare Höhe folgt visualViewport -----
     var vv = win.visualViewport;
-    var maxH = win.innerHeight || 0;
+    var maxH = win.innerHeight || 0, lastW = win.innerWidth || 0;
     var fit = function () {
       var h = vv && vv.height ? vv.height : win.innerHeight;
       if (!h) return;
+      if ((win.innerWidth || 0) !== lastW) { lastW = win.innerWidth || 0; maxH = 0; } // gedreht: die größte Höhe gilt neu
       maxH = Math.max(maxH, win.innerHeight || 0, h);
       setVar(body, '--tw-h', Math.round(h) + 'px');
       body.classList.toggle('tw-kb', h < maxH - 100);
@@ -485,14 +546,25 @@
     doc.addEventListener('pointerdown', onTouch, true);
     doc.addEventListener('keydown', onTouch, true);
     // Karte vorgehalten oder abgemeldet: nichts neu laden, Eingaben bleiben, Kopf und „Prüfen“ zeigen die Person von jetzt
+    // terminal.js sendet das Ereignis nach jeder Nachfrage (auch bei gleicher Person): nur ein echter Wechsel zählt, und
+    // gezeichnet werden nur Schritte neu, die von der Person abhängen (Textfeld, Fokus und Hinweise bleiben sonst stehen).
+    var personStep = function (k) { return k === 'pruefen' || !!(def.personSteps && def.personSteps.indexOf(k) >= 0); };
     doc.addEventListener('pdh-card-login', function (e) {
       var on = !!(e && e.detail);
       var nameEl = q('[data-card-name]');
-      s.person = on && nameEl ? String(nameEl.textContent || '').trim() : '';
+      var now = on && nameEl ? String(nameEl.textContent || '').trim() : '';
+      var prev = s.person;
+      s.person = now;
       if (on && el.login) el.login.hidden = true;
-      if (!s.sending && !s.done) render(); else syncHead();
+      syncHead();
+      if (now === prev || s.sending || s.done) return;
+      if (personStep(s.step) || stepList().indexOf(s.step) < 0) { render(); return; }
+      paintDots(position());
+      syncButtons();
     });
     doc.addEventListener('pdh-login-panel', function (e) { s.loginOn = !!(e && e.detail); syncHead(); });
+    var lp = doc.getElementById('login-panel'); // das erste Ereignis kam schon vor diesem Skript
+    s.loginOn = !!(lp && !lp.hidden);
     if (vv && vv.addEventListener) vv.addEventListener('resize', fit);
     if (win.addEventListener) win.addEventListener('resize', fit);
 

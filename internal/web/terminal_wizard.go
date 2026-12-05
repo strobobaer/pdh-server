@@ -12,6 +12,7 @@ package web
 import (
 	"io/fs"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -147,6 +148,33 @@ func (h *Handler) terminalWizardRoutes(r chi.Router) {
 		r.Get("/terminal/assistent/"+d.Fn, h.terminalFnRoute(d.Switch, h.TerminalWizardPage(d)))
 		r.Get("/terminal/assistent/"+d.Fn+"/anlage", h.terminalFnRoute(d.Switch, h.TerminalWizardPlant(d)))
 	}
+}
+
+// terminalWizPersonGone: Text der Ablehnung bei abgelaufener Kartensitzung (das Terminal ist durchgehend deutsch).
+const terminalWizPersonGone = "Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen"
+
+// terminalWizPersonOK prüft in den Schreibwegen des Assistenten, ob die am Bildschirm angezeigte Person (Formularfeld
+// tw_person, vom Skript mitgeschickt) die handelnde ist. Falsch, wenn eine Person angezeigt wurde, der Server aber den
+// Systembenutzer oder eine andere Person sieht (Kartensitzung inzwischen abgelaufen): sonst würde still als
+// Terminal-Benutzer ohne Kürzel gebucht. Wahr, wenn keine Person angezeigt wurde (auch wenn gerade eine Karte
+// vorgehalten wurde – dann handelt diese Person) oder die angezeigte die handelnde ist. Muss innerhalb von
+// terminalWizOnce aufgerufen werden (dort ist das Formular schon gelesen); ohne gelesenes Formular: falsch.
+// Der Name ist der der Kartenleiste (Vor- + Nachname, wie die Antwort von /terminal/card/ping).
+func (h *Handler) terminalWizPersonOK(r *http.Request, actor setupActor) bool {
+	if r.PostForm == nil {
+		return false
+	}
+	shown := strings.TrimSpace(r.PostForm.Get("tw_person"))
+	if shown == "" {
+		return true
+	}
+	return actor.Card && strings.TrimSpace(actor.Name) == shown
+}
+
+// terminalWizPersonRefusal ist die fertige Ablehnung dazu: nichts wird angelegt, der Schritt „Prüfen“ zeigt den Text
+// und das Kürzelfeld wieder.
+func terminalWizPersonRefusal() (int, terminalWizReply) {
+	return http.StatusConflict, terminalWizReply{Step: "pruefen", Relogin: true, Error: terminalWizPersonGone}
 }
 
 // TerminalWizardScript: GET /terminal/terminal-wizard.js (eingebettet aus web/static)

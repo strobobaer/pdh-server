@@ -4,7 +4,9 @@
 // (<fn>-<variante>.html und <fn>-anlage.json). Edge wird über playwright-core gesteuert; den Ordner mit
 // node_modules nennt die Umgebungsvariable PW_DIR (sonst der aktuelle Ordner).
 // Je Größe und Variante (Karte/ohne, hell/dunkel) geht das Skript alle Schritte durch und prüft je Schritt:
-// kein Scrollen (html, .tw-mid, Raster), Fuß ganz im Bild, keine Konsolenfehler; ein Bild je Schritt.
+// kein Scrollen (html, .tw-mid, Raster), Kopf (.tw-head) ohne Überlauf, Kürzung und Ragen aus dem Bild, Fuß ganz im Bild,
+// keine Konsolenfehler; ein Bild je Schritt. Das <meta viewport> bleibt ohne interactive-widget: es steht in der
+// gemeinsamen Terminalseite (alle Modi), die Tastatur wird über visualViewport gelöst (TestTerminalWizardScriptBehaviour).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -50,7 +52,22 @@ async function measure(page) {
     const h = document.documentElement, mid = document.querySelector('.tw-mid'), grid = document.querySelector('.tw-grid'), foot = document.querySelector('.tw-foot');
     const over = el => (el ? el.scrollHeight - el.clientHeight : 0) > 1 || (el ? el.scrollWidth - el.clientWidth : 0) > 1;
     const f = foot.getBoundingClientRect();
+    // Kopf: nichts läuft über den Rand, nichts wird gekürzt (text-overflow), nichts ragt aus dem Bild
+    const head = document.querySelector('.tw-head');
+    const cut = [];
+    if (head) {
+      const hr = head.getBoundingClientRect();
+      if (head.scrollWidth - head.clientWidth > 1) cut.push('.tw-head läuft über');
+      if (hr.right > window.innerWidth + 1 || hr.left < -1) cut.push('.tw-head ragt aus dem Bild');
+      for (const c of head.querySelectorAll('*')) {
+        if (c.offsetParent === null) continue; // ausgeblendet
+        const r = c.getBoundingClientRect();
+        if (r.width > 0 && r.right > window.innerWidth + 1) cut.push((c.className || c.tagName) + ' ragt aus dem Bild');
+        else if (c.children.length === 0 && c.scrollWidth - c.clientWidth > 1) cut.push((c.className || c.tagName) + ' gekürzt');
+      }
+    }
     return {
+      head: cut,
       scroll: [over(h) && 'html', over(mid) && '.tw-mid', over(grid) && '.tw-grid', over(document.body) && 'body'].filter(Boolean),
       footIn: f.bottom <= window.innerHeight + 1 && f.top >= 0,
       done: !document.querySelector('[data-tw-done]').hidden,
@@ -94,9 +111,10 @@ async function advance(page) {
         if (fn === 'probe') await page.evaluate(PROBE);
         const tag = fn + '-' + variant + '-' + w + 'x' + h;
         for (let i = 0; i < 14; i++) {
-          await page.waitForTimeout(150);
+          await page.waitForTimeout(450); // länger als die Sperre nach einem Schritt vorwärts (400 ms)
           const m = await measure(page);
           steps++;
+          if (m.head.length) problem(tag + ' Schritt ' + i + ' (' + m.q + '): Kopf ' + m.head.join('; '));
           if (m.scroll.length) problem(tag + ' Schritt ' + i + ' (' + m.q + '): scrollt ' + m.scroll.join(','));
           if (!m.footIn) problem(tag + ' Schritt ' + i + ' (' + m.q + '): Fuß nicht ganz im Bild');
           await page.screenshot({ path: path.join(shotDir, tag + '-' + String(i).padStart(2, '0') + '.png') });
