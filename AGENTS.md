@@ -2246,6 +2246,16 @@ und 3 drückt bis auf Weiteres der Anwender.
     `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
     den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
     `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
+    Am Testverbund abgenommen (05.12.2026; beide Server und Zeuge 0.82.113, aktiv
+    `pdh-server` 10.10.0.17): Kalender-Verschieben von Ticket, Störung und Wartung per Anfrage
+    geprüft (nicht per Maus – der Kalender zeigt Vorgänge nur in Personenzeilen), Historie und
+    CSV mit einer Rolle ohne `faults.view`/`maintenance.view` ohne deren Vorgänge; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt. **0.82.114**:
+    Auswahlfeld „Bezug zu einem Vorgang“ und Filter-Haken der Anlagen-Historie folgen derselben
+    Regel; Projekte-Zähler nur mit Sicht. Bestand, offen: Detailseiten der Vorgänge prüfen kein
+    Ansichtsrecht (Paket „Ansichtsrechte mit Abteilungsebene“, Entwurf wartet auf Antworten);
+    Rechte, die per SQL gesetzt werden, greifen erst nach einer Rechteänderung über die
+    Oberfläche (Zwischenspeicher).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
