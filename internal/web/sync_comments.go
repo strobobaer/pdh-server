@@ -23,10 +23,11 @@ type SyncCommentsView struct {
 	Columns     []string // Spalten der Kommentartabelle (Auswahl der Felder)
 	ReadErr     string   // Kommentartabelle nicht lesbar
 	Rule        *syncRuleEditView
-	// Resolving: angezeigte Spalte für „Lösung“ (0.82.107); ResolvingSuggested: Vorschlag
-	// IsResolvingComment, solange die Rückmeldung nie gespeichert ist.
-	Resolving          string
-	ResolvingSuggested bool
+	// Resolving: gespeicherte Spalte für „Lösung“ (0.82.107); ResolvingSuggest: Vorschlag
+	// IsResolvingComment, solange die Rückmeldung nie gespeichert ist – nur als Platzhalter
+	// und Hinweis, nie als Wert: Speichern des Reiters änderte sonst den Kommentar-Befehl.
+	Resolving        string
+	ResolvingSuggest string
 }
 
 // syncCommentTargetOptions: Ziele eines Kommentars zur Auswahl.
@@ -73,7 +74,7 @@ func syncCommentsView(ctx context.Context, rd syncReader, p *extsync.Profile, ta
 			cv.Columns = append(cv.Columns, c.Name)
 			ev.Columns = append(ev.Columns, syncOption{Value: c.Name, Label: c.Name})
 			if p.Feedback == nil && cv.Resolving == "" && strings.EqualFold(c.Name, "IsResolvingComment") {
-				cv.Resolving, cv.ResolvingSuggested = c.Name, true
+				cv.ResolvingSuggest = c.Name
 			}
 		}
 	}

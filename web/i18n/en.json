@@ -2193,10 +2193,11 @@
  "Die Angaben bleiben stehen.": "The settings are kept.",
  "Spalte für ‚Lösung‘ (freiwillig)": "Column for “resolution” (optional)",
  "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“.": "Yes/no column: when completing, the resolution text is sent with “yes”, all other comments with “no”.",
- "Vorschlag – gilt erst nach dem Speichern.": "Suggestion – takes effect only after saving.",
  "Rückmeldung (zurückgenommen):": "Feedback (rolled back):",
  "Änderung": "Change",
  "Beendet": "Completed",
  "Wieder geöffnet": "Reopened",
- "Maßnahme": "Action"
+ "Maßnahme": "Action",
+ "Vorschlag:": "Suggestion:",
+ "zum Übernehmen eintragen und speichern.": "enter it and save to use it."
 }

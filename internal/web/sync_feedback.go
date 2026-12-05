@@ -19,8 +19,7 @@ type SyncFeedbackView struct {
 	// nach dem Speichern); Suggested: die Vorbelegung enthält Vorschläge aus Spalten.
 	Saved, Suggested bool
 	Active           bool   // gespeichert und eingeschaltet
-	Off              string // Grund, warum der Schritt gesperrt ist
-	CanOff           bool   // eingeschaltet, aber gesperrt: nur Ausschalten geht
+	Off              string // Grund, warum der Schritt gesperrt ist (dann geht nur Ausschalten)
 	HasComments      bool   // Kommentartabelle festgelegt (für Maßnahmen nötig)
 	NoSource         bool   // Aufbau der Quelle nicht gelesen
 	Columns          []syncOption
@@ -71,7 +70,6 @@ func syncFeedbackView(p *extsync.Profile, table *extsync.TableInfo, allowWrite b
 	}
 	if !allowWrite {
 		fv.Off = "Schreiben ist an der Verbindung nicht erlaubt – die Rückmeldung lässt sich nicht einschalten."
-		fv.CanOff = fv.Active
 	}
 	known := map[string]bool{}
 	if table != nil {
@@ -105,7 +103,8 @@ func syncFeedbackView(p *extsync.Profile, table *extsync.TableInfo, allowWrite b
 
 // SyncFeedbackWeb: POST /sync/{id}/feedback-web – Schritt „Rückmeldung“ speichern.
 // fb_off=1 schaltet eine eingeschaltete Rückmeldung aus (auch ohne „Schreiben
-// erlaubt“); die Angaben bleiben dabei stehen.
+// erlaubt“); die Angaben bleiben dabei stehen. Ausschalten (fb_off oder alle Haken
+// heraus) fragt die Fremddatenbank nie – nur Einschalten und Ändern werden geprüft.
 func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 	p, ok := h.syncProfile(w, r, permSyncEdit)
 	if !ok {
@@ -138,6 +137,21 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 	// ist – sonst wäre die Rückmeldung still ausgeschaltet.
 	if _, sent := r.Form["fb_sent"]; !sent {
 		fail("Nichts gespeichert: die Rückmeldung lässt sich gerade nicht ändern")
+		return
+	}
+	// Alle Haken heraus: ausschalten ohne Fremddatenbank. Die gesendeten Angaben bleiben
+	// so stehen, wie sie kamen (sie wirken erst nach dem Einschalten, das prüft).
+	if r.FormValue("fb_close") != "1" && r.FormValue("fb_actions") != "1" {
+		trim := strings.TrimSpace
+		only := syncRuleFromPrefix(r, 1)
+		p.Feedback = &extsync.Feedback{DoneColumn: trim(r.FormValue("fb_done_col")), DoneValue: trim(r.FormValue("fb_done_value")),
+			OpenValue: trim(r.FormValue("fb_open_value")), EndColumn: trim(r.FormValue("fb_end_col")), ByColumn: trim(r.FormValue("fb_by_col")),
+			Only: only}
+		if err := h.syncStore().SaveProfile(ctx, p, getUser(r).ID); err != nil {
+			fail(syncUserMessage(err))
+			return
+		}
+		http.Redirect(w, r, syncBack(p.ID, "feedback", "Rückmeldung gespeichert", ""), http.StatusSeeOther)
 		return
 	}
 	rd, _, cfg, closeFn, err := h.syncOpenReader(ctx, p.ConnectionID)

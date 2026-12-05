@@ -570,14 +570,18 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	}
 
 	// Rückmeldung (0.82.107): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
-	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen.
+	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen
+	// (auch eine, die am Profil schon eingeschaltet war).
 	var notes []string
+	kept := tpl.Feedback == nil // Rückmeldung des Profils bleibt (ältere Vorlage, Entwurf ohne feedback)
 	if fb := tpl.FeedbackFor(src); fb != nil {
-		if fb.Active() && !allowWrite {
-			fb.Close, fb.Actions = false, false
-			notes = append(notes, "Rückmeldung ausgeschaltet übernommen: Schreiben ist an der Verbindung nicht erlaubt")
-		}
 		p.Feedback = fb
+	}
+	if p.Feedback.Active() && !allowWrite {
+		fb := p.Feedback.Copy()
+		fb.Close, fb.Actions = false, false
+		p.Feedback = fb
+		notes = append(notes, "Rückmeldung ausgeschaltet übernommen: Schreiben ist an der Verbindung nicht erlaubt")
 	}
 
 	maps := tpl.FieldMaps(src)
@@ -598,15 +602,20 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		return nil, errors.New(strings.Join(msgs, " · "))
 	}
-	if tpl.Feedback != nil {
-		// Volle Prüfung mit Kommentartabelle (Maßnahmen brauchen eine).
-		if errs := extsync.CheckFeedback(src, p, maps, allowWrite); len(errs) > 0 {
-			msgs := make([]string, 0, len(errs))
-			for _, e := range errs {
-				msgs = append(msgs, e.Message)
-			}
-			return nil, errors.New(strings.Join(msgs, " · "))
+	// Volle Prüfung der Rückmeldung mit Kommentartabelle (Maßnahmen brauchen eine) –
+	// immer, sobald sie eingeschaltet ist: Auch eine Vorlage ohne feedback kann Quelle
+	// oder Kommentartabelle ändern, die die Rückmeldung des Profils braucht.
+	if errs := extsync.CheckFeedback(src, p, maps, allowWrite); len(errs) > 0 {
+		msgs := make([]string, 0, len(errs))
+		for _, e := range errs {
+			msgs = append(msgs, e.Message)
 		}
+		msg := strings.Join(msgs, " · ")
+		if kept {
+			msg = "Die Vorlage passt nicht zur eingeschalteten Rückmeldung des Profils – " + msg +
+				". Nimm die Kommentartabelle in die Vorlage auf oder schalte im Schritt „Rückmeldung“ zuerst aus, was nicht mehr passt."
+		}
+		return nil, errors.New(msg)
 	}
 
 	// Zuordnungslisten: Ziele nach Pfad bzw. Name – nur eindeutige Treffer und nur

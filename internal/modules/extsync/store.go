@@ -340,6 +340,11 @@ func (s *Store) Arm(ctx context.Context, id string, dayStart time.Time) error {
 	if err != nil {
 		return notFound(err, "scharf schalten")
 	}
+	// Maßnahmen ohne Kommentartabelle gingen nie hinaus (sie blieben in der Warteliste
+	// hängen): so wird kein Profil scharf, auch wenn die Teststufen bestanden sind.
+	if ts.actionsNoComments {
+		return ErrFeedbackNoComments
+	}
 	if ts.state != StateArmed {
 		switch {
 		case !ts.dry:
@@ -366,6 +371,8 @@ type testState struct {
 	state      string
 	dry, write bool
 	needsWrite bool
+	// actionsNoComments: Maßnahmen als Kommentar übertragen, aber keine Kommentartabelle.
+	actionsNoComments bool
 }
 
 // loadTestState liest Zustand und Testzeiten FOR UPDATE und bestimmt mit der
@@ -396,6 +403,7 @@ func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error
 		return nil, err
 	}
 	ts.needsWrite = NeedsWriteTest(maps, &p)
+	ts.actionsNoComments = p.Feedback != nil && p.Feedback.Actions && (p.CommentTable == nil || p.CommentTable.Table == "")
 	return &ts, nil
 }
 

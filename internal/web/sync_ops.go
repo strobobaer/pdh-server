@@ -483,7 +483,7 @@ func (h *Handler) SyncTestWriteWeb(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ── Schritt 5: Betrieb ───────────────────────────────────────────────────
+// ── Schritt 7: Betrieb ───────────────────────────────────────────────────
 
 type syncOutboxRow struct {
 	ID                  int64
@@ -718,7 +718,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := store.Arm(ctx, p.ID, extsync.DayStart(time.Now(), time.Local)); err != nil {
 		msg := "Scharfschalten fehlgeschlagen"
-		if errors.Is(err, extsync.ErrNotTested) {
+		if errors.Is(err, extsync.ErrNotTested) || errors.Is(err, extsync.ErrFeedbackNoComments) {
 			msg = err.Error()
 		}
 		h.syncOpsFail(w, r, p.ID, msg)

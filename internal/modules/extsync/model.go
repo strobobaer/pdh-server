@@ -84,6 +84,10 @@ var ErrNotFound = errors.New("abgleich: nicht gefunden")
 // Profils sind fest, sobald es eine Verknüpfung gibt (R31).
 var ErrSourceLocked = errors.New("Quelle kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
 
+// ErrFeedbackNoComments: Die Rückmeldung überträgt Maßnahmen als Kommentar, das Profil
+// hat aber keine Kommentartabelle – so ließe sich nichts hinausschreiben (0.82.107).
+var ErrFeedbackNoComments = errors.New("Rückmeldung: Maßnahmen brauchen eine Kommentartabelle – lege sie im Schritt „Kommentare“ fest oder schalte im Schritt „Rückmeldung“ die Maßnahmen aus")
+
 // Profile ordnet eine Fremdtabelle einem Ticket- oder Störmeldungsbestand zu.
 type Profile struct {
 	ID, Name, ConnectionID string

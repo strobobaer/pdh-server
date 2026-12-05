@@ -34,8 +34,8 @@
       <div class="form-group"><label class="form-label" for="sy-ct-time">{{t "Spalte für die Zeit (freiwillig)"}}</label>
         <input id="sy-ct-time" name="ct_time" class="form-input" value="{{$ct.TimeColumn}}" maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}></div>
       <div class="form-group"><label class="form-label" for="sy-ct-resolving">{{t "Spalte für ‚Lösung‘ (freiwillig)"}}</label>
-        <input id="sy-ct-resolving" name="ct_resolving" class="form-input" value="{{$c.Resolving}}" maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}>
-        <div class="sy-note">{{t "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“."}}{{if $c.ResolvingSuggested}} {{t "Vorschlag – gilt erst nach dem Speichern."}}{{end}}</div></div>
+        <input id="sy-ct-resolving" name="ct_resolving" class="form-input" value="{{$c.Resolving}}"{{with $c.ResolvingSuggest}} placeholder="{{.}}"{{end}} maxlength="128" list="sy-ct-cols" {{if $coff}}disabled{{end}}>
+        <div class="sy-note">{{t "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“."}}{{with $c.ResolvingSuggest}} {{t "Vorschlag:"}} <span class="sy-mono">{{.}}</span> – {{t "zum Übernehmen eintragen und speichern."}}{{end}}</div></div>
     </div>
   </div>
 

@@ -2193,10 +2193,11 @@
  "Die Angaben bleiben stehen.": "Ayarlar korunur.",
  "Spalte für ‚Lösung‘ (freiwillig)": "“Çözüm” sütunu (isteğe bağlı)",
  "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“.": "Evet/hayır sütunu: kapatırken çözüm metni “evet” ile, diğer tüm yorumlar “hayır” ile gönderilir.",
- "Vorschlag – gilt erst nach dem Speichern.": "Öneri – yalnızca kaydettikten sonra geçerli olur.",
  "Rückmeldung (zurückgenommen):": "Geri bildirim (geri alındı):",
  "Änderung": "Değişiklik",
  "Beendet": "Tamamlandı",
  "Wieder geöffnet": "Yeniden açıldı",
- "Maßnahme": "Önlem"
+ "Maßnahme": "Önlem",
+ "Vorschlag:": "Öneri:",
+ "zum Übernehmen eintragen und speichern.": "kullanmak için girin ve kaydedin."
 }

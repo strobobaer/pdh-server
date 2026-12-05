@@ -2193,10 +2193,11 @@
  "Die Angaben bleiben stehen.": "Setările se păstrează.",
  "Spalte für ‚Lösung‘ (freiwillig)": "Coloană pentru „soluție” (opțional)",
  "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“.": "Coloană da/nu: la închidere, textul soluției se trimite cu „da”, toate celelalte comentarii cu „nu”.",
- "Vorschlag – gilt erst nach dem Speichern.": "Propunere – se aplică doar după salvare.",
  "Rückmeldung (zurückgenommen):": "Confirmare (anulată):",
  "Änderung": "Modificare",
  "Beendet": "Finalizat",
  "Wieder geöffnet": "Redeschis",
- "Maßnahme": "Măsură"
+ "Maßnahme": "Măsură",
+ "Vorschlag:": "Propunere:",
+ "zum Übernehmen eintragen und speichern.": "introdu-o și salvează pentru a o folosi."
 }

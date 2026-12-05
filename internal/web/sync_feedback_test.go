@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -120,8 +121,27 @@ func TestSyncFeedbackStep(t *testing.T) {
 		"ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
 		t.Fatalf("Kommentare: %s", loc)
 	}
+	// Vorschlag nur als Platzhalter und Hinweis, nie als Wert.
 	wantAll(t, "Kommentare (Vorschlag Lösung)", syncFeedbackPage(t, h, id, "comments"),
-		`name="ct_resolving" class="form-input" value="isResolvingComment"`, "Spalte für ‚Lösung‘ (freiwillig)")
+		`name="ct_resolving" class="form-input" value="" placeholder="isResolvingComment"`, "Spalte für ‚Lösung‘ (freiwillig)",
+		`Vorschlag: <span class="sy-mono">isResolvingComment</span>`)
+	// Reiter „Kommentare“ unverändert gespeichert (so, wie der Browser ihn sendet): Stand
+	// und Kommentar-Befehl bleiben – keine Spalte für „Lösung“ ohne gespeicherte Rückmeldung.
+	fpOf := func() string {
+		t.Helper()
+		q := syncGet(t, h, id)
+		lookups, _ := h.syncStore().Lookups(ctx, id)
+		maps, _ := h.syncStore().ListMaps(ctx, id)
+		return extsync.ProfileFingerprint(q, lookups, maps)
+	}
+	fp := fpOf()
+	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"},
+		"ct_fk": {"MeldungNr"}, "ct_text": {"Text"}, "ct_author": {""}, "ct_time": {""}, "ct_resolving": {""}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
+		t.Fatalf("Kommentare unverändert: %s", loc)
+	}
+	if q := syncGet(t, h, id); q.CommentTable == nil || q.CommentTable.ResolvingColumn != "" || q.Feedback != nil || fpOf() != fp {
+		t.Fatalf("unverändert gespeichert, aber geändert: %+v %+v", q.CommentTable, q.Feedback)
+	}
 	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"},
 		"ct_fk": {"MeldungNr"}, "ct_text": {"Text"}, "ct_resolving": {"ISRESOLVINGCOMMENT"}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
 		t.Fatalf("Kommentare mit Lösung: %s", loc)
@@ -194,7 +214,129 @@ func TestSyncFeedbackStep(t *testing.T) {
 	if html := syncFeedbackPage(t, h, id, "feedback"); !strings.Contains(html, `name="fb_actions" value="1">`) {
 		t.Error("ausgeschaltete Maßnahmen erscheinen angehakt")
 	}
-	_ = ctx
+}
+
+// Fremddatenbank nicht lesbar: Ausschalten geht trotzdem – über den Knopf und über
+// „alle Haken heraus“ –, Einschalten nicht (Korrekturrunde 1, Befund 4).
+func TestSyncFeedbackOffWithoutForeignDB(t *testing.T) {
+	h, connID := syncFeedbackHandler(t, true)
+	id := syncWithSource(t, h, connID)
+	ctx := context.Background()
+	p := syncGet(t, h, id)
+	p.CommentTable = &extsync.CommentTable{Schema: "dbo", Table: "MeldungKommentare", FKColumn: "MeldungNr", TextColumn: "Text"}
+	p.Feedback = &extsync.Feedback{Close: true, DoneColumn: "resolved", DoneValue: "1", OpenValue: "0", Actions: true}
+	if err := h.syncStore().SaveProfile(ctx, p, ""); err != nil {
+		t.Fatal(err)
+	}
+	inner := h.syncReaderHook
+	down := true
+	h.syncReaderHook = func(ctx context.Context, cid string) (syncReader, extsync.Dialect, map[string]string, error) {
+		if down {
+			return nil, nil, nil, errors.New("Fremddatenbank im Test nicht erreichbar")
+		}
+		return inner(ctx, cid)
+	}
+	post := func(form url.Values) string {
+		t.Helper()
+		return syncLocation(t, syncDo(h.SyncFeedbackWeb, "POST", "/sync/"+id+"/feedback-web", id, form, false))
+	}
+	html := syncFeedbackPage(t, h, id, "feedback")
+	wantAll(t, "Rückmeldung ohne lesbare Fremddatenbank", html, `name="fb_sent" value="1" disabled`, `name="fb_off" value="1"`, "Rückmeldung ausschalten")
+	// Einschalten/Ändern braucht die Fremddatenbank.
+	if loc := post(url.Values{"fb_sent": {"1"}, "fb_close": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}); !strings.Contains(loc, "err=") {
+		t.Fatalf("ohne Fremddatenbank eingeschaltet: %s", loc)
+	}
+	// Alle Haken heraus: ausgeschaltet, ohne die Fremddatenbank zu fragen.
+	if loc := post(url.Values{"fb_sent": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}); !strings.Contains(loc, "Rückmeldung gespeichert") {
+		t.Fatalf("Haken heraus ohne Fremddatenbank: %s", loc)
+	}
+	if q := syncGet(t, h, id); q.Feedback == nil || q.Feedback.Active() || q.Feedback.DoneColumn != "resolved" || q.FeedbackFrom != nil {
+		t.Fatalf("ausgeschaltet: %+v %v", q.Feedback, q.FeedbackFrom)
+	}
+	// Über den Knopf: wieder einschalten (Datenbank da), dann bei nicht lesbarer ausschalten.
+	down = false
+	if loc := post(url.Values{"fb_sent": {"1"}, "fb_close": {"1"}, "fb_done_col": {"resolved"}, "fb_done_value": {"1"}, "fb_open_value": {"0"}}); !strings.Contains(loc, "Rückmeldung gespeichert") {
+		t.Fatalf("Einschalten: %s", loc)
+	}
+	down = true
+	if loc := post(url.Values{"fb_off": {"1"}}); !strings.Contains(loc, "Rückmeldung ausgeschaltet") {
+		t.Fatalf("Knopf ohne Fremddatenbank: %s", loc)
+	}
+	if q := syncGet(t, h, id); q.Feedback.Active() || q.FeedbackFrom != nil {
+		t.Errorf("Knopf: %+v %v", q.Feedback, q.FeedbackFrom)
+	}
+}
+
+// Vorlage oder KI-Entwurf ohne feedback lässt die Rückmeldung des Profils stehen – und
+// prüft sie trotzdem voll: Maßnahmen ohne Kommentartabelle werden abgelehnt; scharf
+// schalten geht in diesem Zustand nie (Korrekturrunde 1, Befund 1).
+func TestSyncFeedbackKeptByTemplateChecked(t *testing.T) {
+	h, connID := syncFeedbackHandler(t, true)
+	id := syncWithSource(t, h, connID)
+	ctx, req := context.Background(), httptest.NewRequest("POST", "/sync/"+id, nil)
+	p := syncGet(t, h, id)
+	p.CommentTable = &extsync.CommentTable{Schema: "dbo", Table: "MeldungKommentare", FKColumn: "MeldungNr", TextColumn: "Text"}
+	p.Feedback = &extsync.Feedback{Actions: true}
+	if err := h.syncStore().SaveProfile(ctx, p, ""); err != nil {
+		t.Fatal(err)
+	}
+	p = syncGet(t, h, id)
+	tpl, err := h.syncTemplateFromProfile(ctx, req, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := *tpl
+	old.Feedback, old.CommentTable, old.CommentRules = nil, nil, nil
+	if _, err := h.syncApplyTemplate(ctx, req, syncGet(t, h, id), &old); err == nil ||
+		!strings.Contains(err.Error(), "Maßnahmen brauchen eine Kommentartabelle") || !strings.Contains(err.Error(), "Vorlage passt nicht") {
+		t.Fatalf("ältere Vorlage ohne Kommentartabelle: %v", err)
+	}
+	if g := syncGet(t, h, id); g.CommentTable == nil || !g.Feedback.Active() {
+		t.Fatalf("abgelehnt, aber geändert: %+v %+v", g.CommentTable, g.Feedback)
+	}
+	// Mit der Kommentartabelle in der Vorlage geht es.
+	withCT := *tpl
+	withCT.Feedback = nil
+	if _, err := h.syncApplyTemplate(ctx, req, syncGet(t, h, id), &withCT); err != nil {
+		t.Fatalf("Vorlage mit Kommentartabelle: %v", err)
+	}
+
+	// Scharf schalten: Maßnahmen ohne Kommentartabelle nie (Zustand von außen erzeugt).
+	if _, err := h.db.Exec(ctx, `UPDATE sync_profiles SET comment_table = NULL, state = $2, test_dry_at = now(), test_write_at = now() WHERE id = $1::uuid`,
+		id, extsync.StateTested); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.syncStore().Arm(ctx, id, time.Now()); !errors.Is(err, extsync.ErrFeedbackNoComments) {
+		t.Fatalf("scharf ohne Kommentartabelle: %v", err)
+	}
+	if g := syncGet(t, h, id); g.State == extsync.StateArmed {
+		t.Fatal("Profil ist scharf")
+	}
+}
+
+// Dasselbe über den KI-Zugang: sync_profile_draft mit profile_id ohne feedback und ohne
+// comment_table am Profil mit Maßnahmen wird abgelehnt.
+func TestMCPSyncDraftKeepsFeedbackChecked(t *testing.T) {
+	e := newMCPSyncEnv(t)
+	ctx := context.Background()
+	m := e.obj("sync_profile_draft", map[string]any{"name": "zz-mcp-fbk " + time.Now().Format("150405.000000"), "connection_id": e.connID, "spec": mcpSyncSpec()})
+	id, _ := m["profile_id"].(string)
+	p, err := e.h.syncStore().GetProfile(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.CommentTable = &extsync.CommentTable{Schema: "dbo", Table: "MeldungKommentare", FKColumn: "MeldungNr", TextColumn: "Text"}
+	p.Feedback = &extsync.Feedback{Actions: true}
+	if err := e.h.syncStore().SaveProfile(ctx, p, ""); err != nil {
+		t.Fatal(err)
+	}
+	out, isErr := e.call("sync_profile_draft", map[string]any{"profile_id": id, "spec": mcpSyncSpec()})
+	if !isErr || !strings.Contains(out, "Maßnahmen brauchen eine Kommentartabelle") {
+		t.Fatalf("KI-Entwurf ohne Kommentartabelle: %v %s", isErr, out)
+	}
+	if g, _ := e.h.syncStore().GetProfile(ctx, id); g.CommentTable == nil || !g.Feedback.Active() {
+		t.Fatalf("abgelehnt, aber geändert: %+v %+v", g.CommentTable, g.Feedback)
+	}
 }
 
 func TestSyncFeedbackPermissions(t *testing.T) {

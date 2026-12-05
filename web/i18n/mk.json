@@ -2193,10 +2193,11 @@
  "Die Angaben bleiben stehen.": "Поставките остануваат.",
  "Spalte für ‚Lösung‘ (freiwillig)": "Колона за „решение“ (по избор)",
  "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“.": "Колона да/не: при завршување текстот за решение се испраќа со „да“, сите други коментари со „не“.",
- "Vorschlag – gilt erst nach dem Speichern.": "Предлог – важи дури по зачувувањето.",
  "Rückmeldung (zurückgenommen):": "Повратна информација (вратено):",
  "Änderung": "Промена",
  "Beendet": "Завршено",
  "Wieder geöffnet": "Повторно отворено",
- "Maßnahme": "Мерка"
+ "Maßnahme": "Мерка",
+ "Vorschlag:": "Предлог:",
+ "zum Übernehmen eintragen und speichern.": "внеси ја и зачувај за да ја користиш."
 }
