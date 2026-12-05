@@ -374,7 +374,7 @@ func planProbe(ctx context.Context, r foreignReader, d Dialect, p *Profile, maps
 		if pl.child, err = r.Describe(ctx, ct.Schema, ct.Table); err != nil {
 			return nil, fmt.Errorf("Aufbau der Kommentartabelle %s.%s lesen: %w", ct.Schema, ct.Table, err)
 		}
-		st, err := d.InsertChild(pl.t, pl.child, commentValues(d, pl.child, ct, kv[0], ProbeCommentText, "PDH", env.clock(), pl.fLoc))
+		st, err := d.InsertChild(pl.t, pl.child, commentValues(d, pl.child, ct, kv[0], ProbeCommentText, "PDH", env.clock(), pl.fLoc, false))
 		if err != nil {
 			pl.errs = append(pl.errs, RunError{Message: err.Error()})
 		} else {

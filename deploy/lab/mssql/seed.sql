@@ -148,3 +148,38 @@ INSERT INTO dbo.MeldungenZone (Nr, Titel, Geaendert) VALUES
 GO
 GRANT SELECT ON dbo.MeldungenZone TO pdh_sync;
 GO
+-- Rückmeldung (0.82.107): Beenden, Wiederöffnen und Maßnahmen ins Fremdsystem schreiben.
+-- Meldung 6 braucht keine Behebung, 7 ist dort schon beendet, 8 hat schon ein Ende, 9 und 10 sind offen.
+IF OBJECT_ID('dbo.MeldungenRueck') IS NULL
+CREATE TABLE dbo.MeldungenRueck (
+  Nr INT NOT NULL PRIMARY KEY,
+  Titel NVARCHAR(200) NOT NULL,
+  Resolved BIT NOT NULL,
+  NeedsResolvement BIT NOT NULL,
+  ResolvedBy NVARCHAR(20) NULL,
+  FaultEnd DATETIME2(0) NULL,
+  RV ROWVERSION
+);
+GO
+IF OBJECT_ID('dbo.MeldungRueckKommentare') IS NULL
+CREATE TABLE dbo.MeldungRueckKommentare (
+  Id INT IDENTITY(1,1) PRIMARY KEY,
+  MeldungNr INT NOT NULL,
+  Text NVARCHAR(MAX) NULL,
+  Verfasser NVARCHAR(100) NULL,
+  Zeit DATETIME2(0) NULL,
+  IsResolvingComment BIT NOT NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.MeldungenRueck)
+INSERT INTO dbo.MeldungenRueck (Nr, Titel, Resolved, NeedsResolvement, ResolvedBy, FaultEnd) VALUES
+ (1, N'Rück 1', 0, 1, NULL, NULL), (2, N'Rück 2', 0, 1, NULL, NULL), (3, N'Rück 3', 0, 1, NULL, NULL),
+ (4, N'Rück 4', 0, 1, NULL, NULL), (5, N'Rück 5', 0, 1, NULL, NULL),
+ (6, N'ohne Behebung', 0, 0, NULL, NULL),
+ (7, N'dort beendet', 1, 1, N'Huber', '2026-11-20T08:00:00'),
+ (8, N'Ende steht schon', 0, 1, NULL, '2026-11-20T09:00:00'),
+ (9, N'Rück 9', 0, 1, NULL, NULL), (10, N'Rück 10', 0, 1, NULL, NULL);
+GO
+GRANT SELECT, UPDATE ON dbo.MeldungenRueck TO pdh_sync;
+GRANT SELECT, INSERT ON dbo.MeldungRueckKommentare TO pdh_sync;
+GO

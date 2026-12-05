@@ -351,7 +351,7 @@ func PlanClose(f *Feedback, t *TableInfo, d Dialect, row map[string]any, rec Fee
 	}
 	// Stand „sending“: der Befehl ging vielleicht schon hinaus. Trägt die Zeile
 	// alle Werte, die wir schreiben wollten, ist sie unser.
-	if st != nil && st.Phase == "sending" && len(st.Values) > 0 {
+	if st != nil && st.Phase == closeSending && len(st.Values) > 0 {
 		own := true
 		for col, text := range st.Values {
 			c, ok := findColumn(t, col)
