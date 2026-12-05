@@ -1,0 +1,333 @@
+//go:build integration
+
+package maintenance
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/pkg/database"
+)
+
+// migNumber liest die Nummer der Migration mit diesem Namensteil aus dem
+// Dateinamen in migrations/ (z. B. "maintenance_steps_stable" → 260). So bleibt
+// der Test richtig, wenn die Nummer beim Merge noch einmal wechselt.
+func migNumber(t *testing.T, suffix string) int {
+	t.Helper()
+	src := filepath.Join("..", "..", "..", "migrations")
+	entries, err := os.ReadDir(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasSuffix(name, "_"+suffix+".up.sql") {
+			continue
+		}
+		prefix, _, _ := strings.Cut(name, "_")
+		v := 0
+		for _, c := range prefix {
+			if c < '0' || c > '9' {
+				t.Fatalf("Migration %s: Nummer nicht lesbar", name)
+			}
+			v = v*10 + int(c-'0')
+		}
+		return v
+	}
+	t.Fatalf("Migration *_%s.up.sql fehlt", suffix)
+	return 0
+}
+
+// Doppelte Prüfpunkte (zwei Geräte haben gleichzeitig geöffnet) werden beim
+// Einspielen zusammengeführt: Es bleibt der Punkt mit Wert, sonst der mit Foto,
+// sonst der zuletzt erfasste, sonst der älteste. Fotos und Merker der
+// entfernten Punkte hängen danach am verbleibenden, ein nicht übernommener Wert
+// steht im Verlauf. Danach verhindern zwei eindeutige Indizes neue Doppel.
+// Punkte ohne Vorlagenpunkt und Punkte verschiedener Stationen eines Rundgangs
+// sind keine Doppel und bleiben.
+func TestMigrationStepsStable(t *testing.T) {
+	admin := testPool(t)
+	ctx := context.Background()
+	must := mustT(t)
+	mig := migNumber(t, "maintenance_steps_stable")
+
+	dbName := "pdh_mig_steps_" + strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
+	_, err := admin.Exec(ctx, "CREATE DATABASE "+dbName)
+	must(err)
+	u, _ := url.Parse(os.Getenv("PDH_TEST_DSN"))
+	u.Path = "/" + dbName
+	pool, err := pgxpool.New(ctx, u.String())
+	must(err)
+	defer func() {
+		pool.Close()
+		_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+dbName+" WITH (FORCE)")
+	}()
+
+	dir := t.TempDir()
+	copyMigrations(t, dir, mig-1)
+	must(database.RunMigrations(ctx, pool, dir))
+
+	id := func(q string, args ...interface{}) string {
+		t.Helper()
+		var v string
+		must(pool.QueryRow(ctx, q, args...).Scan(&v))
+		return v
+	}
+	count := func(q string, args ...interface{}) int {
+		t.Helper()
+		var n int
+		must(pool.QueryRow(ctx, q, args...).Scan(&n))
+		return n
+	}
+
+	// ── Stammdaten ──
+	user := id(`INSERT INTO users (username, email, password_hash, first_name, last_name, department, phone)
+		VALUES ('doppel', 'doppel@x', 'x', 'Doris', 'Doppel', '', '') RETURNING id::text`)
+	plant := id(`INSERT INTO infrastructure (name, type) VALUES ('Halle', 'building') RETURNING id::text`)
+	st1 := id(`INSERT INTO infrastructure (name, type, parent_id) VALUES ('Presse', 'device', $1::uuid) RETURNING id::text`, plant)
+	st2 := id(`INSERT INTO infrastructure (name, type, parent_id) VALUES ('Säge', 'device', $1::uuid) RETURNING id::text`, plant)
+	st3 := id(`INSERT INTO infrastructure (name, type, parent_id) VALUES ('Kran', 'device', $1::uuid) RETURNING id::text`, plant)
+	plan := id(`INSERT INTO maintenance_plans (name, infrastructure_id, created_by, is_round)
+		VALUES ('Rundgang', $1::uuid, $2::uuid, true) RETURNING id::text`, plant, user)
+	tpl := id(`INSERT INTO maintenance_checklist_templates (name, created_by) VALUES ('Sichtkontrolle', $1::uuid) RETURNING id::text`, user)
+	item := map[string]string{}
+	for i, name := range []string{"A", "A2", "B", "C", "C2", "D", "DN"} {
+		item[name] = id(`INSERT INTO maintenance_checklist_template_items (template_id, label, item_type, required, sort_order)
+			VALUES ($1::uuid, $2, 'text', true, $3) RETURNING id::text`, tpl, "Punkt "+name, i+1)
+	}
+	pcl := id(`INSERT INTO maintenance_plan_checklists (plan_id, template_id) VALUES ($1::uuid, $2::uuid) RETURNING id::text`, plan, tpl)
+	pcl1 := id(`INSERT INTO maintenance_plan_checklists (plan_id, template_id, infrastructure_id) VALUES ($1::uuid, $2::uuid, $3::uuid) RETURNING id::text`, plan, tpl, st1)
+	pcl2 := id(`INSERT INTO maintenance_plan_checklists (plan_id, template_id, infrastructure_id) VALUES ($1::uuid, $2::uuid, $3::uuid) RETURNING id::text`, plan, tpl, st2)
+	task := func(title string) string {
+		return id(`INSERT INTO maintenance_tasks (plan_id, title, type, infrastructure_id, status, due_date, created_by)
+			VALUES ($1::uuid, $2, 'inspection', $3::uuid, 'in_progress', NOW(), $4::uuid) RETURNING id::text`, plan, title, plant, user)
+	}
+	planTask, extraTask, orphanTask, guardTask := task("Plan-Punkte"), task("Zusatz-Checkliste"), task("Stationen ohne Plan"), task("Stationen am Plan")
+
+	// step legt einen Punkt an; pc leer = Zusatz-Checkliste (plan_checklist_id NULL).
+	step := func(taskID, pc, itemKey, value string, created, checked string) string {
+		t.Helper()
+		var checkedAt interface{}
+		if checked != "" {
+			checkedAt = checked
+		}
+		return id(`INSERT INTO maintenance_task_steps (task_id, plan_checklist_id, template_id, template_item_id, checklist_name,
+				label, item_type, value, done, checked_by, checked_at, created_at)
+			VALUES ($1::uuid, NULLIF($2,'')::uuid, $3::uuid, $4::uuid, 'Sichtkontrolle', $5, 'text', $6, $6 <> '',
+				CASE WHEN $6 <> '' THEN $7::uuid END, NOW() - $8::interval, NOW() - $9::interval) RETURNING id::text`,
+			taskID, pc, tpl, item[itemKey], "Punkt "+itemKey, value, user, checkedAt, created)
+	}
+	photo := func(stepID string) string {
+		return id(`INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, created_by)
+			VALUES ('maint_check_result', $1::uuid, 'f.jpg', 'maint_check_result/x/f.jpg', 'image/jpeg', $2::uuid) RETURNING id::text`, stepID, user)
+	}
+
+	type caseRows struct {
+		winner, loser string
+		photos        []string // Fotos, die danach am Gewinner hängen müssen
+	}
+	cases := map[string]map[string]*caseRows{} // Auftrag → Fall → Zeilen
+	for _, tk := range []struct{ task, pc string }{{planTask, pcl}, {extraTask, ""}} {
+		c := map[string]*caseRows{}
+		// Fall A: die jüngere Zeile hat einen Wert → sie bleibt.
+		oldA := step(tk.task, tk.pc, "A", "", "2 hours", "")
+		newA := step(tk.task, tk.pc, "A", "7,8", "1 hour", "1 hour")
+		c["A"] = &caseRows{winner: newA, loser: oldA}
+		// Wert vor Foto: ältere Zeile nur mit Foto, jüngere mit Wert → Wert bleibt, Foto wandert mit.
+		oldA2 := step(tk.task, tk.pc, "A2", "", "2 hours", "")
+		pA2 := photo(oldA2)
+		newA2 := step(tk.task, tk.pc, "A2", "ok", "1 hour", "1 hour")
+		c["A2"] = &caseRows{winner: newA2, loser: oldA2, photos: []string{pA2}}
+		// Fall B: beide leer, an der jüngeren ein Foto → sie bleibt.
+		oldB := step(tk.task, tk.pc, "B", "", "2 hours", "")
+		newB := step(tk.task, tk.pc, "B", "", "1 hour", "")
+		pB := photo(newB)
+		c["B"] = &caseRows{winner: newB, loser: oldB, photos: []string{pB}}
+		// Fall C: beide leer, ohne Foto → die älteste bleibt.
+		oldC := step(tk.task, tk.pc, "C", "", "2 hours", "")
+		newC := step(tk.task, tk.pc, "C", "", "1 hour", "")
+		c["C"] = &caseRows{winner: oldC, loser: newC}
+		// Fall C mit gleicher Anlagezeit → die kleinere Kennung bleibt.
+		c2a := step(tk.task, tk.pc, "C2", "", "3 hours", "")
+		c2b := step(tk.task, tk.pc, "C2", "", "3 hours", "")
+		_, err := pool.Exec(ctx, `UPDATE maintenance_task_steps SET created_at = (SELECT created_at FROM maintenance_task_steps WHERE id=$1::uuid)
+			WHERE id=$2::uuid`, c2a, c2b)
+		must(err)
+		smaller := id(`SELECT id::text FROM maintenance_task_steps WHERE id IN ($1::uuid, $2::uuid) ORDER BY id LIMIT 1`, c2a, c2b)
+		other := c2a
+		if smaller == c2a {
+			other = c2b
+		}
+		c["C2"] = &caseRows{winner: smaller, loser: other}
+		// Fall D: beide mit Wert und Foto → die zuletzt erfasste bleibt (auch wenn
+		// sie jünger angelegt ist), das Foto der anderen hängt danach an ihr.
+		lateD := step(tk.task, tk.pc, "D", "6", "1 hour", "30 minutes")
+		earlyD := step(tk.task, tk.pc, "D", "5", "3 hours", "2 hours")
+		pLate, pEarly := photo(lateD), photo(earlyD)
+		c["D"] = &caseRows{winner: lateD, loser: earlyD, photos: []string{pLate, pEarly}}
+		// Fall D ohne erfassende Person (Benutzer gelöscht, checked_by NULL): der Verlauf
+		// entsteht trotzdem, ohne Urheber – die Migration darf daran nicht scheitern.
+		lateDN := step(tk.task, tk.pc, "DN", "9", "1 hour", "30 minutes")
+		earlyDN := step(tk.task, tk.pc, "DN", "8", "3 hours", "2 hours")
+		_, err = pool.Exec(ctx, `UPDATE maintenance_task_steps SET checked_by = NULL WHERE id=$1::uuid`, earlyDN)
+		must(err)
+		c["DN"] = &caseRows{winner: lateDN, loser: earlyDN}
+		cases[tk.task] = c
+	}
+	// App-Merker (app_steps.result_id) eines entfernten Punkts zeigt danach auf den verbleibenden.
+	appStep := id(`INSERT INTO app_steps (user_id, path, result_type, result_id) VALUES ($1::uuid, '/x', 'step_skipped', $2::uuid) RETURNING id::text`,
+		user, cases[planTask]["D"].loser)
+
+	// Frei angelegte Punkte (ohne Vorlagenpunkt) sind keine Doppel.
+	free1 := id(`INSERT INTO maintenance_task_steps (task_id, label, item_type) VALUES ($1::uuid, 'Frei', 'text') RETURNING id::text`, planTask)
+	free2 := id(`INSERT INTO maintenance_task_steps (task_id, label, item_type) VALUES ($1::uuid, 'Frei', 'text') RETURNING id::text`, planTask)
+
+	// Rundgang: dieselbe Checkliste an zwei Stationen, die Stationen wurden aus dem
+	// Plan entfernt (plan_checklist_id NULL) – zwei verschiedene Punkte, beide bleiben.
+	orphan := func(st, name, value string) string {
+		return id(`INSERT INTO maintenance_task_steps (task_id, template_id, template_item_id, checklist_name, station_infra_id, station_name,
+				label, item_type, value, done, checked_by, checked_at)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, 'Sichtkontrolle', $4::uuid, $5, 'Punkt A', 'text', $6, true, $7::uuid, NOW()) RETURNING id::text`,
+			orphanTask, tpl, item["A"], st, name, value, user)
+	}
+	orphan1, orphan2 := orphan(st1, "Presse", "1"), orphan(st2, "Säge", "2")
+	orphanState := func(stepID string) string {
+		return id(`SELECT COALESCE(station_infra_id::text,'')||'|'||station_name||'|'||value||'|'||done::text||'|'||COALESCE(checked_at::text,'')
+			FROM maintenance_task_steps WHERE id=$1::uuid`, stepID)
+	}
+	orphan1Before, orphan2Before := orphanState(orphan1), orphanState(orphan2)
+	// Rundgang mit beiden Stationen noch am Plan (für das Entfernen nach der Migration).
+	guard := func(pc, st, name string) string {
+		return id(`INSERT INTO maintenance_task_steps (task_id, plan_checklist_id, template_id, template_item_id, checklist_name, station_infra_id, station_name,
+				label, item_type, value, done, checked_by, checked_at)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'Sichtkontrolle', $5::uuid, $6, 'Punkt A', 'text', 'x', true, $7::uuid, NOW()) RETURNING id::text`,
+			guardTask, pc, tpl, item["A"], st, name, user)
+	}
+	guard1, guard2 := guard(pcl1, st1, "Presse"), guard(pcl2, st2, "Säge")
+
+	photosBefore := count(`SELECT COUNT(*) FROM attachments WHERE ref_type='maint_check_result'`)
+
+	// ── neue Migration ──
+	copyMigrations(t, dir, mig)
+	must(database.RunMigrations(ctx, pool, dir))
+
+	exists := func(stepID string) bool {
+		return count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE id=$1::uuid`, stepID) == 1
+	}
+	for taskID, c := range cases {
+		for name, rows := range c {
+			n := count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE task_id=$1::uuid AND template_item_id=$2::uuid`, taskID, item[name])
+			if n != 1 {
+				t.Errorf("Auftrag %s Fall %s: %d Zeilen, erwartet 1", taskID, name, n)
+			}
+			if !exists(rows.winner) || exists(rows.loser) {
+				t.Errorf("Auftrag %s Fall %s: falsche Zeile geblieben (Gewinner da: %v, Verlierer da: %v)",
+					taskID, name, exists(rows.winner), exists(rows.loser))
+			}
+			for _, p := range rows.photos {
+				var ref string
+				must(pool.QueryRow(ctx, `SELECT ref_id::text FROM attachments WHERE id=$1::uuid`, p).Scan(&ref))
+				if ref != rows.winner {
+					t.Errorf("Auftrag %s Fall %s: Foto %s hängt an %s, erwartet %s", taskID, name, p, ref, rows.winner)
+				}
+			}
+		}
+		if v := id(`SELECT value FROM maintenance_task_steps WHERE id=$1::uuid`, c["A"].winner); v != "7,8" {
+			t.Errorf("Fall A: Wert %q", v)
+		}
+		if v := id(`SELECT value FROM maintenance_task_steps WHERE id=$1::uuid`, c["D"].winner); v != "6" {
+			t.Errorf("Fall D: Wert %q", v)
+		}
+		// Der nicht übernommene Wert aus Fall D steht im Verlauf des Auftrags.
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
+				AND action='update' AND old_value='5' AND new_value='6' AND message LIKE '%Punkt D%' AND created_by=$2::uuid`, taskID, user); n != 1 {
+			t.Errorf("Auftrag %s: Verlaufseintrag zum nicht übernommenen Wert: %d", taskID, n)
+		}
+		// Fall D ohne erfassende Person: Eintrag ohne Urheber.
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
+				AND action='update' AND old_value='8' AND new_value='9' AND message LIKE '%Punkt DN%' AND created_by IS NULL`, taskID); n != 1 {
+			t.Errorf("Auftrag %s: Verlaufseintrag ohne erfassende Person: %d", taskID, n)
+		}
+		// Leere Verlierer (A, A2, B, C, C2) schreiben keinen Verlauf: genau die zwei aus D und DN.
+		for _, name := range []string{"A", "A2", "B", "C", "C2"} {
+			if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
+					AND message LIKE '%„Punkt '||$2::text||'“%'`, taskID, name); n != 0 {
+				t.Errorf("Auftrag %s Fall %s: %d Verlaufseinträge, erwartet keinen", taskID, name, n)
+			}
+		}
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid`, taskID); n != 2 {
+			t.Errorf("Auftrag %s: %d Verlaufseinträge, erwartet 2", taskID, n)
+		}
+	}
+	if after := count(`SELECT COUNT(*) FROM attachments WHERE ref_type='maint_check_result'`); after != photosBefore {
+		t.Errorf("Fotos: vorher %d, nachher %d", photosBefore, after)
+	}
+	if n := count(`SELECT COUNT(*) FROM attachments a WHERE a.ref_type='maint_check_result'
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.id = a.ref_id)`); n != 0 {
+		t.Errorf("%d Fotos zeigen auf keinen Punkt", n)
+	}
+	if ref := id(`SELECT result_id::text FROM app_steps WHERE id=$1::uuid`, appStep); ref != cases[planTask]["D"].winner {
+		t.Errorf("App-Merker zeigt auf %s, erwartet %s", ref, cases[planTask]["D"].winner)
+	}
+	for _, s := range []string{free1, free2, orphan1, orphan2, guard1, guard2} {
+		if !exists(s) {
+			t.Errorf("Punkt %s ist kein Doppel und fehlt", s)
+		}
+	}
+	// Stations-Punkte ohne Plan-Checkliste bleiben unverändert (Station, Wert, Haken, Zeit).
+	if got := orphanState(orphan1); got != orphan1Before {
+		t.Errorf("Station Presse verändert: %q, vorher %q", got, orphan1Before)
+	}
+	if got := orphanState(orphan2); got != orphan2Before {
+		t.Errorf("Station Säge verändert: %q, vorher %q", got, orphan2Before)
+	}
+	if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_id=$1::uuid`, orphanTask); n != 0 {
+		t.Errorf("Stationen ohne Plan: %d Verlaufseinträge, erwartet keinen", n)
+	}
+	// Ein weiterer Punkt derselben Checkliste an einer dritten Station lässt sich anlegen (kein 23505).
+	orphan3 := orphan(st3, "Kran", "3")
+	if n := count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE task_id=$1::uuid AND plan_checklist_id IS NULL
+			AND template_item_id=$2::uuid`, orphanTask, item["A"]); n != 3 || !exists(orphan3) {
+		t.Errorf("Stationen ohne Plan: %d Punkte, erwartet 3", n)
+	}
+	if n := count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE version <> 0 OR updated_by IS NOT NULL`); n != 0 {
+		t.Errorf("%d Punkte mit Version ≠ 0 oder updated_by", n)
+	}
+	for _, ix := range []string{"idx_mts_plan_item", "idx_mts_extra_item"} {
+		if n := count(`SELECT COUNT(*) FROM pg_indexes i JOIN pg_class c ON c.relname = i.indexname JOIN pg_index x ON x.indexrelid = c.oid
+				WHERE i.tablename='maintenance_task_steps' AND i.indexname=$1 AND x.indisunique`, ix); n != 1 {
+			t.Errorf("eindeutiger Index %s fehlt", ix)
+		}
+	}
+
+	// Ein zweiter Punkt mit demselben Schlüssel scheitert mit 23505.
+	dupErr := func(label, taskID, pc string) {
+		t.Helper()
+		_, err := pool.Exec(ctx, `INSERT INTO maintenance_task_steps (task_id, plan_checklist_id, template_id, template_item_id, label)
+			VALUES ($1::uuid, NULLIF($2,'')::uuid, $3::uuid, $4::uuid, 'Punkt A')`, taskID, pc, tpl, item["A"])
+		var pg *pgconn.PgError
+		if !errors.As(err, &pg) || pg.Code != "23505" {
+			t.Errorf("%s: zweites INSERT: %v, erwartet 23505", label, err)
+		}
+	}
+	dupErr("Plan-Punkt", planTask, pcl)
+	dupErr("Zusatz-Checkliste", extraTask, "")
+
+	// Stationen aus dem Plan entfernen bleibt möglich (plan_checklist_id wird NULL),
+	// beide Punkte bleiben erhalten.
+	_, err = pool.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE id IN ($1::uuid, $2::uuid)`, pcl1, pcl2)
+	if err != nil {
+		t.Fatalf("Stationen entfernen: %v", err)
+	}
+	if n := count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE task_id=$1::uuid AND plan_checklist_id IS NULL`, guardTask); n != 2 {
+		t.Errorf("Stationen ohne Plan: %d Punkte, erwartet 2", n)
+	}
+}
