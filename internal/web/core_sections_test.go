@@ -66,9 +66,9 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 		}
 	}
 
-	// Klassisch: Kacheln und Überschrift bleiben.
+	// Klassisch: Kacheln (nur mit Rollenverwaltung, Aufgabe 8) und Überschrift bleiben.
 	cl := base("push")
-	cl.NewFrame = false
+	cl.NewFrame, cl.CanManageRoles = false, true
 	classic := renderPage(t, tmpl, "core_settings", cl)
 	if !strings.Contains(classic, tile) || !strings.Contains(classic, "<h1") {
 		t.Error("klassischer Rahmen: Kachel-Karte oder Überschrift fehlt")

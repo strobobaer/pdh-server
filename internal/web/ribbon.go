@@ -241,7 +241,7 @@ func areaSettings(b *BaseData, area string) []ribbonItem {
 	switch area {
 	case "start":
 		if b.navCan != nil && b.navCan(permDefaults) {
-			out = append(out, ribbonItem{Key: "set-defaults", Label: tr(b.Lang, "Startseite-Vorgaben"), Icon: "ti-layout-dashboard", Href: "/core/settings?abschnitt=vorgaben#defaults"})
+			out = append(out, ribbonItem{Key: "set-defaults", Label: tr(b.Lang, "Startseite-Vorgaben"), Icon: "ti-layout-dashboard", Href: "/core/settings?abschnitt=vorgaben"})
 		}
 		navLink("leitstaende", "ti-device-tv")
 	case "verwaltung":

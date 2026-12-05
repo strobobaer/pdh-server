@@ -6,9 +6,9 @@
   {{template "origin_hint" .Origin}}
 </div>
 
-{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}
+{{if .Notice}}<div class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}{{if .SecEmpty}}<div class="card" role="status" style="margin-bottom:14px">Für diesen Abschnitt gibt es hier nichts einzustellen.</div>{{end}}
 
-{{if not .NewFrame}}<div class="card" style="margin-bottom:14px">
+{{if and (not .NewFrame) .CanManageRoles}}<div class="card" style="margin-bottom:14px">
   <div class="card-title">Verwaltung</div>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     {{if .CanManageUsers}}<a href="/users" class="btn" style="font-size:12px"><i class="ti ti-users"></i> Benutzerverwaltung</a>{{end}}

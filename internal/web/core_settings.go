@@ -98,6 +98,46 @@ func (d CoreSettingsPageData) Sec(key string) bool {
 	return (d.Section == "" || d.Section == key) && (d.secOK == nil || d.secOK[key])
 }
 
+// SecEmpty: Die Seite zeigt keine einzige Karte, obwohl der Abschnitt erlaubt ist – eine
+// Karte mit eigener Bedingung (z. B. Rüstzeiten nur mit „Rüstzeiten bearbeiten“) hat nichts
+// zu zeigen. Dann steht ein Hinweis statt einer leeren Seite.
+func (d CoreSettingsPageData) SecEmpty() bool {
+	for _, k := range coreSectionKeys {
+		if !d.Sec(k) {
+			continue
+		}
+		switch k {
+		case "vorgaben":
+			if d.Defaults.Allowed {
+				return false
+			}
+		case "ruestzeiten":
+			if d.CanSetupEdit {
+				return false
+			}
+		case "stillstaende":
+			if d.CanDowntimeEdit {
+				return false
+			}
+		case "terminal":
+			if d.CanTerminalSettings {
+				return false
+			}
+		case "betriebssystem":
+			if d.OS != nil {
+				return false
+			}
+		case "nextcloud":
+			if d.NC != nil {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 type UpdateCommitView struct {
 	SHA     string
 	URL     string
@@ -159,61 +199,105 @@ func (h *Handler) StartUpdateChecker(ctx context.Context) {
 }
 
 func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	base := h.baseData(r, "core-settings", "Core-Einstellungen", "Systemverwaltung")
+	// Abschnitte nach Einzelrecht (Aufgabe 8): eine Quelle mit Navigation und Einstellbaum.
+	// Was ein Abschnitt nicht erlaubt, wird weder geladen noch gezeigt.
+	secOK := h.coreSectionsFor(r, &base)
+	if !coreSectionsAny(secOK) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
 	ctx := r.Context()
-	enabled := h.getUpdateSetting(ctx, "update_auto_check_enabled", "true") == "true"
-	interval, _ := strconv.Atoi(h.getUpdateSetting(ctx, "update_check_interval_hours", "24"))
-	if interval < 1 || interval > 168 {
-		interval = 24
-	}
 	data := CoreSettingsPageData{
-		BaseData:         h.baseData(r, "core-settings", "Core-Einstellungen", "Systemverwaltung"),
-		AutoCheckEnabled: enabled,
-		CheckInterval:    interval,
-		CurrentVersion:   pdh.Version(),
-		CurrentCommit:    shortCommit(h.buildCommit),
-		LastCheckError:   h.getUpdateSetting(ctx, "update_last_check_error", ""),
-		AgentConfigured:  h.updateAgentURL != "" && h.updateAgentToken != "",
-		Notice:           r.URL.Query().Get("notice"),
-
-		DefaultDueDaysFault:       appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysFault, appsettings.DefaultDueDaysFallback),
-		DefaultDueDaysTicket:      appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTicket, appsettings.DefaultDueDaysFallback),
-		DefaultDueDaysTask:        appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTask, appsettings.DefaultDueDaysFallback),
-		DefaultDueDaysMaintenance: appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysMaintenance, appsettings.DefaultDueDaysFallback),
-		EasyMode:                  h.easyModeEnabled(ctx),
-		TerminalIdle:              h.globalTerminalIdle(ctx),
-		CanTerminalSettings:       h.canManageUsers(r),
-		Defaults:                  h.defaultsView(r),
-		IdleTimeoutMinutes:        h.rbac.IdleTimeoutMinutes(),
-		OverrideTimeout:           h.rbac.OverrideTimeoutMinutes(),
-		Push:                      h.pushSettingsView(ctx),
-		BoardPickTerminalOnly:     h.boardPickTerminalOnly(ctx),
+		BaseData:           base,
+		Notice:             r.URL.Query().Get("notice"),
+		IdleTimeoutMinutes: h.rbac.IdleTimeoutMinutes(), // auch Zeitgeber der Seite (base.gohtml), kein Geheimnis
+		OverrideTimeout:    h.rbac.OverrideTimeoutMinutes(),
+		secOK:              secOK,
 	}
 	if data.Settings != nil {
 		data.Section = data.Settings.Section
 	}
-	if data.CanSetupEdit = h.setupCan(r, permSetupEdit, ""); data.CanSetupEdit {
+	if secOK["faelligkeiten"] {
+		data.DefaultDueDaysFault = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysFault, appsettings.DefaultDueDaysFallback)
+		data.DefaultDueDaysTicket = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTicket, appsettings.DefaultDueDaysFallback)
+		data.DefaultDueDaysTask = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysTask, appsettings.DefaultDueDaysFallback)
+		data.DefaultDueDaysMaintenance = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysMaintenance, appsettings.DefaultDueDaysFallback)
+	}
+	if secOK["easy"] {
+		data.EasyMode = h.easyModeEnabled(ctx)
+	}
+	data.CanTerminalSettings = h.canManageUsers(r)
+	if secOK["terminal"] {
+		data.TerminalIdle = h.globalTerminalIdle(ctx)
+	}
+	if secOK["vorgaben"] {
+		data.Defaults = h.defaultsView(r)
+	}
+	if secOK["push"] {
+		data.Push = h.pushSettingsView(ctx)
+	}
+	if secOK["leitstand"] {
+		data.BoardPickTerminalOnly = h.boardPickTerminalOnly(ctx)
+	}
+	if data.CanSetupEdit = h.setupCan(r, permSetupEdit, ""); data.CanSetupEdit && secOK["ruestzeiten"] {
 		if st := h.setupStore(); st != nil {
 			data.SetupMaxMinutes, data.SetupGraceMinutes = st.GlobalMax(ctx), st.Grace(ctx)
 		}
 		data.SetupArchiveDays = h.archiveDays(ctx, "setup")
 	}
-	if data.CanDowntimeEdit = h.hasPerm(r, permDowntimeEdit); data.CanDowntimeEdit {
+	if data.CanDowntimeEdit = h.hasPerm(r, permDowntimeEdit); data.CanDowntimeEdit && secOK["stillstaende"] {
 		data.DowntimeArchiveDays = h.archiveDays(ctx, "downtime")
 	}
-	data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")
-	if rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(department) FROM users WHERE active AND TRIM(COALESCE(department, '')) <> '' ORDER BY 1`); err == nil {
-		for rows.Next() {
-			var d string
-			if rows.Scan(&d) == nil {
-				data.DepartmentOptions = append(data.DepartmentOptions, d)
+	if secOK["abschluss"] { // Abteilungsliste nur für den Abschluss-Assistenten
+		data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")
+		if rows, err := h.db.Query(ctx, `SELECT DISTINCT TRIM(department) FROM users WHERE active AND TRIM(COALESCE(department, '')) <> '' ORDER BY 1`); err == nil {
+			for rows.Next() {
+				var d string
+				if rows.Scan(&d) == nil {
+					data.DepartmentOptions = append(data.DepartmentOptions, d)
+				}
 			}
+			rows.Close()
 		}
-		rows.Close()
 	}
+	if secOK["updates"] { // Update-Stand, Agent, Vergleich und Rückfrage
+		h.loadCoreUpdates(r, &data)
+	}
+	if secOK["nextcloud"] {
+		data.NC = h.ncUpdateViewFor(r.Context())
+	}
+	if secOK["betriebssystem"] {
+		if data.OS = h.osUpdateViewFor(r.Context(), r); data.OS != nil {
+			data.OS.Framed = data.Settings != nil
+		}
+	}
+	if data.CanManageRoles { // Kachel-Karte „Verwaltung“ (klassisch)
+		data.CanCode = h.actorIsAdmin(r)
+		data.CanPKI = h.canPKI(r)
+		if data.CanCode {
+			data.AdminTools = enabledAdminTools()
+		}
+	}
+	if secOK["verantwortliche"] {
+		data.InfraRespDefault = h.getUpdateSetting(r.Context(), infraRespDefaultSetting, "1") == "1"
+	}
+	data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
+	h.render(w, "core_settings", data)
+}
+
+// loadCoreUpdates: Karten „GitHub-Updates“ und „Automatische Update-Prüfung“ (Abschnitt updates).
+func (h *Handler) loadCoreUpdates(r *http.Request, data *CoreSettingsPageData) {
+	ctx := r.Context()
+	data.AutoCheckEnabled = h.getUpdateSetting(ctx, "update_auto_check_enabled", "true") == "true"
+	data.CheckInterval, _ = strconv.Atoi(h.getUpdateSetting(ctx, "update_check_interval_hours", "24"))
+	if data.CheckInterval < 1 || data.CheckInterval > 168 {
+		data.CheckInterval = 24
+	}
+	data.CurrentVersion = pdh.Version()
+	data.CurrentCommit = shortCommit(h.buildCommit)
+	data.LastCheckError = h.getUpdateSetting(ctx, "update_last_check_error", "")
+	data.AgentConfigured = h.updateAgentURL != "" && h.updateAgentToken != ""
 	chk := h.loadUpdateCheck(ctx)
 	data.UpdateBranch = updateBranch()
 	data.applyUpdateCheck(chk, h.buildCommit, updateBranch())
@@ -261,19 +345,6 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 			data.UpdateAskHints, data.UpdateAskToken = a.Hints, a.Token
 		}
 	}
-	data.NC = h.ncUpdateViewFor(r.Context())
-	data.OS = h.osUpdateViewFor(r.Context(), r)
-	if data.OS != nil {
-		data.OS.Framed = data.Settings != nil
-	}
-	data.CanCode = h.actorIsAdmin(r)
-	data.CanPKI = h.canPKI(r)
-	if data.CanCode {
-		data.AdminTools = enabledAdminTools()
-	}
-	data.InfraRespDefault = h.getUpdateSetting(r.Context(), infraRespDefaultSetting, "1") == "1"
-	data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
-	h.render(w, "core_settings", data)
 }
 
 // infraRespDefaultSetting: liest der Datenbank-Trigger pdh_infra_responsible_default

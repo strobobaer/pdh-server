@@ -97,6 +97,7 @@ type BaseData struct {
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
 	CanManageRoles         bool         // Nav-Link "Rollen & Berechtigungen" anzeigen
+	CanCoreSettings        bool         // mindestens ein Abschnitt der Core-Einstellungen (coreSectionsFor)
 	CanManageLeitstand     bool         // Nav-Link "Leitstände" (leitstand_boards.go)
 	CanImport              bool         // Nav-Link "Import" anzeigen
 	CanSync                bool         // Nav-Link "Abgleich" anzeigen (sync.view)
@@ -1745,6 +1746,8 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 		IsBroker:               h.isBroker(r.Context(), u.ID),
 	}
 	b.navCan = func(perm string) bool { return h.rbac.HasPermissionForUser(u.ID, string(u.Role), perm) } // Navigation: Einträge ohne Recht fehlen
+	// Eintrag „Core-Einstellungen“ (nav.go): mindestens ein Abschnitt nach Einzelrecht
+	b.CanCoreSettings = coreSectionsAny(h.coreSectionsFor(r, &b))
 	if b.CanServices {
 		b.HasServices = h.hasVisibleServices(r.Context(), string(u.Role))
 	}

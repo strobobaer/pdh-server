@@ -36,6 +36,46 @@ func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 	return c
 }
 
+// coreSectionsFor: welche Abschnitte der Core-Einstellungen die Person sehen darf
+// (Schlüssel → erlaubt, alle Schlüssel aus coreSectionKeys). Eine Quelle für Navigation
+// (BaseData.CanCoreSettings), Einstellbaum und Seite (CoreSettingsPageData.secOK):
+// coreSectionAllowed über settingsCanFor – dieselben Prüfungen wie die Schreibwege.
+// Gäste und Systembenutzer (Terminal) bekommen keinen Abschnitt.
+func (h *Handler) coreSectionsFor(r *http.Request, b *BaseData) map[string]bool {
+	out := make(map[string]bool, len(coreSectionKeys))
+	u := getUser(r)
+	closed := u.ID == "" || u.IsSystemUser || b == nil || b.IsSystemUser
+	var c settingsCan
+	if !closed {
+		c = h.settingsCanFor(r, b)
+	}
+	for _, k := range coreSectionKeys {
+		out[k] = !closed && coreSectionAllowed(k, c)
+	}
+	return out
+}
+
+// coreSectionsAny: mindestens ein Abschnitt erlaubt.
+func coreSectionsAny(sec map[string]bool) bool {
+	for _, on := range sec {
+		if on {
+			return true
+		}
+	}
+	return false
+}
+
+// settingsLeafForCan: settingsLeafFor mit Rechten – die Reiter UniFi, Omada und SNMP sind nur
+// mit ihrem Recht das gewählte Blatt; ohne Recht gilt wie in ServerConfigData.ActiveTab der
+// Reiter „Server“ (Baum und Seite zeigen dasselbe).
+func settingsLeafForCan(path string, q url.Values, c settingsCan) (string, bool) {
+	leaf, ok := settingsLeafFor(path, q)
+	if strings.HasPrefix(leaf, "srv:") && !settingsLeafVisible(leaf, c) {
+		leaf = "srv:server"
+	}
+	return leaf, ok
+}
+
 // attachSettingsTree: Einstellbaum für die Seite (BaseData.Settings). Nur im neuen Rahmen,
 // nur für angemeldete Personen (kein Gast, kein Systembenutzer am Terminal, keine
 // Kurzsitzung am Leitstand), nicht eingebettet (?embed=1) und nicht für HTMX-Teilantworten.
@@ -57,14 +97,14 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 	if q.Get("embed") == "1" || r.Header.Get("HX-Request") == "true" {
 		return
 	}
-	leaf, ok := settingsLeafFor(r.URL.Path, q)
-	if !ok {
+	if _, ok := settingsLeafFor(r.URL.Path, q); !ok {
 		return
 	}
 	c := h.settingsCanFor(r, b)
 	if !settingsAny(c) {
 		return // kein einziges Blatt: kein leerer Baum
 	}
+	leaf, _ := settingsLeafForCan(r.URL.Path, q, c)
 	f := &settingsFrame{}
 	if leaf != "" && settingsLeafVisible(leaf, c) { // ein Blatt ohne Recht ist keine Auswahl
 		f.Sel = settingsSel{Leaf: leaf, Group: settingsGroupOf(leaf)}
