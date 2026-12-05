@@ -990,3 +990,68 @@ func TestStopRunningRefusedNoPartialState(t *testing.T) {
 		t.Errorf("laufend %d, erwartet 2", running)
 	}
 }
+
+// Liefert der Haken nach dem Schreiben einen Fehler, bleibt von Change, Delete, Confirm und Reopen
+// nichts übrig – auch wenn der Aufrufer die äußere Transaktion trotzdem bestätigt.
+func TestNoPartialStateOnAfterWriteError(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	boom := errors.New("haken")
+	fail := false
+	w.SetAfterWrite(func(context.Context, pgx.Tx, string, time.Time, time.Time) error {
+		if fail {
+			return boom
+		}
+		return nil
+	})
+	u := e.user("awfail")
+	end := e.day(1, 11, 0)
+	e.must(e.add(u, e.day(1, 10, 0), &end))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `UPDATE time_entries SET pending = true, description = 'alt' WHERE user_id = $1::uuid RETURNING id::text`, u).Scan(&id))
+	// in einer Transaktion ausführen, den Fehler erwarten und trotzdem bestätigen
+	commitAnyway := func(name string, op func(tx pgx.Tx) error) {
+		t.Helper()
+		fail = true
+		defer func() { fail = false }()
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		if err := op(tx); !errors.Is(err, boom) {
+			_ = tx.Rollback(e.ctx)
+			t.Fatalf("%s: %v, erwartet den Fehler des Hakens", name, err)
+		}
+		e.must(tx.Commit(e.ctx))
+	}
+	same := func(name string) {
+		t.Helper()
+		r := e.row(id)
+		if r.desc != "alt" || !r.start.Equal(e.day(1, 10, 0)) || r.end == nil || !r.end.Equal(end) || !r.pending {
+			t.Errorf("%s: Zeile verändert: %+v", name, r)
+		}
+	}
+	txt := "neu"
+	commitAnyway("Change nur Text", func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 10, 0), EndedAt: &end, Description: &txt}, Opts{})
+		return err
+	})
+	same("Change nur Text")
+	commitAnyway("Change Zeiten", func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 9, 0), EndedAt: &end, Description: &txt}, Opts{})
+		return err
+	})
+	same("Change Zeiten")
+	commitAnyway("Confirm", func(tx pgx.Tx) error { return w.Confirm(e.ctx, tx, id, u) })
+	same("Confirm")
+	commitAnyway("Reopen", func(tx pgx.Tx) error { return w.Reopen(e.ctx, tx, id, end, nil) })
+	same("Reopen")
+	// FitGap ohne Lücke: nur der Text würde geschrieben
+	other := e.day(1, 12, 0)
+	e.must(e.add(u, e.day(1, 11, 0), &other))
+	commitAnyway("Change FitGap ohne Lücke", func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 11, 0), EndedAt: &other, Description: &txt}, Opts{Mode: FitGap})
+		return err
+	})
+	same("Change FitGap ohne Lücke")
+	commitAnyway("Delete", func(tx pgx.Tx) error { _, err := w.Delete(e.ctx, tx, id, u); return err })
+	same("Delete")
+}

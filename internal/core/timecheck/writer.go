@@ -167,16 +167,22 @@ func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Chan
 	ns, ne := trunc(c.StartedAt), truncPtr(c.EndedAt)
 	from, to := ri.start, endOrNow(ri.end)
 	res := Result{ID: id}
-	if ns.Equal(ri.start) && samePtr(ne, ri.end) {
-		if c.Description != nil {
-			if _, err := tx.Exec(ctx, `UPDATE time_entries SET description = $2 WHERE id = $1::uuid`, id, *c.Description); err != nil {
-				return Result{}, database.Refused(err)
+	// nur die Beschreibung (falls gesetzt) schreiben, die Zeiten bleiben – im SAVEPOINT samt Haken
+	keepTimes := func() error {
+		return inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+			if c.Description != nil {
+				if _, err := sp.Exec(ctx, `UPDATE time_entries SET description = $2 WHERE id = $1::uuid`, id, *c.Description); err != nil {
+					return database.Refused(err)
+				}
 			}
-		}
-		res.StartedAt, res.EndedAt, res.Minutes = ri.start, ri.end, minutesVal(ri.start, ri.end)
-		if err := w.afterWrite(ctx, tx, ri.userID, from, to); err != nil {
+			return w.afterWrite(ctx, sp, ri.userID, from, to)
+		})
+	}
+	if ns.Equal(ri.start) && samePtr(ne, ri.end) {
+		if err := keepTimes(); err != nil {
 			return Result{}, err
 		}
+		res.StartedAt, res.EndedAt, res.Minutes = ri.start, ri.end, minutesVal(ri.start, ri.end)
 		return res, nil
 	}
 	if err := validate(ns, ne, time.Now()); err != nil {
@@ -193,25 +199,22 @@ func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Chan
 			return Result{}, err
 		}
 		if !ok { // Zeit bleibt, wie sie ist; was nichts mit der Zeit zu tun hat, wird gespeichert
-			if c.Description != nil {
-				if _, err := tx.Exec(ctx, `UPDATE time_entries SET description = $2 WHERE id = $1::uuid`, id, *c.Description); err != nil {
-					return Result{}, database.Refused(err)
-				}
-			}
-			if err := w.afterWrite(ctx, tx, ri.userID, from, to); err != nil {
+			if err := keepTimes(); err != nil {
 				return Result{}, err
 			}
 			return Result{ID: id, StartedAt: ri.start, EndedAt: ri.end, Minutes: minutesVal(ri.start, ri.end), Skipped: true}, nil
 		}
 		ws, we, res.Shortened = gs, ge, short
 	}
-	if err := update(ctx, tx, id, ws, we, c.Description); err != nil {
+	if err := inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+		if err := update(ctx, sp, id, ws, we, c.Description); err != nil {
+			return err
+		}
+		return w.afterWrite(ctx, sp, ri.userID, minTime(from, ws), maxTime(to, endOrNow(we)))
+	}); err != nil {
 		return Result{}, err
 	}
 	res.StartedAt, res.EndedAt, res.Minutes = ws, we, minutesVal(ws, we)
-	if err := w.afterWrite(ctx, tx, ri.userID, minTime(from, ws), maxTime(to, endOrNow(we))); err != nil {
-		return Result{}, err
-	}
 	return res, nil
 }
 
@@ -263,9 +266,10 @@ func (w *Writer) Stop(ctx context.Context, tx pgx.Tx, id, owner string, at time.
 }
 
 // StopRunning beendet alle laufenden Zeiten der Person als Kette: jede ältere beim Beginn der
-// nächsten, die letzte bei at (nie vor ihrem Beginn). Eine vergessene Zeit (Ende mehr als
-// StaleAfter nach dem Beginn) wird höchstens bis Beginn + Regelarbeitszeit gebucht, mit Vermerk.
-// Terminal-Arbeit gehört nicht dazu.
+// nächsten, die letzte bei at. Kein Ende liegt hinter at; eine laufende Zeit, die erst nach at
+// begonnen hat, endet bei ihrem Beginn mit 0 Minuten (Stopped.Skipped) – deshalb nur mit at = jetzt
+// aufrufen. Eine vergessene Zeit (Ende mehr als StaleAfter nach dem Beginn) wird höchstens bis
+// Beginn + Regelarbeitszeit gebucht, mit Vermerk. Terminal-Arbeit gehört nicht dazu.
 func (w *Writer) StopRunning(ctx context.Context, tx pgx.Tx, userID string, at time.Time) ([]Stopped, error) {
 	if err := Lock(ctx, tx, userID); err != nil {
 		return nil, err
@@ -391,16 +395,18 @@ func (w *Writer) Reopen(ctx context.Context, tx pgx.Tx, id string, expectEnd tim
 		}
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE time_entries SET ended_at = NULL, duration_min = $3
-		WHERE id = $1::uuid AND ended_at IS NOT NULL AND ABS(EXTRACT(EPOCH FROM (ended_at - $2::timestamptz))) < 0.001`,
-		id, expectEnd, dur)
-	if err != nil {
-		return database.Refused(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return nil
-	}
-	return w.afterWrite(ctx, tx, ri.userID, ri.start, maxTime(expectEnd, time.Now()))
+	return inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+		tag, err := sp.Exec(ctx, `UPDATE time_entries SET ended_at = NULL, duration_min = $3
+			WHERE id = $1::uuid AND ended_at IS NOT NULL AND ABS(EXTRACT(EPOCH FROM (ended_at - $2::timestamptz))) < 0.001`,
+			id, expectEnd, dur)
+		if err != nil {
+			return database.Refused(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return nil
+		}
+		return w.afterWrite(ctx, sp, ri.userID, ri.start, maxTime(expectEnd, time.Now()))
+	})
 }
 
 // Delete löscht eine Buchung (owner leer = jede Person).
@@ -409,10 +415,12 @@ func (w *Writer) Delete(ctx context.Context, tx pgx.Tx, id, owner string) (Resul
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM time_entries WHERE id = $1::uuid`, id); err != nil {
-		return Result{}, database.Refused(err)
-	}
-	if err := w.afterWrite(ctx, tx, ri.userID, ri.start, endOrNow(ri.end)); err != nil {
+	if err := inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+		if _, err := sp.Exec(ctx, `DELETE FROM time_entries WHERE id = $1::uuid`, id); err != nil {
+			return database.Refused(err)
+		}
+		return w.afterWrite(ctx, sp, ri.userID, ri.start, endOrNow(ri.end))
+	}); err != nil {
 		return Result{}, err
 	}
 	return Result{ID: id, StartedAt: ri.start, EndedAt: ri.end, Minutes: minutesVal(ri.start, ri.end)}, nil
@@ -424,12 +432,14 @@ func (w *Writer) Confirm(ctx context.Context, tx pgx.Tx, id, owner string) error
 	if err != nil {
 		return err
 	}
-	tag, err := tx.Exec(ctx, `UPDATE time_entries SET pending = false WHERE id = $1::uuid AND pending`, id)
-	if err != nil {
-		return database.Refused(err)
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return w.afterWrite(ctx, tx, ri.userID, ri.start, endOrNow(ri.end))
+	return inSavepoint(ctx, tx, func(sp pgx.Tx) error {
+		tag, err := sp.Exec(ctx, `UPDATE time_entries SET pending = false WHERE id = $1::uuid AND pending`, id)
+		if err != nil {
+			return database.Refused(err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrNotFound
+		}
+		return w.afterWrite(ctx, sp, ri.userID, ri.start, endOrNow(ri.end))
+	})
 }
