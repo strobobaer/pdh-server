@@ -327,15 +327,18 @@ var gateRules = []gateRule{
 	gr(wPost, permDataNetEdit, "", false, `^/datanet/clients$`),
 	gr(wPost, permDataNetAdmin, "", false, `^/datanet/settings$`),
 	gr(wPost, permDataNetAdmin, "", false, `^/datanet/check/fix$`),
+	// Material am Vorgang (…/pending-parts) steht bei keiner Vorgangsart: Auswahl, Reservieren und
+	// Entfernen folgen einer eigenen Regel mit Lagerort (record_material.go). Die Module fragen sie
+	// bei jedem Schreiben und antworten ohne sie 503 (inventory.PendingPartCheck).
 	// ── Störungen (Melden bleibt für alle offen) ──
 	gr(wPost, "faults.resolve", "fault", true, `^(?:/api/v1)?/faults`+gID+`/resolve$`),
 	gr(wPost, "faults.edit", "fault", true, `^/faults`+gID+`/(?:analyze|infrastructure-web)$`),
-	gr(wAll, "faults.edit", "fault", true, apiV1+`/faults`+gID+`/(?:analyze|cost-center|due-date|actions|pending-parts)`+gAny),
+	gr(wAll, "faults.edit", "fault", true, apiV1+`/faults`+gID+`/(?:analyze|cost-center|due-date|actions)`+gAny),
 	// ── Tickets (Melden und Kommentieren bleiben offen) ──
 	gr(wPost, "tickets.resolve", "ticket", true, `^/tickets`+gID+`/resolve-web$`),
 	gr(wPost, "tickets.resolve", "ticket", true, apiV1+`/tickets`+gID+`/resolve$`),
 	gr(wPost, "tickets.edit", "ticket", true, `^/tickets`+gID+`/(?:status-web|infrastructure-web)$`),
-	gr(wAll, "tickets.edit", "ticket", true, apiV1+`/tickets`+gID+`/(?:status|cost-center|due-date|actions|pending-parts)`+gAny),
+	gr(wAll, "tickets.edit", "ticket", true, apiV1+`/tickets`+gID+`/(?:status|cost-center|due-date|actions)`+gAny),
 	// ── Wartung ──
 	gr(wPost, "maintenance.edit", "", false, `^/maintenance/(?:generate|plans`+gID+`/duplicate-web)$`),
 	gr(wPost, "maintenance.edit", "maintenance_plan", false, `^/maintenance/plans`+gID+`/yearplan$`),
@@ -346,10 +349,10 @@ var gateRules = []gateRule{
 	gr(wAll, "maintenance.edit", "", false, apiV1+`/maintenance/(?:plans|checklists|checklist-items)(?:/.*)?$`),
 	gr(wPost, "maintenance.edit", "", false, apiV1+`/maintenance/tasks(?:/generate)?/?$`),
 	gr(wPost, "maintenance.complete", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/complete$`),
-	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/(?:due-date|start|steps|checklists|actions|pending-parts)`+gAny),
+	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/(?:due-date|start|steps|checklists|actions)`+gAny),
 	// ── Aufgaben und Projekte ──
 	gr(wPost, "tasks.edit", "", false, apiV1+`/tasks/?$`),
-	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions|pending-parts)`+gAny),
+	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions)`+gAny),
 	gr(wPost, "projects.edit", "", false, apiV1+`/projects/?$`),
 	gr(wPost, "projects.edit", "project", true, apiV1+`/projects`+gID+`/edit$`),
 	gr(wPost, "projects.edit", "project", false, `^/projects`+gID+`/infrastructure$`),
@@ -571,13 +574,18 @@ func matchGate(method, path string) (gateRule, string, string, string, bool) {
 // recordInvolved: ist die Person am Datensatz beteiligt (zugewiesen,
 // verantwortlich, angelegt oder über ihre Gruppe)?
 func (h *Handler) recordInvolved(ctx context.Context, uid, refType, id string) bool {
+	yes, _ := h.recordInvolvedErr(ctx, uid, refType, id)
+	return yes
+}
+
+// recordInvolvedErr wie recordInvolved, aber mit Fehler.
+func (h *Handler) recordInvolvedErr(ctx context.Context, uid, refType, id string) (yes bool, err error) {
 	st, ok := scopeTables[refType]
 	if !ok || h.db == nil {
-		return false
+		return false, nil
 	}
-	var yes bool
-	_ = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $2::uuid AND (`+st.people+`))`, uid, id).Scan(&yes)
-	return yes
+	err = h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+st.table+` r WHERE r.id = $2::uuid AND (`+st.people+`))`, uid, id).Scan(&yes)
+	return yes, err
 }
 
 // permLabel: Bezeichnung eines Rechts (für Meldungen).

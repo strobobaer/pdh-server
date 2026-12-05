@@ -140,6 +140,7 @@ html.frame-ui .footer-progress-label b{margin-left:var(--sp-1)} /* als Block gil
    Mindestbreiten als Anteil, damit die Leiste auch bei 768 px und Größe 160 % passt */
 @media (min-width:761px){html.frame-ui #global-status-footer{grid-template-columns:minmax(min(140px,25%),1fr) minmax(0,1fr) auto minmax(min(180px,30%),1.2fr) auto}
 html.frame-ui #frame-warn{grid-column:3}html.frame-ui #footer-status-error{grid-column:4}
+html.frame-ui #global-status-footer.error:not(:has(#frame-warn:not([hidden]))) #footer-status-error{grid-column:2 / 5;text-align:left}
 /* Warnfeld sichtbar: es bekommt Platz vor Balken und Fehlertext */
 html.frame-ui #global-status-footer:has(#frame-warn:not([hidden])){grid-template-columns:minmax(min(110px,20%),1fr) minmax(0,.8fr) minmax(min(150px,26%),auto) minmax(min(140px,26%),1.2fr)}}
 .frame-warn{color:var(--warn);font-weight:600;font-size:var(--fs-xs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -194,8 +195,13 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
 .ribbon-item.off:hover,.ribbon-item[aria-disabled="true"]:hover{background:none}
 .ribbon-item.on{box-shadow:inset 0 -2px 0 var(--accent)}
 .ribbon-head{display:flex;align-items:center;min-width:0;position:relative}
-.ribbon-head .ribbon-tabs{flex:1;min-width:0}
-.ribbon-search{flex:none;display:flex;align-items:center;gap:var(--sp-1);width:clamp(160px,24vw,320px);margin:0 var(--sp-3) 0 var(--sp-2)}
+/* 0.82.106: Wird es eng, gibt zuerst das Suchfeld nach (bis 160 px), dann schieben sich die Bänder in
+   ihrem Bereich (tabsShow in pdh-frame.js). more-l, more-r: dort geht es weiter, der Rand läuft aus. */
+.ribbon-head .ribbon-tabs{flex:1 1 auto;min-width:0;scroll-padding-inline:32px;overscroll-behavior-x:contain}
+.ribbon-tabs.more-l,.ribbon-tabs.more-r{--edge-l:0px;--edge-r:0px;mask-image:linear-gradient(90deg,transparent,currentColor var(--edge-l),currentColor calc(100% - var(--edge-r)),transparent)}
+.ribbon-tabs.more-l{--edge-l:32px}
+.ribbon-tabs.more-r{--edge-r:32px}
+.ribbon-search{flex:0 1000 320px;min-width:160px;display:flex;align-items:center;gap:var(--sp-1);margin:0 var(--sp-3) 0 var(--sp-2)}
 .ribbon-search input{flex:1;min-width:0;height:30px;padding:0 var(--sp-3);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg);color:var(--text);font:inherit;font-size:var(--fs-sm)}
 .ribbon-search input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 .rs-toggle{display:none;flex:none;align-items:center;justify-content:center;min-width:44px;min-height:40px;border:0;border-radius:var(--r-m);background:none;color:var(--text);cursor:pointer}
@@ -206,7 +212,10 @@ html.frame-ui .frame-unsaved{margin-left:var(--sp-2)}
 .rs-list .fp-item{min-height:36px}
 @media (max-width:760px){
   /* Handy: nur die Lupe; aufgeklappt liegt das Feld über der ganzen Reiterzeile */
-  .ribbon-search{width:auto;margin:0}
+  .ribbon-search{flex:none;min-width:0;margin:0}
+  /* aufgeklappt bleibt „…“ zum Zuklappen stehen, die Bänder schieben sich darunter */
+  .ribbon.open .ribbon-more{position:sticky;right:0;flex:none;background:var(--bg2);border-left:1px solid var(--border)}
+  .ribbon.open .ribbon-tabs{--edge-r:0px;padding-right:0;scroll-padding-right:48px}
   .ribbon-search input{display:none}
   .rs-toggle{display:flex}
   .ribbon-search.open{position:absolute;inset:0;z-index:3;padding:0 var(--sp-2);background:var(--bg2)}

@@ -295,6 +295,12 @@ Geschuetzte Endpunkte erwarten einen Bearer-Token:
 curl -H "Authorization: Bearer <TOKEN>" http://localhost:8090/api/v1/users/
 ```
 
+`/api/v1/inventory` und `/api/v1/storage` lesen nur Benutzer mit einem Lager-Recht
+(sonst `403`) und nur, was sie auch auf den Lagerseiten sehen: Teile und Lagerorte
+einer anderen Abteilung antworten mit `404`. Beim Ändern eines Teils
+(`POST /api/v1/inventory/{id}`) alle Felder mitschicken; was fehlt, wird geleert,
+nur die Anlage bleibt ohne Angabe stehen. Einzelheiten im Handbuch, Kapitel „Ersatzteile“.
+
 ## Web-UI
 
 Die Web-UI wird unter `/` gemountet.

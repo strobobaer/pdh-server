@@ -75,7 +75,7 @@ func (h *Handler) PartBrief(w http.ResponseWriter, r *http.Request) {
 			d.Locs[i].Path = tr(lang, d.Locs[i].Path)
 		}
 	}
-	d.Moves = h.partMovements(ctx, id, paths, partBriefMovesMax, listsort.Newest)
+	d.Moves = h.partMovements(ctx, h.movesRefSightOrNone(r), id, paths, partBriefMovesMax, listsort.Newest)
 	for i := range d.Moves {
 		d.Moves[i].TypeLabel = tr(lang, d.Moves[i].TypeLabel)
 	}

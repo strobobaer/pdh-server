@@ -223,7 +223,7 @@ func (h *Handler) paletteParts(r *http.Request, q, lang string) []paletteItem {
 	}
 	ctx := r.Context()
 	sc, err := h.stockScopeFor(r)
-	if err != nil || sc.none() {
+	if err != nil || sc.None() {
 		return nil
 	}
 	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+`
@@ -235,7 +235,7 @@ func (h *Handler) paletteParts(r *http.Request, q, lang string) []paletteItem {
 		WHERE sp.active AND (sp.name ILIKE $1 OR sp.part_number ILIKE $1 OR COALESCE(sp.manufacturer_part, '') ILIKE $1)
 		  AND `+stockPartVisibleSQL("sp", 3)+`
 		ORDER BY (lower(sp.part_number) = lower($2)) DESC, lower(sp.name), sp.part_number
-		LIMIT `+strconv.Itoa(palettePartCandidates), likePattern(q), q, sc.sqlDepts())
+		LIMIT `+strconv.Itoa(palettePartCandidates), likePattern(q), q, sc.Arg())
 	if err != nil {
 		componentLog("system").Warn().Err(err).Msg("strg+k ersatzteile")
 		return nil

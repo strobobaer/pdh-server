@@ -94,7 +94,7 @@
     </form>
   </div>{{end}}
   {{else if .Pending}}
-  {{if .Plan.Changed}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken."}}</div>{{end}}
+  {{if .Plan.Changed}}<div class="kiz-msg warn"><i class="ti ti-alert-triangle"></i> {{t "Nummern, die jemand seit dem Vorschlag geändert hat, sind nicht angehakt. Zum Überschreiben bewusst anhaken. Braucht die Nummer eine neue Anlage, zuerst die neue Anlage anhaken."}}</div>{{end}}
   {{if $can}}<form class="kiz-form" method="post" action="/ki-vorschlag/{{$p.ID}}/uebernehmen" autocomplete="off" data-kiz>{{else}}<div class="kiz-form">{{end}}
     {{if .Plan.Assets}}
     <section class="card">

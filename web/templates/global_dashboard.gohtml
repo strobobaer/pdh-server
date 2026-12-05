@@ -28,6 +28,7 @@
 </script>
 <link rel="stylesheet" href="{{vendorURL "frappe-gantt/frappe-gantt.css"}}">
 {{iconCSSLinks}}
+<link rel="stylesheet" href="{{uiURL "pdh-material.css"}}">
 {{template "wizard-styles"}}
 {{template "timeline-style" .Timeline}}
 <style>
@@ -1569,6 +1570,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 })();
 </script>
 {{template "create-wizard" (dict "Board" true)}}
+<script src="{{uiURL "pdh-material.js"}}"></script>
 {{template "completion-wizard"}}
 </body>
 </html>

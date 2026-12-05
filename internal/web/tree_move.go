@@ -192,15 +192,16 @@ func (h *Handler) storageMove(r *http.Request, id, parent, from string) (string,
 	if ok, why := h.storageDeptChange(r, eff, own, own, parent); !ok {
 		return "", treeMoveFail(http.StatusForbidden, why)
 	}
-	in := storage.StructureInput{Name: old.Name, Description: old.Description, Location: old.Location, Capacity: old.Capacity, Type: old.Type}
+	in := storage.StructureInput{Name: old.Name, Description: old.Description, Location: old.Location, Capacity: old.Capacity, Type: old.Type, Sight: h.storageSight(r)}
 	if parent != "" {
 		in.ParentID = &parent
 	}
 	if err := h.storage.ChangeStructure(ctx, id, in); err != nil {
-		if strings.Contains(err.Error(), "nicht gefunden") {
-			return "", treeMoveFail(http.StatusNotFound, err.Error())
+		code := http.StatusBadRequest
+		if errors.Is(err, storage.ErrNodeGone) || errors.Is(err, storage.ErrTargetGone) {
+			code = http.StatusNotFound
 		}
-		return "", treeMoveFail(http.StatusBadRequest, err.Error())
+		return "", treeMoveFail(code, h.errText(r, err))
 	}
 	name := func(nid string) string {
 		if nid == "" {

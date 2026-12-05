@@ -184,17 +184,23 @@
     Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
     return fetch(url, { method: 'POST', credentials: 'same-origin', pdhQuiet: true, body: body })
       .then(function (r) {
-        // abgelaufene Anmeldung: fetch folgt der Weiterleitung zur Anmeldeseite – kein Erfolg
-        if (r.redirected && /\/login/.test(r.url)) throw new Error(T('Bitte neu anmelden'));
+        // abgelaufene Anmeldung: fetch folgt der Weiterleitung (Anmeldung, Leitstand) – kein Erfolg
+        if (r.redirected && window.pdhLoggedOut(r.url)) throw new Error(T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
         if (/nicht(%20|\+)gespeichert/.test(r.url)) throw new Error(T('Nicht gespeichert'));
-        if (!r.ok) return r.text().then(function (t) { throw new Error((t || '').trim().slice(0, 200) || ('HTTP ' + r.status)); });
-        return r;
+        var head = r.headers.get('X-PDH-Error');
+        if (r.ok && !head) return r;
+        return r.text().then(function (t) {
+          throw new Error(window.pdhErrText(r.status, r.headers.get('Content-Type'), t, head) || T('Nicht ausgeführt (Fehler %s)').replace('%s', r.status));
+        });
       });
   }
   // offene Bearbeitung (pdh-edit.js): vor jeder Aktion, die neu lädt, nachfragen
   function withGuard(fn) { if (window.pdhEdit) window.pdhEdit.guard(fn); else fn(); }
   function noteAfterReload(msg) { try { sessionStorage.setItem('pdh_frame_note', msg); } catch (e) {} }
-  function failed(e) { if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht gespeichert'), null, String(e && e.message || e)); }
+  function failed(e) {
+    var m = String(e && e.message || e), none = T('Nicht ausgeführt'); // denselben Satz nicht zweimal
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', m.indexOf(none) === 0 ? T('Fehler') : none, null, m);
+  }
   function timePost(url, fields, okMsg) {
     withGuard(function () { formPost(url, fields).then(function () { noteAfterReload(okMsg); location.reload(); }).catch(failed); });
   }
@@ -642,7 +648,7 @@
       l.forEach(function (x) {
         var li = document.createElement('li');
         li.className = 'fl-' + x.s;
-        li.textContent = x.t + ' · ' + x.m + (x.e ? ' – ' + x.e : '');
+        li.textContent = x.t + ' · ' + x.m + (x.e && x.e !== x.m ? ' – ' + x.e : '');
         ol.appendChild(li);
       });
     }
@@ -665,9 +671,57 @@
     warn.hidden = !parts.length;
   });
 
+  // ── Bänder schieben (0.82.106) ─────────────────────────────────
+  // Reicht der Platz neben dem Suchfeld nicht, schieben sich die Bänder in ihrem eigenen Bereich:
+  // Rad, Wischen, Tab- und Pfeiltasten. Der Rand läuft aus, solange es dort weitergeht.
+  function tabsEdges(box) {
+    box.classList.toggle('more-l', box.scrollLeft > 1);
+    box.classList.toggle('more-r', box.scrollLeft < box.scrollWidth - box.clientWidth - 1);
+  }
+  // tabsShow: das Band ganz ins Bild holen, mit seinen Nachbarn links und rechts
+  function tabsShow(box, tab) {
+    var edge = 48; // Auslauf (32 px) bzw. „…“ am Handy (44 px) in frame.css
+    if (tab) {
+      var x = tab.offsetLeft - box.offsetLeft, w = tab.offsetWidth;
+      if (w > box.clientWidth) box.scrollLeft = x;
+      else if (x - edge < box.scrollLeft || x + w + edge > box.scrollLeft + box.clientWidth) box.scrollLeft = x - (box.clientWidth - w) / 2;
+    }
+    tabsEdges(box);
+  }
+  function tabsWheel(box, e) {
+    if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+    var from = box.scrollLeft;
+    box.scrollLeft = from + e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.clientWidth : 1);
+    if (box.scrollLeft !== from) e.preventDefault();
+  }
+  function tabsKey(box, e) {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    var all = [].slice.call(box.querySelectorAll('.ribbon-tab')).filter(function (t) { return t.getClientRects().length; });
+    var i = all.indexOf(e.target.closest('.ribbon-tab')), n = all.length;
+    var to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+    if (i < 0 || to === undefined) return;
+    e.preventDefault();
+    all[to].focus(); // der Browser holt es ins Bild (scroll-padding in frame.css)
+  }
+  var tabsBox = $('.ribbon-tabs');
+  function tabsSelected() { if (tabsBox) tabsShow(tabsBox, $('.ribbon-tab[aria-selected="true"]', tabsBox)); }
+  if (tabsBox) {
+    tabsBox.addEventListener('scroll', function () { tabsEdges(tabsBox); }, { passive: true });
+    tabsBox.addEventListener('wheel', function (e) { tabsWheel(tabsBox, e); }, { passive: false });
+    tabsBox.addEventListener('keydown', function (e) { tabsKey(tabsBox, e); });
+    tabsSelected();
+    // andere Breite: Fenster, Größe, rechte Leiste, nachgeladene Schrift, Menüband am Handy aufgeklappt
+    if (typeof ResizeObserver === 'function') {
+      var tabsWatch = new ResizeObserver(tabsSelected);
+      tabsWatch.observe(tabsBox);
+      $$('.ribbon-tab', tabsBox).forEach(function (t) { tabsWatch.observe(t); });
+    }
+  }
+
   function ribbonSelect(key) {
     $$('[data-ribbon-tab]').forEach(function (t) { t.setAttribute('aria-selected', t.dataset.ribbonTab === key ? 'true' : 'false'); });
     $$('[data-ribbon-panel]').forEach(function (p) { p.hidden = p.dataset.ribbonPanel !== key; });
+    tabsSelected();
   }
 
   document.addEventListener('click', function (e) {

@@ -49,7 +49,7 @@ func classicStockCases(t *testing.T) map[string][]classicCase {
 		Part: p, Manufacturer: &partnerContact{ID: "m1", Name: "SKF"}, MainSupplier: &main, MainSupplierID: "p1",
 		MainSupplierContact: &partnerContact{ID: "p1", Name: "ACME", Phone: "0800"}, Suppliers: []PartSupplierView{main},
 		CanPurchase: true, Stock: []PartStockRow{{NodeID: "n1", Path: "Halle 1 › Regal A", Qty: "4", Reserved: "4"}, {NodeID: "n2", Path: "Halle 1 › Regal B", Qty: "2"}},
-		Reservations: []PartReservationRow{{ID: "pp1", Kind: "fault", RefID: "f1", RefLabel: "Störung: Presse steht", RefURL: "/faults/f1", Path: "Halle 1 › Regal A", Qty: "4", QtyRaw: 4}},
+		Reservations: []PartReservationRow{{ID: "pp1", Kind: "fault", RefID: "f1", RefLabel: "Störung: Presse steht", RefURL: "/faults/f1", Path: "Halle 1 › Regal A", Qty: "4", QtyRaw: 4, CanReturn: true}},
 		StockValue:   "75,00 €", Movements: moves, RecentMoves: moves,
 		Usage:      []PartUsageRow{{ModuleLabel: "Störung", Title: "Presse steht", URL: "/faults/f1", Qty: "2", Date: "01.12.2026"}},
 		Categories: []string{"Lager"}, Users: []UserOption{{ID: "u1", Name: "Eva Einkauf"}},

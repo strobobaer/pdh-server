@@ -107,7 +107,7 @@ func TestStockTransferWebBooks(t *testing.T) {
 	f.Set("reference", "R1")
 	f.Set("notes", "N1")
 	w = e.postTransfer(uid, f)
-	if _, er = redirectMsg(t, w); !strings.Contains(er, "position 2") || !strings.Contains(er, "nicht genug bestand") || e.stockAt(p1, n1) != 3 {
+	if _, er = redirectMsg(t, w); !strings.HasPrefix(er, "Position 2") || !strings.Contains(er, "nicht genug bestand") || e.stockAt(p1, n1) != 3 {
 		t.Errorf("zu viel: %q, Bestand %v", er, e.stockAt(p1, n1))
 	}
 	loc, _ = url.Parse(w.Header().Get("Location"))

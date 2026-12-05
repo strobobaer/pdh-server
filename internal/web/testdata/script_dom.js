@@ -7,7 +7,7 @@ const decode = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).re
 const kebab = k => 'data-' + k.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
 class Node {
   constructor(tag) {
-    this.tag = tag; this.attrs = {}; this.kids = []; this.parent = null; this.on = {}; this.inert = false;
+    this.tag = tag; this.attrs = {}; this.kids = []; this.parent = null; this.on = {}; this.inert = false; this.style = {};
     if (tag === 'template') this.content = new Node('#content');
     this.dataset = new Proxy(this, { get: (n, k) => n.attrs[kebab(k)], set: (n, k, v) => { n.attrs[kebab(k)] = String(v); return true; }, deleteProperty: (n, k) => { delete n.attrs[kebab(k)]; return true; } });
     const cls = () => new Set((this.attrs.class || '').split(/\s+/).filter(Boolean)), put = s => { this.attrs.class = [...s].join(' '); };
@@ -16,7 +16,7 @@ class Node {
   get children() { return this.kids.filter(k => k.text === undefined); }
   get rows() { return this.walk([]).filter(n => n.tag === 'tr'); }
   get tagName() { return this.tag.toUpperCase(); }
-  get id() { return this.attrs.id; }
+  get id() { return this.attrs.id; } set id(v) { this.attrs.id = v; }
   get className() { return this.attrs.class || ''; } set className(v) { this.attrs.class = v; }
   get title() { return this.attrs.title || ''; } set title(v) { this.attrs.title = v; }
   get hidden() { return 'hidden' in this.attrs; } set hidden(v) { if (v) this.attrs.hidden = ''; else delete this.attrs.hidden; }
@@ -63,13 +63,13 @@ class Node {
 }
 function parse(html, root) {
   let cur = root;
-  const re = /<!--[\s\S]*?-->|<(\/?)([a-z0-9]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*\/?>|[^<]+/gi;
+  const re = /<!--[\s\S]*?-->|<(\/?)([a-z0-9]+)((?:\s+[\w-]+(?:="[^"]*"|='[^']*')?)*)\s*\/?>|[^<]+/gi;
   for (let m; (m = re.exec(html));) {
     if (!m[2]) { if (m[0][0] !== '<') cur.kids.push({ text: decode(m[0]), parent: cur }); continue; }
     const tag = m[2].toLowerCase();
     if (m[1]) { while (cur.tag !== tag) { cur = cur.parent; if (!cur) throw new Error('HTML: </' + tag + '> ohne Anfang'); } cur = cur.parent; continue; }
     const n = new Node(tag);
-    (m[3].match(/[\w-]+(?:="[^"]*")?/g) || []).forEach(a => { const i = a.indexOf('='); n.attrs[i < 0 ? a : a.slice(0, i)] = i < 0 ? '' : decode(a.slice(i + 2, -1)); });
+    (m[3].match(/[\w-]+(?:="[^"]*"|='[^']*')?/g) || []).forEach(a => { const i = a.indexOf('='); n.attrs[i < 0 ? a : a.slice(0, i)] = i < 0 ? '' : decode(a.slice(i + 2, -1)); });
     cur.appendChild(n);
     if (!VOID.has(tag)) cur = n;
   }

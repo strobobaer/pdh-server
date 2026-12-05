@@ -13,6 +13,7 @@ import (
 	"pdh/internal/core/origin"
 	"pdh/internal/core/synclink"
 	"pdh/internal/integrations/nextcloud"
+	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
 	"pdh/pkg/database"
 	"pdh/pkg/middleware"
@@ -591,6 +592,9 @@ func (s *Service) ListComments(ctx context.Context, ticketID string) ([]*Comment
 // Handler
 type Handler struct {
 	svc *Service
+	// PendingPartAllowed: Material am Vorgang reservieren und entfernen (internal/web/record_material.go);
+	// nicht verdrahtet = niemand darf es.
+	PendingPartAllowed inventory.PendingPartCheck
 }
 
 func NewHandler(svc *Service) *Handler {

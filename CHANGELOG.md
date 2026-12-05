@@ -10,6 +10,42 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.106] – 2026-12-04
+
+### Geändert
+- Material am Vorgang: Die Auswahl in Störung, Ticket, Aufgabe und im Fertigstellen-Assistenten sucht ab zwei Zeichen oder per Scan und zeigt nur Teile mit Bestand, die Lagerorte, an denen sie liegen, und die freie Menge. Zur Wahl stehen Orte ohne Abteilung, Orte der Abteilung des Vorgangs und der eigenen (samt über- und untergeordneten) und Orte, an denen man ohnehin buchen darf.
+- Reservieren geht nur an offenen Vorgängen; zum Nachtragen den Vorgang erst wieder öffnen. An archivierten Vorgängen lässt sich eine Reservierung erst nach dem Zurückholen entfernen oder zurückbuchen. Wer nur ansehen darf (Betrachter), reserviert nicht mehr.
+- Fremdprogramme, die `/api/v1/inventory` oder `/api/v1/storage` lesen, brauchen einen Benutzer mit einem Lager-Recht, sonst bekommen sie 403. Leere Listen kommen als `[]`; ein Teil, das es nicht gibt, heißt beim Ändern 404 statt „gespeichert“, eine vergebene Teilenummer 409, eine unbekannte Anlage 400.
+- Menüband: Passen nicht alle Bänder neben das Suchfeld, schieben sie sich mit Mausrad, Wischen oder Pfeiltasten; das gewählte ist immer ganz zu sehen.
+
+### Behoben
+- Wer einen Vorgang im Assistenten fertig melden durfte, konnte dort teils kein Material reservieren (Vorgang ohne Zuständige, Bearbeiten-Recht nur in einer anderen Abteilung, Leitstand und Anlagenterminal).
+- Die Statusleiste nennt bei einer Ablehnung den Grund statt „HTTP 409“ und zeigt keinen vollen Balken mehr; am Handy steht der ganze Satz da. Eine abgelaufene Anmeldung meldete sie als „Fertig“.
+- Die Seite „Lagerbewegungen“ ließ sich nicht öffnen (Fehler 500), wenn die Rolle eine Abteilung hat und die Bewegung eines fremden Vorgangs ohne Zuständige dabei war.
+- Lagerbewegungen aus Reservierung und Abschluss zeigen Art und Titel des Vorgangs bzw. die Anlage statt einer Kennung, auch bei alten Buchungen.
+- Der Wareneingang nennt, welches Teil nicht gebucht wurde und warum, ohne Meldung der Datenbank.
+- Lehnt PDH das Löschen, Deaktivieren oder Bearbeiten eines Lagerorts ab, steht der Grund als Text da statt als HTML; die klassische Lagerseite lud danach neu, und die Meldung war weg.
+- Ein Handscanner mit zwei Enter oder eine gehaltene Enter-Taste reservierte sofort 1 Stück.
+- Konnte der Assistent die reservierten Teile nicht laden, stand dort „Noch kein Material reserviert“.
+- Erledigte Aufgaben zeigen die verwendeten Teile auch dann, wenn nichts mehr reserviert ist.
+- Meldungen auf den Lagerseiten beginnen mit einem großen Buchstaben.
+- Antwortete der Server beim Reservieren nicht rechtzeitig, reservierte ein erneuter Klick mit derselben Auswahl doppelt.
+- „Zurückbuchen“ und „Verbraucht“ beim Ersatzteil nennen bei abgelaufener Anmeldung oder einer Störung des Servers den Grund, und die Tasten stehen nur noch da, wo es geht – auch nach dem Lagerort.
+- Die Zeitbuchungen ließen sich nicht öffnen, wenn eine Buchung keine Beschreibung hat.
+- Hat inzwischen jemand anders die Anlage eines Teils geändert, überschreibt das Speichern über die Schnittstelle sie nicht mehr, sondern antwortet mit 409.
+- KI-Vorschlag: Die Seite neu zu laden, nachdem man auf „Übernehmen“ oder „Verwerfen“ geklickt hat, führt wieder zum Vorschlag statt zu einem Fehler.
+
+### Sicherheit
+- Die Lager-Schnittstelle (`/api/v1/inventory`, `/api/v1/storage`) las jeder angemeldete Benutzer mit Preisen, Beständen und Bewegungen. Jetzt braucht es ein Lager-Recht, und es gilt die Abteilung wie auf den Lagerseiten.
+- Eine Reservierung lässt sich nur noch an dem Vorgang entfernen, zu dem sie gehört, und Material nur aus erlaubten Lagerorten nehmen.
+- Zurückbuchen und Verbrauchen einer Reservierung an einer Anlage braucht das Recht zum Buchen in der Abteilung der Anlage; bisher genügte es in irgendeiner. Am Terminal gelten dafür Schalter und Karte wie beim Buchen.
+- Eine Reservierung an einem Vorgang als verbraucht zu buchen folgt derselben Regel wie das Reservieren; bisher ging es auch an Vorgängen anderer Abteilungen und für Betrachter.
+- Copilot und KI-Zugang zeigen Ersatzteile, Bestände und Lagerorte nur noch aus den Abteilungen, in denen man das Lager sehen darf.
+- Titel, Verweis und Notiz eines Vorgangs stehen bei Lagerbewegungen, am Ersatzteil, am Lagerort, im Export und an der Schnittstelle nur, wenn man den Vorgang sehen darf; die Suche findet die Buchung sonst nicht darüber. Gibt es den Vorgang einer Rückbuchung nicht mehr, steht ihre Notiz nur bei der eigenen Buchung.
+- Die Anlage eines Teils über die Schnittstelle zu setzen oder zu entfernen prüft dieselben Rechte wie die Stammdaten.
+- Ablehnungen beim Löschen, Deaktivieren, Bearbeiten und Verschieben eines Lagerorts nennen keine Lagerorte und Teile anderer Abteilungen, und Meldungen rund um Lager, Material und Abschluss zeigen keine Texte der Datenbank.
+- Beim Fertigmelden am Leitstand und am Anlagenterminal bleibt nach dem Schließen nichts von der Materialauswahl für die nächste Person stehen.
+
 ## [0.82.105] – 2026-12-04
 
 ### Neu

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"pdh/internal/modules/inventory"
 	"pdh/pkg/database"
 )
 
@@ -415,9 +416,9 @@ func (r *Repository) GetPendingParts(ctx context.Context, taskID string) ([]*Pen
 	return out, rows.Err()
 }
 
-func (r *Repository) DeletePendingPart(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM maintenance_task_pending_parts WHERE id=$1::uuid`, id)
-	return database.Refused(err)
+// DeletePendingPart entfernt einen Eintrag der Merkliste – nur, wenn er zu diesem Auftrag gehört.
+func (r *Repository) DeletePendingPart(ctx context.Context, taskID, itemID string) error {
+	return inventory.DeletePending(ctx, r.db, "maintenance_task", taskID, itemID)
 }
 
 func (r *Repository) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {

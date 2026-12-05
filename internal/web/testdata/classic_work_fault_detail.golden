@@ -352,41 +352,38 @@ async function submitCostCenterModal(targetId){
     <div class="card">
       <div class="card-title">Ersatzteile für die Reparatur</div>
       <p style="font-size:11px;color:var(--muted);margin-bottom:8px">Reservierte Teile werden sofort vom Lagerplatz abgebucht und beim Lösen zum Verbrauch. Nicht benötigte Mengen zurückbuchen.</p>
-      <div id="fault-parts-usage-list" style="margin-bottom:10px;font-size:12px;color:var(--muted)">Lade...</div>
-      <button type="button" class="btn" onclick="openFaultPartModal()"><i class="ti ti-package"></i> Ersatzteil reservieren</button>
+      <div data-material="fault:f1" data-remove class="mat-list">Lädt…</div>
+      <button type="button" class="btn" data-material-open><i class="ti ti-package"></i> Ersatzteil reservieren</button>
     </div>
-
-    
-    
-<div id="fault-part-modal" class="w11-dialog" style="display:none" role="dialog" aria-modal="true" aria-labelledby="fa-part-title">
+    <div id="material-dialog" class="w11-dialog mat-dialog" hidden role="dialog" aria-modal="true" aria-labelledby="material-dialog-title">
   <div class="w11-dialog-box">
     <div class="w11-dialog-body">
-      <h2 id="fa-part-title">Ersatzteil reservieren</h2>
-      <div class="form-group">
-        <label class="form-label" for="fa-part-search">Ersatzteil</label>
-        <input id="fa-part-search" class="form-input" placeholder="Name oder Teilenummer suchen" data-fn="filterFaultParts" oninput="window[this.dataset.fn]()" autocomplete="off">
-        <div id="fa-part-results" class="w11-pick" style="display:none"></div>
-        <input type="hidden" id="fa-part-id">
-        <div id="fa-part-selected" style="font-size:12px;color:var(--muted);margin-top:4px"></div>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="fa-part-location">Lagerort</label>
-        <select id="fa-part-location" class="form-input"><option value="">Lade Lagerorte...</option></select>
-      </div>
-      <div class="form-group">
-        <label class="form-label" for="fa-part-qty">Menge</label>
-        <input id="fa-part-qty" type="number" step="0.001" class="form-input" value="1">
-      </div>
-      <div id="fa-part-error" class="w11-infobar error" style="display:none;margin:0"></div>
+      <h2 id="material-dialog-title">Ersatzteil reservieren</h2>
+      <div class="mat">
+  <div class="mat-wide">
+    <label class="form-label" for="rec-mat-q">Ersatzteil suchen</label>
+    <input id="rec-mat-q" data-mat="q" class="form-input" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="rec-mat-hits" placeholder="Nummer, Name, EAN oder Etikett scannen" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="rec-mat-hits" data-mat="hits" class="mat-hits" role="listbox" aria-label="Treffer" hidden></div>
+    <div data-mat="sel" class="mat-sel" hidden></div>
+  </div>
+  <div class="mat-loc">
+    <label class="form-label" for="rec-mat-loc">Lagerort</label>
+    <select id="rec-mat-loc" data-mat="loc" class="form-input" disabled></select>
+  </div>
+  <div>
+    <label class="form-label" for="rec-mat-qty">Menge</label>
+    <input id="rec-mat-qty" data-mat="qty" class="form-input" inputmode="decimal" autocomplete="off" value="1">
+  </div>
+  
+  <div data-mat="msg" class="mat-msg mat-wide" role="status"></div>
+</div>
     </div>
     <div class="w11-dialog-foot">
-      <button type="button" class="btn btn-primary" data-fn="bookFaultPart" onclick="window[this.dataset.fn]()">Reservieren</button>
-      <button type="button" class="btn" data-fn="closeFaultPartModal" onclick="window[this.dataset.fn]()">Abbrechen</button>
+      <button type="button" class="btn btn-primary" data-mat="go">Reservieren</button>
+      <button type="button" class="btn" data-material-close>Abbrechen</button>
     </div>
   </div>
 </div>
-
-    
 </div>
 
 

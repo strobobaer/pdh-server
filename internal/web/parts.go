@@ -14,6 +14,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/inventory"
+	"pdh/pkg/database"
 )
 
 // Ersatzteilstamm: Liste mit Kategorie-Reitern und Detailseite mit Reitern
@@ -206,10 +208,10 @@ func (c *sqlConds) and() string { return strings.Join(c.where, " AND ") }
 func inventoryScope(c *sqlConds, sc stockScope, lagerort string, sub []string) {
 	switch {
 	case sc.All:
-	case sc.none():
+	case sc.None():
 		c.where = append(c.where, "false")
 	default:
-		c.args = append(c.args, sc.sqlDepts())
+		c.args = append(c.args, sc.Arg())
 		c.where = append(c.where, stockPartVisibleSQL("sp", len(c.args)))
 	}
 	switch {
@@ -510,6 +512,8 @@ type PartStockRow struct {
 type PartReservationRow struct {
 	ID, Kind, RefID, RefLabel, RefURL, Path, Qty, User, Date string
 	QtyRaw                                                   float64
+	CanReturn                                                bool // Zurückbuchen; an einer Anlage auch „Verbraucht“
+	Archived                                                 bool // Vorgang archiviert: erst zurückholen
 }
 
 type PartMovementRow struct {
@@ -674,54 +678,22 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data.Stock = h.partStockRows(ctx, id, paths)
 	data.StockValue = formatEuro(p.StockQty * p.Price)
-	if res, err := h.inv.Reservations(ctx, id); err == nil {
-		for _, rv := range res {
-			data.Reservations = append(data.Reservations, PartReservationRow{
-				ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: rv.KindLabel + ": " + rv.RefTitle, RefURL: rv.RefURL,
-				Path: paths[rv.StorageNodeID], Qty: formatQty(rv.Qty), QtyRaw: rv.Qty, User: rv.CreatedByName,
-				Date: rv.CreatedAt.Local().Format("02.01.2006 15:04"),
-			})
-		}
-	}
+	refSight := h.movesRefSightOrNone(r) // Vorgänge und Anlagen an Reservierungen, Bewegungen und Verwendung
+	data.Reservations = h.partReservations(r, refSight, id, paths)
 
 	movMode := h.sortMode(r, "moves")
-	data.Movements = h.partMovements(ctx, id, paths, 150, movMode)
+	data.Movements = h.partMovements(ctx, refSight, id, paths, 150, movMode)
 	data.MovesBar = h.sortBar(r, "moves", movMode, r.URL.Path+"?tab=stock", "")
 	if movMode == listsort.Newest {
 		data.RecentMoves = data.Movements
 	} else {
-		data.RecentMoves = h.partMovements(ctx, id, paths, 5, listsort.Newest)
+		data.RecentMoves = h.partMovements(ctx, refSight, id, paths, 5, listsort.Newest)
 	}
 	if len(data.RecentMoves) > 5 {
 		data.RecentMoves = data.RecentMoves[:5]
 	}
 
-	if rows, err := h.db.Query(ctx, `
-		SELECT label, id, title, SUM(net)::float8, MAX(at) FROM (
-			SELECT 'Störung' AS label, '/faults/' || f.id AS id, f.title AS title,
-			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
-			FROM stock_movements sm JOIN faults f ON f.id = sm.fault_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Ticket', '/tickets/' || t.id, t.title, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN tickets t ON t.id = sm.ticket_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Aufgabe', '/tasks/' || ta.id, ta.title, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN tasks ta ON ta.id = sm.task_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Wartung', '/maintenance/tasks/' || m.id, m.title, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN maintenance_tasks m ON m.id = sm.maintenance_task_id WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')
-			UNION ALL SELECT 'Anlage', '/infrastructure/' || i.id, i.name, CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END, sm.created_at
-			FROM stock_movements sm JOIN infrastructure i ON i.id = sm.infrastructure_id
-			WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in') AND sm.fault_id IS NULL AND sm.ticket_id IS NULL AND sm.task_id IS NULL AND sm.maintenance_task_id IS NULL
-		) x GROUP BY label, id, title ORDER BY MAX(at) DESC LIMIT 200`, id); err == nil {
-		for rows.Next() {
-			var us PartUsageRow
-			var qty float64
-			var at time.Time
-			if rows.Scan(&us.ModuleLabel, &us.URL, &us.Title, &qty, &at) == nil {
-				us.Qty, us.Date = formatQty(qty), at.Local().Format("02.01.2006")
-				data.Usage = append(data.Usage, us)
-			}
-		}
-		rows.Close()
-	}
+	data.Usage = h.partUsage(ctx, refSight, id)
 
 	if rows, err := h.db.Query(ctx, `SELECT DISTINCT category FROM spare_parts WHERE category <> '' ORDER BY category`); err == nil {
 		for rows.Next() {
@@ -752,6 +724,152 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	}
 	h.attachStockTree(r, &data.BaseData, "part", stockSel{PartID: id}, &stockListCtx{Scope: &sc})
 	h.render(w, "inventory_detail", data)
+}
+
+// partReservations: offene Reservierungen eines Teils; paths = Pfad je Ort. „Zurückbuchen“ steht nur,
+// wo es geht: am Vorgang nach der Regel in record_material.go, an einer sichtbaren Anlage (dort auch
+// „Verbraucht“) mit dem Recht zum Buchen in ihrer Abteilung (plantReservationOK) – und beides nur, wenn die
+// Person auch an den Lagerort der Reservierung darf (reservationPlaceOK). Je Bezug einmal geprüft.
+func (h *Handler) partReservations(r *http.Request, sight movesRefSight, partID string, paths map[string]string) []PartReservationRow {
+	res, err := h.inv.Reservations(r.Context(), partID)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("reservierungen des teils laden")
+		return nil
+	}
+	out := make([]PartReservationRow, 0, len(res))
+	visible := h.reservationsVisible(r.Context(), sight, partID)
+	type check struct {
+		g    materialGrant
+		code int
+	}
+	checked, places := map[string]check{}, map[string]bool{} // je Bezug; je Bezug und Lagerort
+	for _, rv := range res {
+		typ := reservationTyp(rv.Kind)
+		c, ok := checked[typ+rv.RefID]
+		if !ok {
+			if typ == movesInfraRef.ref {
+				c.code, _ = h.plantReservationOK(r, rv.RefID)
+			} else {
+				c.g, c.code, _ = h.materialCheck(r, typ, rv.RefID, MaterialRemove)
+			}
+			checked[typ+rv.RefID] = c
+		}
+		code := c.code
+		if code == 0 {
+			at := typ + rv.RefID + rv.StorageNodeID
+			place, ok := places[at]
+			if !ok {
+				place = h.reservationPlaceOK(r, c.g, rv)
+				places[at] = place
+			}
+			if !place {
+				code = http.StatusForbidden
+			}
+		}
+		if !visible[rv.ID] { // nur die Art, kein Titel, kein Verweis
+			rv.RefTitle, rv.RefURL = "", ""
+			if rv.Kind == movesInfraRef.ref { // ihre Kennung stünde in den Tasten
+				rv.RefID, code = "", http.StatusForbidden
+			}
+		}
+		href, label := movesLink(sight.lang, rv.KindLabel, rv.RefTitle, rv.RefURL)
+		out = append(out, PartReservationRow{
+			CanReturn: code == 0, Archived: code == inventory.ErrRecordArchived.Status,
+			ID: rv.ID, Kind: rv.Kind, RefID: rv.RefID, RefLabel: label, RefURL: href,
+			Path: paths[rv.StorageNodeID], Qty: formatQty(rv.Qty), QtyRaw: rv.Qty, User: rv.CreatedByName,
+			Date: rv.CreatedAt.Local().Format("02.01.2006 15:04"),
+		})
+	}
+	return out
+}
+
+// reservationPlaceOK: darf die Person an den Lagerort der Reservierung? Am Vorgang nach der Regel der
+// Auswahl (g aus materialCheck), an der Anlage wie beim Buchen am Ort. Fehler: nein.
+func (h *Handler) reservationPlaceOK(r *http.Request, g materialGrant, rv *inventory.Reservation) bool {
+	if rv.Kind == movesInfraRef.ref {
+		return h.bookAllowedAt(r, "inventory.book", rv.PartID, rv.StorageNodeID)
+	}
+	ok, err := h.materialNodeOK(g, rv.StorageNodeID)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", rv.PartID).Msg("lagerort der reservierung prüfen")
+	}
+	return err == nil && ok
+}
+
+// reservationsVisible: Reservierungen eines Teils, deren Vorgang (oder Anlage) die Person sehen darf – dieselbe
+// Regel wie bei den Bewegungen (movement_ref.go). Fehler: keine.
+func (h *Handler) reservationsVisible(ctx context.Context, sight movesRefSight, partID string) map[string]bool {
+	out := map[string]bool{}
+	refs := movesAllRefs()
+	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+` SELECT rv.id::text, CASE rv.kind`+movesEach(refs, "", func(d movesRefDef) string {
+		return "\n\t\t       WHEN '" + d.ref + "' THEN " + movesRefVisibleSQL(d, 2)
+	})+` ELSE false END
+		FROM spare_part_reservations rv`+movesEach(refs, "", func(d movesRefDef) string {
+		return fmt.Sprintf("\n\t\tLEFT JOIN %[1]s %[2]s ON rv.kind = '%[3]s' AND %[2]s.id = rv.ref_id", d.table, d.alias, d.ref)
+	})+`
+		WHERE rv.part_id = $1::uuid`, append([]any{partID}, sight.recArgs()...)...)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierungen")
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var ok bool
+		if err := rows.Scan(&id, &ok); err != nil {
+			componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierung lesen")
+			continue
+		}
+		out[id] = ok
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("sicht auf reservierungen unvollständig")
+	}
+	return out
+}
+
+// partUsage: wofür ein Teil verbraucht wurde, je Vorgang (oder Anlage) eine Zeile; ohne Sicht auf ihn nur Art
+// und Menge.
+func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID string) []PartUsageRow {
+	rows, err := h.db.Query(ctx, `WITH `+movesDeptCTE+`
+		SELECT label, url, title, ok, SUM(net)::float8, MAX(at) FROM (`+movesEach(movesAllRefs(), " UNION ALL ", func(d movesRefDef) string {
+		more := ""
+		if d.Key == movesInfraRef.Key { // sonst zählt die Buchung schon beim Vorgang
+			more = movesEach(movesRefKinds, "", func(k movesRefDef) string { return " AND sm." + k.col + " IS NULL" })
+		}
+		return fmt.Sprintf(`
+			SELECT '%[1]s' AS label, '%[2]s' || %[3]s.id AS url, %[3]s.%[4]s::text AS title, %[5]s AS ok,
+			       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net, sm.created_at AS at
+			  FROM stock_movements sm JOIN %[6]s %[3]s ON %[3]s.id = sm.%[7]s
+			 WHERE sm.part_id = $1::uuid AND sm.type IN ('out', 'in')%[8]s`,
+			d.Label, d.URL, d.alias, d.title, movesRefVisibleSQL(d, 2), d.table, d.col, more)
+	})+`
+		) x GROUP BY label, url, title, ok ORDER BY MAX(at) DESC LIMIT 200`, append([]any{partID}, sight.recArgs()...)...)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils laden")
+		return nil
+	}
+	defer rows.Close()
+	var out []PartUsageRow
+	for rows.Next() {
+		var us PartUsageRow
+		var qty float64
+		var at time.Time
+		var ok bool
+		if err := rows.Scan(&us.ModuleLabel, &us.URL, &us.Title, &ok, &qty, &at); err != nil {
+			componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils lesen")
+			continue
+		}
+		if !ok {
+			us.URL, us.Title = movesLink(sight.lang, us.ModuleLabel, "", "")
+		}
+		us.Qty, us.Date = formatQty(qty), at.Local().Format("02.01.2006")
+		out = append(out, us)
+	}
+	if err := rows.Err(); err != nil {
+		componentLog("lager").Error().Err(err).Str("teil", partID).Msg("verwendung des teils unvollständig")
+	}
+	return out
 }
 
 // partStockRows: Bestand und Reservierung eines Teils je Lagerort; paths = Pfad je Ort (fremde
@@ -799,8 +917,15 @@ func friendlyPartError(err error) string {
 	if strings.Contains(s, "idx_spare_partno") {
 		return "Diese Teilenummer ist bereits vergeben"
 	}
-	return friendlyDBError(err)
+	if t := friendlyDBError(err); t != s {
+		return t
+	}
+	return plainErr(err)
 }
+
+// plainErr: Fehler für die Anzeige auf den Lagerseiten. Der Kern schreibt klein („position 2 (…): nicht genug
+// bestand“), hier steht ein großer Anfang; Texte der Datenbank werden zum allgemeinen Satz.
+func plainErr(err error) string { return upperFirst(database.UserError(err).Error()) }
 
 func formFloat(r *http.Request, key string) (float64, error) {
 	v, err := parseOptFloat(r.FormValue(key))
@@ -839,6 +964,49 @@ func (h *Handler) mayClearPartInfra(r *http.Request, id string) bool {
 		return false
 	}
 	return keeps
+}
+
+// partInfraChange: darf das Teil id (leer = neues Teil) statt der Anlage oldInfra die Anlage newInfra
+// bekommen ("" = keine)? Für die Stammdaten und die Schnittstelle (PartAssetAllowed).
+//   - Eine neue Anlage braucht perm in deren Abteilung – sonst ließe sich das Teil in eine fremde
+//     Abteilung schieben.
+//   - Entfernen, wenn das Teil danach für alle sichtbar wäre, nur mit inventory.edit überall.
+//
+// code 0 = erlaubt, sonst Code und Text (deutsch, für tr). Nicht lesbare Abteilungen heißen 500.
+func (h *Handler) partInfraChange(r *http.Request, perm, id, oldInfra, newInfra string) (code int, why string) {
+	switch {
+	case newInfra == oldInfra:
+		return 0, ""
+	case newInfra == "":
+		if !h.mayClearPartInfra(r, id) {
+			return http.StatusForbidden, "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar."
+		}
+		return 0, ""
+	case !bareUUIDRe.MatchString(newInfra):
+		return http.StatusBadRequest, "Diese Anlage gibt es nicht."
+	}
+	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", newInfra)
+	if err != nil {
+		componentLog("lager").Error().Err(err).Msg("abteilung der anlage laden")
+		return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+	}
+	if len(depts) == 0 { // ohne Abteilung – oder es gibt sie gar nicht
+		var exists bool
+		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE id = $1::uuid)`, newInfra).Scan(&exists); err != nil {
+			componentLog("lager").Error().Err(err).Msg("anlage suchen")
+			return http.StatusInternalServerError, "Die Daten konnten nicht geladen werden."
+		}
+		if !exists {
+			return http.StatusBadRequest, "Diese Anlage gibt es nicht."
+		}
+	}
+	if h.rbac == nil || !h.hasPerm(r, perm) || !h.hasPermIn(r, perm, depts) {
+		if perm == "inventory.create" {
+			return http.StatusForbidden, "Für die Abteilung dieser Anlage fehlt das Recht „Lager: Ersatzteile und Lagerorte anlegen“."
+		}
+		return http.StatusForbidden, "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“."
+	}
+	return 0, ""
 }
 
 // PartMasterSaveWeb speichert die Stammdaten inkl. Hauptlieferant und
@@ -890,15 +1058,8 @@ func (h *Handler) PartMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	mainSupplier := v("main_supplier_id")
-	// eine neue Anlage nur mit inventory.edit in deren Abteilung – sonst ließe sich das Teil in
-	// eine fremde Abteilung schieben
-	if n.InfraID != old.InfraID && n.InfraID != "" && !h.hasPermRec(r, "inventory.edit", "infrastructure", n.InfraID) {
-		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), "Für die Abteilung dieser Anlage fehlt das Recht „Lager bearbeiten“.")))
-		return
-	}
-	// Anlage entfernen: wäre das Teil danach für alle sichtbar, nur mit inventory.edit überall
-	if n.InfraID == "" && old.InfraID != "" && !h.mayClearPartInfra(r, id) {
-		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), "Die Anlage entfernen darf nur, wer das Lager überall bearbeiten darf – das Teil wäre danach für alle sichtbar.")))
+	if code, why := h.partInfraChange(r, "inventory.edit", id, old.InfraID, n.InfraID); code != 0 {
+		partRedirect(w, r, id, "master", "", errors.New(tr(h.requestLang(r), why)))
 		return
 	}
 

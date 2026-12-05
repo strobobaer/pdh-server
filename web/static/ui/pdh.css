@@ -428,13 +428,16 @@ div.rx-panel{background:rgba(var(--accent-rgb),.05);border-bottom:1px solid var(
 .rx-box .grow{flex:1}
 .global-footer{height:46px;background:var(--bg2);border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(180px,1fr) minmax(220px,420px) minmax(180px,1fr);align-items:center;gap:14px;padding:0 18px;font-size:12px;color:var(--muted);flex-shrink:0}
 .footer-status-left,.footer-status-error{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.footer-status-error{justify-content:flex-end}
+.footer-status-error{display:block;text-align:right} /* als Block: langer Grund mit „…“ am Ende, ganz im Tooltip */
 .footer-status-dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px rgba(16,185,129,.14);flex-shrink:0}
 /* Statusbalken: Tätigkeit und Fortschritt in % im Balken (setGlobalStatus) */
 .footer-progress{position:relative;height:24px;border-radius:999px;background:var(--bg3);border:1px solid var(--border);overflow:hidden}
 .footer-progress-fill{height:100%;width:0%;border-radius:inherit;background:var(--green);transition:width .25s ease,background .2s ease;opacity:.85}
-.footer-progress-label{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;font-size:11.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 3px var(--bg2)}
-.footer-progress-label b{font-variant-numeric:tabular-nums}
+.footer-progress-label{position:absolute;inset:0;display:block;line-height:22px;text-align:center;padding:0 10px;font-size:11.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 3px var(--bg2)}
+.footer-progress-label b{margin-left:6px;font-variant-numeric:tabular-nums}
+/* ein Fehler hat keinen Fortschritt: statt des leeren Balkens steht der Grund über die ganze Breite */
+@media (min-width:761px){.global-footer.error .footer-progress{display:none}
+.global-footer.error .footer-status-error{grid-column:2 / 4;text-align:left;color:var(--text)}}
 .global-footer.busy .footer-status-dot,.global-footer.busy .footer-progress-fill{background:var(--accent)}
 .global-footer.warn .footer-status-dot,.global-footer.warn .footer-progress-fill{background:var(--amber)}
 .global-footer.error .footer-status-dot,.global-footer.error .footer-progress-fill{background:var(--red)}
@@ -786,6 +789,10 @@ html.tb-off-1 .win11-menu a.tb-share-menu,html.tb-off-3 .win11-menu a.tb-theme-m
   .stats{grid-template-columns:repeat(2,1fr)}
   .global-footer{grid-template-columns:1fr;height:auto;padding:6px 12px}
   .global-footer .footer-status-left,.global-footer .footer-status-error{display:none}
+  /* nur der Balken ist zu sehen: den Grund einer Ablehnung ganz zeigen, notfalls in mehreren Zeilen */
+  .global-footer:is(.error,.warn) .footer-progress{height:auto;min-height:24px;border-radius:var(--r-m)}
+  .global-footer:is(.error,.warn) .footer-progress-fill{display:none}
+  .global-footer:is(.error,.warn) .footer-progress-label{position:static;white-space:normal;overflow-wrap:anywhere;line-height:1.35;padding:var(--sp-1) var(--sp-2)}
   .main table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
   .rec-tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
   /* Seitenkopf mit Aktionsknoepfen: Knoepfe umbrechen statt ueberlaufen */

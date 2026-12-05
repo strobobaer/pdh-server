@@ -3,6 +3,7 @@ package maintenance
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"pdh/internal/core/addins"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/appsettings"
+	"pdh/pkg/database"
 )
 
 type Service struct{ repo *Repository }
@@ -253,6 +255,16 @@ func (s *Service) SaveStep(ctx context.Context, taskID, stepID, value string, do
 
 // ── Abschluss ────────────────────────────────────────────────
 
+// stockErr: Fehler beim Verbuchen des Materials. Was das Lager fachlich ablehnt (auch ein Auslöser), ist eine
+// Eingabe mit dessen Text; ein Fehler der Datenbank bleibt einer – die Anzeige macht daraus den allgemeinen
+// Satz (database.UserError), und die App versucht es noch einmal.
+func stockErr(what string, err error) error {
+	if database.Technical(err) {
+		return fmt.Errorf("%s: %w", what, err)
+	}
+	return inputErr(what + ": " + database.UserError(err).Error())
+}
+
 // Complete schliesst einen Auftrag ab: Pflichtpunkte, mindestens eine
 // Massnahme, Ersatzteile oder „kein Material“. Reservierte Teile werden zum
 // Verbrauch, vorgemerkte gebucht. Danach: Checklisten-Takt fortschreiben,
@@ -290,7 +302,7 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 	if invService != nil {
 		// Reservierungen sind bereits abgebucht und werden zum Verbrauch
 		if err := invService.ConsumeReservations(ctx, "maintenance_task", taskID); err != nil {
-			return inputErr("Reservierungen konnten nicht verbucht werden: " + err.Error())
+			return stockErr("Reservierungen konnten nicht verbucht werden", err)
 		}
 		for _, pp := range parts {
 			if pp.Reserved {
@@ -300,9 +312,9 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 				PartID: pp.PartID, Type: inventory.MovementOut, Qty: pp.Qty, StorageNodeID: pp.StorageNodeID,
 				Reference: "Wartungsauftrag " + taskID, MaintenanceTaskID: taskID,
 			}, pp.CreatedBy); err != nil {
-				return inputErr("Buchung für „" + pp.PartName + "“ fehlgeschlagen: " + err.Error())
+				return stockErr("Buchung für „"+pp.PartName+"“ fehlgeschlagen", err)
 			}
-			_ = s.repo.DeletePendingPart(ctx, pp.ID)
+			_ = s.repo.DeletePendingPart(ctx, taskID, pp.ID)
 		}
 	}
 	if err := s.repo.markDone(ctx, taskID, strings.TrimSpace(in.Notes), in.DurationMin, in.NoPartsNeeded); err != nil {
@@ -366,8 +378,8 @@ func (s *Service) GetPendingParts(ctx context.Context, taskID string) ([]*Pendin
 	return s.repo.GetPendingParts(ctx, taskID)
 }
 
-func (s *Service) DeletePendingPart(ctx context.Context, id string) error {
-	return s.repo.DeletePendingPart(ctx, id)
+func (s *Service) DeletePendingPart(ctx context.Context, taskID, itemID string) error {
+	return s.repo.DeletePendingPart(ctx, taskID, itemID)
 }
 
 func (s *Service) GetPartsUsage(ctx context.Context, taskID string) ([]*PartUsage, error) {

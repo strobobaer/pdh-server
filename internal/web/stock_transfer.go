@@ -128,7 +128,7 @@ func (h *Handler) transferPlaces(r *http.Request) ([]partnerOption, map[string]s
 func (h *Handler) transferParts(ctx context.Context, sc stockScope, ids []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	rows, err := h.db.Query(ctx, `WITH `+stockPartDeptCTE+` SELECT sp.id::text FROM spare_parts sp
-		WHERE sp.active AND sp.id = ANY($2::uuid[]) AND `+stockPartVisibleSQL("sp", 1), sc.sqlDepts(), ids)
+		WHERE sp.active AND sp.id = ANY($2::uuid[]) AND `+stockPartVisibleSQL("sp", 1), sc.Arg(), ids)
 	if err != nil {
 		return nil, err
 	}

@@ -8,8 +8,7 @@ async function pdhReturnReservation(kind, ref, id, max, reload){
   try{
     const res = await fetch('/reservations/' + encodeURIComponent(kind) + '/' + encodeURIComponent(ref) + '/' + encodeURIComponent(id) + '/return',
       {method: 'POST', credentials: 'same-origin', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({qty: Math.min(qty, max)})});
-    const j = await res.json();
-    if(!res.ok || j.success === false) throw new Error(j.error || ('HTTP ' + res.status));
+    await window.pdhMaterial.json(res, pdhT); // Ablehnung, abgelaufene Anmeldung oder Serverfehler: verständlicher Text
     if(typeof reload === 'function') reload(); else location.reload();
   }catch(e){ alert(pdhT("Fehler") + ': ' + e.message); }
 }
@@ -19,8 +18,7 @@ async function pdhConsumeReservation(kind, ref, id){
   try{
     const res = await fetch('/reservations/' + encodeURIComponent(kind) + '/' + encodeURIComponent(ref) + '/' + encodeURIComponent(id) + '/consume',
       {method: 'POST', credentials: 'same-origin'});
-    const j = await res.json();
-    if(!res.ok || j.success === false) throw new Error(j.error || ('HTTP ' + res.status));
+    await window.pdhMaterial.json(res, pdhT); // Ablehnung, abgelaufene Anmeldung oder Serverfehler: verständlicher Text
     location.reload();
   }catch(e){ alert(pdhT("Fehler") + ': ' + e.message); }
 }
@@ -29,5 +27,5 @@ function pdhReservedTag(p, kind, ref, reloadName){
   if(!p || !p.reserved) return '';
   const a = [kind, ref, p.id].map(x => "'" + String(x).replace(/[^\w-]/g, '') + "'").join(',');
   return ' · <span class="res-q" title="' + pdhT("bereits vom Lager abgebucht") + '">' + pdhT("reserviert") + '</span>'
-    + ' <button type="button" class="btn btn-small" data-archive-keep style="font-size:11px;padding:2px 8px" title="' + pdhT("Nicht benötigte Menge zurück an den Lagerplatz buchen") + '" onclick="pdhReturnReservation(' + a + ',' + Number(p.qty) + ',' + reloadName + ')"><i class="ti ti-arrow-back-up"></i> ' + pdhT("Zurückbuchen") + '</button>';
+    + ' <button type="button" class="btn btn-small" style="font-size:11px;padding:2px 8px" title="' + pdhT("Nicht benötigte Menge zurück an den Lagerplatz buchen") + '" onclick="pdhReturnReservation(' + a + ',' + Number(p.qty) + ',' + reloadName + ')"><i class="ti ti-arrow-back-up"></i> ' + pdhT("Zurückbuchen") + '</button>';
 }

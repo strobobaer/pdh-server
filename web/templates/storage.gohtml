@@ -273,10 +273,11 @@ function storageEditPrep(id) {
   };
   ps.addEventListener('change', sync); ts.addEventListener('change', sync); sync();
 }
-// Fehler (400/403/409) als Text ins Meldungsfeld statt still verwerfen
+// Fehler (400/403/409) als Text ins Meldungsfeld statt still verwerfen; der Fehlerstatus bleibt
+// (isError), damit after-request nicht neu lädt und die Meldung stehen bleibt
 document.body.addEventListener('htmx:beforeSwap', function (e) {
   var st = e.detail.xhr.status, t = e.detail.target;
-  if (st >= 400 && st < 500 && t && t.hasAttribute('data-swap-errors')) { e.detail.shouldSwap = true; e.detail.isError = false; }
+  if (st >= 400 && st < 500 && t && t.hasAttribute('data-swap-errors')) e.detail.shouldSwap = true;
 });
 function toggleStorageNode(id) { const children = document.getElementById('storage-children-'+id); const icon = document.getElementById('storage-icon-'+id); if(!children) return; const open = children.style.display !== 'none'; children.style.display = open ? 'none' : 'block'; if(icon) icon.style.transform = open ? 'rotate(-90deg)' : ''; }
 function expandStorageTree() { document.querySelectorAll('[id^="storage-children-"]').forEach(el => el.style.display = 'block'); document.querySelectorAll('[id^="storage-icon-"]').forEach(el => el.style.transform = ''); }

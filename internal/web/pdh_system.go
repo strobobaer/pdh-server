@@ -259,7 +259,7 @@ func (h *Handler) ChangeTrackingMiddleware(next http.Handler) http.Handler {
 						code := http.StatusBadRequest
 						var open *storage.StocktakeOpenError
 						if errors.As(err, &open) { // am Lagerort läuft eine Inventur
-							code = http.StatusConflict
+							code, err = http.StatusConflict, h.stocktakeOpenFor(r, uid, open)
 						}
 						http.Error(w, err.Error(), code)
 						return

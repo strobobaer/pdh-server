@@ -104,7 +104,7 @@ func TestPartPagesRender(t *testing.T) {
 	rp := PartMaster{ID: "s2", Name: "Lager", Unit: "Stk", StatusKey: "ok", StatusClass: "b-green", StatusLabel: "OK", StockQty: 6, ReservedQty: 4}
 	rd := renderPage(t, tmpl, "inventory_detail", PartDetailData{Part: rp, Tab: "stock",
 		Stock:        []PartStockRow{{NodeID: "n1", Path: "Regal R", Qty: "6", Reserved: "4"}},
-		Reservations: []PartReservationRow{{ID: "pp1", Kind: "fault", RefID: "f1", RefLabel: "Störung: Lagerschaden", RefURL: "/faults/f1", Path: "Regal R", Qty: "4", QtyRaw: 4}},
+		Reservations: []PartReservationRow{{ID: "pp1", Kind: "fault", RefID: "f1", RefLabel: "Störung: Lagerschaden", RefURL: "/faults/f1", Path: "Regal R", Qty: "4", QtyRaw: 4, CanReturn: true}},
 	})
 	rd = withUIScripts(t, rd) // Reservierungs-Skript seit 0.82.61 als Datei
 	for _, want := range []string{"6 Stk (4 reserviert)", ">(4)</span>", "Störung: Lagerschaden", "pdhReturnReservation('fault','f1','pp1', 4 ,pdhPartReload)", "function pdhReservedTag"} {

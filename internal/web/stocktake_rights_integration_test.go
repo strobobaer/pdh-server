@@ -19,32 +19,38 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
 
+	"pdh/internal/core/storage"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/inventory"
 	"pdh/pkg/middleware"
 )
 
-// stAPI: die Inventur-Schnittstelle wie in main.go verdrahtet.
+// stAPI: die Lager-Schnittstellen wie in main.go verdrahtet.
 type stAPI struct {
 	*srEnv
-	ih    *inventory.Handler
-	chain http.Handler
+	ih            *inventory.Handler
+	sh            *storage.Handler
+	routes, chain http.Handler // Wege ohne und mit Rechte-Sperre
 }
 
 func newSTAPI(t *testing.T) *stAPI {
 	e := newSREnv(t)
 	e.h.users = users.NewService(users.NewRepository(e.pool), "test-secret", 1)
 	e.h.jwtSecret = "test-secret"
-	a := &stAPI{srEnv: e, ih: inventory.NewHandler(e.h.inv)}
+	a := &stAPI{srEnv: e, ih: inventory.NewHandler(e.h.inv), sh: storage.NewHandler(e.h.storage)}
+	a.ih.Sight, a.sh.Sight = e.h.StockSight, e.h.StockSight
+	a.ih.AssetAllowed = e.h.PartAssetAllowed
 	a.ih.BookAllowed = e.h.InventoryBookAllowed
 	a.ih.StocktakeAllowed = e.h.InventoryStocktakeAllowed
 	a.ih.StocktakeBookAllowed = e.h.InventoryStocktakeBookAllowed
 	a.ih.StocktakePartsAllowed = e.h.InventoryStocktakePartsAllowed
 	a.ih.StocktakeNames = e.h.InventoryStocktakeNames
 	a.ih.StocktakeItems = e.h.InventoryStocktakeItems
+	a.ih.MovementTexts = e.h.InventoryMovementTexts
 	rt := chi.NewRouter()
 	rt.Mount("/api/v1/inventory", a.ih.Routes("test-secret"))
-	a.chain = e.h.PermissionGateMiddleware(rt)
+	rt.Mount("/api/v1/storage", a.sh.Routes("test-secret"))
+	a.routes, a.chain = rt, e.h.PermissionGateMiddleware(rt)
 	return a
 }
 
@@ -446,15 +452,20 @@ func TestInventoryBookAPIChain(t *testing.T) {
 	}
 }
 
-// main.go hängt alle Prüfungen der Inventur ein (ohne sie lehnt die Schnittstelle alles ab).
+// main.go hängt alle Prüfungen der Inventur und der Lager-Schnittstelle ein (ohne sie lehnt die Schnittstelle alles ab).
 func TestStocktakeHooksWired(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "cmd", "server", "main.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed", "StocktakeNames", "StocktakeItems"} {
+	for _, n := range []string{"StocktakeAllowed", "StocktakeBookAllowed", "StocktakePartsAllowed", "StocktakeNames", "StocktakeItems", "MovementTexts"} {
 		if !strings.Contains(string(b), "invHandler."+n+" = webHandler.Inventory"+n) {
 			t.Errorf("main.go: %s nicht eingehängt", n)
+		}
+	}
+	for _, line := range []string{"invHandler.Sight, storageHandler.Sight = webHandler.StockSight, webHandler.StockSight", "invHandler.AssetAllowed = webHandler.PartAssetAllowed"} {
+		if !strings.Contains(string(b), line) {
+			t.Errorf("main.go: %q fehlt", line)
 		}
 	}
 }
