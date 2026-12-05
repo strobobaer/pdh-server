@@ -2216,8 +2216,17 @@ und 3 drückt bis auf Weiteres der Anwender.
     Systembenutzer melden sich nicht mehr per Karte über `/login/rfid` an (vorher 10-Jahres-Token)
     – vor dem Einspielen auf 10.10.0.202 prüfen, ob dort Systembenutzer eine Karte haben. Den
     Schalter „Karten nur über das Tailnet“ erst einschalten, wenn Tailscale auf jedem Server
-    angemeldet ist und die Terminals über das Tailnet kommen. Offen: Schlussprüfung (Claude und
-    Codex), Merge, Testverbund mit Browserabnahme, 10.10.0.202 (Anwender, mit Sicherung).
+    angemeldet ist und die Terminals über das Tailnet kommen. Schlussprüfung (Claude und Codex)
+    mit fünf Korrekturrunden erledigt (Berichte `final-*.md` im Ledger): öffentliche IPv6 je /128
+    und zusätzlich je /64 (Grenze 100, höchstens 16 gleichzeitige Prüfungen); Spiegel antwortet
+    Nicht-Administratoren bei richtigem und falschem Kennwort gleich (auch `/api/v1/users/login`);
+    Speicher am Spiegel begrenzt (laufende Sperren nie verdrängt, echte Konten immer Platz,
+    unbekannte Namen und Karten neuer Adressen bei vollem Speicher ohne Prüfung abgewiesen);
+    gestörte Netz-Einstellung sperrt Karten; Kartennetze bleiben gewählt, bis ein Administrator
+    den letzten Haken selbst abwählt; Längen von Name und Karte begrenzt. Hingenommen: Am vollen
+    Spiegel ist ablesbar, ob ein Konto existiert. Für den Volllauf von `internal/web` mit
+    Integration ist `-timeout 30m` nötig. Offen: Testverbund mit Browserabnahme, 10.10.0.202
+    (Anwender, mit Sicherung).
     **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
     Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
 
