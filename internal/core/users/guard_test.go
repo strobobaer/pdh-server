@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -62,6 +63,26 @@ func TestVerifyPassword(t *testing.T) {
 		}
 		if got := CheckPassword(&User{PasswordHash: c.hash}, c.pw); got != c.want {
 			t.Errorf("CheckPassword %s: %v, erwartet %v", c.name, got, c.want)
+		}
+	}
+}
+
+// Ein kaputter gespeicherter Hash darf nicht schneller antworten als ein falsches Passwort; der
+// Platzhalter hat dieselben Kosten wie echte Passwörter und entsteht nicht erst beim Vergleich.
+func TestVerifyPasswordDuration(t *testing.T) {
+	if c, err := bcrypt.Cost([]byte(placeholderHash)); err != nil || c != bcrypt.DefaultCost {
+		t.Fatalf("Platzhalter: Kosten %d (%v), erwartet %d", c, err, bcrypt.DefaultCost)
+	}
+	start := time.Now()
+	_ = bcrypt.CompareHashAndPassword([]byte(placeholderHash), []byte("x"))
+	full := time.Since(start)
+	for _, hash := range []string{"", "!", "gesperrt", "$2a$10$kaputt", "$2a$99$" + placeholderHash[7:], "$2a$10$" + strings.Repeat("!", 53)} {
+		start = time.Now()
+		if VerifyPassword(hash, "Wort-1") {
+			t.Errorf("Hash %q passt", hash)
+		}
+		if d := time.Since(start); d < full/4 {
+			t.Errorf("Hash %q: %v, ein echter Vergleich braucht %v", hash, d, full)
 		}
 	}
 }

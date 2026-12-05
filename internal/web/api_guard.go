@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -20,13 +21,13 @@ import (
 // Schnittstelle /api/v1: Was die Oberfläche nur mit einem Recht anbietet, verlangt dasselbe Recht
 // auch dort. Die Regeln je Weg stehen in gateRules (perm_gate.go); hier stehen die Prüfungen, die
 // den Inhalt der Anfrage oder den Datensatz brauchen. Jeder schreibende Weg hat eine Regel oder
-// einen begründeten Eintrag in apiV1OpenWrites (api_v1_routes_test.go).
+// einen begründeten Eintrag in apiV1OpenWrites (TestAPIV1WritesAreGuarded).
 
 // GuardAPI hängt die Prüfer in die Module ein (main.go, vor Routes()). Ohne sie lehnen die Module ab.
 func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timetracking.Handler, a *attachments.Handler) {
 	u.ReadAllowed, u.RegisterAllowed, u.DeactivateAllowed = h.apiUserRead, h.apiUserRegister, h.apiUserDeactivate
 	i.ParentAllowed = h.apiInfraParent
-	t.DeleteOtherAllowed = h.apiTimeDeleteOther
+	t.DeleteOther = h.apiTimeDeleteOther
 	a.WriteAllowed = h.apiAttachmentWrite
 	middleware.SetAccountCheck(h.apiAccount)
 }
@@ -104,30 +105,31 @@ func (h *Handler) apiUserRegister(r *http.Request, in *users.CreateUserInput) (i
 	return 0, ""
 }
 
-// apiUserDeactivate: nur mit „Benutzer verwalten“ und nur Konten mit niedrigerem Rang.
-func (h *Handler) apiUserDeactivate(r *http.Request, id string) (int, string) {
+// apiUserDeactivate: nur mit „Benutzer verwalten“ und nur Konten mit niedrigerem Rang. Die geprüfte
+// Rolle geht mit ins Schreiben (users.ErrRoleChanged).
+func (h *Handler) apiUserDeactivate(r *http.Request, id string) (users.Role, int, string) {
 	req, code, msg := h.apiReq(r, apiNoPerm)
 	if code != 0 {
-		return code, msg
+		return "", code, msg
 	}
 	if !h.canManageUsers(req) {
-		return http.StatusForbidden, apiNoPerm
+		return "", http.StatusForbidden, apiNoPerm
 	}
 	if !bareUUIDRe.MatchString(id) {
-		return http.StatusNotFound, "benutzer nicht gefunden"
+		return "", http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	target, err := h.userByID(r.Context(), id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return http.StatusNotFound, "benutzer nicht gefunden"
+		return "", http.StatusNotFound, "benutzer nicht gefunden"
 	}
 	if err != nil || target == nil {
 		componentLog("rechte").Error().Err(err).Msg("konto zum deaktivieren laden")
-		return http.StatusInternalServerError, "benutzer nicht lesbar"
+		return "", http.StatusInternalServerError, "benutzer nicht lesbar"
 	}
 	if !h.outranksRole(req, string(target.Role)) {
-		return http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
+		return "", http.StatusForbidden, "keine berechtigung, diesen benutzer zu deaktivieren"
 	}
-	return 0, ""
+	return target.Role, 0, ""
 }
 
 // ── Infrastruktur, Zeiten, Anhänge ──
@@ -149,14 +151,35 @@ func (h *Handler) apiInfraParent(r *http.Request, parentID string) (int, string)
 }
 
 // apiTimeDeleteOther: fremde Zeitbuchung löschen wie TimeDeleteWeb – „Zeiten aller sehen“ in der
-// Abteilung der Buchung. Eigene Buchungen fragt das Modul nicht.
-func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) bool {
-	req, code, _ := h.apiReq(r, apiNoPerm)
-	if code != 0 || h.db == nil || !bareUUIDRe.MatchString(id) {
-		return false
+// Abteilung der Buchung, gelöscht nur im geprüften Stand (deleteTimeEntry). Eigene Buchungen löscht das
+// Modul selbst. status 0 = gelöscht.
+func (h *Handler) apiTimeDeleteOther(r *http.Request, id string) (status int, err error) {
+	req, code, msg := h.apiReq(r, apiNoPerm)
+	if code != 0 {
+		return code, errors.New(msg)
+	}
+	if h.db == nil || !bareUUIDRe.MatchString(id) {
+		return http.StatusNotFound, timetracking.ErrEntryNotFound
 	}
 	cur, err := readTimeEntryCur(r.Context(), h.db, id, false)
-	return err == nil && h.mayEditOtherTime(req, cur)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return http.StatusInternalServerError, err
+	}
+	if err != nil {
+		return http.StatusNotFound, timetracking.ErrEntryNotFound
+	}
+	depts, need, ok := h.timeDeleteScope(req, cur)
+	if !ok {
+		return http.StatusNotFound, timetracking.ErrEntryNotFound
+	}
+	gone, err := deleteTimeEntry(r.Context(), h.db, id, cur, depts, need)
+	switch {
+	case err != nil:
+		return http.StatusInternalServerError, err
+	case !gone:
+		return http.StatusConflict, errors.New(errTimeEntryMoved)
+	}
+	return 0, nil
 }
 
 // apiAttachmentWrite: Datei an einen Datensatz hängen und Datensatzbild setzen – wer es auf der Seite
@@ -201,6 +224,82 @@ func (h *Handler) apiAttachmentWrite(r *http.Request, refType, refID string) (in
 	return 0, ""
 }
 
+// apiV1OpenWrites: schreibende Wege der Schnittstelle ohne Regel in gateRules – mit dem Grund, warum
+// sie keine brauchen. Neue Wege gehören in gateRules; hierher nur, wenn der Handler selbst prüft oder
+// die Oberfläche den Weg allen Angemeldeten anbietet. Was weder hier noch in gateRules passt, weist
+// PermissionGateMiddleware mit 404 ab (apiV1WriteOpen) – auch jede andere Schreibweise eines Wegs.
+var apiV1OpenWrites = map[string]string{
+	"POST /users/login": "Anmeldung, öffentlich",
+
+	// Melden und Mitreden steht in der Oberfläche jedem offen; fremde Abteilungen sperrt APIDepartmentScope
+	"POST /faults":                "Störung melden: jede angemeldete Person",
+	"POST /tickets":               "Ticket melden: jede angemeldete Person",
+	"POST /tickets/{id}/comments": "Ticket kommentieren: jeder, der es sieht",
+	"POST /faults/{id}/chat":      "Frage an den Copilot zur Störung (wie /faults/{id}/chat-web): ändert keinen Datensatz",
+	"POST /costcenters":           "Auswahl „Kostenstelle“ (cost_center_picker.gohtml) bietet „Neu“ auf allen Formularen jedem an",
+
+	// Material am Vorgang: eigene Regel mit Person, Sicht, Zustand und Lagerort (record_material.go); ohne sie 503
+	"POST /tickets/{id}/pending-parts":                          "PendingPartAllowed",
+	"DELETE /tickets/{id}/pending-parts/{partItemID}":           "PendingPartAllowed",
+	"POST /faults/{id}/pending-parts":                           "PendingPartAllowed",
+	"DELETE /faults/{id}/pending-parts/{partItemID}":            "PendingPartAllowed",
+	"POST /tasks/{id}/pending-parts":                            "PendingPartAllowed",
+	"DELETE /tasks/{id}/pending-parts/{partItemID}":             "PendingPartAllowed",
+	"POST /maintenance/tasks/{id}/pending-parts":                "PendingPartAllowed",
+	"DELETE /maintenance/tasks/{id}/pending-parts/{partItemID}": "PendingPartAllowed",
+
+	// Eigene Zeiten, Anhänge und Abwesenheiten
+	"POST /time":                          "eigene Zeit starten",
+	"POST /time/{id}/stop":                "nur eigene Zeit (user_id in der Abfrage)",
+	"DELETE /time/{id}":                   "eigene Zeit; fremde nur mit Recht in der Abteilung der Buchung (DeleteOther)",
+	"POST /shifts/absences":               "eigene mit absences.request, fremde mit absences.approve – prüft der Handler",
+	"POST /attachments/{refType}/{refID}": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
+	"POST /attachments/{refType}/{refID}/{id}/record-image": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
+	"DELETE /attachments/{id}":                              "nur selbst hochgeladene Dateien (created_by in der Abfrage)",
+
+	// Add-ins: nur die Rolle admin (middleware.RequireRole), kein eigenes Recht
+	"POST /addins":           "RequireRole(admin)",
+	"POST /addins/{id}":      "RequireRole(admin)",
+	"POST /addins/{id}/test": "RequireRole(admin)",
+	"DELETE /addins/{id}":    "RequireRole(admin)",
+
+	// Altes Checklisten-Modul: UNGESCHÜTZT, wird in einem eigenen Paket entfernt bzw. geschützt
+	"POST /checklists":                   "offen – eigenes Paket",
+	"POST /checklists/task/{taskID}/log": "offen – eigenes Paket",
+}
+
+// apiV1OpenRes: apiV1OpenWrites als Muster; Platzhalter sind Kennungen in der üblichen Schreibweise,
+// refType die Art eines Datensatzes.
+var apiV1OpenRes = sync.OnceValue(func() map[string][]*regexp.Regexp {
+	out := map[string][]*regexp.Regexp{}
+	param := regexp.MustCompile(`\{[^}]+\}`)
+	for key := range apiV1OpenWrites {
+		method, pattern, _ := strings.Cut(key, " ")
+		re := param.ReplaceAllStringFunc(pattern, func(p string) string {
+			if p == "{refType}" {
+				return `[a-z_]+`
+			}
+			return uuidRe
+		})
+		out[method] = append(out[method], regexp.MustCompile(`^/api/v1`+re+`/?$`))
+	}
+	return out
+})
+
+// apiV1WriteOpen: schreibender Aufruf ohne Regel – steht sein Weg in apiV1OpenWrites? Wege außerhalb
+// der Schnittstelle prüft diese Funktion nicht.
+func apiV1WriteOpen(method, path string) bool {
+	if path != "/api/v1" && !strings.HasPrefix(path, "/api/v1/") {
+		return true
+	}
+	for _, re := range apiV1OpenRes()[method] {
+		if re.MatchString(path) {
+			return true
+		}
+	}
+	return false
+}
+
 // ── Konto hinter einem Token ─────────────────────────────────
 
 // apiAccountRecheck: so lange gilt das Ergebnis im Zwischenspeicher. Ein deaktiviertes Konto und eine
@@ -227,13 +326,19 @@ func (c *apiAccounts) get(id string) (apiAccountEntry, bool) {
 	return e, ok && time.Since(e.checked) < apiAccountRecheck
 }
 
-func (c *apiAccounts) set(id string, e apiAccountEntry) {
+// set merkt das Ergebnis und liefert das geltende: checked ist der Beginn der Abfrage, eine ältere
+// Abfrage ersetzt keine frischere.
+func (c *apiAccounts) set(id string, e apiAccountEntry) apiAccountEntry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if old, ok := c.m[id]; ok && old.checked.After(e.checked) {
+		return old
+	}
 	if c.m == nil || len(c.m) >= apiAccountCacheMax {
 		c.m = map[string]apiAccountEntry{}
 	}
 	c.m[id] = e
+	return e
 }
 
 // apiAccount: Gibt es das Konto des Tokens noch und ist es aktiv (middleware.Auth)? Die Oberfläche lädt
@@ -257,7 +362,7 @@ func (h *Handler) apiAccount(r *http.Request, sub string) (role string, status i
 			}
 			return "", http.StatusServiceUnavailable
 		}
-		h.apiAcc.set(sub, e)
+		e = h.apiAcc.set(sub, e)
 	}
 	if e.role == "" {
 		return "", http.StatusUnauthorized

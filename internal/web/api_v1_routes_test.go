@@ -91,7 +91,7 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 		"/addins":         addins.NewHandler(addinRepo, addins.NewEventBus(addinRepo)).Routes(apiV1Secret),
 	}
 	root := chi.NewRouter()
-	root.Use(NonCanonicalUUIDPathMiddleware, h.PermissionGateMiddleware, h.ArchivedWriteGuard, h.ChangeTrackingMiddleware)
+	root.Use(apiV1Middlewares(h)...)
 	root.Route("/api/v1", func(r chi.Router) {
 		r.Use(h.APIDepartmentScope)
 		for p, m := range mounts {
@@ -99,6 +99,70 @@ func newAPIV1(pool *pgxpool.Pool, rb *rbac.Service) (*Handler, chi.Router, map[s
 		}
 	})
 	return h, root, mounts
+}
+
+// apiV1Middlewares: die Sperren vor allen Wegen in der Reihenfolge aus main.go (dort verglichen
+// in TestAPIV1MountsMatchMain).
+func apiV1Middlewares(h *Handler) []func(http.Handler) http.Handler {
+	return []func(http.Handler) http.Handler{
+		NonCanonicalUUIDPathMiddleware, h.MaintLockMiddleware, h.StreamsMiddleware, h.MirrorMiddleware,
+		h.PermissionGateMiddleware, h.ArchivedWriteGuard, h.ChangeTrackingMiddleware,
+	}
+}
+
+var apiV1MainUses = []string{
+	"chimw.RequestID, webHandler.RequestLogger, chimw.Recoverer, middleware.CORS",
+	"web.NonCanonicalUUIDPathMiddleware", "webHandler.MaintLockMiddleware", "webHandler.StreamsMiddleware", "webHandler.MirrorMiddleware",
+	"webHandler.PermissionGateMiddleware", "webHandler.ArchivedWriteGuard", "webHandler.ChangeTrackingMiddleware",
+}
+
+var apiV1MountLine = regexp.MustCompile(`^r\.Mount\("(/[a-z]+)", [a-zA-Z]+\.Routes\(cfg\.Auth\.JWTSecret(?:, rbacSvc\.RequirePermission\("[a-z.]+"\))?\)\)$`)
+
+// apiV1BlockProblems liest den Block /api/v1 aus main.go Zeile für Zeile. Verstanden werden nur
+// einfache r.Mount-Zeilen und die genannten festen Zeilen; alles andere (r.With(…).Mount, r.Route,
+// r.Group, r.Post …) wird gemeldet, weil der Wächter solche Wege nicht ablaufen würde.
+func apiV1BlockProblems(block string) (mounts, problems []string) {
+	fixed := map[string]bool{
+		"": true, "r.Use(webHandler.APIDepartmentScope)": true,
+		`r.With(middleware.Auth(cfg.Auth.JWTSecret)).Get("/material/{type}/{id}", webHandler.MaterialPickAPI)`: true, // nur lesend
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(block, "\r", ""), "\n") {
+		line = strings.TrimSpace(line)
+		if i := strings.Index(line, " //"); i >= 0 {
+			line = strings.TrimSpace(line[:i])
+		}
+		if fixed[line] || strings.HasPrefix(line, "//") {
+			continue
+		}
+		if m := apiV1MountLine.FindStringSubmatch(line); m != nil {
+			mounts = append(mounts, m[1])
+			continue
+		}
+		problems = append(problems, line)
+	}
+	return mounts, problems
+}
+
+func TestAPIV1BlockProblems(t *testing.T) {
+	ok := "\t\tr.Use(webHandler.APIDepartmentScope)\n\t\t// Hinweis\n\t\tr.Mount(\"/users\", userHandler.Routes(cfg.Auth.JWTSecret)) // Konten\n"
+	if m, p := apiV1BlockProblems(ok); len(p) != 0 || len(m) != 1 || m[0] != "/users" {
+		t.Errorf("gültiger Block: %v %v", m, p)
+	}
+	for _, line := range []string{
+		`r.With(x).Mount("/neu", neuHandler.Routes(cfg.Auth.JWTSecret))`,
+		`r.Route("/neu", func(r chi.Router) {`,
+		`r.Group(func(r chi.Router) {`,
+		`r.Post("/neu", webHandler.Neu)`,
+		`r.With(x).Post("/neu", webHandler.Neu)`,
+		`r.MethodFunc("POST", "/neu", webHandler.Neu)`,
+		`r.Mount("/neu", http.HandlerFunc(webHandler.Neu))`,
+		`r.Mount("/a", aHandler.Routes(cfg.Auth.JWTSecret)); r.Post("/b", webHandler.Neu)`,
+		`webHandler.RegisterMore(r)`,
+	} {
+		if _, p := apiV1BlockProblems(ok + "\t\t" + line + "\n"); len(p) != 1 {
+			t.Errorf("nicht gemeldet: %s", line)
+		}
+	}
 }
 
 // TestAPIV1MountsMatchMain: newAPIV1 hängt genau die Module ein, die main.go einhängt; schreibende
@@ -119,9 +183,17 @@ func TestAPIV1MountsMatchMain(t *testing.T) {
 		t.Fatal("Ende des Blocks /api/v1 nicht gefunden")
 	}
 	block = block[:end]
-	var inMain []string
-	for _, m := range regexp.MustCompile(`r\.Mount\("([^"]+)"`).FindAllStringSubmatch(block, -1) {
-		inMain = append(inMain, m[1])
+	block = block[strings.Index(block, "{")+1:]
+	inMain, problems := apiV1BlockProblems(block)
+	for _, l := range problems {
+		t.Errorf("Zeile im Block /api/v1, die der Wächter nicht versteht – Wege in ein Modul legen und mit r.Mount einhängen: %s", l)
+	}
+	var uses []string
+	for _, m := range regexp.MustCompile(`(?m)^\tr\.Use\((.+)\)\r?$`).FindAllStringSubmatch(s[:start], -1) {
+		uses = append(uses, m[1])
+	}
+	if strings.Join(uses, "; ") != strings.Join(apiV1MainUses, "; ") {
+		t.Errorf("Sperren in main.go: %v\nim Test (apiV1Middlewares): %v", uses, apiV1MainUses)
 	}
 	_, _, mounts := newAPIV1(nil, rbac.NewService(nil))
 	var here []string
@@ -133,60 +205,14 @@ func TestAPIV1MountsMatchMain(t *testing.T) {
 	if strings.Join(inMain, " ") != strings.Join(here, " ") {
 		t.Errorf("Module in main.go: %v\nModule im Test:    %v", inMain, here)
 	}
-	if m := regexp.MustCompile(`\.(?:Post|Put|Patch|Delete|Method|MethodFunc|Handle|HandleFunc)\(`).FindString(block); m != "" {
-		t.Errorf("schreibender Weg direkt im Block /api/v1 (%s…) – in ein Modul legen, damit dieser Test ihn sieht", m)
-	}
 	if strings.Count(s, `"/api/v1`) != 1 {
 		t.Error("main.go hängt /api/v1 an mehreren Stellen ein – der Wächter sieht nur den einen Block")
 	}
-	for _, need := range []string{"r.Use(webHandler.PermissionGateMiddleware)", "r.Use(webHandler.APIDepartmentScope)", "webHandler.GuardAPI(userHandler, infraHandler, timeHandler, attachHandler)"} {
+	for _, need := range []string{"r.Use(webHandler.APIDepartmentScope)", "webHandler.GuardAPI(userHandler, infraHandler, timeHandler, attachHandler)"} {
 		if !strings.Contains(s, need) {
 			t.Errorf("main.go: %s fehlt", need)
 		}
 	}
-}
-
-// apiV1OpenWrites: schreibende Wege ohne Regel in gateRules – mit dem Grund, warum sie keine
-// brauchen. Neue Wege gehören in gateRules; hierher nur, wenn der Handler selbst prüft oder die
-// Oberfläche den Weg allen Angemeldeten anbietet.
-var apiV1OpenWrites = map[string]string{
-	"POST /users/login": "Anmeldung, öffentlich",
-
-	// Melden und Mitreden steht in der Oberfläche jedem offen; fremde Abteilungen sperrt APIDepartmentScope
-	"POST /faults":                "Störung melden: jede angemeldete Person",
-	"POST /tickets":               "Ticket melden: jede angemeldete Person",
-	"POST /tickets/{id}/comments": "Ticket kommentieren: jeder, der es sieht",
-	"POST /faults/{id}/chat":      "Frage an den Copilot zur Störung (wie /faults/{id}/chat-web): ändert keinen Datensatz",
-	"POST /costcenters":           "Auswahl „Kostenstelle“ (cost_center_picker.gohtml) bietet „Neu“ auf allen Formularen jedem an",
-
-	// Material am Vorgang: eigene Regel mit Person, Sicht, Zustand und Lagerort (record_material.go); ohne sie 503
-	"POST /tickets/{id}/pending-parts":                          "PendingPartAllowed",
-	"DELETE /tickets/{id}/pending-parts/{partItemID}":           "PendingPartAllowed",
-	"POST /faults/{id}/pending-parts":                           "PendingPartAllowed",
-	"DELETE /faults/{id}/pending-parts/{partItemID}":            "PendingPartAllowed",
-	"POST /tasks/{id}/pending-parts":                            "PendingPartAllowed",
-	"DELETE /tasks/{id}/pending-parts/{partItemID}":             "PendingPartAllowed",
-	"POST /maintenance/tasks/{id}/pending-parts":                "PendingPartAllowed",
-	"DELETE /maintenance/tasks/{id}/pending-parts/{partItemID}": "PendingPartAllowed",
-
-	// Eigene Zeiten, Anhänge und Abwesenheiten
-	"POST /time":                          "eigene Zeit starten",
-	"POST /time/{id}/stop":                "nur eigene Zeit (user_id in der Abfrage)",
-	"DELETE /time/{id}":                   "eigene Zeit; fremde nur mit Recht in der Abteilung der Buchung (DeleteOtherAllowed)",
-	"POST /shifts/absences":               "eigene mit absences.request, fremde mit absences.approve – prüft der Handler",
-	"POST /attachments/{refType}/{refID}": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
-	"POST /attachments/{refType}/{refID}/{id}/record-image": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
-	"DELETE /attachments/{id}":                              "nur selbst hochgeladene Dateien (created_by in der Abfrage)",
-
-	// Add-ins: nur die Rolle admin (middleware.RequireRole), kein eigenes Recht
-	"POST /addins":           "RequireRole(admin)",
-	"POST /addins/{id}":      "RequireRole(admin)",
-	"POST /addins/{id}/test": "RequireRole(admin)",
-	"DELETE /addins/{id}":    "RequireRole(admin)",
-
-	// Altes Checklisten-Modul: UNGESCHÜTZT, wird in einem eigenen Paket entfernt bzw. geschützt
-	"POST /checklists":                   "offen – eigenes Paket",
-	"POST /checklists/task/{taskID}/log": "offen – eigenes Paket",
 }
 
 // TestAPIV1WritesAreGuarded: jeder schreibende Weg der Schnittstelle hat eine Regel in gateRules

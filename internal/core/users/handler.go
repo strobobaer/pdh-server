@@ -2,6 +2,7 @@ package users
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -23,8 +24,8 @@ type Handler struct {
 	ReadAllowed func(r *http.Request, id string) (status int, msg string)
 	// RegisterAllowed: Konto anlegen; prüft die Eingabe und bereinigt sie (leere Kartennummer, Leerzeichen).
 	RegisterAllowed func(r *http.Request, in *CreateUserInput) (status int, msg string)
-	// DeactivateAllowed: Konto id deaktivieren.
-	DeactivateAllowed func(r *http.Request, id string) (status int, msg string)
+	// DeactivateAllowed: Konto id deaktivieren; role ist die geprüfte Rolle des Kontos.
+	DeactivateAllowed func(r *http.Request, id string) (role Role, status int, msg string)
 }
 
 // msgNoPerm: eine Antwort für alle Ablehnungen – sie verrät nicht, ob es ein Konto gibt.
@@ -163,11 +164,17 @@ func (h *Handler) Deactivate(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusForbidden, msgNoPerm)
 		return
 	}
-	if code, msg := h.DeactivateAllowed(r, id); code != 0 {
+	role, code, msg := h.DeactivateAllowed(r, id)
+	if code != 0 {
 		response.Error(w, code, msg)
 		return
 	}
-	if err := h.svc.Deactivate(r.Context(), id); err != nil {
+	err := h.svc.Deactivate(r.Context(), id, role)
+	if errors.Is(err, ErrRoleChanged) {
+		response.Error(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}

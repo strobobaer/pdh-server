@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -137,12 +138,16 @@ func (r *Repository) GetByIdentifier(ctx context.Context, identifier string) (*U
 // und Leerraum (das Terminal sendet Großbuchstaben, ältere Einträge können
 // klein geschrieben sein). Passen mehrere aktive Konten (nur in der
 // Schreibweise verschieden), ist die Karte mehrdeutig: dann wird gewarnt und
-// pgx.ErrNoRows geliefert, es wird nie still ein Konto gewählt.
+// pgx.ErrNoRows geliefert, es wird nie still ein Konto gewählt. Eine leere Nummer
+// passt zu keinem Konto, auch nicht zu einem mit leer gespeicherter Nummer.
 func (r *Repository) GetByRFID(ctx context.Context, uid string) (*User, error) {
+	if strings.TrimSpace(uid) == "" {
+		return nil, pgx.ErrNoRows
+	}
 	query := `SELECT id, username, email, password_hash, first_name, last_name,
 		role, COALESCE(department, ''), COALESCE(phone, ''), active, is_system_user, rfid_uid, created_at, updated_at,
 		on_call_duty, shift_locksmith_1, shift_locksmith_2, sharpening, heating_fill, shift_leader
-		FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND active = true LIMIT 2`
+		FROM users WHERE upper(btrim(rfid_uid)) = upper(btrim($1)) AND btrim(rfid_uid) <> '' AND active = true LIMIT 2`
 	rows, err := r.db.Query(ctx, query, uid)
 	if err != nil {
 		return nil, err
@@ -278,8 +283,16 @@ func (r *Repository) SubordinateIDs(ctx context.Context, managerID string) ([]st
 	return ids, nil
 }
 
-func (r *Repository) Deactivate(ctx context.Context, id string) error {
-	_, err := r.db.Exec(ctx,
-		`UPDATE users SET active=false, updated_at=NOW() WHERE id=$1`, id)
+// ErrRoleChanged: Das Konto hat nicht mehr die geprüfte Rolle (oder es gibt es nicht mehr).
+var ErrRoleChanged = errors.New("der benutzer wurde inzwischen geändert – bitte neu laden")
+
+// Deactivate schaltet das Konto ab, wenn es noch die Rolle hat, mit der die Aufrufstelle den Rang
+// geprüft hat.
+func (r *Repository) Deactivate(ctx context.Context, id string, role Role) error {
+	tag, err := r.db.Exec(ctx,
+		`UPDATE users SET active=false, updated_at=NOW() WHERE id=$1 AND role=$2`, id, string(role))
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrRoleChanged
+	}
 	return err
 }

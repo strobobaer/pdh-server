@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -319,5 +320,81 @@ func TestAPIV1InactiveAccountRejected(t *testing.T) {
 	}
 	if w := e.call("GET", "/time/running", "01900000-0000-7000-8000-00000000ffff", "admin", ""); w.Code != http.StatusUnauthorized {
 		t.Errorf("unbekanntes Konto liest: %d", w.Code)
+	}
+}
+
+// Bekommt das Konto zwischen Prüfung und Schreiben eine höhere Rolle, bleibt es aktiv – über die
+// Schnittstelle und über die Benutzerverwaltung.
+func TestDeactivateRace(t *testing.T) {
+	e := newAPIEnv(t)
+	mgr := e.user("apimgr", e.roleMgr, false)
+	target := e.user("apiziel", e.roleTech, false)
+	e.h.userByIDFn = func(ctx context.Context, id string) (*users.User, error) {
+		u, err := e.h.users.GetByID(ctx, id)
+		if id == target { // direkt nach dem Lesen befördert
+			e.exec(`UPDATE users SET role = 'admin' WHERE id = $1::uuid`, target)
+		}
+		return u, err
+	}
+	web := chi.NewRouter()
+	web.Delete("/users/{id}/deactivate-web", e.h.UserDeactivateWeb)
+	for name, do := range map[string]func() *httptest.ResponseRecorder{
+		"Schnittstelle": func() *httptest.ResponseRecorder { return e.call("DELETE", "/users/"+target, mgr, e.roleMgr, "") },
+		"Oberfläche": func() *httptest.ResponseRecorder {
+			r := httptest.NewRequest("DELETE", "/users/"+target+"/deactivate-web", nil)
+			r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: mgr, Role: users.Role(e.roleMgr), Active: true}))
+			w := httptest.NewRecorder()
+			web.ServeHTTP(w, r)
+			return w
+		},
+	} {
+		e.exec(`UPDATE users SET role = $2, active = true WHERE id = $1::uuid`, target, e.roleTech)
+		w := do()
+		if w.Code != http.StatusConflict {
+			t.Errorf("%s: %d, erwartet 409: %s", name, w.Code, w.Body.String())
+		}
+		if e.id(`SELECT active::text FROM users WHERE id = $1::uuid`, target) != "true" {
+			t.Errorf("%s: inzwischen höherrangiges Konto wurde deaktiviert", name)
+		}
+	}
+}
+
+// Eine leere Kartennummer meldet niemanden an, auch wenn ein Konto eine leere Nummer gespeichert hat.
+func TestEmptyCardNeverLogsIn(t *testing.T) {
+	e := newAPIEnv(t)
+	term := e.user("apiterm", e.roleTech, true)
+	person := e.user("apileer", e.roleMgr, false)
+	e.grant(person, "system.override", "", true)
+	e.warm()
+	for _, stored := range []string{"", "  "} {
+		e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, person, stored)
+		for _, uid := range []string{"", " ", "\t", "\u00a0"} {
+			if u, err := e.h.users.GetByRFID(context.Background(), uid); err == nil {
+				t.Errorf("Karte %q trifft das Konto %s (gespeichert %q)", uid, u.Username, stored)
+			}
+			if tok, _, err := e.h.users.LoginByRFID(context.Background(), uid); err == nil || tok != "" {
+				t.Errorf("Karte %q: Anmeldung erteilt (gespeichert %q)", uid, stored)
+			}
+			r := httptest.NewRequest("POST", "/override/login-rfid", strings.NewReader(url.Values{"uid": {uid}}.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			r.AddCookie(&http.Cookie{Name: "pdh_token", Value: e.token(term, e.roleTech)})
+			r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: term, Role: users.Role(e.roleTech), Active: true, IsSystemUser: true}))
+			w := httptest.NewRecorder()
+			e.h.OverrideLoginRFIDWeb(w, r)
+			for _, c := range w.Result().Cookies() {
+				if c.Name == "pdh_token" {
+					t.Errorf("Karte %q meldet am Systemnutzer-Terminal an (gespeichert %q)", uid, stored)
+				}
+			}
+			if loc := w.Header().Get("Location"); loc != "/?override_error=unbekannte_karte" {
+				t.Errorf("Karte %q: Weiterleitung nach %q", uid, loc)
+			}
+		}
+	}
+	// Gegenprobe: eine echte Nummer findet das Konto weiterhin, auch klein geschrieben und mit Leerzeichen
+	card := "KARTE" + e.sfx
+	e.exec(`UPDATE users SET rfid_uid = $2 WHERE id = $1::uuid`, person, card)
+	if u, err := e.h.users.GetByRFID(context.Background(), " "+strings.ToLower(card)+" "); err != nil || u.ID != person {
+		t.Errorf("echte Karte nicht gefunden: %v", err)
 	}
 }

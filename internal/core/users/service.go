@@ -269,8 +269,8 @@ func (s *Service) ChangePassword(ctx context.Context, id, current, password stri
 	return s.SetPassword(ctx, id, password)
 }
 
-func (s *Service) Deactivate(ctx context.Context, id string) error {
-	return s.repo.Deactivate(ctx, id)
+func (s *Service) Deactivate(ctx context.Context, id string, role Role) error {
+	return s.repo.Deactivate(ctx, id, role)
 }
 
 // GetByIdentifier: aktives Konto per E-Mail oder Benutzername (Passwort vergessen).
