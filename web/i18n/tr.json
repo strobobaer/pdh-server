@@ -2222,5 +2222,6 @@
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Bu kişinin ana verilerini değiştiremezsin; örneğin artık sana bağlı değil. Hiçbir şey kaydedilmedi.",
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Hesap artık yok. Hiçbir şey kaydedilmedi.",
  "Bis jetzt nicht gebucht": "Şu ana kadar kaydedilmedi",
- "Verworfen – wird nicht mehr gebucht": "İptal edildi – artık kaydedilmeyecek"
+ "Verworfen – wird nicht mehr gebucht": "İptal edildi – artık kaydedilmeyecek",
+ "Eine Person ohne Abteilung setzt nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Bir kişiyi departmansız yapmayı yalnızca kullanıcı yönetimi yapabilir. Lütfen bir departman seçin. Hiçbir şey kaydedilmedi."
 }

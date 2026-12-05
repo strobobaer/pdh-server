@@ -2222,5 +2222,6 @@
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "Не смееш да ги менуваш основните податоци на ова лице, на пример затоа што повеќе не ти е подредено. Ништо не е зачувано.",
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Сметката повеќе не постои. Ништо не е зачувано.",
  "Bis jetzt nicht gebucht": "Досега не е книжено",
- "Verworfen – wird nicht mehr gebucht": "Отфрлено – повеќе нема да се книжи"
+ "Verworfen – wird nicht mehr gebucht": "Отфрлено – повеќе нема да се книжи",
+ "Eine Person ohne Abteilung setzt nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Само администрацијата на корисници може да постави лице без оддел. Изберете оддел. Ништо не е зачувано."
 }

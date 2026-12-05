@@ -401,8 +401,9 @@ var gateRules = []gateRule{
 	// der Handler das übergeordnete Element (api_guard.go) ──
 	gr(wPost, "infrastructure.edit", "", false, apiV1+`/infrastructure/?$`),
 	gr(wPost, "infrastructure.edit", "infrastructure", false, apiV1+`/infrastructure`+gID+gEnd),
-	// ── Kostenstellen über die Schnittstelle: ändern und deaktivieren wie in den Stammdaten; anlegen
-	// bietet die Auswahl „Kostenstelle“ jedem an ──
+	// ── Kostenstellen über die Schnittstelle: anlegen, ändern und deaktivieren wie in den Stammdaten
+	// (seit 0.82.110 auch das Anlegen; die Auswahl „Kostenstelle“ zeigt „Neu“ nur mit dem Recht) ──
+	gr(wPost, permCostCenters, "", false, apiV1+`/costcenters/?$`),
 	gr("POST DELETE", permCostCenters, "", false, apiV1+`/costcenters/[^/]+/?$`),
 	// ── Schichten über die Schnittstelle (Abwesenheit beantragen prüft der Handler) ──
 	gr(wPost, "absences.approve", "", false, apiV1+`/shifts/absences/[^/]+/approve$`),

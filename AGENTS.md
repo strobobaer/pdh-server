@@ -2113,6 +2113,24 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Im Bau“. Rückmeldung ins Fremdsystem = 0.82.109 (Branch `feature/abgleich-rueckmeldung`,
     Migration 253, im Bau).
 
+55. **0.82.110 Reste** (05.12.2026, Branch `fix/reste-0110`; keine Migration, kein neues Recht;
+    kommt beim Zusammenführen zwischen 0.82.108 und 0.82.109). Entscheidungen des Anwenders:
+    Vorgesetzte: „nein keine versetzung, nur personal darf das“ – Klarstellung: nur „keine
+    Abteilung“ ist gesperrt, Umsetzen in eine andere Abteilung bleibt (`saveTeamProfile`,
+    403 mit Satz; das Formular bietet „– keine –“ nur Verwaltung oder einer Person ohne
+    Abteilung an; Reiter „Feldsätze“ nur mit `userFieldsViewable`, sonst fragte die Seite
+    `/records/fields/user/<id>` und bekam 403). Kostenstellen: `POST /api/v1/costcenters`
+    verlangt `costcenters.manage` („ja“; Eintrag aus `apiV1OpenWrites` entfernt, Regel in
+    `perm_gate.go`; die Auswahl `cost-center-picker` zeigt „+“ nur mit `Can` =
+    `CanCostCenters`). Warnkasten der Buchungsseiten (`.mb-unsure`, `.mb-refnote`) in `pdh.css`
+    mit Tokens (`.w11-infobar` ist nur in `work_board.gohtml` gestaltet); Warnung doppelt in der
+    klassischen Fußzeile behoben. Bekannt: Nach abgelaufener Anmeldung bleibt die Konsolenzeile
+    „Response Status Error Code 200 from …“ – htmx meldet jedes `isError` (von `pdh-app.js`
+    absichtlich gesetzt, damit `event.detail.successful` falsch ist) selbst mit `console.error`;
+    ohne `isError` ginge die Auswertung `successful` der Seiten verloren. Ein inaktiver
+    Mitarbeiter fehlt in der Liste des Vorgesetzten, weil `Users` Inaktive nur mit
+    „Inaktive anzeigen“ (`?inactive=1`) zeigt – Absicht, gilt für alle.
+
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

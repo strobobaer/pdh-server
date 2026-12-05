@@ -54,8 +54,13 @@ func TestAPIV1CostCenters(t *testing.T) {
 	if len(no) > 18 {
 		no = no[:18]
 	}
-	// die Auswahl „Kostenstelle“ bietet „Neu“ auf allen Formularen jedem an
-	e.want("Techniker legt an", e.call("POST", "/costcenters", tech, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusCreated)
+	// Anlegen verlangt seit 0.82.110 das Recht costcenters.manage (die Auswahl zeigt „Neu“ nur damit)
+	e.want("Techniker legt an", e.call("POST", "/costcenters", tech, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusForbidden)
+	e.want("Techniker legt an (mit Schrägstrich)", e.call("POST", "/costcenters/", tech, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusForbidden)
+	if n := e.id(`SELECT count(*)::text FROM cost_centers WHERE number = $1`, no); n != "0" {
+		t.Fatalf("Techniker hat trotz 403 eine Kostenstelle angelegt: %s", n)
+	}
+	e.want("mit Recht anlegen", e.call("POST", "/costcenters/", boss, e.roleTech, `{"number":"`+no+`","name":"Alt"}`), http.StatusCreated)
 	id := e.id(`SELECT id::text FROM cost_centers WHERE number = $1`, no)
 	e.want("Techniker ändert", e.call("POST", "/costcenters/"+id, tech, e.roleTech, `{"number":"`+no+`","name":"Neu"}`), http.StatusForbidden)
 	e.want("Techniker deaktiviert", e.call("DELETE", "/costcenters/"+id, tech, e.roleTech, ""), http.StatusForbidden)

@@ -2222,5 +2222,6 @@
  "Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.": "You may not change this person's master data, for example because they no longer report to you. Nothing was saved.",
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "The account no longer exists. Nothing was saved.",
  "Bis jetzt nicht gebucht": "Not booked so far",
- "Verworfen – wird nicht mehr gebucht": "Discarded – will no longer be booked"
+ "Verworfen – wird nicht mehr gebucht": "Discarded – will no longer be booked",
+ "Eine Person ohne Abteilung setzt nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved."
 }

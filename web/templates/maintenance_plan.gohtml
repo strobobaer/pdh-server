@@ -77,7 +77,7 @@
         <select id="mp-responsible" class="form-input"><option value="">– niemand –</option>{{range .Users}}<option value="{{.ID}}" {{if eq .ID $.ResponsibleID}}selected{{end}}>{{.Name}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Geplante Dauer (Minuten)</label><input id="mp-minutes" type="number" min="0" max="10080" step="5" class="form-input" value="{{.Plan.EstimatedMin}}"></div>
     </div>
-    {{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "mp-cost" "Value" .CostCenterID)}}
+    {{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "mp-cost" "Value" .CostCenterID)}}
   </div>
 
   <div class="card mp-lists-card">

@@ -34,7 +34,7 @@
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-briefcase"></i> Zuständigkeiten <b>{{len .Responsibilities}}</b>{{if .BrokerWaitingCount}} <b style="background:var(--amber);color:#111" title="wartet auf Zuweisung (als Broker)">{{.BrokerWaitingCount}}</b>{{end}}</a>
   {{if .CanPermissions}}<a class="rec-tab" data-tab="perms" href="?tab=perms"><i class="ti ti-shield-lock"></i> Einzelrechte</a>{{end}}
   {{if .IsSelf}}<a class="rec-tab" data-tab="account" href="?tab=account"><i class="ti ti-plug-connected"></i> Konto & Dienste</a>{{end}}
-  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  {{if .CanFields}}<a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>{{end}}
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
@@ -308,7 +308,7 @@
       <div class="form-group"><label class="form-label">Funktion / Stelle</label><input name="job_title" class="form-input" value="{{$m.JobTitle}}" maxlength="100" placeholder="z. B. Instandhalter Elektrik"></div>
       {{end}}
       <div class="form-group"><label class="form-label">Abteilung</label>
-        <select name="department" class="form-input"><option value="">– keine –</option>{{$hasDep := false}}{{range .Departments}}<option value="{{.}}" {{if eq . $u.Department}}selected{{$hasDep = true}}{{end}}>{{.}}</option>{{end}}{{if and $u.Department (not $hasDep)}}<option value="{{$u.Department}}" selected>{{$u.Department}}</option>{{end}}</select></div>
+        <select name="department" class="form-input">{{if or .CanAccount (not $u.Department)}}<option value="">– keine –</option>{{end}}{{$hasDep := false}}{{range .Departments}}<option value="{{.}}" {{if eq . $u.Department}}selected{{$hasDep = true}}{{end}}>{{.}}</option>{{end}}{{if and $u.Department (not $hasDep)}}<option value="{{$u.Department}}" selected>{{$u.Department}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Vorgesetzte/r</label>
         <select name="manager_id" class="form-input"><option value="">– keine/r –</option>{{range .ManagerOptions}}{{if ne .ID $u.ID}}<option value="{{.ID}}" {{if eq .ID $u.ManagerID}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></div>
       {{if .CanAccount}}
@@ -325,7 +325,7 @@
       <div class="form-group"><label class="form-label">Austritt</label><input type="date" name="exit_date" class="form-input" value="{{$m.ExitDate}}"></div>
       {{end}}
     </div>
-    {{if .CanAccount}}{{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "user-cost-center" "Value" $m.CostCenterID)}}{{end}}
+    {{if .CanAccount}}{{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "user-cost-center" "Value" $m.CostCenterID)}}{{end}}
 
     <div class="rec-sec">Erreichbarkeit (dienstlich)</div>
     <div class="cols">
@@ -594,9 +594,9 @@
 {{end}}
 
 <!-- ── Feldsätze ── -->
-<div class="rec-pane" data-pane="fields">
+{{if .CanFields}}<div class="rec-pane" data-pane="fields">
   <div class="card">{{template "record-fields-slot" (dict "Module" "user" "ID" $u.ID)}}</div>
-</div>
+</div>{{end}}
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "user" "ID" $u.ID)}}</div>

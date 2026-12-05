@@ -187,6 +187,13 @@ func (h *Handler) teamFieldsOK(r *http.Request, u *users.User) error {
 	return &teamError{http.StatusForbidden, tr(lang, "„%s“ ändert bei dieser Person nur die Benutzerverwaltung. Es wurde nichts gespeichert.", tr(lang, label)), ""}
 }
 
+// userFieldsViewable: darf der Reiter „Feldsätze“ der Personenseite die Zusatzfelder abrufen? Gleiche Prüfung
+// wie der Abruf selbst (canViewRecord); Vorgesetzte ohne Ansichtsrecht für Benutzer bekommen sonst 403.
+func (h *Handler) userFieldsViewable(r *http.Request, id string) bool {
+	m, ok := fieldModuleByKey("user")
+	return ok && h.canViewRecord(r, m, id)
+}
+
 func (h *Handler) logTeamDenied(r *http.Request, id, what string) {
 	componentLog("rechte").Info().Str("user", getUser(r).ID).Str("konto", id).Str("feld", what).Msg("vorgesetzter: änderung abgelehnt")
 }
@@ -255,6 +262,10 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 	// am Datenbank-Auslöser (Migration 084) eine neue Abteilung anlegen.
 	if name, ok := sent("department"); ok && !strings.EqualFold(name, strings.TrimSpace(dept)) {
 		to := ""
+		if name == "" { // „keine Abteilung“ setzt nur die Benutzerverwaltung (Entscheidung 05.12.2026)
+			h.logTeamDenied(r, u.ID, "Abteilung leeren")
+			return &teamError{http.StatusForbidden, tr(lang, "Eine Person ohne Abteilung setzt nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert."), ""}
+		}
 		if name != "" {
 			err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE active AND lower(name) = lower($1)`, name).Scan(&to)
 			if errors.Is(err, pgx.ErrNoRows) {

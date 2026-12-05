@@ -74,6 +74,7 @@ type UserDetailData struct {
 	AdminPasswordHint   string              // Richtlinie + Wechselzwang beim Setzen durch die Verwaltung
 	Password            users.PasswordState // Wechsel faellig? (Benutzerstamm)
 	CanEditMaster       bool                // Reiter Stammdaten: Verwaltung des Kontos oder Vorgesetzte (wenige Felder)
+	CanFields           bool                // Zusatzfelder dürfen angefragt werden (canViewRecord); sonst Reiter ohne Abruf
 	CanAccount          bool                // darf das Konto verwalten (mayManageAccount): Anmeldedaten, Rolle, Gruppen, Broker, Terminal
 	PINSet              bool                // Benutzer hat eine Terminal-PIN (die PIN selbst ist nie lesbar)
 	PINLockedUntil      string              // "HH:MM", wenn die PIN gesperrt ist
@@ -161,7 +162,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		BaseData: h.baseData(r, "users", strings.TrimSpace(u.FirstName+" "+u.LastName), "Team"),
 		Tab:      q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"), // msg/err: freier Text (Bestand)
 		User:   h.userView(r, u, h.roleLabelMap(ctx), userNames, map[string]bool{}),
-		IsSelf: self, HasPassword: self && u.PasswordHash != "", CanEditMaster: editMaster, CanAccount: manage,
+		IsSelf: self, HasPassword: self && u.PasswordHash != "", CanEditMaster: editMaster, CanAccount: manage, CanFields: h.userFieldsViewable(r, id),
 		CanSetPIN:      h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))),
 		CanDevices:     u.IsSystemUser && h.canManageUsers(r) && h.outranksRole(r, string(u.Role)),
 		Boards:         h.listLeitstaende(ctx),
