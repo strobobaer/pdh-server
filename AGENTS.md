@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.113 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1189,7 +1189,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Sicherheitsupdates `zstd`, `libzstd1`; Docker-Pakete starten Container neu).
     **Tests:** `TestITNetRunOnceNotConfigured` und
     `TestTerminalGlobalSlidesJSON` sind auf `main` rot (auch einzeln, gegen die
-    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – noch nicht untersucht.
+    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – mit 0.82.113 unabhängig von Resten in der Labor-Datenbank.
     `TestITNetRecipientsFallback` ist im vollen Lauf ab und zu rot (einzeln
     grün; parallele Tests legen `it.admin`-Benutzer in `pdh_test` an).
     Labor-Datenbank: Am 25.11.2026 stand dort eine alte `223_ui_defaults_permission`
@@ -1844,8 +1844,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jetzt untereinander, nichts mehr abgeschnitten. Nicht im Browser gesehen: Nachtlauf 02:30,
     Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
     mit Sicherung). Bestand, nicht aus diesem Paket:
-    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
-    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883; mit 0.82.113 behoben);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art (mit 0.82.113 behoben); die Schnittstellen
     `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
     nicht (auch bei offenen Vorgängen). Frage an den Anwender: einmalige Nachtragsfrist
     für Vorgänge, die in den 10 Tagen vor dem Update erledigt wurden (Empfehlung ja)?
@@ -2229,6 +2229,23 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Anwender, mit Sicherung).
     **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
     Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
+59. **0.82.113 Reste** (05.12.2026, Branch `fix/reste-0114`; keine Migration, kein neues
+    Recht): Kalender-Verschieben von Tickets, Störungen und Wartung rechnet die Tage mit
+    Intervall (vorher Postgres 42883); die Historie einer Anlage zeigt Vorgänge, Maßnahmen,
+    Kommentare und Teile nur mit dem Ansichtsrecht der Art (Art jeder Zeile aus der
+    SQL-Quelle, `infraHistoryAllowedKinds`, Filter vor Zählung und Seitengrenze; Kommentare
+    an Rüstzeit und Stillstand mit `setup.view` bzw. `downtime.view`); zwei Tests laufen
+    unabhängig von Resten in der Labor-Datenbank. Schlussprüfung Claude und Codex (drei
+    Runden). **Sichtmodell (Bestand, am Code belegt):** Für Störungen, Tickets, Aufgaben,
+    Wartung und Rüstzeiten zählt beim Ansehen in der Oberfläche das Recht „irgendwo“ plus die
+    Abteilung der ROLLE (`requestScope`, `deptScopeFor`); die Abteilungsebene eines einzelnen
+    Ansichtsrechts gilt nur bei Projekten und KVP (`viewRights`). Der Anwender hat dazu am
+    05.12.2026 ein eigenes Paket beauftragt („1 ja“): Entwurf
+    `docs/superpowers/specs/2026-12-05-ansichtsrechte-abteilung-design.md` mit Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-05-ansichtsrechte-bestandsaufnahme.md` (Branch
+    `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
+    den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
+    `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

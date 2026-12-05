@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -151,7 +152,11 @@ const infraStockMovesCTE = `
 		       CASE WHEN sm.type = 'out' THEN sm.qty ELSE -sm.qty END AS net_qty,
 		       COALESCE(f.infrastructure_id, t.infrastructure_id, ta.infrastructure_id, m.infrastructure_id) AS infra_id,
 		       COALESCE('Störung: ' || f.title, 'Ticket: ' || t.title, 'Aufgabe: ' || ta.title, 'Wartung: ' || m.title, '') AS parent_title,
-		       COALESCE(sm.fault_id, sm.ticket_id, sm.task_id, sm.maintenance_task_id) AS record_id
+		       COALESCE(sm.fault_id, sm.ticket_id, sm.task_id, sm.maintenance_task_id) AS record_id,
+			       array_remove(ARRAY[CASE WHEN sm.fault_id IS NOT NULL THEN 'fault' END,
+			                          CASE WHEN sm.ticket_id IS NOT NULL THEN 'ticket' END,
+			                          CASE WHEN sm.task_id IS NOT NULL THEN 'task' END,
+			                          CASE WHEN sm.maintenance_task_id IS NOT NULL THEN 'maintenance_task' END], NULL)::text[] AS kinds
 		FROM stock_movements sm
 		LEFT JOIN faults f ON f.id = sm.fault_id
 		LEFT JOIN tickets t ON t.id = sm.ticket_id
@@ -171,57 +176,58 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraStockMovesCTE + `,
 		       COALESCE(f.description, '') || ' ' || COALESCE(f.resolution, '') || ' ' || COALESCE(f.root_cause, '') AS body,
 		       f.status::text AS status, f.created_at AS occurred_at, f.resolved_at AS closed_at,
 		       '/faults/' || f.id AS url, f.created_by AS author_id, f.infrastructure_id AS infra_id,
-		       ''::text AS parent_title, NULL::numeric AS qty, ''::text AS unit, false AS pinned
+		       ''::text AS parent_title, NULL::numeric AS qty, ''::text AS unit, false AS pinned,
+			       ARRAY['fault']::text[] AS kinds
 		FROM faults f WHERE f.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'ticket', t.id::text, t.title, COALESCE(t.description, '') || ' ' || COALESCE(t.resolution, ''),
 		       t.status::text, t.created_at, t.resolved_at, '/tickets/' || t.id, t.created_by, t.infrastructure_id,
-		       '', NULL, '', false
+		       '', NULL, '', false, ARRAY['ticket']::text[]
 		FROM tickets t WHERE t.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'task', ta.id::text, ta.title, COALESCE(ta.description, '') || ' ' || COALESCE(ta.resolution, ''),
 		       ta.status, ta.created_at, ta.resolved_at, '/tasks/' || ta.id, ta.created_by, ta.infrastructure_id,
-		       COALESCE('Projekt: ' || p.name, ''), NULL, '', false
+		       COALESCE('Projekt: ' || p.name, ''), NULL, '', false, ARRAY['task']::text[]
 		FROM tasks ta LEFT JOIN projects p ON p.id = ta.project_id
 		WHERE ta.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'maintenance', m.id::text, m.title, COALESCE(m.description, '') || ' ' || COALESCE(m.notes, ''),
 		       m.status::text, COALESCE(m.completed_at, m.due_date), m.completed_at, '/maintenance/tasks/' || m.id,
-		       m.created_by, m.infrastructure_id, COALESCE('Plan: ' || mp.name, ''), NULL, '', false
+		       m.created_by, m.infrastructure_id, COALESCE('Plan: ' || mp.name, ''), NULL, '', false, ARRAY['maintenance_task']::text[]
 		FROM maintenance_tasks m LEFT JOIN maintenance_plans mp ON mp.id = m.plan_id
 		WHERE m.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'project', p.id::text, p.name, COALESCE(p.description, ''),
 		       p.status, p.created_at, CASE WHEN p.status = 'completed' THEN p.updated_at END, '/projects/' || p.id,
-		       p.created_by, p.infrastructure_id, '', NULL, '', false
+		       p.created_by, p.infrastructure_id, '', NULL, '', false, ARRAY['project']::text[]
 		FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'setup', s.id::text, ` + setupTitleSQL + `, COALESCE(s.note, '') || ' ' || sr.name,
 		       s.status, s.started_at, s.ended_at, '/setup/' || s.id, s.created_by, s.infrastructure_id,
-		       '', NULL, '', false
+		       '', NULL, '', false, ARRAY['setup']::text[]
 		FROM setup_times s JOIN setup_reasons sr ON sr.id = s.reason_id
 		WHERE s.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'action', a.id::text, f.title, a.description, '', a.created_at, NULL, '/faults/' || f.id,
-		       a.created_by, f.infrastructure_id, 'Störung', NULL, '', false
+		       a.created_by, f.infrastructure_id, 'Störung', NULL, '', false, ARRAY['fault']::text[]
 		FROM fault_actions a JOIN faults f ON f.id = a.fault_id WHERE f.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'action', a.id::text, t.title, a.description, '', a.created_at, NULL, '/tickets/' || t.id,
-		       a.created_by, t.infrastructure_id, 'Ticket', NULL, '', false
+		       a.created_by, t.infrastructure_id, 'Ticket', NULL, '', false, ARRAY['ticket']::text[]
 		FROM ticket_actions a JOIN tickets t ON t.id = a.ticket_id WHERE t.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'action', a.id::text, ta.title, a.description, '', a.created_at, NULL, '/tasks/' || ta.id,
-		       a.created_by, ta.infrastructure_id, 'Aufgabe', NULL, '', false
+		       a.created_by, ta.infrastructure_id, 'Aufgabe', NULL, '', false, ARRAY['task']::text[]
 		FROM task_actions a JOIN tasks ta ON ta.id = a.task_id WHERE ta.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'action', a.id::text, m.title, a.description, '', a.created_at, NULL, '/maintenance/tasks/' || m.id,
-		       a.created_by, m.infrastructure_id, 'Wartung', NULL, '', false
+		       a.created_by, m.infrastructure_id, 'Wartung', NULL, '', false, ARRAY['maintenance_task']::text[]
 		FROM maintenance_task_actions a JOIN maintenance_tasks m ON m.id = a.task_id WHERE m.infrastructure_id IN (SELECT id FROM scope)
 		UNION ALL
 		SELECT 'part', mv.id::text, sp.part_number || ' · ' || sp.name,
 		       COALESCE(sp.manufacturer, '') || ' ' || COALESCE(sp.manufacturer_part, ''),
 		       '', mv.created_at, NULL, '/inventory/' || sp.id, mv.created_by, mv.infra_id,
-		       mv.parent_title, mv.net_qty, sp.unit, false
+		       mv.parent_title, mv.net_qty, sp.unit, false, mv.kinds
 		FROM moves mv JOIN spare_parts sp ON sp.id = mv.part_id
 		UNION ALL
 		SELECT 'comment', c.id::text, '', c.text, '', c.created_at, NULL,
@@ -235,7 +241,7 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraStockMovesCTE + `,
 		       c.created_by, c.infrastructure_id,
 		       COALESCE('Störung: ' || cf.title, 'Ticket: ' || ct.title, 'Aufgabe: ' || cta.title,
 		                'Wartung: ' || cm.title, 'Projekt: ' || cp.name, ''),
-		       NULL, '', c.pinned
+		       NULL, '', c.pinned, ` + infraCommentKindsSQL + `
 		FROM infrastructure_comments c
 		LEFT JOIN faults cf ON c.ref_type = 'fault' AND cf.id = c.ref_id
 		LEFT JOIN tickets ct ON c.ref_type = 'ticket' AND ct.id = c.ref_id
@@ -249,7 +255,7 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraStockMovesCTE + `,
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System') AS author,
 		       COALESCE(e.author_id::text, '') AS author_id,
 		       e.infra_id::text AS infra_id, COALESCE(i.name, '') AS infra_name,
-		       e.parent_title, e.qty, e.unit, e.pinned
+		       e.parent_title, e.qty, e.unit, e.pinned, e.kinds
 		FROM entries e
 		LEFT JOIN users u ON u.id = e.author_id
 		LEFT JOIN infrastructure i ON i.id = e.infra_id
@@ -264,23 +270,72 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraStockMovesCTE + `,
 
 // infraHistoryHideMark: Platzhalter am Ende der Bedingung von "filtered"; dort
 // kommen die Projekte hinein, die die Person nicht sehen darf (infraHistorySQL).
+// infraHistoryModuleKind: die Art der vorgangsbezogenen Module (wie in infraRecordViewPerm).
+var infraHistoryModuleKind = map[string]string{"fault": "fault", "ticket": "ticket", "task": "task", "maintenance": "maintenance_task", setupRef: "setup"}
+
 const infraHistoryHideMark = ` /*HIDE*/`
 
+// infraCommentKindsSQL: die Art des Vorgangs, auf den ein Anlagen-Kommentar zeigt, aus der Quelle
+// (ref_type), nie aus der Anzeige-Adresse. Ein freier Kommentar ohne Bezug hat keine Art; ein
+// Bezug mit leerer Art gilt als „?“ und ist damit unbekannt (verborgen).
+const infraCommentKindsSQL = `CASE
+			         WHEN COALESCE(c.ref_type, '') = '' AND c.ref_id IS NULL THEN ARRAY[]::text[]
+			         WHEN COALESCE(c.ref_type, '') = '' THEN ARRAY['?']::text[]
+			         ELSE ARRAY[c.ref_type]::text[] END`
+
 // infraHistorySQL: die Historien-Abfrage ohne die Projekt-Einträge (und die
-// Kommentare an Projekten), die hidden (Projekt-IDs) nennt. So zählen Zähler,
-// Seitengrenze und Gruppen nur Sichtbares. Die IDs stammen aus der Datenbank
+// Kommentare an Projekten), die hidden (Projekt-IDs) nennt, und ohne alles, dessen Quelle zu einer
+// Art gehört, die nicht in allowed steht (Spalte kinds jeder Teilabfrage; Projekte regelt hidden).
+// So zählen Zähler, Seitengrenze und Gruppen nur Sichtbares. Die IDs stammen aus der Datenbank
 // und werden trotzdem als UUID geprüft; eine ungültige wird übersprungen.
-func infraHistorySQL(hidden []string) string {
+func infraHistorySQL(hidden, allowed []string) string {
 	var urls []string
 	for _, id := range hidden {
 		if bareUUIDRe.MatchString(id) {
 			urls = append(urls, `'/projects/`+id+`'`)
 		}
 	}
-	if len(urls) == 0 {
-		return infraHistoryBaseSQL
+	cond := ""
+	if len(urls) > 0 {
+		cond = ` AND e.url <> ALL(ARRAY[` + strings.Join(urls, ",") + `]::text[])`
 	}
-	return strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, ` AND e.url <> ALL(ARRAY[`+strings.Join(urls, ",")+`]::text[])`, 1)
+	cond += ` AND e.kinds <@ ` + infraKindsLiteral(allowed)
+	return strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, cond, 1)
+}
+
+// infraKindsLiteral: die erlaubten Arten als SQL-Liste; die Werte stammen nur aus festen Namen.
+func infraKindsLiteral(kinds []string) string {
+	q := make([]string, 0, len(kinds))
+	for _, k := range kinds {
+		if _, ok := infraRecordViewPerm[k]; ok || k == "project" || k == "clean" {
+			q = append(q, `'`+k+`'`)
+		}
+	}
+	return `ARRAY[` + strings.Join(q, ",") + `]::text[]`
+}
+
+// infraHistoryAllowedKinds: die Arten, die die Person in der Historie sehen darf – dieselbe Regel
+// wie im Reiter „Vorgänge“ der Anlage (infraRecordKindsVisible). Projekte regelt hiddenProjectIDs;
+// „clean“ (Ordnung & Sauberkeit) teilt sich das Recht mit der Rüstzeit. Alles andere ist verborgen.
+func (h *Handler) infraHistoryAllowedKinds(r *http.Request) []string {
+	visible := h.infraRecordKindsVisible(r)
+	out := []string{"project"}
+	for k := range infraRecordViewPerm {
+		if visible[k] {
+			out = append(out, k)
+		}
+	}
+	if visible["setup"] {
+		out = append(out, "clean")
+	}
+	sort.Strings(out)
+	return out
+}
+
+// infraHistoryPartsHide: die Ersatzteil-Auswertung lässt Teile weg, die über Vorgänge einer nicht
+// erlaubten Art gebucht wurden (Spalte kinds der Lagerbewegung, aus den Vorgangsspalten).
+func infraHistoryPartsHide(allowed []string) string {
+	return ` AND mv.kinds <@ ` + infraKindsLiteral(allowed)
 }
 
 // hiddenProjectIDs: alle Projekte, die die Person nicht sehen darf (bei Recht
@@ -498,7 +553,8 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		componentLog("rechte").Error().Err(err).Msg("anlagen-historie: nicht sichtbare projekte laden")
 		return nil, err
 	}
-	baseSQL := infraHistorySQL(hidden)
+	allowed := h.infraHistoryAllowedKinds(r)
+	baseSQL := infraHistorySQL(hidden, allowed)
 
 	// Modul-Zaehler (ohne Modulfilter, damit die Chips zeigen, was es gibt)
 	counts := map[string]int{}
@@ -515,6 +571,9 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		return nil, err
 	}
 	for _, m := range infraHistoryModules {
+		if k, ok := infraHistoryModuleKind[m.Key]; ok && !containsStr(allowed, k) {
+			continue // Art ohne Ansichtsrecht: kein Filter-Chip
+		}
 		res.Modules = append(res.Modules, infraHistoryModuleCount{m, counts[m.Key], f.HasModule(m.Key)})
 		if f.HasModule(m.Key) {
 			res.Total += counts[m.Key]
@@ -641,9 +700,9 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 	if prow, err := h.db.Query(ctx, `
 		SELECT c.id::text, c.text, c.created_at, COALESCE(c.created_by::text, ''),
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System'),
-		       CASE WHEN c.ref_type = 'project' THEN c.ref_id::text ELSE '' END
+		       CASE WHEN c.ref_type = 'project' THEN c.ref_id::text ELSE '' END, COALESCE(c.ref_type, '')
 		FROM infrastructure_comments c LEFT JOIN users u ON u.id = c.created_by
-		WHERE c.infrastructure_id = $1 AND c.pinned
+		WHERE c.infrastructure_id = $1 AND c.pinned AND `+infraCommentKindsSQL+` <@ `+infraKindsLiteral(allowed)+`
 		ORDER BY c.created_at DESC`, infraID); err == nil {
 		hiddenSet := map[string]bool{}
 		for _, id := range hidden {
@@ -651,8 +710,8 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		}
 		for prow.Next() {
 			var e InfraHistoryEntry
-			var authorID, projRef string
-			if prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef) == nil && !hiddenSet[projRef] {
+			var authorID, projRef, refType string
+			if prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef, &refType) == nil && !hiddenSet[projRef] {
 				e.Module, e.Pinned = "comment", true
 				e.DateLabel = e.OccurredAt.Local().Format("02.01.2006 15:04")
 				e.CanEdit = h.canModerateInfraComment(r, authorID)
@@ -673,7 +732,7 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		WHERE ($3::text = '' OR (sp.part_number || ' ' || sp.name || ' ' || COALESCE(sp.manufacturer, '') || ' ' ||
 		        COALESCE(sp.manufacturer_part, '') || ' ' || mv.parent_title) ILIKE $3::text)
 		  AND ($4::date IS NULL OR mv.created_at >= $4::date)
-		  AND ($5::date IS NULL OR mv.created_at < $5::date + 1)
+		  AND ($5::date IS NULL OR mv.created_at < $5::date + 1)`+infraHistoryPartsHide(allowed)+`
 		GROUP BY sp.id, sp.part_number, sp.name, sp.unit, sp.price
 		HAVING SUM(mv.net_qty) <> 0
 		ORDER BY MAX(mv.created_at) DESC`, infraID, f.IncludeChildren, search, from, to)
