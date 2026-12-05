@@ -269,7 +269,7 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 	}
 	errs = append(errs, CheckCommentTable(t, comments, p, allowWrite)...)
 	// Rückmeldung (0.82.107): ohne gespeicherten Schritt keine Befunde.
-	errs = append(errs, CheckFeedback(t, p, maps, allowWrite)...)
+	errs = append(errs, checkFeedback(t, p, maps, allowWrite, false)...)
 	return errs
 }
 

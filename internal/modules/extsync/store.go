@@ -373,11 +373,15 @@ type testState struct {
 func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error) {
 	var ts testState
 	var p Profile
-	var comment []byte
+	var comment, feedback []byte
 	if err := tx.QueryRow(ctx, `SELECT state, test_dry_at IS NOT NULL, test_write_at IS NOT NULL,
-			target_type, key_columns, comment_table
+			target_type, key_columns, comment_table, feedback
 		FROM sync_profiles WHERE id = $1 FOR UPDATE`, id).Scan(&ts.state, &ts.dry, &ts.write,
-		&p.TargetType, &p.KeyColumns, &comment); err != nil {
+		&p.TargetType, &p.KeyColumns, &comment, &feedback); err != nil {
+		return nil, err
+	}
+	var err error
+	if p.Feedback, err = parseFeedback(feedback); err != nil {
 		return nil, err
 	}
 	if len(comment) > 0 && string(comment) != "null" {

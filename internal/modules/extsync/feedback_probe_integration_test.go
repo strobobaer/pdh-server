@@ -165,3 +165,73 @@ func TestProbeFeedbackPermission(t *testing.T) {
 		t.Fatalf("ohne ResolvedBy: %+v", res)
 	}
 }
+
+// Die Rückmeldung wird als Ganzes geprüft, ehe etwas gesendet wird: Inhaltliche Fehler lassen
+// Trockenlauf und Schreibversuch scheitern.
+func TestProbeFeedbackChecked(t *testing.T) {
+	db := openLab(t)
+	ctx := context.Background()
+	ms, err := DialectFor("mssql")
+	must(t, err)
+	f := NewSQLForeign(db, ms, 30*time.Second)
+	key := EncodeKey([]string{"1"})
+	before := rueckState(t, db)
+	for _, c := range []struct {
+		name, want string
+		edit       func(fb *Feedback)
+	}{
+		{"gleiche Werte", "gleich", func(fb *Feedback) { fb.OpenValue = "1" }},
+		{"Beendet von ohne Text", "Textspalte", func(fb *Feedback) { fb.ByColumn = "NeedsResolvement" }},
+		{"unbekannte Spalte", "gibt es", func(fb *Feedback) { fb.ByColumn = "Gibtsnicht" }},
+	} {
+		p, maps := rueckProfile()
+		c.edit(p.Feedback)
+		dry := DryOutbound(ctx, f, ms, p, maps, key, nil)
+		res := ProbeWrite(ctx, db, ms, p, maps, key, nil, true, 30*time.Second)
+		if len(dry.Errors) == 0 || !strings.Contains(dry.Errors[0].Message, c.want) {
+			t.Errorf("%s: Trockenlauf %+v", c.name, dry.Errors)
+		}
+		if res.OK || res.FeedbackStatement != "" || res.CommentStatement != "" || !strings.Contains(res.Error, c.want) {
+			t.Errorf("%s: Schreibversuch %+v", c.name, res)
+		}
+	}
+	if after := rueckState(t, db); after != before {
+		t.Fatal("Stand verändert")
+	}
+}
+
+// Ein Profil, das nur zurückmeldet, besteht erst mit dem Schreibversuch: MarkTest lässt es
+// nach dem Trockenlauf Entwurf, Arm verlangt die Stufe „write“.
+func TestMarkTestArmFeedbackOnly(t *testing.T) {
+	f := newStoreFixture(t)
+	ctx := context.Background()
+	p := f.profile(t, "rueck-nur")
+	p.Feedback = &Feedback{Close: true, DoneColumn: "Resolved", DoneValue: "1", OpenValue: "0"}
+	must(t, f.s.SaveProfile(ctx, p, systemUser))
+	must(t, f.s.ReplaceMaps(ctx, p.ID, []FieldMap{{ForeignColumn: "Titel", PDHField: "title", Direction: DirIn}}))
+	must(t, f.s.MarkTest(ctx, p.ID, TestStageDry, true))
+	g, err := f.s.GetProfile(ctx, p.ID)
+	must(t, err)
+	if g.State != StateDraft {
+		t.Fatalf("nach dem Trockenlauf: Zustand %s, erwartet Entwurf", g.State)
+	}
+	var nt *NotTestedError
+	if err := f.s.Arm(ctx, p.ID, time.Now()); !errors.As(err, &nt) || nt.Stage != TestStageDry && nt.Stage != TestStageWrite {
+		t.Fatalf("Arm: %v", err)
+	}
+	// Auch aus „getestet“ (alter Stand) verlangt Arm den Schreibversuch.
+	f.setTestState(t, p.ID, StateTested, true, false)
+	if err := f.s.Arm(ctx, p.ID, time.Now()); !errors.As(err, &nt) || nt.Stage != TestStageWrite {
+		t.Fatalf("Arm ohne Schreibversuch: %v", err)
+	}
+	must(t, f.s.MarkTest(ctx, p.ID, TestStageWrite, true))
+	if err := f.s.Arm(ctx, p.ID, time.Now()); err != nil {
+		t.Fatalf("Arm nach beiden Stufen: %v", err)
+	}
+	// Ohne Rückmeldung (und ohne Ausgang) genügt der Trockenlauf wie bisher.
+	q := f.testProfile(t, "ohne-rueck", false)
+	must(t, f.s.MarkTest(ctx, q.ID, TestStageDry, true))
+	if g, _ := f.s.GetProfile(ctx, q.ID); g.State != StateTested {
+		t.Fatalf("ohne Rückmeldung: %s", g.State)
+	}
+}

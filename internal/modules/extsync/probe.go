@@ -519,7 +519,10 @@ func planProbe(ctx context.Context, r foreignReader, d Dialect, p *Profile, maps
 			pl.comment = &st
 		}
 	}
-	if p.Feedback != nil && p.Feedback.Close {
+	// Die Rückmeldung als Ganzes (gleiche Werte, Spalten, Typen …): Sonst bestünde ein
+	// Profil beide Teststufen, das erst im Betrieb scheitert.
+	pl.errs = append(pl.errs, CheckFeedback(pl.t, p, maps, true)...)
+	if len(pl.errs) == 0 && p.Feedback != nil && p.Feedback.Close {
 		planFeedbackProbe(pl, d, p, env)
 	}
 	for i := range pl.errs {

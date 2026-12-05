@@ -154,6 +154,13 @@ func bitValue(s string) (val, ok bool) {
 // Schritt lässt sich immer abschalten. Die Spalten zählen nur, wenn „Beenden
 // zurückmelden“ eingeschaltet ist.
 func CheckFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite bool) []RunError {
+	return checkFeedback(t, p, maps, allowWrite, true)
+}
+
+// checkFeedback wie CheckFeedback; mit comments = false bleibt die Kommentartabelle
+// außen vor (Maßnahmen ohne Kommentartabelle): Die richtet ihr eigener Reiter ein, und
+// Zuordnungen sollen sich davor speichern lassen. Der Schreibversuch prüft sie mit.
+func checkFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite, comments bool) []RunError {
 	if p == nil || !p.Feedback.Active() {
 		return nil
 	}
@@ -171,7 +178,7 @@ func CheckFeedback(t *TableInfo, p *Profile, maps []FieldMap, allowWrite bool) [
 	if f.Close {
 		checkFeedbackColumns(t, p, f, maps, bad)
 	}
-	if f.Actions && (p.CommentTable == nil || p.CommentTable.Table == "") {
+	if comments && f.Actions && (p.CommentTable == nil || p.CommentTable.Table == "") {
 		bad("Maßnahmen brauchen eine Kommentartabelle")
 	}
 	return errs
