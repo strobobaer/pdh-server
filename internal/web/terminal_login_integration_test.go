@@ -21,7 +21,18 @@ func TestTerminalLoginHandler(t *testing.T) {
 	h.tmpl = loadTestTemplates(t)
 	terminalTemplatePath = "../../web/templates/terminal.gohtml"
 	cardFailLimit = newFailLimiter(10, time.Minute)
-	t.Cleanup(func() { cardFailLimit = newFailLimiter(10, time.Minute) })
+	// unbekannte Namen dieses Tests (nur als Prüfsumme gespeichert): nur die eigenen löschen
+	var unknown []string
+	for i := 0; i < 10; i++ {
+		unknown = append(unknown, "niemand"+string(rune('a'+i))+e.sfx)
+	}
+	a := runAddrs(e) // eigene Absenderadresse dieses Laufs (auth_check_integration_test.go)
+	throttleKeys := append(unknownAccountKeys(unknown...), a.keys()...)
+	cleanThrottle := func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM auth_throttle WHERE key = ANY($1)`, throttleKeys)
+	}
+	cleanThrottle()
+	t.Cleanup(func() { cardFailLimit = newFailLimiter(10, time.Minute); cleanThrottle() })
 
 	term := e.user("lgterm", "user", true)
 	t.Cleanup(func() { e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
@@ -47,7 +58,7 @@ func TestTerminalLoginHandler(t *testing.T) {
 		e.must(h.saveTerminalLoginSettings(e.ctx, term, terminalLoginSettings{ManualLogin: kind, PasswordButton: button}))
 	}
 	post := func(body string) (*httptest.ResponseRecorder, map[string]any) {
-		rec := cardHTTP(e, h, term, "/terminal/login", body)
+		rec := cardHTTPFrom(e, h, a.inR(5), term, "/terminal/login", body)
 		var m map[string]any
 		_ = json.Unmarshal(rec.Body.Bytes(), &m)
 		return rec, m
@@ -69,6 +80,7 @@ func TestTerminalLoginHandler(t *testing.T) {
 	reset := func() {
 		cardFailLimit = newFailLimiter(10, time.Minute)
 		e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
+		cleanThrottle() // auch die Bremse je Absender (auth_check.go) neu beginnen
 	}
 
 	// card_pin
@@ -161,7 +173,7 @@ func TestTerminalLoginHandler(t *testing.T) {
 	setKind(loginCardPIN, true)
 	reset()
 	for i := 0; i < 5; i++ {
-		cardHTTP(e, h, term, "/terminal/card", `{"uid":"NOPE`+e.sfx+`"}`)
+		cardHTTPFrom(e, h, a.inR(5), term, "/terminal/card", `{"uid":"NOPE`+e.sfx+`"}`)
 	}
 	for i := 0; i < 5; i++ {
 		rec, m = post(cardBody("card_pin", "NOPE"+e.sfx, "2580"))
@@ -176,7 +188,8 @@ func TestTerminalLoginHandler(t *testing.T) {
 	// M5: die Bremse gilt auch für Passwort und nur Karte
 	setKind(loginPassword, true)
 	for i := 0; i < 10; i++ {
-		rec, m = post(pwBody("niemand"+e.sfx, "falsch"))
+		// verschiedene Namen: Die Bremse je Konto (auth_check.go) würde denselben Namen sonst schon früher sperren
+		rec, m = post(pwBody("niemand"+string(rune('a'+i))+e.sfx, "falsch"))
 		failed("Passwort-Fehlschlag", rec, m)
 	}
 	rec, m = post(pwBody("lgpw"+e.sfx, "geheim-pw"))

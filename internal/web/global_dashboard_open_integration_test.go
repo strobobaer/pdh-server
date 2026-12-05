@@ -47,7 +47,9 @@ func TestBoardVisitIntegration(t *testing.T) {
 
 	post := func(body string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		h.GlobalDashboardOpen(rec, httptest.NewRequest(http.MethodPost, "/global/open", strings.NewReader(body)))
+		req := httptest.NewRequest(http.MethodPost, "/global/open", strings.NewReader(body))
+		req.RemoteAddr = "10.10.20.5:5000" // Karten gelten nur im Kartennetz (auth_card.go): eine private Adresse
+		h.GlobalDashboardOpen(rec, req)
 		return rec
 	}
 	if rec := post(`{"rfid_uid":"unbekannt` + sfx + `","next":"/faults"}`); rec.Code != http.StatusUnauthorized {

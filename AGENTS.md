@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.110 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2181,11 +2181,54 @@ und 3 drückt bis auf Weiteres der Anwender.
     Erledigen, bleibt der Nachweis (Sicherungspunkt). Nach einem Fehler des Commits werden
     Dateien nur entfernt, wenn `pg_xact_status` „aborted“ meldet – im Zweifel bleibt eine Datei
     ohne Zeile, nie eine Zeile ohne Datei. Schlussprüfung (Claude und Codex) mit fünf
-    Korrekturrunden erledigt (Ledger: `final-fixes*.md`, `final-fix-report.md`). Offen: Merge,
-    Testverbund, Browserabnahme, 10.10.0.202 (Anwender, mit Sicherung). Zurückgestellt (klein):
+    Korrekturrunden erledigt (Ledger: `final-fixes*.md`, `final-fix-report.md`). **Auf `main`**
+    (05.12.2026, Merge `a3c8b39b`) und dem Testverbund (beide Server 0.82.111, Migration 254,
+    Recht `infrastructure.cyber` bei allen Rollen außer viewer, aktiv jetzt `pdh-server`
+    10.10.0.17). Im Browser abgenommen (alle vier Arten, Dateien, Status-Sperren, Konto ohne
+    Cybersecurity-Recht, 32 Ansichten ohne Überlauf und Konsolenfehler; Testdaten entfernt,
+    Prüfkonto gesperrt). Nicht gesehen: mehrere Dateien auf einmal, Dateien über 20 MB oder nicht
+    erlaubte Typen, Erinnerungsnachricht, Rolle nur in einer Abteilung. Offen: 10.10.0.202
+    (Anwender, mit Sicherung). Zurückgestellt (klein):
     kein Test mit Verbindungsabbruch während des Wartens auf den Spiegel (Stellvertreter: offene
     Transaktion); Fall „Transaktionsnummer zu alt“ (NULL) ohne eigenen Test; `AfterSave` startet
     für gespiegelte Arten vor dem Commit des Aufrufers (heute ohne Aufrufer mit Transaktion).
+
+58. **0.82.112 KI-Connector Teil 1 – innen/außen, Bremse** (05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-mcp-connector-schreiben-design.md`, Paket 0a; Branch
+    `feature/mcp-schreiben` im Arbeitsordner `D:/pdh-mcp`, lokal; Ledger
+    `.superpowers/sdd/2026-12-05-mcp-connector/` mit `progress.md` und Berichten je Aufgabe).
+    Migration 255 (`255_auth_origin`: Haken „innerhalb“ und „Karten erlaubt“ sowie weitere
+    Bereiche je Netz, `auth_throttle`, `terminal_devices.last_origin`), kein neues Recht
+    (`system.server_config`, `system.network`, `system.network_admin`). Gebaut: eine Funktion für
+    die Herkunft einer Anfrage (`auth_origin.go`; Absender nur aus dem rechtesten Nicht-Loopback-
+    Eintrag von `X-Forwarded-For`, `CF-Connecting-IP` nur Merkmal, im Zweifel außerhalb);
+    innen/außen und Kartennetze an der Seite „Netzwerk“ (`auth_nets.go`; ohne Haken gilt jede
+    private Adresse als innerhalb); Bremse je Konto (innen und außen getrennt) und je Absender
+    (`auth_throttle.go`), eine Prüfung für Passwörter auf allen Wegen (`checkPassword`,
+    `auth_check.go`, Wächter `TestCredentialChecksCentral`), je Absender und Konto nacheinander
+    mit höchstens 8 Wartenden (`auth_serial.go`); Karten und Namensauswahl am Leitstand nur an
+    erlaubten Orten (`checkCard`, `cardPlaceRule`); Terminals melden ihre Herkunft, Schalter
+    „Karten nur über das Tailnet“ (`auth_card_mode.go`, `POST /admin/network/card-mode`);
+    Hinweis „Du kommst gerade aus“ auf Netzwerk, Server- und Core-Einstellungen. **Für den
+    Betrieb:** Hinter einem Proxy ohne `X-Forwarded-For` (auch Cloudflare-Tunnel ohne die
+    Kopfzeile) teilen sich alle Anmeldungen von außen einen Absender – Bremse und Warteschlange
+    (8) gelten dann für alle zusammen, ab der zehnten gleichzeitigen Anmeldung heißt es „gebremst“.
+    Systembenutzer melden sich nicht mehr per Karte über `/login/rfid` an (vorher 10-Jahres-Token)
+    – vor dem Einspielen auf 10.10.0.202 prüfen, ob dort Systembenutzer eine Karte haben. Den
+    Schalter „Karten nur über das Tailnet“ erst einschalten, wenn Tailscale auf jedem Server
+    angemeldet ist und die Terminals über das Tailnet kommen. Schlussprüfung (Claude und Codex)
+    mit fünf Korrekturrunden erledigt (Berichte `final-*.md` im Ledger): öffentliche IPv6 je /128
+    und zusätzlich je /64 (Grenze 100, höchstens 16 gleichzeitige Prüfungen); Spiegel antwortet
+    Nicht-Administratoren bei richtigem und falschem Kennwort gleich (auch `/api/v1/users/login`);
+    Speicher am Spiegel begrenzt (laufende Sperren nie verdrängt, echte Konten immer Platz,
+    unbekannte Namen und Karten neuer Adressen bei vollem Speicher ohne Prüfung abgewiesen);
+    gestörte Netz-Einstellung sperrt Karten; Kartennetze bleiben gewählt, bis ein Administrator
+    den letzten Haken selbst abwählt; Längen von Name und Karte begrenzt. Hingenommen: Am vollen
+    Spiegel ist ablesbar, ob ein Konto existiert. Für den Volllauf von `internal/web` mit
+    Integration ist `-timeout 30m` nötig. Offen: Testverbund mit Browserabnahme, 10.10.0.202
+    (Anwender, mit Sicherung).
+    **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
+    Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

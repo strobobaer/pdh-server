@@ -287,6 +287,9 @@ type LoginData struct {
 	// Spiegel: Anmeldung abgewiesen (?spiegel=1, mirror.go)
 	Mirror    bool
 	MirrorURL string // aktiver Server; "" = unbekannt
+	// CardWhy: Anmelden mit Karte ist von hier nicht erlaubt (auth_card.go) – statt des
+	// Kartenfeldes steht dieser Satz (in der Sprache der Anfrage); "" = Kartenfeld zeigen.
+	CardWhy string
 }
 
 func (d LoginData) Language() string { return d.Lang }
@@ -298,7 +301,11 @@ func (h *Handler) loginData(errMsg string) LoginData {
 // loginDataFor: Anmeldeseite in der Sprache der Anfrage.
 func (h *Handler) loginDataFor(r *http.Request, errMsg string) LoginData {
 	lang := h.requestLang(r)
-	return LoginData{Error: tr(lang, errMsg), Brand: h.branding(), Lang: lang}
+	d := LoginData{Error: tr(lang, errMsg), Brand: h.branding(), Lang: lang}
+	if ok, why := h.cardPlaceOK(r); !ok {
+		d.CardWhy = tr(lang, why)
+	}
+	return d
 }
 
 // imageSize liefert Breite/Hoehe einer Bilddatei (0, 0 bei Fehler).
