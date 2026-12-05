@@ -266,6 +266,36 @@ func TestRTCGuard(t *testing.T) {
 	}
 }
 
+// M1: Rahmen (auch anderer Herkunft) werden nach jeder ihrer Navigationen geprüft – im Rahmen selbst, ohne neuen
+// Rahmen anzulegen (das Skript ändert die fremde Seite nicht).
+func TestRTCFrameGuard(t *testing.T) {
+	for _, want := range []string{"RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport"} {
+		if !strings.Contains(rtcFrameGuardScript, "window."+want) {
+			t.Errorf("Rahmen-Prüfskript ohne %q", want)
+		}
+		if !strings.Contains(netLockJS, `"`+want+`"`) {
+			t.Errorf("Netzsperre sperrt %s nicht – die Rahmenprüfung verlangte etwas, das es nicht gibt", want)
+		}
+	}
+	for _, bad := range []string{"createElement", "appendChild", "postMessage", "fetch", "XMLHttpRequest"} {
+		if strings.Contains(rtcFrameGuardScript, bad) {
+			t.Errorf("Rahmen-Prüfskript verändert die Seite oder spricht nach außen: %q", bad)
+		}
+	}
+	for in, want := range map[string]bool{
+		`["undefined","undefined","undefined","undefined"]`: true,
+		`["function","undefined","undefined","undefined"]`:  false,
+		`["undefined","undefined","undefined","function"]`:  false,
+		`["undefined","undefined","undefined"]`:             false,
+		`null`:                                              false,
+		``:                                                  false,
+	} {
+		if got := rtcFrameGuardOK(in); got != want {
+			t.Errorf("%q: %v, erwartet %v", in, got, want)
+		}
+	}
+}
+
 // N4: ohne Profilordner zeigt der GDI-Text den eigentlichen Zustand, nicht „WebView2 fehlt“.
 func TestPaintState(t *testing.T) {
 	cases := []struct {

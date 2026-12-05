@@ -16,10 +16,6 @@ import (
 // geht dorthin und scheitert – auch WebSocket, das der Anfragefilter von WebView2 nicht sieht.
 const deadProxy = "127.0.0.1:9"
 
-// ersatzFolder: Unterordner des Profilordners für die Umgebung der Ersatzseite vor der ersten Anmeldung (ihre
-// Schranke kennt kein Ziel). Wird beim Start mit gelöscht.
-const ersatzFolder = "Ersatz"
-
 // browserArgs stellt die Schalter der WebView2-Umgebung zusammen: toter Proxy für alles außer dem eigenen Server
 // (own, Ursprung) und den erlaubten Quellen (allow, Ursprünge); "<-loopback>" nimmt die stille Ausnahme für
 // 127.0.0.1/localhost/[::1] zurück. Namensauflösung nur für diese Hosts (host-resolver-rules: keine Vorabauflösung
@@ -147,9 +143,23 @@ func (a *allowList) ownOnly() *allowList {
 	return &allowList{base: a.base}
 }
 
+// Profilordner der WebView2-Umgebungen, alle direkt im Einstellungsordner (M10: Nachbarn, keine Unterordner des
+// Folien-Profils – dessen Aufräumen beim Start von /s erreicht Ersatzseite und Dialog nicht). Die Folien behalten beim
+// Start nur ihren Zwischenspeicher (cleanProfile); die Ersatzseite vor der ersten Anmeldung hat eine Schranke ohne
+// Ziel und wird beim Start von /s ebenso bereinigt; der Dialog bereinigt seinen eigenen beim Öffnen. Entfernen löscht
+// genau diese drei (uninstallWith).
+const (
+	slidesFolder = "WebView2"
+	ersatzFolder = "WebView2-Ersatz"
+	dialogFolder = "WebView2-Einstellungen"
+)
+
+var profileFolders = []string{slidesFolder, ersatzFolder, dialogFolder}
+
 // profileKeep entscheidet je Eintrag des Profilordners (Pfad relativ, mit "/"), was beim Start bleibt: nur der
 // Zwischenspeicher EBWebView/Default/Cache (Bilder und Dateien der Folien). Cookies, Local Storage, IndexedDB,
-// Service Worker, Code-Zwischenspeicher, "Local State" und der Ordner der Ersatzseite werden gelöscht.
+// Service Worker, Code-Zwischenspeicher, "Local State" und Unterordner früherer Stände (Ersatz, Einstellungen)
+// werden gelöscht.
 func profileKeep(rel string) (keep, descend bool) {
 	l := strings.ToLower(strings.Trim(rel, "/"))
 	switch {

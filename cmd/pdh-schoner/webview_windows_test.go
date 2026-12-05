@@ -98,6 +98,12 @@ func TestWebView2MethodSlots(t *testing.T) {
 		{done2GetHTTPStatus, "ICoreWebView2NavigationCompletedEventArgs2", "GetHttpStatusCode"},
 		{dlPutCancel, "ICoreWebView2DownloadStartingEventArgs", "PutCancel"},
 		{dlPutHandled, "ICoreWebView2DownloadStartingEventArgs", "PutHandled"},
+		// M1: Rahmen
+		{wv4AddFrameCreated, "ICoreWebView2_4", "AddFrameCreated"},
+		{fcGetFrame, "ICoreWebView2FrameCreatedEventArgs", "GetFrame"},
+		{frAddDestroyed, "ICoreWebView2Frame", "AddDestroyed"}, {frIsDestroyed, "ICoreWebView2Frame", "IsDestroyed"},
+		{fr2AddNavigationCompleted, "ICoreWebView2Frame2", "AddNavigationCompleted"},
+		{fr2ExecuteScript, "ICoreWebView2Frame2", "ExecuteScript"},
 	}
 	for _, c := range cases {
 		if want := slot(c.name, c.meth); c.got != want {
@@ -116,5 +122,25 @@ func TestWebView2MethodSlots(t *testing.T) {
 		if want := slot(name, "Get"+s.prop); s.slot-1 != want {
 			t.Errorf("%s.Get%s: Nummer %d, laut Liste %d", name, s.prop, s.slot-1, want)
 		}
+	}
+}
+
+// M3: scheitert die Selbstprüfung, löscht die Ansicht ihre Cookies (Ausweis), BEVOR sie sich als gestört markiert –
+// danach tut clearCookies nichts mehr (failed).
+func TestGuardFailClearsCookiesFirst(t *testing.T) {
+	raw, err := os.ReadFile("webview_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	start := strings.Index(src, "func (v *view) guardFailed(")
+	if start < 0 {
+		t.Fatal("guardFailed fehlt")
+	}
+	body := src[start:]
+	body = body[:strings.Index(body, "\n}\n")]
+	ck, fail := strings.Index(body, "v.clearCookies()"), strings.Index(body, "v.fail(")
+	if ck < 0 || fail < 0 || ck > fail {
+		t.Fatalf("guardFailed: Cookies (%d) nicht vor fail (%d) gelöscht", ck, fail)
 	}
 }

@@ -25,10 +25,38 @@ var forbiddenNames = []string{
 	"RegSetValue", "RegSetKeyValue", "RegCreateKey", "RegDeleteKey", "RegDeleteValue", "RegDeleteTree", "RegCopyTree",
 	"RegRestoreKey", "RegLoadKey", "RegReplaceKey", "SHSetValue", "SHRegSetUSValue", "SHDeleteKey", "SHDeleteValue",
 	"desk.cpl", "InstallScreenSaver",
+	// M8: keine anderen Programme starten (reg.exe, powercfg, rundll32 …)
+	"CreateProcess", "StartProcess", "ForkExec", "WinExec", "ShellExecuteEx",
 }
 
-// forbiddenAccess: Zugriffsrechte, die nie an registry.OpenKey gehen (nur registry.QUERY_VALUE ist erlaubt).
+// forbiddenAccess: Zugriffsrechte, die nie an registry.OpenKey gehen (nur registry.QUERY_VALUE ist erlaubt); in
+// x/sys/windows dieselben mit KEY_ davor.
 var forbiddenAccess = []string{"SET_VALUE", "ALL_ACCESS", "WRITE", "CREATE_SUB_KEY", "CREATE_LINK"}
+
+// forbiddenImports: Pakete, mit denen sich Programme starten ließen.
+var forbiddenImports = []string{"os/exec", "golang.org/x/sys/execabs"}
+
+// onlyIn: Zeichenfolgen bzw. Bezeichner (Kleinschreibung), die nur in einer bestimmten Funktion ohne Empfänger stehen
+// dürfen: das Lesen der Bildschirmschoner-Auswahl und das Öffnen der festen Seite von Microsoft, wenn WebView2 fehlt.
+var onlyIn = map[string]string{"control panel": "readSaverSetup", "shellexecute": "noWebViewBox"}
+
+// readKeyAccess: die einzigen Zugriffsrechte für windows.RegOpenKeyEx/RegOpenCurrentUser (nur lesen).
+var readKeyAccess = map[string]bool{"KEY_READ": true, "KEY_QUERY_VALUE": true, "KEY_ENUMERATE_SUB_KEYS": true,
+	"KEY_NOTIFY": true, "KEY_WOW64_64KEY": true, "KEY_WOW64_32KEY": true}
+
+// readOnlyKeyAccess: Ausdruck aus nur lesenden windows.KEY_…-Rechten (auch mit |); Zahlen und Variablen nie.
+func readOnlyKeyAccess(e ast.Expr) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return readOnlyKeyAccess(x.X)
+	case *ast.BinaryExpr:
+		return x.Op == token.OR && readOnlyKeyAccess(x.X) && readOnlyKeyAccess(x.Y)
+	case *ast.SelectorExpr:
+		pkg, ok := x.X.(*ast.Ident)
+		return ok && pkg.Name == "windows" && readKeyAccess[x.Sel.Name]
+	}
+	return false
+}
 
 // checkNoWinSettings prüft eine Quelldatei und liefert die Funde.
 func checkNoWinSettings(fset *token.FileSet, f *ast.File) []string {
@@ -60,11 +88,27 @@ func checkNoWinSettings(fset *token.FileSet, f *ast.File) []string {
 			return false
 		}
 		stack = append(stack, n)
+		restricted := func(node ast.Node, s string) {
+			for word, fn := range onlyIn {
+				if strings.Contains(strings.ToLower(s), word) && !inFunc(fn) {
+					report(node, "%s außerhalb von %s", word, fn)
+				}
+			}
+		}
 		switch x := n.(type) {
+		case *ast.ImportSpec:
+			if p, err := strconv.Unquote(x.Path.Value); err == nil {
+				for _, bad := range forbiddenImports {
+					if p == bad {
+						report(x, "Paket %s (startet Programme)", p)
+					}
+				}
+			}
 		case *ast.Ident:
 			if bad := hit(x.Name); bad != "" {
 				report(x, "%s", bad)
 			}
+			restricted(x, x.Name)
 		case *ast.BasicLit:
 			if x.Kind != token.STRING {
 				break
@@ -76,8 +120,9 @@ func checkNoWinSettings(fset *token.FileSet, f *ast.File) []string {
 			if bad := hit(s); bad != "" {
 				report(x, "Zeichenfolge mit %s", bad)
 			}
-			if strings.Contains(strings.ToLower(s), "control panel") && !inFunc("readSaverSetup") {
-				report(x, "Control Panel außerhalb von readSaverSetup")
+			restricted(x, s)
+			if strings.Contains(strings.ToLower(s), "regopen") {
+				report(x, "Registrierung nur über registry bzw. windows.RegOpen… mit Leserecht, nicht über NewProc")
 			}
 		case *ast.CallExpr:
 			sel, ok := x.Fun.(*ast.SelectorExpr)
@@ -85,22 +130,32 @@ func checkNoWinSettings(fset *token.FileSet, f *ast.File) []string {
 				break
 			}
 			pkg, ok := sel.X.(*ast.Ident)
-			if !ok || pkg.Name != "registry" {
+			if !ok {
 				break
 			}
-			switch sel.Sel.Name {
-			case "OpenKey":
+			switch {
+			case pkg.Name == "registry" && sel.Sel.Name == "OpenKey":
 				if len(x.Args) != 3 || !isRegistryConst(x.Args[2], "QUERY_VALUE") {
 					report(x, "registry.OpenKey nur mit registry.QUERY_VALUE")
 				}
-			case "OpenRemoteKey":
+			case pkg.Name == "registry" && sel.Sel.Name == "OpenRemoteKey":
 				report(x, "registry.OpenRemoteKey")
+			case sel.Sel.Name == "RegOpenKeyEx":
+				if len(x.Args) != 5 || !readOnlyKeyAccess(x.Args[3]) {
+					report(x, "RegOpenKeyEx nur mit lesenden windows.KEY_…-Rechten")
+				}
+			case sel.Sel.Name == "RegOpenCurrentUser":
+				if len(x.Args) != 2 || !readOnlyKeyAccess(x.Args[0]) {
+					report(x, "RegOpenCurrentUser nur mit lesenden windows.KEY_…-Rechten")
+				}
+			case strings.HasPrefix(sel.Sel.Name, "RegOpen"):
+				report(x, "%s.%s (Zugriffsrecht nicht prüfbar)", pkg.Name, sel.Sel.Name)
 			}
 		case *ast.SelectorExpr:
-			if pkg, ok := x.X.(*ast.Ident); ok && pkg.Name == "registry" {
+			if pkg, ok := x.X.(*ast.Ident); ok && (pkg.Name == "registry" || pkg.Name == "windows") {
 				for _, a := range forbiddenAccess {
-					if x.Sel.Name == a {
-						report(x, "registry.%s", a)
+					if x.Sel.Name == a || (pkg.Name == "windows" && x.Sel.Name == "KEY_"+a) {
+						report(x, "%s.%s", pkg.Name, x.Sel.Name)
 					}
 				}
 			}
@@ -174,6 +229,26 @@ func TestNoWindowsSettingsChecker(t *testing.T) {
 		"desktop2":   `package p; var k = "Control Panel\\Desktop"`,
 		"splitted":   `package p; var k = "Control Panel" + "\\Desktop"`,
 		"method":     `package p; type x struct{}; func (x) readSaverSetup() { _ = "Control Panel\\Desktop" }`,
+		// M8: x/sys/windows direkt, Programmaufrufe
+		"regopen-set":   `package p; func f() { windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.KEY_SET_VALUE, &k) }`,
+		"regopen-write": `package p; func f() { windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.KEY_WRITE, &k) }`,
+		"regopen-all":   `package p; func f() { windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.KEY_ALL_ACCESS, &k) }`,
+		"regopen-mix":   `package p; func f() { windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.KEY_READ|windows.KEY_CREATE_SUB_KEY, &k) }`,
+		"regopen-var":   `package p; func f(a uint32) { windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, a, &k) }`,
+		"regopen-zahl":  `package p; func f() { windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, 0x20006, &k) }`,
+		"regopen-cu":    `package p; func f() { windows.RegOpenCurrentUser(windows.KEY_ALL_ACCESS, &k) }`,
+		"regopen-proc":  `package p; var p = advapi.NewProc("RegOpenKeyExW")`,
+		"key-const":     `package p; var a uint32 = windows.KEY_SET_VALUE`,
+		"exec":          `package p; import "os/exec"; func f() { _ = exec.Command("reg", "add") }`,
+		"execabs":       `package p; import "golang.org/x/sys/execabs"; func f() { _ = execabs.Command("powercfg") }`,
+		"createproc":    `package p; func f() { windows.CreateProcess(nil, nil, nil, nil, false, 0, nil, nil, nil, nil) }`,
+		"createproc-np": `package p; var p = kernel32.NewProc("CreateProcessW")`,
+		"startproc":     `package p; func f() { os.StartProcess("reg.exe", nil, nil) }`,
+		"forkexec":      `package p; func f() { syscall.ForkExec("reg.exe", nil, nil) }`,
+		"winexec":       `package p; var p = kernel32.NewProc("WinExec")`,
+		"shellexec":     `package p; func f() { windows.ShellExecute(0, nil, nil, nil, nil, 1) }`,
+		"shellexec-np":  `package p; var p = shell32.NewProc("ShellExecuteW")`,
+		"shellexec-ex":  `package p; var p = shell32.NewProc("ShellExecuteExW")`,
 	}
 	for name, src := range bad {
 		fset := token.NewFileSet()
@@ -191,7 +266,9 @@ func readSaverSetup() {
 	k, _ := registry.OpenKey(registry.CURRENT_USER, ` + "`Control Panel\\Desktop`" + `, registry.QUERY_VALUE)
 	_, _, _ = k.GetStringValue("SCRNSAVE.EXE")
 	_, _ = registry.OpenKey(registry.CURRENT_USER, ` + "`Software\\Policies\\Microsoft\\Windows\\Control Panel\\Desktop`" + `, registry.QUERY_VALUE)
-}`
+}
+func g() { _ = windows.RegOpenKeyEx(windows.HKEY_CURRENT_USER, nil, 0, windows.KEY_QUERY_VALUE|windows.KEY_WOW64_64KEY, &k) }
+func noWebViewBox() { _ = windows.ShellExecute(0, nil, nil, nil, nil, 1) }`
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "gut.go", good, parser.ParseComments)
 	if err != nil {

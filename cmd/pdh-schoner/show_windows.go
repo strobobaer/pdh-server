@@ -42,11 +42,12 @@ type screen struct {
 }
 
 type shower struct {
-	small   bool
-	lang    string
-	dataDir string
-	screens []*screen
-	main    uintptr
+	small     bool
+	lang      string
+	dataDir   string // Profil der Folien
+	ersatzDir string // Profil der Ersatzseite vor der Anmeldung (Nachbar)
+	screens   []*screen
+	main      uintptr
 
 	watch     *inputWatch
 	heartbeat atomic.Int64 // letzter Takt der Eingabe-Prüfung im Fenster-Thread
@@ -122,10 +123,14 @@ func showMain(small bool, limit time.Duration) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &shower{small: small, lang: uiLang(), ctx: ctx, cancel: cancel}
 	if dir != "" {
-		s.dataDir = filepath.Join(dir, "WebView2")
-		// M2: vor dem Anlegen der Umgebung alles außer dem Zwischenspeicher löschen (auch nach hartem Ende).
-		if err := cleanProfile(s.dataDir); err != nil {
-			logf("Profilordner nicht ganz bereinigt: %v", err)
+		s.dataDir = filepath.Join(dir, slidesFolder)
+		s.ersatzDir = filepath.Join(dir, ersatzFolder) // Nachbar, nicht Unterordner (M10)
+		// M2: vor dem Anlegen der Umgebung alles außer dem Zwischenspeicher löschen (auch nach hartem Ende). Der
+		// Ordner des Einstellungsdialogs bleibt unberührt (er kann gerade offen sein).
+		for _, d := range []string{s.dataDir, s.ersatzDir} {
+			if err := cleanProfile(d); err != nil {
+				logf("Profilordner nicht ganz bereinigt: %v", err)
+			}
 		}
 	}
 	s.env = connectEnv{
@@ -269,10 +274,7 @@ func (s *shower) viewFor(sc *screen, slides bool, a *allowList) *view {
 	}
 	dir := s.dataDir
 	if !slides {
-		a = nil
-		if dir != "" {
-			dir = filepath.Join(dir, ersatzFolder)
-		}
+		a, dir = nil, s.ersatzDir
 	}
 	v, err := newView(sc.hwnd, dir, a, func(why string) { s.end(why) })
 	if err != nil {

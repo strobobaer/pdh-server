@@ -249,3 +249,35 @@ func TestDialogPage(t *testing.T) {
 		t.Error("Seitenskript des Dialogs ohne Netzsperre")
 	}
 }
+
+// I2/M12: die Meldung nach dem Entfernen ergibt sich aus Feldern des Ergebnisses, nicht aus dem Fehlertext.
+func TestRemovedText(t *testing.T) {
+	cases := []struct {
+		res          uninstallResult
+		lang         string
+		want, reject []string
+	}{
+		{uninstallResult{}, "de", []string{"wurde entfernt"}, []string{"gesperrt", "Abmelden"}},
+		{uninstallResult{Locked: true}, "de", []string{"gesperrt", "Kopplung bleibt gespeichert", "IT"}, []string{"Abmelden am PDH gelang nicht"}},
+		{uninstallResult{Locked: true}, "en", []string{"locked", "pairing stays stored", "IT"}, []string{"gesperrt"}},
+		{uninstallResult{LogoutErr: errLogout}, "de", []string{"Abmelden am PDH gelang nicht"}, []string{"gesperrt"}},
+		{uninstallResult{LogoutErr: errLogout}, "en", []string{"Signing off at PDH failed"}, nil},
+		{uninstallResult{Err: errors.New("Programmdatei: belegt\nzweite Zeile"), LogoutErr: errLogout}, "de", []string{"Nicht alles", "belegt", "Abmelden am PDH gelang nicht"}, nil},
+		{uninstallResult{Err: errors.New("x"), Locked: true}, "de", []string{"Nicht alles", "Kopplung bleibt gespeichert"}, nil},
+		{uninstallResult{StillSelected: true}, "de", []string{"anderen Bildschirmschoner"}, nil},
+		{uninstallResult{StillSelected: true}, "en", []string{"different screen saver"}, nil},
+	}
+	for i, c := range cases {
+		got := removedText(c.res, c.lang)
+		for _, w := range c.want {
+			if !strings.Contains(got, w) {
+				t.Errorf("%d: %q ohne %q", i, got, w)
+			}
+		}
+		for _, r := range c.reject {
+			if strings.Contains(got, r) {
+				t.Errorf("%d: %q enthält %q", i, got, r)
+			}
+		}
+	}
+}

@@ -175,6 +175,32 @@ func dialogPairError(err error, lang string) string {
 	return pick(lang, "Kopplung nicht möglich: ", "Pairing not possible: ") + err.Error()
 }
 
+// removedText: Meldung nach dem Entfernen, je Feld des Ergebnisses ein Satz (M12: nicht aus dem Fehlertext gelesen).
+func removedText(r uninstallResult, lang string) string {
+	var parts []string
+	switch {
+	case r.Err != nil:
+		parts = append(parts, pick(lang, "Nicht alles ließ sich entfernen:\n", "Not everything could be removed:\n")+r.Err.Error())
+	case r.Locked:
+		parts = append(parts, pick(lang, "Programmdatei und Anzeigedaten wurden entfernt.", "The program file and display data have been removed."))
+	default:
+		parts = append(parts, pick(lang, "Der PDH-Bildschirmschoner wurde entfernt.", "The PDH screen saver has been removed."))
+	}
+	switch {
+	case r.Locked:
+		parts = append(parts, pick(lang, "Dieses Gerät ist im PDH gesperrt – die Kopplung bleibt gespeichert, bitte an die IT wenden.",
+			"This device is locked in PDH – the pairing stays stored, please contact IT."))
+	case r.LogoutErr != nil:
+		parts = append(parts, pick(lang, "Das Abmelden am PDH gelang nicht – die IT kann das Gerät im PDH entfernen.",
+			"Signing off at PDH failed – IT can remove the device in PDH."))
+	}
+	if r.StillSelected {
+		parts = append(parts, pick(lang, "In den Windows-Einstellungen einen anderen Bildschirmschoner wählen.",
+			"Choose a different screen saver in the Windows settings."))
+	}
+	return strings.Join(parts, "\n\n")
+}
+
 // pairedLine: Zustandszeile „gekoppelt mit Profil … seit …“.
 func pairedLine(c config, paired bool, loadErr error, lang string) string {
 	switch {

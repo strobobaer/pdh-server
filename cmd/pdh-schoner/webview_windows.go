@@ -66,6 +66,7 @@ const (
 	wvAddResourceRequested  = 55
 	wvAddResourceFilter     = 57
 	wv2GetCookieManager     = 66  // ICoreWebView2_2
+	wv4AddFrameCreated      = 73  // ICoreWebView2_4
 	wv4AddDownloadStarting  = 75  // ICoreWebView2_4
 	wv22AddFilterWithKinds  = 123 // ICoreWebView2_22
 
@@ -108,6 +109,13 @@ const (
 	done2GetHTTPStatus = 6
 	dlPutCancel        = 5
 	dlPutHandled       = 9
+
+	// Rahmen (M1): ICoreWebView2FrameCreatedEventArgs, ICoreWebView2Frame, ICoreWebView2Frame2
+	fcGetFrame                = 3
+	frAddDestroyed            = 8
+	frIsDestroyed             = 10
+	fr2AddNavigationCompleted = 15
+	fr2ExecuteScript          = 19
 )
 
 var (
@@ -122,6 +130,7 @@ var (
 	iidController2  = mustGUID("{c979903e-d4ca-4228-92eb-47ee3fa96eab}")
 	iidController4  = mustGUID("{97d418d5-a426-4e49-a151-e1a10f327d9e}")
 	iidNavDoneArgs2 = mustGUID("{fdf8b738-ee1e-4db2-a329-8d7d7b74d792}")
+	iidFrame2       = mustGUID("{7a6a5834-d185-4dbf-b63f-4a9bc43107d4}")
 )
 
 // wvEnvironment ist eine WebView2-Umgebung: ein Profilordner, ein Browserprozess, feste Schalter (Netzschranke).
@@ -270,11 +279,23 @@ type view struct {
 	guardSeq      int
 	guardPending  bool
 	guardDeadline time.Time
+	// M1: Rahmen der Hauptseite (FrameCreated), je Rahmen eine eigene Prüfung nach jeder Navigation
+	frames   map[int]*frameGuard
+	frameSeq int
+	noFrames bool // FrameCreated nicht verfügbar: Rahmen nicht prüfbar (Folien verschließend aus)
 
 	// bis die Ansicht bereit ist
 	passHost, pass string
 	pendKind       string // "url" | "html"
 	pendText       string
+}
+
+// frameGuard: ein Rahmen (ICoreWebView2Frame2) und seine laufende Selbstprüfung.
+type frameGuard struct {
+	f2       *comObj
+	seq      int
+	pending  bool
+	deadline time.Time
 }
 
 // newView legt die Ansicht im Fenster an (asynchron; Navigationen davor werden gemerkt). DevTools, Kontextmenü,
@@ -480,9 +501,16 @@ func (v *view) setup() error {
 		if err := hresult(w4.call(wv4AddDownloadStarting, h.ptr(), uintptr(unsafe.Pointer(&token)))); err != nil {
 			logf("Ereignis Herunterladen: %v", err)
 		}
+		// M1: Rahmen der Hauptseite einzeln prüfen (Selbstprüfung WebRTC nach jeder Navigation im Rahmen)
+		fc := newHandler(func(_ uintptr, a *comObj) uintptr { v.onFrameCreated(a); return 0 })
+		if err := hresult(w4.call(wv4AddFrameCreated, fc.ptr(), uintptr(unsafe.Pointer(&token)))); err != nil {
+			logf("Ereignis Rahmen: %v", err)
+			v.noFrames = true
+		}
 		w4.release()
 	} else {
 		logf("WebView2 ohne Ereignis Herunterladen (Downloads außerhalb der Sperrliste bekommen trotzdem 403)")
+		v.noFrames = true
 	}
 	noop := newHandler(func(uintptr, *comObj) uintptr { return 0 })
 	script := v.script
@@ -635,7 +663,11 @@ func (v *view) onNavDone(args *comObj) {
 	}
 	logf("Folienseite geladen: ok=%v Status %d gesperrt=%v", ok != 0, status, blocked)
 	if good && v.guard {
-		v.checkGuard()
+		if v.noFrames {
+			v.guardFailed("Rahmen nicht prüfbar (WebView2 ohne Ereignis FrameCreated)") // verschließend
+		} else {
+			v.checkGuard()
+		}
 	}
 	if v.onNav != nil {
 		v.onNav(ok != 0, int(webErr), int(status), blocked)
@@ -684,9 +716,118 @@ func (v *view) guardFailed(why string) {
 	if v.failed {
 		return
 	}
+	v.clearCookies() // M3: Ausweis löschen, solange die Ansicht noch nicht als gestört gilt (danach tut es nichts)
 	v.fail(why)
 	if v.onGuardFail != nil {
 		v.onGuardFail(why)
+	}
+}
+
+// onFrameCreated: ein Rahmen der Hauptseite entsteht (auch anderer Herkunft, in eigenem Prozess). In Folien-Ansichten
+// wird er nach jeder seiner Navigationen geprüft (M1); lässt er sich nicht beobachten, ist die Ansicht gestört.
+// Verschachtelte Rahmen meldet ICoreWebView2_4 nicht (erst ICoreWebView2Frame7) – siehe Bericht.
+func (v *view) onFrameCreated(args *comObj) {
+	if !v.guard || v.failed || v.closed {
+		return
+	}
+	var fr *comObj
+	if hresult(args.call(fcGetFrame, uintptr(unsafe.Pointer(&fr)))) != nil || fr == nil {
+		v.guardFailed("Selbstprüfung WebRTC: Rahmen nicht erreichbar")
+		return
+	}
+	f2 := fr.query(&iidFrame2)
+	fr.release()
+	if f2 == nil {
+		v.guardFailed("Selbstprüfung WebRTC: Rahmen nicht prüfbar (WebView2 zu alt)")
+		return
+	}
+	v.frameSeq++
+	key := v.frameSeq
+	if v.frames == nil {
+		v.frames = map[int]*frameGuard{}
+	}
+	v.frames[key] = &frameGuard{f2: f2}
+	var token int64
+	done := newHandler(func(_ uintptr, a *comObj) uintptr { v.onFrameNavDone(key, a); return 0 })
+	if err := hresult(f2.call(fr2AddNavigationCompleted, done.ptr(), uintptr(unsafe.Pointer(&token)))); err != nil {
+		v.guardFailed("Selbstprüfung WebRTC: Rahmen nicht beobachtbar: " + err.Error())
+		return
+	}
+	gone := newHandler(func(uintptr, *comObj) uintptr { v.dropFrame(key); return 0 })
+	if err := hresult(f2.call(frAddDestroyed, gone.ptr(), uintptr(unsafe.Pointer(&token)))); err != nil {
+		logf("Rahmen: Ereignis Ende: %v", err) // dann bleibt er bis zum Schließen der Ansicht im Speicher
+	}
+}
+
+// onFrameNavDone: eine Navigation im Rahmen ist fertig. Hat ein Server ein Dokument geliefert (Erfolg oder HTTP-Status),
+// wird geprüft; ohne Dokument (abgebrochen: das alte bleibt und ist schon geprüft; Netzfehler: Fehlerseite des
+// Browsers ohne fremden Inhalt) nicht.
+func (v *view) onFrameNavDone(key int, args *comObj) {
+	g := v.frames[key]
+	if g == nil || !v.guard || v.failed || v.closed {
+		return
+	}
+	ok, _ := args.getInt(doneGetIsSuccess)
+	status := int32(0)
+	if a2 := args.query(&iidNavDoneArgs2); a2 != nil {
+		status, _ = a2.getInt(done2GetHTTPStatus)
+		a2.release()
+	}
+	if ok == 0 && status == 0 {
+		return
+	}
+	v.checkFrame(key, g)
+}
+
+// checkFrame führt rtcFrameGuardScript im Rahmen aus; ein anderes Ergebnis, ein Fehler oder keine Antwort binnen
+// guardTimeout macht die Ansicht unbrauchbar – außer der Rahmen ist inzwischen weg (Folienwechsel).
+func (v *view) checkFrame(key int, g *frameGuard) {
+	g.seq++
+	seq := g.seq
+	g.pending, g.deadline = true, time.Now().Add(guardTimeout)
+	h := newHandler(func(code uintptr, res *comObj) uintptr {
+		if v.frames[key] != g || seq != g.seq || !g.pending {
+			return 0 // überholt oder Rahmen weg
+		}
+		g.pending = false
+		out := ""
+		if res != nil {
+			out = windows.UTF16PtrToString((*uint16)(unsafe.Pointer(res)))
+		}
+		if err := hresult(code); err != nil || !rtcFrameGuardOK(out) {
+			if v.frameGone(g) {
+				v.dropFrame(key)
+				return 0
+			}
+			if len(out) > 80 {
+				out = out[:80] + "…"
+			}
+			v.guardFailed(fmt.Sprintf("Selbstprüfung WebRTC im Rahmen: %q (Fehler: %v)", out, err))
+			return 0
+		}
+		logf("Selbstprüfung WebRTC im Rahmen bestanden")
+		return 0
+	})
+	if err := g.f2.callStrings(fr2ExecuteScript, []string{rtcFrameGuardScript}, h.ptr()); err != nil {
+		g.pending = false
+		if v.frameGone(g) {
+			v.dropFrame(key)
+			return
+		}
+		v.guardFailed("Selbstprüfung WebRTC im Rahmen nicht ausführbar: " + err.Error())
+	}
+}
+
+// frameGone: der Rahmen ist entfernt (IsDestroyed); im Zweifel nicht.
+func (v *view) frameGone(g *frameGuard) bool {
+	d, err := g.f2.getInt(frIsDestroyed)
+	return err == nil && d != 0
+}
+
+func (v *view) dropFrame(key int) {
+	if g := v.frames[key]; g != nil {
+		g.f2.release()
+		delete(v.frames, key)
 	}
 }
 
@@ -718,6 +859,16 @@ func (v *view) checkTimeout(now time.Time) {
 	if v.guardPending && !v.failed && !v.closed && now.After(v.guardDeadline) {
 		v.guardPending = false
 		v.guardFailed("Selbstprüfung WebRTC: keine Antwort")
+	}
+	for key, g := range v.frames {
+		if g.pending && !v.failed && !v.closed && now.After(g.deadline) {
+			g.pending = false
+			if v.frameGone(g) {
+				v.dropFrame(key)
+				continue
+			}
+			v.guardFailed("Selbstprüfung WebRTC im Rahmen: keine Antwort")
+		}
 	}
 }
 
@@ -868,6 +1019,9 @@ func (v *view) close() {
 		return
 	}
 	v.closed, v.ready = true, false
+	for key := range v.frames {
+		v.dropFrame(key)
+	}
 	if v.ctrl != nil && !v.failed {
 		v.ctrl.call(ctlClose)
 	}

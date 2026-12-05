@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"sync"
 	"time"
 	"unsafe"
@@ -33,7 +32,7 @@ const (
 	wmSetFocus    = 0x0007
 	wmActivate    = 0x0006
 	wmDpiChanged  = 0x02E0
-	dialogFolder  = "Einstellungen" // Unterordner des Profilordners für die Umgebung des Dialogs
+	// Ordner der Umgebung: dialogFolder (schranke.go), Nachbar des Folien-Profilordners
 	webView2Page  = "https://developer.microsoft.com/microsoft-edge/webview2/"
 	pairTimeout   = 30 * time.Second
 	wsOverlapped  = 0x00000000
@@ -164,7 +163,7 @@ func configMain(owner uintptr, limit time.Duration) int {
 		logf("Einstellungen: %v", d.loadErr)
 	}
 	if d.cfgDir != "" {
-		d.dataDir = filepath.Join(d.cfgDir, "WebView2", dialogFolder)
+		d.dataDir = filepath.Join(d.cfgDir, dialogFolder) // Nachbar des Folien-Profils (M10)
 		if err := cleanProfile(d.dataDir); err != nil {
 			logf("Profilordner des Dialogs nicht ganz bereinigt: %v", err)
 		}
@@ -398,8 +397,8 @@ func (d *dialog) place() {
 // frei (der Browser gibt den WebView2-Ordner frei), meldet ab und löscht die eigenen Dateien.
 func (d *dialog) remove() {
 	q := pick(d.lang,
-		"Den PDH-Bildschirmschoner für diesen Benutzer entfernen?\n\nDas Programm meldet sich am PDH ab und löscht seine Datei und seine Einstellungen. Die Windows-Einstellungen bleiben unverändert.",
-		"Remove the PDH screen saver for this user?\n\nThe program signs off at PDH and deletes its file and its settings. The Windows settings remain unchanged.")
+		"Den PDH-Bildschirmschoner für diesen Benutzer entfernen?\n\nDas Programm meldet sich am PDH ab und löscht seine Datei und seine Einstellungen. Ist das Gerät im PDH gesperrt, bleibt die Kopplung gespeichert. Die Windows-Einstellungen bleiben unverändert.",
+		"Remove the PDH screen saver for this user?\n\nThe program signs off at PDH and deletes its file and its settings. If the device is locked in PDH, the pairing stays stored. The Windows settings remain unchanged.")
 	if messageBox(d.hwnd, q, dialogTitle(d.lang), mbYesNo|mbIconWarning|mbDefButton2) != idYes {
 		return
 	}
@@ -419,28 +418,25 @@ func (d *dialog) remove() {
 	}
 	secret := d.secret
 	go func() {
-		still, err := uninstall(c, secret)
-		d.post(func() { d.removed(still, err) })
+		res := uninstall(c, secret)
+		d.post(func() { d.removed(res) })
 	}()
 }
 
-func (d *dialog) removed(still bool, err error) {
-	var b strings.Builder
+func (d *dialog) removed(res uninstallResult) {
 	switch {
-	case err == nil:
-		b.WriteString(pick(d.lang, "Der PDH-Bildschirmschoner wurde entfernt.", "The PDH screen saver has been removed."))
-	case errors.Is(err, errLogout) && strings.Count(err.Error(), "\n") == 0:
-		b.WriteString(pick(d.lang, "Entfernt. Das Abmelden am PDH gelang nicht – die IT kann das Gerät im PDH entfernen.",
-			"Removed. Signing off at PDH failed – IT can remove the device in PDH."))
-	default:
-		logf("Entfernen: %v", err)
-		b.WriteString(pick(d.lang, "Nicht alles ließ sich entfernen:\n", "Not everything could be removed:\n") + err.Error())
+	case res.Err != nil:
+		logf("Entfernen: %v", res.Err)
+	case res.Locked:
+		logf("Entfernen: Gerät von Hand gesperrt – nicht abgemeldet, Kopplung bleibt")
+	case res.LogoutErr != nil:
+		logf("Entfernen: %v", res.LogoutErr)
 	}
-	if still {
-		b.WriteString(pick(d.lang, "\n\nIn den Windows-Einstellungen einen anderen Bildschirmschoner wählen.",
-			"\n\nChoose a different screen saver in the Windows settings."))
+	icon := uint32(mbIconInfo)
+	if res.Err != nil || res.Locked {
+		icon = mbIconWarning
 	}
-	messageBox(d.hwnd, b.String(), dialogTitle(d.lang), mbOK|mbIconInfo)
+	messageBox(d.hwnd, removedText(res, d.lang), dialogTitle(d.lang), mbOK|icon)
 	procDestroyWindow.Call(d.hwnd)
 }
 

@@ -261,9 +261,21 @@ const rtcGuardScript = `(function () {
 
 // rtcGuardOK wertet das Ergebnis von rtcGuardScript aus (JSON, wie ExecuteScript es liefert): nur genau viermal
 // "undefined" besteht; alles andere – auch ein leeres oder unlesbares Ergebnis – sperrt.
-func rtcGuardOK(resultJSON string) bool {
+func rtcGuardOK(resultJSON string) bool { return allUndefined(resultJSON, 4) }
+
+// rtcFrameGuardScript ist die Selbstprüfung in einem Rahmen (ICoreWebView2Frame2.ExecuteScript, auch Rahmen anderer
+// Herkunft), nach jeder seiner Navigationen (M1: Folienwechsel per iframe.src). Es liest nur und legt nichts an.
+const rtcFrameGuardScript = `(function () {
+  return [typeof window.RTCPeerConnection, typeof window.webkitRTCPeerConnection, typeof window.RTCDataChannel, typeof window.WebTransport];
+})();`
+
+// rtcFrameGuardOK wertet rtcFrameGuardScript aus: nur genau viermal "undefined" besteht.
+func rtcFrameGuardOK(resultJSON string) bool { return allUndefined(resultJSON, 4) }
+
+// allUndefined: das JSON-Ergebnis ist eine Liste aus genau n-mal "undefined".
+func allUndefined(resultJSON string, n int) bool {
 	var r []string
-	if err := json.Unmarshal([]byte(resultJSON), &r); err != nil || len(r) != 4 {
+	if err := json.Unmarshal([]byte(resultJSON), &r); err != nil || len(r) != n {
 		return false
 	}
 	for _, v := range r {

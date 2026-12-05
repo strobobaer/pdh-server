@@ -89,19 +89,88 @@ func ownTarget(root string) string {
 
 // planInstall entscheidet, ob sich das Programm für den Benutzer ablegt: nur, wenn es nicht schon dort läuft und
 // nicht von der IT unter %ProgramFiles% oder %SystemRoot% installiert ist.
-func planInstall(exe, localAppData, programFiles, systemRoot string) installPlan {
-	p := installPlan{Source: winClean(exe), Root: winClean(localAppData)}
-	p.Target = ownTarget(localAppData)
-	n := normWin(exe)
-	if n == "" {
+// resolveFunc bringt einen vorhandenen Pfad in seine Langform: 8.3-Kurznamen und Verknüpfungen in der Kette
+// aufgelöst (Windows: longPath über GetFinalPathNameByHandle). Tests setzen eigene ein.
+type resolveFunc func(string) (string, error)
+
+// asIs: keine Auflösung – Pfade gelten so, wie sie geschrieben sind (nur Tests und planInstall).
+func asIs(p string) (string, error) { return p, nil }
+
+// resolved: bereinigte Langform von p; "" wenn p leer, relativ oder nicht auflösbar.
+func resolved(p string, resolve resolveFunc) string {
+	c := winClean(p)
+	if c == "" {
+		return ""
+	}
+	l, err := resolve(c)
+	if err != nil {
+		return ""
+	}
+	return winClean(l)
+}
+
+// sysForms: die Systemordner in geschriebener und in aufgelöster Form (normWin), leere weggelassen.
+func sysForms(dirs []string, resolve resolveFunc) []string {
+	var out []string
+	for _, d := range dirs {
+		for _, f := range []string{winClean(d), resolved(d, resolve)} {
+			if n := normWin(f); n != "" {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
+// allowedRoot liefert die Langform des Benutzerordners, wenn er in keinem Systemordner liegt – weder in der
+// geschriebenen noch in der aufgelösten Form. Verschließend: lässt er sich nicht auflösen, ist er nicht erlaubt.
+func allowedRoot(root string, sysDirs []string, resolve resolveFunc) (string, bool) {
+	r := resolved(root, resolve)
+	if r == "" {
+		return "", false
+	}
+	forms := []string{normWin(r), normWin(root)}
+	for _, s := range sysForms(sysDirs, resolve) {
+		for _, f := range forms {
+			if f != "" && (f == s || under(f, s)) {
+				return "", false
+			}
+		}
+	}
+	return r, true
+}
+
+// planWith entscheidet, ob sich das Programm für den Benutzer ablegt: nur, wenn es nicht schon dort läuft und nicht
+// von der IT in einem Systemordner installiert ist. Verglichen wird immer die Langform (I1: Windows startet den
+// Schoner oft über den 8.3-Kurzpfad aus SCRNSAVE.EXE). Lässt sich die laufende Datei nicht auflösen, gilt sie wie eine
+// IT-Installation ohne Ziel (nichts ablegen, kein Selbst-Update); lässt sich der Benutzerordner nicht auflösen oder
+// liegt er in einem Systemordner, gibt es kein Ziel.
+func planWith(exe, localAppData string, sysDirs []string, resolve resolveFunc) installPlan {
+	src := resolved(exe, resolve)
+	if src == "" {
+		return installPlan{Source: winClean(exe), ITInstall: true}
+	}
+	p := installPlan{Source: src}
+	if root, ok := allowedRoot(localAppData, sysDirs, resolve); ok {
+		p.Root, p.Target = root, ownTarget(root)
+	}
+	n, raw := normWin(src), normWin(exe)
+	for _, s := range sysForms(sysDirs, resolve) {
+		if under(n, s) || under(raw, s) {
+			p.ITInstall = true
+		}
+	}
+	if p.ITInstall {
 		return p
 	}
-	if under(n, normWin(programFiles)) || under(n, normWin(systemRoot)) {
-		p.ITInstall = true
-		return p
-	}
-	p.CopySelf = p.Target != "" && n != strings.ToLower(p.Target)
+	t := normWin(p.Target)
+	p.CopySelf = t != "" && n != t && raw != t
 	return p
+}
+
+// planInstall: planWith mit den beiden Systemordnern, ohne Auflösung (Pfade wie geschrieben).
+func planInstall(exe, localAppData, programFiles, systemRoot string) installPlan {
+	return planWith(exe, localAppData, []string{programFiles, systemRoot}, asIs)
 }
 
 // linkLike: Verknüpfung, Junction oder sonst kein gewöhnlicher Eintrag.
@@ -150,6 +219,9 @@ func removeOwnFile(name string) error {
 	return os.Remove(name)
 }
 
+// renameFile: Umbenennen (in Tests ersetzbar, um ein Scheitern nachzustellen).
+var renameFile = os.Rename
+
 // setAside entfernt die eigene Datei; läuft sie gerade (Windows löscht laufende Programme nicht), wird sie in
 // <Datei>.alt umbenannt und beim nächsten Start gelöscht (cleanupLeftovers).
 func setAside(name string) error {
@@ -168,6 +240,41 @@ func setAside(name string) error {
 		return fmt.Errorf("Datei nicht ersetzbar: %v", rerr)
 	}
 	_ = removeOwnFile(name + oldSuffix) // läuft sie noch, bleibt sie bis zum nächsten Start
+	return nil
+}
+
+// replaceOwn setzt tmp als target ein, ohne dass am Ziel eine Lücke bleibt (M6): zuerst in einem Schritt (Umbenennen
+// ersetzt eine nicht laufende Datei); läuft die alte, wird sie nach .alt gelegt und tmp eingesetzt – scheitert das,
+// kommt die alte zurück. Die alte .alt wird gelöscht, wenn sie nicht mehr läuft.
+func replaceOwn(tmp, target string) error {
+	first := renameFile(tmp, target)
+	if first == nil {
+		return nil
+	}
+	fi, err := os.Lstat(target)
+	if errors.Is(err, os.ErrNotExist) {
+		return first // es gab keine alte Datei – das Scheitern hat einen anderen Grund
+	}
+	if err != nil {
+		return err
+	}
+	if !fi.Mode().IsRegular() || linkLike(fi) {
+		return fmt.Errorf("%s ist keine gewöhnliche Datei", filepath.Base(target))
+	}
+	old := target + oldSuffix
+	if err := removeOwnFile(old); err != nil {
+		return fmt.Errorf("alte Datei liegt noch und läuft: %v", err)
+	}
+	if err := renameFile(target, old); err != nil {
+		return fmt.Errorf("Datei nicht ersetzbar: %v", first)
+	}
+	if err := renameFile(tmp, target); err != nil {
+		if rerr := renameFile(old, target); rerr != nil {
+			return fmt.Errorf("neue Datei nicht eingesetzt (%v), alte nicht zurückgelegt: %v", err, rerr)
+		}
+		return fmt.Errorf("neue Datei nicht eingesetzt: %v", err)
+	}
+	_ = removeOwnFile(old) // läuft sie noch, bleibt sie bis zum nächsten Start (cleanupLeftovers)
 	return nil
 }
 
@@ -219,10 +326,7 @@ func placeFile(p installPlan) error {
 		werr = cerr
 	}
 	if werr == nil {
-		werr = setAside(target)
-	}
-	if werr == nil {
-		werr = os.Rename(tmp, target)
+		werr = replaceOwn(tmp, target)
 	}
 	if werr != nil {
 		_ = removeOwnFile(tmp)
@@ -283,21 +387,35 @@ var errLogout = errors.New("Abmelden am PDH nicht gelungen")
 
 // uninstallEnv ist alles, was uninstallWith braucht (in Tests ersetzbar).
 type uninstallEnv struct {
-	root     string                // %LOCALAPPDATA%
+	root     string                // %LOCALAPPDATA% (Langform)
 	exe      string                // laufende Datei
+	login    func() error          // Prüfung vor dem Abmelden: errLocked = von Hand gesperrt (nil: nicht gekoppelt)
 	logout   func() error          // nil: nicht gekoppelt
 	selected func() string         // SCRNSAVE.EXE, nur gelesen (nil: unbekannt)
 	forms    func(string) []string // weitere Schreibweisen eines Pfads (8.3-Kurzname), nil: keine
 	retry    time.Duration         // so lange wird ein noch belegter Ordner erneut versucht (WebView2 gibt spät frei)
 }
 
-// uninstallWith meldet am PDH ab (Fehler nur gemeldet) und löscht die eigene Datei (läuft sie: .alt), den eigenen
-// Einstellungsordner %LOCALAPPDATA%\PDH\Bildschirmschoner samt WebView2-Ordner und leere eigene Ordner. Windows-
-// Einstellungen bleiben unberührt; stillSelected sagt, ob Windows den PDH-Schoner noch ausgewählt hat.
-func uninstallWith(e uninstallEnv) (stillSelected bool, err error) {
+// uninstallResult: Ergebnis des Entfernens, je Fall ein Feld (die Meldung baut removedText daraus).
+type uninstallResult struct {
+	StillSelected bool  // Windows hat den PDH-Schoner noch ausgewählt (nur gelesen)
+	Locked        bool  // von Hand gesperrt: nicht abgemeldet, Kopplung (schoner.json) bleibt gespeichert (Ruling I3)
+	LogoutErr     error // Abmelden gescheitert (errLogout; nur gemeldet, entfernt wurde trotzdem)
+	Err           error // was sich nicht entfernen ließ
+}
+
+// uninstallWith löscht die eigene Datei (läuft sie: .alt) und die eigenen WebView2-Ordner. Vorher prüft es mit einer
+// Anmeldung, ob das Gerät von Hand gesperrt ist (I2, Ruling I3): dann wird NICHT abgemeldet und die Kopplung samt
+// Einstellungsordner bleibt – sonst käme der PC beim nächsten Koppeln als neues Gerät an der Sperre vorbei. Sonst
+// meldet es ab (Fehler nur gemeldet) und löscht den ganzen Einstellungsordner %LOCALAPPDATA%\PDH\Bildschirmschoner
+// sowie leere eigene Ordner. Ist das PDH nicht erreichbar, lässt sich die Sperre nicht klären: dann wird entfernt wie
+// bei einem nicht gesperrten Gerät (bekannte Grenze; der Server lehnt das Abmelden eines gesperrten Geräts ohnehin
+// ab). Windows-Einstellungen bleiben unberührt.
+func uninstallWith(e uninstallEnv) (res uninstallResult) {
 	root := winClean(e.root)
 	if root == "" {
-		return false, errors.New("kein Benutzerordner")
+		res.Err = errors.New("kein Benutzerordner")
+		return res
 	}
 	target := ownTarget(root)
 	var cands []string
@@ -311,9 +429,15 @@ func uninstallWith(e uninstallEnv) (stillSelected bool, err error) {
 		}
 	}
 	var errs []error
-	if e.logout != nil {
-		if lerr := e.logout(); lerr != nil {
-			errs = append(errs, fmt.Errorf("%w: %v", errLogout, lerr))
+	if e.login != nil && errors.Is(e.login(), errLocked) {
+		res.Locked = true // nicht abmelden, Kopplung behalten
+	}
+	if !res.Locked && e.logout != nil {
+		switch lerr := e.logout(); {
+		case errors.Is(lerr, errLocked):
+			res.Locked = true // der Server lehnt das Abmelden eines gesperrten Geräts ab: Kopplung behalten
+		case lerr != nil:
+			res.LogoutErr = fmt.Errorf("%w: %v", errLogout, lerr)
 		}
 	}
 	// eigene Datei
@@ -331,28 +455,42 @@ func uninstallWith(e uninstallEnv) (stillSelected bool, err error) {
 		errs = append(errs, derr)
 	}
 	// eigener Einstellungs- und WebView2-Ordner (nie über eine Verknüpfung in %LOCALAPPDATA%\PDH)
-	if parent, derr := realDirs(root, false, "PDH"); derr == nil {
-		dir := filepath.Join(parent, "Bildschirmschoner")
-		deadline := time.Now().Add(e.retry)
-		for {
-			rerr := removeTree(dir)
-			if rerr == nil {
-				break
+	if res.Locked {
+		// gesperrt: nur die WebView2-Ordner; Einstellungsordner und Kopplung bleiben
+		if dir, derr := realDirs(root, false, "PDH", "Bildschirmschoner"); derr == nil {
+			for _, f := range profileFolders {
+				if rerr := removeTreeRetry(filepath.Join(dir, f), e.retry); rerr != nil {
+					errs = append(errs, fmt.Errorf("WebView2-Ordner: %v", rerr))
+				}
 			}
-			if time.Now().After(deadline) {
-				errs = append(errs, fmt.Errorf("Einstellungsordner: %v", rerr))
-				break
-			}
-			time.Sleep(250 * time.Millisecond)
+		} else if !errors.Is(derr, os.ErrNotExist) {
+			errs = append(errs, derr)
+		}
+	} else if parent, derr := realDirs(root, false, "PDH"); derr == nil {
+		if rerr := removeTreeRetry(filepath.Join(parent, "Bildschirmschoner"), e.retry); rerr != nil {
+			errs = append(errs, fmt.Errorf("Einstellungsordner: %v", rerr))
 		}
 		_ = os.Remove(parent) // %LOCALAPPDATA%\PDH, nur wenn leer
 	} else if !errors.Is(derr, os.ErrNotExist) {
 		errs = append(errs, derr)
 	}
 	if e.selected != nil {
-		stillSelected = saverIsUs(e.selected(), cands)
+		res.StillSelected = saverIsUs(e.selected(), cands)
 	}
-	return stillSelected, errors.Join(errs...)
+	res.Err = errors.Join(errs...)
+	return res
+}
+
+// removeTreeRetry: removeTree, solange retry dauert erneut (WebView2 gibt den Profilordner spät frei).
+func removeTreeRetry(dir string, retry time.Duration) error {
+	deadline := time.Now().Add(retry)
+	for {
+		err := removeTree(dir)
+		if err == nil || time.Now().After(deadline) {
+			return err
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // saverIsUs: die Windows-Auswahl (SCRNSAVE.EXE) zeigt auf dieses Programm – gleicher Pfad in irgendeiner

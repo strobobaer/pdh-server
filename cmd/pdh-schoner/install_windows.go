@@ -52,35 +52,37 @@ func systemDirs() []string {
 	}
 }
 
-// currentPlan: der Plan für die laufende Datei. Liegt der Benutzerordner (verbogen) in einem Systemordner, gibt es
-// kein Ziel – nie nach C:\Windows oder %ProgramFiles% schreiben.
+// currentPlan: der Plan für die laufende Datei, verglichen in der Langform (I1). Liegt der Benutzerordner (verbogen,
+// auch in Kurzform) in einem Systemordner, gibt es kein Ziel – nie nach C:\Windows oder %ProgramFiles% schreiben.
 func currentPlan(exe string) installPlan {
-	dirs := systemDirs()
-	p := planInstall(exe, localAppData(), dirs[0], dirs[3])
-	n := normWin(exe)
-	for _, d := range dirs {
-		if under(n, normWin(d)) {
-			p.ITInstall, p.CopySelf = true, false
-		}
-	}
-	if !rootAllowed(p.Root) {
-		p.Target, p.CopySelf = "", false
-	}
-	return p
+	return planWith(exe, localAppData(), systemDirs(), longPath)
 }
 
-// rootAllowed: der Benutzerordner liegt in keinem Systemordner.
-func rootAllowed(root string) bool {
-	r := normWin(root)
-	if r == "" {
-		return false
+// longPath liefert den endgültigen Pfad eines vorhandenen Eintrags (GetFinalPathNameByHandle): 8.3-Kurznamen in
+// Langform, Junctions und Links in der Kette aufgelöst, Laufwerksbuchstabe statt Volume-Kennung. Geöffnet wird ohne
+// Lese- oder Schreibrecht (nur der Pfad wird erfragt). Fehlt der Eintrag oder hat er keinen Laufwerkspfad, ist das
+// ein Fehler – die Aufrufer entscheiden dann verschließend.
+func longPath(p string) (string, error) {
+	const volumeNameDOS = 0 // VOLUME_NAME_DOS | FILE_NAME_NORMALIZED: Laufwerksbuchstabe, normalisierter Name
+	name, err := windows.UTF16PtrFromString(p)
+	if err != nil {
+		return "", err
 	}
-	for _, d := range systemDirs() {
-		if nd := normWin(d); nd != "" && (r == nd || under(r, nd)) {
-			return false
-		}
+	h, err := windows.CreateFile(name, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+	if err != nil {
+		return "", err
 	}
-	return true
+	defer windows.CloseHandle(h)
+	buf := make([]uint16, windows.MAX_LONG_PATH)
+	n, err := windows.GetFinalPathNameByHandle(h, &buf[0], uint32(len(buf)), volumeNameDOS)
+	if err != nil {
+		return "", err
+	}
+	if n == 0 || int(n) >= len(buf) {
+		return "", errors.New("Pfad nicht lesbar")
+	}
+	return windows.UTF16ToString(buf[:n]), nil
 }
 
 // pathForms: Lang- und 8.3-Kurzname eines vorhandenen Pfads (Windows trägt SCRNSAVE.EXE oft kurz ein).
@@ -180,14 +182,18 @@ func showInExplorer(path string) error {
 	return nil
 }
 
-// uninstall meldet am PDH ab (Fehler nur gemeldet, errLogout) und löscht eigene Datei, Einstellungen und
-// WebView2-Ordner; die Auswahl in Windows wird nur gelesen (stillSelected).
-func uninstall(c *client, secret string) (stillSelected bool, err error) {
-	root := localAppData()
-	if !rootAllowed(root) {
-		return false, errors.New("Benutzerordner liegt in einem Systemordner – nichts gelöscht")
+// uninstall prüft zuerst mit einer Anmeldung, ob das Gerät von Hand gesperrt ist (dann kein Abmelden, Kopplung
+// bleibt), meldet sonst am PDH ab (Fehler nur gemeldet) und löscht eigene Datei, Einstellungen und WebView2-Ordner;
+// die Auswahl in Windows wird nur gelesen (StillSelected).
+func uninstall(c *client, secret string) uninstallResult {
+	root, ok := allowedRoot(localAppData(), systemDirs(), longPath)
+	if !ok {
+		return uninstallResult{Err: errors.New("Benutzerordner liegt in einem Systemordner oder ist nicht lesbar – nichts gelöscht")}
 	}
 	exe, _ := os.Executable()
+	if l, err := longPath(exe); err == nil {
+		exe = l
+	}
 	e := uninstallEnv{
 		root:     root,
 		exe:      exe,
@@ -196,6 +202,12 @@ func uninstall(c *client, secret string) (stillSelected bool, err error) {
 		retry:    10 * time.Second,
 	}
 	if c != nil && secret != "" {
+		e.login = func() error {
+			ctx, cancel := context.WithTimeout(context.Background(), clientTimeout)
+			defer cancel()
+			_, err := c.login(ctx, secret, osInfo())
+			return err
+		}
 		e.logout = func() error {
 			ctx, cancel := context.WithTimeout(context.Background(), clientTimeout)
 			defer cancel()
