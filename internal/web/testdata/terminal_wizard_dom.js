@@ -62,7 +62,13 @@ function load(opts) {
   // „three“: wo → was → pruefen (Textschritt mit Prüfung), sonst wo → pruefen
   const submit = s => ({ url: s.alt ? '/terminal/assistent/probe2' : '/terminal/assistent/probe', fields: [['infra', s.infra], ['name', s.person ? '' : (s.name || '')]], files: [] });
   if (!opts.noreg) {
-    TW.register('probe', opts.three ? {
+    // „taste“: wo → taste, die Kachel sendet sofort (ui.send) – wie „Ein Tippen startet“ (Stillstandsgrund, Rüsttaste)
+    TW.register('probe', opts.taste ? {
+      read: true,
+      steps: (s, env) => (env.pick ? ['taste'] : ['wo', 'taste']),
+      render: { taste: (u, s) => { u.q('Welche?'); u.grid([{ id: 'a', label: 'Taste A' }, { id: 'b', label: 'Taste B' }], it => { s.pick = it.id; u.send(); }, 'taste'); } },
+      submit: s => ({ url: '/terminal/assistent/probe', fields: [['infra', s.infra], ['taste', s.pick || '']], files: [] }),
+    } : opts.three ? {
       read: true,
       steps: (s, env) => (env.pick ? ['was', 'pruefen'] : ['wo', 'was', 'pruefen']),
       render: { was: (u, s) => { u.q('Was?'); u.field({ key: 'what', label: 'Was' }); } },
@@ -352,7 +358,11 @@ const cases = {
     eq('Feld dasselbe Objekt', p.one('.tw-field input') === inp, true);
     eq('Fokus bleibt', p.root.activeElement === inp, true);
     eq('Hinweis bleibt', p.note(), 'Bitte etwas eintragen.');
-    eq('Name nur einmal im Kopf (Kartenleiste zeigt ihn)', p.one('[data-tw-person]').hidden, true);
+    eq('verborgene Kartenleiste: Name steht im Kopf', p.one('[data-tw-person]').hidden, false);
+    p.one('[data-card-bar]').hidden = false;
+    p.document.emit('pdh-card-login', true);
+    eq('Name nur einmal im Kopf (sichtbare Kartenleiste zeigt ihn)', p.one('[data-tw-person]').hidden, true);
+    p.one('[data-card-bar]').hidden = true;
     // Abmelden: auch das zeichnet diesen Schritt nicht neu
     p.setCard(''); p.document.emit('pdh-card-login', false);
     eq('abgemeldet', p.api.state.person, '');
@@ -487,6 +497,65 @@ const cases = {
   'Unbekannte Funktion: zurück zu den Kacheln': async () => {
     const p = load({ noreg: true });
     eq('Rückkehr', p.replaced.join(), '/terminal/neu');
+  },
+
+  // ---- Korrekturrunde 2 ----
+
+  'Doppeltipp auf Blatt: die Kachel des Folgeschritts startet nichts': async () => {
+    const p = load({ taste: true });
+    p.tile('K01').fire('click'); await tick();
+    eq('Folgeschritt', p.q(), 'Welche?');
+    // zweiter Tipp des Doppeltipps trifft die neue Kachel an derselben Stelle
+    p.tile('Taste A').fire('click'); await tick(); await tick();
+    eq('kein POST', p.posts().length, 0);
+    eq('noch beim Schritt', p.q(), 'Welche?');
+    // ui.send direkt in der Sperre (Taste, Eingabe, ...) ebenfalls nichts
+    await p.advance(400);
+    // jetzt genau ein POST, auch bei Doppeltipp auf die sofort sendende Kachel
+    p.tile('Taste B').fire('click'); p.tile('Taste B').fire('click'); await tick(); await tick();
+    eq('genau ein POST', p.posts().length, 1);
+    eq('gewählte Taste', (p.posts()[0].o.body.parts.find(x => x[0] === 'taste') || [])[1], 'b');
+    eq('Danke', p.doneShown(), true);
+  },
+
+  'Absenden und Kachel-Wahl sind gesperrt, solange gesendet wird oder die Anlage lädt': async () => {
+    const p = load({ taste: true });
+    await p.tap('K01'); await p.advance(400);
+    let release;
+    p.post = () => new Promise(ok => { release = ok; });
+    p.tile('Taste A').fire('click'); await tick();
+    p.tile('Taste B').fire('click'); await tick();
+    eq('ein POST während des Sendens', p.posts().length, 1);
+    release(resp(200, '{"ok":true}')); await tick(); await tick();
+    // Anlage lädt: ui.send wirkt nicht (Pick ohne Wo-Schritt, Anlage hängt)
+    const q = load({ taste: true });
+    q.hangPlant = true;
+    q.tile('K01').fire('click'); await tick();
+    eq('Anlage lädt', q.note(), 'Lädt …');
+    eq('beim Wo', q.q(), 'Wo?');
+  },
+
+  'Person: keine Person angezeigt, der Server sieht aber eine Karte': async () => {
+    const p = load();
+    await toPruefen(p);
+    const inp = p.one('.tw-field input'); inp.value = 'AB'; inp.fire('input');
+    p.post = async () => resp(409, JSON.stringify({ step: 'pruefen', person: 'B. Beispiel', error: 'Am Terminal ist noch jemand angemeldet – bitte prüfen und noch einmal senden' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('Hinweis', p.note().indexOf('Am Terminal ist noch jemand angemeldet') === 0, true);
+    eq('Kopf zeigt die Person', p.text('[data-tw-person]'), 'B. Beispiel');
+    eq('Kopf sichtbar (Kartenleiste verborgen)', p.one('[data-tw-person]').hidden, false);
+    eq('Leiste nachgezogen', p.text('[data-card-name]'), 'B. Beispiel');
+    eq('Person im Zustand', p.api.state.person, 'B. Beispiel');
+    eq('Eingaben bleiben', p.api.state.name, 'AB');
+    eq('bleibt bei Prüfen', p.q(), 'Alles richtig?');
+    eq('Taste frei', p.next().disabled, false);
+    eq('Prüfen zeigt die Person', p.text('.tw-sum').indexOf('B. Beispiel') >= 0, true);
+    await p.advance(400);
+    p.post = async () => resp(200, '{"ok":true}');
+    p.next().fire('click'); await tick(); await tick();
+    const parts = p.posts()[1].o.body.parts;
+    eq('nächster Versuch mit der Person', (parts.find(x => x[0] === 'tw_person') || [])[1], 'B. Beispiel');
+    eq('Kürzel nicht gesendet', (parts.find(x => x[0] === 'name') || [])[1], '');
   },
 
   'Nachladen nach reload: Lädt … und Taste gesperrt': async () => {

@@ -182,7 +182,8 @@ func TestTerminalWizPersonOK(t *testing.T) {
 		{"andere Person", req("A. Anders", true), card("B. Beispiel"), false},
 		{"ohne Karte, nichts angezeigt", req("", true), none, true},
 		{"ohne Karte, Feld fehlt (alter Aufrufer)", req("", false), none, true},
-		{"nichts angezeigt, aber die Karte wurde gerade vorgehalten", req("", true), card("B. Beispiel"), true},
+		{"nichts angezeigt, aber der Server sieht eine Kartensitzung", req("", true), card("B. Beispiel"), false},
+		{"Feld fehlt, Server sieht eine Kartensitzung", req("", false), card("B. Beispiel"), false},
 	} {
 		if got := h.terminalWizPersonOK(c.r, c.actor); got != c.wantOK {
 			t.Errorf("%s: %v, erwartet %v", c.what, got, c.wantOK)
@@ -192,14 +193,61 @@ func TestTerminalWizPersonOK(t *testing.T) {
 	if h.terminalWizPersonOK(httptest.NewRequest("POST", "/x", nil), card("B. Beispiel")) {
 		t.Error("ohne gelesenes Formular muss der Helfer ablehnen")
 	}
-	status, rep := terminalWizPersonRefusal()
-	if status != http.StatusConflict || rep.OK || rep.Step != "pruefen" || !rep.Relogin || rep.Reload ||
+	status, rep := terminalWizPersonRefusal(none)
+	if status != http.StatusConflict || rep.OK || rep.Step != "pruefen" || !rep.Relogin || rep.Reload || rep.Person != "" ||
 		rep.Error != "Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen" {
 		t.Errorf("Ablehnung: %d %+v", status, rep)
 	}
-	b, _ := json.Marshal(rep)
+	// angemeldete Person, die der Bildschirm nicht zeigte: nennt sie, kein relogin
+	status, rep = terminalWizPersonRefusal(card(" B. Beispiel "))
+	if status != http.StatusConflict || rep.OK || rep.Step != "pruefen" || rep.Relogin || rep.Person != "B. Beispiel" ||
+		rep.Error != "Am Terminal ist noch jemand angemeldet – bitte prüfen und noch einmal senden" {
+		t.Errorf("Ablehnung mit Karte: %d %+v", status, rep)
+	}
+	_, gone := terminalWizPersonRefusal(none)
+	b, _ := json.Marshal(gone)
 	if !strings.Contains(string(b), `"relogin":true`) || !strings.Contains(string(b), `"step":"pruefen"`) {
 		t.Errorf("JSON der Ablehnung: %s", b)
+	}
+}
+
+// Wächter: jede Eingabe, die den Schritt wechselt oder sendet, geht durch die eine Schranke busy() – Kachel, ui.send,
+// Weiter (onNext) und die Anlagenwahl (choose). Ein neuer Weg ohne die Schranke fällt hier auf (das Verhalten prüft
+// TestTerminalWizardScriptBehaviour je Eingabeart).
+func TestTerminalWizardBusyGuard(t *testing.T) {
+	b, err := os.ReadFile(wizScriptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := strings.ReplaceAll(string(b), "\r\n", "\n")
+	for _, c := range []struct{ what, anchor string }{
+		{"Kachel", "b.addEventListener('click', function () {"},
+		{"ui.send", "send: function () {"},
+		{"onNext", "function onNext() {"},
+		{"choose", "var choose = function (id) {"},
+	} {
+		i := strings.Index(js, c.anchor)
+		if i < 0 {
+			t.Errorf("%s: Anker %q fehlt", c.what, c.anchor)
+			continue
+		}
+		line := js[i:]
+		if n := strings.Index(line, "\n"); n >= 0 && c.what != "onNext" && c.what != "choose" {
+			line = line[:n]
+		} else if n >= 0 {
+			rest := line[n+1:]
+			if m := strings.Index(rest, "\n"); m >= 0 {
+				rest = rest[:m]
+			}
+			line = rest
+		}
+		if !strings.Contains(line, "busy(") {
+			t.Errorf("%s: ohne busy()-Schranke: %q", c.what, line)
+		}
+	}
+	// jedes Absenden außerhalb der Schranken: send() wird nur in onNext (nach busy) und in ui.send (mit busy) gerufen
+	if n := len(regexp.MustCompile(`[^.\w]send\(\)`).FindAllString(js, -1)); n != 3 {
+		t.Errorf("send() kommt %d-mal vor, erwartet 3 (Deklaration, onNext, ui.send) – neue Aufrufer brauchen busy()", n)
 	}
 }
 

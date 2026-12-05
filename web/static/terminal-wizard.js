@@ -53,7 +53,7 @@
 
   // Antwort eines Schreibwegs. status 0 = kein Netz. Ohne JSON gilt der Text nach dem Status.
   TW.reply = function (status, isJSON, body) {
-    var r = { ok: false, step: '', text: '', again: false, unclear: false, busy: false, reload: false, relogin: false, offline: false };
+    var r = { ok: false, step: '', text: '', again: false, unclear: false, busy: false, reload: false, relogin: false, person: '', offline: false };
     if (!status) { r.offline = true; return r; }
     if (isJSON && body && typeof body === 'object') {
       r.ok = body.ok === true;
@@ -64,6 +64,7 @@
       r.busy = body.busy === true;
       r.reload = body.reload === true;
       r.relogin = body.relogin === true; // Kartensitzung abgelaufen: die angezeigte Person gilt nicht mehr
+      r.person = typeof body.person === 'string' ? body.person : ''; // die tatsächlich angemeldete Person
       if (!r.ok && !r.text) r.text = status === 403 ? T_NOPERM : status === 404 ? T_OFF : T_FAIL;
       return r;
     }
@@ -134,6 +135,10 @@
     var loadingPlant = false, chooseSeq = 0, chooseId = ''; // Anlage wird gerade geholt
     var T_LOCK = 400, T_SEND = 20000, T_READ = 8000; // Sperre, Zeitlimit Absenden, Zeitlimit Leseroute (ms)
     var T_LOADING = 'Lädt …';
+    // EINE Schranke für jede Eingabe, die den Schritt wechselt oder sendet (Weiter, Kachel, Anlagenwahl, ui.send, Absenden):
+    // nichts, solange gesendet wird oder die Sperre nach einem Schritt vorwärts gilt; Weiter/Senden zusätzlich nicht, solange
+    // die Anlage geholt wird (tile = true: eine Kachel der Anlagenwahl darf in dieser Zeit eine andere Anlage wählen).
+    var busy = function (tile) { return !!(s.sending || locked || (!tile && loadingPlant)); };
 
     // ----- kleine Helfer -----
     var setVar = function (node, k, v) {
@@ -165,9 +170,10 @@
 
     // ----- Kopf -----
     var syncHead = function () {
-      var hasBar = !!q('[data-card-bar]');
+      var bar = q('[data-card-bar]');
+      var hasBar = !!bar;
       el.person.textContent = s.person;
-      el.person.hidden = !s.person || hasBar; // mit Kartenleiste steht der Name schon dort
+      el.person.hidden = !s.person || (hasBar && !bar.hidden); // steht der Name schon in der sichtbaren Kartenleiste, nicht doppelt
       if (el.loginBtn) el.loginBtn.hidden = !(hasBar && !s.person && s.loginOn);
       if (el.hint) el.hint.hidden = !(hasBar && !s.person && !s.loginOn);
       el.plant.textContent = s.infra ? plantLabel(s.infra) : '';
@@ -219,7 +225,7 @@
             b.setAttribute('data-id', it.id);
             b.appendChild(mk('span', '', it.label));
             if (it.sub) b.appendChild(mk('small', '', it.sub));
-            b.addEventListener('click', function () { onPick(it); });
+            b.addEventListener('click', function () { if (busy(true)) return; onPick(it); });
             g.appendChild(b);
           });
           el.pager.classList.toggle('tw-off', p.pages < 2);
@@ -259,7 +265,7 @@
         });
         el.body.appendChild(box);
       },
-      send: function () { send(); }
+      send: function () { if (busy()) return; send(); }
     };
 
     // ----- Schritte des Musters -----
@@ -344,7 +350,7 @@
 
     // Anlage gewählt: Daten holen, dann weiter
     var choose = function (id) {
-      if (locked || (loadingPlant && chooseId === id)) return; // Doppeltipp, oder dieselbe Anlage wird schon geholt
+      if (busy(true) || (loadingPlant && chooseId === id)) return; // Doppeltipp, oder dieselbe Anlage wird schon geholt
       var from = s.step, seq = ++chooseSeq;
       s.infra = id;
       chooseId = id;
@@ -408,7 +414,7 @@
 
     // ----- Weiter, Zurück, Abbrechen -----
     function onNext() {
-      if (s.sending || loadingPlant || locked) return;
+      if (busy()) return;
       if (loadErr) { init(); return; }
       var pos = position();
       var key = pos.list[pos.i];
@@ -465,6 +471,11 @@
       var text = rep.text || T_FAIL;
       if (rep.relogin) { // Kartensitzung abgelaufen: die Person gilt nicht mehr, das Kürzelfeld kommt zurück
         s.person = '';
+        syncHead();
+      } else if (rep.person) { // am Terminal ist jemand anderes angemeldet, als der Bildschirm zeigte: Kopf und Leiste nachziehen
+        s.person = rep.person;
+        var nm = q('[data-card-name]');
+        if (nm) nm.textContent = rep.person;
         syncHead();
       }
       if (rep.reload && s.infra) {

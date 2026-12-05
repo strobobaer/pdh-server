@@ -161,6 +161,7 @@ type terminalWizReply struct {
 	Busy    bool   `json:"busy,omitempty"`
 	Reload  bool   `json:"reload,omitempty"`
 	Relogin bool   `json:"relogin,omitempty"` // Kartensitzung abgelaufen: das Skript blendet die Person aus, das Kürzelfeld kommt zurück
+	Person  string `json:"person,omitempty"`  // die tatsächlich angemeldete Person (der Kopf zieht nach)
 	Step    string `json:"step,omitempty"`
 	Error   string `json:"error,omitempty"`
 	Message string `json:"message,omitempty"`

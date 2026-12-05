@@ -151,14 +151,18 @@ func (h *Handler) terminalWizardRoutes(r chi.Router) {
 }
 
 // terminalWizPersonGone: Text der Ablehnung bei abgelaufener Kartensitzung (das Terminal ist durchgehend deutsch).
-const terminalWizPersonGone = "Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen"
+const (
+	terminalWizPersonGone  = "Anmeldung abgelaufen – Karte vorhalten oder Kürzel eintragen"
+	terminalWizPersonOther = "Am Terminal ist noch jemand angemeldet – bitte prüfen und noch einmal senden"
+)
 
 // terminalWizPersonOK prüft in den Schreibwegen des Assistenten, ob die am Bildschirm angezeigte Person (Formularfeld
 // tw_person, vom Skript mitgeschickt) die handelnde ist. Falsch, wenn eine Person angezeigt wurde, der Server aber den
 // Systembenutzer oder eine andere Person sieht (Kartensitzung inzwischen abgelaufen): sonst würde still als
-// Terminal-Benutzer ohne Kürzel gebucht. Wahr, wenn keine Person angezeigt wurde (auch wenn gerade eine Karte
-// vorgehalten wurde – dann handelt diese Person) oder die angezeigte die handelnde ist. Muss innerhalb von
-// terminalWizOnce aufgerufen werden (dort ist das Formular schon gelesen); ohne gelesenes Formular: falsch.
+// Terminal-Benutzer ohne Kürzel gebucht; ebenso, wenn keine Person angezeigt wurde, der Server aber eine Kartensitzung
+// sieht (sonst würde auf die vorige Person gebucht und das Kürzel verworfen). Wahr nur, wenn nichts angezeigt wird und
+// keine Karte angemeldet ist, oder die angezeigte die handelnde ist. Muss innerhalb von terminalWizOnce aufgerufen
+// werden (dort ist das Formular schon gelesen); ohne gelesenes Formular: falsch.
 // Der Name ist der der Kartenleiste (Vor- + Nachname, wie die Antwort von /terminal/card/ping).
 func (h *Handler) terminalWizPersonOK(r *http.Request, actor setupActor) bool {
 	if r.PostForm == nil {
@@ -166,14 +170,18 @@ func (h *Handler) terminalWizPersonOK(r *http.Request, actor setupActor) bool {
 	}
 	shown := strings.TrimSpace(r.PostForm.Get("tw_person"))
 	if shown == "" {
-		return true
+		return !actor.Card
 	}
 	return actor.Card && strings.TrimSpace(actor.Name) == shown
 }
 
-// terminalWizPersonRefusal ist die fertige Ablehnung dazu: nichts wird angelegt, der Schritt „Prüfen“ zeigt den Text
-// und das Kürzelfeld wieder.
-func terminalWizPersonRefusal() (int, terminalWizReply) {
+// terminalWizPersonRefusal ist die fertige Ablehnung dazu (mit dem actor, den terminalWizPersonOK abgelehnt hat): nichts
+// wird angelegt. Ohne Kartensitzung: „Prüfen“ zeigt den Text und das Kürzelfeld wieder (relogin). Mit Kartensitzung:
+// das Skript zeigt die tatsächlich angemeldete Person im Kopf (person), die Eingaben bleiben.
+func terminalWizPersonRefusal(actor setupActor) (int, terminalWizReply) {
+	if actor.Card {
+		return http.StatusConflict, terminalWizReply{Step: "pruefen", Person: strings.TrimSpace(actor.Name), Error: terminalWizPersonOther}
+	}
 	return http.StatusConflict, terminalWizReply{Step: "pruefen", Relogin: true, Error: terminalWizPersonGone}
 }
 
