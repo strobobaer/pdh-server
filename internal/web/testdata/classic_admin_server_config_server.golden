@@ -1325,7 +1325,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
 
 <div class="card" id="settings">
   <div class="card-title"><span><i class="ti ti-settings"></i> Einstellungen</span></div>
-  <form method="post" action="/admin/server-config/vpn/settings" class="vp-form">
+  <form method="post" action="/admin/server-config/vpn/settings" class="vp-form" data-settings-form="VPN: Einstellungen">
     <div><label class="form-label">VPN</label>
       <select class="form-input" name="enabled"><option value="">ausgeschaltet</option><option value="1">eingeschaltet</option></select></div>
     <div><label class="form-label">Öffentlicher Name oder IP des Servers</label><input class="form-input" name="endpoint" value="" placeholder="vpn.firma.de"></div>

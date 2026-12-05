@@ -292,7 +292,7 @@ func (h *Handler) pkiCertFor(w http.ResponseWriter, r *http.Request) (id, kind, 
 		http.NotFound(w, r)
 		return "", "", "", false
 	}
-	if !h.canPKI(r) && (owner == "" || owner != getUser(r).ID) {
+	if !h.corePKI(r) && (owner == "" || owner != getUser(r).ID) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return "", "", "", false
 	}

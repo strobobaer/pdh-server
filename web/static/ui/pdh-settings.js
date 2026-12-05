@@ -48,7 +48,7 @@
   function snap(f) { if (f._pdhSig === undefined) f._pdhSig = sig(f); }
   function changed() { return forms().filter(function (f) { snap(f); return sig(f) !== f._pdhSig; }); }
 
-  var last = null, sending = null;
+  var last = null, sending = null, submitting = false;
   // das Formular mit dem Fokus, sonst das zuletzt geänderte
   function pick(list) {
     var a = document.activeElement;
@@ -113,9 +113,21 @@
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('submit', function (e) {
       var f = e.target;
-      if (f && f.matches && f.matches('form[data-settings-form]') && window.pdhEdit) window.pdhEdit.commit();
+      if (f && f.matches && f.matches('form[data-settings-form]')) {
+        if (window.pdhEdit) window.pdhEdit.commit();
+        submitting = true; // die Seite wechselt gleich: kein Hinweis beim Verlassen
+        var s = setTimeout(function () { submitting = false; }, 20000);
+        if (s && s.unref) s.unref();
+      }
     }, true);
-    window.addEventListener('pageshow', function (e) { if (e && e.persisted) sending = null; });
+    // Neuladen, „Zurück“, Tab schließen, eingetippte Adresse: der Browser fragt, solange etwas ungespeichert
+    // ist (nicht beim Speichern, nicht nach Verwerfen – dann sind die Werte wieder die gespeicherten)
+    window.addEventListener('beforeunload', function (e) {
+      if (sending || submitting || !changed().length) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+    window.addEventListener('pageshow', function (e) { if (e && e.persisted) { sending = null; submitting = false; } });
   }
 
   markFree();

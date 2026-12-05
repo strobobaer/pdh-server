@@ -19,7 +19,8 @@ const (
 
 // settingsLeafHasForm: hat das Blatt mindestens ein Einstellformular (F1: ein Formular, das
 // Werte speichert, mit „Speichern“ im Band)? Core-Abschnitte außer „Standards für alle“ und
-// „Betriebssystem“ (nur Aktionen), die Reiter der Server-Einstellungen mit Feldern oder eigenem Speicherformular.
+// „Betriebssystem“ (nur Aktionen), die Reiter der Server-Einstellungen, deren Formulare die Seite mit data-settings-form markiert
+// (TestSettingsFormRendered prüft das an den gerenderten Reitern).
 // Eigene Seiten (nav:, page:) speichern noch über ihre Knöpfe (F8).
 func settingsLeafHasForm(leaf string) bool {
 	switch {
@@ -36,7 +37,8 @@ func settingsLeafHasForm(leaf string) bool {
 			}
 		}
 		switch tab {
-		case "passwords", "branding", "dr", "vpn", "esppdh", "unifi", "omada", "snmp":
+		// esppdh, unifi, omada und snmp speichern über eigene Knöpfe (htmx, kein Seitenwechsel): keine Sammelaktion
+		case "passwords", "branding", "dr", "vpn":
 			return true
 		}
 	}
@@ -57,7 +59,7 @@ func settingsBandGroups(b *BaseData) []ribbonGroup {
 		Tip: l("Eingaben in diesem Abschnitt zurücknehmen")}
 	if !f.Form {
 		why := l(settingsWhyNoForm)
-		if !strings.HasPrefix(f.Sel.Leaf, "core:") && !strings.HasPrefix(f.Sel.Leaf, "srv:") && f.Sel.Leaf != "" {
+		if f.Sel.Leaf != "" && !strings.HasPrefix(f.Sel.Leaf, "core:") {
 			why = l(settingsWhyOwnSave)
 		}
 		save.Why, reset.Why = why, why

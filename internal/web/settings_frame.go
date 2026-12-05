@@ -158,7 +158,7 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 	case "/admin/server-config":
 		f.CanRestart, f.CanLogs = h.restartFn != nil, h.canViewLogs(r)
 	case "/core/settings":
-		if f.CanCode = coreOpen(r) && h.actorIsAdmin(r); f.CanCode {
+		if f.CanCode = coreOpen(r) && h.canManageRoles(r) && h.actorIsAdmin(r); f.CanCode {
 			f.AdminTools = enabledAdminTools()
 		}
 	}

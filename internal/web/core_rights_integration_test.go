@@ -567,3 +567,56 @@ func TestCoreSubpagesDeptScopeIntegration(t *testing.T) {
 		}
 	}
 }
+
+// W3: Zertifikate sperren, Kennwort und .p12 holen gelten firmenweit – eine Rolle mit
+// pki.manage/system.manage_roles nur in einer Abteilung wird abgewiesen, mit dem Recht überall
+// geht es; der Besitzer eines Zertifikats darf sein eigenes weiter holen.
+func TestCoreCertificateWritesDeptScopeIntegration(t *testing.T) {
+	e := newSREnv(t)
+	appSettingsKeep(e)
+	srv := coreServer(e)
+	inDept := e.user("cpkd", coreRole(e, "cpkdept", "pki.manage@"+e.dA), false)
+	everywhere := e.user("cpka", coreRole(e, "cpkall", "pki.manage"), false)
+	owner := e.user("cpko", coreRole(e, "cpkown"), false)
+	e.warm()
+	e.inRepoRoot()
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO pki_certificates (kind, serial, common_name, user_id, not_before, not_after, cert_pem)
+		VALUES ('client', $1, 'cpk-test', $2::uuid, NOW(), NOW() + interval '1 day', 'x') RETURNING id::text`,
+		"cpk"+owner[:8], owner).Scan(&id))
+	e.t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM pki_certificates WHERE id = $1::uuid`, id) })
+	for _, p := range []struct{ method, path string }{
+		{"GET", "/certificates/" + id + "/password"},
+		{"GET", "/certificates/" + id + "/p12"},
+		{"POST", "/certificates/" + id + "/revoke"},
+	} {
+		var form url.Values
+		if p.method == "POST" {
+			form = url.Values{}
+		}
+		if w := coreSend(e, srv, p.method, p.path, inDept, form); w.Code != http.StatusForbidden {
+			t.Errorf("%s %s nur in Abteilung: HTTP %d statt 403", p.method, p.path, w.Code)
+		}
+		if w := coreSend(e, srv, p.method, p.path, everywhere, form); w.Code == http.StatusForbidden {
+			t.Errorf("%s %s mit Recht überall: HTTP 403", p.method, p.path)
+		}
+	}
+	if w := coreSend(e, srv, "GET", "/certificates/"+id+"/password", owner, nil); w.Code == http.StatusForbidden {
+		t.Errorf("Besitzer holt sein Kennwort: HTTP 403")
+	}
+}
+
+// K6: Admin in Grafana nur mit dem Recht „Rollen verwalten“ überall; in einer Abteilung nur Viewer/Editor.
+func TestGrafanaRoleDeptScopeIntegration(t *testing.T) {
+	e := newSREnv(t)
+	_ = coreServer(e)
+	inDept := e.user("cgfd", coreRole(e, "cgfdept", permManageRoles+"@"+e.dA), false)
+	everywhere := e.user("cgfa", coreRole(e, "cgfall", permManageRoles), false)
+	e.warm()
+	if got := e.h.grafanaRole(coreReq(e, inDept)); got == "Admin" {
+		t.Errorf("Recht nur in Abteilung: Grafana-Rolle %s", got)
+	}
+	if got := e.h.grafanaRole(coreReq(e, everywhere)); got != "Admin" {
+		t.Errorf("Recht überall: Grafana-Rolle %s statt Admin", got)
+	}
+}

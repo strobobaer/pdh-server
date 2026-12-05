@@ -135,6 +135,19 @@ const cases = {
     p.edit('a', '2');
     const e = p.submit('f1'); eq('nicht abgefangen', e.prevented, undefined); eq('keine Frage', !!p.dialog(), false); eq('commit', p.commits, 1);
   },
+  // W2: Neuladen/Zurück/Tab schließen fragt der Browser, solange etwas ungespeichert ist
+  'beforeunload': async () => {
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
+    let p = load();
+    eq('ohne Änderung', ask(p), false);
+    p.edit('a', '2'); eq('mit Änderung', ask(p), true);
+    p.window.pdhSettings.reset(); eq('nach Verwerfen', ask(p), false);
+    p = load(); p.edit('a', '2'); p.window.pdhSettings.save(); eq('beim Speichern', ask(p), false);
+    p = load(); p.edit('a', '2'); p.submit('f1'); eq('beim Absenden des Formulars', ask(p), false);
+    p = load(); p.edit('a', '2'); p.edit('a', '1'); eq('Wert wieder wie gespeichert', ask(p), false);
+    p = load(); p.edit('a', '2'); p.click('lnk'); await p.press('Verwerfen'); eq('nach Verwerfen in der Nachfrage', ask(p), false);
+    p = load(); p.edit('probe', 'q'); eq('nur Aktionsformular', ask(p), false);
+  },
   // mit zwei geänderten Formularen sichert das mit dem Fokus; das zuletzt geänderte, wenn der Fokus woanders ist
   'Ziel bei zwei Formularen': async () => {
     const p = load();

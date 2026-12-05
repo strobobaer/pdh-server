@@ -87,7 +87,7 @@ func TestSettingsLeafHasForm(t *testing.T) {
 	for _, g := range envGroups {
 		want = append(want, "srv:"+g.Key)
 	}
-	want = append(want, "srv:passwords", "srv:branding", "srv:dr", "srv:vpn", "srv:esppdh", "srv:unifi", "srv:omada", "srv:snmp")
+	want = append(want, "srv:passwords", "srv:branding", "srv:dr", "srv:vpn")
 	for _, k := range coreSectionKeys {
 		if k != "vorgaben" && k != "betriebssystem" {
 			want = append(want, "core:"+k)
@@ -98,7 +98,7 @@ func TestSettingsLeafHasForm(t *testing.T) {
 			t.Errorf("%s hat ein Einstellformular", leaf)
 		}
 	}
-	for _, leaf := range []string{"core:vorgaben", "core:betriebssystem", "core:unbekannt", "srv:unbekannt", "nav:backup", "page:pki", ""} {
+	for _, leaf := range []string{"core:vorgaben", "core:betriebssystem", "srv:esppdh", "srv:unifi", "srv:omada", "srv:snmp", "core:unbekannt", "srv:unbekannt", "nav:backup", "page:pki", ""} {
 		if settingsLeafHasForm(leaf) {
 			t.Errorf("%s hat kein Einstellformular", leaf)
 		}
@@ -263,7 +263,11 @@ func TestPaletteSettings(t *testing.T) {
 	if len(got) != 1 || got[0].Label != "Automatisch abmelden" || got[0].Href != "/core/settings?abschnitt=abmelden" || got[0].Kind != "page" {
 		t.Errorf("abmeld: %+v", got)
 	}
-	if got := hit(settingsCan{ManageRoles: true, ServerConfig: true}, "abmeld"); len(got) != 0 { // anderes Recht\n		t.Errorf("anderes Recht: %+v", got)\n	}\n	if got := hit(settingsCan{}, "abmeld"); len(got) != 0 {
+	// andere Rechte öffnen den Abschnitt nicht
+	if got := hit(settingsCan{ManageRoles: true, ServerConfig: true}, "abmeld"); len(got) != 0 {
+		t.Errorf("anderes Recht: %+v", got)
+	}
+	if got := hit(settingsCan{}, "abmeld"); len(got) != 0 {
 		t.Errorf("ohne Recht: %+v", got)
 	}
 	got = hit(settingsCan{SetupEdit: true}, "rüstz")
