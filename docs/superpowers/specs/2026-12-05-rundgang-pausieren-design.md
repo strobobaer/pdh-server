@@ -1,6 +1,8 @@
 # Rundgang und Wartung unterbrechen, woanders weitermachen – Entwurf
 
-Stand: 05.12.2026 · Branch `docs/rundgang-pausieren` (ab `main` 0.82.112) · nur Entwurf, noch kein Code
+Stand: 05.12.2026 · Branch `docs/rundgang-pausieren` (ab `main` 0.82.112) · nur Entwurf, noch kein Code ·
+Entscheidungen des Anwenders vom 05.12.2026 eingearbeitet (letzter Abschnitt) · Bauplan Teil 1 und 2:
+`docs/superpowers/plans/2026-12-05-rundgang-pausieren-teil1-2.md` · gebaut wird nach dem 12.12.2026
 
 ## Worum es geht
 
@@ -31,8 +33,10 @@ nächste Person sieht nicht, wer zuletzt dran war, wo er aufgehört hat und was 
 | Zeit an drei Stellen (Timer, `work_sessions`, App) | **berichtigt:** Die App bucht keine Zeit. Zeit entsteht heute an fünf Stellen: Uhr im PDH (`time_entries` ohne Ende), „Arbeit beginnen“ am Terminal (`work_sessions`, wird beim Stoppen zum Zeiteintrag), Assistent (stoppt die eigene Uhr **oder** bucht Minuten), Board-Verschieben (1 h), Bearbeiten in der Anwesenheit. Der Assistent stoppt **keine** laufende Terminal-Arbeit (`work_sessions`) – dieselbe Zeit kann so zweimal entstehen. | `timetracking.go`, `terminal_zeit.go`, `completion.go`, `work_move.go`, `attendance.go` |
 | *neu* | **Rechte passen nicht zu „jeder darf weitermachen“.** Den Assistenten öffnet nur, wer am Auftrag `maintenance.edit` hat (Abteilung) **oder** beteiligt ist (zugewiesen, verantwortlich, in der Gruppe, oder niemand ist zugewiesen). Wer nur `maintenance.complete` hat und nicht zugewiesen ist, kommt nicht hinein. | `completion.go` `completionKind`, `completionInvolvedErr` |
 
-Noch nicht gebaut, nur berührt: **„Zeit 1“** (eine Schreibstelle für Zeitbuchungen, Überschneidung derselben Person nie
-erlaubt). Dieser Entwurf setzt es nicht voraus, baut aber so, dass es später nur die Schreibstelle tauscht.
+**Voraussetzung: „Zeit 1“ ist auf `main`** (eine Schreibstelle für Zeitbuchungen, Paket `internal/core/timecheck`;
+Auslöser in der Datenbank lehnen Überschneidungen derselben Person ab). Jede Zeit, die dieses Paket bucht – beim
+Unterbrechen, bei Fertig und als gelber Eintrag nach dem automatischen Schließen –, geht über diese Schreibstelle, nie
+daran vorbei. (Am 05.12.2026 lag „Zeit 1“ noch auf einem eigenen Branch.)
 
 ## Wege, die zur Wahl stehen
 
@@ -48,8 +52,9 @@ die später auf A aufsetzen kann (Auswertung „Zeit je Station“ aus den Absch
 
 ## Ziele
 
-1. **Unterbrechen jederzeit**, auch mitten in der Checkliste: ein Knopf im Assistenten (jeder Schritt) und im
-   Menüband. Ein kurzes Fenster fragt Zeit (mit Vorschlag), Mitwirkende (optional) und eine Übergabe-Notiz (optional).
+1. **Unterbrechen jederzeit**, auch mitten in der Checkliste – bei **jeder Wartung mit Checkliste**, nicht nur bei
+   Rundgängen: ein Knopf im Assistenten (jeder Schritt) und im Menüband. Ein kurzes Fenster fragt Zeit (**Pflicht**,
+   mit Vorschlag aus den erfassten Punkten), Mitwirkende (optional) und eine Übergabe-Notiz (freiwillig).
 2. **Weitermachen überall**: Browser (beide Rahmen), Anlagenterminal mit Karte, Leitstand mit Karte, Smartphone im
    Browser, PDH-App. Der Assistent springt zum ersten offenen Punkt – an einem Terminal zum ersten offenen Punkt
    **seiner Station**.
@@ -66,7 +71,7 @@ die später auf A aufsetzen kann (Auswertung „Zeit je Station“ aus den Absch
 
 - Teilabschluss je Station (Weg B) und Auswertung „Zeit je Station“.
 - Offline-Arbeit in der App über das hinaus, was die Schnittstelle heute kann (Paket 3 der App gilt weiter).
-- Eine Schreibstelle für alle Zeitbuchungen („Zeit 1“) – nur die Wege dieses Pakets halten ihre Regel ein.
+- Die Schreibstelle für Zeitbuchungen selbst („Zeit 1“) – sie ist Voraussetzung, dieses Paket nutzt sie nur.
 - Pausieren von Störungen, Tickets und Aufgaben (dort reicht „Geht noch weiter“ / „Warten“).
 - Ein neuer Wert im Status (`open`, `in_progress`, `pending`, `done`, `skipped` bleiben).
 
@@ -114,7 +119,7 @@ die später auf A aufsetzen kann (Auswertung „Zeit je Station“ aus den Absch
 
 ### Zwei Personen gleichzeitig
 
-- Erlaubt (Empfehlung, Frage 3): Max macht Station 1–3, Eva gleichzeitig 4–5. Jeder hat seinen eigenen Abschnitt.
+- Erlaubt (entschieden 05.12.2026): Max macht Station 1–3, Eva gleichzeitig 4–5. Jeder hat seinen eigenen Abschnitt.
 - Der Assistent zeigt je Station, wer dort zuletzt in den letzten 15 Minuten gespeichert hat: „Eva gerade bei
   Station 4“. Keine harte Sperre.
 - Speichern zwei denselben Punkt, gewinnt nicht still der Letzte: der Zweite bekommt „Inzwischen von Eva erfasst:
@@ -130,8 +135,8 @@ ein offener Abschnitt je Person und Auftrag). Am Terminal sieht er seine Punkte 
 
 ### Vergessen zu unterbrechen
 
-Ein Abschnitt ohne neuen Punkt seit **2 Stunden** (Empfehlung, Frage 6) wird vom PDH geschlossen: Zeit vom Beginn bis
-zum letzten Punkt als **gelber Eintrag** für die Person selbst („Rundgang Halle 2 – bitte bestätigen“, Reiter
+Ein Abschnitt ohne neuen Punkt seit **2 Stunden** (entschieden 05.12.2026) wird vom PDH geschlossen: Zeit vom Beginn
+bis zum letzten Punkt als **gelber Eintrag** für die Person selbst, geschrieben über die Schreibstelle von „Zeit 1“ („Rundgang Halle 2 – bitte bestätigen“, Reiter
 „Unbestätigt“ in den Zeitbuchungen). Der Auftrag bekommt das Schild „unterbrochen (automatisch)“.
 
 ## Daten
@@ -194,8 +199,8 @@ Eindeutiger Teilindex: höchstens **ein offener Abschnitt je Person und Auftrag*
 - **Fertig** nutzt denselben Weg für den letzten Abschnitt (heutige Regel „Zeit Pflicht, wenn noch keine eigene
   gebucht“ bleibt).
 - **Überschneidung**: Der Zeitvorschlag beginnt nie vor dem Ende des letzten eigenen Eintrags der Person. Überschneidet
-  die Eingabe einen eigenen Eintrag, lehnt der Server ab („Von 09:00 bis 09:30 hast du schon … gebucht“). Mit „Zeit 1“
-  wandert diese Prüfung in die gemeinsame Schreibstelle.
+  die Eingabe einen eigenen Eintrag, lehnt die Schreibstelle von „Zeit 1“ ab (Satz aus der Datenbank, 409). Der
+  gelbe Eintrag nach dem automatischen Schließen wird in die freie Lücke eingepasst, nie abgelehnt.
 - **Pause der Person** (Anwesenheit „Pause Beginn“) ist etwas anderes als Unterbrechen des Rundgangs. Sie stoppt die
   Uhr nicht von selbst (wie heute) – nur Hinweis im Fenster, falls die Person gerade in Pause gebucht ist.
 
@@ -206,7 +211,7 @@ Eindeutiger Teilindex: höchstens **ein offener Abschnitt je Person und Auftrag*
 | Wartung › Rundgänge | Balken wie heute, dazu Schild „unterbrochen“ mit Person, Zeit, Station; Knopf **Rundgang fortsetzen** |
 | Auftragsseite | Kasten „Unterbrochen …“ mit Notiz; Reiter Verlauf mit allen Abschnitten (wer, von–bis, Stationen, Zeit) |
 | Assistent | Kasten oben (letzte Unterbrechung, Notiz); Fortschritt je Station; „Eva gerade bei Station 4“; Knopf **Unterbrechen** in jedem Schritt |
-| Board | Spalte „Wartet“ (Frage 1) mit Schild „unterbrochen · Station 3/5“ |
+| Board | Spalte „Wartet“ (entschieden 05.12.2026) mit Schild „unterbrochen · Station 3/5“ |
 | Leitstand | Wartungskarte mit Schild und Fortschritt „14/32“; Fertig/Weiter per Karte wie heute |
 | Anlagenterminal | Kachel „Wartungen“ und Vorgangsleiste: Rundgänge mit einer Station im Anlagenbaum, Text „Station 4 von 5 hier“; offen erst ab Fälligkeit, unterbrochen immer |
 | App | Liste „An dieser Anlage“ über Scan auch für Stationen; Kasten „Unterbrochen“ im Vorgang |
@@ -273,7 +278,9 @@ wird für Wartungen um `maintenance.complete` erweitert. Niemand verliert dadurc
 
 ## Schnitt in Teilpakete
 
-Versionen: die jeweils nächste Korrekturversion auf `main`; Migrationen mit der nächsten freien Nummer (heute ab 256).
+Versionen: die jeweils nächste Korrekturversion auf `main`; Migrationen mit der nächsten freien Nummer – beim Bau gegen
+`main` prüfen (am 05.12.2026: `main` bei 255, 256 bis 258 auf anderen Branches in Arbeit). Gebaut wird nach dem
+12.12.2026; Teil 1 und 2 in einem Bauplan (siehe Kopf), Teil 3 und 4 danach.
 
 1. **Punkte stabil** – nur lesendes Ansehen, Abgleich statt Neuaufbau, Sperre je Auftrag, eindeutiger Index mit
    Aufräumen der Doppel, `version` je Punkt mit 409 in Web und App. Keine sichtbare neue Funktion, behebt aber
@@ -330,33 +337,22 @@ Handbuch (`help.gohtml`):
 - Neu: Vergessen zu unterbrechen? Die Zeit kommt als gelber Eintrag zum Bestätigen in die Zeiterfassung.
 - Sicherheit: Wartungen weiterführen darf auch, wer „Wartung abschließen“ in der Abteilung hat, ohne zugewiesen zu sein.
 
-## Offene Fragen an den Anwender
+## Entscheidungen des Anwenders, 05.12.2026
 
-1. **Wo steht ein unterbrochener Rundgang auf Board und Leitstand?**
-   - A „Wartet“ mit Schild „unterbrochen“ – man sieht sofort, dass gerade niemand dran ist.
-   - B „In Arbeit“ mit Schild „unterbrochen“ – bleibt bei den laufenden Arbeiten.
-   - Empfehlung: **A**.
-2. **Muss beim Unterbrechen die Zeit angegeben werden?**
-   - A Ja, mit Vorschlag aus den erfassten Punkten – ein Tipp auf „Speichern“ reicht meistens.
-   - B Freiwillig – wer nichts angibt, bucht keine Zeit.
-   - C Automatisch ohne Nachfrage aus den Punkten.
-   - Empfehlung: **A**.
-3. **Dürfen zwei Personen gleichzeitig am selben Rundgang arbeiten?**
-   - A Ja, jeder an seinen Stationen; das PDH zeigt, wer wo ist, und fragt bei demselben Punkt nach.
-   - B Nein, immer nur einer; der Nächste muss „Übernehmen“ tippen, der Erste wird unterbrochen.
-   - Empfehlung: **A**.
-4. **Übergabe-Notiz beim Unterbrechen?**
-   - A Freiwillig, erscheint beim Nächsten oben im Assistenten.
-   - B Pflicht.
-   - C Keine Notiz, nur Zeit und Station.
-   - Empfehlung: **A**.
-5. **Gilt Unterbrechen nur für Rundgänge oder für jede Wartung mit Checkliste?**
-   - A Jede Wartung mit Checkliste (eine lange Prüfliste an einer Maschine hat dasselbe Problem).
-   - B Nur für Rundgänge.
-   - Empfehlung: **A**.
-6. **Was passiert, wenn jemand vergisst zu unterbrechen?**
-   - A Nach 2 Stunden ohne neuen Punkt schließt das PDH seinen Abschnitt; die Zeit kommt als gelber Eintrag zum
-     Bestätigen.
-   - B Wie A, aber erst am Schichtende laut Schichtplan.
-   - C Nichts – der Abschnitt bleibt offen, bis die Person weitermacht oder jemand abschließt.
-   - Empfehlung: **A**.
+Alle sechs Fragen hat der Anwender mit der Empfehlung **A** beantwortet. Dazu gilt weiter die Festlegung vom 26.11.2026:
+**Jeder darf weitermachen** (Schichtwechsel). Gebaut wird nach dem 12.12.2026.
+
+1. **Board und Leitstand:** Ein unterbrochener Auftrag steht in **„Wartet“** mit dem Schild „unterbrochen“ – man sieht
+   sofort, dass gerade niemand dran ist.
+2. **Zeit beim Unterbrechen:** **Pflicht**, mit Vorschlag aus den erfassten Punkten; ein Tipp auf „Speichern“ reicht
+   meistens. Läuft eine Uhr oder Terminal-Arbeit an diesem Auftrag, wird sie gestoppt statt nach Minuten gefragt.
+3. **Zwei Personen gleichzeitig:** **ja**, jeder an seinen Stationen. Das PDH zeigt, wer wo ist, und fragt nach, wenn
+   zwei denselben Punkt speichern.
+4. **Übergabe-Notiz:** **freiwillig**; sie erscheint beim Nächsten oben im Assistenten.
+5. **Umfang:** **jede Wartung mit Checkliste**, nicht nur Rundgänge.
+6. **Vergessen zu unterbrechen:** Nach **2 Stunden** ohne neuen Punkt schließt das PDH den Abschnitt; die Zeit kommt als
+   **gelber Eintrag** zum Bestätigen.
+
+Folgen für diesen Entwurf: Die Abschnitte oben sind entsprechend angepasst („Zeit 1“ ist Voraussetzung, Zeit Pflicht,
+Umfang jede Wartung mit Checkliste). Was beim Bauplan noch zu entscheiden blieb (z. B. wer beim Abschließen den offenen
+Abschnitt einer anderen Person mitschließen darf), steht im Bauplan unter „Offene Fragen an den Anwender“.
