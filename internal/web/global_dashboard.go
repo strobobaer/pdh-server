@@ -194,7 +194,7 @@ func (h *Handler) renderLeitstand(w http.ResponseWriter, r *http.Request, board 
 	loggedIn := h.sessionUser(r) != nil
 	if isBoardVisit(r) {
 		h.revokeRequestSession(r) // Token der Kurzsitzung gilt auch als Kopie nicht mehr (session_revoke.go)
-		endBoardVisit(w)
+		endBoardVisit(w, r)
 		loggedIn = false
 	}
 	brand := h.branding()

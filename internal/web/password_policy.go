@@ -149,9 +149,8 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: pwChangeCookie, Value: "", Path: "/login", MaxAge: -1})
-	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
+	setSessionCookie(w, r, &http.Cookie{Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: u.ID, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
-	clearSaverPassCookie(w, r) // eine Sperre des Bildschirmschoners überdauert keine neue Anmeldung (screensaver_unlock.go)
 	authLog(r, true, "passwort-pflichtwechsel", "", u.ID, name, "")
 	http.Redirect(w, r, d.Next, http.StatusFound)
 }
