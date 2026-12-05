@@ -143,7 +143,7 @@ func (h *Handler) LoginChangePost(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", d)
 		return
 	}
-	token, err := h.users.SessionToken(u)
+	token, err := h.issueSession(u, "pwd", h.requestOrigin(r))
 	if err != nil {
 		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return

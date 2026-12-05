@@ -378,12 +378,15 @@ func TestLockAdminKeepsSessionAfterRestart(t *testing.T) {
 
 func TestLockLoginOnlyAdmins(t *testing.T) {
 	h, _ := maintTestHandler(t, lockedView())
-	h.loginFn = func(_ context.Context, email, pw string) (string, *users.User, error) {
-		u, _ := h.userByIDFn(context.Background(), email)
-		if pw != "geheim" {
-			return "", nil, errors.New("falsch")
+	h.users = users.NewService(nil, "test-geheim", 24)
+	h.userLookupFn = func(_ context.Context, email string) (*users.User, error) {
+		u, err := h.userByIDFn(context.Background(), email)
+		if err != nil || u == nil {
+			return nil, errors.New("unbekannt")
 		}
-		return maintToken(t, email, time.Now()), u, nil
+		cp := *u
+		cp.PasswordHash = authTestHash("geheim")
+		return &cp, nil
 	}
 	hd, _ := maintChain(h)
 	post := func(body string) *httptest.ResponseRecorder {

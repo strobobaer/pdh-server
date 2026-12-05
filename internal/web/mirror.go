@@ -178,6 +178,10 @@ func (m *mirrorWriter) Unwrap() http.ResponseWriter { return m.ResponseWriter }
 
 // ── Anmeldung am Spiegel (Regel C) und eingeschränkter Modus ─
 
+// msgMirrorLogin: Hinweis auf der Anmeldeseite des Spiegels (login.gohtml, gleicher Wortlaut). Er
+// nennt beide Gründe, weil richtige und falsche Zugangsdaten hier dieselbe Antwort bekommen.
+const msgMirrorLogin = "Am Spiegel melden sich nur Administratoren an. Anmeldedaten ungültig oder bitte den aktiven Server nutzen"
+
 const (
 	mirrorLoginURL      = "/login?spiegel=1"
 	mirrorRestrictedURL = "/admin/server-config?tab=dr"
@@ -370,13 +374,47 @@ func (h *Handler) mirrorAdmin(r *http.Request) bool {
 	return h.canServerConfig(r)
 }
 
-// mirrorDenied: Benutzer im Kontext darf am Spiegel nicht angemeldet sein.
-func (h *Handler) mirrorDenied(r *http.Request) bool {
+// mirrorRefusesUsers: Der Spiegel lässt gerade nur Administratoren an (Regel C oder eingeschränkter Modus).
+func (h *Handler) mirrorRefusesUsers(r *http.Request) bool {
 	m := h.Mirror()
-	if !m.On || h.mirrorAdmin(r) {
+	if !m.On {
 		return false
 	}
 	return m.Restricted || !mirrorLoginAllowed(false, h.mirrorPeerState(r.Context()))
+}
+
+// mirrorDenied: Benutzer im Kontext darf am Spiegel nicht angemeldet sein.
+func (h *Handler) mirrorDenied(r *http.Request) bool {
+	if !h.Mirror().On || h.mirrorAdmin(r) {
+		return false
+	}
+	return h.mirrorRefusesUsers(r)
+}
+
+// mirrorLoginAccept: Lässt der Spiegel nur Administratoren an, gilt das richtige Passwort (oder die
+// gültige Karte) eines anderen wie ein falsches – gleiche Antwort, gleiches Zählen. Sonst ließe sich
+// am Spiegel prüfen, ob ein Passwort stimmt, ohne angemeldet zu werden. nil = alle zulassen.
+func (h *Handler) mirrorLoginAccept(r *http.Request) authAccept {
+	if !h.mirrorRefusesUsers(r) {
+		return nil
+	}
+	return func(u *users.User) (bool, string) {
+		if h.mirrorAdmin(r.WithContext(context.WithValue(r.Context(), "user", u))) {
+			return true, ""
+		}
+		return false, "spiegel: regel C"
+	}
+}
+
+// mirrorLoginFailed: Antwort auf eine abgelehnte Anmeldung am Spiegel, der nur Administratoren
+// zulässt – für richtige und falsche Zugangsdaten byte-gleich (Weiterleitung zum Hinweis).
+// true → beantwortet.
+func (h *Handler) mirrorLoginFailed(w http.ResponseWriter, r *http.Request, out authOutcome) bool {
+	if out.OK || out.Kind != authBad || !h.mirrorRefusesUsers(r) {
+		return false
+	}
+	http.Redirect(w, r, mirrorLoginURL, http.StatusFound)
+	return true
 }
 
 // mirrorGate: nach dem Auflösen der Sitzung (authMiddleware). true → beantwortet.

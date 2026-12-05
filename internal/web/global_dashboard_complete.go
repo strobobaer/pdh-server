@@ -11,6 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	coreusers "pdh/internal/core/users"
+	"pdh/pkg/database"
 )
 
 // Fertigmeldung aus dem Leitstand (/global) ueber den Abschluss-Assistenten.
@@ -58,10 +59,8 @@ func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Re
 	}
 	actor, how, err := h.boardActor(r, in.UserID, in.RFIDUID)
 	if err != nil {
-		if in.RFIDUID != "" {
-			authLog(r, false, "rfid-leitstand-fertig", "Karte "+maskUID(in.RFIDUID), "", "", "karte unbekannt oder nicht berechtigt")
-		}
-		writeGlobalBoardError(w, http.StatusUnauthorized, err.Error())
+		// Karte unbekannt, gesperrt oder nicht berechtigt: boardActor/checkCard haben protokolliert.
+		writeGlobalBoardError(w, http.StatusUnauthorized, database.UserError(err).Error())
 		return
 	}
 	if !h.globalBoardRecordActive(r, in.Type, in.ID) {
@@ -74,9 +73,12 @@ func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Re
 		return
 	}
 	name := strings.TrimSpace(actor.FirstName + " " + actor.LastName)
-	if how == "Karte" {
+	switch how {
+	case "Karte":
 		authLog(r, true, "rfid-leitstand-fertig", "Karte "+maskUID(in.RFIDUID), actor.ID, name, "")
-	} else {
+	case "Anmeldung":
+		authLog(r, true, "anmeldung-leitstand-fertig", "Angemeldet am Leitstand", actor.ID, name, "")
+	default:
 		authLog(r, true, "auswahl-leitstand-fertig", "Auswahl am Leitstand", actor.ID, name, "")
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

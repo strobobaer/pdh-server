@@ -4,6 +4,9 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -11,12 +14,12 @@ import (
 
 func TestNetworkSegmentForm(t *testing.T) {
 	ok := url.Values{"name": {" Maschinen "}, "vlan": {"20"}, "subnet": {"10.10.20.7/24"}, "purpose": {"Sensoren"}}
-	name, vlan, subnet, purpose, _, errKey := networkSegmentForm(ok)
-	if errKey != "" || name != "Maschinen" || vlan == nil || *vlan != 20 || subnet != "10.10.20.0/24" || purpose != "Sensoren" {
-		t.Fatalf("gültig: %q %v %q %q %q", name, vlan, subnet, purpose, errKey)
+	seg, errKey := networkSegmentForm(ok)
+	if errKey != "" || seg.Name != "Maschinen" || seg.VLAN == nil || *seg.VLAN != 20 || seg.Subnet != "10.10.20.0/24" || seg.Purpose != "Sensoren" {
+		t.Fatalf("gültig: %+v %q", seg, errKey)
 	}
-	if _, vlan, subnet, _, _, errKey := networkSegmentForm(url.Values{"name": {"Büro"}}); errKey != "" || vlan != nil || subnet != "" {
-		t.Errorf("ohne VLAN und Bereich: %v %q %q", vlan, subnet, errKey)
+	if seg, errKey := networkSegmentForm(url.Values{"name": {"Büro"}}); errKey != "" || seg.VLAN != nil || seg.Subnet != "" || len(seg.Extra) != 0 || seg.Inside || seg.Cards {
+		t.Errorf("ohne VLAN und Bereich: %+v %q", seg, errKey)
 	}
 	for want, f := range map[string]url.Values{
 		"name":   {"name": {"x"}},
@@ -24,12 +27,126 @@ func TestNetworkSegmentForm(t *testing.T) {
 		"subnet": {"name": {"Netz"}, "subnet": {"10.10.20.0"}},
 		"text":   {"name": {"Netz"}, "purpose": {strings.Repeat("a", 201)}},
 	} {
-		if _, _, _, _, _, got := networkSegmentForm(f); got != want {
+		if _, got := networkSegmentForm(f); got != want {
 			t.Errorf("%v: Fehler %q, erwartet %q", f, got, want)
 		}
 	}
-	if _, _, _, _, _, got := networkSegmentForm(url.Values{"name": {"Netz"}, "vlan": {"0"}}); got != "vlan" {
+	if _, got := networkSegmentForm(url.Values{"name": {"Netz"}, "vlan": {"0"}}); got != "vlan" {
 		t.Errorf("VLAN 0: %q", got)
+	}
+}
+
+func TestNetworkSegmentFormAuth(t *testing.T) {
+	form := func(kv ...string) url.Values {
+		f := url.Values{"name": {"Netz"}}
+		for i := 0; i+1 < len(kv); i += 2 {
+			f.Set(kv[i], kv[i+1])
+		}
+		return f
+	}
+	// zwei Bereiche (IPv6 und IPv4), Haken innerhalb, Doppelte und Leerzeilen fallen weg
+	seg, errKey := networkSegmentForm(form("extra", "fd00:20::7/64\r\n\r\n10.10.21.0/24\n10.10.21.5/24\n", "inside", "on"))
+	if errKey != "" || len(seg.Extra) != 2 || !seg.Inside || seg.Cards {
+		t.Fatalf("gültig: %+v %q", seg, errKey)
+	}
+	if seg.Extra[0] != "fd00:20::/64" || seg.Extra[1] != "10.10.21.0/24" {
+		t.Errorf("nicht normalisiert: %v", seg.Extra)
+	}
+	// ein Bereich, der dem Hauptbereich gleicht, zählt als Doppelter
+	if seg, _ := networkSegmentForm(form("subnet", "10.10.20.0/24", "extra", "10.10.20.9/24")); len(seg.Extra) != 0 {
+		t.Errorf("Hauptbereich doppelt: %v", seg.Extra)
+	}
+	if _, got := networkSegmentForm(form("extra", "kaputt")); got != "extra" {
+		t.Errorf("unlesbar: %q", got)
+	}
+	if _, got := networkSegmentForm(form("extra", "::ffff:10.0.0.0/104")); got != "extra" {
+		t.Errorf("IPv4 in IPv6: %q", got)
+	}
+	nine := strings.Repeat("10.10.21.0/24\n", 8) + "10.10.22.0/24"
+	if _, got := networkSegmentForm(form("extra", nine)); got != "extra" {
+		t.Errorf("9 Zeilen: %q", got)
+	}
+	eight := "10.10.21.0/24\n10.10.22.0/24\n10.10.23.0/24\n10.10.24.0/24\n10.10.25.0/24\n10.10.26.0/24\n10.10.27.0/24\n10.10.28.0/24"
+	if _, got := networkSegmentForm(form("extra", eight)); got != "" {
+		t.Errorf("8 Zeilen: %q", got)
+	}
+	// Haken mit unzulässigem oder fehlendem Bereich
+	seg, got := networkSegmentForm(form("inside", "on", "subnet", "203.0.113.0/24"))
+	if got != "auth-range" || seg.Why == "" {
+		t.Errorf("öffentlicher Bereich: %q %q", got, seg.Why)
+	}
+	if _, got := networkSegmentForm(form("cards", "on")); got != "auth-range" {
+		t.Errorf("Haken ohne Bereich: %q", got)
+	}
+	if _, got := networkSegmentForm(form("cards", "on", "subnet", "10.0.0.0/7")); got != "auth-range" {
+		t.Errorf("zu großer Bereich: %q", got)
+	}
+	// ohne Haken ist ein öffentlicher Bereich ein normales Netz
+	if _, got := networkSegmentForm(form("subnet", "203.0.113.0/24")); got != "" {
+		t.Errorf("ohne Haken: %q", got)
+	}
+}
+
+// Der Grund des Fehlers „auth-range“ kommt nur aus der festen Liste – nie aus der Adresse.
+func TestNetworkErrText(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n")
+	for i, why := range authRangeWhys {
+		key := "auth-range:" + strconv.Itoa(i)
+		if got := networkErrText("de", key); got != why {
+			t.Errorf("%s: %q", key, got)
+		}
+		if tr("en", why) == why {
+			t.Errorf("Grund %d ohne englische Übersetzung: %q", i, why)
+		}
+	}
+	for _, key := range []string{"auth-range:99", "auth-range:-1", "auth-range:<b>x</b>", "auth-range:", "auth-range:1x"} {
+		if got := networkErrText("de", key); strings.Contains(got, "<b>") || strings.Contains(got, "x</b>") {
+			t.Errorf("%s: frei gewählter Text: %q", key, got)
+		}
+	}
+	if networkErrText("de", "auth-perm") == "" || networkErrText("de", "extra") == "" || networkErrText("de", "unbekannt") != "" {
+		t.Error("feste Texte")
+	}
+}
+
+// Die Seite zeigt die Haken immer; ohne Recht für die Server-Einstellungen sind sie deaktiviert, mit Grund.
+func TestNetworkPageAuthRender(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	seg := NetSegment{ID: "s1", Name: "Büro", Subnet: "10.10.20.0/24", ExtraSubnets: []string{"fd00:20::/64"}, CountsInside: true, CardsAllowed: false}
+	inputRe := func(name string) *regexp.Regexp {
+		return regexp.MustCompile(`<input[^>]*name="` + name + `"[^>]*>`)
+	}
+	out := renderPage(t, tmpl, "network", NetworkPageData{Segments: []NetSegment{seg}})
+	for _, n := range []string{"inside", "cards"} {
+		tags := inputRe(n).FindAllString(out, -1)
+		if len(tags) != 2 { // „Neues Netz“ und Bearbeiten
+			t.Fatalf("%s: %d Kästchen", n, len(tags))
+		}
+		for _, tag := range tags {
+			if !strings.Contains(tag, "disabled") {
+				t.Errorf("%s ohne Recht nicht deaktiviert: %s", n, tag)
+			}
+		}
+	}
+	if !strings.Contains(out, "Server-Einstellungen") {
+		t.Error("Grund für die Sperre fehlt")
+	}
+	if !strings.Contains(out, "fd00:20::/64") || !strings.Contains(out, `name="extra"`) {
+		t.Error("weitere Adressbereiche fehlen")
+	}
+	if inputRe("inside").FindString(out) == "" || !regexp.MustCompile(`<input[^>]*name="inside"[^>]*checked`).MatchString(out) {
+		t.Error("Haken „innerhalb“ nicht angehakt dargestellt")
+	}
+	out = renderPage(t, tmpl, "network", NetworkPageData{CanAuth: true, Segments: []NetSegment{seg}})
+	for _, n := range []string{"inside", "cards"} {
+		for _, tag := range inputRe(n).FindAllString(out, -1) {
+			if strings.Contains(tag, "disabled") {
+				t.Errorf("%s mit Recht deaktiviert: %s", n, tag)
+			}
+		}
+	}
+	if strings.Contains(out, "Server-Einstellungen bearbeiten darf, kann sie setzen") {
+		t.Error("Sperrgrund trotz Recht")
 	}
 }
 
