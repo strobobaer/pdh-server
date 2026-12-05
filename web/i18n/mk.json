@@ -2283,5 +2283,15 @@
  "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Најавата моментално не е можна. Обидете се повторно подоцна.",
  "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Премногу неуспешни обиди. Обидете се повторно подоцна.",
  "Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.": "Најавата со картичка не е можна од овде – најавете се со лозинка.",
- "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Најавете се – од овде не може со картичка или избор."
+ "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Најавете се – од овде не може со картичка или избор.",
+ "kommt über das Tailnet": "доаѓа преку Tailnet",
+ "kommt über das Firmennetz": "доаѓа преку фирмената мрежа",
+ "kommt von außerhalb": "доаѓа однадвор",
+ "noch keine Meldung": "сè уште нема јавување",
+ "Der Stand ist gerade nicht lesbar.": "Состојбата моментално не може да се прочита.",
+ "Karten gehen nur über das Tailnet.": "Картичките работат само преку Tailnet.",
+ "Karten gehen nur aus den Netzen mit dem Haken „Karten erlaubt“ (und von gekoppelten Terminals).": "Картичките работат само од мрежи означени со „Картички дозволени“ (и од поврзани терминали).",
+ "Karten gehen aus jedem privaten Netz (und von gekoppelten Terminals).": "Картичките работат од секоја приватна мрежа (и од поврзани терминали).",
+ "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.": "Терминалите моментално не може да се прочитаат – обидете се повторно подоцна.",
+ "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.": "Сè уште ниту еден терминал не доаѓа преку Tailnet. За тоа Tailscale мора да е најавен на секој PDH-сервер."
 }

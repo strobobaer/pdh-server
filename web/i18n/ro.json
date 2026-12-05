@@ -2283,5 +2283,15 @@
  "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Autentificarea nu este posibilă momentan. Încearcă din nou mai târziu.",
  "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Prea multe încercări eșuate. Încearcă din nou mai târziu.",
  "Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.": "Autentificarea cu cardul nu este posibilă de aici – te rugăm să te autentifici cu parola.",
- "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Te rugăm să te autentifici – de aici nu merge cu card sau cu selecție."
+ "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Te rugăm să te autentifici – de aici nu merge cu card sau cu selecție.",
+ "kommt über das Tailnet": "vine prin Tailnet",
+ "kommt über das Firmennetz": "vine prin rețeaua firmei",
+ "kommt von außerhalb": "vine din exterior",
+ "noch keine Meldung": "încă nicio raportare",
+ "Der Stand ist gerade nicht lesbar.": "Starea nu poate fi citită în acest moment.",
+ "Karten gehen nur über das Tailnet.": "Cardurile funcționează doar prin Tailnet.",
+ "Karten gehen nur aus den Netzen mit dem Haken „Karten erlaubt“ (und von gekoppelten Terminals).": "Cardurile funcționează doar din rețelele marcate „Carduri permise” (și de la terminalele asociate).",
+ "Karten gehen aus jedem privaten Netz (und von gekoppelten Terminals).": "Cardurile funcționează din orice rețea privată (și de la terminalele asociate).",
+ "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.": "Terminalele nu pot fi citite în acest moment – încercați din nou mai târziu.",
+ "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.": "Încă niciun terminal nu vine prin Tailnet. Pentru aceasta, Tailscale trebuie să fie conectat pe fiecare server PDH."
 }

@@ -539,6 +539,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
       <label id="rfid-field" class="hidden">RFID-Karte zur Bestätigung <span class="required-hint">Pflichtfeld · Personenauswahl nur am Terminal</span>
         <input id="rfid-uid" name="rfid_uid" type="password" autocomplete="off" placeholder="Karte scannen">
       </label>
+      <p id="place-hint" class="item-sub hidden" role="alert" style="margin:0"></p>
       <div class="form-actions">
         <button class="action-button" type="button" id="cancel-action">Abbrechen</button>
         <button class="action-button finish" type="submit" id="submit-action">Bestätigen</button>
@@ -704,9 +705,14 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     pickActor = !!(actors && actors.length);
     fillSelect(actorSelect, actors, 'Person auswählen …');
     document.getElementById('actor-field').classList.toggle('hidden', !pickActor);
-    document.getElementById('rfid-field').classList.toggle('hidden', pickActor || selfActor);
+    // Ort für Karte und Auswahl nicht erlaubt, niemand angemeldet: statt des Kartenfelds der Hinweis
+    const placeBlocked = !!(latestData && latestData.place) && !pickActor && !selfActor;
+    const placeHint = document.getElementById('place-hint');
+    placeHint.textContent = placeBlocked ? (latestData.place_text || '') : '';
+    placeHint.classList.toggle('hidden', !placeBlocked);
+    document.getElementById('rfid-field').classList.toggle('hidden', pickActor || selfActor || placeBlocked);
     actorSelect.required = pickActor;
-    rfidInput.required = !pickActor && !selfActor;
+    rfidInput.required = !pickActor && !selfActor && !placeBlocked;
   }
   // Annehmen: wer annimmt, ist vorgeschlagen zuständig
   actorSelect.addEventListener('change', function(){

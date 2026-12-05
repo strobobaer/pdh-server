@@ -2283,5 +2283,15 @@
  "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.": "Sign-in is not possible right now. Please try again later.",
  "Zu viele Fehlversuche. Bitte später erneut versuchen.": "Too many failed attempts. Please try again later.",
  "Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.": "Signing in with a card is not possible from here – please sign in with your password.",
- "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Please sign in – from here, a card or selection is not possible."
+ "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl.": "Please sign in – from here, a card or selection is not possible.",
+ "kommt über das Tailnet": "comes in via the tailnet",
+ "kommt über das Firmennetz": "comes in via the company network",
+ "kommt von außerhalb": "comes from outside",
+ "noch keine Meldung": "no report yet",
+ "Der Stand ist gerade nicht lesbar.": "The status cannot be read right now.",
+ "Karten gehen nur über das Tailnet.": "Cards only work via the tailnet.",
+ "Karten gehen nur aus den Netzen mit dem Haken „Karten erlaubt“ (und von gekoppelten Terminals).": "Cards only work from networks marked \"cards allowed\" (and from paired terminals).",
+ "Karten gehen aus jedem privaten Netz (und von gekoppelten Terminals).": "Cards work from any private network (and from paired terminals).",
+ "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.": "The terminals cannot be read right now – please try again later.",
+ "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.": "No terminal comes in via the tailnet yet. For this, Tailscale must be signed in on every PDH server."
 }

@@ -98,12 +98,15 @@ type NetworkPageData struct {
 	HasCtl      bool // UniFi oder Omada ist eingerichtet: Block „Vom Controller gefunden“ nachladen
 	Segments    []NetSegment
 	WLANs       []NetWLAN
+	CardMode    cardModeView // Karte „Anmeldung mit Karte“ (auth_card_mode.go)
+	Origin      string       // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 }
 
 var networkNotices = map[string]string{
 	"seg-new": "Netz angelegt.", "seg-saved": "Netz gespeichert.", "seg-deleted": "Netz gelöscht.",
 	"wlan-new": "WLAN angelegt.", "wlan-saved": "WLAN gespeichert.", "wlan-deleted": "WLAN gelöscht.",
 	"sugg-adopted": "Vom Controller übernommen.", "sugg-all": "Alle Vorschläge der Quelle übernommen.", "sugg-hidden": "Vorschlag ausgeblendet.",
+	"card-on":  "Karten gehen jetzt nur noch über das Tailnet.", "card-off": "Karten gehen wieder wie in den Netzen eingestellt.",
 	"fw-created":     "Freigabe für ESPPDH-Updates in UniFi angelegt (Regel „PDH – ESPPDH-Update …“).",
 	"fw-exists":      "Die Freigabe für ESPPDH-Updates ist in UniFi schon vorhanden.",
 	"fw-notneeded":   "Keine Freigabe nötig: Der Server liegt im selben Netz oder in derselben Firewall-Zone wie die Geräte.",
@@ -127,6 +130,8 @@ var networkErrors = map[string]string{
 	"sugg-ctl":   "Der Controller ist gerade nicht erreichbar – es wurde nichts übernommen.",
 	"extra":      "Weitere Adressbereiche: bitte höchstens 8, je Zeile einer in der Form 10.10.21.0/24 oder fd00:20::/64.",
 	"auth-range": "Der Adressbereich passt nicht zu „innerhalb“ oder „Karten erlaubt“.",
+	"card-none":  "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.",
+	"card-read":  "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.",
 	"auth-perm":  "Haken und Bereiche von Netzen mit Haken ändert nur, wer die Server-Einstellungen bearbeiten darf.",
 	"fw-nosubnet":      "Für die Freigabe braucht das Netz einen Adressbereich – bitte zuerst eintragen.",
 	"fw-ro":            "Am Spiegel und während der Wartung wird keine Freigabe angelegt.",
@@ -179,6 +184,8 @@ func (h *Handler) NetworkPage(w http.ResponseWriter, r *http.Request) {
 		CanDelete: h.hasPerm(r, permNetworkAdmin),
 		CanFw:     h.hasPerm(r, permNetworkAdmin),
 		HasCtl:    len(h.netCtlConfigured(r.Context())) > 0,
+		CardMode:  h.cardModeFor(r),
+		Origin:    h.requestOrigin(r).Label(h.requestLang(r)),
 	}
 	var err error
 	if d.Segments, d.WLANs, err = h.networkLists(r.Context()); err != nil {

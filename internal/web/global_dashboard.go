@@ -47,6 +47,10 @@ type GlobalDashboardData struct {
 	// Self: Von hier sind Karte und Auswahl nicht erlaubt; es handelt die angemeldete Person
 	// selbst (Instandhaltung/IT) – das Formular fragt dann weder Karte noch Person.
 	Self bool `json:"self"`
+	// Place: Von hier sind Karte und Auswahl nicht erlaubt und niemand ist angemeldet – statt
+	// des Kartenfeldes steht PlaceText (msgBoardPlace, auth_card.go).
+	Place     bool   `json:"place"`
+	PlaceText string `json:"place_text"`
 }
 
 func (h *Handler) GlobalDashboardRoutes() chi.Router {
@@ -504,6 +508,9 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		data.Actors = h.boardActors(ctx)
 	} else if ok, _ := h.cardPlaceOK(r); !ok {
 		data.Self = h.boardSelf(r) != nil
+		if !data.Self {
+			data.Place, data.PlaceText = true, tr(h.requestLang(r), msgBoardPlace)
+		}
 	}
 
 	infraRows, err := h.db.Query(ctx, `

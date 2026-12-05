@@ -933,6 +933,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
+	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb) // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}/delete", h.NetworkWLANDeleteWeb)
@@ -2735,7 +2736,10 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	out := h.checkCard(r, uid, "rfid")
 	if !out.OK {
 		msg := "Unbekannte Karte"
-		if out.Place() || out.Blocked() || out.Down() {
+		switch {
+		case out.Place():
+			msg = "" // der Grund steht als CardWhy anstelle des Kartenfeldes (loginDataFor)
+		case out.Blocked() || out.Down():
 			msg = out.Text(h.requestLang(r))
 		}
 		d := h.loginDataFor(r, msg)
