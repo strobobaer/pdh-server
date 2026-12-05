@@ -75,6 +75,8 @@ type terminalSlide struct {
 	// SaverKeep: nur das Speichern darf es setzen – der Speichernde hat screensaver.release. Ohne dieses Kennzeichen
 	// nimmt jede inhaltliche Änderung die Freigabe zurück (im Zweifel verschließen). Wird nie aus der Datenbank gelesen.
 	SaverKeep bool
+	// SaverRevoked: Ausgabe von saveTerminalSlide – die Änderung hat eine Freigabe zurückgenommen (aus derselben Anweisung).
+	SaverRevoked bool
 	UpdatedAt                        time.Time
 }
 
@@ -392,7 +394,8 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 			}
 		}
 		// Bild: andere Art = löschen; image mit neuem Bild = ersetzen; sonst behalten.
-		tag, err := h.db.Exec(ctx, `
+		var was, now bool
+		err := h.db.QueryRow(ctx, `
 			UPDATE terminal_slides SET kind = $2, title = $3, body = $4,
 				image = CASE WHEN $2 <> 'image' THEN NULL WHEN $5::bytea IS NOT NULL THEN $5::bytea ELSE image END,
 				image_type = CASE WHEN $2 <> 'image' THEN '' WHEN $5::bytea IS NOT NULL THEN $6 ELSE image_type END,
@@ -414,15 +417,18 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 						OR year_mode IS DISTINCT FROM $20 OR only_active IS DISTINCT FROM $21
 						OR shift_plan_id IS DISTINCT FROM NULLIF($22, '')::uuid
 					THEN false ELSE screensaver_release END
-			WHERE id = $1::uuid`,
+			FROM (SELECT screensaver_release AS was FROM terminal_slides WHERE id = $1::uuid FOR UPDATE) prev
+			WHERE id = $1::uuid
+				RETURNING prev.was, screensaver_release`,
 			s.ID, s.Kind, s.Title, s.Body, img, imgType, infra, s.ShowFaults, s.ShowTickets, s.DurationSeconds, s.Active, s.StatsDays, s.URL, s.ReloadMinutes,
-			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.SaverKeep)
+			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.SaverKeep).Scan(&was, &now)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return pgx.ErrNoRows
+		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return pgx.ErrNoRows
-		}
+		s.SaverRevoked = was && !now
 	}
 	h.notifySlideTerminals()
 	return nil
@@ -524,6 +530,8 @@ func (h *Handler) slidesVersion(ctx context.Context) (string, error) {
 
 // notifySlideTerminals meldet allen Terminal-Benutzern mit global_screen oder saver_slides, dass sich die Folien geändert haben.
 func (h *Handler) notifySlideTerminals() {
+	// Jede Änderung an den Folien (Anlegen, Ändern, Löschen, Verschieben, Freigabe) betrifft auch den Schoner.
+	h.saverSlidesChanged()
 	if h.db == nil {
 		return
 	}

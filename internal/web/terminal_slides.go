@@ -16,6 +16,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
+
+	"pdh/internal/core/users"
 )
 
 // Verwaltungsseite „Infobildschirm“ (globales Terminal): die Folien pflegen, die
@@ -133,7 +135,7 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 		Notice:   slideNotices[r.URL.Query().Get("n")],
 		// Den Ein/Aus-Schalter des Schoners gibt es noch nicht; die Freigabe gilt unabhängig davon.
 		SaverOn:       true,
-		CanRelease:    h.hasPerm(r, permSaverRelease),
+		CanRelease:    h.mayReleaseSaver(r),
 		SaverReleased: h.saverReleaseCount(r.Context()),
 	}
 	for _, s := range list {
@@ -531,7 +533,7 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 	s, msg := slideFromRequest(w, r)
 	s.ID = id
 	// Nur wer screensaver.release hat, behält die Freigabe bei einer Änderung; neue Folien starten immer unfreigegeben.
-	s.SaverKeep = h.hasPerm(r, permSaverRelease)
+	s.SaverKeep = h.mayReleaseSaver(r)
 	s.SaverRelease = false
 	hasImage := old.ImageType != "" // das vorhandene Bild (bei neuer Folie keines)
 	if msg == "" {
@@ -575,20 +577,42 @@ func (h *Handler) TerminalSlideSaveWeb(w http.ResponseWriter, r *http.Request) {
 		slidesBack(w, r, "created")
 		return
 	}
-	// Hat die Änderung die Freigabe zurückgenommen, steht das im Verlauf; ein Lesefehler heißt „unbekannt“ und ändert nichts.
-	if old.SaverRelease && !s.SaverKeep {
-		if now, err := h.getTerminalSlide(r.Context(), id); err == nil && !now.SaverRelease {
-			h.addHistory(r.Context(), "terminal_slide", id, "update", "screensaver_release", "true", "false",
-				"Freigabe zurückgenommen: geändert ohne das Recht zur Freigabe", getUser(r).ID)
-			h.saverSlidesChanged()
-		}
+	// Hat die Änderung die Freigabe zurückgenommen (in derselben Anweisung ermittelt), steht das im Verlauf.
+	if s.SaverRevoked {
+		h.addHistory(r.Context(), "terminal_slide", id, "update", "screensaver_release", slideReleaseText(true), slideReleaseText(false),
+			"Freigabe zurückgenommen: geändert ohne das Recht zur Freigabe", getUser(r).ID)
 	}
 	slidesBack(w, r, "saved")
 }
 
-// saverSlidesChanged: die Freigabe oder der Inhalt einer Folie hat sich geändert. Der Zwischenspeicher des
-// Schoners (Aufgabe 7) hängt sich hier ein; bis dahin gibt es nichts zu leeren.
+// saverSlidesChanged: Freigabe oder Inhalt einer Folie hat sich geändert (wird aus notifySlideTerminals gerufen, also bei
+// jedem Anlegen, Ändern, Löschen, Verschieben und Freigeben). Der Zwischenspeicher des Schoners (Aufgabe 7) hängt sich hier ein.
 func (h *Handler) saverSlidesChanged() {}
+
+// slideReleaseText: Klartext für den Verlauf.
+func slideReleaseText(on bool) string {
+	if on {
+		return "freigegeben"
+	}
+	return "nicht freigegeben"
+}
+
+// mayReleaseSaver: darf die Person Folien für den Bildschirmschoner freigeben? Das Recht muss überall gelten (Folien haben
+// keine Abteilung; ein Recht nur in einer Abteilung gäbe sonst alle Folien frei). Administratoren immer.
+func (h *Handler) mayReleaseSaver(r *http.Request) bool {
+	if !h.hasPerm(r, permSaverRelease) {
+		return false
+	}
+	if h.hasPermHook != nil || h.rbac == nil {
+		return true // Prüfhaken der Tests: schon über hasPerm entschieden
+	}
+	u := getUser(r)
+	if u == nil {
+		return false
+	}
+	all, _ := h.rbac.Scope(u.ID, string(u.Role), permSaverRelease)
+	return all || u.Role == users.RoleAdmin
+}
 
 // saverReleaseCount: Zahl der aktiven, für den Schoner freigegebenen Folien (bei einem Lesefehler 0).
 func (h *Handler) saverReleaseCount(ctx context.Context) int {
@@ -603,13 +627,15 @@ func (h *Handler) saverReleaseCount(ctx context.Context) int {
 	return n
 }
 
-// TerminalSlideSaverWeb: POST /terminal-slides/{id}/schoner (Formular on=1|0) – Folie für den Bildschirmschoner
-// freigeben oder zurücknehmen. Verlangt das Folienrecht der Seite und zusätzlich screensaver.release.
+// TerminalSlideSaverWeb: POST /terminal-slides/{id}/schoner (Formular on=1|0, beim Freigeben dazu v = Änderungsstand der
+// Folie, den die Person gesehen hat) – Folie für den Bildschirmschoner freigeben oder zurücknehmen. Verlangt das Folienrecht
+// der Seite und zusätzlich screensaver.release überall. Freigeben gilt nur für den gesehenen Stand (sonst 409);
+// Zurücknehmen geht immer. Vorher-Wert, Stand und Änderung laufen in einer einzigen Anweisung.
 func (h *Handler) TerminalSlideSaverWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.slidesAllowed(w, r) {
 		return
 	}
-	if !h.hasPerm(r, permSaverRelease) {
+	if !h.mayReleaseSaver(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -627,30 +653,48 @@ func (h *Handler) TerminalSlideSaverWeb(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	id := chi.URLParam(r, "id")
-	old, err := h.getTerminalSlide(r.Context(), id)
-	if errors.Is(err, pgx.ErrNoRows) {
+	if !slideUUIDRe.MatchString(id) {
 		http.NotFound(w, r)
 		return
 	}
-	if err != nil {
-		componentLog("terminal").Error().Err(err).Msg("folie lesen")
-		http.Error(w, "Die Folie konnte nicht gelesen werden", http.StatusInternalServerError)
-		return
+	var seen time.Time // ohne gültigen Stand passt beim Freigeben keine Zeile (Nullzeit) – dann 409
+	if on {
+		if us, err := strconv.ParseInt(r.PostFormValue("v"), 10, 64); err == nil && us > 0 {
+			seen = time.UnixMicro(us)
+		}
 	}
-	if old.SaverRelease != on {
-		tag, err := h.db.Exec(r.Context(), `UPDATE terminal_slides SET screensaver_release = $2, updated_at = NOW()
-			WHERE id = $1::uuid AND screensaver_release IS DISTINCT FROM $2`, id, on)
-		if err != nil {
-			componentLog("terminal").Error().Err(err).Msg("freigabe speichern")
-			http.Error(w, "Die Freigabe konnte nicht gespeichert werden", http.StatusInternalServerError)
+	var was bool
+	err := h.db.QueryRow(r.Context(), `
+		UPDATE terminal_slides SET screensaver_release = $2, updated_at = NOW()
+		FROM (SELECT screensaver_release AS was FROM terminal_slides WHERE id = $1::uuid FOR UPDATE) prev
+		WHERE id = $1::uuid AND screensaver_release IS DISTINCT FROM $2 AND ($2::boolean = false OR updated_at = $3::timestamptz)
+		RETURNING prev.was`, id, on, seen).Scan(&was)
+	switch {
+	case err == nil:
+		h.addHistory(r.Context(), "terminal_slide", id, "update", "screensaver_release",
+			slideReleaseText(was), slideReleaseText(on), "", getUser(r).ID)
+		h.notifySlideTerminals()
+	case errors.Is(err, pgx.ErrNoRows):
+		// Keine Zeile geändert: gibt es die Folie nicht, steht sie schon so, oder hat sie sich seit der Ansicht geändert?
+		cur, rerr := h.getTerminalSlide(r.Context(), id)
+		switch {
+		case errors.Is(rerr, pgx.ErrNoRows):
+			http.NotFound(w, r)
+			return
+		case rerr != nil:
+			componentLog("terminal").Error().Err(rerr).Msg("folie lesen")
+			http.Error(w, "Die Folie konnte nicht gelesen werden", http.StatusInternalServerError)
+			return
+		case cur.SaverRelease != on:
+			const msg = "Die Folie wurde inzwischen geändert – bitte neu laden und noch einmal ansehen."
+			setErrHead(w, msg)
+			http.Error(w, msg, http.StatusConflict)
 			return
 		}
-		if tag.RowsAffected() > 0 {
-			h.addHistory(r.Context(), "terminal_slide", id, "update", "screensaver_release",
-				strconv.FormatBool(old.SaverRelease), strconv.FormatBool(on), "", getUser(r).ID)
-			h.notifySlideTerminals()
-			h.saverSlidesChanged()
-		}
+	default:
+		componentLog("terminal").Error().Err(err).Msg("freigabe speichern")
+		http.Error(w, "Die Freigabe konnte nicht gespeichert werden", http.StatusInternalServerError)
+		return
 	}
 	if r.Header.Get("HX-Request") != "" {
 		w.Header().Set("HX-Refresh", "true")
@@ -659,7 +703,6 @@ func (h *Handler) TerminalSlideSaverWeb(w http.ResponseWriter, r *http.Request) 
 	}
 	slidesBack(w, r, "")
 }
-
 // TerminalSlideDeleteWeb: POST /terminal-slides/{id}/delete.
 func (h *Handler) TerminalSlideDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.slidesAllowed(w, r) {

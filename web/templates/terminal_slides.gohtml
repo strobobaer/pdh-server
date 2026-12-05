@@ -18,7 +18,7 @@
 .sl-note{font-size:12px;color:var(--muted);margin-top:10px;max-width:760px}
 .sl-saver{margin:0}
 .sl-saver .btn[aria-pressed="true"]{border-color:var(--ok);color:var(--ok)}
-.hint[data-saver-hint]{margin-bottom:14px;padding:var(--sp-3) var(--sp-4);border:1px solid var(--border);border-left:3px solid var(--warn);border-radius:var(--r-m);background:var(--bg2);color:var(--text);font-size:var(--fs-sm)}
+.hint[data-saver-hint]{margin-bottom:var(--sp-4);padding:var(--sp-3) var(--sp-4);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--bg2);color:var(--text);font-size:var(--fs-sm)}
 </style>
 
 <div class="sl-head">
@@ -63,9 +63,9 @@
       <td>{{.KindLabel}}</td>
       <td>{{.DurationSeconds}} s</td>
       <td>{{if .Active}}<span class="badge b-green">aktiv</span>{{else}}<span class="badge b-gray">aus</span>{{end}}</td>
-      <td>{{if $.CanRelease}}<form class="sl-saver" method="POST" action="/terminal-slides/{{.ID}}/schoner"><input type="hidden" name="on" value="{{if .SaverRelease}}0{{else}}1{{end}}">
-        <button type="submit" class="btn btn-small" aria-pressed="{{if .SaverRelease}}true{{else}}false{{end}}" title="Für den Bildschirmschoner freigegeben"><i class="ti {{if .SaverRelease}}ti-toggle-right{{else}}ti-toggle-left{{end}}" aria-hidden="true"></i> {{if .SaverRelease}}freigegeben{{else}}nicht freigegeben{{end}}</button></form>
-        {{else if .SaverRelease}}<span class="badge b-green">freigegeben</span>{{end}}</td>
+      <td>{{if $.CanRelease}}<form class="sl-saver" method="POST" action="/terminal-slides/{{.ID}}/schoner" hx-post="/terminal-slides/{{.ID}}/schoner" hx-swap="none"><input type="hidden" name="on" value="{{if .SaverRelease}}0{{else}}1{{end}}"><input type="hidden" name="v" value="{{.UpdatedAt.UnixMicro}}">
+        <button type="submit" class="btn btn-small" aria-pressed="{{if .SaverRelease}}true{{else}}false{{end}}" title="Für den Bildschirmschoner freigegeben"><i class="ti {{if .SaverRelease}}ti-toggle-right{{else}}ti-toggle-left{{end}}" aria-hidden="true"></i> Für den Bildschirmschoner freigegeben</button></form>
+        {{end}}{{if .SaverRelease}}<span class="badge b-green">freigegeben</span>{{else}}<span class="badge b-gray">nicht freigegeben</span>{{end}}</td>
       <td><div class="sl-actions">
         <form method="POST" action="/terminal-slides/{{.ID}}/move?d=-1"><button type="submit" class="btn btn-small" title="Nach oben" aria-label="Folie nach oben"{{if .First}} disabled{{end}}><i class="ti ti-arrow-up" aria-hidden="true"></i></button></form>
         <form method="POST" action="/terminal-slides/{{.ID}}/move?d=1"><button type="submit" class="btn btn-small" title="Nach unten" aria-label="Folie nach unten"{{if .Last}} disabled{{end}}><i class="ti ti-arrow-down" aria-hidden="true"></i></button></form>
