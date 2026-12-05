@@ -411,6 +411,10 @@ func TestUserTeamPageDepartmentChoiceAndFields(t *testing.T) {
 	own := e.dept("Eigene")
 	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, e.emp, own)
 	none := `<option value="">– keine –</option>`
+	// Person MIT Abteilung: Benutzerverwaltung sieht „keine“, Vorgesetzte nicht
+	if p := e.as(e.mgr, "GET", "/users/"+e.emp, nil).Body.String(); !strings.Contains(p, none) {
+		t.Error("Benutzerverwaltung sieht „– keine –“ bei einer Person mit Abteilung nicht")
+	}
 	page := e.as(e.lead, "GET", "/users/"+e.emp, nil).Body.String()
 	if strings.Contains(page, none) {
 		t.Error("Vorgesetzte bekommen „keine“ als Abteilung angeboten, obwohl die Person eine hat")
@@ -489,6 +493,10 @@ func TestUserTeamDepartment(t *testing.T) {
 		// „keine Abteilung“ setzt nur die Benutzerverwaltung (Entscheidung 05.12.2026): Vorgesetzte dürfen umsetzen, nie leeren
 		if w := way.send(e, e.lead, e.emp, url.Values{"department": {""}}); !strings.Contains(refused(w), "Benutzerverwaltung") || deptOf(e.emp) != own {
 			t.Errorf("%s: Abteilung leeren muss abgelehnt werden: %q, Abteilung %q", way.name, refused(w), deptOf(e.emp))
+		}
+		// nur Leerzeichen zählt als leer
+		if w := way.send(e, e.lead, e.emp, url.Values{"department": {"   "}}); !strings.Contains(refused(w), "Benutzerverwaltung") || deptOf(e.emp) != own {
+			t.Errorf("%s: Abteilung aus Leerzeichen muss abgelehnt werden: %q, Abteilung %q", way.name, refused(w), deptOf(e.emp))
 		}
 		// hat die Person schon keine Abteilung, bleibt „keine“ als unveränderter Zustand möglich
 		set(e.emp, "")

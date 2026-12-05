@@ -2223,5 +2223,5 @@
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "The account no longer exists. Nothing was saved.",
  "Bis jetzt nicht gebucht": "Not booked so far",
  "Verworfen – wird nicht mehr gebucht": "Discarded – will no longer be booked",
- "Eine Person ohne Abteilung setzt nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved."
+ "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved."
 }

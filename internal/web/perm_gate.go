@@ -402,7 +402,8 @@ var gateRules = []gateRule{
 	gr(wPost, "infrastructure.edit", "", false, apiV1+`/infrastructure/?$`),
 	gr(wPost, "infrastructure.edit", "infrastructure", false, apiV1+`/infrastructure`+gID+gEnd),
 	// ── Kostenstellen über die Schnittstelle: anlegen, ändern und deaktivieren wie in den Stammdaten
-	// (seit 0.82.110 auch das Anlegen; die Auswahl „Kostenstelle“ zeigt „Neu“ nur mit dem Recht) ──
+	// (seit 0.82.110 auch das Anlegen; die Auswahl „Kostenstelle“ zeigt „Neu“ nur mit dem Recht). Ersatzrecht
+	// system.manage_roles über gateAltPerms – wie die Anzeige CanCostCenters (handler.go) ──
 	gr(wPost, permCostCenters, "", false, apiV1+`/costcenters/?$`),
 	gr("POST DELETE", permCostCenters, "", false, apiV1+`/costcenters/[^/]+/?$`),
 	// ── Schichten über die Schnittstelle (Abwesenheit beantragen prüft der Handler) ──

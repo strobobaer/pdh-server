@@ -13,7 +13,6 @@ im Kapitel „Versionen & Updates“ an.
 ## [0.82.110] – 2026-12-05
 
 ### Geändert
-- Vorgesetzte dürfen Mitarbeitende weiter in eine andere Abteilung umsetzen, aber nicht mehr auf „keine Abteilung“ – das tut nur die Benutzerverwaltung; das Formular bietet „keine“ nur an, wenn die Person schon keine Abteilung hat.
 - Das Plus-Zeichen neben der Kostenstellen-Auswahl („Neue Kostenstelle anlegen“) erscheint nur noch mit dem Recht „Kostenstellen verwalten“.
 
 ### Behoben
@@ -22,6 +21,7 @@ im Kapitel „Versionen & Updates“ an.
 - Vorgesetzte ohne Benutzerverwaltung bekommen auf der Seite ihrer Mitarbeitenden keine Fehlermeldung mehr, weil der Reiter „Feldsätze“ ohne Recht nicht mehr abgefragt wird.
 
 ### Sicherheit
+- Vorgesetzte dürfen Mitarbeitende weiter in eine andere Abteilung umsetzen, aber nicht mehr auf „keine Abteilung“ – das tut nur die Benutzerverwaltung; das Formular bietet „keine“ nur an, wenn die Person schon keine Abteilung hat.
 - Neue Kostenstellen lassen sich über die Schnittstelle nur noch mit dem Recht „Kostenstellen verwalten“ anlegen; bisher konnte es jede angemeldete Person.
 
 ## [0.82.108] – 2026-12-05

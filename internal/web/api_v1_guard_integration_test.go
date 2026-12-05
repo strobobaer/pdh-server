@@ -70,6 +70,22 @@ func TestAPIV1CostCenters(t *testing.T) {
 	e.want("mit Recht ändern", e.call("POST", "/costcenters/"+id, boss, e.roleTech, `{"number":"`+no+`","name":"Neu"}`), http.StatusOK)
 }
 
+// Ersatzrecht: „Rollen verwalten“ genügt wie in der Anzeige (CanCostCenters) und den Stammdaten (gateAltPerms).
+func TestAPIV1CostCentersAltPerm(t *testing.T) {
+	e := newAPIEnv(t)
+	roles := e.user("apiroles", e.roleTech, false)
+	e.grant(roles, "system.manage_roles", "", true)
+	e.warm()
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM cost_centers WHERE created_by = $1::uuid`, roles)
+	})
+	no := "R" + e.sfx
+	if len(no) > 18 {
+		no = no[:18]
+	}
+	e.want("Rollen verwalten legt an", e.call("POST", "/costcenters", roles, e.roleTech, `{"number":"`+no+`","name":"Ersatz"}`), http.StatusCreated)
+}
+
 func TestAPIV1InfrastructureDepartment(t *testing.T) {
 	e := newAPIEnv(t)
 	mine, other := e.dept("apimein"), e.dept("apifremd")

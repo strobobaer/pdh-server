@@ -258,22 +258,21 @@ func (h *Handler) saveTeamProfile(r *http.Request, u *users.User) error {
 			set(k, "", v == "on")
 		}
 	}
-	// Abteilung: leer, unverändert oder eine vorhandene aktive. Geschrieben wird die Kennung – der Name würde
+	// Abteilung: unverändert oder eine vorhandene aktive; leer („keine Abteilung“) nur über die Benutzerverwaltung,
+	// hier abgelehnt (die Eingabe ist getrimmt, Leerzeichen zählen als leer). Geschrieben wird die Kennung – der Name würde
 	// am Datenbank-Auslöser (Migration 084) eine neue Abteilung anlegen.
 	if name, ok := sent("department"); ok && !strings.EqualFold(name, strings.TrimSpace(dept)) {
 		to := ""
 		if name == "" { // „keine Abteilung“ setzt nur die Benutzerverwaltung (Entscheidung 05.12.2026)
 			h.logTeamDenied(r, u.ID, "Abteilung leeren")
-			return &teamError{http.StatusForbidden, tr(lang, "Eine Person ohne Abteilung setzt nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert."), ""}
+			return &teamError{http.StatusForbidden, tr(lang, "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert."), ""}
 		}
-		if name != "" {
-			err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE active AND lower(name) = lower($1)`, name).Scan(&to)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return &teamError{http.StatusBadRequest, tr(lang, "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.", name), ""}
-			}
-			if err != nil {
-				return internal(err)
-			}
+		err := tx.QueryRow(ctx, `SELECT id::text FROM departments WHERE active AND lower(name) = lower($1)`, name).Scan(&to)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &teamError{http.StatusBadRequest, tr(lang, "Die Abteilung „%s“ gibt es nicht. Bitte eine vorhandene wählen. Es wurde nichts gespeichert.", name), ""}
+		}
+		if err != nil {
+			return internal(err)
 		}
 		if h.teamMoveGivesAccess(r, deptID, to) {
 			h.logTeamDenied(r, u.ID, "Abteilung")
