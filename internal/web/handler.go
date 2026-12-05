@@ -81,6 +81,9 @@ type BaseData struct {
 	// RecReopen: Adresse des Fensters „Aus dem Archiv zurückholen“ (record_reopen.go),
 	// nur wenn der Vorgang archiviert ist und die Person ihn zurückholen darf.
 	RecReopen string
+	// RecOpenAgain: Adresse für „Wieder öffnen“ (record_open_again.go), nur an erledigten, nicht
+	// archivierten Störungen und Aufgaben, die die Person bearbeiten darf.
+	RecOpenAgain string
 	// Material: was die Person am gezeigten Vorgang mit Material tun darf (record_material.go)
 	Material materialView
 
@@ -855,6 +858,7 @@ func (h *Handler) Routes() chi.Router {
 	// Aus dem Archiv zurückholen (record_reopen.go): Fenster und Ausführung; Recht in gateRules
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
+	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
 	r.Get("/records/fields/{module}/{id}", h.RecordFieldsWeb)
@@ -3140,6 +3144,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "fault", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.RecOpenAgain = h.openAgainFor(r, "fault", id, !closedStatus[data.Fault.Status], data.RecArchived)
 	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)

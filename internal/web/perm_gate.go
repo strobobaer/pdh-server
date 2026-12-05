@@ -429,6 +429,9 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.reopen", "maintenance_task", false, `^/records/maintenance_task`+gID+`/reopen$`),
 	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
 	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
+	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
+	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
+	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
 	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)

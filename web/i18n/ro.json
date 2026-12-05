@@ -2162,5 +2162,10 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Nu s-a șters – aici mai există stoc: %s. Mai întâi transferă sau scoate stocul.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Autentificarea a expirat. Autentifică-te din nou sau redeschide asistentul.",
  "Die reservierten Teile konnten nicht geladen werden.": "Piesele rezervate nu au putut fi încărcate.",
- "Erneut laden": "Încarcă din nou"
+ "Erneut laden": "Încarcă din nou",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "Comanda este finalizată – pentru ea se mai poate doar returna material.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Cazul este finalizat – pentru completări redeschideți-l mai întâi.",
+ "Der Vorgang ist nicht erledigt.": "Cazul nu este finalizat.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Cazul este închis de mai mult de 90 de zile – returnarea nu mai este posibilă.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Fără permisiune: nu aveți voie să editați acest caz."
 }

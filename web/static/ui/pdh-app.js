@@ -1514,10 +1514,24 @@ window.pdhLoadSortable = function (url, cb) {
       })
       .catch(function () { window.alert(T('Fehler')); });
   };
+  // Wieder öffnen (record_open_again.go): erledigte, nicht archivierte Störung oder Aufgabe. Warum es
+  // nicht ging, zeigt die Statusleiste von selbst (pdhShowRefusal).
+  window.pdhOpenAgain = function (url, btn) {
+    if (!/^\/records\/[a-z_]+\/[0-9a-fA-F-]{36}\/open-again$/.test(url || '') || (btn && btn.disabled)) return;
+    if (btn) btn.disabled = true;
+    fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (j) {
+        if (j && j.success && /^\/[^/]/.test(j.url || '')) location.href = j.url;
+        else if (btn) btn.disabled = false;
+      });
+  };
   document.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest ? e.target.closest('[data-reopen]') : null;
+    var b = e.target && e.target.closest ? e.target.closest('[data-reopen],[data-open-again]') : null;
     if (!b) return;
     e.preventDefault();
-    window.pdhReopen(b.getAttribute('data-reopen'));
+    if (b.hasAttribute('data-open-again')) window.pdhOpenAgain(b.getAttribute('data-open-again'), b);
+    else window.pdhReopen(b.getAttribute('data-reopen'));
   });
 })();

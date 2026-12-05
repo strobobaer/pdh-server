@@ -2162,5 +2162,10 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Silinmedi – burada hâlâ stok var: %s. Önce taşı veya çıkışını yap.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Oturumun süresi doldu. Lütfen yeniden oturum aç ya da asistanı yeniden aç.",
  "Die reservierten Teile konnten nicht geladen werden.": "Ayrılan parçalar yüklenemedi.",
- "Erneut laden": "Yeniden yükle"
+ "Erneut laden": "Yeniden yükle",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "İş emri tamamlandı – bunun için yalnızca malzeme iade edilebilir.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "Kayıt tamamlandı – ekleme yapmak için önce yeniden açın.",
+ "Der Vorgang ist nicht erledigt.": "Kayıt tamamlanmamış.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Kayıt 90 günden uzun süre önce kapatıldı – iade artık mümkün değil.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Yetki yok: bu kaydı düzenleyemezsiniz."
 }

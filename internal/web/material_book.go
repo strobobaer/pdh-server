@@ -99,6 +99,7 @@ type MaterialBookData struct {
 	Storages            []partnerOption // alle Lagerorte (Zugang, Rückgabe, Korrektur)
 	Target              string          // record | infra
 	RefValue, RefLabel  string
+	RefNote             string // warum der Vorgang aus der Adresse kein Bezug ist
 	Infra, InfraLabel   string
 	Reference, Notes    string
 	Reason, ReasonText  string
@@ -253,8 +254,12 @@ func (h *Handler) MaterialBookPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if ref := q.Get("ref"); ref != "" {
 		if kind, rid, ok := strings.Cut(ref, ":"); ok {
-			if label, err := h.bookRefLabel(ctx, kind, rid, d.Art == "return"); err == nil && h.recordInScope(ctx, h.requestScope(r), kind, rid) {
-				d.RefValue, d.RefLabel = ref, label
+			if label, err := h.bookRefLabel(ctx, kind, rid, d.Art == "return"); h.recordInScope(ctx, h.requestScope(r), kind, rid) {
+				if err == nil {
+					d.RefValue, d.RefLabel = ref, label
+				} else {
+					d.RefNote = h.bookRefNote(ctx, d.Lang, kind, rid, d.Art == "return")
+				}
 			}
 		}
 	}
@@ -514,6 +519,29 @@ func (h *Handler) bookRefLabel(ctx context.Context, kind, id string, returning b
 		return k.Label + ": " + title, nil
 	}
 	return "", errors.New("Unbekannte Vorgangsart")
+}
+
+// bookRefNote: warum der Vorgang aus der Adresse nicht als Bezug übernommen ist ("" = es gibt ihn nicht).
+func (h *Handler) bookRefNote(ctx context.Context, lang, kind, id string, returning bool) string {
+	for _, k := range bookingRefKinds {
+		if k.Kind != kind || !isUUIDString(id) {
+			continue
+		}
+		var archived bool
+		if h.db.QueryRow(ctx, `SELECT r.archived_at IS NOT NULL FROM `+k.Table+` r WHERE r.id = $1::uuid`, id).Scan(&archived) != nil {
+			return ""
+		}
+		switch {
+		case returning:
+			return tr(lang, "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.")
+		case archived:
+			return tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")
+		case kind == "maintenance_task": // geht nur aus dem Archiv wieder auf
+			return tr(lang, "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.")
+		}
+		return tr(lang, "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.")
+	}
+	return ""
 }
 
 // bookTarget: geprüfter Bezug einer Buchung.

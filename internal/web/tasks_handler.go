@@ -151,6 +151,7 @@ func (h *Handler) TaskDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "task", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "task", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.RecOpenAgain = h.openAgainFor(r, "task", id, data.Task.CanResolve, data.RecArchived)
 	data.Material = h.materialView(r, "task", id)
 	h.attachWorkTree(r, &data.BaseData, "task", workSel{ID: id, InfraID: data.Task.InfraID, Open: data.Task.CanResolve, Archived: data.RecArchived}, nil) // nur im neuen Rahmen
 	h.render(w, "task_detail", data)

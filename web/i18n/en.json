@@ -2162,5 +2162,10 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Not deleted – there is still stock here: %s. Transfer or book it out first.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Your sign-in has expired. Please sign in again or reopen the assistant.",
  "Die reservierten Teile konnten nicht geladen werden.": "The reserved parts could not be loaded.",
- "Erneut laden": "Load again"
+ "Erneut laden": "Load again",
+ "Der Auftrag ist erledigt – dafür lässt sich nur noch Material zurückgeben.": "The job is done – you can only return material for it.",
+ "Der Vorgang ist erledigt – zum Nachtragen erst wieder öffnen.": "The case is done – reopen it first to add something.",
+ "Der Vorgang ist nicht erledigt.": "The case is not done.",
+ "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "The case was closed more than 90 days ago – a return is no longer possible.",
+ "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "No permission: you may not edit this case."
 }

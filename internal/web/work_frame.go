@@ -447,6 +447,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 	case setupRef:
 		out.Delete = act(can(permSetupAdmin), why(permSetupAdmin), "/setup/"+id+"/delete-web")
 	}
+	if openAgainKinds[k.Key] && !in.Open && !in.Archived {
+		out.OpenAgain = act(editOK, why(edit), openAgainURL(k.Key, id))
+	}
 	if in.Archived {
 		greyArchived(&out, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen."))
 		if in.ReopenURL != "" { // die einzige Funktion an einem archivierten Vorgang (record_reopen.go)

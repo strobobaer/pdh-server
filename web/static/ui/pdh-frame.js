@@ -112,6 +112,8 @@
     'rec-post': function (arg, el) { recPost(arg, el && el.dataset ? el.dataset.ribbonConfirm : ''); },
     // Aus dem Archiv zurückholen: Fenster vom Server (pdh-app.js, record_reopen.go)
     'rec-reopen': function (arg) { if (typeof window.pdhReopen === 'function') window.pdhReopen(arg); },
+    // erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go)
+    'rec-open-again': function (arg, el) { withGuard(function () { if (typeof window.pdhOpenAgain === 'function') window.pdhOpenAgain(arg, el); }); },
     // Lagerseiten (stock_ribbon.go): Formular per Kennung zeigen, Lagerort verschieben
     'show': function (arg) { showEl(arg); },
     'tree-move': function (arg) {

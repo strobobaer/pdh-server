@@ -8,6 +8,7 @@
     {{if .CanMovements}}<a class="btn btn-small" href="/inventory/movements"><i class="ti ti-history" aria-hidden="true"></i> {{t "Lagerbewegungen"}}</a>{{end}}
   </div>
   {{template "mb-top" .}}
+  {{with .RefNote}}<div class="w11-infobar warning" role="note" id="mb-refnote">{{.}}</div>{{end}}
 
   <form method="post" action="/inventory/book" id="mb-form" autocomplete="off">
     <input type="hidden" name="once" value="{{.Once}}">

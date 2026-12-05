@@ -475,6 +475,7 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
 
 {{/* „Durchfuehren“-Karte oben auf der Detailseite – wie beim Wartungsauftrag.
      (dict "Kind" "ticket" "ID" … "Open" bool "Title" … "Label" … "Icon" … "Due" … "DoneTitle" … "Base" "/tickets" "Archived" bool)
+     "OpenAgain" (Störung, Aufgabe): Adresse für „Wieder öffnen“, leer = keine Taste.
      Abgeschlossen: Verweis auf „Erledigt“ (?view=done), archiviert auf „Archiv“ (0.82.102 –
      Erledigtes wird erst nach der eingestellten Frist archiviert). */}}
 {{define "work-do"}}
@@ -491,7 +492,8 @@ a.wa-grp-n:hover{color:var(--accent);border-color:var(--accent)}
   <div class="md-done-head"><i class="ti ti-circle-check"></i>
     {{if .Archived}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie und im Archiv."}}</span></div>
     <a class="btn" href="{{.Base}}?view=archive"><i class="ti ti-archive"></i> {{t "Archiv"}}</a>
-    {{else}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar."}}</span></div>
+    {{else}}<div><b>{{.DoneTitle}}</b><span>{{t "Lösung, Material und Zeit stehen in der Historie. Bis zum automatischen Archivieren bleibt der Vorgang unter „Erledigt“ bearbeitbar."}}</span></div>{{with .OpenAgain}}
+    <button type="button" class="btn" data-open-again="{{.}}"><i class="ti ti-restore"></i> {{t "Wieder öffnen"}}</button>{{end}}
     <a class="btn" href="{{.Base}}?view=done"><i class="ti ti-circle-check"></i> {{t "Erledigt"}}</a>{{end}}
   </div>
 </div>
