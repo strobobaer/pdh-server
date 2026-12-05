@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task.
+>
+> **Bauweise (vom Anwender entschieden, 05.12.2026):** mit Subagenten nach superpowers:subagent-driven-development.
 
 **Voraussetzung: 0.82.112 auf main** („Anmeldung absichern“: `auth_nets.go`, `auth_check.go`, `auth_card.go`,
 `auth_throttle.go`, Migration `255_auth_origin`). Vorher nicht beginnen. Versions- und Migrationsnummern sind
@@ -257,6 +259,7 @@ type saverProfile struct {
 var saverViewPerms = []string{"faults.view", "tickets.view", "setup.view", "downtime.view", "shifts.view",
 	"maintenance.view", "tasks.view", "projects.view", "statistics.view"}
 var errSaverDefault = errors.New("Das Vorgabe-Profil kann nicht gelöscht werden.")
+var errSaverDefaultDept = errors.New("Das Vorgabe-Profil hat keine Abteilung.")
 var errSaverUser = errors.New("Dieser Benutzer gehört zu einem Bildschirmschoner-Profil und wird dort verwaltet.")
 func (h *Handler) listSaverProfiles(ctx context.Context) ([]saverProfile, error)
 func (h *Handler) saverProfileByID(ctx context.Context, id string) (saverProfile, error)
@@ -327,6 +330,18 @@ func TestSaverProfileLifecycle(t *testing.T) {
 	if err := h.deleteSaverProfile(e.ctx, def.ID, admin); !errors.Is(err, errSaverDefault) {
 		t.Fatalf("Vorgabe löschen: %v, want errSaverDefault", err)
 	}
+	// Vorgabe: nie eine Abteilung (vom Anwender entschieden), Umbenennen erlaubt
+	if err := h.updateSaverProfile(e.ctx, def.ID, def.Name, d1, admin); !errors.Is(err, errSaverDefaultDept) {
+		t.Fatalf("Vorgabe mit Abteilung: %v, want errSaverDefaultDept", err)
+	}
+	if n := mustInt(e, `SELECT count(*) FROM screensaver_profiles WHERE id = $1::uuid AND department_id IS NULL`, def.ID); n != 1 {
+		t.Fatal("Vorgabe hat eine Abteilung bekommen")
+	}
+	if n := mustInt(e, `SELECT count(*) FROM user_permissions WHERE user_id = $1::uuid`, def.SystemUserID); n != 0 {
+		t.Fatalf("Schoner-Benutzer der Vorgabe hat %d Rechte", n)
+	}
+	e.must(h.updateSaverProfile(e.ctx, def.ID, "Allgemein "+e.sfx, "", admin))
+	e.must(h.updateSaverProfile(e.ctx, def.ID, def.Name, "", admin))
 }
 
 func TestSaverUserGuard(t *testing.T) {
@@ -396,7 +411,7 @@ func TestSaverUserGuard(t *testing.T) {
     Rolle `bildschirmschoner`, `is_system_user`, `active`), Profil einfügen, bei Abteilung die neun Rechte aus
     `saverViewPerms` als `user_permissions(granted=true, department_id=$dept)` eintragen. Name leer oder über 100
     Zeichen → `database.UserError`-taugliche Meldung „Name 1–100 Zeichen“; doppelter Name → „Name schon vergeben“.
-  - `updateSaverProfile`: in einer Transaktion Name/Abteilung setzen, Nachname des Benutzers nachziehen; bei
+  - `updateSaverProfile`: Vorgabe-Profil mit `deptID != ""` → `errSaverDefaultDept` (nichts geändert); sonst in einer Transaktion Name/Abteilung setzen, Nachname des Benutzers nachziehen; bei
     geänderter Abteilung `DELETE FROM user_permissions WHERE user_id=$1 AND granted`, danach die Rechte aus
     `saverViewPerms`, für die kein Verbot (`granted=false`) besteht, neu in der Abteilung eintragen.
   - `deleteSaverProfile`: Vorgabe → `errSaverDefault`; sonst Geräte `UPDATE … SET profile_id = <Vorgabe>`,
@@ -808,7 +823,9 @@ hat einen Eintrag mit `ref_type = 'screensaver'`; als Benutzer ohne `system.ui_d
     von `pdh-boot`.
   - Karte `screensaver_card.gohtml` auf der Gestaltungsseite: Ein/Aus, Wartezeit, Sperre hält höchstens, Ausweis gilt
     höchstens, Bildschirm wach halten; Tabelle der Profile (Name, Abteilung, Geräte, Vorgabe) mit Anlegen/Ändern/
-    Löschen; Tabelle der Geräte (Name, Profil-Auswahl, zuletzt gesehen, Entfernen). Nur Werte aus `tokens.css`.
+    Löschen – die Vorgabe zeigt kein Abteilungsfeld und keinen Löschknopf, nur „Umbenennen“ und den Hinweis „ohne
+    Abteilung: zeigt nur Folien ohne Daten“; `SaverProfileSave` reicht eine mitgeschickte Abteilung an
+    `updateSaverProfile` durch, der Server lehnt sie mit `errSaverDefaultDept` ab (409); Tabelle der Geräte (Name, Profil-Auswahl, zuletzt gesehen, Entfernen). Nur Werte aus `tokens.css`.
   - Gate: alle fünf Routen `gr("POST", permUIDefaults, "", false, …)` mit `gateEverywhere`. Jede Änderung
     `addHistory` mit `ref_type` `screensaver` bzw. `screensaver_profile`/`screensaver_device`.
   - Handbuch, Kapitel `admin`: Rechte `screensaver.release`, `screensaver.assign`; Kapitel `infobildschirm`:
@@ -1634,13 +1651,14 @@ Erwartet: grün bis auf die in AGENTS.md als bekannt rot geführten Tests (Liste
 4. **Abteilungswechsel eines Profils:** alle Erlaubnisse wandern in die neue Abteilung; eine von Hand gesetzte
    Eingrenzung auf eine Unterabteilung geht dabei verloren, Verbote bleiben. Ohne Abteilung werden die Erlaubnisse
    gelöscht.
-5. **Die Vorgabe „Allgemein“ darf eine Abteilung bekommen** (umbenennen ja, löschen nein). Ohne Abteilung zeigt sie
-   nur Folien ohne Daten.
+5. **Vom Anwender entschieden (05.12.2026):** Die Vorgabe „Allgemein“ hat **immer keine Abteilung** – kein Feld
+   dafür, der Server lehnt eine Abteilung ab (`errSaverDefaultDept`, Test in Aufgabe 2); umbenennen ja, löschen
+   nein. Nicht zugeordnete Geräte zeigen damit nur Folien ohne Daten.
 6. **`is_global` einer Abteilung erweitert den Schoner nicht**; `DeptLimit` = aktive Profil-Abteilung samt aktiven
    Unterabteilungen (Tiefe 50).
 7. **Leere Datenfolien entfallen** beim Schoner (eine Vorgänge-Folie ohne erlaubte Anlage zeigt nicht „0 offen“);
    Terminals behalten ihr heutiges Verhalten.
-8. **Neue Folien starten unfreigegeben**, auch wenn der Anlegende das Freigabe-Recht hat; **Speichern ohne
+8. **Vom Anwender entschieden (05.12.2026):** **Neue Folien starten unfreigegeben**, auch wenn der Anlegende das Freigabe-Recht hat; **Speichern ohne
    Freigabe-Recht nimmt die Freigabe zurück** (sonst könnte jemand eine freigegebene Folie mit anderem Inhalt füllen).
 9. **Wartezeit im Browser = min(Schoner-Wartezeit, Auto-Logout)**; bei eingeschaltetem Schoner übernimmt er den
    Auto-Logout (dessen Ausnahme für Admin-Werkzeuge bleibt), `pdh-app.js` zeigt dann kein „Anmeldung abgelaufen“.
@@ -1663,13 +1681,12 @@ Erwartet: grün bis auf die in AGENTS.md als bekannt rot geführten Tests (Liste
     ein gekoppelter PC später mit dem Systembenutzer seines Profils rechnet; `saverPassFrom` und `saverProfileFor`
     hängen nicht am Browser-Rahmen.
 
-## Für den Anwender
+## Vom Anwender entschieden (05.12.2026)
 
-Nichts zwingend. Zur Kenntnis (Bestätigung genügt, sonst ändern):
-
-- Festlegung 5: Darf die Vorgabe „Allgemein“ eine Abteilung bekommen? Geplant: ja – dann zeigen alle nicht
-  zugeordneten PCs Daten dieser Abteilung. Alternative: Vorgabe immer ohne Abteilung.
-- Festlegung 8: Eine Änderung durch jemanden ohne Freigabe-Recht nimmt die Freigabe der Folie zurück.
+- Festlegung 5: Die Vorgabe „Allgemein“ hat immer keine Abteilung; nicht zugeordnete Geräte zeigen nur Folien ohne
+  Daten.
+- Festlegung 8: Speichert jemand ohne Freigabe-Recht eine Folie, fällt die Freigabe weg.
+- Bauweise: mit Subagenten (superpowers:subagent-driven-development), Aufgabe für Aufgabe.
 
 ## Selbstprüfung
 
