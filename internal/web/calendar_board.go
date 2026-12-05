@@ -549,13 +549,18 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		}
 	}
 	if d.Show["obligation"] {
-		if rs, err := h.db.Query(ctx, `SELECT o.infrastructure_id::text, o.title, COALESCE(i.name, ''), COALESCE(o.responsible_to::text, ''), o.next_due
-			FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id WHERE o.next_due BETWEEN $1 AND $2`, from, to); err == nil {
+		sight, sargs, sightOK := h.obligationSight(r, "o", 2)
+		if !sightOK {
+			sight = "FALSE" // ohne Sicht keine Einträge (nie „alle“)
+		}
+		if rs, err := h.db.Query(ctx, `SELECT o.infrastructure_id::text, o.kind, o.title, COALESCE(i.name, ''), COALESCE(o.responsible_to::text, ''), o.next_due
+			FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id
+			WHERE o.next_due BETWEEN $1 AND $2 AND `+obligationNotSuperseded("o")+` AND `+sight, append([]any{from, to}, sargs...)...); err == nil {
 			for rs.Next() {
-				var infraID, title, infra, uid string
+				var infraID, kind, title, infra, uid string
 				var due time.Time
-				if rs.Scan(&infraID, &title, &infra, &uid, &due) == nil {
-					addItem("obligation", uid, title, "/infrastructure/"+infraID+"?tab=checks", "Prüfpflicht: "+title+" · "+infra, due)
+				if rs.Scan(&infraID, &kind, &title, &infra, &uid, &due) == nil {
+					addItem("obligation", uid, title, "/infrastructure/"+infraID+"?tab=checks", obligationKinds[kind]+": "+title+" · "+infra, due)
 				}
 			}
 			rs.Close()

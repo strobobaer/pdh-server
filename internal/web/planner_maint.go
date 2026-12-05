@@ -181,10 +181,10 @@ func (h *Handler) maintTab(r *http.Request) *maintTabData {
 		}
 	}
 	// Prüfpflichten der Anlagen
-	if h.hasPerm(r, "infrastructure.view") || h.hasPerm(r, "infrastructure.obligations") {
+	if sight, sargs, ok := h.obligationSight(r, "o", 2); ok {
 		if rows, err := h.db.Query(ctx, `SELECT o.infrastructure_id::text, o.title, COALESCE(i.name, ''), COALESCE(o.responsible_to::text, ''), o.next_due
 			FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id
-			WHERE o.next_due BETWEEN $1 AND $2 ORDER BY o.next_due`, first, end); err == nil {
+			WHERE o.next_due BETWEEN $1 AND $2 AND `+obligationNotSuperseded("o")+` AND `+sight+` ORDER BY o.next_due`, append([]any{first, end}, sargs...)...); err == nil {
 			for rows.Next() {
 				var it maintItem
 				var due time.Time

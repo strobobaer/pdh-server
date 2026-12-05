@@ -190,7 +190,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 	if stats, err := h.infra.GetStats(ctx); err == nil {
 		data.Stats = stats
 	}
-	data.DueObligations = h.dueObligations(ctx)
+	data.DueObligations = h.dueObligationsFor(r)
 	data.EasyTexts = h.easyTextCatalog(ctx)
 	if data.SetupView = h.setupCan(r, permSetupView, "") || h.setupCan(r, permSetupEdit, ""); data.SetupView {
 		data.SetupEdit = h.setupCan(r, permSetupEdit, "")

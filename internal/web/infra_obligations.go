@@ -225,9 +225,13 @@ func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView,
 }
 
 // dueObligations: überfällig oder im Erinnerungsvorlauf – für den Überblick.
+// Ersetzte Fassungen sind nie fällig. Ohne Rechteprüfung (Erinnerungen); für Anzeigen
+// dueObligationsFor (infra_obligation_sight.go).
 func (h *Handler) dueObligations(ctx context.Context) []obligationView {
-	return h.scanObligations(ctx, `o.next_due IS NOT NULL AND o.next_due - o.remind_days <= CURRENT_DATE AND i.active`)
+	return h.scanObligations(ctx, obligationDueCond)
 }
+
+const obligationDueCond = `o.next_due IS NOT NULL AND o.next_due - o.remind_days <= CURRENT_DATE AND i.active AND o.status <> 'superseded'`
 
 // ── Bearbeiten ───────────────────────────────────────────────
 
