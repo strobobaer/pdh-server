@@ -204,7 +204,7 @@ func TestInfraHistoryProjectsHidesWithoutView(t *testing.T) {
 	// Auswahl der Bezüge für einen neuen Kommentar
 	labels := func(u *users.User) string {
 		var s []string
-		for _, o := range p.h.infraCommentRefOptions(p.reqFor(u, "/"), p.infraA) {
+		for _, o := range p.h.infraCommentRefOptions(p.reqFor(u, "/"), p.infraA, p.h.infraHistorySightOf(p.reqFor(u, "/"))) {
 			s = append(s, o.Label)
 		}
 		return strings.Join(s, "|")

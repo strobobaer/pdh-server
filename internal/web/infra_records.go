@@ -40,11 +40,7 @@ func infraRecordsCTE() string {
 		return `CASE WHEN archived_at IS NOT NULL OR ` + k[kind].DoneCond + ` THEN ` + k[kind].ClosedExpr + ` END`
 	}
 	return `
-WITH RECURSIVE` + infraScopeCTE + `,
-free AS MATERIALIZED (
-	SELECT s.id FROM scope s LEFT JOIN infrastructure_department d ON d.infrastructure_id = s.id
-	 WHERE d.department_id IS NULL OR d.department_id::text = ANY($9)
-),
+WITH RECURSIVE` + infraScopeCTE + `,` + scopeFreeCTE("scope", 9) + `,
 recs AS (
 	SELECT 'fault'::text AS kind, id::text AS id, title::text AS title, ` + state("fault") + ` AS state,
 	       ` + closed("fault") + ` AS closed_at, created_at AS at, assigned_to AS who_id, '' AS who, '/faults/' || id AS url
@@ -99,8 +95,22 @@ SELECT p.kind, p.id, p.title, p.state, p.closed_at, p.at,
 // eingeschränkt) wie scopeCond: Anlage ohne Abteilung, in einer erlaubten oder beteiligt. Die
 // Abteilungen der Anlagen stehen einmal in „free“ – je Zeile nachgesehen dauerte es bei 3000
 // Vorgängen fast eine Sekunde.
-func recScope(kind, alias string) string {
-	return "(NOT $10::bool OR " + alias + ".infrastructure_id IN (SELECT id FROM free) OR " + scopePeople(scopeTables[kind], alias, 8) + ")"
+func recScope(kind, alias string) string { return recScopeAt(kind, alias, 8, 10) }
+
+// recScopeAt: dieselbe Bedingung mit frei gewählten Platzhaltern ($pUser Benutzer, $pScoped
+// eingeschränkt) – auch für die Anlagen-Historie. Erlaubte Anlagen stehen in der CTE „free“.
+func recScopeAt(kind, alias string, pUser, pScoped int) string {
+	return fmt.Sprintf("(NOT $%d::bool OR %s.infrastructure_id IN (SELECT id FROM free) OR %s)",
+		pScoped, alias, scopePeople(scopeTables[kind], alias, pUser))
+}
+
+// scopeFreeCTE: CTE „free“ – die Anlagen aus src ohne Abteilung oder in einer erlaubten ($pDeps).
+func scopeFreeCTE(src string, pDeps int) string {
+	return fmt.Sprintf(`
+free AS MATERIALIZED (
+	SELECT s.id FROM %s s LEFT JOIN infrastructure_department d ON d.infrastructure_id = s.id
+	 WHERE d.department_id IS NULL OR d.department_id::text = ANY($%d)
+)`, src, pDeps)
 }
 
 // infraRecordsMark: Seitenmarke „Zeitpunkt|Art|Kennung“ der letzten gezeigten Zeile.
