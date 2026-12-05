@@ -136,13 +136,14 @@ func TestCompletionStepConflict409(t *testing.T) {
 	if w, out := e.stepPost(other, id, map[string]any{"done": false, "version": 1}); w.Code != 200 || dataOf(out)["version"] != float64(2) {
 		t.Fatalf("mit neuem Stand: %d %s", w.Code, w.Body.String())
 	}
-	// ohne Stand (vor dem Update geöffnete Seite): Den Wert einer anderen Person überschreibt der Assistent nicht
-	// still – 409 mit dem jetzigen Stand; die eigene Berichtigung ohne Stand geht wie bisher
-	if w, out := e.stepPost(e.uid, id, map[string]any{"done": true}); w.Code != 409 || out["conflict"] != true || dataOf(out)["version"] != float64(2) {
-		t.Fatalf("ohne Stand, Wert einer anderen Person: %d %s", w.Code, w.Body.String())
+	// ohne Stand (vor dem Update geöffnete Seite): Ein leerer Punkt nimmt den Wert an, auch wenn ihn vorher
+	// eine andere Person geleert hat; den Wert oder Haken einer anderen Person überschreibt der Assistent nicht
+	// still – 409 mit dem jetzigen Stand (die eigene Berichtigung ohne Stand prüft der Modultest).
+	if w, out := e.stepPost(e.uid, id, map[string]any{"done": true}); w.Code != 200 || dataOf(out)["version"] != float64(3) {
+		t.Fatalf("ohne Stand, leerer Punkt: %d %s", w.Code, w.Body.String())
 	}
-	if w, out := e.stepPost(other, id, map[string]any{"done": true}); w.Code != 200 || dataOf(out)["version"] != float64(3) {
-		t.Fatalf("ohne Stand, eigener Wert: %d %s", w.Code, w.Body.String())
+	if w, out := e.stepPost(other, id, map[string]any{"done": false}); w.Code != 409 || out["conflict"] != true || dataOf(out)["version"] != float64(3) {
+		t.Fatalf("ohne Stand, Haken einer anderen Person: %d %s", w.Code, w.Body.String())
 	}
 
 	// erledigt, nicht archiviert: nachtragen geht (Wert und Foto), veralteter Stand gibt 409 wie bei offenen

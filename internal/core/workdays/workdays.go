@@ -7,6 +7,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -95,6 +96,21 @@ func GermanHolidays(y int, state string) map[string]string {
 // im Zeitraum, Datum → Bezeichnung. Ohne Datenbank nur bundesweite
 // Feiertage; ein Lesefehler bei der Betriebsruhe lässt nur die Feiertage.
 func FreeDays(ctx context.Context, db *pgxpool.Pool, from, to time.Time) map[string]string {
+	if db == nil {
+		return FreeDaysQ(ctx, nil, from, to)
+	}
+	return FreeDaysQ(ctx, db, from, to)
+}
+
+// Querier: Pool oder Transaktion. Unter gehaltenen Sperren mit der Transaktion lesen – eine zweite
+// Verbindung aus dem Pool könnte warten, bis eine Anfrage fertig ist, die auf genau diese Sperren wartet.
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+// FreeDaysQ: wie FreeDays über db (nil = ohne Datenbank).
+func FreeDaysQ(ctx context.Context, db Querier, from, to time.Time) map[string]string {
 	state := ""
 	if db != nil {
 		var v string
@@ -155,9 +171,16 @@ func BackWorkdays(day time.Time, n int, free map[string]string) time.Time {
 // LeadDay: Termin day minus n Arbeitstage; lädt dafür die freien Tage der
 // zurückliegenden (2n+30) Tage.
 func LeadDay(ctx context.Context, db *pgxpool.Pool, day time.Time, n int) time.Time {
+	if db == nil {
+		return LeadDayQ(ctx, nil, day, n)
+	}
+	return LeadDayQ(ctx, db, day, n)
+}
+
+// LeadDayQ: wie LeadDay, liest über q (z. B. die Transaktion, die Sperren hält).
+func LeadDayQ(ctx context.Context, q Querier, day time.Time, n int) time.Time {
 	if n < 0 {
 		n = 0
 	}
-	free := FreeDays(ctx, db, day.AddDate(0, 0, -(2*n+30)), day)
-	return BackWorkdays(day, n, free)
+	return BackWorkdays(day, n, FreeDaysQ(ctx, q, day.AddDate(0, 0, -(2*n+30)), day))
 }

@@ -4,9 +4,13 @@ package maintenance
 
 import (
 	"context"
+	"errors"
+	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // waitsOnTaskLock: f läuft erst, nachdem holder (hält LockTask des Auftrags) fertig ist – vorher wartet f
@@ -180,5 +184,63 @@ func TestUpdatePlanAllOrNothing(t *testing.T) {
 	e.must(e.pool.QueryRow(context.Background(), `SELECT title FROM maintenance_tasks WHERE id = $1::uuid`, task).Scan(&title2))
 	if title2 != title {
 		t.Fatalf("Auftrag trotz abgelehnter Planänderung umbenannt: %q → %q", title, title2)
+	}
+}
+
+// Planänderung mit neuer Fälligkeit (Vorlauf, Feiertage, Jahresplan) nimmt keine zweite Verbindung: Mit einem
+// Pool aus genau einer Verbindung läuft sie zügig durch. Eine zweite Verbindung unter den gehaltenen Sperren
+// könnte warten, bis eine Anfrage fertig ist, die selbst auf diese Sperren wartet.
+func TestUpdatePlanSingleConnection(t *testing.T) {
+	e := newSyncEnv(t)
+	tpl, _ := e.list("Eine Verbindung", "Öl")
+	tpl2, _ := e.list("Eine Verbindung neu", "Filter")
+	planID, task := e.plan("Eine Verbindung", false, []PlanChecklistInput{{TemplateID: tpl}})
+	if _, err := e.repo.GenerateYearPlan(e.ctx, planID, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	t.Cleanup(one.Close)
+	p, err := e.repo.GetPlan(e.ctx, planID)
+	e.must(err)
+	next := time.Now().AddDate(0, 0, 14).Format("2006-01-02")
+	ctx, cancel := context.WithTimeout(e.ctx, 10*time.Second)
+	defer cancel()
+	start := time.Now()
+	err = NewRepository(one).UpdatePlan(ctx, planID, &PlanInput{Name: p.Name, InfrastructureID: e.infra,
+		IntervalUnit: p.IntervalUnit, IntervalCount: p.IntervalCount, NextDueAt: next,
+		Checklists: []PlanChecklistInput{{TemplateID: tpl}, {TemplateID: tpl2}}})
+	if err != nil || time.Since(start) > 5*time.Second {
+		t.Fatalf("Planänderung mit einer Verbindung: %v nach %s", err, time.Since(start).Round(time.Millisecond))
+	}
+	var dueAt time.Time
+	var upcoming string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT due_date, COALESCE(upcoming_from::text, '') FROM maintenance_tasks WHERE id = $1::uuid`,
+		task).Scan(&dueAt, &upcoming))
+	// Kalendertag in Ortszeit (due_date::date rechnete in der Zone der Datenbank-Sitzung)
+	if due := dueAt.Local().Format("2006-01-02"); due != next || upcoming == "" || upcoming > next {
+		t.Fatalf("Auftrag: fällig %s (erwartet %s), anstehend ab %q", due, next, upcoming)
+	}
+}
+
+// Kennung des Auftrags mit Leerzeichen am Rand: die Ansicht nimmt die bereinigte Kennung durchgängig; die
+// Schreibwege lehnen sie als unbekannten Auftrag ab – nie ein Datenbankfehler.
+func TestTaskIDPadded(t *testing.T) {
+	e := newSyncEnv(t)
+	tpl, _ := e.list("Rand", "Öl")
+	_, task := e.plan("Rand", false, []PlanChecklistInput{{TemplateID: tpl}})
+	view, err := e.svc.Steps(e.ctx, " "+task+" ")
+	if err != nil || len(view) != 1 {
+		t.Fatalf("Ansicht mit Leerzeichen: %v (%d Punkte)", err, len(view))
+	}
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: " " + task, StepRef: view[0].ID, Done: true, UserID: e.user})
+	if !errors.Is(err, ErrTaskNotFound) {
+		t.Fatalf("Speichern mit Leerzeichen: %v", err)
+	}
+	if err := e.repo.RemoveTemplateSteps(e.ctx, task+" ", tpl); !errors.Is(err, ErrTaskNotFound) {
+		t.Fatalf("Checkliste entfernen mit Leerzeichen: %v", err)
 	}
 }

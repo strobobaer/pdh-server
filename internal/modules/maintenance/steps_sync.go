@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -21,7 +20,9 @@ var ErrTaskNotFound = inputErr("Auftrag nicht gefunden")
 // Reihenfolge überall: erst diese Sperre, dann (falls nötig) die Person, dann Zeilen.
 // Wer mehrere Aufträge sperrt, nimmt sie nach Kennung sortiert (lockTasksTx).
 func LockTask(ctx context.Context, tx pgx.Tx, taskID string) error {
-	if !uuidRe.MatchString(strings.TrimSpace(taskID)) { // kaputte Kennung: unbekannter Auftrag, kein Datenbankfehler
+	// kaputte Kennung (auch mit Leerzeichen am Rand): unbekannter Auftrag, kein Datenbankfehler. Geprüft wird
+	// genau die Zeichenfolge, mit der der Aufrufer danach weiter abfragt – bereinigen könnte nur er selbst.
+	if !uuidRe.MatchString(taskID) {
 		return ErrTaskNotFound
 	}
 	// ::uuid::text: dieselbe Kennung in anderer Schreibweise ergibt dieselbe Sperre

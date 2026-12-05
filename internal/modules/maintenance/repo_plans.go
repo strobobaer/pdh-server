@@ -251,9 +251,14 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	var oldNext time.Time
 	var oldAssignee, oldGroup *string
 	var yearPlan, active bool
-	_ = tx.QueryRow(ctx, `SELECT interval_unit, interval_count, schedule_mode, next_due_at, assigned_to::text, assigned_group_id::text,
+	if err := tx.QueryRow(ctx, `SELECT interval_unit, interval_count, schedule_mode, next_due_at, assigned_to::text, assigned_group_id::text,
 		year_plan_at IS NOT NULL, active FROM maintenance_plans WHERE id = $1::uuid`, id).
-		Scan(&oldUnit, &oldCount, &oldMode, &oldNext, &oldAssignee, &oldGroup, &yearPlan, &active)
+		Scan(&oldUnit, &oldCount, &oldMode, &oldNext, &oldAssignee, &oldGroup, &yearPlan, &active); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return inputErr("Wartungsplan nicht gefunden")
+		}
+		return err
+	}
 	tag, err := tx.Exec(ctx, `
 		UPDATE maintenance_plans SET name=$2, description=$3, type=$4::maintenance_type, infrastructure_id=$5::uuid,
 			interval_type=$6::maintenance_interval, interval_days=$7, interval_unit=$8, interval_count=$9,
@@ -308,12 +313,16 @@ func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in 
 	}
 	if dueChanged { // „anstehend ab“ zum neuen Tag
 		var taskID string
-		if tx.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT due_manual LIMIT 1`, id).Scan(&taskID) == nil {
-			var lead *int
-			_ = tx.QueryRow(ctx, `SELECT lead_workdays FROM maintenance_plans WHERE id = $1::uuid`, id).Scan(&lead)
-			// OrderDay liest nur Feiertage und Einstellungen (eigene Verbindung, keine Sperren)
+		err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT due_manual LIMIT 1`, id).Scan(&taskID)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows): // kein offener Auftrag mit Termin vom Plan
+		case err != nil:
+			return err
+		default:
+			// Vorlauf wie eben gespeichert; Einstellungen und Feiertage über diese Transaktion – unter den
+			// gehaltenen Sperren nie eine zweite Verbindung aus dem Pool.
 			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET upcoming_from = $2::date WHERE id = $1::uuid`,
-				taskID, r.OrderDay(ctx, dayStart(*next), lead).Format("2006-01-02")); err != nil {
+				taskID, orderDayQ(ctx, tx, dayStart(*next), in.LeadWorkdays).Format("2006-01-02")); err != nil {
 				return err
 			}
 		}

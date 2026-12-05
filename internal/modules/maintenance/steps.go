@@ -395,7 +395,8 @@ func ParseStepRef(ref string) (planChecklistID, templateItemID string, ok bool) 
 // vorhandene Punkte behalten ihre Kennung, fehlende tragen ihre Vorschau-Kennung (StepRef), bis jemand den
 // ersten Punkt speichert. Zusatz-Checklisten stehen gespeichert dahinter.
 func (r *Repository) StepsView(ctx context.Context, taskID string) ([]*TaskStep, error) {
-	if !uuidRe.MatchString(strings.TrimSpace(taskID)) {
+	taskID = strings.TrimSpace(taskID) // nur lesend: die bereinigte Kennung gilt durchgängig
+	if !uuidRe.MatchString(taskID) {
 		return nil, ErrTaskNotFound
 	}
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -608,8 +609,8 @@ type StepSave struct {
 	Done                   bool
 	UserID                 string
 	Version                *int // Stand, auf dem die Eingabe beruht; nil = ohne Prüfung (ältere App, /api/v1)
-	// Strict: Ohne Version ist auch eine gespeicherte Kennung ein Konflikt, wenn zuletzt eine andere Person den
-	// Punkt gespeichert hat (Assistent der Oberfläche: dort fehlt die Version nur bei vor dem Update geöffneten
+	// Strict: Ohne Version ist auch eine gespeicherte Kennung ein Konflikt, wenn der Punkt einen Wert oder Haken
+	// einer anderen Person trägt (Assistent der Oberfläche: dort fehlt die Version nur bei vor dem Update geöffneten
 	// Seiten). App und /api/v1 bleiben ohne Version nachsichtig wie bisher.
 	Strict bool
 }
@@ -660,7 +661,7 @@ func (e *StepConflict) Error() string {
 // Pflichtpunkte kommen mit Teil 2 unter dieselbe Sperre.
 // Aufrufer halten LockTask (Reihenfolge: Sperre des Auftrags, dann seine Zeile, dann der Punkt).
 func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
-	if !uuidRe.MatchString(strings.TrimSpace(taskID)) {
+	if !uuidRe.MatchString(taskID) { // genau die Kennung, die unten in die Abfrage geht
 		return ErrStepNotFound
 	}
 	var archived bool
@@ -710,11 +711,12 @@ func (r *Repository) PhotoStepTx(ctx context.Context, tx pgx.Tx, taskID, ref str
 // Prüfung des Stands: Derselbe Wert wie gespeichert gilt immer (nichts wird geschrieben). Ein anderer Wert ist
 // ein *StepConflict, wenn die Eingabe auf einem alten Stand beruht:
 //   - Version gesetzt und ungleich der gespeicherten;
-//   - ohne Version mit Vorschau-Kennung (meint „noch nie ausgefüllt“) oder Strict (Assistent): wenn der Punkt
-//     schon etwas trägt und zuletzt eine andere Person gespeichert hat – die eigene Berichtigung geht durch
-//     wie bisher, ein schnelleres anderes Gerät wird nicht still überschrieben;
-//   - Kennung über einen Alias (weggefallener Doppelpunkt): Die Person hat einen anderen Punkt gesehen; mit
-//     Version immer, ohne Version (ältere App) nur, wenn der verbleibende Punkt schon einen Wert trägt.
+//   - ohne Version mit Vorschau-Kennung (meint „noch nie ausgefüllt“), Alias oder Strict (Assistent): wenn der
+//     Punkt jetzt einen Wert oder Haken trägt und zuletzt eine andere Person gespeichert hat – die eigene
+//     Berichtigung geht durch wie bisher, ein leerer Punkt nimmt den Wert immer an, ein schnelleres anderes
+//     Gerät wird nicht still überschrieben;
+//   - Kennung über einen Alias (weggefallener Doppelpunkt) mit Version: immer – die Version gehört zu einem
+//     anderen Punkt.
 //
 // Sonst UPDATE mit version + 1 und updated_by. Fehler: ErrStepNotFound, ErrStepGone, ErrTaskArchived,
 // *StepConflict, Eingabefehler – der Aufrufer rollt dann zurück (die Liste entsteht nicht).
@@ -765,16 +767,16 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if value == cur && done == curDone { // derselbe Wert: gilt, nichts schreiben
 		return r.stepTx(ctx, tx, in.TaskID, id)
 	}
-	// foreign: Der Punkt trägt schon etwas (Wert, Haken oder eine gespeicherte Änderung), und zuletzt hat ihn
-	// jemand anderes gespeichert (oder es ist unbekannt, wer).
-	foreign := (version > 0 || cur != "" || curDone) && (lastBy == "" || !strings.EqualFold(lastBy, in.UserID))
+	// foreign: Der Punkt trägt jetzt einen Wert oder Haken, und zuletzt hat ihn jemand anderes gespeichert (oder
+	// es ist unbekannt, wer). Ein leerer Punkt – auch ein zurückgesetzter – ist ohne Version nie ein Konflikt.
+	foreign := (cur != "" || curDone) && (lastBy == "" || !strings.EqualFold(lastBy, in.UserID))
 	stale := false
 	switch {
-	case viaAlias:
-		stale = in.Version != nil || cur != "" || curDone
+	case viaAlias && in.Version != nil: // Version eines anderen Punkts: immer ein Konflikt
+		stale = true
 	case in.Version != nil:
 		stale = *in.Version != version
-	case isRef || in.Strict:
+	case viaAlias || isRef || in.Strict:
 		stale = foreign
 	}
 	if stale {

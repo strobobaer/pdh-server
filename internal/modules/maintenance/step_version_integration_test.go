@@ -202,10 +202,47 @@ func TestSaveStepStrictWithoutVersion(t *testing.T) {
 	}
 }
 
-// Kennung über einen Alias (weggefallener Doppelpunkt): Die Person hat einen anderen Punkt gesehen – ein
-// anderer Wert ist ein Konflikt, auch wenn die mitgeschickte Version zufällig passt; derselbe Wert gilt.
+// Ein leerer Punkt ist ohne Version nie ein Konflikt – auch wenn ihn vorher eine andere Person ausgefüllt und
+// wieder zurückgesetzt hat (Version > 0). Gilt für die Vorschau-Kennung und den strengen Assistenten.
+func TestSaveStepEmptyNoConflict(t *testing.T) {
+	e := newSyncEnv(t)
+	eva := e.person("Eva", "Leer")
+	tpl, _ := e.numberList("Leer", "bar")
+	_, task := e.plan("Leer", false, []PlanChecklistInput{{TemplateID: tpl}})
+	view, err := e.svc.Steps(e.ctx, task)
+	e.must(err)
+	ref := view[0].ID
+	s, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: ref, Value: "5", UserID: eva, Version: intp(0)})
+	e.must(err)
+	id := s.ID
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "", UserID: eva, Version: intp(1)})
+	e.must(err)
+	// Vorschau-Kennung ohne Version, andere Person: Punkt ist leer → speichern
+	s, err = e.svc.SaveStep(e.ctx, task, ref, "6", false, e.user)
+	if err != nil || s.Value != "6" || s.Version != 3 {
+		t.Fatalf("Vorschau ohne Version, leerer Punkt: %v %+v", err, s)
+	}
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "", UserID: e.user, Version: intp(3)})
+	e.must(err)
+	// strenger Assistent ohne Version, andere Person: Punkt ist leer → speichern
+	s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "7", UserID: eva, Strict: true})
+	if err != nil || s.Value != "7" || s.Version != 5 {
+		t.Fatalf("streng ohne Version, leerer Punkt: %v %+v", err, s)
+	}
+	// mit Version bleibt die Prüfung: alte Version → Konflikt, auch wenn der Punkt vorher leer war
+	var c *StepConflict
+	if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "8", UserID: e.user, Version: intp(4)}); !errors.As(err, &c) {
+		t.Fatalf("alte Version: %v", err)
+	}
+}
+
+// Kennung über einen Alias (weggefallener Doppelpunkt): Mit Version ist ein anderer Wert immer ein Konflikt
+// (die Person hat einen anderen Punkt gesehen), auch wenn die Version zufällig passt. Ohne Version (ältere
+// App) nur, wenn der verbleibende Punkt einen Wert oder Haken einer anderen Person trägt – den eigenen Wert
+// berichtigt man wie überall. Derselbe Wert gilt.
 func TestSaveStepAliasConflict(t *testing.T) {
 	e := newSyncEnv(t)
+	eva := e.person("Eva", "Alias")
 	tpl, _ := e.numberList("Alias", "bar")
 	_, task := e.plan("Alias", false, []PlanChecklistInput{{TemplateID: tpl}})
 	e.must(e.repo.EnsureSteps(e.ctx, task))
@@ -219,8 +256,13 @@ func TestSaveStepAliasConflict(t *testing.T) {
 	e.must(err)
 
 	var c *StepConflict
-	for name, v := range map[string]*int{"Version passt zufällig": intp(1), "ohne Version": nil} {
-		if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: alias, Value: "8", UserID: e.user, Version: v}); !errors.As(err, &c) {
+	for name, in := range map[string]StepSave{
+		"Version passt zufällig":     {Version: intp(1), UserID: e.user},
+		"ohne Version, fremder Wert": {UserID: eva},
+		"streng, fremder Wert":       {UserID: eva, Strict: true},
+	} {
+		in.TaskID, in.StepRef, in.Value = task, alias, "8"
+		if _, err := e.svc.SaveStepWith(e.ctx, in); !errors.As(err, &c) {
 			t.Fatalf("Alias, %s: %v", name, err)
 		}
 	}
@@ -230,6 +272,11 @@ func TestSaveStepAliasConflict(t *testing.T) {
 	s, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: alias, Value: "7", UserID: e.user, Version: intp(0)})
 	if err != nil || s.ID != id {
 		t.Fatalf("Alias, gleicher Wert: %v %+v", err, s)
+	}
+	// ohne Version, eigener Wert: berichtigen geht
+	s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: alias, Value: "8", UserID: e.user})
+	if err != nil || s.ID != id || s.Value != "8" || s.Version != 2 {
+		t.Fatalf("Alias ohne Version, eigener Wert: %v %+v", err, s)
 	}
 }
 
