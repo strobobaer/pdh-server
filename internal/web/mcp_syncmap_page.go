@@ -599,12 +599,13 @@ type MCPSyncMapData struct {
 	CanEdit    bool // „Abgleich einrichten“ am Profil
 	CanApply   bool
 	CanView    bool // Knopf „Zum Abgleich“
+	CanList    bool // Verweis auf die Liste „KI-Vorschläge“
 	Error      string
 }
 
 func (h *Handler) renderSyncMapProposal(w http.ResponseWriter, r *http.Request, p *mcpProposalRow, status int, sel *syncMapSel, errText string) {
 	ctx := r.Context()
-	d := MCPSyncMapData{BaseData: h.baseData(r, "mcp", "KI-Vorschlag", "KI-Zugang (MCP)"), P: p, V: p.Map, Profile: p.Profile, Error: errText,
+	d := MCPSyncMapData{BaseData: h.baseData(r, "mcp-proposals", "KI-Vorschlag", "KI-Zugang (MCP)"), CanList: h.canOpenMCPProposals(r), P: p, V: p.Map, Profile: p.Profile, Error: errText,
 		Pending: p.AppliedAt == nil}
 	d.Expired = d.Pending && time.Now().After(p.Expires)
 	if p.Profile != nil {
@@ -787,7 +788,7 @@ func (h *Handler) MCPSyncMapApplyWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/ki-vorschlag/"+p.ID, http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, syncBack(p.Map.ProfileID, "maps", syncMapAppliedText(res), ""), http.StatusSeeOther)
+	http.Redirect(w, r, syncBack(p.Map.ProfileID, "maps", syncMapAppliedText(res), "")+"&ki=1", http.StatusSeeOther)
 }
 
 // syncMapAppliedText: Ergebnis als Satz für die Seite des Profils.

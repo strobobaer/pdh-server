@@ -2162,5 +2162,21 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Silinmedi – burada hâlâ stok var: %s. Önce taşı veya çıkışını yap.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Oturumun süresi doldu. Lütfen yeniden oturum aç ya da asistanı yeniden aç.",
  "Die reservierten Teile konnten nicht geladen werden.": "Ayrılan parçalar yüklenemedi.",
- "Erneut laden": "Yeniden yükle"
+ "Erneut laden": "Yeniden yükle",
+ "KI-Vorschläge": "Yapay zekâ önerileri",
+ "Alle KI-Vorschläge": "Tüm yapay zekâ önerileri",
+ "Zu den KI-Vorschlägen": "Yapay zekâ önerilerine git",
+ "Zum KI-Zugang (MCP)": "Yapay zekâ erişimine git (MCP)",
+ "Offene Vorschläge, die du ansehen darfst": "Görebileceğin açık öneriler",
+ "Die Zahl der offenen Vorschläge ist gerade nicht lesbar.": "Açık önerilerin sayısı şu anda okunamıyor.",
+ "Vorschläge, die KI-Werkzeuge über den KI-Zugang gemacht haben: deine eigenen und die, die du übernehmen darfst. Geändert wird erst etwas, wenn ein Mensch den Vorschlag öffnet und übernimmt.": "Yapay zekâ araçlarının yapay zekâ erişimi üzerinden yaptığı öneriler: kendi önerilerin ve uygulayabileceklerin. Bir kişi öneriyi açıp uygulayana kadar hiçbir şey değişmez.",
+ "Die KI-Vorschläge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Yapay zekâ önerileri şu anda okunamıyor – lütfen daha sonra tekrar açın.",
+ "Feldsatz": "Alan seti",
+ "Zuordnungsliste": "Eşleme listesi",
+ "vorgeschlagen von": "öneren:",
+ "Keine erledigten oder abgelaufenen Vorschläge. Hier stehen übernommene Vorschläge und 30 Tage lang auch die, die niemand rechtzeitig übernommen hat.": "Tamamlanan veya süresi dolan öneri yok. Burada uygulanan öneriler ve 30 gün boyunca kimsenin zamanında uygulamadığı öneriler yer alır.",
+ "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "Açık öneri yok. Bir yapay zekâ aracı bir alan seti veya eşleme listesinde değişiklik önerdiğinde, öneri uygulanmak üzere 7 gün boyunca burada yer alır.",
+ "Die Seite zeigt nur die neuesten 200 Vorschläge.": "Sayfa yalnızca en yeni 200 öneriyi gösterir.",
+ "Erledigt/Abgelaufen": "Tamamlandı/Süresi doldu",
+ "Vorschlag verworfen – nichts geändert.": "Öneri reddedildi – hiçbir şey değişmedi."
 }

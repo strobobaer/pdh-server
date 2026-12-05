@@ -51,6 +51,7 @@
     {{if not .Pending}}<span class="kiz-state ok"><i class="ti ti-check"></i> {{t "übernommen"}}</span>
     {{else if .Expired}}<span class="kiz-state warn"><i class="ti ti-clock"></i> {{t "abgelaufen"}}</span>
     {{else}}<span class="kiz-state"><i class="ti ti-hourglass"></i> {{t "wartet auf Bestätigung"}}</span>{{end}}
+    {{if .CanList}}<a class="btn" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Alle KI-Vorschläge"}}</a>{{end}}
   </div>
 
   {{if .Pending}}<p class="kiz-note">{{t "Diesen Vorschlag hat ein KI-Werkzeug über den KI-Zugang gemacht. Geändert ist noch nichts – erst mit „Übernehmen“ entstehen die neuen Anlagen und zeigen die Nummern auf ihr neues Ziel, alles zusammen oder gar nicht."}}</p>{{end}}

@@ -478,6 +478,7 @@ type FieldSetsAdminData struct {
 	TypeOrder      []string
 	TypeLabels     map[string]string
 	Message, Error string
+	BackKI         bool // Verweis auf „KI-Vorschläge“ (nach dem Anlegen aus einem Vorschlag)
 }
 
 func (h *Handler) FieldSetsAdminPage(w http.ResponseWriter, r *http.Request) {
@@ -493,7 +494,7 @@ func (h *Handler) FieldSetsAdminPage(w http.ResponseWriter, r *http.Request) {
 	data := FieldSetsAdminData{
 		BaseData: h.baseData(r, "core-settings", "Feldsätze", "Feldsätze"),
 		Modules:  fieldModules, Module: m, TypeOrder: fieldTypeOrder, TypeLabels: fieldTypeLabels,
-		Message: r.URL.Query().Get("msg"), Error: r.URL.Query().Get("err"),
+		Message: r.URL.Query().Get("msg"), Error: r.URL.Query().Get("err"), BackKI: h.mcpProposalsBack(r),
 	}
 	sets, err := h.loadFieldSets(ctx, m.Key, "", "", true, true)
 	if err != nil {

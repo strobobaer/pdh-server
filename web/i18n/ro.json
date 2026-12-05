@@ -2162,5 +2162,21 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Nu s-a șters – aici mai există stoc: %s. Mai întâi transferă sau scoate stocul.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Autentificarea a expirat. Autentifică-te din nou sau redeschide asistentul.",
  "Die reservierten Teile konnten nicht geladen werden.": "Piesele rezervate nu au putut fi încărcate.",
- "Erneut laden": "Încarcă din nou"
+ "Erneut laden": "Încarcă din nou",
+ "KI-Vorschläge": "Propuneri AI",
+ "Alle KI-Vorschläge": "Toate propunerile AI",
+ "Zu den KI-Vorschlägen": "La propunerile AI",
+ "Zum KI-Zugang (MCP)": "La accesul IA (MCP)",
+ "Offene Vorschläge, die du ansehen darfst": "Propuneri deschise pe care le poți vedea",
+ "Die Zahl der offenen Vorschläge ist gerade nicht lesbar.": "Numărul propunerilor deschise nu poate fi citit acum.",
+ "Vorschläge, die KI-Werkzeuge über den KI-Zugang gemacht haben: deine eigenen und die, die du übernehmen darfst. Geändert wird erst etwas, wenn ein Mensch den Vorschlag öffnet und übernimmt.": "Propuneri făcute de instrumente AI prin accesul AI: ale tale și cele pe care le poți prelua. Nu se schimbă nimic până când o persoană nu deschide propunerea și o preia.",
+ "Die KI-Vorschläge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "Propunerile AI nu pot fi citite acum – deschide din nou mai târziu.",
+ "Feldsatz": "Set de câmpuri",
+ "Zuordnungsliste": "Listă de corespondențe",
+ "vorgeschlagen von": "propus de",
+ "Keine erledigten oder abgelaufenen Vorschläge. Hier stehen übernommene Vorschläge und 30 Tage lang auch die, die niemand rechtzeitig übernommen hat.": "Nicio propunere finalizată sau expirată. Aici apar propunerile preluate și, timp de 30 de zile, și cele pe care nimeni nu le-a preluat la timp.",
+ "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "Nicio propunere deschisă. Imediat ce un instrument AI propune un set de câmpuri sau modificări la o listă de corespondențe, propunerea apare aici timp de 7 zile pentru preluare.",
+ "Die Seite zeigt nur die neuesten 200 Vorschläge.": "Pagina afișează doar cele mai recente 200 de propuneri.",
+ "Erledigt/Abgelaufen": "Finalizate/Expirate",
+ "Vorschlag verworfen – nichts geändert.": "Propunere respinsă – nu s-a schimbat nimic."
 }

@@ -2162,5 +2162,21 @@
  "Nicht gelöscht – hier liegt noch Bestand: %s. Zuerst umlagern oder ausbuchen.": "Not deleted – there is still stock here: %s. Transfer or book it out first.",
  "Die Anmeldung ist abgelaufen. Bitte neu anmelden bzw. den Assistenten neu öffnen.": "Your sign-in has expired. Please sign in again or reopen the assistant.",
  "Die reservierten Teile konnten nicht geladen werden.": "The reserved parts could not be loaded.",
- "Erneut laden": "Load again"
+ "Erneut laden": "Load again",
+ "KI-Vorschläge": "AI proposals",
+ "Alle KI-Vorschläge": "All AI proposals",
+ "Zu den KI-Vorschlägen": "To the AI proposals",
+ "Zum KI-Zugang (MCP)": "To AI access (MCP)",
+ "Offene Vorschläge, die du ansehen darfst": "Open proposals you may view",
+ "Die Zahl der offenen Vorschläge ist gerade nicht lesbar.": "The number of open proposals cannot be read right now.",
+ "Vorschläge, die KI-Werkzeuge über den KI-Zugang gemacht haben: deine eigenen und die, die du übernehmen darfst. Geändert wird erst etwas, wenn ein Mensch den Vorschlag öffnet und übernimmt.": "Proposals made by AI tools through the AI access: your own and those you may apply. Nothing changes until a person opens the proposal and applies it.",
+ "Die KI-Vorschläge sind gerade nicht lesbar – bitte später noch einmal öffnen.": "The AI proposals cannot be read right now – please open again later.",
+ "Feldsatz": "Field set",
+ "Zuordnungsliste": "Mapping list",
+ "vorgeschlagen von": "proposed by",
+ "Keine erledigten oder abgelaufenen Vorschläge. Hier stehen übernommene Vorschläge und 30 Tage lang auch die, die niemand rechtzeitig übernommen hat.": "No completed or expired proposals. Applied proposals are listed here, and for 30 days also those that nobody applied in time.",
+ "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen.": "No open proposals. As soon as an AI tool proposes a field set or changes to a mapping list, the proposal is listed here for 7 days, ready to be applied.",
+ "Die Seite zeigt nur die neuesten 200 Vorschläge.": "The page shows only the 200 most recent proposals.",
+ "Erledigt/Abgelaufen": "Done/Expired",
+ "Vorschlag verworfen – nichts geändert.": "Proposal discarded – nothing changed."
 }

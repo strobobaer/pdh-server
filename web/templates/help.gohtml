@@ -2748,7 +2748,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-shots" (dict "Ref" (index $s "versions") "Can" $can)}}
 </section>
 
-<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp">
+<section class="hb-ch" id="admin" data-title="Administration" data-pages="roles icons ui-catalog ui-layout pki core-settings services service services-admin mcp mcp-proposals">
   <h2><i class="ti ti-settings"></i> Administration</h2>
   <ul>
     <li><b>Rollen &amp; Rechte</b> – was welche Rolle darf; Ausnahmen je Person unter Einzelrechte im Benutzerstamm (siehe unten).</li>
@@ -2773,7 +2773,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       Wer ein Recht in allen Abteilungen hat, ist nicht eingeschränkt (<a href="#infrastructure">mehr</a>).</li>
     <li><b>Aus dem Archiv zurückholen</b> – sechs Rechte, je eines für Tickets, Störungen, Aufgaben, Wartung, Rüstzeiten und Stillstände (<code>tickets.reopen</code>, <code>faults.reopen</code>, <code>tasks.reopen</code>, <code>maintenance.reopen</code>, <code>setup.reopen</code>, <code>downtime.reopen</code>). Sie liegen bei Administrator und Manager, lassen sich auf eine Abteilung beschränken und gelten auch für den Bereichsadministrator; ein ausdrückliches Einzelverbot sperrt auch ihn (<a href="#archiv">mehr</a>).</li>
     <li><b>App-Zugang</b> – die Rechte <code>app.use</code> „App: nutzen“, <code>app.create</code> „App: Vorgänge anlegen“, <code>app.cockpit</code> „App: Cockpits verwalten“, <code>app.sensors.view</code> „App: Telefon-Sensoren ansehen“ und <code>app.admin</code> „App: Geräte freigeben und sperren (Bereichsadministrator)“ stehen in der Gruppe „App“. „App: nutzen“ haben alle Rollen, <code>app.create</code> und <code>app.admin</code> Administrator und Manager. Die Gruppe <b>App-Administratoren</b> bekommt die APP-Tickets; wer dort Mitglied ist, prüft und gibt Telefone frei (<a href="#pdh-app">mehr</a>).</li>
-    <li><b>KI-Zugang (MCP)</b> – in der Gruppe „KI-Zugang“ stehen neben <code>mcp.use</code> und <code>mcp.admin</code> zwei neue Rechte: <code>mcp.write</code> „KI-Zugang (MCP): Zuordnungen und Abgleich-Entwürfe anlegen und testen“ (Schlüssel „lesen und schreiben“, schreibende Werkzeuge) und <code>mcp.read_external</code> „KI-Zugang (MCP): Fremddatenbanken lesen – Daten gehen an den KI-Anbieter“. Beide bekamen beim Update die Rollen, die Rollen überall verwalten dürfen. Zusätzlich gelten immer die Fachrechte der Person (Import, Export, Abgleich, Infrastruktur). Feldsätze aus einem KI-Vorschlag legt auf der Seite <b>KI-Vorschlag</b> nur an, wer „Feldsätze verwalten“ hat. Das Protokoll der schreibenden Aufrufe und der Abfragen an Fremddatenbanken (90 Tage) sieht, wer <code>mcp.admin</code> hat (<a href="#hb-mcp">mehr</a>).</li>
+    <li><b>KI-Zugang (MCP)</b> – in der Gruppe „KI-Zugang“ stehen neben <code>mcp.use</code> und <code>mcp.admin</code> zwei neue Rechte: <code>mcp.write</code> „KI-Zugang (MCP): Zuordnungen und Abgleich-Entwürfe anlegen und testen“ (Schlüssel „lesen und schreiben“, schreibende Werkzeuge) und <code>mcp.read_external</code> „KI-Zugang (MCP): Fremddatenbanken lesen – Daten gehen an den KI-Anbieter“. Beide bekamen beim Update die Rollen, die Rollen überall verwalten dürfen. Zusätzlich gelten immer die Fachrechte der Person (Import, Export, Abgleich, Infrastruktur). Feldsätze aus einem KI-Vorschlag legt auf der Seite <b>KI-Vorschlag</b> nur an, wer „Feldsätze verwalten“ hat. Die Liste <b>KI-Vorschläge</b> öffnet, wer den KI-Zugang nutzen darf, „Feldsätze verwalten“ oder „Abgleich einrichten“ hat; sie braucht kein eigenes Recht. Das Protokoll der schreibenden Aufrufe und der Abfragen an Fremddatenbanken (90 Tage) sieht, wer <code>mcp.admin</code> hat (<a href="#hb-mcp">mehr</a>).</li>
     <li><b>Betriebssystem aktualisieren</b> – das Recht <code>system.os_update</code> „Betriebssystem aktualisieren“ steht in der Gruppe „System &amp; Sicherheit“. Es gilt überall, nicht je Abteilung, und liegt bei allen Rollen, die Rollen verwalten dürfen. Wer es hat, prüft und aktualisiert das Betriebssystem in den Core-Einstellungen und setzt den Haken beim PDH-Update – zusätzlich braucht man „Rollen &amp; Berechtigungen verwalten“, ebenfalls überall (<a href="#versions">mehr</a>).</li>
     <li><b>Drucker</b> – Etiketten- und Netzwerkdrucker einrichten, prüfen und testen (<a href="#printers">mehr</a>).</li>
     <li><b>Datensicherung</b> – Sicherungen, Zeitpläne und Wiederherstellung (<a href="#backup">mehr</a>).</li>
@@ -2964,9 +2964,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Prüfen und scharf schalten</b> – beim ersten Mal zeigt das PDH vorher, wie viele Meldungen der erste Lauf anlegen würde.</li>
     </ol>
     Das KI-Werkzeug schaltet nie selbst scharf und setzt ein angehaltenes Profil nie selbst fort.</div>
+  <div class="hb-howto" id="hb-ki-vorschlaege"><b><i class="ti ti-sparkles"></i> So findest du offene KI-Vorschläge</b>
+    <ol class="hb-steps">
+      <li><b>Verwaltung → KI-Vorschläge</b> öffnen. Der Eintrag steht direkt neben <b>KI-Zugang (MCP)</b>, auch mit Strg+K. Oben auf der Seite <b>KI-Zugang (MCP)</b> steht derselbe Verweis mit der Zahl der offenen Vorschläge.</li>
+      <li>Unter <b>Offen</b> stehen die Vorschläge, die noch jemand übernehmen kann: was vorgeschlagen ist, Art (Feldsatz oder Zuordnungsliste), von wem, wann und bis wann gültig. Unter <b>Erledigt/Abgelaufen</b> steht, wer einen Vorschlag wann übernommen hat.</li>
+      <li><b>Öffnen</b>, prüfen und übernehmen oder verwerfen (siehe unten). Danach führt ein Knopf zurück zur Liste; nach dem Verwerfen bist du gleich wieder dort.</li>
+    </ol>
+    Du siehst deine eigenen Vorschläge und die, die du übernehmen darfst: Feldsätze mit „Feldsätze verwalten“, Zuordnungslisten mit „Abgleich einrichten“ am Profil – auch nur in deiner Abteilung. Andere Vorschläge erscheinen nicht und zählen nicht mit. Die Seite öffnet, wer den KI-Zugang nutzen darf oder eines dieser beiden Rechte hat. Sie zeigt je Reiter die neuesten 200.</div>
   <div class="hb-howto" id="hb-ki-zuordnung"><b><i class="ti ti-list-check"></i> So übernimmst du Unteranlagen und Zuordnungsliste aus einem KI-Vorschlag</b>
     <ol class="hb-steps">
-      <li>Im KI-Werkzeug sagen, worauf die Nummern zeigen sollen, z. B. „Nummer 17 ist die Linie 2 in Halle 1, 902 ihr Wickler – lege an, was fehlt“. Es braucht einen Schlüssel „lesen und schreiben“ und „Abgleich einrichten“ am Profil. Es nennt einen Link auf die Seite <b>KI-Vorschlag</b>; geändert ist noch nichts.</li>
+      <li>Im KI-Werkzeug sagen, worauf die Nummern zeigen sollen, z. B. „Nummer 17 ist die Linie 2 in Halle 1, 902 ihr Wickler – lege an, was fehlt“. Es braucht einen Schlüssel „lesen und schreiben“ und „Abgleich einrichten“ am Profil. Es nennt einen Link auf die Seite <b>KI-Vorschlag</b>; du findest den Vorschlag auch unter <b>Verwaltung → KI-Vorschläge</b>. Geändert ist noch nichts.</li>
       <li>Den Link öffnen. Oben stehen Profil und Begründung, darunter <b>Neue Anlagen</b> mit Pfad und Typ und <b>Geänderte Nummern</b> mit <b>Bisher</b> und <b>Neu</b>. Nummern, die schon stimmen, sind nur gezählt.</li>
       <li>Was nicht passt, <b>abwählen</b>. Fällt eine neue Anlage weg, entfallen auch ihre neuen Unteranlagen und die Nummern, die sie brauchen – die Seite zeigt das sofort.</li>
       <li><b>Übernehmen</b>. Das PDH legt die Anlagen an und ändert die Nummern zusammen; bei einem Fehler bleibt alles, wie es war.</li>
@@ -2976,11 +2983,11 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-forms"></i> So legst du einen Feldsatz aus einem KI-Vorschlag an</b>
     <ol class="hb-steps">
       <li>Das KI-Werkzeug schlägt einen Feldsatz vor – benannt nach dem Fremdsystem – und nennt einen Link auf die Seite <b>KI-Vorschlag</b> (<code>/ki-vorschlag/…</code>).</li>
-      <li>Den Link öffnen. Die Seite zeigt Bereich, Fremdsystem, Zuordnung und alle Felder mit Auswahlwerten.</li>
+      <li>Den Link öffnen oder den Vorschlag unter <b>Verwaltung → KI-Vorschläge</b> wählen. Die Seite zeigt Bereich, Fremdsystem, Zuordnung und alle Felder mit Auswahlwerten.</li>
       <li>Den <b>Namen des Feldsatzes</b> prüfen und bei Bedarf ändern.</li>
       <li><b>Anlegen</b> (Recht „Feldsätze verwalten“) – erst jetzt entsteht der Feldsatz mit seinen Feldern. Passt der Vorschlag nicht, <b>Verwerfen</b>; das darf auch, wer ihn über das KI-Werkzeug gemacht hat.</li>
     </ol>
-    Ein Vorschlag gilt 7 Tage. Solange niemand bestätigt, wird nichts angelegt. Wer selbst nicht anlegen darf, gibt den Link an eine Person mit „Feldsätze verwalten“ weiter.</div>
+    Ein Vorschlag gilt 7 Tage. Solange niemand bestätigt, wird nichts angelegt. Wer selbst nicht anlegen darf, gibt einer Person mit „Feldsätze verwalten“ Bescheid – sie sieht den Vorschlag unter <b>KI-Vorschläge</b>.</div>
   <div class="hb-howto"><b><i class="ti ti-apps"></i> So bindest du Dienste wie Grafana oder das Intranet ein</b>
     <ol class="hb-steps">
       <li><b>Verwaltung → Dienste verwalten</b> öffnen (Recht „Dienste: anlegen, ändern, löschen“).</li>

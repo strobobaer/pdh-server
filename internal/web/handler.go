@@ -579,6 +579,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/mcp-zugang", h.MCPAccessPage) // KI-Zugang (MCP): Zugangsschlüssel (mcp_tokens.go)
 	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
+	r.Get("/ki-vorschlaege", h.MCPProposalsPage)                    // Liste der Vorschläge, die die Person ansehen darf (mcp_proposals.go)
 	r.Get("/ki-vorschlag/{id}", h.MCPProposalPage)                  // Vorschlag des KI-Zugangs bestätigen (mcp_fieldsets.go)
 	r.Post("/ki-vorschlag/{id}", h.MCPProposalApplyWeb)             // anlegen: fieldsets.manage (auch gateRules)
 	r.Get("/ki-vorschlag/{id}/uebernehmen", h.MCPProposalActionGet) // Adresse einer Taste direkt geöffnet: zurück auf die Seite
