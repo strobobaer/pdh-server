@@ -792,6 +792,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/obligations/{oid}", h.InfraObligationSaveWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}/done", h.InfraObligationDoneWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}/delete", h.InfraObligationDeleteWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/status", h.InfraObligationStatusWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/new-version", h.InfraObligationNewVersionWeb)
 	r.Get("/it", h.ITPage)
 	r.Post("/it", h.ITCreate)
 	// Netz-Abgleich (it_net_web.go): Seite, Einstellungen, Vorschläge, Schalter am Asset

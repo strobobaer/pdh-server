@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/listsort"
 )
@@ -157,7 +159,7 @@ func (h *Handler) scanObligations(ctx context.Context, where string, args ...any
 		var details map[string]string
 		if rows.Scan(&o.ID, &o.InfraID, &o.InfraName, &o.Kind, &o.Title, &o.Basis, &o.Inspector, &o.Notes,
 			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName,
-				&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released) != nil {
+			&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released) != nil {
 			continue
 		}
 		o.KindLabel = obligationKinds[o.Kind]
@@ -350,31 +352,78 @@ func readObligationForm(r *http.Request) (obligationInput, error) {
 }
 
 // InfraObligationSaveWeb: POST /infrastructure/{id}/obligations[/{oid}] – anlegen bzw. ändern.
+// Jeder Weg prüft das Recht an der Anlage (mit Abteilung) für die Art des Eintrags; beim
+// Ändern für die alte und die neue Art, damit niemand über die Art an Cybersecurity
+// kommt oder sie wegschiebt. Der Status kommt nie aus dem Formular.
 func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	if !h.canInfraObligations(r) {
-		http.Error(w, "keine berechtigung (Prüfpflichten)", http.StatusForbidden)
-		return
+	back := func(err error) {
+		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 	}
 	r.ParseForm()
+	oldKind := ""
+	if oid != "" {
+		var err error
+		if oldKind, err = h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit }); err != nil {
+			back(err)
+			return
+		}
+	}
 	in, err := readObligationForm(r)
 	if err != nil {
-		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
+		back(err)
+		return
+	}
+	if !h.obligationRightsAt(r, infraID, in.kind).Edit {
+		back(errObligationDenied)
+		return
+	}
+	detailsJSON, err := json.Marshal(in.details)
+	if err != nil {
+		back(errors.New("Die Angaben konnten nicht gespeichert werden"))
 		return
 	}
 	ctx := r.Context()
 	if oid == "" {
-		_, err = h.db.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid)`,
-			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID))
+		status := ""
+		if in.kind == "specification" {
+			status = "draft"
+		}
+		_, err = h.db.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
+				version, partner_id, details, status)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16)`,
+			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
+			in.version, nullID(in.partnerID), string(detailsJSON), status)
 	} else {
-		_, err = h.db.Exec(ctx, `UPDATE infra_obligations SET kind = $3, title = $4, basis = $5, inspector = $6, interval_months = $7, last_done = $8, next_due = $9,
-			remind_days = $10, responsible_to = $11::uuid, notes = $12, updated_at = NOW() WHERE id = $1::uuid AND infrastructure_id = $2::uuid`,
-			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes)
+		// Wechselt die Art von oder zu „Pflichtenheft“, beginnt der Status neu; sonst bleibt er.
+		kindChanged := in.kind != oldKind
+		newStatus := ""
+		if in.kind == "specification" {
+			newStatus = "draft"
+		}
+		var tag pgconn.CommandTag
+		tag, err = h.db.Exec(ctx, `UPDATE infra_obligations SET kind = $3, title = $4, basis = $5, inspector = $6, interval_months = $7, last_done = $8, next_due = $9,
+			remind_days = $10, responsible_to = $11::uuid, notes = $12, version = $13, partner_id = $14::uuid, details = $15::jsonb,
+			status = CASE WHEN $16::bool THEN $17 ELSE status END,
+			released_by = CASE WHEN $16::bool THEN NULL ELSE released_by END,
+			released_at = CASE WHEN $16::bool THEN NULL ELSE released_at END,
+			updated_at = NOW()
+			WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $18`,
+			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes,
+			in.version, nullID(in.partnerID), string(detailsJSON), kindChanged, newStatus, oldKind)
+		if err == nil && tag.RowsAffected() == 0 {
+			back(errors.New("Der Eintrag wurde inzwischen geändert – bitte neu laden"))
+			return
+		}
 	}
 	if err != nil {
 		componentLog("pruefpflichten").Error().Err(err).Msg("speichern")
-		http.Redirect(w, r, obligationBack(infraID, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23503" && strings.Contains(pe.ConstraintName, "partner") {
+			back(errors.New("Ungültiger Lieferant"))
+			return
+		}
+		back(obligationPlainErr(err))
 		return
 	}
 	h.addHistory(ctx, "infrastructure", infraID, "update", obligationKinds[in.kind], "", in.title, obligationKinds[in.kind]+" gespeichert", getUser(r).ID)
@@ -385,11 +434,12 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 // erfassen (Nachweis) und nächste Fälligkeit setzen.
 func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	if !h.canInfraObligations(r) {
-		http.Error(w, "keine berechtigung (Prüfpflichten)", http.StatusForbidden)
+	r.ParseForm()
+	kind, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
+	if err != nil {
+		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
-	r.ParseForm()
 	done, err := parseISODate(r.FormValue("done_on"))
 	if err == nil && done == nil {
 		err = errors.New("Bitte das Datum der Durchführung angeben")
@@ -403,17 +453,23 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	}
 	ctx := r.Context()
 	var months int
-	var title, kind string
+	var title string
 	if err == nil {
-		err = h.db.QueryRow(ctx, `SELECT interval_months, title, kind FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid`, oid, infraID).Scan(&months, &title, &kind)
+		if h.db.QueryRow(ctx, `SELECT interval_months, title FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3`, oid, infraID, kind).Scan(&months, &title) != nil {
+			err = errObligationNotFound
+		}
 	}
 	if err == nil {
-		_, err = h.db.Exec(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid)`,
-			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID))
+		if _, dbe := h.db.Exec(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid)`,
+			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)); dbe != nil {
+			err = obligationPlainErr(dbe)
+		}
 	}
 	if err == nil {
-		_, err = h.db.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
-			oid, *done, obligationNextDue(*done, months))
+		if _, dbe := h.db.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
+			oid, *done, obligationNextDue(*done, months)); dbe != nil {
+			err = obligationPlainErr(dbe)
+		}
 	}
 	if err != nil {
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
@@ -427,17 +483,19 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, obligationBack(infraID, "Durchführung erfasst ("+res+")", nil), http.StatusSeeOther)
 }
 
-// InfraObligationDeleteWeb: POST /infrastructure/{id}/obligations/{oid}/delete
+// InfraObligationDeleteWeb: POST /infrastructure/{id}/obligations/{oid}/delete – endgültig
+// löschen nur mit dem Recht des Bereichsadministrators an der Anlage.
 func (h *Handler) InfraObligationDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	if !h.canInfraObligations(r) {
-		http.Error(w, "keine berechtigung (Prüfpflichten)", http.StatusForbidden)
+	kind, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Delete })
+	if err != nil {
+		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
-	var title, kind string
-	err := h.db.QueryRow(r.Context(), `DELETE FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid RETURNING title, kind`, oid, infraID).Scan(&title, &kind)
+	var title string
+	err = h.db.QueryRow(r.Context(), `DELETE FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 RETURNING title`, oid, infraID, kind).Scan(&title)
 	if err != nil {
-		http.Redirect(w, r, obligationBack(infraID, "", errors.New("Eintrag nicht gefunden")), http.StatusSeeOther)
+		http.Redirect(w, r, obligationBack(infraID, "", errObligationNotFound), http.StatusSeeOther)
 		return
 	}
 	h.addHistory(r.Context(), "infrastructure", infraID, "update", obligationKinds[kind], title, "", obligationKinds[kind]+" gelöscht", getUser(r).ID)
