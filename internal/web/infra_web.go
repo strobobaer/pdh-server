@@ -190,7 +190,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 	if stats, err := h.infra.GetStats(ctx); err == nil {
 		data.Stats = stats
 	}
-	data.DueObligations = h.dueObligations(ctx)
+	data.DueObligations = h.dueObligationsFor(r)
 	data.EasyTexts = h.easyTextCatalog(ctx)
 	if data.SetupView = h.setupCan(r, permSetupView, "") || h.setupCan(r, permSetupEdit, ""); data.SetupView {
 		data.SetupEdit = h.setupCan(r, permSetupEdit, "")
@@ -324,8 +324,11 @@ type InfraDetailData struct {
 	KioskTerminals   []kioskTerminalOption
 	CanKioskAssign   bool // Auswahl „Kiosk-Terminal“: hmi.manage für diese Anlage
 	Message, Error   string
-	Obligations      []obligationView    // Reiter „Prüfungen & GBU“ (infra_obligations.go)
-	ObligationDue    int                 // davon überfällig oder im Vorlauf
+	ObKinds          []obligationKindView // Reiter „Prüfungen & Nachweise“: nur Arten mit Sicht (infra_obligation_view.go)
+	ObEditKinds      []obligationKindDef  // Arten, die die Person anlegen und ändern darf
+	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
+	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
+	ObligationDue    int                  // davon überfällig oder im Vorlauf
 	HMIBar           SortBar             // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
 	ObligationBar    SortBar             // Sortierung der Nachweise
 	ObligationHasLog bool                // mindestens ein Nachweis vorhanden (Leiste zeigen)
@@ -375,16 +378,13 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	data.HMIBar = h.sortBar(r, "hmi", h.sortMode(r, "hmi"), r.URL.Path+"?tab=hmi", "")
 	obMode := h.sortMode(r, "obligations")
-	data.Obligations = h.infraObligations(ctx, id, obMode)
+	data.ObKinds = h.obligationKindsOf(ctx, r, id, obMode)
 	data.ObligationBar = h.sortBar(r, "obligations", obMode, r.URL.Path+"?tab=checks", "")
-	for _, o := range data.Obligations {
-		if len(o.Log) > 0 {
-			data.ObligationHasLog = true
-		}
-	}
-	for _, o := range data.Obligations {
-		if o.State == "overdue" || o.State == "soon" {
-			data.ObligationDue++
+	data.ObligationDue, data.ObligationCount, data.ObligationHasLog = obligationSummary(data.ObKinds)
+	data.ObEditKinds = obligationEditKinds(data.ObKinds)
+	for _, k := range data.ObEditKinds {
+		if k.HasStatus { // Auswahl „Lieferant“ nur, wenn ein Pflichtenheft angelegt oder geändert werden darf
+			data.Partners = h.obligationPartnerOptions(ctx)
 		}
 	}
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
@@ -408,7 +408,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 			data.EasyTextCount++
 		}
 	}
-	if data.CanEditInfra || data.CanInfraObligations { // Verantwortliche (Stammdaten, Prüfpflichten)
+	if data.CanEditInfra || data.CanInfraObligations || len(data.ObEditKinds) > 0 { // Verantwortliche (Stammdaten, Prüfpflichten)
 		data.Users = h.userOptions(ctx)
 	}
 	if data.CanEditInfra {

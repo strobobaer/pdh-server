@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/infrastructure"
@@ -28,7 +29,7 @@ func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timet
 	u.ReadAllowed, u.RegisterAllowed, u.DeactivateAllowed = h.apiUserRead, h.apiUserRegister, h.apiUserDeactivate
 	i.ParentAllowed = h.apiInfraParent
 	t.DeleteOther = h.apiTimeDeleteOther
-	a.WriteAllowed = h.apiAttachmentWrite
+	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete
 	middleware.SetAccountCheck(h.apiAccount)
 }
 
@@ -224,6 +225,35 @@ func (h *Handler) apiAttachmentWrite(r *http.Request, refType, refID string) (in
 	return 0, ""
 }
 
+// apiAttachmentList: die Anhänge der Einträge einer Anlage (Dokumente, Nachweise) liefert nur der
+// Weg an der Anlage mit dem Recht des Eintrags (infra_obligation_files.go) – hier immer „nicht
+// gefunden“, auch in anderer Schreibweise der Art.
+func (h *Handler) apiAttachmentList(r *http.Request, refType, refID string) (int, string) {
+	if attachmentRefPrivate(refType) {
+		return http.StatusNotFound, "nicht gefunden"
+	}
+	return 0, ""
+}
+
+// apiAttachmentDelete: Anhänge der Einträge einer Anlage löscht nur der Weg an der Anlage (mit den
+// Sperren des Pflichtenhefts). Ein Datenbankfehler beim Nachsehen verweigert das Löschen.
+func (h *Handler) apiAttachmentDelete(r *http.Request, id string) (int, string) {
+	if _, err := uuid.Parse(id); err != nil || h.db == nil {
+		return 0, "" // keine gültige Kennung: die Abfrage findet nichts
+	}
+	var refType string
+	switch err := h.db.QueryRow(r.Context(), `SELECT ref_type FROM attachments WHERE id = $1::uuid`, id).Scan(&refType); {
+	case errors.Is(err, pgx.ErrNoRows):
+		return 0, ""
+	case err != nil:
+		componentLog("pruefpflichten").Error().Err(err).Msg("anhang vor dem löschen lesen")
+		return http.StatusInternalServerError, "Der Anhang konnte gerade nicht geprüft werden"
+	case attachmentRefPrivate(refType):
+		return http.StatusNotFound, "nicht gefunden"
+	}
+	return 0, ""
+}
+
 // apiV1OpenWrites: schreibende Wege der Schnittstelle ohne Regel in gateRules – mit dem Grund, warum
 // sie keine brauchen. Neue Wege gehören in gateRules; hierher nur, wenn der Handler selbst prüft oder
 // die Oberfläche den Weg allen Angemeldeten anbietet. Was weder hier noch in gateRules passt, weist
@@ -254,7 +284,7 @@ var apiV1OpenWrites = map[string]string{
 	"POST /shifts/absences":               "eigene mit absences.request, fremde mit absences.approve – prüft der Handler",
 	"POST /attachments/{refType}/{refID}": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
 	"POST /attachments/{refType}/{refID}/{id}/record-image": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
-	"DELETE /attachments/{id}":                              "nur selbst hochgeladene Dateien (created_by in der Abfrage)",
+	"DELETE /attachments/{id}":                              "nur selbst hochgeladene Dateien (created_by in der Abfrage), nie die der Einträge einer Anlage (DeleteAllowed)",
 
 	// Add-ins: nur die Rolle admin (middleware.RequireRole), kein eigenes Recht
 	"POST /addins":           "RequireRole(admin)",

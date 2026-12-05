@@ -32,7 +32,8 @@ func TestObligationsSort(t *testing.T) {
 		if got := strings.Join(notes, "|"); got != c.want {
 			t.Errorf("%s: Reihenfolge %q, erwartet %q", c.mode, got, c.want)
 		}
-		d := InfraDetailData{Node: InfraNodeView{ID: infra, Name: "Prüfanlage"}, Types: infraTypes, Obligations: list, ObligationHasLog: true,
+		d := InfraDetailData{Node: InfraNodeView{ID: infra, Name: "Prüfanlage"}, Types: infraTypes, ObligationHasLog: true,
+				ObKinds: buildObligationKinds(list, func(string) obligationRights { return obligationRights{View: true} }),
 			ObligationBar: e.h.sortBar(req, "obligations", mode, req.URL.Path+"?tab=checks", "")}
 		logBarOK(t, renderPage(t, tmpl, "infra_detail", d), "obligations", c.mode)
 	}

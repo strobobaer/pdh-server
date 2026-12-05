@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/rs/zerolog/log"
 	"pdh/internal/integrations/nextcloud"
@@ -20,6 +22,13 @@ import (
 )
 
 const UploadDir = "uploads"
+
+// Mirrored: wird ein Anhang dieser Art auch nach Nextcloud gespiegelt? Nicht die Dokumente und
+// Nachweise der Einträge einer Anlage (Cybersecurity, Pflichtenhefte): Sie gibt nur der geprüfte
+// Weg an der Anlage heraus, in Nextcloud gälten andere Rechte.
+func Mirrored(refType string) bool {
+	return refType != "obligation" && refType != "obligation_log"
+}
 
 type Attachment struct {
 	ID            string    `json:"id"`
@@ -42,9 +51,23 @@ type Attachment struct {
 	SourceCheckedAt *time.Time `json:"source_checked_at,omitempty"`
 }
 
-type Repository struct{ db *pgxpool.Pool }
+// DB: der Pool oder eine laufende Transaktion – mehr braucht der Anhangs-Dienst nicht.
+type DB interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+type Repository struct {
+	db   DB
+	inTx bool // läuft in einer Transaktion des Aufrufers: Fehler beim Schreiben müssen ihn erreichen
+}
 
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
+
+// NewRepositoryTx schreibt über eine laufende Transaktion (dieselbe Verbindung, dieselbe Sperre): Zeile und
+// Verlaufszeile eines Anhangs werden erst mit dem Festschreiben sichtbar und verschwinden mit einem Rollback.
+func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx, inTx: true} }
 
 func (r *Repository) Save(ctx context.Context, a *Attachment) error {
 	return r.db.QueryRow(ctx, `
@@ -241,7 +264,7 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 		if err := s.repo.Save(ctx, a); err == nil {
 			a.URL = "/uploads/" + relPath
 			a.IsImage = strings.HasPrefix(strings.ToLower(a.Mimetype), "image/")
-			if ncClient.Enabled() {
+			if ncClient.Enabled() && Mirrored(refType) {
 				if p, err := ncClient.UploadAttachment(ctx, refType, refID, fh.Filename, bytes.NewReader(buf.Bytes())); err == nil {
 					a.NextcloudPath = p
 					log.Info().Str("ref_type", refType).Str("ref_id", refID).Str("filename", fh.Filename).Str("nextcloud_path", p).Msg("attachment nach nextcloud gespiegelt")
@@ -251,16 +274,33 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 			} else {
 				log.Debug().Str("ref_type", refType).Str("ref_id", refID).Str("filename", fh.Filename).Msg("nextcloud spiegelung deaktiviert")
 			}
-			_, _ = s.repo.db.Exec(ctx, `
+			_, herr := s.repo.db.Exec(ctx, `
 				INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
 				VALUES ($1, $2, 'attachment', 'attachments', $3, $4, 'Anhang hinzugefügt')`,
 				refType, refID, a.Filename, userID)
+			if herr != nil {
+				if s.repo.inTx {
+					// In der Transaktion des Aufrufers ist sie jetzt abgebrochen: der Fehler muss ihn erreichen, samt
+					// den schon gespeicherten Anhängen (auch diesem), damit er die Dateien entfernen kann.
+					saved = append(saved, a)
+					return saved, fmt.Errorf("verlauf schreiben: %w", herr)
+				}
+				log.Warn().Err(herr).Str("ref_type", refType).Str("ref_id", refID).Msg("attachment verlauf schreiben fehlgeschlagen")
+			}
 			if AfterSave != nil {
 				go AfterSave(a, absPath)
 			}
 			saved = append(saved, a)
 		} else {
 			log.Error().Err(err).Str("ref_type", refType).Str("ref_id", refID).Str("filename", fh.Filename).Msg("attachment metadaten speichern fehlgeschlagen")
+			// ohne Zeile keine Datei: sie wäre sonst verwaist
+			if rerr := os.Remove(absPath); rerr != nil && !os.IsNotExist(rerr) {
+				log.Error().Err(rerr).Str("path", absPath).Msg("attachment verwaiste datei entfernen fehlgeschlagen")
+			}
+			if s.repo.inTx {
+				// die Transaktion des Aufrufers ist abgebrochen; weitere Dateien hätten keine Zeile
+				return saved, fmt.Errorf("anhang speichern: %w", err)
+			}
 		}
 	}
 	return saved, nil
@@ -284,7 +324,7 @@ func (s *Service) Delete(ctx context.Context, id, userID string) error {
 		}
 	}
 	ncClient := nextcloudClientFromEnv()
-	if ncClient.Enabled() {
+	if ncClient.Enabled() && Mirrored(a.RefType) {
 		if p, err := ncClient.DeleteAttachment(ctx, a.RefType, a.RefID, a.Filename); err != nil {
 			log.Error().Err(err).Str("attachment_id", a.ID).Str("ref_type", a.RefType).Str("ref_id", a.RefID).Str("filename", a.Filename).Str("nextcloud_path", p).Msg("attachment nextcloud webdav löschen fehlgeschlagen")
 		} else {
@@ -313,6 +353,12 @@ type Handler struct {
 	// Gesetzt von internal/web; ohne Prüfer wird abgelehnt. refType und refID werden Teil des
 	// Dateipfads – der Prüfer lässt nur bekannte Arten und UUIDs zu.
 	WriteAllowed func(r *http.Request, refType, refID string) (status int, msg string)
+	// ListAllowed: darf die Liste der Anhänge dieses Datensatzes abgerufen werden? status 0 = ja.
+	// Ohne Prüfer wie bisher (frei für Angemeldete); gesetzt von internal/web.
+	ListAllowed func(r *http.Request, refType, refID string) (status int, msg string)
+	// DeleteAllowed: darf dieser Anhang über die Schnittstelle gelöscht werden? status 0 = ja.
+	// Ohne Prüfer wie bisher (nur selbst hochgeladene Dateien, das prüft die Abfrage).
+	DeleteAllowed func(r *http.Request, id string) (status int, msg string)
 }
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
@@ -356,7 +402,14 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	files, err := h.svc.List(r.Context(), chi.URLParam(r, "refType"), chi.URLParam(r, "refID"))
+	refType, refID := chi.URLParam(r, "refType"), chi.URLParam(r, "refID")
+	if h.ListAllowed != nil {
+		if code, msg := h.ListAllowed(r, refType, refID); code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
+	}
+	files, err := h.svc.List(r.Context(), refType, refID)
 	if err != nil {
 		response.Error(w, 500, err.Error())
 		return
@@ -365,6 +418,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	if h.DeleteAllowed != nil {
+		if code, msg := h.DeleteAllowed(r, chi.URLParam(r, "id")); code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	h.svc.Delete(r.Context(), chi.URLParam(r, "id"), userID)
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})

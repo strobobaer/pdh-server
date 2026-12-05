@@ -10,6 +10,30 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.111] – 2026-12-05
+
+### Neu
+- Der Reiter *Prüfungen & Nachweise* jeder Anlage kennt jetzt zwei neue Arten: *Cybersecurity* (Schutzbedarf, Fernzugang, Netz, Firmware-/Patchstand) und *Pflichtenheft* (Dokumentart, Fassung, Lieferant, Status Entwurf, Freigegeben, Abgenommen oder Ersetzt).
+- Ein Pflichtenheft lässt sich freigeben, als abgenommen setzen, zurück auf Entwurf setzen und als neue Fassung anlegen; die bisherige Fassung steht danach unter *Frühere Fassungen*.
+- An Prüfungen, Gefährdungsbeurteilungen, Cybersecurity-Einträgen und Pflichtenheften lassen sich Dateien ablegen; beim Erledigen kann der Prüfbericht gleich mitgegeben werden.
+- Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern; lege dann einen neuen Eintrag an.
+
+### Geändert
+- Der Reiter heißt jetzt *Prüfungen & Nachweise* (vorher *Prüfungen & GBU*).
+- Ein freigegebenes oder abgenommenes Pflichtenheft ist gegen Änderungen gesperrt – auch das Löschen von Dateien an seinen Nachweisen; eine ersetzte Fassung ist nur noch zum Lesen da und nirgends mehr fällig.
+- Eine neue Fassung einer freigegebenen oder abgenommenen Fassung braucht das Recht zum Freigeben und übernimmt Intervall und nächste Fälligkeit der alten.
+- Der Überblick auf der Seite Infrastruktur heißt *Fällige Prüfungen & Nachweise*.
+
+### Sicherheit
+- Prüfpflichten lassen sich nur noch in Abteilungen bearbeiten, in denen du das Recht dazu hast.
+- Überblick, Kalender und Planer zeigen Prüfpflichten nur aus Abteilungen, in denen du ein Infrastruktur-Recht hast.
+- Cybersecurity-Einträge sieht nur, wer das Recht dafür an der Anlage hat – auch im Überblick, im Kalender, im Planer und in „Mein Kalender“; sie färben den Kasten der Schnellübersicht nie.
+- Dateien an Prüfungen und Nachweisen sind nur über die Seite der Anlage abrufbar.
+- Einen Eintrag endgültig löschen darf nur noch der Bereichsadministrator Infrastruktur.
+- Das neue Recht *Cybersecurity-Einträge ansehen und pflegen* bekommen beim Update alle Rollen, die Infrastruktur oder IT bearbeiten dürfen (in der Grundeinstellung alle außer dem Betrachter). Prüfe unter *Rollen & Rechte*, ob das für deinen Betrieb passt, und nimm es Rollen weg, die Cybersecurity-Einträge nicht sehen sollen.
+- Wer die Anlagenseiten nicht sehen darf, hat auch an Einträgen keine Rechte – selbst mit dem Recht für Cybersecurity oder Prüfpflichten.
+- Wer kein Recht zum Erledigen hat, bringt das Programm nicht mehr dazu, einen hochgeladenen Prüfbericht zu lesen; ein kaputter Upload erzeugt keinen Nachweis mehr.
+
 ## [0.82.110] – 2026-12-05
 
 ### Geändert
@@ -43,6 +67,7 @@ im Kapitel „Versionen & Updates“ an.
 - „Maßnahmen als Kommentar übertragen“ braucht eine Kommentartabelle.
 - Spalten, deren Typ sich nicht vergleichen lässt (z. B. geography), meldet der Schritt „Rückmeldung“ schon beim Einrichten statt erst im Betrieb.
 - Die Rückmeldung auszuschalten schaltet nur die Rückmeldung aus: Ein scharfes Profil läuft ohne neuen Test weiter, noch nicht gesendete Rückmeldungen werden verworfen und gehen auch nach dem Wiedereinschalten nicht hinaus.
+
 ## [0.82.108] – 2026-12-05
 
 ### Neu

@@ -190,7 +190,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]wa
 			WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL GROUP BY 1) f ON f.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM maintenance_tasks
 			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL AND due_date::date < CURRENT_DATE GROUP BY 1) m ON m.infrastructure_id = s.id
-		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations WHERE next_due < CURRENT_DATE GROUP BY 1) o ON o.infrastructure_id = s.id
+		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded' GROUP BY 1) o ON o.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_components WHERE nok GROUP BY 1) c ON c.infrastructure_id = s.id
 		GROUP BY s.root`, ids)
 	if err != nil {
