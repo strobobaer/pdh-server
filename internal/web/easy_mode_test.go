@@ -91,7 +91,7 @@ func TestEasyLimiter(t *testing.T) {
 		{"192.0.2.1:1234", "10.0.0.7", "", "192.0.2.1"},                       // fremder Absender: Kopfzeile ignorieren
 		{"192.0.2.1:1234", "", "10.0.0.9", "192.0.2.1"},                       // auch CF-Connecting-IP nicht
 		{"127.0.0.1:5000", "6.6.6.6, 10.0.0.7", "", "10.0.0.7"},               // Tunnel: letzter Eintrag (vom Proxy angehängt)
-		{"127.0.0.1:5000", "6.6.6.6, 10.0.0.7", "203.0.113.5", "203.0.113.5"}, // Cloudflare-Angabe hat Vorrang
+		{"127.0.0.1:5000", "6.6.6.6, 10.0.0.7", "203.0.113.5", "10.0.0.7"},    // CF-Connecting-IP ist nur ein Merkmal, nie die Quelle
 		{"[::1]:5000", "", "", "::1"},                                         // lokal ohne Kopfzeile
 		{"127.0.0.1:5000", "kein-ip", "", "127.0.0.1"},                        // Unsinn wird ignoriert
 	} {
