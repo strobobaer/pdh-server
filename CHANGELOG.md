@@ -10,6 +10,14 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.113] – 2026-12-05
+
+### Behoben
+- Tickets, Störungen und Wartungsaufträge lassen sich im Kalender wieder per Ziehen auf einen anderen Tag legen.
+
+### Sicherheit
+- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten) ansehen darf.
+
 ## [0.82.112] – 2026-12-05
 
 ### Neu

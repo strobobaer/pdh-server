@@ -1189,7 +1189,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Sicherheitsupdates `zstd`, `libzstd1`; Docker-Pakete starten Container neu).
     **Tests:** `TestITNetRunOnceNotConfigured` und
     `TestTerminalGlobalSlidesJSON` sind auf `main` rot (auch einzeln, gegen die
-    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – noch nicht untersucht.
+    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – mit 0.82.113 unabhängig von Resten in der Labor-Datenbank.
     `TestITNetRecipientsFallback` ist im vollen Lauf ab und zu rot (einzeln
     grün; parallele Tests legen `it.admin`-Benutzer in `pdh_test` an).
     Labor-Datenbank: Am 25.11.2026 stand dort eine alte `223_ui_defaults_permission`
@@ -1844,8 +1844,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jetzt untereinander, nichts mehr abgeschnitten. Nicht im Browser gesehen: Nachtlauf 02:30,
     Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
     mit Sicherung). Bestand, nicht aus diesem Paket:
-    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
-    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883; mit 0.82.113 behoben);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art (mit 0.82.113 behoben); die Schnittstellen
     `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
     nicht (auch bei offenen Vorgängen). Frage an den Anwender: einmalige Nachtragsfrist
     für Vorgänge, die in den 10 Tagen vor dem Update erledigt wurden (Empfehlung ja)?
