@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"pdh/internal/core/listsort"
 )
@@ -20,9 +21,14 @@ import (
 // und Erinnerung per PDH-System-Chat – remind_days vor der Fälligkeit und
 // noch einmal, wenn sie überschritten ist.
 
+// obligationFile: ein Anhang an einem Eintrag oder Nachweis (Anzeige).
+type obligationFile struct{ ID, Name, Size string }
+
 type obligationLog struct {
+	ID                           string
 	DoneOn, Result, Note, DoneBy string
 	Defects                      bool
+	Files                        []obligationFile
 }
 
 type obligationView struct {
@@ -35,9 +41,54 @@ type obligationView struct {
 	State, StateLabel, StateClass           string // overdue | soon | ok | none
 	DaysLeft                                int
 	Log                                     []obligationLog
+	Status, StatusLabel, Version            string // Status nur beim Pflichtenheft
+	PartnerID, PartnerName                  string
+	ReleasedBy, ReleasedOn                  string
+	Details                                 map[string]string
+	Files                                   []obligationFile
 }
 
-var obligationKinds = map[string]string{"inspection": "Prüfpflicht", "risk_assessment": "Gefährdungsbeurteilung"}
+// obligationKindDef beschreibt eine Art von Eintrag (Reiter „Prüfungen & Pflichten“).
+type obligationKindDef struct {
+	Key, Label, Plural, Icon, Empty string
+	Cyber, HasStatus                bool
+}
+
+// obligationKindDefs: die Arten in der Reihenfolge der Anzeige.
+var obligationKindDefs = []obligationKindDef{
+	{Key: "inspection", Label: "Prüfpflicht", Plural: "Prüfpflichten", Icon: "ti-clipboard-check",
+		Empty: "Noch keine Prüfpflicht – z. B. DGUV V3, UVV oder Sicherheitsprüfung mit Intervall."},
+	{Key: "risk_assessment", Label: "Gefährdungsbeurteilung", Plural: "Gefährdungsbeurteilungen", Icon: "ti-shield-check",
+		Empty: "Noch keine Gefährdungsbeurteilung für diese Anlage."},
+	{Key: "cybersecurity", Label: "Cybersecurity", Plural: "Cybersecurity", Icon: "ti-shield-lock", Cyber: true,
+		Empty: "Noch keine Cybersecurity-Bewertung – z. B. nach IEC 62443 oder NIS-2: Fernzugang, Netz, Patchstand."},
+	{Key: "specification", Label: "Pflichtenheft", Plural: "Pflichtenhefte", Icon: "ti-file-description", HasStatus: true,
+		Empty: "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen."},
+}
+
+// obligationKinds: Schlüssel → Bezeichnung (aus obligationKindDefs).
+var obligationKinds = func() map[string]string {
+	m := make(map[string]string, len(obligationKindDefs))
+	for _, d := range obligationKindDefs {
+		m[d.Key] = d.Label
+	}
+	return m
+}()
+
+func obligationKindDefOf(key string) (obligationKindDef, bool) {
+	for _, d := range obligationKindDefs {
+		if d.Key == key {
+			return d, true
+		}
+	}
+	return obligationKindDef{}, false
+}
+
+// permInfraCyber: Cybersecurity-Einträge ansehen und pflegen.
+const permInfraCyber = "infrastructure.cyber"
+
+// obligationStatusLabels: Status des Pflichtenhefts.
+var obligationStatusLabels = map[string]string{"draft": "Entwurf", "released": "Freigegeben", "accepted": "Abgenommen", "superseded": "Ersetzt"}
 
 // obligationNextDue: nächste Fälligkeit nach einer Durchführung (0 Monate = einmalig).
 func obligationNextDue(done time.Time, months int) *time.Time {
@@ -82,10 +133,14 @@ func obligationStateLabel(state string, days int) (string, string) {
 
 const obligationSelect = `SELECT o.id::text, o.infrastructure_id::text, COALESCE(i.name, ''), o.kind, o.title, o.basis, o.inspector, o.notes,
 	o.interval_months, o.remind_days, o.last_done, o.next_due, COALESCE(o.responsible_to::text, ''),
-	COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
+	COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), ''),
+	o.status, o.version, COALESCE(o.partner_id::text, ''), COALESCE(bp.name, ''), o.details,
+	COALESCE(NULLIF(TRIM(ru.first_name || ' ' || ru.last_name), ''), ''), o.released_at
 	FROM infra_obligations o
 	JOIN infrastructure i ON i.id = o.infrastructure_id
-	LEFT JOIN users u ON u.id = o.responsible_to`
+	LEFT JOIN users u ON u.id = o.responsible_to
+	LEFT JOIN business_partners bp ON bp.id = o.partner_id
+	LEFT JOIN users ru ON ru.id = o.released_by`
 
 func (h *Handler) scanObligations(ctx context.Context, where string, args ...any) []obligationView {
 	rows, err := h.db.Query(ctx, obligationSelect+` WHERE `+where+` ORDER BY o.next_due NULLS LAST, o.title`, args...)
@@ -98,12 +153,22 @@ func (h *Handler) scanObligations(ctx context.Context, where string, args ...any
 	var out []obligationView
 	for rows.Next() {
 		var o obligationView
-		var last, next *time.Time
+		var last, next, released *time.Time
+		var details map[string]string
 		if rows.Scan(&o.ID, &o.InfraID, &o.InfraName, &o.Kind, &o.Title, &o.Basis, &o.Inspector, &o.Notes,
-			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName) != nil {
+			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName,
+				&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released) != nil {
 			continue
 		}
 		o.KindLabel = obligationKinds[o.Kind]
+		o.StatusLabel = obligationStatusLabels[o.Status]
+		if details == nil {
+			details = map[string]string{}
+		}
+		o.Details = details
+		if released != nil {
+			o.ReleasedOn = released.Format("02.01.2006")
+		}
 		if last != nil {
 			o.LastDone, o.LastDoneISO = last.Format("02.01.2006"), last.Format("2006-01-02")
 		}
@@ -184,6 +249,59 @@ type obligationInput struct {
 	interval, remind                     int
 	responsible                          string
 	lastDone, nextDue                    *time.Time
+	version, partnerID                   string
+	details                              map[string]string
+}
+
+// obligationDetailMax: längster Freitext in den Angaben je Art.
+const obligationDetailMax = 200
+
+// readObligationDetails liest die Angaben je Art aus dem Formular und prüft sie.
+func readObligationDetails(kind string, r *http.Request) (map[string]string, error) {
+	out := map[string]string{}
+	pick := func(key, label string, allowed ...string) error {
+		v := strings.TrimSpace(r.FormValue(key))
+		if v != "" {
+			ok := false
+			for _, a := range allowed {
+				ok = ok || v == a
+			}
+			if !ok {
+				return errors.New(label + ": bitte aus der Liste wählen")
+			}
+		}
+		out[key] = v
+		return nil
+	}
+	text := func(key, label string) error {
+		v := strings.TrimSpace(r.FormValue(key))
+		if len([]rune(v)) > obligationDetailMax {
+			return fmt.Errorf("%s: höchstens %d Zeichen", label, obligationDetailMax)
+		}
+		out[key] = v
+		return nil
+	}
+	switch kind {
+	case "cybersecurity":
+		for _, err := range []error{
+			pick("protection", "Schutzbedarf", "normal", "high", "very_high"),
+			pick("remote", "Fernzugang", "none", "vpn", "vendor", "other"),
+			text("remote_note", "Fernzugang-Hinweis"),
+			text("network", "Netz"),
+			text("firmware", "Firmware-/Patchstand"),
+		} {
+			if err != nil {
+				return nil, err
+			}
+		}
+	case "specification":
+		v := strings.TrimSpace(r.FormValue("doc_type"))
+		if v != "lastenheft" && v != "pflichtenheft" {
+			return nil, errors.New("Bitte Lastenheft oder Pflichtenheft wählen")
+		}
+		out["doc_type"] = v
+	}
+	return out, nil
 }
 
 func readObligationForm(r *http.Request) (obligationInput, error) {
@@ -191,6 +309,19 @@ func readObligationForm(r *http.Request) (obligationInput, error) {
 	in.kind = r.FormValue("kind")
 	if obligationKinds[in.kind] == "" {
 		return in, errors.New("Bitte die Art wählen")
+	}
+	in.version = strings.TrimSpace(r.FormValue("version"))
+	if len([]rune(in.version)) > 40 {
+		return in, errors.New("Fassung: höchstens 40 Zeichen")
+	}
+	if in.partnerID = strings.TrimSpace(r.FormValue("partner_id")); in.partnerID != "" {
+		if _, perr := uuid.Parse(in.partnerID); perr != nil {
+			return in, errors.New("Ungültiger Lieferant")
+		}
+	}
+	var derr error
+	if in.details, derr = readObligationDetails(in.kind, r); derr != nil {
+		return in, derr
 	}
 	in.title = strings.TrimSpace(r.FormValue("title"))
 	if in.title == "" || len([]rune(in.title)) > 200 {
