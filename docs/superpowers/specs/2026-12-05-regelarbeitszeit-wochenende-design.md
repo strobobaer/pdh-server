@@ -1,6 +1,8 @@
 # Regelarbeitszeit, Prüfung beim Buchen und Wochenende als Sonderdienst – Entwurf
 
 Stand: 05.12.2026, auf `main` 0.82.110. Wunsch des Anwenders vom 05.12.2026.
+**Vom Anwender am 05.12.2026 bestätigt („passt“)** – samt der Vergabe der drei
+neuen Rechte (Abschnitt 11) und der Grundlage „Beides“ (Antwort „C“).
 
 ## 1. Anlass und Ziel
 
