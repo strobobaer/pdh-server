@@ -547,7 +547,7 @@ func (s *Service) StartWith(ctx context.Context, in *CreateEntryInput, userID st
 		after []func()
 	)
 	err := s.w.InTx(ctx, func(tx pgx.Tx) error {
-		out, res, after = nil, timecheck.Result{}, nil // bei einem zweiten Versuch nichts mitnehmen
+		out, res, after = nil, timecheck.Result{}, nil // InTx wiederholt nie; frisch, damit nach einem Fehler nichts Halbes bleibt
 		var stopped []timecheck.Stopped
 		if ent.EndedAt == nil {
 			if err := timecheck.Lock(ctx, tx, userID); err != nil {
@@ -832,10 +832,7 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	out := startResponse{TimeEntry: e}
-	for _, st := range res.Stopped {
-		out.Stopped = append(out.Stopped, stoppedJSON{ID: st.ID, Minutes: st.Minutes, Stale: st.Stale})
-	}
+	out := startResponse{TimeEntry: e, Stopped: stoppedOut(res.Stopped)}
 	if res.Running {
 		out.Notice = NoticeRunning
 		response.JSON(w, http.StatusOK, out)
@@ -851,11 +848,22 @@ type startResponse struct {
 	Stopped []stoppedJSON `json:"stopped,omitempty"`
 }
 
-// stoppedJSON: eine beim Start beendete Zeit; stale = vergessen, nur bis zur Regelarbeitszeit gebucht.
+// stoppedJSON: eine beim Start beendete Zeit; stale = vergessen, nur bis zur Regelarbeitszeit gebucht;
+// skipped = mit 0 Minuten beendet, die Strecke war schon anders gebucht (neu in Zeit 1, abwärtsverträglich).
 type stoppedJSON struct {
 	ID      string `json:"id"`
 	Minutes int    `json:"minutes"`
 	Stale   bool   `json:"stale"`
+	Skipped bool   `json:"skipped"`
+}
+
+// stoppedOut: die beendeten Zeiten für die Antwort (nil ohne).
+func stoppedOut(list []timecheck.Stopped) []stoppedJSON {
+	var out []stoppedJSON
+	for _, st := range list {
+		out = append(out, stoppedJSON{ID: st.ID, Minutes: st.Minutes, Stale: st.Stale, Skipped: st.Skipped})
+	}
+	return out
 }
 
 func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
