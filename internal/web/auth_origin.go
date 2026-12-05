@@ -38,6 +38,7 @@ func isTailnetAddr(a netip.Addr) bool {
 
 // senderKey ist der Schlüssel für Bremsen und Zähler je Absender.
 func senderKey(a netip.Addr) string {
+	a = normAddr(a)
 	if !a.IsValid() {
 		return "absender:unbekannt"
 	}
@@ -103,7 +104,7 @@ func originAddr(r *http.Request) (netip.Addr, originVia) {
 		entries = append(entries, strings.Split(v, ",")...)
 	}
 	for i := len(entries) - 1; i >= 0; i-- {
-		if a, ok := parseOriginAddr(entries[i]); ok && !a.IsLoopback() {
+		if a, ok := parseOriginAddr(entries[i]); ok && !a.IsLoopback() && !a.IsUnspecified() {
 			addr = a
 			break
 		}

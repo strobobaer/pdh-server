@@ -29,6 +29,11 @@ func TestOriginAddr(t *testing.T) {
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": " [2001:db8::7]:443 ,kaputt"}, "2001:db8::7", viaProxy},
 		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "::ffff:10.10.20.5"}, "10.10.20.5", viaProxy},
 		{"kaputt", nil, "", viaUnknown},
+		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "10.10.20.5, 0.0.0.0"}, "10.10.20.5", viaProxy},
+		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "10.10.20.5, ::"}, "10.10.20.5", viaProxy},
+		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "0.0.0.0"}, "", viaUnknown},
+		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "fe80::1%eth0"}, "fe80::1", viaProxy},
+		{"127.0.0.1:4000", map[string]string{"X-Forwarded-For": "[fe80::1%eth0]:443"}, "fe80::1", viaProxy},
 	}
 	for _, c := range cases {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -97,5 +102,17 @@ func TestEasyClientUsesOriginAddr(t *testing.T) {
 	r.Header.Set("CF-Connecting-IP", "1.1.1.1")
 	if got := easyClient(r); got != "203.0.113.7" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestSenderKeyNormalizesAddress(t *testing.T) {
+	a := netip.MustParseAddr("::ffff:10.10.20.5")
+	b := netip.MustParseAddr("10.10.20.5")
+	if senderKey(a) != senderKey(b) || senderKey(a) != "absender:10.10.20.5" {
+		t.Fatalf("%q %q", senderKey(a), senderKey(b))
+	}
+	z := netip.MustParseAddr("fe80::1%eth0")
+	if senderKey(z) != "absender:fe80::1" {
+		t.Fatalf("%q", senderKey(z))
 	}
 }

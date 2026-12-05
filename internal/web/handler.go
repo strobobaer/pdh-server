@@ -452,6 +452,7 @@ type Handler struct {
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
+	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool

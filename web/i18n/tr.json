@@ -2263,5 +2263,14 @@
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Hesap artık yok. Hiçbir şey kaydedilmedi.",
  "Bis jetzt nicht gebucht": "Şu ana kadar kaydedilmedi",
  "Verworfen – wird nicht mehr gebucht": "İptal edildi – artık kaydedilmeyecek",
- "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Bir kişiyi departmansız yapmayı yalnızca kullanıcı yönetimi yapabilir. Lütfen bir departman seçin. Hiçbir şey kaydedilmedi."
+ "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Bir kişiyi departmansız yapmayı yalnızca kullanıcı yönetimi yapabilir. Lütfen bir departman seçin. Hiçbir şey kaydedilmedi.",
+ "dieser Server": "bu sunucu",
+ "außerhalb über Cloudflare": "dışarıda, Cloudflare üzerinden",
+ "außerhalb über Cloudflare (%s)": "dışarıda, Cloudflare üzerinden (%s)",
+ "außerhalb (Herkunft unbekannt)": "dışarıda (kaynak bilinmiyor)",
+ "Firmennetz „%s“ (%s)": "şirket ağı \"%s\" (%s)",
+ "Firmennetz (%s)": "şirket ağı (%s)",
+ "Tailnet (%s)": "Tailnet (%s)",
+ "Kartennetz „%s“ (%s)": "kart ağı \"%s\" (%s)",
+ "außerhalb (%s)": "dışarıda (%s)"
 }

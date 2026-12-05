@@ -2263,5 +2263,14 @@
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "The account no longer exists. Nothing was saved.",
  "Bis jetzt nicht gebucht": "Not booked so far",
  "Verworfen – wird nicht mehr gebucht": "Discarded – will no longer be booked",
- "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved."
+ "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved.",
+ "dieser Server": "this server",
+ "außerhalb über Cloudflare": "outside via Cloudflare",
+ "außerhalb über Cloudflare (%s)": "outside via Cloudflare (%s)",
+ "außerhalb (Herkunft unbekannt)": "outside (origin unknown)",
+ "Firmennetz „%s“ (%s)": "company network \"%s\" (%s)",
+ "Firmennetz (%s)": "company network (%s)",
+ "Tailnet (%s)": "Tailnet (%s)",
+ "Kartennetz „%s“ (%s)": "card network \"%s\" (%s)",
+ "außerhalb (%s)": "outside (%s)"
 }

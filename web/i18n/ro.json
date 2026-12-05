@@ -2263,5 +2263,14 @@
  "Das Konto gibt es nicht mehr. Es wurde nichts gespeichert.": "Contul nu mai există. Nu s-a salvat nimic.",
  "Bis jetzt nicht gebucht": "Neînregistrat până acum",
  "Verworfen – wird nicht mehr gebucht": "Anulată – nu va mai fi înregistrată",
- "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Doar administrarea utilizatorilor poate seta o persoană fără departament. Alege un departament. Nu s-a salvat nimic."
+ "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Doar administrarea utilizatorilor poate seta o persoană fără departament. Alege un departament. Nu s-a salvat nimic.",
+ "dieser Server": "acest server",
+ "außerhalb über Cloudflare": "în exterior, prin Cloudflare",
+ "außerhalb über Cloudflare (%s)": "în exterior, prin Cloudflare (%s)",
+ "außerhalb (Herkunft unbekannt)": "în exterior (origine necunoscută)",
+ "Firmennetz „%s“ (%s)": "rețeaua firmei „%s” (%s)",
+ "Firmennetz (%s)": "rețeaua firmei (%s)",
+ "Tailnet (%s)": "Tailnet (%s)",
+ "Kartennetz „%s“ (%s)": "rețea pentru carduri „%s” (%s)",
+ "außerhalb (%s)": "în exterior (%s)"
 }
