@@ -56,7 +56,8 @@ Auswahl des Namens, ebenfalls von außen. **Vorab als Hotfix:** Die Schnittstell
 - Weiterleitungs-Kopfzeilen zählen nur von `127.0.0.1`/`::1`. Kommt die Anfrage direkt, gilt ihre Absenderadresse; trägt sie dabei solche Kopfzeilen, gilt sie als außerhalb.
 - Jedes Merkmal von Cloudflare (`CF-Connecting-IP`, `Cf-Ray`, `Cdn-Loop`) heißt außerhalb. Von `127.0.0.1` mit Weiterleitung, aber ohne brauchbare Adresse: außerhalb.
 - Die öffentliche Adresse des Betriebs zählt nie als innerhalb, weil auch das Gäste-WLAN sie benutzt.
-- Vor dem Bauplan wird am Testverbund nachgesehen, mit welcher Adresse Terminals aus dem Tailnet wirklich ankommen.
+- Terminals aus dem Tailnet müssen mit ihrer Tailnet-Adresse (100.64.0.0/10) direkt beim Server ankommen. Dafür muss Tailscale auf jedem PDH-Server selbst angemeldet sein (Stand 05.12.2026: am Testverbund nicht installiert,
+  auf dem produktiven Testserver installiert, aber ohne Tailnet-Adresse). Der Schalter lässt sich erst einschalten, wenn die Person ein Terminal gesehen hat, das so ankommt.
 
 | Stand der Einstellungen | Karte und Namensauswahl am Leitstand | Kennwort |
 |---|---|---|
