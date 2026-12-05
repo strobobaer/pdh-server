@@ -163,6 +163,8 @@
   // data-wt-filter="nodes" (Lagerorte): nach Knotennamen filtern – ein Knoten bleibt, wenn er
   // selbst oder ein Nachfahre passt; Enter schickt dann nichts ab (alles steht schon im Baum).
   var byNodes = !!filt && filt.getAttribute('data-wt-filter') === 'nodes';
+  // data-wt-filter="local" (Einstellungen): filtert nur im Baum, Enter schickt ebenfalls nichts ab.
+  var localOnly = byNodes || (!!filt && filt.getAttribute('data-wt-filter') === 'local');
   function ownName(li) {
     var n = li.querySelector(':scope > .wt-row .wt-name');
     return n ? n.textContent : '';
@@ -206,7 +208,7 @@
     filt.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && filt.value) { e.preventDefault(); filt.value = ''; applyFilter(); }
       else if (e.key === 'ArrowDown' && tree) { var f = visItems()[0]; if (f) { e.preventDefault(); setCurrent(f, true); } }
-      else if (e.key === 'Enter' && byNodes) e.preventDefault(); // nur im Baum filtern
+      else if (e.key === 'Enter' && localOnly) e.preventDefault(); // nur im Baum filtern
     }); // sonst schickt Enter das Formular ab (Suche auf dem Server)
   }
 

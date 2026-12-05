@@ -150,6 +150,9 @@ type BaseData struct {
 	// Lagerseiten (Ersatzteile, Lagerorte, Lagerbewegungen): Baum links und Menüband-Daten –
 	// nur im neuen Rahmen, sonst nil (stock_frame.go)
 	Stock *stockFrame
+	// Einstellungsseiten (Core- und Server-Einstellungen): Baum links – nur im neuen Rahmen,
+	// sonst nil (settings_types.go)
+	Settings *settingsFrame
 	// Zählliste einer Inventur: was die Person gerade darf – Menüband (stock_stocktake.go)
 	Stocktake *stocktakeBand
 	// Hinweis auf die Seitenvorlage, nur für system.ui_defaults (page_templates.go)
@@ -172,6 +175,9 @@ func (b BaseData) SideTree() *treeView {
 	}
 	if b.Stock != nil && b.Stock.Tree != nil {
 		return b.Stock.Tree
+	}
+	if b.Settings != nil && b.Settings.Tree != nil {
+		return b.Settings.Tree
 	}
 	return nil
 }
