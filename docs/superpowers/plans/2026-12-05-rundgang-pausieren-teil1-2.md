@@ -757,7 +757,23 @@ Die fünf wahrscheinlichsten Fehler. Jeder hat einen Test in der Aufgabe, die de
 19. **Teil 1 und Teil 2 je eigene Korrekturversion und eigene Migration.** Grund: Teil 1 behebt Fehler und kann vor
     Teil 2 auf `main`.
 
-## Offene Fragen an den Anwender
+## Entschieden vom Anwender (05.12.2026, abends) – geht den Texten unten und in den Aufgaben vor
+
+- **Bau sofort** („Rundgang und Wartung unterbrechen gleich mitbauen“), nicht erst nach dem 12.12.2026.
+- **Frage 1: A.** Jede Person, die abschließen darf, darf mit offenem Abschnitt anderer abschließen (mit Rückfrage);
+  die andere Person bekommt ihre Zeit als gelben Eintrag (Aufgabe 10 wie gebaut nach Empfehlung).
+- **Frage 2: A.** Leitstand ohne Anmeldung: Schild „unterbrochen“ und Fortschritt, ohne Namen und ohne Notiz
+  (Aufgabe 12).
+- **Frage 3: B – weicht von der Empfehlung ab.** Läuft beim Unterbrechen eine Uhr der Person an einem **anderen**
+  Vorgang, wird sie beim Unterbrechen **automatisch beendet** (`timecheck.Opts.StopRunning`), und das Fenster
+  „Unterbrechen“ zeigt das **vorher** an („Deine laufende Zeit an … seit … wird dabei beendet.“). Betrifft
+  Aufgabe 9 (Server: `StopRunning: true` statt Ablehnung; Test `TestPauseStopsOtherClock` – die andere Zeit endet zum
+  Zeitpunkt des Unterbrechens bzw. am Beginn der gebuchten Strecke, nichts überschneidet sich, genau einmal) und
+  Aufgabe 11 (Fenster: Hinweiszeile, wenn eine andere Uhr läuft; die Angabe kommt vom Server beim Öffnen des Fensters).
+  Terminal-Arbeit (`work_sessions`) bleibt wie geplant (`workStopTx`). Beim **Fertigstellen** ändert sich nichts
+  (dort lehnt „Zeit 1“ weiter ab).
+
+## Offene Fragen an den Anwender (beantwortet, siehe oben)
 
 1. **Wer darf bei „Fertig“ die offenen Abschnitte anderer mitschließen („Eva arbeitet noch – trotzdem
    abschließen?“)?** Der Entwurf nennt dafür `maintenance.edit`, zugleich darf „Fertig“ heute jede Person mit
