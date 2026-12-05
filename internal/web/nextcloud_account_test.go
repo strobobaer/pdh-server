@@ -7,7 +7,7 @@ import (
 
 func TestNextcloudAccountButton(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	d := UserDetailData{User: UserView{ID: "u1", Username: "eva"}, Master: userMaster{Language: "de"}, CanEditMaster: true}
+	d := UserDetailData{User: UserView{ID: "u1", Username: "eva"}, Master: userMaster{Language: "de"}, CanEditMaster: true, CanAccount: true}
 	if out := renderPage(t, tmpl, "user_detail", d); strings.Contains(out, "/nextcloud-account") || !strings.Contains(out, `id="ud-nextcloud"`) {
 		t.Error("Knopf ohne Berechtigung sichtbar oder Feld fehlt")
 	}
