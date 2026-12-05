@@ -251,7 +251,8 @@ func (g *retroGuard) restore(ctx context.Context, tx pgx.Tx, refType, id, user s
 // archivierten Vorgang nicht übernommen werden konnte (healedSeen). Beim rückwirkenden
 // Anwenden zusätzlich: ist „Beendet am“ nicht mehr zugeordnet, gilt es als leer
 // (closedUnmapped), und was eine Person abgeschlossen hat, bleibt erledigt – dann meldet
-// stays = true. Zuletzt bleibt liegen, was auf die Rückmeldung einer Person wartet
+// stays = true. Im normalen Lauf öffnet das Fremdsystem, was wir dort beendet haben
+// (foreignReopens). Zuletzt bleibt liegen, was auf die Rückmeldung einer Person wartet
 // (holdClose). mapped ist der Fremdstand nach foldTruncated.
 func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow map[string]string) (dec Decision, mapped map[string]string, stays bool, err error) {
 	seen, err := r.healedSeen(ctx, c, link, pdhNow)
@@ -281,6 +282,7 @@ func (r *inboundRun) decide(ctx context.Context, c candidate, link *Link, pdhNow
 		return dec, nil, false, err
 	}
 	if r.retro == nil {
+		foreignReopens(dec, seen, link)
 		err := r.holdClose(ctx, &dec, link, pdhNow)
 		return dec, mapped, false, err
 	}

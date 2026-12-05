@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"pdh/internal/core/actionnote"
 )
 
 // Rückmeldung ins Fremdsystem (0.82.107): Angaben am Profil und ihre Prüfung.
@@ -673,6 +675,11 @@ func TestFoldsInto(t *testing.T) {
 		{"Ok\n\nBeteiligt: Anna\n\nRiemen gewechselt", "Ok", false},
 		{"Ok\n\nBeteiligte Firma: Huber", "Ok", false},
 		{"Ok\n\n\n  Beteiligt: Anna, Bernd\n", "Ok", true},
+		// Ebenso der feste Zusatz vom Terminal, allein oder vor „Beteiligt:“.
+		{actionnote.Append("Motor getauscht", actionnote.ViaTerminal, nil), "Motor getauscht", true},
+		{actionnote.Append("Motor getauscht", actionnote.ViaTerminal, []string{"Anna"}), "Motor getauscht", true},
+		{actionnote.Append("Ok\n\nRiemen gewechselt", actionnote.ViaTerminal, nil), "Ok", false},
+		{actionnote.Append("Ok", actionnote.ViaTerminal, nil) + "\n\nRiemen gewechselt", "Ok", false},
 		// nur an einer Wortgrenze
 		{"Ok", "Okular getauscht", false},
 		{"Ok", "Ok, Motor getauscht", true},

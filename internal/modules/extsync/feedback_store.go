@@ -209,7 +209,8 @@ func (s *Store) ClearClose(ctx context.Context, linkID string) error {
 }
 
 // HasOpenFeedback nennt die Verknüpfungen, deren Beenden oder Wiederöffnen noch auf den
-// Weg ins Fremdsystem wartet – eine Abfrage je Seite.
+// Weg ins Fremdsystem wartet. Der hereinkommende Lauf fragt nur für Zeilen, deren
+// Entscheidung Status oder Ende berührt (holdClose).
 func (s *Store) HasOpenFeedback(ctx context.Context, linkIDs []string) (map[string]bool, error) {
 	out := map[string]bool{}
 	if len(linkIDs) == 0 {

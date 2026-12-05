@@ -19,7 +19,8 @@ import (
 //     nächste Lauf neu (LinkErrFeedbackWaiting, RetryLinks).
 //   - Nach dem Schreiben gelten die Werte der Fremdzeile als gesehen (agreedValues): Sie sind
 //     keine Änderung, und öffnet dort danach jemand wieder, ist das eine.
-//   - Öffnet das Fremdsystem wieder, ist der Stand der Rückmeldung leer
+//   - Öffnet das Fremdsystem wieder, gilt das auch für einen Abschluss, der sich im PDH
+//     seitdem geändert hat (foreignReopens). Danach ist der Stand der Rückmeldung leer
 //     (InboundUpdate.Reopened) – erneutes Beenden geht wieder hinaus.
 
 // closeFields: Felder, die sagen, ob ein Vorgang beendet ist.
@@ -99,6 +100,35 @@ func (s *Store) reopenWaits(ctx context.Context, linkID string) (waits bool, err
 	return waits, nil
 }
 
+// foreignReopens: Wir haben das Beenden zurückgemeldet, und dort steht es jetzt wieder als
+// offen. Das gilt auch, wenn sich der Abschluss im PDH seitdem noch geändert hat (erneut
+// beendet, Ende berichtigt, gelöst → geschlossen) – erledigt ist er ja weiter. Ohne das
+// hielte Decide den geänderten Wert für neuere Arbeit im PDH. seen: was zuletzt dort stand.
+func foreignReopens(dec Decision, seen map[string]string, link *Link) {
+	st := link.CloseState
+	if st == nil || st.Phase != closeWritten {
+		return
+	}
+	for _, k := range closeFields {
+		now, lost := dec.ForeignLost[k]
+		if !lost || !saysClosed(k, seen[k]) || saysClosed(k, now) || !saysClosed(k, dec.KeepPDH[k]) || k == "closed_at" && !st.EndOwn {
+			continue
+		}
+		delete(dec.KeepPDH, k)
+		delete(dec.ForeignLost, k)
+		dec.Apply[k] = now
+	}
+}
+
+// saysClosed: Heißt der Wert dieses Feldes (closeFields) „beendet“?
+func saysClosed(field, v string) bool {
+	v = strings.TrimSpace(v)
+	if field == "closed_at" {
+		return v != ""
+	}
+	return isFinalStatus(normalizeStatus(v))
+}
+
 // heldSeen: gesehene Werte, in denen für zurückgehaltene Felder der bisherige Stand bleibt.
 func heldSeen(seen, before map[string]string, held map[string]bool) map[string]string {
 	if len(held) == 0 {
@@ -118,9 +148,9 @@ func heldSeen(seen, before map[string]string, held map[string]bool) map[string]s
 // isOpen: Sagen Status bzw. Ende eines Vorgangs dieser Art, dass er offen ist?
 func isOpen(kind string, values map[string]string) bool {
 	if isTimeKind(kind) {
-		return strings.TrimSpace(values["closed_at"]) == ""
+		return !saysClosed("closed_at", values["closed_at"])
 	}
-	return !isFinalStatus(normalizeStatus(strings.TrimSpace(values["status"])))
+	return !saysClosed("status", values["status"])
 }
 
 // agreedValues teilt auf, was nach der Rückmeldung gilt: seen sind die Werte der Fremdzeile

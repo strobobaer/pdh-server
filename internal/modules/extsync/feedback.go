@@ -11,6 +11,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"pdh/internal/core/actionnote"
 )
 
 // Rückmeldung ins Fremdsystem (0.82.107, Entwurf Teil A): Wer im PDH einen
@@ -483,8 +485,9 @@ func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *Cl
 // foldsInto sagt, ob die Maßnahme schon im Lösungstext steckt (dann geht nur der
 // Lösungstext hinaus): die Lösung beginnt mit der Maßnahme (nur an einer
 // Wortgrenze – „Ok“ steckt nicht in „Okular getauscht“), oder die Maßnahme ist die
-// Lösung, eine Leerzeile und der Absatz „Beteiligt: …“. Leerraum und Zeilenumbrüche
-// zählen sonst nicht. Jeder andere Zusatz ist eigene Arbeit und nicht gefaltet.
+// Lösung, eine Leerzeile und nur das, was der Fertigstellen-Assistent anhängt (Hinweis vom
+// Terminal, „Beteiligt: …“; actionnote). Leerraum und Zeilenumbrüche zählen sonst nicht.
+// Jeder andere Zusatz ist eigene Arbeit und nicht gefaltet.
 func foldsInto(action, resolution string) bool {
 	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	a, r := norm(action), norm(resolution)
@@ -498,18 +501,10 @@ func foldsInto(action, resolution string) bool {
 	lines := strings.Split(strings.ReplaceAll(action, "\r\n", "\n"), "\n")
 	for i, line := range lines {
 		if i > 0 && strings.TrimSpace(line) == "" && norm(strings.Join(lines[:i], " ")) == r {
-			return isParticipants(lines[i:])
+			return actionnote.IsAddition(strings.Join(lines[i:], "\n"))
 		}
 	}
 	return false
-}
-
-// isParticipants: Besteht der Text nur aus dem einen Absatz „Beteiligt: …“, den der
-// Fertigstellen-Assistent an den Kommentar hängt (internal/web/completion.go)?
-func isParticipants(lines []string) bool {
-	rest := strings.TrimSpace(strings.Join(lines, "\n"))
-	blank := func(l string) bool { return strings.TrimSpace(l) == "" }
-	return strings.HasPrefix(rest, "Beteiligt:") && !slices.ContainsFunc(strings.Split(rest, "\n"), blank)
 }
 
 // wordBoundary: zwischen before und after endet ein Wort (after leer zählt mit).

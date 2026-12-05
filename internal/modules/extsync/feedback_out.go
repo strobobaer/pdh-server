@@ -352,13 +352,16 @@ func (o *Outbound) readBack(ctx context.Context, fb *Feedback, f Foreign, t *Tab
 	return out
 }
 
-// writtenBack: Ausgangswerte der PDH-Felder, die aus den geschriebenen Spalten cols
-// hereinkommen (in der Regel Status und „Beendet am“), in der Form, in der der nächste
-// Lauf sie liest. So erkennt er sie als selbst geschrieben.
+// writtenBack: Status und „Beendet am“ (closeFields), soweit sie aus den geschriebenen
+// Spalten cols hereinkommen, in der Form, in der der nächste Lauf sie liest. So erkennt er
+// sie als selbst geschrieben. Nur diese beiden sind zwischen PDH und Fremdsystem schon
+// einig: Speist dieselbe Spalte ein weiteres Feld (z. B. „Stillstand Ende“ der Störung),
+// muss der nächste Lauf es noch übernehmen.
 func writtenBack(t *TableInfo, d Dialect, fieldMaps []FieldMap, fields []PDHField, row map[string]any, cols []string, loc *time.Location, defaults map[string]string) map[string]string {
 	var in []FieldMap
 	for _, m := range fieldMaps {
-		if (m.Direction == DirIn || m.Direction == DirBoth) && m.FixedValue == nil && slices.Contains(cols, m.ForeignColumn) {
+		if (m.Direction == DirIn || m.Direction == DirBoth) && m.FixedValue == nil &&
+			slices.Contains(closeFields, m.PDHField) && slices.Contains(cols, m.ForeignColumn) {
 			in = append(in, m)
 		}
 	}
