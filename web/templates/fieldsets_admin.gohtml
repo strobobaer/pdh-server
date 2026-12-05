@@ -29,6 +29,7 @@ details.fa-edit summary{cursor:pointer;font-size:12px;color:var(--accent);list-s
 </div>
 
 {{if .Message}}<div class="fa-msg" style="background:rgba(16,185,129,.12);color:var(--green)"><i class="ti ti-check"></i> {{.Message}}</div>{{end}}
+{{if .BackKI}}<p style="margin:0 0 var(--sp-3)"><a class="btn btn-small" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Zu den KI-Vorschlägen"}}</a></p>{{end}}
 {{if .Error}}<div class="fa-msg" style="background:rgba(239,68,68,.12);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Error}}</div>{{end}}
 
 <div class="fa-tabs">

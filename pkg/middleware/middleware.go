@@ -48,6 +48,21 @@ func SetSessionRevokedCheck(f func(r *http.Request, raw string) bool) {
 	sessionRevokedCheck.Store(&f)
 }
 
+// accountCheck: Konto hinter einem Token (Claim sub). status 0 = aktiv, role ist dann die jetzige Rolle
+// ("" = Rolle aus dem Token behalten); 401 = unbekannt oder deaktiviert, 503 = nicht prüfbar. Ohne sie
+// gälte ein Token bis zum Ablauf weiter (Systembenutzer: 10 Jahre), auch mit einer entzogenen Rolle.
+// Gesetzt von internal/web (mit Zwischenspeicher); ohne gesetzte Prüfung gilt das Token wie ausgestellt.
+var accountCheck atomic.Pointer[func(r *http.Request, sub string) (role string, status int)]
+
+// SetAccountCheck setzt die Prüfung des Kontos hinter einem Token; nil entfernt sie (Tests).
+func SetAccountCheck(f func(r *http.Request, sub string) (role string, status int)) {
+	if f == nil {
+		accountCheck.Store(nil)
+		return
+	}
+	accountCheck.Store(&f)
+}
+
 // statusRecorder merkt sich den geschriebenen HTTP-Statuscode, damit
 // Logger() ihn mitloggen kann - net/http gibt ihn sonst nicht her.
 type statusRecorder struct {
@@ -180,8 +195,24 @@ func Auth(jwtSecret string) func(http.Handler) http.Handler {
 				return
 			}
 
+			role := claims["role"]
+			if chk := accountCheck.Load(); chk != nil {
+				sub, _ := claims["sub"].(string)
+				cur, status := (*chk)(r, sub)
+				switch {
+				case status == http.StatusServiceUnavailable:
+					response.Error(w, status, "anmeldung gerade nicht prüfbar – bitte erneut versuchen")
+					return
+				case status != 0:
+					response.Error(w, http.StatusUnauthorized, "ungültiger token")
+					return
+				case cur != "":
+					role = cur
+				}
+			}
+
 			ctx := context.WithValue(r.Context(), UserIDKey, claims["sub"])
-			ctx = context.WithValue(ctx, RoleKey, claims["role"])
+			ctx = context.WithValue(ctx, RoleKey, role)
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}

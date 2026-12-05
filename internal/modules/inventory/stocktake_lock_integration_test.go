@@ -111,10 +111,10 @@ func TestStocktakeWaitsForRunningBooking(t *testing.T) {
 		t.Errorf("Soll der Inventur: %+v", items)
 	}
 	// jetzt gesperrt – auf allen Wegen
-	if _, err := e.svc.Book(ctx, e.in(e.n1), e.uid); err == nil || !strings.Contains(err.Error(), "inventur") {
+	if _, err := e.svc.Book(ctx, e.in(e.n1), e.uid); err == nil || !strings.Contains(err.Error(), "Inventur") {
 		t.Errorf("Book nach Inventurstart: %v", err)
 	}
-	if _, err := e.svc.BookBatch(ctx, []BatchItem{{Move: e.in(e.n2)}, {Move: e.in(e.n1)}}, e.uid); err == nil || !strings.Contains(err.Error(), "inventur") {
+	if _, err := e.svc.BookBatch(ctx, []BatchItem{{Move: e.in(e.n2)}, {Move: e.in(e.n1)}}, e.uid); err == nil || !strings.Contains(err.Error(), "Inventur") {
 		t.Errorf("BookBatch nach Inventurstart: %v", err)
 	}
 	tx2, err := e.pool.Begin(ctx)
@@ -122,7 +122,7 @@ func TestStocktakeWaitsForRunningBooking(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx2.Rollback(ctx)
-	if _, err := e.svc.BookInTx(ctx, tx2, e.in(e.n1), e.uid); err == nil || !strings.Contains(err.Error(), "inventur") {
+	if _, err := e.svc.BookInTx(ctx, tx2, e.in(e.n1), e.uid); err == nil || !strings.Contains(err.Error(), "Inventur") {
 		t.Errorf("BookInTx nach Inventurstart: %v", err)
 	}
 	if q := e.stock(e.n1); q != 1 {

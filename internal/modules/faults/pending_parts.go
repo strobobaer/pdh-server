@@ -92,10 +92,10 @@ func (r *Repository) DeletePendingPart(ctx context.Context, faultID, itemID stri
 
 func (s *Service) AddPendingPart(ctx context.Context, faultID string, in *AddPendingPartInput, userID string) (*PendingPart, error) {
 	if in.PartID == "" || in.StorageNodeID == "" {
-		return nil, fmt.Errorf("ersatzteil und lagerort sind pflicht")
+		return nil, fmt.Errorf("Ersatzteil und Lagerort sind Pflicht")
 	}
 	if in.Qty <= 0 {
-		return nil, fmt.Errorf("menge muss größer als 0 sein")
+		return nil, fmt.Errorf("Menge muss größer als 0 sein")
 	}
 	if invService != nil {
 		// Reservierung: Menge wird sofort vom Lagerort abgebucht

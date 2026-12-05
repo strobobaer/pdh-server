@@ -69,7 +69,7 @@ func (h *Handler) PartBrief(w http.ResponseWriter, r *http.Request) {
 	for nid, pth := range visPaths {
 		paths[nid] = pth
 	}
-	d.Locs = h.partStockRows(ctx, id, paths)
+	d.Locs = h.partStockRows(ctx, sc, id, paths)
 	for i := range d.Locs {
 		if d.Locs[i].Path == "(Lagerplatz nicht mehr aktiv)" {
 			d.Locs[i].Path = tr(lang, d.Locs[i].Path)

@@ -474,7 +474,7 @@ if(!window.__directoryPickerInitialized){
 
 
 <div class="rec-pane" data-pane="stock">
-  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))">
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Bestand je Lagerplatz</span></div>
       <div class="rec-row"><div class="grow">Halle 1 › Regal A</div><b>4 Stk <span class="res-q" title="davon reserviert (bereits abgebucht)">(4)</span></b><a class="btn btn-icon" style="width:30px;min-width:30px;height:30px" href="/inventory/labels?part=s1&loc=n1" target="_blank" rel="noopener" title="Etikett für diesen Lagerplatz"><i class="ti ti-printer" style="font-size:14px"></i></a></div>
@@ -775,7 +775,7 @@ if(!window.__directoryPickerInitialized){
 
 
 <div class="rec-pane" data-pane="stock">
-  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr))">
+  <div class="rec-grid" style="grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))">
     <div class="card" style="margin:0">
       <div class="card-title"><span><i class="ti ti-building-warehouse"></i> Bestand je Lagerplatz</span></div>
       <div class="rec-row"><div class="grow">Regal R</div><b>6 Stk</b><a class="btn btn-icon" style="width:30px;min-width:30px;height:30px" href="/inventory/labels?part=s1&loc=n1" target="_blank" rel="noopener" title="Etikett für diesen Lagerplatz"><i class="ti ti-printer" style="font-size:14px"></i></a></div>

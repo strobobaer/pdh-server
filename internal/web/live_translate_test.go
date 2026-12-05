@@ -90,7 +90,7 @@ func TestDeepLTranslate(t *testing.T) {
 
 func TestLiveTranslateRendering(t *testing.T) {
 	tmpl := loadTestTemplates(t)
-	d := UserDetailData{User: UserView{ID: "u1", Username: "eva"}, Master: userMaster{Language: "de", LiveTranslate: true, TranslateLang: "pl"}, CanEditMaster: true}
+	d := UserDetailData{User: UserView{ID: "u1", Username: "eva"}, Master: userMaster{Language: "de", LiveTranslate: true, TranslateLang: "pl"}, CanEditMaster: true, CanAccount: true}
 	out := renderPage(t, tmpl, "user_detail", d)
 	for _, want := range []string{`name="live_translate" checked`, `value="pl" selected`, "Polski (Polnisch)", `name="lt_submitted"`, "Live-Übersetzung einschalten"} {
 		if !strings.Contains(out, want) {

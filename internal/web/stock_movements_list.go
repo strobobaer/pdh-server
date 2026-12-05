@@ -410,6 +410,9 @@ func (h *Handler) InventoryMovementsPage(w http.ResponseWriter, r *http.Request)
 		if rows[i].ID == sel {
 			rows[i].Selected = true
 			mv := rows[i]
+			if mv.StorageID != "" && !h.canSeeStorage(r, mv.StorageID) {
+				mv.StorageID = "" // der Pfad bleibt (Entscheidung 4), aber ohne Link auf eine gesperrte Seite
+			}
 			d.Sel = &mv
 		}
 	}

@@ -5,15 +5,16 @@
     <h1 style="font-size:19px;font-weight:600">Checklisten-Vorlagen</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:3px">{{.Total}} Vorlagen</p>
   </div>
-  {{template "icon-button-toolbar" (dict
+  {{if .CanEdit}}{{template "icon-button-toolbar" (dict
     "Class" "end"
     "Label" "Checklisten-Aktionen"
     "Items" (list
       (dict "Action" "new" "ShowLabel" true "Label" "Neue Vorlage" "OnClick" "document.getElementById('builder').style.display='block'")
     )
-  )}}
+  )}}{{end}}
 </div>
 
+{{if .CanEdit}}
 <!-- Builder -->
 <div id="builder" style="display:none" class="card">
   <div class="card-title">Neue Checklisten-Vorlage</div>
@@ -62,6 +63,7 @@
     )
   )}}
 </div>
+{{end}}
 
 <!-- Vorlagen Liste -->
 <div class="grid2">
@@ -90,7 +92,7 @@
 <div class="act-item"><div class="act-dot d-blue"></div><div class="act-text">Foto – Bilddokumentation</div></div>
 {{end}}
 
-{{block "scripts" .}}
+{{block "scripts" .}}{{if .CanEdit}}
 <script>
 let items = [];
 let itemCounter = 0;
@@ -182,4 +184,4 @@ async function saveChecklist() {
   else alert('Fehler beim Speichern: ' + (await res.text()));
 }
 </script>
-{{end}}
+{{end}}{{end}}

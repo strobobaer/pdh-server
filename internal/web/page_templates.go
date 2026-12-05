@@ -91,7 +91,7 @@ var pageTemplateOf = map[string]pageTemplate{
 	"terminal-slides": tplListe, "printers": tplListe, "appdevices": tplListe, "kiosk": tplListe, "ms": tplListe,
 	"ms-handbook": tplListe, "ms-process": tplListe, "ms-instruction": tplListe, "ms-form": tplListe,
 	"datanet": tplListe, "energy": tplListe, "esppdh": tplListe, "services": tplListe, "services-admin": tplListe,
-	"mcp": tplListe, "ui-layout": tplListe,
+	"mcp": tplListe, "mcp-proposals": tplListe, "ui-layout": tplListe,
 	// Aktion
 	"inventory-book": tplAktion, "inventory-transfer": tplAktion, "inventory-stocktake": tplAktion,
 	// Detail (Handbuch: Kapitel mit Inhaltsverzeichnis)
@@ -140,6 +140,7 @@ var pageExtraUses = []pageUse{
 	{"maintenance-detail", "Wartungsauftrag", "maintenance", "/maintenance/tasks/{id}", "maintenance", tplDetail},
 	{"storage-detail", "Lagerort", "storage", "/storage/{id}", "storage", tplDetail},
 	{"partner-detail", "Hersteller oder Lieferant", "directory", "/directory/{id}", "directory", tplDetail},
+	{"mcp-proposal", "KI-Vorschlag", "mcp-proposals", "/ki-vorschlag/{id}", "mcp-proposals", tplDetail},
 	{"scan-detail", "Gescannter Lieferschein", "inventory-scan", "/inventory/scan/{id}", "inventory", tplAktion},
 	// Aktion
 	{"part-booking", "Material buchen (alte Adresse des Etiketten-QR, leitet weiter)", "inventory-book", "/inventory/{id}/booking", "inventory-book", tplAktion},

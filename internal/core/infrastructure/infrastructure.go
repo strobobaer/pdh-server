@@ -269,7 +269,12 @@ func (s *Service) Update(ctx context.Context, id string, in *UpdateInput) error 
 
 // ── Handler ──────────────────────────────────────────────────
 
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	// ParentAllowed: darf die Person unter diesem Element anlegen (leer = oberste Ebene)? status 0 = ja.
+	// Gesetzt von internal/web (dieselbe Regel wie auf der Seite „Infrastruktur“); ohne Prüfer wird abgelehnt.
+	ParentAllowed func(r *http.Request, parentID string) (status int, msg string)
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
@@ -300,6 +305,21 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	if err := decode(r, &in); err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
+	}
+	parent := ""
+	if in.ParentID != nil {
+		parent = *in.ParentID
+	}
+	code, msg := http.StatusForbidden, "keine berechtigung"
+	if h.ParentAllowed != nil {
+		code, msg = h.ParentAllowed(r, parent)
+	}
+	if code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
+	if parent == "" {
+		in.ParentID = nil
 	}
 	item, err := h.svc.Create(r.Context(), &in)
 	if err != nil {

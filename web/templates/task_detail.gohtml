@@ -25,7 +25,7 @@
 
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
-{{template "work-do" (dict "Kind" "task" "ID" $t.ID "Open" $t.CanResolve "Title" "Aufgabe erledigen" "Label" "Erledigen" "Icon" "ti-circle-check" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "Base" "/tasks" "Archived" .RecArchived)}}
+{{template "work-do" (dict "Kind" "task" "ID" $t.ID "Open" $t.CanResolve "Title" "Aufgabe erledigen" "Label" "Erledigen" "Icon" "ti-circle-check" "Due" $t.DueDate "DoneTitle" $t.StatusLabel "Base" "/tasks" "Archived" .RecArchived "OpenAgain" .RecOpenAgain)}}
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
   <div>
     <div class="card">

@@ -478,6 +478,7 @@ type SyncProfileData struct {
 	StateLabel, StateClass string
 	ConnName, TargetLabel  string
 	Tab, Notice, Err       string
+	BackKI                 bool // Verweis auf „KI-Vorschläge“ (nach dem Übernehmen eines Vorschlags)
 	CanEdit, CanDelete     bool
 	CanRun                 bool   // scharf schalten, anhalten, erneut versuchen (sync.run)
 	MissingRequired        int    // Pflichtfelder ohne Zuordnung (Markierung am Schritt 3)
@@ -610,6 +611,7 @@ func (h *Handler) SyncProfilePage(w http.ResponseWriter, r *http.Request) {
 	}
 	d := h.syncProfileData(r, p, r.URL.Query().Get("tab"))
 	d.Notice, d.Err = r.URL.Query().Get("notice"), r.URL.Query().Get("err")
+	d.BackKI = h.mcpProposalsBack(r)
 	h.render(w, "sync_profile", d)
 }
 

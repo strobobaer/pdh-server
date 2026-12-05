@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.106 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.109 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2057,20 +2057,77 @@ und 3 drückt bis auf Weiteres der Anwender.
     Klarstellung vom selben Tag: Wer normal angelegte Vorgänge sieht, soll importierte genauso
     sehen – keine Sonderregel für alle.
 
-52. **Rückmeldung ins Fremdsystem = 0.82.109 (geplant als 0.82.107), Bereiche und Nummern = eigenes Paket** (Wünsche des
+52. **0.82.107 Sicherheit der Schnittstelle** (Hotfix 05.12.2026, Branch
+    `fix/benutzer-schnittstelle`; keine Migration, kein neues Recht). `/api/v1/users` war für jede
+    angemeldete Person offen: `PUT /{id}` entfernt, Lesen/Anlegen/Deaktivieren nur mit
+    `system.manage_users` und Rang, Kartennummer nie im JSON, leeres Passwort und leere Karte
+    melden nie an (`GetByRFID`, `VerifyPassword`). Das Konto hinter einem Token wird je 30 s
+    geprüft (aktiv, jetzige Rolle; `api_guard.go`). **Regel für alle neuen Wege:** Ein
+    schreibender Weg unter `/api/v1` braucht eine Regel in `gateRules` oder einen begründeten
+    Eintrag in `apiV1OpenWrites`, sonst antwortet er 404 (`TestAPIV1WritesAreGuarded` nennt ihn).
+    Schreibende Aufrufe brauchen überall einen eindeutigen Pfad (`plainWritePath`,
+    `uuid_path.go`). Geprüft von Claude (Freigabe nach Korrektur) und Codex (zwei Runden; übrig
+    nur theoretische Wettläufe: Recht, Rang oder Archivstatus ändert sich im selben Augenblick,
+    voller Zwischenspeicher – hingenommen).
+    Offen (Bestand): `GET /api/v1/maintenance/{checklists,plans,tasks}`,
+    `/api/v1/attachments/{art}/{id}`, `/api/v1/time/ref/…` und `/api/v1/directory` (samt IBAN
+    und Konditionen) prüfen kein Ansichtsrecht; `POST /api/v1/costcenters` (das „+“ der
+    Kostenstellen-Auswahl) darf jede angemeldete Person – Entscheidung des Anwenders;
+    `POST /checklists` und `/checklists/task/{id}/log` sind mit 0.82.108 geschützt; beim Anlegen eines
+    Wartungsplans wird die Abteilung der Ziel-Anlage nicht geprüft (auch in der Oberfläche);
+    `recordDepartments` lässt bei einem Datenbankfehler offen; `/infrastructure/{id}` öffnet
+    Anlagen fremder Abteilungen. Test `TestBuildKeepsLastThreeAndDeleteRemoves` ist ab und zu rot
+    (Wettlauf im Test: `esppdhPrune` räumt erst nach der Meldung „ok“ auf).
+
+53. **0.82.108 KI-Vorschläge, Reste der Browserprüfung, Vorgesetzte** (05.12.2026; drei
+    Branches zusammengeführt: `feature/ki-vorschlagsliste`, `fix/material-reste`,
+    `fix/vorgesetzte-konten`; keine Migration, kein neues Recht).
+    (a) Seite *Verwaltung → KI-Vorschläge* (`/ki-vorschlaege`; Anwender: „Baue noch unter mcp
+    einen festen link zu ki Vorschlagsseite ein“), öffnet, wer `mcp.use` oder `mcp.admin` hat;
+    Zahl der offenen auf *KI-Zugang (MCP)*.
+    (b) Reste: „Wieder öffnen“ an erledigten, nicht archivierten Störungen und Aufgaben
+    (`record_open_again.go`; verknüpfte archivierte Vorgänge nie mitgeändert); abgelaufene
+    Anmeldung in `pdh-app.js` (401 = Abmeldung, `pdhOkSeq`, Probe alle 60 s); „Material buchen“
+    und „Umbuchen“ bei unklarem Ausgang gesperrt, „Unverändert erneut senden“ mit derselben
+    Einmal-Kennung, Abfrage `GET /inventory/book/once?once=…[&art=transfer]`; „Neue Buchung
+    beginnen“ verwirft die erste Buchung verbindlich (`POST /inventory/book/once/close`, Eintrag
+    `<Pfad>:closed` in `request_once`, wartet höchstens 15 s auf eine noch laufende Buchung), erst
+    danach neue Kennung (auch `_once` der Doppel-Absende-Sperre); ältere Checklisten mit Rechten
+    (`perm_gate.go`, Einträge aus `apiV1OpenWrites` entfernt). Codex sechs Runden; hingenommen:
+    „Unverändert erneut senden“ trägt `_once` weiter, `window.stop()` beim Neustart, Terminal mit
+    abgelaufener Karte meldet 403 ohne Kartenhinweis, Wartezeit über 15 s → „unklar“.
+    (c) Vorgesetzte ohne `system.manage_users` ändern nur Name, Telefon, Abteilung,
+    Vorgesetzte/n, Schichtplan-Kennzeichen und Nachweise (`user_team.go`, `saveTeamProfile` in
+    einer Transaktion); Rücksprünge nur mit festem Kennzeichen `?note=` (`no_master`,
+    `team_moved`, `account_gone`). Codex drei Runden. Bestand, nicht umgestellt:
+    `/users/{id}?msg=/err=` zeigt weiter freien Text aus der Adresse (maskiert). Hingenommen:
+    Wettläufe beim gleichzeitigen Umhängen (kein Rechtegewinn). Offene Fragen an den Anwender:
+    Darf ein Vorgesetzter jemanden in „keine Abteilung“ versetzen (Empfehlung: nein)? Historie
+    zeigt Vorgesetzte/n, Name und Abteilung nicht als eigene Zeilen (R1–R3).
+    Offen: Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
+    **Weitere Entwürfe und Wünsche (05.12.2026):** KI-Zugang als Connector (OAuth „Weg 1“, mehr
+    Rechte: Vorlagen, Exporte, Signaturen, Einstellungen; Anmeldung innen per Karte, Terminals
+    übers Tailnet, außen Passkey „A“) – Entwurf
+    `docs/superpowers/specs/2026-12-05-mcp-connector-schreiben-design.md` im Arbeitsordner
+    `D:/pdh-mcp`, Bestätigung offen. Cybersecurity/Pflichtenhefte je Anlage und **Projektmodus**
+    (Anlage im Bau nur für Projektmitglieder) – erst Entwurf; offen: unsichtbar oder Vermerk
+    „Im Bau“. Rückmeldung ins Fremdsystem = 0.82.109 (Branch `feature/abgleich-rueckmeldung`,
+    Migration 253, im Bau).
+
+54. **Rückmeldung ins Fremdsystem = 0.82.109 (geplant als 0.82.107), Bereiche und Nummern = eigenes Paket** (Wünsche des
     Anwenders 04.12.2026: „wird ein vorgang beendet so soll das auch ins fremdsystem übertragen
     werden“, „es sollen aber auch kommentare übertragen werden“, „Können wir die Zahlen auch im
     Infrastruktur als feldsätze hinterlegen“; Reihenfolge „Ok so machst du es“). Entwurf
     `docs/superpowers/specs/2026-12-04-abgleich-rueckmeldung-design.md`, Bauplan für Teil A
     `docs/superpowers/plans/2026-12-05-abgleich-rueckmeldung.md` (7 Aufgaben, Migration 253, kein
-    neues Recht), Branch `feature/abgleich-rueckmeldung` (lokal). **Teil A (Rückmeldung) ist als 0.82.109 gebaut, siehe Punkt 53;
+    neues Recht), Branch `feature/abgleich-rueckmeldung` (lokal). **Teil A (Rückmeldung) ist als 0.82.109 gebaut, siehe Punkt 55;
     Teil B (Bereiche und Nummern) ist ein anderes Paket.** Stand 10.10.0.202 (05.12.2026, nur gelesen): 0.82.105, der
     KI-Vorschlag mit 8 Anlagen und 20 Nummern ist übernommen, das Profil „Instandhaltung“ ist
     nach Trockenlauf und Schreibversuch scharf. Offen dort (Anwender): „Auf alle bisherigen Importe
     anwenden“ (erst Vorschau), den alten Schlüssel des KI-Zugangs zurückziehen; Feldsatz-Werte an
     den 8 neuen Anlagen fehlen noch (neuer Schlüssel oder Teil B).
 
-53. **0.82.109 Rückmeldung ins Fremdsystem** (Abgleich; Ledger `.superpowers/sdd/2026-12-05-abgleich-rueckmeldung/`; Branch `feature/abgleich-rueckmeldung`, lokal; geplant als 0.82.107 – 0.82.107 und 0.82.108 gingen an andere Pakete). Migration 253, kein neues Recht (`sync.edit` am Profil). Neuer Schritt 5 „Rückmeldung“ (`POST /sync/{id}/feedback-web`), die Schrittleiste hat sieben Schritte. Erledigt eine Person einen verknüpften Vorgang, geht Beenden (Erledigt-Spalte, Beendet am/von, „Nur wenn …“) über die Warteliste ins Fremdsystem, beim Wiederöffnen wieder offen; Maßnahmen gehen als Kommentar hinaus, die Lösung nur einmal (Spalte „Lösung“ im Schritt Kommentare, ohne Text „Im PDH erledigt“); Beenden frühestens 5 s später; im Entwurf sammeln sich Rückmeldungen. Trockenlauf und Schreibversuch zeigen sie, Vorlagen und KI-Zugang kennen sie. Festlegungen (Rulings P1–P11 im Ledger): von der Überwachung beendete Rüstzeit und Stillstand an einer Störung gehen nicht eigens hinaus; im Fremdsystem nachbearbeitete Zeile bleibt beim Wiederöffnen unberührt; „Beteiligt:“ und Terminal-Zusatz zählen nicht als eigener Inhalt. Bekannte Grenzen (Ledger, „minor (deferred)“): Kommazahlen in Ganzzahlspalten schreiben jeden Lauf neu; „Schreiben nicht erlaubt“ sperrt das Speichern aller Zuordnungen, solange die Rückmeldung an ist (im Handbuch erklärt); `SaveProfile` am Store erlaubt Maßnahmen ohne Kommentartabelle (nur `Arm` lehnt ab); „alle Haken heraus“ speichert Spaltennamen ungeprüft; Go-Texte nicht übersetzt; Fremd-DB-Fehlertexte im Wortlaut; wird ein Vorgang wieder geöffnet und neu beendet, bevor das Wiederöffnen hinausging, bleibt der erste Lösungstext stehen (P6); wartende Kommentare eines inzwischen umgewandelten Vorgangs gehen hinaus (P8); das bedingte Schreiben vergleicht mit der Kollation der Fremdspalte (ändert jemand im Fremdsystem nur die Groß-/Kleinschreibung eines Werts, gilt die Zeile als unverändert); Spalten der alten Typen `text` und `ntext` lassen sich nicht vergleichen, nach einem Verbindungsabbruch kann dort der Lösungskommentar ausbleiben; zwischen dem Prüfen des Abschluss-Zeitpunkts und dem Schreiben bleibt ein Fenster von Millisekunden, ebenso zwischen dem eigenen Schreiben und dem Zurücklesen; hing ein Beenden unsicher im Versand und wurde der Vorgang inzwischen wieder geöffnet und erneut beendet, bleibt im Fremdsystem der erste Abschluss mit seinem Lösungskommentar stehen, das spätere Beenden schreibt dann nichts Neues. Schlussprüfung (Claude und Codex) mit Korrekturrunde erledigt (`final-fix-report.md` im Ledger): Beenden und Wiederöffnen schreiben nur, wenn die Zeile im Fremdsystem noch so ist wie gelesen (sonst neu bewertet); verglichen wird mit dem, was das Fremdsystem zurückliefert; Maßnahmen warten nur auf ein noch offenes Beenden; die Auslöser der Migration 253 brechen nie das Speichern eines Vorgangs ab; ein überholtes Beenden schickt nicht den Text eines späteren Abschlusses; ohne gespeicherten Schritt „Rückmeldung“ zählt die Spalte „Lösung“ nicht (Fingerabdruck, Vorlage, Befehl wie vorher); der Schreibversuch prüft Beenden und Wiederöffnen. Entschieden (Anwender 05.12.2026: „rückmeldung ausschalten schaltet nur die rückmeldung aus“): Nur Ausschalten lässt das Profil in seinem Zustand (scharf bleibt scharf, ohne neuen Test); offene Rückmeldungen der Warteliste (Beenden, Wiederöffnen, Maßnahmen- und Lösungskommentare) werden dabei verworfen und gehen auch nach dem Wiedereinschalten nie hinaus; die Spalte „Lösung“ bleibt gespeichert, gewöhnliche Kommentare schreiben dort weiter „nein“ (Festlegung 05.12.2026: sie dürfen nicht an einer Pflichtspalte scheitern), Lösungskommentare gehen erst nach dem Wiedereinschalten wieder hinaus. Einschalten und jede Änderung setzen weiter auf Entwurf. Offen: Prüfung vor dem Merge (0.82.108 kommt dazwischen, Version und Eintrag prüfen), Merge, Testverbund, Abnahme am echten SQL-Server (Echo mit `rowversion`), 10.10.0.202 nur mit dem Anwender und mit Sicherung.
+55. **0.82.109 Rückmeldung ins Fremdsystem** (Abgleich; Ledger `.superpowers/sdd/2026-12-05-abgleich-rueckmeldung/`; Branch `feature/abgleich-rueckmeldung`, lokal; geplant als 0.82.107 – 0.82.107 und 0.82.108 gingen an andere Pakete). Migration 253, kein neues Recht (`sync.edit` am Profil). Neuer Schritt 5 „Rückmeldung“ (`POST /sync/{id}/feedback-web`), die Schrittleiste hat sieben Schritte. Erledigt eine Person einen verknüpften Vorgang, geht Beenden (Erledigt-Spalte, Beendet am/von, „Nur wenn …“) über die Warteliste ins Fremdsystem, beim Wiederöffnen wieder offen; Maßnahmen gehen als Kommentar hinaus, die Lösung nur einmal (Spalte „Lösung“ im Schritt Kommentare, ohne Text „Im PDH erledigt“); Beenden frühestens 5 s später; im Entwurf sammeln sich Rückmeldungen. Trockenlauf und Schreibversuch zeigen sie, Vorlagen und KI-Zugang kennen sie. Festlegungen (Rulings P1–P11 im Ledger): von der Überwachung beendete Rüstzeit und Stillstand an einer Störung gehen nicht eigens hinaus; im Fremdsystem nachbearbeitete Zeile bleibt beim Wiederöffnen unberührt; „Beteiligt:“ und Terminal-Zusatz zählen nicht als eigener Inhalt. Bekannte Grenzen (Ledger, „minor (deferred)“): Kommazahlen in Ganzzahlspalten schreiben jeden Lauf neu; „Schreiben nicht erlaubt“ sperrt das Speichern aller Zuordnungen, solange die Rückmeldung an ist (im Handbuch erklärt); `SaveProfile` am Store erlaubt Maßnahmen ohne Kommentartabelle (nur `Arm` lehnt ab); „alle Haken heraus“ speichert Spaltennamen ungeprüft; Go-Texte nicht übersetzt; Fremd-DB-Fehlertexte im Wortlaut; wird ein Vorgang wieder geöffnet und neu beendet, bevor das Wiederöffnen hinausging, bleibt der erste Lösungstext stehen (P6); wartende Kommentare eines inzwischen umgewandelten Vorgangs gehen hinaus (P8); das bedingte Schreiben vergleicht mit der Kollation der Fremdspalte (ändert jemand im Fremdsystem nur die Groß-/Kleinschreibung eines Werts, gilt die Zeile als unverändert); Spalten der alten Typen `text` und `ntext` lassen sich nicht vergleichen, nach einem Verbindungsabbruch kann dort der Lösungskommentar ausbleiben; zwischen dem Prüfen des Abschluss-Zeitpunkts und dem Schreiben bleibt ein Fenster von Millisekunden, ebenso zwischen dem eigenen Schreiben und dem Zurücklesen; hing ein Beenden unsicher im Versand und wurde der Vorgang inzwischen wieder geöffnet und erneut beendet, bleibt im Fremdsystem der erste Abschluss mit seinem Lösungskommentar stehen, das spätere Beenden schreibt dann nichts Neues. Schlussprüfung (Claude und Codex) mit Korrekturrunde erledigt (`final-fix-report.md` im Ledger): Beenden und Wiederöffnen schreiben nur, wenn die Zeile im Fremdsystem noch so ist wie gelesen (sonst neu bewertet); verglichen wird mit dem, was das Fremdsystem zurückliefert; Maßnahmen warten nur auf ein noch offenes Beenden; die Auslöser der Migration 253 brechen nie das Speichern eines Vorgangs ab; ein überholtes Beenden schickt nicht den Text eines späteren Abschlusses; ohne gespeicherten Schritt „Rückmeldung“ zählt die Spalte „Lösung“ nicht (Fingerabdruck, Vorlage, Befehl wie vorher); der Schreibversuch prüft Beenden und Wiederöffnen. Entschieden (Anwender 05.12.2026: „rückmeldung ausschalten schaltet nur die rückmeldung aus“): Nur Ausschalten lässt das Profil in seinem Zustand (scharf bleibt scharf, ohne neuen Test); offene Rückmeldungen der Warteliste (Beenden, Wiederöffnen, Maßnahmen- und Lösungskommentare) werden dabei verworfen und gehen auch nach dem Wiedereinschalten nie hinaus; die Spalte „Lösung“ bleibt gespeichert, gewöhnliche Kommentare schreiben dort weiter „nein“ (Festlegung 05.12.2026: sie dürfen nicht an einer Pflichtspalte scheitern), Lösungskommentare gehen erst nach dem Wiedereinschalten wieder hinaus. Einschalten und jede Änderung setzen weiter auf Entwurf. Nachprüfung in drei Runden (Codex: Freigabe ja): nicht vergleichbare Spaltentypen (geography, hierarchyid, uniqueidentifier, sql_variant, rowversion, xml) weist schon das Einrichten ab; der Schreibversuch plant die Rückmeldung mit dem Stand in der Transaktion neu und zeigt den wirklich gesendeten Befehl. Prüfung vor dem Merge: main stand bei 0.82.108, eingearbeitet, keine Dopplungen (Migration 253 frei, Punkte 52/53 von main übernommen). Offen: Testverbund, Abnahme am echten SQL-Server (Echo mit `rowversion`), 10.10.0.202 nur mit dem Anwender und mit Sicherung.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

@@ -328,7 +328,8 @@ func (h *Handler) UserGroupsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	if _, editMaster, _, _ := h.userAccess(r, id, string(u.Role)); !editMaster {
+	// Mitglied einer Gruppe = beteiligt an deren Vorgängen (dept_scope.go): nur die Verwaltung des Kontos
+	if !h.mayManageAccount(r, id, string(u.Role)) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

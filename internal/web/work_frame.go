@@ -418,6 +418,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 		out.Status = onlyOpen(editOK, why(edit), "status")
 	case "fault", "task":
 		out.Status = workAct{Why: tr(lang, "Den Status ändert hier der Fertigstellen-Assistent oder das Board.")}
+		if !in.Open && editOK { // nur wer wieder öffnen darf (dieselbe Regel wie OpenAgain unten)
+			out.Status.Why = tr(lang, "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.")
+		}
 	}
 	switch k.Key {
 	case "fault", "ticket", "task": // Wartung erfasst Zeit im Assistenten, Rüstzeiten gar nicht
@@ -446,6 +449,9 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 		out.Delete = act(can("maintenance.admin"), why("maintenance.admin"), "/maintenance/tasks/"+id+"/delete-web")
 	case setupRef:
 		out.Delete = act(can(permSetupAdmin), why(permSetupAdmin), "/setup/"+id+"/delete-web")
+	}
+	if openAgainKinds[k.Key] && !in.Open && !in.Archived {
+		out.OpenAgain = act(editOK, why(edit), openAgainURL(k.Key, id))
 	}
 	if in.Archived {
 		greyArchived(&out, tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen."))

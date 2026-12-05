@@ -20,6 +20,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -81,6 +82,9 @@ type BaseData struct {
 	// RecReopen: Adresse des Fensters „Aus dem Archiv zurückholen“ (record_reopen.go),
 	// nur wenn der Vorgang archiviert ist und die Person ihn zurückholen darf.
 	RecReopen string
+	// RecOpenAgain: Adresse für „Wieder öffnen“ (record_open_again.go), nur an erledigten, nicht
+	// archivierten Störungen und Aufgaben, die die Person bearbeiten darf.
+	RecOpenAgain string
 	// Material: was die Person am gezeigten Vorgang mit Material tun darf (record_material.go)
 	Material materialView
 
@@ -446,6 +450,7 @@ type Handler struct {
 	termEventsOnce   sync.Once
 	mlock            maintLock          // Wartungssperre während eines Updates (maint_lock.go)
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
+	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
@@ -579,6 +584,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/mcp-zugang", h.MCPAccessPage) // KI-Zugang (MCP): Zugangsschlüssel (mcp_tokens.go)
 	r.Post("/mcp-zugang", h.MCPTokenCreateWeb)
 	r.Post("/mcp-zugang/{id}/revoke", h.MCPTokenRevokeWeb)
+	r.Get("/ki-vorschlaege", h.MCPProposalsPage)                    // Liste der Vorschläge, die die Person ansehen darf (mcp_proposals.go)
 	r.Get("/ki-vorschlag/{id}", h.MCPProposalPage)                  // Vorschlag des KI-Zugangs bestätigen (mcp_fieldsets.go)
 	r.Post("/ki-vorschlag/{id}", h.MCPProposalApplyWeb)             // anlegen: fieldsets.manage (auch gateRules)
 	r.Get("/ki-vorschlag/{id}/uebernehmen", h.MCPProposalActionGet) // Adresse einer Taste direkt geöffnet: zurück auf die Seite
@@ -612,6 +618,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/movements", h.InventoryMovementsPage) // Lagerbewegungen (stock_movements_list.go)
 	r.Get("/inventory/book", h.MaterialBookPage)            // Material buchen (material_book.go)
 	r.Get("/inventory/book/part", h.MaterialBookPartWeb)    // Teil suchen oder scannen
+	r.Get("/inventory/book/once", h.MaterialBookOnceWeb)    // schon gebucht? (eigene Einmal-Kennung)
 	r.Post("/inventory/book", h.MaterialBookWeb)            // alle Positionen in einer Transaktion
 	r.Get("/inventory/transfer", h.StockTransferPage)       // Umbuchen (stock_transfer.go)
 	r.Post("/inventory/transfer", h.StockTransferWeb)       // alle Positionen als eine Umbuchung
@@ -621,6 +628,8 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/inventory/lookup", h.InventoryLookupWeb)        // Barcode → Teil
 	r.Get("/scan", h.ScanWeb)                               // Widget „Scannen“: Code → Anlage, Teil, Kanban (scan.go)
 	r.Get("/inventory/booking/refs", h.BookingRefsWeb)      // offene Vorgänge für Ausbuchung/Reservierung
+	// Einmal-Kennung verbindlich verwerfen („Neue Buchung beginnen“ nach unklarem Ausgang, material_book.go)
+	r.Post("/inventory/book/once/close", h.MaterialBookOnceCloseWeb)
 	r.Post("/inventory/stocktake/{id}/counts", h.StocktakeCountsWeb)
 	r.Post("/inventory/stocktake/{id}/items", h.StocktakeItemsWeb)
 	r.Post("/inventory/stocktake/{id}/book", h.StocktakeBookWeb)
@@ -855,6 +864,7 @@ func (h *Handler) Routes() chi.Router {
 	// Aus dem Archiv zurückholen (record_reopen.go): Fenster und Ausführung; Recht in gateRules
 	r.Get("/records/{refType}/{id}/reopen", h.RecordReopenFormWeb)
 	r.Post("/records/{refType}/{id}/reopen", h.RecordReopenWeb)
+	r.Post("/records/{refType}/{id}/open-again", h.RecordOpenAgainWeb) // erledigt, nicht archiviert (record_open_again.go)
 	r.Get("/directory", h.DirectoryPage)
 	// Feldsaetze (gemeinsames System fuer alle Module)
 	r.Get("/records/fields/{module}/{id}", h.RecordFieldsWeb)
@@ -3141,6 +3151,7 @@ func (h *Handler) FaultDetail(w http.ResponseWriter, r *http.Request) {
 	if data.RecArchived = h.recordArchived(ctx, "fault", id); data.RecArchived {
 		data.RecReopen = h.reopenURLFor(r, "fault", id) // Knopf „Aus dem Archiv zurückholen“ (record_reopen.go)
 	}
+	data.RecOpenAgain = h.openAgainFor(r, "fault", id, !closedStatus[data.Fault.Status], data.RecArchived)
 	data.Material = h.materialView(r, "fault", id)
 	h.attachWorkTree(r, &data.BaseData, "fault", workSel{ID: id, InfraID: data.Fault.InfraID, // nur im neuen Rahmen (work_frame.go)
 		Open: !closedStatus[data.Fault.Status], Archived: data.RecArchived}, nil)
@@ -3672,6 +3683,7 @@ type UsersPageData struct {
 	RoleFilters     []RoleFilter // Rollen-Knöpfe, automatisch aus den vorhandenen Rollen
 	ShowInactive    bool         // ?inactive=1
 	InactiveUsers   int
+	Note            string // ?note= – feste Meldung aus userNotes, z. B. nach dem Speichern an einer Person, die nicht mehr unterstellt ist
 }
 
 // RoleFilter: ein Rollen-Knopf über der Benutzerliste.
@@ -3699,8 +3711,10 @@ type UserView struct {
 	Department      string
 	Phone           string
 	Active          bool
-	CanManage       bool // ob der angemeldete Benutzer diesen Nutzer laut Rollenhierarchie verwalten darf (inkl. Rolle/Deaktivieren)
-	CanEditProfile  bool // CanManage ODER dieser Nutzer ist ein (indirekter) Unteruser - erlaubt nur die Profil-Bearbeitung, keine Rollenaenderung
+	HasCard         bool // Karte hinterlegt; die Nummer selbst (RFIDUID) nur bei CanAccount
+	CanManage       bool // „Benutzer verwalten“ und höherer Rang: Rolle ändern, deaktivieren
+	CanAccount      bool // darf das Konto verwalten (mayManageAccount): Anmeldedaten sehen und ändern
+	CanEditProfile  bool // CanAccount ODER dieser Nutzer ist ein (indirekter) Unteruser (user_team.go)
 	ManagerID       string
 	ManagerName     string
 
@@ -3746,7 +3760,7 @@ func avatarFor(firstName, lastName string) (initials, bg string) {
 	return initials, bg
 }
 
-func (h *Handler) userView(actorRoleKey string, u *users.User, roleLabels, userNames map[string]string, subordinateIDs map[string]bool) UserView {
+func (h *Handler) userView(r *http.Request, u *users.User, roleLabels, userNames map[string]string, subordinateIDs map[string]bool) UserView {
 	roleClasses := map[users.Role]string{
 		"admin": "b-red", "manager": "b-blue", "technician": "b-green",
 		"worker": "b-gray", "viewer": "b-gray",
@@ -3761,12 +3775,18 @@ func (h *Handler) userView(actorRoleKey string, u *users.User, roleLabels, userN
 	if label == "" {
 		label = string(u.Role)
 	}
-	canManage := h.rbac.Outranks(actorRoleKey, string(u.Role))
+	canManage := h.canManageUsers(r) && h.outranksRole(r, string(u.Role))
+	canAccount := h.mayManageAccount(r, u.ID, string(u.Role))
 	managerID := derefOr(u.ManagerID, "")
+	// Kartennummer und Nextcloud-Kennung gehören zur Anmeldung: nur für die Verwaltung dieses Kontos
+	card, nextcloudID := "", ""
+	if canAccount {
+		card, nextcloudID = derefOr(u.RFIDUID, ""), u.NextcloudUserID
+	}
 
 	return UserView{
 		ID: u.ID, Username: u.Username, Email: u.Email,
-		NextcloudUserID: u.NextcloudUserID,
+		NextcloudUserID: nextcloudID,
 		FirstName:       u.FirstName, LastName: u.LastName,
 		FullName: u.FirstName + " " + u.LastName,
 		Initials: initials, AvatarBg: bg,
@@ -3774,10 +3794,12 @@ func (h *Handler) userView(actorRoleKey string, u *users.User, roleLabels, userN
 		RoleLabel:    label,
 		RoleClass:    roleClass,
 		IsSystemUser: u.IsSystemUser,
-		RFIDUID:      derefOr(u.RFIDUID, ""),
+		RFIDUID:      card,
+		HasCard:      derefOr(u.RFIDUID, "") != "",
 		Department:   u.Department, Phone: u.Phone, Active: u.Active,
 		CanManage:      canManage,
-		CanEditProfile: canManage || subordinateIDs[u.ID],
+		CanAccount:     canAccount,
+		CanEditProfile: canAccount || subordinateIDs[u.ID],
 		ManagerID:      managerID,
 		ManagerName:    userNames[managerID],
 		OnCallDuty:     u.OnCallDuty, ShiftLocksmith1: u.ShiftLocksmith1, ShiftLocksmith2: u.ShiftLocksmith2,
@@ -3795,13 +3817,11 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 	for _, id := range subordinateList {
 		subordinateSet[id] = true
 	}
-	if !canFullyManage && len(subordinateSet) == 0 {
+	// Ohne Unterstellte gibt es nichts zu sehen – außer der Meldung, warum zuletzt nichts gespeichert wurde.
+	note := userNote(h.requestLang(r), r.URL.Query().Get("note"))
+	if !canFullyManage && len(subordinateSet) == 0 && note == "" {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
-	}
-	if canFullyManage {
-		// Benutzerverwaltung darf das eigene Konto immer bearbeiten
-		subordinateSet[actor.ID] = true
 	}
 
 	filter := r.URL.Query().Get("role")
@@ -3823,6 +3843,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		CanPromoteAdmin: h.actorIsAdmin(r) && h.rbac.Outranks(actorRoleKey, "admin"),
 		ScopedToOwnTeam: !canFullyManage,
 		ManagerOptions:  h.userOptions(ctx),
+		Note:            note,
 	}
 
 	roles, _ := h.rbac.ListRoles(ctx)
@@ -3858,7 +3879,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 			if (filter == "" || string(u.Role) == filter) &&
 				(deptFilter == "" || strings.EqualFold(strings.TrimSpace(u.Department), deptFilter)) &&
 				(groupMembers == nil || groupMembers[u.ID]) {
-				data.Users = append(data.Users, h.userView(actorRoleKey, u, roleLabelByKey, userNames, subordinateSet))
+				data.Users = append(data.Users, h.userView(r, u, roleLabelByKey, userNames, subordinateSet))
 			}
 		}
 		avatars := h.avatarPaths(r.Context())
@@ -3913,24 +3934,25 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	actor := getUser(r)
 	userID := strings.TrimSpace(r.FormValue("user_id"))
 	username := strings.TrimSpace(r.FormValue("username"))
 	email := strings.TrimSpace(r.FormValue("email"))
 	firstName := strings.TrimSpace(r.FormValue("first_name"))
 	lastName := strings.TrimSpace(r.FormValue("last_name"))
 	password := r.FormValue("password")
-	if username == "" || email == "" || firstName == "" || lastName == "" {
+	missing := func() bool {
+		if username != "" && email != "" && firstName != "" && lastName != "" {
+			return false
+		}
 		http.Error(w, "Vorname, Nachname, Benutzername und E-Mail sind Pflichtfelder", http.StatusBadRequest)
-		return
+		return true
 	}
 	roleValue := strings.TrimSpace(r.FormValue("role"))
 	canFullyManage := h.canManageUsers(r)
 
-	// common setzt die Profilfelder, die sowohl volle Verwalter als auch
-	// Vorgesetzte (fuer ihre Unteruser) aendern duerfen. Rolle und
-	// Benutzername sind bewusst NICHT enthalten: die Rolle wird separat
-	// ueber die Rang-Hierarchie freigegeben (siehe unten), der
+	// common setzt die Felder, die nur die Verwaltung des Kontos schreibt (Vorgesetzte:
+	// saveTeamProfile, user_team.go). Rolle und Benutzername sind bewusst NICHT
+	// enthalten: die Rolle wird separat ueber die Rang-Hierarchie freigegeben (siehe unten), der
 	// Benutzername ist nach dem Anlegen nicht mehr aenderbar.
 	common := func(u *users.User, managerID *string) {
 		u.Email = email
@@ -3956,6 +3978,9 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		// bestehender Personen.
 		if !canFullyManage {
 			http.Error(w, "keine berechtigung", http.StatusForbidden)
+			return
+		}
+		if missing() {
 			return
 		}
 		if roleValue == "" {
@@ -4005,26 +4030,27 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
 	}
-	// Hierarchie: eine Rolle darf nur Benutzer und Rollen mit echt
-	// niedrigerem Rang verwalten (Ausnahme: die ranghoechste Rolle darf
-	// auch Gleichrangige verwalten) - siehe rbac.Service.Outranks.
-	// Wer die Benutzerverwaltung hat, darf auch das eigene Konto pflegen - auch
-	// wenn die eigene Rolle nicht als ranghoechste eingetragen ist.
-	canManageThisUser := canFullyManage && (h.outranksRole(r, string(currentUser.Role)) || currentUser.ID == actor.ID)
-	if !canManageThisUser {
-		// Zweite, unabhaengige Zugriffsart: jeder darf seine direkten und
-		// indirekten Unteruser bearbeiten (Profilfelder), unabhaengig von
-		// system.manage_users und der Rang-Hierarchie - aber ohne die
-		// Rolle aendern zu duerfen (siehe unten).
-		isSubordinate, subErr := h.users.IsSubordinate(ctx, actor.ID, userID)
-		if subErr != nil || !isSubordinate {
-			http.Error(w, "keine berechtigung, diesen Benutzer zu bearbeiten", http.StatusForbidden)
+	// Verwalten (Recht und Rang, mayManageAccount) oder nur Vorgesetzter: dann allein die
+	// Felder aus user_team.go, Anmeldedaten und Rolle bleiben.
+	_, mayEdit, manage, _ := h.userAccess(r, userID, string(currentUser.Role))
+	if !mayEdit {
+		http.Error(w, "keine berechtigung, diesen Benutzer zu bearbeiten", http.StatusForbidden)
+		return
+	}
+	if !manage {
+		if err := h.saveTeamProfile(r, currentUser); err != nil {
+			http.Error(w, err.Error(), teamStatus(err))
 			return
 		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if missing() {
+		return
 	}
 
 	role := currentUser.Role
-	if canManageThisUser && roleValue != "" {
+	if roleValue != "" {
 		newRole := users.Role(roleValue)
 		if newRole != currentUser.Role {
 			if !h.outranksRole(r, string(newRole)) {
@@ -4062,15 +4088,37 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 // und verhindert Zyklen (niemand darf sein eigener oder ein indirekter
 // eigener Vorgesetzter werden).
 func (h *Handler) validatedManagerID(ctx context.Context, userID, raw string) (*string, error) {
-	managerID := optionalID(raw)
-	if managerID == nil {
+	return validManagerID(userID, raw, func(managerID, targetID string) (bool, error) {
+		return h.users.IsSubordinate(ctx, managerID, targetID)
+	})
+}
+
+// validManagerID: die Prüfung selbst; isSub läuft bei Vorgesetzten in deren Transaktion (user_team.go).
+// Beide Kennungen werden vorher in die Standardform gebracht (uuid.Parse → String):
+// eine groß oder mit Klammern geschriebene eigene Kennung umgeht den Selbstvergleich nicht,
+// gespeichert wird immer die Standardform.
+func validManagerID(userID, raw string, isSub func(managerID, targetID string) (bool, error)) (*string, error) {
+	if optionalID(raw) == nil {
 		return nil, nil
+	}
+	parsed, err := uuid.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, fmt.Errorf("Die gewählte Person für Vorgesetzte/r ist ungültig")
+	}
+	canon := parsed.String()
+	managerID := &canon
+	if userID != "" {
+		u, err := uuid.Parse(strings.TrimSpace(userID))
+		if err != nil {
+			return nil, fmt.Errorf("Die gewählte Person für Vorgesetzte/r ist ungültig")
+		}
+		userID = u.String()
 	}
 	if *managerID == userID {
 		return nil, fmt.Errorf("Ein Benutzer kann nicht sein eigener Vorgesetzter sein")
 	}
 	if userID != "" {
-		cyclic, err := h.users.IsSubordinate(ctx, userID, *managerID)
+		cyclic, err := isSub(userID, *managerID)
 		if err != nil {
 			return nil, fmt.Errorf("Vorgesetzten-Zuordnung konnte nicht geprüft werden")
 		}
@@ -4087,7 +4135,7 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := chi.URLParam(r, "id")
-	target, err := h.users.GetByID(r.Context(), id)
+	target, err := h.userByID(r.Context(), id)
 	if err != nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return
@@ -4096,7 +4144,14 @@ func (h *Handler) UserDeactivateWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "keine berechtigung, diesen Benutzer zu deaktivieren", http.StatusForbidden)
 		return
 	}
-	h.users.Deactivate(r.Context(), id)
+	if err := h.users.Deactivate(r.Context(), id, target.Role); errors.Is(err, users.ErrRoleChanged) {
+		http.Error(w, "Der Benutzer wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
+		return
+	} else if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("benutzer deaktivieren")
+		http.Error(w, "Deaktivieren fehlgeschlagen.", http.StatusInternalServerError)
+		return
+	}
 	w.Header().Set("Content-Type", "text/html")
 	fmt.Fprintf(w, `<tr id="user-row-%s" style="opacity:.5">
 		<td colspan="5" style="color:var(--muted);font-size:12px;padding:12px">Benutzer deaktiviert</td>
@@ -4174,6 +4229,13 @@ func (h *Handler) actorIsAdmin(r *http.Request) bool {
 func (h *Handler) canManageUsers(r *http.Request) bool {
 	u := getUser(r)
 	return h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_users")
+}
+
+// mayManageAccount: darf die angemeldete Person dieses Konto verwalten? „Benutzer verwalten“ und
+// echt höherer Rang (Ausnahme: die ranghöchste Rolle verwaltet auch Gleichrangige, rbac.Outranks).
+// Wer das Recht hat, pflegt auch das eigene Konto. Vorgesetzter zu sein genügt nie (user_team.go).
+func (h *Handler) mayManageAccount(r *http.Request, targetID, targetRole string) bool {
+	return h.canManageUsers(r) && (getUser(r).ID == targetID || h.outranksRole(r, targetRole))
 }
 
 // outranksRole prueft, ob der angemeldete Benutzer die uebergebene Rolle
@@ -4437,6 +4499,10 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 
 	r.ParseForm()
 	uid := strings.TrimSpace(r.FormValue("uid"))
+	if uid == "" {
+		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
+		return
+	}
 	overrideUser, err := h.users.GetByRFID(r.Context(), uid)
 	if err != nil {
 		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
@@ -4739,20 +4805,10 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	// Abteilungswechsel zwischen Prüfung und Löschen nicht durchrutscht.
 	checkDepts, needDept := "", false
 	if cur.UserID != u.ID {
-		if !h.hasPerm(r, "timetracking.view_all") {
+		var ok bool
+		if checkDepts, needDept, ok = h.timeDeleteScope(r, cur); !ok {
 			http.Error(w, errTimeEntryHidden, http.StatusNotFound)
 			return
-		}
-		if h.rbac != nil {
-			if all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); !all {
-				depts, ok := h.timeEntryDepts(ctx, cur)
-				if !ok || !h.hasPermIn(r, "timetracking.view_all", depts) {
-					http.Error(w, errTimeEntryHidden, http.StatusNotFound)
-					return
-				}
-				sort.Strings(depts)
-				checkDepts, needDept = strings.Join(depts, ","), true
-			}
 		}
 	}
 	// Archivierter Vorgang: Löschen und Verlaufseintrag zusammen (eine Transaktion).
@@ -4773,21 +4829,13 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		oldText, ex = timeEntryText(st, en), tx
 	}
-	// Nur löschen, wenn Person und Anlage noch dem geprüften Stand entsprechen –
-	// sonst könnte eine inzwischen in eine fremde Abteilung verschobene Buchung
-	// gelöscht werden.
-	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
-		AND COALESCE(te.infrastructure_id::text,'') = $3
-		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
-			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
-			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
-		entryID, cur.UserID, cur.InfraID, needDept, checkDepts)
+	gone, err := deleteTimeEntry(ctx, ex, entryID, cur, checkDepts, needDept)
 	if err != nil {
 		http.Error(w, "Löschen fehlgeschlagen.", http.StatusInternalServerError)
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		http.Error(w, "Eintrag wurde inzwischen geändert. Bitte neu laden.", http.StatusConflict)
+	if !gone {
+		http.Error(w, errTimeEntryMoved, http.StatusConflict)
 		return
 	}
 	if archived {
@@ -4802,6 +4850,43 @@ func (h *Handler) TimeDeleteWeb(w http.ResponseWriter, r *http.Request) {
 // timeExecer: Datenbank oder Transaktion für ein einzelnes Exec.
 type timeExecer interface {
 	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+const errTimeEntryMoved = "Eintrag wurde inzwischen geändert. Bitte neu laden."
+
+// timeDeleteScope: Darf die Person die fremde Buchung cur löschen („Zeiten aller sehen“ in deren
+// Abteilung)? need: Das Recht gilt nur in Abteilungen – dann gehen die geprüften Abteilungen (depts)
+// mit in deleteTimeEntry.
+func (h *Handler) timeDeleteScope(r *http.Request, cur timeEntryCur) (depts string, need, ok bool) {
+	if !h.hasPerm(r, "timetracking.view_all") {
+		return "", false, false
+	}
+	if h.rbac == nil { // nur Tests mit hasPermHook: keine Abteilungen
+		return "", false, true
+	}
+	u := getUser(r)
+	if all, _ := h.rbac.Scope(u.ID, string(u.Role), "timetracking.view_all"); all {
+		return "", false, true
+	}
+	list, ok := h.timeEntryDepts(r.Context(), cur)
+	if !ok || !h.hasPermIn(r, "timetracking.view_all", list) {
+		return "", false, false
+	}
+	sort.Strings(list)
+	return strings.Join(list, ","), true, true
+}
+
+// deleteTimeEntry löscht die Buchung nur, wenn Person und Anlage (und bei need die Abteilungen) noch dem
+// geprüften Stand entsprechen – sonst könnte eine inzwischen in eine fremde Abteilung verschobene
+// Buchung gelöscht werden. false = inzwischen geändert oder weg.
+func deleteTimeEntry(ctx context.Context, ex timeExecer, id string, cur timeEntryCur, depts string, need bool) (bool, error) {
+	tag, err := ex.Exec(ctx, `DELETE FROM time_entries te WHERE te.id = $1::uuid AND te.user_id = $2::uuid
+		AND COALESCE(te.infrastructure_id::text,'') = $3
+		AND (NOT $4 OR COALESCE((SELECT string_agg(x.d, ',' ORDER BY x.d) FROM (
+			SELECT idp.department_id::text AS d FROM infrastructure_department idp WHERE idp.infrastructure_id = te.infrastructure_id
+			UNION SELECT u.department_id::text FROM users u WHERE u.id = te.user_id AND te.infrastructure_id IS NULL AND u.department_id IS NOT NULL) x), '') = $5)`,
+		id, cur.UserID, cur.InfraID, need, depts)
+	return err == nil && tag.RowsAffected() > 0, err
 }
 
 func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
@@ -5175,6 +5260,10 @@ func applyTimeInfraQ(ctx context.Context, q execQ, entryID, infraID string) erro
 }
 
 func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
+	if !h.hasPerm(r, "maintenance.view") { // wie GET /api/v1/checklists (dept_scope.go)
+		http.Error(w, tr(h.requestLang(r), "Keine Berechtigung."), http.StatusForbidden)
+		return
+	}
 	type checklistView struct {
 		ID          string
 		Name        string
@@ -5184,8 +5273,9 @@ func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		BaseData
 		Total      int
+		CanEdit    bool // anlegen: dasselbe Recht wie POST /api/v1/checklists (perm_gate.go)
 		Checklists []checklistView
-	}{BaseData: h.baseData(r, "checklists", "Checklisten-Vorlagen", "Feldtypen")}
+	}{BaseData: h.baseData(r, "checklists", "Checklisten-Vorlagen", "Feldtypen"), CanEdit: h.hasPerm(r, "maintenance.edit")}
 	if h.checks != nil {
 		if list, err := h.checks.List(r.Context(), r.URL.Query().Get("category")); err == nil {
 			data.Total = len(list)

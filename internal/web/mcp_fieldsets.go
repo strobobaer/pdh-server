@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -429,7 +430,7 @@ func (h *Handler) mcpFieldsetPropose(r *http.Request, raw json.RawMessage) (stri
 		b.WriteString("Hinweis: Einen Feldsatz mit diesem Namen gibt es in diesem Modul schon – beim Bestätigen einen anderen Namen wählen.\n")
 	}
 	if !h.canManageFieldSets(r) {
-		b.WriteString("Anlegen darf nur, wer Feldsätze verwalten darf – den Link an diese Person weitergeben.\n")
+		b.WriteString("Anlegen darf nur, wer Feldsätze verwalten darf – diese Person sieht den Vorschlag im PDH unter Verwaltung → KI-Vorschläge.\n")
 	}
 	fmt.Fprintf(&b, "proposal_id: %s", id)
 	return b.String(), nil
@@ -720,6 +721,7 @@ type MCPProposalData struct {
 	Expired     bool
 	CanApply    bool
 	CanDiscard  bool
+	CanList     bool // Verweis auf die Liste „KI-Vorschläge“
 	Error       string
 }
 
@@ -728,22 +730,17 @@ type mcpProposalFieldView struct {
 	TypeLabel string
 }
 
-// mcpProposalAccess: ansehen darf, wer den Vorschlag gemacht hat oder ihn von den Rechten
-// her übernehmen darf: Feldsätze verwalten bzw. „Abgleich einrichten“ am Profil.
+// mcpProposalAccess: darf die Person diesen Vorschlag ansehen? Die Regel steht in
+// mcpProposalVisible (mcp_proposals.go) und gilt ebenso für die Liste „KI-Vorschläge“.
 func (h *Handler) mcpProposalAccess(r *http.Request, p *mcpProposalRow) bool {
-	if p.UserID != "" && p.UserID == getUser(r).ID {
-		return true
-	}
-	if p.Kind == mcpProposalSyncMap {
-		return p.Profile != nil && h.syncCanDept(r, permSyncEdit, mcpSyncDeptOf(p.Profile))
-	}
-	return h.canManageFieldSets(r)
+	return h.mcpProposalVisible(r, p.Kind, p.UserID, p.Profile != nil, mcpSyncDeptOf(p.Profile))
 }
 
 func (h *Handler) renderMCPProposal(w http.ResponseWriter, r *http.Request, p *mcpProposalRow, status int, name, errText string) {
 	m, _ := fieldModuleByKey(p.Payload.Module)
 	d := MCPProposalData{
-		BaseData: h.baseData(r, "mcp", "KI-Vorschlag", "KI-Zugang (MCP)"),
+		BaseData: h.baseData(r, "mcp-proposals", "KI-Vorschlag", "KI-Zugang (MCP)"),
+		CanList:  h.canOpenMCPProposals(r),
 		P:        p, ModuleLabel: m.Label, MatchLabel: m.MatchLabel, Name: name, Error: errText,
 	}
 	if d.Name == "" {
@@ -763,8 +760,17 @@ func (h *Handler) renderMCPProposal(w http.ResponseWriter, r *http.Request, p *m
 	h.render(w, "mcp_proposal", d)
 }
 
+// mcpProposalFromRequest lädt den Vorschlag der Adresse und prüft die Sicht. Beim Öffnen (GET)
+// geht es ohne sichtbaren Vorschlag zur Liste – mit derselben Meldung, ob es ihn nicht mehr gibt
+// oder die Person ihn nicht sehen darf. Die Tasten (POST) und Personen, die die Liste nicht
+// öffnen dürfen, bekommen einen Fehler.
 func (h *Handler) mcpProposalFromRequest(w http.ResponseWriter, r *http.Request) (*mcpProposalRow, bool) {
 	p, err := h.loadMCPProposal(r.Context(), chi.URLParam(r, "id"))
+	if hidden := errors.Is(err, errMCPProposalGone) || (err == nil && !h.mcpProposalAccess(r, p)); hidden &&
+		r.Method == http.MethodGet && h.canOpenMCPProposals(r) {
+		http.Redirect(w, r, mcpProposalsPath+"?msg=gone", http.StatusSeeOther)
+		return nil, false
+	}
 	if errors.Is(err, errMCPProposalGone) {
 		http.Error(w, "Vorschlag nicht gefunden – vielleicht schon verworfen.", http.StatusNotFound)
 		return nil, false
@@ -852,7 +858,8 @@ func (h *Handler) MCPProposalApplyWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	componentLog("mcp").Info().Str("user", getUser(r).ID).Str("vorschlag", p.ID).Str("feldsatz", setID).Msg("mcp: feldsatz aus vorschlag angelegt")
-	fieldAdminRedirect(w, r, prop.Module, fmt.Sprintf("Feldsatz „%s“ angelegt", prop.Name), nil)
+	http.Redirect(w, r, "/core/fieldsets?ki=1&module="+url.QueryEscape(prop.Module)+"&msg="+
+		url.QueryEscape(fmt.Sprintf("Feldsatz „%s“ angelegt", prop.Name)), http.StatusSeeOther)
 }
 
 // applyFieldsetProposal legt Feldsatz, Felder und Auswahlwerte in einem Schritt an und
@@ -929,14 +936,9 @@ func (h *Handler) MCPProposalDiscardWeb(w http.ResponseWriter, r *http.Request) 
 		fail(http.StatusConflict, msg)
 		return
 	}
-	if p.Kind == mcpProposalSyncMap {
-		if p.Profile != nil && h.syncCanDept(r, permSyncView, mcpSyncDeptOf(p.Profile)) {
-			http.Redirect(w, r, syncBack(p.Profile.ID, "maps", "KI-Vorschlag verworfen – nichts geändert", ""), http.StatusSeeOther)
-			return
-		}
-	} else if h.canManageFieldSets(r) {
-		fieldAdminRedirect(w, r, p.Payload.Module, "KI-Vorschlag verworfen", nil)
+	if !h.canOpenMCPProposals(r) { // eigener Vorschlag, die Rechte sind inzwischen weg
+		http.Redirect(w, r, "/", http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/mcp-zugang", http.StatusSeeOther)
+	http.Redirect(w, r, mcpProposalsPath+"?msg=discarded", http.StatusSeeOther)
 }

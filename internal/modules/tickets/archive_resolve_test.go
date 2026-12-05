@@ -222,3 +222,22 @@ func TestListStates(t *testing.T) {
 		}
 	}
 }
+
+// Archiviertes geht beim Mitziehen verknüpfter Vorgänge nie mit: weder auf noch zu.
+func TestSetStatusDirectArchived(t *testing.T) {
+	e := rcSetup(t)
+	id := e.ticket("Archiviert", false)
+	for _, st := range []string{"resolved", "closed", "in_progress"} {
+		_, err := e.pool.Exec(e.ctx, `UPDATE tickets SET status = 'resolved', resolved_at = NULL, archived_at = now() - interval '1 day', updated_at = now() - interval '1 day' WHERE id = $1::uuid`, id)
+		e.must(err)
+		row := func() (s string) {
+			e.must(e.pool.QueryRow(e.ctx, `SELECT concat_ws(' ', status::text, resolved_at, archived_at, updated_at) FROM tickets WHERE id = $1::uuid`, id).Scan(&s))
+			return s
+		}
+		before := row()
+		e.must(e.svc.repo.SetStatusDirect(e.ctx, id, st, e.uid))
+		if after := row(); after != before {
+			t.Errorf("%s: archiviert geändert\n  %s\n  %s", st, before, after)
+		}
+	}
+}

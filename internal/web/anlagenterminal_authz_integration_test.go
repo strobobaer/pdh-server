@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -354,9 +355,9 @@ func TestAnlagenterminalGlobalSettingAuthz(t *testing.T) {
 		t.Errorf("Karte für Berechtigte fehlt (%d Zeichen: %.300s)", len(b), b)
 	}
 
-	// Vorgesetzte(r) ohne „Benutzer verwalten“: Rückkehrzeit am Master wird ignoriert
+	// Vorgesetzte(r) ohne „Benutzer verwalten“: Rückkehrzeit am Master wird abgelehnt (user_team.go)
 	rec := post("/users/"+term+"/master", "terminal_idle_seconds=77", sup)
-	if loc := rec.Header().Get("Location"); strings.Contains(loc, "err=") {
+	if loc, _ := url.QueryUnescape(rec.Header().Get("Location")); !strings.Contains(loc, "„Terminal“") {
 		t.Errorf("Master-Speichern: %s", loc)
 	}
 	var n int

@@ -158,22 +158,22 @@ func TestStocktakeAPIChain(t *testing.T) {
 		if strings.Contains(body, sid) != c.own || strings.Contains(body, sidB) != (c.sees && !c.own) {
 			t.Errorf("%s: offene Inventuren %s", c.name, body)
 		}
-		code, text := 404, "inventur nicht gefunden"
+		code, text := 404, "Inventur nicht gefunden"
 		if c.own {
 			code, text = 200, row
 		}
 		a.want(c.name+", öffnen", c.uid, "GET", "/"+sid, nil, code, text)
 	}
-	a.want("unbekannte Inventur", counter, "GET", "/"+binA, nil, 404, "inventur nicht gefunden")
-	a.want("keine Kennung", counter, "GET", "/xyz", nil, 404, "inventur nicht gefunden")
-	a.want("Terminal zählt", term, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 1}), 403, "terminal")
+	a.want("unbekannte Inventur", counter, "GET", "/"+binA, nil, 404, "Inventur nicht gefunden")
+	a.want("keine Kennung", counter, "GET", "/xyz", nil, 404, "Inventur nicht gefunden")
+	a.want("Terminal zählt", term, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 1}), 403, "Terminal")
 	a.want("fremd zählt", other, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 1}), 403, "")
 
 	a.want("negative Menge", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: -1}), 400, "negativ")
 	a.want("fremde Zeile", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: binA, Qty: 1}), 400, "gehört nicht")
 	a.want("zählen", counter, "POST", "/"+sid+"/count", counts(stCount{ItemID: row, Qty: 3}), 200, "gespeichert")
 	// Review Focus 5: zählen ja, buchen nein
-	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", nil, 403, "für das buchen der inventur fehlt das recht bestandskorrektur")
+	a.want("buchen ohne Korrektur", counter, "POST", "/"+sid+"/book", nil, 403, "für das Buchen der Inventur fehlt das Recht Bestandskorrektur")
 	if q := a.stockAt(p, binA); q != 5 {
 		t.Errorf("trotz Ablehnung gebucht: Bestand %v", q)
 	}
@@ -191,10 +191,10 @@ func TestStocktakeAPIChain(t *testing.T) {
 		body any
 	}{{"/book", nil}, {"/cancel", nil}, {"/count", counts(stCount{ItemID: row, Qty: 9})},
 		{"/items", map[string]string{"storage_node_id": binA, "part_id": p}}} {
-		a.want("nach dem Buchen "+x.path, booker, "POST", "/"+sid+x.path, x.body, 409, "inventur ist nicht mehr offen")
+		a.want("nach dem Buchen "+x.path, booker, "POST", "/"+sid+x.path, x.body, 409, "Inventur ist nicht mehr offen")
 	}
 	a.want("abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 200, "abgebrochen")
-	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 409, "inventur ist nicht mehr offen")
+	a.want("zweimal abbrechen", other, "POST", "/"+sidB+"/cancel", nil, 409, "Inventur ist nicht mehr offen")
 }
 
 // Anlegen: das Recht gilt an allen Orten des Bereichs, auch an einem Oberort ohne Bestand.
@@ -282,9 +282,9 @@ func TestStocktakeBookCorrect(t *testing.T) {
 		{"Differenz am Ort ohne Korrektur", corrA, ab, append(pair(pA, binA), pair(pB, binB)...), 403, stocktakeNoCorrect},
 		{"Ort ohne Abteilung, Anlage in B", corrA, []string{free}, pair(pPlantB, free), 403, stocktakeNoCorrect},
 		{"Ort und Teil ohne Abteilung", corrA, []string{free}, pair(pA, free), 0, ""},
-		{"Korrektur ohne Buchen", corrOnly, ab, nil, 403, "lager buchen"},
+		{"Korrektur ohne Buchen", corrOnly, ab, nil, 403, "Lager buchen"},
 		{"Buchen nicht an allen Orten", bookA, ab, nil, 403, stocktakeNoBook},
-		{"Buchen fehlt an der Anlage des Teils", bookA, []string{free}, pair(pPlantB, free), 403, "für ein teil dieser inventur fehlt das recht zum buchen"},
+		{"Buchen fehlt an der Anlage des Teils", bookA, []string{free}, pair(pPlantB, free), 403, "für ein Teil dieser Inventur fehlt das Recht zum Buchen"},
 		{"beides überall", all, append(ab, free), append(pair(pB, binB), pair(pPlantB, free)...), 0, ""},
 	} {
 		code, msg := a.h.InventoryStocktakeBookAllowed(a.req("POST", "/", c.uid, nil), c.nodes, c.pairs)
@@ -380,7 +380,7 @@ func TestStocktakeItemsPartVisible(t *testing.T) {
 	add := func(part string) map[string]string {
 		return map[string]string{"storage_node_id": binA, "part_id": part}
 	}
-	const missing = "das ersatzteil gibt es nicht"
+	const missing = "das Ersatzteil gibt es nicht"
 	for name, part := range map[string]string{"fremd": foreign, "inaktiv": gone, "unbekannt": nB, "keine Kennung": "x", "leer": ""} {
 		a.want("ergänzen, "+name, p, "POST", "/"+sid+"/items", add(part), 400, missing)
 	}
@@ -389,10 +389,10 @@ func TestStocktakeItemsPartVisible(t *testing.T) {
 		stCount{ItemID: items[0].ID, PartID: mine, Qty: 1}, stCount{ItemID: items[0].ID, PartID: foreign, Qty: 1}}}, 400, `"error":"zeile 3: `+missing)
 	a.want("zuordnen", p, "POST", "/"+sid+"/count", counts(stCount{ItemID: items[0].ID, PartID: mine, Qty: 1}), 200, "")
 	a.want("veraltetes Fenster", p, "POST", "/"+sid+"/count", map[string]any{"items": []any{
-		map[string]any{"item_id": items[0].ID, "seen_part_id": "", "counted_qty": 0}}}, 409, `"error":"zeile 1: die zeile wurde inzwischen geändert`)
+		map[string]any{"item_id": items[0].ID, "seen_part_id": "", "counted_qty": 0}}}, 409, `"error":"Zeile 1: die Zeile wurde inzwischen geändert`)
 	a.want("ergänzen", p, "POST", "/"+sid+"/items", add(second), 201, `"part_number"`)
-	a.want("doppelt", p, "POST", "/"+sid+"/items", add(second), 400, "schon in der zählliste")
-	a.want("fremder Ort", p, "POST", "/"+sid+"/items", map[string]string{"storage_node_id": nB, "part_id": mine}, 400, "gehört nicht zu dieser inventur")
+	a.want("doppelt", p, "POST", "/"+sid+"/items", add(second), 400, "schon in der Zählliste")
+	a.want("fremder Ort", p, "POST", "/"+sid+"/items", map[string]string{"storage_node_id": nB, "part_id": mine}, 400, "gehört nicht zu dieser Inventur")
 	a.ih.StocktakePartsAllowed = nil
 	a.want("nicht verdrahtet", p, "POST", "/"+sid+"/items", add(mine), 503, "")
 	a.ih.StocktakeAllowed = nil
@@ -430,13 +430,13 @@ func TestInventoryBookAPIChain(t *testing.T) {
 		text      string
 	}{
 		{"ohne Recht", viewer, body("in", 5), 403, "inventory.book"},
-		{"Terminal", term, body("in", 5), 403, "terminals buchen über die seite"},
+		{"Terminal", term, body("in", 5), 403, "Terminals buchen über die Seite"},
 		{"Zugang", booker, body("in", 5), 201, `"qty_after":5`},
-		{"Korrektur nur mit Buchen", booker, body("correction", 1), 403, "keine berechtigung für diesen lagerort"},
+		{"Korrektur nur mit Buchen", booker, body("correction", 1), 403, "keine Berechtigung für diesen Lagerort"},
 		{"Abgang für eigene Anlage", booker, body("out", 1, "infrastructure_id", plantA), 201, `"qty_after":4`},
-		{"Abgang für fremde Anlage", booker, body("out", 1, "infrastructure_id", plantB), 403, "recht zum buchen"},
-		{"umbuchen an fremden Ort", booker, body("transfer", 3, "to_storage_node_id", nB), 403, "ziel-lagerort"},
-		{"Terminal bucht um", term, body("transfer", 3, "to_storage_node_id", nA2), 403, "terminals buchen über die seite"},
+		{"Abgang für fremde Anlage", booker, body("out", 1, "infrastructure_id", plantB), 403, "Recht zum Buchen"},
+		{"umbuchen an fremden Ort", booker, body("transfer", 3, "to_storage_node_id", nB), 403, "Ziel-Lagerort"},
+		{"Terminal bucht um", term, body("transfer", 3, "to_storage_node_id", nA2), 403, "Terminals buchen über die Seite"},
 		{"umbuchen", booker, body("transfer", 3, "to_storage_node_id", nA2), 201, `"transfer_id"`},
 	} {
 		w := a.callInv(c.uid, "POST", "/book", c.body)
