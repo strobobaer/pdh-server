@@ -266,3 +266,98 @@ func TestSaverDevicePageRights(t *testing.T) {
 		t.Error("von außen als Firmennetz gewertet")
 	}
 }
+
+// W1 (Korrekturrunde 1): Umhängen eines schon zugeordneten Browsers verlangt das Recht auch am bisherigen Profil.
+// Fremd → 403 mit eigenem Satz, nichts geändert, kein Verlauf, kein Cookie; Recht an beiden oder überall → geht.
+// Die Seite zeigt dann kein Formular und keine Namen des fremden Profils oder Geräts.
+func TestSaverDeviceRehangNeedsOldProfile(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	admin := e.user("sdwAdm", "admin", false)
+	// Werk mit zwei Abteilungen: je Person und Recht gibt es genau eine Abteilung (user_permissions), „Recht an
+	// beiden Profilen“ ist deshalb das Recht im Werk samt Unterabteilungen
+	werk, d, fremd := e.dept("SDWWerk"), e.dept("SDWDept"), e.dept("SDWFremd")
+	e.exec(`UPDATE departments SET parent_id = $1::uuid WHERE id IN ($2::uuid, $3::uuid)`, werk, d, fremd)
+	mine, err := h.createSaverProfile(e.ctx, "SDW mein "+e.sfx, d, admin)
+	e.must(err)
+	other, err := h.createSaverProfile(e.ctx, "SDW fremd "+e.sfx, fremd, admin)
+	e.must(err)
+	for _, p := range []saverProfile{mine, other} {
+		p := p
+		t.Cleanup(func() {
+			e.exec(`DELETE FROM screensaver_devices WHERE profile_id = $1::uuid`, p.ID)
+			_ = h.deleteSaverProfile(context.Background(), p.ID, admin)
+		})
+	}
+	meister := e.user("sdwMeister", "viewer", false)
+	e.grant(meister, "screensaver.assign", d, true)
+	beide := e.user("sdwBeide", "viewer", false)
+	e.grant(beide, "screensaver.assign", werk, true)
+	ueberall := e.user("sdwUeberall", "viewer", false)
+	e.grant(ueberall, "screensaver.assign", "", true)
+	e.warm()
+
+	secret := "Fremd" + strings.Repeat("x", 40)
+	devName := "PC Fremdhalle " + e.sfx
+	dev := e.id(`INSERT INTO screensaver_devices (profile_id, name, secret_hash) VALUES ($1::uuid, $2, $3) RETURNING id::text`,
+		other.ID, devName, saverDeviceHash(secret))
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_history WHERE ref_type = 'screensaver_device' AND ref_id = $1::uuid`, dev)
+	})
+	cookie := &http.Cookie{Name: saverDeviceCookie, Value: dev + "." + secret}
+	save := func(uid, profile string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/schoner/geraet", strings.NewReader(url.Values{"profile_id": {profile}, "name": {"PC neu"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.RemoteAddr = "10.20.30.5:5000"
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		h.SaverDeviceSave(w, withUser(r, mustUser(e, h, uid)))
+		return w
+	}
+	state := func() string {
+		return e.id(`SELECT profile_id::text || '|' || name FROM screensaver_devices WHERE id = $1::uuid`, dev)
+	}
+	history := func() int {
+		return mustInt(e, `SELECT count(*) FROM record_history WHERE ref_type = 'screensaver_device' AND ref_id = $1::uuid`, dev)
+	}
+
+	// Meister: Recht nur am Ziel → 403, nichts geändert
+	before := state()
+	w := save(meister, mine.ID)
+	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "umhängen kann nur, wer dort zuordnen darf") {
+		t.Fatalf("Umhängen von fremdem Profil: %d %q", w.Code, w.Body)
+	}
+	for _, s := range []string{other.Name, devName} {
+		if strings.Contains(w.Body.String(), s) || strings.Contains(w.Header().Get("X-PDH-Error"), s) {
+			t.Errorf("Antwort nennt %q", s)
+		}
+	}
+	if state() != before || history() != 0 || len(w.Result().Cookies()) != 0 {
+		t.Fatalf("nach Ablehnung: %s (vorher %s), Verlauf %d, Cookies %v", state(), before, history(), w.Result().Cookies())
+	}
+
+	// Seite für den Meister: kein Formular, keine fremden Namen, Hinweis
+	dd := SaverDeviceData{BaseData: frameTestData(false).BaseData}
+	h.fillSaverDevice(withUser(saverHTTP("GET", "/schoner/geraet", "", cookie), mustUser(e, h, meister)), &dd)
+	if !dd.Assigned || !dd.CurrentForeign || dd.DeviceName != "" || dd.CurrentName != "" {
+		t.Fatalf("Seite: %+v", dd)
+	}
+	out := renderFrameForTest(t, "saver_device", dd)
+	if strings.Contains(out, `action="/schoner/geraet"`) || strings.Contains(out, other.Name) || strings.Contains(out, devName) ||
+		!strings.Contains(out, "umhängen kann nur, wer dort zuordnen darf") {
+		t.Error("Seite bei fremdem Profil: Formular oder fremde Namen sichtbar, Hinweis fehlt")
+	}
+
+	// Recht an beiden Profilen → geht
+	if w := save(beide, mine.ID); w.Code >= 400 || !strings.HasPrefix(state(), mine.ID+"|") {
+		t.Fatalf("Recht an beiden: %d %s", w.Code, state())
+	}
+	if c := cookieOf(save(beide, mine.ID), saverDeviceCookie); c == nil || c.Value != cookie.Value {
+		t.Fatal("Umhängen ändert das Geheimnis")
+	}
+	// zurück auf fremd, dann mit dem Recht überall → geht
+	e.exec(`UPDATE screensaver_devices SET profile_id = $2::uuid WHERE id = $1::uuid`, dev, other.ID)
+	if w := save(ueberall, mine.ID); w.Code >= 400 || !strings.HasPrefix(state(), mine.ID+"|") {
+		t.Fatalf("Recht überall: %d %s", w.Code, state())
+	}
+}

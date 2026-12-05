@@ -2398,7 +2398,6 @@
  "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "Atama yalnızca ekran koruyucunun hangi slaytları göstereceğini seçer – bir oturum açma değildir ve yetki vermez.",
  "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "Ekran koruyucu kapalı. Atama, açıldığı anda geçerli olur.",
  "Jetzt": "Şimdi",
- "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "Bu tarayıcı “%s” cihazı olarak atama yetkin olmayan bir profile atanmış.",
  "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "Bu tarayıcı “%s” cihazı olarak “%s” profiline atanmış.",
  "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "Bu tarayıcı henüz bir profile atanmamış. Ekran koruyucu burada varsayılanı gösterir (yalnızca veri içermeyen slaytlar).",
  "Zuordnen": "Ata",
@@ -2408,5 +2407,9 @@
  "Bitte wählen": "Lütfen seçin",
  "Vorgabe": "Varsayılan",
  "Name dieses Geräts": "Bu cihazın adı",
- "z. B. PC Meisterbüro": "örn. Ustabaşı ofisi bilgisayarı"
+ "z. B. PC Meisterbüro": "örn. Ustabaşı ofisi bilgisayarı",
+ "Dieser Browser ist einem Profil zugeordnet, das du nicht zuordnen darfst.": "Bu tarayıcı, atama yetkin olmayan bir profile atanmış.",
+ "Dieser Browser ist einem Profil einer anderen Abteilung oder der Vorgabe zugeordnet – umhängen kann nur, wer dort zuordnen darf.": "Bu tarayıcı başka bir bölümün profiline veya varsayılana atanmış – yalnızca orada atama yetkisi olan kişi yeniden atayabilir.",
+ "Bitte unter Verwaltung › Gestaltung in der Karte Bildschirmschoner umstellen lassen.": "Lütfen Yönetim › Tasarım altında Ekran koruyucu kartında değiştirilmesini iste.",
+ "Dies ist der Spiegelserver (nur lesen). Zuordnen geht nur am aktiven Server.": "Bu yansı sunucusu (salt okunur). Atama yalnızca etkin sunucuda yapılabilir."
 }

@@ -2398,7 +2398,6 @@
  "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "Atribuirea alege doar ce slide-uri afișează economizorul de ecran – nu este o autentificare și nu acordă drepturi.",
  "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "Economizorul de ecran este oprit. Atribuirea se aplică imediat ce este pornit.",
  "Jetzt": "Acum",
- "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "Acest browser este atribuit ca dispozitiv „%s” unui profil pe care nu ai voie să-l atribui.",
  "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "Acest browser este atribuit ca dispozitiv „%s” profilului „%s”.",
  "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "Acest browser nu este încă atribuit unui profil. Economizorul de ecran afișează aici profilul implicit (doar slide-uri fără date).",
  "Zuordnen": "Atribuie",
@@ -2408,5 +2407,9 @@
  "Bitte wählen": "Te rugăm să alegi",
  "Vorgabe": "Implicit",
  "Name dieses Geräts": "Numele acestui dispozitiv",
- "z. B. PC Meisterbüro": "de ex. PC birou maistru"
+ "z. B. PC Meisterbüro": "de ex. PC birou maistru",
+ "Dieser Browser ist einem Profil zugeordnet, das du nicht zuordnen darfst.": "Acest browser este atribuit unui profil pe care nu ai voie să-l atribui.",
+ "Dieser Browser ist einem Profil einer anderen Abteilung oder der Vorgabe zugeordnet – umhängen kann nur, wer dort zuordnen darf.": "Acest browser este atribuit unui profil al altui departament sau profilului implicit – îl poate reatribui doar cine are voie să atribuie acolo.",
+ "Bitte unter Verwaltung › Gestaltung in der Karte Bildschirmschoner umstellen lassen.": "Te rugăm să soliciți schimbarea la Administrare › Design, în cardul Economizor de ecran.",
+ "Dies ist der Spiegelserver (nur lesen). Zuordnen geht nur am aktiven Server.": "Acesta este serverul oglindă (doar citire). Atribuirea este posibilă doar pe serverul activ."
 }

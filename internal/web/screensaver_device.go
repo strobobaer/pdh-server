@@ -34,6 +34,10 @@ const saverDeviceTarget = "/schoner/geraet?gespeichert=1"
 // Profil einer anderen Abteilung gibt).
 const saverAssignDenied = "Dieses Profil darfst du nicht zuordnen."
 
+// saverRehangDenied: Umhängen eines Browsers, dessen bisheriges Profil die Person nicht zuordnen darf (ohne
+// Namen von Profil oder Gerät).
+const saverRehangDenied = "Dieser Browser ist einem Profil einer anderen Abteilung oder der Vorgabe zugeordnet – umhängen kann nur, wer dort zuordnen darf."
+
 // saverDeviceOption: ein Profil in der Auswahl der Seite.
 type saverDeviceOption struct {
 	ID, Name, DepartmentName string
@@ -48,7 +52,7 @@ type SaverDeviceData struct {
 	DeviceName     string              // Name des Geräts (Vorschlag im Formular)
 	CurrentName    string              // Profil des Geräts, wenn die Person es zuordnen darf
 	CurrentForeign bool                // Profil des Geräts, das die Person nicht zuordnen darf (ohne Namen)
-	Inside         bool                // Anfrage aus dem Firmennetz (sonst kein Formular)
+	Inside         bool                // Anfrage aus dem Firmennetz (sonst kein Formular); Spiegel: BaseData.Mirror
 	SaverOn        bool                // Bildschirmschoner eingeschaltet
 	Saved          bool
 	LoadErr        bool
@@ -145,6 +149,28 @@ func (h *Handler) fillSaverDevice(r *http.Request, d *SaverDeviceData) {
 		d.Profiles = append(d.Profiles, o)
 	}
 	d.CurrentForeign = d.Assigned && d.CurrentName == ""
+	if d.CurrentForeign {
+		d.DeviceName = "" // Name eines fremden Geräts nicht zeigen; Umhängen geht hier ohnehin nicht
+	}
+}
+
+// lockSaverProfiles: Profile mit den Kennungen ids lesen und in fester Reihenfolge (nach Kennung) mit FOR SHARE
+// sperren. Unbekannte Kennungen fehlen im Ergebnis.
+func lockSaverProfiles(ctx context.Context, tx pgx.Tx, ids []string) (map[string]saverProfile, error) {
+	rows, err := tx.Query(ctx, saverProfileSelect+` WHERE p.id = ANY($1::uuid[]) ORDER BY p.id FOR SHARE OF p`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]saverProfile, len(ids))
+	for rows.Next() {
+		p, err := scanSaverProfile(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[p.ID] = p
+	}
+	return out, rows.Err()
 }
 
 // SaverDevicePage: GET /schoner/geraet – ohne screensaver.assign in keiner Abteilung 403 (kein leeres Formular).
@@ -212,18 +238,29 @@ func (h *Handler) SaverDeviceSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	// FOR SHARE: das Profil kann bis zum Ende nicht gelöscht und seine Abteilung nicht geändert werden
-	p, err := scanSaverProfile(tx.QueryRow(ctx, saverProfileSelect+` WHERE p.id = $1::uuid FOR SHARE OF p`, pid))
-	if errors.Is(err, pgx.ErrNoRows) {
-		saverFail(w, http.StatusForbidden, saverAssignDenied)
-		return
-	} else if err != nil {
+	// Neues und (beim Umhängen) bisheriges Profil in einer Abfrage, nach Kennung sortiert gesperrt – zwei
+	// gleichzeitige Umhängungen in Gegenrichtung warten aufeinander statt sich zu verklemmen. FOR SHARE: kein
+	// Profil kann bis zum Ende gelöscht oder in eine andere Abteilung gelegt werden.
+	ids := []string{pid}
+	if dev.ID != "" && dev.ProfileID != pid {
+		ids = append(ids, dev.ProfileID)
+	}
+	locked, err := lockSaverProfiles(ctx, tx, ids)
+	if err != nil {
 		fail(err)
 		return
 	}
-	if !h.saverMayAssign(r, p) {
+	p, found := locked[pid]
+	if !found || !h.saverMayAssign(r, p) {
 		saverFail(w, http.StatusForbidden, saverAssignDenied)
 		return
+	}
+	// Umhängen nur mit Recht auch am bisherigen Profil (die Abteilung des Geräts kommt über sein Profil)
+	if dev.ID != "" && dev.ProfileID != pid {
+		if old, ok := locked[dev.ProfileID]; !ok || !h.saverMayAssign(r, old) {
+			saverFail(w, http.StatusForbidden, saverRehangDenied)
+			return
+		}
 	}
 	value, action := "", ""
 	if dev.ID != "" {

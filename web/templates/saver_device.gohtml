@@ -3,7 +3,7 @@
 {{/* Bildschirmschoner dieses Geräts (screensaver_device.go, Daten: SaverDeviceData). Vorlage Einstellungen.
      Nur Werte aus tokens.css. Das Geheimnis des Geräts steht nie auf der Seite (nur im Cookie). */}}
 <style>
-.sd{display:flex;flex-direction:column;gap:var(--sp-4);max-width:720px;min-width:0}
+.sd{display:flex;flex-direction:column;gap:var(--sp-4);min-width:0}
 .sd h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .sd-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
 .sd-now{display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--fs-md);overflow-wrap:anywhere}
@@ -29,7 +29,7 @@
     <div class="card-title"><span><i class="ti ti-device-desktop" aria-hidden="true"></i> {{t "Jetzt"}}</span></div>
     <p class="sd-now">
       {{if .Assigned}}
-        {{if .CurrentForeign}}{{t "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst." .DeviceName}}
+        {{if .CurrentForeign}}{{t "Dieser Browser ist einem Profil zugeordnet, das du nicht zuordnen darfst."}}
         {{else}}{{t "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet." .DeviceName .CurrentName}}{{end}}
       {{else}}{{t "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten)."}}{{end}}
     </p>
@@ -37,7 +37,11 @@
 
   <section class="card">
     <div class="card-title"><span><i class="ti ti-link" aria-hidden="true"></i> {{t "Zuordnen"}}</span></div>
-    {{if not .Inside}}
+    {{if .Mirror}}
+    <p class="sd-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dies ist der Spiegelserver (nur lesen). Zuordnen geht nur am aktiven Server."}}</p>
+    {{else if .CurrentForeign}}
+    <p class="sd-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Dieser Browser ist einem Profil einer anderen Abteilung oder der Vorgabe zugeordnet – umhängen kann nur, wer dort zuordnen darf."}} {{t "Bitte unter Verwaltung › Gestaltung in der Karte Bildschirmschoner umstellen lassen."}}</p>
+    {{else if not .Inside}}
     <p class="sd-note" role="status"><i class="ti ti-lock" aria-hidden="true"></i> {{t "Zuordnen nur aus dem Firmennetz."}}</p>
     {{else if not .Profiles}}
     <p class="sd-note" role="status"><i class="ti ti-info-circle" aria-hidden="true"></i> {{t "Für deine Abteilungen gibt es noch kein Profil. Profile legt man unter Verwaltung › Gestaltung in der Karte Bildschirmschoner an."}}</p>

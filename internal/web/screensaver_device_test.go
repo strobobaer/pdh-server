@@ -50,13 +50,25 @@ func TestSaverDevicePageRenders(t *testing.T) {
 	if strings.Contains(out, `action="/schoner/geraet"`) || !strings.Contains(out, "Für deine Abteilungen gibt es noch kein Profil.") {
 		t.Error("ohne Profile: Formular statt Hinweis")
 	}
-	// Profil, das die Person nicht zuordnen darf: ohne Namen, „Bitte wählen“ vorn
-	out = renderFrameForTest(t, "saver_device", saverDeviceTestData(false, func(d *SaverDeviceData) {
-		d.CurrentName, d.CurrentForeign = "", true
-		d.Profiles[0].Selected = false
-	}))
-	if !strings.Contains(out, "einem Profil zugeordnet, das du nicht zuordnen darfst") || !strings.Contains(out, `<option value="">Bitte wählen</option>`) {
-		t.Error("fremdes Profil: Hinweis oder leere Wahl fehlt")
+	// Profil, das die Person nicht zuordnen darf: kein Formular (Umhängen braucht das Recht am bisherigen Profil),
+	// keine Namen, nur der Hinweis – in beiden Rahmen
+	for _, nf := range []bool{false, true} {
+		out = renderFrameForTest(t, "saver_device", saverDeviceTestData(nf, func(d *SaverDeviceData) {
+			d.CurrentName, d.DeviceName, d.CurrentForeign = "", "", true
+			d.Profiles[0].Selected = false
+		}))
+		if strings.Contains(out, `action="/schoner/geraet"`) || strings.Contains(out, `name="profile_id"`) ||
+			!strings.Contains(out, "einem Profil zugeordnet, das du nicht zuordnen darfst") ||
+			!strings.Contains(out, "umhängen kann nur, wer dort zuordnen darf") || strings.Contains(out, "„“") {
+			t.Errorf("Rahmen neu=%v, fremdes Profil: Formular statt Hinweis oder leerer Name", nf)
+		}
+	}
+	// am Spiegel (nur lesen): Hinweis statt Formular, auch im Firmennetz
+	for _, nf := range []bool{false, true} {
+		out = renderFrameForTest(t, "saver_device", saverDeviceTestData(nf, func(d *SaverDeviceData) { d.Mirror = &MirrorBanner{} }))
+		if strings.Contains(out, `action="/schoner/geraet"`) || !strings.Contains(out, "Dies ist der Spiegelserver (nur lesen).") {
+			t.Errorf("Rahmen neu=%v, Spiegel: Formular statt Hinweis", nf)
+		}
 	}
 	// nicht zugeordnet, Schoner aus
 	out = renderFrameForTest(t, "saver_device", saverDeviceTestData(false, func(d *SaverDeviceData) {

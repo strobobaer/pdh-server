@@ -2398,7 +2398,6 @@
  "Die Zuordnung wählt nur, welche Folien der Bildschirmschoner zeigt – sie ist keine Anmeldung und gibt keine Rechte.": "Доделувањето само избира кои слајдови ги прикажува чуварот на екранот – тоа не е најава и не дава права.",
  "Der Bildschirmschoner ist ausgeschaltet. Die Zuordnung gilt, sobald er eingeschaltet wird.": "Чуварот на екранот е исклучен. Доделувањето важи штом ќе се вклучи.",
  "Jetzt": "Сега",
- "Dieser Browser ist als Gerät „%s“ einem Profil zugeordnet, das du nicht zuordnen darfst.": "Овој прелистувач е доделен како уред „%s“ на профил што не смееш да го доделуваш.",
  "Dieser Browser ist als Gerät „%s“ dem Profil „%s“ zugeordnet.": "Овој прелистувач е доделен како уред „%s“ на профилот „%s“.",
  "Dieser Browser ist noch keinem Profil zugeordnet. Der Bildschirmschoner zeigt hier die Vorgabe (nur Folien ohne Daten).": "Овој прелистувач сè уште не е доделен на профил. Чуварот на екранот тука го прикажува стандардниот (само слајдови без податоци).",
  "Zuordnen": "Додели",
@@ -2408,5 +2407,9 @@
  "Bitte wählen": "Изберете",
  "Vorgabe": "Стандарден",
  "Name dieses Geräts": "Име на овој уред",
- "z. B. PC Meisterbüro": "на пр. компјутер во канцеларијата на раководителот"
+ "z. B. PC Meisterbüro": "на пр. компјутер во канцеларијата на раководителот",
+ "Dieser Browser ist einem Profil zugeordnet, das du nicht zuordnen darfst.": "Овој прелистувач е доделен на профил што не смееш да го доделуваш.",
+ "Dieser Browser ist einem Profil einer anderen Abteilung oder der Vorgabe zugeordnet – umhängen kann nur, wer dort zuordnen darf.": "Овој прелистувач е доделен на профил на друг оддел или на стандардниот – може да го преназначи само тој што смее да доделува таму.",
+ "Bitte unter Verwaltung › Gestaltung in der Karte Bildschirmschoner umstellen lassen.": "Побарај да се смени во Администрација › Дизајн, во картичката Чувар на екранот.",
+ "Dies ist der Spiegelserver (nur lesen). Zuordnen geht nur am aktiven Server.": "Ова е огледалниот сервер (само читање). Доделувањето е можно само на активниот сервер."
 }
