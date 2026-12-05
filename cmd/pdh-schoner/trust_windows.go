@@ -213,12 +213,23 @@ func verifySameSigner(own, candidate string) error {
 	}
 	c, err := signedBy(candidate)
 	if err != nil {
-		return fmt.Errorf("neue Programmdatei: %w", err)
+		return candidateTrustErr(err)
 	}
 	if o != c {
-		return errors.New("neue Programmdatei von einem anderen Zertifikat signiert")
+		return final(errors.New("neue Programmdatei von einem anderen Zertifikat signiert"))
 	}
 	return nil
+}
+
+// candidateTrustErr: Fehler der Signaturprüfung an der NEUEN Datei. Endgültig (vermerkt) nur, was an der Datei selbst
+// liegt – keine Signatur, verändert, zurückgezogen, ausdrücklich gesperrt; Zeitlimit, Kette gerade nicht aufbaubar,
+// Lesefehler bleiben vorübergehend (N1).
+func candidateTrustErr(err error) error {
+	err = fmt.Errorf("neue Programmdatei: %w", err)
+	if finalTrust(err) {
+		return final(err)
+	}
+	return err
 }
 
 // verifyHeldSigner ist verifySameSigner vor dem Tausch: die neue Datei wird über ihr gehaltenes Handle geprüft
@@ -241,10 +252,10 @@ func verifyHeldSigner(own string, cand *heldFile) error {
 	}
 	c, err := trustWithin(&heldFile{f: os.NewFile(uintptr(dup), cand.path), path: cand.path}, cand.path, revocationOnline, trustTimeout)
 	if err != nil {
-		return fmt.Errorf("neue Programmdatei: %w", err)
+		return candidateTrustErr(err)
 	}
 	if o != c {
-		return errors.New("neue Programmdatei von einem anderen Zertifikat signiert")
+		return final(errors.New("neue Programmdatei von einem anderen Zertifikat signiert"))
 	}
 	return nil
 }
@@ -298,7 +309,9 @@ func trustError(err error) error {
 	case uint32(windows.CRYPT_E_REVOKED), uint32(windows.CERT_E_REVOKED):
 		return errCertRevoked
 	case uint32(windows.TRUST_E_BAD_DIGEST):
-		return errors.New("Datei nach dem Signieren verändert")
+		return errBadDigest
+	case uint32(windows.TRUST_E_EXPLICIT_DISTRUST):
+		return errDistrusted
 	}
 	return fmt.Errorf("Signatur ungültig (0x%08X)", uint32(e))
 }

@@ -365,8 +365,8 @@ func TestStageCrash(t *testing.T) {
 	}
 }
 
-// K5: Eine Datei, die beim Einsetzen durchfällt, wird gemerkt: nicht neu geladen, beim nächsten Mal ohne Prüfung
-// verworfen; eine neue Datei (andere Prüfsumme) wird wieder geladen.
+// K5: Eine Datei, die beim Einsetzen endgültig durchfällt, wird gemerkt: nicht neu geladen, beim nächsten Mal ohne
+// Prüfung verworfen; eine neue Datei (andere Prüfsumme) wird wieder geladen.
 func TestRejectedNotReloaded(t *testing.T) {
 	la := fakeLocal(t)
 	target := filepath.Join(la, "Programs", "PDH", schoner.FileName)
@@ -374,7 +374,7 @@ func TestRejectedNotReloaded(t *testing.T) {
 	plan := planInstall(target, la, `C:\Program Files`, `C:\Windows`)
 	bad := []byte("NEUE-ABER-FALSCH")
 	writeFile(t, target+newSuffix, string(bad))
-	fail := errors.New("Probe: Zeitlimit der Prüfung")
+	fail := final(errors.New("Probe: neue Programmdatei von einem anderen Zertifikat signiert"))
 	if applied, err := applyStagedWith(target, func(string, *heldFile) error { return fail }); applied || !errors.Is(err, fail) {
 		t.Fatalf("%v %v", applied, err)
 	}
@@ -414,6 +414,141 @@ func TestRejectedNotReloaded(t *testing.T) {
 	if rejectedSum(target, []byte("kurz")) {
 		t.Error("kurze Prüfsumme")
 	}
+}
+
+// N1: Ein vorübergehender Fehler der Prüfung (Zeitlimit, eigene Datei gerade nicht lesbar, Abbruch) wird nicht als
+// „abgelehnt“ vermerkt: die bereitgelegte Datei wird verworfen, der nächste Lauf lädt dieselbe Datei wieder.
+func TestTransientCheckErrorNotRejected(t *testing.T) {
+	data := []byte("NEUE-PROGRAMMDATEI")
+	for name, cerr := range map[string]error{
+		"Zeitlimit":                 fmt.Errorf("neue Programmdatei: %w", errTrustTimeout),
+		"eigene Datei nicht lesbar": fmt.Errorf("eigene Programmdatei: %w", windows.ERROR_SHARING_VIOLATION),
+		"eigene Datei unsigniert":   fmt.Errorf("eigene Programmdatei: %w", errNotSigned),
+		"Abbruch":                   context.Canceled,
+		"Kette nicht aufbaubar":     fmt.Errorf("neue Programmdatei: %w", trustError(syscall.Errno(windows.CERT_E_CHAINING))),
+	} {
+		t.Run(name, func(t *testing.T) {
+			la := fakeLocal(t)
+			target := filepath.Join(la, "Programs", "PDH", schoner.FileName)
+			writeFile(t, target, "ALT")
+			writeFile(t, target+newSuffix, string(data))
+			if applied, err := applyStagedWith(target, func(string, *heldFile) error { return cerr }); applied || !errors.Is(err, cerr) {
+				t.Fatalf("%v %v", applied, err)
+			}
+			if exists(target+newSuffix) || exists(target+rejectSuffix) {
+				t.Fatalf(".neu=%v Vermerk=%v", exists(target+newSuffix), exists(target+rejectSuffix))
+			}
+			fetches := 0
+			staged, err := runUpdate(context.Background(), updateEnv{
+				plan: planInstall(target, la, `C:\Program Files`, `C:\Windows`), own: "1.0.0",
+				offer:  &schoner.ProgramInfo{Version: "9.0.0", SHA256: shaHex(data), Size: int64(len(data)), Signed: true},
+				signed: func(string) error { return nil },
+				fetch: func(ctx context.Context, w io.Writer, max int64) error {
+					fetches++
+					_, err := w.Write(data)
+					return err
+				},
+				verify: func(string, string, string) error { return nil },
+			})
+			if !staged || err != nil || fetches != 1 {
+				t.Fatalf("nächster Lauf lädt nicht wieder: %v %v %d", staged, err, fetches)
+			}
+		})
+	}
+}
+
+// N1: Ein endgültiger Befund an der neuen Datei – beim Einsetzen (Signatur, Zertifikat, Version) wie beim Bereitlegen
+// (Prüfung der geladenen Datei, Prüfsumme anders als angeboten) – wird vermerkt: dieselbe Datei wird nicht wieder
+// geladen. Ein vorübergehender Fehler beim Bereitlegen vermerkt nichts.
+func TestFinalCheckErrorRejected(t *testing.T) {
+	data := []byte("NEUE-PROGRAMMDATEI")
+	newEnv := func(target, la string, fetches *int, deliver []byte, verr error) updateEnv {
+		return updateEnv{
+			plan: planInstall(target, la, `C:\Program Files`, `C:\Windows`), own: "1.0.0",
+			offer:  &schoner.ProgramInfo{Version: "9.0.0", SHA256: shaHex(data), Size: int64(len(data)), Signed: true},
+			signed: func(string) error { return nil },
+			fetch: func(ctx context.Context, w io.Writer, max int64) error {
+				*fetches++
+				_, err := w.Write(deliver)
+				return err
+			},
+			verify: func(string, string, string) error { return verr },
+		}
+	}
+	setup := func(t *testing.T) (target, la string) {
+		la = fakeLocal(t)
+		target = filepath.Join(la, "Programs", "PDH", schoner.FileName)
+		writeFile(t, target, "ALT")
+		return target, la
+	}
+	// nächster Lauf: dasselbe Angebot wird nicht wieder geladen
+	notReloaded := func(t *testing.T, target, la string) {
+		t.Helper()
+		fetches := 0
+		staged, err := runUpdate(context.Background(), newEnv(target, la, &fetches, data, nil))
+		if staged || !errors.Is(err, errRejected) || fetches != 0 {
+			t.Fatalf("wieder geladen: %v %v %d", staged, err, fetches)
+		}
+	}
+	apply := map[string]error{
+		"unsigniert":            candidateTrustErr(errNotSigned),
+		"verändert":             candidateTrustErr(errBadDigest),
+		"zurückgezogen":         candidateTrustErr(trustError(syscall.Errno(windows.CRYPT_E_REVOKED))),
+		"ausdrücklich gesperrt": candidateTrustErr(trustError(syscall.Errno(windows.TRUST_E_EXPLICIT_DISTRUST))),
+		"anderes Zertifikat":    final(errors.New("neue Programmdatei von einem anderen Zertifikat signiert")),
+		"Version nicht höher":   candidateVersionOK("1.0.0", "", "1.0.0"),
+		"Version unlesbar":      candidateVersionOK("", "", "1.0.0"),
+	}
+	for name, cerr := range apply {
+		t.Run("Einsetzen/"+name, func(t *testing.T) {
+			target, la := setup(t)
+			writeFile(t, target+newSuffix, string(data))
+			if applied, err := applyStagedWith(target, func(string, *heldFile) error { return cerr }); applied || !errors.Is(err, cerr) {
+				t.Fatalf("%v %v", applied, err)
+			}
+			if exists(target+newSuffix) || !exists(target+rejectSuffix) {
+				t.Fatalf(".neu=%v Vermerk=%v", exists(target+newSuffix), exists(target+rejectSuffix))
+			}
+			notReloaded(t, target, la)
+		})
+	}
+	stage := map[string]struct {
+		deliver []byte
+		verr    error
+	}{
+		"Prüfung endgültig": {data, candidateTrustErr(errNotSigned)},
+		"Version anders":    {data, candidateVersionOK("8.0.0", "9.0.0", "1.0.0")},
+		"Prüfsumme falsch":  {[]byte("ANDERE-PROGRAMMDAT"), nil}, // gleiche Länge, anderer Inhalt
+	}
+	for name, c := range stage {
+		t.Run("Bereitlegen/"+name, func(t *testing.T) {
+			target, la := setup(t)
+			fetches := 0
+			staged, err := runUpdate(context.Background(), newEnv(target, la, &fetches, c.deliver, c.verr))
+			if staged || err == nil || !isFinal(err) || fetches != 1 {
+				t.Fatalf("%v %v %d", staged, err, fetches)
+			}
+			if exists(target+newSuffix) || exists(target+loadSuffix) || !exists(target+rejectSuffix) {
+				t.Fatalf(".neu=%v .laden=%v Vermerk=%v", exists(target+newSuffix), exists(target+loadSuffix), exists(target+rejectSuffix))
+			}
+			notReloaded(t, target, la)
+		})
+	}
+	// vorübergehend beim Bereitlegen: kein Vermerk, der nächste Lauf lädt wieder
+	t.Run("Bereitlegen/Zeitlimit", func(t *testing.T) {
+		target, la := setup(t)
+		fetches := 0
+		if staged, err := runUpdate(context.Background(), newEnv(target, la, &fetches, data,
+			fmt.Errorf("neue Programmdatei: %w", errTrustTimeout))); staged || !errors.Is(err, errTrustTimeout) {
+			t.Fatalf("%v %v", staged, err)
+		}
+		if exists(target+newSuffix) || exists(target+rejectSuffix) {
+			t.Fatalf(".neu=%v Vermerk=%v", exists(target+newSuffix), exists(target+rejectSuffix))
+		}
+		if staged, err := runUpdate(context.Background(), newEnv(target, la, &fetches, data, nil)); !staged || err != nil || fetches != 2 {
+			t.Fatalf("nächster Lauf: %v %v %d", staged, err, fetches)
+		}
+	})
 }
 
 // K4: Scheitert das Bereitlegen, bevor alles gelesen ist, steht der eigentliche Grund im Protokoll, nicht
@@ -482,18 +617,19 @@ func TestTrustErrorMapping(t *testing.T) {
 		code    windows.Handle // so stehen die HRESULT-Werte in x/sys/windows
 		unknown bool
 		want    error // nil: irgendein Fehler
+		final   bool  // N1: an der neuen Datei endgültig (vermerkt)
 	}{
-		{"CRYPT_E_REVOKED", windows.CRYPT_E_REVOKED, false, errCertRevoked},
-		{"CERT_E_REVOKED", windows.CERT_E_REVOKED, false, errCertRevoked},
-		{"CRYPT_E_REVOCATION_OFFLINE", windows.CRYPT_E_REVOCATION_OFFLINE, true, nil},
-		{"CRYPT_E_NO_REVOCATION_CHECK", windows.CRYPT_E_NO_REVOCATION_CHECK, true, nil},
-		{"CERT_E_REVOCATION_FAILURE", windows.CERT_E_REVOCATION_FAILURE, true, nil},
-		{"TRUST_E_NOSIGNATURE", windows.TRUST_E_NOSIGNATURE, false, errNotSigned},
-		{"TRUST_E_BAD_DIGEST", windows.TRUST_E_BAD_DIGEST, false, nil},
-		{"CERT_E_EXPIRED", windows.CERT_E_EXPIRED, false, nil},
-		{"CERT_E_UNTRUSTEDROOT", windows.CERT_E_UNTRUSTEDROOT, false, nil},
-		{"CERT_E_CHAINING", windows.CERT_E_CHAINING, false, nil},
-		{"TRUST_E_EXPLICIT_DISTRUST", windows.TRUST_E_EXPLICIT_DISTRUST, false, nil},
+		{"CRYPT_E_REVOKED", windows.CRYPT_E_REVOKED, false, errCertRevoked, true},
+		{"CERT_E_REVOKED", windows.CERT_E_REVOKED, false, errCertRevoked, true},
+		{"CRYPT_E_REVOCATION_OFFLINE", windows.CRYPT_E_REVOCATION_OFFLINE, true, nil, false},
+		{"CRYPT_E_NO_REVOCATION_CHECK", windows.CRYPT_E_NO_REVOCATION_CHECK, true, nil, false},
+		{"CERT_E_REVOCATION_FAILURE", windows.CERT_E_REVOCATION_FAILURE, true, nil, false},
+		{"TRUST_E_NOSIGNATURE", windows.TRUST_E_NOSIGNATURE, false, errNotSigned, true},
+		{"TRUST_E_BAD_DIGEST", windows.TRUST_E_BAD_DIGEST, false, errBadDigest, true},
+		{"TRUST_E_EXPLICIT_DISTRUST", windows.TRUST_E_EXPLICIT_DISTRUST, false, errDistrusted, true},
+		{"CERT_E_EXPIRED", windows.CERT_E_EXPIRED, false, nil, false},
+		{"CERT_E_UNTRUSTEDROOT", windows.CERT_E_UNTRUSTEDROOT, false, nil, false},
+		{"CERT_E_CHAINING", windows.CERT_E_CHAINING, false, nil, false},
 	} {
 		code := syscall.Errno(c.code)
 		if got := revocationUnknown(code); got != c.unknown {
@@ -502,6 +638,15 @@ func TestTrustErrorMapping(t *testing.T) {
 		err := trustError(code)
 		if err == nil || (c.want != nil && !errors.Is(err, c.want)) {
 			t.Errorf("%s: %v", c.name, err)
+		}
+		if got := isFinal(candidateTrustErr(err)); got != c.final {
+			t.Errorf("%s: endgültig=%v", c.name, got)
+		}
+	}
+	// vorübergehend an der neuen Datei: Zeitlimit, Lesefehler
+	for _, err := range []error{errTrustTimeout, windows.ERROR_SHARING_VIOLATION, context.DeadlineExceeded} {
+		if isFinal(candidateTrustErr(err)) {
+			t.Errorf("%v: endgültig", err)
 		}
 	}
 	if revocationUnknown(errors.New("kein Windows-Code")) {

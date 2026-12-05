@@ -116,11 +116,15 @@ func TestVerifySameSigner(t *testing.T) {
 		t.Fatalf("gleicher Unterzeichner: %v", err)
 	}
 	unsigned := unsignedBuild(t)
-	if err := verifySameSigner(unsigned, cand); err == nil {
-		t.Error("eigene Datei unsigniert (Entwicklerbau): angenommen")
+	// N1: ein Befund an der eigenen Datei ist nie endgültig für die neue (kein Vermerk), einer an der neuen schon
+	if err := verifySameSigner(unsigned, cand); err == nil || isFinal(err) {
+		t.Errorf("eigene Datei unsigniert (Entwicklerbau): %v endgültig=%v", err, isFinal(err))
 	}
-	if err := verifySameSigner(own, unsigned); err == nil {
-		t.Error("unsignierte Datei angenommen")
+	if err := verifySameSigner(filepath.Join(dir, "fehlt.scr"), cand); err == nil || isFinal(err) {
+		t.Errorf("eigene Datei fehlt: %v endgültig=%v", err, isFinal(err))
+	}
+	if err := verifySameSigner(own, unsigned); err == nil || !isFinal(err) {
+		t.Errorf("unsignierte Datei: %v endgültig=%v", err, isFinal(err))
 	}
 	// ein verändertes Byte mitten in der Datei bricht die Signatur
 	b, err := os.ReadFile(wv)
@@ -132,8 +136,8 @@ func TestVerifySameSigner(t *testing.T) {
 	if err := os.WriteFile(bad, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifySameSigner(own, bad); err == nil {
-		t.Error("veränderte Datei angenommen")
+	if err := verifySameSigner(own, bad); err == nil || !isFinal(err) {
+		t.Errorf("veränderte Datei: %v endgültig=%v", err, isFinal(err))
 	}
 	// anderer Unterzeichner: eine Datei mit eingebetteter Signatur eines anderen Zertifikats (Git für Windows o. Ä.)
 	wt, _ := signedBy(wv)
@@ -146,8 +150,8 @@ func TestVerifySameSigner(t *testing.T) {
 		if err != nil || ot == wt {
 			continue
 		}
-		if err := verifySameSigner(own, copyTo(t, other, filepath.Join(dir, "fremd.scr"))); err == nil {
-			t.Errorf("anderer Unterzeichner (%s) angenommen", filepath.Base(other))
+		if err := verifySameSigner(own, copyTo(t, other, filepath.Join(dir, "fremd.scr"))); err == nil || !isFinal(err) {
+			t.Errorf("anderer Unterzeichner (%s): %v endgültig=%v", filepath.Base(other), err, isFinal(err))
 		}
 		return
 	}

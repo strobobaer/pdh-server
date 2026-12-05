@@ -44,6 +44,8 @@ var (
 	errNotSigned   = errors.New("nicht signiert")
 	errOwnNotSign  = errors.New("eigene Programmdatei nicht signiert – kein Selbst-Update")
 	errCertRevoked = errors.New("Zertifikat zurückgezogen")
+	errBadDigest   = errors.New("Datei nach dem Signieren verändert")
+	errDistrusted  = errors.New("Zertifikat ausdrücklich gesperrt")
 	errNoHardLinks = errors.New("Dateisystem ohne harte Verknüpfungen")
 	errRejected    = errors.New("diese Programmdatei ist schon einmal durchgefallen – nicht neu geladen")
 )
@@ -126,15 +128,47 @@ func decideUpdate(own string, offer *schoner.ProgramInfo, ownSigned, itInstall b
 // prüfen) und neuer sein als own – eine Rückstufung wird nie eingesetzt, auch nicht signiert.
 func candidateVersionOK(got, want, own string) error {
 	if _, ok := parseVersion(got); !ok {
-		return errors.New("Version der neuen Programmdatei nicht lesbar")
+		return final(errors.New("Version der neuen Programmdatei nicht lesbar"))
 	}
 	if want != "" && compareVersions(got, want) != 0 {
-		return fmt.Errorf("Programmdatei hat Version %s, angeboten war %s", got, want)
+		return final(fmt.Errorf("Programmdatei hat Version %s, angeboten war %s", got, want))
 	}
 	if compareVersions(got, own) <= 0 {
-		return fmt.Errorf("Version %s ist nicht neuer als %s – keine Rückstufung", got, own)
+		return final(fmt.Errorf("Version %s ist nicht neuer als %s – keine Rückstufung", got, own))
 	}
 	return nil
+}
+
+// finalError kennzeichnet einen endgültigen Befund an der neuen Datei selbst (N1): keine oder ungültige Signatur,
+// anderes Zertifikat, zurückgezogen, Version nicht höher bzw. nicht passend, Prüfsumme anders als vom Server
+// angegeben. Nur ein solcher Befund wird als „abgelehnt“ vermerkt; alles andere (Zeitlimit, eigene Datei nicht
+// lesbar, Kette gerade nicht aufbaubar, Abbruch …) gilt als vorübergehend – die Datei wird verworfen, der nächste
+// Lauf versucht es neu.
+type finalError struct{ err error }
+
+func (e finalError) Error() string { return e.err.Error() }
+func (e finalError) Unwrap() error { return e.err }
+
+// final kennzeichnet err als endgültigen Befund an der neuen Datei (nil bleibt nil).
+func final(err error) error {
+	if err == nil {
+		return nil
+	}
+	return finalError{err}
+}
+
+// isFinal: err enthält einen endgültigen Befund an der neuen Datei.
+func isFinal(err error) bool {
+	var f finalError
+	return errors.As(err, &f)
+}
+
+// finalTrust: das Ergebnis der Signaturprüfung der NEUEN Datei ist endgültig – sie trägt keine oder eine ungültige
+// Signatur (verändert) oder ihr Zertifikat ist zurückgezogen. Eine Kette, die sich gerade nicht aufbauen lässt, ein
+// Zeitlimit oder ein Lesefehler nicht.
+func finalTrust(err error) bool {
+	return errors.Is(err, errNotSigned) || errors.Is(err, errBadDigest) || errors.Is(err, errCertRevoked) ||
+		errors.Is(err, errDistrusted)
 }
 
 // peFileVersion liest die Dateiversion (x.y.z aus VS_FIXEDFILEINFO) aus dem Ressourcenteil einer Programmdatei.
@@ -247,7 +281,7 @@ func stageUpdate(exe string, data io.Reader, wantSHA string, size int64, verify 
 	case n != size:
 		werr = fmt.Errorf("Programmdatei hat %d statt %d Bytes", n, size)
 	case !bytes.Equal(s.Sum(nil), want):
-		werr = errors.New("Prüfsumme der Programmdatei falsch")
+		werr = final(errors.New("Prüfsumme der Programmdatei falsch")) // vollständig geladen, aber nicht die angebotene
 	default:
 		werr = out.Sync()
 	}
@@ -362,7 +396,9 @@ func applyStagedWith(exe string, check func(own string, cand *heldFile) error) (
 		err = errRejected // schon einmal durchgefallen: ohne neue Prüfung weg
 	}
 	if err == nil {
-		if err = check(exe, h); err != nil {
+		// nur ein endgültiger Befund an der neuen Datei wird vermerkt; bei allem anderen (Zeitlimit, eigene Datei nicht
+		// lesbar, Abbruch …) wird sie nur verworfen und im nächsten Lauf neu geladen (N1)
+		if err = check(exe, h); err != nil && isFinal(err) {
 			markRejected(exe, sum)
 		}
 	}
@@ -380,7 +416,8 @@ func applyStagedWith(exe string, check func(own string, cand *heldFile) error) (
 	return true, nil
 }
 
-// rejectedSum: sum ist die zuletzt beim Einsetzen durchgefallene Datei (.abgelehnt neben exe).
+// rejectedSum: sum ist die zuletzt endgültig durchgefallene Datei (.abgelehnt neben exe; beim Bereitlegen oder
+// Einsetzen, nur mit endgültigem Befund – isFinal).
 func rejectedSum(exe string, sum []byte) bool {
 	name := exe + rejectSuffix
 	if !regularFile(name) {
@@ -520,7 +557,12 @@ func runUpdate(ctx context.Context, e updateEnv) (staged bool, err error) {
 	switch {
 	case serr != nil:
 		// der eigentliche Grund: scheitert das Laden, ist es derselbe Fehler (über die Leitung), scheitert die Prüfung
-		// vorher, meldet das Laden nur „abgebrochen“
+		// vorher, meldet das Laden nur „abgebrochen“. Ein endgültiger Befund an der geladenen Datei (Signatur, Zertifikat,
+		// Version, Prüfsumme anders als angeboten) vermerkt das Angebot – erst eine andere Datei wird wieder geladen; alles
+		// andere versucht der nächste Lauf neu (N1).
+		if want, ok := parseSHA(offer.SHA256); ok && isFinal(serr) {
+			markRejected(exe, want)
+		}
 		return false, serr
 	case ferr != nil:
 		_ = removeOwnFile(exe + newSuffix) // Laden nicht sauber zu Ende: nichts bereitlassen
