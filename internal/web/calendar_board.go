@@ -107,6 +107,12 @@ type CalendarData struct {
 // damit Tests sie senken können).
 var calendarProjectLimit = 500
 
+// calendarObligationLayer: zeigt der Kalender die Ebene der Einträge (Prüfpflichten usw.)? Wer die Anlagen sehen,
+// bearbeiten oder deren Prüfpflichten pflegen darf – die Zeilen selbst filtert obligationSight.
+func (h *Handler) calendarObligationLayer(r *http.Request) bool {
+	return h.hasPerm(r, "infrastructure.view") || h.hasPerm(r, "infrastructure.edit") || h.hasPerm(r, "infrastructure.obligations")
+}
+
 func calChipFor(k calKind) calChip { return calChip{Kind: k.Key, Color: k.Color, Icon: k.Icon} }
 
 func calKindByKey(key string) calKind {
@@ -262,7 +268,7 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		delete(d.Show, "absence")
 		delete(d.Show, "duty")
 	}
-	if !h.hasPerm(r, "infrastructure.view") && !h.hasPerm(r, "infrastructure.obligations") {
+	if !h.calendarObligationLayer(r) {
 		delete(d.Show, "obligation")
 	}
 	if !guest && !h.hasPerm(r, "maintenance.view") {
@@ -549,13 +555,18 @@ func (h *Handler) buildCalendar(r *http.Request, board *leitstand) CalendarData 
 		}
 	}
 	if d.Show["obligation"] {
-		if rs, err := h.db.Query(ctx, `SELECT o.infrastructure_id::text, o.title, COALESCE(i.name, ''), COALESCE(o.responsible_to::text, ''), o.next_due
-			FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id WHERE o.next_due BETWEEN $1 AND $2`, from, to); err == nil {
+		sight, sargs, sightOK := h.obligationSight(r, "o", 2)
+		if !sightOK {
+			sight = "FALSE" // ohne Sicht keine Einträge (nie „alle“)
+		}
+		if rs, err := h.db.Query(ctx, `SELECT o.infrastructure_id::text, o.kind, o.title, COALESCE(i.name, ''), COALESCE(o.responsible_to::text, ''), o.next_due
+			FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id
+			WHERE o.next_due BETWEEN $1 AND $2 AND `+obligationNotSuperseded("o")+` AND `+sight, append([]any{from, to}, sargs...)...); err == nil {
 			for rs.Next() {
-				var infraID, title, infra, uid string
+				var infraID, kind, title, infra, uid string
 				var due time.Time
-				if rs.Scan(&infraID, &title, &infra, &uid, &due) == nil {
-					addItem("obligation", uid, title, "/infrastructure/"+infraID+"?tab=checks", "Prüfpflicht: "+title+" · "+infra, due)
+				if rs.Scan(&infraID, &kind, &title, &infra, &uid, &due) == nil {
+					addItem("obligation", uid, title, "/infrastructure/"+infraID+"?tab=checks", obligationKinds[kind]+": "+title+" · "+infra, due)
 				}
 			}
 			rs.Close()

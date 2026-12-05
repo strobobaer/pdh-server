@@ -12,7 +12,8 @@ import (
 // UploadsHandler liefert den Ordner uploads unter /uploads/* ohne Anmeldung aus (Bilder,
 // Anhänge, Logos – wie bisher). Ausgenommen ist uploads/esppdh: Dort liegt die Firmware der
 // ESPPDH-Geräte (verschlüsselt, mit WLAN- und MQTT-Kennwort), die nur über die Seiten mit
-// Recht herausgegeben wird. Für diesen Ordner antwortet /uploads immer 404 – auch für die
+// Recht herausgegeben wird; ebenso uploads/obligation und uploads/obligation_log (Dokumente und
+// Nachweise der Einträge einer Anlage). Für diese Ordner antwortet /uploads immer 404 – auch für die
 // Liste der Dateien, in jeder Groß-/Kleinschreibung, mit Pfad-Tricks („./“, „//“, „x/../“),
 // mit Namen, die Windows wie „esppdh“ öffnet („esppdh.“, „esppdh “, „esppdh::$DATA“), und über
 // einen zweiten Weg zum selben Ordner im Dateisystem (Verweis wie uploads/uploads -> uploads):
@@ -20,7 +21,7 @@ import (
 func UploadsHandler(dir string) http.Handler {
 	files := http.StripPrefix("/uploads/", http.FileServer(http.Dir(dir)))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if uploadsHidden(r.URL.Path) || uploadsInFirmware(dir, r.URL.Path) || uploadsIsDir(dir, r.URL.Path) {
+		if uploadsHidden(r.URL.Path) || uploadsInPrivate(dir, r.URL.Path) || uploadsIsDir(dir, r.URL.Path) {
 			http.NotFound(w, r)
 			return
 		}
@@ -28,8 +29,13 @@ func UploadsHandler(dir string) http.Handler {
 	})
 }
 
-// uploadsHidden: führt der Pfad (bereinigt, ohne Rücksicht auf Groß-/Kleinschreibung) in
-// uploads/esppdh? Wie unter Windows zählen Punkte und Leerzeichen am Ende eines Namens nicht,
+// uploadsPrivateDirs: Ordner unter uploads, die /uploads nie herausgibt – die Firmware der
+// ESPPDH-Geräte und die Dokumente und Nachweise der Einträge einer Anlage (refObligation,
+// refObligationLog; sie liefert nur der geprüfte Weg an der Anlage).
+var uploadsPrivateDirs = []string{"esppdh", refObligation, refObligationLog}
+
+// uploadsHidden: führt der Pfad (bereinigt, ohne Rücksicht auf Groß-/Kleinschreibung) in einen der
+// Ordner uploadsPrivateDirs? Wie unter Windows zählen Punkte und Leerzeichen am Ende eines Namens nicht,
 // und ab „:“ beginnt ein Datenstrom desselben Eintrags; ein Name nur aus Punkten steht für
 // denselben Ordner.
 func uploadsHidden(p string) bool {
@@ -39,17 +45,22 @@ func uploadsHidden(p string) bool {
 			part = part[:i]
 		}
 		if part = strings.TrimRight(part, ". "); part != "" {
-			return strings.EqualFold(part, "esppdh")
+			for _, d := range uploadsPrivateDirs {
+				if strings.EqualFold(part, d) {
+					return true
+				}
+			}
+			return false
 		}
 	}
 	return false
 }
 
-// uploadsInFirmware: liegt das Ziel wirklich in uploads/esppdh – auch über einen Verweis im
-// Dateisystem? Verglichen werden die echten Pfade (filepath.EvalSymlinks) des Ziels und des
-// Ordners esppdh. Lässt sich das Ziel nicht auflösen (gibt es nicht, keine Rechte), gilt es als
-// gesperrt – der Dateiserver fände es dann ohnehin nicht.
-func uploadsInFirmware(dir, p string) bool {
+// uploadsInPrivate: liegt das Ziel wirklich in einem der gesperrten Ordner (uploadsPrivateDirs) –
+// auch über einen Verweis im Dateisystem? Verglichen werden die echten Pfade (filepath.EvalSymlinks)
+// des Ziels und der Ordner. Lässt sich das Ziel nicht auflösen (gibt es nicht, keine Rechte), gilt es
+// als gesperrt – der Dateiserver fände es dann ohnehin nicht.
+func uploadsInPrivate(dir, p string) bool {
 	root, err := filepath.Abs(dir)
 	if err != nil {
 		return true
@@ -64,11 +75,16 @@ func uploadsInFirmware(dir, p string) bool {
 	if err != nil {
 		return true
 	}
-	fw := filepath.Join(realRoot, "esppdh")
-	if real, err := filepath.EvalSymlinks(fw); err == nil {
-		fw = real // esppdh selbst als Verweis auf einen anderen Ordner
+	for _, d := range uploadsPrivateDirs {
+		priv := filepath.Join(realRoot, d)
+		if real, err := filepath.EvalSymlinks(priv); err == nil {
+			priv = real // der Ordner selbst als Verweis auf einen anderen Ordner
+		}
+		if uploadsWithin(target, priv) {
+			return true
+		}
 	}
-	return uploadsWithin(target, fw)
+	return false
 }
 
 // uploadsIsDir: führt der Pfad auf einen Ordner (mit oder ohne „/“ am Ende)? Dann gibt es keine

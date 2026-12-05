@@ -27,6 +27,7 @@ func TemplateFuncs() template.FuncMap {
 		"dwBgColors":   dwBgColorList,    // Hintergrund der Startseiten-Kacheln (dashboard_widgets.go)
 		"quickAreas":   quickAreaChoices, // Bereiche für das Widget Schnellstart (quickstart.go)
 		"gridCard":     gridTemplateCard, // leere Kachel für die Rastervorlage (widget_grid.go)
+		"obOptions":    obligationOptions, // Auswahllisten der Angaben je Art im Reiter „Prüfungen & Nachweise“
 		"dict":         templateDict,
 		"list":         templateList,
 		"safeJS":       templateJS,

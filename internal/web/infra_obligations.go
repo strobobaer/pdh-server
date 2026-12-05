@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,8 +12,12 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/attachments"
 )
 
 // Prüfpflichten und Gefährdungsbeurteilungen je Anlage (migrations/109):
@@ -20,9 +25,14 @@ import (
 // und Erinnerung per PDH-System-Chat – remind_days vor der Fälligkeit und
 // noch einmal, wenn sie überschritten ist.
 
+// obligationFile: ein Anhang an einem Eintrag oder Nachweis (Anzeige).
+type obligationFile struct{ ID, Name, Size string }
+
 type obligationLog struct {
+	ID                           string
 	DoneOn, Result, Note, DoneBy string
 	Defects                      bool
+	Files                        []obligationFile
 }
 
 type obligationView struct {
@@ -35,9 +45,54 @@ type obligationView struct {
 	State, StateLabel, StateClass           string // overdue | soon | ok | none
 	DaysLeft                                int
 	Log                                     []obligationLog
+	Status, StatusLabel, Version            string // Status nur beim Pflichtenheft
+	PartnerID, PartnerName                  string
+	ReleasedBy, ReleasedOn                  string
+	Details                                 map[string]string
+	Files                                   []obligationFile
 }
 
-var obligationKinds = map[string]string{"inspection": "Prüfpflicht", "risk_assessment": "Gefährdungsbeurteilung"}
+// obligationKindDef beschreibt eine Art von Eintrag (Reiter „Prüfungen & Pflichten“).
+type obligationKindDef struct {
+	Key, Label, Plural, Icon, Empty string
+	Cyber, HasStatus                bool
+}
+
+// obligationKindDefs: die Arten in der Reihenfolge der Anzeige.
+var obligationKindDefs = []obligationKindDef{
+	{Key: "inspection", Label: "Prüfpflicht", Plural: "Prüfpflichten", Icon: "ti-clipboard-check",
+		Empty: "Noch keine Prüfpflichten – z. B. DGUV V3, UVV-Prüfung, Druckbehälter, Leitern und Tritte."},
+	{Key: "risk_assessment", Label: "Gefährdungsbeurteilung", Plural: "Gefährdungsbeurteilungen", Icon: "ti-shield-check",
+		Empty: "Noch keine Gefährdungsbeurteilung – nach ArbSchG §5 für jede Anlage bzw. jeden Arbeitsplatz."},
+	{Key: "cybersecurity", Label: "Cybersecurity", Plural: "Cybersecurity", Icon: "ti-shield-lock", Cyber: true,
+		Empty: "Noch keine Cybersecurity-Bewertung – z. B. nach IEC 62443 oder NIS-2: Fernzugang, Netz, Patchstand."},
+	{Key: "specification", Label: "Pflichtenheft", Plural: "Pflichtenhefte", Icon: "ti-file-description", HasStatus: true,
+		Empty: "Noch kein Pflichtenheft – Lastenheft oder Pflichtenheft der Anlage (z. B. nach VDI 2519) hier ablegen."},
+}
+
+// obligationKinds: Schlüssel → Bezeichnung (aus obligationKindDefs).
+var obligationKinds = func() map[string]string {
+	m := make(map[string]string, len(obligationKindDefs))
+	for _, d := range obligationKindDefs {
+		m[d.Key] = d.Label
+	}
+	return m
+}()
+
+func obligationKindDefOf(key string) (obligationKindDef, bool) {
+	for _, d := range obligationKindDefs {
+		if d.Key == key {
+			return d, true
+		}
+	}
+	return obligationKindDef{}, false
+}
+
+// permInfraCyber: Cybersecurity-Einträge ansehen und pflegen.
+const permInfraCyber = "infrastructure.cyber"
+
+// obligationStatusLabels: Status des Pflichtenhefts.
+var obligationStatusLabels = map[string]string{"draft": "Entwurf", "released": "Freigegeben", "accepted": "Abgenommen", "superseded": "Ersetzt"}
 
 // obligationNextDue: nächste Fälligkeit nach einer Durchführung (0 Monate = einmalig).
 func obligationNextDue(done time.Time, months int) *time.Time {
@@ -82,10 +137,14 @@ func obligationStateLabel(state string, days int) (string, string) {
 
 const obligationSelect = `SELECT o.id::text, o.infrastructure_id::text, COALESCE(i.name, ''), o.kind, o.title, o.basis, o.inspector, o.notes,
 	o.interval_months, o.remind_days, o.last_done, o.next_due, COALESCE(o.responsible_to::text, ''),
-	COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
+	COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), ''),
+	o.status, o.version, COALESCE(o.partner_id::text, ''), COALESCE(bp.name, ''), o.details,
+	COALESCE(NULLIF(TRIM(ru.first_name || ' ' || ru.last_name), ''), ''), o.released_at
 	FROM infra_obligations o
 	JOIN infrastructure i ON i.id = o.infrastructure_id
-	LEFT JOIN users u ON u.id = o.responsible_to`
+	LEFT JOIN users u ON u.id = o.responsible_to
+	LEFT JOIN business_partners bp ON bp.id = o.partner_id
+	LEFT JOIN users ru ON ru.id = o.released_by`
 
 func (h *Handler) scanObligations(ctx context.Context, where string, args ...any) []obligationView {
 	rows, err := h.db.Query(ctx, obligationSelect+` WHERE `+where+` ORDER BY o.next_due NULLS LAST, o.title`, args...)
@@ -98,12 +157,22 @@ func (h *Handler) scanObligations(ctx context.Context, where string, args ...any
 	var out []obligationView
 	for rows.Next() {
 		var o obligationView
-		var last, next *time.Time
+		var last, next, released *time.Time
+		var details map[string]string
 		if rows.Scan(&o.ID, &o.InfraID, &o.InfraName, &o.Kind, &o.Title, &o.Basis, &o.Inspector, &o.Notes,
-			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName) != nil {
+			&o.IntervalMonths, &o.RemindDays, &last, &next, &o.ResponsibleID, &o.ResponsibleName,
+			&o.Status, &o.Version, &o.PartnerID, &o.PartnerName, &details, &o.ReleasedBy, &released) != nil {
 			continue
 		}
 		o.KindLabel = obligationKinds[o.Kind]
+		o.StatusLabel = obligationStatusLabels[o.Status]
+		if details == nil {
+			details = map[string]string{}
+		}
+		o.Details = details
+		if released != nil {
+			o.ReleasedOn = released.Format("02.01.2006")
+		}
 		if last != nil {
 			o.LastDone, o.LastDoneISO = last.Format("02.01.2006"), last.Format("2006-01-02")
 		}
@@ -131,30 +200,40 @@ func obligationLogOrder(m listsort.Mode) string {
 // infraObligations: alle Einträge einer Anlage mit den letzten Nachweisen.
 func (h *Handler) infraObligations(ctx context.Context, infraID string, mode listsort.Mode) []obligationView {
 	list := h.scanObligations(ctx, `o.infrastructure_id = $1::uuid`, infraID)
+	h.loadObligationLogs(ctx, list, mode, true) // ohne Personenbezug (Tests, Sortierung): alle Arten
+	return list
+}
+
+// loadObligationLogs hängt die letzten Nachweise an die Einträge (in der Reihenfolge der Sortierung). Nachweise
+// von Cybersecurity-Einträgen kommen nur mit cyberOK – geprüft an der Art des Eintrags zum Zeitpunkt der Abfrage.
+func (h *Handler) loadObligationLogs(ctx context.Context, list []obligationView, mode listsort.Mode, cyberOK bool) {
 	for i := range list {
-		rows, err := h.db.Query(ctx, `SELECT l.done_on, l.result, l.note, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
-			FROM infra_obligation_log l LEFT JOIN users u ON u.id = l.done_by
-			WHERE l.obligation_id = $1::uuid ORDER BY `+obligationLogOrder(mode)+` LIMIT 10`, list[i].ID)
+		rows, err := h.db.Query(ctx, `SELECT l.id::text, l.done_on, l.result, l.note, COALESCE(NULLIF(TRIM(u.first_name || ' ' || u.last_name), ''), '')
+			FROM infra_obligation_log l JOIN infra_obligations o ON o.id = l.obligation_id LEFT JOIN users u ON u.id = l.done_by
+			WHERE l.obligation_id = $1::uuid AND (o.kind <> 'cybersecurity' OR $2::bool) ORDER BY `+obligationLogOrder(mode)+` LIMIT 10`, list[i].ID, cyberOK)
 		if err != nil {
 			continue
 		}
 		for rows.Next() {
 			var l obligationLog
 			var d time.Time
-			if rows.Scan(&d, &l.Result, &l.Note, &l.DoneBy) == nil {
+			if rows.Scan(&l.ID, &d, &l.Result, &l.Note, &l.DoneBy) == nil {
 				l.DoneOn, l.Defects = d.Format("02.01.2006"), l.Result == "defects"
 				list[i].Log = append(list[i].Log, l)
 			}
 		}
 		rows.Close()
 	}
-	return list
 }
 
 // dueObligations: überfällig oder im Erinnerungsvorlauf – für den Überblick.
+// Ersetzte Fassungen sind nie fällig. Ohne Rechteprüfung (Erinnerungen); für Anzeigen
+// dueObligationsFor (infra_obligation_sight.go).
 func (h *Handler) dueObligations(ctx context.Context) []obligationView {
-	return h.scanObligations(ctx, `o.next_due IS NOT NULL AND o.next_due - o.remind_days <= CURRENT_DATE AND i.active`)
+	return h.scanObligations(ctx, obligationDueCond)
 }
+
+const obligationDueCond = `o.next_due IS NOT NULL AND o.next_due - o.remind_days <= CURRENT_DATE AND i.active AND o.status <> 'superseded'`
 
 // ── Bearbeiten ───────────────────────────────────────────────
 
@@ -184,6 +263,59 @@ type obligationInput struct {
 	interval, remind                     int
 	responsible                          string
 	lastDone, nextDue                    *time.Time
+	version, partnerID                   string
+	details                              map[string]string
+}
+
+// obligationDetailMax: längster Freitext in den Angaben je Art.
+const obligationDetailMax = 200
+
+// readObligationDetails liest die Angaben je Art aus dem Formular und prüft sie.
+func readObligationDetails(kind string, r *http.Request) (map[string]string, error) {
+	out := map[string]string{}
+	pick := func(key, label string, allowed ...string) error {
+		v := strings.TrimSpace(r.FormValue(key))
+		if v != "" {
+			ok := false
+			for _, a := range allowed {
+				ok = ok || v == a
+			}
+			if !ok {
+				return errors.New(label + ": bitte aus der Liste wählen")
+			}
+		}
+		out[key] = v
+		return nil
+	}
+	text := func(key, label string) error {
+		v := strings.TrimSpace(r.FormValue(key))
+		if len([]rune(v)) > obligationDetailMax {
+			return fmt.Errorf("%s: höchstens %d Zeichen", label, obligationDetailMax)
+		}
+		out[key] = v
+		return nil
+	}
+	switch kind {
+	case "cybersecurity":
+		for _, err := range []error{
+			pick("protection", "Schutzbedarf", "normal", "high", "very_high"),
+			pick("remote", "Fernzugang", "none", "vpn", "vendor", "other"),
+			text("remote_note", "Fernzugang-Hinweis"),
+			text("network", "Netz"),
+			text("firmware", "Firmware-/Patchstand"),
+		} {
+			if err != nil {
+				return nil, err
+			}
+		}
+	case "specification":
+		v := strings.TrimSpace(r.FormValue("doc_type"))
+		if v != "lastenheft" && v != "pflichtenheft" {
+			return nil, errors.New("Bitte Lastenheft oder Pflichtenheft wählen")
+		}
+		out["doc_type"] = v
+	}
+	return out, nil
 }
 
 func readObligationForm(r *http.Request) (obligationInput, error) {
@@ -191,6 +323,23 @@ func readObligationForm(r *http.Request) (obligationInput, error) {
 	in.kind = r.FormValue("kind")
 	if obligationKinds[in.kind] == "" {
 		return in, errors.New("Bitte die Art wählen")
+	}
+	// Fassung und Lieferant gibt es nur beim Pflichtenheft; bei den anderen Arten werden sie hier geleert
+	// (nicht nur im Formular ausgeblendet), der Status kommt nie aus dem Formular.
+	if in.kind == "specification" {
+		in.version = strings.TrimSpace(r.FormValue("version"))
+		if len([]rune(in.version)) > 40 {
+			return in, errors.New("Fassung: höchstens 40 Zeichen")
+		}
+		if in.partnerID = strings.TrimSpace(r.FormValue("partner_id")); in.partnerID != "" {
+			if _, perr := uuid.Parse(in.partnerID); perr != nil {
+				return in, errors.New("Ungültiger Lieferant")
+			}
+		}
+	}
+	var derr error
+	if in.details, derr = readObligationDetails(in.kind, r); derr != nil {
+		return in, derr
 	}
 	in.title = strings.TrimSpace(r.FormValue("title"))
 	if in.title == "" || len([]rune(in.title)) > 200 {
@@ -219,34 +368,125 @@ func readObligationForm(r *http.Request) (obligationInput, error) {
 }
 
 // InfraObligationSaveWeb: POST /infrastructure/{id}/obligations[/{oid}] – anlegen bzw. ändern.
+// Jeder Weg prüft das Recht an der Anlage (mit Abteilung) für die Art des Eintrags; beim
+// Ändern für die alte und die neue Art, damit niemand über die Art an Cybersecurity
+// kommt oder sie wegschiebt. Der Status kommt nie aus dem Formular.
 func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	if !h.canInfraObligations(r) {
-		http.Error(w, "keine berechtigung (Prüfpflichten)", http.StatusForbidden)
-		return
+	back := func(err error) {
+		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 	}
 	r.ParseForm()
+	oldKind := ""
+	rightsFor := func(string) obligationRights { return obligationRights{} }
+	if oid != "" {
+		acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
+		if err != nil {
+			back(err)
+			return
+		}
+		oldKind, rightsFor = acc.Kind, acc.RightsFor
+	} else {
+		rightsFor = h.obligationRightsFn(r, infraID)
+	}
 	in, err := readObligationForm(r)
 	if err != nil {
-		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
+		back(err)
+		return
+	}
+	if !rightsFor(in.kind).Edit {
+		back(errObligationDenied)
+		return
+	}
+	detailsJSON, err := json.Marshal(in.details)
+	if err != nil {
+		back(errors.New("Die Angaben konnten nicht gespeichert werden"))
 		return
 	}
 	ctx := r.Context()
 	if oid == "" {
-		_, err = h.db.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid)`,
-			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID))
+		status := ""
+		if in.kind == "specification" {
+			status = "draft"
+		}
+		err = h.db.QueryRow(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
+				version, partner_id, details, status)
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16) RETURNING id::text`,
+			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
+			in.version, nullID(in.partnerID), string(detailsJSON), status).Scan(&oid)
 	} else {
-		_, err = h.db.Exec(ctx, `UPDATE infra_obligations SET kind = $3, title = $4, basis = $5, inspector = $6, interval_months = $7, last_done = $8, next_due = $9,
-			remind_days = $10, responsible_to = $11::uuid, notes = $12, updated_at = NOW() WHERE id = $1::uuid AND infrastructure_id = $2::uuid`,
-			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes)
+		// Wechselt die Art von oder zu „Pflichtenheft“, beginnt der Status neu; sonst bleibt er.
+		kindChanged := in.kind != oldKind
+		newStatus := ""
+		if in.kind == "specification" {
+			newStatus = "draft"
+		}
+		// Der Eintrag wird unter Sperre gelesen und geschrieben. Eine gleichzeitige Erledigung oder ein Upload
+		// hält dieselbe Sperre bis zu seinem Festschreiben (der Anhang entsteht in dessen Transaktion): wir
+		// warten und sehen danach Nachweis bzw. Datei – so rutscht kein Cybersecurity-Eintrag mit Nachweis
+		// in eine sichtbare Art.
+		tx, terr := h.db.Begin(ctx)
+		if terr != nil {
+			back(obligationPlainErr(terr))
+			return
+		}
+		defer tx.Rollback(ctx)
+		var lockedID string
+		if terr = tx.QueryRow(ctx, `SELECT id::text FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`,
+			oid, infraID, oldKind).Scan(&lockedID); terr != nil {
+			if errors.Is(terr, pgx.ErrNoRows) {
+				tx.Rollback(ctx)
+				back(h.obligationLockedErr(ctx, oid))
+				return
+			}
+			back(obligationReadErr(terr, "speichern: eintrag sperren"))
+			return
+		}
+		// Weg von Cybersecurity: nur ohne Nachweise und Dateien – sonst würden Titel, Dateinamen und Nachweise
+		// für Personen ohne das Cybersecurity-Recht sichtbar. Hin zu Cybersecurity bleibt erlaubt.
+		if oldKind == "cybersecurity" && in.kind != "cybersecurity" {
+			var has bool
+			if terr = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infra_obligation_log l WHERE l.obligation_id = $1::uuid)
+				OR EXISTS (SELECT 1 FROM attachments a WHERE `+strings.ReplaceAll(obligationAttachmentOwned, "$2", "$1")+`)`, oid).Scan(&has); terr != nil {
+				back(obligationReadErr(terr, "speichern: nachweise prüfen"))
+				return
+			}
+			if has {
+				back(errObligationCyberEvidence)
+				return
+			}
+		}
+		var tag pgconn.CommandTag
+		tag, err = tx.Exec(ctx, `UPDATE infra_obligations SET kind = $3, title = $4, basis = $5, inspector = $6, interval_months = $7, last_done = $8, next_due = $9,
+			remind_days = $10, responsible_to = $11::uuid, notes = $12, version = $13, partner_id = $14::uuid, details = $15::jsonb,
+			status = CASE WHEN $16::bool THEN $17 ELSE status END,
+			released_by = CASE WHEN $16::bool THEN NULL ELSE released_by END,
+			released_at = CASE WHEN $16::bool THEN NULL ELSE released_at END,
+			updated_at = NOW()
+			WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $18
+			AND NOT (kind = 'specification' AND status IN ('released', 'accepted', 'superseded'))`,
+			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes,
+			in.version, nullID(in.partnerID), string(detailsJSON), kindChanged, newStatus, oldKind)
+		if err == nil && tag.RowsAffected() == 0 {
+			tx.Rollback(ctx)
+			back(h.obligationLockedErr(ctx, oid))
+			return
+		}
+		if err == nil {
+			err = tx.Commit(ctx)
+		}
 	}
 	if err != nil {
 		componentLog("pruefpflichten").Error().Err(err).Msg("speichern")
-		http.Redirect(w, r, obligationBack(infraID, "", errors.New(friendlyDBError(err))), http.StatusSeeOther)
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23503" && strings.Contains(pe.ConstraintName, "partner") {
+			back(errors.New("Ungültiger Lieferant"))
+			return
+		}
+		back(obligationPlainErr(err))
 		return
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", obligationKinds[in.kind], "", in.title, obligationKinds[in.kind]+" gespeichert", getUser(r).ID)
+	h.obligationHistory(ctx, infraID, oid, obligationIsCyber(in.kind) || obligationIsCyber(oldKind), obligationKinds[in.kind], "", in.title, obligationKinds[in.kind]+" gespeichert", getUser(r).ID)
 	http.Redirect(w, r, obligationBack(infraID, obligationKinds[in.kind]+" gespeichert", nil), http.StatusSeeOther)
 }
 
@@ -254,11 +494,29 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 // erfassen (Nachweis) und nächste Fälligkeit setzen.
 func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	if !h.canInfraObligations(r) {
-		http.Error(w, "keine berechtigung (Prüfpflichten)", http.StatusForbidden)
+	// Erst das Recht, dann der Körper: wer nichts darf, bringt das Programm nicht zum Lesen einer Datei.
+	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
+	if err != nil {
+		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
-	r.ParseForm()
+	// Das Formular darf einen Prüfbericht mitschicken. Jeder Lesefehler bricht vor jedem Schreiben ab – nie wird aus einem kaputten Körper
+	// ein Nachweis mit dem Datum aus der Adresse oder die Meldung „Datum fehlt“.
+	r.Body = http.MaxBytesReader(w, r.Body, obligationUploadMax)
+	// Nach dem Inhaltstyp getrennt: ParseMultipartForm verdeckt bei einem einfachen Formular einen Fehler von
+	// ParseForm hinter ErrNotMultipart.
+	if strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		if perr := r.ParseMultipartForm(32 << 20); perr != nil {
+			componentLog("pruefpflichten").Warn().Err(perr).Msg("erledigen: formular lesen")
+			http.Redirect(w, r, obligationBack(infraID, "", errObligationFileUnreadable), http.StatusSeeOther)
+			return
+		}
+	} else if perr := r.ParseForm(); perr != nil {
+		componentLog("pruefpflichten").Warn().Err(perr).Msg("erledigen: einfaches formular lesen")
+		http.Redirect(w, r, obligationBack(infraID, "", errObligationFormUnreadable), http.StatusSeeOther)
+		return
+	}
+	kind := acc.Kind
 	done, err := parseISODate(r.FormValue("done_on"))
 	if err == nil && done == nil {
 		err = errors.New("Bitte das Datum der Durchführung angeben")
@@ -271,20 +529,61 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		result = "ok"
 	}
 	ctx := r.Context()
+	// Alles in einer Transaktion über eine Verbindung: Eintrag sperren, Nachweis einfügen, ein mitgeschickter
+	// Prüfbericht in einem Sicherungspunkt, Fälligkeit setzen. Scheitert nur die Datei, wird nur der Sicherungspunkt
+	// zurückgenommen: der Nachweis bleibt, die Meldung sagt es. Innerhalb gibt es keinen Aufruf über h.db.
+	var savedFiles []*attachments.Attachment // Dateien dieses Aufrufs auf der Platte
+	commitFailed := false
+	xid := ""
+	fileLost := false
 	var months int
-	var title, kind string
+	var title string
+	var tx pgx.Tx
 	if err == nil {
-		err = h.db.QueryRow(ctx, `SELECT interval_months, title, kind FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid`, oid, infraID).Scan(&months, &title, &kind)
+		var dbe error
+		if tx, dbe = h.db.Begin(ctx); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else if xid, dbe = obligationXID(ctx, tx); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else {
+			var status string
+			if qerr := tx.QueryRow(ctx, `SELECT interval_months, title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&months, &title, &status); qerr != nil {
+				err = obligationReadErr(qerr, "erledigen lesen")
+			} else if status == "superseded" {
+				err = errObligationSuperseded
+			}
+		}
 	}
 	if err == nil {
-		_, err = h.db.Exec(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid)`,
-			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID))
+		var logID string
+		if dbe := tx.QueryRow(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid) RETURNING id::text`,
+			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)).Scan(&logID); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else if obligationHasUpload(r) {
+			var ferr error
+			if fileLost, savedFiles, ferr = h.obligationLogUpload(ctx, tx, logID, getUser(r).ID, r); ferr != nil {
+				err = obligationPlainErr(ferr)
+			}
+		}
 	}
 	if err == nil {
-		_, err = h.db.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
-			oid, *done, obligationNextDue(*done, months))
+		if _, dbe := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
+			oid, *done, obligationNextDue(*done, months)); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else if dbe = obligationCommit(ctx, tx); dbe != nil {
+			err = obligationPlainErr(dbe)
+			commitFailed = true
+		}
+	}
+	if tx != nil {
+		tx.Rollback(ctx) // nach dem Commit ohne Wirkung
 	}
 	if err != nil {
+		if commitFailed {
+			h.removeObligationFilesAfterCommitErr(ctx, xid, savedFiles) // Ausgang unklar: nur bei „aborted“
+		} else {
+			removeObligationFiles(obligationPaths(savedFiles)) // erst nach dem Zurückrollen: der Nachweis wurde nicht gespeichert, die Datei auch nicht
+		}
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
@@ -292,24 +591,61 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	if result == "defects" {
 		res = "mit Mängeln"
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", obligationKinds[kind], "", title+" – "+done.Format("02.01.2006")+" "+res, obligationKinds[kind]+" durchgeführt", getUser(r).ID)
+	h.obligationHistory(ctx, infraID, oid, obligationIsCyber(kind), obligationKinds[kind], "", title+" – "+done.Format("02.01.2006")+" "+res, obligationKinds[kind]+" durchgeführt", getUser(r).ID)
+	if fileLost {
+		http.Redirect(w, r, obligationBack(infraID, "", errors.New("Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB")), http.StatusSeeOther)
+		return
+	}
 	http.Redirect(w, r, obligationBack(infraID, "Durchführung erfasst ("+res+")", nil), http.StatusSeeOther)
 }
 
-// InfraObligationDeleteWeb: POST /infrastructure/{id}/obligations/{oid}/delete
+// InfraObligationDeleteWeb: POST /infrastructure/{id}/obligations/{oid}/delete – endgültig
+// löschen nur mit dem Recht des Bereichsadministrators an der Anlage.
 func (h *Handler) InfraObligationDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	if !h.canInfraObligations(r) {
-		http.Error(w, "keine berechtigung (Prüfpflichten)", http.StatusForbidden)
-		return
-	}
-	var title, kind string
-	err := h.db.QueryRow(r.Context(), `DELETE FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid RETURNING title, kind`, oid, infraID).Scan(&title, &kind)
+	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Delete })
 	if err != nil {
-		http.Redirect(w, r, obligationBack(infraID, "", errors.New("Eintrag nicht gefunden")), http.StatusSeeOther)
+		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
-	h.addHistory(r.Context(), "infrastructure", infraID, "update", obligationKinds[kind], title, "", obligationKinds[kind]+" gelöscht", getUser(r).ID)
+	kind := acc.Kind
+	// Anhänge und Dateien des Eintrags und seiner Nachweise gehen mit: erst der Eintrag unter Sperre (kein
+	// Upload mehr dazwischen), dann die Anhang-Zeilen, dann der Eintrag – alles in einer Transaktion.
+	// Die Dateien folgen danach; scheitert das Entfernen, steht es im Protokoll, der Eintrag bleibt gelöscht.
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		http.Redirect(w, r, obligationBack(infraID, "", obligationPlainErr(err)), http.StatusSeeOther)
+		return
+	}
+	defer tx.Rollback(ctx)
+	var title string
+	var paths []string
+	if err = tx.QueryRow(ctx, `SELECT title FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&title); err == nil {
+		var rows pgx.Rows
+		if rows, err = tx.Query(ctx, `DELETE FROM attachments a WHERE `+strings.ReplaceAll(obligationAttachmentOwned, "$2", "$1")+` RETURNING a.filepath`, oid); err == nil {
+			for rows.Next() {
+				var fp string
+				if rows.Scan(&fp) == nil {
+					paths = append(paths, fp)
+				}
+			}
+			rows.Close()
+			err = rows.Err()
+		}
+	}
+	if err == nil {
+		_, err = tx.Exec(ctx, `DELETE FROM infra_obligations WHERE id = $1::uuid`, oid)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	if err != nil {
+		http.Redirect(w, r, obligationBack(infraID, "", obligationReadErr(err, "löschen")), http.StatusSeeOther)
+		return
+	}
+	removeObligationFiles(paths)
+	h.obligationHistory(r.Context(), infraID, oid, obligationIsCyber(kind), obligationKinds[kind], title, "", obligationKinds[kind]+" gelöscht", getUser(r).ID)
 	http.Redirect(w, r, obligationBack(infraID, obligationKinds[kind]+" gelöscht", nil), http.StatusSeeOther)
 }
 
