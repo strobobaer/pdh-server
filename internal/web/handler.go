@@ -93,6 +93,7 @@ type BaseData struct {
 	IsOverrideSession      bool         // aktuell per Override auf einem Systemnutzer angemeldet
 	IsBoardVisit           bool         // Kurzsitzung per Karte aus dem Leitstand (endet nach der Override-Zeit)
 	IdleTimeoutMinutes     int          // globale Auto-Logout-Zeit (Minuten)
+	Saver                  saverBoot    // Bildschirmschoner: Eintrag "saver" in pdh-boot (screensaver_settings.go)
 	OverrideTimeoutMinutes int          // Zeit bis zur automatischen Rückkehr zum Systemnutzer
 	IsAdmin                bool         // Auto-Logout wartet, solange code-server/n8n/pgAdmin offen sind
 	CanManageUsers         bool         // Benutzerverwaltung anzeigen
@@ -379,6 +380,7 @@ type Handler struct {
 	mirrorAdminFn func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
 	db            *pgxpool.Pool
+	saverCache    saverSettingsCache
 	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
 	throttleMem   *memThrottle
 	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
@@ -1211,6 +1213,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/gestaltung/startseite-rolle", h.DashboardRoleDefaultWeb) // Startseite je Rolle (dashboard_roles.go)
 	r.Post("/admin/gestaltung/zuordnen", h.NavAssignmentSaveWeb)            // Menü zuordnen (nav_assignment.go)
 	r.Post("/admin/gestaltung/zuordnen/reset", h.NavAssignmentResetWeb)     // zurück auf die Vorgabe
+	// Bildschirmschoner: Firmeneinstellung, Profile, Geräte (screensaver_settings.go)
+	r.Post("/admin/gestaltung/schoner", h.SaverSettingsSave)
+	r.Post("/admin/gestaltung/schoner/profil", h.SaverProfileSave)
+	r.Post("/admin/gestaltung/schoner/profil/{id}/delete", h.SaverProfileDelete)
+	r.Post("/admin/gestaltung/schoner/geraet/{id}", h.SaverDeviceAdminSave)
+	r.Post("/admin/gestaltung/schoner/geraet/{id}/delete", h.SaverDeviceAdminDelete)
 	r.Get("/admin/icons/names", h.IconNamesWeb)
 	r.Post("/admin/icons", h.IconsSaveWeb)
 	r.Get("/core/settings/microsoft", h.MicrosoftAdminPage)
@@ -1782,6 +1790,7 @@ func (h *Handler) baseData(r *http.Request, page, title, ctxTitle string) BaseDa
 			b.LiveTranslate = lt.Target
 		}
 	}
+	b.Saver = h.saverBootFor(r, &b) // nach Seite, Systembenutzer und Kurzsitzung; Datenbank nur über den Zwischenspeicher
 	return b
 }
 

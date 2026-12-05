@@ -45,3 +45,28 @@ func TestSaverReleaseGate(t *testing.T) {
 		}
 	}
 }
+
+// Gestaltungskarte „Bildschirmschoner“: alle fünf Wege verlangen system.ui_defaults überall.
+func TestSaverSettingsGate(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	none := e.user("sgsNone", "viewer", false)
+	dept := e.user("sgsDept", "viewer", false)
+	e.grant(dept, permUIDefaults, e.dept("SGSDept"), true)
+	all := e.user("sgsAll", "viewer", false)
+	e.grant(all, permUIDefaults, "", true)
+	e.warm()
+	id := "01a18200-0000-7000-8000-0000000000aa"
+	for _, path := range []string{"/admin/gestaltung/schoner", "/admin/gestaltung/schoner/profil",
+		"/admin/gestaltung/schoner/profil/" + id + "/delete", "/admin/gestaltung/schoner/geraet/" + id,
+		"/admin/gestaltung/schoner/geraet/" + id + "/delete"} {
+		for _, c := range []struct {
+			name, uid string
+			want      int
+		}{{"ohne Recht", none, http.StatusForbidden}, {"Recht nur in einer Abteilung", dept, http.StatusForbidden}, {"Recht überall", all, http.StatusTeapot}} {
+			if got := saverGatePost(h, c.uid, path); got != c.want {
+				t.Errorf("%s %s: HTTP %d, want %d", path, c.name, got, c.want)
+			}
+		}
+	}
+}

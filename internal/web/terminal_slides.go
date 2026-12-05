@@ -133,8 +133,8 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 	d := TerminalSlidesPageData{
 		BaseData: h.baseData(r, "terminal-slides", "Infobildschirm", "Terminal"),
 		Notice:   slideNotices[r.URL.Query().Get("n")],
-		// Den Ein/Aus-Schalter des Schoners gibt es noch nicht; die Freigabe gilt unabhängig davon.
-		SaverOn:       true,
+		// Firmeneinstellung des Schoners (Gestaltung); die Freigabe gilt unabhängig davon.
+		SaverOn:       h.currentSaverSettings(r.Context()).On,
 		CanRelease:    h.mayReleaseSaver(r),
 		SaverReleased: h.saverReleaseCount(r.Context()),
 	}
