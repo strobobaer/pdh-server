@@ -48,7 +48,7 @@ type calChip struct {
 	// Ziehen im Kalender (widgets/grid_drag.gohtml): Art, Datensatz, Zeile
 	Drag, ID, Row string // Drag: shift | duty | absence | item | visit ("" = fest)
 	// Wartungstermin aus dem Jahresplan (maintenance_planned)
-	Planned, OffPlan, Dropped   bool
+	Planned, OffPlan, Dropped    bool
 	AssigneeID, GroupID, PlanURL string
 }
 

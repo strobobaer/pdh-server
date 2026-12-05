@@ -217,4 +217,3 @@ func TestDeptScopeIntegration(t *testing.T) {
 		t.Fatal("Linie 1 nicht unter Produktion A im Organigramm")
 	}
 }
-
