@@ -676,6 +676,15 @@ func TestUserTeamGoneRedirect(t *testing.T) {
 		t.Errorf("Konto weg: %d %s, Meldung da = %v", w.Code, loc, strings.Contains(body, "Das Konto gibt es nicht mehr."))
 	}
 	e.exec(`UPDATE users SET active = true WHERE id = $1::uuid`, e.chief)
+	// Konto erst in der Transaktion weg (saveTeamProfile meldet account_gone), die Person ist beim
+	// Rücksprung aber wieder bzw. noch sichtbar: trotzdem zur Liste, nie auf ihre Seite.
+	gone := httptest.NewRecorder()
+	req := withUser(httptest.NewRequest("POST", "/users/"+e.chief+"/master", nil), &users.User{ID: e.mgr, Role: users.Role(e.role[e.mgr])})
+	e.h.masterRefused(gone, req, e.chief, e.role[e.chief], noteAccountGone)
+	loc, body = follow(e.mgr, gone)
+	if loc != "/users?note="+noteAccountGone || !strings.Contains(body, "Das Konto gibt es nicht mehr.") {
+		t.Errorf("Konto in der Transaktion weg: %s, Meldung da = %v", loc, strings.Contains(body, "Das Konto gibt es nicht mehr."))
+	}
 	if got := e.id(`SELECT concat_ws('|', (SELECT first_name FROM users WHERE id = $1::uuid), (SELECT first_name FROM users WHERE id = $2::uuid))`, e.emp, e.chief); got != "Vor|Vor" {
 		t.Errorf("trotzdem gespeichert: %s", got)
 	}
