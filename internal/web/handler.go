@@ -5188,8 +5188,9 @@ func (h *Handler) ChecklistsPage(w http.ResponseWriter, r *http.Request) {
 	data := struct {
 		BaseData
 		Total      int
+		CanEdit    bool // anlegen: dasselbe Recht wie POST /api/v1/checklists (perm_gate.go)
 		Checklists []checklistView
-	}{BaseData: h.baseData(r, "checklists", "Checklisten-Vorlagen", "Feldtypen")}
+	}{BaseData: h.baseData(r, "checklists", "Checklisten-Vorlagen", "Feldtypen"), CanEdit: h.hasPerm(r, "maintenance.edit")}
 	if h.checks != nil {
 		if list, err := h.checks.List(r.Context(), r.URL.Query().Get("category")); err == nil {
 			data.Total = len(list)

@@ -279,6 +279,33 @@ var apiListModules = map[string]string{
 // pendingPartsPathRe: Material am Vorgang (Pfad ohne /api/v1).
 var pendingPartsPathRe = regexp.MustCompile(`^/(?:tickets|faults|tasks|maintenance/tasks)/` + uuidRe + `/pending-parts(?:/[^/]+)?$`)
 
+// Älteres Checklisten-Modul (Pfad ohne /api/v1): Vorlagen und Protokoll an einem Wartungsauftrag.
+var (
+	checklistsPathRe   = regexp.MustCompile(`^/checklists(?:/.*)?$`)
+	checklistTaskLogRe = regexp.MustCompile(`^/checklists/task/` + uuidRe + `(?:/.*)?$`)
+)
+
+// checklistReadDenied: Grund, aus dem die Person an path nichts lesen darf ("" = sie darf).
+// Vorlagen: maintenance.view. Protokoll eines Auftrags: Sicht auf den Auftrag wie an den übrigen
+// Wegen der Wartung und dazu maintenance.view in dessen Abteilung oder beteiligt.
+func (h *Handler) checklistReadDenied(r *http.Request, path string) string {
+	const no = "kein zugriff"
+	m := checklistTaskLogRe.FindStringSubmatch(path)
+	if m == nil {
+		if h.hasPerm(r, "maintenance.view") {
+			return ""
+		}
+		return no
+	}
+	if s := h.requestScope(r); s != nil && !h.recordInScope(r.Context(), s, "maintenance_task", m[1]) {
+		return no + ": andere abteilung"
+	}
+	if h.mayOnRecord(r, "maintenance.view", "maintenance_task", m[1]) || h.recordInvolved(r.Context(), getUser(r).ID, "maintenance_task", m[1]) {
+		return ""
+	}
+	return no
+}
+
 // APIDepartmentScope: dieselbe Pruefung fuer /api/v1 (Pfad ohne Praefix).
 // Einzelne Vorgaenge -> 403; Listen werden um fremde Vorgaenge bereinigt.
 // Reservieren und Entfernen von Material prueft das Modul selbst samt Sicht (record_material.go):
@@ -297,7 +324,8 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 		kvpID := kvpAttachmentTarget(path)
 		itStats := r.Method == http.MethodGet && strings.TrimSuffix(path, "/") == "/it/stats"
 		itCreate := r.Method == http.MethodPost && strings.TrimSuffix(path, "/") == "/it"
-		if !single && kvpID == "" && !itStats && !itCreate && !(isList && r.Method == http.MethodGet) {
+		checklistRead := r.Method == http.MethodGet && checklistsPathRe.MatchString(path)
+		if !single && kvpID == "" && !itStats && !itCreate && !checklistRead && !(isList && r.Method == http.MethodGet) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -330,6 +358,14 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 			return
 		}
 		req := r.WithContext(context.WithValue(r.Context(), "user", u))
+		if checklistRead {
+			if why := h.checklistReadDenied(req, path); why != "" {
+				http.Error(w, `{"success":false,"error":"`+why+`"}`, http.StatusForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		// IT-Asset anlegen: it.edit für die Abteilung der Ziel-Anlage, ohne Anlage nur mit it.edit überall
 		// (wie ITCreate im Web, it_perm.go)
 		if itCreate {

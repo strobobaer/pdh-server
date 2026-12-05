@@ -350,6 +350,9 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.edit", "", false, apiV1+`/maintenance/tasks(?:/generate)?/?$`),
 	gr(wPost, "maintenance.complete", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/complete$`),
 	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/(?:due-date|start|steps|checklists|actions)`+gAny),
+	// Älteres Checklisten-Modul (Seite „Checklisten-Vorlagen“): Protokoll am Auftrag, sonst Vorlagen
+	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/checklists/task`+gID+gAny),
+	gr(wAll, "maintenance.edit", "", false, apiV1+`/checklists`+gAny),
 	// ── Aufgaben und Projekte ──
 	gr(wPost, "tasks.edit", "", false, apiV1+`/tasks/?$`),
 	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions)`+gAny),
