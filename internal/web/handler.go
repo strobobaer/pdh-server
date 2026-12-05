@@ -379,6 +379,7 @@ type Handler struct {
 	}
 	mirrorAdminFn func(*http.Request) bool                           // nil → canServerConfig (Tests)
 	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
+	saverReadFn   func(context.Context) (saverSettings, error)       // nil → app_settings lesen (Tests)
 	db            *pgxpool.Pool
 	saverCache    saverSettingsCache
 	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)

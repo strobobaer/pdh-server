@@ -16,6 +16,11 @@ func TestSaverReleaseHint(t *testing.T) {
 	if !strings.Contains(out, `data-saver-hint`) {
 		t.Fatal("Hinweis „keine Folie für den Bildschirmschoner freigegeben“ fehlt")
 	}
+	// Entwurf 5.7: „solange keine Folie freigegeben ist“ – auch bei ausgeschaltetem Schoner (Vorgabe nach dem Update)
+	out = renderPage(t, tmpl, "terminal_slides", map[string]any{"SaverReleased": 0, "SaverOn": false, "CanRelease": true})
+	if !strings.Contains(out, `<div class="hint" data-saver-hint`) {
+		t.Fatal("Hinweis fehlt bei ausgeschaltetem Schoner")
+	}
 	out = renderPage(t, tmpl, "terminal_slides", map[string]any{"SaverReleased": 2, "SaverOn": true, "CanRelease": true})
 	if strings.Contains(out, `<div class="hint" data-saver-hint`) { // (die Formatvorlage nennt das Merkmal ebenfalls)
 		t.Fatal("Hinweis erscheint trotz freigegebener Folien")

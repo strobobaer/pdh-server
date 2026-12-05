@@ -119,6 +119,43 @@ func TestSaverSettingsCache(t *testing.T) {
 	}
 }
 
+// Ein Leser, der vor dem Speichern gelesen hat, schreibt den alten Stand nach set(next) nicht zurück
+// (erzwungene Reihenfolge: Lesen beginnt → Speichern legt den neuen Stand ab → Leser liefert den alten).
+func TestSaverSettingsCacheStaleReader(t *testing.T) {
+	var c saverSettingsCache
+	gen := c.begin()
+	c.set(saverSettings{On: true, IdleMin: 15})
+	c.putIf(gen, saverSettings{IdleMin: 10}, saverCacheTTL)
+	if s, ok := c.get(); !ok || !s.On || s.IdleMin != 15 {
+		t.Fatalf("alter Stand hat den neuen überschrieben: %+v %v", s, ok)
+	}
+	// clear() zählt ebenso: ein Leser von vorher legt nichts ab
+	gen = c.begin()
+	c.clear()
+	c.putIf(gen, saverSettings{IdleMin: 10}, saverCacheTTL)
+	if _, ok := c.get(); ok {
+		t.Fatal("Leser von vor clear() hat abgelegt")
+	}
+	// ohne Änderung dazwischen legt der Leser ab
+	gen = c.begin()
+	c.putIf(gen, saverSettings{On: true, IdleMin: 20}, saverCacheTTL)
+	if s, ok := c.get(); !ok || s.IdleMin != 20 {
+		t.Fatalf("Leser ohne Änderung dazwischen: %+v %v", s, ok)
+	}
+	// über currentSaverSettings: das Speichern geschieht während des Lesens
+	h := &Handler{}
+	h.saverReadFn = func(context.Context) (saverSettings, error) {
+		h.saverCache.set(saverSettings{On: true, IdleMin: 30})
+		return saverSettings{IdleMin: 10}, nil
+	}
+	if s := h.currentSaverSettings(context.Background()); s.IdleMin != 10 {
+		t.Fatalf("Leser liefert seinen eigenen Stand nicht: %+v", s)
+	}
+	if s, ok := h.saverCache.get(); !ok || !s.On || s.IdleMin != 30 {
+		t.Fatalf("currentSaverSettings hat den alten Stand abgelegt: %+v %v", s, ok)
+	}
+}
+
 // pdh-boot trägt den Eintrag "saver" in beiden Rahmen; ohne Einstellung ist er aus.
 func TestSaverBootInPage(t *testing.T) {
 	for _, newFrame := range []bool{false, true} {
@@ -205,6 +242,10 @@ func TestSaverCardRenders(t *testing.T) {
 	}
 	if !strings.Contains(between(card, `data-saver-profile="p-h2"`, `</form>`), `name="department_id"`) {
 		t.Error("Profil ohne Abteilungsfeld")
+	}
+	// jedes Formular sperrt seinen Knopf, solange die Antwort aussteht (kein doppeltes Anlegen per Doppelklick)
+	if n, m := strings.Count(card, "hx-post="), strings.Count(card, `hx-disabled-elt="find button"`); n == 0 || n != m {
+		t.Errorf("Formulare %d, davon mit hx-disabled-elt %d", n, m)
 	}
 	if strings.Contains(out, "ZgotmplZ") {
 		t.Error("Angabe von html/template verworfen (ZgotmplZ)")

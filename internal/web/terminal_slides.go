@@ -74,9 +74,9 @@ type TerminalSlidesPageData struct {
 	HasGrafana   bool
 	Notice       string
 	Slides       []terminalSlideView
-	// Bildschirmschoner: Zahl der freigegebenen aktiven Folien, Schoner eingeschaltet, Schalter je Folie sichtbar
+	// Bildschirmschoner: Zahl der freigegebenen aktiven Folien (Hinweis bei 0, unabhängig vom Ein/Aus – Entwurf 5.7),
+	// Schalter je Folie sichtbar
 	SaverReleased int
-	SaverOn       bool
 	CanRelease    bool
 }
 
@@ -131,10 +131,8 @@ func (h *Handler) TerminalSlidesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := TerminalSlidesPageData{
-		BaseData: h.baseData(r, "terminal-slides", "Infobildschirm", "Terminal"),
-		Notice:   slideNotices[r.URL.Query().Get("n")],
-		// Firmeneinstellung des Schoners (Gestaltung); die Freigabe gilt unabhängig davon.
-		SaverOn:       h.currentSaverSettings(r.Context()).On,
+		BaseData:      h.baseData(r, "terminal-slides", "Infobildschirm", "Terminal"),
+		Notice:        slideNotices[r.URL.Query().Get("n")],
 		CanRelease:    h.mayReleaseSaver(r),
 		SaverReleased: h.saverReleaseCount(r.Context()),
 	}

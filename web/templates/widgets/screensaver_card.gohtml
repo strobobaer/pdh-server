@@ -8,7 +8,7 @@
   {{if .LoadErr}}<p class="rule"><i class="ti ti-alert-circle"></i> {{t "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen."}}</p>
   {{else}}
   {{if .CanEdit}}
-  <form method="post" action="/admin/gestaltung/schoner" hx-post="/admin/gestaltung/schoner" hx-swap="none" class="uc-saver-set">
+  <form method="post" action="/admin/gestaltung/schoner" hx-post="/admin/gestaltung/schoner" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-set">
     <label class="uc-saver-check"><input type="checkbox" name="on" value="1"{{if .Settings.On}} checked{{end}}> {{t "Bildschirmschoner eingeschaltet"}}</label>
     <label class="uc-saver-num"><span>{{t "Wartezeit (Minuten)"}}</span>
       <input class="form-input" type="number" name="idle_minutes" value="{{.Settings.IdleMin}}" min="1" max="120" required></label>
@@ -37,7 +37,7 @@
     {{range .Profiles}}{{$p := .}}
     <div class="uc-saver-row">
       {{if $.CanEdit}}
-      <form data-saver-profile="{{.ID}}" method="post" action="/admin/gestaltung/schoner/profil" hx-post="/admin/gestaltung/schoner/profil" hx-swap="none" class="uc-saver-form">
+      <form data-saver-profile="{{.ID}}" method="post" action="/admin/gestaltung/schoner/profil" hx-post="/admin/gestaltung/schoner/profil" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-form">
         <input type="hidden" name="id" value="{{.ID}}">
         <input class="form-input" name="name" value="{{.Name}}" maxlength="100" required aria-label="{{t "Name des Profils"}}">
         {{if .IsDefault}}
@@ -53,7 +53,7 @@
         <span class="rule uc-saver-note">{{.Devices}} {{t "Geräte"}}</span>
       </form>
       {{if not .IsDefault}}
-      <form method="post" action="/admin/gestaltung/schoner/profil/{{.ID}}/delete" hx-post="/admin/gestaltung/schoner/profil/{{.ID}}/delete" hx-swap="none"
+      <form method="post" action="/admin/gestaltung/schoner/profil/{{.ID}}/delete" hx-post="/admin/gestaltung/schoner/profil/{{.ID}}/delete" hx-swap="none" hx-disabled-elt="find button"
             hx-confirm="{{t "Profil löschen? Seine Geräte zeigen danach die Vorgabe."}}">
         <button type="submit" class="btn btn-small" aria-label="{{t "Profil löschen"}}" title="{{t "Profil löschen"}}"><i class="ti ti-trash"></i></button>
       </form>
@@ -65,7 +65,7 @@
     {{end}}
   </div>
   {{if .CanEdit}}
-  <form method="post" action="/admin/gestaltung/schoner/profil" hx-post="/admin/gestaltung/schoner/profil" hx-swap="none" class="uc-saver-form uc-saver-new">
+  <form method="post" action="/admin/gestaltung/schoner/profil" hx-post="/admin/gestaltung/schoner/profil" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-form uc-saver-new">
     <input type="hidden" name="id" value="">
     <input class="form-input" name="name" maxlength="100" required placeholder="{{t "Name des neuen Profils"}}" aria-label="{{t "Name des neuen Profils"}}">
     <select class="form-input" name="department_id" aria-label="{{t "Abteilung"}}">
@@ -84,13 +84,13 @@
       <span class="uc-saver-dev"><i class="ti ti-device-desktop"></i> <b>{{.Name}}</b>
         <span class="rule uc-saver-note">{{t "zuletzt gesehen"}}: {{if .LastSeen}}{{.LastSeen}}{{else}}{{t "noch nie"}}{{end}}</span></span>
       {{if $.CanEdit}}
-      <form method="post" action="/admin/gestaltung/schoner/geraet/{{.ID}}" hx-post="/admin/gestaltung/schoner/geraet/{{.ID}}" hx-swap="none" class="uc-saver-form">
+      <form method="post" action="/admin/gestaltung/schoner/geraet/{{.ID}}" hx-post="/admin/gestaltung/schoner/geraet/{{.ID}}" hx-swap="none" hx-disabled-elt="find button" class="uc-saver-form">
         <select class="form-input" name="profile_id" aria-label="{{t "Profil des Geräts"}}">
           {{range $.Profiles}}<option value="{{.ID}}"{{if eq .ID $d.ProfileID}} selected{{end}}>{{.Name}}</option>{{end}}
         </select>
         <button type="submit" class="btn btn-small"><i class="ti ti-device-floppy"></i> {{t "Speichern"}}</button>
       </form>
-      <form method="post" action="/admin/gestaltung/schoner/geraet/{{.ID}}/delete" hx-post="/admin/gestaltung/schoner/geraet/{{.ID}}/delete" hx-swap="none"
+      <form method="post" action="/admin/gestaltung/schoner/geraet/{{.ID}}/delete" hx-post="/admin/gestaltung/schoner/geraet/{{.ID}}/delete" hx-swap="none" hx-disabled-elt="find button"
             hx-confirm="{{t "Gerät entfernen? Der Bildschirm zeigt danach die Vorgabe."}}">
         <button type="submit" class="btn btn-small" aria-label="{{t "Gerät entfernen"}}" title="{{t "Gerät entfernen"}}"><i class="ti ti-trash"></i></button>
       </form>

@@ -4,6 +4,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -45,6 +46,22 @@ func saverAdmins(e *atEnv) (all, dept, none string) {
 		})
 	}
 	return all, dept, none
+}
+
+// saverProfilesCleanup: Profile dieses Testlaufs (Name endet auf e.sfx) samt Benutzer entfernen – auch wenn der Test
+// vor dem Aufräumen einzelner Profile abbricht.
+func saverProfilesCleanup(e *atEnv) {
+	e.t.Cleanup(func() {
+		bg, like := context.Background(), "%"+e.sfx+"%"
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_type = 'screensaver_profile'
+			AND ref_id IN (SELECT id FROM screensaver_profiles WHERE name LIKE $1)`, like)
+		_, _ = e.pool.Exec(bg, `DELETE FROM screensaver_devices WHERE profile_id IN (SELECT id FROM screensaver_profiles WHERE name LIKE $1)`, like)
+		_, _ = e.pool.Exec(bg, `DELETE FROM screensaver_profiles WHERE name LIKE $1 AND NOT is_default`, like)
+		orphan := `SELECT id FROM users WHERE role = 'bildschirmschoner' AND last_name LIKE $1
+			AND id NOT IN (SELECT system_user_id FROM screensaver_profiles WHERE system_user_id IS NOT NULL)`
+		_, _ = e.pool.Exec(bg, `DELETE FROM user_permissions WHERE user_id IN (`+orphan+`)`, like)
+		_, _ = e.pool.Exec(bg, `DELETE FROM users WHERE id IN (`+orphan+`)`, like)
+	})
 }
 
 func saverSettingsCleanup(e *atEnv) {
@@ -116,6 +133,10 @@ func TestSaverProfileAdmin(t *testing.T) {
 	e := newATEnv(t)
 	h := e.saverH()
 	admin, dept, none := saverAdmins(e)
+	for _, k := range saverViewPerms { // Profile mit Abteilung: Ansichtsrechte selbst vergeben dürfen (überall)
+		e.grant(admin, k, "", true)
+	}
+	e.warm()
 	d1, d2 := e.dept("SSPa"), e.dept("SSPb")
 	name := "SS-Profil " + e.sfx
 	post := func(uid string, form url.Values) (int, string) {
@@ -278,6 +299,178 @@ func TestSaverDeviceAdmin(t *testing.T) {
 	}
 	if n := mustInt(e, `SELECT count(*) FROM record_history WHERE ref_type = 'screensaver_device' AND ref_id = $1::uuid AND action = 'delete'`, dev); n != 1 {
 		t.Fatalf("Verlauf Entfernen: %d", n)
+	}
+}
+
+// Rechte nur weitergeben, die man selbst hat: Ein Profil mit Abteilung gibt seinem Schoner-Benutzer dort die
+// Ansichtsrechte (saverViewPerms). Anlegen und Umhängen nur, wenn die Person jedes davon dort selbst vergeben darf.
+func TestSaverProfileGrantOwnRights(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	a, b := e.dept("SGrA"), e.dept("SGrB")
+	role := "sgr" + e.sfx // eigene Rolle ohne Rechte – Rechte nur als Einzelrechte
+	e.exec(`INSERT INTO roles (key, label, level) VALUES ($1, $1, 10)`, role)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
+	actor := e.user("sgrAct", role, false)
+	e.grant(actor, permUIDefaults, "", true)
+	for _, k := range saverViewPerms {
+		e.grant(actor, k, a, true)
+	}
+	adm := e.user("sgrAdm", "admin", false)
+	e.warm()
+	saverProfilesCleanup(e)
+	for _, uid := range []string{actor, adm} {
+		uid := uid
+		t.Cleanup(func() {
+			_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_history WHERE created_by = $1::uuid`, uid)
+		})
+	}
+	post := func(uid string, form url.Values) (int, string) {
+		return saverAdminPost(e, h, uid, h.SaverProfileSave, "/admin/gestaltung/schoner/profil", "", form)
+	}
+	find := func(name string) saverProfile {
+		t.Helper()
+		ps, err := h.listSaverProfiles(e.ctx)
+		e.must(err)
+		for _, p := range ps {
+			if p.Name == name {
+				e.saverCleanup(p)
+				return p
+			}
+		}
+		return saverProfile{}
+	}
+	name := "SG-Profil " + e.sfx
+	// Anlegen in B (dort keine Ansichtsrechte): 403, kein Profil, kein Benutzer, keine Rechte
+	if c, body := post(actor, url.Values{"name": {name}, "department_id": {b}}); c != http.StatusForbidden || !strings.Contains(body, "Ansichtsrechte") {
+		t.Fatalf("Anlegen in B: HTTP %d %q, want 403", c, body)
+	}
+	if n := mustInt(e, `SELECT count(*) FROM screensaver_profiles WHERE name = $1`, name); n != 0 {
+		t.Fatal("Profil trotz 403 angelegt")
+	}
+	if n := mustInt(e, `SELECT count(*) FROM users WHERE last_name = $1 AND role = 'bildschirmschoner'`, name); n != 0 {
+		t.Fatal("Schoner-Benutzer trotz 403 angelegt")
+	}
+	if n := mustInt(e, `SELECT count(*) FROM user_permissions WHERE department_id = $1::uuid`, b); n != 0 {
+		t.Fatalf("Rechte in B trotz 403: %d", n)
+	}
+	// Anlegen in A: erlaubt
+	if c, body := post(actor, url.Values{"name": {name}, "department_id": {a}}); c != http.StatusSeeOther {
+		t.Fatalf("Anlegen in A: HTTP %d %q", c, body)
+	}
+	p := find(name)
+	if p.ID == "" || p.DepartmentID != a {
+		t.Fatalf("Profil in A: %+v", p)
+	}
+	permsIn := func(uid, dept string) int {
+		return mustInt(e, `SELECT count(*) FROM user_permissions WHERE user_id = $1::uuid AND department_id = $2::uuid AND granted`, uid, dept)
+	}
+	// Umhängen A → B: 403, Profil und Rechte unverändert
+	if c, body := post(actor, url.Values{"id": {p.ID}, "name": {name}, "department_id": {b}}); c != http.StatusForbidden {
+		t.Fatalf("Umhängen nach B: HTTP %d %q, want 403", c, body)
+	}
+	if got, _ := h.saverProfileByID(e.ctx, p.ID); got.DepartmentID != a || got.Name != name {
+		t.Fatalf("Profil nach abgelehntem Umhängen: %+v", got)
+	}
+	if permsIn(p.SystemUserID, a) != len(saverViewPerms) || permsIn(p.SystemUserID, b) != 0 {
+		t.Fatalf("Rechte nach abgelehntem Umhängen: A %d, B %d", permsIn(p.SystemUserID, a), permsIn(p.SystemUserID, b))
+	}
+	// Umbenennen ohne Abteilungswechsel: erlaubt
+	if c, body := post(actor, url.Values{"id": {p.ID}, "name": {name + " neu"}, "department_id": {a}}); c != http.StatusSeeOther {
+		t.Fatalf("Umbenennen: HTTP %d %q", c, body)
+	}
+	// Ein Profil in B (vom Administrator angelegt – der darf immer): Umbenennen ohne Wechsel erlaubt, nach A umhängen
+	// ebenfalls (dort darf die Person die Rechte vergeben)
+	nameB := "SG-B " + e.sfx
+	if c, body := post(adm, url.Values{"name": {nameB}, "department_id": {b}}); c != http.StatusSeeOther {
+		t.Fatalf("Administrator legt in B an: HTTP %d %q", c, body)
+	}
+	pb := find(nameB)
+	if c, body := post(actor, url.Values{"id": {pb.ID}, "name": {nameB + " neu"}, "department_id": {b}}); c != http.StatusSeeOther {
+		t.Fatalf("Profil in B umbenennen: HTTP %d %q", c, body)
+	}
+	if c, body := post(actor, url.Values{"id": {pb.ID}, "name": {nameB + " neu"}, "department_id": {a}}); c != http.StatusSeeOther {
+		t.Fatalf("Profil von B nach A: HTTP %d %q", c, body)
+	}
+	if permsIn(pb.SystemUserID, b) != 0 || permsIn(pb.SystemUserID, a) != len(saverViewPerms) {
+		t.Fatalf("Rechte nach B → A: A %d, B %d", permsIn(pb.SystemUserID, a), permsIn(pb.SystemUserID, b))
+	}
+	// Profil ohne Abteilung: der Schoner-Benutzer bekommt keine Rechte (nur Folien ohne Daten) – erlaubt
+	nameNone := "SG-ohne " + e.sfx
+	if c, body := post(actor, url.Values{"name": {nameNone}}); c != http.StatusSeeOther {
+		t.Fatalf("Profil ohne Abteilung: HTTP %d %q", c, body)
+	}
+	if pn := find(nameNone); mustInt(e, `SELECT count(*) FROM user_permissions WHERE user_id = $1::uuid AND granted`, pn.SystemUserID) != 0 {
+		t.Fatal("Profil ohne Abteilung hat Rechte bekommen")
+	}
+}
+
+// Eine deaktivierte oder unbekannte Abteilung lehnt der Server ab (400); ein Profil, das schon an einer inzwischen
+// deaktivierten Abteilung hängt, lässt sich weiter umbenennen.
+func TestSaverProfileInactiveDepartment(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	adm := e.user("sgiAdm", "admin", false)
+	e.warm()
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM record_history WHERE created_by = $1::uuid`, adm)
+	})
+	act, off := e.dept("SGiOn"), e.dept("SGiOff")
+	e.exec(`UPDATE departments SET active = false WHERE id = $1::uuid`, off)
+	saverProfilesCleanup(e)
+	post := func(form url.Values) (int, string) {
+		return saverAdminPost(e, h, adm, h.SaverProfileSave, "/admin/gestaltung/schoner/profil", "", form)
+	}
+	name := "SG-inaktiv " + e.sfx
+	if c, body := post(url.Values{"name": {name}, "department_id": {off}}); c != http.StatusBadRequest || !strings.Contains(body, "deaktiviert") {
+		t.Fatalf("deaktivierte Abteilung: HTTP %d %q, want 400", c, body)
+	}
+	if n := mustInt(e, `SELECT count(*) FROM screensaver_profiles WHERE name = $1`, name); n != 0 {
+		t.Fatal("Profil an deaktivierter Abteilung angelegt")
+	}
+	p, err := h.createSaverProfile(e.ctx, name, act, adm)
+	e.must(err)
+	e.saverCleanup(p)
+	if c, body := post(url.Values{"id": {p.ID}, "name": {name}, "department_id": {off}}); c != http.StatusBadRequest {
+		t.Fatalf("Umhängen an deaktivierte Abteilung: HTTP %d %q, want 400", c, body)
+	}
+	e.exec(`UPDATE departments SET active = false WHERE id = $1::uuid`, act)
+	if c, body := post(url.Values{"id": {p.ID}, "name": {name + " neu"}, "department_id": {act}}); c != http.StatusSeeOther {
+		t.Fatalf("Umbenennen an inzwischen deaktivierter Abteilung: HTTP %d %q", c, body)
+	}
+}
+
+// baseData setzt den Eintrag "saver" selbst, und er kommt im pdh-boot beider Rahmen an (fängt auch ein Feld
+// gleichen Namens, das .Saver verdeckt).
+func TestSaverBootFromBaseData(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	h.saverCache.set(saverSettings{On: true, IdleMin: 7, LockMin: 30, PassHours: 2, Wake: true})
+	uid := e.user("sgbUser", "viewer", false)
+	e.warm()
+	u, err := h.users.GetByID(e.ctx, uid)
+	e.must(err)
+	b := h.baseData(withUser(httptest.NewRequest("GET", "/admin/gestaltung", nil), u), "ui-catalog", "Gestaltung", "Gestaltung")
+	if !b.Saver.On || b.Saver.Lock != 1800 || !b.Saver.Wake || b.Saver.Idle == 0 || b.Saver.Idle > 420 {
+		t.Fatalf("baseData.Saver = %+v", b.Saver)
+	}
+	for _, newFrame := range []bool{false, true} {
+		d := UICatalogData{BaseData: b}
+		d.NewFrame = newFrame
+		d.Look = d.Brand.DefaultLook()
+		m := bootBlockRe.FindStringSubmatch(renderFrameForTest(t, "ui_catalog", d))
+		if m == nil {
+			t.Fatal("Seite ohne pdh-boot")
+		}
+		var boot struct {
+			Saver map[string]any `json:"saver"`
+		}
+		if err := json.Unmarshal([]byte(m[1]), &boot); err != nil {
+			t.Fatalf("pdh-boot: %v", err)
+		}
+		if boot.Saver["on"] != true || boot.Saver["lock"] != float64(1800) {
+			t.Errorf("neuer Rahmen %v: saver = %v", newFrame, boot.Saver)
+		}
 	}
 }
 

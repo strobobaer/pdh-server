@@ -106,18 +106,22 @@ func (s saverSettings) summary() string {
 	return fmt.Sprintf("%s, Wartezeit %d min, Sperre höchstens %d min, Ausweis höchstens %d h, %s", state, s.IdleMin, s.LockMin, s.PassHours, wake)
 }
 
-// saverSettingsCache: Zwischenspeicher der Einstellung je Server.
+// saverSettingsCache: Zwischenspeicher der Einstellung je Server. gen zählt jedes set/clear: Ein Leser merkt sich
+// den Stand vor dem Lesen (begin) und legt sein Ergebnis nur ab, wenn sich seitdem nichts geändert hat (putIf) –
+// sonst schriebe ein Leser von vor dem Speichern den alten Stand für 60 s zurück.
 type saverSettingsCache struct {
 	mu  sync.Mutex
 	val saverSettings
 	exp time.Time
 	ok  bool
+	gen uint64
 }
 
 func (c *saverSettingsCache) put(s saverSettings, ttl time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.val, c.exp, c.ok = s, time.Now().Add(ttl), true
+	c.gen++
 }
 
 // set: Wert für 60 s (nach dem Speichern und in Tests).
@@ -127,6 +131,25 @@ func (c *saverSettingsCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.ok = false
+	c.gen++
+}
+
+// begin: Stand vor dem Lesen aus der Datenbank.
+func (c *saverSettingsCache) begin() uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.gen
+}
+
+// putIf: ablegen, nur wenn seit begin niemand gespeichert oder geleert hat.
+func (c *saverSettingsCache) putIf(gen uint64, s saverSettings, ttl time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.gen != gen {
+		return
+	}
+	c.val, c.exp, c.ok = s, time.Now().Add(ttl), true
+	c.gen++
 }
 
 func (c *saverSettingsCache) get() (saverSettings, bool) {
@@ -170,20 +193,25 @@ func (h *Handler) currentSaverSettings(ctx context.Context) saverSettings {
 		return s
 	}
 	off := parseSaverSettings(func(string) string { return "" })
-	if h.db == nil {
-		h.saverCache.put(off, saverCacheErrTTL)
-		return off
+	gen := h.saverCache.begin()
+	read := h.saverReadFn
+	if read == nil {
+		if h.db == nil {
+			h.saverCache.putIf(gen, off, saverCacheErrTTL)
+			return off
+		}
+		read = func(ctx context.Context) (saverSettings, error) { return readSaverSettings(ctx, h.db) }
 	}
 	// Ein abgebrochener Seitenaufruf soll den Schoner nicht für alle ausschalten.
 	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
-	s, err := readSaverSettings(qctx, h.db)
+	s, err := read(qctx)
 	if err != nil {
 		componentLog("schoner").Error().Err(err).Msg("einstellung lesen – schoner bleibt aus")
-		h.saverCache.put(off, saverCacheErrTTL)
+		h.saverCache.putIf(gen, off, saverCacheErrTTL)
 		return off
 	}
-	h.saverCache.set(s)
+	h.saverCache.putIf(gen, s, saverCacheTTL)
 	return s
 }
 
@@ -409,8 +437,10 @@ func saverProfileFail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		saverFail(w, http.StatusNotFound, "Profil nicht gefunden.")
-	case errors.Is(err, errSaverName), errors.Is(err, errSaverDept):
+	case errors.Is(err, errSaverName), errors.Is(err, errSaverDept), errors.Is(err, errSaverDeptInactive):
 		saverFail(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, errSaverGrant):
+		saverFail(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, errSaverNameTaken), errors.Is(err, errSaverDefault), errors.Is(err, errSaverDefaultDept):
 		saverFail(w, http.StatusConflict, err.Error())
 	default:
@@ -419,8 +449,39 @@ func saverProfileFail(w http.ResponseWriter, err error) {
 	}
 }
 
+var (
+	errSaverDeptInactive = errors.New("Diese Abteilung ist deaktiviert – bitte eine aktive Abteilung wählen.")
+	errSaverGrant        = errors.New("Ein Profil kann nur eine Abteilung bekommen, in der du die Ansichtsrechte selbst vergeben darfst (Störungen, Tickets, Rüstzeiten, Stillstände, Schichten, Wartung, Aufgaben, Projekte und Statistik ansehen).")
+)
+
+// saverDeptAllowed: Prüfung einer neuen Abteilung eines Profils. Sie muss aktiv sein, und die Person muss jedes
+// Ansichtsrecht, das der Schoner-Benutzer dort bekommt (saverViewPerms), selbst dort vergeben dürfen – wie in
+// „Rollen & Rechte“ (mayGrantIn; Administratoren immer). Ein Profil ohne Abteilung bekommt keine Rechte und braucht
+// die Prüfung nicht.
+func (h *Handler) saverDeptAllowed(r *http.Request) func(dept string) error {
+	return func(dept string) error {
+		var active bool
+		err := h.db.QueryRow(r.Context(), `SELECT active FROM departments WHERE id = $1::uuid`, dept).Scan(&active)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errSaverDept
+		} else if err != nil {
+			return err
+		}
+		if !active {
+			return errSaverDeptInactive
+		}
+		for _, k := range saverViewPerms {
+			if !h.mayGrantIn(r, k, dept) {
+				return errSaverGrant
+			}
+		}
+		return nil
+	}
+}
+
 // SaverProfileSave: POST /admin/gestaltung/schoner/profil – id (leer = neu), name, department_id. Eine mitgeschickte
-// Abteilung am Vorgabe-Profil lehnt updateSaverProfile ab (errSaverDefaultDept, 409).
+// Abteilung am Vorgabe-Profil lehnt updateSaverProfile ab (errSaverDefaultDept, 409). Eine neue Abteilung prüft
+// saverDeptAllowed (400 bzw. 403), beim Ändern unter der Zeilensperre des Profils.
 func (h *Handler) SaverProfileSave(w http.ResponseWriter, r *http.Request) {
 	if !h.saverAdminAllowed(w, r) {
 		return
@@ -438,14 +499,19 @@ func (h *Handler) SaverProfileSave(w http.ResponseWriter, r *http.Request) {
 		}
 		dept = d
 	}
-	name, uid := r.PostFormValue("name"), getUser(r).ID
+	name, uid, allow := r.PostFormValue("name"), getUser(r).ID, h.saverDeptAllowed(r)
 	var err error
 	if id := strings.TrimSpace(r.PostFormValue("id")); id == "" {
-		_, err = h.createSaverProfile(r.Context(), name, dept, uid)
+		if dept != "" {
+			err = allow(dept)
+		}
+		if err == nil {
+			_, err = h.createSaverProfile(r.Context(), name, dept, uid)
+		}
 	} else if nid, ok := saverNormID(id); !ok {
 		err = pgx.ErrNoRows
 	} else {
-		err = h.updateSaverProfile(r.Context(), nid, name, dept, uid)
+		err = h.updateSaverProfileChecked(r.Context(), nid, name, dept, uid, allow)
 	}
 	if err != nil {
 		saverProfileFail(w, err)

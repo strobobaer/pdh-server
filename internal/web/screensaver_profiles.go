@@ -148,6 +148,13 @@ func (h *Handler) createSaverProfile(ctx context.Context, name, deptID, by strin
 }
 
 func (h *Handler) updateSaverProfile(ctx context.Context, id, name, deptID, by string) error {
+	return h.updateSaverProfileChecked(ctx, id, name, deptID, by, nil)
+}
+
+// updateSaverProfileChecked: wie updateSaverProfile; bekommt das Profil eine andere Abteilung, entscheidet allow
+// unter der Zeilensperre, ob das erlaubt ist (Rechte nur weitergeben, die man selbst hat). Lehnt allow ab, bleibt
+// alles unverändert.
+func (h *Handler) updateSaverProfileChecked(ctx context.Context, id, name, deptID, by string, allow func(dept string) error) error {
 	name, err := saverCleanName(name)
 	if err != nil {
 		return err
@@ -164,6 +171,16 @@ func (h *Handler) updateSaverProfile(ctx context.Context, id, name, deptID, by s
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// jetzige Abteilung unter der Sperre: ein gleichzeitiges Umhängen kann die Prüfung nicht umgehen
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(department_id::text, '') FROM screensaver_profiles WHERE id = $1::uuid FOR UPDATE`,
+		id).Scan(&old.DepartmentID); err != nil {
+		return err
+	}
+	if allow != nil && deptID != "" && deptID != old.DepartmentID {
+		if err := allow(deptID); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, `UPDATE screensaver_profiles SET name = $2, department_id = NULLIF($3, '')::uuid, updated_at = NOW()
 		WHERE id = $1::uuid`, id, name, deptID); err != nil {
 		return saverDBErr(err)
