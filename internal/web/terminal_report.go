@@ -39,6 +39,59 @@ var terminalReportNotices = map[string]string{
 	"err":   "Das hat nicht geklappt – bitte nochmal versuchen.",
 }
 
+// Texte des Assistenten (terminal_wizard.go) für Fälle, die die Weiterleitung der Meldeseite nicht kennt;
+// sonst gelten die Hinweise der Meldeseite (terminalReportNotices).
+var terminalReportWizTexts = map[string]string{
+	"form":   "Die Fotos sind zu groß.",
+	"device": "Diese Seite ist nur für das Terminal selbst bestimmt.",
+	"tree":   "Diese Anlage gibt es an diesem Terminal nicht.",
+	"preset": "Diesen Meldetext gibt es an dieser Anlage nicht (mehr).",
+}
+
+// terminalReportFail ordnet einen Fehlerfall des Meldens (code wie terminalReportNotices, dazu form, device, tree,
+// preset; verr = Fehler aus easyValidate) Status und Schritt des Assistenten zu.
+func terminalReportFail(code string, verr error) (status int, step string) {
+	switch code {
+	case "form":
+		return http.StatusRequestEntityTooLarge, "foto"
+	case "device", "perm":
+		return http.StatusForbidden, "pruefen"
+	case "plant", "tree":
+		return http.StatusUnprocessableEntity, "wo"
+	case "input":
+		step = "pruefen" // name, type und Unbekanntes
+		if verr != nil {
+			switch verr.Error() {
+			case "text":
+				step = "text"
+			case "kind":
+				step = "art"
+			case "state":
+				step = "zustand"
+			}
+		}
+		return http.StatusUnprocessableEntity, step
+	case "preset":
+		return http.StatusUnprocessableEntity, "was"
+	case "rate":
+		return http.StatusTooManyRequests, "pruefen"
+	}
+	return http.StatusInternalServerError, "pruefen"
+}
+
+// terminalReportWizFail: die fertige Antwort dazu (Text nach der Tabelle; ein ungültiger Meldetext lädt die Anlage neu).
+func terminalReportWizFail(code string, verr error) (int, terminalWizReply) {
+	status, step := terminalReportFail(code, verr)
+	text, ok := terminalReportWizTexts[code]
+	if !ok {
+		text = terminalReportNotices[code]
+	}
+	if text == "" {
+		text = terminalReportNotices["err"]
+	}
+	return status, terminalWizReply{Step: step, Error: text, Reload: code == "preset"}
+}
+
 func terminalReportTitle(typ string) string {
 	if typ == "fault" {
 		return "Störung melden"
@@ -208,6 +261,10 @@ func (h *Handler) TerminalReportSubmit(typ string) http.HandlerFunc {
 		if !ok {
 			return
 		}
+		if terminalWantsJSON(r) { // Assistent (terminal_wizard.go): JSON-Antworten und Einmal-Kennung
+			h.terminalReportSubmitJSON(w, r, typ, p, uid)
+			return
+		}
 		self := terminalReportSelf(typ)
 		back := func(code string) { http.Redirect(w, r, self+"?m="+url.QueryEscape(code), http.StatusSeeOther) }
 		ctx := r.Context()
@@ -288,4 +345,103 @@ func (h *Handler) TerminalReportSubmit(typ string) http.HandlerFunc {
 		componentLog("terminal").Info().Str("art", typ).Str("id", recID).Str("anlage", infra).Msg("meldung am terminal")
 		http.Redirect(w, r, "/terminal/neu?done="+typ, http.StatusSeeOther)
 	}
+}
+
+// terminalReportDone: Dankestext des Assistenten nach dem Melden.
+var terminalReportDone = map[string]string{"fault": "Störung gemeldet – danke.", "ticket": "Ticket erstellt – danke."}
+
+// terminalReportSubmitJSON: Schreibweg des Assistenten (POST mit Accept: application/json, immer multipart; Felder infra,
+// text_id, text, kind, state, name, tw_person, once, files). Reihenfolge: Formular → Person/Gerät → Anlage und Recht →
+// Prüfung → genau einmal (terminalWizOnce): Person wie angezeigt, Bremse, Anlegen, Fotos, Verlauf. Antworten nach
+// terminalReportFail; angelegt wird wie auf der Meldeseite.
+func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Request, typ string, p terminalPage, uid string) {
+	fail := func(code string, verr error) {
+		status, rep := terminalReportWizFail(code, verr)
+		terminalWizSend(w, status, rep)
+	}
+	// Formular mit der Größengrenze der Einmal-Kennung lesen (zu groß: Fotos)
+	if _, err := terminalOnceKeyRead(w, r); err != nil {
+		fail("form", nil)
+		return
+	}
+	if r.MultipartForm != nil {
+		if fs := r.MultipartForm.File["files"]; len(fs) > easyPhotoMax {
+			r.MultipartForm.File["files"] = fs[:easyPhotoMax]
+		}
+	}
+	ctx := r.Context()
+	device := h.terminalDeviceSession(r)
+	if a := h.terminalSetupActor(r, uid, p.InfraID); !a.Card && !device {
+		fail("device", nil)
+		return
+	}
+	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	infra := r.PostForm.Get("infra")
+	if infra == "" && len(tree.Kids[p.InfraID]) == 0 {
+		infra = p.InfraID
+	}
+	switch {
+	case infra == "":
+		fail("plant", nil)
+		return
+	case !tree.ok(infra):
+		fail("tree", nil)
+		return
+	case !h.terminalReportPerm(r, uid, typ, infra):
+		fail("perm", nil)
+		return
+	}
+	kurz := strings.TrimSpace(r.PostForm.Get("name")) // Kürzel/Name ohne Karte, freiwillig
+	if rn := []rune(kurz); len(rn) > 40 {
+		kurz = string(rn[:40])
+	}
+	in := easyReportIn{Type: typ, Name: kurz, Text: r.PostForm.Get("text"), TextID: r.PostForm.Get("text_id"), Kind: r.PostForm.Get("kind"), State: r.PostForm.Get("state")}
+	if err := easyValidate(&in); err != nil {
+		fail("input", err)
+		return
+	}
+	if in.TextID != "" {
+		for _, t := range h.easyTextsFor(ctx, infra) {
+			if t.ID == in.TextID && t.ForType(typ) {
+				in.preset = t.Text
+			}
+		}
+		if in.preset == "" {
+			fail("preset", nil)
+			return
+		}
+	}
+	h.terminalWizOnce(w, r, uid, terminalReportDone[typ], func() (int, terminalWizReply) {
+		// Person erst hier: sie kann zwischen Anzeige und Absenden gewechselt haben (Karte)
+		a := h.terminalSetupActor(r, uid, p.InfraID)
+		if !h.terminalWizPersonOK(r, a) {
+			return terminalWizPersonRefusal(a)
+		}
+		if !a.Card {
+			a.Name = kurz
+		}
+		in.Name = a.Name
+		if !easyLimit.allow("asset:"+infra, 30, time.Hour, time.Now()) {
+			return terminalReportWizFail("rate", nil)
+		}
+		title, desc := easyComposeFrom(in, in.Text, "Deutsch", true, "Gemeldet am Anlagenterminal")
+		tags := []string{easyKindDE[in.Kind], easyStateDE[in.State]}
+		recID, err := h.reportCreate(ctx, typ, in.State, title, desc, tags, infra, a.ID, recorigin.Terminal, p.Name)
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Str("art", typ).Msg("meldung anlegen")
+			return terminalReportWizFail("err", nil)
+		}
+		if r.MultipartForm != nil {
+			if _, err := h.saveRecordPhotos(ctx, typ, recID, a.ID, r); err != nil {
+				componentLog("terminal").Warn().Err(err).Str("id", recID).Msg("fotos")
+			}
+		}
+		who := a.Name
+		if who == "" {
+			who = "Terminal"
+		}
+		h.addHistory(ctx, typ, recID, "create", "", "", who, "Gemeldet am Anlagenterminal von "+who, a.ID)
+		componentLog("terminal").Info().Str("art", typ).Str("id", recID).Str("anlage", infra).Msg("meldung am terminal (assistent)")
+		return http.StatusOK, terminalWizReply{OK: true, Message: terminalReportDone[typ]}
+	})
 }

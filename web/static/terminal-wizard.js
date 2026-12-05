@@ -157,7 +157,8 @@
       for (var cur = id, i = 0; cur && cur !== data.root && by[cur] && i < 50; i++) { names.unshift(by[cur].name); cur = by[cur].parent; }
       return names.join(' › ');
     };
-    var env = function () { return { pick: data.pick, data: data, person: s.person, card: s.person !== '' }; };
+    var camera = false; // Kamera am Gerät (enumerateDevices, unten): nur dann gibt es Foto-Schritte
+    var env = function () { return { pick: data.pick, data: data, person: s.person, card: s.person !== '', camera: camera }; };
     var stepList = function () { return def.steps(s, env()); };
     var position = function () {
       var list = stepList();
@@ -265,7 +266,76 @@
         });
         el.body.appendChild(box);
       },
-      send: function () { if (busy()) return; send(); }
+      send: function () { if (busy()) return; send(); },
+      // wie die Taste „Weiter“ (Kachel wählt und geht weiter): dieselbe Schranke und dieselbe Prüfung des Schritts
+      next: function () { onNext(); },
+      // Fotos des Schritts (höchstens max, in s.photos): Vorschau mit Entfernen, eine Kachel öffnet die Kamera,
+      // Bilder werden verkleinert (lange Seite 1600 px, JPEG). Ohne Foto heißt Weiter „Ohne Foto weiter“.
+      photos: function (max) {
+        var step = s.step;
+        s.photos = s.photos || [];
+        var file = mk('input', 'tw-file');
+        file.setAttribute('type', 'file');
+        file.setAttribute('accept', 'image/*');
+        file.setAttribute('capture', 'environment');
+        file.hidden = true;
+        file.addEventListener('change', function () {
+          var picked = Array.prototype.slice.call(file.files || [], 0, Math.max(0, max - s.photos.length));
+          file.value = '';
+          if (!picked.length) return;
+          s.touched = true;
+          Promise.all(picked.map(shrink)).then(function (list) {
+            s.photos = s.photos.concat(list).slice(0, max);
+            if (s.step === step && !s.sending && !s.done) render();
+          });
+        });
+        el.body.appendChild(file);
+        if (s.photos.length) {
+          var row = mk('div', 'tw-photos');
+          s.photos.forEach(function (ph, i) {
+            var box = mk('div', 'tw-photo');
+            var img = mk('img');
+            img.setAttribute('alt', 'Foto ' + (i + 1));
+            var src = photoURL(ph);
+            if (src) img.setAttribute('src', src);
+            var x = mk('button', 't-btn', '×');
+            x.setAttribute('type', 'button');
+            x.setAttribute('aria-label', 'Foto ' + (i + 1) + ' entfernen');
+            x.addEventListener('click', function () {
+              if (s.sending) return;
+              s.photos.splice(i, 1);
+              if (ph.twUrl && win.URL && win.URL.revokeObjectURL) win.URL.revokeObjectURL(ph.twUrl);
+              render();
+            });
+            box.appendChild(img);
+            box.appendChild(x);
+            row.appendChild(box);
+          });
+          el.body.appendChild(row);
+        }
+        if (s.photos.length < max) {
+          ui.grid([{ id: 'foto', label: s.photos.length ? 'Noch ein Foto' : 'Foto aufnehmen' }], function () { file.click(); }, step);
+        }
+        ui.nextLabel(s.photos.length ? '' : 'Ohne Foto weiter');
+      }
+    };
+    // Foto verkleinern wie im Easy-Modus (easy.gohtml, shrink): lange Seite höchstens 1600 px, JPEG; sonst unverändert
+    var shrink = function (f) {
+      if (!f || !f.type || f.type.indexOf('image/') !== 0 || f.type === 'image/gif' || !win.createImageBitmap) return Promise.resolve(f);
+      return win.createImageBitmap(f).then(function (bmp) {
+        var k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+        var c = doc.createElement('canvas');
+        c.width = Math.round(bmp.width * k);
+        c.height = Math.round(bmp.height * k);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        return new Promise(function (res) { c.toBlob(function (b) { res(b || f); }, 'image/jpeg', 0.85); });
+      }).then(null, function () { return f; });
+    };
+    var photoURL = function (ph) {
+      if (!ph.twUrl && win.URL && win.URL.createObjectURL) {
+        try { ph.twUrl = win.URL.createObjectURL(ph); } catch (e) { ph.twUrl = ''; }
+      }
+      return ph.twUrl || '';
     };
 
     // ----- Schritte des Musters -----
@@ -586,7 +656,8 @@
         s.infra = data.pick;
         s.plant = {};
         syncHead();
-        loadPlant(data.pick).then(function () { render(); }, function () { loadErr = true; render(); });
+        // erst mit den Daten der Anlage steht fest, welcher Schritt der erste ist (z. B. Meldetexte)
+        loadPlant(data.pick).then(function () { s.step = stepList()[0]; render(); }, function () { loadErr = true; render(); });
         ui.clear();
         ui.q('Lädt …');
         nextOff = true;
@@ -595,6 +666,16 @@
         render();
       }
     }
+    // Kamera: Liste der Geräte (ohne Freigabe nur die Arten); kommt sie später, Punkte und Tasten nachziehen
+    try {
+      var md = win.navigator && win.navigator.mediaDevices;
+      if (md && md.enumerateDevices) {
+        md.enumerateDevices().then(function (list) {
+          camera = (list || []).some(function (d) { return !!d && d.kind === 'videoinput'; });
+          if (camera && !s.done) { paintDots(position()); syncButtons(); }
+        }, function () { camera = false; });
+      }
+    } catch (e) { camera = false; }
     fit();
     idleArm();
     init();
@@ -603,6 +684,109 @@
 
   // ---- Funktionen (Aufgaben 3–7) ----
   // Jede Funktion meldet sich hier mit TW.register('<fn>', {...}) an, bevor die Seite startet.
+
+  // ---- Melden (Störung; Ticket nutzt dieselbe Definition) ----
+  var KIND_DE = { electrical: 'elektrisch', mechanical: 'mechanisch' };
+  var STATE_DE = { running: 'Anlage läuft', stopped: 'Anlage steht' };
+
+  // Meldetexte der gewählten Anlage (Leseroute: texts = [{id, label, kind}])
+  TW.reportTexts = function (s) {
+    var p = s && s.infra && s.plant ? s.plant[s.infra] : null;
+    return p && Array.isArray(p.texts) ? p.texts : [];
+  };
+  // der gewählte Meldetext – nur, wenn es ihn an der gewählten Anlage gibt
+  TW.reportText = function (s) {
+    if (!s || !s.textId) return null;
+    var list = TW.reportTexts(s);
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === s.textId) return list[i];
+    return null;
+  };
+  // Schritte: wo (ohne bei nur einer Anlage) → was (nur mit Meldetexten) → text → art (nicht, wenn der Meldetext eine Art hat)
+  // → zustand → foto (nur mit Kamera) → pruefen
+  TW.reportSteps = function (s, env) {
+    env = env || {};
+    var out = [];
+    if (!env.pick) out.push('wo');
+    if (TW.reportTexts(s).length) out.push('was');
+    out.push('text');
+    var t = TW.reportText(s);
+    if (!(t && t.kind)) out.push('art');
+    out.push('zustand');
+    if (env.camera) out.push('foto');
+    out.push('pruefen');
+    return out;
+  };
+  var cut = function (t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+
+  // Definition für eine Meldung an url (POST mit Accept: application/json, terminal_report.go)
+  TW.reportDef = function (url) {
+    var kindOf = function (s) { var t = TW.reportText(s); return t && t.kind ? t.kind : (s.kind || ''); };
+    var pick = function (u, s, key, q, items) {
+      u.q(q);
+      u.grid(items.map(function (it) { return { id: it[0], label: it[1], on: s[key] === it[0] }; }), function (it) {
+        s[key] = it.id;
+        u.touch();
+        u.next();
+      }, key);
+    };
+    return {
+      read: true,
+      finish: 'Melden',
+      steps: function (s, env) { return TW.reportSteps(s, env); },
+      render: {
+        was: function (u, s) {
+          u.q('Was ist los?');
+          var cur = TW.reportText(s);
+          var items = TW.reportTexts(s).map(function (t) { return { id: t.id, label: t.label, on: !!cur && cur.id === t.id }; });
+          items.push({ id: '', label: 'Eigener Text', cls: 'here', on: !cur && !!s.own });
+          u.grid(items, function (it) {
+            s.textId = it.id;
+            s.own = !it.id;
+            u.touch();
+            u.next();
+          }, 'was:' + s.infra);
+        },
+        text: function (u, s) {
+          var t = TW.reportText(s);
+          u.q(t ? 'Noch etwas dazu?' : 'Was ist los?');
+          if (t) u.sub(t.label);
+          u.field({ key: 'text', label: t ? 'Ergänzung (freiwillig)' : 'Was ist los? (mindestens 3 Zeichen)', multiline: true, max: 2000 });
+        },
+        art: function (u, s) { pick(u, s, 'kind', 'Elektrisch oder mechanisch?', [['electrical', 'Elektrisch'], ['mechanical', 'Mechanisch']]); },
+        zustand: function (u, s) { pick(u, s, 'state', 'Läuft die Anlage noch?', [['running', 'Anlage läuft'], ['stopped', 'Anlage steht']]); },
+        foto: function (u) { u.q('Foto dazu?'); u.photos(3); }
+      },
+      check: {
+        was: function (s) { return TW.reportText(s) || s.own ? '' : 'Bitte einen Meldetext oder „Eigener Text“ antippen.'; },
+        text: function (s) {
+          var n = String(s.text || '').trim().length;
+          if (n > 2000) return 'Höchstens 2000 Zeichen.';
+          return TW.reportText(s) || n >= 3 ? '' : 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).';
+        },
+        art: function (s) { return KIND_DE[kindOf(s)] ? '' : 'Bitte „Elektrisch“ oder „Mechanisch“ antippen.'; },
+        zustand: function (s) { return STATE_DE[s.state] ? '' : 'Bitte antippen, ob die Anlage läuft oder steht.'; }
+      },
+      summary: function (s) {
+        var t = TW.reportText(s), txt = String(s.text || '').trim(), rows = [];
+        if (t) rows.push(['Meldung', t.label]);
+        if (txt) rows.push([t ? 'Ergänzung' : 'Meldung', cut(txt, 120)]);
+        if (KIND_DE[kindOf(s)]) rows.push(['Art', KIND_DE[kindOf(s)]]);
+        if (STATE_DE[s.state]) rows.push(['Zustand', STATE_DE[s.state]]);
+        if (s.photos && s.photos.length) rows.push(['Fotos', String(s.photos.length)]);
+        return rows;
+      },
+      submit: function (s) {
+        var t = TW.reportText(s);
+        return {
+          url: url,
+          fields: [['infra', s.infra], ['text_id', t ? t.id : ''], ['text', String(s.text || '').trim()], ['kind', kindOf(s)],
+            ['state', s.state || ''], ['name', s.person ? '' : (s.name || '')]],
+          files: (s.photos || []).slice(0, 3)
+        };
+      }
+    };
+  };
+  TW.register('stoerung', TW.reportDef('/terminal/stoerung'));
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = TW;

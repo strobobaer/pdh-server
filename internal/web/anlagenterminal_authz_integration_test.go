@@ -290,7 +290,7 @@ func TestAnlagenterminalPermissionsAndEasyMode(t *testing.T) {
 	for _, mode := range []string{"1", "0"} {
 		e.setting(KeyEasyMode, mode)
 		b := get("/terminal/neu", termBoth, "").Body.String()
-		if !strings.Contains(b, `href="/terminal/stoerung"`) || !strings.Contains(b, `href="/terminal/ticket"`) || strings.Contains(b, `href="/e/`) {
+		if !strings.Contains(b, `href="/terminal/assistent/stoerung"`) || !strings.Contains(b, `href="/terminal/ticket"`) || strings.Contains(b, `href="/e/`) {
 			t.Errorf("Easy-Mode %s: Melde-Links am Terminal", mode)
 		}
 	}

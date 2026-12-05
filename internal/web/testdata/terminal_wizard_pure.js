@@ -1,11 +1,36 @@
 // Reine Hilfsfunktionen des Terminal-Assistenten (TestTerminalWizardPureFunctions).
 // Aufruf: node terminal_wizard_pure.js <terminal-wizard.js>
+// Mit drittem Argument „reportSteps“ nur die Schritte des Meldens (TestTerminalWizardReportSteps).
 'use strict';
 const assert = require('assert');
 const path = require('path');
 const TW = require(path.resolve(process.argv[2]));
 const fails = [];
 const eq = (what, got, want) => { try { assert.deepStrictEqual(got, want); } catch (e) { fails.push(what + ': ' + JSON.stringify(got) + ' – erwartet: ' + JSON.stringify(want)); } };
+
+// ---- Schritte des Meldens: TW.reportSteps(s, env) ----
+{
+  const texts = [{ id: 't1', label: 'Lager klemmt', kind: 'mechanical' }, { id: 't2', label: 'Sonstiges', kind: '' }];
+  const st = (o) => Object.assign({ infra: 'a', plant: {}, textId: '' }, o);
+  const multi = { pick: '', camera: false };
+  eq('reportSteps ist eine Funktion', typeof TW.reportSteps, 'function');
+  if (typeof TW.reportSteps === 'function') {
+    eq('ohne Texte', TW.reportSteps(st({ plant: { a: { can: true, texts: [] } } }), multi), ['wo', 'text', 'art', 'zustand', 'pruefen']);
+    eq('Anlage noch nicht geladen', TW.reportSteps(st({ infra: '' }), multi), ['wo', 'text', 'art', 'zustand', 'pruefen']);
+    eq('Texte, noch keiner gewählt', TW.reportSteps(st({ plant: { a: { texts } } }), multi), ['wo', 'was', 'text', 'art', 'zustand', 'pruefen']);
+    eq('Text mit Art „mechanical“: ohne art', TW.reportSteps(st({ plant: { a: { texts } }, textId: 't1' }), multi), ['wo', 'was', 'text', 'zustand', 'pruefen']);
+    eq('Text ohne Art: mit art', TW.reportSteps(st({ plant: { a: { texts } }, textId: 't2' }), multi), ['wo', 'was', 'text', 'art', 'zustand', 'pruefen']);
+    eq('Text einer anderen Anlage gilt nicht', TW.reportSteps(st({ plant: { a: { texts }, b: { texts: [] } }, infra: 'b', textId: 't1' }), multi), ['wo', 'text', 'art', 'zustand', 'pruefen']);
+    eq('einzelne Anlage: ohne wo', TW.reportSteps(st({ plant: { a: { texts: [] } } }), { pick: 'a', camera: false }), ['text', 'art', 'zustand', 'pruefen']);
+    eq('mit Kamera: foto vor pruefen', TW.reportSteps(st({ plant: { a: { texts } }, textId: 't1' }), { pick: '', camera: true }), ['wo', 'was', 'text', 'zustand', 'foto', 'pruefen']);
+    eq('einzelne Anlage mit Kamera', TW.reportSteps(st({ plant: { a: { texts: [] } } }), { pick: 'a', camera: true }), ['text', 'art', 'zustand', 'foto', 'pruefen']);
+  }
+}
+if (process.argv[3] === 'reportSteps') {
+  if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
+  console.log('ok');
+  process.exit(0);
+}
 
 // wie viele Tasten passen
 eq('pageSize 768x270', TW.pageSize(768, 270, 220, 72, 12), { cols: 3, rows: 3, size: 9 });

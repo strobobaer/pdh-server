@@ -471,6 +471,11 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-sum{display:flex;flex-direction:column;gap:6px}
 .tw-sum div{display:flex;gap:12px}
 .tw-sum b{min-width:7em;color:var(--muted);font-weight:400}
+.tw-sum span{min-width:0;overflow-wrap:anywhere}
+.tw-photos{flex-shrink:0;display:flex;gap:12px}
+.tw-photo{position:relative;width:clamp(96px,22vh,180px);aspect-ratio:4/3;border-radius:14px;border:2px solid var(--border);background:var(--bg2);overflow:hidden}
+.tw-photo img{width:100%;height:100%;object-fit:cover;display:block}
+.tw-photo button{position:absolute;top:4px;right:4px;min-width:64px;min-height:64px;padding:0;font-size:1.4em}
 .tw-foot{flex-shrink:0;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
 .tw-pager{display:flex;align-items:center;justify-content:center;gap:12px;font-variant-numeric:tabular-nums}
 .tw-pager.tw-off{visibility:hidden}
@@ -1002,7 +1007,7 @@ connect();
 {{else}}
 {{if .Done}}<div class="t-rznote" role="status">{{if eq .Done "fault"}}Störung gemeldet – danke.{{else}}Ticket erstellt – danke.{{end}}</div>{{end}}
 <div class="t-new{{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}} has-rz{{end}}{{if and .Fn.Stoerung (not .Fn.Ticket)}} one{{else if and .Fn.Ticket (not .Fn.Stoerung)}} one{{else if not .Fn.Stoerung}} nof{{end}}">
-  {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/stoerung"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Störung</a>{{end}}
+  {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/assistent/stoerung"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Störung</a>{{end}}
   {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/ticket"><i class="ti ti-ticket" aria-hidden="true"></i> Ticket</a>{{end}}
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}<div class="t-xrow">{{end}}
   {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/rusten"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}

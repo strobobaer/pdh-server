@@ -21,10 +21,11 @@ const resp = (status, text) => ({ ok: status < 400, status, text: async () => te
 
 function load(opts) {
   opts = opts || {};
-  const { body: root, document } = dom.open(fx.page);
+  // fault: 'multi' (Störung, Baum) oder 'pick' (Störung, Terminal-Anlage ohne Unteranlagen) – die Funktion meldet das Skript selbst an
+  const { body: root, document } = dom.open(opts.fault === 'pick' ? fx.pageFaultPick : opts.fault ? fx.pageFault : fx.page);
   const body = root.querySelector('body');
   document.body = body;
-  const p = { body, document, root, fetches: [], replaced: [], reloaded: 0, timers: [], now: 0, canMap: {}, post: async () => resp(200, '{"ok":true}') };
+  const p = { body, document, root, fetches: [], replaced: [], reloaded: 0, timers: [], now: 0, canMap: Object.assign({}, opts.canMap || {}), post: async () => resp(200, '{"ok":true}') };
   const on = {};
   document.addEventListener = (t, f) => { (on[t] = on[t] || []).push(f); };
   document.emit = (t, detail) => (on[t] || []).forEach(f => f({ type: t, detail, target: document }));
@@ -46,6 +47,7 @@ function load(opts) {
       return p.post(url, o);
     },
   };
+  if (opts.camera) win.navigator = { mediaDevices: { enumerateDevices: async () => [{ kind: 'audioinput' }, { kind: 'videoinput' }] } };
   p.win = win;
   p.advance = async ms => {
     const end = p.now + ms;
@@ -61,7 +63,7 @@ function load(opts) {
   const TW = mod.exports;
   // „three“: wo → was → pruefen (Textschritt mit Prüfung), sonst wo → pruefen
   const submit = s => ({ url: s.alt ? '/terminal/assistent/probe2' : '/terminal/assistent/probe', fields: [['infra', s.infra], ['name', s.person ? '' : (s.name || '')]], files: [] });
-  if (!opts.noreg) {
+  if (!opts.noreg && !opts.fault) {
     // „taste“: wo → taste, die Kachel sendet sofort (ui.send) – wie „Ein Tippen startet“ (Stillstandsgrund, Rüsttaste)
     TW.register('probe', opts.taste ? {
       read: true,
@@ -570,7 +572,159 @@ const cases = {
     eq('danach Text', p.note(), 'Stand geändert');
     eq('Taste frei', p.next().disabled, false);
   },
+
+  // ---- Störung melden (Aufgabe 3) ----
+
+  'Störung: Meldetext mit Art überspringt „Art“, gesendete Felder': async () => {
+    const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    eq('Frage', p.q(), 'Was ist los?');
+    eq('Punkte am Anfang', dots(p), 'Schritt 1 von 5');
+    eq('Tasten', p.tiles().join('|'), 'Lager klemmt|Sonstiges|Eigener Text');
+    await p.tap('Lager klemmt');
+    eq('Ergänzung', p.text('.tw-field label'), 'Ergänzung (freiwillig)');
+    eq('Punkte ohne Art', dots(p), 'Schritt 2 von 4');
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('Art übersprungen', p.q(), 'Läuft die Anlage noch?');
+    await p.advance(400);
+    await p.tap('Anlage steht');
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    eq('Abschlusstaste', p.next().textContent, 'Melden');
+    const sum = p.text('.tw-sum');
+    for (const want of ['Lager klemmt', 'mechanisch', 'Anlage steht']) eq('Zusammenfassung mit ' + want, sum.indexOf(want) >= 0, true);
+    const inp = p.one('.tw-field input'); inp.value = 'MK7'; inp.fire('input');
+    await p.advance(400);
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Störung gemeldet – danke.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('ein POST', p.posts().length, 1);
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/stoerung');
+    eq('Feldnamen', f.o.body.parts.map(x => x[0]).join(','), 'infra,text_id,text,kind,state,name,tw_person,once');
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 6)), JSON.stringify([['infra', fx.ids.Wurzel], ['text_id', 't1'], ['text', ''], ['kind', 'mechanical'], ['state', 'stopped'], ['name', 'MK7']]));
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Störung gemeldet – danke.');
+  },
+
+  'Störung: „Eigener Text“ verlangt Text, dann Art': async () => {
+    const p = load({ fault: 'multi', canMap: { [fx.ids.K01]: { can: true, texts: FAULT_TEXTS } } });
+    eq('Punkte vor der Anlage', dots(p), 'Schritt 1 von 5');
+    await p.tap('K01');
+    eq('Meldetexte', p.q(), 'Was ist los?');
+    eq('Punkte mit Meldetexten', dots(p), 'Schritt 2 von 6');
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('ohne Wahl', p.note(), 'Bitte einen Meldetext oder „Eigener Text“ antippen.');
+    await p.tap('Eigener Text');
+    eq('Textschritt', p.text('.tw-field label'), 'Was ist los? (mindestens 3 Zeichen)');
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('leer', p.note(), 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).');
+    const inp = p.one('.tw-field textarea');
+    eq('höchstens 2000', inp.getAttribute('maxlength'), '2000');
+    inp.value = ' ab '; inp.fire('input');
+    p.next().fire('click'); await tick();
+    eq('zu kurz', p.note(), 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).');
+    eq('bleibt', p.q(), 'Was ist los?');
+    inp.value = 'Motor brummt'; inp.fire('input');
+    p.next().fire('click'); await tick();
+    eq('Art', p.q(), 'Elektrisch oder mechanisch?');
+    eq('Punkte mit Art', dots(p), 'Schritt 4 von 6');
+    await p.advance(400);
+    await p.tap('Elektrisch');
+    await p.advance(400);
+    await p.tap('Anlage läuft');
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    eq('eigener Text in der Zusammenfassung', p.text('.tw-sum').indexOf('Motor brummt') >= 0, true);
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    const parts = p.posts()[0].o.body.parts;
+    eq('Werte', JSON.stringify(parts.slice(0, 5)), JSON.stringify([['infra', fx.ids.K01], ['text_id', ''], ['text', 'Motor brummt'], ['kind', 'electrical'], ['state', 'running']]));
+  },
+
+  'Störung: 403 am Schritt Prüfen, alle Eingaben bleiben': async () => {
+    const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await faultToPruefen(p);
+    const inp = p.one('.tw-field input'); inp.value = 'MK7'; inp.fire('input');
+    p.post = async () => resp(403, JSON.stringify({ step: 'pruefen', error: 'Keine Berechtigung zum Melden.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('bleibt bei Prüfen', p.q(), 'Alles richtig?');
+    eq('Text', p.note(), 'Keine Berechtigung zum Melden.');
+    eq('Kürzel steht', p.one('.tw-field input').value, 'MK7');
+    eq('Eingaben', [p.api.state.textId, p.api.state.state, p.api.state.text].join('|'), 't1|stopped|Welle');
+    eq('Zusammenfassung', p.text('.tw-sum').indexOf('Lager klemmt') >= 0, true);
+    eq('Taste frei', p.next().disabled, false);
+  },
+
+  'Störung: Kartenwechsel am Schritt Prüfen': async () => {
+    const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await faultToPruefen(p);
+    const inp = p.one('.tw-field input'); inp.value = 'MK7'; inp.fire('input');
+    p.setCard('B. Beispiel'); p.document.emit('pdh-card-login', true);
+    eq('Kürzel/Name weg', p.one('.tw-field'), null);
+    eq('neue Person in Prüfen', p.text('.tw-sum').indexOf('B. Beispiel') >= 0, true);
+    eq('Kopf', p.text('[data-tw-person]'), 'B. Beispiel');
+    eq('Eingaben bleiben', [p.api.state.textId, p.api.state.state, p.api.state.text].join('|'), 't1|stopped|Welle');
+    p.next().fire('click'); await tick(); await tick();
+    const parts = p.posts()[0].o.body.parts, get = k => (parts.find(x => x[0] === k) || [])[1];
+    eq('kein Kürzel', get('name'), '');
+    eq('Person', get('tw_person'), 'B. Beispiel');
+  },
+
+  'Störung: Foto nur mit Kamera, bis 3, Vorschau, „Ohne Foto weiter“': async () => {
+    // ohne Kamera kein Schritt „Foto“
+    let p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    eq('ohne Kamera', dots(p), 'Schritt 1 von 5');
+    p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    eq('mit Kamera', dots(p), 'Schritt 1 von 6');
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    eq('Foto', p.q(), 'Foto dazu?');
+    eq('ohne Foto weiter', p.next().textContent, 'Ohne Foto weiter');
+    const file = p.one('input[type="file"]');
+    eq('Datei-Feld', !!file && file.getAttribute('accept') === 'image/*' && file.getAttribute('capture') === 'environment', true);
+    let opened = 0;
+    file.addEventListener('click', () => { opened++; });
+    await p.advance(400);
+    await p.tap('Foto aufnehmen');
+    eq('Kamera geöffnet', opened, 1);
+    const pic = n => ({ type: 'image/jpeg', name: 'f' + n + '.jpg' });
+    file.files = [pic(1)]; file.fire('change'); await tick();
+    eq('Vorschau', p.all('.tw-photo').length, 1);
+    eq('Weiter', p.next().textContent, 'Weiter');
+    eq('noch eins', p.tiles().join('|'), 'Noch ein Foto');
+    // entfernen
+    p.one('.tw-photo button').fire('click'); await tick();
+    eq('entfernt', p.all('.tw-photo').length, 0);
+    eq('wieder ohne', p.next().textContent, 'Ohne Foto weiter');
+    // höchstens 3
+    const f2 = p.one('input[type="file"]');
+    f2.files = [pic(1), pic(2), pic(3), pic(4)]; f2.fire('change'); await tick();
+    eq('drei Fotos', p.all('.tw-photo').length, 3);
+    eq('keine Taste mehr', p.tiles().length, 0);
+    p.next().fire('click'); await tick();
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    eq('Fotos in der Zusammenfassung', p.text('.tw-sum').indexOf('Fotos3') >= 0, true);
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    eq('drei Dateien gesendet', p.posts()[0].o.body.parts.filter(x => x[0] === 'files').length, 3);
+  },
 };
+
+// Meldetexte der Testanlage und der Weg bis „Prüfen“ (Meldetext mit Art, Ergänzung „Welle“, Anlage steht)
+const FAULT_TEXTS = [{ id: 't1', label: 'Lager klemmt', kind: 'mechanical' }, { id: 't2', label: 'Sonstiges', kind: '' }];
+const dots = p => p.one('[data-tw-dots]').getAttribute('aria-label');
+async function faultToPruefen(p) {
+  await tick();
+  await p.tap('Lager klemmt'); await p.advance(400);
+  const t = p.one('.tw-field textarea'); t.value = 'Welle'; t.fire('input');
+  p.next().fire('click'); await tick(); await p.advance(400);
+  await p.tap('Anlage steht');
+  eq('Prüfen erreicht', p.q(), 'Alles richtig?');
+  await p.advance(400);
+}
 
 (async () => {
   for (const [k, f] of Object.entries(cases)) {

@@ -33,7 +33,39 @@ type terminalWizardDef struct {
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
-var terminalWizardDefs []terminalWizardDef
+var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault")}
+
+// terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
+type terminalWizText struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Kind  string `json:"kind"`
+}
+
+// terminalReportWizard: Eintrag für Störung (typ fault) bzw. Ticket (typ ticket). Person aus der Kartensitzung; das
+// Recht ist das des Terminal-Benutzers an der gewählten (Unter-)Anlage, nur mit Karte oder in der Gerätesitzung.
+// Die Leseroute liefert die Meldetexte der Anlage, die zu typ passen. Geschrieben wird über POST /terminal/stoerung
+// bzw. /terminal/ticket mit Accept: application/json (terminalReportSubmitJSON).
+func terminalReportWizard(typ string) terminalWizardDef {
+	fn := strings.TrimPrefix(terminalReportSelf(typ), "/terminal/")
+	return terminalWizardDef{
+		Fn: fn, Switch: fn, Title: terminalReportTitle(typ),
+		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor {
+			a := h.terminalSetupActor(r, uid, infra)
+			a.Can = (a.Card || h.terminalDeviceSession(r)) && h.terminalReportPerm(r, uid, typ, infra)
+			return a
+		},
+		Plant: func(h *Handler, r *http.Request, uid, infra string) map[string]any {
+			texts := []terminalWizText{}
+			for _, t := range h.easyTextOptions(r.Context(), "de", h.easyTextsFor(r.Context(), infra)) {
+				if t.Type == "both" || t.Type == typ {
+					texts = append(texts, terminalWizText{ID: t.ID, Label: t.Label, Kind: t.Kind})
+				}
+			}
+			return map[string]any{"texts": texts}
+		},
+	}
+}
 
 // terminalWizNode ist ein Knoten des Anlagenbaums im Anfangsdatenblock.
 type terminalWizNode struct {

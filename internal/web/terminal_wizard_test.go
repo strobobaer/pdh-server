@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -72,9 +73,56 @@ func wizNode(t *testing.T, args ...string) {
 
 func wizScriptPath() string { return filepath.Join("..", "..", "web", "static", "terminal-wizard.js") }
 
-// Reine Hilfsfunktionen: Seitengröße, Blättern, Ebenen, Antworten, Leerlauf, Einmal-Kennung.
+// Reine Hilfsfunktionen: Seitengröße, Blättern, Ebenen, Antworten, Leerlauf, Einmal-Kennung (und die Schritte des Meldens).
 func TestTerminalWizardPureFunctions(t *testing.T) {
 	wizNode(t, filepath.Join("testdata", "terminal_wizard_pure.js"), wizScriptPath())
+}
+
+// Schritte des Meldens (TW.reportSteps): Meldetexte, Art aus dem Meldetext, einzelne Anlage, Kamera.
+func TestTerminalWizardReportSteps(t *testing.T) {
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_pure.js"), wizScriptPath(), "reportSteps")
+}
+
+// terminalReportFail: jeder Fehlerfall des Meldens hat Status und Schritt nach der Tabelle (Aufgabe 3).
+func TestTerminalReportFail(t *testing.T) {
+	for _, c := range []struct {
+		what, code string
+		verr       error
+		status     int
+		step, text string
+		reload     bool
+	}{
+		{"Fotos zu groß", "form", nil, 413, "foto", "Die Fotos sind zu groß.", false},
+		{"weder Karte noch Gerätesitzung", "device", nil, 403, "pruefen", "Diese Seite ist nur für das Terminal selbst bestimmt.", false},
+		{"keine Anlage", "plant", nil, 422, "wo", terminalReportNotices["plant"], false},
+		{"Anlage nicht im Baum", "tree", nil, 422, "wo", "Diese Anlage gibt es an diesem Terminal nicht.", false},
+		{"Recht fehlt", "perm", nil, 403, "pruefen", terminalReportNotices["perm"], false},
+		{"Text", "input", errors.New("text"), 422, "text", terminalReportNotices["input"], false},
+		{"Art", "input", errors.New("kind"), 422, "art", terminalReportNotices["input"], false},
+		{"Zustand", "input", errors.New("state"), 422, "zustand", terminalReportNotices["input"], false},
+		{"Name", "input", errors.New("name"), 422, "pruefen", terminalReportNotices["input"], false},
+		{"Typ", "input", errors.New("type"), 422, "pruefen", terminalReportNotices["input"], false},
+		{"Meldetext gilt hier nicht", "preset", nil, 422, "was", "Diesen Meldetext gibt es an dieser Anlage nicht (mehr).", true},
+		{"Bremse", "rate", nil, 429, "pruefen", terminalReportNotices["rate"], false},
+		{"Anlegen scheitert", "err", nil, 500, "pruefen", terminalReportNotices["err"], false},
+	} {
+		status, step := terminalReportFail(c.code, c.verr)
+		if status != c.status || step != c.step {
+			t.Errorf("%s: %d %q, erwartet %d %q", c.what, status, step, c.status, c.step)
+		}
+		st, rep := terminalReportWizFail(c.code, c.verr)
+		if st != c.status || rep.Step != c.step || rep.Error != c.text || rep.OK || rep.Reload != c.reload {
+			t.Errorf("%s: Antwort %d %+v", c.what, st, rep)
+		}
+		// die echten Texte des Easy-Modus stehen nie leer da
+		if rep.Error == "" {
+			t.Errorf("%s: ohne Text", c.what)
+		}
+	}
+	// mit Validierungsfehler, aber unbekanntem Schlüssel: am Schritt „Prüfen“
+	if st, step := terminalReportFail("input", errors.New("anders")); st != 422 || step != "pruefen" {
+		t.Errorf("unbekannter Prüffehler: %d %q", st, step)
+	}
 }
 
 // Die Seite aus der echten Vorlage: Anfangsdaten, Kopf mit Kartenleiste, Anmeldefenster, Fuß, Skript.
@@ -313,10 +361,17 @@ func TestTerminalScriptWizardHooks(t *testing.T) {
 // Verhalten des Skripts (testdata/terminal_wizard_dom.js) mit der Seite aus der echten Vorlage.
 func TestTerminalWizardScriptBehaviour(t *testing.T) {
 	nodes, ids := wizTestNodes()
+	fault := func(nodes []terminalWizNode, pick string) string { // Seite der Funktion „Störung“ (Aufgabe 3)
+		d := wizTestPage(nodes, pick)
+		d.Wiz.Fn, d.Wiz.Title, d.Wiz.Data.Fn, d.Wiz.Data.Title = "stoerung", "Störung melden", "stoerung", "Störung melden"
+		return wizRender(t, d)
+	}
 	fx := map[string]any{
-		"page":     wizRender(t, wizTestPage(nodes, "")),
-		"pagePick": wizRender(t, wizTestPage(nodes[:1], wizRoot)),
-		"ids":      ids,
+		"page":          wizRender(t, wizTestPage(nodes, "")),
+		"pagePick":      wizRender(t, wizTestPage(nodes[:1], wizRoot)),
+		"pageFault":     fault(nodes, ""),
+		"pageFaultPick": fault(nodes[:1], wizRoot),
+		"ids":           ids,
 	}
 	b, err := json.Marshal(fx)
 	if err != nil {
@@ -340,13 +395,13 @@ func TestTerminalWizardPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	nodes, ids := wizTestNodes()
-	for _, fn := range []string{"probe"} { // die Funktionen der Aufgaben 3–7 kommen mit ihren Einträgen dazu
+	for _, fn := range []string{"probe", "stoerung"} { // die Funktionen der Aufgaben 4–7 kommen mit ihren Einträgen dazu
 		for _, c := range []struct {
 			name           string
 			card, dark, wo bool
 		}{{"karte-dunkel", true, true, true}, {"ohne-hell", false, false, true}, {"karte-hell", true, false, true}, {"ohne-dunkel", false, true, true}} {
 			d := wizTestPage(nodes, "")
-			d.Wiz.Fn, d.Wiz.Data.Fn = fn, fn
+			d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title = fn, fn, wizPreviewTitle(fn), wizPreviewTitle(fn)
 			d.Scheme = "light"
 			if c.dark {
 				d.Scheme = "dark"
@@ -362,18 +417,34 @@ func TestTerminalWizardPreview(t *testing.T) {
 		}
 		// Terminal-Anlage ohne Unteranlagen: kein Schritt „Wo?“
 		d := wizTestPage(nodes[:1], wizRoot)
-		d.Wiz.Fn, d.Wiz.Data.Fn = fn, fn
+		d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title = fn, fn, wizPreviewTitle(fn), wizPreviewTitle(fn)
 		if err := os.WriteFile(filepath.Join(dir, fn+"-einzeln-dunkel.html"), []byte(wizRender(t, d)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		// Antwort der Leseroute: eine Anlage mit Meldetexten, Gründen und Tasten in Testmenge
 		plant := map[string]any{"can": true, "texts": wizSamples("Meldetext", 12), "reasons": wizSamples("Grund", 14), "buttons": wizSamples("Taste", 16)}
+		if fn == "stoerung" { // Meldetexte wie die Leseroute (terminalWizText), der erste mit Art
+			var texts []terminalWizText
+			for i, c := range wizSamples("Meldetext", 12) {
+				texts = append(texts, terminalWizText{ID: c.Value, Label: c.Label, Kind: map[bool]string{true: "mechanical"}[i == 0]})
+			}
+			plant["texts"] = texts
+		}
 		b, _ := json.Marshal(plant)
 		if err := os.WriteFile(filepath.Join(dir, fn+"-anlage.json"), b, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		_ = ids
 	}
+}
+
+func wizPreviewTitle(fn string) string {
+	for _, d := range terminalWizardDefs {
+		if d.Fn == fn {
+			return d.Title
+		}
+	}
+	return "Probe"
 }
 
 func wizSamples(prefix string, n int) []terminalChoice {
