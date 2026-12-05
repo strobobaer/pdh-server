@@ -23,6 +23,17 @@ im Kapitel „Versionen & Updates“ an.
 - Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.
 - Anmelden mit Karte und die Namensauswahl am Leitstand gehen nur noch im Firmennetz oder an gekoppelten Terminals.
 - Ein Schalter erlaubt Karten nur noch an gekoppelten Terminals über das Tailnet.
+- Der Spiegel antwortet Personen ohne Administratorrecht auf ein richtiges und ein falsches Passwort gleich und verrät so kein Passwort.
+- Wechselnde IPv6-Adressen von außerhalb umgehen die Bremse nicht mehr; für unbekannte Anmeldenamen kommt höchstens ein Sammelhinweis je Stunde.
+- Ein geprüftes Passwort zählt als Fehlversuch, auch wenn die Seite gleich danach geschlossen wird; überlange Anmeldenamen und Kartennummern sind immer ungültig.
+- Fällt der letzte Haken „Karten erlaubt“ durch eine Übernahme aus UniFi oder Omada weg, gehen Karten nur noch an gekoppelten Terminals statt wieder überall im Haus.
+- Sind die Netz-Einstellungen nicht lesbar, geht keine Karte und keine Namensauswahl mehr, auch nicht an gekoppelten Terminals.
+- Tailscale-IPv6-Adressen gelten wie Tailnet-IPv4 nicht von selbst als Firmennetz.
+- Erfolgreiche Anmeldungen an der Schnittstelle stehen im Anmeldeprotokoll.
+
+### Behoben
+- Bei voller Warteschlange heißt es „Gerade melden sich viele gleichzeitig an“ statt „Zu viele Fehlversuche“, und bei einer Minute steht „in einer Minute“.
+- Leitstand und „Passwort ändern“ zeigen bei Datenbankfehlern einen verständlichen Satz statt technischer Meldungen.
 
 ## [0.82.111] – 2026-12-05
 
