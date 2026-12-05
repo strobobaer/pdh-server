@@ -676,7 +676,7 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 	for nid, pth := range visPaths {
 		paths[nid] = pth
 	}
-	data.Stock = h.partStockRows(ctx, id, paths)
+	data.Stock = h.partStockRows(ctx, sc, id, paths)
 	data.StockValue = formatEuro(p.StockQty * p.Price)
 	refSight := h.movesRefSightOrNone(r) // Vorgänge und Anlagen an Reservierungen, Bewegungen und Verwendung
 	data.Reservations = h.partReservations(r, refSight, id, paths)
@@ -873,13 +873,15 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 }
 
 // partStockRows: Bestand und Reservierung eines Teils je Lagerort; paths = Pfad je Ort (fremde
-// Orte als „Lagerort einer anderen Abteilung“, stockNodePath), sonst „nicht mehr aktiv“.
-func (h *Handler) partStockRows(ctx context.Context, id string, paths map[string]string) []PartStockRow {
+// Orte als „Lagerort einer anderen Abteilung“, stockNodePath), sonst „nicht mehr aktiv“. Die Kennung
+// (für das Etikett) nur an Orten, die die Person mit sc sieht – auch an nicht mehr aktiven.
+func (h *Handler) partStockRows(ctx context.Context, sc stockScope, id string, paths map[string]string) []PartStockRow {
 	rows, err := h.db.Query(ctx, `
-		SELECT COALESCE(st.storage_node_id, rv.storage_node_id)::text, COALESCE(st.qty, 0)::float8, COALESCE(rv.qty, 0)::float8
+		SELECT CASE WHEN `+stockNodeColVisibleSQL("COALESCE(st.storage_node_id, rv.storage_node_id)", 2)+` THEN COALESCE(st.storage_node_id, rv.storage_node_id)::text ELSE '' END,
+		       COALESCE(st.storage_node_id, rv.storage_node_id)::text, COALESCE(st.qty, 0)::float8, COALESCE(rv.qty, 0)::float8
 		FROM (SELECT storage_node_id, qty FROM spare_part_stock WHERE part_id = $1::uuid AND qty <> 0) st
 		FULL JOIN (SELECT storage_node_id, SUM(qty) AS qty FROM spare_part_reservations WHERE part_id = $1::uuid GROUP BY storage_node_id) rv
-		  ON rv.storage_node_id = st.storage_node_id`, id)
+		  ON rv.storage_node_id = st.storage_node_id`, id, sc.Arg())
 	if err != nil {
 		return nil
 	}
@@ -887,9 +889,10 @@ func (h *Handler) partStockRows(ctx context.Context, id string, paths map[string
 	var out []PartStockRow
 	for rows.Next() {
 		var s PartStockRow
+		var node string
 		var qty, res float64
-		if rows.Scan(&s.NodeID, &qty, &res) == nil {
-			s.Path, s.Qty = paths[s.NodeID], formatQty(qty)
+		if rows.Scan(&s.NodeID, &node, &qty, &res) == nil {
+			s.Path, s.Qty = paths[node], formatQty(qty)
 			if res > 0 {
 				s.Reserved = formatQty(res)
 			}
@@ -923,8 +926,8 @@ func friendlyPartError(err error) string {
 	return plainErr(err)
 }
 
-// plainErr: Fehler für die Anzeige auf den Lagerseiten. Der Kern schreibt klein („position 2 (…): nicht genug
-// bestand“), hier steht ein großer Anfang; Texte der Datenbank werden zum allgemeinen Satz.
+// plainErr: Fehler für die Anzeige auf den Lagerseiten. Der Kern fängt klein an („nicht genug Bestand
+// am Lagerort“), hier steht ein großer Anfang; Texte der Datenbank werden zum allgemeinen Satz.
 func plainErr(err error) string { return upperFirst(database.UserError(err).Error()) }
 
 func formFloat(r *http.Request, key string) (float64, error) {

@@ -93,8 +93,7 @@ func (h *Handler) mailTarget(w http.ResponseWriter, r *http.Request) (id, email,
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return "", "", "", false
 	}
-	_, editMaster, _, self := h.userAccess(r, id, string(u.Role))
-	if !self && !editMaster {
+	if id != getUser(r).ID && !h.mayManageAccount(r, id, string(u.Role)) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return "", "", "", false
 	}

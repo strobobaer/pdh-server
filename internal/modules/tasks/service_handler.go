@@ -198,8 +198,11 @@ func (h *Handler) UpdateStatus(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status, uid(r)); err != nil {
-		response.Error(w, 400, err.Error())
+	if err := h.svc.UpdateStatus(r.Context(), chi.URLParam(r, "id"), in.Status, uid(r)); errors.Is(err, ErrAlreadyClosed) {
+		response.Fail(w, http.StatusConflict, err)
+		return
+	} else if err != nil {
+		response.Fail(w, http.StatusBadRequest, err)
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": string(in.Status)})

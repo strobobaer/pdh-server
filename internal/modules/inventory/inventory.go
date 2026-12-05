@@ -398,7 +398,7 @@ func (r *Repository) bookMovementChecked(ctx context.Context, m *StockMovement) 
 		return err
 	}
 	if locked {
-		return fmt.Errorf("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
+		return fmt.Errorf("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 	if err := bookTx(ctx, tx, m); err != nil {
 		return err
@@ -440,7 +440,7 @@ func bookTx(ctx context.Context, tx pgx.Tx, m *StockMovement) error {
 		m.Qty = newQty - current
 	}
 	if m.NoNegative && newQty < 0 && newQty < current {
-		return fmt.Errorf("nicht genug bestand am lagerplatz (vorhanden: %s)", strconv.FormatFloat(current, 'f', -1, 64))
+		return fmt.Errorf("nicht genug Bestand am Lagerplatz (vorhanden: %s)", strconv.FormatFloat(current, 'f', -1, 64))
 	}
 	m.QtyAfter = newQty
 
@@ -702,7 +702,7 @@ func SetEventBus(b *addins.EventBus) { eventBus = b }
 
 func (s *Service) Book(ctx context.Context, in *BookMovementInput, userID string) (*StockMovement, error) {
 	if strings.TrimSpace(in.StorageNodeID) == "" {
-		return nil, fmt.Errorf("lagerort ist pflicht")
+		return nil, fmt.Errorf("Lagerort ist Pflicht")
 	}
 	in.PartID, in.StorageNodeID = normID(in.PartID), normID(in.StorageNodeID)
 	if err := checkMove(in); err != nil {
@@ -897,7 +897,7 @@ func updateInputFromForm(r *http.Request) UpdatePartInput {
 // assetAllowed: Anlage eines Teils setzen, ändern oder entfernen; schreibt die Ablehnung (false).
 func (h *Handler) assetAllowed(w http.ResponseWriter, r *http.Request, partID, oldInfra, newInfra string) bool {
 	if h.AssetAllowed == nil {
-		response.Error(w, 503, "die anlage eines teils ist über die schnittstelle nicht eingerichtet")
+		response.Error(w, 503, "die Anlage eines Teils ist über die Schnittstelle nicht eingerichtet")
 		return false
 	}
 	if code, msg := h.AssetAllowed(r, partID, oldInfra, newInfra); code != 0 {
@@ -1055,7 +1055,7 @@ func (h *Handler) Book(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.BookAllowed == nil {
-		response.Error(w, 503, "buchen über die schnittstelle ist nicht eingerichtet")
+		response.Error(w, 503, "buchen über die Schnittstelle ist nicht eingerichtet")
 		return
 	}
 	if code, msg := h.BookAllowed(r, &in); code != 0 {
@@ -1094,7 +1094,7 @@ func (h *Handler) GetMovements(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := h.movementTexts(r, movements); err != nil {
 		log.Error().Err(err).Str("component", "lager").Msg("vorgänge an lagerbewegungen")
-		response.Error(w, 500, "bewegungen nicht lesbar")
+		response.Error(w, 500, "Bewegungen nicht lesbar")
 		return
 	}
 	response.JSON(w, 200, movements)

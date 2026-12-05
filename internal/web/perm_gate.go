@@ -236,7 +236,7 @@ var gID = `/` + uuidRe
 const gateEverywhere = "@überall"
 
 const (
-	gAny  = `(?:/.*)?$`
+	gAny  = `(?s:/.*)?$`
 	gEnd  = `/?$`
 	apiV1 = `^/api/v1`
 	wPost = "POST"
@@ -311,13 +311,13 @@ var gateRules = []gateRule{
 	// ── Berechnete Werte (calc_values.go): lesen und Formel prüfen wie Import ansehen, schreiben wie Verbindung bearbeiten; Abteilung der Anlage im Handler ──
 	gr("GET", "import.read", "", false, `^/import/calc(?:/inputs)?$`),
 	gr(wPost, "import.read", "", false, `^/import/calc/check$`),
-	gr(wPost, "import.write", "", false, `^/import/calc/values(?:/.*)?$`),
+	gr(wPost, "import.write", "", false, `^/import/calc/values(?s:/.*)?$`),
 	// ── Explorer: Testschreiben/Senden wie Verbindung bearbeiten (Erkunden selbst: import/export.execute im Handler) ──
 	gr(wPost, "import.write", "", false, `^/import/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
 	gr(wPost, "export.write", "", false, `^/export/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
 	// ── Abgleich mit Fremdsystemen: löschen nur Bereichsadministrator, einrichten mit sync.edit ──
 	gr(wPost, permSyncAdmin, syncRef, false, `^/sync`+gID+`/delete-web$`),
-	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|test-dry|test-write|interval|template)-web$`),
+	gr(wPost, permSyncEdit, syncRef, false, `^/sync`+gID+`/(?:source|target|maps|comments|feedback|test-dry|test-write|interval|template)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/(?:arm|pause|run|retro-preview|retro)-web$`),
 	gr(wPost, permSyncRun, syncRef, false, `^/sync`+gID+`/outbox/[0-9]+/retry-web$`),
 	gr(wPost, permSyncEdit, "", false, `^/sync/new-web$`),
@@ -346,10 +346,14 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.admin", "", false, `^/maintenance/rules$`),
 	gr(wPost, "maintenance.edit", "", false, `^/maintenance/visits`+gID+`/(?:move|staff|reset)$`), // Plan-Recht prüft visitGuard
 	gr(wPost, "maintenance.edit", "maintenance_task", true, `^/maintenance/tasks`+gID+`/(?:start-web|edit-web)$`),
-	gr(wAll, "maintenance.edit", "", false, apiV1+`/maintenance/(?:plans|checklists|checklist-items)(?:/.*)?$`),
+	gr(wAll, "maintenance.edit", "maintenance_plan", false, apiV1+`/maintenance/plans`+gID+gAny), // wie der Plan-Editor: Abteilung des Plans
+	gr(wAll, "maintenance.edit", "", false, apiV1+`/maintenance/(?:plans|checklists|checklist-items)(?s:/.*)?$`),
 	gr(wPost, "maintenance.edit", "", false, apiV1+`/maintenance/tasks(?:/generate)?/?$`),
 	gr(wPost, "maintenance.complete", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/complete$`),
 	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/(?:due-date|start|steps|checklists|actions)`+gAny),
+	// Älteres Checklisten-Modul (Seite „Checklisten-Vorlagen“): Protokoll am Auftrag, sonst Vorlagen
+	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/checklists/task`+gID+gAny),
+	gr(wAll, "maintenance.edit", "", false, apiV1+`/checklists`+gAny),
 	// ── Aufgaben und Projekte ──
 	gr(wPost, "tasks.edit", "", false, apiV1+`/tasks/?$`),
 	gr(wAll, "tasks.edit", "task", true, apiV1+`/tasks`+gID+`/(?:edit|status|resolve|actions)`+gAny),
@@ -372,14 +376,14 @@ var gateRules = []gateRule{
 	gr(wPost, permITCategories, "", false, `^/it/categories(?:/[a-z0-9-]+(?:/active)?)?$`),
 	// ── Lager und Lagerorte (Stammdaten) ──
 	gr(wPost, "inventory.create", "", false, `^(?:/api/v1)?/inventory/?$`),
-	gr(wPost, "inventory.edit", "", false, apiV1+`/inventory/(?:fields|field-sets)(?:/.*)?$`),
+	gr(wPost, "inventory.edit", "", false, apiV1+`/inventory/(?:fields|field-sets)(?s:/.*)?$`),
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
 	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`), // Umbuchen: je Position und Ort prüft der Handler
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
-	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?:/.*)?$`),
-	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?:/.*)?$`), // Seiten (stock_stocktake.go)
+	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?s:/.*)?$`),
+	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?s:/.*)?$`), // Seiten (stock_stocktake.go)
 	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
 	// Elternknotens (wie StorageAddChild); oberster Ort entsteht dort immer ohne Abteilung → Recht
 	// überall. In der Oberfläche prüfen die Handler selbst (Meldung im Formular statt JSON).
@@ -390,6 +394,21 @@ var gateRules = []gateRule{
 	// ── Hersteller & Lieferanten über die Schnittstelle ──
 	gr(wPost, "directory.edit", "", false, apiV1+`/directory/?$`),
 	gr(wPost, "directory.edit", "business_partner", false, apiV1+`/directory`+gID+gEnd),
+	// ── Benutzer über die Schnittstelle: Rang und Admin-Rolle prüft der Handler (api_guard.go) ──
+	gr(wPost, "system.manage_users", "", false, apiV1+`/users/register$`),
+	gr("DELETE", "system.manage_users", "", false, apiV1+`/users/[^/]+/?$`),
+	// ── Infrastruktur über die Schnittstelle: ändern in der Abteilung des Elements, beim Anlegen prüft
+	// der Handler das übergeordnete Element (api_guard.go) ──
+	gr(wPost, "infrastructure.edit", "", false, apiV1+`/infrastructure/?$`),
+	gr(wPost, "infrastructure.edit", "infrastructure", false, apiV1+`/infrastructure`+gID+gEnd),
+	// ── Kostenstellen über die Schnittstelle: anlegen, ändern und deaktivieren wie in den Stammdaten
+	// (seit 0.82.110 auch das Anlegen; die Auswahl „Kostenstelle“ zeigt „Neu“ nur mit dem Recht). Ersatzrecht
+	// system.manage_roles über gateAltPerms – wie die Anzeige CanCostCenters (handler.go) ──
+	gr(wPost, permCostCenters, "", false, apiV1+`/costcenters/?$`),
+	gr("POST DELETE", permCostCenters, "", false, apiV1+`/costcenters/[^/]+/?$`),
+	// ── Schichten über die Schnittstelle (Abwesenheit beantragen prüft der Handler) ──
+	gr(wPost, "absences.approve", "", false, apiV1+`/shifts/absences/[^/]+/approve$`),
+	gr(wAll, "shifts.edit", "", false, apiV1+`/shifts/(?:models|assign|patterns|plans|teams)(?s:/.*)?$`),
 	// ── Energiedaten: Messstellen anlegen und ändern mit energy.edit (Anlage bzw. Datensatz prüft der Handler) ──
 	gr(wPost, permEnergyEdit, "", false, `^/energy/meters/save-web$`),
 	gr(wPost, permEnergyThresholds, meterRef, false, `^/energy/meters`+gID+`/thresholds/save-web$`),
@@ -429,8 +448,11 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.reopen", "maintenance_task", false, `^/records/maintenance_task`+gID+`/reopen$`),
 	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
 	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
+	// ── Erledigte Störung oder Aufgabe wieder öffnen (record_open_again.go): wie der Status am Ticket ──
+	gr(wPost, "faults.edit", "fault", true, `^/records/fault`+gID+`/open-again$`),
+	gr(wPost, "tasks.edit", "task", true, `^/records/task`+gID+`/open-again$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
-	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
+	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?s:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)
 	// ── KI-Zugang: je Art des Vorschlags eine Route mit ihrem Recht – Feldsatz anlegen (mcp_fieldsets.go),
 	// Zuordnungsliste eines Abgleichs übernehmen (mcp_syncmap_page.go). Die Handler lehnen die andere Art
@@ -452,6 +474,10 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 		}
 		g, perm, refType, id, hit := matchGate(r.Method, r.URL.Path)
 		if !hit {
+			if !apiV1WriteOpen(r.Method, r.URL.Path) { // Schnittstelle: ohne Regel nur die genannten offenen Wege
+				uuidPathNotFound(w, r)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -525,8 +551,9 @@ func gateDeny(w http.ResponseWriter, r *http.Request, jsonMsg, textMsg string) {
 // gateAltPerms: Rechte, die ein Gate-Recht ersetzen (eines von beiden genügt). Nur für
 // Regeln ohne Datensatz-ID – die Abteilungsprüfung danach gilt dem Gate-Recht.
 var gateAltPerms = map[string][]string{
-	permCerts: {permCertsAdmin}, // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
-	permSNMP:  {permSNMPAdmin},  // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
+	permCerts:       {permCertsAdmin},        // Bereichsadministrator der Zertifikate darf auch alles andere der Karte
+	permSNMP:        {permSNMPAdmin},         // ebenso: Bereichsadministrator der SNMP-Zugangsprofile
+	permCostCenters: {"system.manage_roles"}, // wie canManageCostCenters
 }
 
 // gatePermOK: hat jemand das Gate-Recht oder eines seiner Ersatzrechte?

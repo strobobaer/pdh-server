@@ -214,7 +214,7 @@ func TestAppWorkActions(t *testing.T) {
 		// Text wird Maßnahme, Abschluss scheitert am Material: Maßnahme bleibt (wie Assistent)
 		rec, m = e.post("/api/app/v1/work/fault/"+fid+"/finish", map[string]any{"text": " fertig "}, "")
 		e.wantCode(rec, m, 422, "app_invalid_input")
-		if !strings.Contains(m["error"].(string), "ersatzteile") || actions() != 1 {
+		if !strings.Contains(m["error"].(string), "Ersatzteile") || actions() != 1 {
 			t.Errorf("meldung: %v, maßnahmen %d", m["error"], actions())
 		}
 		// erneuter Versuch mit demselben Text: keine zweite Maßnahme

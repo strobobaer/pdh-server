@@ -399,7 +399,7 @@ func (h *Handler) mcpSyncMapPropose(r *http.Request, raw json.RawMessage) (strin
 	state, _ := syncStateLabel(p.State)
 	return mcpSyncJSON(map[string]any{"proposal_id": id, "link": h.publicBaseURL(r) + "/ki-vorschlag/" + id, "valid_days": 7,
 		"new_assets": len(prop.Assets), "changed_numbers": len(prop.Entries), "unchanged": prop.Unchanged, "profile_state": state,
-		"note": "Nur ein Vorschlag – noch ist nichts geändert. Eine Person mit „Abgleich einrichten“ am Profil (für Anlagen zusätzlich „Infrastruktur bearbeiten“) öffnet den Link und übernimmt ihn. Danach ist das Profil wieder ein Entwurf und muss neu getestet werden."})
+		"note": "Nur ein Vorschlag – noch ist nichts geändert. Eine Person mit „Abgleich einrichten“ am Profil (für Anlagen zusätzlich „Infrastruktur bearbeiten“) öffnet ihn (Link oder im PDH Verwaltung → KI-Vorschläge) und übernimmt ihn. Danach ist das Profil wieder ein Entwurf und muss neu getestet werden."})
 }
 
 func syncCountAssets(n int) string {

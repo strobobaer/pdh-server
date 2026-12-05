@@ -270,11 +270,10 @@ Registrierte Routen:
 GET  /health
 
 POST /api/v1/users/login
-POST /api/v1/users/register   (nur mit Berechtigung system.manage_users)
-GET  /api/v1/users/
-GET  /api/v1/users/{id}
-PUT  /api/v1/users/{id}
-DEL  /api/v1/users/{id}
+POST /api/v1/users/register   (nur mit Berechtigung system.manage_users, nur Rollen unter der eigenen)
+GET  /api/v1/users/           (nur mit Berechtigung system.manage_users)
+GET  /api/v1/users/{id}       (eigenes Konto; andere nur mit system.manage_users)
+DEL  /api/v1/users/{id}       (deaktivieren; nur mit system.manage_users, nur niedrigerer Rang)
 
 /api/v1/storage
 /api/v1/shifts
@@ -294,6 +293,9 @@ Geschuetzte Endpunkte erwarten einen Bearer-Token:
 ```bash
 curl -H "Authorization: Bearer <TOKEN>" http://localhost:8090/api/v1/users/
 ```
+
+Konten bearbeiten (Rolle, Kartennummer, Vorgesetzter) geht nur in der Oberfläche; die
+Kartennummer steht in keiner Antwort.
 
 `/api/v1/inventory` und `/api/v1/storage` lesen nur Benutzer mit einem Lager-Recht
 (sonst `403`) und nur, was sie auch auf den Lagerseiten sehen: Teile und Lagerorte

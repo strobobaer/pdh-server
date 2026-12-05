@@ -45,7 +45,7 @@ var reservationKinds = map[string]reservationKind{
 func kindOf(kind string) (reservationKind, error) {
 	k, ok := reservationKinds[kind]
 	if !ok {
-		return k, fmt.Errorf("unbekannte vorgangsart %q", kind)
+		return k, fmt.Errorf("unbekannte Vorgangsart %q", kind)
 	}
 	return k, nil
 }
@@ -78,10 +78,10 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 	}
 	partID, storageNodeID = normID(partID), normID(storageNodeID)
 	if partID == "" || storageNodeID == "" {
-		return "", errors.New("ersatzteil und lagerort sind pflicht")
+		return "", errors.New("Ersatzteil und Lagerort sind Pflicht")
 	}
 	if qty <= 0 {
-		return "", errors.New("menge muss größer als 0 sein")
+		return "", errors.New("Menge muss größer als 0 sein")
 	}
 	if err := checkQty(qty); err != nil {
 		return "", err
@@ -106,7 +106,7 @@ func (s *Service) Reserve(ctx context.Context, kind, refID, partID, storageNodeI
 		return "", err
 	}
 	if locked {
-		return "", errors.New("dieser lagerort ist aktuell durch eine laufende inventur gesperrt")
+		return "", errors.New("dieser Lagerort ist aktuell durch eine laufende Inventur gesperrt")
 	}
 
 	id, m, err := reserveTx(ctx, tx, in, userID)
@@ -152,7 +152,7 @@ func (s *Service) ReturnReservation(ctx context.Context, kind, refID, id string,
 	var cur float64
 	if err := tx.QueryRow(ctx, `SELECT qty::float8 FROM `+k.table+` WHERE id=$1::uuid AND `+k.refCol+`=$2::uuid FOR UPDATE`, id, refID).Scan(&cur); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, errors.New("reservierung nicht gefunden")
+			return 0, errors.New("Reservierung nicht gefunden")
 		}
 		return 0, err
 	}
@@ -219,7 +219,7 @@ func (s *Service) ConsumeReservation(ctx context.Context, kind, refID, id string
 		return err
 	}
 	if tag.RowsAffected() != 1 {
-		return errors.New("reservierung nicht gefunden")
+		return errors.New("Reservierung nicht gefunden")
 	}
 	if _, err := tx.Exec(ctx, `UPDATE stock_movements SET type = CASE type WHEN 'reserve' THEN 'out'::stock_movement_type ELSE 'in'::stock_movement_type END,
 			notes = CASE WHEN COALESCE(notes,'') = '' THEN 'aus Reservierung' ELSE notes || ' · aus Reservierung' END

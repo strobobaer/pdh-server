@@ -34,7 +34,7 @@
   <a class="rec-tab" data-tab="work" href="?tab=work"><i class="ti ti-briefcase"></i> Zuständigkeiten <b>{{len .Responsibilities}}</b>{{if .BrokerWaitingCount}} <b style="background:var(--amber);color:#111" title="wartet auf Zuweisung (als Broker)">{{.BrokerWaitingCount}}</b>{{end}}</a>
   {{if .CanPermissions}}<a class="rec-tab" data-tab="perms" href="?tab=perms"><i class="ti ti-shield-lock"></i> Einzelrechte</a>{{end}}
   {{if .IsSelf}}<a class="rec-tab" data-tab="account" href="?tab=account"><i class="ti ti-plug-connected"></i> Konto & Dienste</a>{{end}}
-  <a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>
+  {{if .CanFields}}<a class="rec-tab" data-tab="fields" href="?tab=fields"><i class="ti ti-forms"></i> Feldsätze</a>{{end}}
   <a class="rec-tab" data-tab="history" href="?tab=history"><i class="ti ti-history"></i> Historie</a>
 </div>
 
@@ -135,16 +135,21 @@
 <div class="rec-pane" data-pane="master">
   <form class="card rec-form" method="post" action="/users/{{$u.ID}}/master" enctype="multipart/form-data" autocomplete="off">
     <input type="hidden" name="core_submitted" value="1">
-    <input type="hidden" name="username" value="{{$u.Username}}">
+    {{if .CanAccount}}<input type="hidden" name="username" value="{{$u.Username}}">{{end}}
 
     <div class="rec-sec" style="margin-top:0">Person</div>
     <div class="cols">
       <div class="form-group"><label class="form-label">Vorname *</label><input name="first_name" class="form-input" value="{{$u.FirstName}}" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Nachname *</label><input name="last_name" class="form-input" value="{{$u.LastName}}" required maxlength="100"></div>
       <div class="form-group"><label class="form-label">Benutzername</label><input class="form-input" value="{{$u.Username}}" disabled title="nicht änderbar"></div>
-      <div class="form-group"><label class="form-label">E-Mail *</label><input type="email" name="email" class="form-input" value="{{$u.Email}}" required maxlength="255"></div>
+      {{if .CanAccount}}<div class="form-group"><label class="form-label">E-Mail *</label><input type="email" name="email" class="form-input" value="{{$u.Email}}" required maxlength="255"></div>
+      {{else}}<div class="form-group"><label class="form-label" for="ud-email-ro">E-Mail</label><input id="ud-email-ro" class="form-input" value="{{$u.Email}}" disabled></div>
+      <div class="form-group"><label class="form-label" for="ud-role-ro">Rolle</label><input id="ud-role-ro" class="form-input" value="{{$u.RoleLabel}}" disabled></div>{{end}}
     </div>
 
+    {{if not .CanAccount}}<p class="rec-sub" style="margin:0 0 var(--sp-2)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise."}}</p>{{end}}
+
+    {{if .CanAccount}}
     <div class="rec-sec">Anmeldung & Rolle</div>
     <div class="cols">
       <div class="form-group"><label class="form-label">Rolle</label>
@@ -176,7 +181,7 @@
       <div class="form-group"><label class="form-label">RFID-Karte</label><input name="rfid_uid" class="form-input" value="{{$u.RFIDUID}}"></div>
     </div>
     <label style="font-size:13px;display:flex;gap:8px;align-items:center;margin-bottom:6px"><input type="checkbox" name="is_system_user" id="ud-system-user" {{if $u.IsSystemUser}}checked{{end}} onchange="var t=document.getElementById('ud-terminal-loc'); if(t) t.style.display=this.checked?'':'none'"> Systemnutzer (Terminal, bleibt dauerhaft angemeldet)</label>
-    {{if .CanBroker}}<div id="ud-terminal-loc" style="{{if not $u.IsSystemUser}}display:none;{{end}}margin:4px 0 10px">
+    <div id="ud-terminal-loc" style="{{if not $u.IsSystemUser}}display:none;{{end}}margin:4px 0 10px">
       {{template "infra-tree-picker" (dict "TargetID" "ud-terminal-infra" "SelectedLabelID" "ud-terminal-infra-label" "Label" "Standort des Terminals" "Name" "terminal_infrastructure_id" "Value" $m.TerminalInfraID "SelectedLabel" $m.TerminalInfraPath)}}
       <label class="form-label" style="margin-top:8px" for="ud-leitstand">{{t "Leitstand"}}</label>
       <select class="form-input" id="ud-leitstand" name="leitstand_id">
@@ -293,16 +298,20 @@
         });
       })();
       </script>
-    </div>{{end}}
+    </div>
+    {{end}}
 
     <div class="rec-sec">Organisation</div>
     <div class="cols">
+      {{if .CanAccount}}
       <div class="form-group"><label class="form-label">Personalnummer</label><input name="personnel_no" class="form-input" value="{{$m.PersonnelNo}}" maxlength="50"></div>
       <div class="form-group"><label class="form-label">Funktion / Stelle</label><input name="job_title" class="form-input" value="{{$m.JobTitle}}" maxlength="100" placeholder="z. B. Instandhalter Elektrik"></div>
+      {{end}}
       <div class="form-group"><label class="form-label">Abteilung</label>
-        <select name="department" class="form-input"><option value="">– keine –</option>{{$hasDep := false}}{{range .Departments}}<option value="{{.}}" {{if eq . $u.Department}}selected{{$hasDep = true}}{{end}}>{{.}}</option>{{end}}{{if and $u.Department (not $hasDep)}}<option value="{{$u.Department}}" selected>{{$u.Department}}</option>{{end}}</select></div>
+        <select name="department" class="form-input">{{if or .CanAccount (not $u.Department)}}<option value="">– keine –</option>{{end}}{{$hasDep := false}}{{range .Departments}}<option value="{{.}}" {{if eq . $u.Department}}selected{{$hasDep = true}}{{end}}>{{.}}</option>{{end}}{{if and $u.Department (not $hasDep)}}<option value="{{$u.Department}}" selected>{{$u.Department}}</option>{{end}}</select></div>
       <div class="form-group"><label class="form-label">Vorgesetzte/r</label>
         <select name="manager_id" class="form-input"><option value="">– keine/r –</option>{{range .ManagerOptions}}{{if ne .ID $u.ID}}<option value="{{.ID}}" {{if eq .ID $u.ManagerID}}selected{{end}}>{{.Name}}</option>{{end}}{{end}}</select></div>
+      {{if .CanAccount}}
       <div class="form-group"><label class="form-label">Arbeitsort / Standort</label><input name="work_location" class="form-input" value="{{$m.WorkLocation}}" maxlength="150"></div>
       <div class="form-group"><label class="form-label">Sprache</label>
         <select name="language" class="form-input">{{$known := false}}{{range langs}}<option value="{{.Code}}" {{if eq .Code $m.Language}}selected{{$known = true}}{{end}}>{{.Name}}</option>{{end}}{{if and $m.Language (not $known)}}<option value="{{$m.Language}}" selected>{{$m.Language}}</option>{{end}}</select>
@@ -314,8 +323,9 @@
         <div class="rec-sub" style="margin-top:3px">{{t "Übersetzt Oberfläche und Inhalte (Titel, Beschreibungen, Kommentare, Chat) live in die gewählte Sprache. Die Texte gehen dafür an den Übersetzungsdienst (DeepL oder Copilot)."}}</div></div>
       <div class="form-group"><label class="form-label">Eintritt</label><input type="date" name="entry_date" class="form-input" value="{{$m.EntryDate}}"></div>
       <div class="form-group"><label class="form-label">Austritt</label><input type="date" name="exit_date" class="form-input" value="{{$m.ExitDate}}"></div>
+      {{end}}
     </div>
-    {{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "user-cost-center" "Value" $m.CostCenterID)}}
+    {{if .CanAccount}}{{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "user-cost-center" "Value" $m.CostCenterID)}}{{end}}
 
     <div class="rec-sec">Erreichbarkeit (dienstlich)</div>
     <div class="cols">
@@ -325,6 +335,7 @@
     </div>
 
     <div class="rec-sec">Qualifikationen (Schichtplan)</div>
+    <input type="hidden" name="duties_submitted" value="1">
     <div class="cols">
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="shift_leader" {{if $u.ShiftLeader}}checked{{end}}> Schichtführer</label>
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="on_call_duty" {{if $u.OnCallDuty}}checked{{end}}> Bereitschaft</label>
@@ -335,7 +346,7 @@
     </div>
 
     <div class="rec-sec">Broker-Funktion</div>
-    {{if .CanBroker}}
+    {{if .CanAccount}}
     <p class="rec-sub" style="margin-bottom:8px">Im Leitstand angelegte Vorgänge werden nicht zugewiesen, sondern gehen an alle Broker des Typs – jeder erhält eine Chat-Nachricht mit dem Vorgang und übernimmt oder verteilt ihn.</p>
     <div class="cols">
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="broker_tickets" {{if $m.BrokerTickets}}checked{{end}}> Broker für Tickets</label>
@@ -347,7 +358,7 @@
     <p class="rec-sub">Tickets: {{if $m.BrokerTickets}}ja{{else}}nein{{end}} · Störungen: {{if $m.BrokerFaults}}ja{{else}}nein{{end}} · Aufgaben: {{if $m.BrokerTasks}}ja{{else}}nein{{end}} · Wartungen: {{if $m.BrokerMaintenance}}ja{{else}}nein{{end}} – Vergabe durch die Benutzerverwaltung.</p>
     {{end}}
 
-    <div class="form-group" style="margin-top:12px"><label class="form-label">Notizen (dienstlich)</label><textarea name="notes" class="form-input" rows="3">{{$m.Notes}}</textarea></div>
+    {{if .CanAccount}}<div class="form-group" style="margin-top:12px"><label class="form-label">Notizen (dienstlich)</label><textarea name="notes" class="form-input" rows="3">{{$m.Notes}}</textarea></div>{{end}}
     <div style="display:flex;justify-content:flex-end;gap:8px">
       <a class="btn" href="?tab=overview">Abbrechen</a>
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
@@ -368,7 +379,7 @@
     </div>
   </div>
   {{end}}
-  <form class="card rec-form" method="post" action="/users/{{$u.ID}}/groups" style="margin-top:12px">
+  {{if .CanAccount}}<form class="card rec-form" method="post" action="/users/{{$u.ID}}/groups" style="margin-top:12px">
     <div class="rec-sec" style="margin-top:0">Gruppen</div>
     {{if .AllGroups}}
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:4px 12px">
@@ -377,7 +388,7 @@
     </div>
     <div style="display:flex;justify-content:flex-end;margin-top:8px"><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Gruppen speichern</button></div>
     {{else}}<p class="rec-sub">Noch keine Gruppen angelegt{{if .CanManageUsers}} – unter <a href="/admin/org-units#groups" style="color:var(--accent)">Abteilungen &amp; Gruppen</a>{{end}}.</p>{{end}}
-  </form>
+  </form>{{end}}
 </div>
 {{end}}
 
@@ -583,9 +594,9 @@
 {{end}}
 
 <!-- ── Feldsätze ── -->
-<div class="rec-pane" data-pane="fields">
+{{if .CanFields}}<div class="rec-pane" data-pane="fields">
   <div class="card">{{template "record-fields-slot" (dict "Module" "user" "ID" $u.ID)}}</div>
-</div>
+</div>{{end}}
 
 <!-- ── Historie ── -->
 <div class="rec-pane" data-pane="history">{{template "record-history-slot" (dict "Module" "user" "ID" $u.ID)}}</div>

@@ -32,7 +32,7 @@ var archiveGuardPaths = []struct {
 	{regexp.MustCompile(`^/assignments/([a-z_]+)/` + uuidRe + `$`), ""},
 	{regexp.MustCompile(`^/work/([a-z_]+)/` + uuidRe + `/move$`), ""},
 	{regexp.MustCompile(`^/planner/maintenance/` + uuidRe + `$`), "maintenance_task"},
-	{regexp.MustCompile(`^/checklists/task/` + uuidRe + `(?:/.*)?$`), "maintenance_task"},
+	{regexp.MustCompile(`^/checklists/task/` + uuidRe + `(?s:/.*)?$`), "maintenance_task"},
 }
 
 // archiveReopenRe: Zurückholen aus dem Archiv – der einzige Schreibweg, der an einem

@@ -307,7 +307,13 @@ func (s *Service) SetRecordImage(ctx context.Context, refType, refID, id string)
 
 // Handler
 
-type Handler struct{ svc *Service }
+type Handler struct {
+	svc *Service
+	// WriteAllowed: darf die Person Dateien an diesen Datensatz hängen und sein Bild wählen? status 0 = ja.
+	// Gesetzt von internal/web; ohne Prüfer wird abgelehnt. refType und refID werden Teil des
+	// Dateipfads – der Prüfer lässt nur bekannte Arten und UUIDs zu.
+	WriteAllowed func(r *http.Request, refType, refID string) (status int, msg string)
+}
 
 func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 
@@ -321,9 +327,25 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	return r
 }
 
+// writable beantwortet die Anfrage selbst, wenn die Person an diesem Datensatz nichts ändern darf.
+func (h *Handler) writable(w http.ResponseWriter, r *http.Request, refType, refID string) bool {
+	code, msg := http.StatusForbidden, "keine berechtigung"
+	if h.WriteAllowed != nil {
+		code, msg = h.WriteAllowed(r, refType, refID)
+	}
+	if code != 0 {
+		response.Error(w, code, msg)
+		return false
+	}
+	return true
+}
+
 func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 	refType := chi.URLParam(r, "refType")
 	refID := chi.URLParam(r, "refID")
+	if !h.writable(w, r, refType, refID) {
+		return
+	}
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
 	files, err := h.svc.Upload(r.Context(), refType, refID, userID, r)
 	if err != nil {
@@ -349,7 +371,11 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SetRecordImage(w http.ResponseWriter, r *http.Request) {
-	if err := h.svc.SetRecordImage(r.Context(), chi.URLParam(r, "refType"), chi.URLParam(r, "refID"), chi.URLParam(r, "id")); err != nil {
+	refType, refID := chi.URLParam(r, "refType"), chi.URLParam(r, "refID")
+	if !h.writable(w, r, refType, refID) {
+		return
+	}
+	if err := h.svc.SetRecordImage(r.Context(), refType, refID, chi.URLParam(r, "id")); err != nil {
 		response.Error(w, 400, err.Error())
 		return
 	}

@@ -84,22 +84,25 @@
 </div>
 
 {{if .Notice}}<div class="card" role="status" style="margin-bottom:14px;border-color:var(--green)"><i class="ti ti-circle-check" style="color:var(--green)"></i> {{.Notice}}</div>{{end}}
+{{if .BackKI}}<p style="margin:0 0 var(--sp-3)"><a class="btn btn-small" href="/ki-vorschlaege"><i class="ti ti-arrow-left"></i> {{t "Zu den KI-Vorschlägen"}}</a></p>{{end}}
 {{if .Err}}<div class="card" role="alert" style="margin-bottom:14px;border-color:var(--red);color:var(--red)"><i class="ti ti-alert-circle"></i> {{.Err}}</div>{{end}}
-{{if and .ReadErr (or (eq .Tab "source") (eq .Tab "maps") (eq .Tab "comments"))}}<div class="sy-warn" role="alert"><i class="ti ti-plug-connected-x"></i> <span>Die Fremddatenbank ist gerade nicht lesbar: {{.ReadErr}}. Gespeichertes wird angezeigt, ändern geht erst wieder mit Verbindung.</span></div>{{end}}
+{{if and .ReadErr (or (eq .Tab "source") (eq .Tab "maps") (eq .Tab "comments") (eq .Tab "feedback"))}}<div class="sy-warn" role="alert"><i class="ti ti-plug-connected-x"></i> <span>Die Fremddatenbank ist gerade nicht lesbar: {{.ReadErr}}. Gespeichertes wird angezeigt, ändern geht erst wieder mit Verbindung.</span></div>{{end}}
 
 <div class="rec-tabs sy-steps" role="tablist" aria-label="Schritte der Einrichtung">
   <a class="rec-tab{{if eq .Tab "source"}} active{{end}}" href="/sync/{{$p.ID}}?tab=source" role="tab" aria-selected="{{if eq .Tab "source"}}true{{else}}false{{end}}"><span class="sy-step-no">1</span> Quelle</a>
   <a class="rec-tab{{if eq .Tab "target"}} active{{end}}" href="/sync/{{$p.ID}}?tab=target" role="tab" aria-selected="{{if eq .Tab "target"}}true{{else}}false{{end}}"><span class="sy-step-no">2</span> Ziel</a>
   <a class="rec-tab{{if eq .Tab "maps"}} active{{end}}" href="/sync/{{$p.ID}}?tab=maps" role="tab" aria-selected="{{if eq .Tab "maps"}}true{{else}}false{{end}}"><span class="sy-step-no">3</span> Zuordnungen{{if .MissingRequired}} <b style="background:var(--amber);color:#fff">!</b>{{end}}</a>
   <a class="rec-tab{{if eq .Tab "comments"}} active{{end}}" href="/sync/{{$p.ID}}?tab=comments" role="tab" aria-selected="{{if eq .Tab "comments"}}true{{else}}false{{end}}"><span class="sy-step-no">4</span> {{t "Kommentare"}}</a>
-  <a class="rec-tab{{if eq .Tab "test"}} active{{end}}" href="/sync/{{$p.ID}}?tab=test" role="tab" aria-selected="{{if eq .Tab "test"}}true{{else}}false{{end}}"><span class="sy-step-no">5</span> Test</a>
-  <a class="rec-tab{{if eq .Tab "ops"}} active{{end}}" href="/sync/{{$p.ID}}?tab=ops" role="tab" aria-selected="{{if eq .Tab "ops"}}true{{else}}false{{end}}"><span class="sy-step-no">6</span> Betrieb</a>
+  <a class="rec-tab{{if eq .Tab "feedback"}} active{{end}}" href="/sync/{{$p.ID}}?tab=feedback" role="tab" aria-selected="{{if eq .Tab "feedback"}}true{{else}}false{{end}}"><span class="sy-step-no">5</span> {{t "Rückmeldung"}}</a>
+  <a class="rec-tab{{if eq .Tab "test"}} active{{end}}" href="/sync/{{$p.ID}}?tab=test" role="tab" aria-selected="{{if eq .Tab "test"}}true{{else}}false{{end}}"><span class="sy-step-no">6</span> Test</a>
+  <a class="rec-tab{{if eq .Tab "ops"}} active{{end}}" href="/sync/{{$p.ID}}?tab=ops" role="tab" aria-selected="{{if eq .Tab "ops"}}true{{else}}false{{end}}"><span class="sy-step-no">7</span> Betrieb</a>
 </div>
 
 {{if eq .Tab "source"}}{{template "sync-source" .}}{{end}}
 {{if eq .Tab "target"}}{{template "sync-target" .}}{{end}}
 {{if eq .Tab "maps"}}{{template "sync-maps" .}}{{end}}
 {{if eq .Tab "comments"}}{{template "sync-comments" .}}{{end}}
+{{if eq .Tab "feedback"}}{{template "sync-feedback" .}}{{end}}
 {{if eq .Tab "test"}}{{template "sync-test" .}}{{end}}
 {{if eq .Tab "ops"}}{{template "sync-ops" .}}{{end}}
 {{end}}

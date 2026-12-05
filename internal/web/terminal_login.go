@@ -4,11 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
-
-	"golang.org/x/crypto/bcrypt"
 
 	"pdh/internal/core/users"
 )
@@ -40,19 +37,6 @@ func loginKindAllowed(s terminalLoginSettings, kind string) bool {
 }
 
 func loginFieldLen(s string) int { return utf8.RuneCountInString(s) }
-
-var (
-	dummyHashOnce sync.Once
-	dummyHash     []byte
-)
-
-// dummyLoginHash: fester Hash (Kosten wie bei echten Passwörtern) für den Scheinvergleich bei unbekanntem Benutzer.
-func dummyLoginHash() []byte {
-	dummyHashOnce.Do(func() {
-		dummyHash, _ = bcrypt.GenerateFromPassword([]byte("pdh-terminal-dummy"), bcrypt.DefaultCost)
-	})
-	return dummyHash
-}
 
 // TerminalLogin: POST /terminal/login
 // {"kind":"card_pin","card":"…","pin":"…"} | {"kind":"card_only","card":"…"} |
@@ -117,14 +101,14 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 		u, err := h.users.GetByIdentifier(r.Context(), user)
 		switch {
 		case err == nil:
-			if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) == nil {
+			if users.VerifyPassword(u.PasswordHash, in.Password) { // Konto ohne Passwort: nie, gleiche Dauer
 				p = u
 			}
 		default:
-			// Unbekannter Benutzer: trotzdem ein bcrypt-Vergleich, damit die Antwortzeit
-			// nichts über die Existenz des Benutzers verrät. Nur echte DB-Fehler loggen;
+			// Unbekannter Benutzer: trotzdem ein bcrypt-Vergleich (VerifyPassword), damit die
+			// Antwortzeit nichts über die Existenz des Benutzers verrät. Nur echte DB-Fehler loggen;
 			// die Antwort bleibt in jedem Fall "Anmeldung fehlgeschlagen".
-			_ = bcrypt.CompareHashAndPassword(dummyLoginHash(), []byte(in.Password))
+			users.VerifyPassword("", in.Password)
 			if !isNoRows(err) {
 				componentLog("terminal").Error().Err(err).Msg("benutzer nachschlagen")
 			}

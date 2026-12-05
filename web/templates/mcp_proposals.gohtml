@@ -1,0 +1,43 @@
+{{template "base" .}}
+{{define "content"}}
+{{/* KI-Zugang (MCP): Liste der Vorschläge, die die Person ansehen darf (mcp_proposals.go). Vorlage Liste.
+     Nur Gestaltungswerte aus tokens.css. Am Handy steht der Knopf unter den Angaben. */}}
+<style>
+.kil{display:flex;flex-direction:column;gap:var(--sp-4);max-width:980px}
+.kil h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
+.kil-note{font-size:var(--fs-sm);color:var(--muted);margin:0}
+.kil-note a{color:var(--accent);text-decoration:underline}
+.kil-msg{border:1px solid var(--border);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);background:var(--bg2)}
+.kil-msg.err{border-color:var(--err);background:var(--err-soft)}
+.kil .list-tabs{margin:0}
+.kil-row{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-3);align-items:center;padding:var(--sp-3) 0;border-bottom:1px solid var(--border)}
+.kil-row:last-child{border-bottom:0}
+.kil-main{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:var(--sp-1);overflow-wrap:anywhere}
+.kil-main span{font-size:var(--fs-sm);color:var(--muted)}
+.kil-main .ok{color:var(--ok)}
+</style>
+<div class="kil">
+  <h1><i class="ti ti-sparkles"></i> {{t "KI-Vorschläge"}}</h1>
+  <p class="kil-note">{{t "Vorschläge, die KI-Werkzeuge über den KI-Zugang gemacht haben: deine eigenen und die, die du übernehmen darfst. Geändert wird erst etwas, wenn ein Mensch den Vorschlag öffnet und übernimmt."}}{{if .CanAccess}} <a href="/mcp-zugang">{{t "Zum KI-Zugang (MCP)"}}</a>{{end}}</p>
+  {{if .Msg}}<div class="kil-msg" role="status"><i class="ti ti-check"></i> {{.Msg}}</div>{{end}}
+  {{if .Gone}}<div class="kil-msg" role="status"><i class="ti ti-info-circle"></i> {{t "Diesen Vorschlag gibt es nicht mehr."}}</div>{{end}}
+  {{if .ReadErr}}<div class="kil-msg err" role="alert"><i class="ti ti-alert-circle"></i> {{t "Die KI-Vorschläge sind gerade nicht lesbar – bitte später noch einmal öffnen."}}</div>
+  {{else}}
+  {{template "list-tabs" .Tabs}}
+  <section class="card">
+    {{range .Items}}
+    <div class="kil-row">
+      <div class="kil-main"><b>{{.Summary}}</b>
+        <span>{{if eq .Kind "sync_map"}}{{t "Zuordnungsliste"}}{{else if eq .Kind "fieldset"}}{{t "Feldsatz"}}{{else}}{{.Kind}}{{end}} · {{t "vorgeschlagen von"}} {{if .OwnerName}}{{.OwnerName}}{{else}}{{t "gelöschte Person"}}{{end}} · {{.Created.Local.Format "02.01.2006 15:04"}}</span>
+        {{if eq .State "applied"}}<span class="ok"><i class="ti ti-check"></i> {{t "übernommen"}}{{if .AppliedByName}}: {{.AppliedByName}}{{end}} · {{.AppliedAt.Local.Format "02.01.2006 15:04"}}</span>
+        {{else if eq .State "expired"}}<span><i class="ti ti-clock"></i> {{t "abgelaufen"}} · {{.Expires.Local.Format "02.01.2006 15:04"}}</span>
+        {{else}}<span><i class="ti ti-hourglass"></i> {{t "gültig bis"}} {{.Expires.Local.Format "02.01.2006 15:04"}}</span>{{end}}
+      </div>
+      <a class="btn btn-small" href="/ki-vorschlag/{{.ID}}" aria-label="{{t "Öffnen"}}: {{.Summary}}"><i class="ti ti-folder-open"></i> {{t "Öffnen"}}</a>
+    </div>
+    {{else}}<p class="kil-note">{{if .Done}}{{t "Keine erledigten oder abgelaufenen Vorschläge. Hier stehen übernommene Vorschläge und 30 Tage lang auch die, die niemand rechtzeitig übernommen hat."}}{{else}}{{t "Keine offenen Vorschläge. Sobald ein KI-Werkzeug einen Feldsatz oder Änderungen an einer Zuordnungsliste vorschlägt, steht der Vorschlag hier 7 Tage lang zum Übernehmen."}}{{end}}</p>{{end}}
+    {{if .More}}<p class="kil-note">{{t "Die Seite zeigt nur die neuesten 200 Vorschläge."}}</p>{{end}}
+  </section>
+  {{end}}
+</div>
+{{end}}

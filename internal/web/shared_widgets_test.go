@@ -61,6 +61,29 @@ func TestConnectionPagesShareListWidget(t *testing.T) {
 	}
 }
 
+// „Neu“ (Taste und Fenster) bietet die Kostenstellen-Auswahl nur mit dem Recht (0.82.110); der Server verlangt es auch.
+func TestCostCenterPickerNewOnlyWithRight(t *testing.T) {
+	c, err := loadTestTemplates(t).Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, can := range []bool{false, true} {
+		var b strings.Builder
+		if err := c.ExecuteTemplate(&b, "cost-center-picker", map[string]any{"Can": can, "Label": "Kostenstelle", "TargetID": "x", "Value": ""}); err != nil {
+			t.Fatal(err)
+		}
+		out := b.String()
+		for _, w := range []string{"openCostCenterModal('x')", `id="cc-modal-x"`} {
+			if strings.Contains(out, w) != can {
+				t.Errorf("Can=%v: %q vorhanden=%v", can, w, !can)
+			}
+		}
+		if !strings.Contains(out, "data-cost-center-picker") {
+			t.Errorf("Can=%v: die Auswahl selbst fehlt", can)
+		}
+	}
+}
+
 // Der Kostenstellen-Baustein laedt seine Liste selbst (vorher nur auf drei
 // Seiten – sonst blieb das Feld leer und Speichern loeschte die Kostenstelle).
 func TestCostCenterPickerLoadsItself(t *testing.T) {

@@ -793,11 +793,35 @@ function pdhErrText(status, type, text, head) {
   if(t.length > 300) t = t.slice(0, 300) + '…';
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
-// pdhLoggedOut: Die Anfrage landete auf der Anmeldung bzw. am Leitstand – die Anmeldung ist abgelaufen.
+// pdhLoggedOut: Die Anfrage landete auf der Anmeldung, am Leitstand oder (am Terminal, terminal_pdh.go) auf
+// dessen Startseite – die Anmeldung ist abgelaufen. Auf den Terminalseiten selbst ist /terminal normal.
 function pdhLoggedOut(url) {
   let p = '';
   try { p = new URL(url, location.href).pathname; } catch(e) { return false; }
-  return /^\/(login|global)(\/|$)/.test(p);
+  return /^\/(login|global)(\/|$)/.test(p) || (/^\/terminal\/?$/.test(p) && !/^\/terminal(\/|$)/.test(location.pathname));
+}
+// Abgelaufene Anmeldung erkannt (Umleitung oder 401 mit diesem Grund): keine Abfragen im Hintergrund mehr –
+// höchstens eine je Minute als Probe –, bis eine Anfrage gelingt, die nach dem Erkennen gestartet wurde.
+// Eine ältere, die erst danach zurückkommt, zählt nicht. pdhReqSeq nummeriert die Anfragen, pdhOkSeq ist die
+// jüngste gelungene. Ebenso zählt die Abmeldung einer älteren Anfrage nicht mehr, wenn schon eine neuere
+// gelungen ist: Sie sperrt nicht, verschiebt die Probe nicht und wird nicht gemeldet.
+// Rückgabe: true = diese Abmeldung gilt (dann melden).
+let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhOkSeq = 0, pdhProbeAt = 0;
+function pdhAuthSeen(seq, gone, ok) {
+  if(gone) {
+    if(seq && seq < pdhOkSeq) return false;
+    pdhAuthGone = true; pdhGoneSeq = pdhReqSeq; pdhProbeAt = Date.now();
+    return true;
+  }
+  if(ok) {
+    if(seq > pdhOkSeq) pdhOkSeq = seq;
+    if(seq > pdhGoneSeq) pdhAuthGone = false;
+  }
+  return false;
+}
+// pdhGone401: eine direkte 401, deren Grund die abgelaufene Anmeldung ist (nicht z. B. „Bitte RFID-Karte scannen“)
+function pdhGone401(status, type, text, head) {
+  return status === 401 && pdhErrText(401, type, text, head) === window.pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
 }
 // pdhReadSome: Text einer Ablehnung aus einer Kopie – der Aufrufer bekommt die Antwort weiter ganz.
 // Nur JSON und Klartext, höchstens 64 KB und 3 Sekunden, sonst ''.
@@ -866,6 +890,7 @@ async function postSelectedAction(item, action) {
   }
   setGlobalStatus('busy', 'Sende Aktion...', 45, '');
   const res = await fetch(url, {method, headers, body});
+  if(res.redirected && pdhLoggedOut(res.url)) throw new Error(window.pdhT('Die Anmeldung ist abgelaufen. Bitte neu anmelden.'));
   if(!res.ok) throw new Error('HTTP ' + res.status + ' ' + res.statusText);
   setGlobalStatus('ok', 'Aktion ausgefuehrt', 100, 'Keine Fehler');
   window.setTimeout(() => location.reload(), 350);
@@ -1075,16 +1100,20 @@ if(pdhNativeFetch) {
   window.fetch = async function(input, init) {
     if(init && init.pdhQuiet) return pdhNativeFetch(input, init);
     setGlobalStatus('busy', pdhStatusWhat(document.activeElement, init && init.method));
+    const seq = ++pdhReqSeq;
     try {
       const response = await pdhNativeFetch(input, init);
       const head = response.headers.get('X-PDH-Error');
-      if(response.redirected && pdhLoggedOut(response.url)) pdhShowRefusal(401);
+      const gone = response.redirected && pdhLoggedOut(response.url);
+      const counts = pdhAuthSeen(seq, gone, response.ok);
+      if(gone) { if(counts) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
       else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
       else {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
-        const said = pdhStatus.said;
+        const said = pdhStatus.said, type = response.headers.get('content-type');
         pdhReadSome(response).then(text => {
-          if(pdhStatus.said === said) pdhShowRefusal(response.status, response.headers.get('content-type'), text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
+          if(pdhGone401(response.status, type, text, head) && !pdhAuthSeen(seq, true, false)) return; // alte Abmeldung
+          if(pdhStatus.said === said) pdhShowRefusal(response.status, type, text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
         });
       }
       return response;
@@ -1101,16 +1130,33 @@ function pdhHtmxQuiet(event) {
   return /every|load|revealed|intersect/.test(trig) && !(event.detail.requestConfig && event.detail.requestConfig.triggeringEvent && event.detail.requestConfig.triggeringEvent.isTrusted);
 }
 document.body.addEventListener('htmx:beforeRequest', (event) => {
-  if(pdhHtmxQuiet(event)) return;
+  if(pdhHtmxQuiet(event)) {
+    if(pdhAuthGone && /every/.test(event.detail.elt.getAttribute('hx-trigger'))) {
+      if(Date.now() - pdhProbeAt < 60000) { event.preventDefault(); return; }
+      pdhProbeAt = Date.now(); // diese darf als Probe durch
+    }
+    if(event.detail.xhr) event.detail.xhr.pdhSeq = ++pdhReqSeq;
+    return;
+  }
+  if(event.detail.xhr) event.detail.xhr.pdhSeq = ++pdhReqSeq;
   const verb = event.detail.requestConfig ? event.detail.requestConfig.verb : 'get';
   setGlobalStatus('busy', pdhStatusWhat(event.detail.elt, verb));
 });
 document.body.addEventListener('htmx:xhr:progress', (event) => {
   if(event.detail && event.detail.lengthComputable && event.detail.total > 0) pdhStatusProgress(event.detail.loaded / event.detail.total * 95);
 });
+// Anmeldung abgelaufen: Die Antwort ist der Leitstand. Nichts davon einsetzen, und die Anfrage gilt als
+// gescheitert (event.detail.successful) – Vorlagen laden dann nicht neu und melden keinen Erfolg.
+document.body.addEventListener('htmx:beforeSwap', (event) => {
+  const d = event.detail;
+  if(d && d.xhr && pdhLoggedOut(d.xhr.responseURL)) { d.shouldSwap = false; d.isError = true; }
+});
 document.body.addEventListener('htmx:afterRequest', (event) => {
   const xhr = event.detail && event.detail.xhr, head = xhr && xhr.getResponseHeader('X-PDH-Error');
-  if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
+  const gone = !!xhr && (pdhLoggedOut(xhr.responseURL) || pdhGone401(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head));
+  const counts = !!xhr && pdhAuthSeen(xhr.pdhSeq || 0, gone, xhr.status >= 200 && xhr.status < 400);
+  if(gone && !counts) { /* alte Abmeldung: eine neuere Anfrage ist schon gelungen – nichts melden */ }
+  else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
   else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
   else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
@@ -1508,10 +1554,24 @@ window.pdhLoadSortable = function (url, cb) {
       })
       .catch(function () { window.alert(T('Fehler')); });
   };
+  // Wieder öffnen (record_open_again.go): erledigte, nicht archivierte Störung oder Aufgabe. Warum es
+  // nicht ging, zeigt die Statusleiste von selbst (pdhShowRefusal).
+  window.pdhOpenAgain = function (url, btn) {
+    if (!/^\/records\/[a-z_]+\/[0-9a-fA-F-]{36}\/open-again$/.test(url || '') || (btn && btn.disabled)) return;
+    if (btn) btn.disabled = true;
+    fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (j) {
+        if (j && j.success && /^\/[^/]/.test(j.url || '')) location.href = j.url;
+        else if (btn) btn.disabled = false;
+      });
+  };
   document.addEventListener('click', function (e) {
-    var b = e.target && e.target.closest ? e.target.closest('[data-reopen]') : null;
+    var b = e.target && e.target.closest ? e.target.closest('[data-reopen],[data-open-again]') : null;
     if (!b) return;
     e.preventDefault();
-    window.pdhReopen(b.getAttribute('data-reopen'));
+    if (b.hasAttribute('data-open-again')) window.pdhOpenAgain(b.getAttribute('data-open-again'), b);
+    else window.pdhReopen(b.getAttribute('data-reopen'));
   });
 })();

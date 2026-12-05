@@ -40,7 +40,7 @@ func TestKIZuOwnerWithoutRight(t *testing.T) {
 			t.Fatalf("%s: %d", what, rec.Code)
 		}
 		body := rec.Body.String()
-		for _, want := range []string{e.cMN, e.path(e.halleN, e.presse2N), e.path(e.halleN, neu), "siehst du nur den Vorschlag"} {
+		for _, want := range []string{e.cMN, e.path(e.halleN, e.presse2N), e.path(e.halleN, neu), "siehst du nur den Vorschlag", "sieht den Vorschlag selbst unter „KI-Vorschläge“"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s: Vorschlag ohne %q", what, want)
 			}

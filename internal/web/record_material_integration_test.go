@@ -295,8 +295,8 @@ func TestMaterialPickWithoutStockRight(t *testing.T) {
 		if q := e.stockAt(p, fach); q != 8 {
 			t.Errorf("%s: Bestand nach dem Reservieren %v", k.typ, q)
 		}
-		e.want(k.typ+" zu viel", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, fach, 99)), 400, "nicht genug bestand")
-		e.want(k.typ+" ohne Ort", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, "", 1)), 400, "pflicht")
+		e.want(k.typ+" zu viel", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, fach, 99)), 400, "nicht genug Bestand")
+		e.want(k.typ+" ohne Ort", e.as(tech, "POST", k.api+id+"/pending-parts", matBody(p, "", 1)), 400, "Pflicht")
 		e.want(k.typ+" Liste", e.as(tech, "GET", k.api+id+"/pending-parts", nil), 200, res)
 		e.want(k.typ+" entfernen", e.as(tech, "DELETE", k.api+id+"/pending-parts/"+res, nil), 200, "entfernt")
 		if q := e.stockAt(p, fach); q != 10 || e.pendingCount(k, id) != 0 {
@@ -1082,6 +1082,6 @@ func TestMaterialPartGone(t *testing.T) {
 			}
 		}
 		e.want(k.typ+" fremder Ort", post(foreign, theirs), 403, matTextPlace)
-		e.want(k.typ+" zu wenig", post(p, mine), 400, "nicht genug bestand")
+		e.want(k.typ+" zu wenig", post(p, mine), 400, "nicht genug Bestand")
 	}
 }

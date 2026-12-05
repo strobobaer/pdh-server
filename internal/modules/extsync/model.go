@@ -27,6 +27,10 @@ const (
 const (
 	KindUpdate  = "update"
 	KindComment = "comment"
+	// Rückmeldung (0.82.109): im PDH beendet bzw. wieder geöffnet. Eingestellt
+	// allein von den Auslösern der Migration 253.
+	KindClose  = "close"
+	KindReopen = "reopen"
 )
 
 // Arten des Ziel-Datensatzes.
@@ -67,6 +71,10 @@ const (
 	// Lauf lag; reserviert ohne Datensatz, ein späterer Lauf legt sie an. KEIN
 	// Fehler und kein Endzustand: zählt nicht als fehlgeschlagen.
 	LinkErrBackfillWaiting = "Rückwirkend, wartet auf Übernahme"
+	// LinkErrFeedbackWaiting: Status oder Ende der Fremdzeile sind noch nicht verglichen,
+	// weil die Rückmeldung einer Person wartet (feedback_in.go). KEIN Fehler: Ist sie
+	// erledigt, liest RetryLinks die Zeile noch einmal, auch wenn sie sich nicht mehr ändert.
+	LinkErrFeedbackWaiting = "Rückmeldung ins Fremdsystem wartet"
 )
 
 // ErrNotFound meldet, dass ein Datensatz nicht existiert.
@@ -75,6 +83,10 @@ var ErrNotFound = errors.New("abgleich: nicht gefunden")
 // ErrSourceLocked: Verbindung, Schema, Tabelle und Schlüsselspalten eines
 // Profils sind fest, sobald es eine Verknüpfung gibt (R31).
 var ErrSourceLocked = errors.New("Quelle kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
+
+// ErrFeedbackNoComments: Die Rückmeldung überträgt Maßnahmen als Kommentar, das Profil
+// hat aber keine Kommentartabelle – so ließe sich nichts hinausschreiben (0.82.109).
+var ErrFeedbackNoComments = errors.New("Rückmeldung: Maßnahmen brauchen eine Kommentartabelle – lege sie im Schritt „Kommentare“ fest oder schalte im Schritt „Rückmeldung“ die Maßnahmen aus")
 
 // Profile ordnet eine Fremdtabelle einem Ticket- oder Störmeldungsbestand zu.
 type Profile struct {
@@ -134,6 +146,14 @@ type Profile struct {
 	// Update auf 0.82.101 für schon scharfe Profile – vorher kam kein Kommentar
 	// herein, der erste Lauf bringt die ganze Geschichte. nil = nur NotifyFrom.
 	CommentsFrom *time.Time
+	// Feedback: Schritt „Rückmeldung“ (0.82.109) – Beenden und Maßnahmen gehen ins
+	// Fremdsystem. nil = der Schritt wurde nie gespeichert.
+	Feedback *Feedback
+	// FeedbackFrom: seit wann die Rückmeldung eingeschaltet ist (nil = aus). Allein
+	// SaveProfile/WriteProfile setzen den Wert, was hier steht, wird beim Speichern
+	// nicht übernommen. Die Auslöser (Migration 253) stellen nur Einträge ein,
+	// solange er gesetzt ist – vorher Erledigtes geht nie hinaus.
+	FeedbackFrom *time.Time
 	// TimeZone: Zeitzone der Datums-/Zeitwerte im Fremdsystem (Spec 4.11): '' =
 	// Ortszeit des PDH-Servers, 'UTC' oder ein IANA-Name. Gilt für das
 	// Anlagedatum und zugeordnete Zeitfelder, nicht für reine Datumsspalten und
@@ -149,6 +169,10 @@ type Profile struct {
 // CommentTable beschreibt die Kommentartabelle im Fremdsystem.
 type CommentTable struct {
 	Schema, Table, FKColumn, TextColumn, AuthorColumn, TimeColumn string
+	// ResolvingColumn: Ja/Nein- oder Zahlenspalte, die einen Kommentar als Lösung
+	// kennzeichnet (0.82.109, leer = keine). Leer weggelassen, damit gespeicherte
+	// Angaben und Fingerabdruck alter Profile gleich bleiben.
+	ResolvingColumn string `json:",omitempty"`
 }
 
 // MaxLookups: so viele Nachschlagetabellen darf ein Profil haben (Entwurf 3.1).
@@ -207,6 +231,9 @@ type Link struct {
 	// seitdem nicht von einem Benutzer geändert worden.
 	SeenValues, WrittenValues map[string]string
 	LastError                 string
+	// CloseState: was die Rückmeldung in die Fremdzeile geschrieben hat (nil = nie
+	// zurückgemeldet).
+	CloseState *CloseState
 }
 
 // OutboxItem ist ein Eintrag der Warteliste (PDH -> Fremdsystem).

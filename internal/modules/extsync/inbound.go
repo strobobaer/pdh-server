@@ -1700,14 +1700,15 @@ func (r *inboundRun) deviations(intended, foreign map[string]string) map[string]
 // sind die vorab festgelegten Abweichungen; gelöscht wird nur, wo der PDH-Wert
 // jetzt gleich dem Fremdwert ist und ein bekannter Eintrag (aus dem geladenen
 // Stand oder dem Vorabeintrag) besteht – nur wenn er noch unverändert ist.
-func (r *inboundRun) finalWritten(snapshot, ahead, set, foreign, actual, keep map[string]string) (map[string]string, map[string]string) {
+// Behaltene und zurückgehaltene Felder bleiben unberührt.
+func (r *inboundRun) finalWritten(snapshot, ahead, set, foreign, actual map[string]string, dec Decision) (map[string]string, map[string]string) {
 	outSet := map[string]string{}
 	for k, v := range set {
 		outSet[k] = v
 	}
 	del := map[string]string{}
 	for _, k := range r.inboundFields() {
-		if _, ok := keep[k]; ok {
+		if _, ok := dec.KeepPDH[k]; ok || dec.Held[k] {
 			continue
 		}
 		if strings.TrimSpace(actual[k]) != strings.TrimSpace(foreign[k]) {
@@ -1742,7 +1743,7 @@ func (r *inboundRun) markDerived(set, del, before, after, foreign map[string]str
 		if _, ok := dec.Apply[k]; ok {
 			continue
 		}
-		if _, ok := dec.KeepPDH[k]; ok {
+		if _, ok := dec.KeepPDH[k]; ok || dec.Held[k] {
 			continue
 		}
 		a := strings.TrimSpace(after[k])
@@ -1888,7 +1889,7 @@ func (r *inboundRun) processNew(ctx context.Context, c candidate) error {
 		return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 	}
 	set := r.deviations(actual, c.mapped)
-	set, del := r.finalWritten(link.WrittenValues, ahead, set, c.mapped, actual, nil)
+	set, del := r.finalWritten(link.WrittenValues, ahead, set, c.mapped, actual, Decision{})
 	noErr := ""
 	err = r.hook("commit", c.fk)
 	if err == nil {
@@ -1942,6 +1943,10 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 	actual := pdhNow
 	var ahead map[string]string
 	if len(dec.Apply) > 0 {
+		actx := ctx
+		if r.closeFeedback() && ownEndCleared(dec, link) {
+			actx = withOwnEnd(ctx)
+		}
 		vals, intended, notes := r.planApply(dec.Apply, pdhNow, c.mapped)
 		for k, v := range dec.Apply {
 			if _, seen := link.SeenValues[k]; !seen && pdhNow[k] != "" && pdhNow[k] != v {
@@ -1959,7 +1964,7 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 		}
 		// Eine Wiederholung nach Teilfehler übernimmt dieselben Werte erneut:
 		// Apply schreibt gleiche Werte nicht noch einmal (kein doppelter Verlauf).
-		if err := r.target.Apply(ctx, id, vals, notes, user); err != nil {
+		if err := r.target.Apply(actx, id, vals, notes, user); err != nil {
 			return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 		}
 		err := r.hook("postread", c.fk)
@@ -1974,10 +1979,14 @@ func (r *inboundRun) processChanged(ctx context.Context, c candidate, link *Link
 			return r.rowFailed(ctx, link.ID, c.fk, RunError{Message: err.Error()})
 		}
 	}
-	set, del := r.finalWritten(link.WrittenValues, ahead, ahead, c.mapped, actual, dec.KeepPDH)
+	set, del := r.finalWritten(link.WrittenValues, ahead, ahead, c.mapped, actual, dec)
 	r.markDerived(set, del, pdhNow, actual, c.mapped, dec)
-	noErr := ""
-	u := InboundUpdate{SeenMark: &c.mark, Seen: seen, WrittenSet: set, WrittenDel: del, LastError: &noErr}
+	lastErr := ""
+	if len(dec.Held) > 0 {
+		lastErr = LinkErrFeedbackWaiting
+	}
+	u := InboundUpdate{SeenMark: &c.mark, Seen: heldSeen(seen, link.SeenValues, dec.Held), WrittenSet: set, WrittenDel: del, LastError: &lastErr,
+		Reopened: link.CloseState != nil && isOpen(r.curTarget, actual)}
 	// Rückwirkend (still): kein Vermerk und nichts hinaus ins Fremdsystem – der
 	// PDH-Wert bleibt; Vermerk und Hinausschreiben gehören zum normalen Lauf.
 	if len(dec.KeepPDH) > 0 && r.retro == nil {

@@ -10,6 +10,79 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.110] – 2026-12-05
+
+### Geändert
+- Das Plus-Zeichen neben der Kostenstellen-Auswahl („Neue Kostenstelle anlegen“) erscheint nur noch mit dem Recht „Kostenstellen verwalten“ (ersatzweise „Rollen verwalten“).
+
+### Behoben
+- Der gelbe Kasten „Die Buchung wurde vielleicht schon ausgeführt …“ bei „Material buchen“ und „Umbuchen“ (und der Hinweis zum erledigten Vorgang) hat jetzt Rahmen und Hintergrund.
+- Im klassischen Rahmen steht eine Warnung in der Fußzeile nicht mehr zweimal.
+- Vorgesetzte ohne Benutzerverwaltung bekommen auf der Seite ihrer Mitarbeitenden keine Fehlermeldung mehr, weil der Reiter „Feldsätze“ ohne Recht nicht mehr abgefragt wird.
+
+### Sicherheit
+- Vorgesetzte dürfen Mitarbeitende weiter in eine andere Abteilung umsetzen, aber nicht mehr auf „keine Abteilung“ – das tut nur die Benutzerverwaltung; das Formular bietet „keine“ nur an, wenn die Person schon keine Abteilung hat.
+- Neue Kostenstellen lassen sich über die Schnittstelle nur noch mit dem Recht „Kostenstellen verwalten“ (ersatzweise „Rollen verwalten“) anlegen; bisher konnte es jede angemeldete Person.
+
+## [0.82.109] – 2026-12-05
+
+### Neu
+- Abgleich, neuer Schritt „Rückmeldung“: Wird ein verknüpfter Vorgang im PDH von einer Person erledigt, meldet das PDH das Beenden ins Fremdsystem zurück – Erledigt-Spalte, „Beendet am“ und „Beendet von“ (ohne bekannte Person steht „PDH“), auf Wunsch nur wenn eine Bedingung zutrifft („Nur wenn …“).
+- Wird der Vorgang im PDH wieder geöffnet, wird die Meldung im Fremdsystem wieder offen.
+- Maßnahmen als Kommentar übertragen: Jede Maßnahme geht als neue Zeile in die Kommentartabelle des Fremdsystems; die Lösung geht nur einmal hinaus, ohne Text steht „Im PDH erledigt“.
+- Kommentare: neue freiwillige Spalte „Lösung“ (Ja/Nein) – beim Beenden steht der Lösungstext mit „ja“, alle anderen Kommentare mit „nein“; sie lässt sich festlegen, sobald der Schritt „Rückmeldung“ gespeichert ist.
+- Trockenlauf und Schreibversuch zeigen und probieren die Rückmeldung in beiden Richtungen (Beenden und Wiederöffnen); Vorlagen und der KI-Zugang kennen sie.
+
+### Geändert
+- Die Schrittleiste des Abgleichs hat sieben Schritte: Quelle, Ziel, Zuordnungen, Kommentare, Rückmeldung, Test, Betrieb.
+- Ein bestehendes Profil schreibt erst Neues ins Fremdsystem, wenn der Schritt „Rückmeldung“ gespeichert, das Profil getestet und wieder scharf geschaltet ist.
+- Im Entwurf sammeln sich die Rückmeldungen und gehen beim Scharfschalten hinaus.
+- Ändert jemand die Meldung im Fremdsystem, während das PDH sie beenden oder wieder öffnen will, schreibt das PDH nicht darüber, sondern prüft sie neu.
+- Wird ein Vorgang erledigt, wieder geöffnet und neu erledigt, bevor das erste Beenden hinausging, meldet das PDH nur den letzten Abschluss mit seinem eigenen Lösungstext.
+- Solange die Rückmeldung eingeschaltet ist und die Verbindung „Schreiben nicht erlaubt“ hat, lassen sich die Zuordnungen nicht speichern: erst Schreiben erlauben oder die Rückmeldung ausschalten (geht auch ohne lesbare Fremddatenbank).
+- „Maßnahmen als Kommentar übertragen“ braucht eine Kommentartabelle.
+- Spalten, deren Typ sich nicht vergleichen lässt (z. B. geography), meldet der Schritt „Rückmeldung“ schon beim Einrichten statt erst im Betrieb.
+- Die Rückmeldung auszuschalten schaltet nur die Rückmeldung aus: Ein scharfes Profil läuft ohne neuen Test weiter, noch nicht gesendete Rückmeldungen werden verworfen und gehen auch nach dem Wiedereinschalten nicht hinaus.
+## [0.82.108] – 2026-12-05
+
+### Neu
+- Neue Seite *Verwaltung → KI-Vorschläge*: Sie zeigt alle offenen und erledigten Vorschläge von KI-Werkzeugen, die du gemacht hast oder übernehmen darfst; auf der Seite *KI-Zugang (MCP)* steht die Zahl der offenen.
+- Erledigte Störungen und Aufgaben, die noch nicht archiviert sind, haben eine Taste „Wieder öffnen“, zum Beispiel um Material nachzutragen.
+- Am erledigten Vorgang führt ein Verweis zu „Material zurückgeben“.
+
+### Geändert
+- Wird ein Vorgang wieder geöffnet, bleiben damit verknüpfte archivierte Vorgänge im Archiv; sie werden nie mitgeändert.
+- Der graue Status eines erledigten Vorgangs nennt „Wieder öffnen“, wenn du ihn wieder öffnen darfst.
+- Ist die Anmeldung abgelaufen, ruhen die Abfragen im Hintergrund (Kacheln, Zähler), bis du wieder angemeldet bist; danach erholen sie sich von selbst, auch nach einer Anmeldung in einem anderen Tab.
+
+### Behoben
+- „Material buchen“ sagt jetzt, warum an einem erledigten oder archivierten Vorgang nichts gebucht werden kann; bisher verschwand der Bezug ohne Hinweis.
+- Bei Wartung, Neustart des Servers, ohne Netz oder nach abgelaufener Anmeldung melden „Umbuchen“ und „Material buchen“ den Grund sofort, senden nicht trotzdem ab und behalten die Eingaben.
+- Bleibt nach „Buchen“ bei „Material buchen“ oder „Umbuchen“ die Antwort aus, hängt die Seite nicht mehr: Sie zeigt, ob schon gebucht ist, bietet „Unverändert erneut senden“ (bucht nie doppelt) und „Neue Buchung beginnen“, das die erste Buchung nach Rückfrage endgültig verwirft und erst dann die Eingaben zum Ändern freigibt.
+- Eine alte Antwort „abgemeldet“, die nach einer gelungenen neueren Anfrage eintrifft, meldet keine abgelaufene Anmeldung mehr.
+- Ist die Anmeldung abgelaufen, erscheint beim Löschen im Lager und beim Bearbeiten eines Vorgangs ein verständlicher Satz statt einer fremden Seite, und die Statusleiste zeigt keine Aktion mehr als erfolgreich an.
+- Das Ändern des Status einer Aufgabe meldet einen Konflikt verständlich, statt still zu scheitern.
+- Ein mit der Tastatur gewähltes Band im Menüband ist immer ganz zu sehen.
+- Der Reiter „Lager“ eines Ersatzteils lässt sich auf schmalen Handys nicht mehr seitlich verschieben.
+
+### Sicherheit
+- Vorgesetzte ohne Verwaltungsrecht ändern bei ihren Mitarbeitenden nur noch Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise. E-Mail, Passwort, Kartennummer, Nextcloud-Konto, Systemnutzer, Gruppen und die übrigen Stammdaten ändert nur die Benutzerverwaltung; Kartennummer und Nextcloud-Kennung sehen Vorgesetzte nicht mehr.
+- Vorgesetzte versetzen Mitarbeitende nur in vorhandene Abteilungen und nicht in eine, in der sie selbst App-Geräte freigeben.
+- Die Benutzerliste zeigt nur noch feste Meldungen und keinen Text mehr aus der Adresse.
+- Ältere Checklisten: Die Seite braucht „Wartung ansehen“; über die Schnittstelle anlegen nur mit „Wartung bearbeiten“, Protokolle schreiben auch Beteiligte des Auftrags.
+- Der Verweis auf das Etikett und das Menüband nennen keine Lagerorte anderer Abteilungen mehr.
+
+## [0.82.107] – 2026-12-05
+
+### Geändert
+- Fremdprogramme, die über die Schnittstelle schreiben: Es gelten dieselben Rechte wie in der Oberfläche, auch je Abteilung. Wege, die es nicht gibt, und ungültige Kennungen antworten mit 404. Konten ändert man nur noch im Benutzerstamm; über die Schnittstelle lassen sie sich mit dem Recht „Benutzer verwalten“ anlegen und deaktivieren.
+
+### Sicherheit
+- Wichtig, bitte bald einspielen: Die Schnittstelle für Benutzer war zu offen. Konten lassen sich darüber nicht mehr ändern; anlegen und deaktivieren kann nur, wer „Benutzer verwalten“ hat, und nur Konten mit niedrigerem Rang. Andere Konten liest nur, wer „Benutzer verwalten“ hat. Kartennummern stehen in keiner Antwort mehr.
+- Anlagen, Kostenstellen, Schichten, Wartungspläne, Anhänge und Zeiten verlangen beim Schreiben über die Schnittstelle dieselben Rechte wie in der Oberfläche. Ungewöhnlich geschriebene Adressen führen nicht mehr an der Rechteprüfung vorbei.
+- Ein leeres Passwort und eine leere Kartennummer melden niemanden mehr an.
+- Wird ein Konto deaktiviert oder seine Rolle geändert, gilt das auch an der Schnittstelle, spätestens nach 30 Sekunden.
+
 ## [0.82.106] – 2026-12-04
 
 ### Geändert

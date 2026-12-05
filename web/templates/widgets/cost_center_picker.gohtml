@@ -2,9 +2,11 @@
 Reusable cost center picker widget - Dropdown + "+"-Button, der ein Popup zum
 schnellen Anlegen einer neuen Kostenstelle öffnet (statt einer separaten
 Verwaltungsseite - direkt dort nutzbar, wo die Kostenstelle gebraucht wird).
+"Can" (CanCostCenters der Seite): nur damit gibt es die Taste "+" und das Fenster;
+der Server verlangt für POST /api/v1/costcenters das Recht costcenters.manage.
 
 Usage:
-{{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "ticket-cost-center-id" "Value" .Ticket.CostCenterID)}}
+{{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "ticket-cost-center-id" "Value" .Ticket.CostCenterID)}}
 */}}
 {{define "cost-center-picker"}}
 <div class="widget-field cost-center-picker-widget form-group">
@@ -13,11 +15,12 @@ Usage:
     <select name="cost_center_id" id="{{.TargetID}}" class="form-input" data-cost-center-picker data-selected="{{.Value}}" style="flex:1">
       <option value="">– keine Kostenstelle –</option>
     </select>
-    <button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openCostCenterModal('{{.TargetID}}')" title="Neue Kostenstelle anlegen">
+    {{if .Can}}<button type="button" class="btn" style="padding:6px 10px;flex-shrink:0" onclick="openCostCenterModal('{{.TargetID}}')" title="Neue Kostenstelle anlegen">
       <i class="ti ti-plus"></i>
-    </button>
+    </button>{{end}}
   </div>
 </div>
+{{if .Can}}
 
 <div id="cc-modal-{{.TargetID}}" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:300;align-items:center;justify-content:center">
   <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:360px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
@@ -37,6 +40,7 @@ Usage:
     </div>
   </div>
 </div>
+{{end}}
 
 <script>
 // Kostenstellen einmal laden und in alle Auswahlfelder der Seite eintragen –

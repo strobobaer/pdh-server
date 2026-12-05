@@ -119,7 +119,7 @@ func TestTransferAllOrNothing(t *testing.T) {
 		{PartID: e.part, FromNodeID: e.n1, ToNodeID: e.n2, Qty: 3},
 		{PartID: p2, FromNodeID: e.n1, ToNodeID: e.n2, Qty: 2},
 	}, e.uid, TransferOpts{})
-	if err == nil || !strings.Contains(err.Error(), "position 2") || !strings.Contains(err.Error(), no2) || !strings.Contains(err.Error(), "nicht genug bestand") {
+	if err == nil || !strings.Contains(err.Error(), "Position 2") || !strings.Contains(err.Error(), no2) || !strings.Contains(err.Error(), "nicht genug Bestand") {
 		t.Errorf("Meldung nennt Position und Teil nicht: %v", err)
 	}
 	e.wantStock(t, "Teil 1 Quelle", e.part, e.n1, 5)
@@ -159,7 +159,7 @@ func TestTransferSamePartPositions(t *testing.T) {
 	// zusammen mehr als da ist: die Position nennen, ab der es nicht reicht
 	before := e.moveCount(t, e.part)
 	_, _, err := e.svc.Transfer(ctx, []TransferItem{item(e.part, e.parent, e.n1, 3), item(e.part, e.parent, e.n2, 3)}, e.uid, TransferOpts{})
-	if err == nil || !strings.Contains(err.Error(), "position 2") || !strings.Contains(err.Error(), "nicht genug bestand") || !strings.Contains(err.Error(), "verfügbar: 1)") {
+	if err == nil || !strings.Contains(err.Error(), "Position 2") || !strings.Contains(err.Error(), "nicht genug Bestand") || !strings.Contains(err.Error(), "verfügbar: 1)") {
 		t.Errorf("zusammen zu viel: %v", err)
 	}
 	if n := e.moveCount(t, e.part); n != before {
@@ -168,7 +168,7 @@ func TestTransferSamePartPositions(t *testing.T) {
 	// Kreis zwischen leeren Orten; der Bestand am dritten Ort erreicht ihn nicht
 	p2, _ := e.addPart(t, "UMBK")
 	e.put(t, p2, e.parent, 10)
-	if _, _, err := e.svc.Transfer(ctx, []TransferItem{item(p2, e.n1, e.n2, 3), item(p2, e.n2, e.n1, 3)}, e.uid, TransferOpts{}); err == nil || !strings.Contains(err.Error(), "nicht genug bestand") {
+	if _, _, err := e.svc.Transfer(ctx, []TransferItem{item(p2, e.n1, e.n2, 3), item(p2, e.n2, e.n1, 3)}, e.uid, TransferOpts{}); err == nil || !strings.Contains(err.Error(), "nicht genug Bestand") {
 		t.Errorf("Kreis zwischen leeren Orten: %v", err)
 	}
 	if n := e.moveCount(t, p2); n != 1 {
@@ -306,18 +306,18 @@ func TestTransferRejects(t *testing.T) {
 			t.Errorf("%s: %d Bewegungen gebucht", name, n-before)
 		}
 	}
-	check("keine Position", nil, "keine position")
+	check("keine Position", nil, "keine Position")
 	check("mehr als 100 Positionen", many, "100")
-	check("gleicher Ort", with(func(i *TransferItem) { i.ToNodeID = strings.ToUpper(e.n1) }), "position 1", no, "gleich")
-	check("Menge 0", with(func(i *TransferItem) { i.Qty = 0 }), "position 1", no, "größer als 0")
+	check("gleicher Ort", with(func(i *TransferItem) { i.ToNodeID = strings.ToUpper(e.n1) }), "Position 1", no, "gleich")
+	check("Menge 0", with(func(i *TransferItem) { i.Qty = 0 }), "Position 1", no, "größer als 0")
 	check("Menge negativ", with(func(i *TransferItem) { i.Qty = -2 }), no, "größer als 0")
-	check("Menge riesig", with(func(i *TransferItem) { i.Qty = 2 * MaxQty }), no, "menge ungültig")
-	check("kein Ziel", with(func(i *TransferItem) { i.ToNodeID = "" }), "position 1", no, "ziel-lagerort fehlt oder ist ungültig")
-	check("Quelle ungültig", []TransferItem{ok, {PartID: e.part, FromNodeID: "regal", ToNodeID: e.n2, Qty: 1}}, "position 2", no, "quell-lagerort fehlt oder ist ungültig")
-	check("Teil ungültig", with(func(i *TransferItem) { i.PartID = "x" }), "position 1", "ersatzteil fehlt oder ist ungültig")
-	check("unbekanntes Teil", with(func(i *TransferItem) { i.PartID = uuid.NewString() }), "position 1", "ersatzteil nicht gefunden")
-	check("unbekanntes Ziel", with(func(i *TransferItem) { i.ToNodeID = uuid.NewString() }), "position 1", no, "ziel-lagerort nicht gefunden")
-	check("gelöschtes Ziel", with(func(i *TransferItem) { i.ToNodeID = gone }), "position 1", no, "ziel-lagerort nicht gefunden")
+	check("Menge riesig", with(func(i *TransferItem) { i.Qty = 2 * MaxQty }), no, "Menge ungültig")
+	check("kein Ziel", with(func(i *TransferItem) { i.ToNodeID = "" }), "Position 1", no, "Ziel-Lagerort fehlt oder ist ungültig")
+	check("Quelle ungültig", []TransferItem{ok, {PartID: e.part, FromNodeID: "regal", ToNodeID: e.n2, Qty: 1}}, "Position 2", no, "Quell-Lagerort fehlt oder ist ungültig")
+	check("Teil ungültig", with(func(i *TransferItem) { i.PartID = "x" }), "Position 1", "Ersatzteil fehlt oder ist ungültig")
+	check("unbekanntes Teil", with(func(i *TransferItem) { i.PartID = uuid.NewString() }), "Position 1", "Ersatzteil nicht gefunden")
+	check("unbekanntes Ziel", with(func(i *TransferItem) { i.ToNodeID = uuid.NewString() }), "Position 1", no, "Ziel-Lagerort nicht gefunden")
+	check("gelöschtes Ziel", with(func(i *TransferItem) { i.ToNodeID = gone }), "Position 1", no, "Ziel-Lagerort nicht gefunden")
 
 	// laufende Inventur an Quelle bzw. Ziel
 	for _, n := range []string{e.n1, e.n2} {
@@ -325,7 +325,7 @@ func TestTransferRejects(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		check("Ort in laufender Inventur", []TransferItem{ok}, "position 1", no, "laufende inventur")
+		check("Ort in laufender Inventur", []TransferItem{ok}, "Position 1", no, "laufende Inventur")
 		if _, err := e.pool.Exec(ctx, `UPDATE inventory_sessions SET status = 'cancelled' WHERE id = $1::uuid`, sess.ID); err != nil {
 			t.Fatal(err)
 		}

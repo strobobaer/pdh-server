@@ -12,6 +12,7 @@ func TestUserDetailPrivacy(t *testing.T) {
 		User:    UserView{ID: "u1", FullName: "Eva Muster", Username: "eva", RoleLabel: "Techniker"},
 		Master:  userMaster{PersonnelNo: "4711", BrokerFaults: true, Language: "de"},
 		Private: userPrivate{Street: "Geheimweg 7", EmergencyName: "Max Muster"},
+		CanFields: true,
 	}
 
 	// ohne Berechtigung: kein Privat-Reiter und keine privaten Werte im HTML
@@ -31,7 +32,7 @@ func TestUserDetailPrivacy(t *testing.T) {
 
 	// mit Berechtigung: Privat-Reiter mit Werten, Broker-Checkboxen nur mit Benutzerverwaltung
 	priv := base
-	priv.CanPrivate, priv.CanEditMaster, priv.CanBroker = true, true, true
+	priv.CanPrivate, priv.CanEditMaster, priv.CanAccount = true, true, true
 	out = renderPage(t, tmpl, "user_detail", priv)
 	checkTabs(t, "user_detail", out, "overview", "master", "private", "work", "fields", "history")
 	if !strings.Contains(out, "Geheimweg 7") || !strings.Contains(out, `name="broker_faults" checked`) {
@@ -64,7 +65,7 @@ func TestUserMasterFormSendsAllCoreFields(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	d := UserDetailData{
 		User:   UserView{ID: "u1", Username: "eva", FirstName: "Eva", LastName: "Muster", RoleValue: "technician", RoleLabel: "Techniker"},
-		Master: userMaster{Language: "de"}, CanEditMaster: true, CanChangeRole: false, IsSelf: true, CanPrivate: true,
+		Master: userMaster{Language: "de"}, CanEditMaster: true, CanAccount: true, CanChangeRole: false, IsSelf: true, CanPrivate: true, CanFields: true,
 	}
 	out := renderPage(t, tmpl, "user_detail", d)
 	for _, f := range []string{"core_submitted", "username", "first_name", "last_name", "email", "role", "password",
@@ -159,7 +160,7 @@ func TestUserDetailTerminalDevices(t *testing.T) {
 	base := UserDetailData{
 		User:          UserView{ID: "u1", FullName: "Terminal Halle", Username: "term", RoleLabel: "Betrachter", IsSystemUser: true},
 		Master:        userMaster{Language: "de"},
-		CanEditMaster: true,
+		CanEditMaster: true, CanFields: true,
 	}
 	d := base
 	d.CanDevices = true

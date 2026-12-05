@@ -29,7 +29,7 @@
 
 <!-- ── Übersicht ── -->
 <div class="rec-pane" data-pane="overview">
-{{template "work-do" (dict "Kind" "fault" "ID" $f.ID "Open" $open "Title" "Störung beheben" "Label" "Beheben & abschließen" "Icon" "ti-tool" "Due" $f.DueDate "DoneTitle" $f.StatusLabel "Base" "/faults" "Archived" .RecArchived)}}
+{{template "work-do" (dict "Kind" "fault" "ID" $f.ID "Open" $open "Title" "Störung beheben" "Label" "Beheben & abschließen" "Icon" "ti-tool" "Due" $f.DueDate "DoneTitle" $f.StatusLabel "Base" "/faults" "Archived" .RecArchived "OpenAgain" .RecOpenAgain)}}
 {{if $f.TicketPending}}<div class="w11-infobar warning">Ticket wird angelegt, sobald die Störung einer Person oder Gruppe zugewiesen ist (Reiter „Bearbeiten“).</div>{{end}}
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
   <div>
@@ -112,7 +112,7 @@
     <div class="w11-row" data-save="/api/v1/faults/{{$f.ID}}/cost-center" data-label="Kostenstelle">
       <i class="ti ti-coin w11-row-icon"></i>
       <div class="w11-row-text"><b>Kostenstelle</b><span>Auf welche Kostenstelle Material und Zeit gehen.</span></div>
-      <div class="w11-row-ctl">{{template "cost-center-picker" (dict "Label" "Kostenstelle" "TargetID" "fault-cost-center-id" "Value" $f.CostCenterID)}}</div>
+      <div class="w11-row-ctl">{{template "cost-center-picker" (dict "Can" $.CanCostCenters "Label" "Kostenstelle" "TargetID" "fault-cost-center-id" "Value" $f.CostCenterID)}}</div>
     </div>
     <div class="w11-actions">
       <div class="w11-infobar" role="status"></div>

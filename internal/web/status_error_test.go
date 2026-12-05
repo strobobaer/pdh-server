@@ -32,7 +32,8 @@ func TestStatusErrorText(t *testing.T) {
 		t.Skip("node nicht gefunden")
 	}
 	f := filepath.Join(t.TempDir(), "status.js")
-	code := part("let globalStatusTimer", "function csrfHeaders(") + part("const pdhNativeFetch", "// Copilot in der Seitenleiste")
+	code := part("let globalStatusTimer", "function csrfHeaders(") + part("const pdhNativeFetch", "// Copilot in der Seitenleiste") +
+		part("async function postSelectedAction", "document.addEventListener('click'")
 	if err := os.WriteFile(f, []byte(code), 0o600); err != nil {
 		t.Fatal(err)
 	}

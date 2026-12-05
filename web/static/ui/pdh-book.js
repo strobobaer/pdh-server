@@ -184,6 +184,7 @@
   // verlässt (oder spätestens beim Absenden) – sonst schlösse sich ein offenes Auswahlfeld.
   var drawLater = false;
   function addPart(p, loc, late) {
+    if (sending) return; // geprüft und unterwegs: nichts kommt mehr dazu
     var ae = document.activeElement;
     if (data.max && rows.length >= data.max) {
       if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', T('Höchstens %s Positionen').replace('%s', data.max));
@@ -212,7 +213,7 @@
     setTimeout(function () { if (!tbody.contains(document.activeElement)) flushDraw(); }, 0);
   });
   function removeAt(i) {
-    if (i < 0 || i >= rows.length) return;
+    if (sending || i < 0 || i >= rows.length) return;
     rows.splice(i, 1);
     active = -1;
     render();
@@ -273,6 +274,7 @@
   // kommt in die Liste, auch wenn sofort der nächste Scan folgt. Das Feld ist sofort wieder frei.
   var scansOpen = 0, scanSeq = 0;
   function scan(value) {
+    if (sending) return;
     findReq.stop();
     findIn.value = '';
     findHits.textContent = '';
@@ -377,6 +379,8 @@
     if (!b) return;
     if (b.getAttribute('data-mb') === 'ref-clear') setRef('', '');
     if (b.getAttribute('data-mb') === 'cancel') cancel();
+    if (b.getAttribute('data-mb') === 'resend') resend();
+    if (b.getAttribute('data-mb') === 'fresh') fresh();
   });
   form.addEventListener('change', function (e) {
     if (e.target.name === 'art') { refReq.stop(); refHits.textContent = ''; } // Vorgänge hängen an der Art
@@ -390,15 +394,59 @@
     document.getElementById('mb-same').hidden = !same;
     toSel.setAttribute('aria-invalid', same ? 'true' : 'false');
   }
-  function cancel() {
+  // sending: geprüft, die Frage nach der Anmeldung läuft oder abgesendet (Eingaben gesperrt); sent: abgesendet;
+  // unclear: abgesendet, aber die Seite steht noch – Eingaben bleiben gesperrt, nur die Wege in #mb-unsure
+  var sending = false, sent = false, cancelled = false, unclear = false;
+  var unsureBox = document.getElementById('mb-unsure');
+  function cancel() { // auch aus dem Menüband, also auch in der Wartezeit
+    if (sent) return; // der Server bucht schon – „verworfen“ wäre falsch
     if (rows.length && !window.confirm(T('Eingaben verwerfen?'))) return;
+    cancelled = true;
     rows = [];
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
     keepNotes('');
     location.href = data.back || '/inventory';
   }
-  var sending = false;
+  // obstacle: Grund, jetzt nicht zu senden ('' = keiner). Ohne Anmeldung, ohne Netz und während Wartung oder
+  // Neustart wäre die Seite nach dem Absenden weg und die Eingaben mit ihr. Nur wenn in 8 s gar keine Antwort
+  // kommt, hält das nichts auf – dann entscheidet der Server. Ist der Status da, gilt er, auch wenn der Text
+  // stockt; den Text lesen wir höchstens 3 s.
+  function obstacle() {
+    var lost = T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.');
+    var ctl = typeof AbortController === 'function' ? new AbortController() : null, tmo = null;
+    var ask = fetch(PART, { credentials: 'same-origin', pdhQuiet: true, signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      clearTimeout(tmo); // eine Antwort ist da: ab jetzt entscheidet ihr Status
+      if (r.redirected || r.status === 401) return T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
+      if (!(r.status >= 502 && r.status <= 504)) return '';
+      var cut = null;
+      var text = r.text().then(function (t) {
+        return typeof window.pdhErrText === 'function' && window.pdhErrText(r.status, r.headers.get('Content-Type'), t) || lost;
+      }, function () { return lost; });
+      var stop = new Promise(function (ok) { cut = setTimeout(function () { ok(lost); if (ctl) ctl.abort(); }, 3000); });
+      return Promise.race([text, stop]).then(function (why) { clearTimeout(cut); return why; });
+    }).catch(function () { return lost; });
+    var late = new Promise(function (ok) { tmo = setTimeout(function () { ok(''); if (ctl) ctl.abort(); }, 8000); });
+    // auch nach einem frühen Netzfehler: die Zeitgrenze darf später nichts mehr abbrechen
+    return Promise.race([ask, late]).then(function (why) { clearTimeout(tmo); return why; });
+  }
+  // hold: Seite sperren, damit genau das hinausgeht, was geprüft ist; nach einem Hindernis wieder frei
+  var focusBack = null;
+  function hold(on) {
+    if (on) focusBack = document.activeElement;
+    sending = on;
+    root.inert = on;
+    form.inert = false; // nur bei unklarem Ausgang allein gesperrt (unsure)
+    document.getElementById('mb-submit').disabled = on;
+    if (!on && focusBack && root.contains(focusBack)) focusBack.focus();
+  }
+  var maybe = T('Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.');
+  function say(kind, msg, why) {
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus(kind, msg, 0, why);
+    else window.alert(why || msg);
+  }
   form.addEventListener('submit', function (e) {
+    e.preventDefault(); // abgesendet wird unten, wenn die Anmeldung noch gilt
+    if (unclear) { say('warn', maybe); return; } // nur über „Unverändert erneut senden“ oder „Neue Buchung beginnen“
     flushDraw(); // zurückgestellte Scan-Zeilen ins Formular, bevor es gesendet wird
     var msg = '';
     if (scansOpen > 0) msg = T('Ein Scan wird noch verarbeitet. Bitte kurz warten.');
@@ -408,17 +456,166 @@
     else if (rows.some(function (r) { var x = warnFor(r); return x && x.level === 'err'; })) msg = T('Bitte die markierten Positionen prüfen');
     else if (['out', 'reserve', 'return'].indexOf(art()) >= 0 && target() === 'record' && !refHidden.value) msg = T('Bitte den Vorgang oder die Anlage wählen');
     if (msg || sending) {
-      e.preventDefault();
       if (msg) {
         if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', msg);
         else window.alert(msg);
       }
       return;
     }
-    sending = true;
     keepNotes(notes.value.trim());
-    document.getElementById('mb-submit').disabled = true;
+    go();
+  });
+  // go: sperren, nach der Anmeldung fragen, dann genau das Geprüfte absenden. Jeder Versuch hat eine Nummer:
+  // Ist er inzwischen überholt (die Seite wurde wieder unklar, unsure), sendet sein Rückruf nie.
+  var attempt = 0;
+  function go() {
+    var my = ++attempt;
+    hold(true);
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
+    obstacle().then(function (why) {
+      if (cancelled || my !== attempt || unclear) return;
+      if (!why) {
+        sent = true;
+        form.submit();
+        stuck = setTimeout(unsure, 20000); // noch da: abgebrochene Navigation oder sehr lange Buchung
+        return;
+      }
+      if (sent) unsure(); // erneutes Senden aufgehalten: der erste Versuch bleibt unklar
+      else hold(false);
+      say('error', T('Nicht ausgeführt'), why);
+    });
+  }
+  // unsure: gesendet, aber die Seite steht noch (oder kommt aus dem Speicher des Browsers zurück). Die Eingaben
+  // bleiben gesperrt: Geänderte Daten mit derselben Einmal-Kennung nähme der Server als Wiederholung der ersten
+  // Buchung, die Änderung ginge still verloren. Es gibt nur „Unverändert erneut senden“ (dieselbe Kennung, also
+  // nie doppelt), die Lagerbewegungen und „Neue Buchung beginnen“ (verwirft die erste Buchung am Server, fresh).
+  var stuck = null;
+  function unsure() {
+    clearTimeout(stuck);
+    if (!sent) return;
+    attempt++; // ein laufendes erneutes Senden ist damit überholt
+    unclear = true;
+    root.inert = false;
+    form.inert = true;
+    if (unsureBox) unsureBox.hidden = false;
+    say('warn', maybe);
+    var b = unsureBox && unsureBox.querySelector('[data-mb="resend"]');
+    if (b) b.focus();
+    checkOnce();
+  }
+  // Stand der Einmal-Kennung („schon gebucht?“ und „verwerfen“). Jede Anfrage hat eine Nummer; die Antwort einer
+  // älteren gilt nicht mehr, wenn schon eine neuere da ist. Endgültig sind „gebucht“ (done) und „verworfen“
+  // (closed): Sie werden nie durch „bis jetzt nicht gebucht“ (open) ersetzt, auch wenn das später ankommt.
+  // Antworten zu einer früheren Kennung (vor dem Verwerfen) zählen nicht.
+  var onceIn = form.querySelector('input[name="once"]'), stateBox = document.getElementById('mb-unsure-state');
+  var askN = 0, seenN = 0, final = '', closing = false;
+  function take(my, forOnce, s) {
+    if (!onceIn || forOnce !== onceIn.value) return '';
+    if (s === 'done' || s === 'closed') {
+      if (!final) final = s;
+      seenN = Math.max(seenN, my);
+      return final;
+    }
+    if (final || my < seenN) return '';
+    seenN = my;
+    return s === 'open' ? 'open' : 'unknown';
+  }
+  function showState(s) {
+    if (!stateBox || !s) return;
+    var text = { done: T('Bereits gebucht'), closed: T('Verworfen – wird nicht mehr gebucht'), open: T('Bis jetzt nicht gebucht') }[s] || '';
+    stateBox.textContent = text;
+    stateBox.hidden = !unclear || !text;
+  }
+  // checkOnce: Ist die Buchung mit dieser Einmal-Kennung schon gebucht? Nur die eigene, nur als Hinweis –
+  // „bis jetzt nicht gebucht“ heißt nicht, dass sie nicht noch kommt. Verbindlich ist erst „verwerfen“.
+  function checkOnce() {
+    if (!onceIn || !unclear) return;
+    var my = ++askN, forOnce = onceIn.value;
+    fetch('/inventory/book/once?' + (MOVE ? 'art=transfer&' : '') + 'once=' + encodeURIComponent(forOnce), { credentials: 'same-origin', pdhQuiet: true })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (d) { showState(take(my, forOnce, d && d.state)); });
+  }
+  function resend() {
+    if (!unclear || closing) return;
+    unclear = false;
+    if (unsureBox) unsureBox.hidden = true;
+    if (stateBox) stateBox.hidden = true; // der Stand gilt für den vorigen Versuch
+    go();
+  }
+  // busyFresh: während das Verwerfen läuft, sind beide Wege grau (kein zweites Verwerfen, kein erneutes Senden)
+  function busyFresh(on) {
+    closing = on;
+    ['fresh', 'resend'].forEach(function (k) {
+      var b = unsureBox && unsureBox.querySelector('[data-mb="' + k + '"]');
+      if (b) b.disabled = on;
+    });
+  }
+  // fresh: „Neue Buchung beginnen“. Ist die erste Buchung gebucht, lädt die Seite neu (neue Kennung). Sonst fragt
+  // sie nach und lässt den Server die erste Buchung verbindlich verwerfen: Läuft sie dort noch, wartet er ihr Ende
+  // ab. Nur bei „verworfen“ gibt es eine neue Kennung und die Eingaben werden wieder frei – die erste Buchung kann
+  // dann nie mehr ausgeführt werden. „Gebucht“ zeigt den Stand; ohne Entscheidung bleibt alles gesperrt.
+  function fresh() {
+    if (!unclear || closing) return;
+    if (final === 'done') {
+      try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
+      keepNotes('');
+      location.reload(); // gebucht: neue Seite, neue Einmal-Kennung
+      return;
+    }
+    if (!window.confirm(T('Die erste Buchung wird verworfen, falls sie noch nicht ausgeführt ist. Danach kannst du die Eingaben ändern und neu buchen.'))) return;
+    busyFresh(true);
+    var my = ++askN, forOnce = onceIn.value;
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Verwerfe die erste Buchung …'));
+    fetch('/inventory/book/once/close', { method: 'POST', credentials: 'same-origin', pdhQuiet: true,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'once=' + encodeURIComponent(forOnce) + (MOVE ? '&art=transfer' : '') })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .catch(function () { return null; })
+      .then(function (d) {
+        busyFresh(false);
+        var got = d && d.state;
+        if (got === 'closed' && !d.once) got = 'unknown'; // ohne neue Kennung lässt sich nicht weiterbuchen
+        var s = take(my, forOnce, got);
+        if (s === 'closed' && got === 'closed') { restart(d.once); return; }
+        showState(s);
+        if (final === 'done') say('warn', T('Die Buchung ist schon ausgeführt. „Neue Buchung beginnen“ lädt die Seite neu.'));
+        else say('error', T('Nicht ausgeführt'), T('Die erste Buchung ließ sich nicht sicher verwerfen. Bitte gleich noch einmal versuchen.'));
+      });
+  }
+  // restart: Die erste Buchung ist verbindlich verworfen. Neue Kennung, die Eingaben bleiben stehen und sind wieder
+  // frei. Eine noch laufende Navigation der ersten Buchung wird abgebrochen – ihre Antwort (verworfen) ersetzte
+  // sonst später die Seite samt den neuen Eingaben. Auch die `_once`-Kennung der allgemeinen Doppel-Absende-Sperre
+  // (request_once.gohtml) wird verworfen: Sie steht im action-Attribut und gälte beim nächsten form.submit() als
+  // schon verbraucht – die neue Buchung würde dann nicht ausgeführt, sondern nur weitergeleitet.
+  function restart(id) {
+    if (typeof window.stop === 'function') window.stop();
+    onceIn.value = id;
+    delete form.dataset.once;
+    try {
+      var act = form.getAttribute('action');
+      if (act && /[?&]_once=/.test(act)) {
+        var u = new URL(act, location.href || 'http://localhost/');
+        u.searchParams.delete('_once');
+        form.setAttribute('action', u.pathname + u.search + u.hash);
+      }
+    } catch (e) { /* Adresse nicht lesbar: dann bleibt sie, wie sie ist */ }
+    clearTimeout(stuck);
+    attempt++;
+    unclear = false;
+    sent = false;
+    final = '';
+    seenN = askN; // alles, was noch unterwegs ist, gilt der alten Kennung
+    if (unsureBox) unsureBox.hidden = true;
+    if (stateBox) stateBox.hidden = true;
+    form.inert = false;
+    hold(false);
+    say('ok', T('Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.'));
+  }
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    if (sent) unsure();
+    else if (cancelled) location.reload(); // verworfen und nichts gesendet: frisch laden
   });
 
   // Start: nach einem Erfolg Liste leeren, sonst gemerkte Positionen zurückholen, dann Vorbelegung

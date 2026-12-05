@@ -66,6 +66,7 @@
 {{define "sync-rule-card"}}
 {{$p := .P}}{{$rule := .Rule}}{{$card := .C}}
 <div class="sy-rcard" data-sy-rule="{{$card.R}}">
+  {{if not $rule.Single}}
   <div class="sy-rcard-head">
     <span class="sy-rcard-no">{{t "Regel"}}</span>
     <label class="form-label" for="sy-kind-{{$card.R}}" style="margin:0">{{t "Dann ist die Zeile"}}</label>
@@ -80,6 +81,7 @@
     </span>
   </div>
   {{if $card.Blank}}<div class="sy-note" style="margin-bottom:6px">{{t "Neue Regel – leer lassen, wenn nicht nötig."}}</div>{{end}}
+  {{end}}
   <div class="sy-rule-groups">
   {{range $gi, $g := $card.Groups}}
     {{if $gi}}<div class="sy-rule-or">{{t "ODER"}}</div>{{end}}

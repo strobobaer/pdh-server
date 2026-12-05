@@ -3,12 +3,16 @@ package tasks
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"pdh/internal/core/synclink"
 	"pdh/internal/modules/inventory"
 )
 
@@ -177,5 +181,60 @@ func TestDiscardArchives(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `SELECT COALESCE(archived_by::text, '') FROM tasks WHERE id = $1::uuid`, id).Scan(&by))
 	if by != e.uid {
 		t.Errorf("archived_by %q, erwartet %q", by, e.uid)
+	}
+}
+
+// Archiviertes geht beim Mitziehen verknüpfter Vorgänge nie mit: weder auf noch zu.
+func TestSetStatusDirectArchived(t *testing.T) {
+	e := arSetup(t)
+	id := e.task("Archiviert")
+	for _, st := range []string{"resolved", "closed", "in_progress"} {
+		_, err := e.pool.Exec(e.ctx, `UPDATE tasks SET status = 'resolved', resolved_at = NULL, archived_at = now() - interval '1 day', updated_at = now() - interval '1 day' WHERE id = $1::uuid`, id)
+		e.must(err)
+		row := func() (s string) {
+			e.must(e.pool.QueryRow(e.ctx, `SELECT concat_ws(' ', status::text, resolved_at, archived_at, updated_at) FROM tasks WHERE id = $1::uuid`, id).Scan(&s))
+			return s
+		}
+		before := row()
+		e.must(e.svc.repo.SetStatusDirect(e.ctx, id, st, e.uid))
+		if after := row(); after != before {
+			t.Errorf("%s: archiviert geändert\n  %s\n  %s", st, before, after)
+		}
+	}
+}
+
+// Statuswechsel an einer archivierten (oder gelöschten) Aufgabe: Fehler, und nichts Verknüpftes geht auf.
+func TestUpdateStatusArchived(t *testing.T) {
+	e := arSetup(t)
+	old, linked := taskLinker, []string{}
+	l := synclink.New()
+	SetLinker(l)
+	t.Cleanup(func() { taskLinker = old })
+	get := func(context.Context, string) (string, error) { return "verknüpft", nil }
+	set := func(_ context.Context, id, status, _ string) error { linked = append(linked, status); return nil }
+	l.RegisterFault(set, nil, nil, nil)
+	l.RegisterTask(nil, nil, get, nil)
+	id := e.task("Status archiviert")
+	e.must(e.svc.UpdateStatus(e.ctx, id, "in_progress", e.uid))
+	if st, _, _, _ := e.state(id); st != "in_progress" || len(linked) != 1 {
+		t.Fatalf("offen: %s, verknüpft %v", st, linked)
+	}
+	_, err := e.pool.Exec(e.ctx, `UPDATE tasks SET status = 'resolved', archived_at = now() WHERE id = $1::uuid`, id)
+	e.must(err)
+	for _, x := range []string{id, "01900000-0000-7000-8000-000000000000"} {
+		if err := e.svc.UpdateStatus(e.ctx, x, "open", e.uid); !errors.Is(err, ErrAlreadyClosed) {
+			t.Errorf("%s: %v", x, err)
+		}
+	}
+	if st, _, archived, _ := e.state(id); st != "resolved" || !archived || len(linked) != 1 {
+		t.Errorf("archiviert: %s, archiviert %v, verknüpft %v", st, archived, linked)
+	}
+	// Schnittstelle: 409 mit dem Satz für Anwender
+	w, req := httptest.NewRecorder(), httptest.NewRequest("POST", "/"+id+"/status", strings.NewReader(`{"status":"open"}`))
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("id", id)
+	NewHandler(e.svc).UpdateStatus(w, req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc)))
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), ErrAlreadyClosed.Error()) {
+		t.Errorf("Schnittstelle: %d %s", w.Code, w.Body.String())
 	}
 }

@@ -96,8 +96,8 @@ func TestStockTransferRender(t *testing.T) {
 	}
 	// nach einem Fehler: die Positionen kommen zurück, die Meldung steht oben
 	d := stockTransferTestData(false)
-	d.Error, d.Restore = "position 1 (6205): nicht genug bestand", true
-	if out := workContentRender(t, "inventory_transfer", d); !strings.Contains(out, `"restore":true`) || !strings.Contains(out, "position 1 (6205)") {
+	d.Error, d.Restore = "Position 1 (6205): nicht genug Bestand", true
+	if out := workContentRender(t, "inventory_transfer", d); !strings.Contains(out, `"restore":true`) || !strings.Contains(out, "Position 1 (6205)") {
 		t.Error("nach einem Fehler: Meldung oder Wiederherstellen fehlt")
 	}
 	// am Terminal: größere Flächen, wer bucht, zurück zum Terminal; ohne Karte der Hinweis
@@ -166,9 +166,9 @@ func TestBookScriptBehaviour(t *testing.T) {
 	move := stockTransferTestData(false)
 	move.Prefill, move.Notes = nil, ""
 	failed := move
-	failed.Error, failed.Restore, failed.Notes = "nicht genug bestand", true, bookKeepText(strings.Repeat("д", 400))
+	failed.Error, failed.Restore, failed.Notes = "nicht genug Bestand", true, bookKeepText(strings.Repeat("д", 400))
 	book := MaterialBookData{BaseData: BaseData{Lang: "de", Page: "inventory-book", Title: "Material buchen"},
-		Arts: bookArts, Art: "out", Target: "infra", Storages: move.Storages, Once: "abc"}
+		Arts: bookArts, Art: "out", Target: "infra", Storages: move.Storages, Once: "abc", CanMovements: true}
 	book.Look = book.Brand.DefaultLook()
 	b, err := json.Marshal(map[string]any{"part": part, "umbuchen": workContentRender(t, "inventory_transfer", move),
 		"umbuchenFehler": workContentRender(t, "inventory_transfer", failed), "entnahme": workContentRender(t, "inventory_book", book)})
