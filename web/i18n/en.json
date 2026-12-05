@@ -2318,5 +2318,7 @@
  "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "The inspection is recorded, but the file was not saved – images, PDF, Office files, text and CSV up to 20 MB are allowed",
  "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "The file could not be saved – please choose a file and try again",
  "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "The file could not be read – it is too large (64 MB at most per submission) or the transfer was interrupted",
- "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved."
+ "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Only user administration can set a person to no department. Please choose a department. Nothing was saved.",
+ "Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern. Bitte einen neuen Eintrag anlegen.": "A cybersecurity entry with records or files cannot be changed to another type. Please create a new entry.",
+ "Gerade werden andere Dateien gespeichert. Bitte gleich noch einmal versuchen.": "Other files are being saved right now. Please try again in a moment."
 }

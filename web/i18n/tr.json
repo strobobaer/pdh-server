@@ -2318,5 +2318,7 @@
  "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Uygulama kaydedildi, ancak dosya kaydedilmedi – 20 MB'a kadar resim, PDF, Office dosyaları, metin ve CSV kabul edilir",
  "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Dosya kaydedilemedi – lütfen bir dosya seçip tekrar deneyin",
  "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "Dosya okunamadı – çok büyük (gönderim başına en fazla 64 MB) veya aktarım kesildi",
- "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Bir kişiyi departmansız yapmayı yalnızca kullanıcı yönetimi yapabilir. Lütfen bir departman seçin. Hiçbir şey kaydedilmedi."
+ "„Keine Abteilung“ setzt bei dieser Person nur die Benutzerverwaltung. Bitte eine Abteilung wählen. Es wurde nichts gespeichert.": "Bir kişiyi departmansız yapmayı yalnızca kullanıcı yönetimi yapabilir. Lütfen bir departman seçin. Hiçbir şey kaydedilmedi.",
+ "Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern. Bitte einen neuen Eintrag anlegen.": "Kanıtları veya dosyaları olan bir siber güvenlik kaydı başka bir türe değiştirilemez. Lütfen yeni bir kayıt oluşturun.",
+ "Gerade werden andere Dateien gespeichert. Bitte gleich noch einmal versuchen.": "Şu anda başka dosyalar kaydediliyor. Lütfen birazdan tekrar deneyin."
 }
