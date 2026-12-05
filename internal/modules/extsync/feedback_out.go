@@ -109,6 +109,10 @@ func (o *Outbound) closeOnce(ctx context.Context, item OutboxItem, link *Link, p
 	if isOpen(linkRefType(link, p), pdhNow) {
 		pdhNow = nil // gerade wieder geöffnet, das steht auch schon in der Warteliste
 	}
+	// Bewusst der aktuelle Lösungstext, auch beim Wiederanlauf desselben Beendens (plan.Own): Der
+	// Lösungskommentar ist noch nicht im Fremdsystem, und für denselben Abschluss gilt der heutige
+	// Lösungstext des Vorgangs. Der gespeicherte (st.Comment) ist nur für ein veraltetes Beenden
+	// da (staleClose), dessen Vorgang schon weiter ist.
 	comment := resolvingComment(p, rec)
 	st := CloseState{Values: plan.Text, EndOwn: plan.EndOwn, ItemID: item.ID, Comment: comment}
 	var cols []string

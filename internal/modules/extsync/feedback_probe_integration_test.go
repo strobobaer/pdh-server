@@ -218,6 +218,40 @@ func TestProbeFeedbackConditionColumnChangedByProbe(t *testing.T) {
 	if res.Statement == "" || res.FeedbackStatement == "" {
 		t.Fatalf("beide Befehle erwartet: %q / %q", res.Statement, res.FeedbackStatement)
 	}
+	// Angezeigt wird der Befehl, der wirklich gesendet wurde: mit dem Wert der Transaktion.
+	if shown := strings.Join(res.FeedbackParams, " "); !strings.Contains(shown, `"Probe-Titel"`) || strings.Contains(shown, `"Rück 1"`) {
+		t.Errorf("angezeigte Werte: %q", res.FeedbackParams)
+	}
+	if after := rueckState(t, db); after != before {
+		t.Fatal("Stand verändert")
+	}
+}
+
+// Ändert der Probe-UPDATE der Zuordnungen die Spalte aus „Nur wenn …“ so, dass die Bedingung
+// nicht mehr zutrifft, plant der Versuch die Rückmeldung für diesen Stand neu – wie der Versand:
+// Das Beenden läuft nicht, der Versuch meldet es als Hinweis, nicht als Erfolg der Rückmeldung.
+func TestProbeFeedbackConditionNoLongerTrue(t *testing.T) {
+	db := openLab(t)
+	ms, err := DialectFor("mssql")
+	must(t, err)
+	p, _ := rueckProfile()
+	p.Feedback.Only = RowRule{Any: []RuleGroup{{All: []RuleCond{{Column: "Titel", Op: RuleIn, Values: []string{"Rück 1"}}}}}}
+	maps := []FieldMap{{ForeignColumn: "Titel", PDHField: "title", Direction: DirOut, Position: 1}}
+	before := rueckState(t, db)
+	res := ProbeWrite(context.Background(), db, ms, p, maps, EncodeKey([]string{"1"}), map[string]string{"title": "Anderer Titel"}, true, 30*time.Second)
+	if !res.OK || !res.RolledBack || res.Error != "" {
+		t.Fatalf("Schreibversuch: %+v", res)
+	}
+	if res.FeedbackStatement != "" || res.FeedbackBackStatement != "" || len(res.FeedbackParams) != 0 {
+		t.Errorf("das Beenden darf nicht laufen: %q %q", res.FeedbackStatement, res.FeedbackBackStatement)
+	}
+	found := false
+	for _, w := range res.Warnings {
+		found = found || strings.Contains(w, "Nur wenn")
+	}
+	if !found {
+		t.Errorf("Hinweis zum Überspringen fehlt: %q", res.Warnings)
+	}
 	if after := rueckState(t, db); after != before {
 		t.Fatal("Stand verändert")
 	}

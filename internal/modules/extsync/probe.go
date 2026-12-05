@@ -301,42 +301,52 @@ const (
 // Meldung, die dort schon beendet ist, bekommt den Versuch mit der Gegenrichtung (Wiederöffnen)
 // aus einem Stand, der nur im Speicher aus den gelesenen Werten entsteht.
 func planFeedbackProbe(pl *probePlan, d Dialect, p *Profile, env probeEnv) {
+	pc, skip, err := buildProbeClose(pl, d, p, env, pl.before)
+	switch {
+	case err != nil:
+		pl.errs = append(pl.errs, RunError{Message: err.Error()})
+	case pc == nil:
+		pl.errs = append(pl.errs, RunError{Message: skip})
+	default:
+		pl.closing = pc
+	}
+}
+
+// buildProbeClose plant die Rückmeldung für die Zeile row (so wie der Versand): den Befehl
+// samt Gegenrichtung. pc = nil mit skip: Es gibt nichts zu schreiben (Bedingung trifft nicht zu
+// oder nichts zu ändern).
+func buildProbeClose(pl *probePlan, d Dialect, p *Profile, env probeEnv, row map[string]any) (pc *probeClose, skip string, err error) {
 	fb := p.Feedback
 	rec := FeedbackRecord{Closed: true, ClosedAt: env.clock(), Resolution: ProbeCommentText, Actor: FeedbackActor{Name: probeActor}}
-	plan, err := PlanClose(fb, pl.t, d, pl.before, rec, nil, pl.fLoc)
+	plan, err := PlanClose(fb, pl.t, d, row, rec, nil, pl.fLoc)
 	if err != nil {
-		pl.errs = append(pl.errs, RunError{Message: err.Error()})
-		return
+		return nil, "", err
 	}
 	set, reopen := plan.Set, false
 	switch plan.Skip {
 	case "condition":
-		pl.errs = append(pl.errs, RunError{Message: probeFeedbackCondition})
-		return
+		return nil, probeFeedbackCondition, nil
 	case "already":
 		st := CloseState{Phase: closeWritten, Values: map[string]string{}}
 		for _, col := range []string{fb.DoneColumn, fb.ByColumn, fb.EndColumn} {
 			if col != "" {
-				st.Values[col] = foreignText(pl.before[col])
+				st.Values[col] = foreignText(row[col])
 			}
 		}
-		st.EndOwn = fb.EndColumn != "" && !cellEmpty(pl.before[fb.EndColumn])
-		if set, err = PlanReopen(fb, pl.t, d, pl.before, &st); err != nil {
-			pl.errs = append(pl.errs, RunError{Message: err.Error()})
-			return
+		st.EndOwn = fb.EndColumn != "" && !cellEmpty(row[fb.EndColumn])
+		if set, err = PlanReopen(fb, pl.t, d, row, &st); err != nil {
+			return nil, "", err
 		}
 		reopen = true
 	}
 	if len(set) == 0 {
-		pl.errs = append(pl.errs, RunError{Message: probeFeedbackNothing})
-		return
+		return nil, probeFeedbackNothing, nil
 	}
-	upd, err := d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, set, expectedValues(fb, pl.before))
+	upd, err := d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, set, expectedValues(fb, row))
 	if err != nil {
-		pl.errs = append(pl.errs, RunError{Message: err.Error()})
-		return
+		return nil, "", err
 	}
-	pl.closing = &probeClose{stmt: upd, set: set, reopen: reopen, sentence: feedbackSentence(fb, set, reopen)}
+	return &probeClose{stmt: upd, set: set, reopen: reopen, sentence: feedbackSentence(fb, set, reopen)}, "", nil
 }
 
 // probeBack baut die Gegenrichtung aus der Zeile after, wie sie nach dem ersten Befehl in der
@@ -396,49 +406,57 @@ func shownValue(v any) string {
 // feedbackExec schreibt in der Transaktion den Befehl der Rückmeldung und danach den der
 // Gegenrichtung (Beenden UND Wiederöffnen): Ein Fremdsystem, das nur eine der beiden
 // Änderungen annimmt, fällt so schon im Versuch auf. Nach jedem Befehl wird zurückgelesen.
-func feedbackExec(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *probePlan, env probeEnv) error {
+//
+// Hat der Versuch der Feldzuordnungen die Zeile in dieser Transaktion schon geändert (auch eine
+// Spalte aus „Nur wenn …“ kann ausgehend zugeordnet sein), wird die Rückmeldung auf der Zeile
+// neu geplant, wie sie jetzt dort steht – so wie der Versand es für diesen Stand täte. Trifft
+// „Nur wenn …“ dann nicht mehr zu (oder gibt es nichts zu schreiben), läuft sie nicht;
+// skipped nennt den Grund (kein Fehler).
+func feedbackExec(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *probePlan, env probeEnv) (skipped string, err error) {
+	if pl.update != nil {
+		sel, err := d.SelectOne(pl.t, p.Feedback.Columns(), p.KeyColumns, pl.kv)
+		if err != nil {
+			return "", err
+		}
+		rows, err := tx.Query(ctx, sel)
+		if err != nil {
+			return "", fmt.Errorf("Fremddatenbank lesen: %w", err)
+		}
+		if len(rows) == 0 {
+			return "", errors.New(ProbeRowNotFound)
+		}
+		pc, skip, err := buildProbeClose(pl, d, p, env, rows[0])
+		if err != nil {
+			return "", err
+		}
+		if pc == nil {
+			pl.closing = nil
+			return skip, nil
+		}
+		pl.closing = pc
+	}
 	first, second := "Beenden", "Wiederöffnen"
 	if pl.closing.reopen {
 		first, second = second, first
 	}
-	stmt := pl.closing.stmt
-	if pl.update != nil {
-		// Der Versuch der Feldzuordnungen hat die Zeile in dieser Transaktion schon geändert
-		// (auch eine Spalte aus „Nur wenn …“ kann ausgehend zugeordnet sein): erwartet wird die
-		// Zeile, wie sie jetzt dort steht, nicht der Stand davor.
-		sel, err := d.SelectOne(pl.t, p.Feedback.Columns(), p.KeyColumns, pl.kv)
-		if err != nil {
-			return err
-		}
-		rows, err := tx.Query(ctx, sel)
-		if err != nil {
-			return fmt.Errorf("Fremddatenbank lesen: %w", err)
-		}
-		if len(rows) == 0 {
-			return errors.New(ProbeRowNotFound)
-		}
-		if stmt, err = d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, pl.closing.set, expectedValues(p.Feedback, rows[0])); err != nil {
-			return err
-		}
-	}
-	after, err := feedbackStep(ctx, tx, d, p, pl, first, stmt, pl.closing.set)
+	after, err := feedbackStep(ctx, tx, d, p, pl, first, pl.closing.stmt, pl.closing.set)
 	if err != nil {
-		return err
+		return "", err
 	}
 	set, err := probeBack(pl, d, p, after, env)
 	if err != nil {
-		return fmt.Errorf("Rückmeldung (%s): %w", second, err)
+		return "", fmt.Errorf("Rückmeldung (%s): %w", second, err)
 	}
 	if len(set) == 0 {
-		return fmt.Errorf("Rückmeldung (%s): Nach dem Schreiben ist an der Meldung nichts zurückzunehmen – ein Auslöser oder eine Vorgabe der Tabelle ändert die Spalten", second)
+		return "", fmt.Errorf("Rückmeldung (%s): Nach dem Schreiben ist an der Meldung nichts zurückzunehmen – ein Auslöser oder eine Vorgabe der Tabelle ändert die Spalten", second)
 	}
 	back, err := d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, set, expectedValues(p.Feedback, after))
 	if err != nil {
-		return err
+		return "", err
 	}
 	pl.closing.back = &back
 	_, err = feedbackStep(ctx, tx, d, p, pl, second, back, set)
-	return err
+	return "", err
 }
 
 // feedbackStep schreibt einen Befehl der Rückmeldung und liest die Spalten zurück: Jede muss
@@ -1027,8 +1045,17 @@ func probeWrite(ctx context.Context, c probeConn, d Dialect, p *Profile, maps []
 		}
 		if pl.closing != nil {
 			attempted = true
-			if err := feedbackExec(tctx, tx, d, p, pl, env); err != nil {
+			skipped, err := feedbackExec(tctx, tx, d, p, pl, env)
+			// Angezeigt wird der Befehl, der wirklich gesendet wurde.
+			res.FeedbackStatement, res.FeedbackParams = "", nil
+			if pl.closing != nil {
+				res.FeedbackStatement, res.FeedbackParams = renderStmt(&pl.closing.stmt)
+			}
+			if err != nil {
 				return err
+			}
+			if skipped != "" {
+				res.Warnings = append(res.Warnings, skipped+" (nach den Änderungen der Zuordnungen in diesem Versuch) – die Rückmeldung wird dabei nicht ausgeführt")
 			}
 		}
 		if pl.comment != nil {

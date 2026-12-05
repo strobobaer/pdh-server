@@ -793,13 +793,15 @@ func (d *mssqlDialect) updateStmt(t *TableInfo, keyCols, keyVals []string, set, 
 // comparableColumn: die Spaltentypen, deren gelesener Wert sich in einer WHERE-Bedingung
 // vergleichen lässt (bedingtes Schreiben der Rückmeldung). Alles andere (geography,
 // geometry, hierarchyid, uniqueidentifier, sql_variant …) wird beim Einrichten abgewiesen.
+// xml gehört dazu: Der Treiber liest Unicode-Zeichen, die Umwandlung in nvarchar schreibt sie
+// als numerische Zeichenreferenz – der Vergleich träfe nie.
 func comparableColumn(c *Column) bool {
 	if c.IsRowVersion {
 		return false
 	}
 	switch strings.ToLower(c.Type) {
 	case "bit", "tinyint", "smallint", "int", "bigint", "decimal", "numeric", "float", "real", "money", "smallmoney",
-		"char", "varchar", "nchar", "nvarchar", "sysname", "text", "ntext", "xml",
+		"char", "varchar", "nchar", "nvarchar", "sysname", "text", "ntext",
 		"binary", "varbinary", "image", "time":
 		return true
 	}
@@ -842,7 +844,7 @@ func (d *mssqlDialect) expectCond(t *TableInfo, name string, v any, args []any) 
 	case float32:
 		return q + " = " + p(float64(x)), args, nil // real kommt als float32
 	case string:
-		if typ == "text" || typ == "ntext" || typ == "xml" {
+		if typ == "text" || typ == "ntext" {
 			return "CAST(" + q + " AS nvarchar(max)) = " + p(x), args, nil
 		}
 		return q + " = " + p(x), args, nil
