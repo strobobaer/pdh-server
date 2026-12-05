@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.107] – 2026-12-05
+
+### Geändert
+- Fremdprogramme, die über die Schnittstelle schreiben: Es gelten dieselben Rechte wie in der Oberfläche, auch je Abteilung. Wege, die es nicht gibt, und ungültige Kennungen antworten mit 404. Konten ändert man nur noch im Benutzerstamm; über die Schnittstelle lassen sie sich mit dem Recht „Benutzer verwalten“ anlegen und deaktivieren.
+
+### Sicherheit
+- Wichtig, bitte bald einspielen: Die Schnittstelle für Benutzer war zu offen. Konten lassen sich darüber nicht mehr ändern; anlegen und deaktivieren kann nur, wer „Benutzer verwalten“ hat, und nur Konten mit niedrigerem Rang. Andere Konten liest nur, wer „Benutzer verwalten“ hat. Kartennummern stehen in keiner Antwort mehr.
+- Anlagen, Kostenstellen, Schichten, Wartungspläne, Anhänge und Zeiten verlangen beim Schreiben über die Schnittstelle dieselben Rechte wie in der Oberfläche. Ungewöhnlich geschriebene Adressen führen nicht mehr an der Rechteprüfung vorbei.
+- Ein leeres Passwort und eine leere Kartennummer melden niemanden mehr an.
+- Wird ein Konto deaktiviert oder seine Rolle geändert, gilt das auch an der Schnittstelle, spätestens nach 30 Sekunden.
+
 ## [0.82.106] – 2026-12-04
 
 ### Geändert
