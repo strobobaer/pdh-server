@@ -15,7 +15,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -245,15 +244,27 @@ func (h *Handler) isSaverUser(ctx context.Context, uid string) bool {
 
 var saverUserPath = regexp.MustCompile(`^/(?:api/v1/)?users/([^/]+)(?:/|$)`)
 
-// saverNormID: Kennung in der Schreibweise der Datenbank. uuid.Parse nimmt wie PostgreSQL die Formen mit und
-// ohne Bindestriche, mit Klammern und in beliebiger Groß-/Kleinschreibung. Was keine Kennung ist
-// (me, save-web), liefert false.
+// saverNormID: Kennung in der Schreibweise der Datenbank. PostgreSQL nimmt 32 Hex-Zeichen mit beliebig
+// gesetzten Bindestrichen (auch nach jeder Vierergruppe), in geschweiften Klammern, groß oder klein.
+// Deshalb hier selbst normalisieren (uuid.Parse ist enger). Was keine Kennung ist (me, save-web), liefert false.
 func saverNormID(s string) (string, bool) {
-	u, err := uuid.Parse(strings.TrimSpace(s))
-	if err != nil {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "{") {
+		if !strings.HasSuffix(s, "}") {
+			return "", false
+		}
+		s = s[1 : len(s)-1]
+	}
+	s = strings.ToLower(strings.ReplaceAll(s, "-", ""))
+	if len(s) != 32 {
 		return "", false
 	}
-	return u.String(), true
+	for _, ch := range s {
+		if (ch < '0' || ch > '9') && (ch < 'a' || ch > 'f') {
+			return "", false
+		}
+	}
+	return s[:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:], true
 }
 
 // saverUserGuard: schreibende Wege der Benutzerverwaltung lehnen Schoner-Benutzer ab (409).

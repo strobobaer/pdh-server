@@ -3,8 +3,8 @@
 package web
 
 import (
-	"context"
 	"bytes"
+	"context"
 	"errors"
 	"mime/multipart"
 	"net/http"
@@ -128,7 +128,10 @@ func TestSaverUserGuard(t *testing.T) {
 	}
 	// Kennung ohne Bindestriche und in Klammern: dieselbe Sperre
 	bare := strings.ReplaceAll(p.SystemUserID, "-", "")
-	for _, path := range []string{"/users/" + bare + "/role-web", "/api/v1/users/" + bare + "/password", "/users/{" + p.SystemUserID + "}/role-web"} {
+	groups := p.SystemUserID[:8] + "-" + p.SystemUserID[9:13] + p.SystemUserID[14:18] + "-" + bare[16:20] + "-" + bare[20:]
+	fours := strings.Join([]string{bare[:4], bare[4:8], bare[8:12], bare[12:16], bare[16:20], bare[20:24], bare[24:28], bare[28:]}, "-")
+	for _, path := range []string{"/users/" + bare + "/role-web", "/api/v1/users/" + bare + "/password", "/users/{" + p.SystemUserID + "}/role-web",
+		"/users/" + groups + "/terminal-code", "/users/" + fours + "/role-web", "/api/v1/users/" + fours + "/password"} {
 		rec := httptest.NewRecorder()
 		h.saverUserGuard(next).ServeHTTP(rec, withUser(httptest.NewRequest("POST", path, nil), au))
 		if rec.Code != http.StatusConflict {
@@ -154,6 +157,11 @@ func TestSaverUserGuard(t *testing.T) {
 	}
 	if c := multi("/users/save-web", map[string]string{"user_id": bare}); c != http.StatusConflict {
 		t.Errorf("save-web multipart user_id ohne Bindestriche: %d, want 409", c)
+	}
+	for _, form := range []string{groups, fours} {
+		if c := multi("/users/save-web", map[string]string{"user_id": form}); c != http.StatusConflict {
+			t.Errorf("save-web multipart user_id %s: %d, want 409", form, c)
+		}
 	}
 	if c := multi("/users/save-web", map[string]string{"username": "neu"}); c != http.StatusOK {
 		t.Errorf("save-web ohne Kennung: %d, want 200", c)
