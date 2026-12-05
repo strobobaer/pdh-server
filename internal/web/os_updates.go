@@ -54,6 +54,7 @@ type osView struct {
 	Ask, AskToken                                                                     string // Rückfrage „nicht alles grün“ (?ask=os)
 	AskHints                                                                          []string
 	Err                                                                               string
+	Framed                                                                            bool // Karte steht im neuen Rahmen: Adressen der Karte tragen ?abschnitt=betriebssystem
 }
 
 // osAgentStatus: Antwort von GET /v1/os/status.
@@ -231,7 +232,7 @@ func (h *Handler) osAutoCheck(ctx context.Context) {
 
 // osBack leitet auf die Karte zurück.
 func osBack(w http.ResponseWriter, r *http.Request, q url.Values) {
-	http.Redirect(w, r, "/core/settings?"+q.Encode()+"#os-update", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=betriebssystem&"+q.Encode()+"#os-update"), http.StatusSeeOther)
 }
 
 func osNotice(w http.ResponseWriter, r *http.Request, msg string) {

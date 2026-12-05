@@ -460,6 +460,25 @@
       if (mvNode && typeof window.pdhTreeMoveTo === 'function') window.pdhTreeMoveTo(mvNode);
     }
   } catch (e) { /* alte Browser */ }
+  // Einstellungsseiten: ein POST-Formular in der Mitte nimmt den Abschnitt der Adresse mit
+  // (verstecktes Feld „abschnitt“), damit der Server nach dem Speichern auf denselben
+  // Abschnitt zurückführt (coreSettingsBack). Nur bei data-wt-kind="settings"; ein Formular
+  // mit eigenem Feld „abschnitt“ bleibt unberührt.
+  if (kind === 'settings' && main) {
+    main.addEventListener('submit', function (e) {
+      var f = e.target;
+      if (!f || !f.tagName || f.tagName.toLowerCase() !== 'form') return;
+      if (String(f.getAttribute('method') || '').toLowerCase() !== 'post') return;
+      var sec = '';
+      try { sec = new URL(location.href).searchParams.get('abschnitt') || ''; } catch (err) { return; }
+      if (!sec || f.querySelector('input[name="abschnitt"]')) return;
+      var h = document.createElement('input');
+      h.type = 'hidden';
+      h.name = 'abschnitt';
+      h.value = sec;
+      f.appendChild(h);
+    });
+  }
   // Detailseite mit ?print=1 (Drucken aus der Liste): nach dem Laden drucken
   try {
     if (!main || !main.querySelector('tr[data-wa-row]')) {

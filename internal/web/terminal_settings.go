@@ -117,7 +117,7 @@ func (h *Handler) TerminalSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	n, err := parseTerminalIdle(r.FormValue("idle_seconds"))
 	if err != nil {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=terminal&notice="+url.QueryEscape(err.Error())), http.StatusSeeOther)
 		return
 	}
 	if err := h.setUpdateSetting(r.Context(), KeyTerminalIdle, strconv.Itoa(n)); err != nil {
@@ -125,7 +125,7 @@ func (h *Handler) TerminalSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.eventHub().publish("", "settings") // alle offenen Terminals
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Rückkehrzeit des Terminals gespeichert"), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=terminal&notice="+url.QueryEscape("Rückkehrzeit des Terminals gespeichert")), http.StatusSeeOther)
 }
 
 // isSystemUser: ist der Benutzer ein Systembenutzer? Datenbankfehler werden gemeldet (kein stilles „nein“).

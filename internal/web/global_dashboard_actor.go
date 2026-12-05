@@ -132,5 +132,5 @@ func (h *Handler) BoardPickSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=leitstand&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }

@@ -167,7 +167,7 @@ func ncBack(w http.ResponseWriter, r *http.Request, msg string, err error) {
 	} else {
 		q.Set("notice", msg)
 	}
-	http.Redirect(w, r, "/core/settings?"+q.Encode()+"#nextcloud-updates", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=nextcloud&"+q.Encode()+"#nextcloud-updates"), http.StatusSeeOther)
 }
 
 // NextcloudCheckWeb: POST /core/settings/nextcloud/check

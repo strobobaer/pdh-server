@@ -379,7 +379,7 @@ func updateAskConsume(user, token string) bool {
 
 // installRedirect leitet auf die Core-Einstellungen zurück.
 func installRedirect(w http.ResponseWriter, r *http.Request, q url.Values) {
-	http.Redirect(w, r, "/core/settings?"+q.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&"+q.Encode()), http.StatusSeeOther)
 }
 
 // InstallUpdateWeb: POST /core/settings/install-update (force=1: trotz „nicht grün“).

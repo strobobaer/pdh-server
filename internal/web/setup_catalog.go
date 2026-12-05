@@ -434,15 +434,15 @@ func (h *Handler) SetupSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	maxMin, err1 := strconv.Atoi(strings.TrimSpace(r.FormValue("max_minutes")))
 	grace, err2 := strconv.Atoi(strings.TrimSpace(r.FormValue("grace_minutes")))
 	if err1 != nil || err2 != nil || maxMin < 1 || grace < 0 || maxMin > setupMaxMinutesLimit || grace > setupMaxMinutesLimit {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(fmt.Sprintf(
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=ruestzeiten&notice="+url.QueryEscape(fmt.Sprintf(
 			"Maximale Rüstzeit: mindestens 1 Minute, höchstens %d Minuten (7 Tage). Karenzzeit: mindestens 0, höchstens %d Minuten.",
-			setupMaxMinutesLimit, setupMaxMinutesLimit))+"#setup", http.StatusSeeOther)
+			setupMaxMinutesLimit, setupMaxMinutesLimit))+"#setup"), http.StatusSeeOther)
 		return
 	}
 	_, hasArch := r.Form["archive_days"]
 	if hasArch {
 		if _, err := parseArchiveDays(r.FormValue("archive_days")); err != nil {
-			http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(err.Error())+"#setup", http.StatusSeeOther)
+			http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=ruestzeiten&notice="+url.QueryEscape(err.Error())+"#setup"), http.StatusSeeOther)
 			return
 		}
 	}
@@ -457,5 +457,5 @@ func (h *Handler) SetupSettingsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Rüstzeiten: Einstellungen gespeichert.")+"#setup", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=ruestzeiten&notice="+url.QueryEscape("Rüstzeiten: Einstellungen gespeichert.")+"#setup"), http.StatusSeeOther)
 }

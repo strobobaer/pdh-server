@@ -164,7 +164,7 @@ func (h *Handler) DefaultsSaveWeb(w http.ResponseWriter, r *http.Request) {
 			func() any { return h.userWidgets(ctx, u.ID) })
 	}
 	if err != nil {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(name+": nicht gespeichert – "+err.Error())+"#defaults", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=vorgaben&notice="+url.QueryEscape(name+": nicht gespeichert – "+err.Error())+"#defaults"), http.StatusSeeOther)
 		return
 	}
 	info := ""
@@ -184,7 +184,7 @@ func (h *Handler) DefaultsSaveWeb(w http.ResponseWriter, r *http.Request) {
 		msg += " – eigene Einstellungen aller Benutzer wurden verworfen"
 	}
 	componentLog("konfiguration").Info().Str("standard", what).Str("aktion", action).Bool("alle_zurueck", resetUsers).Str("user", u.ID).Msg("standard für alle gesetzt")
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg)+"#defaults", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=vorgaben&notice="+url.QueryEscape(msg)+"#defaults"), http.StatusSeeOther)
 }
 
 // saveDesignDefault: wirksame Darstellung der handelnden Person (Farbschema,

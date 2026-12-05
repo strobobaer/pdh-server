@@ -398,7 +398,7 @@ func (h *Handler) EasyModeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=easy&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }
 
 // reportCreate legt Störung oder Ticket an – gemeinsam für Easy-Modus und Anlagenterminal (gleiche

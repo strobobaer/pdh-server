@@ -263,6 +263,9 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	data.NC = h.ncUpdateViewFor(r.Context())
 	data.OS = h.osUpdateViewFor(r.Context(), r)
+	if data.OS != nil {
+		data.OS.Framed = data.Settings != nil
+	}
 	data.CanCode = h.actorIsAdmin(r)
 	data.CanPKI = h.canPKI(r)
 	if data.CanCode {
@@ -290,7 +293,7 @@ func (h *Handler) InfraRespDefaultWeb(w http.ResponseWriter, r *http.Request) {
 	if err := h.setUpdateSetting(r.Context(), infraRespDefaultSetting, v); err != nil {
 		msg = "Einstellung konnte nicht gespeichert werden: " + err.Error()
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=verantwortliche&notice="+url.QueryEscape(msg)), http.StatusSeeOther)
 }
 
 func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
@@ -305,7 +308,7 @@ func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
 	enabled := r.FormValue("auto_check_enabled") == "on"
 	interval, err := strconv.Atoi(r.FormValue("check_interval_hours"))
 	if err != nil || interval < 1 || interval > 168 {
-		http.Redirect(w, r, "/core/settings?notice=Prüfintervall muss zwischen 1 und 168 Stunden liegen", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Prüfintervall muss zwischen 1 und 168 Stunden liegen"), http.StatusSeeOther)
 		return
 	}
 	if err := h.setUpdateSetting(r.Context(), "update_auto_check_enabled", strconv.FormatBool(enabled)); err != nil {
@@ -316,7 +319,7 @@ func (h *Handler) SaveCoreSettings(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Einstellungen konnten nicht gespeichert werden", http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice=Einstellungen+gespeichert", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Einstellungen+gespeichert"), http.StatusSeeOther)
 }
 
 // SaveDueDateSettings speichert die vier Standard-Fristen (Tage nach
@@ -344,7 +347,7 @@ func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
 	for _, f := range fields {
 		days, err := strconv.Atoi(r.FormValue(f.formName))
 		if err != nil || days < 1 || days > 365 {
-			http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Standard-Fristen müssen zwischen 1 und 365 Tagen liegen"), http.StatusSeeOther)
+			http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=faelligkeiten&notice="+url.QueryEscape("Standard-Fristen müssen zwischen 1 und 365 Tagen liegen")), http.StatusSeeOther)
 			return
 		}
 		values[f.key] = days
@@ -355,7 +358,7 @@ func (h *Handler) SaveDueDateSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.Redirect(w, r, "/core/settings?notice=Standard-Fristen+gespeichert", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=faelligkeiten&notice=Standard-Fristen+gespeichert"), http.StatusSeeOther)
 }
 
 func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
@@ -364,24 +367,24 @@ func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.checkGitHubUpdate(r.Context()); err != nil {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen: "+err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("GitHub-Prüfung fehlgeschlagen: "+err.Error())), http.StatusSeeOther)
 		return
 	}
 	if h.buildCommit == "" || h.buildCommit == "unknown" {
-		http.Redirect(w, r, "/core/settings?notice=Installierter+Commit+unbekannt%3B+Update-Status+nicht+vergleichbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Installierter+Commit+unbekannt%3B+Update-Status+nicht+vergleichbar"), http.StatusSeeOther)
 		return
 	}
 	switch h.getUpdateSetting(r.Context(), "update_comparison_status", "") {
 	case "identical":
-		http.Redirect(w, r, "/core/settings?notice=PDH+ist+auf+dem+aktuellen+Stand", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=PDH+ist+auf+dem+aktuellen+Stand"), http.StatusSeeOther)
 	case "ahead":
-		http.Redirect(w, r, "/core/settings?notice=Ein+Update+ist+verfügbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Ein+Update+ist+verfügbar"), http.StatusSeeOther)
 	case "behind":
-		http.Redirect(w, r, "/core/settings?notice=Der+installierte+Stand+liegt+vor+GitHub+main", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Der+installierte+Stand+liegt+vor+GitHub+main"), http.StatusSeeOther)
 	case "diverged":
-		http.Redirect(w, r, "/core/settings?notice=Lokaler+Stand+ist+abweichend%3B+Fast-Forward+nicht+möglich", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Lokaler+Stand+ist+abweichend%3B+Fast-Forward+nicht+möglich"), http.StatusSeeOther)
 	default:
-		http.Redirect(w, r, "/core/settings?notice=Commit-Vergleich+nicht+verfügbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Commit-Vergleich+nicht+verfügbar"), http.StatusSeeOther)
 	}
 }
 
@@ -391,22 +394,22 @@ func (h *Handler) CheckUpdateWeb(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) installUpdateLegacy(w http.ResponseWriter, r *http.Request) {
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, h.updateAgentURL+"/v1/update", nil)
 	if err != nil {
-		http.Redirect(w, r, "/core/settings?notice=Update-Agent-Adresse+ungültig", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Update-Agent-Adresse+ungültig"), http.StatusSeeOther)
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+h.updateAgentToken)
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		http.Redirect(w, r, "/core/settings?notice=Update-Agent+nicht+erreichbar", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice=Update-Agent+nicht+erreichbar"), http.StatusSeeOther)
 		return
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusAccepted {
-		http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape("Update wurde gestartet. Beim Neustart sichert das PDH vor den Datenbank-Änderungen automatisch den kompletten bisherigen Stand (Datensicherung → Protokoll)."), http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape("Update wurde gestartet. Beim Neustart sichert das PDH vor den Datenbank-Änderungen automatisch den kompletten bisherigen Stand (Datensicherung → Protokoll).")), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(fmt.Sprintf("Update-Agent meldet HTTP %d", resp.StatusCode)), http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=updates&notice="+url.QueryEscape(fmt.Sprintf("Update-Agent meldet HTTP %d", resp.StatusCode))), http.StatusSeeOther)
 }
 
 func (h *Handler) getUpdateSetting(ctx context.Context, key, fallback string) string {

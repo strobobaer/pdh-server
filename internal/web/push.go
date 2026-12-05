@@ -791,5 +791,5 @@ func (h *Handler) PushSettingsWeb(w http.ResponseWriter, r *http.Request) {
 	if on {
 		msg = "Push-Benachrichtigungen gespeichert"
 	}
-	http.Redirect(w, r, "/core/settings?notice="+url.QueryEscape(msg)+"#push", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=push&notice="+url.QueryEscape(msg)+"#push"), http.StatusSeeOther)
 }

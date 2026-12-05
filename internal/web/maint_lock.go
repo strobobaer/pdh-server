@@ -606,7 +606,7 @@ func (h *Handler) maintActionPost(w http.ResponseWriter, r *http.Request, confir
 		if err != nil {
 			msg = err.Error()
 		}
-		http.Redirect(w, r, "/core/settings?"+url.Values{"notice": {msg}}.Encode()+"#os-update", http.StatusSeeOther)
+		http.Redirect(w, r, coreSettingsBack(r, "/core/settings?abschnitt=betriebssystem&"+url.Values{"notice": {msg}}.Encode()+"#os-update"), http.StatusSeeOther)
 		return
 	}
 	drRedirect(w, r, msg, err)

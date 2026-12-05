@@ -101,7 +101,7 @@ func (h *Handler) DowntimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = r.ParseForm()
-	back := "/core/settings?notice="
+	back := "/core/settings?abschnitt=stillstaende&notice="
 	fromCatalog := r.FormValue("back") == "catalog"
 	if err := h.saveArchiveDays(r.Context(), "downtime", r.FormValue("archive_days")); err != nil {
 		if errors.Is(err, errArchiveDaysRange) && fromCatalog {
@@ -109,7 +109,7 @@ func (h *Handler) DowntimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, errArchiveDaysRange) {
-			http.Redirect(w, r, back+url.QueryEscape(err.Error())+"#downtime", http.StatusSeeOther)
+			http.Redirect(w, r, coreSettingsBack(r, back+url.QueryEscape(err.Error())+"#downtime"), http.StatusSeeOther)
 			return
 		}
 		http.Error(w, "Einstellung konnte nicht gespeichert werden", http.StatusInternalServerError)
@@ -119,7 +119,7 @@ func (h *Handler) DowntimeSettingsWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, downtimeCatalogBack, http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, back+url.QueryEscape("Stillstände: Einstellung gespeichert.")+"#downtime", http.StatusSeeOther)
+	http.Redirect(w, r, coreSettingsBack(r, back+url.QueryEscape("Stillstände: Einstellung gespeichert.")+"#downtime"), http.StatusSeeOther)
 }
 
 // archiveRun archiviert für jede Art die erledigten Vorgänge, deren Frist abgelaufen ist
