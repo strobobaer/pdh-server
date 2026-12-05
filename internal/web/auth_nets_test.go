@@ -192,3 +192,19 @@ func TestSegmentPrefixes(t *testing.T) {
 		t.Fatalf("teilweise: %v %v", ps, err)
 	}
 }
+
+// „dieser Server“ gilt nur für Loopback – alles andere mit Weg „server“ ist außen.
+func TestClassifyOriginServerNeedsLoopback(t *testing.T) {
+	cfg := authNetConfig{}
+	for _, a := range []string{"127.0.0.1", "::1", "::ffff:127.0.0.1"} {
+		if o := classifyOrigin(mustAddr(a), viaServer, cfg); !o.Inside || o.Zone() != "server" {
+			t.Errorf("%s: %+v", a, o)
+		}
+	}
+	for name, a := range map[string]netip.Addr{"ungültig": {}, "privat": mustAddr("10.10.20.5"), "öffentlich": mustAddr("203.0.113.7")} {
+		o := classifyOrigin(a, viaServer, cfg)
+		if o.Inside || o.CardNet || o.Zone() != "aussen" || o.Net == "dieser Server" {
+			t.Errorf("%s: %+v", name, o)
+		}
+	}
+}

@@ -121,7 +121,7 @@ func (h *Handler) forgetAuthNets() {
 
 func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {
 	var cfg authNetConfig
-	rows, err := h.db.Query(ctx, `SELECT name, subnet, extra_subnets, counts_inside, cards_allowed
+	rows, err := h.db.Query(ctx, `SELECT name, subnet, array_remove(extra_subnets, NULL), counts_inside, cards_allowed
 		FROM net_segments WHERE counts_inside OR cards_allowed ORDER BY name`)
 	if err != nil {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("netze für innen/außen nicht lesbar")
@@ -219,33 +219,62 @@ func prefixWithin(p, block netip.Prefix) bool {
 	return block.Bits() <= p.Bits() && block.Contains(p.Addr())
 }
 
+// Gründe, aus denen ein Adressbereich nicht als „innerhalb“ oder Kartennetz taugt. Die Seite
+// „Netzwerk“ zeigt sie über den Index (authRangeWhys), nie als frei gewählten Text.
+var authRangeWhys = []string{
+	"Der Adressbereich ist nicht lesbar.",
+	"Dieser Bereich (Loopback, unbestimmt, Multicast oder Link-Local) ist für „innerhalb“ nicht erlaubt.",
+	"Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.",
+	"IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.",
+	"Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.",
+	"Für einen Haken braucht das Netz mindestens einen Adressbereich.",
+}
+
+const (
+	whyUnreadable = iota
+	whyReserved
+	whyTooBigV4
+	whyTooBigV6
+	whyNotPrivate
+	whyNoRange
+)
+
 // authRangeOK prüft, ob ein Adressbereich als „innerhalb“ oder Kartennetz erlaubt ist:
 // nur ganz private Bereiche oder Tailnet, nicht zu groß.
 func authRangeOK(p netip.Prefix) (ok bool, why string) {
+	i := authRangeWhy(p)
+	if i < 0 {
+		return true, ""
+	}
+	return false, authRangeWhys[i]
+}
+
+// authRangeWhy liefert den Index des Grundes in authRangeWhys, -1 = erlaubt.
+func authRangeWhy(p netip.Prefix) int {
 	if !p.IsValid() || p.Addr().Is4In6() {
-		return false, "Der Adressbereich ist nicht lesbar."
+		return whyUnreadable
 	}
 	a := p.Addr()
 	if a.IsLoopback() || a.IsUnspecified() || a.IsMulticast() || a.IsLinkLocalUnicast() {
-		return false, "Dieser Bereich (Loopback, unbestimmt, Multicast oder Link-Local) ist für „innerhalb“ nicht erlaubt."
+		return whyReserved
 	}
 	if a.Is4() && p.Bits() < 8 {
-		return false, "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt."
+		return whyTooBigV4
 	}
 	if a.Is6() && p.Bits() < 32 {
-		return false, "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt."
+		return whyTooBigV6
 	}
 	for _, b := range authPrivateBlocks {
 		if prefixWithin(p, b) {
-			return true, ""
+			return -1
 		}
 	}
 	for _, b := range tailnetPrefixes {
 		if prefixWithin(p, b) {
-			return true, ""
+			return -1
 		}
 	}
-	return false, "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt."
+	return whyNotPrivate
 }
 
 // requestOrigin beschreibt, woher eine Anfrage kommt.
@@ -265,8 +294,13 @@ type requestOrigin struct {
 func classifyOrigin(a netip.Addr, via originVia, cfg authNetConfig) requestOrigin {
 	o := requestOrigin{Addr: a, Via: via}
 	if via == viaServer {
-		o.Inside = true
-		o.Net = "dieser Server"
+		// „dieser Server“ nur mit einer Loopback-Adresse; sonst im Zweifel außerhalb
+		if a.IsValid() && normAddr(a).IsLoopback() {
+			o.Inside = true
+			o.Net = "dieser Server"
+			return o
+		}
+		o.Via = viaUnknown
 		return o
 	}
 	if (via != viaDirect && via != viaProxy) || !a.IsValid() || cfg.Broken {

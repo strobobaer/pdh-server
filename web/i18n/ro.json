@@ -2272,5 +2272,11 @@
  "Firmennetz (%s)": "rețeaua firmei (%s)",
  "Tailnet (%s)": "Tailnet (%s)",
  "Kartennetz „%s“ (%s)": "rețea pentru carduri „%s” (%s)",
- "außerhalb (%s)": "în exterior (%s)"
+ "außerhalb (%s)": "în exterior (%s)",
+ "Der Adressbereich ist nicht lesbar.": "Intervalul de adrese nu poate fi citit.",
+ "Dieser Bereich (Loopback, unbestimmt, Multicast oder Link-Local) ist für „innerhalb“ nicht erlaubt.": "Acest interval (loopback, nespecificat, multicast sau link-local) nu este permis pentru „în interior”.",
+ "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.": "Intervalele mai mari de /8 nu sunt permise pentru „în interior”.",
+ "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.": "Intervalele IPv6 mai mari de /32 nu sunt permise pentru „în interior”.",
+ "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.": "Pentru „în interior” sunt permise doar intervalele private (10.x, 172.16–31.x, 192.168.x, fd…) și Tailnet.",
+ "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "O rețea cu bifă are nevoie de cel puțin un interval de adrese."
 }

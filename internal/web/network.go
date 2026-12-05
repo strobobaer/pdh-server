@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 )
 
 // Server-Seite „Netzwerk“: die Netze (VLANs) und WLANs des Betriebs an einer
@@ -56,7 +58,15 @@ type NetSegment struct {
 	Source, ExtID                   string // Herkunft: "", "unifi", "omada" und Kennung beim Controller
 	ESPPDH                          bool   // ESPPDH-Geräte nutzen das Netz (freigegebenes WLAN oder Gerät am Kabel)
 	FwTicket                        string // offenes Ticket „Firewall-Freigabe für ESPPDH-Updates“ ("" = keins)
+	ExtraSubnets                    []string // weitere Adressbereiche (IPv4 und IPv6)
+	CountsInside, CardsAllowed      bool     // Haken „Gilt als innerhalb“ und „Karten erlaubt“ (auth_nets.go)
 }
+
+// Flagged: das Netz hat einen der beiden Haken – dann sind Haken und Bereiche geschützt.
+func (s NetSegment) Flagged() bool { return s.CountsInside || s.CardsAllowed }
+
+// ExtraText: die weiteren Adressbereiche, eine Zeile je Bereich (für das Formular).
+func (s NetSegment) ExtraText() string { return strings.Join(s.ExtraSubnets, "\n") }
 
 type NetWLAN struct {
 	ID, SSID, SegmentID, SegmentName, Note string
@@ -83,6 +93,7 @@ type NetworkPageData struct {
 	BaseData
 	Notice, Err string
 	CanDelete   bool
+	CanAuth     bool // Haken „innerhalb“ und „Karten erlaubt“ setzen (system.server_config, Administrator)
 	CanFw       bool // Knopf „Freigabe für ESPPDH-Updates in UniFi anlegen“ (system.network_admin, esppdh_fw.go)
 	HasCtl      bool // UniFi oder Omada ist eingerichtet: Block „Vom Controller gefunden“ nachladen
 	Segments    []NetSegment
@@ -114,12 +125,28 @@ var networkErrors = map[string]string{
 	"save":       "Der Eintrag konnte nicht gespeichert werden.",
 	"sugg-stale": "Der Vorschlag hat sich inzwischen geändert – bitte die Liste ansehen und erneut wählen. Es wurde nichts übernommen.",
 	"sugg-ctl":   "Der Controller ist gerade nicht erreichbar – es wurde nichts übernommen.",
+	"extra":      "Weitere Adressbereiche: bitte höchstens 8, je Zeile einer in der Form 10.10.21.0/24 oder fd00:20::/64.",
+	"auth-range": "Der Adressbereich passt nicht zu „innerhalb“ oder „Karten erlaubt“.",
+	"auth-perm":  "Haken und Bereiche von Netzen mit Haken ändert nur, wer die Server-Einstellungen bearbeiten darf.",
 	"fw-nosubnet":      "Für die Freigabe braucht das Netz einen Adressbereich – bitte zuerst eintragen.",
 	"fw-ro":            "Am Spiegel und während der Wartung wird keine Freigabe angelegt.",
 	"fw-ticket-failed": "Die Freigabe ließ sich weder eintragen noch als Ticket melden. Näheres steht im Server-Protokoll.",
 	"fw-v4":            "Die Freigabe für ESPPDH-Updates gibt es nur für IPv4-Netze.",
 	"fw-broad":         "Der Adressbereich ist zu groß für eine Freigabe (höchstens /16) – bitte den Adressbereich des Netzes prüfen.",
 	"fw-notesppdh":     "Dieses Netz nutzen keine ESPPDH-Geräte (kein freigegebenes WLAN, kein Gerät am Kabel) – keine Freigabe nötig.",
+}
+
+// networkErrText: der Text zu einem Fehlerschlüssel der Adresse. „auth-range:N“ nimmt den Grund
+// aus der festen Liste authRangeWhys (nie einen Text aus der Adresse); ein unlesbares N zeigt den ersten Grund.
+func networkErrText(lang, key string) string {
+	if rest, ok := strings.CutPrefix(key, "auth-range:"); ok {
+		i, err := strconv.Atoi(rest)
+		if err != nil || i < 0 || i >= len(authRangeWhys) {
+			i = whyUnreadable
+		}
+		return tr(lang, authRangeWhys[i])
+	}
+	return networkErrors[key]
 }
 
 func networkBack(w http.ResponseWriter, r *http.Request, notice, errKey string) {
@@ -147,7 +174,8 @@ func (h *Handler) NetworkPage(w http.ResponseWriter, r *http.Request) {
 	d := NetworkPageData{
 		BaseData:  h.baseData(r, "network", "Netzwerk", "Server"),
 		Notice:    networkNotices[q.Get("n")],
-		Err:       networkErrors[q.Get("e")],
+		Err:       networkErrText(h.requestLang(r), q.Get("e")),
+		CanAuth:   h.canServerConfig(r),
 		CanDelete: h.hasPerm(r, permNetworkAdmin),
 		CanFw:     h.hasPerm(r, permNetworkAdmin),
 		HasCtl:    len(h.netCtlConfigured(r.Context())) > 0,
@@ -169,14 +197,15 @@ func (h *Handler) networkLists(ctx context.Context) ([]NetSegment, []NetWLAN, er
 			EXISTS (SELECT 1 FROM net_wlans w WHERE w.segment_id = s.id AND w.esppdh_ok)
 				OR EXISTS (SELECT 1 FROM esppdh_devices d WHERE d.wired AND d.segment_id = s.id),
 			COALESCE((SELECT t.id::text FROM tickets t WHERE t.tags @> jsonb_build_array('esppdh-freigabe:' || s.id::text)
-				AND t.status IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL ORDER BY t.created_at DESC LIMIT 1), '')
+				AND t.status IN ('open', 'in_progress', 'pending') AND t.archived_at IS NULL ORDER BY t.created_at DESC LIMIT 1), ''),
+			array_remove(s.extra_subnets, NULL), s.counts_inside, s.cards_allowed
 		FROM net_segments s ORDER BY s.vlan_id NULLS LAST, lower(s.name)`)
 	if err != nil {
 		return nil, nil, err
 	}
 	for rows.Next() {
 		var s NetSegment
-		if err := rows.Scan(&s.ID, &s.Name, &s.VLAN, &s.Subnet, &s.Purpose, &s.Note, &s.WLANs, &s.Source, &s.ExtID, &s.ESPPDH, &s.FwTicket); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.VLAN, &s.Subnet, &s.Purpose, &s.Note, &s.WLANs, &s.Source, &s.ExtID, &s.ESPPDH, &s.FwTicket, &s.ExtraSubnets, &s.CountsInside, &s.CardsAllowed); err != nil {
 			rows.Close()
 			return nil, nil, err
 		}
@@ -212,33 +241,150 @@ func networkPlain(s string, max int) (string, bool) {
 	return s, true
 }
 
-// networkSegmentForm prüft die Felder eines Netzes; vlan ist nil ohne VLAN-Nummer.
-func networkSegmentForm(f url.Values) (name string, vlan *int, subnet, purpose, note, errKey string) {
+// netSegmentInput: die geprüften Felder des Formulars „Netz“.
+type netSegmentInput struct {
+	Name, Subnet, Purpose, Note string
+	VLAN                        *int     // nil = ohne VLAN-Nummer
+	Extra                       []string // weitere Bereiche, normalisiert, ohne Doppelte (höchstens 8)
+	Inside, Cards               bool     // Haken „Gilt als innerhalb“ und „Karten erlaubt“
+	Why                         string   // bei „auth-range“: der Grund in Worten
+	WhyIdx                      int      // und sein Index in authRangeWhys
+}
+
+const networkMaxExtra = 8
+
+// netPrefixText schreibt einen Bereich so, wie er gespeichert wird (Hostbits abgeschnitten);
+// Unlesbares bleibt als getrimmter Text.
+func netPrefixText(s string) string {
+	s = strings.TrimSpace(s)
+	if p, err := netip.ParsePrefix(s); err == nil {
+		return p.Masked().String()
+	}
+	return s
+}
+
+// netNormExtra: normalisierte weitere Bereiche ohne Doppelte, auch ohne den Hauptbereich.
+func netNormExtra(subnet string, extra []string) []string {
+	seen := map[string]bool{}
+	if s := netPrefixText(subnet); s != "" {
+		seen[s] = true
+	}
+	out := []string{}
+	for _, e := range extra {
+		if e = netPrefixText(e); e != "" && !seen[e] {
+			seen[e] = true
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// netSameRanges: gleiche Bereiche, unabhängig von der Reihenfolge.
+func netSameRanges(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	x, y := append([]string(nil), a...), append([]string(nil), b...)
+	sort.Strings(x)
+	sort.Strings(y)
+	for i := range x {
+		if x[i] != y[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// netParseExtra liest das Feld „Weitere Adressbereiche“: eine Zeile je Bereich, höchstens 8.
+func netParseExtra(raw string) (extra []string, ok bool) {
+	var lines []string
+	for _, l := range strings.Split(strings.ReplaceAll(raw, "\r", ""), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) > networkMaxExtra {
+		return nil, false
+	}
+	for _, l := range lines {
+		p, err := netip.ParsePrefix(l)
+		if err != nil || p.Addr().Is4In6() {
+			return nil, false
+		}
+		extra = append(extra, p.Masked().String())
+	}
+	return extra, true
+}
+
+// authRangeCheck prüft die Bereiche eines Netzes mit Haken: mindestens einer, alle lesbar und
+// zulässig. Ergebnis: Index des Grundes in authRangeWhys, -1 = in Ordnung.
+func authRangeCheck(subnet string, extra []string) int {
+	ps, err := segmentPrefixes(subnet, extra)
+	if err != nil {
+		return whyUnreadable
+	}
+	if len(ps) == 0 {
+		return whyNoRange
+	}
+	for _, p := range ps {
+		if i := authRangeWhy(p); i >= 0 {
+			return i
+		}
+	}
+	return -1
+}
+
+// networkSegmentForm prüft die Felder eines Netzes. Die Haken „inside“ und „cards“ stehen nur
+// im Formular, wenn sie angehakt sind (deaktivierte Kästchen sendet der Browser nicht) – wer sie
+// darf, entscheidet der Aufrufer.
+func networkSegmentForm(f url.Values) (seg netSegmentInput, errKey string) {
+	seg.WhyIdx = -1
 	name, ok := networkPlain(f.Get("name"), 80)
 	if !ok || utf8.RuneCountInString(name) < 2 {
-		return "", nil, "", "", "", "name"
+		return netSegmentInput{}, "name"
 	}
+	seg.Name = name
 	if v := strings.TrimSpace(f.Get("vlan")); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 1 || n > 4094 {
-			return "", nil, "", "", "", "vlan"
+			return netSegmentInput{}, "vlan"
 		}
-		vlan = &n
+		seg.VLAN = &n
 	}
-	if subnet = strings.TrimSpace(f.Get("subnet")); subnet != "" {
-		p, err := netip.ParsePrefix(subnet)
+	if seg.Subnet = strings.TrimSpace(f.Get("subnet")); seg.Subnet != "" {
+		p, err := netip.ParsePrefix(seg.Subnet)
 		if err != nil {
-			return "", nil, "", "", "", "subnet"
+			return netSegmentInput{}, "subnet"
 		}
-		subnet = p.Masked().String()
+		seg.Subnet = p.Masked().String()
 	}
+	extra, ok := netParseExtra(f.Get("extra"))
+	if !ok {
+		return netSegmentInput{}, "extra"
+	}
+	seg.Extra = netNormExtra(seg.Subnet, extra)
 	var ok1, ok2 bool
-	purpose, ok1 = networkPlain(f.Get("purpose"), 200)
-	note, ok2 = networkPlain(f.Get("note"), 200)
+	seg.Purpose, ok1 = networkPlain(f.Get("purpose"), 200)
+	seg.Note, ok2 = networkPlain(f.Get("note"), 200)
 	if !ok1 || !ok2 {
-		return "", nil, "", "", "", "text"
+		return netSegmentInput{}, "text"
 	}
-	return name, vlan, subnet, purpose, note, ""
+	seg.Inside, seg.Cards = f.Get("inside") != "", f.Get("cards") != ""
+	if seg.Inside || seg.Cards {
+		if i := authRangeCheck(seg.Subnet, seg.Extra); i >= 0 {
+			seg.WhyIdx, seg.Why = i, authRangeWhys[i]
+			return seg, "auth-range"
+		}
+	}
+	return seg, ""
+}
+
+// networkFormErrKey: der Schlüssel für die Adresse – bei „auth-range“ mit dem Index des Grundes.
+func networkFormErrKey(seg netSegmentInput, errKey string) string {
+	if errKey == "auth-range" && seg.WhyIdx >= 0 {
+		return "auth-range:" + strconv.Itoa(seg.WhyIdx)
+	}
+	return errKey
 }
 
 func networkDup(err error) bool {
@@ -246,35 +392,89 @@ func networkDup(err error) bool {
 }
 
 // NetworkSegmentSaveWeb: POST /admin/network/segments und /admin/network/segments/{id}.
+// Die Haken „innerhalb“ und „Karten erlaubt“ und die Bereiche eines Netzes mit Haken setzt und
+// ändert nur, wer die Server-Einstellungen bearbeiten darf (canServerConfig, zusätzlich zu
+// system.network). Ohne dieses Recht sind die Kästchen im Formular deaktiviert und kommen nicht
+// an: dann bleiben die Haken, wie sie sind. Der Stand „vorher“ wird in derselben Transaktion
+// gelesen und gesperrt, damit zwei gleichzeitige Änderungen die Prüfung nicht umgehen.
 func (h *Handler) NetworkSegmentSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.hasPerm(r, permNetwork) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
 	_ = r.ParseForm()
-	name, vlan, subnet, purpose, note, errKey := networkSegmentForm(r.PostForm)
+	seg, errKey := networkSegmentForm(r.PostForm)
 	if errKey != "" {
-		networkBack(w, r, "", errKey)
+		networkBack(w, r, "", networkFormErrKey(seg, errKey))
 		return
 	}
+	canAuth := h.canServerConfig(r)
 	id := chi.URLParam(r, "id")
-	var err error
+	if id != "" && !meterUUIDRe.MatchString(id) {
+		networkBack(w, r, "", "gone")
+		return
+	}
+	ctx := r.Context()
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		componentLog("netzwerk").Error().Err(err).Msg("netz speichern")
+		networkBack(w, r, "", "save")
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	notice := "seg-new"
+	inside, cards := seg.Inside, seg.Cards
 	if id == "" {
-		_, err = h.db.Exec(r.Context(), `INSERT INTO net_segments (name, vlan_id, subnet, purpose, note) VALUES ($1, $2, $3, $4, $5)`,
-			name, vlan, subnet, purpose, note)
+		if !canAuth && (inside || cards) {
+			networkBack(w, r, "", "auth-perm")
+			return
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO net_segments (name, vlan_id, subnet, purpose, note, extra_subnets, counts_inside, cards_allowed)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			seg.Name, seg.VLAN, seg.Subnet, seg.Purpose, seg.Note, seg.Extra, inside, cards)
 	} else {
 		notice = "seg-saved"
-		if !meterUUIDRe.MatchString(id) {
+		var oldSub string
+		var oldExtra []string
+		var oldIn, oldCards bool
+		switch e := tx.QueryRow(ctx, `SELECT subnet, array_remove(extra_subnets, NULL), counts_inside, cards_allowed
+			FROM net_segments WHERE id = $1::uuid FOR UPDATE`, id).Scan(&oldSub, &oldExtra, &oldIn, &oldCards); {
+		case errors.Is(e, pgx.ErrNoRows):
 			networkBack(w, r, "", "gone")
 			return
-		}
-		tag, e := h.db.Exec(r.Context(), `UPDATE net_segments SET name = $2, vlan_id = $3, subnet = $4, purpose = $5, note = $6, updated_at = now() WHERE id = $1::uuid`,
-			id, name, vlan, subnet, purpose, note)
-		if err = e; e == nil && tag.RowsAffected() == 0 {
-			networkBack(w, r, "", "gone")
+		case e != nil:
+			componentLog("netzwerk").Error().Err(e).Msg("netz speichern")
+			networkBack(w, r, "", "save")
 			return
 		}
+		if !canAuth {
+			// Kästchen sind deaktiviert und fehlen im Formular: die Haken bleiben; nur ein Haken,
+			// den das Formular zusätzlich setzt, wird abgelehnt
+			if (inside && !oldIn) || (cards && !oldCards) {
+				networkBack(w, r, "", "auth-perm")
+				return
+			}
+			inside, cards = oldIn, oldCards
+		}
+		hadFlag, hasFlag := oldIn || oldCards, inside || cards
+		flagsChanged := inside != oldIn || cards != oldCards
+		rangesChanged := seg.Subnet != netPrefixText(oldSub) || !netSameRanges(seg.Extra, netNormExtra(oldSub, oldExtra))
+		if !canAuth && (flagsChanged || ((hadFlag || hasFlag) && rangesChanged)) {
+			networkBack(w, r, "", "auth-perm")
+			return
+		}
+		if hasFlag {
+			if i := authRangeCheck(seg.Subnet, seg.Extra); i >= 0 {
+				networkBack(w, r, "", "auth-range:"+strconv.Itoa(i))
+				return
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE net_segments SET name = $2, vlan_id = $3, subnet = $4, purpose = $5, note = $6,
+				extra_subnets = $7, counts_inside = $8, cards_allowed = $9, updated_at = now() WHERE id = $1::uuid`,
+			id, seg.Name, seg.VLAN, seg.Subnet, seg.Purpose, seg.Note, seg.Extra, inside, cards)
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
 	}
 	switch {
 	case networkDup(err):
@@ -283,15 +483,43 @@ func (h *Handler) NetworkSegmentSaveWeb(w http.ResponseWriter, r *http.Request) 
 		componentLog("netzwerk").Error().Err(err).Msg("netz speichern")
 		networkBack(w, r, "", "save")
 	default:
-		componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Str("netz", name).Msg("netz gespeichert")
+		h.forgetAuthNets()
+		componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Str("netz", seg.Name).Msg("netz gespeichert")
 		networkBack(w, r, notice, "")
 	}
 }
-
 // NetworkSegmentDeleteWeb: POST /admin/network/segments/{id}/delete. Die WLANs des
 // Netzes bleiben und stehen danach ohne Netz da.
 func (h *Handler) NetworkSegmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
-	h.networkDelete(w, r, "net_segments", "seg-deleted")
+	if !h.hasPerm(r, permNetworkAdmin) {
+		http.Error(w, "keine berechtigung", http.StatusForbidden)
+		return
+	}
+	id := chi.URLParam(r, "id")
+	if !meterUUIDRe.MatchString(id) {
+		networkBack(w, r, "", "gone")
+		return
+	}
+	// ein Netz mit Haken löscht zusätzlich nur, wer die Server-Einstellungen bearbeiten darf –
+	// in einer Anweisung, damit kein Haken dazwischenkommt
+	tag, err := h.db.Exec(r.Context(), `DELETE FROM net_segments WHERE id = $1::uuid AND ($2 OR NOT (counts_inside OR cards_allowed))`,
+		id, h.canServerConfig(r))
+	switch {
+	case err != nil:
+		componentLog("netzwerk").Error().Err(err).Msg("löschen")
+		networkBack(w, r, "", "save")
+	case tag.RowsAffected() == 0:
+		var exists bool
+		if h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM net_segments WHERE id = $1::uuid)`, id).Scan(&exists) == nil && exists {
+			networkBack(w, r, "", "auth-perm")
+		} else {
+			networkBack(w, r, "", "gone")
+		}
+	default:
+		h.forgetAuthNets()
+		componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Str("tabelle", "net_segments").Str("id", id).Msg("eintrag gelöscht")
+		networkBack(w, r, "seg-deleted", "")
+	}
 }
 
 // NetworkWLANDeleteWeb: POST /admin/network/wlans/{id}/delete.

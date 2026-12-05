@@ -2272,5 +2272,11 @@
  "Firmennetz (%s)": "company network (%s)",
  "Tailnet (%s)": "Tailnet (%s)",
  "Kartennetz „%s“ (%s)": "card network \"%s\" (%s)",
- "außerhalb (%s)": "outside (%s)"
+ "außerhalb (%s)": "outside (%s)",
+ "Der Adressbereich ist nicht lesbar.": "The address range cannot be read.",
+ "Dieser Bereich (Loopback, unbestimmt, Multicast oder Link-Local) ist für „innerhalb“ nicht erlaubt.": "This range (loopback, unspecified, multicast or link-local) is not allowed for \"inside\".",
+ "Bereiche größer als /8 sind für „innerhalb“ nicht erlaubt.": "Ranges larger than /8 are not allowed for \"inside\".",
+ "IPv6-Bereiche größer als /32 sind für „innerhalb“ nicht erlaubt.": "IPv6 ranges larger than /32 are not allowed for \"inside\".",
+ "Nur private Bereiche (10.x, 172.16–31.x, 192.168.x, fd…) und das Tailnet sind für „innerhalb“ erlaubt.": "Only private ranges (10.x, 172.16–31.x, 192.168.x, fd…) and the Tailnet are allowed for \"inside\".",
+ "Für einen Haken braucht das Netz mindestens einen Adressbereich.": "A network with a tick needs at least one address range."
 }
