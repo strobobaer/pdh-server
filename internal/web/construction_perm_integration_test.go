@@ -414,3 +414,128 @@ func TestConstructionTimeEntryAccess(t *testing.T) {
 		t.Errorf("Ladefehler, Person selbst: HTTP %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// Korrekturrunde 1 (W1): Menüband (Detail und Kurzansicht), Board-Ziehen und „Zurückholen“ im
+// Reiter „Vorgänge“ entscheiden wie der Server (recordPermCheck/recordPermBatch). Ein Mitglied mit
+// „Investitionen“ bekommt an einem Vorgang einer Anlage im Bau außerhalb seiner Abteilung die
+// Tasten; Mitglieder ohne Investitionen und Nicht-Mitglieder wie bisher nicht.
+func TestConstructionDisplayMatchesServer(t *testing.T) {
+	e := newATEnv(t)
+	deptA, deptB := e.dept("CDA"), e.dept("CDB")
+	roleB := "cdb" + e.sfx
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, roleB) })
+	e.exec(`INSERT INTO roles (key, label, level, department_id) VALUES ($1, 'CDB', 10, $2::uuid)`, roleB, deptB)
+	creator := e.user("cdcr", roleB, false)
+	inB := func(uid string) {
+		for _, p := range []string{"faults.edit", permWorkBoardMove, "faults.reopen"} {
+			e.grant(uid, p, deptB, true)
+		}
+	}
+	m1 := e.user("cdm1", roleB, false) // Mitglied mit Investitionen
+	inB(m1)
+	e.grant(m1, permInvest, "", true)
+	m2 := e.user("cdm2", roleB, false) // Mitglied ohne Investitionen
+	inB(m2)
+	n := e.user("cdnn", roleB, false) // kein Mitglied, Investitionen überall
+	inB(n)
+	e.grant(n, permInvest, "", true)
+	project := e.id(`INSERT INTO projects (name, created_by) VALUES ($1, $2::uuid) RETURNING id::text`, "CD P "+e.sfx, creator)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM project_members WHERE project_id = $1::uuid`, project)
+		_, _ = e.pool.Exec(bg, `DELETE FROM projects WHERE id = $1::uuid`, project)
+	})
+	linie := e.infra("CD Linie ", deptA, "")
+	presse := e.infra("CD Presse ", "", linie)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `UPDATE infrastructure SET construction_project_id = NULL, construction_since = NULL WHERE id = $1::uuid`, linie)
+	})
+	fault := func(archived bool) string {
+		// zugewiesen an den Ersteller: sonst gälte jeder als beteiligt (Fertigstellen ohne Recht)
+		id := e.id(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by, assigned_to, archived_at)
+			VALUES ($1, '', 'low', (CASE WHEN $4 THEN 'resolved' ELSE 'detected' END)::fault_status, $2::uuid, $3::uuid, $3::uuid, CASE WHEN $4 THEN NOW() END) RETURNING id::text`,
+			"CD Störung "+e.sfx, presse, creator, archived)
+		t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM faults WHERE id = $1::uuid`, id) })
+		return id
+	}
+	s, sArch := fault(false), fault(true)
+	e.exec(`INSERT INTO project_members (project_id, user_id) VALUES ($1::uuid, $2::uuid), ($1::uuid, $3::uuid)`, project, m1, m2)
+	e.exec(`UPDATE infrastructure SET construction_project_id = $1::uuid, construction_since = NOW() WHERE id = $2::uuid`, project, linie)
+	e.warm()
+
+	h := &Handler{db: e.pool, rbac: e.rb}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	k := workKinds["fault"]
+	ctx := e.ctx
+	req := func(uid string) *http.Request {
+		return withUser(httptest.NewRequest(http.MethodGet, "/faults", nil), &users.User{ID: uid, Role: users.Role(roleB)})
+	}
+	for _, c := range []struct {
+		name, uid string
+		want      bool
+	}{
+		{"Mitglied mit Investitionen", m1, true},
+		{"Mitglied ohne Investitionen", m2, false},
+		{"kein Mitglied", n, false},
+	} {
+		// der Server
+		server := h.recordPermFor(ctx, c.uid, roleB, "faults.edit", "fault", s) &&
+			h.recordPermFor(ctx, c.uid, roleB, permWorkBoardMove, "fault", s)
+		if server != c.want {
+			t.Fatalf("%s: Server %v, erwartet %v", c.name, server, c.want)
+		}
+		if got := h.recordPermFor(ctx, c.uid, roleB, "faults.reopen", "fault", sArch); got != c.want {
+			t.Fatalf("%s: Server Zurückholen %v, erwartet %v", c.name, got, c.want)
+		}
+		// Sammelentscheidung = Einzelentscheidung
+		check, ok := h.recordPermBatch(ctx, c.uid, roleB, "fault", []string{s, sArch})
+		if !ok {
+			t.Fatalf("%s: recordPermBatch nicht möglich", c.name)
+		}
+		for _, id := range []string{s, sArch} {
+			for _, p := range []string{"faults.edit", permWorkBoardMove, "faults.reopen", "tickets.edit"} {
+				if got, want := check(id, p), h.recordPermFor(ctx, c.uid, roleB, p, "fault", id); got != want {
+					t.Errorf("%s: recordPermBatch %s an %s = %v, recordPermFor %v", c.name, p, id, got, want)
+				}
+			}
+		}
+
+		// Menüband der Detailseite
+		rec := h.workRecActs(req(c.uid), &BaseData{Lang: "de"}, k, workSel{ID: s, InfraID: presse, Open: true})
+		if rec.Edit.OK != c.want || rec.Complete.OK != c.want || rec.Assign.OK != c.want {
+			t.Errorf("%s: Detail Bearbeiten %v (%q), Fertigstellen %v, Zuweisen %v – erwartet %v",
+				c.name, rec.Edit.OK, rec.Edit.Why, rec.Complete.OK, rec.Assign.OK, c.want)
+		}
+
+		// Menüband der Kurzansicht
+		groups := h.workBriefRibbon(req(c.uid), &BaseData{Lang: "de"}, k, workPeekData{Kind: k, ID: s, Status: "detected"})
+		found := false
+		for _, g := range groups {
+			for _, it := range g.Items {
+				if it.Key == "rec-edit" {
+					found = true
+					if (it.Why == "") != c.want {
+						t.Errorf("%s: Kurzansicht Bearbeiten Why=%q, erwartet frei=%v", c.name, it.Why, c.want)
+					}
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s: Kurzansicht ohne Taste Bearbeiten", c.name)
+		}
+
+		// Board-Ziehen
+		area := &workArea{Kind: k, Board: []workCol{{Cards: []workCard{{ID: s}}}}}
+		h.workBoardMoveFlags(req(c.uid), area)
+		if card := area.Board[0].Cards[0]; card.MoveDirect != c.want || card.Movable != c.want {
+			t.Errorf("%s: Board MoveDirect %v, Movable %v – erwartet %v", c.name, card.MoveDirect, card.Movable, c.want)
+		}
+
+		// „Zurückholen“ im Reiter „Vorgänge“
+		rows := []InfraRecordRow{{Kind: "fault", ID: sArch, State: "archiviert"}}
+		h.fillInfraReopen(req(c.uid), rows)
+		if (rows[0].Reopen != "") != c.want {
+			t.Errorf("%s: Zurückholen angeboten %v, erwartet %v", c.name, rows[0].Reopen != "", c.want)
+		}
+	}
+}

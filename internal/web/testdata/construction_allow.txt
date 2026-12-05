@@ -47,6 +47,9 @@ stock_scope.go	B2	Lager: Abteilung der Lagerorte und Anlagen
 stock_movements_list.go	B2	Lager: Lagerbewegungen
 material_book.go	B2	Lager: Material buchen
 parts.go	B2	Lager: Ersatzteile
+palette.go	B2	Strg+K: Ersatzteile nach Abteilung (paletteParts: recordDepartmentsBatch + hasPermIn), Lagersicht wie stock_scope.go
+stock_frame.go	B2	Lager: Menüband für Teil und Lagerort (stockActsFor: recordDepartments + workPermFuncs)
+stock_rights.go	B2	Lager: Inventur an Lagerorten (stocktakeAccess: recordDepartmentsBatch + hasPermIn)
 mcp_io.go	B2	KI-Zugang: Import/Export-Zuordnungen
 mcp_syncmap.go	B2	KI-Zugang: Vorschlag für die Zuordnungsliste
 sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
@@ -66,7 +69,7 @@ network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt 
 energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
 sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung, führt zur Hinweisseite)
 perm_gate.go	kein Vorgang	Quelle der Sperre für einzelne Datensätze: recordDeptQuery/recordScopeErr liefern Abteilungen und Anlage für recordPermFor, recordLocked und die Middleware
-view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (keine Anlage in scopeTables); canViewRec prüft recordLocked
+view_rights.go	kein Vorgang	allRecordDepartments/viewDepartments (Zeile 174) liefern nur Kennung und Abteilung für Projekte und IT-Geräte (constructionExempt) und KVP (nicht unter den gesperrten Vorgängen, Entwurf 4.3); canViewRec prüft recordLocked
 handler.go	kein Vorgang	unassignedRecords liefert nur Kennungen; timeEntryDepts/deleteTimeEntry laufen erst nach timeEntryLocked (fremde Buchung an einer Anlage im Bau wie unbekannt)
 completion.go	kein Vorgang	Fertigstellen-Assistent liest einen Vorgang nach Kennung nur hinter der Pfad-Sperre /complete/ und recordPermFor bzw. completionInvolved (mit recordLocked); der Leitstand-Weg (boardCompleteFrom) kommt mit B2
 esppdh_flash.go	kein Vorgang	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec → recordPermFor) und der Pfad-Sperre /import/esppdh/

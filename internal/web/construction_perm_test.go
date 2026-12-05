@@ -80,27 +80,47 @@ func TestRecordPermForMatrix(t *testing.T) {
 var recordPermAllowedFiles = map[string]bool{"perm_gate.go": true, "view_rights.go": true, "construction_sight.go": true}
 
 var (
-	recordPermDeptCalls = []string{"recordDepartments(", "recordDepartmentsErr("}
-	recordPermInCalls   = []string{"hasPermIn(", "HasPermissionInDepartment("}
+	// Abteilungen eines oder vieler Datensätze laden
+	recordPermDeptCalls = []string{"recordDepartments(", "recordDepartmentsErr(", "recordDepartmentsBatch("}
+	// ein Recht in Abteilungen prüfen – auch über den Helfer workPermFuncs (can = hasPermIn)
+	recordPermInCalls = []string{"hasPermIn(", "HasPermissionInDepartment(", "workPermFuncs("}
 )
 
 // recordPermFuncs: Funktionen in src, die die Abteilungen eines Datensatzes laden und selbst ein
-// Recht in Abteilungen prüfen (statt recordPermFor/hasPermRec) – ohne reine Kommentarzeilen.
+// Recht in Abteilungen prüfen (statt recordPermFor/hasPermRec/recordPermBatch) – ohne reine
+// Kommentarzeilen. Steht beides in derselben Datei, aber in verschiedenen Funktionen (verteiltes
+// Muster: eine lädt, eine andere prüft), meldet es eine Zeile „verteilt: … lädt, … prüft“.
 func recordPermFuncs(fset *token.FileSet, name, src string) ([]string, error) {
 	f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out, loaders, checkers []string
 	for _, d := range f.Decls {
 		fd, ok := d.(*ast.FuncDecl)
 		if !ok || fd.Body == nil {
 			continue
 		}
 		body := stripLineComments(src[fset.Position(fd.Pos()).Offset:fset.Position(fd.End()).Offset])
-		if containsAny(body, recordPermDeptCalls) && containsAny(body, recordPermInCalls) {
+		load, check := containsAny(body, recordPermDeptCalls), containsAny(body, recordPermInCalls)
+		switch {
+		case load && check:
 			out = append(out, fd.Name.Name)
+		case load:
+			loaders = append(loaders, fd.Name.Name)
+		case check:
+			checkers = append(checkers, fd.Name.Name)
 		}
+	}
+	code := stripLineComments(src)
+	if len(out) == 0 && containsAny(code, recordPermDeptCalls) && containsAny(code, recordPermInCalls) {
+		if len(loaders) == 0 {
+			loaders = []string{"(außerhalb einer Funktion)"}
+		}
+		if len(checkers) == 0 {
+			checkers = []string{"(außerhalb einer Funktion)"}
+		}
+		out = append(out, "verteilt: "+strings.Join(loaders, "/")+" lädt, "+strings.Join(checkers, "/")+" prüft")
 	}
 	return out, nil
 }
@@ -131,11 +151,13 @@ func recordPermNeeds(t *testing.T, files []string) map[string][]string {
 }
 
 // TestRecordPermThroughSight: Recht an einem einzelnen Datensatz (Abteilung und Bau-Sperre) gibt
-// es nur über recordPermFor/hasPermRec. Wer selbst die Abteilungen eines Datensatzes lädt
-// (recordDepartments/recordDepartmentsErr) und in derselben Funktion ein Recht in Abteilungen prüft
-// (hasPermIn/HasPermissionInDepartment), umgeht die Sperre – erlaubt nur in der Quelle der Regel
-// oder mit Zeile (Ziel und Grund) in testdata/construction_allow.txt. Veraltete Zeilen meldet
-// TestSightSQLEverywhere (beide Wächter teilen die Liste).
+// es nur über recordPermFor/hasPermRec (viele Datensätze: recordPermBatch, Menüband:
+// workRecPermFuncs). Wer selbst die Abteilungen eines oder vieler Datensätze lädt
+// (recordDepartments/recordDepartmentsErr/recordDepartmentsBatch) und in derselben Datei ein Recht
+// in Abteilungen prüft (hasPermIn/HasPermissionInDepartment/workPermFuncs), umgeht die Sperre –
+// erlaubt nur in der Quelle der Regel oder mit Zeile (Ziel und Grund) in
+// testdata/construction_allow.txt. Veraltete Zeilen meldet TestSightSQLEverywhere (beide Wächter
+// teilen die Liste).
 func TestRecordPermThroughSight(t *testing.T) {
 	all, err := filepath.Glob("*.go")
 	if err != nil {
@@ -151,12 +173,13 @@ func TestRecordPermThroughSight(t *testing.T) {
 	sort.Strings(files)
 	for _, f := range files {
 		if !allowedFile(allow, f) {
-			t.Errorf("%s: Funktion(en) %s laden die Abteilungen eines Datensatzes und prüfen das Recht selbst – recordPermFor/hasPermRec nehmen (Bau-Sperre) oder Zeile in testdata/construction_allow.txt", f, strings.Join(needs[f], ", "))
+			t.Errorf("%s: Funktion(en) %s laden die Abteilungen eines Datensatzes und prüfen das Recht selbst – recordPermFor/hasPermRec/recordPermBatch nehmen (Bau-Sperre) oder Zeile in testdata/construction_allow.txt", f, strings.Join(needs[f], ", "))
 		}
 	}
 }
 
-// Der Wächter selbst: er findet das Paar in einer Funktion, nicht über Funktionsgrenzen und nicht in Kommentaren.
+// Der Wächter selbst: er findet das Paar in einer Funktion (benannt) und verteilt über eine Datei
+// (eine Zeile „verteilt“), nicht in Kommentaren und nicht, wenn nur eine Hälfte vorkommt.
 func TestRecordPermThroughSightDetects(t *testing.T) {
 	src := `package web
 func (h *Handler) a(r *http.Request, id string) bool {
@@ -179,5 +202,45 @@ func (h *Handler) comment(r *http.Request, id string) bool {
 	}
 	if !reflect.DeepEqual(got, []string{"a", "b"}) {
 		t.Fatalf("erkannt: %v", got)
+	}
+
+	// Sammelabfrage und der Helfer workPermFuncs zählen mit
+	batch := `package web
+func (h *Handler) board(r *http.Request, ids []string) {
+	depts, _ := h.recordDepartmentsBatch(r.Context(), "fault", ids)
+	_ = h.hasPermIn(r, "x", depts[ids[0]])
+}
+func (h *Handler) menu(r *http.Request, id string) {
+	can, _ := h.workPermFuncs(r, h.recordDepartments(r.Context(), "fault", id))
+	_ = can
+}
+func (h *Handler) fine(r *http.Request, id string) {
+	can, _, _ := h.workRecPermFuncs(r, "fault", id)
+	_ = can
+}
+`
+	if got, err := recordPermFuncs(token.NewFileSet(), "batch.go", batch); err != nil || !reflect.DeepEqual(got, []string{"board", "menu"}) {
+		t.Fatalf("Sammelabfrage/Helfer erkannt: %v (%v)", got, err)
+	}
+
+	// verteilt: eine Funktion lädt, eine andere prüft
+	spread := `package web
+func (h *Handler) load(ctx context.Context, id string) []string { return h.recordDepartments(ctx, "fault", id) }
+func (h *Handler) decide(r *http.Request, d []string) bool { return h.hasPermIn(r, "x", d) }
+func (h *Handler) other() {}
+`
+	got, err = recordPermFuncs(token.NewFileSet(), "spread.go", spread)
+	if err != nil || len(got) != 1 || got[0] != "verteilt: load lädt, decide prüft" {
+		t.Fatalf("verteilt erkannt: %v (%v)", got, err)
+	}
+
+	// nur laden oder nur prüfen: nichts zu melden
+	for _, s := range []string{
+		"package web\nfunc (h *Handler) l(ctx context.Context) { _ = h.recordDepartmentsBatch(ctx, \"fault\", nil) }\n",
+		"package web\nfunc (h *Handler) c(r *http.Request) { _ = h.hasPermIn(r, \"x\", nil) }\n",
+	} {
+		if got, err := recordPermFuncs(token.NewFileSet(), "one.go", s); err != nil || len(got) != 0 {
+			t.Fatalf("nur eine Hälfte gemeldet: %v (%v)", got, err)
+		}
 	}
 }

@@ -276,6 +276,71 @@ func (h *Handler) recordPermCheck(ctx context.Context, uid, role, refType, id st
 	}, d, err
 }
 
+// recordPermBatch: recordPermFor für viele Datensätze eines Typs mit wenigen Abfragen (Karten
+// eines Boards, Zeilen des Reiters „Vorgänge“). check(id, perm) entscheidet wie recordPermFor.
+// ok = false: Typ ohne Sammelabfrage (recordDepartmentsBatch) oder Datenbankfehler – dann je
+// Datensatz prüfen (hasPermRec bzw. recordPermFor).
+func (h *Handler) recordPermBatch(ctx context.Context, uid, role, refType string, ids []string) (check func(id, perm string) bool, ok bool) {
+	refType = refAlias(refType)
+	depts, ok := h.recordDepartmentsBatch(ctx, refType, ids)
+	if !ok {
+		return nil, false
+	}
+	has := func(perm string, d []string) bool {
+		return h.rbac != nil && h.rbac.HasPermissionInDepartment(uid, role, perm, d)
+	}
+	var cs constructionSight
+	if h.db != nil {
+		cs = h.constructionSightFor(ctx, uid, role)
+	}
+	if !cs.Active() && len(cs.Open) == 0 { // bisheriger Weg (wie recordPermCheck)
+		return func(id, perm string) bool { return has(perm, depts[id]) }, true
+	}
+	infra, ok := h.recordInfraBatch(ctx, refType, ids)
+	if !ok {
+		return nil, false
+	}
+	return func(id, perm string) bool {
+		return recordPermDecide(cs, infra[id], refType, depts[id], nil, func(x []string) bool { return has(perm, x) })
+	}, true
+}
+
+// recordInfraBatch: Anlage vieler Datensätze eines Typs (wie recordScopeErr: die Anlage selbst
+// bei "infrastructure", sonst infrastructure_id der Tabelle aus scopeTables; andere Typen und
+// unbekannte Datensätze: ""). ok = false bei einem Datenbankfehler.
+func (h *Handler) recordInfraBatch(ctx context.Context, refType string, ids []string) (map[string]string, bool) {
+	out := make(map[string]string, len(ids))
+	refType = refAlias(refType)
+	var q string
+	if refType == "infrastructure" {
+		q = `SELECT i.id::text, i.id::text FROM infrastructure i WHERE i.id = ANY($1::uuid[])`
+	} else if st, ok := scopeTables[refType]; ok {
+		q = `SELECT r.id::text, COALESCE(r.infrastructure_id::text, '') FROM ` + st.table + ` r WHERE r.id = ANY($1::uuid[])`
+	}
+	if q == "" || len(ids) == 0 {
+		return out, true
+	}
+	if h.db == nil {
+		return nil, false
+	}
+	rows, err := h.db.Query(ctx, q, ids)
+	if err != nil {
+		return nil, false
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, infra string
+		if err := rows.Scan(&id, &infra); err != nil {
+			return nil, false
+		}
+		out[id] = infra
+	}
+	if rows.Err() != nil {
+		return nil, false
+	}
+	return out, true
+}
+
 // recordPermFor: hat die Person das Recht für diesen Datensatz? Ohne Anlage im Bau, die sie
 // betrifft, genau der bisherige Weg (Abteilungen des Datensatzes); sonst recordPermDecide.
 // hasPermRec und PermissionGateMiddleware prüfen nur hierüber.

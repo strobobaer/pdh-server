@@ -315,9 +315,11 @@ SELECT state, count(*)::int FROM hits GROUP BY state
 }
 
 // fillInfraReopen: Knopf „Aus dem Archiv zurückholen“ an archivierten Zeilen, die die Person
-// zurückholen darf – je Art eine Abfrage der Abteilungen (sonst je Zeile, wie mayReopen).
-// Für Stillstände ist das der einzige Weg (sie haben keine Detailseite).
+// zurückholen darf – je Art eine Sammelabfrage (recordPermBatch: Abteilung und Bau-Sperre wie der
+// Server), sonst je Zeile wie mayReopen. Für Stillstände ist das der einzige Weg (sie haben keine
+// Detailseite).
 func (h *Handler) fillInfraReopen(r *http.Request, rows []InfraRecordRow) {
+	u := getUser(r)
 	byKind := map[string][]int{}
 	for i, row := range rows {
 		if row.State == "archiviert" {
@@ -333,15 +335,15 @@ func (h *Handler) fillInfraReopen(r *http.Request, rows []InfraRecordRow) {
 		for j, i := range idx {
 			ids[j] = rows[i].ID
 		}
-		var depts map[string][]string
+		var check func(id, perm string) bool
 		batch := false
-		if h.rbac != nil {
-			depts, batch = h.recordDepartmentsBatch(r.Context(), kind, ids)
+		if h.rbac != nil && u != nil && u.ID != "" {
+			check, batch = h.recordPermBatch(r.Context(), u.ID, string(u.Role), kind, ids)
 		}
 		for _, i := range idx {
 			allowed := false
 			if batch {
-				allowed = h.hasPermIn(r, rk.Perm, depts[rows[i].ID])
+				allowed = check(rows[i].ID, rk.Perm)
 			} else {
 				allowed = h.mayReopen(r, kind, rows[i].ID)
 			}

@@ -880,7 +880,8 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 	}
 	a.CanMoveAll = some
 	a.MoveLimited = some && !all
-	var depts map[string][]string
+	// Abteilung und Bau-Sperre je Karte wie der Server (recordPermBatch = recordPermFor)
+	var check func(id, perm string) bool
 	batch := false
 	if some && !all {
 		var ids []string
@@ -891,7 +892,7 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 				}
 			}
 		}
-		depts, batch = h.recordDepartmentsBatch(r.Context(), a.Kind.Module, ids)
+		check, batch = h.recordPermBatch(r.Context(), u.ID, string(u.Role), a.Kind.Module, ids)
 	}
 	for ci := range a.Board {
 		for i := range a.Board[ci].Cards {
@@ -904,8 +905,7 @@ func (h *Handler) workBoardMoveFlags(r *http.Request, a *workArea) {
 			case all:
 				c.MoveDirect = true
 			case batch:
-				d := depts[c.ID]
-				c.MoveDirect = h.hasPermIn(r, permWorkBoardMove, d) && h.hasPermIn(r, ck.EditPerm, d)
+				c.MoveDirect = check(c.ID, permWorkBoardMove) && check(c.ID, ck.EditPerm)
 			default: // Rückfall: je Karte
 				c.MoveDirect = h.hasPermRec(r, permWorkBoardMove, a.Kind.Module, c.ID) && h.hasPermRec(r, ck.EditPerm, a.Kind.Module, c.ID)
 			}
