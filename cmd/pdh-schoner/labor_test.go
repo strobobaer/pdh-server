@@ -19,6 +19,12 @@ func TestShippedBuildHTTPSOnly(t *testing.T) {
 	if _, err := newAllowList("http://pdh.example", nil, laborBuild); err == nil {
 		t.Error("http im Auslieferungsstand angenommen")
 	}
+	if _, err := newClient("http://pdh.example", laborBuild); err == nil {
+		t.Error("newClient: http im Auslieferungsstand angenommen")
+	}
+	if _, err := newClient("https://pdh.example", laborBuild); err != nil {
+		t.Errorf("newClient: https abgelehnt: %v", err)
+	}
 	rest, small, limit := laborFlags([]string{"--fenster", "--dauer=5s", "/s"})
 	if !reflect.DeepEqual(rest, []string{"/s"}) || small || limit != 0 {
 		t.Errorf("Prüfschalter wirken: %v %v %v", rest, small, limit)

@@ -2,7 +2,9 @@ package main
 
 import (
 	"errors"
+	"net"
 	"net/url"
+	"path"
 	"strings"
 )
 
@@ -66,7 +68,7 @@ func parseOrigin(raw string, allowHTTP bool) (*url.URL, error) {
 	if scheme != "https" && !(allowHTTP && scheme == "http") {
 		return nil, errors.New("nur https ist erlaubt")
 	}
-	if u.Host == "" || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.Fragment != "" {
+	if u.Host == "" || u.Hostname() == "" || !asciiHost(u.Host) || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("ungültige Adresse")
 	}
 	return u, nil
@@ -79,7 +81,25 @@ func hostKey(u *url.URL) string {
 	if port == "" || (port == "443" && strings.EqualFold(u.Scheme, "https")) || (port == "80" && strings.EqualFold(u.Scheme, "http")) {
 		return h
 	}
-	return h + ":" + port
+	return net.JoinHostPort(h, port)
+}
+
+// asciiHost: Hosts mit Nicht-ASCII-Zeichen werden nie angenommen (Browser melden Punycode; kein Vergleich über Schreibweisen).
+func asciiHost(h string) bool {
+	for i := 0; i < len(h); i++ {
+		if h[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
+// cleanPath: der Pfad ist schon in Normalform (kein //, /./ oder /../); ein einzelner Schrägstrich am Ende ist erlaubt.
+func cleanPath(p string) bool {
+	if p == "" || p == "/" {
+		return true
+	}
+	return path.Clean(strings.TrimSuffix(p, "/")) == strings.TrimSuffix(p, "/")
 }
 
 func sameOrigin(a, b *url.URL) bool {
@@ -96,16 +116,21 @@ func badPath(escaped string) bool {
 // allowed sagt, ob das Programm die Adresse laden darf.
 func (a *allowList) allowed(raw string) bool {
 	u, err := url.Parse(raw)
-	if err != nil || u.User != nil || u.Opaque != "" || u.Host == "" {
+	if err != nil || u.User != nil || u.Opaque != "" || u.Host == "" || !asciiHost(u.Host) {
 		return false
 	}
 	p := u.EscapedPath()
-	if badPath(p) || strings.Contains(u.Path, "..") || strings.Contains(u.Path, `\`) {
+	if badPath(p) || badPath(u.Path) || !cleanPath(p) || !cleanPath(u.Path) {
 		return false
 	}
 	if sameOrigin(u, a.base) {
-		if p == "/schoner/pc" || strings.HasPrefix(p, "/schoner/pc/") {
-			return false // Kopplung und Anmeldung führt nur das Programm selbst aus
+		// Kopplung und Anmeldung führt nur das Programm selbst aus; ohne Rücksicht auf Groß-/Kleinschreibung
+		// und auch in verschlüsselter Schreibweise (%70c).
+		for _, q := range []string{p, u.Path} {
+			l := strings.ToLower(q)
+			if l == "/schoner/pc" || strings.HasPrefix(l, "/schoner/pc/") {
+				return false
+			}
 		}
 		if p == "/schoner" || strings.HasPrefix(p, "/schoner/") || strings.HasPrefix(p, "/vendor/") {
 			return true

@@ -1,0 +1,123 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+)
+
+// configFile liegt in %LOCALAPPDATA% (nicht %APPDATA%: das wandert bei servergespeicherten Profilen auf andere PCs).
+const configFile = "schoner.json"
+
+// maxConfigSize begrenzt, wie viel von der Einstellungsdatei gelesen wird.
+const maxConfigSize = 1 << 20
+
+// config ist die Einstellungsdatei des Programms. Das Geheimnis steht nur geschützt (DPAPI) darin.
+type config struct {
+	Server   string `json:"server"`
+	DeviceID string `json:"device_id"`
+	Secret   []byte `json:"secret"` // mit DPAPI (Benutzer) geschützt
+	Name     string `json:"name"`
+	MainOnly bool   `json:"nur_hauptbildschirm"`
+	// kein Feld für http: das entscheidet allein laborBuild (Entscheidung 3)
+}
+
+// protector schützt und entschützt Geheimnisse (unter Windows DPAPI im Benutzerbereich).
+type protector interface {
+	Protect([]byte) ([]byte, error)
+	Unprotect([]byte) ([]byte, error)
+}
+
+// policy sind die Vorgaben der IT aus der Gruppenrichtlinie (nur gelesen).
+type policy struct {
+	Server, Code string
+	MainOnly     bool
+}
+
+// configDir ist %LOCALAPPDATA%\PDH\Bildschirmschoner; leer, wenn kein Benutzerordner bekannt ist.
+func configDir() string {
+	base := os.Getenv("LOCALAPPDATA")
+	if base == "" {
+		d, err := os.UserConfigDir()
+		if err != nil {
+			return ""
+		}
+		base = d
+	}
+	return filepath.Join(base, "PDH", "Bildschirmschoner")
+}
+
+// loadConfig liest Einstellungen und Geheimnis (im Klartext, nur im Speicher). Eine fehlende Datei ergibt
+// eine leere Einstellung ohne Fehler; eine kaputte oder nicht entschlüsselbare ebenfalls leer, mit Fehler.
+// Der Aufrufer behandelt jede leere Einstellung als "nicht gekoppelt".
+func loadConfig(dir string, p protector) (config, string, error) {
+	if dir == "" {
+		return config{}, "", nil
+	}
+	f, err := os.Open(filepath.Join(dir, configFile))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return config{}, "", nil
+		}
+		return config{}, "", errors.New("Einstellungen nicht lesbar")
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxConfigSize+1))
+	if err != nil || len(raw) > maxConfigSize {
+		return config{}, "", errors.New("Einstellungen nicht lesbar")
+	}
+	var c config
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return config{}, "", errors.New("Einstellungen beschädigt")
+	}
+	if len(c.Secret) == 0 {
+		return c, "", nil
+	}
+	if p == nil {
+		return config{}, "", errors.New("Geheimnis nicht lesbar")
+	}
+	plain, err := p.Unprotect(c.Secret)
+	if err != nil {
+		return config{}, "", errors.New("Geheimnis nicht lesbar")
+	}
+	return c, string(plain), nil
+}
+
+// saveConfig schreibt die Einstellungen atomar (über .tmp, Datei 0600). Das Geheimnis wird geschützt gespeichert;
+// c.Secret wird dabei überschrieben. Ist secret leer, bleibt es leer.
+func saveConfig(dir string, c config, secret string, p protector) error {
+	if dir == "" {
+		return errors.New("kein Ordner für die Einstellungen")
+	}
+	c.Secret = nil
+	if secret != "" {
+		if p == nil {
+			return errors.New("Geheimnis kann nicht geschützt werden")
+		}
+		enc, err := p.Protect([]byte(secret))
+		if err != nil {
+			return errors.New("Geheimnis kann nicht geschützt werden")
+		}
+		c.Secret = enc
+	}
+	raw, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	final := filepath.Join(dir, configFile)
+	tmp := final + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, final); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}

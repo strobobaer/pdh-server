@@ -33,6 +33,52 @@ func TestAllowList(t *testing.T) {
 	}
 }
 
+// Ränder der Sperrliste (Prüfung zu Aufgabe 10): nicht normalisierte Pfade, Groß-/Kleinschreibung,
+// IPv6 mit Port, Nicht-ASCII-Hosts, Schemata ohne Host, Punkt am Ende, doppelt verschlüsselt.
+func TestAllowListEdges(t *testing.T) {
+	a, err := newAllowList("https://pdh.example", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{
+		"https://pdh.example/schoner//pc/koppeln", "https://pdh.example/schoner/./pc/koppeln",
+		"https://pdh.example/schoner/PC/koppeln", "https://pdh.example/schoner/Pc", "https://pdh.example/schoner/%70c/koppeln",
+		"https://pdh.example//schoner", "https://pdh.example/schoner//slides.json", "https://pdh.example/schoner/.",
+		"https://pdh.example/schoner/%252e%252e/tickets", "https://pdh.example/schoner/%252e",
+		"blob:https://pdh.example/x", "about:blank", "https://@pdh.example/schoner", "https://:@pdh.example/schoner",
+		"https://pdh.example./schoner", "https://pdh.exämple/schoner",
+		"https://pdh.ехаmple/schoner", "",
+	} {
+		if a.allowed(s) {
+			t.Errorf("erlaubt: %q", s)
+		}
+	}
+	for _, s := range []string{"https://pdh.example/schoner/", "https://PDH.example/vendor/1.0.0/x.js", "https://pdh.example/schoner/%C3%A4"} {
+		if !a.allowed(s) {
+			t.Errorf("abgelehnt: %q", s)
+		}
+	}
+	// IPv6 mit Port: [::1]:8443 und [::1:8443] sind verschiedene Ursprünge
+	v6, err := newAllowList("https://[::1]:8443", nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !v6.allowed("https://[::1]:8443/schoner") || v6.allowed("https://[::1:8443]/schoner") || v6.allowed("https://[::1]/schoner") {
+		t.Error("IPv6 mit Port nicht sauber getrennt")
+	}
+	for _, s := range []string{"https://pdh.exämple", "https://pdh.example./"} {
+		if b, err := newAllowList(s, nil, false); err == nil && b.allowed("https://pdh.example/schoner") {
+			t.Errorf("Server %q", s)
+		}
+	}
+	if _, err := newAllowList("https://pdh.exämple", nil, false); err == nil {
+		t.Error("Nicht-ASCII-Host als Server angenommen")
+	}
+	if _, err := newAllowList("https://pdh.example", []string{"https://wetter.bäckerei.example"}, false); err == nil {
+		t.Error("Nicht-ASCII-Host als Zusatz angenommen")
+	}
+}
+
 func TestAllowListMore(t *testing.T) {
 	// Standardport und Schreibweise des Hosts zählen als derselbe Server.
 	a, err := newAllowList("https://PDH.example:443", nil, false)
