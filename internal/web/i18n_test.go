@@ -85,6 +85,12 @@ func i18nKeys(t *testing.T) map[string][]string {
 	for _, d := range navDefs {
 		add(d.Label, "navDefs")
 	}
+	for _, g := range settingsGroups { // Einstellbaum (settings_tree.go), übersetzt mit tr
+		add(g.Label, "settingsGroups")
+		for _, l := range g.Leaves {
+			add(l.Label, "settingsGroups")
+		}
+	}
 	return keys
 }
 

@@ -96,7 +96,7 @@ type treeAssembleInput struct {
 	Movable                         bool
 	LeafLimit                       int
 	NoCounts                        bool // setzt NoCount an allen Knoten
-	NodeURL                        func(id string) string
+	NodeURL                         func(id string) string
 }
 
 // assembleTree: der Kern des Baums. Zählt je Knoten die verschiedenen Blatt-Kennungen
