@@ -268,6 +268,8 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 		}
 	}
 	errs = append(errs, CheckCommentTable(t, comments, p, allowWrite)...)
+	// Rückmeldung (0.82.107): ohne gespeicherten Schritt keine Befunde.
+	errs = append(errs, CheckFeedback(t, p, maps, allowWrite)...)
 	return errs
 }
 
@@ -315,6 +317,8 @@ func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite
 					bad("", "Kommentare: Spalte ‚%s‘ für ‚Lösung‘ ist keine Ja/Nein- oder Zahlenspalte", c.Name)
 				} else if containsStr([]string{ct.FKColumn, ct.TextColumn, ct.AuthorColumn, ct.TimeColumn}, c.Name) {
 					bad("", "Kommentare: Spalte ‚%s‘ ist doppelt gewählt", c.Name)
+				} else if OutLockReason(comments, nil, c.Name, true) != "" {
+					bad("", "Kommentare: Spalte ‚%s‘ für ‚Lösung‘ ist Schlüssel, berechnet oder Identität", c.Name)
 				}
 			}
 		}

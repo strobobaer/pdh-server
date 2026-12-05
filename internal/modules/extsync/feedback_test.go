@@ -24,7 +24,11 @@ func feedbackInfo() *TableInfo {
 		Column{Name: "FaultEnd", Type: "datetime2", Nullable: true},
 		Column{Name: "Dauer", Type: "int", IsComputed: true},
 		Column{Name: "Lfd", Type: "int", IsIdentity: true},
-		Column{Name: "EndeZone", Type: "datetimeoffset", Nullable: true})
+		Column{Name: "EndeZone", Type: "datetimeoffset", Nullable: true},
+		Column{Name: "Stufe", Type: "int"},
+		Column{Name: "StufeN", Type: "smallint", Nullable: true},
+		Column{Name: "Menge", Type: "decimal"},
+		Column{Name: "Notiz", Type: "ntext", Nullable: true})
 	return info
 }
 
@@ -109,6 +113,44 @@ func TestCheckFeedback(t *testing.T) {
 			wants: []string{"Rückmeldung: Maßnahmen brauchen eine Kommentartabelle"}},
 		{name: "Beenden ohne Kommentartabelle", edit: func(p *Profile) { p.CommentTable, p.Feedback.Actions = nil, false }},
 		{name: "Beenden aus: gemerkte Spalten zählen nicht", edit: func(p *Profile) { p.Feedback.Close, p.Feedback.DoneColumn = false, "X" }},
+		// Zahlenspalte: Beide Werte sind Zahlen; „offen“ leer nur, wenn die Spalte NULL erlaubt.
+		{name: "Zahl: Werte sind Zahlen", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Stufe", "5", "0"
+		}},
+		{name: "Zahl: mit Komma-Zahl", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Menge", "2.5", "-1"
+		}},
+		{name: "Zahl: erledigt ist keine Zahl", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Stufe", "ja", "0"
+		},
+			wants: []string{"Rückmeldung: Wert für erledigt ‚ja‘ ist keine Zahl – Spalte ‚Stufe‘ nimmt nur Zahlen"}},
+		{name: "Zahl: offen ist keine Zahl", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Stufe", "5", "aus"
+		},
+			wants: []string{"Rückmeldung: Wert für offen ‚aus‘ ist keine Zahl – Spalte ‚Stufe‘ nimmt nur Zahlen"}},
+		{name: "Zahl: Sonderwerte sind keine Zahlen", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Menge", "NaN", "0x10"
+		},
+			wants: []string{"Rückmeldung: Wert für erledigt ‚NaN‘ ist keine Zahl – Spalte ‚Menge‘ nimmt nur Zahlen",
+				"Rückmeldung: Wert für offen ‚0x10‘ ist keine Zahl – Spalte ‚Menge‘ nimmt nur Zahlen"}},
+		{name: "Zahl: offen leer, Spalte erlaubt NULL", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "StufeN", "1", ""
+		}},
+		{name: "Zahl: offen leer, Spalte erlaubt kein NULL", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Stufe", "1", ""
+		},
+			wants: []string{"Rückmeldung: Wert für offen fehlt – Spalte ‚Stufe‘ erlaubt keinen leeren Wert"}},
+		{name: "Zahl: gleich in anderer Schreibweise", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Stufe", "1", "1.0"
+		},
+			wants: []string{"Rückmeldung: Wert für erledigt und Wert für offen sind gleich"}},
+		{name: "Beendet von: Text, auch lang", edit: func(p *Profile) { p.Feedback.ByColumn = "Notiz" }},
+		{name: "Beendet von: Zahlenspalte", edit: func(p *Profile) { p.Feedback.ByColumn = "Stufe" },
+			wants: []string{"Rückmeldung: ‚Beendet von‘ braucht eine Textspalte"}},
+		{name: "Beendet von: Ja/Nein-Spalte", edit: func(p *Profile) { p.Feedback.ByColumn = "NeedsResolvement" },
+			wants: []string{"Rückmeldung: ‚Beendet von‘ braucht eine Textspalte"}},
+		{name: "Beendet von: Zeitspalte", edit: func(p *Profile) { p.Feedback.ByColumn = "Faellig" },
+			wants: []string{"Rückmeldung: ‚Beendet von‘ braucht eine Textspalte"}},
 		{name: "Bedingung ohne Werte", edit: func(p *Profile) { p.Feedback.Only.Any[0].All[0] = RuleCond{Column: "Prio", Op: RuleIn} },
 			wants: []string{"Rückmeldung: ‚Nur wenn …‘ – Gruppe 1: Bei ‚Prio ist eins von‘ bitte mindestens einen Wert wählen"}},
 		{name: "mehrere Befunde", edit: func(p *Profile) {
@@ -143,6 +185,24 @@ func TestCheckFeedback(t *testing.T) {
 	}
 }
 
+// Die Rückmeldung gehört zur Prüfung vor dem Scharfschalten (CheckMaps).
+func TestCheckMapsIncludesFeedback(t *testing.T) {
+	d := mustDialect(t)
+	p := feedbackProfile()
+	if errs := CheckMaps(d, feedbackInfo(), commentsWithResolving(), p, nil, true); len(errs) != 0 {
+		t.Fatalf("vollständig: %+v", errs)
+	}
+	p.Feedback.DoneColumn = "X"
+	errs := CheckMaps(d, feedbackInfo(), commentsWithResolving(), p, nil, true)
+	if len(errs) != 1 || !strings.HasPrefix(errs[0].Message, "Rückmeldung: Spalte ‚X‘") {
+		t.Fatalf("Befunde: %+v", errs)
+	}
+	p.Feedback = nil
+	if errs := CheckMaps(d, feedbackInfo(), commentsWithResolving(), p, nil, true); len(errs) != 0 {
+		t.Fatalf("ohne Rückmeldung: %+v", errs)
+	}
+}
+
 func TestCheckCommentTableFeedbackColumn(t *testing.T) {
 	info := commentsWithResolving()
 	for col, want := range map[string]string{
@@ -154,6 +214,10 @@ func TestCheckCommentTableFeedbackColumn(t *testing.T) {
 		"Zeit":      "Kommentare: Spalte ‚Zeit‘ für ‚Lösung‘ ist keine Ja/Nein- oder Zahlenspalte",
 		// Sonst stünde im Verweis auf die Meldung eine 0 oder 1.
 		"MeldungNr": "Kommentare: Spalte ‚MeldungNr‘ ist doppelt gewählt",
+		// Schlüssel, berechnete und fortlaufende Spalten schreibt das PDH nie.
+		"Id":           "Kommentare: Spalte ‚Id‘ für ‚Lösung‘ ist Schlüssel, berechnet oder Identität",
+		"LsgBerechnet": "Kommentare: Spalte ‚LsgBerechnet‘ für ‚Lösung‘ ist Schlüssel, berechnet oder Identität",
+		"LsgLfd":       "Kommentare: Spalte ‚LsgLfd‘ für ‚Lösung‘ ist Schlüssel, berechnet oder Identität",
 	} {
 		p := setupProfile()
 		p.CommentTable = setupComments()
@@ -191,7 +255,9 @@ func TestFeedbackKeepResolving(t *testing.T) {
 
 func commentsWithResolving() *TableInfo {
 	info := kommentareInfo()
-	info.Columns = append(info.Columns, Column{Name: "IstLsg", Type: "bit"}, Column{Name: "LsgZahl", Type: "tinyint", Nullable: true})
+	info.Columns = append(info.Columns, Column{Name: "IstLsg", Type: "bit"}, Column{Name: "LsgZahl", Type: "tinyint", Nullable: true},
+		Column{Name: "LsgBerechnet", Type: "bit", IsComputed: true}, Column{Name: "LsgLfd", Type: "int", IsIdentity: true},
+		Column{Name: "LsgVersion", Type: "int", IsRowVersion: true})
 	return info
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -211,31 +212,75 @@ func checkFeedbackColumns(t *TableInfo, p *Profile, f *Feedback, maps []FieldMap
 	if c, ok := findColumn(t, f.EndColumn); ok && !isClockColumn(c) {
 		bad("‚Beendet am‘ braucht eine Datums- oder Zeitspalte")
 	}
+	if c, ok := findColumn(t, f.ByColumn); ok && !isTextColumn(c) && OutLockReason(t, p, f.ByColumn, true) == "" {
+		bad("‚Beendet von‘ braucht eine Textspalte")
+	}
 	if err := f.Only.Validate(nil, nil); err != nil {
 		bad("‚Nur wenn …‘ – %v", err)
 	}
 }
 
 // checkFeedbackValues: Werte für erledigt und offen. Eine Ja/Nein-Spalte braucht
-// beide, sonst darf „offen“ leer sein.
+// beide, eine Zahlenspalte zwei Zahlen („offen“ nur dann leer, wenn die Spalte NULL
+// erlaubt), sonst darf „offen“ leer sein.
 func checkFeedbackValues(t *TableInfo, f *Feedback, bad func(string, ...any)) {
 	if f.DoneValue == "" {
 		bad("Wert für erledigt fehlt")
 		return
 	}
 	same := strings.EqualFold(f.DoneValue, f.OpenValue)
-	if c, ok := findColumn(t, f.DoneColumn); ok && isBitColumn(c) {
-		done, ok1 := bitValue(f.DoneValue)
-		open, ok2 := bitValue(f.OpenValue)
-		if !ok1 || !ok2 {
-			bad("Ja/Nein-Spalte ‚%s‘ nimmt nur 1, 0, true oder false", f.DoneColumn)
-			return
+	if c, ok := findColumn(t, f.DoneColumn); ok {
+		switch {
+		case isBitColumn(c):
+			done, ok1 := bitValue(f.DoneValue)
+			open, ok2 := bitValue(f.OpenValue)
+			if !ok1 || !ok2 {
+				bad("Ja/Nein-Spalte ‚%s‘ nimmt nur 1, 0, true oder false", f.DoneColumn)
+				return
+			}
+			same = done == open
+		case isNumberColumn(c):
+			done, ok1 := numberValue(f.DoneValue)
+			open, ok2 := numberValue(f.OpenValue)
+			if !ok1 {
+				bad("Wert für erledigt ‚%s‘ ist keine Zahl – Spalte ‚%s‘ nimmt nur Zahlen", f.DoneValue, f.DoneColumn)
+			}
+			switch {
+			case f.OpenValue == "" && !c.Nullable:
+				bad("Wert für offen fehlt – Spalte ‚%s‘ erlaubt keinen leeren Wert", f.DoneColumn)
+				return
+			case f.OpenValue != "" && !ok2:
+				bad("Wert für offen ‚%s‘ ist keine Zahl – Spalte ‚%s‘ nimmt nur Zahlen", f.OpenValue, f.DoneColumn)
+			}
+			if !ok1 || f.OpenValue != "" && !ok2 {
+				return
+			}
+			same = f.OpenValue != "" && done == open
 		}
-		same = done == open
 	}
 	if same {
 		bad("Wert für erledigt und Wert für offen sind gleich")
 	}
+}
+
+// numberValue liest eine Zahl für eine Zahlenspalte: Dezimalschreibweise, nie NaN, unendlich
+// oder Hexadezimal (strconv nähme sie an, die Fremdspalte nicht).
+func numberValue(s string) (float64, bool) {
+	s = strings.TrimSpace(s)
+	x, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(x) || math.IsInf(x, 0) || strings.ContainsAny(s, "xX_") {
+		return 0, false
+	}
+	return x, true
+}
+
+// isTextColumn: Spalte, die Text aufnimmt (auch lange Texte).
+func isTextColumn(c *Column) bool {
+	switch strings.ToLower(c.Type) {
+	case "char", "varchar", "nchar", "nvarchar", "text", "ntext", "sysname":
+		return true
+	}
+	return false
 }
 
 // FeedbackActor ist, wer den Vorgang beendet hat. Name leer: „PDH“.
