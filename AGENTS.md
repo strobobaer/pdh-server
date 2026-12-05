@@ -2263,9 +2263,10 @@ und 3 drückt bis auf Weiteres der Anwender.
     antworten gleich); Speichern meldet Datenbankfehler; Lesefehler bei angehefteten Kommentaren
     und der Ersatzteil-Auswertung brechen ab. Entschieden (Ledger): Beteiligung lockert die
     Abteilungsgrenze auch innerhalb des Anlagenbaums (Regel aus `scopeCond`).
-    Korrekturrunde 3: Ein Kommentar ist genau dann änderbar, wenn ihn die Historie dieser Anlage
-    der Person zeigt – Liste, angeheftete Kommentare und Ändern nutzen dieselbe Bedingung
-    `infraCommentVisibleSQL` (NULL-fest, freie Kommentare bleiben änderbar).
+    Korrekturrunde 3: Ein Kommentar ist als Verfasser bzw. mit Moderationsrecht genau dann
+    änderbar, wenn ihn die Historie dieser Anlage der Person zeigt – Liste, angeheftete Kommentare
+    und Ändern nutzen dieselbe Bedingung `infraCommentVisibleSQL` (NULL-fest, freie Kommentare
+    bleiben änderbar).
     Frage an den Anwender: Das Kennzeichen „Rüsten“/„Störung durch Rüsten“ im Kopf der
     Anlagenseite erscheint auch ohne `setup.view` (Zustand der Anlage) – so lassen oder an das
     Recht binden? Bestand, offen: Detailseiten der Vorgänge prüfen kein Ansichtsrecht (Paket

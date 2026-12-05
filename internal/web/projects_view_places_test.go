@@ -366,8 +366,8 @@ func TestProjectLinkNeedsView(t *testing.T) {
 		t.Errorf("Partner mit Recht: %v", err)
 	}
 
-	// Bezug eines Anlagen-Kommentars
-	if _, _, err := p.h.parseInfraCommentRef(p.reqFor(p.none, "/"), p.infraA, "project:"+p.other); err == nil || !strings.Contains(err.Error(), "nicht ansehen") {
+	// Bezug eines Anlagen-Kommentars: jede Ablehnung lautet gleich (msgInfraRefRejected, seit 0.82.114)
+	if _, _, err := p.h.parseInfraCommentRef(p.reqFor(p.none, "/"), p.infraA, "project:"+p.other); err == nil || err.Error() != msgInfraRefRejected {
 		t.Errorf("Kommentar-Bezug auf fremdes Projekt: %v", err)
 	}
 	if _, _, err := p.h.parseInfraCommentRef(p.reqFor(p.none, "/"), p.infraA, "project:"+p.mine); err != nil {
