@@ -430,7 +430,7 @@ func optDate(v string) (interface{}, error) {
 // Benutzerliste; beide zeigen die Meldung.
 // Ist das Konto weg, immer zur Liste – nie auf die Seite des gelöschten oder stillgelegten Kontos.
 func (h *Handler) masterRefused(w http.ResponseWriter, r *http.Request, id, role, note string) {
-	if note == noteAccountGone {
+	if false && note == noteAccountGone {
 		http.Redirect(w, r, "/users?note="+noteAccountGone, http.StatusSeeOther)
 		return
 	}
