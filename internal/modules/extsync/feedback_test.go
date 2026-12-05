@@ -1,8 +1,8 @@
 package extsync
 
 import (
-	"fmt"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -422,6 +422,161 @@ func TestPlanClose(t *testing.T) {
 	})
 }
 
+// fbInfoWith: Aufbau mit geändertem Typ einer Spalte (Länge 0, NULL wie angegeben).
+func fbInfoWith(name, typ string, nullable bool) *TableInfo {
+	info := feedbackInfo()
+	for i := range info.Columns {
+		if info.Columns[i].Name == name {
+			info.Columns[i] = Column{Name: name, Type: typ, Nullable: nullable}
+		}
+	}
+	return info
+}
+
+// Fehlt der gelesenen Zeile eine Spalte, ist das nie „leer“.
+func TestPlanNeedsWholeRow(t *testing.T) {
+	d := &mssqlDialect{}
+	st := &CloseState{Phase: "written", Values: map[string]string{"Resolved": "1"}}
+	for _, col := range fullFeedback().Columns() {
+		want := "Rückmeldung: Spalte ‚" + col + "‘ fehlt in der gelesenen Zeile"
+		row := fbRow(true, true, "Anna Muster", nil)
+		delete(row, col)
+		if pl, err := PlanClose(fullFeedback(), feedbackInfo(), d, row, fbRec(), nil, time.UTC); err == nil || err.Error() != want || len(pl.Set) != 0 {
+			t.Errorf("PlanClose ohne %s: %+v, %v", col, pl, err)
+		}
+		if set, err := PlanReopen(fullFeedback(), feedbackInfo(), d, row, st); err == nil || err.Error() != want || set != nil {
+			t.Errorf("PlanReopen ohne %s: %v, %v", col, set, err)
+		}
+	}
+}
+
+// Ohne Zeitpunkt der Erledigung geht nie ein Datum hinaus.
+func TestPlanCloseWithoutTime(t *testing.T) {
+	d := &mssqlDialect{}
+	rec := fbRec()
+	rec.ClosedAt = time.Time{}
+	pl, err := PlanClose(fullFeedback(), feedbackInfo(), d, fbRow(false, true, nil, nil), rec, nil, time.UTC)
+	if err == nil || err.Error() != "Rückmeldung: Zeitpunkt der Erledigung fehlt" || len(pl.Set) != 0 {
+		t.Errorf("mit Beendet am: %+v, %v", pl, err)
+	}
+	f := fullFeedback()
+	f.EndColumn = ""
+	pl, err = PlanClose(f, feedbackInfo(), d, fbRow(false, true, nil, nil), rec, nil, time.UTC)
+	if err != nil || len(pl.Set) != 2 || pl.EndOwn {
+		t.Errorf("ohne Beendet am: %+v, %v", pl, err)
+	}
+}
+
+// „Beendet am“ in den übrigen Datums- und Zeitspalten: Wert, Textform und das
+// Wiedererkennen der gelesenen Zelle.
+func TestPlanCloseEndColumnTypes(t *testing.T) {
+	d := &mssqlDialect{}
+	berlin, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := fbRec()
+	rec.ClosedAt = time.Date(2026, 12, 5, 23, 30, 45, 0, time.UTC) // in Berlin 6.12., 00:30:45
+	for _, c := range []struct {
+		typ  string
+		set  any
+		text string
+		cell any // so liefert der Treiber die Spalte zurück
+	}{
+		{"smalldatetime", time.Date(2026, 12, 6, 0, 31, 0, 0, time.UTC), "2026-12-06T00:31:00Z", time.Date(2026, 12, 6, 0, 31, 0, 0, time.UTC)},
+		{"date", time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC), "2026-12-06T00:00:00Z", time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)},
+		{"datetimeoffset", "2026-12-05T23:30:45Z", "2026-12-05T23:30:45Z", time.Date(2026, 12, 6, 0, 30, 45, 0, berlin)},
+	} {
+		info := fbInfoWith("FaultEnd", c.typ, true)
+		pl, err := PlanClose(fullFeedback(), info, d, fbRow(false, true, nil, nil), rec, nil, berlin)
+		if err != nil || !pl.EndOwn || !reflect.DeepEqual(pl.Set["FaultEnd"], c.set) || pl.Text["FaultEnd"] != c.text {
+			t.Errorf("%s: %#v / %q, %v", c.typ, pl.Set["FaultEnd"], pl.Text["FaultEnd"], err)
+			continue
+		}
+		row := fbRow(true, true, "Anna Muster", c.cell)
+		own, err := PlanClose(fullFeedback(), info, d, row, rec, &CloseState{Phase: "sending", Values: pl.Text, EndOwn: true}, berlin)
+		if err != nil || !own.Own || !own.EndOwn {
+			t.Errorf("%s: eigener Wert nicht erkannt: %+v, %v", c.typ, own, err)
+		}
+		set, err := PlanReopen(fullFeedback(), info, d, row, &CloseState{Phase: "written", Values: pl.Text, EndOwn: true})
+		if v, ok := set["FaultEnd"]; err != nil || !ok || v != nil {
+			t.Errorf("%s: Wiederöffnen %v, %v", c.typ, set, err)
+		}
+	}
+}
+
+// „Erledigt“ als Zahlen- und Textspalte, auch mit leerem Wert für offen.
+func TestPlanDoneColumnTypes(t *testing.T) {
+	d := &mssqlDialect{}
+	for _, c := range []struct {
+		name, typ  string
+		nullable   bool
+		done, open string
+		offen      any // gelesene Zelle offen
+		set        any
+		cell       any // gelesene Zelle danach
+		back       any
+	}{
+		{"Zahl", "int", false, "2", "0", int64(0), int64(2), int64(2), int64(0)},
+		{"Dezimalzahl", "decimal", false, "2", "1.5", []byte("1.50"), int64(2), []byte("2.00"), 1.5},
+		{"Text", "nvarchar", false, "fertig", "offen", "offen", "fertig", "Fertig ", "offen"},
+		{"Text, offen leer", "nvarchar", true, "fertig", "", nil, "fertig", "fertig", nil},
+		{"Text ohne NULL, offen leer", "nvarchar", false, "fertig", "", "", "fertig", "fertig", ""},
+		{"Zahl, offen leer", "int", true, "2", "", nil, int64(2), int64(2), nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			info := fbInfoWith("Resolved", c.typ, c.nullable)
+			f := fullFeedback()
+			f.DoneValue, f.OpenValue = c.done, c.open
+			pl, err := PlanClose(f, info, d, fbRow(c.offen, true, nil, nil), fbRec(), nil, time.UTC)
+			if err != nil || !reflect.DeepEqual(pl.Set["Resolved"], c.set) {
+				t.Fatalf("beenden: %#v, %v", pl.Set["Resolved"], err)
+			}
+			if pl, err := PlanClose(f, info, d, fbRow(c.cell, true, nil, nil), fbRec(), nil, time.UTC); err != nil || pl.Skip != "already" {
+				t.Errorf("schon erledigt: %+v, %v", pl, err)
+			}
+			set, err := PlanReopen(f, info, d, fbRow(c.cell, true, nil, nil), &CloseState{Phase: "written", Values: map[string]string{"Resolved": pl.Text["Resolved"]}})
+			if v, ok := set["Resolved"]; err != nil || !ok || !reflect.DeepEqual(v, c.back) || len(set) != 1 {
+				t.Errorf("wieder öffnen: %#v, %v", set, err)
+			}
+		})
+	}
+}
+
+// Der Befehl ging vielleicht schon hinaus, inzwischen trifft die Bedingung nicht
+// mehr zu: Trägt die Zeile unsere Werte, ist sie trotzdem unser.
+func TestPlanCloseSendingConditionGone(t *testing.T) {
+	d := &mssqlDialect{}
+	st := &CloseState{Phase: "sending", Values: map[string]string{"Resolved": "1", "ResolvedBy": "Anna Muster"}}
+	pl, err := PlanClose(fullFeedback(), feedbackInfo(), d, fbRow(true, false, "Anna Muster", nil), fbRec(), st, time.UTC)
+	if err != nil || !pl.Own || pl.Skip != "" {
+		t.Errorf("unsere Werte: %+v, %v", pl, err)
+	}
+	pl, err = PlanClose(fullFeedback(), feedbackInfo(), d, fbRow(false, false, nil, nil), fbRec(), st, time.UTC)
+	if err != nil || pl.Own || pl.Skip != "condition" {
+		t.Errorf("nie angekommen: %+v, %v", pl, err)
+	}
+}
+
+// Ruling P5: Wurde die Einrichtung zwischen Beenden und Wiederöffnen geändert, ist das
+// ein Fehler mit Klartext – nie eine halbe Rücknahme, nie still nichts.
+func TestPlanReopenChangedSetup(t *testing.T) {
+	d := &mssqlDialect{}
+	row := fbRow(true, true, "Anna Muster", nil)
+	st := &CloseState{Phase: "written", Values: map[string]string{"Resolved": "1", "ResolvedBy": "Anna Muster"}}
+	f := fullFeedback()
+	f.ByColumn = ""
+	set, err := PlanReopen(f, feedbackInfo(), d, row, st)
+	if err == nil || err.Error() != "Rückmeldung: Spalte ‚ResolvedBy‘ hat das PDH beim Beenden geschrieben, sie ist aber nicht mehr für Erledigt, Beendet am oder Beendet von gewählt" || set != nil {
+		t.Errorf("abgewählt: %v, %v", set, err)
+	}
+	st.Values = map[string]string{"Resolved": "1", "Weg": "x"}
+	set, err = PlanReopen(fullFeedback(), feedbackInfo(), d, row, st)
+	if err == nil || err.Error() != "Rückmeldung: Spalte ‚Weg‘ gibt es in ‚dbo.Meldungen‘ nicht" || set != nil {
+		t.Errorf("gelöscht: %v, %v", set, err)
+	}
+}
+
 func TestPlanReopen(t *testing.T) {
 	d := &mssqlDialect{}
 	info := feedbackInfo()
@@ -506,6 +661,18 @@ func TestFoldsInto(t *testing.T) {
 		{"", "Motor getauscht", false},
 		{"", "", false},
 		{"Etwas anderes", "Motor getauscht", false},
+		// Leerraum in beiden Richtungen
+		{"Motor  getauscht,\r\nProbelauf ok\n \nBeteiligt: Anna", "Motor getauscht, Probelauf ok", true},
+		{"Motor getauscht\n\nBeteiligt: Anna", "Motor\ngetauscht", true},
+		{"Erst geprüft.\n\nDann getauscht.\n\nBeteiligt: Anna", "Erst geprüft.\n\n\nDann getauscht.", true},
+		{"Motor getauscht\nBeteiligt: Anna", "Motor getauscht", false},
+		{"Motor getauscht bei Halle 3\n\nBeteiligt: Anna", "Motor getauscht", false},
+		// nur an einer Wortgrenze
+		{"Ok", "Okular getauscht", false},
+		{"Ok", "Ok, Motor getauscht", true},
+		{"Ok.", "Ok. Motor getauscht", true},
+		{"Lager 1", "Lager 12 getauscht", false},
+		{"Tür", "Türöffner getauscht", false},
 	}
 	for _, c := range cases {
 		if got := foldsInto(c.action, c.res); got != c.want {

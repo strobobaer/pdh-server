@@ -1,13 +1,16 @@
 package extsync
 
 import (
-	"errors"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Rückmeldung ins Fremdsystem (0.82.107, Entwurf Teil A): Wer im PDH einen
@@ -232,6 +235,7 @@ func checkFeedbackValues(t *TableInfo, f *Feedback, bad func(string, ...any)) {
 		bad("Wert für erledigt und Wert für offen sind gleich")
 	}
 }
+
 // FeedbackActor ist, wer den Vorgang beendet hat. Name leer: „PDH“.
 type FeedbackActor struct{ UserID, Name string }
 
@@ -273,6 +277,17 @@ func feedbackColumns(f *Feedback, t *TableInfo) (map[string]*Column, error) {
 	return out, nil
 }
 
+// wholeRow prüft, dass die gelesene Zeile alle Spalten der Rückmeldung trägt. Eine
+// fehlende Spalte ist nie „leer“: sonst schriebe das PDH über fremde Angaben.
+func wholeRow(f *Feedback, row map[string]any) error {
+	for _, col := range f.Columns() {
+		if _, ok := row[col]; !ok {
+			return fmt.Errorf("Rückmeldung: Spalte ‚%s‘ fehlt in der gelesenen Zeile", col)
+		}
+	}
+	return nil
+}
+
 // typedValue wandelt den Text eines Werts in den Typ der Spalte.
 func typedValue(c *Column, s string) any {
 	switch {
@@ -289,14 +304,6 @@ func typedValue(c *Column, s string) any {
 		}
 	}
 	return s
-}
-
-// valueText ist die Textform, in der die Spalte einen geschriebenen Wert zurückgibt.
-func valueText(c *Column, v any) string {
-	if tm, ok := v.(time.Time); ok {
-		return tm.UTC().Format(time.RFC3339Nano)
-	}
-	return foreignText(v)
 }
 
 // cellIs sagt, ob die Zelle den Wert in Textform trägt: Ja/Nein und Zahlen nach
@@ -329,13 +336,17 @@ func cellEmpty(cell any) bool { return foreignText(cell) == "" }
 
 // PlanClose plant das Beenden einer Fremdzeile. row ist die gelesene Zeile
 // (Fremdspalte → Wert), st der Stand der Verknüpfung (nil = nie zurückgemeldet).
-// Ändert row und st nie. Fehlt eine Spalte im Aufbau, ist das ein Fehler.
+// Ändert row und st nie. Fehlt eine Spalte im Aufbau oder in der Zeile, ist das ein
+// Fehler – ebenso ein fehlender Zeitpunkt, wenn „Beendet am“ gewählt ist.
 func PlanClose(f *Feedback, t *TableInfo, d Dialect, row map[string]any, rec FeedbackRecord, st *CloseState, loc *time.Location) (ClosePlan, error) {
 	if f == nil {
 		return ClosePlan{}, errors.New("Rückmeldung: nicht eingerichtet")
 	}
 	cols, err := feedbackColumns(f, t)
 	if err != nil {
+		return ClosePlan{}, err
+	}
+	if err := wholeRow(f, row); err != nil {
 		return ClosePlan{}, err
 	}
 	// Stand „sending“: der Befehl ging vielleicht schon hinaus. Trägt die Zeile
@@ -372,10 +383,13 @@ func PlanClose(f *Feedback, t *TableInfo, d Dialect, row map[string]any, rec Fee
 			return ClosePlan{Skip: "already"}, nil
 		}
 	}
+	if f.EndColumn != "" && rec.ClosedAt.IsZero() {
+		return ClosePlan{}, errors.New("Rückmeldung: Zeitpunkt der Erledigung fehlt")
+	}
 	pl := ClosePlan{Set: map[string]any{}, Text: map[string]string{}}
 	put := func(col string, v any) {
 		pl.Set[col] = v
-		pl.Text[col] = valueText(cols[col], v)
+		pl.Text[col] = foreignText(v)
 	}
 	if f.DoneColumn != "" {
 		put(f.DoneColumn, typedValue(cols[f.DoneColumn], f.DoneValue))
@@ -408,6 +422,10 @@ func PlanClose(f *Feedback, t *TableInfo, d Dialect, row map[string]any, rec Fee
 // hat. nil, wenn das PDH nie beendet hat oder in einer Spalte inzwischen etwas
 // anderes steht (dann hat dort jemand weitergearbeitet – die Zeile bleibt
 // unberührt). Ändert row und st nie.
+//
+// Hat das PDH eine Spalte geschrieben, die es nicht mehr gibt oder die inzwischen
+// nicht mehr gewählt ist, ist das ein Fehler: Eine halbe Rücknahme ließe die
+// Fremdzeile in einem Zustand zurück, den dort niemand gewollt hat.
 func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *CloseState) (set map[string]any, err error) {
 	if f == nil {
 		return nil, errors.New("Rückmeldung: nicht eingerichtet")
@@ -419,9 +437,19 @@ func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *Cl
 	if st == nil {
 		return nil, nil
 	}
+	if err := wholeRow(f, row); err != nil {
+		return nil, err
+	}
+	for _, col := range slices.Sorted(maps.Keys(st.Values)) {
+		if _, ok := findColumn(t, col); !ok {
+			return nil, fmt.Errorf("Rückmeldung: Spalte ‚%s‘ gibt es in ‚%s.%s‘ nicht", col, t.Schema, t.Name)
+		}
+		if _, ok := cols[col]; !ok {
+			return nil, fmt.Errorf("Rückmeldung: Spalte ‚%s‘ hat das PDH beim Beenden geschrieben, sie ist aber nicht mehr für Erledigt, Beendet am oder Beendet von gewählt", col)
+		}
+	}
 	for col, text := range st.Values {
-		c, ok := findColumn(t, col)
-		if !ok || !cellIs(c, row[col], text) {
+		if !cellIs(cols[col], row[col], text) {
 			return nil, nil
 		}
 	}
@@ -453,26 +481,36 @@ func PlanReopen(f *Feedback, t *TableInfo, d Dialect, row map[string]any, st *Cl
 }
 
 // foldsInto sagt, ob die Maßnahme schon im Lösungstext steckt (dann geht nur der
-// Lösungstext hinaus): Leerraum und Zeilenumbrüche zählen nicht; die Lösung
-// beginnt mit der Maßnahme, oder die Maßnahme ist die Lösung, eine Leerzeile und
-// ein Zusatz („Beteiligt: …“). Eine längere Maßnahme als die Lösung ist nicht
-// gefaltet.
+// Lösungstext hinaus): die Lösung beginnt mit der Maßnahme (nur an einer
+// Wortgrenze – „Ok“ steckt nicht in „Okular getauscht“), oder die Maßnahme ist die
+// Lösung, eine Leerzeile und ein Zusatz („Beteiligt: …“). Leerraum und
+// Zeilenumbrüche zählen sonst nicht. Eine längere Maßnahme ohne Leerzeile vor dem
+// Zusatz ist nicht gefaltet.
 func foldsInto(action, resolution string) bool {
 	norm := func(s string) string { return strings.Join(strings.Fields(s), " ") }
 	a, r := norm(action), norm(resolution)
 	if a == "" || r == "" {
 		return false
 	}
-	if strings.HasPrefix(r, a) {
+	if rest, ok := strings.CutPrefix(r, a); ok && wordBoundary(a, rest) {
 		return true
 	}
-	raw := strings.ReplaceAll(action, "\r\n", "\n")
-	raw = strings.TrimSpace(raw)
-	res := strings.TrimSpace(strings.ReplaceAll(resolution, "\r\n", "\n"))
-	rest, ok := strings.CutPrefix(raw, res)
-	if !ok {
-		return false
+	// Absätze der Maßnahme der Reihe nach zusammennehmen: Ist ein Anfang davon die
+	// Lösung, sind die übrigen Absätze der Zusatz.
+	var head []string
+	for _, line := range strings.Split(strings.ReplaceAll(action, "\r\n", "\n"), "\n") {
+		if strings.TrimSpace(line) == "" && len(head) > 0 && norm(strings.Join(head, " ")) == r {
+			return true
+		}
+		head = append(head, line)
 	}
-	lead := rest[:len(rest)-len(strings.TrimLeft(rest, " \t\n"))]
-	return strings.Count(lead, "\n") >= 2
+	return false
+}
+
+// wordBoundary: zwischen before und after endet ein Wort (after leer zählt mit).
+func wordBoundary(before, after string) bool {
+	word := func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) }
+	last, _ := utf8.DecodeLastRuneInString(before)
+	next, _ := utf8.DecodeRuneInString(after)
+	return after == "" || !word(last) || !word(next)
 }
