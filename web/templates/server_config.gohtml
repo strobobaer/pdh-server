@@ -32,6 +32,7 @@
   <div style="flex:1;min-width:220px">
     <h1 style="font-size:18px;font-weight:600">Server-Einstellungen</h1>
     <p style="font-size:12px;color:var(--muted);margin-top:2px">Gespeichert in der <b>Datenbank</b> (Geheimnisse verschlüsselt). Nur Datenbank-Zugang und Schlüssel stehen in <code>{{.EnvFile}}</code>.{{if .ImportedAt}} · {{.ImportedCount}} Wert(e) am {{.ImportedAt}} aus der <code>.env</code> übernommen.{{end}}</p>
+    {{template "origin_hint" .Origin}}
   </div>
   {{if .CanRestart}}
   <form method="post" action="/admin/server-config/restart" onsubmit="return confirm('PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.')">

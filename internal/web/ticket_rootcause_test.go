@@ -74,6 +74,9 @@ func (e *rcWeb) ticket(alarm bool) string {
 // call ruft einen Handler mit Pfadwerten und angemeldetem Benutzer auf.
 func (e *rcWeb) call(fn http.HandlerFunc, body string, ctype string, params map[string]string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, "/", bytes.NewBufferString(body))
+	// aus dem Firmennetz: Karten am Leitstand gelten nur an erlaubten Orten (0.82.112);
+	// die Vorgabe von httptest (192.0.2.1) zählt als außerhalb
+	req.RemoteAddr = "10.10.20.5:4000"
 	if ctype != "" {
 		req.Header.Set("Content-Type", ctype)
 	}

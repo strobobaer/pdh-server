@@ -116,6 +116,7 @@ h1{font-size:21px;line-height:1.15;margin:0;font-weight:700}
 .header-meta{margin-left:auto;display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
 .header-button,.action-button{min-height:48px;border:1px solid var(--border);border-radius:4px;background:var(--surface-2);display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 14px;text-decoration:none;cursor:pointer;font-weight:650;white-space:nowrap}
 .header-button:hover,.action-button:hover{filter:brightness(1.14)}
+.action-button:disabled{opacity:.5;cursor:not-allowed;filter:none}
 /* Zeilenhoehe in der Kopfzeile: − 100 % + */
 .row-ctl{display:inline-flex;align-items:center;gap:4px;min-height:48px;padding:0 6px 0 10px;border:1px solid var(--border);border-radius:4px;background:var(--surface-2);color:var(--text);font-weight:650;white-space:nowrap}
 .row-ctl button{width:36px;height:36px;border:1px solid var(--border);border-radius:6px;background:var(--surface);cursor:pointer;font-size:18px;line-height:1;padding:0}
@@ -539,6 +540,7 @@ html.timeline-off #entries-table-wrap,html.timeline-off #entries-table-wrap.expa
       <label id="rfid-field" class="hidden">RFID-Karte zur Bestätigung <span class="required-hint">Pflichtfeld · Personenauswahl nur am Terminal</span>
         <input id="rfid-uid" name="rfid_uid" type="password" autocomplete="off" placeholder="Karte scannen">
       </label>
+      <p id="place-hint" class="item-sub hidden" role="alert" style="margin:0"></p>
       <div class="form-actions">
         <button class="action-button" type="button" id="cancel-action">Abbrechen</button>
         <button class="action-button finish" type="submit" id="submit-action">Bestätigen</button>
@@ -627,6 +629,8 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   const actorSelect = document.getElementById('actor-id');
   const rfidInput = document.getElementById('rfid-uid');
   let pickActor = true; // Liste statt Karte (Server: /global/data liefert actors)
+  let selfActor = false; // Karte und Liste hier nicht erlaubt: die angemeldete Person handelt selbst (Server: self)
+  let placeBlocked = false; // hier gilt keine Karte und niemand ist angemeldet: „Bestätigen“ gesperrt
   const loadState = document.getElementById('load-state');
 
   // ── Öffnen: angemeldet direkt, sonst erst RFID-Karte (Kurzzugang, /global/open)
@@ -703,15 +707,21 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     pickActor = !!(actors && actors.length);
     fillSelect(actorSelect, actors, 'Person auswählen …');
     document.getElementById('actor-field').classList.toggle('hidden', !pickActor);
-    document.getElementById('rfid-field').classList.toggle('hidden', pickActor);
+    // Ort für Karte und Auswahl nicht erlaubt, niemand angemeldet: statt des Kartenfelds der Hinweis
+    placeBlocked = !!(latestData && latestData.place) && !pickActor && !selfActor;
+    document.getElementById('submit-action').disabled = placeBlocked;
+    const placeHint = document.getElementById('place-hint');
+    placeHint.textContent = placeBlocked ? (latestData.place_text || '') : '';
+    placeHint.classList.toggle('hidden', !placeBlocked);
+    document.getElementById('rfid-field').classList.toggle('hidden', pickActor || selfActor || placeBlocked);
     actorSelect.required = pickActor;
-    rfidInput.required = !pickActor;
+    rfidInput.required = !pickActor && !selfActor && !placeBlocked;
   }
   // Annehmen: wer annimmt, ist vorgeschlagen zuständig
   actorSelect.addEventListener('change', function(){
     if(current && current.action === 'accept' && !workerSelect.value && actorSelect.value) workerSelect.value = actorSelect.value;
   });
-  function actorPayload(){ return pickActor ? {user_id: actorSelect.value} : {rfid_uid: rfidInput.value.trim()}; }
+  function actorPayload(){ return selfActor ? {} : (pickActor ? {user_id: actorSelect.value} : {rfid_uid: rfidInput.value.trim()}); }
 
   // ── Zeitstrahl: frappe-gantt, identisch zum Dashboard der angemeldeten
   // Nutzer (dashboard.gohtml) - inklusive Drag-to-Reschedule und
@@ -1269,7 +1279,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     workerSelect.required = action === 'accept';
     editActions.classList.add('hidden');
     form.classList.remove('hidden');
-    (pickActor ? actorSelect : rfidInput).focus();
+    if(!selfActor) (pickActor ? actorSelect : rfidInput).focus();
   }
 
   // Fertig: Karte pruefen lassen, dann den Assistenten mit dem Token dieser Person oeffnen
@@ -1325,6 +1335,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
   function render(data){
     latestData = data;
     setOptions(data.workers || []);
+    selfActor = !!data.self;
     setActors(data.actors || []);
     document.getElementById('item-count').textContent = data.items.length + (data.items.length === 1 ? ' Eintrag' : ' Einträge');
     dashGanttItems = (data.gantt_items || []).map(function(t){
@@ -1394,13 +1405,13 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
 
   form.addEventListener('submit', async function(event){
     event.preventDefault();
-    if(!current || !form.reportValidity()) return;
+    if(!current || placeBlocked || !form.reportValidity()) return;
     if(current.action === 'done'){
       const submitDone = document.getElementById('submit-action');
       submitDone.disabled = true;
       try{ await startGuidedDone(current.item); loadState.textContent = ''; }
       catch(error){ loadState.textContent = error.message; }
-      finally{ submitDone.disabled = false; rfidInput.value = ''; }
+      finally{ submitDone.disabled = placeBlocked; rfidInput.value = ''; }
       return;
     }
     const payload = Object.assign({
@@ -1423,7 +1434,7 @@ var LS_ROTATE = {seconds: {{.RotateSeconds}}, href: {{$.RotateHref}}, name: {{$.
     }catch(error){
       loadState.textContent = error.message;
     }finally{
-      submit.disabled = false;
+      submit.disabled = placeBlocked;
       rfidInput.value = '';
     }
   });

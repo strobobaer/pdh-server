@@ -629,7 +629,9 @@ func TestMaterialToken(t *testing.T) {
 		who["type"], who["id"] = k.typ, id
 		b, _ := json.Marshal(who)
 		w := httptest.NewRecorder()
-		e.h.GlobalDashboardCompleteStart(w, httptest.NewRequest("POST", "/global/complete-start", strings.NewReader(string(b))))
+		req := httptest.NewRequest("POST", "/global/complete-start", strings.NewReader(string(b)))
+		req.RemoteAddr = "10.10.20.5:4000" // Leitstand im Firmennetz: Karte und Auswahl gelten nur an erlaubten Orten (0.82.112)
+		e.h.GlobalDashboardCompleteStart(w, req)
 		var res struct{ Token string }
 		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &res) != nil || res.Token == "" {
 			t.Fatalf("Token %s: %d %s", k.typ, w.Code, w.Body.String())

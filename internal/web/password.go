@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
+	"pdh/pkg/database"
 )
 
 // Passwort vergessen / zuruecksetzen / aendern.
@@ -241,14 +242,37 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 		fail("Die beiden neuen Passwörter stimmen nicht überein.")
 		return
 	}
-	err := h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw)
-	if err != nil {
-		if errors.Is(err, users.ErrWrongPassword) {
-			authLog(r, false, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "aktuelles passwort falsch")
+	// Das aktuelle Passwort wird wie bei der Anmeldung gebremst geprüft (Konto und Absender). Bei einem
+	// Konto ohne Passwort gibt es nichts zu prüfen. Die Prüfung nimmt den Stand aus der Datenbank,
+	// nicht den aus der Sitzung.
+	cur, err := h.users.GetByID(r.Context(), u.ID)
+	if err != nil || cur == nil {
+		// Der Stand lässt sich nicht lesen: nicht auf den Sitzungsstand zurückfallen, sondern abbrechen.
+		componentLog("auth").Error().Err(err).Str("user", u.ID).Msg("passwort ändern: konto nicht lesbar")
+		authLog(r, false, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "konto nicht lesbar")
+		fail(tr(h.requestLang(r), "Anmeldung gerade nicht möglich. Bitte später erneut versuchen."))
+		return
+	}
+	if out := h.checkCurrentPassword(r, cur, r.FormValue("current")); !out.OK {
+		// Das Protokoll hat checkPassword geschrieben.
+		if out.Blocked() || out.Down() {
+			fail(out.Text(h.requestLang(r)))
+		} else {
+			fail(users.ErrWrongPassword.Error())
 		}
-		fail(err.Error())
+		return
+	}
+	err = h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw)
+	if err != nil {
+		fail(accountPasswordErrText(h.requestLang(r), err))
 		return
 	}
 	authLog(r, true, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
 	fmt.Fprint(w, `<span style="color:var(--green)"><i class="ti ti-check"></i> Passwort geändert – ab der nächsten Anmeldung gilt das neue.</span>`)
+}
+
+// accountPasswordErrText: Fehler beim Ändern des eigenen Passworts für die Anzeige – Regeln der
+// Passwort-Richtlinie im Wortlaut, Fehler der Datenbank als allgemeiner Satz (Ursache im Protokoll).
+func accountPasswordErrText(lang string, err error) string {
+	return tr(lang, database.UserError(err).Error())
 }

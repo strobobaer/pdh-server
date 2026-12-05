@@ -56,7 +56,7 @@ Rückgabewert 0 bzw. 1.
 | `start` | `/health` von `pdh2`, Protokoll | `"mode":"spiegel"`, keine Zeile `migrationen geprüft` |
 | `crawl` | Crawler meldet sich als Admin an `pdh2` an und besucht ab `/` alle internen `href`/`hx-get` (ohne `/logout`, höchstens 2000 Seiten) | keine Antwort ≥ 500; Protokoll von `pdh2` ohne `schreibzugriff im spiegel` |
 | `posts` | 5 Schreibanfragen an `pdh2`: Ticket anlegen, Kommentar, Profil (Darstellung), Easy-Mode-Meldung, Hochladen (Profilbild) | jede mit 409 abgewiesen, nichts gespeichert |
-| `anmeldung` | Nicht-Admin meldet sich an `pdh2` an, einmal mit erreichbarem, einmal mit ausgefallenem aktivem Server | erreichbar: abgewiesen (`/login?spiegel=1`, keine Sitzung); ausgefallen: zugelassen; Admin immer |
+| `anmeldung` | Nicht-Admin meldet sich an `pdh2` an, einmal mit erreichbarem, einmal mit ausgefallenem aktivem Server | erreichbar: abgewiesen (`/login?spiegel=1`, keine Sitzung – auch bei falschem Passwort dieselbe Antwort); ausgefallen: zugelassen; Admin immer (mit richtigem Passwort) |
 | `version` | `pdh2` mit zusätzlicher Dummy-Migration neu starten | Band „Spiegel wartet auf das Update des aktiven Servers“, `GET /tickets` leitet auf `/admin/server-config?tab=ha` um; danach aufgeräumt |
 | `hochstufen` | `SELECT pg_promote()` auf `pg2` | `pdh2` startet neu und meldet innerhalb 10 s `"mode":"normal"`; ein Ticket lässt sich anlegen |
 

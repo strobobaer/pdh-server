@@ -3,6 +3,7 @@
 <div style="margin-bottom:18px">
   <h1 style="font-size:19px;font-weight:600">Core-Einstellungen</h1>
   <p style="font-size:12px;color:var(--muted);margin-top:3px">Systemweite Einstellungen und Updates</p>
+  {{template "origin_hint" .Origin}}
 </div>
 
 {{if .Notice}}<div class="card" role="status" style="margin-bottom:14px">{{.Notice}}</div>{{end}}

@@ -191,6 +191,7 @@ type ServerConfigData struct {
 	Omada          omadaTab        // Reiter „Omada“: Anbindung an den Omada-Controller (omada_web.go), nur mit system.omada
 	SNMP           snmpTab         // Reiter „SNMP“: Zugangsprofile für den Netz-Abgleich (snmp_web.go), nur mit system.snmp
 	DR             drView          // Reiter „Ausfallschutz“ (dr.go), nur geladen wenn geöffnet
+	Origin         string          // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 	ESPPDH         esppdhPanel     // Reiter „ESPPDH“ (esppdh_settings.go), nur geladen wenn geöffnet
 	AgentReady     bool            // Update-Agent kann .env.docker bereinigen
 	NCTheme        ncTheme         // Reiter Nextcloud: Erscheinungsbild übernehmen (nextcloud_theming.go)
@@ -323,6 +324,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		d.Policy = &p
 		_ = h.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM users WHERE active AND must_change_password`).Scan(&d.PasswordPending)
 	}
+	d.Origin = h.requestOrigin(r).Label(h.requestLang(r))
 	h.render(w, "server_config", d)
 }
 

@@ -211,3 +211,16 @@ Wunsch: „Beim Import muss eine Logik einbaubar sein … wenn ein oder/und zwei
 - [~] Beendigung aus einem Datum des Fremdsystems: Abschlussdatum = dieses Datum, Status fertig, keine Materialbuchung, keine Zeit; rückwirkend für alle Importe des Profils.
 - [~] Kategorie aus dem Fremdsystem (z. B. Elektro/Mechanisch) bestimmt Zuständigkeit: richtige Gruppe, Abteilung, Person informieren bzw. als Verantwortliche setzen (Anwender 02.12.2026).
 - Stand 02.12.2026: 0.82.101 gebaut auf Branch `feature/abgleich-zielart` (nicht gemergt; [~] = gebaut, offen: Prüfung, Merge, Testverbund).
+
+## G. Cybersecurity, Pflichtenhefte und Projektmodus für Anlagen (Anwender 05.12.2026)
+
+Wunsch: „wie bei prüfpflichten und gefährdungsbeurteilungen, cybersecurity und Pflichtenhefte ebenso für Anlagen im Bau
+bzw Neuanschaffungen einen projektmode, welche Zugang zu der Anlage im Infrastruktur Baum nur den projektmitgliedern erteilt.“
+
+Bestand (gelesen): `infra_obligations` (Arten `inspection`, `risk_assessment`, mit Zyklus, Erinnerung, Nachweis), `ms_documents` (Fassungen,
+Freigabe), Projekte mit einer Anlage und höchstens Ersteller, Verantwortlicher, Zuständiger, Gruppe – keine Mitgliederliste. Sicht auf Anlagen
+nur über Abteilung (`infrastructure.view`); rund 340 Abfragen auf `infrastructure` in 79 Dateien – die Sperre braucht eine zentrale Regel.
+
+- [ ] Cybersecurity je Anlage (Art der Pflicht, Nachweis, Erinnerung) – Entwurf
+- [ ] Pflichtenheft je Anlage bzw. Neuanschaffung (Anforderungen, Fassung, Freigabe, Abnahme) – Entwurf
+- [ ] Projektmodus: Anlage samt Unteranlagen nur für Projektmitglieder, bis zur Übergabe – Entwurf

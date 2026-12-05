@@ -84,8 +84,10 @@ func TestBoardMaintenanceFlowIntegration(t *testing.T) {
 
 	// 1) Karte scannen → Token
 	rec := httptest.NewRecorder()
-	h.GlobalDashboardCompleteStart(rec, httptest.NewRequest("POST", "/global/complete-start",
-		strings.NewReader(`{"type":"maintenance","id":"`+task.ID+`","rfid_uid":"`+card+`"}`)))
+	startReq := httptest.NewRequest("POST", "/global/complete-start",
+		strings.NewReader(`{"type":"maintenance","id":"`+task.ID+`","rfid_uid":"`+card+`"}`))
+	startReq.RemoteAddr = "10.10.20.5:5000" // Karten gelten nur im Kartennetz (auth_card.go): eine private Adresse
+	h.GlobalDashboardCompleteStart(rec, startReq)
 	if rec.Code != 200 {
 		t.Fatalf("complete-start: %d %s", rec.Code, rec.Body.String())
 	}

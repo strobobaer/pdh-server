@@ -98,32 +98,44 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 	login := ""
 	if in.Kind == loginPassword {
 		login = "Benutzer " + user
-		u, err := h.users.GetByIdentifier(r.Context(), user)
+		// Dieselbe Prüfung mit Bremse wie überall (auth_check.go) – zusätzlich zur Grenze je Terminal.
+		// Konto ohne Passwort und unbekannter Benutzer: nie, gleiche Dauer; die Antwort bleibt
+		// in jedem Fall „Anmeldung fehlgeschlagen“. checkPassword hat Fehlversuche schon protokolliert.
+		out := h.checkPassword(r, user, in.Password, "terminal-"+in.Kind)
 		switch {
-		case err == nil:
-			if users.VerifyPassword(u.PasswordHash, in.Password) { // Konto ohne Passwort: nie, gleiche Dauer
-				p = u
-			}
-		default:
-			// Unbekannter Benutzer: trotzdem ein bcrypt-Vergleich (VerifyPassword), damit die
-			// Antwortzeit nichts über die Existenz des Benutzers verrät. Nur echte DB-Fehler loggen;
-			// die Antwort bleibt in jedem Fall "Anmeldung fehlgeschlagen".
-			users.VerifyPassword("", in.Password)
-			if !isNoRows(err) {
-				componentLog("terminal").Error().Err(err).Msg("benutzer nachschlagen")
-			}
-		}
-	} else {
-		login = "Karte " + maskUID(card)
-		u, err := h.users.GetByRFID(r.Context(), card)
-		if err != nil && !isNoRows(err) {
-			componentLog("terminal").Error().Err(err).Msg("karte nachschlagen")
+		case out.Blocked():
+			cardFail(w, http.StatusTooManyRequests, terminalBlockedText(out, msgLoginTooMany))
+			return
+		case out.Down():
 			cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
 			return
+		case !out.OK:
+			cardFailLimit.fail(key, time.Now())
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": msgLoginFailed})
+			return
 		}
-		if err == nil {
-			p = u
+		p = out.User
+	} else {
+		login = "Karte " + maskUID(card)
+		// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go) – wie /terminal/card.
+		// Unbekannt, inaktiv und Systembenutzer gelten gleich; checkCard hat Fehlschläge schon protokolliert.
+		out := h.checkCard(r, card, "terminal-"+in.Kind)
+		switch {
+		case out.Place():
+			cardFail(w, http.StatusForbidden, out.Msg) // msgCardPlace oder msgCardBroken
+			return
+		case out.Blocked():
+			cardFail(w, http.StatusTooManyRequests, terminalBlockedText(out, msgLoginTooMany))
+			return
+		case out.Down():
+			cardFail(w, http.StatusInternalServerError, "Daten nicht verfügbar")
+			return
+		case !out.OK:
+			cardFailLimit.fail(key, time.Now())
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "message": msgLoginFailed})
+			return
 		}
+		p = out.User
 	}
 	// Unbekannt, inaktiv und Systembenutzer gelten gleich.
 	good := p != nil && p.Active && !p.IsSystemUser

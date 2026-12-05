@@ -483,7 +483,7 @@ func TestMirrorLoginHint(t *testing.T) {
 		t.Fatal("Spiegel aus: kein Hinweis")
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "login.gohtml"))
-	if err != nil || !strings.Contains(string(b), "Bitte den aktiven Server verwenden") || !strings.Contains(string(b), ".MirrorURL") {
+	if err != nil || !strings.Contains(string(b), msgMirrorLogin) || !strings.Contains(string(b), ".MirrorURL") {
 		t.Fatal("login.gohtml: Hinweis fehlt")
 	}
 }
@@ -762,18 +762,19 @@ func mirrorLoginHandler(admin bool) *Handler {
 	h.SetMirror(MirrorInfo{On: true})
 	h.mirrorAdminFn = func(*http.Request) bool { return admin }
 	h.mirrorPeerFetch = func(context.Context) (haStatus, error) { return mirrorStatus(true), nil }
-	u := &users.User{ID: "u1", FirstName: "Max", Role: users.RoleTechnician, Active: true}
-	h.loginFn = func(_ context.Context, email, pw string) (string, *users.User, error) {
-		if email != "max" || pw != "geheim" {
-			return "", nil, errors.New("falsch")
+	u := &users.User{ID: "u1", FirstName: "Max", Role: users.RoleTechnician, Active: true, PasswordHash: authTestHash("geheim")}
+	h.users = users.NewService(nil, "test-geheim", 24)
+	h.userLookupFn = func(_ context.Context, id string) (*users.User, error) {
+		if id != "max" {
+			return nil, errors.New("falsch")
 		}
-		return "tok", u, nil
+		return u, nil
 	}
-	h.loginRFIDFn = func(_ context.Context, uid string) (string, *users.User, error) {
+	h.cardLookupFn = func(_ context.Context, uid string) (*users.User, error) {
 		if uid != "AB12" {
-			return "", nil, errors.New("unbekannt")
+			return nil, pgx.ErrNoRows
 		}
-		return "tok", u, nil
+		return u, nil
 	}
 	return h
 }
@@ -792,6 +793,7 @@ func TestMirrorLoginPostRuleC(t *testing.T) {
 			h := mirrorLoginHandler(admin)
 			req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(c.body))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.RemoteAddr = "10.10.20.5:4000" // Kartenanmeldung gilt nur im Kartennetz (auth_card.go)
 			rec := httptest.NewRecorder()
 			c.call(h, rec, req)
 			var tok bool

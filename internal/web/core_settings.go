@@ -36,6 +36,7 @@ type CoreSettingsPageData struct {
 	CanCode               bool        // Link „Code-Editor“ (/code/, codeserver_proxy.go) – nur Admins
 	CanPKI                bool        // Link „Zertifikate (Nextcloud)“ (pki_web.go)
 	AdminTools            []adminTool // n8n, pgAdmin unter /n8n/, /pgadmin/ (admin_tools_proxy.go)
+	Origin                string      // „Du kommst gerade aus“ (widgets/origin_hint.gohtml)
 	InfraRespDefault      bool        // Verantwortliche der Anlage in neue Vorgänge übernehmen (migrations/129)
 	BaseData
 	AutoCheckEnabled    bool
@@ -257,6 +258,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 		data.AdminTools = enabledAdminTools()
 	}
 	data.InfraRespDefault = h.getUpdateSetting(r.Context(), infraRespDefaultSetting, "1") == "1"
+	data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
 	h.render(w, "core_settings", data)
 }
 
