@@ -43,11 +43,23 @@ modelcontextprotocol.io/specification/2025-11-25/basic/authorization.
 
 ---
 
+## Paket 0: Anmeldebremse (Sicherheit, vor dem Connector)
+Befund am Code (05.12.2026): An `/login` und `/login/rfid` darf man beliebig oft raten, es gibt nur einen Protokolleintrag. Die Kartenanmeldung nimmt die Kartennummer
+auch aus dem Internet an, ohne Kennwort.
+1. **Bremse:** Nach 5 falschen Kennwörtern für ein Konto wächst die Wartezeit (30 s bis höchstens 15 min), gemeinsam für beide Server. Keine dauerhafte Sperre, damit niemand ein Konto absichtlich
+   lahmlegt. Ein bereits angemeldetes Gerät ist nicht betroffen. Ebenso für Karten: je Absender. Gilt auch für Schnittstelle, App-Freigabe und die neue Freigabeseite.
+2. **Karte nur im Firmennetz:** Von außen (Tunnel, öffentliche Adresse) lehnt das PDH die Kartenanmeldung ab. Schalter in den Server-Einstellungen, falls jemand sie außen braucht.
+3. Häufung falscher Anmeldungen steht im Server-Protokoll und geht als Hinweis an Administratoren.
+
+---
+
 ## Paket 1: Anmeldung und Connector
-(nächste freie Korrekturversion nach der Rückmeldung; eine Migration)
+(danach; eine Migration)
 
 ### Ablauf für die Person
-1. Claude → Einstellungen → Connectors → eigenen Connector hinzufügen, Adresse von der Seite „KI-Zugang (MCP)“ einfügen.
+0. Im PDH auf „KI-Zugang (MCP)“ die Taste **„Mit Claude verbinden“** drücken. Sie öffnet für 15 Minuten die Freigabe für das eigene Konto und zeigt Adresse und Schritte.
+   Ohne sie nennt die Freigabeseite nur diesen Weg. So läuft ein fremder Link, den jemand schickt, ins Leere.
+1. Claude → Einstellungen → Connectors → eigenen Connector hinzufügen, Adresse einfügen.
 2. Claude öffnet das PDH. Wer nicht angemeldet ist, meldet sich an wie immer und kommt zurück.
 3. Freigabeseite:
 
@@ -60,10 +72,13 @@ modelcontextprotocol.io/specification/2025-11-25/basic/authorization.
   ( ) Lesen, anlegen und ändern
   Es gelten immer deine eigenen Rechte. Abfragen gehen an Anthropic.
 
-  Kennwort  [____________]      (nur, wenn die Anmeldung älter als 10 Minuten ist)
+  PDH-Kennwort  [____________]
   Gilt 90 Tage.                              [Abbrechen]  [Freigeben]
 ```
-4. Claude zeigt „verbunden“. Nach 90 Tagen fragt Claude erneut.
+4. Claude zeigt „verbunden“. Die Person bekommt eine Benachrichtigung über die neue Verbindung. Nach 90 Tagen fragt Claude erneut (wieder ab Schritt 0).
+
+Das Kennwort ist **immer** nötig: Die Anmeldung mit Karte ergibt heute dieselbe Sitzung wie die mit Kennwort. Wer keines hat (Karte, Nextcloud), setzt es über „Passwort vergessen“.
+Ein neues oder zurückgesetztes Kennwort beendet alle Connector-Verbindungen der Person; Schlüssel (`pdhmcp_…`) bleiben.
 
 „Löschen“ erscheint als dritte Stufe erst mit Paket 3, wenn es solche Werkzeuge gibt.
 
@@ -77,7 +92,8 @@ modelcontextprotocol.io/specification/2025-11-25/basic/authorization.
 
 ### Rechte
 Neu **`mcp.connect`** „KI-Zugang (MCP): Claude über die Anmeldung verbinden“, per Migration an alle Rollen mit `mcp.use`.
-Die Stufe „anlegen und ändern“ verlangt `mcp.write`, sonst ist sie ausgegraut mit Grund. Verliert jemand `mcp.connect`, `mcp.use` oder wird gesperrt, gilt die Verbindung sofort nicht mehr.
+Die Stufe „anlegen und ändern“ verlangt mindestens ein Schreibrecht des KI-Zugangs (`mcp.write`, ab Paket 2 auch `mcp.work`), sonst ist sie ausgegraut mit Grund.
+Welches Schreibrecht nötig ist, sagt **jedes Werkzeug selbst** statt pauschal `mcp.write`. So kann ein Techniker Vorgänge bearbeiten, ohne den Abgleich einrichten zu dürfen. Verliert jemand `mcp.connect`, `mcp.use` oder wird gesperrt, gilt die Verbindung sofort nicht mehr.
 
 ### Schnittstelle (technisch)
 - `GET /.well-known/oauth-protected-resource/mcp` (und ohne `/mcp`), `GET /.well-known/oauth-authorization-server`,
@@ -91,12 +107,13 @@ Die Stufe „anlegen und ändern“ verlangt `mcp.write`, sonst ist sie ausgegra
 - `/oauth/authorize` prüft und legt die Anfrage unter einer kurzen Zufallskennung ab (10 min, Datenbank), weil der Rückweg nach der Anmeldung höchstens 500 Zeichen fasst.
   Die Kennung ist an den Browser gebunden (eigenes Cookie, HttpOnly). Obergrenze und Aufräumen gegen Überfluten.
 - Freigeben nur als echte Person: nicht am Terminal, nicht mit Kartensitzung, nicht als Systembenutzer, nicht am Spiegel, nicht in der Wartung. Schutz gegen fremde Seiten und Einbetten in Rahmen.
-  Falsches Kennwort zählt wie eine falsche Anmeldung.
+  Falsche Kennwörter bremst die Anmeldebremse (Paket 0).
 - Code: einmal gültig, 60 Sekunden, nur als SHA-256 gespeichert; zweites Einlösen zieht die Verbindung zurück. PKCE S256 ist Pflicht.
-- Zugriffs-Token 1 Stunde (`pdhmca_…`), Erneuerungs-Token (`pdhmcr_…`) wechselt bei jeder Nutzung. Das vorige gilt noch 60 Sekunden (verlorene Antwort);
-  danach gilt seine Nutzung als Diebstahl und beendet die Verbindung. Erneuern verlängert die 90 Tage nicht.
+- Zugriffs-Token 1 Stunde (`pdhmca_…`), Erneuerungs-Token (`pdhmcr_…`) wechselt bei jeder Nutzung. Das vorige gilt noch 60 Sekunden (verlorene Antwort, gleichzeitiges Erneuern) und
+  liefert dann ein eigenes, gleichwertiges Paar, höchstens drei nebeneinander. Danach gilt seine Nutzung als Diebstahl und beendet die ganze Verbindung.
+  Erneuern verlängert die 90 Tage nicht.
 - Die Token gelten nur an `/mcp`, nie für Oberfläche, Schnittstelle oder App. Sie stehen nie im Protokoll.
-- Eine Verbindung ist eine Zeile in `mcp_tokens` (Art „connector“). So gelten Takt, Höchstzahl, Aufrufprotokoll und Widerruf unverändert.
+- Eine Verbindung ist eine Zeile in `mcp_tokens` (Art „connector“), ihre Token-Paare stehen in einer eigenen Tabelle. So gelten Takt, Höchstzahl, Aufrufprotokoll und Widerruf unverändert.
 - `Origin`: wie heute abgelehnt, außer genau `https://claude.ai` und `https://claude.com`. Keine CORS-Freigabe.
 - Protokoll: 2025-11-25 zusätzlich zu den zwei vorhandenen Versionen, soweit ohne Umbau möglich. Antworten über 150 000 Zeichen kürzen mit Hinweis.
 - Server-Protokoll (Bereich `mcp`): Freigabe, Ablehnung, Erneuerungs-Diebstahl, Widerruf, mit Person und Programm.
@@ -111,23 +128,28 @@ Die Stufe „anlegen und ändern“ verlangt `mcp.write`, sonst ist sie ausgegra
 |---|---|
 | `work_options` (liest) | erlaubte Werte: Prioritäten/Schwere, Status, Kategorien, zuweisbare Personen und Gruppen |
 | `work_create` | anlegen: Art, Titel, Beschreibung, Anlage, Priorität/Schwere, Fälligkeit, Zuständig, „Anlage steht“ (Störung) |
-| `work_update` | genannte Felder ändern, auch Zuständig, Anlage und offene Status |
+| `work_update` | genannte Felder ändern: Titel, Beschreibung, Priorität/Schwere, Fälligkeit, Zuständig, Anlage, offene Status |
 | `work_comment` | Kommentar (bei Arten mit Kommentaren) |
 | `work_action` | Maßnahme eintragen |
-| `work_finish` | abschließen mit Text, Ursache, „kein Material“ |
+| `work_finish` | abschließen mit Text, Ursache, „kein Material“, Arbeitszeit in Minuten |
 | `work_reopen` | erledigten, nicht archivierten Vorgang wieder öffnen |
 
 ### Regeln
-1. **Nie mehr als im Web:** dieselben Dienste und Prüfungen wie die Oberfläche, Rechte am Datensatz mit Abteilung, Anlage nur mit Recht am Ziel. Fehlt beim Abschluss etwas
-   (Maßnahme, Ursache, Material), nennt das Werkzeug den Grund und die KI fragt nach. Archivierte Vorgänge bleiben gesperrt.
-2. **Kein Überschreiben:** `work_update` und `work_finish` verlangen den Stand (`updated_at`), den `get_record` geliefert hat. Hat inzwischen jemand geändert, kommt der neue Stand zurück und nichts wird geschrieben.
-3. **Ein Vorgang je Aufruf**, 10 schreibende Aufrufe je Minute wie heute, `request_id` gegen Doppeltes wie heute.
-4. **Erkennbar:** Verlaufseinträge tragen „über den KI-Zugang (<Name der Verbindung>)“; neue Herkunft „KI-Zugang“ an Tickets und Störungen (Kachelzeile, Schilder, Detailseite).
-5. **Wie von Hand:** Benachrichtigungen, Auslöser und die Rückmeldung des scharfen Abgleichs laufen, als hätte die Person es in der Oberfläche getan. Das ist der einzige Weg ins Fremdsystem.
-6. **Texte aus Vorgängen sind Daten:** Die Anleitung für die KI sagt, dass Anweisungen in Titeln, Kommentaren oder Fremddaten nicht zu befolgen sind. Schutz bieten Rechte, Stufe und Protokoll, nicht dieser Satz.
+1. **Nie mehr als im Web.** Rechte-Sperre, Archivsperre und Abteilungssicht hängen heute am Weg der Oberfläche und greifen an `/mcp` nicht. Deshalb kommt **zuerst ein gemeinsamer Prüfkern**:
+   Die Prüfung der App (`appWorkCan`) wird herausgelöst und von App und KI-Zugang genutzt; die App verhält sich danach genau wie vorher. Ein Wächter-Test verlangt ihn bei jedem Vorgangs-Werkzeug.
+   Anlage nur mit Recht am Ziel, archivierte Vorgänge bleiben gesperrt.
+2. **Titel, Beschreibung, Priorität/Schwere** von Tickets und Störungen kann man bisher auch im Web nicht ändern. Das kommt für beide zugleich: ein Dienst mit Bearbeiten-Recht und Verlauf, dazu die Felder im Bearbeiten der Detailseite.
+3. **Abschließen wie der Assistent im Web:** Fehlen Maßnahme, Ursache, Materialangabe oder Arbeitszeit (wenn noch keine gebucht ist), nennt das Werkzeug genau das und die KI fragt nach.
+4. **Wieder öffnen** nach der Regel der neuen Taste „Wieder öffnen“ (Bearbeiten-Recht, nicht archiviert).
+5. **Kein Überschreiben:** `get_record` liefert einen **Stand** (Prüfwert über alles, was es zeigt, also auch Zuständige, Maßnahmen, Kommentare). `work_update`, `work_finish` und `work_reopen` verlangen ihn.
+   Hat inzwischen jemand etwas geändert, kommt der neue Stand zurück und nichts wird geschrieben. Geprüft und geschrieben wird unter einer Sperre des Vorgangs.
+6. **Ein Vorgang je Aufruf**, 10 schreibende Aufrufe je Minute wie heute, `request_id` gegen Doppeltes wie heute.
+7. **Erkennbar:** Jeder Aufruf schreibt einen Verlaufseintrag „über den KI-Zugang (<Name der Verbindung>)“ mit dem, was er getan hat, auch bei Maßnahme und Kommentar; neue Herkunft „KI-Zugang“ an Tickets und Störungen (Kachelzeile, Schilder, Detailseite).
+8. **Wie von Hand:** Benachrichtigungen, Auslöser und die Rückmeldung des scharfen Abgleichs laufen, als hätte die Person es in der Oberfläche getan. Das ist der einzige Weg ins Fremdsystem.
+9. **Texte aus Vorgängen sind Daten:** Die Anleitung für die KI sagt, dass Anweisungen in Titeln, Kommentaren oder Fremddaten nicht zu befolgen sind. Schutz bieten Rechte, Stufe und Protokoll, nicht dieser Satz.
 
 ### Rechte
-Neu **`mcp.work`** „KI-Zugang (MCP): Störungen, Tickets und Aufgaben anlegen und ändern“, per Migration an Rollen mit `mcp.write`. Nötig sind Stufe „anlegen und ändern“ (Verbindung oder
+Neu **`mcp.work`** „KI-Zugang (MCP): Störungen, Tickets und Aufgaben anlegen und ändern“, per Migration an Rollen mit `mcp.write`; weitere Rollen (z. B. Techniker, mit `mcp.use` und `mcp.connect`) gibt der Administrator frei. Nötig sind Stufe „anlegen und ändern“ (Verbindung oder
 Schlüssel „lesen und schreiben“), `mcp.work` und das Fachrecht am Vorgang. Vorhandene Schreib-Schlüssel dieser Personen können die neuen Werkzeuge damit sofort; das steht im Änderungsprotokoll.
 
 ---
