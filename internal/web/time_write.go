@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
 	"pdh/internal/core/timecheck"
@@ -27,6 +30,28 @@ func (h *Handler) timeWriter() *timecheck.Writer {
 		}
 	}
 	return timecheck.New(h.db)
+}
+
+// timeLockPeople sperrt mehrere Personen in einer Transaktion in fester Reihenfolge (sortierte Kennungen, ohne
+// Doppelte): Zwei Transaktionen mit denselben Personen warten so aufeinander, statt sich zu verklemmen. Erst danach
+// Zeilen dieser Personen lesen oder schreiben (timecheck: erst die Person, dann die Zeile).
+func timeLockPeople(ctx context.Context, tx pgx.Tx, ids []string) error {
+	seen := map[string]bool{}
+	var list []string
+	for _, id := range ids {
+		k := strings.ToLower(strings.TrimSpace(id))
+		if k != "" && !seen[k] {
+			seen[k] = true
+			list = append(list, k)
+		}
+	}
+	sort.Strings(list)
+	for _, id := range list {
+		if err := timecheck.Lock(ctx, tx, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // timeWriteStatus: HTTP-Status für einen Fehler der Schreibstelle. Ablehnung (Auslöser, Vorprüfung) und

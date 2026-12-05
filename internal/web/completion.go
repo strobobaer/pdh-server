@@ -364,8 +364,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	lang := ctxLang(ctx)
 	var in completionRequest
-	var status string // gelesener Status des Vorgangs
-	moved := false    // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
+	var status string             // gelesener Status des Vorgangs
+	moved := false                // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
 	var booking completionBooking // in dieser Anfrage gebuchte Zeit (für die Rücknahme)
 	fail := func(code int, err error) {
 		// Speichern gescheitert: in dieser Anfrage gebuchte Zeit zurücknehmen, damit
@@ -480,6 +480,43 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// ── Zeit planen und vorab prüfen (Zeit 1) ──
+	// Vor dem Verschieben und vor jedem Schreiben: Überschneidet sich die eigene Zeit oder die einer
+	// Kollegin/eines Kollegen mit einer anderen Buchung, kommt der Satz (409) und nichts wird geschrieben.
+	tw := h.timeWriter()
+	desc := k.Label + ": " + title
+	viaNote := h.terminalViaNote(r) // am Terminal gewählt, nicht selbst angemeldet (terminal_vorgaenge.go)
+	if viaNote != "" {
+		desc += " – " + viaNote
+	}
+	now := time.Now()
+	var start, end time.Time
+	switch {
+	case runID != "":
+		// die laufende Uhr endet jetzt (auf die freie Lücke gekürzt); geprüft werden nur die Mitwirkenden
+		start, end = runStart, now
+	case in.Minutes > 0:
+		start = now.Add(-time.Duration(in.Minutes) * time.Minute)
+		if t, e := time.ParseInLocation("2006-01-02T15:04", in.Start, time.Local); e == nil {
+			start = t
+		}
+		end = start.Add(time.Duration(in.Minutes) * time.Minute)
+		if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: u.ID, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end},
+			timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
+			fail(timeWriteStatus(err), err)
+			return
+		}
+	}
+	if !start.IsZero() {
+		for _, c := range colleagues {
+			if err := tw.Check(ctx, h.db, timecheck.Entry{UserID: c, RefType: k.RefType, RefID: id, StartedAt: start, EndedAt: &end, Pending: true, PendingFrom: u.ID},
+				timecheck.Opts{Mode: timecheck.Strict, ActorID: u.ID}); err != nil {
+				fail(timeWriteStatus(err), err)
+				return
+			}
+		}
+	}
+
 	// ── Board: erst bedingt verschieben, dann buchen ──
 	// Hat inzwischen jemand anderes den Status geändert, wird nichts gebucht.
 	// Scheitert das Buchen danach, nimmt fail() das Verschieben zurück.
@@ -495,40 +532,39 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		moved = true
 	}
 
-	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen ──
-	var start, end time.Time
-	desc := k.Label + ": " + title
-	viaNote := h.terminalViaNote(r) // am Terminal gewählt, nicht selbst angemeldet (terminal_vorgaenge.go)
-	if viaNote != "" {
-		desc += " – " + viaNote
-	}
+	// ── Zeit: laufenden Timer stoppen oder neuen Eintrag anlegen (über die Schreibstelle) ──
+	// Jede Transaktion sperrt zuerst die Person (timecheck), dann ihre Zeilen – nie umgekehrt.
+	var note string // Hinweis zur eigenen Zeit (gekürzt, nicht gebucht, als Kette beendet)
 	switch {
 	case runID != "":
-		start, end = runStart, time.Now()
-		tag, err := h.db.Exec(ctx, `UPDATE time_entries SET ended_at = $1, duration_min = GREATEST(1, EXTRACT(EPOCH FROM ($1 - started_at))::int / 60)
-			WHERE id = $2::uuid AND ended_at IS NULL`, end, runID)
-		if err != nil {
-			fail(http.StatusInternalServerError, err)
-			return
-		}
-		if tag.RowsAffected() == 0 {
+		var res timecheck.Result
+		err := tw.InTx(ctx, func(tx pgx.Tx) error {
+			var err error
+			res, err = tw.Stop(ctx, tx, runID, u.ID, now) // Stopp von Hand: volle Dauer, auf die freie Lücke
+			return err
+		})
+		if errors.Is(err, timecheck.ErrNotRunning) || errors.Is(err, timecheck.ErrNotFound) {
 			// Die Uhr hat inzwischen jemand anderes gestoppt (zweite Anfrage) – nicht mit
 			// fremdem Stand weiterspeichern.
 			fail(http.StatusConflict, errors.New(tr(lang, "Inzwischen geändert – bitte die Seite neu laden.")))
 			return
 		}
-		booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, end, runDur
-	case in.Minutes > 0:
-		start = time.Now().Add(-time.Duration(in.Minutes) * time.Minute)
-		if t, e := time.ParseInLocation("2006-01-02T15:04", in.Start, time.Local); e == nil {
-			start = t
-		}
-		end = start.Add(time.Duration(in.Minutes) * time.Minute)
-		eid, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "")
 		if err != nil {
-			fail(http.StatusInternalServerError, err)
+			fail(timeWriteStatus(err), err)
 			return
 		}
+		booking.people = append(booking.people, u.ID)
+		booking.stoppedRun, booking.stoppedEnd, booking.stoppedDur = runID, *res.EndedAt, runDur
+		start, end = res.StartedAt, *res.EndedAt // tatsächlich gebucht – gilt auch für die Mitwirkenden
+		h.timeTitles(ctx, &res)
+		note = timeNote(lang, res)
+	case in.Minutes > 0:
+		eid, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "", u.ID)
+		if err != nil {
+			fail(timeWriteStatus(err), err)
+			return
+		}
+		booking.people = append(booking.people, u.ID)
 		booking.entries = append(booking.entries, eid)
 	}
 	sessionMin := 0
@@ -537,15 +573,27 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ── Mitarbeitende: gleicher Zeitraum, unbestaetigt ──
-	// (Benachrichtigung erst, wenn auch der Kommentar gespeichert ist)
+	// (Benachrichtigung erst, wenn auch der Kommentar gespeichert ist). Blieb von der eigenen Uhr keine Zeit
+	// (schon anders gebucht), gibt es nichts zu teilen.
 	me := strings.TrimSpace(u.FirstName + " " + u.LastName)
-	for _, c := range colleagues {
-		eid, err := h.insertTimeEntryID(ctx, c, k.RefType, id, desc+" (eingetragen von "+me+")", start, end, u.ID)
+	shared := colleagues
+	if start.IsZero() || !end.After(start) {
+		shared = nil
+	}
+	for _, c := range shared {
+		eid, err := h.insertTimeEntryID(ctx, c, k.RefType, id, desc+" (eingetragen von "+me+")", start, end, u.ID, u.ID)
 		if err != nil {
-			fail(http.StatusInternalServerError, err)
+			fail(timeWriteStatus(err), err)
 			return
 		}
+		booking.people = append(booking.people, c)
 		booking.entries = append(booking.entries, eid)
+	}
+	withNote := func(msg string) string {
+		if note == "" {
+			return msg
+		}
+		return msg + " " + note
 	}
 
 	// ── Kommentar als Massnahme ──
@@ -556,8 +604,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Zeit, Mitwirkende und Kommentar sind gespeichert – ab hier nichts mehr zurücknehmen
 	booking = completionBooking{}
-	if len(colleagues) > 0 {
-		h.systemNotify(ctx, colleagues, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
+	if len(shared) > 0 {
+		h.systemNotify(ctx, shared, fmt.Sprintf("⏱ %s hat dich bei %s „%s“ als beteiligt eingetragen: %s–%s (%s). Bitte in der Zeiterfassung bestätigen: /time",
 			me, k.Label, title, start.Local().Format("02.01. 15:04"), end.Local().Format("15:04"), durationText(sessionMin)))
 	}
 
@@ -567,14 +615,14 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst, auf dem Board nach „"+targetDE+"“ verschoben", u.ID)
 		h.terminalCompletionNote(r, k, id, false)
 		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "moved": true, "status": in.Target,
-			"message": tr(lang, "Nach „%s“ verschoben.", tr(lang, targetDE))})
+			"message": withNote(tr(lang, "Nach „%s“ verschoben.", tr(lang, targetDE)))})
 		return
 	}
 	if !in.Finish {
 		_, _ = h.completionInProgress(ctx, k, id)
 		h.addHistory(ctx, historyRef(k.Type), id, "work", "", "", "", "Arbeitsschritt erfasst (geht noch weiter)", u.ID)
 		h.terminalCompletionNote(r, k, id, false)
-		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "message": tr(lang, "Arbeitsschritt gespeichert – der Vorgang bleibt in Bearbeitung.")})
+		completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": false, "message": withNote(tr(lang, "Arbeitsschritt gespeichert – der Vorgang bleibt in Bearbeitung."))})
 		return
 	}
 	if err := h.completionFinish(ctx, k, id, &in, u.ID, sessionMin); err != nil {
@@ -591,7 +639,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 			msg += " " + nextTermText(lang, next)
 		}
 	}
-	completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": true, "message": msg})
+	completionJSON(w, http.StatusOK, map[string]any{"success": true, "closed": true, "message": withNote(msg)})
 }
 
 // completionInProgress setzt einen offenen Vorgang auf „in Bearbeitung“
@@ -640,20 +688,19 @@ func (h *Handler) completionValidColleagues(ctx context.Context, ids []string, s
 	return valid, names, nil
 }
 
-func (h *Handler) insertTimeEntry(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom string) error {
-	_, err := h.insertTimeEntryID(ctx, userID, refType, refID, desc, start, end, pendingFrom)
-	return err
-}
-
-// insertTimeEntryID legt einen abgeschlossenen Zeiteintrag an und liefert seine Kennung
-// (der Assistent nimmt ihn zurück, wenn das Speichern danach scheitert).
-func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom string) (string, error) {
+// insertTimeEntryID legt über die Schreibstelle (timecheck, Strict) einen abgeschlossenen Zeiteintrag an und
+// liefert seine Kennung (der Assistent nimmt ihn zurück, wenn das Speichern danach scheitert). Überschneidet sich
+// die Zeit mit einer anderen Buchung der Person, kommt die Ablehnung mit dem Satz (actor ≠ userID: mit dem Namen).
+func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom, actor string) (string, error) {
+	tw := h.timeWriter()
 	var id string
-	err := h.db.QueryRow(ctx, `
-		INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending, pending_from)
-		VALUES (pdh_uuid_v7(), $1::uuid, $2::time_ref_type, $3::uuid, $4, $5, $6, GREATEST(1, $7::int), $8 <> '', NULLIF($8, '')::uuid)
-		RETURNING id::text`,
-		userID, refType, refID, desc, start, end, int(end.Sub(start).Minutes()), pendingFrom).Scan(&id)
+	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+		res, err := tw.Create(ctx, tx, timecheck.Entry{UserID: userID, RefType: refType, RefID: refID, Description: desc,
+			StartedAt: start, EndedAt: &end, Pending: pendingFrom != "", PendingFrom: pendingFrom},
+			timecheck.Opts{Mode: timecheck.Strict, ActorID: actor})
+		id = res.ID
+		return err
+	})
 	return id, err
 }
 
@@ -661,30 +708,41 @@ func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID,
 // neue Einträge (eigene und der Mitwirkenden) und ein dabei gestoppter Timer.
 type completionBooking struct {
 	entries    []string
+	people     []string // Personen der Buchungen – die Rücknahme sperrt sie in fester Reihenfolge
 	stoppedRun string
 	stoppedEnd time.Time
 	stoppedDur *int
 }
 
-// completionUndoBooking nimmt die in dieser Anfrage gebuchte Zeit zurück: neue
-// Einträge löschen, den gestoppten Timer wieder laufen lassen (nur wenn sein Ende
-// noch das vom Assistenten gesetzte ist). Danach ist booking leer.
+// completionUndoBooking nimmt die in dieser Anfrage gebuchte Zeit über die Schreibstelle zurück: neue
+// Einträge löschen (Delete), den gestoppten Timer wieder laufen lassen (Reopen – nur wenn sein Ende noch
+// das vom Assistenten gesetzte ist). Eine Transaktion: erst alle betroffenen Personen in fester
+// Reihenfolge sperren, dann die Zeilen. Fehler werden nur protokolliert. Danach ist booking leer.
 func (h *Handler) completionUndoBooking(ctx context.Context, b *completionBooking, typ, id string) {
 	if b == nil || (len(b.entries) == 0 && b.stoppedRun == "") {
 		return
 	}
-	if len(b.entries) > 0 {
-		if _, err := h.db.Exec(ctx, `DELETE FROM time_entries WHERE id = ANY($1::uuid[])`, b.entries); err != nil {
-			componentLog("arbeitsbereich").Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
+	lg := componentLog("arbeitsbereich")
+	tw := h.timeWriter()
+	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+		if err := timeLockPeople(ctx, tx, b.people); err != nil {
+			return err
 		}
-	}
-	if b.stoppedRun != "" {
-		// Datenbank speichert Mikrosekunden: Ende mit 1 ms Spielraum vergleichen
-		if _, err := h.db.Exec(ctx, `UPDATE time_entries SET ended_at = NULL, duration_min = $3
-			WHERE id = $1::uuid AND ended_at IS NOT NULL AND ABS(EXTRACT(EPOCH FROM (ended_at - $2::timestamptz))) < 0.001`,
-			b.stoppedRun, b.stoppedEnd, b.stoppedDur); err != nil {
-			componentLog("arbeitsbereich").Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: timer wieder starten")
+		for _, eid := range b.entries {
+			if _, err := tw.Delete(ctx, tx, eid, ""); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+				lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
+			}
 		}
+		if b.stoppedRun != "" {
+			// Datenbank speichert Mikrosekunden: Reopen vergleicht das Ende mit 1 ms Spielraum
+			if err := tw.Reopen(ctx, tx, b.stoppedRun, b.stoppedEnd, b.stoppedDur); err != nil {
+				lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: timer wieder starten")
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		lg.Warn().Err(err).Str("art", typ).Str("id", id).Msg("assistent: gebuchte zeit zurücknehmen")
 	}
 	*b = completionBooking{}
 }

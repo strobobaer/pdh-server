@@ -2383,5 +2383,6 @@
  "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Работата е започната – претходната работа е завршена, без евиденција на време, времето веќе беше поинаку евидентирано.",
  "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Работата е започната – тековното време во евиденцијата на време е завршено.",
  "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Работата е започната – заборавеното време во евиденцијата на време е евидентирано само до редовното работно време. Ве молиме внесете го крајот во PDH.",
- "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "Беше заборавена и е завршена без евиденција на време – ве молиме проверете во PDH."
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "Беше заборавена и е завршена без евиденција на време – ве молиме проверете во PDH.",
+ "%d Vorgänge: %s": "%d записи: %s"
 }

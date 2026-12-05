@@ -2383,5 +2383,6 @@
  "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Work started – the previous work was stopped, without a time booking, the time was already booked otherwise.",
  "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Work started – the running time in time tracking was stopped.",
  "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Work started – the forgotten time in time tracking was only booked up to the regular working time. Please enter the end in PDH.",
- "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "It was forgotten and was stopped without a time booking – please check in PDH."
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "It was forgotten and was stopped without a time booking – please check in PDH.",
+ "%d Vorgänge: %s": "%d records: %s"
 }

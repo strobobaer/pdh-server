@@ -2383,5 +2383,6 @@
  "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.": "Lucrul a început – lucrul anterior a fost încheiat, fără înregistrare de timp, timpul era deja înregistrat altfel.",
  "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Lucrul a început – timpul în curs din pontaj a fost încheiat.",
  "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Lucrul a început – timpul uitat din pontaj a fost înregistrat doar până la programul normal de lucru. Vă rugăm să completați sfârșitul în PDH.",
- "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "A fost uitat și a fost încheiat fără înregistrare de timp – vă rugăm să verificați în PDH."
+ "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "A fost uitat și a fost încheiat fără înregistrare de timp – vă rugăm să verificați în PDH.",
+ "%d Vorgänge: %s": "%d înregistrări: %s"
 }
