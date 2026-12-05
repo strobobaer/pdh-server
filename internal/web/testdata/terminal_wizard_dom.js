@@ -972,11 +972,11 @@ const cases = {
     eq('Punkte', dots(p), 'Schritt 1 von 1');
     eq('Tasten', p.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
     eq('Kürzelfeld', p.text('.tw-field label'), 'Kürzel/Name (freiwillig)');
-    eq('Weiter heißt Starten und ist frei', p.next().textContent + '/' + p.next().disabled, 'Starten/false');
-    p.next().fire('click'); await tick();
-    eq('Weiter ohne Wahl: Hinweis', p.note(), 'Bitte eine Rüsttaste antippen.');
-    eq('Weiter ohne Wahl: nichts gesendet', p.posts().length, 0);
+    eq('Weiter heißt Starten und ist ohne Wahl gesperrt', p.next().textContent + '/' + p.next().disabled, 'Starten/true');
     const inp = p.one('.tw-field input');
+    inp.fire('keydown', { key: 'Enter', preventDefault() {} }); await tick();
+    eq('Eingabetaste ohne Wahl: Hinweis', p.note(), 'Bitte eine Rüsttaste antippen.');
+    eq('Eingabetaste ohne Wahl: nichts gesendet', p.posts().length, 0);
     inp.value = 'AB'; inp.fire('input');
     p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten gestartet.' }));
     await p.advance(400);
@@ -1030,7 +1030,16 @@ const cases = {
     const f = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: 'Störung durch Rüsten – Instandhaltung ist informiert', nachtragen: false } } });
     await tick();
     eq('Störung: Hinweis', f.text('[data-tw-sub]').indexOf('Störung durch Rüsten') >= 0, true);
+    eq('Störung: Hinweis in Warnfarbe', f.one('[data-tw-sub]').classList.contains('tw-warn'), true);
     eq('Störung: Tasten', f.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+    // Störung ohne Rüsttasten: keine Frage nach dem Rüsten, nur der Hinweis
+    const g = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: [], running: null, fault: 'Störung durch Rüsten – Instandhaltung ist informiert', nachtragen: false } } });
+    await tick();
+    eq('Störung ohne Tasten: Frage', g.q(), 'Keine Rüsttasten an dieser Anlage');
+    eq('Störung ohne Tasten: Hinweis', g.text('[data-tw-sub]').indexOf('Störung durch Rüsten') >= 0 && g.one('[data-tw-sub]').classList.contains('tw-warn'), true);
+    const h2 = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
+    await tick();
+    eq('ohne Störung: kein Hinweis', h2.one('[data-tw-sub]').hidden && !h2.one('[data-tw-sub]').classList.contains('tw-warn'), true);
   },
 
   'Rüsten: läuft eine – Kasten mit Text, laufende Taste gesperrt, „Fertig“ beendet': async () => {
@@ -1038,13 +1047,13 @@ const cases = {
     const btns = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
     const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
     await tick();
-    eq('Frage', p.q(), 'Es wird gerüstet');
+    eq('Frage ohne Karte (der Kasten sagt es selbst, Platz für die Tasten)', p.q(), '');
     eq('Kasten', p.text('.tw-run').indexOf('Formatwechsel seit 14:02') >= 0 && p.text('.tw-run').indexOf('Höchstdauer') < 0, true);
     eq('Fertig und Tasten', p.tiles().join('|'), 'Fertig|Formatwechselläuft|Werkzeugwechsel');
     eq('laufende Taste gesperrt', p.tile('Formatwechsel').disabled, true);
     eq('andere Taste frei', !!p.tile('Werkzeugwechsel').disabled, false);
-    eq('kein Kürzelfeld', !!p.one('.tw-field'), false);
-    eq('Weiter heißt Fertig', p.next().textContent, 'Fertig');
+    eq('Kürzelfeld auch bei laufender Rüstzeit (ohne Karte)', p.text('.tw-field label'), 'Kürzel/Name (freiwillig)');
+    eq('Weiter heißt Fertig und ist frei', p.next().textContent + '/' + p.next().disabled, 'Fertig/false');
     p.tile('Formatwechsel').fire('click'); await tick();
     eq('gesperrte Taste sendet nichts', p.posts().length, 0);
     p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten beendet.' }));
@@ -1054,7 +1063,20 @@ const cases = {
     eq('Adresse', f.url, '/terminal/rusten/finish');
     eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 1)), JSON.stringify([['infra', fx.ids.Wurzel]]));
     eq('Danke', p.text('[data-tw-donemsg]'), 'Rüsten beendet.');
-    // „Weiter“ (heißt Fertig) beendet ebenso; Höchstdauer überschritten steht im Kasten
+    // Wechsel der Taste bei laufender Rüstzeit: das Kürzel geht mit, mit Karte kein Feld
+    const w = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
+    await tick();
+    const wi = w.one('.tw-field input'); wi.value = 'CD'; wi.fire('input');
+    w.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüsten gestartet.' }));
+    await w.advance(400);
+    await w.tap('Werkzeugwechsel'); await tick();
+    eq('Wechsel: Adresse', (w.posts()[0] || {}).url, '/terminal/rusten/start');
+    eq('Wechsel: Werte', JSON.stringify(w.posts()[0].o.body.parts.slice(0, 3)), JSON.stringify([['infra', fx.ids.Wurzel], ['button_id', 'b2'], ['name', 'CD']]));
+    const wc = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
+    await tick();
+    wc.setCard('B. Beispiel'); wc.document.emit('pdh-card-login', true);
+    eq('Wechsel mit Karte: kein Feld', !!wc.one('.tw-field'), false);
+    // Weiter (heißt Fertig) beendet ebenso; Höchstdauer überschritten steht im Kasten
     const q = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: { text: run.text, overrun: true }, fault: '', nachtragen: false } } });
     await tick();
     eq('Höchstdauer überschritten', q.text('.tw-run').indexOf('Höchstdauer überschritten') >= 0, true);

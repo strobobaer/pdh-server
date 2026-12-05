@@ -227,7 +227,7 @@
       data: data, s: s,
       el: mk,
       q: function (t) { el.q.textContent = t; },
-      sub: function (t) { el.sub.textContent = t || ''; el.sub.hidden = !t; },
+      sub: function (t, warn) { el.sub.textContent = t || ''; el.sub.hidden = !t; el.sub.classList.toggle('tw-warn', !!(t && warn)); },
       note: function (t) { el.note.textContent = t || ''; el.note.hidden = !t; },
       touch: function () { s.touched = true; },
       nextOff: function (off) { nextOff = !!off; },
@@ -275,7 +275,7 @@
         var inp = mk(o.multiline ? 'textarea' : 'input');
         if (!o.multiline) inp.setAttribute('type', 'text');
         if (o.max) inp.setAttribute('maxlength', String(o.max));
-        if (o.label) inp.setAttribute('aria-label', o.label);
+        if (o.label) { inp.setAttribute('aria-label', o.label); inp.setAttribute('placeholder', o.label); } // am kleinen Bildschirm ersetzt der Platzhalter die Beschriftung (CSS)
         inp.value = s[o.key] || '';
         inp.addEventListener('input', function () { s[o.key] = inp.value; s.touched = true; });
         if (!o.multiline) {
@@ -910,20 +910,19 @@
       taste: function (u, s) {
         var run = TW.setupRunning(s), list = TW.setupButtons(s), fault = TW.setupFault(s), items = [];
         if (run) {
-          u.q('Es wird gerüstet');
-          var rows = [['Läuft', String(run.text || '')]];
-          if (run.overrun) rows.push(['Achtung', 'Höchstdauer überschritten']);
-          u.lines(rows, 'tw-run');
+          u.q(s.person ? 'Es wird gerüstet' : ''); // ohne Karte steht das Kürzelfeld dabei: der Kasten sagt es selbst, der Platz gehört den Tasten
+          // eine Zeile: der Platz am kleinen Bildschirm gehört den Tasten
+          u.lines([['Läuft', String(run.text || '') + (run.overrun ? ' – Höchstdauer überschritten' : '')]], 'tw-run');
           items.push({ id: 'fertig', label: 'Fertig', cls: 'here' });
           u.nextLabel('Fertig'); // „Fertig“ (Kachel oder Weiter) beendet
-        } else if (fault) {
-          u.q('Was wird gerüstet?');
-          u.sub(fault);
         } else {
           u.q(list.length ? 'Was wird gerüstet?' : 'Keine Rüsttasten an dieser Anlage');
+          if (fault) u.sub(fault, true); // Störung durch Rüsten: auffällig und nicht gekürzt
         }
-        if (!run && !list.length) u.nextOff(true);
-        if (!run && list.length && !s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
+        // Weiter ist ohne Wahl gesperrt (die Taste würde nur einen Hinweis zeigen); mit laufender Rüstzeit heißt es Fertig
+        if (!run && !TW.setupStartable(s)) u.nextOff(true);
+        // das Kürzel gehört auch zum Wechsel der Taste bei laufender Rüstzeit (die neue Rüstzeit trägt es)
+        if (list.length && !s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
         list.forEach(function (b) { items.push({ id: b.id, label: b.name, sub: b.current ? 'läuft' : '', off: !!b.current, on: !b.current && s.buttonId === b.id }); });
         if (items.length) {
           u.grid(items, function (it) {

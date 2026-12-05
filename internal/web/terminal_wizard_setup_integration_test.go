@@ -270,6 +270,25 @@ func TestTerminalWizardSetup(t *testing.T) {
 	}
 	e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
 
+	// Wechsel der Taste ohne Karte, mit Kürzel: die laufende Rüstzeit endet, die neue trägt das Kürzel (nur eine läuft)
+	if rep := reply(start(map[string]string{"once": "e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1", "name": "AB"})); !rep.OK {
+		t.Fatalf("Start vor dem Wechsel: %+v", rep)
+	}
+	rec = start(map[string]string{"once": "e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2", "button_id": b2.ID, "name": "CD"})
+	if rep := reply(rec); rec.Code != 200 || !rep.OK || rep.Again {
+		t.Fatalf("Wechsel: %d %+v", rec.Code, rep)
+	}
+	if n := count(`AND status = 'running'`); n != 1 {
+		t.Errorf("nach dem Wechsel laufen %d Rüstzeiten, erwartet 1", n)
+	}
+	if n := count(`AND status = 'running' AND operator_name = 'CD' AND button_id = $2::uuid`, b2.ID); n != 1 {
+		t.Errorf("die neue Rüstzeit trägt Taste oder Kürzel nicht: %d", n)
+	}
+	if n := count(`AND status <> 'running' AND operator_name = 'AB' AND button_id = $2::uuid`, b1.ID); n < 1 {
+		t.Errorf("die erste Rüstzeit wurde nicht beendet: %d", n)
+	}
+	finish(map[string]string{"once": "e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3e3"})
+
 	// ohne Accept: wie bisher Weiterleitung, nicht die JSON-Antwort
 	oldReq := httptest.NewRequest("POST", "/terminal/rusten/start", strings.NewReader(url.Values{"infra": {plant}, "button_id": {b1.ID}}.Encode()))
 	oldReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
