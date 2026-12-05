@@ -332,3 +332,54 @@ func TestConstructionGuestAndNoRbac(t *testing.T) {
 		t.Errorf("Anfrage ohne Person: %+v", s)
 	}
 }
+
+// Ein langsames, gescheitertes Laden (Uhr läuft während des Ladens) verlangt trotzdem die Pause:
+// die wartenden Anfragen laden nicht der Reihe nach erneut.
+func TestConstructionRetryPauseAfterSlowLoad(t *testing.T) {
+	calls := 0
+	var clock *time.Time
+	h, c := newTestConstructionHandler(func(context.Context) (*constructionSnapshot, error) {
+		calls++
+		*clock = clock.Add(constructionLoadTimeout) // das Laden dauert bis zur Frist
+		return nil, errors.New("Datenbank hängt")
+	})
+	clock = c
+	ctx := context.Background()
+	for i := 0; i < 10; i++ {
+		if s := h.constructionSightFor(ctx, "u", "admin"); !s.Broken {
+			t.Fatal("ohne Stand muss alles gesperrt sein")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("%d Ladeversuche nach einem langsamen Fehler, erwartet 1", calls)
+	}
+}
+
+// Die Altersgrenze zählt ab dem Ende des letzten erfolgreichen Ladens.
+func TestConstructionMaxStaleFromEndOfLoad(t *testing.T) {
+	slow := false
+	failing := false
+	var clock *time.Time
+	h, c := newTestConstructionHandler(func(context.Context) (*constructionSnapshot, error) {
+		if slow {
+			*clock = clock.Add(constructionLoadTimeout / 2)
+		}
+		if failing {
+			return nil, errors.New("weg")
+		}
+		return testConstructionSnap(), nil
+	})
+	clock = c
+	ctx := context.Background()
+	slow = true
+	h.constructionSightFor(ctx, "mitglied", "admin") // Laden endet 2,5 s später
+	slow, failing = false, true
+	*clock = clock.Add(constructionMaxStale - time.Second) // 1 s vor der Grenze, vom Ende des Ladens an gerechnet
+	if s := h.constructionSightFor(ctx, "mitglied", "admin"); s.Broken {
+		t.Fatal("kurz vor der Altersgrenze gilt der frühere Stand noch")
+	}
+	*clock = clock.Add(2 * time.Second)
+	if s := h.constructionSightFor(ctx, "mitglied", "admin"); !s.Broken {
+		t.Fatal("nach der Altersgrenze muss gesperrt sein")
+	}
+}

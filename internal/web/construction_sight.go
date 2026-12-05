@@ -166,11 +166,14 @@ func (h *Handler) constructionSnap(ctx context.Context) (*constructionSnapshot, 
 		err = errors.New("leerer Stand")
 	}
 	if err != nil {
-		c.failed, c.tryAt, c.lastErr = true, now, err
+		// Zeit NACH dem Laden: ein langsames Laden darf die Pause nicht aufbrauchen.
+		// Protokolliert wird einmal je Ladeversuch (nicht je Anfrage).
+		after := c.clock()
+		c.failed, c.tryAt, c.lastErr = true, after, err
 		log.Error().Err(err).Msg("anlagen im bau: laden fehlgeschlagen")
-		return c.fallback(now)
+		return c.fallback(after)
 	}
-	c.snap, c.loadedAt, c.stale, c.failed, c.lastErr = snap, now, false, false, nil
+	c.snap, c.loadedAt, c.stale, c.failed, c.lastErr = snap, c.clock(), false, false, nil
 	return snap, nil
 }
 
@@ -266,7 +269,7 @@ func constructionMayFor(uid string, check func(perm string, depts []string) bool
 func (h *Handler) constructionSightFor(ctx context.Context, uid, role string) constructionSight {
 	snap, err := h.constructionSnap(ctx)
 	if err != nil {
-		log.Error().Err(err).Msg("anlagen im bau: stand nicht verfügbar, alles gesperrt")
+		// protokolliert wird einmal je Ladeversuch in constructionSnap, nicht je Anfrage
 		return constructionSight{Broken: true}
 	}
 	var check func(perm string, depts []string) bool
