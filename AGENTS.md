@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 04.12.2026, 0.82.106 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.106 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2017,8 +2017,9 @@ und 3 drückt bis auf Weiteres der Anwender.
     (`limitStock` – ohne den Aufruf zeigt ein `copilotData` kein Lager); Einmal-Kennung beim
     Reservieren (`inventory.OnceContext`, `request_once`). Lokal im
     Browser geprüft (Prüfdatenbank im Labor, beide Rahmen, Fiori/Fluent, hell/dunkel, 390 und
-    1366 px; Menüband in allen neun Bereichen bei 1024–1366 px und 100–130 %). Offen:
-    Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher prüfen, ob
+    1366 px; Menüband in allen neun Bereichen bei 1024–1366 px und 100–130 %). **Auf `main`**
+    (04.12.2026, Merge `aaabcee4`, Dauerfreigabe) und dem Testverbund (beide Server und Zeuge
+    0.82.106, aktiv jetzt `pdh` 10.10.0.14). Offen: 10.10.0.202 (Anwender, mit Sicherung; vorher prüfen, ob
     dort ein Fremdprogramm die Lager-Schnittstelle liest – es braucht jetzt ein Lager-Recht).
     Nicht gesehen: echter Handscanner, echtes Handy, Karte am Leitstand, zwei verschiedene
     Personen nacheinander am Leitstand, fremdsprachige Oberfläche.
@@ -2055,6 +2056,19 @@ und 3 drückt bis auf Weiteres der Anwender.
     Historie. Prüfen, ob das rückwirkende Anwenden seit 0.82.104 schon reicht. Dazu die
     Klarstellung vom selben Tag: Wer normal angelegte Vorgänge sieht, soll importierte genauso
     sehen – keine Sonderregel für alle.
+
+52. **Rückmeldung ins Fremdsystem = 0.82.107, Bereiche und Nummern = 0.82.108** (Wünsche des
+    Anwenders 04.12.2026: „wird ein vorgang beendet so soll das auch ins fremdsystem übertragen
+    werden“, „es sollen aber auch kommentare übertragen werden“, „Können wir die Zahlen auch im
+    Infrastruktur als feldsätze hinterlegen“; Reihenfolge „Ok so machst du es“). Entwurf
+    `docs/superpowers/specs/2026-12-04-abgleich-rueckmeldung-design.md`, Bauplan für Teil A
+    `docs/superpowers/plans/2026-12-05-abgleich-rueckmeldung.md` (7 Aufgaben, Migration 253, kein
+    neues Recht), Branch `feature/abgleich-rueckmeldung` (lokal). **Beides vom Anwender noch nicht
+    bestätigt – vorher nicht bauen.** Stand 10.10.0.202 (05.12.2026, nur gelesen): 0.82.105, der
+    KI-Vorschlag mit 8 Anlagen und 20 Nummern ist übernommen, das Profil „Instandhaltung“ ist
+    nach Trockenlauf und Schreibversuch scharf. Offen dort (Anwender): „Auf alle bisherigen Importe
+    anwenden“ (erst Vorschau), den alten Schlüssel des KI-Zugangs zurückziehen; Feldsatz-Werte an
+    den 8 neuen Anlagen fehlen noch (neuer Schlüssel oder Teil B).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
