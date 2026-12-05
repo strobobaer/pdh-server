@@ -1389,8 +1389,6 @@
  "Gewählte Anlage": "Selected asset",
  "Anlage einer anderen Abteilung – bleibt erhalten": "Asset of another department – is kept",
  "Inzwischen geändert – bitte neu laden": "Changed in the meantime – please reload",
- "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "The checklist has changed in the meantime – please reload.",
- "Punkt nicht gefunden": "Item not found",
  "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte.": "<b>Move</b> saves time, participants and comment and puts the record into the chosen column.",
  "Abschließen nur über „Fertig“.": "Close only via “Done”.",
  "Anstehende Wartungen lassen sich nicht verschieben.": "Upcoming maintenance cannot be moved.",
@@ -2367,5 +2365,7 @@
  "Inzwischen von %s erfasst: %s (%s).": "Meanwhile recorded by %s: %s (%s).",
  "Inzwischen erfasst: %s (%s).": "Meanwhile recorded: %s (%s).",
  "Inzwischen von %s zurückgesetzt (%s).": "Meanwhile reset by %s (%s).",
- "Inzwischen zurückgesetzt (%s).": "Meanwhile reset (%s)."
+ "Inzwischen zurückgesetzt (%s).": "Meanwhile reset (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "The checklist has changed in the meantime – please reload.",
+ "Punkt nicht gefunden": "Item not found"
 }

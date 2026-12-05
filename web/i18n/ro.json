@@ -1389,8 +1389,6 @@
  "Gewählte Anlage": "Instalația aleasă",
  "Anlage einer anderen Abteilung – bleibt erhalten": "Instalația altui departament – se păstrează",
  "Inzwischen geändert – bitte neu laden": "Modificat între timp – reîncarcă",
- "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Lista de verificare a fost modificată între timp – reîncărcați pagina.",
- "Punkt nicht gefunden": "Punctul nu a fost găsit",
  "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte.": "<b>Mută</b> salvează timpul, participanții și comentariul și pune înregistrarea în coloana aleasă.",
  "Abschließen nur über „Fertig“.": "Închidere doar prin „Gata”.",
  "Anstehende Wartungen lassen sich nicht verschieben.": "Mentenanța viitoare nu poate fi mutată.",
@@ -2367,5 +2365,7 @@
  "Inzwischen von %s erfasst: %s (%s).": "Între timp înregistrat de %s: %s (%s).",
  "Inzwischen erfasst: %s (%s).": "Între timp înregistrat: %s (%s).",
  "Inzwischen von %s zurückgesetzt (%s).": "Între timp resetat de %s (%s).",
- "Inzwischen zurückgesetzt (%s).": "Între timp resetat (%s)."
+ "Inzwischen zurückgesetzt (%s).": "Între timp resetat (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Lista de verificare a fost modificată între timp – reîncărcați pagina.",
+ "Punkt nicht gefunden": "Punctul nu a fost găsit"
 }

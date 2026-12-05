@@ -1389,8 +1389,6 @@
  "Gewählte Anlage": "Избрана постројка",
  "Anlage einer anderen Abteilung – bleibt erhalten": "Постројка на друг оддел – останува",
  "Inzwischen geändert – bitte neu laden": "Во меѓувреме променето – вчитај повторно",
- "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
- "Punkt nicht gefunden": "Точката не е пронајдена",
  "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte.": "<b>Премести</b> ги зачувува времето, учесниците и коментарот и го става записот во избраната колона.",
  "Abschließen nur über „Fertig“.": "Затворање само преку „Готово“.",
  "Anstehende Wartungen lassen sich nicht verschieben.": "Претстојното одржување не може да се премести.",
@@ -2367,5 +2365,7 @@
  "Inzwischen von %s erfasst: %s (%s).": "Во меѓувреме внесено од %s: %s (%s).",
  "Inzwischen erfasst: %s (%s).": "Во меѓувреме внесено: %s (%s).",
  "Inzwischen von %s zurückgesetzt (%s).": "Во меѓувреме поништено од %s (%s).",
- "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s)."
+ "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
+ "Punkt nicht gefunden": "Точката не е пронајдена"
 }

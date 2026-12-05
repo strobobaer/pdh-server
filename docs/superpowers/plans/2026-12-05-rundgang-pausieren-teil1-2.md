@@ -388,6 +388,10 @@ Die fünf wahrscheinlichsten Fehler. Jeder hat einen Test in der Aufgabe, die de
   (`opened_at` beim Öffnen merken und mitschicken)
 - Test: `internal/modules/maintenance/sessions_step_integration_test.go`, `internal/web/maint_session_via_integration_test.go`
 
+> **Hinweis (Schlussprüfung Teil 1):** Die Auftragszeile in `SaveStepTx` gleich mit `FOR NO KEY UPDATE` statt
+> `FOR SHARE` sperren (der Statuswechsel auf `in_progress` schreibt sie), Test gegen ein gleichzeitiges `markDone`
+> (Fertig im selben Augenblick wie der erste Punkt → kein 40P01, der Auftrag bleibt erledigt).
+
 **Interfaces:**
 - Produces:
   ```go
@@ -555,6 +559,10 @@ Die fünf wahrscheinlichsten Fehler. Jeder hat einen Test in der Aufgabe, die de
   (Fehler dort: protokollieren, Abschluss bleibt gültig, der Hintergrundlauf aus Aufgabe 13 schließt Reste).
   Wer `close_others` setzen darf: siehe offene Frage 1 – gebaut wird bis zur Antwort nach Empfehlung A (jede Person,
   die abschließen darf); Umstellung auf B ist eine Zeile (`hasPermRec(EditPerm)`).
+- [ ] **Step 3a (Schlussprüfung Teil 1):** Abgleich (`EnsureStepsTx`), Pflichtprüfung und Statuswechsel beim
+  Abschluss in **einer** Transaktion unter `LockTask`. Test: eine zweite Sitzung leert einen Pflichtpunkt zwischen
+  Prüfung und Abschluss → der Abschluss wird abgelehnt. Sperrreihenfolge wie in `UpdatePlan` und beim
+  Deaktivieren: erst `lockPlan`, dann `LockTask` – wer `LockTask` hält, nimmt danach kein `lockPlan` mehr.
 - [ ] **Step 4: GRÜN** – Tests aus Step 2, `TestCompletion*`, `TestBoardMaintenanceFlowIntegration`.
 - [ ] **Step 5: Commit** – „Wartung: Fertig schließt alle Abschnitte, andere bekommen einen Zeitvorschlag“.
 

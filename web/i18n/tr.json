@@ -1389,8 +1389,6 @@
  "Gewählte Anlage": "Seçilen tesis",
  "Anlage einer anderen Abteilung – bleibt erhalten": "Başka bir bölümün tesisi – korunur",
  "Inzwischen geändert – bitte neu laden": "Bu arada değiştirildi – lütfen yeniden yükleyin",
- "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
- "Punkt nicht gefunden": "Madde bulunamadı",
  "<b>Verschieben</b> speichert Zeit, Mitwirkende und Kommentar und setzt den Vorgang in die gewählte Spalte.": "<b>Taşı</b> süreyi, katılımcıları ve yorumu kaydeder ve kaydı seçilen sütuna koyar.",
  "Abschließen nur über „Fertig“.": "Kapatma yalnızca “Bitti” ile.",
  "Anstehende Wartungen lassen sich nicht verschieben.": "Yaklaşan bakımlar taşınamaz.",
@@ -2367,5 +2365,7 @@
  "Inzwischen von %s erfasst: %s (%s).": "Bu arada %s tarafından girildi: %s (%s).",
  "Inzwischen erfasst: %s (%s).": "Bu arada girildi: %s (%s).",
  "Inzwischen von %s zurückgesetzt (%s).": "Bu arada %s tarafından sıfırlandı (%s).",
- "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s)."
+ "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
+ "Punkt nicht gefunden": "Madde bulunamadı"
 }
