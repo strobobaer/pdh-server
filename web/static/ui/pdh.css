@@ -437,7 +437,9 @@ div.rx-panel{background:rgba(var(--accent-rgb),.05);border-bottom:1px solid var(
 .footer-progress-label b{margin-left:6px;font-variant-numeric:tabular-nums}
 /* ein Fehler hat keinen Fortschritt: statt des leeren Balkens steht der Grund über die ganze Breite */
 @media (min-width:761px){.global-footer.error .footer-progress{display:none}
-.global-footer.error .footer-status-error{grid-column:2 / 4;text-align:left;color:var(--text)}}
+.global-footer.error .footer-status-error{grid-column:2 / 4;text-align:left;color:var(--text)}
+/* eine Warnung steht schon links im Text: im leeren Balken nicht noch einmal (klassischer Rahmen; am Handy trägt der Balken den Text) */
+html:not(.frame-ui) .global-footer.warn .footer-progress-label{visibility:hidden}}
 .global-footer.busy .footer-status-dot,.global-footer.busy .footer-progress-fill{background:var(--accent)}
 .global-footer.warn .footer-status-dot,.global-footer.warn .footer-progress-fill{background:var(--amber)}
 .global-footer.error .footer-status-dot,.global-footer.error .footer-progress-fill{background:var(--red)}
@@ -889,7 +891,9 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .mb-head h1{font-size:var(--fs-xl);margin:0;display:flex;gap:var(--sp-2);align-items:center}
 .mb-term{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;padding:var(--sp-2) var(--sp-3);background:var(--bg2);border:1px solid var(--border);border-radius:var(--r-m);font-size:var(--fs-md)}
 .mb-term .btn{margin-left:auto}
-.mb-unsure{flex-direction:column}
+/* Warnkästen der Buchungsseiten: .w11-infobar ist nur auf den Vorgangsseiten (work_board) gestaltet, hier also eigener Rahmen */
+.mb-unsure,.mb-refnote{padding:var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-m);background:var(--warn-soft);color:var(--text);font-size:var(--fs-md);line-height:1.4}
+.mb-unsure{display:flex;flex-direction:column;gap:var(--sp-1)}
 .mb-unsure[hidden]{display:none}
 .mb-unsure p{margin:0}
 .mb-unsure-go{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-2)}

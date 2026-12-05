@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.109 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.110 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2128,6 +2128,29 @@ und 3 drückt bis auf Weiteres der Anwender.
     den 8 neuen Anlagen fehlen noch (neuer Schlüssel oder Teil B).
 
 55. **0.82.109 Rückmeldung ins Fremdsystem** (Abgleich; Ledger `.superpowers/sdd/2026-12-05-abgleich-rueckmeldung/`; Branch `feature/abgleich-rueckmeldung`, lokal; geplant als 0.82.107 – 0.82.107 und 0.82.108 gingen an andere Pakete). Migration 253, kein neues Recht (`sync.edit` am Profil). Neuer Schritt 5 „Rückmeldung“ (`POST /sync/{id}/feedback-web`), die Schrittleiste hat sieben Schritte. Erledigt eine Person einen verknüpften Vorgang, geht Beenden (Erledigt-Spalte, Beendet am/von, „Nur wenn …“) über die Warteliste ins Fremdsystem, beim Wiederöffnen wieder offen; Maßnahmen gehen als Kommentar hinaus, die Lösung nur einmal (Spalte „Lösung“ im Schritt Kommentare, ohne Text „Im PDH erledigt“); Beenden frühestens 5 s später; im Entwurf sammeln sich Rückmeldungen. Trockenlauf und Schreibversuch zeigen sie, Vorlagen und KI-Zugang kennen sie. Festlegungen (Rulings P1–P11 im Ledger): von der Überwachung beendete Rüstzeit und Stillstand an einer Störung gehen nicht eigens hinaus; im Fremdsystem nachbearbeitete Zeile bleibt beim Wiederöffnen unberührt; „Beteiligt:“ und Terminal-Zusatz zählen nicht als eigener Inhalt. Bekannte Grenzen (Ledger, „minor (deferred)“): Kommazahlen in Ganzzahlspalten schreiben jeden Lauf neu; „Schreiben nicht erlaubt“ sperrt das Speichern aller Zuordnungen, solange die Rückmeldung an ist (im Handbuch erklärt); `SaveProfile` am Store erlaubt Maßnahmen ohne Kommentartabelle (nur `Arm` lehnt ab); „alle Haken heraus“ speichert Spaltennamen ungeprüft; Go-Texte nicht übersetzt; Fremd-DB-Fehlertexte im Wortlaut; wird ein Vorgang wieder geöffnet und neu beendet, bevor das Wiederöffnen hinausging, bleibt der erste Lösungstext stehen (P6); wartende Kommentare eines inzwischen umgewandelten Vorgangs gehen hinaus (P8); das bedingte Schreiben vergleicht mit der Kollation der Fremdspalte (ändert jemand im Fremdsystem nur die Groß-/Kleinschreibung eines Werts, gilt die Zeile als unverändert); Spalten der alten Typen `text` und `ntext` lassen sich nicht vergleichen, nach einem Verbindungsabbruch kann dort der Lösungskommentar ausbleiben; zwischen dem Prüfen des Abschluss-Zeitpunkts und dem Schreiben bleibt ein Fenster von Millisekunden, ebenso zwischen dem eigenen Schreiben und dem Zurücklesen; hing ein Beenden unsicher im Versand und wurde der Vorgang inzwischen wieder geöffnet und erneut beendet, bleibt im Fremdsystem der erste Abschluss mit seinem Lösungskommentar stehen, das spätere Beenden schreibt dann nichts Neues. Schlussprüfung (Claude und Codex) mit Korrekturrunde erledigt (`final-fix-report.md` im Ledger): Beenden und Wiederöffnen schreiben nur, wenn die Zeile im Fremdsystem noch so ist wie gelesen (sonst neu bewertet); verglichen wird mit dem, was das Fremdsystem zurückliefert; Maßnahmen warten nur auf ein noch offenes Beenden; die Auslöser der Migration 253 brechen nie das Speichern eines Vorgangs ab; ein überholtes Beenden schickt nicht den Text eines späteren Abschlusses; ohne gespeicherten Schritt „Rückmeldung“ zählt die Spalte „Lösung“ nicht (Fingerabdruck, Vorlage, Befehl wie vorher); der Schreibversuch prüft Beenden und Wiederöffnen. Entschieden (Anwender 05.12.2026: „rückmeldung ausschalten schaltet nur die rückmeldung aus“): Nur Ausschalten lässt das Profil in seinem Zustand (scharf bleibt scharf, ohne neuen Test); offene Rückmeldungen der Warteliste (Beenden, Wiederöffnen, Maßnahmen- und Lösungskommentare) werden dabei verworfen und gehen auch nach dem Wiedereinschalten nie hinaus; die Spalte „Lösung“ bleibt gespeichert, gewöhnliche Kommentare schreiben dort weiter „nein“ (Festlegung 05.12.2026: sie dürfen nicht an einer Pflichtspalte scheitern), Lösungskommentare gehen erst nach dem Wiedereinschalten wieder hinaus. Einschalten und jede Änderung setzen weiter auf Entwurf. Nachprüfung in drei Runden (Codex: Freigabe ja): nicht vergleichbare Spaltentypen (geography, hierarchyid, uniqueidentifier, sql_variant, rowversion, xml) weist schon das Einrichten ab; der Schreibversuch plant die Rückmeldung mit dem Stand in der Transaktion neu und zeigt den wirklich gesendeten Befehl. Prüfung vor dem Merge: main stand bei 0.82.108, eingearbeitet, keine Dopplungen (Migration 253 frei, Punkte 52/53 von main übernommen). Offen: Testverbund, Abnahme am echten SQL-Server (Echo mit `rowversion`), 10.10.0.202 nur mit dem Anwender und mit Sicherung.
+
+56. **0.82.110 Reste** (05.12.2026, Branch `fix/reste-0110`; keine Migration, kein neues Recht;
+    nach 0.82.109 gemergt). Schlussprüfung durch Claude und Codex mit einer kleinen
+    Korrekturrunde (Meldungstext, Handbuch, Einordnung unter „Sicherheit“, drei Tests). Für
+    Kostenstellen gilt ersatzweise `system.manage_roles` – an der Anzeige (`CanCostCenters`)
+    wie am Server (`gateAltPerms`), festgehalten in `TestAPIV1CostCentersAltPerm`. Warnkasten
+    und Fußzeile hat der Bau nicht im Browser gesehen – bei der Abnahme ansehen.
+    Entscheidungen des Anwenders:
+    Vorgesetzte: „nein keine versetzung, nur personal darf das“ – Klarstellung: nur „keine
+    Abteilung“ ist gesperrt, Umsetzen in eine andere Abteilung bleibt (`saveTeamProfile`,
+    403 mit Satz; das Formular bietet „– keine –“ nur Verwaltung oder einer Person ohne
+    Abteilung an; Reiter „Feldsätze“ nur mit `userFieldsViewable`, sonst fragte die Seite
+    `/records/fields/user/<id>` und bekam 403). Kostenstellen: `POST /api/v1/costcenters`
+    verlangt `costcenters.manage` („ja“; Eintrag aus `apiV1OpenWrites` entfernt, Regel in
+    `perm_gate.go`; die Auswahl `cost-center-picker` zeigt „+“ nur mit `Can` =
+    `CanCostCenters`). Warnkasten der Buchungsseiten (`.mb-unsure`, `.mb-refnote`) in `pdh.css`
+    mit Tokens (`.w11-infobar` ist nur in `work_board.gohtml` gestaltet); Warnung doppelt in der
+    klassischen Fußzeile behoben. Bekannt: Nach abgelaufener Anmeldung bleibt die Konsolenzeile
+    „Response Status Error Code 200 from …“ – htmx meldet jedes `isError` (von `pdh-app.js`
+    absichtlich gesetzt, damit `event.detail.successful` falsch ist) selbst mit `console.error`;
+    ohne `isError` ginge die Auswertung `successful` der Seiten verloren. Ein inaktiver
+    Mitarbeiter fehlt in der Liste des Vorgesetzten, weil `Users` Inaktive nur mit
+    „Inaktive anzeigen“ (`?inactive=1`) zeigt – Absicht, gilt für alle.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
