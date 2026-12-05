@@ -26,6 +26,10 @@ const (
 	constructionTTL = 30 * time.Second
 	// constructionRetry: nach einem Ladefehler mit früherem Stand wird nach dieser Zeit neu versucht.
 	constructionRetry = 5 * time.Second
+	// constructionMaxStale: so lange nach dem letzten erfolgreichen Laden gilt bei Ladefehlern noch der frühere Stand.
+	constructionMaxStale = 2 * time.Minute
+	// constructionLoadTimeout: Frist für das Laden (die Sperre wird höchstens so lange gehalten).
+	constructionLoadTimeout = 5 * time.Second
 )
 
 // constructionExempt: Datensatz-Typen, die der Sperre nicht folgen (Schlüssel wie in
@@ -54,11 +58,15 @@ type constructionSnapshot struct {
 
 // constructionCache: Zwischenspeicher je Server.
 type constructionCache struct {
-	mu   sync.Mutex
-	snap *constructionSnapshot
-	at   time.Time
-	load func(context.Context) (*constructionSnapshot, error)
-	now  func() time.Time // nur Tests; nil → time.Now
+	mu       sync.Mutex
+	snap     *constructionSnapshot
+	loadedAt time.Time // letztes ERFOLGREICHES Laden (bestimmt das Alter des Stands)
+	tryAt    time.Time // letzter fehlgeschlagener Versuch (Pause bis zum nächsten)
+	failed   bool      // der letzte Versuch ist gescheitert
+	lastErr  error
+	stale    bool // ausdrücklich verworfen (forgetConstruction): nie als Rückfall verwenden
+	load     func(context.Context) (*constructionSnapshot, error)
+	now      func() time.Time // nur Tests; nil → time.Now
 }
 
 func (c *constructionCache) clock() time.Time {
@@ -131,8 +139,10 @@ func (h *Handler) loadConstructionSnapshot(ctx context.Context) (*constructionSn
 	return s, nil
 }
 
-// constructionSnap liefert den Schnappschuss, höchstens constructionTTL alt. Ladefehler mit
-// früherem Stand: der frühere Stand (und eine Protokollzeile); ohne früheren Stand: Fehler.
+// constructionSnap liefert den Schnappschuss, höchstens constructionTTL alt. Ladefehler: bis
+// constructionMaxStale nach dem letzten erfolgreichen Laden gilt der frühere Stand (nie ein
+// ausdrücklich verworfener), danach und ohne früheren Stand Fehler (= alles gesperrt). Nach
+// einem Fehler wird erst nach constructionRetry neu versucht.
 func (h *Handler) constructionSnap(ctx context.Context) (*constructionSnapshot, error) {
 	c := h.construction
 	if c == nil || c.load == nil {
@@ -141,34 +151,50 @@ func (h *Handler) constructionSnap(ctx context.Context) (*constructionSnapshot, 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.clock()
-	if c.snap != nil && !c.at.IsZero() && now.Sub(c.at) < constructionTTL {
+	if c.snap != nil && !c.stale && now.Sub(c.loadedAt) < constructionTTL {
 		return c.snap, nil
 	}
-	snap, err := c.load(ctx)
-	if err != nil || snap == nil {
-		if err == nil {
-			err = errors.New("leerer Stand")
-		}
-		if c.snap != nil {
-			log.Error().Err(err).Msg("anlagen im bau: laden fehlgeschlagen, früherer stand gilt")
-			c.at = now.Add(constructionRetry - constructionTTL) // bald neu versuchen
-			return c.snap, nil
-		}
-		return nil, err
+	if c.failed && now.Sub(c.tryAt) < constructionRetry {
+		return c.fallback(now)
 	}
-	c.snap, c.at = snap, now
+	// Eigener Kontext: ein abgebrochener Seitenaufruf lässt das Laden für alle nicht scheitern,
+	// und eine hängende Datenbank hält die Sperre höchstens constructionLoadTimeout.
+	lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), constructionLoadTimeout)
+	defer cancel()
+	snap, err := c.load(lctx)
+	if err == nil && snap == nil {
+		err = errors.New("leerer Stand")
+	}
+	if err != nil {
+		c.failed, c.tryAt, c.lastErr = true, now, err
+		log.Error().Err(err).Msg("anlagen im bau: laden fehlgeschlagen")
+		return c.fallback(now)
+	}
+	c.snap, c.loadedAt, c.stale, c.failed, c.lastErr = snap, now, false, false, nil
 	return snap, nil
 }
 
-// forgetConstruction: der Stand gilt als abgelaufen (nach dem Schalten und Ändern von
-// Mitgliedern am eigenen Server); er bleibt als Rückfall für einen Ladefehler erhalten.
+// fallback (unter mu): der frühere Stand, solange er nicht verworfen und nicht zu alt ist.
+func (c *constructionCache) fallback(now time.Time) (*constructionSnapshot, error) {
+	if c.snap != nil && !c.stale && now.Sub(c.loadedAt) < constructionMaxStale {
+		return c.snap, nil
+	}
+	if c.lastErr != nil {
+		return nil, c.lastErr
+	}
+	return nil, errors.New("Anlagen im Bau: kein Stand")
+}
+
+// forgetConstruction: der Stand gilt als verworfen (nach dem Schalten und Ändern von
+// Mitgliedern am eigenen Server) und wird sofort neu geladen. Scheitert das, gilt alles als
+// gesperrt – nie der verworfene Stand; erst ein erfolgreiches Laden hebt das auf.
 func (h *Handler) forgetConstruction() {
 	c := h.construction
 	if c == nil {
 		return
 	}
 	c.mu.Lock()
-	c.at = time.Time{}
+	c.stale, c.failed = true, false
 	c.mu.Unlock()
 }
 
@@ -221,6 +247,21 @@ func constructionSightFrom(snap *constructionSnapshot, uid string, may func(perm
 	return out
 }
 
+// constructionMayFor: Rechteprüfung für constructionSightFrom. Ohne Person und ohne Prüfer
+// gibt es kein Recht; dept "" heißt „irgendwo“ (keine Abteilungsliste).
+func constructionMayFor(uid string, check func(perm string, depts []string) bool) func(perm, dept string) bool {
+	return func(perm, dept string) bool {
+		if check == nil || uid == "" {
+			return false
+		}
+		var depts []string
+		if dept != "" {
+			depts = []string{dept}
+		}
+		return check(perm, depts)
+	}
+}
+
 // constructionSightFor: Sicht einer Person; jeder Fehler sperrt.
 func (h *Handler) constructionSightFor(ctx context.Context, uid, role string) constructionSight {
 	snap, err := h.constructionSnap(ctx)
@@ -228,16 +269,13 @@ func (h *Handler) constructionSightFor(ctx context.Context, uid, role string) co
 		log.Error().Err(err).Msg("anlagen im bau: stand nicht verfügbar, alles gesperrt")
 		return constructionSight{Broken: true}
 	}
-	may := func(perm, dept string) bool {
-		if h.rbac == nil || uid == "" {
-			return false
+	var check func(perm string, depts []string) bool
+	if h.rbac != nil {
+		check = func(perm string, depts []string) bool {
+			return h.rbac.HasPermissionInDepartment(uid, role, perm, depts)
 		}
-		var depts []string
-		if dept != "" {
-			depts = []string{dept}
-		}
-		return h.rbac.HasPermissionInDepartment(uid, role, perm, depts)
 	}
+	may := constructionMayFor(uid, check)
 	return constructionSightFrom(snap, uid, may)
 }
 

@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 )
@@ -195,5 +196,139 @@ func TestConstructionExemptTypes(t *testing.T) {
 	}
 	if esppdhRef != "esppdh_device" {
 		t.Errorf("esppdhRef = %q", esppdhRef)
+	}
+}
+
+// Ladefehler: verworfener Stand nie als Rückfall, früherer Stand höchstens constructionMaxStale.
+func TestConstructionFallbackLimits(t *testing.T) {
+	ctx := context.Background()
+	failing := false
+	calls := 0
+	h, clock := newTestConstructionHandler(func(context.Context) (*constructionSnapshot, error) {
+		calls++
+		if failing {
+			return nil, errors.New("Datenbank weg")
+		}
+		return testConstructionSnap(), nil
+	})
+	sight := func() constructionSight { return h.constructionSightFor(ctx, "mitglied", "admin") }
+	advance := func(d time.Duration) { *clock = clock.Add(d) }
+
+	// (a) Ladefehler nach forget: Broken, kein Rückfall auf den verworfenen Stand
+	if s := sight(); s.Broken {
+		t.Fatal("erstes Laden sollte gehen")
+	}
+	h.forgetConstruction()
+	failing = true
+	if s := sight(); !s.Broken || !s.Locked("Presse") {
+		t.Fatalf("nach forget und Ladefehler muss gesperrt sein: %+v", s)
+	}
+	// ... und auch in der Pause bleibt es gesperrt, ohne neu zu laden
+	n := calls
+	advance(time.Second)
+	if s := sight(); !s.Broken || calls != n {
+		t.Fatalf("Pause: Broken=%v, Ladevorgänge %d -> %d", s.Broken, n, calls)
+	}
+	// erst ein erfolgreiches Laden hebt es auf
+	failing = false
+	advance(constructionRetry)
+	if s := sight(); s.Broken || !s.Member["Presse"] {
+		t.Fatalf("nach erfolgreichem Laden: %+v", s)
+	}
+
+	// (b) ohne forget: innerhalb von 2 min alter Stand, danach Broken – auch mit Neuversuchen alle 5 s
+	failing = true
+	advance(constructionTTL + time.Second)
+	if s := sight(); s.Broken {
+		t.Fatal("innerhalb der Höchstdauer gilt der frühere Stand")
+	}
+	for elapsed := constructionTTL + time.Second; elapsed < constructionMaxStale-constructionRetry; elapsed += constructionRetry {
+		advance(constructionRetry)
+		if s := sight(); s.Broken {
+			t.Fatalf("nach %v noch der frühere Stand erwartet", elapsed)
+		}
+	}
+	for i := 0; i < 4; i++ {
+		advance(constructionRetry)
+	}
+	if s := sight(); !s.Broken || !s.Locked("Presse") {
+		t.Fatalf("nach %v Dauerfehler muss gesperrt sein: %+v", constructionMaxStale, s)
+	}
+	// danach wieder normal
+	failing = false
+	advance(constructionRetry)
+	if s := sight(); s.Broken || !s.Member["Presse"] {
+		t.Fatalf("nach erfolgreichem Lauf wieder normal erwartet: %+v", s)
+	}
+}
+
+// Ohne früheren Stand: nach einem Fehler erst nach der Pause neu versuchen.
+func TestConstructionRetryPauseWithoutSnapshot(t *testing.T) {
+	calls := 0
+	h, clock := newTestConstructionHandler(func(context.Context) (*constructionSnapshot, error) {
+		calls++
+		return nil, errors.New("Datenbank weg")
+	})
+	ctx := context.Background()
+	for i := 0; i < 5; i++ {
+		if s := h.constructionSightFor(ctx, "u", "admin"); !s.Broken {
+			t.Fatal("ohne Stand muss alles gesperrt sein")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("%d Ladeversuche in der Pause", calls)
+	}
+	*clock = clock.Add(constructionRetry + time.Second)
+	h.constructionSightFor(ctx, "u", "admin")
+	if calls != 2 {
+		t.Fatalf("nach der Pause nicht neu versucht: %d", calls)
+	}
+}
+
+// Der Lader bekommt einen nicht abgebrochenen Kontext mit Frist, auch bei abgebrochenem Aufruf.
+func TestConstructionLoadContext(t *testing.T) {
+	var gotErr error
+	var hasDeadline bool
+	h, _ := newTestConstructionHandler(func(ctx context.Context) (*constructionSnapshot, error) {
+		gotErr = ctx.Err()
+		_, hasDeadline = ctx.Deadline()
+		return testConstructionSnap(), nil
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s := h.constructionSightFor(ctx, "mitglied", "admin")
+	if s.Broken || !s.Member["Presse"] {
+		t.Fatalf("abgebrochener Aufruf darf das Laden nicht scheitern lassen: %+v", s)
+	}
+	if gotErr != nil || !hasDeadline {
+		t.Fatalf("Lader-Kontext: Fehler=%v Frist=%v", gotErr, hasDeadline)
+	}
+}
+
+// Gast (ohne Person) und fehlende Rechteprüfung: kein Recht, auch wenn die Prüfung alles erlaubte.
+func TestConstructionGuestAndNoRbac(t *testing.T) {
+	allow := func(string, []string) bool { return true }
+	if constructionMayFor("", allow)(permConstruction, "D1") || constructionMayFor("", allow)(permInvest, "") {
+		t.Error("ohne Person darf nie ein Recht gelten")
+	}
+	if constructionMayFor("u", nil)(permConstruction, "D1") {
+		t.Error("ohne Rechteprüfung darf kein Recht gelten")
+	}
+	if !constructionMayFor("u", allow)(permConstruction, "D1") {
+		t.Error("mit Person und Prüfung muss das Recht gelten")
+	}
+	// Gast sieht mit Sonderrecht-Prüfung „erlaubt“ trotzdem nichts
+	s := constructionSightFrom(testConstructionSnap(), "", constructionMayFor("", allow))
+	if !s.Blocked["Linie"] || !s.Blocked["Presse"] {
+		t.Errorf("Gast: %+v", s)
+	}
+	// Handler ohne rbac: Mitglied bleibt Mitglied, Nicht-Mitglied gesperrt
+	h, _ := newTestConstructionHandler(func(context.Context) (*constructionSnapshot, error) { return testConstructionSnap(), nil })
+	if s := h.constructionSightFor(context.Background(), "fremd", "admin"); !s.Blocked["Presse"] {
+		t.Errorf("ohne rbac muss gesperrt sein: %+v", s)
+	}
+	r, _ := http.NewRequest("GET", "/", nil)
+	if s := h.constructionSight(r); !s.Blocked["Presse"] || s.Member["Presse"] {
+		t.Errorf("Anfrage ohne Person: %+v", s)
 	}
 }
