@@ -10,7 +10,7 @@
 --      Fotos (attachments 'maint_check_result') und App-Merker (app_steps.result_id)
 --      der entfernten Punkte hängen danach am verbleibenden; die Kennung jedes
 --      entfernten Punkts zeigt über app_id_aliases ('maintenance_step') auf ihn; ein
---      dabei nicht übernommener, abweichender Wert steht im Verlauf des Auftrags,
+--      dabei nicht übernommener, abweichender Wert oder Haken steht im Verlauf des Auftrags,
 --   3. verhindert neue Doppel mit zwei eindeutigen Indizes:
 --      Plan-Punkte je (Auftrag, Plan-Checkliste, Vorlagenpunkt) und
 --      Zusatz-Checklisten je (Auftrag, Checkliste, Vorlagenpunkt).
@@ -84,16 +84,20 @@ ON CONFLICT (id) DO NOTHING;
 -- Längen: field_name ist VARCHAR(100) → Beschriftung auf 100 Zeichen gekürzt (left zählt
 -- Zeichen, wie VARCHAR); ref_type/action sind feste kurze Werte; old_value, new_value und
 -- message sind TEXT – dort steht die Beschriftung vollständig.
+-- Beide Seiten nennen Haken und Wert („☑ 12,4“ / „☐ 12,4“, abgehakt ohne Wert „☑“, leer „☐“), damit auch ein
+-- abweichender Haken bei gleichem Wert erkennbar bleibt.
 INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
-SELECT 'maintenance_task', l.task_id, 'update', COALESCE(NULLIF(left(l.label, 100), ''), 'Prüfpunkt'), l.value, w.value,
-       'Doppelter Prüfpunkt „' || COALESCE(NULLIF(l.label, ''), 'Prüfpunkt') || '“ zusammengeführt: Wert „' || l.value || '“'
+SELECT 'maintenance_task', l.task_id, 'update', COALESCE(NULLIF(left(l.label, 100), ''), 'Prüfpunkt'), l.shown, w.shown,
+       'Doppelter Prüfpunkt „' || COALESCE(NULLIF(l.label, ''), 'Prüfpunkt') || '“ zusammengeführt: Wert „' || l.shown || '“'
          || COALESCE(' (erfasst ' || NULLIF(concat_ws(' ',
                 to_char(l.checked_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.YYYY HH24:MI'),
                 'von ' || NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '')), '') || ')', '')
-         || ' nicht übernommen, es gilt „' || w.value || '“.',
+         || ' nicht übernommen, es gilt „' || w.shown || '“.',
        NULL
-FROM _mts_merge l
-JOIN _mts_merge w ON w.id = l.winner_id
+FROM (SELECT m.*, CASE WHEN m.done THEN '☑' ELSE '☐' END || CASE WHEN m.value <> '' THEN ' ' || m.value ELSE '' END AS shown
+      FROM _mts_merge m) l
+JOIN (SELECT m.*, CASE WHEN m.done THEN '☑' ELSE '☐' END || CASE WHEN m.value <> '' THEN ' ' || m.value ELSE '' END AS shown
+      FROM _mts_merge m) w ON w.id = l.winner_id
 LEFT JOIN users u ON u.id = l.checked_by
 WHERE l.rn > 1 AND (l.value <> '' OR l.done)
   AND (l.value IS DISTINCT FROM w.value OR l.done IS DISTINCT FROM w.done);

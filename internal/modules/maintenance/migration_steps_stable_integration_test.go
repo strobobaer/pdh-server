@@ -99,7 +99,7 @@ func TestMigrationStepsStable(t *testing.T) {
 		VALUES ('Rundgang', $1::uuid, $2::uuid, true) RETURNING id::text`, plant, user)
 	tpl := id(`INSERT INTO maintenance_checklist_templates (name, created_by) VALUES ('Sichtkontrolle', $1::uuid) RETURNING id::text`, user)
 	item := map[string]string{}
-	for i, name := range []string{"A", "A2", "B", "C", "C2", "D", "DN", "T3", "K"} {
+	for i, name := range []string{"A", "A2", "B", "C", "C2", "D", "DN", "T3", "K", "H"} {
 		typ := "text"
 		if name == "K" {
 			typ = "checkbox"
@@ -199,6 +199,12 @@ func TestMigrationStepsStable(t *testing.T) {
 		_, err = pool.Exec(ctx, `UPDATE maintenance_task_steps SET item_type = 'checkbox' WHERE id IN ($1::uuid, $2::uuid)`, kOld, kNew)
 		must(err)
 		c["K"] = &caseRows{winner: kNew, loser: kOld}
+		// Gleicher Wert, abweichender Haken (Altbestand): Der Verlauf nennt auf beiden Seiten Haken und Wert.
+		hOld := step(tk.task, tk.pc, "H", "5", "2 hours", "")
+		hNew := step(tk.task, tk.pc, "H", "5", "1 hour", "1 hour")
+		_, err = pool.Exec(ctx, `UPDATE maintenance_task_steps SET done = false WHERE id = $1::uuid`, hOld)
+		must(err)
+		c["H"] = &caseRows{winner: hNew, loser: hOld}
 		cases[tk.task] = c
 	}
 	// App-Merker (app_steps.result_id) eines entfernten Punkts zeigt danach auf den verbleibenden.
@@ -313,22 +319,29 @@ func TestMigrationStepsStable(t *testing.T) {
 		// Der nicht übernommene Wert aus Fall D steht im Verlauf des Auftrags: Handlung des
 		// Systems (created_by leer), Feld = Punkt, die erfassende Person steht im Text.
 		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
-				AND action='update' AND field_name='Punkt D' AND old_value='5' AND new_value='6' AND created_by IS NULL
-				AND message LIKE 'Doppelter Prüfpunkt „Punkt D“ zusammengeführt: Wert „5“ (erfasst __.__.____ __:__ von Doris Doppel) nicht übernommen, es gilt „6“.'`,
+				AND action='update' AND field_name='Punkt D' AND old_value='☑ 5' AND new_value='☑ 6' AND created_by IS NULL
+				AND message LIKE 'Doppelter Prüfpunkt „Punkt D“ zusammengeführt: Wert „☑ 5“ (erfasst __.__.____ __:__ von Doris Doppel) nicht übernommen, es gilt „☑ 6“.'`,
 			taskID); n != 1 {
 			t.Errorf("Auftrag %s: Verlaufseintrag zum nicht übernommenen Wert: %d", taskID, n)
 		}
 		// Fall D ohne erfassende Person: Eintrag ohne Namen im Text.
 		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
-				AND action='update' AND field_name='Punkt DN' AND old_value='8' AND new_value='9' AND created_by IS NULL
-				AND message LIKE 'Doppelter Prüfpunkt „Punkt DN“ zusammengeführt: Wert „8“ (erfasst __.__.____ __:__) nicht übernommen, es gilt „9“.'`,
+				AND action='update' AND field_name='Punkt DN' AND old_value='☑ 8' AND new_value='☑ 9' AND created_by IS NULL
+				AND message LIKE 'Doppelter Prüfpunkt „Punkt DN“ zusammengeführt: Wert „☑ 8“ (erfasst __.__.____ __:__) nicht übernommen, es gilt „☑ 9“.'`,
 			taskID); n != 1 {
 			t.Errorf("Auftrag %s: Verlaufseintrag ohne erfassende Person: %d", taskID, n)
 		}
 		// Drei Zeilen: beide Verlierer mit Wert → zwei Einträge.
 		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
-				AND field_name='Punkt T3' AND old_value IN ('1','2') AND new_value='3'`, taskID); n != 2 {
+				AND field_name='Punkt T3' AND old_value IN ('☑ 1','☑ 2') AND new_value='☑ 3'`, taskID); n != 2 {
 			t.Errorf("Auftrag %s Fall T3: %d Verlaufseinträge, erwartet 2", taskID, n)
+		}
+		// Gleicher Wert, anderer Haken: beide Seiten nennen den Haken, der Unterschied bleibt erkennbar.
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
+				AND field_name='Punkt H' AND old_value='☐ 5' AND new_value='☑ 5'
+				AND message = 'Doppelter Prüfpunkt „Punkt H“ zusammengeführt: Wert „☐ 5“ (erfasst von Doris Doppel) nicht übernommen, es gilt „☑ 5“.'`,
+			taskID); n != 1 {
+			t.Errorf("Auftrag %s Fall H: Verlaufseintrag mit Haken: %d", taskID, n)
 		}
 		// Leere Verlierer und gleicher Haken schreiben keinen Verlauf.
 		for _, name := range []string{"A", "A2", "B", "C", "C2", "K"} {
@@ -337,8 +350,8 @@ func TestMigrationStepsStable(t *testing.T) {
 				t.Errorf("Auftrag %s Fall %s: %d Verlaufseinträge, erwartet keinen", taskID, name, n)
 			}
 		}
-		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid`, taskID); n != 4 {
-			t.Errorf("Auftrag %s: %d Verlaufseinträge, erwartet 4 (D, DN, 2× T3)", taskID, n)
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid`, taskID); n != 5 {
+			t.Errorf("Auftrag %s: %d Verlaufseinträge, erwartet 5 (D, DN, 2× T3, H)", taskID, n)
 		}
 	}
 	// Kein Verlaufstext beginnt mit „ – sonst hielte appReplayHint ihn für einen Hinweis der App.
@@ -357,7 +370,7 @@ func TestMigrationStepsStable(t *testing.T) {
 	losers++
 	if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
 			AND field_name = left($2::text, 100) AND char_length(field_name) = 100
-			AND old_value = 'alt' AND new_value = 'neu' AND position('„'||$2::text||'“' IN message) > 0`, longTask, longLabel); n != 1 {
+			AND old_value = '☑ alt' AND new_value = '☑ neu' AND position('„'||$2::text||'“' IN message) > 0`, longTask, longLabel); n != 1 {
 		t.Errorf("Lange Beschriftung: %d passende Verlaufseinträge, erwartet 1", n)
 	}
 	// Aliase nur für entfernte Punkte: genau so viele wie Verlierer.
