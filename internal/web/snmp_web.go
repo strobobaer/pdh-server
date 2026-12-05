@@ -192,6 +192,7 @@ func (h *Handler) snmpProfileAct(w http.ResponseWriter, r *http.Request, allowed
 	t.Msg = msg
 	if err != nil {
 		t.Err = errText
+		setErrHead(w, errText) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 		in := snmpProfileInput(r)
 		form := snmpProfileForm{Name: strings.TrimSpace(in.Name), User: strings.TrimSpace(in.User), Auth: in.AuthProto, Priv: in.PrivProto}
 		if id == "" && what == "profil-anlegen" {

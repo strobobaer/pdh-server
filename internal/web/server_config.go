@@ -339,6 +339,7 @@ func (h *Handler) ServerConfigPage(w http.ResponseWriter, r *http.Request) {
 		d.DR = h.drLoadView(r.Context())
 		d.DR.NewFrame = d.NewFrame
 		d.DR.HA = h.haLoadView(r.Context()) // Betriebsart: pdh-ha über den Socket (ha.go)
+		d.DR.HA.NewFrame = d.NewFrame
 		h.maintFillView(r.Context(), &d.DR, time.Now())
 		noWin := !h.maintMayWindow(r, permMaintWindow)
 		d.DR.HA.NoWindowPerm, d.DR.Single.NoPerm = noWin, noWin

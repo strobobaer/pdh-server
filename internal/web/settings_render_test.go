@@ -4,8 +4,10 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"pdh/internal/core/users"
+	"pdh/internal/ha"
 )
 
 // Ausnahmen: Formulare in den Einstellseiten, die nichts Dauerhaftes aus Eingaben speichern
@@ -21,8 +23,22 @@ var settingsFormExceptions = map[string]string{
 	"/core/settings/os-update/":              "Betriebssystem: Prüfen, Einspielen und der Haken (speichert sofort beim Anklicken)",
 	"/admin/branding/ha-import":              "Erscheinungsbild: Import legt beim Absenden Vorlagen an",
 	"/admin/branding/gallery/":               "Erscheinungsbild: Galerie – ein Klick wendet die Vorlage an",
-	"/upload":                                "Erscheinungsbild: Logo hochladen (Datei, eigener Knopf)",
+	"/admin/branding/upload":                 "Erscheinungsbild: Logo hochladen (Datei, eigener Knopf)",
+	"/admin/branding/app/upload":             "Erscheinungsbild: App-Symbol hochladen (Datei, eigener Knopf)",
+	"/admin/branding/export/upload":          "Erscheinungsbild: Exportlogo hochladen (Datei, eigener Knopf)",
+	"/admin/branding/print/upload":           "Erscheinungsbild: Druckkopf hochladen (Datei, eigener Knopf)",
 	"/admin/server-config/ha/setup":          "Ausfallschutz: Einrichtung des Verbunds, eigener Knopf",
+	"/admin/server-config/ha/join-code":      "Ausfallschutz: Beitrittscode erzeugen, Aktion",
+	"/admin/server-config/ha/maintenance":    "Ausfallschutz: Automatik an/aus, Aktion ohne Eingaben",
+	"/admin/server-config/ha/command":        "Ausfallschutz: Rollen tauschen bzw. Übernahme erzwingen (mit Bestätigung), Aktion",
+	"/admin/server-config/ha/remove":         "Ausfallschutz: Knoten entfernen, Aktion",
+	"/admin/server-config/ha/faulty-allow":   "Ausfallschutz: fehlerhaften Stand wieder zulassen, Aktion",
+	"/admin/server-config/update-window":     "Update-Fenster des Einzelservers: nur „Wieder zulassen“ ist unmarkiert (das Fensterformular trägt data-settings-form)",
+	"/admin/server-config/ha/vip-test":       "Ausfallschutz: Adresse testen (Prüfung, speichert nichts)",
+	"/admin/server-config/ha/hooks-run":      "Ausfallschutz: Skripte jetzt ausführen, Aktion",
+	"/admin/server-config/ha/diverged-delete": "Ausfallschutz: abgezweigte Daten löschen (mit Bestätigung), Aktion",
+	"/admin/server-config/ha/mirror-":        "Ausfallschutz: Dateispiegelung – Abgleichen, Bestätigen, Papierkorb leeren, Aktionen",
+	"/wartung/":                              "Update-Fortschritt: Durchführen bzw. Absagen, Aktion",
 	"/peers":                                 "VPN: legt Zugänge an bzw. sperrt/löscht sie, eigener Knopf",
 	"/bulk":                                  "VPN: legt Zugänge für mehrere Personen an, eigener Knopf",
 	"/admin/server-config/nextcloud/":        "Nextcloud: Konto einrichten/abgleichen bzw. Mailversand, eigener Knopf",
@@ -44,12 +60,17 @@ func formsOf(s string) (tags, targets []string) {
 	return tags, targets
 }
 
-func exceptionFor(target string) (string, bool) {
+// exceptionFor: Ausnahme nach Anfang der Adresse (nicht „irgendwo enthalten“). Ein Formular ohne
+// Adresse gilt nur als Ausnahme, wenn es ausdrücklich ein Suchformular (method="get") ist.
+func exceptionFor(target, tag string) (string, bool) {
 	if target == "" {
-		return "Suche oder Filter ohne Speicherwirkung", true
+		if strings.Contains(tag, `method="get"`) || strings.Contains(tag, `method="dialog"`) { // Suche bzw. Dialog (schließt nur)
+			return "Suche oder Filter ohne Speicherwirkung", true
+		}
+		return "", false
 	}
 	for k, why := range settingsFormExceptions {
-		if strings.Contains(target, k) {
+		if strings.HasPrefix(target, k) {
 			return why, true
 		}
 	}
@@ -87,9 +108,9 @@ func TestSettingsFormRendered(t *testing.T) {
 				marked++
 			case watch || strings.Contains(tag, "data-settings-watch"):
 			default:
-				if _, ok := exceptionFor(targets[i]); !ok && !seen[targets[i]] {
-					seen[targets[i]] = true
-					t.Errorf("%s (%s): Formular %q ohne data-settings-form, Überwachung oder Ausnahme", leaf, where, targets[i])
+				if _, ok := exceptionFor(targets[i], tag); !ok && !seen[tag] {
+					seen[tag] = true
+					t.Errorf("%s (%s): Formular %q ohne data-settings-form, Überwachung oder Ausnahme: %s", leaf, where, targets[i], tag)
 				}
 			}
 		}
@@ -139,5 +160,90 @@ func TestSettingsFormRendered(t *testing.T) {
 		d := full
 		d.NewFrame, d.Section, d.secOK = true, k, nil
 		check("core:"+k, "Abschnitt", renderCoreContent(t, d), false)
+	}
+}
+
+// haFilledViews: Ausfallschutz mit Daten – beide Äste der Vorlagen (aktiv/Verbund mit Wartungsfenster,
+// Fingerabdruck der Hooks, Spiegel, abgezweigte Daten, Nachfrage; passiv mit Wartung). Ohne diese
+// Daten bliebe der Großteil der Formulare im Test unsichtbar.
+func haFilledViews() []haView {
+	now := time.Now()
+	win := ha.DefaultWindow()
+	win.Mode = "daily"
+	a := haView{NewFrame: true, Installed: true, JoinCode: "code", JoinCmd: "cmd", JoinExpires: now.Add(time.Hour),
+		Window: win, Faulty: []string{"abc123"}, Update: ha.UpdateView{Active: true, Phase: "nachfrage", AskUntil: now.Add(time.Hour), ToVersion: "1.0.0"},
+		CanConfirmUpdate: true, CanAbortUpdate: true, MirrorCan: true, MirrorAdmin: true, WitnessStale: "Zeuge veraltet", WitnessCmd: "cmd"}
+	a.Status = haStatus{Configured: true, Mode: "duo", CAHolder: true, Observe: true,
+		Self:  haNode{ID: "pdh", Kind: "node", Role: "aktiv", Commit: "abc"},
+		Peers: []haNode{{ID: "pdh-server", Kind: "node", Role: "passiv", PG: "standby", Diverged: []haDiverged{{ID: "d1", At: now, Tables: []haTableChange{{Table: "t", Insert: 1}}}}}},
+		Mirror: &haMirror{On: true}}
+	a.Status.Access.VIP, a.Status.Access.VIPOn = "10.77.1.50/24", true
+	a.Status.Access.Hooks.Names = []string{"skript"}
+	b := a
+	b.Update, b.JoinCode, b.Faulty = ha.UpdateView{}, "", nil
+	b.Status.Self.Role, b.Status.Maint, b.Status.Observe, b.Status.CAHolder = "passiv", true, false, false
+	b.Status.Peers = append([]haNode{{ID: "wz", Kind: "witness"}}, b.Status.Peers...)
+	return []haView{a, b}
+}
+
+// Das Ausfallschutz-Reiter mit gefüllten Daten: Formulare mit Eingaben tragen data-settings-form
+// (Wartungsfenster, Zeiten, Zugangsweg, Skripte, Dateispiegelung), alles andere ist eine begründete
+// Ausnahme (reine Aktionen).
+func TestSettingsFormRenderedHAFilled(t *testing.T) {
+	var groups []envGroupView
+	for _, g := range envGroups {
+		groups = append(groups, envGroupView{Key: g.Key, Label: g.Label, Icon: "ti-settings"})
+	}
+	want := []string{"Wartungsfenster", "Ausfallschutz: Zeiten", "Ausfallschutz: Zugangsweg", "Ausfallschutz: Skripte bei Umschaltung", "Ausfallschutz: Dateispiegelung"}
+	for i, v := range haFilledViews() {
+		d := frameTestData(true)
+		d.Page, d.Tab, d.Groups, d.Policy = "server-config", "dr", groups, &users.PasswordPolicy{}
+		d.DR.NewFrame, d.DR.HA = true, v
+		d.DR.Single = maintSingle{Available: true, Window: v.Window, Faulty: []string{"x"}}
+		if i == 0 { // Verbund: das Fenster des Einzelservers gibt es nur dort ohne Verbund
+			d.DR.Single.Available = false
+		}
+		out := renderFrameForTest(t, "server_config", d)
+		pane := out
+		if j := strings.Index(out, `data-pane="dr"`); j >= 0 {
+			pane = out[j:]
+		}
+		tags, targets := formsOf(pane)
+		marked := map[string]bool{}
+		for k, tag := range tags {
+			if m := regexp.MustCompile(`data-settings-form="([^"]*)"`).FindStringSubmatch(tag); m != nil {
+				marked[m[1]] = true
+				continue
+			}
+			if _, ok := exceptionFor(targets[k], tag); !ok && !strings.Contains(tag, "data-settings-watch") {
+				t.Errorf("Ansicht %d: Formular %q ohne data-settings-form oder Ausnahme: %s", i, targets[k], tag)
+			}
+		}
+		if i == 0 {
+			for _, w := range want {
+				if !marked[w] {
+					t.Errorf("Ansicht %d: Formular %q nicht als Einstellformular markiert (%v)", i, w, marked)
+				}
+			}
+		}
+		if i == 1 && !marked["Wartungsfenster"] {
+			t.Errorf("Ansicht %d: Wartungsfenster nicht markiert", i)
+		}
+	}
+	// Einzelserver: Fenster des Update-Agenten
+	d := frameTestData(true)
+	d.Page, d.Tab, d.Groups, d.Policy = "server-config", "dr", groups, &users.PasswordPolicy{}
+	win := ha.DefaultWindow()
+	d.DR.NewFrame = true
+	d.DR.HA.NewFrame = true
+	d.DR.Single = maintSingle{Available: true, Window: win, Faulty: []string{"x"}}
+	out := renderFrameForTest(t, "server_config", d)
+	if !strings.Contains(out, `data-settings-form="Wartungsfenster"`) {
+		t.Errorf("Einzelserver: Wartungsfenster nicht als Einstellformular markiert")
+	}
+	// klassischer Rahmen: kein neues Attribut
+	d.NewFrame, d.DR.NewFrame, d.DR.HA.NewFrame = false, false, false
+	if strings.Contains(renderFrameForTest(t, "server_config", d), "data-settings-form") {
+		t.Errorf("klassischer Rahmen: data-settings-form darf dort nicht erscheinen")
 	}
 }

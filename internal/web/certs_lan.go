@@ -653,6 +653,7 @@ func (h *Handler) unifiAct(w http.ResponseWriter, r *http.Request, what string,
 	t.Msg = msg
 	if err != nil {
 		t.Err = certSafeText(err.Error())
+		setErrHead(w, certSafeText(plainErr(err))) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 	}
 	t.Unifi.SeenPin = res.Seen
 	if res.Warn != "" {

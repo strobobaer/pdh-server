@@ -105,14 +105,27 @@
   function doDiscard() {
     forms().forEach(function (f) { if (typeof f.reset === 'function') f.reset(); f._pdhSig = sig(f); });
   }
+  // das Formular, das nach dem Austausch an die Stelle von f getreten ist (gleiche hx-post-Adresse)
+  function replacement(f) {
+    var k = f.getAttribute('hx-post');
+    return k ? forms().filter(function (x) { return x.getAttribute('hx-post') === k; })[0] : null;
+  }
+  // gehört das Ereignis zu dieser Anfrage? (htmx löst nach dem Austausch am Vorfahren aus; detail.elt
+  // bleibt das gesendete Element)
+  function same(el, f) { return !!el && !!f && (el === f || f.contains(el)); }
   // Ende einer htmx-Anfrage aus einem überwachten Formular
   function endSend(ok) {
     var f = lastSent; lastSent = null;
     if (ok && f && main().contains(f)) f._pdhSig = sig(f); // ohne Austausch: jetzt gespeichert
-    if (!ok && f && window.pdhEdit && window.pdhEdit.step && main().contains(f)) {
-      // Fehler: die Eingaben bleiben ungespeichert, auch für die Nachfrage beim Wechsel
-      if (!window.pdhEdit.active()) begin();
-      if (!window.pdhEdit.dirty()) window.pdhEdit.step(T('Eingabe geändert'), function () {});
+    if (!ok && f) {
+      // Fehler: die Eingaben bleiben ungespeichert, auch für die Nachfrage beim Wechsel. Wurde der Bereich
+      // ausgetauscht (outerHTML), gilt das gleichartige neue Formular als geändert.
+      var g = main().contains(f) ? f : replacement(f);
+      if (g && g !== f) g._pdhSig = '\u0000';
+      if (g && window.pdhEdit && window.pdhEdit.step) {
+        if (!window.pdhEdit.active()) begin();
+        if (!window.pdhEdit.dirty()) window.pdhEdit.step(T('Eingabe geändert'), function () {});
+      }
     }
     var r = sendRes; sending = null; sendRes = null;
     if (r) {
@@ -142,18 +155,24 @@
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
   document.addEventListener('htmx:afterSettle', markFree);
+  // Nur die Antwort auf die eigene Anfrage zählt (andere htmx-Abrufe laufen nebenher). Ein Fehler zeigt sich
+  // an Status oder an der Kopfzeile X-PDH-Error: die Handler antworten mit 200 und Fehlertext im Bereich.
   document.addEventListener('htmx:afterRequest', function (e) {
-    var ok = !!(e.detail && e.detail.successful);
-    var f = unitOf(e.target) || lastSent;
-    if (submitUnit && submitUnit === f) submitUnit = null; // Absenden ohne Seitenwechsel beendet
-    if (f && isWatch(f)) { lastSent = f; endSend(ok); }
-    else if (!f) submitUnit = null;
+    var d = e.detail || {}, el = d.elt;
+    if (submitUnit && same(el, submitUnit)) submitUnit = null; // Absenden endete ohne Seitenwechsel
     markFree();
+    if (lastSent && same(el, lastSent)) {
+      var head = d.xhr && typeof d.xhr.getResponseHeader === 'function' ? d.xhr.getResponseHeader('X-PDH-Error') : '';
+      endSend(!!d.successful && !head);
+    }
   });
   ['htmx:responseError', 'htmx:sendError', 'htmx:sendAbort', 'htmx:timeout'].forEach(function (t) {
-    document.addEventListener(t, function () { submitUnit = null; if (lastSent) endSend(false); });
-  });
-  // Speichern-Knopf im Abschnitt und Enter im Feld: pdh-edit.js soll nicht noch einmal fragen
+    document.addEventListener(t, function (e) {
+      var el = e.detail && e.detail.elt;
+      if (submitUnit && same(el, submitUnit)) submitUnit = null;
+      if (lastSent && same(el, lastSent)) endSend(false);
+    });
+  });  // Speichern-Knopf im Abschnitt und Enter im Feld: pdh-edit.js soll nicht noch einmal fragen
   // (window kommt vor document dran)
   if (typeof window.addEventListener === 'function') {
     window.addEventListener('submit', function (e) {

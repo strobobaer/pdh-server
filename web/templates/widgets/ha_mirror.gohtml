@@ -75,7 +75,7 @@
 {{end}}
 
 {{if .Edit}}{{$f := .Form}}
-<form method="post" action="/admin/server-config/ha/mirror" class="vp-form" style="margin-top:10px">
+<form method="post" action="/admin/server-config/ha/mirror" class="vp-form" style="margin-top:10px"{{if $.NewFrame}} data-settings-form="Ausfallschutz: Dateispiegelung"{{end}}>
   <div><label class="form-label"><input type="hidden" name="mirror_on" value="0"><input type="checkbox" name="mirror_on" value="1"{{if $f.On}} checked{{end}}> {{t "Dateien auf den zweiten Server spiegeln"}}</label></div>
   <div><label class="form-label"><input type="hidden" name="mirror_nextcloud" value="0"><input type="checkbox" name="mirror_nextcloud" value="1"{{if $f.Nextcloud}} checked{{end}}> {{t "Nextcloud mitnehmen"}}</label></div>
   <div><label class="form-label">{{t "Abstand des Abgleichs (s)"}}</label><input class="form-input" type="number" name="mirror_every_s" min="30" max="3600" value="{{$f.EveryS}}"></div>

@@ -152,7 +152,7 @@ const cases = {
   // N1: Formulare, die über eigene Knöpfe speichern (data-settings-watch), werden überwacht
   'überwachtes Formular': async () => {
     const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
-    const done = (p, ok) => p.id('w1').fire('htmx:afterRequest', { detail: { successful: ok } });
+    const done = (p, ok) => p.id('w1').fire('htmx:afterRequest', { detail: { successful: ok, elt: p.id('w1') } });
     let p = load();
     eq('ohne Änderung', ask(p), false);
     p.edit('u', 'b'); eq('mit Änderung', ask(p), true);
@@ -169,13 +169,38 @@ const cases = {
     eq('Fehler: bleibt', p.loc.href, ''); eq('Nachfrage bleibt', !!p.dialog(), true);
     p = load(); p.edit('u', 'b'); p.window.pdhSettings.reset(); eq('nach Verwerfen', ask(p), false);
   },
+  // P1: Antwort mit 200, aber X-PDH-Error im Kopf = Fehler: das Formular bleibt geändert, nichts geht weiter
+  '200 mit X-PDH-Error': async () => {
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
+    const bad = p => p.id('w1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1'), xhr: { getResponseHeader: k => (k === 'X-PDH-Error' ? 'Abgelehnt' : null) } } });
+    let p = load(); p.edit('u', 'b'); p.submit('w1'); bad(p); eq('bleibt geändert', ask(p), true);
+    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern'); bad(p); await tick(); await tick();
+    eq('keine Navigation', p.loc.href, ''); eq('Nachfrage bleibt', !!p.dialog(), true);
+  },
+  // P2: nur die Antwort auf die eigene Anfrage zählt; bei outerHTML ist das Formular schon abgehängt
+  'fremde Anfragen': async () => {
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
+    let p = load(); p.edit('u', 'b'); p.submit('w1');
+    p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('lnk') } });
+    eq('fremde Antwort beendet nichts', ask(p), true);
+    p = load(); p.edit('u', 'b'); p.click('lnk'); await p.press('Speichern');
+    p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('lnk') } }); await tick(); await tick();
+    eq('fremder Erfolg: wartet weiter', p.loc.href, '');
+    p.body.fire('htmx:responseError', { detail: { elt: p.id('lnk') } }); await tick(); await tick();
+    eq('fremder Fehler: Nachfrage bleibt', !!p.dialog(), true); eq('kein Abbruch', p.loc.href, '');
+    p.id('w1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1') } }); await tick(); await tick();
+    eq('eigene Antwort zählt', p.loc.href, '/tickets');
+    p = load(); p.edit('u', 'b'); p.submit('w1'); const w1 = p.id('w1'); w1.detach();
+    p.body.fire('htmx:afterRequest', { detail: { successful: true, elt: w1 } });
+    eq('nach dem Austausch am Vorfahren: Erfolg', ask(p), false);
+  },
   // N5: das abgesendete Formular schaltet den Hinweis nicht ab, solange ein anderes geändert ist
   'zwei geänderte Abschnitte': async () => {
     const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
     let p = load(); p.edit('a', '2'); p.edit('b', 'y'); p.submit('f1'); eq('anderer Abschnitt geändert', ask(p), true);
     p = load(); p.edit('a', '2'); p.submit('f1'); eq('nur das abgesendete', ask(p), false);
     p = load(); p.edit('a', '2'); p.edit('u', 'b'); p.submit('f1'); eq('überwachtes Formular daneben', ask(p), true);
-    p = load(); p.edit('a', '2'); p.submit('f1'); p.id('f1').fire('htmx:afterRequest', { detail: { successful: false } });
+    p = load(); p.edit('a', '2'); p.submit('f1'); p.id('f1').fire('htmx:afterRequest', { detail: { successful: false, elt: p.id('f1') } });
     p.edit('a', '3'); eq('Absenden endete ohne Seitenwechsel', ask(p), true);
   },  // mit zwei geänderten Formularen sichert das mit dem Fokus; das zuletzt geänderte, wenn der Fokus woanders ist
   'Ziel bei zwei Formularen': async () => {

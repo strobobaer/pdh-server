@@ -338,6 +338,7 @@ func (h *Handler) omadaAct(w http.ResponseWriter, r *http.Request, d omadaDeps, 
 	t.Msg = msg
 	if err != nil {
 		t.Err = certSafeText(err.Error())
+		setErrHead(w, certSafeText(plainErr(err))) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 	}
 	t.Omada.SeenPin = res.Seen
 	if res.Warn != "" {

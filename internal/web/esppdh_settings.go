@@ -163,6 +163,7 @@ func (h *Handler) esppdhRender(ctx context.Context, w http.ResponseWriter, msg s
 	p.Msg = msg
 	if err != nil {
 		p.Err = err.Error()
+		setErrHead(w, plainErr(err)) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	tm, e := h.tmpl.Clone()

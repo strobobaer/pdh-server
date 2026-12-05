@@ -161,6 +161,7 @@ type haInstall struct {
 }
 
 type haView struct {
+	NewFrame     bool   // neuer Rahmen: Formulare als Einstellformulare markieren (pdh-settings.js)
 	Installed    bool   // Socket vorhanden
 	Err          string // nicht erreichbar bzw. Fehler des Dienstes
 	Status       haStatus
