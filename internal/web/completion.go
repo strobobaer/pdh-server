@@ -767,8 +767,11 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	case errors.As(err, &conflict):
 		maintenance.WriteStepConflict(w, stepConflictText(lang, conflict), conflict)
 		return
-	case errors.Is(err, maintenance.ErrStepGone), errors.Is(err, maintenance.ErrTaskClosed):
+	case errors.Is(err, maintenance.ErrStepGone):
 		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.closeErrText(r, err)})
+		return
+	case errors.Is(err, maintenance.ErrTaskArchived): // inzwischen archiviert (completionKind prüfte vorher)
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
 		return
 	case err != nil:
 		// Unbekannter Punkt bleibt 400 wie ein Eingabefehler: Der Assistent zeigt beides gleich an.
@@ -807,7 +810,7 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
 		return
 	}
-	// Erst die Datei lesen (ohne Sperre), dann in EINER Transaktion: Sperre des Auftrags, Auftrag offen, Kennung
+	// Erst die Datei lesen (ohne Sperre), dann in EINER Transaktion: Sperre des Auftrags, nicht archiviert, Kennung
 	// auflösen (legt bei Bedarf die Liste an), Foto speichern. Scheitert das Foto, rollt auch das Anlegen der
 	// Liste zurück. Ein Foto ändert die Version des Punkts nicht.
 	ctx := r.Context()
@@ -829,8 +832,11 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 	case errors.Is(err, maintenance.ErrStepNotFound):
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
 		return
-	case errors.Is(err, maintenance.ErrStepGone), errors.Is(err, maintenance.ErrTaskClosed):
+	case errors.Is(err, maintenance.ErrStepGone):
 		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	case errors.Is(err, maintenance.ErrTaskArchived):
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
 		return
 	case err != nil:
 		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})

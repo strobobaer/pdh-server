@@ -83,8 +83,8 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrStepGone):
 		response.Error(w, http.StatusConflict, ErrStepGone.Error())
 		return
-	case errors.Is(err, ErrTaskClosed):
-		response.Error(w, http.StatusConflict, ErrTaskClosed.Error())
+	case errors.Is(err, ErrTaskArchived): // wie der Archivschutz (ArchivedWriteGuard): 423
+		response.Error(w, http.StatusLocked, ErrTaskArchived.Error())
 		return
 	}
 	var conflict *StepConflict

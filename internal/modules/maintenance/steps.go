@@ -580,9 +580,10 @@ func (r *Repository) ResolveStep(ctx context.Context, taskID, ref string) (strin
 
 // ── Speichern mit Prüfung je Punkt ───────────────────────────
 
-// ErrTaskClosed: Der Auftrag ist abgeschlossen (oder übersprungen, archiviert) – Punkte und Fotos werden nicht
-// mehr gespeichert (→ 409, wie „Fertig“ an einem abgeschlossenen Vorgang). Satz wie im Assistenten.
-var ErrTaskClosed = errors.New("Der Vorgang ist bereits abgeschlossen.")
+// ErrTaskArchived: Der Auftrag ist archiviert – Punkte und Fotos erst nach dem Zurückholen (→ 423, derselbe Satz
+// wie der Archivschutz der Weboberfläche). Erledigte und übersprungene, noch nicht archivierte Aufträge nehmen
+// weiter Werte und Fotos an (Nachtragen, wie vorher).
+var ErrTaskArchived = errors.New("Archiviert – zuerst aus dem Archiv zurückholen.")
 
 // StepSave: ein Punkt, wie ihn Assistent, Leitstand, App oder Schnittstelle speichern.
 type StepSave struct {
@@ -631,33 +632,32 @@ func (e *StepConflict) Error() string {
 	return fmt.Sprintf("Inzwischen erfasst: %s (%s).", v, at)
 }
 
-// taskWritableTx: Der Auftrag nimmt noch Punkte an (offen, nicht archiviert). Hält seine Zeile bis zum Ende der
-// Transaktion (FOR SHARE): Ein gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt
-// gespeichert ist. Das allein sichert noch nicht, dass ein Abschluss einen eben zurückgesetzten Pflichtpunkt
-// sieht: Service.Complete prüft die Pflichtpunkte bisher ohne LockTask (Bestand; Aufgabe 10 legt das unter die Sperre).
+// taskWritableTx: Der Auftrag nimmt Punkte an – jeder nicht archivierte, auch ein erledigter oder übersprungener
+// (Nachtragen wie vorher; die App lässt an geschlossenen Aufträgen ohnehin keine Punkte zu, appWorkCan).
+// Archiviert → ErrTaskArchived. Hält die Zeile des Auftrags bis zum Ende der Transaktion (FOR SHARE): Ein
+// gleichzeitiges Setzen auf „erledigt“ (UPDATE der Zeile) wartet, bis der Punkt gespeichert ist. Abschluss und
+// Pflichtpunkte kommen mit Teil 2 unter dieselbe Sperre.
 // Aufrufer halten LockTask (Reihenfolge: Sperre des Auftrags, dann seine Zeile, dann der Punkt).
 func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
 	if !uuidRe.MatchString(strings.TrimSpace(taskID)) {
 		return ErrStepNotFound
 	}
-	var status string
 	var archived bool
-	err := tx.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM maintenance_tasks WHERE id = $1::uuid FOR SHARE`, taskID).
-		Scan(&status, &archived)
+	err := tx.QueryRow(ctx, `SELECT archived_at IS NOT NULL FROM maintenance_tasks WHERE id = $1::uuid FOR SHARE`, taskID).Scan(&archived)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrStepNotFound
 	}
 	if err != nil {
 		return err
 	}
-	if archived || status == string(TaskDone) || status == string(TaskSkipped) {
-		return ErrTaskClosed
+	if archived {
+		return ErrTaskArchived
 	}
 	return nil
 }
 
 // PhotoStepTx: Kennung (oder Vorschau-Kennung, Alias) eines Punkts, an den in tx ein Foto kommt – unter
-// LockTask, nur an einem offenen Auftrag, mit gehaltener Zeile des Punkts. Der Aufrufer schreibt das Foto in
+// LockTask, nur an einem nicht archivierten Auftrag, mit gehaltener Zeile des Punkts. Der Aufrufer schreibt das Foto in
 // derselben Transaktion; scheitert es, legt der Rollback auch die Liste nicht an. Ein Foto ändert die Version
 // nicht (es wird angehängt, nie ersetzt).
 func (r *Repository) PhotoStepTx(ctx context.Context, tx pgx.Tx, taskID, ref string) (string, error) {
@@ -681,7 +681,7 @@ func (r *Repository) PhotoStepTx(ctx context.Context, tx pgx.Tx, taskID, ref str
 	return id, nil
 }
 
-// SaveStepTx speichert einen Punkt in tx: Sperre des Auftrags (LockTask), Auftrag noch offen, Kennung auflösen
+// SaveStepTx speichert einen Punkt in tx: Sperre des Auftrags (LockTask), Auftrag nicht archiviert, Kennung auflösen
 // (legt beim ersten Punkt die Liste an), Zeile FOR UPDATE, Wert wie bisher normalisieren (Abhaken →
 // „erledigt“, Zahl prüfen, Min/Max bewerten). Leerer Wert bzw. nicht abgehakt setzt zurück – auch das ist ein
 // Wert.
@@ -694,7 +694,7 @@ func (r *Repository) PhotoStepTx(ctx context.Context, tx pgx.Tx, taskID, ref str
 //   - Kennung über einen Alias (weggefallener Doppelpunkt): Die Person hat einen anderen Punkt gesehen; mit
 //     Version immer, ohne Version (ältere App) nur, wenn der verbleibende Punkt schon einen Wert trägt.
 //
-// Sonst UPDATE mit version + 1 und updated_by. Fehler: ErrStepNotFound, ErrStepGone, ErrTaskClosed,
+// Sonst UPDATE mit version + 1 und updated_by. Fehler: ErrStepNotFound, ErrStepGone, ErrTaskArchived,
 // *StepConflict, Eingabefehler – der Aufrufer rollt dann zurück (die Liste entsteht nicht).
 func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*TaskStep, error) {
 	if err := LockTask(ctx, tx, in.TaskID); err != nil {

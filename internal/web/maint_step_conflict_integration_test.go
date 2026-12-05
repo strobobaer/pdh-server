@@ -141,16 +141,29 @@ func TestCompletionStepConflict409(t *testing.T) {
 		t.Fatalf("ohne Stand: %d %s", w.Code, w.Body.String())
 	}
 
-	// abgeschlossener Auftrag: weder Wert noch Foto
+	// erledigt, nicht archiviert: nachtragen geht (Wert und Foto), veralteter Stand gibt 409 wie bei offenen
 	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, e.task)
-	if w, out := e.stepPost(e.uid, id, map[string]any{"done": false, "version": 3}); w.Code != 409 || !strings.Contains(out["error"].(string), "abgeschlossen") {
-		t.Fatalf("abgeschlossen, Wert: %d %s", w.Code, w.Body.String())
+	if w, out := e.stepPost(other, id, map[string]any{"done": false, "version": 3}); w.Code != 200 || dataOf(out)["version"] != float64(4) || dataOf(out)["updated_by"] == "Eva Muster" {
+		t.Fatalf("erledigt, nachtragen: %d %s", w.Code, w.Body.String())
 	}
-	if w := e.photoPost(e.uid, id, "spaet.png", true); w.Code != 409 || !strings.Contains(w.Body.String(), "abgeschlossen") {
-		t.Fatalf("abgeschlossen, Foto: %d %s", w.Code, w.Body.String())
+	if w := e.photoPost(e.uid, id, "nachtrag.png", true); w.Code != 200 {
+		t.Fatalf("erledigt, Foto: %d %s", w.Code, w.Body.String())
 	}
-	if v, done := e.stepVersion(id); v != 3 || !done {
-		t.Fatalf("abgeschlossener Auftrag verändert: Stand %d, done %v", v, done)
+	if w, out := e.stepPost(e.uid, id, map[string]any{"done": true, "version": 3}); w.Code != 409 || out["conflict"] != true || dataOf(out)["version"] != float64(4) {
+		t.Fatalf("erledigt, veralteter Stand: %d %s", w.Code, w.Body.String())
+	}
+	// archiviert: weder Wert noch Foto, nichts geschrieben
+	e.exec(`UPDATE maintenance_tasks SET archived_at = NOW() WHERE id = $1::uuid`, e.task)
+	if w, _ := e.stepPost(e.uid, id, map[string]any{"done": true, "version": 4}); w.Code != 423 || !strings.Contains(w.Body.String(), "Archiv") {
+		t.Fatalf("archiviert, Wert: %d %s", w.Code, w.Body.String())
+	}
+	if w := e.photoPost(e.uid, id, "spaet.png", true); w.Code != 423 {
+		t.Fatalf("archiviert, Foto: %d %s", w.Code, w.Body.String())
+	}
+	var photos int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid`, maintenance.RefChecklistResultImage, id).Scan(&photos))
+	if v, done := e.stepVersion(id); v != 4 || done || photos != 2 {
+		t.Fatalf("archivierter Auftrag verändert: Stand %d, done %v, %d Fotos", v, done, photos)
 	}
 }
 
@@ -185,9 +198,14 @@ func TestRESTStepConflict(t *testing.T) {
 	if w = matSend(srv, tok, "POST", path+"0190f5a3-0000-7000-8000-000000000001", map[string]any{"done": true}); w.Code != 404 {
 		t.Fatalf("fremder Punkt: %d %s", w.Code, w.Body.String())
 	}
+	// erledigt: nachtragen wie auf main; archiviert: 423
 	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, e.task)
-	if w = matSend(srv, tok, "POST", path+id, map[string]any{"done": true}); w.Code != 409 {
-		t.Fatalf("abgeschlossen: %d %s", w.Code, w.Body.String())
+	if w = matSend(srv, tok, "POST", path+id, map[string]any{"done": true}); w.Code != 200 {
+		t.Fatalf("erledigt: %d %s", w.Code, w.Body.String())
+	}
+	e.exec(`UPDATE maintenance_tasks SET archived_at = NOW() WHERE id = $1::uuid`, e.task)
+	if w = matSend(srv, tok, "POST", path+id, map[string]any{"done": false}); w.Code != 423 {
+		t.Fatalf("archiviert: %d %s", w.Code, w.Body.String())
 	}
 }
 
@@ -237,4 +255,8 @@ func TestAppStepConflict(t *testing.T) {
 	if rec.Code != 200 || steps[0]["value"] != "13" || steps[0]["version"] != float64(2) {
 		t.Fatalf("ohne Stand: %d %s", rec.Code, rec.Body.String())
 	}
+	// erledigt: die App lässt an geschlossenen Aufträgen keine Punkte zu – wie auf main (appWorkCan)
+	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, task)
+	rec, out = e.post("/api/app/v1/work/maintenance/"+task+"/steps/"+id, map[string]any{"value": "14", "version": 2}, "")
+	e.wantCode(rec, out, 403, "app_no_permission")
 }

@@ -187,34 +187,78 @@ func TestSaveStepAliasConflict(t *testing.T) {
 	}
 }
 
-// Abgeschlossener Auftrag: Speichern und Foto werden abgelehnt (auch über die Vorschau-Kennung, nicht
-// „Checkliste geändert“); abgewiesene Versuche legen die Liste nicht an.
-func TestSaveStepClosedAndRejectedLeaveNoList(t *testing.T) {
-	e := newSyncEnv(t)
-	tpl, _ := e.numberList("Zu", "bar")
-	_, closed := e.plan("Zu", false, []PlanChecklistInput{{TemplateID: tpl}})
-	view, err := e.svc.Steps(e.ctx, closed)
-	e.must(err)
-	ref := view[0].ID
-	_, err = e.pool.Exec(e.ctx, `UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, closed)
-	e.must(err)
-	if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: closed, StepRef: ref, Value: "1", UserID: e.user, Version: intp(0)}); !errors.Is(err, ErrTaskClosed) {
-		t.Fatalf("abgeschlossen, Speichern: %v", err)
-	}
+// photoTx: PhotoStepTx in eigener Transaktion mit einem Anhang (Commit nur ohne Fehler).
+func (e *syncEnv) photoTx(task, ref string) (string, error) {
+	e.t.Helper()
 	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
-	_, err = e.repo.PhotoStepTx(e.ctx, tx, closed, ref)
-	_ = tx.Rollback(e.ctx)
-	if !errors.Is(err, ErrTaskClosed) {
-		t.Fatalf("abgeschlossen, Foto: %v", err)
+	defer tx.Rollback(e.ctx)
+	id, err := e.repo.PhotoStepTx(e.ctx, tx, task, ref)
+	if err != nil {
+		return "", err
 	}
-	if n := e.rowCount(closed); n != 0 {
-		t.Fatalf("abgeschlossen: %d Punkte angelegt", n)
-	}
+	_, err = tx.Exec(e.ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by)
+		VALUES (pdh_uuid_v7(), $1, $2::uuid, 'n.png', 'x/n.png', 'image/png', 1, $3::uuid)`, RefChecklistResultImage, id, e.user)
+	e.must(err)
+	return id, tx.Commit(e.ctx)
+}
 
+// Erledigte und übersprungene, noch nicht archivierte Aufträge nehmen Werte und Fotos an (Nachtragen wie auf
+// main) – mit Version und Konflikt wie offene. Archivierte lehnen ab, nichts wird geschrieben.
+func TestSaveStepDoneArchivedSkipped(t *testing.T) {
+	e := newSyncEnv(t)
+	eva := e.person("Eva", "Nachtrag")
+	tpl, _ := e.numberList("Erledigt", "bar")
+	for _, status := range []string{"done", "skipped"} {
+		_, task := e.plan("Nachtrag "+status, false, []PlanChecklistInput{{TemplateID: tpl}})
+		view, err := e.svc.Steps(e.ctx, task)
+		e.must(err)
+		s, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: view[0].ID, Value: "5", UserID: e.user, Version: intp(0)})
+		e.must(err)
+		id := s.ID
+		_, err = e.pool.Exec(e.ctx, `UPDATE maintenance_tasks SET status = $2, completed_at = NOW() WHERE id = $1::uuid`, task, status)
+		e.must(err)
+		// (a) nachtragen: Wert gespeichert, Version zählt hoch, die Person steht am Punkt; Foto geht
+		s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "6", UserID: eva, Version: intp(1)})
+		if err != nil || s.Version != 2 || s.Value != "6" || s.UpdatedBy != "Eva Nachtrag" {
+			t.Fatalf("%s, nachtragen: %v %+v", status, err, s)
+		}
+		if pid, err := e.photoTx(task, id); err != nil || pid != id {
+			t.Fatalf("%s, Foto: %q %v", status, pid, err)
+		}
+		// (b) veralteter Stand: Konflikt wie bei offenen
+		var c *StepConflict
+		if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "7", UserID: e.user, Version: intp(1)}); !errors.As(err, &c) ||
+			c.Current.Version != 2 || c.By != "Eva Nachtrag" {
+			t.Fatalf("%s, veraltet: %v", status, err)
+		}
+		// (c) archiviert: abgelehnt, nichts geschrieben
+		_, err = e.pool.Exec(e.ctx, `UPDATE maintenance_tasks SET archived_at = NOW() WHERE id = $1::uuid`, task)
+		e.must(err)
+		if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "8", UserID: e.user, Version: intp(2)}); !errors.Is(err, ErrTaskArchived) {
+			t.Fatalf("%s, archiviert, Speichern: %v", status, err)
+		}
+		if _, err := e.svc.SaveStep(e.ctx, task, id, "8", false, e.user); !errors.Is(err, ErrTaskArchived) {
+			t.Fatalf("%s, archiviert, ohne Version: %v", status, err)
+		}
+		if _, err := e.photoTx(task, id); !errors.Is(err, ErrTaskArchived) {
+			t.Fatalf("%s, archiviert, Foto: %v", status, err)
+		}
+		var photos int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid`, RefChecklistResultImage, id).Scan(&photos))
+		if st := e.stepState(id); st.Value != "6" || st.Version != 2 || st.UpdatedBy != eva || photos != 1 {
+			t.Fatalf("%s, archiviert verändert: %+v, %d Fotos", status, st, photos)
+		}
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM attachments WHERE ref_type = $1 AND ref_id = $2::uuid`, RefChecklistResultImage, id)
+	}
+}
+
+// Abgewiesene Versuche legen die Liste nicht an.
+func TestSaveStepRejectedLeavesNoList(t *testing.T) {
+	e := newSyncEnv(t)
 	tpl2, _ := e.numberList("Offen", "bar")
 	_, open := e.plan("Offen", false, []PlanChecklistInput{{TemplateID: tpl2}})
-	view, err = e.svc.Steps(e.ctx, open)
+	view, err := e.svc.Steps(e.ctx, open)
 	e.must(err)
 	if _, err := e.svc.SaveStep(e.ctx, open, view[0].ID, "abc", false, e.user); !IsInputError(err) {
 		t.Fatalf("keine Zahl: %v", err)

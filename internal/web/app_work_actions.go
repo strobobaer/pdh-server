@@ -167,14 +167,15 @@ func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id strin
 		return
 	}
 	// Punkt inzwischen mit anderem Wert gespeichert (Satz mit Name und Uhrzeit) bzw. Auftrag inzwischen
-	// abgeschlossen – vor appModuleInput, das einfache Fehler als Eingabe (422) liest
+	// archiviert (sonst sperrt appWorkCan schon vorher) – vor appModuleInput, das einfache Fehler als Eingabe
+	// (422) liest
 	var conflict *maintenance.StepConflict
 	if errors.As(err, &conflict) {
 		appJSONErr(w, http.StatusConflict, "app_conflict", conflict.Error())
 		return
 	}
-	if errors.Is(err, maintenance.ErrTaskClosed) {
-		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrTaskClosed.Error())
+	if errors.Is(err, maintenance.ErrTaskArchived) {
+		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrTaskArchived.Error())
 		return
 	}
 	if msg, ok := appModuleInput(err); ok {
