@@ -1,0 +1,550 @@
+package web
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
+
+	"pdh/internal/core/users"
+	"pdh/pkg/middleware"
+)
+
+// Der Schoner-Ausweis (Cookie pdh_saver) weist den Bildschirmschoner eines Geräts aus und hält fest,
+// welche Person gesperrt ist. Er ist nie eine Anmeldung: keine Stelle, die ein Token dieses Servers
+// prüft, nimmt ihn als Sitzung an – und er selbst nimmt kein anderes Token an.
+
+func TestSaverPassNeverSession(t *testing.T) {
+	h := &Handler{jwtSecret: "test-geheim"}
+	now := time.Now()
+	raw, err := h.issueSaverPass(saverPass{Device: "d1", LockUser: "u1", LockFP: strings.Repeat("a", 64),
+		LockUntil: now.Add(time.Hour), Exp: now.Add(12 * time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := h.parseSaverPass(raw)
+	if !ok || p.Device != "d1" || p.LockUser != "u1" || !p.Locked(now) || p.Locked(now.Add(2*time.Hour)) || p.LockID() != "aaaaaaaaaaaa" {
+		t.Fatalf("Ausweis: %+v ok=%v", p, ok)
+	}
+	if s := h.parseSessionToken(raw); s.problem == "" {
+		t.Fatal("Ausweis als Sitzung angenommen")
+	}
+	// authMiddleware: als Cookie pdh_token → keine Sitzung
+	called := false
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true })
+	for _, path := range []string{"/tickets", "/api/v1/tickets"} {
+		r := httptest.NewRequest("GET", path, nil)
+		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: raw})
+		w := httptest.NewRecorder()
+		h.authMiddleware(next).ServeHTTP(w, r)
+		if called || w.Code == http.StatusOK {
+			t.Fatalf("%s mit Ausweis als Cookie: %d", path, w.Code)
+		}
+	}
+	// middleware.Auth: als Bearer → 401
+	r := httptest.NewRequest("GET", "/api/v1/tickets", nil)
+	r.Header.Set("Authorization", "Bearer "+raw)
+	w := httptest.NewRecorder()
+	middleware.Auth("test-geheim")(next).ServeHTTP(w, r)
+	if w.Code != http.StatusUnauthorized || called {
+		t.Fatalf("middleware.Auth mit Ausweis: %d", w.Code)
+	}
+	// abgelaufen oder fremd signiert → ungültig
+	old, _ := h.issueSaverPass(saverPass{Exp: now.Add(-time.Minute)})
+	if _, ok := h.parseSaverPass(old); ok {
+		t.Fatal("abgelaufener Ausweis gültig")
+	}
+	if _, ok := (&Handler{jwtSecret: "anders"}).parseSaverPass(raw); ok {
+		t.Fatal("fremde Signatur angenommen")
+	}
+	// Cookie: HttpOnly, SameSite=Strict, nur /schoner
+	rec := httptest.NewRecorder()
+	setSaverPassCookie(rec, httptest.NewRequest("GET", "/schoner", nil), raw, now.Add(12*time.Hour))
+	c := rec.Result().Cookies()[0]
+	if c.Name != "pdh_saver" || !c.HttpOnly || c.SameSite != http.SameSiteStrictMode || c.Path != "/schoner" {
+		t.Fatalf("Cookie: %+v", c)
+	}
+}
+
+// saverTestSecret: Geheimnis der Tests (nie das echte).
+const saverTestSecret = "test-geheim"
+
+// saverTestClaims: gültiger Inhalt eines Ausweises (gesperrt), Zeiten relativ zu now.
+func saverTestClaims(now time.Time) jwt.MapClaims {
+	return jwt.MapClaims{
+		"scope": saverPassScope, "dev": "d1", "lk": "u1", "lfp": strings.Repeat("b", 64),
+		"lku": now.Add(time.Hour).Unix(), "exp": now.Add(2 * time.Hour).Unix(), "iat": now.Unix(), "jti": "0123456789abcdef01234567",
+	}
+}
+
+func saverSign(t *testing.T, m jwt.SigningMethod, key any, c jwt.MapClaims) string {
+	t.Helper()
+	s, err := jwt.NewWithClaims(m, c).SignedString(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func saverHS256(t *testing.T, c jwt.MapClaims) string {
+	return saverSign(t, jwt.SigningMethodHS256, []byte(saverTestSecret), c)
+}
+
+// with: Kopie von c mit geänderten (nil = entfernten) Einträgen.
+func saverWith(c jwt.MapClaims, kv ...any) jwt.MapClaims {
+	out := jwt.MapClaims{}
+	for k, v := range c {
+		out[k] = v
+	}
+	for i := 0; i+1 < len(kv); i += 2 {
+		k := kv[i].(string)
+		if kv[i+1] == nil {
+			delete(out, k)
+		} else {
+			out[k] = kv[i+1]
+		}
+	}
+	return out
+}
+
+// parseSaverPass nimmt nur einen echten Ausweis an: HS256, scope "schoner", kein sub, exp Pflicht,
+// iat nicht in der Zukunft, nur die eigenen Angaben in gültiger Form – nie ein Sitzungs-, Geräte-,
+// Terminal-, App-, KI- oder sonstiges Token.
+func TestSaverPassParseRejectsEverythingElse(t *testing.T) {
+	h := &Handler{jwtSecret: saverTestSecret}
+	now := time.Now()
+	base := saverTestClaims(now)
+	if p, ok := h.parseSaverPass(saverHS256(t, base)); !ok || p.LockUser != "u1" || p.Device != "d1" || !p.Locked(now) || p.LockID() != "bbbbbbbbbbbb" {
+		t.Fatalf("gültiger Ausweis abgelehnt: %+v ok=%v", p, ok)
+	}
+	// nicht gesperrt (abgemeldet): lk, lfp leer, lku 0
+	if p, ok := h.parseSaverPass(saverHS256(t, saverWith(base, "lk", "", "lfp", "", "lku", 0))); !ok || p.Locked(now) || p.LockID() != "" {
+		t.Fatalf("Ausweis ohne Sperre abgelehnt: %+v ok=%v", p, ok)
+	}
+	// iat knapp in der Zukunft (Uhren zweier Server) gilt noch
+	if _, ok := h.parseSaverPass(saverHS256(t, saverWith(base, "iat", now.Add(30*time.Second).Unix()))); !ok {
+		t.Fatal("iat 30 s in der Zukunft abgelehnt")
+	}
+
+	svc := users.NewService(nil, saverTestSecret, 1)
+	issue := func(extra map[string]interface{}) string {
+		s, err := svc.IssueToken(&users.User{ID: "01a18200-0000-7000-8000-000000000001", Role: users.RoleAdmin}, time.Hour, extra)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	none, err := jwt.NewWithClaims(jwt.SigningMethodNone, base).SignedString(jwt.UnsafeAllowNoneSignatureType)
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid := saverHS256(t, base)
+	cut := strings.LastIndexByte(valid, '.')
+	for _, c := range []struct{ name, raw string }{
+		{"leer", ""},
+		{"kein JWT", "kaputt"},
+		{"zwei Teile", valid[:cut]},
+		{"Signatur verändert", valid[:cut+1] + "AAAA" + valid[cut+5:]},
+		{"fremdes Geheimnis", saverSign(t, jwt.SigningMethodHS256, []byte("anders"), base)},
+		{"alg none", none},
+		{"HS384", saverSign(t, jwt.SigningMethodHS384, []byte(saverTestSecret), base)},
+		{"HS512", saverSign(t, jwt.SigningMethodHS512, []byte(saverTestSecret), base)},
+		{"RS256", saverSign(t, jwt.SigningMethodRS256, rsaKey, base)},
+		{"Sitzung", issue(nil)},
+		{"Gerätesitzung", issue(map[string]interface{}{"device": "dev-1"})},
+		{"Terminal-PDH-Sitzung", issue(map[string]interface{}{"override": true, "tsess": "s1", "tdev": "dev-1"})},
+		{"Fertigmeldung Leitstand", issue(map[string]interface{}{"scope": boardCompleteScope, "ref": "ticket:x"})},
+		{"Fertigmeldung Terminal", issue(map[string]interface{}{"scope": boardCompleteScope, "ref": "ticket:x", "tv": "dev-1"})},
+		{"Passwortwechsel", issue(map[string]interface{}{"scope": pwChangeScope})},
+		{"Sitzung mit scope schoner", issue(map[string]interface{}{"scope": saverPassScope, "dev": "d1", "lk": "", "lfp": "", "lku": 0})},
+		{"App-Token", "pdha_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"},
+		{"KI-Schlüssel", "pdhmcp_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"},
+		{"Ausweis mit sub", saverHS256(t, saverWith(base, "sub", "u1"))},
+		{"Ausweis mit leerem sub", saverHS256(t, saverWith(base, "sub", ""))},
+		{"Ausweis mit role", saverHS256(t, saverWith(base, "role", "admin"))},
+		{"Ausweis mit device", saverHS256(t, saverWith(base, "device", "dev-1"))},
+		{"Ausweis mit nbf", saverHS256(t, saverWith(base, "nbf", now.Unix()))},
+		{"anderer scope", saverHS256(t, saverWith(base, "scope", boardCompleteScope))},
+		{"ohne scope", saverHS256(t, saverWith(base, "scope", nil))},
+		{"ohne exp", saverHS256(t, saverWith(base, "exp", nil))},
+		{"abgelaufen", saverHS256(t, saverWith(base, "exp", now.Add(-time.Second).Unix(), "lku", now.Add(-time.Minute).Unix()))},
+		{"exp als Text", saverHS256(t, saverWith(base, "exp", "morgen"))},
+		{"ohne iat", saverHS256(t, saverWith(base, "iat", nil))},
+		{"iat in der Zukunft", saverHS256(t, saverWith(base, "iat", now.Add(5*time.Minute).Unix()))},
+		{"ohne jti", saverHS256(t, saverWith(base, "jti", nil))},
+		{"jti leer", saverHS256(t, saverWith(base, "jti", ""))},
+		{"ohne dev", saverHS256(t, saverWith(base, "dev", nil))},
+		{"dev als Zahl", saverHS256(t, saverWith(base, "dev", 7))},
+		{"dev mit Zeichen", saverHS256(t, saverWith(base, "dev", "d1<script>"))},
+		{"dev zu lang", saverHS256(t, saverWith(base, "dev", strings.Repeat("d", 65)))},
+		{"lk mit Zeichen", saverHS256(t, saverWith(base, "lk", "u1\nx"))},
+		{"ohne lk", saverHS256(t, saverWith(base, "lk", nil))},
+		{"lk ohne lfp", saverHS256(t, saverWith(base, "lfp", ""))},
+		{"lfp kein Fingerabdruck", saverHS256(t, saverWith(base, "lfp", strings.Repeat("B", 64)))},
+		{"lfp zu kurz", saverHS256(t, saverWith(base, "lfp", strings.Repeat("b", 63)))},
+		{"lk ohne lku", saverHS256(t, saverWith(base, "lku", 0))},
+		{"lku nach exp", saverHS256(t, saverWith(base, "lku", now.Add(3*time.Hour).Unix()))},
+		{"lku gebrochen", saverHS256(t, saverWith(base, "lku", 1.5))},
+		{"lku als Text", saverHS256(t, saverWith(base, "lku", "1"))},
+		{"lfp ohne lk", saverHS256(t, saverWith(base, "lk", ""))},
+		{"lku ohne lk", saverHS256(t, saverWith(base, "lk", "", "lfp", ""))},
+	} {
+		if p, ok := h.parseSaverPass(c.raw); ok {
+			t.Errorf("%s: als Ausweis angenommen: %+v", c.name, p)
+		}
+	}
+	// ohne Geheimnis gilt nichts
+	if _, ok := (&Handler{}).parseSaverPass(valid); ok {
+		t.Error("Ausweis ohne Geheimnis des Servers angenommen")
+	}
+}
+
+// issueSaverPass stellt nur stimmige Ausweise aus: Ablauf Pflicht und in der Zukunft, Sperre nur mit
+// Fingerabdruck und Frist (auf den Ablauf begrenzt), keine Angaben ohne gesperrte Person, kein sub.
+func TestSaverPassIssue(t *testing.T) {
+	h := &Handler{jwtSecret: saverTestSecret}
+	now := time.Now()
+	exp := now.Add(8 * time.Hour)
+	// Fingerabdruck der Sitzung mit der vorhandenen Funktion (session_revoke.go)
+	sess := testSessionToken(t, saverTestSecret, "u1", "pc", nil)
+	fp := tokenFingerprint(sess)
+	raw, err := h.issueSaverPass(saverPass{Device: "d1", LockUser: "u1", LockFP: fp, LockUntil: now.Add(24 * time.Hour), Exp: exp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, ok := h.parseSaverPass(raw)
+	if !ok || p.LockFP != fp || p.LockID() != fp[:12] || p.Exp.Unix() != exp.Unix() || p.LockUntil.Unix() != exp.Unix() {
+		t.Fatalf("Ausweis: %+v ok=%v (Sperre muss auf den Ablauf begrenzt sein)", p, ok)
+	}
+	if !p.Locked(exp.Add(-time.Minute)) || p.Locked(exp.Add(time.Second)) {
+		t.Errorf("Sperre bis zum Ablauf: %+v", p)
+	}
+	// genau die Angaben des Ausweises, kein sub
+	tok, _, err := jwt.NewParser().ParseUnverified(raw, jwt.MapClaims{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claims := tok.Claims.(jwt.MapClaims)
+	if _, has := claims["sub"]; has || len(claims) != 8 || claims["scope"] != saverPassScope || tok.Method.Alg() != "HS256" {
+		t.Errorf("Inhalt des Ausweises: %v (%s)", claims, tok.Method.Alg())
+	}
+	for _, k := range []string{"scope", "dev", "lk", "lfp", "lku", "exp", "iat", "jti"} {
+		if _, has := claims[k]; !has {
+			t.Errorf("Angabe %q fehlt", k)
+		}
+	}
+	// jeder Ausweis einmalig
+	raw2, _ := h.issueSaverPass(saverPass{Device: "d1", LockUser: "u1", LockFP: fp, LockUntil: now.Add(time.Hour), Exp: exp})
+	if raw2 == raw || tokenFingerprint(raw2) == tokenFingerprint(raw) {
+		t.Error("zwei Ausweise gleich")
+	}
+	// ohne Sperre (abgemeldet), Vorgabe-Profil ohne Gerät
+	raw3, err := h.issueSaverPass(saverPass{Exp: exp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, ok := h.parseSaverPass(raw3); !ok || p.Device != "" || p.LockUser != "" || p.Locked(now) || p.LockID() != "" || !p.LockUntil.IsZero() {
+		t.Fatalf("Ausweis ohne Sperre: %+v ok=%v", p, ok)
+	}
+	for _, c := range []struct {
+		name string
+		h    *Handler
+		p    saverPass
+	}{
+		{"ohne Geheimnis", &Handler{}, saverPass{Exp: exp}},
+		{"ohne Ablauf", h, saverPass{}},
+		{"Ablauf vorbei", h, saverPass{Exp: now.Add(-time.Minute)}},
+		{"Sperre ohne Fingerabdruck", h, saverPass{LockUser: "u1", LockUntil: now.Add(time.Hour), Exp: exp}},
+		{"Fingerabdruck ungültig", h, saverPass{LockUser: "u1", LockFP: "abc", LockUntil: now.Add(time.Hour), Exp: exp}},
+		{"Sperre ohne Frist", h, saverPass{LockUser: "u1", LockFP: fp, Exp: exp}},
+		{"Fingerabdruck ohne Person", h, saverPass{LockFP: fp, Exp: exp}},
+		{"Frist ohne Person", h, saverPass{LockUntil: now.Add(time.Hour), Exp: exp}},
+		{"Gerät mit Zeichen", h, saverPass{Device: "d 1", Exp: exp}},
+		{"Person mit Zeichen", h, saverPass{LockUser: "u\"1", LockFP: fp, LockUntil: now.Add(time.Hour), Exp: exp}},
+	} {
+		if s, err := c.h.issueSaverPass(c.p); err == nil || s != "" {
+			t.Errorf("%s: ausgestellt (%q, %v)", c.name, s, err)
+		}
+	}
+}
+
+// Cookie: HttpOnly, SameSite=Strict, nur unter /schoner, Secure wie die Sitzung der Nextcloud-Anmeldung
+// (https am Server oder am Proxy), Laufzeit bis zum Ablauf; Löschen mit denselben Merkmalen.
+func TestSaverPassCookie(t *testing.T) {
+	h := &Handler{jwtSecret: saverTestSecret}
+	now := time.Now()
+	exp := now.Add(12 * time.Hour)
+	raw, err := h.issueSaverPass(saverPass{Device: "d1", Exp: exp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpsReq := httptest.NewRequest("GET", "/schoner", nil)
+	httpsReq.TLS = &tls.ConnectionState{}
+	proxyReq := httptest.NewRequest("GET", "/schoner", nil)
+	proxyReq.Header.Set("X-Forwarded-Proto", "HTTPS")
+	for _, c := range []struct {
+		name   string
+		r      *http.Request
+		secure bool
+	}{
+		{"http", httptest.NewRequest("GET", "/schoner", nil), false},
+		{"https", httpsReq, true},
+		{"https am Proxy", proxyReq, true},
+	} {
+		rec := httptest.NewRecorder()
+		setSaverPassCookie(rec, c.r, raw, exp)
+		cs := rec.Result().Cookies()
+		if len(cs) != 1 {
+			t.Fatalf("%s: %d Cookies", c.name, len(cs))
+		}
+		ck := cs[0]
+		if ck.Name != saverPassCookie || ck.Value != raw || ck.Path != "/schoner" || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Secure != c.secure || ck.Domain != "" {
+			t.Errorf("%s: Cookie %+v", c.name, ck)
+		}
+		if ck.MaxAge <= 0 || ck.MaxAge > int(12*time.Hour/time.Second) || ck.MaxAge < int(12*time.Hour/time.Second)-5 {
+			t.Errorf("%s: Max-Age %d", c.name, ck.MaxAge)
+		}
+		if ck.Expires.Unix() != exp.Unix() {
+			t.Errorf("%s: Expires %v, erwartet %v", c.name, ck.Expires, exp)
+		}
+
+		rec = httptest.NewRecorder()
+		clearSaverPassCookie(rec, c.r)
+		cs = rec.Result().Cookies()
+		if len(cs) != 1 {
+			t.Fatalf("%s: Löschen setzt %d Cookies", c.name, len(cs))
+		}
+		ck = cs[0]
+		if ck.Name != saverPassCookie || ck.Value != "" || ck.MaxAge >= 0 || ck.Path != "/schoner" || !ck.HttpOnly || ck.SameSite != http.SameSiteStrictMode || ck.Secure != c.secure {
+			t.Errorf("%s: Löschen %+v", c.name, ck)
+		}
+	}
+	// abgelaufen: nicht setzen, sondern löschen
+	rec := httptest.NewRecorder()
+	setSaverPassCookie(rec, httptest.NewRequest("GET", "/schoner", nil), raw, now.Add(-time.Second))
+	if cs := rec.Result().Cookies(); len(cs) != 1 || cs[0].Value != "" || cs[0].MaxAge >= 0 {
+		t.Errorf("abgelaufener Ausweis gesetzt: %+v", cs)
+	}
+
+	// saverPassFrom liest allein das Cookie pdh_saver
+	req := httptest.NewRequest("GET", "/schoner", nil)
+	req.AddCookie(&http.Cookie{Name: saverPassCookie, Value: raw})
+	if p, ok := h.saverPassFrom(req); !ok || p.Device != "d1" {
+		t.Fatalf("saverPassFrom: %+v ok=%v", p, ok)
+	}
+	for name, r := range map[string]*http.Request{
+		"ohne Cookie": httptest.NewRequest("GET", "/schoner", nil),
+		"als pdh_token": func() *http.Request {
+			r := httptest.NewRequest("GET", "/schoner", nil)
+			r.AddCookie(&http.Cookie{Name: "pdh_token", Value: raw})
+			return r
+		}(),
+		"als Bearer": func() *http.Request {
+			r := httptest.NewRequest("GET", "/schoner", nil)
+			r.Header.Set("Authorization", "Bearer "+raw)
+			return r
+		}(),
+		"als Abfrage": httptest.NewRequest("GET", "/schoner?pdh_saver="+url.QueryEscape(raw)+"&token="+url.QueryEscape(raw), nil),
+		"Sitzung im Cookie": func() *http.Request {
+			r := httptest.NewRequest("GET", "/schoner", nil)
+			r.AddCookie(&http.Cookie{Name: saverPassCookie, Value: testSessionToken(t, saverTestSecret, "u1", "pc", nil)})
+			return r
+		}(),
+	} {
+		if p, ok := h.saverPassFrom(r); ok {
+			t.Errorf("saverPassFrom %s: %+v", name, p)
+		}
+	}
+}
+
+// Jede Stelle, die ein Token dieses Servers prüft, lehnt den Ausweis als Anmeldung ab – als Cookie
+// pdh_token, als Bearer und (wo es den Weg gäbe) als Abfrage-Parameter.
+func TestSaverPassRejectedByEveryChecker(t *testing.T) {
+	h := &Handler{jwtSecret: saverTestSecret}
+	now := time.Now()
+	raw, err := h.issueSaverPass(saverPass{Device: "d1", LockUser: "u1", LockFP: strings.Repeat("a", 64),
+		LockUntil: now.Add(time.Hour), Exp: now.Add(12 * time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rid = "01a18200-0000-7000-8000-0000000000ab"
+	// eigene Quelladresse: die Fehlversuchsgrenzen (App, Terminal) treffen keine anderen Tests
+	req := func(method, target, via string) *http.Request {
+		r := httptest.NewRequest(method, target, nil)
+		r.RemoteAddr = "203.0.113.66:4711"
+		switch via {
+		case "cookie":
+			r.AddCookie(&http.Cookie{Name: "pdh_token", Value: raw})
+		case "bearer":
+			r.Header.Set("Authorization", "Bearer "+raw)
+		case "query":
+			q := url.Values{"token": {raw}, "access_token": {raw}, "pdh_token": {raw}, "jwt": {raw}}
+			if strings.Contains(target, "?") {
+				r = httptest.NewRequest(method, target+"&"+q.Encode(), nil)
+			} else {
+				r = httptest.NewRequest(method, target+"?"+q.Encode(), nil)
+			}
+			r.RemoteAddr = "203.0.113.66:4711"
+		case "return":
+			r.AddCookie(&http.Cookie{Name: "pdh_return_token", Value: raw})
+		case "pwchange":
+			r.AddCookie(&http.Cookie{Name: pwChangeCookie, Value: raw})
+		case "app":
+			r.Header.Set("Authorization", appAuthTokenScheme+raw)
+		}
+		return r
+	}
+	vias := []string{"cookie", "bearer", "query"}
+
+	// 1. Sitzungsprüfung der Oberfläche
+	if s := h.parseSessionToken(raw); s.problem == "" || s.sub != "" {
+		t.Errorf("parseSessionToken: %+v", s)
+	}
+	if h.tokenDevice(raw) != "" {
+		t.Error("tokenDevice nennt ein Gerät")
+	}
+	for _, via := range vias {
+		r := req("GET", "/tickets", via)
+		if sub, _, dev := h.sessionToken(r); sub != "" || dev != "" {
+			t.Errorf("sessionToken (%s): %q %q", via, sub, dev)
+		}
+		if h.sessionUser(r) != nil || h.sessionUserID(r) != "" {
+			t.Errorf("sessionUser (%s): angenommen", via)
+		}
+	}
+	// 2. authMiddleware (alle Seiten, auch Leitstand-Fertigmeldung und Terminal)
+	for _, path := range []string{"/tickets", "/api/v1/tickets", "/terminal", "/terminal/vorgaenge", "/a/" + rid,
+		"/complete/ticket/" + rid, "/complete/ticket/" + rid + "/steps/1", "/schoner", "/global/"} {
+		for _, via := range vias {
+			called := false
+			w := httptest.NewRecorder()
+			h.authMiddleware(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })).ServeHTTP(w, req("GET", path, via))
+			if called || w.Code == http.StatusOK {
+				t.Errorf("authMiddleware %s (%s): durchgelassen, %d", path, via, w.Code)
+			}
+		}
+	}
+	// 3. Fertigmeldung am Leitstand/Terminal (Bearer mit Zweck)
+	for _, via := range vias {
+		r := req("POST", "/complete/ticket/"+rid, via)
+		if h.boardCompleteClaims(r) != nil || h.boardCompleteSub(r) != "" || h.boardCompleteUser(r) != nil {
+			t.Errorf("boardComplete (%s): angenommen", via)
+		}
+		for _, p := range []string{"/api/v1/material/ticket/" + rid, "/api/v1/tickets/" + rid + "/pending-parts"} {
+			r := req("GET", p, via)
+			if _, _, _, ok := h.boardToken(r); ok || h.boardTokenFor(r, "ticket", rid) || h.materialToken(r, "ticket", rid, "u1") {
+				t.Errorf("boardToken %s (%s): angenommen", p, via)
+			}
+		}
+	}
+	// 4. Benutzer einer Anfrage (Rechte-Sperre, Änderungshinweise, Protokoll)
+	for _, p := range []string{"/tickets", "/api/v1/tickets", "/api/v1/tickets/" + rid} {
+		for _, via := range vias {
+			r := req("GET", p, via)
+			if uid := h.requestActor(r); uid != "" {
+				t.Errorf("requestActor %s (%s): %q", p, via, uid)
+			}
+			if uid, _ := h.webActor(r); uid != "" {
+				t.Errorf("webActor %s (%s): %q", p, via, uid)
+			}
+			if uid, _ := h.apiActor(r); uid != "" {
+				t.Errorf("apiActor %s (%s): %q", p, via, uid)
+			}
+			if uid, _ := h.apiTokenUser(r); uid != "" {
+				t.Errorf("apiTokenUser %s (%s): %q", p, via, uid)
+			}
+		}
+	}
+	// 5. Schnittstelle /api/v1: middleware.Auth – ohne und mit den Prüfungen des Betriebs
+	apiPaths := []string{"/api/v1/tickets", "/api/v1/tickets/" + rid, "/api/v1/material/ticket/" + rid, "/api/v1/tickets/" + rid + "/pending-parts", "/api/v1/users/me"}
+	checkAuth := func(label string) {
+		for _, p := range apiPaths {
+			for _, via := range vias {
+				for _, method := range []string{"GET", "POST"} {
+					called := false
+					w := httptest.NewRecorder()
+					middleware.Auth(saverTestSecret)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })).ServeHTTP(w, req(method, p, via))
+					if called || w.Code != http.StatusUnauthorized {
+						t.Errorf("middleware.Auth %s %s %s (%s): %d, durchgelassen=%v", label, method, p, via, w.Code, called)
+					}
+				}
+			}
+		}
+	}
+	checkAuth("ohne Prüfungen")
+	h.terminalRoutes(chi.NewRouter()) // meldet die Prüfungen bei middleware.Auth an – wie im Betrieb
+	t.Cleanup(func() { middleware.SetAccountCheck(nil) })
+	middleware.SetAccountCheck(func(*http.Request, string) (string, int) { return "", 0 })
+	checkAuth("mit Prüfungen")
+	// Abteilungs-Filter der Schnittstelle davor: lässt nichts mit dem Ausweis durch
+	for _, p := range []string{"/api/v1/tickets", "/api/v1/tickets/" + rid} {
+		for _, via := range vias {
+			called := false
+			w := httptest.NewRecorder()
+			h.APIDepartmentScope(middleware.Auth(saverTestSecret)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true }))).ServeHTTP(w, req("GET", p, via))
+			if called || (w.Code != http.StatusUnauthorized && w.Code != http.StatusForbidden) {
+				t.Errorf("APIDepartmentScope %s (%s): %d", p, via, w.Code)
+			}
+		}
+	}
+	// 6. „Zurück zum Systemnutzer“: der Ausweis als Rückkehr-Token wird nie zur Sitzung
+	w := httptest.NewRecorder()
+	h.OverrideLogoutWeb(w, req("POST", "/override/logout", "return"))
+	for _, c := range w.Result().Cookies() {
+		if (c.Name == "pdh_token" || c.Name == "pdh_user_id") && c.Value != "" {
+			t.Errorf("OverrideLogoutWeb setzt %s=%q", c.Name, c.Value)
+		}
+	}
+	w = httptest.NewRecorder()
+	if h.pdhRestoreDeviceTo(w, req("GET", "/terminal", "return"), "/terminal") || len(w.Result().Cookies()) != 0 {
+		t.Error("pdhRestoreDevice stellt aus dem Ausweis eine Gerätesitzung her")
+	}
+	r := req("GET", "/terminal", "return")
+	r = r.WithContext(context.WithValue(r.Context(), "user", &users.User{ID: "u2", Role: users.RoleAdmin}))
+	if id := h.terminalUserID(r); id != "" {
+		t.Errorf("terminalUserID aus dem Ausweis: %q", id)
+	}
+	// 7. Passwortwechsel (zweckgebundenes Token im eigenen Cookie)
+	if h.pwChangeUser(req("GET", "/login/change", "pwchange")) != nil {
+		t.Error("pwChangeUser nimmt den Ausweis an")
+	}
+	// 8. App (/api/app/v1): nur „PDHApp pdha_…“, als Bearer oder PDHApp → 401
+	for _, via := range []string{"app", "bearer", "cookie", "query"} {
+		called := false
+		w := httptest.NewRecorder()
+		h.appAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { called = true })).ServeHTTP(w, req("GET", "/api/app/v1/me", via))
+		if called || w.Code != http.StatusUnauthorized {
+			t.Errorf("appAuth (%s): %d", via, w.Code)
+		}
+	}
+	// 9. KI-Zugang (/mcp): nur „Bearer pdhmcp_…“
+	for _, via := range vias {
+		r := req("POST", "/mcp", via)
+		if mcpBearer(r) != "" {
+			t.Errorf("mcpBearer (%s): Ausweis als Schlüssel gelesen", via)
+		}
+		if _, _, ok := h.mcpAuth(r); ok {
+			t.Errorf("mcpAuth (%s): angenommen", via)
+		}
+	}
+	// 10. Terminal-Software (Geräte-Geheimnis als Bearer): ohne passendes Geheimnis 401
+	for _, via := range vias {
+		w := httptest.NewRecorder()
+		if _, ok := h.terminalBearer(w, req("GET", "/api/terminal/v1/device", via)); ok || w.Code != http.StatusUnauthorized {
+			t.Errorf("terminalBearer (%s): %d", via, w.Code)
+		}
+	}
+}
