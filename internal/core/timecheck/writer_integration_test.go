@@ -1,0 +1,746 @@
+//go:build integration
+
+package timecheck
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"pdh/pkg/database"
+)
+
+func (e *env) uuid() string {
+	e.t.Helper()
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT gen_random_uuid()::text`).Scan(&id))
+	return id
+}
+
+func (e *env) entry(uid string, s time.Time, end *time.Time) Entry {
+	return Entry{UserID: uid, RefType: "ticket", RefID: e.uuid(), StartedAt: s, EndedAt: end, Description: ""}
+}
+
+func (e *env) count(uid string) int {
+	e.t.Helper()
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM time_entries WHERE user_id = $1::uuid`, uid).Scan(&n))
+	return n
+}
+
+type dbRow struct {
+	start   time.Time
+	end     *time.Time
+	dur     *int
+	desc    string
+	pending bool
+}
+
+func (e *env) row(id string) dbRow {
+	e.t.Helper()
+	var r dbRow
+	e.must(e.pool.QueryRow(e.ctx, `SELECT started_at, ended_at, duration_min, COALESCE(description, ''), pending FROM time_entries WHERE id = $1::uuid`, id).
+		Scan(&r.start, &r.end, &r.dur, &r.desc, &r.pending))
+	return r
+}
+
+// legacy schaltet den Auslöser für die Dauer von f aus (Altdaten aufbauen).
+func (e *env) legacy(f func()) {
+	e.t.Helper()
+	_, err := e.pool.Exec(e.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`)
+	e.must(err)
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+	})
+	f()
+	_, err = e.pool.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+	e.must(err)
+}
+
+func (e *env) writer() *Writer { return New(e.pool) }
+
+func (e *env) create(w *Writer, en Entry, o Opts) (Result, error) {
+	var res Result
+	err := w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		res, err = w.Create(e.ctx, tx, en, o)
+		return err
+	})
+	return res, err
+}
+
+func TestCreateStrictOwnText(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("cs-own")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	_, err := e.create(w, e.entry(u, e.day(1, 11, 0), tp(e.day(1, 12, 0))), Opts{})
+	rf := refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, "Die Zeit überschneidet sich mit deiner Buchung von ") || !strings.HasSuffix(rf.Msg, "10:00 bis 11:30.") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	if e.count(u) != 1 {
+		t.Error("keine neue Zeile erwartet")
+	}
+	// laufende Zeit
+	u2 := e.user("cs-own2")
+	e.must(e.add(u2, e.day(1, 8, 0), nil))
+	_, err = e.create(w, e.entry(u2, e.day(1, 9, 0), tp(e.day(1, 10, 0))), Opts{ActorID: u2})
+	rf = refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, "Die Zeit überschneidet sich mit deiner laufenden Zeit seit ") || !strings.HasSuffix(rf.Msg, "08:00 – bitte sie zuerst beenden.") {
+		t.Errorf("laufend: %q", rf.Msg)
+	}
+	// Terminal
+	u3 := e.user("cs-own3")
+	now := time.Now()
+	_, err = e.pool.Exec(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2)`, u3, now.Add(-time.Hour))
+	e.must(err)
+	_, err = e.create(w, e.entry(u3, now.Add(-30*time.Minute), tp(now)), Opts{})
+	rf = refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, "Die Zeit überschneidet sich mit deiner laufenden Arbeit am Terminal seit ") || !strings.HasSuffix(rf.Msg, " – bitte sie zuerst am Terminal beenden.") {
+		t.Errorf("Terminal: %q", rf.Msg)
+	}
+}
+
+func TestCreateStrictOtherPersonText(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u, actor := e.user("co-p"), e.user("co-a")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	_, err := e.create(w, e.entry(u, e.day(1, 11, 0), tp(e.day(1, 12, 0))), Opts{ActorID: actor})
+	rf := refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, "Bei T U überschneidet sich die Zeit mit einer Buchung von ") || !strings.HasSuffix(rf.Msg, "10:00 bis 11:30.") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	e.must(e.add(actor, e.day(1, 8, 0), nil))
+	u2 := e.user("co-p2")
+	e.must(e.add(u2, e.day(1, 8, 0), nil))
+	_, err = e.create(w, e.entry(u2, e.day(1, 9, 0), tp(e.day(1, 10, 0))), Opts{ActorID: actor})
+	rf = refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, "Bei T U überschneidet sich die Zeit mit einer laufenden Zeit seit ") || strings.Contains(rf.Msg, "bitte") {
+		t.Errorf("laufend: %q", rf.Msg)
+	}
+	if e.count(u) != 1 {
+		t.Error("keine neue Zeile erwartet")
+	}
+}
+
+func TestCreateFitGap(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+
+	u := e.user("fg-full")
+	res, err := e.create(w, e.entry(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))), Opts{Mode: FitGap})
+	e.must(err)
+	if res.Skipped || res.Shortened || res.Minutes != 60 || res.ID == "" {
+		t.Errorf("volle Lücke: %+v", res)
+	}
+
+	u2 := e.user("fg-half")
+	e.must(e.add(u2, e.day(1, 10, 30), nil))
+	res, err = e.create(w, e.entry(u2, e.day(1, 10, 0), tp(e.day(1, 11, 0))), Opts{Mode: FitGap})
+	e.must(err)
+	if res.Skipped || !res.Shortened || res.Minutes != 30 {
+		t.Errorf("halbe Lücke: %+v", res)
+	}
+	if r := e.row(res.ID); !r.start.Equal(e.day(1, 10, 0)) || r.end == nil || !r.end.Equal(e.day(1, 10, 30)) {
+		t.Errorf("gespeichert: %+v", r)
+	}
+
+	u3 := e.user("fg-none")
+	e.must(e.add(u3, e.day(1, 9, 0), tp(e.day(1, 12, 0))))
+	res, err = e.create(w, e.entry(u3, e.day(1, 10, 0), tp(e.day(1, 11, 0))), Opts{Mode: FitGap})
+	e.must(err)
+	if !res.Skipped || res.ID != "" {
+		t.Errorf("keine Lücke: %+v", res)
+	}
+	if e.count(u3) != 1 {
+		t.Error("keine Zeile erwartet")
+	}
+}
+
+func TestStartStopsRunning(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("ss")
+	now := time.Now()
+	e.must(e.add(u, now.Add(-time.Hour), nil))
+	res, err := e.create(w, e.entry(u, now, nil), Opts{StopRunning: true})
+	e.must(err)
+	if len(res.Stopped) != 1 {
+		t.Fatalf("Stopped: %+v", res.Stopped)
+	}
+	st := res.Stopped[0]
+	if st.Minutes != 60 || st.Stale || st.Skipped || !st.EndedAt.Equal(trunc(now)) {
+		t.Errorf("beendete Zeit: %+v", st)
+	}
+	var running int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, u).Scan(&running))
+	if running != 1 || res.EndedAt != nil {
+		t.Errorf("laufend: %d, Ergebnis %+v", running, res)
+	}
+}
+
+func TestStopRunningChain(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("chain")
+	now := time.Now()
+	base := now.Add(-5 * time.Hour)
+	e.legacy(func() {
+		for i := 0; i < 3; i++ {
+			e.must(e.add(u, base.Add(time.Duration(i)*time.Hour), nil))
+		}
+	})
+	var st []Stopped
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		st, err = w.StopRunning(e.ctx, tx, u, now)
+		return err
+	}))
+	if len(st) != 3 {
+		t.Fatalf("Stopped: %+v", st)
+	}
+	want := []int{60, 60, 180}
+	for i, s := range st {
+		if s.Minutes != want[i] || s.Stale || s.Skipped {
+			t.Errorf("Zeile %d: %+v", i, s)
+		}
+	}
+	if !st[0].EndedAt.Equal(trunc(base.Add(time.Hour))) || !st[2].EndedAt.Equal(trunc(now)) {
+		t.Errorf("Enden: %v %v", st[0].EndedAt, st[2].EndedAt)
+	}
+	if e.count(u) != 3 {
+		t.Error("nichts darf gelöscht werden")
+	}
+}
+
+func TestStopRunningStaleRegular(t *testing.T) {
+	e := newEnv(t)
+	e.keepRegular()
+	e.setRegular("450")
+	w := e.writer()
+	u := e.user("stale450")
+	start := e.day(3, 7, 0)
+	e.must(e.add(u, start, nil))
+	var st []Stopped
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		st, err = w.StopRunning(e.ctx, tx, u, time.Now())
+		return err
+	}))
+	if len(st) != 1 || !st[0].Stale || st[0].Regular != 450 || st[0].Minutes != 450 || st[0].Skipped {
+		t.Fatalf("Stopped: %+v", st)
+	}
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	r := e.row(id)
+	if r.end == nil || !r.end.Equal(start.Add(450*time.Minute)) || r.dur == nil || *r.dur != 450 || !strings.HasSuffix(r.desc, StaleNote) {
+		t.Errorf("Zeile: %+v", r)
+	}
+}
+
+func TestStopRunningStaleDefault(t *testing.T) {
+	e := newEnv(t)
+	e.keepRegular()
+	_, err := e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = 'time_regular_day_minutes'`)
+	e.must(err)
+	w := e.writer()
+	u := e.user("stale480")
+	e.must(e.add(u, e.day(2, 7, 0), nil))
+	var st []Stopped
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		st, err = w.StopRunning(e.ctx, tx, u, time.Now())
+		return err
+	}))
+	if len(st) != 1 || st[0].Minutes != 480 || st[0].Regular != 480 {
+		t.Errorf("Stopped: %+v", st)
+	}
+}
+
+func TestStopRunningStaleOvernightOnce(t *testing.T) {
+	e := newEnv(t)
+	e.keepRegular()
+	e.setRegular("480")
+	w := e.writer()
+	u := e.user("overnight")
+	e.must(e.add(u, e.day(2, 22, 0), nil)) // vorgestern 22:00: über zwei Mitternächte
+	var st []Stopped
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		st, err = w.StopRunning(e.ctx, tx, u, time.Now())
+		return err
+	}))
+	if len(st) != 1 || st[0].Minutes != 480 || !st[0].Stale || !st[0].EndedAt.Equal(e.day(2, 22, 0).Add(480*time.Minute)) {
+		t.Errorf("Stopped: %+v", st)
+	}
+}
+
+func TestStopRunningStaleNoGap(t *testing.T) {
+	e := newEnv(t)
+	e.keepRegular()
+	e.setRegular("480")
+	w := e.writer()
+	u := e.user("nogap")
+	e.legacy(func() {
+		e.must(e.add(u, e.day(2, 8, 0), nil))
+		e.must(e.add(u, e.day(2, 8, 0), tp(e.day(2, 16, 0))))
+	})
+	var st []Stopped
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		st, err = w.StopRunning(e.ctx, tx, u, time.Now())
+		return err
+	}))
+	if len(st) != 1 || !st[0].Skipped || !st[0].Stale || st[0].Minutes != 0 {
+		t.Fatalf("Stopped: %+v", st)
+	}
+	r := e.row(st[0].ID)
+	if r.end == nil || !r.end.Equal(r.start) || r.dur == nil || *r.dur != 0 || !strings.HasSuffix(r.desc, StaleNote) {
+		t.Errorf("Zeile: %+v", r)
+	}
+}
+
+func TestStopRunningStaleChain(t *testing.T) {
+	e := newEnv(t)
+	e.keepRegular()
+	e.setRegular("480")
+	w := e.writer()
+	u := e.user("stalechain")
+	now := time.Now()
+	older, younger := now.Add(-21*time.Hour), now.Add(-time.Hour)
+	e.legacy(func() {
+		e.must(e.add(u, older, nil))
+		e.must(e.add(u, younger, nil))
+	})
+	var st []Stopped
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		st, err = w.StopRunning(e.ctx, tx, u, now)
+		return err
+	}))
+	if len(st) != 2 {
+		t.Fatalf("Stopped: %+v", st)
+	}
+	if !st[0].Stale || st[0].Minutes != 480 || !strings.HasSuffix(e.row(st[0].ID).desc, StaleNote) {
+		t.Errorf("ältere: %+v", st[0])
+	}
+	if st[1].Stale || st[1].Minutes != 60 || !st[1].EndedAt.Equal(trunc(now)) {
+		t.Errorf("jüngere: %+v", st[1])
+	}
+}
+
+func TestStopManualFullDuration(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("manual")
+	now := time.Now()
+	e.must(e.add(u, now.Add(-20*time.Hour), nil))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	var res Result
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		res, err = w.Stop(e.ctx, tx, id, u, now)
+		return err
+	}))
+	if res.Minutes != 1200 || res.Skipped || res.Shortened {
+		t.Errorf("Ergebnis: %+v", res)
+	}
+	if r := e.row(id); strings.Contains(r.desc, StaleNote) || r.end == nil || r.dur == nil || *r.dur != 1200 {
+		t.Errorf("Zeile: %+v", r)
+	}
+}
+
+func TestStopFitGap(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	stop := func(id, uid string, at time.Time) Result {
+		var res Result
+		e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+			var err error
+			res, err = w.Stop(e.ctx, tx, id, uid, at)
+			return err
+		}))
+		return res
+	}
+	idOf := func(uid string) string {
+		var id string
+		e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, uid).Scan(&id))
+		return id
+	}
+
+	u := e.user("sfg")
+	e.legacy(func() {
+		e.must(e.add(u, e.day(1, 9, 0), nil))
+		e.must(e.add(u, e.day(1, 9, 30), tp(e.day(1, 9, 45))))
+	})
+	id := idOf(u)
+	res := stop(id, u, e.day(1, 10, 0))
+	if !res.Shortened || res.Skipped || res.Minutes != 15 || !res.StartedAt.Equal(e.day(1, 9, 45)) || res.EndedAt == nil || !res.EndedAt.Equal(e.day(1, 10, 0)) {
+		t.Errorf("gekürzt: %+v", res)
+	}
+	if r := e.row(id); !r.start.Equal(e.day(1, 9, 45)) {
+		t.Errorf("Zeile: %+v", r)
+	}
+
+	u2 := e.user("sfg2")
+	e.legacy(func() {
+		e.must(e.add(u2, e.day(1, 9, 0), nil))
+		e.must(e.add(u2, e.day(1, 9, 0), tp(e.day(1, 10, 0))))
+	})
+	id2 := idOf(u2)
+	res = stop(id2, u2, e.day(1, 10, 0))
+	if !res.Skipped || res.Minutes != 0 {
+		t.Errorf("ohne Lücke: %+v", res)
+	}
+	if r := e.row(id2); r.end == nil || !r.end.Equal(r.start) || r.dur == nil || *r.dur != 0 {
+		t.Errorf("Zeile: %+v", r)
+	}
+	// läuft nicht mehr
+	var err error
+	err = w.InTx(e.ctx, func(tx pgx.Tx) error {
+		_, err := w.Stop(e.ctx, tx, id2, u2, e.day(1, 10, 0))
+		return err
+	})
+	if !errors.Is(err, ErrNotRunning) {
+		t.Errorf("zweiter Stopp: %v", err)
+	}
+}
+
+func TestStopRefusals(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("stoprf")
+	now := time.Now()
+	e.must(e.add(u, now.Add(-time.Hour), nil))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	for _, c := range []struct {
+		at   time.Time
+		want string
+	}{
+		{now.Add(-2 * time.Hour), "Das Ende liegt vor dem Beginn."},
+		{now.Add(10 * time.Minute), "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen."},
+	} {
+		err := w.InTx(e.ctx, func(tx pgx.Tx) error {
+			_, err := w.Stop(e.ctx, tx, id, u, c.at)
+			return err
+		})
+		if rf := refusal(t, err); rf.Msg != c.want {
+			t.Errorf("Text: %q", rf.Msg)
+		}
+	}
+}
+
+func TestChangeLegacyNoTimeChange(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("legchg")
+	e.legacy(func() { e.must(e.add(u, e.day(1, 15, 0), tp(e.day(1, 14, 0)))) })
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	txt := "neuer Text"
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 15, 0), EndedAt: tp(e.day(1, 14, 0)), Description: &txt}, Opts{})
+		return err
+	}))
+	if r := e.row(id); r.desc != txt || !r.start.Equal(e.day(1, 15, 0)) || r.end == nil || !r.end.Equal(e.day(1, 14, 0)) {
+		t.Errorf("Zeile: %+v", r)
+	}
+	// eine Änderung der Zeit wird geprüft
+	err := w.InTx(e.ctx, func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 15, 0), EndedAt: tp(e.day(1, 14, 30))}, Opts{})
+		return err
+	})
+	if rf := refusal(t, err); rf.Msg != "Das Ende liegt vor dem Beginn." {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+}
+
+func TestChangeStrictAndFit(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("chg")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+	e.must(e.add(u, e.day(1, 12, 0), tp(e.day(1, 13, 0))))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid AND started_at = $2`, u, e.day(1, 12, 0)).Scan(&id))
+	err := w.InTx(e.ctx, func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 10, 30), EndedAt: tp(e.day(1, 13, 0))}, Opts{})
+		return err
+	})
+	refusal(t, err)
+	var res Result
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		res, err = w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 10, 30), EndedAt: tp(e.day(1, 13, 0))}, Opts{Mode: FitGap})
+		return err
+	}))
+	if !res.Shortened || res.Minutes != 120 || !res.StartedAt.Equal(e.day(1, 11, 0)) {
+		t.Errorf("gekürzt: %+v", res)
+	}
+	var res2 Result
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		res2, err = w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 11, 30), EndedAt: tp(e.day(1, 12, 0))}, Opts{})
+		return err
+	}))
+	if res2.Minutes != 30 || res2.Skipped {
+		t.Errorf("frei: %+v", res2)
+	}
+}
+
+func TestWriterRace(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("race")
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			errs[i] = w.InTx(e.ctx, func(tx pgx.Tx) error {
+				_, err := w.Create(e.ctx, tx, e.entry(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))), Opts{})
+				return err
+			})
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+	ok, refused := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case database.IsRefusal(err):
+			refused++
+		default:
+			t.Errorf("unerwarteter Fehler: %v", err)
+		}
+	}
+	if ok != 1 || refused != 1 || e.count(u) != 1 {
+		t.Errorf("gelungen %d, abgelehnt %d, Zeilen %d", ok, refused, e.count(u))
+	}
+}
+
+// Check (Vorprüfung) und Auslöser müssen dasselbe Urteil fällen.
+func TestCheckMatchesTrigger(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	now := time.Now()
+	type attempt struct {
+		s time.Time
+		e *time.Time
+	}
+	cases := []struct {
+		name  string
+		setup func(uid string)
+		try   attempt
+	}{
+		{"frei", func(string) {}, attempt{e.day(1, 10, 0), tp(e.day(1, 11, 0))}},
+		{"Ende vor Beginn", func(string) {}, attempt{e.day(1, 11, 0), tp(e.day(1, 10, 0))}},
+		{"Beginn in der Zukunft", func(string) {}, attempt{now.Add(10 * time.Minute), nil}},
+		{"Ende in der Zukunft", func(string) {}, attempt{now.Add(-time.Hour), tp(now.Add(10 * time.Minute))}},
+		{"Ende knapp in der Zukunft", func(string) {}, attempt{now.Add(-time.Hour), tp(now.Add(4 * time.Minute))}},
+		{"Überschneidung", func(u string) { e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0)))) }, attempt{e.day(1, 10, 30), tp(e.day(1, 11, 30))}},
+		{"aneinander (hinten)", func(u string) { e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0)))) }, attempt{e.day(1, 11, 0), tp(e.day(1, 12, 0))}},
+		{"aneinander (vorn)", func(u string) { e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0)))) }, attempt{e.day(1, 9, 0), tp(e.day(1, 10, 0))}},
+		{"umschließt", func(u string) { e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0)))) }, attempt{e.day(1, 9, 0), tp(e.day(1, 12, 0))}},
+		{"leere Zeit mitten in einer Buchung", func(u string) { e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0)))) }, attempt{e.day(1, 10, 30), tp(e.day(1, 10, 30))}},
+		{"laufende Zeit belegt", func(u string) { e.must(e.add(u, e.day(1, 8, 0), nil)) }, attempt{now.Add(-time.Hour), tp(now.Add(-30 * time.Minute))}},
+		{"vor der laufenden Zeit", func(u string) { e.must(e.add(u, e.day(1, 8, 0), nil)) }, attempt{e.day(2, 7, 0), tp(e.day(1, 8, 0))}},
+		{"laufend vor späterer Buchung", func(u string) { e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0)))) }, attempt{e.day(1, 9, 0), nil}},
+		{"Terminal-Arbeit", func(u string) {
+			_, err := e.pool.Exec(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2)`, u, now.Add(-time.Hour))
+			e.must(err)
+		}, attempt{now.Add(-30 * time.Minute), tp(now)}},
+		{"vergessene Terminal-Arbeit", func(u string) {
+			_, err := e.pool.Exec(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2)`, u, now.Add(-19*time.Hour))
+			e.must(err)
+		}, attempt{now.Add(-30 * time.Minute), tp(now)}},
+		{"Altzeilen (leer, negativ) belegen nichts", func(u string) {
+			e.legacy(func() {
+				e.must(e.add(u, e.day(1, 10, 30), tp(e.day(1, 10, 30))))
+				e.must(e.add(u, e.day(1, 11, 0), tp(e.day(1, 10, 0))))
+			})
+		}, attempt{e.day(1, 10, 0), tp(e.day(1, 11, 0))}},
+		{"über Mitternacht", func(u string) { e.must(e.add(u, e.day(2, 22, 0), tp(e.day(1, 6, 0)))) }, attempt{e.day(1, 5, 0), tp(e.day(1, 7, 0))}},
+	}
+	for i, c := range cases {
+		u := e.user("cm" + string(rune('a'+i)))
+		c.setup(u)
+		checkErr := w.Check(e.ctx, e.pool, e.entry(u, c.try.s, c.try.e), Opts{})
+		tx, err := e.pool.Begin(e.ctx)
+		e.must(err)
+		_, rawErr := tx.Exec(e.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+			VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, 0)`, u, c.try.s, c.try.e)
+		_ = tx.Rollback(e.ctx)
+		if (checkErr != nil) != (rawErr != nil) {
+			t.Errorf("%s: Check = %v, Auslöser = %v", c.name, checkErr, rawErr)
+		}
+		if checkErr != nil && !database.IsRefusal(checkErr) {
+			t.Errorf("%s: Check liefert keine Ablehnung: %v", c.name, checkErr)
+		}
+	}
+}
+
+func TestAfterWriteCalled(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	type call struct {
+		uid      string
+		from, to time.Time
+	}
+	var calls []call
+	w.SetAfterWrite(func(ctx context.Context, tx pgx.Tx, uid string, from, to time.Time) error {
+		calls = append(calls, call{uid, from, to})
+		return nil
+	})
+	u := e.user("aw")
+	run := func(fn func(tx pgx.Tx) error) []call {
+		calls = nil
+		e.must(w.InTx(e.ctx, fn))
+		return calls
+	}
+	one := func(name string, cs []call, from, to time.Time) {
+		t.Helper()
+		if len(cs) != 1 {
+			t.Fatalf("%s: %d Aufrufe", name, len(cs))
+		}
+		if cs[0].uid != u || cs[0].from.After(from) || cs[0].to.Before(to) {
+			t.Errorf("%s: %+v, erwartet Zeitraum mindestens %v bis %v", name, cs[0], from, to)
+		}
+	}
+
+	var id string
+	cs := run(func(tx pgx.Tx) error {
+		res, err := w.Create(e.ctx, tx, e.entry(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))), Opts{})
+		id = res.ID
+		return err
+	})
+	one("Create", cs, e.day(1, 10, 0), e.day(1, 11, 0))
+
+	cs = run(func(tx pgx.Tx) error {
+		_, err := w.Change(e.ctx, tx, id, u, Change{StartedAt: e.day(1, 10, 30), EndedAt: tp(e.day(1, 12, 0))}, Opts{})
+		return err
+	})
+	one("Change", cs, e.day(1, 10, 0), e.day(1, 12, 0))
+
+	var runID string
+	run(func(tx pgx.Tx) error {
+		res, err := w.Create(e.ctx, tx, e.entry(u, e.day(1, 13, 0), nil), Opts{})
+		runID = res.ID
+		return err
+	})
+	cs = run(func(tx pgx.Tx) error {
+		_, err := w.Stop(e.ctx, tx, runID, u, e.day(1, 14, 0))
+		return err
+	})
+	one("Stop", cs, e.day(1, 13, 0), e.day(1, 14, 0))
+
+	cs = run(func(tx pgx.Tx) error {
+		_, err := w.Delete(e.ctx, tx, id, u)
+		return err
+	})
+	one("Delete", cs, e.day(1, 10, 30), e.day(1, 12, 0))
+
+	var pid string
+	run(func(tx pgx.Tx) error {
+		en := e.entry(u, e.day(1, 15, 0), tp(e.day(1, 16, 0)))
+		en.Pending = true
+		res, err := w.Create(e.ctx, tx, en, Opts{})
+		pid = res.ID
+		return err
+	})
+	cs = run(func(tx pgx.Tx) error { return w.Confirm(e.ctx, tx, pid, u) })
+	one("Confirm", cs, e.day(1, 15, 0), e.day(1, 16, 0))
+	if e.row(pid).pending {
+		t.Error("Confirm hat pending nicht gelöscht")
+	}
+
+	// ohne Haken
+	w2 := e.writer()
+	u2 := e.user("aw2")
+	if _, err := e.create(w2, e.entry(u2, e.day(1, 10, 0), tp(e.day(1, 11, 0))), Opts{}); err != nil {
+		t.Errorf("ohne Haken: %v", err)
+	}
+}
+
+func TestOwnerGuard(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	owner, other := e.user("og-o"), e.user("og-x")
+	e.must(e.add(owner, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, owner).Scan(&id))
+	e.must(func() error {
+		_, err := e.pool.Exec(e.ctx, `UPDATE time_entries SET pending = true WHERE id = $1::uuid`, id)
+		return err
+	}())
+	txt := "fremd"
+	ops := map[string]func(tx pgx.Tx) error{
+		"Change": func(tx pgx.Tx) error {
+			_, err := w.Change(e.ctx, tx, id, other, Change{StartedAt: e.day(1, 10, 0), EndedAt: tp(e.day(1, 11, 30)), Description: &txt}, Opts{})
+			return err
+		},
+		"Stop": func(tx pgx.Tx) error { _, err := w.Stop(e.ctx, tx, id, other, e.day(1, 11, 0)); return err },
+		"Delete": func(tx pgx.Tx) error {
+			_, err := w.Delete(e.ctx, tx, id, other)
+			return err
+		},
+		"Confirm": func(tx pgx.Tx) error { return w.Confirm(e.ctx, tx, id, other) },
+	}
+	for name, op := range ops {
+		if err := w.InTx(e.ctx, op); !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s: %v, erwartet ErrNotFound", name, err)
+		}
+	}
+	r := e.row(id)
+	if r.desc != "" || r.end == nil || !r.end.Equal(e.day(1, 11, 0)) || !r.pending {
+		t.Errorf("Zeile verändert: %+v", r)
+	}
+	// owner "" = jede Person
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error { return w.Confirm(e.ctx, tx, id, "") }))
+	if e.row(id).pending {
+		t.Error("Confirm mit leerem owner hat nicht bestätigt")
+	}
+}
+
+func TestSetAttrs(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("attrs")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	e.must(SetActivity(e.ctx, e.pool, id, ""))
+	e.must(SetInfra(e.ctx, e.pool, id, ""))
+}
+
+func TestReopen(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("reopen")
+	end := e.day(1, 11, 0)
+	e.must(e.add(u, e.day(1, 10, 0), &end))
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&id))
+	// falsches Ende: nichts geschieht
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error { return w.Reopen(e.ctx, tx, id, e.day(1, 11, 30), nil) }))
+	if e.row(id).end == nil {
+		t.Error("falsches Ende darf nicht öffnen")
+	}
+	e.must(w.InTx(e.ctx, func(tx pgx.Tx) error { return w.Reopen(e.ctx, tx, id, end, nil) }))
+	if r := e.row(id); r.end != nil || r.dur != nil {
+		t.Errorf("nicht geöffnet: %+v", r)
+	}
+}
