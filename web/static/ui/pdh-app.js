@@ -802,11 +802,22 @@ function pdhLoggedOut(url) {
 }
 // Abgelaufene Anmeldung erkannt (Umleitung oder 401 mit diesem Grund): keine Abfragen im Hintergrund mehr –
 // höchstens eine je Minute als Probe –, bis eine Anfrage gelingt, die nach dem Erkennen gestartet wurde.
-// Eine ältere, die erst danach zurückkommt, zählt nicht. pdhReqSeq nummeriert die Anfragen.
-let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhProbeAt = 0;
+// Eine ältere, die erst danach zurückkommt, zählt nicht. pdhReqSeq nummeriert die Anfragen, pdhOkSeq ist die
+// jüngste gelungene. Ebenso zählt die Abmeldung einer älteren Anfrage nicht mehr, wenn schon eine neuere
+// gelungen ist: Sie sperrt nicht, verschiebt die Probe nicht und wird nicht gemeldet.
+// Rückgabe: true = diese Abmeldung gilt (dann melden).
+let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhOkSeq = 0, pdhProbeAt = 0;
 function pdhAuthSeen(seq, gone, ok) {
-  if(gone) { pdhAuthGone = true; pdhGoneSeq = pdhReqSeq; pdhProbeAt = Date.now(); }
-  else if(ok && seq > pdhGoneSeq) pdhAuthGone = false;
+  if(gone) {
+    if(seq && seq < pdhOkSeq) return false;
+    pdhAuthGone = true; pdhGoneSeq = pdhReqSeq; pdhProbeAt = Date.now();
+    return true;
+  }
+  if(ok) {
+    if(seq > pdhOkSeq) pdhOkSeq = seq;
+    if(seq > pdhGoneSeq) pdhAuthGone = false;
+  }
+  return false;
 }
 // pdhGone401: eine direkte 401, deren Grund die abgelaufene Anmeldung ist (nicht z. B. „Bitte RFID-Karte scannen“)
 function pdhGone401(status, type, text, head) {
@@ -1094,14 +1105,14 @@ if(pdhNativeFetch) {
       const response = await pdhNativeFetch(input, init);
       const head = response.headers.get('X-PDH-Error');
       const gone = response.redirected && pdhLoggedOut(response.url);
-      pdhAuthSeen(seq, gone, response.ok);
-      if(gone) pdhShowRefusal(401);
+      const counts = pdhAuthSeen(seq, gone, response.ok);
+      if(gone) { if(counts) pdhShowRefusal(401); /* sonst alt: eine neuere Anfrage ist schon gelungen */ }
       else if(response.ok && !head) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');
       else {
         // meldet der Aufrufer selbst schneller etwas, bleibt seine Meldung stehen
         const said = pdhStatus.said, type = response.headers.get('content-type');
         pdhReadSome(response).then(text => {
-          if(pdhGone401(response.status, type, text, head)) pdhAuthSeen(seq, true, false);
+          if(pdhGone401(response.status, type, text, head) && !pdhAuthSeen(seq, true, false)) return; // alte Abmeldung
           if(pdhStatus.said === said) pdhShowRefusal(response.status, type, text, head, response.status === 409 && response.headers.get('X-PDH-Spiegel'));
         });
       }
@@ -1142,8 +1153,10 @@ document.body.addEventListener('htmx:beforeSwap', (event) => {
 });
 document.body.addEventListener('htmx:afterRequest', (event) => {
   const xhr = event.detail && event.detail.xhr, head = xhr && xhr.getResponseHeader('X-PDH-Error');
-  if(xhr) pdhAuthSeen(xhr.pdhSeq || 0, pdhLoggedOut(xhr.responseURL) || pdhGone401(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head), xhr.status >= 200 && xhr.status < 400);
-  if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
+  const gone = !!xhr && (pdhLoggedOut(xhr.responseURL) || pdhGone401(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head));
+  const counts = !!xhr && pdhAuthSeen(xhr.pdhSeq || 0, gone, xhr.status >= 200 && xhr.status < 400);
+  if(gone && !counts) { /* alte Abmeldung: eine neuere Anfrage ist schon gelungen – nichts melden */ }
+  else if(xhr && xhr.status === 403 && event.detail.elt && event.detail.elt.hasAttribute && event.detail.elt.hasAttribute('data-quiet-denied')) { /* leise: Status anderer Anfragen nicht anfassen */ }
   else if(xhr && pdhLoggedOut(xhr.responseURL)) pdhShowRefusal(401);
   else if(xhr && (xhr.status >= 400 || head)) pdhShowRefusal(xhr.status, xhr.getResponseHeader('Content-Type'), xhr.responseText, head, xhr.status === 409 && xhr.getResponseHeader('X-PDH-Spiegel'));
   else if(!pdhHtmxQuiet(event)) setGlobalStatus('ok', 'Fertig', 100, 'Keine Fehler');

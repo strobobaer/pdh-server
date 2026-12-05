@@ -150,6 +150,20 @@ const cases = {
       p.fire('htmx:afterRequest', { xhr: oldX, elt: {} }); eq('ältere htmx-Antwort', ask(p, poll('every 30s')), true);
       await send(p, res(200, '{}', JS)); eq('neue Anfrage gelingt', ask(p, poll('every 30s')), false);
     }
+    // eine ältere Abmeldung (Umleitung oder 401, auch erst nach dem Lesen des Textes erkannt), die nach einer
+    // gelungenen neueren Anfrage eintrifft, sperrt nicht und meldet nichts
+    {
+      const p = load(), oldX = Object.assign(xhr(200, '<html>', HT), { responseURL: 'https://pdh.example/global/' });
+      p.fire('htmx:beforeRequest', { elt: {}, xhr: oldX, requestConfig: { verb: 'get' } }); htmx(p, xhr(200, '<div>', HT)); const seen = p.see();
+      p.fire('htmx:afterRequest', { xhr: oldX, elt: {} }); eq('alte htmx-Umleitung sperrt nicht', ask(p, poll('every 30s')), false); eq('alte htmx-Umleitung meldet nichts', p.see(), seen);
+      const oldY = xhr(401, '<html>', HT); p.fire('htmx:beforeRequest', { elt: {}, xhr: oldY, requestConfig: { verb: 'get' } }); htmx(p, xhr(200, '<div>', HT));
+      p.fire('htmx:afterRequest', { xhr: oldY, elt: {} }); eq('alte htmx-401 sperrt nicht', ask(p, poll('every 30s')), false); eq('alte htmx-401 meldet nichts', p.see(), seen);
+      for (const [what, late] of [['fetch-401', () => res(401, '{"error":"ungültiger token"}', JS)], ['fetch-Umleitung', () => moved('/global/')]]) {
+        const q = load(); let answer; q.next = () => new Promise(ok => { answer = ok; }); const old = q.window.fetch('/alt', { method: 'POST' }); await settle();
+        await send(q, res(200, '{}', JS)); const before = q.see(); answer(late()); await old; await settle();
+        eq('alte ' + what + ' sperrt nicht', ask(q, poll('every 30s')), false); eq('alte ' + what + ' meldet nichts', q.see(), before);
+      }
+    }
     // nach einer neuen Anmeldung in einem anderen Tab erholen sich die Kacheln: höchstens einmal je Minute fragt eine durch
     {
       const real = Date.now; let now = 1e12; Date.now = () => now;
