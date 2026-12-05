@@ -83,12 +83,34 @@ func fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrStepGone):
 		response.Error(w, http.StatusConflict, ErrStepGone.Error())
 		return
+	case errors.Is(err, ErrTaskClosed):
+		response.Error(w, http.StatusConflict, ErrTaskClosed.Error())
+		return
+	}
+	var conflict *StepConflict
+	if errors.As(err, &conflict) {
+		WriteStepConflict(w, conflict.Error(), conflict)
+		return
 	}
 	if IsInputError(err) {
 		response.Error(w, http.StatusBadRequest, InputMessage(err))
 		return
 	}
 	response.Fail(w, http.StatusInternalServerError, err)
+}
+
+// WriteStepConflict: 409 {"success":false,"conflict":true,"error":<Satz>,"data":<jetziger Punkt>} – der Punkt wurde
+// inzwischen mit einem anderen Wert gespeichert (Schnittstelle und Assistent; msg ist der Satz in der Sprache
+// der Person).
+func WriteStepConflict(w http.ResponseWriter, msg string, c *StepConflict) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusConflict)
+	_ = json.NewEncoder(w).Encode(struct {
+		Success  bool      `json:"success"`
+		Conflict bool      `json:"conflict"`
+		Error    string    `json:"error"`
+		Data     *TaskStep `json:"data"`
+	}{false, true, msg, c.Current})
 }
 
 // ── Plaene ──
@@ -277,14 +299,16 @@ func (h *Handler) GetSteps(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) SaveStep(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Value string `json:"value"`
-		Done  bool   `json:"done"`
+		Value   string `json:"value"`
+		Done    bool   `json:"done"`
+		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht; fehlt er, wird ohne Prüfung gespeichert
 	}
 	if !decode(r, &in) {
 		response.Error(w, 400, "ungültige eingabe")
 		return
 	}
-	s, err := h.svc.SaveStep(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "stepID"), in.Value, in.Done, uid(r))
+	s, err := h.svc.SaveStepWith(r.Context(), StepSave{TaskID: chi.URLParam(r, "id"), StepRef: chi.URLParam(r, "stepID"),
+		Value: in.Value, Done: in.Done, UserID: uid(r), Version: in.Version})
 	if err != nil {
 		fail(w, err)
 		return

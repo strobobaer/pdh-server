@@ -277,6 +277,7 @@ func TestEnsureStepsTouchedStable(t *testing.T) {
 			if how == "Haken" {
 				_, err := e.repo.SaveStep(e.ctx, task, first[0].ID, "", true, e.user)
 				e.must(err)
+				first = e.rows(task) // der Haken zählt die Version hoch – verglichen wird der Stand danach
 			} else {
 				_, err := e.pool.Exec(e.ctx, `INSERT INTO attachments (ref_type, ref_id, filename, filepath, mimetype, created_by)
 					VALUES ($1, $2::uuid, 'f.jpg', 'maint_check_result/x/f.jpg', 'image/jpeg', $3::uuid)`, RefChecklistResultImage, first[0].ID, e.user)
@@ -558,7 +559,10 @@ func TestEnsureStepsLegacyDoubleBlock(t *testing.T) {
 			sort_order, label, item_type, value, done) VALUES ($1::uuid, $2::uuid, $3::uuid, 'alt', 3001, 'Lesbar', 'checkbox', 'erledigt', true)`,
 		task, tplT, itemsT[0])
 	e.must(err)
-	e.fillAll(task)
+	// Altbestand: beide Blöcke schon ausgefüllt (direkt, denn seit Aufgabe 4 gleicht jedes Speichern zuerst ab
+	// und führte den noch leeren Plan-Punkt mit dem alten zusammen)
+	_, err = e.pool.Exec(e.ctx, `UPDATE maintenance_task_steps SET value='erledigt', done=true WHERE task_id=$1::uuid`, task)
+	e.must(err)
 	before := e.rows(task)
 	if len(before) != 3 {
 		t.Fatalf("Altbestand: %d Punkte, erwartet 3", len(before))

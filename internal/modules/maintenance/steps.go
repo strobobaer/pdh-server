@@ -308,8 +308,8 @@ func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) (
 	rows, err := q.Query(ctx, `SELECT s.id::text, s.task_id::text, COALESCE(s.plan_checklist_id::text,''), COALESCE(s.template_id::text,''),
 			COALESCE(s.template_item_id::text,''), s.checklist_name, COALESCE(s.station_infra_id::text,''), s.station_name, s.sort_order, s.label, s.description, s.item_type, s.required,
 			s.unit, s.target_value::float8, s.min_value::float8, s.max_value::float8, s.value, s.done, s.in_range, s.checked_at,
-			COALESCE(TRIM(u.first_name||' '||u.last_name),'')
-		FROM maintenance_task_steps s LEFT JOIN users u ON u.id = s.checked_by
+			COALESCE(TRIM(u.first_name||' '||u.last_name),''), s.version, COALESCE(TRIM(ub.first_name||' '||ub.last_name),'')
+		FROM maintenance_task_steps s LEFT JOIN users u ON u.id = s.checked_by LEFT JOIN users ub ON ub.id = s.updated_by
 		WHERE s.task_id=$1::uuid ORDER BY s.sort_order, s.label`, taskID)
 	if err != nil {
 		return nil, err
@@ -322,7 +322,7 @@ func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) (
 		if err := rows.Scan(&s.ID, &s.TaskID, &s.PlanChecklistID, &s.TemplateID, &s.TemplateItemID, &s.ChecklistName,
 			&s.StationInfraID, &s.StationName, &s.SortOrder,
 			&s.Label, &s.Description, &s.ItemType, &s.Required, &s.Unit, &s.TargetValue, &s.MinValue, &s.MaxValue,
-			&s.Value, &s.Done, &s.InRange, &s.CheckedAt, &s.CheckedBy); err != nil {
+			&s.Value, &s.Done, &s.InRange, &s.CheckedAt, &s.CheckedBy, &s.Version, &s.UpdatedBy); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -564,6 +564,7 @@ func (r *Repository) resolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref s
 }
 
 // ResolveStep: ResolveStepTx in eigener Transaktion (der Abgleich wird dabei gespeichert).
+// Zum Schreiben eines Punkts nicht verwenden – SaveStepTx und PhotoStepTx lösen in ihrer Transaktion auf.
 func (r *Repository) ResolveStep(ctx context.Context, taskID, ref string) (string, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -577,23 +578,147 @@ func (r *Repository) ResolveStep(ctx context.Context, taskID, ref string) (strin
 	return id, tx.Commit(ctx)
 }
 
-// SaveStep: Wert eines Schritts speichern (Zahl pruefen, Min/Max bewerten).
-// Leerer Wert / nicht abgehakt setzt den Schritt zurueck. stepID ist eine gespeicherte Kennung
-// (Vorschau-Kennungen löst Service.SaveStep vorher über ResolveStep auf).
-func (r *Repository) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {
-	if !uuidRe.MatchString(stepID) {
-		return nil, ErrStepNotFound
+// ── Speichern mit Prüfung je Punkt ───────────────────────────
+
+// ErrTaskClosed: Der Auftrag ist abgeschlossen (oder übersprungen, archiviert) – Punkte und Fotos werden nicht
+// mehr gespeichert (→ 409, wie „Fertig“ an einem abgeschlossenen Vorgang). Satz wie im Assistenten.
+var ErrTaskClosed = errors.New("Der Vorgang ist bereits abgeschlossen.")
+
+// StepSave: ein Punkt, wie ihn Assistent, Leitstand, App oder Schnittstelle speichern.
+type StepSave struct {
+	TaskID, StepRef, Value string // StepRef: gespeicherte Kennung, Vorschau-Kennung oder Alias
+	Done                   bool
+	UserID                 string
+	Version                *int // Stand, auf dem die Eingabe beruht; nil = ohne Prüfung (ältere App, /api/v1)
+}
+
+// StepConflict: der Punkt wurde inzwischen mit einem anderen Wert gespeichert.
+type StepConflict struct {
+	Current *TaskStep // jetziger Stand samt Version
+	By      string    // Name (updated_by, sonst checked_by)
+	At      time.Time // updated_at
+}
+
+// Value: der jetzige Wert zum Anzeigen – Messwert mit Einheit, Abhaken „erledigt“; leer = zurückgesetzt.
+func (e *StepConflict) Value() string {
+	if e.Current == nil {
+		return ""
 	}
-	var typ string
+	v := e.Current.Value
+	if e.Current.ItemType == "checkbox" {
+		v = ""
+		if e.Current.Done {
+			v = "erledigt"
+		}
+	} else if v != "" && e.Current.ItemType == "number" && e.Current.Unit != "" {
+		v += " " + e.Current.Unit
+	}
+	return v
+}
+
+// Error: „Inzwischen von <By> erfasst: <Wert> (<HH:MM>).“ – zurückgesetzt bzw. ohne Namen in eigener Form.
+// Die Weboberfläche übersetzt dieselben Sätze (stepConflictText in internal/web).
+func (e *StepConflict) Error() string {
+	at, v := e.At.In(time.Local).Format("15:04"), e.Value()
+	switch {
+	case v == "" && e.By != "":
+		return fmt.Sprintf("Inzwischen von %s zurückgesetzt (%s).", e.By, at)
+	case v == "":
+		return fmt.Sprintf("Inzwischen zurückgesetzt (%s).", at)
+	case e.By != "":
+		return fmt.Sprintf("Inzwischen von %s erfasst: %s (%s).", e.By, v, at)
+	}
+	return fmt.Sprintf("Inzwischen erfasst: %s (%s).", v, at)
+}
+
+// taskWritableTx: Der Auftrag nimmt noch Punkte an (offen, nicht archiviert). Hält seine Zeile bis zum Ende der
+// Transaktion (FOR SHARE): Ein gleichzeitiges „Fertig“ wartet, bis der Punkt gespeichert ist, und sieht ihn.
+// Aufrufer halten LockTask (Reihenfolge: Sperre des Auftrags, dann seine Zeile, dann der Punkt).
+func taskWritableTx(ctx context.Context, tx pgx.Tx, taskID string) error {
+	if !uuidRe.MatchString(strings.TrimSpace(taskID)) {
+		return ErrStepNotFound
+	}
+	var status string
+	var archived bool
+	err := tx.QueryRow(ctx, `SELECT status::text, archived_at IS NOT NULL FROM maintenance_tasks WHERE id = $1::uuid FOR SHARE`, taskID).
+		Scan(&status, &archived)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrStepNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if archived || status == string(TaskDone) || status == string(TaskSkipped) {
+		return ErrTaskClosed
+	}
+	return nil
+}
+
+// PhotoStepTx: Kennung (oder Vorschau-Kennung, Alias) eines Punkts, an den in tx ein Foto kommt – unter
+// LockTask, nur an einem offenen Auftrag, mit gehaltener Zeile des Punkts. Der Aufrufer schreibt das Foto in
+// derselben Transaktion; scheitert es, legt der Rollback auch die Liste nicht an. Ein Foto ändert die Version
+// nicht (es wird angehängt, nie ersetzt).
+func (r *Repository) PhotoStepTx(ctx context.Context, tx pgx.Tx, taskID, ref string) (string, error) {
+	if err := LockTask(ctx, tx, taskID); err != nil {
+		return "", err
+	}
+	if err := taskWritableTx(ctx, tx, taskID); err != nil {
+		return "", err
+	}
+	id, _, err := r.resolveStepTx(ctx, tx, taskID, ref)
+	if err != nil {
+		return "", err
+	}
+	tag, err := tx.Exec(ctx, `SELECT 1 FROM maintenance_task_steps WHERE id = $1::uuid AND task_id = $2::uuid FOR SHARE`, id, taskID)
+	if err != nil {
+		return "", err
+	}
+	if tag.RowsAffected() != 1 {
+		return "", ErrStepNotFound
+	}
+	return id, nil
+}
+
+// SaveStepTx speichert einen Punkt in tx: Sperre des Auftrags (LockTask), Auftrag noch offen, Kennung auflösen
+// (legt beim ersten Punkt die Liste an), Zeile FOR UPDATE, Wert wie bisher normalisieren (Abhaken →
+// „erledigt“, Zahl prüfen, Min/Max bewerten). Leerer Wert bzw. nicht abgehakt setzt zurück – auch das ist ein
+// Wert.
+//
+// Prüfung des Stands: Derselbe Wert wie gespeichert gilt immer (nichts wird geschrieben). Ein anderer Wert ist
+// ein *StepConflict, wenn die Eingabe auf einem alten Stand beruht:
+//   - Version gesetzt und ungleich der gespeicherten;
+//   - Vorschau-Kennung ohne Version: Sie meint „noch nie ausgefüllt“ (Version 0) – war ein anderes Gerät
+//     schneller, gibt es keinen stillen Überschreiber;
+//   - Kennung über einen Alias (weggefallener Doppelpunkt): Die Person hat einen anderen Punkt gesehen; mit
+//     Version immer, ohne Version (ältere App) nur, wenn der verbleibende Punkt schon einen Wert trägt.
+//
+// Sonst UPDATE mit version + 1 und updated_by. Fehler: ErrStepNotFound, ErrStepGone, ErrTaskClosed,
+// *StepConflict, Eingabefehler – der Aufrufer rollt dann zurück (die Liste entsteht nicht).
+func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*TaskStep, error) {
+	if err := LockTask(ctx, tx, in.TaskID); err != nil {
+		return nil, err
+	}
+	if err := taskWritableTx(ctx, tx, in.TaskID); err != nil {
+		return nil, err
+	}
+	_, _, isRef := ParseStepRef(strings.TrimSpace(in.StepRef))
+	id, viaAlias, err := r.resolveStepTx(ctx, tx, in.TaskID, in.StepRef)
+	if err != nil {
+		return nil, err
+	}
+	var typ, cur string
+	var curDone bool
+	var version int
 	var min, max *float64
-	if err := r.db.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8 FROM maintenance_task_steps
-		WHERE id=$1::uuid AND task_id=$2::uuid`, stepID, taskID).Scan(&typ, &min, &max); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8, value, done, version
+		FROM maintenance_task_steps WHERE id=$1::uuid AND task_id=$2::uuid FOR UPDATE`, id, in.TaskID).
+		Scan(&typ, &min, &max, &cur, &curDone, &version); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrStepNotFound
 		}
 		return nil, err
 	}
-	value = strings.TrimSpace(value)
+	value, done := strings.TrimSpace(in.Value), in.Done
 	if len([]rune(value)) > 4000 {
 		return nil, inputErr("Text zu lang")
 	}
@@ -612,21 +737,88 @@ func (r *Repository) SaveStep(ctx context.Context, taskID, stepID, value string,
 		}
 		inRange = MeasureInRange(value, min, max)
 	}
-	if _, err := r.db.Exec(ctx, `UPDATE maintenance_task_steps SET value=$3, done=$4, in_range=$5,
-			checked_by=CASE WHEN $4 THEN NULLIF($6,'')::uuid ELSE NULL END, checked_at=CASE WHEN $4 THEN NOW() ELSE NULL END, updated_at=NOW()
-		WHERE id=$1::uuid AND task_id=$2::uuid`, stepID, taskID, value, done, inRange, userID); err != nil {
+	if value == cur && done == curDone { // derselbe Wert: gilt, nichts schreiben
+		return r.stepTx(ctx, tx, in.TaskID, id)
+	}
+	base := in.Version
+	if isRef && base == nil {
+		base = new(int) // Vorschau-Kennung: gesehen wurde „noch nie ausgefüllt“
+	}
+	stale := false
+	switch {
+	case viaAlias:
+		stale = base != nil || cur != "" || curDone
+	case base != nil:
+		stale = *base != version
+	}
+	if stale {
+		return nil, r.conflictTx(ctx, tx, in.TaskID, id)
+	}
+	tag, err := tx.Exec(ctx, `UPDATE maintenance_task_steps SET value=$3, done=$4, in_range=$5,
+			checked_by=CASE WHEN $4 THEN NULLIF($6,'')::uuid ELSE NULL END, checked_at=CASE WHEN $4 THEN NOW() ELSE NULL END,
+			updated_by=NULLIF($6,'')::uuid, version=version+1, updated_at=NOW()
+		WHERE id=$1::uuid AND task_id=$2::uuid AND version=$7`, id, in.TaskID, value, done, inRange, in.UserID, version)
+	if err != nil {
 		return nil, err
 	}
-	steps, err := r.Steps(ctx, taskID)
+	if tag.RowsAffected() != 1 { // unter FOR UPDATE nicht zu erwarten – lieber melden als still verlieren
+		return nil, r.conflictTx(ctx, tx, in.TaskID, id)
+	}
+	return r.stepTx(ctx, tx, in.TaskID, id)
+}
+
+// stepTx: ein gespeicherter Punkt des Auftrags, gelesen in tx (mit Bildern).
+func (r *Repository) stepTx(ctx context.Context, tx pgx.Tx, taskID, id string) (*TaskStep, error) {
+	steps, err := r.stepsQ(ctx, tx, taskID)
 	if err != nil {
 		return nil, err
 	}
 	for _, s := range steps {
-		if strings.EqualFold(s.ID, stepID) {
+		if strings.EqualFold(s.ID, id) {
 			return s, nil
 		}
 	}
 	return nil, ErrStepNotFound
+}
+
+// conflictTx: der jetzige Stand des Punkts als *StepConflict (Name: wer zuletzt gespeichert hat, sonst wer
+// abgehakt hat; Zeit: letzte Änderung).
+func (r *Repository) conflictTx(ctx context.Context, tx pgx.Tx, taskID, id string) error {
+	s, err := r.stepTx(ctx, tx, taskID, id)
+	if err != nil {
+		return err
+	}
+	c := &StepConflict{Current: s, By: s.UpdatedBy}
+	if c.By == "" {
+		c.By = s.CheckedBy
+	}
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(updated_at, checked_at, created_at, NOW()) FROM maintenance_task_steps WHERE id = $1::uuid`, id).
+		Scan(&c.At); err != nil {
+		return err
+	}
+	return c
+}
+
+// SaveStep: Punkt ohne Versionsprüfung speichern (Tests, ältere Wege) – stepID ist eine gespeicherte Kennung.
+func (r *Repository) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {
+	if !uuidRe.MatchString(stepID) {
+		return nil, ErrStepNotFound
+	}
+	return r.saveStepWith(ctx, StepSave{TaskID: taskID, StepRef: stepID, Value: value, Done: done, UserID: userID})
+}
+
+// saveStepWith: SaveStepTx in eigener Transaktion; jeder Fehler rollt zurück (auch das Anlegen der Liste).
+func (r *Repository) saveStepWith(ctx context.Context, in StepSave) (*TaskStep, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	s, err := r.SaveStepTx(ctx, tx, in)
+	if err != nil {
+		return nil, err
+	}
+	return s, tx.Commit(ctx)
 }
 
 // MissingRequired: Bezeichnungen der noch offenen Pflichtpunkte.

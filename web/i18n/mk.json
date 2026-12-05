@@ -2362,5 +2362,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Изберете лице од одржување или ИТ",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID-картичката не припаѓа на активен вработен од одржување или ИТ",
  "Bitte auswählen, wer die Aktion ausführt": "Изберете кој ја извршува акцијата",
- "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда",
+ "Meinen Wert speichern": "Зачувај ја мојата вредност",
+ "Inzwischen von %s erfasst: %s (%s).": "Во меѓувреме внесено од %s: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Во меѓувреме внесено: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Во меѓувреме поништено од %s (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s)."
 }

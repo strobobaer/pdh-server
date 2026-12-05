@@ -2362,5 +2362,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Lütfen bakım veya BT biriminden bir kişi seç",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID kartı bakım veya BT biriminden aktif bir çalışana ait değil",
  "Bitte auswählen, wer die Aktion ausführt": "Lütfen işlemi kimin yaptığını seç",
- "Bitte RFID-Karte zur Bestätigung scannen": "Onaylamak için lütfen RFID kartını okut"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Onaylamak için lütfen RFID kartını okut",
+ "Meinen Wert speichern": "Benim değerimi kaydet",
+ "Inzwischen von %s erfasst: %s (%s).": "Bu arada %s tarafından girildi: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Bu arada girildi: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Bu arada %s tarafından sıfırlandı (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s)."
 }

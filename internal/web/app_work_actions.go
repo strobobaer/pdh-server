@@ -166,6 +166,17 @@ func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id strin
 		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrStepGone.Error())
 		return
 	}
+	// Punkt inzwischen mit anderem Wert gespeichert (Satz mit Name und Uhrzeit) bzw. Auftrag inzwischen
+	// abgeschlossen – vor appModuleInput, das einfache Fehler als Eingabe (422) liest
+	var conflict *maintenance.StepConflict
+	if errors.As(err, &conflict) {
+		appJSONErr(w, http.StatusConflict, "app_conflict", conflict.Error())
+		return
+	}
+	if errors.Is(err, maintenance.ErrTaskClosed) {
+		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrTaskClosed.Error())
+		return
+	}
 	if msg, ok := appModuleInput(err); ok {
 		appJSONErr(w, http.StatusUnprocessableEntity, "app_invalid_input", msg)
 		return
@@ -268,8 +279,9 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 	h.appWorkWrite(w, r, "maintenance", appOpStep, func(p appWorkPerms) bool { return p.Step },
 		func(ctx context.Context, _ completionKind, id, uid string, body []byte) error {
 			var in struct {
-				Value string `json:"value"`
-				Done  bool   `json:"done"`
+				Value   string `json:"value"`
+				Done    bool   `json:"done"`
+				Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (fehlt bei älteren Apps)
 			}
 			if err := appDecode(body, &in); err != nil {
 				return err
@@ -277,7 +289,8 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 			if h.maint == nil {
 				return errNoService
 			}
-			_, err := h.maint.SaveStep(ctx, id, stepID, in.Value, in.Done, uid)
+			_, err := h.maint.SaveStepWith(ctx, maintenance.StepSave{TaskID: id, StepRef: stepID, Value: in.Value, Done: in.Done,
+				UserID: uid, Version: in.Version})
 			if errors.Is(err, maintenance.ErrStepNotFound) {
 				return appNotFoundErr{}
 			}

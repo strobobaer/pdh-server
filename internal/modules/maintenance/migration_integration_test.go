@@ -152,6 +152,9 @@ func TestMigration101WithOldData(t *testing.T) {
 	if cTpl != lists[1].TemplateID {
 		t.Fatal("Keilriemen-Punkt nicht in die 90-Tage-Checkliste gewandert")
 	}
+	// Das Repository liest Stand und Bearbeiter der Punkte (version, updated_by) – bis dahin weiter migrieren.
+	copyMigrations(t, dir, migNumber(t, "maintenance_steps_stable"))
+	must(database.RunMigrations(ctx, pool, dir))
 	steps, err := repo.Steps(ctx, done)
 	must(err)
 	if len(steps) != 3 || steps[0].ID != resA || len(steps[0].DocImages) != 1 || steps[0].DocImages[0].ID != photo ||
@@ -171,9 +174,7 @@ func TestMigration101WithOldData(t *testing.T) {
 		t.Fatalf("Verlauf vereinheitlicht: %d", hist)
 	}
 	// offener Auftrag: heute faellig → nur „immer“ (Keilriemen erst in 80 Tagen wieder).
-	// Der Abgleich braucht die eindeutigen Indizes der Punkte – bis dahin weiter migrieren.
-	copyMigrations(t, dir, migNumber(t, "maintenance_steps_stable"))
-	must(database.RunMigrations(ctx, pool, dir))
+	// (Die eindeutigen Indizes der Punkte für den Abgleich sind oben schon mit migriert.)
 	must(repo.EnsureSteps(ctx, open))
 	openSteps, err := repo.Steps(ctx, open)
 	must(err)

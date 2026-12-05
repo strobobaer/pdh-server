@@ -247,14 +247,18 @@ func (s *Service) Steps(ctx context.Context, taskID string) ([]*TaskStep, error)
 	return s.repo.StepsView(ctx, taskID)
 }
 
-// SaveStep: stepID ist eine gespeicherte Kennung oder eine Vorschau-Kennung (StepRef); sie wird zuerst
-// aufgelöst – dabei legt der erste gespeicherte Punkt die Liste an. Die Antwort trägt die echte Kennung.
+// SaveStep: ohne Stand (Version nil) – stepID ist eine gespeicherte Kennung, eine Vorschau-Kennung (StepRef)
+// oder ein Alias. Siehe SaveStepWith.
 func (s *Service) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {
-	id, err := s.repo.ResolveStep(ctx, taskID, stepID)
-	if err != nil {
-		return nil, err
-	}
-	return s.repo.SaveStep(ctx, taskID, id, value, done, userID)
+	return s.SaveStepWith(ctx, StepSave{TaskID: taskID, StepRef: stepID, Value: value, Done: done, UserID: userID})
+}
+
+// SaveStepWith: ein Punkt in einer Transaktion – Sperre des Auftrags, Kennung auflösen (der erste gespeicherte
+// Punkt legt die Liste an), Stand prüfen, schreiben (Repository.SaveStepTx). Jeder Fehler rollt zurück, auch
+// das Anlegen der Liste. Die Antwort trägt die echte Kennung und die neue Version; ein *StepConflict den
+// jetzigen Stand.
+func (s *Service) SaveStepWith(ctx context.Context, in StepSave) (*TaskStep, error) {
+	return s.repo.saveStepWith(ctx, in)
 }
 
 // ── Abschluss ────────────────────────────────────────────────

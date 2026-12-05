@@ -1,0 +1,225 @@
+//go:build integration
+
+package maintenance
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+// numberList: Checkliste mit einem Messwert-Punkt (Einheit unit).
+func (e *syncEnv) numberList(name, unit string) (tpl, item string) {
+	e.t.Helper()
+	t, err := e.repo.CreateTemplate(e.ctx, name+" "+e.sfx, "", e.user)
+	e.must(err)
+	e.tpls = append(e.tpls, t.ID)
+	item, err = e.repo.AddTemplateItem(e.ctx, t.ID, &ChecklistItemInput{Label: "Druck", ItemType: "number", Unit: unit})
+	e.must(err)
+	return t.ID, item
+}
+
+// person: weitere Person mit Namen (räumt sich nach den Aufträgen des Tests auf).
+func (e *syncEnv) person(first, last string) string {
+	e.t.Helper()
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, department, phone)
+		VALUES ($1::text, $1::text||'@x', 'x', $2, $3, '', '') RETURNING id::text`, strings.ToLower(first)+e.sfx, first, last).Scan(&id))
+	e.t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.pool.Exec(c, `DELETE FROM maintenance_tasks WHERE infrastructure_id = $1::uuid`, e.infra)
+		_, _ = e.pool.Exec(c, `DELETE FROM users WHERE id = $1::uuid`, id)
+	})
+	return id
+}
+
+// stepState: gespeicherter Stand eines Punkts.
+type stepState struct {
+	Value     string
+	Done      bool
+	Version   int
+	UpdatedBy string
+	CheckedBy string
+}
+
+func (e *syncEnv) stepState(id string) stepState {
+	e.t.Helper()
+	var s stepState
+	e.must(e.pool.QueryRow(e.ctx, `SELECT value, done, version, COALESCE(updated_by::text,''), COALESCE(checked_by::text,'')
+		FROM maintenance_task_steps WHERE id = $1::uuid`, id).Scan(&s.Value, &s.Done, &s.Version, &s.UpdatedBy, &s.CheckedBy))
+	return s
+}
+
+func intp(v int) *int { return &v }
+
+// Version je Punkt: wer auf einem alten Stand einen anderen Wert speichert, bekommt den jetzigen Stand
+// samt Name und Zeit zurück; nichts wird still überschrieben.
+func TestSaveStepVersionConflict(t *testing.T) {
+	e := newSyncEnv(t)
+	eva := e.person("Eva", "Muster")
+	tpl, item := e.numberList("Druckprüfung", "bar")
+	_, task := e.plan("Version", false, []PlanChecklistInput{{TemplateID: tpl}})
+	view, err := e.svc.Steps(e.ctx, task)
+	e.must(err)
+	if len(view) != 1 || !isStepRef(view[0].ID) || view[0].Version != 0 || view[0].TemplateItemID != item {
+		t.Fatalf("Vorschau: %s", dumpSteps(view))
+	}
+	ref := view[0].ID
+
+	// 1. Version 0 → Version 1 (über die Vorschau-Kennung, legt die Liste an)
+	s, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: ref, Value: "12,4", UserID: eva, Version: intp(0)})
+	e.must(err)
+	id := s.ID
+	if isStepRef(id) || s.Version != 1 || s.Value != "12,4" || s.UpdatedBy != "Eva Muster" {
+		t.Fatalf("erstes Speichern: %+v", *s)
+	}
+
+	// 2. Version 0, anderer Wert → Konflikt mit Wert, Name und Zeit; Zeile unverändert
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "11", UserID: e.user, Version: intp(0)})
+	var c *StepConflict
+	if !errors.As(err, &c) {
+		t.Fatalf("veraltete Version: %v", err)
+	}
+	if c.Current == nil || c.Current.Value != "12,4" || c.Current.Version != 1 || c.Current.ID != id || c.By != "Eva Muster" ||
+		time.Since(c.At) > time.Minute || time.Since(c.At) < -time.Minute {
+		t.Fatalf("Konflikt: %+v (%+v)", c, c.Current)
+	}
+	if want := "Inzwischen von Eva Muster erfasst: 12,4 bar (" + c.At.In(time.Local).Format("15:04") + ")."; c.Error() != want {
+		t.Fatalf("Satz: %q, erwartet %q", c.Error(), want)
+	}
+	if st := e.stepState(id); st.Value != "12,4" || st.Version != 1 || st.UpdatedBy != eva {
+		t.Fatalf("nach dem Konflikt: %+v", st)
+	}
+
+	// 3. Version 0, gleicher Wert → kein Fehler, nichts geschrieben
+	s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: " 12,4 ", UserID: e.user, Version: intp(0)})
+	e.must(err)
+	if s.Version != 1 || e.stepState(id).UpdatedBy != eva {
+		t.Fatalf("gleicher Wert: %+v / %+v", *s, e.stepState(id))
+	}
+
+	// 4. ohne Version (ältere App, /api/v1): überschreibt wie bisher
+	s, err = e.svc.SaveStep(e.ctx, task, id, "13", false, e.user)
+	e.must(err)
+	if s.Version != 2 || s.Value != "13" || e.stepState(id).UpdatedBy != e.user {
+		t.Fatalf("ohne Version: %+v", *s)
+	}
+
+	// 5. Foto ändert die Version nicht
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	photoID, err := e.repo.PhotoStepTx(e.ctx, tx, task, id)
+	if err != nil || photoID != id {
+		t.Fatalf("Foto: %q %v", photoID, err)
+	}
+	_, err = tx.Exec(e.ctx, `INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by)
+		VALUES (pdh_uuid_v7(), $1, $2::uuid, 'f.png', 'x/f.png', 'image/png', 1, $3::uuid)`, RefChecklistResultImage, id, e.user)
+	e.must(err)
+	e.must(tx.Commit(e.ctx))
+	if st := e.stepState(id); st.Version != 2 {
+		t.Fatalf("Foto hat die Version geändert: %+v", st)
+	}
+
+	// 6. Zurücksetzen (leer) zählt als Wert; updated_by bleibt die Person, die zurückgesetzt hat
+	s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "", UserID: eva, Version: intp(2)})
+	e.must(err)
+	if st := e.stepState(id); s.Version != 3 || st.Value != "" || st.Done || st.UpdatedBy != eva || st.CheckedBy != "" || s.UpdatedBy != "Eva Muster" {
+		t.Fatalf("Zurücksetzen: %+v / %+v", *s, st)
+	}
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "9", UserID: e.user, Version: intp(2)})
+	if !errors.As(err, &c) || c.By != "Eva Muster" || c.Current.Version != 3 ||
+		c.Error() != "Inzwischen von Eva Muster zurückgesetzt ("+c.At.In(time.Local).Format("15:04")+")." {
+		t.Fatalf("Konflikt nach Zurücksetzen: %v", err)
+	}
+}
+
+// Vorschau-Kennung ohne Version (zweites Gerät, ältere App): Sie meint „noch nie ausgefüllt“. War ein anderes
+// Gerät schneller, ist ein anderer Wert ein Konflikt; derselbe Wert gilt.
+func TestSaveStepRefSecondDevice(t *testing.T) {
+	e := newSyncEnv(t)
+	tpl, _ := e.numberList("Zweitgerät", "bar")
+	_, task := e.plan("Zweitgerät", false, []PlanChecklistInput{{TemplateID: tpl}})
+	view, err := e.svc.Steps(e.ctx, task)
+	e.must(err)
+	ref := view[0].ID
+	first, err := e.svc.SaveStep(e.ctx, task, ref, "5", false, e.user)
+	e.must(err)
+	var c *StepConflict
+	if _, err := e.svc.SaveStep(e.ctx, task, ref, "6", false, e.user); !errors.As(err, &c) || c.Current.Value != "5" {
+		t.Fatalf("zweites Gerät, anderer Wert: %v", err)
+	}
+	s, err := e.svc.SaveStep(e.ctx, task, ref, "5", false, e.user)
+	if err != nil || s.ID != first.ID || s.Version != 1 {
+		t.Fatalf("zweites Gerät, gleicher Wert: %v %+v", err, s)
+	}
+}
+
+// Kennung über einen Alias (weggefallener Doppelpunkt): Die Person hat einen anderen Punkt gesehen – ein
+// anderer Wert ist ein Konflikt, auch wenn die mitgeschickte Version zufällig passt; derselbe Wert gilt.
+func TestSaveStepAliasConflict(t *testing.T) {
+	e := newSyncEnv(t)
+	tpl, _ := e.numberList("Alias", "bar")
+	_, task := e.plan("Alias", false, []PlanChecklistInput{{TemplateID: tpl}})
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	id := e.rows(task)[0].ID
+	var alias string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT pdh_uuid_v7()::text`).Scan(&alias))
+	e.aliasCleanup(task, alias)
+	_, err := e.pool.Exec(e.ctx, `INSERT INTO app_id_aliases (id, target_type, target_id) VALUES ($1::uuid, 'maintenance_step', $2::uuid)`, alias, id)
+	e.must(err)
+	_, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "7", UserID: e.user, Version: intp(0)})
+	e.must(err)
+
+	var c *StepConflict
+	for name, v := range map[string]*int{"Version passt zufällig": intp(1), "ohne Version": nil} {
+		if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: alias, Value: "8", UserID: e.user, Version: v}); !errors.As(err, &c) {
+			t.Fatalf("Alias, %s: %v", name, err)
+		}
+	}
+	if st := e.stepState(id); st.Value != "7" || st.Version != 1 {
+		t.Fatalf("Punkt nach dem Alias: %+v", st)
+	}
+	s, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: alias, Value: "7", UserID: e.user, Version: intp(0)})
+	if err != nil || s.ID != id {
+		t.Fatalf("Alias, gleicher Wert: %v %+v", err, s)
+	}
+}
+
+// Abgeschlossener Auftrag: Speichern und Foto werden abgelehnt (auch über die Vorschau-Kennung, nicht
+// „Checkliste geändert“); abgewiesene Versuche legen die Liste nicht an.
+func TestSaveStepClosedAndRejectedLeaveNoList(t *testing.T) {
+	e := newSyncEnv(t)
+	tpl, _ := e.numberList("Zu", "bar")
+	_, closed := e.plan("Zu", false, []PlanChecklistInput{{TemplateID: tpl}})
+	view, err := e.svc.Steps(e.ctx, closed)
+	e.must(err)
+	ref := view[0].ID
+	_, err = e.pool.Exec(e.ctx, `UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, closed)
+	e.must(err)
+	if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: closed, StepRef: ref, Value: "1", UserID: e.user, Version: intp(0)}); !errors.Is(err, ErrTaskClosed) {
+		t.Fatalf("abgeschlossen, Speichern: %v", err)
+	}
+	tx, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	_, err = e.repo.PhotoStepTx(e.ctx, tx, closed, ref)
+	_ = tx.Rollback(e.ctx)
+	if !errors.Is(err, ErrTaskClosed) {
+		t.Fatalf("abgeschlossen, Foto: %v", err)
+	}
+	if n := e.rowCount(closed); n != 0 {
+		t.Fatalf("abgeschlossen: %d Punkte angelegt", n)
+	}
+
+	tpl2, _ := e.numberList("Offen", "bar")
+	_, open := e.plan("Offen", false, []PlanChecklistInput{{TemplateID: tpl2}})
+	view, err = e.svc.Steps(e.ctx, open)
+	e.must(err)
+	if _, err := e.svc.SaveStep(e.ctx, open, view[0].ID, "abc", false, e.user); !IsInputError(err) {
+		t.Fatalf("keine Zahl: %v", err)
+	}
+	if n := e.rowCount(open); n != 0 {
+		t.Fatalf("abgewiesener Versuch hat %d Punkte angelegt", n)
+	}
+}
