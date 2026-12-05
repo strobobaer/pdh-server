@@ -236,7 +236,7 @@ var gID = `/` + uuidRe
 const gateEverywhere = "@überall"
 
 const (
-	gAny  = `(?:/.*)?$`
+	gAny  = `(?s:/.*)?$`
 	gEnd  = `/?$`
 	apiV1 = `^/api/v1`
 	wPost = "POST"
@@ -311,7 +311,7 @@ var gateRules = []gateRule{
 	// ── Berechnete Werte (calc_values.go): lesen und Formel prüfen wie Import ansehen, schreiben wie Verbindung bearbeiten; Abteilung der Anlage im Handler ──
 	gr("GET", "import.read", "", false, `^/import/calc(?:/inputs)?$`),
 	gr(wPost, "import.read", "", false, `^/import/calc/check$`),
-	gr(wPost, "import.write", "", false, `^/import/calc/values(?:/.*)?$`),
+	gr(wPost, "import.write", "", false, `^/import/calc/values(?s:/.*)?$`),
 	// ── Explorer: Testschreiben/Senden wie Verbindung bearbeiten (Erkunden selbst: import/export.execute im Handler) ──
 	gr(wPost, "import.write", "", false, `^/import/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
 	gr(wPost, "export.write", "", false, `^/export/connections`+gID+`/explorer/(?:mqtt/publish|opcua/write|modbus/write)$`),
@@ -347,7 +347,7 @@ var gateRules = []gateRule{
 	gr(wPost, "maintenance.edit", "", false, `^/maintenance/visits`+gID+`/(?:move|staff|reset)$`), // Plan-Recht prüft visitGuard
 	gr(wPost, "maintenance.edit", "maintenance_task", true, `^/maintenance/tasks`+gID+`/(?:start-web|edit-web)$`),
 	gr(wAll, "maintenance.edit", "maintenance_plan", false, apiV1+`/maintenance/plans`+gID+gAny), // wie der Plan-Editor: Abteilung des Plans
-	gr(wAll, "maintenance.edit", "", false, apiV1+`/maintenance/(?:plans|checklists|checklist-items)(?:/.*)?$`),
+	gr(wAll, "maintenance.edit", "", false, apiV1+`/maintenance/(?:plans|checklists|checklist-items)(?s:/.*)?$`),
 	gr(wPost, "maintenance.edit", "", false, apiV1+`/maintenance/tasks(?:/generate)?/?$`),
 	gr(wPost, "maintenance.complete", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/complete$`),
 	gr(wAll, "maintenance.edit", "maintenance_task", true, apiV1+`/maintenance/tasks`+gID+`/(?:due-date|start|steps|checklists|actions)`+gAny),
@@ -373,14 +373,14 @@ var gateRules = []gateRule{
 	gr(wPost, permITCategories, "", false, `^/it/categories(?:/[a-z0-9-]+(?:/active)?)?$`),
 	// ── Lager und Lagerorte (Stammdaten) ──
 	gr(wPost, "inventory.create", "", false, `^(?:/api/v1)?/inventory/?$`),
-	gr(wPost, "inventory.edit", "", false, apiV1+`/inventory/(?:fields|field-sets)(?:/.*)?$`),
+	gr(wPost, "inventory.edit", "", false, apiV1+`/inventory/(?:fields|field-sets)(?s:/.*)?$`),
 	gr(wPost, "inventory.edit", "part", false, apiV1+`/inventory`+gID+`(?:/field-sets?|/fields)?/?$`),
 	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/book/?$`),
 	gr(wPost, "inventory.book", "", false, `^/inventory/transfer/?$`), // Umbuchen: je Position und Ort prüft der Handler
 	// Inventur: anlegen, zählen, ergänzen, abbrechen und buchen; Orte, Zeilen und inventory.correct
 	// prüft der Handler (stock_rights.go). Lesen (GET) prüft er ebenso – diese Sperre lässt GET durch.
-	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?:/.*)?$`),
-	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?:/.*)?$`), // Seiten (stock_stocktake.go)
+	gr(wPost, "inventory.book", "", false, apiV1+`/inventory/stocktake(?s:/.*)?$`),
+	gr(wPost, "inventory.book", "", false, `^/inventory/stocktake(?s:/.*)?$`), // Seiten (stock_stocktake.go)
 	// Lagerorte anlegen über die Schnittstelle: Unterort mit inventory.create in der Abteilung des
 	// Elternknotens (wie StorageAddChild); oberster Ort entsteht dort immer ohne Abteilung → Recht
 	// überall. In der Oberfläche prüfen die Handler selbst (Meldung im Formular statt JSON).
@@ -403,7 +403,7 @@ var gateRules = []gateRule{
 	gr("POST DELETE", permCostCenters, "", false, apiV1+`/costcenters/[^/]+/?$`),
 	// ── Schichten über die Schnittstelle (Abwesenheit beantragen prüft der Handler) ──
 	gr(wPost, "absences.approve", "", false, apiV1+`/shifts/absences/[^/]+/approve$`),
-	gr(wAll, "shifts.edit", "", false, apiV1+`/shifts/(?:models|assign|patterns|plans|teams)(?:/.*)?$`),
+	gr(wAll, "shifts.edit", "", false, apiV1+`/shifts/(?:models|assign|patterns|plans|teams)(?s:/.*)?$`),
 	// ── Energiedaten: Messstellen anlegen und ändern mit energy.edit (Anlage bzw. Datensatz prüft der Handler) ──
 	gr(wPost, permEnergyEdit, "", false, `^/energy/meters/save-web$`),
 	gr(wPost, permEnergyThresholds, meterRef, false, `^/energy/meters`+gID+`/thresholds/save-web$`),
@@ -444,7 +444,7 @@ var gateRules = []gateRule{
 	gr(wPost, "setup.reopen", setupRef, false, `^/records/setup`+gID+`/reopen$`),
 	gr(wPost, "downtime.reopen", "downtime", false, `^/records/downtime`+gID+`/reopen$`),
 	// ── Beteiligte, Gruppe, Archiv an beliebigen Vorgängen ──
-	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?:/.*)?$`),
+	gr(wPost, "edit", "*", true, `^/records/([a-z_]+)`+gID+`/(?:people|group|parties)(?s:/.*)?$`),
 	// Maßnahmen-Baustein: wie die Schnittstelle …/actions (Bearbeiten des Moduls, Beteiligte dürfen)
 	// ── KI-Zugang: je Art des Vorschlags eine Route mit ihrem Recht – Feldsatz anlegen (mcp_fieldsets.go),
 	// Zuordnungsliste eines Abgleichs übernehmen (mcp_syncmap_page.go). Die Handler lehnen die andere Art
@@ -466,6 +466,10 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 		}
 		g, perm, refType, id, hit := matchGate(r.Method, r.URL.Path)
 		if !hit {
+			if !apiV1WriteOpen(r.Method, r.URL.Path) { // Schnittstelle: ohne Regel nur die genannten offenen Wege
+				uuidPathNotFound(w, r)
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
 		}

@@ -161,8 +161,8 @@ func TestAPIV1AttachmentsNeedRecordRight(t *testing.T) {
 	const id = "01900000-0000-7000-8000-00000000aaaa"
 	e.want("eigenes Ticket", e.upload("ticket", ticket, tech, e.roleTech), http.StatusCreated)
 	e.want("unbekannte Art", e.upload("irgendwas", id, tech, e.roleTech), http.StatusBadRequest)
-	e.want("Kennung ist keine UUID", e.upload("ticket", "keine-kennung", tech, e.roleTech), http.StatusBadRequest)
-	e.want("Pfad in der Art", e.upload("..%2F..%2Fweb", id, tech, e.roleTech), http.StatusBadRequest)
+	e.want("Kennung ist keine UUID", e.upload("ticket", "keine-kennung", tech, e.roleTech), http.StatusNotFound)
+	e.want("Pfad in der Art", e.upload("..%2F..%2Fweb", id, tech, e.roleTech), http.StatusNotFound)
 	for _, kind := range []string{refPurchase, "ms_document", "business_partner", "inventory", "storage", "maint_check_item", "help", setupRef} {
 		e.want(kind+" ohne Recht", e.upload(kind, id, tech, e.roleTech), http.StatusForbidden)
 		e.want(kind+" Datensatzbild ohne Recht", e.call("POST", "/attachments/"+kind+"/"+id+"/"+id+"/record-image", tech, e.roleTech, ""), http.StatusForbidden)

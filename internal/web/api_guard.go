@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -20,7 +21,7 @@ import (
 // Schnittstelle /api/v1: Was die Oberfläche nur mit einem Recht anbietet, verlangt dasselbe Recht
 // auch dort. Die Regeln je Weg stehen in gateRules (perm_gate.go); hier stehen die Prüfungen, die
 // den Inhalt der Anfrage oder den Datensatz brauchen. Jeder schreibende Weg hat eine Regel oder
-// einen begründeten Eintrag in apiV1OpenWrites (api_v1_routes_test.go).
+// einen begründeten Eintrag in apiV1OpenWrites (TestAPIV1WritesAreGuarded).
 
 // GuardAPI hängt die Prüfer in die Module ein (main.go, vor Routes()). Ohne sie lehnen die Module ab.
 func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timetracking.Handler, a *attachments.Handler) {
@@ -199,6 +200,82 @@ func (h *Handler) apiAttachmentWrite(r *http.Request, refType, refID string) (in
 		return http.StatusForbidden, apiNoPerm
 	}
 	return 0, ""
+}
+
+// apiV1OpenWrites: schreibende Wege der Schnittstelle ohne Regel in gateRules – mit dem Grund, warum
+// sie keine brauchen. Neue Wege gehören in gateRules; hierher nur, wenn der Handler selbst prüft oder
+// die Oberfläche den Weg allen Angemeldeten anbietet. Was weder hier noch in gateRules passt, weist
+// PermissionGateMiddleware mit 404 ab (apiV1WriteOpen) – auch jede andere Schreibweise eines Wegs.
+var apiV1OpenWrites = map[string]string{
+	"POST /users/login": "Anmeldung, öffentlich",
+
+	// Melden und Mitreden steht in der Oberfläche jedem offen; fremde Abteilungen sperrt APIDepartmentScope
+	"POST /faults":                "Störung melden: jede angemeldete Person",
+	"POST /tickets":               "Ticket melden: jede angemeldete Person",
+	"POST /tickets/{id}/comments": "Ticket kommentieren: jeder, der es sieht",
+	"POST /faults/{id}/chat":      "Frage an den Copilot zur Störung (wie /faults/{id}/chat-web): ändert keinen Datensatz",
+	"POST /costcenters":           "Auswahl „Kostenstelle“ (cost_center_picker.gohtml) bietet „Neu“ auf allen Formularen jedem an",
+
+	// Material am Vorgang: eigene Regel mit Person, Sicht, Zustand und Lagerort (record_material.go); ohne sie 503
+	"POST /tickets/{id}/pending-parts":                          "PendingPartAllowed",
+	"DELETE /tickets/{id}/pending-parts/{partItemID}":           "PendingPartAllowed",
+	"POST /faults/{id}/pending-parts":                           "PendingPartAllowed",
+	"DELETE /faults/{id}/pending-parts/{partItemID}":            "PendingPartAllowed",
+	"POST /tasks/{id}/pending-parts":                            "PendingPartAllowed",
+	"DELETE /tasks/{id}/pending-parts/{partItemID}":             "PendingPartAllowed",
+	"POST /maintenance/tasks/{id}/pending-parts":                "PendingPartAllowed",
+	"DELETE /maintenance/tasks/{id}/pending-parts/{partItemID}": "PendingPartAllowed",
+
+	// Eigene Zeiten, Anhänge und Abwesenheiten
+	"POST /time":                          "eigene Zeit starten",
+	"POST /time/{id}/stop":                "nur eigene Zeit (user_id in der Abfrage)",
+	"DELETE /time/{id}":                   "eigene Zeit; fremde nur mit Recht in der Abteilung der Buchung (DeleteOtherAllowed)",
+	"POST /shifts/absences":               "eigene mit absences.request, fremde mit absences.approve – prüft der Handler",
+	"POST /attachments/{refType}/{refID}": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
+	"POST /attachments/{refType}/{refID}/{id}/record-image": "Recht je Art des Datensatzes (WriteAllowed, api_guard.go)",
+	"DELETE /attachments/{id}":                              "nur selbst hochgeladene Dateien (created_by in der Abfrage)",
+
+	// Add-ins: nur die Rolle admin (middleware.RequireRole), kein eigenes Recht
+	"POST /addins":           "RequireRole(admin)",
+	"POST /addins/{id}":      "RequireRole(admin)",
+	"POST /addins/{id}/test": "RequireRole(admin)",
+	"DELETE /addins/{id}":    "RequireRole(admin)",
+
+	// Altes Checklisten-Modul: UNGESCHÜTZT, wird in einem eigenen Paket entfernt bzw. geschützt
+	"POST /checklists":                   "offen – eigenes Paket",
+	"POST /checklists/task/{taskID}/log": "offen – eigenes Paket",
+}
+
+// apiV1OpenRes: apiV1OpenWrites als Muster; Platzhalter sind Kennungen in der üblichen Schreibweise,
+// refType die Art eines Datensatzes.
+var apiV1OpenRes = sync.OnceValue(func() map[string][]*regexp.Regexp {
+	out := map[string][]*regexp.Regexp{}
+	param := regexp.MustCompile(`\{[^}]+\}`)
+	for key := range apiV1OpenWrites {
+		method, pattern, _ := strings.Cut(key, " ")
+		re := param.ReplaceAllStringFunc(pattern, func(p string) string {
+			if p == "{refType}" {
+				return `[a-z_]+`
+			}
+			return uuidRe
+		})
+		out[method] = append(out[method], regexp.MustCompile(`^/api/v1`+re+`/?$`))
+	}
+	return out
+})
+
+// apiV1WriteOpen: schreibender Aufruf ohne Regel – steht sein Weg in apiV1OpenWrites? Wege außerhalb
+// der Schnittstelle prüft diese Funktion nicht.
+func apiV1WriteOpen(method, path string) bool {
+	if path != "/api/v1" && !strings.HasPrefix(path, "/api/v1/") {
+		return true
+	}
+	for _, re := range apiV1OpenRes()[method] {
+		if re.MatchString(path) {
+			return true
+		}
+	}
+	return false
 }
 
 // ── Konto hinter einem Token ─────────────────────────────────
