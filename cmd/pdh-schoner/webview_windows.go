@@ -60,6 +60,7 @@ const (
 	wvAddScriptOnCreated    = 27
 	wvExecuteScript         = 29
 	wvReload                = 31
+	wvPostWebMessageAsJSON  = 32
 	wvAddWebMessage         = 34
 	wvAddNewWindow          = 44
 	wvAddResourceRequested  = 55
@@ -71,6 +72,7 @@ const (
 	// ICoreWebView2Controller (…2 ab 26, …3 ab 28, …4 ab 36)
 	ctlPutIsVisible     = 4
 	ctlPutBounds        = 6
+	ctlMoveFocus        = 12
 	ctlClose            = 24
 	ctlGetCoreWebView2  = 25
 	ctl2PutBackground   = 27
@@ -242,6 +244,8 @@ type view struct {
 	allow   *allowList
 	onEnd   func(string)
 	onNav   func(ok bool, webErr, status int, blocked bool) // Ergebnis der Navigationen zur Folienseite (optional)
+	script  string                                          // Seitenskript für jedes Dokument ("": wakeScript)
+	onText  func(string)                                    // Nachrichten der Seite (Einstellungsdialog); nil: nur "ende"
 	started time.Time
 
 	ctrl    *comObj // ICoreWebView2Controller
@@ -278,6 +282,17 @@ type view struct {
 // Netzschranke der Umgebung (aus allow) schickt alles außer eigenem Server und erlaubten Quellen ins Leere.
 // Nur unter amd64 (Festlegung 14: RECT und die übrigen Werte sind nur dort geprüft übergeben).
 func newView(hwnd uintptr, dataDir string, allow *allowList, onEnd func(string)) (*view, error) {
+	return newViewWith(&view{hwnd: hwnd, allow: allow, onEnd: onEnd}, dataDir)
+}
+
+// newDialogView legt die Ansicht des Einstellungsdialogs an: Umgebung ohne erreichbares Ziel (allow == nil, wie die
+// Ersatzseite vor der Anmeldung), Seitenskript nur mit der Netzsperre (ohne „Ende bei Eingabe“), Nachrichten der
+// Seite gehen als Text an onText (dort durch parseDialogMessage).
+func newDialogView(hwnd uintptr, dataDir string, onText func(string)) (*view, error) {
+	return newViewWith(&view{hwnd: hwnd, script: dialogScript, onText: onText}, dataDir)
+}
+
+func newViewWith(v *view, dataDir string) (*view, error) {
 	if runtime.GOARCH != "amd64" {
 		logf("WebView2 nur unter amd64 (hier %s)", runtime.GOARCH)
 		return nil, errNoWebView
@@ -285,11 +300,11 @@ func newView(hwnd uintptr, dataDir string, allow *allowList, onEnd func(string))
 	if dataDir == "" {
 		return nil, errNoWebView
 	}
-	e, err := ensureEnv(dataDir, allow)
+	e, err := ensureEnv(dataDir, v.allow)
 	if err != nil {
 		return nil, err
 	}
-	v := &view{hwnd: hwnd, env: e, allow: allow, onEnd: onEnd, started: time.Now(), cancelled: map[uint64]bool{}}
+	v.env, v.started, v.cancelled = e, time.Now(), map[uint64]bool{}
 	if e.env != nil {
 		v.createController()
 	} else {
@@ -470,7 +485,14 @@ func (v *view) setup() error {
 		logf("WebView2 ohne Ereignis Herunterladen (Downloads außerhalb der Sperrliste bekommen trotzdem 403)")
 	}
 	noop := newHandler(func(uintptr, *comObj) uintptr { return 0 })
-	if err := v.wv.callStrings(wvAddScriptOnCreated, []string{wakeScript}, noop.ptr()); err != nil {
+	script := v.script
+	if script == "" {
+		script = wakeScript
+	}
+	if err := v.wv.callStrings(wvAddScriptOnCreated, []string{script}, noop.ptr()); err != nil {
+		if v.onText != nil {
+			return fmt.Errorf("Seitenskript nicht gesetzt: %v", err) // Dialog: ohne Netzsperre nie anzeigen
+		}
 		logf("Seitenskript für Eingaben: %v", err)
 	}
 	w2 := v.wv.query(&iidWebView2_2)
@@ -561,6 +583,12 @@ func (v *view) onNewWindow(args *comObj) {
 }
 
 func (v *view) onMessage(args *comObj) {
+	if v.onText != nil {
+		if s, err := args.getString(msgTryGetString); err == nil {
+			v.onText(s) // nur über parseDialogMessage weiter
+		}
+		return
+	}
 	if s, err := args.getString(msgTryGetString); err == nil && s == "ende" && v.onEnd != nil {
 		v.onEnd("Eingabe in der Seite")
 	}
@@ -792,6 +820,36 @@ func (v *view) showHTML(h string) {
 	if err := v.wv.callStrings(wvNavigateToString, []string{h}); err != nil {
 		v.expectHTML = false
 		logf("Ersatzseite: %v", err)
+	}
+}
+
+// postJSON schickt der Seite eine Nachricht (JSON, PostWebMessageAsJson); vor der Bereitschaft geht sie verloren –
+// die Seite trägt ihren Anfangszustand selbst.
+func (v *view) postJSON(js string) {
+	if !v.ready || v.failed || v.closed || v.wv == nil {
+		return
+	}
+	if err := v.wv.callStrings(wvPostWebMessageAsJSON, []string{js}); err != nil {
+		logf("Nachricht an die Seite: %v", err)
+	}
+}
+
+// moveFocus gibt der Seite den Tastaturfokus (COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC).
+func (v *view) moveFocus() {
+	if v.ready && !v.failed && !v.closed && v.ctrl != nil {
+		v.ctrl.call(ctlMoveFocus, 0)
+	}
+}
+
+// releaseEnvs gibt alle Umgebungen frei (danach endet der Browserprozess und gibt den Profilordner frei); nur, wenn
+// keine Ansicht mehr offen ist.
+func releaseEnvs() {
+	for k, e := range wvEnvs {
+		if e.env != nil {
+			e.env.release()
+			e.env = nil
+		}
+		delete(wvEnvs, k)
 	}
 }
 

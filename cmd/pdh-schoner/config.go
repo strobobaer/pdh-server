@@ -21,6 +21,8 @@ type config struct {
 	Secret   []byte `json:"secret"` // mit DPAPI (Benutzer) geschützt
 	Name     string `json:"name"`
 	MainOnly bool   `json:"nur_hauptbildschirm"`
+	Profile  string `json:"profil,omitempty"`       // Profil bei der Kopplung (nur für die Anzeige im Dialog)
+	PairedAt string `json:"gekoppelt_am,omitempty"` // Zeitpunkt der Kopplung (RFC 3339, nur für die Anzeige)
 	// kein Feld für http: das entscheidet allein laborBuild (Entscheidung 3)
 }
 
@@ -36,13 +38,18 @@ type policy struct {
 	MainOnly     bool
 }
 
+// localAppData ist %LOCALAPPDATA% (über Windows selbst, wenn die Variable fehlt); leer, wenn unbekannt.
+// Nie %APPDATA% (Roaming): das wandert bei servergespeicherten Profilen auf andere PCs (Festlegung 4).
+func localAppData() string {
+	if base := os.Getenv("LOCALAPPDATA"); base != "" {
+		return base
+	}
+	return localAppDataFallback()
+}
+
 // configDir ist %LOCALAPPDATA%\PDH\Bildschirmschoner; leer, wenn kein Benutzerordner bekannt ist.
 func configDir() string {
-	base := os.Getenv("LOCALAPPDATA")
-	// Nie %APPDATA% (Roaming): das wandert bei servergespeicherten Profilen auf andere PCs (Festlegung 4).
-	if base == "" {
-		base = localAppDataFallback()
-	}
+	base := localAppData()
 	if base == "" {
 		return ""
 	}

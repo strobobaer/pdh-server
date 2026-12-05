@@ -2,7 +2,10 @@
 
 package main
 
-import "errors"
+import (
+	"errors"
+	"os"
+)
 
 // Auf anderen Systemen als Windows gibt es weder DPAPI noch Gruppenrichtlinien; das Programm läuft dort nicht.
 
@@ -16,3 +19,6 @@ func systemProtector() protector { return noProtector{} }
 func readPolicy() policy { return policy{} }
 
 func localAppDataFallback() string { return "" }
+
+// isReparse: außerhalb von Windows zählen nur die Modusbits (linkLike).
+func isReparse(os.FileInfo) bool { return false }

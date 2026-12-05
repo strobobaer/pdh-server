@@ -11,11 +11,11 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Die drei Aufrufarten. Aufgabe 13 ersetzt den Platzhalter für die Einstellungen.
+// Die drei Aufrufarten.
 var (
-	runShow    = showMain                            // /s
-	runPreview = previewMain                         // /p <HWND>
-	runConfig  = func(hwnd uintptr) int { return 0 } // /c
+	runShow    = showMain    // /s
+	runPreview = previewMain // /p <HWND>
+	runConfig  = configMain  // /c[:<HWND>] und ohne Argument
 )
 
 func init() {
@@ -39,12 +39,15 @@ func main() {
 		retryEvery = d // nur im Laborbau
 	}
 	m, hwnd := parseArgs(rest)
+	if exe, err := os.Executable(); err == nil {
+		cleanupLeftovers(currentPlan(exe)) // eine beim Ersetzen oder Entfernen zur Seite gelegte alte Datei (.alt)
+	}
 	switch m {
 	case modeShow:
 		os.Exit(runShow(small, limit))
 	case modePreview:
 		os.Exit(runPreview(hwnd))
 	default:
-		os.Exit(runConfig(hwnd))
+		os.Exit(runConfig(hwnd, limit))
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// Dünne Win32-Schicht für /s und /p: Fenster, Bildschirme, Zeitgeber, Eingabe, GDI-Text. Nur Lesen und eigene
+// Dünne Win32-Schicht für /s, /p und /c: Fenster, Bildschirme, Zeitgeber, Eingabe, GDI-Text. Nur Lesen und eigene
 // Fenster – keine Windows-Einstellungen (kein SystemParametersInfo, keine Registry).
 
 var (
@@ -180,11 +180,16 @@ func moduleHandle() uintptr {
 
 // registerClass meldet die Fensterklasse an (schwarzer Hintergrund, kein Zeiger).
 func registerClass(name string, proc uintptr) error {
+	bg, _, _ := procGetStockObject.Call(blackBrush)
+	return registerClassBg(name, proc, bg)
+}
+
+// registerClassBg meldet eine Fensterklasse mit eigenem Hintergrund an (Pinsel oder Systemfarbe + 1).
+func registerClassBg(name string, proc, bg uintptr) error {
 	cn, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return err
 	}
-	bg, _, _ := procGetStockObject.Call(blackBrush)
 	wc := wndClassEx{
 		Size:       uint32(unsafe.Sizeof(wndClassEx{})),
 		Style:      csHRedraw | csVRedraw,
