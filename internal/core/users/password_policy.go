@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -193,6 +194,25 @@ func (r *Repository) PasswordState(ctx context.Context, id string, p PasswordPol
 }
 
 // CheckPassword: stimmt pw mit dem gespeicherten Passwort ueberein?
+// Ein leeres pw stimmt nie ueberein.
 func CheckPassword(u *User, pw string) bool {
-	return u != nil && u.PasswordHash != "" && bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(pw)) == nil
+	return u != nil && u.PasswordHash != "" && VerifyPassword(u.PasswordHash, pw)
+}
+
+// placeholderHash: fester Hash fuer den Scheinvergleich in VerifyPassword (Kosten wie bei echten Passwoertern).
+var placeholderHash = sync.OnceValue(func() []byte {
+	h, _ := bcrypt.GenerateFromPassword([]byte("pdh-platzhalter"), bcrypt.DefaultCost)
+	return h
+})
+
+// VerifyPassword: Anmeldung mit Passwort – passt pw zum Hash? Ein leeres Passwort und ein leerer Hash
+// (Konto ohne Passwort oder unbekanntes Konto) passen nie, auch wenn frueher einmal der Hash des leeren
+// Passworts gespeichert wurde. Dann laeuft ein Vergleich gegen einen Platzhalter: Die Dauer verraet
+// nicht, ob es das Konto gibt und ob es ein Passwort hat.
+func VerifyPassword(hash, pw string) bool {
+	if hash == "" || pw == "" {
+		_ = bcrypt.CompareHashAndPassword(placeholderHash(), []byte(pw))
+		return false
+	}
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(pw)) == nil
 }

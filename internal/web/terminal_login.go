@@ -117,7 +117,7 @@ func (h *Handler) TerminalLogin(w http.ResponseWriter, r *http.Request) {
 		u, err := h.users.GetByIdentifier(r.Context(), user)
 		switch {
 		case err == nil:
-			if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(in.Password)) == nil {
+			if users.VerifyPassword(u.PasswordHash, in.Password) { // Konto ohne Passwort: nie, gleiche Dauer
 				p = u
 			}
 		default:

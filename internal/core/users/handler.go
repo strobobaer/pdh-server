@@ -3,7 +3,6 @@ package users
 import (
 	"encoding/json"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/rs/zerolog/log"
@@ -15,7 +14,21 @@ import (
 type Handler struct {
 	svc  *Service
 	rbac *rbac.Service
+
+	// Prüfer der Weboberfläche (internal/web/api_guard.go): Es gelten dieselben Regeln wie in der
+	// Benutzerverwaltung, die Person kommt aus der Datenbank, nicht aus dem Rollen-Claim des Tokens.
+	// status 0 = erlaubt, sonst Code und Text der Ablehnung. Ohne Prüfer wird abgelehnt.
+
+	// ReadAllowed: Konto id lesen (leer = Liste aller Konten).
+	ReadAllowed func(r *http.Request, id string) (status int, msg string)
+	// RegisterAllowed: Konto anlegen; prüft die Eingabe und bereinigt sie (leere Kartennummer, Leerzeichen).
+	RegisterAllowed func(r *http.Request, in *CreateUserInput) (status int, msg string)
+	// DeactivateAllowed: Konto id deaktivieren.
+	DeactivateAllowed func(r *http.Request, id string) (status int, msg string)
 }
+
+// msgNoPerm: eine Antwort für alle Ablehnungen – sie verrät nicht, ob es ein Konto gibt.
+const msgNoPerm = "keine berechtigung"
 
 func NewHandler(svc *Service, rb *rbac.Service) *Handler {
 	return &Handler{svc: svc, rbac: rb}
@@ -33,10 +46,10 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	// Geschützte Routen
 	r.Group(func(r chi.Router) {
 		r.Use(middleware.Auth(jwtSecret))
+		// Lesen: ReadAllowed (Benutzer verwalten oder das eigene Konto)
 		r.Get("/", h.List)
 		r.Get("/{id}", h.GetByID)
-		r.Post("/{id}", h.Update) // FIX: war PUT, wird von Cloudflare/Nginx blockiert
-		r.Post("/set-locksmith/{slot}", h.SetLocksmithSlot)
+		// Konten ändern geht nur in der Oberfläche (Benutzerverwaltung, Mein Konto).
 
 		// Nur mit "system.manage_users"-Berechtigung (frueher hart auf die
 		// Rolle "admin" verdrahtet - jetzt ueber die Rollen-/Berechtigungs-
@@ -49,26 +62,6 @@ func (h *Handler) Routes(jwtSecret string) chi.Router {
 	})
 
 	return r
-}
-
-func (h *Handler) SetLocksmithSlot(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		UserID string `json:"user_id"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
-		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
-		return
-	}
-	slot, err := strconv.Atoi(chi.URLParam(r, "slot"))
-	if err != nil || (slot != 1 && slot != 2) {
-		response.Error(w, http.StatusBadRequest, "ungültiger slot (nur 1 oder 2)")
-		return
-	}
-	if err := h.svc.SetLocksmithSlot(r.Context(), slot, in.UserID); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	response.JSON(w, http.StatusOK, map[string]string{"status": "gespeichert"})
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
@@ -84,7 +77,8 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	token, user, err := h.svc.Login(r.Context(), in.Email, in.Password)
 	if err != nil {
 		log.Warn().Str("bereich", "auth").Str("verfahren", "api").Str("login", in.Email).Str("ip", r.RemoteAddr).Str("grund", err.Error()).Msg("anmeldung fehlgeschlagen")
-		response.Error(w, http.StatusUnauthorized, err.Error())
+		// Eine Antwort für alle Gründe: Wer kein Konto hat, erfährt nicht, welche Namen es gibt.
+		response.Error(w, http.StatusUnauthorized, "benutzername oder passwort falsch")
 		return
 	}
 	if !user.IsSystemUser && h.svc.PasswordState(r.Context(), user.ID).Required() {
@@ -107,25 +101,44 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
-	// Die Admin-Rolle darf nur ein Administrator vergeben.
-	if actorRole, _ := r.Context().Value(middleware.RoleKey).(string); in.Role == RoleAdmin && actorRole != string(RoleAdmin) {
-		response.Error(w, http.StatusForbidden, "nur administratoren dürfen die admin-rolle vergeben")
+	if h.RegisterAllowed == nil {
+		response.Error(w, http.StatusForbidden, msgNoPerm)
+		return
+	}
+	if code, msg := h.RegisterAllowed(r, &in); code != 0 {
+		response.Error(w, code, msg)
 		return
 	}
 
 	user, err := h.svc.Register(r.Context(), &in)
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		response.Fail(w, http.StatusBadRequest, err) // z. B. Kennwort entspricht nicht der Richtlinie
 		return
 	}
 
 	response.JSON(w, http.StatusCreated, user)
 }
 
+// readable beantwortet die Anfrage selbst, wenn die Person das Konto (leer = alle) nicht lesen darf.
+func (h *Handler) readable(w http.ResponseWriter, r *http.Request, id string) bool {
+	code, msg := http.StatusForbidden, msgNoPerm
+	if h.ReadAllowed != nil {
+		code, msg = h.ReadAllowed(r, id)
+	}
+	if code != 0 {
+		response.Error(w, code, msg)
+		return false
+	}
+	return true
+}
+
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
+	if !h.readable(w, r, "") {
+		return
+	}
 	users, err := h.svc.List(r.Context())
 	if err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, users)
@@ -133,6 +146,9 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if !h.readable(w, r, id) {
+		return
+	}
 	user, err := h.svc.GetByID(r.Context(), id)
 	if err != nil {
 		response.Error(w, http.StatusNotFound, "benutzer nicht gefunden")
@@ -141,25 +157,18 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 	response.JSON(w, http.StatusOK, user)
 }
 
-func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	var u User
-	if err := json.NewDecoder(r.Body).Decode(&u); err != nil {
-		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
-		return
-	}
-	u.ID = id
-	if err := h.svc.Update(r.Context(), &u); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	response.JSON(w, http.StatusOK, u)
-}
-
 func (h *Handler) Deactivate(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if h.DeactivateAllowed == nil {
+		response.Error(w, http.StatusForbidden, msgNoPerm)
+		return
+	}
+	if code, msg := h.DeactivateAllowed(r, id); code != 0 {
+		response.Error(w, code, msg)
+		return
+	}
 	if err := h.svc.Deactivate(r.Context(), id); err != nil {
-		response.Error(w, http.StatusInternalServerError, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, http.StatusOK, map[string]string{"status": "deaktiviert"})
