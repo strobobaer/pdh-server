@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/listsort"
@@ -408,11 +409,12 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 			released_by = CASE WHEN $16::bool THEN NULL ELSE released_by END,
 			released_at = CASE WHEN $16::bool THEN NULL ELSE released_at END,
 			updated_at = NOW()
-			WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $18`,
+			WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $18
+			AND NOT (kind = 'specification' AND status IN ('released', 'accepted', 'superseded'))`,
 			oid, infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes,
 			in.version, nullID(in.partnerID), string(detailsJSON), kindChanged, newStatus, oldKind)
 		if err == nil && tag.RowsAffected() == 0 {
-			back(errors.New("Der Eintrag wurde inzwischen geändert – bitte neu laden"))
+			back(h.obligationLockedErr(ctx, oid))
 			return
 		}
 	}
@@ -454,20 +456,33 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	ctx := r.Context()
 	var months int
 	var title string
+	var tx pgx.Tx
 	if err == nil {
-		if h.db.QueryRow(ctx, `SELECT interval_months, title FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3`, oid, infraID, kind).Scan(&months, &title) != nil {
-			err = errObligationNotFound
+		// Status und Schreiben in einer Transaktion: eine gleichzeitige Ersetzung wird nicht überschrieben.
+		var dbe error
+		if tx, dbe = h.db.Begin(ctx); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else {
+			defer tx.Rollback(ctx)
+			var status string
+			if tx.QueryRow(ctx, `SELECT interval_months, title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&months, &title, &status) != nil {
+				err = errObligationNotFound
+			} else if status == "superseded" {
+				err = errObligationSuperseded
+			}
 		}
 	}
 	if err == nil {
-		if _, dbe := h.db.Exec(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid)`,
+		if _, dbe := tx.Exec(ctx, `INSERT INTO infra_obligation_log (obligation_id, done_on, result, note, done_by) VALUES ($1::uuid, $2, $3, $4, $5::uuid)`,
 			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)); dbe != nil {
 			err = obligationPlainErr(dbe)
 		}
 	}
 	if err == nil {
-		if _, dbe := h.db.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
+		if _, dbe := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
 			oid, *done, obligationNextDue(*done, months)); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else if dbe = tx.Commit(ctx); dbe != nil {
 			err = obligationPlainErr(dbe)
 		}
 	}

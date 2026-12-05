@@ -283,11 +283,11 @@ func TestObligationSpecStatus(t *testing.T) {
 	if s, _, _, by := row(spec); s != "released" || by == nil || *by != uEdit {
 		t.Errorf("nach Freigabe: Status %q, released_by %v", s, by)
 	}
-	if em, _ := e.post(uObl, base+"/"+spec, obForm("specification", "SS-PH2"+e.sfx, "version", "1.1")); em != "" {
-		t.Fatalf("ändern: %s", em)
+	if em, _ := e.post(uObl, base+"/"+spec, obForm("specification", "SS-PH2"+e.sfx, "version", "1.1")); em == "" {
+		t.Errorf("freigegebenes Pflichtenheft änderbar")
 	}
-	if s, _, ver, by := row(spec); s != "released" || ver != "1.1" || by == nil {
-		t.Errorf("Ändern: Status %q, Fassung %q, released_by %v – Status muss bleiben", s, ver, by)
+	if s, _, ver, by := row(spec); s != "released" || ver != "1.0" || by == nil {
+		t.Errorf("Sperre: Status %q, Fassung %q, released_by %v – nichts darf sich ändern", s, ver, by)
 	}
 	if em, _ := e.post(uEdit, st, url.Values{"status": {"accepted"}}); em != "" {
 		t.Errorf("abnehmen: %s", em)
@@ -306,7 +306,6 @@ func TestObligationSpecStatus(t *testing.T) {
 	}
 
 	// Art wechseln: weg vom Pflichtenheft → Status leer; hin zum Pflichtenheft → Entwurf
-	e.post(uEdit, st, url.Values{"status": {"released"}})
 	if em, _ := e.post(uEdit, base+"/"+spec, obForm("inspection", "SS-PH3"+e.sfx)); em != "" {
 		t.Fatalf("Art wechseln: %s", em)
 	}
@@ -415,5 +414,77 @@ func TestObligationNewVersionOnce(t *testing.T) {
 	}
 	if n := e.count(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, infra); n != 2 {
 		t.Errorf("Zeilen nach zweitem Versuch: %d", n)
+	}
+}
+
+func TestObligationSpecLocked(t *testing.T) {
+	e := newObEnv(t)
+	infra := e.infra("SL-Anlage", "", "")
+	uObl := e.user("sla", "viewer", false)
+	uEdit := e.user("sle", "viewer", false)
+	e.grant(uObl, "infrastructure.obligations", "", true)
+	e.grant(uEdit, "infrastructure.edit", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	base := "/infrastructure/" + infra + "/obligations/"
+	title := func(id string) string { return e.id(`SELECT title FROM infra_obligations WHERE id = $1::uuid`, id) }
+	logs := func(id string) int {
+		return e.count(`SELECT count(*) FROM infra_obligation_log WHERE obligation_id = $1::uuid`, id)
+	}
+
+	// freigegeben und abgenommen: ändern abgelehnt, erledigen erlaubt
+	for _, st := range []string{"released", "accepted"} {
+		id := e.obligation(infra, "specification", "SL-"+st, st)
+		if em, _ := e.post(uObl, base+id, obForm("specification", "SL-neu"+e.sfx)); !strings.Contains(em, "lassen sich nicht ändern") {
+			t.Errorf("%s ändern: erwartet Sperre, bekam %q", st, em)
+		}
+		if title(id) != "SL-"+st+e.sfx {
+			t.Errorf("%s: Zeile nach Ablehnung verändert: %q", st, title(id))
+		}
+		if em, _ := e.post(uObl, base+id+"/done", url.Values{"done_on": {"2020-01-01"}}); em != "" {
+			t.Errorf("%s erledigen: abgelehnt: %s", st, em)
+		}
+		if logs(id) != 1 {
+			t.Errorf("%s: Nachweis fehlt", st)
+		}
+	}
+
+	// zurück auf Entwurf: ändern wieder erlaubt
+	id := e.obligation(infra, "specification", "SL-r", "released")
+	if em, _ := e.post(uEdit, base+id+"/status", url.Values{"status": {"draft"}}); em != "" {
+		t.Fatalf("zurück auf Entwurf: %s", em)
+	}
+	if em, _ := e.post(uObl, base+id, obForm("specification", "SL-r2"+e.sfx)); em != "" {
+		t.Errorf("Entwurf ändern abgelehnt: %s", em)
+	}
+
+	// ersetzt: nur lesen
+	sup := e.obligation(infra, "specification", "SL-s", "superseded")
+	for name, p := range map[string]struct {
+		u, path string
+		form    url.Values
+	}{
+		"ändern":  {uEdit, base + sup, obForm("specification", "SL-x"+e.sfx)},
+		"erledigen": {uEdit, base + sup + "/done", url.Values{"done_on": {"2020-01-01"}}},
+		"Status":  {uEdit, base + sup + "/status", url.Values{"status": {"draft"}}},
+		"Fassung": {uEdit, base + sup + "/new-version", url.Values{"version": {"9"}}},
+	} {
+		if em, _ := e.post(p.u, p.path, p.form); em != errObligationSuperseded.Error() {
+			t.Errorf("ersetzt %s: erwartet %q, bekam %q", name, errObligationSuperseded.Error(), em)
+		}
+	}
+	var st string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid`, sup).Scan(&st))
+	if title(sup) != "SL-s"+e.sfx || st != "superseded" || logs(sup) != 0 {
+		t.Errorf("ersetzte Fassung verändert: %q %q %d", title(sup), st, logs(sup))
+	}
+	if n := e.count(`SELECT count(*) FROM infra_obligations WHERE infrastructure_id = $1::uuid`, infra); n != 4 {
+		t.Errorf("Zeilenzahl %d, erwartet 4", n)
+	}
+
+	// Prüfpflicht (Status leer) ist nicht betroffen
+	insp := e.obligation(infra, "inspection", "SL-i", "")
+	if em, _ := e.post(uObl, base+insp, obForm("inspection", "SL-i2"+e.sfx)); em != "" {
+		t.Errorf("Prüfpflicht ändern abgelehnt: %s", em)
 	}
 }

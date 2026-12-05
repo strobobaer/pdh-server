@@ -18,6 +18,8 @@ import (
 var (
 	errObligationDenied   = errors.New("Keine Berechtigung für diesen Eintrag")
 	errObligationNotFound = errors.New("Eintrag nicht gefunden")
+	errObligationSuperseded = errors.New("Diese Fassung wurde ersetzt und lässt sich nicht mehr ändern")
+	errObligationLocked     = errors.New("Freigegebene und abgenommene Pflichtenhefte lassen sich nicht ändern – erst auf Entwurf zurücksetzen oder eine neue Fassung anlegen")
 )
 
 // obligationRights: was die Person an einem Eintrag dieser Art darf.
@@ -146,7 +148,7 @@ func (h *Handler) InfraObligationStatusWeb(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if old == "superseded" {
-		back(errors.New("Diese Fassung wurde ersetzt – bitte neu laden"))
+		back(errObligationSuperseded)
 		return
 	}
 	uid := getUser(r).ID
@@ -207,7 +209,7 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 		return
 	}
 	if status == "superseded" {
-		back(errors.New("Diese Fassung wurde inzwischen ersetzt – bitte neu laden"))
+		back(errObligationSuperseded)
 		return
 	}
 	uid := getUser(r).ID
@@ -229,4 +231,19 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 	}
 	h.addHistory(ctx, "infrastructure", infraID, "update", "Pflichtenheft", "", version, "Neue Fassung des Pflichtenhefts: "+title, uid)
 	http.Redirect(w, r, obligationBack(infraID, "Neue Fassung "+version+" angelegt – die bisherige gilt als ersetzt", nil), http.StatusSeeOther)
+}
+
+// obligationLockedErr: warum ein Ändern keine Zeile getroffen hat (ersetzt, gesperrt oder inzwischen geändert).
+func (h *Handler) obligationLockedErr(ctx context.Context, oid string) error {
+	var kind, status string
+	if h.db.QueryRow(ctx, `SELECT kind, status FROM infra_obligations WHERE id = $1::uuid`, oid).Scan(&kind, &status) != nil {
+		return errObligationNotFound
+	}
+	switch {
+	case kind == "specification" && status == "superseded":
+		return errObligationSuperseded
+	case kind == "specification" && (status == "released" || status == "accepted"):
+		return errObligationLocked
+	}
+	return errors.New("Der Eintrag wurde inzwischen geändert – bitte neu laden")
 }
