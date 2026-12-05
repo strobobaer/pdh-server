@@ -910,7 +910,7 @@
       taste: function (u, s) {
         var run = TW.setupRunning(s), list = TW.setupButtons(s), fault = TW.setupFault(s), items = [];
         if (run) {
-          u.q(s.person ? 'Es wird gerüstet' : ''); // ohne Karte steht das Kürzelfeld dabei: der Kasten sagt es selbst, der Platz gehört den Tasten
+          u.q('Es wird gerüstet'); // am kleinen Bildschirm blendet das CSS die Frage aus, wenn das Kürzelfeld dabei ist (Platz für die Tasten)
           // eine Zeile: der Platz am kleinen Bildschirm gehört den Tasten
           u.lines([['Läuft', String(run.text || '') + (run.overrun ? ' – Höchstdauer überschritten' : '')]], 'tw-run');
           items.push({ id: 'fertig', label: 'Fertig', cls: 'here' });

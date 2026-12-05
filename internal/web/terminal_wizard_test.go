@@ -368,6 +368,53 @@ func TestTerminalWizardNoScrollCSS(t *testing.T) {
 	}
 }
 
+// Wächter (Aufgabe 7, N1 und N3): Der Platzhalter ist bei Einzeiler und Mehrzeiler durchsichtig – die Beschriftung steht sonst doppelt –
+// und erst am kleinen Bildschirm sichtbar, wo er die Beschriftung ersetzt. Dort (dieselbe Grenze) entfällt auch die Frage über dem
+// Kasten der laufenden Rüstzeit, wenn das Kürzelfeld dabei ist – an großen Terminals bleibt die Frage.
+func TestTerminalWizardSmallScreenRules(t *testing.T) {
+	terminalTemplatePath = "../../web/templates/terminal.gohtml"
+	b, err := os.ReadFile(terminalTemplatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(b)
+	i, j := strings.Index(s, "/* tw: Assistent */"), strings.Index(s, "/* tw: Ende */")
+	if i < 0 || j < i {
+		t.Fatal("CSS-Block fehlt")
+	}
+	css := s[i:j]
+	for _, want := range []string{".tw-field input::placeholder,.tw-field textarea::placeholder{color:transparent}"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("Platzhalter nicht für beide Felder durchsichtig: %q fehlt", want)
+		}
+	}
+	m := regexp.MustCompile(`@media \(max-width:480px\) and \(max-height:640px\)\{([^\r\n]*)\}\r?\n`).FindStringSubmatch(css)
+	if m == nil {
+		t.Fatal("Regelblock für den kleinen Bildschirm fehlt")
+	}
+	for _, want := range []string{
+		".tw-field:has(input) label,.tw-field:has(textarea) label{display:none}",
+		".tw-field input::placeholder,.tw-field textarea::placeholder{color:var(--muted)}",
+		".tw-mid:has(.tw-run):has(.tw-field) .tw-q{display:none}",
+	} {
+		if !strings.Contains(m[1], want) {
+			t.Errorf("am kleinen Bildschirm fehlt %q", want)
+		}
+	}
+	// außerhalb dieser Grenze wird die Frage nirgends ausgeblendet
+	if rest := strings.Replace(css, m[0], "", 1); strings.Contains(rest, ".tw-q{display:none") || strings.Contains(rest, ".tw-q{visibility:hidden") {
+		t.Error("die Frage wird auch an großen Terminals ausgeblendet")
+	}
+	// das Skript setzt die Frage über dem Kasten immer (auch ohne Karte)
+	js, err := os.ReadFile(wizScriptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(js), "u.q(s.person ? 'Es wird gerüstet' : '')") {
+		t.Error("die Frage der laufenden Rüstzeit hängt wieder an der Karte")
+	}
+}
+
 // terminal.js: Haken für den Assistenten – Kartenwechsel lädt dort nicht neu, Anmeldeteil meldet sich, Rückkehrzeit aus data-idle.
 func TestTerminalScriptWizardHooks(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "terminal.js"))

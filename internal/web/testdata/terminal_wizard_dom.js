@@ -1047,7 +1047,7 @@ const cases = {
     const btns = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
     const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: false } } });
     await tick();
-    eq('Frage ohne Karte (der Kasten sagt es selbst, Platz für die Tasten)', p.q(), '');
+    eq('Frage auch ohne Karte (am kleinen Bildschirm blendet sie das CSS aus, nicht das Skript)', p.q(), 'Es wird gerüstet');
     eq('Kasten', p.text('.tw-run').indexOf('Formatwechsel seit 14:02') >= 0 && p.text('.tw-run').indexOf('Höchstdauer') < 0, true);
     eq('Fertig und Tasten', p.tiles().join('|'), 'Fertig|Formatwechselläuft|Werkzeugwechsel');
     eq('laufende Taste gesperrt', p.tile('Formatwechsel').disabled, true);

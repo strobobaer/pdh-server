@@ -470,8 +470,8 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-field input,.tw-field textarea{min-height:64px;padding:.4em .8em;border-radius:14px;border:2px solid var(--border);background:var(--bg2);color:var(--text);font:inherit;-webkit-user-select:text;user-select:text}
 .tw-field input:focus,.tw-field textarea:focus{border-color:var(--accent);outline:none}
 .tw-field textarea{flex:1;min-height:96px;resize:none}
-.tw-field input::placeholder{color:transparent}
-@media (max-width:480px) and (max-height:640px){.tw-field:has(input) label{display:none}.tw-field input::placeholder{color:var(--muted)}}
+.tw-field input::placeholder,.tw-field textarea::placeholder{color:transparent}
+@media (max-width:480px) and (max-height:640px){.tw-field:has(input) label,.tw-field:has(textarea) label{display:none}.tw-field input::placeholder,.tw-field textarea::placeholder{color:var(--muted)}.tw-mid:has(.tw-run):has(.tw-field) .tw-q{display:none}}
 .tw-sum{display:flex;flex-direction:column;gap:6px}
 .tw-sum div{display:flex;gap:12px}
 .tw-sum b{min-width:7em;color:var(--muted);font-weight:400}
