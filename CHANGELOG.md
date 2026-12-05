@@ -15,9 +15,6 @@ im Kapitel „Versionen & Updates“ an.
 ### Neu
 - Wurde ein Prüfpunkt einer Wartung inzwischen anders gespeichert, zeigt das PDH den gespeicherten Wert und fragt, welcher gilt.
 
-### Geändert
-- Werte und Fotos an Prüfpunkten lassen sich bei einer erledigten Wartung bis zum Archivieren weiter nachtragen, bei einer archivierten erst nach dem Zurückholen.
-
 ### Behoben
 - Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
 - Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
