@@ -175,10 +175,14 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	e.grant(lead, "timetracking.view_all", deptA, true)
 	boss := e.user("btbo", role, false)
 	e.grant(boss, "timetracking.view_all", "", true)
+	// läuft seit drei Tagen: eigene Person in B – bei Person B überschnitte sie sich mit deren
+	// späteren Buchungen (Zeit 1 lehnt das ab)
+	ownerC := e.user("btoc", role, false)
+	e.exec(`UPDATE users SET department_id = $2::uuid WHERE id = $1::uuid`, ownerC, deptB)
 	e.warm()
 	t.Cleanup(func() {
 		bg := context.Background()
-		ids := []string{ownerA, ownerB, lead, boss}
+		ids := []string{ownerA, ownerB, ownerC, lead, boss}
 		_, _ = e.pool.Exec(bg, `UPDATE users SET manager_id = NULL WHERE id = ANY($1::uuid[])`, ids)
 		_, _ = e.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = ANY($1::uuid[])`, ids)
 		_, _ = e.pool.Exec(bg, `DELETE FROM work_sessions WHERE user_id = ANY($1::uuid[])`, ids)
@@ -193,7 +197,7 @@ func TestBausteinListeTimeScope(t *testing.T) {
 	onB := entry(ownerA, infraB, "1 hour", false, false)
 	freeA := entry(ownerA, "", "2 hours", false, true) // ohne Anlage: Person in A; unbestätigt
 	freeB := entry(ownerB, "", "2 hours", false, false)
-	runB := entry(ownerB, infraB, "80 hours", true, false) // läuft seit drei Tagen (vor dem Zeitraum)
+	runB := entry(ownerC, infraB, "80 hours", true, false) // läuft seit drei Tagen (vor dem Zeitraum)
 	oldA := entry(ownerB, infraA, "20 days", false, false)
 	// vergessene Arbeit vom Terminal (Person in A, ohne Anlage)
 	e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at, ended_at, forgotten)
