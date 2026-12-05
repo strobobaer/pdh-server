@@ -2063,13 +2063,14 @@ und 3 drückt bis auf Weiteres der Anwender.
     Infrastruktur als feldsätze hinterlegen“; Reihenfolge „Ok so machst du es“). Entwurf
     `docs/superpowers/specs/2026-12-04-abgleich-rueckmeldung-design.md`, Bauplan für Teil A
     `docs/superpowers/plans/2026-12-05-abgleich-rueckmeldung.md` (7 Aufgaben, Migration 253, kein
-    neues Recht), Branch `feature/abgleich-rueckmeldung` (lokal). **Beides vom Anwender noch nicht
-    bestätigt – vorher nicht bauen.** Stand 10.10.0.202 (05.12.2026, nur gelesen): 0.82.105, der
+    neues Recht), Branch `feature/abgleich-rueckmeldung` (lokal). **Teil A (Rückmeldung) ist als 0.82.109 gebaut, siehe Punkt 53;
+    Teil B (Bereiche und Nummern) ist ein anderes Paket.** Stand 10.10.0.202 (05.12.2026, nur gelesen): 0.82.105, der
     KI-Vorschlag mit 8 Anlagen und 20 Nummern ist übernommen, das Profil „Instandhaltung“ ist
     nach Trockenlauf und Schreibversuch scharf. Offen dort (Anwender): „Auf alle bisherigen Importe
     anwenden“ (erst Vorschau), den alten Schlüssel des KI-Zugangs zurückziehen; Feldsatz-Werte an
     den 8 neuen Anlagen fehlen noch (neuer Schlüssel oder Teil B).
 
+53. **0.82.109 Rückmeldung ins Fremdsystem** (Abgleich; Ledger `.superpowers/sdd/2026-12-05-abgleich-rueckmeldung/`; Branch `feature/abgleich-rueckmeldung`, lokal; geplant als 0.82.107 – 0.82.107 und 0.82.108 gingen an andere Pakete). Migration 253, kein neues Recht (`sync.edit` am Profil). Neuer Schritt 5 „Rückmeldung“ (`POST /sync/{id}/feedback-web`), die Schrittleiste hat sieben Schritte. Erledigt eine Person einen verknüpften Vorgang, geht Beenden (Erledigt-Spalte, Beendet am/von, „Nur wenn …“) über die Warteliste ins Fremdsystem, beim Wiederöffnen wieder offen; Maßnahmen gehen als Kommentar hinaus, die Lösung nur einmal (Spalte „Lösung“ im Schritt Kommentare, ohne Text „Im PDH erledigt“); Beenden frühestens 5 s später; im Entwurf sammeln sich Rückmeldungen. Trockenlauf und Schreibversuch zeigen sie, Vorlagen und KI-Zugang kennen sie. Festlegungen (Rulings P1–P11 im Ledger): von der Überwachung beendete Rüstzeit und Stillstand an einer Störung gehen nicht eigens hinaus; im Fremdsystem nachbearbeitete Zeile bleibt beim Wiederöffnen unberührt; „Beteiligt:“ und Terminal-Zusatz zählen nicht als eigener Inhalt. Bekannte Grenzen (Ledger, „minor (deferred)“): Kommazahlen in Ganzzahlspalten schreiben jeden Lauf neu; „Schreiben nicht erlaubt“ sperrt das Speichern aller Zuordnungen, solange die Rückmeldung an ist (im Handbuch erklärt); `SaveProfile` am Store erlaubt Maßnahmen ohne Kommentartabelle (nur `Arm` lehnt ab); „alle Haken heraus“ speichert Spaltennamen ungeprüft; Go-Texte nicht übersetzt; Fremd-DB-Fehlertexte im Wortlaut; wird ein Vorgang wieder geöffnet und neu beendet, bevor das Wiederöffnen hinausging, bleibt der erste Lösungstext stehen (P6); wartende Kommentare eines inzwischen umgewandelten Vorgangs gehen hinaus (P8). Offen: Schlussprüfung (Claude und Codex), Prüfung vor dem Merge (0.82.108 kommt dazwischen, Version und Eintrag prüfen), Merge, Testverbund, Abnahme am echten SQL-Server (Echo mit `rowversion`), 10.10.0.202 nur mit dem Anwender und mit Sicherung.
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 

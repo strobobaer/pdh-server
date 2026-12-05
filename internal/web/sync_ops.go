@@ -15,7 +15,7 @@ import (
 	"pdh/internal/modules/extsync"
 )
 
-// Abgleich mit Fremdsystemen – Schritte 4 „Test“ und 5 „Betrieb“ des Cockpits
+// Abgleich mit Fremdsystemen – Schritte 6 „Test“ und 7 „Betrieb“ des Cockpits
 // und die Herkunft am Datensatz. Getestet wird mit den Funktionen aus
 // internal/modules/extsync (DryStage, ProbeTriggers, ProbeWrite); scharf
 // geschaltet allein über Store.Arm, das die bestandenen Teststufen prüft.

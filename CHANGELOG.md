@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.109] – 2026-12-05
+
+### Neu
+- Abgleich, neuer Schritt „Rückmeldung“: Wird ein verknüpfter Vorgang im PDH von einer Person erledigt, meldet das PDH das Beenden ins Fremdsystem zurück – Erledigt-Spalte, „Beendet am“ und „Beendet von“ (ohne bekannte Person steht „PDH“), auf Wunsch nur wenn eine Bedingung zutrifft („Nur wenn …“). Wird der Vorgang wieder geöffnet, wird die Meldung dort wieder offen.
+- Maßnahmen als Kommentar übertragen: Jede Maßnahme geht als neue Zeile in die Kommentartabelle des Fremdsystems; die Lösung geht nur einmal hinaus, ohne Text steht „Im PDH erledigt“.
+- Kommentare: neue freiwillige Spalte „Lösung“ (Ja/Nein) – beim Beenden steht der Lösungstext mit „ja“, alle anderen Kommentare mit „nein“.
+- Trockenlauf und Schreibversuch zeigen und probieren die Rückmeldung; Vorlagen und der KI-Zugang kennen sie.
+
+### Geändert
+- Die Schrittleiste des Abgleichs hat sieben Schritte: Quelle, Ziel, Zuordnungen, Kommentare, Rückmeldung, Test, Betrieb.
+- Ein bestehendes Profil schreibt erst Neues ins Fremdsystem, wenn der Schritt „Rückmeldung“ gespeichert, das Profil getestet und wieder scharf geschaltet ist. Im Entwurf sammeln sich die Rückmeldungen und gehen beim Scharfschalten hinaus.
+- Solange die Rückmeldung eingeschaltet ist und die Verbindung „Schreiben nicht erlaubt“ hat, lassen sich die Zuordnungen nicht speichern: erst Schreiben erlauben oder die Rückmeldung ausschalten (geht auch ohne lesbare Fremddatenbank). „Maßnahmen als Kommentar übertragen“ braucht eine Kommentartabelle.
 ## [0.82.106] – 2026-12-04
 
 ### Geändert
