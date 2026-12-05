@@ -12,9 +12,11 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/timecheck"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -160,31 +162,17 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
 }
 
-func (r *Repository) Create(ctx context.Context, e *TimeEntry) error {
-	query := `
-		INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id, target_kind, it_asset_id)
-		VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-		RETURNING id, created_at`
-	dur := calcDuration(e.StartedAt, e.EndedAt)
-	return r.db.QueryRow(ctx, query,
-		e.UserID, e.RefType, e.RefID, e.Description,
-		e.StartedAt, e.EndedAt, dur, e.InfrastructureID, e.TargetKind, e.ITAssetID,
-	).Scan(&e.ID, &e.CreatedAt)
-}
-
-func (r *Repository) Stop(ctx context.Context, id, userID string, endedAt time.Time) error {
-	_, err := r.db.Exec(ctx, `
-		UPDATE time_entries
-		SET ended_at=$1,
-		    duration_min=EXTRACT(EPOCH FROM ($1 - started_at))/60
-		WHERE id=$2 AND user_id=$3 AND ended_at IS NULL`,
-		endedAt, id, userID)
-	return err
-}
+// Geschrieben wird time_entries nur über timecheck.Writer (Service.StartWith, StopWith, Update,
+// Delete); das Repository liest nur.
 
 func (r *Repository) GetByID(ctx context.Context, id string) (*TimeEntry, error) {
+	return getEntry(ctx, r.db, id)
+}
+
+// getEntry liest eine Buchung über Pool oder Transaktion.
+func getEntry(ctx context.Context, q timecheck.Querier, id string) (*TimeEntry, error) {
 	e := &TimeEntry{}
-	err := r.db.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
 		       te.started_at, te.ended_at, te.duration_min, te.created_at,
 		       te.infrastructure_id, COALESCE(i.name, ''),
@@ -338,29 +326,6 @@ type UpdateEntryInput struct {
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
 }
 
-// Update aktualisiert Beschreibung/Start/Ende und berechnet die Dauer neu.
-// isAdmin=true erlaubt das Bearbeiten fremder Eintraege.
-func (r *Repository) Update(ctx context.Context, id, userID string, isAdmin bool, in *UpdateEntryInput) error {
-	query := `
-		UPDATE time_entries
-		SET description=COALESCE(NULLIF($1,''), description), started_at=$2, ended_at=$3,
-		    duration_min=CASE WHEN $3::timestamptz IS NULL THEN NULL ELSE EXTRACT(EPOCH FROM ($3::timestamptz - $2::timestamptz))/60 END
-		WHERE id=$4`
-	args := []interface{}{in.Description, in.StartedAt, in.EndedAt, id}
-	if !isAdmin {
-		query += ` AND user_id=$5`
-		args = append(args, userID)
-	}
-	tag, err := r.db.Exec(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("eintrag nicht gefunden oder keine berechtigung")
-	}
-	return nil
-}
-
 func (r *Repository) ListByRef(ctx context.Context, refType RefType, refID string) ([]*TimeEntry, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT te.id, te.user_id, te.ref_type, te.ref_id, COALESCE(te.description, ''),
@@ -493,23 +458,6 @@ func (r *Repository) MonthlyByCategory(ctx context.Context, userID, from, to str
 	return cats, nil
 }
 
-func (r *Repository) Delete(ctx context.Context, id, userID string, isAdmin bool) error {
-	query := `DELETE FROM time_entries WHERE id=$1`
-	args := []interface{}{id}
-	if !isAdmin {
-		query += ` AND user_id=$2`
-		args = append(args, userID)
-	}
-	tag, err := r.db.Exec(ctx, query, args...)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return ErrEntryNotFound
-	}
-	return nil
-}
-
 // ErrEntryNotFound: keine (eigene) Zeitbuchung mit dieser Kennung.
 var ErrEntryNotFound = errors.New("eintrag nicht gefunden oder keine berechtigung")
 
@@ -520,11 +468,30 @@ type Service struct {
 	// writable: darf auf den Vorgang (noch) gebucht werden? nil = immer; sonst der
 	// Fehler (z. B. archive.ErrArchived) – gesetzt vom Web (archive_guard.go).
 	writable func(ctx context.Context, refType, refID string) error
+	// w: die eine Schreibstelle für time_entries (internal/core/timecheck)
+	w *timecheck.Writer
+	// workStop: beendet beim Start einer Zeit die laufende Arbeit am Terminal (gesetzt vom Web)
+	workStop WorkStopper
 }
 
+// WorkStopper beendet beim Start einer Zeit in derselben Transaktion die laufende Arbeit der
+// Person am Terminal. stopped nil = es lief keine. afterCommit (darf nil sein) läuft erst nach dem
+// erfolgreichen Commit – dort Seiteneffekte außerhalb der Datenbank.
+type WorkStopper func(ctx context.Context, tx pgx.Tx, userID string, at time.Time) (stopped *timecheck.Stopped, afterCommit func(), err error)
+
 func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+	s := &Service{repo: repo}
+	if repo != nil {
+		s.w = timecheck.New(repo.db)
+	}
+	return s
 }
+
+// Writer: die Schreibstelle der Zeiterfassung (aus dem Pool des Repository).
+func (s *Service) Writer() *timecheck.Writer { return s.w }
+
+// SetWorkStopper verbindet das Beenden der Terminal-Arbeit beim Start einer Zeit (vor dem ersten Gebrauch).
+func (s *Service) SetWorkStopper(f WorkStopper) { s.workStop = f }
 
 // SetRecordGuard verbindet die Prüfung „Vorgang änderbar“ (archivierte Vorgänge nehmen
 // keine neuen Zeitbuchungen an). Gilt für Start (Web und Schnittstelle).
@@ -532,37 +499,159 @@ func (s *Service) SetRecordGuard(f func(ctx context.Context, refType, refID stri
 	s.writable = f
 }
 
+// NoticeRunning: Antwort, wenn dieselbe Zeit schon läuft (Entscheidung 4).
+const NoticeRunning = "Die Zeit läuft schon."
+
 func (s *Service) Start(ctx context.Context, in *CreateEntryInput, userID string) (*TimeEntry, error) {
-	if s.writable != nil && in != nil && in.RefID != "" {
-		if err := s.writable(ctx, string(in.RefType), in.RefID); err != nil {
-			return nil, err
-		}
-	}
-	e := &TimeEntry{
-		UserID:           userID,
-		RefType:          in.RefType,
-		RefID:            in.RefID,
-		Description:      in.Description,
-		StartedAt:        in.StartedAt,
-		EndedAt:          in.EndedAt,
-		InfrastructureID: in.InfrastructureID,
-		ITAssetID:        in.ITAssetID,
-	}
-	if in.TargetKind != "" {
-		tk := in.TargetKind
-		e.TargetKind = &tk
-	}
-	if e.StartedAt.IsZero() {
-		e.StartedAt = time.Now()
-	}
-	return e, s.repo.Create(ctx, e)
+	e, _, err := s.StartWith(ctx, in, userID, timecheck.Opts{})
+	return e, err
 }
 
-func (s *Service) Stop(ctx context.Context, id, userID string, endedAt time.Time) error {
-	if endedAt.IsZero() {
-		endedAt = time.Now()
+// StartWith legt eine Zeit über die Schreibstelle an. Ohne Ende (Start): Läuft für die Person schon
+// eine Zeit mit gleichem ref_type, ref_id und target_kind, kommt diese zurück (Result.Running, nichts
+// geschrieben, nichts beendet). Sonst enden die laufenden Zeiten der Person jetzt (StopRunning,
+// vergessene nur bis zur Regelarbeitszeit), dann die Arbeit am Terminal (WorkStopper), danach wird
+// angelegt. Mit Ende (manuell): nur anlegen. Modus aus o (Vorgabe Strict: Überschneidung →
+// *database.Refusal). Alles in einer Transaktion: lehnt etwas ab, bleibt nichts beendet.
+func (s *Service) StartWith(ctx context.Context, in *CreateEntryInput, userID string, o timecheck.Opts) (*TimeEntry, timecheck.Result, error) {
+	if s.writable != nil && in != nil && in.RefID != "" {
+		if err := s.writable(ctx, string(in.RefType), in.RefID); err != nil {
+			return nil, timecheck.Result{}, err
+		}
 	}
-	return s.repo.Stop(ctx, id, userID, endedAt)
+	ent := timecheck.Entry{
+		UserID:      userID,
+		RefType:     string(in.RefType),
+		RefID:       in.RefID,
+		Description: in.Description,
+		StartedAt:   in.StartedAt,
+		EndedAt:     in.EndedAt,
+		TargetKind:  in.TargetKind,
+	}
+	if in.InfrastructureID != nil {
+		ent.InfrastructureID = *in.InfrastructureID
+	}
+	if in.ITAssetID != nil {
+		ent.ITAssetID = *in.ITAssetID
+	}
+	// ohne Beginn: jetzt – beim Start derselbe Zeitpunkt, an dem die laufenden Zeiten enden
+	// (sonst begänne die neue Zeit vor deren Ende und überschnitte sich mit ihnen)
+	startNow := ent.StartedAt.IsZero()
+	if startNow {
+		ent.StartedAt = time.Now()
+	}
+	o.StopRunning = false // beendet wird hier selbst (StopRunning jetzt, dann WorkStopper)
+	var (
+		out   *TimeEntry
+		res   timecheck.Result
+		after []func()
+	)
+	err := s.w.InTx(ctx, func(tx pgx.Tx) error {
+		out, res, after = nil, timecheck.Result{}, nil // bei einem zweiten Versuch nichts mitnehmen
+		var stopped []timecheck.Stopped
+		if ent.EndedAt == nil {
+			if err := timecheck.Lock(ctx, tx, userID); err != nil {
+				return err
+			}
+			var runID string
+			err := tx.QueryRow(ctx, `SELECT id::text FROM time_entries
+				WHERE user_id = $1::uuid AND ended_at IS NULL AND ref_type::text = $2 AND ref_id::text = $3
+				  AND target_kind IS NOT DISTINCT FROM NULLIF($4::text, '')
+				ORDER BY started_at DESC, id DESC LIMIT 1 FOR UPDATE`, userID, ent.RefType, strings.ToLower(ent.RefID), ent.TargetKind).Scan(&runID)
+			switch {
+			case err == nil: // dieselbe Zeit läuft schon: nichts schreiben, nichts beenden
+				e, err := getEntry(ctx, tx, runID)
+				if err != nil {
+					return err
+				}
+				out = e
+				res = timecheck.Result{ID: runID, StartedAt: e.StartedAt, Running: true}
+				return nil
+			case !errors.Is(err, pgx.ErrNoRows):
+				return err
+			}
+			now := time.Now()
+			if startNow {
+				ent.StartedAt = now
+			}
+			st, err := s.w.StopRunning(ctx, tx, userID, now)
+			if err != nil {
+				return err
+			}
+			stopped = st
+			if s.workStop != nil {
+				ws, ac, err := s.workStop(ctx, tx, userID, now)
+				if err != nil {
+					return err
+				}
+				if ws != nil {
+					stopped = append(stopped, *ws)
+				}
+				if ac != nil {
+					after = append(after, ac)
+				}
+			}
+		}
+		r, err := s.w.Create(ctx, tx, ent, o)
+		if err != nil {
+			return err
+		}
+		r.Stopped = append(stopped, r.Stopped...)
+		res = r
+		if r.Skipped { // nur im Modus FitGap: nichts gebucht
+			return nil
+		}
+		out, err = getEntry(ctx, tx, r.ID)
+		return err
+	})
+	if err != nil {
+		return nil, timecheck.Result{}, err
+	}
+	for _, f := range after {
+		f()
+	}
+	return out, res, nil
+}
+
+// Stop beendet eine eigene laufende Zeit (endedAt leer = jetzt), volle Dauer.
+func (s *Service) Stop(ctx context.Context, id, userID string, endedAt time.Time) error {
+	_, err := s.StopWith(ctx, id, userID, endedAt)
+	return err
+}
+
+// StopWith beendet eine eigene laufende Zeit von Hand bei at (leer = jetzt): volle Dauer, auf die
+// freie Lücke gekürzt (timecheck.Writer.Stop). Fremde oder unbekannte Zeit → ErrEntryNotFound,
+// schon beendet → timecheck.ErrNotRunning.
+func (s *Service) StopWith(ctx context.Context, id, userID string, at time.Time) (timecheck.Result, error) {
+	if at.IsZero() {
+		at = time.Now()
+	}
+	var res timecheck.Result
+	err := s.w.InTx(ctx, func(tx pgx.Tx) error {
+		var err error
+		res, err = s.w.Stop(ctx, tx, id, userID, at)
+		return err
+	})
+	if err != nil {
+		return timecheck.Result{}, notFound(err)
+	}
+	return res, nil
+}
+
+// notFound: timecheck.ErrNotFound heißt hier ErrEntryNotFound (gleicher Satz wie bisher).
+func notFound(err error) error {
+	if errors.Is(err, timecheck.ErrNotFound) {
+		return ErrEntryNotFound
+	}
+	return err
+}
+
+// owner: isAdmin darf fremde Buchungen ändern und löschen (leer = jede Person).
+func owner(userID string, isAdmin bool) string {
+	if isAdmin {
+		return ""
+	}
+	return userID
 }
 
 func (s *Service) GetRunning(ctx context.Context, userID string) (*TimeEntry, error) {
@@ -627,8 +716,13 @@ func (s *Service) ListPending(ctx context.Context, userID string) ([]*TimeEntry,
 	return s.repo.ListPending(ctx, userID)
 }
 
+// Delete löscht eine Buchung über die Schreibstelle; isAdmin=true auch fremde.
 func (s *Service) Delete(ctx context.Context, id, userID string, isAdmin bool) error {
-	return s.repo.Delete(ctx, id, userID, isAdmin)
+	err := s.w.InTx(ctx, func(tx pgx.Tx) error {
+		_, err := s.w.Delete(ctx, tx, id, owner(userID, isAdmin))
+		return err
+	})
+	return notFound(err)
 }
 
 func (s *Service) ListAll(ctx context.Context, from, to string) ([]*TimeEntry, error) {
@@ -639,8 +733,19 @@ func (s *Service) ListByUserIDs(ctx context.Context, userIDs []string, from, to 
 	return s.repo.ListByUserIDs(ctx, userIDs, from, to)
 }
 
+// Update ändert Beschreibung (leer = unverändert), Beginn und Ende über die Schreibstelle (Strict:
+// eine geänderte Zeit wird geprüft). isAdmin=true erlaubt das Bearbeiten fremder Einträge.
 func (s *Service) Update(ctx context.Context, id, userID string, isAdmin bool, in *UpdateEntryInput) error {
-	return s.repo.Update(ctx, id, userID, isAdmin, in)
+	c := timecheck.Change{StartedAt: in.StartedAt, EndedAt: in.EndedAt}
+	if in.Description != "" {
+		d := in.Description
+		c.Description = &d
+	}
+	err := s.w.InTx(ctx, func(tx pgx.Tx) error {
+		_, err := s.w.Change(ctx, tx, id, owner(userID, isAdmin), c, timecheck.Opts{ActorID: userID})
+		return err
+	})
+	return notFound(err)
 }
 
 // ── Handler ──────────────────────────────────────────────────
@@ -718,16 +823,39 @@ func (h *Handler) Start(w http.ResponseWriter, r *http.Request) {
 		response.Error(w, 400, "it_asset_id gehört zu target_kind it_asset")
 		return
 	}
-	e, err := h.svc.Start(r.Context(), &in, userID)
+	e, res, err := h.svc.StartWith(r.Context(), &in, userID, timecheck.Opts{})
 	if errors.Is(err, archive.ErrArchived) {
 		response.Error(w, http.StatusLocked, err.Error())
 		return
 	}
-	if err != nil {
-		response.Error(w, 500, err.Error())
+	if err != nil { // Ablehnung (Überschneidung, Zukunft, Ende vor Beginn) → 409 mit dem Satz
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	response.JSON(w, 201, e)
+	out := startResponse{TimeEntry: e}
+	for _, st := range res.Stopped {
+		out.Stopped = append(out.Stopped, stoppedJSON{ID: st.ID, Minutes: st.Minutes, Stale: st.Stale})
+	}
+	if res.Running {
+		out.Notice = NoticeRunning
+		response.JSON(w, http.StatusOK, out)
+		return
+	}
+	response.JSON(w, http.StatusCreated, out)
+}
+
+// startResponse: die Buchung wie bisher, dazu die beim Start beendeten Zeiten und ein Hinweis.
+type startResponse struct {
+	*TimeEntry
+	Notice  string        `json:"notice,omitempty"`
+	Stopped []stoppedJSON `json:"stopped,omitempty"`
+}
+
+// stoppedJSON: eine beim Start beendete Zeit; stale = vergessen, nur bis zur Regelarbeitszeit gebucht.
+type stoppedJSON struct {
+	ID      string `json:"id"`
+	Minutes int    `json:"minutes"`
+	Stale   bool   `json:"stale"`
 }
 
 func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
@@ -735,11 +863,19 @@ func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
 	var in StopEntryInput
 	json.NewDecoder(r.Body).Decode(&in)
 	userID, _ := r.Context().Value(middleware.UserIDKey).(string)
-	if err := h.svc.Stop(r.Context(), id, userID, in.EndedAt); err != nil {
-		response.Error(w, 500, err.Error())
+	res, err := h.svc.StopWith(r.Context(), id, userID, in.EndedAt)
+	switch {
+	case errors.Is(err, ErrEntryNotFound): // fremd oder unbekannt
+		response.Fail(w, http.StatusNotFound, err)
+		return
+	case errors.Is(err, timecheck.ErrNotRunning):
+		response.Fail(w, http.StatusConflict, err)
+		return
+	case err != nil: // Ablehnung → 409 mit dem Satz, sonst der allgemeine Satz
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
-	response.JSON(w, 200, map[string]string{"status": "gestoppt"})
+	response.JSON(w, http.StatusOK, map[string]any{"status": "gestoppt", "minutes": res.Minutes, "shortened": res.Shortened, "skipped": res.Skipped})
 }
 
 func (h *Handler) GetRunning(w http.ResponseWriter, r *http.Request) {
@@ -758,7 +894,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	to := r.URL.Query().Get("to")
 	entries, err := h.svc.ListByUser(r.Context(), userID, from, to)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, 200, entries)
@@ -769,7 +905,7 @@ func (h *Handler) ListByRef(w http.ResponseWriter, r *http.Request) {
 	refID := chi.URLParam(r, "id")
 	entries, err := h.svc.ListByRef(r.Context(), refType, refID)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, 200, entries)
@@ -781,7 +917,7 @@ func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {
 	to := r.URL.Query().Get("to")
 	summaries, err := h.svc.Summary(r.Context(), userID, from, to)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, 200, summaries)
@@ -810,7 +946,7 @@ func (h *Handler) MonthlyByDay(w http.ResponseWriter, r *http.Request) {
 	year, month := parseYearMonth(r)
 	days, err := h.svc.MonthlyByDay(r.Context(), userID, year, month)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, 200, days)
@@ -821,7 +957,7 @@ func (h *Handler) MonthlyByCategory(w http.ResponseWriter, r *http.Request) {
 	year, month := parseYearMonth(r)
 	cats, err := h.svc.MonthlyByCategory(r.Context(), userID, year, month)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 	response.JSON(w, 200, cats)
@@ -832,7 +968,7 @@ func (h *Handler) ExportCSV(w http.ResponseWriter, r *http.Request) {
 	year, month := parseYearMonth(r)
 	entries, err := h.svc.ExportMonth(r.Context(), userID, year, month)
 	if err != nil {
-		response.Error(w, 500, err.Error())
+		response.Fail(w, http.StatusInternalServerError, err)
 		return
 	}
 
@@ -886,14 +1022,6 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 // ── Helpers ──────────────────────────────────────────────────
-
-func calcDuration(start time.Time, end *time.Time) *int {
-	if end == nil {
-		return nil
-	}
-	min := int(end.Sub(start).Minutes())
-	return &min
-}
 
 func formatDuration(min int) string {
 	h := min / 60

@@ -37,6 +37,7 @@ import (
 	"pdh/internal/core/scheduler"
 	"pdh/internal/core/shifts"
 	"pdh/internal/core/storage"
+	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 	"pdh/internal/datanet"
 	"pdh/internal/modules/calc"
@@ -550,6 +551,7 @@ func NewHandler(
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
+		tt.SetWorkStopper(h.workStopForStart) // Start einer Zeit beendet die Arbeit am Terminal
 	}
 	h.streams, h.closeStreams = context.WithCancel(context.Background())
 	h.termEvents = newTerminalEventHub()
@@ -558,6 +560,12 @@ func NewHandler(
 	h.exportCron.SetGate(h.MaintLocked)
 	h.importPoll.SetGate(h.MaintLocked)
 	return h
+}
+
+// workStopForStart beendet beim Start einer Zeit (timetracking.Service.StartWith) die laufende
+// Arbeit der Person am Terminal. Platzhalter bis Zeit 1 Aufgabe 6: beendet nichts.
+func (h *Handler) workStopForStart(ctx context.Context, tx pgx.Tx, userID string, at time.Time) (*timecheck.Stopped, func(), error) {
+	return nil, nil, nil
 }
 
 func (h *Handler) Routes() chi.Router {
