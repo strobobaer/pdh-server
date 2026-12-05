@@ -126,6 +126,7 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var comments *extsync.TableInfo
+	old := p.CommentTable
 	p.CommentTable, p.CommentRules = nil, nil
 	if key := r.FormValue("ct_table"); key != "" {
 		tables, terr := rd.Tables(ctx)
@@ -141,6 +142,7 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 		p.CommentTable = &extsync.CommentTable{Schema: schema, Table: table,
 			FKColumn: strings.TrimSpace(r.FormValue("ct_fk")), TextColumn: strings.TrimSpace(r.FormValue("ct_text")),
 			AuthorColumn: strings.TrimSpace(r.FormValue("ct_author")), TimeColumn: strings.TrimSpace(r.FormValue("ct_time"))}
+		p.CommentTable.KeepResolving(old) // Spalte für „Lösung“ steht nicht in diesem Formular
 		comments, _ = rd.Describe(ctx, schema, table)
 		p.CommentRules = syncCommentRulesFromForm(r)
 	}

@@ -528,6 +528,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 	}
 
 	var comments *extsync.TableInfo
+	old := p.CommentTable
 	p.CommentTable = nil
 	if ct := tpl.CommentTable; ct != nil {
 		if comments, err = describe(ct.Schema, ct.Table, "Kommentare"); err != nil {
@@ -541,6 +542,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		p.CommentTable = &extsync.CommentTable{Schema: comments.Schema, Table: comments.Name, FKColumn: fix(ct.FKColumn),
 			TextColumn: fix(ct.TextColumn), AuthorColumn: fix(ct.AuthorColumn), TimeColumn: fix(ct.TimeColumn)}
+		p.CommentTable.KeepResolving(old) // Vorlagen nennen die Spalte für „Lösung“ nicht
 		// Kommentar-Regeln: Spalten in der Schreibweise der Kommentartabelle.
 		p.CommentRules = nil
 		for _, cr := range tpl.CommentRules {

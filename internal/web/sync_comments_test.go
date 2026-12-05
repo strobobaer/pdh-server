@@ -21,7 +21,8 @@ func TestSyncCommentsTab(t *testing.T) {
 		if fr, ok := rd.(*fakeSyncReader); ok {
 			for _, tb := range fr.tables {
 				if tb.Name == "MeldungKommentare" {
-					tb.Columns = append(tb.Columns, extsync.Column{Name: "Art", Type: "nvarchar", MaxLen: 1, Nullable: true})
+					tb.Columns = append(tb.Columns, extsync.Column{Name: "Art", Type: "nvarchar", MaxLen: 1, Nullable: true},
+						extsync.Column{Name: "IstLsg", Type: "bit"})
 				}
 			}
 		}
@@ -72,6 +73,40 @@ func TestSyncCommentsTab(t *testing.T) {
 	}
 	if p := syncGet(t, h, id); p.CommentTable == nil || len(p.CommentRules) != 2 {
 		t.Fatalf("Zuordnungen haben die Kommentare verändert: %+v / %+v", p.CommentTable, p.CommentRules)
+	}
+
+	// Die Spalte für „Lösung“ (0.82.107) sendet das Formular nicht mit: Speichern
+	// mit derselben Kommentartabelle lässt sie stehen.
+	p = syncGet(t, h, id)
+	p.CommentTable.ResolvingColumn = "IstLsg"
+	if err := h.syncStore().SaveProfile(context.Background(), p, ""); err != nil {
+		t.Fatal(err)
+	}
+	if loc := post(with(url.Values{"r_order": {"2,1"},
+		"r1_kind": {"action"}, "r1_g0_c0_col": {"Art"}, "r1_g0_c0_op": {"in"}, "r1_g0_c0_more": {"M"},
+		"r2_kind": {"cause"}, "r2_g0_c0_col": {"Art"}, "r2_g0_c0_op": {"in"}, "r2_g0_c0_v": {"U"}})); !strings.Contains(loc, "Kommentare gespeichert") {
+		t.Fatalf("Speichern mit Spalte für Lösung: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || p.CommentTable.ResolvingColumn != "IstLsg" {
+		t.Fatalf("Spalte für Lösung verloren: %+v", p.CommentTable)
+	}
+	// Ebenso eine Vorlage mit derselben Kommentartabelle; die Rückmeldung bleibt.
+	ctx, req := context.Background(), httptest.NewRequest("POST", "/sync/"+id, nil)
+	p = syncGet(t, h, id)
+	p.Feedback = &extsync.Feedback{DoneColumn: "Erledigt", DoneValue: "1", OpenValue: "0"}
+	if err := h.syncStore().SaveProfile(ctx, p, ""); err != nil {
+		t.Fatal(err)
+	}
+	p = syncGet(t, h, id)
+	tpl, err := h.syncTemplateFromProfile(ctx, req, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.syncApplyTemplateWith(ctx, req, p, tpl, syncApplyOpts{}); err != nil {
+		t.Fatal(err)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || p.CommentTable.ResolvingColumn != "IstLsg" || p.Feedback == nil || p.Feedback.DoneColumn != "Erledigt" {
+		t.Fatalf("Vorlage hat die Rückmeldung verändert: %+v / %+v", p.CommentTable, p.Feedback)
 	}
 
 	d := h.syncProfileData(httptest.NewRequest("GET", "/sync/"+id+"?tab=comments", nil), syncGet(t, h, id), "comments")

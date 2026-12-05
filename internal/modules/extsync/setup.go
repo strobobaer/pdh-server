@@ -300,12 +300,21 @@ func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite
 					bad("", "Kommentare: Spalte für %s fehlt", what)
 				}
 			}
-			for _, col := range []string{ct.FKColumn, ct.TextColumn, ct.AuthorColumn, ct.TimeColumn} {
+			for _, col := range []string{ct.FKColumn, ct.TextColumn, ct.AuthorColumn, ct.TimeColumn, ct.ResolvingColumn} {
 				if col == "" {
 					continue
 				}
 				if _, ok := findColumn(comments, col); !ok {
 					bad("", "Kommentare: Spalte ‚%s‘ gibt es in ‚%s.%s‘ nicht", col, ct.Schema, ct.Table)
+				}
+			}
+			// Spalte für „Lösung“ (0.82.107): bekommt ja oder nein – nie eine Spalte,
+			// in der schon etwas anderes steht (sonst zeigte der Verweis auf 0 oder 1).
+			if c, ok := findColumn(comments, ct.ResolvingColumn); ok {
+				if !isBitColumn(c) && !isNumberColumn(c) {
+					bad("", "Kommentare: Spalte ‚%s‘ für ‚Lösung‘ ist keine Ja/Nein- oder Zahlenspalte", c.Name)
+				} else if containsStr([]string{ct.FKColumn, ct.TextColumn, ct.AuthorColumn, ct.TimeColumn}, c.Name) {
+					bad("", "Kommentare: Spalte ‚%s‘ ist doppelt gewählt", c.Name)
 				}
 			}
 		}

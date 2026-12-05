@@ -1,0 +1,291 @@
+package extsync
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Rückmeldung ins Fremdsystem (0.82.107): Angaben am Profil und ihre Prüfung.
+
+// feedbackInfo: Meldungstabelle wie im Betrieb – Ja/Nein „Resolved“, Text
+// „ResolvedBy“, Zeit „FaultEnd“, Bedingung „NeedsResolvement“.
+func feedbackInfo() *TableInfo {
+	info := setupInfo()
+	info.Columns = append(info.Columns,
+		Column{Name: "Resolved", Type: "bit"},
+		Column{Name: "NeedsResolvement", Type: "bit"},
+		Column{Name: "ResolvedBy", Type: "nvarchar", Nullable: true, MaxLen: 20},
+		Column{Name: "FaultEnd", Type: "datetime2", Nullable: true},
+		Column{Name: "Dauer", Type: "int", IsComputed: true},
+		Column{Name: "Lfd", Type: "int", IsIdentity: true},
+		Column{Name: "EndeZone", Type: "datetimeoffset", Nullable: true})
+	return info
+}
+
+func fullFeedback() *Feedback {
+	return &Feedback{Close: true, DoneColumn: "Resolved", DoneValue: "1", OpenValue: "0",
+		EndColumn: "FaultEnd", ByColumn: "ResolvedBy", Actions: true,
+		Only: RowRule{Any: []RuleGroup{{All: []RuleCond{{Column: "NeedsResolvement", Op: RuleTrue}}}}}}
+}
+
+func feedbackProfile() *Profile {
+	p := setupProfile()
+	p.CommentTable = setupComments()
+	p.Feedback = fullFeedback()
+	return p
+}
+
+func TestCheckFeedback(t *testing.T) {
+	const gibtsNicht = "Rückmeldung: Spalte ‚X‘ gibt es in ‚dbo.Meldungen‘ nicht"
+	cases := []struct {
+		name  string
+		edit  func(p *Profile)
+		maps  []FieldMap
+		noWr  bool
+		wants []string // genau diese Meldungen, in dieser Reihenfolge
+	}{
+		{name: "vollständig"},
+		{name: "nie gespeichert", edit: func(p *Profile) { p.Feedback = nil }, noWr: true},
+		{name: "ganz aus, auch ohne Schreiben", edit: func(p *Profile) { p.Feedback.Close, p.Feedback.Actions = false, false }, noWr: true},
+		{name: "Schreiben nicht erlaubt", noWr: true,
+			wants: []string{"Rückmeldung: Schreiben ist an der Verbindung nicht erlaubt"}},
+		{name: "Erledigt unbekannt", edit: func(p *Profile) { p.Feedback.DoneColumn = "X" }, wants: []string{gibtsNicht}},
+		{name: "Beendet am unbekannt", edit: func(p *Profile) { p.Feedback.EndColumn = "X" }, wants: []string{gibtsNicht}},
+		{name: "Beendet von unbekannt", edit: func(p *Profile) { p.Feedback.ByColumn = "X" }, wants: []string{gibtsNicht}},
+		{name: "Bedingung auf unbekannter Spalte", edit: func(p *Profile) { p.Feedback.Only.Any[0].All[0].Column = "X" }, wants: []string{gibtsNicht}},
+		{name: "keine Spalte", edit: func(p *Profile) { p.Feedback.DoneColumn, p.Feedback.EndColumn, p.Feedback.ByColumn = "", "", "" },
+			wants: []string{"Rückmeldung: wähle mindestens eine Spalte für Erledigt, Beendet am oder Beendet von"}},
+		{name: "keine Spalte, nur Maßnahmen", edit: func(p *Profile) { p.Feedback = &Feedback{Actions: true} }},
+		{name: "nur Beendet am", edit: func(p *Profile) { p.Feedback = &Feedback{Close: true, EndColumn: "FaultEnd"} }},
+		{name: "nur Beendet von", edit: func(p *Profile) { p.Feedback = &Feedback{Close: true, ByColumn: "ResolvedBy"} }},
+		{name: "Wert für erledigt fehlt", edit: func(p *Profile) { p.Feedback.DoneColumn, p.Feedback.DoneValue = "Zustand", " " },
+			wants: []string{"Rückmeldung: Wert für erledigt fehlt"}},
+		{name: "Werte gleich", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Zustand", "Fertig", " fertig "
+		},
+			wants: []string{"Rückmeldung: Wert für erledigt und Wert für offen sind gleich"}},
+		{name: "Ja/Nein: gleich in anderer Schreibweise", edit: func(p *Profile) { p.Feedback.DoneValue, p.Feedback.OpenValue = "true", "1" },
+			wants: []string{"Rückmeldung: Wert für erledigt und Wert für offen sind gleich"}},
+		{name: "Ja/Nein: true und false", edit: func(p *Profile) { p.Feedback.DoneValue, p.Feedback.OpenValue = "True", "false" }},
+		{name: "Ja/Nein: umgekehrt", edit: func(p *Profile) { p.Feedback.DoneValue, p.Feedback.OpenValue = "0", "1" }},
+		{name: "Ja/Nein: fremder Wert", edit: func(p *Profile) { p.Feedback.DoneValue = "ja" },
+			wants: []string{"Rückmeldung: Ja/Nein-Spalte ‚Resolved‘ nimmt nur 1, 0, true oder false"}},
+		{name: "Ja/Nein: Wert für offen fehlt", edit: func(p *Profile) { p.Feedback.OpenValue = "" },
+			wants: []string{"Rückmeldung: Ja/Nein-Spalte ‚Resolved‘ nimmt nur 1, 0, true oder false"}},
+		{name: "Text: Wert für offen leer ist erlaubt", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.OpenValue = "Zustand", "fertig", ""
+		}},
+		{name: "doppelt gewählt", edit: func(p *Profile) {
+			p.Feedback.DoneColumn, p.Feedback.DoneValue, p.Feedback.ByColumn = "Zustand", "fertig", "Zustand"
+		},
+			wants: []string{"Rückmeldung: Spalte ‚Zustand‘ ist doppelt gewählt"}},
+		{name: "Schlüssel", edit: func(p *Profile) { p.Feedback.ByColumn = "MeldungNr" },
+			wants: []string{"Rückmeldung: Spalte ‚MeldungNr‘ ist Schlüssel, berechnet oder Identität"}},
+		{name: "berechnet", edit: func(p *Profile) { p.Feedback.ByColumn = "Dauer" },
+			wants: []string{"Rückmeldung: Spalte ‚Dauer‘ ist Schlüssel, berechnet oder Identität"}},
+		{name: "Identität", edit: func(p *Profile) { p.Feedback.ByColumn = "Lfd" },
+			wants: []string{"Rückmeldung: Spalte ‚Lfd‘ ist Schlüssel, berechnet oder Identität"}},
+		{name: "Bedingung auf dem Schlüssel ist erlaubt", edit: func(p *Profile) {
+			p.Feedback.Only.Any[0].All[0] = RuleCond{Column: "MeldungNr", Op: RuleNotEmpty}
+		}},
+		{name: "geht schon hinaus", maps: []FieldMap{{ForeignColumn: "Resolved", PDHField: "status", Direction: DirOut}},
+			wants: []string{"Rückmeldung: Spalte ‚Resolved‘ geht schon über die Zuordnungen hinaus"}},
+		{name: "geht in beide Richtungen", maps: []FieldMap{{ForeignColumn: "FaultEnd", PDHField: "due_date", Direction: DirBoth}},
+			wants: []string{"Rückmeldung: Spalte ‚FaultEnd‘ geht schon über die Zuordnungen hinaus"}},
+		{name: "kommt nur herein", maps: []FieldMap{
+			{ForeignColumn: "Resolved", PDHField: "status", Direction: DirIn},
+			{ForeignColumn: "FaultEnd", PDHField: "closed_at", Direction: DirIn}}},
+		{name: "Bedingungsspalte darf hinausgehen", maps: []FieldMap{{ForeignColumn: "NeedsResolvement", PDHField: "title", Direction: DirOut}}},
+		{name: "Beendet am ohne Zeitspalte", edit: func(p *Profile) { p.Feedback.EndColumn = "Beschreibung" },
+			wants: []string{"Rückmeldung: ‚Beendet am‘ braucht eine Datums- oder Zeitspalte"}},
+		{name: "Beendet am mit Zone", edit: func(p *Profile) { p.Feedback.EndColumn = "EndeZone" }},
+		{name: "Maßnahmen ohne Kommentartabelle", edit: func(p *Profile) { p.CommentTable = nil },
+			wants: []string{"Rückmeldung: Maßnahmen brauchen eine Kommentartabelle"}},
+		{name: "Beenden ohne Kommentartabelle", edit: func(p *Profile) { p.CommentTable, p.Feedback.Actions = nil, false }},
+		{name: "Beenden aus: gemerkte Spalten zählen nicht", edit: func(p *Profile) { p.Feedback.Close, p.Feedback.DoneColumn = false, "X" }},
+		{name: "Bedingung ohne Werte", edit: func(p *Profile) { p.Feedback.Only.Any[0].All[0] = RuleCond{Column: "Prio", Op: RuleIn} },
+			wants: []string{"Rückmeldung: ‚Nur wenn …‘ – Gruppe 1: Bei ‚Prio ist eins von‘ bitte mindestens einen Wert wählen"}},
+		{name: "mehrere Befunde", edit: func(p *Profile) {
+			p.Feedback.DoneValue, p.CommentTable = "", nil
+			p.Feedback.DoneColumn = "Zustand"
+			p.Feedback.EndColumn = "Titel"
+		},
+			wants: []string{"Rückmeldung: Wert für erledigt fehlt",
+				"Rückmeldung: ‚Beendet am‘ braucht eine Datums- oder Zeitspalte",
+				"Rückmeldung: Maßnahmen brauchen eine Kommentartabelle"}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := feedbackProfile()
+			if c.edit != nil {
+				c.edit(p)
+			}
+			var got []string
+			for _, e := range CheckFeedback(feedbackInfo(), p, c.maps, !c.noWr) {
+				got = append(got, e.Message)
+			}
+			if !reflect.DeepEqual(got, c.wants) {
+				t.Errorf("Befunde\n  %s\nerwartet\n  %s", strings.Join(got, "\n  "), strings.Join(c.wants, "\n  "))
+			}
+		})
+	}
+	if errs := CheckFeedback(nil, feedbackProfile(), nil, true); len(errs) != 1 {
+		t.Errorf("ohne gelesenen Aufbau: %+v", errs)
+	}
+	if errs := CheckFeedback(nil, nil, nil, true); len(errs) != 0 {
+		t.Errorf("ohne Profil: %+v", errs)
+	}
+}
+
+func TestCheckCommentTableFeedbackColumn(t *testing.T) {
+	info := commentsWithResolving()
+	for col, want := range map[string]string{
+		"":          "",
+		"IstLsg":    "",
+		"LsgZahl":   "",
+		"Fehlt":     "Kommentare: Spalte ‚Fehlt‘ gibt es in ‚dbo.MeldungKommentare‘ nicht",
+		"Verfasser": "Kommentare: Spalte ‚Verfasser‘ für ‚Lösung‘ ist keine Ja/Nein- oder Zahlenspalte",
+		"Zeit":      "Kommentare: Spalte ‚Zeit‘ für ‚Lösung‘ ist keine Ja/Nein- oder Zahlenspalte",
+		// Sonst stünde im Verweis auf die Meldung eine 0 oder 1.
+		"MeldungNr": "Kommentare: Spalte ‚MeldungNr‘ ist doppelt gewählt",
+	} {
+		p := setupProfile()
+		p.CommentTable = setupComments()
+		p.CommentTable.ResolvingColumn = col
+		var got []string
+		for _, e := range CheckCommentTable(setupInfo(), info, p, true) {
+			got = append(got, e.Message)
+		}
+		if strings.Join(got, " · ") != want {
+			t.Errorf("Spalte %q: %q, erwartet %q", col, got, want)
+		}
+	}
+}
+
+func TestFeedbackKeepResolving(t *testing.T) {
+	old := &CommentTable{Schema: "dbo", Table: "Kommentare", ResolvingColumn: "IstLsg"}
+	for _, c := range []struct {
+		name string
+		ct   *CommentTable
+		old  *CommentTable
+		want string
+	}{
+		{"gleiche Tabelle", &CommentTable{Schema: "DBO", Table: "kommentare"}, old, "IstLsg"},
+		{"andere Tabelle", &CommentTable{Schema: "dbo", Table: "Notizen"}, old, ""},
+		{"anderes Schema", &CommentTable{Schema: "erp", Table: "Kommentare"}, old, ""},
+		{"neu gewählt", &CommentTable{Schema: "dbo", Table: "Kommentare", ResolvingColumn: "Neu"}, old, "Neu"},
+		{"vorher keine", &CommentTable{Schema: "dbo", Table: "Kommentare"}, nil, ""},
+	} {
+		if c.ct.KeepResolving(c.old); c.ct.ResolvingColumn != c.want {
+			t.Errorf("%s: %q, erwartet %q", c.name, c.ct.ResolvingColumn, c.want)
+		}
+	}
+	(*CommentTable)(nil).KeepResolving(old)
+}
+
+func commentsWithResolving() *TableInfo {
+	info := kommentareInfo()
+	info.Columns = append(info.Columns, Column{Name: "IstLsg", Type: "bit"}, Column{Name: "LsgZahl", Type: "tinyint", Nullable: true})
+	return info
+}
+
+func TestFeedbackColumnsAndActive(t *testing.T) {
+	var none *Feedback
+	if none.Active() || len(none.Columns()) != 0 {
+		t.Error("nie gespeichert: weder aktiv noch Spalten")
+	}
+	for _, c := range []struct {
+		f    Feedback
+		want bool
+	}{{Feedback{}, false}, {Feedback{Close: true}, true}, {Feedback{Actions: true}, true}} {
+		if c.f.Active() != c.want {
+			t.Errorf("%+v: Active = %v", c.f, c.f.Active())
+		}
+	}
+	f := fullFeedback()
+	f.Only.Any = append(f.Only.Any, RuleGroup{All: []RuleCond{{Column: "Resolved", Op: RuleFalse}, {Column: "Prio", Op: RuleNotEmpty}}})
+	if got, want := f.Columns(), []string{"Resolved", "FaultEnd", "ResolvedBy", "NeedsResolvement", "Prio"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("Spalten %v, erwartet %v", got, want)
+	}
+}
+
+// Die Namen im JSON gehören zum gespeicherten Stand (Auslöser in Migration 253,
+// Vorlagen, KI-Zugang) und dürfen sich nicht ändern.
+func TestFeedbackJSON(t *testing.T) {
+	b, err := json.Marshal(fullFeedback())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"close":true,"done_column":"Resolved","done_value":"1","open_value":"0","end_column":"FaultEnd","by_column":"ResolvedBy",` +
+		`"only":{"any":[{"all":[{"col":"NeedsResolvement","op":"true"}]}]},"actions":true}`
+	if string(b) != want {
+		t.Errorf("JSON %s\nerwartet %s", b, want)
+	}
+	if b, _ = json.Marshal(setupComments()); strings.Contains(string(b), "Resolving") {
+		t.Errorf("ohne Spalte für Lösung muss das JSON gleich bleiben: %s", b)
+	}
+}
+
+// Ohne gespeicherten Schritt „Rückmeldung“ bleibt der Fingerabdruck, wie er bis
+// 0.82.106 war – sonst gälten offene KI-Vorschläge und Vorschauen nicht mehr.
+func TestFeedbackFingerprint(t *testing.T) {
+	base := func() *Profile {
+		p := setupProfile()
+		p.Name, p.IntervalMinutes, p.MaxNew = "Rueckmeldung", 5, 200
+		return p
+	}
+	fp := func(p *Profile) string { return ProfileFingerprint(p, nil, nil) }
+	p := base()
+	if got := fp(p); got != "f15b9076310fc5ccbd842808e29b4310545cb2788d3a94d88dfd803b434d72fe" {
+		t.Errorf("Profil ohne Rückmeldung hat einen anderen Fingerabdruck: %s", got)
+	}
+	p.CommentTable = setupComments()
+	if got := fp(p); got != "0517491053edd05142f00d93e5558ff42cb93677b76d4123c13e22e03722e179" {
+		t.Errorf("Profil mit Kommentartabelle hat einen anderen Fingerabdruck: %s", got)
+	}
+	plain := fp(p)
+	at := time.Date(2026, 12, 5, 8, 0, 0, 0, time.UTC)
+	p.FeedbackFrom = &at
+	if fp(p) != plain {
+		t.Error("FeedbackFrom darf nicht eingehen")
+	}
+	p.CommentTable.ResolvingColumn = "IstLsg"
+	if fp(p) == plain {
+		t.Error("Spalte für Lösung ändert den Fingerabdruck nicht")
+	}
+
+	p = base()
+	p.Feedback = &Feedback{}
+	if fp(p) == fp(base()) {
+		t.Error("gespeicherter, ausgeschalteter Schritt ist etwas anderes als nie gespeichert")
+	}
+	p.Feedback = fullFeedback()
+	f0 := fp(p)
+	for name, change := range map[string]func(f *Feedback){
+		"Close":      func(f *Feedback) { f.Close = false },
+		"DoneColumn": func(f *Feedback) { f.DoneColumn = "Zustand" },
+		"DoneValue":  func(f *Feedback) { f.DoneValue = "true" },
+		"OpenValue":  func(f *Feedback) { f.OpenValue = "false" },
+		"EndColumn":  func(f *Feedback) { f.EndColumn = "" },
+		"ByColumn":   func(f *Feedback) { f.ByColumn = "" },
+		"Only":       func(f *Feedback) { f.Only.Any[0].All[0].Op = RuleFalse },
+		"Actions":    func(f *Feedback) { f.Actions = false },
+	} {
+		p.Feedback = fullFeedback()
+		change(p.Feedback)
+		if fp(p) == f0 {
+			t.Errorf("%s ändert den Fingerabdruck nicht", name)
+		}
+	}
+	p.Feedback = fullFeedback()
+	if fp(p) != f0 {
+		t.Error("Fingerabdruck nicht stabil")
+	}
+	// Jede Angabe der Rückmeldung muss oben vorkommen.
+	if n := reflect.TypeOf(Feedback{}).NumField(); n != 8 {
+		t.Errorf("Feedback hat %d Angaben – den Test oben ergänzen", n)
+	}
+}
