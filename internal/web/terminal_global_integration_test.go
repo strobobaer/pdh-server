@@ -282,6 +282,8 @@ func TestTerminalGlobalSlidesJSON(t *testing.T) {
 	s5 := g.slide(terminalSlide{Kind: "vorgaenge", Title: "Alle", ShowFaults: true, ShowTickets: false, Active: true})
 	d = g.slidesJSON(cG)
 	base := d.Slides[len(d.Slides)-1].FaultsTotal
+	// eine weitere offene Störung in der fremden Abteilung: darf die Zahl nicht erhöhen
+	g.e.exec(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('F-B2', 'detected'::fault_status, $1::uuid, $2::uuid)`, g.infraB, g.termG)
 	for i := 0; i < 14; i++ {
 		g.e.exec(`INSERT INTO faults (title, status, infrastructure_id, created_by) VALUES ('F-Viele', 'detected'::fault_status, $1::uuid, $2::uuid)`, g.infraC, g.termG)
 	}

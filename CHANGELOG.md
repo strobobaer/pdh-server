@@ -16,7 +16,7 @@ im Kapitel „Versionen & Updates“ an.
 - Tickets, Störungen und Wartungsaufträge lassen sich im Kalender wieder per Ziehen auf einen anderen Tag legen.
 
 ### Sicherheit
-- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten) ansehen darf.
+- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten, Stillstände) ansehen darf; Filter für Arten ohne Recht fehlen.
 
 ## [0.82.112] – 2026-12-05
 
