@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -111,13 +113,14 @@ func writesComments(p *Profile) bool {
 }
 
 // NeedsWriteTest: das Profil schreibt ins Fremdsystem – es hat eine
-// hinausgehende Zuordnung, die der Ausgang schreiben würde (outMaps), oder
-// hängt Kommentare an. Nur dann ist Stufe 2 (Schreibversuch) nötig.
+// hinausgehende Zuordnung, die der Ausgang schreiben würde (outMaps), hängt
+// Kommentare an oder meldet das Beenden zurück. Nur dann ist Stufe 2
+// (Schreibversuch) nötig.
 func NeedsWriteTest(maps []FieldMap, p *Profile) bool {
 	if p == nil {
 		return false
 	}
-	if writesComments(p) {
+	if writesComments(p) || p.Feedback != nil && p.Feedback.Close {
 		return true
 	}
 	fields := Fields(p.TargetType)
@@ -270,7 +273,140 @@ type probePlan struct {
 	update    *Stmt
 	truncated []string
 	comment   *Stmt
+	closing   *probeClose // Rückmeldung: Beenden bzw. Wiederöffnen
 	errs      []RunError
+}
+
+// probeClose ist die Rückmeldung im Versuch: der Befehl, der die Fremdzeile beendet – ist
+// sie dort schon beendet, in der Gegenrichtung wieder öffnet (so werden dieselben Spalten
+// geprüft). Gebaut allein mit PlanClose und PlanReopen, wie der Ausgang.
+type probeClose struct {
+	stmt     Stmt
+	set      map[string]any
+	reopen   bool
+	sentence string // für die Oberfläche
+}
+
+const (
+	// probeActor trägt der Versuch als „Beendet von“ ein.
+	probeActor = "PDH-Probe"
+	// probeFeedbackCondition: die gewählte Meldung erfüllt „Nur wenn …“ nicht.
+	probeFeedbackCondition = "Rückmeldung: Die gewählte Meldung erfüllt ‚Nur wenn …‘ nicht – bitte eine Meldung wählen, für die das Beenden zurückgemeldet wird"
+	probeFeedbackNothing   = "Rückmeldung: Bei der gewählten Meldung gibt es nichts zu schreiben"
+)
+
+// planFeedbackProbe baut den Befehl der Rückmeldung für die gelesene Zeile pl.before. Eine
+// Meldung, die dort schon beendet ist, bekommt den Versuch mit der Gegenrichtung (Wiederöffnen)
+// aus einem Stand, der nur im Speicher aus den gelesenen Werten entsteht.
+func planFeedbackProbe(pl *probePlan, d Dialect, p *Profile, env probeEnv) {
+	fb := p.Feedback
+	rec := FeedbackRecord{Closed: true, ClosedAt: env.clock(), Resolution: ProbeCommentText, Actor: FeedbackActor{Name: probeActor}}
+	plan, err := PlanClose(fb, pl.t, d, pl.before, rec, nil, pl.fLoc)
+	if err != nil {
+		pl.errs = append(pl.errs, RunError{Message: err.Error()})
+		return
+	}
+	set, reopen := plan.Set, false
+	switch plan.Skip {
+	case "condition":
+		pl.errs = append(pl.errs, RunError{Message: probeFeedbackCondition})
+		return
+	case "already":
+		st := CloseState{Phase: closeWritten, Values: map[string]string{}}
+		for _, col := range []string{fb.DoneColumn, fb.ByColumn, fb.EndColumn} {
+			if col != "" {
+				st.Values[col] = foreignText(pl.before[col])
+			}
+		}
+		st.EndOwn = fb.EndColumn != "" && !cellEmpty(pl.before[fb.EndColumn])
+		if set, err = PlanReopen(fb, pl.t, d, pl.before, &st); err != nil {
+			pl.errs = append(pl.errs, RunError{Message: err.Error()})
+			return
+		}
+		reopen = true
+	}
+	if len(set) == 0 {
+		pl.errs = append(pl.errs, RunError{Message: probeFeedbackNothing})
+		return
+	}
+	upd, err := d.UpdateRow(pl.t, p.KeyColumns, pl.kv, set)
+	if err != nil {
+		pl.errs = append(pl.errs, RunError{Message: err.Error()})
+		return
+	}
+	pl.closing = &probeClose{stmt: upd, set: set, reopen: reopen, sentence: feedbackSentence(fb, set, reopen)}
+}
+
+// feedbackSentence: „Beim Beenden: Resolved = 1, ResolvedBy = ‚PDH-Probe‘, FaultEnd = …“.
+func feedbackSentence(fb *Feedback, set map[string]any, reopen bool) string {
+	var parts []string
+	for _, col := range []string{fb.DoneColumn, fb.ByColumn, fb.EndColumn} {
+		if v, ok := set[col]; ok && col != "" {
+			parts = append(parts, col+" = "+shownValue(v))
+		}
+	}
+	lead := "Beim Beenden: "
+	if reopen {
+		lead = "Beim Wiederöffnen: "
+	}
+	return lead + strings.Join(parts, ", ")
+}
+
+// shownValue: ein Wert des Befehls für die Anzeige (Ja/Nein als 1 und 0).
+func shownValue(v any) string {
+	switch x := v.(type) {
+	case nil:
+		return "NULL"
+	case bool:
+		if x {
+			return "1"
+		}
+		return "0"
+	case string:
+		return "‚" + x + "‘"
+	case time.Time:
+		return x.UTC().Format("2006-01-02 15:04:05")
+	}
+	return fmt.Sprint(v)
+}
+
+// feedbackExec schreibt den Befehl der Rückmeldung in der Transaktion und liest die
+// Spalten zurück: Jede muss den Wert tragen, der geschrieben wurde.
+func feedbackExec(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *probePlan) error {
+	what := "Beenden"
+	if pl.closing.reopen {
+		what = "Wiederöffnen"
+	}
+	n, err := tx.Exec(ctx, pl.closing.stmt)
+	if err != nil {
+		return fmt.Errorf("Rückmeldung (%s): Das Fremdsystem nimmt die Änderung der Spalten %s nicht an – bitte das Recht zum Ändern prüfen (%w)",
+			what, strings.Join(slices.Sorted(maps.Keys(pl.closing.set)), ", "), err)
+	}
+	if n != 1 {
+		return fmt.Errorf("Rückmeldung (%s): Die Änderung traf %d Zeilen statt genau einer", what, n)
+	}
+	sel, err := d.SelectOne(pl.t, p.Feedback.Columns(), p.KeyColumns, pl.kv)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, sel)
+	if err != nil {
+		return fmt.Errorf("Fremddatenbank lesen: %w", err)
+	}
+	if len(rows) == 0 {
+		return errors.New(ProbeRowNotFound)
+	}
+	for _, col := range slices.Sorted(maps.Keys(pl.closing.set)) {
+		c, ok := findColumn(pl.t, col)
+		if !ok {
+			continue
+		}
+		want := pl.closing.set[col]
+		if text := foreignText(want); text == "" && !cellEmpty(rows[0][col]) || text != "" && !cellIs(c, rows[0][col], text) {
+			return fmt.Errorf("Rückmeldung (%s): Spalte ‚%s‘ steht nach dem Schreiben nicht wie geschrieben – ein Auslöser oder eine Vorgabe der Tabelle ändert sie", what, col)
+		}
+	}
+	return nil
 }
 
 // planProbe liest die gewählte Meldung neu und baut die Befehle – genau wie
@@ -374,18 +510,23 @@ func planProbe(ctx context.Context, r foreignReader, d Dialect, p *Profile, maps
 		if pl.child, err = r.Describe(ctx, ct.Schema, ct.Table); err != nil {
 			return nil, fmt.Errorf("Aufbau der Kommentartabelle %s.%s lesen: %w", ct.Schema, ct.Table, err)
 		}
-		st, err := d.InsertChild(pl.t, pl.child, commentValues(d, pl.child, ct, kv[0], ProbeCommentText, "PDH", env.clock(), pl.fLoc, false))
+		// Mit Rückmeldung trägt der Probekommentar die Lösung: So wird auch diese Spalte geprüft.
+		resolving := p.Feedback != nil && p.Feedback.Close
+		st, err := d.InsertChild(pl.t, pl.child, commentValues(d, pl.child, ct, kv[0], ProbeCommentText, "PDH", env.clock(), pl.fLoc, resolving))
 		if err != nil {
 			pl.errs = append(pl.errs, RunError{Message: err.Error()})
 		} else {
 			pl.comment = &st
 		}
 	}
+	if p.Feedback != nil && p.Feedback.Close {
+		planFeedbackProbe(pl, d, p, env)
+	}
 	for i := range pl.errs {
 		pl.errs[i].ForeignKey = key
 	}
 	if len(pl.errs) > 0 {
-		pl.update, pl.comment = nil, nil
+		pl.update, pl.comment, pl.closing = nil, nil, nil
 	}
 	return pl, nil
 }
@@ -434,7 +575,13 @@ type DryOut struct {
 	CommentStmt   *Stmt
 	CommentSQL    string
 	CommentParams []string
-	Errors        []RunError
+	// Feedback: was die Rückmeldung beim Beenden (oder, ist die Meldung schon beendet, beim
+	// Wiederöffnen) in die Fremdzeile schreibt – ein Satz für die Oberfläche; FeedbackSQL
+	// und FeedbackParams der Befehl dazu. Leer ohne „Beenden zurückmelden“.
+	Feedback       string
+	FeedbackSQL    string
+	FeedbackParams []string
+	Errors         []RunError
 }
 
 // DryOutbound zeigt für die Meldung key (aus ProbeRows) und die Probewerte
@@ -466,6 +613,10 @@ func DryOutbound(ctx context.Context, f Foreign, d Dialect, p *Profile, maps []F
 	if pl.comment != nil {
 		out.CommentStmt = pl.comment
 		out.CommentSQL, out.CommentParams = renderStmt(pl.comment)
+	}
+	if pl.closing != nil {
+		out.Feedback = pl.closing.sentence
+		out.FeedbackSQL, out.FeedbackParams = renderStmt(&pl.closing.stmt)
 	}
 	return out
 }
@@ -682,7 +833,11 @@ type WriteProbe struct {
 	Params           []string
 	CommentStatement string
 	CommentParams    []string
-	Values           map[string]string
+	// FeedbackStatement und FeedbackParams: der Befehl der Rückmeldung (Beenden bzw. in
+	// der Gegenrichtung Wiederöffnen), wie er gesendet wurde.
+	FeedbackStatement string
+	FeedbackParams    []string
+	Values            map[string]string
 	Truncated        []string
 	ReadBack         map[string]string
 	Errors           []RunError
@@ -744,12 +899,15 @@ func probeWrite(ctx context.Context, c probeConn, d Dialect, p *Profile, maps []
 	res.Values, res.Truncated = pl.vals, pl.truncated
 	res.Statement, res.Params = renderStmt(pl.update)
 	res.CommentStatement, res.CommentParams = renderStmt(pl.comment)
+	if pl.closing != nil {
+		res.FeedbackStatement, res.FeedbackParams = renderStmt(&pl.closing.stmt)
+	}
 	if len(pl.errs) > 0 {
 		res.Errors = pl.errs
 		res.Error = joinErrs(pl.errs)
 		return res
 	}
-	if pl.update == nil && pl.comment == nil {
+	if pl.update == nil && pl.comment == nil && pl.closing == nil {
 		res.Error = ProbeNothingToWrite
 		return res
 	}
@@ -792,6 +950,12 @@ func probeWrite(ctx context.Context, c probeConn, d Dialect, p *Profile, maps []
 				return errors.New(ProbeRowNotFound)
 			}
 			res.ReadBack, _ = foreignPDH(rm, pl.fields, rows[0], wallColumns(pl.t, d, rm, pl.fields), pl.fLoc, nil)
+		}
+		if pl.closing != nil {
+			attempted = true
+			if err := feedbackExec(tctx, tx, d, p, pl); err != nil {
+				return err
+			}
 		}
 		if pl.comment != nil {
 			attempted = true

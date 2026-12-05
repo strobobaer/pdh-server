@@ -185,6 +185,30 @@ func TestCheckFeedback(t *testing.T) {
 	}
 }
 
+// Schreibt das Profil nur über die Rückmeldung (keine hinausgehende Zuordnung, keine
+// Maßnahmen), ist trotzdem der Schreibversuch nötig.
+func TestNeedsWriteTestFeedback(t *testing.T) {
+	inOnly := []FieldMap{{ForeignColumn: "Titel", PDHField: "title", Direction: DirIn}}
+	for _, c := range []struct {
+		name string
+		fb   *Feedback
+		ct   *CommentTable
+		want bool
+	}{
+		{"nie gespeichert", nil, nil, false},
+		{"alles aus", &Feedback{DoneColumn: "Resolved"}, nil, false},
+		{"nur Beenden", &Feedback{Close: true, DoneColumn: "Resolved", DoneValue: "1"}, nil, true},
+		{"Maßnahmen mit Kommentartabelle", &Feedback{Actions: true}, setupComments(), true},
+		{"Maßnahmen ohne Kommentartabelle", &Feedback{Actions: true}, nil, false},
+	} {
+		p := setupProfile()
+		p.Feedback, p.CommentTable = c.fb, c.ct
+		if got := NeedsWriteTest(inOnly, p); got != c.want {
+			t.Errorf("%s: %v, erwartet %v", c.name, got, c.want)
+		}
+	}
+}
+
 // Die Rückmeldung gehört zur Prüfung vor dem Scharfschalten (CheckMaps).
 func TestCheckMapsIncludesFeedback(t *testing.T) {
 	d := mustDialect(t)
