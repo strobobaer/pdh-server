@@ -73,3 +73,40 @@ func TestAuthRejectsDeviceToken(t *testing.T) {
 		}
 	}
 }
+
+// Konto hinter dem Token: deaktiviert = 401, nicht prüfbar = 503, sonst zählt die jetzige Rolle.
+func TestAuthAccountCheck(t *testing.T) {
+	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": "u1", "role": "admin", "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte("geheim"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { SetAccountCheck(nil) })
+	for _, c := range []struct {
+		name     string
+		role     string
+		status   int
+		wantCode int
+		wantRole string
+	}{
+		{"aktiv mit neuer Rolle", "viewer", 0, http.StatusOK, "viewer"},
+		{"Rolle aus dem Token", "", 0, http.StatusOK, "admin"},
+		{"deaktiviert", "", http.StatusUnauthorized, http.StatusUnauthorized, ""},
+		{"nicht prüfbar", "", http.StatusServiceUnavailable, http.StatusServiceUnavailable, ""},
+	} {
+		SetAccountCheck(func(_ *http.Request, sub string) (string, int) {
+			if sub != "u1" {
+				t.Errorf("%s: geprüft wird %q", c.name, sub)
+			}
+			return c.role, c.status
+		})
+		role := ""
+		h := Auth("geheim")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { role, _ = r.Context().Value(RoleKey).(string) }))
+		req := httptest.NewRequest("GET", "/api/v1/x", nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.wantCode || role != c.wantRole {
+			t.Errorf("%s: %d mit Rolle %q, erwartet %d mit %q", c.name, rec.Code, role, c.wantCode, c.wantRole)
+		}
+	}
+}
