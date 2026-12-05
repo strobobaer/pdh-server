@@ -452,6 +452,9 @@ func TestTerminalWizardScriptBehaviour(t *testing.T) {
 		return func(nodes []terminalWizNode, pick string) string {
 			d := wizTestPage(nodes, pick)
 			d.Wiz.Fn, d.Wiz.Title, d.Wiz.Data.Fn, d.Wiz.Data.Title = fn, title, fn, title
+			if fn == "rusten" { // die Auswahlwerte des Nachtragens wie in terminalSetupWizard.Extra
+				d.Wiz.Data.Ago, d.Wiz.Data.Dur = terminalSetupAgo, terminalSetupDur
+			}
 			return wizRender(t, d)
 		}
 	}
@@ -498,6 +501,9 @@ func TestTerminalWizardPreview(t *testing.T) {
 		}{{"karte-dunkel", true, true, true}, {"ohne-hell", false, false, true}, {"karte-hell", true, false, true}, {"ohne-dunkel", false, true, true}} {
 			d := wizTestPage(nodes, "")
 			d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title = fn, fn, wizPreviewTitle(fn), wizPreviewTitle(fn)
+			if fn == "rusten" {
+				d.Wiz.Data.Ago, d.Wiz.Data.Dur = terminalSetupAgo, terminalSetupDur
+			}
 			d.Scheme = "light"
 			if c.dark {
 				d.Scheme = "dark"
@@ -514,6 +520,9 @@ func TestTerminalWizardPreview(t *testing.T) {
 		// Terminal-Anlage ohne Unteranlagen: kein Schritt „Wo?“
 		d := wizTestPage(nodes[:1], wizRoot)
 		d.Wiz.Fn, d.Wiz.Data.Fn, d.Wiz.Title, d.Wiz.Data.Title = fn, fn, wizPreviewTitle(fn), wizPreviewTitle(fn)
+		if fn == "rusten" {
+			d.Wiz.Data.Ago, d.Wiz.Data.Dur = terminalSetupAgo, terminalSetupDur
+		}
 		if err := os.WriteFile(filepath.Join(dir, fn+"-einzeln-dunkel.html"), []byte(wizRender(t, d)), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -544,8 +553,8 @@ func TestTerminalWizardPreview(t *testing.T) {
 				buttons = append(buttons, map[string]any{"id": c.Value, "name": c.Label, "current": false})
 				buttonsRun = append(buttonsRun, map[string]any{"id": c.Value, "name": c.Label, "current": i == 2})
 			}
-			plant = map[string]any{"can": true, "buttons": buttons, "running": nil, "fault": "", "nachtragen": false}
-			run := map[string]any{"can": true, "buttons": buttonsRun, "running": map[string]any{"text": "Rüsten: Rüsttaste 3 seit 14:02", "overrun": true}, "fault": "", "nachtragen": false}
+			plant = map[string]any{"can": true, "buttons": buttons, "running": nil, "fault": "", "nachtragen": true}
+			run := map[string]any{"can": true, "buttons": buttonsRun, "running": map[string]any{"text": "Rüsten: Rüsttaste 3 seit 14:02", "overrun": true}, "fault": "", "nachtragen": true}
 			b, _ := json.Marshal(run)
 			if err := os.WriteFile(filepath.Join(dir, fn+"-anlage-lauf.json"), b, 0o644); err != nil {
 				t.Fatal(err)

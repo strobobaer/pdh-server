@@ -127,5 +127,23 @@ eq('once Form', /^[0-9a-f]{32}$/.test(o1) && /^[0-9a-f]{32}$/.test(o2), true);
 eq('once verschieden', o1 !== o2, true);
 eq('once ohne crypto', /^[0-9a-f]{32}$/.test(TW.newOnce(null)), true);
 
+// Nachtragen (Aufgabe 7): die Dauern, die nicht über den Beginn hinausreichen
+const DUR = [{ value: '5', label: '5 min' }, { value: '10', label: '10 min' }, { value: '15', label: '15 min' }, { value: '30', label: '30 min' }, { value: '120', label: '2 h' }];
+const vals = l => l.map(c => c.value);
+eq('durFor ist eine Funktion', typeof TW.durFor, 'function');
+if (typeof TW.durFor === 'function') {
+  eq('durFor ago 15', vals(TW.durFor(DUR, '15')), ['5', '10', '15']);
+  eq('durFor ago 30 (Zahl)', vals(TW.durFor(DUR, 30)), ['5', '10', '15', '30']);
+  eq('durFor ago 240', vals(TW.durFor(DUR, '240')), ['5', '10', '15', '30', '120']);
+  eq('durFor ago 5', vals(TW.durFor(DUR, '5')), ['5']);
+  eq('durFor ohne Liste', TW.durFor(null, '15'), []);
+  eq('durFor unbekannter Beginn: nichts', TW.durFor(DUR, ''), []);
+}
+// Schritte des Rüstens: nur mit „Nachtragen“ kommen die Schritte des Nachtragens dazu
+eq('setupSteps ohne Nachtragen', TW.setupSteps({}, { pick: 'a' }), ['taste']);
+eq('setupSteps mit Baum', TW.setupSteps({}, { pick: '' }), ['wo', 'taste']);
+eq('setupSteps Nachtragen', TW.setupSteps({ rMode: 'add' }, { pick: 'a' }), ['taste', 'nachtaste', 'beginn', 'dauer', 'pruefen']);
+eq('setupSteps Nachtragen mit Baum', TW.setupSteps({ rMode: 'add' }, { pick: '' }), ['wo', 'taste', 'nachtaste', 'beginn', 'dauer', 'pruefen']);
+
 if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
 console.log('ok');

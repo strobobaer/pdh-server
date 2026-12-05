@@ -96,8 +96,8 @@ func terminalDowntimeWizard() terminalWizardDef {
 // terminalSetupWizard: Eintrag für das Rüsten. Person und Recht wie am Formularweg (terminalSetupActor: Karte, sonst
 // Terminal-Benutzer in der Gerätesitzung; setup.edit des Terminal-Benutzers in der Abteilung der Anlage). Die Leseroute liefert
 // die Rüsttasten der Anlage (samt geerbten; current = läuft gerade), die laufende Rüstzeit (null, wenn keine läuft), den Text
-// „Störung durch Rüsten“ (fault) und nachtragen (in dieser Aufgabe immer false). Geschrieben wird über POST
-// /terminal/rusten/start bzw. /finish mit Accept: application/json (terminalSetupActJSON).
+// „Störung durch Rüsten“ (fault) und nachtragen (mit Rüsttasten und Recht). Geschrieben wird über POST
+// /terminal/rusten/start, /finish bzw. /add (Nachtragen) mit Accept: application/json (terminalSetupActJSON).
 func terminalSetupWizard() terminalWizardDef {
 	return terminalWizardDef{
 		Fn: "rusten", Switch: "ruesten", Title: "Rüsten",
@@ -118,8 +118,11 @@ func terminalSetupWizard() terminalWizardDef {
 			if bar.Fault {
 				fault = bar.Text
 			}
-			return map[string]any{"buttons": buttons, "running": running, "fault": fault, "nachtragen": false}
+			// Nachtragen nur, wenn die Person es darf (Plant läuft nur mit Recht) und es Rüsttasten gibt – wie die Seite (nachtragen=1)
+			return map[string]any{"buttons": buttons, "running": running, "fault": fault, "nachtragen": len(buttons) > 0}
 		},
+		// die festen Auswahlwerte des Nachtragens (Beginn und Dauer in Minuten) – der Server nimmt nur sie an
+		Extra: func(d *terminalWizData) { d.Ago, d.Dur = terminalSetupAgo, terminalSetupDur },
 	}
 }
 

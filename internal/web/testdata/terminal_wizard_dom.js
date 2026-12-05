@@ -1141,6 +1141,164 @@ const cases = {
     eq('andere Anlage: neue Kennung', p.onceOf(p.posts()[0]) !== p.onceOf(p.posts()[1]) && !!p.onceOf(p.posts()[1]), true);
     eq('zweiter Versuch an K02', JSON.stringify(p.posts()[1].o.body.parts[0]), JSON.stringify(['infra', fx.ids.K02]));
   },
+
+  // ---- Rüstzeit nachtragen (Aufgabe 7): taste → Nachtragen → nachtaste → beginn → dauer → pruefen ----
+
+  'Nachtragen: die Taste gibt es nur mit „nachtragen“ der Leseroute, an erster Stelle (nach „Fertig“)': async () => {
+    const a = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: false } } });
+    await tick();
+    eq('ohne Nachtragen', a.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+    const b = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
+    await tick();
+    eq('mit Nachtragen', b.tiles().join('|'), 'Nachtragen|Formatwechsel|Werkzeugwechsel');
+    const run = { text: 'Rüsten: Formatwechsel seit 14:02', overrun: false };
+    const btns = [{ id: 'b1', name: 'Formatwechsel', current: true }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
+    const c = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: btns, running: run, fault: '', nachtragen: true } } });
+    await tick();
+    eq('laufende Rüstzeit: Fertig, Nachtragen, Tasten', c.tiles().join('|'), 'Fertig|Nachtragen|Formatwechselläuft|Werkzeugwechsel');
+    // ohne die Auswahlwerte der Seite (Seitendaten ago/dur) gibt es den Weg nicht
+    const d = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } },
+      before: (doc) => { const el = doc.getElementById('tw-data'); const j = JSON.parse(el.textContent); delete j.ago; delete j.dur; el.textContent = JSON.stringify(j); } });
+    await tick();
+    eq('ohne Auswahlwerte', d.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+  },
+
+  'Nachtragen: Ablauf bis Prüfen, nur Werte der Auswahl, Dauer nur bis zum Beginn, gesendete Felder, Danke': async () => {
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
+    await tick();
+    eq('Schritt 1', dots(p), 'Schritt 1 von 1');
+    await p.tap('Nachtragen'); await p.advance(400);
+    eq('Frage Taste', p.q(), 'Welche Rüstzeit wird nachgetragen?');
+    eq('Punkte', dots(p), 'Schritt 2 von 5');
+    eq('Tasten', p.tiles().join('|'), 'Formatwechsel|Werkzeugwechsel');
+    await p.tap('Werkzeugwechsel'); await p.advance(400);
+    eq('Frage Beginn', p.q(), 'Wann hat es angefangen?');
+    eq('Beginn-Auswahl', p.tiles().join('|'), 'vor 15 min|vor 30 min|vor 1 h|vor 2 h|vor 4 h|vor 8 h');
+    await p.tap('vor 30 min'); await p.advance(400);
+    eq('Frage Dauer', p.q(), 'Wie lange hat es gedauert?');
+    eq('nur Dauern bis zum Beginn', p.tiles().join('|'), '5 min|10 min|15 min|30 min');
+    await p.tap('15 min'); await p.advance(400);
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    eq('Punkte Prüfen', dots(p), 'Schritt 5 von 5');
+    const sum = p.text('.tw-sum');
+    eq('Zusammenfassung', ['Wo', 'Rüsttaste', 'Werkzeugwechsel', 'Beginn', 'vor 30 min', 'Dauer', '15 min'].every(x => sum.indexOf(x) >= 0), true);
+    eq('Kürzelfeld ohne Karte', p.text('.tw-field label'), 'Kürzel/Name (freiwillig)');
+    eq('Taste heißt Nachtragen', p.next().textContent, 'Nachtragen');
+    const inp = p.one('.tw-field input'); inp.value = 'AB'; inp.fire('input');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Rüstzeit nachgetragen.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('ein Absenden', p.posts().length, 1);
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/rusten/add');
+    eq('Felder', JSON.stringify(f.o.body.parts.slice(0, 5)), JSON.stringify([['infra', fx.ids.Wurzel], ['button_id', 'b2'], ['ago', '30'], ['dur', '15'], ['name', 'AB']]));
+    eq('Person angezeigt', JSON.stringify(f.o.body.parts.filter(x => x[0] === 'tw_person')), JSON.stringify([['tw_person', '']]));
+    eq('Kennung', /^[0-9a-f]{32}$/.test(p.onceOf(f)), true);
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Rüstzeit nachgetragen.');
+    eq('Danke sichtbar', p.doneShown(), true);
+  },
+
+  'Nachtragen: Zurück führt einen Schritt zurück und behält die Wahl; ein früherer Beginn streicht eine zu lange Dauer': async () => {
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
+    await tick();
+    await p.tap('Nachtragen'); await p.advance(400);
+    await p.tap('Formatwechsel'); await p.advance(400);
+    await p.tap('vor 4 h'); await p.advance(400);
+    eq('Dauern bis 4 h', p.tiles().join('|'), '5 min|10 min|15 min|30 min|45 min|1 h|1,5 h|2 h');
+    await p.tap('2 h'); await p.advance(400);
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    await p.click('[data-tw-back]');
+    eq('zurück zur Dauer', p.q(), 'Wie lange hat es gedauert?');
+    eq('Dauer bleibt gewählt', p.tile('2 h').classList.contains('on'), true);
+    await p.click('[data-tw-back]');
+    eq('zurück zum Beginn', p.q(), 'Wann hat es angefangen?');
+    eq('Beginn bleibt gewählt', p.tile('vor 4 h').classList.contains('on'), true);
+    // früherer Beginn: die Dauer 2 h passt nicht mehr und ist gestrichen
+    await p.tap('vor 30 min'); await p.advance(400);
+    eq('Dauern bis 30 min', p.tiles().join('|'), '5 min|10 min|15 min|30 min');
+    eq('keine Dauer gewählt', p.all('.tw-tile').filter(t => t.classList.contains('on')).length, 0);
+    p.next().fire('click'); await tick();
+    eq('Weiter ohne Dauer: Hinweis', p.note(), 'Bitte antippen, wie lange es gedauert hat.');
+    eq('noch bei der Dauer', p.q(), 'Wie lange hat es gedauert?');
+    await p.click('[data-tw-back]'); await p.click('[data-tw-back]');
+    eq('zurück zur Taste', p.q(), 'Welche Rüstzeit wird nachgetragen?');
+    eq('Taste bleibt gewählt', p.tile('Formatwechsel').classList.contains('on'), true);
+    await p.click('[data-tw-back]');
+    eq('zurück zur Tastenwahl des Rüstens', p.q(), 'Was wird gerüstet?');
+    eq('Rüsten-Schritte wieder 1 von 1', dots(p), 'Schritt 1 von 1');
+    eq('Taste „Nachtragen“ wieder da', p.tiles()[0], 'Nachtragen');
+    // Nachtragen erneut: die frühere Taste ist noch gewählt
+    await p.tap('Nachtragen'); await p.advance(400);
+    eq('Taste noch gewählt', p.tile('Formatwechsel').classList.contains('on'), true);
+  },
+
+  'Nachtragen: mit Karte kein Kürzelfeld; 422 am Beginn zeigt den Hinweis und lässt die Wahl; 422 an der Taste lädt die Anlage neu; Netzfehler: gleiche Kennung nur bei gleichen Angaben': async () => {
+    const p = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
+    await tick();
+    p.setCard('B. Beispiel'); p.document.emit('pdh-card-login', true);
+    await p.tap('Nachtragen'); await p.advance(400);
+    await p.tap('Formatwechsel'); await p.advance(400);
+    await p.tap('vor 1 h'); await p.advance(400);
+    await p.tap('30 min'); await p.advance(400);
+    eq('Prüfen mit Karte', p.q(), 'Alles richtig?');
+    eq('kein Kürzelfeld mit Karte', !!p.one('.tw-field'), false);
+    eq('Von der Person', p.text('.tw-sum').indexOf('B. Beispiel') >= 0, true);
+    // Server meldet badtime: Schritt Beginn mit Hinweis, Wahl bleibt
+    p.post = async () => resp(422, JSON.stringify({ ok: false, step: 'beginn', error: 'Die Zeiten passen nicht.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('Schritt Beginn', p.q(), 'Wann hat es angefangen?');
+    eq('Hinweis', p.note(), 'Die Zeiten passen nicht.');
+    eq('Wahl bleibt', p.tile('vor 1 h').classList.contains('on'), true);
+    eq('nicht fertig', p.doneShown(), false);
+    const f = p.posts()[0];
+    eq('Felder mit Karte', JSON.stringify(f.o.body.parts.slice(0, 5)), JSON.stringify([['infra', fx.ids.Wurzel], ['button_id', 'b1'], ['ago', '60'], ['dur', '30'], ['name', '']]));
+    eq('Person der Karte', JSON.stringify(f.o.body.parts.filter(x => x[0] === 'tw_person')), JSON.stringify([['tw_person', 'B. Beispiel']]));
+    // Taste gibt es nicht mehr: Schritt Taste, Anlage neu geholt (nur eine Taste übrig)
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400); // Beginn → Dauer
+    p.next().fire('click'); await tick(); await p.advance(400); // Dauer → Prüfen
+    eq('wieder bei Prüfen', p.q(), 'Alles richtig?');
+    const fetchesBefore = p.fetches.filter(x => /\/anlage\?/.test(x.url)).length;
+    p.post = async () => {
+      p.canMap[fx.ids.Wurzel] = { can: true, buttons: [BUTTONS[1]], running: null, fault: '', nachtragen: true };
+      return resp(422, JSON.stringify({ ok: false, step: 'nachtaste', reload: true, error: 'Diese Rüsttaste gibt es hier nicht (mehr).' }));
+    };
+    p.next().fire('click'); await tick(); await tick(); await tick();
+    eq('Leseroute neu geholt', p.fetches.filter(x => /\/anlage\?/.test(x.url)).length, fetchesBefore + 1);
+    eq('Schritt Taste', p.q(), 'Welche Rüstzeit wird nachgetragen?');
+    eq('neue Tasten', p.tiles().join('|'), 'Werkzeugwechsel');
+    eq('Hinweis Taste', p.note(), 'Diese Rüsttaste gibt es hier nicht (mehr).');
+    eq('alte Taste gilt nicht mehr', p.all('.tw-tile').filter(t => t.classList.contains('on')).length, 0);
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('Weiter ohne gültige Taste: Hinweis', p.note(), 'Bitte eine Rüsttaste antippen.');
+    // Netzfehler beim Absenden: gleiche Kennung bei gleichen Angaben, neue bei anderer Dauer
+    const q = load({ fn: 'rusten', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, buttons: BUTTONS, running: null, fault: '', nachtragen: true } } });
+    await tick();
+    await q.tap('Nachtragen'); await q.advance(400);
+    await q.tap('Formatwechsel'); await q.advance(400);
+    await q.tap('vor 1 h'); await q.advance(400);
+    await q.tap('30 min'); await q.advance(400);
+    q.post = async () => { throw new Error('offline'); };
+    q.next().fire('click'); await tick(); await tick();
+    eq('Offline-Hinweis', q.note().indexOf('Keine Verbindung') === 0, true);
+    eq('Taste heißt Nochmal', q.next().textContent, 'Nochmal');
+    await q.advance(400);
+    q.next().fire('click'); await tick(); await tick();
+    eq('zwei Versuche', q.posts().length, 2);
+    eq('gleiche Angaben: gleiche Kennung', q.onceOf(q.posts()[0]) === q.onceOf(q.posts()[1]) && !!q.onceOf(q.posts()[0]), true);
+    // andere Dauer: neue Kennung (sonst meldete der Server „schon erledigt“ für etwas, das nie gespeichert wurde)
+    await q.click('[data-tw-back]');
+    await q.tap('15 min'); await q.advance(400);
+    q.next().fire('click'); await tick(); await tick();
+    eq('drei Versuche', q.posts().length, 3);
+    eq('andere Dauer: neue Kennung', q.onceOf(q.posts()[2]) !== q.onceOf(q.posts()[1]), true);
+    eq('dritter Versuch mit 15', JSON.stringify(q.posts()[2].o.body.parts[3]), JSON.stringify(['dur', '15']));
+    q.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Rüstzeit nachgetragen.' }));
+    await q.advance(400);
+    q.next().fire('click'); await tick(); await tick();
+    eq('Wiederholung mit gleicher Kennung', q.onceOf(q.posts()[3]) === q.onceOf(q.posts()[2]), true);
+    eq('Danke', q.doneShown(), true);
+  },
 };
 const REASONS = [{ id: 'r1', name: 'Material fehlt' }, { id: 'r2', name: 'Wartung' }];
 const BUTTONS = [{ id: 'b1', name: 'Formatwechsel', current: false }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];

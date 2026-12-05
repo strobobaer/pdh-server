@@ -125,6 +125,7 @@
   // ---- Anmeldung der Funktionen ----
 
   // def = { steps(s, env) → [Schlüssel …], render: {<Schlüssel>: function (ui, s)}, check: {<Schlüssel>: function (s) → ''|Text},
+  //         enter: {<Schlüssel>: function (s)} (optional: vor dem Zeichnen des Schritts, z. B. eine Wahl zurücksetzen),
   //         submit(s) → { url, fields: [[Name, Wert] …], files: [Blob …] }, read: true|false (Leseroute je Anlage),
   //         summary(s) → [[Name, Wert] …] (Zeilen in „Prüfen“), finish: Text der Abschlusstaste }
   TW.register = function (fn, def) { TW.defs[fn] = def; };
@@ -216,7 +217,8 @@
     var syncButtons = function () {
       var pos = position();
       var last = pos.i >= pos.list.length - 1;
-      el.next.textContent = nextLabel || (s.retry && last ? 'Nochmal' : last ? (def.finish || 'Senden') : 'Weiter');
+      var fin = typeof def.finish === 'function' ? def.finish(s) : def.finish;
+      el.next.textContent = nextLabel || (s.retry && last ? 'Nochmal' : last ? (fin || 'Senden') : 'Weiter');
       el.next.disabled = !!(s.sending || loadingPlant || nextOff || blocked());
       el.back.disabled = !!(s.sending || (pos.i === 0 && !(s.step === 'wo' && s.nav !== data.root)));
       el.cancel.disabled = !!s.sending;
@@ -398,7 +400,7 @@
           u.q('Alles richtig?');
           var rows = [];
           if (s.infra) rows.push(['Wo', plantLabel(s.infra)]);
-          if (def.summary) rows = rows.concat(def.summary(s) || []);
+          if (def.summary) rows = rows.concat(def.summary(s, data) || []);
           if (s.person) rows.push(['Von', s.person]);
           u.lines(rows);
           if (!s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
@@ -486,6 +488,7 @@
 
     // ----- Anzeige -----
     var render = function () {
+      if (def.enter && def.enter[s.step]) def.enter[s.step](s); // der Schritt darf den Zustand setzen, bevor die Schrittliste gilt
       var pos = position();
       var fn = (def.render && def.render[s.step]) || base.render[s.step];
       nextOff = false;
@@ -526,7 +529,7 @@
       var pos = position();
       var key = pos.list[pos.i];
       var chk = (def.check && def.check[key]) || base.check[key];
-      var err = chk ? chk(s) : '';
+      var err = chk ? chk(s, data) : '';
       if (err) { ui.note(err); return; }
       if (blocked()) { ui.note(T_PLANT_NOPERM); return; }
       if (pos.i >= pos.list.length - 1) { send(); return; }
@@ -899,14 +902,58 @@
   TW.setupStartable = function (s) {
     return TW.setupButtons(s).some(function (b) { return b.id === s.buttonId && !b.current; });
   };
-  // Schritte: wo (ohne bei nur einer Anlage) → taste; ein Tippen auf eine Rüsttaste beginnt sofort, „Fertig“ beendet – kein „Prüfen“
-  TW.setupSteps = function (s, env) { return env && env.pick ? ['taste'] : ['wo', 'taste']; };
+  // Darf an der gewählten Anlage nachgetragen werden (Leseroute: nachtragen) und gibt es die Auswahlwerte (Seitendaten ago, dur)?
+  TW.setupCanAdd = function (s, data) {
+    var p = setupInfo(s);
+    return p.nachtragen === true && !!data && Array.isArray(data.ago) && data.ago.length > 0 && Array.isArray(data.dur) && data.dur.length > 0;
+  };
+  // Die Dauern der Auswahl, die nicht über den Beginn hinausreichen (dur = [{value, label}], ago = Minuten zurück): nur diese gelten.
+  TW.durFor = function (dur, ago) {
+    var a = Number(ago);
+    return (dur || []).filter(function (c) { return Number(c.value) <= a; });
+  };
+  var choiceLabel = function (list, v) {
+    for (var i = 0; i < (list || []).length; i++) if (list[i].value === v) return list[i].label;
+    return '';
+  };
+  // Schritte: wo (ohne bei nur einer Anlage) → taste; ein Tippen auf eine Rüsttaste beginnt sofort, „Fertig“ beendet – kein „Prüfen“.
+  // Die Taste „Nachtragen“ (s.rMode = 'add') führt weiter: nachtaste → beginn → dauer → pruefen.
+  TW.setupSteps = function (s, env) {
+    var head = env && env.pick ? ['taste'] : ['wo', 'taste'];
+    return s && s.rMode === 'add' ? head.concat(['nachtaste', 'beginn', 'dauer', 'pruefen']) : head;
+  };
   TW.register('rusten', {
     read: true,
-    finish: 'Starten',
+    finish: function (s) { return s && s.rMode === 'add' ? 'Nachtragen' : 'Starten'; },
     personSteps: ['taste'], // mit der Karte entfällt das Kürzelfeld
     steps: function (s, env) { return TW.setupSteps(s, env); },
+    enter: { taste: function (s) { s.rMode = ''; } }, // zurück zur Tastenwahl: der Weg „Nachtragen“ ist verlassen (die Wahl bleibt gespeichert)
     render: {
+      nachtaste: function (u, s) {
+        u.q('Welche Rüstzeit wird nachgetragen?');
+        u.grid(TW.setupButtons(s).map(function (b) { return { id: b.id, label: b.name, on: s.addBtn === b.id }; }), function (it) {
+          s.addBtn = it.id;
+          u.touch();
+          u.next();
+        }, 'nachtaste:' + s.infra);
+      },
+      beginn: function (u, s) {
+        u.q('Wann hat es angefangen?');
+        u.grid((u.data.ago || []).map(function (c) { return { id: c.value, label: c.label, on: s.ago === c.value }; }), function (it) {
+          s.ago = it.id;
+          if (s.dur && !TW.durFor(u.data.dur, s.ago).some(function (c) { return c.value === s.dur; })) s.dur = ''; // die Dauer darf nicht über den Beginn hinausreichen
+          u.touch();
+          u.next();
+        }, 'beginn');
+      },
+      dauer: function (u, s) {
+        u.q('Wie lange hat es gedauert?');
+        u.grid(TW.durFor(u.data.dur, s.ago).map(function (c) { return { id: c.value, label: c.label, on: s.dur === c.value }; }), function (it) {
+          s.dur = it.id;
+          u.touch();
+          u.next();
+        }, 'dauer:' + s.ago);
+      },
       taste: function (u, s) {
         var run = TW.setupRunning(s), list = TW.setupButtons(s), fault = TW.setupFault(s), items = [];
         if (run) {
@@ -923,10 +970,13 @@
         if (!run && !TW.setupStartable(s)) u.nextOff(true);
         // das Kürzel gehört auch zum Wechsel der Taste bei laufender Rüstzeit (die neue Rüstzeit trägt es)
         if (list.length && !s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
+        if (TW.setupCanAdd(s, u.data)) items.push({ id: 'nachtragen', label: 'Nachtragen' }); // Rüstzeit nachtragen: eigener Weg
         list.forEach(function (b) { items.push({ id: b.id, label: b.name, sub: b.current ? 'läuft' : '', off: !!b.current, on: !b.current && s.buttonId === b.id }); });
         if (items.length) {
           u.grid(items, function (it) {
             u.touch();
+            if (it.id === 'nachtragen') { s.rMode = 'add'; u.next(); return; } // weiter zu „Welche Rüstzeit?“
+            s.rMode = '';
             if (it.id === 'fertig') { s.rAct = 'finish'; u.send(); return; }
             s.buttonId = it.id;
             s.rAct = 'start';
@@ -937,12 +987,33 @@
     },
     check: {
       taste: function (s) {
+        if (s.rMode === 'add') return ''; // „Nachtragen“ gewählt
         if (TW.setupRunning(s)) { s.rAct = 'finish'; return ''; } // Weiter heißt dann „Fertig“
         if (TW.setupStartable(s)) { s.rAct = 'start'; return ''; }
         return 'Bitte eine Rüsttaste antippen.';
+      },
+      nachtaste: function (s) { return TW.setupButtons(s).some(function (b) { return b.id === s.addBtn; }) ? '' : 'Bitte eine Rüsttaste antippen.'; },
+      beginn: function (s, data) {
+        return data && (data.ago || []).some(function (c) { return c.value === s.ago; }) ? '' : 'Bitte antippen, wann es angefangen hat.';
+      },
+      dauer: function (s, data) {
+        return data && TW.durFor(data.dur, s.ago).some(function (c) { return c.value === s.dur; }) ? '' : 'Bitte antippen, wie lange es gedauert hat.';
       }
     },
+    summary: function (s, data) {
+      if (s.rMode !== 'add') return [];
+      var b = TW.setupButtons(s).filter(function (x) { return x.id === s.addBtn; })[0];
+      return [['Rüsttaste', b ? b.name : ''], ['Beginn', choiceLabel(data && data.ago, s.ago)], ['Dauer', choiceLabel(data && data.dur, s.dur)]];
+    },
     submit: function (s) {
+      if (s.rMode === 'add') {
+        return {
+          url: '/terminal/rusten/add',
+          fields: [['infra', s.infra], ['button_id', s.addBtn || ''], ['ago', s.ago || ''], ['dur', s.dur || ''], ['name', s.person ? '' : (s.name || '')]],
+          files: [],
+          sig: 'add|' + (s.addBtn || '') + '|' + (s.ago || '') + '|' + (s.dur || '') // Taste, Beginn, Dauer: andere Angaben = neue Kennung
+        };
+      }
       if (s.rAct === 'finish') return { url: '/terminal/rusten/finish', fields: [['infra', s.infra]], files: [], sig: 'finish' };
       return { url: '/terminal/rusten/start', fields: [['infra', s.infra], ['button_id', s.buttonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [], sig: s.buttonId || '' };
     }

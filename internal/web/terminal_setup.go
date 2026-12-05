@@ -91,10 +91,26 @@ func (h *Handler) TerminalRustenPage(w http.ResponseWriter, r *http.Request) {
 	}
 	p.SetupAdd = pk.Sel != "" && r.URL.Query().Get("nachtragen") == "1" && p.SetupCan && len(p.Setup.Buttons) > 0
 	if p.SetupAdd {
-		p.SetupAgo = []terminalChoice{{"15", "vor 15 min"}, {"30", "vor 30 min"}, {"60", "vor 1 h"}, {"120", "vor 2 h"}, {"240", "vor 4 h"}, {"480", "vor 8 h"}}
-		p.SetupDur = []terminalChoice{{"5", "5 min"}, {"10", "10 min"}, {"15", "15 min"}, {"30", "30 min"}, {"45", "45 min"}, {"60", "1 h"}, {"90", "1,5 h"}, {"120", "2 h"}}
+		p.SetupAgo, p.SetupDur = terminalSetupAgo, terminalSetupDur
 	}
 	h.renderTerminal(w, p)
+}
+
+// Auswahlwerte des Nachtragens (Minuten): wie lange der Beginn zurückliegt (ago) und wie lange die Rüstzeit dauerte (dur).
+// Die Rüsten-Seite, der Assistent und der Server benutzen dieselben Listen – der Server nimmt nur diese Werte an.
+var (
+	terminalSetupAgo = []terminalChoice{{"15", "vor 15 min"}, {"30", "vor 30 min"}, {"60", "vor 1 h"}, {"120", "vor 2 h"}, {"240", "vor 4 h"}, {"480", "vor 8 h"}}
+	terminalSetupDur = []terminalChoice{{"5", "5 min"}, {"10", "10 min"}, {"15", "15 min"}, {"30", "30 min"}, {"45", "45 min"}, {"60", "1 h"}, {"90", "1,5 h"}, {"120", "2 h"}}
+)
+
+// terminalChoiceHas: ist der Wert (Minuten) in der Auswahlliste?
+func terminalChoiceHas(list []terminalChoice, v int) bool {
+	for _, c := range list {
+		if n, err := strconv.Atoi(c.Value); err == nil && n == v {
+			return true
+		}
+	}
+	return false
 }
 
 // terminalSetupDone: Texte des Erfolgs je Aktion (start, finish, add) im Assistenten.
@@ -102,7 +118,8 @@ var terminalSetupDone = map[string]string{"start": "Rüsten gestartet.", "finish
 
 // terminalSetupReply ordnet die Hinweiskennung des Formularwegs (setupNotice) Status und Antwort des Assistenten zu:
 // "" bzw. added → 200; same/none → 409 und gone → 422 am Schritt taste (die Seite lädt die Anlage neu); rate → 429;
-// badtime → 422; sonst 500. Die Texte kommen aus setupNotice.
+// badtime → 422; sonst 500. Beim Nachtragen (act add) gehört gone zum Schritt nachtaste und badtime zum Schritt beginn.
+// Die Texte kommen aus setupNotice.
 func terminalSetupReply(act, code string) (int, terminalWizReply) {
 	switch code {
 	case "", "added":
@@ -110,11 +127,15 @@ func terminalSetupReply(act, code string) (int, terminalWizReply) {
 	case "same", "none":
 		return http.StatusConflict, terminalWizReply{Step: "taste", Reload: true, Error: setupNotice("de", code)}
 	case "gone":
-		return http.StatusUnprocessableEntity, terminalWizReply{Step: "taste", Reload: true, Error: setupNotice("de", code)}
+		step := "taste"
+		if act == "add" {
+			step = "nachtaste"
+		}
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: step, Reload: true, Error: setupNotice("de", code)}
 	case "rate":
 		return http.StatusTooManyRequests, terminalWizReply{Step: "taste", Error: setupNotice("de", code)}
 	case "badtime":
-		return http.StatusUnprocessableEntity, terminalWizReply{Step: "taste", Error: setupNotice("de", code)}
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "beginn", Error: setupNotice("de", code)}
 	}
 	return http.StatusInternalServerError, terminalWizReply{Step: "taste", Error: setupNotice("de", "err")}
 }
@@ -248,7 +269,8 @@ func (h *Handler) TerminalRustenAdd(w http.ResponseWriter, r *http.Request) {
 		back := "/terminal/rusten?infra=" + url.QueryEscape(p.InfraID) + "&nachtragen=1&setup="
 		ago, err1 := strconv.Atoi(r.FormValue("ago"))
 		dur, err2 := strconv.Atoi(r.FormValue("dur"))
-		if err1 != nil || err2 != nil || ago < 1 || dur < 1 || dur > ago {
+		// nur die Werte der Auswahl (terminalSetupAgo/Dur); die Dauer reicht nie über den Beginn hinaus, die Zeit endet nie später als jetzt
+		if err1 != nil || err2 != nil || !terminalChoiceHas(terminalSetupAgo, ago) || !terminalChoiceHas(terminalSetupDur, dur) || dur > ago {
 			return "badtime", back + "badtime"
 		}
 		r.Form.Set("started_at", time.Now().Add(-time.Duration(ago)*time.Minute).Format(setupFormLayout))
