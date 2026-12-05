@@ -326,12 +326,15 @@ func (h *Handler) TerminalDeviceAPI(w http.ResponseWriter, r *http.Request) {
 	lpPort, lpSet := terminalLocalPortUpdate(r)
 	// Verbindungsweg (X-Terminal-Route): fehlende Kopfzeile = LAN (NULL), ungültige lässt den Wert stehen.
 	rtVal, rtSet := terminalRouteUpdate(r)
+	// Herkunft der Meldung (nur die Adresse zählt, nie X-Terminal-Route): Grundlage für „Karten nur über das Tailnet“.
+	origin := terminalOriginValue(h.requestOrigin(r))
 	_, _ = h.db.Exec(ctx, `UPDATE terminal_devices SET last_seen_at = NOW(),
 		client_version = CASE WHEN $2 <> '' THEN $2 ELSE client_version END,
 		admin_url = CASE WHEN $3 <> '' THEN $3 ELSE admin_url END,
 		local_port = CASE WHEN $4 THEN $5::int ELSE local_port END,
-		route = CASE WHEN $6 THEN $7::text ELSE route END WHERE id = $1::uuid`,
-		dev.ID, terminalClientVersion(r), terminalAdminURL(r), lpSet, lpPort, rtSet, rtVal)
+		route = CASE WHEN $6 THEN $7::text ELSE route END,
+		last_origin = $8, last_origin_at = NOW() WHERE id = $1::uuid`,
+		dev.ID, terminalClientVersion(r), terminalAdminURL(r), lpSet, lpPort, rtSet, rtVal, origin)
 	out := map[string]any{"device_id": dev.ID, "user": displayUserName(dev.First, dev.Last, dev.Username), "name": dev.Name}
 	fn, theme, err := h.terminalFnPayload(ctx, dev.UserID)
 	if err != nil {

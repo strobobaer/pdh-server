@@ -60,13 +60,25 @@ func (h *Handler) GlobalDashboardOpen(w http.ResponseWriter, r *http.Request) {
 		writeGlobalBoardError(w, http.StatusUnauthorized, "Bitte RFID-Karte scannen")
 		return
 	}
-	actor, err := h.users.GetByRFID(r.Context(), in.RFIDUID)
-	if err != nil || actor == nil || !actor.Active || actor.IsSystemUser {
-		authLog(r, false, "rfid-leitstand-oeffnen", "Karte "+maskUID(in.RFIDUID), "", "", "karte unbekannt oder nicht zulaessig")
+	// Ort, Bremse je Absender und Nachschlagen in einer Prüfung (auth_check.go); Fehlschläge
+	// hat checkCard schon protokolliert.
+	out := h.checkCard(r, in.RFIDUID, "rfid-leitstand-oeffnen")
+	switch {
+	case out.Place():
+		writeGlobalBoardError(w, http.StatusUnauthorized, out.Text(h.requestLang(r)))
+		return
+	case out.Blocked():
+		writeGlobalBoardError(w, http.StatusTooManyRequests, out.Text(h.requestLang(r)))
+		return
+	case out.Down():
+		writeGlobalBoardError(w, http.StatusServiceUnavailable, out.Text(h.requestLang(r)))
+		return
+	case !out.OK:
 		writeGlobalBoardError(w, http.StatusUnauthorized, "RFID-Karte gehört keinem aktiven Mitarbeiter")
 		return
 	}
-	token, err := h.users.IssueToken(actor, h.boardVisitTTL(), map[string]interface{}{"board_visit": true})
+	actor := out.User
+	token, err := h.issueSessionWith(actor, h.boardVisitTTL(), "card", out.Origin, map[string]interface{}{"board_visit": true})
 	if err != nil {
 		writeGlobalBoardError(w, http.StatusInternalServerError, "Öffnen fehlgeschlagen")
 		return

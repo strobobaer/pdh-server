@@ -277,9 +277,13 @@ document.addEventListener('click', function(e){
       'nur_am_systemnutzer': 'Override-Anmeldung ist nur an einem Systemnutzer-Terminal möglich.',
       'zugangsdaten': 'E-Mail/Benutzername oder Passwort falsch.',
       'unbekannte_karte': 'Diese RFID-Karte ist keinem Konto zugeordnet.',
-      'keine_berechtigung': 'Dieses Konto hat keine Berechtigung für die Override-Anmeldung.',
+      'karte_ort': typeof window.pdhT === 'function' ? window.pdhT('Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.') : 'Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.',
+      'karte_gestoert': typeof window.pdhT === 'function' ? window.pdhT('Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.') : 'Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.',
+      'keine_berechtigung':'Dieses Konto hat keine Berechtigung für die Override-Anmeldung.',
       'passwort_aendern': 'Für dieses Konto muss zuerst das Passwort geändert werden – bitte einmal normal anmelden.',
-      'token': 'Anmeldung fehlgeschlagen, bitte erneut versuchen.'
+      'token': 'Anmeldung fehlgeschlagen, bitte erneut versuchen.',
+      'gebremst': typeof window.pdhT === 'function' ? window.pdhT('Zu viele Fehlversuche. Bitte später erneut versuchen.') : 'Zu viele Fehlversuche. Bitte später erneut versuchen.',
+      'warteschlange': typeof window.pdhT === 'function' ? window.pdhT('Gerade melden sich viele gleichzeitig an – bitte in einer Minute noch einmal.') : 'Gerade melden sich viele gleichzeitig an – bitte in einer Minute noch einmal.'
     };
     alert(messages[overrideErr] || 'Anmeldung fehlgeschlagen.');
     history.replaceState({}, '', location.pathname);

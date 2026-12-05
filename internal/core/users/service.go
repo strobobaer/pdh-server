@@ -73,35 +73,14 @@ func (s *Service) Register(ctx context.Context, in *CreateUserInput) (*User, err
 	return u, nil
 }
 
-// Login - prüft Zugangsdaten und gibt ein JWT-Token zurück. Systemnutzer
-// (is_system_user) bekommen eine sehr lange Laufzeit, damit die Sitzung
-// wie gewünscht "immer eingeloggt" bleibt - der Inaktivitäts-Timer im
-// Frontend wird für sie ohnehin gar nicht erst gestartet.
-func (s *Service) Login(ctx context.Context, email, password string) (string, *User, error) {
-	u, err := s.Authenticate(ctx, email, password)
-	if err != nil {
-		return "", nil, err
-	}
-	tokenStr, err := s.SessionToken(u)
-	if err != nil {
-		return "", nil, err
-	}
-	return tokenStr, u, nil
-}
-
-// SessionToken: normales Anmelde-Token (Systemnutzer laufen effektiv nicht ab).
-func (s *Service) SessionToken(u *User) (string, error) {
-	ttl := s.tokenTTL
-	if u.IsSystemUser {
-		ttl = 10 * 365 * 24 * time.Hour // effektiv "läuft nicht ab"
-	}
-	return s.IssueToken(u, ttl, nil)
-}
+// TokenTTL: Laufzeit eines normalen Anmelde-Tokens. Die Laufzeit der Systembenutzer
+// bestimmt die Aufrufstelle nach der Herkunft der Anfrage (internal/web/auth_check.go).
+func (s *Service) TokenTTL() time.Duration { return s.tokenTTL }
 
 // Authenticate prüft nur E-Mail-ODER-Benutzername + Passwort, ohne ein
-// Token auszustellen. Wird für den Override-Login genutzt, wo die
-// Aufrufstelle selbst entscheidet, mit welcher Laufzeit/welchen
-// Zusatz-Claims das Token ausgestellt wird. Ein leeres Passwort und ein
+// Token auszustellen und ohne Bremse gegen Raten. Anmeldungen laufen in der
+// Oberfläche über checkPassword (internal/web/auth_check.go); diese Funktion
+// ist nur für Prüfungen ohne Sitzung gedacht. Ein leeres Passwort und ein
 // Konto ohne Passwort werden immer abgelehnt (VerifyPassword). Die Fehler
 // nennen den Grund für das Protokoll – in Antworten gehören sie nicht.
 func (s *Service) Authenticate(ctx context.Context, identifier, password string) (*User, error) {
@@ -255,7 +234,7 @@ func (s *Service) ChangePassword(ctx context.Context, id, current, password stri
 	if err != nil {
 		return fmt.Errorf("benutzer nicht gefunden")
 	}
-	if u.PasswordHash != "" && bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(current)) != nil {
+	if u.PasswordHash != "" && !VerifyPassword(u.PasswordHash, current) {
 		return ErrWrongPassword
 	}
 	if current != "" && current == password {

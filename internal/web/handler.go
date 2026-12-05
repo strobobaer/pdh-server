@@ -363,15 +363,27 @@ type Handler struct {
 	mirrorPeerC       mirrorCache[mirrorPeer]
 	mirrorLagFetch    func(context.Context) (time.Duration, time.Time, error) // Rückstand; nil → mirror.ReplayLag (Tests tauschen aus)
 	mirrorLagC        mirrorCache[mirrorLag]
-	mirrorCurFetch    func(context.Context) (bool, error) // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)
-	loginFn           func(ctx context.Context, email, password string) (string, *users.User, error)
-	loginRFIDFn       func(ctx context.Context, uid string) (string, *users.User, error)
-	mirrorAdminFn     func(*http.Request) bool                           // nil → canServerConfig (Tests)
-	userByIDFn        func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
-	db                *pgxpool.Pool
-	itNet             itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
-	omadaC            omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
-	netSugg           struct {   // Seite „Netzwerk“: Abruf von UniFi/Omada, 5 Minuten im Speicher (network_suggest_web.go)
+	mirrorCurFetch    func(context.Context) (bool, error)                               // Spiegel auf Stand; nil → mirror.Current (Tests tauschen aus)
+	userLookupFn      func(ctx context.Context, identifier string) (*users.User, error) // Konto zum Anmeldenamen; nil → users.GetByIdentifier (Tests)
+	throttleFn        func() throttleStore                                              // nur Tests: Speicher der Bremse; nil → throttle()
+	verifyFn          func(hash, pw string) bool                                        // nur Tests: Passwortvergleich; nil → Standardvergleich
+	authLock          keyedLock                                                         // Passwortprüfung je Absender und Konto nacheinander (auth_serial.go)
+	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
+	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
+	authNetsFn        func(ctx context.Context) authNetConfig                           // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
+	authNoticeFn      func(ctx context.Context, body string)                            // nur Tests: Hinweis an die Administratoren; nil → notifyAdmins
+	authUnknownNotice struct {                                                          // Sammelhinweis zu unbekannten Anmeldenamen (auth_check.go)
+		mu sync.Mutex
+		at time.Time
+	}
+	mirrorAdminFn func(*http.Request) bool                           // nil → canServerConfig (Tests)
+	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
+	db            *pgxpool.Pool
+	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	throttleMem   *memThrottle
+	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
+	omadaC        omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
+	netSugg       struct {   // Seite „Netzwerk“: Abruf von UniFi/Omada, 5 Minuten im Speicher (network_suggest_web.go)
 		mu  sync.Mutex
 		at  time.Time
 		res []netCtlResult
@@ -452,6 +464,7 @@ type Handler struct {
 	sessionNotBefore atomic.Int64       // Sitzungen mit iat davor sind ungültig (app_settings session.not_before)
 	apiAcc           apiAccounts        // Konten hinter Tokens der Schnittstelle (api_guard.go)
 	sessRev          sessionRevocations // beim Abmelden zurückgezogene Tokens (session_revoke.go)
+	authNetCache     authNetsCache      // Netze für innen/außen und Karten (auth_nets.go)
 
 	// Austauschbare Quellen (nur Tests; nil = echt): Rechteprüfung und gespeicherter Commit-Vergleich.
 	hasPermHook     func(*http.Request, string) bool
@@ -792,6 +805,12 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/{id}/obligations/{oid}", h.InfraObligationSaveWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}/done", h.InfraObligationDoneWeb)
 	r.Post("/infrastructure/{id}/obligations/{oid}/delete", h.InfraObligationDeleteWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/status", h.InfraObligationStatusWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/new-version", h.InfraObligationNewVersionWeb)
+	// Dateien an Einträgen und Nachweisen (infra_obligation_files.go) – nur über diese Wege, nie /uploads
+	r.Post("/infrastructure/{id}/obligations/{oid}/files", h.InfraObligationFileUploadWeb)
+	r.Get("/infrastructure/{id}/obligations/{oid}/files/{aid}", h.InfraObligationFileWeb)
+	r.Post("/infrastructure/{id}/obligations/{oid}/files/{aid}/delete", h.InfraObligationFileDeleteWeb)
 	r.Get("/it", h.ITPage)
 	r.Post("/it", h.ITCreate)
 	// Netz-Abgleich (it_net_web.go): Seite, Einstellungen, Vorschläge, Schalter am Asset
@@ -926,6 +945,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
+	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}/delete", h.NetworkWLANDeleteWeb)
@@ -2681,20 +2701,20 @@ func loginNext(next string) string {
 
 func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	login := h.loginFn // Tests; nil → users.Login
-	if login == nil {
-		login = h.users.Login
+	out := h.checkPasswordAt(r, r.FormValue("email"), r.FormValue("password"), "passwort", h.mirrorLoginAccept(r))
+	if h.mirrorLoginFailed(w, r, out) {
+		return // Spiegel: richtiges und falsches Passwort gleich beantwortet (mirror.go)
 	}
-	token, user, err := login(r.Context(), r.FormValue("email"), r.FormValue("password"))
-	if err != nil {
-		authLog(r, false, "passwort", r.FormValue("email"), "", "", err.Error())
-		d := h.loginDataFor(r, "Ungültige Anmeldedaten")
+	if !out.OK {
+		// Das Protokoll hat checkPassword geschrieben.
+		d := h.loginDataFor(r, out.Text(h.requestLang(r)))
 		if n := loginNext(r.FormValue("next")); n != "/" {
 			d.Next = n
 		}
 		h.render(w, "login", d)
 		return
 	}
+	user := out.User
 	if h.mirrorLoginRefused(w, r, user, "passwort", r.FormValue("email")) {
 		return
 	}
@@ -2702,6 +2722,12 @@ func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 		// Pflichtwechsel: noch keine Sitzung, erst das neue Passwort (password_policy.go)
 		authLog(r, true, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "passwortwechsel noetig: "+reason)
 		h.startPasswordChange(w, r, user, loginNext(r.FormValue("next")))
+		return
+	}
+	token, err := h.issueSession(user, "pwd", out.Origin)
+	if err != nil {
+		authLog(r, false, "passwort", r.FormValue("email"), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
+		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
@@ -2721,21 +2747,34 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		h.render(w, "login", h.loginDataFor(r, "Keine Karte erkannt"))
 		return
 	}
-	loginRFID := h.loginRFIDFn // Tests; nil → users.LoginByRFID
-	if loginRFID == nil {
-		loginRFID = h.users.LoginByRFID
+	// Ort, Bremse und Nachschlagen in einer Prüfung (auth_check.go); das Protokoll hat checkCard geschrieben.
+	out := h.checkCardAt(r, uid, "rfid", h.mirrorLoginAccept(r))
+	if h.mirrorLoginFailed(w, r, out) {
+		return
 	}
-	token, user, err := loginRFID(r.Context(), uid)
-	if err != nil {
-		authLog(r, false, "rfid", "Karte "+maskUID(uid), "", "", err.Error())
-		d := h.loginDataFor(r, "Unbekannte Karte")
+	if !out.OK {
+		msg := "Unbekannte Karte"
+		switch {
+		case out.Place():
+			msg = "" // der Grund steht als CardWhy anstelle des Kartenfeldes (loginDataFor)
+		case out.Blocked() || out.Down():
+			msg = out.Text(h.requestLang(r))
+		}
+		d := h.loginDataFor(r, msg)
 		if n := loginNext(r.FormValue("next")); n != "/" {
 			d.Next = n
 		}
 		h.render(w, "login", d)
 		return
 	}
+	user := out.User
 	if h.mirrorLoginRefused(w, r, user, "rfid", "Karte "+maskUID(uid)) {
+		return
+	}
+	token, err := h.issueSession(user, "card", out.Origin)
+	if err != nil {
+		authLog(r, false, "rfid", "Karte "+maskUID(uid), user.ID, strings.TrimSpace(user.FirstName+" "+user.LastName), "token: "+err.Error())
+		h.render(w, "login", h.loginDataFor(r, "Anmeldung fehlgeschlagen"))
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})
@@ -4503,12 +4542,28 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
 		return
 	}
-	overrideUser, err := h.users.GetByRFID(r.Context(), uid)
-	if err != nil {
-		http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
+	// Ort, Bremse und Nachschlagen in einer Prüfung; Fehlschläge hat checkCard schon protokolliert.
+	out := h.checkCard(r, uid, "override-rfid")
+	if !out.OK {
+		switch {
+		case out.Place() && out.Msg == msgCardBroken:
+			http.Redirect(w, r, "/?override_error=karte_gestoert", http.StatusFound)
+		case out.Place():
+			http.Redirect(w, r, "/?override_error=karte_ort", http.StatusFound)
+		case out.Blocked():
+			http.Redirect(w, r, "/?override_error="+overrideBlockedCode(out), http.StatusFound)
+		case out.Down():
+			http.Redirect(w, r, "/?override_error=token", http.StatusFound)
+		default:
+			http.Redirect(w, r, "/?override_error=unbekannte_karte", http.StatusFound)
+		}
 		return
 	}
+	overrideUser := out.User
+	ovLogin := "Karte " + maskUID(uid)
+	ovName := strings.TrimSpace(overrideUser.FirstName + " " + overrideUser.LastName)
 	if !h.rbac.HasPermissionForUser(overrideUser.ID, string(overrideUser.Role), "system.override") {
+		authLog(r, false, "override-rfid", ovLogin, overrideUser.ID, ovName, "keine_berechtigung")
 		http.Redirect(w, r, "/?override_error=keine_berechtigung", http.StatusFound)
 		return
 	}
@@ -4518,14 +4573,16 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
-	tokenStr, err := h.users.IssueToken(overrideUser, overrideTTL, map[string]interface{}{"override": true})
+	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "card", out.Origin, map[string]interface{}{"override": true})
 	if err != nil {
+		authLog(r, false, "override-rfid", ovLogin, overrideUser.ID, ovName, "token")
 		http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	authLog(r, true, "override-rfid", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 
@@ -4542,16 +4599,29 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	r.ParseForm()
-	overrideUser, err := h.users.Authenticate(r.Context(), r.FormValue("email"), r.FormValue("password"))
-	if err != nil {
-		http.Redirect(w, r, "/?override_error=zugangsdaten", http.StatusFound)
+	out := h.checkPassword(r, r.FormValue("email"), r.FormValue("password"), "override")
+	if !out.OK {
+		switch {
+		case out.Blocked():
+			http.Redirect(w, r, "/?override_error="+overrideBlockedCode(out), http.StatusFound)
+		case out.Down():
+			http.Redirect(w, r, "/?override_error=token", http.StatusFound)
+		default:
+			http.Redirect(w, r, "/?override_error=zugangsdaten", http.StatusFound)
+		}
 		return
 	}
+	overrideUser := out.User
+	// Genau ein Eintrag je Ausgang: Falsch, gebremst und gestört hat checkPassword schon geschrieben.
+	ovLogin := r.FormValue("email")
+	ovName := strings.TrimSpace(overrideUser.FirstName + " " + overrideUser.LastName)
 	if !h.rbac.HasPermissionForUser(overrideUser.ID, string(overrideUser.Role), "system.override") {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "keine_berechtigung")
 		http.Redirect(w, r, "/?override_error=keine_berechtigung", http.StatusFound)
 		return
 	}
 	if due, _ := h.passwordChangeDue(r, overrideUser); due {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "passwort_aendern")
 		http.Redirect(w, r, "/?override_error=passwort_aendern", http.StatusFound)
 		return
 	}
@@ -4564,14 +4634,16 @@ func (h *Handler) OverrideLoginWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overrideTTL := time.Duration(h.rbac.OverrideTimeoutMinutes()) * time.Minute
-	tokenStr, err := h.users.IssueToken(overrideUser, overrideTTL, map[string]interface{}{"override": true})
+	tokenStr, err := h.issueSessionWith(overrideUser, overrideTTL, "pwd", out.Origin, map[string]interface{}{"override": true})
 	if err != nil {
+		authLog(r, false, "override", ovLogin, overrideUser.ID, ovName, "token")
 		http.Redirect(w, r, "/?override_error=token", http.StatusFound)
 		return
 	}
 	maxAge := int(overrideTTL.Seconds())
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: tokenStr, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: "pdh_user_id", Value: overrideUser.ID, Path: "/", MaxAge: maxAge, SameSite: http.SameSiteLaxMode})
+	authLog(r, true, "override", ovLogin, overrideUser.ID, ovName, "")
 	http.Redirect(w, r, "/", http.StatusFound)
 }
 

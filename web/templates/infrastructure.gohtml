@@ -77,7 +77,7 @@
 {{if .DueObligations}}
 <!-- Fällige Prüfpflichten & Gefährdungsbeurteilungen über alle Anlagen (infra_obligations.go) -->
 <div class="card">
-  <div class="card-title"><span><i class="ti ti-clipboard-check" style="color:var(--amber)"></i> Fällige Prüfungen &amp; GBU <b>{{len .DueObligations}}</b></span></div>
+  <div class="card-title"><span><i class="ti ti-clipboard-check" style="color:var(--amber)"></i> Fällige Prüfungen &amp; Nachweise <b>{{len .DueObligations}}</b></span></div>
   {{range .DueObligations}}
   <div class="rec-row" data-rx data-rx-title="{{.Title}}" data-rx-view="/infrastructure/{{.InfraID}}?tab=checks" data-rx-edit="/infrastructure/{{.InfraID}}?tab=checks">
     <i class="ti {{if eq .State "overdue"}}ti-alert-octagon{{else}}ti-bell-ringing{{end}}" style="font-size:18px;color:{{if eq .State "overdue"}}var(--red){{else}}var(--amber){{end}}"></i>
