@@ -1,0 +1,100 @@
+{{/* Abgleich – Schritt 5 „Rückmeldung“ (0.82.109, Entwurf Teil A): Wer im PDH einen verknüpften
+     Vorgang beendet, beendet ihn auch im Fremdsystem; Maßnahmen gehen als Kommentar hinaus.
+     Speichern: POST /sync/{id}/feedback-web (fb_sent zeigt, dass die Felder gesendet wurden;
+     fb_off schaltet nur aus). Bedingung „Nur wenn …“ mit dem Regel-Editor (Felder r1_…). */}}
+{{define "sync-feedback"}}
+{{$p := .P}}
+{{$c := .Feedback}}
+{{$fb := $c.FB}}
+{{$edit := and .CanEdit (not .ReadErr)}}
+{{$off := or (not $edit) $c.Off}}
+{{if not $p.SourceTable}}
+<div class="card"><div class="rec-sub"><i class="ti ti-info-circle"></i> {{t "Wähle zuerst im Schritt"}} <a href="/sync/{{$p.ID}}?tab=source" style="color:var(--accent)">{{t "Quelle"}}</a> {{t "eine Tabelle. Danach legst du hier die Rückmeldung fest."}}</div></div>
+{{else}}
+<style>
+.sy-fb-set{border:0;margin:0;padding:0;min-width:0}
+.sy-fb-switch{display:flex;gap:var(--sp-2);align-items:center;font-weight:600;font-size:var(--fs-sm);margin-bottom:var(--sp-2)}
+.sy-fb-switch input{width:var(--sp-4);height:var(--sp-4);flex:none}
+.sy-fb-state{display:inline-flex;gap:var(--sp-1);align-items:center;font-size:var(--fs-xs);margin-bottom:var(--sp-2)}
+.sy-fb-state-on{color:var(--ok)}.sy-fb-state-off{color:var(--muted)}
+.sy-fb-card{margin-bottom:var(--sp-3)}
+.sy-fb-gap{margin-bottom:var(--sp-2)}
+.sy-fb-warn{margin-top:var(--sp-2)}
+.sy-fb-actions{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}
+.sy-fb-off{margin-top:var(--sp-3)}
+</style>
+<form method="POST" action="/sync/{{$p.ID}}/feedback-web">
+<fieldset class="sy-fb-set"{{if $off}} disabled{{end}}>
+  <input type="hidden" name="fb_sent" value="1"{{if $off}} disabled{{end}}>
+  <div class="card sy-fb-card">
+    <div class="card-title"><span><i class="ti ti-arrow-back-up"></i> {{t "Rückmeldung"}}</span></div>
+    {{if $c.Off}}<div class="sy-info"><i class="ti ti-lock"></i> {{$c.Off}}</div>{{end}}
+    {{if $c.Saved}}
+      {{if $c.Active}}<div class="sy-fb-state sy-fb-state-on"><i class="ti ti-circle-check"></i> {{t "Eingeschaltet – gilt für Vorgänge, die ab dem Einschalten im PDH erledigt werden."}}</div>
+      {{else}}<div class="sy-fb-state sy-fb-state-off"><i class="ti ti-circle-off"></i> {{t "Ausgeschaltet – keine Rückmeldung: Beenden und Maßnahmen gehen nicht ins Fremdsystem. Ausgehende Felder und Kommentare gelten weiter wie festgelegt."}}</div>{{end}}
+    {{else}}
+      <div class="sy-info"><i class="ti ti-bulb"></i> {{if $c.Suggested}}{{t "Vorschlag aus den Spalten des Fremdsystems – gilt erst nach dem Speichern."}}{{else}}{{t "Noch nicht gespeichert – die Vorbelegung gilt erst nach dem Speichern."}}{{end}}</div>
+    {{end}}
+    <div class="sy-note sy-fb-gap">{{t "Wird ein verknüpfter Vorgang im PDH von einer Person erledigt, wird die Meldung im Fremdsystem beendet: eine Zeile über ihren Schlüssel, nie gelöscht. Was der Abgleich selbst setzt und was vor dem Einschalten erledigt wurde, geht nicht hinaus. Wird der Vorgang wieder geöffnet, wird die Meldung dort wieder offen."}}</div>
+
+    <label class="sy-fb-switch" for="sy-fb-close"><input type="checkbox" id="sy-fb-close" name="fb_close" value="1"{{if $fb.Close}} checked{{end}}{{if $off}} disabled{{end}}> {{t "Beenden zurückmelden"}}</label>
+    {{if and $edit $c.NoSource}}<div class="sy-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Die Spalten der Quelle sind gerade nicht lesbar. Gespeichertes gilt weiter."}}</span></div>{{end}}
+    <div class="sy-grid">
+      <div class="form-group"><label class="form-label" for="sy-fb-done">{{t "Erledigt (Spalte)"}}</label>
+        {{$cur := $fb.DoneColumn}}
+        <select id="sy-fb-done" name="fb_done_col" class="form-input">
+          <option value="">{{t "– nicht schreiben –"}}</option>
+          {{range $c.Columns}}<option value="{{.Value}}" {{if eq .Value $cur}}selected{{end}}>{{.Label}}</option>{{end}}
+        </select></div>
+      <div class="form-group"><label class="form-label" for="sy-fb-done-value">{{t "Wert für erledigt"}}</label>
+        <input id="sy-fb-done-value" name="fb_done_value" class="form-input" value="{{$fb.DoneValue}}" maxlength="200" placeholder="{{t "z. B. 1"}}"></div>
+      <div class="form-group"><label class="form-label" for="sy-fb-open-value">{{t "Wert für offen (beim Wiederöffnen)"}}</label>
+        <input id="sy-fb-open-value" name="fb_open_value" class="form-input" value="{{$fb.OpenValue}}" maxlength="200" placeholder="{{t "z. B. 0"}}"></div>
+      <div class="form-group"><label class="form-label" for="sy-fb-end">{{t "Beendet am (Spalte)"}}</label>
+        {{$cur = $fb.EndColumn}}
+        <select id="sy-fb-end" name="fb_end_col" class="form-input">
+          <option value="">{{t "– nicht schreiben –"}}</option>
+          {{range $c.Columns}}<option value="{{.Value}}" {{if eq .Value $cur}}selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        <div class="sy-note">{{t "Nur, wenn es dort noch leer ist; ein vorhandenes Ende bleibt."}}</div></div>
+      <div class="form-group"><label class="form-label" for="sy-fb-by">{{t "Beendet von (Spalte)"}}</label>
+        {{$cur = $fb.ByColumn}}
+        <select id="sy-fb-by" name="fb_by_col" class="form-input">
+          <option value="">{{t "– nicht schreiben –"}}</option>
+          {{range $c.Columns}}<option value="{{.Value}}" {{if eq .Value $cur}}selected{{end}}>{{.Label}}</option>{{end}}
+        </select>
+        <div class="sy-note">{{t "Name der Person; ohne bekannte Person steht „PDH“."}}</div></div>
+    </div>
+  </div>
+
+  {{template "sync-rule-style"}}
+  <div class="card sy-fb-card">
+    <div class="card-title"><span><i class="ti ti-filter"></i> {{t "Nur wenn …"}}</span></div>
+    <div class="sy-note sy-fb-gap">{{t "Beenden wird nur für Meldungen zurückgemeldet, deren Zeile im Fremdsystem diese Bedingung erfüllt. Leer = immer."}}</div>
+    {{range $c.Rule.Rules}}{{template "sync-rule-card" (dict "P" $p "Rule" $c.Rule "C" .)}}{{end}}
+  </div>
+
+  <div class="card sy-fb-card">
+    <div class="card-title"><span><i class="ti ti-tool"></i> {{t "Maßnahmen"}}</span></div>
+    <label class="sy-fb-switch" for="sy-fb-actions"><input type="checkbox" id="sy-fb-actions" name="fb_actions" value="1"{{if $fb.Actions}} checked{{end}}{{if $off}} disabled{{end}}> {{t "Maßnahmen als Kommentar übertragen"}}</label>
+    <div class="sy-note">{{t "Jede Maßnahme am verknüpften Vorgang geht als neue Zeile in die Kommentartabelle. Ohne Lösungstext steht beim Beenden „Im PDH erledigt“."}}</div>
+    {{if not $c.HasComments}}<div class="sy-warn sy-fb-warn"><i class="ti ti-alert-triangle"></i><span>{{t "Maßnahmen brauchen eine Kommentartabelle – lege sie im Schritt"}} <a href="/sync/{{$p.ID}}?tab=comments" style="color:var(--accent)">{{t "Kommentare"}}</a> {{t "fest oder schalte Maßnahmen aus."}}</span></div>{{end}}
+  </div>
+</fieldset>
+  {{if .CanEdit}}
+  <div class="sy-fb-actions">
+    <button class="btn btn-primary" type="submit" {{if $off}}disabled{{end}}><i class="ti ti-device-floppy"></i> {{t "Rückmeldung speichern"}}</button>
+    <span class="sy-note">{{t "Einschalten und geänderte Angaben setzen das Profil auf „Entwurf“; es muss danach neu getestet werden. Nur ausschalten lässt es laufen, wie es ist."}}</span>
+  </div>
+  {{end}}
+</form>
+{{/* Ausschalten geht immer, auch ohne „Schreiben erlaubt“ und ohne lesbare Fremddatenbank. */}}
+{{if and .CanEdit $c.Active $off}}
+<form method="POST" action="/sync/{{$p.ID}}/feedback-web" class="sy-fb-off">
+  <input type="hidden" name="fb_off" value="1">
+  <button class="btn" type="submit"><i class="ti ti-power"></i> {{t "Rückmeldung ausschalten"}}</button>
+  <span class="sy-note">{{t "Die Angaben bleiben stehen. Das Profil läuft unverändert weiter."}}</span>
+</form>
+{{end}}
+{{end}}
+{{end}}

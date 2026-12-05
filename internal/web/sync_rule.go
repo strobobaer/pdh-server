@@ -58,6 +58,9 @@ type syncRuleEditView struct {
 	// ValuesSrc: woher „Werte aus der Quelle laden“ liest ("" = Quelle,
 	// "comments" = Kommentartabelle, Reiter „Kommentare“).
 	ValuesSrc string
+	// Single: genau eine Bedingung ohne Zielart und Umordnen („Nur wenn …“ im
+	// Schritt „Rückmeldung“, Felder r1_…).
+	Single bool
 }
 
 func syncRuleField(r, g, c int, part string) string {

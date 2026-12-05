@@ -13,11 +13,13 @@ import (
 	"time"
 )
 
-// Hinausgehender Abgleich – Regeln (verbindlich, Entwurf 4.3, 4.4, 4.11, R17, R23, R29–R34):
+// Hinausgehender Abgleich – Regeln (verbindlich, Entwurf 4.3, 4.4, 4.11, R17, R23, R29–R34;
+// Rückmeldung: Entwurf 2026-12-04-abgleich-rueckmeldung-design.md, Teil A):
 //
 //   - Geschrieben wird AUSSCHLIESSLICH über Dialect.UpdateRow (eine Zeile der
-//     Meldungstabelle über den Schlüssel der Verknüpfung) und Dialect.InsertChild
-//     (Kommentar in die Nebentabelle). Foreign.Exec bekommt nie einen anderen
+//     Meldungstabelle über den Schlüssel der Verknüpfung: Feldänderungen, Beenden und
+//     Wiederöffnen) und Dialect.InsertChild (Nebentabelle: Kommentare, Maßnahmen und
+//     der Lösungskommentar). Foreign.Exec bekommt nie einen anderen
 //     Befehl. Schlüsselwerte kommen nur aus der Verknüpfung (gelesene Zeile).
 //     Abwehr in der Tiefe zu R31: passt die Zahl der Schlüsselwerte nicht zu den
 //     Schlüsselspalten des Profils, wird nichts geschrieben.
@@ -29,10 +31,13 @@ import (
 //     die Fremdzeile – vorher gelesen und wie herein in PDH-Form gebracht
 //     (foreignPDH) – den Wert schon hat, auch in gekürzter Form (truncatedForm).
 //     Bleibt nichts, ist der Eintrag ohne Befehl erledigt.
+//   - Feldänderungen („update“) gibt es nur für Tickets und Störmeldungen (outboundKind);
+//     Kommentare, Beenden und Wiederöffnen für alle Zielarten (feedback_out.go).
 //   - Reihenfolge je Eintrag: Fremdbefehl → written[f] feldweise (Zeilensperre,
 //     Store.UpdateLinkWritten) → Kürzungsvermerk → erledigt (Aufrufer). Jeder
 //     Fehler lässt den Eintrag wiederholbar; ein UPDATE ist wiederholbar.
-//   - seen_values und seen_mark schreibt nur der hereinkommende Lauf. last_error
+//   - seen_values und seen_mark schreibt nur der hereinkommende Lauf – und die Rückmeldung
+//     (Store.FinishClose, FinishReopen): ihre eigenen Felder, dazu leert sie die Marke. last_error
 //     der Verknüpfung (Wiederholungsmarke des hereinkommenden Laufs) setzt der
 //     Ausgang allein für den Endzustand LinkErrForeignGone (Store.MarkLinkForeignGone);
 //     eigene Fehler stehen am Eintrag (sync_outbox.last_error/attempts), hängende
@@ -190,12 +195,15 @@ func (o *Outbound) Process(ctx context.Context, item OutboxItem, link *Link, p *
 		// hereinkommende Lauf löst die Marke, wenn die Zeile wieder auftaucht.
 		return done(LinkErrForeignGone)
 	}
-	if !outboundKind(linkRefType(link, p)) {
-		// Rüstzeiten, Ordnung & Sauberkeit und Stillstände kommen nur herein
-		// (Festlegung 14): der Eintrag ist erledigt, nichts wird geschrieben.
-		return done("")
-	}
-	if item.Kind != KindUpdate && item.Kind != KindComment {
+	switch item.Kind {
+	case KindUpdate:
+		if !outboundKind(linkRefType(link, p)) {
+			// Felder von Rüstzeiten, Ordnung & Sauberkeit und Stillständen kommen nur
+			// herein (Festlegung 14): der Eintrag ist erledigt, nichts wird geschrieben.
+			return done("")
+		}
+	case KindComment, KindClose, KindReopen:
+	default:
 		return o.badItem(ctx, link, p, fmt.Sprintf("Art ‚%s‘ ist unbekannt", item.Kind))
 	}
 	kv, err := DecodeKey(link.ForeignKey)
@@ -211,8 +219,13 @@ func (o *Outbound) Process(ctx context.Context, item OutboxItem, link *Link, p *
 		}
 		return done(noteOutKeyMismatch)
 	}
-	if item.Kind == KindUpdate {
+	switch item.Kind {
+	case KindUpdate:
 		return o.update(ctx, item, link, p, maps, f, d, kv, allowWrite)
+	case KindClose:
+		return o.feedbackClose(ctx, item, link, p, f, d, kv, allowWrite)
+	case KindReopen:
+		return o.feedbackReopen(ctx, item, link, p, f, d, kv, allowWrite)
 	}
 	return o.comment(ctx, item, link, p, f, d, kv, allowWrite)
 }
@@ -492,14 +505,8 @@ func (o *Outbound) noteTruncated(ctx context.Context, link *Link, p *Profile, fi
 	return nil
 }
 
-// commentPayload ist der Eintrag "comment" des Auslösers pdh_sync_enqueue.
-type commentPayload struct {
-	Text      *string `json:"text"`
-	UserID    *string `json:"user_id"`
-	CreatedAt *string `json:"created_at"`
-}
-
-// comment hängt einen PDH-Kommentar an die Nebentabelle (Fremdschlüssel = der
+// comment hängt einen PDH-Kommentar, eine Maßnahme oder den Lösungskommentar des
+// Beendens (feedback_out.go) an die Nebentabelle (Fremdschlüssel = der
 // EINZIGE Schlüsselwert der Verknüpfung). Kommentartabellen, die auf einen
 // zusammengesetzten Schlüssel verweisen, unterstützt dieses Paket nicht: der
 // Kommentar wird dann mit Hinweis übergangen statt mit falschem Verweis.
@@ -514,16 +521,22 @@ type commentPayload struct {
 // nichts ausgeführt wurde (Server lehnt ab, Verbindung vor dem Senden
 // unbrauchbar), wird die Marke gelöscht und später erneut versucht.
 func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *Profile, f Foreign, d Dialect, kv []string, allowWrite bool) (OutResult, error) {
-	var pl commentPayload
+	var pl CommentPayload
 	if err := json.Unmarshal(item.Payload, &pl); err != nil || pl.Text == nil {
 		return o.badItem(ctx, link, p, "Kommentartext fehlt")
 	}
-	ct := p.CommentTable
+	ct := p.EffectiveCommentTable()
 	if ct == nil || ct.Table == "" || ct.FKColumn == "" || ct.TextColumn == "" {
 		return done("")
 	}
 	if pl.UserID != nil && o.SystemUser != "" && *pl.UserID == o.SystemUser {
 		return done("") // vom Abgleich selbst
+	}
+	if (pl.Action || pl.Released) && (p.Feedback == nil || !p.Feedback.Actions) {
+		return done("") // Maßnahmen inzwischen ausgeschaltet
+	}
+	if pl.Resolving && !p.Feedback.Active() {
+		return done("") // Rückmeldung inzwischen ausgeschaltet: auch kein Lösungskommentar
 	}
 	if len(p.KeyColumns) != 1 {
 		if err := o.note(ctx, link, p, noteOutCompositeKey); err != nil {
@@ -533,6 +546,15 @@ func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *
 	}
 	if !allowWrite {
 		return OutResult{}, ErrWriteNotAllowed
+	}
+	if pl.Action {
+		folded, err := o.foldAction(ctx, item, link, p, *pl.Text)
+		if err != nil {
+			return OutResult{}, err
+		}
+		if folded {
+			return done("") // steht schon im Lösungskommentar
+		}
 	}
 	fLoc, err := p.ForeignLocation(o.loc())
 	if err != nil {
@@ -558,9 +580,11 @@ func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *
 	if len(rows) == 0 {
 		return o.rowGone(ctx, link, p)
 	}
-	name := ""
+	name := pl.Author
 	if ct.AuthorColumn != "" && o.UserName != nil && pl.UserID != nil {
-		name = strings.TrimSpace(o.UserName(ctx, *pl.UserID))
+		if n := strings.TrimSpace(o.UserName(ctx, *pl.UserID)); n != "" {
+			name = n
+		}
 	}
 	at := o.now()
 	if pl.CreatedAt != nil {
@@ -568,7 +592,7 @@ func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *
 			at = tm
 		}
 	}
-	st, err := d.InsertChild(src, child, commentValues(d, child, ct, kv[0], *pl.Text, name, at, fLoc))
+	st, err := d.InsertChild(src, child, commentValues(d, child, ct, kv[0], *pl.Text, name, at, fLoc, pl.Resolving))
 	if err != nil {
 		return OutResult{}, err
 	}
@@ -609,9 +633,10 @@ func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *
 // commentValues: die Werte einer Kommentarzeile, wie der Ausgang sie einfügt –
 // Fremdschlüssel fk, Text und Verfasser (leer = "PDH") nach dem Maß des
 // Dialekts gekürzt, Zeit at nach der Zeitzone des Profils (foreignTime).
-// Verfasser- und Zeitspalte nur, wenn die Kommentartabelle sie nennt. Der
+// Verfasser- und Zeitspalte nur, wenn die Kommentartabelle sie nennt, ebenso die
+// Spalte für „Lösung“ (resolving: ja, sonst nein – in jeder Kommentarzeile). Der
 // Befehl entsteht allein über Dialect.InsertChild (Ausgang und Schreibversuch).
-func commentValues(d Dialect, child *TableInfo, ct *CommentTable, fk, text, author string, at time.Time, fLoc *time.Location) map[string]any {
+func commentValues(d Dialect, child *TableInfo, ct *CommentTable, fk, text, author string, at time.Time, fLoc *time.Location, resolving bool) map[string]any {
 	values := map[string]any{
 		ct.FKColumn:   fk,
 		ct.TextColumn: truncateFor(d, child, ct.TextColumn, text),
@@ -624,6 +649,16 @@ func commentValues(d Dialect, child *TableInfo, ct *CommentTable, fk, text, auth
 	}
 	if ct.TimeColumn != "" {
 		values[ct.TimeColumn] = foreignTime(child, ct.TimeColumn, d, at, fLoc)
+	}
+	if ct.ResolvingColumn != "" {
+		flag := "0"
+		if resolving {
+			flag = "1"
+		}
+		values[ct.ResolvingColumn] = flag
+		if c, ok := findColumn(child, ct.ResolvingColumn); ok {
+			values[ct.ResolvingColumn] = typedValue(c, flag)
+		}
 	}
 	return values
 }

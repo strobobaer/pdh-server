@@ -15,7 +15,7 @@ import (
 	"pdh/internal/modules/extsync"
 )
 
-// Abgleich mit Fremdsystemen – Schritte 4 „Test“ und 5 „Betrieb“ des Cockpits
+// Abgleich mit Fremdsystemen – Schritte 6 „Test“ und 7 „Betrieb“ des Cockpits
 // und die Herkunft am Datensatz. Getestet wird mit den Funktionen aus
 // internal/modules/extsync (DryStage, ProbeTriggers, ProbeWrite); scharf
 // geschaltet allein über Store.Arm, das die bestandenen Teststufen prüft.
@@ -153,7 +153,7 @@ func syncErrTexts(target string, errs []extsync.RunError) []string {
 	return out
 }
 
-// ── Schritt 4: Test ──────────────────────────────────────────────────────
+// ── Schritt 6: Test ──────────────────────────────────────────────────────
 
 type syncProbeOption struct{ Key, Label string }
 
@@ -185,6 +185,10 @@ type SyncDryView struct {
 	OutCommentSQL                      string
 	OutCommentParams                   []string
 	OutErrors                          []string
+	// Rückmeldung (0.82.109): was beim Beenden bzw. Wiederöffnen geschrieben würde.
+	OutFeedback       string
+	OutFeedbackSQL    string
+	OutFeedbackParams []string
 }
 
 // SyncWriteView: Ergebnis des Schreibversuchs (Stufe 2).
@@ -196,9 +200,15 @@ type SyncWriteView struct {
 	Params           []string
 	CommentStatement string
 	CommentParams    []string
-	Values, ReadBack string
-	Truncated        []string
-	Errors           []string
+	// Rückmeldung (0.82.109): Befehl des Beendens bzw. Wiederöffnens samt Werten, dazu
+	// der Befehl der Gegenrichtung (FeedbackBack…) aus derselben Rücknahme.
+	FeedbackStatement     string
+	FeedbackParams        []string
+	FeedbackBackStatement string
+	FeedbackBackParams    []string
+	Values, ReadBack      string
+	Truncated             []string
+	Errors                []string
 }
 
 type SyncTestView struct {
@@ -345,6 +355,7 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		v.OutValues = syncValuesText(p.TargetType, o.Values)
 		v.OutCommentSQL, v.OutCommentParams = o.CommentSQL, o.CommentParams
 		v.OutErrors = syncErrTexts(p.TargetType, o.Errors)
+		v.OutFeedback, v.OutFeedbackSQL, v.OutFeedbackParams = o.Feedback, o.FeedbackSQL, o.FeedbackParams
 	}
 	return v
 }
@@ -419,6 +430,8 @@ func (h *Handler) syncRunWrite(ctx context.Context, p *extsync.Profile, key stri
 	}
 	return triggers, false, &SyncWriteView{OK: wp.OK, RolledBack: wp.RolledBack, Error: wp.Error, Warnings: wp.Warnings,
 		Statement: wp.Statement, Params: wp.Params, CommentStatement: wp.CommentStatement, CommentParams: wp.CommentParams,
+		FeedbackStatement: wp.FeedbackStatement, FeedbackParams: wp.FeedbackParams,
+		FeedbackBackStatement: wp.FeedbackBackStatement, FeedbackBackParams: wp.FeedbackBackParams,
 		Values: syncValuesText(p.TargetType, wp.Values), ReadBack: syncValuesText(p.TargetType, wp.ReadBack),
 		Truncated: wp.Truncated, Errors: syncErrTexts(p.TargetType, wp.Errors)}, nil
 }
@@ -474,7 +487,7 @@ func (h *Handler) SyncTestWriteWeb(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ── Schritt 5: Betrieb ───────────────────────────────────────────────────
+// ── Schritt 7: Betrieb ───────────────────────────────────────────────────
 
 type syncOutboxRow struct {
 	ID                  int64
@@ -594,6 +607,25 @@ func syncArmBlock(p *extsync.Profile, maps []extsync.FieldMap, allowWrite bool) 
 	return ""
 }
 
+// syncOutboxKind: Art eines Eintrags der Warteliste für die Anzeige (Rückmeldung
+// seit 0.82.109: Beendet, Wieder geöffnet, Maßnahme).
+func syncOutboxKind(e extsync.OutboxEntry) string {
+	switch e.Kind {
+	case extsync.KindUpdate:
+		return "Änderung"
+	case extsync.KindClose:
+		return "Beendet"
+	case extsync.KindReopen:
+		return "Wieder geöffnet"
+	case extsync.KindComment:
+		if e.Action {
+			return "Maßnahme"
+		}
+		return "Kommentar"
+	}
+	return e.Kind
+}
+
 func (h *Handler) syncOpsView(ctx context.Context, p *extsync.Profile, maps []extsync.FieldMap, allowWrite bool) *SyncOpsView {
 	store := h.syncStore()
 	cfg := h.syncConnConfig(ctx, p.ConnectionID)
@@ -611,7 +643,7 @@ func (h *Handler) syncOpsView(ctx context.Context, p *extsync.Profile, maps []ex
 	if entries, err := store.OpenOutbox(ctx, p.ID, 50); err == nil {
 		for _, e := range entries {
 			row := syncOutboxRow{ID: e.ID, Key: syncKeyText(e.ForeignKey), Attempts: e.Attempts, LastError: e.LastError,
-				Since: e.CreatedAt.Local().Format("02.01. 15:04"), Kind: map[string]string{extsync.KindUpdate: "Änderung", extsync.KindComment: "Kommentar"}[e.Kind]}
+				Since: e.CreatedAt.Local().Format("02.01. 15:04"), Kind: syncOutboxKind(e)}
 			if e.Attempts > 0 {
 				row.NextTry = e.NextTryAt.Local().Format("02.01. 15:04")
 			}
@@ -690,7 +722,7 @@ func (h *Handler) SyncArmWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := store.Arm(ctx, p.ID, extsync.DayStart(time.Now(), time.Local)); err != nil {
 		msg := "Scharfschalten fehlgeschlagen"
-		if errors.Is(err, extsync.ErrNotTested) {
+		if errors.Is(err, extsync.ErrNotTested) || errors.Is(err, extsync.ErrFeedbackNoComments) {
 			msg = err.Error()
 		}
 		h.syncOpsFail(w, r, p.ID, msg)
@@ -832,7 +864,7 @@ func (h *Handler) syncOrigin(r *http.Request, refType, refID string) *SyncOrigin
 	v := &SyncOriginView{ProfileID: p.ID, Profile: p.Name, Key: syncKeyText(l.ForeignKey), Status: "aktuell"}
 	v.Open, _ = store.LinkOpenCount(ctx, l.ID)
 	switch {
-	case l.LastError != "" && l.LastError != extsync.LinkErrBackfillWaiting:
+	case l.LastError != "" && l.LastError != extsync.LinkErrBackfillWaiting && l.LastError != extsync.LinkErrFeedbackWaiting:
 		v.Status, v.Bad = "Fehler: "+l.LastError, true
 	case v.Open > 0:
 		v.Status = fmt.Sprintf("%d Änderung(en) warten auf das Zurückschreiben", v.Open)

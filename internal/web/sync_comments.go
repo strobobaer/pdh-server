@@ -23,6 +23,13 @@ type SyncCommentsView struct {
 	Columns     []string // Spalten der Kommentartabelle (Auswahl der Felder)
 	ReadErr     string   // Kommentartabelle nicht lesbar
 	Rule        *syncRuleEditView
+	// Resolving: gespeicherte Spalte für „Lösung“ (0.82.109); ResolvingLocked: Der Schritt
+	// „Rückmeldung“ ist nie gespeichert – das Feld ist gesperrt, weil die Spalte zu ihm gehört.
+	// ResolvingSuggest: Vorschlag IsResolvingComment in diesem Fall – nur als Platzhalter und
+	// Hinweis, nie als Wert: Speichern des Reiters änderte sonst den Kommentar-Befehl.
+	Resolving        string
+	ResolvingLocked  bool
+	ResolvingSuggest string
 }
 
 // syncCommentTargetOptions: Ziele eines Kommentars zur Auswahl.
@@ -63,10 +70,14 @@ func syncCommentsView(ctx context.Context, rd syncReader, p *extsync.Profile, ta
 	}
 	ev := &syncRuleEditView{NoSource: child == nil, Kinds: syncCommentTargetOptions(), Default: extsync.CommentToComment,
 		ValuesSrc: "comments"}
+	cv.Resolving, cv.ResolvingLocked = cv.Comments.ResolvingColumn, p.Feedback == nil
 	if child != nil {
 		for _, c := range child.Columns {
 			cv.Columns = append(cv.Columns, c.Name)
 			ev.Columns = append(ev.Columns, syncOption{Value: c.Name, Label: c.Name})
+			if p.Feedback == nil && cv.Resolving == "" && strings.EqualFold(c.Name, "IsResolvingComment") {
+				cv.ResolvingSuggest = c.Name
+			}
 		}
 	}
 	rules := make([]extsync.TargetRule, 0, len(p.CommentRules))
@@ -126,6 +137,7 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var comments *extsync.TableInfo
+	old := p.CommentTable
 	p.CommentTable, p.CommentRules = nil, nil
 	if key := r.FormValue("ct_table"); key != "" {
 		tables, terr := rd.Tables(ctx)
@@ -142,9 +154,32 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 			FKColumn: strings.TrimSpace(r.FormValue("ct_fk")), TextColumn: strings.TrimSpace(r.FormValue("ct_text")),
 			AuthorColumn: strings.TrimSpace(r.FormValue("ct_author")), TimeColumn: strings.TrimSpace(r.FormValue("ct_time"))}
 		comments, _ = rd.Describe(ctx, schema, table)
+		// Die Spalte für „Lösung“ gehört zum Schritt „Rückmeldung“: Ist er nie gespeichert,
+		// bleibt sie leer (das Feld ist gesperrt; ein trotzdem gesendeter Wert zählt nicht).
+		if _, sent := r.Form["ct_resolving"]; p.Feedback != nil && sent {
+			// Gesendet (auch leer = keine Spalte): in der Schreibweise der Datenbank.
+			col := strings.TrimSpace(r.FormValue("ct_resolving"))
+			if n, ok := extsync.ColumnName(comments, col); ok {
+				col = n
+			}
+			p.CommentTable.ResolvingColumn = col
+		} else if p.Feedback != nil {
+			p.CommentTable.KeepResolving(old) // ältere Formulare kennen das Feld nicht
+		}
 		p.CommentRules = syncCommentRulesFromForm(r)
 	}
-	if errs := extsync.CheckCommentTable(t, comments, p, cfg["allow_write"] == "true"); len(errs) > 0 {
+	allowWrite := cfg["allow_write"] == "true"
+	errs := extsync.CheckCommentTable(t, comments, p, allowWrite)
+	if len(errs) == 0 {
+		// Die Rückmeldung hängt an der Kommentartabelle (Maßnahmen brauchen eine).
+		maps, merr := h.syncStore().ListMaps(ctx, p.ID)
+		if merr != nil {
+			fail("Zuordnungen konnten nicht geladen werden")
+			return
+		}
+		errs = extsync.CheckFeedback(t, p, maps, allowWrite)
+	}
+	if len(errs) > 0 {
 		msgs := make([]string, 0, len(errs))
 		for _, e := range errs {
 			msgs = append(msgs, e.Message)

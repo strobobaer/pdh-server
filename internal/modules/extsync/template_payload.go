@@ -60,6 +60,10 @@ type TemplatePayload struct {
 	// CommentRules: Regeln auf Spalten der Kommentartabelle – Kommentar, Maßnahme
 	// oder Ursache (0.82.101); nur mit comment_table.
 	CommentRules []CommentRule `json:"comment_rules,omitempty"`
+	// Feedback: Schritt „Rückmeldung“ (0.82.109) mit denselben Schlüsseln wie am
+	// Profil. Fehlt die Angabe (ältere Vorlage), bleibt die Rückmeldung des Profils,
+	// wie sie ist.
+	Feedback *Feedback `json:"feedback,omitempty"`
 	// MapEntries: Einträge der Zuordnungslisten (Nummer → Pfad bzw. Name im PDH).
 	MapEntries      []TemplateMapEntry `json:"map_entries,omitempty"`
 	FilterSQL       string             `json:"filter_sql,omitempty"`
@@ -109,6 +113,9 @@ type TemplateCommentTable struct {
 	TextColumn   string `json:"text_column"`
 	AuthorColumn string `json:"author_column,omitempty"`
 	TimeColumn   string `json:"time_column,omitempty"`
+	// ResolvingColumn: Spalte für „Lösung“ (0.82.109). nil = ältere Vorlage ohne
+	// diese Angabe (die Spalte des Profils bleibt), "" = keine Spalte.
+	ResolvingColumn *string `json:"resolving_column,omitempty"`
 }
 
 // TemplateMapEntry: ein Eintrag einer Zuordnungsliste. Target ist der Pfad der
@@ -369,6 +376,29 @@ func (t *TemplatePayload) Validate() error {
 			}
 		}
 	}
+	if ct := t.CommentTable; ct != nil && ct.ResolvingColumn != nil {
+		v := strings.TrimSpace(*ct.ResolvingColumn)
+		ct.ResolvingColumn = &v
+		if err := name("Kommentare: Lösung", v, false); err != nil {
+			return err
+		}
+	}
+	if t.Feedback != nil {
+		t.Feedback = t.Feedback.normalized()
+		f := t.Feedback
+		for _, c := range []struct{ what, v string }{{"Rückmeldung: Erledigt", f.DoneColumn},
+			{"Rückmeldung: Beendet am", f.EndColumn}, {"Rückmeldung: Beendet von", f.ByColumn}} {
+			if err := name(c.what, c.v, false); err != nil {
+				return err
+			}
+		}
+		if len([]rune(f.DoneValue)) > TemplateMaxValueLen || len([]rune(f.OpenValue)) > TemplateMaxValueLen {
+			return errors.New("Rückmeldung: Wert für erledigt oder offen ist zu lang")
+		}
+		if err := f.Only.Validate(nil, nil); err != nil {
+			return fmt.Errorf("Rückmeldung: ‚Nur wenn …‘ – %v", err)
+		}
+	}
 	if len(t.CommentRules) > 0 {
 		if t.CommentTable == nil {
 			return errors.New("comment_rules brauchen eine comment_table")
@@ -472,9 +502,63 @@ func TemplateFromProfile(p *Profile, lookups []Lookup, maps []FieldMap) Template
 	if ct := p.CommentTable; ct != nil {
 		t.CommentTable = &TemplateCommentTable{Schema: ct.Schema, Table: ct.Table, FKColumn: ct.FKColumn,
 			TextColumn: ct.TextColumn, AuthorColumn: ct.AuthorColumn, TimeColumn: ct.TimeColumn}
+		// Mit Rückmeldung immer genannt, auch leer (sonst gälte die Vorlage als älter); ohne
+		// gespeicherte Rückmeldung nie – die Vorlage bleibt dann wie vor 0.82.109.
+		if p.Feedback != nil {
+			resolving := ct.ResolvingColumn
+			t.CommentTable.ResolvingColumn = &resolving
+		}
 		t.CommentRules = copyCommentRules(p.CommentRules)
 	}
+	t.Feedback = p.Feedback.Copy()
 	return t
+}
+
+// Copy liefert eine tiefe Kopie der Angaben (nil bleibt nil).
+func (f *Feedback) Copy() *Feedback {
+	if f == nil {
+		return nil
+	}
+	c := *f
+	c.Only = copyRowRule(f.Only)
+	return &c
+}
+
+// copyRowRule liefert eine tiefe Kopie einer Bedingung (Werte eingeschlossen).
+func copyRowRule(rule RowRule) RowRule {
+	r := RowRule{}
+	for _, g := range rule.Any {
+		ng := RuleGroup{All: make([]RuleCond, 0, len(g.All))}
+		for _, c := range g.All {
+			c.Values = append([]string(nil), c.Values...)
+			ng.All = append(ng.All, c)
+		}
+		r.Any = append(r.Any, ng)
+	}
+	return r
+}
+
+// FeedbackFor liefert die Rückmeldung der Vorlage für die gelesene Quelltabelle src:
+// Spalten in der Schreibweise der Datenbank, was es nicht gibt, bleibt stehen und
+// fällt bei der Prüfung auf. nil = die Vorlage nennt keine Rückmeldung.
+func (t *TemplatePayload) FeedbackFor(src *TableInfo) *Feedback {
+	f := t.Feedback.Copy()
+	if f == nil {
+		return nil
+	}
+	fix := func(col string) string {
+		if n, ok := ColumnName(src, col); ok {
+			return n
+		}
+		return col
+	}
+	f.DoneColumn, f.EndColumn, f.ByColumn = fix(f.DoneColumn), fix(f.EndColumn), fix(f.ByColumn)
+	for gi := range f.Only.Any {
+		for ci := range f.Only.Any[gi].All {
+			f.Only.Any[gi].All[ci].Column = fix(f.Only.Any[gi].All[ci].Column)
+		}
+	}
+	return f
 }
 
 // FindTable sucht eine Tabelle der Vorlage in der gelesenen Tabellenliste: mit

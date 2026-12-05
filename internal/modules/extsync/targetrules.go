@@ -208,7 +208,8 @@ func historyRef(kind string) string {
 // linkHistoryRef: ref_type im Verlauf für den verknüpften Datensatz.
 func linkHistoryRef(link *Link, p *Profile) string { return historyRef(linkRefType(link, p)) }
 
-// outboundKind sagt, ob Datensätze dieser Zielart ins Fremdsystem
-// hinausgeschrieben werden: nur Tickets und Störmeldungen, nie Rüstzeiten,
-// Ordnung & Sauberkeit oder Stillstände.
+// outboundKind sagt, ob Feldänderungen an Datensätzen dieser Zielart ins
+// Fremdsystem hinausgehen: nur Tickets und Störmeldungen, nie Rüstzeiten,
+// Ordnung & Sauberkeit oder Stillstände. Kommentare und die Rückmeldung
+// (Beenden, Wiederöffnen) gehen für alle Arten hinaus.
 func outboundKind(kind string) bool { return kind == RefTicket || kind == RefFault }

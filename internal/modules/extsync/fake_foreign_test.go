@@ -158,6 +158,13 @@ type fakeUpdate struct {
 	table            string
 	keyCols, keyVals []string
 	set              map[string]any
+	expect           map[string]any // UpdateRowIf: gelesene Werte (nil = UpdateRow)
+}
+
+// fakeStored ist der Befehl von StoredForm: Die Attrappe legt jeden Wert unverändert ab.
+type fakeStored struct {
+	keyCols, keyVals []string
+	vals             map[string]any
 }
 
 type fakeInsert struct {
@@ -193,6 +200,41 @@ func (fakeDialect) UpdateRow(t *TableInfo, keyCols, keyVals []string, set map[st
 	}
 	return Stmt{SQL: "update", Args: []any{fakeUpdate{table: fakeTableName(t), keyCols: append([]string{}, keyCols...),
 		keyVals: append([]string{}, keyVals...), set: cp}}}, nil
+}
+
+func (d fakeDialect) UpdateRowIf(t *TableInfo, keyCols, keyVals []string, set, expect map[string]any) (Stmt, error) {
+	if len(expect) == 0 {
+		return Stmt{}, errors.New("keine gelesenen Werte zum Vergleich")
+	}
+	st, err := d.UpdateRow(t, keyCols, keyVals, set)
+	if err != nil {
+		return st, err
+	}
+	u := st.Args[0].(fakeUpdate)
+	u.expect = map[string]any{}
+	for n, v := range expect {
+		if _, ok := fakeCol(t, n); !ok {
+			return Stmt{}, fmt.Errorf("Spalte %q gibt es nicht", n)
+		}
+		u.expect[n] = v
+	}
+	st.Args[0] = u
+	return st, nil
+}
+
+func (fakeDialect) StoredForm(t *TableInfo, keyCols, keyVals []string, vals map[string]any) (Stmt, error) {
+	if len(vals) == 0 {
+		return Stmt{}, errors.New("nichts zu lesen")
+	}
+	cp := map[string]any{}
+	for n, v := range vals {
+		if _, ok := fakeCol(t, n); !ok {
+			return Stmt{}, fmt.Errorf("Spalte %q gibt es nicht", n)
+		}
+		cp[n] = v
+	}
+	return Stmt{SQL: "stored", Args: []any{fakeStored{keyCols: append([]string{}, keyCols...),
+		keyVals: append([]string{}, keyVals...), vals: cp}}}, nil
 }
 
 func (fakeDialect) InsertChild(source, child *TableInfo, values map[string]any) (Stmt, error) {
@@ -254,6 +296,16 @@ type recDialect struct {
 
 func (r *recDialect) UpdateRow(t *TableInfo, keyCols, keyVals []string, set map[string]any) (Stmt, error) {
 	st, err := r.Dialect.UpdateRow(t, keyCols, keyVals, set)
+	if err == nil {
+		r.mu.Lock()
+		r.produced = append(r.produced, st)
+		r.mu.Unlock()
+	}
+	return st, err
+}
+
+func (r *recDialect) UpdateRowIf(t *TableInfo, keyCols, keyVals []string, set, expect map[string]any) (Stmt, error) {
+	st, err := r.Dialect.UpdateRowIf(t, keyCols, keyVals, set, expect)
 	if err == nil {
 		r.mu.Lock()
 		r.produced = append(r.produced, st)
@@ -539,6 +591,11 @@ func (f *fakeForeign) Exec(ctx context.Context, st Stmt) (int64, error) {
 			if !sameKeys(kv, u.keyVals) {
 				continue
 			}
+			for n, want := range u.expect {
+				if got := r[n]; want == nil && got != nil || want != nil && foreignText(got) != foreignText(want) {
+					return 0, nil // inzwischen geändert
+				}
+			}
 			cp := map[string]any{}
 			for k, v := range r {
 				cp[k] = v
@@ -635,6 +692,23 @@ func (f *fakeForeign) Query(_ context.Context, st Stmt) ([]map[string]any, error
 			if sameKeys(kv, one.keyVals) {
 				cp := map[string]any{}
 				for k, v := range r {
+					cp[k] = v
+				}
+				return []map[string]any{cp}, nil
+			}
+		}
+		return nil, nil
+	}
+	if st.SQL == "stored" && len(st.Args) == 1 {
+		sf := st.Args[0].(fakeStored)
+		for _, r := range f.rows {
+			kv, err := fakeDialect{}.KeyValues(f.info, sf.keyCols, r)
+			if err != nil {
+				return nil, err
+			}
+			if sameKeys(kv, sf.keyVals) {
+				cp := map[string]any{}
+				for k, v := range sf.vals {
 					cp[k] = v
 				}
 				return []map[string]any{cp}, nil

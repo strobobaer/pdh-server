@@ -53,6 +53,8 @@ Ohne diese Variablen werden die Integrationstests übersprungen.
 - `erp.Artikel` (3 Zeilen, Schlüssel `Nr`; Tabelle in eigenem Schema für die Datenbank-Vorschau, `pdh_sync` darf lesen)
 - Sicht `dbo.MeldungenOffen` (offene Zeilen aus `MeldungenGuid`, `pdh_sync` darf lesen)
 - `dbo.MeldungenZone` (5 Zeilen, Spalte `Geaendert` vom Typ `DATETIMEOFFSET` in gemischten Zeitzonen, eine ohne Zeit; Testtabelle für den Abgleich mit Zeit samt Zone, `pdh_sync` darf lesen)
+- `dbo.MeldungenRueck` (10 Zeilen, Schlüssel `Nr`; Testtabelle für die Rückmeldung „im PDH beendet“: `Resolved`, `NeedsResolvement`, `ResolvedBy`, `FaultEnd`; `pdh_sync` darf lesen und ändern)
+- `dbo.MeldungRueckKommentare` (leer, Spalte `IsResolvingComment` = Lösung; `pdh_sync` darf lesen und anfügen)
 
 Die Anmeldung `pdh_sync` darf lesen (alle drei Tabellen), ändern (`Meldungen`,
 `MeldungenGuid`) und Kommentare anfügen. Löschen darf sie nichts. Die
