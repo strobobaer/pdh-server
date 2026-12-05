@@ -10,6 +10,35 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.108] – 2026-12-05
+
+### Neu
+- Neue Seite *Verwaltung → KI-Vorschläge*: Sie zeigt alle offenen und erledigten Vorschläge von KI-Werkzeugen, die du gemacht hast oder übernehmen darfst; auf der Seite *KI-Zugang (MCP)* steht die Zahl der offenen.
+- Erledigte Störungen und Aufgaben, die noch nicht archiviert sind, haben eine Taste „Wieder öffnen“, zum Beispiel um Material nachzutragen.
+- Am erledigten Vorgang führt ein Verweis zu „Material zurückgeben“.
+
+### Geändert
+- Wird ein Vorgang wieder geöffnet, bleiben damit verknüpfte archivierte Vorgänge im Archiv; sie werden nie mitgeändert.
+- Der graue Status eines erledigten Vorgangs nennt „Wieder öffnen“, wenn du ihn wieder öffnen darfst.
+- Ist die Anmeldung abgelaufen, ruhen die Abfragen im Hintergrund (Kacheln, Zähler), bis du wieder angemeldet bist; danach erholen sie sich von selbst, auch nach einer Anmeldung in einem anderen Tab.
+
+### Behoben
+- „Material buchen“ sagt jetzt, warum an einem erledigten oder archivierten Vorgang nichts gebucht werden kann; bisher verschwand der Bezug ohne Hinweis.
+- Bei Wartung, Neustart des Servers, ohne Netz oder nach abgelaufener Anmeldung melden „Umbuchen“ und „Material buchen“ den Grund sofort, senden nicht trotzdem ab und behalten die Eingaben.
+- Bleibt nach dem Buchen die Antwort aus, hängen „Material buchen“ und „Umbuchen“ nicht mehr: Die Seite zeigt, ob schon gebucht ist („Bereits gebucht“ / „Noch nicht gebucht“), bietet „Unverändert erneut senden“ (bucht nie doppelt), die Lagerbewegungen in einem neuen Tab und frühestens nach 60 Sekunden „Neue Buchung beginnen“ an.
+- Eine alte Antwort „abgemeldet“, die nach einer gelungenen neueren Anfrage eintrifft, meldet keine abgelaufene Anmeldung mehr.
+- Ist die Anmeldung abgelaufen, erscheint beim Löschen im Lager und beim Bearbeiten eines Vorgangs ein verständlicher Satz statt einer fremden Seite, und die Statusleiste zeigt keine Aktion mehr als erfolgreich an.
+- Das Ändern des Status einer Aufgabe meldet einen Konflikt verständlich, statt still zu scheitern.
+- Ein mit der Tastatur gewähltes Band im Menüband ist immer ganz zu sehen.
+- Der Reiter „Lager“ eines Ersatzteils lässt sich auf schmalen Handys nicht mehr seitlich verschieben.
+
+### Sicherheit
+- Vorgesetzte ohne Verwaltungsrecht ändern bei ihren Mitarbeitenden nur noch Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise. E-Mail, Passwort, Kartennummer, Nextcloud-Konto, Systemnutzer, Gruppen und die übrigen Stammdaten ändert nur die Benutzerverwaltung; Kartennummer und Nextcloud-Kennung sehen Vorgesetzte nicht mehr.
+- Vorgesetzte versetzen Mitarbeitende nur in vorhandene Abteilungen und nicht in eine, in der sie selbst App-Geräte freigeben.
+- Die Benutzerliste zeigt nur noch feste Meldungen und keinen Text mehr aus der Adresse.
+- Ältere Checklisten: Die Seite braucht „Wartung ansehen“; über die Schnittstelle anlegen nur mit „Wartung bearbeiten“, Protokolle schreiben auch Beteiligte des Auftrags.
+- Der Verweis auf das Etikett und das Menüband nennen keine Lagerorte anderer Abteilungen mehr.
+
 ## [0.82.107] – 2026-12-05
 
 ### Geändert

@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.107 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.108 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2072,11 +2072,43 @@ und 3 drückt bis auf Weiteres der Anwender.
     `/api/v1/attachments/{art}/{id}`, `/api/v1/time/ref/…` und `/api/v1/directory` (samt IBAN
     und Konditionen) prüfen kein Ansichtsrecht; `POST /api/v1/costcenters` (das „+“ der
     Kostenstellen-Auswahl) darf jede angemeldete Person – Entscheidung des Anwenders;
-    `POST /checklists` und `/checklists/task/{id}/log` kommen mit 0.82.108; beim Anlegen eines
+    `POST /checklists` und `/checklists/task/{id}/log` sind mit 0.82.108 geschützt; beim Anlegen eines
     Wartungsplans wird die Abteilung der Ziel-Anlage nicht geprüft (auch in der Oberfläche);
     `recordDepartments` lässt bei einem Datenbankfehler offen; `/infrastructure/{id}` öffnet
     Anlagen fremder Abteilungen. Test `TestBuildKeepsLastThreeAndDeleteRemoves` ist ab und zu rot
     (Wettlauf im Test: `esppdhPrune` räumt erst nach der Meldung „ok“ auf).
+
+53. **0.82.108 KI-Vorschläge, Reste der Browserprüfung, Vorgesetzte** (05.12.2026; drei
+    Branches zusammengeführt: `feature/ki-vorschlagsliste`, `fix/material-reste`,
+    `fix/vorgesetzte-konten`; keine Migration, kein neues Recht).
+    (a) Seite *Verwaltung → KI-Vorschläge* (`/ki-vorschlaege`; Anwender: „Baue noch unter mcp
+    einen festen link zu ki Vorschlagsseite ein“), öffnet, wer `mcp.use` oder `mcp.admin` hat;
+    Zahl der offenen auf *KI-Zugang (MCP)*.
+    (b) Reste: „Wieder öffnen“ an erledigten, nicht archivierten Störungen und Aufgaben
+    (`record_open_again.go`; verknüpfte archivierte Vorgänge nie mitgeändert); abgelaufene
+    Anmeldung in `pdh-app.js` (401 = Abmeldung, `pdhOkSeq`, Probe alle 60 s); „Material buchen“
+    und „Umbuchen“ bei unklarem Ausgang gesperrt, „Unverändert erneut senden“ mit derselben
+    Einmal-Kennung, Abfrage `GET /inventory/book/once?once=…[&art=transfer]`, „Neue Buchung
+    beginnen“ erst nach 60 s; ältere Checklisten mit Rechten (`perm_gate.go`, Einträge aus
+    `apiV1OpenWrites` entfernt). Codex vier Runden; übrig (hingenommen): Rückkehrfall „Noch nicht
+    gebucht“, während die erste Anfrage noch beim Server liegt, ist nur durch die 60 s begrenzt.
+    (c) Vorgesetzte ohne `system.manage_users` ändern nur Name, Telefon, Abteilung,
+    Vorgesetzte/n, Schichtplan-Kennzeichen und Nachweise (`user_team.go`, `saveTeamProfile` in
+    einer Transaktion); Rücksprünge nur mit festem Kennzeichen `?note=` (`no_master`,
+    `team_moved`, `account_gone`). Codex drei Runden. Bestand, nicht umgestellt:
+    `/users/{id}?msg=/err=` zeigt weiter freien Text aus der Adresse (maskiert). Hingenommen:
+    Wettläufe beim gleichzeitigen Umhängen (kein Rechtegewinn). Offene Fragen an den Anwender:
+    Darf ein Vorgesetzter jemanden in „keine Abteilung“ versetzen (Empfehlung: nein)? Historie
+    zeigt Vorgesetzte/n, Name und Abteilung nicht als eigene Zeilen (R1–R3).
+    Offen: Testverbund, Browserprüfung, 10.10.0.202 (Anwender, mit Sicherung).
+    **Weitere Entwürfe und Wünsche (05.12.2026):** KI-Zugang als Connector (OAuth „Weg 1“, mehr
+    Rechte: Vorlagen, Exporte, Signaturen, Einstellungen; Anmeldung innen per Karte, Terminals
+    übers Tailnet, außen Passkey „A“) – Entwurf
+    `docs/superpowers/specs/2026-12-05-mcp-connector-schreiben-design.md` im Arbeitsordner
+    `D:/pdh-mcp`, Bestätigung offen. Cybersecurity/Pflichtenhefte je Anlage und **Projektmodus**
+    (Anlage im Bau nur für Projektmitglieder) – erst Entwurf; offen: unsichtbar oder Vermerk
+    „Im Bau“. Rückmeldung ins Fremdsystem = 0.82.109 (Branch `feature/abgleich-rueckmeldung`,
+    Migration 253, im Bau).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
