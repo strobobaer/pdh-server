@@ -45,7 +45,7 @@ function load(page, store) {
   notes.value = notes.textContent;
   new Function('window', 'document', 'location', 'fetch', 'sessionStorage', 'setTimeout', 'clearTimeout', script)(window, document, p.loc, fetch, sessionStorage, setTimeout, clearTimeout);
   p.once = () => body.querySelector('input[name="once"]').value;
-  p.notes = notes;
+  p.notes = notes; p.form = sel('mb-form');
   p.warn = () => body.querySelectorAll('#mb-rows .mb-w').map(w => w.className.replace('mb-w', '').trim() + ': ' + w.textContent);
   p.qty = (i, v) => { const q = body.querySelectorAll('#mb-rows .mb-qty')[i]; q.value = v; q.fire('input'); };
   p.scan = () => { sel('mb-find').value = 'x'; sel('mb-find').fire('keydown', { key: 'Enter' }); return tick(); };
@@ -199,6 +199,18 @@ const cases = {
       eq(page + ' Meldung', p.log.pop(), 'ok: Die erste Buchung ist verworfen und wird nicht mehr ausgeführt. Du kannst die Eingaben ändern und neu buchen.');
       await p.scan(); eq(page + ' Scan danach', p.warn().length, 2); p.window.pdhBook.removeRow(); eq(page + ' Entfernen danach', p.warn().length, 1);
       eq(page + ' neu gebucht', await p.submit(), true); eq(page + ' gesendet', p.sent, 2); eq(page + ' mit neuer Kennung', p.once(), 'neu1');
+    }
+  },
+  // Die `_once`-Kennung der Doppel-Absende-Sperre (action-Attribut, dataset.once) wird mit verworfen, sonst gälte sie
+  // beim nächsten Absenden als verbraucht.
+  'Neue Buchung erneuert die Kennung der Doppel-Absende-Sperre': async () => {
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page), f = p.form; await p.scan(); p.qty(0, '0,1');
+      const base = f.getAttribute('action'); f.setAttribute('action', base + '?x=1&_once=alt#h'); f.dataset.once = 'alt';
+      await p.submit(); await p.due(20000);
+      p.window.confirm = () => true; await p.press('fresh'); await tick();
+      eq(page + ' Buchungskennung neu', p.once(), 'neu1'); eq(page + ' action ohne _once', f.getAttribute('action'), base + '?x=1#h');
+      eq(page + ' dataset.once leer', f.dataset.once, undefined);
     }
   },
   'Neue Buchung: schon gebucht oder keine Entscheidung': async () => {

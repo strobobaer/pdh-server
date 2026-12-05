@@ -13,6 +13,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type onceAnswer struct {
@@ -171,6 +173,42 @@ func TestBookOnceCloseWaitsForRunningBooking(t *testing.T) {
 	e.must(tx.Rollback(e.ctx))
 	if s := e.onceState(uid, "once=ocw-t-"+e.sfx); s != "open" {
 		t.Errorf("nach der Zeitgrenze: %q", s)
+	}
+}
+
+// Nach „Neue Buchung beginnen“ trägt das Formular eine frische `_once`-Kennung der allgemeinen Doppel-Absende-Sperre
+// (pdh-book.js, restart): Mit der alten `_once` würde die neue Buchung von RequestOnceMiddleware nur weitergeleitet
+// und nicht ausgeführt, mit einer frischen wird sie gebucht. Vollständige Kette: Middleware, Handler, Datenbank.
+func TestBookOnceCloseFreshFormToken(t *testing.T) {
+	e := newSREnv(t)
+	n1 := e.node("OCF-1 ", "regal", "", "")
+	p := e.part("OCF-T ", "")
+	e.stock(p, n1, 5)
+	uid := e.person("ocfr", "inventory.book")
+	e.warm()
+	e.cleanOnce(uid)
+	tokA, tokB := uuid.NewString(), uuid.NewString()
+	t.Cleanup(func() { e.exec(`DELETE FROM request_once WHERE token IN ($1::uuid, $2::uuid)`, tokA, tokB) })
+	post := func(formTok, once, qty string) string {
+		h := e.h.RequestOnceMiddleware(http.HandlerFunc(e.h.MaterialBookWeb))
+		w := e.serve("/inventory/book", h.ServeHTTP,
+			e.req("POST", "/inventory/book?_once="+formTok, uid, pos(url.Values{"art": {"in"}, "once": {once}}, p, n1, qty)))
+		_, er := redirectMsg(t, w)
+		return er
+	}
+
+	x := "ocf-x-" + e.sfx
+	y := e.closeOnce(uid, x, "").once // die erste Buchung ist verworfen, neue Buchungs-Kennung
+	if y == "" {
+		t.Fatal("keine neue Kennung")
+	}
+	// erster Versuch mit _once=A und der verworfenen Kennung: abgelehnt, A bleibt verbraucht (Status < 400)
+	if er := post(tokA, x, "2"); er != errBookClosed.Error() || e.stockAt(p, n1) != 5 {
+		t.Fatalf("erster Versuch: %q, Bestand %v", er, e.stockAt(p, n1))
+	}
+	// neue Buchung mit frischer _once=B: wird gebucht
+	if er := post(tokB, y, "2"); er != "" || e.stockAt(p, n1) != 7 {
+		t.Errorf("neue Buchung mit frischer _once: %q, Bestand %v", er, e.stockAt(p, n1))
 	}
 }
 

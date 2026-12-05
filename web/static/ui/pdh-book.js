@@ -585,10 +585,21 @@
   }
   // restart: Die erste Buchung ist verbindlich verworfen. Neue Kennung, die Eingaben bleiben stehen und sind wieder
   // frei. Eine noch laufende Navigation der ersten Buchung wird abgebrochen – ihre Antwort (verworfen) ersetzte
-  // sonst später die Seite samt den neuen Eingaben.
+  // sonst später die Seite samt den neuen Eingaben. Auch die `_once`-Kennung der allgemeinen Doppel-Absende-Sperre
+  // (request_once.gohtml) wird verworfen: Sie steht im action-Attribut und gälte beim nächsten form.submit() als
+  // schon verbraucht – die neue Buchung würde dann nicht ausgeführt, sondern nur weitergeleitet.
   function restart(id) {
     if (typeof window.stop === 'function') window.stop();
     onceIn.value = id;
+    delete form.dataset.once;
+    try {
+      var act = form.getAttribute('action');
+      if (act && /[?&]_once=/.test(act)) {
+        var u = new URL(act, location.href || 'http://localhost/');
+        u.searchParams.delete('_once');
+        form.setAttribute('action', u.pathname + u.search + u.hash);
+      }
+    } catch (e) { /* Adresse nicht lesbar: dann bleibt sie, wie sie ist */ }
     clearTimeout(stuck);
     attempt++;
     unclear = false;
