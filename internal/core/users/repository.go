@@ -209,15 +209,17 @@ func (r *Repository) List(ctx context.Context) ([]*User, error) {
 	return users, nil
 }
 
+// Update speichert das Profil. Das Passwort steht bewusst nicht in der Anweisung (dafuer storePassword):
+// Aendert die Person es, waehrend jemand ihr Konto bearbeitet, bleibt das neue.
 func (r *Repository) Update(ctx context.Context, u *User) error {
 	query := `UPDATE users SET username=COALESCE(NULLIF($1,''),username), email=COALESCE(NULLIF($2,''),email),
-		password_hash=COALESCE(NULLIF($3,''),password_hash), nextcloud_user_id=COALESCE(NULLIF($4,''),nextcloud_user_id),
-		first_name=$5, last_name=$6, role=$7, department=$8, phone=$9, is_system_user=$10, rfid_uid=$11,
-		on_call_duty=$12, shift_locksmith_1=$13, shift_locksmith_2=$14, sharpening=$15, heating_fill=$16, shift_leader=$17,
-		manager_id=$18, updated_at=NOW()
-		WHERE id=$19`
+		nextcloud_user_id=COALESCE(NULLIF($3,''),nextcloud_user_id),
+		first_name=$4, last_name=$5, role=$6, department=$7, phone=$8, is_system_user=$9, rfid_uid=$10,
+		on_call_duty=$11, shift_locksmith_1=$12, shift_locksmith_2=$13, sharpening=$14, heating_fill=$15, shift_leader=$16,
+		manager_id=$17, updated_at=NOW()
+		WHERE id=$18`
 	_, err := r.db.Exec(ctx, query,
-		u.Username, u.Email, u.PasswordHash, u.NextcloudUserID, u.FirstName, u.LastName, u.Role,
+		u.Username, u.Email, u.NextcloudUserID, u.FirstName, u.LastName, u.Role,
 		u.Department, u.Phone, u.IsSystemUser, u.RFIDUID,
 		u.OnCallDuty, u.ShiftLocksmith1, u.ShiftLocksmith2, u.Sharpening, u.HeatingFill, u.ShiftLeader,
 		u.ManagerID, u.ID,
@@ -225,32 +227,28 @@ func (r *Repository) Update(ctx context.Context, u *User) error {
 	return err
 }
 
-// UpdateTeamProfile speichert nur, was Vorgesetzte an ihren Mitarbeitenden aendern duerfen
-// (internal/web/user_team.go). Anmeldedaten, Rolle und Systembenutzer stehen bewusst nicht in der
-// Anweisung: Aendert die Benutzerverwaltung sie gleichzeitig, gewinnt sie.
-func (r *Repository) UpdateTeamProfile(ctx context.Context, u *User) error {
-	_, err := r.db.Exec(ctx, `UPDATE users SET first_name=$1, last_name=$2, department=$3, phone=$4, manager_id=$5,
-		on_call_duty=$6, shift_locksmith_1=$7, shift_locksmith_2=$8, sharpening=$9, heating_fill=$10, shift_leader=$11, updated_at=NOW()
-		WHERE id=$12 AND active`,
-		u.FirstName, u.LastName, u.Department, u.Phone, u.ManagerID,
-		u.OnCallDuty, u.ShiftLocksmith1, u.ShiftLocksmith2, u.Sharpening, u.HeatingFill, u.ShiftLeader, u.ID)
-	return err
-}
-
 // IsSubordinate prueft, ob targetID ein direkter oder indirekter
 // Unteruser von managerID ist (rekursiv ueber manager_id) - Grundlage
 // fuer "jeder darf seine Unteruser und deren Unteruser bearbeiten",
 // unabhaengig von Rolle/system.manage_users - aber nur die Felder aus
-// UpdateTeamProfile.
+// internal/web/user_team.go. UNION statt UNION ALL: Eine Schleife im Bestand
+// (A ueber B ueber A) beendet die Suche, statt sie endlos laufen zu lassen.
 func (r *Repository) IsSubordinate(ctx context.Context, managerID, targetID string) (bool, error) {
+	return IsSubordinate(ctx, r.db, managerID, targetID)
+}
+
+// IsSubordinate: dieselbe Pruefung in einer laufenden Transaktion.
+func IsSubordinate(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, managerID, targetID string) (bool, error) {
 	if managerID == "" || targetID == "" || managerID == targetID {
 		return false, nil
 	}
 	var exists bool
-	err := r.db.QueryRow(ctx, `
+	err := q.QueryRow(ctx, `
 		WITH RECURSIVE subtree AS (
 			SELECT id FROM users WHERE manager_id = $1::uuid
-			UNION ALL
+			UNION
 			SELECT u.id FROM users u JOIN subtree s ON u.manager_id = s.id
 		)
 		SELECT EXISTS(SELECT 1 FROM subtree WHERE id = $2::uuid)`, managerID, targetID).Scan(&exists)
@@ -264,10 +262,10 @@ func (r *Repository) SubordinateIDs(ctx context.Context, managerID string) ([]st
 	rows, err := r.db.Query(ctx, `
 		WITH RECURSIVE subtree AS (
 			SELECT id FROM users WHERE manager_id = $1::uuid
-			UNION ALL
+			UNION
 			SELECT u.id FROM users u JOIN subtree s ON u.manager_id = s.id
 		)
-		SELECT id::text FROM subtree`, managerID)
+		SELECT id::text FROM subtree WHERE id <> $1::uuid`, managerID)
 	if err != nil {
 		return nil, err
 	}

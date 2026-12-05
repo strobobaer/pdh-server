@@ -440,8 +440,15 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		userRedirect(w, r, id, "master", "", errors.New("Formular konnte nicht gelesen werden"))
 		return
 	}
-	// Vorgesetzte: gesperrte Felder mit anderem Wert ablehnen, bevor irgendetwas gespeichert ist
-	if !manage && !h.teamFieldsOK(w, r, u) {
+	// Vorgesetzte: nur die Felder aus user_team.go, in einem Schritt; eine Ablehnung steht im Formular
+	if !manage {
+		old := h.loadUserMaster(ctx, id)
+		if err := h.saveTeamProfile(r, u); err != nil {
+			userRedirect(w, r, id, "master", "", err)
+			return
+		}
+		h.logMasterChanges(r, id, old)
+		userRedirect(w, r, id, "overview", "Stammdaten gespeichert", nil)
 		return
 	}
 	// Grunddaten (Name, E-Mail, Rolle, Passwort, Vorgesetzte/r, Qualifikationen)
@@ -467,7 +474,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Rückkehrzeit des Terminals vorab prüfen (nur Benutzerverwaltung, nur System-Benutzer)
 	idleSent := false
-	if _, sent := r.Form["terminal_idle_seconds"]; sent && manage {
+	if _, sent := r.Form["terminal_idle_seconds"]; sent {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -486,7 +493,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Anmeldeart des Terminals vorab prüfen (nur Benutzerverwaltung, nur System-Benutzer, nur wenn das Feld gesendet wurde)
 	loginSent := false
-	if _, sent := r.Form["terminal_manual_login"]; sent && manage {
+	if _, sent := r.Form["terminal_manual_login"]; sent {
 		if !validLoginKind(v("terminal_manual_login")) {
 			userRedirect(w, r, id, "master", "", errTerminalLoginKind)
 			return
@@ -502,7 +509,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Benachrichtigung beim Kartenlesen (nur Benutzerverwaltung, nur System-Benutzer; ältere Formulare senden den Marker nicht)
 	notifySent := false
 	var notifyKinds []string
-	if _, sent := r.Form["terminal_card_notify_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_card_notify_sent"]; sent {
 		var err error
 		if notifyKinds, err = normalizeCardNotify(r.Form["terminal_card_notify"]); err != nil {
 			userRedirect(w, r, id, "master", "", err)
@@ -518,7 +525,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Globales Terminal (Infobildschirm): nur Benutzerverwaltung, nur System-Benutzer, nur mit Marker
 	globalSent := false
-	if _, sent := r.Form["terminal_global_screen_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_global_screen_sent"]; sent {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -529,7 +536,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Folienschau als Bildschirmschoner: eigener Marker, damit ein Formular ohne das Feld den Wert nicht zurücksetzt
 	saverSent := false
-	if _, sent := r.Form["terminal_saver_slides_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_saver_slides_sent"]; sent {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -540,7 +547,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	// Funktionen-Schalter und Farbschema (eigener Marker: ein Formular ohne die Felder ändert nichts)
 	fnSent := false
-	if _, sent := r.Form["terminal_fn_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_fn_sent"]; sent {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -552,7 +559,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	// Schichtplan beim Öffnen: eigener Marker, nur Benutzerverwaltung, nur Systembenutzer; der Plan wird geprüft,
 	// bevor irgendein Feld gespeichert wird (kein Teilstand)
 	shiftPlanSent := false
-	if _, sent := r.Form["terminal_shift_plan_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_shift_plan_sent"]; sent {
 		sys, err := h.isSystemUser(ctx, id)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("user", id).Msg("systembenutzer prüfen")
@@ -579,17 +586,9 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	old := h.loadUserMaster(ctx, id)
-	brokerT, brokerF, brokerA, brokerM := old.BrokerTickets, old.BrokerFaults, old.BrokerTasks, old.BrokerMaintenance
-	if manage {
-		brokerT, brokerF = r.FormValue("broker_tickets") == "on", r.FormValue("broker_faults") == "on"
-		brokerA, brokerM = r.FormValue("broker_tasks") == "on", r.FormValue("broker_maintenance") == "on"
-	}
-	if !manage {
-		if err := h.saveTeamPhones(r, id); err != nil {
-			userRedirect(w, r, id, "master", "", err)
-			return
-		}
-	} else if _, err := h.db.Exec(ctx, `
+	brokerT, brokerF := r.FormValue("broker_tickets") == "on", r.FormValue("broker_faults") == "on"
+	brokerA, brokerM := r.FormValue("broker_tasks") == "on", r.FormValue("broker_maintenance") == "on"
+	if _, err := h.db.Exec(ctx, `
 		UPDATE users SET personnel_no=$1, job_title=$2, cost_center_id=NULLIF($3, '')::uuid, work_location=$4,
 		       phone_internal=$5, phone_mobile=$6, entry_date=$7::date, exit_date=$8::date, language=$9, master_notes=$10,
 		       broker_tickets=$11, broker_faults=$12, broker_tasks=$14, broker_maintenance=$15, updated_at=NOW()
@@ -600,7 +599,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Live-Übersetzung: an/aus und Zielsprache (leer = Sprache der Oberfläche)
-	if manage && r.FormValue("lt_submitted") == "1" {
+	if r.FormValue("lt_submitted") == "1" {
 		target := v("translate_lang")
 		if _, ok := translateLangByCode(target); !ok {
 			target = ""
@@ -612,7 +611,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Terminal-Standort: nur Benutzerverwaltung, nur fuer Systembenutzer
-	if _, sent := r.Form["terminal_infrastructure_id"]; sent && manage {
+	if _, sent := r.Form["terminal_infrastructure_id"]; sent {
 		if _, err := h.db.Exec(ctx, `
 			UPDATE users SET terminal_infrastructure_id = CASE WHEN is_system_user THEN NULLIF($1, '')::uuid END
 			WHERE id = $2::uuid`, v("terminal_infrastructure_id"), id); err != nil {
@@ -731,7 +730,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Freier Terminal-Benutzer: eigener Marker, nur Benutzerverwaltung, nur Systembenutzer
-	if _, sent := r.Form["terminal_free_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_free_sent"]; sent {
 		sys, err := h.isTerminalUser(ctx, id)
 		if err == nil && sys {
 			err = h.saveTerminalFree(ctx, id, r.FormValue("terminal_free") == "on", getUser(r).ID)
@@ -743,7 +742,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Personenauswahl am Terminal (zusätzliche Quellen): eigener Marker, nur Benutzerverwaltung, nur Terminals
-	if _, sent := r.Form["terminal_pick_sent"]; sent && manage {
+	if _, sent := r.Form["terminal_pick_sent"]; sent {
 		sys, err := h.isTerminalUser(ctx, id)
 		if err == nil && sys {
 			err = h.saveTerminalPickSources(ctx, id, r.Form["terminal_pick_groups"], r.Form["terminal_pick_depts"], r.Form["terminal_pick_people"], getUser(r).ID)
@@ -758,7 +757,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Leitstand des Terminals: direkt gewählt geht vor Gruppe/Abteilung
-	if _, sent := r.Form["leitstand_id"]; sent && manage {
+	if _, sent := r.Form["leitstand_id"]; sent {
 		if _, err := h.db.Exec(ctx, `
 			UPDATE users SET leitstand_id = CASE WHEN is_system_user THEN NULLIF($1, '')::uuid END
 			WHERE id = $2::uuid`, v("leitstand_id"), id); err != nil {
@@ -766,6 +765,13 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	h.logMasterChanges(r, id, old)
+	userRedirect(w, r, id, "overview", "Stammdaten gespeichert", nil)
+}
+
+// logMasterChanges vermerkt geänderte Stammdaten in der Historie der Person.
+func (h *Handler) logMasterChanges(r *http.Request, id string, old userMaster) {
+	ctx := r.Context()
 	n := h.loadUserMaster(ctx, id)
 	yes := func(b bool) string {
 		if b {
@@ -791,7 +797,6 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 				VALUES ('user', $1::uuid, 'update', $2, $3, $4, $5, 'Stammdaten geändert')`, id, c[0], c[1], c[2], nullID(actor.ID))
 		}
 	}
-	userRedirect(w, r, id, "overview", "Stammdaten gespeichert", nil)
 }
 
 // UserPrivateSaveWeb speichert private Daten. In der Historie wird nur

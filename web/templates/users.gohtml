@@ -14,7 +14,7 @@
     )
   )}}{{end}}
 </div>
-{{if .ScopedToOwnTeam}}<p class="rec-sub" style="margin:0 0 var(--sp-3)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Auch Rolle, Gruppen und die übrigen Angaben pflegt sie."}}</p>{{end}}
+{{if .ScopedToOwnTeam}}<p class="rec-sub" style="margin:0 0 var(--sp-3)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise."}}</p>{{end}}
 
 {{if not .ScopedToOwnTeam}}
 <!-- Benutzer erstellen und bearbeiten (nur Benutzerverwaltung; Vorgesetzte bearbeiten im Benutzerstamm) -->
@@ -238,7 +238,7 @@ function editUser(button){
   userForm.elements.namedItem('role').value = data.role || '';
   const canChangeRole = data.canChangeRole === 'true';
   userForm.elements.namedItem('role').disabled = !canChangeRole;
-  document.getElementById('role-help').textContent = canChangeRole ? '' : '(nur Vorgesetzte mit Benutzerverwaltung können die Rolle ändern)';
+  document.getElementById('role-help').textContent = canChangeRole ? '' : '(nur die Benutzerverwaltung mit höherem Rang kann die Rolle ändern)';
   userForm.elements.namedItem('manager_id').value = data.managerId || '';
   userForm.elements.namedItem('department').value = data.department || '';
   userForm.elements.namedItem('phone').value = data.phone || '';

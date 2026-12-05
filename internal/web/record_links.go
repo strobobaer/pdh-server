@@ -283,6 +283,9 @@ func (h *Handler) RecordHistoryWeb(w http.ResponseWriter, r *http.Request) {
 		n = min(v, historyCap)
 	}
 	rows, capped := h.recordHistoryAll(r.Context(), m.RefType, id)
+	if m.RefType == "user" && !h.seesAccountIDs(r, id) {
+		hideAccountIDs(rows)
+	}
 	items := make([]listsort.Item, len(rows))
 	hrows := make([]historyRow, len(rows))
 	for i, hv := range rows {

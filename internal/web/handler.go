@@ -4023,7 +4023,11 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !manage {
-		h.saveTeamProfile(w, r, currentUser)
+		if err := h.saveTeamProfile(r, currentUser); err != nil {
+			http.Error(w, err.Error(), teamStatus(err))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	if missing() {
@@ -4069,6 +4073,13 @@ func (h *Handler) UserSaveWeb(w http.ResponseWriter, r *http.Request) {
 // und verhindert Zyklen (niemand darf sein eigener oder ein indirekter
 // eigener Vorgesetzter werden).
 func (h *Handler) validatedManagerID(ctx context.Context, userID, raw string) (*string, error) {
+	return validManagerID(userID, raw, func(managerID, targetID string) (bool, error) {
+		return h.users.IsSubordinate(ctx, managerID, targetID)
+	})
+}
+
+// validManagerID: die Prüfung selbst; isSub läuft bei Vorgesetzten in deren Transaktion (user_team.go).
+func validManagerID(userID, raw string, isSub func(managerID, targetID string) (bool, error)) (*string, error) {
 	managerID := optionalID(raw)
 	if managerID == nil {
 		return nil, nil
@@ -4077,7 +4088,7 @@ func (h *Handler) validatedManagerID(ctx context.Context, userID, raw string) (*
 		return nil, fmt.Errorf("Ein Benutzer kann nicht sein eigener Vorgesetzter sein")
 	}
 	if userID != "" {
-		cyclic, err := h.users.IsSubordinate(ctx, userID, *managerID)
+		cyclic, err := isSub(userID, *managerID)
 		if err != nil {
 			return nil, fmt.Errorf("Vorgesetzten-Zuordnung konnte nicht geprüft werden")
 		}

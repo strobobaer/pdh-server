@@ -7,6 +7,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -55,6 +57,7 @@ func newTeamEnv(t *testing.T) *teamEnv {
 	e.r.Get("/users/{id}", h.UserDetailPage)
 	e.r.Post("/users/save-web", h.UserSaveWeb)
 	e.r.Post("/users/{id}/master", h.UserMasterSaveWeb)
+	e.r.Get("/records/history/{module}/{id}", h.RecordHistoryWeb)
 	e.r.Post("/users/{id}/groups", h.UserGroupsSaveWeb)
 	e.r.Post("/users/{id}/mail-notifications", h.UserMailNotificationsWeb)
 	wd, err := os.Getwd()
@@ -129,8 +132,18 @@ func teamWays() []teamWay {
 	}
 }
 
+// refused: Grund, aus dem die Anfrage abgelehnt wurde ("" = gespeichert). Das Fenster der Benutzerliste
+// bekommt 403 bzw. 400 mit Klartext, der Reiter Stammdaten kehrt mit der Meldung ins Formular zurück.
+func refused(w *httptest.ResponseRecorder) string {
+	if w.Code >= 400 {
+		return w.Body.String()
+	}
+	u, _ := url.Parse(w.Header().Get("Location"))
+	return u.Query().Get("err")
+}
+
 func allowedForm(manager string) url.Values {
-	return url.Values{"first_name": {"Neu"}, "last_name": {"Name"}, "phone": {"222"}, "department": {""}, "manager_id": {manager},
+	return url.Values{"duties_submitted": {"1"}, "first_name": {"Neu"}, "last_name": {"Name"}, "phone": {"222"}, "department": {""}, "manager_id": {manager},
 		"on_call_duty": {"on"}, "shift_locksmith_1": {"on"}, "shift_locksmith_2": {"on"}, "sharpening": {"on"}, "heating_fill": {"on"}, "shift_leader": {"on"}}
 }
 
@@ -147,8 +160,8 @@ func TestUserTeamLeadSavesAllowedFieldsOnly(t *testing.T) {
 			e.exec(`UPDATE users SET first_name = 'Vor', phone = '111', shift_leader = false WHERE id = $1::uuid`, c.target)
 			before := e.row(c.target)
 			w := way.send(e, c.actor, c.target, allowedForm(c.manager))
-			if w.Code != way.done || strings.Contains(w.Header().Get("Location"), "err=") {
-				t.Errorf("%s, %s: %d %s %s", way.name, c.what, w.Code, w.Header().Get("Location"), w.Body.String())
+			if w.Code != way.done || refused(w) != "" {
+				t.Errorf("%s, %s: %d %s", way.name, c.what, w.Code, refused(w))
 			}
 			if got := e.row(c.target); got != before {
 				t.Errorf("%s, %s: gesperrte Felder geändert\nvorher  %s\nnachher %s", way.name, c.what, before, got)
@@ -164,12 +177,21 @@ func TestUserTeamLeadSavesAllowedFieldsOnly(t *testing.T) {
 func TestUserTeamLeadMissingFieldsKeepValues(t *testing.T) {
 	e := newTeamEnv(t)
 	for _, way := range teamWays() {
-		w := way.send(e, e.lead, e.emp, url.Values{"first_name": {"Vor"}, "last_name": {"Nach"}})
-		if w.Code != way.done {
-			t.Errorf("%s: %d %s", way.name, w.Code, w.Body.String())
+		// auch die Kästchen: nur mit duties_submitted heißt „fehlt“ auch „kein Haken“
+		e.exec(`UPDATE users SET shift_leader = true, sharpening = true WHERE id = $1::uuid`, e.emp)
+		for _, f := range []url.Values{{"first_name": {"Vor"}, "last_name": {"Nach"}}, {"first_name": {"Vor"}}, {}} {
+			if w := way.send(e, e.lead, e.emp, f); w.Code != way.done || refused(w) != "" {
+				t.Errorf("%s: %d %s", way.name, w.Code, refused(w))
+			}
+			if got, want := e.profile(e.emp), "Vor|Nach||111|"+e.lead+"|f|f|f|t|f|t"; got != want {
+				t.Errorf("%s: %s, erwartet %s", way.name, got, want)
+			}
 		}
-		if got, want := e.profile(e.emp), "Vor|Nach||111|"+e.lead+"|f|f|f|f|f|f"; got != want {
-			t.Errorf("%s: %s, erwartet %s", way.name, got, want)
+		if w := way.send(e, e.lead, e.emp, url.Values{"duties_submitted": {"1"}, "sharpening": {"on"}}); refused(w) != "" || !strings.HasSuffix(e.profile(e.emp), "|f|f|f|t|f|f") {
+			t.Errorf("%s: Haken entfernen: %s %s", way.name, refused(w), e.profile(e.emp))
+		}
+		if w := way.send(e, e.lead, e.emp, url.Values{"last_name": {" "}}); refused(w) == "" {
+			t.Errorf("%s: leerer Nachname gespeichert", way.name)
 		}
 	}
 }
@@ -184,7 +206,9 @@ func TestUserTeamLeadDeniedFields(t *testing.T) {
 			{"password", "Neues-Geheimnis-2026!", "Passwort"},
 			{"rfid_uid", "ANGREIFERKARTE", "RFID-Karte"},
 			{"rfid_uid", "", "RFID-Karte"},
+			{"rfid_uid", "<gespeichert>", "RFID-Karte"}, // auch der richtige Wert: sonst ließe er sich erraten
 			{"nextcloud_user_id", "angreifer", "Nextcloud-Benutzer"},
+			{"nextcloud_user_id", "<gespeichert>", "Nextcloud-Benutzer"},
 			{"nextcloud_admin", "on", "Administrator in Nextcloud"},
 			{"is_system_user", "on", "Systemnutzer"},
 			{"username", "anders", "Benutzername"},
@@ -201,12 +225,16 @@ func TestUserTeamLeadDeniedFields(t *testing.T) {
 				}
 				before, prof := e.row(p[1]), e.profile(p[1])
 				f := allowedForm("")
-				f.Set(c.key, c.value)
-				w := way.send(e, p[0], p[1], f)
-				if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), c.label) || !strings.Contains(w.Body.String(), "Benutzerverwaltung") {
-					t.Errorf("%s, %s, %s=%q: %d %q", way.name, who, c.key, c.value, w.Code, w.Body.String())
+				value := c.value
+				if value == "<gespeichert>" {
+					value = e.id(`SELECT CASE WHEN $2 = 'rfid_uid' THEN rfid_uid ELSE nextcloud_user_id END FROM users WHERE id = $1::uuid`, p[1], c.key)
 				}
-				if strings.Contains(w.Body.String(), "KARTEGEHEIM") {
+				f.Set(c.key, value)
+				w := way.send(e, p[0], p[1], f)
+				if msg := refused(w); way.name == "save-web" && w.Code != http.StatusForbidden || !strings.Contains(msg, "„"+c.label) || !strings.Contains(msg, "Benutzerverwaltung") {
+					t.Errorf("%s, %s, %s=%q: %d %q", way.name, who, c.key, c.value, w.Code, msg)
+				}
+				if strings.Contains(refused(w), "KARTEGEHEIM") {
 					t.Errorf("%s, %s: Kartennummer in der Antwort", way.name, c.key)
 				}
 				if e.row(p[1]) != before || e.profile(p[1]) != prof {
@@ -226,14 +254,12 @@ func TestUserTeamLeadUnchangedLockedValues(t *testing.T) {
 		f.Set("username", "vemp"+e.sfx)
 		f.Set("password", "")
 		f.Set("role", e.roleTech)
-		f.Set("rfid_uid", e.card("vemp"))
-		f.Set("nextcloud_user_id", "nc-vemp"+e.sfx)
 		f.Set("personnel_no", "vemp"+e.sfx)
 		f.Set("job_title", "Schlosser")
 		f.Set("notes", "Notiz")
 		before := e.row(e.emp)
-		if w := way.send(e, e.lead, e.emp, f); w.Code != way.done {
-			t.Errorf("%s: %d %s", way.name, w.Code, w.Body.String())
+		if w := way.send(e, e.lead, e.emp, f); w.Code != way.done || refused(w) != "" {
+			t.Errorf("%s: %d %s", way.name, w.Code, refused(w))
 		}
 		if got := e.row(e.emp); got != before {
 			t.Errorf("%s: %s → %s", way.name, before, got)
@@ -272,8 +298,8 @@ func TestUserTeamManagerUnchanged(t *testing.T) {
 			f.Set("nextcloud_user_id", "ncneu"+tag)
 			f.Set("role", e.role[target])
 			w := way.send(e, e.mgr, target, f)
-			if w.Code != way.done || strings.Contains(w.Header().Get("Location"), "err=") {
-				t.Fatalf("%s: %d %s %s", way.name, w.Code, w.Header().Get("Location"), w.Body.String())
+			if w.Code != way.done || refused(w) != "" {
+				t.Fatalf("%s: %d %s", way.name, w.Code, refused(w))
 			}
 			got := e.id(`SELECT concat_ws('|', email, rfid_uid, nextcloud_user_id, first_name) FROM users WHERE id = $1::uuid`, target)
 			if want := tag + "@neu.test|NEU" + tag + "|ncneu" + tag + "|Neu"; got != want {
@@ -292,8 +318,11 @@ func TestUserTeamLeadPhones(t *testing.T) {
 	f := allowedForm(e.lead)
 	f.Set("phone_internal", "33")
 	f.Set("phone_mobile", "0170 1")
-	if w := e.as(e.lead, "POST", "/users/"+e.emp+"/master", f); w.Code != http.StatusSeeOther {
-		t.Fatalf("%d %s", w.Code, w.Body.String())
+	if w := e.as(e.lead, "POST", "/users/"+e.emp+"/master", f); w.Code != http.StatusSeeOther || refused(w) != "" {
+		t.Fatalf("%d %s", w.Code, refused(w))
+	}
+	if n := e.id(`SELECT count(*)::text FROM record_history WHERE ref_type = 'user' AND ref_id = $1::uuid AND field_name IN ('Durchwahl', 'Mobil (dienstlich)')`, e.emp); n != "2" {
+		t.Errorf("Historie der Rufnummern: %s Einträge", n)
 	}
 	if got := e.id(`SELECT phone_internal || '|' || phone_mobile FROM users WHERE id = $1::uuid`, e.emp); got != "33|0170 1" {
 		t.Errorf("Rufnummern: %s", got)
@@ -368,5 +397,174 @@ func TestUserTeamPagesHideLogin(t *testing.T) {
 	page = e.as(e.emp, "GET", "/users/"+e.emp, nil).Body.String()
 	if strings.Contains(page, "KARTEGEHEIM") || strings.Contains(page, `action="/users/`+e.emp+`/master"`) || !strings.Contains(page, "mail-notifications") {
 		t.Error("eigenes Konto verändert")
+	}
+}
+
+// Abteilung: Wer dort App-Geräte freigeben darf, holt sich niemanden dorthin (sonst gäbe er danach ein
+// eigenes Handy für die Person frei). Und es entstehen keine neuen Abteilungen.
+func TestUserTeamDepartment(t *testing.T) {
+	e := newTeamEnv(t)
+	own, free, sub, old := e.dept("Eigene"), e.dept("Freie"), e.dept("Unter"), e.dept("Stillgelegt")
+	e.exec(`UPDATE departments SET parent_id = $2::uuid WHERE id = $1::uuid`, sub, own)
+	e.exec(`UPDATE departments SET active = false WHERE id = $1::uuid`, old)
+	for _, p := range []string{e.lead, e.mgr} {
+		e.grant(p, permAppAdmin, own, true)
+	}
+	e.warm()
+	set := func(id, dept string) {
+		e.exec(`UPDATE users SET department_id = NULLIF($2, '')::uuid WHERE id = $1::uuid`, id, dept)
+	}
+	deptOf := func(id string) string {
+		return e.id(`SELECT COALESCE(department_id::text, '') FROM users WHERE id = $1::uuid`, id)
+	}
+	count := func() string { return e.id(`SELECT count(*)::text FROM departments WHERE name LIKE '%' || $1`, e.sfx) }
+	n := count()
+	for _, way := range teamWays() {
+		for _, c := range []struct{ what, actor, target, from, name, to, refuse string }{
+			{"in die eigene", e.lead, e.emp, free, "Eigene", free, "App-Geräte"},
+			{"in eine Unterabteilung", e.lead, e.emp, free, "Unter", free, "App-Geräte"},
+			{"ohne Abteilung in die eigene", e.lead, e.sub, "", "Eigene", "", "App-Geräte"},
+			{"andere Schreibweise", e.lead, e.emp, free, " eIGENE", free, "App-Geräte"},
+			{"Verwalter unter Rang", e.mgr, e.chief, free, "Eigene", free, "App-Geräte"},
+			{"schon im Bereich", e.lead, e.emp, sub, "Eigene", own, ""},
+			{"aus der eigenen heraus", e.lead, e.emp, own, "Freie", free, ""},
+			{"unverändert", e.lead, e.emp, own, "Eigene", own, ""},
+			{"stillgelegte bleibt", e.lead, e.emp, old, "Stillgelegt", old, ""},
+			{"in eine stillgelegte", e.lead, e.emp, free, "Stillgelegt", free, "gibt es nicht"},
+			{"erfundene", e.lead, e.emp, free, "Erfunden", free, "gibt es nicht"},
+			{"Verwalter mit Rang darf", e.mgr, e.emp, free, "Eigene", own, ""},
+		} {
+			set(c.target, c.from)
+			f := url.Values{"first_name": {"Anders"}, "last_name": {"Nach"}, "department": {c.name + e.sfx}}
+			if c.actor == e.mgr && c.target == e.emp {
+				f.Set("username", "vemp"+e.sfx)
+				f.Set("manager_id", e.lead)
+				f.Set("email", "vemp"+e.sfx+"@werk.test")
+			}
+			e.exec(`UPDATE users SET first_name = 'Vor', manager_id = $2::uuid WHERE id = $1::uuid`, c.target, map[string]string{e.emp: e.lead, e.sub: e.emp, e.chief: e.mgr}[c.target])
+			w := way.send(e, c.actor, c.target, f)
+			msg := refused(w)
+			if (msg == "") != (c.refuse == "") || !strings.Contains(msg, c.refuse) || c.refuse == "App-Geräte" && way.name == "save-web" && w.Code != http.StatusForbidden {
+				t.Errorf("%s, %s: %d %q", way.name, c.what, w.Code, msg)
+			}
+			if got := deptOf(c.target); got != c.to {
+				t.Errorf("%s, %s: Abteilung %q, erwartet %q", way.name, c.what, got, c.to)
+			}
+			if first := e.id(`SELECT first_name FROM users WHERE id = $1::uuid`, c.target); (first == "Vor") != (c.refuse != "") {
+				t.Errorf("%s, %s: Vorname %s", way.name, c.what, first)
+			}
+		}
+		set(e.emp, own)
+		if w := way.send(e, e.lead, e.emp, url.Values{"department": {""}}); refused(w) != "" || deptOf(e.emp) != "" {
+			t.Errorf("%s: Abteilung leeren: %s", way.name, refused(w))
+		}
+	}
+	if got := count(); got != n {
+		t.Errorf("Abteilungen: vorher %s, jetzt %s", n, got)
+	}
+	// mit dem Recht überall ändert sich durch die Abteilung nichts
+	e.exec(`UPDATE user_permissions SET department_id = NULL WHERE user_id = $1::uuid`, e.lead)
+	e.warm()
+	set(e.emp, free)
+	if w := teamWays()[0].send(e, e.lead, e.emp, url.Values{"department": {"Eigene" + e.sfx}}); refused(w) != "" || deptOf(e.emp) != own {
+		t.Errorf("Recht überall: %s", refused(w))
+	}
+}
+
+// Historie der Person: die Nextcloud-Kennung sehen nur die Person selbst und wer das Konto verwaltet.
+func TestUserTeamHistoryHidesNextcloudID(t *testing.T) {
+	e := newTeamEnv(t)
+	for _, id := range []string{e.emp, e.chief} {
+		e.h.addHistory(e.ctx, "user", id, "update", "nextcloud_user_id", "ncalt-geheim", "ncneu-geheim", "Nextcloud-Konto „ncneu-geheim“ angelegt", "")
+		e.h.addHistory(e.ctx, "user", id, "update", "Profilbild", "", "", "Profilbild geändert", "")
+	}
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(e.ctx, `DELETE FROM record_history WHERE ref_type = 'user' AND ref_id IN ($1::uuid, $2::uuid)`, e.emp, e.chief)
+	})
+	for _, c := range []struct {
+		what, actor, target string
+		sees                bool
+	}{
+		{"Vorgesetzter", e.lead, e.emp, false}, {"Verwalter unter Rang", e.mgr, e.chief, false},
+		{"Person selbst", e.emp, e.emp, true}, {"Verwalter", e.mgr, e.emp, true},
+	} {
+		for _, mode := range []string{"", "?ls_history=kind", "?ls_history=person"} {
+			w := e.as(c.actor, "GET", "/records/history/user/"+c.target+mode, nil)
+			body := w.Body.String()
+			if w.Code != http.StatusOK || !strings.Contains(body, "Profilbild geändert") || !strings.Contains(body, "Nextcloud-Konto") {
+				t.Fatalf("%s: %d %s", c.what, w.Code, body)
+			}
+			if strings.Contains(body, "geheim") != c.sees {
+				t.Errorf("%s%s: Kennung sichtbar = %v", c.what, mode, !c.sees)
+			}
+		}
+	}
+}
+
+// Eine Schleife in den Vorgesetzten (A über B über A) lässt die Suche enden.
+func TestUserTeamManagerLoopEnds(t *testing.T) {
+	e := newTeamEnv(t)
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.lead, e.sub) // lead → emp → sub → lead
+	ctx, cancel := context.WithTimeout(e.ctx, 5*time.Second)
+	defer cancel()
+	if ok, err := e.h.users.IsSubordinate(ctx, e.lead, e.foreign); err != nil || ok {
+		t.Errorf("IsSubordinate: %v %v", ok, err)
+	}
+	ids, err := e.h.users.SubordinateIDs(ctx, e.lead)
+	if err != nil || len(ids) != 3 {
+		t.Errorf("SubordinateIDs: %v %v", ids, err)
+	}
+}
+
+// Zwischen Öffnen und Speichern: Die Person ist nicht mehr unterstellt, oder das Konto ist weg.
+func TestUserTeamChecksWhileSaving(t *testing.T) {
+	e := newTeamEnv(t)
+	load := func() *users.User {
+		u, err := e.h.users.GetByID(e.ctx, e.emp)
+		e.must(err)
+		return u
+	}
+	save := func(u *users.User) error {
+		req := httptest.NewRequest("POST", "/", strings.NewReader("first_name=Anders&last_name=Nach"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		e.must(req.ParseForm())
+		return e.h.saveTeamProfile(withUser(req, &users.User{ID: e.lead, Role: users.Role(e.roleTech)}), u)
+	}
+	u := load()
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.emp, e.foreign)
+	if err := save(u); err == nil || teamStatus(err) != http.StatusForbidden {
+		t.Errorf("nicht mehr unterstellt: %v", err)
+	}
+	e.exec(`UPDATE users SET manager_id = $2::uuid, active = false WHERE id = $1::uuid`, e.emp, e.lead)
+	if err := save(u); err == nil {
+		t.Error("deaktiviertes Konto gespeichert")
+	}
+	if got := e.id(`SELECT first_name FROM users WHERE id = $1::uuid`, e.emp); got != "Vor" {
+		t.Errorf("trotzdem gespeichert: %s", got)
+	}
+	e.exec(`UPDATE users SET active = true WHERE id = $1::uuid`, e.emp)
+	// nur gesendete Spalten: eine gleichzeitige Änderung der Verwaltung an anderen Feldern bleibt
+	u = load()
+	e.exec(`UPDATE users SET phone = '999', email = $2, shift_leader = true WHERE id = $1::uuid`, e.emp, "neu"+e.sfx+"@werk.test")
+	e.must(save(u))
+	if got := e.id(`SELECT concat_ws('|', first_name, phone, email, shift_leader) FROM users WHERE id = $1::uuid`, e.emp); got != "Anders|999|neu"+e.sfx+"@werk.test|t" {
+		t.Errorf("gleichzeitige Änderung überschrieben: %s", got)
+	}
+}
+
+// Speichern durch die Verwaltung lässt ein Passwort stehen, das die Person gerade selbst geändert hat.
+func TestUserTeamManagerKeepsNewPassword(t *testing.T) {
+	e := newTeamEnv(t)
+	u, err := e.h.users.GetByID(e.ctx, e.emp)
+	e.must(err)
+	e.setPassword(e.emp, "Selbst-Gewählt-2026!")
+	u.Phone = "444"
+	e.must(e.h.users.UpdateWithPassword(e.ctx, u, ""))
+	if !users.VerifyPassword(e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, e.emp), "Selbst-Gewählt-2026!") {
+		t.Error("Passwort überschrieben")
+	}
+	e.must(e.h.users.UpdateWithPassword(e.ctx, u, "Von-Verwaltung-2026!"))
+	if !users.VerifyPassword(e.id(`SELECT password_hash FROM users WHERE id = $1::uuid`, e.emp), "Von-Verwaltung-2026!") {
+		t.Error("neues Passwort nicht gesetzt")
 	}
 }

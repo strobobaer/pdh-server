@@ -1,7 +1,9 @@
 package web
 
 import (
+	"encoding/json"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -32,7 +34,7 @@ func TestUserMasterFormForSupervisor(t *testing.T) {
 		t.Error("Hinweis oder E-Mail nur zum Lesen fehlt")
 	}
 	// Genau die erlaubten Felder. Ein neues Feld im Formular gehört hinter CanAccount und in teamLockedFields.
-	allowed := map[string]bool{"core_submitted": true, "first_name": true, "last_name": true, "department": true, "manager_id": true,
+	allowed := map[string]bool{"core_submitted": true, "duties_submitted": true, "first_name": true, "last_name": true, "department": true, "manager_id": true,
 		"phone": true, "phone_internal": true, "phone_mobile": true, "shift_leader": true, "on_call_duty": true,
 		"shift_locksmith_1": true, "shift_locksmith_2": true, "sharpening": true, "heating_fill": true}
 	sent := formNames(form)
@@ -107,11 +109,14 @@ func TestTeamDenied(t *testing.T) {
 	}{
 		{url.Values{}, ""},
 		{url.Values{"first_name": {"Neu"}, "password": {""}}, ""},
-		{url.Values{"email": {" a@b.example "}, "rfid_uid": {"K1"}, "is_system_user": {"on"}, "notes": {"Zeile 1\r\nZeile 2"}}, ""},
+		{url.Values{"email": {" a@b.example "}, "is_system_user": {"on"}, "notes": {"Zeile 1\r\nZeile 2"}}, ""},
 		{url.Values{"email": {"a@b.example", "x@b.example"}}, "E-Mail"}, // zweiter Wert darf nicht durchrutschen
 		{url.Values{"email": {""}}, "E-Mail"},
 		{url.Values{"password": {" "}}, "Passwort"},
 		{url.Values{"rfid_uid": {""}}, "RFID-Karte"},
+		{url.Values{"rfid_uid": {"K1"}}, "RFID-Karte"}, // der richtige Wert wie ein falscher
+		{url.Values{"nextcloud_user_id": {""}}, ""},
+		{url.Values{"nextcloud_user_id": {"irgendwas"}}, "Nextcloud-Benutzer"},
 		{url.Values{"nextcloud_admin": {"on"}}, "Administrator in Nextcloud"},
 		{url.Values{"lt_submitted": {"1"}}, "Live-Übersetzung"},
 		{url.Values{"terminal_free_sent": {"1"}}, "Terminal"},
@@ -119,6 +124,29 @@ func TestTeamDenied(t *testing.T) {
 	} {
 		if got := teamDenied(c.form, fields); got != c.want {
 			t.Errorf("%v: %q, erwartet %q", c.form, got, c.want)
+		}
+	}
+}
+
+// Die Meldung nennt das Feld in der Sprache der Person: jede Beschriftung steht in allen Katalogen.
+func TestTeamLabelsTranslated(t *testing.T) {
+	labels := []string{"Terminal", "Leitstand"}
+	for _, f := range teamLockedFields(&users.User{}, userMaster{}, false) {
+		labels = append(labels, f.label)
+	}
+	for _, lang := range []string{"en", "ro", "tr", "mk"} {
+		b, err := os.ReadFile("../../web/i18n/" + lang + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var cat map[string]string
+		if err := json.Unmarshal(b, &cat); err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range labels {
+			if cat[l] == "" {
+				t.Errorf("%s: %q fehlt", lang, l)
+			}
 		}
 	}
 }

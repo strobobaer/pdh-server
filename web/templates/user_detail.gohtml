@@ -147,7 +147,7 @@
       <div class="form-group"><label class="form-label" for="ud-role-ro">Rolle</label><input id="ud-role-ro" class="form-input" value="{{$u.RoleLabel}}" disabled></div>{{end}}
     </div>
 
-    {{if not .CanAccount}}<p class="rec-sub" style="margin:0 0 var(--sp-2)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Auch Rolle, Gruppen und die übrigen Angaben pflegt sie."}}</p>{{end}}
+    {{if not .CanAccount}}<p class="rec-sub" style="margin:0 0 var(--sp-2)"><i class="ti ti-lock"></i> {{t "Anmeldedaten ändert die Benutzerverwaltung. Du änderst Name, Telefon, Abteilung, Vorgesetzte/n, die Qualifikationen für den Schichtplan und die Nachweise."}}</p>{{end}}
 
     {{if .CanAccount}}
     <div class="rec-sec">Anmeldung & Rolle</div>
@@ -335,6 +335,7 @@
     </div>
 
     <div class="rec-sec">Qualifikationen (Schichtplan)</div>
+    <input type="hidden" name="duties_submitted" value="1">
     <div class="cols">
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="shift_leader" {{if $u.ShiftLeader}}checked{{end}}> Schichtführer</label>
       <label style="font-size:13px;display:flex;gap:8px;align-items:center"><input type="checkbox" name="on_call_duty" {{if $u.OnCallDuty}}checked{{end}}> Bereitschaft</label>
