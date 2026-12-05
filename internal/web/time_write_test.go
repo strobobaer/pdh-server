@@ -162,4 +162,23 @@ func TestTimeFitNote(t *testing.T) {
 	if got := timeFitNote("en", timecheck.Result{Shortened: true, StartedAt: s, EndedAt: &e}); got == "" || strings.Contains(got, "eingepasst") || !strings.Contains(got, "Sat 05.12. 08:00–10:00") {
 		t.Errorf("en: %q", got)
 	}
+	// Baustein nach dem Speichern: übersetzt (K2)
+	if got := tr("en", "Gespeichert – eingepasst: %s", "X"); got == "" || strings.Contains(got, "Gespeichert") || !strings.Contains(got, "X") {
+		t.Errorf("Baustein en: %q", got)
+	}
+}
+
+// Zusatz für Verläufe (W1): nur bei eingepasster Zeit die gebuchte Strecke in Ortszeit, sonst nichts.
+func TestTimeBookedSuffix(t *testing.T) {
+	s := time.Date(2026, 12, 5, 7, 0, 0, 0, time.UTC) // 08:00 in Berlin
+	e := s.Add(90 * time.Minute)
+	if got := timeBookedSuffix(timecheck.Result{Shortened: true, StartedAt: s, EndedAt: &e}); got != " (gebucht: 05.12.2026 08:00–09:30)" {
+		t.Errorf("eingepasst: %q", got)
+	}
+	if got := timeBookedSuffix(timecheck.Result{StartedAt: s, EndedAt: &e}); got != "" {
+		t.Errorf("nicht eingepasst: %q", got)
+	}
+	if got := timeBookedSuffix(timecheck.Result{Shortened: true, Skipped: true, StartedAt: s, EndedAt: &e}); got != "" {
+		t.Errorf("nichts gebucht: %q", got)
+	}
 }

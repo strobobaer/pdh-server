@@ -79,6 +79,9 @@ func (w *Writer) insert(ctx context.Context, tx pgx.Tx, e Entry, s time.Time, en
 // dem Beginn belegt, wird nichts gebucht. FitEdit (von der Person korrigierte Zeit, z. B. vergessene
 // Arbeit in der Anwesenheit): in die längste freie Strecke einpassen, nichts frei → *database.Refusal.
 func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result, error) {
+	if o.Mode == FitEdit && o.StopRunning {
+		return Result{}, errFitEditStopRunning
+	}
 	s, end := trunc(e.StartedAt), truncPtr(e.EndedAt)
 	if err := validate(s, end, time.Now()); err != nil {
 		return Result{}, err
@@ -93,7 +96,7 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 		if err := precheck(ctx, tx, e.UserID, o.ActorID, "", s, end, o.StopRunning); err != nil {
 			return Result{}, err
 		}
-	case FitEdit: // nicht mit StopRunning gedacht: laufende Zeiten zählen beim Einpassen als Belegung
+	case FitEdit: // nie mit StopRunning (oben abgewiesen): laufende Zeiten zählen beim Einpassen als Belegung
 		gs, ge, short, err := fitEdit(ctx, tx, e.UserID, o.ActorID, "", s, end)
 		if err != nil {
 			return Result{}, err
@@ -170,6 +173,9 @@ func inSavepoint(ctx context.Context, tx pgx.Tx, fn func(sp pgx.Tx) error) error
 // freie Strecke (FitEdit; Result.Shortened = eingepasst, StartedAt/EndedAt = gebucht, nichts frei →
 // *database.Refusal, die Zeile bleibt).
 func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Change, o Opts) (Result, error) {
+	if o.Mode == FitEdit && o.StopRunning {
+		return Result{}, errFitEditStopRunning
+	}
 	ri, err := lockRow(ctx, tx, id, owner)
 	if err != nil {
 		return Result{}, err

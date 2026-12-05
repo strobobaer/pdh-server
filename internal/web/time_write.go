@@ -90,6 +90,16 @@ func htmxRefusalStatus(r *http.Request, code int) int {
 	return code
 }
 
+// htmxRefusalOnly: wie htmxRefusalStatus, aber nur für eine Ablehnung (*database.Refusal) – ein echter Fehler
+// (500), „nicht gefunden“ oder ein archivierter Vorgang behalten ihren Status auch unter htmx.
+func htmxRefusalOnly(r *http.Request, err error, code int) int {
+	var rf *database.Refusal
+	if errors.As(database.Refused(err), &rf) {
+		return htmxRefusalStatus(r, code)
+	}
+	return code
+}
+
 // timeNote: Hinweise zu einer Schreibaktion für die Person – beendete laufende Zeiten und Terminal-Arbeit,
 // vergessene Zeiten (nur bis zur Regelarbeitszeit oder gar nicht gebucht), gekürzte oder nicht gebuchte
 // Zeit, schon laufende Zeit. Mehrere mit Leerzeichen verbunden, "" ohne.
@@ -167,6 +177,16 @@ func timeFitNote(lang string, res timecheck.Result) string {
 		return ""
 	}
 	return tr(lang, "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", timeSpanText(lang, res.StartedAt, res.EndedAt))
+}
+
+// timeBookedSuffix: Zusatz für einen Verlauf, der die eingegebenen Zeiten nennt – hat die Schreibstelle die Zeit
+// eingepasst oder gekürzt (res.Shortened), „ (gebucht: 02.12.2026 09:00–10:00)“ mit der gebuchten Strecke
+// (timeEntryText, Ortszeit), sonst "". Anwesenheit (7b), Übernahme am Gehen-Fenster (7a).
+func timeBookedSuffix(res timecheck.Result) string {
+	if !res.Shortened || res.Skipped {
+		return ""
+	}
+	return " (gebucht: " + timeEntryText(res.StartedAt, res.EndedAt) + ")"
 }
 
 // setNoticeHead: Hinweis in der Kopfzeile X-PDH-Notice – für die Statusleiste (pdh-app.js zeigt ihn bei

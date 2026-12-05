@@ -7,6 +7,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
@@ -511,6 +513,27 @@ func TestTimeEditWebNoGap(t *testing.T) {
 		}
 	}
 	if r := w.row(a); !r.start.Equal(b) || !r.end.Equal(b.Add(time.Hour)) || r.desc != "A" {
+		t.Errorf("Zeile geändert: %+v", r)
+	}
+}
+
+// Unter htmx wird nur eine Ablehnung (database.Refusal) zu 200 mit X-PDH-Error; ein echter Fehler der
+// Schreibstelle bleibt 500, und die Zeile bleibt.
+func TestTimeEditWebHtmxErrorStays500(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("tw500")
+	b := twBase()
+	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
+	w.h.time.Writer().SetAfterWrite(func(context.Context, pgx.Tx, string, time.Time, time.Time) error {
+		return errors.New("kaputt intern")
+	})
+	form := url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(30 * time.Minute))}}
+	rec := w.reqH(u, "POST", "/time/"+a+"/edit-web", form, map[string]string{"HX-Request": "true"})
+	head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
+	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String()+head, "SQLSTATE") {
+		t.Errorf("htmx, echter Fehler: %d %q %s", rec.Code, head, rec.Body.String())
+	}
+	if r := w.row(a); !r.start.Equal(b) || r.end == nil || !r.end.Equal(b.Add(time.Hour)) {
 		t.Errorf("Zeile geändert: %+v", r)
 	}
 }

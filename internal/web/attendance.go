@@ -1034,6 +1034,9 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		}
 	}
 	newT := fmt.Sprintf("%s, %s–%s", what, ns.In(workLocation).Format(attTimeFmt), ne.In(workLocation).Format("15:04"))
+	if fitted != nil { // die Arbeitszeit bleibt wie eingegeben, gebucht ist die eingepasste Strecke – beide Verläufe nennen sie
+		newT += timeBookedSuffix(*fitted)
+	}
 	if err := h.attHist(ctx, tx, owner, "work", "edit", id, oldT, newT, reason, by); err != nil || tx.Commit(ctx) != nil {
 		attBack(w, r, "err")
 		return

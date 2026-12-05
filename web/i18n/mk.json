@@ -2388,5 +2388,6 @@
  "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Времето е сместено во слободниот интервал: евидентирано е %s.",
  "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "Нема слободен интервал – во саканиот период сè е веќе евидентирано.",
  "ab %s": "од %s",
- "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Зачувано – времето е сместено во слободниот интервал: евидентирано е %s."
+ "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Зачувано – времето е сместено во слободниот интервал: евидентирано е %s.",
+ "Gespeichert – eingepasst: %s": "Зачувано – сместено во слободниот интервал: %s"
 }

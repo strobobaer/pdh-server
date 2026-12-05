@@ -1,9 +1,32 @@
 package timecheck
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"pdh/pkg/database"
 )
+
+// FitEdit (von der Person korrigierte Zeit) und StopRunning (laufende Zeiten beenden) passen nicht zusammen: beim
+// Einpassen zählen laufende Zeiten als Belegung. Ein Aufrufer, der beides setzt, bekommt einen Fehler (keine
+// Ablehnung für die Person) – bevor irgendetwas gelesen oder gesperrt wird.
+func TestFitEditRejectsStopRunning(t *testing.T) {
+	w := New(nil)
+	ctx := context.Background()
+	end := gm(60)
+	o := Opts{Mode: FitEdit, StopRunning: true}
+	_, err := w.Create(ctx, nil, Entry{UserID: "u", StartedAt: gm(0), EndedAt: &end}, o)
+	var rf *database.Refusal
+	if !errors.Is(err, errFitEditStopRunning) || errors.As(err, &rf) {
+		t.Errorf("Create: %v", err)
+	}
+	_, err = w.Change(ctx, nil, "id", "", Change{StartedAt: gm(0), EndedAt: &end}, o)
+	if !errors.Is(err, errFitEditStopRunning) || errors.As(err, &rf) {
+		t.Errorf("Change: %v", err)
+	}
+}
 
 // Minuten ab einem festen Bezugspunkt; Minuten dürfen gebrochen sein.
 var gapBase = time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)

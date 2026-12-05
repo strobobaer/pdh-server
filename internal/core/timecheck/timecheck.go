@@ -97,6 +97,10 @@ func (e *ConfirmNeeded) Error() string { return strings.Join(e.Reasons, " ") }
 var (
 	ErrNotFound   = errors.New("Eintrag nicht gefunden oder keine Berechtigung.")
 	ErrNotRunning = errors.New("Die Zeit läuft nicht mehr.")
+
+	// errFitEditStopRunning: Programmierfehler – FitEdit (Korrektur von Hand) zählt laufende Zeiten als Belegung
+	// und wird nie mit StopRunning kombiniert (Create und Change weisen es ab, bevor etwas gelesen wird).
+	errFitEditStopRunning = errors.New("timecheck: FitEdit nicht zusammen mit StopRunning")
 )
 
 // AfterWrite: Zeit 2 rechnet hier Tag und Woche neu. Läuft in der Transaktion nach jedem Schreiben.

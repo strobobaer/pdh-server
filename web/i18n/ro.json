@@ -2388,5 +2388,6 @@
  "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Timpul a fost încadrat în intervalul liber: înregistrat este %s.",
  "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "Niciun interval liber – în perioada dorită totul este deja înregistrat.",
  "ab %s": "de la %s",
- "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Salvat – timpul a fost încadrat în intervalul liber: înregistrat este %s."
+ "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Salvat – timpul a fost încadrat în intervalul liber: înregistrat este %s.",
+ "Gespeichert – eingepasst: %s": "Salvat – încadrat în intervalul liber: %s"
 }

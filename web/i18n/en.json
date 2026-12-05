@@ -2388,5 +2388,6 @@
  "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "The time was fitted into the free gap: booked %s.",
  "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "No free gap – everything in the requested period is already booked.",
  "ab %s": "from %s",
- "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Saved – the time was fitted into the free gap: booked %s."
+ "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Saved – the time was fitted into the free gap: booked %s.",
+ "Gespeichert – eingepasst: %s": "Saved – fitted into the free gap: %s"
 }

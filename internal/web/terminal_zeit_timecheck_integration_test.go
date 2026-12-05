@@ -274,11 +274,34 @@ func TestAttendanceWorkEditOverlap(t *testing.T) {
 	if z.count(`attendance_history WHERE user_id = $1::uuid AND subject = 'work'`, z.anna) != "1" {
 		t.Error("Verlauf fehlt")
 	}
+	// beide Verläufe nennen nach den eingegebenen Zeiten der Arbeit die gebuchte Strecke
+	booked := " (gebucht: " + timeEntryText(now.Add(-4*time.Hour), tptr(now.Add(-3*time.Hour))) + ")"
+	lastAtt := func() string {
+		return z.e.id(`SELECT new_text FROM attendance_history WHERE user_id = $1::uuid AND subject = 'work' ORDER BY changed_at DESC LIMIT 1`, z.anna)
+	}
+	lastRec := func() string {
+		return z.e.id(`SELECT new_value FROM record_history WHERE ref_type = 'fault' AND ref_id = $1::uuid AND field_name = 'Arbeitszeit' ORDER BY created_at DESC LIMIT 1`, z.fault)
+	}
+	asked := ", " + now.Add(-270*time.Minute).Format(attTimeFmt) + "–" + now.Add(-3*time.Hour).Format("15:04")
+	if got := lastAtt(); !strings.HasSuffix(got, asked+booked) {
+		t.Errorf("Verlauf Anwesenheit: %q, erwartet Ende %q", got, asked+booked)
+	}
+	if got := lastRec(); !strings.HasSuffix(got, asked+booked) {
+		t.Errorf("Verlauf am Vorgang: %q, erwartet Ende %q", got, asked+booked)
+	}
 	// ohne Überschneidung: n=ok
 	f.Set("start", now.Add(-3*time.Hour).Format(attInputFmt))
 	f.Set("end", now.Add(-2*time.Hour).Format(attInputFmt))
 	if rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c); rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "n=ok") {
 		t.Fatalf("ohne Überschneidung: %d %s", rec.Code, rec.Body.String())
+	}
+	// ohne Einpassen: Text wie bisher (nur die eingegebenen Zeiten)
+	plain := ", " + now.Add(-3*time.Hour).Format(attTimeFmt) + "–" + now.Add(-2*time.Hour).Format("15:04")
+	if got := lastAtt(); !strings.HasSuffix(got, plain) || strings.Contains(got, "gebucht") {
+		t.Errorf("Verlauf Anwesenheit ohne Einpassen: %q", got)
+	}
+	if got := lastRec(); !strings.HasSuffix(got, plain) || strings.Contains(got, "gebucht") {
+		t.Errorf("Verlauf am Vorgang ohne Einpassen: %q", got)
 	}
 	if m := z.e.id(`SELECT t.duration_min::text FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid); m != "60" {
 		t.Errorf("Buchung nicht mitgeführt: %s", m)
@@ -326,7 +349,7 @@ func TestAttendanceWorkEditAfterShortened(t *testing.T) {
 	z.e.warm()
 	c := z.pdhCookie(admin, "admin")
 	now := time.Now()
-	z.tcEntry(z.anna, "Handbuchung", now.Add(-20*time.Minute), tptr(now.Add(4*time.Minute)))
+	hand := z.tcEntry(z.anna, "Handbuchung", now.Add(-20*time.Minute), tptr(now.Add(4*time.Minute)))
 	if rec := z.zeitStart(z.anna, "fault", z.fault); rec.Code != http.StatusSeeOther {
 		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
 	}
@@ -338,15 +361,60 @@ func TestAttendanceWorkEditAfterShortened(t *testing.T) {
 	var ws, we time.Time
 	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT started_at, ended_at FROM work_sessions WHERE id = $1::uuid`, wid).Scan(&ws, &we))
 	f := url.Values{"start": {ws.In(workLocation).Format(attInputFmt)}, "end": {we.In(workLocation).Format(attInputFmt)}, "reason": {"geprüft"}}
+	// Die Sitzung reicht bis zum Ende am Terminal und damit in die Handbuchung; die Formularzeiten (Minuten) weichen
+	// von der gespeicherten, gekürzten Buchung ab. Die Buchung wird also neu eingepasst: von der Minute des Beginns
+	// bis zum Beginn der Handbuchung – immer n=fit, nie „ok“ (das hieße: wie eingegeben, also mit Überschneidung).
 	rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
-	if n := tcNotice(rec); rec.Code != http.StatusSeeOther || (n != "fit" && n != "ok") {
+	if n := tcNotice(rec); rec.Code != http.StatusSeeOther || n != "fit" {
 		t.Fatalf("Korrektur: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	var ts, te, hs time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT t.started_at, t.ended_at FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid).Scan(&ts, &te))
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT started_at FROM time_entries WHERE id = $1::uuid`, hand).Scan(&hs))
+	if !ts.Equal(ws.Truncate(time.Minute)) || !te.Equal(hs) {
+		t.Errorf("Buchung %v–%v, erwartet %v–%v", ts, te, ws.Truncate(time.Minute), hs)
 	}
 	var overlap int
 	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT count(*) FROM time_entries a, time_entries b WHERE a.user_id = $1::uuid AND b.user_id = a.user_id AND a.id < b.id
 		AND a.started_at < COALESCE(b.ended_at, 'infinity') AND COALESCE(a.ended_at, 'infinity') > b.started_at`, z.anna).Scan(&overlap))
 	if overlap != 0 {
 		t.Errorf("%d Überschneidungen", overlap)
+	}
+}
+
+// Archivierter Vorgang (W1): Auch der Verlauf am archivierten Vorgang nennt nach den eingegebenen Zeiten der Arbeit
+// die gebuchte Strecke, ebenso der Verlauf der Anwesenheit.
+func TestAttendanceWorkEditArchivedHistoryFitted(t *testing.T) {
+	z := newZeitEnv(t, true)
+	admin := z.e.user("attarch", "admin", false)
+	z.e.warm()
+	c := z.pdhCookie(admin, "admin")
+	now := time.Now().In(workLocation).Truncate(time.Minute)
+	z.tcEntry(z.anna, "Handbuchung", now.Add(-5*time.Hour), tptr(now.Add(-4*time.Hour)))
+	if rec := z.zeitStart(z.anna, "fault", z.fault); rec.Code != http.StatusSeeOther {
+		t.Fatalf("start: %d", rec.Code)
+	}
+	z.e.exec(`UPDATE work_sessions SET started_at = now() - interval '60 minutes' WHERE user_id = $1::uuid`, z.anna)
+	if rec := z.req("POST", "/terminal/zeit/arbeit/stop", url.Values{"who": {z.anna}}, z.devCookie, nil); rec.Code != http.StatusSeeOther {
+		t.Fatalf("stop: %d", rec.Code)
+	}
+	wid := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid`, z.anna)
+	z.e.exec(`UPDATE faults SET status = 'resolved', archived_at = now() WHERE id = $1::uuid`, z.fault)
+	f := url.Values{"start": {now.Add(-270 * time.Minute).Format(attInputFmt)}, "end": {now.Add(-3 * time.Hour).Format(attInputFmt)}, "reason": {"Stempeluhr falsch"}}
+	rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
+	if rec.Code != http.StatusSeeOther || tcNotice(rec) != "fit" {
+		t.Fatalf("eingepasst: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	want := ", " + now.Add(-270*time.Minute).Format(attTimeFmt) + "–" + now.Add(-3*time.Hour).Format("15:04") +
+		" (gebucht: " + timeEntryText(now.Add(-4*time.Hour), tptr(now.Add(-3*time.Hour))) + ")"
+	var nv, msg string
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT new_value, message FROM record_history WHERE ref_type = 'fault' AND ref_id = $1::uuid AND field_name = 'Arbeitszeit'
+		ORDER BY created_at DESC LIMIT 1`, z.fault).Scan(&nv, &msg))
+	if !strings.HasSuffix(nv, want) || !strings.Contains(msg, want) || !strings.HasSuffix(msg, " – Stempeluhr falsch") {
+		t.Errorf("Verlauf am archivierten Vorgang: %q / %q, erwartet Ende %q", nv, msg, want)
+	}
+	if got := z.e.id(`SELECT new_text FROM attendance_history WHERE user_id = $1::uuid AND subject = 'work' ORDER BY changed_at DESC LIMIT 1`, z.anna); !strings.HasSuffix(got, want) {
+		t.Errorf("Verlauf Anwesenheit: %q, erwartet Ende %q", got, want)
 	}
 }
 

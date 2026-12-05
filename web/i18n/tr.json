@@ -2388,5 +2388,6 @@
  "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Süre boş aralığa yerleştirildi: kaydedilen %s.",
  "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "Boş aralık yok – istenen zaman aralığında her şey zaten kayıtlı.",
  "ab %s": "%s itibarıyla",
- "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Kaydedildi – süre boş aralığa yerleştirildi: kaydedilen %s."
+ "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Kaydedildi – süre boş aralığa yerleştirildi: kaydedilen %s.",
+ "Gespeichert – eingepasst: %s": "Kaydedildi – boş aralığa yerleştirildi: %s"
 }

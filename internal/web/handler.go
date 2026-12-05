@@ -5149,14 +5149,14 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 		desc = &in.Description
 	}
 	// Zeit 1 (7b): eine von der Person korrigierte Zeit wird bei einer Überschneidung in die längste freie Strecke
-	// eingepasst; nur ohne freie Lücke kommt die Ablehnung (unter htmx 200 mit X-PDH-Error)
+	// eingepasst; nur ohne freie Lücke kommt die Ablehnung (unter htmx 200 mit X-PDH-Error, ein echter Fehler bleibt 500)
 	opts := timeOptsFromForm(r, u.ID)
 	opts.Mode = timecheck.FitEdit
 	res, err := h.timeWriter().Change(ctx, tx, entryID, "", timecheck.Change{StartedAt: in.StartedAt, EndedAt: in.EndedAt, Description: desc}, opts)
 	if err != nil {
 		code, msg := h.timeFail(r, err)
 		setErrHead(w, msg)
-		fail(htmxRefusalStatus(r, code), msg)
+		fail(htmxRefusalOnly(r, err, code), msg)
 		return
 	}
 	if infra != nil {
@@ -5194,7 +5194,7 @@ func (h *Handler) TimeEditWeb(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	setNoticeHead(w, timeFitNote(lang, res))
 	if res.Shortened {
-		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert – eingepasst: %s</div>`, esc(timeSpanText(lang, res.StartedAt, res.EndedAt)))
+		fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">%s</div>`, esc(tr(lang, "Gespeichert – eingepasst: %s", timeSpanText(lang, res.StartedAt, res.EndedAt))))
 		return
 	}
 	fmt.Fprintf(w, `<div style="color:var(--green);font-size:12px">Gespeichert</div>`)
