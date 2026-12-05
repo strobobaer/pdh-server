@@ -570,10 +570,8 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 	} else {
 		return nil, err
 	}
-	for _, m := range infraHistoryModules {
-		if k, ok := infraHistoryModuleKind[m.Key]; ok && !containsStr(allowed, k) {
-			continue // Art ohne Ansichtsrecht: kein Filter-Chip
-		}
+	// Art ohne Ansichtsrecht: kein Filter-Chip (dieselbe Regel wie die Haken der Anlagenseite)
+	for _, m := range infraHistoryModulesFor(allowed, h.infraHistoryProjectsShown(r, infraID, hidden)) {
 		res.Modules = append(res.Modules, infraHistoryModuleCount{m, counts[m.Key], f.HasModule(m.Key)})
 		if f.HasModule(m.Key) {
 			res.Total += counts[m.Key]
@@ -784,7 +782,12 @@ func (h *Handler) InfraHistoryWeb(w http.ResponseWriter, r *http.Request) {
 	exportQuery.Del("ls_timeline")
 	exportQuery.Set("filtered", "1")
 	res.ExportURL = fmt.Sprintf("/infrastructure/%s/history.csv?%s", id, exportQuery.Encode())
-	res.IsFiltered = f.Query != "" || f.From != nil || f.To != nil || f.State != "" || len(f.Modules) != len(infraHistoryModules)
+	res.IsFiltered = f.Query != "" || f.From != nil || f.To != nil || f.State != ""
+	for _, m := range res.Modules { // gefiltert: ein sichtbares Modul ist abgewählt
+		if !m.Active {
+			res.IsFiltered = true
+		}
+	}
 	res.Lang = h.requestLang(r)
 	res.Bar = h.sortBar(r, "timeline", f.Sort, r.URL.Path+"?"+q.Encode(), "#ih-res")
 	h.renderFragment(w, "infra-history-results", res)
@@ -841,29 +844,177 @@ func sanitizeFilename(s string) string {
 	return b.String()
 }
 
+// ── Sicht der Anlagen-Historie für Filter, Zähler und Bezug eines Kommentars (0.82.114) ──
+
+// infraHistoryDerivedKinds: die Arten, aus denen Maßnahmen und Teile stammen – diese Module
+// erscheinen, wenn mindestens eine davon erlaubt ist. Kommentare ohne Bezug gehören zu keiner Art
+// und bleiben immer.
+var infraHistoryDerivedKinds = []string{"fault", "ticket", "task", "maintenance_task"}
+
+// infraHistoryModulesFor: die Module der Historie, die die Person sehen darf – eine Regel für die
+// Filter-Haken der Anlagenseite und die Zähler im Fragment. allowed: infraHistoryAllowedKinds;
+// projects: infraHistoryProjectsShown. Ein unbekanntes Modul erscheint nicht.
+func infraHistoryModulesFor(allowed []string, projects bool) []infraHistoryModule {
+	out := make([]infraHistoryModule, 0, len(infraHistoryModules))
+	for _, m := range infraHistoryModules {
+		ok := false
+		switch m.Key {
+		case "project":
+			ok = projects
+		case "comment":
+			ok = true
+		case "action", "part":
+			for _, k := range infraHistoryDerivedKinds {
+				ok = ok || containsStr(allowed, k)
+			}
+		default:
+			if k, known := infraHistoryModuleKind[m.Key]; known {
+				ok = containsStr(allowed, k)
+			}
+		}
+		if ok {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// infraHistoryProjectsShown: Haken und Zähler „Projekte“ nur mit projects.view (überall oder in
+// einer Abteilung – wie die Arten über hasPerm) oder wenn an der Anlage samt Unteranlagen ein
+// Projekt liegt, das die Person sieht (beteiligt: nicht in hidden, hiddenProjectIDs) und das die
+// Abteilungsgrenze der Rolle durchlässt (scopeCond wie recordInScope). Bei einem Fehler: nein.
+func (h *Handler) infraHistoryProjectsShown(r *http.Request, infraID string, hidden []string) bool {
+	if h.mayViewAny(r, "project") {
+		return true
+	}
+	u := getUser(r)
+	if h.db == nil || u == nil || u.ID == "" {
+		return false
+	}
+	ctx := r.Context()
+	scope, err := h.deptScopeForErr(ctx, u.ID, string(u.Role))
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("anlagen-historie: abteilungssicht für projekte")
+		return false
+	}
+	q := `WITH RECURSIVE` + infraScopeCTE + `
+		SELECT EXISTS (SELECT 1 FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)
+		   AND NOT (p.id::text = ANY($3::text[]))`
+	args := []any{infraID, true, nonNilStrings(hidden)}
+	if scope != nil {
+		q += ` AND ` + scopeCond(scopeTables["project"], "p", 4, 5)
+		args = append(args, scope.UserID, scope.Departments)
+	}
+	var ok bool
+	if err := h.db.QueryRow(ctx, q+`)`, args...).Scan(&ok); err != nil {
+		componentLog("rechte").Error().Err(err).Str("anlage", infraID).Msg("anlagen-historie: sichtbare projekte")
+		return false
+	}
+	return ok
+}
+
+// infraHistoryPageModules: Filter-Haken der Anlagen-Historie auf der Anlagenseite – dieselbe
+// Regel wie die Zähler im Fragment (loadInfraHistory).
+func (h *Handler) infraHistoryPageModules(r *http.Request, infraID string) []infraHistoryModule {
+	projects := h.mayViewAny(r, "project")
+	if !projects {
+		if hidden, err := h.hiddenProjectIDs(r); err == nil {
+			projects = h.infraHistoryProjectsShown(r, infraID, hidden)
+		}
+	}
+	return infraHistoryModulesFor(h.infraHistoryAllowedKinds(r), projects)
+}
+
+// infraHistorySight: welche Vorgänge die Person in der Anlagen-Historie sieht – dieselben
+// Bausteine wie loadInfraHistory: Arten mit Ansichtsrecht (infraHistoryAllowedKinds), nicht
+// sichtbare Projekte (hiddenProjectIDs) und die Abteilungsgrenze der Rolle (scopeCond wie
+// recordInScope). Für Auswahl und Prüfung des Bezugs eines Kommentars.
+type infraHistorySight struct {
+	allowed []string
+	hidden  []string   // nicht sichtbare Projekte, nie nil
+	scope   *deptScope // nil = Rolle nicht eingeschränkt
+}
+
+// infraHistorySightOf: die Sicht der angemeldeten Person; bei einem Fehler err (dann nichts
+// zeigen bzw. ablehnen – die Abteilung über deptScopeForErr, nie „keine Einschränkung“).
+func (h *Handler) infraHistorySightOf(r *http.Request) (infraHistorySight, error) {
+	u := getUser(r)
+	if u == nil || u.ID == "" {
+		return infraHistorySight{}, fmt.Errorf("nicht angemeldet")
+	}
+	hidden, err := h.hiddenProjectIDs(r)
+	if err != nil {
+		return infraHistorySight{}, err
+	}
+	scope, err := h.deptScopeForErr(r.Context(), u.ID, string(u.Role))
+	if err != nil {
+		return infraHistorySight{}, err
+	}
+	return infraHistorySight{allowed: h.infraHistoryAllowedKinds(r), hidden: nonNilStrings(hidden), scope: scope}, nil
+}
+
+// nonNilStrings: pgx schickt eine nil-Liste als NULL; „= ANY(NULL)“ wäre nie wahr.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
 // InfraCommentRefOption ist ein waehlbarer Bezug fuer einen Anlagen-Kommentar.
 type InfraCommentRefOption struct {
 	Value string // "<ref_type>:<id>"
 	Label string
 }
 
-// infraCommentRefOptions listet die juengsten Vorgaenge der Anlage als
-// moegliche Bezuege eines Kommentars.
+// infraCommentRefSources: je Art die Zeilen der Anlage ($1) für die Auswahl der Bezüge.
+var infraCommentRefSources = []struct{ kind, sql string }{
+	{"fault", `SELECT 'fault', r.id::text, r.title::text, r.created_at FROM faults r WHERE r.infrastructure_id = $1::uuid`},
+	{"ticket", `SELECT 'ticket', r.id::text, r.title::text, r.created_at FROM tickets r WHERE r.infrastructure_id = $1::uuid`},
+	{"task", `SELECT 'task', r.id::text, r.title::text, r.created_at FROM tasks r WHERE r.infrastructure_id = $1::uuid`},
+	{"maintenance_task", `SELECT 'maintenance_task', r.id::text, r.title::text, COALESCE(r.completed_at, r.due_date) FROM maintenance_tasks r WHERE r.infrastructure_id = $1::uuid`},
+	{"project", `SELECT 'project', r.id::text, r.name::text, r.created_at FROM projects r WHERE r.infrastructure_id = $1::uuid AND NOT (r.id::text = ANY($2::text[]))`},
+}
+
+// infraCommentRefSQL: die jüngsten 100 Vorgänge der Anlage, die die Sicht zeigt – gefiltert in der
+// Abfrage, damit verborgene Vorgänge die Grenze nicht aufbrauchen. $1 Anlage, $2 nicht sichtbare
+// Projekte, $3/$4 Benutzer und Abteilungen der Rolle (nur wenn scoped).
+func infraCommentRefSQL(allowed []string, scoped bool) string {
+	var parts []string
+	for _, s := range infraCommentRefSources {
+		if !containsStr(allowed, s.kind) {
+			continue
+		}
+		q := s.sql
+		if scoped {
+			q += ` AND ` + scopeCond(scopeTables[s.kind], "r", 3, 4)
+		}
+		parts = append(parts, q)
+	}
+	return `SELECT ref_type, id, title FROM (` + strings.Join(parts, "\n\t\tUNION ALL ") +
+		`) x (ref_type, id, title, at) ORDER BY at DESC LIMIT 100`
+}
+
+// infraCommentRefOptions listet die juengsten Vorgaenge der Anlage als moegliche Bezuege eines
+// Kommentars – nur die, die die Person auch in der Anlagen-Historie sieht (infraHistorySight). Bei
+// einem Fehler der Rechteprüfung keine Einträge.
 func (h *Handler) infraCommentRefOptions(r *http.Request, infraID string) []InfraCommentRefOption {
 	ctx := r.Context()
 	if h.db == nil {
 		return nil
 	}
-	canViewProject := h.viewFilter(r, "project")
-	rows, err := h.db.Query(ctx, `
-		SELECT ref_type, id, title FROM (
-			SELECT 'fault' AS ref_type, id::text AS id, title::text AS title, created_at FROM faults WHERE infrastructure_id = $1
-			UNION ALL SELECT 'ticket', id::text, title, created_at FROM tickets WHERE infrastructure_id = $1
-			UNION ALL SELECT 'task', id::text, title, created_at FROM tasks WHERE infrastructure_id = $1
-			UNION ALL SELECT 'maintenance_task', id::text, title, COALESCE(completed_at, due_date) FROM maintenance_tasks WHERE infrastructure_id = $1
-			UNION ALL SELECT 'project', id::text, name, created_at FROM projects WHERE infrastructure_id = $1
-		) x ORDER BY created_at DESC LIMIT 100`, infraID)
+	sight, err := h.infraHistorySightOf(r)
 	if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("anlagen-kommentar: sicht für bezüge")
+		return nil
+	}
+	args := []any{infraID, sight.hidden}
+	if sight.scope != nil {
+		args = append(args, sight.scope.UserID, sight.scope.Departments)
+	}
+	rows, err := h.db.Query(ctx, infraCommentRefSQL(sight.allowed, sight.scope != nil), args...)
+	if err != nil {
+		componentLog("anlagen").Error().Err(err).Str("anlage", infraID).Msg("anlagen-kommentar: bezüge laden")
 		return nil
 	}
 	defer rows.Close()
@@ -873,20 +1024,34 @@ func (h *Handler) infraCommentRefOptions(r *http.Request, infraID string) []Infr
 		if rows.Scan(&refType, &id, &title) != nil {
 			continue
 		}
-		if refType == "project" && !canViewProject(id) {
-			continue
-		}
 		list = append(list, InfraCommentRefOption{
 			Value: refType + ":" + id,
 			Label: infraCommentRefTypes[refType].Label + ": " + title,
 		})
 	}
+	if rows.Err() != nil {
+		return nil
+	}
 	return list
+}
+
+// infraHistoryShowsRec: zeigt die Historie diesen Vorgang der Person? Art erlaubt, Projekt nicht
+// verborgen und – bei einer Rolle mit Abteilung – in deren Grenze (recordInScopeErr). Fehler: nein.
+func (h *Handler) infraHistoryShowsRec(r *http.Request, sight infraHistorySight, kind, id string) bool {
+	if !containsStr(sight.allowed, kind) || (kind == "project" && containsStr(sight.hidden, id)) {
+		return false
+	}
+	if sight.scope == nil {
+		return true
+	}
+	ok, err := h.recordInScopeErr(r.Context(), sight.scope, kind, id)
+	return ok && err == nil
 }
 
 // parseInfraCommentRef prueft einen Bezug "<ref_type>:<id>" und stellt
 // sicher, dass der Vorgang zur Anlage (oder einer Unteranlage) gehoert und
-// die Person ihn sehen darf (Projekte: Ansichtsrecht oder beteiligt).
+// die Person ihn sehen darf: Projekte mit Ansichtsrecht oder beteiligt (canViewRec), alle Arten
+// nach derselben Regel wie die Anlagen-Historie (infraHistoryShowsRec).
 func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (refType, refID interface{}, err error) {
 	ctx := r.Context()
 	raw = strings.TrimSpace(raw)
@@ -899,6 +1064,12 @@ func (h *Handler) parseInfraCommentRef(r *http.Request, infraID, raw string) (re
 		return nil, nil, fmt.Errorf("ungültiger Bezug")
 	}
 	if !h.canViewRec(r, parts[0], parts[1]) {
+		return nil, nil, fmt.Errorf("%s", msgRecordNotVisible)
+	}
+	if sight, err := h.infraHistorySightOf(r); err != nil || !h.infraHistoryShowsRec(r, sight, parts[0], parts[1]) {
+		if err != nil {
+			componentLog("rechte").Error().Err(err).Msg("anlagen-kommentar: sicht für bezug")
+		}
 		return nil, nil, fmt.Errorf("%s", msgRecordNotVisible)
 	}
 	var exists bool

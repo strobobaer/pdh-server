@@ -2,7 +2,10 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -160,6 +163,220 @@ func TestInfraHistoryViewRightOnlyInDepartment(t *testing.T) {
 	body := e.getInfra(u, root, "").Body.String()
 	histHas(t, body, true, "HD-Fault-A")
 	histHas(t, body, false, "HD-Fault-B")
+}
+
+// ── 0.82.114: Bezug eines Kommentars, Filter-Haken und Projekte-Zähler nach derselben Regel ──
+
+// histReq: Anfrage der Person an die Anlagenseite.
+func histReq(u *users.User, infra string) *http.Request {
+	req := httptest.NewRequest("GET", "/infrastructure/"+infra, nil)
+	return req.WithContext(context.WithValue(req.Context(), "user", u))
+}
+
+// histRefLabels: Einträge im Auswahlfeld „Bezug zu einem Vorgang“ der Anlage.
+func histRefLabels(e *histEnv, u *users.User, infra string) string {
+	var s []string
+	for _, o := range e.h.infraCommentRefOptions(histReq(u, infra), infra) {
+		s = append(s, o.Label)
+	}
+	return strings.Join(s, "|")
+}
+
+// histPageModules: Filter-Haken der Anlagen-Historie auf der Anlagenseite (Schlüssel).
+func histPageModules(e *histEnv, u *users.User, infra string) map[string]bool {
+	out := map[string]bool{}
+	for _, m := range e.h.infraHistoryPageModules(histReq(u, infra), infra) {
+		out[m.Key] = true
+	}
+	return out
+}
+
+// histDetailPage: die Anlagenseite mit den Daten, die InfraDetail für Kommentar und Filter setzt.
+func histDetailPage(e *histEnv, u *users.User, infra string) string {
+	e.t.Helper()
+	req := histReq(u, infra)
+	return renderPage(e.t, e.h.tmpl, "infra_detail", InfraDetailData{
+		Node:           InfraNodeView{ID: infra, Name: "Anlage"},
+		HistoryModules: e.h.infraHistoryPageModules(req, infra),
+		CommentRefs:    e.h.infraCommentRefOptions(req, infra),
+	})
+}
+
+// histPostComment: Kommentar mit Bezug speichern; liefert die Antwort und ob er angelegt wurde.
+func histPostComment(e *histEnv, u *users.User, infra, ref string) (string, bool) {
+	e.t.Helper()
+	e.n++
+	text := "HK-Neu-" + e.sfx + "-" + strconv.Itoa(e.n)
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure_comments WHERE text = $1`, text)
+	})
+	r := chi.NewRouter()
+	r.Post("/infrastructure/{id}/comments", e.h.InfraCommentAddWeb)
+	form := url.Values{"text": {text}, "ref": {ref}}
+	req := httptest.NewRequest("POST", "/infrastructure/"+infra+"/comments", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req = req.WithContext(context.WithValue(req.Context(), "user", u))
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	var n int
+	if err := e.pool.QueryRow(e.ctx, `SELECT count(*) FROM infrastructure_comments WHERE text = $1`, text).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return w.Body.String(), n == 1
+}
+
+func TestInfraCommentRefsNeedViewRight(t *testing.T) {
+	e, root, fault := histViewEnv(t)
+	maker := e.user("Wim", "Wart")
+	e.row("tasks", `INSERT INTO tasks (title, status, infrastructure_id, created_by) VALUES ('HA-Aufgabe', 'open', $1::uuid, $2::uuid) RETURNING id::text`, root, maker.ID)
+	e.row("maintenance_tasks", `INSERT INTO maintenance_tasks (title, type, infrastructure_id, priority, status, due_date, created_by)
+		VALUES ('HW-Wartung', 'inspection', $1::uuid, 'medium', 'open', CURRENT_DATE + 7, $2::uuid) RETURNING id::text`, root, maker.ID)
+
+	ticketU := e.recordsViewer("Nora", "tickets.view")
+	got := histRefLabels(e, ticketU, root)
+	histHas(t, got, true, "HT-Ticket")
+	histHas(t, got, false, "HF-Stoerung", "HA-Aufgabe", "HW-Wartung")
+	page := histDetailPage(e, ticketU, root)
+	histHas(t, page, true, "Ticket: HT-Ticket")
+	histHas(t, page, false, "HF-Stoerung", "HA-Aufgabe", "HW-Wartung")
+
+	faultU := e.recordsViewer("Willi", "faults.view")
+	got = histRefLabels(e, faultU, root)
+	histHas(t, got, true, "HF-Stoerung")
+	histHas(t, got, false, "HT-Ticket", "HA-Aufgabe", "HW-Wartung")
+
+	// Speichern: Bezug auf die Störung ohne faults.view wird abgelehnt, mit Recht gespeichert.
+	body, saved := histPostComment(e, ticketU, root, "fault:"+fault)
+	if saved || !strings.Contains(body, "nicht ansehen") {
+		t.Errorf("Bezug ohne Recht: gespeichert=%v, Antwort %q", saved, body)
+	}
+	if body, saved = histPostComment(e, faultU, root, "fault:"+fault); !saved {
+		t.Errorf("Bezug mit Recht nicht gespeichert: %q", body)
+	}
+}
+
+// Abteilungsgrenze wie in der Historie: Vorgang aus Abteilung B fehlt für die auf A begrenzte Rolle.
+func TestInfraCommentRefsDepartment(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	a, b := e.dept("A"), e.dept("B")
+	root := e.infra("Wurzel", "", "")
+	inA := e.infra("Halle A", root, a)
+	inB := e.infra("Halle B", root, b)
+	e.fault("HD-Fault-A", "", inA, maker)
+	faultB := e.fault("HD-Fault-B", "", inB, maker)
+	role := "deptref" + e.sfx
+	e.exec(`INSERT INTO roles (key, label, department_id) VALUES ($1, 'Nur A', $2::uuid)`, role, a)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM roles WHERE key = $1`, role) })
+	u := e.user("Dirk", "Dept")
+	u.Role = users.Role(role)
+	e.grant(u, "infrastructure.view", "")
+	e.grant(u, "faults.view", a)
+	histHas(t, histRefLabels(e, u, inA), true, "HD-Fault-A")
+	histHas(t, histRefLabels(e, u, inB), false, "HD-Fault-B")
+	histHas(t, histDetailPage(e, u, inB), false, "HD-Fault-B")
+	if body, saved := histPostComment(e, u, inB, "fault:"+faultB); saved {
+		t.Errorf("Bezug auf Vorgang der Abteilung B gespeichert: %q", body)
+	}
+}
+
+// Die 100er-Grenze zählt nur, was die Person sehen darf.
+func TestInfraCommentRefsLimitSkipsHidden(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Lea", "Limit")
+	root := e.infra("Grenze", "", "")
+	e.row("tickets", `INSERT INTO tickets (title, description, infrastructure_id, created_by, created_at) VALUES ('HL-Ticket-alt', '', $1::uuid, $2::uuid, now() - interval '1 day') RETURNING id::text`, root, maker.ID)
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = e.pool.Exec(c, `DELETE FROM record_history WHERE ref_id IN (SELECT id FROM faults WHERE infrastructure_id = $1::uuid)`, root)
+		_, _ = e.pool.Exec(c, `DELETE FROM faults WHERE infrastructure_id = $1::uuid`, root)
+	})
+	e.exec(`INSERT INTO faults (title, description, infrastructure_id, created_by) SELECT 'HL-F' || i, '', $1::uuid, $2::uuid FROM generate_series(1, 101) i`, root, maker.ID)
+	got := histRefLabels(e, e.recordsViewer("Toni", "tickets.view"), root)
+	histHas(t, got, true, "HL-Ticket-alt")
+	histHas(t, got, false, "HL-F1")
+}
+
+func TestInfraHistoryFilterBoxesNeedViewRight(t *testing.T) {
+	e, root, _ := histViewEnv(t)
+	ticketU := e.recordsViewer("Nora", "tickets.view")
+	mods := histPageModules(e, ticketU, root)
+	for _, k := range []string{"ticket", "action", "part", "comment"} {
+		if !mods[k] {
+			t.Errorf("Haken %s fehlt trotz Recht", k)
+		}
+	}
+	for _, k := range []string{"fault", "task", "maintenance", setupRef, "project"} {
+		if mods[k] {
+			t.Errorf("Haken %s ohne Ansichtsrecht", k)
+		}
+	}
+	page := histDetailPage(e, ticketU, root)
+	if !strings.Contains(page, `name="module" value="ticket"`) {
+		t.Error("Haken Tickets fehlt auf der Seite")
+	}
+	for _, k := range []string{"fault", "task", "maintenance", setupRef, "project"} {
+		if strings.Contains(page, `name="module" value="`+k+`"`) {
+			t.Errorf("Haken %s auf der Seite ohne Ansichtsrecht", k)
+		}
+	}
+	// Ohne jede Art: Maßnahmen und Teile entfallen, freie Kommentare bleiben.
+	none := histPageModules(e, e.infraSight("Olaf", "Ohne"), root)
+	if none["action"] || none["part"] || !none["comment"] || len(none) != 1 {
+		t.Errorf("ohne Arten: %v", none)
+	}
+	// Von Hand gesetzter Filter auf eine verborgene Art zeigt nichts.
+	body := e.getInfra(ticketU, root, "filtered=1&children=1&module=fault").Body.String()
+	histHas(t, body, false, "HF-Stoerung", "HF-Massnahme", "HK-Fault")
+	req := httptest.NewRequest("GET", "/infrastructure/"+root+"/history?filtered=1&children=1&module=fault", nil)
+	req = req.WithContext(context.WithValue(req.Context(), "user", ticketU))
+	res, err := e.h.loadInfraHistory(context.Background(), req, root, parseInfraHistoryFilter(req), 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Total != 0 || len(res.Entries) != 0 {
+		t.Errorf("module=fault ohne Recht: %d Einträge, Zähler %d", len(res.Entries), res.Total)
+	}
+	// Wer alles sehen darf, bekommt alle Haken.
+	admin := e.infraViewer("Ada", "Alle")
+	e.grant(admin, permProjectsView, "")
+	if got := histPageModules(e, admin, root); len(got) != len(infraHistoryModules) {
+		t.Errorf("alle Rechte: %d von %d Haken", len(got), len(infraHistoryModules))
+	}
+}
+
+// Projekte: Haken und Zähler nur mit projects.view oder einem sichtbaren Projekt an der Anlage.
+func TestInfraHistoryProjectChipNeedsSight(t *testing.T) {
+	e := newHistEnv(t)
+	maker := e.user("Mia", "Macher")
+	root := e.infra("Projektanlage", "", "")
+	pid := e.row("projects", `INSERT INTO projects (name, infrastructure_id, created_by) VALUES ('HP-Projekt', $1::uuid, $2::uuid) RETURNING id::text`, root, maker.ID)
+	chip := func(u *users.User) (shown bool, n int) {
+		req := histReq(u, root)
+		res, err := e.h.loadInfraHistory(context.Background(), req, root, parseInfraHistoryFilter(req), 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range res.Modules {
+			if m.Key == "project" {
+				return true, m.Count
+			}
+		}
+		return false, 0
+	}
+	stranger := e.recordsViewer("Otto", "tickets.view")
+	if shown, _ := chip(stranger); shown || histPageModules(e, stranger, root)["project"] {
+		t.Error("Projekte ohne Recht und ohne Beteiligung sichtbar")
+	}
+	viewer := e.recordsViewer("Paul", "tickets.view", permProjectsView)
+	if shown, n := chip(viewer); !shown || n != 1 || !histPageModules(e, viewer, root)["project"] {
+		t.Errorf("mit projects.view: gezeigt=%v Zähler=%d", shown, n)
+	}
+	involved := e.recordsViewer("Ines", "tickets.view")
+	e.exec(`UPDATE projects SET responsible_to = $2::uuid WHERE id = $1::uuid`, pid, involved.ID)
+	if shown, n := chip(involved); !shown || n != 1 || !histPageModules(e, involved, root)["project"] {
+		t.Errorf("beteiligt: gezeigt=%v Zähler=%d", shown, n)
+	}
 }
 
 // CSV-Export: gleiche Regel wie die Liste.

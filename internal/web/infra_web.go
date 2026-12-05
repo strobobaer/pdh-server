@@ -365,7 +365,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 		BaseData:       h.baseData(r, "infrastructure", node.Name, "Untergeordnete Anlagen"),
 		Node:           infraNodeView(node),
 		Types:          infraTypes,
-		HistoryModules: infraHistoryModules,
+		HistoryModules: h.infraHistoryPageModules(r, id),
 		CommentRefs:    h.infraCommentRefOptions(r, id),
 		HMI:            h.hmiPermsFor(r),
 		Message:        q.Get("msg"), Error: q.Get("err"),
