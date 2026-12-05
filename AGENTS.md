@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.113 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2229,6 +2229,23 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Anwender, mit Sicherung).
     **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
     Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
+59. **0.82.113 Reste** (05.12.2026, Branch `fix/reste-0114`; keine Migration, kein neues
+    Recht): Kalender-Verschieben von Tickets, Störungen und Wartung rechnet die Tage mit
+    Intervall (vorher Postgres 42883); die Historie einer Anlage zeigt Vorgänge, Maßnahmen,
+    Kommentare und Teile nur mit dem Ansichtsrecht der Art (Art jeder Zeile aus der
+    SQL-Quelle, `infraHistoryAllowedKinds`, Filter vor Zählung und Seitengrenze; Kommentare
+    an Rüstzeit und Stillstand mit `setup.view` bzw. `downtime.view`); zwei Tests laufen
+    unabhängig von Resten in der Labor-Datenbank. Schlussprüfung Claude und Codex (drei
+    Runden). **Sichtmodell (Bestand, am Code belegt):** Für Störungen, Tickets, Aufgaben,
+    Wartung und Rüstzeiten zählt beim Ansehen in der Oberfläche das Recht „irgendwo“ plus die
+    Abteilung der ROLLE (`requestScope`, `deptScopeFor`); die Abteilungsebene eines einzelnen
+    Ansichtsrechts gilt nur bei Projekten und KVP (`viewRights`). Der Anwender hat dazu am
+    05.12.2026 ein eigenes Paket beauftragt („1 ja“): Entwurf
+    `docs/superpowers/specs/2026-12-05-ansichtsrechte-abteilung-design.md` mit Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-05-ansichtsrechte-bestandsaufnahme.md` (Branch
+    `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
+    den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
+    `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

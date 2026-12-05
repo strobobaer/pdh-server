@@ -138,6 +138,9 @@ func TestInfraHistoryPartsFollowKind(t *testing.T) {
 }
 
 // Ein Ansichtsrecht nur in Abteilung A: Störungen aus A erscheinen, aus B nicht.
+// Der Test sichert die Abteilungsgrenze der ROLLE (sie ist hier ebenfalls auf A
+// begrenzt). Die Abteilungsebene eines einzelnen Ansichtsrechts gilt für Vorgänge
+// bisher nirgends (Bestand, eigenes Paket „Ansichtsrechte mit Abteilungsebene“).
 func TestInfraHistoryViewRightOnlyInDepartment(t *testing.T) {
 	e := newHistEnv(t)
 	maker := e.user("Mia", "Macher")
