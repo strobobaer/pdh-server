@@ -49,7 +49,7 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 	if !strings.Contains(one, "Gespeichert-Hinweis") {
 		t.Error("Abschnitt push: Hinweis (Notice) fehlt")
 	}
-	if !strings.Contains(one, "Störungen") { // Herkunftshinweis (origin_hint) steht oben
+	if !strings.Contains(one, "Du kommst gerade aus: <b>Störungen</b>") { // origin_hint steht oben
 		t.Error("Abschnitt push: Herkunftshinweis fehlt")
 	}
 
@@ -72,6 +72,49 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 	classic := renderPage(t, tmpl, "core_settings", cl)
 	if !strings.Contains(classic, tile) || !strings.Contains(classic, "<h1") {
 		t.Error("klassischer Rahmen: Kachel-Karte oder Überschrift fehlt")
+	}
+}
+
+// Je Abschnitt genau seine Karten: eine vertauschte Zuordnung in der Vorlage fällt auf.
+func TestCoreSettingsEachSection(t *testing.T) {
+	titles := map[string][]string{
+		"vorgaben":        {"Standards für alle"},
+		"faelligkeiten":   {"Standard-Fälligkeiten"},
+		"verantwortliche": {"Verantwortliche aus der Infrastruktur"},
+		"abschluss":       {"Abschluss-Assistent: Wer war dabei?"},
+		"easy":            {"Easy-Mode: Melden per QR-Code"},
+		"abmelden":        {"Inaktivität bis Auto-Logout"},
+		"push":            {"Push-Benachrichtigungen aufs Handy"},
+		"updates":         {"Repository: strobobaer/pdh-server", "Regelmäßig nach Updates suchen"},
+		"betriebssystem":  {`ti-cpu"></i> Betriebssystem`},
+		"nextcloud":       {"Nextcloud-Updates"},
+		"ruestzeiten":     {"Rüstzeiten: Höchstdauer und Karenzzeit"},
+		"stillstaende":    {"Stillstände: automatisch archivieren"},
+		"terminal":        {"Anlagenterminal: Rückkehrzeit"},
+		"leitstand":       {"Leitstand: Wer führt aus?"},
+	}
+	for _, k := range coreSectionKeys { // Wächter: neuer Schlüssel braucht einen Tabelleneintrag
+		if len(titles[k]) == 0 {
+			t.Fatalf("Abschnitt %q fehlt in der Tabelle", k)
+		}
+	}
+	if len(titles) != len(coreSectionKeys) {
+		t.Fatalf("Tabelle hat %d Einträge, coreSectionKeys %d", len(titles), len(coreSectionKeys))
+	}
+	tmpl := loadTestTemplates(t)
+	for _, k := range coreSectionKeys {
+		d := CoreSettingsPageData{Section: k, CanSetupEdit: true, CanDowntimeEdit: true, CanTerminalSettings: true,
+			Defaults: DefaultsView{Allowed: true}, OS: &osView{}, NC: &ncUpdateView{}}
+		d.NewFrame = true
+		page := renderPage(t, tmpl, "core_settings", d)
+		for key, list := range titles {
+			for _, title := range list {
+				if has := strings.Contains(page, title); has != (key == k) {
+					t.Errorf("Abschnitt %q: Karte %q (Abschnitt %q) %s", k, title, key,
+						map[bool]string{true: "fehlt", false: "darf nicht erscheinen"}[key == k])
+				}
+			}
+		}
 	}
 }
 
