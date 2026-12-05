@@ -119,3 +119,47 @@ func TestKeepSameMinute(t *testing.T) {
 }
 
 func tptrW(t time.Time) *time.Time { return &t }
+
+// Strecke einer gebuchten Zeit in Ortszeit des Betriebs (workLocation), Wochentag in der Sprache.
+func TestTimeSpanText(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n")
+	berlin := func(mo, d, h, m int) time.Time { return time.Date(2026, time.Month(mo), d, h, m, 0, 0, workLocation) }
+	utc := func(mo, d, h, m int) time.Time { return time.Date(2026, time.Month(mo), d, h, m, 0, 0, time.UTC) }
+	for _, c := range []struct {
+		name, lang string
+		s          time.Time
+		e          *time.Time
+		want       string
+	}{
+		{"gleicher Tag", "de", berlin(12, 5, 8, 0), tptrW(berlin(12, 5, 11, 0)), "Sa 05.12. 08:00–11:00"},
+		{"gleicher Tag englisch", "en", berlin(12, 5, 8, 0), tptrW(berlin(12, 5, 11, 0)), "Sat 05.12. 08:00–11:00"},
+		{"über Mitternacht", "de", berlin(12, 4, 22, 0), tptrW(berlin(12, 5, 6, 0)), "Fr 04.12. 22:00 – Sa 05.12. 06:00"},
+		{"laufend", "de", berlin(12, 5, 8, 0), nil, "ab Sa 05.12. 08:00"},
+		// in UTC zwei Tage, in Berlin derselbe Tag
+		{"Tagesgrenze UTC", "de", utc(12, 4, 23, 30), tptrW(utc(12, 5, 1, 0)), "Sa 05.12. 00:30–02:00"},
+		// in UTC derselbe Tag, in Berlin über Mitternacht
+		{"Mitternacht Berlin", "de", utc(12, 4, 22, 30), tptrW(utc(12, 4, 23, 30)), "Fr 04.12. 23:30 – Sa 05.12. 00:30"},
+		// Zeitumstellung (29.03.2026 02:00 → 03:00): 01:30 MEZ bis 03:30 MESZ
+		{"Zeitumstellung", "de", utc(3, 29, 0, 30), tptrW(utc(3, 29, 1, 30)), "So 29.03. 01:30–03:30"},
+	} {
+		if got := timeSpanText(c.lang, c.s, c.e); got != c.want {
+			t.Errorf("%s: %q, erwartet %q", c.name, got, c.want)
+		}
+	}
+}
+
+// Hinweis nach dem Einpassen: nennt die gebuchte Strecke; ohne Einpassen kein Hinweis.
+func TestTimeFitNote(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n")
+	s := time.Date(2026, 12, 5, 8, 0, 0, 0, workLocation)
+	e := s.Add(2 * time.Hour)
+	if got := timeFitNote("de", timecheck.Result{Shortened: true, StartedAt: s, EndedAt: &e}); got != "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist Sa 05.12. 08:00–10:00." {
+		t.Errorf("eingepasst: %q", got)
+	}
+	if got := timeFitNote("de", timecheck.Result{StartedAt: s, EndedAt: &e}); got != "" {
+		t.Errorf("nicht eingepasst: %q", got)
+	}
+	if got := timeFitNote("en", timecheck.Result{Shortened: true, StartedAt: s, EndedAt: &e}); got == "" || strings.Contains(got, "eingepasst") || !strings.Contains(got, "Sat 05.12. 08:00–10:00") {
+		t.Errorf("en: %q", got)
+	}
+}

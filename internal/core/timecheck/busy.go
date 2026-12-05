@@ -31,6 +31,7 @@ const (
 	msgEndBeforeStart = "Das Ende liegt vor dem Beginn."
 	msgFuture         = "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen."
 	futureTolerance   = 5 * time.Minute
+	msgNoGap          = "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht."
 )
 
 // validate: dieselben Regeln wie der Auslöser (Ende vor Beginn, Zukunft).

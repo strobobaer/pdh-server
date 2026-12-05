@@ -1055,3 +1055,261 @@ func TestNoPartialStateOnAfterWriteError(t *testing.T) {
 	commitAnyway("Delete", func(tx pgx.Tx) error { _, err := w.Delete(e.ctx, tx, id, u); return err })
 	same("Delete")
 }
+
+// ---- Korrektur von Hand: FitEdit (Aufgabe 7b) ----
+
+func (e *env) change(w *Writer, id, owner string, c Change, o Opts) (Result, error) {
+	var res Result
+	err := w.InTx(e.ctx, func(tx pgx.Tx) error {
+		var err error
+		res, err = w.Change(e.ctx, tx, id, owner, c, o)
+		return err
+	})
+	return res, err
+}
+
+// idAt: Kennung der Buchung der Person, die zu s beginnt.
+func (e *env) idAt(uid string, s time.Time) string {
+	e.t.Helper()
+	var id string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT id::text FROM time_entries WHERE user_id = $1::uuid AND started_at = $2`, uid, s).Scan(&id))
+	return id
+}
+
+// fitted prüft an der Datenbank: Die Zeile liegt ganz in [ws, we), ist mindestens 1 Minute (bzw. so lang wie
+// gewünscht, wenn kürzer) lang und überschneidet keine andere Buchung und keine laufende Terminal-Arbeit der
+// Person (halboffen, laufend ab Beginn).
+func (e *env) fitted(id string, ws, we time.Time) {
+	e.t.Helper()
+	r := e.row(id)
+	if r.end == nil {
+		e.t.Fatalf("Zeile %s läuft", id)
+	}
+	if r.start.Before(ws) || r.end.After(we) {
+		e.t.Errorf("Zeile %v–%v liegt nicht in %v–%v", r.start, *r.end, ws, we)
+	}
+	minLen := time.Minute
+	if we.Sub(ws) < minLen {
+		minLen = we.Sub(ws)
+	}
+	if r.end.Sub(r.start) < minLen {
+		e.t.Errorf("Zeile zu kurz: %v", r.end.Sub(r.start))
+	}
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT
+		(SELECT count(*) FROM time_entries o, time_entries t WHERE t.id = $1::uuid AND o.user_id = t.user_id AND o.id <> t.id
+			AND COALESCE(o.ended_at, 'infinity') > o.started_at
+			AND o.started_at < COALESCE(t.ended_at, 'infinity') AND COALESCE(o.ended_at, 'infinity') > t.started_at)
+		+ (SELECT count(*) FROM work_sessions w, time_entries t WHERE t.id = $1::uuid AND w.user_id = t.user_id AND w.ended_at IS NULL
+			AND w.started_at < COALESCE(t.ended_at, 'infinity'))`, id).Scan(&n))
+	if n != 0 {
+		e.t.Errorf("Zeile %s überschneidet %d andere Belegungen", id, n)
+	}
+}
+
+// Gewünscht 08:00–12:00, gebucht 10:00–11:30: frei sind 08:00–10:00 (120 min) und 11:30–12:00 (30 min) –
+// eingepasst wird in die längste Strecke.
+func TestFitEditChange(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("fe-chg")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	e.must(e.add(u, e.day(1, 8, 0), tp(e.day(1, 9, 0))))
+	id := e.idAt(u, e.day(1, 8, 0))
+	res, err := e.change(w, id, u, Change{StartedAt: e.day(1, 8, 0), EndedAt: tp(e.day(1, 12, 0))}, Opts{Mode: FitEdit, ActorID: u})
+	e.must(err)
+	if !res.Shortened || res.Skipped || res.Minutes != 120 || !res.StartedAt.Equal(e.day(1, 8, 0)) || res.EndedAt == nil || !res.EndedAt.Equal(e.day(1, 10, 0)) {
+		t.Errorf("Ergebnis: %+v", res)
+	}
+	r := e.row(id)
+	if !r.start.Equal(e.day(1, 8, 0)) || r.end == nil || !r.end.Equal(e.day(1, 10, 0)) || r.dur == nil || *r.dur != 120 {
+		t.Errorf("Zeile: %+v", r)
+	}
+	e.fitted(id, e.day(1, 8, 0), e.day(1, 12, 0))
+	// ohne Überschneidung: nichts eingepasst
+	res, err = e.change(w, id, u, Change{StartedAt: e.day(1, 7, 0), EndedAt: tp(e.day(1, 9, 30))}, Opts{Mode: FitEdit})
+	e.must(err)
+	if res.Shortened || res.Minutes != 150 {
+		t.Errorf("frei: %+v", res)
+	}
+}
+
+// FitGap bleibt unverändert: dieselbe Lage bucht dort die späteste Lücke (Board, Terminal, Stop).
+func TestFitGapUnchanged(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("fe-fg")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	e.must(e.add(u, e.day(1, 8, 0), tp(e.day(1, 9, 0))))
+	id := e.idAt(u, e.day(1, 8, 0))
+	res, err := e.change(w, id, u, Change{StartedAt: e.day(1, 8, 0), EndedAt: tp(e.day(1, 12, 0))}, Opts{Mode: FitGap})
+	e.must(err)
+	if !res.Shortened || !res.StartedAt.Equal(e.day(1, 11, 30)) || !res.EndedAt.Equal(e.day(1, 12, 0)) {
+		t.Errorf("FitGap: %+v", res)
+	}
+	// ohne Lücke weiter Skipped statt Ablehnung
+	u2 := e.user("fe-fg2")
+	e.must(e.add(u2, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	res, err = e.create(w, e.entry(u2, e.day(1, 10, 0), tp(e.day(1, 11, 30))), Opts{Mode: FitGap})
+	if err != nil || !res.Skipped {
+		t.Errorf("FitGap ohne Lücke: %+v %v", res, err)
+	}
+}
+
+// Nichts frei: Ablehnung mit dem Satz und der Buchung, die im Weg ist; die Zeile bleibt.
+func TestFitEditNoGap(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("fe-nogap")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	e.must(e.add(u, e.day(1, 8, 0), tp(e.day(1, 9, 0))))
+	id := e.idAt(u, e.day(1, 8, 0))
+	txt := "neu"
+	_, err := e.change(w, id, u, Change{StartedAt: e.day(1, 10, 0), EndedAt: tp(e.day(1, 11, 30)), Description: &txt}, Opts{Mode: FitEdit, ActorID: u})
+	rf := refusal(t, err)
+	if !strings.HasPrefix(rf.Msg, msgNoGap+" ") || !strings.Contains(rf.Msg, "Die Zeit überschneidet sich mit deiner Buchung von ") || !strings.HasSuffix(rf.Msg, "10:00 bis 11:30.") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	if r := e.row(id); !r.start.Equal(e.day(1, 8, 0)) || !r.end.Equal(e.day(1, 9, 0)) || r.desc != "" {
+		t.Errorf("Zeile geändert: %+v", r)
+	}
+	// andere Person bucht: die Meldung nennt den Namen
+	actor := e.user("fe-actor")
+	_, err = e.change(w, id, "", Change{StartedAt: e.day(1, 10, 15), EndedAt: tp(e.day(1, 11, 0))}, Opts{Mode: FitEdit, ActorID: actor})
+	if rf := refusal(t, err); !strings.HasPrefix(rf.Msg, msgNoGap+" Bei T U überschneidet sich die Zeit mit einer Buchung von ") {
+		t.Errorf("fremd: %q", rf.Msg)
+	}
+	// Create ebenso: keine Zeile
+	_, err = e.create(w, e.entry(u, e.day(1, 10, 30), tp(e.day(1, 11, 0))), Opts{Mode: FitEdit})
+	refusal(t, err)
+	if e.count(u) != 2 {
+		t.Errorf("Zeilen: %d", e.count(u))
+	}
+}
+
+// Gleiche Zeiten trotz alter Überschneidung: früher Ausstieg, nichts an den Zeiten geändert.
+func TestFitEditUnchanged(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("fe-same")
+	e.legacy(func() {
+		e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+		e.must(e.add(u, e.day(1, 10, 30), tp(e.day(1, 11, 30))))
+	})
+	id := e.idAt(u, e.day(1, 10, 30))
+	txt := "nur Text"
+	res, err := e.change(w, id, u, Change{StartedAt: e.day(1, 10, 30), EndedAt: tp(e.day(1, 11, 30)), Description: &txt}, Opts{Mode: FitEdit})
+	e.must(err)
+	if res.Shortened || !res.StartedAt.Equal(e.day(1, 10, 30)) {
+		t.Errorf("Ergebnis: %+v", res)
+	}
+	if r := e.row(id); r.desc != txt || !r.start.Equal(e.day(1, 10, 30)) || !r.end.Equal(e.day(1, 11, 30)) {
+		t.Errorf("Zeile: %+v", r)
+	}
+}
+
+// Create mit FitEdit (vergessene Arbeit in der Anwesenheit): eingepasst wie Change.
+func TestFitEditCreate(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("fe-create")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 30))))
+	res, err := e.create(w, e.entry(u, e.day(1, 8, 0), tp(e.day(1, 12, 0))), Opts{Mode: FitEdit})
+	e.must(err)
+	if res.ID == "" || !res.Shortened || res.Minutes != 120 || !res.EndedAt.Equal(e.day(1, 10, 0)) {
+		t.Errorf("Ergebnis: %+v", res)
+	}
+	e.fitted(res.ID, e.day(1, 8, 0), e.day(1, 12, 0))
+}
+
+// Laufende Zeit: beginnt nach dem spätesten Ende der Belegungen ab dem gewünschten Beginn; eine andere
+// laufende Zeit oder laufende Terminal-Arbeit lehnt ab (nie zwei laufende Zeiten).
+func TestFitEditRunning(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	u := e.user("fe-run")
+	e.must(e.add(u, e.day(1, 9, 0), tp(e.day(1, 9, 30))))
+	e.must(e.add(u, e.day(2, 13, 0), tp(e.day(2, 14, 0))))
+	id := e.idAt(u, e.day(2, 13, 0))
+	res, err := e.change(w, id, u, Change{StartedAt: e.day(1, 8, 0)}, Opts{Mode: FitEdit})
+	e.must(err)
+	if !res.Shortened || res.EndedAt != nil || !res.StartedAt.Equal(e.day(1, 9, 30)) {
+		t.Errorf("Ergebnis: %+v", res)
+	}
+	if r := e.row(id); !r.start.Equal(e.day(1, 9, 30)) || r.end != nil || r.dur != nil {
+		t.Errorf("Zeile: %+v", r)
+	}
+	// andere laufende Zeit: Ablehnung, nichts geändert
+	u2 := e.user("fe-run2")
+	e.must(e.add(u2, e.day(1, 12, 0), nil))
+	e.must(e.add(u2, e.day(2, 13, 0), tp(e.day(2, 14, 0))))
+	id2 := e.idAt(u2, e.day(2, 13, 0))
+	_, err = e.change(w, id2, u2, Change{StartedAt: e.day(1, 8, 0)}, Opts{Mode: FitEdit})
+	if rf := refusal(t, err); !strings.HasPrefix(rf.Msg, msgNoGap+" Die Zeit überschneidet sich mit deiner laufenden Zeit seit ") {
+		t.Errorf("laufende Zeit: %q", rf.Msg)
+	}
+	// auch mit einem Beginn nach dem der anderen laufenden Zeit (sie belegt ab ihrem Beginn alles)
+	_, err = e.change(w, id2, u2, Change{StartedAt: e.day(1, 14, 0)}, Opts{Mode: FitEdit})
+	refusal(t, err)
+	if r := e.row(id2); r.end == nil {
+		t.Error("zweite laufende Zeit entstanden")
+	}
+	// laufende Arbeit am Terminal: Ablehnung
+	u3 := e.user("fe-run3")
+	e.must(e.add(u3, e.day(2, 13, 0), tp(e.day(2, 14, 0))))
+	id3 := e.idAt(u3, e.day(2, 13, 0))
+	_, err = e.pool.Exec(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at) VALUES ($1::uuid, 'ticket', gen_random_uuid(), now() - interval '1 hour')`, u3)
+	e.must(err)
+	_, err = e.change(w, id3, u3, Change{StartedAt: time.Now().Add(-30 * time.Minute)}, Opts{Mode: FitEdit})
+	if rf := refusal(t, err); !strings.Contains(rf.Msg, "laufenden Arbeit am Terminal seit ") {
+		t.Errorf("Terminal: %q", rf.Msg)
+	}
+	// bis jetzt keine Minute frei (Buchung endet in 3 Minuten): Ablehnung
+	u4 := e.user("fe-run4")
+	now := time.Now()
+	e.must(e.add(u4, now.Add(-20*time.Minute), tp(now.Add(3*time.Minute))))
+	e.must(e.add(u4, e.day(2, 13, 0), tp(e.day(2, 14, 0))))
+	id4 := e.idAt(u4, e.day(2, 13, 0))
+	_, err = e.change(w, id4, u4, Change{StartedAt: now.Add(-time.Hour)}, Opts{Mode: FitEdit})
+	if rf := refusal(t, err); !strings.HasPrefix(rf.Msg, msgNoGap) {
+		t.Errorf("keine Minute: %q", rf.Msg)
+	}
+	for _, p := range []string{u, u2, u3, u4} {
+		var n int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM time_entries WHERE user_id = $1::uuid AND ended_at IS NULL`, p).Scan(&n))
+		if n > 1 {
+			t.Errorf("%s: %d laufende Zeiten", p, n)
+		}
+	}
+}
+
+// Nach dem Schreiben an der Datenbank geprüft: eingepasste Zeilen liegen im gewünschten Bereich, sind mindestens
+// 1 Minute lang und überschneiden nichts.
+func TestFitEditNoOverlapInDB(t *testing.T) {
+	e := newEnv(t)
+	w := e.writer()
+	type iv struct{ s, e time.Time }
+	d := func(h, m int) time.Time { return e.day(1, h, m) }
+	for i, c := range []struct {
+		busy []iv
+		want iv
+	}{
+		{[]iv{{d(9, 0), d(9, 30)}, {d(10, 0), d(10, 1)}}, iv{d(8, 0), d(12, 0)}},
+		{[]iv{{d(8, 0), d(11, 59)}}, iv{d(8, 0), d(12, 0)}},
+		{[]iv{{d(7, 0), d(8, 30)}, {d(11, 0), d(13, 0)}}, iv{d(8, 0), d(12, 0)}},
+		{[]iv{{d(8, 10), d(8, 20)}, {d(8, 30), d(8, 40)}, {d(8, 50), d(9, 0)}}, iv{d(8, 0), d(9, 0)}},
+		{[]iv{{e.day(2, 23, 0), e.day(2, 23, 30)}}, iv{e.day(2, 22, 0), d(1, 0)}}, // über Mitternacht
+	} {
+		u := e.user("fe-db" + string(rune('a'+i)))
+		for _, b := range c.busy {
+			e.must(e.add(u, b.s, tp(b.e)))
+		}
+		e.must(e.add(u, e.day(3, 6, 0), tp(e.day(3, 7, 0))))
+		id := e.idAt(u, e.day(3, 6, 0))
+		if _, err := e.change(w, id, u, Change{StartedAt: c.want.s, EndedAt: tp(c.want.e)}, Opts{Mode: FitEdit}); err != nil {
+			t.Errorf("%d: %v", i, err)
+			continue
+		}
+		e.fitted(id, c.want.s, c.want.e)
+	}
+}

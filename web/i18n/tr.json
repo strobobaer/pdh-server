@@ -2384,5 +2384,9 @@
  "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "İş başlatıldı – zaman kaydındaki devam eden süre bitirildi.",
  "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "İş başlatıldı – zaman kaydındaki unutulan süre yalnızca normal çalışma süresine kadar kaydedildi. Lütfen bitişi PDH'de girin.",
  "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "Unutulmuştu ve süre kaydı yapılmadan bitirildi – lütfen PDH'de kontrol edin.",
- "%d Vorgänge: %s": "%d kayıt: %s"
+ "%d Vorgänge: %s": "%d kayıt: %s",
+ "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Süre boş aralığa yerleştirildi: kaydedilen %s.",
+ "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "Boş aralık yok – istenen zaman aralığında her şey zaten kayıtlı.",
+ "ab %s": "%s itibarıyla",
+ "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Kaydedildi – süre boş aralığa yerleştirildi: kaydedilen %s."
 }

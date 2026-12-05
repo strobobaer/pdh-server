@@ -2384,5 +2384,9 @@
  "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.": "Работата е започната – тековното време во евиденцијата на време е завршено.",
  "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Работата е започната – заборавеното време во евиденцијата на време е евидентирано само до редовното работно време. Ве молиме внесете го крајот во PDH.",
  "Sie war vergessen und wurde ohne Zeitbuchung beendet – bitte im PDH prüfen.": "Беше заборавена и е завршена без евиденција на време – ве молиме проверете во PDH.",
- "%d Vorgänge: %s": "%d записи: %s"
+ "%d Vorgänge: %s": "%d записи: %s",
+ "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Времето е сместено во слободниот интервал: евидентирано е %s.",
+ "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "Нема слободен интервал – во саканиот период сè е веќе евидентирано.",
+ "ab %s": "од %s",
+ "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Зачувано – времето е сместено во слободниот интервал: евидентирано е %s."
 }

@@ -2,7 +2,8 @@
 
 // Zeit 1 (Aufgabe 6): Terminal und Anwesenheit schreiben Zeiten über timecheck. Start am Terminal beendet die
 // laufende Zeit der Zeiterfassung, Start einer Zeit beendet die Arbeit am Terminal; Arbeit endet mit der freien
-// Lücke (FitGap) oder ohne Buchung, eine Korrektur in PDH wird bei Überschneidung abgelehnt.
+// Lücke (FitGap) oder ohne Buchung, eine Korrektur in PDH wird bei Überschneidung eingepasst (FitEdit, 7b) und nur
+// abgelehnt, wenn nichts frei ist.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'Terminal|Attendance' ./internal/web/
 package web
 
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -217,8 +219,9 @@ func TestTerminalGehenFitGap(t *testing.T) {
 	}
 }
 
-// Korrektur der Arbeitszeit in PDH: überschneidet sie sich mit einer anderen Buchung, kommt die Seite mit dem
-// Satz und nichts ändert sich; sonst wird gespeichert.
+// Korrektur der Arbeitszeit in PDH (Zeit 1, 7b): überschneidet sich die Zeitbuchung mit einer anderen Buchung,
+// wird sie in die längste freie Strecke eingepasst (n=fit), die Arbeitszeit selbst bleibt wie eingegeben; ist
+// nichts frei, kommt die Seite mit dem Satz und nichts ändert sich.
 func TestAttendanceWorkEditOverlap(t *testing.T) {
 	z := newZeitEnv(t, true)
 	admin := z.e.user("atttc", "admin", false)
@@ -234,18 +237,44 @@ func TestAttendanceWorkEditOverlap(t *testing.T) {
 		t.Fatalf("stop: %d", rec.Code)
 	}
 	wid := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid`, z.anna)
-	before := z.e.id(`SELECT w.started_at::text || '|' || w.ended_at::text || '|' || t.started_at::text || '|' || t.ended_at::text FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid)
-	f := url.Values{"start": {now.Add(-270 * time.Minute).Format(attInputFmt)}, "end": {now.Add(-3 * time.Hour).Format(attInputFmt)}, "reason": {"Zeit stimmte nicht"}}
-	rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "überschneidet sich") || strings.Contains(rec.Body.String(), "pdh_time_hard_rules") {
-		t.Fatalf("Überschneidung: %d %s", rec.Code, rec.Body.String())
+	both := func() string {
+		return z.e.id(`SELECT w.started_at::text || '|' || w.ended_at::text || '|' || t.started_at::text || '|' || t.ended_at::text FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid)
 	}
-	if after := z.e.id(`SELECT w.started_at::text || '|' || w.ended_at::text || '|' || t.started_at::text || '|' || t.ended_at::text FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid); after != before {
+	before := both()
+	// ganz belegt (gewünscht = Handbuchung): Ablehnung, nichts geändert, kein Verlauf
+	f := url.Values{"start": {now.Add(-5 * time.Hour).Format(attInputFmt)}, "end": {now.Add(-4 * time.Hour).Format(attInputFmt)}, "reason": {"Zeit stimmte nicht"}}
+	rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Keine freie Lücke") || !strings.Contains(rec.Body.String(), "überschneidet sich") ||
+		strings.Contains(rec.Body.String(), "pdh_time_hard_rules") {
+		t.Fatalf("ganz belegt: %d %s", rec.Code, rec.Body.String())
+	}
+	if after := both(); after != before {
 		t.Errorf("trotz Ablehnung geändert: %s → %s", before, after)
 	}
 	if z.count(`attendance_history WHERE user_id = $1::uuid AND subject = 'work'`, z.anna) != "0" {
 		t.Error("Verlauf trotz Ablehnung")
 	}
+	// gewünscht −4:30 bis −3:00 gegen die Handbuchung −5:00 bis −4:00: Zeitbuchung −4:00 bis −3:00 (60 min),
+	// Arbeitszeit wie eingegeben
+	f.Set("start", now.Add(-270*time.Minute).Format(attInputFmt))
+	f.Set("end", now.Add(-3*time.Hour).Format(attInputFmt))
+	rec = z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	if rec.Code != http.StatusSeeOther || loc == nil || loc.Query().Get("n") != "fit" ||
+		loc.Query().Get("fs") != strconv.FormatInt(now.Add(-4*time.Hour).Unix(), 10) || loc.Query().Get("fe") != strconv.FormatInt(now.Add(-3*time.Hour).Unix(), 10) {
+		t.Fatalf("eingepasst: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	var ws, we, ts, te time.Time
+	var mins int
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT w.started_at, w.ended_at, t.started_at, t.ended_at, t.duration_min FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid).
+		Scan(&ws, &we, &ts, &te, &mins))
+	if !ws.Equal(now.Add(-270*time.Minute)) || !we.Equal(now.Add(-3*time.Hour)) || !ts.Equal(now.Add(-4*time.Hour)) || !te.Equal(now.Add(-3*time.Hour)) || mins != 60 {
+		t.Errorf("Sitzung %v–%v, Buchung %v–%v (%d min)", ws, we, ts, te, mins)
+	}
+	if z.count(`attendance_history WHERE user_id = $1::uuid AND subject = 'work'`, z.anna) != "1" {
+		t.Error("Verlauf fehlt")
+	}
+	// ohne Überschneidung: n=ok
 	f.Set("start", now.Add(-3*time.Hour).Format(attInputFmt))
 	f.Set("end", now.Add(-2*time.Hour).Format(attInputFmt))
 	if rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c); rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "n=ok") {
@@ -254,17 +283,30 @@ func TestAttendanceWorkEditOverlap(t *testing.T) {
 	if m := z.e.id(`SELECT t.duration_min::text FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.id = $1::uuid`, wid); m != "60" {
 		t.Errorf("Buchung nicht mitgeführt: %s", m)
 	}
-	// vergessene Arbeit (ohne Buchung): die neue Buchung wird ebenso geprüft
+	// vergessene Arbeit (ohne Buchung): die neue Buchung wird ebenso eingepasst
 	z.e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at, ended_at, forgotten, origin_via)
 		VALUES ($1::uuid, 'fault', $2::uuid, $3::uuid, 'VG-Störung', now() - interval '3 days', now() - interval '3 days', true, $4)`, z.berta, z.fault, z.plant, vorgViaGewaehlt)
 	fid := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid AND forgotten`, z.berta)
 	z.tcEntry(z.berta, "Handbuchung", now.Add(-5*time.Hour), tptr(now.Add(-4*time.Hour)))
 	f.Set("start", now.Add(-270*time.Minute).Format(attInputFmt))
 	f.Set("end", now.Add(-3*time.Hour).Format(attInputFmt))
-	if rec := z.pdhReq("POST", "/attendance/work/"+fid+"/edit", f, c); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "überschneidet sich") {
-		t.Fatalf("vergessen mit Überschneidung: %d %s", rec.Code, rec.Body.String())
+	if rec := z.pdhReq("POST", "/attendance/work/"+fid+"/edit", f, c); rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "n=fit") {
+		t.Fatalf("vergessen mit Überschneidung: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
-	if z.count(`time_entries WHERE user_id = $1::uuid`, z.berta) != "1" || z.count(`work_sessions WHERE id = $1::uuid AND forgotten AND time_entry_id IS NULL`, fid) != "1" {
+	if z.count(`time_entries t JOIN work_sessions w ON w.time_entry_id = t.id WHERE w.id = $1::uuid AND NOT w.forgotten AND t.duration_min = 60 AND t.started_at = $2`, fid, now.Add(-4*time.Hour)) != "1" {
+		t.Error("vergessene Arbeit nicht eingepasst gebucht")
+	}
+	// vergessen und ganz belegt: Ablehnung, nichts geändert
+	z.e.exec(`INSERT INTO work_sessions (user_id, ref_type, ref_id, infrastructure_id, title, started_at, ended_at, forgotten, origin_via)
+		VALUES ($1::uuid, 'fault', $2::uuid, $3::uuid, 'VG-Störung', now() - interval '4 days', now() - interval '4 days', true, $4)`, z.berta, z.fault, z.plant, vorgViaGewaehlt)
+	fid2 := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid AND forgotten`, z.berta)
+	// −5:00 bis −4:30: ganz in der Handbuchung, ohne die eben korrigierte Arbeit ab −4:30 zu berühren
+	f.Set("start", now.Add(-5*time.Hour).Format(attInputFmt))
+	f.Set("end", now.Add(-270*time.Minute).Format(attInputFmt))
+	if rec := z.pdhReq("POST", "/attendance/work/"+fid2+"/edit", f, c); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Keine freie Lücke") {
+		t.Fatalf("vergessen ganz belegt: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if z.count(`time_entries WHERE user_id = $1::uuid`, z.berta) != "2" || z.count(`work_sessions WHERE id = $1::uuid AND forgotten AND time_entry_id IS NULL`, fid2) != "1" {
 		t.Error("vergessene Arbeit trotz Ablehnung geändert")
 	}
 	// Löschen über die Schreibstelle
@@ -273,6 +315,77 @@ func TestAttendanceWorkEditOverlap(t *testing.T) {
 	}
 	if z.count(`time_entries WHERE user_id = $1::uuid AND ref_id = $2::uuid`, z.anna, z.fault) != "0" || z.count(`work_sessions WHERE id = $1::uuid`, wid) != "0" {
 		t.Error("nicht gelöscht")
+	}
+}
+
+// Am Terminal gekürzt gebuchte Arbeit (wie TestTerminalStopFitGap): Eine Korrektur mit unveränderten Zeiten der
+// Arbeit und Grund wird gespeichert, nicht abgelehnt (vorher: Ablehnung wegen der Handbuchung).
+func TestAttendanceWorkEditAfterShortened(t *testing.T) {
+	z := newZeitEnv(t, true)
+	admin := z.e.user("attshort", "admin", false)
+	z.e.warm()
+	c := z.pdhCookie(admin, "admin")
+	now := time.Now()
+	z.tcEntry(z.anna, "Handbuchung", now.Add(-20*time.Minute), tptr(now.Add(4*time.Minute)))
+	if rec := z.zeitStart(z.anna, "fault", z.fault); rec.Code != http.StatusSeeOther {
+		t.Fatalf("start: %d %s", rec.Code, rec.Body.String())
+	}
+	z.e.exec(`UPDATE work_sessions SET started_at = $2 WHERE user_id = $1::uuid AND ended_at IS NULL`, z.anna, now.Add(-60*time.Minute))
+	if rec := z.req("POST", "/terminal/zeit/arbeit/stop", url.Values{"who": {z.anna}}, z.devCookie, nil); rec.Code != http.StatusSeeOther || tcNotice(rec) != "stop_kurz" {
+		t.Fatalf("stop: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	wid := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid`, z.anna)
+	var ws, we time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT started_at, ended_at FROM work_sessions WHERE id = $1::uuid`, wid).Scan(&ws, &we))
+	f := url.Values{"start": {ws.In(workLocation).Format(attInputFmt)}, "end": {we.In(workLocation).Format(attInputFmt)}, "reason": {"geprüft"}}
+	rec := z.pdhReq("POST", "/attendance/work/"+wid+"/edit", f, c)
+	if n := tcNotice(rec); rec.Code != http.StatusSeeOther || (n != "fit" && n != "ok") {
+		t.Fatalf("Korrektur: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	var overlap int
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT count(*) FROM time_entries a, time_entries b WHERE a.user_id = $1::uuid AND b.user_id = a.user_id AND a.id < b.id
+		AND a.started_at < COALESCE(b.ended_at, 'infinity') AND COALESCE(a.ended_at, 'infinity') > b.started_at`, z.anna).Scan(&overlap))
+	if overlap != 0 {
+		t.Errorf("%d Überschneidungen", overlap)
+	}
+}
+
+// Hinweis nach dem Einpassen auf der Seite: nennt die gebuchte Strecke; ungültige, riesige oder vertauschte Werte
+// zeigen den Satz von „ok“ – nie einen Fehler oder fremden Text.
+func TestAttendanceFitNotice(t *testing.T) {
+	z := newZeitEnv(t, true)
+	z.chdirRoot(t)
+	admin := z.e.user("attfit", "admin", false)
+	z.e.warm()
+	c := z.pdhCookie(admin, "admin")
+	s := time.Date(2026, 12, 4, 22, 0, 0, 0, workLocation)
+	e := time.Date(2026, 12, 5, 6, 0, 0, 0, workLocation)
+	q := func(fs, fe string) string {
+		return "/attendance?" + url.Values{"n": {"fit"}, "fs": {fs}, "fe": {fe}}.Encode()
+	}
+	unix := func(t time.Time) string { return strconv.FormatInt(t.Unix(), 10) }
+	rec := z.pdhReq("GET", q(unix(s), unix(e)), nil, c)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist Fr 04.12. 22:00 – Sa 05.12. 06:00.") {
+		t.Errorf("Hinweis: %d %s", rec.Code, rec.Body.String())
+	}
+	ok := attNotices["ok"]
+	for name, v := range map[string][2]string{
+		"ungültig":    {"abc", unix(e)},
+		"leer":        {"", ""},
+		"vertauscht":  {unix(e), unix(s)},
+		"gleich":      {unix(s), unix(s)},
+		"riesig":      {"99999999999999999999", "999999999999999999999"},
+		"sehr groß":   {"9000000000000", "9000000003600"},
+		"negativ":     {"-3600", "0"},
+		"zu lang":     {unix(s.AddDate(0, 0, -3)), unix(e)},
+		"Skript":      {"<script>alert(1)</script>", unix(e)},
+		"weit voraus": {unix(time.Now().AddDate(1, 0, 0)), unix(time.Now().AddDate(1, 0, 0).Add(time.Hour))},
+	} {
+		rec := z.pdhReq("GET", q(v[0], v[1]), nil, c)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, ok) || strings.Contains(body, "eingepasst") || strings.Contains(body, "<script>alert") {
+			t.Errorf("%s: %d", name, rec.Code)
+		}
 	}
 }
 

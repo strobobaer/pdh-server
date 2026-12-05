@@ -143,6 +143,32 @@ func timeAt(lang string, st timecheck.Stopped) string {
 	return fmt.Sprintf("%s %02d.%02d. %02d:%02d", shortWeekday(lang, l.Weekday()), l.Day(), int(l.Month()), l.Hour(), l.Minute())
 }
 
+// timeSpanText: gebuchte Strecke in Ortszeit des Betriebs (workLocation), Wochentag in der Sprache – am selben
+// Tag „Sa 05.12. 08:00–11:00“, über Tage „Fr 04.12. 22:00 – Sa 05.12. 06:00“, laufend „ab Sa 05.12. 08:00“.
+func timeSpanText(lang string, s time.Time, e *time.Time) string {
+	at := func(t time.Time) string {
+		l := t.In(workLocation)
+		return fmt.Sprintf("%s %02d.%02d. %02d:%02d", shortWeekday(lang, l.Weekday()), l.Day(), int(l.Month()), l.Hour(), l.Minute())
+	}
+	if e == nil {
+		return tr(lang, "ab %s", at(s))
+	}
+	ls, le := s.In(workLocation), e.In(workLocation)
+	if ls.Year() == le.Year() && ls.YearDay() == le.YearDay() {
+		return fmt.Sprintf("%s–%02d:%02d", at(s), le.Hour(), le.Minute())
+	}
+	return at(s) + " – " + at(*e)
+}
+
+// timeFitNote: Hinweis nach dem Einpassen einer korrigierten Zeit (timecheck.FitEdit) mit der gebuchten Strecke;
+// "" ohne Einpassen.
+func timeFitNote(lang string, res timecheck.Result) string {
+	if !res.Shortened {
+		return ""
+	}
+	return tr(lang, "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", timeSpanText(lang, res.StartedAt, res.EndedAt))
+}
+
 // setNoticeHead: Hinweis in der Kopfzeile X-PDH-Notice – für die Statusleiste (pdh-app.js zeigt ihn bei
 // einer erfolgreichen Antwort und merkt ihn für die Seite nach dem Neuladen). Leer = keine Kopfzeile.
 func setNoticeHead(w http.ResponseWriter, msg string) {

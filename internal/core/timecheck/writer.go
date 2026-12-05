@@ -76,7 +76,8 @@ func (w *Writer) insert(ctx context.Context, tx pgx.Tx, e Entry, s time.Time, en
 // was in Go ablehnen kann, wird VOR dem Beenden geprüft. Kette und Anlegen laufen in einem
 // SAVEPOINT: lehnt der Auslöser danach ab, bleibt keine beendete Zeit ohne neue Buchung zurück.
 // Eine laufende Buchung (EndedAt nil) wird im Modus FitGap nicht verschoben: ist ihre Strecke ab
-// dem Beginn belegt, wird nichts gebucht.
+// dem Beginn belegt, wird nichts gebucht. FitEdit (von der Person korrigierte Zeit, z. B. vergessene
+// Arbeit in der Anwesenheit): in die längste freie Strecke einpassen, nichts frei → *database.Refusal.
 func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result, error) {
 	s, end := trunc(e.StartedAt), truncPtr(e.EndedAt)
 	if err := validate(s, end, time.Now()); err != nil {
@@ -87,11 +88,18 @@ func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result
 	}
 	var res Result
 	ws, we := s, end
-	if o.Mode == Strict {
+	switch o.Mode {
+	case Strict:
 		if err := precheck(ctx, tx, e.UserID, o.ActorID, "", s, end, o.StopRunning); err != nil {
 			return Result{}, err
 		}
-	} else {
+	case FitEdit: // nicht mit StopRunning gedacht: laufende Zeiten zählen beim Einpassen als Belegung
+		gs, ge, short, err := fitEdit(ctx, tx, e.UserID, o.ActorID, "", s, end)
+		if err != nil {
+			return Result{}, err
+		}
+		ws, we, res.Shortened = gs, ge, short
+	default:
 		gs, ge, short, ok, err := fit(ctx, tx, e.UserID, "", s, end, o.StopRunning)
 		if err != nil {
 			return Result{}, err
@@ -158,7 +166,9 @@ func inSavepoint(ctx context.Context, tx pgx.Tx, fn func(sp pgx.Tx) error) error
 
 // Change ändert Beginn, Ende und Beschreibung. Bleiben die Zeiten gleich (auch bei einer Altzeile
 // mit Ende vor Beginn oder alter Überschneidung), wird nichts geprüft; nur geänderte Zeiten gehen
-// durch die Vorprüfung (Strict) bzw. das Kürzen auf die Lücke (FitGap).
+// durch die Vorprüfung (Strict), das Kürzen auf die Lücke (FitGap) bzw. das Einpassen in die längste
+// freie Strecke (FitEdit; Result.Shortened = eingepasst, StartedAt/EndedAt = gebucht, nichts frei →
+// *database.Refusal, die Zeile bleibt).
 func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Change, o Opts) (Result, error) {
 	ri, err := lockRow(ctx, tx, id, owner)
 	if err != nil {
@@ -189,11 +199,18 @@ func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Chan
 		return Result{}, err
 	}
 	ws, we := ns, ne
-	if o.Mode == Strict {
+	switch o.Mode {
+	case Strict:
 		if err := precheck(ctx, tx, ri.userID, o.ActorID, id, ns, ne, false); err != nil {
 			return Result{}, err
 		}
-	} else {
+	case FitEdit:
+		gs, ge, short, err := fitEdit(ctx, tx, ri.userID, o.ActorID, id, ns, ne)
+		if err != nil {
+			return Result{}, err
+		}
+		ws, we, res.Shortened = gs, ge, short
+	default:
 		gs, ge, short, ok, err := fit(ctx, tx, ri.userID, id, ns, ne, false)
 		if err != nil {
 			return Result{}, err

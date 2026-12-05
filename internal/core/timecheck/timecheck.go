@@ -32,8 +32,9 @@ const StaleNote = "vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitt
 type Mode int
 
 const (
-	Strict Mode = iota // Überschneidung → *database.Refusal (Person hat die Zeit eingegeben)
-	FitGap             // vom PDH abgeleitete Zeit: auf die späteste freie Lücke kürzen, nichts frei → nichts buchen
+	Strict  Mode = iota // Überschneidung → *database.Refusal (Person hat die Zeit eingegeben)
+	FitGap              // vom PDH abgeleitete Zeit: auf die späteste freie Lücke kürzen, nichts frei → nichts buchen
+	FitEdit             // von der Person korrigierte Zeit: in die längste freie Strecke des gewünschten Bereichs einpassen, nichts frei → *database.Refusal
 )
 
 // Entry: eine neue Zeitbuchung. Leere Zeichenketten bei den Kennungen heißen NULL.

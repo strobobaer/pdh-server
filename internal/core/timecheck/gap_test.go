@@ -52,6 +52,46 @@ func TestLatestGap(t *testing.T) {
 	}
 }
 
+// Korrektur von Hand (FitEdit): längste freie Strecke im gewünschten Bereich, bei gleicher Länge die späteste.
+func TestLongestGap(t *testing.T) {
+	inf := 1e9
+	cases := []struct {
+		name     string
+		busy     []busyIv
+		ok       bool
+		from, to float64
+	}{
+		{"frei", nil, true, 0, 240},
+		{"belegt kurz vor Schluss", []busyIv{gbusy(180, 195)}, true, 0, 180},
+		{"drei gleich lange Lücken: die späteste", []busyIv{gbusy(30, 90), gbusy(120, 210)}, true, 210, 240},
+		{"längste statt späteste", []busyIv{gbusy(60, 120)}, true, 120, 240},
+		{"längste vorn", []busyIv{gbusy(200, 220)}, true, 0, 200},
+		{"ganz belegt", []busyIv{gbusy(0, 240)}, false, 0, 0},
+		{"Belegung rundherum", []busyIv{gbusy(-10, 300)}, false, 0, 0},
+		{"nur 30 s frei", []busyIv{gbusy(0, 239.5)}, false, 0, 0},
+		{"laufend ab 100", []busyIv{gbusy(100, inf)}, true, 0, 100},
+		{"überlappend und unsortiert", []busyIv{gbusy(150, 200), gbusy(10, 60), gbusy(40, 100)}, true, 100, 150},
+		{"genau 1 min frei", []busyIv{gbusy(0, 239)}, true, 239, 240},
+	}
+	for _, c := range cases {
+		gs, ge, ok := longestGap(gm(0), gm(240), c.busy)
+		if ok != c.ok {
+			t.Errorf("%s: ok = %v, erwartet %v", c.name, ok, c.ok)
+			continue
+		}
+		if ok && (!gs.Equal(gm(c.from)) || !ge.Equal(gm(c.to))) {
+			t.Errorf("%s: [%v, %v), erwartet [%v, %v)", c.name, gs.Sub(gm(0)), ge.Sub(gm(0)), gm(c.from).Sub(gm(0)), gm(c.to).Sub(gm(0)))
+		}
+	}
+	// gewünscht nur 30 s: die Mindestlänge ist dann die gewünschte Länge
+	if gs, ge, ok := longestGap(gm(0), gm(0.5), nil); !ok || !gs.Equal(gm(0)) || !ge.Equal(gm(0.5)) {
+		t.Errorf("30 s gewünscht und frei: %v %v %v", gs, ge, ok)
+	}
+	if _, _, ok := longestGap(gm(0), gm(0), nil); ok {
+		t.Error("leerer Bereich hat keine Lücke")
+	}
+}
+
 func TestLatestGapShortWanted(t *testing.T) {
 	// gewünscht nur 30 s: die Mindestlänge ist dann die gewünschte Länge
 	if gs, ge, ok := latestGap(gm(0), gm(0.5), nil); !ok || !gs.Equal(gm(0)) || !ge.Equal(gm(0.5)) {

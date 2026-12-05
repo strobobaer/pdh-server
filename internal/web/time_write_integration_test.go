@@ -252,7 +252,8 @@ func TestTimeEditWebOverlap(t *testing.T) {
 	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
 	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
 	before := w.row(a)
-	rec := w.req(u, "POST", "/time/"+a+"/edit-web", url.Values{"description": {"A2"}, "started_at": {local(b)}, "ended_at": {local(b.Add(150 * time.Minute))}})
+	// Zeit 1 (7b): eine Überschneidung wird eingepasst – abgelehnt wird nur, wenn nichts frei ist
+	rec := w.req(u, "POST", "/time/"+a+"/edit-web", url.Values{"description": {"A2"}, "started_at": {local(b.Add(2 * time.Hour))}, "ended_at": {local(b.Add(3 * time.Hour))}})
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Die Zeit überschneidet sich mit deiner Buchung von ") {
 		t.Errorf("Überschneidung: %d %s", rec.Code, rec.Body.String())
 	}
@@ -281,7 +282,7 @@ func TestTimeEditWebOtherPersonText(t *testing.T) {
 	b := twBase()
 	a := w.entry(o, "A", b, tptr(b.Add(time.Hour)))
 	w.entry(o, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
-	rec := w.req(boss, "POST", "/time/"+a+"/edit-web", url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(150 * time.Minute))}})
+	rec := w.req(boss, "POST", "/time/"+a+"/edit-web", url.Values{"started_at": {local(b.Add(2 * time.Hour))}, "ended_at": {local(b.Add(3 * time.Hour))}}) // nichts frei (7b)
 	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "Bei T U überschneidet sich die Zeit mit einer Buchung von ") {
 		t.Errorf("fremde Zeit: %d %s", rec.Code, rec.Body.String())
 	}
@@ -433,7 +434,7 @@ func TestTimeRefusalNeverDatabaseText(t *testing.T) {
 		{"Stopp ungültig", "POST", "/time/" + bad + "/stop-web", nil},
 		{"Stopp beendet", "POST", "/time/" + a + "/stop-web", nil},
 		{"Ändern ungültig", "POST", "/time/" + bad + "/edit-web", url.Values{"started_at": {local(b)}}},
-		{"Ändern Überschneidung", "POST", "/time/" + a + "/edit-web", url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(150 * time.Minute))}}},
+		{"Ändern ohne freie Lücke", "POST", "/time/" + a + "/edit-web", url.Values{"started_at": {local(b.Add(2 * time.Hour))}, "ended_at": {local(b.Add(3 * time.Hour))}}},
 		{"Löschen ungültig", "DELETE", "/time/" + bad + "/delete-web", nil},
 		{"Bestätigen ungültig", "POST", "/time/" + bad + "/confirm", nil},
 		{"Störung", "POST", "/faults/" + bad + "/time/start", nil},
@@ -453,5 +454,89 @@ func TestTimeRefusalNeverDatabaseText(t *testing.T) {
 				t.Errorf("%s: %q in der Antwort: %s", c.name, bad, all)
 			}
 		}
+	}
+}
+
+// Zeit 1 (7b): Eine Korrektur, die sich überschneidet, wird in die längste freie Strecke eingepasst; der Hinweis
+// nennt die gebuchte Strecke.
+func TestTimeEditWebFits(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twfit")
+	b := twBase()
+	w.entry(u, "A", b.Add(2*time.Hour), tptr(b.Add(210*time.Minute)))
+	bid := w.entry(u, "B", b, tptr(b.Add(time.Hour)))
+	rec := w.req(u, "POST", "/time/"+bid+"/edit-web", url.Values{"description": {"B2"}, "started_at": {local(b)}, "ended_at": {local(b.Add(4 * time.Hour))}})
+	span := timeSpanText("de", b, tptr(b.Add(2*time.Hour)))
+	if rec.Code != http.StatusOK || rec.Header().Get("X-PDH-Error") != "" {
+		t.Fatalf("eingepasst: %d %s", rec.Code, rec.Body.String())
+	}
+	if got := notice(t, rec); got != "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist "+span+"." {
+		t.Errorf("Hinweis: %q", got)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "Gespeichert – eingepasst: "+span) {
+		t.Errorf("Baustein: %s", body)
+	}
+	if r := w.row(bid); !r.start.Equal(b) || r.end == nil || !r.end.Equal(b.Add(2*time.Hour)) || r.dur == nil || *r.dur != 120 || r.desc != "B2" {
+		t.Errorf("Zeile: %+v", r)
+	}
+	// ohne Überschneidung: kein Hinweis, Baustein „Gespeichert“
+	rec = w.req(u, "POST", "/time/"+bid+"/edit-web", url.Values{"started_at": {local(b)}, "ended_at": {local(b.Add(90 * time.Minute))}})
+	if rec.Code != http.StatusOK || notice(t, rec) != "" || !strings.Contains(rec.Body.String(), ">Gespeichert<") {
+		t.Errorf("frei: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+}
+
+// Nichts frei: Ablehnung mit dem Satz (unter htmx 200 mit X-PDH-Error, sonst 409), nichts geändert, nie der Name
+// des Auslösers.
+func TestTimeEditWebNoGap(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twnog")
+	b := twBase()
+	a := w.entry(u, "A", b, tptr(b.Add(time.Hour)))
+	w.entry(u, "B", b.Add(2*time.Hour), tptr(b.Add(3*time.Hour)))
+	form := url.Values{"description": {"A2"}, "started_at": {local(b.Add(2 * time.Hour))}, "ended_at": {local(b.Add(3 * time.Hour))}}
+	rec := w.reqH(u, "POST", "/time/"+a+"/edit-web", form, map[string]string{"HX-Request": "true"})
+	head, _ := url.PathUnescape(rec.Header().Get("X-PDH-Error"))
+	if rec.Code != http.StatusOK || !strings.HasPrefix(head, "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht. ") ||
+		!strings.Contains(rec.Body.String(), "Keine freie Lücke") || notice(t, rec) != "" {
+		t.Errorf("htmx: %d %q %s", rec.Code, head, rec.Body.String())
+	}
+	rec2 := w.req(u, "POST", "/time/"+a+"/edit-web", form)
+	if rec2.Code != http.StatusConflict || !strings.Contains(rec2.Body.String(), "Keine freie Lücke") {
+		t.Errorf("ohne htmx: %d %s", rec2.Code, rec2.Body.String())
+	}
+	for _, all := range []string{rec.Body.String() + head, rec2.Body.String()} {
+		if strings.Contains(all, "pdh_time_hard_rules") || strings.Contains(all, "SQLSTATE") {
+			t.Errorf("Wortlaut der Datenbank: %s", all)
+		}
+	}
+	if r := w.row(a); !r.start.Equal(b) || !r.end.Equal(b.Add(time.Hour)) || r.desc != "A" {
+		t.Errorf("Zeile geändert: %+v", r)
+	}
+}
+
+// Archivierter Vorgang (mit Recht und Grund): Der Verlauf nennt die gebuchten, nicht die eingegebenen Zeiten.
+func TestTimeEditWebArchivedHistoryFitted(t *testing.T) {
+	g := newGuardFx(t)
+	g.h.hasPermHook = func(_ *http.Request, p string) bool { return true }
+	a := g.arch["ticket"]
+	entry := g.timeEntry("ticket", a) // 02.11.2026 08:00–09:00
+	g.must2(g.pool.Exec(g.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'ticket', $2::uuid, '2026-11-02 09:15+01', '2026-11-02 09:30+01', 15)`, g.uid, g.done["ticket"]))
+	f := url.Values{"started_at": {"2026-11-02T08:00"}, "ended_at": {"2026-11-02T11:00"}, "reason": {"Stempeluhr falsch"}}
+	rec := g.call(g.h.TimeEditWeb, "POST", "/time/"+entry+"/edit-web", map[string]string{"id": entry}, f, "")
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "eingepasst") {
+		t.Fatalf("Ändern: %d %s", rec.Code, rec.Body.String())
+	}
+	var oldV, newV string
+	g.must(g.pool.QueryRow(g.ctx, `SELECT old_value, new_value FROM record_history WHERE ref_type = 'ticket' AND ref_id = $1::uuid
+		AND message = 'Zeitbuchung geändert: Stempeluhr falsch' ORDER BY created_at DESC LIMIT 1`, a).Scan(&oldV, &newV))
+	if newV != "02.11.2026 09:30–11:00" || oldV != "02.11.2026 08:00–09:00" {
+		t.Errorf("Verlauf: %q → %q", oldV, newV)
+	}
+	var dur int
+	g.must(g.pool.QueryRow(g.ctx, `SELECT duration_min FROM time_entries WHERE id = $1::uuid`, entry).Scan(&dur))
+	if dur != 90 {
+		t.Errorf("Dauer: %d", dur)
 	}
 }

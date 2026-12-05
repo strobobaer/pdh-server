@@ -224,6 +224,7 @@ var attNotices = map[string]string{
 	"time": "Bitte eine gültige Zeit eingeben.", "kind": "Unbekannte Buchung.", "future": "Die Zeit liegt in der Zukunft.",
 	"gone": "Der Eintrag existiert nicht mehr.", "running": "Laufende Arbeit kann erst nach dem Beenden korrigiert werden.",
 	"order": "Das Ende liegt vor dem Beginn.", "long": "Eine Arbeitszeit darf höchstens 24 Stunden dauern.", "overlap": "Die Zeit überschneidet sich mit einer anderen Arbeit der Person.", "err": "Das hat nicht geklappt.",
+	"fit": "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", // %s: attFitNotice
 }
 
 func attRange(r *http.Request) (from, to time.Time) {
@@ -455,6 +456,9 @@ func (h *Handler) AttendancePage(w http.ResponseWriter, r *http.Request) {
 	from, to := attRange(r)
 	d := attPage{BaseData: h.baseData(r, "attendance", "Anwesenheit & Arbeitszeit", "Personal"), People: people,
 		From: from.Format("2006-01-02"), To: to.Format("2006-01-02"), Person: r.URL.Query().Get("person"), Notice: attNotices[r.URL.Query().Get("n")]}
+	if r.URL.Query().Get("n") == "fit" {
+		d.Notice = attFitNotice(h.requestLang(r), r.URL.Query().Get("fs"), r.URL.Query().Get("fe"))
+	}
 	for _, k := range attKinds {
 		d.Kinds = append(d.Kinds, struct{ Key, Label string }{k, attKindLabel[k]})
 	}
@@ -534,6 +538,30 @@ func attBack(w http.ResponseWriter, r *http.Request, code string) {
 		}
 	}
 	http.Redirect(w, r, "/attendance?"+q.Encode(), http.StatusSeeOther)
+}
+
+// attBackFit: wie attBack mit dem Hinweis „eingepasst“ und der gebuchten Strecke (Unix-Sekunden in fs/fe).
+func attBackFit(w http.ResponseWriter, r *http.Request, s, e time.Time) {
+	q := url.Values{"n": {"fit"}, "fs": {strconv.FormatInt(s.Unix(), 10)}, "fe": {strconv.FormatInt(e.Unix(), 10)}}
+	for _, k := range []string{"von", "bis", "person"} {
+		if v := r.FormValue("back_" + k); v != "" {
+			q.Set(k, v)
+		}
+	}
+	http.Redirect(w, r, "/attendance?"+q.Encode(), http.StatusSeeOther)
+}
+
+// attFitNotice: Satz „eingepasst“ mit der Strecke aus fs/fe (Unix-Sekunden, Eingaben von außen). Ungültige,
+// vertauschte, zu lange oder unplausible Werte → der Satz von „ok“.
+func attFitNotice(lang, fs, fe string) string {
+	a, errA := strconv.ParseInt(fs, 10, 64)
+	b, errB := strconv.ParseInt(fe, 10, 64)
+	lo, hi := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC).Unix(), time.Now().Add(24*time.Hour).Unix()
+	if errA != nil || errB != nil || a < lo || b > hi || b <= a || time.Duration(b-a)*time.Second > attWorkMax {
+		return attNotices["ok"]
+	}
+	e := time.Unix(b, 0)
+	return tr(lang, attNotices["fit"], timeSpanText(lang, time.Unix(a, 0), &e))
 }
 
 func attParseTime(s string) (time.Time, bool) {
@@ -945,17 +973,32 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		attBack(w, r, "err")
 		return
 	}
-	// Zeiten über die Schreibstelle (Zeit 1): die Person hat sie eingegeben – Überschneidung wird abgelehnt (Strict)
-	opts := timecheck.Opts{Mode: timecheck.Strict, ActorID: by}
+	// Zeiten über die Schreibstelle (Zeit 1, 7b): eine Korrektur – überschneidet sich die Zeitbuchung, wird sie in
+	// die längste freie Strecke eingepasst (FitEdit), ohne freie Lücke abgelehnt. Die Arbeitszeit (Sitzung) bleibt
+	// wie eingegeben (Festlegung 8: deren Überschneidung mit anderer Arbeit prüft die Abfrage oben).
+	opts := timecheck.Opts{Mode: timecheck.FitEdit, ActorID: by}
+	var fitted *timecheck.Result // eingepasste Zeitbuchung (für den Hinweis mit der gebuchten Strecke)
+	note := func(res timecheck.Result) {
+		if res.Shortened && res.EndedAt != nil {
+			fitted = &res
+		}
+	}
 	create := func(e timecheck.Entry) (string, error) {
 		res, err := tw.Create(ctx, tx, e, opts)
+		if err == nil {
+			note(res)
+		}
 		return res.ID, err
 	}
 	var newEntry string
 	if entry != nil {
-		if _, err := tw.Change(ctx, tx, *entry, owner, timecheck.Change{StartedAt: ns, EndedAt: &ne}, opts); err != nil && !errors.Is(err, timecheck.ErrNotFound) {
+		res, err := tw.Change(ctx, tx, *entry, owner, timecheck.Change{StartedAt: ns, EndedAt: &ne}, opts)
+		if err != nil && !errors.Is(err, timecheck.ErrNotFound) {
 			timeFailed(err)
 			return
+		}
+		if err == nil {
+			note(res)
 		}
 	} else if tk := zeitTargetKind(rt); tk != "" {
 		// Anlage, IT-Asset, Sonstiges: nur eine vergessene Sitzung, nun geprüft, bekommt jetzt ihren Zeiteintrag
@@ -996,5 +1039,9 @@ func (h *Handler) attWorkChange(w http.ResponseWriter, r *http.Request, del bool
 		return
 	}
 	itemHist("geändert", newT)
+	if fitted != nil {
+		attBackFit(w, r, fitted.StartedAt, *fitted.EndedAt)
+		return
+	}
 	attBack(w, r, "ok")
 }
