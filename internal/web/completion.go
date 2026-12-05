@@ -14,6 +14,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"pdh/internal/core/actionnote"
 	"pdh/internal/modules/attachments"
 	"pdh/internal/modules/maintenance"
 )
@@ -546,13 +547,7 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// ── Kommentar als Massnahme ──
-	action := in.Comment
-	if viaNote != "" {
-		action += "\n\n" + viaNote
-	}
-	if len(names) > 0 {
-		action += "\n\nBeteiligt: " + strings.Join(names, ", ")
-	}
+	action := actionnote.Append(in.Comment, viaNote, names)
 	if err := h.completionAddAction(ctx, k, id, action, u.ID); err != nil {
 		fail(http.StatusInternalServerError, err)
 		return

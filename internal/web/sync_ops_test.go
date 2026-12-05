@@ -423,6 +423,13 @@ func TestOriginShownOnTicket(t *testing.T) {
 	if v := h.syncOrigin(req, extsync.RefTicket, ref); v == nil || v.Open != 1 || !strings.Contains(v.Status, "1 Änderung(en) warten") {
 		t.Fatalf("offene Änderung: %+v", v)
 	}
+	// Wartet die Rückmeldung, ist das kein Fehler.
+	if err := h.syncStore().SetLinkError(ctx, l.ID, extsync.LinkErrFeedbackWaiting); err != nil {
+		t.Fatal(err)
+	}
+	if v := h.syncOrigin(req, extsync.RefTicket, ref); v == nil || v.Bad || !strings.Contains(v.Status, "1 Änderung(en) warten") {
+		t.Fatalf("Rückmeldung wartet: %+v", v)
+	}
 	if err := h.syncStore().SetLinkError(ctx, l.ID, extsync.LinkErrForeignGone); err != nil {
 		t.Fatal(err)
 	}

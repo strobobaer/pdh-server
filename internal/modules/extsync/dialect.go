@@ -133,6 +133,13 @@ type Dialect interface {
 	SelectOne(t *TableInfo, cols, keyCols, keyVals []string) (Stmt, error)
 	// UpdateRow ändert genau eine Zeile über ihren (eindeutigen) Schlüssel.
 	UpdateRow(t *TableInfo, keyCols, keyVals []string, set map[string]any) (Stmt, error)
+	// UpdateRowIf ändert genau eine Zeile wie UpdateRow, aber nur, solange die Spalten aus
+	// expect noch die gelesenen Werte tragen (Werte wie gelesen, nil = NULL). Trifft der
+	// Befehl keine Zeile, ist sie verschwunden oder inzwischen geändert (Rückmeldung).
+	UpdateRowIf(t *TableInfo, keyCols, keyVals []string, set, expect map[string]any) (Stmt, error)
+	// StoredForm liest für die Zeile mit diesem Schlüssel, wie ihre Spalten die Werte aus
+	// vals ablegen würden (Typ, Länge, Zeichensatz der Spalte) – ohne etwas zu ändern.
+	StoredForm(t *TableInfo, keyCols, keyVals []string, vals map[string]any) (Stmt, error)
 	// InsertChild hängt eine Zeile an die Nebentabelle (nie an die Quelltabelle).
 	InsertChild(source, child *TableInfo, values map[string]any) (Stmt, error)
 	// SelectComments liest die Kommentare einer Seite (Entwurf 3.7): EINE

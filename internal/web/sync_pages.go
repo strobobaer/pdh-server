@@ -490,6 +490,7 @@ type SyncProfileData struct {
 	Target                 *SyncTargetView
 	Maps                   *SyncMapsView
 	Comments               *SyncCommentsView // Reiter „Kommentare“ (0.82.101)
+	Feedback               *SyncFeedbackView // Reiter „Rückmeldung“ (0.82.109)
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
 	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)
@@ -624,7 +625,7 @@ func (h *Handler) syncBase(r *http.Request, title string) BaseData {
 }
 
 // syncTabs: Schritte des Cockpits; unbekannt = Quelle.
-var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "comments": true, "test": true, "ops": true}
+var syncTabs = map[string]bool{"source": true, "target": true, "maps": true, "comments": true, "feedback": true, "test": true, "ops": true}
 
 // syncProfileData baut die Daten des Cockpits für einen Schritt. Die
 // Aktionen der Schritte Test und Betrieb ergänzen ihr Ergebnis und rendern
@@ -652,7 +653,7 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 	var tables []extsync.TableInfo
 	var dialect extsync.Dialect
 	var rd syncReader
-	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps" || d.Tab == "comments") {
+	if d.CanEdit && (d.Tab == "source" || d.Tab == "target" || d.Tab == "maps" || d.Tab == "comments" || d.Tab == "feedback") {
 		var cfg map[string]string
 		var closeFn func()
 		var err error
@@ -708,6 +709,8 @@ func (h *Handler) syncProfileData(r *http.Request, p *extsync.Profile, tab strin
 		d.Maps.Kinds = h.syncMapKinds(ctx, r, p, d.CanEdit)
 	case "comments":
 		d.Comments = syncCommentsView(ctx, rd, p, table, tables, d.AllowWrite)
+	case "feedback":
+		d.Feedback = syncFeedbackView(p, table, d.AllowWrite)
 	case "test":
 		d.Test = h.syncTestView(ctx, p, maps, d.AllowWrite, d.CanEdit)
 	case "ops":

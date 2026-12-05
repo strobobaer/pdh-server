@@ -29,6 +29,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"pdh/internal/core/actionnote"
 	"pdh/internal/core/users"
 )
 
@@ -44,7 +45,7 @@ const terminalCompleteTTL = 5 * time.Minute
 
 // Herkunft in Klartext. „am Terminal gewählt“ heißt: Die Person hat sich nicht selbst angemeldet, sondern wurde am
 // Terminal gewählt – das steht so in Verlauf, Maßnahmen und Zeiteinträgen.
-var vorgViaLabel = map[string]string{vorgViaGewaehlt: "am Terminal gewählt, nicht selbst angemeldet", vorgViaKarte: "mit Karte"}
+var vorgViaLabel = map[string]string{vorgViaGewaehlt: actionnote.ViaTerminal, vorgViaKarte: "mit Karte"}
 
 type vorgKind struct {
 	Type, Table, Label, Plural, Icon, Active, ViewPerm, EditPerm string

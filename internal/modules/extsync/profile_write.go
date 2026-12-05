@@ -211,9 +211,9 @@ func RetroFingerprint(p *Profile, lookups []Lookup, maps []FieldMap, targets map
 }
 
 // ProfileFingerprint: Prüfsumme über die Einrichtung eines Profils – Quelle, Ziel,
-// Regel, Filter, Vorgaben, Kommentartabelle, Abteilung und Verbindung, dazu
-// Nachschlagetabellen und Feldzuordnung (ohne Kennungen der Zeilen). Name,
-// Zustand, Testzeitpunkte und Laufdaten zählen nicht. Damit erkennt
+// Regel, Filter, Vorgaben, Kommentartabelle, Rückmeldung, Abteilung und Verbindung,
+// dazu Nachschlagetabellen und Feldzuordnung (ohne Kennungen der Zeilen). Zustand,
+// Testzeitpunkte, Laufdaten und FeedbackFrom zählen nicht. Damit erkennt
 // WriteProfile (ExpectFingerprint), dass jemand seit dem Lesen etwas geändert hat.
 func ProfileFingerprint(p *Profile, lookups []Lookup, maps []FieldMap) string {
 	type lk struct {
@@ -241,6 +241,7 @@ func ProfileFingerprint(p *Profile, lookups []Lookup, maps []FieldMap) string {
 		Defaults                    map[string]string
 		Comments                    *CommentTable
 		CommentRules                []CommentRule `json:",omitempty"`
+		Feedback                    *Feedback     `json:",omitempty"` // nie gespeichert: weggelassen
 		TimeZone                    string
 		Name                        string
 		Interval, MaxNew            int
@@ -249,7 +250,7 @@ func ProfileFingerprint(p *Profile, lookups []Lookup, maps []FieldMap) string {
 	}{Conn: p.ConnectionID, Target: p.TargetType, RowCol: p.RowTargetColumn, RowVal: p.RowTargetFaultValue,
 		Rule: p.RowRule, Rules: p.RowRules, RowDefault: p.RowDefault, Template: p.Template, Schema: p.SourceSchema, Table: p.SourceTable, Keys: p.KeyColumns,
 		Change: p.ChangeColumn, ChangeKind: p.ChangeKind, Created: p.CreatedColumn, Filter: p.FilterSQL,
-		Window: p.WindowDays, Comments: p.CommentTable, CommentRules: p.CommentRules, TimeZone: p.TimeZone,
+		Window: p.WindowDays, Comments: p.SavedCommentTable(), CommentRules: p.CommentRules, Feedback: p.Feedback.normalized(), TimeZone: p.TimeZone,
 		Name: p.Name, Interval: p.IntervalMinutes, MaxNew: p.MaxNew}
 	if p.DepartmentID != nil {
 		v.Dept = *p.DepartmentID
