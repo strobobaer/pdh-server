@@ -10,6 +10,18 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.116] – 2026-12-06
+
+### Geändert
+- Störung, Ticket, Stillstand und Rüsten am Anlagenterminal laufen als Assistent auf einem Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen; mit „Zurück“ gehst du einen Schritt zurück und deine Eingaben bleiben.
+- Beim Wechsel der Karte lädt das Terminal die Seite nicht mehr neu, deine Eingaben bleiben stehen.
+- 20 Sekunden vor der Rückkehr zur Startseite fragt das Terminal „Noch da?“.
+- Rüstzeit nachtragen geht im Assistenten mit fester Auswahl für Beginn und Dauer; die alte Seite nimmt nur noch Werte aus diesen Listen an.
+- Am Schritt Rüsttaste stehen die Rüsttasten zuerst, „Nachtragen“ danach.
+
+### Behoben
+- Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
+- „Nochmal“ nach einer Netzstörung meldet nichts doppelt.
 ## [0.82.112] – 2026-12-05
 
 ### Neu
