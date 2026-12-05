@@ -10,7 +10,7 @@ import (
 	"pdh/internal/core/archive"
 )
 
-// Rückmeldung ins Fremdsystem (0.82.107), hereinkommende Seite: Was das PDH zurückgemeldet
+// Rückmeldung ins Fremdsystem (0.82.109), hereinkommende Seite: Was das PDH zurückgemeldet
 // hat oder noch zurückmelden will, kommt nicht als Änderung zurück.
 //
 //   - Wartet das Beenden oder Wiederöffnen einer Person noch, gilt der Stand des PDH: Status

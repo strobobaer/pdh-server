@@ -2,6 +2,7 @@ package extsync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -10,7 +11,7 @@ import (
 	"time"
 )
 
-// Rückmeldung ins Fremdsystem (0.82.107): die Einträge „close“ und „reopen“ der
+// Rückmeldung ins Fremdsystem (0.82.109): die Einträge „close“ und „reopen“ der
 // Warteliste und das Zurückhalten von Maßnahmen. Was geschrieben wird, entscheiden
 // allein PlanClose und PlanReopen; die Regeln des Ausgangs (outbound.go) gelten auch hier.
 //
@@ -19,9 +20,18 @@ import (
 // Versuch dazwischen ab, erkennt der nächste die Zeile als eigene und holt nur das
 // Festhalten nach. Maßgeblich ist immer der Vorgang, wie er jetzt ist: Mehrere Wechsel,
 // die vor dem ersten Versuch liegen, führen zu einem Befehl und einem Lösungskommentar.
+//
+// Geschrieben wird immer bedingt (Dialect.UpdateRowIf): nur, solange die Spalten der
+// Rückmeldung noch die gelesenen Werte tragen. Ändert dort jemand die Meldung zwischen Lesen
+// und Schreiben, trifft der Befehl keine Zeile; der Stand wird zurückgesetzt und die Zeile
+// sofort neu bewertet – wie eine, die im Fremdsystem nachbearbeitet wurde.
 
 // resolvingText steht im Lösungskommentar, wenn der Vorgang keinen Lösungstext hat.
 const resolvingText = "Im PDH erledigt"
+
+// feedbackChanged: Die Meldung wurde zweimal hintereinander zwischen Lesen und Schreiben
+// geändert; der Eintrag wird später wiederholt.
+const feedbackChanged = "Rückmeldung: Die Meldung wurde im Fremdsystem gerade geändert – der nächste Versuch prüft neu"
 
 // feedbackClose meldet das Beenden des Vorgangs an die Fremdzeile.
 func (o *Outbound) feedbackClose(ctx context.Context, item OutboxItem, link *Link, p *Profile, f Foreign, d Dialect, kv []string, allowWrite bool) (OutResult, error) {
@@ -46,106 +56,258 @@ func (o *Outbound) feedbackClose(ctx context.Context, item OutboxItem, link *Lin
 		// was ein abgebrochener Versuch vielleicht schon geschrieben hat.
 		return o.withoutClose(ctx, item, link, "")
 	}
+	if staleClose(item, rec) {
+		return o.staleClose(ctx, item, link, p, f, d, kv)
+	}
 	if !allowWrite {
 		return OutResult{}, ErrWriteNotAllowed
 	}
+	for try := 0; ; try++ {
+		res, again, err := o.closeOnce(ctx, item, link, p, f, d, kv, rec)
+		if err != nil || !again {
+			return res, err
+		}
+		if try > 0 {
+			return OutResult{}, errors.New(feedbackChanged)
+		}
+	}
+}
+
+// closeOnce ist ein Durchgang des Beendens. again = true: Die Meldung wurde zwischen Lesen
+// und Schreiben im Fremdsystem geändert, nichts ist geschrieben und der Stand wie vorher –
+// ein neuer Durchgang bewertet die Zeile neu.
+func (o *Outbound) closeOnce(ctx context.Context, item OutboxItem, link *Link, p *Profile, f Foreign, d Dialect, kv []string, rec FeedbackRecord) (res OutResult, again bool, err error) {
 	t, sel, row, err := o.feedbackRow(ctx, p, f, d, kv)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	if row == nil {
-		return o.rowGone(ctx, link, p)
+		res, err = o.rowGone(ctx, link, p)
+		return res, false, err
 	}
 	loc, err := p.ForeignLocation(o.loc())
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	plan, err := PlanClose(p.Feedback, t, d, row, rec, link.CloseState, loc)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	if plan.Skip != "" {
-		return o.closeSkipped(ctx, item, link, rec, plan)
+		res, err = o.closeSkipped(ctx, item, link, rec, plan)
+		return res, false, err
 	}
 	// Vor dem Befehl geladen: Danach soll nichts mehr scheitern, was nicht muss.
 	fieldMaps, err := o.Store.ListMaps(ctx, p.ID)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	pdhNow, err := o.pdhValues(ctx, link, p)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	if isOpen(linkRefType(link, p), pdhNow) {
 		pdhNow = nil // gerade wieder geöffnet, das steht auch schon in der Warteliste
 	}
-	st := CloseState{Values: plan.Text, EndOwn: plan.EndOwn, ItemID: item.ID}
+	comment := resolvingComment(p, rec)
+	st := CloseState{Values: plan.Text, EndOwn: plan.EndOwn, ItemID: item.ID, Comment: comment}
 	var cols []string
 	if plan.Own {
 		// Set und Text sind leer: FinishClose behält die Werte des ersten Versuchs.
 		cols = slices.Collect(maps.Keys(link.CloseState.Values))
 	} else {
 		cols = slices.Collect(maps.Keys(plan.Set))
-		res, ok, err := o.writeClose(ctx, link, p, f, d, t, kv, st, plan.Set)
-		if err != nil || !ok {
-			return res, err
+		if err := o.storedForms(ctx, p, f, d, t, kv, plan); err != nil {
+			return OutResult{}, false, err
 		}
-		row = o.readBack(ctx, p.Feedback, f, t, sel, row, plan.Set)
-		for _, c := range cols {
-			st.Values[c] = foreignText(row[c])
+		upd, err := d.UpdateRowIf(t, p.KeyColumns, kv, plan.Set, expectedValues(p.Feedback, row))
+		if err != nil {
+			return OutResult{}, false, err
+		}
+		res, written, changed, err := o.writeClose(ctx, link, p, f, d, kv, st, upd)
+		if err != nil || !written {
+			return res, changed, err
+		}
+		if back, ok := o.readBack(ctx, p.Feedback, f, t, sel); ok {
+			row = back
+			for _, c := range cols {
+				st.Values[c] = foreignText(row[c])
+			}
+		} else {
+			// Nicht zurückgelesen: Es gilt, was die Spalten laut StoredForm ablegen (st.Values).
+			row = maps.Clone(row)
+			maps.Copy(row, plan.Set)
 		}
 	}
+	return o.finishClose(ctx, link, p, t, d, row, cols, loc, fieldMaps, pdhNow, st, comment)
+}
+
+// finishClose hält das Beenden fest, sobald es im Fremdsystem steht (row: die Zeile danach,
+// cols: die geschriebenen Spalten).
+func (o *Outbound) finishClose(ctx context.Context, link *Link, p *Profile, t *TableInfo, d Dialect, row map[string]any, cols []string, loc *time.Location, fieldMaps []FieldMap, pdhNow map[string]string, st CloseState, comment *CommentPayload) (OutResult, bool, error) {
 	// Ab hier steht es im Fremdsystem: Ein Halt des PDH soll das Festhalten nicht treffen.
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentInsertTimeout)
 	defer cancel()
 	seen, written := agreedValues(writtenBack(t, d, fieldMaps, Fields(linkRefType(link, p)), row, cols, loc, p.Defaults), pdhNow)
-	if err := o.Store.FinishClose(fctx, link.ID, st, seen, written, resolvingComment(p, rec)); err != nil {
-		return OutResult{}, err
-	}
-	return OutResult{Done: true, Written: len(cols)}, nil
-}
-
-// writeClose merkt den Stand „sending“ und führt die Änderung aus. ok = false ohne
-// Fehler: Die Zeile ist inzwischen verschwunden oder der Eintrag schon festgehalten; res
-// ist das Ergebnis des Eintrags.
-func (o *Outbound) writeClose(ctx context.Context, link *Link, p *Profile, f Foreign, d Dialect, t *TableInfo, kv []string, st CloseState, set map[string]any) (res OutResult, ok bool, err error) {
-	upd, err := d.UpdateRow(t, p.KeyColumns, kv, set)
-	if err != nil {
+	if err := o.Store.FinishClose(fctx, link.ID, st, seen, written, comment); err != nil {
 		return OutResult{}, false, err
 	}
+	return OutResult{Done: true, Written: len(cols)}, false, nil
+}
+
+// staleClose: Der Eintrag gehört zu einem früheren Abschluss – der Vorgang wurde inzwischen
+// wieder geöffnet und neu beendet, das spätere Beenden steht selbst in der Warteliste. Er
+// schreibt nichts Neues. Hing sein eigener Versuch („sending“), wird nur nachgesehen: Steht die
+// Zeile dort wie geschrieben, wird das Beenden mit dem Lösungskommentar DIESES Abschlusses
+// festgehalten, sonst der Stand vergessen. Seine zurückgehaltenen Maßnahmen gehen an das
+// spätere Beenden über (supersedeClose), ohne ein solches als gewöhnliche Kommentare.
+func (o *Outbound) staleClose(ctx context.Context, item OutboxItem, link *Link, p *Profile, f Foreign, d Dialect, kv []string) (OutResult, error) {
+	if st := link.CloseState; st != nil && st.Phase == closeSending && st.ItemID == item.ID {
+		t, _, row, err := o.feedbackRow(ctx, p, f, d, kv)
+		if err != nil {
+			return OutResult{}, err
+		}
+		if row == nil {
+			return o.rowGone(ctx, link, p)
+		}
+		if ownRow(t, row, st) {
+			loc, err := p.ForeignLocation(o.loc())
+			if err != nil {
+				return OutResult{}, err
+			}
+			fieldMaps, err := o.Store.ListMaps(ctx, p.ID)
+			if err != nil {
+				return OutResult{}, err
+			}
+			pdhNow, err := o.pdhValues(ctx, link, p)
+			if err != nil {
+				return OutResult{}, err
+			}
+			cols := slices.Collect(maps.Keys(st.Values))
+			res, _, err := o.finishClose(ctx, link, p, t, d, row, cols, loc, fieldMaps, pdhNow, CloseState{ItemID: item.ID}, st.Comment)
+			return res, err
+		}
+		if err := o.Store.ClearClose(ctx, link.ID); err != nil {
+			return OutResult{}, err
+		}
+	}
+	ok, err := o.Store.supersedeClose(ctx, item.ID)
+	if err != nil {
+		return OutResult{}, err
+	}
+	if !ok {
+		return o.withoutClose(ctx, item, link, "")
+	}
+	return done("")
+}
+
+// staleClose sagt, ob der Eintrag einen anderen Abschluss meldet als den jetzigen: Der
+// Auslöser legt in payload.closed_seen_at ab, wann der Vorgang dafür erledigt wurde. Ohne
+// Angabe gilt der Eintrag.
+func staleClose(item OutboxItem, rec FeedbackRecord) bool {
+	var pl struct {
+		ClosedSeenAt *time.Time `json:"closed_seen_at"`
+	}
+	if json.Unmarshal(item.Payload, &pl) != nil || pl.ClosedSeenAt == nil {
+		return false
+	}
+	return !pl.ClosedSeenAt.Equal(rec.Seen)
+}
+
+// expectedValues: die gelesenen Werte der Spalten der Rückmeldung, für das bedingte Schreiben.
+func expectedValues(fb *Feedback, row map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, c := range fb.Columns() {
+		out[c] = row[c]
+	}
+	return out
+}
+
+// storedForms setzt in plan.Text die Werte der Textspalten so, wie die Fremdspalte sie
+// ablegt (Dialect.StoredForm): Eine Spalte ohne Unicode verändert etwa einen Namen. Daran
+// erkennt der nächste Versuch die Zeile als eigene, auch wenn nach einem Abbruch das
+// Zurücklesen fehlt. Ist die Zeile verschwunden, bleibt alles (das Schreiben merkt es).
+func (o *Outbound) storedForms(ctx context.Context, p *Profile, f Foreign, d Dialect, t *TableInfo, kv []string, plan ClosePlan) error {
+	vals := map[string]any{}
+	for col, v := range plan.Set {
+		c, ok := findColumn(t, col)
+		if _, text := v.(string); ok && text && isTextColumn(c) && !isLongText(c) {
+			vals[col] = v
+		}
+	}
+	if len(vals) == 0 {
+		return nil
+	}
+	st, err := d.StoredForm(t, p.KeyColumns, kv, vals)
+	if err != nil {
+		return err
+	}
+	rows, err := f.Query(ctx, st)
+	if err != nil {
+		return fmt.Errorf("Fremddatenbank lesen: %w", err)
+	}
+	if len(rows) > 0 {
+		for col := range vals {
+			plan.Text[col] = foreignText(rows[0][col])
+		}
+	}
+	return nil
+}
+
+// isLongText: text und ntext lassen sich nicht vergleichen.
+func isLongText(c *Column) bool {
+	return strings.EqualFold(c.Type, "text") || strings.EqualFold(c.Type, "ntext")
+}
+
+// writeClose merkt den Stand „sending“ und führt die bedingte Änderung upd aus. written =
+// false ohne Fehler: res ist das Ergebnis des Eintrags (die Zeile ist verschwunden oder der
+// Eintrag schon festgehalten), oder changed = true – die Zeile wurde inzwischen geändert, der
+// Stand vor BeginClose ist wiederhergestellt.
+func (o *Outbound) writeClose(ctx context.Context, link *Link, p *Profile, f Foreign, d Dialect, kv []string, st CloseState, upd Stmt) (res OutResult, written, changed bool, err error) {
 	if err := ctx.Err(); err != nil {
-		return OutResult{}, false, err // abgebrochen: nichts gemerkt, nichts gesendet
+		return OutResult{}, false, false, err // abgebrochen: nichts gemerkt, nichts gesendet
 	}
 	began, err := o.Store.BeginClose(ctx, link.ID, st)
 	if err != nil {
-		return OutResult{}, false, err
+		return OutResult{}, false, false, err
 	}
 	if !began {
-		return OutResult{Done: true}, false, nil
+		return OutResult{Done: true}, false, false, nil
 	}
 	n, err := execFeedback(ctx, f, upd)
 	if err != nil && uncertainExec(err) {
 		// Vielleicht geschrieben: „sending“ bleibt, der nächste Versuch sieht nach.
-		return OutResult{}, false, fmt.Errorf("Fremddatenbank schreiben: %w", err)
+		return OutResult{}, false, false, fmt.Errorf("Fremddatenbank schreiben: %w", err)
 	}
-	if err != nil || n == 0 {
+	if err != nil {
 		// Sicher nichts geschrieben: Sonst hielte der nächste Versuch fremde Werte für eigene.
-		cerr := o.Store.ClearClose(context.WithoutCancel(ctx), link.ID)
-		switch {
-		case err != nil && cerr != nil:
-			return OutResult{}, false, fmt.Errorf("Fremddatenbank schreiben: %w (Stand nicht zurückgesetzt: %v)", err, cerr)
-		case cerr != nil:
-			return OutResult{}, false, cerr
-		case err != nil:
-			return OutResult{}, false, fmt.Errorf("Fremddatenbank schreiben: %w", err)
+		if cerr := o.Store.ResetClose(context.WithoutCancel(ctx), link.ID, st.ItemID, link.CloseState); cerr != nil {
+			return OutResult{}, false, false, fmt.Errorf("Fremddatenbank schreiben: %w (Stand nicht zurückgesetzt: %v)", err, cerr)
+		}
+		return OutResult{}, false, false, fmt.Errorf("Fremddatenbank schreiben: %w", err)
+	}
+	if n == 0 {
+		// Nichts geschrieben: verschwunden oder inzwischen geändert.
+		if err := o.Store.ResetClose(context.WithoutCancel(ctx), link.ID, st.ItemID, link.CloseState); err != nil {
+			return OutResult{}, false, false, err
+		}
+		gone, err := o.rowMissing(ctx, p, f, d, kv)
+		if err != nil || !gone {
+			return OutResult{}, false, err == nil, err
 		}
 		res, err = o.rowGone(ctx, link, p)
-		return res, false, err
+		return res, false, false, err
 	}
 	if err := o.hook("written"); err != nil {
-		return OutResult{}, false, err
+		return OutResult{}, false, false, err
 	}
-	return OutResult{}, true, nil
+	return OutResult{}, true, false, nil
+}
+
+// rowMissing liest nach einem Befehl ohne getroffene Zeile, ob es die Fremdzeile noch gibt.
+func (o *Outbound) rowMissing(ctx context.Context, p *Profile, f Foreign, d Dialect, kv []string) (bool, error) {
+	_, _, row, err := o.feedbackRow(ctx, p, f, d, kv)
+	return err == nil && row == nil, err
 }
 
 // closeSkipped: An der Fremdzeile ist nichts zu tun (Bedingung trifft nicht zu oder dort
@@ -201,48 +363,68 @@ func (o *Outbound) feedbackReopen(ctx context.Context, item OutboxItem, link *Li
 	if !allowWrite {
 		return OutResult{}, ErrWriteNotAllowed
 	}
+	for try := 0; ; try++ {
+		res, again, err := o.reopenOnce(ctx, link, p, f, d, kv)
+		if err != nil || !again {
+			return res, err
+		}
+		if try > 0 {
+			return OutResult{}, errors.New(feedbackChanged)
+		}
+	}
+}
+
+// reopenOnce ist ein Durchgang des Wiederöffnens; again wie bei closeOnce.
+func (o *Outbound) reopenOnce(ctx context.Context, link *Link, p *Profile, f Foreign, d Dialect, kv []string) (res OutResult, again bool, err error) {
 	t, _, row, err := o.feedbackRow(ctx, p, f, d, kv)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	if row == nil {
-		return o.rowGone(ctx, link, p)
+		res, err = o.rowGone(ctx, link, p)
+		return res, false, err
 	}
 	set, err := PlanReopen(p.Feedback, t, d, row, link.CloseState)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	// Vor dem Befehl geladen: Danach soll nichts mehr scheitern, was nicht muss.
 	loc, err := p.ForeignLocation(o.loc())
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	fieldMaps, err := o.Store.ListMaps(ctx, p.ID)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	pdhNow, err := o.pdhValues(ctx, link, p)
 	if err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
 	if len(set) > 0 {
-		upd, err := d.UpdateRow(t, p.KeyColumns, kv, set)
+		upd, err := d.UpdateRowIf(t, p.KeyColumns, kv, set, expectedValues(p.Feedback, row))
 		if err != nil {
-			return OutResult{}, err
+			return OutResult{}, false, err
 		}
 		if err := ctx.Err(); err != nil {
-			return OutResult{}, err
+			return OutResult{}, false, err
 		}
 		n, err := execFeedback(ctx, f, upd)
 		if err != nil {
-			return OutResult{}, fmt.Errorf("Fremddatenbank schreiben: %w", err)
+			return OutResult{}, false, fmt.Errorf("Fremddatenbank schreiben: %w", err)
 		}
 		if n == 0 {
-			return o.rowGone(ctx, link, p)
+			// Verschwunden oder inzwischen geändert: dann neu bewerten.
+			gone, err := o.rowMissing(ctx, p, f, d, kv)
+			if err != nil || !gone {
+				return OutResult{}, err == nil, err
+			}
+			res, err = o.rowGone(ctx, link, p)
+			return res, false, err
 		}
 		// Bricht es hier ab, findet der nächste Versuch die Zeile schon offen und räumt nur auf.
 		if err := o.hook("written"); err != nil {
-			return OutResult{}, err
+			return OutResult{}, false, err
 		}
 	}
 	row = maps.Clone(row)
@@ -256,9 +438,9 @@ func (o *Outbound) feedbackReopen(ctx context.Context, item OutboxItem, link *Li
 	seen, written := agreedValues(vals, pdhNow)
 	maps.DeleteFunc(written, func(k, v string) bool { return v == seen[k] })
 	if err := o.Store.FinishReopen(context.WithoutCancel(ctx), link.ID, fields, seen, written); err != nil {
-		return OutResult{}, err
+		return OutResult{}, false, err
 	}
-	return OutResult{Done: true, Written: len(set)}, nil
+	return OutResult{Done: true, Written: len(set)}, false, nil
 }
 
 // pdhValues liest den Vorgang der Verknüpfung, wie ihn der hereinkommende Lauf sieht.
@@ -333,23 +515,20 @@ func execFeedback(ctx context.Context, f Foreign, st Stmt) (int64, error) {
 	return f.Exec(ectx, st)
 }
 
-// readBack liest die Zeile nach dem Schreiben noch einmal: Eine Spalte ohne Unicode gibt
-// einen Namen verändert zurück, und nur daran ist die Zeile später als eigene zu erkennen.
-// Gelingt das Lesen nicht, gilt die Zeile mit den geschriebenen Werten – das Beenden ist
-// geschehen und soll daran nicht scheitern. Ebenso, wenn „Erledigt“ nicht mehr unser Wert
-// ist: Dann hat dort schon jemand weitergearbeitet, und seine Angaben sind keine eigenen.
-func (o *Outbound) readBack(ctx context.Context, fb *Feedback, f Foreign, t *TableInfo, sel Stmt, row, set map[string]any) map[string]any {
+// readBack liest die Zeile nach dem Schreiben noch einmal, so wie das Fremdsystem sie
+// abgelegt hat. ok = false: Das Lesen gelang nicht, oder „Erledigt“ ist nicht mehr unser Wert
+// (dort hat schon jemand weitergearbeitet, seine Angaben sind keine eigenen) – dann gilt, was
+// die Spalten laut StoredForm ablegen. Das Beenden ist geschehen und soll daran nicht scheitern.
+func (o *Outbound) readBack(ctx context.Context, fb *Feedback, f Foreign, t *TableInfo, sel Stmt) (map[string]any, bool) {
 	rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), commentInsertTimeout)
 	defer cancel()
 	if rows, err := f.Query(rctx, sel); err == nil && len(rows) > 0 {
 		c, ok := findColumn(t, fb.DoneColumn)
 		if !ok || cellIs(c, rows[0][fb.DoneColumn], fb.DoneValue) {
-			return rows[0]
+			return rows[0], true
 		}
 	}
-	out := maps.Clone(row)
-	maps.Copy(out, set)
-	return out
+	return nil, false
 }
 
 // writtenBack: Status und „Beendet am“ (closeFields), soweit sie aus den geschriebenen

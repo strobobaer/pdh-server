@@ -11,7 +11,7 @@ import (
 	"pdh/internal/core/actionnote"
 )
 
-// Rückmeldung ins Fremdsystem (0.82.107): Angaben am Profil und ihre Prüfung.
+// Rückmeldung ins Fremdsystem (0.82.109): Angaben am Profil und ihre Prüfung.
 
 // feedbackInfo: Meldungstabelle wie im Betrieb – Ja/Nein „Resolved“, Text
 // „ResolvedBy“, Zeit „FaultEnd“, Bedingung „NeedsResolvement“.
@@ -244,6 +244,7 @@ func TestCheckCommentTableFeedbackColumn(t *testing.T) {
 		"LsgLfd":       "Kommentare: Spalte ‚LsgLfd‘ für ‚Lösung‘ ist Schlüssel, berechnet oder Identität",
 	} {
 		p := setupProfile()
+		p.Feedback = &Feedback{} // die Spalte gehört zum Schritt „Rückmeldung“ (B1)
 		p.CommentTable = setupComments()
 		p.CommentTable.ResolvingColumn = col
 		var got []string
@@ -345,9 +346,16 @@ func TestFeedbackFingerprint(t *testing.T) {
 	if fp(p) != plain {
 		t.Error("FeedbackFrom darf nicht eingehen")
 	}
+	// Ohne gespeicherte Rückmeldung zählt die Spalte für „Lösung“ nicht (B1), mit ihr schon.
 	p.CommentTable.ResolvingColumn = "IstLsg"
-	if fp(p) == plain {
-		t.Error("Spalte für Lösung ändert den Fingerabdruck nicht")
+	if fp(p) != plain {
+		t.Error("Spalte für Lösung ändert ohne Rückmeldung den Fingerabdruck")
+	}
+	p.Feedback = &Feedback{}
+	withFb := fp(p)
+	p.CommentTable.ResolvingColumn = ""
+	if fp(p) == withFb {
+		t.Error("Spalte für Lösung ändert mit Rückmeldung den Fingerabdruck nicht")
 	}
 
 	p = base()

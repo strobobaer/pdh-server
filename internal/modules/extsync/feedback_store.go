@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Rückmeldung ins Fremdsystem (0.82.107): was dafür in der eigenen Datenbank gelesen
+// Rückmeldung ins Fremdsystem (0.82.109): was dafür in der eigenen Datenbank gelesen
 // und gemerkt wird. Der Ablauf steht in feedback_out.go.
 
 // Stand der Rückmeldung an der Verknüpfung (CloseState.Phase).
@@ -86,7 +86,7 @@ func (s *Store) FeedbackRecord(ctx context.Context, refType, id, systemUser stri
 	if seen == nil {
 		return rec, nil
 	}
-	rec.Closed, rec.ClosedAt = true, *seen
+	rec.Closed, rec.Seen, rec.ClosedAt = true, *seen, *seen
 	if at != nil {
 		rec.ClosedAt = *at
 	}
@@ -161,7 +161,7 @@ func (s *Store) FinishClose(ctx context.Context, linkID string, st CloseState, s
 			st.Values, st.EndOwn = cur.Values, cur.EndOwn
 		}
 	}
-	st.Phase = closeWritten
+	st.Phase, st.Comment = closeWritten, nil
 	b, err := json.Marshal(st)
 	if err != nil {
 		return fail(err)
@@ -208,6 +208,36 @@ func (s *Store) ClearClose(ctx context.Context, linkID string) error {
 	return s.execLink(ctx, "rückmeldung zurücksetzen", `UPDATE sync_links SET close_state = NULL, updated_at = now() WHERE id = $1`, linkID)
 }
 
+// ResetClose stellt nach einem Befehl, der sicher keine Zeile geändert hat, den Stand vor
+// BeginClose wieder her (prev nil = nie zurückgemeldet) – nur, solange der Stand noch der
+// „sending“ des Eintrags itemID ist.
+func (s *Store) ResetClose(ctx context.Context, linkID string, itemID int64, prev *CloseState) error {
+	var state any // NULL
+	if prev != nil {
+		b, err := json.Marshal(prev)
+		if err != nil {
+			return fmt.Errorf("abgleich: rückmeldung zurücksetzen: %w", err)
+		}
+		state = string(b)
+	}
+	return s.execLink(ctx, "rückmeldung zurücksetzen", `UPDATE sync_links SET close_state = $2::jsonb, updated_at = now() WHERE id = $1
+		AND close_state->>'phase' = $3 AND (close_state->>'item_id')::bigint = $4`, linkID, state, closeSending, itemID)
+}
+
+// supersedeClose: Der Eintrag itemID gehört zu einem früheren Abschluss, ein späteres Beenden
+// derselben Verknüpfung wartet noch. Er wird als „überholt“ gekennzeichnet; seine zurückgehaltenen
+// Maßnahmen gehören damit zum späteren Beenden (releaseActions). ok = false: Es wartet kein
+// späteres Beenden – dann gibt der Aufrufer die Maßnahmen selbst frei.
+func (s *Store) supersedeClose(ctx context.Context, itemID int64) (ok bool, err error) {
+	tag, err := s.db.Exec(ctx, `UPDATE sync_outbox o SET payload = o.payload || '{"superseded": true}'
+		WHERE o.id = $1 AND EXISTS (SELECT 1 FROM sync_outbox c WHERE c.link_id = o.link_id AND c.kind = 'close'
+		  AND c.id > o.id AND c.done_at IS NULL)`, itemID)
+	if err != nil {
+		return false, fmt.Errorf("abgleich: überholtes Beenden kennzeichnen: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
 // HasOpenFeedback nennt die Verknüpfungen, deren Beenden oder Wiederöffnen noch auf den
 // Weg ins Fremdsystem wartet. Der hereinkommende Lauf fragt nur für Zeilen, deren
 // Entscheidung Status oder Ende berührt (holdClose).
@@ -236,12 +266,15 @@ func (s *Store) HasOpenFeedback(ctx context.Context, linkIDs []string) (map[stri
 }
 
 // foldAction hält eine Maßnahme zurück, deren Text der Lösungskommentar mitbringt: nur
-// solange ein Beenden derselben Verknüpfung wartet und die Maßnahme noch nie (auch
-// nicht vielleicht) gesendet wurde.
+// solange das Beenden wartet, zu dem sie gehört, und die Maßnahme noch nie (auch nicht
+// vielleicht) gesendet wurde. Dazu gehört sie, wenn es das nächste Beenden NACH ihr in der
+// Warteliste ist (Kennung): Nur dessen Freigabe (releaseActions) findet sie wieder. Ein
+// Beenden vor ihr hält sie nie zurück.
 func (s *Store) foldAction(ctx context.Context, itemID int64) (bool, error) {
 	tag, err := s.db.Exec(ctx, `UPDATE sync_outbox o SET payload = o.payload || '{"folded": true}'
 		WHERE o.id = $1 AND o.done_at IS NULL AND o.sending_at IS NULL
-		  AND EXISTS (SELECT 1 FROM sync_outbox c WHERE c.link_id = o.link_id AND c.kind = 'close' AND c.done_at IS NULL)`, itemID)
+		  AND (SELECT c.done_at IS NULL FROM sync_outbox c WHERE c.link_id = o.link_id AND c.kind = 'close' AND c.id > o.id
+		       ORDER BY c.id LIMIT 1) IS TRUE`, itemID)
 	if err != nil {
 		return false, fmt.Errorf("abgleich: maßnahme zurückhalten: %w", err)
 	}
@@ -266,7 +299,8 @@ func (s *Store) actionSent(ctx context.Context, itemID int64, text string) (bool
 
 // releaseActions stellt die zu diesem Beenden zurückgehaltenen Maßnahmen wieder ein, die
 // der Lösungskommentar mit dem Text resolving nicht enthält ("" = es gibt keinen), als
-// gewöhnliche Kommentare. Zu diesem Beenden gehören die Einträge seit dem vorigen. Ohne die
+// gewöhnliche Kommentare. Zu diesem Beenden gehören die Einträge seit dem vorigen, das nicht
+// überholt ist (supersedeClose: dessen Maßnahmen gehören zum späteren Beenden). Ohne die
 // Angabe „Maßnahme“ werden sie nicht noch einmal zurückgehalten; eine Wiederholung findet
 // nichts mehr. Sind Maßnahmen inzwischen ausgeschaltet, bleibt alles, wie es ist.
 func (s *Store) releaseActions(ctx context.Context, q dbConn, linkID string, closeID int64, resolving string) error {
@@ -276,7 +310,8 @@ func (s *Store) releaseActions(ctx context.Context, q dbConn, linkID string, clo
 	rows, err := q.Query(ctx, `SELECT o.id, COALESCE(o.payload->>'text', '') FROM sync_outbox o
 		JOIN sync_links l ON l.id = o.link_id JOIN sync_profiles p ON p.id = l.profile_id AND p.feedback->>'actions' = 'true'
 		WHERE o.link_id = $1::uuid AND o.kind = 'comment' AND o.payload->>'folded' = 'true' AND o.done_at IS NOT NULL AND o.sending_at IS NULL
-		  AND o.id < $2 AND o.id > COALESCE((SELECT max(c.id) FROM sync_outbox c WHERE c.link_id = $1::uuid AND c.kind = 'close' AND c.id < $2), 0)`,
+		  AND o.id < $2 AND o.id > COALESCE((SELECT max(c.id) FROM sync_outbox c WHERE c.link_id = $1::uuid AND c.kind = 'close' AND c.id < $2
+		      AND c.payload->>'superseded' IS DISTINCT FROM 'true'), 0)`,
 		linkID, closeID)
 	if err != nil {
 		return fail(err)

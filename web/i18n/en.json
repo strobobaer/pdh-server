@@ -2166,7 +2166,7 @@
  "Rückmeldung": "Feedback",
  "eine Tabelle. Danach legst du hier die Rückmeldung fest.": "a table. Then set up the feedback here.",
  "Eingeschaltet – gilt für Vorgänge, die ab dem Einschalten im PDH erledigt werden.": "On – applies to records completed in PDH from the moment it was switched on.",
- "Ausgeschaltet – nichts geht ins Fremdsystem zurück.": "Off – nothing is sent back to the external system.",
+ "Ausgeschaltet – keine Rückmeldung: Beenden und Maßnahmen gehen nicht ins Fremdsystem. Ausgehende Felder und Kommentare gelten weiter wie festgelegt.": "Off – no feedback: completing and actions are not sent to the external system. Outgoing fields and comments still apply as configured.",
  "Vorschlag aus den Spalten des Fremdsystems – gilt erst nach dem Speichern.": "Suggestion from the columns of the external system – takes effect only after saving.",
  "Noch nicht gespeichert – die Vorbelegung gilt erst nach dem Speichern.": "Not saved yet – the presets take effect only after saving.",
  "Wird ein verknüpfter Vorgang im PDH von einer Person erledigt, wird die Meldung im Fremdsystem beendet: eine Zeile über ihren Schlüssel, nie gelöscht. Was der Abgleich selbst setzt und was vor dem Einschalten erledigt wurde, geht nicht hinaus. Wird der Vorgang wieder geöffnet, wird die Meldung dort wieder offen.": "When a person completes a linked record in PDH, the report is closed in the external system: one row by its key, never deleted. Anything the sync sets itself and anything completed before switching on is not sent. If the record is reopened, the report is reopened there too.",
@@ -2190,7 +2190,7 @@
  "Rückmeldung speichern": "Save feedback",
  "Geänderte Rückmeldung setzt das Profil auf „Entwurf“; es muss danach neu getestet werden.": "Changing the feedback sets the profile to “Draft”; it must be tested again afterwards.",
  "Rückmeldung ausschalten": "Switch feedback off",
- "Die Angaben bleiben stehen.": "The settings are kept.",
+ "Die Angaben bleiben stehen. Das Profil ist danach ein Entwurf – bitte testen und scharf schalten.": "The settings are kept. The profile is then a draft – please test it and switch it live.",
  "Spalte für ‚Lösung‘ (freiwillig)": "Column for “resolution” (optional)",
  "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“.": "Yes/no column: when completing, the resolution text is sent with “yes”, all other comments with “no”.",
  "Rückmeldung (zurückgenommen):": "Feedback (rolled back):",
@@ -2199,5 +2199,8 @@
  "Wieder geöffnet": "Reopened",
  "Maßnahme": "Action",
  "Vorschlag:": "Suggestion:",
- "zum Übernehmen eintragen und speichern.": "enter it and save to use it."
+ "Gehört zur Rückmeldung: lässt sich festlegen, sobald der Schritt „Rückmeldung“ gespeichert ist.": "Part of the feedback: can be set once the “Feedback” step has been saved.",
+ "Gegenrichtung der Rückmeldung (zurückgenommen):": "Opposite direction of the feedback (rolled back):",
+ "z. B. 1": "e.g. 1",
+ "z. B. 0": "e.g. 0"
 }

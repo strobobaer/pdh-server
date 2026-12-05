@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Rückmeldung (0.82.107, Migration 253): Auslöser für Beenden, Wiederöffnen und
+// Rückmeldung (0.82.109, Migration 253): Auslöser für Beenden, Wiederöffnen und
 // Maßnahmen, dazu Speichern und Lesen der Angaben.
 
 // fbKind: je Art Tabelle und die Änderungen, die sie erledigen und wieder öffnen.
@@ -406,12 +406,13 @@ func TestFeedbackStore(t *testing.T) {
 	}
 
 	// Rundlauf samt Spalte für „Lösung“; das Profil wird wieder Entwurf.
+	// Die Spalte für „Lösung“ gilt erst mit gespeicherter Rückmeldung (B1).
 	p.CommentTable = setupComments()
-	p.CommentTable.ResolvingColumn = "IstLsg"
 	p = save(p)
 	f.arm(t, p.ID)
 	p = reload(p)
 	p.Feedback = fullFeedback()
+	p.CommentTable.ResolvingColumn = "IstLsg"
 	before := time.Now().Add(-time.Minute)
 	p = save(p)
 	if !reflect.DeepEqual(p.Feedback, fullFeedback()) || p.CommentTable.ResolvingColumn != "IstLsg" {

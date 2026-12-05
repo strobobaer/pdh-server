@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Kein Echo beim Hereinholen (0.82.107): hereinkommende Läufe nach und während einer
+// Kein Echo beim Hereinholen (0.82.109): hereinkommende Läufe nach und während einer
 // Rückmeldung, gegen den SQL Server des Labors (Aufbau: fbOut). Zugeordnet ist wie im
 // Betrieb: Resolved → Status, FaultEnd → „Beendet am“, Regel-Liste je Zielart.
 

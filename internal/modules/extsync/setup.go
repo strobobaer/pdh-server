@@ -268,7 +268,7 @@ func CheckMaps(d Dialect, t *TableInfo, comments *TableInfo, p *Profile, maps []
 		}
 	}
 	errs = append(errs, CheckCommentTable(t, comments, p, allowWrite)...)
-	// Rückmeldung (0.82.107): ohne gespeicherten Schritt keine Befunde.
+	// Rückmeldung (0.82.109): ohne gespeicherten Schritt keine Befunde.
 	errs = append(errs, checkFeedback(t, p, maps, allowWrite, false)...)
 	return errs
 }
@@ -285,7 +285,7 @@ func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite
 	if t == nil || p == nil {
 		return []RunError{{Message: "Aufbau der Tabelle ist nicht gelesen"}}
 	}
-	if ct := p.CommentTable; ct != nil {
+	if ct := p.EffectiveCommentTable(); ct != nil {
 		switch {
 		case !allowWrite:
 			bad("", "Kommentare: Schreiben ist an der Verbindung nicht erlaubt")
@@ -310,7 +310,7 @@ func CheckCommentTable(t *TableInfo, comments *TableInfo, p *Profile, allowWrite
 					bad("", "Kommentare: Spalte ‚%s‘ gibt es in ‚%s.%s‘ nicht", col, ct.Schema, ct.Table)
 				}
 			}
-			// Spalte für „Lösung“ (0.82.107): bekommt ja oder nein – nie eine Spalte,
+			// Spalte für „Lösung“ (0.82.109): bekommt ja oder nein – nie eine Spalte,
 			// in der schon etwas anderes steht (sonst zeigte der Verweis auf 0 oder 1).
 			if c, ok := findColumn(comments, ct.ResolvingColumn); ok {
 				if !isBitColumn(c) && !isNumberColumn(c) {

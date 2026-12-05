@@ -75,9 +75,11 @@ func TestSyncCommentsTab(t *testing.T) {
 		t.Fatalf("Zuordnungen haben die Kommentare verändert: %+v / %+v", p.CommentTable, p.CommentRules)
 	}
 
-	// Die Spalte für „Lösung“ (0.82.107) sendet das Formular nicht mit: Speichern
-	// mit derselben Kommentartabelle lässt sie stehen.
+	// Die Spalte für „Lösung“ (0.82.109) sendet ein älteres Formular nicht mit: Speichern
+	// mit derselben Kommentartabelle lässt sie stehen. Sie gilt nur mit gespeicherter
+	// Rückmeldung (auch ausgeschaltet).
 	p = syncGet(t, h, id)
+	p.Feedback = &extsync.Feedback{}
 	p.CommentTable.ResolvingColumn = "IstLsg"
 	if err := h.syncStore().SaveProfile(context.Background(), p, ""); err != nil {
 		t.Fatal(err)

@@ -16,7 +16,7 @@ import (
 	"pdh/internal/modules/tickets"
 )
 
-// Rückmeldung (0.82.107): Beenden, Wiederöffnen und Maßnahmen gegen den echten SQL
+// Rückmeldung (0.82.109): Beenden, Wiederöffnen und Maßnahmen gegen den echten SQL
 // Server des Labors (dbo.MeldungenRueck, dbo.MeldungRueckKommentare). Alles läuft in
 // einer Transaktion, die am Ende zurückgerollt wird (txForeign).
 
@@ -689,11 +689,14 @@ func TestFeedbackReadBack(t *testing.T) {
 	k := fbKinds[0]
 	id := f.linked(k, 1)
 	f.finish(k, id, "Motor getauscht")
-	f.fr.onQuery = func(rows []map[string]any) ([]map[string]any, error) {
-		if len(rows) > 0 && rows[0]["ResolvedBy"] == "Erika Muster" {
-			rows[0]["ResolvedBy"] = "Erika M?ster"
-		}
-		return rows, nil
+	// So legt eine Spalte ohne Unicode den Namen ab (die Laborspalte hat Unicode): Die Zeile
+	// trägt danach wirklich, was zurückgelesen wird – das Wiederöffnen schreibt bedingt.
+	f.fr.onExec = func(run func() (int64, error)) (int64, error) {
+		f.fr.onExec = nil
+		n, err := run()
+		_, uerr := f.fr.tx.ExecContext(context.Background(), `UPDATE dbo.MeldungenRueck SET ResolvedBy = N'Erika M?ster' WHERE Nr = 1`)
+		must(t, uerr)
+		return n, err
 	}
 	f.sent(true)
 	if st := f.linkOf(id).CloseState; st == nil || st.Values["ResolvedBy"] != "Erika M?ster" {
@@ -1027,8 +1030,9 @@ func TestFeedbackFoldedThenChanged(t *testing.T) {
 	f.sent(true)
 	f.wantComments(4, "erste Lösung wieder", "true|Erika Muster|"+motor, "false|Erika Muster|"+lager)
 
-	// Der Lösungskommentar des ersten Beendens enthält die zweite Maßnahme schon, dann wird
-	// wieder geöffnet, ehe sie an der Reihe ist: Sie geht nicht noch einmal hinaus.
+	// Zweiter Abschluss, ehe der erste hinaus ist, dann wird wieder geöffnet: Das erste Beenden
+	// ist überholt und schickt nicht den Text des zweiten (A5); das zweite kommt nach dem
+	// Wiederöffnen nicht mehr zum Zug. Die Maßnahme kommt genau einmal an – als Kommentar.
 	id = f.linked(k, 5)
 	f.finish(k, id, motor)
 	again(id, lager, lager)
@@ -1038,7 +1042,7 @@ func TestFeedbackFoldedThenChanged(t *testing.T) {
 	if got := f.rueck(5)[0]; got != "0" {
 		t.Error("Meldung 5 ist nicht wieder offen")
 	}
-	f.wantComments(5, "steht schon dort", "true|Erika Muster|"+lager)
+	f.wantComments(5, "genau einmal", "false|Erika Muster|"+lager)
 }
 
 // until bearbeitet Eintrag für Eintrag, bis die Verknüpfung einen mit cond hat.

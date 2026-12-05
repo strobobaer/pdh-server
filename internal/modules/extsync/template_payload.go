@@ -60,7 +60,7 @@ type TemplatePayload struct {
 	// CommentRules: Regeln auf Spalten der Kommentartabelle – Kommentar, Maßnahme
 	// oder Ursache (0.82.101); nur mit comment_table.
 	CommentRules []CommentRule `json:"comment_rules,omitempty"`
-	// Feedback: Schritt „Rückmeldung“ (0.82.107) mit denselben Schlüsseln wie am
+	// Feedback: Schritt „Rückmeldung“ (0.82.109) mit denselben Schlüsseln wie am
 	// Profil. Fehlt die Angabe (ältere Vorlage), bleibt die Rückmeldung des Profils,
 	// wie sie ist.
 	Feedback *Feedback `json:"feedback,omitempty"`
@@ -113,7 +113,7 @@ type TemplateCommentTable struct {
 	TextColumn   string `json:"text_column"`
 	AuthorColumn string `json:"author_column,omitempty"`
 	TimeColumn   string `json:"time_column,omitempty"`
-	// ResolvingColumn: Spalte für „Lösung“ (0.82.107). nil = ältere Vorlage ohne
+	// ResolvingColumn: Spalte für „Lösung“ (0.82.109). nil = ältere Vorlage ohne
 	// diese Angabe (die Spalte des Profils bleibt), "" = keine Spalte.
 	ResolvingColumn *string `json:"resolving_column,omitempty"`
 }
@@ -500,9 +500,14 @@ func TemplateFromProfile(p *Profile, lookups []Lookup, maps []FieldMap) Template
 		}
 	}
 	if ct := p.CommentTable; ct != nil {
-		resolving := ct.ResolvingColumn // immer genannt, auch leer: sonst gälte die Vorlage als älter
 		t.CommentTable = &TemplateCommentTable{Schema: ct.Schema, Table: ct.Table, FKColumn: ct.FKColumn,
-			TextColumn: ct.TextColumn, AuthorColumn: ct.AuthorColumn, TimeColumn: ct.TimeColumn, ResolvingColumn: &resolving}
+			TextColumn: ct.TextColumn, AuthorColumn: ct.AuthorColumn, TimeColumn: ct.TimeColumn}
+		// Mit Rückmeldung immer genannt, auch leer (sonst gälte die Vorlage als älter); ohne
+		// gespeicherte Rückmeldung nie – die Vorlage bleibt dann wie vor 0.82.109.
+		if p.Feedback != nil {
+			resolving := ct.ResolvingColumn
+			t.CommentTable.ResolvingColumn = &resolving
+		}
 		t.CommentRules = copyCommentRules(p.CommentRules)
 	}
 	t.Feedback = p.Feedback.Copy()

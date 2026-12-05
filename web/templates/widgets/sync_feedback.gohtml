@@ -1,4 +1,4 @@
-{{/* Abgleich – Schritt 5 „Rückmeldung“ (0.82.107, Entwurf Teil A): Wer im PDH einen verknüpften
+{{/* Abgleich – Schritt 5 „Rückmeldung“ (0.82.109, Entwurf Teil A): Wer im PDH einen verknüpften
      Vorgang beendet, beendet ihn auch im Fremdsystem; Maßnahmen gehen als Kommentar hinaus.
      Speichern: POST /sync/{id}/feedback-web (fb_sent zeigt, dass die Felder gesendet wurden;
      fb_off schaltet nur aus). Bedingung „Nur wenn …“ mit dem Regel-Editor (Felder r1_…). */}}
@@ -31,7 +31,7 @@
     {{if $c.Off}}<div class="sy-info"><i class="ti ti-lock"></i> {{$c.Off}}</div>{{end}}
     {{if $c.Saved}}
       {{if $c.Active}}<div class="sy-fb-state sy-fb-state-on"><i class="ti ti-circle-check"></i> {{t "Eingeschaltet – gilt für Vorgänge, die ab dem Einschalten im PDH erledigt werden."}}</div>
-      {{else}}<div class="sy-fb-state sy-fb-state-off"><i class="ti ti-circle-off"></i> {{t "Ausgeschaltet – nichts geht ins Fremdsystem zurück."}}</div>{{end}}
+      {{else}}<div class="sy-fb-state sy-fb-state-off"><i class="ti ti-circle-off"></i> {{t "Ausgeschaltet – keine Rückmeldung: Beenden und Maßnahmen gehen nicht ins Fremdsystem. Ausgehende Felder und Kommentare gelten weiter wie festgelegt."}}</div>{{end}}
     {{else}}
       <div class="sy-info"><i class="ti ti-bulb"></i> {{if $c.Suggested}}{{t "Vorschlag aus den Spalten des Fremdsystems – gilt erst nach dem Speichern."}}{{else}}{{t "Noch nicht gespeichert – die Vorbelegung gilt erst nach dem Speichern."}}{{end}}</div>
     {{end}}
@@ -47,9 +47,9 @@
           {{range $c.Columns}}<option value="{{.Value}}" {{if eq .Value $cur}}selected{{end}}>{{.Label}}</option>{{end}}
         </select></div>
       <div class="form-group"><label class="form-label" for="sy-fb-done-value">{{t "Wert für erledigt"}}</label>
-        <input id="sy-fb-done-value" name="fb_done_value" class="form-input" value="{{$fb.DoneValue}}" maxlength="200" placeholder="z. B. 1"></div>
+        <input id="sy-fb-done-value" name="fb_done_value" class="form-input" value="{{$fb.DoneValue}}" maxlength="200" placeholder="{{t "z. B. 1"}}"></div>
       <div class="form-group"><label class="form-label" for="sy-fb-open-value">{{t "Wert für offen (beim Wiederöffnen)"}}</label>
-        <input id="sy-fb-open-value" name="fb_open_value" class="form-input" value="{{$fb.OpenValue}}" maxlength="200" placeholder="z. B. 0"></div>
+        <input id="sy-fb-open-value" name="fb_open_value" class="form-input" value="{{$fb.OpenValue}}" maxlength="200" placeholder="{{t "z. B. 0"}}"></div>
       <div class="form-group"><label class="form-label" for="sy-fb-end">{{t "Beendet am (Spalte)"}}</label>
         {{$cur = $fb.EndColumn}}
         <select id="sy-fb-end" name="fb_end_col" class="form-input">
@@ -93,7 +93,7 @@
 <form method="POST" action="/sync/{{$p.ID}}/feedback-web" class="sy-fb-off">
   <input type="hidden" name="fb_off" value="1">
   <button class="btn" type="submit"><i class="ti ti-power"></i> {{t "Rückmeldung ausschalten"}}</button>
-  <span class="sy-note">{{t "Die Angaben bleiben stehen."}}</span>
+  <span class="sy-note">{{t "Die Angaben bleiben stehen. Das Profil ist danach ein Entwurf – bitte testen und scharf schalten."}}</span>
 </form>
 {{end}}
 {{end}}

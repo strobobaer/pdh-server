@@ -94,6 +94,7 @@ func scanProfile(row pgx.Row) (*Profile, error) {
 			return nil, fmt.Errorf("kommentartabelle: %w", err)
 		}
 		p.CommentTable = &ct
+		p.CommentTable = p.EffectiveCommentTable()
 	}
 	return &p, nil
 }
@@ -200,8 +201,8 @@ func saveProfileTx(ctx context.Context, tx pgx.Tx, p *Profile, userID string) er
 		keys = []string{}
 	}
 	var comment any
-	if p.CommentTable != nil {
-		b, _ := json.Marshal(p.CommentTable)
+	if ct := p.EffectiveCommentTable(); ct != nil {
+		b, _ := json.Marshal(ct)
 		comment = b
 	}
 	defaults := encodeMap(p.Defaults)
@@ -397,6 +398,7 @@ func loadTestState(ctx context.Context, tx pgx.Tx, id string) (*testState, error
 			return nil, fmt.Errorf("kommentartabelle: %w", err)
 		}
 		p.CommentTable = &ct
+		p.CommentTable = p.EffectiveCommentTable()
 	}
 	maps, err := listMaps(ctx, tx, id)
 	if err != nil {
@@ -1306,7 +1308,7 @@ type OutboxEntry struct {
 	ForeignKey string
 	RefID      *string
 	RefType    string // Zielart der Verknüpfung (leer bei alten: Profilziel)
-	Action     bool   // Kommentar aus einer Maßnahme (Rückmeldung, 0.82.107)
+	Action     bool   // Kommentar aus einer Maßnahme (Rückmeldung, 0.82.109)
 }
 
 // OpenOutbox liefert die offenen Einträge eines Profils: zuerst die mit

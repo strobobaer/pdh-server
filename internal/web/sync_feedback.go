@@ -7,7 +7,7 @@ import (
 	"pdh/internal/modules/extsync"
 )
 
-// Schritt „Rückmeldung“ des Abgleich-Profils (0.82.107, Entwurf Teil A): Wer im PDH
+// Schritt „Rückmeldung“ des Abgleich-Profils (0.82.109, Entwurf Teil A): Wer im PDH
 // einen verknüpften Vorgang beendet, beendet ihn auch im Fremdsystem (Erledigt,
 // Beendet am, Beendet von, „Nur wenn …“); Maßnahmen gehen als Kommentar hinaus.
 // Speichern über POST /sync/{id}/feedback-web (sync.edit am Profil, gateRules).
@@ -117,6 +117,7 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	fail := func(msg string) { http.Redirect(w, r, syncBack(p.ID, "feedback", "", msg), http.StatusSeeOther) }
 	if r.FormValue("fb_off") == "1" {
+		msg := "Rückmeldung ausgeschaltet"
 		if p.Feedback.Active() {
 			f := p.Feedback.Copy()
 			f.Close, f.Actions = false, false
@@ -125,8 +126,10 @@ func (h *Handler) SyncFeedbackWeb(w http.ResponseWriter, r *http.Request) {
 				fail(syncUserMessage(err))
 				return
 			}
+			// Geänderte Angaben machen das Profil zum Entwurf – auch ein scharfes (so gewollt).
+			msg += ". Das Profil ist danach ein Entwurf – bitte testen und scharf schalten"
 		}
-		http.Redirect(w, r, syncBack(p.ID, "feedback", "Rückmeldung ausgeschaltet", ""), http.StatusSeeOther)
+		http.Redirect(w, r, syncBack(p.ID, "feedback", msg, ""), http.StatusSeeOther)
 		return
 	}
 	if p.SourceTable == "" {

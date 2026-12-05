@@ -278,13 +278,15 @@ type probePlan struct {
 }
 
 // probeClose ist die Rückmeldung im Versuch: der Befehl, der die Fremdzeile beendet – ist
-// sie dort schon beendet, in der Gegenrichtung wieder öffnet (so werden dieselben Spalten
-// geprüft). Gebaut allein mit PlanClose und PlanReopen, wie der Ausgang.
+// sie dort schon beendet, in der Gegenrichtung wieder öffnet. Danach prüft der Versuch in
+// derselben Transaktion auch die andere Richtung (back, gebaut aus der zurückgelesenen
+// Zeile). Gebaut allein mit PlanClose und PlanReopen, bedingt wie der Ausgang.
 type probeClose struct {
 	stmt     Stmt
 	set      map[string]any
 	reopen   bool
 	sentence string // für die Oberfläche
+	back     *Stmt  // Befehl der Gegenrichtung, sobald gebaut
 }
 
 const (
@@ -329,12 +331,33 @@ func planFeedbackProbe(pl *probePlan, d Dialect, p *Profile, env probeEnv) {
 		pl.errs = append(pl.errs, RunError{Message: probeFeedbackNothing})
 		return
 	}
-	upd, err := d.UpdateRow(pl.t, p.KeyColumns, pl.kv, set)
+	upd, err := d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, set, expectedValues(fb, pl.before))
 	if err != nil {
 		pl.errs = append(pl.errs, RunError{Message: err.Error()})
 		return
 	}
 	pl.closing = &probeClose{stmt: upd, set: set, reopen: reopen, sentence: feedbackSentence(fb, set, reopen)}
+}
+
+// probeBack baut die Gegenrichtung aus der Zeile after, wie sie nach dem ersten Befehl in der
+// Transaktion steht: nach dem Beenden das Wiederöffnen dessen, was eben geschrieben wurde,
+// nach dem Wiederöffnen das Beenden.
+func probeBack(pl *probePlan, d Dialect, p *Profile, after map[string]any, env probeEnv) (map[string]any, error) {
+	fb := p.Feedback
+	if pl.closing.reopen {
+		rec := FeedbackRecord{Closed: true, ClosedAt: env.clock(), Resolution: ProbeCommentText, Actor: FeedbackActor{Name: probeActor}}
+		plan, err := PlanClose(fb, pl.t, d, after, rec, nil, pl.fLoc)
+		if err != nil {
+			return nil, err
+		}
+		return plan.Set, nil
+	}
+	st := CloseState{Phase: closeWritten, Values: map[string]string{}}
+	for col := range pl.closing.set {
+		st.Values[col] = foreignText(after[col])
+	}
+	_, st.EndOwn = pl.closing.set[fb.EndColumn]
+	return PlanReopen(fb, pl.t, d, after, &st)
 }
 
 // feedbackSentence: „Beim Beenden: Resolved = 1, ResolvedBy = ‚PDH-Probe‘, FaultEnd = …“.
@@ -370,43 +393,67 @@ func shownValue(v any) string {
 	return fmt.Sprint(v)
 }
 
-// feedbackExec schreibt den Befehl der Rückmeldung in der Transaktion und liest die
-// Spalten zurück: Jede muss den Wert tragen, der geschrieben wurde.
-func feedbackExec(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *probePlan) error {
-	what := "Beenden"
+// feedbackExec schreibt in der Transaktion den Befehl der Rückmeldung und danach den der
+// Gegenrichtung (Beenden UND Wiederöffnen): Ein Fremdsystem, das nur eine der beiden
+// Änderungen annimmt, fällt so schon im Versuch auf. Nach jedem Befehl wird zurückgelesen.
+func feedbackExec(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *probePlan, env probeEnv) error {
+	first, second := "Beenden", "Wiederöffnen"
 	if pl.closing.reopen {
-		what = "Wiederöffnen"
+		first, second = second, first
 	}
-	n, err := tx.Exec(ctx, pl.closing.stmt)
-	if err != nil {
-		return fmt.Errorf("Rückmeldung (%s): Das Fremdsystem nimmt die Änderung der Spalten %s nicht an – bitte das Recht zum Ändern prüfen (%w)",
-			what, strings.Join(slices.Sorted(maps.Keys(pl.closing.set)), ", "), err)
-	}
-	if n != 1 {
-		return fmt.Errorf("Rückmeldung (%s): Die Änderung traf %d Zeilen statt genau einer", what, n)
-	}
-	sel, err := d.SelectOne(pl.t, p.Feedback.Columns(), p.KeyColumns, pl.kv)
+	after, err := feedbackStep(ctx, tx, d, p, pl, first, pl.closing.stmt, pl.closing.set)
 	if err != nil {
 		return err
 	}
+	set, err := probeBack(pl, d, p, after, env)
+	if err != nil {
+		return fmt.Errorf("Rückmeldung (%s): %w", second, err)
+	}
+	if len(set) == 0 {
+		return fmt.Errorf("Rückmeldung (%s): Nach dem Schreiben ist an der Meldung nichts zurückzunehmen – ein Auslöser oder eine Vorgabe der Tabelle ändert die Spalten", second)
+	}
+	back, err := d.UpdateRowIf(pl.t, p.KeyColumns, pl.kv, set, expectedValues(p.Feedback, after))
+	if err != nil {
+		return err
+	}
+	pl.closing.back = &back
+	_, err = feedbackStep(ctx, tx, d, p, pl, second, back, set)
+	return err
+}
+
+// feedbackStep schreibt einen Befehl der Rückmeldung und liest die Spalten zurück: Jede muss
+// den Wert tragen, der geschrieben wurde. after: die Zeile danach.
+func feedbackStep(ctx context.Context, tx probeTx, d Dialect, p *Profile, pl *probePlan, what string, st Stmt, set map[string]any) (after map[string]any, err error) {
+	n, err := tx.Exec(ctx, st)
+	if err != nil {
+		return nil, fmt.Errorf("Rückmeldung (%s): Das Fremdsystem nimmt die Änderung der Spalten %s nicht an – bitte das Recht zum Ändern prüfen (%w)",
+			what, strings.Join(slices.Sorted(maps.Keys(set)), ", "), err)
+	}
+	if n != 1 {
+		return nil, fmt.Errorf("Rückmeldung (%s): Die Änderung traf %d Zeilen statt genau einer", what, n)
+	}
+	sel, err := d.SelectOne(pl.t, p.Feedback.Columns(), p.KeyColumns, pl.kv)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(ctx, sel)
 	if err != nil {
-		return fmt.Errorf("Fremddatenbank lesen: %w", err)
+		return nil, fmt.Errorf("Fremddatenbank lesen: %w", err)
 	}
 	if len(rows) == 0 {
-		return errors.New(ProbeRowNotFound)
+		return nil, errors.New(ProbeRowNotFound)
 	}
-	for _, col := range slices.Sorted(maps.Keys(pl.closing.set)) {
+	for _, col := range slices.Sorted(maps.Keys(set)) {
 		c, ok := findColumn(pl.t, col)
 		if !ok {
 			continue
 		}
-		want := pl.closing.set[col]
+		want := set[col]
 		if text := foreignText(want); text == "" && !cellEmpty(rows[0][col]) || text != "" && !cellIs(c, rows[0][col], text) {
-			return fmt.Errorf("Rückmeldung (%s): Spalte ‚%s‘ steht nach dem Schreiben nicht wie geschrieben – ein Auslöser oder eine Vorgabe der Tabelle ändert sie", what, col)
+			return nil, fmt.Errorf("Rückmeldung (%s): Spalte ‚%s‘ steht nach dem Schreiben nicht wie geschrieben – ein Auslöser oder eine Vorgabe der Tabelle ändert sie", what, col)
 		}
 	}
-	return nil
+	return rows[0], nil
 }
 
 // planProbe liest die gewählte Meldung neu und baut die Befehle – genau wie
@@ -506,7 +553,7 @@ func planProbe(ctx context.Context, r foreignReader, d Dialect, p *Profile, maps
 		}
 	}
 	if writesComments(p) {
-		ct := p.CommentTable
+		ct := p.EffectiveCommentTable()
 		if pl.child, err = r.Describe(ctx, ct.Schema, ct.Table); err != nil {
 			return nil, fmt.Errorf("Aufbau der Kommentartabelle %s.%s lesen: %w", ct.Schema, ct.Table, err)
 		}
@@ -840,11 +887,15 @@ type WriteProbe struct {
 	// der Gegenrichtung Wiederöffnen), wie er gesendet wurde.
 	FeedbackStatement string
 	FeedbackParams    []string
-	Values            map[string]string
-	Truncated        []string
-	ReadBack         map[string]string
-	Errors           []RunError
-	Error            string
+	// FeedbackBackStatement und FeedbackBackParams: der Befehl der Gegenrichtung, in derselben
+	// Transaktion danach gesendet (leer, wenn der Versuch vorher endete).
+	FeedbackBackStatement string
+	FeedbackBackParams    []string
+	Values                map[string]string
+	Truncated             []string
+	ReadBack              map[string]string
+	Errors                []RunError
+	Error                 string
 }
 
 // ProbeWrite fährt Stufe 2 für die Meldung key (aus ProbeRows): in EINER
@@ -956,7 +1007,7 @@ func probeWrite(ctx context.Context, c probeConn, d Dialect, p *Profile, maps []
 		}
 		if pl.closing != nil {
 			attempted = true
-			if err := feedbackExec(tctx, tx, d, p, pl); err != nil {
+			if err := feedbackExec(tctx, tx, d, p, pl, env); err != nil {
 				return err
 			}
 		}
@@ -972,6 +1023,9 @@ func probeWrite(ctx context.Context, c probeConn, d Dialect, p *Profile, maps []
 		}
 		return nil
 	})
+	if pl.closing != nil && pl.closing.back != nil {
+		res.FeedbackBackStatement, res.FeedbackBackParams = renderStmt(pl.closing.back)
+	}
 	if len(res.Triggers) > 0 {
 		res.Warnings = append(res.Warnings, WarnTriggers)
 	}

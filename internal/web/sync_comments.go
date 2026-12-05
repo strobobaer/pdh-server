@@ -23,10 +23,12 @@ type SyncCommentsView struct {
 	Columns     []string // Spalten der Kommentartabelle (Auswahl der Felder)
 	ReadErr     string   // Kommentartabelle nicht lesbar
 	Rule        *syncRuleEditView
-	// Resolving: gespeicherte Spalte für „Lösung“ (0.82.107); ResolvingSuggest: Vorschlag
-	// IsResolvingComment, solange die Rückmeldung nie gespeichert ist – nur als Platzhalter
-	// und Hinweis, nie als Wert: Speichern des Reiters änderte sonst den Kommentar-Befehl.
+	// Resolving: gespeicherte Spalte für „Lösung“ (0.82.109); ResolvingLocked: Der Schritt
+	// „Rückmeldung“ ist nie gespeichert – das Feld ist gesperrt, weil die Spalte zu ihm gehört.
+	// ResolvingSuggest: Vorschlag IsResolvingComment in diesem Fall – nur als Platzhalter und
+	// Hinweis, nie als Wert: Speichern des Reiters änderte sonst den Kommentar-Befehl.
 	Resolving        string
+	ResolvingLocked  bool
 	ResolvingSuggest string
 }
 
@@ -68,7 +70,7 @@ func syncCommentsView(ctx context.Context, rd syncReader, p *extsync.Profile, ta
 	}
 	ev := &syncRuleEditView{NoSource: child == nil, Kinds: syncCommentTargetOptions(), Default: extsync.CommentToComment,
 		ValuesSrc: "comments"}
-	cv.Resolving = cv.Comments.ResolvingColumn
+	cv.Resolving, cv.ResolvingLocked = cv.Comments.ResolvingColumn, p.Feedback == nil
 	if child != nil {
 		for _, c := range child.Columns {
 			cv.Columns = append(cv.Columns, c.Name)
@@ -152,14 +154,16 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 			FKColumn: strings.TrimSpace(r.FormValue("ct_fk")), TextColumn: strings.TrimSpace(r.FormValue("ct_text")),
 			AuthorColumn: strings.TrimSpace(r.FormValue("ct_author")), TimeColumn: strings.TrimSpace(r.FormValue("ct_time"))}
 		comments, _ = rd.Describe(ctx, schema, table)
-		if _, sent := r.Form["ct_resolving"]; sent {
+		// Die Spalte für „Lösung“ gehört zum Schritt „Rückmeldung“: Ist er nie gespeichert,
+		// bleibt sie leer (das Feld ist gesperrt; ein trotzdem gesendeter Wert zählt nicht).
+		if _, sent := r.Form["ct_resolving"]; p.Feedback != nil && sent {
 			// Gesendet (auch leer = keine Spalte): in der Schreibweise der Datenbank.
 			col := strings.TrimSpace(r.FormValue("ct_resolving"))
 			if n, ok := extsync.ColumnName(comments, col); ok {
 				col = n
 			}
 			p.CommentTable.ResolvingColumn = col
-		} else {
+		} else if p.Feedback != nil {
 			p.CommentTable.KeepResolving(old) // ältere Formulare kennen das Feld nicht
 		}
 		p.CommentRules = syncCommentRulesFromForm(r)

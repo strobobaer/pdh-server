@@ -27,7 +27,7 @@ const (
 const (
 	KindUpdate  = "update"
 	KindComment = "comment"
-	// Rückmeldung (0.82.107): im PDH beendet bzw. wieder geöffnet. Eingestellt
+	// Rückmeldung (0.82.109): im PDH beendet bzw. wieder geöffnet. Eingestellt
 	// allein von den Auslösern der Migration 253.
 	KindClose  = "close"
 	KindReopen = "reopen"
@@ -85,7 +85,7 @@ var ErrNotFound = errors.New("abgleich: nicht gefunden")
 var ErrSourceLocked = errors.New("Quelle kann nicht mehr geändert werden, weil bereits Meldungen verknüpft sind – bitte ein neues Profil anlegen")
 
 // ErrFeedbackNoComments: Die Rückmeldung überträgt Maßnahmen als Kommentar, das Profil
-// hat aber keine Kommentartabelle – so ließe sich nichts hinausschreiben (0.82.107).
+// hat aber keine Kommentartabelle – so ließe sich nichts hinausschreiben (0.82.109).
 var ErrFeedbackNoComments = errors.New("Rückmeldung: Maßnahmen brauchen eine Kommentartabelle – lege sie im Schritt „Kommentare“ fest oder schalte im Schritt „Rückmeldung“ die Maßnahmen aus")
 
 // Profile ordnet eine Fremdtabelle einem Ticket- oder Störmeldungsbestand zu.
@@ -146,7 +146,7 @@ type Profile struct {
 	// Update auf 0.82.101 für schon scharfe Profile – vorher kam kein Kommentar
 	// herein, der erste Lauf bringt die ganze Geschichte. nil = nur NotifyFrom.
 	CommentsFrom *time.Time
-	// Feedback: Schritt „Rückmeldung“ (0.82.107) – Beenden und Maßnahmen gehen ins
+	// Feedback: Schritt „Rückmeldung“ (0.82.109) – Beenden und Maßnahmen gehen ins
 	// Fremdsystem. nil = der Schritt wurde nie gespeichert.
 	Feedback *Feedback
 	// FeedbackFrom: seit wann die Rückmeldung eingeschaltet ist (nil = aus). Allein
@@ -170,7 +170,7 @@ type Profile struct {
 type CommentTable struct {
 	Schema, Table, FKColumn, TextColumn, AuthorColumn, TimeColumn string
 	// ResolvingColumn: Ja/Nein- oder Zahlenspalte, die einen Kommentar als Lösung
-	// kennzeichnet (0.82.107, leer = keine). Leer weggelassen, damit gespeicherte
+	// kennzeichnet (0.82.109, leer = keine). Leer weggelassen, damit gespeicherte
 	// Angaben und Fingerabdruck alter Profile gleich bleiben.
 	ResolvingColumn string `json:",omitempty"`
 }

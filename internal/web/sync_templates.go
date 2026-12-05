@@ -569,7 +569,7 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		p.CommentRules = nil
 	}
 
-	// Rückmeldung (0.82.107): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
+	// Rückmeldung (0.82.109): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
 	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen
 	// (auch eine, die am Profil schon eingeschaltet war).
 	var notes []string

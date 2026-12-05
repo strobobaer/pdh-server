@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -714,6 +716,21 @@ func (d *mssqlDialect) SelectOne(t *TableInfo, cols, keyCols, keyVals []string) 
 // eine beliebige von mehreren gleichen Zeilen treffen. Schlüsselspalten dürfen
 // nicht im SET stehen.
 func (d *mssqlDialect) UpdateRow(t *TableInfo, keyCols, keyVals []string, set map[string]any) (Stmt, error) {
+	return d.updateStmt(t, keyCols, keyVals, set, nil)
+}
+
+// UpdateRowIf erzeugt "UPDATE TOP (1) … SET … WHERE <Schlüssel> AND <gelesene Werte>": Die
+// Zeile wird nur geändert, solange die Spalten aus expect noch die gelesenen Werte tragen
+// (nil = NULL). Verglichen wird im Typ der Spalte (Zeiten im eigenen Zeittyp, lange Texte als
+// nvarchar(max)).
+func (d *mssqlDialect) UpdateRowIf(t *TableInfo, keyCols, keyVals []string, set, expect map[string]any) (Stmt, error) {
+	if len(expect) == 0 {
+		return Stmt{}, errors.New("keine gelesenen Werte zum Vergleich")
+	}
+	return d.updateStmt(t, keyCols, keyVals, set, expect)
+}
+
+func (d *mssqlDialect) updateStmt(t *TableInfo, keyCols, keyVals []string, set, expect map[string]any) (Stmt, error) {
 	if err := checkTable(t); err != nil {
 		return Stmt{}, err
 	}
@@ -759,10 +776,104 @@ func (d *mssqlDialect) UpdateRow(t *TableInfo, keyCols, keyVals []string, set ma
 		parts = append(parts, d.Quote(n)+"="+placeholder(len(args), v))
 	}
 	where, args := d.whereKey(t, keyCols, keyVals, args)
+	for _, n := range slices.Sorted(maps.Keys(expect)) {
+		cond, a, err := d.expectCond(t, n, expect[n], args)
+		if err != nil {
+			return Stmt{}, err
+		}
+		args = a
+		where += " AND " + cond
+	}
 	return Stmt{
 		SQL:  "UPDATE TOP (1) " + d.qualified(t) + " SET " + strings.Join(parts, ", ") + " WHERE " + where,
 		Args: args,
 	}, nil
+}
+
+// expectCond: Bedingung „Spalte trägt noch den gelesenen Wert v“ (v wie vom Treiber gelesen).
+func (d *mssqlDialect) expectCond(t *TableInfo, name string, v any, args []any) (string, []any, error) {
+	if err := checkIdent("Spaltenname", name); err != nil {
+		return "", nil, err
+	}
+	c, ok := findColumn(t, name)
+	if !ok {
+		return "", nil, fmt.Errorf("Spalte %q gibt es in %s.%s nicht", name, t.Schema, t.Name)
+	}
+	q := d.Quote(name)
+	if v == nil {
+		return q + " IS NULL", args, nil
+	}
+	p := func(x any) string {
+		args = append(args, x)
+		return "@p" + strconv.Itoa(len(args))
+	}
+	typ := strings.ToLower(c.Type)
+	switch x := v.(type) {
+	case time.Time:
+		cast, ok := tsCast(c.Type)
+		if !ok {
+			return "", nil, fmt.Errorf("Spalte %q (Typ %s) lässt sich nicht vergleichen", name, c.Type)
+		}
+		return q + " = CAST(" + p(x.UTC()) + " AS " + cast + ")", args, nil
+	case string:
+		if typ == "text" || typ == "ntext" || typ == "xml" {
+			return "CAST(" + q + " AS nvarchar(max)) = " + p(x), args, nil
+		}
+		return q + " = " + p(x), args, nil
+	case []byte:
+		switch {
+		case isNumberColumn(c):
+			return q + " = " + p(string(x)), args, nil // decimal und money kommen als Text
+		case typ == "image":
+			return "CAST(" + q + " AS varbinary(max)) = " + p(x), args, nil
+		}
+		return q + " = " + p(x), args, nil
+	case bool, int64, float64:
+		return q + " = " + p(x), args, nil
+	}
+	return "", nil, fmt.Errorf("Spalte %q: Werttyp %T lässt sich nicht vergleichen", name, v)
+}
+
+// StoredForm erzeugt "SELECT TOP (1) ISNULL(NULLIF([c],[c]), @p) AS [c] … WHERE <Schlüssel>":
+// der Wert in Typ, Länge und Zeichensatz der Spalte, ohne etwas zu ändern. Nicht für text,
+// ntext, image und xml (lassen sich nicht vergleichen).
+func (d *mssqlDialect) StoredForm(t *TableInfo, keyCols, keyVals []string, vals map[string]any) (Stmt, error) {
+	if err := checkTable(t); err != nil {
+		return Stmt{}, err
+	}
+	if len(vals) == 0 {
+		return Stmt{}, errors.New("nichts zu lesen")
+	}
+	if err := requireUniqueKey(t, keyCols); err != nil {
+		return Stmt{}, err
+	}
+	if len(keyVals) != len(keyCols) {
+		return Stmt{}, errors.New("zu jeder Schlüsselspalte wird genau ein Wert gebraucht")
+	}
+	var list []string
+	var args []any
+	for _, n := range slices.Sorted(maps.Keys(vals)) {
+		if err := checkIdent("Spaltenname", n); err != nil {
+			return Stmt{}, err
+		}
+		c, ok := findColumn(t, n)
+		if !ok {
+			return Stmt{}, fmt.Errorf("Spalte %q gibt es in %s.%s nicht", n, t.Schema, t.Name)
+		}
+		switch strings.ToLower(c.Type) {
+		case "text", "ntext", "image", "xml":
+			return Stmt{}, fmt.Errorf("Spalte %q (Typ %s) lässt sich nicht vergleichen", n, c.Type)
+		}
+		v, err := prepValue(n, vals[n])
+		if err != nil {
+			return Stmt{}, err
+		}
+		args = append(args, v)
+		q := d.Quote(n)
+		list = append(list, "ISNULL(NULLIF("+q+", "+q+"), "+placeholder(len(args), v)+") AS "+q)
+	}
+	where, args := d.whereKey(t, keyCols, keyVals, args)
+	return Stmt{SQL: "SELECT TOP (1) " + strings.Join(list, ", ") + " FROM " + d.qualified(t) + " WHERE " + where, Args: args}, nil
 }
 
 // InsertChild erzeugt "INSERT INTO <Nebentabelle> (…) VALUES (…)". In die

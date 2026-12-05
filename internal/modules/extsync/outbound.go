@@ -525,7 +525,7 @@ func (o *Outbound) comment(ctx context.Context, item OutboxItem, link *Link, p *
 	if err := json.Unmarshal(item.Payload, &pl); err != nil || pl.Text == nil {
 		return o.badItem(ctx, link, p, "Kommentartext fehlt")
 	}
-	ct := p.CommentTable
+	ct := p.EffectiveCommentTable()
 	if ct == nil || ct.Table == "" || ct.FKColumn == "" || ct.TextColumn == "" {
 		return done("")
 	}

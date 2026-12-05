@@ -16,7 +16,7 @@ import (
 	"pdh/internal/core/actionnote"
 )
 
-// Rückmeldung ins Fremdsystem (0.82.107, Entwurf Teil A): Wer im PDH einen
+// Rückmeldung ins Fremdsystem (0.82.109, Entwurf Teil A): Wer im PDH einen
 // verknüpften Vorgang beendet, beendet ihn auch im Fremdsystem; Maßnahmen gehen
 // als Kommentar hinaus. Hier stehen die Angaben des Schritts „Rückmeldung“ und
 // ihre Prüfung. Die Einträge der Warteliste (KindClose, KindReopen und
@@ -42,6 +42,10 @@ type CloseState struct {
 	Values map[string]string `json:"values"`  // Fremdspalte → geschriebener Wert in Textform
 	EndOwn bool              `json:"end_own"` // „Beendet am“ hat das PDH geschrieben
 	ItemID int64             `json:"item_id"` // Eintrag der Warteliste
+	// Comment: nur im Stand „sending“ – der Lösungskommentar zu genau diesem Abschluss. Ist
+	// der Vorgang inzwischen wieder geöffnet und neu beendet, beschreibt er trotzdem das, was
+	// dieser Versuch vielleicht schon geschrieben hat.
+	Comment *CommentPayload `json:"comment,omitempty"`
 }
 
 // Active sagt, ob die Rückmeldung eingeschaltet ist (Beenden oder Maßnahmen).
@@ -117,6 +121,20 @@ func (ct *CommentTable) KeepResolving(old *CommentTable) {
 		strings.EqualFold(ct.Schema, old.Schema) && strings.EqualFold(ct.Table, old.Table) {
 		ct.ResolvingColumn = old.ResolvingColumn
 	}
+}
+
+// EffectiveCommentTable liefert die Kommentartabelle, wie sie gilt: Die Spalte für
+// „Lösung“ gehört zum Schritt „Rückmeldung“. Ist er nie gespeichert, fällt sie weg –
+// gespeichert, im Fingerabdruck, in Vorlage, Prüfung und Befehlen bleibt dann alles wie
+// vor 0.82.109. Liefert eine Kopie, wenn etwas wegfällt; nil bleibt nil.
+func (p *Profile) EffectiveCommentTable() *CommentTable {
+	ct := p.CommentTable
+	if ct == nil || p.Feedback != nil || ct.ResolvingColumn == "" {
+		return ct
+	}
+	c := *ct
+	c.ResolvingColumn = ""
+	return &c
 }
 
 // isBitColumn: Ja/Nein-Spalte.
@@ -296,6 +314,7 @@ type FeedbackActor struct{ UserID, Name string }
 // FeedbackRecord sind die Angaben des PDH-Vorgangs für das Beenden.
 type FeedbackRecord struct {
 	Closed     bool
+	Seen       time.Time // closed_seen_at: wann im PDH erledigt (Kennzeichen des Abschlusses)
 	ClosedAt   time.Time // resolved_at bzw. ended_at
 	Resolution string    // Ticket/Störung: resolution, Rüstzeit/Stillstand: note
 	Actor      FeedbackActor
@@ -385,6 +404,21 @@ func cellIs(c *Column, cell any, text string) bool {
 	return false
 }
 
+// ownRow: Die Zeile trägt alle Werte, die der Stand st als geschrieben bzw. zu schreiben
+// festhält (so, wie die Spalten sie ablegen). Ohne Werte nie.
+func ownRow(t *TableInfo, row map[string]any, st *CloseState) bool {
+	if st == nil || len(st.Values) == 0 {
+		return false
+	}
+	for col, text := range st.Values {
+		c, ok := findColumn(t, col)
+		if !ok || !cellIs(c, row[col], text) {
+			return false
+		}
+	}
+	return true
+}
+
 // cellEmpty: die Zelle ist leer (NULL oder nur Leerraum).
 func cellEmpty(cell any) bool { return foreignText(cell) == "" }
 
@@ -405,18 +439,8 @@ func PlanClose(f *Feedback, t *TableInfo, d Dialect, row map[string]any, rec Fee
 	}
 	// Stand „sending“: der Befehl ging vielleicht schon hinaus. Trägt die Zeile
 	// alle Werte, die wir schreiben wollten, ist sie unser.
-	if st != nil && st.Phase == closeSending && len(st.Values) > 0 {
-		own := true
-		for col, text := range st.Values {
-			c, ok := findColumn(t, col)
-			if !ok || !cellIs(c, row[col], text) {
-				own = false
-				break
-			}
-		}
-		if own {
-			return ClosePlan{Own: true, EndOwn: st.EndOwn, Set: map[string]any{}, Text: map[string]string{}}, nil
-		}
+	if st != nil && st.Phase == closeSending && ownRow(t, row, st) {
+		return ClosePlan{Own: true, EndOwn: st.EndOwn, Set: map[string]any{}, Text: map[string]string{}}, nil
 	}
 	if only := f.Only.Normalize(); len(only.Any) > 0 {
 		if ok, _ := only.Match(row); !ok {

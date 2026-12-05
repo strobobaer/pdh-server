@@ -720,7 +720,7 @@ func (h *Handler) mcpSyncProfile(r *http.Request, args json.RawMessage) (string,
 			out["comment_rules"] = crs
 		}
 	}
-	// Rückmeldung (0.82.107): Angaben des Schritts; Werte bei „eins von“ nur mit mcp.read_external.
+	// Rückmeldung (0.82.109): Angaben des Schritts; Werte bei „eins von“ nur mit mcp.read_external.
 	if fb := p.Feedback; fb != nil {
 		only := fb.Only
 		if !external {
@@ -1477,7 +1477,7 @@ func (h *Handler) mcpSyncTestDry(r *http.Request, args json.RawMessage) (string,
 		mcpSyncPutKey(out, key, given, external)
 		out["outbound_sql"] = res.OutSQL
 		out["outbound_comment_sql"] = res.OutCommentSQL
-		// Rückmeldung (0.82.107): Satz und Befehl nennen nur Probewerte und Einstellungen.
+		// Rückmeldung (0.82.109): Satz und Befehl nennen nur Probewerte und Einstellungen.
 		if res.OutFeedback != "" || res.OutFeedbackSQL != "" {
 			out["feedback"], out["feedback_sql"] = res.OutFeedback, res.OutFeedbackSQL
 		}
@@ -1564,12 +1564,18 @@ func (h *Handler) mcpSyncTestWrite(r *http.Request, args json.RawMessage) (strin
 	if res.FeedbackStatement != "" {
 		out["feedback_statement"] = res.FeedbackStatement
 	}
+	if res.FeedbackBackStatement != "" {
+		out["feedback_back_statement"] = res.FeedbackBackStatement
+	}
 	external := h.hasPerm(r, permMCPReadExternal)
 	mcpSyncPutKey(out, key, given, external)
 	if external {
 		out["params"], out["values"], out["read_back"] = res.Params, res.Values, res.ReadBack
 		if res.FeedbackStatement != "" {
 			out["feedback_params"] = res.FeedbackParams
+		}
+		if res.FeedbackBackStatement != "" {
+			out["feedback_back_params"] = res.FeedbackBackParams
 		}
 		out["errors"], out["warnings"] = res.Errors, res.Warnings
 	} else {

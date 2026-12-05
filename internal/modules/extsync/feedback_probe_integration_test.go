@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Rückmeldung (0.82.107): Testlauf und Schreibversuch prüfen das Beenden und die Lösung mit,
+// Rückmeldung (0.82.109): Testlauf und Schreibversuch prüfen das Beenden und die Lösung mit,
 // gegen den SQL Server des Labors (dbo.MeldungenRueck, dbo.MeldungRueckKommentare).
 
 // rueckProfile ist ein Profil mit der Rückmeldung des Labors; nur im Speicher.

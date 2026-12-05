@@ -2166,7 +2166,7 @@
  "Rückmeldung": "Повратна информација",
  "eine Tabelle. Danach legst du hier die Rückmeldung fest.": "табела. Потоа тука ја поставуваш повратната информација.",
  "Eingeschaltet – gilt für Vorgänge, die ab dem Einschalten im PDH erledigt werden.": "Вклучено – важи за записи завршени во PDH од моментот на вклучување.",
- "Ausgeschaltet – nichts geht ins Fremdsystem zurück.": "Исклучено – ништо не се враќа во надворешниот систем.",
+ "Ausgeschaltet – keine Rückmeldung: Beenden und Maßnahmen gehen nicht ins Fremdsystem. Ausgehende Felder und Kommentare gelten weiter wie festgelegt.": "Исклучено – нема повратна информација: завршувањето и мерките не се праќаат во надворешниот систем. Излезните полиња и коментарите важат понатаму како што се поставени.",
  "Vorschlag aus den Spalten des Fremdsystems – gilt erst nach dem Speichern.": "Предлог од колоните на надворешниот систем – важи дури по зачувувањето.",
  "Noch nicht gespeichert – die Vorbelegung gilt erst nach dem Speichern.": "Сè уште не е зачувано – претходните поставки важат дури по зачувувањето.",
  "Wird ein verknüpfter Vorgang im PDH von einer Person erledigt, wird die Meldung im Fremdsystem beendet: eine Zeile über ihren Schlüssel, nie gelöscht. Was der Abgleich selbst setzt und was vor dem Einschalten erledigt wurde, geht nicht hinaus. Wird der Vorgang wieder geöffnet, wird die Meldung dort wieder offen.": "Кога лице ќе заврши поврзан запис во PDH, пријавата се затвора во надворешниот систем: еден ред според неговиот клуч, никогаш не се брише. Она што го поставува самата синхронизација и она што е завршено пред вклучувањето не се испраќа. Ако записот повторно се отвори, пријавата и таму повторно се отвора.",
@@ -2190,7 +2190,7 @@
  "Rückmeldung speichern": "Зачувај повратна информација",
  "Geänderte Rückmeldung setzt das Profil auf „Entwurf“; es muss danach neu getestet werden.": "Променетата повратна информација го враќа профилот во „Нацрт“; потоа мора повторно да се тестира.",
  "Rückmeldung ausschalten": "Исклучи повратна информација",
- "Die Angaben bleiben stehen.": "Поставките остануваат.",
+ "Die Angaben bleiben stehen. Das Profil ist danach ein Entwurf – bitte testen und scharf schalten.": "Поставките остануваат. Профилот потоа е нацрт – тестирај го и вклучи го.",
  "Spalte für ‚Lösung‘ (freiwillig)": "Колона за „решение“ (по избор)",
  "Ja/Nein-Spalte: Beim Beenden geht der Lösungstext mit „ja“ hinaus, alle anderen Kommentare mit „nein“.": "Колона да/не: при завршување текстот за решение се испраќа со „да“, сите други коментари со „не“.",
  "Rückmeldung (zurückgenommen):": "Повратна информација (вратено):",
@@ -2199,5 +2199,8 @@
  "Wieder geöffnet": "Повторно отворено",
  "Maßnahme": "Мерка",
  "Vorschlag:": "Предлог:",
- "zum Übernehmen eintragen und speichern.": "внеси ја и зачувај за да ја користиш."
+ "Gehört zur Rückmeldung: lässt sich festlegen, sobald der Schritt „Rückmeldung“ gespeichert ist.": "Припаѓа на повратната информација: може да се постави откако чекорот „Повратна информација“ е зачуван.",
+ "Gegenrichtung der Rückmeldung (zurückgenommen):": "Спротивна насока на повратната информација (вратено):",
+ "z. B. 1": "на пр. 1",
+ "z. B. 0": "на пр. 0"
 }

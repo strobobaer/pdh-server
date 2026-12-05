@@ -153,7 +153,7 @@ func syncErrTexts(target string, errs []extsync.RunError) []string {
 	return out
 }
 
-// ── Schritt 4: Test ──────────────────────────────────────────────────────
+// ── Schritt 6: Test ──────────────────────────────────────────────────────
 
 type syncProbeOption struct{ Key, Label string }
 
@@ -185,7 +185,7 @@ type SyncDryView struct {
 	OutCommentSQL                      string
 	OutCommentParams                   []string
 	OutErrors                          []string
-	// Rückmeldung (0.82.107): was beim Beenden bzw. Wiederöffnen geschrieben würde.
+	// Rückmeldung (0.82.109): was beim Beenden bzw. Wiederöffnen geschrieben würde.
 	OutFeedback       string
 	OutFeedbackSQL    string
 	OutFeedbackParams []string
@@ -200,12 +200,15 @@ type SyncWriteView struct {
 	Params           []string
 	CommentStatement string
 	CommentParams    []string
-	// Rückmeldung (0.82.107): Befehl des Beendens bzw. Wiederöffnens samt Werten.
-	FeedbackStatement string
-	FeedbackParams    []string
-	Values, ReadBack  string
-	Truncated        []string
-	Errors           []string
+	// Rückmeldung (0.82.109): Befehl des Beendens bzw. Wiederöffnens samt Werten, dazu
+	// der Befehl der Gegenrichtung (FeedbackBack…) aus derselben Rücknahme.
+	FeedbackStatement     string
+	FeedbackParams        []string
+	FeedbackBackStatement string
+	FeedbackBackParams    []string
+	Values, ReadBack      string
+	Truncated             []string
+	Errors                []string
 }
 
 type SyncTestView struct {
@@ -428,6 +431,7 @@ func (h *Handler) syncRunWrite(ctx context.Context, p *extsync.Profile, key stri
 	return triggers, false, &SyncWriteView{OK: wp.OK, RolledBack: wp.RolledBack, Error: wp.Error, Warnings: wp.Warnings,
 		Statement: wp.Statement, Params: wp.Params, CommentStatement: wp.CommentStatement, CommentParams: wp.CommentParams,
 		FeedbackStatement: wp.FeedbackStatement, FeedbackParams: wp.FeedbackParams,
+		FeedbackBackStatement: wp.FeedbackBackStatement, FeedbackBackParams: wp.FeedbackBackParams,
 		Values: syncValuesText(p.TargetType, wp.Values), ReadBack: syncValuesText(p.TargetType, wp.ReadBack),
 		Truncated: wp.Truncated, Errors: syncErrTexts(p.TargetType, wp.Errors)}, nil
 }
@@ -604,7 +608,7 @@ func syncArmBlock(p *extsync.Profile, maps []extsync.FieldMap, allowWrite bool) 
 }
 
 // syncOutboxKind: Art eines Eintrags der Warteliste für die Anzeige (Rückmeldung
-// seit 0.82.107: Beendet, Wieder geöffnet, Maßnahme).
+// seit 0.82.109: Beendet, Wieder geöffnet, Maßnahme).
 func syncOutboxKind(e extsync.OutboxEntry) string {
 	switch e.Kind {
 	case extsync.KindUpdate:

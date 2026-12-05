@@ -489,7 +489,7 @@ type SyncProfileData struct {
 	Target                 *SyncTargetView
 	Maps                   *SyncMapsView
 	Comments               *SyncCommentsView // Reiter „Kommentare“ (0.82.101)
-	Feedback               *SyncFeedbackView // Reiter „Rückmeldung“ (0.82.107)
+	Feedback               *SyncFeedbackView // Reiter „Rückmeldung“ (0.82.109)
 	Test                   *SyncTestView
 	Ops                    *SyncOpsView
 	Retro                  *SyncRetroView // „Auf alle bisherigen Importe anwenden“ (Ziel und Felder, nur mit sync.run)

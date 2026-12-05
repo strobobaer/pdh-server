@@ -1,5 +1,5 @@
 -- 253_sync_feedback.up.sql
--- Abgleich: Beenden und Maßnahmen ins Fremdsystem zurückmelden (0.82.107, Entwurf
+-- Abgleich: Beenden und Maßnahmen ins Fremdsystem zurückmelden (0.82.109, Entwurf
 -- docs/superpowers/specs/2026-12-04-abgleich-rueckmeldung-design.md, Teil A).
 --
 --   1. Angaben am Profil (feedback), seit wann sie eingeschaltet sind (feedback_from),
@@ -39,9 +39,10 @@ ALTER TABLE sync_outbox ADD CONSTRAINT sync_outbox_kind_check
 -- Abschluss, der damit aufgehoben ist.
 -- Fünf Sekunden Wartezeit: der Verlaufseintrag mit der Person entsteht teils erst danach.
 --
--- Das Speichern eines Vorgangs darf nie am Abgleich scheitern: Die Prüfung „verknüpft und
--- eingeschaltet“ ist eine einzelne Indexabfrage (idx_sync_links_ref) vor dem Fehlerblock,
--- alles Weitere steht im Block mit EXCEPTION WHEN OTHERS (wie Migration 158).
+-- Das Speichern eines Vorgangs darf nie am Abgleich scheitern: Die ganze Arbeit des
+-- Auslösers – auch die erste Abfrage „verknüpft und eingeschaltet“ (eine Indexabfrage über
+-- idx_sync_links_ref) – steht im Block mit EXCEPTION WHEN OTHERS. Ein Fehler wird als
+-- Warnung gemeldet, der Vorgang wird trotzdem gespeichert.
 CREATE OR REPLACE FUNCTION pdh_sync_feedback_state() RETURNS trigger AS $$
 DECLARE
     rtype TEXT := TG_ARGV[0];
@@ -56,14 +57,13 @@ BEGIN
         rtype := NEW.kind;
     END IF;
 
-    -- Normalfall: nicht verknüpft oder nicht eingeschaltet, nichts weiter zu tun.
-    IF NOT EXISTS (SELECT 1 FROM sync_links l JOIN sync_profiles p ON p.id = l.profile_id
-                    WHERE l.ref_type = rtype AND l.ref_id = NEW.id
-                      AND p.feedback_from IS NOT NULL AND p.feedback->>'close' = 'true') THEN
-        RETURN NEW;
-    END IF;
-
     BEGIN
+        -- Normalfall: nicht verknüpft oder nicht eingeschaltet, nichts weiter zu tun.
+        IF NOT EXISTS (SELECT 1 FROM sync_links l JOIN sync_profiles p ON p.id = l.profile_id
+                        WHERE l.ref_type = rtype AND l.ref_id = NEW.id
+                          AND p.feedback_from IS NOT NULL AND p.feedback->>'close' = 'true') THEN
+            RETURN NEW;
+        END IF;
         INSERT INTO sync_outbox (link_id, kind, payload, next_try_at)
         SELECT l.id, CASE WHEN NEW.closed_seen_at IS NULL THEN 'reopen' ELSE 'close' END,
                jsonb_build_object('closed_seen_at', COALESCE(NEW.closed_seen_at, OLD.closed_seen_at)),
@@ -116,14 +116,13 @@ BEGIN
         rid := NEW.fault_id;
     END IF;
 
-    -- Normalfall: nicht verknüpft oder nicht eingeschaltet, nichts weiter zu tun.
-    IF NOT EXISTS (SELECT 1 FROM sync_links l JOIN sync_profiles p ON p.id = l.profile_id
-                    WHERE l.ref_type = TG_ARGV[0] AND l.ref_id = rid
-                      AND p.feedback_from IS NOT NULL AND p.feedback->>'actions' = 'true') THEN
-        RETURN NEW;
-    END IF;
-
     BEGIN
+        -- Normalfall: nicht verknüpft oder nicht eingeschaltet, nichts weiter zu tun.
+        IF NOT EXISTS (SELECT 1 FROM sync_links l JOIN sync_profiles p ON p.id = l.profile_id
+                        WHERE l.ref_type = TG_ARGV[0] AND l.ref_id = rid
+                          AND p.feedback_from IS NOT NULL AND p.feedback->>'actions' = 'true') THEN
+            RETURN NEW;
+        END IF;
         INSERT INTO sync_outbox (link_id, kind, payload, next_try_at)
         SELECT l.id, 'comment', jsonb_build_object(
                    'text', NEW.description,

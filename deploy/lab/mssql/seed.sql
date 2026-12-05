@@ -148,7 +148,7 @@ INSERT INTO dbo.MeldungenZone (Nr, Titel, Geaendert) VALUES
 GO
 GRANT SELECT ON dbo.MeldungenZone TO pdh_sync;
 GO
--- Rückmeldung (0.82.107): Beenden, Wiederöffnen und Maßnahmen ins Fremdsystem schreiben.
+-- Rückmeldung (0.82.109): Beenden, Wiederöffnen und Maßnahmen ins Fremdsystem schreiben.
 -- Meldung 6 braucht keine Behebung, 7 ist dort schon beendet, 8 hat schon ein Ende, 9 und 10 sind offen.
 IF OBJECT_ID('dbo.MeldungenRueck') IS NULL
 CREATE TABLE dbo.MeldungenRueck (

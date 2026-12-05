@@ -15,7 +15,7 @@ import (
 	"pdh/internal/modules/extsync"
 )
 
-// Schritt „Rückmeldung“ (0.82.107): Beenden und Maßnahmen zurückmelden. Mit
+// Schritt „Rückmeldung“ (0.82.109): Beenden und Maßnahmen zurückmelden. Mit
 // Labor-Datenbank (PDH_TEST_DSN) und Attrappe der Fremddatenbank.
 
 // syncFeedbackColumns ergänzt die Spalten des Fremdsystems aus dem Entwurf – bewusst
@@ -121,9 +121,11 @@ func TestSyncFeedbackStep(t *testing.T) {
 		"ct_fk": {"MeldungNr"}, "ct_text": {"Text"}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
 		t.Fatalf("Kommentare: %s", loc)
 	}
-	// Vorschlag nur als Platzhalter und Hinweis, nie als Wert.
+	// Vorschlag nur als Platzhalter und Hinweis, nie als Wert; das Feld ist gesperrt, solange
+	// die Rückmeldung nie gespeichert ist (die Spalte gehört zu ihr).
 	wantAll(t, "Kommentare (Vorschlag Lösung)", syncFeedbackPage(t, h, id, "comments"),
-		`name="ct_resolving" class="form-input" value="" placeholder="isResolvingComment"`, "Spalte für ‚Lösung‘ (freiwillig)",
+		`name="ct_resolving" class="form-input" value="" placeholder="isResolvingComment" maxlength="128" list="sy-ct-cols" disabled>`,
+		"Spalte für ‚Lösung‘ (freiwillig)", "sobald der Schritt „Rückmeldung“ gespeichert ist",
 		`Vorschlag: <span class="sy-mono">isResolvingComment</span>`)
 	// Reiter „Kommentare“ unverändert gespeichert (so, wie der Browser ihn sendet): Stand
 	// und Kommentar-Befehl bleiben – keine Spalte für „Lösung“ ohne gespeicherte Rückmeldung.
@@ -142,12 +144,13 @@ func TestSyncFeedbackStep(t *testing.T) {
 	if q := syncGet(t, h, id); q.CommentTable == nil || q.CommentTable.ResolvingColumn != "" || q.Feedback != nil || fpOf() != fp {
 		t.Fatalf("unverändert gespeichert, aber geändert: %+v %+v", q.CommentTable, q.Feedback)
 	}
+	// Ein trotzdem gesendeter Wert zählt ohne gespeicherte Rückmeldung nicht (B1).
 	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"},
 		"ct_fk": {"MeldungNr"}, "ct_text": {"Text"}, "ct_resolving": {"ISRESOLVINGCOMMENT"}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
 		t.Fatalf("Kommentare mit Lösung: %s", loc)
 	}
-	if p := syncGet(t, h, id); p.CommentTable == nil || p.CommentTable.ResolvingColumn != "isResolvingComment" {
-		t.Fatalf("Spalte für Lösung: %+v", p.CommentTable)
+	if q := syncGet(t, h, id); q.CommentTable == nil || q.CommentTable.ResolvingColumn != "" || fpOf() != fp {
+		t.Fatalf("Spalte für Lösung ohne Rückmeldung: %+v", q.CommentTable)
 	}
 
 	// Speichern: alle Angaben, Spalten in der Schreibweise der Datenbank, Profil wird Entwurf.
@@ -172,6 +175,14 @@ func TestSyncFeedbackStep(t *testing.T) {
 		`<option value="resolved" selected>`, `<option value="FaultEnd" selected>`, `<option value="needsresolvement" selected>`)
 	if strings.Contains(html, syncFeedbackSuggestNote) {
 		t.Error("gespeicherter Schritt zeigt noch den Vorschlag")
+	}
+	// Mit gespeicherter Rückmeldung gilt die Spalte für „Lösung“ (Schreibweise der Datenbank).
+	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"},
+		"ct_fk": {"MeldungNr"}, "ct_text": {"Text"}, "ct_resolving": {"ISRESOLVINGCOMMENT"}}, false)); !strings.Contains(loc, "Kommentare gespeichert") {
+		t.Fatalf("Kommentare mit Lösung: %s", loc)
+	}
+	if p := syncGet(t, h, id); p.CommentTable == nil || p.CommentTable.ResolvingColumn != "isResolvingComment" {
+		t.Fatalf("Spalte für Lösung: %+v", p.CommentTable)
 	}
 	// Nach dem Speichern kein Vorschlag mehr für „Lösung“: das Feld zeigt das Gespeicherte.
 	if loc := syncLocation(t, syncDo(h.SyncCommentsWeb, "POST", "/sync/"+id+"/comments-web", id, url.Values{"ct_table": {"dbo.MeldungKommentare"},
@@ -429,7 +440,9 @@ func TestSyncTemplateFeedback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = h.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1::uuid`, res.ProfileID) })
+	t.Cleanup(func() {
+		_, _ = h.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1::uuid`, res.ProfileID)
+	})
 	got := syncGet(t, h, res.ProfileID)
 	if !reflect.DeepEqual(got.Feedback, p.Feedback) || got.CommentTable == nil || got.CommentTable.ResolvingColumn != "isResolvingComment" || got.FeedbackFrom == nil {
 		t.Fatalf("hin und zurück: %+v / %+v / %v", got.Feedback, got.CommentTable, got.FeedbackFrom)
@@ -450,7 +463,9 @@ func TestSyncTemplateFeedback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = h.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1::uuid`, res2.ProfileID) })
+	t.Cleanup(func() {
+		_, _ = h.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1::uuid`, res2.ProfileID)
+	})
 	if g := syncGet(t, h, res2.ProfileID); g.Feedback != nil || g.FeedbackFrom != nil || g.CommentTable.ResolvingColumn != "" {
 		t.Errorf("alte Vorlage hat Neues gesetzt: %+v %v %+v", g.Feedback, g.FeedbackFrom, g.CommentTable)
 	}
@@ -481,7 +496,9 @@ func TestSyncTemplateFeedback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = hw.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1::uuid`, res4.ProfileID) })
+	t.Cleanup(func() {
+		_, _ = hw.db.Exec(context.Background(), `DELETE FROM sync_profiles WHERE id = $1::uuid`, res4.ProfileID)
+	})
 	g := syncGet(t, hw, res4.ProfileID)
 	if g.Feedback.Active() || g.FeedbackFrom != nil {
 		t.Errorf("ohne Schreibrecht mit Rückmeldung angelegt: %+v %v", g.Feedback, g.FeedbackFrom)
