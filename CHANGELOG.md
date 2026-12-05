@@ -10,6 +10,24 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.111] – 2026-12-05
+
+### Neu
+- Der Reiter *Prüfungen & Nachweise* jeder Anlage kennt jetzt zwei neue Arten: *Cybersecurity* (Schutzbedarf, Fernzugang, Netz, Firmware-/Patchstand) und *Pflichtenheft* (Dokumentart, Fassung, Lieferant, Status Entwurf, Freigegeben, Abgenommen oder Ersetzt).
+- Ein Pflichtenheft lässt sich freigeben, als abgenommen setzen, zurück auf Entwurf setzen und als neue Fassung anlegen; die bisherige Fassung steht danach unter *Frühere Fassungen*.
+- An Prüfungen, Gefährdungsbeurteilungen, Cybersecurity-Einträgen und Pflichtenheften lassen sich Dateien ablegen; beim Erledigen kann der Prüfbericht gleich mitgegeben werden.
+- Neues Recht *Cybersecurity-Einträge ansehen und pflegen*; Rollen mit *Infrastruktur bearbeiten* oder *IT-Assets bearbeiten* haben es nach dem Update.
+
+### Geändert
+- Der Reiter heißt jetzt *Prüfungen & Nachweise* (vorher *Prüfungen & GBU*).
+- Ein freigegebenes oder abgenommenes Pflichtenheft ist gegen Änderungen gesperrt; eine ersetzte Fassung ist nur noch zum Lesen da und nirgends mehr fällig.
+
+### Sicherheit
+- Prüfpflichten lassen sich nur noch in Abteilungen bearbeiten, in denen du das Recht dazu hast.
+- Überblick, Kalender und Planer zeigen Prüfpflichten nur aus Abteilungen, in denen du ein Infrastruktur-Recht hast.
+- Cybersecurity-Einträge sieht nur, wer das Recht dafür an der Anlage hat – auch im Überblick, im Kalender, im Planer und in „Mein Kalender“; sie färben den Kasten der Schnellübersicht nie.
+- Dateien an Prüfungen und Nachweisen sind nur über die Seite der Anlage abrufbar.
+- Einen Eintrag endgültig löschen darf nur noch der Bereichsadministrator Infrastruktur.
 ## [0.82.108] – 2026-12-05
 
 ### Neu

@@ -2113,6 +2113,19 @@ und 3 drückt bis auf Weiteres der Anwender.
     „Im Bau“. Rückmeldung ins Fremdsystem = 0.82.109 (Branch `feature/abgleich-rueckmeldung`,
     Migration 253, im Bau).
 
+57. **Teil A Cybersecurity und Pflichtenhefte je Anlage** (05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-projektmodus-pflichtenhefte-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-pflichtenhefte-cybersecurity.md`, Branch
+    `feature/projektmodus` (lokal), Ledger `.superpowers/sdd/2026-12-05-pflichtenhefte-cybersecurity/`;
+    Migration 254 und Version 0.82.111 vorläufig, vor dem Merge gegen main prüfen; Recht
+    `infrastructure.cyber`). Reiter „Prüfungen & Nachweise“ mit vier Arten (Prüfpflicht,
+    Gefährdungsbeurteilung, Cybersecurity, Pflichtenheft), Rechte je Eintrag, Dateien an Einträgen
+    und Nachweisen. Festlegungen: Ein freigegebenes oder abgenommenes Pflichtenheft ist gesperrt
+    (nur Erledigen mit Nachweis bleibt), eine ersetzte Fassung ist nur lesbar und nirgends fällig.
+    Die Historie der Cybersecurity-Einträge liegt unter `ref_type='obligation'` und wird nirgends
+    angezeigt. Die Erinnerung an einen fälligen Cybersecurity-Eintrag nennt den Titel und geht an
+    die eingetragene verantwortliche Person. Offen: Schlussprüfung, Merge, Testverbund,
+    Browserabnahme, 10.10.0.202 (Anwender, mit Sicherung).
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
 
