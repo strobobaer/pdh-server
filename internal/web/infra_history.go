@@ -225,15 +225,15 @@ func infraStockMovesSQL(p int) string {
 // ($7 Benutzer, $8 Abteilungen, $9 eingeschränkt); die Modulliste der Liste folgt als $10.
 const infraHistoryScopeP = 7
 
-// infraHistoryBaseSQL liefert alle Historien-Eintraege (ohne Modulfilter)
+// infraHistoryBaseSQLAt liefert alle Historien-Eintraege (ohne Modulfilter)
 // als CTE "filtered". Parameter: $1 Anlage, $2 Unteranlagen, $3 Suche,
-// $4 von, $5 bis, $6 Status, $7–$9 Abteilungsgrenze der Rolle (infraHistorySight.scopeArgs).
+// $4 von, $5 bis, $6 Status, $p–$p+2 Abteilungsgrenze der Rolle (infraHistorySight.scopeArgs).
 // Jede Teilabfrage trägt die Grenze ihres Quell-Vorgangs – Zähler, Liste, Seitengrenze, CSV und
-// Ersatzteil-Auswertung zählen damit nur, was die Person sehen darf.
-var infraHistoryBaseSQL = infraHistoryBaseSQLAt(infraHistoryScopeP)
-
-func infraHistoryBaseSQLAt(p int) string {
+// Ersatzteil-Auswertung zählen damit nur, was die Person sehen darf. hidden (nicht sichtbare
+// Projekte) und allowed (Arten mit Ansichtsrecht) stehen als geprüfte Literale in der Abfrage.
+func infraHistoryBaseSQLAt(p int, hidden, allowed []string) string {
 	sc := func(kind, alias string) string { return ` AND ` + infraHistoryScope(kind, alias, p) }
+	hiddenLit := infraHiddenProjectsLiteral(hidden)
 	return `
 WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraStockMovesSQL(p) + `,
 	entries AS (
@@ -253,8 +253,8 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		SELECT 'task', tk.id::text, tk.title, COALESCE(tk.description, '') || ' ' || COALESCE(tk.resolution, ''),
 		       tk.status, tk.created_at, tk.resolved_at, '/tasks/' || tk.id, tk.created_by, tk.infrastructure_id,
 		       COALESCE('Projekt: ' || p.name, ''), NULL, '', false, ARRAY['task']::text[]
-		FROM tasks tk LEFT JOIN projects p ON p.id = tk.project_id` + infraHistoryProjNameMark + `
-		       AND ` + infraHistoryProjNameScope(p) + `
+		FROM tasks tk LEFT JOIN projects p ON p.id = tk.project_id
+		       AND NOT (p.id::text = ANY(` + hiddenLit + `)) AND ` + infraHistoryProjNameScope(p) + `
 		WHERE tk.infrastructure_id IN (SELECT id FROM scope)` + sc("task", "tk") + `
 		UNION ALL
 		SELECT 'maintenance', m.id::text, m.title, COALESCE(m.description, '') || ' ' || COALESCE(m.notes, ''),
@@ -266,7 +266,8 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		SELECT 'project', p.id::text, p.name, COALESCE(p.description, ''),
 		       p.status, p.created_at, CASE WHEN p.status = 'completed' THEN p.updated_at END, '/projects/' || p.id,
 		       p.created_by, p.infrastructure_id, '', NULL, '', false, ARRAY['project']::text[]
-		FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)` + sc("project", "p") + `
+		FROM projects p WHERE p.infrastructure_id IN (SELECT id FROM scope)
+		  AND NOT (p.id::text = ANY(` + hiddenLit + `))` + sc("project", "p") + `
 		UNION ALL
 		SELECT 'setup', s.id::text, ` + setupTitleSQL + `, COALESCE(s.note, '') || ' ' || sr.name,
 		       s.status, s.started_at, s.ended_at, '/setup/' || s.id, s.created_by, s.infrastructure_id,
@@ -297,19 +298,19 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		FROM moves mv JOIN spare_parts sp ON sp.id = mv.part_id
 		UNION ALL
 		SELECT 'comment', c.id::text, '', c.text, '', c.created_at, NULL,
-		       CASE c.ref_type
+		       COALESCE(CASE c.ref_type
 		         WHEN 'fault' THEN '/faults/' || c.ref_id
 		         WHEN 'ticket' THEN '/tickets/' || c.ref_id
 		         WHEN 'task' THEN '/tasks/' || c.ref_id
 		         WHEN 'maintenance_task' THEN '/maintenance/tasks/' || c.ref_id
 		         WHEN 'project' THEN '/projects/' || c.ref_id
-		         ELSE '' END,
+		         END, ''),
 		       c.created_by, c.infrastructure_id,
 		       COALESCE('Störung: ' || cf.title, 'Ticket: ' || ct.title, 'Aufgabe: ' || cta.title,
 		                'Wartung: ' || cm.title, 'Projekt: ' || cp.name, ''),
 		       NULL, '', c.pinned, ` + infraCommentKindsSQL + `
 		FROM infrastructure_comments c` + infraCommentRefJoins + `
-		WHERE c.infrastructure_id IN (SELECT id FROM scope) AND ` + infraCommentScopeSQL(p) + `
+		WHERE c.infrastructure_id IN (SELECT id FROM scope) AND ` + infraCommentVisibleSQL(allowed, hidden, p) + `
 	),
 	filtered AS (
 		SELECT e.module, e.id, e.title, e.body, e.status, e.occurred_at, e.closed_at, e.url,
@@ -326,22 +327,40 @@ WITH RECURSIVE` + infraScopeCTE + `,` + infraHistoryTreeCTE(p+1) + `,` + infraSt
 		  AND ($5::date IS NULL OR e.occurred_at < $5::date + 1)
 		  AND ($6::text = ''
 		       OR e.module NOT IN ('fault', 'ticket', 'task', 'maintenance', 'project', 'setup')
-		       OR (($6::text = 'closed') = (e.status IN ('resolved', 'closed', 'done', 'skipped', 'completed', 'fault'))))` + infraHistoryHideMark + `
+		       OR (($6::text = 'closed') = (e.status IN ('resolved', 'closed', 'done', 'skipped', 'completed', 'fault'))))
+		  AND e.kinds <@ ` + infraKindsLiteral(allowed) + `
 	)`
 }
 
-// infraHistoryHideMark: Platzhalter am Ende der Bedingung von "filtered"; dort
-// kommen die Projekte hinein, die die Person nicht sehen darf (infraHistorySQL).
 // infraHistoryModuleKind: die Art der vorgangsbezogenen Module (wie in infraRecordViewPerm).
 var infraHistoryModuleKind = map[string]string{"fault": "fault", "ticket": "ticket", "task": "task", "maintenance": "maintenance_task", setupRef: "setup"}
 
-const infraHistoryHideMark = ` /*HIDE*/`
+// infraHiddenProjectsLiteral: die nicht sichtbaren Projekte als SQL-Liste (nie NULL, leer =
+// ARRAY[]). Die IDs stammen aus der Datenbank und werden trotzdem als UUID geprüft; eine ungültige
+// wird übersprungen.
+func infraHiddenProjectsLiteral(hidden []string) string {
+	q := make([]string, 0, len(hidden))
+	for _, id := range hidden {
+		if bareUUIDRe.MatchString(id) {
+			q = append(q, `'`+id+`'`)
+		}
+	}
+	return `ARRAY[` + strings.Join(q, ",") + `]::text[]`
+}
 
-// infraHistoryProjNameMark: Platzhalter in der Verknüpfung Aufgabe → Projekt; dort kommen die
-// nicht sichtbaren Projekte hinein (infraHistorySQL). Der Projektname einer sichtbaren Aufgabe
-// erscheint nur, wenn die Person das Projekt sehen darf – sonst ist p leer, und weder Anzeige noch
-// Suche, Sortierung, Gruppen oder CSV kennen den Namen.
-const infraHistoryProjNameMark = ` /*PROJNAME*/`
+// infraCommentVisibleSQL: Ein Anlagen-Kommentar c steht für die Person in der Historie – die eine
+// Bedingung für Liste, angeheftete Kommentare und das Ändern (infraCommentModerate), damit Anzeige
+// und Änderbarkeit nicht auseinanderlaufen. Art des Bezugs mit Ansichtsrecht (ohne Bezug frei),
+// Projekt nicht verborgen, Abteilungsgrenze der Rolle über den Anlagenbaum (infraCommentScopeSQL;
+// ein gelöschter Vorgang verbirgt nichts). Jeder Teil ist NULL-fest: ein freier Kommentar
+// (ref_type und ref_id NULL) ist nie wegen NULL verborgen, eine unbestimmte Abteilungsgrenze
+// (Vorgang ohne Anlage) gilt als „nicht sichtbar“. Braucht infraCommentRefJoins und die CTE free
+// (infraHistoryTreeCTE(p+1)); $p Benutzer, $p+1 Abteilungen, $p+2 eingeschränkt.
+func infraCommentVisibleSQL(allowed, hidden []string, p int) string {
+	return `(` + infraCommentKindsSQL + ` <@ ` + infraKindsLiteral(allowed) + `
+		  AND NOT (COALESCE(c.ref_type, '') = 'project' AND COALESCE(c.ref_id::text, '') = ANY(` + infraHiddenProjectsLiteral(hidden) + `))
+		  AND COALESCE(` + infraCommentScopeSQL(p) + `, false))`
+}
 
 // infraHistoryProjNameScope: Abteilungsgrenze der Rolle für das Projekt einer Aufgabe – dieselbe
 // Regel wie recordInScope (Abteilung der Projekt-Anlage oder beteiligt), unabhängig davon, ob die
@@ -359,26 +378,12 @@ const infraCommentKindsSQL = `CASE
 			         WHEN COALESCE(c.ref_type, '') = '' THEN ARRAY['?']::text[]
 			         ELSE ARRAY[c.ref_type]::text[] END`
 
-// infraHistorySQL: die Historien-Abfrage ohne die Projekt-Einträge (und die
-// Kommentare an Projekten), die hidden (Projekt-IDs) nennt, und ohne alles, dessen Quelle zu einer
-// Art gehört, die nicht in allowed steht (Spalte kinds jeder Teilabfrage; Projekte regelt hidden).
-// So zählen Zähler, Seitengrenze und Gruppen nur Sichtbares. Die IDs stammen aus der Datenbank
-// und werden trotzdem als UUID geprüft; eine ungültige wird übersprungen.
+// infraHistorySQL: die Historien-Abfrage ohne die Projekte, die hidden (Projekt-IDs) nennt – als
+// Eintrag, als Bezug eines Kommentars und als Projektname einer Aufgabe –, und ohne alles, dessen
+// Quelle zu einer Art gehört, die nicht in allowed steht (Spalte kinds jeder Teilabfrage). So
+// zählen Zähler, Seitengrenze und Gruppen nur Sichtbares.
 func infraHistorySQL(hidden, allowed []string) string {
-	var urls []string
-	for _, id := range hidden {
-		if bareUUIDRe.MatchString(id) {
-			urls = append(urls, `'/projects/`+id+`'`)
-		}
-	}
-	cond, projName := "", ""
-	if len(urls) > 0 {
-		cond = ` AND e.url <> ALL(ARRAY[` + strings.Join(urls, ",") + `]::text[])`
-		projName = ` AND '/projects/' || p.id::text <> ALL(ARRAY[` + strings.Join(urls, ",") + `]::text[])`
-	}
-	cond += ` AND e.kinds <@ ` + infraKindsLiteral(allowed)
-	q := strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, cond, 1)
-	return strings.Replace(q, infraHistoryProjNameMark, projName, 1)
+	return infraHistoryBaseSQLAt(infraHistoryScopeP, hidden, allowed)
 }
 
 // infraKindsLiteral: die erlaubten Arten als SQL-Liste; die Werte stammen nur aus festen Namen.
@@ -744,35 +749,26 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		}
 	}
 
-	// Angeheftete Kommentare - unabhaengig von Filtern immer sichtbar, mit derselben Art- und
-	// Abteilungsgrenze wie die Liste ($2–$4 Abteilungsgrenze)
+	// Angeheftete Kommentare - unabhaengig von Filtern immer sichtbar, mit derselben Bedingung wie
+	// die Liste und das Ändern (infraCommentVisibleSQL; $2–$4 Abteilungsgrenze)
 	pinArgs := append([]any{infraID}, sight.scopeArgs()...)
 	prow, err := h.db.Query(ctx, `
 		WITH RECURSIVE`+infraHistoryTreeCTE(3)+`
 		SELECT c.id::text, c.text, c.created_at, COALESCE(c.created_by::text, ''),
-		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System'),
-		       CASE WHEN c.ref_type = 'project' THEN c.ref_id::text ELSE '' END, COALESCE(c.ref_type, '')
+		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System')
 		FROM infrastructure_comments c LEFT JOIN users u ON u.id = c.created_by`+infraCommentRefJoins+`
-		WHERE c.infrastructure_id = $1 AND c.pinned AND `+infraCommentKindsSQL+` <@ `+infraKindsLiteral(allowed)+`
-		  AND `+infraCommentScopeSQL(2)+`
+		WHERE c.infrastructure_id = $1 AND c.pinned AND `+infraCommentVisibleSQL(allowed, sight.hidden, 2)+`
 		ORDER BY c.created_at DESC`, pinArgs...)
 	if err != nil {
 		return nil, err
 	}
-	hiddenSet := map[string]bool{}
-	for _, id := range sight.hidden {
-		hiddenSet[id] = true
-	}
 	// Ein Lesefehler bricht ab: nie eine halbe Liste der angehefteten Kommentare
 	for prow.Next() {
 		var e InfraHistoryEntry
-		var authorID, projRef, refType string
-		if err := prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef, &refType); err != nil {
+		var authorID string
+		if err := prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author); err != nil {
 			prow.Close()
 			return nil, err
-		}
-		if hiddenSet[projRef] {
-			continue
 		}
 		e.Module, e.Pinned = "comment", true
 		e.DateLabel = e.OccurredAt.Local().Format("02.01.2006 15:04")
@@ -1198,34 +1194,6 @@ func infraCommentRefCheckSQL(table, kind, infraID, rid string, sight infraHistor
 	return q + `)`, args
 }
 
-// infraCommentSightCond: „die Person sieht den Bezug des Kommentars c“ – dieselbe Regel wie beim
-// Wählen des Bezugs (infraCommentRefCheckSQL): Art mit Ansichtsrecht, Projekt nicht verborgen, Vorgang in der
-// Abteilungsgrenze der Rolle (ein nicht mehr vorhandener Vorgang verbirgt nichts, wie
-// recordInScope). Ein Kommentar ohne Bezug ist frei. Braucht infraCommentRefJoins; Platzhalter
-// vergibt arg.
-func infraCommentSightCond(sight infraHistorySight, arg func(any) int) string {
-	cond := infraCommentKindsSQL + ` <@ ` + infraKindsLiteral(sight.allowed) +
-		fmt.Sprintf(` AND NOT (c.ref_type = 'project' AND c.ref_id::text = ANY($%d::text[]))`, arg(nonNilStrings(sight.hidden)))
-	if sight.scope != nil {
-		pu := arg(sight.scope.UserID)
-		pd := arg(nonNilStrings(sight.scope.Departments))
-		ref := func(kind, alias string) string {
-			return `(` + alias + `.id IS NULL OR ` + scopeCond(scopeTables[kind], alias, pu, pd) + `)`
-		}
-		cond += ` AND (CASE c.ref_type
-			WHEN 'fault' THEN ` + ref("fault", "cf") + `
-			WHEN 'ticket' THEN ` + ref("ticket", "ct") + `
-			WHEN 'task' THEN ` + ref("task", "cta") + `
-			WHEN 'maintenance_task' THEN ` + ref("maintenance_task", "cm") + `
-			WHEN 'project' THEN ` + ref("project", "cp") + `
-			WHEN 'setup' THEN ` + ref(setupRef, "cs") + `
-			WHEN 'clean' THEN ` + ref(setupRef, "cs") + `
-			WHEN 'downtime' THEN ` + ref("downtime", "cdt") + `
-			ELSE true END)`
-	}
-	return `(` + cond + `)`
-}
-
 func infraHistoryRefresh(w http.ResponseWriter) {
 	w.Header().Set("HX-Trigger", "infra-history-refresh")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -1297,10 +1265,11 @@ func (h *Handler) InfraCommentDeleteWeb(w http.ResponseWriter, r *http.Request) 
 
 // infraCommentModerate: Bearbeiten, Anheften und Löschen eines Anlagen-Kommentars in einer
 // Schreib-Abfrage, die selbst prüft: Kommentar an dieser Anlage, Ersteller oder
-// system.manage_users (canModerateInfraComment) und Sicht auf den Bezug (infraCommentSightCond –
-// auch für den Ersteller). Unbekannt, ungültig, nicht sichtbar oder nicht berechtigt geben
-// dieselbe Antwort (403, gleicher Text, kein HX-Trigger); so verrät sie nicht, ob es den
-// Kommentar gibt oder worauf er zeigt.
+// system.manage_users (canModerateInfraComment) und: der Kommentar steht für die Person in der
+// Historie dieser Anlage – dieselbe Bedingung wie die Anzeige (infraCommentVisibleSQL), auch für
+// den Ersteller. Unbekannt, ungültig, nicht sichtbar, nicht berechtigt oder ein Fehler der
+// Datenbank geben dieselbe Antwort (403, gleicher Text, kein HX-Trigger); so verrät sie nicht, ob
+// es den Kommentar gibt oder worauf er zeigt.
 func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, head func(arg func(any) int) string) {
 	deny := func() { http.Error(w, "Keine Berechtigung", http.StatusForbidden) }
 	infraID, err1 := uuid.Parse(chi.URLParam(r, "id"))
@@ -1320,17 +1289,21 @@ func (h *Handler) infraCommentModerate(w http.ResponseWriter, r *http.Request, h
 		uid = u.ID
 		all = h.rbac != nil && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.manage_users")
 	}
-	args := []any{commentID.String(), infraID.String(), uid, all}
+	// $1 Anlage (Baum der Historie), $2 Kommentar, $3/$4 Verfasser bzw. Moderator,
+	// $5–$7 Abteilungsgrenze wie in der Anzeige, danach der Wert der Änderung.
+	args := append([]any{infraID.String(), commentID.String(), uid, all}, sight.scopeArgs()...)
 	arg := func(v any) int { args = append(args, v); return len(args) }
-	q := head(arg) + `
-		WHERE id = $1::uuid AND infrastructure_id = $2::uuid
+	q := `WITH RECURSIVE` + infraHistoryTreeCTE(6) + `
+		` + head(arg) + `
+		WHERE id = $2::uuid AND infrastructure_id = $1::uuid
 		  AND ($4::bool OR (created_by IS NOT NULL AND created_by::text = $3::text AND $3::text <> ''))
 		  AND EXISTS (SELECT 1 FROM infrastructure_comments c` + infraCommentRefJoins + `
-		              WHERE c.id = $1::uuid AND ` + infraCommentSightCond(sight, arg) + `)`
+		              WHERE c.id = $2::uuid AND ` + infraCommentVisibleSQL(sight.allowed, sight.hidden, 5) + `)`
 	tag, err := h.db.Exec(r.Context(), q, args...)
 	if err != nil {
+		// nach außen wie eine Ablehnung (verschließend); der Grund steht im Protokoll
 		componentLog("anlagen").Error().Err(err).Str("anlage", infraID.String()).Msg("anlagen-kommentar ändern")
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
+		deny()
 		return
 	}
 	if tag.RowsAffected() == 0 {
