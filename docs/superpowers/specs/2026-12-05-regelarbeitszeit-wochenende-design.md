@@ -144,7 +144,9 @@ alle Wege benutzen sie. Ein Wächter-Test verbietet, an ihr vorbei in
 
 Nach dem Update sind die vier Werte **leer = aus**. Wer das Recht
 „Zeiterfassung verwalten“ hat, schaltet sie ein. Jeder Wert kann einzeln leer
-bleiben. Die harten Regeln aus 5.1 gelten sofort.
+bleiben. Die harten Regeln aus 5.1 gelten sofort. *(Regelarbeitszeit je Tag:
+geändert durch den Nachtrag in Abschnitt 12 – sie kommt mit Zeit 1 und hat die
+Vorgabe 8 Stunden.)*
 
 **Tagessumme einer Person** (Ortstag, Buchungen über Mitternacht werden
 geteilt):
@@ -284,8 +286,10 @@ Migration an die Rollen mit `shifts.duties`.
 
 1. **Zeit 1 – Harte Regeln und eine Schreibstelle:** Auslöser in der Datenbank,
    alle Wege über `timecheck`, Start beendet die laufende Zeit, Kürzen auf die
-   Lücke, Wächter-Test. Ohne neue Oberfläche außer den Meldungen.
-2. **Zeit 2 – Werte, Bestätigung, Genehmigung:** Einstellungen und Werte je
+   Lücke, Wächter-Test. Ohne neue Oberfläche außer den Meldungen – und, nach
+   dem Nachtrag in Abschnitt 12, der firmenweiten Einstellung
+   „Regelarbeitszeit je Tag“ mit dem Recht „Zeiterfassung verwalten“.
+2. **Zeit 2 – Werte, Bestätigung, Genehmigung:** übrige Einstellungen und Werte je
    Person, Tagessumme (Anwesenheit oder Zeitbuchungen), Nachfrage, Tabelle der
    Tage, Reiter und Tasten, Benachrichtigungen, beide Rechte.
 3. **Termine – freie Tage:** nächster Arbeitstag, gemeinsame Stelle „Termin
@@ -394,6 +398,54 @@ Diese Punkte hat der Anwender nicht einzeln entschieden:
 - **Schnittstelle** (`…/due-date`, `…/edit`): gilt als „von Hand“. Ohne Recht
   409 mit dem nächsten Arbeitstag im Text; mit Recht nur mit
   `special_duty=true`, sonst ebenfalls 409.
+
+## 12. Nachtrag 05.12.2026 (Antworten des Anwenders zum Plan „Zeit 1“)
+
+Der Anwender hat die drei offenen Fragen des Plans
+`docs/superpowers/plans/2026-12-05-zeit1-harte-regeln.md` beantwortet und den
+Plan bestätigt („Passt, mit Subagenten bauen“). Für den Entwurf bindend:
+
+1. **Vergessene Zeit beim Start einer neuen Zeit** (eine laufende Zeit der
+   Zeiterfassung, die länger als 18 Stunden läuft und durch den Start einer
+   neuen Zeit beendet wird) – wörtlich: „Es wird nur bis zur
+   Regelarbeitszeit gebucht danach Vermerk“. Gebucht wird also nicht 0
+   Minuten und nicht die volle Dauer, sondern **höchstens die
+   Regelarbeitszeit**; der Rest entfällt. Die Buchung bekommt den Vermerk
+   „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte
+   nachtragen“, die Person sieht dazu eine Meldung. Ein **Stopp von Hand**
+   bucht weiter die volle Dauer.
+2. Dafür wird die **firmenweite Einstellung „Regelarbeitszeit je Tag“
+   (Vorgabe 8 Stunden) nach Zeit 1 vorgezogen** – mit dem Recht
+   „Zeiterfassung verwalten“ (`timetracking.admin`, Abschnitt 5.5), das damit
+   schon mit Zeit 1 kommt. Abweichende Werte je Person, Warnschwelle,
+   Höchstgrenzen, Wochenhöchstzeit, Bestätigung und Genehmigung bleiben in
+   Zeit 2.
+
+Festlegungen Claude dazu (zum Gegenlesen):
+
+- **Einmal ab Beginn:** Läuft eine vergessene Zeit über Mitternacht oder über
+  mehrere Tage, wird einmal die Regelarbeitszeit ab ihrem Beginn gebucht,
+  nicht die Regelarbeitszeit je Kalendertag. Maßgeblich ist der Wert beim
+  Beenden.
+- **Kürzen auf die Lücke** gilt auch hier: Ist ein Teil der Strecke schon
+  anders gebucht, bleibt die späteste freie Strecke; bleibt nichts, endet die
+  Zeit mit 0 Minuten und demselben Vermerk.
+- **Vorgabe statt „aus“:** Abweichend von 5.2 ist die Regelarbeitszeit nach
+  dem Update nicht leer, sondern 8 Stunden (Eingabe 1 bis 16 Stunden). Dass
+  ein Update keine Bestätigungen verlangt (Abschnitt 1), sichert in Zeit 2
+  der Schalter mit Stichtag aus Abschnitt 11 („Ab wann“): Bestätigung und
+  Genehmigung gelten erst ab dem Tag, an dem jemand sie einschaltet. Die
+  übrigen drei Werte bleiben nach dem Update leer = aus.
+- **Ort:** Die Einstellung steht als Karte „Zeiterfassung“ in den
+  Core-Einstellungen (wie die Karten „Rüstzeiten“ und „Stillstände“), weil
+  die Zeiterfassung noch keine Seite „Regeln & Einstellungen“ hat; Zeit 2 kann
+  die Werte dorthin ziehen. Gespeichert wird in `app_settings` wie die übrigen
+  firmenweiten Werte.
+- Vergessene **Arbeit am Terminal** (`work_sessions`) bleibt wie heute: ohne
+  Zeitbuchung beendet, Reiter „Vergessen“.
+- Mehrere laufende Zeiten aus der Zeit vor dem Update und zweimal „Zeit
+  starten“ auf denselben Vorgang: wie im Plan vorgeschlagen und vom Anwender
+  bestätigt (Kette beim nächsten Start oder Stopp; „Die Zeit läuft schon.“).
 
 **Rechte in der Standardverteilung** (so stehen die Bezugsrechte heute in den
 Migrationen): „Mehrarbeit genehmigen“ und „Sonderdienst planen“ bekommen

@@ -2,44 +2,48 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Die Datenbank lehnt unmögliche Zeitbuchungen ab (Ende vor Beginn, Zukunft, Überschneidung), und alle Wege schreiben `time_entries` nur noch über eine Stelle `internal/core/timecheck`, die vorher verständlich prüft, laufende Zeiten beendet und abgeleitete Zeiten auf die freie Lücke kürzt.
+**Goal:** Die Datenbank lehnt unmögliche Zeitbuchungen ab (Ende vor Beginn, Zukunft, Überschneidung), und alle Wege schreiben `time_entries` nur noch über eine Stelle `internal/core/timecheck`, die vorher verständlich prüft, laufende Zeiten beendet und abgeleitete Zeiten auf die freie Lücke kürzt. Eine vergessene Zeit (länger als 18 Stunden), die ein neuer Start beendet, wird höchstens bis zur firmenweiten **Regelarbeitszeit je Tag** gebucht (Vorgabe 8 Stunden, einstellbar mit dem neuen Recht „Zeiterfassung verwalten“).
 
-**Architecture:** Ein Auslöser an `time_entries` (Migration 256) ist die harte Grenze; er nimmt dieselbe Sperre je Person wie heute das Terminal (`'zeit:' || user_id`). Das neue Paket `internal/core/timecheck` ist die einzige Schreibstelle: Es sperrt die Person, liest die belegten Zeiten, prüft streng (gute Meldung) oder kürzt auf die Lücke und schreibt in der Transaktion des Aufrufers. `timetracking.Service` (Zeiterfassung, Schnittstelle), Assistent, Board, Terminal und Anwesenheit rufen nur noch `timecheck`; ein Wächter-Test verbietet SQL daran vorbei.
+**Architecture:** Ein Auslöser an `time_entries` (Migration 257, vorläufig) ist die harte Grenze; er nimmt dieselbe Sperre je Person wie heute das Terminal (`'zeit:' || user_id`). Dieselbe Migration legt das Recht `timetracking.admin` an. Das neue Paket `internal/core/timecheck` ist die einzige Schreibstelle: Es sperrt die Person, liest die belegten Zeiten, prüft streng (gute Meldung) oder kürzt auf die Lücke und schreibt in der Transaktion des Aufrufers; die Regelarbeitszeit liest es über `timecheck.RegularDayMinutes` (Zeit 2 erweitert sie um Werte je Person). `timetracking.Service` (Zeiterfassung, Schnittstelle), Assistent, Board, Terminal und Anwesenheit rufen nur noch `timecheck`; ein Wächter-Test verbietet SQL daran vorbei.
 
 **Tech Stack:** Go, chi, pgx v5, PostgreSQL (PL/pgSQL-Auslöser), html/template + htmx, Skripte in `web/static/ui/`.
 
-**Spec:** `docs/superpowers/specs/2026-12-05-regelarbeitszeit-wochenende-design.md` – Abschnitt 7 Nr. 1, dazu 5.1, aus 5.2 nur die Schreibstelle, aus 11 „Terminal-Arbeit“ und „KI-Zugang“, Abschnitte 9 und 10 (vom Anwender am 05.12.2026 bestätigt). Werte, Tagessumme, Bestätigung und Genehmigung sind Paket „Zeit 2“ und **nicht** Teil dieses Plans.
+**Spec:** `docs/superpowers/specs/2026-12-05-regelarbeitszeit-wochenende-design.md` – Abschnitt 7 Nr. 1, dazu 5.1, aus 5.2 nur die Schreibstelle und die Regelarbeitszeit je Tag (firmenweit), aus 5.5 das Recht `timetracking.admin`, aus 11 „Terminal-Arbeit“ und „KI-Zugang“, Abschnitte 9 und 10 und **Abschnitt 12 „Nachtrag 05.12.2026“** (vom Anwender am 05.12.2026 bestätigt). Warnschwelle, Höchstgrenzen, Werte je Person, Tagessumme, Bestätigung und Genehmigung sind Paket „Zeit 2“ und **nicht** Teil dieses Plans.
 
 ## Global Constraints
 
-- Version **0.82.113 (vorläufig – beim Merge die nächste freie Korrekturversion)**: `VERSION` und oberster Eintrag `## [0.82.113] – 2026-12-05` in `CHANGELOG.md`. Migration **256 (vorläufig)** `256_time_hard_rules.up.sql`, eingetragen mit `PDH_MIGRATIONS_APPEND=1 go test ./pkg/database -run TestMigrationsFrozen` (auf `main` ist 253 die höchste; 254 und 255 vergeben zwei Pakete davor – beim Merge umnummerieren).
-- **Kein neues Recht.** Jeder Weg behält seine heutigen Rechteprüfungen unverändert; `timecheck` prüft keine Rechte, nur Zeiten. Keine Rechte-Migration.
+- Version **0.82.115 (vorläufig – beim Merge die nächste freie Korrekturversion)**: `VERSION` und oberster Eintrag `## [0.82.115] – 2026-12-05` in `CHANGELOG.md`. Migration **257 (vorläufig)** `257_time_hard_rules.up.sql`, eingetragen mit `PDH_MIGRATIONS_APPEND=1 go test ./pkg/database -run TestMigrationsFrozen`. Stand bei Planung: auf `main` ist 255 die höchste (0.82.112); 0.82.113 mit Migration 256 (Bildschirmschoner) und 0.82.114 (Terminal-Assistent) sind im Bau – beim Merge umnummerieren (Dateiname, Prüfsumme, Texte in Plan, Handbuch, Änderungsprotokoll, AGENTS.md).
+- **Ein neues Recht:** `timetracking.admin` „Zeiterfassung verwalten“ (Entwurf 5.5), Kategorie `Zeiterfassung` (steht schon in `permCategoryOrder`, `internal/web/rbac_guard.go`), mit Abteilungsebene; per Migration an alle Rollen und Einzelrechte, die `system.manage_roles` haben – in derselben Abteilung bzw. überall (Muster Migration 193). In der Standardverteilung ist das der Administrator. Als Bereichsadministrator-Recht schließt es über `rbac.AreaAdminKey` alle Rechte `timetracking.*` ein, heute also `timetracking.view_all` „Zeiten aller sehen, bearbeiten und löschen“. Die firmenweite Einstellung verlangt das Recht **überall** (`gateEverywhere`). Sonst behält jeder Weg seine heutigen Rechteprüfungen unverändert; `timecheck` prüft keine Rechte, nur Zeiten. `timetracking.approve` kommt erst mit Zeit 2.
 - Harte Regeln wörtlich aus Entwurf 5.1: Ende vor Beginn abgelehnt; Beginn oder Ende **mehr als 5 Minuten** in der Zukunft abgelehnt; Überschneidung mit einer anderen Zeitbuchung derselben Person abgelehnt, eine laufende Buchung belegt ab ihrem Beginn; eine laufende Arbeit am Terminal (`work_sessions` ohne Ende) zählt wie eine laufende Buchung. Geprüft wird nur Neues und Geändertes; alte Überschneidungen bleiben stehen. Gleichzeitige Buchungen derselben Person laufen nacheinander (Sperre je Person im Auslöser).
 - Zeiten sind halboffen `[Beginn, Ende)`: 10:00–11:00 und 11:00–12:00 überschneiden sich nicht. Eine leere Zeit (Ende = Beginn) und Altzeilen mit Ende vor Beginn belegen nichts. Unbestätigte Buchungen (`pending`) belegen wie bestätigte.
-- Eine laufende Arbeit am Terminal, die länger als **18 Stunden** offen ist, gilt wie am Terminal als vergessen und belegt nichts (`timecheck.StaleAfter = 18 * time.Hour`, gleich `attStaleAfter`).
+- Eine laufende Arbeit am Terminal, die länger als **18 Stunden** offen ist, gilt wie am Terminal als vergessen und belegt nichts (`timecheck.StaleAfter = 18 * time.Hour`, gleich `attStaleAfter` in `internal/web/terminal_zeit.go`). Vergessene Arbeit am Terminal wird wie heute ohne Zeitbuchung beendet (Entwurf 12).
+- **Regelarbeitszeit je Tag** (Entwurf 12): firmenweit in `app_settings`, Schlüssel `time_regular_day_minutes` (Minuten), ohne Zeile oder unlesbar gilt die Vorgabe **480** (8 Stunden); Eingabe 1 bis 16 Stunden (60–960 Minuten), damit sie immer unter `StaleAfter` liegt. Gelesen wird sie nur über `timecheck.RegularDayMinutes(ctx, q, userID, day)`; Zeit 1 wertet `userID` und `day` nicht aus (Andockstelle für Werte je Person und Stichtag in Zeit 2). Die Migration legt keine Zeile an (Muster Archiv-Tage, `pkg/appsettings`).
+- **Vergessene Zeit beim Start** (Entscheidung 2 des Anwenders): Endet eine laufende Zeit der Zeiterfassung über `StopRunning` (Start einer neuen Zeit, Start einer Arbeit am Terminal, Kette vor einem Stopp) und läge ihr Ende mehr als `StaleAfter` nach ihrem Beginn, wird sie höchstens bis **Beginn + Regelarbeitszeit** gebucht (wieder auf die freie Lücke gekürzt), der Rest entfällt; die Beschreibung bekommt den Vermerk `timecheck.StaleNote` = „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“, die Person bekommt eine Meldung. **Festlegung Claude:** über Mitternacht oder mehrere Tage wird **einmal** die Regelarbeitszeit ab Beginn gebucht, nicht je Kalendertag; maßgeblich ist der Wert beim Beenden. Ein **Stopp von Hand** (`Writer.Stop`, Zeiterfassung, Schnittstelle, Assistent, Board) bucht weiter die volle Dauer.
 - Sperre je Person: `pg_advisory_xact_lock(hashtextextended('zeit:' || <user_id>::text, 0))` – dieselbe wie heute `zeitLock` (`internal/web/terminal_zeit.go`). **Regel für jeden Weg:** in einer Transaktion zuerst die Person sperren (`timecheck.Lock`), dann Zeilen von `time_entries` oder `work_sessions` mit `FOR UPDATE` lesen – nie umgekehrt (sonst Verklemmung mit dem Auslöser).
-- Ablehnungen kommen als `*database.Refusal` (P0001 aus dem Auslöser über `database.Refused`; die Vorprüfung von `timecheck` baut selbst `&database.Refusal{Msg: …}`). Web: Antwort 409 mit dem Satz, im Text nie Wortlaut der Datenbank (`database.UserError`, `h.errText`, `response.Fail`). Texte von `timecheck` und Auslöser nur deutsch (wie der Buchungskern, bekannte Grenze).
-- Uhrzeiten in Meldungen in Ortszeit Europe/Berlin (`timecheck.Location`, Rückfall `time.Local`, wie `workLocation` in `internal/web/work_times.go`); der Auslöser rechnet fest mit `'Europe/Berlin'` (Testcontainer laufen in UTC).
+- Ablehnungen kommen als `*database.Refusal` (P0001 aus dem Auslöser über `database.Refused`, `pkg/database/refusal.go`; die Vorprüfung von `timecheck` baut selbst `&database.Refusal{Msg: …}`). Web: Antwort 409 mit dem Satz, im Text nie Wortlaut der Datenbank (`database.UserError`, `h.errText` in `internal/web/storage_edit.go`, `response.Fail`). Texte von `timecheck` und Auslöser nur deutsch (wie der Buchungskern, bekannte Grenze).
+- Uhrzeiten in Meldungen in Ortszeit Europe/Berlin (`timecheck.Location`, Rückfall `time.Local`, wie die Variable `workLocation` in `internal/web/work_times.go`); der Auslöser rechnet fest mit `'Europe/Berlin'` (Testcontainer laufen in UTC).
 - Dauer einer Buchung schreibt nur `timecheck`: `max(1, ganze Minuten)` bei Ende > Beginn, `0` bei Ende = Beginn, `NULL` solange sie läuft.
-- Handbuch in Kapitel `id="time"` (Zeitbuchungen) und `id="terminal"` (Anlagenterminal) mit „So geht's“-Schritten; jede neue `tr(…)`/`pdhT(…)`-Zeichenkette in `web/i18n/{en,mk,ro,tr}.json` **nur anhängen** (`TestI18nCatalogsComplete`); `CHANGELOG.md` je sichtbarer Änderung ein Satz.
-- Oberfläche: nur Meldungen, keine neuen Seiten oder Knöpfe. Keine Vorlagen-Syntax in `web/static/ui/` (`TestUIFilesNoTemplateSyntax`), keine neuen festen Farben (`TestColorLiteralsRatchet`).
+- Handbuch in Kapitel `id="time"` (Zeitbuchungen), `id="terminal"` (Anlagenterminal) und `id="admin"` (Administration, enthält `core-settings`) mit „So geht's“-Schritten; jede neue `tr(…)`/`pdhT(…)`/`{{t …}}`-Zeichenkette in `web/i18n/{en,mk,ro,tr}.json` **nur anhängen** (`TestI18nCatalogsComplete`); `CHANGELOG.md` je sichtbarer Änderung ein Satz.
+- Oberfläche: Meldungen und **eine Karte „Zeiterfassung“ in den Core-Einstellungen** (Feld „Regelarbeitszeit je Tag“, wie die Karten „Rüstzeiten“ und „Stillstände“); keine neuen Seiten. Keine Vorlagen-Syntax in `web/static/ui/` (`TestUIFilesNoTemplateSyntax`), keine neuen festen Farben (`TestColorLiteralsRatchet`); beide Stile, hell und dunkel.
 - Bestehende Tests, die jetzt am Auslöser scheitern, weil ihre Testdaten sich überschneiden oder in der Zukunft liegen: Testdaten anpassen, **nie** den Auslöser abschwächen; jede solche Anpassung im Commit nennen.
+- Tests, die `app_settings` `time_regular_day_minutes` setzen: alten Zustand merken und in `t.Cleanup` wiederherstellen (Zeile löschen, wenn es vorher keine gab); nicht parallel.
 - Tests: Git Bash mit Labor-Datenbank (`PDH_TEST_DSN`), Integrationstests mit `-tags integration`; je Aufgabe Test zuerst.
 
 ## Review Focus
 
-1. **Vergessene laufende Zeit** (seit Tagen offen): Ein neuer Start bucht nicht Tage; eine Handbuchung danach meldet klar „… mit deiner laufenden Zeit seit … – bitte sie zuerst beenden.“ – Tests in Aufgaben 2 und 3.
-2. **Mehrere laufende Altzeiten einer Person** (heute möglich): Start und Stopp scheitern nicht, nichts wird gelöscht, die Zeiten enden als Kette – Test in Aufgabe 2.
-3. **Zeiten genau aneinander** (10:00–11:00, dann 11:00–12:00) und **über Mitternacht** (22:00–06:00 mit Datum in der Meldung) – Tests in Aufgaben 1 und 2.
-4. **Doppelklick / zwei gleichzeitige Starts** derselben Person: genau eine laufende Zeit, keine 500 – Test in Aufgabe 3.
+1. **Vergessene laufende Zeit** (seit Tagen offen): Ein neuer Start bucht nicht Tage, sondern einmal höchstens die Regelarbeitszeit ab Beginn mit Vermerk und Meldung; auch über Mitternacht und über mehrere Tage nur einmal; ein Stopp von Hand bucht die volle Dauer; eine Handbuchung danach meldet klar „… mit deiner laufenden Zeit seit … – bitte sie zuerst beenden.“ – Tests in Aufgaben 3, 4 und 6.
+2. **Mehrere laufende Altzeiten einer Person** (heute möglich): Start und Stopp scheitern nicht, nichts wird gelöscht, die Zeiten enden als Kette – Test in Aufgabe 3.
+3. **Zeiten genau aneinander** (10:00–11:00, dann 11:00–12:00) und **über Mitternacht** (22:00–06:00 mit Datum in der Meldung) – Tests in Aufgaben 1 und 3.
+4. **Doppelklick / zwei gleichzeitige Starts** derselben Person: genau eine laufende Zeit, keine 500, Meldung „Die Zeit läuft schon.“ – Test in Aufgabe 4.
 5. **Altzeile mit negativer Dauer oder alter Überschneidung**: Text, Anlage oder Tätigkeit ändern geht; nur eine Zeitänderung wird geprüft – Test in Aufgabe 1.
+6. **Neues Recht**: nur Rollen/Einzelrechte mit `system.manage_roles` bekommen `timetracking.admin` (gleiche Abteilung); das schließt `timetracking.view_all` ein – prüfen, ob dadurch jemand Zeiten sieht, der sie vorher nicht sah (in der Standardverteilung nicht: der Administrator hat beide). Speichern der Einstellung nur mit dem Recht überall – Tests in Aufgaben 1 und 2.
 
 ---
 
-### Task 1: Auslöser in der Datenbank (Migration 256)
+### Aufgabe 1: Auslöser und Recht in der Datenbank (Migration 257, vorläufig)
 
 **Files:**
-- Create: `migrations/256_time_hard_rules.up.sql` (Down-Datei nur, wenn die Nachbarn eine haben – sie haben keine), `internal/core/timecheck/lock.go`, `internal/core/timecheck/trigger_integration_test.go`, `internal/core/timecheck/lock_name_test.go`
+- Create: `migrations/257_time_hard_rules.up.sql` (Down-Datei nur, wenn die Nachbarn eine haben – sie haben keine), `internal/core/timecheck/lock.go`, `internal/core/timecheck/trigger_integration_test.go`, `internal/core/timecheck/lock_name_test.go`
 - Modify: `migrations/checksums.txt`
 
 **Interfaces:**
@@ -48,12 +52,13 @@
   - `const StaleAfter = 18 * time.Hour`
   - `func Lock(ctx context.Context, tx pgx.Tx, userID string) error` – `SELECT pg_advisory_xact_lock(hashtextextended($1 || $2::text, 0))` mit `LockPrefix`, `userID`.
   - SQL-Funktionen `pdh_time_text(timestamptz) RETURNS text` und `pdh_time_hard_rules()`, Auslöser `trg_time_hard_rules`.
+  - Recht `timetracking.admin` (Kategorie `Zeiterfassung`) samt Vergabe.
 
-Entscheidung **kein Auslöser an `work_sessions`**: (1) nur das Terminal legt laufende Arbeit an, und zwar unter derselben Sperre, nachdem es laufende Zeiten beendet hat (Aufgabe 5; Wächter in Aufgabe 7 erlaubt `INSERT INTO work_sessions` nur in `terminal_zeit.go`); (2) die Zeitbuchung einer Arbeit entsteht erst beim Beenden und geht dann durch diesen Auslöser; (3) ein Auslöser beim Start würde eine Arbeit ablehnen, deren Zeit erst beim Beenden gekürzt werden soll – „eine Aktion scheitert nie nur an der Zeit“; (4) beendete Arbeit prüft „Anwesenheit korrigieren“ schon gegen andere Arbeit, ihre Zeitbuchung prüft dieser Auslöser.
+Entscheidung **kein Auslöser an `work_sessions`**: (1) nur das Terminal legt laufende Arbeit an, und zwar unter derselben Sperre, nachdem es laufende Zeiten beendet hat (Aufgabe 6; Wächter in Aufgabe 8 erlaubt `INSERT INTO work_sessions` nur in `terminal_zeit.go`); (2) die Zeitbuchung einer Arbeit entsteht erst beim Beenden und geht dann durch diesen Auslöser; (3) ein Auslöser beim Start würde eine Arbeit ablehnen, deren Zeit erst beim Beenden gekürzt werden soll – „eine Aktion scheitert nie nur an der Zeit“; (4) beendete Arbeit prüft „Anwesenheit korrigieren“ schon gegen andere Arbeit, ihre Zeitbuchung prüft dieser Auslöser.
 
-Umgang mit Bestandsdaten: Die Migration legt nur Index, Funktionen und Auslöser an und prüft keine vorhandene Zeile – sie kann an Altdaten nicht scheitern und ändert oder löscht nichts. Mehrere laufende Zeiten einer Person, negative Dauern und Überschneidungen bleiben stehen (Umgang beim nächsten Start/Stopp: Aufgabe 2, offene Frage 1).
+Umgang mit Bestandsdaten (Entscheidung 1 des Anwenders): Die Migration legt nur Index, Funktionen, Auslöser und das Recht an und prüft keine vorhandene Zeile – sie kann an Altdaten nicht scheitern und ändert oder löscht keine Zeitbuchung. Mehrere laufende Zeiten einer Person, negative Dauern und Überschneidungen bleiben stehen; beim nächsten Start oder Stopp dieser Person enden mehrere laufende Zeiten als Kette (Aufgabe 3).
 
-- [ ] **Step 1: Tests schreiben** (`//go:build integration`, Paket `timecheck`, Pool aus `PDH_TEST_DSN`, `database.RunMigrations(ctx, pool, "../../../migrations")`, Testpersonen und -zeilen wie in `internal/web/anlagenterminal_authz_integration_test.go` anlegen, Aufräumen: erst `time_entries`/`work_sessions` der Personen, dann die Personen). Rohes SQL ist in Tests erlaubt:
+- [ ] **Step 1: Tests schreiben** (`//go:build integration`, Paket `timecheck`, Pool aus `PDH_TEST_DSN`, `database.RunMigrations(ctx, pool, "../../../migrations")`, Testpersonen und -zeilen wie in `internal/web/anlagenterminal_authz_integration_test.go` (`newATEnv`) anlegen, Aufräumen: erst `time_entries`/`work_sessions` der Personen, dann die Personen). Rohes SQL ist in Tests erlaubt:
   - `TestTriggerEndBeforeStart`: INSERT mit Ende 1 h vor Beginn → Fehler, `database.Refused(err)` ist `*database.Refusal` mit `Msg == "Das Ende liegt vor dem Beginn."`.
   - `TestTriggerFuture`: Beginn `now()+6 min` → Ablehnung `"Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen."`; Ende `now()+4 min` → angenommen.
   - `TestTriggerOverlap`: vorhanden 10:00–11:00 (gestern, Ortszeit) → 10:30–11:30 abgelehnt, Text beginnt mit `"Die Zeit überschneidet sich mit einer anderen Buchung derselben Person von "` und enthält `"10:00"`; 11:00–12:00 angenommen (halboffen); 09:00–10:00 angenommen.
@@ -63,9 +68,12 @@ Umgang mit Bestandsdaten: Die Migration legt nur Index, Funktionen und Auslöser
   - `TestTriggerLegacyRowUntouched`: per `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules` zwei sich überschneidende Zeilen und eine mit Ende vor Beginn anlegen, Auslöser wieder an (`ENABLE`); `UPDATE … SET description = 'x'`, `SET activity_id = NULL`, `SET infrastructure_id = NULL` und `SET started_at = started_at` an allen drei → angenommen; `SET ended_at = ended_at + interval '1 minute'` an einer überschneidenden → abgelehnt. (Test nicht parallel; `t.Cleanup` schaltet den Auslöser in jedem Fall wieder ein.)
   - `TestTriggerOvernightText`: vorhanden gestern 22:00 bis heute 02:00 → überschneidende Buchung; der Text nennt zwei Tage (`pdh_time_text` mit Wochentag und Datum).
   - `TestTriggerSerializesPerPerson`: zwei Transaktionen legen gleichzeitig (zwei Goroutinen, Start über einen Kanal, beide vor dem Commit) sich überschneidende Zeiten derselben Person an → genau ein Commit gelingt, die andere hat einen `*database.Refusal`; danach genau eine Zeile.
-- [ ] **Step 2: Lock-Namen-Test** `TestTriggerLockName` (ohne Tag, `lock_name_test.go`): Die Migration enthält `"pg_advisory_xact_lock(hashtextextended('" + LockPrefix + "' ||"` und `"interval '18 hours'"`; `StaleAfter == 18*time.Hour`.
+  - `TestTimeAdminPermission`: `permissions` hat `timetracking.admin` mit Kategorie `Zeiterfassung`; die Rolle `admin` hat es überall (`department_id IS NULL`), sofern sie `system.manage_roles` überall hat. Nur die Standardrollen prüfen (andere Tests legen Rollen nach der Migration an).
+- [ ] **Step 2: Text-Tests** (ohne Tag, `lock_name_test.go`):
+  - `TestTriggerLockName`: Die Migration enthält `"pg_advisory_xact_lock(hashtextextended('" + LockPrefix + "' ||"` und `"interval '18 hours'"`; `StaleAfter == 18*time.Hour`.
+  - `TestTimeAdminGrantSQL`: Die Migration enthält `'timetracking.admin'`, `'system.manage_roles'`, `role_permissions` und `user_permissions` (Vergabe an Rollen **und** Einzelrechte, Abteilung übernommen).
 - [ ] **Step 3: Tests laufen lassen** – rot (Migration fehlt).
-- [ ] **Step 4: Migration schreiben** – genau dieses SQL (Kommentarkopf wie in Migration 250: Zweck, Bezug auf `timecheck`, „prüft nur Neues und Geändertes, ändert keine Bestandsdaten“):
+- [ ] **Step 4: Migration schreiben** – genau dieses SQL (Kommentarkopf wie in Migration 250: Zweck, Bezug auf `timecheck`, „prüft nur Neues und Geändertes, ändert keine Bestandsdaten“; dazu Absatz zum Recht: „Zeiterfassung verwalten“, schließt als Bereichsadministrator `timetracking.view_all` ein, an alle mit `system.manage_roles` in derselben Abteilung, niemand verliert etwas – nur hinzufügend; die Regelarbeitszeit hat keine Zeile, die Vorgabe 8 Stunden steht im Programm):
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_time_entries_user_start ON time_entries (user_id, started_at);
@@ -134,23 +142,107 @@ DROP TRIGGER IF EXISTS trg_time_hard_rules ON time_entries;
 CREATE TRIGGER trg_time_hard_rules
     BEFORE INSERT OR UPDATE OF started_at, ended_at, user_id ON time_entries
     FOR EACH ROW EXECUTE FUNCTION pdh_time_hard_rules();
+
+-- Recht „Zeiterfassung verwalten“ (Entwurf 5.5, Nachtrag 12): an alle, die Rollen verwalten dürfen
+INSERT INTO permissions (key, label, category) VALUES
+    ('timetracking.admin', 'Zeiterfassung verwalten (Regelarbeitszeit; schließt alle Rechte der Zeiterfassung ein)', 'Zeiterfassung')
+ON CONFLICT (key) DO NOTHING;
+
+INSERT INTO role_permissions (role_id, permission_id, department_id)
+SELECT DISTINCT ON (rp.role_id) rp.role_id, p.id, rp.department_id
+  FROM role_permissions rp
+  JOIN permissions o ON o.id = rp.permission_id AND o.key = 'system.manage_roles'
+  CROSS JOIN permissions p
+ WHERE p.key = 'timetracking.admin'
+ ORDER BY rp.role_id, rp.department_id NULLS FIRST
+ON CONFLICT (role_id, permission_id) DO NOTHING;
+
+INSERT INTO user_permissions (user_id, permission_id, granted, department_id)
+SELECT DISTINCT ON (up.user_id) up.user_id, p.id, true, up.department_id
+  FROM user_permissions up
+  JOIN permissions o ON o.id = up.permission_id AND o.key = 'system.manage_roles'
+  CROSS JOIN permissions p
+ WHERE p.key = 'timetracking.admin' AND up.granted
+ ORDER BY up.user_id, up.department_id NULLS FIRST
+ON CONFLICT (user_id, permission_id) DO NOTHING;
 ```
 
-  Checksumme eintragen. `lock.go` mit `LockPrefix`, `StaleAfter`, `Lock`.
-- [ ] **Step 5: Tests grün** (`go test -tags integration ./internal/core/timecheck -run TestTrigger`, `go test ./internal/core/timecheck ./pkg/database`).
-- [ ] **Step 6: Commit** „Zeit 1: harte Regeln als Auslöser an time_entries (Migration 256)“.
+  Vor dem Schreiben an Migration 193 (`193_company_profile.up.sql`) prüfen, dass die Konflikt-Spalten `(role_id, permission_id)` bzw. `(user_id, permission_id)` noch die eindeutigen Schlüssel sind; sonst an den jetzigen Schlüssel anpassen. Checksumme eintragen. `lock.go` mit `LockPrefix`, `StaleAfter`, `Lock`.
+- [ ] **Step 5: Tests grün** (`go test -tags integration ./internal/core/timecheck -run 'TestTrigger|TestTimeAdmin'`, `go test ./internal/core/timecheck ./pkg/database`), dazu die Rechte-Tests in `internal/web` (`go test ./internal/web -run 'Perm|Rbac|Help'`).
+- [ ] **Step 6: Commit** „Zeit 1: harte Regeln als Auslöser an time_entries, Recht „Zeiterfassung verwalten“ (Migration 257)“.
 
-### Task 2: Schreibstelle `internal/core/timecheck`
+### Aufgabe 2: Regelarbeitszeit je Tag (Speicherort, Lesefunktion, Feld)
+
+**Files:**
+- Create: `internal/core/timecheck/regular.go`, `internal/core/timecheck/regular_integration_test.go`, `internal/web/time_settings.go`, `internal/web/time_settings_test.go`, `internal/web/time_settings_integration_test.go`
+- Modify: `pkg/appsettings/appsettings.go` (Schlüssel und Grenzen), `internal/web/handler.go` (Route `POST /core/settings/time-web` neben `/core/settings/downtime-web`), `internal/web/perm_gate.go` (`gateRules`), `internal/web/core_settings.go` (`CoreSettingsPageData`, `CoreSettingsPage`), `web/templates/core_settings.gohtml` (Karte `id="time"` nach der Karte `id="downtime"`), `web/i18n/{en,mk,ro,tr}.json`
+
+**Interfaces:**
+- Consumes: Recht `timetracking.admin` (Aufgabe 1).
+- Produces:
+
+```go
+// pkg/appsettings
+const (
+    KeyTimeRegularDayMinutes     = "time_regular_day_minutes"
+    DefaultTimeRegularDayMinutes = 480 // 8 Stunden
+    MinTimeRegularDayMinutes     = 60
+    MaxTimeRegularDayMinutes     = 960 // 16 Stunden – immer unter timecheck.StaleAfter
+)
+
+// internal/core/timecheck/regular.go
+type Querier interface {
+    Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+    QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// RegularDayMinutes: Regelarbeitszeit je Tag in Minuten für die Person am Tag day.
+// Zeit 1: immer der Firmenwert (userID und day ohne Wirkung). Zeit 2 ergänzt hier
+// Werte je Person („wie Firma“, eigener Wert, „aus“) und den Stichtag – die Signatur
+// bleibt. Ohne Zeile oder unlesbar: DefaultTimeRegularDayMinutes; außerhalb der Grenzen:
+// auf Min/Max gesetzt. Nur ein Datenbankfehler ist ein Fehler (in einer Transaktion
+// bricht er sie ohnehin ab).
+func RegularDayMinutes(ctx context.Context, q Querier, userID string, day time.Time) (int, error)
+
+// internal/web/time_settings.go
+const permTimeAdmin = "timetracking.admin"
+var errRegularDayRange = errors.New("Die Regelarbeitszeit muss zwischen 1 und 16 Stunden liegen.")
+func parseRegularDay(raw string) (int, error)       // "8", "7,5", "7.5", "7:30" → Minuten; sonst errRegularDayRange
+func fmtRegularDay(min int) string                 // 450 → "7:30"
+func (h *Handler) timeAdminEverywhere(r *http.Request) bool // Recht überall (h.rbac.Scope … all)
+func (h *Handler) TimeSettingsWeb(w http.ResponseWriter, r *http.Request) // POST /core/settings/time-web
+```
+
+Verhalten:
+- `TimeSettingsWeb`: ohne `timeAdminEverywhere` → 403; Feld `regular_day` über `parseRegularDay`; Fehler → Weiterleitung `/core/settings?notice=<Satz>#time` (Muster `DowntimeSettingsWeb`, `internal/web/archive_job.go`), nichts gespeichert; sonst `h.setUpdateSetting(ctx, appsettings.KeyTimeRegularDayMinutes, strconv.Itoa(min))` und Weiterleitung mit „Zeiterfassung: Einstellung gespeichert.“. Datenbankfehler → 500 mit allgemeinem Satz, Ursache ins Protokoll.
+- `gateRules`: ``gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`)``.
+- `CoreSettingsPageData`: `CanTimeAdmin bool`, `TimeRegularDay string` (formatiert über `fmtRegularDay(RegularDayMinutes(…))`). Die Seite selbst öffnet weiter nur mit `canManageRoles` (Bestand); die Karte erscheint nur mit `CanTimeAdmin`.
+- Karte (Texte über `{{t …}}`, nur Variablen für Farben): Titel „Zeiterfassung: Regelarbeitszeit“; Hinweis „Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.“; Feld „Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)“ `name="regular_day"` `type="text"` `inputmode="decimal"` `required`; Taste über `icon-button` „Speichern“.
+
+- [ ] **Step 1: Tests schreiben**
+  - `time_settings_test.go` (ohne Tag): `TestParseRegularDay` (Tabelle: „8“→480, „7,5“→450, „7.5“→450, „7:30“→450, „ 16 “→960, „1“→60; „0,5“, „16:01“, „17“, „“, „abc“, „-3“ → `errRegularDayRange`); `TestFmtRegularDay` (480→„8:00“, 450→„7:30“); `TestTimeSettingsCardRender` (Seite `core_settings` mit `CanTimeAdmin` true: `action="/core/settings/time-web"`, `name="regular_day"`, Wert „8:00“, Anker `id="time"`; mit false: kein `time-web`); `TestTimeSettingsGateRule` (Regel für `POST /core/settings/time-web` mit `timetracking.admin` und `gateEverywhere`).
+  - `regular_integration_test.go` (`-tags integration`, Zeile in `app_settings` merken und wiederherstellen, nicht parallel): ohne Zeile → 480; „450“ → 450; „x“ → 480; „5000“ → 960; „10“ → 60; zwei verschiedene Personen und Tage → derselbe Wert; Aufruf in einer Transaktion (`pgx.Tx` als `Querier`) geht.
+  - `time_settings_integration_test.go` (`-tags integration`, `newATEnv(t)`): ohne Recht → 403, Wert unverändert; mit `timetracking.admin` nur in einer Abteilung → 403; mit dem Recht überall: „7:30“ → 303 auf `/core/settings?notice=…#time`, gespeichert „450“; „17“ → 303 mit dem Satz `errRegularDayRange`, Wert unverändert.
+- [ ] **Step 2: Tests laufen lassen** – rot.
+- [ ] **Step 3: Bauen** nach den Interfaces; Texte in die vier Kataloge anhängen.
+- [ ] **Step 4: Tests grün**, `go vet ./...`, `TestI18nCatalogsComplete`, `TestColorLiteralsRatchet`, `TestHelp*`.
+- [ ] **Step 5: Commit** „Zeit 1: Regelarbeitszeit je Tag als firmenweite Einstellung (Vorgabe 8 Stunden)“.
+
+### Aufgabe 3: Schreibstelle `internal/core/timecheck`
 
 **Files:**
 - Create: `internal/core/timecheck/timecheck.go` (Typen, `Writer`), `internal/core/timecheck/busy.go` (belegte Zeiten lesen, Vorprüfung, Meldungstexte), `internal/core/timecheck/gap.go` (Lücke), `internal/core/timecheck/attrs.go` (Anlage, Tätigkeit, Bestätigen), `internal/core/timecheck/gap_test.go`, `internal/core/timecheck/text_test.go`, `internal/core/timecheck/writer_integration_test.go`
 
 **Interfaces:**
-- Consumes: `Lock`, `LockPrefix`, `StaleAfter` (Aufgabe 1).
+- Consumes: `Lock`, `LockPrefix`, `StaleAfter` (Aufgabe 1); `Querier`, `RegularDayMinutes` (Aufgabe 2).
 - Produces (exakt so; spätere Aufgaben verlassen sich darauf):
 
 ```go
 var Location *time.Location // Europe/Berlin, Rückfall time.Local
+
+// StaleNote: Vermerk an einer vergessenen Zeit, die beim Beenden durch StopRunning
+// nur bis zur Regelarbeitszeit gebucht wurde (Entwurf 12).
+const StaleNote = "vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen"
 
 type Mode int
 const (
@@ -182,11 +274,12 @@ type Change struct {
 
 type Stopped struct {
     ID, Title            string
-    Work                 bool // laufende Arbeit am Terminal (gesetzt von timetracking, Aufgabe 3)
+    Work                 bool // laufende Arbeit am Terminal (gesetzt vom WorkStopper, Aufgabe 6)
     StartedAt, EndedAt   time.Time
     Minutes              int
     Shortened, Skipped   bool
-    Stale                bool // länger als StaleAfter gelaufen, mit 0 min beendet
+    Stale                bool // vergessen (länger als StaleAfter): nur bis zur Regelarbeitszeit gebucht, Vermerk StaleNote
+    Regular              int  // bei Stale: Regelarbeitszeit in Minuten, mit der gekappt wurde
     Detail               any  // frei für den Aufrufer (z. B. Verlauf am Terminal)
 }
 
@@ -197,6 +290,7 @@ type Result struct {
     Minutes    int
     Shortened  bool // gekürzt auf die Lücke
     Skipped    bool // keine Lücke ≥ 1 min: nichts gebucht (bei Stop: mit 0 min beendet)
+    Running    bool // StartWith: dieselbe Zeit lief schon, nichts geschrieben (Aufgabe 4)
     Stopped    []Stopped
 }
 
@@ -223,15 +317,11 @@ func (w *Writer) Delete(ctx context.Context, tx pgx.Tx, id, owner string) (Resul
 func (w *Writer) Confirm(ctx context.Context, tx pgx.Tx, id, owner string) error
 func (w *Writer) Check(ctx context.Context, q Querier, e Entry, o Opts) error // Vorprüfung ohne Sperre, ohne Schreiben
 
-type Querier interface {
-    Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
-    QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
-}
 type Execer interface {
     Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
-func SetActivity(ctx context.Context, q Execer, id, activityID string) error // SQL von setTimeActivityQ (costcenters_web.go:539) unverändert
-func SetInfra(ctx context.Context, q Execer, id, infraID string) error       // SQL von applyTimeInfraQ (handler.go:5251) unverändert
+func SetActivity(ctx context.Context, q Execer, id, activityID string) error // SQL von setTimeActivityQ (internal/web/costcenters_web.go) unverändert
+func SetInfra(ctx context.Context, q Execer, id, infraID string) error       // SQL von applyTimeInfraQ (internal/web/handler.go) unverändert
 func Minutes(start time.Time, end *time.Time) *int                          // nil | 0 | max(1, ganze Minuten)
 ```
 
@@ -244,21 +334,26 @@ Festlegungen (vom Bau umzusetzen, von den Tests festgehalten):
   - andere Person (Name aus `users`, `TRIM(first_name||' '||last_name)`, Rückfall `username`): `"Bei <Name> überschneidet sich die Zeit mit einer Buchung von " + span + "."` / `"… mit einer laufenden Zeit seit " + at + "."` / `"… mit einer laufenden Arbeit am Terminal seit " + at + "."`
   - `"Das Ende liegt vor dem Beginn."`, `"Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen."` (wie Auslöser).
 - **Lücke (FitGap):** Aus dem gewünschten Zeitraum die **späteste** zusammenhängende freie Strecke (am Ende beginnend rückwärts), mindestens 1 Minute; sonst keine. `Shortened`, wenn sie kürzer als gewünscht ist.
-- **Stop:** `at` vor Beginn oder mehr als 5 min in der Zukunft → `*database.Refusal` (gleiche Texte); sonst immer FitGap; ohne Lücke endet die Zeit mit Ende = Beginn (0 min, `Skipped`). Stop beendet vorher alle **älteren** laufenden Zeiten derselben Person als Kette (siehe StopRunning). Zeile läuft nicht (mehr) → `ErrNotRunning`.
-- **StopRunning:** alle laufenden Zeiten der Person, nach Beginn und Kennung sortiert; jede ältere endet beim Beginn der nächsten, die letzte bei `at` (nie vor ihrem Beginn); jede mit FitGap. Läuft eine länger als `StaleAfter` (gemessen an `at`), wird sie nicht mit voller Dauer gebucht: Ende = Beginn, Beschreibung bekommt `" – vergessen, Ende bitte nachtragen"`, `Stale = true` (Vorschlag, offene Frage 2).
-- **Create:** `o.StopRunning` → zuerst `StopRunning(e.UserID, e.StartedAt)`; dann Strict oder FitGap; FitGap ohne Lücke → `Result{Skipped: true}` ohne Fehler und ohne Zeile. `Minutes` setzt die Dauer.
+- **Stop** (Stopp von Hand): `at` vor Beginn oder mehr als 5 min in der Zukunft → `*database.Refusal` (gleiche Texte); sonst immer FitGap über die **volle Dauer** `[Beginn, at)` – keine Kappung auf die Regelarbeitszeit, auch nicht bei über 18 Stunden; ohne Lücke endet die Zeit mit Ende = Beginn (0 min, `Skipped`). Stop beendet vorher alle **älteren** laufenden Zeiten derselben Person als Kette (über StopRunning-Logik bis zum Beginn dieser Zeile, mit Kappung für jede vergessene ältere). Zeile läuft nicht (mehr) → `ErrNotRunning`.
+- **StopRunning** (Entscheidungen 1 und 2 des Anwenders): alle laufenden Zeiten der Person, nach Beginn und Kennung sortiert; jede ältere endet beim Beginn der nächsten, die letzte bei `at` (nie vor ihrem Beginn) – das gewünschte Ende `e`. Liegt `e` mehr als `StaleAfter` nach dem Beginn `s` (vergessen): `reg := RegularDayMinutes(ctx, tx, userID, s)`, gewünschtes Ende wird `min(e, s + reg)`; die Beschreibung bekommt `StaleNote` (leer → nur `StaleNote`, sonst `Beschreibung + " – " + StaleNote`), `Stale = true`, `Regular = reg`. Danach jede Zeile mit FitGap auf `[s, gewünschtes Ende)`; ohne Lücke Ende = Beginn (0 min, `Skipped`, bei vergessenen auch mit Vermerk). **Festlegung Claude:** einmal die Regelarbeitszeit ab Beginn, nicht je Kalendertag; der Wert beim Beenden zählt.
+- **Create:** `o.StopRunning` → zuerst `StopRunning(e.UserID, e.StartedAt)`, Ergebnis in `Result.Stopped`; dann Strict oder FitGap; FitGap ohne Lücke → `Result{Skipped: true}` ohne Fehler und ohne Zeile. `Minutes` setzt die Dauer.
 - **Reopen** (nur für die Rücknahme im Assistenten): Ende auf NULL und Dauer auf `dur`, nur wenn das Ende noch `expectEnd` ist (±1 ms, wie heute in `completionUndoBooking`); Ablehnung des Auslösers geht als Fehler zurück.
 - **Confirm:** `pending = false` für eine unbestätigte Zeile von `owner` (SQL von `TimeConfirmWeb`), mit `AfterWrite`; sonst `ErrNotFound`.
 
 - [ ] **Step 1: Tests schreiben**
   - `gap_test.go` `TestLatestGap` (Tabelle, Zeiten in Minuten ab 0, gewünscht `[0,60)`): frei → `[0,60)`; belegt `[30,∞)` → `[0,30)` (halbe Lücke, gekürzt); belegt `[0,60)` → keine; belegt `[10,20)` und `[40,50)` → `[50,60)`; belegt `[50,60)` → `[0,50)`; belegt `[59.5,60)` (30 s) → `[0,59.5)`; frei nur `[0,0.5)` → keine (unter 1 min); belegt endet genau bei 0 → `[0,60)`.
-  - `text_test.go` `TestSpanText`: gleicher Tag → `"Sa 05.12. 10:00 bis 11:30"`; über Mitternacht → `"Fr 04.12. 22:00 bis Sa 05.12. 06:00"`; Ortszeit auch bei `time.UTC`-Eingabe. `TestMinutes`: nil, 0, 1 (bei 30 s), 90.
+  - `text_test.go` `TestSpanText`: gleicher Tag → `"Sa 05.12. 10:00 bis 11:30"`; über Mitternacht → `"Fr 04.12. 22:00 bis Sa 05.12. 06:00"`; Ortszeit auch bei `time.UTC`-Eingabe. `TestMinutes`: nil, 0, 1 (bei 30 s), 90. `TestStaleDescription`: leer → `StaleNote`; „Wartung Presse“ → „Wartung Presse – vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“.
   - `writer_integration_test.go` (`-tags integration`):
     - `TestCreateStrictOwnText` / `TestCreateStrictOtherPersonText`: Überschneidung → `*database.Refusal` mit den Texten oben (eigene: „deiner Buchung von …“; mit `ActorID` einer anderen Person: „Bei T U … überschneidet sich …“); keine neue Zeile.
     - `TestCreateFitGap`: volle Lücke (keine Belegung) → 60 min; halbe Lücke (laufende Zeit seit 30 min) → 30 min, `Shortened`; keine Lücke (Buchung über die ganze Stunde) → `Skipped`, kein Fehler, keine Zeile.
-    - `TestStartStopsRunning`: laufend seit 1 h, `Create(…, Opts{StopRunning: true})` mit Beginn jetzt → alte endet jetzt (60 min), neue läuft, `Result.Stopped` hat einen Eintrag.
+    - `TestStartStopsRunning`: laufend seit 1 h, `Create(…, Opts{StopRunning: true})` mit Beginn jetzt → alte endet jetzt (60 min), neue läuft, `Result.Stopped` hat einen Eintrag, `Stale` false.
     - `TestStopRunningChain` (Altdaten, Auslöser kurz aus wie in Aufgabe 1): drei laufende Zeiten seit 08:00, 09:00, 10:00 (heute, vor jetzt) → `StopRunning(at=jetzt)` beendet 08:00–09:00, 09:00–10:00, 10:00–jetzt; nichts gelöscht.
-    - `TestStopRunningStale`: laufend seit 3 Tagen → Ende = Beginn, Dauer 0, Beschreibung endet auf `" – vergessen, Ende bitte nachtragen"`, `Stale`.
+    - `TestStopRunningStaleRegular`: Regelarbeitszeit 7:30 (`app_settings` = „450“), laufend seit 3 Tagen 07:00 (Ortszeit) → Ende = Beginn + 7:30, Dauer 450, Beschreibung endet auf `StaleNote`, `Stale`, `Regular == 450`, kein Fehler.
+    - `TestStopRunningStaleDefault`: keine Zeile in `app_settings` → 480 Minuten.
+    - `TestStopRunningStaleOvernightOnce`: laufend seit vorgestern 22:00 (über zwei Mitternächte) → genau einmal 480 Minuten ab 22:00, nicht 480 je Tag.
+    - `TestStopRunningStaleNoGap` (Auslöser kurz aus): vergessene Zeit seit 2 Tagen 08:00, Altzeile über `[08:00, 16:00)` desselben Tages → Ende = Beginn, Dauer 0, `Skipped`, `Stale`, Vermerk.
+    - `TestStopRunningStaleChain`: zwei laufende Altzeiten, die ältere 20 h vor der jüngeren begonnen → die ältere bekommt höchstens die Regelarbeitszeit mit Vermerk, die jüngere endet bei `at`.
+    - `TestStopManualFullDuration`: laufend seit 20 h, `Stop` von Hand → volle Dauer (rund 1200 min), `Stale` nicht gesetzt, kein Vermerk.
     - `TestStopFitGap`: laufend seit 09:00, Altzeile 09:30–09:45 (Auslöser kurz aus) → Stop um 10:00 bucht 09:45–10:00 (`Shortened`); ohne Lücke → 0 min, `Skipped`, Zeile läuft nicht mehr.
     - `TestChangeLegacyNoTimeChange`: Altzeile mit Ende vor Beginn, `Change` mit denselben Zeiten und neuem Text → angenommen.
     - `TestWriterRace`: zwei Goroutinen `InTx` + `Create` (Strict, gleiche Person, gleiche Zeit) → genau eine gelingt, die andere `*database.Refusal`.
@@ -266,127 +361,131 @@ Festlegungen (vom Bau umzusetzen, von den Tests festgehalten):
     - `TestAfterWriteCalled`: aufnehmender Haken; `Create`, `Change`, `Stop`, `Delete`, `Confirm` rufen ihn je einmal mit der Person und einem Zeitraum, der alte und neue Zeit umfasst; ohne Haken läuft alles wie sonst.
     - `TestOwnerGuard`: `Change`/`Stop`/`Delete` mit fremdem `owner` → `ErrNotFound`, nichts geändert.
 - [ ] **Step 2: Tests laufen lassen** – rot.
-- [ ] **Step 3: Paket bauen** nach den Signaturen und Festlegungen oben. `Check` und die Vorprüfung in `Create`/`Change` teilen dieselbe Abfrage der belegten Zeiten (`busy.go`). `Create` und `Change` schreiben `duration_min` über `Minutes`.
+- [ ] **Step 3: Paket bauen** nach den Signaturen und Festlegungen oben. `Check` und die Vorprüfung in `Create`/`Change` teilen dieselbe Abfrage der belegten Zeiten (`busy.go`). `Create` und `Change` schreiben `duration_min` über `Minutes`. `StopRunning` liest die Regelarbeitszeit nur, wenn eine Zeile vergessen ist.
 - [ ] **Step 4: Tests grün** (`go test ./internal/core/timecheck`, `go test -tags integration ./internal/core/timecheck`), `go vet ./...`.
-- [ ] **Step 5: Commit** „Zeit 1: Schreibstelle timecheck (Vorprüfung, laufende Zeit beenden, Kürzen auf die Lücke)“.
+- [ ] **Step 5: Commit** „Zeit 1: Schreibstelle timecheck (Vorprüfung, laufende Zeit beenden, Kürzen auf die Lücke, vergessene Zeit bis zur Regelarbeitszeit)“.
 
-### Task 3: Zeiterfassungs-Modul und Schnittstelle `/api/v1/time`
+### Aufgabe 4: Zeiterfassungs-Modul und Schnittstelle `/api/v1/time`
 
 **Files:**
-- Modify: `internal/modules/timetracking/timetracking.go` (SQL von `Repository.Create`, `Stop`, `Update`, `Delete` entfernen; Service über `timecheck.Writer`; Handler `Start`, `Stop`, `Delete`), `cmd/server/main.go` (nur falls die Verdrahtung es braucht), `internal/web/handler.go` (`NewHandler`: Stopper anmelden, neben `SetRecordGuard`)
+- Modify: `internal/modules/timetracking/timetracking.go` (SQL von `Repository.Create`, `Stop`, `Update`, `Delete` entfernen; Service über `timecheck.Writer`; Handler `Start`, `Stop`, `Delete`), `cmd/server/main.go` (nur falls die Verdrahtung es braucht), `internal/web/handler.go` (`NewHandler`: Stopper anmelden, neben `tt.SetRecordGuard(h.recordWritable)`)
 - Test: `internal/modules/timetracking/service_integration_test.go`, `internal/web/time_api_integration_test.go`
 
 **Interfaces:**
-- Consumes: Aufgabe 2 (`New`, `InTx`, `Create`, `Stop`, `Change`, `Delete`, `StopRunning`, `Result`, `Stopped`, `ErrNotFound`, `ErrNotRunning`).
+- Consumes: Aufgabe 3 (`New`, `InTx`, `Create`, `Stop`, `Change`, `Delete`, `StopRunning`, `Result`, `Stopped`, `ErrNotFound`, `ErrNotRunning`).
 - Produces:
   - `func (s *Service) Writer() *timecheck.Writer` – in `NewService` aus dem Pool des Repository erzeugt (Signatur `NewService(repo *Repository)` bleibt).
   - `type WorkStopper func(ctx context.Context, tx pgx.Tx, userID string, at time.Time) (stopped *timecheck.Stopped, afterCommit func(), err error)`
-  - `func (s *Service) SetWorkStopper(f WorkStopper)` – angemeldet in `web.NewHandler` (Aufgabe 5 liefert die Funktion `h.workStopForStart`).
-  - `func (s *Service) StartWith(ctx context.Context, in *CreateEntryInput, userID string, o timecheck.Opts) (*TimeEntry, timecheck.Result, error)` – Archivprüfung wie heute; `in.EndedAt == nil` (Start): in einer Transaktion `Lock`, gleiche laufende Zeit (gleiche Person, `ref_type`, `ref_id`, `target_kind`) vorhanden → diese zurück, `Result.ID` = ihre Kennung, nichts geschrieben (Festlegung „Die Zeit läuft schon“, offene Frage 3); sonst `StopRunning`, dann WorkStopper (falls angemeldet, Ergebnis an `Result.Stopped` anhängen, `afterCommit` nach dem Commit), dann `Create` (Strict). Mit `EndedAt` (manuell): nur `Create` (Strict).
+  - `func (s *Service) SetWorkStopper(f WorkStopper)` – angemeldet in `web.NewHandler` (Aufgabe 6 liefert die Funktion `h.workStopForStart`).
+  - `func (s *Service) StartWith(ctx context.Context, in *CreateEntryInput, userID string, o timecheck.Opts) (*TimeEntry, timecheck.Result, error)` – Archivprüfung wie heute; `in.EndedAt == nil` (Start): in einer Transaktion `Lock`, gleiche laufende Zeit (gleiche Person, `ref_type`, `ref_id`, `target_kind`) vorhanden → diese zurück, `Result.ID` = ihre Kennung, `Result.Running = true`, nichts geschrieben, nichts beendet (Entscheidung 4: „Die Zeit läuft schon.“); sonst `StopRunning` (vergessene Zeiten nur bis zur Regelarbeitszeit, Aufgabe 3), dann WorkStopper (falls angemeldet, Ergebnis an `Result.Stopped` anhängen, `afterCommit` nach dem Commit), dann `Create` (Strict). Mit `EndedAt` (manuell): nur `Create` (Strict).
   - `Start` ruft `StartWith` mit leeren `Opts` und verwirft das Ergebnis.
-  - `func (s *Service) StopWith(ctx context.Context, id, userID string, at time.Time) (timecheck.Result, error)`; `Stop` ruft sie.
+  - `func (s *Service) StopWith(ctx context.Context, id, userID string, at time.Time) (timecheck.Result, error)` – `Writer.Stop`, volle Dauer; `Stop` ruft sie.
   - `Update` und `Delete` laufen über `Change` bzw. `Delete` (owner = `userID`, bei `isAdmin` leer). `timecheck.ErrNotFound` → `ErrEntryNotFound`.
-  - Schnittstelle: `POST /` → 409 bei `*database.Refusal` (über `response.Fail`), sonst wie bisher 201; laufende Zeit gleicher Art → 200 mit der laufenden. `POST /{id}/stop` → 404 bei `ErrNotFound`, 409 bei `ErrNotRunning` und Ablehnung; Antwort `{"status":"gestoppt","minutes":N,"shortened":bool,"skipped":bool}`. `DELETE /{id}` unverändert in der Wirkung. Kein Weg gibt mehr `err.Error()` einer Datenbank aus.
+  - Schnittstelle: `POST /` → 409 bei `*database.Refusal` (über `response.Fail`), sonst wie bisher 201; laufende Zeit gleicher Art → 200 mit der laufenden und `"notice":"Die Zeit läuft schon."`. Beendete vergessene Zeiten nennt die Antwort in `"stopped":[{"id":…,"minutes":N,"stale":true}]`. `POST /{id}/stop` → 404 bei `ErrNotFound`, 409 bei `ErrNotRunning` und Ablehnung; Antwort `{"status":"gestoppt","minutes":N,"shortened":bool,"skipped":bool}`. `DELETE /{id}` unverändert in der Wirkung. Kein Weg gibt mehr `err.Error()` einer Datenbank aus.
 
 - [ ] **Step 1: Tests schreiben**
-  - Modul (`-tags integration`): `TestServiceStartStopsRunning` (Start auf Vorgang B bei laufender Zeit auf A → A beendet, B läuft, `Result.Stopped[0].ID` = A); `TestServiceStartTwiceSameRef` (zweimal Start auf A, auch gleichzeitig in zwei Goroutinen → genau eine laufende Zeile, kein Fehler); `TestServiceManualOverlap` (manuell über eine vorhandene Buchung → `*database.Refusal`); `TestServiceStopReturnsResult`; `TestServiceStartStaleRunning` (laufend seit 3 Tagen, neuer Start → alte mit 0 min und Vermerk, `Stopped[0].Stale`).
-  - Schnittstelle (`internal/web`, `newATEnv(t)`, Router über `timetracking.Handler.Routes`): POST mit Ende vor Beginn → 409, Text `"Das Ende liegt vor dem Beginn."`, kein `SQLSTATE` im Text; POST in der Zukunft → 409; Überschneidung → 409 mit „deiner Buchung von …“; POST ohne Ende bei laufender Zeit → alte beendet, 201; Stop einer fremden Zeit → 404; Stop zweimal → 409; Antwort des Stopps hat `minutes`.
+  - Modul (`-tags integration`): `TestServiceStartStopsRunning` (Start auf Vorgang B bei laufender Zeit auf A → A beendet, B läuft, `Result.Stopped[0].ID` = A); `TestServiceStartTwiceSameRef` (zweimal Start auf A, auch gleichzeitig in zwei Goroutinen → genau eine laufende Zeile, kein Fehler, der zweite Aufruf hat `Result.Running`); `TestServiceManualOverlap` (manuell über eine vorhandene Buchung → `*database.Refusal`); `TestServiceStopReturnsResult`; `TestServiceStartStaleRunning` (laufend seit 3 Tagen, neuer Start → alte mit Regelarbeitszeit 480 min und Vermerk `StaleNote`, `Stopped[0].Stale`, `Stopped[0].Minutes == 480`); `TestServiceStopStaleFull` (dieselbe vergessene Zeit über `StopWith` → volle Dauer, kein Vermerk).
+  - Schnittstelle (`internal/web`, `newATEnv(t)`, Router über `timetracking.Handler.Routes`): POST mit Ende vor Beginn → 409, Text `"Das Ende liegt vor dem Beginn."`, kein `SQLSTATE` im Text; POST in der Zukunft → 409; Überschneidung → 409 mit „deiner Buchung von …“; POST ohne Ende bei laufender Zeit → alte beendet, 201; POST ohne Ende auf dieselbe laufende Zeit → 200 mit `notice`; Stop einer fremden Zeit → 404; Stop zweimal → 409; Antwort des Stopps hat `minutes`.
 - [ ] **Step 2: Tests laufen lassen** – rot.
-- [ ] **Step 3: Umbauen** nach den Interfaces. `calcDuration` entfällt (Dauer kommt aus `timecheck.Minutes`). In `NewHandler`: `tt.SetWorkStopper(h.workStopForStart)` – bis Aufgabe 5 als Funktion, die `nil, nil, nil` liefert (in Aufgabe 5 ersetzt).
+- [ ] **Step 3: Umbauen** nach den Interfaces. `calcDuration` entfällt (Dauer kommt aus `timecheck.Minutes`). In `NewHandler`: `tt.SetWorkStopper(h.workStopForStart)` – bis Aufgabe 6 als Funktion, die `nil, nil, nil` liefert (in Aufgabe 6 ersetzt).
 - [ ] **Step 4: Tests grün**, `go vet ./...`, bestehende Tests der Zeiterfassung (`go test -tags integration ./internal/web -run 'Time|Zeit'`) grün; nötige Anpassungen der Testdaten im Commit nennen.
 - [ ] **Step 5: Commit** „Zeit 1: Zeiterfassung und Schnittstelle schreiben über timecheck“.
 
-### Task 4: Zeiterfassung in der Oberfläche
+### Aufgabe 5: Zeiterfassung in der Oberfläche
 
 **Files:**
 - Create: `internal/web/time_write.go` (Hilfen der Web-Schicht)
 - Modify: `internal/web/handler.go` (`TimeStartWeb`, `TimeStopWeb`, `TimeManualWeb`, `TimeEditWeb`, `TimeDeleteWeb`, `deleteTimeEntry`, `FaultStartTime`, `TicketStartTime`, `applyTimeInfraQ` → `timecheck.SetInfra`), `internal/web/tasks_handler.go` (`TaskStartTime`), `internal/web/api_guard.go` (`apiTimeDeleteOther`), `internal/web/completion.go` (nur `TimeConfirmWeb` → `Confirm`), `internal/web/costcenters_web.go` (`setTimeActivityQ` → `timecheck.SetActivity`, Aufrufer behalten ihren Namen oder rufen direkt), `web/static/ui/pdh-app.js`, `web/static/ui/pdh-frame.js`, `internal/web/testdata/status_dom.js`, `web/i18n/{en,mk,ro,tr}.json`
-- Test: `internal/web/time_write_integration_test.go`, bestehender Skripttest zu `status_dom.js`
+- Test: `internal/web/time_write_integration_test.go`, `internal/web/time_write_test.go`, bestehender Skripttest zu `status_dom.js`
 
 **Interfaces:**
-- Consumes: Aufgaben 2 und 3 (`StartWith`, `StopWith`, `Writer()`, `Change`, `Delete`, `Confirm`, `SetActivity`, `SetInfra`, `Lock`).
+- Consumes: Aufgaben 3 und 4 (`StartWith`, `StopWith`, `Writer()`, `Change`, `Delete`, `Confirm`, `SetActivity`, `SetInfra`, `Lock`, `Result.Running`, `Stopped.Stale`, `Stopped.Regular`).
 - Produces:
   - `func (h *Handler) timeWriter() *timecheck.Writer` – `h.time.Writer()`, ohne `h.time` (nur Tests) `timecheck.New(h.db)`.
   - `func timeWriteStatus(err error) int` – `*database.Refusal` und `*timecheck.ConfirmNeeded` → 409, `ErrNotFound` → 404, `ErrNotRunning` → 409, sonst 500.
   - `func timeNote(lang string, res timecheck.Result) string` – Hinweise (unten), mehrere mit Leerzeichen verbunden, `""` ohne.
-  - `func setNoticeHead(w http.ResponseWriter, msg string)` – Kopfzeile `X-PDH-Notice` (`url.PathEscape`, höchstens 300 Zeichen, wie `setErrHead` in `storage_edit.go`).
+  - `func setNoticeHead(w http.ResponseWriter, msg string)` – Kopfzeile `X-PDH-Notice` (`url.PathEscape`, höchstens 300 Zeichen, wie `setErrHead` in `internal/web/storage_edit.go`).
   - `func timeOptsFromForm(r *http.Request, actor string) timecheck.Opts` – `ActorID`, dazu `Confirm` (`confirm=1`) und `Reason` für Zeit 2 (heute schickt keine Seite sie).
 
 Hinweistexte (`tr`, wörtlich; in die vier Kataloge anhängen):
-`"Die laufende Zeit „%s“ wurde beendet."`, `"Die laufende Arbeit am Terminal „%s“ wurde beendet."`, `"Die Zeit „%s“ lief seit %s und war vergessen – sie steht jetzt mit 0 Minuten in der Liste. Bitte das Ende nachtragen."`, `"Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht."`, `"Keine Zeit gebucht – die Zeit war schon anders gebucht."`, `"Die Zeit läuft schon."`
+`"Die laufende Zeit „%s“ wurde beendet."`, `"Die laufende Arbeit am Terminal „%s“ wurde beendet."`, `"Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen."` (zweites `%s` = `at(Beginn)`, drittes = `fmtHours(Minutes)` aus `internal/web/dashboard_widgets.go`, z. B. „8:00 h“), `"Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen."` (vergessen und `Skipped`), `"Gebucht wurden nur %d Minuten – davor war die Zeit schon gebucht."`, `"Keine Zeit gebucht – die Zeit war schon anders gebucht."`, `"Die Zeit läuft schon."`
 
 Verhalten je Weg:
-- `TimeStartWeb`, `FaultStartTime`, `TicketStartTime`, `TaskStartTime`: `StartWith`; Ablehnung → Status aus `timeWriteStatus`, Text über `h.errText` (die Fragmente von Störung/Ticket/Aufgabe zeigen den Satz statt `"Fehler: " + err.Error()`); Erfolg mit Hinweis → `setNoticeHead` (und im Fragment als Zusatzsatz).
-- `TimeStopWeb`: Fehler nicht mehr verschlucken (404/409 mit Satz); Hinweis bei `Shortened`/`Skipped`.
+- `TimeStartWeb`, `FaultStartTime`, `TicketStartTime`, `TaskStartTime`: `StartWith`; Ablehnung → Status aus `timeWriteStatus`, Text über `h.errText` (die Fragmente von Störung/Ticket/Aufgabe zeigen den Satz statt `"Fehler: " + err.Error()`); Erfolg mit Hinweis → `setNoticeHead` (und im Fragment als Zusatzsatz); `Result.Running` → Hinweis „Die Zeit läuft schon.“, Status wie ein erfolgreicher Start.
+- `TimeStopWeb`: Fehler nicht mehr verschlucken (404/409 mit Satz); Hinweis bei `Shortened`/`Skipped`; volle Dauer auch bei vergessener Zeit.
 - `TimeManualWeb`: Prüfung „Ende nach Beginn“ bleibt; `StartWith` mit `EndedAt`; Ablehnung 409 mit Satz.
 - `TimeEditWeb` (mit Datenbank): **vor** `readTimeEntryCur(…, true)` `timecheck.Lock(ctx, tx, cur.UserID)`; das `UPDATE` wird `Change(ctx, tx, entryID, "", timecheck.Change{…}, timeOptsFromForm(r, u.ID))`; Ablehnung → `fail(409, Satz)`. Anlage über `timecheck.SetInfra`, Tätigkeit über `timecheck.SetActivity`. Ohne Datenbank (Tests) bleibt `h.time.Update`.
-- `TimeDeleteWeb`, `apiTimeDeleteOther`: immer in einer Transaktion: `Lock(cur.UserID)`, dann die heutige Bedingung von `deleteTimeEntry` als `SELECT 1 FROM time_entries te WHERE … FOR UPDATE`, dann `Delete(ctx, tx, id, "")`. `deleteTimeEntry` bekommt die Signatur `deleteTimeEntry(ctx context.Context, w *timecheck.Writer, tx pgx.Tx, id string, cur timeEntryCur, depts string, need bool) (bool, error)`.
+- `TimeDeleteWeb`, `apiTimeDeleteOther`: immer in einer Transaktion: `Lock(cur.UserID)`, dann die heutige Bedingung von `deleteTimeEntry` als `SELECT 1 FROM time_entries te WHERE … FOR UPDATE`, dann `Delete(ctx, tx, id, "")`. `deleteTimeEntry` (heute `func deleteTimeEntry(…)` ohne Empfänger in `internal/web/handler.go`) bekommt die Signatur `deleteTimeEntry(ctx context.Context, w *timecheck.Writer, tx pgx.Tx, id string, cur timeEntryCur, depts string, need bool) (bool, error)`.
 - `TimeConfirmWeb`: `Confirm(ctx, tx, id, u.ID)` in `InTx`.
 - Statusleiste: `pdh-app.js` – im Fetch-Wrapper und in `htmx:afterRequest` bei erfolgreicher Antwort mit `X-PDH-Notice`: `setGlobalStatus('ok', text)` und `sessionStorage['pdh_frame_note'] = text` (gleiche Dekodierung und Filter wie `pdhErrText`: kein HTML, kein `SQLSTATE`). Das Lesen von `pdh_frame_note` nach dem Neuladen zieht aus `pdh-frame.js` nach `pdh-app.js` um (beide Rahmen laden `pdh-app.js`); `timePost` in `pdh-frame.js` nimmt den Text der Kopfzeile statt `okMsg`, wenn vorhanden.
 
 - [ ] **Step 1: Tests schreiben** (`-tags integration`, `newATEnv(t)`, Handler wie in `time_edit_scope_integration_test.go`):
+  - `time_write_test.go` (ohne Tag) `TestTimeNote`: je ein `Result` mit beendeter Zeit, beendeter Terminal-Arbeit, vergessener Zeit (450 min → „… gebucht wurden nur 7:30 h bis zur Regelarbeitszeit …“), vergessener Zeit ohne Lücke, `Shortened`, `Skipped`, `Running`, leer → `""`.
   - `TestTimeStartWebStopsRunning`: Start bei laufender Zeit → 204, Kopfzeile `X-PDH-Notice` dekodiert = „Die laufende Zeit „…“ wurde beendet.“
+  - `TestTimeStartWebStaleRegular`: laufend seit 3 Tagen, Start einer neuen Zeit → 204, Hinweis enthält „gebucht wurden nur 8:00 h bis zur Regelarbeitszeit“; die alte Zeile hat 480 Minuten und den Vermerk.
+  - `TestTimeStartWebTwice`: zweimal Start auf denselben Vorgang → eine laufende Zeile, Hinweis „Die Zeit läuft schon.“
   - `TestTimeManualWebOverlap`: Überschneidung → 409, Text „Die Zeit überschneidet sich mit deiner Buchung von …“, keine neue Zeile; Zukunft → 409.
   - `TestTimeEditWebOverlap`: Ende einer eigenen Buchung in eine andere hineinziehen → 409, Satz im Fragment, Zeile unverändert; nur Text einer Altzeile mit Ende vor Beginn ändern → 200 „Gespeichert“.
   - `TestTimeEditWebOtherPersonText`: Bearbeiter mit `timetracking.view_all` ändert fremde Zeit in eine Überschneidung → Satz „Bei <Name> überschneidet sich …“.
   - `TestTimeStopWebReportsError`: Stopp einer fremden Zeit → 404 statt still „Zeit gestoppt“.
   - `TestTimeRefusalNeverDatabaseText`: für jeden Weg dieser Aufgabe enthält der Antworttext weder `SQLSTATE` noch `ERROR:` noch `pdh_time_hard_rules`.
   - `TestFaultStartTimeShowsSentence`: Ablehnung im Fragment ohne „Fehler: “ + Datenbanktext.
-  - Bestehende Tests `TestTimeEdit*`, `TestTimeDelete*`, `TestAPIV1*Time*` bleiben grün.
+  - Bestehende Tests `TestTimeEdit*`, `TestTimeDelete*`, `TestAPIV1*Time*`, `zeit_ziele*`, `archive_guard*` bleiben grün.
   - `status_dom.js`: Zeile „200 mit X-PDH-Notice“ → `ok | <Text>`; „200 mit Datenbanktext in X-PDH-Notice“ → kein Text.
 - [ ] **Step 2: Tests laufen lassen** – rot.
 - [ ] **Step 3: Umbauen** nach „Verhalten je Weg“.
 - [ ] **Step 4: Tests grün**, `go vet ./...`, `TestI18nCatalogsComplete`, `TestUIFilesNoTemplateSyntax`, Skripttests.
-- [ ] **Step 5: Commit** „Zeit 1: Zeiterfassung meldet Ablehnungen und beendete Zeiten“.
+- [ ] **Step 5: Commit** „Zeit 1: Zeiterfassung meldet Ablehnungen, beendete und vergessene Zeiten“.
 
-### Task 5: Terminal und Anwesenheit
+### Aufgabe 6: Terminal und Anwesenheit
 
 **Files:**
 - Modify: `internal/web/terminal_zeit.go` (`zeitLock` → `timecheck.Lock`; `attStaleAfter = timecheck.StaleAfter`; `workStopTx`; `zeitWorkStart`; `zeitBook`; `zeitWorkStop`; `zeitNotices`; neue `workStopForStart`), `internal/web/attendance.go` (`attWorkChange`), `internal/web/handler.go` (`NewHandler`: echten Stopper anmelden), `web/i18n/{en,mk,ro,tr}.json`
 - Test: `internal/web/terminal_zeit_timecheck_integration_test.go`
 
 **Interfaces:**
-- Consumes: `Lock`, `StaleAfter`, `Writer.Create` (FitGap), `StopRunning`, `Change`, `Delete`, `SetActivity` (Aufgabe 2); `Service.SetWorkStopper`, `WorkStopper` (Aufgabe 3).
+- Consumes: `Lock`, `StaleAfter` (Aufgabe 1); `Writer.Create` (FitGap), `StopRunning`, `Change`, `Delete`, `SetActivity`, `Stopped.Stale` (Aufgabe 3); `Service.SetWorkStopper`, `WorkStopper` (Aufgabe 4).
 - Produces:
   - `func (h *Handler) workStopForStart(ctx context.Context, tx pgx.Tx, userID string, at time.Time) (*timecheck.Stopped, func(), error)` – ruft `workStopTx`; `afterCommit` schreibt `zeitStoppedHistory` (Ort „PDH“, Buchender = Person); `Stopped.Work = true`, `Title` = Titel der Arbeit.
-  - `zeitStopped` bekommt `Shortened, NoTime bool` (gebuchte Minuten in `Minutes`).
-  - Neue Codes in `zeitNotices` (wörtlich, auch in den Katalogen): `"stop_kurz": "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht."`, `"stop_ohne": "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht."`, `"gehen_kurz"`, `"gehen_ohne"`, `"pause_kurz"`, `"pause_ohne"`, `"wechsel_kurz"`, `"wechsel_ohne"` (gleicher Satz mit „Gehen gebucht – …“, „Pause Beginn gebucht – …“, „Arbeit begonnen – die vorherige Arbeit …“), `"start_zeit": "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet."`.
+  - `zeitStopped` (heute `RefType, RefID, Title, Via, Name string; Minutes int; Infra string; Forgotten bool`) bekommt `Shortened, NoTime bool` (gebuchte Minuten in `Minutes`).
+  - Neue Codes in `zeitNotices` (wörtlich, auch in den Katalogen): `"stop_kurz": "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht."`, `"stop_ohne": "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht."`, `"gehen_kurz"`, `"gehen_ohne"`, `"pause_kurz"`, `"pause_ohne"`, `"wechsel_kurz"`, `"wechsel_ohne"` (gleicher Satz mit „Gehen gebucht – …“, „Pause Beginn gebucht – …“, „Arbeit begonnen – die vorherige Arbeit …“), `"start_zeit": "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet."`, `"start_zeit_vergessen": "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen."`.
 
 Verhalten:
-- `workStopTx`: Reihenfolge umdrehen – **zuerst** `UPDATE work_sessions SET ended_at = …` (sonst belegt die eigene laufende Arbeit ihre eigene Zeitbuchung), dann `Writer.Create(tx, Entry{…}, Opts{Mode: FitGap})` mit denselben Feldern wie heute (Zeit ohne Vorgang mit `TargetKind`, `ITAssetID`; danach `timecheck.SetActivity`), dann `time_entry_id` setzen (bei `Skipped` NULL). Vergessene Arbeit (> 18 h) wie heute ohne Zeitbuchung.
-- `zeitWorkStart`: nach `Lock` und vor `workStopTx`: `StopRunning(ctx, tx, p.ID, now)` (laufende Zeit der Zeiterfassung endet); Meldung `start_zeit`, wenn etwas beendet wurde.
+- `workStopTx`: Reihenfolge umdrehen – **zuerst** `UPDATE work_sessions SET ended_at = …` (sonst belegt die eigene laufende Arbeit ihre eigene Zeitbuchung), dann `Writer.Create(tx, Entry{…}, Opts{Mode: FitGap})` mit denselben Feldern wie heute (Zeit ohne Vorgang mit `TargetKind`, `ITAssetID`; danach `timecheck.SetActivity`), dann `time_entry_id` setzen (bei `Skipped` NULL). Vergessene Arbeit (> 18 h) wie heute ohne Zeitbuchung (Entwurf 12: keine Kappung auf die Regelarbeitszeit für Terminal-Arbeit).
+- `zeitWorkStart`: nach `Lock` und vor `workStopTx`: `StopRunning(ctx, tx, p.ID, now)` (laufende Zeit der Zeiterfassung endet, vergessene nur bis zur Regelarbeitszeit); Meldung `start_zeit_vergessen`, wenn eine beendete Zeit `Stale` ist, sonst `start_zeit`, wenn etwas beendet wurde.
 - `zeitBook`, `zeitWorkStop`, `TerminalZeitBuchen`, `TerminalZeitArbeitStop`, `TerminalZeitArbeitStart`: Code mit `_kurz`/`_ohne` aus `zeitStopped` wählen. Eine Aktion scheitert nie an der Zeit.
 - `attWorkChange`: direkt nach `Begin` `timecheck.Lock(ctx, tx, owner)` (vor `FOR UPDATE OF w`); Zeitbuchung ändern über `Change` (owner `""`, `ActorID` = Bearbeiter), anlegen über `Create` (Strict), löschen über `Delete`; Ablehnung (`*database.Refusal`) → `h.attFail(w, r, Satz)`, nichts gespeichert.
-- `NewHandler`: `tt.SetWorkStopper(h.workStopForStart)` (ersetzt den Platzhalter aus Aufgabe 3).
+- `NewHandler`: `tt.SetWorkStopper(h.workStopForStart)` (ersetzt den Platzhalter aus Aufgabe 4).
 
 - [ ] **Step 1: Tests schreiben** (`-tags integration`, Umgebung wie `newZeitEnv` in `terminal_zeit_integration_test.go`):
   - `TestTerminalStartEndsTimeEntry`: laufende Zeit in der Zeiterfassung, Arbeit am Terminal beginnen → Zeit beendet, Arbeit läuft, Hinweis `start_zeit`.
+  - `TestTerminalStartEndsStaleTimeEntry`: laufende Zeit seit 2 Tagen, Arbeit am Terminal beginnen → Zeit mit 480 Minuten und Vermerk beendet, Arbeit läuft, Hinweis `start_zeit_vergessen`.
   - `TestTimeStartEndsTerminalWork`: laufende Arbeit am Terminal, `Service.StartWith` → Arbeit beendet **mit** Zeitbuchung, neue Zeit läuft, `Result.Stopped` hat `Work`; Verlauf am Vorgang „Arbeitszeit am Terminal erfasst“ nach dem Commit.
   - `TestTerminalStopFitGap`: Arbeit seit 60 min, Handbuchung über die letzten 20 min (vor Beginn der Arbeit angelegt, z. B. mit Ende bis 4 min in der Zukunft, oder Auslöser kurz aus) → Stopp bucht 40 min, Code `stop_kurz`; ganze Zeit belegt → keine Zeitbuchung, `time_entry_id` NULL, Code `stop_ohne`, Antwort 303 wie heute.
   - `TestTerminalGehenFitGap`: wie oben über „Gehen“ → `gehen_kurz`.
   - `TestAttendanceWorkEditOverlap`: beendete Arbeit so ändern, dass ihre Zeitbuchung eine andere Buchung der Person überschneidet → Seite mit dem Satz, nichts geändert; ohne Überschneidung → gespeichert wie heute.
   - `TestAttendanceLockOrder`: gleichzeitig `attWorkChange` und `zeitWorkStop` derselben Person (je 20 Durchläufe) → kein „deadlock detected“.
-  - Bestehende Terminal- und Anwesenheitstests bleiben grün.
+  - Bestehende Terminal- und Anwesenheitstests bleiben grün (auch vergessene Terminal-Arbeit ohne Zeitbuchung).
 - [ ] **Step 2: Tests laufen lassen** – rot.
 - [ ] **Step 3: Umbauen** nach „Verhalten“.
 - [ ] **Step 4: Tests grün**, `go vet ./...`, `TestI18nCatalogsComplete`.
 - [ ] **Step 5: Commit** „Zeit 1: Terminal und Anwesenheit über timecheck, Start beendet die laufende Zeit gegenseitig“.
 
-### Task 6: Fertigstellen-Assistent und Board
+### Aufgabe 7: Fertigstellen-Assistent und Board
 
 **Files:**
-- Modify: `internal/web/completion.go` (`CompletionWeb`, `insertTimeEntryID`, `insertTimeEntry`, `completionUndoBooking`), `internal/web/work_move.go` (`workMoveBookTime`, `workMoveBookTimeLogged`, `workMoveBookTimeHook`, `workMoveOutcome`, `WorkMoveWeb` und die Sammel-Antwort), `web/i18n/{en,mk,ro,tr}.json`
+- Modify: `internal/web/completion.go` (`CompletionWeb`, `insertTimeEntryID`, `insertTimeEntry`, `completionUndoBooking`), `internal/web/work_move.go` (`workMoveBookTime`, `workMoveBookTimeLogged`, die Testhaken-Variable `workMoveBookTimeHook`, `workMoveOutcome`, `WorkMoveWeb` und die Sammel-Antwort), `web/i18n/{en,mk,ro,tr}.json`
 - Test: `internal/web/completion_timecheck_integration_test.go`, `internal/web/work_move_timecheck_integration_test.go`
 
 **Interfaces:**
-- Consumes: `Writer.Check`, `Create`, `Stop`, `Delete`, `Reopen`, `InTx`, `ErrNotRunning` (Aufgabe 2); `timeNote`, `timeWriteStatus` (Aufgabe 4).
+- Consumes: `Writer.Check`, `Create`, `Stop`, `Delete`, `Reopen`, `InTx`, `ErrNotRunning` (Aufgabe 3); `timeNote`, `timeWriteStatus` (Aufgabe 5).
 - Produces:
-  - `func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom, actor string) (string, error)` – `InTx` + `Create` (Strict, `ActorID` = actor); `insertTimeEntry` entfällt, falls nach Aufgabe 6 ohne Aufrufer.
-  - `workMoveOutcome.timeNote string`; `workMoveBookTime` liefert `(timecheck.Result, error)`; `workMoveBookTimeHook` bekommt dieselbe Rückgabe.
+  - `func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom, actor string) (string, error)` – `InTx` + `Create` (Strict, `ActorID` = actor); `insertTimeEntry` entfällt, falls nach Aufgabe 7 ohne Aufrufer.
+  - `workMoveOutcome.timeNote string`; `workMoveBookTime` liefert `(timecheck.Result, error)`; `workMoveBookTimeHook` bekommt dieselbe Rückgabe (auch in `work_move_race_integration_test.go` anpassen).
 
 Verhalten:
 - Assistent, **vor** dem Verschieben auf dem Board und vor jedem Schreiben: `Check` für die eigene Zeit (bei `in.Minutes > 0`: `[start, end)`) und für jede Kollegin und jeden Kollegen (`[runStart oder start, jetzt bzw. end)`, `ActorID` = Person am Assistenten). Erste Ablehnung → 409 mit dem Satz (nennt bei Kolleginnen und Kollegen den Namen); nichts geschrieben, der Abschluss wartet.
-- Laufende eigene Uhr: `Stop` (FitGap) statt `UPDATE`; `ErrNotRunning` → 409 „Inzwischen geändert – bitte die Seite neu laden.“ wie heute. Die Zeiten der Kolleginnen und Kollegen übernehmen die tatsächlich gebuchten Zeiten aus dem `Result`.
+- Laufende eigene Uhr: `Stop` (FitGap, volle Dauer – Stopp von Hand) statt `UPDATE`; `ErrNotRunning` → 409 „Inzwischen geändert – bitte die Seite neu laden.“ wie heute. Die Zeiten der Kolleginnen und Kollegen übernehmen die tatsächlich gebuchten Zeiten aus dem `Result`.
 - Eigene Minuten und Kolleginnen/Kollegen: `insertTimeEntryID` (Strict). Kommt trotz Vorprüfung eine Ablehnung (Wettlauf), greift `fail()` wie heute: `completionUndoBooking` löscht über `Delete` und startet die Uhr über `Reopen` wieder; eine Ablehnung von `Reopen` wird wie heute nur protokolliert.
 - Board: `workMoveBookTime` – laufende Uhr → `Stop`; sonst `Create` mit `[jetzt − minutes, jetzt)` und `Mode: FitGap`. `Skipped` ist **kein** Fehler: der Vorgang ist verschoben, `timeNote` sagt „Keine Zeit gebucht – …“; `Shortened` → „Gebucht wurden nur %d Minuten – …“. `WorkMoveWeb` hängt `timeNote` an `message`; die Sammel-Verschiebung nennt den Hinweis je Vorgang. `timeFailed` bleibt nur für echte Fehler.
 
@@ -402,7 +501,7 @@ Verhalten:
 - [ ] **Step 4: Tests grün**, `go vet ./...`.
 - [ ] **Step 5: Commit** „Zeit 1: Assistent prüft Zeiten vorab, Board kürzt auf die freie Lücke“.
 
-### Task 7: Wächter – eine Schreibstelle
+### Aufgabe 8: Wächter – eine Schreibstelle
 
 **Files:**
 - Create: `internal/web/time_single_writer_test.go`
@@ -411,34 +510,47 @@ Verhalten:
 **Interfaces:**
 - Consumes: alle vorigen Aufgaben.
 
-- [ ] **Step 1: Test schreiben** `TestTimeEntriesSingleWriter` nach dem Muster von `TestMappingValueSingleWriter` (`internal/web/mapping_value_test.go`): Wurzeln `../../internal`, `../../cmd`, `../../pkg`; Testdateien ausgenommen; Muster `(?is)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+time_entries\b`; erlaubt nur Dateien unter `internal/core/timecheck/`; mindestens eine Fundstelle dort (sonst „stimmt das Suchmuster noch?“). Begründete Ausnahmen als Kommentar im Test, nicht als Eintrag: `internal/core/recmove` setzt nur `ref_type`/`ref_id` mit dem Tabellennamen aus `tables.go` (trifft das Muster nicht und löst den Auslöser nicht aus); `deploy/lab` liegt außerhalb der Wurzeln. Zweiter Test `TestWorkSessionsStartOnlyAtTerminal`: `(?is)INSERT\s+INTO\s+work_sessions\b` nur in `internal/web/terminal_zeit.go`.
-- [ ] **Step 2: Test laufen lassen** – grün erwartet; jede Fundstelle außerhalb auf `timecheck` umstellen (Aufgabe nennen, aus der sie fehlte).
+- [ ] **Step 1: Test schreiben** `TestTimeEntriesSingleWriter` nach dem Muster von `TestMappingValueSingleWriter` (`internal/web/mapping_value_test.go`): Wurzeln `../../internal`, `../../cmd`, `../../pkg`; Testdateien ausgenommen; Muster `(?is)\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+time_entries\b`; erlaubt nur Dateien unter `internal/core/timecheck/`; mindestens eine Fundstelle dort (sonst „stimmt das Suchmuster noch?“). Begründete Ausnahmen als Kommentar im Test, nicht als Eintrag: `internal/core/recmove` setzt nur `ref_type`/`ref_id` mit dem Tabellennamen aus `tables.go` (trifft das Muster nicht und löst den Auslöser nicht aus); `pkg/database/migrations.go` nennt `time_entries` nur als Tabellennamen in einer Liste; `deploy/lab` liegt außerhalb der Wurzeln. Zweiter Test `TestWorkSessionsStartOnlyAtTerminal`: `(?is)INSERT\s+INTO\s+work_sessions\b` nur in `internal/web/terminal_zeit.go`.
+- [ ] **Step 2: Test laufen lassen** – grün erwartet; jede Fundstelle außerhalb auf `timecheck` umstellen (Aufgabe nennen, aus der sie fehlte). Stand bei Planung (`main` 0.82.112), alle in den Aufgaben 4–7 umgestellt: `internal/modules/timetracking/timetracking.go` (4 Stellen), `internal/web/attendance.go` (4), `completion.go` (5), `costcenters_web.go` (1), `handler.go` (3), `terminal_zeit.go` (2), `work_move.go` (1).
 - [ ] **Step 3: Gegenprobe:** in einer Kopie eine Zeile `UPDATE time_entries SET ended_at = now()` in eine Datei unter `internal/web` setzen → Test rot; wieder entfernen.
 - [ ] **Step 4: Commit** „Zeit 1: Wächter – time_entries nur über timecheck“.
 
-### Task 8: Handbuch, Übersetzungen, Version, Abschluss
+### Aufgabe 9: Handbuch, Übersetzungen, Version, Abschluss
 
 **Files:**
-- Modify: `web/templates/help.gohtml` (Kapitel `id="time"`, `id="terminal"`), `web/i18n/{en,mk,ro,tr}.json` (fehlende Einträge anhängen), `VERSION`, `CHANGELOG.md`, `AGENTS.md`
+- Modify: `web/templates/help.gohtml` (Kapitel `id="time"`, `id="terminal"`, `id="admin"`), `web/i18n/{en,mk,ro,tr}.json` (fehlende Einträge anhängen), `VERSION`, `CHANGELOG.md`, `AGENTS.md`
 
-- [ ] **Step 1: Handbuch** – Kapitel „Zeitbuchungen“: Kasten „Regeln beim Buchen“ (eine laufende Zeit je Person; „Zeit starten“ beendet die laufende Zeit, auch eine Arbeit am Terminal; Überschneidungen mit eigenen Buchungen sind nicht möglich, die Meldung nennt die andere Buchung; Ende vor Beginn und Zeiten mehr als 5 Minuten in der Zukunft gehen nicht; alte Überschneidungen bleiben stehen, geprüft wird beim Ändern der Zeit; vergessene Zeit über 18 h: 0 Minuten und Vermerk). „So geht's: Überschneidung beheben“ (`.hb-howto`/`.hb-steps`: Meldung lesen → andere Buchung in der Liste öffnen → Beginn oder Ende anpassen → erneut speichern). Absatz zum Assistenten: Zeit einer Kollegin oder eines Kollegen überschneidet sich → Zeit anpassen oder Person aus der Liste nehmen. Absatz zum Board: „1 h“ wird auf die freie Zeit gekürzt, sonst ohne Zeit verschoben. Kapitel „Anlagenterminal“, Teil Zeiterfassung: Arbeit beginnen beendet eine laufende Zeit der Zeiterfassung; beim Beenden wird nur die freie Zeit gebucht, die Meldung sagt es. `TestHelp*` grün.
-- [ ] **Step 2: Version und Änderungsprotokoll**: `VERSION` 0.82.113; Eintrag `## [0.82.113] – 2026-12-05` mit `### Neu` (Zeitbuchungen werden beim Speichern geprüft: keine Überschneidung, kein Ende vor Beginn, nicht mehr als 5 Minuten in der Zukunft), `### Geändert` (Zeit starten beendet die laufende Zeit, auch die Arbeit am Terminal – und umgekehrt; Board und Terminal buchen nur die freie Zeit und sagen es; der Assistent nennt die Person, deren Zeit sich überschneidet), `### Behoben` (Zeit stoppen meldete Fehler nicht; über die Schnittstelle ging Ende vor Beginn; Fehlermeldungen beim Zeit starten zeigten Datenbanktext). `TestChangelogMatchesVersion` grün.
+- [ ] **Step 1: Handbuch** – Kapitel „Zeitbuchungen“: Kasten „Regeln beim Buchen“ (eine laufende Zeit je Person; „Zeit starten“ beendet die laufende Zeit, auch eine Arbeit am Terminal; zweimal „Zeit starten“ auf denselben Vorgang lässt die Zeit weiterlaufen („Die Zeit läuft schon.“); Überschneidungen mit eigenen Buchungen sind nicht möglich, die Meldung nennt die andere Buchung; Ende vor Beginn und Zeiten mehr als 5 Minuten in der Zukunft gehen nicht; alte Überschneidungen bleiben stehen, geprüft wird beim Ändern der Zeit; eine vergessene Zeit (über 18 Stunden), die ein neuer Start beendet, wird nur bis zur Regelarbeitszeit gebucht und trägt den Vermerk „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“; wer selbst „Stopp“ drückt, bucht die ganze Zeit). „So geht's: Überschneidung beheben“ (`.hb-howto`/`.hb-steps`: Meldung lesen → andere Buchung in der Liste öffnen → Beginn oder Ende anpassen → erneut speichern). „So geht's: Vergessene Zeit nachtragen“ (Zeile mit dem Vermerk in der Liste suchen → Bearbeiten → richtiges Ende eintragen, Vermerk aus der Beschreibung löschen → Speichern). Absatz zum Assistenten: Zeit einer Kollegin oder eines Kollegen überschneidet sich → Zeit anpassen oder Person aus der Liste nehmen. Absatz zum Board: „1 h“ wird auf die freie Zeit gekürzt, sonst ohne Zeit verschoben. Kapitel „Anlagenterminal“, Teil Zeiterfassung: Arbeit beginnen beendet eine laufende Zeit der Zeiterfassung (eine vergessene nur bis zur Regelarbeitszeit); beim Beenden wird nur die freie Zeit gebucht, die Meldung sagt es. Kapitel „Administration“: „So geht's: Regelarbeitszeit einstellen“ (Core-Einstellungen → Karte „Zeiterfassung“ → Stunden eintragen, z. B. 8:00 oder 7,5 → Speichern; nur mit „Zeiterfassung verwalten“ überall; Vorgabe 8 Stunden) und ein Satz zum neuen Recht (schließt „Zeiten aller sehen“ ein). Die Rechteliste kommt automatisch aus `internal/web/help.go`. `TestHelp*` grün.
+- [ ] **Step 2: Version und Änderungsprotokoll**: `VERSION` 0.82.115 (vorläufig); Eintrag `## [0.82.115] – 2026-12-05` mit `### Neu` (Zeitbuchungen werden beim Speichern geprüft: keine Überschneidung, kein Ende vor Beginn, nicht mehr als 5 Minuten in der Zukunft; Einstellung „Regelarbeitszeit je Tag“ in den Core-Einstellungen, Vorgabe 8 Stunden), `### Geändert` (Zeit starten beendet die laufende Zeit, auch die Arbeit am Terminal – und umgekehrt; eine vergessene Zeit wird dabei nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk; zweimal Zeit starten auf denselben Vorgang lässt die Zeit weiterlaufen; Board und Terminal buchen nur die freie Zeit und sagen es; der Assistent nennt die Person, deren Zeit sich überschneidet), `### Behoben` (Zeit stoppen meldete Fehler nicht; über die Schnittstelle ging Ende vor Beginn; Fehlermeldungen beim Zeit starten zeigten Datenbanktext), `### Sicherheit` (neues Recht „Zeiterfassung verwalten“ für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein). `TestChangelogMatchesVersion` grün.
 - [ ] **Step 3: Gesamtlauf** (Git Bash, Labor-Datenbank): `go vet ./...`, `go vet -tags integration ./...`, `go test ./...`, `go test -tags integration ./internal/core/timecheck ./internal/modules/timetracking ./internal/web ./pkg/database`. Bekannt rote Tests aus `AGENTS.md` nur nennen, nicht beheben.
-- [ ] **Step 4: Browserprüfung lokal** (Server gegen die Labor-Datenbank, Edge über `playwright-core`, Fiori und Fluent, hell und dunkel, 390 und 1366 px, beide Rahmen): Zeiterfassung – Zeit starten bei laufender Zeit (Hinweis in der Statusleiste nach dem Neuladen), stoppen, manuell mit Überschneidung (Meldung im Fenster, nichts gebucht), bearbeiten mit Überschneidung; Fertigstellen-Assistent mit sich überschneidender Kollegin (Meldung, Abschluss wartet); Board „1 h“ mit halber Lücke (Meldung „Gebucht wurden nur …“); Terminal „Arbeit beenden“ mit belegter Zeit (Meldung `stop_kurz`). Kein Überlauf, keine Konsolenfehler; Testdaten danach entfernen.
-- [ ] **Step 5: AGENTS.md**: neuen offenen Punkt mit der nächsten freien Nummer (heute wäre es 57 – vorher nachsehen, zwei Pakete kommen davor) „0.82.113 Zeit 1 – harte Regeln und eine Schreibstelle“: Entwurf, Plan, Migration 256, kein neues Recht, Festlegungen (Sperre `'zeit:'`, kein Auslöser an `work_sessions`, Kette bei mehreren laufenden Altzeiten, vergessene Zeit 0 min), Antworten auf die offenen Fragen, offen: Merge, Testverbund, 202. Dazu der Lesebefehl für 202 vor dem Einspielen (nur lesen, Anzahl Personen mit mehreren laufenden Zeiten und mit Zeiten über 18 h):
+- [ ] **Step 4: Browserprüfung lokal** (Server gegen die Labor-Datenbank, Edge über `playwright-core`, Fiori und Fluent, hell und dunkel, 390 und 1366 px, beide Rahmen): Core-Einstellungen – Karte „Zeiterfassung“ (Wert 8:00, speichern mit 7,5, Fehlermeldung bei 17); Zeiterfassung – Zeit starten bei laufender Zeit (Hinweis in der Statusleiste nach dem Neuladen), Zeit starten bei vergessener Zeit (Hinweis mit „gebucht wurden nur … bis zur Regelarbeitszeit“, Zeile mit Vermerk in der Liste), zweimal starten („Die Zeit läuft schon.“), stoppen, manuell mit Überschneidung (Meldung im Fenster, nichts gebucht), bearbeiten mit Überschneidung; Fertigstellen-Assistent mit sich überschneidender Kollegin (Meldung, Abschluss wartet); Board „1 h“ mit halber Lücke (Meldung „Gebucht wurden nur …“); Terminal „Arbeit beenden“ mit belegter Zeit (Meldung `stop_kurz`). Kein Überlauf, keine Konsolenfehler; Testdaten und geänderte Einstellung danach zurücksetzen.
+- [ ] **Step 5: AGENTS.md**: neuen offenen Punkt mit der nächsten freien Nummer (bei Planung wäre es 59 – vorher nachsehen, zwei Pakete kommen davor) „0.82.115 Zeit 1 – harte Regeln und eine Schreibstelle“: Entwurf (mit Nachtrag 12), Plan, Migration 257, neues Recht `timetracking.admin` (Kategorie Zeiterfassung, an Rollen und Einzelrechte mit `system.manage_roles`, schließt `timetracking.view_all` ein), Einstellung `time_regular_day_minutes` (Vorgabe 480), Festlegungen (Sperre `'zeit:'`, kein Auslöser an `work_sessions`, Kette bei mehreren laufenden Altzeiten, vergessene Zeit beim Start nur bis zur Regelarbeitszeit, einmal ab Beginn, Stopp von Hand volle Dauer, vergessene Terminal-Arbeit wie bisher), offen: Merge, Testverbund, 202. Dazu der Lesebefehl für 202 vor dem Einspielen (nur lesen, Anzahl Personen mit mehreren laufenden Zeiten und mit Zeiten über 18 h):
   `SELECT count(*) FILTER (WHERE n > 1) AS mehrere, count(*) FILTER (WHERE alt) AS vergessen FROM (SELECT user_id, count(*) n, bool_or(started_at < now() - interval '18 hours') alt FROM time_entries WHERE ended_at IS NULL GROUP BY user_id) x;`
-- [ ] **Step 6: Commit** „Zeit 1 0.82.113: Handbuch, Änderungsprotokoll, Version“.
+- [ ] **Step 6: Commit** „Zeit 1 0.82.115: Handbuch, Änderungsprotokoll, Version“.
 
 ---
 
-## Offene Fragen an den Anwender
+## Vom Anwender entschieden (05.12.2026)
 
-1. **Mehrere laufende Zeiten einer Person aus der Zeit vor dem Update** (heute möglich): Vorschlag – das Update ändert nichts; beim nächsten Start oder Stopp dieser Person enden alle als Kette, jede ältere beim Beginn der nächsten (so, wie es die neue Regel von Anfang an getan hätte). Alternative: das Update beendet sie sofort auf dieselbe Weise.
-2. **Vergessene Zeit, die beim Start einer neuen Zeit beendet wird** (läuft länger als 18 Stunden): Vorschlag – nicht mit der vollen Dauer buchen, sondern mit 0 Minuten und dem Vermerk „vergessen, Ende bitte nachtragen“; die Person sieht dazu eine Meldung (wie am Terminal bei vergessener Arbeit). Alternative: volle Dauer buchen wie beim heutigen Stopp. Ein Stopp von Hand bucht weiter die volle Dauer.
-3. **Zweimal „Zeit starten“ auf denselben Vorgang**: Heute entstehen zwei laufende Zeiten. Vorschlag – die laufende Zeit bleibt, Meldung „Die Zeit läuft schon.“; nur ein anderer Vorgang beendet sie.
+1. **Mehrere laufende Zeiten einer Person aus der Zeit vor dem Update:** Das Update ändert nichts; beim nächsten Start oder Stopp dieser Person enden alle als Kette, jede ältere beim Beginn der nächsten (Aufgabe 3 `StopRunning`, Aufgabe 1 „Umgang mit Bestandsdaten“).
+2. **Vergessene Zeit, die beim Start einer neuen Zeit beendet wird** (läuft länger als 18 Stunden) – wörtlich: „Es wird nur bis zur regelarbeutszeit gebucht danach Vermerk“. Gebucht wird höchstens die Regelarbeitszeit, der Rest entfällt; Vermerk „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“ und eine Meldung an die Person. Ein Stopp von Hand bucht weiter die volle Dauer (Aufgaben 3–6).
+3. **Regelarbeitszeit je Tag nach Zeit 1 vorgezogen** (vom Anwender so gewählt): firmenweite Einstellung, Vorgabe 8 Stunden, mit dem Recht „Zeiterfassung verwalten“ (Administrator) – Aufgaben 1 und 2. Werte je Person, Warn- und Höchstgrenzen, Wochenhöchstzeit, Bestätigung und Genehmigung bleiben in Zeit 2.
+4. **Zweimal „Zeit starten“ auf denselben Vorgang:** Die laufende Zeit bleibt, Meldung „Die Zeit läuft schon.“; nur ein anderer Vorgang beendet sie (Aufgaben 4 und 5).
+5. Plan bestätigt: „Passt, mit Subagenten bauen“.
+
+Festlegungen Claude dazu (im Entwurf Abschnitt 12 festgehalten): einmal die Regelarbeitszeit ab Beginn, nicht je Kalendertag, Wert beim Beenden; Kürzen auf die Lücke auch bei vergessener Zeit (ohne Lücke 0 Minuten mit Vermerk); Vorgabe 8 Stunden statt „leer = aus“ – dass ein Update keine Bestätigungen verlangt, sichert in Zeit 2 der Schalter mit Stichtag; Eingabe 1 bis 16 Stunden; Karte in den Core-Einstellungen (die Zeiterfassung hat noch keine Seite „Regeln & Einstellungen“; die Core-Einstellungen öffnen weiter nur mit Rollenverwaltung – in der Standardverteilung deckt sich das mit dem neuen Recht); vergessene Terminal-Arbeit bleibt ohne Zeitbuchung; der Reiter „Vergessen“ der Zeitbuchungen bleibt bei der Terminal-Arbeit, gekappte Zeiten erkennt man am Vermerk.
+
+## Abweichungen zum Code von `main` (geprüft gegen 0.82.112)
+
+- Seit dem ersten Planstand (0.82.110) haben 0.82.111 und 0.82.112 keine Zeit-Wege geändert; alle genannten Funktionen und Typen gibt es mit unveränderter Signatur. Geändert haben sich nur Zeilennummern: `setTimeActivityQ` steht in `internal/web/costcenters_web.go` bei Zeile 538 (vorher 539), `applyTimeInfraQ` in `internal/web/handler.go` bei 5322 (vorher 5251) – der Plan nennt deshalb nur noch die Namen.
+- `deleteTimeEntry` ist eine Funktion ohne Empfänger, `workMoveBookTimeHook` eine Testhaken-Variable (genutzt in `work_move_race_integration_test.go`), `workLocation` eine Variable – im Plan so bezeichnet.
+- `internal/web/api_guard.go` hat mit 0.82.112 neue Prüfer für Anhänge und die Anmeldung bekommen; `apiTimeDeleteOther` ist unverändert.
+- Migrationsnummer: 254 und 255 sind auf `main` vergeben (0.82.111, 0.82.112); 256 nimmt der Bildschirmschoner (0.82.113) – deshalb 257, vorläufig.
+- Neu gegenüber dem ersten Planstand: Recht `timetracking.admin` (gibt es auf `main` noch nicht; Kategorie `Zeiterfassung` und das Muster der Vergabe aus Migration 193 gibt es), Schlüssel in `pkg/appsettings`, Karte in `web/templates/core_settings.gohtml` (Muster `id="downtime"`, `DowntimeSettingsWeb`).
 
 ## Selbstprüfung
 
-- Abdeckung des Entwurfs: 5.1 Auslöser (Aufgabe 1), Ablehnung als Satz mit 409 (Aufgaben 1–6), nur Neues und Geändertes (Aufgabe 1), Sperre je Person (Aufgaben 1, 2, 5); Folgen je Weg – Start beendet laufende Zeit (Aufgaben 2, 3, 5), Eingabewege zeigen die Ablehnung (Aufgaben 3, 4, 5, 6), Assistent nennt die Person und wartet (Aufgabe 6), Board und Terminal kürzen, Aktion scheitert nie an der Zeit (Aufgaben 5, 6); 5.2 Schreibstelle und Wächter (Aufgaben 2, 7); Abschnitt 11 Terminal-Arbeit (Aufgaben 1, 5), Schnittstelle (Aufgabe 3), KI-Zugang bucht nichts (kein Werkzeug – nichts zu tun); Abschnitt 10 Punkte 4, 5, 10 (Aufgaben 5, 6, 1). Werte, Tagessumme, Bestätigung, Genehmigung: bewusst nicht enthalten (Zeit 2), nur `Opts.Confirm/Reason`, `ConfirmNeeded`, `SetAfterWrite` als Andockstellen.
-- Typen: `Result`, `Stopped`, `Opts`, `Entry`, `Change` in Aufgabe 2 festgelegt und in 3–6 gleich benutzt; `WorkStopper` liegt in `timetracking` (Aufgabe 3), die Funktion dazu in `web` (Aufgabe 5).
-- Rechte: unverändert, kein neues Recht.
+- Abdeckung des Entwurfs: 5.1 Auslöser (Aufgabe 1), Ablehnung als Satz mit 409 (Aufgaben 1, 3–7), nur Neues und Geändertes (Aufgabe 1), Sperre je Person (Aufgaben 1, 3, 6); Folgen je Weg – Start beendet laufende Zeit (Aufgaben 3, 4, 6), Eingabewege zeigen die Ablehnung (Aufgaben 4, 5, 6, 7), Assistent nennt die Person und wartet (Aufgabe 7), Board und Terminal kürzen, Aktion scheitert nie an der Zeit (Aufgaben 6, 7); 5.2 Schreibstelle und Wächter (Aufgaben 3, 8), Regelarbeitszeit je Tag firmenweit (Aufgabe 2); 5.5 Recht „Zeiterfassung verwalten“ (Aufgaben 1, 2); Abschnitt 11 Terminal-Arbeit (Aufgaben 1, 6), Schnittstelle (Aufgabe 4), KI-Zugang bucht nichts (kein Werkzeug – nichts zu tun); Abschnitt 10 Punkte 4, 5, 10 (Aufgaben 6, 7, 1); Abschnitt 12 Nachtrag (Aufgaben 2, 3, 5, 6, 9). Warnschwelle, Höchstgrenzen, Werte je Person, Tagessumme, Bestätigung, Genehmigung, `timetracking.approve`: bewusst nicht enthalten (Zeit 2), nur `Opts.Confirm/Reason`, `ConfirmNeeded`, `SetAfterWrite` und die Parameter `userID`/`day` von `RegularDayMinutes` als Andockstellen.
+- Typen: `Querier` und `RegularDayMinutes` in Aufgabe 2 festgelegt, in Aufgabe 3 benutzt (`Querier` auch von `Check`); `Result` (mit `Running`), `Stopped` (mit `Stale`, `Regular`), `Opts`, `Entry`, `Change`, `StaleNote` in Aufgabe 3 festgelegt und in 4–7 gleich benutzt (`Result.Running` in 4 und 5, `Stopped.Stale`/`Regular`/`Minutes` in 4, 5 und 6); `WorkStopper` liegt in `timetracking` (Aufgabe 4), die Funktion dazu in `web` (Aufgabe 6); `permTimeAdmin` und die Schlüssel aus `pkg/appsettings` nur in Aufgabe 2; `timeNote` (Aufgabe 5) von Aufgabe 7 benutzt.
+- Rechte: ein neues Recht `timetracking.admin` (Aufgabe 1 Migration, Aufgabe 2 Prüfung mit `gateEverywhere` und im Handler, Aufgabe 9 Handbuch und `### Sicherheit`); sonst unverändert.
+- Nummern: 0.82.115 und Migration 257 überall vorläufig; beim Merge nach `main` die nächste freie Korrekturversion und Migrationsnummer.
