@@ -760,8 +760,13 @@
   };
   var cut = function (t, n) { return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 
-  // Definition für eine Meldung an url (POST mit Accept: application/json, terminal_report.go)
-  TW.reportDef = function (url) {
+  // Definition für eine Meldung an url (POST mit Accept: application/json, terminal_report.go). o = Texte der Art:
+  // ask = Frage am Schritt „was“ und „text“ (Störung: „Was ist los?“, Ticket: „Was wird gebraucht?“), need = Hinweis bei zu
+  // kurzem Text. Dankestext und Überschrift kommen vom Server (terminalReportDone, terminalReportTitle).
+  TW.reportDef = function (url, o) {
+    o = o || {};
+    var ask = o.ask || 'Was ist los?';
+    var need = o.need || 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).';
     var kindOf = function (s) { var t = TW.reportText(s); return t && t.kind ? t.kind : (s.kind || ''); };
     var pick = function (u, s, key, q, items) {
       u.q(q);
@@ -777,7 +782,7 @@
       steps: function (s, env) { return TW.reportSteps(s, env); },
       render: {
         was: function (u, s) {
-          u.q('Was ist los?');
+          u.q(ask);
           var cur = TW.reportText(s);
           var items = TW.reportTexts(s).map(function (t) { return { id: t.id, label: t.label, on: !!cur && cur.id === t.id }; });
           items.push({ id: '', label: 'Eigener Text', cls: 'here', on: !cur && !!s.own });
@@ -790,9 +795,9 @@
         },
         text: function (u, s) {
           var t = TW.reportText(s);
-          u.q(t ? 'Noch etwas dazu?' : 'Was ist los?');
+          u.q(t ? 'Noch etwas dazu?' : ask);
           if (t) u.sub(t.label);
-          u.field({ key: 'text', label: t ? 'Ergänzung (freiwillig)' : 'Was ist los? (mindestens 3 Zeichen)', multiline: true, max: 2000 });
+          u.field({ key: 'text', label: t ? 'Ergänzung (freiwillig)' : ask + ' (mindestens 3 Zeichen)', multiline: true, max: 2000 });
         },
         art: function (u, s) { pick(u, s, 'kind', 'Elektrisch oder mechanisch?', [['electrical', 'Elektrisch'], ['mechanical', 'Mechanisch']]); },
         zustand: function (u, s) { pick(u, s, 'state', 'Läuft die Anlage noch?', [['running', 'Anlage läuft'], ['stopped', 'Anlage steht']]); },
@@ -803,7 +808,7 @@
         text: function (s) {
           var n = String(s.text || '').trim().length;
           if (n > 2000) return 'Höchstens 2000 Zeichen.';
-          return TW.reportText(s) || n >= 3 ? '' : 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).';
+          return TW.reportText(s) || n >= 3 ? '' : need;
         },
         art: function (s) { return KIND_DE[kindOf(s)] ? '' : 'Bitte „Elektrisch“ oder „Mechanisch“ antippen.'; },
         zustand: function (s) { return STATE_DE[s.state] ? '' : 'Bitte antippen, ob die Anlage läuft oder steht.'; }
@@ -829,6 +834,7 @@
     };
   };
   TW.register('stoerung', TW.reportDef('/terminal/stoerung'));
+  TW.register('ticket', TW.reportDef('/terminal/ticket', { ask: 'Was wird gebraucht?', need: 'Bitte beschreiben, was gebraucht wird (mindestens 3 Zeichen).' }));
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = TW;

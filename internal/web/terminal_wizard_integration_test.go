@@ -181,8 +181,18 @@ func TestTerminalWizardFrame(t *testing.T) {
 	}
 }
 
-// Störung melden als Assistent (Aufgabe 3): Seite, Leseroute, JSON-Schreibweg mit Einmal-Kennung und Person.
-func TestTerminalWizardFault(t *testing.T) {
+// Störung melden und Ticket erstellen als Assistent (Aufgaben 3 und 4): Seite, Leseroute, JSON-Schreibweg mit
+// Einmal-Kennung und Person – für beide Arten derselbe Ablauf (terminalWizReportCase).
+func TestTerminalWizardFault(t *testing.T)  { terminalWizReportCase(t, "fault") }
+func TestTerminalWizardTicket(t *testing.T) { terminalWizReportCase(t, "ticket") }
+
+func terminalWizReportCase(t *testing.T, typ string) {
+	fn, table, perm, other := "stoerung", "faults", "faults.edit", "ticket"
+	pageTitle, doneMsg, redirect, preset, presetKind := "Störung melden", "Störung gemeldet – danke.", "done=fault", "Lager klemmt TWF", "mechanical"
+	if typ == "ticket" {
+		fn, table, perm, other = "ticket", "tickets", "tickets.edit", "fault"
+		pageTitle, doneMsg, redirect, preset, presetKind = "Ticket erstellen", "Ticket erstellt – danke.", "done=ticket", "Ersatzteil fehlt TWF", ""
+	}
 	e := newATEnv(t)
 	dRoot, dSub := e.dept("TWFWurzel"), e.dept("TWFUnter")
 	plant := e.infra("TWFAnlage", dRoot, "")
@@ -199,12 +209,12 @@ func TestTerminalWizardFault(t *testing.T) {
 		bg := context.Background()
 		e.pool.Exec(bg, `DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
 		e.pool.Exec(bg, `DELETE FROM record_history WHERE created_by = ANY($1::uuid[])`, []string{term, anna, bert})
-		e.pool.Exec(bg, `DELETE FROM faults WHERE infrastructure_id = ANY($1::uuid[])`, []string{plant, sub, foreign})
+		e.pool.Exec(bg, `DELETE FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[])`, []string{plant, sub, foreign})
 		e.pool.Exec(bg, `DELETE FROM request_once WHERE user_id = $1::uuid`, term)
 	})
 	var textID, ticketText string
-	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO easy_report_texts (text, report_type, kind, sort) VALUES ('Lager klemmt TWF', 'fault', 'mechanical', 9999) RETURNING id::text`).Scan(&textID))
-	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO easy_report_texts (text, report_type, kind, sort) VALUES ('Nur Ticket TWF', 'ticket', '', 9999) RETURNING id::text`).Scan(&ticketText))
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO easy_report_texts (text, report_type, kind, sort) VALUES ($1, $2, $3, 9999) RETURNING id::text`, preset, typ, presetKind).Scan(&textID))
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO easy_report_texts (text, report_type, kind, sort) VALUES ('Nur andere Art TWF', $1, '', 9999) RETURNING id::text`, other).Scan(&ticketText))
 	e.exec(`INSERT INTO infra_easy_texts (infrastructure_id, text_id) VALUES ($1::uuid, $2::uuid), ($1::uuid, $3::uuid)`, sub, textID, ticketText)
 	t.Cleanup(func() {
 		e.pool.Exec(context.Background(), `DELETE FROM easy_report_texts WHERE id = ANY($1::uuid[])`, []string{textID, ticketText})
@@ -235,7 +245,7 @@ func TestTerminalWizardFault(t *testing.T) {
 			_ = mw.WriteField(k, v)
 		}
 		_ = mw.Close()
-		req := httptest.NewRequest("POST", "/terminal/stoerung", &body)
+		req := httptest.NewRequest("POST", "/terminal/"+fn, &body)
 		req.Header.Set("Content-Type", mw.FormDataContentType())
 		if asJSON {
 			req.Header.Set("Accept", "application/json")
@@ -259,12 +269,12 @@ func TestTerminalWizardFault(t *testing.T) {
 	}
 	count := func() int {
 		var n int
-		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM faults WHERE infrastructure_id = ANY($1::uuid[])`, []string{plant, sub, foreign}).Scan(&n))
+		e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM `+table+` WHERE infrastructure_id = ANY($1::uuid[])`, []string{plant, sub, foreign}).Scan(&n))
 		return n
 	}
 	plantData := func(id string) map[string]any {
 		t.Helper()
-		rec := get("/terminal/assistent/stoerung/anlage?infra=" + id)
+		rec := get("/terminal/assistent/" + fn + "/anlage?infra=" + id)
 		var m map[string]any
 		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &m) != nil {
 			t.Fatalf("Leseroute %s: %d %s", id, rec.Code, rec.Body.String())
@@ -273,18 +283,18 @@ func TestTerminalWizardFault(t *testing.T) {
 	}
 
 	// Seite mit Baum
-	page := get("/terminal/assistent/stoerung")
+	page := get("/terminal/assistent/" + fn)
 	m := regexp.MustCompile(`(?s)<script type="application/json" id="tw-data">(.*?)</script>`).FindStringSubmatch(page.Body.String())
 	if page.Code != 200 || m == nil {
 		t.Fatalf("Seite: %d %.500s", page.Code, page.Body.String())
 	}
 	var d terminalWizData
 	e.must(json.Unmarshal([]byte(m[1]), &d))
-	if d.Fn != "stoerung" || d.Title != "Störung melden" || d.Root != plant || len(d.Nodes) != 2 || d.Pick != "" {
+	if d.Fn != fn || d.Title != pageTitle || d.Root != plant || len(d.Nodes) != 2 || d.Pick != "" {
 		t.Errorf("Anfangsdaten: %+v", d)
 	}
-	// Leseroute: Meldetext nur an der Unteranlage, nur Störungstexte
-	if pd := plantData(sub); pd["can"] != true || fmt.Sprint(pd["texts"]) != fmt.Sprintf("[map[id:%s kind:mechanical label:Lager klemmt TWF]]", textID) {
+	// Leseroute: Meldetext nur an der Unteranlage, nur Texte dieser Art
+	if pd := plantData(sub); pd["can"] != true || fmt.Sprint(pd["texts"]) != fmt.Sprintf("[map[id:%s kind:%s label:%s]]", textID, presetKind, preset) {
 		t.Errorf("Leseroute Unteranlage: %v", pd)
 	}
 	if pd := plantData(plant); pd["can"] != true || fmt.Sprint(pd["texts"]) != "[]" {
@@ -293,18 +303,18 @@ func TestTerminalWizardFault(t *testing.T) {
 
 	// gemeldet, ohne Karte: Terminal-Benutzer mit Kürzel in der Beschreibung
 	rec := post(form(map[string]string{"once": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "text_id": textID, "text": ""}), true, true)
-	if rep := reply(rec); rec.Code != 200 || !rep.OK || rep.Message != "Störung gemeldet – danke." || rep.Again {
+	if rep := reply(rec); rec.Code != 200 || !rep.OK || rep.Message != doneMsg || rep.Again {
 		t.Fatalf("gemeldet: %d %+v", rec.Code, rep)
 	}
 	var by, desc, title string
-	e.must(e.pool.QueryRow(e.ctx, `SELECT created_by::text, description, title FROM faults WHERE infrastructure_id = $1::uuid`, sub).Scan(&by, &desc, &title))
-	if by != term || !strings.Contains(desc, "MK7") || title != "Lager klemmt TWF" {
-		t.Errorf("Störung: Ersteller %s (erwartet %s), Titel %q, Beschreibung %q", by, term, title, desc)
+	e.must(e.pool.QueryRow(e.ctx, `SELECT created_by::text, description, title FROM `+table+` WHERE infrastructure_id = $1::uuid`, sub).Scan(&by, &desc, &title))
+	if by != term || !strings.Contains(desc, "MK7") || title != preset {
+		t.Errorf("%s: Ersteller %s (erwartet %s), Titel %q, Beschreibung %q", typ, by, term, title, desc)
 	}
 	// dieselbe Kennung zweimal: eine Störung, zweite Antwort again
 	rec = post(form(map[string]string{"once": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "text_id": textID, "text": ""}), true, true)
 	if rep := reply(rec); rec.Code != 200 || !rep.OK || !rep.Again || count() != 1 {
-		t.Errorf("Wiederholung: %d %+v, %d Störungen", rec.Code, rep, count())
+		t.Errorf("Wiederholung: %d %+v, %d Einträge", rec.Code, rep, count())
 	}
 
 	// Ablehnungen: nichts angelegt
@@ -335,7 +345,7 @@ func TestTerminalWizardFault(t *testing.T) {
 		}
 	}
 	if count() != before {
-		t.Errorf("Ablehnungen haben %d Störungen angelegt", count()-before)
+		t.Errorf("Ablehnungen haben %d Einträge angelegt", count()-before)
 	}
 	// Bremse: 429 am Schritt Prüfen
 	easyLimit.mu.Lock()
@@ -361,16 +371,16 @@ func TestTerminalWizardFault(t *testing.T) {
 	bw, _ := bmw.CreateFormFile("files", "foto1.jpg")
 	_, _ = bw.Write(make([]byte, terminalFormMax+1024))
 	_ = bmw.Close()
-	bigReq := httptest.NewRequest("POST", "/terminal/stoerung", &bigBody)
+	bigReq := httptest.NewRequest("POST", "/terminal/"+fn, &bigBody)
 	bigReq.Header.Set("Content-Type", bmw.FormDataContentType())
 	bigReq.Header.Set("Accept", "application/json")
 	rec = send(bigReq, true)
 	if rep := reply(rec); rec.Code != 413 || rep.Step != "foto" || rep.Error != terminalPhotosTooBig || rep.OK || count() != before {
-		t.Errorf("zu große Fotos: %d %+v (%d Störungen neu)", rec.Code, rep, count()-before)
+		t.Errorf("zu große Fotos: %d %+v (%d Einträge neu)", rec.Code, rep, count()-before)
 	}
 	rec = post(form(map[string]string{"once": onceBig}), true, true)
 	if rep := reply(rec); rec.Code != 200 || !rep.OK || rep.Again || count() != before+1 {
-		t.Errorf("Kennung nach 413: %d %+v (%d Störungen neu)", rec.Code, rep, count()-before)
+		t.Errorf("Kennung nach 413: %d %+v (%d Einträge neu)", rec.Code, rep, count()-before)
 	}
 	before = count()
 
@@ -392,19 +402,19 @@ func TestTerminalWizardFault(t *testing.T) {
 	if rep := reply(rec); rec.Code != 200 || !rep.OK || rep.Again {
 		t.Fatalf("Person B: %d %+v", rec.Code, rep)
 	}
-	e.must(e.pool.QueryRow(e.ctx, `SELECT created_by::text, description FROM faults WHERE infrastructure_id = $1::uuid AND title = 'Kette gerissen TWF'`, sub).Scan(&by, &desc))
+	e.must(e.pool.QueryRow(e.ctx, `SELECT created_by::text, description FROM `+table+` WHERE infrastructure_id = $1::uuid AND title = 'Kette gerissen TWF'`, sub).Scan(&by, &desc))
 	if by != bert || strings.Contains(desc, "MK7") {
 		t.Errorf("mit Karte B: Ersteller %s (erwartet B %s), Beschreibung %q (Kürzel darf nicht stehen)", by, bert, desc)
 	}
 	e.exec(`DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
 
 	// ohne Accept: wie bisher Weiterleitung
-	if loc := post(form(nil), false, true).Header().Get("Location"); !strings.Contains(loc, "done=fault") {
+	if loc := post(form(nil), false, true).Header().Get("Location"); !strings.Contains(loc, redirect) {
 		t.Errorf("ohne Accept: %s", loc)
 	}
 
-	// Terminal-Benutzer mit faults.edit nur in der Abteilung der Wurzel: an der Unteranlage kein Recht
-	e.grant(term, "faults.edit", dRoot, true)
+	// Terminal-Benutzer mit dem Recht nur in der Abteilung der Wurzel: an der Unteranlage kein Recht
+	e.grant(term, perm, dRoot, true)
 	e.warm()
 	if pd := plantData(sub); pd["can"] != false || len(pd) != 1 {
 		t.Errorf("Leseroute ohne Recht verrät mehr als can:false: %v", pd)
@@ -415,14 +425,14 @@ func TestTerminalWizardFault(t *testing.T) {
 	before = count()
 	rec = post(form(map[string]string{"once": "d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"}), true, true)
 	if rep := reply(rec); rec.Code != 403 || rep.Step != "pruefen" || rep.Error != terminalReportNotices["perm"] || count() != before {
-		t.Errorf("ohne Recht an der Unteranlage: %d %+v (%d Störungen neu)", rec.Code, rep, count()-before)
+		t.Errorf("ohne Recht an der Unteranlage: %d %+v (%d Einträge neu)", rec.Code, rep, count()-before)
 	}
 
-	// Schalter „stoerung“ aus: Seite, Leseroute und POST 404
-	e.exec(`INSERT INTO terminal_settings (user_id, fn_stoerung) VALUES ($1::uuid, false) ON CONFLICT (user_id) DO UPDATE SET fn_stoerung = false`, term)
+	// Schalter dieser Funktion aus: Seite, Leseroute und POST 404
+	e.exec(`INSERT INTO terminal_settings (user_id, fn_`+fn+`) VALUES ($1::uuid, false) ON CONFLICT (user_id) DO UPDATE SET fn_`+fn+` = false`, term)
 	for what, rec := range map[string]*httptest.ResponseRecorder{
-		"Seite":     get("/terminal/assistent/stoerung"),
-		"Leseroute": get("/terminal/assistent/stoerung/anlage?infra=" + plant),
+		"Seite":     get("/terminal/assistent/" + fn),
+		"Leseroute": get("/terminal/assistent/" + fn + "/anlage?infra=" + plant),
 		"POST":      post(form(map[string]string{"infra": plant}), true, true),
 	} {
 		if rec.Code != 404 {

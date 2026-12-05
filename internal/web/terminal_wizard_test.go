@@ -383,17 +383,22 @@ func TestTerminalScriptWizardHooks(t *testing.T) {
 // Verhalten des Skripts (testdata/terminal_wizard_dom.js) mit der Seite aus der echten Vorlage.
 func TestTerminalWizardScriptBehaviour(t *testing.T) {
 	nodes, ids := wizTestNodes()
-	fault := func(nodes []terminalWizNode, pick string) string { // Seite der Funktion „Störung“ (Aufgabe 3)
-		d := wizTestPage(nodes, pick)
-		d.Wiz.Fn, d.Wiz.Title, d.Wiz.Data.Fn, d.Wiz.Data.Title = "stoerung", "Störung melden", "stoerung", "Störung melden"
-		return wizRender(t, d)
+	report := func(fn, title string) func([]terminalWizNode, string) string { // Seite der Funktion „Störung“ (Aufgabe 3) bzw. „Ticket“ (Aufgabe 4)
+		return func(nodes []terminalWizNode, pick string) string {
+			d := wizTestPage(nodes, pick)
+			d.Wiz.Fn, d.Wiz.Title, d.Wiz.Data.Fn, d.Wiz.Data.Title = fn, title, fn, title
+			return wizRender(t, d)
+		}
 	}
+	fault, ticket := report("stoerung", "Störung melden"), report("ticket", "Ticket erstellen")
 	fx := map[string]any{
-		"page":          wizRender(t, wizTestPage(nodes, "")),
-		"pagePick":      wizRender(t, wizTestPage(nodes[:1], wizRoot)),
-		"pageFault":     fault(nodes, ""),
-		"pageFaultPick": fault(nodes[:1], wizRoot),
-		"ids":           ids,
+		"page":           wizRender(t, wizTestPage(nodes, "")),
+		"pagePick":       wizRender(t, wizTestPage(nodes[:1], wizRoot)),
+		"pageFault":      fault(nodes, ""),
+		"pageFaultPick":  fault(nodes[:1], wizRoot),
+		"pageTicket":     ticket(nodes, ""),
+		"pageTicketPick": ticket(nodes[:1], wizRoot),
+		"ids":            ids,
 	}
 	b, err := json.Marshal(fx)
 	if err != nil {
@@ -417,7 +422,7 @@ func TestTerminalWizardPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	nodes, ids := wizTestNodes()
-	for _, fn := range []string{"probe", "stoerung"} { // die Funktionen der Aufgaben 4–7 kommen mit ihren Einträgen dazu
+	for _, fn := range []string{"probe", "stoerung", "ticket"} { // die Funktionen der Aufgaben 5–7 kommen mit ihren Einträgen dazu
 		for _, c := range []struct {
 			name           string
 			card, dark, wo bool
@@ -445,7 +450,7 @@ func TestTerminalWizardPreview(t *testing.T) {
 		}
 		// Antwort der Leseroute: eine Anlage mit Meldetexten, Gründen und Tasten in Testmenge
 		plant := map[string]any{"can": true, "texts": wizSamples("Meldetext", 12), "reasons": wizSamples("Grund", 14), "buttons": wizSamples("Taste", 16)}
-		if fn == "stoerung" { // Meldetexte wie die Leseroute (terminalWizText), der erste mit Art
+		if fn == "stoerung" || fn == "ticket" { // Meldetexte wie die Leseroute (terminalWizText), der erste mit Art
 			var texts []terminalWizText
 			for i, c := range wizSamples("Meldetext", 12) {
 				texts = append(texts, terminalWizText{ID: c.Value, Label: c.Label, Kind: map[bool]string{true: "mechanical"}[i == 0]})

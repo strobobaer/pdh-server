@@ -784,6 +784,64 @@ const cases = {
     eq('Danke', p.doneShown(), true);
     eq('nach dem Senden alle Adressen frei', p.revoked.join(','), 'blob:t1,blob:t2');
   },
+
+  // ---- Ticket erstellen (Aufgabe 4): dieselbe Definition mit eigenen Fragen ----
+
+  'Ticket: Fragen „Was wird gebraucht?“, Felder, Adresse und Danke': async () => {
+    const TICKET_TEXTS = [{ id: 'k1', label: 'Ersatzteil', kind: '' }];
+    const p = load({ fn: 'ticket', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: TICKET_TEXTS } } });
+    await tick();
+    eq('Frage', p.q(), 'Was wird gebraucht?');
+    eq('Punkte', dots(p), 'Schritt 1 von 5');
+    eq('Tasten', p.tiles().join('|'), 'Ersatzteil|Eigener Text');
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('ohne Wahl', p.note(), 'Bitte einen Meldetext oder „Eigener Text“ antippen.');
+    await p.tap('Eigener Text');
+    eq('Textfrage', p.q(), 'Was wird gebraucht?');
+    eq('Feld', p.text('.tw-field label'), 'Was wird gebraucht? (mindestens 3 Zeichen)');
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('leer', p.note(), 'Bitte beschreiben, was gebraucht wird (mindestens 3 Zeichen).');
+    const inp = p.one('.tw-field textarea');
+    inp.value = 'Schmieröl 5 Liter'; inp.fire('input');
+    p.next().fire('click'); await tick();
+    eq('Art', p.q(), 'Elektrisch oder mechanisch?');
+    await p.advance(400);
+    await p.tap('Mechanisch');
+    await p.advance(400);
+    await p.tap('Anlage läuft');
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    eq('Zusammenfassung', p.text('.tw-sum').indexOf('Schmieröl 5 Liter') >= 0, true);
+    await p.advance(400);
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Ticket erstellt – danke.' }));
+    p.next().fire('click'); await tick(); await tick();
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/ticket');
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 5)), JSON.stringify([['infra', fx.ids.Wurzel], ['text_id', ''], ['text', 'Schmieröl 5 Liter'], ['kind', 'mechanical'], ['state', 'running']]));
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Ticket erstellt – danke.');
+  },
+
+  'Ticket: Meldetext, Ergänzung freiwillig, Störung behält ihre Fragen': async () => {
+    const p = load({ fn: 'ticket', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: [{ id: 'k1', label: 'Ersatzteil', kind: '' }] } } });
+    await tick();
+    await p.tap('Ersatzteil');
+    eq('Ergänzung', p.q(), 'Noch etwas dazu?');
+    eq('Meldetext', p.text('[data-tw-sub]'), 'Ersatzteil');
+    eq('Feld', p.text('.tw-field label'), 'Ergänzung (freiwillig)');
+    await p.advance(400);
+    p.next().fire('click'); await tick();
+    eq('ohne Ergänzung weiter', p.q(), 'Elektrisch oder mechanisch?');
+    // die Störung fragt weiter wie bisher
+    const q = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    eq('Störung: Frage', q.q(), 'Was ist los?');
+    await q.tap('Eigener Text');
+    eq('Störung: Feld', q.text('.tw-field label'), 'Was ist los? (mindestens 3 Zeichen)');
+    await q.advance(400);
+    q.next().fire('click'); await tick();
+    eq('Störung: Hinweis', q.note(), 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).');
+  },
 };
 
 // Meldetexte der Testanlage und der Weg bis „Prüfen“ (Meldetext mit Art, Ergänzung „Welle“, Anlage steht)

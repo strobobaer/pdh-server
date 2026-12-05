@@ -33,7 +33,7 @@ type terminalWizardDef struct {
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
-var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault")}
+var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket")}
 
 // terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
 type terminalWizText struct {
