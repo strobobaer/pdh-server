@@ -746,7 +746,29 @@ connect();
   {{template "zeit-status" .}}
   <div class="v-meta">Hier steht nur der Stand, keine Uhrzeiten einzelner Personen. Die eigenen Zeiten zeigt das Terminal nur nach der Kartenanmeldung.</div>
 </div>
-{{if .Zeit.WorkDlg}}
+{{if .Zeit.Ask}}{{with .Zeit.Ask}}
+<div class="t-dialog" id="z-weiter" role="dialog" aria-modal="true" aria-label="Macht jemand weiter?" data-until="{{.Until}}" data-card="{{.CardName}}">
+  <div class="v-dlg vb-dlg">
+    <h2><i class="ti ti-users" aria-hidden="true"></i> Macht jemand weiter?</h2>
+    <div class="v-meta">{{.FromName}} hat {{.What}} gebucht, die laufende Zeit ist beendet.</div>
+    <form class="vb-form" method="post" action="/terminal/zeit/weiter">
+      <input type="hidden" name="jti" value="{{.Jti}}"><input type="hidden" name="antwort" value="uebernehmen">
+      <div class="v-people">
+        {{range $i, $it := .Items}}<label class="t-opt"><input type="radio" name="sel" value="{{$it.Sel}}"{{if eq $i 0}} checked{{end}} required><span>{{$it.Label}}: {{$it.Title}}{{if $it.Path}}<small>{{$it.Path}}</small>{{end}}</span></label>{{end}}
+      </div>
+      {{if .Taker}}<button type="submit" class="t-btn primary big"><i class="ti ti-player-play" aria-hidden="true"></i> {{.Taker.Name}} übernimmt</button>
+      {{else if .SelfCard}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Du hast eben {{.What}} gebucht – bitte die Karte der Person vorhalten, die weitermacht.</div>
+      {{else if .Pick}}<h3>Wer macht weiter?</h3>
+      <div class="v-people">{{range .Pick}}<button type="submit" class="t-btn" name="who" value="{{.ID}}">{{.Name}}{{if .Department}}<small>{{.Department}}</small>{{end}}</button>{{end}}</div>
+      <div class="v-meta">Oder Karte der Person vorhalten, die weitermacht.</div>
+      {{else}}<div class="t-rznote" role="status"><i class="ti ti-id-badge-2" aria-hidden="true"></i> Karte der Person vorhalten, die weitermacht.</div>{{end}}
+    </form>
+    <div class="l-row">
+      <form method="post" action="/terminal/zeit/weiter"><input type="hidden" name="jti" value="{{.Jti}}"><input type="hidden" name="antwort" value="niemand"><button type="submit" class="t-btn warn big"><i class="ti ti-hourglass" aria-hidden="true"></i> {{if .Waits}}Nein – Vorgang wartet{{else}}Nein – Vorgang bleibt in Arbeit{{end}}</button></form>
+    </div>
+  </div>
+</div>
+{{end}}{{else if .Zeit.WorkDlg}}
 {{if .Zeit.Ziel.Kind}}
 <div class="t-dialog" role="dialog" aria-modal="true" aria-label="{{.Zeit.Ziel.Title}}">
   <div class="v-dlg vb-dlg">

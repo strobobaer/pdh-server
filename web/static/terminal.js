@@ -621,8 +621,27 @@
 
   // Rüsten (Neu, Rüsten): wer rüstet und was sichtbar ist, hängt an der Kartenanmeldung – bei Wechsel neu laden.
   // (Info-Seite mit Vorgangsleiste ebenfalls: Fertigmelden und Ergänzen hängen an der Anmeldung)
-  if (mode === 'neu' || mode === 'rusten' || mode === 'stillstand' || mode === 'melden' || mode === 'hmi' || mode === 'wartung' || mode === 'vorgaenge' || mode === 'zeit' || (mode === 'info' && body.dataset.vbar === '1')) {
+  // Zeiterfassung mit offenem Fenster „Macht jemand weiter?“ (#z-weiter): jede andere Karte lädt neu (auch ein
+  // Wechsel von Karte zu Karte – das Fenster zeigt dann „<Name> übernimmt“), siehe unten.
+  var zWeiter = mode === 'zeit' ? document.getElementById('z-weiter') : null;
+  if (mode === 'neu' || mode === 'rusten' || mode === 'stillstand' || mode === 'melden' || mode === 'hmi' || mode === 'wartung' || mode === 'vorgaenge' || (mode === 'zeit' && !zWeiter) || (mode === 'info' && body.dataset.vbar === '1')) {
     document.addEventListener('pdh-card-login', function (e) { if (!!e.detail !== (body.dataset.cardIn === '1')) location.reload(); });
+  }
+  if (zWeiter) {
+    // Die Anmeldeleiste meldet jede Anmeldung und jede Nachfrage (ping) mit pdh-card-login; neu geladen wird nur, wenn
+    // die angemeldete Karte eine andere ist als beim Aufbau der Seite (data-card = Name, leer ohne Karte) – sonst
+    // liefe die Seite beim ersten ping im Kreis.
+    var cardNameEl = document.querySelector('[data-card-name]');
+    document.addEventListener('pdh-card-login', function (e) {
+      var now = e.detail && cardNameEl ? (cardNameEl.textContent || '').trim() : '';
+      if (now !== (zWeiter.dataset.card || '')) location.reload();
+    });
+    // Ablauf: nach data-until (Sekunden) neu laden – der Server lässt die Nachfrage ablaufen wie „keine Antwort“.
+    // Frühestens 5 s nach dem Laden, damit eine falsch gehende Uhr am Gerät keine Schleife erzeugt.
+    var zUntil = (parseInt(zWeiter.dataset.until, 10) || 0) * 1000, zLoaded = Date.now();
+    if (zUntil > 0) {
+      setInterval(function () { if (Date.now() >= zUntil && Date.now() - zLoaded > 5000) location.reload(); }, 1000);
+    }
   }
 
   // Zeiterfassung (terminal_zeit.go): Stand (wer ist da, wer arbeitet woran) alle 30 s neu holen, solange kein Fenster offen ist.

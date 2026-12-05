@@ -2389,5 +2389,20 @@
  "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "No free gap – everything in the requested period is already booked.",
  "ab %s": "from %s",
  "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Saved – the time was fitted into the free gap: booked %s.",
- "Gespeichert – eingepasst: %s": "Saved – fitted into the free gap: %s"
+ "Gespeichert – eingepasst: %s": "Saved – fitted into the free gap: %s",
+ "Gehen gebucht – die laufende Zeit wurde beendet.": "Clock-out booked – the running time was stopped.",
+ "Pause Beginn gebucht – die laufende Zeit wurde beendet.": "Break start booked – the running time was stopped.",
+ "Gehen gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Clock-out booked – the forgotten time was only booked up to the regular working time. Please enter the end in PDH.",
+ "Pause Beginn gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Break start booked – the forgotten time was only booked up to the regular working time. Please enter the end in PDH.",
+ "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch jemand – er läuft weiter.": "Clock-out booked – the running time was stopped. Someone else is still working on the record – it keeps running.",
+ "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch jemand – er läuft weiter.": "Break start booked – the running time was stopped. Someone else is still working on the record – it keeps running.",
+ "Der Vorgang wartet.": "The record is waiting.",
+ "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert).": "Nobody continues – the status stays (no permission or the record has changed).",
+ "Niemand macht weiter – der Vorgang bleibt in Arbeit.": "Nobody continues – the record stays in progress.",
+ "Übernommen – die Arbeit läuft.": "Taken over – work is running.",
+ "Niemand hat übernommen – der Vorgang wartet.": "Nobody took over – the record is waiting.",
+ "Die Nachfrage ist abgelaufen oder schon beantwortet.": "The question has expired or was already answered.",
+ "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "You just booked clock-out – please present the card of the person who continues.",
+ "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "You just booked a break – please present the card of the person who continues.",
+ "Macht jemand weiter?": "Is anyone continuing?"
 }

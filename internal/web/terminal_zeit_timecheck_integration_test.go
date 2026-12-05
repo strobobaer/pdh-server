@@ -208,6 +208,10 @@ func TestTerminalGehenFitGap(t *testing.T) {
 		if z.count(`work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, p.who) != "0" {
 			t.Error("Arbeit läuft weiter")
 		}
+		// Arbeit an der Anlage ist kein Vorgang: keine Nachfrage „Macht jemand weiter?“ (7a)
+		if z.count(`app_settings WHERE key = $1`, zeitAskKey(z.term)) != "0" {
+			t.Error("Nachfrage bei Arbeit an der Anlage")
+		}
 	}
 	if m := z.e.id(`SELECT t.duration_min::text FROM work_sessions w JOIN time_entries t ON t.id = w.time_entry_id WHERE w.user_id = $1::uuid`, z.anna); m != "40" {
 		t.Errorf("gekürzt: %s min", m)

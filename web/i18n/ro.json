@@ -2389,5 +2389,20 @@
  "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.": "Niciun interval liber – în perioada dorită totul este deja înregistrat.",
  "ab %s": "de la %s",
  "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.": "Salvat – timpul a fost încadrat în intervalul liber: înregistrat este %s.",
- "Gespeichert – eingepasst: %s": "Salvat – încadrat în intervalul liber: %s"
+ "Gespeichert – eingepasst: %s": "Salvat – încadrat în intervalul liber: %s",
+ "Gehen gebucht – die laufende Zeit wurde beendet.": "Plecare înregistrată – timpul în curs a fost oprit.",
+ "Pause Beginn gebucht – die laufende Zeit wurde beendet.": "Început de pauză înregistrat – timpul în curs a fost oprit.",
+ "Gehen gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Plecare înregistrată – timpul uitat a fost înregistrat doar până la programul normal. Vă rugăm completați sfârșitul în PDH.",
+ "Pause Beginn gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.": "Început de pauză înregistrat – timpul uitat a fost înregistrat doar până la programul normal. Vă rugăm completați sfârșitul în PDH.",
+ "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch jemand – er läuft weiter.": "Plecare înregistrată – timpul în curs a fost oprit. Altcineva lucrează încă la sarcină – aceasta continuă.",
+ "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch jemand – er läuft weiter.": "Început de pauză înregistrat – timpul în curs a fost oprit. Altcineva lucrează încă la sarcină – aceasta continuă.",
+ "Der Vorgang wartet.": "Sarcina așteaptă.",
+ "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert).": "Nimeni nu continuă – starea rămâne (fără drept sau sarcina s-a schimbat).",
+ "Niemand macht weiter – der Vorgang bleibt in Arbeit.": "Nimeni nu continuă – sarcina rămâne în lucru.",
+ "Übernommen – die Arbeit läuft.": "Preluat – lucrul continuă.",
+ "Niemand hat übernommen – der Vorgang wartet.": "Nimeni nu a preluat – sarcina așteaptă.",
+ "Die Nachfrage ist abgelaufen oder schon beantwortet.": "Întrebarea a expirat sau a primit deja răspuns.",
+ "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Tocmai ați înregistrat plecarea – vă rugăm prezentați cardul persoanei care continuă.",
+ "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Tocmai ați înregistrat pauza – vă rugăm prezentați cardul persoanei care continuă.",
+ "Macht jemand weiter?": "Continuă cineva?"
 }
