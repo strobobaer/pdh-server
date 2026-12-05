@@ -111,6 +111,41 @@ func stockNodePath(lang, id string, byID map[string]string, foreign map[string]b
 	return ""
 }
 
+// stockPlaces: Lagerorte für die Anzeige an Beständen und Bewegungen – eine Regel für Teileseite,
+// Kurzansicht und Lagerbewegungen. Der Nullwert nennt keinen Ort.
+type stockPlaces struct {
+	lang    string
+	byID    map[string]string
+	foreign map[string]bool
+}
+
+// loadStockPlaces: Orte, wie die Person sie mit der Sicht sc sieht.
+func (h *Handler) loadStockPlaces(ctx context.Context, lang string, sc stockScope) (stockPlaces, error) {
+	_, byID, foreign, err := h.loadStockPaths(ctx, sc)
+	return stockPlaces{lang: lang, byID: byID, foreign: foreign}, err
+}
+
+// show: Kennung und Pfad eines Orts. Die Kennung nur, wenn die Person ihn sieht; sonst steht „Lagerort einer
+// anderen Abteilung“ da, bei einem unbekannten oder deaktivierten nichts (stockNodePath).
+func (p stockPlaces) show(id string) (link, path string) {
+	if s := p.byID[id]; s != "" {
+		return id, s
+	}
+	return "", stockNodePath(p.lang, id, p.byID, p.foreign)
+}
+
+// paths: dasselbe als Pfad je Kennung.
+func (p stockPlaces) paths() map[string]string {
+	out := make(map[string]string, len(p.byID)+len(p.foreign))
+	for id := range p.foreign {
+		_, out[id] = p.show(id)
+	}
+	for id, s := range p.byID {
+		out[id] = s
+	}
+	return out
+}
+
 // stockSubtreeIDs: sichtbare aktive Orte im Teilbaum von id (samt id) – leer, wenn id
 // selbst nicht sichtbar ist. Fremde und inaktive Zwischenknoten fehlen, ihre sichtbaren
 // Unterorte nicht. Eine Quelle mit dem Baum: stockNodes → visibleStockNodes → storageSubtree.

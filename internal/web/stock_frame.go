@@ -113,6 +113,12 @@ func (h *Handler) attachStockTree(r *http.Request, b *BaseData, page string, sel
 		}
 		f.NodeStock = stockNodeStock(flat, rows, sel.NodeID)
 	}
+	// ein fremder Ort aus der Adresse ist keiner: keine Taste mit seiner Kennung, kein Grund mit dem Namen seiner
+	// Abteilung (die Lagerort-Seite selbst hat die Sicht schon geprüft)
+	if n := stockNodeRef(sel); n != "" && page != "storage-node" && !h.canSeeStorage(r, n) {
+		sel.NodeID = ""
+		f.Sel.NodeID = ""
+	}
 	b.Stock = f
 	f.Acts = h.stockActsFor(r, b, sel)
 	f.CanKanban = h.stockCanKanban(r)

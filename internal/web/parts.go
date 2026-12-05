@@ -669,14 +669,9 @@ func (h *Handler) PartDetailPage(w http.ResponseWriter, r *http.Request) {
 
 	// Lagerorte: nur sichtbare mit Pfad; Bestand an Orten fremder Abteilungen mit Menge, ohne Pfad
 	storageOpts, visPaths, foreign := h.stockVisiblePaths(ctx, sc)
-	paths := map[string]string{}
-	for nid := range foreign {
-		paths[nid] = stockNodePath(data.Lang, nid, visPaths, foreign)
-	}
-	for nid, pth := range visPaths {
-		paths[nid] = pth
-	}
-	data.Stock = h.partStockRows(ctx, id, paths)
+	places := stockPlaces{lang: data.Lang, byID: visPaths, foreign: foreign}
+	paths := places.paths()
+	data.Stock = h.partStockRows(ctx, id, places)
 	data.StockValue = formatEuro(p.StockQty * p.Price)
 	refSight := h.movesRefSightOrNone(r) // Vorgänge und Anlagen an Reservierungen, Bewegungen und Verwendung
 	data.Reservations = h.partReservations(r, refSight, id, paths)
@@ -872,9 +867,9 @@ func (h *Handler) partUsage(ctx context.Context, sight movesRefSight, partID str
 	return out
 }
 
-// partStockRows: Bestand und Reservierung eines Teils je Lagerort; paths = Pfad je Ort (fremde
-// Orte als „Lagerort einer anderen Abteilung“, stockNodePath), sonst „nicht mehr aktiv“.
-func (h *Handler) partStockRows(ctx context.Context, id string, paths map[string]string) []PartStockRow {
+// partStockRows: Bestand und Reservierung eines Teils je Lagerort – fremde Orte als „Lagerort einer anderen
+// Abteilung“ ohne Kennung (stockPlaces), sonst „nicht mehr aktiv“.
+func (h *Handler) partStockRows(ctx context.Context, id string, places stockPlaces) []PartStockRow {
 	rows, err := h.db.Query(ctx, `
 		SELECT COALESCE(st.storage_node_id, rv.storage_node_id)::text, COALESCE(st.qty, 0)::float8, COALESCE(rv.qty, 0)::float8
 		FROM (SELECT storage_node_id, qty FROM spare_part_stock WHERE part_id = $1::uuid AND qty <> 0) st
@@ -889,7 +884,8 @@ func (h *Handler) partStockRows(ctx context.Context, id string, paths map[string
 		var s PartStockRow
 		var qty, res float64
 		if rows.Scan(&s.NodeID, &qty, &res) == nil {
-			s.Path, s.Qty = paths[s.NodeID], formatQty(qty)
+			s.NodeID, s.Path = places.show(s.NodeID)
+			s.Qty = formatQty(qty)
 			if res > 0 {
 				s.Reserved = formatQty(res)
 			}

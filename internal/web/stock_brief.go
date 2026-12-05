@@ -62,20 +62,14 @@ func (h *Handler) PartBrief(w http.ResponseWriter, r *http.Request) {
 		sc = stockScope{}
 	}
 	_, visPaths, foreign := h.stockVisiblePaths(ctx, sc)
-	paths := map[string]string{}
-	for nid := range foreign {
-		paths[nid] = stockNodePath(lang, nid, visPaths, foreign)
-	}
-	for nid, pth := range visPaths {
-		paths[nid] = pth
-	}
-	d.Locs = h.partStockRows(ctx, id, paths)
+	places := stockPlaces{lang: lang, byID: visPaths, foreign: foreign}
+	d.Locs = h.partStockRows(ctx, id, places)
 	for i := range d.Locs {
 		if d.Locs[i].Path == "(Lagerplatz nicht mehr aktiv)" {
 			d.Locs[i].Path = tr(lang, d.Locs[i].Path)
 		}
 	}
-	d.Moves = h.partMovements(ctx, h.movesRefSightOrNone(r), id, paths, partBriefMovesMax, listsort.Newest)
+	d.Moves = h.partMovements(ctx, h.movesRefSightOrNone(r), id, places.paths(), partBriefMovesMax, listsort.Newest)
 	for i := range d.Moves {
 		d.Moves[i].TypeLabel = tr(lang, d.Moves[i].TypeLabel)
 	}
