@@ -734,6 +734,9 @@ func TestObligationFixAttachmentsViaTx(t *testing.T) {
 		e.must(err)
 		saved, err := attachments.NewService(attachments.NewRepositoryTx(tx)).Upload(e.ctx, refObligation, oid, u, req)
 		e.must(err)
+		for _, a := range saved {
+			_ = os.Remove(filepath.Join(e.work, "uploads", a.Filepath)) // die Datei bleibt auch nach Rollback liegen
+		}
 		if len(saved) != 1 {
 			t.Fatalf("gespeichert: %d", len(saved))
 		}
@@ -750,5 +753,140 @@ func TestObligationFixAttachmentsViaTx(t *testing.T) {
 	upload(true)
 	if e.files(refObligation, oid) != 1 || e.obHistoryRows(oid) != 1 {
 		t.Errorf("nach Commit: %d Zeilen, %d Verlaufszeilen", e.files(refObligation, oid), e.obHistoryRows(oid))
+	}
+}
+
+// ── Runde 4 ────────────────────────────────────────────────────────────────────────────────────────────
+
+// sendOrdered: wie send, aber die Dateien in der angegebenen Reihenfolge (Feld file).
+func (e *obFilesEnv) sendOrdered(uid, path string, fields url.Values, names ...string) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var b bytes.Buffer
+	mw := multipart.NewWriter(&b)
+	for k, vs := range fields {
+		for _, v := range vs {
+			e.must(mw.WriteField(k, v))
+		}
+	}
+	for _, name := range names {
+		fw, err := mw.CreateFormFile("file", name)
+		e.must(err)
+		_, err = fw.Write([]byte("X"))
+		e.must(err)
+	}
+	e.must(mw.Close())
+	req := withUser(httptest.NewRequest("POST", path, &b), &users.User{ID: uid, Role: users.Role("viewer")})
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	return rec
+}
+
+// boomTriggers: ein Auslöser, der das Schreiben des Verlaufs („hboom.pdf“) bzw. des Anhangs („boom.pdf“) scheitern lässt.
+func (e *obFilesEnv) boomTriggers() {
+	e.t.Helper()
+	e.exec(`CREATE OR REPLACE FUNCTION pdh_test_j1_boom() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'j1 boom'; END $$`)
+	e.exec(`CREATE TRIGGER pdh_test_j1_boom_h BEFORE INSERT ON record_history FOR EACH ROW WHEN (NEW.new_value = 'hboom.pdf') EXECUTE FUNCTION pdh_test_j1_boom()`)
+	e.exec(`CREATE TRIGGER pdh_test_j1_boom_a BEFORE INSERT ON attachments FOR EACH ROW WHEN (NEW.filename = 'boom.pdf') EXECUTE FUNCTION pdh_test_j1_boom()`)
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DROP TRIGGER IF EXISTS pdh_test_j1_boom_h ON record_history`)
+		_, _ = e.pool.Exec(bg, `DROP TRIGGER IF EXISTS pdh_test_j1_boom_a ON attachments`)
+		_, _ = e.pool.Exec(bg, `DROP FUNCTION IF EXISTS pdh_test_j1_boom()`)
+	})
+}
+
+// J1 (a): Erledigen mit Datei, der Verlauf oder eine spätere Datei scheitert: der Nachweis samt neuer Fälligkeit bleibt,
+// keine Anhangszeile, keine Verlaufszeile, keine Datei – die äußere Transaktion bleibt benutzbar.
+func TestObligationFixDoneFileHistoryFailure(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("J1A-A", "", "")
+	u := e.user("j1a", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	e.boomTriggers()
+	for name, files := range map[string][]string{"Verlauf": {"hboom.pdf"}, "zweite Datei": {"ok.pdf", "boom.pdf"}, "Verlauf der zweiten": {"ok.pdf", "hboom.pdf"}} {
+		oid := e.obligation(infra, "inspection", "J1A-"+name, "")
+		em, _ := redirected(t, e.sendOrdered(u, "/infrastructure/"+infra+"/obligations/"+oid+"/done", url.Values{"done_on": {"2020-01-02"}}, files...))
+		if !strings.HasPrefix(em, "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert") {
+			t.Errorf("%s: Meldung %q", name, em)
+		}
+		logID := e.id(`SELECT id::text FROM infra_obligation_log WHERE obligation_id = $1::uuid`, oid)
+		if ld := e.id(`SELECT COALESCE(last_done::text, '') FROM infra_obligations WHERE id = $1::uuid`, oid); ld != "2020-01-02" {
+			t.Errorf("%s: Fälligkeit nicht gesetzt (zuletzt %q)", name, ld)
+		}
+		if e.files(refObligationLog, logID) != 0 || e.onDisk(refObligationLog, logID) != 0 || e.obHistoryRows(logID) != 0 {
+			t.Errorf("%s: %d Zeilen, %d Dateien, %d Verlaufszeilen", name, e.files(refObligationLog, logID), e.onDisk(refObligationLog, logID), e.obHistoryRows(logID))
+		}
+	}
+}
+
+// J1 (b): Upload am Eintrag, der Verlauf scheitert: Fehlermeldung, keine Zeile, keine Datei.
+func TestObligationFixUploadHistoryFailure(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("J1B-A", "", "")
+	u := e.user("j1b", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	e.boomTriggers()
+	oid := e.obligation(infra, "inspection", "J1B-P", "")
+	em, msg := redirected(t, e.sendOrdered(u, "/infrastructure/"+infra+"/obligations/"+oid+"/files", nil, "hboom.pdf"))
+	if em == "" || msg != "" {
+		t.Errorf("Meldung %q / %q", em, msg)
+	}
+	if e.files(refObligation, oid) != 0 || e.onDisk(refObligation, oid) != 0 || e.obHistoryRows(oid) != 0 {
+		t.Errorf("%d Zeilen, %d Dateien, %d Verlaufszeilen", e.files(refObligation, oid), e.onDisk(refObligation, oid), e.obHistoryRows(oid))
+	}
+}
+
+// J2: Nach einem Commit-Fehler mit unklarem Ausgang bleibt jede Datei, deren Anhangszeile existiert oder deren
+// Prüfung scheitert; nur Dateien ohne Zeile verschwinden.
+func TestObligationFixRemoveFilesAfterCommitErr(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("J2-A", "", "")
+	u := e.user("j2u", "viewer", false)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "inspection", "J2-P", "")
+	mk := func(name string, row bool) *attachments.Attachment {
+		fp := refObligation + "/" + oid + "/" + name
+		e.must(os.MkdirAll(filepath.Join(e.work, "uploads", refObligation, oid), 0o755))
+		e.must(os.WriteFile(filepath.Join(e.work, "uploads", fp), []byte("x"), 0o644))
+		id := e.id(`SELECT pdh_uuid_v7()::text`)
+		if row {
+			e.exec(`INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by) VALUES ($1::uuid, 'obligation', $2::uuid, $3, $4, 'application/pdf', 1, $5::uuid)`, id, oid, name, fp, u)
+		}
+		return &attachments.Attachment{ID: id, Filepath: fp}
+	}
+	exists := func(a *attachments.Attachment) bool {
+		_, err := os.Stat(filepath.Join(e.work, "uploads", a.Filepath))
+		return err == nil
+	}
+	withRow, noRow := mk("mit.pdf", true), mk("ohne.pdf", false)
+	e.h.removeObligationFilesAfterCommitErr(e.ctx, oid, []*attachments.Attachment{withRow, noRow})
+	if !exists(withRow) {
+		t.Errorf("(a) Zeile existiert, Datei trotzdem entfernt")
+	}
+	if exists(noRow) {
+		t.Errorf("(b) Zeile existiert nicht, Datei noch da")
+	}
+	// (c) die Abfrage scheitert (Pool geschlossen): die Datei bleibt
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	p, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	p.Close()
+	hc := &Handler{db: p, rbac: e.rb, jwtSecret: "test-geheim"}
+	other := mk("zweifel.pdh", false)
+	hc.removeObligationFilesAfterCommitErr(e.ctx, oid, []*attachments.Attachment{other})
+	if !exists(other) {
+		t.Errorf("(c) Abfrage gescheitert, Datei trotzdem entfernt")
 	}
 }

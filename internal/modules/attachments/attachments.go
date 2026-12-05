@@ -58,13 +58,16 @@ type DB interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-type Repository struct{ db DB }
+type Repository struct {
+	db   DB
+	inTx bool // läuft in einer Transaktion des Aufrufers: Fehler beim Schreiben müssen ihn erreichen
+}
 
 func NewRepository(db *pgxpool.Pool) *Repository { return &Repository{db: db} }
 
 // NewRepositoryTx schreibt über eine laufende Transaktion (dieselbe Verbindung, dieselbe Sperre): Zeile und
 // Verlaufszeile eines Anhangs werden erst mit dem Festschreiben sichtbar und verschwinden mit einem Rollback.
-func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx} }
+func NewRepositoryTx(tx pgx.Tx) *Repository { return &Repository{db: tx, inTx: true} }
 
 func (r *Repository) Save(ctx context.Context, a *Attachment) error {
 	return r.db.QueryRow(ctx, `
@@ -271,10 +274,19 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 			} else {
 				log.Debug().Str("ref_type", refType).Str("ref_id", refID).Str("filename", fh.Filename).Msg("nextcloud spiegelung deaktiviert")
 			}
-			_, _ = s.repo.db.Exec(ctx, `
+			_, herr := s.repo.db.Exec(ctx, `
 				INSERT INTO record_history (ref_type, ref_id, action, field_name, new_value, created_by, message)
 				VALUES ($1, $2, 'attachment', 'attachments', $3, $4, 'Anhang hinzugefügt')`,
 				refType, refID, a.Filename, userID)
+			if herr != nil {
+				if s.repo.inTx {
+					// In der Transaktion des Aufrufers ist sie jetzt abgebrochen: der Fehler muss ihn erreichen, samt
+					// den schon gespeicherten Anhängen (auch diesem), damit er die Dateien entfernen kann.
+					saved = append(saved, a)
+					return saved, fmt.Errorf("verlauf schreiben: %w", herr)
+				}
+				log.Warn().Err(herr).Str("ref_type", refType).Str("ref_id", refID).Msg("attachment verlauf schreiben fehlgeschlagen")
+			}
 			if AfterSave != nil {
 				go AfterSave(a, absPath)
 			}
@@ -284,6 +296,10 @@ func (s *Service) Upload(ctx context.Context, refType, refID, userID string, r *
 			// ohne Zeile keine Datei: sie wäre sonst verwaist
 			if rerr := os.Remove(absPath); rerr != nil && !os.IsNotExist(rerr) {
 				log.Error().Err(rerr).Str("path", absPath).Msg("attachment verwaiste datei entfernen fehlgeschlagen")
+			}
+			if s.repo.inTx {
+				// die Transaktion des Aufrufers ist abgebrochen; weitere Dateien hätten keine Zeile
+				return saved, fmt.Errorf("anhang speichern: %w", err)
 			}
 		}
 	}

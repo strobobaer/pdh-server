@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
@@ -141,19 +142,24 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 		return
 	}
 	saved, err := attachments.NewService(attachments.NewRepositoryTx(tx)).Upload(ctx, refObligation, oid, uid, r)
-	paths := make([]string, len(saved))
-	for i, a := range saved {
-		paths[i] = a.Filepath
-	}
+	commitFailed := false
 	if err == nil && len(saved) > 0 {
-		err = tx.Commit(ctx)
+		if err = obligationCommit(ctx, tx); err != nil {
+			commitFailed = true
+		}
 	}
 	if err != nil || len(saved) == 0 {
-		// Erst zurückrollen, dann die Dateien dieses Aufrufs entfernen: nie eine Zeile ohne Datei.
+		// Erst zurückrollen, dann die Dateien dieses Aufrufs entfernen: nie eine Zeile ohne Datei. Nach einem
+		// Fehler des Commits selbst ist der Ausgang unklar: dann nur Dateien ohne Anhangszeile.
 		if rerr := tx.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
 			componentLog("pruefpflichten").Error().Err(rerr).Msg("datei am eintrag: zurückrollen")
 		}
-		removeObligationFiles(paths)
+		if commitFailed {
+			h.removeObligationFilesAfterCommitErr(ctx, oid, saved)
+			back("", obligationPlainErr(err))
+			return
+		}
+		removeObligationFiles(obligationPaths(saved))
 		if err != nil {
 			componentLog("pruefpflichten").Warn().Err(err).Msg("datei am eintrag: speichern")
 			back("", errors.New("Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen"))
@@ -290,33 +296,72 @@ func (h *Handler) InfraObligationFileWeb(w http.ResponseWriter, r *http.Request)
 	http.ServeContent(w, r, name, fi.ModTime(), f)
 }
 
+// obligationCommit schreibt fest, entkoppelt vom Abbruch der Anfrage (ein Abbruch des Browsers trifft den Commit
+// nicht mitten drin).
+func obligationCommit(ctx context.Context, tx pgx.Tx) error {
+	cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+	defer cancel()
+	return tx.Commit(cctx)
+}
+
+// obligationPaths: die Dateipfade gespeicherter Anhänge.
+func obligationPaths(atts []*attachments.Attachment) []string {
+	paths := make([]string, len(atts))
+	for i, a := range atts {
+		paths[i] = a.Filepath
+	}
+	return paths
+}
+
+// removeObligationFilesAfterCommitErr räumt nach einem Fehler von Commit auf, dessen Ausgang unklar ist (die
+// Verbindung kann nach dem Festschreiben abgebrochen sein). Eine Datei wird nur entfernt, wenn feststeht, dass
+// ihre Anhangszeile nicht existiert; existiert die Zeile oder scheitert die Abfrage, bleibt sie liegen (im Zweifel
+// eine Datei ohne Zeile, nie eine Zeile ohne Datei). Die Transaktion ist zu, die Abfrage läuft über den Pool.
+func (h *Handler) removeObligationFilesAfterCommitErr(ctx context.Context, oid string, atts []*attachments.Attachment) {
+	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	var gone []string
+	for _, a := range atts {
+		var exists bool
+		if err := h.db.QueryRow(qctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE id = $1::uuid)`, a.ID).Scan(&exists); err != nil || exists {
+			continue
+		}
+		gone = append(gone, a.Filepath)
+	}
+	componentLog("pruefpflichten").Warn().Str("eintrag", oid).Int("dateien", len(atts)).Int("entfernt", len(gone)).
+		Msg("festschreiben: ausgang unklar, nur Dateien ohne Anhangszeile entfernt")
+	removeObligationFiles(gone)
+}
+
 // obligationLogUpload speichert den Prüfbericht eines Nachweises in einem Sicherungspunkt der Transaktion tx
 // (dieselbe Verbindung, dieselbe Sperre auf dem Eintrag). Gibt true zurück, wenn nichts gespeichert wurde – dann
 // ist der Sicherungspunkt zurückgenommen und die Datei entfernt, der Nachweis in tx bleibt. Sonst die Pfade der
 // gespeicherten Dateien, die der Aufrufer entfernt, falls die äußere Transaktion scheitert.
-func (h *Handler) obligationLogUpload(ctx context.Context, tx pgx.Tx, logID, uid string, r *http.Request) (lost bool, paths []string) {
+func (h *Handler) obligationLogUpload(ctx context.Context, tx pgx.Tx, logID, uid string, r *http.Request) (lost bool, saved []*attachments.Attachment, err error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
 		componentLog("pruefpflichten").Warn().Err(err).Msg("nachweis: sicherungspunkt")
-		return true, nil
+		return true, nil, nil
 	}
 	saved, uerr := attachments.NewService(attachments.NewRepositoryTx(sp)).Upload(ctx, refObligationLog, logID, uid, r)
-	for _, a := range saved {
-		paths = append(paths, a.Filepath)
-	}
 	if uerr == nil && len(saved) > 0 {
-		if uerr = sp.Commit(ctx); uerr == nil {
-			return false, paths
+		// Nur nach einem Dienst ohne Fehler. Scheitert das Freigeben des Sicherungspunkts, ist die äußere
+		// Transaktion unbrauchbar: die Anfrage ist ein Fehler (der Aufrufer rollt zurück und entfernt die Dateien).
+		if cerr := sp.Commit(ctx); cerr != nil {
+			return false, saved, cerr
 		}
+		return false, saved, nil
 	}
 	if uerr != nil {
 		componentLog("pruefpflichten").Warn().Err(uerr).Msg("nachweis: datei")
 	}
-	if rerr := sp.Rollback(ctx); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) {
+	if rerr := sp.Rollback(ctx); rerr != nil {
+		// Der Sicherungspunkt ließ sich nicht zurücknehmen: die äußere Transaktion bleibt abgebrochen.
 		componentLog("pruefpflichten").Error().Err(rerr).Msg("nachweis: sicherungspunkt zurücknehmen")
+		return true, saved, rerr
 	}
-	removeObligationFiles(paths) // erst nach dem Zurücknehmen: nie eine Zeile ohne Datei
-	return true, nil
+	removeObligationFiles(obligationPaths(saved)) // erst nach dem Zurücknehmen: nie eine Zeile ohne Datei
+	return true, nil, nil
 }
 
 // obligationFileRow liest Name und Pfad eines Anhangs des Eintrags. Die Abfrage verlangt zugleich, dass der Eintrag

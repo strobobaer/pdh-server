@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"pdh/internal/modules/attachments"
 	"pdh/internal/core/listsort"
 )
 
@@ -531,7 +532,8 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	// Alles in einer Transaktion über eine Verbindung: Eintrag sperren, Nachweis einfügen, ein mitgeschickter
 	// Prüfbericht in einem Sicherungspunkt, Fälligkeit setzen. Scheitert nur die Datei, wird nur der Sicherungspunkt
 	// zurückgenommen: der Nachweis bleibt, die Meldung sagt es. Innerhalb gibt es keinen Aufruf über h.db.
-	var paths []string // Dateien dieses Aufrufs auf der Platte
+	var savedFiles []*attachments.Attachment // Dateien dieses Aufrufs auf der Platte
+	commitFailed := false
 	fileLost := false
 	var months int
 	var title string
@@ -555,22 +557,30 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 			oid, *done, result, strings.TrimSpace(r.FormValue("note")), nullID(getUser(r).ID)).Scan(&logID); dbe != nil {
 			err = obligationPlainErr(dbe)
 		} else if obligationHasUpload(r) {
-			fileLost, paths = h.obligationLogUpload(ctx, tx, logID, getUser(r).ID, r)
+			var ferr error
+			if fileLost, savedFiles, ferr = h.obligationLogUpload(ctx, tx, logID, getUser(r).ID, r); ferr != nil {
+				err = obligationPlainErr(ferr)
+			}
 		}
 	}
 	if err == nil {
 		if _, dbe := tx.Exec(ctx, `UPDATE infra_obligations SET last_done = $2, next_due = $3, reminded_due = NULL, overdue_reminded_due = NULL, updated_at = NOW() WHERE id = $1::uuid`,
 			oid, *done, obligationNextDue(*done, months)); dbe != nil {
 			err = obligationPlainErr(dbe)
-		} else if dbe = tx.Commit(ctx); dbe != nil {
+		} else if dbe = obligationCommit(ctx, tx); dbe != nil {
 			err = obligationPlainErr(dbe)
+			commitFailed = true
 		}
 	}
 	if tx != nil {
 		tx.Rollback(ctx) // nach dem Commit ohne Wirkung
 	}
 	if err != nil {
-		removeObligationFiles(paths) // erst nach dem Zurückrollen: der Nachweis wurde nicht gespeichert, die Datei auch nicht
+		if commitFailed {
+			h.removeObligationFilesAfterCommitErr(ctx, oid, savedFiles) // Ausgang unklar: nur Dateien ohne Anhangszeile
+		} else {
+			removeObligationFiles(obligationPaths(savedFiles)) // erst nach dem Zurückrollen: der Nachweis wurde nicht gespeichert, die Datei auch nicht
+		}
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
