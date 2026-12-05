@@ -2360,5 +2360,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Te rugăm să selectezi o persoană din mentenanță sau IT",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "Cardul RFID nu aparține unui angajat activ din mentenanță sau IT",
  "Bitte auswählen, wer die Aktion ausführt": "Te rugăm să selectezi cine execută acțiunea",
- "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare",
+ "Bildschirmschoner": "Economizor de ecran",
+ "Für den Bildschirmschoner freigegeben": "Aprobat pentru economizorul de ecran",
+ "freigegeben": "aprobat",
+ "nicht freigegeben": "neaprobat",
+ "Keine Folie ist für den Bildschirmschoner freigegeben – er zeigt nur Uhr und Logo.": "Niciun slide nu este aprobat pentru economizorul de ecran – afișează doar ceasul și sigla."
 }

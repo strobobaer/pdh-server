@@ -2360,5 +2360,10 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Изберете лице од одржување или ИТ",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "RFID-картичката не припаѓа на активен вработен од одржување или ИТ",
  "Bitte auswählen, wer die Aktion ausführt": "Изберете кој ја извршува акцијата",
- "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Скенирајте ја RFID-картичката за потврда",
+ "Bildschirmschoner": "Чувар на екранот",
+ "Für den Bildschirmschoner freigegeben": "Одобрено за чуварот на екранот",
+ "freigegeben": "одобрено",
+ "nicht freigegeben": "неодобрено",
+ "Keine Folie ist für den Bildschirmschoner freigegeben – er zeigt nur Uhr und Logo.": "Ниту еден слајд не е одобрен за чуварот на екранот – прикажува само часовник и лого."
 }

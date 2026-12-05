@@ -417,6 +417,7 @@ ti-thumb-down
 ti-thumb-up
 ti-ticket
 ti-timeline
+ti-toggle-left
 ti-toggle-right
 ti-tool
 ti-tools

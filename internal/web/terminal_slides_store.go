@@ -72,6 +72,9 @@ type terminalSlide struct {
 	YearMode                         string   // Projektfolie: current, next, rolling
 	OnlyActive                       bool     // Projektfolie: nur Projekte mit Status „aktiv“
 	SaverRelease                     bool     // für den Bildschirmschoner freigegeben (Migration 256; Vorgabe aus)
+	// SaverKeep: nur das Speichern darf es setzen – der Speichernde hat screensaver.release. Ohne dieses Kennzeichen
+	// nimmt jede inhaltliche Änderung die Freigabe zurück (im Zweifel verschließen). Wird nie aus der Datenbank gelesen.
+	SaverKeep bool
 	UpdatedAt                        time.Time
 }
 
@@ -395,10 +398,25 @@ func (h *Handler) saveTerminalSlide(ctx context.Context, s *terminalSlide) error
 				image_type = CASE WHEN $2 <> 'image' THEN '' WHEN $5::bytea IS NOT NULL THEN $6 ELSE image_type END,
 				infra_ids = $7::uuid[], show_faults = $8, show_tickets = $9, duration_seconds = $10, active = $11,
 				stats_days = $12, url = $13, reload_minutes = $14, plan_range = $15, plan_days = $16, department_ids = $17::uuid[],
-				task_range = $18, task_until = NULLIF($19, '')::date, year_mode = $20, only_active = $21, shift_plan_id = NULLIF($22, '')::uuid, updated_at = NOW()
+				task_range = $18, task_until = NULLIF($19, '')::date, year_mode = $20, only_active = $21, shift_plan_id = NULLIF($22, '')::uuid, updated_at = NOW(),
+				-- Freigabe für den Bildschirmschoner: ohne das Recht nimmt jede Änderung am Inhalt sie zurück
+				-- (nur „aktiv“ und die Reihenfolge zählen nicht). Die rechten Seiten sehen noch die alten Werte.
+				screensaver_release = CASE WHEN $23::boolean THEN screensaver_release
+					WHEN kind IS DISTINCT FROM $2 OR title IS DISTINCT FROM $3 OR body IS DISTINCT FROM $4
+						OR $5::bytea IS NOT NULL
+						OR COALESCE(infra_ids, '{}') IS DISTINCT FROM $7::uuid[]
+						OR show_faults IS DISTINCT FROM $8 OR show_tickets IS DISTINCT FROM $9
+						OR duration_seconds IS DISTINCT FROM $10
+						OR stats_days IS DISTINCT FROM $12 OR url IS DISTINCT FROM $13 OR reload_minutes IS DISTINCT FROM $14
+						OR plan_range IS DISTINCT FROM $15 OR plan_days IS DISTINCT FROM $16
+						OR COALESCE(department_ids, '{}') IS DISTINCT FROM $17::uuid[]
+						OR task_range IS DISTINCT FROM $18 OR task_until IS DISTINCT FROM NULLIF($19, '')::date
+						OR year_mode IS DISTINCT FROM $20 OR only_active IS DISTINCT FROM $21
+						OR shift_plan_id IS DISTINCT FROM NULLIF($22, '')::uuid
+					THEN false ELSE screensaver_release END
 			WHERE id = $1::uuid`,
 			s.ID, s.Kind, s.Title, s.Body, img, imgType, infra, s.ShowFaults, s.ShowTickets, s.DurationSeconds, s.Active, s.StatsDays, s.URL, s.ReloadMinutes,
-			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID)
+			s.PlanRange, s.PlanDays, depts, s.TaskRange, s.TaskUntil, s.YearMode, s.OnlyActive, s.ShiftPlanID, s.SaverKeep)
 		if err != nil {
 			return err
 		}
