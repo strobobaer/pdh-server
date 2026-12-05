@@ -1298,6 +1298,7 @@ type OutboxEntry struct {
 	ForeignKey string
 	RefID      *string
 	RefType    string // Zielart der Verknüpfung (leer bei alten: Profilziel)
+	Action     bool   // Kommentar aus einer Maßnahme (Rückmeldung, 0.82.107)
 }
 
 // OpenOutbox liefert die offenen Einträge eines Profils: zuerst die mit
@@ -1307,7 +1308,7 @@ func (s *Store) OpenOutbox(ctx context.Context, profileID string, limit int) ([]
 		limit = 50
 	}
 	rows, err := s.db.Query(ctx, `SELECT o.id, o.kind, o.attempts, o.last_error, o.next_try_at, o.created_at, l.foreign_key, l.ref_id::text,
-			COALESCE(l.ref_type, '')
+			COALESCE(l.ref_type, ''), COALESCE(o.payload->>'action', '') = 'true'
 		FROM sync_outbox o JOIN sync_links l ON l.id = o.link_id
 		WHERE l.profile_id = $1 AND o.done_at IS NULL
 		ORDER BY (o.attempts > 0) DESC, o.id LIMIT $2`, profileID, limit)
@@ -1318,7 +1319,7 @@ func (s *Store) OpenOutbox(ctx context.Context, profileID string, limit int) ([]
 	out := []OutboxEntry{}
 	for rows.Next() {
 		var e OutboxEntry
-		if err := rows.Scan(&e.ID, &e.Kind, &e.Attempts, &e.LastError, &e.NextTryAt, &e.CreatedAt, &e.ForeignKey, &e.RefID, &e.RefType); err != nil {
+		if err := rows.Scan(&e.ID, &e.Kind, &e.Attempts, &e.LastError, &e.NextTryAt, &e.CreatedAt, &e.ForeignKey, &e.RefID, &e.RefType, &e.Action); err != nil {
 			return nil, fmt.Errorf("abgleich: warteliste laden: %w", err)
 		}
 		out = append(out, e)

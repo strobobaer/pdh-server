@@ -1299,6 +1299,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/sync/{id}/target-web", h.SyncTargetWeb)
 	r.Post("/sync/{id}/maps-web", h.SyncMapsWeb)
 	r.Post("/sync/{id}/comments-web", h.SyncCommentsWeb) // Kommentartabelle und Kommentar-Regeln (sync_comments.go)
+	r.Post("/sync/{id}/feedback-web", h.SyncFeedbackWeb) // Schritt „Rückmeldung“ (sync_feedback.go)
 	r.Post("/sync/{id}/delete-web", h.SyncDeleteWeb)
 	r.Post("/sync/{id}/template-web", h.SyncTemplateSaveWeb) // „Als Vorlage speichern“ (sync_templates.go)
 	r.Post("/sync/{id}/test-dry-web", h.SyncTestDryWeb)

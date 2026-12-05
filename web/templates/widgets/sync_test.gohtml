@@ -76,6 +76,10 @@
   {{if .OutCommentSQL}}<div class="sy-note" style="margin-top:8px">Kommentar:</div><pre class="sy-sql">{{.OutCommentSQL}}</pre>
     {{if .OutCommentParams}}<div class="sy-note">Werte: {{range $i, $v := .OutCommentParams}}{{if $i}} · {{end}}<span class="sy-mono">{{$v}}</span>{{end}}</div>{{end}}
   {{end}}
+  {{if or .OutFeedback .OutFeedbackSQL}}<div class="sy-note" style="margin-top:8px">{{t "Rückmeldung"}}:{{if .OutFeedback}} {{.OutFeedback}}{{end}}</div>
+    {{if .OutFeedbackSQL}}<pre class="sy-sql">{{.OutFeedbackSQL}}</pre>{{end}}
+    {{if .OutFeedbackParams}}<div class="sy-note">Werte: {{range $i, $v := .OutFeedbackParams}}{{if $i}} · {{end}}<span class="sy-mono">{{$v}}</span>{{end}}</div>{{end}}
+  {{end}}
   {{end}}
   {{end}}
 </div>
@@ -144,6 +148,9 @@
     {{if .Truncated}}<div class="sy-note" style="color:var(--amber)">Gekürzt auf die Länge der Spalte: {{range $i, $v := .Truncated}}{{if $i}}, {{end}}{{$v}}{{end}}</div>{{end}}
   {{end}}
   {{if .CommentStatement}}<div class="sy-note" style="margin-top:8px">Probekommentar (zurückgenommen):</div><pre class="sy-sql">{{.CommentStatement}}</pre>{{end}}
+  {{if .FeedbackStatement}}<div class="sy-note" style="margin-top:8px">{{t "Rückmeldung (zurückgenommen):"}}</div><pre class="sy-sql">{{.FeedbackStatement}}</pre>
+    {{if .FeedbackParams}}<div class="sy-note">Werte: {{range $i, $v := .FeedbackParams}}{{if $i}} · {{end}}<span class="sy-mono">{{$v}}</span>{{end}}</div>{{end}}
+  {{end}}
   {{end}}
   {{end}}
 </div>

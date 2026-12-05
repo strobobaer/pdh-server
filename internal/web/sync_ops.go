@@ -185,6 +185,10 @@ type SyncDryView struct {
 	OutCommentSQL                      string
 	OutCommentParams                   []string
 	OutErrors                          []string
+	// Rückmeldung (0.82.107): was beim Beenden bzw. Wiederöffnen geschrieben würde.
+	OutFeedback       string
+	OutFeedbackSQL    string
+	OutFeedbackParams []string
 }
 
 // SyncWriteView: Ergebnis des Schreibversuchs (Stufe 2).
@@ -196,7 +200,10 @@ type SyncWriteView struct {
 	Params           []string
 	CommentStatement string
 	CommentParams    []string
-	Values, ReadBack string
+	// Rückmeldung (0.82.107): Befehl des Beendens bzw. Wiederöffnens samt Werten.
+	FeedbackStatement string
+	FeedbackParams    []string
+	Values, ReadBack  string
 	Truncated        []string
 	Errors           []string
 }
@@ -345,6 +352,7 @@ func syncDryView(p *extsync.Profile, res extsync.DryStageResult) *SyncDryView {
 		v.OutValues = syncValuesText(p.TargetType, o.Values)
 		v.OutCommentSQL, v.OutCommentParams = o.CommentSQL, o.CommentParams
 		v.OutErrors = syncErrTexts(p.TargetType, o.Errors)
+		v.OutFeedback, v.OutFeedbackSQL, v.OutFeedbackParams = o.Feedback, o.FeedbackSQL, o.FeedbackParams
 	}
 	return v
 }
@@ -419,6 +427,7 @@ func (h *Handler) syncRunWrite(ctx context.Context, p *extsync.Profile, key stri
 	}
 	return triggers, false, &SyncWriteView{OK: wp.OK, RolledBack: wp.RolledBack, Error: wp.Error, Warnings: wp.Warnings,
 		Statement: wp.Statement, Params: wp.Params, CommentStatement: wp.CommentStatement, CommentParams: wp.CommentParams,
+		FeedbackStatement: wp.FeedbackStatement, FeedbackParams: wp.FeedbackParams,
 		Values: syncValuesText(p.TargetType, wp.Values), ReadBack: syncValuesText(p.TargetType, wp.ReadBack),
 		Truncated: wp.Truncated, Errors: syncErrTexts(p.TargetType, wp.Errors)}, nil
 }
@@ -594,6 +603,25 @@ func syncArmBlock(p *extsync.Profile, maps []extsync.FieldMap, allowWrite bool) 
 	return ""
 }
 
+// syncOutboxKind: Art eines Eintrags der Warteliste für die Anzeige (Rückmeldung
+// seit 0.82.107: Beendet, Wieder geöffnet, Maßnahme).
+func syncOutboxKind(e extsync.OutboxEntry) string {
+	switch e.Kind {
+	case extsync.KindUpdate:
+		return "Änderung"
+	case extsync.KindClose:
+		return "Beendet"
+	case extsync.KindReopen:
+		return "Wieder geöffnet"
+	case extsync.KindComment:
+		if e.Action {
+			return "Maßnahme"
+		}
+		return "Kommentar"
+	}
+	return e.Kind
+}
+
 func (h *Handler) syncOpsView(ctx context.Context, p *extsync.Profile, maps []extsync.FieldMap, allowWrite bool) *SyncOpsView {
 	store := h.syncStore()
 	cfg := h.syncConnConfig(ctx, p.ConnectionID)
@@ -611,7 +639,7 @@ func (h *Handler) syncOpsView(ctx context.Context, p *extsync.Profile, maps []ex
 	if entries, err := store.OpenOutbox(ctx, p.ID, 50); err == nil {
 		for _, e := range entries {
 			row := syncOutboxRow{ID: e.ID, Key: syncKeyText(e.ForeignKey), Attempts: e.Attempts, LastError: e.LastError,
-				Since: e.CreatedAt.Local().Format("02.01. 15:04"), Kind: map[string]string{extsync.KindUpdate: "Änderung", extsync.KindComment: "Kommentar"}[e.Kind]}
+				Since: e.CreatedAt.Local().Format("02.01. 15:04"), Kind: syncOutboxKind(e)}
 			if e.Attempts > 0 {
 				row.NextTry = e.NextTryAt.Local().Format("02.01. 15:04")
 			}

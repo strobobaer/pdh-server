@@ -96,7 +96,19 @@ var mcpSyncTemplateSchema = map[string]any{
 		"comment_table": map[string]any{"type": "object", "properties": map[string]any{
 			"schema": map[string]any{"type": "string"}, "table": map[string]any{"type": "string"},
 			"fk_column": map[string]any{"type": "string"}, "text_column": map[string]any{"type": "string"},
-			"author_column": map[string]any{"type": "string"}, "time_column": map[string]any{"type": "string"}}},
+			"author_column": map[string]any{"type": "string"}, "time_column": map[string]any{"type": "string"},
+			"resolving_column": map[string]any{"type": "string", "description": "Ja/Nein-Spalte „Lösung“: beim Beenden geht der Lösungstext mit ja hinaus, alle anderen Kommentare mit nein; leer = keine. Fehlt die Angabe, bleibt die gespeicherte."}}},
+		"feedback": map[string]any{"type": "object", "description": "Schritt „Rückmeldung“: Wird ein verknüpfter Vorgang im PDH von einer Person erledigt, wird die Meldung im Fremdsystem beendet (eine Zeile über ihren Schlüssel); " +
+			"wieder geöffnet = wieder offen. Fehlt die Angabe, bleibt die gespeicherte. Nur mit „Schreiben erlaubt“ an der Verbindung; sonst ausgeschaltet übernommen.",
+			"properties": map[string]any{
+				"close":       map[string]any{"type": "boolean", "description": "Beenden zurückmelden"},
+				"done_column": map[string]any{"type": "string", "description": "Erledigt (Spalte der Quelle); leer = nicht schreiben"},
+				"done_value":  map[string]any{"type": "string", "description": "Wert für erledigt (z. B. 1)"},
+				"open_value":  map[string]any{"type": "string", "description": "Wert für offen beim Wiederöffnen (z. B. 0)"},
+				"end_column":  map[string]any{"type": "string", "description": "Beendet am (Datums-/Zeitspalte); nur geschrieben, wenn dort leer"},
+				"by_column":   map[string]any{"type": "string", "description": "Beendet von (Textspalte, Name der Person)"},
+				"only":        map[string]any{"type": "object", "description": "„Nur wenn …“ auf Spalten der Quelle, Format wie row_rule; leer = immer"},
+				"actions":     map[string]any{"type": "boolean", "description": "Maßnahmen als Kommentar übertragen (braucht comment_table)"}}},
 		"comment_rules": map[string]any{"type": "array", "description": "Nur mit comment_table: je Regel target (comment, action = Maßnahme, cause = Ursache) und rule auf Spalten der Kommentartabelle wie row_rule; erste passende Regel gilt, sonst Kommentar",
 			"items": map[string]any{"type": "object", "properties": map[string]any{
 				"target": map[string]any{"type": "string", "enum": []any{"comment", "action", "cause"}},
@@ -559,6 +571,13 @@ func mcpSyncHidePayload(p extsync.TemplatePayload) (out map[string]any, hidden i
 			cp.CommentRules = append(cp.CommentRules, extsync.CommentRule{Target: cr.Target, Rule: r})
 		}
 	}
+	if p.Feedback != nil {
+		fb := p.Feedback.Copy()
+		var n int
+		fb.Only, n = mcpSyncHideRule(fb.Only)
+		hidden += n
+		cp.Feedback = fb
+	}
 	entryCounts := map[string]int{}
 	for _, e := range p.MapEntries {
 		entryCounts[e.Kind]++
@@ -683,7 +702,8 @@ func (h *Handler) mcpSyncProfile(r *http.Request, args json.RawMessage) (string,
 	out["missing_required"] = missing
 	if ct := p.CommentTable; ct != nil {
 		out["comment_table"] = map[string]any{"table": syncTableKey(ct.Schema, ct.Table), "fk_column": ct.FKColumn,
-			"text_column": ct.TextColumn, "author_column": ct.AuthorColumn, "time_column": ct.TimeColumn}
+			"text_column": ct.TextColumn, "author_column": ct.AuthorColumn, "time_column": ct.TimeColumn,
+			"resolving_column": ct.ResolvingColumn}
 		// Kommentar-Regeln: Ziel und Text; die Werte bei „eins von“ nur mit mcp.read_external.
 		var crs []map[string]any
 		for _, cr := range p.CommentRules {
@@ -699,6 +719,24 @@ func (h *Handler) mcpSyncProfile(r *http.Request, args json.RawMessage) (string,
 		if len(crs) > 0 {
 			out["comment_rules"] = crs
 		}
+	}
+	// Rückmeldung (0.82.107): Angaben des Schritts; Werte bei „eins von“ nur mit mcp.read_external.
+	if fb := p.Feedback; fb != nil {
+		only := fb.Only
+		if !external {
+			var n int
+			only, n = mcpSyncHideRule(only)
+			hidden += n
+		}
+		fo := map[string]any{"close": fb.Close, "done_column": fb.DoneColumn, "done_value": fb.DoneValue, "open_value": fb.OpenValue,
+			"end_column": fb.EndColumn, "by_column": fb.ByColumn, "only": only,
+			"only_text": only.Condition(func(c string) string { return c }), "actions": fb.Actions, "active": fb.Active()}
+		if p.FeedbackFrom != nil {
+			fo["active_since"] = mcpSyncTime(p.FeedbackFrom)
+		}
+		out["feedback"] = fo
+	} else {
+		out["feedback"] = map[string]any{"active": false, "note": "Schritt „Rückmeldung“ nie gespeichert – nichts geht ins Fremdsystem zurück."}
 	}
 	if entries, err := store.ListMapEntries(ctx, p.ID, ""); err == nil {
 		counts := map[string]map[string]int{}
@@ -987,6 +1025,9 @@ func (h *Handler) mcpSyncProfileDraft(r *http.Request, args json.RawMessage) (st
 	out := map[string]any{"profile_id": p.ID, "name": p.Name, "state": extsync.StateDraft,
 		"missing_required": res.Missing, "map_entries_applied": res.Entries, "map_entries_kept": res.Kept,
 		"link": mcpSyncLink(p.ID, "maps"), "next": "sync_propose_maps (Vorschläge), dann sync_test_dry"}
+	if len(res.Notes) > 0 {
+		out["notes"] = res.Notes
+	}
 	// Nummern und Ziele der offenen Einträge sind Daten des Fremdsystems.
 	if h.hasPerm(r, permMCPReadExternal) {
 		out["map_entries_unresolved"] = res.Unresolved
@@ -1436,6 +1477,10 @@ func (h *Handler) mcpSyncTestDry(r *http.Request, args json.RawMessage) (string,
 		mcpSyncPutKey(out, key, given, external)
 		out["outbound_sql"] = res.OutSQL
 		out["outbound_comment_sql"] = res.OutCommentSQL
+		// Rückmeldung (0.82.107): Satz und Befehl nennen nur Probewerte und Einstellungen.
+		if res.OutFeedback != "" || res.OutFeedbackSQL != "" {
+			out["feedback"], out["feedback_sql"] = res.OutFeedback, res.OutFeedbackSQL
+		}
 	}
 	// Werte der Meldungen gehen nur mit „Fremddatenbanken lesen“ an den KI-Anbieter –
 	// auch Fehlertexte nennen Werte, ohne das Recht nur ihre Anzahl.
@@ -1445,6 +1490,9 @@ func (h *Handler) mcpSyncTestDry(r *http.Request, args json.RawMessage) (string,
 		if res.NeedsOut {
 			out["outbound_params"] = res.OutParams
 			out["outbound_errors"] = res.OutErrors
+			if res.OutFeedbackSQL != "" {
+				out["feedback_params"] = res.OutFeedbackParams
+			}
 		}
 	} else {
 		n := 0
@@ -1513,10 +1561,16 @@ func (h *Handler) mcpSyncTestWrite(r *http.Request, args json.RawMessage) (strin
 	out := map[string]any{"profile_id": p.ID, "ran": true, "passed": res.OK, "rolled_back": res.RolledBack,
 		"error": res.Error, "statement": res.Statement,
 		"comment_statement": res.CommentStatement, "truncated": res.Truncated, "link": mcpSyncLink(p.ID, "test")}
+	if res.FeedbackStatement != "" {
+		out["feedback_statement"] = res.FeedbackStatement
+	}
 	external := h.hasPerm(r, permMCPReadExternal)
 	mcpSyncPutKey(out, key, given, external)
 	if external {
 		out["params"], out["values"], out["read_back"] = res.Params, res.Values, res.ReadBack
+		if res.FeedbackStatement != "" {
+			out["feedback_params"] = res.FeedbackParams
+		}
 		out["errors"], out["warnings"] = res.Errors, res.Warnings
 	} else {
 		// Fehler und Warnungen nennen Werte der Meldung: nur gezählt.

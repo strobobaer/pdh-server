@@ -393,6 +393,9 @@ type syncApplyResult struct {
 	Entries    int
 	Unresolved []string
 	Kept       int // schon zugeordnete Nummern, die unverändert blieben
+	// Notes: Teile der Vorlage, die bewusst nicht übernommen wurden (z. B. die
+	// Rückmeldung an einer Verbindung ohne „Schreiben erlaubt“).
+	Notes []string
 }
 
 // syncApplyOpts: Bedingungen beim Anwenden einer Vorlage.
@@ -542,7 +545,11 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		p.CommentTable = &extsync.CommentTable{Schema: comments.Schema, Table: comments.Name, FKColumn: fix(ct.FKColumn),
 			TextColumn: fix(ct.TextColumn), AuthorColumn: fix(ct.AuthorColumn), TimeColumn: fix(ct.TimeColumn)}
-		p.CommentTable.KeepResolving(old) // Vorlagen nennen die Spalte für „Lösung“ nicht
+		if ct.ResolvingColumn != nil {
+			p.CommentTable.ResolvingColumn = fix(*ct.ResolvingColumn) // leer genannt = keine Spalte
+		} else {
+			p.CommentTable.KeepResolving(old) // ältere Vorlagen nennen die Spalte für „Lösung“ nicht
+		}
 		// Kommentar-Regeln: Spalten in der Schreibweise der Kommentartabelle.
 		p.CommentRules = nil
 		for _, cr := range tpl.CommentRules {
@@ -560,6 +567,17 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 	} else {
 		p.CommentRules = nil
+	}
+
+	// Rückmeldung (0.82.107): nur, wenn die Vorlage sie nennt – ältere Vorlagen lassen
+	// sie, wie sie ist. Ohne „Schreiben erlaubt“ wird sie ausgeschaltet übernommen.
+	var notes []string
+	if fb := tpl.FeedbackFor(src); fb != nil {
+		if fb.Active() && !allowWrite {
+			fb.Close, fb.Actions = false, false
+			notes = append(notes, "Rückmeldung ausgeschaltet übernommen: Schreiben ist an der Verbindung nicht erlaubt")
+		}
+		p.Feedback = fb
 	}
 
 	maps := tpl.FieldMaps(src)
@@ -580,10 +598,20 @@ func (h *Handler) syncApplyTemplateWith(ctx context.Context, r *http.Request, p 
 		}
 		return nil, errors.New(strings.Join(msgs, " · "))
 	}
+	if tpl.Feedback != nil {
+		// Volle Prüfung mit Kommentartabelle (Maßnahmen brauchen eine).
+		if errs := extsync.CheckFeedback(src, p, maps, allowWrite); len(errs) > 0 {
+			msgs := make([]string, 0, len(errs))
+			for _, e := range errs {
+				msgs = append(msgs, e.Message)
+			}
+			return nil, errors.New(strings.Join(msgs, " · "))
+		}
+	}
 
 	// Zuordnungslisten: Ziele nach Pfad bzw. Name – nur eindeutige Treffer und nur
 	// Anlagen, die die Person bearbeiten darf (syncMapTargets).
-	res := &syncApplyResult{}
+	res := &syncApplyResult{Notes: notes}
 	stored := map[[2]string]string{}
 	exists := map[[2]string]bool{}
 	if !isNew {
@@ -713,6 +741,7 @@ func syncApplyNotice(res *syncApplyResult) string {
 	if len(res.Missing) > 0 {
 		parts = append(parts, "es fehlt noch ein Pflichtfeld: "+res.Missing[0])
 	}
+	parts = append(parts, res.Notes...)
 	return strings.Join(parts, " · ")
 }
 

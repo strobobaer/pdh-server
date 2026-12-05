@@ -23,6 +23,10 @@ type SyncCommentsView struct {
 	Columns     []string // Spalten der Kommentartabelle (Auswahl der Felder)
 	ReadErr     string   // Kommentartabelle nicht lesbar
 	Rule        *syncRuleEditView
+	// Resolving: angezeigte Spalte für „Lösung“ (0.82.107); ResolvingSuggested: Vorschlag
+	// IsResolvingComment, solange die Rückmeldung nie gespeichert ist.
+	Resolving          string
+	ResolvingSuggested bool
 }
 
 // syncCommentTargetOptions: Ziele eines Kommentars zur Auswahl.
@@ -63,10 +67,14 @@ func syncCommentsView(ctx context.Context, rd syncReader, p *extsync.Profile, ta
 	}
 	ev := &syncRuleEditView{NoSource: child == nil, Kinds: syncCommentTargetOptions(), Default: extsync.CommentToComment,
 		ValuesSrc: "comments"}
+	cv.Resolving = cv.Comments.ResolvingColumn
 	if child != nil {
 		for _, c := range child.Columns {
 			cv.Columns = append(cv.Columns, c.Name)
 			ev.Columns = append(ev.Columns, syncOption{Value: c.Name, Label: c.Name})
+			if p.Feedback == nil && cv.Resolving == "" && strings.EqualFold(c.Name, "IsResolvingComment") {
+				cv.Resolving, cv.ResolvingSuggested = c.Name, true
+			}
 		}
 	}
 	rules := make([]extsync.TargetRule, 0, len(p.CommentRules))
@@ -142,11 +150,31 @@ func (h *Handler) SyncCommentsWeb(w http.ResponseWriter, r *http.Request) {
 		p.CommentTable = &extsync.CommentTable{Schema: schema, Table: table,
 			FKColumn: strings.TrimSpace(r.FormValue("ct_fk")), TextColumn: strings.TrimSpace(r.FormValue("ct_text")),
 			AuthorColumn: strings.TrimSpace(r.FormValue("ct_author")), TimeColumn: strings.TrimSpace(r.FormValue("ct_time"))}
-		p.CommentTable.KeepResolving(old) // Spalte für „Lösung“ steht nicht in diesem Formular
 		comments, _ = rd.Describe(ctx, schema, table)
+		if _, sent := r.Form["ct_resolving"]; sent {
+			// Gesendet (auch leer = keine Spalte): in der Schreibweise der Datenbank.
+			col := strings.TrimSpace(r.FormValue("ct_resolving"))
+			if n, ok := extsync.ColumnName(comments, col); ok {
+				col = n
+			}
+			p.CommentTable.ResolvingColumn = col
+		} else {
+			p.CommentTable.KeepResolving(old) // ältere Formulare kennen das Feld nicht
+		}
 		p.CommentRules = syncCommentRulesFromForm(r)
 	}
-	if errs := extsync.CheckCommentTable(t, comments, p, cfg["allow_write"] == "true"); len(errs) > 0 {
+	allowWrite := cfg["allow_write"] == "true"
+	errs := extsync.CheckCommentTable(t, comments, p, allowWrite)
+	if len(errs) == 0 {
+		// Die Rückmeldung hängt an der Kommentartabelle (Maßnahmen brauchen eine).
+		maps, merr := h.syncStore().ListMaps(ctx, p.ID)
+		if merr != nil {
+			fail("Zuordnungen konnten nicht geladen werden")
+			return
+		}
+		errs = extsync.CheckFeedback(t, p, maps, allowWrite)
+	}
+	if len(errs) > 0 {
 		msgs := make([]string, 0, len(errs))
 		for _, e := range errs {
 			msgs = append(msgs, e.Message)
