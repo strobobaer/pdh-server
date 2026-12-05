@@ -701,7 +701,8 @@
     var to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
     if (i < 0 || to === undefined) return;
     e.preventDefault();
-    all[to].focus(); // der Browser holt es ins Bild (scroll-padding in frame.css)
+    all[to].focus();
+    tabsShow(box, all[to]); // ein teilweise verdecktes Band lässt der Browser stehen
   }
   var tabsBox = $('.ribbon-tabs');
   function tabsSelected() { if (tabsBox) tabsShow(tabsBox, $('.ribbon-tab[aria-selected="true"]', tabsBox)); }
@@ -709,6 +710,8 @@
     tabsBox.addEventListener('scroll', function () { tabsEdges(tabsBox); }, { passive: true });
     tabsBox.addEventListener('wheel', function (e) { tabsWheel(tabsBox, e); }, { passive: false });
     tabsBox.addEventListener('keydown', function (e) { tabsKey(tabsBox, e); });
+    // mit der Tab-Taste erreicht: ebenfalls ganz zeigen
+    tabsBox.addEventListener('keyup', function (e) { if (e.key === 'Tab' && e.target.closest('.ribbon-tab')) tabsShow(tabsBox, e.target); });
     tabsSelected();
     // andere Breite: Fenster, Größe, rechte Leiste, nachgeladene Schrift, Menüband am Handy aufgeklappt
     if (typeof ResizeObserver === 'function') {
