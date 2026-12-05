@@ -17,7 +17,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Sicherheit
 - Bei einer Aufgabe in der Anlagen-Historie steht der Name ihres Projekts nur noch, wenn du das Projekt ansehen darfst – auch in Suche und Export.
-- Kommentare an einer Anlage, die auf einen Vorgang zeigen, den du nicht ansehen darfst, kannst du weder bearbeiten noch anheften noch löschen – auch nicht als Verfasser.
+- Kommentare an einer Anlage, die dir deren Historie nicht zeigt – etwa weil sie auf einen Vorgang zeigen, den du nicht ansehen darfst –, kannst du weder bearbeiten noch anheften noch löschen, auch nicht als Verfasser.
 - Die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren an einer Anlage nennt nur noch Vorgänge, die du ansehen darfst; einen Bezug auf einen anderen Vorgang lehnt das PDH beim Speichern ab.
 - Die Filter der Anlagen-Historie zeigen nur noch Arten, die du ansehen darfst.
 - Filter und Zähler „Projekte“ der Anlagen-Historie siehst du nur noch mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist.
