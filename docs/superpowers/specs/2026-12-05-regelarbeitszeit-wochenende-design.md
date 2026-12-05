@@ -451,3 +451,112 @@ Festlegungen Claude dazu (zum Gegenlesen):
 Migrationen): „Mehrarbeit genehmigen“ und „Sonderdienst planen“ bekommen
 Administrator und Manager, „Zeiterfassung verwalten“ der Administrator. Wer die
 Bezugsrechte anders verteilt hat, bekommt die neuen Rechte entsprechend.
+
+## 13. Nachtrag 05.12.2026 – vom Anwender entschieden
+
+Dieser Abschnitt ergänzt den Entwurf „Regelarbeitszeit und Wochenende“ (Zeit 1). Er geht den Abschnitten 5.2 („Gehen“ ohne Nachfrage) und 5.4 (Terminal-Hinweis ohne zusätzliche Frage) vor.
+
+### 13.1 Vom Anwender entschieden
+
+Wortlaut vom 05.12.2026: „1-ja mit Nachfrage ob jemand weiter macht, 2 automatische einpassung“. Zur Nachfrage: „Beides“.
+
+1. **Gehen und Pause beenden die laufende Zeit.** Wer am Terminal „Gehen“ oder „Pause Beginn“ bucht, dessen laufende Zeit in der Zeiterfassung endet. Läuft sie an einem Vorgang, fragt das Terminal: **„Macht jemand weiter?“**
+   - **Ja:** Eine andere Person übernimmt. Mit Karte hält sie ihre Karte vor, ohne Karte wird sie gewählt. Ihre Zeit am selben Vorgang beginnt sofort.
+   - **Nein:** Der Vorgang geht auf **„Wartet“**.
+2. **Eine Korrektur wird eingepasst statt abgelehnt.** Ändert jemand eine Zeitbuchung und überschneidet sie sich mit einer anderen Buchung derselben Person, setzt das PDH sie automatisch in die freie Lücke.
+
+### 13.2 Was sich am Terminal ändert (Gehen und Pause)
+
+So geht's – Gehen, wenn noch eine Arbeit läuft:
+
+1. Am Terminal „Gehen“ (oder „Pause Beginn“) drücken.
+2. Das Terminal bucht das Gehen **sofort**. Die laufende Zeit endet **jetzt**. Gebucht wird nur die freie Zeit, wie heute beim Beenden der Arbeit.
+3. Lief die Zeit an einem Vorgang, erscheint das Fenster „Macht jemand weiter?“ mit dem Vorgang (Art, Titel, Anlage).
+4. **Niemand macht weiter:** „Nein – Vorgang wartet“ drücken. Der Vorgang steht danach auf „Wartet“, der Verlauf nennt Person, Uhrzeit und Terminal.
+5. **Jemand macht weiter:**
+   - Die Person hält ihre Karte vor. Das Fenster zeigt jetzt ihren Namen: „Eva Huber macht an „Pumpe 3 undicht“ weiter“. Sie drückt „Übernehmen“.
+   - Ohne Karte (Betriebsart „ohne Karte“) wird die Person aus der Liste gewählt und „Übernehmen“ gedrückt.
+   - Ihre Arbeit am Vorgang beginnt sofort. Der Vorgang bleibt „In Arbeit“. Der Verlauf nennt „übernommen von Eva Huber (von Max Maier beim Gehen)“.
+6. Nach dem Übernehmen oder dem „Nein“ geht das Fenster zu. Die Meldung oben nennt, was passiert ist.
+
+Am Bildschirm im PDH ändert sich für Gehen und Pause nichts. Dort gibt es kein Gehen, nur den Nachtrag unter „Anwesenheit & Arbeitszeit“. Der ändert weiterhin keine Zeiten.
+
+Meldungen am Terminal (Wortlaut, Vorschlag):
+
+- „Gehen gebucht – die laufende Zeit wurde beendet.“
+- „Pause Beginn gebucht – die laufende Zeit wurde beendet.“
+- „Gehen gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.“ (bei Pause entsprechend)
+- Nach „Nein“: „Der Vorgang wartet.“
+- Nach „Übernehmen“: „Eva Huber hat übernommen – die Arbeit läuft.“
+- Fenstertext: „Macht jemand weiter?“ – darunter: „Karte der Person vorhalten, die weitermacht – oder „Nein – Vorgang wartet“.“
+
+### 13.3 Was sich im PDH ändert (Korrektur einer Zeitbuchung)
+
+So geht's – eine Zeit korrigieren, die sich mit einer anderen überschneidet:
+
+1. Unter „Zeitbuchungen“ (oder unter „Anwesenheit & Arbeitszeit“ bei Arbeit am Terminal) die Buchung öffnen und Beginn oder Ende ändern.
+2. „Speichern“ drücken.
+3. Überschneidet sich die Zeit mit einer anderen Buchung derselben Person, setzt das PDH sie in die **längste freie Strecke** des gewünschten Zeitraums.
+4. Die Statusleiste nennt, was gebucht ist, z. B. „Die Zeit wurde in die freie Lücke eingepasst: gebucht ist Sa 05.12. 08:00–11:00.“
+5. Ist im ganzen Zeitraum keine Minute frei, wird nichts geändert. Die Meldung nennt die Buchung, die im Weg ist: „Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht. Die Zeit überschneidet sich mit deiner Buchung von Sa 05.12. 10:00 bis 11:30.“
+
+Das gilt auch für die Arbeit am Terminal unter „Anwesenheit & Arbeitszeit“. Wurde eine Arbeit beim Beenden nur gekürzt gebucht, lässt sich die Korrektur jetzt speichern. Die Zeitbuchung wird wieder in die freie Strecke gesetzt, die Arbeitszeit selbst bleibt wie eingegeben.
+
+„Manuell erfassen“ (eine neue Zeit) lehnt eine Überschneidung weiterhin ab. Wer eine neue Zeit einträgt, soll sie selbst richtig setzen.
+
+### 13.4 Sonderfälle
+
+| Fall | Was passiert |
+|---|---|
+| Keine Zeit läuft | Gehen bzw. Pause wird wie bisher gebucht, **keine** Nachfrage (Festlegung). |
+| Die laufende Zeit gehört zu keinem Vorgang (Anlage, IT-Asset, Sonstiges) | Sie endet ohne Nachfrage, die Meldung nennt es. |
+| Die Zeit war vergessen (älter als 18 Stunden) | Sie wird nur bis zur Regelarbeitszeit gebucht. Danach folgt die Nachfrage für den Vorgang wie sonst. |
+| Mehrere laufende Zeiten (Uhr im PDH und Arbeit am Terminal, Altbestand) | Alle enden. Das Fenster fragt **je Vorgang** einmal. Eine übernehmende Person kann nur einen Vorgang übernehmen; ihre eigene laufende Sache endet dabei. |
+| An dem Vorgang arbeitet noch eine andere Person | Keine Nachfrage für diesen Vorgang, er bleibt „In Arbeit“. Die Meldung sagt: „An „…“ arbeitet noch Eva Huber – der Vorgang läuft weiter.“ |
+| Die übernehmende Person hat selbst eine laufende Zeit oder Arbeit | Sie endet beim Übernehmen (eine Person, eine laufende Sache), gebucht wird nur die freie Zeit. Die Meldung nennt es. |
+| Die übernehmende Person ist in Pause | Abgelehnt: „In der Pause beginnt keine Arbeit – bitte zuerst Pause Ende buchen.“ Das Fenster bleibt offen. |
+| Überschneidung bei der übernehmenden Person | Kann nicht entstehen: Ihre Arbeit beginnt jetzt, frühere laufende Zeiten enden vorher. |
+| Die übernehmende Person darf den Vorgang nicht bearbeiten oder nicht sehen | Abgelehnt: „Keine Berechtigung für diesen Vorgang.“ Das Fenster bleibt offen für eine andere Person oder „Nein“. |
+| Die gehende Person hält ihre eigene Karte noch einmal vor | „Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.“ |
+| Karte unbekannt | Wie heute: „Karte nicht registriert“. Das Fenster bleibt offen. |
+| Keine Antwort, Zeitlimit (5 Minuten) oder das Terminal kehrt zum Schoner zurück | Das Gehen ist schon gebucht. Der Vorgang geht nach Ablauf auf „Wartet“ (Vorschlag, siehe Frage 3), sobald das Terminal das nächste Mal mit dem PDH spricht. Der Verlauf nennt: „Niemand hat übernommen“. |
+| Der Vorgang hat sich inzwischen geändert (erledigt, schon wartend, von jemand anderem gestartet) | Bei „Nein“ bleibt der Status, der Verlauf nennt die Antwort. Bei „Übernehmen“ startet die Arbeit nur, wenn der Vorgang noch offen ist. |
+| Vorgang ohne Status „Wartet“ (Projekt) | Status bleibt, die Antwort steht nur im Verlauf (Festlegung). Siehe Frage 5. |
+| Die gehende Person darf „Wartet“ nicht setzen | Status bleibt, die Antwort steht im Verlauf: „Niemand macht weiter – Status nicht geändert (keine Berechtigung).“ |
+| Pause Ende | Startet nichts von selbst. Siehe Frage 2. |
+| Spiegel (nur lesen) | Gehen, Antwort und Übernehmen werden wie jede Buchung am Spiegel abgewiesen: „Dieser Server ist der Spiegel – nur lesen. …“ |
+| Wartung des Servers / Rollentausch | Die Nachfrage liegt in der Datenbank. Nach dem Rollentausch zeigt das Terminal sie am anderen Server weiter, bis sie abläuft. |
+| Zwei Terminals | Die Nachfrage gehört zu dem Terminal, an dem gegangen wurde. Ein anderes Terminal zeigt sie nicht. |
+
+### 13.5 Festlegungen (Vorschlag der Sitzungsleitung, nicht vom Anwender)
+
+1. Erst buchen, dann fragen: Gehen bzw. Pause und das Ende der Zeit werden sofort gebucht. Die Frage kommt danach. So geht beim Weggehen vom Terminal keine Buchung verloren.
+2. Ohne laufende Zeit an einem Vorgang gibt es keine Nachfrage.
+3. „Wartet“ setzt das Terminal, wenn die **gehende Person** den Vorgang heute verschieben dürfte. Eine der drei Regeln genügt:
+   - Wie am Board: Recht „Vorgänge im Board verschieben“ **und** Bearbeiten-Recht der Art, beide in der Abteilung des Vorgangs.
+   - Sie ist dem Vorgang zugewiesen, verantwortlich, in der zugewiesenen Gruppe oder (bei Aufgaben) Mitwirkende.
+   - Sie ist am Terminal am Vorgang eingetragen.
+
+   Gilt keine, bleibt der Status und der Verlauf nennt die Antwort.
+4. Arten ohne Status „Wartet“ behalten ihren Status, die Antwort steht nur im Verlauf.
+5. „Wartet“ nur aus „In Arbeit“, wie die Taste „Wartet“ am Terminal. Steht der Vorgang anders, bleibt der Status.
+6. Einpassen: Gibt es keine freie Lücke, wird mit einem klaren Satz abgelehnt. Nach dem Einpassen nennt ein Hinweis die tatsächlich gebuchte Strecke.
+7. Einpassen nimmt die **längste** freie Strecke im gewünschten Zeitraum, bei gleicher Länge die späteste, mindestens 1 Minute. Siehe Frage 4.
+8. Die Arbeitszeit am Terminal (Beleg) wird nicht eingepasst. Überschneidet sie sich mit einer anderen Arbeit am Terminal derselben Person, lehnt die Korrektur weiter ab („Die Zeit überschneidet sich mit einer anderen Arbeit der Person.“). Eingepasst wird nur die Zeitbuchung dazu.
+9. „Manuell erfassen“ und die Zeiten im Fertigstellen-Assistenten bleiben streng (Ablehnung). Sie sind neue Zeiten, keine Korrekturen.
+10. Sperren: erst die Person bzw. Personen (`timecheck.Lock`, mehrere sortiert), dann die Zeilen. Der Status des Vorgangs wird erst nach dem Speichern der Zeit gesetzt, ohne Personensperre. Das passt zu „Rundgang pausieren“ (Plan → Auftrag → Person).
+11. Kein neues Recht, keine Migration. Die offene Nachfrage steht in den Einstellungen der Datenbank (`app_settings`), wie das Abschluss-Token des Terminals.
+12. Die Nachfrage gibt es nur für Vorgänge im Anlagenbaum dieses Terminals (Störung, Ticket, Aufgabe, Wartung). Läuft die Zeit an einem Vorgang außerhalb, endet sie mit Hinweis, ohne Nachfrage. Siehe Frage 5.
+
+### 13.6 Offene Fragen an den Anwender
+
+1. **Gilt die Nachfrage auch für die „Arbeit am Terminal“?** Heute beendet Gehen die am Terminal begonnene Arbeit schon, aber ohne Frage. Die Entscheidung spricht von der Zeit der Zeiterfassung (Uhr im PDH).
+   *Vorschlag: ja, für beide gleich – sonst fragt das Terminal nur bei einer Uhr aus dem PDH und nicht bei der eigenen Arbeit.*
+2. **Pause: Soll „Nein“ den Vorgang auch bei einer Pause auf „Wartet“ setzen, und was macht „Pause Ende“?**
+   *Vorschlag: Bei der Pause gibt es die Nachfrage auch. „Nein“ setzt aber kein „Wartet“, der Vorgang bleibt „In Arbeit“. „Pause Ende“ zeigt die Taste „Weiter an „…““, die die Arbeit am selben Vorgang wieder beginnt. Von selbst startet nichts.*
+3. **Was passiert, wenn niemand antwortet (5 Minuten, Terminal kehrt zum Schoner zurück)?**
+   *Vorschlag: wie „Nein“ – der Vorgang geht auf „Wartet“, der Verlauf sagt „niemand hat übernommen“.*
+4. **Beim Einpassen: längste oder späteste freie Strecke?** Beispiel: Gewünscht 08:00–12:00, schon gebucht 11:00–11:15. Die späteste Lücke wäre 11:15–12:00 (45 Minuten), die längste 08:00–11:00 (3 Stunden).
+   *Vorschlag: die längste, bei gleicher Länge die späteste.*
+5. **Projekte und Vorgänge außerhalb dieses Terminals:** Läuft die Uhr an einem Projekt oder an einem Vorgang einer anderen Anlage, kann am Terminal niemand übernehmen.
+   *Vorschlag: Die Zeit endet mit Hinweis, ohne Nachfrage. Der Verlauf nennt „beim Gehen am Terminal beendet“.*

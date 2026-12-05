@@ -515,6 +515,293 @@ Verhalten:
 - [ ] **Step 3: Gegenprobe:** in einer Kopie eine Zeile `UPDATE time_entries SET ended_at = now()` in eine Datei unter `internal/web` setzen → Test rot; wieder entfernen.
 - [ ] **Step 4: Commit** „Zeit 1: Wächter – time_entries nur über timecheck“.
 
+## Nachtrag 05.12.2026: Aufgaben 7a, 7b und 8a
+
+Grundlage: Entwurf Abschnitt 13 „Nachtrag 05.12.2026 – vom Anwender entschieden“ (im Entwurf) und Befund (`docs/superpowers/notes/2026-12-05-zeit-nachtrag-befund.md`). Beide Aufgaben kommen **nach Aufgabe 7 und vor Aufgabe 9**. Sie sind voneinander unabhängig, 7b ist kleiner und kann zuerst gebaut werden. Keine Migration, kein neues Recht.
+
+Antworten auf die offenen Fragen 1–5 ändern den Bau an den Stellen, die mit **[F1]** … **[F5]** markiert sind. Gebaut wird zunächst nach dem jeweiligen Vorschlag.
+
+---
+
+### Aufgabe 7a: Gehen und Pause beenden die laufende Zeit, Nachfrage „Macht jemand weiter?“
+
+**Files:**
+- Modify: `internal/web/terminal_zeit.go` – `zeitBook`, `zeitNotices`, `terminalZeitPage`, `zeitFill`, `zeitRender`; neue Funktionen in einer eigenen Datei, siehe unten
+- Create: `internal/web/terminal_zeit_weiter.go` – Nachfrage merken, anzeigen, beantworten, ablaufen lassen
+- Modify: `internal/web/terminal_vorgaenge.go` – „Wartet“ aus `TerminalVorgaengeWarten` (`:659-682`) in `vorgSetWaiting` auslagern (gleiches Verhalten)
+- Modify: `internal/web/terminal_page.go` – Route nach `:157`
+- Modify: `web/templates/terminal.gohtml` – Fenster „Macht jemand weiter?“ im Zeit-Abschnitt (`:712-824`, nach `:746`)
+- Modify: `web/static/terminal.js` – bei offenem Fenster jeder `pdh-card-login` → neu laden; Ablauf → neu laden
+- Create: `internal/web/terminal_zeit_weiter_test.go` (ohne Datenbank), `internal/web/terminal_zeit_weiter_integration_test.go`
+- Modify: `internal/web/terminal_zeit_timecheck_integration_test.go` – `TestTerminalGehenFitGap` (`:184`) erwartet zusätzlich die Nachfrage
+
+**Interfaces:**
+
+Consumes (alles im Branch vorhanden):
+- `func Lock(ctx context.Context, tx pgx.Tx, userID string) error` – `internal/core/timecheck/lock.go:23`
+- `func (w *Writer) StopRunning(ctx context.Context, tx pgx.Tx, userID string, at time.Time) ([]Stopped, error)` – `internal/core/timecheck/writer.go:273`. `Stopped` trägt **keine** Vorgangsart, deshalb die laufenden Zeilen vorher selbst lesen.
+- `func (h *Handler) timeWriter() *timecheck.Writer` – `internal/web/time_write.go:26`
+- `func (h *Handler) workStopTx(ctx context.Context, tx pgx.Tx, uid string, now time.Time) (*zeitStopped, error)` – `terminal_zeit.go:202`
+- `func (s *zeitStopped) noticeCode(base, plain string) string` – `terminal_zeit.go:174`
+- `func (h *Handler) zeitStoppedHistory(ctx context.Context, s *zeitStopped, personID, by, place string)` – `terminal_zeit.go:319`
+- `func (h *Handler) zeitGate(w http.ResponseWriter, r *http.Request) (*zeitCtx, bool)` – `terminal_zeit.go:353`; `zeitCtx{P, Act vorgActor, Tree terminalPlantTree, Device, TermName}` `:344`
+- `func (h *Handler) zeitWho(ctx context.Context, c *zeitCtx, ids []string) ([]terminalPerson, *zeitErr)` – `terminal_zeit.go:388`
+- `func (h *Handler) zeitWorkStart(ctx context.Context, c *zeitCtx, p terminalPerson, st zeitStart, now time.Time) (string, *zeitErr)` – `terminal_zeit.go:481`. Beendet die eigene laufende Zeit und Arbeit der übernehmenden Person, lehnt in der Pause ab.
+- `func (h *Handler) zeitStartFor(r *http.Request, c *zeitCtx, typ, id string) (*zeitStart, *zeitErr)` – `terminal_zeit.go:966`. Prüft Anlagenbaum und `vorgCan(EditPerm)`.
+- `func (h *Handler) zeitRender(w http.ResponseWriter, r *http.Request, c *zeitCtx, notice string, bad bool, status int)` – `:837`; `func zeitBack(w, r, code, who string)` – `:865`; `func (h *Handler) zeitFail(w, r, c *zeitCtx, e *zeitErr)` – `:901`
+- `func (h *Handler) vorgLoadOne(ctx context.Context, tree terminalPlantTree, typ, id string) (vorgItem, bool, error)` – `terminal_vorgaenge.go:242`
+- `func vorgKindOf(typ string) (vorgKind, bool)` – `terminal_vorgaenge.go:64` (fault, ticket, task, maintenance; `EditPerm` je Art)
+- `func (h *Handler) vorgHistory(ctx context.Context, typ, id, action, field, oldV, newV, msg, by, via, place string, people []string)` – `terminal_vorgaenge.go:484`; `func historyRef(kind string) string` – `completion.go:914`
+- `func (h *Handler) cardPersonCan(ctx context.Context, person *users.User, perm, refType, id string) bool` – `terminal_card_store.go:100`
+- `func (h *Handler) workMoveMine(ctx context.Context, k workKind, id, uid string) bool` – `work_move.go:156`; `workKinds` (Schlüssel = Art) – `work_board.go:58`; `const permWorkBoardMove = "work.board_move"` – `work_move.go:45`
+- `func (h *Handler) userByID(ctx context.Context, id string) (*users.User, error)` – `handler.go:3041`
+- `func (h *Handler) terminalRoleCan(r *http.Request, uid, perm, infraID string) bool` – `terminal_setup.go:185` (nur Betriebsart `ohne_karte`, wie `vorgCan` `:181-190`)
+- Konstanten `attGehen`, `attPauseBegin` (`terminal_zeit.go:42-57`), `vorgViaKarte`/`vorgViaGewaehlt`, `vorgViaLabel` (`terminal_vorgaenge.go:48`)
+- Tabelle `app_settings(key VARCHAR(100) PK, value TEXT, updated_at)` – `migrations/045_rbac_and_system_users.up.sql:33`; Muster `vorgTokenStore` (`terminal_vorgaenge.go:788`)
+- `terminal_vorgang_people(ref_type, ref_id, user_id, …)` – `migrations/206_terminal_vorgaenge.up.sql:26`
+
+Produces:
+- `const zeitAskTTL = 5 * time.Minute`
+- `type zeitAskItem struct { Type, ID, Title, Path string }`
+- `type zeitAsk struct { Jti, From, FromName, Kind string; Until time.Time; Items []zeitAskItem }` – JSON in `app_settings`, Schlüssel `zeitAskKey(termUID) = "zfrage:" + termUID`. Höchstens eine offene Nachfrage je Terminal, eine neue ersetzt die alte. Die alte läuft vorher wie „keine Antwort“ ab.
+- `func (h *Handler) zeitRunningVorg(ctx context.Context, tx pgx.Tx, c *zeitCtx, uid string) (ask []zeitAskItem, other []zeitAskItem, err error)`. Nach `Lock` und **vor** dem Beenden aufrufen. Liest die laufenden Zeilen der Person:
+  - `time_entries WHERE user_id = $1 AND ended_at IS NULL AND ref_type IN ('fault','ticket','task','maintenance')`;
+  - `work_sessions WHERE user_id = $1 AND ended_at IS NULL` mit Vorgangsart **[F1]**.
+
+  `ask` = im Anlagenbaum (`vorgLoadOne` found) und keine andere Person mit laufender Zeit oder Arbeit am selben Vorgang. `other` = Vorgänge, an denen noch jemand arbeitet (nur für die Meldung). Doppelte (Uhr und Arbeit am selben Vorgang) nur einmal. Projekt und Vorgänge außerhalb des Baums: weder noch **[F5]**.
+- `zeitBook` (geändert, Signatur gleich): bei `attGehen`/`attPauseBegin` in dieser Reihenfolge, alles in **einer** Transaktion nach `timecheck.Lock(p.ID)`:
+  1. `zeitRunningVorg`;
+  2. `StopRunning(ctx, tx, p.ID, now)`;
+  3. `workStopTx`;
+  4. INSERT `attendance_events`;
+  5. bei `len(ask) > 0` UPSERT `app_settings` `zfrage:<TermUID>` (**[F2]**: bei `attPauseBegin` ebenso).
+
+  Danach Commit, dann Verlauf. Der Meldungscode nach der Rangfolge `zeitBookRank`.
+- Neue Meldungscodes in `zeitNotices` (Wortlaut):
+  - `"gehen_zeit": "Gehen gebucht – die laufende Zeit wurde beendet."`
+  - `"pause_zeit": "Pause Beginn gebucht – die laufende Zeit wurde beendet."`
+  - `"gehen_zeit_vergessen": "Gehen gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen."`
+  - `"pause_zeit_vergessen": "Pause Beginn gebucht – die vergessene Zeit wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen."`
+  - `"weiter_wartet": "Der Vorgang wartet."`
+  - `"weiter_bleibt": "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert)."`
+  - `"weiter_ok": "Übernommen – die Arbeit läuft."`
+  - `"weiter_abgelaufen": "Niemand hat übernommen – der Vorgang wartet."`
+- `var zeitBookRank = map[string]int{…}` – `gehen` < `gehen_arbeit` < `gehen_zeit` < `gehen_kurz` < `gehen_ohne` < `gehen_zeit_vergessen`, für `pause_*` entsprechend.
+- `terminalZeitPage` neues Feld `Ask *zeitAskView`:
+  - `zeitAskView{Jti, FromName, Kind string; Items []zeitAskItem; Until int64; Taker *terminalPerson; Pick []terminalPerson; SelfCard bool}`.
+  - `Taker` = Kartenperson, wenn sie nicht `From` ist. `SelfCard` = die Karte der gehenden Person ist noch angemeldet. `Pick` = Auswahl in `ohne_karte` ohne `From`.
+  - Gefüllt in `zeitFill`, nur in der Gerätesitzung (`c.Device`).
+- `func (h *Handler) zeitAskExpire(ctx context.Context, c *zeitCtx)`: abgelaufene Nachfrage dieses Terminals wie „Nein“ behandeln **[F3]**, Verlauf „Niemand hat übernommen“, Schlüssel löschen (bedingt `DELETE … WHERE key = $1 AND value = $2`, damit nur einer wirkt). Aufgerufen in `zeitFill` (auch beim Statusabruf alle 30 s) und am Anfang jeder `POST /terminal/zeit/*`.
+- `func (h *Handler) vorgSetWaiting(ctx context.Context, k vorgKind, id, msg, by, via, place string, people []string) (bool, error)` – der Inhalt von `TerminalVorgaengeWarten` `:669-680` (UPDATE nur aus `in_progress`, `vorgHistory`). `TerminalVorgaengeWarten` ruft ihn auf. Verhalten und Verlauftext dort unverändert.
+- `func (h *Handler) zeitMayWait(ctx context.Context, r *http.Request, c *zeitCtx, from *users.User, it vorgItem) bool`. Festlegung 3 im Entwurf:
+  - `cardPersonCan(from, permWorkBoardMove, …) && cardPersonCan(from, k.EditPerm, …)`;
+  - `∨ workMoveMine(ctx, workKinds[it.Type], it.ID, from.ID)`;
+  - `∨ EXISTS terminal_vorgang_people(it.Type, it.ID, from.ID)`.
+- Route `POST /terminal/zeit/weiter` → `h.terminalFnRoute("zeiterfassung", h.TerminalZeitWeiter)` in `terminal_page.go` nach `:157`. **Nicht** in die Schreib-Ausnahmen des Spiegels, sodass am Spiegel 409 kommt (`mirror.go:71`).
+- `func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request)`. Felder: `jti`, `sel` (`<Art>:<Kennung>`), `antwort` = `uebernehmen` | `niemand`, `who` (nur `ohne_karte`). Antworten:
+  - 303 → `/terminal/zeit?n=weiter_ok|weiter_wartet|weiter_bleibt`, bei Übernahme der Code aus `zeitWorkStart`, wenn er wichtiger ist (`start_zeit`, `wechsel_kurz` …);
+  - 409 (Seite mit Satz) „Die Nachfrage ist abgelaufen oder schon beantwortet.“ bei falscher oder abgelaufener `jti` bzw. fremdem `sel`;
+  - 422 (Seite) „Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.“ (bei Pause: „… Pause gebucht …“), wenn die übernehmende Person `From` ist;
+  - 422 „Bitte eine Person wählen oder die Karte vorhalten.“ ohne Person;
+  - Ablehnungen aus `zeitStartFor`/`zeitWorkStart` unverändert (z. B. 403 „Keine Berechtigung für diesen Vorgang.“, 409 „In der Pause beginnt keine Arbeit – bitte zuerst Pause Ende buchen.“). Das Fenster bleibt dabei offen, die Nachfrage bleibt gemerkt.
+- Verlaufstexte am Vorgang (`vorgHistory`, Feld `status` bzw. `time`):
+  - „Beim Gehen am Terminal: niemand macht weiter – auf „wartet“ gesetzt: <Name> – <Terminal>“;
+  - „Beim Gehen am Terminal: niemand macht weiter – Status nicht geändert: <Name> – <Terminal>“;
+  - „Übernommen von <Name B> (von <Name A> beim Gehen) – <Terminal> (<Herkunft>)“;
+  - „Niemand hat übernommen (<Name A> beim Gehen) – auf „wartet“ gesetzt – <Terminal>“.
+
+  Bei Pause steht „bei der Pause“ statt „beim Gehen“.
+- Vorlage: `<div class="t-dialog" id="z-weiter" role="dialog" aria-modal="true" aria-label="Macht jemand weiter?" data-until="{{.Zeit.Ask.Until}}">`:
+  - je Item ein Block mit Art, Titel, Pfad;
+  - Formular `POST /terminal/zeit/weiter` mit `antwort=niemand` (Taste „Nein – Vorgang wartet“, **[F2]** bei Pause „Nein – Vorgang bleibt in Arbeit“);
+  - Übernehmen: `antwort=uebernehmen`, mit `Taker` die Taste „<Name> übernimmt“, sonst der Hinweis „Karte der Person vorhalten, die weitermacht“ bzw. in `ohne_karte` die Personenliste als Tasten.
+- `terminal.js`: Ist `#z-weiter` da, lädt jeder `pdh-card-login` neu (nicht nur beim Wechsel an/ab, siehe `:625`), und bei `Date.now() >= data-until*1000` lädt die Seite neu. Die Inaktivität (`:513`) bleibt; nichts geht verloren, weil vorher gebucht wurde.
+
+- [ ] **Step 1: Tests schreiben**
+  - `TestZeitAskRank` (ohne DB, `terminal_zeit_weiter_test.go`): `zeitBookRank["gehen_zeit_vergessen"] > zeitBookRank["gehen_ohne"] > zeitBookRank["gehen_zeit"] > zeitBookRank["gehen_arbeit"]`; alle neuen Codes haben einen Satz in `zeitNotices`.
+  - `TestZeitAskKeyLength`: `len(zeitAskKey(uuid)) <= 100`.
+  - `TestTerminalGehenEndsRunningTime` (Integration): `z.tcEntry(z.anna, …)` laufend am Vorgang `z.fault` (ref_id auf `z.fault` setzen), kommen, gehen.
+    - Erwartet: 303 mit `n=gehen_zeit`;
+    - `time_entries` der Person ohne laufende Zeile;
+    - `attendance_events` `gehen` = 1;
+    - `app_settings` `zfrage:<term>` vorhanden mit Item `fault:<id>`;
+    - `GET /terminal/zeit` (Gerätecookie) enthält `id="z-weiter"` und „Macht jemand weiter?“.
+  - `TestTerminalPauseEndsRunningTime`: wie oben mit `pause_beginn` → `n=pause_zeit`, Nachfrage vorhanden **[F2]**.
+  - `TestTerminalGehenNoRunningNoAsk`: ohne laufende Zeit → `n=gehen`, kein `zfrage:`-Schlüssel, Seite ohne `z-weiter`.
+  - `TestTerminalGehenPlantTimeNoAsk`: laufende Arbeit an der Anlage (`z.zeitStart(z.anna, "plant", z.plant)`) → beendet, kein Schlüssel.
+  - `TestTerminalGehenOtherStillWorks`: Berta arbeitet am selben `z.fault` → nach Annas Gehen kein Item für `z.fault`, Berta läuft weiter, Status bleibt `in_progress`.
+  - `TestTerminalGehenStaleTime`: laufende Zeit seit 20 h → `n=gehen_zeit_vergessen`, Zeile gekappt (`timecheck` Kappung wie `TestTerminalStartEndsStaleTimeEntry` `:72`).
+  - `TestTerminalWeiterNiemandWaits`: Vorgang `in_progress`, Anna zugewiesen (`workMoveMine`).
+    - `antwort=niemand` → 303 `n=weiter_wartet`;
+    - `z.status("faults", z.fault) == "pending"`;
+    - `z.lastHistory("fault", z.fault)` enthält „niemand macht weiter“;
+    - Schlüssel weg.
+  - `TestTerminalWeiterNiemandNoRight`: Person ohne Board-Recht, nicht zugewiesen, nicht in `terminal_vorgang_people` → `n=weiter_bleibt`, Status bleibt `in_progress`, Verlauf „Status nicht geändert“.
+  - `TestTerminalWeiterUebernehmenCard`: Anna geht. `x.card(z.card)` setzt die Karte der übernehmenden Person.
+    - `antwort=uebernehmen&sel=fault:<id>&jti=…` → 303;
+    - `work_sessions` der Kartenperson laufend an `z.fault`;
+    - Status `in_progress`;
+    - Verlauf „Übernommen von“.
+  - `TestTerminalWeiterSelfRefused`: Anna (Karte) geht, Annas Karte noch angemeldet → `antwort=uebernehmen` → 422, Text „Du hast eben Gehen gebucht“, Schlüssel bleibt.
+  - `TestTerminalWeiterNoRightKeepsAsk`: übernehmende Person ohne `faults.edit` in der Abteilung (`z.carla` per Karte) → 403-Seite „Keine Berechtigung für diesen Vorgang.“, Schlüssel bleibt.
+  - `TestTerminalWeiterTakerInPause`: übernehmende Person in Pause → Satz „In der Pause beginnt keine Arbeit“, Schlüssel bleibt.
+  - `TestTerminalWeiterTakerOwnRunningEnds`: übernehmende Person mit eigener laufender Zeit → endet, Code `start_zeit` bzw. `wechsel*`.
+  - `TestTerminalWeiterExpired`: `Until` in die Vergangenheit setzen (`UPDATE app_settings SET value = …`), `GET /terminal/zeit?fragment=status` → Status `pending`, Verlauf „Niemand hat übernommen“, Schlüssel weg. Ein zweiter Abruf schreibt keinen zweiten Verlauf.
+  - `TestTerminalWeiterWrongJti`: falsche `jti` → 409 „abgelaufen oder schon beantwortet“, nichts geändert.
+  - `TestTerminalWarteTasteUnchanged`: `POST /terminal/vorgaenge/warten` verhält sich wie vorher (Status `pending`, Verlauftext „Am Terminal auf „wartet“ gesetzt (geht noch weiter)“).
+  - `TestTerminalGehenFitGap` (`:184`) anpassen: Codes bleiben `gehen_kurz`/`gehen_ohne`; bei Arbeit an der Anlage keine Nachfrage.
+- [ ] **Step 2: rot**
+  `PDH_TEST_DSN=… go test -tags integration ./internal/web -run 'TestTerminalGehen|TestTerminalPause|TestTerminalWeiter|TestTerminalWarteTaste|TestZeitAsk' -count=1` – alle neuen Tests rot, `TestTerminalWarteTasteUnchanged` grün.
+- [ ] **Step 3: Bau** in dieser Reihenfolge: `vorgSetWaiting` auslagern → `zeitRunningVorg` → `zeitBook` → `zeitAsk*` und `zeitMayWait` → `TerminalZeitWeiter` und Route → Vorlage → `terminal.js`. Sperren: in `zeitBook` nur `timecheck.Lock(p.ID)`. Status und Verlauf erst **nach** dem Commit, ohne Personensperre. `TerminalZeitWeiter` sperrt nur über `zeitWorkStart` die übernehmende Person. Keine Stelle hält zwei Personensperren.
+- [ ] **Step 4: grün**
+  `go vet ./...`; `go test ./internal/web -run 'TestZeitAsk' -count=1`; `PDH_TEST_DSN=… go test -tags integration ./internal/web -run 'Terminal|Attendance' -count=1`; `go test ./...`.
+- [ ] **Step 5: Commit** – `Zeit 1: Gehen und Pause beenden die laufende Zeit, Nachfrage „Macht jemand weiter?“ (7a)`
+
+---
+
+### Aufgabe 7b: Korrektur einer Zeitbuchung wird in die freie Lücke eingepasst
+
+**Files:**
+- Modify: `internal/core/timecheck/timecheck.go` – neuer Modus nach `FitGap` (`:36`)
+- Modify: `internal/core/timecheck/gap.go` – `longestGap`, `fitEdit`
+- Modify: `internal/core/timecheck/writer.go` – `Create` (`:90-104`) und `Change` (`:192-208`) kennen den neuen Modus
+- Modify: `internal/core/timecheck/busy.go` – `msgNoGap`
+- Modify: `internal/web/time_write.go` – `timeSpanText`, `timeFitNote`
+- Modify: `internal/web/handler.go` – `TimeEditWeb` (`:5151`, `:5178`, `:5187`)
+- Modify: `internal/web/attendance.go` – `attWorkChange` (`:949`, `:999`), `attNotices` (`:222`), `attBackFit`, Anzeige in `AttendancePage` (`:457`)
+- Modify: `web/i18n/en.json`, `mk.json`, `ro.json`, `tr.json` – nur anhängen
+- Tests: `internal/core/timecheck/gap_test.go`, `writer_integration_test.go`, `internal/web/time_write_test.go`, `terminal_zeit_timecheck_integration_test.go` (`TestAttendanceWorkEditOverlap` `:222` anpassen), `time_write_integration_test.go`
+
+**Interfaces:**
+
+Consumes:
+- `type Mode int`, `Strict`, `FitGap` – `timecheck.go:32-37`; `Opts{Mode, StopRunning, ActorID, Confirm, Reason}` `:49`; `Result{ID, StartedAt, EndedAt, Minutes, Shortened, Skipped, Running, Stopped}` `:80`
+- `func latestGap(ws, we time.Time, busy []busyIv) (gs, ge time.Time, ok bool)` – `gap.go:12` (als Vorbild, bleibt)
+- `func readBusy(ctx context.Context, q Querier, userID, excludeID string, s time.Time, e *time.Time, skipRunning bool) ([]busyIv, error)` – `busy.go:54`; `busyIv{Start, End, Kind}`, `farFuture` `busy.go:22-28`
+- `func overlapText(ctx context.Context, q Querier, userID, actorID string, b busyIv) (string, error)` – `busy.go:144`
+- `func (w *Writer) Change(ctx context.Context, tx pgx.Tx, id, owner string, c Change, o Opts) (Result, error)` – `writer.go:162` (früher Ausstieg bei gleichen Zeiten `:181` bleibt)
+- `func (w *Writer) Create(ctx context.Context, tx pgx.Tx, e Entry, o Opts) (Result, error)` – `writer.go:80`
+- `func timeOptsFromForm(r *http.Request, actor string) timecheck.Opts` – `time_write.go:157`; `func setNoticeHead(w http.ResponseWriter, msg string)` – `:148`; `func (h *Handler) timeFail(r *http.Request, err error) (int, string)` – `:75`
+- `func shortWeekday(lang string, wd time.Weekday) string` – `i18n.go:246`; `func tr(lang, s string, args ...any) string` – `i18n.go:83`; `workLocation`
+- `func attBack(w http.ResponseWriter, r *http.Request, code string)` – `attendance.go:529`; `func (h *Handler) attFail(w, r, msg string)` – `:636`
+- `timeArchivedHistory(ctx, tx, cur, "geändert", timeCurText(cur), timeEntryText(in.StartedAt, in.EndedAt), reason, u.ID)` – Aufruf `handler.go:5178`
+
+Produces:
+- `timecheck.FitEdit Mode`: dritter Wert nach `FitGap` (`iota`). Kommentar: „von der Person korrigierte Zeit: in die längste freie Strecke des gewünschten Bereichs einpassen, nichts frei → *database.Refusal“.
+- `func longestGap(ws, we time.Time, busy []busyIv) (gs, ge time.Time, ok bool)` – längste zusammenhängende freie Strecke in `[ws, we)`, bei gleicher Länge die späteste. Mindestlänge 1 Minute bzw. die gewünschte Länge, wenn kürzer (wie `latestGap`). **[F4]**: Antwortet der Anwender „späteste“, ruft `fitEdit` stattdessen `latestGap`. Nur die Ablehnung ohne Lücke bleibt neu.
+- `func fitEdit(ctx context.Context, q Querier, userID, actorID, excludeID string, s time.Time, e *time.Time) (gs time.Time, ge *time.Time, shortened bool, err error)`:
+  - geschlossen: `longestGap`; ohne Lücke `&database.Refusal{Msg: msgNoGap + " " + overlapText(erste Belegung)}`;
+  - laufend (`e == nil`): Belegungen in `[s, jetzt)`. Ist eine davon laufend (`End == farFuture`, also andere laufende Zeit oder Terminal-Arbeit), gibt es dieselbe Ablehnung. Sonst beginnt die Zeit nach dem spätesten Ende, wenn bis jetzt mindestens 1 Minute frei bleibt, sonst Ablehnung.
+- `const msgNoGap = "Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht."` (`busy.go`)
+- `Change` mit `FitEdit`: gleiche Zeiten wie gespeichert → früher Ausstieg wie bisher. Sonst `fitEdit` mit `excludeID = id`, dann `update`. `Result.Shortened` = eingepasst, `StartedAt/EndedAt` = gebucht.
+- `Create` mit `FitEdit`: wie `Change`, ohne `excludeID` (für vergessene Arbeit in `attWorkChange` `:964`, `:978`).
+- `func timeSpanText(lang string, s time.Time, e *time.Time) string` (`time_write.go`):
+  - am selben Tag „Sa 05.12. 08:00–11:00“;
+  - über Tage „Fr 04.12. 22:00 – Sa 05.12. 06:00“;
+  - laufend „ab Sa 05.12. 08:00“ (Text `tr(lang, "ab %s", …)`).
+- `func timeFitNote(lang string, res timecheck.Result) string`: bei `res.Shortened` `tr(lang, "Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.", timeSpanText(lang, res.StartedAt, res.EndedAt))`, sonst `""`.
+- `TimeEditWeb`:
+  - `Change(…, opts)` mit `opts := timeOptsFromForm(r, u.ID); opts.Mode = timecheck.FitEdit`;
+  - Archiv-Verlauf mit `timeEntryText(res.StartedAt, res.EndedAt)`;
+  - Antwort `setNoticeHead(w, timeFitNote(h.requestLang(r), res))`. Der Baustein bleibt „Gespeichert“, bei Einpassen „Gespeichert – eingepasst: <Strecke>“.
+  - Ohne Lücke: Ablehnung wie bisher über `timeFail` (409, unter htmx 200 + `X-PDH-Error`).
+- `attWorkChange`:
+  - `opts := timecheck.Opts{Mode: timecheck.FitEdit, ActorID: by}` (`:949`);
+  - die Sitzungsprüfung `:935-942` bleibt (Festlegung 8);
+  - ist das Ergebnis eingepasst: `attBackFit(w, r, res.StartedAt, *res.EndedAt)` statt `attBack(w, r, "ok")`;
+  - Verlauf `newT` nennt die Sitzungszeiten wie bisher, der Verlauf der Zeitbuchung schreibt `afterWrite`.
+- `func attBackFit(w http.ResponseWriter, r *http.Request, s, e time.Time)` – wie `attBack`, mit `n=fit&fs=<Unix>&fe=<Unix>`.
+- `attNotices["fit"] = "Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s."`. `AttendancePage` (`:457`) füllt `%s` aus `fs`/`fe` über `timeSpanText`, ungültige Werte → Satz von `"ok"`.
+- i18n (en/mk/ro/tr anhängen, Wortlaut deutsch als Schlüssel):
+  - „Die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.“
+  - „Keine freie Lücke – im gewünschten Zeitraum ist schon alles gebucht.“ (für die Anzeige über `errText`, falls dort übersetzt wird)
+  - „ab %s“
+  - „Gespeichert – die Zeit wurde in die freie Lücke eingepasst: gebucht ist %s.“
+
+  **Offene Stelle:** Ob `attNotices` und `timeFail` heute übersetzen, beim Bau prüfen und sonst nur anhängen, nicht umbauen.
+
+- [ ] **Step 1: Tests schreiben**
+  - `TestLongestGap` (`gap_test.go`, mit `gm`/`gbusy` `:11-13`):
+    - Bereich 0–240, belegt 180–195 → 0–180;
+    - belegt 30–90 und 120–210 in 0–240 → freie Strecken 0–30, 90–120 und 210–240 sind gleich lang (30) → die späteste, 210–240;
+    - belegt 60–120 in 0–240 → 120–240 (120 min) statt 0–60;
+    - ganz belegt → `ok=false`;
+    - 30 s frei → `ok=false`;
+    - gewünschte Länge 0,5 min frei → ok.
+  - `TestFitEditChange` (`writer_integration_test.go`): Buchung A 10:00–11:30, Buchung B 08:00–09:00 auf 08:00–12:00 ändern.
+    - Freie Strecken sind 08:00–10:00 (120 min) und 11:30–12:00 (30 min); erwartet die längste, **08:00–10:00**.
+    - `Shortened == true`; Zeile in der Datenbank 08:00–10:00.
+  - `TestFitEditNoGap`: B auf 10:00–11:30 (= A) → `*database.Refusal` mit Präfix `msgNoGap` und „Buchung von“, Zeile unverändert.
+  - `TestFitEditUnchanged`: gleiche Zeiten trotz Überschneidung (Altbestand) → kein Fehler, nichts geändert (früher Ausstieg).
+  - `TestFitEditRunning`: laufende Zeile ab 08:00, abgeschlossene Buchung 09:00–09:30 → Beginn 09:30. Mit einer laufenden Terminal-Arbeit der Person → Ablehnung.
+  - `TestFitGapUnchanged`: vorhandene Tests `TestLatestGap*` und die FitGap-Tests im Writer bleiben unverändert grün (kein Umbau an `FitGap`).
+  - `TestTimeSpanText` (`time_write_test.go`): gleicher Tag, über Mitternacht, laufend; Wochentag nach Sprache (`de`, `en`).
+  - `TestTimeEditWebFits` (`time_write_integration_test.go`): Überschneidung → 200, Kopfzeile `X-PDH-Notice` (entschlüsselt) enthält „eingepasst: gebucht ist“ und die erwartete Strecke, Datenbank eingepasst.
+  - `TestTimeEditWebNoGap`: ganz belegt, mit `HX-Request: true` → 200 mit `X-PDH-Error` und Satz mit „Keine freie Lücke“, ohne `HX-Request` 409. Nichts geändert, kein `pdh_time_hard_rules` im Text.
+  - `TestTimeEditWebArchivedHistoryFitted`: archivierter Vorgang, Person darf → Verlauf nennt die eingepassten Zeiten, nicht die eingegebenen.
+  - `TestAttendanceWorkEditOverlap` (`:222`) umschreiben:
+    - Fall 1 (`:238`, gewünscht −4:30 bis −3:00 gegen Handbuchung −5:00 bis −4:00) → 303 mit `n=fit`, Zeitbuchung −4:00 bis −3:00 (60 min), Sitzung −4:30 bis −3:00.
+    - Neuer Fall „ganz belegt“ (gewünscht −5:00 bis −4:00) → 422, Text „Keine freie Lücke“, nichts geändert, kein Verlauf.
+    - Fall vergessene Arbeit (`:262-268`) entsprechend: eingepasst statt abgelehnt.
+  - `TestAttendanceWorkEditAfterShortened`: Arbeit gekürzt gebucht (wie `TestTerminalStopFitGap`), Korrektur mit **unveränderten** Sitzungszeiten und Grund → 303 (`n=fit` oder `n=ok`), keine Ablehnung. Das war Ledger Task 6 Minor 2/6.
+  - `TestAttendanceFitNotice`: `GET /attendance?n=fit&fs=…&fe=…` zeigt den Satz mit Strecke. Ungültige `fs` → Satz von `ok`.
+- [ ] **Step 2: rot** – `go test ./internal/core/timecheck ./internal/web -run 'LongestGap|TimeSpanText' -count=1`; `PDH_TEST_DSN=… go test -tags integration ./internal/core/timecheck ./internal/web -run 'FitEdit|TimeEditWeb|AttendanceWorkEdit|AttendanceFit' -count=1`
+- [ ] **Step 3: Bau** – `timecheck` zuerst (Modus, `longestGap`, `fitEdit`, `Create`/`Change`), dann `time_write.go`, `TimeEditWeb`, `attWorkChange`, `AttendancePage`, i18n. `FitGap`, `Stop`, `StopRunning`, `workStopTx`, Board und „Manuell erfassen“ bleiben unberührt.
+- [ ] **Step 4: grün** – `go vet ./...`; die Befehle aus Step 2; `PDH_TEST_DSN=… go test -tags integration ./internal/core/timecheck ./internal/web -run 'Time|Attendance|Terminal' -count=1`; `go test ./...`
+- [ ] **Step 5: Commit** – `Zeit 1: Korrektur einer Zeitbuchung passt sie in die freie Lücke ein (7b)`
+
+---
+
+### Review Focus (7a/7b)
+
+1. Sperrreihenfolge: Hält irgendein Weg eine Personensperre und sperrt danach einen Vorgang, Auftrag oder Plan, oder sperrt zwei Personen unsortiert? Erwartet: nein. Der Status wird nach dem Commit gesetzt, die Übernahme sperrt nur die übernehmende Person.
+2. Nachfrage genau einmal: Ablauf, „Nein“ und „Übernehmen“ wirken auch bei zwei Servern und doppeltem Absenden nur einmal (bedingtes `DELETE … WHERE value = $2`, `jti`). Abgelaufen schreibt genau einen Verlauf.
+3. Rechte: Die übernehmende Person nur mit `vorgCan(EditPerm)` am Vorgang im Anlagenbaum. „Wartet“ nur nach `zeitMayWait` für die **gehende** Person, nie mit den Rechten der gerade angemeldeten Karte.
+4. `FitEdit` verändert `FitGap` nicht (Board, Terminal-Arbeit, `Stop` buchen weiter die späteste Lücke). Ohne Lücke kommt ein Satz statt `Skipped`. Nie der Wortlaut der Datenbank.
+5. Vorlage und Skript: Fenster in Fiori/Fluent, hell/dunkel, 320–1366 px. Jeder Kartenwechsel lädt bei offenem Fenster neu. Die Inaktivität verliert keine Buchung. Am Spiegel kommt 409 statt einer halben Übergabe.
+
+---
+
+### Für Aufgabe 9 (Handbuch, CHANGELOG)
+
+**Handbuch** (`web/templates/help.gohtml`):
+- Kapitel `terminal` (ab `:1238`), Abschnitt „Zeiterfassung am Terminal“ (`:1292-1294`):
+  - neuer `.hb-howto` „Gehen, wenn noch eine Arbeit läuft“ mit den Schritten aus Entwurf 13.2 (sofort gebucht, „Macht jemand weiter?“, Nein → wartet, Karte vorhalten → Übernehmen, 5 Minuten);
+  - Satz zur Pause nach der Antwort auf F2;
+  - den Satz streichen bzw. ändern, nach dem beim Gehen nur die Arbeit am Terminal endet.
+- Kapitel `terminal`, „Anwesenheit & Arbeitszeit in PDH“ (`:1295-1296`): Korrektur wird eingepasst. Die Arbeitszeit selbst bleibt wie eingegeben, nur die Zeitbuchung rückt in die freie Strecke. Ohne Lücke kommt eine Meldung.
+- Kapitel `time` (`:1852`): `.hb-howto` „Eine Zeit korrigieren“: längste freie Strecke, Hinweis mit der gebuchten Strecke, keine Lücke → Meldung. „Manuell erfassen“ lehnt eine Überschneidung weiter ab.
+- Skizze in `widgets/help_figures.gohtml` nur, wenn es eine Skizze der Zeit-Seite am Terminal gibt (beim Bau prüfen). Sonst keine.
+
+**CHANGELOG** (unter der Version des Pakets):
+- `### Geändert`:
+  - „Gehen und Pause Beginn am Terminal beenden jetzt auch eine laufende Zeit der Zeiterfassung.“
+  - „Läuft dabei noch eine Arbeit an einem Vorgang, fragt das Terminal „Macht jemand weiter?“ – eine andere Person übernimmt mit ihrer Karte, sonst geht der Vorgang auf „Wartet“.“
+  - „Wer eine Zeitbuchung korrigiert, die sich mit einer anderen überschneidet, bekommt sie in die freie Lücke eingepasst; die Meldung nennt die gebuchte Strecke.“
+- `### Behoben`:
+  - „Eine am Terminal gekürzt gebuchte Arbeit lässt sich unter „Anwesenheit & Arbeitszeit“ wieder korrigieren.“
+
+**AGENTS.md / Ledger:** offene Fragen F1–F5 mit Antwort eintragen. Den Hinweis an „Rundgang pausieren“ eintragen: dessen Entwurf, Zeile 204–205, sagt „Pause stoppt die Uhr nicht“, das ist überholt.
+
+### Aufgabe 8a: Umhängen von Vorgängen sperrt die Personen
+
+**Files:**
+- Modify: `internal/core/recmove/recmove.go` (um `:1022`), `internal/core/recmove/tables.go` (`:73-74`) – vor dem Umhängen von `time_entries` und `work_sessions` die betroffenen Personen sperren
+- Modify: `internal/web/time_single_writer_test.go` – `recmove` aus der Liste der bekannten Schreibstellen ohne Personensperre nehmen
+- Test: `internal/core/recmove/recmove_lock_integration_test.go` (neu, Tag `integration`)
+
+**Interfaces:**
+- Consumes: `func Lock(ctx context.Context, tx pgx.Tx, userID string) error` – `internal/core/timecheck/lock.go:23`
+- Produces: keine neue Schnittstelle. Reihenfolge der Sperren überall gleich: zuerst die Personen (aufsteigend nach Kennung, jede einmal), dann die Zeilen – wie `attWorkChange` (`internal/web/attendance.go:843`).
+
+- [ ] **Step 1: Failing test** – `TestRecmoveLocksPeople`: Zwei Personen haben Zeitbuchungen und eine laufende Sitzung am Vorgang. Eine zweite Transaktion hält `timecheck.Lock` einer der Personen; das Umhängen wartet, bis sie endet (mit Zeitlimit nachgewiesen), und läuft danach durch. `TestRecmoveLockOrder`: Umhängen und `attWorkChange` derselben Person gleichzeitig, 20 Durchläufe – kein Abbruch mit 40P01.
+- [ ] **Step 2:** Tests laufen lassen → FAIL (das Umhängen wartet nicht).
+- [ ] **Step 3:** Personen der betroffenen Zeilen lesen (`SELECT DISTINCT user_id … ORDER BY user_id`), je Person `timecheck.Lock`, erst danach umhängen. Keine Änderung an dem, was umgehängt wird.
+- [ ] **Step 4:** → PASS; `TestWorkSessionsWriteSites` und `TestTimeEntriesSingleWriter` grün mit der gekürzten Ausnahmeliste.
+- [ ] **Step 5:** Commit `Zeit 1: Umhängen von Vorgängen sperrt die Personen`.
+
+---
+
 ### Aufgabe 9: Handbuch, Übersetzungen, Version, Abschluss
 
 **Files:**
