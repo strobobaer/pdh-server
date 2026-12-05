@@ -2,10 +2,15 @@ package maintenance
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // ── Checklisten (Vorlagen) ───────────────────────────────────
@@ -234,7 +239,9 @@ func dueChecklists(ctx context.Context, q rowsQuerier, planID string, due time.T
 // AddTemplateSteps haengt die Punkte einer Checkliste an einen Auftrag an
 // (z. B. Auftrag ohne Plan, oder zusaetzliche Liste vor Ort). Unter LockTask:
 // Zwei gleichzeitige Aufrufe ergeben die Liste genau einmal, der zweite meldet
-// „schon am Auftrag“ (nie die Verletzung des eindeutigen Index).
+// „schon am Auftrag“ (nie die Verletzung des eindeutigen Index). Ein Plan-Auftrag wird unter derselben
+// Sperre zuerst abgeglichen: Das Ansehen legt keine Punkte an (StepsView) – steht die Checkliste
+// (fällig) im Plan, ist sie damit „schon am Auftrag“, auch wenn ihn noch niemand bearbeitet hat.
 func (r *Repository) AddTemplateSteps(ctx context.Context, taskID, templateID string) (int, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -244,12 +251,19 @@ func (r *Repository) AddTemplateSteps(ctx context.Context, taskID, templateID st
 	if err := LockTask(ctx, tx, taskID); err != nil {
 		return 0, err
 	}
+	if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
+		return 0, err
+	}
 	var already bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE task_id=$1::uuid AND template_id=$2::uuid)`,
 		taskID, templateID).Scan(&already); err != nil {
 		return 0, err
 	}
 	if already {
+		// der Abgleich bleibt (er hätte beim nächsten Speichern ohnehin stattgefunden)
+		if err := tx.Commit(ctx); err != nil {
+			return 0, err
+		}
 		return 0, inputErr("Diese Checkliste ist schon am Auftrag")
 	}
 	var base int
@@ -284,9 +298,14 @@ func (r *Repository) RemoveTemplateSteps(ctx context.Context, taskID, templateID
 	return err
 }
 
-// Steps: Schritte eines Auftrags mit Ergebnissen und Bildern.
+// Steps: gespeicherte Schritte eines Auftrags mit Ergebnissen und Bildern (ohne Abgleich – Protokoll,
+// Archiv, Antwort nach dem Speichern). Zum Ansehen eines offenen Auftrags StepsView.
 func (r *Repository) Steps(ctx context.Context, taskID string) ([]*TaskStep, error) {
-	rows, err := r.db.Query(ctx, `SELECT s.id::text, s.task_id::text, COALESCE(s.plan_checklist_id::text,''), COALESCE(s.template_id::text,''),
+	return r.stepsQ(ctx, r.db, taskID)
+}
+
+func (r *Repository) stepsQ(ctx context.Context, q rowsQuerier, taskID string) ([]*TaskStep, error) {
+	rows, err := q.Query(ctx, `SELECT s.id::text, s.task_id::text, COALESCE(s.plan_checklist_id::text,''), COALESCE(s.template_id::text,''),
 			COALESCE(s.template_item_id::text,''), s.checklist_name, COALESCE(s.station_infra_id::text,''), s.station_name, s.sort_order, s.label, s.description, s.item_type, s.required,
 			s.unit, s.target_value::float8, s.min_value::float8, s.max_value::float8, s.value, s.done, s.in_range, s.checked_at,
 			COALESCE(TRIM(u.first_name||' '||u.last_name),'')
@@ -315,11 +334,11 @@ func (r *Repository) Steps(ctx context.Context, taskID string) ([]*TaskStep, err
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	refs, err := r.images(ctx, RefChecklistItemImage, itemIDs)
+	refs, err := imagesQ(ctx, q, RefChecklistItemImage, itemIDs)
 	if err != nil {
 		return nil, err
 	}
-	docs, err := r.images(ctx, RefChecklistResultImage, stepIDs)
+	docs, err := imagesQ(ctx, q, RefChecklistResultImage, stepIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -330,14 +349,249 @@ func (r *Repository) Steps(ctx context.Context, taskID string) ([]*TaskStep, err
 	return out, nil
 }
 
+// ── Ansehen ohne Schreiben, Vorschau-Kennungen ───────────────
+
+// ErrStepNotFound: Kennung gehört zu keinem Punkt dieses Auftrags (→ 404).
+var ErrStepNotFound = inputErr("Punkt nicht gefunden")
+
+// ErrStepGone: Die Vorschau-Kennung zeigt auf einen Punkt, den es nach dem Abgleich nicht mehr gibt
+// (z. B. aus der Vorlage entfernt) – das Gerät muss neu laden (→ 409).
+var ErrStepGone = errors.New("Die Checkliste wurde inzwischen geändert – bitte neu laden.")
+
+// uuidRe: Kennung in der üblichen Schreibweise (8-4-4-4-12 Hex).
+var uuidRe = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// StepRef: Vorschau-Kennung eines Punkts, der noch nicht angelegt ist: "<plan_checklist_id>.<template_item_id>".
+func StepRef(planChecklistID, templateItemID string) string {
+	return strings.ToLower(planChecklistID) + "." + strings.ToLower(templateItemID)
+}
+
+// ParseStepRef zerlegt eine Vorschau-Kennung (beide Teile UUID, sonst ok=false).
+func ParseStepRef(ref string) (planChecklistID, templateItemID string, ok bool) {
+	a, b, cut := strings.Cut(ref, ".")
+	if !cut || !uuidRe.MatchString(a) || !uuidRe.MatchString(b) {
+		return "", "", false
+	}
+	return strings.ToLower(a), strings.ToLower(b), true
+}
+
+// StepsView: wie der Auftrag jetzt aussieht – ohne zu schreiben (geht auch am Spiegel, der nur lesen darf).
+// Ist nichts abzugleichen (etwas erfasst, ohne Plan, abgeschlossen, schon abgeglichen): die gespeicherten
+// Punkte. Sonst rechnet die Ansicht den Abgleich nach (wantedSteps, dieselben Bausteine wie EnsureStepsTx):
+// vorhandene Punkte behalten ihre Kennung, fehlende tragen ihre Vorschau-Kennung (StepRef), bis jemand den
+// ersten Punkt speichert. Zusatz-Checklisten stehen gespeichert dahinter.
+func (r *Repository) StepsView(ctx context.Context, taskID string) ([]*TaskStep, error) {
+	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+	st, err := wantedSteps(ctx, tx, taskID, false)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := r.stepsQ(ctx, tx, taskID)
+	if err != nil || !st.work() {
+		return stored, err
+	}
+	out := stored
+	if st.adopt {
+		drop, move, err := adoptPlan(ctx, tx, st.args)
+		if err != nil {
+			return nil, err
+		}
+		kept := out[:0:0]
+		for _, s := range out {
+			if drop[s.ID] {
+				continue
+			}
+			if m, ok := move[s.ID]; ok {
+				s.PlanChecklistID, s.SortOrder = m.pcl, m.so
+			}
+			kept = append(kept, s)
+		}
+		out = kept
+	}
+	if !st.touched {
+		if out, err = applyWanted(ctx, tx, taskID, out, st); err != nil {
+			return nil, err
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].SortOrder != out[j].SortOrder {
+			return out[i].SortOrder < out[j].SortOrder
+		}
+		return out[i].Label < out[j].Label
+	})
+	return out, nil
+}
+
+// applyWanted: EnsureStepsTx ab „entfallen“ für einen unberührten Auftrag, nur im Speicher.
+func applyWanted(ctx context.Context, q rowsQuerier, taskID string, rows []*TaskStep, st syncState) ([]*TaskStep, error) {
+	wants, err := wantList(ctx, q, st.args)
+	if err != nil {
+		return nil, err
+	}
+	key := func(pcl, item string) string { return strings.ToLower(pcl) + "." + strings.ToLower(item) }
+	byKey := map[string]*wantRow{}
+	for i := range wants {
+		byKey[key(wants[i].pcl, wants[i].item)] = &wants[i]
+	}
+	have := map[string]bool{}
+	out := make([]*TaskStep, 0, len(rows)+len(wants))
+	for _, s := range rows {
+		if s.PlanChecklistID != "" {
+			w := byKey[key(s.PlanChecklistID, s.TemplateItemID)]
+			if w == nil {
+				continue // entfallen
+			}
+			have[key(w.pcl, w.item)] = true
+			setWanted(s, w)
+		}
+		out = append(out, s)
+	}
+	newItems := []string{}
+	var added []*TaskStep
+	for i := range wants {
+		w := &wants[i]
+		if have[key(w.pcl, w.item)] {
+			continue
+		}
+		s := &TaskStep{ID: StepRef(w.pcl, w.item), TaskID: taskID, PlanChecklistID: w.pcl, TemplateID: w.tpl,
+			TemplateItemID: w.item, DocImages: []ChecklistImage{}}
+		setWanted(s, w)
+		added = append(added, s)
+		newItems = append(newItems, w.item)
+	}
+	refs, err := imagesQ(ctx, q, RefChecklistItemImage, newItems)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range added {
+		s.RefImages = nonNil(refs[s.TemplateItemID])
+	}
+	out = append(out, added...)
+	// Zusatz-Checklisten rücken blockweise hinter den letzten Plan-Block (wie EnsureStepsTx)
+	b, first := 0, true
+	for _, s := range out {
+		if s.PlanChecklistID == "" && (first || s.SortOrder < b) {
+			b, first = s.SortOrder, false
+		}
+	}
+	if b = b / 1000 * 1000; !first && b < (st.lists+1)*1000 {
+		for _, s := range out {
+			if s.PlanChecklistID == "" {
+				s.SortOrder += (st.lists+1)*1000 - b
+			}
+		}
+	}
+	return out, nil
+}
+
+// setWanted: Inhalt des Soll-Punkts übernehmen (wie ON CONFLICT DO UPDATE im Abgleich).
+func setWanted(s *TaskStep, w *wantRow) {
+	s.SortOrder, s.Label, s.Description, s.ItemType, s.Required, s.Unit = w.so, w.label, w.description, w.itype, w.required, w.unit
+	s.TargetValue, s.MinValue, s.MaxValue = w.target, w.min, w.max
+	s.ChecklistName, s.StationInfraID, s.StationName = w.cname, w.infra, w.iname
+}
+
+// ResolveStepTx: aus Kennung oder Vorschau-Kennung die gespeicherte Kennung eines Punkts dieses Auftrags.
+// Nimmt LockTask und gleicht zuerst ab (EnsureStepsTx), damit eine Vorschau-Kennung ihre Zeile findet –
+// zwei Geräte mit derselben Vorschau-Kennung treffen dieselbe Zeile. Eine weggefallene Kennung findet ihren
+// Nachfolger über app_id_aliases (nur, wenn der zu diesem Auftrag gehört).
+// Fehler: ErrStepNotFound (unbekannt, fremd, kaputt), ErrStepGone (Punkt nach dem Abgleich nicht mehr da).
+func (r *Repository) ResolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref string) (string, error) {
+	id, _, err := r.resolveStepTx(ctx, tx, taskID, ref)
+	return id, err
+}
+
+// resolveStepTx: wie ResolveStepTx; viaAlias meldet, dass die Kennung über einen Alias aufgelöst wurde
+// (für die Versionsprüfung beim Speichern, Aufgabe 4).
+func (r *Repository) resolveStepTx(ctx context.Context, tx pgx.Tx, taskID, ref string) (id string, viaAlias bool, err error) {
+	ref = strings.TrimSpace(ref)
+	pcl, item, isRef := ParseStepRef(ref)
+	if !isRef && !uuidRe.MatchString(ref) {
+		return "", false, ErrStepNotFound
+	}
+	if err := LockTask(ctx, tx, taskID); err != nil {
+		return "", false, err
+	}
+	if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
+		return "", false, err
+	}
+	if isRef {
+		err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_task_steps
+			WHERE task_id = $1::uuid AND plan_checklist_id = $2::uuid AND template_item_id = $3::uuid`, taskID, pcl, item).Scan(&id)
+		if err == nil {
+			return id, false, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return "", false, err
+		}
+		// Gehört die Vorschau-Kennung zum Plan dieses Auftrags (Checkliste und deren Punkt)? Dann ist der
+		// Punkt inzwischen weggefallen – sonst ist sie fremd.
+		var ours bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_plan_checklists pc
+				JOIN maintenance_tasks t ON t.plan_id = pc.plan_id
+				JOIN maintenance_checklist_template_items i ON i.template_id = pc.template_id
+				WHERE t.id = $1::uuid AND pc.id = $2::uuid AND i.id = $3::uuid)`, taskID, pcl, item).Scan(&ours); err != nil {
+			return "", false, err
+		}
+		if ours {
+			return "", false, ErrStepGone
+		}
+		return "", false, ErrStepNotFound
+	}
+	err = tx.QueryRow(ctx, `SELECT id::text FROM maintenance_task_steps WHERE id = $1::uuid AND task_id = $2::uuid`, ref, taskID).Scan(&id)
+	if err == nil {
+		return id, false, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return "", false, err
+	}
+	// weggefallene Kennung (Abgleich, Migration 260): Alias auf einen Punkt dieses Auftrags
+	err = tx.QueryRow(ctx, `SELECT s.id::text FROM app_id_aliases a
+			JOIN maintenance_task_steps s ON s.id = a.target_id AND s.task_id = $2::uuid
+		WHERE a.id = $1::uuid AND a.target_type = 'maintenance_step'
+		  AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE id = $1::uuid)`, ref, taskID).Scan(&id)
+	if err == nil {
+		return id, true, nil
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, ErrStepNotFound
+	}
+	return "", false, err
+}
+
+// ResolveStep: ResolveStepTx in eigener Transaktion (der Abgleich wird dabei gespeichert).
+func (r *Repository) ResolveStep(ctx context.Context, taskID, ref string) (string, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+	id, err := r.ResolveStepTx(ctx, tx, taskID, ref)
+	if err != nil {
+		return "", err
+	}
+	return id, tx.Commit(ctx)
+}
+
 // SaveStep: Wert eines Schritts speichern (Zahl pruefen, Min/Max bewerten).
-// Leerer Wert / nicht abgehakt setzt den Schritt zurueck.
+// Leerer Wert / nicht abgehakt setzt den Schritt zurueck. stepID ist eine gespeicherte Kennung
+// (Vorschau-Kennungen löst Service.SaveStep vorher über ResolveStep auf).
 func (r *Repository) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {
+	if !uuidRe.MatchString(stepID) {
+		return nil, ErrStepNotFound
+	}
 	var typ string
 	var min, max *float64
 	if err := r.db.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8 FROM maintenance_task_steps
 		WHERE id=$1::uuid AND task_id=$2::uuid`, stepID, taskID).Scan(&typ, &min, &max); err != nil {
-		return nil, inputErr("Punkt nicht gefunden")
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrStepNotFound
+		}
+		return nil, err
 	}
 	value = strings.TrimSpace(value)
 	if len([]rune(value)) > 4000 {
@@ -368,11 +622,11 @@ func (r *Repository) SaveStep(ctx context.Context, taskID, stepID, value string,
 		return nil, err
 	}
 	for _, s := range steps {
-		if s.ID == stepID {
+		if strings.EqualFold(s.ID, stepID) {
 			return s, nil
 		}
 	}
-	return nil, inputErr("Punkt nicht gefunden")
+	return nil, ErrStepNotFound
 }
 
 // MissingRequired: Bezeichnungen der noch offenen Pflichtpunkte.
@@ -448,11 +702,15 @@ func MeasureInRange(value string, min, max *float64) *bool {
 
 // images liefert die Bilder je ref_id (aelteste zuerst).
 func (r *Repository) images(ctx context.Context, refType string, refIDs []string) (map[string][]ChecklistImage, error) {
+	return imagesQ(ctx, r.db, refType, refIDs)
+}
+
+func imagesQ(ctx context.Context, q rowsQuerier, refType string, refIDs []string) (map[string][]ChecklistImage, error) {
 	out := map[string][]ChecklistImage{}
 	if len(refIDs) == 0 {
 		return out, nil
 	}
-	rows, err := r.db.Query(ctx, `SELECT id::text, ref_id::text, filepath, filename FROM attachments
+	rows, err := q.Query(ctx, `SELECT id::text, ref_id::text, filepath, filename FROM attachments
 		WHERE ref_type=$1 AND ref_id::text = ANY($2) AND lower(mimetype) LIKE 'image/%' ORDER BY created_at`, refType, refIDs)
 	if err != nil {
 		return nil, err

@@ -155,9 +155,9 @@ func (s syncState) work() bool {
 	return s.open && (s.adopt || (!s.touched && s.sync))
 }
 
-// readSyncState liest den Stand des Auftrags. lock: die Auftragszeile mit FOR KEY SHARE halten,
+// wantedSteps liest den Stand des Auftrags. lock: die Auftragszeile mit FOR KEY SHARE halten,
 // sonst nur Leseabfragen (geht auch am Spiegel, der nur lesen darf).
-func readSyncState(ctx context.Context, tx pgx.Tx, taskID string, lock bool) (syncState, error) {
+func wantedSteps(ctx context.Context, tx pgx.Tx, taskID string, lock bool) (syncState, error) {
 	var st syncState
 	var planID *string
 	var due time.Time
@@ -229,12 +229,12 @@ func readSyncState(ctx context.Context, tx pgx.Tx, taskID string, lock bool) (sy
 // Der Aufrufer hält LockTask in tx. Der Abgleich ändert weder version noch updated_by – er ist kein
 // Speichern eines Werts.
 func (r *Repository) EnsureStepsTx(ctx context.Context, tx pgx.Tx, taskID string) error {
-	st, err := readSyncState(ctx, tx, taskID, false)
+	st, err := wantedSteps(ctx, tx, taskID, false)
 	if err != nil || !st.work() {
 		return err
 	}
 	// es gibt etwas zu tun: Auftrag halten und unter dieser Sperre neu lesen
-	if st, err = readSyncState(ctx, tx, taskID, true); err != nil || !st.work() {
+	if st, err = wantedSteps(ctx, tx, taskID, true); err != nil || !st.work() {
 		return err
 	}
 	if st.adopt {
@@ -290,28 +290,122 @@ func (r *Repository) EnsureStepsTx(ctx context.Context, tx pgx.Tx, taskID string
 	return err
 }
 
+// Bausteine der Übernahme (adoptExtraTx schreibt sie, StepsView rechnet sie nur nach – beide mit
+// denselben Bedingungen, damit Vorschau und Abgleich nie auseinanderlaufen). Alle beziehen sich auf den
+// Stand vor der Übernahme:
+//
+// adoptDropPlan (Punkt s): unberührter Plan-Punkt, zu dem es den Zusatz-Punkt gibt – er fällt weg,
+// der Zusatz-Punkt (adoptDropPlanWinner) bleibt.
+var adoptDropPlan = `s.task_id = $1::uuid AND s.plan_checklist_id = l.pcl AND l.infra IS NULL ` + untouchedStep + `
+	  AND EXISTS (SELECT 1 FROM maintenance_task_steps z WHERE ` + zusatzOf("z") + ` AND z.template_item_id = s.template_item_id)`
+
+var adoptDropPlanWinner = `(SELECT z.id FROM maintenance_task_steps z WHERE ` + zusatzOf("z") +
+	` AND z.template_item_id = s.template_item_id ORDER BY z.id LIMIT 1)`
+
+// adoptDropExtra (Punkt z): unberührter Zusatz-Punkt neben einem ausgefüllten Plan-Punkt – er fällt weg,
+// der Plan-Punkt (adoptDropExtraWinner) bleibt. (Ein unberührter Plan-Punkt fiele schon mit adoptDropPlan.)
+var adoptDropExtra = zusatzOf("z") + ` ` + untouchedOf("z") + ` AND ` + samePlanItem("z", "p", "AND "+touchedOf("p"))
+
+var adoptDropExtraWinner = `(SELECT p.id FROM maintenance_task_steps p WHERE p.task_id = $1::uuid AND p.plan_checklist_id = l.pcl
+	  AND p.template_item_id = z.template_item_id AND ` + touchedOf("p") + ` ORDER BY p.id LIMIT 1)`
+
+// adoptMove (Punkt z): Zusatz-Punkt ohne ausgefüllten Plan-Punkt – er wird zum Plan-Punkt von l
+// (adoptMoveSO: Reihenfolge aus dem Plan; ein Punkt, der in der Vorlage nicht mehr aktiv ist, behält seine).
+var adoptMove = zusatzOf("z") + ` AND NOT ` + samePlanItem("z", "p", "AND "+touchedOf("p"))
+
+const adoptMoveSO = `COALESCE((SELECT w.so FROM want w WHERE w.pcl = l.pcl AND w.item = z.template_item_id), z.sort_order)`
+
+// adoptAliasSQL: Die weggefallene Kennung (d.id) bleibt über app_id_aliases auflösbar und zeigt auf den
+// verbleibenden Punkt (d.winner) – wie in Migration 260; ältere Aliase auf sie zeigen danach ebenfalls dorthin.
+const adoptAliasSQL = `, ins AS (INSERT INTO app_id_aliases (id, target_type, target_id)
+		SELECT d.id, 'maintenance_step', d.winner FROM d WHERE d.winner IS NOT NULL ON CONFLICT (id) DO NOTHING)
+	UPDATE app_id_aliases al SET target_id = d.winner FROM d
+	WHERE al.target_type = 'maintenance_step' AND al.target_id = d.id AND d.winner IS NOT NULL`
+
 // adoptExtraTx: Eine Zusatz-Checkliste ohne Station, deren Vorlage jetzt auch ohne Station im Plan steht,
 // geht im Plan-Block auf – sonst stünde sie doppelt am Auftrag, und das Entfernen aus dem Plan
 // (plan_checklist_id ON DELETE SET NULL) stieße an idx_mts_extra_item. Steht ein Punkt in beiden
 // Blöcken, fällt der unberührte weg (bei zwei unberührten der Plan-Punkt, die Zusatz-Kennung bleibt);
-// tragen beide Werte, bleiben beide stehen. Rundgang-Stationen bleiben getrennt.
+// tragen beide Werte, bleiben beide stehen. Rundgang-Stationen bleiben getrennt. Die Kennung eines
+// weggefallenen Punkts zeigt danach über einen Alias auf den verbleibenden (ResolveStepTx).
 func adoptExtraTx(ctx context.Context, tx pgx.Tx, args []any) error {
-	if _, err := tx.Exec(ctx, stepsSQL+`DELETE FROM maintenance_task_steps s USING l
-		WHERE s.task_id = $1::uuid AND s.plan_checklist_id = l.pcl AND l.infra IS NULL `+untouchedStep+`
-		  AND EXISTS (SELECT 1 FROM maintenance_task_steps z WHERE `+zusatzOf("z")+` AND z.template_item_id = s.template_item_id)`,
+	if _, err := tx.Exec(ctx, stepsSQL+`, d AS (DELETE FROM maintenance_task_steps s USING l WHERE `+adoptDropPlan+`
+			RETURNING s.id, `+adoptDropPlanWinner+` AS winner)`+adoptAliasSQL,
 		args...); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(ctx, stepsSQL+`DELETE FROM maintenance_task_steps z USING l
-		WHERE `+zusatzOf("z")+` `+untouchedOf("z")+` AND `+samePlanItem("z", "p", ""),
+	if _, err := tx.Exec(ctx, stepsSQL+`, d AS (DELETE FROM maintenance_task_steps z USING l WHERE `+adoptDropExtra+`
+			RETURNING z.id, `+adoptDropExtraWinner+` AS winner)`+adoptAliasSQL,
 		args...); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, stepsSQL+`UPDATE maintenance_task_steps z SET plan_checklist_id = l.pcl,
-			sort_order = COALESCE((SELECT w.so FROM want w WHERE w.pcl = l.pcl AND w.item = z.template_item_id), z.sort_order)
-		FROM l WHERE `+zusatzOf("z")+` AND NOT `+samePlanItem("z", "p", ""),
+	_, err := tx.Exec(ctx, stepsSQL+`UPDATE maintenance_task_steps z SET plan_checklist_id = l.pcl, sort_order = `+adoptMoveSO+`
+		FROM l WHERE `+adoptMove,
 		args...)
 	return err
+}
+
+// adoptPlan: was adoptExtraTx am jetzigen Stand täte – ohne zu schreiben (für StepsView).
+// drop: Kennungen, die wegfallen; move: Kennung → neue Plan-Checkliste und Reihenfolge.
+type adoptMoveTo struct {
+	pcl string
+	so  int
+}
+
+func adoptPlan(ctx context.Context, q rowsQuerier, args []any) (drop map[string]bool, move map[string]adoptMoveTo, err error) {
+	drop, move = map[string]bool{}, map[string]adoptMoveTo{}
+	ids, err := queryIDs(ctx, q, stepsSQL+`SELECT s.id::text FROM maintenance_task_steps s, l WHERE `+adoptDropPlan+`
+		UNION SELECT z.id::text FROM maintenance_task_steps z, l WHERE `+adoptDropExtra, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, id := range ids {
+		drop[id] = true
+	}
+	rows, err := q.Query(ctx, stepsSQL+`SELECT z.id::text, l.pcl::text, `+adoptMoveSO+` FROM maintenance_task_steps z, l WHERE `+adoptMove, args...)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var m adoptMoveTo
+		if err := rows.Scan(&id, &m.pcl, &m.so); err != nil {
+			return nil, nil, err
+		}
+		move[id] = m
+	}
+	return drop, move, rows.Err()
+}
+
+// wantRow: ein Soll-Punkt aus stepsSQL (want).
+type wantRow struct {
+	pcl, tpl, item, cname, infra, iname string
+	so                                  int
+	label, description, itype, unit     string
+	required                            bool
+	target, min, max                    *float64
+}
+
+// wantList: die Sollliste (want) des Auftrags, in der Reihenfolge des Plans.
+func wantList(ctx context.Context, q rowsQuerier, args []any) ([]wantRow, error) {
+	rows, err := q.Query(ctx, stepsSQL+`SELECT w.pcl::text, w.tpl::text, w.item::text, w.cname, COALESCE(w.infra::text,''), w.iname, w.so,
+			w.label, w.description, w.itype, w.unit, w.required, w.target_value::float8, w.min_value::float8, w.max_value::float8
+		FROM want w WHERE $1::uuid IS NOT NULL ORDER BY w.so, w.label`, args...) // $1 nur, damit alle Parameter einen Typ haben
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []wantRow{}
+	for rows.Next() {
+		var w wantRow
+		if err := rows.Scan(&w.pcl, &w.tpl, &w.item, &w.cname, &w.infra, &w.iname, &w.so,
+			&w.label, &w.description, &w.itype, &w.unit, &w.required, &w.target, &w.min, &w.max); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	return out, rows.Err()
 }
 
 // EnsureSteps: eigene Transaktion. Erst nur lesen (ohne Sperre); nur wenn es etwas abzugleichen gibt,
@@ -322,7 +416,7 @@ func (r *Repository) EnsureSteps(ctx context.Context, taskID string) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	st, err := readSyncState(ctx, tx, taskID, false)
+	st, err := wantedSteps(ctx, tx, taskID, false)
 	if err != nil {
 		return err
 	}

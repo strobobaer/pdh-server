@@ -362,8 +362,8 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	lang := ctxLang(ctx)
 	var in completionRequest
-	var status string // gelesener Status des Vorgangs
-	moved := false    // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
+	var status string             // gelesener Status des Vorgangs
+	moved := false                // Board: schon in die Ziel-Spalte verschoben (vor dem Buchen)
 	var booking completionBooking // in dieser Anfrage gebuchte Zeit (für die Rücknahme)
 	fail := func(code int, err error) {
 		// Speichern gescheitert: in dieser Anfrage gebuchte Zeit zurücknehmen, damit
@@ -757,9 +757,15 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
 		return
 	}
+	// stepID: gespeicherte Kennung oder Vorschau-Kennung (der erste gespeicherte Punkt legt die Liste an);
+	// die Antwort trägt die echte Kennung, der Assistent merkt sie sich
 	step, err := h.maint.SaveStep(r.Context(), id, chi.URLParam(r, "stepID"), in.Value, in.Done, getUser(r).ID)
 	if err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
+		code := http.StatusBadRequest
+		if errors.Is(err, maintenance.ErrStepGone) {
+			code = http.StatusConflict
+		}
+		completionJSON(w, code, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})
@@ -773,18 +779,30 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	lang := ctxLang(r.Context())
-	stepID := chi.URLParam(r, "stepID")
-	if k.Type != "maintenance" || h.maint == nil || !h.maint.Repo().StepBelongsToTask(r.Context(), id, stepID) {
+	if k.Type != "maintenance" || h.maint == nil {
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
+		return
+	}
+	// Kennung oder Vorschau-Kennung: auflösen (legt bei Bedarf die Liste an); das Foto hängt an der echten Kennung
+	stepID, err := h.maint.Repo().ResolveStep(r.Context(), id, chi.URLParam(r, "stepID"))
+	switch {
+	case errors.Is(err, maintenance.ErrStepNotFound):
+		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
+		return
+	case errors.Is(err, maintenance.ErrStepGone):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	case err != nil:
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 	saved, err := attachments.NewService(attachments.NewRepository(h.db)).Upload(r.Context(), maintenance.RefChecklistResultImage, stepID, getUser(r).ID, r)
 	if err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
-	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": saved})
+	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": saved, "step_id": stepID})
 }
 
 // canFinish: Abschluss-Recht der Person – oder Fertigmeldung per Karte am

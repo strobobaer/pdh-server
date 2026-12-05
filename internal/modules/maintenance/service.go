@@ -241,16 +241,20 @@ func (s *Service) NextTermForTask(ctx context.Context, taskID string) *NextTerm 
 
 // ── Schritte ─────────────────────────────────────────────────
 
-// Steps: Schritte eines Auftrags (bei offenen Plan-Auftraegen zuerst mit dem Plan abgleichen).
+// Steps: Schritte eines Auftrags zum Ansehen – schreibt nichts (StepsView). Bei einem offenen
+// Plan-Auftrag, an dem noch nichts erfasst ist, tragen noch nicht angelegte Punkte ihre Vorschau-Kennung.
 func (s *Service) Steps(ctx context.Context, taskID string) ([]*TaskStep, error) {
-	if err := s.repo.EnsureSteps(ctx, taskID); err != nil {
-		return nil, err
-	}
-	return s.repo.Steps(ctx, taskID)
+	return s.repo.StepsView(ctx, taskID)
 }
 
+// SaveStep: stepID ist eine gespeicherte Kennung oder eine Vorschau-Kennung (StepRef); sie wird zuerst
+// aufgelöst – dabei legt der erste gespeicherte Punkt die Liste an. Die Antwort trägt die echte Kennung.
 func (s *Service) SaveStep(ctx context.Context, taskID, stepID, value string, done bool, userID string) (*TaskStep, error) {
-	return s.repo.SaveStep(ctx, taskID, stepID, value, done, userID)
+	id, err := s.repo.ResolveStep(ctx, taskID, stepID)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.SaveStep(ctx, taskID, id, value, done, userID)
 }
 
 // ── Abschluss ────────────────────────────────────────────────

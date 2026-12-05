@@ -87,8 +87,11 @@ func TestServiceFlowIntegration(t *testing.T) {
 		}
 	}
 	// erfasst → Liste bleibt stabil, auch wenn der Plan geaendert wird
+	// (steps trägt Vorschau-Kennungen; verglichen wird mit den gespeicherten Punkten)
+	saved, err := repo.Steps(ctx, task.ID)
+	must(err)
 	must(repo.EnsureSteps(ctx, task.ID))
-	if after, err := repo.Steps(ctx, task.ID); err != nil || len(after) != 5 || after[0].ID != steps[0].ID {
+	if after, err := repo.Steps(ctx, task.ID); err != nil || len(after) != 5 || len(saved) != 5 || after[0].ID != saved[0].ID {
 		t.Fatalf("nach Erfassen neu aufgebaut: %d / %v", len(after), err)
 	}
 	must(svc.Complete(ctx, task.ID, user, &CompleteTaskInput{Notes: "ok", DurationMin: 35, NoPartsNeeded: true}))

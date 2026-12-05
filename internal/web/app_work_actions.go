@@ -162,6 +162,10 @@ func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id strin
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
 		return
 	}
+	if errors.Is(err, maintenance.ErrStepGone) { // Checkliste geändert: neu laden
+		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrStepGone.Error())
+		return
+	}
 	if msg, ok := appModuleInput(err); ok {
 		appJSONErr(w, http.StatusUnprocessableEntity, "app_invalid_input", msg)
 		return
@@ -252,10 +256,12 @@ func (h *Handler) AppWorkCommentAPI(w http.ResponseWriter, r *http.Request) {
 }
 
 // AppWorkStepAPI: POST …/steps/{stepID} {"value","done"} – Checklistenpunkt einer
-// Wartung (Prüfungen des Moduls: Zahl, Länge; Abhaken bei „checkbox“).
+// Wartung (Prüfungen des Moduls: Zahl, Länge; Abhaken bei „checkbox“). stepID ist eine
+// gespeicherte Kennung oder die Vorschau-Kennung aus der Einzelansicht (StepRef); der Dienst
+// löst sie auf: unbekannt/fremd → 404, Punkt inzwischen entfallen → 409 (neu laden).
 func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 	stepID := chi.URLParam(r, "stepID")
-	if !bareUUIDRe.MatchString(stepID) {
+	if _, _, isRef := maintenance.ParseStepRef(stepID); !isRef && !bareUUIDRe.MatchString(stepID) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
 		return
 	}
@@ -271,14 +277,10 @@ func (h *Handler) AppWorkStepAPI(w http.ResponseWriter, r *http.Request) {
 			if h.maint == nil {
 				return errNoService
 			}
-			var known bool
-			if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE id = $1::uuid AND task_id = $2::uuid)`, stepID, id).Scan(&known); err != nil {
-				return err
-			}
-			if !known {
+			_, err := h.maint.SaveStep(ctx, id, stepID, in.Value, in.Done, uid)
+			if errors.Is(err, maintenance.ErrStepNotFound) {
 				return appNotFoundErr{}
 			}
-			_, err := h.maint.SaveStep(ctx, id, stepID, in.Value, in.Done, uid)
 			return err
 		})
 }
