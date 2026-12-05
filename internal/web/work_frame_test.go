@@ -268,6 +268,16 @@ func TestBuildWorkRecActs(t *testing.T) {
 		if a := buildWorkRecActs(in); a.Status.Why != "Archiviert – zuerst aus dem Archiv zurückholen." {
 			t.Errorf("%s archiviert: Status %+v", kind, a.Status)
 		}
+		// ohne Recht zum Wieder-Öffnen (nicht bearbeiten, nicht beteiligt): der bisherige Satz
+		in = base(kind)
+		in.Open = false
+		if a := buildWorkRecActs(in); a.Status.Why != "Den Status ändert hier der Fertigstellen-Assistent oder das Board." {
+			t.Errorf("%s erledigt ohne Recht: Status %+v", kind, a.Status)
+		}
+		in.InvolvedGate = true // beteiligt: darf wieder öffnen
+		if a := buildWorkRecActs(in); a.Status.Why != "Der Vorgang ist erledigt – zuerst „Wieder öffnen“." {
+			t.Errorf("%s erledigt, beteiligt: Status %+v", kind, a.Status)
+		}
 	}
 
 	// laufende Zeit

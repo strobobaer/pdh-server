@@ -418,7 +418,7 @@ func buildWorkRecActs(in workRecInput) workRecActs {
 		out.Status = onlyOpen(editOK, why(edit), "status")
 	case "fault", "task":
 		out.Status = workAct{Why: tr(lang, "Den Status ändert hier der Fertigstellen-Assistent oder das Board.")}
-		if !in.Open {
+		if !in.Open && editOK { // nur wer wieder öffnen darf (dieselbe Regel wie OpenAgain unten)
 			out.Status.Why = tr(lang, "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.")
 		}
 	}
