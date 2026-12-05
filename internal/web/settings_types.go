@@ -4,6 +4,8 @@ package web
 // (dritter Anbieter des Baums links, neben Vorgängen und Lager).
 
 // settingsSel: gewählter Eintrag im Einstellungsbaum, z. B. Leaf "srv:mail", Group "g:mail".
+// Group wird nicht ausgewertet (buildSettingsTree markiert nur das Blatt, alle Gruppen
+// sind ohnehin aufgeklappt) – nur zur Auskunft für Menüband und Mitte.
 type settingsSel struct{ Leaf, Group string }
 
 // settingsFrame: Baum links und Angaben für Menüband und Mitte der Einstellungsseiten.

@@ -19,11 +19,12 @@ func allSettingsLeafKeys() []string {
 }
 
 // visibleSettingsLeaves: Gruppe → sichtbare Blätter des aufgebauten Baums.
-func visibleSettingsLeaves(v treeView) map[string][]string {
+func visibleSettingsLeaves(t *testing.T, v treeView) map[string][]string {
+	t.Helper()
 	out := map[string][]string{}
 	for _, n := range v.Nodes {
 		if len(n.Children) > 0 {
-			panic("Einstellbaum hat Unterknoten")
+			t.Fatalf("Einstellbaum hat Unterknoten an %s", n.ID)
 		}
 		for _, l := range n.Leaves {
 			out[n.ID] = append(out[n.ID], l.ID)
@@ -147,6 +148,11 @@ func TestSettingsLeafMatch(t *testing.T) {
 		{"/admin/server-config", "tab=mail", "srv:mail", true},
 		{"/admin/server-config", "tab=unsinn", "srv:server", true},
 		{"/admin/server-config/save", "", "srv:server", true},
+		// Protokollansicht: eigenes Recht (canViewLogs), kein Einstellbaum
+		{"/admin/server-config/logs", "", "", false},
+		{"/admin/server-config/logs", "tab=mail", "", false},
+		{"/admin/server-config/logs/rows", "", "", false},
+		{"/admin/server-config/logsx", "", "srv:server", true},
 		{"/core/settings/pki", "", "page:pki", true},
 		{"/core/settings/kiosk-terminals", "", "nav:kiosk", true},
 		{"/core/fieldsets", "", "page:fieldsets", true},
@@ -231,7 +237,7 @@ func TestSettingsTreeRights(t *testing.T) {
 
 	// nur ManageRoles: genau die Blätter mit diesem Recht, keine srv:-Blätter
 	mr := settingsCan{ManageRoles: true}
-	got := visibleSettingsLeaves(buildSettingsTree(mr, settingsSel{}, "de"))
+	got := visibleSettingsLeaves(t, buildSettingsTree(mr, settingsSel{}, "de"))
 	var flat []string
 	for _, g := range settingsGroups {
 		flat = append(flat, got[g.Key]...)
@@ -253,7 +259,7 @@ func TestSettingsTreeRights(t *testing.T) {
 
 	// ServerConfig ohne Unifi/Omada/SNMP: keine dieser Reiter
 	sc := settingsCan{ServerConfig: true}
-	tree := visibleSettingsLeaves(buildSettingsTree(sc, settingsSel{}, "de"))
+	tree := visibleSettingsLeaves(t, buildSettingsTree(sc, settingsSel{}, "de"))
 	var scLeaves []string
 	for _, ls := range tree {
 		scLeaves = append(scLeaves, ls...)
@@ -296,13 +302,13 @@ func TestSettingsTreeRights(t *testing.T) {
 
 	// nav:-Blätter nur über Nav; Nav == nil zeigt keines
 	nb := settingsCan{Nav: func(k string) bool { return k == "backup" }}
-	nt := visibleSettingsLeaves(buildSettingsTree(nb, settingsSel{}, "de"))
+	nt := visibleSettingsLeaves(t, buildSettingsTree(nb, settingsSel{}, "de"))
 	if len(nt) != 1 || strings.Join(nt["g:updates"], ",") != "nav:backup" {
 		t.Errorf("nur Nav(backup): %v", nt)
 	}
 	noNav := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
 		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true}
-	for _, ls := range visibleSettingsLeaves(buildSettingsTree(noNav, settingsSel{}, "de")) {
+	for _, ls := range visibleSettingsLeaves(t, buildSettingsTree(noNav, settingsSel{}, "de")) {
 		for _, k := range ls {
 			if strings.HasPrefix(k, "nav:") {
 				t.Errorf("Nav == nil zeigt %s", k)
@@ -351,5 +357,96 @@ func TestSettingsTreeSelection(t *testing.T) {
 	h := buildSettingsTree(settingsCan{ManageRoles: true}, settingsSel{Leaf: "srv:mail"}, "de")
 	if h.Selected != "" {
 		t.Errorf("unsichtbares Blatt gewählt: %q", h.Selected)
+	}
+}
+
+// TestSettingsTreeGroupsLiteral: Gruppen, ihre Namen und die Blätter je Gruppe in der
+// Reihenfolge der bestätigten Tabelle „Einstellgruppen“ (Plan Zeilen 231–287), wörtlich.
+func TestSettingsTreeGroupsLiteral(t *testing.T) {
+	want := []struct {
+		key, label string
+		leaves     []string
+	}{
+		{"g:allgemein", "Allgemein", []string{"core:vorgaben", "core:faelligkeiten", "core:verantwortliche", "core:abschluss", "core:easy", "srv:branding"}},
+		{"g:sicherheit", "Anmeldung & Sicherheit", []string{"core:abmelden", "srv:passwords", "srv:security", "page:pki", "nav:mcp", "nav:mcp-proposals"}},
+		{"g:server", "Server", []string{"srv:server", "srv:database", "srv:logging", "srv:dr"}},
+		{"g:mail", "Mail & Benachrichtigungen", []string{"srv:mail", "core:push"}},
+		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
+		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
+		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup"}},
+		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:appdevices", "nav:printers"}},
+		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout"}},
+	}
+	if len(settingsGroups) != len(want) {
+		t.Fatalf("%d Gruppen, erwartet %d", len(settingsGroups), len(want))
+	}
+	for i, w := range want {
+		g := settingsGroups[i]
+		var got []string
+		for _, l := range g.Leaves {
+			got = append(got, l.Key)
+		}
+		if g.Key != w.key || g.Label != w.label || strings.Join(got, ",") != strings.Join(w.leaves, ",") {
+			t.Errorf("Gruppe %d:\n got %s %q %v\nwant %s %q %v", i+1, g.Key, g.Label, got, w.key, w.label, w.leaves)
+		}
+	}
+	// Der aufgebaute Baum mit allen Rechten zeigt dieselbe Ordnung.
+	all := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
+		Nav: func(string) bool { return true }}
+	v := buildSettingsTree(all, settingsSel{}, "de")
+	tree := visibleSettingsLeaves(t, v)
+	for i, w := range want {
+		if i >= len(v.Nodes) || v.Nodes[i].ID != w.key || v.Nodes[i].Name != w.label {
+			t.Errorf("Baum Gruppe %d: erwartet %s %q", i+1, w.key, w.label)
+			continue
+		}
+		if strings.Join(tree[w.key], ",") != strings.Join(w.leaves, ",") {
+			t.Errorf("Baum %s: %v", w.key, tree[w.key])
+		}
+	}
+}
+
+// TestSettingsTreeSingleRightsPKIFieldSets: „nur PKI“ und „nur FieldSets“ zeigen genau ihr
+// Blatt, ohne das Recht fehlt es auch bei allen übrigen Rechten.
+func TestSettingsTreeSingleRightsPKIFieldSets(t *testing.T) {
+	for _, x := range []struct {
+		name  string
+		c     settingsCan
+		group string
+		leaf  string
+	}{
+		{"nur PKI", settingsCan{PKI: true}, "g:sicherheit", "page:pki"},
+		{"nur FieldSets", settingsCan{FieldSets: true}, "g:stammdaten", "page:fieldsets"},
+	} {
+		got := visibleSettingsLeaves(t, buildSettingsTree(x.c, settingsSel{}, "de"))
+		if len(got) != 1 || strings.Join(got[x.group], ",") != x.leaf {
+			t.Errorf("%s: %v, erwartet %s → %s", x.name, got, x.group, x.leaf)
+		}
+		if !settingsLeafVisible(x.leaf, x.c) || !settingsAny(x.c) {
+			t.Errorf("%s: Blatt %s nicht sichtbar", x.name, x.leaf)
+		}
+	}
+	// umgekehrt: alle Rechte außer PKI bzw. FieldSets → das Blatt fehlt
+	all := settingsCan{ManageRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
+		Nav: func(string) bool { return true }}
+	noPKI, noFS := all, all
+	noPKI.PKI, noFS.FieldSets = false, false
+	for _, x := range []struct {
+		name string
+		c    settingsCan
+		leaf string
+	}{{"ohne PKI", noPKI, "page:pki"}, {"ohne FieldSets", noFS, "page:fieldsets"}} {
+		if settingsLeafVisible(x.leaf, x.c) {
+			t.Errorf("%s: %s sichtbar", x.name, x.leaf)
+		}
+		for _, ls := range visibleSettingsLeaves(t, buildSettingsTree(x.c, settingsSel{}, "de")) {
+			for _, k := range ls {
+				if k == x.leaf {
+					t.Errorf("%s: %s im Baum", x.name, x.leaf)
+				}
+			}
+		}
 	}
 }

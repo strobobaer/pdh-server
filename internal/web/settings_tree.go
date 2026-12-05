@@ -204,7 +204,8 @@ func settingsAny(c settingsCan) bool {
 // settingsLeafFor: zu welchem Blatt gehört die Adresse? ok = die Seite gehört zum
 // Einstellbaum; leaf "" = Core-Einstellungen ohne (gültigen) Abschnitt (Cockpit).
 //   - /core/settings (genau): Abschnitt aus ?abschnitt=, sonst "".
-//   - /admin/server-config samt Unterpfaden: Reiter aus ?tab=, leer oder unbekannt = server.
+//   - /admin/server-config samt Unterpfaden: Reiter aus ?tab=, leer oder unbekannt = server;
+//     ausgenommen die Protokollansicht /admin/server-config/logs (nicht ok).
 //   - sonst das längste Adress-Präfix der eigenen Seiten (nav:, page:) mit Grenze „/“.
 func settingsLeafFor(path string, q url.Values) (leaf string, ok bool) {
 	if path == "/core/settings" {
@@ -212,6 +213,9 @@ func settingsLeafFor(path string, q url.Values) (leaf string, ok bool) {
 			return "core:" + k, true
 		}
 		return "", true
+	}
+	if path == "/admin/server-config/logs" || strings.HasPrefix(path, "/admin/server-config/logs/") {
+		return "", false // Protokollansicht: eigenes Recht (canViewLogs), kein Einstellbaum
 	}
 	if path == "/admin/server-config" || strings.HasPrefix(path, "/admin/server-config/") {
 		if k := q.Get("tab"); k != "" {
