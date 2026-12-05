@@ -136,15 +136,14 @@ func (p *Profile) SavedCommentTable() *CommentTable {
 }
 
 // EffectiveCommentTable liefert die Kommentartabelle, wie sie beim Schreiben ins
-// Fremdsystem gilt: Ohne eingeschaltete Rückmeldung (nie gespeichert oder ausgeschaltet)
-// ohne Spalte für „Lösung“ – der Kommentar-Befehl ist dann genau der ohne Rückmeldung.
-// Ausschalten lässt das Profil laufen, wie es ist (Anwender 05.12.2026); deshalb darf die
-// gespeicherte Spalte dann nichts mehr bewirken.
+// Fremdsystem gilt – dieselbe wie gespeichert (SavedCommentTable): Schritt „Rückmeldung“
+// nie gespeichert: ohne Spalte für „Lösung“, der Befehl wie vor 0.82.109. Gespeichert,
+// auch ausgeschaltet: Gewöhnliche Kommentare schreiben weiter „nein“ in die Spalte –
+// Ausschalten schaltet nur die Rückmeldung aus (Anwender 05.12.2026), Kommentare dürfen
+// danach nicht an einer Pflichtspalte des Fremdsystems scheitern. Lösungskommentare
+// („ja“) gehen bei ausgeschalteter Rückmeldung nie hinaus (Outbound.comment).
 func (p *Profile) EffectiveCommentTable() *CommentTable {
-	if p.Feedback.Active() {
-		return p.CommentTable
-	}
-	return withoutResolving(p.CommentTable)
+	return p.SavedCommentTable()
 }
 
 // withoutResolving: Kopie ohne Spalte für „Lösung“ (nil und ohne Spalte unverändert).

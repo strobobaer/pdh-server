@@ -94,16 +94,15 @@ func TestFeedbackOffKeepsArmed(t *testing.T) {
 		t.Errorf("%d Einträge mit Vermerk, erwartet mindestens 5", notes)
 	}
 
-	// Ein Lauf schickt nur den gewöhnlichen Kommentar – ohne Spalte für „Lösung“, wie ohne
-	// Rückmeldung. Nichts hängt. (Die Labortabelle verlangt die Spalte; der Befehl wird
-	// deshalb nur festgehalten, nicht ausgeführt.)
-	f.fr.onExec = func(func() (int64, error)) (int64, error) { return 1, nil }
+	// Ein Lauf schickt nur den gewöhnlichen Kommentar – mit „nein“ in der Spalte für
+	// „Lösung“ wie bei eingeschalteter Rückmeldung (die Labortabelle verlangt die Spalte,
+	// Festlegung 05.12.2026). Nichts hängt.
 	f.sent(true)
-	f.fr.onExec = nil
 	if got := f.fr.log[sent:]; len(got) != 1 || !strings.HasPrefix(got[0].SQL, "INSERT INTO [dbo].[MeldungRueckKommentare] (") ||
-		strings.Contains(got[0].SQL, "IsResolvingComment") {
+		!strings.Contains(got[0].SQL, "IsResolvingComment") {
 		t.Errorf("nach dem Ausschalten gesendet: %v", got)
 	}
+	f.wantComments(4, "ausgeschaltet", "false|Erika Muster|Hinweis")
 	for i, want := range before {
 		f.wantRow(i+1, "ausgeschaltet", want)
 	}
