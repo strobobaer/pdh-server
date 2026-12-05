@@ -442,3 +442,27 @@ func TestAttachmentAPIRefusesObligationIntegration(t *testing.T) {
 	// normale Anhänge bleiben lesbar
 	e.want("Liste Anlage", e.call("GET", "/attachments/infrastructure/"+infra, u, e.roleTech, ""), http.StatusOK)
 }
+// Kaputtes Formular: eigene Meldung, keine Datei, keine Anhang-Zeile (das Formular wird vor der Sperre gelesen).
+func TestObligationFilesBrokenForm(t *testing.T) {
+	e := newObFilesEnv(t)
+	infra := e.infra("OB-A", "", "")
+	u := e.user("obu", "viewer", false)
+	e.grant(u, "infrastructure.view", "", true)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	e.cleanupFiles(u)
+	oid := e.obligation(infra, "inspection", "OB-P", "")
+	path := "/infrastructure/" + infra + "/obligations/" + oid + "/files"
+	req := withUser(httptest.NewRequest("POST", path, strings.NewReader("--x\r\nkaputt")), &users.User{ID: u, Role: users.Role("viewer")})
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+	rec := httptest.NewRecorder()
+	e.router.ServeHTTP(rec, req)
+	em, _ := redirected(t, rec)
+	if em != errObligationFileUnreadable.Error() {
+		t.Errorf("Meldung bei kaputtem Formular: %q", em)
+	}
+	if e.files(refObligation, oid) != 0 || e.onDisk(refObligation, oid) != 0 {
+		t.Errorf("Datei oder Anhang-Zeile trotz kaputtem Formular")
+	}
+}

@@ -2276,5 +2276,6 @@
  "Datei gelöscht": "Fișier șters",
  "Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Fișierul nu a fost salvat – sunt permise imagini, PDF, fișiere Office, text și CSV până la 20 MB",
  "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Efectuarea a fost înregistrată, dar fișierul nu a fost salvat – sunt permise imagini, PDF, fișiere Office, text și CSV până la 20 MB",
- "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Fișierul nu a putut fi salvat – alegeți un fișier și încercați din nou"
+ "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Fișierul nu a putut fi salvat – alegeți un fișier și încercați din nou",
+ "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "Fișierul nu a putut fi citit – este prea mare (cel mult 64 MB per trimitere) sau transferul a fost întrerupt"
 }

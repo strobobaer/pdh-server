@@ -2276,5 +2276,6 @@
  "Datei gelöscht": "Датотеката е избришана",
  "Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Датотеката не е зачувана – дозволени се слики, PDF, Office-датотеки, текст и CSV до 20 MB",
  "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Извршувањето е евидентирано, но датотеката не е зачувана – дозволени се слики, PDF, Office-датотеки, текст и CSV до 20 MB",
- "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Датотеката не можеше да се зачува – изберете датотека и обидете се повторно"
+ "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Датотеката не можеше да се зачува – изберете датотека и обидете се повторно",
+ "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "Датотеката не можеше да се прочита – е преголема (најмногу 64 MB по испраќање) или преносот е прекинат"
 }

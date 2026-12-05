@@ -31,6 +31,8 @@ const (
 
 var errObligationFileRejected = errors.New("Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB")
 
+var errObligationFileUnreadable = errors.New("Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen")
+
 // attachmentRefPrivate: gehört die Art zu den Anhängen der Einträge einer Anlage?
 func attachmentRefPrivate(refType string) bool {
 	t := strings.ToLower(strings.TrimSpace(refType))
@@ -98,6 +100,13 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 		http.Redirect(w, r, obligationBack(infraID, msg, err), http.StatusSeeOther)
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, obligationUploadMax)
+	// Das Formular wird vor der Transaktion gelesen: ein langsamer Upload hält sonst Verbindung
+	// und Zeilensperre für die ganze Übertragung. Service.Upload parst danach nicht noch einmal.
+	if perr := r.ParseMultipartForm(32 << 20); perr != nil {
+		componentLog("pruefpflichten").Warn().Err(perr).Msg("datei am eintrag: formular lesen")
+		back("", errObligationFileUnreadable)
+		return
+	}
 	ctx := r.Context()
 	tx, err := h.db.Begin(ctx)
 	if err != nil {

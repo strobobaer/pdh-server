@@ -2276,5 +2276,6 @@
  "Datei gelöscht": "Dosya silindi",
  "Die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Dosya kaydedilmedi – 20 MB'a kadar resim, PDF, Office dosyaları, metin ve CSV kabul edilir",
  "Die Durchführung ist erfasst, aber die Datei wurde nicht gespeichert – erlaubt sind Bilder, PDF, Office-Dateien, Text und CSV bis 20 MB": "Uygulama kaydedildi, ancak dosya kaydedilmedi – 20 MB'a kadar resim, PDF, Office dosyaları, metin ve CSV kabul edilir",
- "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Dosya kaydedilemedi – lütfen bir dosya seçip tekrar deneyin"
+ "Die Datei konnte nicht gespeichert werden – bitte eine Datei auswählen und es noch einmal versuchen": "Dosya kaydedilemedi – lütfen bir dosya seçip tekrar deneyin",
+ "Die Datei konnte nicht gelesen werden – sie ist zu groß (höchstens 64 MB je Vorgang) oder die Übertragung wurde unterbrochen": "Dosya okunamadı – çok büyük (gönderim başına en fazla 64 MB) veya aktarım kesildi"
 }
