@@ -82,7 +82,7 @@
   </div>
   {{if and .CanRemove $.AgentReady}}<form method="post" action="/admin/server-config/env-remove" onsubmit="return confirm('Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank.')"><input type="hidden" name="group" value="{{.Key}}"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>{{end}}
 </div>{{end}}
-<form class="card" method="post" action="/admin/server-config/save" id="sc-{{.Key}}" autocomplete="off">
+<form class="card" method="post" action="/admin/server-config/save" id="sc-{{.Key}}" autocomplete="off"{{if $.NewFrame}} data-settings-form="{{.Label}}"{{end}}>
   <input type="hidden" name="group" value="{{.Key}}">
   <div class="card-title"><span><i class="ti {{.Icon}}"></i> {{.Label}}</span><span class="sc-sub">{{.Intro}}</span></div>
   {{if .External}}<div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> {{.External}} Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.{{if .TakeOver}} Mit „In die Datenbank übernehmen“ (oben) werden sie hier bearbeitbar.{{else}} {{range $i, $k := .EnvStays}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}} {{if .EnvStays}}braucht Docker selbst und bleibt{{end}} in <code>.env.docker</code>.{{end}}</div>{{end}}
@@ -209,7 +209,7 @@
 <!-- ── Passwoerter: Richtlinie und Wechselzwang (password_policy.go) ── -->
 <div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "passwords")}} active{{end}}" data-pane="passwords">
 {{with .Policy}}
-<form class="card" method="post" action="/admin/server-config/password-policy" autocomplete="off">
+<form class="card" method="post" action="/admin/server-config/password-policy" autocomplete="off"{{if $.NewFrame}} data-settings-form="Passwort-Richtlinie"{{end}}>
   <div class="card-title"><span><i class="ti ti-password"></i> Passwort-Richtlinie</span><span class="sc-sub">gilt sofort für jedes neue Passwort – Anmeldeseite, „Passwort vergessen“, Mein Konto und Benutzerstamm</span></div>
   <div class="sc-grid">
     <div class="sc-f"><label for="pp-min">Mindestlänge</label><input class="form-input" id="pp-min" type="number" name="min_length" min="8" max="72" value="{{.MinLength}}"><div class="help">8 bis 72 Zeichen</div></div>
@@ -302,7 +302,7 @@
 </style>
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-color-swatch"></i> Farbschema, Design-Stil &amp; Schrift</span><span class="sc-sub">Firmenstandard für alle – jeder kann im Benutzermenü abweichen; Hell/Dunkel stellt jeder selbst ein</span></div>
-  <form method="post" action="/admin/branding/theme" id="th-form">
+  <form method="post" action="/admin/branding/theme" id="th-form"{{if $.NewFrame}} data-settings-form="Farbschema, Design-Stil &amp; Schrift"{{end}}>
     <div class="th-grid">
       {{range .Brand.Palettes}}{{if ne .ID "eigen"}}
       <label class="th-opt"><input type="radio" name="theme" value="{{.ID}}" {{if eq .ID $.Brand.ThemeID}}checked{{end}}><span class="th-sw" style="background:{{.Swatch}}"></span><span>{{.Name}}{{if eq .Source "ha"}}<small>aus Home Assistant</small>{{end}}</span></label>
@@ -338,7 +338,7 @@
 </style>
 <div class="card tl-form" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-timeline"></i> Zeitstrahl</span><span class="sc-sub">Rand der Balken je Zustand – Dashboard, Leitstand und Projekte</span></div>
-  <form method="post" action="/admin/branding/timeline" id="tl-form">
+  <form method="post" action="/admin/branding/timeline" id="tl-form"{{if $.NewFrame}} data-settings-form="Zeitstrahl"{{end}}>
     <div class="tl-colors">
       {{$s := .}}{{range .States}}
       <label><input type="color" name="{{.Key}}" value="{{$s.Color .Key}}" data-tl="{{.Key}}"><span>{{.Label}}<small>{{.Hint}}</small></span></label>
@@ -473,7 +473,7 @@
 </script>
 <div class="card">
   <div class="card-title"><span><i class="ti ti-palette"></i> Erscheinungsbild</span><span class="sc-sub">Name und Logos für App, Exporte und Druck</span></div>
-  <form method="post" action="/admin/branding/settings" style="margin-bottom:14px">
+  <form method="post" action="/admin/branding/settings" style="margin-bottom:14px"{{if $.NewFrame}} data-settings-form="Erscheinungsbild"{{end}}>
     <div class="sc-grid">
       <div class="sc-f"><label>Anzeigename</label><input class="form-input" name="app_name" maxlength="40" value="{{or .Brand.AppName "PDH"}}"><div class="help">erscheint in der Seitenleiste, auf der Anmeldeseite, im Browser-Tab und auf Ausdrucken</div></div>
       <div class="sc-f"><label>Optionen</label>

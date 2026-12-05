@@ -149,6 +149,9 @@
     'st-book': function () { if (window.pdhStocktake) window.pdhStocktake.book(); },
     'st-cancel': function () { if (window.pdhStocktake) window.pdhStocktake.cancel(); },
     'st-scan': function () { if (window.pdhStocktake) window.pdhStocktake.scan(); },
+    // Einstellseiten (pdh-settings.js): Abschnitt speichern bzw. verwerfen
+    'settings-save': function () { if (window.pdhSettings) window.pdhSettings.save(); },
+    'settings-reset': function () { if (window.pdhSettings) window.pdhSettings.reset(); },
     'addw': function () { if (typeof window.dwOpenCatalog === 'function') window.dwOpenCatalog(); },
     // Zeit ohne Vorgang braucht einen kurzen Text (Zielart „Sonstiges“, zeit_ziele.go)
     'time-start': function () {
@@ -178,6 +181,11 @@
     'palette': function () { if (typeof window.toggleMenu === 'function') window.toggleMenu('user-menu'); },
     'density': function (arg) { if (typeof window.lookSet === 'function') { window.lookSet('row', parseInt(arg, 10)); window.lookSave(); } }
   };
+  // Formular-Eintrag im Band mit Rückfrage (z. B. „Server neu starten“): erst fragen, dann senden
+  window.addEventListener('submit', function (e) {
+    var f = e.target, q = f && f.dataset ? f.dataset.ribbonConfirm : '';
+    if (q && f.classList.contains('ribbon-form') && !window.confirm(q)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   window.pdhFrame.run = function (action, arg, el) { var f = ACTIONS[action]; if (f) f(arg, el); };
 
   // Formular-POST (Zeiterfassung, Firmenvorgaben): danach neu laden, Meldung über die Statusleiste

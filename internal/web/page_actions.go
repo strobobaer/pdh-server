@@ -16,6 +16,15 @@ type pageActs struct {
 }
 
 func pageActions(b *BaseData) pageActs {
+	pa := pageActionsByPage(b)
+	if b.Settings != nil { // Einstellseiten (settings_ribbon.go): Abschnitt und Seite vor den Gruppen der Seite
+		pa.Band = append(settingsBandGroups(b), pa.Band...)
+	}
+	return pa
+}
+
+// pageActionsByPage: die Aktionen der Seite selbst (ohne Einstellbaum).
+func pageActionsByPage(b *BaseData) pageActs {
 	if b.Work != nil { // Vorgangsseiten mit Baum (nur neuer Rahmen, work_ribbon.go)
 		return workPageActs(b)
 	}

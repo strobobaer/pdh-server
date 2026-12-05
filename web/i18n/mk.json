@@ -2393,5 +2393,20 @@
  "Anlagenterminal": "Терминал на постројката",
  "Leitstand: Wer führt aus?": "Контролен центар: кој извршува?",
  "Störungen (Abläufe)": "Дефекти (текови)",
- "Alle Einstellungen": "Сите поставки"
+ "Alle Einstellungen": "Сите поставки",
+ "Abschnitt": "Дел",
+ "Quellcode": "Изворен код",
+ "Protokoll ansehen": "Прикажи го дневникот",
+ "Server neu starten": "Рестартирај го серверот",
+ "Keine Änderungen zu speichern.": "Нема промени за зачувување.",
+ "Dieser Abschnitt hat nur Aktionen – nichts zu speichern.": "Овој дел има само дејства – нема што да се зачува.",
+ "Diese Seite speichert noch über ihre eigenen Knöpfe.": "Оваа страница сè уште зачувува со свои копчиња.",
+ "Der Neustart ist auf diesem Server nicht eingerichtet.": "Рестартирањето не е поставено на овој сервер.",
+ "PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.": "Да се рестартира PDH сега? Сите корисници се одврзани неколку секунди; тековните внесувања не се губат ако се зачувани.",
+ "Änderungen in diesem Abschnitt speichern": "Зачувај ги промените во овој дел",
+ "Eingaben in diesem Abschnitt zurücknehmen": "Врати ги внесувањата во овој дел",
+ "VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab": "VS Code во прелистувачот со изворниот код на PDH – се отвора во нов таб",
+ "Öffnet in einem neuen Tab – nur Administratoren": "Се отвора во нов таб – само администратори",
+ "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "И ‘%s’ има незачувани промени – зачувувањето секогаш чува само еден дел.",
+ "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ ќе се зачува. Промените во ‘%s’ ќе се изгубат. Продолжи?"
 }

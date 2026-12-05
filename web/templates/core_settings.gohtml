@@ -148,7 +148,7 @@
       <form method="POST" action="/core/settings/nextcloud/update" onsubmit="return confirm('Nextcloud-System-Update starten? Nextcloud ist dabei einige Minuten im Wartungsmodus. Vorher sollte eine Sicherung von Nextcloud bestehen.')"><input type="hidden" name="what" value="all">
         <button class="btn btn-primary" type="submit" {{if or (not .AgentReady) (and .Job .Job.Running)}}disabled{{end}}><i class="ti ti-download"></i> System-Update (inkl. Apps)</button></form>
     </div>
-    <form method="POST" action="/core/settings/nextcloud/dir" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px">
+    <form method="POST" action="/core/settings/nextcloud/dir" style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:12px"{{if $.NewFrame}} data-settings-form="Nextcloud-Verzeichnis"{{end}}>
       <div class="form-group" style="flex:1;min-width:200px;margin:0"><label class="form-label">Nextcloud-Verzeichnis auf diesem Server</label><input name="dir" class="form-input" value="{{.Dir}}"></div>
       <button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </form>
@@ -159,7 +159,7 @@
   {{if $.Sec "faelligkeiten"}}<div class="card">
     <div class="card-title">Standard-Fälligkeiten</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Greift, wenn beim Anlegen kein eigener Termin angegeben wird - Anzahl Tage nach Erstellung.</p>
-    <form method="POST" action="/core/settings/due-dates">
+    <form method="POST" action="/core/settings/due-dates"{{if $.NewFrame}} data-settings-form="Standard-Fälligkeiten"{{end}}>
       <div class="grid2" style="gap:10px">
         <div class="form-group"><label class="form-label" for="due_days_fault">Störungen</label><input id="due_days_fault" type="number" min="1" max="365" name="due_days_fault" class="form-input" value="{{.DefaultDueDaysFault}}" required></div>
         <div class="form-group"><label class="form-label" for="due_days_ticket">Tickets</label><input id="due_days_ticket" type="number" min="1" max="365" name="due_days_ticket" class="form-input" value="{{.DefaultDueDaysTicket}}" required></div>
@@ -172,7 +172,7 @@
 
   {{if $.Sec "verantwortliche"}}<div class="card">
     <div class="card-title">Verantwortliche aus der Infrastruktur</div>
-    <form method="POST" action="/core/settings/infra-responsible" style="font-size:13px">
+    <form method="POST" action="/core/settings/infra-responsible" style="font-size:13px"{{if $.NewFrame}} data-settings-form="Verantwortliche aus der Infrastruktur"{{end}}>
       <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer">
         <input type="checkbox" name="on" value="1" {{if .InfraRespDefault}}checked{{end}} onchange="this.form.submit()" style="margin-top:3px">
         <span>Neue Tickets, Störungen, Wartungsaufträge und Aufgaben ohne Verantwortliche/n übernehmen die Person der Anlage (eigene oder geerbte, Infrastruktur → Stammdaten → <b>Verantwortlich</b>).</span>
@@ -185,7 +185,7 @@
   <div class="card" id="setup">
     <div class="card-title">Rüstzeiten: Höchstdauer und Karenzzeit</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Läuft eine Rüstzeit länger als die Höchstdauer und noch die Karenzzeit darüber hinaus, entsteht eine Störmeldung „Störung durch Rüsten“. Einzelne Anlagen dürfen eine kürzere Höchstdauer haben (Stammdaten der Anlage), keine längere.</p>
-    <form method="POST" action="/core/settings/setup-web">
+    <form method="POST" action="/core/settings/setup-web"{{if $.NewFrame}} data-settings-form="Rüstzeiten: Höchstdauer und Karenzzeit"{{end}}>
       <div class="grid2" style="gap:10px">
         <div class="form-group">
           <label class="form-label">Maximale Rüstzeit (Minuten)</label>
@@ -209,7 +209,7 @@
   <div class="card" id="downtime">
     <div class="card-title">{{t "Stillstände: automatisch archivieren"}}</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">{{t "Beendete Stillstände wandern nach der eingestellten Zahl von Tagen ins Archiv. Dort sind sie weiter sichtbar und in den Auswertungen enthalten, lassen sich aber nur nach dem Zurückholen ändern."}}</p>
-    <form method="POST" action="/core/settings/downtime-web">
+    <form method="POST" action="/core/settings/downtime-web"{{if $.NewFrame}} data-settings-form="{{t "Stillstände: automatisch archivieren"}}"{{end}}>
       <div class="grid2" style="gap:10px">
         <div class="form-group">
           <label class="form-label">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}</label>
@@ -224,7 +224,7 @@
   {{if $.Sec "easy"}}<div class="card">
     <div class="card-title">Easy-Mode: Melden per QR-Code ohne Anmeldung</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Wer den QR-Code einer Anlage scannt und nicht angemeldet ist, kommt auf eine einfache Meldeseite in der Sprache seines Handys: die letzten 5 Meldungen der Anlage und „Störung +“ / „Ticket +“. Die Meldung wird automatisch ins Deutsche übersetzt (Copilot). Ausgeschaltet führen QR-Codes zur Anmeldung.</p>
-    <form method="POST" action="/core/settings/easy-mode">
+    <form method="POST" action="/core/settings/easy-mode"{{if $.NewFrame}} data-settings-form="Easy-Mode"{{end}}>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="enabled" {{if .EasyMode}}checked{{end}} style="width:18px;height:18px"> Meldungen ohne Anmeldung per QR-Code erlauben</label>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
@@ -233,7 +233,7 @@
   {{if $.Sec "terminal"}}{{if .CanTerminalSettings}}<div class="card" id="terminal-idle">
     <div class="card-title">Anlagenterminal: Rückkehrzeit</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Nach so vielen Sekunden ohne Berührung kehrt das Terminal zum Bildschirmschoner zurück (30 bis 3600, Standard 120). Je Terminal lässt sich der Wert am System-Benutzer überschreiben.</p>
-    <form method="POST" action="/core/settings/terminal">
+    <form method="POST" action="/core/settings/terminal"{{if $.NewFrame}} data-settings-form="Anlagenterminal: Rückkehrzeit"{{end}}>
       <div class="form-group"><label class="form-label" for="terminal-idle-seconds">Sekunden</label><input class="form-input" id="terminal-idle-seconds" name="idle_seconds" inputmode="numeric" pattern="[0-9]*" value="{{.TerminalIdle}}" style="max-width:140px"></div>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
@@ -241,7 +241,7 @@
 
   {{if $.Sec "abmelden"}}<div class="card" id="autologout">
     <div class="card-title">Auto-Logout</div>
-    <form method="POST" action="/admin/settings">
+    <form method="POST" action="/admin/settings"{{if $.NewFrame}} data-settings-form="Auto-Logout"{{end}}>
       <div class="grid2" style="gap:10px">
         <div class="form-group">
           <label class="form-label">Inaktivität bis Auto-Logout (Minuten)</label>
@@ -262,7 +262,7 @@
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Bei jeder neuen Störung bzw. jedem neuen Ticket bekommen die Mitglieder der gewählten Benutzergruppen eine Nachricht aufs Handy – mit Inhalt und <b>Annehmen</b>. Wer zuerst annimmt, wird zuständig; bei allen anderen verschwindet die Nachricht. Ist <b>Anlage steht</b> angehakt, wiederholt sich der Alarm, bis jemand annimmt, und erscheint in der PDH-App bildschirmfüllend. Jede Person schaltet Push auf ihrem Handy unter <a href="/users/me?tab=account" style="color:var(--accent)">Mein Konto → Konto &amp; Dienste</a> ein.</p>
     {{with .Push}}
     {{if not .HTTPS}}<p style="font-size:12px;color:var(--amber);margin:0 0 12px"><i class="ti ti-alert-triangle"></i> Push funktioniert nur über <b>https://</b>. Unter Server-Einstellungen ist keine https-Adresse eingetragen – z. B. über den Cloudflare-Tunnel erreichbar machen.</p>{{end}}
-    <form method="POST" action="/core/settings/push">
+    <form method="POST" action="/core/settings/push"{{if $.NewFrame}} data-settings-form="Push-Benachrichtigungen"{{end}}>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:12px"><input type="checkbox" name="enabled" {{if .Enabled}}checked{{end}} style="width:18px;height:18px"> Push-Benachrichtigungen einschalten</label>
       {{if .Groups}}
       <div style="overflow:auto;margin-bottom:12px"><table style="font-size:12.5px">
@@ -285,7 +285,7 @@
   {{if $.Sec "leitstand"}}<div class="card">
     <div class="card-title">Leitstand: Wer führt aus?</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Annehmen, Verwerfen und Fertigmelden am Leitstand wählt man aus der Liste der Mitarbeitenden aus Instandhaltung und IT, wer die Aktion ausführt – ohne Nachweis. Eingeschaltet gibt es die Liste nur an angemeldeten Terminals (Systembenutzer); an allen anderen Geräten, z. B. über den Cloudflare-Tunnel, muss dann wie früher die RFID-Karte gescannt werden.</p>
-    <form method="POST" action="/core/settings/board-pick">
+    <form method="POST" action="/core/settings/board-pick"{{if $.NewFrame}} data-settings-form="Leitstand: Wer führt aus?"{{end}}>
       <label style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:10px"><input type="checkbox" name="terminal_only" {{if .BoardPickTerminalOnly}}checked{{end}} style="width:18px;height:18px"> Personenauswahl nur am Terminal, sonst RFID-Karte</label>
       {{template "icon-button" (dict "Action" "save" "ShowLabel" true "Type" "submit" "Label" "Speichern")}}
     </form>
@@ -294,7 +294,7 @@
   {{if $.Sec "abschluss"}}<div class="card">
     <div class="card-title">Abschluss-Assistent: Wer war dabei?</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Beim Abschließen von Tickets, Störungen, Aufgaben und Wartungen fragt das PDH, wer mitgearbeitet hat. Vorgeschlagen werden Mitarbeitende dieser Abteilungen (Teilwort genügt, z. B. „Elektro“ passt auf „Elektrowerkstatt“); alle anderen lassen sich im Assistenten zuschalten.</p>
-    <form method="POST" action="/core/settings/completion">
+    <form method="POST" action="/core/settings/completion"{{if $.NewFrame}} data-settings-form="Abschluss-Assistent"{{end}}>
       <div class="form-group"><label class="form-label" for="completion_departments">Abteilungen (durch Komma getrennt)</label>
         <input id="completion_departments" name="departments" class="form-input" value="{{.CompletionDepartments}}" placeholder="Instandhaltung, Elektro, Mechanik">
         {{if .DepartmentOptions}}<div style="font-size:11px;color:var(--muted);margin-top:6px">Vorhandene Abteilungen: {{range $i, $d := .DepartmentOptions}}{{if $i}}, {{end}}<a href="#" style="color:var(--accent)" onclick="const f=document.getElementById('completion_departments');f.value=(f.value.trim()?f.value.trim().replace(/,\s*$/,'')+', ':'')+this.textContent;return false;">{{$d}}</a>{{end}}</div>{{end}}
@@ -305,7 +305,7 @@
 
   {{if $.Sec "updates"}}<div class="card">
     <div class="card-title">Automatische Update-Prüfung</div>
-    <form method="POST" action="/core/settings">
+    <form method="POST" action="/core/settings"{{if $.NewFrame}} data-settings-form="Automatische Update-Prüfung"{{end}}>
       <div class="form-group" style="margin-bottom:12px">
         <label class="form-label" style="display:flex;align-items:center;gap:8px">
           <input type="checkbox" name="auto_check_enabled" {{if .AutoCheckEnabled}}checked{{end}}>

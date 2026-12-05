@@ -153,6 +153,15 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 			f.Section = k
 		}
 	}
+	f.Form = settingsLeafHasForm(f.Sel.Leaf)
+	switch r.URL.Path {
+	case "/admin/server-config":
+		f.CanRestart, f.CanLogs = h.restartFn != nil, h.canViewLogs(r)
+	case "/core/settings":
+		if f.CanCode = coreOpen(r) && h.actorIsAdmin(r); f.CanCode {
+			f.AdminTools = enabledAdminTools()
+		}
+	}
 	v := buildSettingsTree(c, f.Sel, b.Lang)
 	v.View = settingsTreeView(r.URL.Path, q)
 	v.BackURL = (&url.URL{Path: r.URL.Path, RawQuery: "baum=1"}).String()

@@ -55,7 +55,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Löschen, Zeit am Vorgang, Baum-Ansicht je Benutzer
 	"rec-tab", "rec-focus", "rec-edit", "complete", "rec-post", "rec-time", "tree-mode",
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
-	"show", "tree-move"}
+	"show", "tree-move",
+	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
+	"settings-save", "settings-reset"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {

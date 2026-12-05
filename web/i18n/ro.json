@@ -2393,5 +2393,20 @@
  "Anlagenterminal": "Terminal utilaj",
  "Leitstand: Wer führt aus?": "Panou central: cine execută?",
  "Störungen (Abläufe)": "Defecțiuni (fluxuri)",
- "Alle Einstellungen": "Toate setările"
+ "Alle Einstellungen": "Toate setările",
+ "Abschnitt": "Secțiune",
+ "Quellcode": "Cod sursă",
+ "Protokoll ansehen": "Vezi jurnalul",
+ "Server neu starten": "Repornește serverul",
+ "Keine Änderungen zu speichern.": "Nu există modificări de salvat.",
+ "Dieser Abschnitt hat nur Aktionen – nichts zu speichern.": "Această secțiune are doar acțiuni – nu este nimic de salvat.",
+ "Diese Seite speichert noch über ihre eigenen Knöpfe.": "Această pagină salvează încă prin propriile butoane.",
+ "Der Neustart ist auf diesem Server nicht eingerichtet.": "Repornirea nu este configurată pe acest server.",
+ "PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.": "Repornești PDH acum? Toți utilizatorii sunt deconectați câteva secunde; introducerile în curs nu se pierd dacă sunt salvate.",
+ "Änderungen in diesem Abschnitt speichern": "Salvează modificările din această secțiune",
+ "Eingaben in diesem Abschnitt zurücknehmen": "Anulează introducerile din această secțiune",
+ "VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab": "VS Code în browser cu codul sursă PDH – se deschide într-o filă nouă",
+ "Öffnet in einem neuen Tab – nur Administratoren": "Se deschide într-o filă nouă – doar administratori",
+ "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "Și ‘%s’ are modificări nesalvate – salvarea păstrează întotdeauna doar o parte.",
+ "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ va fi salvat. Modificările din ‘%s’ se vor pierde. Continuați?"
 }

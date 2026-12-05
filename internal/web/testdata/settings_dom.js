@@ -1,0 +1,160 @@
+// Verhalten von pdh-settings.js samt pdh-edit.js (TestSettingsScriptBehaviour).
+// Aufruf: node settings_dom.js <pdh-settings.js> <pdh-edit.js>. Das Gerüst der Seite steht hier im Text:
+// zwei Einstellformulare (data-settings-form), ein Aktionsformular mit Testen-Knopf und ein Link.
+'use strict';
+const fs = require('fs');
+const dom = require('./script_dom.js'), tick = dom.tick, Node = dom.Node;
+const settingsJS = fs.readFileSync(process.argv[2], 'utf8');
+const editJS = fs.readFileSync(process.argv[3], 'utf8');
+
+// was die Attrappe nicht kann, hier ergänzt
+const P = Node.prototype;
+Object.defineProperties(P, {
+  name: { get() { return this.attrs.name; } },
+  type: { get() { return this.attrs.type || 'text'; }, set(v) { this.attrs.type = v; } },
+  href: { get() { return this.attrs.href; } },
+  target: { get() { return this.attrs.target; } },
+  checked: { get() { return this._c !== undefined ? this._c : 'checked' in this.attrs; }, set(v) { this._c = !!v; } },
+});
+P.hasAttribute = function (k) { return k in this.attrs; };
+P.remove = function () { this.detach(); };
+P.dispatchEvent = function (ev) { return this.fire(ev.type); };
+P.removeEventListener = function () {};
+
+const PAGE = '<div class="wt-main">' +
+  '<form id="f1" method="POST" action="/core/settings/due-dates" data-settings-form="Standard-Fälligkeiten">' +
+  '<input id="a" name="a" value="1" type="text"><input id="c" name="c" type="checkbox" checked><button type="submit">Speichern</button></form>' +
+  '<form id="f2" method="POST" action="/core/settings/setup-web" data-settings-form="Rüstzeiten"><input id="b" name="b" value="x" required></form>' +
+  '<form id="act" method="POST" action="/core/settings/test"><input id="probe" name="probe" value="p"><button id="testen" type="button" hx-post="/t">Testen</button></form>' +
+  '<a id="lnk" href="/tickets">Weg</a></div>';
+
+function load(loc) {
+  const p = { log: [], sent: [], commits: 0, valid: true, on: {} }, { body, document } = dom.open(PAGE);
+  document.addEventListener = (t, f) => body.addEventListener(t, f);
+  document.removeEventListener = () => {};
+  document.querySelectorAll = s => body.querySelectorAll(s);
+  p.loc = Object.assign({ pathname: '/core/settings', hash: '', search: '', href: '', replaced: '', replace(u) { this.replaced = u; } }, loc);
+  const window = { setGlobalStatus: (k, m) => p.log.push(k + ': ' + m), addEventListener: (t, f) => { p.on[t] = f; } };
+  p.window = window; p.body = body; p.document = document;
+  const run = s => new Function('window', 'document', 'location', 'Event', s)(window, document, p.loc, Event);
+  run(editJS);
+  const commit = window.pdhEdit.commit; window.pdhEdit.commit = () => { p.commits++; commit(); };
+  run(settingsJS);
+  const id = x => document.getElementById(x);
+  ['f1', 'f2', 'act'].forEach(i => {
+    const f = id(i);
+    f.requestSubmit = () => { p.sent.push(i); };
+    f.reportValidity = () => (i === 'f2' ? p.valid : true);
+    f.reset = () => f.querySelectorAll('input').forEach(el => { el._v = undefined; el._c = undefined; });
+  });
+  p.id = id;
+  // eine Eingabe wie von Hand: Fokus, neuer Wert, Ereignisse
+  p.edit = (x, v) => { const el = id(x); el.focus(); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.fire('input'); el.fire('change'); };
+  p.dialog = () => body.querySelector('.fe-ask');
+  p.press = async text => { const b = p.dialog().querySelectorAll('button').find(x => x.textContent === text); b.onclick(); await tick(); };
+  p.click = (x, extra) => { const e = id(x).fire('click', Object.assign({ button: 0 }, extra)); return e; };
+  // Absenden wie der Browser: erst die Fensterebene (Aufnahme), dann das Dokument
+  p.submit = x => { const e = { type: 'submit', target: id(x), preventDefault() { this.prevented = true; }, stopPropagation() {} }; if (p.on.submit) p.on.submit(e); const r = id(x).fire('submit', { target: id(x) }); return { prevented: e.prevented || r.prevented }; };
+  return p;
+}
+
+const fails = [];
+let name = '';
+const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(name + ', ' + what + ': ' + got + ' – erwartet: ' + want); };
+
+const cases = {
+  // (a) nichts geändert: Hinweis, nichts gesendet
+  'keine Änderung': async () => {
+    const p = load();
+    const r = p.window.pdhSettings.save();
+    eq('Ergebnis', r, true); eq('Meldung', p.log.pop(), 'ok: Keine Änderungen zu speichern.'); eq('gesendet', p.sent.length, 0);
+    eq('Bearbeitung aktiv', p.window.pdhEdit.active(), true); eq('keine Schritte', p.window.pdhEdit.dirty(), false);
+  },
+  // (b) geändert: prüfen, Schritte als gespeichert markieren, genau einmal senden; zweites Speichern wartet auf dasselbe
+  'speichern': async () => {
+    const p = load();
+    p.edit('a', '2'); eq('Schritt', p.window.pdhEdit.dirty(), true);
+    let checked = 0; p.id('f1').reportValidity = () => { checked++; return true; };
+    const r = p.window.pdhSettings.save();
+    eq('Versprechen', typeof r.then, 'function'); eq('geprüft', checked, 1); eq('Schritte', p.window.pdhEdit.dirty(), false);
+    eq('commit', p.commits, 1); eq('gesendet', p.sent.join(), 'f1');
+    eq('zweites Speichern', p.window.pdhSettings.save() === r, true); eq('nicht doppelt', p.sent.length, 1);
+  },
+  // (c) ungültiges Pflichtfeld: nichts gesendet, Schritte bleiben
+  'ungültig': async () => {
+    const p = load(); p.valid = false;
+    p.edit('b', ''); eq('Schritt', p.window.pdhEdit.dirty(), true);
+    eq('Ergebnis', p.window.pdhSettings.save(), false); eq('gesendet', p.sent.length, 0); eq('commit', p.commits, 0); eq('Schritte', p.window.pdhEdit.dirty(), true);
+  },
+  // (d) Verwerfen: Feld wieder alt, Bearbeitung beginnt neu, danach nichts mehr zu speichern
+  'verwerfen': async () => {
+    const p = load();
+    p.edit('a', '9'); p.edit('c', false);
+    p.window.pdhSettings.reset();
+    eq('Feld', p.id('a').value, '1'); eq('Haken', p.id('c').checked, true);
+    eq('Bearbeitung', p.window.pdhEdit.active(), true); eq('Schritte', p.window.pdhEdit.dirty(), false);
+    eq('nichts zu speichern', p.window.pdhSettings.save(), true); eq('gesendet', p.sent.length, 0);
+  },
+  // (e) Link mit Änderung: Nachfrage; „Speichern“ sendet das Formular und geht nicht weg; „Verwerfen“ geht
+  'Link mit Änderung': async () => {
+    let p = load();
+    p.edit('a', '2');
+    const e = p.click('lnk'); eq('abgefangen', e.prevented, true); eq('Frage da', !!p.dialog(), true); eq('noch hier', p.loc.href, '');
+    await p.press('Speichern'); eq('gesendet', p.sent.join(), 'f1'); eq('nicht weg', p.loc.href, '');
+    p = load();
+    p.edit('a', '2'); p.click('lnk'); await p.press('Verwerfen');
+    eq('weg', p.loc.href, '/tickets'); eq('Feld zurück', p.id('a').value, '1'); eq('nicht gesendet', p.sent.length, 0);
+    p = load();
+    p.click('lnk'); eq('ohne Änderung keine Frage', !!p.dialog(), false);
+  },
+  // (f) Aktionsformular: seine Eingaben sind keine Schritte; sein Absenden mit offener Änderung fragt nach
+  'Aktionsformular': async () => {
+    const p = load();
+    p.edit('probe', 'q'); eq('kein Schritt', p.window.pdhEdit.dirty(), false);
+    p.edit('a', '2'); eq('Schritt', p.window.pdhEdit.dirty(), true);
+    const e = p.submit('act'); eq('abgefangen', e.prevented, true); eq('Frage da', !!p.dialog(), true);
+  },
+  // (g) alte Anker: Umleitung auf den Abschnitt; nicht, wenn schon ein Abschnitt gewählt ist; nicht auf anderen Seiten
+  'Anker': async () => {
+    let p = load({ hash: '#autologout' });
+    eq('Umleitung', p.loc.replaced, '/core/settings?abschnitt=abmelden'); eq('Skript endet', p.window.pdhSettings, undefined);
+    p = load({ hash: '#setup', search: '?x=1' }); eq('mit Abfrage', p.loc.replaced, '/core/settings?x=1&abschnitt=ruestzeiten');
+    p = load({ hash: '#autologout', search: '?abschnitt=push' }); eq('schon gewählt', p.loc.replaced, '');
+    p = load({ hash: '#autologout', pathname: '/admin/server-config' }); eq('andere Seite', p.loc.replaced, '');
+    p = load({ hash: '#unbekannt' }); eq('unbekannter Anker', p.loc.replaced, '');
+  },
+  // (h) Testen-Knopf (hx-post) im Aktionsformular löst keinen Wächter aus – auch nicht mit offener Änderung
+  'Testen-Knopf': async () => {
+    const p = load();
+    p.edit('a', '2');
+    const e = p.click('testen'); eq('nicht abgefangen', e.prevented, undefined); eq('keine Frage', !!p.dialog(), false);
+  },
+  // Speichern-Knopf im Abschnitt: pdh-edit.js fragt nicht noch einmal
+  'Speichern im Abschnitt': async () => {
+    const p = load();
+    p.edit('a', '2');
+    const e = p.submit('f1'); eq('nicht abgefangen', e.prevented, undefined); eq('keine Frage', !!p.dialog(), false); eq('commit', p.commits, 1);
+  },
+  // mit zwei geänderten Formularen sichert das mit dem Fokus; das zuletzt geänderte, wenn der Fokus woanders ist
+  'Ziel bei zwei Formularen': async () => {
+    const p = load();
+    p.edit('a', '2'); p.edit('b', 'y');
+    p.window.pdhSettings.save(); eq('Fokus', p.sent.join(), 'f2');
+    const q = load();
+    q.edit('a', '2'); q.edit('b', 'y'); q.id('a').focus();
+    q.window.pdhSettings.save(); eq('Fokus im ersten', q.sent.join(), 'f1');
+    const r = load();
+    r.edit('b', 'y'); r.edit('a', '2'); r.id('lnk').focus();
+    r.window.pdhSettings.save(); eq('zuletzt geändert', r.sent.join(), 'f1');
+  },
+};
+
+(async () => {
+  for (const k of Object.keys(cases)) {
+    name = k;
+    try { await cases[k](); } catch (e) { fails.push(k + ': ' + (e && e.stack || e)); }
+  }
+  if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
+  console.log('ok ' + Object.keys(cases).length);
+  process.exit(0);
+})();

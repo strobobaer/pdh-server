@@ -15,4 +15,9 @@ type settingsFrame struct {
 	Section string // Abschnitt der Core-Einstellungen ("" = Cockpit) – nur auf /core/settings
 	Form    bool   // gezeigter Abschnitt/Reiter hat mindestens ein Einstellformular
 	Cockpit bool   // Mitte zeigt das Cockpit (ab Aufgabe 12)
+	// Seitenweite Aktionen im Menüband (settings_ribbon.go, Gruppe „Seite“)
+	CanRestart bool        // Server-Einstellungen: Neustart eingerichtet
+	CanLogs    bool        // Protokoll ansehen erlaubt
+	CanCode    bool        // Core-Einstellungen: Quellcode-Editor (nur Administratoren)
+	AdminTools []adminTool // n8n, pgAdmin
 }

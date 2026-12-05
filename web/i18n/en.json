@@ -2393,5 +2393,20 @@
  "Anlagenterminal": "Asset terminal",
  "Leitstand: Wer führt aus?": "Control board: who carries it out?",
  "Störungen (Abläufe)": "Faults (workflows)",
- "Alle Einstellungen": "All settings"
+ "Alle Einstellungen": "All settings",
+ "Abschnitt": "Section",
+ "Quellcode": "Source code",
+ "Protokoll ansehen": "View log",
+ "Server neu starten": "Restart server",
+ "Keine Änderungen zu speichern.": "No changes to save.",
+ "Dieser Abschnitt hat nur Aktionen – nichts zu speichern.": "This section only has actions – nothing to save.",
+ "Diese Seite speichert noch über ihre eigenen Knöpfe.": "This page still saves with its own buttons.",
+ "Der Neustart ist auf diesem Server nicht eingerichtet.": "Restarting is not set up on this server.",
+ "PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.": "Restart PDH now? All users are disconnected for a few seconds; running entries are not lost if they are saved.",
+ "Änderungen in diesem Abschnitt speichern": "Save changes in this section",
+ "Eingaben in diesem Abschnitt zurücknehmen": "Undo the entries in this section",
+ "VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab": "VS Code in the browser with the PDH source code – opens in a new tab",
+ "Öffnet in einem neuen Tab – nur Administratoren": "Opens in a new tab – administrators only",
+ "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "‘%s’ also has unsaved changes – saving always secures only one part.",
+ "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ will be saved. The changes in ‘%s’ will be lost. Continue?"
 }

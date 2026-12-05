@@ -2393,5 +2393,20 @@
  "Anlagenterminal": "Tesis terminali",
  "Leitstand: Wer führt aus?": "Kontrol panosu: kim yürütüyor?",
  "Störungen (Abläufe)": "Arızalar (iş akışları)",
- "Alle Einstellungen": "Tüm ayarlar"
+ "Alle Einstellungen": "Tüm ayarlar",
+ "Abschnitt": "Bölüm",
+ "Quellcode": "Kaynak kod",
+ "Protokoll ansehen": "Günlüğü görüntüle",
+ "Server neu starten": "Sunucuyu yeniden başlat",
+ "Keine Änderungen zu speichern.": "Kaydedilecek değişiklik yok.",
+ "Dieser Abschnitt hat nur Aktionen – nichts zu speichern.": "Bu bölümde yalnızca eylemler var – kaydedilecek bir şey yok.",
+ "Diese Seite speichert noch über ihre eigenen Knöpfe.": "Bu sayfa hâlâ kendi düğmeleriyle kaydeder.",
+ "Der Neustart ist auf diesem Server nicht eingerichtet.": "Bu sunucuda yeniden başlatma kurulu değil.",
+ "PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.": "PDH şimdi yeniden başlatılsın mı? Tüm kullanıcıların bağlantısı birkaç saniye kesilir; kaydedilmiş girişler kaybolmaz.",
+ "Änderungen in diesem Abschnitt speichern": "Bu bölümdeki değişiklikleri kaydet",
+ "Eingaben in diesem Abschnitt zurücknehmen": "Bu bölümdeki girişleri geri al",
+ "VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab": "Tarayıcıda PDH kaynak koduyla VS Code – yeni sekmede açılır",
+ "Öffnet in einem neuen Tab – nur Administratoren": "Yeni sekmede açılır – yalnızca yöneticiler",
+ "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "‘%s’ de kaydedilmemiş değişikliklere sahip – kaydetme her zaman yalnızca bir bölümü korur.",
+ "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ kaydedilecek. ‘%s’ içindeki değişiklikler kaybolacak. Devam edilsin mi?"
 }

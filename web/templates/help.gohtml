@@ -529,7 +529,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <li><b>Tickets</b> (bzw. Störungen, Aufgaben, Aufträge): die Liste mit <b>Filter-Chips</b> und Anzahl – <b>Alle offenen</b>, <b>Meine</b>, <b>Ohne Zuweisung</b>, je Status, <b>Überfällig</b> (Aufgaben: <b>Ohne Projekt</b>, Wartung: <b>Fällig</b> – bis einschließlich heute – und <b>Geplant</b>) und <b>Archiv</b>. Dazu Suche, Priorität, Anlage (bei Aufgaben auch Projekt) und Kategorien. Zeile antippen – sie klappt auf mit <b>Ansehen</b>, <b>Bearbeiten</b> und <b>Abschließen</b>, <b>Beheben</b>, <b>Erledigen</b> bzw. <b>Durchführen</b> (siehe <a href="#records">Arbeiten mit Datensätzen</a>).</li>
     <li><b>Board</b>: eine Spalte je Status, Überfälliges und Wichtiges oben, rechts die in den letzten 7 Tagen erledigten. Jede Karte hat den Knopf zum <a href="#completion">Abschluss-Assistenten</a>. Karten lassen sich per Ziehen in eine andere Spalte verschieben (<a href="#board-move">so geht's</a>).</li>
     <li><b>Erledigt</b> und <b>Archiv</b> (Chips): <b>Erledigt</b> zeigt abgeschlossene Vorgänge, die du noch bearbeiten kannst, <b>Archiv</b> die archivierten (nur lesen, <a href="#archiv">mehr</a>) – mit Suche (auch in der Lösung), Anlage und Zeitraum, seitenweise; <b>Lösung &amp; Ursache</b> klappt direkt auf.</li>
-    <li><b>Regeln &amp; Einstellungen</b>: die Regeln des Moduls, die <b>Standard-Frist</b> (Tage nach Anlage, wenn kein Termin angegeben ist – ändern darf, wer Rollen &amp; Rechte verwaltet) und die <b>Broker</b>.</li>
+    <li><b>Regeln &amp; Einstellungen</b>: die Regeln des Moduls, die <b>Standard-Frist</b> (Tage nach Anlage, wenn kein Termin angegeben ist – ändern darf, wer Rollen &amp; Rechte verwaltet – und zwar überall, denn der Wert gilt für die ganze Firma) und die <b>Broker</b>.</li>
   </ul>
   <h3 id="archiv"><i class="ti ti-archive"></i> Offen, erledigt, archiviert</h3>
   <p>Jeder Vorgang (Störung, Ticket, Aufgabe, Wartungsauftrag, Rüstzeit, Stillstand) ist <b>offen</b>, <b>erledigt</b> oder <b>archiviert</b>. <b>Erledigte</b> Vorgänge kannst du weiter bearbeiten, um etwas nachzutragen. Nach einer eingestellten Zahl von Tagen (Vorgabe <b>10</b>, <b>0</b> = nie) archiviert sie der nächtliche Lauf (jede Nacht um 02:30) von selbst. Die Tage zählen ab dem Abschluss. Wurde der Vorgang erst später <b>im PDH</b> erledigt – etwa eine Meldung aus dem <a href="#abgleich">Abgleich</a>, die erst Tage nach ihrem Ende ankommt, oder eine nachgetragene Rüstzeit –, zählen sie ab diesem Tag; das Abschlussdatum selbst und die Auswertungen ändern sich dadurch nicht. <b>Archivierte</b> Vorgänge sind schreibgeschützt, zählen aber weiter in allen Auswertungen und Zeitsummen. Sofort archiviert wird ein Vorgang nur beim <b>Verwerfen</b> im Leitstand und beim Verwerfen einer Aufgabe.</p>
@@ -2408,6 +2408,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     </ol></div>
   <p>Startet die Datenbank nur etwas später (z. B. nach einem Neustart des Servers), wartet der Assistent und macht von selbst weiter.</p>
   <h3><i class="ti ti-adjustments-cog"></i> Server-Einstellungen im Betrieb</h3>
+  <p>In der neuen Oberfläche stehen <b>Server neu starten</b> und <b>Protokoll ansehen</b> im Menüband, in der Gruppe <b>Seite</b>. <b>Server neu starten</b> fragt vorher nach und ist grau, wenn der Neustart auf diesem Server nicht eingerichtet ist. <b>Protokoll ansehen</b> erscheint nur mit dem Recht, das Protokoll zu lesen. Wie du Änderungen in einem Reiter sicherst, steht unter <a href="#admin">Administration</a>.</p>
   <p>Unter <b>Navigation → Server-Einstellungen</b> (nur Administratoren) stehen alle Werte, die früher von Hand in der <code>.env</code> gepflegt wurden – in Reitern: Server, Datenbank, Sicherheit, E-Mail, Copilot, Übersetzung, Microsoft 365, Nextcloud, Störungen, Cloudflare-Tunnel, Protokoll, Updates &amp; Sicherung. Dazu kommen eigene Reiter wie Erscheinungsbild, Passwörter, VPN, <b>UniFi</b> (nur mit dem Recht „Namen im Haus eintragen (UniFi)“), <b>Omada</b> (nur mit dem Recht „Omada-Controller anbinden“), <b>ESPPDH</b> (eigene Mess- und Zählgeräte, <a href="#esppdh">mehr</a>) und Ausfallschutz.</p>
   <p>In der neuen Oberfläche sind die Reiter Einträge im Einstellbaum links (<a href="#admin">so geht's</a>).</p>
   <div class="hb-howto"><b><i class="ti ti-adjustments-cog"></i> So geht's (neue Oberfläche)</b>
@@ -2839,7 +2840,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Klick auf einen Eintrag: Die Seite erscheint in der Mitte, der Eintrag bleibt im Baum markiert.</li>
       <li>Am Handy zeigen die Core-Einstellungen zuerst den Baum. Auf jeder Einstellseite führt <b>Zurück</b> zum Baum.</li>
       <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Fehlt dir eine Seite, frag deinen Administrator.</li>
+      <li>Strg+K findet auch Einstellseiten: Tippe ein Stichwort wie „abmelden“ ein und wähle den Eintrag.</li>
     </ol></div>
+  <div class="hb-howto"><b><i class="ti ti-device-floppy"></i> So speicherst du Einstellungen</b>
+    <ol class="hb-steps">
+      <li>Ändere die Werte im gezeigten Abschnitt. Jede Eingabe zählt als Schritt; <b>Strg+Z</b> nimmt die letzte zurück.</li>
+      <li>Klick im Menüband in der Gruppe <b>Abschnitt</b> auf <b>Speichern</b>. Es sichert den Abschnitt, in dem du zuletzt gearbeitet hast. Hast du in zwei Abschnitten geändert, sicherst du einen nach dem anderen.</li>
+      <li><b>Verwerfen</b> nimmt alle ungespeicherten Eingaben der Seite zurück.</li>
+      <li>Gehst du mit ungespeicherten Änderungen weg, fragt das PDH, ob du speichern willst. „Verwerfen“ lässt die Eingaben fallen.</li>
+    </ol>
+    <p>Abschnitte, die nur Knöpfe haben (zum Beispiel „Standards für alle“ oder „Betriebssystem“), und Seiten mit eigenen Speichern-Knöpfen haben nichts zu speichern; dort sind die Tasten grau und nennen den Grund.</p></div>
   <ul>
     <li><b>Rollen &amp; Rechte</b> – was welche Rolle darf; Ausnahmen je Person unter Einzelrechte im Benutzerstamm (siehe unten).</li>
     <li><b>Benutzer über die Schnittstelle</b> (<code>/api/v1/users</code>) – lesen, anlegen und deaktivieren kann ein Programm nur mit einem Benutzer, der „Benutzer verwalten“ hat, anlegen und deaktivieren nur Konten mit niedrigerem Rang. Das eigene Konto liest jeder. Geändert werden Konten nur im <a href="#users">Benutzerstamm</a>; Kartennummern gibt die Schnittstelle nie aus. Ist ein Konto deaktiviert oder seine Rolle geändert, gilt das dort spätestens nach 30 Sekunden.</li>
