@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/core/archive"
 )
@@ -244,39 +245,43 @@ func (h *Handler) loadInfraRecords(ctx context.Context, r *http.Request, infraID
 	q := r.URL.Query()
 	mark := parseInfraRecordsMark(q.Get("after"))
 	res := &InfraRecordsResult{Lang: h.requestLang(r)}
-	if mark.At == nil {
-		if err := h.countInfraRecords(ctx, res, cte, args); err != nil {
-			return nil, err
-		}
-	} else { // Zahlen nur für die Anzeige „400 von 450“
+	if mark.At != nil { // Zahlen nur für die Anzeige „400 von 450“
 		res.Next = true
 		res.Shown, _ = strconv.Atoi(q.Get("shown"))
 		res.Total, _ = strconv.Atoi(q.Get("total"))
 	}
-	rows, err := h.db.Query(ctx, infraRecordsSQL(cte, len(args)), append(args, mark.At, mark.Kind, mark.ID, infraRecordsLimit+1)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var last infraRecordsMark
-	for rows.Next() {
-		var row InfraRecordRow
-		var closed, at *time.Time
-		if err := rows.Scan(&row.Kind, &row.ID, &row.Title, &row.State, &closed, &at, &row.Who, &row.URL); err != nil {
-			return nil, err
+	err := h.queryWithoutJIT(ctx, func(tx pgx.Tx) error {
+		if mark.At == nil {
+			if err := countInfraRecords(ctx, tx, res, cte, args); err != nil {
+				return err
+			}
 		}
-		if closed != nil {
-			row.ClosedLabel = closed.Local().Format("02.01.2006")
+		rows, err := tx.Query(ctx, infraRecordsSQL(cte, len(args)), append(args, mark.At, mark.Kind, mark.ID, infraRecordsLimit+1)...)
+		if err != nil {
+			return err
 		}
-		if len(res.Rows) == infraRecordsLimit {
-			res.MoreURL = last.String()
-			break
+		defer rows.Close()
+		for rows.Next() {
+			var row InfraRecordRow
+			var closed, at *time.Time
+			if err := rows.Scan(&row.Kind, &row.ID, &row.Title, &row.State, &closed, &at, &row.Who, &row.URL); err != nil {
+				return err
+			}
+			if closed != nil {
+				row.ClosedLabel = closed.Local().Format("02.01.2006")
+			}
+			if len(res.Rows) == infraRecordsLimit {
+				res.MoreURL = last.String()
+				break
+			}
+			last = infraRecordsMark{At: at, Kind: row.Kind, ID: row.ID}
+			res.Rows = append(res.Rows, row)
 		}
-		last = infraRecordsMark{At: at, Kind: row.Kind, ID: row.ID}
-		res.Rows = append(res.Rows, row)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
+		rows.Close()
+		return rows.Err()
+	})
+	if err != nil {
 		return nil, err
 	}
 	res.Shown += len(res.Rows)
@@ -294,9 +299,29 @@ func infraRecordsURL(infraID string, q url.Values) string {
 	return "/infrastructure/" + url.PathEscape(infraID) + "/records?" + q.Encode()
 }
 
+// queryWithoutJIT führt fn in einer lesenden Transaktion ohne JIT-Übersetzung aus. Mit der
+// Abteilungssicht schätzt der Planer die Abfragen des Reiters „Vorgänge“ über jit_above_cost
+// (Vorgabe 100 000); PostgreSQL übersetzte dann bei jedem Aufruf JIT-Code (160–530 ms), die
+// Abfrage selbst braucht unter 10 ms. Die Schätzung wächst mit den Tabellen, deshalb hier
+// abgeschaltet statt die Abfrage auf eine Schätzung hin umzubauen.
+func (h *Handler) queryWithoutJIT(ctx context.Context, fn func(pgx.Tx) error) error {
+	tx, err := h.db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SET LOCAL jit = off`); err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // countInfraRecords: Gesamtzahl je Zustand zur gewählten Filterung (args wie infraRecordsCTE).
-func (h *Handler) countInfraRecords(ctx context.Context, res *InfraRecordsResult, cte string, args []any) error {
-	rows, err := h.db.Query(ctx, cte+`
+func countInfraRecords(ctx context.Context, tx pgx.Tx, res *InfraRecordsResult, cte string, args []any) error {
+	rows, err := tx.Query(ctx, cte+`
 SELECT state, count(*)::int FROM hits GROUP BY state
  ORDER BY CASE state WHEN 'offen' THEN 0 WHEN 'erledigt' THEN 1 ELSE 2 END`, args...)
 	if err != nil {
