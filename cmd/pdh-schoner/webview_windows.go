@@ -6,14 +6,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 	"unsafe"
 
 	"github.com/wailsapp/go-webview2/webviewloader"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
+
+	"pdh/internal/schoner"
 )
 
 // Dünne Hülle um WebView2. Aus go-webview2 kommt nur der Lader (webviewloader: findet die WebView2-Laufzeit und
@@ -32,18 +35,15 @@ var errNoWebView = errors.New("WebView2 fehlt")
 // viewTimeout: so lange darf das Anlegen einer Ansicht dauern, danach gilt sie als gestört.
 const viewTimeout = 30 * time.Second
 
-// Zusätzliche Schalter für den Browser: SmartScreen fragt sonst Adressen bei Microsoft nach (Anfragen des
-// Browserprozesses, die kein Filter der Seite sieht).
-const browserArgs = "--disable-features=msSmartScreenProtection"
+// Schalter des Browsers (Netzschranke): browserArgs in schranke.go.
 
 const (
 	eNoInterface = 0x80004002
 	ePointer     = 0x80004003
 
-	webErrorCanceled = 14 // COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED
-	permissionDeny   = 2  // COREWEBVIEW2_PERMISSION_STATE_DENY
-	sameSiteStrict   = 2  // COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT
-	sourceKindsAll   = 0xFFFFFFFF
+	permissionDeny = 2 // COREWEBVIEW2_PERMISSION_STATE_DENY
+	sameSiteStrict = 2 // COREWEBVIEW2_COOKIE_SAME_SITE_KIND_STRICT
+	sourceKindsAll = 0xFFFFFFFF
 
 	// ICoreWebView2
 	wvGetSettings           = 3
@@ -80,10 +80,14 @@ const (
 	cmCreateCookie     = 3
 	cmAddOrUpdate      = 6
 	cmDeleteAll        = 10
+	ckGetIsHTTPOnly    = 10
 	ckPutIsHTTPOnly    = 11
+	ckGetSameSite      = 12
 	ckPutSameSite      = 13
+	ckGetIsSecure      = 14
 	ckPutIsSecure      = 15
 	argsGetURI         = 3 // NavigationStarting, NewWindowRequested, WebResourceRequest: get_Uri
+	navGetRedirected   = 5
 	navPutCancel       = 8
 	navGetID           = 9
 	doneGetNavID       = 5
@@ -114,235 +118,126 @@ var (
 	iidNavDoneArgs2 = mustGUID("{fdf8b738-ee1e-4db2-a329-8d7d7b74d792}")
 )
 
-// mustGUID liest eine feste Kennung; eine unlesbare ergibt die Null-Kennung (jede Abfrage damit scheitert sauber).
-func mustGUID(s string) windows.GUID {
-	g, _ := windows.GUIDFromString(s)
-	return g
-}
-
-// comObj ist ein COM-Schnittstellenzeiger: das erste Wort zeigt auf die Methodentabelle.
-type comObj struct{ vtbl *[256]uintptr }
-
-// call ruft die Methode mit der Nummer slot.
-//
-//go:uintptrescapes
-func (o *comObj) call(slot int, args ...uintptr) uintptr {
-	a := make([]uintptr, 0, len(args)+1)
-	a = append(a, uintptr(unsafe.Pointer(o)))
-	a = append(a, args...)
-	r, _, _ := syscall.SyscallN(o.vtbl[slot], a...)
-	return r
-}
-
-func (o *comObj) addRef() {
-	if o != nil {
-		o.call(1)
-	}
-}
-
-func (o *comObj) release() {
-	if o != nil {
-		o.call(2)
-	}
-}
-
-// query fragt eine weitere Schnittstelle ab (nil, wenn das Objekt sie nicht hat).
-func (o *comObj) query(iid *windows.GUID) *comObj {
-	var out *comObj
-	if o == nil || hresult(o.call(0, uintptr(unsafe.Pointer(iid)), uintptr(unsafe.Pointer(&out)))) != nil {
-		return nil
-	}
-	return out
-}
-
-// hresult: negative Werte sind Fehler.
-func hresult(r uintptr) error {
-	if int32(uint32(r)) < 0 {
-		return fmt.Errorf("HRESULT 0x%08X", uint32(r))
-	}
-	return nil
-}
-
-func boolArg(b bool) uintptr {
-	if b {
-		return 1
-	}
-	return 0
-}
-
-// getString liest eine Text-Eigenschaft (LPWSTR, vom Aufgerufenen angelegt) und gibt den Speicher frei.
-func (o *comObj) getString(slot int) (string, error) {
-	var p *uint16
-	if err := hresult(o.call(slot, uintptr(unsafe.Pointer(&p)))); err != nil {
-		return "", err
-	}
-	if p == nil {
-		return "", nil
-	}
-	s := windows.UTF16PtrToString(p)
-	windows.CoTaskMemFree(unsafe.Pointer(p))
-	return s, nil
-}
-
-func (o *comObj) getInt(slot int) (int32, error) {
-	var v int32
-	err := hresult(o.call(slot, uintptr(unsafe.Pointer(&v))))
-	return v, err
-}
-
-// putBool setzt eine BOOL-Eigenschaft (als Wert, nicht als Zeiger) und prüft sie über die Lese-Methode davor.
-func (o *comObj) putBool(slot int, v bool) error {
-	if err := hresult(o.call(slot, boolArg(v))); err != nil {
-		return err
-	}
-	got, err := o.getInt(slot - 1)
-	if err != nil {
-		return err
-	}
-	if (got != 0) != v {
-		return fmt.Errorf("Einstellung %d nicht übernommen", slot)
-	}
-	return nil
-}
-
-// callStrings ruft eine Methode mit Text-Argumenten (vorn) und weiteren Werten.
-func (o *comObj) callStrings(slot int, strs []string, rest ...uintptr) error {
-	args := make([]uintptr, 0, len(strs)+len(rest))
-	keep := make([]*uint16, 0, len(strs))
-	for _, s := range strs {
-		p, err := windows.UTF16PtrFromString(s)
-		if err != nil {
-			return err
-		}
-		keep = append(keep, p)
-		args = append(args, uintptr(unsafe.Pointer(p)))
-	}
-	args = append(args, rest...)
-	err := hresult(o.call(slot, args...))
-	runtime.KeepAlive(keep)
-	return err
-}
-
-// comHandler ist ein Ereignis- oder Rückmelde-Objekt für WebView2 (IUnknown + Invoke mit zwei Argumenten).
-// a ist bei Ereignissen der Absender, bei Rückmeldungen das HRESULT; b das Argument- bzw. Ergebnisobjekt.
-type comHandler struct {
-	vtbl *handlerVtbl
-	fn   func(a uintptr, b *comObj) uintptr
-}
-
-type handlerVtbl struct{ qi, addRef, release, invoke uintptr }
-
-var (
-	handlerTable = &handlerVtbl{
-		qi:      windows.NewCallback(handlerQI),
-		addRef:  windows.NewCallback(func(*comHandler) uintptr { return 1 }),
-		release: windows.NewCallback(func(*comHandler) uintptr { return 1 }),
-		invoke:  windows.NewCallback(handlerInvoke),
-	}
-	// keepHandlers hält die Objekte am Leben: WebView2 kennt nur ihre Adresse.
-	keepHandlers []*comHandler
-)
-
-func handlerQI(this *comHandler, riid *windows.GUID, ppv **comHandler) uintptr {
-	if ppv == nil {
-		return ePointer
-	}
-	if riid != nil && *riid == iidIUnknown {
-		*ppv = this
-		return 0
-	}
-	*ppv = nil
-	return eNoInterface
-}
-
-// handlerInvoke fängt jede Panik ab: ein Fehler in einem Ereignis darf das Programm nicht beenden.
-func handlerInvoke(this *comHandler, a uintptr, b *comObj) (r uintptr) {
-	defer func() {
-		if p := recover(); p != nil {
-			logf("Fehler in einem WebView2-Ereignis: %v", p)
-			r = 0
-		}
-	}()
-	return this.fn(a, b)
-}
-
-func newHandler(fn func(a uintptr, b *comObj) uintptr) *comHandler {
-	h := &comHandler{vtbl: handlerTable, fn: fn}
-	keepHandlers = append(keepHandlers, h)
-	return h
-}
-
-func (h *comHandler) ptr() uintptr { return uintptr(unsafe.Pointer(h)) }
-
-// wvEnv ist die gemeinsame WebView2-Umgebung aller Fenster (ein Profilordner, ein Browserprozess).
-var wvEnv struct {
-	started bool
+// wvEnvironment ist eine WebView2-Umgebung: ein Profilordner, ein Browserprozess, feste Schalter (Netzschranke).
+// Die Schalter einer Umgebung gelten bis zum Ende des Programms; ein zweiter Satz Schalter für denselben Ordner
+// ist in WebView2 nicht möglich.
+type wvEnvironment struct {
 	dir     string
+	args    string
 	env     *comObj
 	failed  bool
 	waiting []*view
 }
 
-type envDone struct{}
+// wvEnvs: Umgebungen je Profilordner (Folien im Profilordner, Ersatzseite vor der Anmeldung in einem Unterordner).
+var wvEnvs = map[string]*wvEnvironment{}
+
+type envDone struct{ e *wvEnvironment }
 
 // EnvironmentCompleted wird vom Lader gerufen (auch bei Fehlern, dann ohne Umgebung).
-func (envDone) EnvironmentCompleted(code webviewloader.HRESULT, env *webviewloader.ICoreWebView2Environment) webviewloader.HRESULT {
-	waiting := wvEnv.waiting
-	wvEnv.waiting = nil
+func (d envDone) EnvironmentCompleted(code webviewloader.HRESULT, env *webviewloader.ICoreWebView2Environment) webviewloader.HRESULT {
+	e := d.e
+	waiting := e.waiting
+	e.waiting = nil
 	if code < 0 || env == nil {
-		wvEnv.failed = true
+		e.failed = true
 		logf("WebView2-Umgebung nicht angelegt: HRESULT 0x%08X", uint32(code))
 		for _, v := range waiting {
 			v.fail("WebView2-Umgebung nicht angelegt")
 		}
 		return 0
 	}
-	e := (*comObj)(unsafe.Pointer(env))
-	e.addRef() // der Lader gibt seine Referenz nach diesem Aufruf frei
-	wvEnv.env = e
+	o := (*comObj)(unsafe.Pointer(env))
+	o.addRef() // der Lader gibt seine Referenz nach diesem Aufruf frei
+	e.env = o
 	for _, v := range waiting {
 		v.createController()
 	}
 	return 0
 }
 
-// ensureEnv legt die Umgebung einmal an. Fehlt die WebView2-Laufzeit, meldet sie errNoWebView.
-func ensureEnv(dataDir string) error {
-	if wvEnv.started {
-		if wvEnv.failed {
-			return errNoWebView
-		}
-		if !strings.EqualFold(wvEnv.dir, dataDir) {
-			return errors.New("anderer Profilordner")
-		}
-		return nil
+// ensureEnv legt die Umgebung für dataDir einmal an, mit der Netzschranke aus allow (eigener Server und erlaubte
+// Fremdquellen; allow == nil: kein Ziel erreichbar). Fehlt die WebView2-Laufzeit, meldet sie errNoWebView. Wird
+// dieselbe Umgebung später mit anderer Sperrliste gebraucht, bleibt die Schranke beim alten Stand (neue Quellen
+// gesperrt, entfernte nur noch vom Filter und vom Seitenskript abgewiesen) – bis zum nächsten Start.
+func ensureEnv(dataDir string, allow *allowList) (*wvEnvironment, error) {
+	own, extra := allow.origins()
+	args, err := browserArgs(own, extra)
+	if err != nil {
+		return nil, fmt.Errorf("%w: Netzschranke: %v", errNoWebView, err)
 	}
-	wvEnv.started, wvEnv.dir = true, dataDir
+	line := joinArgs(args)
+	key := strings.ToLower(filepath.Clean(dataDir))
+	if e := wvEnvs[key]; e != nil {
+		if e.failed {
+			return nil, errNoWebView
+		}
+		if e.args != line {
+			logf("Netzschranke bleibt bis zum nächsten Start beim Stand der ersten Anmeldung")
+		}
+		return e, nil
+	}
+	e := &wvEnvironment{dir: dataDir, args: line}
+	wvEnvs[key] = e
+	// Angehängte Schalter (WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, Registrierung; der letzte Schalter gewinnt) könnten
+	// die Netzschranke aufheben. Der Lader aus go-webview2 setzt die WEBVIEW2_*-Variablen beim Start und direkt vor dem
+	// Anlegen selbst leer (preventEnvAndRegistryOverrides; eine vorhandene, leere Variable schließt laut go-webview2
+	// auch die Registrierung aus). Eine Richtlinie der IT wird hier nur gelesen und gemeldet.
+	if name := webviewPolicyOverride(); name != "" {
+		logf("Hinweis: WebView2-Richtlinie %s gesetzt (vom Lader übergangen, nicht geprüft)", name)
+	}
 	ver, err := webviewloader.GetAvailableCoreWebView2BrowserVersionString("")
 	if err != nil || ver == "" {
-		wvEnv.failed = true
-		return errNoWebView
+		e.failed = true
+		return nil, errNoWebView
 	}
 	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		wvEnv.failed = true
-		return fmt.Errorf("%w: Profilordner: %v", errNoWebView, err)
+		e.failed = true
+		return nil, fmt.Errorf("%w: Profilordner: %v", errNoWebView, err)
 	}
-	if err := webviewloader.CreateCoreWebView2EnvironmentWithOptions(envDone{},
+	if err := webviewloader.CreateCoreWebView2EnvironmentWithOptions(envDone{e},
 		webviewloader.WithUserDataFolder(dataDir),
-		webviewloader.WithAdditionalBrowserArguments(browserArgs)); err != nil {
-		wvEnv.failed = true
-		return fmt.Errorf("%w: %v", errNoWebView, err)
+		webviewloader.WithAdditionalBrowserArguments(line)); err != nil {
+		e.failed = true
+		return nil, fmt.Errorf("%w: %v", errNoWebView, err)
 	}
-	logf("WebView2 %s", ver)
-	return nil
+	logf("WebView2 %s, Schalter: %s", ver, line)
+	return e, nil
+}
+
+// webviewPolicyOverride liest (nur lesend) die Richtlinien, mit denen der WebView2-Lader Schalter anhängt oder
+// Profilordner und Laufzeit ersetzt (HKLM, dann HKCU, Software\Policies\Microsoft\Edge\WebView2\<Einstellung>, Wert
+// = Programmname oder "*"). Liefert den Namen der ersten gefundenen Einstellung.
+func webviewPolicyOverride() string {
+	exe := schoner.FileName
+	if p, err := os.Executable(); err == nil {
+		exe = filepath.Base(p)
+	}
+	for _, root := range []registry.Key{registry.LOCAL_MACHINE, registry.CURRENT_USER} {
+		for _, setting := range []string{"AdditionalBrowserArguments", "UserDataFolder", "BrowserExecutableFolder"} {
+			k, err := registry.OpenKey(root, `Software\Policies\Microsoft\Edge\WebView2\`+setting, registry.QUERY_VALUE)
+			if err != nil {
+				continue
+			}
+			names, _ := k.ReadValueNames(0)
+			k.Close()
+			for _, n := range names {
+				if n == "*" || strings.EqualFold(n, exe) {
+					return setting + " (" + n + ")"
+				}
+			}
+		}
+	}
+	return ""
 }
 
 // view ist eine WebView2-Ansicht in einem Fenster.
 type view struct {
 	hwnd    uintptr
+	env     *wvEnvironment
 	allow   *allowList
 	onEnd   func(string)
-	onNav   func(ok bool, webErr, status int) // Ergebnis der Navigationen zur Folienseite (optional)
+	onNav   func(ok bool, webErr, status int, blocked bool) // Ergebnis der Navigationen zur Folienseite (optional)
 	started time.Time
 
 	ctrl    *comObj // ICoreWebView2Controller
@@ -351,10 +246,13 @@ type view struct {
 	ready   bool
 	failed  bool
 	closed  bool
+	limited bool // ohne Filter für alle Quellen (ICoreWebView2_22 fehlt): nur der eigene Server
 
-	expectHTML bool   // nächste Navigation der Hauptseite ist die eigene Ersatzseite
-	showing    string // "url" oder "html"
-	navID      uint64 // letzte erlaubte Navigation der Hauptseite
+	expectHTML bool            // nächste Navigation der Hauptseite ist die eigene Ersatzseite
+	showing    string          // "url" oder "html"
+	navID      uint64          // letzte erlaubte Navigation der Hauptseite
+	loaded     bool            // seit dem letzten navigate stand eine Folienseite
+	cancelled  map[uint64]bool // vom eigenen Filter abgebrochene Navigationen der Hauptseite
 	reloads    int
 
 	// bis die Ansicht bereit ist
@@ -364,19 +262,26 @@ type view struct {
 }
 
 // newView legt die Ansicht im Fenster an (asynchron; Navigationen davor werden gemerkt). DevTools, Kontextmenü,
-// Zoom, Browser-Tasten und Statusleiste sind aus; jede Anfrage außerhalb der Sperrliste bekommt 403.
+// Zoom, Browser-Tasten und Statusleiste sind aus; jede Anfrage außerhalb der Sperrliste bekommt 403, und die
+// Netzschranke der Umgebung (aus allow) schickt alles außer eigenem Server und erlaubten Quellen ins Leere.
+// Nur unter amd64 (Festlegung 14: RECT und die übrigen Werte sind nur dort geprüft übergeben).
 func newView(hwnd uintptr, dataDir string, allow *allowList, onEnd func(string)) (*view, error) {
+	if runtime.GOARCH != "amd64" {
+		logf("WebView2 nur unter amd64 (hier %s)", runtime.GOARCH)
+		return nil, errNoWebView
+	}
 	if dataDir == "" {
 		return nil, errNoWebView
 	}
-	if err := ensureEnv(dataDir); err != nil {
+	e, err := ensureEnv(dataDir, allow)
+	if err != nil {
 		return nil, err
 	}
-	v := &view{hwnd: hwnd, allow: allow, onEnd: onEnd, started: time.Now()}
-	if wvEnv.env != nil {
+	v := &view{hwnd: hwnd, env: e, allow: allow, onEnd: onEnd, started: time.Now(), cancelled: map[uint64]bool{}}
+	if e.env != nil {
 		v.createController()
 	} else {
-		wvEnv.waiting = append(wvEnv.waiting, v)
+		e.waiting = append(e.waiting, v)
 	}
 	return v, nil
 }
@@ -386,7 +291,7 @@ func (v *view) createController() {
 		v.controllerDone(int32(uint32(code)), ctrl)
 		return 0
 	})
-	if err := hresult(wvEnv.env.call(envCreateController, v.hwnd, h.ptr())); err != nil {
+	if err := hresult(v.env.env.call(envCreateController, v.hwnd, h.ptr())); err != nil {
 		v.fail("Ansicht nicht angelegt: " + err.Error())
 	}
 }
@@ -432,6 +337,33 @@ func (v *view) controllerDone(code int32, ctrl *comObj) {
 	v.pendKind, v.pendText = "", ""
 }
 
+// settingsList: Einstellungen der Ansicht. slot = put_<prop> (get_<prop> = slot-1, putBool liest so zurück);
+// iid == nil: ICoreWebView2Settings, sonst die neuere Schnittstelle iface. must: Fehler beim Setzen macht die
+// Ansicht unbrauchbar (fehlt eine neuere Schnittstelle ganz, wird das nur protokolliert).
+var settingsList = []struct {
+	iid   *windows.GUID
+	iface string
+	prop  string
+	slot  int
+	val   bool
+	must  bool
+}{
+	{nil, "", "IsScriptEnabled", 4, true, true},
+	{nil, "", "IsWebMessageEnabled", 6, true, true},
+	{nil, "", "AreDefaultScriptDialogsEnabled", 8, false, true},
+	{nil, "", "IsStatusBarEnabled", 10, false, true},
+	{nil, "", "AreDevToolsEnabled", 12, false, true},
+	{nil, "", "AreDefaultContextMenusEnabled", 14, false, true},
+	{nil, "", "AreHostObjectsAllowed", 16, false, true},
+	{nil, "", "IsZoomControlEnabled", 18, false, true},
+	{nil, "", "IsBuiltInErrorPageEnabled", 20, false, true},
+	{&iidSettings3, "ICoreWebView2Settings3", "AreBrowserAcceleratorKeysEnabled", 24, false, true},
+	{&iidSettings4, "ICoreWebView2Settings4", "IsPasswordAutosaveEnabled", 26, false, false},
+	{&iidSettings4, "ICoreWebView2Settings4", "IsGeneralAutofillEnabled", 28, false, false},
+	{&iidSettings5, "ICoreWebView2Settings5", "IsPinchZoomEnabled", 30, false, false},
+	{&iidSettings6, "ICoreWebView2Settings6", "IsSwipeNavigationEnabled", 32, false, false},
+}
+
 // setup schaltet alles ab, was ein Bildschirmschoner nicht braucht, und hängt Filter und Ereignisse an. Schlägt
 // ein sicherheitsrelevanter Schritt fehl, wird die Ansicht nie benutzt.
 func (v *view) setup() error {
@@ -440,43 +372,25 @@ func (v *view) setup() error {
 		return errors.New("Einstellungen von WebView2 nicht lesbar")
 	}
 	defer s.release()
-	for _, st := range []struct {
-		slot int
-		val  bool
-		name string
-	}{
-		{4, true, "Skripte"}, {6, true, "Nachrichten"}, {8, false, "Skript-Dialoge"}, {10, false, "Statusleiste"},
-		{12, false, "DevTools"}, {14, false, "Kontextmenü"}, {16, false, "Host-Objekte"}, {18, false, "Zoom"},
-		{20, false, "eingebaute Fehlerseite"},
-	} {
-		if err := s.putBool(st.slot, st.val); err != nil {
-			return fmt.Errorf("Einstellung %s: %v", st.name, err)
-		}
-	}
-	// neuere Einstellungen (ältere Laufzeiten haben sie nicht)
-	optional := []struct {
-		iid  *windows.GUID
-		slot int
-		name string
-	}{
-		{&iidSettings3, 24, "Browser-Tasten"}, {&iidSettings4, 26, "Kennwörter merken"}, {&iidSettings4, 28, "Autofill"},
-		{&iidSettings5, 30, "Zoom mit zwei Fingern"}, {&iidSettings6, 32, "Wischen zum Navigieren"},
-	}
-	for _, o := range optional {
-		sx := s.query(o.iid)
-		if sx == nil {
-			logf("WebView2 ohne Einstellung %s", o.name)
-			continue
-		}
-		if err := sx.putBool(o.slot, false); err != nil {
-			sx.release()
-			if o.slot == 24 {
-				return fmt.Errorf("Browser-Tasten nicht abschaltbar: %v", err)
+	for _, st := range settingsList {
+		target := s
+		if st.iid != nil {
+			// neuere Einstellungen: ältere Laufzeiten haben sie nicht
+			if target = s.query(st.iid); target == nil {
+				logf("WebView2 ohne Einstellung %s", st.prop)
+				continue
 			}
-			logf("Einstellung %s: %v", o.name, err)
-			continue
 		}
-		sx.release()
+		err := target.putBool(st.slot, st.val)
+		if target != s {
+			target.release()
+		}
+		if err != nil {
+			if st.must {
+				return fmt.Errorf("Einstellung %s: %v", st.prop, err)
+			}
+			logf("Einstellung %s: %v", st.prop, err)
+		}
 	}
 	if c2 := v.ctrl.query(&iidController2); c2 != nil {
 		c2.call(ctl2PutBackground, 0xFF) // COREWEBVIEW2_COLOR{A: 255, R: 0, G: 0, B: 0}: schwarz statt weiß beim Laden
@@ -500,10 +414,13 @@ func (v *view) setup() error {
 		w22.release()
 	}
 	if !filtered {
-		logf("WebView2 älter als Filter für alle Quellen: Rahmen in eigenen Prozessen und Worker sind nicht gefiltert")
+		// M4: Rahmen in eigenen Prozessen und Worker wären ungefiltert – deshalb keine Fremdquellen, nur der eigene Server.
+		logf("WebView2 älter als Filter für alle Quellen: nur der PDH-Server, Website- und Grafana-Folien bleiben gesperrt")
 		if err := v.wv.callStrings(wvAddResourceFilter, []string{"*"}, 0); err != nil {
 			return fmt.Errorf("Filter nicht gesetzt: %v", err)
 		}
+		v.limited = true
+		v.allow = v.allow.ownOnly()
 	}
 	must := []struct {
 		slot int
@@ -569,11 +486,13 @@ func (v *view) onResource(args *comObj) {
 	if uri != "" && resourceAllowed(v.allow, uri) {
 		return
 	}
-	// CreateWebResourceResponse(content, status, reason, headers, out): leerer Inhalt, 403.
+	// CreateWebResourceResponse(content, status, reason, headers, out): leerer Inhalt, 403. Lässt sich die Antwort
+	// nicht erzeugen oder setzen, schließt fail() die Ansicht – die gerade geprüfte Anfrage selbst ist dann nicht
+	// beantwortet und kann noch durchgehen (nur bis zur Netzschranke): fail-closed erst ab der nächsten Anfrage (M7).
 	var resp *comObj
 	reason, _ := windows.UTF16PtrFromString("Forbidden")
 	headers, _ := windows.UTF16PtrFromString("")
-	if wvEnv.env == nil || hresult(wvEnv.env.call(envCreateResponse, 0, 403, uintptr(unsafe.Pointer(reason)),
+	if v.env.env == nil || hresult(v.env.env.call(envCreateResponse, 0, 403, uintptr(unsafe.Pointer(reason)),
 		uintptr(unsafe.Pointer(headers)), uintptr(unsafe.Pointer(&resp)))) != nil || resp == nil {
 		v.fail("Sperre nicht durchsetzbar")
 		return
@@ -606,6 +525,20 @@ func (v *view) onNavStart(args *comObj, frame bool) {
 		return
 	}
 	args.call(navPutCancel, 1)
+	if !frame && v.showing == "url" {
+		// M1: eine abgebrochene Weiterleitung (gleiche Kennung) oder Navigation, bevor eine Folienseite stand, ließe
+		// sonst ein schwarzes Bild zurück – onNavDone zeigt dann die Ersatzseite mit neuem Versuch.
+		var id uint64
+		if hresult(args.call(navGetID, uintptr(unsafe.Pointer(&id)))) == nil {
+			if len(v.cancelled) > 64 {
+				clear(v.cancelled)
+			}
+			v.cancelled[id] = true
+		}
+		redirected, _ := args.getInt(navGetRedirected)
+		logf("Navigation gesperrt: %s (Weiterleitung: %v)", logURL(uri), redirected != 0)
+		return
+	}
 	logf("Navigation gesperrt: %s", logURL(uri))
 }
 
@@ -648,12 +581,20 @@ func (v *view) onNavDone(args *comObj) {
 		a2.release()
 	}
 	var id uint64
-	if v.showing != "url" || hresult(args.call(doneGetNavID, uintptr(unsafe.Pointer(&id)))) != nil || id != v.navID {
+	if v.showing != "url" || hresult(args.call(doneGetNavID, uintptr(unsafe.Pointer(&id)))) != nil {
 		return
 	}
-	logf("Folienseite geladen: ok=%v Status %d", ok != 0, status)
+	blocked := v.cancelled[id] && (id == v.navID || !v.loaded)
+	delete(v.cancelled, id)
+	if id != v.navID && !blocked {
+		return // überholt oder gesperrt, während eine Folienseite steht (sie bleibt stehen)
+	}
+	if ok != 0 && !blocked && status < 400 {
+		v.loaded = true
+	}
+	logf("Folienseite geladen: ok=%v Status %d gesperrt=%v", ok != 0, status, blocked)
 	if v.onNav != nil {
-		v.onNav(ok != 0, int(webErr), int(status))
+		v.onNav(ok != 0, int(webErr), int(status), blocked)
 	}
 }
 
@@ -683,19 +624,18 @@ func (v *view) resize() {
 		return
 	}
 	r := clientRect(v.hwnd)
-	// RECT als Wert: unter amd64 als Zeiger übergeben, unter arm64 in zwei Registern, unter 386 als vier Werte.
-	switch runtime.GOARCH {
-	case "arm64":
-		v.ctrl.call(ctlPutBounds, uintptr(uint64(uint32(r.Left))|uint64(uint32(r.Top))<<32),
-			uintptr(uint64(uint32(r.Right))|uint64(uint32(r.Bottom))<<32))
-	case "386":
-		v.ctrl.call(ctlPutBounds, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right), uintptr(r.Bottom))
-	default:
-		v.ctrl.call(ctlPutBounds, uintptr(unsafe.Pointer(&r)))
-	}
+	// RECT als Wert: unter amd64 (Windows x64) per Zeiger auf eine Kopie übergeben; andere Architekturen legen keine
+	// Ansicht an (newView).
+	v.ctrl.call(ctlPutBounds, uintptr(unsafe.Pointer(&r)))
 }
 
-func (v *view) setAllow(a *allowList) { v.allow = a }
+// setAllow setzt die Sperrliste des Filters (ohne Filter für alle Quellen nur den eigenen Server, M4).
+func (v *view) setAllow(a *allowList) {
+	if v.limited {
+		a = a.ownOnly()
+	}
+	v.allow = a
+}
 
 // setPass setzt den Ausweis als Sitzungs-Cookie pdh_saver: Pfad /schoner, HttpOnly, Secure (nur der Laborbau über http
 // ohne Secure), SameSite=Strict, ohne Ablauf. Vor der Bereitschaft wird er gemerkt.
@@ -731,6 +671,16 @@ func (v *view) applyPass(host, pass string) error {
 	if err := hresult(ck.call(ckPutIsSecure, boolArg(secure))); err != nil {
 		return err
 	}
+	// Zurücklesen (M8): stimmt eine Methodennummer nicht, fiele das sonst nirgends auf.
+	httpOnly, err1 := ck.getInt(ckGetIsHTTPOnly)
+	sameSite, err2 := ck.getInt(ckGetSameSite)
+	isSecure, err3 := ck.getInt(ckGetIsSecure)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return fmt.Errorf("Cookie nicht lesbar: %v", err)
+	}
+	if httpOnly == 0 || sameSite != sameSiteStrict || (isSecure != 0) != secure {
+		return fmt.Errorf("Cookie-Eigenschaften nicht übernommen (HttpOnly %d, SameSite %d, Secure %d)", httpOnly, sameSite, isSecure)
+	}
 	return hresult(v.cookies.call(cmAddOrUpdate, uintptr(unsafe.Pointer(ck))))
 }
 
@@ -743,11 +693,12 @@ func (v *view) navigate(u string) {
 		v.pendKind, v.pendText = "url", u
 		return
 	}
-	v.showing, v.expectHTML, v.reloads = "url", false, 0
+	v.showing, v.expectHTML, v.reloads, v.loaded = "url", false, 0, false
+	clear(v.cancelled)
 	if err := v.wv.callStrings(wvNavigate, []string{u}); err != nil {
 		logf("Navigation: %v", err)
 		if v.onNav != nil {
-			v.onNav(false, 0, 0)
+			v.onNav(false, 0, 0, false)
 		}
 	}
 }

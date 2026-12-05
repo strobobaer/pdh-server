@@ -56,6 +56,8 @@ func TestClientErrors(t *testing.T) {
 		{"409 Anmeldung aus", 409, "", login, errDisabled},
 		{"409 Abmeldung aus", 409, "", func(c *client) error { return c.logout(ctx, "s") }, errDisabled},
 		{"401 Programm", 401, "gesperrt", func(c *client) error { return c.program(ctx, "p", io.Discard, 10) }, errRevoked},
+		{"403 von Hand gesperrt (koppeln)", 403, schoner.ErrCodeLocked, pair, errLocked},
+		{"401 von Hand gesperrt (anmelden)", 401, schoner.ErrCodeLocked, login, errLocked},
 	}
 	for _, tc := range cases {
 		c, _ := testClient(t, reply(tc.status, tc.kind))

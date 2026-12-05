@@ -21,13 +21,15 @@ import (
 type screenState int
 
 const (
-	stateShow      screenState = iota // Folienschau des PDH
-	stateNotPaired                    // nicht gekoppelt
-	stateOffline                      // PDH nicht erreichbar (neuer Versuch in 60 s)
-	stateOutside                      // außerhalb des Firmennetzes
-	stateRevoked                      // Gerät gesperrt oder entfernt
-	stateDisabled                     // Bildschirmschoner im PDH ausgeschaltet
-	stateNoWebView                    // WebView2 fehlt oder reagiert nicht
+	stateShow       screenState = iota // Folienschau des PDH
+	stateNotPaired                     // nicht gekoppelt
+	stateOffline                       // PDH nicht erreichbar (neuer Versuch in 60 s)
+	stateOutside                       // außerhalb des Firmennetzes
+	stateRevoked                       // Gerät gesperrt oder entfernt
+	stateDisabled                      // Bildschirmschoner im PDH ausgeschaltet
+	stateNoWebView                     // WebView2 fehlt oder reagiert nicht
+	stateLocked                        // von der IT gesperrt: kein neuer Versuch, keine neue Kopplung
+	stateSaveFailed                    // Kopplung nicht speicherbar: nicht bei jedem Start neu koppeln
 )
 
 // retryAfter ist die Wartezeit bis zum neuen Versuch (offline, außerhalb, ausgeschaltet).
@@ -41,6 +43,10 @@ func startState(hasSecret bool, err error) screenState {
 		return stateShow
 	case err == nil:
 		return stateNotPaired
+	case errors.Is(err, errLocked):
+		return stateLocked
+	case errors.Is(err, errSaveFailed):
+		return stateSaveFailed
 	case errors.Is(err, errRevoked):
 		return stateRevoked
 	case errors.Is(err, errOutside):
@@ -90,6 +96,12 @@ func stateText(s screenState, lang string) (title, line string) {
 	case stateNoWebView:
 		return pick("WebView2 fehlt", "WebView2 fehlt oder reagiert nicht. Die IT kann die WebView2-Laufzeit von Microsoft installieren.",
 			"WebView2 missing", "WebView2 is missing or not responding. IT can install the Microsoft WebView2 runtime.")
+	case stateLocked:
+		return pick("Dieses Gerät wurde gesperrt", "Bitte an die IT wenden.",
+			"This device has been blocked", "Please contact IT.")
+	case stateSaveFailed:
+		return pick("Kopplung konnte nicht gespeichert werden", "Die Einstellungen dieses Benutzers sind nicht beschreibbar. Bitte an die IT wenden.",
+			"Pairing could not be saved", "The settings of this user cannot be written. Please contact IT.")
 	}
 	return "", ""
 }
@@ -158,8 +170,29 @@ func (w *inputWatch) step(tick uint32, p point) (end bool, why string) {
 
 // wakeScript läuft in jeder Seite und jedem Rahmen vor deren eigenen Skripten (Einfangphase): jede Eingabe
 // meldet "ende" an das Programm; neue Fenster gibt es nicht.
+//
+// Zweite, umgehbare Schicht der Netzschranke (die erste sind die Browser-Schalter, browserArgs): WebSocket nur zum
+// eigenen Host der Seite bzw. des Rahmens, kein WebRTC und kein WebTransport.
 const wakeScript = `(function () {
   try { window.open = function () { return null; }; } catch (e) {}
+  try {
+    var NativeWS = window.WebSocket;
+    if (NativeWS) {
+      var eigen = function (u) {
+        try { return new URL(String(u), location.href).host === location.host && location.host !== ""; } catch (e) { return false; }
+      };
+      var Gesichert = function (u, p) {
+        if (!eigen(u)) { throw new DOMException("Ziel gesperrt", "SecurityError"); }
+        return p === undefined ? new NativeWS(u) : new NativeWS(u, p);
+      };
+      Gesichert.prototype = NativeWS.prototype;
+      Gesichert.CONNECTING = 0; Gesichert.OPEN = 1; Gesichert.CLOSING = 2; Gesichert.CLOSED = 3;
+      window.WebSocket = Gesichert;
+    }
+    ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport"].forEach(function (n) {
+      try { Object.defineProperty(window, n, { value: undefined, configurable: false, writable: false }); } catch (e) {}
+    });
+  } catch (e) {}
   var gesendet = false;
   function ende() {
     if (gesendet) { return; }
@@ -177,9 +210,10 @@ const wakeScript = `(function () {
   }, true);
 })();`
 
-// navAllowed prüft eine Navigation (Hauptseite oder Rahmen). Erlaubt sind die Adressen der Sperrliste, die leere
-// Seite, im Rahmen "about:srcdoc" und in der Hauptseite die eigene Ersatzseite, wenn das Programm sie gerade
-// selbst per NavigateToString öffnet (expectHTML). Alles andere (data:, blob:, javascript:, file:, mailto: …) nie.
+// navAllowed prüft eine Navigation (Hauptseite oder Rahmen). Erlaubt sind die leere Seite, im Rahmen "about:srcdoc"
+// und die Adressen der Sperrliste; in der Hauptseite die eigene Ersatzseite, wenn das Programm sie gerade selbst
+// per NavigateToString öffnet (expectHTML), und sonst nur /schoner… des eigenen Servers – Fremdquellen erscheinen
+// nur im Rahmen. Alles andere (data:, blob:, javascript:, file:, mailto: …) nie.
 func navAllowed(a *allowList, uri string, frame, expectHTML bool) bool {
 	switch {
 	case uri == "about:blank":
@@ -188,8 +222,60 @@ func navAllowed(a *allowList, uri string, frame, expectHTML bool) bool {
 		return true
 	case !frame && expectHTML && strings.HasPrefix(uri, "data:text/html"):
 		return true
+	case !frame:
+		return mainPageAllowed(a, uri)
 	}
 	return resourceAllowed(a, uri)
+}
+
+// mainPageAllowed: die Hauptseite darf nur /schoner bzw. /schoner/… des eigenen Servers zeigen.
+func mainPageAllowed(a *allowList, uri string) bool {
+	if !resourceAllowed(a, uri) {
+		return false
+	}
+	u, err := url.Parse(uri)
+	if err != nil || !sameOrigin(u, a.base) {
+		return false
+	}
+	p := u.EscapedPath()
+	return p == "/schoner" || strings.HasPrefix(p, "/schoner/")
+}
+
+// webErrCanceled: COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED (Navigation abgebrochen).
+const webErrCanceled = 14
+
+// pageStep ist der nächste Schritt nach dem Laden der Folienseite.
+type pageStep int
+
+const (
+	pageKeep     pageStep = iota // nichts tun (geladen oder durch eine neuere Navigation ersetzt)
+	pageRelogin                  // einmal neu anmelden (Ausweis abgelaufen?) und neu laden
+	pageFallback                 // Ersatzseite mit dem genannten Zustand
+)
+
+// pageOutcome ordnet das Ergebnis einer Navigation der Folienseite einem Schritt zu. blocked: der eigene Filter hat
+// diese Navigation (z. B. eine Weiterleitung auf einen gesperrten Weg) abgebrochen, bevor eine Seite stand.
+// retried: seit dem letzten erfolgreichen Laden wurde schon einmal neu angemeldet – dann keine zweite Anmeldung,
+// sondern Ersatzseite mit Wiederholung nach retryAfter (keine Schleife). "Gerät nicht mehr gekoppelt" entscheidet
+// allein die Anmeldung (startState), nie eine 401 der Seite.
+func pageOutcome(ok bool, webErr, status int, blocked, retried bool) (pageStep, screenState) {
+	switch {
+	case blocked:
+		return pageFallback, stateOffline
+	case status == 401 && !retried:
+		return pageRelogin, stateShow
+	case status == 401:
+		return pageFallback, stateOffline
+	case status == 403:
+		return pageFallback, stateOutside
+	case status == 409:
+		return pageFallback, stateDisabled
+	case !ok && webErr == webErrCanceled:
+		return pageKeep, stateShow
+	case !ok || status >= 400:
+		return pageFallback, stateOffline
+	}
+	return pageKeep, stateShow
 }
 
 // resourceAllowed prüft eine Anfrage an das Netz (jede Ressource, auch Navigationen): nur die Sperrliste.
@@ -244,6 +330,8 @@ type connectEnv struct {
 	noSave bool                                // kein Ordner für Einstellungen: nie koppeln
 	save   func(c config, secret string) error // speichert Einstellungen und Geheimnis
 	dial   func(server string) (connector, error)
+	// canSave prüft vor einer Kopplung, ob sie sich speichern ließe (nil: keine Vorprüfung)
+	canSave func() error
 }
 
 // session ist das Ergebnis von connect.
@@ -267,7 +355,12 @@ func sameServer(a, b string) bool {
 //   - ohne Geheimnis, aber mit Server und Verteilcode aus der Gruppenrichtlinie: koppeln (Name = Computername),
 //     speichern, dann anmelden;
 //   - meldet die Anmeldung "gesperrt" und nennt die Richtlinie einen Verteilcode (für denselben Server): einmal neu
-//     koppeln mit alter Kennung und altem Geheimnis (die alte Zeile wird ersetzt), dann anmelden.
+//     koppeln mit alter Kennung und altem Geheimnis (der Server ersetzt die alte Zeile nur nach der automatischen
+//     180-Tage-Sperre), dann anmelden. Lehnt der Server ab, weil das Gerät von Hand gesperrt ist (ErrCodeLocked),
+//     bleibt es gesperrt (stateLocked, kein neuer Versuch in diesem Lauf); die gespeicherte Kopplung wird NICHT
+//     gelöscht, sonst käme der PC beim nächsten Start als neues Gerät an der Sperre vorbei.
+//   - Gekoppelt wird nur, wenn sich das Ergebnis speichern lässt (canSave); scheitert das Speichern trotzdem, zeigt
+//     der Schoner stateSaveFailed statt der Folien – sonst entstünde bei jedem Start eine neue Gerätezeile.
 //
 // Der Aufruf sperrt nichts am PDH; logout wird hier nie verwendet.
 func connect(ctx context.Context, e connectEnv) session {
@@ -276,9 +369,22 @@ func connect(ctx context.Context, e connectEnv) session {
 	if name == "" {
 		name = e.name
 	}
+	savable := func() bool {
+		if e.canSave == nil {
+			return true
+		}
+		if err := e.canSave(); err != nil {
+			logf("keine Kopplung: %v", err)
+			return false
+		}
+		return true
+	}
 	if secret == "" {
 		if e.noSave || e.pol.Server == "" || e.pol.Code == "" {
 			return session{state: stateNotPaired}
+		}
+		if !savable() {
+			return session{state: stateSaveFailed}
 		}
 		c, err := e.dial(e.pol.Server)
 		if err != nil {
@@ -294,6 +400,7 @@ func connect(ctx context.Context, e connectEnv) session {
 		secret = pr.Secret
 		if err := e.save(cfg, secret); err != nil {
 			logf("Einstellungen nicht gespeichert: %v", err)
+			return session{state: stateSaveFailed}
 		}
 		logf("gekoppelt über die Richtlinie (Profil %q)", pr.Profile)
 	}
@@ -307,14 +414,22 @@ func connect(ctx context.Context, e connectEnv) session {
 	}
 	lr, err := c.login(ctx, secret, e.osInfo)
 	if errors.Is(err, errRevoked) && e.pol.Code != "" && !e.noSave && (e.pol.Server == "" || sameServer(e.pol.Server, cfg.Server)) {
+		if !savable() {
+			return session{state: stateSaveFailed}
+		}
 		pr, perr := c.pair(ctx, e.pol.Code, name, e.osInfo, cfg.DeviceID, secret)
-		if perr != nil {
+		switch {
+		case errors.Is(perr, errLocked):
+			logf("neue Kopplung abgelehnt: Gerät von Hand gesperrt")
+			err = errLocked
+		case perr != nil:
 			logf("neue Kopplung nach Sperre: %v", perr)
-		} else {
+		default:
 			cfg.DeviceID, cfg.Name = pr.DeviceID, name
 			secret = pr.Secret
 			if serr := e.save(cfg, secret); serr != nil {
 				logf("Einstellungen nicht gespeichert: %v", serr)
+				return session{state: stateSaveFailed}
 			}
 			logf("nach Sperre neu gekoppelt (Profil %q)", pr.Profile)
 			lr, err = c.login(ctx, secret, e.osInfo)

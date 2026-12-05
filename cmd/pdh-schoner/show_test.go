@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +114,12 @@ func TestNavAllowed(t *testing.T) {
 		{"https://grafana.example/d/abc", true, false, true},
 		{"https://evil.example/", true, false, false},
 		{"file:///C:/Windows/win.ini", false, true, false},
+		// M5: die Hauptseite bleibt auf /schoner des eigenen Servers, Fremdquellen nur im Rahmen
+		{"https://grafana.example/d/abc", false, false, false},
+		{"https://pdh.example/vendor/1/x.css", false, false, false},
+		{"https://pdh.example/schoner/folie/3", false, false, true},
+		{"https://pdh.example/schonerx", false, false, false},
+		{"https://pdh.example/vendor/1/x.css", true, false, true},
 	}
 	for _, c := range cases {
 		if got := navAllowed(a, c.uri, c.frame, c.expectHTML); got != c.want {
@@ -142,7 +150,237 @@ func TestWakeScript(t *testing.T) {
 	if strings.Contains(wakeScript, "http") {
 		t.Error("wakeScript enthält eine Adresse")
 	}
+	// I1, zweite Schicht: WebSocket nur zum eigenen Host der Seite, kein WebRTC, kein WebTransport
+	for _, want := range []string{"WebSocket", "location.host", "RTCPeerConnection", "webkitRTCPeerConnection", "WebTransport"} {
+		if !strings.Contains(wakeScript, want) {
+			t.Errorf("wakeScript ohne %q", want)
+		}
+	}
 }
+
+// I2: Antwort der Folienseite → nächster Schritt.
+func TestPageOutcome(t *testing.T) {
+	cases := []struct {
+		name           string
+		ok             bool
+		webErr, status int
+		blocked, tried bool
+		step           pageStep
+		state          screenState
+	}{
+		{"geladen", true, 0, 200, false, false, pageKeep, stateShow},
+		{"401 Ausweis abgelaufen: neu anmelden", false, 0, 401, false, false, pageRelogin, stateShow},
+		{"401 nach neuer Anmeldung: offline mit Wiederholung", false, 0, 401, false, true, pageFallback, stateOffline},
+		{"403", false, 0, 403, false, false, pageFallback, stateOutside},
+		{"409", false, 0, 409, false, false, pageFallback, stateDisabled},
+		{"503", false, 0, 503, false, false, pageFallback, stateOffline},
+		{"Zeitlimit", false, 7, 0, false, false, pageFallback, stateOffline},
+		{"nicht erreichbar", false, 9, 0, false, false, pageFallback, stateOffline},
+		{"selbst abgebrochen (neue Navigation)", false, webErrCanceled, 0, false, false, pageKeep, stateShow},
+		{"M1: Weiterleitung auf gesperrten Weg", false, webErrCanceled, 0, true, false, pageFallback, stateOffline},
+		{"M1: auch nach neuer Anmeldung", false, webErrCanceled, 302, true, true, pageFallback, stateOffline},
+	}
+	for _, c := range cases {
+		step, st := pageOutcome(c.ok, c.webErr, c.status, c.blocked, c.tried)
+		if step != c.step || (step == pageFallback && st != c.state) {
+			t.Errorf("%s: %v/%v, erwartet %v/%v", c.name, step, st, c.step, c.state)
+		}
+	}
+	// 401 + Anmeldung meldet gesperrt bzw. offline: Zustand kommt aus startState
+	if startState(true, errRevoked) != stateRevoked || startState(true, errOffline) != stateOffline || startState(true, errLocked) != stateLocked {
+		t.Error("Anmeldung nach 401 falsch zugeordnet")
+	}
+}
+
+// I1: Browser-Schalter der Umgebung – alles außer dem eigenen Server und den erlaubten Quellen geht an einen toten Proxy.
+func TestBrowserArgs(t *testing.T) {
+	get := func(args []string, name string) (string, bool) {
+		for _, a := range args {
+			if v, ok := strings.CutPrefix(a, "--"+name+"="); ok {
+				return v, true
+			}
+			if a == "--"+name {
+				return "", true
+			}
+		}
+		return "", false
+	}
+	args, err := browserArgs("https://pdh.example", []string{"https://grafana.example:3000", "http://127.0.0.1:18732", "https://[fd00::7]:8443"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := get(args, "proxy-server"); v != deadProxy {
+		t.Errorf("proxy-server = %q", v)
+	}
+	if v, _ := get(args, "proxy-bypass-list"); v != "<-loopback>,pdh.example:443,grafana.example:3000,127.0.0.1:18732,[fd00::7]:8443" {
+		t.Errorf("proxy-bypass-list = %q", v)
+	}
+	if v, _ := get(args, "host-resolver-rules"); v != "MAP * ~NOTFOUND, EXCLUDE pdh.example, EXCLUDE grafana.example, EXCLUDE 127.0.0.1, EXCLUDE fd00::7" {
+		t.Errorf("host-resolver-rules = %q", v)
+	}
+	for _, want := range []string{"force-webrtc-ip-handling-policy", "disable-quic", "dns-prefetch-disable", "block-new-web-contents", "disable-features"} {
+		if _, ok := get(args, want); !ok {
+			t.Errorf("Schalter %s fehlt", want)
+		}
+	}
+	if v, _ := get(args, "force-webrtc-ip-handling-policy"); v != "disable_non_proxied_udp" {
+		t.Errorf("WebRTC: %q", v)
+	}
+	// http ohne Port → 80; leere Liste
+	args, err = browserArgs("http://127.0.0.1:18731", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := get(args, "proxy-bypass-list"); v != "<-loopback>,127.0.0.1:18731" {
+		t.Errorf("ohne Zusatzquellen: %q", v)
+	}
+	if v, _ := get(args, "host-resolver-rules"); v != "MAP * ~NOTFOUND, EXCLUDE 127.0.0.1" {
+		t.Errorf("nur IP: %q", v)
+	}
+	// ohne eigenen Server (Ersatzseite vor der Anmeldung): nichts erreichbar
+	args, err = browserArgs("", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := get(args, "proxy-bypass-list"); v != "<-loopback>" {
+		t.Errorf("ohne Server: %q", v)
+	}
+	if v, _ := get(args, "host-resolver-rules"); v != "MAP * ~NOTFOUND" {
+		t.Errorf("ohne Server: %q", v)
+	}
+	// Sonderzeichen: eigener Server → Fehler, Zusatzquelle → weggelassen (nie eingefügt)
+	for _, bad := range []string{"https://a,b.example", "https://a;b.example", "https://a b.example", "https://*.example", "https://ä.example", "https://a\"b.example", "ftp://x.example"} {
+		if _, err := browserArgs(bad, nil); err == nil {
+			t.Errorf("eigener Server %q angenommen", bad)
+		}
+		args, err := browserArgs("https://pdh.example", []string{bad, "https://ok.example"})
+		if err != nil {
+			t.Fatalf("%q: %v", bad, err)
+		}
+		if v, _ := get(args, "proxy-bypass-list"); v != "<-loopback>,pdh.example:443,ok.example:443" {
+			t.Errorf("Zusatzquelle %q: %q", bad, v)
+		}
+	}
+	// als Befehlszeile: Werte mit Leerzeichen in Anführungszeichen
+	line := joinArgs([]string{"--a=b", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE x"})
+	if line != `--a=b "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE x"` {
+		t.Errorf("joinArgs: %s", line)
+	}
+}
+
+func TestAllowOrigins(t *testing.T) {
+	a, err := newAllowList("https://PDH.example:443", []string{"https://grafana.example/d/", "https://b.example:8443"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	own, extra := a.origins()
+	if own != "https://pdh.example" || strings.Join(extra, " ") != "https://grafana.example https://b.example:8443" {
+		t.Errorf("%q %q", own, extra)
+	}
+	if own, extra := (*allowList)(nil).origins(); own != "" || extra != nil {
+		t.Error("leere Sperrliste")
+	}
+	// M4: ohne Filter für alle Quellen nur der eigene Server
+	o := a.ownOnly()
+	if resourceAllowed(o, "https://grafana.example/d/x") || !resourceAllowed(o, "https://pdh.example/schoner") {
+		t.Error("ownOnly lässt Fremdquellen zu oder sperrt den eigenen Server")
+	}
+	if !resourceAllowed(a, "https://grafana.example/d/x") {
+		t.Error("ownOnly hat die ursprüngliche Liste verändert")
+	}
+	if (*allowList)(nil).ownOnly() != nil {
+		t.Error("ownOnly(nil)")
+	}
+}
+
+// M2: beim Start bleibt im Profilordner nur der Zwischenspeicher.
+func TestProfileKeep(t *testing.T) {
+	cases := map[string][2]bool{ // keep, descend
+		"EBWebView":                                 {false, true},
+		"EBWebView/Default":                         {false, true},
+		"EBWebView/Default/Cache":                   {true, false},
+		"ebwebview/default/cache":                   {true, false},
+		"EBWebView/Default/Cache/Cache_Data/data_1": {true, false},
+		"EBWebView/Default/Network":                 {false, false},
+		"EBWebView/Default/Local Storage":           {false, false},
+		"EBWebView/Default/IndexedDB":               {false, false},
+		"EBWebView/Default/Service Worker":          {false, false},
+		"EBWebView/Default/Code Cache":              {false, false},
+		"EBWebView/Local State":                     {false, false},
+		"Ersatz":                                    {false, false},
+	}
+	for rel, want := range cases {
+		if keep, descend := profileKeep(rel); keep != want[0] || descend != want[1] {
+			t.Errorf("%s: keep=%v descend=%v, erwartet %v", rel, keep, descend, want)
+		}
+	}
+}
+
+func TestCleanProfile(t *testing.T) {
+	dir := t.TempDir()
+	mk := func(rel string) {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, f := range []string{"EBWebView/Default/Cache/Cache_Data/data_1", "EBWebView/Default/Network/Cookies",
+		"EBWebView/Default/Local Storage/leveldb/1.log", "EBWebView/Local State", "Ersatz/EBWebView/x"} {
+		mk(f)
+	}
+	if err := cleanProfile(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "EBWebView", "Default", "Cache", "Cache_Data", "data_1")); err != nil {
+		t.Error("Zwischenspeicher gelöscht")
+	}
+	for _, gone := range []string{"EBWebView/Default/Network", "EBWebView/Default/Local Storage", "EBWebView/Local State", "Ersatz"} {
+		if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(gone))); !os.IsNotExist(err) {
+			t.Errorf("%s nicht gelöscht", gone)
+		}
+	}
+	if err := cleanProfile(filepath.Join(dir, "gibt-es-nicht")); err != nil {
+		t.Errorf("fehlender Ordner: %v", err)
+	}
+}
+
+// M6: Vorprüfung, ob die Kopplung gespeichert werden könnte.
+func TestCheckSavable(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "PDH", "Bildschirmschoner")
+	if err := checkSavable(dir, fakeProtector{}); err != nil {
+		t.Fatal(err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Errorf("Prüfung hinterlässt Dateien: %v", entries)
+	}
+	if err := checkSavable(dir, fakeProtector{fail: true}); err == nil {
+		t.Error("DPAPI-Fehler nicht erkannt")
+	}
+	if err := checkSavable("", fakeProtector{}); err == nil {
+		t.Error("ohne Ordner nicht erkannt")
+	}
+	blocker := filepath.Join(t.TempDir(), "datei")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := checkSavable(filepath.Join(blocker, "x"), fakeProtector{}); err == nil {
+		t.Error("nicht beschreibbarer Ordner nicht erkannt")
+	}
+}
+
+type fakeProtector struct{ fail bool }
+
+func (f fakeProtector) Protect(b []byte) ([]byte, error) {
+	if f.fail {
+		return nil, errors.New("DPAPI")
+	}
+	return append([]byte("x"), b...), nil
+}
+
+func (f fakeProtector) Unprotect(b []byte) ([]byte, error) { return b[1:], nil }
 
 func TestRenewDelay(t *testing.T) {
 	for in, want := range map[int]time.Duration{0: 30 * time.Minute, 5: time.Minute, 1800: 30 * time.Minute, 100000: time.Hour} {
@@ -282,12 +520,52 @@ func TestConnect(t *testing.T) {
 		}
 	})
 
-	t.Run("Fehler beim Speichern: Sitzung läuft trotzdem", func(t *testing.T) {
+	// M6: scheitert das Speichern, entsteht nicht bei jedem Start eine neue Gerätezeile.
+	t.Run("Fehler beim Speichern: Hinweis statt Sitzung", func(t *testing.T) {
 		f := &fakeConn{}
 		e := connectEnv{name: "PC1", pol: policy{Server: "https://pdh.example", Code: "ABCD"},
 			save: func(config, string) error { return errors.New("voll") }}
-		if got, _, _ := run(e, f); got.state != stateShow {
-			t.Fatalf("%+v", got)
+		if got, _, _ := run(e, f); got.state != stateSaveFailed || len(f.logins) != 0 {
+			t.Fatalf("%+v %v", got, f.logins)
+		}
+	})
+
+	t.Run("nicht speicherbar: gar nicht erst koppeln", func(t *testing.T) {
+		f := &fakeConn{}
+		e := connectEnv{name: "PC1", pol: policy{Server: "https://pdh.example", Code: "ABCD"},
+			canSave: func() error { return errors.New("DPAPI") }}
+		if got, _, dialed := run(e, f); got.state != stateSaveFailed || len(f.pairs) != 0 || len(dialed) != 0 {
+			t.Fatalf("%+v %+v %v", got, f.pairs, dialed)
+		}
+		f = &fakeConn{loginErrs: []error{errRevoked}}
+		e = connectEnv{name: "PC1", secret: "altes", cfg: config{Server: "https://pdh.example", DeviceID: "alt-1"},
+			pol: policy{Code: "NEU1"}, canSave: func() error { return errors.New("DPAPI") }}
+		if got, _, _ := run(e, f); got.state != stateSaveFailed || len(f.pairs) != 0 {
+			t.Fatalf("Neu-Kopplung: %+v %+v", got, f.pairs)
+		}
+	})
+
+	// I3: von Hand gesperrt – die Neu-Kopplung über den Verteilcode lehnt der Server ab (403 locked).
+	t.Run("von Hand gesperrt: Hinweis, Kopplung bleibt gespeichert", func(t *testing.T) {
+		f := &fakeConn{loginErrs: []error{errRevoked}, pairErr: errLocked}
+		e := connectEnv{name: "PC1", secret: "altes", cfg: config{Server: "https://pdh.example", DeviceID: "alt-1"},
+			pol: policy{Code: "NEU1"}}
+		got, s, _ := run(e, f)
+		if got.state != stateLocked || len(s) != 0 || len(f.pairs) != 1 || len(f.logins) != 1 {
+			t.Fatalf("%+v gespeichert=%v Kopplungen=%d Anmeldungen=%d", got, s, len(f.pairs), len(f.logins))
+		}
+		if retryState(got.state) {
+			t.Fatal("gesperrt wird in diesem Lauf erneut versucht")
+		}
+		// auch ohne gespeicherte Kopplung (Computername eines gesperrten Geräts)
+		f = &fakeConn{pairErr: errLocked}
+		e = connectEnv{name: "PC1", pol: policy{Server: "https://pdh.example", Code: "ABCD"}}
+		if got, s, _ := run(e, f); got.state != stateLocked || len(s) != 0 {
+			t.Fatalf("ohne Kopplung: %+v %v", got, s)
+		}
+		if !strings.Contains(fallbackHTML(stateLocked, "de"), "Dieses Gerät wurde gesperrt") ||
+			!strings.Contains(fallbackHTML(stateLocked, "de"), "IT") {
+			t.Error("Text für von Hand gesperrte Geräte fehlt")
 		}
 	})
 

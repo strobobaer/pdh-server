@@ -62,7 +62,12 @@ type ProgramInfo struct {
 	Signed  bool   `json:"signed"`
 }
 
-// ErrorResponse ist die Fehlerantwort; Kind: "code" | "aussen" | "spiegel" | "gesperrt" | "voll".
+// ErrCodeLocked: das Gerät wurde von Hand gesperrt (nicht durch die automatische 180-Tage-Sperre). Der Server
+// antwortet damit (403) auf eine Kopplung, die eine solche Zeile über PrevDeviceID ersetzen will, und auf eine
+// Kopplung, deren Computername zu einem von Hand gesperrten Gerät gehört. Das Programm koppelt dann nicht neu.
+const ErrCodeLocked = "locked"
+
+// ErrorResponse ist die Fehlerantwort; Kind: "code" | "aussen" | "spiegel" | "gesperrt" | "voll" | ErrCodeLocked.
 type ErrorResponse struct {
 	Error string `json:"error"`
 	Kind  string `json:"kind"`

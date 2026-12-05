@@ -37,6 +37,8 @@ type screen struct {
 	mon     monitor
 	content bool // zeigt Folien (sonst nur schwarz, ohne WebView2)
 	view    *view
+	slides  bool // view gehört zur Folien-Umgebung (sonst Ersatzseite ohne erreichbares Ziel)
+	wvErr   bool // WebView2 ließ sich nicht anlegen
 }
 
 type shower struct {
@@ -59,6 +61,9 @@ type shower struct {
 	env   connectEnv
 	sess  session
 	allow *allowList
+
+	relogged  bool // nach einer 401 der Folienseite schon neu angemeldet (bis zum nächsten erfolgreichen Laden)
+	relogging bool // neue Anmeldung nach 401 läuft
 }
 
 var sh *shower
@@ -118,10 +123,15 @@ func showMain(small bool, limit time.Duration) int {
 	s := &shower{small: small, lang: uiLang(), ctx: ctx, cancel: cancel}
 	if dir != "" {
 		s.dataDir = filepath.Join(dir, "WebView2")
+		// M2: vor dem Anlegen der Umgebung alles außer dem Zwischenspeicher löschen (auch nach hartem Ende).
+		if err := cleanProfile(s.dataDir); err != nil {
+			logf("Profilordner nicht ganz bereinigt: %v", err)
+		}
 	}
 	s.env = connectEnv{
 		cfg: cfg, secret: secret, pol: pol, name: host, osInfo: osInfo(), noSave: dir == "",
-		save: func(c config, sec string) error { return saveConfig(dir, c, sec, systemProtector()) },
+		save:    func(c config, sec string) error { return saveConfig(dir, c, sec, systemProtector()) },
+		canSave: func() error { return checkSavable(dir, systemProtector()) },
 		dial: func(server string) (connector, error) {
 			c, err := newClient(server, laborBuild)
 			if err != nil {
@@ -141,19 +151,8 @@ func showMain(small bool, limit time.Duration) int {
 		logf("Fenster: %v", err)
 		return 1
 	}
-	for _, sc := range s.screens {
-		if !sc.content {
-			continue
-		}
-		v, err := newView(sc.hwnd, s.dataDir, nil, func(why string) { s.end(why) })
-		if err != nil {
-			logf("WebView2: %v", err)
-			invalidate(sc.hwnd)
-			continue
-		}
-		v.onNav = s.navDone
-		sc.view = v
-	}
+	// Ansichten erst mit der ersten Lage (apply): die Folien-Umgebung braucht eigenen Server und erlaubte Quellen
+	// für die Netzschranke, die erst die Anmeldung liefert.
 
 	s.watch = newInputWatch(lastInput(), cursorPos())
 	s.heartbeat.Store(time.Now().UnixNano())
@@ -227,6 +226,7 @@ func (s *shower) connect() {
 // apply zeigt die neue Lage: Folien oder Ersatzseite.
 func (s *shower) apply(res session) {
 	s.gen++
+	s.relogging = false
 	if res.secret != "" {
 		s.env.cfg, s.env.secret = res.cfg, res.secret
 	}
@@ -242,14 +242,49 @@ func (s *shower) apply(res session) {
 	}
 	html := fallbackHTML(res.state, s.lang)
 	for _, sc := range s.screens {
-		if sc.view != nil {
-			sc.view.showHTML(html)
+		if v := s.viewFor(sc, false, nil); v != nil {
+			v.showHTML(html)
 		}
 		invalidate(sc.hwnd)
 	}
 	if retryState(res.state) {
 		s.after(retryAfter, s.connect)
 	}
+}
+
+// viewFor liefert die Ansicht eines Bildschirms mit Inhalt. slides: Folien-Umgebung im Profilordner mit der
+// Netzschranke aus a (eigener Server und erlaubte Quellen); sonst eine Umgebung für die Ersatzseite in einem
+// eigenen Unterordner, deren Schranke kein Ziel kennt (vor der ersten Anmeldung). Eine Ersatz-Ansicht weicht beim
+// ersten Folienwunsch; eine Folien-Ansicht zeigt danach auch die Ersatzseite.
+func (s *shower) viewFor(sc *screen, slides bool, a *allowList) *view {
+	if !sc.content {
+		return nil
+	}
+	if sc.view != nil && (sc.slides || !slides) {
+		return sc.view
+	}
+	if sc.view != nil {
+		sc.view.close()
+		sc.view = nil
+	}
+	dir := s.dataDir
+	if !slides {
+		a = nil
+		if dir != "" {
+			dir = filepath.Join(dir, ersatzFolder)
+		}
+	}
+	v, err := newView(sc.hwnd, dir, a, func(why string) { s.end(why) })
+	if err != nil {
+		logf("WebView2: %v", err)
+		sc.wvErr = true
+		invalidate(sc.hwnd)
+		return nil
+	}
+	sc.wvErr = false
+	v.onNav = s.navDone
+	sc.view, sc.slides = v, slides
+	return v
 }
 
 // buildAllow: Sperrliste aus Server und den freigegebenen Quellen; ist eine Quelle ungültig, nur der Server.
@@ -271,16 +306,17 @@ func (s *shower) showSlides() bool {
 	s.allow = a
 	u := a.base.Scheme + "://" + a.base.Host + schoner.PathShow
 	for _, sc := range s.screens {
-		if sc.view == nil {
+		v := s.viewFor(sc, true, a)
+		if v == nil {
 			continue
 		}
-		sc.view.setAllow(a)
-		if err := sc.view.setPass(a.base.Hostname(), s.sess.login.Pass); err != nil {
+		v.setAllow(a)
+		if err := v.setPass(a.base.Hostname(), s.sess.login.Pass); err != nil {
 			logf("Ausweis: %v", err)
-			sc.view.fail("Ausweis nicht gesetzt")
+			v.fail("Ausweis nicht gesetzt")
 			continue
 		}
-		sc.view.navigate(u)
+		v.navigate(u)
 	}
 	return true
 }
@@ -336,27 +372,29 @@ func (s *shower) renewed(lr schoner.LoginResponse, err error) {
 	}
 }
 
-// navDone wertet das Laden der Folienseite aus.
-func (s *shower) navDone(ok bool, webErr, status int) {
-	if s.sess.state != stateShow {
+// navDone wertet das Laden der Folienseite aus (pageOutcome). Eine 401 der Seite heißt zuerst „Ausweis
+// abgelaufen“: einmal neu anmelden (connect); ob das Gerät gesperrt ist, entscheidet allein diese Anmeldung.
+func (s *shower) navDone(ok bool, webErr, status int, blocked bool) {
+	if s.sess.state != stateShow || s.relogging {
 		return
 	}
+	step, st := pageOutcome(ok, webErr, status, blocked, s.relogged)
+	switch step {
+	case pageKeep:
+		if ok && status < 400 {
+			s.relogged = false
+		}
+		return
+	case pageRelogin:
+		logf("Folienseite: Status %d – neue Anmeldung", status)
+		s.relogged, s.relogging = true, true
+		s.gen++ // Erneuern und Wiederholung der alten Lage verwerfen
+		s.connect()
+		return
+	}
+	logf("Folienseite: ok=%v Fehler %d Status %d gesperrt=%v", ok, webErr, status, blocked)
 	res := s.sess
-	switch {
-	case status == 401:
-		res.state = stateRevoked
-	case status == 403:
-		res.state = stateOutside
-	case status == 409:
-		res.state = stateDisabled
-	case !ok && webErr == webErrorCanceled:
-		return
-	case !ok || status >= 500:
-		res.state = stateOffline
-	default:
-		return
-	}
-	logf("Folienseite: ok=%v Fehler %d Status %d", ok, webErr, status)
+	res.state = st
 	s.apply(res)
 }
 
@@ -461,7 +499,7 @@ func showProc(hwnd uintptr, m uint32, wp, lp uintptr) (r uintptr) {
 		return 1
 	case wmPaint:
 		sc := s.screenOf(hwnd)
-		if sc != nil && sc.content && !s.ended && (sc.view == nil || sc.view.failed) {
+		if sc != nil && sc.content && !s.ended && (sc.wvErr || (sc.view != nil && sc.view.failed)) {
 			title, line := stateText(stateNoWebView, s.lang)
 			paintText(hwnd, title, line)
 		} else {

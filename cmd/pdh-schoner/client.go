@@ -30,6 +30,7 @@ var (
 	errFull     = errors.New("Verteilcode ist aufgebraucht")
 	errMirror   = errors.New("PDH gerade nur lesend – später erneut")
 	errDisabled = errors.New("Bildschirmschoner im PDH ausgeschaltet")
+	errLocked   = errors.New("Gerät von der IT gesperrt")
 
 	errTooBig   = errors.New("Antwort des PDH zu groß")
 	errRedirect = errors.New("Weiterleitung nicht erlaubt")
@@ -193,6 +194,8 @@ func (c *client) do(ctx context.Context, hc *http.Client, op, method, path strin
 // statusError ordnet Status und Art der Fehlerantwort einem der bekannten Fehler zu.
 func statusError(op string, status int, kind string) error {
 	switch {
+	case kind == schoner.ErrCodeLocked: // von Hand gesperrt: nie über den Verteilcode neu koppeln
+		return errLocked
 	case status == http.StatusUnauthorized || kind == "gesperrt":
 		return errRevoked
 	case status == http.StatusForbidden || kind == "aussen":

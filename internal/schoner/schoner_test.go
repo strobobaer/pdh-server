@@ -28,6 +28,7 @@ func TestContractJSON(t *testing.T) {
 		{"LoginResponseOhneProgramm", LoginResponse{Allow: []string{}},
 			`{"pass":"","exp":0,"renew_after":0,"profile":"","server_version":"","allow":[]}`, &LoginResponse{}},
 		{"ErrorResponse", ErrorResponse{Error: "e", Kind: "voll"}, `{"error":"e","kind":"voll"}`, &ErrorResponse{}},
+		{"ErrorResponseGesperrtVonHand", ErrorResponse{Error: "e", Kind: ErrCodeLocked}, `{"error":"e","kind":"locked"}`, &ErrorResponse{}},
 	}
 	for _, c := range cases {
 		b, err := json.Marshal(c.v)
