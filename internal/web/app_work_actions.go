@@ -155,8 +155,8 @@ func (h *Handler) appWorkWrite(w http.ResponseWriter, r *http.Request, only, op 
 	h.appWorkRespond(w, r, kind, id, p)
 }
 
-// appWorkRunErr beantwortet einen Fehler beim Schreiben: 404 (Teil fehlt), 422 mit
-// der Meldung des Moduls, sonst 503 (vorübergehend).
+// appWorkRunErr beantwortet einen Fehler beim Schreiben: 404 (Teil fehlt), 409 (Konflikt), 423 (Auftrag
+// inzwischen archiviert), 422 mit der Meldung des Moduls, sonst 503 (vorübergehend).
 func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id string) {
 	if errors.As(err, new(appNotFoundErr)) {
 		appJSONErr(w, http.StatusNotFound, "app_not_found", "app_not_found")
@@ -174,8 +174,8 @@ func (h *Handler) appWorkRunErr(w http.ResponseWriter, err error, kind, id strin
 		appJSONErr(w, http.StatusConflict, "app_conflict", conflict.Error())
 		return
 	}
-	if errors.Is(err, maintenance.ErrTaskArchived) {
-		appJSONErr(w, http.StatusConflict, "app_conflict", maintenance.ErrTaskArchived.Error())
+	if errors.Is(err, maintenance.ErrTaskArchived) { // wie der Archivschutz der übrigen Wege: 423
+		appJSONErr(w, http.StatusLocked, "app_archived", maintenance.ErrTaskArchived.Error())
 		return
 	}
 	if msg, ok := appModuleInput(err); ok {

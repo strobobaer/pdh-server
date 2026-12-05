@@ -284,15 +284,16 @@ func TestStepRefResolve(t *testing.T) {
 	if len(rows) != 2 || rowOfItem(rows, items[0]).ID != s.ID {
 		t.Fatalf("angelegt: %v (Antwort %s)", rows, s.ID)
 	}
-	// zweites Gerät, dieselbe Vorschau-Kennung: dieselbe Zeile – derselbe Wert gilt, ein anderer ist ein
-	// Konflikt (die Vorschau-Kennung meint „noch nie ausgefüllt“, Aufgabe 4)
+	// zweites Gerät, dieselbe Vorschau-Kennung: dieselbe Zeile – derselbe Wert gilt; ein anderer Wert einer
+	// anderen Person ist ein Konflikt (ohne Version, Schlusskorrektur W1: die eigene Berichtigung ginge durch)
 	s2, err := e.svc.SaveStep(e.ctx, task, ref[items[0]], "", true, e.user)
 	e.must(err)
 	if s2.ID != s.ID || !s2.Done || len(e.rows(task)) != 2 {
 		t.Fatalf("zweites Gerät: %+v, %v", *s2, e.rows(task))
 	}
+	other := e.person("Otto", "Zweitgerät")
 	var conflict *StepConflict
-	if _, err := e.svc.SaveStep(e.ctx, task, ref[items[0]], "", false, e.user); !errors.As(err, &conflict) || conflict.Current.ID != s.ID {
+	if _, err := e.svc.SaveStep(e.ctx, task, ref[items[0]], "", false, other); !errors.As(err, &conflict) || conflict.Current.ID != s.ID {
 		t.Fatalf("zweites Gerät, anderer Wert: %v", err)
 	}
 	s3, err := e.svc.SaveStep(e.ctx, task, ref[items[2]], "", true, e.user)

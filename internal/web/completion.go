@@ -761,7 +761,8 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 	// stepID: gespeicherte Kennung, Vorschau-Kennung oder Alias (der erste gespeicherte Punkt legt die Liste
 	// an); die Antwort trägt die echte Kennung und die neue Version, der Assistent merkt sich beides
 	step, err := h.maint.SaveStepWith(r.Context(), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
-		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version})
+		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
+		Strict: true}) // ohne Version (vor dem Update geöffnete Seite): Wert einer anderen Person → 409
 	var conflict *maintenance.StepConflict
 	switch {
 	case errors.As(err, &conflict):

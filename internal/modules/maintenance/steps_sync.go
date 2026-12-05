@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -13,10 +14,16 @@ import (
 // TaskLockPrefix: Vorsatz der Sperre je Wartungsauftrag (neben timecheck.LockPrefix "zeit:").
 const TaskLockPrefix = "wartung:"
 
+// ErrTaskNotFound: Die Kennung des Auftrags ist keine gültige Kennung (→ 404 an der Schnittstelle).
+var ErrTaskNotFound = inputErr("Auftrag nicht gefunden")
+
 // LockTask sperrt den Auftrag bis zum Ende der Transaktion – auf beiden Servern (Datenbank, nicht Prozess).
 // Reihenfolge überall: erst diese Sperre, dann (falls nötig) die Person, dann Zeilen.
 // Wer mehrere Aufträge sperrt, nimmt sie nach Kennung sortiert (lockTasksTx).
 func LockTask(ctx context.Context, tx pgx.Tx, taskID string) error {
+	if !uuidRe.MatchString(strings.TrimSpace(taskID)) { // kaputte Kennung: unbekannter Auftrag, kein Datenbankfehler
+		return ErrTaskNotFound
+	}
 	// ::uuid::text: dieselbe Kennung in anderer Schreibweise ergibt dieselbe Sperre
 	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1::text || $2::uuid::text, 0))`, TaskLockPrefix, taskID)
 	return err
@@ -107,8 +114,10 @@ func queryIDs(ctx context.Context, q rowsQuerier, sql string, args ...any) ([]st
 func doubleChecklistErr(err error, what string) error {
 	var pe *pgconn.PgError
 	if errors.As(err, &pe) && pe.Code == "23505" && (pe.ConstraintName == "idx_mts_extra_item" || pe.ConstraintName == "idx_mts_plan_item") {
-		return inputErr(what + ": Ein Auftrag enthält diese Checkliste doppelt – aus dem Plan und zusätzlich angehängt, beide schon ausgefüllt. " +
-			"Bitte erst den Auftrag abschließen.")
+		// Der Rat muss auch bei einem schon erledigten Auftrag ausführbar sein: Abschließen hilft dort nicht (der
+		// Altbestand bleibt am Auftrag), auflösen lässt es sich nur in der Datenbank.
+		return inputErr(what + ": Ein Auftrag enthält diese Checkliste doppelt – aus dem Plan und zusätzlich angehängt, beide schon ausgefüllt " +
+			"(Bestand aus einer älteren Version). Die Checkliste bleibt deshalb vorerst; bitte den Administrator verständigen.")
 	}
 	return err
 }

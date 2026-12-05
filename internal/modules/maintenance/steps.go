@@ -291,11 +291,25 @@ func (r *Repository) AddTemplateSteps(ctx context.Context, taskID, templateID st
 	return int(tag.RowsAffected()), nil
 }
 
-// RemoveTemplateSteps entfernt die (noch nicht erfassten) Punkte einer Checkliste vom Auftrag.
+// RemoveTemplateSteps entfernt die unberührten Punkte einer Zusatz-Checkliste vom Auftrag – unter der Sperre
+// des Auftrags und mit derselben Bedingung wie der Abgleich: Ein Punkt mit Wert, Haken oder Foto bleibt.
 func (r *Repository) RemoveTemplateSteps(ctx context.Context, taskID, templateID string) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM maintenance_task_steps WHERE task_id=$1::uuid AND template_id=$2::uuid
-		AND NOT done AND value = '' AND plan_checklist_id IS NULL`, taskID, templateID)
-	return err
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := LockTask(ctx, tx, taskID); err != nil {
+		return err
+	}
+	if !uuidRe.MatchString(strings.TrimSpace(templateID)) {
+		return inputErr("Checkliste nicht gefunden")
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps s WHERE s.task_id=$1::uuid AND s.template_id=$2::uuid
+		AND s.plan_checklist_id IS NULL `+untouchedStep, taskID, templateID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // Steps: gespeicherte Schritte eines Auftrags mit Ergebnissen und Bildern (ohne Abgleich – Protokoll,
@@ -381,6 +395,9 @@ func ParseStepRef(ref string) (planChecklistID, templateItemID string, ok bool) 
 // vorhandene Punkte behalten ihre Kennung, fehlende tragen ihre Vorschau-Kennung (StepRef), bis jemand den
 // ersten Punkt speichert. Zusatz-Checklisten stehen gespeichert dahinter.
 func (r *Repository) StepsView(ctx context.Context, taskID string) ([]*TaskStep, error) {
+	if !uuidRe.MatchString(strings.TrimSpace(taskID)) {
+		return nil, ErrTaskNotFound
+	}
 	tx, err := r.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return nil, err
@@ -591,6 +608,10 @@ type StepSave struct {
 	Done                   bool
 	UserID                 string
 	Version                *int // Stand, auf dem die Eingabe beruht; nil = ohne Prüfung (ältere App, /api/v1)
+	// Strict: Ohne Version ist auch eine gespeicherte Kennung ein Konflikt, wenn zuletzt eine andere Person den
+	// Punkt gespeichert hat (Assistent der Oberfläche: dort fehlt die Version nur bei vor dem Update geöffneten
+	// Seiten). App und /api/v1 bleiben ohne Version nachsichtig wie bisher.
+	Strict bool
 }
 
 // StepConflict: der Punkt wurde inzwischen mit einem anderen Wert gespeichert.
@@ -689,8 +710,9 @@ func (r *Repository) PhotoStepTx(ctx context.Context, tx pgx.Tx, taskID, ref str
 // Prüfung des Stands: Derselbe Wert wie gespeichert gilt immer (nichts wird geschrieben). Ein anderer Wert ist
 // ein *StepConflict, wenn die Eingabe auf einem alten Stand beruht:
 //   - Version gesetzt und ungleich der gespeicherten;
-//   - Vorschau-Kennung ohne Version: Sie meint „noch nie ausgefüllt“ (Version 0) – war ein anderes Gerät
-//     schneller, gibt es keinen stillen Überschreiber;
+//   - ohne Version mit Vorschau-Kennung (meint „noch nie ausgefüllt“) oder Strict (Assistent): wenn der Punkt
+//     schon etwas trägt und zuletzt eine andere Person gespeichert hat – die eigene Berichtigung geht durch
+//     wie bisher, ein schnelleres anderes Gerät wird nicht still überschrieben;
 //   - Kennung über einen Alias (weggefallener Doppelpunkt): Die Person hat einen anderen Punkt gesehen; mit
 //     Version immer, ohne Version (ältere App) nur, wenn der verbleibende Punkt schon einen Wert trägt.
 //
@@ -708,13 +730,14 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if err != nil {
 		return nil, err
 	}
-	var typ, cur string
+	var typ, cur, lastBy string
 	var curDone bool
 	var version int
 	var min, max *float64
-	if err := tx.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8, value, done, version
+	if err := tx.QueryRow(ctx, `SELECT item_type, min_value::float8, max_value::float8, value, done, version,
+			COALESCE(COALESCE(updated_by, checked_by)::text, '')
 		FROM maintenance_task_steps WHERE id=$1::uuid AND task_id=$2::uuid FOR UPDATE`, id, in.TaskID).
-		Scan(&typ, &min, &max, &cur, &curDone, &version); err != nil {
+		Scan(&typ, &min, &max, &cur, &curDone, &version, &lastBy); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrStepNotFound
 		}
@@ -742,16 +765,17 @@ func (r *Repository) SaveStepTx(ctx context.Context, tx pgx.Tx, in StepSave) (*T
 	if value == cur && done == curDone { // derselbe Wert: gilt, nichts schreiben
 		return r.stepTx(ctx, tx, in.TaskID, id)
 	}
-	base := in.Version
-	if isRef && base == nil {
-		base = new(int) // Vorschau-Kennung: gesehen wurde „noch nie ausgefüllt“
-	}
+	// foreign: Der Punkt trägt schon etwas (Wert, Haken oder eine gespeicherte Änderung), und zuletzt hat ihn
+	// jemand anderes gespeichert (oder es ist unbekannt, wer).
+	foreign := (version > 0 || cur != "" || curDone) && (lastBy == "" || !strings.EqualFold(lastBy, in.UserID))
 	stale := false
 	switch {
 	case viaAlias:
-		stale = base != nil || cur != "" || curDone
-	case base != nil:
-		stale = *base != version
+		stale = in.Version != nil || cur != "" || curDone
+	case in.Version != nil:
+		stale = *in.Version != version
+	case isRef || in.Strict:
+		stale = foreign
 	}
 	if stale {
 		return nil, r.conflictTx(ctx, tx, in.TaskID, id)

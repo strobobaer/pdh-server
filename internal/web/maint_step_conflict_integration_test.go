@@ -136,9 +136,13 @@ func TestCompletionStepConflict409(t *testing.T) {
 	if w, out := e.stepPost(other, id, map[string]any{"done": false, "version": 1}); w.Code != 200 || dataOf(out)["version"] != float64(2) {
 		t.Fatalf("mit neuem Stand: %d %s", w.Code, w.Body.String())
 	}
-	// ohne Stand: überschreibt wie bisher
-	if w, out := e.stepPost(e.uid, id, map[string]any{"done": true}); w.Code != 200 || dataOf(out)["version"] != float64(3) {
-		t.Fatalf("ohne Stand: %d %s", w.Code, w.Body.String())
+	// ohne Stand (vor dem Update geöffnete Seite): Den Wert einer anderen Person überschreibt der Assistent nicht
+	// still – 409 mit dem jetzigen Stand; die eigene Berichtigung ohne Stand geht wie bisher
+	if w, out := e.stepPost(e.uid, id, map[string]any{"done": true}); w.Code != 409 || out["conflict"] != true || dataOf(out)["version"] != float64(2) {
+		t.Fatalf("ohne Stand, Wert einer anderen Person: %d %s", w.Code, w.Body.String())
+	}
+	if w, out := e.stepPost(other, id, map[string]any{"done": true}); w.Code != 200 || dataOf(out)["version"] != float64(3) {
+		t.Fatalf("ohne Stand, eigener Wert: %d %s", w.Code, w.Body.String())
 	}
 
 	// erledigt, nicht archiviert: nachtragen geht (Wert und Foto), veralteter Stand gibt 409 wie bei offenen
@@ -197,6 +201,16 @@ func TestRESTStepConflict(t *testing.T) {
 	}
 	if w = matSend(srv, tok, "POST", path+"0190f5a3-0000-7000-8000-000000000001", map[string]any{"done": true}); w.Code != 404 {
 		t.Fatalf("fremder Punkt: %d %s", w.Code, w.Body.String())
+	}
+	// kaputte Kennung des Auftrags: 404, kein Datenbankfehler (500)
+	for _, c := range []struct{ method, path string }{
+		{"POST", "/api/v1/maintenance/tasks/kaputt/steps/" + id},
+		{"GET", "/api/v1/maintenance/tasks/kaputt/steps"},
+		{"POST", "/api/v1/maintenance/tasks/kaputt/checklists"},
+	} {
+		if w = matSend(srv, tok, c.method, c.path, map[string]any{"done": true, "template_id": "kaputt", "remove": true}); w.Code != 404 {
+			t.Fatalf("%s %s: %d %s", c.method, c.path, w.Code, w.Body.String())
+		}
 	}
 	// erledigt: nachtragen wie auf main; archiviert: 423
 	e.exec(`UPDATE maintenance_tasks SET status = 'done', completed_at = NOW() WHERE id = $1::uuid`, e.task)

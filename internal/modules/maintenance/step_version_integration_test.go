@@ -135,10 +135,12 @@ func TestSaveStepVersionConflict(t *testing.T) {
 	}
 }
 
-// Vorschau-Kennung ohne Version (zweites Gerät, ältere App): Sie meint „noch nie ausgefüllt“. War ein anderes
-// Gerät schneller, ist ein anderer Wert ein Konflikt; derselbe Wert gilt.
+// Vorschau-Kennung ohne Version (ältere App, /api/v1): Wer seinen eigenen Wert berichtigt, kommt durch wie
+// bisher. Hat inzwischen eine andere Person den Punkt gespeichert, ist ein anderer Wert ein Konflikt
+// (nichts wird still überschrieben); derselbe Wert gilt.
 func TestSaveStepRefSecondDevice(t *testing.T) {
 	e := newSyncEnv(t)
+	eva := e.person("Eva", "Zweitgerät")
 	tpl, _ := e.numberList("Zweitgerät", "bar")
 	_, task := e.plan("Zweitgerät", false, []PlanChecklistInput{{TemplateID: tpl}})
 	view, err := e.svc.Steps(e.ctx, task)
@@ -146,13 +148,57 @@ func TestSaveStepRefSecondDevice(t *testing.T) {
 	ref := view[0].ID
 	first, err := e.svc.SaveStep(e.ctx, task, ref, "5", false, e.user)
 	e.must(err)
-	var c *StepConflict
-	if _, err := e.svc.SaveStep(e.ctx, task, ref, "6", false, e.user); !errors.As(err, &c) || c.Current.Value != "5" {
-		t.Fatalf("zweites Gerät, anderer Wert: %v", err)
+	// dieselbe Person berichtigt mit derselben Vorschau-Kennung (Tippfehler, zweiter Schritt der Warteschlange)
+	s, err := e.svc.SaveStep(e.ctx, task, ref, "6", false, e.user)
+	if err != nil || s.ID != first.ID || s.Version != 2 || s.Value != "6" {
+		t.Fatalf("eigene Berichtigung: %v %+v", err, s)
 	}
-	s, err := e.svc.SaveStep(e.ctx, task, ref, "5", false, e.user)
-	if err != nil || s.ID != first.ID || s.Version != 1 {
-		t.Fatalf("zweites Gerät, gleicher Wert: %v %+v", err, s)
+	// eine andere Person mit der alten Vorschau-Kennung: Konflikt, nichts geschrieben
+	var c *StepConflict
+	if _, err := e.svc.SaveStep(e.ctx, task, ref, "7", false, eva); !errors.As(err, &c) || c.Current.Value != "6" || c.Current.Version != 2 {
+		t.Fatalf("andere Person, anderer Wert: %v", err)
+	}
+	if st := e.stepState(first.ID); st.Value != "6" || st.Version != 2 || st.UpdatedBy != e.user {
+		t.Fatalf("nach dem Konflikt: %+v", st)
+	}
+	s, err = e.svc.SaveStep(e.ctx, task, ref, "6", false, eva)
+	if err != nil || s.ID != first.ID || s.Version != 2 {
+		t.Fatalf("andere Person, gleicher Wert: %v %+v", err, s)
+	}
+}
+
+// Strict (Assistent der Oberfläche): Auch eine gespeicherte Kennung ohne Version ist ein Konflikt, wenn
+// zuletzt eine andere Person gespeichert hat (eine vor dem Update geöffnete Seite). Ohne Strict (App,
+// /api/v1) wie bisher; die eigene Berichtigung geht immer.
+func TestSaveStepStrictWithoutVersion(t *testing.T) {
+	e := newSyncEnv(t)
+	eva := e.person("Eva", "Streng")
+	tpl, _ := e.numberList("Streng", "bar")
+	_, task := e.plan("Streng", false, []PlanChecklistInput{{TemplateID: tpl}})
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	id := e.rows(task)[0].ID
+	// unberührt: kein Konflikt, auch streng
+	s, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "5", UserID: e.user, Strict: true})
+	if err != nil || s.Version != 1 {
+		t.Fatalf("unberührt, streng: %v %+v", err, s)
+	}
+	var c *StepConflict
+	if _, err := e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "6", UserID: eva, Strict: true}); !errors.As(err, &c) ||
+		c.Current.Value != "5" || c.Current.Version != 1 {
+		t.Fatalf("streng, andere Person: %v", err)
+	}
+	if st := e.stepState(id); st.Value != "5" || st.Version != 1 {
+		t.Fatalf("streng, nach dem Konflikt: %+v", st)
+	}
+	// nicht streng (ältere App, /api/v1): wie bisher
+	s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "6", UserID: eva})
+	if err != nil || s.Version != 2 || s.Value != "6" {
+		t.Fatalf("nicht streng: %v %+v", err, s)
+	}
+	// streng, eigene Berichtigung
+	s, err = e.svc.SaveStepWith(e.ctx, StepSave{TaskID: task, StepRef: id, Value: "7", UserID: eva, Strict: true})
+	if err != nil || s.Version != 3 || s.Value != "7" {
+		t.Fatalf("streng, eigene Berichtigung: %v %+v", err, s)
 	}
 }
 

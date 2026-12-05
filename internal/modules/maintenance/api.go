@@ -77,7 +77,7 @@ func decode(r *http.Request, v interface{}) bool {
 // fail: Eingabefehler → 400 mit Klartext, sonst 500 (Ablehnung eines Auslösers: 409).
 func fail(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, ErrStepNotFound):
+	case errors.Is(err, ErrStepNotFound), errors.Is(err, ErrTaskNotFound):
 		response.Error(w, http.StatusNotFound, InputMessage(err))
 		return
 	case errors.Is(err, ErrStepGone):
