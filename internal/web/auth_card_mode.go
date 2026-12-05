@@ -57,10 +57,10 @@ func (t tailnetTerminal) SeenText() string {
 // kommen (letzte Meldung höchstens 10 min alt), und alle übrigen (auch ohne Meldung).
 func (h *Handler) tailnetTerminals(ctx context.Context) (via []tailnetTerminal, other []tailnetTerminal, err error) {
 	rows, err := h.db.Query(ctx, `SELECT d.name, COALESCE(d.last_origin, ''), d.last_origin_at,
-			COALESCE(d.last_origin_at > NOW() - $1::interval, false)
+			COALESCE(d.last_origin_at > NOW() - make_interval(secs => $1), false)
 		FROM terminal_devices d JOIN users u ON u.id = d.user_id
 		WHERE `+deviceActiveSQL+`
-		ORDER BY d.name`, cardOriginFresh.String())
+		ORDER BY d.name`, cardOriginFresh.Seconds())
 	if err != nil {
 		return nil, nil, err
 	}
@@ -109,6 +109,10 @@ func (h *Handler) cardModeFor(r *http.Request) cardModeView {
 		v.State = tr(lang, "Karten gehen nur aus den Netzen mit dem Haken „Karten erlaubt“ (und von gekoppelten Terminals).")
 	default:
 		v.State = tr(lang, "Karten gehen aus jedem privaten Netz (und von gekoppelten Terminals).")
+	}
+	// Die Liste der Terminals mit ihrer Herkunft sieht nur, wer den Schalter bedienen darf.
+	if !v.CanSet {
+		return v
 	}
 	via, other, err := h.tailnetTerminals(r.Context())
 	if err != nil {

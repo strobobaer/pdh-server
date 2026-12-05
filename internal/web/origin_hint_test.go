@@ -68,8 +68,16 @@ func TestNetworkCardModeRendered(t *testing.T) {
 	if !strings.Contains(out, "GRUND-X") || strings.Contains(out, `name="on" value="1"`) {
 		t.Error("ohne Tailnet-Terminal muss der Grund statt des Schalters stehen")
 	}
-	out = renderPage(t, tmpl, "network", NetworkPageData{CardMode: cardModeView{State: "Z", CanOn: true, Via: via, Lang: "de"}})
+	out = renderPage(t, tmpl, "network", NetworkPageData{CardMode: cardModeView{State: "Z", CanOn: true, Via: via, Other: other, Lang: "de"}})
 	if strings.Contains(out, `action="/admin/network/card-mode"`) {
 		t.Error("ohne Recht darf kein Schalter erscheinen")
+	}
+	if strings.Contains(out, "Terminal A") || strings.Contains(out, "Terminal B") {
+		t.Error("ohne Server-Einstellungen darf die Liste der Terminals nicht erscheinen")
+	}
+	// Schalter schon an: eigener Satz für die übrigen Terminals
+	out = renderPage(t, tmpl, "network", NetworkPageData{CardMode: cardModeView{State: "Z", CanSet: true, TailnetOnly: true, Other: other, Lang: "de"}})
+	if !strings.Contains(out, "können sich deshalb nicht mehr mit Karte anmelden") || strings.Contains(out, "Mit dem Schalter") {
+		t.Error("bei eingeschaltetem Schalter muss der Satz für „an“ stehen")
 	}
 }

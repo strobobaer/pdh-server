@@ -221,7 +221,9 @@ func TestCardPaths(t *testing.T) {
 	}
 
 	t.Run("terminal", func(t *testing.T) {
+		oldCard := cardFailLimit
 		cardFailLimit = newFailLimiter(10, time.Minute)
+		t.Cleanup(func() { cardFailLimit = oldCard })
 		// gekoppelt: auch von außen erlaubt
 		if rec := cardPost("x:203.0.113.7", nil, devCookie(dev)); !cardOK(rec) {
 			t.Fatalf("gekoppelt von außen: %d %s", rec.Code, rec.Body.String())

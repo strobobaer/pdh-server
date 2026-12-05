@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -18,30 +19,45 @@ import (
 
 // Karten nur über das Tailnet: Herkunft der Terminals merken und der Schalter auf der Seite Netzwerk.
 func TestCardModeSwitch(t *testing.T) {
+	oldTerm := terminalFailLimit
 	terminalFailLimit = newFailLimiter(50, 5*time.Minute)
+	t.Cleanup(func() { terminalFailLimit = oldTerm })
 	e := newATEnv(t)
 	h := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), "test-secret", 1), jwtSecret: "test-geheim"}
 	h.hasPermHook = func(_ *http.Request, p string) bool { return p != "" }
 	e.setting(keyAuthCardsTailnetOnly, "0")
+	// Netzstand selbst festlegen: 10.10.30.0/24 zählt als innerhalb, egal was im Labor sonst steht
+	segName := "ZZ-Werk Tailnet " + e.sfx
+	e.exec(`INSERT INTO net_segments (name, subnet, counts_inside) VALUES ($1, '10.10.30.0/24', true)`, segName)
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM net_segments WHERE name = $1`, segName) })
 	h.forgetAuthNets()
 	t.Cleanup(h.forgetAuthNets)
+	if o := classifyOrigin(netip.MustParseAddr("10.10.30.5"), viaDirect, h.authNets(e.ctx)); terminalOriginValue(o) != "innen" {
+		t.Fatalf("10.10.30.5 muss als innerhalb gelten: %+v", o)
+	}
 	viewer := e.user("cmv", "viewer", false)
+	admin := e.user("cma", "admin", false)
 	term := e.user("cmt", "viewer", true)
 	e.warm()
 
-	// ohne system.server_config: das Gate lehnt ab
-	{
-		h2 := &Handler{db: e.pool, rbac: e.rb, jwtSecret: "test-geheim"}
+	// Gate: ohne system.server_config abgelehnt, mit kommt man durch
+	gateCode := func(uid string) int {
+		t.Helper()
+		h2 := &Handler{db: e.pool, rbac: e.rb, users: h.users, jwtSecret: "test-geheim"} // mit Benutzerdienst, sonst lehnt das Gate jede Anmeldung ab
 		gate := h2.PermissionGateMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) }))
-		tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": viewer, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h2.jwtSecret))
+		tok, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{"sub": uid, "exp": time.Now().Add(time.Hour).Unix()}).SignedString([]byte(h2.jwtSecret))
 		r := httptest.NewRequest("POST", "/admin/network/card-mode", strings.NewReader("on=1"))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
 		w := httptest.NewRecorder()
 		gate.ServeHTTP(w, r)
-		if w.Code != http.StatusForbidden {
-			t.Fatalf("ohne system.server_config: %d, erwartet 403", w.Code)
-		}
+		return w.Code
+	}
+	if c := gateCode(viewer); c != http.StatusForbidden {
+		t.Fatalf("ohne system.server_config: %d, erwartet 403", c)
+	}
+	if c := gateCode(admin); c != http.StatusTeapot {
+		t.Fatalf("mit system.server_config: %d, erwartet Durchlass (418)", c)
 	}
 
 	set := func(on string) *httptest.ResponseRecorder {

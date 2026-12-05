@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.112] – 2026-12-05
+
+### Neu
+- Auf der Seite Netzwerk lassen sich Netze als innerhalb markieren und für Karten freigeben, auch mit mehreren Adressbereichen.
+- Die Einstellungsseiten zeigen, von wo du gerade kommst.
+
+### Geändert
+- Wandbildschirme und Terminals mit Systembenutzer melden sich nicht mehr mit einer eigenen Karte auf der Anmeldeseite an.
+
+### Sicherheit
+- Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.
+- Anmelden mit Karte und die Namensauswahl am Leitstand gehen nur noch im Firmennetz oder an gekoppelten Terminals.
+- Ein Schalter erlaubt Karten nur noch an gekoppelten Terminals über das Tailnet.
+
 ## [0.82.111] – 2026-12-05
 
 ### Neu
