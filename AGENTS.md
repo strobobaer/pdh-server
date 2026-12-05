@@ -312,7 +312,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.110 auf main)
+### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2127,7 +2127,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     anwenden“ (erst Vorschau), den alten Schlüssel des KI-Zugangs zurückziehen; Feldsatz-Werte an
     den 8 neuen Anlagen fehlen noch (neuer Schlüssel oder Teil B).
 
-55. **0.82.109 Rückmeldung ins Fremdsystem** (Abgleich; Ledger `.superpowers/sdd/2026-12-05-abgleich-rueckmeldung/`; Branch `feature/abgleich-rueckmeldung`, lokal; geplant als 0.82.107 – 0.82.107 und 0.82.108 gingen an andere Pakete). Migration 253, kein neues Recht (`sync.edit` am Profil). Neuer Schritt 5 „Rückmeldung“ (`POST /sync/{id}/feedback-web`), die Schrittleiste hat sieben Schritte. Erledigt eine Person einen verknüpften Vorgang, geht Beenden (Erledigt-Spalte, Beendet am/von, „Nur wenn …“) über die Warteliste ins Fremdsystem, beim Wiederöffnen wieder offen; Maßnahmen gehen als Kommentar hinaus, die Lösung nur einmal (Spalte „Lösung“ im Schritt Kommentare, ohne Text „Im PDH erledigt“); Beenden frühestens 5 s später; im Entwurf sammeln sich Rückmeldungen. Trockenlauf und Schreibversuch zeigen sie, Vorlagen und KI-Zugang kennen sie. Festlegungen (Rulings P1–P11 im Ledger): von der Überwachung beendete Rüstzeit und Stillstand an einer Störung gehen nicht eigens hinaus; im Fremdsystem nachbearbeitete Zeile bleibt beim Wiederöffnen unberührt; „Beteiligt:“ und Terminal-Zusatz zählen nicht als eigener Inhalt. Bekannte Grenzen (Ledger, „minor (deferred)“): Kommazahlen in Ganzzahlspalten schreiben jeden Lauf neu; „Schreiben nicht erlaubt“ sperrt das Speichern aller Zuordnungen, solange die Rückmeldung an ist (im Handbuch erklärt); `SaveProfile` am Store erlaubt Maßnahmen ohne Kommentartabelle (nur `Arm` lehnt ab); „alle Haken heraus“ speichert Spaltennamen ungeprüft; Go-Texte nicht übersetzt; Fremd-DB-Fehlertexte im Wortlaut; wird ein Vorgang wieder geöffnet und neu beendet, bevor das Wiederöffnen hinausging, bleibt der erste Lösungstext stehen (P6); wartende Kommentare eines inzwischen umgewandelten Vorgangs gehen hinaus (P8); das bedingte Schreiben vergleicht mit der Kollation der Fremdspalte (ändert jemand im Fremdsystem nur die Groß-/Kleinschreibung eines Werts, gilt die Zeile als unverändert); Spalten der alten Typen `text` und `ntext` lassen sich nicht vergleichen, nach einem Verbindungsabbruch kann dort der Lösungskommentar ausbleiben; zwischen dem Prüfen des Abschluss-Zeitpunkts und dem Schreiben bleibt ein Fenster von Millisekunden, ebenso zwischen dem eigenen Schreiben und dem Zurücklesen; hing ein Beenden unsicher im Versand und wurde der Vorgang inzwischen wieder geöffnet und erneut beendet, bleibt im Fremdsystem der erste Abschluss mit seinem Lösungskommentar stehen, das spätere Beenden schreibt dann nichts Neues. Schlussprüfung (Claude und Codex) mit Korrekturrunde erledigt (`final-fix-report.md` im Ledger): Beenden und Wiederöffnen schreiben nur, wenn die Zeile im Fremdsystem noch so ist wie gelesen (sonst neu bewertet); verglichen wird mit dem, was das Fremdsystem zurückliefert; Maßnahmen warten nur auf ein noch offenes Beenden; die Auslöser der Migration 253 brechen nie das Speichern eines Vorgangs ab; ein überholtes Beenden schickt nicht den Text eines späteren Abschlusses; ohne gespeicherten Schritt „Rückmeldung“ zählt die Spalte „Lösung“ nicht (Fingerabdruck, Vorlage, Befehl wie vorher); der Schreibversuch prüft Beenden und Wiederöffnen. Entschieden (Anwender 05.12.2026: „rückmeldung ausschalten schaltet nur die rückmeldung aus“): Nur Ausschalten lässt das Profil in seinem Zustand (scharf bleibt scharf, ohne neuen Test); offene Rückmeldungen der Warteliste (Beenden, Wiederöffnen, Maßnahmen- und Lösungskommentare) werden dabei verworfen und gehen auch nach dem Wiedereinschalten nie hinaus; die Spalte „Lösung“ bleibt gespeichert, gewöhnliche Kommentare schreiben dort weiter „nein“ (Festlegung 05.12.2026: sie dürfen nicht an einer Pflichtspalte scheitern), Lösungskommentare gehen erst nach dem Wiedereinschalten wieder hinaus. Einschalten und jede Änderung setzen weiter auf Entwurf. Nachprüfung in drei Runden (Codex: Freigabe ja): nicht vergleichbare Spaltentypen (geography, hierarchyid, uniqueidentifier, sql_variant, rowversion, xml) weist schon das Einrichten ab; der Schreibversuch plant die Rückmeldung mit dem Stand in der Transaktion neu und zeigt den wirklich gesendeten Befehl. Prüfung vor dem Merge: main stand bei 0.82.108, eingearbeitet, keine Dopplungen (Migration 253 frei, Punkte 52/53 von main übernommen). Offen: Testverbund, Abnahme am echten SQL-Server (Echo mit `rowversion`), 10.10.0.202 nur mit dem Anwender und mit Sicherung.
+55. **0.82.109 Rückmeldung ins Fremdsystem** (Abgleich; Ledger `.superpowers/sdd/2026-12-05-abgleich-rueckmeldung/`; Branch `feature/abgleich-rueckmeldung`, lokal; geplant als 0.82.107 – 0.82.107 und 0.82.108 gingen an andere Pakete). Migration 253, kein neues Recht (`sync.edit` am Profil). Neuer Schritt 5 „Rückmeldung“ (`POST /sync/{id}/feedback-web`), die Schrittleiste hat sieben Schritte. Erledigt eine Person einen verknüpften Vorgang, geht Beenden (Erledigt-Spalte, Beendet am/von, „Nur wenn …“) über die Warteliste ins Fremdsystem, beim Wiederöffnen wieder offen; Maßnahmen gehen als Kommentar hinaus, die Lösung nur einmal (Spalte „Lösung“ im Schritt Kommentare, ohne Text „Im PDH erledigt“); Beenden frühestens 5 s später; im Entwurf sammeln sich Rückmeldungen. Trockenlauf und Schreibversuch zeigen sie, Vorlagen und KI-Zugang kennen sie. Festlegungen (Rulings P1–P11 im Ledger): von der Überwachung beendete Rüstzeit und Stillstand an einer Störung gehen nicht eigens hinaus; im Fremdsystem nachbearbeitete Zeile bleibt beim Wiederöffnen unberührt; „Beteiligt:“ und Terminal-Zusatz zählen nicht als eigener Inhalt. Bekannte Grenzen (Ledger, „minor (deferred)“): Kommazahlen in Ganzzahlspalten schreiben jeden Lauf neu; „Schreiben nicht erlaubt“ sperrt das Speichern aller Zuordnungen, solange die Rückmeldung an ist (im Handbuch erklärt); `SaveProfile` am Store erlaubt Maßnahmen ohne Kommentartabelle (nur `Arm` lehnt ab); „alle Haken heraus“ speichert Spaltennamen ungeprüft; Go-Texte nicht übersetzt; Fremd-DB-Fehlertexte im Wortlaut; wird ein Vorgang wieder geöffnet und neu beendet, bevor das Wiederöffnen hinausging, bleibt der erste Lösungstext stehen (P6); wartende Kommentare eines inzwischen umgewandelten Vorgangs gehen hinaus (P8); das bedingte Schreiben vergleicht mit der Kollation der Fremdspalte (ändert jemand im Fremdsystem nur die Groß-/Kleinschreibung eines Werts, gilt die Zeile als unverändert); Spalten der alten Typen `text` und `ntext` lassen sich nicht vergleichen, nach einem Verbindungsabbruch kann dort der Lösungskommentar ausbleiben; zwischen dem Prüfen des Abschluss-Zeitpunkts und dem Schreiben bleibt ein Fenster von Millisekunden, ebenso zwischen dem eigenen Schreiben und dem Zurücklesen; hing ein Beenden unsicher im Versand und wurde der Vorgang inzwischen wieder geöffnet und erneut beendet, bleibt im Fremdsystem der erste Abschluss mit seinem Lösungskommentar stehen, das spätere Beenden schreibt dann nichts Neues. Schlussprüfung (Claude und Codex) mit Korrekturrunde erledigt (`final-fix-report.md` im Ledger): Beenden und Wiederöffnen schreiben nur, wenn die Zeile im Fremdsystem noch so ist wie gelesen (sonst neu bewertet); verglichen wird mit dem, was das Fremdsystem zurückliefert; Maßnahmen warten nur auf ein noch offenes Beenden; die Auslöser der Migration 253 brechen nie das Speichern eines Vorgangs ab; ein überholtes Beenden schickt nicht den Text eines späteren Abschlusses; ohne gespeicherten Schritt „Rückmeldung“ zählt die Spalte „Lösung“ nicht (Fingerabdruck, Vorlage, Befehl wie vorher); der Schreibversuch prüft Beenden und Wiederöffnen. Entschieden (Anwender 05.12.2026: „rückmeldung ausschalten schaltet nur die rückmeldung aus“): Nur Ausschalten lässt das Profil in seinem Zustand (scharf bleibt scharf, ohne neuen Test); offene Rückmeldungen der Warteliste (Beenden, Wiederöffnen, Maßnahmen- und Lösungskommentare) werden dabei verworfen und gehen auch nach dem Wiedereinschalten nie hinaus; die Spalte „Lösung“ bleibt gespeichert, gewöhnliche Kommentare schreiben dort weiter „nein“ (Festlegung 05.12.2026: sie dürfen nicht an einer Pflichtspalte scheitern), Lösungskommentare gehen erst nach dem Wiedereinschalten wieder hinaus. Einschalten und jede Änderung setzen weiter auf Entwurf. Nachprüfung in drei Runden (Codex: Freigabe ja): nicht vergleichbare Spaltentypen (geography, hierarchyid, uniqueidentifier, sql_variant, rowversion, xml) weist schon das Einrichten ab; der Schreibversuch plant die Rückmeldung mit dem Stand in der Transaktion neu und zeigt den wirklich gesendeten Befehl. Prüfung vor dem Merge: main stand bei 0.82.108, eingearbeitet, keine Dopplungen (Migration 253 frei, Punkte 52/53 von main übernommen). **Auf `main`** (05.12.2026, Merge `1924de7b`, Dauerfreigabe) und dem Testverbund (beide Server und Zeuge, Migration 253). Am Testverbund im Browser geprüft (05.12.2026, zusammen mit 0.82.110): Die Schritte „4 Kommentare“ und „5 Rückmeldung“ laden am Profil „Störmeldungen ERP (Abnahme)“ in beiden Rahmen ohne Fehler, die Quelle (Labor-ERP) ist lesbar. Nicht ausgeführt: Rückmeldung speichern, Trockenlauf und Schreibversuch am Testverbund – nur automatisch gegen den Labor-SQL-Server getestet. Offen: Abnahme am echten SQL-Server (Echo mit `rowversion`), 10.10.0.202 nur mit dem Anwender und mit Sicherung.
 
 56. **0.82.110 Reste** (05.12.2026, Branch `fix/reste-0110`; keine Migration, kein neues Recht;
     nach 0.82.109 gemergt). Schlussprüfung durch Claude und Codex mit einer kleinen
@@ -2151,6 +2151,84 @@ und 3 drückt bis auf Weiteres der Anwender.
     ohne `isError` ginge die Auswertung `successful` der Seiten verloren. Ein inaktiver
     Mitarbeiter fehlt in der Liste des Vorgesetzten, weil `Users` Inaktive nur mit
     „Inaktive anzeigen“ (`?inactive=1`) zeigt – Absicht, gilt für alle.
+    **Auf `main`** (05.12.2026, Merge `3a8fbf84`, Dauerfreigabe) und dem Testverbund (beide
+    Server und Zeuge 0.82.110, aktiv `pdh` 10.10.0.14, Spiegelung läuft). Am Testverbund im
+    Browser geprüft (05.12.2026): Kostenstellen-„+“ mit Recht da, als Techniker weder Taste
+    noch Fenster, `POST /api/v1/costcenters` ohne Recht 403; Warnkasten der Buchungsseiten mit
+    Rahmen und Hintergrund aus den Tokens (Material buchen und Umbuchen, beide Rahmen);
+    klassische Fußzeile zeigt die Warnung einmal; Vorgesetzter: Mitarbeiter mit Abteilung ohne
+    „– keine –“, Person ohne Abteilung mit „– keine –“, ein leeres Feld ändert nichts und
+    nennt den Grund, Reiter „Feldsätze“ fehlt, kein 403 mehr; 80 Ansichten (Fiori/Fluent,
+    hell/dunkel, 390/1366 px) ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto
+    gesperrt. Kleinbefunde (Bestand, nicht behoben): Im neuen Rahmen steht eine Warnung in der
+    Fußzeile zweimal und der Balken ist dabei grün; ein Techniker bekommt an der Störung 403
+    auf `/copilot/suggest` (nur eine Konsolenzeile); der Benutzername unten links ist am Handy
+    gekürzt. `TestBuildKeepsLastThreeAndDeleteRemoves` und `TestWatchGrace` sind im vollen
+    Lauf ab und zu rot, einzeln grün. Offen: 10.10.0.202 (Anwender, mit Sicherung).
+57. **Teil A Cybersecurity und Pflichtenhefte je Anlage** (05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-projektmodus-pflichtenhefte-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-pflichtenhefte-cybersecurity.md`, Branch
+    `feature/projektmodus` (lokal), Ledger `.superpowers/sdd/2026-12-05-pflichtenhefte-cybersecurity/`;
+    Migration 254 und Version 0.82.111 vorläufig, vor dem Merge gegen main prüfen; Recht
+    `infrastructure.cyber`). Reiter „Prüfungen & Nachweise“ mit vier Arten (Prüfpflicht,
+    Gefährdungsbeurteilung, Cybersecurity, Pflichtenheft), Rechte je Eintrag, Dateien an Einträgen
+    und Nachweisen. Festlegungen: Ein freigegebenes oder abgenommenes Pflichtenheft ist gesperrt
+    (nur Erledigen mit Nachweis bleibt), eine ersetzte Fassung ist nur lesbar und nirgends fällig.
+    Die Historie der Cybersecurity-Einträge liegt unter `ref_type='obligation'` und wird nirgends
+    angezeigt. Die Erinnerung an einen fälligen Cybersecurity-Eintrag nennt den Titel und geht an
+    die eingetragene verantwortliche Person. Dateien an Einträgen hängen in derselben
+    Transaktion wie die Prüfung (`attachments.NewRepositoryTx`); scheitert nur die Datei beim
+    Erledigen, bleibt der Nachweis (Sicherungspunkt). Nach einem Fehler des Commits werden
+    Dateien nur entfernt, wenn `pg_xact_status` „aborted“ meldet – im Zweifel bleibt eine Datei
+    ohne Zeile, nie eine Zeile ohne Datei. Schlussprüfung (Claude und Codex) mit fünf
+    Korrekturrunden erledigt (Ledger: `final-fixes*.md`, `final-fix-report.md`). **Auf `main`**
+    (05.12.2026, Merge `a3c8b39b`) und dem Testverbund (beide Server 0.82.111, Migration 254,
+    Recht `infrastructure.cyber` bei allen Rollen außer viewer, aktiv jetzt `pdh-server`
+    10.10.0.17). Im Browser abgenommen (alle vier Arten, Dateien, Status-Sperren, Konto ohne
+    Cybersecurity-Recht, 32 Ansichten ohne Überlauf und Konsolenfehler; Testdaten entfernt,
+    Prüfkonto gesperrt). Nicht gesehen: mehrere Dateien auf einmal, Dateien über 20 MB oder nicht
+    erlaubte Typen, Erinnerungsnachricht, Rolle nur in einer Abteilung. Offen: 10.10.0.202
+    (Anwender, mit Sicherung). Zurückgestellt (klein):
+    kein Test mit Verbindungsabbruch während des Wartens auf den Spiegel (Stellvertreter: offene
+    Transaktion); Fall „Transaktionsnummer zu alt“ (NULL) ohne eigenen Test; `AfterSave` startet
+    für gespiegelte Arten vor dem Commit des Aufrufers (heute ohne Aufrufer mit Transaktion).
+
+58. **0.82.112 KI-Connector Teil 1 – innen/außen, Bremse** (05.12.2026; Entwurf
+    `docs/superpowers/specs/2026-12-05-mcp-connector-schreiben-design.md`, Paket 0a; Branch
+    `feature/mcp-schreiben` im Arbeitsordner `D:/pdh-mcp`, lokal; Ledger
+    `.superpowers/sdd/2026-12-05-mcp-connector/` mit `progress.md` und Berichten je Aufgabe).
+    Migration 255 (`255_auth_origin`: Haken „innerhalb“ und „Karten erlaubt“ sowie weitere
+    Bereiche je Netz, `auth_throttle`, `terminal_devices.last_origin`), kein neues Recht
+    (`system.server_config`, `system.network`, `system.network_admin`). Gebaut: eine Funktion für
+    die Herkunft einer Anfrage (`auth_origin.go`; Absender nur aus dem rechtesten Nicht-Loopback-
+    Eintrag von `X-Forwarded-For`, `CF-Connecting-IP` nur Merkmal, im Zweifel außerhalb);
+    innen/außen und Kartennetze an der Seite „Netzwerk“ (`auth_nets.go`; ohne Haken gilt jede
+    private Adresse als innerhalb); Bremse je Konto (innen und außen getrennt) und je Absender
+    (`auth_throttle.go`), eine Prüfung für Passwörter auf allen Wegen (`checkPassword`,
+    `auth_check.go`, Wächter `TestCredentialChecksCentral`), je Absender und Konto nacheinander
+    mit höchstens 8 Wartenden (`auth_serial.go`); Karten und Namensauswahl am Leitstand nur an
+    erlaubten Orten (`checkCard`, `cardPlaceRule`); Terminals melden ihre Herkunft, Schalter
+    „Karten nur über das Tailnet“ (`auth_card_mode.go`, `POST /admin/network/card-mode`);
+    Hinweis „Du kommst gerade aus“ auf Netzwerk, Server- und Core-Einstellungen. **Für den
+    Betrieb:** Hinter einem Proxy ohne `X-Forwarded-For` (auch Cloudflare-Tunnel ohne die
+    Kopfzeile) teilen sich alle Anmeldungen von außen einen Absender – Bremse und Warteschlange
+    (8) gelten dann für alle zusammen, ab der zehnten gleichzeitigen Anmeldung heißt es „gebremst“.
+    Systembenutzer melden sich nicht mehr per Karte über `/login/rfid` an (vorher 10-Jahres-Token)
+    – vor dem Einspielen auf 10.10.0.202 prüfen, ob dort Systembenutzer eine Karte haben. Den
+    Schalter „Karten nur über das Tailnet“ erst einschalten, wenn Tailscale auf jedem Server
+    angemeldet ist und die Terminals über das Tailnet kommen. Schlussprüfung (Claude und Codex)
+    mit fünf Korrekturrunden erledigt (Berichte `final-*.md` im Ledger): öffentliche IPv6 je /128
+    und zusätzlich je /64 (Grenze 100, höchstens 16 gleichzeitige Prüfungen); Spiegel antwortet
+    Nicht-Administratoren bei richtigem und falschem Kennwort gleich (auch `/api/v1/users/login`);
+    Speicher am Spiegel begrenzt (laufende Sperren nie verdrängt, echte Konten immer Platz,
+    unbekannte Namen und Karten neuer Adressen bei vollem Speicher ohne Prüfung abgewiesen);
+    gestörte Netz-Einstellung sperrt Karten; Kartennetze bleiben gewählt, bis ein Administrator
+    den letzten Haken selbst abwählt; Längen von Name und Karte begrenzt. Hingenommen: Am vollen
+    Spiegel ist ablesbar, ob ein Konto existiert. Für den Volllauf von `internal/web` mit
+    Integration ist `-timeout 30m` nötig. Offen: Testverbund mit Browserabnahme, 10.10.0.202
+    (Anwender, mit Sicherung).
+    **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
+    Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.

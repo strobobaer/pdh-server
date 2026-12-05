@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"pdh/internal/modules/maintenance"
+	"pdh/pkg/database"
 )
 
 type GlobalBoardActionInput struct {
@@ -47,7 +48,7 @@ func (h *Handler) GlobalDashboardAction(w http.ResponseWriter, r *http.Request) 
 
 	actor, how, err := h.boardActor(r, in.UserID, in.RFIDUID)
 	if err != nil {
-		writeGlobalBoardError(w, http.StatusUnauthorized, err.Error())
+		writeGlobalBoardError(w, http.StatusUnauthorized, database.UserError(err).Error())
 		return
 	}
 	if in.Comment == "" {

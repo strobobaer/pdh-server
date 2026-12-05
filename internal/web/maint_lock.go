@@ -618,18 +618,15 @@ func (h *Handler) maintActionPost(w http.ResponseWriter, r *http.Request, confir
 // anzumelden. Keine Spiegel-Regel: sie leitet auf gesperrte Seiten.
 func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.UpdateView) {
 	_ = r.ParseForm()
-	login := h.loginFn // Tests; nil → users.Login
-	if login == nil {
-		login = h.users.Login
-	}
 	email := r.FormValue("email")
 	w.Header().Set("Retry-After", strconv.Itoa(maintRetryAfter))
-	token, user, err := login(r.Context(), email, r.FormValue("password"))
-	if err != nil {
-		authLog(r, false, "wartung", email, "", "", err.Error())
-		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Ungültige Anmeldedaten")})
+	out := h.checkPassword(r, email, r.FormValue("password"), "wartung")
+	if !out.OK {
+		// Das Protokoll hat checkPassword geschrieben.
+		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: out.Text(h.requestLang(r))})
 		return
 	}
+	user := out.User
 	name := strings.TrimSpace(user.FirstName + " " + user.LastName)
 	if !h.maintIsAdmin(user) {
 		authLog(r, false, "wartung", email, user.ID, name, "wartung: ohne recht "+permMaintAbort)
@@ -643,6 +640,12 @@ func (h *Handler) maintLoginPost(w http.ResponseWriter, r *http.Request, v ha.Up
 	if due, reason := pwDue(r, user); due {
 		authLog(r, false, "wartung", email, user.ID, name, "wartung: passwortwechsel noetig: "+reason)
 		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Passwortwechsel fällig – bitte nach der Wartung anmelden")})
+		return
+	}
+	token, err := h.issueSession(user, "pwd", out.Origin)
+	if err != nil {
+		authLog(r, false, "wartung", email, user.ID, name, "token: "+err.Error())
+		h.renderMaintScreen(w, r, http.StatusServiceUnavailable, maintScreenData{View: v, ShowLogin: true, Err: tr(h.requestLang(r), "Anmeldung gerade nicht möglich. Bitte später erneut versuchen.")})
 		return
 	}
 	http.SetCookie(w, &http.Cookie{Name: "pdh_token", Value: token, Path: "/", MaxAge: 86400, SameSite: http.SameSiteLaxMode})

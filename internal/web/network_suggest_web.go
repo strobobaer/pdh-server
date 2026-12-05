@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/integrations/omada"
 	"pdh/internal/integrations/unifi"
 )
@@ -454,13 +456,20 @@ func netTrunc(s string, n int) string {
 // dann Neuanlegen (INSERT), damit ein frei gewordener Name oder eine frei gewordene VLAN-Nummer in
 // derselben Übernahme wieder vergeben werden kann. Alles oder nichts.
 // Nur Werte des Controllers (row.net / row.wlan) – Zweck, Notiz und ESPPDH-Haken bleiben unberührt.
-func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow) error {
+// canAuth: darf die Person die Server-Einstellungen bearbeiten (h.canServerConfig)? Nur sie darf den
+// Adressbereich eines Netzes mit Haken ändern – sonst wird die Übernahme abgelehnt (auth-perm), alles bleibt.
+func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool) error {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockCardNetsTx(ctx, tx); err != nil {
+		return err
+	}
 	key := h.networkKey()
+	var clearedNets []string // Nachrichten an die Administratoren, erst nach dem Speichern
+	cardsCleared := false    // mindestens ein Haken „Karten erlaubt“ ohne Zutun eines Administrators entfernt
 
 	vlanArg := func(v int) any {
 		if v >= 1 && v <= 4094 {
@@ -484,20 +493,49 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow) error {
 			_, err := insertSeg(r.Source, n)
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE net_segments SET
-				name = COALESCE(NULLIF($2, ''), name),
-				vlan_id = COALESCE($3, vlan_id),
-				subnet = CASE WHEN $4 <> '' THEN $4 ELSE subnet END,
+		// Ändert sich der Adressbereich eines Netzes mit Haken („innerhalb“, „Karten erlaubt“), fallen
+		// beide Haken weg: der Controller darf nicht still ändern, was als sicher markiert wurde.
+		// Die Zeile wird gesperrt gelesen, damit ein gleichzeitiges Speichern nichts übergeht.
+		var oldSub string
+		var oldIn, oldCards bool
+		switch e := tx.QueryRow(ctx, `SELECT subnet, counts_inside, cards_allowed FROM net_segments WHERE id = $1::uuid FOR UPDATE`, r.PDHID).
+			Scan(&oldSub, &oldIn, &oldCards); {
+		case errors.Is(e, pgx.ErrNoRows):
+			return &netAdoptError{Key: "sugg-stale"}
+		case e != nil:
+			return e
+		}
+		if !canAuth && (oldIn || oldCards) && n.Subnet != "" && n.Subnet != oldSub {
+			return &netAdoptError{Key: "auth-perm"}
+		}
+		var name string
+		var cleared, clearedCards bool
+		err := tx.QueryRow(ctx, `WITH old AS (
+				SELECT id, name AS old_name, subnet AS old_subnet, counts_inside AS old_in, cards_allowed AS old_cards
+				FROM net_segments WHERE id = $1::uuid FOR UPDATE)
+			UPDATE net_segments s SET
+				name = COALESCE(NULLIF($2, ''), s.name),
+				vlan_id = COALESCE($3, s.vlan_id),
+				subnet = CASE WHEN $4 <> '' THEN $4 ELSE s.subnet END,
+				counts_inside = CASE WHEN $4 <> '' AND $4 <> old.old_subnet THEN false ELSE s.counts_inside END,
+				cards_allowed = CASE WHEN $4 <> '' AND $4 <> old.old_subnet THEN false ELSE s.cards_allowed END,
 				source = $5, ext_id = $6, adopted_at = now(), updated_at = now()
-			WHERE id = $1::uuid`, r.PDHID, netTrunc(n.Name, 80), vlanArg(n.VLAN), n.Subnet, r.Source, n.ExtID)
+			FROM old WHERE s.id = old.id
+			RETURNING s.name, ($4 <> '' AND $4 <> old.old_subnet AND (old.old_in OR old.old_cards)),
+				($4 <> '' AND $4 <> old.old_subnet AND old.old_cards)`,
+			r.PDHID, netTrunc(n.Name, 80), vlanArg(n.VLAN), n.Subnet, r.Source, n.ExtID).Scan(&name, &cleared, &clearedCards)
 		if networkDup(err) {
 			return &netAdoptError{Key: "seg-dup", Err: err}
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return &netAdoptError{Key: "sugg-stale"}
 		}
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() == 0 {
-			return &netAdoptError{Key: "sugg-stale"}
+		cardsCleared = cardsCleared || clearedCards
+		if cleared {
+			clearedNets = append(clearedNets, "Netz „"+name+"“: Adressbereich aus "+netSourceLabel(r.Source)+" übernommen – die Haken „innerhalb“ und „Karten erlaubt“ wurden entfernt.")
 		}
 		return nil
 	}
@@ -578,7 +616,49 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow) error {
 			}
 		}
 	}
-	return tx.Commit(ctx)
+	if cardsCleared {
+		// Kartennetze bleiben „ausdrücklich gewählt“: fällt der letzte Haken weg, gehen Karte und
+		// Namensauswahl nur noch an gekoppelten Terminals – nie still zurück auf jede private Adresse.
+		if err := setCardNetsExplicitTx(ctx, tx, true); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	h.forgetAuthNets()
+	if len(clearedNets) > 0 {
+		// Hat danach kein Netz mehr den Haken „innerhalb“, gilt wieder jede private Adresse als innerhalb;
+		// ohne Kartennetz sagt die Nachricht, was jetzt für Karten gilt (adoptCardsNote)
+		extra := ""
+		var anyIn, anyCards bool
+		if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM net_segments WHERE counts_inside), EXISTS (SELECT 1 FROM net_segments WHERE cards_allowed)`).Scan(&anyIn, &anyCards) == nil {
+			if !anyIn {
+				extra += " Kein Netz ist mehr als innerhalb markiert – bis wieder ein Haken gesetzt ist, gilt jede private Adresse als innerhalb."
+			}
+			extra += adoptCardsNote(anyCards, h.authNets(ctx))
+		}
+		for _, msg := range clearedNets {
+			h.notifyAdmins(context.WithoutCancel(ctx), msg+extra)
+		}
+	}
+	return nil
+}
+
+// adoptCardsNote: Zusatz der Nachricht nach einer Übernahme, wenn kein Netz mehr den Haken „Karten
+// erlaubt“ hat – nach der Regel, die dann wirklich gilt: Karten nur über das Tailnet (Schalter, gilt
+// vor den Kartennetzen, cardPlaceRule), ausdrücklich gewählte Kartennetze (dann nur gekoppelte
+// Terminals) oder nie gewählt (dann weiter jede private Adresse).
+func adoptCardsNote(anyCards bool, cfg authNetConfig) string {
+	switch {
+	case anyCards || cfg.Broken:
+		return ""
+	case cfg.TailnetOnly:
+		return " Kein Netz ist mehr als Kartennetz markiert. Das ändert nichts: Karte und Namensauswahl gehen weiter nur an gekoppelten Terminals über das Tailnet."
+	case cfg.CardsExplicit:
+		return " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, gehen Karte und Namensauswahl nur noch an gekoppelten Terminals."
+	}
+	return " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, darf jede private Adresse Karten anmelden."
 }
 
 func netCount(rows []netSuggRow) (nets, wlans int) {
@@ -620,7 +700,7 @@ func (h *Handler) NetworkSuggAdoptWeb(w http.ResponseWriter, r *http.Request) {
 		h.netSuggRefuse(w, r, key)
 		return
 	}
-	err := h.netAdopt(r.Context(), []netSuggRow{*row})
+	err := h.netAdopt(r.Context(), []netSuggRow{*row}, h.canServerConfig(r))
 	h.netSuggDone(w, r, r.PostForm.Get("source"), []netSuggRow{*row}, "sugg-adopted", err)
 }
 
@@ -648,7 +728,7 @@ func (h *Handler) NetworkSuggAdoptAllWeb(w http.ResponseWriter, r *http.Request)
 		h.netSuggRefuse(w, r, "sugg-stale")
 		return
 	}
-	err := h.netAdopt(r.Context(), todo)
+	err := h.netAdopt(r.Context(), todo, h.canServerConfig(r))
 	h.netSuggDone(w, r, src, todo, "sugg-all", err)
 }
 

@@ -10,6 +10,61 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.112] – 2026-12-05
+
+### Neu
+- Auf der Seite Netzwerk lassen sich Netze als innerhalb markieren und für Karten freigeben, auch mit mehreren Adressbereichen.
+- Die Einstellungsseiten zeigen, von wo du gerade kommst.
+
+### Geändert
+- Wandbildschirme und Terminals mit Systembenutzer melden sich nicht mehr mit einer eigenen Karte auf der Anmeldeseite an.
+
+### Sicherheit
+- Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.
+- Anmelden mit Karte und die Namensauswahl am Leitstand gehen nur noch im Firmennetz oder an gekoppelten Terminals.
+- Ein Schalter erlaubt Karten nur noch an gekoppelten Terminals über das Tailnet.
+- Der Spiegel antwortet Personen ohne Administratorrecht auf ein richtiges und ein falsches Passwort gleich und verrät so kein Passwort.
+- Wechselnde IPv6-Adressen von außerhalb umgehen die Bremse nicht mehr: Neben jeder einzelnen Adresse zählt das ganze Netz (/64) mit höchstens 100 Fehlversuchen in 10 Minuten; für unbekannte Anmeldenamen kommt höchstens ein Sammelhinweis je Stunde.
+- Ein geprüftes Passwort zählt als Fehlversuch, auch wenn die Seite gleich danach geschlossen wird; Anmeldenamen über 255 und Kartennummern über 100 Zeichen sind immer ungültig.
+- Am Spiegel gehen laufende Sperren nicht verloren, wenn viele verschiedene Absender es versuchen; ist der Speicher voll, heißt es nur für Anmeldenamen, die es nicht gibt, und für Karten neuer Adressen „Gerade melden sich viele gleichzeitig an“ (ohne Prüfung) – echte Konten, auch Administratoren, melden sich mit dem Passwort weiter an, ein falsches Passwort zählt immer am Konto und wird gebremst, und Karten bekannter Adressen werden weiter gezählt.
+- Aus einem IPv6-Netz (/64) von außerhalb laufen höchstens 16 Passwortprüfungen gleichzeitig, und eine Sperre, die während des Wartens greift, gilt sofort.
+- Am Spiegel antwortet auch die Schnittstelle Personen ohne Administratorrecht auf ein richtiges Passwort wie auf ein falsches, und der Versuch zählt.
+- Ältere Einstellungen mit Haken „Karten erlaubt“ gelten als bewusste Auswahl; gleichzeitige Änderungen an den Haken kommen sich nicht mehr in die Quere.
+- Fällt der letzte Haken „Karten erlaubt“ durch eine Übernahme aus UniFi oder Omada weg, gehen Karten nur noch an gekoppelten Terminals statt wieder überall im Haus; die Meldung sagt das nur noch, wenn es auch so ist.
+- Sind die Netz-Einstellungen nicht lesbar, geht keine Karte und keine Namensauswahl mehr, auch nicht an gekoppelten Terminals.
+- Tailscale-IPv6-Adressen gelten wie Tailnet-IPv4 nicht von selbst als Firmennetz.
+- Erfolgreiche Anmeldungen an der Schnittstelle stehen im Anmeldeprotokoll.
+
+### Behoben
+- Bei voller Warteschlange heißt es „Gerade melden sich viele gleichzeitig an“ statt „Zu viele Fehlversuche“ – jetzt auch am Leitstand, am Terminal und beim Wechsel der Person –, und bei einer Minute steht „in einer Minute“.
+- Sind die Netz-Einstellungen gestört, sagt der Leitstand das, statt nur „nicht erlaubt“ zu melden.
+- Ist „Karten nur über das Tailnet“ eingeschaltet, nennt die Nachricht nach einer Übernahme aus UniFi oder Omada diese Regel statt „jede private Adresse“.
+- Leitstand und „Passwort ändern“ zeigen bei Datenbankfehlern einen verständlichen Satz statt technischer Meldungen.
+
+## [0.82.111] – 2026-12-05
+
+### Neu
+- Der Reiter *Prüfungen & Nachweise* jeder Anlage kennt jetzt zwei neue Arten: *Cybersecurity* (Schutzbedarf, Fernzugang, Netz, Firmware-/Patchstand) und *Pflichtenheft* (Dokumentart, Fassung, Lieferant, Status Entwurf, Freigegeben, Abgenommen oder Ersetzt).
+- Ein Pflichtenheft lässt sich freigeben, als abgenommen setzen, zurück auf Entwurf setzen und als neue Fassung anlegen; die bisherige Fassung steht danach unter *Frühere Fassungen*.
+- An Prüfungen, Gefährdungsbeurteilungen, Cybersecurity-Einträgen und Pflichtenheften lassen sich Dateien ablegen; beim Erledigen kann der Prüfbericht gleich mitgegeben werden.
+- Ein Cybersecurity-Eintrag mit Nachweisen oder Dateien lässt sich nicht in eine andere Art ändern; lege dann einen neuen Eintrag an.
+
+### Geändert
+- Der Reiter heißt jetzt *Prüfungen & Nachweise* (vorher *Prüfungen & GBU*).
+- Ein freigegebenes oder abgenommenes Pflichtenheft ist gegen Änderungen gesperrt – auch das Löschen von Dateien an seinen Nachweisen; eine ersetzte Fassung ist nur noch zum Lesen da und nirgends mehr fällig.
+- Eine neue Fassung einer freigegebenen oder abgenommenen Fassung braucht das Recht zum Freigeben und übernimmt Intervall und nächste Fälligkeit der alten.
+- Der Überblick auf der Seite Infrastruktur heißt *Fällige Prüfungen & Nachweise*.
+
+### Sicherheit
+- Prüfpflichten lassen sich nur noch in Abteilungen bearbeiten, in denen du das Recht dazu hast.
+- Überblick, Kalender und Planer zeigen Prüfpflichten nur aus Abteilungen, in denen du ein Infrastruktur-Recht hast.
+- Cybersecurity-Einträge sieht nur, wer das Recht dafür an der Anlage hat – auch im Überblick, im Kalender, im Planer und in „Mein Kalender“; sie färben den Kasten der Schnellübersicht nie.
+- Dateien an Prüfungen und Nachweisen sind nur über die Seite der Anlage abrufbar.
+- Einen Eintrag endgültig löschen darf nur noch der Bereichsadministrator Infrastruktur.
+- Das neue Recht *Cybersecurity-Einträge ansehen und pflegen* bekommen beim Update alle Rollen, die Infrastruktur oder IT bearbeiten dürfen (in der Grundeinstellung alle außer dem Betrachter). Prüfe unter *Rollen & Rechte*, ob das für deinen Betrieb passt, und nimm es Rollen weg, die Cybersecurity-Einträge nicht sehen sollen.
+- Wer die Anlagenseiten nicht sehen darf, hat auch an Einträgen keine Rechte – selbst mit dem Recht für Cybersecurity oder Prüfpflichten.
+- Wer kein Recht zum Erledigen hat, bringt das Programm nicht mehr dazu, einen hochgeladenen Prüfbericht zu lesen; ein kaputter Upload erzeugt keinen Nachweis mehr.
+
 ## [0.82.110] – 2026-12-05
 
 ### Geändert
@@ -43,6 +98,7 @@ im Kapitel „Versionen & Updates“ an.
 - „Maßnahmen als Kommentar übertragen“ braucht eine Kommentartabelle.
 - Spalten, deren Typ sich nicht vergleichen lässt (z. B. geography), meldet der Schritt „Rückmeldung“ schon beim Einrichten statt erst im Betrieb.
 - Die Rückmeldung auszuschalten schaltet nur die Rückmeldung aus: Ein scharfes Profil läuft ohne neuen Test weiter, noch nicht gesendete Rückmeldungen werden verworfen und gehen auch nach dem Wiedereinschalten nicht hinaus.
+
 ## [0.82.108] – 2026-12-05
 
 ### Neu

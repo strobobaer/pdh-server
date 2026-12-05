@@ -1,0 +1,4 @@
+{{/* „Du kommst gerade aus …“: woher die Anfrage der Person kommt (Firmennetz, Tailnet, außerhalb).
+     Eingabe: der fertige Text (requestOrigin.Label); leer = nichts anzeigen. Gehört zu den Seiten
+     Netzwerk, Server-Einstellungen und Core-Einstellungen, auf denen man Netze und Karten einstellt. */}}
+{{define "origin_hint"}}{{if .}}<p class="origin-hint" style="font-size:12px;color:var(--muted);margin-top:3px"><i class="ti ti-map-pin" aria-hidden="true"></i> Du kommst gerade aus: <b>{{.}}</b></p>{{end}}{{end}}

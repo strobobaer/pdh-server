@@ -4,6 +4,8 @@ import (
 	"context"
 	"sort"
 	"time"
+
+	"pdh/internal/core/users"
 )
 
 // Widgets „Mein Kalender“ und „Schichtplan Team“ (dashboard_widgets.go).
@@ -143,10 +145,19 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		}
 	}
 	// Prüfpflichten, für die ich verantwortlich bin
-	if can("infrastructure.view") {
+	// Nur, was die Person nach der Regel der Einträge sehen darf (infra_obligation_sight.go).
+	// Das Widget bekommt nur die Kennung; die Person steht im Kontext der Anfrage.
+	var sight string
+	var sargs []any
+	var sightOK bool
+	if u, _ := ctx.Value("user").(*users.User); u != nil && u.ID == uid {
+		sight, sargs, sightOK = h.obligationSightOf(ctx, u, "o", 3)
+	}
+	if sightOK {
 		if rs, err := h.db.Query(ctx, `SELECT o.infrastructure_id::text, o.title, COALESCE(i.name, ''), o.next_due
 			FROM infra_obligations o JOIN infrastructure i ON i.id = o.infrastructure_id
-			WHERE o.responsible_to = $1::uuid AND o.next_due BETWEEN $2 AND $3`, uid, today, to); err == nil {
+			WHERE o.responsible_to = $1::uuid AND o.next_due BETWEEN $2 AND $3 AND `+obligationNotSuperseded("o")+` AND `+sight,
+			append([]any{uid, today, to}, sargs...)...); err == nil {
 			k := calKindByKey("obligation")
 			for rs.Next() {
 				var infraID, title, infra string

@@ -116,7 +116,7 @@ html[data-style="fiori"] .error{color:#aa0808}
   <a class="link" href="/login">← {{t "Zurück zur Anmeldung"}}</a>
   {{else}}
   <h2>{{t "Anmelden"}}</h2>
-  {{if .Mirror}}<div class="error">{{t "Bitte den aktiven Server verwenden"}}{{with .MirrorURL}}: <a href="{{.}}">{{.}}</a>{{end}}</div>{{end}}
+  {{if .Mirror}}<div class="error">{{t "Am Spiegel melden sich nur Administratoren an. Anmeldedaten ungültig oder bitte den aktiven Server nutzen"}}{{with .MirrorURL}}: <a href="{{.}}">{{.}}</a>{{else}}.{{end}}</div>{{end}}
   {{if .Error}}<div class="error">{{.Error}}</div>{{end}}
   {{if .Notice}}<div class="notice">{{.Notice}}</div>{{end}}
   {{if .Next}}<div class="notice">{{t "Nach der Anmeldung geht es direkt weiter zur gescannten Seite."}}</div>{{end}}
@@ -133,6 +133,7 @@ html[data-style="fiori"] .error{color:#aa0808}
     <button type="submit" class="btn">{{t "Anmelden"}} →</button>
   </form>
   <a class="link" href="/login/forgot">{{t "Passwort vergessen?"}}</a>
+  {{if .CardWhy}}<p class="hint-inline" style="margin:18px 0 0;font-size:12px;color:var(--muted);text-align:center">{{.CardWhy}}</p>{{else}}
   <div style="display:flex;align-items:center;gap:10px;margin:18px 0;color:var(--muted);font-size:11px">
     <div style="flex:1;height:1px;background:var(--border)"></div>{{t "ODER"}}<div style="flex:1;height:1px;background:var(--border)"></div>
   </div>
@@ -152,6 +153,7 @@ html[data-style="fiori"] .error{color:#aa0808}
       if(e.key === 'Enter'){ e.preventDefault(); this.form.submit(); }
     });
   </script>
+  {{end}}
   {{end}}
 </div>
 </body>
