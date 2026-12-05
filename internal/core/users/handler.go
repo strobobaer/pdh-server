@@ -35,6 +35,10 @@ type Handler struct {
 	// Ablehnung (401 falsch, 429 gebremst, 503 nicht möglich). Bei 429 nennt SetRetryAfter die Wartezeit.
 	// Ohne Prüfer ist die Anmeldung nicht verfügbar – es gibt keinen Weg an der Bremse vorbei.
 	LoginCheck func(r *http.Request, identifier, password string) (token string, u *User, status int, msg string)
+	// LoginLog schreibt den Ausgang nach der Prüfung des Passwortstatus ins Anmeldeprotokoll
+	// (internal/web/auth_check.go, apiLoginLog): ok = angemeldet, sonst reason. Ohne LoginLog eine
+	// einfache Protokollzeile.
+	LoginLog func(r *http.Request, ok bool, login string, u *User, reason string)
 }
 
 type retryAfterKey struct{}
@@ -115,11 +119,19 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	if !user.IsSystemUser && h.svc.PasswordState(r.Context(), user.ID).Required() {
 		// Pflichtwechsel (Erstanmeldung, vom Administrator gesetzt, abgelaufen): erst im Browser aendern
-		log.Warn().Str("bereich", "auth").Str("verfahren", "api").Str("login", in.Email).Str("user", user.ID).Str("ip", r.RemoteAddr).Msg("anmeldung abgelehnt: passwortwechsel noetig")
+		if h.LoginLog != nil {
+			h.LoginLog(r, false, in.Email, user, "passwortwechsel noetig")
+		} else {
+			log.Warn().Str("bereich", "auth").Str("verfahren", "api").Str("login", in.Email).Str("user", user.ID).Str("ip", r.RemoteAddr).Msg("anmeldung abgelehnt: passwortwechsel noetig")
+		}
 		response.Error(w, http.StatusForbidden, "passwort muss geändert werden – bitte zuerst im browser anmelden")
 		return
 	}
-	log.Info().Str("bereich", "auth").Str("verfahren", "api").Str("login", in.Email).Str("user", user.ID).Str("ip", r.RemoteAddr).Msg("anmeldung erfolgreich")
+	if h.LoginLog != nil {
+		h.LoginLog(r, true, in.Email, user, "")
+	} else {
+		log.Info().Str("bereich", "auth").Str("verfahren", "api").Str("login", in.Email).Str("user", user.ID).Str("ip", r.RemoteAddr).Msg("anmeldung erfolgreich")
+	}
 
 	response.JSON(w, http.StatusOK, map[string]interface{}{
 		"token": token,

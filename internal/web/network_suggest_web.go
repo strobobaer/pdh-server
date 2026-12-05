@@ -466,6 +466,7 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 	defer func() { _ = tx.Rollback(ctx) }()
 	key := h.networkKey()
 	var clearedNets []string // Nachrichten an die Administratoren, erst nach dem Speichern
+	cardsCleared := false    // mindestens ein Haken „Karten erlaubt“ ohne Zutun eines Administrators entfernt
 
 	vlanArg := func(v int) any {
 		if v >= 1 && v <= 4094 {
@@ -505,7 +506,7 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 			return &netAdoptError{Key: "auth-perm"}
 		}
 		var name string
-		var cleared bool
+		var cleared, clearedCards bool
 		err := tx.QueryRow(ctx, `WITH old AS (
 				SELECT id, name AS old_name, subnet AS old_subnet, counts_inside AS old_in, cards_allowed AS old_cards
 				FROM net_segments WHERE id = $1::uuid FOR UPDATE)
@@ -517,8 +518,9 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 				cards_allowed = CASE WHEN $4 <> '' AND $4 <> old.old_subnet THEN false ELSE s.cards_allowed END,
 				source = $5, ext_id = $6, adopted_at = now(), updated_at = now()
 			FROM old WHERE s.id = old.id
-			RETURNING s.name, ($4 <> '' AND $4 <> old.old_subnet AND (old.old_in OR old.old_cards))`,
-			r.PDHID, netTrunc(n.Name, 80), vlanArg(n.VLAN), n.Subnet, r.Source, n.ExtID).Scan(&name, &cleared)
+			RETURNING s.name, ($4 <> '' AND $4 <> old.old_subnet AND (old.old_in OR old.old_cards)),
+				($4 <> '' AND $4 <> old.old_subnet AND old.old_cards)`,
+			r.PDHID, netTrunc(n.Name, 80), vlanArg(n.VLAN), n.Subnet, r.Source, n.ExtID).Scan(&name, &cleared, &clearedCards)
 		if networkDup(err) {
 			return &netAdoptError{Key: "seg-dup", Err: err}
 		}
@@ -528,6 +530,7 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 		if err != nil {
 			return err
 		}
+		cardsCleared = cardsCleared || clearedCards
 		if cleared {
 			clearedNets = append(clearedNets, "Netz „"+name+"“: Adressbereich aus "+netSourceLabel(r.Source)+" übernommen – die Haken „innerhalb“ und „Karten erlaubt“ wurden entfernt.")
 		}
@@ -610,12 +613,20 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 			}
 		}
 	}
+	if cardsCleared {
+		// Kartennetze bleiben „ausdrücklich gewählt“: fällt der letzte Haken weg, gehen Karte und
+		// Namensauswahl nur noch an gekoppelten Terminals – nie still zurück auf jede private Adresse.
+		if err := setCardNetsExplicitTx(ctx, tx, true); err != nil {
+			return err
+		}
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	h.forgetAuthNets()
 	if len(clearedNets) > 0 {
-		// Hat danach kein Netz mehr einen Haken, gilt wieder jede private Adresse – das sagt die Nachricht
+		// Hat danach kein Netz mehr den Haken „innerhalb“, gilt wieder jede private Adresse als innerhalb;
+		// ohne Kartennetz gehen Karten nur noch an gekoppelten Terminals – das sagt die Nachricht
 		extra := ""
 		var anyIn, anyCards bool
 		if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM net_segments WHERE counts_inside), EXISTS (SELECT 1 FROM net_segments WHERE cards_allowed)`).Scan(&anyIn, &anyCards) == nil {
@@ -623,7 +634,7 @@ func (h *Handler) netAdopt(ctx context.Context, rows []netSuggRow, canAuth bool)
 				extra += " Kein Netz ist mehr als innerhalb markiert – bis wieder ein Haken gesetzt ist, gilt jede private Adresse als innerhalb."
 			}
 			if !anyCards {
-				extra += " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, darf jede private Adresse Karten anmelden."
+				extra += " Kein Netz ist mehr als Kartennetz markiert – bis wieder ein Haken gesetzt ist, gehen Karte und Namensauswahl nur noch an gekoppelten Terminals."
 			}
 		}
 		for _, msg := range clearedNets {

@@ -28,6 +28,7 @@ import (
 func (h *Handler) GuardAPI(u *users.Handler, i *infrastructure.Handler, t *timetracking.Handler, a *attachments.Handler) {
 	u.ReadAllowed, u.RegisterAllowed, u.DeactivateAllowed = h.apiUserRead, h.apiUserRegister, h.apiUserDeactivate
 	u.LoginCheck = h.apiLoginCheck // Anmeldung an der Schnittstelle: dieselbe Prüfung mit Bremse (auth_check.go)
+	u.LoginLog = h.apiLoginLog     // Erfolg und Passwortwechsel ins Anmeldeprotokoll
 	i.ParentAllowed = h.apiInfraParent
 	t.DeleteOther = h.apiTimeDeleteOther
 	a.WriteAllowed, a.ListAllowed, a.DeleteAllowed = h.apiAttachmentWrite, h.apiAttachmentList, h.apiAttachmentDelete

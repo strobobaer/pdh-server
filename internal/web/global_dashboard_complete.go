@@ -11,6 +11,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	coreusers "pdh/internal/core/users"
+	"pdh/pkg/database"
 )
 
 // Fertigmeldung aus dem Leitstand (/global) ueber den Abschluss-Assistenten.
@@ -59,7 +60,7 @@ func (h *Handler) GlobalDashboardCompleteStart(w http.ResponseWriter, r *http.Re
 	actor, how, err := h.boardActor(r, in.UserID, in.RFIDUID)
 	if err != nil {
 		// Karte unbekannt, gesperrt oder nicht berechtigt: boardActor/checkCard haben protokolliert.
-		writeGlobalBoardError(w, http.StatusUnauthorized, err.Error())
+		writeGlobalBoardError(w, http.StatusUnauthorized, database.UserError(err).Error())
 		return
 	}
 	if !h.globalBoardRecordActive(r, in.Type, in.ID) {

@@ -73,12 +73,12 @@ func TestSenderKeyIgnoresCloudflareHeader(t *testing.T) {
 			r.Header.Set("CF-Connecting-IP", cf)
 		}
 		a, _ := originAddr(r)
-		keys = append(keys, senderKey(a))
+		keys = append(keys, senderKey(requestOrigin{Addr: a}))
 	}
 	if keys[0] != "absender:203.0.113.7" || keys[1] != keys[0] {
 		t.Fatalf("keys %v", keys)
 	}
-	if got := senderKey(netip.Addr{}); got != "absender:unbekannt" {
+	if got := senderKey(requestOrigin{}); got != "absender:unbekannt" {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -108,11 +108,11 @@ func TestEasyClientUsesOriginAddr(t *testing.T) {
 func TestSenderKeyNormalizesAddress(t *testing.T) {
 	a := netip.MustParseAddr("::ffff:10.10.20.5")
 	b := netip.MustParseAddr("10.10.20.5")
-	if senderKey(a) != senderKey(b) || senderKey(a) != "absender:10.10.20.5" {
-		t.Fatalf("%q %q", senderKey(a), senderKey(b))
+	if senderKey(requestOrigin{Addr: a}) != senderKey(requestOrigin{Addr: b}) || senderKey(requestOrigin{Addr: a}) != "absender:10.10.20.5" {
+		t.Fatalf("%q %q", senderKey(requestOrigin{Addr: a}), senderKey(requestOrigin{Addr: b}))
 	}
 	z := netip.MustParseAddr("fe80::1%eth0")
-	if senderKey(z) != "absender:fe80::1" {
-		t.Fatalf("%q", senderKey(z))
+	if senderKey(requestOrigin{Addr: z}) != "absender:fe80::1" {
+		t.Fatalf("%q", senderKey(requestOrigin{Addr: z}))
 	}
 }

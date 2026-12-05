@@ -2350,5 +2350,15 @@
  "Karten gehen nur aus den Netzen mit dem Haken „Karten erlaubt“ (und von gekoppelten Terminals).": "Cardurile funcționează doar din rețelele marcate „Carduri permise” (și de la terminalele asociate).",
  "Karten gehen aus jedem privaten Netz (und von gekoppelten Terminals).": "Cardurile funcționează din orice rețea privată (și de la terminalele asociate).",
  "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.": "Terminalele nu pot fi citite în acest moment – încercați din nou mai târziu.",
- "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.": "Încă niciun terminal nu vine prin Tailnet. Pentru aceasta, Tailscale trebuie să fie conectat pe fiecare server PDH."
+ "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.": "Încă niciun terminal nu vine prin Tailnet. Pentru aceasta, Tailscale trebuie să fie conectat pe fiecare server PDH.",
+ "Zu viele Fehlversuche. Bitte in einer Minute erneut versuchen.": "Prea multe încercări eșuate. Încearcă din nou peste un minut.",
+ "Gerade melden sich viele gleichzeitig an – bitte in einer Minute noch einmal.": "Acum se autentifică mulți în același timp – încearcă din nou peste un minut.",
+ "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.": "Autentificarea cu cardul este momentan perturbată – te rugăm să te autentifici cu parola.",
+ "Am Spiegel melden sich nur Administratoren an. Anmeldedaten ungültig oder bitte den aktiven Server nutzen": "Pe oglindă se autentifică doar administratorii. Date de autentificare nevalide sau folosește serverul activ",
+ "Kein Netz hat mehr den Haken „Karten erlaubt“: Karte und Namensauswahl gehen nur an gekoppelten Terminals.": "Nicio rețea nu mai are bifa „Carduri permise”: cardul și selecția numelui funcționează doar la terminalele asociate.",
+ "Auswahl nur am Terminal – bitte RFID-Karte scannen": "Selecția doar la terminal – te rugăm să scanezi cardul RFID",
+ "Bitte eine Person aus Instandhaltung oder IT auswählen": "Te rugăm să selectezi o persoană din mentenanță sau IT",
+ "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "Cardul RFID nu aparține unui angajat activ din mentenanță sau IT",
+ "Bitte auswählen, wer die Aktion ausführt": "Te rugăm să selectezi cine execută acțiunea",
+ "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare"
 }

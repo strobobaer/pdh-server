@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
 )
 
@@ -21,6 +20,13 @@ import (
 
 // keyAuthCardsTailnetOnly: „1“ = Karten nur aus dem Tailnet (app_settings).
 const keyAuthCardsTailnetOnly = "auth_cards_tailnet_only"
+
+// keyAuthCardNetsExplicit: „1“ = Kartennetze sind ausdrücklich gewählt (app_settings). Gesetzt mit dem
+// ersten Haken „Karten erlaubt“; bleibt, wenn der letzte Haken ohne Zutun eines Administrators wegfällt
+// (Übernahme aus UniFi/Omada). Dann gehen Karte und Namensauswahl nur noch an gekoppelten Terminals –
+// nie zurück auf „jede private Adresse“. Zurück auf „0“ nur, wenn ein Administrator den letzten Haken
+// selbst abwählt oder das Netz selbst löscht (network.go).
+const keyAuthCardNetsExplicit = "auth_card_nets_explicit"
 
 const (
 	authNetsTTL       = 30 * time.Second // so lange gilt ein gelesener Stand je Server
@@ -42,13 +48,19 @@ type authNetConfig struct {
 	// oder zulässigen Bereich. Dann zählt „eingestellt“, damit nie auf „jede private
 	// Adresse“ ausgeweitet wird.
 	InsideBad, CardsBad bool
+	// CardsExplicit: Kartennetze sind ausdrücklich gewählt (keyAuthCardNetsExplicit) – auch wenn gerade
+	// keines den Haken hat. Dann ist kein Netz ein Kartennetz.
+	CardsExplicit bool
 }
 
 // AnyInside: gibt es eine ausdrückliche Einstellung für „innerhalb“?
 func (c authNetConfig) AnyInside() bool { return len(c.Inside) > 0 || c.InsideBad }
 
 // AnyCards: gibt es eine ausdrückliche Einstellung für Kartennetze?
-func (c authNetConfig) AnyCards() bool { return len(c.Cards) > 0 || c.CardsBad }
+func (c authNetConfig) AnyCards() bool { return len(c.Cards) > 0 || c.CardsBad || c.CardsExplicit }
+
+// NoCardNets: Kartennetze sind ausdrücklich gewählt, aber keines hat mehr den Haken.
+func (c authNetConfig) NoCardNets() bool { return c.CardsExplicit && len(c.Cards) == 0 && !c.CardsBad }
 
 // authNetsCache: Zwischenspeicher je Server (wie session_revoke.go).
 type authNetsCache struct {
@@ -78,6 +90,9 @@ func (c *authNetsCache) warnOnce(key string) bool {
 // damit sich eine erholte Datenbank schnell wieder auswirkt und eine gestörte nicht bei
 // jeder Anmeldung neu gefragt wird.
 func (h *Handler) authNets(ctx context.Context) authNetConfig {
+	if h.authNetsFn != nil { // nur Tests
+		return h.authNetsFn(ctx)
+	}
 	if h.db == nil {
 		return authNetConfig{}
 	}
@@ -170,16 +185,22 @@ func (h *Handler) loadAuthNets(ctx context.Context) authNetConfig {
 		log.Warn().Err(err).Str("bereich", "auth").Msg("netze für innen/außen nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
-	var v string
-	switch err := h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, keyAuthCardsTailnetOnly).Scan(&v); {
-	case err == nil:
-		cfg.TailnetOnly = strings.TrimSpace(v) == "1"
-	case errors.Is(err, pgx.ErrNoRows):
-	default:
-		log.Warn().Err(err).Str("bereich", "auth").Msg("einstellung karten nur im tailnet nicht lesbar")
+	var tailOnly, explicit *string
+	if err := h.db.QueryRow(ctx, `SELECT (SELECT value FROM app_settings WHERE key = $1), (SELECT value FROM app_settings WHERE key = $2)`,
+		keyAuthCardsTailnetOnly, keyAuthCardNetsExplicit).Scan(&tailOnly, &explicit); err != nil {
+		log.Warn().Err(err).Str("bereich", "auth").Msg("einstellungen für karten nicht lesbar")
 		return authNetConfig{Broken: true}
 	}
+	cfg.TailnetOnly = tailOnly != nil && strings.TrimSpace(*tailOnly) == "1"
+	cfg.CardsExplicit = explicit != nil && strings.TrimSpace(*explicit) == "1"
 	return cfg
+}
+
+// defaultPrivate: ohne Haken gilt eine private Adresse als innen und als Kartennetz – das Tailnet
+// nicht, weder über IPv4 (100.64.0.0/10 ist ohnehin nicht privat) noch über IPv6 (fd7a:115c:a1e0::/48
+// läge sonst in fc00::/7). So behandelt das PDH ein Terminal über beide Adressarten gleich.
+func defaultPrivate(a netip.Addr) bool {
+	return a.IsPrivate() && !isTailnetAddr(a)
 }
 
 // segmentPrefixes liest den Hauptbereich und die weiteren Bereiche eines Netzes.
@@ -324,12 +345,12 @@ func classifyOrigin(a netip.Addr, via originVia, cfg authNetConfig) requestOrigi
 	if cfg.AnyInside() {
 		o.Inside = pick(cfg.Inside)
 	} else {
-		o.Inside = a.IsPrivate()
+		o.Inside = defaultPrivate(a)
 	}
 	if cfg.AnyCards() {
 		o.CardNet = pick(cfg.Cards)
 	} else {
-		o.CardNet = a.IsPrivate()
+		o.CardNet = defaultPrivate(a)
 	}
 	return o
 }

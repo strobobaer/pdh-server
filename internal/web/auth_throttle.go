@@ -1,7 +1,10 @@
 package web
 
 import (
+	"container/list"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"sync"
@@ -47,12 +50,14 @@ func accountWait(fails int) time.Duration {
 }
 
 // accountKey: Schlüssel der Bremse je Konto und Zone ("innen"/"aussen").
-// Ohne bekanntes Konto zählt der eingegebene, normalisierte Name.
+// Ohne bekanntes Konto zählt der eingegebene, normalisierte Name – als SHA-256 (feste Länge, kein
+// Anmeldename im Klartext in der Tabelle).
 func accountKey(zone, userID, identifier string) string {
 	if userID != "" {
 		return "konto:" + zone + ":" + userID
 	}
-	return "konto:" + zone + ":n:" + strings.ToLower(strings.TrimSpace(identifier))
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(identifier))))
+	return "konto:" + zone + ":n:" + hex.EncodeToString(sum[:])
 }
 
 // throttleState: Stand nach einem Fehlversuch. Notify ist wahr, wenn dieser
@@ -69,6 +74,8 @@ type throttleStore interface {
 	Blocked(ctx context.Context, key string, now time.Time) (time.Time, error)
 	FailAccount(ctx context.Context, key string, now time.Time) (throttleState, error)
 	FailSender(ctx context.Context, key string, now time.Time) (throttleState, error)
+	// FailBoth zählt einen Fehlversuch an Konto und Absender zusammen (Datenbank: eine Transaktion).
+	FailBoth(ctx context.Context, akey, skey string, now time.Time) (acc, snd throttleState, err error)
 	Reset(ctx context.Context, key string) error
 }
 
@@ -92,35 +99,93 @@ type throttleRow struct {
 	UpdatedAt    time.Time
 }
 
+// memThrottleMax: höchstens so viele Einträge im Speicher (Spiegel). Darüber fällt der am längsten
+// nicht berührte zuerst heraus – eine laufende Sperre wird dabei bis zu 16-mal übersprungen.
+const (
+	memThrottleMax = 10000
+	memSweepEvery  = time.Minute // Bereinigung alter Einträge höchstens so oft
+)
+
+type memEntry struct {
+	key string
+	row throttleRow
+}
+
 type memThrottle struct {
-	mu sync.Mutex
-	m  map[string]*throttleRow
+	mu        sync.Mutex
+	m         map[string]*list.Element // Wert: *memEntry
+	lru       *list.List               // vorne der am längsten nicht berührte Eintrag
+	lastSweep time.Time
+}
+
+// size: Zahl der Einträge (Tests).
+func (m *memThrottle) size() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.m)
+}
+
+// sweep räumt Einträge ohne Bewegung seit throttleKeepRows – höchstens einmal je memSweepEvery und
+// nur von vorne (die ältesten), bis zum ersten frischen; kein voller Durchlauf.
+func (m *memThrottle) sweep(now time.Time) {
+	if !m.lastSweep.IsZero() && now.Sub(m.lastSweep) < memSweepEvery {
+		return
+	}
+	m.lastSweep = now
+	for el := m.lru.Front(); el != nil; {
+		e := el.Value.(*memEntry)
+		if now.Sub(e.row.UpdatedAt) <= throttleKeepRows {
+			break
+		}
+		next := el.Next()
+		m.lru.Remove(el)
+		delete(m.m, e.key)
+		el = next
+	}
+}
+
+// evict nimmt den am längsten nicht berührten Eintrag heraus; laufende Sperren rücken (höchstens
+// 16-mal) nach hinten, damit sie nicht zuerst verloren gehen.
+func (m *memThrottle) evict(now time.Time) {
+	el := m.lru.Front()
+	for i := 0; i < 16 && el != nil; i++ {
+		if !el.Value.(*memEntry).row.BlockedUntil.After(now) {
+			break
+		}
+		m.lru.MoveToBack(el)
+		el = m.lru.Front()
+	}
+	if el != nil {
+		m.lru.Remove(el)
+		delete(m.m, el.Value.(*memEntry).key)
+	}
 }
 
 func (m *memThrottle) row(key string, now time.Time) *throttleRow {
 	if m.m == nil {
-		m.m = map[string]*throttleRow{}
+		m.m = map[string]*list.Element{}
+		m.lru = list.New()
 	}
-	if len(m.m) > 1000 { // alte Zeilen räumen, damit der Speicher nicht wächst
-		for k, r := range m.m {
-			if now.Sub(r.UpdatedAt) > throttleKeepRows {
-				delete(m.m, k)
-			}
-		}
+	m.sweep(now)
+	if el := m.m[key]; el != nil {
+		m.lru.MoveToBack(el)
+		return &el.Value.(*memEntry).row
 	}
-	r := m.m[key]
-	if r == nil {
-		r = &throttleRow{WindowStart: now}
-		m.m[key] = r
+	for len(m.m) >= memThrottleMax {
+		m.evict(now)
 	}
-	return r
+	e := &memEntry{key: key, row: throttleRow{WindowStart: now}}
+	m.m[key] = m.lru.PushBack(e)
+	return &e.row
 }
 
 func (m *memThrottle) Blocked(_ context.Context, key string, now time.Time) (time.Time, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if r := m.m[key]; r != nil && r.BlockedUntil.After(now) {
-		return r.BlockedUntil, nil
+	if el := m.m[key]; el != nil {
+		if r := &el.Value.(*memEntry).row; r.BlockedUntil.After(now) {
+			return r.BlockedUntil, nil
+		}
 	}
 	return time.Time{}, nil
 }
@@ -128,6 +193,10 @@ func (m *memThrottle) Blocked(_ context.Context, key string, now time.Time) (tim
 func (m *memThrottle) FailAccount(_ context.Context, key string, now time.Time) (throttleState, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.failAccount(key, now), nil
+}
+
+func (m *memThrottle) failAccount(key string, now time.Time) throttleState {
 	r := m.row(key, now)
 	if !r.UpdatedAt.IsZero() && now.Sub(r.UpdatedAt) > throttleForget {
 		*r = throttleRow{WindowStart: now}
@@ -145,12 +214,16 @@ func (m *memThrottle) FailAccount(_ context.Context, key string, now time.Time) 
 	} else {
 		r.BlockedUntil = time.Time{}
 	}
-	return st, nil
+	return st
 }
 
 func (m *memThrottle) FailSender(_ context.Context, key string, now time.Time) (throttleState, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.failSender(key, now), nil
+}
+
+func (m *memThrottle) failSender(key string, now time.Time) throttleState {
 	r := m.row(key, now)
 	if r.Fails == 0 || now.Sub(r.WindowStart) > senderWindow {
 		r.Fails, r.WindowStart = 0, now
@@ -161,13 +234,24 @@ func (m *memThrottle) FailSender(_ context.Context, key string, now time.Time) (
 	if r.Fails >= senderMaxFails {
 		r.BlockedUntil = now.Add(senderBlock)
 	}
-	return throttleState{Fails: r.Fails, BlockedUntil: r.BlockedUntil}, nil
+	return throttleState{Fails: r.Fails, BlockedUntil: r.BlockedUntil}
+}
+
+// FailBoth zählt Konto und Absender unter einer Sperre.
+func (m *memThrottle) FailBoth(_ context.Context, akey, skey string, now time.Time) (throttleState, throttleState, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	acc := m.failAccount(akey, now)
+	return acc, m.failSender(skey, now), nil
 }
 
 func (m *memThrottle) Reset(_ context.Context, key string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.m, key)
+	if el := m.m[key]; el != nil {
+		m.lru.Remove(el)
+		delete(m.m, key)
+	}
 	return nil
 }
 
@@ -238,17 +322,17 @@ ON CONFLICT (key) DO UPDATE SET
 RETURNING fails, blocked_until`
 )
 
-func (d *dbThrottle) FailAccount(ctx context.Context, key string, now time.Time) (throttleState, error) {
-	now = now.UTC().Truncate(time.Microsecond)
+// rowQuerier (app_admin.go): Pool oder Transaktion.
+
+func failAccountQ(ctx context.Context, q rowQuerier, key string, now time.Time) (throttleState, error) {
 	var fails int
 	var blocked, notified *time.Time
-	err := d.db.QueryRow(ctx, sqlFailAccount, key, now, throttleForget.Seconds(), throttleFreeFails,
+	err := q.QueryRow(ctx, sqlFailAccount, key, now, throttleForget.Seconds(), throttleFreeFails,
 		throttleFirstWait.Seconds(), throttleMaxWait.Seconds(), throttleNotifyEvery.Seconds()).
 		Scan(&fails, &blocked, &notified)
 	if err != nil {
 		return throttleState{}, err
 	}
-	d.sweep(ctx)
 	st := throttleState{Fails: fails}
 	if blocked != nil && blocked.After(now) {
 		st.BlockedUntil = *blocked
@@ -257,16 +341,14 @@ func (d *dbThrottle) FailAccount(ctx context.Context, key string, now time.Time)
 	return st, nil
 }
 
-func (d *dbThrottle) FailSender(ctx context.Context, key string, now time.Time) (throttleState, error) {
-	now = now.UTC().Truncate(time.Microsecond)
+func failSenderQ(ctx context.Context, q rowQuerier, key string, now time.Time) (throttleState, error) {
 	var fails int
 	var blocked *time.Time
-	err := d.db.QueryRow(ctx, sqlFailSender, key, now, senderWindow.Seconds(), senderMaxFails,
+	err := q.QueryRow(ctx, sqlFailSender, key, now, senderWindow.Seconds(), senderMaxFails,
 		senderBlock.Seconds()).Scan(&fails, &blocked)
 	if err != nil {
 		return throttleState{}, err
 	}
-	d.sweep(ctx)
 	st := throttleState{Fails: fails}
 	if blocked != nil && blocked.After(now) {
 		st.BlockedUntil = *blocked
@@ -274,6 +356,49 @@ func (d *dbThrottle) FailSender(ctx context.Context, key string, now time.Time) 
 	return st, nil
 }
 
+func (d *dbThrottle) FailAccount(ctx context.Context, key string, now time.Time) (throttleState, error) {
+	now = now.UTC().Truncate(time.Microsecond)
+	st, err := failAccountQ(ctx, d.db, key, now)
+	if err != nil {
+		return throttleState{}, err
+	}
+	d.sweep(ctx)
+	return st, nil
+}
+
+func (d *dbThrottle) FailSender(ctx context.Context, key string, now time.Time) (throttleState, error) {
+	now = now.UTC().Truncate(time.Microsecond)
+	st, err := failSenderQ(ctx, d.db, key, now)
+	if err != nil {
+		return throttleState{}, err
+	}
+	d.sweep(ctx)
+	return st, nil
+}
+
+// FailBoth zählt Konto und Absender in einer Transaktion: beide oder keiner. Reihenfolge immer erst
+// Konto, dann Absender – so warten zwei Server nie über Kreuz aufeinander.
+func (d *dbThrottle) FailBoth(ctx context.Context, akey, skey string, now time.Time) (throttleState, throttleState, error) {
+	now = now.UTC().Truncate(time.Microsecond)
+	tx, err := d.db.Begin(ctx)
+	if err != nil {
+		return throttleState{}, throttleState{}, err
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
+	acc, err := failAccountQ(ctx, tx, akey, now)
+	if err != nil {
+		return throttleState{}, throttleState{}, err
+	}
+	snd, err := failSenderQ(ctx, tx, skey, now)
+	if err != nil {
+		return throttleState{}, throttleState{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return throttleState{}, throttleState{}, err
+	}
+	d.sweep(ctx)
+	return acc, snd, nil
+}
 func (d *dbThrottle) Reset(ctx context.Context, key string) error {
 	_, err := d.db.Exec(ctx, `DELETE FROM auth_throttle WHERE key = $1`, key)
 	return err

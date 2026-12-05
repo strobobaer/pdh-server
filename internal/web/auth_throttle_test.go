@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -26,7 +27,8 @@ func TestAccountKeyNormalizes(t *testing.T) {
 	if got := accountKey("innen", "u1", "x"); got != "konto:innen:u1" {
 		t.Errorf("Schlüssel mit Konto: %q", got)
 	}
-	if got := accountKey("aussen", "", " X "); got != "konto:aussen:n:x" {
+	// ohne Konto: Hash des Namens (feste Länge, TestAccountKeyUnknownIsHashed)
+	if got := accountKey("aussen", "", " X "); got != accountKey("aussen", "", "x") || !strings.HasPrefix(got, "konto:aussen:n:") {
 		t.Errorf("Schlüssel ohne Konto: %q", got)
 	}
 }

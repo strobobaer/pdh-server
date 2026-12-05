@@ -370,14 +370,20 @@ type Handler struct {
 	authLock          keyedLock                                                         // Passwortprüfung je Absender und Konto nacheinander (auth_serial.go)
 	authNowFn         func() time.Time                                                  // nur Tests: Uhr der Passwortprüfung; nil → time.Now
 	cardLookupFn      func(ctx context.Context, uid string) (*users.User, error)        // Person zur Karte; nil → users.GetByRFID (Tests)
-	mirrorAdminFn     func(*http.Request) bool                                          // nil → canServerConfig (Tests)
-	userByIDFn        func(context.Context, string) (*users.User, error)                // nil → users.GetByID (Tests)
-	db                *pgxpool.Pool
-	throttleOnce      sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
-	throttleMem       *memThrottle
-	itNet             itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
-	omadaC            omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
-	netSugg           struct {   // Seite „Netzwerk“: Abruf von UniFi/Omada, 5 Minuten im Speicher (network_suggest_web.go)
+	authNetsFn        func(ctx context.Context) authNetConfig                           // nur Tests: Netz-Einstellungen; nil → authNets aus der Datenbank
+	authNoticeFn      func(ctx context.Context, body string)                            // nur Tests: Hinweis an die Administratoren; nil → notifyAdmins
+	authUnknownNotice struct {                                                          // Sammelhinweis zu unbekannten Anmeldenamen (auth_check.go)
+		mu sync.Mutex
+		at time.Time
+	}
+	mirrorAdminFn func(*http.Request) bool                           // nil → canServerConfig (Tests)
+	userByIDFn    func(context.Context, string) (*users.User, error) // nil → users.GetByID (Tests)
+	db            *pgxpool.Pool
+	throttleOnce  sync.Once // Bremse gegen Raten: gemeinsamer Speicher am Spiegel (auth_throttle.go)
+	throttleMem   *memThrottle
+	itNet         itNetState // IT-Netzabgleich: Quelle und Meldezustand über Läufe hinweg
+	omadaC        omadaConn  // Omada-Controller: Client samt Zugriffstoken über Läufe hinweg
+	netSugg       struct {   // Seite „Netzwerk“: Abruf von UniFi/Omada, 5 Minuten im Speicher (network_suggest_web.go)
 		mu  sync.Mutex
 		at  time.Time
 		res []netCtlResult
@@ -939,7 +945,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/network/segments/{id}", h.NetworkSegmentSaveWeb)
 	r.Post("/admin/network/segments/{id}/delete", h.NetworkSegmentDeleteWeb)
 	r.Post("/admin/network/segments/{id}/esppdh-fw", h.NetworkESPPDHFwWeb) // Freigabe für ESPPDH-Updates in UniFi, sonst Ticket (esppdh_fw.go)
-	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb) // Karten nur über das Tailnet (auth_card_mode.go)
+	r.Post("/admin/network/card-mode", h.NetworkCardModeWeb)               // Karten nur über das Tailnet (auth_card_mode.go)
 	r.Post("/admin/network/wlans", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}", h.NetworkWLANSaveWeb)
 	r.Post("/admin/network/wlans/{id}/delete", h.NetworkWLANDeleteWeb)
@@ -2695,7 +2701,10 @@ func loginNext(next string) string {
 
 func (h *Handler) LoginPost(w http.ResponseWriter, r *http.Request) {
 	r.ParseForm()
-	out := h.checkPassword(r, r.FormValue("email"), r.FormValue("password"), "passwort")
+	out := h.checkPasswordAt(r, r.FormValue("email"), r.FormValue("password"), "passwort", h.mirrorLoginAccept(r))
+	if h.mirrorLoginFailed(w, r, out) {
+		return // Spiegel: richtiges und falsches Passwort gleich beantwortet (mirror.go)
+	}
 	if !out.OK {
 		// Das Protokoll hat checkPassword geschrieben.
 		d := h.loginDataFor(r, out.Text(h.requestLang(r)))
@@ -2739,7 +2748,10 @@ func (h *Handler) LoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Ort, Bremse und Nachschlagen in einer Prüfung (auth_check.go); das Protokoll hat checkCard geschrieben.
-	out := h.checkCard(r, uid, "rfid")
+	out := h.checkCardAt(r, uid, "rfid", h.mirrorLoginAccept(r))
+	if h.mirrorLoginFailed(w, r, out) {
+		return
+	}
 	if !out.OK {
 		msg := "Unbekannte Karte"
 		switch {
@@ -4534,6 +4546,8 @@ func (h *Handler) OverrideLoginRFIDWeb(w http.ResponseWriter, r *http.Request) {
 	out := h.checkCard(r, uid, "override-rfid")
 	if !out.OK {
 		switch {
+		case out.Place() && out.Msg == msgCardBroken:
+			http.Redirect(w, r, "/?override_error=karte_gestoert", http.StatusFound)
 		case out.Place():
 			http.Redirect(w, r, "/?override_error=karte_ort", http.StatusFound)
 		case out.Blocked():

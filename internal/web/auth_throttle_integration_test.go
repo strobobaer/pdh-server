@@ -4,6 +4,8 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"sync"
 	"testing"
 	"time"
@@ -97,5 +99,38 @@ func TestThrottleOnMirrorUsesMemory(t *testing.T) {
 	_ = e.pool.QueryRow(ctx, `SELECT count(*) FROM auth_throttle WHERE key = $1`, key).Scan(&n)
 	if n != 0 {
 		t.Errorf("Spiegel hat %d Zeilen in die Datenbank geschrieben", n)
+	}
+}
+
+// FailBoth zählt Konto und Absender in einer Transaktion: scheitert der Absender (hier ein Schlüssel,
+// der nicht in den Index passt), bleibt auch das Konto ungezählt.
+func TestDBThrottleFailBothAtomic(t *testing.T) {
+	e := newATEnv(t)
+	ctx := context.Background()
+	d := &dbThrottle{db: e.pool}
+	akey := "konto:aussen:n:zz-fb" + e.sfx
+	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM auth_throttle WHERE key = $1`, akey) })
+	raw := make([]byte, 6000)
+	if _, err := rand.Read(raw); err != nil {
+		t.Fatal(err)
+	}
+	bad := "absender:zz-" + hex.EncodeToString(raw) // nicht komprimierbar, größer als ein Indexeintrag
+	if _, _, err := d.FailBoth(ctx, akey, bad, time.Now()); err == nil {
+		_, _ = e.pool.Exec(ctx, `DELETE FROM auth_throttle WHERE key = $1`, bad)
+		t.Fatal("überlanger Absender: kein Fehler")
+	}
+	var n int
+	if err := e.pool.QueryRow(ctx, `SELECT count(*) FROM auth_throttle WHERE key = $1`, akey).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 0 {
+		t.Errorf("Konto trotz gescheitertem Absender gezählt")
+	}
+	// ohne Fehler: beide gezählt
+	skey := "absender:zz-fb" + e.sfx
+	t.Cleanup(func() { _, _ = e.pool.Exec(ctx, `DELETE FROM auth_throttle WHERE key = $1`, skey) })
+	acc, snd, err := d.FailBoth(ctx, akey, skey, time.Now())
+	if err != nil || acc.Fails != 1 || snd.Fails != 1 {
+		t.Fatalf("beide: %+v %+v %v", acc, snd, err)
 	}
 }

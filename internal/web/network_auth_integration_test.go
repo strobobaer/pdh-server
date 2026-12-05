@@ -6,12 +6,15 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"pdh/internal/core/users"
 )
@@ -39,6 +42,7 @@ type netAuthRow struct {
 
 func TestNetworkAuthFlagsIntegration(t *testing.T) {
 	h, pool, _ := itNetPageEnv(t)
+	keepCardNetsExplicit(t, h, pool)
 	h.hasPermHook = func(_ *http.Request, p string) bool { return p != "" }
 	ctx := context.Background()
 	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
@@ -153,7 +157,8 @@ func TestNetworkAuthFlagsIntegration(t *testing.T) {
 	if !inCards() {
 		t.Error("Netz mit Haken „Karten“ nicht in der Einstellung")
 	}
-	if l = loc(netAuthDo(h.NetworkSegmentDeleteWeb, id, users.RoleAdmin, url.Values{})); !strings.Contains(l, "n=seg-deleted") {
+	// war es das letzte Kartennetz, kommt der Hinweis „cards-private“ statt „seg-deleted“
+	if l = loc(netAuthDo(h.NetworkSegmentDeleteWeb, id, users.RoleAdmin, url.Values{})); !strings.Contains(l, "n=seg-deleted") && !strings.Contains(l, "n=cards-private") {
 		t.Errorf("Admin löscht: %s", l)
 	}
 	if inCards() {
@@ -165,6 +170,7 @@ func TestNetworkAuthFlagsIntegration(t *testing.T) {
 // und die Administratoren bekommen eine Nachricht. Bleibt der Bereich gleich, bleibt alles.
 func TestNetworkAdoptClearsFlagsIntegration(t *testing.T) {
 	h, pool, _ := itNetPageEnv(t)
+	keepCardNetsExplicit(t, h, pool)
 	ctx := context.Background()
 	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
 	name := "ZZ-Adopt " + sfx
@@ -267,7 +273,9 @@ func TestNetworkAdoptClearsFlagsIntegration(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO net_segments (name, subnet, counts_inside, cards_allowed) VALUES ($1, '10.99.45.0/24', true, true) RETURNING id::text`, name+" zwei").Scan(&otherID); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DELETE FROM net_segments WHERE id = $1::uuid`, otherID) })
+	t.Cleanup(func() {
+		_, _ = pool.Exec(context.Background(), `DELETE FROM net_segments WHERE id = $1::uuid`, otherID)
+	})
 	reset("10.99.41.0/24", true, true)
 	if err := h.netAdopt(ctx, []netSuggRow{row("10.99.46.0/24")}, true); err != nil {
 		t.Fatal(err)
@@ -287,6 +295,7 @@ func TestNetworkAdoptClearsFlagsIntegration(t *testing.T) {
 		t.Errorf("Netz ohne Haken: %q Nachrichten=%d", sub, msgs())
 	}
 }
+
 // Ein NULL-Element in extra_subnets macht nicht die ganze Einstellung „gestört“.
 func TestAuthNetsNullElementIntegration(t *testing.T) {
 	h, pool, _ := itNetPageEnv(t)
@@ -310,5 +319,122 @@ func TestAuthNetsNullElementIntegration(t *testing.T) {
 	}
 	if n != 2 {
 		t.Errorf("Bereiche des Netzes: %d, erwartet 2", n)
+	}
+}
+
+// keepCardNetsExplicit stellt den Stand „Kartennetze ausdrücklich gewählt“ nach dem Test wieder her.
+func keepCardNetsExplicit(t *testing.T, h *Handler, pool interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}) {
+	t.Helper()
+	var old *string
+	_ = pool.QueryRow(context.Background(), `SELECT value FROM app_settings WHERE key = $1`, keyAuthCardNetsExplicit).Scan(&old)
+	t.Cleanup(func() {
+		c := context.Background()
+		if old == nil {
+			_, _ = pool.Exec(c, `DELETE FROM app_settings WHERE key = $1`, keyAuthCardNetsExplicit)
+		} else {
+			_, _ = pool.Exec(c, `UPDATE app_settings SET value = $2 WHERE key = $1`, keyAuthCardNetsExplicit, *old)
+		}
+		h.forgetAuthNets()
+	})
+}
+
+// Kartennetze ausdrücklich gewählt (F7): Der erste Haken setzt den Stand; fällt der letzte Haken durch
+// eine Übernahme aus dem Controller weg, gehen Karten nur noch an gekoppelten Terminals. Wählt ein
+// Administrator den letzten Haken selbst ab oder löscht das Netz, gilt wieder „jede private Adresse“ –
+// mit Hinweis.
+func TestCardNetsExplicitIntegration(t *testing.T) {
+	h, pool, _ := itNetPageEnv(t)
+	h.hasPermHook = func(_ *http.Request, p string) bool { return p != "" }
+	ctx := context.Background()
+	keepCardNetsExplicit(t, h, pool)
+	var others int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FROM net_segments WHERE cards_allowed`).Scan(&others)
+	if others > 0 {
+		t.Skipf("%d Netze mit Haken „Karten erlaubt“ in der Testdatenbank – der letzte Haken lässt sich nicht prüfen", others)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM app_settings WHERE key = $1`, keyAuthCardNetsExplicit); err != nil {
+		t.Fatal(err)
+	}
+	sfx := strings.ReplaceAll(time.Now().Format("150405.000000"), ".", "")
+	name := "ZZ-Karten " + sfx
+	t.Cleanup(func() {
+		c := context.Background()
+		_, _ = pool.Exec(c, `DELETE FROM chat_messages WHERE body LIKE $1`, "%"+name+"%")
+		_, _ = pool.Exec(c, `DELETE FROM net_segments WHERE name = $1`, name)
+	})
+	explicit := func() string {
+		var v *string
+		_ = pool.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, keyAuthCardNetsExplicit).Scan(&v)
+		if v == nil {
+			return ""
+		}
+		return *v
+	}
+	loc := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("Status %d: %s", w.Code, w.Body.String())
+		}
+		return w.Header().Get("Location")
+	}
+	privateCard := func() bool {
+		h.forgetAuthNets()
+		return classifyOrigin(netip.MustParseAddr("10.98.7.5"), viaDirect, h.authNets(ctx)).CardNet
+	}
+	if !privateCard() {
+		t.Fatal("ohne Haken muss eine private Adresse Kartennetz sein")
+	}
+	// 1. erster Haken: ausdrücklich gewählt
+	form := url.Values{"name": {name}, "subnet": {"10.99.61.0/24"}, "cards": {"on"}}
+	if l := loc(netAuthDo(h.NetworkSegmentSaveWeb, "", users.RoleAdmin, form)); !strings.Contains(l, "n=seg-new") {
+		t.Fatalf("anlegen: %s", l)
+	}
+	if explicit() != "1" {
+		t.Fatalf("nach dem ersten Haken: %q", explicit())
+	}
+	var id string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM net_segments WHERE name = $1`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	// 2. Übernahme aus UniFi mit anderem Bereich: Haken weg, Stand bleibt – keine private Adresse ist Kartennetz
+	if _, err := pool.Exec(ctx, `UPDATE net_segments SET source = 'unifi', ext_id = $2 WHERE id = $1::uuid`, id, "zz-k-"+sfx); err != nil {
+		t.Fatal(err)
+	}
+	row := netSuggRow{Kind: netKindSegment, State: netStateDiff, Source: "unifi", PDHID: id, ExtID: "zz-k-" + sfx,
+		net: &netCtlNet{Name: name, Subnet: "10.99.62.0/24", ExtID: "zz-k-" + sfx}}
+	if err := h.netAdopt(ctx, []netSuggRow{row}, true); err != nil {
+		t.Fatal(err)
+	}
+	h.forgetAuthNets()
+	if cfg := h.authNets(ctx); explicit() != "1" || !cfg.NoCardNets() {
+		t.Fatalf("nach der Übernahme: Stand %q, %+v", explicit(), cfg)
+	}
+	if privateCard() {
+		t.Error("nach der Übernahme darf keine private Adresse Kartennetz sein")
+	}
+	// 3. Administrator setzt den Haken wieder und wählt ihn selbst ab: Hinweis, wieder privat
+	form = url.Values{"name": {name}, "subnet": {"10.99.62.0/24"}, "cards": {"on"}}
+	loc(netAuthDo(h.NetworkSegmentSaveWeb, id, users.RoleAdmin, form))
+	form = url.Values{"name": {name}, "subnet": {"10.99.62.0/24"}}
+	if l := loc(netAuthDo(h.NetworkSegmentSaveWeb, id, users.RoleAdmin, form)); !strings.Contains(l, "n=cards-private") {
+		t.Errorf("abwählen: %s", l)
+	}
+	if explicit() != "0" || !privateCard() {
+		t.Errorf("nach dem Abwählen: Stand %q", explicit())
+	}
+	// 4. Haken setzen und das Netz löschen: ebenso
+	form = url.Values{"name": {name}, "subnet": {"10.99.62.0/24"}, "cards": {"on"}}
+	loc(netAuthDo(h.NetworkSegmentSaveWeb, id, users.RoleAdmin, form))
+	if explicit() != "1" {
+		t.Fatalf("Haken wieder gesetzt: %q", explicit())
+	}
+	if l := loc(netAuthDo(h.NetworkSegmentDeleteWeb, id, users.RoleAdmin, url.Values{})); !strings.Contains(l, "n=cards-private") {
+		t.Errorf("löschen: %s", l)
+	}
+	if explicit() != "0" || !privateCard() {
+		t.Errorf("nach dem Löschen: Stand %q", explicit())
 	}
 }

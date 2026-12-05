@@ -89,7 +89,7 @@ func (h *Handler) TerminalCard(w http.ResponseWriter, r *http.Request) {
 	out := h.checkCard(r, uid, "rfid-terminal")
 	switch {
 	case out.Place():
-		cardFail(w, http.StatusForbidden, msgCardPlace)
+		cardFail(w, http.StatusForbidden, out.Msg) // msgCardPlace oder msgCardBroken
 		return
 	case out.Blocked():
 		cardFail(w, http.StatusTooManyRequests, msgCardTooMany)

@@ -483,7 +483,7 @@ func TestMirrorLoginHint(t *testing.T) {
 		t.Fatal("Spiegel aus: kein Hinweis")
 	}
 	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "login.gohtml"))
-	if err != nil || !strings.Contains(string(b), "Bitte den aktiven Server verwenden") || !strings.Contains(string(b), ".MirrorURL") {
+	if err != nil || !strings.Contains(string(b), msgMirrorLogin) || !strings.Contains(string(b), ".MirrorURL") {
 		t.Fatal("login.gohtml: Hinweis fehlt")
 	}
 }

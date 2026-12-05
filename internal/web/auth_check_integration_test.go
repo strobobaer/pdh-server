@@ -37,7 +37,7 @@ func authAccount(e *atEnv, name, role, pw string, system bool) (uid, login strin
 	login = name + e.sfx
 	clean := func() {
 		bg := context.Background()
-		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1 OR key LIKE 'konto:%:n:zz%'||$2 OR key LIKE 'absender:203.0.113.%' OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, uid, e.sfx)
+		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'konto:%:'||$1 OR key LIKE 'konto:%:n:%' OR key LIKE 'absender:203.0.113.%' OR key LIKE 'absender:192.0.2.%' OR key LIKE 'absender:10.10.20.%'`, uid) // unbekannte Namen: nur noch als Prüfsumme, deshalb alle
 	}
 	clean()
 	e.t.Cleanup(clean)

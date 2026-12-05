@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"pdh/internal/core/users"
+	"pdh/pkg/database"
 )
 
 // Passwort vergessen / zuruecksetzen / aendern.
@@ -263,9 +264,15 @@ func (h *Handler) AccountPasswordWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	err = h.users.ChangePassword(r.Context(), u.ID, r.FormValue("current"), pw)
 	if err != nil {
-		fail(err.Error())
+		fail(accountPasswordErrText(h.requestLang(r), err))
 		return
 	}
 	authLog(r, true, "passwort-aendern", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "")
 	fmt.Fprint(w, `<span style="color:var(--green)"><i class="ti ti-check"></i> Passwort geändert – ab der nächsten Anmeldung gilt das neue.</span>`)
+}
+
+// accountPasswordErrText: Fehler beim Ändern des eigenen Passworts für die Anzeige – Regeln der
+// Passwort-Richtlinie im Wortlaut, Fehler der Datenbank als allgemeiner Satz (Ursache im Protokoll).
+func accountPasswordErrText(lang string, err error) string {
+	return tr(lang, database.UserError(err).Error())
 }

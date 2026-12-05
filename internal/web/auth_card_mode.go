@@ -105,6 +105,8 @@ func (h *Handler) cardModeFor(r *http.Request) cardModeView {
 		v.State = tr(lang, "Der Stand ist gerade nicht lesbar.")
 	case cfg.TailnetOnly:
 		v.State = tr(lang, "Karten gehen nur über das Tailnet.")
+	case cfg.NoCardNets():
+		v.State = tr(lang, "Kein Netz hat mehr den Haken „Karten erlaubt“: Karte und Namensauswahl gehen nur an gekoppelten Terminals.")
 	case cfg.AnyCards():
 		v.State = tr(lang, "Karten gehen nur aus den Netzen mit dem Haken „Karten erlaubt“ (und von gekoppelten Terminals).")
 	default:

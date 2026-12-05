@@ -55,9 +55,9 @@ type NetSegment struct {
 	ID, Name, Subnet, Purpose, Note string
 	VLAN                            string // "" = ohne VLAN-Nummer
 	WLANs                           int
-	Source, ExtID                   string // Herkunft: "", "unifi", "omada" und Kennung beim Controller
-	ESPPDH                          bool   // ESPPDH-Geräte nutzen das Netz (freigegebenes WLAN oder Gerät am Kabel)
-	FwTicket                        string // offenes Ticket „Firewall-Freigabe für ESPPDH-Updates“ ("" = keins)
+	Source, ExtID                   string   // Herkunft: "", "unifi", "omada" und Kennung beim Controller
+	ESPPDH                          bool     // ESPPDH-Geräte nutzen das Netz (freigegebenes WLAN oder Gerät am Kabel)
+	FwTicket                        string   // offenes Ticket „Firewall-Freigabe für ESPPDH-Updates“ ("" = keins)
 	ExtraSubnets                    []string // weitere Adressbereiche (IPv4 und IPv6)
 	CountsInside, CardsAllowed      bool     // Haken „Gilt als innerhalb“ und „Karten erlaubt“ (auth_nets.go)
 }
@@ -106,7 +106,8 @@ var networkNotices = map[string]string{
 	"seg-new": "Netz angelegt.", "seg-saved": "Netz gespeichert.", "seg-deleted": "Netz gelöscht.",
 	"wlan-new": "WLAN angelegt.", "wlan-saved": "WLAN gespeichert.", "wlan-deleted": "WLAN gelöscht.",
 	"sugg-adopted": "Vom Controller übernommen.", "sugg-all": "Alle Vorschläge der Quelle übernommen.", "sugg-hidden": "Vorschlag ausgeblendet.",
-	"card-on":  "Karten gehen jetzt nur noch über das Tailnet.", "card-off": "Karten gehen wieder wie in den Netzen eingestellt.",
+	"card-on": "Karten gehen jetzt nur noch über das Tailnet.", "card-off": "Karten gehen wieder wie in den Netzen eingestellt.",
+	"cards-private":  "Kein Netz hat mehr den Haken „Karten erlaubt“ – Karte und Namensauswahl gehen jetzt wieder aus jedem privaten Netz. Soll das nicht sein, bei einem Netz den Haken wieder setzen.",
 	"fw-created":     "Freigabe für ESPPDH-Updates in UniFi angelegt (Regel „PDH – ESPPDH-Update …“).",
 	"fw-exists":      "Die Freigabe für ESPPDH-Updates ist in UniFi schon vorhanden.",
 	"fw-notneeded":   "Keine Freigabe nötig: Der Server liegt im selben Netz oder in derselben Firewall-Zone wie die Geräte.",
@@ -115,24 +116,24 @@ var networkNotices = map[string]string{
 }
 
 var networkErrors = map[string]string{
-	"name":       "Name des Netzes: bitte 2 bis 80 Zeichen eingeben.",
-	"vlan":       "VLAN-Nummer: bitte 1 bis 4094 eingeben oder das Feld leer lassen.",
-	"subnet":     "Adressbereich: bitte in der Form 10.10.20.0/24 eingeben oder das Feld leer lassen.",
-	"text":       "Zweck und Notiz dürfen höchstens 200 Zeichen lang sein.",
-	"seg-dup":    "Ein Netz mit diesem Namen oder dieser VLAN-Nummer gibt es schon.",
-	"ssid":       "WLAN-Name (SSID): bitte 1 bis 32 Zeichen eingeben.",
-	"password":   "WLAN-Kennwort: bitte 8 bis 63 Zeichen eingeben – oder leer lassen für ein offenes WLAN.",
-	"segment":    "Das gewählte Netz gibt es nicht (mehr).",
-	"wlan-dup":   "Ein WLAN mit diesem Namen gibt es schon.",
-	"gone":       "Diesen Eintrag gibt es nicht mehr.",
-	"save":       "Der Eintrag konnte nicht gespeichert werden.",
-	"sugg-stale": "Der Vorschlag hat sich inzwischen geändert – bitte die Liste ansehen und erneut wählen. Es wurde nichts übernommen.",
-	"sugg-ctl":   "Der Controller ist gerade nicht erreichbar – es wurde nichts übernommen.",
-	"extra":      "Weitere Adressbereiche: bitte höchstens 8, je Zeile einer in der Form 10.10.21.0/24 oder fd00:20::/64.",
-	"auth-range": "Der Adressbereich passt nicht zu „innerhalb“ oder „Karten erlaubt“.",
-	"card-none":  "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.",
-	"card-read":  "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.",
-	"auth-perm":  "Haken und Bereiche von Netzen mit Haken ändert nur, wer die Server-Einstellungen bearbeiten darf.",
+	"name":             "Name des Netzes: bitte 2 bis 80 Zeichen eingeben.",
+	"vlan":             "VLAN-Nummer: bitte 1 bis 4094 eingeben oder das Feld leer lassen.",
+	"subnet":           "Adressbereich: bitte in der Form 10.10.20.0/24 eingeben oder das Feld leer lassen.",
+	"text":             "Zweck und Notiz dürfen höchstens 200 Zeichen lang sein.",
+	"seg-dup":          "Ein Netz mit diesem Namen oder dieser VLAN-Nummer gibt es schon.",
+	"ssid":             "WLAN-Name (SSID): bitte 1 bis 32 Zeichen eingeben.",
+	"password":         "WLAN-Kennwort: bitte 8 bis 63 Zeichen eingeben – oder leer lassen für ein offenes WLAN.",
+	"segment":          "Das gewählte Netz gibt es nicht (mehr).",
+	"wlan-dup":         "Ein WLAN mit diesem Namen gibt es schon.",
+	"gone":             "Diesen Eintrag gibt es nicht mehr.",
+	"save":             "Der Eintrag konnte nicht gespeichert werden.",
+	"sugg-stale":       "Der Vorschlag hat sich inzwischen geändert – bitte die Liste ansehen und erneut wählen. Es wurde nichts übernommen.",
+	"sugg-ctl":         "Der Controller ist gerade nicht erreichbar – es wurde nichts übernommen.",
+	"extra":            "Weitere Adressbereiche: bitte höchstens 8, je Zeile einer in der Form 10.10.21.0/24 oder fd00:20::/64.",
+	"auth-range":       "Der Adressbereich passt nicht zu „innerhalb“ oder „Karten erlaubt“.",
+	"card-none":        "Noch kein Terminal kommt über das Tailnet. Dafür muss Tailscale auf jedem PDH-Server angemeldet sein.",
+	"card-read":        "Die Terminals sind gerade nicht lesbar – bitte später erneut versuchen.",
+	"auth-perm":        "Haken und Bereiche von Netzen mit Haken ändert nur, wer die Server-Einstellungen bearbeiten darf.",
 	"fw-nosubnet":      "Für die Freigabe braucht das Netz einen Adressbereich – bitte zuerst eintragen.",
 	"fw-ro":            "Am Spiegel und während der Wartung wird keine Freigabe angelegt.",
 	"fw-ticket-failed": "Die Freigabe ließ sich weder eintragen noch als Ticket melden. Näheres steht im Server-Protokoll.",
@@ -479,6 +480,18 @@ func (h *Handler) NetworkSegmentSaveWeb(w http.ResponseWriter, r *http.Request) 
 		_, err = tx.Exec(ctx, `UPDATE net_segments SET name = $2, vlan_id = $3, subnet = $4, purpose = $5, note = $6,
 				extra_subnets = $7, counts_inside = $8, cards_allowed = $9, updated_at = now() WHERE id = $1::uuid`,
 			id, seg.Name, seg.VLAN, seg.Subnet, seg.Purpose, seg.Note, seg.Extra, inside, cards)
+		if err == nil && oldCards && !cards {
+			// Ein Administrator wählt „Karten erlaubt“ selbst ab: War es der letzte Haken, gilt wieder
+			// „jede private Adresse“ – mit Hinweis.
+			var last bool
+			if last, err = h.lastCardNetGone(ctx, tx); err == nil && last {
+				notice = "cards-private"
+			}
+		}
+	}
+	if err == nil && cards {
+		// Mit dem ersten Haken „Karten erlaubt“ sind Kartennetze ausdrücklich gewählt (auth_nets.go).
+		err = setCardNetsExplicitTx(ctx, tx, true)
 	}
 	if err == nil {
 		err = tx.Commit(ctx)
@@ -495,6 +508,7 @@ func (h *Handler) NetworkSegmentSaveWeb(w http.ResponseWriter, r *http.Request) 
 		networkBack(w, r, notice, "")
 	}
 }
+
 // NetworkSegmentDeleteWeb: POST /admin/network/segments/{id}/delete. Die WLANs des
 // Netzes bleiben und stehen danach ohne Netz da.
 func (h *Handler) NetworkSegmentDeleteWeb(w http.ResponseWriter, r *http.Request) {
@@ -509,24 +523,71 @@ func (h *Handler) NetworkSegmentDeleteWeb(w http.ResponseWriter, r *http.Request
 	}
 	// ein Netz mit Haken löscht zusätzlich nur, wer die Server-Einstellungen bearbeiten darf –
 	// in einer Anweisung, damit kein Haken dazwischenkommt
-	tag, err := h.db.Exec(r.Context(), `DELETE FROM net_segments WHERE id = $1::uuid AND ($2 OR NOT (counts_inside OR cards_allowed))`,
-		id, h.canServerConfig(r))
-	switch {
-	case err != nil:
+	ctx := r.Context()
+	notice := "seg-deleted"
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
 		componentLog("netzwerk").Error().Err(err).Msg("löschen")
 		networkBack(w, r, "", "save")
-	case tag.RowsAffected() == 0:
+		return
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var hadCards bool
+	err = tx.QueryRow(ctx, `DELETE FROM net_segments WHERE id = $1::uuid AND ($2 OR NOT (counts_inside OR cards_allowed))
+		RETURNING cards_allowed`, id, h.canServerConfig(r)).Scan(&hadCards)
+	gone := errors.Is(err, pgx.ErrNoRows)
+	if err == nil && hadCards {
+		// Ein Administrator löscht das letzte Kartennetz selbst: wieder „jede private Adresse“, mit Hinweis.
+		var last bool
+		if last, err = h.lastCardNetGone(ctx, tx); err == nil && last {
+			notice = "cards-private"
+		}
+	}
+	if err == nil {
+		err = tx.Commit(ctx)
+	}
+	switch {
+	case gone:
 		var exists bool
-		if h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM net_segments WHERE id = $1::uuid)`, id).Scan(&exists) == nil && exists {
+		if h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM net_segments WHERE id = $1::uuid)`, id).Scan(&exists) == nil && exists {
 			networkBack(w, r, "", "auth-perm")
 		} else {
 			networkBack(w, r, "", "gone")
 		}
+	case err != nil:
+		componentLog("netzwerk").Error().Err(err).Msg("löschen")
+		networkBack(w, r, "", "save")
 	default:
 		h.forgetAuthNets()
 		componentLog("netzwerk").Info().Str("benutzer", getUser(r).ID).Str("tabelle", "net_segments").Str("id", id).Msg("eintrag gelöscht")
-		networkBack(w, r, "seg-deleted", "")
+		networkBack(w, r, notice, "")
 	}
+}
+
+// setCardNetsExplicitTx schreibt den Stand „Kartennetze ausdrücklich gewählt“ (keyAuthCardNetsExplicit)
+// in der Transaktion.
+func setCardNetsExplicitTx(ctx context.Context, tx pgx.Tx, on bool) error {
+	v := "0"
+	if on {
+		v = "1"
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO app_settings (key, value, updated_at) VALUES ($1, $2, NOW())
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, keyAuthCardNetsExplicit, v)
+	return err
+}
+
+// lastCardNetGone: Ein Administrator hat einen Haken „Karten erlaubt“ selbst entfernt (abgewählt oder
+// Netz gelöscht). Hat danach kein Netz mehr den Haken, gilt wieder „jede private Adresse“ – der Stand
+// „ausdrücklich gewählt“ wird in derselben Transaktion zurückgesetzt. true: das war der letzte Haken.
+func (h *Handler) lastCardNetGone(ctx context.Context, tx pgx.Tx) (bool, error) {
+	var left bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM net_segments WHERE cards_allowed)`).Scan(&left); err != nil {
+		return false, err
+	}
+	if left {
+		return false, nil
+	}
+	return true, setCardNetsExplicitTx(ctx, tx, false)
 }
 
 // NetworkWLANDeleteWeb: POST /admin/network/wlans/{id}/delete.

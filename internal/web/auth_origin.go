@@ -36,11 +36,17 @@ func isTailnetAddr(a netip.Addr) bool {
 	return false
 }
 
-// senderKey ist der Schlüssel für Bremsen und Zähler je Absender.
-func senderKey(a netip.Addr) string {
-	a = normAddr(a)
+// senderKey ist der Schlüssel für Bremsen und Zähler je Absender. Eine öffentliche IPv6-Adresse
+// von außerhalb zählt mit ihrem ganzen /64: Jeder Anschluss hat mindestens so viele Adressen und
+// könnte sonst je Versuch eine neue nehmen. Im Firmennetz, im Tailnet und bei Link-Local ist ein
+// /64 dagegen ein ganzes Netz vieler Geräte – dort zählt die volle Adresse, ebenso bei IPv4.
+func senderKey(o requestOrigin) string {
+	a := normAddr(o.Addr)
 	if !a.IsValid() {
 		return "absender:unbekannt"
+	}
+	if a.Is6() && !o.Inside && a.IsGlobalUnicast() && !a.IsPrivate() && !isTailnetAddr(a) {
+		return "absender:" + netip.PrefixFrom(a, 64).Masked().String()
 	}
 	return "absender:" + a.String()
 }

@@ -10,17 +10,24 @@ import (
 
 const msgCardPlace = "Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden."
 
+// msgCardBroken: Die Netz-Einstellungen sind gerade nicht lesbar – dann gilt keine Stelle als erlaubt,
+// auch kein gekoppeltes Terminal. Das Passwort geht weiter.
+const msgCardBroken = "Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden."
+
 // msgBoardPlace: Leitstand, wenn weder Karte noch Auswahl erlaubt sind und niemand angemeldet ist.
 const msgBoardPlace = "Bitte anmelden – von hier geht es nicht mit Karte oder Auswahl."
 
 // cardPlaceRule sagt, ob an dieser Stelle mit Karte (oder Namensauswahl) gehandelt werden darf.
 // paired: Die Anfrage kommt von einem gekoppelten, aktiven Terminal (Geräte-Token).
+//   - Einstellungen nicht lesbar (cfg.Broken): nirgends, auch nicht am gekoppelten Terminal.
 //   - Nur Tailnet (cfg.TailnetOnly): nur ein gekoppeltes Terminal aus dem Tailnet.
 //   - sonst ein gekoppeltes Terminal von überall,
 //   - sonst nur aus einem Kartennetz (classifyOrigin: mit Haken nur diese Netze, ohne Haken
-//     private Adressen).
+//     private Adressen; ausdrücklich gewählt, aber kein Netz mehr mit Haken: keines).
 func cardPlaceRule(cfg authNetConfig, o requestOrigin, paired bool) (ok bool, why string) {
 	switch {
+	case cfg.Broken:
+		return false, msgCardBroken
 	case cfg.TailnetOnly:
 		if paired && o.Tailnet {
 			return true, ""

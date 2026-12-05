@@ -38,12 +38,23 @@ func authTestHash(pw string) string {
 	return string(b)
 }
 
-// countingThrottle zählt die Aufrufe, die schreiben.
+// countingThrottle zählt die Aufrufe, die schreiben. FailBoth zählt in beiden Zählern mit und
+// zusätzlich in failBoth.
 type countingThrottle struct {
 	throttleStore
 	mu                      sync.Mutex
 	failAccount, failSender int
+	failBoth                int
 	resets                  int
+}
+
+func (c *countingThrottle) FailBoth(ctx context.Context, akey, skey string, now time.Time) (throttleState, throttleState, error) {
+	c.mu.Lock()
+	c.failBoth++
+	c.failAccount++
+	c.failSender++
+	c.mu.Unlock()
+	return c.throttleStore.FailBoth(ctx, akey, skey, now)
 }
 
 func (c *countingThrottle) FailAccount(ctx context.Context, key string, now time.Time) (throttleState, error) {
@@ -79,6 +90,9 @@ func (failingThrottle) FailAccount(context.Context, string, time.Time) (throttle
 }
 func (failingThrottle) FailSender(context.Context, string, time.Time) (throttleState, error) {
 	return throttleState{}, errThrottleDown
+}
+func (failingThrottle) FailBoth(context.Context, string, string, time.Time) (throttleState, throttleState, error) {
+	return throttleState{}, throttleState{}, errThrottleDown
 }
 func (failingThrottle) Reset(context.Context, string) error { return errThrottleDown }
 
@@ -184,7 +198,7 @@ func TestCheckPasswordBrakeMemory(t *testing.T) {
 	if out.OK || !out.Blocked() || out.Wait <= 0 || !strings.HasPrefix(out.Msg, "Zu viele Fehlversuche") {
 		t.Fatalf("6. Versuch mit richtigem Passwort: %+v", out)
 	}
-	if out.Msg != "Zu viele Fehlversuche. Bitte in 1 Minuten erneut versuchen." {
+	if out.Msg != "Zu viele Fehlversuche. Bitte in einer Minute erneut versuchen." {
 		t.Errorf("Text: %q", out.Msg)
 	}
 	// anderer Absender, gleiches Konto, außen: gleiche Sperre (Zähler gehört dem Konto)
@@ -305,6 +319,10 @@ type writeFailThrottle struct{ throttleStore }
 
 func (writeFailThrottle) FailAccount(context.Context, string, time.Time) (throttleState, error) {
 	return throttleState{}, errThrottleDown
+}
+
+func (writeFailThrottle) FailBoth(context.Context, string, string, time.Time) (throttleState, throttleState, error) {
+	return throttleState{}, throttleState{}, errThrottleDown
 }
 
 func TestCheckCurrentPassword(t *testing.T) {
@@ -452,7 +470,7 @@ func TestCheckPasswordQueueFull(t *testing.T) {
 		<-gate
 		return false
 	}
-	skey := senderKey(h.requestOrigin(outsideReq("203.0.113.7")).Addr)
+	skey := senderKey(h.requestOrigin(outsideReq("203.0.113.7")))
 	var wg sync.WaitGroup
 	start := func() {
 		wg.Add(1)
@@ -502,7 +520,7 @@ func TestCheckPasswordCancelledWhileWaiting(t *testing.T) {
 		<-gate
 		return false
 	}
-	skey := senderKey(h.requestOrigin(outsideReq("203.0.113.7")).Addr)
+	skey := senderKey(h.requestOrigin(outsideReq("203.0.113.7")))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

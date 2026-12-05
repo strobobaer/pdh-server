@@ -9,6 +9,7 @@ import (
 
 	coreusers "pdh/internal/core/users"
 	"pdh/pkg/appsettings"
+	"pdh/pkg/database"
 )
 
 // Wer am Leitstand handelt (Annehmen, Verwerfen, Fertigmeldung starten):
@@ -85,11 +86,16 @@ func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *co
 	switch {
 	case userID != "":
 		if !h.boardPickAllowed(r) {
-			return nil, "", errors.New("Auswahl nur am Terminal – bitte RFID-Karte scannen")
+			return nil, "", errors.New(tr(lang, "Auswahl nur am Terminal – bitte RFID-Karte scannen"))
 		}
-		u, e := h.users.GetByID(r.Context(), userID)
+		u, e := h.userByID(r.Context(), userID)
+		if e != nil && !isNoRows(e) {
+			// Fehler der Datenbank: allgemeiner Satz für die Person, Ursache ins Protokoll.
+			componentLog("leitstand").Error().Err(e).Msg("person nachschlagen")
+			return nil, "", errors.New(tr(lang, database.GeneralText))
+		}
 		if e != nil || !boardActorEligible(u) {
-			return nil, "", errors.New("Bitte eine Person aus Instandhaltung oder IT auswählen")
+			return nil, "", errors.New(tr(lang, "Bitte eine Person aus Instandhaltung oder IT auswählen"))
 		}
 		return u, "Auswahl", nil
 	case rfidUID != "":
@@ -102,14 +108,14 @@ func (h *Handler) boardActor(r *http.Request, userID, rfidUID string) (actor *co
 			if out.OK { // gültige Karte, aber nicht Instandhaltung/IT
 				authLog(r, false, "rfid-leitstand", "Karte "+maskUID(rfidUID), out.User.ID, strings.TrimSpace(out.User.FirstName+" "+out.User.LastName), "karte nicht berechtigt")
 			}
-			return nil, "", errors.New("RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT")
+			return nil, "", errors.New(tr(lang, "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT"))
 		}
 		return out.User, "Karte", nil
 	}
 	if h.boardPickAllowed(r) {
-		return nil, "", errors.New("Bitte auswählen, wer die Aktion ausführt")
+		return nil, "", errors.New(tr(lang, "Bitte auswählen, wer die Aktion ausführt"))
 	}
-	return nil, "", errors.New("Bitte RFID-Karte zur Bestätigung scannen")
+	return nil, "", errors.New(tr(lang, "Bitte RFID-Karte zur Bestätigung scannen"))
 }
 
 // BoardPickSettingsWeb: POST /core/settings/board-pick (terminal_only=on) – Core-Einstellungen.
