@@ -131,6 +131,11 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 		return
 	}
 	defer tx.Rollback(ctx) // nach dem Commit ohne Wirkung
+	xid, err := obligationXID(ctx, tx)
+	if err != nil {
+		back("", obligationPlainErr(err))
+		return
+	}
 	// Maßgebliche Prüfung unter der Sperre, VOR dem Speichern. Unter der offenen Transaktion geht nichts über h.db.
 	if err = tx.QueryRow(ctx, `SELECT status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR SHARE`,
 		oid, infraID, acc.Kind).Scan(&status); err != nil {
@@ -155,7 +160,7 @@ func (h *Handler) InfraObligationFileUploadWeb(w http.ResponseWriter, r *http.Re
 			componentLog("pruefpflichten").Error().Err(rerr).Msg("datei am eintrag: zurückrollen")
 		}
 		if commitFailed {
-			h.removeObligationFilesAfterCommitErr(ctx, oid, saved)
+			h.removeObligationFilesAfterCommitErr(ctx, xid, saved)
 			back("", obligationPlainErr(err))
 			return
 		}
@@ -313,24 +318,40 @@ func obligationPaths(atts []*attachments.Attachment) []string {
 	return paths
 }
 
+// obligationXID liest die Nummer der Transaktion tx (vor dem ersten Schreiben; die Transaktion schreibt ohnehin).
+// Nach einem Fehler von Commit entscheidet allein ihr Status über das Schicksal der Dateien, nicht die
+// Sichtbarkeit der Zeile für eine andere Verbindung.
+func obligationXID(ctx context.Context, tx pgx.Tx) (string, error) {
+	var xid string
+	err := tx.QueryRow(ctx, `SELECT pg_current_xact_id()::text`).Scan(&xid)
+	return xid, err
+}
+
 // removeObligationFilesAfterCommitErr räumt nach einem Fehler von Commit auf, dessen Ausgang unklar ist (die
-// Verbindung kann nach dem Festschreiben abgebrochen sein). Eine Datei wird nur entfernt, wenn feststeht, dass
-// ihre Anhangszeile nicht existiert; existiert die Zeile oder scheitert die Abfrage, bleibt sie liegen (im Zweifel
-// eine Datei ohne Zeile, nie eine Zeile ohne Datei). Die Transaktion ist zu, die Abfrage läuft über den Pool.
-func (h *Handler) removeObligationFilesAfterCommitErr(ctx context.Context, oid string, atts []*attachments.Attachment) {
+// Verbindung kann nach dem Festschreiben abgebrochen sein, ein Commit kann noch auf den Spiegel warten). Die
+// Dateien werden nur entfernt, wenn pg_xact_status der Transaktion xid „aborted“ meldet. Bei „committed“,
+// „in progress“, NULL (zu alt oder unbekannt) und bei einem Fehler der Abfrage bleiben sie liegen (im Zweifel
+// Dateien ohne Zeile, nie eine Zeile ohne Datei). Die Transaktion ist zu, die Abfrage läuft über den Pool.
+// pg_xact_status gibt es ab PostgreSQL 13.
+func (h *Handler) removeObligationFilesAfterCommitErr(ctx context.Context, xid string, atts []*attachments.Attachment) {
 	qctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
-	var gone []string
-	for _, a := range atts {
-		var exists bool
-		if err := h.db.QueryRow(qctx, `SELECT EXISTS (SELECT 1 FROM attachments WHERE id = $1::uuid)`, a.ID).Scan(&exists); err != nil || exists {
-			continue
-		}
-		gone = append(gone, a.Filepath)
+	var status *string
+	qerr := h.db.QueryRow(qctx, `SELECT pg_xact_status($1::xid8)`, xid).Scan(&status)
+	st := "unbekannt"
+	if qerr == nil && status != nil {
+		st = *status
 	}
-	componentLog("pruefpflichten").Warn().Str("eintrag", oid).Int("dateien", len(atts)).Int("entfernt", len(gone)).
-		Msg("festschreiben: ausgang unklar, nur Dateien ohne Anhangszeile entfernt")
-	removeObligationFiles(gone)
+	remove := qerr == nil && status != nil && *status == "aborted"
+	ev := componentLog("pruefpflichten").Warn()
+	if qerr != nil {
+		ev = ev.Err(qerr)
+	}
+	ev.Str("transaktion", xid).Str("status", st).Int("dateien", len(atts)).Bool("entfernt", remove).
+		Msg("festschreiben: ausgang unklar")
+	if remove {
+		removeObligationFiles(obligationPaths(atts))
+	}
 }
 
 // obligationLogUpload speichert den Prüfbericht eines Nachweises in einem Sicherungspunkt der Transaktion tx
@@ -340,8 +361,7 @@ func (h *Handler) removeObligationFilesAfterCommitErr(ctx context.Context, oid s
 func (h *Handler) obligationLogUpload(ctx context.Context, tx pgx.Tx, logID, uid string, r *http.Request) (lost bool, saved []*attachments.Attachment, err error) {
 	sp, err := tx.Begin(ctx)
 	if err != nil {
-		componentLog("pruefpflichten").Warn().Err(err).Msg("nachweis: sicherungspunkt")
-		return true, nil, nil
+		return false, nil, err // ohne Sicherungspunkt ist die äußere Transaktion nicht verwendbar
 	}
 	saved, uerr := attachments.NewService(attachments.NewRepositoryTx(sp)).Upload(ctx, refObligationLog, logID, uid, r)
 	if uerr == nil && len(saved) > 0 {

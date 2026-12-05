@@ -845,8 +845,8 @@ func TestObligationFixUploadHistoryFailure(t *testing.T) {
 	}
 }
 
-// J2: Nach einem Commit-Fehler mit unklarem Ausgang bleibt jede Datei, deren Anhangszeile existiert oder deren
-// Prüfung scheitert; nur Dateien ohne Zeile verschwinden.
+// K1: Nach einem Commit-Fehler mit unklarem Ausgang entscheidet der Status der Transaktionsnummer: nur bei
+// „aborted“ verschwindet die Datei; bei „committed“, „in progress“ und gescheiterter Abfrage bleibt sie.
 func TestObligationFixRemoveFilesAfterCommitErr(t *testing.T) {
 	e := newObFilesEnv(t)
 	infra := e.infra("J2-A", "", "")
@@ -855,38 +855,64 @@ func TestObligationFixRemoveFilesAfterCommitErr(t *testing.T) {
 	e.cleanupObligations(infra)
 	e.cleanupFiles(u)
 	oid := e.obligation(infra, "inspection", "J2-P", "")
-	mk := func(name string, row bool) *attachments.Attachment {
+	mk := func(name string) *attachments.Attachment {
 		fp := refObligation + "/" + oid + "/" + name
 		e.must(os.MkdirAll(filepath.Join(e.work, "uploads", refObligation, oid), 0o755))
 		e.must(os.WriteFile(filepath.Join(e.work, "uploads", fp), []byte("x"), 0o644))
-		id := e.id(`SELECT pdh_uuid_v7()::text`)
-		if row {
-			e.exec(`INSERT INTO attachments (id, ref_type, ref_id, filename, filepath, mimetype, size_bytes, created_by) VALUES ($1::uuid, 'obligation', $2::uuid, $3, $4, 'application/pdf', 1, $5::uuid)`, id, oid, name, fp, u)
-		}
-		return &attachments.Attachment{ID: id, Filepath: fp}
+		return &attachments.Attachment{ID: e.id(`SELECT pdh_uuid_v7()::text`), Filepath: fp}
 	}
 	exists := func(a *attachments.Attachment) bool {
 		_, err := os.Stat(filepath.Join(e.work, "uploads", a.Filepath))
 		return err == nil
 	}
-	withRow, noRow := mk("mit.pdf", true), mk("ohne.pdf", false)
-	e.h.removeObligationFilesAfterCommitErr(e.ctx, oid, []*attachments.Attachment{withRow, noRow})
-	if !exists(withRow) {
-		t.Errorf("(a) Zeile existiert, Datei trotzdem entfernt")
+	// Eine Transaktion über eine eigene Verbindung: Nummer holen, dann je nach Fall beenden oder offen lassen.
+	xidOf := func(end string) (string, func()) {
+		tx, err := e.h.db.Begin(e.ctx)
+		e.must(err)
+		xid, err := obligationXID(e.ctx, tx)
+		e.must(err)
+		switch end {
+		case "commit":
+			e.must(tx.Commit(e.ctx))
+		case "rollback":
+			e.must(tx.Rollback(e.ctx))
+		}
+		return xid, func() { tx.Rollback(e.ctx) }
 	}
-	if exists(noRow) {
-		t.Errorf("(b) Zeile existiert nicht, Datei noch da")
+	// (a) festgeschrieben: die Datei bleibt
+	xid, done := xidOf("commit")
+	a := mk("a.pdf")
+	e.h.removeObligationFilesAfterCommitErr(e.ctx, xid, []*attachments.Attachment{a})
+	done()
+	if !exists(a) {
+		t.Errorf("(a) Transaktion festgeschrieben, Datei trotzdem entfernt")
 	}
-	// (c) die Abfrage scheitert (Pool geschlossen): die Datei bleibt
+	// (b) zurückgerollt: die Datei verschwindet
+	xid, done = xidOf("rollback")
+	b := mk("b.pdf")
+	e.h.removeObligationFilesAfterCommitErr(e.ctx, xid, []*attachments.Attachment{b})
+	done()
+	if exists(b) {
+		t.Errorf("(b) Transaktion zurückgerollt, Datei noch da")
+	}
+	// (c) noch offen (Commit läuft vielleicht noch): die Datei bleibt
+	xid, done = xidOf("open")
+	c := mk("c.pdf")
+	e.h.removeObligationFilesAfterCommitErr(e.ctx, xid, []*attachments.Attachment{c})
+	done()
+	if !exists(c) {
+		t.Errorf("(c) Transaktion noch offen, Datei trotzdem entfernt")
+	}
+	// (d) die Abfrage scheitert (Pool geschlossen): die Datei bleibt
 	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
 	e.must(err)
 	p, err := pgxpool.NewWithConfig(e.ctx, cfg)
 	e.must(err)
 	p.Close()
 	hc := &Handler{db: p, rbac: e.rb, jwtSecret: "test-geheim"}
-	other := mk("zweifel.pdh", false)
-	hc.removeObligationFilesAfterCommitErr(e.ctx, oid, []*attachments.Attachment{other})
-	if !exists(other) {
-		t.Errorf("(c) Abfrage gescheitert, Datei trotzdem entfernt")
+	d := mk("zweifel.pdf")
+	hc.removeObligationFilesAfterCommitErr(e.ctx, xid, []*attachments.Attachment{d})
+	if !exists(d) {
+		t.Errorf("(d) Abfrage gescheitert, Datei trotzdem entfernt")
 	}
 }

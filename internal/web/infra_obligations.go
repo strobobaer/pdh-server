@@ -16,8 +16,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"pdh/internal/modules/attachments"
 	"pdh/internal/core/listsort"
+	"pdh/internal/modules/attachments"
 )
 
 // Prüfpflichten und Gefährdungsbeurteilungen je Anlage (migrations/109):
@@ -534,6 +534,7 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	// zurückgenommen: der Nachweis bleibt, die Meldung sagt es. Innerhalb gibt es keinen Aufruf über h.db.
 	var savedFiles []*attachments.Attachment // Dateien dieses Aufrufs auf der Platte
 	commitFailed := false
+	xid := ""
 	fileLost := false
 	var months int
 	var title string
@@ -541,6 +542,8 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	if err == nil {
 		var dbe error
 		if tx, dbe = h.db.Begin(ctx); dbe != nil {
+			err = obligationPlainErr(dbe)
+		} else if xid, dbe = obligationXID(ctx, tx); dbe != nil {
 			err = obligationPlainErr(dbe)
 		} else {
 			var status string
@@ -577,7 +580,7 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	}
 	if err != nil {
 		if commitFailed {
-			h.removeObligationFilesAfterCommitErr(ctx, oid, savedFiles) // Ausgang unklar: nur Dateien ohne Anhangszeile
+			h.removeObligationFilesAfterCommitErr(ctx, xid, savedFiles) // Ausgang unklar: nur bei „aborted“
 		} else {
 			removeObligationFiles(obligationPaths(savedFiles)) // erst nach dem Zurückrollen: der Nachweis wurde nicht gespeichert, die Datei auch nicht
 		}
