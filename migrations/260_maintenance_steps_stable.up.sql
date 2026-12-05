@@ -8,8 +8,9 @@
 --      es bleibt je Schlüssel der Punkt mit Wert bzw. Haken, sonst der mit Foto, sonst
 --      der zuletzt erfasste (checked_at), sonst der älteste (created_at, dann id).
 --      Fotos (attachments 'maint_check_result') und App-Merker (app_steps.result_id)
---      der entfernten Punkte hängen danach am verbleibenden; ein dabei nicht
---      übernommener, abweichender Wert steht im Verlauf des Auftrags,
+--      der entfernten Punkte hängen danach am verbleibenden; die Kennung jedes
+--      entfernten Punkts zeigt über app_id_aliases ('maintenance_step') auf ihn; ein
+--      dabei nicht übernommener, abweichender Wert steht im Verlauf des Auftrags,
 --   3. verhindert neue Doppel mit zwei eindeutigen Indizes:
 --      Plan-Punkte je (Auftrag, Plan-Checkliste, Vorlagenpunkt) und
 --      Zusatz-Checklisten je (Auftrag, Checkliste, Vorlagenpunkt).
@@ -67,15 +68,30 @@ UPDATE app_steps st SET result_id = m.winner_id
 FROM _mts_merge m
 WHERE m.rn > 1 AND st.result_id = m.id;
 
--- Ein erfasster Wert, der abweicht und nicht bleibt, geht nicht still verloren.
-INSERT INTO record_history (ref_type, ref_id, action, old_value, new_value, message, created_by)
-SELECT 'maintenance_task', l.task_id, 'update', l.value, w.value,
-       'Doppelter Prüfpunkt „' || l.label || '“ zusammengeführt: Wert „' || l.value || '“'
-         || COALESCE(' (erfasst ' || to_char(l.checked_at, 'DD.MM.YYYY HH24:MI') || ')', '')
+-- Kennung des entfernten Punkts → verbleibender Punkt. Kennungen liegen auch außerhalb
+-- der Datenbank (Warteschlange der App bis 90 Tage offline, offene Assistenten); so
+-- lassen sie sich später noch auflösen. Muster wie die App-Aliase der Störmeldungen
+-- (target_type = Art, hier 'maintenance_step'); kein Aufräumen, kein Fremdschlüssel.
+INSERT INTO app_id_aliases (id, target_type, target_id)
+SELECT m.id, 'maintenance_step', m.winner_id
+FROM _mts_merge m
+WHERE m.rn > 1
+ON CONFLICT (id) DO NOTHING;
+
+-- Ein erfasster Wert, der abweicht und nicht bleibt, geht nicht still verloren. Der
+-- Eintrag ist eine Handlung des Systems (created_by leer); wer den Wert erfasst hatte,
+-- steht im Text. Der Text beginnt nie mit „ (appReplayHint liest solche Einträge).
+INSERT INTO record_history (ref_type, ref_id, action, field_name, old_value, new_value, message, created_by)
+SELECT 'maintenance_task', l.task_id, 'update', COALESCE(NULLIF(l.label, ''), 'Prüfpunkt'), l.value, w.value,
+       'Doppelter Prüfpunkt „' || COALESCE(NULLIF(l.label, ''), 'Prüfpunkt') || '“ zusammengeführt: Wert „' || l.value || '“'
+         || COALESCE(' (erfasst ' || NULLIF(concat_ws(' ',
+                to_char(l.checked_at AT TIME ZONE 'Europe/Berlin', 'DD.MM.YYYY HH24:MI'),
+                'von ' || NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '')), '') || ')', '')
          || ' nicht übernommen, es gilt „' || w.value || '“.',
-       l.checked_by
+       NULL
 FROM _mts_merge l
 JOIN _mts_merge w ON w.id = l.winner_id
+LEFT JOIN users u ON u.id = l.checked_by
 WHERE l.rn > 1 AND (l.value <> '' OR l.done)
   AND (l.value IS DISTINCT FROM w.value OR l.done IS DISTINCT FROM w.done);
 

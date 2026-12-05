@@ -66,10 +66,10 @@ func TestMigrationStepsStable(t *testing.T) {
 	u.Path = "/" + dbName
 	pool, err := pgxpool.New(ctx, u.String())
 	must(err)
-	defer func() {
+	t.Cleanup(func() {
 		pool.Close()
 		_, _ = admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+dbName+" WITH (FORCE)")
-	}()
+	})
 
 	dir := t.TempDir()
 	copyMigrations(t, dir, mig-1)
@@ -99,9 +99,13 @@ func TestMigrationStepsStable(t *testing.T) {
 		VALUES ('Rundgang', $1::uuid, $2::uuid, true) RETURNING id::text`, plant, user)
 	tpl := id(`INSERT INTO maintenance_checklist_templates (name, created_by) VALUES ('Sichtkontrolle', $1::uuid) RETURNING id::text`, user)
 	item := map[string]string{}
-	for i, name := range []string{"A", "A2", "B", "C", "C2", "D", "DN"} {
+	for i, name := range []string{"A", "A2", "B", "C", "C2", "D", "DN", "T3", "K"} {
+		typ := "text"
+		if name == "K" {
+			typ = "checkbox"
+		}
 		item[name] = id(`INSERT INTO maintenance_checklist_template_items (template_id, label, item_type, required, sort_order)
-			VALUES ($1::uuid, $2, 'text', true, $3) RETURNING id::text`, tpl, "Punkt "+name, i+1)
+			VALUES ($1::uuid, $2, $3, true, $4) RETURNING id::text`, tpl, "Punkt "+name, typ, i+1)
 	}
 	pcl := id(`INSERT INTO maintenance_plan_checklists (plan_id, template_id) VALUES ($1::uuid, $2::uuid) RETURNING id::text`, plan, tpl)
 	pcl1 := id(`INSERT INTO maintenance_plan_checklists (plan_id, template_id, infrastructure_id) VALUES ($1::uuid, $2::uuid, $3::uuid) RETURNING id::text`, plan, tpl, st1)
@@ -132,6 +136,7 @@ func TestMigrationStepsStable(t *testing.T) {
 
 	type caseRows struct {
 		winner, loser string
+		loser2        string   // dritte Zeile desselben Schlüssels (leer = keine)
 		photos        []string // Fotos, die danach am Gewinner hängen müssen
 	}
 	cases := map[string]map[string]*caseRows{} // Auftrag → Fall → Zeilen
@@ -180,6 +185,20 @@ func TestMigrationStepsStable(t *testing.T) {
 		_, err = pool.Exec(ctx, `UPDATE maintenance_task_steps SET checked_by = NULL WHERE id=$1::uuid`, earlyDN)
 		must(err)
 		c["DN"] = &caseRows{winner: lateDN, loser: earlyDN}
+		// Drei Zeilen eines Schlüssels, zwei Verlierer mit Wert und je einem Foto → beide
+		// Fotos am Gewinner, zwei Verlaufseinträge, beide Aliase auf denselben Gewinner.
+		t3a := step(tk.task, tk.pc, "T3", "1", "3 hours", "3 hours")
+		t3b := step(tk.task, tk.pc, "T3", "2", "2 hours", "2 hours")
+		t3c := step(tk.task, tk.pc, "T3", "3", "1 hour", "1 hour")
+		// alle drei mit Foto, damit der Zeitpunkt der Erfassung entscheidet (Foto geht vor checked_at)
+		pT3a, pT3b, pT3c := photo(t3a), photo(t3b), photo(t3c)
+		c["T3"] = &caseRows{winner: t3c, loser: t3a, loser2: t3b, photos: []string{pT3a, pT3b, pT3c}}
+		// Abhaken (so speichert SaveStep: value 'erledigt', done): gleicher Haken → kein Verlauf.
+		kOld := step(tk.task, tk.pc, "K", "erledigt", "2 hours", "2 hours")
+		kNew := step(tk.task, tk.pc, "K", "erledigt", "1 hour", "1 hour")
+		_, err = pool.Exec(ctx, `UPDATE maintenance_task_steps SET item_type = 'checkbox' WHERE id IN ($1::uuid, $2::uuid)`, kOld, kNew)
+		must(err)
+		c["K"] = &caseRows{winner: kNew, loser: kOld}
 		cases[tk.task] = c
 	}
 	// App-Merker (app_steps.result_id) eines entfernten Punkts zeigt danach auf den verbleibenden.
@@ -212,6 +231,12 @@ func TestMigrationStepsStable(t *testing.T) {
 			guardTask, pc, tpl, item["A"], st, name, user)
 	}
 	guard1, guard2 := guard(pcl1, st1, "Presse"), guard(pcl2, st2, "Säge")
+	// Doppel an einer Rundgang-Station mit Plan-Checkliste (fällt unter idx_mts_plan_item):
+	// leere zweite Zeile zu guard1 → guard1 mit Wert bleibt.
+	guard1Dup := id(`INSERT INTO maintenance_task_steps (task_id, plan_checklist_id, template_id, template_item_id, checklist_name, station_infra_id, station_name,
+			label, item_type)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 'Sichtkontrolle', $5::uuid, 'Presse', 'Punkt A', 'text') RETURNING id::text`,
+		guardTask, pcl1, tpl, item["A"], st1)
 
 	photosBefore := count(`SELECT COUNT(*) FROM attachments WHERE ref_type='maint_check_result'`)
 
@@ -222,15 +247,37 @@ func TestMigrationStepsStable(t *testing.T) {
 	exists := func(stepID string) bool {
 		return count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE id=$1::uuid`, stepID) == 1
 	}
+	// alias: Ziel des Alias der Kennung (leer = kein Alias); genau einer je Kennung.
+	alias := func(stepID string) string {
+		t.Helper()
+		if n := count(`SELECT COUNT(*) FROM app_id_aliases WHERE id=$1::uuid`, stepID); n == 0 {
+			return ""
+		}
+		return id(`SELECT target_id::text FROM app_id_aliases WHERE id=$1::uuid AND target_type='maintenance_step' AND created_by IS NULL`, stepID)
+	}
+	losers := 0
 	for taskID, c := range cases {
 		for name, rows := range c {
 			n := count(`SELECT COUNT(*) FROM maintenance_task_steps WHERE task_id=$1::uuid AND template_item_id=$2::uuid`, taskID, item[name])
 			if n != 1 {
 				t.Errorf("Auftrag %s Fall %s: %d Zeilen, erwartet 1", taskID, name, n)
 			}
-			if !exists(rows.winner) || exists(rows.loser) {
+			if !exists(rows.winner) || exists(rows.loser) || (rows.loser2 != "" && exists(rows.loser2)) {
 				t.Errorf("Auftrag %s Fall %s: falsche Zeile geblieben (Gewinner da: %v, Verlierer da: %v)",
 					taskID, name, exists(rows.winner), exists(rows.loser))
+			}
+			// Jede entfernte Kennung zeigt über genau einen Alias auf den Gewinner, der Gewinner hat keinen.
+			for _, l := range []string{rows.loser, rows.loser2} {
+				if l == "" {
+					continue
+				}
+				losers++
+				if got := alias(l); got != rows.winner {
+					t.Errorf("Auftrag %s Fall %s: Alias von %s zeigt auf %q, erwartet %s", taskID, name, l, got, rows.winner)
+				}
+			}
+			if got := alias(rows.winner); got != "" {
+				t.Errorf("Auftrag %s Fall %s: Gewinner hat einen Alias auf %s", taskID, name, got)
 			}
 			for _, p := range rows.photos {
 				var ref string
@@ -246,25 +293,53 @@ func TestMigrationStepsStable(t *testing.T) {
 		if v := id(`SELECT value FROM maintenance_task_steps WHERE id=$1::uuid`, c["D"].winner); v != "6" {
 			t.Errorf("Fall D: Wert %q", v)
 		}
-		// Der nicht übernommene Wert aus Fall D steht im Verlauf des Auftrags.
+		// Der nicht übernommene Wert aus Fall D steht im Verlauf des Auftrags: Handlung des
+		// Systems (created_by leer), Feld = Punkt, die erfassende Person steht im Text.
 		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
-				AND action='update' AND old_value='5' AND new_value='6' AND message LIKE '%Punkt D%' AND created_by=$2::uuid`, taskID, user); n != 1 {
+				AND action='update' AND field_name='Punkt D' AND old_value='5' AND new_value='6' AND created_by IS NULL
+				AND message LIKE 'Doppelter Prüfpunkt „Punkt D“ zusammengeführt: Wert „5“ (erfasst __.__.____ __:__ von Doris Doppel) nicht übernommen, es gilt „6“.'`,
+			taskID); n != 1 {
 			t.Errorf("Auftrag %s: Verlaufseintrag zum nicht übernommenen Wert: %d", taskID, n)
 		}
-		// Fall D ohne erfassende Person: Eintrag ohne Urheber.
+		// Fall D ohne erfassende Person: Eintrag ohne Namen im Text.
 		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
-				AND action='update' AND old_value='8' AND new_value='9' AND message LIKE '%Punkt DN%' AND created_by IS NULL`, taskID); n != 1 {
+				AND action='update' AND field_name='Punkt DN' AND old_value='8' AND new_value='9' AND created_by IS NULL
+				AND message LIKE 'Doppelter Prüfpunkt „Punkt DN“ zusammengeführt: Wert „8“ (erfasst __.__.____ __:__) nicht übernommen, es gilt „9“.'`,
+			taskID); n != 1 {
 			t.Errorf("Auftrag %s: Verlaufseintrag ohne erfassende Person: %d", taskID, n)
 		}
-		// Leere Verlierer (A, A2, B, C, C2) schreiben keinen Verlauf: genau die zwei aus D und DN.
-		for _, name := range []string{"A", "A2", "B", "C", "C2"} {
+		// Drei Zeilen: beide Verlierer mit Wert → zwei Einträge.
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
+				AND field_name='Punkt T3' AND old_value IN ('1','2') AND new_value='3'`, taskID); n != 2 {
+			t.Errorf("Auftrag %s Fall T3: %d Verlaufseinträge, erwartet 2", taskID, n)
+		}
+		// Leere Verlierer und gleicher Haken schreiben keinen Verlauf.
+		for _, name := range []string{"A", "A2", "B", "C", "C2", "K"} {
 			if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid
-					AND message LIKE '%„Punkt '||$2::text||'“%'`, taskID, name); n != 0 {
+					AND (field_name = 'Punkt '||$2::text OR message LIKE '%„Punkt '||$2::text||'“%')`, taskID, name); n != 0 {
 				t.Errorf("Auftrag %s Fall %s: %d Verlaufseinträge, erwartet keinen", taskID, name, n)
 			}
 		}
-		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid`, taskID); n != 2 {
-			t.Errorf("Auftrag %s: %d Verlaufseinträge, erwartet 2", taskID, n)
+		if n := count(`SELECT COUNT(*) FROM record_history WHERE ref_type='maintenance_task' AND ref_id=$1::uuid`, taskID); n != 4 {
+			t.Errorf("Auftrag %s: %d Verlaufseinträge, erwartet 4 (D, DN, 2× T3)", taskID, n)
+		}
+	}
+	// Kein Verlaufstext beginnt mit „ – sonst hielte appReplayHint ihn für einen Hinweis der App.
+	if n := count(`SELECT COUNT(*) FROM record_history WHERE message LIKE '„%'`); n != 0 {
+		t.Errorf("%d Verlaufseinträge beginnen mit „", n)
+	}
+	// Doppel an der Rundgang-Station mit Plan-Checkliste: guard1 mit Wert bleibt.
+	if exists(guard1Dup) || alias(guard1Dup) != guard1 {
+		t.Errorf("Station mit Plan-Checkliste: Doppel noch da (%v) oder Alias %q statt %s", exists(guard1Dup), alias(guard1Dup), guard1)
+	}
+	losers++
+	// Aliase nur für entfernte Punkte: genau so viele wie Verlierer.
+	if n := count(`SELECT COUNT(*) FROM app_id_aliases WHERE target_type='maintenance_step'`); n != losers {
+		t.Errorf("%d Aliase, erwartet %d", n, losers)
+	}
+	for _, s := range []string{free1, free2, orphan1, orphan2, guard2} {
+		if got := alias(s); got != "" {
+			t.Errorf("Punkt %s ist kein Doppel und hat einen Alias auf %s", s, got)
 		}
 	}
 	if after := count(`SELECT COUNT(*) FROM attachments WHERE ref_type='maint_check_result'`); after != photosBefore {
