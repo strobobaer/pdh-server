@@ -113,6 +113,10 @@ func TestDeptScopeIntegration(t *testing.T) {
 			t.Errorf("Ticket %s: sichtbar=%v, erwartet %v", tid, got, want)
 		}
 	}
+	// Die Anlagen-Historie zeigt Vorgänge nur mit dem Ansichtsrecht der Art.
+	_, err = pool.Exec(ctx, `INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.key = $1 AND p.key = 'tickets.view'`, roleKey)
+	must(err)
+	must(rb.RefreshCache(ctx))
 	asP := &users.User{ID: pUser, Role: users.Role(roleKey)}
 	req := httptest.NewRequest(http.MethodGet, "/tickets", nil).WithContext(context.WithValue(ctx, "user", asP))
 	ids := h.scopeAllowedIDs(req, "ticket")

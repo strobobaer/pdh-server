@@ -150,7 +150,17 @@ func infraMarks(body string) []string {
 	return out
 }
 
+// infraViewer: sieht die Anlage und (seit der Sichtprüfung der Historie) alle Arten von Vorgängen.
 func (e *histEnv) infraViewer(first, last string) *users.User {
+	u := e.infraSight(first, last)
+	for _, p := range infraRecordViewPerm {
+		e.grant(u, p, "")
+	}
+	return u
+}
+
+// infraSight: nur das Ansichtsrecht der Anlage.
+func (e *histEnv) infraSight(first, last string) *users.User {
 	u := e.user(first, last)
 	e.grant(u, "infrastructure.view", "")
 	return u
@@ -290,6 +300,7 @@ func TestInfraHistoryScopeCounts(t *testing.T) {
 	scoped := e.user("Sven", "Scoped")
 	scoped.Role = users.Role(role)
 	e.grant(scoped, "infrastructure.view", "")
+	e.grant(scoped, "faults.view", "")
 	all := e.infraViewer("Alex", "Ueberall")
 
 	q := "filtered=1&children=1&module=fault&ls_timeline=freq"
@@ -327,6 +338,7 @@ func TestInfraHistoryCapNoticeWithScope(t *testing.T) {
 	scoped := e.user("Sven", "Scoped")
 	scoped.Role = users.Role(role)
 	e.grant(scoped, "infrastructure.view", "")
+	e.grant(scoped, "faults.view", "")
 
 	old := infraHistoryGroupLimit
 	infraHistoryGroupLimit = 3

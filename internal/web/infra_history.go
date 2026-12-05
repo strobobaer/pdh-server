@@ -5,6 +5,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -270,17 +271,67 @@ const infraHistoryHideMark = ` /*HIDE*/`
 // Kommentare an Projekten), die hidden (Projekt-IDs) nennt. So zählen Zähler,
 // Seitengrenze und Gruppen nur Sichtbares. Die IDs stammen aus der Datenbank
 // und werden trotzdem als UUID geprüft; eine ungültige wird übersprungen.
-func infraHistorySQL(hidden []string) string {
+func infraHistorySQL(hidden, hiddenKinds []string) string {
 	var urls []string
 	for _, id := range hidden {
 		if bareUUIDRe.MatchString(id) {
 			urls = append(urls, `'/projects/`+id+`'`)
 		}
 	}
-	if len(urls) == 0 {
+	cond := ""
+	if len(urls) > 0 {
+		cond = ` AND e.url <> ALL(ARRAY[` + strings.Join(urls, ",") + `]::text[])`
+	}
+	// Arten ohne Ansichtsrecht: ihre Vorgänge samt Maßnahmen und Kommentaren (über die Adresse) und
+	// die Teile, die über sie gebucht wurden (über den Titel des Vorgangs), fehlen schon in der Abfrage.
+	for _, k := range hiddenKinds {
+		if ref, ok := infraHistoryKindRefs[k]; ok {
+			cond += ` AND NOT (e.module <> 'part' AND e.url LIKE '` + ref.prefix + `%')`
+			if ref.label != "" {
+				cond += ` AND NOT (e.module = 'part' AND e.parent_title LIKE '` + ref.label + `: %')`
+			}
+		}
+	}
+	if cond == "" {
 		return infraHistoryBaseSQL
 	}
-	return strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, ` AND e.url <> ALL(ARRAY[`+strings.Join(urls, ",")+`]::text[])`, 1)
+	return strings.Replace(infraHistoryBaseSQL, infraHistoryHideMark, cond, 1)
+}
+
+// infraHistoryKindRefs: je Art (wie in infraRecordViewPerm) die Adresse ihrer Vorgänge und die
+// Beschriftung vor dem Titel in den Lagerbewegungen.
+var infraHistoryKindRefs = map[string]struct{ prefix, label string }{
+	"fault":            {"/faults/", "Störung"},
+	"ticket":           {"/tickets/", "Ticket"},
+	"task":             {"/tasks/", "Aufgabe"},
+	"maintenance_task": {"/maintenance/tasks/", "Wartung"},
+	"setup":            {"/setup/", ""},
+}
+
+// infraHistoryPartsHide: die Ersatzteil-Auswertung lässt Teile weg, die über Vorgänge einer Art
+// ohne Ansichtsrecht gebucht wurden.
+func infraHistoryPartsHide(hiddenKinds []string) string {
+	cond := ""
+	for _, k := range hiddenKinds {
+		if ref, ok := infraHistoryKindRefs[k]; ok && ref.label != "" {
+			cond += ` AND mv.parent_title NOT LIKE '` + ref.label + `: %'`
+		}
+	}
+	return cond
+}
+
+// infraHistoryHiddenKinds: die Arten, für die die Person kein Ansichtsrecht hat – dieselbe Regel
+// wie im Reiter „Vorgänge“ der Anlage (infraRecordKindsVisible).
+func (h *Handler) infraHistoryHiddenKinds(r *http.Request) []string {
+	visible := h.infraRecordKindsVisible(r)
+	var out []string
+	for k := range infraHistoryKindRefs {
+		if !visible[k] {
+			out = append(out, k)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // hiddenProjectIDs: alle Projekte, die die Person nicht sehen darf (bei Recht
@@ -498,7 +549,8 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		componentLog("rechte").Error().Err(err).Msg("anlagen-historie: nicht sichtbare projekte laden")
 		return nil, err
 	}
-	baseSQL := infraHistorySQL(hidden)
+	hiddenKinds := h.infraHistoryHiddenKinds(r)
+	baseSQL := infraHistorySQL(hidden, hiddenKinds)
 
 	// Modul-Zaehler (ohne Modulfilter, damit die Chips zeigen, was es gibt)
 	counts := map[string]int{}
@@ -641,7 +693,7 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 	if prow, err := h.db.Query(ctx, `
 		SELECT c.id::text, c.text, c.created_at, COALESCE(c.created_by::text, ''),
 		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), 'System'),
-		       CASE WHEN c.ref_type = 'project' THEN c.ref_id::text ELSE '' END
+		       CASE WHEN c.ref_type = 'project' THEN c.ref_id::text ELSE '' END, COALESCE(c.ref_type, '')
 		FROM infrastructure_comments c LEFT JOIN users u ON u.id = c.created_by
 		WHERE c.infrastructure_id = $1 AND c.pinned
 		ORDER BY c.created_at DESC`, infraID); err == nil {
@@ -649,10 +701,14 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		for _, id := range hidden {
 			hiddenSet[id] = true
 		}
+		hiddenKindSet := map[string]bool{}
+		for _, k := range hiddenKinds {
+			hiddenKindSet[k] = true
+		}
 		for prow.Next() {
 			var e InfraHistoryEntry
-			var authorID, projRef string
-			if prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef) == nil && !hiddenSet[projRef] {
+			var authorID, projRef, refType string
+			if prow.Scan(&e.ID, &e.Body, &e.OccurredAt, &authorID, &e.Author, &projRef, &refType) == nil && !hiddenSet[projRef] && !hiddenKindSet[refType] {
 				e.Module, e.Pinned = "comment", true
 				e.DateLabel = e.OccurredAt.Local().Format("02.01.2006 15:04")
 				e.CanEdit = h.canModerateInfraComment(r, authorID)
@@ -673,7 +729,7 @@ func (h *Handler) loadInfraHistory(ctx context.Context, r *http.Request, infraID
 		WHERE ($3::text = '' OR (sp.part_number || ' ' || sp.name || ' ' || COALESCE(sp.manufacturer, '') || ' ' ||
 		        COALESCE(sp.manufacturer_part, '') || ' ' || mv.parent_title) ILIKE $3::text)
 		  AND ($4::date IS NULL OR mv.created_at >= $4::date)
-		  AND ($5::date IS NULL OR mv.created_at < $5::date + 1)
+		  AND ($5::date IS NULL OR mv.created_at < $5::date + 1)`+infraHistoryPartsHide(hiddenKinds)+`
 		GROUP BY sp.id, sp.part_number, sp.name, sp.unit, sp.price
 		HAVING SUM(mv.net_qty) <> 0
 		ORDER BY MAX(mv.created_at) DESC`, infraID, f.IncludeChildren, search, from, to)
