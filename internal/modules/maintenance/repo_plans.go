@@ -290,44 +290,30 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 			}
 		}
 	}
-	// Checklisten setzen und die noch unberuehrten Punkte des offenen Auftrags in derselben
-	// Transaktion abgleichen (unter der Sperre des Auftrags: erst Auftrag, dann Punkte)
+	// Checklisten setzen und alle nicht abgeschlossenen Aufträge des Plans in derselben Transaktion
+	// abgleichen (je Auftrag erst die Sperre, dann die Punkte; mehrere Aufträge nach Kennung sortiert)
+	return doubleChecklistErr(r.setChecklistsAndSync(ctx, id, in.Checklists), "Checklisten nicht gespeichert")
+}
+
+// setChecklistsAndSync: Checklisten des Plans setzen und seine offenen Aufträge abgleichen.
+func (r *Repository) setChecklistsAndSync(ctx context.Context, planID string, list []PlanChecklistInput) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback(ctx)
-	var taskID, untouched string
-	if err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status='open' LIMIT 1`, id).Scan(&taskID); ignoreNoRows(err) != nil {
+	ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status IN `+openStatuses+` ORDER BY id`, planID)
+	if err != nil {
 		return err
 	}
-	if taskID != "" {
-		if err := LockTask(ctx, tx, taskID); err != nil {
-			return err
-		}
-		// nach der Sperre die Auftragszeile halten (wie EnsureStepsTx): ein gleichzeitiges Löschen
-		// des Auftrags wartet, statt mit den gleich entfernten Punkten zu verklemmen
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT true FROM maintenance_tasks WHERE id=$1::uuid FOR KEY SHARE`, taskID).Scan(&exists); ignoreNoRows(err) != nil {
-			return err
-		}
-		if !exists {
-			taskID = ""
-		}
-	}
-	if taskID != "" {
-		touched, err := stepsTouchedTx(ctx, tx, taskID)
-		if err != nil {
-			return err
-		}
-		if !touched {
-			untouched = taskID
-		}
-	}
-	if err := setPlanChecklistsTx(ctx, tx, id, in.Checklists, untouched); err != nil {
+	live, untouched, err := lockTasksTx(ctx, tx, ids)
+	if err != nil {
 		return err
 	}
-	if taskID != "" {
+	if err := setPlanChecklistsTx(ctx, tx, planID, list, untouched); err != nil {
+		return err
+	}
+	for _, taskID := range live {
 		if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
 			return err
 		}
@@ -436,17 +422,17 @@ func (r *Repository) SetPlanChecklists(ctx context.Context, planID string, list 
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := setPlanChecklistsTx(ctx, tx, planID, list, ""); err != nil {
+	if err := setPlanChecklistsTx(ctx, tx, planID, list, nil); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
 }
 
-// setPlanChecklistsTx: SetPlanChecklists in der Transaktion des Aufrufers. untouchedTask: offener,
-// gesperrter (LockTask) und noch unberührter Auftrag des Plans – seine Punkte an entfallenden
+// setPlanChecklistsTx: SetPlanChecklists in der Transaktion des Aufrufers. untouchedTasks: offene,
+// gesperrte (lockTasksTx) und noch unberührte Aufträge des Plans – ihre Punkte an entfallenden
 // Plan-Checklisten werden vorher entfernt. Sonst blieben sie nach dem Löschen der Plan-Checkliste
 // (plan_checklist_id ON DELETE SET NULL) als scheinbare Zusatz-Checkliste stehen.
-func setPlanChecklistsTx(ctx context.Context, tx pgx.Tx, planID string, list []PlanChecklistInput, untouchedTask string) error {
+func setPlanChecklistsTx(ctx context.Context, tx pgx.Tx, planID string, list []PlanChecklistInput, untouchedTasks []string) error {
 	keep := []string{}
 	seen := map[string]bool{}
 	for i, c := range list {
@@ -467,11 +453,11 @@ func setPlanChecklistsTx(ctx context.Context, tx pgx.Tx, planID string, list []P
 			return err
 		}
 	}
-	if untouchedTask != "" {
-		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps s WHERE s.task_id=$3::uuid `+untouchedStep+`
+	if len(untouchedTasks) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps s WHERE s.task_id = ANY($3::uuid[]) `+untouchedStep+`
 			AND s.plan_checklist_id IN (
 				SELECT id FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
-				AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2)))`, planID, keep, untouchedTask); err != nil {
+				AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2)))`, planID, keep, untouchedTasks); err != nil {
 			return err
 		}
 	}

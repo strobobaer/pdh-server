@@ -73,12 +73,46 @@ func (r *Repository) RenameTemplate(ctx context.Context, id, name, description s
 }
 
 // DeleteTemplate: Checkliste ausblenden und von allen Plaenen loesen (Ergebnisse bleiben).
+// Offene, noch unberührte Aufträge dieser Pläne verlieren ihre Punkte dazu – wie beim Entfernen
+// aus dem Plan (gleiche Sperren, gleiche Reihenfolge). Alles in einer Transaktion.
 func (r *Repository) DeleteTemplate(ctx context.Context, id string) error {
-	if _, err := r.db.Exec(ctx, `UPDATE maintenance_checklist_templates SET active=false WHERE id=$1::uuid`, id); err != nil {
+	return doubleChecklistErr(r.deleteTemplate(ctx, id), "Checkliste nicht gelöscht")
+}
+
+func (r *Repository) deleteTemplate(ctx context.Context, id string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	_, err := r.db.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE template_id=$1::uuid`, id)
-	return err
+	defer tx.Rollback(ctx)
+	ids, err := queryIDs(ctx, tx, `SELECT DISTINCT mt.id::text FROM maintenance_tasks mt
+		JOIN maintenance_plan_checklists pc ON pc.plan_id = mt.plan_id
+		WHERE pc.template_id = $1::uuid AND mt.status IN `+openStatuses+` ORDER BY 1`, id)
+	if err != nil {
+		return err
+	}
+	live, untouched, err := lockTasksTx(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE maintenance_checklist_templates SET active=false WHERE id=$1::uuid`, id); err != nil {
+		return err
+	}
+	if len(untouched) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps s WHERE s.task_id = ANY($2::uuid[]) `+untouchedStep+`
+			AND s.plan_checklist_id IN (SELECT id FROM maintenance_plan_checklists WHERE template_id = $1::uuid)`, id, untouched); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE template_id=$1::uuid`, id); err != nil {
+		return err
+	}
+	for _, taskID := range live {
+		if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // TemplateItems: Punkte einer Checkliste samt Bildern zur Darstellung.

@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -127,6 +128,16 @@ func byItem(rows []stepRow) map[string]string {
 		m[k+"/"+r.ItemID] = r.ID
 	}
 	return m
+}
+
+// rowOfItem: Zeile zum Vorlagenpunkt (erste Fundstelle).
+func rowOfItem(rows []stepRow, item string) stepRow {
+	for _, r := range rows {
+		if r.ItemID == item {
+			return r
+		}
+	}
+	return stepRow{}
 }
 
 // is23505: Verletzung eines eindeutigen Index (darf nie an die Oberfläche).
@@ -363,8 +374,29 @@ func TestAddTemplateStepsTwice(t *testing.T) {
 	}
 }
 
-// Dieselbe Checkliste als Zusatz und später auch am Plan (Befund M4): Der Abgleich bricht nie ab,
-// beide Fassungen stehen nebeneinander; entfällt sie am Plan wieder, bleibt der Zusatz.
+// fillAll hakt alle Punkte eines Auftrags ab.
+func (e *syncEnv) fillAll(taskID string) {
+	e.t.Helper()
+	for _, s := range e.rows(taskID) {
+		_, err := e.repo.SaveStep(e.ctx, taskID, s.ID, "", true, e.user)
+		e.must(err)
+	}
+}
+
+// templateCount: Punkte je Vorlage am Auftrag.
+func templateCount(rows []stepRow, tpl string) int {
+	n := 0
+	for _, r := range rows {
+		if r.TemplateID == tpl {
+			n++
+		}
+	}
+	return n
+}
+
+// Dieselbe Vorlage als Zusatz und danach auch am Plan (ohne Station): Die Zusatzzeilen gehen im
+// Plan-Block auf – T steht einmal am Auftrag, Kennungen bleiben. Entfällt T am Plan wieder, gehen
+// die (unberührten) Punkte mit.
 func TestEnsureStepsPlanAndExtra(t *testing.T) {
 	e := newSyncEnv(t)
 	tplA, _ := e.list("Presse", "Öl")
@@ -385,11 +417,18 @@ func TestEnsureStepsPlanAndExtra(t *testing.T) {
 	}
 	e.must(e.repo.EnsureSteps(e.ctx, task))
 	both := e.rows(task)
-	if len(both) != 5 {
-		t.Fatalf("Plan und Zusatz: %d Punkte, erwartet 5: %v", len(both), both)
+	if len(both) != 3 || templateCount(both, tplT) != 2 {
+		t.Fatalf("T muss genau einmal am Auftrag stehen: %d Punkte: %v", len(both), both)
 	}
-	// Reihenfolge: Plan A, Plan T, dann der Zusatz
-	if both[0].TemplateID != tplA || both[1].PlanChecklistID == "" || both[3].PlanChecklistID != "" || both[4].PlanChecklistID != "" {
+	for _, s := range both {
+		if s.PlanChecklistID == "" {
+			t.Fatalf("Zusatzzeile nicht im Plan-Block aufgegangen: %+v", s)
+		}
+		if s.TemplateID == tplT && extra[s.ItemID] != s.ID {
+			t.Fatalf("Kennung der früheren Zusatzzeile geändert: %+v (vorher %q)", s, extra[s.ItemID])
+		}
+	}
+	if both[0].TemplateID != tplA {
 		t.Fatalf("Reihenfolge: %v", both)
 	}
 
@@ -397,13 +436,287 @@ func TestEnsureStepsPlanAndExtra(t *testing.T) {
 		t.Fatalf("Checkliste am Plan wieder weg: %v (23505: %v)", err, is23505(err))
 	}
 	e.must(e.repo.EnsureSteps(e.ctx, task))
-	rest := e.rows(task)
-	if len(rest) != 3 {
-		t.Fatalf("nach Entfernen: %d Punkte, erwartet 3: %v", len(rest), rest)
+	if rest := e.rows(task); len(rest) != 1 || rest[0].TemplateID != tplA {
+		t.Fatalf("nach Entfernen: %v, erwartet nur A", rest)
 	}
-	for _, s := range rest[1:] {
-		if s.PlanChecklistID != "" || extra[s.ItemID] != s.ID {
-			t.Fatalf("Zusatz verändert: %+v", s)
+}
+
+// Fall der Prüfung: Zusatz T, T in den Plan, erfassen, abschließen – danach lässt sich T aus dem
+// Plan nehmen bzw. die Vorlage löschen, ohne an dem erledigten Auftrag zu scheitern.
+func TestEnsureStepsExtraAdoptedThenRemoved(t *testing.T) {
+	for _, how := range []string{"Plan", "Vorlage"} {
+		t.Run(how, func(t *testing.T) {
+			e := newSyncEnv(t)
+			tplA, _ := e.list("Presse "+how, "Öl")
+			tplT, _ := e.list("Typenschild "+how, "Lesbar", "Fest")
+			planID, task := e.plan("Wartung "+how, false, []PlanChecklistInput{{TemplateID: tplA}})
+			e.must(e.repo.EnsureSteps(e.ctx, task))
+			_, err := e.repo.AddTemplateSteps(e.ctx, task, tplT)
+			e.must(err)
+			e.must(e.updatePlan(planID, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplT}}))
+			e.must(e.repo.EnsureSteps(e.ctx, task))
+			if rows := e.rows(task); templateCount(rows, tplT) != 2 {
+				t.Fatalf("T doppelt am Auftrag: %v", rows)
+			}
+			e.fillAll(task)
+			_, err = e.svc.AddAction(e.ctx, task, "geprüft", e.user)
+			e.must(err)
+			e.must(e.svc.Complete(e.ctx, task, e.user, &CompleteTaskInput{NoPartsNeeded: true}))
+
+			if how == "Plan" {
+				err = e.updatePlan(planID, []PlanChecklistInput{{TemplateID: tplA}})
+			} else {
+				err = e.repo.DeleteTemplate(e.ctx, tplT)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v (23505: %v)", how, err, is23505(err))
+			}
+			if rows := e.rows(task); templateCount(rows, tplT) != 2 {
+				t.Fatalf("erfasste Punkte am erledigten Auftrag verloren: %v", rows)
+			}
+		})
+	}
+}
+
+// Auch an einem schon berührten Auftrag geht die Zusatz-Checkliste im Plan auf: nur die Zuordnung
+// ändert sich, Wert, Haken und version bleiben. Altbestand mit einem Punkt in beiden Blöcken, von dem
+// nur einer Werte trägt: der leere fällt weg, der ausgefüllte bleibt (mit seiner Kennung).
+func TestEnsureStepsAdoptTouched(t *testing.T) {
+	t.Run("Zusatz ausgefüllt", func(t *testing.T) {
+		e := newSyncEnv(t)
+		tplA, _ := e.list("Presse", "Öl")
+		tplT, _ := e.list("Typenschild", "Lesbar", "Fest")
+		planID, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}})
+		e.must(e.repo.EnsureSteps(e.ctx, task))
+		_, err := e.repo.AddTemplateSteps(e.ctx, task, tplT)
+		e.must(err)
+		var filled stepRow
+		for _, s := range e.rows(task) {
+			if s.TemplateID == tplT {
+				filled = s
+				break
+			}
+		}
+		_, err = e.repo.SaveStep(e.ctx, task, filled.ID, "", true, e.user)
+		e.must(err)
+		filled = rowOfItem(e.rows(task), filled.ItemID)
+		e.must(e.updatePlan(planID, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplT}}))
+		rows := e.rows(task)
+		if templateCount(rows, tplT) != 2 {
+			t.Fatalf("T nicht genau einmal: %v", rows)
+		}
+		for _, s := range rows {
+			if s.PlanChecklistID == "" {
+				t.Fatalf("Zusatzzeile am berührten Auftrag nicht aufgegangen: %+v", s)
+			}
+		}
+		if got := rowOfItem(e.rows(task), filled.ItemID); got.ID != filled.ID || got.Version != filled.Version {
+			t.Fatalf("ausgefüllter Punkt verändert: vorher %+v, nachher %+v", filled, got)
+		}
+		var done bool
+		e.must(e.pool.QueryRow(e.ctx, `SELECT done FROM maintenance_task_steps WHERE id=$1::uuid`, filled.ID).Scan(&done))
+		if !done {
+			t.Fatal("Haken verloren")
+		}
+	})
+	t.Run("Altbestand eine Seite leer", func(t *testing.T) {
+		e := newSyncEnv(t)
+		tplA, _ := e.list("Presse", "Öl")
+		tplT, itemsT := e.list("Typenschild", "Lesbar", "Fest")
+		_, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplT}})
+		e.must(e.repo.EnsureSteps(e.ctx, task))
+		var oldID string
+		e.must(e.pool.QueryRow(e.ctx, `INSERT INTO maintenance_task_steps (task_id, template_id, template_item_id, checklist_name,
+				sort_order, label, item_type, value, done) VALUES ($1::uuid, $2::uuid, $3::uuid, 'alt', 3001, 'Lesbar', 'checkbox', '', true)
+				RETURNING id::text`, task, tplT, itemsT[0]).Scan(&oldID))
+		e.must(e.repo.EnsureSteps(e.ctx, task))
+		rows := e.rows(task)
+		if len(rows) != 3 || templateCount(rows, tplT) != 2 {
+			t.Fatalf("doppelter Punkt nicht bereinigt: %v", rows)
+		}
+		for _, s := range rows {
+			if s.PlanChecklistID == "" {
+				t.Fatalf("Zusatzzeile nicht aufgegangen: %+v", s)
+			}
+		}
+		if rowOfItem(e.rows(task), itemsT[0]).ID != oldID {
+			t.Fatalf("ausgefüllter Punkt nicht behalten: %v", rows)
+		}
+	})
+}
+
+// Altbestand: Ein Auftrag trägt T schon doppelt (Plan-Block und Zusatz, beide ausgefüllt). Der Abgleich
+// scheitert nicht und führt nicht zusammen; Planänderung und Löschen der Vorlage melden einen Satz für
+// die Person statt der Index-Verletzung.
+func TestEnsureStepsLegacyDoubleBlock(t *testing.T) {
+	e := newSyncEnv(t)
+	tplA, _ := e.list("Presse", "Öl")
+	tplT, itemsT := e.list("Typenschild", "Lesbar")
+	planID, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplT}})
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	_, err := e.pool.Exec(e.ctx, `INSERT INTO maintenance_task_steps (task_id, template_id, template_item_id, checklist_name,
+			sort_order, label, item_type, value, done) VALUES ($1::uuid, $2::uuid, $3::uuid, 'alt', 3001, 'Lesbar', 'checkbox', 'erledigt', true)`,
+		task, tplT, itemsT[0])
+	e.must(err)
+	e.fillAll(task)
+	before := e.rows(task)
+	if len(before) != 3 {
+		t.Fatalf("Altbestand: %d Punkte, erwartet 3", len(before))
+	}
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	if after := e.rows(task); fmt.Sprint(after) != fmt.Sprint(before) {
+		t.Fatalf("Abgleich hat Altbestand verändert:\n%v\n%v", before, after)
+	}
+	err = e.updatePlan(planID, []PlanChecklistInput{{TemplateID: tplA}})
+	if !IsInputError(err) || is23505(err) || !strings.Contains(err.Error(), "doppelt") {
+		t.Fatalf("Plan ändern: %v", err)
+	}
+	err = e.repo.DeleteTemplate(e.ctx, tplT)
+	if !IsInputError(err) || is23505(err) || !strings.Contains(err.Error(), "doppelt") {
+		t.Fatalf("Vorlage löschen: %v", err)
+	}
+	var active bool
+	e.must(e.pool.QueryRow(e.ctx, `SELECT active FROM maintenance_checklist_templates WHERE id=$1::uuid`, tplT).Scan(&active))
+	if !active {
+		t.Fatal("abgelehntes Löschen hat die Vorlage trotzdem ausgeblendet")
+	}
+	if p, _ := e.repo.GetPlan(e.ctx, planID); len(p.Checklists) != 2 {
+		t.Fatalf("abgelehnte Planänderung hat Checklisten entfernt: %d", len(p.Checklists))
+	}
+}
+
+// Angenommene (in Arbeit) und wartende Aufträge desselben Plans werden bei einer Planänderung
+// ebenso abgeglichen wie offene: entfallene Punkte gehen, „Fertig“ verlangt sie nicht mehr.
+func TestEnsureStepsPlanChangeAllOpen(t *testing.T) {
+	e := newSyncEnv(t)
+	tplA, _ := e.list("Presse", "Öl", "Filter")
+	tplB, _ := e.list("Kette", "Spannung")
+	planID, first := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplB}})
+	second, err := e.svc.CreateTask(e.ctx, &CreateTaskInput{Title: "Zweiter " + e.sfx, InfrastructureID: e.infra, PlanID: &planID}, e.user)
+	e.must(err)
+	for _, id := range []string{first, second.ID} {
+		e.must(e.repo.EnsureSteps(e.ctx, id))
+		if n := len(e.rows(id)); n != 3 {
+			t.Fatalf("Auftrag %s: %d Punkte, erwartet 3", id, n)
+		}
+	}
+	e.must(e.svc.Accept(e.ctx, first, e.user))              // in Arbeit
+	e.must(e.repo.SetStatus(e.ctx, second.ID, TaskPending)) // wartet
+	e.must(e.updatePlan(planID, []PlanChecklistInput{{TemplateID: tplA}}))
+	for _, id := range []string{first, second.ID} {
+		e.must(e.repo.EnsureSteps(e.ctx, id))
+		rows := e.rows(id)
+		if len(rows) != 2 || templateCount(rows, tplB) != 0 {
+			t.Fatalf("Auftrag %s nach Planänderung: %v, erwartet nur A", id, rows)
+		}
+		missing, err := e.repo.MissingRequired(e.ctx, id)
+		e.must(err)
+		if strings.Contains(strings.Join(missing, ","), "Spannung") {
+			t.Fatalf("Auftrag %s verlangt die entfallene Checkliste: %v", id, missing)
+		}
+	}
+	e.fillAll(first)
+	_, err = e.svc.AddAction(e.ctx, first, "geprüft", e.user)
+	e.must(err)
+	e.must(e.svc.Complete(e.ctx, first, e.user, &CompleteTaskInput{NoPartsNeeded: true}))
+}
+
+// Vorlage löschen: offene, unberührte Aufträge (auch in Arbeit) verlieren deren Punkte ganz,
+// statt sie als scheinbare Zusatz-Checkliste zu behalten.
+func TestDeleteTemplateCleansOpenTasks(t *testing.T) {
+	e := newSyncEnv(t)
+	tplA, _ := e.list("Presse", "Öl")
+	tplB, _ := e.list("Kette", "Spannung")
+	_, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}, {TemplateID: tplB}})
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	e.must(e.svc.Accept(e.ctx, task, e.user))
+	e.must(e.repo.DeleteTemplate(e.ctx, tplB))
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	if rows := e.rows(task); len(rows) != 1 || rows[0].TemplateID != tplA {
+		t.Fatalf("nach Löschen der Vorlage: %v, erwartet nur A", rows)
+	}
+}
+
+// Die Sperre je Auftrag wirkt: Hält eine Transaktion LockTask, wartet EnsureSteps nachweislich
+// (wartende Advisory-Sperre mit genau diesem Schlüssel) und läuft nach dem Commit durch.
+func TestEnsureStepsWaitsForLock(t *testing.T) {
+	e := newSyncEnv(t)
+	tplA, _ := e.list("Presse", "Öl", "Filter")
+	_, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}})
+	holder, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer holder.Rollback(e.ctx)
+	e.must(LockTask(e.ctx, holder, task))
+
+	done := make(chan error, 1)
+	go func() { done <- e.repo.EnsureSteps(e.ctx, task) }()
+	waiting := false
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); {
+		select {
+		case err := <-done:
+			t.Fatalf("EnsureSteps lief trotz gehaltener Sperre durch: %v", err)
+		default:
+		}
+		var n int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM pg_locks l
+			WHERE l.locktype = 'advisory' AND NOT l.granted
+			  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
+			  AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended($1::text || $2::uuid::text, 0)`,
+			TaskLockPrefix, task).Scan(&n))
+		if n > 0 {
+			waiting = true
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !waiting {
+		t.Fatal("EnsureSteps wartet nicht auf die Sperre des Auftrags")
+	}
+	if n := len(e.rows(task)); n != 0 {
+		t.Fatalf("während der Sperre schon %d Punkte", n)
+	}
+	e.must(holder.Commit(e.ctx))
+	select {
+	case err := <-done:
+		e.must(err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("EnsureSteps nach dem Commit nicht fertig")
+	}
+	if n := len(e.rows(task)); n != 2 {
+		t.Fatalf("nach der Sperre %d Punkte, erwartet 2", n)
+	}
+}
+
+// Am Spiegel (nur lesen): Für einen erledigten und einen schon abgeglichenen Auftrag liefert
+// Service.Steps ohne Fehler – der Abgleich schreibt und sperrt nichts, wenn nichts zu tun ist.
+func TestEnsureStepsReadOnly(t *testing.T) {
+	e := newSyncEnv(t)
+	tplA, _ := e.list("Presse", "Öl")
+	tplZ, _ := e.list("Zusatz", "Notiz")
+	_, task := e.plan("Wartung", false, []PlanChecklistInput{{TemplateID: tplA}})
+	e.must(e.repo.EnsureSteps(e.ctx, task))
+	_, err := e.repo.AddTemplateSteps(e.ctx, task, tplZ)
+	e.must(err)
+	e.must(e.repo.EnsureSteps(e.ctx, task)) // abgeglichen, unberührt
+	var done string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO maintenance_tasks (plan_id, title, type, infrastructure_id, status, due_date, created_by)
+		SELECT plan_id, 'Erledigt', type, infrastructure_id, 'done', due_date, created_by FROM maintenance_tasks WHERE id=$1::uuid
+		RETURNING id::text`, task).Scan(&done))
+
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	cfg.ConnConfig.RuntimeParams["default_transaction_read_only"] = "on"
+	ro, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	t.Cleanup(ro.Close)
+	svc := NewService(NewRepository(ro))
+	for name, id := range map[string]string{"abgeglichen": task, "erledigt": done} {
+		steps, err := svc.Steps(e.ctx, id)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if name == "abgeglichen" && len(steps) != 2 {
+			t.Fatalf("%s: %d Punkte, erwartet 2", name, len(steps))
 		}
 	}
 }
