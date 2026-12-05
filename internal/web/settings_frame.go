@@ -17,11 +17,11 @@ import (
 // Abschnitte, Reiter UniFi/Omada/SNMP, navDefs).
 func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 	c := settingsCan{
-		ManageRoles:  h.canManageRoles(r), // Unterseiten Microsoft, Grafana, Netzlaufwerke (eigene Prüfung)
+		ManageRoles:  h.coreMay(r, permManageRoles), // Unterseiten Microsoft, Grafana, Netzlaufwerke (wie ihre Schreibwege)
 		CoreRoles:    h.coreMay(r, permManageRoles),
 		ManageUsers:  h.coreMay(r, permManageUsers),
 		ServerConfig: h.canServerConfig(r),
-		PKI:          h.canPKI(r),
+		PKI:          h.corePKI(r),
 		FieldSets:    h.canManageFieldSets(r),
 		Defaults:     h.canSetDefaults(r),
 		SetupEdit:    h.coreMay(r, permSetupEdit),

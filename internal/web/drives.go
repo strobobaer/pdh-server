@@ -600,7 +600,7 @@ type DrivesPageData struct {
 
 // DrivesPage: GET /core/settings/drives
 func (h *Handler) DrivesPage(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -674,7 +674,7 @@ func driveKeyFrom(name string) string {
 
 // DriveSaveWeb: POST /core/settings/drives – anlegen/aendern.
 func (h *Handler) DriveSaveWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -782,7 +782,7 @@ func (h *Handler) DriveSaveWeb(w http.ResponseWriter, r *http.Request) {
 
 // driveAction: POST /core/settings/drives/{id}/{mount|unmount|delete|test}
 func (h *Handler) DriveActionWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -834,7 +834,7 @@ func (h *Handler) DriveActionWeb(w http.ResponseWriter, r *http.Request) {
 
 // DriveSyncDocumentsWeb: POST /core/settings/drives/sync-documents
 func (h *Handler) DriveSyncDocumentsWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -853,7 +853,7 @@ type driveEntry struct {
 
 // DriveBrowseWeb: GET /core/settings/drives/{id}/browse?dir= – Ordnerinhalt (Fragment).
 func (h *Handler) DriveBrowseWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

@@ -274,7 +274,7 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.CanManageRoles { // Kachel-Karte „Verwaltung“ (klassisch)
 		data.CanCode = h.actorIsAdmin(r)
-		data.CanPKI = h.canPKI(r)
+		data.CanPKI = h.corePKI(r)
 		if data.CanCode {
 			data.AdminTools = enabledAdminTools()
 		}

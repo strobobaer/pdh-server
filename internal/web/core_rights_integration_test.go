@@ -274,47 +274,48 @@ type coreWrite struct {
 // Muster). Ein neuer Schreibweg unter /core/settings oder /admin/settings ohne Eintrag hier
 // oder in coreWriteOther lässt TestCoreWriteRoutesKeepChecks scheitern.
 var coreWriteRoutes = map[string]coreWrite{
-	"POST /core/settings":                   {permManageRoles, "", url.Values{"auto_check_enabled": {"on"}, "check_interval_hours": {"7"}}},
-	"POST /core/settings/due-dates":         {permManageRoles, "", url.Values{"due_days_fault": {"11"}, "due_days_ticket": {"11"}, "due_days_task": {"11"}, "due_days_maintenance": {"11"}}},
-	"POST /core/settings/infra-responsible": {permManageRoles, "", url.Values{"on": {"0"}}},
-	"POST /core/settings/completion":        {permManageRoles, "", url.Values{"departments": {"Testabteilung"}}},
-	"POST /core/settings/easy-mode":         {permManageRoles, "", url.Values{"enabled": {"on"}}},
-	"POST /core/settings/board-pick":        {permManageRoles, "", url.Values{"terminal_only": {"on"}}},
-	"POST /core/settings/push":              {permManageRoles, "", url.Values{"enabled": {"on"}}},
-	"POST /core/settings/check-update":      {permManageRoles, "", url.Values{}},
-	"POST /core/settings/install-update":    {permManageRoles, "", url.Values{"force": {"1"}}},
-	"POST /core/settings/nextcloud/check":   {permManageRoles, "", url.Values{}},
-	"POST /core/settings/nextcloud/update":  {permManageRoles, "", url.Values{"what": {"apps"}}},
-	"POST /core/settings/nextcloud/dir":     {permManageRoles, "", url.Values{"dir": {"/var/www/anders"}}},
-	"POST /admin/settings":                  {permManageRoles, "", url.Values{"idle_timeout_minutes": {"77"}, "override_timeout_minutes": {"7"}}},
-	"POST /core/settings/terminal":          {permManageUsers, "", url.Values{"idle_seconds": {"222"}}},
-	"POST /core/settings/defaults":          {permDefaults, "", url.Values{"what": {"nav"}, "action": {"reset"}}},
-	"POST /core/settings/setup-web":         {permSetupEdit, "", url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
-	"POST /core/settings/downtime-web":      {permDowntimeEdit, "", url.Values{"archive_days": {"33"}}},
-	"POST /core/settings/os-update/check":   {permOSUpdate, "", url.Values{}},
-	"POST /core/settings/os-update/install": {permOSUpdate, "", url.Values{}},
-	"POST /core/settings/os-update/config":  {permOSUpdate, "", url.Values{"with_pdh_update": {"on"}}},
-	"POST /work/{kind}/settings":            {permManageRoles, "/work/ticket/settings", url.Values{"due_days": {"12"}, "archive_days": {"13"}}}, // gleiche Fristen wie „Standard-Fälligkeiten“
+	"POST /core/settings":                           {permManageRoles, "", url.Values{"auto_check_enabled": {"on"}, "check_interval_hours": {"7"}}},
+	"POST /core/settings/due-dates":                 {permManageRoles, "", url.Values{"due_days_fault": {"11"}, "due_days_ticket": {"11"}, "due_days_task": {"11"}, "due_days_maintenance": {"11"}}},
+	"POST /core/settings/infra-responsible":         {permManageRoles, "", url.Values{"on": {"0"}}},
+	"POST /core/settings/completion":                {permManageRoles, "", url.Values{"departments": {"Testabteilung"}}},
+	"POST /core/settings/easy-mode":                 {permManageRoles, "", url.Values{"enabled": {"on"}}},
+	"POST /core/settings/board-pick":                {permManageRoles, "", url.Values{"terminal_only": {"on"}}},
+	"POST /core/settings/push":                      {permManageRoles, "", url.Values{"enabled": {"on"}}},
+	"POST /core/settings/check-update":              {permManageRoles, "", url.Values{}},
+	"POST /core/settings/install-update":            {permManageRoles, "", url.Values{"force": {"1"}}},
+	"POST /core/settings/nextcloud/check":           {permManageRoles, "", url.Values{}},
+	"POST /core/settings/nextcloud/update":          {permManageRoles, "", url.Values{"what": {"apps"}}},
+	"POST /core/settings/nextcloud/dir":             {permManageRoles, "", url.Values{"dir": {"/var/www/anders"}}},
+	"POST /admin/settings":                          {permManageRoles, "", url.Values{"idle_timeout_minutes": {"77"}, "override_timeout_minutes": {"7"}}},
+	"POST /core/settings/terminal":                  {permManageUsers, "", url.Values{"idle_seconds": {"222"}}},
+	"POST /core/settings/defaults":                  {permDefaults, "", url.Values{"what": {"nav"}, "action": {"reset"}}},
+	"POST /core/settings/setup-web":                 {permSetupEdit, "", url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
+	"POST /core/settings/downtime-web":              {permDowntimeEdit, "", url.Values{"archive_days": {"33"}}},
+	"POST /core/settings/os-update/check":           {permOSUpdate, "", url.Values{}},
+	"POST /core/settings/os-update/install":         {permOSUpdate, "", url.Values{}},
+	"POST /core/settings/os-update/config":          {permOSUpdate, "", url.Values{"with_pdh_update": {"on"}}},
+	"POST /core/settings/grafana":                   {permManageRoles, "/core/settings/grafana", url.Values{}},
+	"POST /core/settings/grafana/base":              {permManageRoles, "/core/settings/grafana/base", url.Values{}},
+	"POST /core/settings/grafana/adopt":             {permManageRoles, "/core/settings/grafana/adopt", url.Values{}},
+	"POST /core/settings/grafana/{id}":              {permManageRoles, "/core/settings/grafana/00000000-0000-7000-8000-000000000001", url.Values{}},
+	"POST /core/settings/grafana/{id}/{action}":     {permManageRoles, "/core/settings/grafana/00000000-0000-7000-8000-000000000001/on", url.Values{}},
+	"POST /core/settings/drives":                    {permManageRoles, "/core/settings/drives", url.Values{}},
+	"POST /core/settings/drives/sync-documents":     {permManageRoles, "/core/settings/drives/sync-documents", url.Values{}},
+	"POST /core/settings/drives/{id}/{action}":      {permManageRoles, "/core/settings/drives/00000000-0000-7000-8000-000000000001/on", url.Values{}},
+	"POST /core/settings/microsoft/sync":            {permManageRoles, "/core/settings/microsoft/sync", url.Values{}},
+	"POST /core/settings/microsoft/nextcloud":       {permManageRoles, "/core/settings/microsoft/nextcloud", url.Values{}},
+	"POST /core/settings/microsoft/nextcloud-login": {permManageRoles, "/core/settings/microsoft/nextcloud-login", url.Values{}},
+	"POST /core/settings/microsoft/assign":          {permManageRoles, "/core/settings/microsoft/assign", url.Values{}},
+	"POST /core/settings/microsoft/{id}/unassign":   {permManageRoles, "/core/settings/microsoft/00000000-0000-7000-8000-000000000001/unassign", url.Values{}},
+	"POST /core/settings/pki/issue":                 {permManageRoles, "/core/settings/pki/issue", url.Values{}},
+	"POST /core/settings/pki/self-service":          {permManageRoles, "/core/settings/pki/self-service", url.Values{}},
+	"POST /work/{kind}/settings":                    {permManageRoles, "/work/ticket/settings", url.Values{"due_days": {"12"}, "archive_days": {"13"}}}, // gleiche Fristen wie „Standard-Fälligkeiten“
 }
 
 // coreWriteOther: Schreibwege unter /core/settings/…, die kein Core-Abschnitt sind – eigene
-// Seiten mit eigener Prüfung (der Einstellbaum führt sie als Seiten, nicht über coreSectionsFor).
+// Seiten mit eigener Prüfung (Kiosk-Terminals: hmi.manage überall). Microsoft 365, Grafana,
+// Netzlaufwerke und Zertifikate stehen in coreWriteRoutes (Recht überall, 05.12.2026).
 var coreWriteOther = map[string]string{
-	"POST /core/settings/grafana":                      "Grafana & Statistik",
-	"POST /core/settings/grafana/base":                 "Grafana & Statistik",
-	"POST /core/settings/grafana/adopt":                "Grafana & Statistik",
-	"POST /core/settings/grafana/{id}":                 "Grafana & Statistik",
-	"POST /core/settings/grafana/{id}/{action}":        "Grafana & Statistik",
-	"POST /core/settings/drives":                       "Netzlaufwerke",
-	"POST /core/settings/drives/sync-documents":        "Netzlaufwerke",
-	"POST /core/settings/drives/{id}/{action}":         "Netzlaufwerke",
-	"POST /core/settings/microsoft/sync":               "Microsoft 365: Organisation",
-	"POST /core/settings/microsoft/nextcloud":          "Microsoft 365: Organisation",
-	"POST /core/settings/microsoft/nextcloud-login":    "Microsoft 365: Organisation",
-	"POST /core/settings/microsoft/assign":             "Microsoft 365: Organisation",
-	"POST /core/settings/microsoft/{id}/unassign":      "Microsoft 365: Organisation",
-	"POST /core/settings/pki/issue":                    "Zertifikate",
-	"POST /core/settings/pki/self-service":             "Zertifikate",
 	"POST /core/settings/kiosk-terminals":              "Kiosk-Terminals",
 	"POST /core/settings/kiosk-terminals/{tid}/delete": "Kiosk-Terminals",
 	"POST /core/settings/kiosk-terminals/{tid}/check":  "Kiosk-Terminals",
@@ -528,5 +529,41 @@ func TestCoreSectionsDeptScopeIntegration(t *testing.T) {
 	b.Page = "dashboard"
 	if hasAction(pageActions(&b).Band, "dash-standard") {
 		t.Error("Systembenutzer: „Als Standard für alle“")
+	}
+}
+
+// Microsoft 365, Grafana, Netzlaufwerke und Zertifikate: firmen- und serverweite Werte, deshalb
+// nur mit dem Recht ohne Abteilungsgrenze (Entscheidung des Anwenders 05.12.2026). Rolle mit
+// system.manage_roles nur in einer Abteilung: Seite weist ab, kein Blatt im Einstellbaum;
+// dieselbe Rolle mit dem Recht überall: Seite offen, Blatt da. Die Schreibwege prüft
+// TestCoreWriteRoutesKeepChecks.
+func TestCoreSubpagesDeptScopeIntegration(t *testing.T) {
+	e := newSREnv(t)
+	appSettingsKeep(e)
+	srv := coreServer(e)
+	inDept := e.user("csubd", coreRole(e, "csubdept", permManageRoles+"@"+e.dA), false)
+	everywhere := e.user("csuba", coreRole(e, "csuball", permManageRoles), false)
+	e.warm()
+	e.inRepoRoot()
+	for _, c := range []struct{ path, leaf string }{
+		{"/core/settings/microsoft", "page:microsoft"},
+		{"/core/settings/grafana", "page:grafana"},
+		{"/core/settings/drives", "page:drives"},
+		{"/core/settings/pki", "page:pki"},
+	} {
+		if w := coreSend(e, srv, "GET", c.path, inDept, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
+			t.Errorf("%s nur in Abteilung: HTTP %d %q statt Weiterleitung auf /", c.path, w.Code, w.Header().Get("Location"))
+		}
+		if w := coreSend(e, srv, "GET", c.path, everywhere, nil); w.Code != http.StatusOK {
+			t.Errorf("%s mit Recht überall: HTTP %d", c.path, w.Code)
+		}
+		for who, uid := range map[string]string{"in Abteilung": inDept, "überall": everywhere} {
+			r := coreReq(e, uid)
+			b := e.h.baseData(r, "dashboard", "Dashboard", "")
+			c2 := e.h.settingsCanFor(r, &b)
+			if got, want := settingsLeafVisible(c.leaf, c2), who == "überall"; got != want {
+				t.Errorf("%s %s: Blatt im Einstellbaum sichtbar %v, erwartet %v", c.leaf, who, got, want)
+			}
+		}
 	}
 }

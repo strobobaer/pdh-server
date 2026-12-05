@@ -57,6 +57,12 @@ type PKIPageData struct {
 	ServerHint               string // Hinweis bei „Server (Nextcloud)“ (Let's Encrypt)
 }
 
+// corePKI: Seite „Zertifikate“ der Core-Einstellungen und ihre Schreibwege – firmenweit, deshalb
+// nur mit dem Recht ohne Abteilungsgrenze (Entscheidung des Anwenders 05.12.2026, wie coreMay).
+func (h *Handler) corePKI(r *http.Request) bool {
+	return h.coreMay(r, "pki.manage") || h.coreMay(r, permManageRoles)
+}
+
 func (h *Handler) canPKI(r *http.Request) bool {
 	return h.hasPerm(r, "pki.manage") || h.canManageRoles(r)
 }
@@ -139,7 +145,7 @@ func pkiBack(w http.ResponseWriter, r *http.Request, base, newID, msg string, er
 
 // PKIPage: GET /core/settings/pki
 func (h *Handler) PKIPage(w http.ResponseWriter, r *http.Request) {
-	if !h.canPKI(r) {
+	if !h.corePKI(r) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -169,7 +175,7 @@ var pkiDaysRe = regexp.MustCompile(`^[0-9]{1,4}$`)
 
 // PKIIssueWeb: POST /core/settings/pki/issue (kind=client|device|server)
 func (h *Handler) PKIIssueWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canPKI(r) {
+	if !h.corePKI(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -235,7 +241,7 @@ func (h *Handler) pkiIssueAndStore(ctx context.Context, req pkiRequest, actorID 
 
 // PKISelfServiceWeb: POST /core/settings/pki/self-service (on=1|0)
 func (h *Handler) PKISelfServiceWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canPKI(r) {
+	if !h.corePKI(r) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -347,7 +353,7 @@ func (h *Handler) CertificateFileWeb(w http.ResponseWriter, r *http.Request) {
 		}
 		pkiDownload(w, pkiFileName(cn, "-fullchain.pem"), "application/x-pem-file", append([]byte(certPEM), ca.CertPEM...))
 	case "key.pem":
-		if kind != "server" || !h.canPKI(r) {
+		if kind != "server" || !h.corePKI(r) {
 			http.Error(w, "nur für Server-Zertifikate", http.StatusForbidden)
 			return
 		}
