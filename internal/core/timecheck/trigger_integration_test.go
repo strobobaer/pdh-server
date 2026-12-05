@@ -1,0 +1,288 @@
+//go:build integration
+
+package timecheck
+
+import (
+	"context"
+	"errors"
+	"os"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"pdh/pkg/database"
+)
+
+type env struct {
+	t    *testing.T
+	ctx  context.Context
+	pool *pgxpool.Pool
+	sfx  string
+	loc  *time.Location
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	dsn := os.Getenv("PDH_TEST_DSN")
+	if dsn == "" {
+		t.Skip("PDH_TEST_DSN nicht gesetzt")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := database.RunMigrations(ctx, pool, "../../../migrations"); err != nil {
+		t.Fatal(err)
+	}
+	loc, err := time.LoadLocation("Europe/Berlin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &env{t: t, ctx: ctx, pool: pool, sfx: strings.ReplaceAll(time.Now().Format("150405.000000"), ".", ""), loc: loc}
+}
+
+func (e *env) must(err error) {
+	e.t.Helper()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+func (e *env) user(name string) string {
+	e.t.Helper()
+	var uid string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role, department, phone, is_system_user)
+		VALUES ($1::text, $1::text || '@x', 'x', 'T', 'U', 'viewer', '', '', false) RETURNING id::text`, name+e.sfx).Scan(&uid))
+	e.t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+		_, _ = e.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = $1::uuid`, uid)
+		_, _ = e.pool.Exec(bg, `DELETE FROM work_sessions WHERE user_id = $1::uuid`, uid)
+		_, _ = e.pool.Exec(bg, `DELETE FROM users WHERE id = $1::uuid`, uid)
+	})
+	return uid
+}
+
+// day: Uhrzeit h:m an dem Tag vor offset Tagen, in Ortszeit.
+func (e *env) day(offset, h, m int) time.Time {
+	n := time.Now().In(e.loc).AddDate(0, 0, -offset)
+	return time.Date(n.Year(), n.Month(), n.Day(), h, m, 0, 0, e.loc)
+}
+
+// add legt eine Buchung an; ended darf nil sein (laufend).
+func (e *env) add(uid string, started time.Time, ended *time.Time) error {
+	_, err := e.pool.Exec(e.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+		VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, 0)`, uid, started, ended)
+	return err
+}
+
+func tp(t time.Time) *time.Time { return &t }
+
+func refusal(t *testing.T, err error) *database.Refusal {
+	t.Helper()
+	var rf *database.Refusal
+	if err == nil || !errors.As(database.Refused(err), &rf) {
+		t.Fatalf("erwartet eine Ablehnung (Refusal), bekommen: %v", err)
+	}
+	return rf
+}
+
+func TestTriggerEndBeforeStart(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-eb")
+	s := time.Now().Add(-2 * time.Hour)
+	rf := refusal(t, e.add(u, s, tp(s.Add(-time.Hour))))
+	if rf.Msg != "Das Ende liegt vor dem Beginn." {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+}
+
+func TestTriggerFuture(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-fu")
+	rf := refusal(t, e.add(u, time.Now().Add(6*time.Minute), nil))
+	if rf.Msg != "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen." {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	s := time.Now().Add(-time.Hour)
+	if err := e.add(u, s, tp(time.Now().Add(4*time.Minute))); err != nil {
+		t.Errorf("Ende in 4 Minuten muss angenommen werden: %v", err)
+	}
+}
+
+func TestTriggerOverlap(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-ov")
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+	rf := refusal(t, e.add(u, e.day(1, 10, 30), tp(e.day(1, 11, 30))))
+	if !strings.HasPrefix(rf.Msg, "Die Zeit überschneidet sich mit einer anderen Buchung derselben Person von ") || !strings.Contains(rf.Msg, "10:00") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	if err := e.add(u, e.day(1, 11, 0), tp(e.day(1, 12, 0))); err != nil {
+		t.Errorf("11:00-12:00 (halboffen) muss angenommen werden: %v", err)
+	}
+	if err := e.add(u, e.day(1, 9, 0), tp(e.day(1, 10, 0))); err != nil {
+		t.Errorf("09:00-10:00 muss angenommen werden: %v", err)
+	}
+}
+
+func TestTriggerRunningOccupies(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-run")
+	e.must(e.add(u, e.day(1, 8, 0), nil))
+	now := time.Now()
+	rf := refusal(t, e.add(u, now.Add(-time.Hour), tp(now.Add(-30*time.Minute))))
+	if !strings.Contains(rf.Msg, "laufenden Zeit derselben Person seit") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	if err := e.add(u, e.day(1, 7, 0), tp(e.day(1, 8, 0))); err != nil {
+		t.Errorf("gestern 07:00-08:00 muss angenommen werden: %v", err)
+	}
+	refusal(t, e.add(u, now.Add(-10*time.Minute), nil))
+}
+
+func TestTriggerWorkSession(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-ws")
+	now := time.Now()
+	var sid string
+	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO work_sessions (user_id, ref_type, ref_id, started_at)
+		VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2) RETURNING id::text`, u, now.Add(-time.Hour)).Scan(&sid))
+	rf := refusal(t, e.add(u, now.Add(-30*time.Minute), tp(now)))
+	if !strings.Contains(rf.Msg, "laufenden Arbeit am Terminal seit") {
+		t.Errorf("Text: %q", rf.Msg)
+	}
+	// vergessen: älter als 18 Stunden belegt nichts
+	_, err := e.pool.Exec(e.ctx, `UPDATE work_sessions SET started_at = $2 WHERE id = $1::uuid`, sid, now.Add(-19*time.Hour))
+	e.must(err)
+	if err := e.add(u, now.Add(-30*time.Minute), tp(now)); err != nil {
+		t.Errorf("vergessene Arbeit darf nichts belegen: %v", err)
+	}
+	// beendete Arbeit belegt nichts
+	_, err = e.pool.Exec(e.ctx, `UPDATE work_sessions SET started_at = $2, ended_at = $3 WHERE id = $1::uuid`, sid, now.Add(-3*time.Hour), now.Add(-2*time.Hour))
+	e.must(err)
+	if err := e.add(u, now.Add(-170*time.Minute), tp(now.Add(-125*time.Minute))); err != nil {
+		t.Errorf("beendete Arbeit darf nichts belegen: %v", err)
+	}
+}
+
+func TestTriggerOtherPersonFree(t *testing.T) {
+	e := newEnv(t)
+	a, b := e.user("zt-pa"), e.user("zt-pb")
+	e.must(e.add(a, e.day(1, 10, 0), tp(e.day(1, 11, 0))))
+	if err := e.add(b, e.day(1, 10, 0), tp(e.day(1, 11, 0))); err != nil {
+		t.Errorf("andere Person muss frei sein: %v", err)
+	}
+}
+
+func TestTriggerLegacyRowUntouched(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-lg")
+	e.must(e.add(u, e.day(2, 9, 0), tp(e.day(2, 10, 0)))) // Platzhalter, damit der Test nicht leer startet
+	_, err := e.pool.Exec(e.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`)
+	e.must(err)
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+	})
+	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))  // A
+	e.must(e.add(u, e.day(1, 10, 30), tp(e.day(1, 11, 30)))) // B überschneidet A
+	e.must(e.add(u, e.day(1, 15, 0), tp(e.day(1, 14, 0))))  // C Ende vor Beginn
+	_, err = e.pool.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+	e.must(err)
+
+	for _, set := range []string{
+		`description = 'x'`,
+		`activity_id = NULL`,
+		`infrastructure_id = NULL`,
+		`started_at = started_at`,
+	} {
+		_, err := e.pool.Exec(e.ctx, `UPDATE time_entries SET `+set+` WHERE user_id = $1::uuid AND started_at >= $2`, u, e.day(1, 0, 0))
+		if err != nil {
+			t.Errorf("Altzeilen: %s muss gehen: %v", set, err)
+		}
+	}
+	_, err = e.pool.Exec(e.ctx, `UPDATE time_entries SET ended_at = ended_at + interval '1 minute'
+		WHERE user_id = $1::uuid AND started_at = $2`, u, e.day(1, 10, 30))
+	refusal(t, err)
+}
+
+func TestTriggerOvernightText(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-on")
+	start := e.day(1, 22, 0)
+	e.must(e.add(u, start, tp(start.Add(4*time.Hour))))
+	rf := refusal(t, e.add(u, e.day(1, 23, 0), tp(e.day(1, 23, 30))))
+	re := regexp.MustCompile(`von (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 22:00 bis (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 02:00`)
+	if !re.MatchString(rf.Msg) {
+		t.Errorf("Text nennt nicht beide Tage: %q", rf.Msg)
+	}
+}
+
+func TestTriggerSerializesPerPerson(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-se")
+	ins := func(tx pgx.Tx, from, to time.Time) error {
+		_, err := tx.Exec(e.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+			VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, 0)`, u, from, to)
+		return err
+	}
+	tx1, err := e.pool.Begin(e.ctx)
+	e.must(err)
+	defer tx1.Rollback(e.ctx)
+	e.must(ins(tx1, e.day(1, 10, 0), e.day(1, 11, 0)))
+
+	var wg sync.WaitGroup
+	var err2 error
+	started := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		tx2, err := e.pool.Begin(e.ctx)
+		if err != nil {
+			err2 = err
+			return
+		}
+		defer tx2.Rollback(e.ctx)
+		close(started)
+		if err2 = ins(tx2, e.day(1, 10, 30), e.day(1, 11, 30)); err2 != nil {
+			return
+		}
+		err2 = tx2.Commit(e.ctx)
+	}()
+	<-started
+	time.Sleep(400 * time.Millisecond) // tx2 wartet auf die Sperre der Person
+	e.must(tx1.Commit(e.ctx))
+	wg.Wait()
+	refusal(t, err2)
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM time_entries WHERE user_id = $1::uuid`, u).Scan(&n))
+	if n != 1 {
+		t.Errorf("genau eine Zeile erwartet, %d", n)
+	}
+}
+
+func TestTimeAdminPermission(t *testing.T) {
+	e := newEnv(t)
+	var cat string
+	e.must(e.pool.QueryRow(e.ctx, `SELECT category FROM permissions WHERE key = 'timetracking.admin'`).Scan(&cat))
+	if cat != "Zeiterfassung" {
+		t.Errorf("Kategorie: %q", cat)
+	}
+	var manage, admin bool
+	e.must(e.pool.QueryRow(e.ctx, `SELECT
+		EXISTS (SELECT 1 FROM role_permissions rp JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id
+		         WHERE r.key = 'admin' AND p.key = 'system.manage_roles' AND rp.department_id IS NULL),
+		EXISTS (SELECT 1 FROM role_permissions rp JOIN roles r ON r.id = rp.role_id JOIN permissions p ON p.id = rp.permission_id
+		         WHERE r.key = 'admin' AND p.key = 'timetracking.admin' AND rp.department_id IS NULL)`).Scan(&manage, &admin))
+	if manage && !admin {
+		t.Error("Rolle admin hat system.manage_roles überall, aber nicht timetracking.admin")
+	}
+}
