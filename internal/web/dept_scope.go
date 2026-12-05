@@ -124,6 +124,10 @@ func sightLockCond(s *deptScope, alias string, n int) (string, []any) {
 	return sightCondTable(&deptScope{All: true, Blocked: s.Blocked, Broken: s.Broken}, scopeTable{}, false, alias, n)
 }
 
+// sightCondTable baut die Regel. Achtung: infraRecordsCTE (infra_records.go) setzt sie für den
+// Reiter „Vorgänge“ je Anlage vorab nach – vis = sightInfraCond (Abteilung, Mitglied, Sperre),
+// unlocked = sightLockCond, Beteiligte über scopePeople. Wer hier etwas ändert, muss dort
+// nachziehen; TestInfraRecordsMatchAllowedIDs vergleicht beide Wege an denselben Daten.
 func sightCondTable(s *deptScope, st scopeTable, exempt bool, alias string, n int) (string, []any) {
 	var args []any
 	ph := func(v any) int {
@@ -321,6 +325,22 @@ func (h *Handler) scopeAllowedIDs(r *http.Request, refType string) *idSight {
 	return h.allowedIDsFor(r.Context(), h.requestScope(r), refType)
 }
 
+// allowedIDsQuery: Abfrage für allowedIDsFor; list = sie liefert die sichtbaren Kennungen, sonst
+// die gesperrten. "" = keine Einschränkung. Bei All ohne Ladefehler besteht sightCond nur aus dem
+// Sperrteil „infrastructure_id IS NULL OR infrastructure_id <> ALL(gesperrt)“; seine Verneinung
+// ist genau „infrastructure_id = ANY(gesperrt)“ – so geschrieben, kann PostgreSQL den Index auf
+// infrastructure_id nehmen statt die ganze Tabelle zu lesen (TestAllowedIDsDenyFormsAgree).
+func allowedIDsQuery(st scopeTable, s *deptScope, refType string) (string, []any, bool) {
+	cond, args := sightCond(s, refType, "r", 0)
+	if cond == "" {
+		return "", nil, false
+	}
+	if !s.All || s.Broken {
+		return `SELECT r.id::text FROM ` + st.table + ` r WHERE ` + cond, args, true
+	}
+	return `SELECT r.id::text FROM ` + st.table + ` r WHERE r.infrastructure_id = ANY($1::uuid[])`, []any{s.Blocked}, false
+}
+
 // allowedIDsFor: mit Abteilungsgrenze (oder bei Ladefehler der Sperre) die sichtbaren
 // Kennungen, sonst nur die gesperrten. Fehler: nichts sichtbar.
 func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType string) *idSight {
@@ -328,14 +348,9 @@ func (h *Handler) allowedIDsFor(ctx context.Context, s *deptScope, refType strin
 	if s == nil || !ok {
 		return nil
 	}
-	cond, args := sightCond(s, refType, "r", 0)
-	if cond == "" {
+	q, args, list := allowedIDsQuery(st, s, refType)
+	if q == "" {
 		return nil
-	}
-	list := !s.All || s.Broken
-	q := `SELECT r.id::text FROM ` + st.table + ` r WHERE ` + cond
-	if !list {
-		q = `SELECT r.id::text FROM ` + st.table + ` r WHERE NOT COALESCE((` + cond + `), false)`
 	}
 	none := &idSight{allow: map[string]bool{}}
 	rows, err := h.db.Query(ctx, q, args...)

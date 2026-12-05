@@ -81,9 +81,9 @@ type timeFilter struct {
 	infraIDs, deptIDs                                  []string
 
 	uid     string
-	viewAll bool     // Zeiten aller überall
-	deps    []string // Zeiten aller in diesen Abteilungen (samt Unterabteilungen)
-	subs    []string // Unterstellte
+	viewAll bool       // Zeiten aller überall
+	deps    []string   // Zeiten aller in diesen Abteilungen (samt Unterabteilungen)
+	subs    []string   // Unterstellte
 	sight   *deptScope // Bau-Sperre (nil = keine): fremde Buchungen an gesperrten Anlagen ausgeblendet
 }
 

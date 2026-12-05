@@ -32,6 +32,9 @@ const (
 	constructionLoadTimeout = 5 * time.Second
 )
 
+// constructionNoCacheOnce: Warnung „Zwischenspeicher fehlt“ nur einmal je Prozess.
+var constructionNoCacheOnce sync.Once
+
 // constructionExempt: Datensatz-Typen, die der Sperre nicht folgen (Schlüssel wie in
 // scopeTables); Wert = Grund. Sie folgen nur ihren eigenen Rechten samt Abteilung. Eine
 // Liste für Listen, Datensatz-Rechte und Wächter. esppdh_device steht bewusst nicht darin.
@@ -147,7 +150,11 @@ func (h *Handler) constructionSnap(ctx context.Context) (*constructionSnapshot, 
 	c := h.construction
 	if c == nil && h.db != nil {
 		// ohne Zwischenspeicher (Handler ohne NewHandler, z. B. in Tests): jedes Mal frisch
-		// laden; ein Fehler sperrt wie sonst auch
+		// laden; ein Fehler sperrt wie sonst auch. Im Betrieb wäre das ein Verdrahtungsfehler
+		// (jede Prüfung eine Abfrage) – deshalb einmal je Prozess eine Warnung.
+		constructionNoCacheOnce.Do(func() {
+			log.Warn().Msg("anlagen im bau: Zwischenspeicher fehlt – der Stand wird bei jeder Prüfung neu geladen")
+		})
 		return h.loadConstructionSnapshot(ctx)
 	}
 	if c == nil || c.load == nil {

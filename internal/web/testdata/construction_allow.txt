@@ -1,25 +1,71 @@
-# Ausnahmen von der zentralen Sichtregel (sightSQL/sightCond) – TestSightSQLEverywhere.
-# Format: „datei.go  Grund“ (Muster wie terminal_*.go erlaubt). Jede Datei hier fragt
-# infrastructure_department ab, ohne die Bau-Sperre über sightSQL/sightCond zu nehmen.
-# Neue Einträge nur mit Grund; B2 = kommt mit Paket B2 des Projektmodus.
+# Ausnahmen von der zentralen Sichtregel (Abteilung und Bau-Sperre) – TestSightSQLEverywhere.
+# Eintragen muss sich jede Datei in internal/web (ohne _test.go), die infrastructure_department
+# abfragt oder eine Vorgangstabelle mit Anlage (scopeTables ohne constructionExempt) liest und
+# dabei weder sightSQL, sightCond, sightInfraCond, sightLockCond, idSight, scopeAllowedIDs noch
+# recordInScope… benutzt. Veraltete Einträge und Einträge ohne Datei sind Fehler.
+#
+# Format: datei.go<TAB>Ziel<TAB>Grund (Muster wie terminal_*.go erlaubt)
+# Ziel:   „Aufgabe N“    = wird in Aufgabe N des Plans umgestellt bzw. geklärt
+#         „B2“           = kommt mit Paket B2 des Projektmodus
+#         „kein Vorgang“ = zeigt selbst keine Vorgänge an und darf bleiben
+# Aufgabe 12 prüft, dass danach nur „B2“ und „kein Vorgang“ übrig sind.
 
-app_assets.go  App: B2 (Abteilung über deptList, Bau-Sperre folgt)
-app_scan.go  App: B2 (Abteilung über deptList; Vorgangsliste schon mit sightSQL)
-movement_ref.go  Lager: B2
-stock_scope.go  Lager: B2
-stock_movements_list.go  Lager: B2
-material_book.go  Lager: B2
-parts.go  Lager: B2
-mcp_io.go  Messwerte, KI-Zugang, Abgleich: B2
-mcp_syncmap.go  Messwerte, KI-Zugang, Abgleich: B2
-sync_mapentries.go  Messwerte, KI-Zugang, Abgleich: B2
-terminal_*.go  Terminals, Leitstand: B2
-leitstand_boards.go  Terminals, Leitstand: B2
-it_perm.go  IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026; Anlage nur über constructionInfraLabel
-perm_gate.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-view_rights.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-zeit_ziele.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-infra_web.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-infra_obligation_sight.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-handler.go  Abteilung eines einzelnen Datensatzes – Sperre über recordPermFor bzw. Middleware
-construction_sight.go  Stand der Anlagen im Bau selbst (Quelle der Sperre)
+# Aufgabe 4: Datensatz-Rechte und Pfad-Sperren
+perm_gate.go	Aufgabe 4	Abteilung eines einzelnen Datensatzes für recordPermFor und die Middleware
+view_rights.go	Aufgabe 4	Listenfilter hinter viewFilter/viewSplit, Zeile 174
+handler.go	Aufgabe 4	Bearbeiten/Löschen einer fremden Zeitbuchung nach Kennung (timeEntryDepts, deleteTimeEntry) prüft die Bau-Sperre noch nicht
+completion.go	Aufgabe 4	Fertigstellen-Assistent liest einen Vorgang nach Kennung (Pflicht Ursache, Beteiligung) hinter recordPermFor
+esppdh_flash.go	Aufgabe 4	Firmware eines Geräts nach Kennung hinter esppdhRecordAction (hasPermRec)
+
+# Aufgabe 6: Bäume und Anlagen-Auswahl
+infra_web.go	Aufgabe 6	Abteilung einer Anlage im Bearbeiten-Formular
+
+# Aufgabe 7: Prüfpflichten, Kalender, Planer, Widgets
+infra_obligation_sight.go	Aufgabe 7	Sicht der Prüfpflichten über die Abteilung der Anlage
+dashboard_widgets_calendar.go	Aufgabe 7	Wartungstermine (maintenance_plans) im Kalender-Widget
+
+# Aufgabe 11: Benachrichtigungen nur an Mitglieder
+microsoft_calendar.go	Aufgabe 11	Outlook-Abgleich exportiert zugewiesene Vorgänge
+broker.go	Aufgabe 11	Empfänger der Broker-Meldung zu einer neuen Aufgabe
+maintenance_notify.go	Aufgabe 11	Empfänger und Titel der Wartungs-Erinnerung
+maintenance_protocol.go	Aufgabe 11	Empfänger und Inhalt des Wartungsprotokolls per Mail
+pdh_system.go	Aufgabe 11	Empfänger von PDH-System-Nachrichten zu einer Aufgabe
+push.go	Aufgabe 11	Push-Nachrichten mit Titel und Anlage von Störungen und Tickets
+record_created.go	Aufgabe 11	Anlegen-Hinweis an Ersteller, Zuständige und Broker (Titel, Anlage)
+
+# Aufgabe 12: Abdeckung aller Wege
+user_detail.go	Aufgabe 12	offene Vorgänge einer Person auf der Benutzerseite
+record_links.go	Aufgabe 12	verknüpfte Vorgänge auf der Detailseite eines Vorgangs
+partners.go	Aufgabe 12	offene Störungen je Anlage eines Partners und Vorgänge mit Partner
+suggest.go	Aufgabe 12	Textvorschläge aus Titeln, Beschreibungen und Ursachen aller Vorgänge
+setup_report.go	Aufgabe 12	Rüstzeit-Auswertung
+easy_mode.go	Aufgabe 12	letzte Störungen und Tickets an den Anlagen des Easy-Modus
+costcenters_web.go	Aufgabe 12	Zahl offener Tickets und Störungen je Kostenstelle
+energy_thresholds.go	Aufgabe 12	Schlagwörter aller Tickets als Vorschläge (auch von Tickets an Anlagen im Bau)
+infra_esppdh.go	Aufgabe 12	ESPPDH-Geräte der Anlage samt Unteranlagen (eine Unteranlage kann im Bau sein)
+
+# B2: kommt mit Paket B2 des Projektmodus
+app_assets.go	B2	App: Anlagenliste, Abteilung über deptList
+app_work_actions.go	B2	App: Aufgabe nach Kennung übernehmen
+movement_ref.go	B2	Lager: Vorgang einer Lagerbewegung
+stock_scope.go	B2	Lager: Abteilung der Lagerorte und Anlagen
+stock_movements_list.go	B2	Lager: Lagerbewegungen
+material_book.go	B2	Lager: Material buchen
+parts.go	B2	Lager: Ersatzteile
+mcp_io.go	B2	KI-Zugang: Import/Export-Zuordnungen
+mcp_syncmap.go	B2	KI-Zugang: Vorschlag für die Zuordnungsliste
+sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
+terminal_*.go	B2	Terminals: Abteilung, Vorgänge und Kennzahlen am Terminal
+leitstand_boards.go	B2	Leitstand: Tafeln mit Vorgängen
+global_dashboard_actions.go	B2	Leitstand: Zustand eines Vorgangs nach Kennung
+plant_watch.go	B2	Anlagenwächter: offene Störungen und Wartungen je Anlage
+setup_easy.go	B2	Rüsttasten: Störung einer Rüstzeit bzw. offene Störung der Anlage
+
+# kein Vorgang: zeigt selbst keine Vorgänge an
+construction_sight.go	kein Vorgang	Stand der Anlagen im Bau selbst (Quelle der Sperre)
+it_perm.go	kein Vorgang	IT-Geräte und Messstellen: sichtbar mit Fachrecht – Entscheidung des Anwenders 05.12.2026
+esppdh_store.go	kein Vorgang	Speicherschicht; die Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec(esppdhRef)
+esppdh_fw.go	kein Vorgang	Freigabe-Ticket nach Schlagwort und Nutzung eines Netzes durch Geräte (nur Kennung bzw. ja/nein)
+network.go	kein Vorgang	Seite Netzwerk: ob ein Netz von ESPPDH-Geräten genutzt wird, Kennung des Freigabe-Tickets
+energy_alarms.go	kein Vorgang	Hintergrundlauf: ist das eigene Alarm-Ticket noch offen
+sync_ops.go	kein Vorgang	Abgleich-Protokoll: Verweis auf die Anlage eines Stillstands (nur Kennung)

@@ -184,7 +184,6 @@ func TestSightSQLLists(t *testing.T) {
 	}
 
 	// vor dem Einschalten: niemand verliert etwas (Rechte überall = keine Einschränkung)
-	ticketsBefore, faultsBefore := statTickets(outsider), statFaults(outsider)
 	for _, r := range recs {
 		if s := h.scopeAllowedIDs(req(outsider, roleAll), r.ref); !s.OK(r.sub) || !s.OK(r.norm) {
 			t.Fatalf("%s vor dem Projektmodus nicht sichtbar", r.ref)
@@ -216,16 +215,15 @@ func TestSightSQLLists(t *testing.T) {
 			t.Errorf("recordLockedBySight %s an normaler Anlage", r.ref)
 		}
 	}
-	if got := statTickets(outsider); got != ticketsBefore-1 {
-		t.Errorf("Kennzahl Tickets: %d, vorher %d", got, ticketsBefore)
-	}
-	if got := statFaults(outsider); got != faultsBefore-1 {
-		t.Errorf("Kennzahl Störungen: %d, vorher %d", got, faultsBefore)
-	}
-	// dieselbe Zahl wie per SQL ohne die Anlagen im Bau
+	// Kennzahlen: dieselbe Zahl wie per SQL ohne die Anlagen im Bau (kein Vergleich mit dem Stand
+	// vorher – parallel laufende Tests ändern die Gesamtzahl)
 	if want := count(`SELECT COUNT(*) FROM tickets WHERE status IN ('open','in_progress','pending') AND archived_at IS NULL
 		AND (infrastructure_id IS NULL OR infrastructure_id NOT IN (SELECT infrastructure_id FROM infrastructure_construction))`); statTickets(outsider) != want {
 		t.Errorf("Kennzahl Tickets %d, erwartet %d", statTickets(outsider), want)
+	}
+	if want := count(`SELECT COUNT(*) FROM faults WHERE status IN ('detected','analyzing','in_progress','pending') AND archived_at IS NULL
+		AND (infrastructure_id IS NULL OR infrastructure_id NOT IN (SELECT infrastructure_id FROM infrastructure_construction))`); statFaults(outsider) != want {
+		t.Errorf("Kennzahl Störungen %d, erwartet %d", statFaults(outsider), want)
 	}
 	// IT-Gerät und Messstelle: ausgenommen; ESPPDH-Gerät: gesperrt
 	if s := h.scopeAllowedIDs(req(outsider, roleAll), "it_asset"); !s.OK(itAsset) {
