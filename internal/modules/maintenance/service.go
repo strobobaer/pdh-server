@@ -241,9 +241,9 @@ func (s *Service) NextTermForTask(ctx context.Context, taskID string) *NextTerm 
 
 // ── Schritte ─────────────────────────────────────────────────
 
-// Steps: Schritte eines Auftrags (bei offenen Plan-Auftraegen zuerst aufbauen).
+// Steps: Schritte eines Auftrags (bei offenen Plan-Auftraegen zuerst mit dem Plan abgleichen).
 func (s *Service) Steps(ctx context.Context, taskID string) ([]*TaskStep, error) {
-	if _, err := s.repo.BuildSteps(ctx, taskID, true); err != nil {
+	if err := s.repo.EnsureSteps(ctx, taskID); err != nil {
 		return nil, err
 	}
 	return s.repo.Steps(ctx, taskID)
@@ -277,7 +277,7 @@ func (s *Service) Complete(ctx context.Context, taskID, userID string, in *Compl
 	if !t.IsOpen() {
 		return inputErr("Der Auftrag ist bereits abgeschlossen")
 	}
-	if _, err := s.repo.BuildSteps(ctx, taskID, false); err != nil {
+	if err := s.repo.EnsureSteps(ctx, taskID); err != nil {
 		return err
 	}
 	missing, err := s.repo.MissingRequired(ctx, taskID)

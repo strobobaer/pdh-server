@@ -724,7 +724,7 @@ func (h *Handler) completionChecklistDone(ctx context.Context, taskID string) er
 	if h.maint == nil {
 		return nil
 	}
-	if _, err := h.maint.Repo().BuildSteps(ctx, taskID, false); err != nil {
+	if err := h.maint.Repo().EnsureSteps(ctx, taskID); err != nil {
 		return err
 	}
 	missing, err := h.maint.Repo().MissingRequired(ctx, taskID)

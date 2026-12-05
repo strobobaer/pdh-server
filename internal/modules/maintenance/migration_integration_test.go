@@ -170,10 +170,14 @@ func TestMigration101WithOldData(t *testing.T) {
 	if hist != 1 {
 		t.Fatalf("Verlauf vereinheitlicht: %d", hist)
 	}
-	// offener Auftrag: heute faellig → nur „immer“ (Keilriemen erst in 80 Tagen wieder)
-	n, err := repo.BuildSteps(ctx, open, false)
+	// offener Auftrag: heute faellig → nur „immer“ (Keilriemen erst in 80 Tagen wieder).
+	// Der Abgleich braucht die eindeutigen Indizes der Punkte – bis dahin weiter migrieren.
+	copyMigrations(t, dir, migNumber(t, "maintenance_steps_stable"))
+	must(database.RunMigrations(ctx, pool, dir))
+	must(repo.EnsureSteps(ctx, open))
+	openSteps, err := repo.Steps(ctx, open)
 	must(err)
-	if n != 2 {
+	if n := len(openSteps); n != 2 {
 		t.Fatalf("offener Auftrag: %d Schritte, erwartet 2 (Keilriemen nicht fällig)", n)
 	}
 }

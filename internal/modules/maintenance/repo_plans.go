@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -289,15 +290,49 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 			}
 		}
 	}
-	if err := r.SetPlanChecklists(ctx, id, in.Checklists); err != nil {
+	// Checklisten setzen und die noch unberuehrten Punkte des offenen Auftrags in derselben
+	// Transaktion abgleichen (unter der Sperre des Auftrags: erst Auftrag, dann Punkte)
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
 		return err
 	}
-	// noch unberuehrte Schritte des offenen Auftrags an die neuen Checklisten anpassen
-	var taskID string
-	if r.db.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status='open' LIMIT 1`, id).Scan(&taskID) == nil {
-		_, err = r.BuildSteps(ctx, taskID, true)
+	defer tx.Rollback(ctx)
+	var taskID, untouched string
+	if err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status='open' LIMIT 1`, id).Scan(&taskID); ignoreNoRows(err) != nil {
+		return err
 	}
-	return err
+	if taskID != "" {
+		if err := LockTask(ctx, tx, taskID); err != nil {
+			return err
+		}
+		// nach der Sperre die Auftragszeile halten (wie EnsureStepsTx): ein gleichzeitiges Löschen
+		// des Auftrags wartet, statt mit den gleich entfernten Punkten zu verklemmen
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT true FROM maintenance_tasks WHERE id=$1::uuid FOR KEY SHARE`, taskID).Scan(&exists); ignoreNoRows(err) != nil {
+			return err
+		}
+		if !exists {
+			taskID = ""
+		}
+	}
+	if taskID != "" {
+		touched, err := stepsTouchedTx(ctx, tx, taskID)
+		if err != nil {
+			return err
+		}
+		if !touched {
+			untouched = taskID
+		}
+	}
+	if err := setPlanChecklistsTx(ctx, tx, id, in.Checklists, untouched); err != nil {
+		return err
+	}
+	if taskID != "" {
+		if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 // SetPlanActive: Plan aktivieren/deaktivieren. Beim Deaktivieren wird der
@@ -360,7 +395,12 @@ func (r *Repository) DuplicatePlan(ctx context.Context, id, userID string) (stri
 
 // PlanChecklists: Checklisten eines Plans mit Takt und „wieder faellig ab“.
 func (r *Repository) PlanChecklists(ctx context.Context, planID string) ([]*PlanChecklist, error) {
-	rows, err := r.db.Query(ctx, `SELECT pc.id::text, pc.plan_id::text, pc.template_id::text, t.name, pc.sort_order,
+	return planChecklists(ctx, r.db, planID)
+}
+
+// planChecklists: wie PlanChecklists, gelesen über q (Pool oder Transaktion).
+func planChecklists(ctx context.Context, q rowsQuerier, planID string) ([]*PlanChecklist, error) {
+	rows, err := q.Query(ctx, `SELECT pc.id::text, pc.plan_id::text, pc.template_id::text, t.name, pc.sort_order,
 			pc.rhythm_unit, pc.rhythm_count, pc.last_done_at,
 			(SELECT COUNT(*) FROM maintenance_checklist_template_items i WHERE i.template_id = t.id AND i.active),
 			COALESCE(pc.infrastructure_id::text,''), COALESCE(inf.name,'')
@@ -396,6 +436,17 @@ func (r *Repository) SetPlanChecklists(ctx context.Context, planID string, list 
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := setPlanChecklistsTx(ctx, tx, planID, list, ""); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// setPlanChecklistsTx: SetPlanChecklists in der Transaktion des Aufrufers. untouchedTask: offener,
+// gesperrter (LockTask) und noch unberührter Auftrag des Plans – seine Punkte an entfallenden
+// Plan-Checklisten werden vorher entfernt. Sonst blieben sie nach dem Löschen der Plan-Checkliste
+// (plan_checklist_id ON DELETE SET NULL) als scheinbare Zusatz-Checkliste stehen.
+func setPlanChecklistsTx(ctx context.Context, tx pgx.Tx, planID string, list []PlanChecklistInput, untouchedTask string) error {
 	keep := []string{}
 	seen := map[string]bool{}
 	for i, c := range list {
@@ -416,9 +467,15 @@ func (r *Repository) SetPlanChecklists(ctx context.Context, planID string, list 
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
-		AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2))`, planID, keep); err != nil {
-		return err
+	if untouchedTask != "" {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps s WHERE s.task_id=$3::uuid `+untouchedStep+`
+			AND s.plan_checklist_id IN (
+				SELECT id FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
+				AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2)))`, planID, keep, untouchedTask); err != nil {
+			return err
+		}
 	}
-	return tx.Commit(ctx)
+	_, err := tx.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
+		AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2))`, planID, keep)
+	return err
 }

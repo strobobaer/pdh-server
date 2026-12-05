@@ -181,8 +181,9 @@ func (r *Repository) ReorderTemplateItems(ctx context.Context, templateID string
 
 // dueChecklists: Plan-Checklisten, die zum Faelligkeitstag des Auftrags dran
 // sind – Takt „immer“ oder seit der letzten Erledigung abgelaufen.
-func (r *Repository) dueChecklists(ctx context.Context, planID string, due time.Time) ([]*PlanChecklist, error) {
-	all, err := r.PlanChecklists(ctx, planID)
+// q ist die Transaktion des Abgleichs (sieht dort eben geänderte Plan-Checklisten).
+func dueChecklists(ctx context.Context, q rowsQuerier, planID string, due time.Time) ([]*PlanChecklist, error) {
+	all, err := planChecklists(ctx, q, planID)
 	if err != nil {
 		return nil, err
 	}
@@ -196,89 +197,47 @@ func (r *Repository) dueChecklists(ctx context.Context, planID string, due time.
 	return out, nil
 }
 
-// stepsTouched: am Auftrag wurde schon etwas erfasst (Wert, Haken oder Foto).
-func (r *Repository) stepsTouched(ctx context.Context, taskID string) bool {
-	var touched bool
-	_ = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id=$1::uuid
-			AND (s.done OR s.value <> '' OR EXISTS (SELECT 1 FROM attachments a WHERE a.ref_type=$2 AND a.ref_id=s.id)))`,
-		taskID, RefChecklistResultImage).Scan(&touched)
-	return touched
-}
-
-// BuildSteps stellt die Schritte eines offenen Plan-Auftrags aus den faelligen
-// Checklisten zusammen. Solange noch nichts erfasst ist, wird neu aufgebaut
-// (Aenderungen am Plan wirken sofort); danach bleibt die Liste stabil.
-// force=false baut nur, wenn noch gar keine Schritte vorhanden sind.
-func (r *Repository) BuildSteps(ctx context.Context, taskID string, force bool) (int, error) {
-	var planID *string
-	var due time.Time
-	var status string
-	if err := r.db.QueryRow(ctx, `SELECT plan_id::text, due_date, status::text FROM maintenance_tasks WHERE id=$1::uuid`, taskID).
-		Scan(&planID, &due, &status); err != nil {
-		return 0, err
-	}
-	if planID == nil || status == string(TaskDone) || status == string(TaskSkipped) {
-		return 0, nil
-	}
-	var existing int
-	_ = r.db.QueryRow(ctx, `SELECT COUNT(*) FROM maintenance_task_steps WHERE task_id=$1::uuid`, taskID).Scan(&existing)
-	if (existing > 0 && !force) || r.stepsTouched(ctx, taskID) {
-		return existing, nil
-	}
-	lists, err := r.dueChecklists(ctx, *planID, due)
-	if err != nil {
-		return 0, err
-	}
+// AddTemplateSteps haengt die Punkte einer Checkliste an einen Auftrag an
+// (z. B. Auftrag ohne Plan, oder zusaetzliche Liste vor Ort). Unter LockTask:
+// Zwei gleichzeitige Aufrufe ergeben die Liste genau einmal, der zweite meldet
+// „schon am Auftrag“ (nie die Verletzung des eindeutigen Index).
+func (r *Repository) AddTemplateSteps(ctx context.Context, taskID, templateID string) (int, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps WHERE task_id=$1::uuid`, taskID); err != nil {
+	if err := LockTask(ctx, tx, taskID); err != nil {
 		return 0, err
 	}
-	for k, c := range lists {
-		// jede Checkliste in ihrem eigenen Tausenderblock (Reihenfolge wie am Plan)
-		// Rundgang: jede Station merkt sich ihre Anlage (Name als Momentaufnahme)
-		if _, err := tx.Exec(ctx, `INSERT INTO maintenance_task_steps (task_id, plan_checklist_id, template_id, template_item_id,
-				checklist_name, station_infra_id, station_name, sort_order, label, description, item_type, required, unit,
-				target_value, min_value, max_value)
-			SELECT $1::uuid, $2::uuid, t.id, i.id, t.name, $5::uuid, $6, $3 + ROW_NUMBER() OVER (ORDER BY i.sort_order, i.label),
-				i.label, i.description, CASE WHEN i.item_type IN ('checkbox','number','text') THEN i.item_type ELSE 'checkbox' END,
-				i.required, i.unit, i.target_value, i.min_value, i.max_value
-			FROM maintenance_checklist_template_items i JOIN maintenance_checklist_templates t ON t.id = i.template_id
-			WHERE i.template_id = $4::uuid AND i.active`, taskID, c.ID, (k+1)*1000, c.TemplateID,
-			nullID(&c.InfrastructureID), c.InfraName); err != nil {
-			return 0, err
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return 0, err
-	}
-	var count int
-	_ = r.db.QueryRow(ctx, `SELECT COUNT(*) FROM maintenance_task_steps WHERE task_id=$1::uuid`, taskID).Scan(&count)
-	return count, nil
-}
-
-// AddTemplateSteps haengt die Punkte einer Checkliste an einen Auftrag an
-// (z. B. Auftrag ohne Plan, oder zusaetzliche Liste vor Ort).
-func (r *Repository) AddTemplateSteps(ctx context.Context, taskID, templateID string) (int, error) {
 	var already bool
-	_ = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE task_id=$1::uuid AND template_id=$2::uuid)`, taskID, templateID).Scan(&already)
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM maintenance_task_steps WHERE task_id=$1::uuid AND template_id=$2::uuid)`,
+		taskID, templateID).Scan(&already); err != nil {
+		return 0, err
+	}
 	if already {
 		return 0, inputErr("Diese Checkliste ist schon am Auftrag")
 	}
 	var base int
-	_ = r.db.QueryRow(ctx, `SELECT COALESCE(MAX(sort_order),0) FROM maintenance_task_steps WHERE task_id=$1::uuid`, taskID).Scan(&base)
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(MAX(sort_order),0) FROM maintenance_task_steps WHERE task_id=$1::uuid`, taskID).Scan(&base); err != nil {
+		return 0, err
+	}
 	base = (base/1000 + 1) * 1000
-	tag, err := r.db.Exec(ctx, `INSERT INTO maintenance_task_steps (task_id, template_id, template_item_id, checklist_name, sort_order,
+	tag, err := tx.Exec(ctx, `INSERT INTO maintenance_task_steps (task_id, template_id, template_item_id, checklist_name, sort_order,
 			label, description, item_type, required, unit, target_value, min_value, max_value)
 		SELECT $1::uuid, t.id, i.id, t.name, $2 + ROW_NUMBER() OVER (ORDER BY i.sort_order, i.label),
 			i.label, i.description, CASE WHEN i.item_type IN ('checkbox','number','text') THEN i.item_type ELSE 'checkbox' END,
 			i.required, i.unit, i.target_value, i.min_value, i.max_value
 		FROM maintenance_checklist_template_items i JOIN maintenance_checklist_templates t ON t.id = i.template_id
-		WHERE i.template_id = $3::uuid AND i.active AND t.active`, taskID, base, templateID)
+		WHERE i.template_id = $3::uuid AND i.active AND t.active
+		ON CONFLICT (task_id, template_id, template_item_id)
+			WHERE plan_checklist_id IS NULL AND template_id IS NOT NULL AND template_item_id IS NOT NULL
+			  AND station_infra_id IS NULL AND station_name = ''
+		DO NOTHING`, taskID, base, templateID)
 	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(ctx); err != nil {
 		return 0, err
 	}
 	return int(tag.RowsAffected()), nil
