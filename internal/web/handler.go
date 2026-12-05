@@ -3673,7 +3673,7 @@ type UsersPageData struct {
 	RoleFilters     []RoleFilter // Rollen-Knöpfe, automatisch aus den vorhandenen Rollen
 	ShowInactive    bool         // ?inactive=1
 	InactiveUsers   int
-	Error           string // ?err= – z. B. nach dem Speichern an einer Person, die nicht mehr unterstellt ist
+	Note            string // ?note= – feste Meldung aus userNotes, z. B. nach dem Speichern an einer Person, die nicht mehr unterstellt ist
 }
 
 // RoleFilter: ein Rollen-Knopf über der Benutzerliste.
@@ -3808,8 +3808,8 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		subordinateSet[id] = true
 	}
 	// Ohne Unterstellte gibt es nichts zu sehen – außer der Meldung, warum zuletzt nichts gespeichert wurde.
-	errMsg := strings.TrimSpace(r.URL.Query().Get("err"))
-	if !canFullyManage && len(subordinateSet) == 0 && errMsg == "" {
+	note := userNote(h.requestLang(r), r.URL.Query().Get("note"))
+	if !canFullyManage && len(subordinateSet) == 0 && note == "" {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -3833,7 +3833,7 @@ func (h *Handler) Users(w http.ResponseWriter, r *http.Request) {
 		CanPromoteAdmin: h.actorIsAdmin(r) && h.rbac.Outranks(actorRoleKey, "admin"),
 		ScopedToOwnTeam: !canFullyManage,
 		ManagerOptions:  h.userOptions(ctx),
-		Error:           errMsg,
+		Note:            note,
 	}
 
 	roles, _ := h.rbac.ListRoles(ctx)

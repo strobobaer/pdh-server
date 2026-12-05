@@ -158,7 +158,7 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := UserDetailData{
 		BaseData: h.baseData(r, "users", strings.TrimSpace(u.FirstName+" "+u.LastName), "Team"),
-		Tab:      q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"),
+		Tab:      q.Get("tab"), Message: q.Get("msg"), Error: q.Get("err"), // msg/err: freier Text (Bestand)
 		User:   h.userView(r, u, h.roleLabelMap(ctx), userNames, map[string]bool{}),
 		IsSelf: self, HasPassword: self && u.PasswordHash != "", CanEditMaster: editMaster, CanAccount: manage,
 		CanSetPIN:      h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))),
@@ -173,6 +173,9 @@ func (h *Handler) UserDetailPage(w http.ResponseWriter, r *http.Request) {
 		NextcloudAdmin: h.userNextcloudAdmin(ctx, id), CanNextcloudAdmin: h.actorIsAdmin(r),
 		CanNextcloudPW: u.NextcloudUserID != "" && h.canManageUsers(r) && (self || h.outranksRole(r, string(u.Role))) && nextcloud.UserClientFromEnv().Enabled(),
 		CreatedAt:      u.CreatedAt.Local().Format("02.01.2006"),
+	}
+	if n := userNote(h.requestLang(r), q.Get("note")); n != "" { // feste Meldung, z. B. nach masterRefused
+		d.Error = n
 	}
 	if h.db != nil {
 		d.PasswordHint = h.passwordHint(r, false, false)
@@ -424,12 +427,12 @@ func optDate(v string) (interface{}, error) {
 // masterRefused: Rücksprung, wenn die Stammdaten einer Person nicht (mehr) geändert werden dürfen – nicht
 // auf den Reiter Stammdaten (der gäbe nur 403), sondern auf ihre Seite, wenn man sie noch sieht, sonst zur
 // Benutzerliste; beide zeigen die Meldung.
-func (h *Handler) masterRefused(w http.ResponseWriter, r *http.Request, id, role string, err error) {
+func (h *Handler) masterRefused(w http.ResponseWriter, r *http.Request, id, role, note string) {
 	if view, _, _, _ := h.userAccess(r, id, role); view {
-		userRedirect(w, r, id, "overview", "", err)
+		http.Redirect(w, r, "/users/"+id+"?tab=overview&note="+url.QueryEscape(note), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/users?err="+url.QueryEscape(err.Error()), http.StatusSeeOther)
+	http.Redirect(w, r, "/users?note="+url.QueryEscape(note), http.StatusSeeOther)
 }
 
 // UserMasterSaveWeb speichert die Stammdaten. Vorgesetzte ohne Verwaltungsrecht an diesem Konto
@@ -444,8 +447,7 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	_, editMaster, manage, _ := h.userAccess(r, id, string(u.Role))
 	if !editMaster {
-		h.masterRefused(w, r, id, string(u.Role), errors.New(tr(h.requestLang(r),
-			"Die Stammdaten dieser Person darfst du nicht ändern, etwa weil sie dir nicht mehr unterstellt ist. Es wurde nichts gespeichert.")))
+		h.masterRefused(w, r, id, string(u.Role), noteNoMaster)
 		return
 	}
 	if err := r.ParseMultipartForm(1 << 20); err != nil && !errors.Is(err, http.ErrNotMultipart) {
@@ -456,8 +458,8 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if !manage {
 		old := h.loadUserMaster(ctx, id)
 		if err := h.saveTeamProfile(r, u); err != nil {
-			if teamGone(err) { // beim Speichern nicht mehr unterstellt oder Konto weg
-				h.masterRefused(w, r, id, string(u.Role), err)
+			if note := teamNote(err); note != "" { // beim Speichern nicht mehr unterstellt oder Konto weg
+				h.masterRefused(w, r, id, string(u.Role), note)
 				return
 			}
 			userRedirect(w, r, id, "master", "", err)

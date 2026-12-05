@@ -131,6 +131,9 @@ func TestTeamDenied(t *testing.T) {
 // Die Meldung nennt das Feld in der Sprache der Person: jede Beschriftung steht in allen Katalogen.
 func TestTeamLabelsTranslated(t *testing.T) {
 	labels := []string{"Terminal", "Leitstand"}
+	for _, n := range userNotes {
+		labels = append(labels, n)
+	}
 	for _, f := range teamLockedFields(&users.User{}, userMaster{}, false) {
 		labels = append(labels, f.label)
 	}

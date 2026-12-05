@@ -139,6 +139,9 @@ func refused(w *httptest.ResponseRecorder) string {
 		return w.Body.String()
 	}
 	u, _ := url.Parse(w.Header().Get("Location"))
+	if n := u.Query().Get("note"); n != "" { // feste Meldung (masterRefused)
+		return n
+	}
 	return u.Query().Get("err")
 }
 
@@ -532,11 +535,11 @@ func TestUserTeamChecksWhileSaving(t *testing.T) {
 	}
 	u := load()
 	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.emp, e.foreign)
-	if err := save(u); err == nil || teamStatus(err) != http.StatusForbidden || !teamGone(err) {
+	if err := save(u); err == nil || teamStatus(err) != http.StatusForbidden || teamNote(err) != noteTeamMoved {
 		t.Errorf("nicht mehr unterstellt: %v", err)
 	}
 	e.exec(`UPDATE users SET manager_id = $2::uuid, active = false WHERE id = $1::uuid`, e.emp, e.lead)
-	if err := save(u); err == nil || !teamGone(err) {
+	if err := save(u); err == nil || teamNote(err) != noteAccountGone {
 		t.Errorf("deaktiviertes Konto gespeichert: %v", err)
 	}
 	if got := e.id(`SELECT first_name FROM users WHERE id = $1::uuid`, e.emp); got != "Vor" {
@@ -635,24 +638,30 @@ func TestUserTeamGoneRedirect(t *testing.T) {
 	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.emp, e.foreign)
 	w := master(e.lead, e.emp)
 	loc, body := follow(e.lead, w)
-	if w.Code != http.StatusSeeOther || !strings.HasPrefix(loc, "/users?err=") || !strings.Contains(body, msg) {
+	if w.Code != http.StatusSeeOther || loc != "/users?note="+noteNoMaster || !strings.Contains(body, msg) {
 		t.Errorf("Liste: %d %s, Meldung da = %v", w.Code, loc, strings.Contains(body, msg))
 	}
 	// … und ganz ohne Unterstellte: die Liste zeigt nur die Meldung, ohne Meldung geht es zur Startseite
 	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.high, e.foreign)
 	w = master(e.lead, e.emp)
 	loc, body = follow(e.lead, w)
-	if !strings.HasPrefix(loc, "/users?err=") || !strings.Contains(body, msg) || strings.Contains(body, e.emp) {
+	if loc != "/users?note="+noteNoMaster || !strings.Contains(body, msg) || strings.Contains(body, e.emp) {
 		t.Errorf("leere Liste: %s, Meldung da = %v", loc, strings.Contains(body, msg))
 	}
-	if w := e.as(e.lead, "GET", "/users", nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
-		t.Errorf("ohne Meldung: %d %s", w.Code, w.Header().Get("Location"))
+	// ohne oder mit unbekanntem Kennzeichen und mit freiem Text: keine Meldung, ohne Unterstellte zur Startseite
+	for _, q := range []string{"", "?note=gibtsnicht", "?err=Bitte+Kennwort+an+x@y+senden", "?note=Bitte+Kennwort+senden"} {
+		if w := e.as(e.lead, "GET", "/users"+q, nil); w.Code != http.StatusFound || w.Header().Get("Location") != "/" {
+			t.Errorf("%q: %d %s", q, w.Code, w.Header().Get("Location"))
+		}
+	}
+	if w := e.as(e.mgr, "GET", "/users?err=Bitte+Kennwort+senden&note=gibtsnicht", nil); w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Bitte Kennwort") || strings.Contains(w.Body.String(), "rec-msg err") {
+		t.Errorf("freier Text in der Liste: %d", w.Code)
 	}
 	// Verwalter mit niedrigerem Rang sieht die Person weiter: auf ihre Seite, Reiter Übersicht
 	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.chief, e.foreign)
 	w = master(e.mgr, e.chief)
 	loc, body = follow(e.mgr, w)
-	if !strings.HasPrefix(loc, "/users/"+e.chief+"?tab=overview&err=") || !strings.Contains(body, msg) {
+	if loc != "/users/"+e.chief+"?tab=overview&note="+noteNoMaster || !strings.Contains(body, msg) {
 		t.Errorf("Seite der Person: %s, Meldung da = %v", loc, strings.Contains(body, msg))
 	}
 	if got := e.id(`SELECT concat_ws('|', (SELECT first_name FROM users WHERE id = $1::uuid), (SELECT first_name FROM users WHERE id = $2::uuid))`, e.emp, e.chief); got != "Vor|Vor" {
