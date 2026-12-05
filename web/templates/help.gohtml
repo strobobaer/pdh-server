@@ -2410,6 +2410,13 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <h3><i class="ti ti-adjustments-cog"></i> Server-Einstellungen im Betrieb</h3>
   <p>Unter <b>Navigation → Server-Einstellungen</b> (nur Administratoren) stehen alle Werte, die früher von Hand in der <code>.env</code> gepflegt wurden – in Reitern: Server, Datenbank, Sicherheit, E-Mail, Copilot, Übersetzung, Microsoft 365, Nextcloud, Störungen, Cloudflare-Tunnel, Protokoll, Updates &amp; Sicherung. Dazu kommen eigene Reiter wie Erscheinungsbild, Passwörter, VPN, <b>UniFi</b> (nur mit dem Recht „Namen im Haus eintragen (UniFi)“), <b>Omada</b> (nur mit dem Recht „Omada-Controller anbinden“), <b>ESPPDH</b> (eigene Mess- und Zählgeräte, <a href="#esppdh">mehr</a>) und Ausfallschutz.</p>
   <p>In der neuen Oberfläche sind die Reiter Einträge im Einstellbaum links (<a href="#admin">so geht's</a>).</p>
+  <div class="hb-howto"><b><i class="ti ti-adjustments-cog"></i> So geht's (neue Oberfläche)</b>
+    <ol class="hb-steps">
+      <li>Bereich <b>Verwaltung</b> öffnen. Links steht der <b>Einstellbaum</b>.</li>
+      <li>Eine Gruppe aufklappen und den Eintrag wählen, z. B. <b>Mail &amp; Benachrichtigungen › E-Mail</b>. Die Seite zeigt nur diesen einen Reiter – eine Reiterleiste gibt es dort nicht mehr.</li>
+      <li>Werte ändern und <b>Speichern</b> (zurzeit im Formular unten, später auch oben im Menüband). Du bleibst danach beim selben Eintrag.</li>
+      <li>Ein Hinweis „wirkt erst nach einem Neustart“ bleibt oben auf der Seite stehen, bis das PDH neu gestartet ist. <b>Server neu starten</b> und <b>Protokoll ansehen</b> gehören ins Menüband; bis dahin erreichst du das Protokoll unter <code>/admin/server-config/logs</code>.</li>
+    </ol></div>
   <p><b>Gespeichert wird in der Datenbank</b> – Passwörter, Schlüssel und Tokens verschlüsselt. In der <code>.env</code> bleiben nur der <b>Datenbank-Zugang</b> und der Schlüssel <code>PDH_SETTINGS_KEY</code>, ohne die das PDH die Datenbank nicht erreichen bzw. die Geheimnisse nicht entschlüsseln kann. <b>Diese Datei deshalb unbedingt mitsichern</b> – eine Datenbank-Sicherung allein genügt für die verschlüsselten Werte nicht.</p>
   <div class="hb-howto"><b><i class="ti ti-database-import"></i> Übernahme einer bestehenden .env</b>
     Beim Start überträgt das PDH alle Werte der <code>.env</code>, die noch nicht in der Datenbank stehen, automatisch dorthin und kommentiert sie in der Datei aus (daneben liegt eine Sicherungskopie <code>.env.bak-…</code>, die die alten Werte im Klartext enthält – nach Prüfung löschen). Trägt jemand später wieder einen Wert in die <code>.env</code> ein, zeigt die Seite einen Hinweis mit <b>jetzt übernehmen</b>. Werte, die Docker (<code>.env.docker</code>) oder systemd von außen setzen, haben Vorrang, bis du sie übernimmst (siehe unten).</div>
@@ -4202,7 +4209,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <div class="hb-howto"><b><i class="ti ti-player-play"></i> So schaltest du den Ausfallschutz ein</b>
     <ol class="hb-steps">
       <li>Unter <b>Core-Einstellungen → Netzlaufwerke</b> eine Freigabe mit der Rolle <b>Datensicherung</b> anlegen – am besten auf einem anderen Gerät als dem Server.</li>
-      <li><b>Server-Einstellungen → Ausfallschutz</b> öffnen, das Laufwerk wählen, <b>eingeschaltet</b> wählen und speichern.</li>
+      <li><b>Server-Einstellungen → Ausfallschutz</b> öffnen (neue Oberfläche: Einstellbaum › Server › Ausfallschutz), das Laufwerk wählen, <b>eingeschaltet</b> wählen und speichern.</li>
       <li>Beim ersten Einschalten startet die Datenbank einmal neu – das PDH ist wenige Sekunden nicht erreichbar.</li>
       <li>Nach wenigen Minuten zeigt der Reiter die erste Übertragung und die erste Grundsicherung.</li>
     </ol></div>
@@ -4240,6 +4247,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
 
 <section class="hb-ch" id="spiegelbetrieb" data-title="Ausfallschutz mit zwei Servern" data-pages="server-config">
   <h2><i class="ti ti-server-2"></i> Ausfallschutz mit zwei Servern</h2>
+  <p>Die Einstellungen dazu findest du unter <b>Server-Einstellungen → Ausfallschutz</b> (neue Oberfläche: Einstellbaum › Server › Ausfallschutz).</p>
   <p>Ein zweiter Server und ein <b>Zeuge</b> beobachten sich gegenseitig. Der Dienst <code>pdh-ha</code> läuft auf jedem Server und prüft über das LAN und über WireGuard, ob der andere noch da ist. Der Zeuge ist ein kleiner dritter Teilnehmer ohne Daten – er hilft nur bei der Entscheidung, wer aktiv ist.</p>
   <div class="hb-howto"><b><i class="ti ti-eye"></i> Was wirklich passiert – und was nur gemeldet wird</b>
     <ul>

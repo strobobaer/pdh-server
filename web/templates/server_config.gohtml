@@ -28,13 +28,13 @@
 </style>
 
 <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap">
-  {{template "icon-button" (dict "Action" "back" "Href" "/core/settings")}}
+  {{if not .NewFrame}}{{template "icon-button" (dict "Action" "back" "Href" "/core/settings")}}{{end}}
   <div style="flex:1;min-width:220px">
-    <h1 style="font-size:18px;font-weight:600">Server-Einstellungen</h1>
+    {{if not .NewFrame}}<h1 style="font-size:18px;font-weight:600">Server-Einstellungen</h1>{{end}}
     <p style="font-size:12px;color:var(--muted);margin-top:2px">Gespeichert in der <b>Datenbank</b> (Geheimnisse verschlüsselt). Nur Datenbank-Zugang und Schlüssel stehen in <code>{{.EnvFile}}</code>.{{if .ImportedAt}} · {{.ImportedCount}} Wert(e) am {{.ImportedAt}} aus der <code>.env</code> übernommen.{{end}}</p>
     {{template "origin_hint" .Origin}}
   </div>
-  {{if .CanRestart}}
+  {{if and .CanRestart (not .NewFrame)}}
   <form method="post" action="/admin/server-config/restart" onsubmit="return confirm('PDH jetzt neu starten? Alle Benutzer sind für einige Sekunden getrennt; laufende Eingaben gehen nicht verloren, wenn sie gespeichert sind.')">
     <button class="btn {{if .RestartPending}}btn-primary{{end}}" type="submit"><i class="ti ti-refresh"></i> Server neu starten</button>
   </form>
@@ -55,7 +55,7 @@
   <form method="post" action="/admin/server-config/takeover" onsubmit="return confirm('Alle {{.TakeOverTotal}} Werte aus .env.docker verschlüsselt in die Datenbank übernehmen? Sie gelten danach aus der Datenbank und sind hier bearbeitbar.')"><input type="hidden" name="group" value="all"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> Alle in die Datenbank übernehmen</button></form>
 </div>{{end}}
 
-<div class="rec-tabs" role="tablist">
+{{if not .NewFrame}}<div class="rec-tabs" role="tablist">
   {{range .Groups}}<a class="rec-tab" data-tab="{{.Key}}" href="?tab={{.Key}}"><i class="ti {{.Icon}}"></i> {{.Label}}{{if .Test}}<span class="sc-dot {{if .Test.OK}}ok{{else}}bad{{end}}" title="letzter Test {{if .Test.OK}}erfolgreich{{else}}fehlgeschlagen{{end}} ({{.Test.At}})"></span>{{else if .TakeOver}}<span class="sc-dot" style="background:var(--amber,#f59e0b)" title="Werte in .env.docker"></span>{{end}}</a>{{end}}
   <a class="rec-tab" data-tab="branding" href="?tab=branding"><i class="ti ti-palette"></i> Erscheinungsbild</a>
   <a class="rec-tab" data-tab="passwords" href="?tab=passwords"><i class="ti ti-password"></i> Passwörter</a>
@@ -66,10 +66,10 @@
   <a class="rec-tab" data-tab="esppdh" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH</a>
   <a class="rec-tab" data-tab="dr" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz</a>
   {{if .CanLogs}}<a class="rec-tab" href="/admin/server-config/logs" style="margin-left:auto"><i class="ti ti-file-analytics"></i> Protokoll ansehen</a>{{end}}
-</div>
+</div>{{end}}
 
 {{range .Groups}}{{$g := .}}
-<div class="rec-pane" data-pane="{{.Key}}">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab .Key)}} active{{end}}" data-pane="{{.Key}}">
 {{if .TakeOver}}<div class="sc-env warn"><i class="ti ti-database-import" style="font-size:18px"></i>
   <div style="flex:1;min-width:240px">Aus <code>.env.docker</code>: {{range $i, $k := .TakeOver}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}}. Übernehmen speichert die Werte verschlüsselt in der Datenbank; ab dann gelten sie von dort und lassen sich hier ändern.</div>
   <form method="post" action="/admin/server-config/takeover"><input type="hidden" name="group" value="{{.Key}}"><button class="btn btn-primary" type="submit"><i class="ti ti-database-import"></i> In die Datenbank übernehmen</button></form>
@@ -207,7 +207,7 @@
 {{end}}
 
 <!-- ── Passwoerter: Richtlinie und Wechselzwang (password_policy.go) ── -->
-<div class="rec-pane" data-pane="passwords">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "passwords")}} active{{end}}" data-pane="passwords">
 {{with .Policy}}
 <form class="card" method="post" action="/admin/server-config/password-policy" autocomplete="off">
   <div class="card-title"><span><i class="ti ti-password"></i> Passwort-Richtlinie</span><span class="sc-sub">gilt sofort für jedes neue Passwort – Anmeldeseite, „Passwort vergessen“, Mein Konto und Benutzerstamm</span></div>
@@ -239,37 +239,37 @@
 </div>
 
 <!-- ── VPN ins Maschinennetz: WireGuard auf dem Host (vpn.go, widgets/vpn.gohtml) ── -->
-<div class="rec-pane" data-pane="vpn">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "vpn")}} active{{end}}" data-pane="vpn">
 {{template "vpn-admin" .VPN}}
 </div>
 
 <!-- ── UniFi: Anbindung an die UDM Pro für die Namen im Haus (certs_lan.go, widgets/unifi.gohtml) ── -->
-{{if .Unifi.Can}}<div class="rec-pane" data-pane="unifi">
+{{if .Unifi.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "unifi")}} active{{end}}" data-pane="unifi">
 {{template "unifi-panel" .Unifi}}
 </div>{{end}}
 
 <!-- ── Omada: Anbindung an den Omada-Controller für den Netz-Abgleich (omada_web.go, widgets/omada.gohtml) ── -->
-{{if .Omada.Can}}<div class="rec-pane" data-pane="omada">
+{{if .Omada.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "omada")}} active{{end}}" data-pane="omada">
 {{template "omada-panel" .Omada}}
 </div>{{end}}
 
 <!-- ── SNMP: Zugangsprofile für den Netz-Abgleich (snmp_web.go, widgets/snmp.gohtml) ── -->
-{{if .SNMP.Can}}<div class="rec-pane" data-pane="snmp">
+{{if .SNMP.Can}}<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "snmp")}} active{{end}}" data-pane="snmp">
 {{template "snmp-panel" .SNMP}}
 </div>{{end}}
 
 <!-- ── ESPPDH: Compiler-Umgebung (ESPHome), Schalter und Zustand (esppdh_settings.go, widgets/esppdh_settings.gohtml) ── -->
-<div class="rec-pane" data-pane="esppdh">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "esppdh")}} active{{end}}" data-pane="esppdh">
 {{if eq .Tab "esppdh"}}{{template "esppdh-panel" .ESPPDH}}{{else}}<div class="card"><a class="btn" href="?tab=esppdh"><i class="ti ti-cpu"></i> ESPPDH laden</a></div>{{end}}
 </div>
 
 <!-- ── Ausfallschutz: Sicherung aufs Netzlaufwerk (dr.go, widgets/dr.gohtml) ── -->
-<div class="rec-pane" data-pane="dr">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "dr")}} active{{end}}" data-pane="dr">
 {{if eq .Tab "dr"}}{{template "dr-admin" .DR}}{{else}}<div class="card"><a class="btn" href="?tab=dr"><i class="ti ti-shield-check"></i> Ausfallschutz laden</a></div>{{end}}
 </div>
 
 <!-- ── Erscheinungsbild (Logos) ── -->
-<div class="rec-pane" data-pane="branding">
+<div class="rec-pane{{if and $.NewFrame (eq $.ActiveTab "branding")}} active{{end}}" data-pane="branding">
 <style>
 .br-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .br-slot{border:1px solid var(--border);border-radius:10px;padding:12px}
