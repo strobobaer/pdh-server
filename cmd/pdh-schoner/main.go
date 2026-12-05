@@ -35,6 +35,9 @@ func setDPIAware() {
 func main() {
 	setDPIAware()
 	rest, small, limit := laborFlags(os.Args[1:])
+	if d := laborRetry(os.Args[1:]); d > 0 {
+		retryEvery = d // nur im Laborbau
+	}
 	m, hwnd := parseArgs(rest)
 	switch m {
 	case modeShow:

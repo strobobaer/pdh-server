@@ -71,7 +71,32 @@ func parseOrigin(raw string, allowHTTP bool) (*url.URL, error) {
 	if u.Host == "" || u.Hostname() == "" || !asciiHost(u.Host) || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("ungültige Adresse")
 	}
+	if h := u.Hostname(); net.ParseIP(h) == nil && !dnsName(h) {
+		return nil, errors.New("ungültiger Hostname")
+	}
 	return u, nil
+}
+
+// dnsName (N2): ein Hostname als echter DNS-Name – Teile aus Buchstaben, Ziffern, "-" und "_" (Windows-Namen), je
+// 1 bis 63 Zeichen, "-" nicht am Rand eines Teils; kein leerer Teil, also kein führender, doppelter oder
+// abschließender Punkt (in der Ausnahmeliste der Netzschranke hieße ".firma.de" „alle Unterdomänen“); kein "*";
+// höchstens 253 Zeichen.
+func dnsName(h string) bool {
+	if h == "" || len(h) > 253 {
+		return false
+	}
+	for _, l := range strings.Split(h, ".") {
+		if l == "" || len(l) > 63 || l[0] == '-' || l[len(l)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(l); i++ {
+			c := l[i]
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // hostKey: kleingeschriebener Host mit Port; der Standardport des Schemas entfällt.

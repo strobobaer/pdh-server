@@ -54,6 +54,29 @@ func laborFlags(args []string) (rest []string, small bool, limit time.Duration) 
 	return parseLaborFlags(args, laborBuild)
 }
 
+// laborRetry liefert die Wartezeit aus "--wiederholung=<Zeit>" (nur im Laborbau, sonst 0 = Vorgabe retryAfter).
+func laborRetry(args []string) time.Duration { return parseLaborRetry(args, laborBuild) }
+
+// parseLaborRetry ist laborRetry mit ausdrücklichem Schalter: zwischen 1 s und retryAfter; unlesbar oder fehlend → 0.
+// Der Schalter wird wie alle "--…" von parseLaborFlags aus den Windows-Argumenten entfernt.
+func parseLaborRetry(args []string, enabled bool) time.Duration {
+	if !enabled {
+		return 0
+	}
+	for _, a := range args {
+		v, ok := strings.CutPrefix(a, "--wiederholung=")
+		if !ok {
+			continue
+		}
+		d, err := time.ParseDuration(strings.TrimSpace(v))
+		if err != nil || d <= 0 {
+			return 0
+		}
+		return min(max(d, time.Second), retryAfter)
+	}
+	return 0
+}
+
 // parseLaborFlags ist laborFlags mit ausdrücklichem Schalter (für Tests beider Bauarten).
 func parseLaborFlags(args []string, enabled bool) (rest []string, small bool, limit time.Duration) {
 	for i := 0; i < len(args); i++ {

@@ -35,6 +35,9 @@ var errNoWebView = errors.New("WebView2 fehlt")
 // viewTimeout: so lange darf das Anlegen einer Ansicht dauern, danach gilt sie als gestört.
 const viewTimeout = 30 * time.Second
 
+// guardTimeout: so lange darf die Selbstprüfung WebRTC (rtcGuardScript) dauern; danach gilt sie als gescheitert.
+const guardTimeout = 10 * time.Second
+
 // Schalter des Browsers (Netzschranke): browserArgs in schranke.go.
 
 const (
@@ -55,6 +58,7 @@ const (
 	wvAddPermission         = 23
 	wvAddProcessFailed      = 25
 	wvAddScriptOnCreated    = 27
+	wvExecuteScript         = 29
 	wvReload                = 31
 	wvAddWebMessage         = 34
 	wvAddNewWindow          = 44
@@ -254,6 +258,14 @@ type view struct {
 	loaded     bool            // seit dem letzten navigate stand eine Folienseite
 	cancelled  map[uint64]bool // vom eigenen Filter abgebrochene Navigationen der Hauptseite
 	reloads    int
+
+	// Selbstprüfung WebRTC nach jedem Laden der Folienseite (nur Folien-Ansichten): scheitert sie, ist die Ansicht
+	// gestört, und onGuardFail schaltet die Anzeige ab.
+	guard         bool
+	onGuardFail   func(why string)
+	guardSeq      int
+	guardPending  bool
+	guardDeadline time.Time
 
 	// bis die Ansicht bereit ist
 	passHost, pass string
@@ -589,13 +601,71 @@ func (v *view) onNavDone(args *comObj) {
 	if id != v.navID && !blocked {
 		return // überholt oder gesperrt, während eine Folienseite steht (sie bleibt stehen)
 	}
-	if ok != 0 && !blocked && status < 400 {
+	good := ok != 0 && !blocked && status < 400
+	if good {
 		v.loaded = true
 	}
 	logf("Folienseite geladen: ok=%v Status %d gesperrt=%v", ok != 0, status, blocked)
+	if good && v.guard {
+		v.checkGuard()
+	}
 	if v.onNav != nil {
 		v.onNav(ok != 0, int(webErr), int(status), blocked)
 	}
+}
+
+// checkGuard prüft nach dem Laden der Folienseite per ExecuteScript, dass WebRTC in der Seite und in einem frisch
+// eingefügten Rahmen fehlt (rtcGuardScript). Ein anderes Ergebnis, ein Fehler oder keine Antwort binnen guardTimeout
+// macht die Ansicht unbrauchbar (verschließend): WebRTC hängt allein am Seitenskript, eine Aktualisierung der
+// Laufzeit, die dessen Einspeisung bricht, fiele sonst nicht auf.
+func (v *view) checkGuard() {
+	if v.failed || v.closed || v.wv == nil {
+		return
+	}
+	v.guardSeq++
+	seq := v.guardSeq
+	v.guardPending, v.guardDeadline = true, time.Now().Add(guardTimeout)
+	h := newHandler(func(code uintptr, res *comObj) uintptr {
+		if seq != v.guardSeq || !v.guardPending {
+			return 0 // überholt: eine neue Seite wird gerade selbst geprüft
+		}
+		v.guardPending = false
+		out := ""
+		if res != nil {
+			// ICoreWebView2ExecuteScriptCompletedHandler: zweites Argument ist das Ergebnis als JSON (LPCWSTR, gehört WebView2)
+			out = windows.UTF16PtrToString((*uint16)(unsafe.Pointer(res)))
+		}
+		if err := hresult(code); err != nil || !rtcGuardOK(out) {
+			if len(out) > 80 {
+				out = out[:80] + "…"
+			}
+			v.guardFailed(fmt.Sprintf("Selbstprüfung WebRTC: %q (Fehler: %v)", out, err))
+			return 0
+		}
+		logf("Selbstprüfung WebRTC bestanden")
+		return 0
+	})
+	if err := v.wv.callStrings(wvExecuteScript, []string{rtcGuardScript}, h.ptr()); err != nil {
+		v.guardPending = false
+		v.guardFailed("Selbstprüfung WebRTC nicht ausführbar: " + err.Error())
+	}
+}
+
+// guardFailed: die Selbstprüfung ist gescheitert – Ansicht gestört, Anzeige abschalten (onGuardFail).
+func (v *view) guardFailed(why string) {
+	if v.failed {
+		return
+	}
+	v.fail(why)
+	if v.onGuardFail != nil {
+		v.onGuardFail(why)
+	}
+}
+
+// resetGuard verwirft eine laufende Prüfung (die Seite wechselt; die neue Seite wird nach ihrem Laden geprüft).
+func (v *view) resetGuard() {
+	v.guardSeq++
+	v.guardPending = false
 }
 
 // fail macht die Ansicht unbrauchbar (GDI-Text im Fenster); sie wird nie wieder benutzt.
@@ -616,6 +686,10 @@ func (v *view) fail(reason string) {
 func (v *view) checkTimeout(now time.Time) {
 	if !v.ready && !v.failed && !v.closed && now.Sub(v.started) > viewTimeout {
 		v.fail("WebView2 antwortet nicht")
+	}
+	if v.guardPending && !v.failed && !v.closed && now.After(v.guardDeadline) {
+		v.guardPending = false
+		v.guardFailed("Selbstprüfung WebRTC: keine Antwort")
 	}
 }
 
@@ -694,6 +768,7 @@ func (v *view) navigate(u string) {
 		return
 	}
 	v.showing, v.expectHTML, v.reloads, v.loaded = "url", false, 0, false
+	v.resetGuard()
 	clear(v.cancelled)
 	if err := v.wv.callStrings(wvNavigate, []string{u}); err != nil {
 		logf("Navigation: %v", err)
@@ -713,6 +788,7 @@ func (v *view) showHTML(h string) {
 		return
 	}
 	v.showing, v.expectHTML, v.reloads = "html", true, 0
+	v.resetGuard()
 	if err := v.wv.callStrings(wvNavigateToString, []string{h}); err != nil {
 		v.expectHTML = false
 		logf("Ersatzseite: %v", err)

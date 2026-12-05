@@ -248,7 +248,7 @@ func (s *shower) apply(res session) {
 		invalidate(sc.hwnd)
 	}
 	if retryState(res.state) {
-		s.after(retryAfter, s.connect)
+		s.after(retryEvery, s.connect)
 	}
 }
 
@@ -283,8 +283,29 @@ func (s *shower) viewFor(sc *screen, slides bool, a *allowList) *view {
 	}
 	sc.wvErr = false
 	v.onNav = s.navDone
+	if slides {
+		v.guard = true
+		v.onGuardFail = func(why string) { s.post(func() { s.guardFailed(why) }) } // nach dem Ereignis, nicht darin
+	}
 	sc.view, sc.slides = v, slides
 	return v
+}
+
+// guardFailed: die Selbstprüfung WebRTC ist auf einem Bildschirm gescheitert – alle Folien-Ansichten schließen und
+// die Ersatzseite „Anzeige abgeschaltet“ zeigen (Umgebung ohne erreichbares Ziel), ohne neuen Versuch in diesem Lauf.
+func (s *shower) guardFailed(why string) {
+	if s.sess.state == stateGuard {
+		return
+	}
+	logf("Anzeige abgeschaltet: %s", why)
+	for _, sc := range s.screens {
+		if sc.view != nil && sc.slides {
+			sc.view.clearCookies()
+			sc.view.close()
+			sc.view, sc.slides = nil, false
+		}
+	}
+	s.apply(session{state: stateGuard})
 }
 
 // buildAllow: Sperrliste aus Server und den freigegebenen Quellen; ist eine Quelle ungültig, nur der Server.
@@ -362,8 +383,8 @@ func (s *shower) renewed(lr schoner.LoginResponse, err error) {
 		logf("Ausweis erneuert")
 		s.after(renewDelay(lr.RenewAfter), s.renew)
 	case errors.Is(err, errOffline), errors.Is(err, errMirror):
-		logf("Erneuern: %v – neuer Versuch in %s", err, retryAfter)
-		s.after(retryAfter, s.renew)
+		logf("Erneuern: %v – neuer Versuch in %s", err, retryEvery)
+		s.after(retryEvery, s.renew)
 	default:
 		logf("Erneuern: %v", err)
 		res := s.sess
@@ -500,7 +521,8 @@ func showProc(hwnd uintptr, m uint32, wp, lp uintptr) (r uintptr) {
 	case wmPaint:
 		sc := s.screenOf(hwnd)
 		if sc != nil && sc.content && !s.ended && (sc.wvErr || (sc.view != nil && sc.view.failed)) {
-			title, line := stateText(stateNoWebView, s.lang)
+			// N4: ohne Profilordner der eigentliche Zustand (z. B. „nicht gekoppelt“) statt „WebView2 fehlt“
+			title, line := stateText(paintState(s.sess.state, s.dataDir == ""), s.lang)
 			paintText(hwnd, title, line)
 		} else {
 			paintText(hwnd, "", "")

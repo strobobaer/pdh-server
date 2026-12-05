@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"html"
 	"log"
@@ -30,10 +31,15 @@ const (
 	stateNoWebView                     // WebView2 fehlt oder reagiert nicht
 	stateLocked                        // von der IT gesperrt: kein neuer Versuch, keine neue Kopplung
 	stateSaveFailed                    // Kopplung nicht speicherbar: nicht bei jedem Start neu koppeln
+	stateGuard                         // Selbstprüfung WebRTC gescheitert: Folien abgeschaltet, kein neuer Versuch
 )
 
 // retryAfter ist die Wartezeit bis zum neuen Versuch (offline, außerhalb, ausgeschaltet).
 const retryAfter = 60 * time.Second
+
+// retryEvery ist die tatsächlich verwendete Wartezeit: retryAfter, nur im Laborbau mit "--wiederholung" kürzer
+// (Probe des Wechsels Ersatzseite → Folien innerhalb der 5-s-Grenze).
+var retryEvery = retryAfter
 
 // startState ordnet das Ergebnis von Kopplung und Anmeldung einem Zustand zu. Ohne Geheimnis ist der PC
 // nicht gekoppelt, es sei denn, das PDH war gar nicht erreichbar.
@@ -102,8 +108,24 @@ func stateText(s screenState, lang string) (title, line string) {
 	case stateSaveFailed:
 		return pick("Kopplung konnte nicht gespeichert werden", "Die Einstellungen dieses Benutzers sind nicht beschreibbar. Bitte an die IT wenden.",
 			"Pairing could not be saved", "The settings of this user cannot be written. Please contact IT.")
+	case stateGuard:
+		return pick("Anzeige abgeschaltet", "Der Schutz der Folienseite (WebRTC aus) greift nicht. Bitte an die IT wenden.",
+			"Display switched off", "The protection of the slide page (WebRTC off) is not in effect. Please contact IT.")
 	}
 	return "", ""
+}
+
+// paintState: welcher Text im Fenster steht (GDI), wenn ein Bildschirm keine funktionierende Ansicht hat. Ohne
+// Profilordner (kein Benutzerordner) liegt das nicht an WebView2: dann der eigentliche Zustand (N4); eine
+// abgeschaltete Anzeige (Selbstprüfung) nennt immer diesen Grund; sonst „WebView2 fehlt“.
+func paintState(st screenState, noProfile bool) screenState {
+	switch {
+	case st == stateGuard:
+		return stateGuard
+	case noProfile && st != stateShow:
+		return st
+	}
+	return stateNoWebView
 }
 
 // fallbackHTML ist die eingebaute Ersatzseite (Uhr, Logo, Text). Sie lädt nichts von außen (eigene
@@ -172,9 +194,15 @@ func (w *inputWatch) step(tick uint32, p point) (end bool, why string) {
 // meldet "ende" an das Programm; neue Fenster gibt es nicht.
 //
 // Zweite, umgehbare Schicht der Netzschranke (die erste sind die Browser-Schalter, browserArgs): WebSocket nur zum
-// eigenen Host der Seite bzw. des Rahmens, kein WebRTC und kein WebTransport.
+// eigenen Host der Seite bzw. des Rahmens, kein WebRTC und kein WebTransport. WebRTC hängt allein an dieser Schicht
+// (der Browser-Schalter wirkt in WebView2 nicht) – deshalb prüft rtcGuardScript nach jedem Laden, ob sie greift.
 const wakeScript = `(function () {
-  try { window.open = function () { return null; }; } catch (e) {}
+` + netLockJS + wakeJS + `})();`
+
+// netLockJS sperrt im Dokument WebSocket zu fremden Hosts, WebRTC und WebTransport und lässt keine neuen Fenster zu.
+// N1: auch WebSocket.prototype.constructor zeigt auf die gesicherte Fassung, und window.WebSocket lässt sich weder
+// überschreiben noch löschen.
+const netLockJS = `  try { window.open = function () { return null; }; } catch (e) {}
   try {
     var NativeWS = window.WebSocket;
     if (NativeWS) {
@@ -187,13 +215,17 @@ const wakeScript = `(function () {
       };
       Gesichert.prototype = NativeWS.prototype;
       Gesichert.CONNECTING = 0; Gesichert.OPEN = 1; Gesichert.CLOSING = 2; Gesichert.CLOSED = 3;
-      window.WebSocket = Gesichert;
+      try { Object.defineProperty(NativeWS.prototype, "constructor", { value: Gesichert, configurable: false, writable: false }); } catch (e) {}
+      try { Object.defineProperty(window, "WebSocket", { value: Gesichert, configurable: false, writable: false }); } catch (e) { window.WebSocket = Gesichert; }
     }
     ["RTCPeerConnection", "webkitRTCPeerConnection", "RTCDataChannel", "WebTransport"].forEach(function (n) {
       try { Object.defineProperty(window, n, { value: undefined, configurable: false, writable: false }); } catch (e) {}
     });
   } catch (e) {}
-  var gesendet = false;
+`
+
+// wakeJS: jede Eingabe meldet "ende" an das Programm (nur in der Anzeige, nicht im Einstellungsdialog).
+const wakeJS = `  var gesendet = false;
   function ende() {
     if (gesendet) { return; }
     gesendet = true;
@@ -208,7 +240,39 @@ const wakeScript = `(function () {
     if (sx === null) { sx = e.screenX; sy = e.screenY; return; }
     if (Math.abs(e.screenX - sx) + Math.abs(e.screenY - sy) > 10) { ende(); }
   }, true);
+`
+
+// rtcGuardScript ist die Selbstprüfung nach jedem Laden der Folienseite (ExecuteScript im Hauptrahmen): WebRTC muss
+// in der Seite und in einem frisch eingefügten Rahmen fehlen. Ergebnis: Liste aus vier typeof-Werten.
+const rtcGuardScript = `(function () {
+  var r = [typeof RTCPeerConnection, typeof webkitRTCPeerConnection];
+  try {
+    var f = document.createElement("iframe");
+    f.style.display = "none";
+    (document.body || document.documentElement).appendChild(f);
+    var w = f.contentWindow;
+    r.push(w ? typeof w.RTCPeerConnection : "fehlt", w ? typeof w.webkitRTCPeerConnection : "fehlt");
+    f.parentNode.removeChild(f);
+  } catch (e) {
+    r.push("fehler", "fehler");
+  }
+  return r;
 })();`
+
+// rtcGuardOK wertet das Ergebnis von rtcGuardScript aus (JSON, wie ExecuteScript es liefert): nur genau viermal
+// "undefined" besteht; alles andere – auch ein leeres oder unlesbares Ergebnis – sperrt.
+func rtcGuardOK(resultJSON string) bool {
+	var r []string
+	if err := json.Unmarshal([]byte(resultJSON), &r); err != nil || len(r) != 4 {
+		return false
+	}
+	for _, v := range r {
+		if v != "undefined" {
+			return false
+		}
+	}
+	return true
+}
 
 // navAllowed prüft eine Navigation (Hauptseite oder Rahmen). Erlaubt sind die leere Seite, im Rahmen "about:srcdoc"
 // und die Adressen der Sperrliste; in der Hauptseite die eigene Ersatzseite, wenn das Programm sie gerade selbst

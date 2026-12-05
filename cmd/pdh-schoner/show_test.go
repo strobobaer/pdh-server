@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -156,6 +158,134 @@ func TestWakeScript(t *testing.T) {
 			t.Errorf("wakeScript ohne %q", want)
 		}
 	}
+	// N1: über WebSocket.prototype.constructor kommt die Seite nicht an den ungesicherten Konstruktor
+	if !strings.Contains(wakeScript, `Object.defineProperty(NativeWS.prototype, "constructor"`) {
+		t.Error("wakeScript setzt WebSocket.prototype.constructor nicht fest")
+	}
+}
+
+// N1, im Verhalten: das Seitenskript in einer nachgebauten Fensterumgebung (Node.js) ausführen.
+func TestWakeScriptBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	harness := `
+globalThis.window = globalThis;
+globalThis.location = { href: "https://pdh.example/schoner", host: "pdh.example" };
+function NativeWS(u, p) { this.url = String(u); }
+NativeWS.CONNECTING = 0;
+globalThis.WebSocket = NativeWS;
+globalThis.RTCPeerConnection = function () {};
+globalThis.webkitRTCPeerConnection = function () {};
+window.addEventListener = function () {};
+window.chrome = { webview: { postMessage: function () {} } };
+eval(require("fs").readFileSync(process.argv[3], "utf8"));
+var out = {};
+function probe(name, f) { try { out[name] = f(); } catch (e) { out[name] = "ausnahme:" + e.name; } }
+probe("eigen", function () { return new WebSocket("wss://pdh.example/schoner/ws").url; });
+probe("fremd", function () { return new WebSocket("wss://fremd.example/").url; });
+probe("prototyp", function () { return new WebSocket.prototype.constructor("wss://fremd.example/").url; });
+probe("instanz", function () { var w = new WebSocket("wss://pdh.example/x"); return new (Object.getPrototypeOf(w).constructor)("wss://fremd.example/").url; });
+probe("prototyp_neu", function () { try { WebSocket.prototype.constructor = NativeWS; } catch (e) {} return new WebSocket.prototype.constructor("wss://fremd.example/").url; });
+probe("loeschen", function () { try { delete window.WebSocket; } catch (e) {} return new WebSocket("wss://fremd.example/").url; });
+probe("rtc", function () { return typeof RTCPeerConnection + "," + typeof webkitRTCPeerConnection; });
+process.stdout.write(JSON.stringify(out));
+`
+	dir := t.TempDir()
+	h := filepath.Join(dir, "probe.js")
+	s := filepath.Join(dir, "seitenskript.js")
+	if err := os.WriteFile(h, []byte(harness), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s, []byte(wakeScript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := exec.Command(node, h, "--", s).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, b)
+	}
+	var got map[string]string
+	if err := json.Unmarshal(b, &got); err != nil {
+		t.Fatalf("Ausgabe: %s", b)
+	}
+	want := map[string]string{
+		"eigen":        "wss://pdh.example/schoner/ws",
+		"fremd":        "ausnahme:SecurityError",
+		"prototyp":     "ausnahme:SecurityError",
+		"instanz":      "ausnahme:SecurityError",
+		"prototyp_neu": "ausnahme:SecurityError",
+		"loeschen":     "ausnahme:SecurityError",
+		"rtc":          "undefined,undefined",
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("%s: %q, erwartet %q", k, got[k], w)
+		}
+	}
+}
+
+// Selbstprüfung nach jedem Laden der Folienseite: WebRTC muss in der Seite und in einem frischen Rahmen fehlen.
+func TestRTCGuard(t *testing.T) {
+	for _, want := range []string{"typeof RTCPeerConnection", "typeof webkitRTCPeerConnection", `createElement("iframe")`,
+		"contentWindow", "w.RTCPeerConnection", "w.webkitRTCPeerConnection"} {
+		if !strings.Contains(rtcGuardScript, want) {
+			t.Errorf("Prüfskript ohne %q", want)
+		}
+	}
+	cases := map[string]bool{
+		`["undefined","undefined","undefined","undefined"]`:             true,
+		` [ "undefined", "undefined", "undefined", "undefined" ] `:      true,
+		`["function","undefined","undefined","undefined"]`:              false,
+		`["undefined","undefined","function","undefined"]`:              false,
+		`["undefined","undefined","undefined","object"]`:                false,
+		`["undefined","undefined","fehlt","fehlt"]`:                     false,
+		`["undefined","undefined","fehler","fehler"]`:                   false,
+		`["undefined","undefined"]`:                                     false,
+		`["undefined","undefined","undefined","undefined","undefined"]`: false,
+		`"undefined"`:       false,
+		`null`:              false,
+		``:                  false,
+		`kaputt`:            false,
+		`{"a":"undefined"}`: false,
+	}
+	for in, want := range cases {
+		if got := rtcGuardOK(in); got != want {
+			t.Errorf("%q: %v, erwartet %v", in, got, want)
+		}
+	}
+	// verschließend: der Zustand nach einer gescheiterten Prüfung versucht nicht neu und nennt die IT
+	if retryState(stateGuard) {
+		t.Error("nach gescheiterter Selbstprüfung neuer Versuch")
+	}
+	if title, line := stateText(stateGuard, "de"); !strings.Contains(title, "abgeschaltet") || !strings.Contains(line, "IT") {
+		t.Errorf("Text: %q %q", title, line)
+	}
+	if title, _ := stateText(stateGuard, "en"); title == "" || strings.Contains(title, "abgeschaltet") {
+		t.Errorf("englischer Text: %q", title)
+	}
+}
+
+// N4: ohne Profilordner zeigt der GDI-Text den eigentlichen Zustand, nicht „WebView2 fehlt“.
+func TestPaintState(t *testing.T) {
+	cases := []struct {
+		st        screenState
+		noProfile bool
+		want      screenState
+	}{
+		{stateNotPaired, true, stateNotPaired},
+		{stateOffline, true, stateOffline},
+		{stateShow, true, stateNoWebView},
+		{stateNotPaired, false, stateNoWebView},
+		{stateShow, false, stateNoWebView},
+		{stateGuard, false, stateGuard},
+		{stateGuard, true, stateGuard},
+	}
+	for _, c := range cases {
+		if got := paintState(c.st, c.noProfile); got != c.want {
+			t.Errorf("%d/%v: %d, erwartet %d", c.st, c.noProfile, got, c.want)
+		}
+	}
 }
 
 // I2: Antwort der Folienseite → nächster Schritt.
@@ -259,6 +389,31 @@ func TestBrowserArgs(t *testing.T) {
 		}
 		if v, _ := get(args, "proxy-bypass-list"); v != "<-loopback>,pdh.example:443,ok.example:443" {
 			t.Errorf("Zusatzquelle %q: %q", bad, v)
+		}
+	}
+	// N2: Hostnamen als echte DNS-Namen – ein führender Punkt hieße in der Ausnahmeliste „alle Unterdomänen“
+	for _, bad := range []string{"https://.firma.de", "https://firma.de.", "https://a..b.example", "https://.", "https://*.firma.de",
+		"https://-a.example", "https://a-.example", "https://" + strings.Repeat("a", 64) + ".example"} {
+		if _, err := browserArgs(bad, nil); err == nil {
+			t.Errorf("N2: eigener Server %q angenommen", bad)
+		}
+		args, err := browserArgs("https://pdh.example", []string{bad})
+		if err != nil {
+			t.Fatalf("%q: %v", bad, err)
+		}
+		if v, _ := get(args, "proxy-bypass-list"); v != "<-loopback>,pdh.example:443" {
+			t.Errorf("N2: Zusatzquelle %q: %q", bad, v)
+		}
+		if _, err := parseOrigin(bad, false); err == nil {
+			t.Errorf("N2: parseOrigin nimmt %q an", bad)
+		}
+	}
+	for _, ok := range []string{"https://pdh.firma.de", "https://pdh_1.firma.de:8443", "https://pdh", "https://10.1.2.3", "https://[fd00::7]"} {
+		if _, err := parseOrigin(ok, false); err != nil {
+			t.Errorf("N2: parseOrigin lehnt %q ab: %v", ok, err)
+		}
+		if _, err := browserArgs(ok, nil); err != nil {
+			t.Errorf("N2: browserArgs lehnt %q ab: %v", ok, err)
 		}
 	}
 	// als Befehlszeile: Werte mit Leerzeichen in Anführungszeichen

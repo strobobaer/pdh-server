@@ -48,4 +48,20 @@ func TestParseLaborFlags(t *testing.T) {
 	if !reflect.DeepEqual(rest, []string{"/s"}) || small || limit != 0 {
 		t.Errorf("Auslieferung: %v %v %v", rest, small, limit)
 	}
+	// --wiederholung: nur im Laborbau, kürzerer neuer Versuch (Wechsel Ersatzseite → Folien im selben Lauf)
+	rest, _, _ = parseLaborFlags([]string{"--wiederholung=2s", "/s"}, true)
+	if !reflect.DeepEqual(rest, []string{"/s"}) {
+		t.Errorf("--wiederholung bleibt in den Windows-Argumenten: %v", rest)
+	}
+	for in, want := range map[string]time.Duration{
+		"--wiederholung=2s": 2 * time.Second, "--wiederholung=100ms": time.Second, "--wiederholung=5m": retryAfter,
+		"--wiederholung=kaputt": 0, "--fenster": 0,
+	} {
+		if got := parseLaborRetry([]string{in, "/s"}, true); got != want {
+			t.Errorf("%s: %v, erwartet %v", in, got, want)
+		}
+		if got := parseLaborRetry([]string{in, "/s"}, false); got != 0 {
+			t.Errorf("Auslieferung %s: %v", in, got)
+		}
+	}
 }

@@ -29,6 +29,9 @@ func TestShippedBuildHTTPSOnly(t *testing.T) {
 	if !reflect.DeepEqual(rest, []string{"/s"}) || small || limit != 0 {
 		t.Errorf("Prüfschalter wirken: %v %v %v", rest, small, limit)
 	}
+	if d := laborRetry([]string{"--wiederholung=2s", "/s"}); d != 0 {
+		t.Errorf("--wiederholung wirkt im Auslieferungsstand: %v", d)
+	}
 
 	// Quelltextsuche: Dateien ohne Laborbau-Tag lesen nie eine http-Adresse ein; allowHTTP = true
 	// kommt nur über laborBuild zustande.

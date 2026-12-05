@@ -72,6 +72,7 @@ func TestWebView2MethodSlots(t *testing.T) {
 		{wvAddFrameNavStarting, wv, "AddFrameNavigationStarting"}, {wvAddPermission, wv, "AddPermissionRequested"},
 		{wvAddProcessFailed, wv, "AddProcessFailed"}, {wvAddScriptOnCreated, wv, "AddScriptToExecuteOnDocumentCreated"},
 		{wvReload, wv, "Reload"}, {wvAddWebMessage, wv, "AddWebMessageReceived"}, {wvAddNewWindow, wv, "AddNewWindowRequested"},
+		{wvExecuteScript, wv, "ExecuteScript"},
 		{wvAddResourceRequested, wv, "AddWebResourceRequested"}, {wvAddResourceFilter, wv, "AddWebResourceRequestedFilter"},
 		{wv2GetCookieManager, "ICoreWebView2_2", "GetCookieManager"},
 		{wv4AddDownloadStarting, "ICoreWebView2_4", "AddDownloadStarting"},

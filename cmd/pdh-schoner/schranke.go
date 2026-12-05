@@ -63,8 +63,9 @@ func browserArgs(own string, allow []string) ([]string, error) {
 	}, nil
 }
 
-// proxyHost zerlegt einen Ursprung in Host und Port (Standardport des Schemas). Nur Buchstaben, Ziffern, ".", "-",
-// "_" bzw. eine IP-Adresse – Trenner der Schalter ("," ";" Leerzeichen, Anführungszeichen, "*") kommen nie hinein.
+// proxyHost zerlegt einen Ursprung in Host und Port (Standardport des Schemas). Nur ein DNS-Name (dnsName: Buchstaben,
+// Ziffern, "-", "_", Punkte nur zwischen Teilen) bzw. eine IP-Adresse – Trenner der Schalter ("," ";" Leerzeichen,
+// Anführungszeichen, "*") und Suffix-Regeln (".firma.de") kommen nie hinein.
 func proxyHost(raw string) (host, port string, err error) {
 	u, perr := url.Parse(strings.TrimSpace(raw))
 	if perr != nil || u.Host == "" || u.User != nil {
@@ -95,11 +96,8 @@ func proxyHost(raw string) (host, port string, err error) {
 	if ip := net.ParseIP(host); ip != nil {
 		return ip.String(), port, nil
 	}
-	for i := 0; i < len(host); i++ {
-		c := host[i]
-		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '.' || c == '-' || c == '_') {
-			return "", "", errors.New("unzulässiges Zeichen im Host")
-		}
+	if !dnsName(host) { // N2: nur echte DNS-Namen, kein führender Punkt (hieße „alle Unterdomänen“)
+		return "", "", errors.New("unzulässiger Hostname")
 	}
 	return host, port, nil
 }
