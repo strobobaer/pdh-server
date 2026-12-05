@@ -363,19 +363,23 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 	}
 	r.ParseForm()
 	oldKind := ""
+	rightsFor := func(string) obligationRights { return obligationRights{} }
 	if oid != "" {
-		var err error
-		if oldKind, err = h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit }); err != nil {
+		acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
+		if err != nil {
 			back(err)
 			return
 		}
+		oldKind, rightsFor = acc.Kind, acc.RightsFor
+	} else {
+		rightsFor = h.obligationRightsFn(r, infraID)
 	}
 	in, err := readObligationForm(r)
 	if err != nil {
 		back(err)
 		return
 	}
-	if !h.obligationRightsAt(r, infraID, in.kind).Edit {
+	if !rightsFor(in.kind).Edit {
 		back(errObligationDenied)
 		return
 	}
@@ -390,11 +394,11 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		if in.kind == "specification" {
 			status = "draft"
 		}
-		_, err = h.db.Exec(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
+		err = h.db.QueryRow(ctx, `INSERT INTO infra_obligations (infrastructure_id, kind, title, basis, inspector, interval_months, last_done, next_due, remind_days, responsible_to, notes, created_by,
 				version, partner_id, details, status)
-			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16)`,
+			VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid, $11, $12::uuid, $13, $14::uuid, $15::jsonb, $16) RETURNING id::text`,
 			infraID, in.kind, in.title, in.basis, in.inspector, in.interval, in.lastDone, in.nextDue, in.remind, nullID(in.responsible), in.notes, nullID(getUser(r).ID),
-			in.version, nullID(in.partnerID), string(detailsJSON), status)
+			in.version, nullID(in.partnerID), string(detailsJSON), status).Scan(&oid)
 	} else {
 		// Wechselt die Art von oder zu „Pflichtenheft“, beginnt der Status neu; sonst bleibt er.
 		kindChanged := in.kind != oldKind
@@ -428,7 +432,7 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 		back(obligationPlainErr(err))
 		return
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", obligationKinds[in.kind], "", in.title, obligationKinds[in.kind]+" gespeichert", getUser(r).ID)
+	h.obligationHistory(ctx, infraID, oid, obligationIsCyber(in.kind) || obligationIsCyber(oldKind), obligationKinds[in.kind], "", in.title, obligationKinds[in.kind]+" gespeichert", getUser(r).ID)
 	http.Redirect(w, r, obligationBack(infraID, obligationKinds[in.kind]+" gespeichert", nil), http.StatusSeeOther)
 }
 
@@ -437,11 +441,12 @@ func (h *Handler) InfraObligationSaveWeb(w http.ResponseWriter, r *http.Request)
 func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
 	r.ParseForm()
-	kind, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
+	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Edit })
 	if err != nil {
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
+	kind := acc.Kind
 	done, err := parseISODate(r.FormValue("done_on"))
 	if err == nil && done == nil {
 		err = errors.New("Bitte das Datum der Durchführung angeben")
@@ -465,8 +470,8 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 		} else {
 			defer tx.Rollback(ctx)
 			var status string
-			if tx.QueryRow(ctx, `SELECT interval_months, title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&months, &title, &status) != nil {
-				err = errObligationNotFound
+			if qerr := tx.QueryRow(ctx, `SELECT interval_months, title, status FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 FOR UPDATE`, oid, infraID, kind).Scan(&months, &title, &status); qerr != nil {
+				err = obligationReadErr(qerr, "erledigen lesen")
 			} else if status == "superseded" {
 				err = errObligationSuperseded
 			}
@@ -494,7 +499,7 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 	if result == "defects" {
 		res = "mit Mängeln"
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", obligationKinds[kind], "", title+" – "+done.Format("02.01.2006")+" "+res, obligationKinds[kind]+" durchgeführt", getUser(r).ID)
+	h.obligationHistory(ctx, infraID, oid, obligationIsCyber(kind), obligationKinds[kind], "", title+" – "+done.Format("02.01.2006")+" "+res, obligationKinds[kind]+" durchgeführt", getUser(r).ID)
 	http.Redirect(w, r, obligationBack(infraID, "Durchführung erfasst ("+res+")", nil), http.StatusSeeOther)
 }
 
@@ -502,18 +507,19 @@ func (h *Handler) InfraObligationDoneWeb(w http.ResponseWriter, r *http.Request)
 // löschen nur mit dem Recht des Bereichsadministrators an der Anlage.
 func (h *Handler) InfraObligationDeleteWeb(w http.ResponseWriter, r *http.Request) {
 	infraID, oid := chi.URLParam(r, "id"), chi.URLParam(r, "oid")
-	kind, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Delete })
+	acc, err := h.obligationAccess(r, infraID, oid, func(rt obligationRights) bool { return rt.Delete })
 	if err != nil {
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 		return
 	}
+	kind := acc.Kind
 	var title string
 	err = h.db.QueryRow(r.Context(), `DELETE FROM infra_obligations WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = $3 RETURNING title`, oid, infraID, kind).Scan(&title)
 	if err != nil {
-		http.Redirect(w, r, obligationBack(infraID, "", errObligationNotFound), http.StatusSeeOther)
+		http.Redirect(w, r, obligationBack(infraID, "", obligationReadErr(err, "löschen")), http.StatusSeeOther)
 		return
 	}
-	h.addHistory(r.Context(), "infrastructure", infraID, "update", obligationKinds[kind], title, "", obligationKinds[kind]+" gelöscht", getUser(r).ID)
+	h.obligationHistory(r.Context(), infraID, oid, obligationIsCyber(kind), obligationKinds[kind], title, "", obligationKinds[kind]+" gelöscht", getUser(r).ID)
 	http.Redirect(w, r, obligationBack(infraID, obligationKinds[kind]+" gelöscht", nil), http.StatusSeeOther)
 }
 

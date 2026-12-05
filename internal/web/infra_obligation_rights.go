@@ -16,8 +16,8 @@ import (
 // Abteilungen verweigert alles.
 
 var (
-	errObligationDenied   = errors.New("Keine Berechtigung für diesen Eintrag")
-	errObligationNotFound = errors.New("Eintrag nicht gefunden")
+	errObligationDenied     = errors.New("Keine Berechtigung für diesen Eintrag")
+	errObligationNotFound   = errors.New("Eintrag nicht gefunden")
 	errObligationSuperseded = errors.New("Diese Fassung wurde ersetzt und lässt sich nicht mehr ändern")
 	errObligationLocked     = errors.New("Freigegebene und abgenommene Pflichtenhefte lassen sich nicht ändern – erst auf Entwurf zurücksetzen oder eine neue Fassung anlegen")
 )
@@ -49,13 +49,21 @@ func obligationRightsFrom(has func(perm string) bool, deptErr error, kind string
 	return rt
 }
 
-// obligationRightsAt: die Rechte der Person an der Anlage für Einträge dieser Art.
-func (h *Handler) obligationRightsAt(r *http.Request, infraID, kind string) obligationRights {
+// obligationRightsFn liest die Abteilungen der Anlage einmal; die Funktion liefert die Rechte
+// der Person für jede Art. Ohne Rechteverwaltung oder bei einem Lesefehler: alles verweigert.
+func (h *Handler) obligationRightsFn(r *http.Request, infraID string) func(kind string) obligationRights {
 	if h.rbac == nil {
-		return obligationRights{}
+		return func(string) obligationRights { return obligationRights{} }
 	}
 	depts, err := h.recordDepartmentsErr(r.Context(), "infrastructure", infraID)
-	return obligationRightsFrom(func(perm string) bool { return h.hasPermIn(r, perm, depts) }, err, kind)
+	return func(kind string) obligationRights {
+		return obligationRightsFrom(func(perm string) bool { return h.hasPermIn(r, perm, depts) }, err, kind)
+	}
+}
+
+// obligationRightsAt: die Rechte der Person an der Anlage für Einträge dieser Art.
+func (h *Handler) obligationRightsAt(r *http.Request, infraID, kind string) obligationRights {
+	return h.obligationRightsFn(r, infraID)(kind)
 }
 
 // obligationKindOf: Art eines Eintrags an genau dieser Anlage (pgx.ErrNoRows, wenn es ihn
@@ -75,22 +83,54 @@ func (h *Handler) obligationKindOf(ctx context.Context, infraID, oid string) (st
 // obligationAccess prüft einen vorhandenen Eintrag: gibt es ihn an dieser Anlage, darf die
 // Person ihn sehen (Cybersecurity: sonst „nicht gefunden“, damit nichts verraten wird) und
 // bringt need ihr Recht mit.
-func (h *Handler) obligationAccess(r *http.Request, infraID, oid string, need func(obligationRights) bool) (string, error) {
+// Die Abteilungen werden einmal gelesen; rightsFor liefert die Rechte für eine andere Art
+// (Art-Wechsel beim Speichern).
+type obligationAccessInfo struct {
+	Kind      string
+	Rights    obligationRights
+	RightsFor func(kind string) obligationRights
+}
+
+func (h *Handler) obligationAccess(r *http.Request, infraID, oid string, need func(obligationRights) bool) (obligationAccessInfo, error) {
 	kind, err := h.obligationKindOf(r.Context(), infraID, oid)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return "", errObligationNotFound
-		}
-		return "", errors.New("Der Eintrag konnte nicht gelesen werden")
+		return obligationAccessInfo{}, obligationReadErr(err, "lesen")
 	}
-	rt := h.obligationRightsAt(r, infraID, kind)
+	rightsFor := h.obligationRightsFn(r, infraID)
+	rt := rightsFor(kind)
 	if !rt.View {
-		return "", errObligationNotFound
+		return obligationAccessInfo{}, errObligationNotFound
 	}
 	if !need(rt) {
-		return "", errObligationDenied
+		return obligationAccessInfo{}, errObligationDenied
 	}
-	return kind, nil
+	return obligationAccessInfo{Kind: kind, Rights: rt, RightsFor: rightsFor}, nil
+}
+
+// obligationReadErr: „nicht gefunden“ nur für fehlende Zeilen; jeder andere Fehler wird
+// protokolliert und zeigt eine neutrale Meldung.
+func obligationReadErr(err error, what string) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return errObligationNotFound
+	}
+	componentLog("pruefpflichten").Error().Err(err).Msg(what)
+	return errors.New("Der Eintrag konnte gerade nicht gelesen werden – bitte später noch einmal versuchen")
+}
+
+// obligationHistory schreibt einen Verlaufseintrag. Cybersecurity-Einträge gehören nie in die
+// Historie der Anlage (sie sieht jeder mit Sicht auf die Anlage), sondern in die des Eintrags.
+func (h *Handler) obligationHistory(ctx context.Context, infraID, oid string, cyber bool, field, oldV, newV, msg, uid string) {
+	if cyber {
+		h.addHistory(ctx, "obligation", oid, "update", field, oldV, newV, msg, uid)
+		return
+	}
+	h.addHistory(ctx, "infrastructure", infraID, "update", field, oldV, newV, msg, uid)
+}
+
+// obligationIsCyber: gehört die Art zu den unsichtbaren Cybersecurity-Einträgen?
+func obligationIsCyber(kind string) bool {
+	def, _ := obligationKindDefOf(kind)
+	return def.Cyber
 }
 
 // obligationPlainErr: Text für die Anzeige, nie der Wortlaut der Datenbank.
@@ -115,16 +155,16 @@ func (h *Handler) InfraObligationStatusWeb(w http.ResponseWriter, r *http.Reques
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 	}
 	// Sicht zuerst, damit ein unsichtbarer Eintrag nichts verrät; dann die Art, dann das Recht.
-	kind, err := h.obligationAccess(r, infraID, oid, func(obligationRights) bool { return true })
+	acc, err := h.obligationAccess(r, infraID, oid, func(obligationRights) bool { return true })
 	if err != nil {
 		back(err)
 		return
 	}
-	if kind != "specification" {
+	if acc.Kind != "specification" {
 		back(errors.New("Nur Pflichtenhefte haben einen Status"))
 		return
 	}
-	if !h.obligationRightsAt(r, infraID, kind).Release {
+	if !acc.Rights.Release {
 		back(errObligationDenied)
 		return
 	}
@@ -144,7 +184,7 @@ func (h *Handler) InfraObligationStatusWeb(w http.ResponseWriter, r *http.Reques
 	var title, old string
 	if err := tx.QueryRow(ctx, `SELECT title, status FROM infra_obligations
 		WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = 'specification' FOR UPDATE`, oid, infraID).Scan(&title, &old); err != nil {
-		back(errObligationNotFound)
+		back(obligationReadErr(err, "status lesen"))
 		return
 	}
 	if old == "superseded" {
@@ -165,7 +205,7 @@ func (h *Handler) InfraObligationStatusWeb(w http.ResponseWriter, r *http.Reques
 		back(obligationPlainErr(err))
 		return
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", "Pflichtenheft", old, status, target.hist+": "+title, uid)
+	h.obligationHistory(ctx, infraID, oid, false, "Pflichtenheft", obligationStatusLabels[old], obligationStatusLabels[status], target.hist+": "+title, uid)
 	http.Redirect(w, r, obligationBack(infraID, target.msg, nil), http.StatusSeeOther)
 }
 
@@ -177,16 +217,16 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 	back := func(err error) {
 		http.Redirect(w, r, obligationBack(infraID, "", err), http.StatusSeeOther)
 	}
-	kind, err := h.obligationAccess(r, infraID, oid, func(obligationRights) bool { return true })
+	acc, err := h.obligationAccess(r, infraID, oid, func(obligationRights) bool { return true })
 	if err != nil {
 		back(err)
 		return
 	}
-	if kind != "specification" {
+	if acc.Kind != "specification" {
 		back(errors.New("Nur Pflichtenhefte haben Fassungen"))
 		return
 	}
-	if !h.obligationRightsAt(r, infraID, kind).Edit {
+	if !acc.Rights.Edit {
 		back(errObligationDenied)
 		return
 	}
@@ -205,7 +245,7 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 	var title, status string
 	if err := tx.QueryRow(ctx, `SELECT title, status FROM infra_obligations
 		WHERE id = $1::uuid AND infrastructure_id = $2::uuid AND kind = 'specification' FOR UPDATE`, oid, infraID).Scan(&title, &status); err != nil {
-		back(errObligationNotFound)
+		back(obligationReadErr(err, "neue fassung lesen"))
 		return
 	}
 	if status == "superseded" {
@@ -229,15 +269,15 @@ func (h *Handler) InfraObligationNewVersionWeb(w http.ResponseWriter, r *http.Re
 		back(obligationPlainErr(err))
 		return
 	}
-	h.addHistory(ctx, "infrastructure", infraID, "update", "Pflichtenheft", "", version, "Neue Fassung des Pflichtenhefts: "+title, uid)
+	h.obligationHistory(ctx, infraID, oid, false, "Pflichtenheft", "", version, "Neue Fassung des Pflichtenhefts: "+title, uid)
 	http.Redirect(w, r, obligationBack(infraID, "Neue Fassung "+version+" angelegt – die bisherige gilt als ersetzt", nil), http.StatusSeeOther)
 }
 
 // obligationLockedErr: warum ein Ändern keine Zeile getroffen hat (ersetzt, gesperrt oder inzwischen geändert).
 func (h *Handler) obligationLockedErr(ctx context.Context, oid string) error {
 	var kind, status string
-	if h.db.QueryRow(ctx, `SELECT kind, status FROM infra_obligations WHERE id = $1::uuid`, oid).Scan(&kind, &status) != nil {
-		return errObligationNotFound
+	if err := h.db.QueryRow(ctx, `SELECT kind, status FROM infra_obligations WHERE id = $1::uuid`, oid).Scan(&kind, &status); err != nil {
+		return obligationReadErr(err, "sperre lesen")
 	}
 	switch {
 	case kind == "specification" && status == "superseded":

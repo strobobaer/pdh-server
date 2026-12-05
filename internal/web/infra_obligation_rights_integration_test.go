@@ -464,10 +464,10 @@ func TestObligationSpecLocked(t *testing.T) {
 		u, path string
 		form    url.Values
 	}{
-		"ändern":  {uEdit, base + sup, obForm("specification", "SL-x"+e.sfx)},
+		"ändern":    {uEdit, base + sup, obForm("specification", "SL-x"+e.sfx)},
 		"erledigen": {uEdit, base + sup + "/done", url.Values{"done_on": {"2020-01-01"}}},
-		"Status":  {uEdit, base + sup + "/status", url.Values{"status": {"draft"}}},
-		"Fassung": {uEdit, base + sup + "/new-version", url.Values{"version": {"9"}}},
+		"Status":    {uEdit, base + sup + "/status", url.Values{"status": {"draft"}}},
+		"Fassung":   {uEdit, base + sup + "/new-version", url.Values{"version": {"9"}}},
 	} {
 		if em, _ := e.post(p.u, p.path, p.form); em != errObligationSuperseded.Error() {
 			t.Errorf("ersetzt %s: erwartet %q, bekam %q", name, errObligationSuperseded.Error(), em)
@@ -486,5 +486,71 @@ func TestObligationSpecLocked(t *testing.T) {
 	insp := e.obligation(infra, "inspection", "SL-i", "")
 	if em, _ := e.post(uObl, base+insp, obForm("inspection", "SL-i2"+e.sfx)); em != "" {
 		t.Errorf("Prüfpflicht ändern abgelehnt: %s", em)
+	}
+}
+
+func TestObligationCyberNotInInfraHistory(t *testing.T) {
+	e := newObEnv(t)
+	infra := e.infra("CH-Anlage", "", "")
+	uAdm := e.user("cha", "viewer", false)
+	e.grant(uAdm, "infrastructure.admin", "", true)
+	e.warm()
+	e.cleanupObligations(infra)
+	create := "/infrastructure/" + infra + "/obligations"
+	histInfra := func(like string) int {
+		return e.count(`SELECT count(*) FROM record_history WHERE ref_type = 'infrastructure' AND ref_id = $1::uuid
+			AND (message LIKE $2 OR new_value LIKE $2 OR old_value LIKE $2 OR field_name LIKE $2)`, infra, like)
+	}
+
+	title := "CH-Fernzugang" + e.sfx
+	if em, _ := e.post(uAdm, create, obForm("cybersecurity", title)); em != "" {
+		t.Fatalf("anlegen: %s", em)
+	}
+	oid := e.id(`SELECT id::text FROM infra_obligations WHERE infrastructure_id = $1::uuid AND title = $2`, infra, title)
+	if em, _ := e.post(uAdm, create+"/"+oid, obForm("cybersecurity", title, "remote", "vpn")); em != "" {
+		t.Fatalf("ändern: %s", em)
+	}
+	if em, _ := e.post(uAdm, create+"/"+oid+"/done", url.Values{"done_on": {"2020-01-01"}, "result": {"defects"}}); em != "" {
+		t.Fatalf("erledigen: %s", em)
+	}
+	// Art von und zu Cybersecurity
+	if em, _ := e.post(uAdm, create+"/"+oid, obForm("inspection", title)); em != "" {
+		t.Fatalf("Art wechseln: %s", em)
+	}
+	if em, _ := e.post(uAdm, create+"/"+oid, obForm("cybersecurity", title)); em != "" {
+		t.Fatalf("Art zurück: %s", em)
+	}
+	if em, _ := e.post(uAdm, create+"/"+oid+"/delete", url.Values{}); em != "" {
+		t.Fatalf("löschen: %s", em)
+	}
+	if n := histInfra("%Cybersecurity%") + histInfra("%"+title+"%"); n != 0 {
+		t.Errorf("Cybersecurity in der Historie der Anlage: %d Zeilen", n)
+	}
+	if n := e.count(`SELECT count(*) FROM record_history WHERE ref_type = 'obligation' AND ref_id = $1::uuid`, oid); n < 4 {
+		t.Errorf("Historie des Eintrags: %d Zeilen, erwartet mindestens 4", n)
+	}
+
+	// eine Prüfpflicht schreibt weiter in die Historie der Anlage
+	ptitle := "CH-Pruef" + e.sfx
+	if em, _ := e.post(uAdm, create, obForm("inspection", ptitle)); em != "" {
+		t.Fatalf("Prüfpflicht anlegen: %s", em)
+	}
+	if histInfra("%"+ptitle+"%") != 1 {
+		t.Errorf("Prüfpflicht fehlt in der Historie der Anlage")
+	}
+}
+
+func TestObligationBadInfraIDDenied(t *testing.T) {
+	e := newObEnv(t)
+	u := e.user("bid", "viewer", false)
+	e.grant(u, "infrastructure.obligations", "", true)
+	e.warm()
+	before := e.count(`SELECT count(*) FROM infra_obligations`)
+	// ungültige Kennung der Anlage: Abteilungen nicht lesbar => nichts wird angelegt
+	if em, _ := e.post(u, "/infrastructure/kaputt/obligations", obForm("inspection", "BI-X"+e.sfx)); em == "" {
+		t.Errorf("Anlegen mit ungültiger Anlagenkennung erlaubt")
+	}
+	if n := e.count(`SELECT count(*) FROM infra_obligations`); n != before {
+		t.Errorf("Zeilen verändert: %d -> %d", before, n)
 	}
 }
