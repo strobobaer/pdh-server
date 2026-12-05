@@ -100,13 +100,56 @@ func TestAttachSettingsTreeOnlyNewFrame(t *testing.T) {
 	if b.Settings != nil {
 		t.Error("Gast mit Einstellbaum")
 	}
+	// Systembenutzer nur im Kontext (BaseData ohne IsSystemUser)
 	sys := httptest.NewRequest("GET", "/categories", nil)
 	sys = sys.WithContext(context.WithValue(sys.Context(), "user", &users.User{ID: "t1", Role: "terminal", IsSystemUser: true})) //nolint:staticcheck // Schlüssel wie getUser
 	b = sfBase(h, sys)
-	b.IsSystemUser = true
 	h.attachSettingsTree(sys, b)
 	if b.Settings != nil {
-		t.Error("Systembenutzer mit Einstellbaum")
+		t.Error("Systembenutzer (Kontext) mit Einstellbaum")
+	}
+	// Systembenutzer nur in BaseData (Kontext: gewöhnliche Person)
+	cat := sfReq("/categories")
+	b = sfBase(h, cat)
+	b.IsSystemUser = true
+	h.attachSettingsTree(cat, b)
+	if b.Settings != nil {
+		t.Error("Systembenutzer (BaseData) mit Einstellbaum")
+	}
+	// Gegenprobe: dieselbe Seite für eine gewöhnliche Person hat den Baum
+	b = sfBase(h, cat)
+	h.attachSettingsTree(cat, b)
+	if b.Settings == nil {
+		t.Fatal("Kategorien ohne Einstellbaum")
+	}
+
+	// Kurzsitzung am Leitstand (Ruling): kein Baum – über BaseData und über das Cookie
+	b = sfBase(h, cat)
+	b.IsBoardVisit = true
+	h.attachSettingsTree(cat, b)
+	if b.Settings != nil {
+		t.Error("Kurzsitzung (BaseData) mit Einstellbaum")
+	}
+	visit := sfReq("/categories")
+	visit.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+	b = sfBase(h, visit)
+	h.attachSettingsTree(visit, b)
+	if b.Settings != nil {
+		t.Error("Kurzsitzung (Cookie) mit Einstellbaum")
+	}
+	// Override-Sitzung (Anmelden zur Erledigung): Baum nach den Rechten der handelnden Person
+	b = sfBase(h, r)
+	b.IsOverrideSession, b.CanBackup = true, true
+	h.attachSettingsTree(r, b)
+	if b.Settings == nil || b.Settings.Sel.Leaf != "nav:backup" {
+		t.Errorf("Override-Sitzung: %+v", b.Settings)
+	}
+	hb0 := sfHandler() // handelnde Person ohne Rechte: nur Kategorien (für alle)
+	b = sfBase(hb0, r)
+	b.IsOverrideSession = true
+	hb0.attachSettingsTree(r, b)
+	if b.Settings == nil || b.Settings.Sel.Leaf != "" || visibleSettingsLeaves(t, *b.Settings.Tree)["g:updates"] != nil {
+		t.Errorf("Override-Sitzung ohne system.backup: %+v", b.Settings)
 	}
 
 	// Abschnitt ohne Recht: kein Abschnitt, nichts gewählt (Cockpit)
@@ -183,6 +226,13 @@ func TestSettingsTreeViewMobile(t *testing.T) {
 		{"/core/settings", "abschnitt=push", "detail"},
 		{"/core/settings", "notice=gespeichert", "detail"},
 		{"/core/settings", "abschnitt=push&baum=1", "tree"},
+		// Rückfragen und Meldungen ohne Abschnitt zeigen die Seite (sonst verdeckt der Baum sie)
+		{"/core/settings", "ask=1", "detail"},
+		{"/core/settings", "ask=os", "detail"},
+		{"/core/settings", "err=x", "detail"},
+		{"/core/settings", "bereich=verwaltung", "tree"},
+		{"/core/settings", "bereich=verwaltung&baum=1", "tree"},
+		{"/core/settings", "ask=1&baum=1", "tree"},
 		{"/admin/backup", "", "detail"},
 		{"/admin/backup", "baum=1", "tree"},
 		{"/admin/server-config", "tab=mail", "detail"},
@@ -234,5 +284,24 @@ func TestRibbonSettingsPageTab(t *testing.T) {
 	tab := seite(b)
 	if tab == nil || !tab.Selected || !tab.Page || tab.Label != "Einstellungen" || len(tab.Groups) == 0 {
 		t.Errorf("Reiter „seite“ an der Einstellseite: %+v", tab)
+	}
+}
+
+// TestWorkStockClearSettings: baseData hängt den Einstellbaum vor den Vorgangs- und
+// Lagerseiten an; setzen diese ihren Rahmen, fällt der Einstellbaum weg (nie zwei Bäume).
+func TestWorkStockClearSettings(t *testing.T) {
+	h := &Handler{hasPermHook: func(*http.Request, string) bool { return true }}
+	set := func() *BaseData {
+		return &BaseData{NewFrame: true, Lang: "de", Settings: &settingsFrame{Tree: &treeView{Kind: "settings"}}}
+	}
+	b := set()
+	h.attachWorkTree(withTestUser(httptest.NewRequest("GET", "/faults", nil)), b, "fault", workSel{}, wfArea())
+	if b.Work == nil || b.Settings != nil {
+		t.Errorf("Vorgänge: Work %v, Settings %+v", b.Work != nil, b.Settings)
+	}
+	b = set()
+	h.attachStockTree(withTestUser(httptest.NewRequest("GET", "/inventory?embed=1", nil)), b, "parts", stockSel{}, nil)
+	if b.Stock == nil || b.Settings != nil {
+		t.Errorf("Lager: Stock %v, Settings %+v", b.Stock != nil, b.Settings)
 	}
 }

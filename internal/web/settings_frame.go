@@ -37,11 +37,17 @@ func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 }
 
 // attachSettingsTree: Einstellbaum für die Seite (BaseData.Settings). Nur im neuen Rahmen,
-// nur für angemeldete Personen (kein Gast, kein Systembenutzer am Terminal), nicht
-// eingebettet (?embed=1), nicht für HTMX-Teilantworten und nicht neben einem Vorgangs- oder
-// Lagerbaum. Das Menüband baut baseData gleich danach.
+// nur für angemeldete Personen (kein Gast, kein Systembenutzer am Terminal, keine
+// Kurzsitzung am Leitstand), nicht eingebettet (?embed=1) und nicht für HTMX-Teilantworten.
+// Eine Override-Sitzung („Anmelden zur Erledigung“) bekommt den Baum nach den Rechten der
+// handelnden Person. baseData ruft die Funktion vor den Vorgangs- und Lagerseiten auf;
+// attachWorkTree und attachStockTree nehmen den Einstellbaum wieder weg (nie zwei Bäume).
+// Das Menüband baut baseData gleich danach.
 func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 	if b == nil || !b.NewFrame || b.Work != nil || b.Stock != nil || b.IsSystemUser {
+		return
+	}
+	if b.IsBoardVisit || isBoardVisit(r) { // Kurzsitzung am Leitstand: kein Einstellbaum (Ruling)
 		return
 	}
 	if u := getUser(r); u.ID == "" || u.IsSystemUser {
@@ -88,14 +94,21 @@ func settingsGroupOf(leaf string) string {
 }
 
 // settingsTreeView: was am Handy zuerst zu sehen ist – "tree" (der Baum) oder "detail"
-// (die Seite mit „Zurück“). Core-Einstellungen ohne Abschnitt und ohne Meldung zeigen den
-// Baum, jede andere Einstellseite die Seite; ?baum=1 (Ziel von „Zurück“) immer den Baum.
+// (die Seite mit „Zurück“). Core-Einstellungen ohne Abfrage zeigen den Baum – außer baum
+// und bereich zählt jede Angabe (abschnitt, notice, ask, err …) als Abfrage, sonst verdeckte
+// der Baum z. B. die Rückfrage vor einem Update. Jede andere Einstellseite zeigt die Seite;
+// ?baum=1 (Ziel von „Zurück“) immer den Baum.
 func settingsTreeView(path string, q url.Values) string {
 	if q.Get("baum") == "1" {
 		return "tree"
 	}
-	if path == "/core/settings" && q.Get("abschnitt") == "" && q.Get("notice") == "" {
-		return "tree"
+	if path != "/core/settings" {
+		return "detail"
 	}
-	return "detail"
+	for k := range q {
+		if k != "baum" && k != "bereich" {
+			return "detail"
+		}
+	}
+	return "tree"
 }
