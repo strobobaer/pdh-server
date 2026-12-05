@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
 	"pdh/internal/integrations/nextcloud"
@@ -427,7 +428,12 @@ func optDate(v string) (interface{}, error) {
 // masterRefused: Rücksprung, wenn die Stammdaten einer Person nicht (mehr) geändert werden dürfen – nicht
 // auf den Reiter Stammdaten (der gäbe nur 403), sondern auf ihre Seite, wenn man sie noch sieht, sonst zur
 // Benutzerliste; beide zeigen die Meldung.
+// Ist das Konto weg, immer zur Liste – nie auf die Seite des gelöschten oder stillgelegten Kontos.
 func (h *Handler) masterRefused(w http.ResponseWriter, r *http.Request, id, role, note string) {
+	if note == noteAccountGone {
+		http.Redirect(w, r, "/users?note="+noteAccountGone, http.StatusSeeOther)
+		return
+	}
 	if view, _, _, _ := h.userAccess(r, id, role); view {
 		http.Redirect(w, r, "/users/"+id+"?tab=overview&note="+url.QueryEscape(note), http.StatusSeeOther)
 		return
@@ -441,6 +447,10 @@ func (h *Handler) UserMasterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := chi.URLParam(r, "id")
 	u, err := h.users.GetByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) { // Konto seit dem Öffnen gelöscht oder stillgelegt
+		h.masterRefused(w, r, id, "", noteAccountGone)
+		return
+	}
 	if err != nil || u == nil {
 		http.Error(w, "Benutzer nicht gefunden", http.StatusNotFound)
 		return

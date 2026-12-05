@@ -627,6 +627,9 @@ func TestUserTeamGoneRedirect(t *testing.T) {
 	follow := func(actor string, w *httptest.ResponseRecorder) (string, string) {
 		t.Helper()
 		loc := w.Header().Get("Location")
+		if loc == "" {
+			t.Fatalf("keine Weiterleitung: %d %s", w.Code, w.Body.String())
+		}
 		page := e.as(actor, "GET", loc, nil)
 		if page.Code != http.StatusOK {
 			t.Fatalf("%s: %d", loc, page.Code)
@@ -664,6 +667,15 @@ func TestUserTeamGoneRedirect(t *testing.T) {
 	if loc != "/users/"+e.chief+"?tab=overview&note="+noteNoMaster || !strings.Contains(body, msg) {
 		t.Errorf("Seite der Person: %s, Meldung da = %v", loc, strings.Contains(body, msg))
 	}
+	// Konto beim Speichern stillgelegt: immer zur Liste, auch wenn man die Person noch sieht
+	e.exec(`UPDATE users SET manager_id = $2::uuid WHERE id = $1::uuid`, e.chief, e.mgr)
+	e.exec(`UPDATE users SET active = false WHERE id = $1::uuid`, e.chief)
+	w = master(e.mgr, e.chief)
+	loc, body = follow(e.mgr, w)
+	if loc != "/users?note="+noteAccountGone || !strings.Contains(body, "Das Konto gibt es nicht mehr.") {
+		t.Errorf("Konto weg: %d %s, Meldung da = %v", w.Code, loc, strings.Contains(body, "Das Konto gibt es nicht mehr."))
+	}
+	e.exec(`UPDATE users SET active = true WHERE id = $1::uuid`, e.chief)
 	if got := e.id(`SELECT concat_ws('|', (SELECT first_name FROM users WHERE id = $1::uuid), (SELECT first_name FROM users WHERE id = $2::uuid))`, e.emp, e.chief); got != "Vor|Vor" {
 		t.Errorf("trotzdem gespeichert: %s", got)
 	}
