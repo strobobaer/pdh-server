@@ -70,13 +70,22 @@ Die Seite „Netzwerk“ kennt die Netze des Betriebs mit Adressbereich und die 
 - Ohne gesetzte Haken bleibt die Anmeldung wie heute. Die Seite zeigt „Du kommst gerade aus: …“ und nimmt die Haken nur an, wenn ein Weg zur Kennwort-Anmeldung bleibt.
 - Das Netz sagt nur, wo ein Gerät ist, nicht, wer davor sitzt. Es ersetzt nie Karte, Kennwort oder Passkey.
 
-### Handy und Tablet: persönlicher Nachweis am Gerät (Weg noch offen)
-Wunsch: Anmeldung am Handy oder Tablet mit einem Benutzerzertifikat. Befund: Über den Cloudflare-Tunnel endet die Verschlüsselung bei Cloudflare, ein vom PDH ausgestelltes
-Zertifikat kommt dort nicht an; eine eigene Zertifikatsstelle nimmt Cloudflare nur bei Enterprise-Konten.
-Mit der Netz-Erkennung braucht es den zusätzlichen Nachweis nur außerhalb; innerhalb bleibt die Anmeldung wie heute.
-- **A Passkey (Empfehlung):** eigener Schlüssel je Person und Gerät, freigegeben mit Fingerabdruck, Gesicht oder Geräte-PIN; an die PDH-Adresse gebunden, geht innen und außen gleich, nichts zu installieren.
-- **B Zertifikat vom PDH:** nur wenn das Gerät direkt zum Server kommt (Hausnetz oder Tailnet-App am Handy); Datei einspielen, jedes Jahr erneuern.
-- **C Zertifikat von Cloudflare:** nur außen, höchstens 100 je Domain, im Haus bräuchte es trotzdem A oder B.
+### Passkey für Handy, Tablet und PC (Anwender 05.12.2026: „A“)
+Wunsch war ein Benutzerzertifikat. Über den Cloudflare-Tunnel endet die Verschlüsselung bei Cloudflare, ein vom PDH ausgestelltes Zertifikat kommt dort nicht an (eigene Zertifikatsstelle nur bei
+Enterprise-Konten). Verworfen: Zertifikat vom PDH (ginge außen nur mit der Tailscale-App), Zertifikat von Cloudflare (nur außen, höchstens 100 aktive). Gewählt: Passkey – ein eigener Schlüssel je Person und Gerät,
+freigegeben mit Fingerabdruck, Gesicht oder Geräte-PIN, an die PDH-Adresse gebunden.
+1. **Einrichten** unter Mein Konto → „Passkeys“: Name, angelegt, zuletzt benutzt, „Entfernen“. Anlegen und Entfernen verlangen das Kennwort oder einen vorhandenen Passkey. Höchstens 10 je Person.
+   Nicht für Systembenutzer und nicht am Terminal.
+2. **Anmelden:** Taste „Mit Passkey anmelden“ auf der Anmeldeseite, ohne E-Mail und ohne Kennwort. Das Gerät muss die Person prüfen (`userVerification: required`), deshalb genügt der Passkey allein.
+   Er gilt auch auf der Freigabeseite des Connectors statt des Kennworts.
+3. **Schalter „Außerhalb nur mit Passkey“** (Server-Einstellungen, Vorgabe aus): Danach lehnt das PDH Kennwörter von außerhalb ab, auch an der Schnittstelle. Einschalten geht nur, wenn mindestens ein Netz als „innerhalb“
+   gilt und die einschaltende Person gerade von dort kommt. Die Seite nennt, wer noch keinen Passkey hat.
+   Wer keinen hat, richtet ihn innerhalb ein oder bekommt vom Administrator einen Einmal-Link (24 Stunden, einmal gültig, verlangt zusätzlich das Kennwort).
+4. **Verlust:** Person oder Administrator (`system.manage_users`, nur bei niedrigerem Rang) entfernt den Passkey. Das beendet auch die Anmeldungen, die mit ihm entstanden sind. Sperren der Person sperrt alles.
+5. **Voraussetzung:** https und ein Name. Über `http://` oder eine reine IP-Adresse gibt es keine Passkeys; die Seite blendet die Taste aus und sagt warum. Ändert sich der Name des PDH, müssen Passkeys neu
+   angelegt werden; die Server-Einstellungen warnen davor.
+6. **Unverändert:** PDH-App (eigener Geräteschlüssel), KI-Zugangsschlüssel, gekoppelte Terminals, Anmeldung innerhalb.
+7. Beide Server im Verbund teilen die Passkeys; am Spiegel geht die Anmeldung auch ohne Schreiben. Einrichten geht nur am aktiven Server. Kein neues Recht.
 
 ## Paket 1: Anmeldung und Connector
 (danach; eine Migration)
