@@ -27,11 +27,17 @@ func TestCardPaths(t *testing.T) {
 	h.tmpl = loadTestTemplates(t)
 	t.Chdir("../..") // render liest web/templates relativ zum Arbeitsordner
 
+	// Absenderadressen nur dieses Laufs (runAddrs): im Haus privat (ULA), von außen öffentlich, das
+	// Kartennetz ein Teilnetz des eigenen /64. Fest bleibt nur die Tailnet-Adresse (dort wird nie gezählt).
+	a := runAddrs(e)
+	tailnetAddr := "100.101.1.2"
+	keys := append(a.keys(), senderKeys(classifyOrigin(mustAddr(tailnetAddr), viaDirect, authNetConfig{}))...)
+	keys = append(keys, senderKeys(classifyOrigin(mustAddr(strings.Trim(a.subR(1, 5), "[]")), viaDirect, authNetConfig{}))...)
 	clean := func() {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM net_segments WHERE name LIKE 'ZZ-%'`)
 		_, _ = e.pool.Exec(bg, `DELETE FROM app_settings WHERE key = $1`, keyAuthCardsTailnetOnly)
-		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key LIKE 'absender:203.0.113.%' OR key LIKE 'absender:10.10.20.%' OR key LIKE 'absender:10.10.30.%' OR key LIKE 'absender:100.101.1.%'`)
+		_, _ = e.pool.Exec(bg, `DELETE FROM auth_throttle WHERE key = ANY($1)`, keys)
 		h.forgetAuthNets()
 	}
 	clean()
@@ -44,7 +50,7 @@ func TestCardPaths(t *testing.T) {
 	outside := func(path string, body string) *http.Request {
 		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
 		r.RemoteAddr = "127.0.0.1:5000"
-		r.Header.Set("X-Forwarded-For", "203.0.113.7")
+		r.Header.Set("X-Forwarded-For", a.out(7))
 		return r
 	}
 	from := func(addr, path, body string) *http.Request {
@@ -106,7 +112,7 @@ func TestCardPaths(t *testing.T) {
 		// Die Anmeldeseite zeigt statt des Kartenfeldes den Hinweis.
 		rec = httptest.NewRecorder()
 		hr := httptest.NewRequest(http.MethodGet, "/login", nil)
-		hr.RemoteAddr = "10.10.20.5:5000"
+		hr.RemoteAddr = a.inR(5) + ":5000"
 		h.LoginPage(rec, hr)
 		if !strings.Contains(rec.Body.String(), `action="/login/rfid"`) {
 			t.Error("im Haus fehlt das Kartenfeld")
@@ -123,18 +129,18 @@ func TestCardPaths(t *testing.T) {
 	// ── im Haus (private Adresse, ohne Haken) ──
 	t.Run("haus", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		h.LoginRFIDWeb(rec, form(from("10.10.20.5", "/login/rfid", uidForm)))
+		h.LoginRFIDWeb(rec, form(from(a.inR(5), "/login/rfid", uidForm)))
 		if !hasToken(rec) || rec.Code != http.StatusFound {
 			t.Fatalf("/login/rfid: %d Token=%v", rec.Code, hasToken(rec))
 		}
 		rec = httptest.NewRecorder()
-		h.GlobalDashboardOpen(rec, asJSON(from("10.10.20.5", "/global/open", openBody)))
+		h.GlobalDashboardOpen(rec, asJSON(from(a.inR(5), "/global/open", openBody)))
 		var res map[string]string
 		_ = json.Unmarshal(rec.Body.Bytes(), &res)
 		if rec.Code != http.StatusOK || !hasToken(rec) || res["name"] != "Karl Karte" {
 			t.Fatalf("/global/open: %d %s", rec.Code, rec.Body.String())
 		}
-		r := from("10.10.20.5", "/global/actions", "")
+		r := from(a.inR(5), "/global/actions", "")
 		if u, how, err := h.boardActor(r, pid, ""); err != nil || u.ID != pid || how != "Auswahl" {
 			t.Errorf("Namensauswahl im Haus: %v %v %v", u, how, err)
 		}
@@ -145,27 +151,27 @@ func TestCardPaths(t *testing.T) {
 
 	// ── Netz mit Haken „Karten erlaubt“: nur dieses Netz ──
 	t.Run("kartennetz", func(t *testing.T) {
-		e.exec(`INSERT INTO net_segments (name, subnet, cards_allowed) VALUES ('ZZ-Halle', '10.10.30.0/24', true)`)
+		e.exec(`INSERT INTO net_segments (name, subnet, cards_allowed) VALUES ('ZZ-Halle', $1, true)`, a.sub(1))
 		h.forgetAuthNets()
 		rec := httptest.NewRecorder()
-		h.LoginRFIDWeb(rec, form(from("10.10.20.5", "/login/rfid", uidForm)))
+		h.LoginRFIDWeb(rec, form(from(a.inR(5), "/login/rfid", uidForm)))
 		if hasToken(rec) || !strings.Contains(rec.Body.String(), msgCardPlace) {
-			t.Fatalf("10.10.20.5 (nicht im Kartennetz): Token=%v", hasToken(rec))
+			t.Fatalf("Adresse außerhalb des Kartennetzes: Token=%v", hasToken(rec))
 		}
 		rec = httptest.NewRecorder()
-		h.GlobalDashboardOpen(rec, asJSON(from("10.10.20.5", "/global/open", openBody)))
+		h.GlobalDashboardOpen(rec, asJSON(from(a.inR(5), "/global/open", openBody)))
 		if rec.Code != http.StatusUnauthorized {
-			t.Fatalf("/global/open 10.10.20.5: %d", rec.Code)
+			t.Fatalf("/global/open außerhalb des Kartennetzes: %d", rec.Code)
 		}
-		if _, _, err := h.boardActor(from("10.10.20.5", "/global/actions", ""), pid, ""); err == nil {
+		if _, _, err := h.boardActor(from(a.inR(5), "/global/actions", ""), pid, ""); err == nil {
 			t.Error("Namensauswahl außerhalb des Kartennetzes")
 		}
 		rec = httptest.NewRecorder()
-		h.LoginRFIDWeb(rec, form(from("10.10.30.5", "/login/rfid", uidForm)))
+		h.LoginRFIDWeb(rec, form(from(a.subR(1, 5), "/login/rfid", uidForm)))
 		if !hasToken(rec) {
-			t.Fatal("10.10.30.5 (Kartennetz): keine Anmeldung")
+			t.Fatal("Adresse im Kartennetz: keine Anmeldung")
 		}
-		if _, how, err := h.boardActor(from("10.10.30.5", "/global/actions", ""), pid, ""); err != nil || how != "Auswahl" {
+		if _, how, err := h.boardActor(from(a.subR(1, 5), "/global/actions", ""), pid, ""); err != nil || how != "Auswahl" {
 			t.Errorf("Namensauswahl im Kartennetz: %v %v", how, err)
 		}
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM net_segments WHERE name LIKE 'ZZ-%'`)
@@ -225,17 +231,17 @@ func TestCardPaths(t *testing.T) {
 		cardFailLimit = newFailLimiter(10, time.Minute)
 		t.Cleanup(func() { cardFailLimit = oldCard })
 		// gekoppelt: auch von außen erlaubt
-		if rec := cardPost("x:203.0.113.7", nil, devCookie(dev)); !cardOK(rec) {
+		if rec := cardPost("x:"+a.out(7), nil, devCookie(dev)); !cardOK(rec) {
 			t.Fatalf("gekoppelt von außen: %d %s", rec.Code, rec.Body.String())
 		}
 		// nur Tailnet: ein Terminal im Firmennetz mit „tailnet“-Kopfzeile zählt nicht, nur wirklich aus dem Tailnet
 		e.must(h.setAppSetting(e.ctx, keyAuthCardsTailnetOnly, "1"))
 		h.forgetAuthNets()
-		rec := cardPost("10.10.30.5", map[string]string{"X-Terminal-Route": "tailnet"}, devCookie(dev))
+		rec := cardPost(a.subR(1, 5), map[string]string{"X-Terminal-Route": "tailnet"}, devCookie(dev))
 		if cardOK(rec) || rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), msgCardPlace) {
 			t.Fatalf("Nur Tailnet, Kopfzeile aus dem Firmennetz: %d %s", rec.Code, rec.Body.String())
 		}
-		if rec := cardPost("100.101.1.2", nil, devCookie(dev)); !cardOK(rec) {
+		if rec := cardPost(tailnetAddr, nil, devCookie(dev)); !cardOK(rec) {
 			t.Fatalf("Nur Tailnet, wirklich aus dem Tailnet: %d %s", rec.Code, rec.Body.String())
 		}
 		_, _ = e.pool.Exec(e.ctx, `DELETE FROM app_settings WHERE key = $1`, keyAuthCardsTailnetOnly)
@@ -243,7 +249,7 @@ func TestCardPaths(t *testing.T) {
 		// gesperrtes Gerät zählt nicht als gekoppelt
 		e.exec(`UPDATE terminal_devices SET revoked_at = now() WHERE id = $1::uuid`, dev)
 		terminalDevices.forget(dev)
-		if rec := cardPost("x:203.0.113.7", nil, devCookie(dev)); cardOK(rec) || rec.Code != http.StatusForbidden {
+		if rec := cardPost("x:"+a.out(7), nil, devCookie(dev)); cardOK(rec) || rec.Code != http.StatusForbidden {
 			t.Fatalf("gesperrtes Gerät von außen: %d %s", rec.Code, rec.Body.String())
 		}
 		e.exec(`UPDATE terminal_devices SET revoked_at = NULL WHERE id = $1::uuid`, dev)
@@ -253,22 +259,22 @@ func TestCardPaths(t *testing.T) {
 	// ── 20 unbekannte Karten sperren den Absender, auch für die bekannte Karte ──
 	t.Run("absender", func(t *testing.T) {
 		for i := 0; i < 20; i++ {
-			out := h.checkCard(from("10.10.20.9", "/login/rfid", ""), "ZZ-NIE"+e.sfx+strings.Repeat("x", i), "rfid")
+			out := h.checkCard(from(a.inR(9), "/login/rfid", ""), "ZZ-NIE"+e.sfx+strings.Repeat("x", i), "rfid")
 			if out.OK || out.Kind != authBad {
 				t.Fatalf("Versuch %d: %+v", i+1, out)
 			}
 		}
-		out := h.checkCard(from("10.10.20.9", "/login/rfid", ""), card, "rfid")
+		out := h.checkCard(from(a.inR(9), "/login/rfid", ""), card, "rfid")
 		if out.OK || !out.Blocked() {
 			t.Fatalf("21. Versuch mit bekannter Karte: %+v", out)
 		}
 		rec := httptest.NewRecorder()
-		h.LoginRFIDWeb(rec, form(from("10.10.20.9", "/login/rfid", uidForm)))
+		h.LoginRFIDWeb(rec, form(from(a.inR(9), "/login/rfid", uidForm)))
 		if hasToken(rec) || !strings.Contains(rec.Body.String(), "Zu viele Fehlversuche") {
 			t.Fatalf("Seite bei gesperrtem Absender: Token=%v", hasToken(rec))
 		}
 		// ein anderer Absender ist nicht betroffen
-		if out := h.checkCard(from("10.10.20.10", "/login/rfid", ""), card, "rfid"); !out.OK {
+		if out := h.checkCard(from(a.inR(10), "/login/rfid", ""), card, "rfid"); !out.OK {
 			t.Fatalf("anderer Absender: %+v", out)
 		}
 	})

@@ -26,7 +26,7 @@ im Kapitel „Versionen & Updates“ an.
 - Der Spiegel antwortet Personen ohne Administratorrecht auf ein richtiges und ein falsches Passwort gleich und verrät so kein Passwort.
 - Wechselnde IPv6-Adressen von außerhalb umgehen die Bremse nicht mehr: Neben jeder einzelnen Adresse zählt das ganze Netz (/64) mit höchstens 100 Fehlversuchen in 10 Minuten; für unbekannte Anmeldenamen kommt höchstens ein Sammelhinweis je Stunde.
 - Ein geprüftes Passwort zählt als Fehlversuch, auch wenn die Seite gleich danach geschlossen wird; Anmeldenamen über 255 und Kartennummern über 100 Zeichen sind immer ungültig.
-- Am Spiegel gehen laufende Sperren nicht verloren, wenn viele verschiedene Absender es versuchen; ist der Speicher voll, heißt es für neue Absender vor jeder Prüfung „Gerade melden sich viele gleichzeitig an“, sodass die Antwort nichts über das Passwort verrät, und Konten, die es gibt, werden weiter gebremst.
+- Am Spiegel gehen laufende Sperren nicht verloren, wenn viele verschiedene Absender es versuchen; ist der Speicher voll, heißt es nur für Anmeldenamen und Karten, die es nicht gibt, „Gerade melden sich viele gleichzeitig an“ (ohne Prüfung) – echte Konten, auch Administratoren, melden sich weiter an, und ein falsches Passwort zählt immer am Konto und wird gebremst.
 - Aus einem IPv6-Netz (/64) von außerhalb laufen höchstens 16 Passwortprüfungen gleichzeitig, und eine Sperre, die während des Wartens greift, gilt sofort.
 - Am Spiegel antwortet auch die Schnittstelle Personen ohne Administratorrecht auf ein richtiges Passwort wie auf ein falsches, und der Versuch zählt.
 - Ältere Einstellungen mit Haken „Karten erlaubt“ gelten als bewusste Auswahl; gleichzeitige Änderungen an den Haken kommen sich nicht mehr in die Quere.

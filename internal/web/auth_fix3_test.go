@@ -48,37 +48,31 @@ func TestMemThrottleRealAccountAlwaysRoom(t *testing.T) {
 	}
 }
 
-// Voller Speicher: richtiges und falsches Passwort (bzw. gültige und unbekannte Karte) bekommen
-// dieselbe Abweisung – ohne Vergleich und ohne Nachschlagen.
+// Voller Speicher: Ein unbekannter Name (mit jedem Passwort) und eine unbekannte Karte bekommen die
+// Abweisung der Warteschlange – ohne Vergleich. Echte Konten melden sich weiter an (auth_fix4_test.go):
+// Ihr Fehlversuch zählt am Konto, das immer Platz hat; so verrät die Antwort nichts über das Passwort.
 func TestMirrorFullMemoryNoOracle(t *testing.T) {
-	h := mirrorLoginHandler(true) // Administrator: ein richtiges Passwort würde anmelden
+	h := mirrorLoginHandler(true)
 	now := time.Now()
 	full := &memThrottle{max: 2}
 	blockSender(t, full, "absender:198.51.100.1", now)
 	blockSender(t, full, "absender:198.51.100.2", now)
 	h.throttleFn = func() throttleStore { return full }
-	var verifies, lookups int32
+	var verifies int32
 	h.verifyFn = func(hash, pw string) bool { atomic.AddInt32(&verifies, 1); return users.VerifyPassword(hash, pw) }
-	cards := h.cardLookupFn
-	h.cardLookupFn = func(ctx context.Context, uid string) (*users.User, error) {
-		atomic.AddInt32(&lookups, 1)
-		return cards(ctx, uid)
-	}
 	var outs []authOutcome
 	for _, pw := range []string{"geheim", "falsch"} {
-		out := h.checkPasswordAt(insideReq("10.20.30.5"), "max", pw, "passwort", h.mirrorLoginAccept(insideReq("10.20.30.5")))
+		out := h.checkPasswordAt(insideReq("10.20.30.5"), "gibtsnicht", pw, "passwort", h.mirrorLoginAccept(insideReq("10.20.30.5")))
 		outs = append(outs, out)
 	}
-	for _, uid := range []string{"AB12", "ZZ99"} {
-		outs = append(outs, h.checkCardAt(insideReq("10.20.30.6"), uid, "rfid", h.mirrorLoginAccept(insideReq("10.20.30.6"))))
-	}
+	outs = append(outs, h.checkCardAt(insideReq("10.20.30.6"), "ZZ99", "rfid", h.mirrorLoginAccept(insideReq("10.20.30.6"))))
 	for i, out := range outs {
 		if out.OK || !out.Blocked() || out.Reason != authReasonQueue || out.Text("de") != msgAuthBusy {
 			t.Errorf("Fall %d: %+v", i, out)
 		}
 	}
-	if verifies != 0 || lookups != 0 {
-		t.Errorf("bei vollem Speicher verglichen %d, nachgeschlagen %d", verifies, lookups)
+	if verifies != 0 {
+		t.Errorf("bei vollem Speicher verglichen: %d", verifies)
 	}
 	if full.size() != 2 {
 		t.Errorf("Speicher hat %d Einträge, erwartet 2 – eine Reservierung blieb liegen", full.size())

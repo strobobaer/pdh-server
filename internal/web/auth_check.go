@@ -249,10 +249,24 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		}, reject)
 	}
 
-	// 1c. Platz in der Bremse vorhalten (Spiegelspeicher): für die Absender und den Namen, als gäbe es
-	// kein Konto dazu. Ohne Platz abweisen, ohne nachzuschlagen und zu vergleichen – sonst verriete
-	// die Antwort bei vollem Speicher, ob das Passwort stimmt. Echte Konten haben immer Platz.
-	release, err := throttleHold(ctx, store, now, append(append([]string{}, skeys...), accountKey(o.Zone(), "", identifier))...)
+	// 2. Konto nachschlagen
+	u := resolve(ctx)
+	uid := ""
+	if u != nil {
+		uid = u.ID
+	}
+	akey := accountKey(o.Zone(), uid, identifier)
+
+	// 2b. Platz in der Bremse vorhalten (Spiegelspeicher), damit das Zählen danach nie an fehlendem
+	// Platz scheitert – sonst verriete die Antwort bei vollem Speicher, ob das Passwort stimmt. Ein
+	// echtes Konto hat immer Platz: Es wird verglichen, ein Fehlversuch zählt immer am Konto. Ein
+	// unbekannter Name braucht Platz für seinen Schlüssel; ohne Platz abweisen, ohne Vergleich. Absender
+	// zählen nur, soweit Platz ist – eine laufende Absendersperre gilt trotzdem (Schritt 1).
+	var must []string
+	if u == nil {
+		must = []string{akey}
+	}
+	held, release, err := throttleHold(ctx, store, now, must, skeys)
 	if errors.Is(err, errThrottleFull) {
 		return reject(authWait, authReasonQueue, time.Minute, nil)
 	}
@@ -262,13 +276,7 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 	}
 	defer release()
 
-	// 2. Konto, 3. Konto gesperrt? (innen und außen getrennt; bekannte und unbekannte gleich)
-	u := resolve(ctx)
-	uid := ""
-	if u != nil {
-		uid = u.ID
-	}
-	akey := accountKey(o.Zone(), uid, identifier)
+	// 3. Konto gesperrt? (innen und außen getrennt; bekannte und unbekannte gleich)
 	relA, ok := h.authLock.acquire(ctx, akey)
 	if !ok {
 		return reject(authWait, authReasonQueue, time.Minute, u)
@@ -325,8 +333,8 @@ func (h *Handler) verifyPassword(r *http.Request, identifier, password, method s
 		reason = denied
 	}
 
-	// 5. falsch (oder hier nicht zugelassen): Konto und Absender zählen – alle zusammen
-	acc, snd, err := store.FailBoth(cctx, akey, skeys, now)
+	// 5. falsch (oder hier nicht zugelassen): Konto und die vorgehaltenen Absender zählen – alle zusammen
+	acc, snd, err := store.FailBoth(cctx, akey, held, now)
 	if errors.Is(err, errThrottleFull) {
 		return reject(authWait, authReasonQueue, time.Minute, u)
 	}
@@ -482,19 +490,9 @@ func (h *Handler) checkCardAt(r *http.Request, uid, method string, accept authAc
 		return h.authFailSender(r, store, skeys, now, unknown("kartennummer zu lang"), reject)
 	}
 
-	// 2c. Platz in der Bremse vorhalten (Spiegelspeicher), bevor nachgeschlagen wird: Ohne Platz
-	// abweisen – sonst unterschiede sich bei vollem Speicher eine gültige von einer unbekannten Karte.
-	release, err := throttleHold(ctx, store, now, skeys...)
-	if errors.Is(err, errThrottleFull) {
-		return reject(authWait, authReasonQueue, time.Minute, nil)
-	}
-	if err != nil {
-		componentLog("auth").Error().Err(err).Msg("bremse nicht schreibbar")
-		return reject(authDown, "bremse nicht schreibbar", 0, nil)
-	}
-	defer release()
-
-	// 3. Nachschlagen
+	// 3. Nachschlagen. Eine gültige Karte meldet an und braucht keinen Platz in der Bremse; eine
+	// unbekannte zählt am Absender (authFailSender) – ist der Spiegelspeicher voll, wird sie mit dem
+	// Text der Warteschlange abgewiesen, ohne zu zählen.
 	u, err := h.cardLookup(ctx, uid)
 	if err != nil && !isNoRows(err) {
 		componentLog("auth").Error().Err(err).Str("verfahren", method).Msg("karte nachschlagen")

@@ -106,15 +106,17 @@ type throttleStore interface {
 // throttleHolder: Speicher mit begrenztem Platz (Spiegel) halten vor dem Vergleich Platz für die
 // Schlüssel vor. Die Datenbank braucht das nicht.
 type throttleHolder interface {
-	Hold(ctx context.Context, keys []string, now time.Time) (release func(), err error)
+	// Hold: must braucht Platz (alle oder keiner, sonst errThrottleFull), may bekommt ihn nur, soweit
+	// welcher da ist; held nennt die vorgehaltenen Schlüssel aus may.
+	Hold(ctx context.Context, must, may []string, now time.Time) (held []string, release func(), err error)
 }
 
-// throttleHold hält Platz vor, wenn der Speicher das braucht; sonst ist nichts zu tun.
-func throttleHold(ctx context.Context, store throttleStore, now time.Time, keys ...string) (func(), error) {
+// throttleHold hält Platz vor, wenn der Speicher das braucht; sonst gelten alle Schlüssel als vorgehalten.
+func throttleHold(ctx context.Context, store throttleStore, now time.Time, must, may []string) ([]string, func(), error) {
 	if hs, ok := store.(throttleHolder); ok {
-		return hs.Hold(ctx, keys, now)
+		return hs.Hold(ctx, must, may, now)
 	}
-	return func() {}, nil
+	return may, func() {}, nil
 }
 
 // mergeSender fasst die Stände der Absender-Schlüssel zusammen.
@@ -152,11 +154,13 @@ type throttleRow struct {
 }
 
 // memThrottleMax: höchstens so viele Einträge für Absender und unbekannte Namen im Speicher (Spiegel).
-// Für einen neuen Schlüssel fällt der am längsten nicht berührte Eintrag ohne laufende Sperre heraus –
-// laufende Sperren nie, und nur, wenn danach der ganze Aufruf Platz hat. Sind alle gesperrt, bekommt
-// ein neuer Schlüssel vorübergehend keinen Platz (errThrottleFull). Schlüssel echter Konten zählen
-// nicht mit und bekommen immer Platz (ihre Zahl begrenzen die Benutzer): Die Konto-Bremse greift so
-// auch bei vollem Speicher.
+// Für einen neuen Schlüssel fällt der am längsten nicht berührte Eintrag ohne laufende Sperre heraus
+// (abgelaufene Sperren zuerst) – laufende Sperren und vorgehaltene Einträge nie, und nur, wenn danach
+// der ganze Aufruf Platz hat. Sind alle gesperrt, bekommt ein neuer Schlüssel vorübergehend keinen
+// Platz (errThrottleFull): Ein unbekannter Name oder eine unbekannte Karte wird dann ohne Vergleich
+// abgewiesen, ein neuer Absender für diesen Versuch nicht gezählt. Schlüssel echter Konten zählen
+// nicht mit und bekommen immer Platz (ihre Zahl begrenzen die Benutzer): Echte Konten melden sich auch
+// bei vollem Speicher an, und die Konto-Bremse greift weiter.
 const (
 	memThrottleMax = 10000
 	memSweepEvery  = time.Minute // Bereinigung alter Einträge höchstens so oft
@@ -166,8 +170,8 @@ type memEntry struct {
 	key  string
 	row  throttleRow
 	real bool          // Schlüssel eines echten Kontos (realAccountKey)
-	pins int           // von laufenden Anmeldungen vorgehalten (Hold): nie verdrängen
-	el   *list.Element // in open (ohne laufende Sperre) bzw. accts (echte Konten)
+	pins int           // von laufenden Anmeldungen vorgehalten (Hold): nie verdrängen, dann nicht in open
+	el   *list.Element // in open (ohne laufende Sperre, nicht vorgehalten) bzw. accts (echte Konten)
 	hidx int           // Platz im Heap der gesperrten Einträge, −1 = nicht darin
 }
 
@@ -250,6 +254,13 @@ func (m *memThrottle) place(e *memEntry, now time.Time) {
 		if e.hidx >= 0 {
 			heap.Remove(&m.blocked, e.hidx)
 		}
+		if e.pins > 0 { // vorgehalten: erst nach dem letzten Freigeben wieder verdrängbar (unpin)
+			if e.el != nil {
+				m.open.Remove(e.el)
+				e.el = nil
+			}
+			return
+		}
 		if e.el == nil {
 			e.el = m.open.PushBack(e)
 		} else {
@@ -277,11 +288,18 @@ func (m *memThrottle) drop(e *memEntry) {
 	}
 }
 
-// expire legt Einträge, deren Sperre abgelaufen ist, zu den verdrängbaren zurück.
+// expire legt Einträge, deren Sperre abgelaufen ist, zu den verdrängbaren zurück – vorne, als die
+// ältesten (die zuerst abgelaufene ganz vorne): Sie werden zuerst verdrängt. Vorgehaltene ordnet erst
+// unpin wieder ein.
 func (m *memThrottle) expire(now time.Time) {
+	var done []*memEntry
 	for m.blocked.Len() > 0 && !m.blocked[0].row.BlockedUntil.After(now) {
-		e := heap.Pop(&m.blocked).(*memEntry)
-		e.el = m.open.PushBack(e)
+		done = append(done, heap.Pop(&m.blocked).(*memEntry))
+	}
+	for i := len(done) - 1; i >= 0; i-- {
+		if e := done[i]; e.pins == 0 {
+			e.el = m.open.PushFront(e)
+		}
 	}
 }
 
@@ -329,7 +347,7 @@ func (m *memThrottle) warnFull(now time.Time) {
 	}
 	m.lastFull = now
 	log.Warn().Str("bereich", "auth").Int("eintraege", m.counted).
-		Msg("bremse am spiegel: speicher voll mit laufenden sperren – neue anmeldungen werden abgewiesen")
+		Msg("bremse am spiegel: speicher voll mit laufenden sperren – unbekannte namen und karten werden abgewiesen, neue absender nicht gezählt")
 }
 
 // size: Zahl der Einträge (Tests).
@@ -389,35 +407,88 @@ func (m *memThrottle) entry(key string, now time.Time) *memEntry {
 	return e
 }
 
-// Hold hält vor dem Vergleich Platz für die Schlüssel vor (throttleHolder). Ohne Platz kommt
-// errThrottleFull, und die Anmeldung wird ohne Vergleich abgewiesen – sonst verriete die Antwort bei
-// vollem Speicher, ob ein Passwort stimmt (nur ein falsches bräuchte Platz). release gibt den Platz
-// frei; ein vorgehaltener Eintrag ohne Fehlversuch verschwindet dann wieder.
-func (m *memThrottle) Hold(_ context.Context, keys []string, now time.Time) (func(), error) {
+// Hold hält vor dem Vergleich Platz vor (throttleHolder), damit das Zählen danach nie an fehlendem
+// Platz scheitert – sonst verriete die Antwort bei vollem Speicher, ob ein Passwort stimmt (nur ein
+// falsches bräuchte Platz).
+//   - must (Schlüssel eines unbekannten Namens): alle oder keiner; ohne Platz errThrottleFull, und die
+//     Anmeldung wird ohne Vergleich abgewiesen.
+//   - may (Absender): vorhandene Einträge immer (sie werden für must nicht verdrängt), neue nur, soweit
+//     Platz ist – ein Absender ohne Platz wird bei diesem Versuch nicht gezählt; eine laufende Sperre
+//     gilt trotzdem (Blocked liest sie ohne Platz).
+//
+// Vorgehaltene Einträge stehen nicht in der Liste der verdrängbaren. release gibt den Platz frei; ein
+// Eintrag ohne Fehlversuch verschwindet dann wieder, die übrigen werden neu eingeordnet.
+func (m *memThrottle) Hold(_ context.Context, must, may []string, now time.Time) ([]string, func(), error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if err := m.reserve(now, keys...); err != nil {
-		return nil, err
+	m.init()
+	var pinned []*memEntry
+	held := make([]string, 0, len(may))
+	pin := func(k string) {
+		e := m.entry(k, now)
+		if e.pins == 0 && !e.real && e.el != nil {
+			m.open.Remove(e.el)
+			e.el = nil
+		}
+		e.pins++
+		pinned = append(pinned, e)
 	}
-	held := make([]*memEntry, 0, len(keys))
-	for i, k := range keys {
-		if k == "" || containsKey(keys[:i], k) {
+	skip := func(i int, k string) bool {
+		return k == "" || containsKey(may[:i], k) || containsKey(must, k) || containsKey(held, k)
+	}
+	// 1. vorhandene Absender-Einträge zuerst festhalten: Für must werden sie nicht verdrängt.
+	for i, k := range may {
+		if !skip(i, k) && (m.m[k] != nil || realAccountKey(k)) {
+			pin(k)
+			held = append(held, k)
+		}
+	}
+	// 2. must: alle oder keiner
+	if err := m.reserve(now, must...); err != nil {
+		m.unpin(pinned, now)
+		return nil, nil, err
+	}
+	for i, k := range must {
+		if k == "" || containsKey(must[:i], k) {
 			continue
 		}
-		e := m.entry(k, now)
-		e.pins++
-		held = append(held, e)
+		pin(k)
+		if containsKey(may, k) {
+			held = append(held, k)
+		}
 	}
-	return func() {
+	// 3. neue Absender einzeln, soweit Platz ist
+	for i, k := range may {
+		if skip(i, k) {
+			continue
+		}
+		if m.reserve(now, k) != nil {
+			continue // ohne Platz: bei diesem Versuch nicht gezählt (warnFull hat gewarnt)
+		}
+		pin(k)
+		held = append(held, k)
+	}
+	return held, func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		for _, e := range held {
-			e.pins--
-			if e.pins == 0 && e.row.Fails == 0 && m.m[e.key] == e {
-				m.drop(e)
-			}
-		}
+		m.unpin(pinned, now)
 	}, nil
+}
+
+// unpin gibt vorgehaltene Einträge frei: Ohne Fehlversuch fallen sie weg, sonst werden sie wieder
+// eingeordnet (verdrängbar oder gesperrt).
+func (m *memThrottle) unpin(es []*memEntry, now time.Time) {
+	for _, e := range es {
+		e.pins--
+		if e.pins > 0 || m.m[e.key] != e {
+			continue
+		}
+		if e.row.Fails == 0 {
+			m.drop(e)
+			continue
+		}
+		m.place(e, now)
+	}
 }
 
 func (m *memThrottle) Blocked(_ context.Context, key string, now time.Time) (time.Time, error) {

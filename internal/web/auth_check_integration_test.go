@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -47,20 +48,35 @@ func authAccount(e *atEnv, name, role, pw string, system bool) (uid, login strin
 	return uid, login
 }
 
-// runAddr: Absenderadressen nur für diesen Testlauf, gebildet aus dem Zeitstempel e.sfx (12 Ziffern) –
-// parallele Läufe gegen dieselbe Datenbank teilen keine Zähler, und das Aufräumen löscht nur die
-// eigenen Schlüssel. out: öffentlich (Dokumentationsbereich 2001:db8::/32, alle eines Laufs im selben
-// /64), in: privat (ULA), für RemoteAddr in eckigen Klammern (inR).
-type runAddr struct{ g1, g2, g3 string }
+// runAddr: Absenderadressen nur für diesen Testlauf, gebildet aus dem ganzen Zeitstempel e.sfx
+// (HHMMSS und Mikrosekunden) – parallele Läufe gegen dieselbe Datenbank teilen weder einen Zähler je
+// Adresse noch einen je /64, und das Aufräumen löscht nur die eigenen Schlüssel. out: öffentlich
+// (Dokumentationsbereich 3fff::/20 nach RFC 9637; die Mikrosekunde des Tages, < 2^37, steht ganz in den
+// 44 freien Bits des /64 – ein eigenes /64 je Lauf), in: privat (ULA, dieselben Gruppen), für
+// RemoteAddr in eckigen Klammern (inR/outR).
+type runAddr struct{ g1, g2, g3 uint64 }
 
 func runAddrs(e *atEnv) runAddr {
-	return runAddr{e.sfx[0:4], e.sfx[4:8], e.sfx[8:12]}
+	num := func(s string) uint64 {
+		v, err := strconv.ParseUint(s, 10, 64)
+		e.must(err)
+		return v
+	}
+	s := e.sfx
+	v := ((num(s[0:2])*60+num(s[2:4]))*60+num(s[4:6]))*1_000_000 + num(s[6:12])
+	return runAddr{(v >> 32) & 0xfff, (v >> 16) & 0xffff, v & 0xffff}
 }
 
-func (a runAddr) out(n int) string  { return fmt.Sprintf("2001:db8:%s:%s:%s::%x", a.g1, a.g2, a.g3, n) }
-func (a runAddr) in(n int) string   { return fmt.Sprintf("fd00:%s:%s:%s::%x", a.g1, a.g2, a.g3, n) }
+func (a runAddr) out(n int) string  { return fmt.Sprintf("3fff:%x:%x:%x::%x", a.g1, a.g2, a.g3, n) }
+func (a runAddr) in(n int) string   { return fmt.Sprintf("fd00:%x:%x:%x::%x", a.g1, a.g2, a.g3, n) }
 func (a runAddr) inR(n int) string  { return "[" + a.in(n) + "]" }
 func (a runAddr) outR(n int) string { return "[" + a.out(n) + "]" }
+
+// sub: Teilnetz s (/80) im privaten /64 dieses Laufs, z. B. als Kartennetz; subR(s, n) eine Adresse darin.
+func (a runAddr) sub(s int) string { return fmt.Sprintf("fd00:%x:%x:%x:%x::/80", a.g1, a.g2, a.g3, s) }
+func (a runAddr) subR(s, n int) string {
+	return fmt.Sprintf("[fd00:%x:%x:%x:%x::%x]", a.g1, a.g2, a.g3, s, n)
+}
 
 // keys: alle Absender-Schlüssel der Adressen 1–20 dieses Laufs (Adresse und /64).
 func (a runAddr) keys() []string {
