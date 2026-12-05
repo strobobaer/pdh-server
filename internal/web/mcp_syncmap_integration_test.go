@@ -679,7 +679,7 @@ func TestKIZuDepartmentRights(t *testing.T) {
 
 	// „Abgleich einrichten“ nur in der anderen Abteilung: Seite, Übernehmen und Verwerfen gesperrt
 	fremdling := e.editor("kizu-b", e.deptB, permSyncView, permSyncEdit, "infrastructure.edit", "fieldsets.manage")
-	if rec := e.page(fremdling, pid); rec.Code != http.StatusForbidden {
+	if rec := e.page(fremdling, pid); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/ki-vorschlaege?msg=gone" {
 		t.Errorf("fremde Abteilung sieht den Vorschlag: %d", rec.Code)
 	}
 	if rec := e.apply(fremdling, pid, all); rec.Code != http.StatusForbidden {
@@ -774,7 +774,7 @@ func TestKIZuExpiredMaintenanceMirror(t *testing.T) {
 	// verworfen
 	rec := httptest.NewRecorder()
 	e.h.MCPProposalDiscardWeb(rec, e.req(e.admin, "POST", "/x", url.Values{}, pid))
-	if rec.Code != http.StatusSeeOther || e.page(e.admin, pid).Code != http.StatusNotFound || e.apply(e.admin, pid, form).Code != http.StatusNotFound {
+	if rec.Code != http.StatusSeeOther || e.page(e.admin, pid).Code != http.StatusSeeOther || e.apply(e.admin, pid, form).Code != http.StatusNotFound {
 		t.Errorf("verworfen: %d", rec.Code)
 	}
 	untouched("verworfen", "2")
@@ -787,7 +787,7 @@ func TestKIZuExpiredMaintenanceMirror(t *testing.T) {
 	if rec := e.page(e.admin, pid); rec.Code != 200 || !strings.Contains(rec.Body.String(), "gibt es nicht mehr") {
 		t.Errorf("Profil gelöscht: %d", rec.Code)
 	}
-	if rec := e.page(other, pid); rec.Code != http.StatusForbidden {
+	if rec := e.page(other, pid); rec.Code != http.StatusSeeOther {
 		t.Errorf("Profil gelöscht, andere Person: %d", rec.Code)
 	}
 	if rec := e.apply(e.admin, pid, form); rec.Code != http.StatusConflict {

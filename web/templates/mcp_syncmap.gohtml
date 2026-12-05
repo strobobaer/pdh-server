@@ -74,7 +74,7 @@
 
   {{if not .CanEdit}}
   {{/* ohne „Abgleich einrichten“ am Profil: nur der Vorschlag, nichts vom jetzigen Stand */}}
-  {{if .Profile}}<div class="kiz-msg warn"><i class="ti ti-lock"></i> {{t "Dir fehlt „Abgleich einrichten“ am Profil. Deshalb siehst du nur den Vorschlag, nicht die jetzigen Zuordnungen, und kannst ihn nicht übernehmen. Den Link dieser Seite an eine Person mit dem Recht weitergeben."}}</div>{{end}}
+  {{if .Profile}}<div class="kiz-msg warn"><i class="ti ti-lock"></i> {{t "Dir fehlt „Abgleich einrichten“ am Profil. Deshalb siehst du nur den Vorschlag, nicht die jetzigen Zuordnungen, und kannst ihn nicht übernehmen. Wer das Recht hat, sieht den Vorschlag selbst unter „KI-Vorschläge“."}}</div>{{end}}
   {{if .Plan.Assets}}
   <section class="card">
     <div class="card-title"><span><i class="ti ti-building-factory-2"></i> {{t "Neue Anlagen"}} ({{len .Plan.Assets}})</span></div>

@@ -27,8 +27,9 @@ type kilisteEnv struct {
 
 func (e *kilisteEnv) proposal(kind, uid, summary, profile, age string) string {
 	e.t.Helper()
-	return e.id(`INSERT INTO mcp_proposals (kind, user_id, payload, summary, created_at)
-		VALUES ($1, $2::uuid, jsonb_build_object('module','infrastructure','name','X','profile_id',$4::text), $3, now() - $5::interval) RETURNING id::text`,
+	return e.id(`INSERT INTO mcp_proposals (kind, user_id, payload, summary, created_at, link_ref)
+		VALUES ($1, $2::uuid, jsonb_build_object('module','infrastructure','name','X','profile_id',$4::text), $3, now() - $5::interval,
+		        CASE WHEN $4::text = '' THEN '' ELSE 'sync_profile:' || $4::text END) RETURNING id::text`,
 		kind, uid, summary, profile, age)
 }
 
@@ -118,6 +119,48 @@ func TestKIListeVisibility(t *testing.T) {
 	// von wem übernommen („T U“ heißen alle Personen des Tests)
 	if body := e.list(e.owner, "?tab=erledigt").Body.String(); !strings.Contains(body, "übernommen: T U") {
 		t.Error("erledigt ohne „übernommen von“")
+	}
+}
+
+// Menü und Seite fragen dasselbe: „alle Zugangsschlüssel“ auch nur in einer Abteilung öffnet
+// die Liste – zeigt aber weiter nur, was die Person je Vorschlag sehen darf.
+func TestKIListeAdminInDepartment(t *testing.T) {
+	e := newKIListeEnv(t)
+	uid := e.editor("kil-adm-a", e.deptA, permMCPAdmin)
+	rec := e.list(uid, "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Liste: %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `href="/ki-vorschlaege"`) || !strings.Contains(body, "Keine offenen Vorschläge") || strings.Contains(body, e.foreignS) || strings.Contains(body, e.mapAS) {
+		t.Error("Menüeintrag fehlt oder fremde Vorschläge sichtbar")
+	}
+}
+
+// „Öffnen“ eines verworfenen Vorschlags führt zur Liste mit Meldung; ein fremder, nicht
+// sichtbarer sieht genauso aus. Wer die Liste nicht öffnen darf, bekommt den Text wie bisher.
+func TestKIListeOpenGone(t *testing.T) {
+	e := newKIListeEnv(t)
+	const never = "11111111-1111-4111-8111-111111111111"
+	var answers []string
+	for _, pid := range []string{never, e.foreign, e.mapA} {
+		rec := e.page(e.owner, pid)
+		answers = append(answers, rec.Header().Get("Location")+"|"+rec.Body.String())
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/ki-vorschlaege?msg=gone" {
+			t.Errorf("%s: %d %q", pid, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	if answers[0] != answers[1] || answers[0] != answers[2] {
+		t.Errorf("nicht vorhanden und nicht sichtbar unterscheiden sich: %q", answers)
+	}
+	if !strings.Contains(e.list(e.owner, "?msg=gone").Body.String(), "Diesen Vorschlag gibt es nicht mehr.") {
+		t.Error("Liste ohne Meldung")
+	}
+	if rec := e.page(e.plain, never); rec.Code != http.StatusNotFound {
+		t.Errorf("ohne Recht auf die Liste, nicht vorhanden: %d", rec.Code)
+	}
+	if rec := e.page(e.plain, e.foreign); rec.Code != http.StatusForbidden {
+		t.Errorf("ohne Recht auf die Liste, nicht sichtbar: %d", rec.Code)
 	}
 }
 

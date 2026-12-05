@@ -37,6 +37,7 @@ type MCPProposalsData struct {
 	More      bool // mehr als mcpLogLimit – die Seite zeigt nur die neuesten
 	ReadErr   bool
 	Msg       string
+	Gone      bool // „Öffnen“ eines Vorschlags, den es nicht (mehr) gibt
 	CanAccess bool // Seite „KI-Zugang (MCP)“ offen
 }
 
@@ -45,30 +46,34 @@ func (h *Handler) canOpenMCPAccess(r *http.Request) bool {
 	return h.hasPerm(r, permMCPUse) || h.mcpAdminAll(r)
 }
 
-// canOpenMCPProposals: die Liste öffnet, wer den KI-Zugang öffnen darf oder Vorschläge
-// übernehmen kann (Feldsätze verwalten, „Abgleich einrichten“ – auch nur in einer
-// Abteilung). Der Menüeintrag in navDefs fragt dieselben Rechte.
+// canOpenMCPProposals: die Liste öffnet, wer den KI-Zugang nutzen oder verwalten darf oder
+// Vorschläge übernehmen kann (Feldsätze verwalten, „Abgleich einrichten“) – jeweils auch nur
+// in einer Abteilung, genau wie der Menüeintrag in navDefs. Was die Liste zeigt, entscheidet
+// je Vorschlag mcpProposalVisible.
 func (h *Handler) canOpenMCPProposals(r *http.Request) bool {
-	return h.canOpenMCPAccess(r) || h.canManageFieldSets(r) || h.syncCan(r, permSyncEdit, "")
+	return h.hasPerm(r, permMCPUse) || h.hasPerm(r, permMCPAdmin) || h.canManageFieldSets(r) || h.syncCan(r, permSyncEdit, "")
 }
 
 // mcpProposalVisible: ansehen darf, wer den Vorschlag gemacht hat oder ihn von den Rechten her
 // übernehmen darf: Feldsätze verwalten bzw. „Abgleich einrichten“ am Profil. hasProfile und
 // dept gelten nur für die Zuordnungsliste (Profil vorhanden, seine Abteilung, "" = keine).
+// Eine unbekannte Art sieht niemand – eine neue braucht hier ihre eigene Regel.
 func (h *Handler) mcpProposalVisible(r *http.Request, kind, ownerID string, hasProfile bool, dept string) bool {
-	if ownerID != "" && ownerID == getUser(r).ID {
-		return true
+	own := ownerID != "" && ownerID == getUser(r).ID
+	switch kind {
+	case mcpProposalFieldset:
+		return own || h.canManageFieldSets(r)
+	case mcpProposalSyncMap:
+		return own || (hasProfile && h.syncCanDept(r, permSyncEdit, dept))
 	}
-	if kind == mcpProposalSyncMap {
-		return hasProfile && h.syncCanDept(r, permSyncEdit, dept)
-	}
-	return h.canManageFieldSets(r)
+	return false
 }
 
 // listMCPProposals liest die sichtbaren Vorschläge, neueste zuerst: offene (done = false) oder
 // übernommene und abgelaufene. Gefiltert wird hier und nicht in der Abfrage, damit es nur eine
 // Regel gibt; deshalb auch ohne LIMIT – sonst verdrängen fremde Vorschläge die eigenen. Es
-// bleiben höchstens mcpLogLimit Zeilen, total zählt alle sichtbaren.
+// bleiben höchstens mcpLogLimit Zeilen, total zählt alle sichtbaren. Das Profil einer
+// Zuordnungsliste steht in link_ref (mcpSyncMapPropose schreibt es immer).
 func (h *Handler) listMCPProposals(r *http.Request, done bool) (items []mcpProposalItem, total int, err error) {
 	rows, err := h.db.Query(r.Context(), `
 		SELECT p.id::text, p.kind, COALESCE(p.user_id::text, ''),
@@ -79,9 +84,9 @@ func (h *Handler) listMCPProposals(r *http.Request, done bool) (items []mcpPropo
 		FROM mcp_proposals p
 		LEFT JOIN users u ON u.id = p.user_id
 		LEFT JOIN users a ON a.id = p.applied_by
-		LEFT JOIN sync_profiles sp ON p.kind = $2 AND sp.id::text = p.payload->>'profile_id'
+		LEFT JOIN sync_profiles sp ON p.kind = $2 AND p.link_ref = $3::text || ':' || sp.id::text
 		WHERE (p.applied_at IS NOT NULL OR p.expires_at <= now()) = $1
-		ORDER BY p.created_at DESC, p.id DESC`, done, mcpProposalSyncMap)
+		ORDER BY p.created_at DESC, p.id DESC`, done, mcpProposalSyncMap, syncRef)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -132,8 +137,11 @@ func (h *Handler) MCPProposalsPage(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	d := MCPProposalsData{BaseData: h.baseData(r, "mcp-proposals", "KI-Vorschläge", "KI-Zugang (MCP)"),
 		Done: q.Get("tab") == "erledigt", CanAccess: h.canOpenMCPAccess(r)}
-	if q.Get("msg") == "discarded" {
+	switch q.Get("msg") {
+	case "discarded":
 		d.Msg = tr(d.Lang, "Vorschlag verworfen – nichts geändert.")
+	case "gone":
+		d.Gone = true
 	}
 	open, nOpen, err := h.listMCPProposals(r, false)
 	var finished []mcpProposalItem

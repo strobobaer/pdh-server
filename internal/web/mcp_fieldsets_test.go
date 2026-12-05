@@ -161,9 +161,19 @@ func TestMCPProposalPagesWithoutDB(t *testing.T) {
 	}{{h.MCPProposalPage, "GET"}, {h.MCPProposalApplyWeb, "POST"}, {h.MCPSyncMapApplyWeb, "POST"}, {h.MCPProposalDiscardWeb, "POST"}} {
 		rec := httptest.NewRecorder()
 		c.fn(rec, withTestUser(httptest.NewRequest(c.meth, "/ki-vorschlag/kaputt", nil)))
-		if rec.Code != http.StatusNotFound {
-			t.Errorf("%s ohne Vorschlag: %d", c.meth, rec.Code)
+		// Öffnen: zurück zur Liste; die Tasten antworten weiter mit 404.
+		want := http.StatusNotFound
+		if c.meth == "GET" {
+			want = http.StatusSeeOther
 		}
+		if rec.Code != want || (c.meth == "GET" && rec.Header().Get("Location") != "/ki-vorschlaege?msg=gone") {
+			t.Errorf("%s ohne Vorschlag: %d %q", c.meth, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+	rec := httptest.NewRecorder() // wer die Liste nicht öffnen darf: wie bisher
+	(&Handler{hasPermHook: mcpPermHook()}).MCPProposalPage(rec, withTestUser(httptest.NewRequest("GET", "/ki-vorschlag/kaputt", nil)))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("ohne Recht auf die Liste: %d", rec.Code)
 	}
 }
 
@@ -185,7 +195,7 @@ func TestMCPProposalTemplate(t *testing.T) {
 	// ohne fieldsets.manage: kein Anlegen, Hinweis
 	data.CanApply = false
 	out = renderPage(t, tmpl, "mcp_proposal", data)
-	if strings.Contains(out, `action="/ki-vorschlag/`+p.ID+`"`) || !strings.Contains(out, "Feldsätze verwalten darf") {
+	if strings.Contains(out, `action="/ki-vorschlag/`+p.ID+`"`) || !strings.Contains(out, "Feldsätze verwalten darf") || !strings.Contains(out, "sieht den Vorschlag selbst unter „KI-Vorschläge“") {
 		t.Error("ohne Recht: Anlegen sichtbar oder Hinweis fehlt")
 	}
 	// angelegt: weder Anlegen noch Verwerfen

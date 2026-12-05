@@ -430,7 +430,7 @@ func (h *Handler) mcpFieldsetPropose(r *http.Request, raw json.RawMessage) (stri
 		b.WriteString("Hinweis: Einen Feldsatz mit diesem Namen gibt es in diesem Modul schon – beim Bestätigen einen anderen Namen wählen.\n")
 	}
 	if !h.canManageFieldSets(r) {
-		b.WriteString("Anlegen darf nur, wer Feldsätze verwalten darf – den Link an diese Person weitergeben.\n")
+		b.WriteString("Anlegen darf nur, wer Feldsätze verwalten darf – diese Person sieht den Vorschlag im PDH unter Verwaltung → KI-Vorschläge.\n")
 	}
 	fmt.Fprintf(&b, "proposal_id: %s", id)
 	return b.String(), nil
@@ -760,8 +760,17 @@ func (h *Handler) renderMCPProposal(w http.ResponseWriter, r *http.Request, p *m
 	h.render(w, "mcp_proposal", d)
 }
 
+// mcpProposalFromRequest lädt den Vorschlag der Adresse und prüft die Sicht. Beim Öffnen (GET)
+// geht es ohne sichtbaren Vorschlag zur Liste – mit derselben Meldung, ob es ihn nicht mehr gibt
+// oder die Person ihn nicht sehen darf. Die Tasten (POST) und Personen, die die Liste nicht
+// öffnen dürfen, bekommen einen Fehler.
 func (h *Handler) mcpProposalFromRequest(w http.ResponseWriter, r *http.Request) (*mcpProposalRow, bool) {
 	p, err := h.loadMCPProposal(r.Context(), chi.URLParam(r, "id"))
+	if hidden := errors.Is(err, errMCPProposalGone) || (err == nil && !h.mcpProposalAccess(r, p)); hidden &&
+		r.Method == http.MethodGet && h.canOpenMCPProposals(r) {
+		http.Redirect(w, r, mcpProposalsPath+"?msg=gone", http.StatusSeeOther)
+		return nil, false
+	}
 	if errors.Is(err, errMCPProposalGone) {
 		http.Error(w, "Vorschlag nicht gefunden – vielleicht schon verworfen.", http.StatusNotFound)
 		return nil, false

@@ -46,6 +46,8 @@ func TestMCPProposalVisibleRule(t *testing.T) {
 		{"fremde Liste mit Recht", permSyncEdit, mcpProposalSyncMap, "u2", true, true},
 		{"fremde Liste, Profil gelöscht", permSyncEdit, mcpProposalSyncMap, "u2", false, false},
 		{"ohne Ersteller", permMCPUse, mcpProposalFieldset, "", false, false},
+		{"unbekannte Art mit Recht", "fieldsets.manage", "neu", "u2", true, false},
+		{"unbekannte Art, eigener", permMCPUse, "neu", "u1", true, false},
 	} {
 		h := &Handler{hasPermHook: mcpPermHook(c.perm)}
 		if got := h.mcpProposalVisible(req, c.kind, c.owner, c.profile, ""); got != c.want {
@@ -116,6 +118,9 @@ func TestMCPProposalsTemplate(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("Erledigt: %q fehlt", want)
 		}
+	}
+	if out = renderPage(t, tmpl, "mcp_proposals", MCPProposalsData{BaseData: base, Items: []mcpProposalItem{{ID: id, Kind: "neu", Summary: "Neue Art"}}}); strings.Contains(out, "Feldsatz ·") {
+		t.Error("unbekannte Art heißt Feldsatz")
 	}
 	const empty = "Keine offenen Vorschläge"
 	if out = renderPage(t, tmpl, "mcp_proposals", MCPProposalsData{BaseData: base, Tabs: mcpProposalTabs(false, 0, 0)}); !strings.Contains(out, empty) {
