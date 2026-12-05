@@ -1,6 +1,8 @@
 # Importe eines Fremdsystems löschen – Entwurf, 05.12.2026
 
-Stand: `main` 0.82.112. Nur Entwurf, kein Code. Entscheidungen in Abschnitt 11 gehören dem Anwender.
+Stand: `main` 0.82.112. Nur Entwurf, kein Code. Die Entscheidungen des Anwenders vom 05.12.2026 stehen in
+Abschnitt 11 und sind in die Abschnitte 2 bis 10 eingearbeitet. Plan:
+`docs/superpowers/plans/2026-12-05-importe-loeschen.md`. Gebaut wird nach dem 12.12.2026.
 
 ## 1. Absicht und Warum
 
@@ -26,11 +28,15 @@ Heute lässt sich ein solcher Fehlimport nicht zurücknehmen:
 3. Vorschau mit Zahlen je Art, bevor etwas geschieht. Die Vorschau läuft durch denselben Code wie die Ausführung und
    rollt zurück (wie beim rückwirkenden Anwenden).
 4. Auch Importe eines schon gelöschten Profils lassen sich finden und löschen.
-5. Protokoll: wer, wann, welches Profil, wie viele je Art, was stehen blieb und warum.
+5. Protokoll: wer, wann, welches Profil, wie viele je Art, was stehen blieb und warum – auch nach dem Löschen des
+   Profils lesbar (eigene Protokolltabelle, Abschnitt 8).
+6. Vor jedem Löschen legt das PDH selbst eine Datensicherung an. Ohne fertige Sicherung wird nichts gelöscht.
+7. Danach wählt man, ob die Quelle die gelöschten Meldungen wieder liefern darf (vorbelegt: neu einlesen). Das Profil
+   bleibt angehalten, bis es jemand nach einem Trockenlauf wieder scharf schaltet.
 
 **Nicht-Ziele**
 
-- Kein Papierkorb mit Wiederherstellen. Rückweg ist die Datensicherung (Abschnitt 6.5).
+- Kein Papierkorb mit Wiederherstellen. Rückweg ist die Pflichtsicherung (Abschnitt 6.5).
 - Kein Löschen einzelner Vorgänge außerhalb dieses Auftrags (Störung/Ticket einzeln löschen bleibt ein eigener Wunsch).
 - Keine Änderung an Sichtbarkeit oder Rechten importierter Vorgänge im Alltag.
 - Kein Werkzeug im KI-Zugang (MCP) und keine Route in `/api/v1`.
@@ -41,7 +47,9 @@ Heute lässt sich ein solcher Fehlimport nicht zurücknehmen:
   nie über Titel, Anlage oder Zeitraum allein.
 - Nie stillschweigend einen Vorgang löschen, an dem eine Person im PDH gearbeitet hat (Abschnitt 5).
 - Nie Material- oder Zeitbuchungen verlieren: Vorgänge mit verbrauchtem Material oder Zeitbuchungen werden nie
-  gelöscht.
+  gelöscht, auch nicht angekreuzt.
+- Nie einen Vorgang löschen, der zusätzlich mit einem anderen Profil verknüpft ist.
+- Nie löschen, ohne dass die Sicherung davor fertig ist.
 - Nie ins Fremdsystem schreiben – weder Löschen noch Rückmeldung, noch ausstehende Einträge der Warteliste.
 - Nie Hinweise, Mails oder Push-Nachrichten auslösen.
 - Nie am Spiegel oder in der Wartungssperre laufen.
@@ -53,7 +61,10 @@ Heute lässt sich ein solcher Fehlimport nicht zurücknehmen:
 - Profile `sync_profiles` (mit `department_id`), Verknüpfungen `sync_links` (Fremdschlüssel ↔ `ref_type`/`ref_id`,
   Arten `ticket`, `fault`, `setup`, `clean`, `downtime` seit Migration 242), Warteliste `sync_outbox`, Läufe
   `sync_runs` (Richtungen `herein`, `hinaus`, `test`, `umstellen`), übernommene Kommentare `sync_comment_imports`.
-  Alle hängen mit `ON DELETE CASCADE` am Profil bzw. an der Verknüpfung.
+  Alle hängen mit `ON DELETE CASCADE` am Profil bzw. an der Verknüpfung. Folge: Nach dem Löschen eines Profils gibt
+  es weder seine Läufe noch die Kennzeichnung übernommener Kommentare. Das Protokoll dieses Pakets braucht deshalb
+  eine eigene Tabelle ohne Fremdschlüssel aufs Profil (Abschnitt 8), und übernommene Kommentare werden zusätzlich
+  über den Verlauf erkannt (Abschnitt 5).
 - `Store.DeleteProfile` (`internal/modules/extsync/store.go`) löscht nur die Profilzeile; der Rest geht per Kaskade.
   Route `POST /sync/{id}/delete-web`, Recht `sync.admin` am Profil (`gateRules`, `SyncDeleteWeb`). Der Kommentar dort
   sagt ausdrücklich: Vorgänge im PDH und Daten im Fremdsystem bleiben.
@@ -132,7 +143,7 @@ läuft durch denselben Code und rollt zurück. Bearbeitete Vorgänge bleiben und
 
 - Für: passt zum Bestand (Retro-Muster, Referenzliste von recmove samt Wächtertest). Keine neue Sichtbarkeitsregel.
   Listen, Auswertungen, Leitstand, KI-Zugang müssen nichts lernen. Klein und prüfbar.
-- Gegen: endgültig. Rückweg nur über die Datensicherung – deshalb Sicherung vorher (Frage 5).
+- Gegen: endgültig. Rückweg nur über die Datensicherung – deshalb Pflichtsicherung vorher (Entscheidung 5).
 
 ### B – Erst ausblenden mit Frist, dann endgültig (Papierkorb)
 
@@ -162,61 +173,77 @@ Ein importierter Vorgang gilt als bearbeitet, wenn eines davon zutrifft (Person 
 `personSQL` in `retro_archive.go`):
 
 1. Verlaufseintrag einer Person (Status, Zuweisung, Feld, Abschluss, Archivieren, Zurückholen, Leitstand-Aktion).
-2. Kommentar oder Maßnahme, die **nicht** in `sync_comment_imports` steht (übernommene Kommentare können einen
-   zugeordneten Benutzer als Verfasser haben – sie zählen nicht).
+2. Kommentar oder Maßnahme, die **nicht** übernommen ist. Übernommen ist, was in `sync_comment_imports` steht oder
+   (für gelöschte Profile) vom Systembenutzer geschrieben wurde bzw. als Maßnahme einen Verlaufseintrag
+   `action = 'sync'`, `field = 'action'` mit gleichem Text hat (`addImportedTx`, `target.go`). Übernommene
+   Maßnahmen können einen zugeordneten Benutzer als Verfasser haben – sie zählen nicht.
 3. Anhang, Reservierung, verknüpfte Aufgabe, externer Beteiligter, Chat-Verweis, Kalendereintrag.
-4. Zeitbuchung (`time_entries`, `work_sessions`) oder Lagerbewegung mit Bezug auf den Vorgang.
+4. Zeitbuchung (`time_entries`, `work_sessions`) oder Lagerbewegung mit Bezug auf den Vorgang, die keine
+   Reservierung ist (Typen außer `reserve`/`unreserve`).
 5. Verknüpftes Ticket bzw. Störung, Stillstand oder Rüstzeit, die nicht selbst im Auftrag stehen.
 
-Regeln:
+Regeln (Entscheidung 2 = b):
 
-- Fälle 1–3 und 5: Standard „bleibt stehen“, Liste mit Grund. Ob man sie einzeln ankreuzen und mitlöschen darf:
-  Frage 2.
+- Fälle 1–3 und 5: Standard „bleibt stehen“, Liste mit Grund. Man kann sie in der Vorschau **einzeln ankreuzen** und
+  mitlöschen. Angekreuzt wird je Vorgang (Kennung), nicht je Grund; die Ausführung prüft beim Ankreuzen erneut, dass
+  kein Fall 4 dazugekommen ist.
 - Fall 4: **immer** stehen lassen (Lagerbestand und Arbeitszeit müssen nachvollziehbar bleiben). Kein Ankreuzen.
+- Vorgang zusätzlich mit einem anderen Profil verknüpft: **immer** stehen lassen.
 - Laufende Inventur am Lagerort einer Reservierung: Vorgang bleibt, Grund aus dem Auslöser.
 
 ## 6. Ablauf
 
 ### 6.1 Wo
 
-Zentrale Seite **„Importe verwalten“** im Bereich Daten (bei den Abgleich-Profilen), Ort und Umfang: Frage 6. Sie
-listet je Fremdsystem bzw. Profil die Zahl der Importe je Art (offen / erledigt / archiviert), auch für gelöschte
+Zentrale Seite **„Importe verwalten“** (`/sync/imports`) im Bereich Daten bei den Abgleich-Profilen (Entscheidung
+6 = b). Sie listet je Fremdsystem bzw. Profil die Zahl der Importe je Art (offen / erledigt / archiviert), auch für gelöschte
 Profile („Profil gelöscht“, erkannt über den `sync_origin`-Eintrag). Im Cockpit eines Profils verweist eine Karte
 „Importe löschen“ dorthin. „Profil löschen“ fragt künftig: „Es gibt noch 2 907 Vorgänge aus diesem Profil. Erst
 löschen?“ mit Verweis – gelöscht wird nie im selben Klick.
 
 ### 6.2 Schritte in der Oberfläche
 
-1. **Auswahl**: Profil; Arten (Ticket, Störung, Rüstzeit, Ordnung & Sauberkeit, Stillstand); Zeitraum der Übernahme;
-   Zustand (offen, erledigt, archiviert); Haken „nur, was die Quelle nach der jetzigen Einrichtung nicht mehr
-   liefert“ (Frage 1). Für den Haken muss die Verbindung erreichbar sein und die Quelle ganz gelesen werden (sonst
-   wie bei Retro „Vorschau unvollständig“, kein Ausführen).
+1. **Auswahl** (Entscheidung 1 = c): Profil; Arten (Ticket, Störung, Rüstzeit, Ordnung & Sauberkeit, Stillstand);
+   Zeitraum der Übernahme (Datum des `sync_origin`-Eintrags, sonst `created_at`); Zustand (offen, erledigt,
+   archiviert); Haken „nur, was die Quelle nach der berichtigten Einrichtung nicht mehr liefert“. Für den Haken muss
+   die Verbindung erreichbar sein und die Quelle ganz gelesen werden (sonst wie bei Retro „Vorschau unvollständig“,
+   kein Ausführen). Gelesen werden nur die Schlüssel, mit Filter, aber ohne das Zeitfenster des Profils, damit ältere
+   Zeilen nicht fälschlich als „nicht mehr geliefert“ gelten. Bei gelöschtem Profil gibt es den Haken nicht.
 2. **Vorschau** (Auftrag im Hintergrund, Fortschritt in Karte und Statusleiste): Tabelle je Art – „wird gelöscht“,
-   „bleibt: von Hand bearbeitet“, „bleibt: Zeit oder Material gebucht“, „bleibt: kein Recht“, „bleibt: Inventur“.
-   Darunter die ersten 50 bleibenden Vorgänge mit Grund und Verweis, Rest als CSV. Hinweis: Auswertungen (Stillstand,
-   Rüstzeiten, Kennzahlen) ändern sich für den betroffenen Zeitraum.
-3. **Nachfrage**: Text nennt Profil und Zahl. Bestätigen durch Eintippen der Zahl der zu löschenden Vorgänge (wie
-   bei gefährlichen Aktionen üblich), dazu Grund (Pflicht, steht im Protokoll). Sicherung: Frage 5.
-4. **Ausführung**: nur, wenn sich seit der Vorschau weder Einrichtung noch Auswahl geändert hat (Fingerabdruck wie
-   `syncRetroFingerprint`, dazu Zahl und letzte Änderung der ausgewählten Vorgänge). Fortschritt alle 2 s.
-5. **Ergebnis und Protokoll**: Eintrag in `sync_runs` mit neuer Richtung „löschen“ (Zusammenfassung wie bei Retro),
-   Server-Protokoll (`componentLog("abgleich")`) mit Person, Profil, Zahlen, Grund. Bei gelöschtem Profil steht das
-   Protokoll in einer eigenen kleinen Liste der Seite (Frage 6).
+   „bleibt: von Hand bearbeitet“, „bleibt: Zeit oder Material gebucht“, „bleibt: anderes Profil“, „bleibt: kein
+   Recht“, „bleibt: Inventur“. Darunter die bearbeiteten Vorgänge mit Grund, Verweis und **Haken zum Mitlöschen**
+   (Entscheidung 2 = b; Vorgänge mit Zeit- oder Materialbuchung ohne Haken), Rest als CSV. Hinweis: Auswertungen
+   (Stillstand, Rüstzeiten, Kennzahlen) ändern sich für den betroffenen Zeitraum.
+3. **Nachfrage**: Text nennt Profil und Zahl. Wahl „Danach: neu einlesen“ (vorbelegt) oder „gelöscht lassen“
+   (Entscheidung 3 = c). Hinweis, dass vorher eine Datensicherung angelegt wird (Entscheidung 5 = a) und das Profil
+   danach angehalten bleibt. Bestätigen durch Eintippen der Zahl der zu löschenden Vorgänge, dazu Grund (Pflicht,
+   steht im Protokoll).
+4. **Ausführung**: zuerst die Datensicherung (Datenbank und Anhänge, Art „Vor Importe löschen“); erst wenn sie fertig
+   ist, wird gelöscht – scheitert sie, endet der Auftrag ohne Änderung. Danach nur, wenn sich seit der Vorschau weder
+   Einrichtung noch Auswahl geändert hat (Fingerabdruck wie `syncRetroFingerprint`, dazu Menge und letzte Änderung
+   der ausgewählten Vorgänge). Fortschritt alle 2 s.
+5. **Ergebnis und Protokoll**: eigener Protokolleintrag (Abschnitt 8) mit Person, Grund, Auswahl, Sicherung, Zahlen
+   je Art und den Vorgängen samt Ergebnis (als CSV abrufbar); solange das Profil besteht, zusätzlich ein Eintrag in
+   `sync_runs` mit neuer Richtung `loeschen`; Server-Protokoll (`componentLog("abgleich")`). Die Seite listet die
+   Protokolle aller Profile, auch gelöschter.
 
 ### 6.3 Was technisch je Vorgang geschieht
 
 - Auftrag über `Runner.Exclusive` (Verbindung belegt, keine normalen Läufe, Rückmeldungen oder Retro dazwischen).
-  Das Profil wird vorher **angehalten** (Hinweis „angehalten: Importe werden gelöscht“) und bleibt danach angehalten.
-  Scharf schaltet wieder eine Person – erst Einrichtung berichtigen, dann Trockenlauf.
+  Bei gelöschtem Profil gibt es keine Verbindung zu belegen; dann schützt nur die Sperre des Auftrags.
+- Reihenfolge: Sicherung → Menge neu bestimmen und Fingerabdruck vergleichen → Profil **angehalten** (Hinweis
+  „angehalten: Importe werden gelöscht“), Zeitpunkte von Trockenlauf und Schreibversuch geleert, damit „Scharf
+  schalten“ einen neuen Trockenlauf verlangt (`Store.Arm`) → Vorgänge löschen. Das Profil bleibt danach angehalten.
 - Je Vorgang eine Transaktion mit `pdh.sync_origin = '1'` und `pdh.sync_silent = '1'` (nichts in Warteliste und
   Hinweise). Vorgang `FOR UPDATE` sperren, Schutz (Abschnitt 5) und Recht prüfen, dann löschen nach einer neuen
   Spalte „beim Löschen“ in der Referenzliste von `recmove/tables.go`. Der Wächtertest verlangt für jede Tabelle auch
   diese Angabe – eine neue Tabelle mit Vorgangsbezug fällt beim Bau auf.
 - Ausstehende Einträge der Warteliste dieser Verknüpfungen: erledigt mit Spur „Vorgang im PDH gelöscht – nicht
   gesendet“ (bzw. Kaskade, wenn die Verknüpfung entfällt). Gezählt im Ergebnis.
-- Verknüpfung: je nach Frage 3 entweder bleibt sie als Sperre (`ref_id` bleibt, `last_error` „Vorgang im PDH
-  gelöscht – wird nicht neu eingelesen“) oder sie entfällt samt `sync_comment_imports`, und die Fortschrittsmarke
-  des Profils geht auf Anfang, damit der nächste Lauf neu einliest.
+- Verknüpfung (Entscheidung 3 = c): „neu einlesen“ (vorbelegt) – sie entfällt samt `sync_comment_imports` und
+  Warteliste, und die Fortschrittsmarke des Profils geht auf Anfang, damit der nächste Lauf neu einliest;
+  „gelöscht lassen“ – sie bleibt als Sperre (`ref_id` bleibt, `last_error` „Vorgang im PDH gelöscht – wird nicht neu
+  eingelesen“, neue Konstante neben `LinkErrRecordGone`, endgültig wie dieser, „Erneut versuchen“ lässt sie aus).
 - Anhänge (nur bei angekreuzten bearbeiteten Vorgängen): Datei nach dem Festschreiben löschen; scheitert das, bleibt
   eine Datei ohne Zeile und ein Protokolleintrag (wie beim Löschen eines einzelnen Anhangs).
 - Ein Fehler in einer Zeile bricht den Auftrag nicht ab: Vorgang bleibt, Grund im Ergebnis.
@@ -231,23 +258,35 @@ löschen?“ mit Verweis – gelöscht wird nie im selben Klick.
 
 ### 6.5 Rückweg
 
-Kein Rückgängig im PDH. Rückweg ist die Datensicherung (Frage 5). Die Vorschau-CSV hält Nummer, Titel, Anlage und
-Fremdschlüssel aller gelöschten Vorgänge fest.
+Kein Rückgängig im PDH. Rückweg ist die Pflichtsicherung, die der Auftrag vor dem Löschen anlegt (Entscheidung 5 =
+a); ihr Name steht im Protokoll. Die Protokoll-CSV hält Nummer, Titel, Anlage und Fremdschlüssel aller gelöschten
+Vorgänge fest.
 
-## 7. Rechte (Vorschlag – Entscheidung: Frage 4)
+## 7. Rechte (Entscheidung 4 = a)
 
 - Seite sehen: `sync.view` (Importe zählen).
 - Vorschau und Löschen: `sync.admin` am Profil (`hasPermRec`, Abteilung des Profils; gelöschtes Profil: `sync.admin`
   überall) **und** je Vorgang der Bereichsadministrator seiner Art in dessen Abteilung:
   `tickets.admin`, `faults.admin`, `setup.admin` (Rüstzeit, Ordnung & Sauberkeit), `downtime.admin`
   (`hasPermRec`). Fehlt es, bleibt der Vorgang („kein Recht“) – wie bei jedem normal angelegten Vorgang.
+  `areaAdminPerm` kennt heute keinen Stillstand; das Paket ergänzt die Zuordnung `downtime` → `downtime.admin`.
+- Der Auftrag läuft im Hintergrund; er prüft die Rechte der auslösenden Person je Vorgang erneut (Benutzer und
+  Rolle, wie `h.hasPermRec`), nicht nur beim Start.
 - Kein neues Recht, keine Rolle bekommt etwas dazu. Neue Routen in `gateRules` mit `sync.admin`.
 - Handbuch „Administration“ und `### Sicherheit` im Änderungsprotokoll nennen die Regel.
 
 ## 8. Daten und Migration
 
-- Eine Migration (Nummer beim Bau gegen `main` prüfen, derzeit wäre es 256): `sync_runs.direction` um `loeschen`
-  erweitern. Sonst nichts Neues; kein neues Recht.
+- Eine Migration (nächste freie Nummer, beim Bau gegen `main` prüfen; auf `main` liegt 255, andere Branches nutzen
+  256–258):
+  - `sync_runs.direction` um `loeschen` erweitern;
+  - Protokoll `sync_purges` (Kennung `pdh_uuid_v7()`, Profil-Kennung und -Name **ohne** Fremdschlüssel, Person, Grund,
+    Auswahl, Wahl „neu einlesen“, Name der Sicherung, Zustand laufend/fertig/fehlgeschlagen/abgebrochen, Zahlen je
+    Art, Zeiten);
+  - Vorgänge des Protokolls `sync_purge_items` (Art, Kennung, Nummer, Titel, Anlage, Fremdschlüssel, Ergebnis,
+    Grund) – Grundlage der CSV.
+- Die Sicherung ist eine normale Zeile in `backup_runs` mit neuer Art `imports` (Spalte ohne Prüfregel).
+- Kein neues Recht.
 - Keine Änderung an Auslösern: Löschen schreibt nie in die Warteliste (Auslöser nur auf INSERT/UPDATE, plus
   `pdh.sync_origin`).
 
@@ -257,7 +296,11 @@ Fremdschlüssel aller gelöschten Vorgänge fest.
   `origin = 'sync'` aus einem anderen Profil – bleibt.
 - Jeder Schutzfall aus Abschnitt 5 einzeln: bleibt, mit dem richtigen Grund. Übernommener Kommentar mit zugeordnetem
   Benutzer zählt **nicht** als Bearbeitung.
-- Zeit- und Materialbuchung: bleibt auch bei Ankreuzen.
+- Zeit- und Materialbuchung: bleibt auch bei Ankreuzen. Angekreuzter bearbeiteter Vorgang: wird gelöscht.
+- Vorgang zusätzlich mit einem anderen Profil verknüpft: bleibt.
+- Sicherung: scheitert sie, ist nichts gelöscht und das Profil unverändert; der Name der Sicherung steht im
+  Protokoll.
+- Nach dem Löschen ist das Profil angehalten und „Scharf schalten“ verlangt einen neuen Trockenlauf.
 - Reservierung an Lagerort mit laufender Inventur: bleibt, Grund aus dem Auslöser, Bestand unverändert.
 - Nach dem Löschen: `recmove.Leftovers` meldet für jede gelöschte Kennung nichts mehr (keine Waisen), auch
   `record_moved`.
@@ -267,7 +310,7 @@ Fremdschlüssel aller gelöschten Vorgänge fest.
   Einrichtung nach der Vorschau.
 - Verknüpfung bleibt als Sperre: nächster Lauf legt nichts neu an. Verknüpfung entfällt: nächster Lauf (nach Scharf)
   liest neu ein.
-- Gelöschtes Profil: Importe über `sync_origin` gefunden und löschbar.
+- Gelöschtes Profil: Importe über `sync_origin` gefunden und löschbar; Protokoll bleibt nach dem Löschen des Profils.
 - Rechte: ohne `sync.admin` 403; mit `sync.admin`, aber `faults.admin` nur in Abteilung A: Störungen aus B bleiben.
 - Spiegel und Wartung: abgewiesen. Gate-Test für jede neue Route.
 - Menge: 3 000 Vorgänge (wie auf dem Produktivtest-Server) in Vorschau und Ausführung je unter 60 s.
@@ -277,8 +320,9 @@ Fremdschlüssel aller gelöschten Vorgänge fest.
 ## 10. Handbuch und CHANGELOG
 
 Handbuch, Kapitel „Abgleich mit Fremdsystemen“ (`id="abgleich"`), neuer „So geht's“-Kasten „Fehlimport
-zurücknehmen“: Einrichtung berichtigen → Importe verwalten → Auswahl → Vorschau ansehen → Zahl eintippen → löschen →
-Trockenlauf → scharf schalten. Satz zu „bleibt stehen“ und zur Sicherung. Kapitel „Administration“: wer löschen darf.
+zurücknehmen“: Einrichtung berichtigen → Importe verwalten → Auswahl → Vorschau ansehen (bearbeitete Vorgänge bei
+Bedarf ankreuzen) → „neu einlesen“ oder „gelöscht lassen“ → Zahl eintippen → löschen (das PDH sichert vorher selbst)
+→ Trockenlauf → scharf schalten. Satz zu „bleibt stehen“ und zur Sicherung. Kapitel „Administration“: wer löschen darf.
 Neue Seite braucht ein Kapitel bzw. `data-pages` (`TestHelpCoversAllPages`).
 
 CHANGELOG (Entwurf):
@@ -291,41 +335,28 @@ CHANGELOG (Entwurf):
 - `### Sicherheit` – Importierte Vorgänge löscht nur, wer den Abgleich verwaltet und Bereichsadministrator der
   Vorgangsart in dessen Abteilung ist; bearbeitete Vorgänge, Zeit- und Materialbuchungen bleiben immer erhalten.
 
-## 11. Offene Fragen an den Anwender
+## 11. Entscheidungen des Anwenders, 05.12.2026
 
-1. **Was soll ausgewählt werden können?**
-   a) Nur „alle Importe dieses Profils“.
-   b) Dazu eingrenzen: Art, Zeitraum der Übernahme, offen/erledigt/archiviert.
-   c) Wie b, dazu „nur, was die Quelle nach der berichtigten Einrichtung nicht mehr liefert“.
-   *Empfehlung: c.* So bleibt alles Richtige stehen, und nur der Fehlimport geht.
+Ansatz A gilt. Zu den sechs Fragen hat der Anwender jeweils die Empfehlung gewählt:
 
-2. **Was ist mit importierten Vorgängen, an denen jemand im PDH gearbeitet hat** (Kommentar, Status, Anhang …)?
-   a) Bleiben immer stehen und werden aufgelistet.
-   b) Bleiben standardmäßig stehen; man kann sie einzeln ankreuzen und mitlöschen.
-   c) Werden mitgelöscht.
-   *Empfehlung: b.* Zeit- und Materialbuchungen bleiben in jedem Fall stehen.
+1. **Auswahl: c.** Eingrenzen nach Art, Zeitraum der Übernahme, offen/erledigt/archiviert, dazu „nur, was die Quelle
+   nach der berichtigten Einrichtung nicht mehr liefert“ (Abschnitt 6.2 Schritt 1).
+2. **Im PDH bearbeitete Importe: b.** Bleiben standardmäßig stehen und werden aufgelistet; man kann sie einzeln
+   ankreuzen und mitlöschen. Zeit- und Materialbuchungen bleiben in jedem Fall stehen (Abschnitt 5).
+3. **Wieder liefern: c.** Beim Löschen wählen, vorbelegt mit „neu einlesen“. Das Profil bleibt danach angehalten, bis
+   es jemand nach einem Trockenlauf wieder scharf schaltet (Abschnitt 6.3).
+4. **Recht: a.** `sync.admin` und Bereichsadministrator der Vorgangsart in deren Abteilung (`hasPermRec`,
+   `isAreaAdmin`); kein neues Recht (Abschnitt 7).
+5. **Sicherung: a.** Pflicht. Das PDH legt vor dem Löschen selbst eine Datensicherung an und löscht erst, wenn sie
+   fertig ist (Abschnitt 6.2 Schritt 4, 6.5).
+6. **Ort: b.** Zentrale Seite „Importe verwalten“ mit allen Fremdsystemen, auch gelöschten Profilen; im Profil ein
+   Verweis (Abschnitt 6.1).
 
-3. **Soll das Fremdsystem die gelöschten Meldungen später wieder liefern dürfen?**
-   a) Nein, gelöscht bleibt gelöscht (die Verknüpfung merkt es sich).
-   b) Ja, der nächste Lauf liest sie nach der berichtigten Einrichtung neu ein.
-   c) Beim Löschen wählen.
-   *Empfehlung: c, vorbelegt mit b.* Das Profil bleibt danach angehalten, bis jemand es nach einem Trockenlauf
-   wieder scharf schaltet.
+Zeitpunkt: Plan jetzt, gebaut wird nach dem 12.12.2026.
 
-4. **Wer darf löschen?**
-   a) Wer den Abgleich verwaltet (`sync.admin`) und Bereichsadministrator der Vorgangsart in deren Abteilung ist.
-   b) Wer den Abgleich verwaltet (`sync.admin`), ohne weitere Prüfung.
-   c) Ein neues Recht „Importe löschen“.
-   *Empfehlung: a.* Das ist dieselbe Regel wie beim Löschen sonst, kein neues Recht.
+Beim Einarbeiten am Code festgestellt (ändert den Entwurf gegenüber der ersten Fassung):
 
-5. **Sicherung vor dem Löschen?**
-   a) Pflicht: Das PDH legt vor dem Löschen selbst eine Datensicherung an und löscht erst, wenn sie fertig ist.
-   b) Hinweis mit Verweis auf „Jetzt sichern“ und Haken „Sicherung ist gemacht“.
-   c) Keine.
-   *Empfehlung: a.* Es gibt kein Rückgängig im PDH.
-
-6. **Wo soll die Funktion liegen?**
-   a) Nur als Karte im Cockpit des Profils.
-   b) Zentrale Seite „Importe verwalten“ mit allen Fremdsystemen, auch gelöschten Profilen; im Profil ein Verweis.
-   c) Nur beim Löschen des Profils als Haken „Vorgänge mit löschen“.
-   *Empfehlung: b.* Sie findet auch Importe von Profilen, die schon gelöscht sind.
+- Läufe und Kommentar-Kennzeichnung hängen mit Kaskade am Profil → eigene Protokolltabellen (Abschnitt 8),
+  übernommene Kommentare zusätzlich über Verlauf bzw. Systembenutzer erkannt (Abschnitt 5).
+- `areaAdminPerm` kennt keinen Stillstand → Zuordnung `downtime.admin` wird ergänzt (Abschnitt 7).
+- Vorgänge, die zusätzlich mit einem anderen Profil verknüpft sind, bleiben immer stehen (Abschnitt 5).
