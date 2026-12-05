@@ -472,6 +472,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-sum div{display:flex;gap:12px}
 .tw-sum b{min-width:7em;color:var(--muted);font-weight:400}
 .tw-sum span{min-width:0;overflow-wrap:anywhere}
+.tw-sum.tw-run{flex-shrink:0;padding:10px 16px;border:2px solid var(--amber);border-radius:14px;background:var(--bg2);font-size:1.15em}
 .tw-photos{flex-shrink:0;display:grid;grid-template-columns:repeat(3,max-content);justify-content:start;gap:12px}.tw-photo{display:flex;align-items:flex-start;gap:6px}
 .tw-photo img{width:clamp(96px,22vh,180px);aspect-ratio:4/3;object-fit:cover;display:block;border-radius:14px;border:2px solid var(--border);background:var(--bg2)}
 .tw-photo button{flex:none;min-width:64px;min-height:64px;padding:0;font-size:1.4em}
@@ -1021,7 +1022,7 @@ connect();
   {{if .Fn.Stillstand}}
   <div class="t-stop{{if .Down.Running}} run{{end}}">
     <h2><i class="ti ti-player-pause" aria-hidden="true"></i> Stillstand</h2>
-    {{if .Down.Can}}<a class="t-btn{{if .Down.Running}} primary{{end}} big" href="/terminal/stillstand">{{if .Down.Running}}<i class="ti ti-player-pause" aria-hidden="true"></i> {{.Down.ToolText}}{{else}}<i class="ti ti-player-pause" aria-hidden="true"></i> Stillstand melden{{end}}</a>
+    {{if .Down.Can}}<a class="t-btn{{if .Down.Running}} primary{{end}} big" href="/terminal/assistent/stillstand">{{if .Down.Running}}<i class="ti ti-player-pause" aria-hidden="true"></i> {{.Down.ToolText}}{{else}}<i class="ti ti-player-pause" aria-hidden="true"></i> Stillstand melden{{end}}</a>
     {{else}}<p>Keine Berechtigung für Stillstände</p>{{end}}
   </div>
   {{end}}

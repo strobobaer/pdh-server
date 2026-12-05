@@ -22,7 +22,7 @@ const resp = (status, text) => ({ ok: status < 400, status, text: async () => te
 function load(opts) {
   opts = opts || {};
   // fault: 'multi' (Störung, Baum) oder 'pick' (Störung, Terminal-Anlage ohne Unteranlagen) – die Funktion meldet das Skript selbst an
-  const pg = opts.fn === 'ticket' ? 'pageTicket' : 'pageFault';
+  const pg = { ticket: 'pageTicket', stillstand: 'pageStillstand' }[opts.fn] || 'pageFault';
   const { body: root, document } = dom.open(opts.fault === 'pick' ? fx[pg + 'Pick'] : opts.fault ? fx[pg] : fx.page);
   const body = root.querySelector('body');
   document.body = body;
@@ -842,7 +842,128 @@ const cases = {
     q.next().fire('click'); await tick();
     eq('Störung: Hinweis', q.note(), 'Bitte beschreiben, was los ist (mindestens 3 Zeichen).');
   },
+
+  // ---- Stillstand (Aufgabe 5): wo → grund; ein Tippen auf einen Grund beginnt sofort, „Ende“ beendet ----
+
+  'Stillstand: Gründe, Tippen sendet sofort (kein Prüfen), Kürzel, Adresse und Danke': async () => {
+    const p = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: REASONS.slice(0, 2), running: null } } });
+    await tick();
+    eq('Frage', p.q(), 'Warum steht die Anlage?');
+    eq('Punkte', dots(p), 'Schritt 1 von 1');
+    eq('Tasten', p.tiles().join('|'), 'Material fehlt|Wartung');
+    eq('Kürzelfeld', p.text('.tw-field label'), 'Kürzel/Name (freiwillig)');
+    eq('Weiter heißt Melden und ist frei', p.next().textContent + '/' + p.next().disabled, 'Melden/false');
+    p.next().fire('click'); await tick();
+    eq('Weiter ohne Wahl: Hinweis', p.note(), 'Bitte einen Grund antippen.');
+    eq('Weiter ohne Wahl: nichts gesendet', p.posts().length, 0);
+    const inp = p.one('.tw-field input');
+    inp.value = 'AB'; inp.fire('input');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Stillstand gemeldet.' }));
+    await p.advance(400);
+    await p.tap('Material fehlt'); await tick();
+    eq('ein Absenden', p.posts().length, 1);
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/stillstand/start');
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 3)), JSON.stringify([['infra', fx.ids.Wurzel], ['reason_id', 'r1'], ['name', 'AB']]));
+    eq('Person angezeigt', JSON.stringify(f.o.body.parts.filter(x => x[0] === 'tw_person')), JSON.stringify([['tw_person', '']]));
+    eq('Kennung', /^[0-9a-f]{32}$/.test(p.onceOf(f)), true);
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Stillstand gemeldet.');
+    eq('Danke sichtbar', p.doneShown(), true);
+  },
+
+  'Stillstand: mit Baum zuerst „Wo?“, dann der Grund; Karte blendet das Kürzel aus und sendet es nicht': async () => {
+    const p = load({ fn: 'stillstand', fault: 'multi', canMap: { [fx.ids.K01]: { can: true, reasons: REASONS.slice(0, 2), running: null } } });
+    eq('Punkte', dots(p), 'Schritt 1 von 2');
+    await p.tap('K01');
+    eq('Frage', p.q(), 'Warum steht die Anlage?');
+    eq('Punkte nachher', dots(p), 'Schritt 2 von 2');
+    eq('Kürzelfeld ohne Karte', !!p.one('.tw-field'), true);
+    p.setCard('B. Beispiel'); p.document.emit('pdh-card-login', true);
+    eq('Kürzelfeld mit Karte weg', !!p.one('.tw-field'), false);
+    eq('Grund bleibt', p.tiles().join('|'), 'Material fehlt|Wartung');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Stillstand gemeldet.' }));
+    await p.advance(400);
+    await p.tap('Wartung'); await tick();
+    const f = p.posts()[0];
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 3)), JSON.stringify([['infra', fx.ids.K01], ['reason_id', 'r2'], ['name', '']]));
+    eq('Person der Karte', JSON.stringify(f.o.body.parts.filter(x => x[0] === 'tw_person')), JSON.stringify([['tw_person', 'B. Beispiel']]));
+  },
+
+  'Stillstand: viele Gründe blättern, ohne Gründe der Hinweis, Eingabetaste ohne Wahl sendet nichts': async () => {
+    const many = []; for (let i = 1; i <= 14; i++) many.push({ id: 'g' + i, name: 'Grund ' + i });
+    const p = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: many, running: null } } });
+    await tick();
+    eq('erste Seite', p.tiles().length, 9);
+    eq('Seitenzeiger', p.text('[data-tw-pageinfo]'), '1 / 2');
+    await p.click('[data-tw-nextpage]');
+    eq('zweite Seite', p.tiles().join('|'), 'Grund 10|Grund 11|Grund 12|Grund 13|Grund 14');
+    await p.advance(400);
+    const inp = p.one('.tw-field input');
+    inp.fire('keydown', { key: 'Enter', preventDefault() {} }); await tick();
+    eq('Hinweis', p.note(), 'Bitte einen Grund antippen.');
+    eq('nichts gesendet', p.posts().length, 0);
+    const q = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: [], running: null } } });
+    await tick();
+    eq('ohne Gründe', q.q(), 'Keine Stillstandsgründe an dieser Anlage');
+    eq('keine Tasten', q.tiles().length, 0);
+    eq('Weiter gesperrt', q.next().disabled, true);
+  },
+
+  'Stillstand: läuft schon einer – Kasten mit Grund und „seit“, „Ende“ beendet': async () => {
+    const run = { reason: 'Material fehlt', since: 'seit 14:02 Uhr' };
+    const p = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: REASONS.slice(0, 2), running: run } } });
+    await tick();
+    eq('Frage', p.q(), 'Der Stillstand läuft');
+    eq('Kasten', p.text('.tw-run').indexOf('Material fehlt') >= 0 && p.text('.tw-run').indexOf('seit 14:02 Uhr') >= 0, true);
+    eq('nur Ende', p.tiles().join('|'), 'Ende');
+    eq('kein Kürzelfeld', !!p.one('.tw-field'), false);
+    eq('Weiter heißt Ende', p.next().textContent, 'Ende');
+    p.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Stillstand beendet.' }));
+    await p.advance(400);
+    await p.tap('Ende'); await tick();
+    const f = p.posts()[0];
+    eq('Adresse', f.url, '/terminal/stillstand/finish');
+    eq('Werte', JSON.stringify(f.o.body.parts.slice(0, 1)), JSON.stringify([['infra', fx.ids.Wurzel]]));
+    eq('Danke', p.text('[data-tw-donemsg]'), 'Stillstand beendet.');
+    // „Weiter“ (heißt Ende) beendet ebenso
+    const q = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: REASONS.slice(0, 2), running: run } } });
+    await tick();
+    q.post = async () => resp(200, JSON.stringify({ ok: true, message: 'Stillstand beendet.' }));
+    await q.advance(400);
+    q.next().fire('click'); await tick(); await tick();
+    eq('Weiter: Adresse', (q.posts()[0] || {}).url, '/terminal/stillstand/finish');
+  },
+
+  'Stillstand: 409 mit reload holt die Anlage neu und zeigt „Ende“; Fehler lässt die Wahl stehen': async () => {
+    const run = { reason: 'Wartung', since: 'seit 15:30 Uhr' };
+    const p = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: REASONS.slice(0, 2), running: null } } });
+    await tick();
+    p.post = async () => {
+      p.canMap[fx.ids.Wurzel] = { can: true, reasons: REASONS.slice(0, 2), running: run }; // inzwischen hat ein anderes Gerät begonnen
+      return resp(409, JSON.stringify({ ok: false, step: 'grund', reload: true, error: 'An dieser Anlage läuft schon ein Stillstand.' }));
+    };
+    await p.advance(400);
+    await p.tap('Material fehlt'); await tick(); await tick();
+    eq('Leseroute neu geholt', p.fetches.filter(f => /\/anlage\?/.test(f.url)).length, 2);
+    eq('jetzt Ende', p.tiles().join('|'), 'Ende');
+    eq('Hinweis', p.note(), 'An dieser Anlage läuft schon ein Stillstand.');
+    eq('nicht fertig', p.doneShown(), false);
+    // Netzfehler beim Beginnen: dieselbe Kennung beim nächsten Tippen
+    const q = load({ fn: 'stillstand', fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, reasons: REASONS.slice(0, 2), running: null } } });
+    await tick();
+    q.post = async () => { throw new Error('offline'); };
+    await q.advance(400);
+    await q.tap('Wartung'); await tick(); await tick();
+    eq('Offline-Hinweis', q.note().indexOf('Keine Verbindung') === 0, true);
+    q.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Stillstand gemeldet.' }));
+    await q.advance(400);
+    await q.tap('Wartung'); await tick(); await tick();
+    eq('zwei Versuche', q.posts().length, 2);
+    eq('gleiche Kennung', q.onceOf(q.posts()[0]) === q.onceOf(q.posts()[1]) && !!q.onceOf(q.posts()[0]), true);
+    eq('Danke', q.doneShown(), true);
+  },
 };
+const REASONS = [{ id: 'r1', name: 'Material fehlt' }, { id: 'r2', name: 'Wartung' }];
 
 // Meldetexte der Testanlage und der Weg bis „Prüfen“ (Meldetext mit Art, Ergänzung „Welle“, Anlage steht)
 const FAULT_TEXTS = [{ id: 't1', label: 'Lager klemmt', kind: 'mechanical' }, { id: 't2', label: 'Sonstiges', kind: '' }];

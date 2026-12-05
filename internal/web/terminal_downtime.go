@@ -125,13 +125,19 @@ func (h *Handler) TerminalStillstandPage(w http.ResponseWriter, r *http.Request)
 	h.renderTerminal(w, p)
 }
 
-// terminalDowntimeAct: gemeinsamer Rahmen der POST-Routen. do liefert die Hinweiskennung.
-func (h *Handler) terminalDowntimeAct(w http.ResponseWriter, r *http.Request, do func(infra string, a setupActor) string) {
+// terminalDowntimeAct: gemeinsamer Rahmen der POST-Routen. act ist start oder finish, do liefert die Hinweiskennung.
+// Mit Accept: application/json (Assistent, terminal_wizard.go) antwortet die Route als JSON und führt genau einmal aus
+// (terminalDowntimeActJSON); sonst wie bisher mit Weiterleitung.
+func (h *Handler) terminalDowntimeAct(w http.ResponseWriter, r *http.Request, act string, do func(infra string, a setupActor) string) {
 	if terminalForeignPost(w, r) {
 		return
 	}
 	p, uid, ok := h.terminalDowntimeGate(w, r)
 	if !ok {
+		return
+	}
+	if terminalWantsJSON(r) {
+		h.terminalDowntimeActJSON(w, r, act, p, uid, do)
 		return
 	}
 	_ = r.ParseForm()
@@ -167,7 +173,7 @@ func (h *Handler) terminalDowntimeAct(w http.ResponseWriter, r *http.Request, do
 
 // TerminalStillstandStart: POST /terminal/stillstand/start (infra, reason_id, name)
 func (h *Handler) TerminalStillstandStart(w http.ResponseWriter, r *http.Request) {
-	h.terminalDowntimeAct(w, r, func(infra string, a setupActor) string {
+	h.terminalDowntimeAct(w, r, "start", func(infra string, a setupActor) string {
 		id := strings.TrimSpace(r.FormValue("reason_id"))
 		if !uuidInPathRe.MatchString(id) {
 			return "gone"
@@ -192,7 +198,7 @@ func (h *Handler) TerminalStillstandStart(w http.ResponseWriter, r *http.Request
 
 // TerminalStillstandFinish: POST /terminal/stillstand/finish (infra)
 func (h *Handler) TerminalStillstandFinish(w http.ResponseWriter, r *http.Request) {
-	h.terminalDowntimeAct(w, r, func(infra string, a setupActor) string {
+	h.terminalDowntimeAct(w, r, "finish", func(infra string, a setupActor) string {
 		err := h.downtimeStore().Finish(r.Context(), infra, a.ID)
 		switch {
 		case err == nil:
@@ -204,3 +210,76 @@ func (h *Handler) TerminalStillstandFinish(w http.ResponseWriter, r *http.Reques
 		return "error"
 	})
 }
+
+// terminalDowntimeReply ordnet die Hinweiskennung des Formularwegs (downtimeNotice) Status und Antwort des Assistenten zu:
+// started/ended → 200; running/none → 409 und gone → 422 am Schritt grund (die Seite lädt die Anlage neu); sonst 500.
+func terminalDowntimeReply(code string) (int, terminalWizReply) {
+	switch code {
+	case "started", "ended":
+		return http.StatusOK, terminalWizReply{OK: true, Message: downtimeNotice(code)}
+	case "running", "none":
+		return http.StatusConflict, terminalWizReply{Step: "grund", Reload: true, Error: downtimeNotice(code)}
+	case "gone":
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "grund", Reload: true, Error: downtimeNotice(code)}
+	}
+	return http.StatusInternalServerError, terminalWizReply{Step: "grund", Error: downtimeNotice("error")}
+}
+
+// terminalDowntimeActJSON: Schreibweg des Assistenten (POST /terminal/stillstand/start bzw. /finish mit Accept: application/json;
+// Felder infra, reason_id, name, tw_person, once). Reihenfolge wie bei der Meldung (terminalReportSubmitJSON): Formular →
+// Gerät oder Karte → Anlage im Baum → Recht → genau einmal (terminalWizOnce): Person wie angezeigt, Recht noch einmal,
+// dann derselbe Ablauf wie der Formularweg (do).
+func (h *Handler) terminalDowntimeActJSON(w http.ResponseWriter, r *http.Request, act string, p terminalPage, uid string, do func(infra string, a setupActor) string) {
+	fail := func(status int, step, text string) {
+		terminalWizSend(w, status, terminalWizReply{Step: step, Error: text})
+	}
+	if _, err := terminalOnceKeyRead(w, r); err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
+		fail(http.StatusBadRequest, "grund", downtimeNotice("error"))
+		return
+	}
+	if !h.terminalDeviceSession(r) && !h.terminalDowntimeActor(r, uid, p.InfraID).Card {
+		fail(http.StatusForbidden, "grund", terminalReportWizTexts["device"])
+		return
+	}
+	tree := h.terminalPlantTree(r, p.InfraID, p.Name)
+	infra := r.PostForm.Get("infra")
+	if infra == "" && len(tree.Kids[p.InfraID]) == 0 {
+		infra = p.InfraID
+	}
+	switch {
+	case infra == "":
+		fail(http.StatusUnprocessableEntity, "wo", terminalReportNotices["plant"])
+		return
+	case !tree.ok(infra):
+		fail(http.StatusUnprocessableEntity, "wo", terminalReportWizTexts["tree"])
+		return
+	case !h.terminalDowntimeActor(r, uid, infra).Can:
+		fail(http.StatusForbidden, "grund", terminalDowntimeNoPerm)
+		return
+	}
+	kurz := strings.TrimSpace(r.PostForm.Get("name")) // Kürzel/Name ohne Karte, freiwillig
+	if rn := []rune(kurz); len(rn) > 40 {
+		kurz = string(rn[:40])
+	}
+	done := downtimeNotice("started")
+	if act == "finish" {
+		done = downtimeNotice("ended")
+	}
+	h.terminalWizOnce(w, r, uid, done, func() (int, terminalWizReply) {
+		// Person erst hier: sie kann zwischen Anzeige und Absenden gewechselt haben (Karte)
+		a := h.terminalDowntimeActor(r, uid, infra)
+		if !h.terminalWizPersonOK(r, a) {
+			return terminalWizPersonRefusal(a)
+		}
+		if !a.Can {
+			return http.StatusForbidden, terminalWizReply{Step: "grund", Error: terminalDowntimeNoPerm}
+		}
+		if !a.Card {
+			a.Name = kurz
+		}
+		return terminalDowntimeReply(do(infra, a))
+	})
+}
+
+// terminalDowntimeNoPerm: Text der Ablehnung ohne Recht für den Stillstand (Assistent).
+const terminalDowntimeNoPerm = "Keine Berechtigung für den Stillstand an dieser Anlage."

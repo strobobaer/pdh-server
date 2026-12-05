@@ -67,7 +67,7 @@ func TestTerminalDowntimeTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(b)
-	for _, want := range []string{`eq .Mode "stillstand"`, `action="/terminal/stillstand/start"`, `action="/terminal/stillstand/finish"`, `href="/terminal/stillstand"`} {
+	for _, want := range []string{`eq .Mode "stillstand"`, `action="/terminal/stillstand/start"`, `action="/terminal/stillstand/finish"`, `href="/terminal/assistent/stillstand"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("terminal.gohtml ohne %q", want)
 		}

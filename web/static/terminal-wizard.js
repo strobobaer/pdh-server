@@ -284,9 +284,9 @@
         el.body.appendChild(wrap);
         return inp;
       },
-      // Zusammenfassung: rows = [[Name, Wert] …]
-      lines: function (rows) {
-        var box = mk('div', 'tw-sum');
+      // Zusammenfassung: rows = [[Name, Wert] …]; cls = weitere Klasse des Kastens (z. B. tw-run)
+      lines: function (rows, cls) {
+        var box = mk('div', 'tw-sum' + (cls ? ' ' + cls : ''));
         rows.forEach(function (r) {
           var d = mk('div');
           d.appendChild(mk('b', '', r[0]));
@@ -835,6 +835,53 @@
   };
   TW.register('stoerung', TW.reportDef('/terminal/stoerung'));
   TW.register('ticket', TW.reportDef('/terminal/ticket', { ask: 'Was wird gebraucht?', need: 'Bitte beschreiben, was gebraucht wird (mindestens 3 Zeichen).' }));
+
+  // ---- Stillstand (terminal_downtime.go): wo → grund. Leseroute: reasons = [{id, name}], running = null | {reason, since}. ----
+  var downInfo = function (s) { return s && s.infra && s.plant && s.plant[s.infra] ? s.plant[s.infra] : {}; };
+  // die Gründe der gewählten Anlage
+  TW.downtimeReasons = function (s) { var p = downInfo(s); return Array.isArray(p.reasons) ? p.reasons : []; };
+  // der laufende Stillstand der gewählten Anlage (null, wenn keiner läuft)
+  TW.downtimeRunning = function (s) { var p = downInfo(s); return p.running && typeof p.running === 'object' ? p.running : null; };
+  // Schritte: wo (ohne bei nur einer Anlage) → grund; ein Tippen auf einen Grund beginnt sofort, „Ende“ beendet – kein „Prüfen“
+  TW.downtimeSteps = function (s, env) { return env && env.pick ? ['grund'] : ['wo', 'grund']; };
+  TW.register('stillstand', {
+    read: true,
+    finish: 'Melden',
+    personSteps: ['grund'], // mit der Karte entfällt das Kürzelfeld
+    steps: function (s, env) { return TW.downtimeSteps(s, env); },
+    render: {
+      grund: function (u, s) {
+        var run = TW.downtimeRunning(s), list = TW.downtimeReasons(s);
+        if (run) {
+          u.q('Der Stillstand läuft');
+          u.lines([['Grund', run.reason || 'ohne Grund'], ['Läuft', String(run.since || '')]], 'tw-run');
+          u.grid([{ id: 'ende', label: 'Ende', cls: 'here' }], function () { u.touch(); u.send(); }, 'ende:' + s.infra);
+          u.nextLabel('Ende'); // „Ende“ (Kachel oder Weiter) beendet
+        } else if (!list.length) {
+          u.q('Keine Stillstandsgründe an dieser Anlage');
+          u.nextOff(true);
+        } else {
+          u.q('Warum steht die Anlage?');
+          if (!s.person) u.field({ key: 'name', label: 'Kürzel/Name (freiwillig)', max: 40 });
+          u.grid(list.map(function (r) { return { id: r.id, label: r.name, on: s.reasonId === r.id }; }), function (it) {
+            s.reasonId = it.id;
+            u.touch();
+            u.send();
+          }, 'grund:' + s.infra);
+        }
+      }
+    },
+    check: {
+      grund: function (s) {
+        if (TW.downtimeRunning(s)) return ''; // Weiter heißt dann „Ende“
+        return TW.downtimeReasons(s).some(function (r) { return r.id === s.reasonId; }) ? '' : 'Bitte einen Grund antippen.';
+      }
+    },
+    submit: function (s) {
+      if (TW.downtimeRunning(s)) return { url: '/terminal/stillstand/finish', fields: [['infra', s.infra]], files: [] };
+      return { url: '/terminal/stillstand/start', fields: [['infra', s.infra], ['reason_id', s.reasonId || ''], ['name', s.person ? '' : (s.name || '')]], files: [] };
+    }
+  });
 
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = TW;

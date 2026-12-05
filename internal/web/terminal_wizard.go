@@ -33,7 +33,7 @@ type terminalWizardDef struct {
 }
 
 // terminalWizardDefs: die Funktionen des Assistenten; die Aufgaben je Funktion hängen ihren Eintrag an.
-var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket")}
+var terminalWizardDefs = []terminalWizardDef{terminalReportWizard("fault"), terminalReportWizard("ticket"), terminalDowntimeWizard()}
 
 // terminalWizText: Meldetext der Leseroute von Störung und Ticket (kind leer = Art erfragen).
 type terminalWizText struct {
@@ -63,6 +63,32 @@ func terminalReportWizard(typ string) terminalWizardDef {
 				}
 			}
 			return map[string]any{"texts": texts}
+		},
+	}
+}
+
+// terminalDowntimeWizard: Eintrag für den Stillstand. Person und Recht wie am Formularweg (terminalDowntimeActor: Karte, sonst
+// Terminal-Benutzer in der Gerätesitzung; downtime.edit des Terminal-Benutzers in der Abteilung der Anlage). Die Leseroute
+// liefert die Gründe der Anlage (samt geerbten) und den laufenden Stillstand (null, wenn keiner läuft). Geschrieben wird über
+// POST /terminal/stillstand/start bzw. /finish mit Accept: application/json (terminalDowntimeActJSON).
+func terminalDowntimeWizard() terminalWizardDef {
+	return terminalWizardDef{
+		Fn: "stillstand", Switch: "stillstand", Title: "Stillstand",
+		Actor: func(h *Handler, r *http.Request, uid, infra string) setupActor {
+			return h.terminalDowntimeActor(r, uid, infra)
+		},
+		Plant: func(h *Handler, r *http.Request, uid, infra string) map[string]any {
+			var d terminalDown
+			h.terminalDowntimeInfo(r, &d, infra)
+			reasons := []map[string]string{}
+			for _, x := range d.Reasons {
+				reasons = append(reasons, map[string]string{"id": x.ID, "name": x.Name})
+			}
+			var running any // null, wenn keiner läuft
+			if d.Running {
+				running = map[string]string{"reason": d.Reason, "since": d.Since}
+			}
+			return map[string]any{"reasons": reasons, "running": running}
 		},
 	}
 }

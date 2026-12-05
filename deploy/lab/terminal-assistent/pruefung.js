@@ -94,7 +94,9 @@ async function advance(page) {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   let steps = 0;
   for (const fn of fns) {
-    const anlage = fs.readFileSync(path.join(prevDir, fn + '-anlage.json'), 'utf8');
+    // TW_ANLAGE=lauf liest <fn>-anlage-lauf.json (z. B. Stillstand mit laufendem Stillstand), wenn es die Datei gibt
+    const alt = process.env.TW_ANLAGE ? fn + '-anlage-' + process.env.TW_ANLAGE + '.json' : '';
+    const anlage = fs.readFileSync(path.join(prevDir, alt && fs.existsSync(path.join(prevDir, alt)) ? alt : fn + '-anlage.json'), 'utf8');
     const variants = files.filter(f => f.startsWith(fn + '-') && f.endsWith('.html')).map(f => f.slice(fn.length + 1, -5));
     for (const variant of variants) {
       const html = fs.readFileSync(path.join(prevDir, fn + '-' + variant + '.html'), 'utf8');

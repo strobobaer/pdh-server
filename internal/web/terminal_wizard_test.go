@@ -408,15 +408,17 @@ func TestTerminalWizardScriptBehaviour(t *testing.T) {
 			return wizRender(t, d)
 		}
 	}
-	fault, ticket := report("stoerung", "Störung melden"), report("ticket", "Ticket erstellen")
+	fault, ticket, downtime := report("stoerung", "Störung melden"), report("ticket", "Ticket erstellen"), report("stillstand", "Stillstand")
 	fx := map[string]any{
-		"page":           wizRender(t, wizTestPage(nodes, "")),
-		"pagePick":       wizRender(t, wizTestPage(nodes[:1], wizRoot)),
-		"pageFault":      fault(nodes, ""),
-		"pageFaultPick":  fault(nodes[:1], wizRoot),
-		"pageTicket":     ticket(nodes, ""),
-		"pageTicketPick": ticket(nodes[:1], wizRoot),
-		"ids":            ids,
+		"page":               wizRender(t, wizTestPage(nodes, "")),
+		"pagePick":           wizRender(t, wizTestPage(nodes[:1], wizRoot)),
+		"pageFault":          fault(nodes, ""),
+		"pageFaultPick":      fault(nodes[:1], wizRoot),
+		"pageTicket":         ticket(nodes, ""),
+		"pageTicketPick":     ticket(nodes[:1], wizRoot),
+		"pageStillstand":     downtime(nodes, ""),
+		"pageStillstandPick": downtime(nodes[:1], wizRoot),
+		"ids":                ids,
 	}
 	b, err := json.Marshal(fx)
 	if err != nil {
@@ -440,7 +442,7 @@ func TestTerminalWizardPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	nodes, ids := wizTestNodes()
-	for _, fn := range []string{"probe", "stoerung", "ticket"} { // die Funktionen der Aufgaben 5–7 kommen mit ihren Einträgen dazu
+	for _, fn := range []string{"probe", "stoerung", "ticket", "stillstand"} { // die Funktionen der Aufgaben 6–7 kommen mit ihren Einträgen dazu
 		for _, c := range []struct {
 			name           string
 			card, dark, wo bool
@@ -474,6 +476,18 @@ func TestTerminalWizardPreview(t *testing.T) {
 				texts = append(texts, terminalWizText{ID: c.Value, Label: c.Label, Kind: map[bool]string{true: "mechanical"}[i == 0]})
 			}
 			plant["texts"] = texts
+		}
+		if fn == "stillstand" { // Gründe wie die Leseroute, ohne und mit laufendem Stillstand (Datei -anlage-lauf.json, pruefung.js: TW_ANLAGE=lauf)
+			var reasons []map[string]string
+			for _, c := range wizSamples("Grund", 14) {
+				reasons = append(reasons, map[string]string{"id": c.Value, "name": c.Label})
+			}
+			plant = map[string]any{"can": true, "reasons": reasons, "running": nil}
+			run := map[string]any{"can": true, "reasons": reasons, "running": map[string]string{"reason": "Grund 3", "since": "seit 14:02 Uhr"}}
+			b, _ := json.Marshal(run)
+			if err := os.WriteFile(filepath.Join(dir, fn+"-anlage-lauf.json"), b, 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 		b, _ := json.Marshal(plant)
 		if err := os.WriteFile(filepath.Join(dir, fn+"-anlage.json"), b, 0o644); err != nil {

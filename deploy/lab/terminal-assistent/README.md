@@ -23,6 +23,9 @@ hell/dunkel, Anlage ohne Unteranlagen) geht es alle Schritte durch und prüft je
    PW_DIR=/pfad/mit/node_modules node deploy/lab/terminal-assistent/pruefung.js /pfad/zur/vorschau /pfad/zu/bildern [Funktion ...]
    ```
 
+   `TW_ANLAGE=lauf` davor liest `<Funktion>-anlage-lauf.json` statt `<Funktion>-anlage.json` (Stillstand mit laufendem
+   Stillstand), wenn es die Datei gibt.
+
    Ausgabe: `N Schritte geprüft, M Befunde`; Ende mit Status 1, wenn es Befunde gibt. Ohne Funktionsnamen werden alle
    Funktionen der Vorschau geprüft.
 
