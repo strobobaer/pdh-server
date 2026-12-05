@@ -11,7 +11,10 @@ function load(page, store) {
   const window = { setGlobalStatus: (k, m, pct, why) => p.log.push(k + ': ' + m + (why ? ' – ' + why : '')), confirm: () => true, addEventListener: (t, f) => { p.on[t] = f; },
     pdhErrText: (status, type, text) => (/^</.test(text) ? '' : text) };
   p.window = window; p.on = {}; p.late = []; p.loc = { href: '', reload() { this.href = 'neu geladen'; } };
-  const setTimeout = (f, ms) => (ms >= 8000 ? p.late.push(f) : globalThis.setTimeout(f, ms)); // Zeitgrenzen löst der Test aus
+  // Zeitgrenzen ab 3 s löst der Test aus: p.due(ms) ruft die noch gestellten mit genau dieser Dauer
+  const setTimeout = (f, ms) => { if (ms < 3000) return globalThis.setTimeout(f, ms); const t = { f, ms }; p.late.push(t); return t; };
+  const clearTimeout = t => { if (t && t.f) t.off = true; else globalThis.clearTimeout(t); };
+  p.due = async ms => { p.late.filter(t => t.ms === ms && !t.off).forEach(t => { t.off = true; t.f(); }); await tick(); };
   const sessionStorage = { getItem: k => (k in p.store ? p.store[k] : null), setItem: (k, v) => { p.store[k] = String(v); }, removeItem: k => { delete p.store[k]; } };
   p.auth = async () => ({ ok: true, redirected: false }); // Anfrage vor dem Absenden: ist die Person noch angemeldet?
   const fetch = async (url, o) => (/[?&]$/.test(url) ? p.auth(url, o) : { ok: true, json: async () => ({ results: [fx.part] }) }); // sonst Scan und Bestand neu laden
@@ -19,7 +22,8 @@ function load(page, store) {
   if (from) [from, to].forEach(x => { const o = x.querySelector('option[selected]'); x.value = o ? o.attrs.value : ''; });
   const notes = body.querySelector('textarea[name="notes"]'); // Wert eines Textfelds = sein Inhalt
   notes.value = notes.textContent;
-  new Function('window', 'document', 'location', 'fetch', 'sessionStorage', 'setTimeout', script)(window, document, p.loc, fetch, sessionStorage, setTimeout);
+  new Function('window', 'document', 'location', 'fetch', 'sessionStorage', 'setTimeout', 'clearTimeout', script)(window, document, p.loc, fetch, sessionStorage, setTimeout, clearTimeout);
+  p.once = () => body.querySelector('input[name="once"]').value;
   p.notes = notes;
   p.warn = () => body.querySelectorAll('#mb-rows .mb-w').map(w => w.className.replace('mb-w', '').trim() + ': ' + w.textContent);
   p.qty = (i, v) => { const q = body.querySelectorAll('#mb-rows .mb-qty')[i]; q.value = v; q.fire('input'); };
@@ -95,7 +99,36 @@ const cases = {
       const p = load(page); await p.scan(); p.qty(0, '0,1'); p.auth = auth; eq(page + ', ' + what + ' gesendet', await p.submit(), false);
       eq(page + ', ' + what, p.log.pop(), want); eq(page + ', ' + what + ', Seite', p.button(), 'frei'); eq(page + ', ' + what + ', Zeilen', p.warn().length, 1);
     }
-    const p = load('umbuchen'); await p.scan(); p.qty(0, '0,1'); p.late.length = 0; const answer = await p.hold(); eq('wartet', p.sent, 0); p.late.forEach(f => f()); await tick(); eq('Zeitgrenze', p.sent, 1); await answer(); eq('einmal', p.sent, 1);
+    const p = load('umbuchen'); await p.scan(); p.qty(0, '0,1'); const answer = await p.hold(); eq('wartet', p.sent, 0); await p.due(8000); eq('Zeitgrenze', p.sent, 1); await answer(); eq('einmal', p.sent, 1);
+  },
+  // der Status ist da, nur der Text stockt: das ist schon ein Hindernis – die 8 s senden nicht mehr
+  'Status da, Text stockt': async () => {
+    const stuck = status => async () => ({ ok: false, status, redirected: false, headers: { get: () => 'text/plain' }, text: () => new Promise(() => {}) });
+    for (const page of ['umbuchen', 'entnahme']) {
+      for (const status of [503, 502, 504]) {
+        const p = load(page); await p.scan(); p.qty(0, '0,1'); p.auth = stuck(status); eq(page + ' ' + status + ' gesendet', await p.submit(), false);
+        await p.due(8000); eq(page + ' ' + status + ' nach 8 s', p.sent, 0); eq(page + ' ' + status + ' wartet auf den Text', p.button(), 'gesperrt, Seite gesperrt');
+        await p.due(3000); eq(page + ' ' + status + ' Text begrenzt', p.log.pop(), 'error: Nicht ausgeführt – Keine Verbindung zum Server. Deine Eingaben stehen noch da.');
+        eq(page + ' ' + status + ' Seite', p.button(), 'frei'); await p.due(8000); eq(page + ' ' + status + ' danach', p.sent, 0);
+      }
+      const q = load(page); await q.scan(); q.qty(0, '0,1'); q.auth = stuck(401); eq(page + ' 401 gesendet', await q.submit(), false);
+      eq(page + ' 401', q.log.pop(), 'error: Nicht ausgeführt – Die Anmeldung ist abgelaufen. Bitte neu anmelden.'); await q.due(8000); eq(page + ' 401 nach 8 s', q.sent, 0);
+    }
+  },
+  // gesendet, aber die Seite bleibt stehen (Navigation abgebrochen) oder kommt aus dem Speicher des Browsers zurück:
+  // wieder bedienbar, mit Hinweis; ein zweites Absenden trägt dieselbe Kennung (der Server bucht nicht doppelt)
+  'gesendet, Seite bleibt stehen': async () => {
+    const hint = 'warn: Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.';
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); const once = p.once(); eq(page + ' abgeschickt', await p.submit(), true);
+      eq(page + ' gesperrt', p.button(), 'gesperrt, Seite gesperrt'); await p.due(20000);
+      eq(page + ' frei', p.button(), 'frei'); eq(page + ' Hinweis', p.log.pop(), hint); eq(page + ' Zeilen', p.warn().length, 1);
+      eq(page + ' noch einmal', await p.submit(), true); eq(page + ' dieselbe Kennung', p.once(), once); eq(page + ' nicht neu geladen', p.loc.href, '');
+      const q = load(page); await q.scan(); q.qty(0, '0,1'); const once2 = q.once(); eq(page + ' abgeschickt (Speicher)', await q.submit(), true);
+      q.on.pageshow({ persisted: true }); eq(page + ' zurück: frei', q.button(), 'frei'); eq(page + ' zurück: Hinweis', q.log.pop(), hint);
+      eq(page + ' zurück: nicht neu geladen', q.loc.href, ''); eq(page + ' zurück: Kennung', q.once(), once2);
+      await q.due(20000); eq(page + ' zurück: kein zweiter Hinweis', q.log[q.log.length - 1] === hint, false);
+    }
   },
   'zweimal klicken sendet einmal': async () => {
     const q = load('umbuchen'); await q.scan(); q.qty(0, '0,1'); q.submit(); await q.submit(); eq('einmal', q.sent, 1);

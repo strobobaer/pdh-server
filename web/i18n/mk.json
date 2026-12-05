@@ -2169,5 +2169,6 @@
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Случајот е затворен пред повеќе од 90 дена – враќање повеќе не е можно.",
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Нема дозвола: не смеете да го уредувате овој случај.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Предметот е завршен – прво „Повторно отвори“.",
- "Material zurückgeben": "Врати материјал"
+ "Material zurückgeben": "Врати материјал",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Книжењето можеби е веќе извршено – проверете ги движењата на залихата."
 }

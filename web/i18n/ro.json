@@ -2169,5 +2169,6 @@
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Cazul este închis de mai mult de 90 de zile – returnarea nu mai este posibilă.",
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Fără permisiune: nu aveți voie să editați acest caz.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "Cazul este finalizat – mai întâi „Redeschide”.",
- "Material zurückgeben": "Returnează material"
+ "Material zurückgeben": "Returnează material",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Este posibil ca înregistrarea să fi fost deja efectuată – verifică mișcările de stoc."
 }

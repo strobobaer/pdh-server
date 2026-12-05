@@ -2169,5 +2169,6 @@
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "Kayıt 90 günden uzun süre önce kapatıldı – iade artık mümkün değil.",
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "Yetki yok: bu kaydı düzenleyemezsiniz.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "İşlem tamamlandı – önce “Yeniden aç”.",
- "Material zurückgeben": "Malzeme iade et"
+ "Material zurückgeben": "Malzeme iade et",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "Kayıt zaten yapılmış olabilir – lütfen stok hareketlerini kontrol edin."
 }

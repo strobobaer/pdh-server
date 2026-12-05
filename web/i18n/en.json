@@ -2169,5 +2169,6 @@
  "Der Vorgang ist seit mehr als 90 Tagen abgeschlossen – eine Rückgabe ist nicht mehr möglich.": "The case was closed more than 90 days ago – a return is no longer possible.",
  "Keine Berechtigung: Diesen Vorgang darfst du nicht bearbeiten.": "No permission: you may not edit this case.",
  "Der Vorgang ist erledigt – zuerst „Wieder öffnen“.": "The case is done – first use “Reopen”.",
- "Material zurückgeben": "Return material"
+ "Material zurückgeben": "Return material",
+ "Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.": "The booking may already have been made – please check the stock movements."
 }

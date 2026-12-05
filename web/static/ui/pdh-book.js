@@ -404,20 +404,25 @@
     location.href = data.back || '/inventory';
   }
   // obstacle: Grund, jetzt nicht zu senden ('' = keiner). Ohne Anmeldung, ohne Netz und während Wartung oder
-  // Neustart wäre die Seite nach dem Absenden weg und die Eingaben mit ihr. Keine Antwort in 8 s hält nichts
-  // auf – dann entscheidet der Server.
+  // Neustart wäre die Seite nach dem Absenden weg und die Eingaben mit ihr. Nur wenn in 8 s gar keine Antwort
+  // kommt, hält das nichts auf – dann entscheidet der Server. Ist der Status da, gilt er, auch wenn der Text
+  // stockt; den Text lesen wir höchstens 3 s.
   function obstacle() {
     var lost = T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.');
     var ctl = typeof AbortController === 'function' ? new AbortController() : null, tmo = null;
     var ask = fetch(PART, { credentials: 'same-origin', pdhQuiet: true, signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      clearTimeout(tmo); // eine Antwort ist da: ab jetzt entscheidet ihr Status
       if (r.redirected || r.status === 401) return T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
       if (!(r.status >= 502 && r.status <= 504)) return '';
-      return r.text().then(function (t) {
+      var cut = null;
+      var text = r.text().then(function (t) {
         return typeof window.pdhErrText === 'function' && window.pdhErrText(r.status, r.headers.get('Content-Type'), t) || lost;
-      });
+      }, function () { return lost; });
+      var stop = new Promise(function (ok) { cut = setTimeout(function () { ok(lost); if (ctl) ctl.abort(); }, 3000); });
+      return Promise.race([text, stop]).then(function (why) { clearTimeout(cut); return why; });
     }).catch(function () { return lost; });
     var late = new Promise(function (ok) { tmo = setTimeout(function () { ok(''); if (ctl) ctl.abort(); }, 8000); });
-    return Promise.race([ask, late]).then(function (why) { clearTimeout(tmo); return why; });
+    return Promise.race([ask, late]);
   }
   // hold: Seite sperren, damit genau das hinausgeht, was geprüft ist; nach einem Hindernis wieder frei
   var focusBack = null;
@@ -450,14 +455,34 @@
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
     obstacle().then(function (why) {
       if (cancelled) return;
-      if (!why) { sent = true; form.submit(); return; }
+      if (!why) {
+        sent = true;
+        form.submit();
+        stuck = setTimeout(unsure, 20000); // noch da: abgebrochene Navigation oder sehr lange Buchung
+        return;
+      }
       hold(false);
       if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), 0, why);
       else window.alert(why);
     });
   });
-  // „Zurück“ holt die gesperrte Seite aus dem Speicher des Browsers: neu laden
-  window.addEventListener('pageshow', function (e) { if (e.persisted && (sent || cancelled)) location.reload(); });
+  // unsure: gesendet, aber die Seite steht noch (oder kommt aus dem Speicher des Browsers zurück). Wieder
+  // bedienbar; die Einmal-Kennung im Formular bleibt, ein zweites Absenden bucht also nicht doppelt.
+  var stuck = null;
+  function unsure() {
+    clearTimeout(stuck);
+    if (!sent) return;
+    sent = false;
+    hold(false);
+    var maybe = T('Die Buchung wurde vielleicht schon ausgeführt – bitte in den Lagerbewegungen prüfen.');
+    if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', maybe);
+    else window.alert(maybe);
+  }
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    if (sent) unsure();
+    else if (cancelled) location.reload(); // verworfen und nichts gesendet: frisch laden
+  });
 
   // Start: nach einem Erfolg Liste leeren, sonst gemerkte Positionen zurückholen, dann Vorbelegung
   if (data.restore) { // nur nach einer abgelehnten Buchung: die Eingaben kommen zurück
