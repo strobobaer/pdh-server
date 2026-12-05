@@ -25,7 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 ### Behoben
 - „Material buchen“ sagt jetzt, warum an einem erledigten oder archivierten Vorgang nichts gebucht werden kann; bisher verschwand der Bezug ohne Hinweis.
 - Bei Wartung, Neustart des Servers, ohne Netz oder nach abgelaufener Anmeldung melden „Umbuchen“ und „Material buchen“ den Grund sofort, senden nicht trotzdem ab und behalten die Eingaben.
-- Bleibt nach dem Buchen die Antwort aus, hängen „Material buchen“ und „Umbuchen“ nicht mehr: Die Seite zeigt, ob schon gebucht ist („Bereits gebucht“ / „Noch nicht gebucht“), bietet „Unverändert erneut senden“ (bucht nie doppelt), die Lagerbewegungen in einem neuen Tab und frühestens nach 60 Sekunden „Neue Buchung beginnen“ an.
+- Bleibt nach „Buchen“ bei „Material buchen“ oder „Umbuchen“ die Antwort aus, hängt die Seite nicht mehr: Sie zeigt, ob schon gebucht ist, bietet „Unverändert erneut senden“ (bucht nie doppelt) und „Neue Buchung beginnen“, das die erste Buchung nach Rückfrage endgültig verwirft und erst dann die Eingaben zum Ändern freigibt.
 - Eine alte Antwort „abgemeldet“, die nach einer gelungenen neueren Anfrage eintrifft, meldet keine abgelaufene Anmeldung mehr.
 - Ist die Anmeldung abgelaufen, erscheint beim Löschen im Lager und beim Bearbeiten eines Vorgangs ein verständlicher Satz statt einer fremden Seite, und die Statusleiste zeigt keine Aktion mehr als erfolgreich an.
 - Das Ändern des Status einer Aufgabe meldet einen Konflikt verständlich, statt still zu scheitern.

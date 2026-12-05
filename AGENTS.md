@@ -2088,10 +2088,13 @@ und 3 drückt bis auf Weiteres der Anwender.
     (`record_open_again.go`; verknüpfte archivierte Vorgänge nie mitgeändert); abgelaufene
     Anmeldung in `pdh-app.js` (401 = Abmeldung, `pdhOkSeq`, Probe alle 60 s); „Material buchen“
     und „Umbuchen“ bei unklarem Ausgang gesperrt, „Unverändert erneut senden“ mit derselben
-    Einmal-Kennung, Abfrage `GET /inventory/book/once?once=…[&art=transfer]`, „Neue Buchung
-    beginnen“ erst nach 60 s; ältere Checklisten mit Rechten (`perm_gate.go`, Einträge aus
-    `apiV1OpenWrites` entfernt). Codex vier Runden; übrig (hingenommen): Rückkehrfall „Noch nicht
-    gebucht“, während die erste Anfrage noch beim Server liegt, ist nur durch die 60 s begrenzt.
+    Einmal-Kennung, Abfrage `GET /inventory/book/once?once=…[&art=transfer]`; „Neue Buchung
+    beginnen“ verwirft die erste Buchung verbindlich (`POST /inventory/book/once/close`, Eintrag
+    `<Pfad>:closed` in `request_once`, wartet höchstens 15 s auf eine noch laufende Buchung), erst
+    danach neue Kennung (auch `_once` der Doppel-Absende-Sperre); ältere Checklisten mit Rechten
+    (`perm_gate.go`, Einträge aus `apiV1OpenWrites` entfernt). Codex sechs Runden; hingenommen:
+    „Unverändert erneut senden“ trägt `_once` weiter, `window.stop()` beim Neustart, Terminal mit
+    abgelaufener Karte meldet 403 ohne Kartenhinweis, Wartezeit über 15 s → „unklar“.
     (c) Vorgesetzte ohne `system.manage_users` ändern nur Name, Telefon, Abteilung,
     Vorgesetzte/n, Schichtplan-Kennzeichen und Nachweise (`user_team.go`, `saveTeamProfile` in
     einer Transaktion); Rücksprünge nur mit festem Kennzeichen `?note=` (`no_master`,
