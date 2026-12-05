@@ -8,7 +8,10 @@ const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8')); // Seiten und e
 
 function load(page, store) {
   const p = { log: [], store: store || {} }, { body, document } = dom.open(fx[page]);
-  const window = { setGlobalStatus: (k, m, pct, why) => p.log.push(k + ': ' + m + (why ? ' – ' + why : '')), confirm: () => true };
+  const window = { setGlobalStatus: (k, m, pct, why) => p.log.push(k + ': ' + m + (why ? ' – ' + why : '')), confirm: () => true, addEventListener: (t, f) => { p.on[t] = f; },
+    pdhErrText: (status, type, text) => (/^</.test(text) ? '' : text) };
+  p.window = window; p.on = {}; p.late = []; p.loc = { href: '', reload() { this.href = 'neu geladen'; } };
+  const setTimeout = (f, ms) => (ms >= 8000 ? p.late.push(f) : globalThis.setTimeout(f, ms)); // Zeitgrenzen löst der Test aus
   const sessionStorage = { getItem: k => (k in p.store ? p.store[k] : null), setItem: (k, v) => { p.store[k] = String(v); }, removeItem: k => { delete p.store[k]; } };
   p.auth = async () => ({ ok: true, redirected: false }); // Anfrage vor dem Absenden: ist die Person noch angemeldet?
   const fetch = async (url, o) => (/[?&]$/.test(url) ? p.auth(url, o) : { ok: true, json: async () => ({ results: [fx.part] }) }); // sonst Scan und Bestand neu laden
@@ -16,7 +19,7 @@ function load(page, store) {
   if (from) [from, to].forEach(x => { const o = x.querySelector('option[selected]'); x.value = o ? o.attrs.value : ''; });
   const notes = body.querySelector('textarea[name="notes"]'); // Wert eines Textfelds = sein Inhalt
   notes.value = notes.textContent;
-  new Function('window', 'document', 'location', 'fetch', 'sessionStorage', script)(window, document, { href: '' }, fetch, sessionStorage);
+  new Function('window', 'document', 'location', 'fetch', 'sessionStorage', 'setTimeout', script)(window, document, p.loc, fetch, sessionStorage, setTimeout);
   p.notes = notes;
   p.warn = () => body.querySelectorAll('#mb-rows .mb-w').map(w => w.className.replace('mb-w', '').trim() + ': ' + w.textContent);
   p.qty = (i, v) => { const q = body.querySelectorAll('#mb-rows .mb-qty')[i]; q.value = v; q.fire('input'); };
@@ -24,7 +27,9 @@ function load(page, store) {
   p.sent = 0; sel('mb-form').submit = () => { p.sent++; };
   // abgesendet wird erst nach der Antwort auf die Frage nach der Anmeldung
   p.submit = async () => { const n = p.sent; sel('mb-form').fire('submit'); await tick(); return p.sent > n; };
-  p.button = () => sel('mb-submit').disabled === true ? 'gesperrt' : 'frei';
+  p.button = () => (sel('mb-submit').disabled === true ? 'gesperrt' : 'frei') + (sel('mb').inert ? ', Seite gesperrt' : '');
+  // Absenden, aber die Frage nach der Anmeldung bleibt offen, bis der Test antwortet
+  p.hold = async () => { let answer; p.auth = () => new Promise(ok => { answer = ok; }); sel('mb-form').fire('submit'); await tick(); return async r => { answer(r || { ok: true, status: 200, redirected: false }); await tick(); }; };
   return p;
 }
 const fails = [];
@@ -56,12 +61,43 @@ const cases = {
       eq(page + ' nicht abgeschickt', await p.submit(), false); eq(page + ' leise gefragt', asked, 'true,same-origin');
       eq(page + ' Meldung', p.log.pop(), 'error: Nicht ausgeführt – Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
       eq(page + ' Knopf', p.button(), 'frei'); eq(page + ' Notiz', p.notes.value, 'Notiz'); eq(page + ' Zeilen', p.warn().length, 1);
-      p.auth = async () => ({ ok: true, redirected: false }); eq(page + ' nach der Anmeldung', await p.submit(), true); eq(page + ' Knopf danach', p.button(), 'gesperrt');
+      p.auth = async () => ({ ok: true, redirected: false }); eq(page + ' nach der Anmeldung', await p.submit(), true); eq(page + ' Knopf danach', p.button(), 'gesperrt, Seite gesperrt');
     }
   },
-  // die Frage selbst hält nichts auf: ohne Antwort entscheidet der Server wie bisher; zweimal klicken sendet einmal
-  'Frage nach der Anmeldung scheitert': async () => {
-    const p = load('umbuchen'); await p.scan(); p.qty(0, '0,1'); p.auth = async () => { throw new Error('weg'); }; eq('abgeschickt', await p.submit(), true);
+  // „Abbrechen“ im Menüband, während die Frage nach der Anmeldung läuft: Es wird nie mehr gebucht
+  'Abbrechen während der Wartezeit': async () => {
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); const answer = await p.hold();
+      p.window.confirm = () => false; p.window.pdhBook.cancel(); eq(page + ' doch nicht abgebrochen', p.loc.href, ''); p.window.confirm = () => true;
+      p.window.pdhBook.cancel(); eq(page + ' verlassen', p.loc.href !== '', true); await answer(); eq(page + ' gesendet', p.sent, 0);
+      p.on.pageshow({ persisted: true }); eq(page + ' zurück auf die Seite', p.loc.href, 'neu geladen');
+      // schon gesendet: „verworfen“ wäre falsch
+      const q = load(page); await q.scan(); q.qty(0, '0,1'); eq(page + ' abgeschickt', await q.submit(), true); q.window.pdhBook.cancel(); eq(page + ' nach dem Senden', q.loc.href, '');
+    }
+  },
+  // gesendet wird genau, was geprüft ist: In der Wartezeit nimmt die Seite nichts an
+  'Wartezeit sperrt die Eingaben': async () => {
+    for (const page of ['umbuchen', 'entnahme']) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); const answer = await p.hold(); eq(page + ' wartet', p.button(), 'gesperrt, Seite gesperrt');
+      await p.scan(); eq(page + ' Scan', p.warn().length, 1); p.window.pdhBook.removeRow(); eq(page + ' Entfernen', p.warn().length, 1);
+      await answer({ ok: true, status: 200, redirected: true }); eq(page + ' nicht gesendet', p.sent, 0); eq(page + ' danach', p.button(), 'frei');
+      await p.scan(); eq(page + ' Scan danach', p.warn().length, 2); p.window.pdhBook.removeRow(); eq(page + ' Entfernen danach', p.warn().length, 1);
+    }
+  },
+  // ohne Netz oder in der Wartung wäre die Seite samt Eingaben weg; nur ohne Antwort (8 s) entscheidet der Server
+  'Server nicht da': async () => {
+    const lost = 'error: Nicht ausgeführt – Keine Verbindung zum Server. Deine Eingaben stehen noch da.', body = (status, t) => async () => ({ ok: false, status, redirected: false, headers: { get: () => 'text/plain' }, text: async () => t });
+    for (const page of ['umbuchen', 'entnahme']) for (const [what, auth, want] of [
+      ['kein Netz', async () => { throw new Error('weg'); }, lost],
+      ['Wartung', body(503, 'Wartung läuft, bitte später.'), 'error: Nicht ausgeführt – Wartung läuft, bitte später.'],
+      ['Seite eines Rechners davor', body(502, '<html>Bad Gateway'), lost],
+    ]) {
+      const p = load(page); await p.scan(); p.qty(0, '0,1'); p.auth = auth; eq(page + ', ' + what + ' gesendet', await p.submit(), false);
+      eq(page + ', ' + what, p.log.pop(), want); eq(page + ', ' + what + ', Seite', p.button(), 'frei'); eq(page + ', ' + what + ', Zeilen', p.warn().length, 1);
+    }
+    const p = load('umbuchen'); await p.scan(); p.qty(0, '0,1'); p.late.length = 0; const answer = await p.hold(); eq('wartet', p.sent, 0); p.late.forEach(f => f()); await tick(); eq('Zeitgrenze', p.sent, 1); await answer(); eq('einmal', p.sent, 1);
+  },
+  'zweimal klicken sendet einmal': async () => {
     const q = load('umbuchen'); await q.scan(); q.qty(0, '0,1'); q.submit(); await q.submit(); eq('einmal', q.sent, 1);
   },
   'andere Notiz vom Server bleibt': async () => {

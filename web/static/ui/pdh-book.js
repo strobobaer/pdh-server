@@ -184,6 +184,7 @@
   // verlässt (oder spätestens beim Absenden) – sonst schlösse sich ein offenes Auswahlfeld.
   var drawLater = false;
   function addPart(p, loc, late) {
+    if (sending) return; // geprüft und unterwegs: nichts kommt mehr dazu
     var ae = document.activeElement;
     if (data.max && rows.length >= data.max) {
       if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('warn', T('Höchstens %s Positionen').replace('%s', data.max));
@@ -212,7 +213,7 @@
     setTimeout(function () { if (!tbody.contains(document.activeElement)) flushDraw(); }, 0);
   });
   function removeAt(i) {
-    if (i < 0 || i >= rows.length) return;
+    if (sending || i < 0 || i >= rows.length) return;
     rows.splice(i, 1);
     active = -1;
     render();
@@ -273,6 +274,7 @@
   // kommt in die Liste, auch wenn sofort der nächste Scan folgt. Das Feld ist sofort wieder frei.
   var scansOpen = 0, scanSeq = 0;
   function scan(value) {
+    if (sending) return;
     findReq.stop();
     findIn.value = '';
     findHits.textContent = '';
@@ -390,23 +392,42 @@
     document.getElementById('mb-same').hidden = !same;
     toSel.setAttribute('aria-invalid', same ? 'true' : 'false');
   }
-  function cancel() {
+  // sending: geprüft, die Frage nach der Anmeldung läuft (die Seite ist gesperrt); sent: abgesendet
+  var sending = false, sent = false, cancelled = false;
+  function cancel() { // auch aus dem Menüband, also auch in der Wartezeit
+    if (sent) return; // der Server bucht schon – „verworfen“ wäre falsch
     if (rows.length && !window.confirm(T('Eingaben verwerfen?'))) return;
+    cancelled = true;
     rows = [];
     try { sessionStorage.removeItem(KEY); } catch (e) { /* egal */ }
     keepNotes('');
     location.href = data.back || '/inventory';
   }
-  // signedIn: gilt die Anmeldung noch? Sonst landete das Formular am Leitstand und die Eingaben wären weg.
-  // Keine Antwort (auch nach 8 s nicht) hält nichts auf – dann entscheidet der Server.
-  function signedIn() {
+  // obstacle: Grund, jetzt nicht zu senden ('' = keiner). Ohne Anmeldung, ohne Netz und während Wartung oder
+  // Neustart wäre die Seite nach dem Absenden weg und die Eingaben mit ihr. Keine Antwort in 8 s hält nichts
+  // auf – dann entscheidet der Server.
+  function obstacle() {
+    var lost = T('Keine Verbindung zum Server. Deine Eingaben stehen noch da.');
     var ctl = typeof AbortController === 'function' ? new AbortController() : null, tmo = null;
-    var ask = fetch(PART, { credentials: 'same-origin', pdhQuiet: true, signal: ctl ? ctl.signal : undefined })
-      .then(function (r) { return !r.redirected; }, function () { return true; });
-    var late = new Promise(function (ok) { tmo = setTimeout(function () { ok(true); if (ctl) ctl.abort(); }, 8000); });
-    return Promise.race([ask, late]).then(function (ok) { clearTimeout(tmo); return ok; });
+    var ask = fetch(PART, { credentials: 'same-origin', pdhQuiet: true, signal: ctl ? ctl.signal : undefined }).then(function (r) {
+      if (r.redirected || r.status === 401) return T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
+      if (!(r.status >= 502 && r.status <= 504)) return '';
+      return r.text().then(function (t) {
+        return typeof window.pdhErrText === 'function' && window.pdhErrText(r.status, r.headers.get('Content-Type'), t) || lost;
+      });
+    }).catch(function () { return lost; });
+    var late = new Promise(function (ok) { tmo = setTimeout(function () { ok(''); if (ctl) ctl.abort(); }, 8000); });
+    return Promise.race([ask, late]).then(function (why) { clearTimeout(tmo); return why; });
   }
-  var sending = false;
+  // hold: Seite sperren, damit genau das hinausgeht, was geprüft ist; nach einem Hindernis wieder frei
+  var focusBack = null;
+  function hold(on) {
+    if (on) focusBack = document.activeElement;
+    sending = on;
+    root.inert = on;
+    document.getElementById('mb-submit').disabled = on;
+    if (!on && focusBack && root.contains(focusBack)) focusBack.focus();
+  }
   form.addEventListener('submit', function (e) {
     e.preventDefault(); // abgesendet wird unten, wenn die Anmeldung noch gilt
     flushDraw(); // zurückgestellte Scan-Zeilen ins Formular, bevor es gesendet wird
@@ -424,20 +445,19 @@
       }
       return;
     }
-    sending = true;
+    hold(true);
     keepNotes(notes.value.trim());
-    var btn = document.getElementById('mb-submit');
-    btn.disabled = true;
     if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('busy', T('Buche …'));
-    signedIn().then(function (ok) {
-      if (ok) { form.submit(); return; }
-      sending = false;
-      btn.disabled = false;
-      var gone = T('Die Anmeldung ist abgelaufen. Bitte neu anmelden.');
-      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), 0, gone);
-      else window.alert(gone);
+    obstacle().then(function (why) {
+      if (cancelled) return;
+      if (!why) { sent = true; form.submit(); return; }
+      hold(false);
+      if (typeof window.setGlobalStatus === 'function') window.setGlobalStatus('error', T('Nicht ausgeführt'), 0, why);
+      else window.alert(why);
     });
   });
+  // „Zurück“ holt die gesperrte Seite aus dem Speicher des Browsers: neu laden
+  window.addEventListener('pageshow', function (e) { if (e.persisted && (sent || cancelled)) location.reload(); });
 
   // Start: nach einem Erfolg Liste leeren, sonst gemerkte Positionen zurückholen, dann Vorbelegung
   if (data.restore) { // nur nach einer abgelehnten Buchung: die Eingaben kommen zurück
