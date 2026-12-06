@@ -9,6 +9,7 @@ package web
 // easyValidate, easyComposeFrom).
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"strings"
@@ -54,6 +55,8 @@ func terminalReportFail(code string, verr error) (status int, step string) {
 	switch code {
 	case "form":
 		return http.StatusRequestEntityTooLarge, "foto"
+	case "badform": // unlesbares Formular (nicht zu groß): Text „Das hat nicht geklappt“ am Schritt Prüfen
+		return http.StatusBadRequest, "pruefen"
 	case "device", "perm":
 		return http.StatusForbidden, "pruefen"
 	case "plant", "tree":
@@ -359,9 +362,14 @@ func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Reques
 		status, rep := terminalReportWizFail(code, verr)
 		terminalWizSend(w, status, rep)
 	}
-	// Formular mit der Größengrenze der Einmal-Kennung lesen (zu groß: Fotos)
+	// Formular mit der Größengrenze der Einmal-Kennung lesen: nur „zu groß“ betrifft die Fotos, sonst unlesbar (am Schritt Prüfen)
 	if _, err := terminalOnceKeyRead(w, r); err != nil {
-		fail("form", nil)
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			fail("form", nil)
+		} else {
+			fail("badform", nil)
+		}
 		return
 	}
 	if r.MultipartForm != nil {
@@ -411,7 +419,7 @@ func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	h.terminalWizOnce(w, r, uid, terminalReportDone[typ], func() (int, terminalWizReply) {
+	h.terminalWizOnce(w, r, uid, infra, terminalReportDone[typ], func(run *terminalOnceRun) (int, terminalWizReply) {
 		// Person erst hier: sie kann zwischen Anzeige und Absenden gewechselt haben (Karte)
 		a := h.terminalSetupActor(r, uid, p.InfraID)
 		if !h.terminalWizPersonOK(r, a) {
@@ -426,6 +434,7 @@ func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Reques
 		}
 		title, desc := easyComposeFrom(in, in.Text, "Deutsch", true, "Gemeldet am Anlagenterminal")
 		tags := []string{easyKindDE[in.Kind], easyStateDE[in.State]}
+		run.writing = true
 		recID, err := h.reportCreate(ctx, typ, in.State, title, desc, tags, infra, a.ID, recorigin.Terminal, p.Name)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Str("art", typ).Msg("meldung anlegen")

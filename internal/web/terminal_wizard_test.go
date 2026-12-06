@@ -93,6 +93,7 @@ func TestTerminalReportFail(t *testing.T) {
 		reload     bool
 	}{
 		{"Fotos zu groß", "form", nil, 413, "foto", terminalPhotosTooBig, false},
+		{"Formular unlesbar", "badform", nil, 400, "pruefen", terminalReportNotices["err"], false},
 		{"weder Karte noch Gerätesitzung", "device", nil, 403, "pruefen", "Diese Seite ist nur für das Terminal selbst bestimmt.", false},
 		{"keine Anlage", "plant", nil, 422, "wo", terminalReportNotices["plant"], false},
 		{"Anlage nicht im Baum", "tree", nil, 422, "wo", "Diese Anlage gibt es an diesem Terminal nicht.", false},
@@ -122,6 +123,34 @@ func TestTerminalReportFail(t *testing.T) {
 	// mit Validierungsfehler, aber unbekanntem Schlüssel: am Schritt „Prüfen“
 	if st, step := terminalReportFail("input", errors.New("anders")); st != 422 || step != "pruefen" {
 		t.Errorf("unbekannter Prüffehler: %d %q", st, step)
+	}
+}
+
+// F7: Nur ein zu großer Körper heißt „Fotos zu groß“ (413, Schritt foto); ein sonst unlesbares Formular ist 400 mit dem
+// allgemeinen Text am Schritt Prüfen.
+func TestTerminalReportSubmitJSONBadForm(t *testing.T) {
+	body := "--xyz\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\nabgebrochen" // ohne Schlussgrenze
+	r := httptest.NewRequest(http.MethodPost, "/terminal/stoerung", strings.NewReader(body))
+	r.Header.Set("Content-Type", "multipart/form-data; boundary=xyz")
+	r.Header.Set("Accept", "application/json")
+	w := httptest.NewRecorder()
+	(&Handler{}).terminalReportSubmitJSON(w, r, "fault", terminalPage{InfraID: wizRoot}, "u")
+	var rep terminalWizReply
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || w.Code != http.StatusBadRequest || rep.Step != "pruefen" || rep.Error != terminalReportNotices["err"] || rep.OK {
+		t.Fatalf("unlesbar: %d %s (%v)", w.Code, w.Body.String(), err)
+	}
+	// zu groß bleibt „Fotos zu groß“
+	big := &strings.Builder{}
+	big.WriteString("--xyz\r\nContent-Disposition: form-data; name=\"files\"; filename=\"a.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n")
+	big.WriteString(strings.Repeat("x", int(terminalFormMax)+1024))
+	big.WriteString("\r\n--xyz--\r\n")
+	r = httptest.NewRequest(http.MethodPost, "/terminal/stoerung", strings.NewReader(big.String()))
+	r.Header.Set("Content-Type", "multipart/form-data; boundary=xyz")
+	w = httptest.NewRecorder()
+	(&Handler{}).terminalReportSubmitJSON(w, r, "fault", terminalPage{InfraID: wizRoot}, "u")
+	rep = terminalWizReply{}
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || w.Code != http.StatusRequestEntityTooLarge || rep.Step != "foto" || rep.Error != terminalPhotosTooBig {
+		t.Fatalf("zu groß: %d %s (%v)", w.Code, w.Body.String(), err)
 	}
 }
 

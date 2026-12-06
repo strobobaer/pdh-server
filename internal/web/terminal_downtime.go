@@ -265,7 +265,7 @@ func (h *Handler) terminalDowntimeActJSON(w http.ResponseWriter, r *http.Request
 	if act == "finish" {
 		done = downtimeNotice("ended")
 	}
-	h.terminalWizOnce(w, r, uid, done, func() (int, terminalWizReply) {
+	h.terminalWizOnce(w, r, uid, infra, done, func(run *terminalOnceRun) (int, terminalWizReply) {
 		// Person erst hier: sie kann zwischen Anzeige und Absenden gewechselt haben (Karte)
 		a := h.terminalDowntimeActor(r, uid, infra)
 		if !h.terminalWizPersonOK(r, a) {
@@ -277,6 +277,7 @@ func (h *Handler) terminalDowntimeActJSON(w http.ResponseWriter, r *http.Request
 		if !a.Card {
 			a.Name = kurz
 		}
+		run.writing = true
 		return terminalDowntimeReply(do(infra, a))
 	})
 }

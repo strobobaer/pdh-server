@@ -42,26 +42,55 @@ func TestTerminalOnceKey(t *testing.T) {
 	}
 }
 
+// F2: Im JSON-Weg ohne oder mit ungültiger Kennung wird nichts ausgeführt – 400 mit verständlichem Text.
 func TestTerminalWizOnceWithoutKey(t *testing.T) {
 	h := &Handler{}
+	for name, form := range map[string]url.Values{
+		"fehlt":      {},
+		"leer":       {"once": {""}},
+		"ungültig":   {"once": {"../x"}},
+		"zu kurz":    {"once": {strings.Repeat("a", 15)}},
+		"Großbuchst": {"once": {strings.Repeat("AB", 8)}},
+	} {
+		calls := 0
+		w := httptest.NewRecorder()
+		h.terminalWizOnce(w, onceReq("/terminal/assistent/stoerung", form), "u", "anlage", "fertig", func(*terminalOnceRun) (int, terminalWizReply) {
+			calls++
+			return http.StatusCreated, terminalWizReply{OK: true, Message: "ja"}
+		})
+		if calls != 0 {
+			t.Errorf("%s: do lief %d-mal", name, calls)
+		}
+		if w.Code != http.StatusBadRequest {
+			t.Errorf("%s: Status %d", name, w.Code)
+		}
+		if w.Header().Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: Cache-Control %q", name, w.Header().Get("Cache-Control"))
+		}
+		var rep terminalWizReply
+		if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || rep.OK || rep.Error != terminalOnceMissing || rep.Step != "pruefen" {
+			t.Errorf("%s: Antwort %s (%v)", name, w.Body.String(), err)
+		}
+	}
+}
+
+// Ohne Datenbank (h.db == nil) wird mit gültiger Kennung ausgeführt.
+func TestTerminalWizOnceWithKeyNoDB(t *testing.T) {
 	calls := 0
 	w := httptest.NewRecorder()
-	h.terminalWizOnce(w, onceReq("/terminal/assistent/stoerung", url.Values{}), "u", "fertig", func() (int, terminalWizReply) {
+	(&Handler{}).terminalWizOnce(w, onceReq("/x", url.Values{"once": {strings.Repeat("ab", 16)}}), "u", "anlage", "fertig", func(run *terminalOnceRun) (int, terminalWizReply) {
 		calls++
 		return http.StatusCreated, terminalWizReply{OK: true, Message: "ja"}
 	})
-	if calls != 1 {
-		t.Fatalf("do lief %d-mal", calls)
-	}
-	if w.Code != http.StatusCreated {
-		t.Fatalf("Status %d", w.Code)
-	}
-	if w.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("Cache-Control %q", w.Header().Get("Cache-Control"))
-	}
 	var rep terminalWizReply
-	if err := json.Unmarshal(w.Body.Bytes(), &rep); err != nil || !rep.OK || rep.Message != "ja" {
-		t.Fatalf("Antwort %s (%v)", w.Body.String(), err)
+	if err := json.Unmarshal(w.Body.Bytes(), &rep); calls != 1 || w.Code != http.StatusCreated || err != nil || !rep.OK || rep.Message != "ja" {
+		t.Fatalf("calls=%d code=%d Antwort %s (%v)", calls, w.Code, w.Body.String(), err)
+	}
+}
+
+func TestTerminalOnceSlot(t *testing.T) {
+	if a, b := terminalOnceSlot("/terminal/stoerung", "x"), terminalOnceSlot("/terminal/stoerung", "y"); a == b || a != "/terminal/stoerung#x" {
+		t.Fatalf("%q %q", a, b)
 	}
 }
 
@@ -101,7 +130,7 @@ func TestTerminalWizOnceTooBig(t *testing.T) {
 	r.Header.Set("Content-Type", mw.FormDataContentType())
 	w := httptest.NewRecorder()
 	ran := false
-	(&Handler{}).terminalWizOnce(w, r, "u", "x", func() (int, terminalWizReply) { ran = true; return 200, terminalWizReply{OK: true} })
+	(&Handler{}).terminalWizOnce(w, r, "u", "a", "x", func(*terminalOnceRun) (int, terminalWizReply) { ran = true; return 200, terminalWizReply{OK: true} })
 	if ran || w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("ran=%v code=%d body=%s", ran, w.Code, w.Body.String())
 	}

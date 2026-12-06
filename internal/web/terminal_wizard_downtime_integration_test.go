@@ -192,6 +192,7 @@ func TestTerminalWizardDowntime(t *testing.T) {
 
 	// Ablehnungen: nichts angelegt
 	before := count(``)
+	onceN := 0 // je Fall eine eigene Einmal-Kennung, sonst lehnt schon die Kennung ab
 	for _, c := range []struct {
 		what   string
 		fields map[string]string
@@ -208,7 +209,8 @@ func TestTerminalWizardDowntime(t *testing.T) {
 		{"ohne Gerätesitzung", nil, false, 403, "grund", "Diese Seite ist nur für das Terminal selbst bestimmt.", false},
 		{"angezeigte Person, keine Karte", map[string]string{"tw_person": "Anna Alt"}, true, 409, "pruefen", terminalWizPersonGone, false},
 	} {
-		f := map[string]string{"infra": plant, "reason_id": rs.ID, "name": "AB", "tw_person": ""}
+		onceN++
+		f := map[string]string{"infra": plant, "reason_id": rs.ID, "name": "AB", "tw_person": "", "once": fmt.Sprintf("9%031d", onceN)}
 		for k, v := range c.fields {
 			f[k] = v
 		}

@@ -25,6 +25,9 @@ func TestTerminalSetupReply(t *testing.T) {
 		{"start", "rate", http.StatusTooManyRequests, false, false, "taste", "Zu viele Vorgänge an dieser Anlage – bitte kurz warten."},
 		{"add", "rate", http.StatusTooManyRequests, false, false, "pruefen", "Zu viele Vorgänge an dieser Anlage – bitte kurz warten."},
 		{"add", "badtime", http.StatusUnprocessableEntity, false, false, "beginn", terminalSetupBadTimeAdd},
+		{"add", "badago", http.StatusUnprocessableEntity, false, false, "beginn", "Bitte antippen, wann es angefangen hat."},
+		{"add", "baddur", http.StatusUnprocessableEntity, false, false, "dauer", "Bitte antippen, wie lange es gedauert hat."},
+		{"add", "durlong", http.StatusUnprocessableEntity, false, false, "dauer", terminalSetupBadTimeAdd},
 		{"start", "err", http.StatusInternalServerError, false, false, "taste", "Das hat nicht geklappt – bitte nochmal versuchen."},
 		{"add", "err", http.StatusInternalServerError, false, false, "pruefen", "Das hat nicht geklappt – bitte nochmal versuchen."},
 		{"start", "unbekannt", http.StatusInternalServerError, false, false, "taste", "Das hat nicht geklappt – bitte nochmal versuchen."},
@@ -42,6 +45,32 @@ func TestTerminalSetupReply(t *testing.T) {
 		}
 		if text != c.text {
 			t.Errorf("%s/%q: Text %q, erwartet %q", c.act, c.code, text, c.text)
+		}
+	}
+}
+
+// F6: Beginn und Dauer getrennt geprüft – ungültiger Beginn → badago (Schritt beginn), ungültige Dauer → baddur,
+// Dauer länger als die Zeit seit dem Beginn → durlong (beide Schritt dauer).
+func TestTerminalSetupAddCheck(t *testing.T) {
+	for _, c := range []struct {
+		ago, dur string
+		bad      string
+		wa, wd   int
+	}{
+		{"60", "30", "", 60, 30},
+		{"30", "30", "", 30, 30},
+		{"", "30", "badago", 0, 0},
+		{"x", "30", "badago", 0, 0},
+		{"45", "30", "badago", 0, 0},
+		{"45", "x", "badago", 0, 0}, // der Beginn kommt zuerst
+		{"60", "", "baddur", 0, 0},
+		{"60", "7", "baddur", 0, 0},
+		{"60", "abc", "baddur", 0, 0},
+		{"15", "30", "durlong", 0, 0},
+	} {
+		a, d, bad := terminalSetupAddCheck(c.ago, c.dur)
+		if bad != c.bad || a != c.wa || d != c.wd {
+			t.Errorf("ago=%q dur=%q: %d %d %q, erwartet %d %d %q", c.ago, c.dur, a, d, bad, c.wa, c.wd, c.bad)
 		}
 	}
 }

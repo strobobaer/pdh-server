@@ -218,6 +218,7 @@ func TestTerminalWizardSetup(t *testing.T) {
 
 	// Ablehnungen: nichts angelegt
 	before := count(``)
+	caseN := 0 // je Fall eine eigene Einmal-Kennung, sonst lehnt schon die Kennung ab
 	for _, c := range []struct {
 		what   string
 		fields map[string]string
@@ -234,7 +235,8 @@ func TestTerminalWizardSetup(t *testing.T) {
 		{"ohne Gerätesitzung", nil, false, 403, "taste", terminalReportWizTexts["device"], false},
 		{"angezeigte Person, keine Karte", map[string]string{"tw_person": "Anna Alt"}, true, 409, "pruefen", terminalWizPersonGone, false},
 	} {
-		f := map[string]string{"infra": plant, "button_id": b1.ID, "name": "AB", "tw_person": ""}
+		caseN++
+		f := map[string]string{"infra": plant, "button_id": b1.ID, "name": "AB", "tw_person": "", "once": fmt.Sprintf("9%031d", caseN)}
 		for k, v := range c.fields {
 			f[k] = v
 		}
@@ -480,8 +482,10 @@ func TestTerminalWizardSetupAdd(t *testing.T) {
 	}
 	e.exec(`UPDATE setup_times SET status = 'done', ended_at = now() WHERE infrastructure_id = $1::uuid AND status = 'running'`, plant)
 
-	// Ablehnungen: nichts gespeichert. Werte außerhalb der Auswahl und Dauer über dem Beginn → 422 am Schritt „beginn“
+	// Ablehnungen: nichts gespeichert. Beginn außerhalb der Auswahl → 422 am Schritt „beginn“; Dauer außerhalb der Auswahl oder
+	// über dem Beginn → 422 am Schritt „dauer“, je mit passendem Text (F6)
 	before2 := count(``)
+	badAgo, badDur := "Bitte antippen, wann es angefangen hat.", "Bitte antippen, wie lange es gedauert hat."
 	for _, c := range []struct {
 		what   string
 		fields map[string]string
@@ -491,15 +495,16 @@ func TestTerminalWizardSetupAdd(t *testing.T) {
 		text   string
 		reload bool
 	}{
-		{"Dauer über dem Beginn", map[string]string{"ago": "15", "dur": "30"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Beginn nicht in der Auswahl", map[string]string{"ago": "45", "dur": "5"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Dauer nicht in der Auswahl", map[string]string{"ago": "60", "dur": "7"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Beginn keine Zahl", map[string]string{"ago": "abc"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Beginn leer", map[string]string{"ago": ""}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Dauer null", map[string]string{"dur": "0"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Beginn negativ", map[string]string{"ago": "-60"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Beginn zu weit zurück", map[string]string{"ago": "960", "dur": "30"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
-		{"Dauer zu lang", map[string]string{"ago": "480", "dur": "240"}, true, 422, "beginn", terminalSetupBadTimeAdd, false},
+		{"Dauer über dem Beginn", map[string]string{"ago": "15", "dur": "30"}, true, 422, "dauer", terminalSetupBadTimeAdd, false},
+		{"Beginn nicht in der Auswahl", map[string]string{"ago": "45", "dur": "5"}, true, 422, "beginn", badAgo, false},
+		{"Dauer nicht in der Auswahl", map[string]string{"ago": "60", "dur": "7"}, true, 422, "dauer", badDur, false},
+		{"Beginn keine Zahl", map[string]string{"ago": "abc"}, true, 422, "beginn", badAgo, false},
+		{"Beginn leer", map[string]string{"ago": ""}, true, 422, "beginn", badAgo, false},
+		{"Dauer null", map[string]string{"dur": "0"}, true, 422, "dauer", badDur, false},
+		{"Dauer keine Zahl", map[string]string{"dur": "x"}, true, 422, "dauer", badDur, false},
+		{"Beginn negativ", map[string]string{"ago": "-60"}, true, 422, "beginn", badAgo, false},
+		{"Beginn zu weit zurück", map[string]string{"ago": "960", "dur": "30"}, true, 422, "beginn", badAgo, false},
+		{"Dauer zu lang", map[string]string{"ago": "480", "dur": "240"}, true, 422, "dauer", badDur, false},
 		{"Taste einer anderen Anlage", map[string]string{"button_id": bf.ID}, true, 422, "nachtaste", setupNotice("de", "gone"), true},
 		{"Taste unbekannt", map[string]string{"button_id": "keine-taste"}, true, 422, "nachtaste", setupNotice("de", "gone"), true},
 		{"fremde Anlage", map[string]string{"infra": foreign, "button_id": bf.ID}, true, 422, "wo", terminalReportWizTexts["tree"], false},

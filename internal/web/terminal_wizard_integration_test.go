@@ -321,6 +321,18 @@ func terminalWizReportCase(t *testing.T, typ string) {
 	if rep := reply(rec); rec.Code != 200 || !rep.OK || !rep.Again || count() != 1 {
 		t.Errorf("Wiederholung: %d %+v, %d Einträge", rec.Code, rep, count())
 	}
+	// dieselbe Kennung an einer anderen Anlage: fremd (409), nie „schon gemeldet“ für die erste Anlage, nichts angelegt (F3)
+	rec = post(form(map[string]string{"once": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", "infra": plant}), true, true)
+	if rep := reply(rec); rec.Code != 409 || rep.OK || rep.Again || rep.Step != "pruefen" || count() != 1 {
+		t.Errorf("gleiche Kennung, andere Anlage: %d %+v, %d Einträge", rec.Code, rep, count())
+	}
+	// ohne oder mit ungültiger Kennung: 400, nichts angelegt – auch zweimal nicht (F2)
+	for _, f := range []map[string]string{form(nil), form(nil), form(map[string]string{"once": "kein-hex"})} {
+		rec = post(f, true, true)
+		if rep := reply(rec); rec.Code != 400 || rep.OK || rep.Error != terminalOnceMissing || count() != 1 {
+			t.Errorf("ohne gültige Kennung: %d %+v, %d Einträge", rec.Code, rep, count())
+		}
+	}
 
 	// Ablehnungen: nichts angelegt
 	before := count()
@@ -341,7 +353,7 @@ func terminalWizReportCase(t *testing.T, typ string) {
 		{"Ticket-Meldetext", form(map[string]string{"text_id": ticketText}), true, 422, "was", "Diesen Meldetext gibt es an dieser Anlage nicht (mehr).", true},
 		{"Meldetext an der Terminal-Anlage", form(map[string]string{"infra": plant, "text_id": textID}), true, 422, "was", "Diesen Meldetext gibt es an dieser Anlage nicht (mehr).", true},
 		{"ohne Gerätesitzung", form(nil), false, 403, "pruefen", "Diese Seite ist nur für das Terminal selbst bestimmt.", false},
-		{"angezeigte Person, keine Karte", form(map[string]string{"tw_person": "Anna Alt"}), true, 409, "pruefen", terminalWizPersonGone, false},
+		{"angezeigte Person, keine Karte", form(map[string]string{"tw_person": "Anna Alt", "once": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"}), true, 409, "pruefen", terminalWizPersonGone, false},
 	} {
 		rec := post(c.fields, true, c.device)
 		rep := reply(rec)
@@ -358,7 +370,7 @@ func terminalWizReportCase(t *testing.T, typ string) {
 		easyLimit.hits["asset:"+sub] = append(easyLimit.hits["asset:"+sub], time.Now())
 	}
 	easyLimit.mu.Unlock()
-	rec = post(form(nil), true, true)
+	rec = post(form(map[string]string{"once": "f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7"}), true, true)
 	if rep := reply(rec); rec.Code != 429 || rep.Step != "pruefen" || rep.Error != terminalReportNotices["rate"] || count() != before {
 		t.Errorf("Bremse: %d %+v", rec.Code, rep)
 	}

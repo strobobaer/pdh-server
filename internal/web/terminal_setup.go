@@ -103,6 +103,30 @@ var (
 	terminalSetupDur = []terminalChoice{{"5", "5 min"}, {"10", "10 min"}, {"15", "15 min"}, {"30", "30 min"}, {"45", "45 min"}, {"60", "1 h"}, {"90", "1,5 h"}, {"120", "2 h"}}
 )
 
+// terminalSetupAddCheck prüft Beginn (ago) und Dauer (dur) des Nachtragens: nur die Werte der Auswahl (terminalSetupAgo/Dur),
+// die Dauer reicht nie über den Beginn hinaus (die Zeit endet nie später als jetzt). bad: "" (in Ordnung), "badago" (Beginn
+// ungültig), "baddur" (Dauer ungültig) oder "durlong" (Dauer länger als die Zeit seit dem Beginn).
+func terminalSetupAddCheck(agoS, durS string) (ago, dur int, bad string) {
+	ago, err := strconv.Atoi(agoS)
+	if err != nil || !terminalChoiceHas(terminalSetupAgo, ago) {
+		return 0, 0, "badago"
+	}
+	dur, err = strconv.Atoi(durS)
+	if err != nil || !terminalChoiceHas(terminalSetupDur, dur) {
+		return 0, 0, "baddur"
+	}
+	if dur > ago {
+		return 0, 0, "durlong"
+	}
+	return ago, dur, ""
+}
+
+// Texte des Assistenten bei ungültigem Beginn oder ungültiger Dauer (wie die Hinweise des Skripts an diesen Schritten).
+const (
+	terminalSetupBadAgo = "Bitte antippen, wann es angefangen hat."
+	terminalSetupBadDur = "Bitte antippen, wie lange es gedauert hat."
+)
+
 // terminalChoiceHas: ist der Wert (Minuten) in der Auswahlliste?
 func terminalChoiceHas(list []terminalChoice, v int) bool {
 	for _, c := range list {
@@ -118,7 +142,8 @@ var terminalSetupDone = map[string]string{"start": "Rüsten gestartet.", "finish
 
 // terminalSetupReply ordnet die Hinweiskennung des Formularwegs (setupNotice) Status und Antwort des Assistenten zu:
 // "" bzw. added → 200; same/none → 409 und gone → 422 am Schritt taste (die Seite lädt die Anlage neu); rate → 429;
-// badtime → 422; sonst 500. Beim Nachtragen (act add) gehört gone zum Schritt nachtaste und badtime zum Schritt beginn;
+// badtime → 422; sonst 500. Beim Nachtragen (act add) gehört gone zum Schritt nachtaste und badtime zum Schritt beginn,
+// die Prüfung der Auswahl (terminalSetupAddCheck) nennt badago (Schritt beginn), baddur und durlong (Schritt dauer);
 // same/none, rate und der allgemeine Fehler nennen dort den Schritt pruefen statt taste (terminalSetupStay), damit der Bediener im
 // Weg Nachtragen bleibt. Die Texte kommen aus setupNotice, nur badtime hat im Assistenten einen eigenen Satz (terminalSetupBadTimeAdd).
 func terminalSetupReply(act, code string) (int, terminalWizReply) {
@@ -141,6 +166,12 @@ func terminalSetupReply(act, code string) (int, terminalWizReply) {
 			text = terminalSetupBadTimeAdd // der Assistent kennt nur die feste Auswahl: kurzer Satz ohne Ende und Fristen
 		}
 		return http.StatusUnprocessableEntity, terminalWizReply{Step: "beginn", Error: text}
+	case "badago":
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "beginn", Error: terminalSetupBadAgo}
+	case "baddur":
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "dauer", Error: terminalSetupBadDur}
+	case "durlong":
+		return http.StatusUnprocessableEntity, terminalWizReply{Step: "dauer", Error: terminalSetupBadTimeAdd}
 	}
 	return http.StatusInternalServerError, terminalWizReply{Step: terminalSetupStay(act), Error: setupNotice("de", "err")}
 }
@@ -249,7 +280,7 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 	if rn := []rune(kurz); len(rn) > 40 {
 		kurz = string(rn[:40])
 	}
-	h.terminalWizOnce(w, r, uid, terminalSetupDone[act], func() (int, terminalWizReply) {
+	h.terminalWizOnce(w, r, uid, infra, terminalSetupDone[act], func(run *terminalOnceRun) (int, terminalWizReply) {
 		// Person erst hier: sie kann zwischen Anzeige und Absenden gewechselt haben (Karte)
 		a := h.terminalSetupActor(r, uid, infra)
 		if !h.terminalWizPersonOK(r, a) {
@@ -261,6 +292,7 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 		if !a.Card {
 			a.Name = kurz
 		}
+		run.writing = true
 		notice, _ := do(p, a)
 		return terminalSetupReply(act, notice)
 	})
@@ -285,11 +317,9 @@ func (h *Handler) TerminalRustenFinish(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) TerminalRustenAdd(w http.ResponseWriter, r *http.Request) {
 	h.terminalSetupAct(w, r, "add", func(p terminalPage, a setupActor) (string, string) {
 		back := "/terminal/rusten?infra=" + url.QueryEscape(p.InfraID) + "&nachtragen=1&setup="
-		ago, err1 := strconv.Atoi(r.FormValue("ago"))
-		dur, err2 := strconv.Atoi(r.FormValue("dur"))
-		// nur die Werte der Auswahl (terminalSetupAgo/Dur); die Dauer reicht nie über den Beginn hinaus, die Zeit endet nie später als jetzt
-		if err1 != nil || err2 != nil || !terminalChoiceHas(terminalSetupAgo, ago) || !terminalChoiceHas(terminalSetupDur, dur) || dur > ago {
-			return "badtime", back + "badtime"
+		ago, dur, bad := terminalSetupAddCheck(r.FormValue("ago"), r.FormValue("dur"))
+		if bad != "" { // der Assistent zeigt den passenden Schritt (terminalSetupReply), die Rüsten-Seite wie bisher „badtime“
+			return bad, back + "badtime"
 		}
 		r.Form.Set("started_at", time.Now().Add(-time.Duration(ago)*time.Minute).Format(setupFormLayout))
 		r.Form.Set("duration_min", strconv.Itoa(dur))
