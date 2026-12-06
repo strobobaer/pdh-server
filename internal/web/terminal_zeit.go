@@ -521,7 +521,7 @@ func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, ki
 		pick(stem + "_andere")
 	}
 	if replaced != nil {
-		h.zeitAskLapse(context.WithoutCancel(ctx), c, *replaced)
+		h.zeitAskLapse(context.WithoutCancel(ctx), *replaced)
 	}
 	return code, nil
 }
@@ -543,6 +543,13 @@ var zeitBookRank = map[string]int{
 // zeitWorkStart beginnt die Arbeit; laufende Zeiten der Zeiterfassung (vergessene nur bis zur
 // Regelarbeitszeit) und eine laufende andere Arbeit der Person werden beendet. Liefert den Meldungscode.
 func (h *Handler) zeitWorkStart(ctx context.Context, c *zeitCtx, p terminalPerson, st zeitStart, now time.Time) (string, *zeitErr) {
+	return h.zeitWorkStartClaim(ctx, c, p, st, now, nil)
+}
+
+// zeitWorkStartClaim wie zeitWorkStart; claim (darf nil sein) läuft in derselben Transaktion nach den Zeilen der
+// Person und vor dem Commit – scheitert es, beginnt keine Arbeit (Übernehmen aus „Macht jemand weiter?“: das Item der
+// Nachfrage wird genau einmal beansprucht; Sperrreihenfolge Person → Zeilen → app_settings wie in zeitBook).
+func (h *Handler) zeitWorkStartClaim(ctx context.Context, c *zeitCtx, p terminalPerson, st zeitStart, now time.Time, claim func(context.Context, pgx.Tx) *zeitErr) (string, *zeitErr) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
@@ -582,6 +589,11 @@ func (h *Handler) zeitWorkStart(ctx context.Context, c *zeitCtx, p terminalPerso
 		p.ID, st.RefType, st.RefID, st.Infra, st.Title, c.Act.TermUID, c.via(), now, st.AssetID, st.ActivityID, st.Text); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("arbeit beginnen")
 		return "", &zeitErr{http.StatusConflict, "Es läuft schon eine Arbeit – bitte zuerst beenden."}
+	}
+	if claim != nil {
+		if e := claim(ctx, tx); e != nil {
+			return "", e
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
@@ -692,6 +704,7 @@ var zeitNotices = map[string]string{
 	"weiter_wartet":        "Der Vorgang wartet.",
 	"weiter_bleibt":        "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert).",
 	"weiter_pause":         "Niemand macht weiter – der Vorgang bleibt in Arbeit.",
+	"weiter_arbeitet":      "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.",
 	"weiter_ok":            "Übernommen – die Arbeit läuft.",
 	"weiter_abgelaufen":    "Niemand hat übernommen – der Vorgang wartet.",
 }

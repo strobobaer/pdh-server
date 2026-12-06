@@ -4,16 +4,22 @@ package web
 //
 // Gehen und Pause Beginn beenden die laufende Zeit der Person (terminal_zeit.go, zeitBook). Lief sie an einem
 // Vorgang im Anlagenbaum dieses Terminals, an dem sonst niemand arbeitet, merkt sich das Terminal eine Nachfrage
-// (app_settings, Schlüssel zfrage:<Terminal>, höchstens eine je Terminal, eine neue ersetzt die alte):
+// (app_settings, Schlüssel zfrage:<Terminal>:<gehende Person> – je Person eine, eine zweite Person am selben
+// Terminal verdrängt keine fremde Nachfrage; geht dieselbe Person noch einmal, ersetzt die neue ihre alte):
 //
 //	POST /terminal/zeit/weiter   jti, antwort=uebernehmen|niemand, sel=<Art>:<Kennung>, who (nur ohne Karte)
 //
 // Übernehmen: eine andere Person (Karte oder Auswahl in ohne_karte) beginnt sofort die Arbeit am Vorgang – mit
-// den Prüfungen von „Arbeit beginnen“ (zeitStartFor, zeitWorkStart). Niemand: der Vorgang geht auf „wartet“, wenn
-// die gehende Person das darf (zeitMayWait). Ohne Antwort läuft die Nachfrage nach zeitAskTTL ab wie „Nein“
-// (zeitAskExpire, beim Abruf der Seite und vor jeder Buchung). Jede Antwort wirkt genau einmal: bedingtes DELETE
-// bzw. UPDATE auf den gemerkten Wert. Status und Verlauf werden ohne Personensperre geschrieben; nur die
-// Übernahme sperrt – über zeitWorkStart – die übernehmende Person.
+// den Prüfungen von „Arbeit beginnen“ (zeitStartFor, zeitWorkStartClaim). Der Vorgang wird in derselben
+// Transaktion bedingt aus der Nachfrage genommen (genau einmal; scheitert das, beginnt keine Arbeit).
+// Niemand: der Vorgang geht auf „wartet“, wenn die gehende Person das darf (zeitMayWait) und in diesem Augenblick
+// niemand daran arbeitet (eine Anweisung, zeitAskSettle). Ohne Antwort läuft die Nachfrage nach zeitAskTTL ab wie
+// „Nein“ (zeitAskExpireDue: Hintergrundlauf StartZeitAskExpiry und beim Abruf der Seite; nie am Spiegel, nie in der
+// Wartungssperre). Jede Antwort wirkt genau einmal: bedingtes DELETE bzw. UPDATE auf den gemerkten Wert.
+//
+// Sperren: zeitBook Person → Zeilen → app_settings; Übernehmen nur die übernehmende Person (zeitWorkStartClaim) →
+// Zeilen → app_settings; „Nein“ und Ablauf ohne Personensperre (Einzelanweisungen). Keine Stelle hält zwei
+// Personensperren, app_settings ist immer die letzte Sperre.
 //
 // Stellen der offenen Fragen an den Anwender (Entwurf 13.6, gebaut nach dem Vorschlag):
 //   [F1] zeitAskWork      – auch die Arbeit am Terminal (work_sessions) löst die Nachfrage aus.
@@ -27,6 +33,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -39,6 +46,9 @@ import (
 
 // zeitAskTTL: so lange wartet die Nachfrage auf eine Antwort.
 const zeitAskTTL = 5 * time.Minute
+
+// zeitAskTickEvery: Takt des Hintergrundlaufs, der abgelaufene Nachfragen wie „keine Antwort“ behandelt.
+const zeitAskTickEvery = 30 * time.Second
 
 // [F1] Auch eine laufende Arbeit am Terminal an einem Vorgang löst die Nachfrage aus (nicht nur die Uhr im PDH).
 const zeitAskWork = true
@@ -66,16 +76,26 @@ func (it zeitAskItem) Label() string { return zeitKindOf(it.Type).Label }
 // Sel: Auswahlwert "<Art>:<Kennung>".
 func (it zeitAskItem) Sel() string { return it.Type + ":" + it.ID }
 
-// zeitAsk: die gemerkte Nachfrage eines Terminals (JSON in app_settings). Via: Herkunft der Buchung „Gehen“ bzw.
-// „Pause Beginn“ (für den Verlauf beim Ablauf).
+// zeitAsk: die gemerkte Nachfrage einer gehenden Person an einem Terminal (JSON in app_settings). Via: Herkunft der
+// Buchung „Gehen“ bzw. „Pause Beginn“; Term und TermName: das Terminal (für den Verlauf beim Ablauf im Hintergrund).
 type zeitAsk struct {
 	Jti      string        `json:"jti"`
 	From     string        `json:"from"`
 	FromName string        `json:"from_name"`
 	Kind     string        `json:"kind"`
 	Via      string        `json:"via"`
+	Term     string        `json:"term"`
+	TermName string        `json:"term_name"`
 	Until    time.Time     `json:"until"`
 	Items    []zeitAskItem `json:"items"`
+}
+
+// zeitAskRow: eine gespeicherte Nachfrage samt Schlüssel und Rohwert (für die bedingten Änderungen). OK=false: der
+// Wert ist unlesbar – er wird wie abgelaufen ohne Vorgänge entfernt.
+type zeitAskRow struct {
+	Key, Raw string
+	Ask      zeitAsk
+	OK       bool
 }
 
 // zeitAskView: das Fenster „Macht jemand weiter?“. Taker = angemeldete Kartenperson (nicht die gehende);
@@ -112,8 +132,18 @@ func zeitAskWhen(kind string) string {
 	return "beim Gehen"
 }
 
-// zeitAskKey: Schlüssel der Nachfrage eines Terminals in app_settings (höchstens 43 Zeichen).
-func zeitAskKey(termUID string) string { return "zfrage:" + termUID }
+// zeitAskKey: Schlüssel der Nachfrage einer gehenden Person an einem Terminal in app_settings (80 Zeichen, die
+// Spalte fasst 100). Je Person ein Schlüssel (K2): zwei Gehende am selben Terminal verdrängen einander nicht.
+func zeitAskKey(termUID, fromUID string) string { return "zfrage:" + termUID + ":" + fromUID }
+
+// zeitAskLike: LIKE-Muster der Nachfragen eines Terminals ("" = aller Terminals). Kennungen sind UUIDs, enthalten
+// also weder % noch _.
+func zeitAskLike(termUID string) string {
+	if termUID == "" {
+		return "zfrage:%"
+	}
+	return "zfrage:" + termUID + ":%"
+}
 
 // zeitAskVorgTypes: Arten, die eine Nachfrage auslösen können (Arten mit Status „wartet“ am Terminal).
 const zeitAskVorgTypes = `('fault','ticket','task','maintenance')`
@@ -175,24 +205,24 @@ func (h *Handler) zeitRunningVorg(ctx context.Context, tx pgx.Tx, c *zeitCtx, ui
 }
 
 // zeitAskStore merkt die Nachfrage in der Transaktion der Buchung (nach der Personensperre, vor dem Commit) und
-// liefert eine dadurch ersetzte ältere Nachfrage dieses Terminals – sie gilt nach dem Commit als nicht beantwortet.
-// Die Zeile wird mit FOR UPDATE gelesen: ein gleichzeitiger Ablauf oder eine Antwort (bedingt auf den alten Wert)
-// greift danach ins Leere.
+// liefert eine dadurch ersetzte ältere Nachfrage DERSELBEN Person an diesem Terminal – sie gilt nach dem Commit als
+// nicht beantwortet. Den Schlüssel schreibt nur, wer die Sperre der Person hält; die Zeile wird mit FOR UPDATE
+// gelesen: eine gleichzeitige Antwort oder ein Ablauf (bedingt auf den alten Wert) greift danach ins Leere.
 func (h *Handler) zeitAskStore(ctx context.Context, tx pgx.Tx, c *zeitCtx, p terminalPerson, kind string, items []zeitAskItem, now time.Time) (*zeitAsk, error) {
-	key := zeitAskKey(c.Act.TermUID)
+	key := zeitAskKey(c.Act.TermUID, p.ID)
 	var old string
 	var replaced *zeitAsk
 	err := tx.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1 FOR UPDATE`, key).Scan(&old)
 	switch {
 	case err == nil:
-		var a zeitAsk
-		if json.Unmarshal([]byte(old), &a) == nil {
+		if a, ok := zeitAskParse(key, old); ok {
 			replaced = &a
 		}
 	case !errors.Is(err, pgx.ErrNoRows):
 		return nil, err
 	}
-	a := zeitAsk{Jti: uuid.NewString(), From: p.ID, FromName: p.Name, Kind: kind, Via: c.via(), Until: now.Add(zeitAskTTL), Items: items}
+	a := zeitAsk{Jti: uuid.NewString(), From: p.ID, FromName: p.Name, Kind: kind, Via: c.via(), Term: c.Act.TermUID, TermName: c.TermName,
+		Until: now.Add(zeitAskTTL), Items: items}
 	b, err := json.Marshal(a)
 	if err != nil {
 		return nil, err
@@ -204,87 +234,219 @@ func (h *Handler) zeitAskStore(ctx context.Context, tx pgx.Tx, c *zeitCtx, p ter
 	return replaced, nil
 }
 
-// zeitAskLoad: die gemerkte Nachfrage (raw = gespeicherter Wert für die bedingten Änderungen).
-func (h *Handler) zeitAskLoad(ctx context.Context, termUID string) (a zeitAsk, raw string, found bool, err error) {
-	err = h.db.QueryRow(ctx, `SELECT value FROM app_settings WHERE key = $1`, zeitAskKey(termUID)).Scan(&raw)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return a, "", false, nil
-	}
-	if err != nil {
-		return a, "", false, err
-	}
+// zeitAskParse liest einen gespeicherten Wert; fehlt das Terminal (ältere Einträge), kommt es aus dem Schlüssel.
+func zeitAskParse(key, raw string) (zeitAsk, bool) {
+	var a zeitAsk
 	if json.Unmarshal([]byte(raw), &a) != nil || a.Jti == "" {
-		// unlesbar: wie abgelaufen behandeln (ohne Vorgänge), damit die Zeile verschwindet
-		return zeitAsk{}, raw, true, nil
+		return zeitAsk{}, false
 	}
-	return a, raw, true, nil
+	if a.Term == "" {
+		if parts := strings.Split(key, ":"); len(parts) >= 2 && isUUIDString(parts[1]) {
+			a.Term = parts[1]
+		}
+	}
+	if a.TermName == "" {
+		a.TermName = "Terminal"
+	}
+	return a, true
 }
 
-// zeitAskExpire: eine abgelaufene Nachfrage dieses Terminals wirkt wie „keine Antwort“ (F3) – genau einmal
-// (bedingtes DELETE auf den gelesenen Wert, auch bei zwei Servern). Nur in der Gerätesitzung, nie am Spiegel.
-// Liefert den Meldungscode ("" ohne Ablauf).
-func (h *Handler) zeitAskExpire(ctx context.Context, c *zeitCtx) string {
-	if c == nil || !c.Device || h.db == nil || h.Mirror().On {
-		return ""
-	}
-	a, raw, found, err := h.zeitAskLoad(ctx, c.Act.TermUID)
+// zeitAskRows: die gespeicherten Nachfragen eines Terminals ("" = aller), die älteste (früheste Frist) zuerst.
+func (h *Handler) zeitAskRows(ctx context.Context, termUID string) ([]zeitAskRow, error) {
+	rows, err := h.db.Query(ctx, `SELECT key, value FROM app_settings WHERE key LIKE $1`, zeitAskLike(termUID))
 	if err != nil {
-		componentLog("terminal").Warn().Err(err).Msg("nachfrage lesen")
-		return ""
+		return nil, err
 	}
-	if !found || time.Now().Before(a.Until) {
-		return ""
+	defer rows.Close()
+	var out []zeitAskRow
+	for rows.Next() {
+		var r zeitAskRow
+		if err := rows.Scan(&r.Key, &r.Raw); err != nil {
+			return nil, err
+		}
+		r.Ask, r.OK = zeitAskParse(r.Key, r.Raw)
+		out = append(out, r)
 	}
-	tag, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key = $1 AND value = $2`, zeitAskKey(c.Act.TermUID), raw)
-	if err != nil {
-		componentLog("terminal").Warn().Err(err).Msg("nachfrage ablaufen lassen")
-		return ""
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
-	if tag.RowsAffected() != 1 { // schon beantwortet, ersetzt oder von einem anderen Abruf abgelaufen
-		return ""
-	}
-	return h.zeitAskLapse(context.WithoutCancel(ctx), c, a)
+	sort.SliceStable(out, func(i, j int) bool {
+		if !out[i].Ask.Until.Equal(out[j].Ask.Until) {
+			return out[i].Ask.Until.Before(out[j].Ask.Until)
+		}
+		return out[i].Key < out[j].Key
+	})
+	return out, nil
 }
 
-// zeitAskLapse: Verlauf und Status einer Nachfrage ohne Antwort (abgelaufen oder durch eine neue ersetzt).
-// Der Schlüssel ist schon gelöscht bzw. ersetzt. Liefert den Meldungscode.
-func (h *Handler) zeitAskLapse(ctx context.Context, c *zeitCtx, a zeitAsk) string {
-	if len(a.Items) == 0 {
+// zeitAskExpireDue: abgelaufene Nachfragen eines Terminals ("" = aller Terminals) wirken wie „keine Antwort“ (F3) –
+// genau einmal je Nachfrage (bedingtes DELETE auf den gelesenen Wert, auch bei zwei Servern). Nie am Spiegel und nie
+// in der Wartungssperre: dort bleibt die Nachfrage liegen und läuft danach ab. Liefert den wichtigsten Meldungscode.
+func (h *Handler) zeitAskExpireDue(ctx context.Context, termUID string) string {
+	if h.db == nil || h.Mirror().On || h.MaintLocked() {
 		return ""
 	}
-	from := h.zeitAskFrom(ctx, a.From)
+	rows, err := h.zeitAskRows(ctx, termUID)
+	if err != nil {
+		componentLog("terminal").Warn().Err(err).Msg("nachfragen lesen")
+		return ""
+	}
+	now := time.Now()
 	code := ""
-	for _, it := range a.Items {
-		k, ok := vorgKindOf(it.Type)
-		if !ok {
+	for _, r := range rows {
+		if r.OK && now.Before(r.Ask.Until) {
 			continue
 		}
-		head := fmt.Sprintf("Niemand hat übernommen (%s %s)", a.FromName, zeitAskWhen(a.Kind))
-		if zeitLapseWaits && zeitAskWaits(a.Kind) && h.zeitMayWait(ctx, nil, c, from, vorgItem{Type: it.Type, ID: it.ID}) {
-			changed, err := h.vorgSetWaiting(ctx, k, it.ID, head+" – auf „wartet“ gesetzt – "+c.TermName, c.Act.TermUID, a.Via, c.TermName, []string{a.From})
-			if err != nil {
-				componentLog("terminal").Warn().Err(err).Msg("vorgang warten (nachfrage abgelaufen)")
-			}
-			if changed {
-				code = zeitAskCode(code, "weiter_abgelaufen")
-				continue
-			}
+		tag, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key = $1 AND value = $2`, r.Key, r.Raw)
+		if err != nil {
+			componentLog("terminal").Warn().Err(err).Msg("nachfrage ablaufen lassen")
+			continue
 		}
-		h.vorgHistory(ctx, historyRef(it.Type), it.ID, "time", "Weiterarbeit", "", "niemand", head+" – Status nicht geändert – "+c.TermName,
-			c.Act.TermUID, a.Via, c.TermName, []string{a.From})
-		if zeitAskWaits(a.Kind) {
-			code = zeitAskCode(code, "weiter_bleibt")
-		} else {
-			code = zeitAskCode(code, "weiter_pause")
+		if tag.RowsAffected() != 1 || !r.OK { // schon beantwortet, ersetzt oder von einem anderen Lauf abgelaufen
+			continue
 		}
+		code = zeitAskCode(code, h.zeitAskLapse(context.WithoutCancel(ctx), r.Ask))
 	}
 	return code
 }
 
+// zeitAskExpire: Ablauf beim Abruf der Zeit-Seite bzw. vor jeder Buchung – dieselbe Funktion wie der
+// Hintergrundlauf, beschränkt auf dieses Terminal und nur in der Gerätesitzung.
+func (h *Handler) zeitAskExpire(ctx context.Context, c *zeitCtx) string {
+	if c == nil || !c.Device {
+		return ""
+	}
+	return h.zeitAskExpireDue(ctx, c.Act.TermUID)
+}
+
+// StartZeitAskExpiry: Hintergrundlauf für abgelaufene Nachfragen „Macht jemand weiter?“ (W1) – unabhängig davon,
+// ob ein Terminal die Zeit-Seite zeigt. Nur am aktiven Server (main.go), ruht in der Wartungssperre.
+func (h *Handler) StartZeitAskExpiry(ctx context.Context) {
+	if h.db == nil {
+		return
+	}
+	go func() {
+		t := time.NewTicker(zeitAskTickEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if h.maintSkip("zeit-nachfrage") {
+					continue
+				}
+				runCtx, cancel := context.WithTimeout(context.Background(), zeitAskTickEvery)
+				h.zeitAskExpireDue(runCtx, "")
+				cancel()
+			}
+		}
+	}()
+}
+
+// zeitAskLapse: Verlauf und Status einer Nachfrage ohne Antwort (abgelaufen oder durch eine neue derselben Person
+// ersetzt). Der Schlüssel ist schon gelöscht bzw. ersetzt. Liefert den Meldungscode.
+func (h *Handler) zeitAskLapse(ctx context.Context, a zeitAsk) string {
+	if len(a.Items) == 0 {
+		return ""
+	}
+	from := h.zeitAskFrom(ctx, a.From)
+	head := fmt.Sprintf("Niemand hat übernommen (%s %s)", a.FromName, zeitAskWhen(a.Kind))
+	code := ""
+	for _, it := range a.Items {
+		res := h.zeitAskSettle(ctx, a, it, from, zeitLapseWaits && zeitAskWaits(a.Kind), head, " – "+a.TermName, a.Term, a.Via, a.TermName)
+		code = zeitAskCode(code, zeitSettleCode(res, a.Kind, "weiter_abgelaufen"))
+	}
+	return code
+}
+
+// zeitSettle: Ergebnis für einen Vorgang ohne Übernahme.
+type zeitSettle int
+
+const (
+	zeitSettleSilent zeitSettle = iota // Vorgang nicht mehr offen (erledigt, archiviert, gelöscht): nichts geschrieben (K4)
+	zeitSettleWaits                    // auf „wartet“ gesetzt
+	zeitSettleBusy                     // Status bleibt: am Vorgang arbeitet inzwischen jemand (W2)
+	zeitSettleKeeps                    // Status bleibt: kein Recht, Pause oder der Vorgang stand nicht mehr in Arbeit
+)
+
+// zeitSettleCode: Meldungscode zu einem Ergebnis; waitCode ist der Code für „auf wartet gesetzt“.
+func zeitSettleCode(res zeitSettle, kind, waitCode string) string {
+	switch res {
+	case zeitSettleWaits:
+		return waitCode
+	case zeitSettleBusy:
+		return "weiter_arbeitet"
+	case zeitSettleKeeps:
+		if zeitAskWaits(kind) {
+			return "weiter_bleibt"
+		}
+		return "weiter_pause"
+	}
+	return ""
+}
+
+// zeitAskBusySQL: arbeitet in diesem Augenblick jemand am Vorgang t ($2 Art, $3 Grenze für vergessene Zeiten)?
+const zeitAskBusySQL = `(EXISTS (SELECT 1 FROM time_entries te WHERE te.ref_type::text = $2 AND te.ref_id = t.id AND te.ended_at IS NULL AND te.started_at > $3)
+	OR EXISTS (SELECT 1 FROM work_sessions ws WHERE ws.ref_type = $2 AND ws.ref_id = t.id AND ws.ended_at IS NULL AND ws.started_at > $3))`
+
+// zeitAskSettle: ein Vorgang einer Nachfrage, den niemand übernommen hat („Nein“ oder Ablauf). Ist er nicht mehr
+// offen, geschieht nichts (K4). Sonst setzt – wenn wait und die gehende Person es darf – EINE bedingte Anweisung
+// „wartet“: nur aus „In Arbeit“ und nur, wenn in diesem Augenblick niemand daran arbeitet (W2). Andernfalls bleibt
+// der Status, der Verlauf nennt den Grund. by/via/place: wer, wie und wo (für den Verlauf).
+func (h *Handler) zeitAskSettle(ctx context.Context, a zeitAsk, it zeitAskItem, from *users.User, wait bool, head, tail, by, via, place string) zeitSettle {
+	k, ok := vorgKindOf(it.Type)
+	if !ok {
+		return zeitSettleSilent
+	}
+	fresh := time.Now().Add(-attStaleAfter) // vergessene Zeiten zählen nicht als „arbeitet“
+	state := func() (open, busy bool, err error) {
+		err = h.db.QueryRow(ctx, `SELECT t.status::text IN (`+k.Active+`) AND t.archived_at IS NULL, `+zeitAskBusySQL+`
+			FROM `+k.Table+` t WHERE t.id = $1::uuid`, it.ID, it.Type, fresh).Scan(&open, &busy)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, false, nil
+		}
+		return open, busy, err
+	}
+	open, busy, err := state()
+	if err != nil {
+		componentLog("terminal").Warn().Err(err).Msg("vorgang der nachfrage lesen")
+		return zeitSettleSilent
+	}
+	if !open {
+		return zeitSettleSilent
+	}
+	people := []string{a.From}
+	if wait && !busy && h.zeitMayWait(ctx, from, it) {
+		tag, err := h.db.Exec(ctx, `UPDATE `+k.Table+` t SET status = 'pending', updated_at = NOW()
+			WHERE t.id = $1::uuid AND t.status::text = 'in_progress' AND t.archived_at IS NULL AND NOT `+zeitAskBusySQL, it.ID, it.Type, fresh)
+		if err != nil {
+			componentLog("terminal").Warn().Err(err).Msg("vorgang warten (nachfrage)")
+		}
+		if err == nil && tag.RowsAffected() == 1 {
+			h.vorgHistory(ctx, historyRef(it.Type), it.ID, "status", "status", "in_progress", "pending", head+" – auf „wartet“ gesetzt"+tail, by, via, place, people)
+			return zeitSettleWaits
+		}
+		if _, busy, err = state(); err != nil { // nicht gesetzt: hat inzwischen jemand begonnen?
+			busy = false
+		}
+	}
+	if busy {
+		h.vorgHistory(ctx, historyRef(it.Type), it.ID, "time", "Weiterarbeit", "", "niemand",
+			head+" – Status nicht geändert, am Vorgang arbeitet inzwischen jemand"+tail, by, via, place, people)
+		return zeitSettleBusy
+	}
+	h.vorgHistory(ctx, historyRef(it.Type), it.ID, "time", "Weiterarbeit", "", "niemand", head+" – Status nicht geändert"+tail, by, via, place, people)
+	return zeitSettleKeeps
+}
+
 // zeitAskRank: Gewicht der Antwortcodes – die Seite zeigt den wichtigsten.
-var zeitAskRank = map[string]int{"weiter_wartet": 1, "weiter_abgelaufen": 1, "weiter_pause": 2, "weiter_bleibt": 3}
+var zeitAskRank = map[string]int{"weiter_wartet": 1, "weiter_abgelaufen": 1, "weiter_pause": 2, "weiter_arbeitet": 3, "weiter_bleibt": 4}
 
 func zeitAskCode(cur, next string) string {
+	if next == "" {
+		return cur
+	}
 	if cur == "" || zeitAskRank[next] > zeitAskRank[cur] {
 		return next
 	}
@@ -308,9 +470,7 @@ func (h *Handler) zeitAskFrom(ctx context.Context, id string) *users.User {
 //   - wie am Board: Recht work.board_move und Bearbeiten-Recht der Art, beide in der Abteilung des Vorgangs;
 //   - zugewiesen, verantwortlich, in der zugewiesenen Gruppe oder (Aufgabe) Mitwirkende (workMoveMine);
 //   - am Terminal am Vorgang eingetragen (terminal_vorgang_people).
-//
-// r und c werden nicht gebraucht (r darf nil sein: Ablauf ohne Anfrage).
-func (h *Handler) zeitMayWait(ctx context.Context, r *http.Request, c *zeitCtx, from *users.User, it vorgItem) bool {
+func (h *Handler) zeitMayWait(ctx context.Context, from *users.User, it zeitAskItem) bool {
 	k, ok := vorgKindOf(it.Type)
 	if !ok || from == nil || h.db == nil {
 		return false
@@ -327,15 +487,33 @@ func (h *Handler) zeitMayWait(ctx context.Context, r *http.Request, c *zeitCtx, 
 	return err == nil && on
 }
 
-// zeitAskFill: das Fenster „Macht jemand weiter?“ – nur in der Gerätesitzung und solange die Nachfrage gilt.
+// zeitAskOpen: die gültigen Nachfragen dieses Terminals (lesbar, mit Vorgängen, nicht abgelaufen), älteste zuerst.
+func (h *Handler) zeitAskOpen(ctx context.Context, termUID string) ([]zeitAskRow, error) {
+	rows, err := h.zeitAskRows(ctx, termUID)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	out := rows[:0]
+	for _, r := range rows {
+		if r.OK && len(r.Ask.Items) > 0 && now.Before(r.Ask.Until) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// zeitAskFill: das Fenster „Macht jemand weiter?“ – nur in der Gerätesitzung; bei mehreren offenen Nachfragen
+// (zwei Personen gingen nacheinander) zuerst die älteste, nach deren Antwort die nächste.
 func (h *Handler) zeitAskFill(ctx context.Context, c *zeitCtx, v *terminalZeitPage, people []terminalPerson) error {
 	if !c.Device {
 		return nil
 	}
-	a, _, found, err := h.zeitAskLoad(ctx, c.Act.TermUID)
-	if err != nil || !found || len(a.Items) == 0 || !time.Now().Before(a.Until) {
+	open, err := h.zeitAskOpen(ctx, c.Act.TermUID)
+	if err != nil || len(open) == 0 {
 		return err
 	}
+	a := open[0].Ask
 	av := &zeitAskView{Jti: a.Jti, FromName: a.FromName, Kind: a.Kind, Items: a.Items, Until: a.Until.Unix()}
 	if c.Act.Card != nil {
 		av.CardName = strings.TrimSpace(c.Act.Card.FirstName + " " + c.Act.Card.LastName)
@@ -380,20 +558,28 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unbekannte Antwort (erlaubt: uebernehmen, niemand)", http.StatusBadRequest)
 		return
 	}
-	a, raw, found, err := h.zeitAskLoad(ctx, c.Act.TermUID)
+	open, err := h.zeitAskOpen(ctx, c.Act.TermUID)
 	if err != nil {
 		componentLog("terminal").Error().Err(err).Msg("nachfrage lesen")
 		http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
 		return
 	}
 	jti := r.FormValue("jti")
-	if !found || jti == "" || a.Jti != jti || len(a.Items) == 0 || !time.Now().Before(a.Until) {
+	var row *zeitAskRow
+	for i := range open {
+		if jti != "" && open[i].Ask.Jti == jti {
+			row = &open[i]
+		}
+	}
+	if row == nil {
 		h.zeitFail(w, r, c, &zeitErr{http.StatusConflict, zeitAskStale})
 		return
 	}
-	key := zeitAskKey(c.Act.TermUID)
+	a := row.Ask
 	if antwort == "niemand" {
-		tag, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key = $1 AND value = $2`, key, raw)
+		// K1: „Nein“ geht auch ohne Karte – es zieht nur den Ablauf vor, den es ohne Antwort ohnehin gibt; es zählen
+		// allein die Rechte der gehenden Person.
+		tag, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key = $1 AND value = $2`, row.Key, row.Raw)
 		if err != nil {
 			componentLog("terminal").Error().Err(err).Msg("nachfrage beantworten")
 			http.Error(w, "Daten nicht verfügbar", http.StatusInternalServerError)
@@ -403,7 +589,7 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 			h.zeitFail(w, r, c, &zeitErr{http.StatusConflict, zeitAskStale})
 			return
 		}
-		zeitBack(w, r, h.zeitAskNo(context.WithoutCancel(ctx), r, c, a), "")
+		zeitBack(w, r, h.zeitAskNo(context.WithoutCancel(ctx), c, a), "")
 		return
 	}
 	// Übernehmen: nur ein gemerkter Vorgang, nur eine andere Person, nur mit deren Rechten am Vorgang
@@ -443,17 +629,25 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 		h.zeitFail(w, r, c, e)
 		return
 	}
-	got, e := h.zeitWorkStart(ctx, c, taker, *st, time.Now())
+	// W3: Start und Austragen in EINER Transaktion (Sperre nur der übernehmenden Person, dann ihre Zeilen, zuletzt die
+	// Zeile der Nachfrage – wie in zeitBook). Wer zuerst austrägt, gewinnt; alle anderen bekommen 409 ohne Start.
+	claim := func(ctx context.Context, tx pgx.Tx) *zeitErr {
+		n, err := zeitAskTakeTx(ctx, tx, *row, *item)
+		if err != nil {
+			componentLog("terminal").Error().Err(err).Msg("nachfrage austragen")
+			return &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+		}
+		if n != 1 {
+			return &zeitErr{http.StatusConflict, zeitAskStale}
+		}
+		return nil
+	}
+	got, e := h.zeitWorkStartClaim(ctx, c, taker, *st, time.Now(), claim)
 	if e != nil {
-		h.zeitFail(w, r, c, e) // die Nachfrage bleibt gemerkt, das Fenster offen
+		h.zeitFail(w, r, c, e) // nichts begonnen; die Nachfrage ist unverändert (oder schon anders beantwortet)
 		return
 	}
-	// die Arbeit läuft: den Vorgang aus der Nachfrage nehmen (bedingt; eine gleichzeitige Antwort gewinnt nicht doppelt)
-	bg := context.WithoutCancel(ctx)
-	if err := h.zeitAskTake(bg, key, raw, a, *item); err != nil {
-		componentLog("terminal").Warn().Err(err).Msg("nachfrage austragen")
-	}
-	h.vorgHistory(bg, historyRef(item.Type), item.ID, "time", "Arbeit", a.FromName, taker.Name,
+	h.vorgHistory(context.WithoutCancel(ctx), historyRef(item.Type), item.ID, "time", "Arbeit", a.FromName, taker.Name,
 		fmt.Sprintf("Übernommen von %s (von %s %s) – %s (%s)", taker.Name, a.FromName, zeitAskWhen(a.Kind), c.TermName, vorgViaLabel[c.via()]),
 		c.actorID(), c.via(), c.TermName, []string{a.From, taker.ID})
 	code := "weiter_ok"
@@ -463,9 +657,10 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 	zeitBack(w, r, code, "")
 }
 
-// zeitAskNo: Antwort „Nein“ (der Schlüssel ist schon gelöscht). Gehen: „wartet“, wenn die gehende Person das
-// darf und der Vorgang noch in Arbeit ist; sonst bleibt der Status. Pause (F2): Status bleibt. Liefert den Code.
-func (h *Handler) zeitAskNo(ctx context.Context, r *http.Request, c *zeitCtx, a zeitAsk) string {
+// zeitAskNo: Antwort „Nein“ (der Schlüssel ist schon gelöscht) für alle Vorgänge der Nachfrage. Gehen: „wartet“,
+// wenn die gehende Person das darf und niemand daran arbeitet; sonst bleibt der Status. Pause (F2): Status bleibt.
+// Liefert den Code.
+func (h *Handler) zeitAskNo(ctx context.Context, c *zeitCtx, a zeitAsk) string {
 	from := h.zeitAskFrom(ctx, a.From)
 	head := "Beim Gehen am Terminal: niemand macht weiter"
 	if !zeitAskWaits(a.Kind) {
@@ -474,27 +669,8 @@ func (h *Handler) zeitAskNo(ctx context.Context, r *http.Request, c *zeitCtx, a 
 	tail := ": " + a.FromName + " – " + c.TermName
 	code := ""
 	for _, it := range a.Items {
-		k, ok := vorgKindOf(it.Type)
-		if !ok {
-			continue
-		}
-		if zeitAskWaits(a.Kind) && h.zeitMayWait(ctx, r, c, from, vorgItem{Type: it.Type, ID: it.ID}) {
-			changed, err := h.vorgSetWaiting(ctx, k, it.ID, head+" – auf „wartet“ gesetzt"+tail, c.actorID(), c.via(), c.TermName, []string{a.From})
-			if err != nil {
-				componentLog("terminal").Warn().Err(err).Msg("vorgang warten (nachfrage)")
-			}
-			if changed {
-				code = zeitAskCode(code, "weiter_wartet")
-				continue
-			}
-		}
-		h.vorgHistory(ctx, historyRef(it.Type), it.ID, "time", "Weiterarbeit", "", "niemand", head+" – Status nicht geändert"+tail,
-			c.actorID(), c.via(), c.TermName, []string{a.From})
-		if zeitAskWaits(a.Kind) {
-			code = zeitAskCode(code, "weiter_bleibt")
-		} else {
-			code = zeitAskCode(code, "weiter_pause")
-		}
+		res := h.zeitAskSettle(ctx, a, it, from, zeitAskWaits(a.Kind), head, tail, c.actorID(), c.via(), c.TermName)
+		code = zeitAskCode(code, zeitSettleCode(res, a.Kind, "weiter_wartet"))
 	}
 	if code == "" {
 		code = "weiter_bleibt"
@@ -502,9 +678,11 @@ func (h *Handler) zeitAskNo(ctx context.Context, r *http.Request, c *zeitCtx, a 
 	return code
 }
 
-// zeitAskTake nimmt einen übernommenen Vorgang aus der Nachfrage; war es der letzte, verschwindet sie. Bedingt auf
-// den gelesenen Wert – hat sich die Nachfrage inzwischen geändert, bleibt sie, wie sie ist.
-func (h *Handler) zeitAskTake(ctx context.Context, key, raw string, a zeitAsk, taken zeitAskItem) error {
+// zeitAskTakeTx nimmt einen übernommenen Vorgang aus der Nachfrage – in der Transaktion der Übernahme, bedingt auf
+// den gelesenen Wert; war es der letzte, verschwindet sie. Liefert die Zahl der geänderten Zeilen (0: inzwischen
+// beantwortet, abgelaufen, ersetzt oder von jemand anderem übernommen).
+func zeitAskTakeTx(ctx context.Context, tx pgx.Tx, row zeitAskRow, taken zeitAskItem) (int64, error) {
+	a := row.Ask
 	var rest []zeitAskItem
 	for _, it := range a.Items {
 		if it != taken {
@@ -512,16 +690,16 @@ func (h *Handler) zeitAskTake(ctx context.Context, key, raw string, a zeitAsk, t
 		}
 	}
 	if len(rest) == 0 {
-		_, err := h.db.Exec(ctx, `DELETE FROM app_settings WHERE key = $1 AND value = $2`, key, raw)
-		return err
+		tag, err := tx.Exec(ctx, `DELETE FROM app_settings WHERE key = $1 AND value = $2`, row.Key, row.Raw)
+		return tag.RowsAffected(), err
 	}
 	a.Items = rest
 	b, err := json.Marshal(a)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	_, err = h.db.Exec(ctx, `UPDATE app_settings SET value = $3, updated_at = NOW() WHERE key = $1 AND value = $2`, key, raw, string(b))
-	return err
+	tag, err := tx.Exec(ctx, `UPDATE app_settings SET value = $3, updated_at = NOW() WHERE key = $1 AND value = $2`, row.Key, row.Raw, string(b))
+	return tag.RowsAffected(), err
 }
 
 // zeitTimesHistory: Verlauf am Vorgang zu jeder Zeit der Zeiterfassung, die Gehen bzw. Pause beendet hat – mit der

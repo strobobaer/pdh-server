@@ -3,8 +3,11 @@ package web
 // Zeit 1 (7a): Gehen und Pause beenden die laufende Zeit, Nachfrage „Macht jemand weiter?“ – Teile ohne Datenbank.
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -44,6 +47,7 @@ func TestZeitAskRank(t *testing.T) {
 		"weiter_bleibt":        "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert).",
 		"weiter_ok":            "Übernommen – die Arbeit läuft.",
 		"weiter_abgelaufen":    "Niemand hat übernommen – der Vorgang wartet.",
+		"weiter_arbeitet":      "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.",
 	} {
 		if zeitNotices[code] != want {
 			t.Errorf("%s: %q", code, zeitNotices[code])
@@ -51,10 +55,32 @@ func TestZeitAskRank(t *testing.T) {
 	}
 }
 
-// Der Schlüssel der Nachfrage passt in app_settings.key (VARCHAR(100)).
+// Der Schlüssel der Nachfrage – je Terminal und gehender Person (K2) – passt in app_settings.key (VARCHAR(100)).
 func TestZeitAskKeyLength(t *testing.T) {
-	k := zeitAskKey(uuid.NewString())
-	if !strings.HasPrefix(k, "zfrage:") || len(k) > 100 {
+	term, from := uuid.NewString(), uuid.NewString()
+	k := zeitAskKey(term, from)
+	if k != "zfrage:"+term+":"+from || len(k) > 100 {
 		t.Errorf("Schlüssel %q (%d Zeichen)", k, len(k))
+	}
+	if zeitAskKey(term, uuid.NewString()) == k {
+		t.Error("zwei Personen am selben Terminal teilen sich einen Schlüssel")
+	}
+}
+
+// W1: Der Ablauf läuft am Server im Takt von höchstens einer Minute und wird am aktiven Server gestartet (nicht am
+// Spiegel – dort startet main.go keine schreibenden Hintergrunddienste).
+func TestZeitAskExpiryScheduled(t *testing.T) {
+	if zeitAskTickEvery <= 0 || zeitAskTickEvery > time.Minute {
+		t.Errorf("Takt %v", zeitAskTickEvery)
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "cmd", "server", "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	block := src[strings.Index(src, "if !mirrorOn {"):]
+	block = block[:strings.Index(block, "\n\t}")]
+	if !strings.Contains(block, "webHandler.StartZeitAskExpiry(") {
+		t.Error("main.go startet den Ablauf der Nachfrage nicht im Block der Hintergrunddienste des aktiven Servers")
 	}
 }

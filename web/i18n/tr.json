@@ -2404,5 +2404,6 @@
  "Die Nachfrage ist abgelaufen oder schon beantwortet.": "Soru süresi doldu veya zaten yanıtlandı.",
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Az önce çıkış kaydettiniz – lütfen devam eden kişinin kartını okutun.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Az önce mola kaydettiniz – lütfen devam eden kişinin kartını okutun.",
- "Macht jemand weiter?": "Devam eden var mı?"
+ "Macht jemand weiter?": "Devam eden var mı?",
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Kimse devam etmiyor – kayıt üzerinde artık biri çalışıyor, durum aynı kalıyor."
 }

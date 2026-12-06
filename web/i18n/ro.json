@@ -2404,5 +2404,6 @@
  "Die Nachfrage ist abgelaufen oder schon beantwortet.": "Întrebarea a expirat sau a primit deja răspuns.",
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Tocmai ați înregistrat plecarea – vă rugăm prezentați cardul persoanei care continuă.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Tocmai ați înregistrat pauza – vă rugăm prezentați cardul persoanei care continuă.",
- "Macht jemand weiter?": "Continuă cineva?"
+ "Macht jemand weiter?": "Continuă cineva?",
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Nimeni nu continuă – între timp cineva lucrează la sarcină, starea rămâne."
 }

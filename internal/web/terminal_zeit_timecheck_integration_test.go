@@ -209,7 +209,7 @@ func TestTerminalGehenFitGap(t *testing.T) {
 			t.Error("Arbeit läuft weiter")
 		}
 		// Arbeit an der Anlage ist kein Vorgang: keine Nachfrage „Macht jemand weiter?“ (7a)
-		if z.count(`app_settings WHERE key = $1`, zeitAskKey(z.term)) != "0" {
+		if z.count(`app_settings WHERE key LIKE $1`, "zfrage:"+z.term+"%") != "0" {
 			t.Error("Nachfrage bei Arbeit an der Anlage")
 		}
 	}

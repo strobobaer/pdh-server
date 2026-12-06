@@ -2404,5 +2404,6 @@
  "Die Nachfrage ist abgelaufen oder schon beantwortet.": "Барањето е истечено или веќе одговорено.",
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Штотуку евидентиравте заминување – ве молиме приложете ја картичката на лицето што продолжува.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Штотуку евидентиравте пауза – ве молиме приложете ја картичката на лицето што продолжува.",
- "Macht jemand weiter?": "Дали некој продолжува?"
+ "Macht jemand weiter?": "Дали некој продолжува?",
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Никој не продолжува – некој сега работи на налогот, статусот останува."
 }

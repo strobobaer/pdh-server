@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -25,7 +27,7 @@ func newWeiterEnv(t *testing.T) *zeitEnv {
 	z := newZeitEnv(t, true)
 	t.Cleanup(func() {
 		bg := context.Background()
-		z.e.pool.Exec(bg, `DELETE FROM app_settings WHERE key = $1`, zeitAskKey(z.term))
+		z.e.pool.Exec(bg, `DELETE FROM app_settings WHERE key LIKE $1`, "zfrage:"+z.term+"%")
 		for _, u := range []string{z.anna, z.berta, z.carla, z.vgEnv.card, z.person} {
 			z.e.pool.Exec(bg, `DELETE FROM work_sessions WHERE user_id = $1::uuid`, u)
 		}
@@ -40,18 +42,68 @@ func (z *zeitEnv) runTime(uid, typ, id string, ago time.Duration) string {
 		VALUES ($1::uuid, $2::time_ref_type, $3::uuid, 'Uhr im PDH', $4) RETURNING id::text`, uid, typ, id, time.Now().Add(-ago))
 }
 
-// ask: die gemerkte Nachfrage dieses Terminals.
+// asks: alle gemerkten Nachfragen dieses Terminals, die älteste zuerst.
+func (z *zeitEnv) asks() []zeitAsk {
+	z.e.t.Helper()
+	rows, err := z.e.pool.Query(z.e.ctx, `SELECT value FROM app_settings WHERE key LIKE $1`, "zfrage:"+z.term+"%")
+	z.e.must(err)
+	defer rows.Close()
+	var out []zeitAsk
+	for rows.Next() {
+		var v string
+		z.e.must(rows.Scan(&v))
+		var a zeitAsk
+		z.e.must(json.Unmarshal([]byte(v), &a))
+		out = append(out, a)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Until.Before(out[j].Until) })
+	return out
+}
+
+// ask: die älteste gemerkte Nachfrage dieses Terminals.
 func (z *zeitEnv) ask() (zeitAsk, bool) {
 	z.e.t.Helper()
-	var v string
-	err := z.e.pool.QueryRow(z.e.ctx, `SELECT value FROM app_settings WHERE key = $1`, zeitAskKey(z.term)).Scan(&v)
-	if isNoRows(err) {
-		return zeitAsk{}, false
+	if all := z.asks(); len(all) > 0 {
+		return all[0], true
 	}
+	return zeitAsk{}, false
+}
+
+// askOf: die Nachfrage der gehenden Person an diesem Terminal.
+func (z *zeitEnv) askOf(uid string) (zeitAsk, bool) {
+	z.e.t.Helper()
+	for _, a := range z.asks() {
+		if a.From == uid {
+			return a, true
+		}
+	}
+	return zeitAsk{}, false
+}
+
+// expireAsk: die Nachfrage ist seit einer Minute abgelaufen.
+func (z *zeitEnv) expireAsk(a zeitAsk) {
+	z.e.t.Helper()
+	var key, raw string
+	rows, err := z.e.pool.Query(z.e.ctx, `SELECT key, value FROM app_settings WHERE key LIKE $1`, "zfrage:"+z.term+"%")
 	z.e.must(err)
-	var a zeitAsk
-	z.e.must(json.Unmarshal([]byte(v), &a))
-	return a, true
+	for rows.Next() {
+		var k, v string
+		z.e.must(rows.Scan(&k, &v))
+		var x zeitAsk
+		if json.Unmarshal([]byte(v), &x) == nil && x.Jti == a.Jti {
+			key, raw = k, v
+		}
+	}
+	rows.Close()
+	if key == "" {
+		z.e.t.Fatal("Nachfrage zum Ablaufen nicht gefunden")
+	}
+	var m map[string]any
+	z.e.must(json.Unmarshal([]byte(raw), &m))
+	m["until"] = time.Now().Add(-time.Minute)
+	b, err := json.Marshal(m)
+	z.e.must(err)
+	z.e.exec(`UPDATE app_settings SET value = $2 WHERE key = $1`, key, string(b))
 }
 
 func (z *zeitEnv) weiter(f url.Values) *httptest.ResponseRecorder {
@@ -70,7 +122,7 @@ func (z *zeitEnv) gehtVomVorgang(uid, kind string) zeitAsk {
 	if rec := z.buchen(kind, uid, z.devCookie); rec.Code != http.StatusSeeOther {
 		z.e.t.Fatalf("%s: %d %s", kind, rec.Code, rec.Body.String())
 	}
-	a, ok := z.ask()
+	a, ok := z.askOf(uid)
 	if !ok {
 		z.e.t.Fatal("keine Nachfrage gemerkt")
 	}
@@ -390,10 +442,7 @@ func TestTerminalWeiterExpired(t *testing.T) {
 	z := newWeiterEnv(t)
 	z.e.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = $1::uuid`, z.fault, z.anna)
 	a := z.gehtVomVorgang(z.anna, attGehen)
-	a.Until = time.Now().Add(-time.Minute)
-	b, err := json.Marshal(a)
-	z.e.must(err)
-	z.e.exec(`UPDATE app_settings SET value = $2 WHERE key = $1`, zeitAskKey(z.term), string(b))
+	z.expireAsk(a)
 	if rec := z.req("GET", "/terminal/zeit?fragment=status", nil, z.devCookie, nil); rec.Code != http.StatusOK {
 		t.Fatalf("status: %d", rec.Code)
 	}
@@ -415,29 +464,281 @@ func TestTerminalWeiterExpired(t *testing.T) {
 	}
 }
 
-// Eine neue Nachfrage am selben Terminal ersetzt die alte; die alte gilt als nicht beantwortet.
-func TestTerminalWeiterReplacedLapses(t *testing.T) {
+// K2: Zwei Personen gehen nacheinander am selben Terminal – jede Nachfrage bleibt bestehen, keine geht verloren.
+func TestTerminalWeiterTwoLeavers(t *testing.T) {
 	z := newWeiterEnv(t)
 	z.e.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = $1::uuid`, z.fault, z.anna)
 	first := z.gehtVomVorgang(z.anna, attGehen)
+	z.e.exec(`UPDATE tickets SET status = 'in_progress' WHERE id = $1::uuid`, z.ticket)
 	z.runTime(z.berta, "ticket", z.ticket, 15*time.Minute)
 	z.buchen("kommen", z.berta, z.devCookie)
 	if rec := z.buchen("gehen", z.berta, z.devCookie); rec.Code != http.StatusSeeOther {
 		t.Fatalf("gehen berta: %d %s", rec.Code, rec.Body.String())
 	}
-	a, ok := z.ask()
-	if !ok || a.Jti == first.Jti || a.From != z.berta || len(a.Items) != 1 || a.Items[0].ID != z.ticket {
-		t.Fatalf("neue Nachfrage: %v %+v", ok, a)
+	if all := z.asks(); len(all) != 2 {
+		t.Fatalf("Nachfragen: %+v", all)
+	}
+	b, ok := z.askOf(z.berta)
+	if !ok || b.Jti == first.Jti || len(b.Items) != 1 || b.Items[0].ID != z.ticket {
+		t.Fatalf("Nachfrage Berta: %v %+v", ok, b)
+	}
+	if a, ok := z.askOf(z.anna); !ok || a.Jti != first.Jti {
+		t.Fatalf("Nachfrage Anna verloren: %v %+v", ok, a)
+	}
+	if st := z.status("faults", z.fault); st != "in_progress" {
+		t.Errorf("Annas Vorgang ohne Antwort verändert: %s", st)
+	}
+	// das Fenster zeigt zuerst die ältere Nachfrage (Anna)
+	if body := z.req("GET", "/terminal/zeit", nil, z.devCookie, nil).Body.String(); !strings.Contains(body, `name="jti" value="`+first.Jti+`"`) {
+		t.Error("Fenster zeigt nicht die ältere Nachfrage")
+	}
+	if rec := z.weiter(url.Values{"jti": {first.Jti}, "antwort": {"niemand"}}); rec.Code != http.StatusSeeOther || tcNotice(rec) != "weiter_wartet" {
+		t.Fatalf("niemand Anna: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
 	if st := z.status("faults", z.fault); st != "pending" {
-		t.Errorf("alte Nachfrage nicht wie „keine Antwort“: Status %s", st)
+		t.Errorf("Status Anna: %s", st)
 	}
-	if n := z.histCount("Niemand hat übernommen (Anna VGTest beim Gehen)%"); n != "1" {
-		t.Errorf("Verlauf der alten Nachfrage: %s", n)
+	if _, ok := z.askOf(z.berta); !ok {
+		t.Error("Bertas Nachfrage mit Annas Antwort verschwunden")
 	}
-	if rec := z.weiter(url.Values{"jti": {first.Jti}, "antwort": {"niemand"}}); rec.Code != http.StatusConflict {
-		t.Errorf("Antwort auf die alte Nachfrage: %d", rec.Code)
+	// Bertas Nachfrage läuft weiter ab (Hintergrundlauf)
+	z.expireAsk(b)
+	z.h.zeitAskExpireDue(z.e.ctx, "")
+	if _, ok := z.askOf(z.berta); ok {
+		t.Error("Bertas Nachfrage nicht abgelaufen")
 	}
+	if n := z.count(`record_history WHERE ref_type = 'ticket' AND ref_id = $1::uuid AND message LIKE $2`, z.ticket, "Niemand hat übernommen (Berta VGTest beim Gehen)%"); n != "1" {
+		t.Errorf("Verlauf Berta: %s", n)
+	}
+}
+
+// Dieselbe Person geht ein zweites Mal: ihre alte Nachfrage gilt als nicht beantwortet, die neue ersetzt sie.
+func TestTerminalWeiterSamePersonReplaces(t *testing.T) {
+	z := newWeiterEnv(t)
+	z.e.exec(`UPDATE faults SET status = 'in_progress' WHERE id = $1::uuid`, z.fault)
+	z.runTime(z.anna, "fault", z.fault, 30*time.Minute)
+	z.buchen("kommen", z.anna, z.devCookie)
+	z.buchen("pause_beginn", z.anna, z.devCookie)
+	first, ok := z.askOf(z.anna)
+	if !ok {
+		t.Fatal("keine Nachfrage bei der Pause")
+	}
+	z.buchen("pause_ende", z.anna, z.devCookie)
+	z.e.exec(`UPDATE tickets SET status = 'in_progress' WHERE id = $1::uuid`, z.ticket)
+	z.runTime(z.anna, "ticket", z.ticket, 0) // die erste Zeit endete eben mit der Pause
+	if rec := z.buchen("gehen", z.anna, z.devCookie); rec.Code != http.StatusSeeOther {
+		t.Fatalf("gehen: %d %s", rec.Code, rec.Body.String())
+	}
+	all := z.asks()
+	if len(all) != 1 || all[0].Jti == first.Jti || all[0].Items[0].ID != z.ticket {
+		t.Fatalf("Nachfragen: %+v", all)
+	}
+	if n := z.histCount("Niemand hat übernommen (Anna VGTest bei der Pause)%"); n != "1" {
+		t.Errorf("Verlauf der ersetzten Nachfrage: %s", n)
+	}
+	if st := z.status("faults", z.fault); st != "in_progress" {
+		t.Errorf("Pause: Status %s", st)
+	}
+}
+
+// W1: Ohne Seitenaufruf läuft die Nachfrage im Hintergrund ab wie „Nein“ – nicht am Spiegel, nicht in der Wartung
+// (auch nicht beim Abruf der Seite); danach holt der Lauf es nach.
+func TestTerminalWeiterExpiryBackground(t *testing.T) {
+	z := newWeiterEnv(t)
+	z.e.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = $1::uuid`, z.fault, z.anna)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	z.expireAsk(a)
+	// Spiegel: nichts
+	z.h.mirror = MirrorInfo{On: true}
+	z.h.zeitAskExpireDue(z.e.ctx, "")
+	z.h.mirror = MirrorInfo{}
+	if _, ok := z.askOf(z.anna); !ok || z.status("faults", z.fault) != "in_progress" {
+		t.Fatal("am Spiegel abgelaufen")
+	}
+	// Wartung: weder der Hintergrundlauf noch der Abruf der Seite schreiben
+	z.h.mlock.locked = true
+	z.h.zeitAskExpireDue(z.e.ctx, "")
+	z.req("GET", "/terminal/zeit?fragment=status", nil, z.devCookie, nil)
+	z.req("GET", "/terminal/zeit", nil, z.devCookie, nil)
+	z.h.mlock.locked = false
+	if _, ok := z.askOf(z.anna); !ok || z.status("faults", z.fault) != "in_progress" || z.histCount("Niemand hat übernommen%") != "0" {
+		t.Fatal("in der Wartung abgelaufen")
+	}
+	// Hintergrundlauf ohne Seitenaufruf
+	z.h.zeitAskExpireDue(z.e.ctx, "")
+	if st := z.status("faults", z.fault); st != "pending" {
+		t.Errorf("Status %s", st)
+	}
+	if h := z.lastHistory("fault", z.fault); !strings.HasPrefix(h.Msg, "Niemand hat übernommen (Anna VGTest beim Gehen) – auf „wartet“ gesetzt – "+z.termName) || h.By != z.term || h.Place != z.termName {
+		t.Errorf("Verlauf: %+v", h)
+	}
+	if _, ok := z.askOf(z.anna); ok {
+		t.Error("Nachfrage nicht gelöscht")
+	}
+	z.h.zeitAskExpireDue(z.e.ctx, "")
+	if n := z.histCount("Niemand hat übernommen%"); n != "1" {
+		t.Errorf("zweiter Lauf schrieb Verlauf: %s", n)
+	}
+}
+
+// W2: Hat inzwischen jemand anderes am Vorgang begonnen, setzen weder „Nein“ noch der Ablauf „wartet“.
+func TestTerminalWeiterSomeoneStartedMeanwhile(t *testing.T) {
+	for _, way := range []string{"niemand", "ablauf"} {
+		t.Run(way, func(t *testing.T) {
+			z := newWeiterEnv(t)
+			z.e.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = $1::uuid`, z.fault, z.anna)
+			a := z.gehtVomVorgang(z.anna, attGehen)
+			if rec := z.zeitStart(z.berta, "fault", z.fault); rec.Code != http.StatusSeeOther {
+				t.Fatalf("start berta: %d %s", rec.Code, rec.Body.String())
+			}
+			if way == "niemand" {
+				rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"niemand"}})
+				if rec.Code != http.StatusSeeOther || tcNotice(rec) != "weiter_arbeitet" {
+					t.Fatalf("niemand: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+				}
+			} else {
+				z.expireAsk(a)
+				z.h.zeitAskExpireDue(z.e.ctx, "")
+			}
+			if st := z.status("faults", z.fault); st != "in_progress" {
+				t.Errorf("Status %s, obwohl Berta arbeitet", st)
+			}
+			if h := z.lastHistory("fault", z.fault); !strings.Contains(h.Msg, "Status nicht geändert, am Vorgang arbeitet inzwischen jemand") {
+				t.Errorf("Verlauf: %+v", h)
+			}
+			if _, ok := z.askOf(z.anna); ok {
+				t.Error("Nachfrage noch da")
+			}
+		})
+	}
+}
+
+// K4: Ist der Vorgang inzwischen erledigt, schreiben „Nein“ und Ablauf nichts mehr in seinen Verlauf.
+func TestTerminalWeiterClosedMeanwhileSilent(t *testing.T) {
+	z := newWeiterEnv(t)
+	z.e.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = $1::uuid`, z.fault, z.anna)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	z.e.exec(`UPDATE faults SET status = 'resolved' WHERE id = $1::uuid`, z.fault)
+	before := z.histCount("%niemand macht weiter%")
+	if rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"niemand"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("niemand: %d %s", rec.Code, rec.Body.String())
+	}
+	if st := z.status("faults", z.fault); st != "resolved" {
+		t.Errorf("Status %s", st)
+	}
+	if n := z.histCount("%niemand macht weiter%"); n != before {
+		t.Errorf("Verlauf am erledigten Vorgang: %s → %s", before, n)
+	}
+}
+
+// W3: Zweimal dasselbe Übernehmen gleichzeitig – genau ein Start, ein Verlauf; die zweite Antwort 409.
+func TestTerminalWeiterUebernehmenTwiceConcurrent(t *testing.T) {
+	z := newWeiterEnv(t)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	f := url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}}
+	codes := z.weiterParallel(f, f)
+	if codes[0]+codes[1] != http.StatusSeeOther+http.StatusConflict {
+		t.Errorf("Antworten %v, erwartet einmal 303 und einmal 409", codes)
+	}
+	if n := z.count(`work_sessions WHERE user_id = $1::uuid`, z.berta); n != "1" {
+		t.Errorf("Arbeitssitzungen Berta: %s (Neustart?)", n)
+	}
+	if n := z.histCount("Übernommen von%"); n != "1" {
+		t.Errorf("Verläufe „Übernommen“: %s", n)
+	}
+	// noch einmal nacheinander: 409
+	if rec := z.weiter(f); rec.Code != http.StatusConflict {
+		t.Errorf("drittes Absenden: %d", rec.Code)
+	}
+}
+
+// W3: Zwei Personen übernehmen gleichzeitig – genau eine gewinnt.
+func TestTerminalWeiterTwoTakersConcurrent(t *testing.T) {
+	z := newWeiterEnv(t)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	sel := "fault:" + z.fault
+	codes := z.weiterParallel(
+		url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {sel}, "who": {z.berta}},
+		url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {sel}, "who": {z.vgEnv.card}},
+	)
+	if codes[0]+codes[1] != http.StatusSeeOther+http.StatusConflict {
+		t.Errorf("Antworten %v, erwartet einmal 303 und einmal 409", codes)
+	}
+	if n := z.count(`work_sessions WHERE ref_id = $1::uuid AND ended_at IS NULL`, z.fault); n != "1" {
+		t.Errorf("laufende Arbeiten am Vorgang: %s", n)
+	}
+	if n := z.histCount("Übernommen von%"); n != "1" {
+		t.Errorf("Verläufe „Übernommen“: %s", n)
+	}
+}
+
+// W3 + W2: „Nein“ und Übernehmen gleichzeitig – gelingt die Übernahme, wartet der Vorgang nie.
+func TestTerminalWeiterNiemandVsUebernehmen(t *testing.T) {
+	z := newWeiterEnv(t)
+	z.e.exec(`UPDATE faults SET assigned_to = $2::uuid WHERE id = $1::uuid`, z.fault, z.anna)
+	for i := 0; i < 5; i++ {
+		z.e.exec(`DELETE FROM work_sessions WHERE user_id = ANY($1::uuid[])`, []string{z.anna, z.berta})
+		z.e.exec(`DELETE FROM attendance_events WHERE user_id = $1::uuid`, z.anna)
+		z.e.exec(`DELETE FROM time_entries WHERE user_id = ANY($1::uuid[])`, []string{z.anna, z.berta})
+		a := z.gehtVomVorgang(z.anna, attGehen)
+		codes := z.weiterParallel(
+			url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}},
+			url.Values{"jti": {a.Jti}, "antwort": {"niemand"}},
+		)
+		took := codes[0] == http.StatusSeeOther
+		if took == (codes[1] == http.StatusSeeOther) {
+			t.Errorf("Lauf %d: Antworten %v – genau eine muss gelten", i, codes)
+		}
+		if st := z.status("faults", z.fault); took && st != "in_progress" {
+			t.Errorf("Lauf %d: übernommen, aber Status %s", i, st)
+		}
+		if _, ok := z.askOf(z.anna); ok {
+			t.Errorf("Lauf %d: Nachfrage noch da", i)
+		}
+	}
+}
+
+// K3: Übernehmen ohne Karte nur mit einer Person aus der Auswahl des Terminals.
+func TestTerminalWeiterUebernehmenWho(t *testing.T) {
+	z := newWeiterEnv(t)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	for _, f := range []url.Values{
+		{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}},                       // niemand gewählt
+		{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.carla}},     // nicht in der Auswahl
+		{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {"kein-uuid"}}, // unbekannt
+	} {
+		if rec := z.weiter(f); rec.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%v: %d %s", f["who"], rec.Code, rec.Body.String())
+		}
+	}
+	if _, ok := z.askOf(z.anna); !ok {
+		t.Fatal("Nachfrage verloren")
+	}
+	rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}})
+	if rec.Code != http.StatusSeeOther || tcNotice(rec) != "weiter_ok" {
+		t.Fatalf("übernehmen: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if h := z.lastHistory("fault", z.fault); !strings.Contains(h.Msg, "Übernommen von Berta VGTest (von Anna VGTest beim Gehen)") || h.Via != vorgViaGewaehlt || h.By != z.term {
+		t.Errorf("Verlauf: %+v", h)
+	}
+}
+
+// weiterParallel schickt die Antworten gleichzeitig ab und liefert die Statuscodes in derselben Reihenfolge.
+func (z *zeitEnv) weiterParallel(forms ...url.Values) []int {
+	codes := make([]int, len(forms))
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i, f := range forms {
+		wg.Add(1)
+		go func(i int, f url.Values) {
+			defer wg.Done()
+			<-start
+			codes[i] = z.weiter(f).Code
+		}(i, f)
+	}
+	close(start)
+	wg.Wait()
+	return codes
 }
 
 func TestTerminalWeiterWrongJti(t *testing.T) {
