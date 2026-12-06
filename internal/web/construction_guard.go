@@ -131,7 +131,9 @@ func (h *Handler) renderConstructionHint(w http.ResponseWriter, r *http.Request,
 		data.ProjectName = snap.Name[info.ProjectID]
 	}
 	if lead := snap.Lead[info.ProjectID]; lead != "" {
-		_ = h.db.QueryRow(ctx, `SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM users WHERE id = $1::uuid`, lead).Scan(&data.LeadName)
+		if err := h.db.QueryRow(ctx, `SELECT TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')) FROM users WHERE id = $1::uuid`, lead).Scan(&data.LeadName); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			componentLog("rechte").Error().Err(err).Msg("hinweisseite anlage im bau: ansprechperson nicht ladbar") // Seite ohne Ansprechperson
+		}
 	}
 	data.ITCount, data.MeterCount = h.constructionHintCounts(r, rootID)
 	t, err := h.tmpl.Clone()
@@ -190,24 +192,50 @@ func (h *Handler) constructionHintCounts(r *http.Request, rootID string) (itCoun
 
 // constructionWriteFields: Felder, die in Formular oder JSON eine Anlage nennen. sf_infra_pick
 // (Folien-Auswahl, wie infra_ids) und terminal_infrastructure_id (Anlage eines Terminal-Benutzers)
-// ergänzen die Liste des Plans – TestConstructionWriteFieldsKnown hat sie gefunden.
+// ergänzen die Liste des Plans – TestConstructionWriteFieldsKnown hat sie gefunden. target_id
+// nennt bei der Partner-Zuweisung (target=infra) und beim Kopieren unter /infrastructure eine
+// Anlage; bei anderen Zielen ist es die Kennung eines anderen Datensatzes (Teil, IT-Gerät,
+// Lagerort, „fault:<id>“), die nie die einer Anlage ist – darum ohne Bedingung geprüft.
 var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids", "infraId", "station_infra_id", "infrastructure",
-	"sf_infra_pick", "terminal_infrastructure_id"}
+	"sf_infra_pick", "terminal_infrastructure_id", "target_id"}
 
 // constructionWriteFieldsIgnore: Felder mit „infra“ im Namen, die keine Anlage zuordnen (Grund).
 var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein"}
 
 // constructionGuardMaxBody: so viel eines Körpers liest das Schreibnetz (urlencoded, JSON und
-// kleine multipart-Körper). Größere urlencoded- oder JSON-Körper lehnt es ab, wenn es für die
-// Person etwas zu sperren gibt; größere multipart-Körper (Dateien) prüft der Handler selbst.
-const constructionGuardMaxBody = 1 << 20
+// kleine multipart-Körper) – so viel wie der großzügigste eigene Handler ohne multipart annimmt
+// (Inventur, stock_stocktake.go: 4 MiB; TestConstructionGuardReadsOwnLimits). Größere
+// urlencoded- oder JSON-Körper an eigene Wege lehnt es ab, wenn es für die Person etwas zu
+// sperren gibt (ein Handler ohne Grenze läse sie sonst ungeprüft); größere multipart-Körper
+// (Dateien) prüft der Handler selbst (constructionGuardForm). Durchgereichte Dienste prüft das
+// Netz nicht (constructionProxyPrefixes).
+const constructionGuardMaxBody = 4 << 20
 
 const msgConstructionBodyTooLarge = "Kein Zugriff: Die Anfrage ist zu groß für die Prüfung der Anlagen im Bau."
+
+// constructionProxyPrefixes: durchgereichte Dienste (n8n samt Webhooks, pgAdmin, Grafana,
+// VS Code). Sie kennen keine Anlagenfelder des PDH – das Schreibnetz lässt sie unberührt.
+// TestConstructionProxyPrefixesComplete gleicht die Liste mit den Proxy-Wegen in main.go und
+// handler.go ab.
+var constructionProxyPrefixes = []string{"/n8n", "/pgadmin", "/grafana", "/code"}
+
+// constructionProxyPath: gehört der Weg zu einem durchgereichten Dienst?
+func constructionProxyPath(path string) bool {
+	for _, p := range constructionProxyPrefixes {
+		if path == p || strings.HasPrefix(path, p+"/") {
+			return true
+		}
+	}
+	return false
+}
 
 // constructionKeepRoute: Wege ausgenommener oder sichtbar bleibender Datensätze (IT-Geräte,
 // Messstellen, KVP …), die beim Speichern ihre Anlage mitschicken. Ein gesperrter Wert ist dort
 // erlaubt, wenn er gleich der gespeicherten Anlage ist (Speichern ohne Anlagenwechsel); ein Wechsel
-// auf eine gesperrte Anlage nicht. Kennung aus dem Pfad bzw. aus dem Feld IDField.
+// auf eine gesperrte Anlage nicht. Die Kennung des Datensatzes kommt aus derselben Quelle wie im
+// Handler: aus dem Pfad oder – mit IDField – nur aus dem obersten Objekt des JSON-Körpers (nie aus
+// Abfrage-Teil oder Formular); mehrere Schlüssel dafür (auch in anderer Schreibweise) gelten als
+// unbestimmt und sperren.
 type constructionKeepRoute struct {
 	Path           *regexp.Regexp
 	IDField, Query string
@@ -285,11 +313,12 @@ func constructionFieldsFor(path string) []string {
 }
 
 // constructionInput: Anlagen-Kennungen aus den geprüften Feldern (Normalform, ohne Doppelte) und
-// die Kennung des Datensatzes aus dem Feld eines Keep-Wegs.
+// die Kennung des Datensatzes aus dem Feld eines Keep-Wegs (recAmbiguous: mehrere Schlüssel dafür).
 type constructionInput struct {
-	ids   []string
-	recID string
-	seen  map[string]bool
+	ids          []string
+	recID        string
+	recAmbiguous bool
+	seen         map[string]bool
 }
 
 func (in *constructionInput) add(raw string) {
@@ -304,26 +333,39 @@ func (in *constructionInput) add(raw string) {
 	}
 }
 
-// fromValues: Felder aus Formular-Werten (Name genau wie im Handler).
-func (in *constructionInput) fromValues(v url.Values, fields []string, idField string) {
+// fromValues: Felder aus Formular-Werten (Name genau wie im Handler). Die Kennung eines Keep-Wegs
+// kommt nie aus Formular oder Abfrage-Teil (siehe constructionKeepRoute).
+func (in *constructionInput) fromValues(v url.Values, fields []string) {
 	for _, f := range fields {
 		for _, s := range v[f] {
 			in.add(s)
 		}
 	}
-	if idField != "" && in.recID == "" {
-		in.recID = constructionUUID(v.Get(idField))
-	}
 }
 
-// fromJSON: Felder der obersten Ebene und der Objekte in einer Liste der obersten Ebene.
-// encoding/json ordnet Schlüssel ohne Rücksicht auf Groß-/Kleinschreibung zu – hier ebenso.
+// fromJSON: Felder der obersten Ebene und der Objekte in einer Liste der obersten Ebene; die
+// Kennung eines Keep-Wegs (idField) nur aus dem obersten Objekt. Gelesen wird wie in den
+// Handlern (json.NewDecoder(…).Decode): der erste Wert, Folgendes zählt nicht. encoding/json
+// ordnet Schlüssel ohne Rücksicht auf Groß-/Kleinschreibung zu (bytes.EqualFold) – hier ebenso.
 func (in *constructionInput) fromJSON(raw []byte, fields []string, idField string) {
 	var v any
-	if json.Unmarshal(raw, &v) != nil {
+	if json.NewDecoder(bytes.NewReader(raw)).Decode(&v) != nil {
 		return
 	}
-	object := func(o map[string]any) {
+	object := func(o map[string]any, top bool) {
+		if top && idField != "" {
+			n := 0
+			for k, val := range o {
+				if strings.EqualFold(k, idField) {
+					n++
+					s, _ := val.(string)
+					in.recID = constructionUUID(s)
+				}
+			}
+			if n > 1 { // "id" und "ID": encoding/json nimmt den letzten im Text – nicht nachzubilden
+				in.recID, in.recAmbiguous = "", true
+			}
+		}
 		for k, val := range o {
 			for _, f := range fields {
 				if !strings.EqualFold(k, f) {
@@ -340,20 +382,15 @@ func (in *constructionInput) fromJSON(raw []byte, fields []string, idField strin
 					}
 				}
 			}
-			if idField != "" && in.recID == "" && strings.EqualFold(k, idField) {
-				if s, ok := val.(string); ok {
-					in.recID = constructionUUID(s)
-				}
-			}
 		}
 	}
 	switch x := v.(type) {
 	case map[string]any:
-		object(x)
+		object(x, true)
 	case []any:
 		for _, e := range x {
 			if o, ok := e.(map[string]any); ok {
-				object(o)
+				object(o, false)
 			}
 		}
 	}
@@ -365,7 +402,7 @@ func (in *constructionInput) fromJSON(raw []byte, fields []string, idField strin
 // ist zu groß (nicht multipart) oder nicht lesbar.
 func constructionRequestValues(r *http.Request, fields []string, idField string) (constructionInput, bool) {
 	var in constructionInput
-	in.fromValues(r.URL.Query(), fields, idField)
+	in.fromValues(r.URL.Query(), fields)
 	if r.Body == nil || r.Body == http.NoBody {
 		return in, true
 	}
@@ -398,7 +435,7 @@ func constructionRequestValues(r *http.Request, fields []string, idField string)
 				}
 				if p.FileName() == "" {
 					val, _ := io.ReadAll(io.LimitReader(p, constructionGuardMaxBody))
-					in.fromValues(url.Values{p.FormName(): {string(val)}}, fields, idField)
+					in.fromValues(url.Values{p.FormName(): {string(val)}}, fields)
 				}
 				_ = p.Close()
 			}
@@ -412,7 +449,7 @@ func constructionRequestValues(r *http.Request, fields []string, idField string)
 	}
 	if ct == "application/x-www-form-urlencoded" {
 		if v, err := url.ParseQuery(string(raw)); err == nil || len(v) > 0 {
-			in.fromValues(v, fields, idField)
+			in.fromValues(v, fields)
 		}
 	}
 	in.fromJSON(raw, fields, idField)
@@ -450,7 +487,7 @@ func (h *Handler) constructionSightRequest(r *http.Request) constructionSight {
 // constructionKeep erlaubt ist? Ladefehler sperren.
 func (h *Handler) constructionValuesDenied(ctx context.Context, path string, sight constructionSight, in constructionInput) bool {
 	keep, recID := constructionKeepFor(path)
-	if keep != nil && recID == "" {
+	if keep != nil && recID == "" && !in.recAmbiguous {
 		recID = in.recID
 	}
 	loaded, stored, loadErr := false, "", error(nil)
@@ -483,8 +520,8 @@ func (h *Handler) constructionValuesDenied(ctx context.Context, path string, sig
 // sie gesperrte Anlage, 403.
 func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !isWriteMethod(r.Method) {
-			next.ServeHTTP(w, r)
+		if !isWriteMethod(r.Method) || constructionProxyPath(r.URL.Path) {
+			next.ServeHTTP(w, r) // nur Schreiben; durchgereichte Dienste kennen keine Anlagen des PDH
 			return
 		}
 		if snap, err := h.constructionSnap(r.Context()); err == nil && len(snap.Infra) == 0 {
@@ -505,6 +542,9 @@ func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 		if !sight.Active() {
 			next.ServeHTTP(w, r)
 			return
+		}
+		if sight.Broken { // K4: der Betrieb soll den Grund finden
+			componentLog("rechte").Warn().Str("pfad", r.URL.Path).Msg("anlage im bau: stand nicht ladbar – schreibzugriff mit anlagenfeld abgelehnt")
 		}
 		if !ok {
 			gateDeny(w, r, msgConstructionBodyTooLarge, msgConstructionBodyTooLarge)
@@ -527,13 +567,8 @@ func (h *Handler) constructionGuardForm(r *http.Request) error {
 	if r.Form == nil {
 		return nil
 	}
-	keep, _ := constructionKeepFor(r.URL.Path)
-	idField := ""
-	if keep != nil {
-		idField = keep.IDField
-	}
 	var in constructionInput
-	in.fromValues(r.Form, constructionFieldsFor(r.URL.Path), idField)
+	in.fromValues(r.Form, constructionFieldsFor(r.URL.Path))
 	if len(in.ids) == 0 {
 		return nil
 	}

@@ -1064,6 +1064,18 @@ func (h *Handler) partnerAssignmentWeb(w http.ResponseWriter, r *http.Request, p
 	if target == "infra" && targetID == "" {
 		targetID = r.FormValue("infrastructure_id") // aus dem Infrastruktur-Baum-Picker
 	}
+	// Anlage im Bau: Partner zuweisen oder entfernen nur für Projektmitglieder (construction_guard.go;
+	// das Schreibnetz prüft target_id ebenfalls). Ein Recht an der Anlage selbst verlangt dieser Weg
+	// bisher nicht – Bestand, hier nicht geändert.
+	if target == "infra" {
+		if id := constructionUUID(targetID); id != "" {
+			u := getUser(r)
+			if h.recordLocked(r.Context(), u.ID, string(u.Role), "infrastructure", id) {
+				gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+				return
+			}
+		}
+	}
 	var err error
 	msg := "Zuweisung entfernt"
 	if assign {

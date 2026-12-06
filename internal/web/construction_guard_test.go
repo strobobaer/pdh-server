@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -335,5 +336,224 @@ func TestConstructionRequestValues(t *testing.T) {
 	}
 	if rest, _ := io.ReadAll(r.Body); len(rest) != size {
 		t.Errorf("großer multipart-Körper: %d von %d Bytes übrig", len(rest), size)
+	}
+}
+
+// W2: Die Kennung eines Keep-Wegs mit IDField kommt nur aus dem obersten JSON-Objekt – nie aus dem
+// Abfrage-Teil oder einem Formular, nie aus Listen; mehrere Schlüssel dafür sind unbestimmt.
+func TestConstructionKeepIDSource(t *testing.T) {
+	const a, b, c = "0190a1b2-0000-7000-8000-00000000000a", "0190a1b2-0000-7000-8000-00000000000b", "0190a1b2-0000-7000-8000-00000000000c"
+	const path = "/energy/meters/save-web"
+	keep, _ := constructionKeepFor(path)
+	if keep == nil || keep.IDField != "id" {
+		t.Fatalf("Keep-Weg %s fehlt oder ohne IDField", path)
+	}
+	read := func(name, target, ct, body string) constructionInput {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, target, strings.NewReader(body))
+		if ct != "" {
+			r.Header.Set("Content-Type", ct)
+		}
+		in, ok := constructionRequestValues(r, constructionFieldsFor(path), keep.IDField)
+		if !ok {
+			t.Fatalf("%s: nicht lesbar", name)
+		}
+		return in
+	}
+	check := func(name string, in constructionInput, recID string, ambiguous bool) {
+		t.Helper()
+		if in.recID != recID || in.recAmbiguous != ambiguous {
+			t.Errorf("%s: recID=%q unbestimmt=%v, erwartet %q/%v", name, in.recID, in.recAmbiguous, recID, ambiguous)
+		}
+	}
+	body := `{"id":"` + b + `","infrastructure_id":"` + c + `"}`
+	check("Abfrage-Teil zählt nicht", read("q", path+"?id="+a, "application/json", body), b, false)
+	check("nur Abfrage-Teil", read("q2", path+"?id="+a, "application/json", `{"infrastructure_id":"`+c+`"}`), "", false)
+	check("Formular zählt nicht", read("f", path, "application/x-www-form-urlencoded", "id="+a+"&infrastructure_id="+c), "", false)
+	check("id und ID", read("d", path, "application/json", `{"id":"`+a+`","ID":"`+b+`","infrastructure_id":"`+c+`"}`), "", true)
+	check("ID allein", read("u", path, "application/json", `{"ID":"`+a+`","infrastructure_id":"`+c+`"}`), a, false)
+	check("Liste", read("l", path, "application/json", `[{"id":"`+a+`","infrastructure_id":"`+c+`"}]`), "", false)
+	check("zweiter Wert zählt nicht", read("z", path, "application/json", body+` {"id":"`+a+`"}`), b, false)
+}
+
+// W3: durchgereichte Dienste prüft das Schreibnetz nicht – nur genau ihre Wege.
+func TestConstructionProxyPath(t *testing.T) {
+	for _, p := range []string{"/n8n", "/n8n/webhook/abc", "/pgadmin/browser/", "/grafana", "/grafana/api/ds/query", "/code/x"} {
+		if !constructionProxyPath(p) {
+			t.Errorf("%s gilt nicht als Dienst", p)
+		}
+	}
+	for _, p := range []string{"/n8nx", "/codes", "/api/v1/grafana", "/faults", "/", "/infrastructure/code"} {
+		if constructionProxyPath(p) {
+			t.Errorf("%s gilt als Dienst", p)
+		}
+	}
+}
+
+// Die Liste der durchgereichten Dienste deckt sich mit den Proxy-Wegen in main.go und handler.go;
+// ein neuer ReverseProxy fällt auf.
+func TestConstructionProxyPrefixesComplete(t *testing.T) {
+	want := map[string]bool{}
+	mainSrc, err := os.ReadFile(filepath.Join("..", "..", "cmd", "server", "main.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`range \[\]string\{([^}]*)\} \{\s*r\.Handle\("/"\+tool, webHandler\.AdminToolProxy\(tool\)\)`).FindSubmatch(mainSrc)
+	if m == nil {
+		t.Fatal("Schleife der AdminToolProxy-Wege in main.go nicht gefunden")
+	}
+	for _, s := range regexp.MustCompile(`"([a-z0-9]+)"`).FindAllSubmatch(m[1], -1) {
+		want["/"+string(s[1])] = true
+	}
+	handlerSrc, err := os.ReadFile("handler.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range regexp.MustCompile(`r\.Handle\("(/[a-z0-9]+)", http\.HandlerFunc\(h\.[A-Za-z]*Proxy\)\)`).FindAllSubmatch(handlerSrc, -1) {
+		want[string(s[1])] = true
+	}
+	have := map[string]bool{}
+	for _, p := range constructionProxyPrefixes {
+		have[p] = true
+	}
+	for p := range want {
+		if !have[p] {
+			t.Errorf("Proxy-Weg %s fehlt in constructionProxyPrefixes", p)
+		}
+	}
+	for p := range have {
+		if !want[p] {
+			t.Errorf("%s in constructionProxyPrefixes ist kein Proxy-Weg", p)
+		}
+	}
+	// Jeder ReverseProxy gehört zu einem der bekannten Dienste.
+	known := map[string]bool{"admin_tools_proxy.go": true, "codeserver_proxy.go": true, "grafana_proxy.go": true}
+	for _, p := range constructionGoFiles(t) {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(src, []byte("httputil.ReverseProxy")) || bytes.Contains(src, []byte("NewSingleHostReverseProxy")) {
+			if !known[filepath.Base(p)] {
+				t.Errorf("%s baut einen ReverseProxy – Weg in constructionProxyPrefixes aufnehmen oder bewusst prüfen", p)
+			}
+		}
+	}
+}
+
+// W3: Jeder eigene Handler, der einen Körper ohne multipart begrenzt, nimmt höchstens so viel an,
+// wie das Schreibnetz liest (constructionGuardMaxBody) – sonst sperrte das Netz Erlaubtes als „zu groß“.
+func TestConstructionGuardReadsOwnLimits(t *testing.T) {
+	// Konstanten aller Pakete unter internal/ („paket.Name“ und im eigenen Paket „Name“)
+	type constDecl struct {
+		pkg  string
+		expr ast.Expr
+	}
+	decls := map[string]constDecl{}
+	type limitCall struct {
+		pkg, where string
+		expr       ast.Expr
+	}
+	var calls []limitCall
+	for _, p := range constructionGoFiles(t) {
+		src, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, p, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg := file.Name.Name
+		for _, d := range file.Decls {
+			if g, ok := d.(*ast.GenDecl); ok && g.Tok == token.CONST {
+				for _, s := range g.Specs {
+					vs := s.(*ast.ValueSpec)
+					for i, n := range vs.Names {
+						if i < len(vs.Values) {
+							decls[pkg+"."+n.Name] = constDecl{pkg, vs.Values[i]}
+						}
+					}
+				}
+			}
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			body := string(src[fset.Position(fn.Body.Pos()).Offset:fset.Position(fn.Body.End()).Offset])
+			if strings.Contains(body, "ParseMultipartForm(") || strings.Contains(body, "MultipartReader(") || strings.Contains(body, "FormFile(") ||
+				(strings.Contains(body, "attachments.NewService(") && strings.Contains(body, ").Upload(")) {
+				continue // Dateien (attachments.Upload liest multipart): prüft der Handler selbst (TestConstructionMultipartGuarded)
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				ce, ok := n.(*ast.CallExpr)
+				if !ok || len(ce.Args) != 3 {
+					return true
+				}
+				if sel, ok := ce.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "MaxBytesReader" {
+					calls = append(calls, limitCall{pkg, filepath.Base(p) + ":" + fn.Name.Name, ce.Args[2]})
+				}
+				return true
+			})
+		}
+	}
+	var eval func(pkg string, e ast.Expr) (int64, bool)
+	eval = func(pkg string, e ast.Expr) (int64, bool) {
+		switch x := e.(type) {
+		case *ast.BasicLit:
+			if x.Kind != token.INT {
+				return 0, false
+			}
+			v, err := strconv.ParseInt(x.Value, 0, 64)
+			return v, err == nil
+		case *ast.ParenExpr:
+			return eval(pkg, x.X)
+		case *ast.Ident:
+			d, ok := decls[pkg+"."+x.Name]
+			if !ok {
+				return 0, false
+			}
+			return eval(d.pkg, d.expr)
+		case *ast.SelectorExpr:
+			id, ok := x.X.(*ast.Ident)
+			if !ok {
+				return 0, false
+			}
+			d, ok := decls[id.Name+"."+x.Sel.Name]
+			if !ok {
+				return 0, false
+			}
+			return eval(d.pkg, d.expr)
+		case *ast.BinaryExpr:
+			l, ok1 := eval(pkg, x.X)
+			r, ok2 := eval(pkg, x.Y)
+			if !ok1 || !ok2 {
+				return 0, false
+			}
+			switch x.Op {
+			case token.ADD:
+				return l + r, true
+			case token.SUB:
+				return l - r, true
+			case token.MUL:
+				return l * r, true
+			case token.SHL:
+				return l << r, true
+			}
+		}
+		return 0, false
+	}
+	if len(calls) < 20 {
+		t.Fatalf("nur %d Grenzen gefunden – Suche kaputt?", len(calls))
+	}
+	for _, c := range calls {
+		v, ok := eval(c.pkg, c.expr)
+		switch {
+		case !ok:
+			t.Errorf("%s: Grenze nicht bestimmbar", c.where)
+		case v > constructionGuardMaxBody:
+			t.Errorf("%s: nimmt %d Bytes ohne multipart an, das Schreibnetz liest %d", c.where, v, constructionGuardMaxBody)
+		}
 	}
 }

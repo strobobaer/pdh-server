@@ -10,6 +10,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +24,7 @@ import (
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
+	"pdh/internal/modules/inventory"
 	"pdh/internal/modules/it"
 	"pdh/internal/modules/tickets"
 )
@@ -440,5 +442,191 @@ func TestConstructionMaintTaskInfra(t *testing.T) {
 	}
 	if !h.maintTaskInfraAllowed(req(m), tm, e.halle, e.presse) {
 		t.Error("Mitglied darf den Auftrag nicht an die Anlage im Bau hängen")
+	}
+}
+
+// Korrekturrunde 1 (W1–W3) am echten Handler: Partner an einer Anlage im Bau, Messstelle über den
+// Abfrage-Teil oder doppelte Schlüssel an eine Anlage im Bau, große Körper an Dienste und Inventur.
+func TestConstructionWriteGuardRound1(t *testing.T) {
+	e := newB5Env(t)
+	tmpl := loadTestTemplates(t)
+	roleX := "b5k" + e.sfx
+	perms := func(uid string) {
+		for _, p := range []string{"directory.view", "directory.edit", "infrastructure.view", permEnergyView, permEnergyEdit, "inventory.view", "inventory.book", "faults.view", "faults.create"} {
+			e.grant(uid, p, "", true)
+		}
+	}
+	x := e.user("b5kx", roleX, false) // kein Mitglied
+	perms(x)
+	m := e.user("b5km", roleX, false) // Mitglied
+	perms(m)
+	partner := e.id(`INSERT INTO business_partners (name) VALUES ($1) RETURNING id::text`, "B5K Partner "+e.sfx)
+	meterPresse := e.id(`INSERT INTO energy_meters (meter_key, name, infrastructure_id) VALUES ($1, $2, $3::uuid) RETURNING id::text`, "B5KP-"+e.sfx, "B5K Presse "+e.sfx, e.presse)
+	meterHalle := e.id(`INSERT INTO energy_meters (meter_key, name, infrastructure_id) VALUES ($1, $2, $3::uuid) RETURNING id::text`, "B5KH-"+e.sfx, "B5K Halle "+e.sfx, e.halle)
+	t.Cleanup(func() {
+		bg := context.Background()
+		ids := []string{e.halle, e.linie, e.presse}
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET manufacturer_id = NULL, supplier_id = NULL, service_partner_id = NULL WHERE id = ANY($1::uuid[])`, ids)
+		_, _ = e.pool.Exec(bg, `DELETE FROM energy_meters WHERE id = ANY($1::uuid[])`, []string{meterPresse, meterHalle})
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE infrastructure_id = ANY($1::uuid[])`, ids)
+		_, _ = e.pool.Exec(bg, `DELETE FROM business_partners WHERE id = $1::uuid`, partner)
+	})
+	e.member(m)
+	e.build()
+	e.warm()
+
+	h := &Handler{db: e.pool, rbac: e.rb, users: users.NewService(users.NewRepository(e.pool), cpSecret, 1), jwtSecret: cpSecret, tmpl: tmpl,
+		inv: inventory.NewService(inventory.NewRepository(e.pool))}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+
+	// n8n hinter dem PDH: der Dienst zählt, was ankommt
+	var n8nBytes int64
+	n8n := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n, _ := io.Copy(io.Discard, r.Body)
+		n8nBytes = n
+		_, _ = w.Write([]byte(b5Through))
+	}))
+	t.Cleanup(n8n.Close)
+	t.Setenv("PDH_N8N_INTERNAL_URL", n8n.URL)
+	n8nProxy := h.AdminToolProxy("n8n")
+
+	api := chi.NewRouter()
+	api.Mount("/faults", faults.NewHandler(faults.NewService(faults.NewRepository(e.pool), nil)).Routes(cpSecret))
+	apiScoped := h.APIDepartmentScope(http.StripPrefix("/api/v1", api))
+	web := chi.NewRouter()
+	web.Post("/directory/{id}/assign", h.PartnerAssignWeb)
+	web.Post("/directory/{id}/unassign", h.PartnerUnassignWeb)
+	web.Post("/energy/meters/save-web", h.EnergyMeterSaveWeb)
+	web.Post("/inventory/stocktake/{id}/counts", h.StocktakeCountsWeb)
+	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/n8n"): // wie main.go: vor der PDH-Anmeldung
+			n8nProxy.ServeHTTP(w, r)
+			return
+		case strings.HasPrefix(r.URL.Path, "/api/v1/"):
+			apiScoped.ServeHTTP(w, r)
+			return
+		}
+		uid, _ := h.requestCredentials(r)
+		u, err := h.users.GetByID(r.Context(), uid)
+		if err != nil || u == nil {
+			http.Error(w, "nicht angemeldet", http.StatusUnauthorized)
+			return
+		}
+		web.ServeHTTP(w, withUser(r, u))
+	})
+	root := h.PermissionGateMiddleware(h.ConstructionWriteGuard(inner))
+	send := func(through http.Handler, uid, path, ctype string, body []byte) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		req.Header.Set("Content-Type", ctype)
+		if uid != "" {
+			tok := e.token(uid)
+			req.AddCookie(&http.Cookie{Name: "pdh_token", Value: tok})
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		rec := httptest.NewRecorder()
+		through.ServeHTTP(rec, req)
+		return rec
+	}
+	expect := func(name string, rec *httptest.ResponseRecorder, code int, text string) {
+		t.Helper()
+		if rec.Code != code || (text != "" && !strings.Contains(rec.Body.String(), text)) {
+			body := strings.TrimSpace(rec.Body.String())
+			if len(body) > 300 {
+				body = body[:300] + " …"
+			}
+			t.Errorf("%s: HTTP %d %q (%s), erwartet %d mit %q", name, rec.Code, body, rec.Header().Get("Location"), code, text)
+		}
+	}
+	notNet := func(name string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if b := rec.Body.String(); strings.Contains(b, msgConstructionLocked) || strings.Contains(b, msgConstructionBodyTooLarge) {
+			t.Errorf("%s: vom Schreibnetz abgelehnt (HTTP %d %q)", name, rec.Code, strings.TrimSpace(b))
+		}
+	}
+	const formCT = "application/x-www-form-urlencoded"
+
+	// W1: Partner an der Anlage im Bau
+	manufacturer := func(id string) string {
+		return e.id(`SELECT COALESCE(manufacturer_id::text, '') FROM infrastructure WHERE id = $1::uuid`, id)
+	}
+	assign := func(infraField, infra string) []byte {
+		return []byte(url.Values{"target": {"infra"}, "role": {"manufacturer"}, infraField: {infra}}.Encode())
+	}
+	expect("W1 X Partner an Presse (Schreibnetz)", send(root, x, "/directory/"+partner+"/assign", formCT, assign("target_id", e.presse)), http.StatusForbidden, msgConstructionLocked)
+	expect("W1 X Partner an Presse (Baum-Auswahl)", send(root, x, "/directory/"+partner+"/assign", formCT, assign("infrastructure_id", e.presse)), http.StatusForbidden, msgConstructionLocked)
+	// derselbe Weg ohne Schreibnetz: der Handler sperrt selbst
+	expect("W1 X Partner an Presse (nur Handler)", send(inner, x, "/directory/"+partner+"/assign", formCT, assign("target_id", strings.ToUpper(e.presse))), http.StatusForbidden, msgConstructionLocked)
+	if got := manufacturer(e.presse); got != "" {
+		t.Errorf("W1: Nichtmitglied hat den Hersteller der Presse gesetzt (%s)", got)
+	}
+	expect("W1 X Partner an Halle", send(root, x, "/directory/"+partner+"/assign", formCT, assign("target_id", e.halle)), http.StatusSeeOther, "")
+	if got := manufacturer(e.halle); got != partner {
+		t.Errorf("W1: Halle (nicht im Bau) ohne Hersteller: %q", got)
+	}
+	expect("W1 M Partner an Presse", send(root, m, "/directory/"+partner+"/assign", formCT, assign("target_id", e.presse)), http.StatusSeeOther, "")
+	if got := manufacturer(e.presse); got != partner {
+		t.Errorf("W1: Mitglied hat den Hersteller der Presse nicht gesetzt: %q", got)
+	}
+	expect("W1 X Partner von Presse entfernen (nur Handler)", send(inner, x, "/directory/"+partner+"/unassign", formCT, assign("target_id", e.presse)), http.StatusForbidden, msgConstructionLocked)
+	if got := manufacturer(e.presse); got != partner {
+		t.Errorf("W1: Nichtmitglied hat den Hersteller der Presse entfernt")
+	}
+
+	// W2: Messstelle über den Abfrage-Teil oder doppelte Schlüssel an die Anlage im Bau hängen
+	meterInfra := func(id string) string {
+		return e.id(`SELECT infrastructure_id::text FROM energy_meters WHERE id = $1::uuid`, id)
+	}
+	meterBody := func(idKeys string, infra string) []byte {
+		return []byte(`{` + idKeys + `"key":"B5KH-` + e.sfx + `","name":"B5K Halle ` + e.sfx + `","infrastructure_id":"` + infra + `","kind":"counter","factor":1,"active":true}`)
+	}
+	expect("W2 X Abfrage-Teil", send(root, x, "/energy/meters/save-web?id="+meterPresse, "application/json", meterBody(`"id":"`+meterHalle+`",`, e.presse)), http.StatusForbidden, msgConstructionLocked)
+	expect("W2 X id und ID", send(root, x, "/energy/meters/save-web", "application/json", meterBody(`"id":"`+meterPresse+`","ID":"`+meterHalle+`",`, e.presse)), http.StatusForbidden, msgConstructionLocked)
+	expect("W2 X ID und id", send(root, x, "/energy/meters/save-web", "application/json", meterBody(`"ID":"`+meterHalle+`","id":"`+meterPresse+`",`, e.presse)), http.StatusForbidden, msgConstructionLocked)
+	if got := meterInfra(meterHalle); got != e.halle {
+		t.Errorf("W2: Messstelle der Halle hängt jetzt an %s", got)
+	}
+	// Der Handler lehnt selbst schon ab (energyCanInfra → hasPermRec kennt die Sperre im Bau); das
+	// Netz muss es auch allein: dieselben Anfragen an einen Platzhalter hinter dem Schreibnetz.
+	netOnly := h.PermissionGateMiddleware(h.ConstructionWriteGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(b5Through))
+	})))
+	expect("W2 Netz allein: Abfrage-Teil", send(netOnly, x, "/energy/meters/save-web?id="+meterPresse, "application/json", meterBody(`"id":"`+meterHalle+`",`, e.presse)), http.StatusForbidden, msgConstructionLocked)
+	expect("W2 Netz allein: id und ID", send(netOnly, x, "/energy/meters/save-web", "application/json", meterBody(`"id":"`+meterPresse+`","ID":"`+meterHalle+`",`, e.presse)), http.StatusForbidden, msgConstructionLocked)
+	expect("W2 Netz allein: Speichern ohne Anlagenwechsel", send(netOnly, x, "/energy/meters/save-web?id="+meterHalle, "application/json", meterBody(`"id":"`+meterPresse+`",`, e.presse)), http.StatusOK, b5Through)
+	// Gegenprobe: Speichern ohne Anlagenwechsel geht
+	rec := send(root, x, "/energy/meters/save-web", "application/json", []byte(`{"id":"`+meterPresse+`","key":"B5KP-`+e.sfx+`","name":"B5K Presse `+e.sfx+`","infrastructure_id":"`+e.presse+`","kind":"counter","factor":1,"active":true}`))
+	notNet("W2 X Messstelle an der Presse speichern", rec)
+
+	// W3: große Körper
+	big := bytes.Repeat([]byte("a"), 2<<20)
+	rec = send(root, "", "/n8n/webhook/b5", "application/json", append(append([]byte(`{"infrastructure_id":"`+e.presse+`","pad":"`), big...), '"', '}'))
+	expect("W3 n8n-Webhook 2 MiB (ohne Anmeldung)", rec, http.StatusOK, b5Through)
+	if n8nBytes < 2<<20 {
+		t.Errorf("W3: n8n bekam nur %d Bytes", n8nBytes)
+	}
+	var counts bytes.Buffer
+	counts.WriteString(`{"items":[`)
+	for i := 0; counts.Len() < 2<<20; i++ {
+		if i > 0 {
+			counts.WriteByte(',')
+		}
+		counts.WriteString(`{"id":"` + e.halle + `","qty":"1"}`)
+	}
+	counts.WriteString(`]}`)
+	rec = send(root, x, "/inventory/stocktake/"+e.project+"/counts", "application/json", counts.Bytes())
+	notNet("W3 Inventur 2 MiB", rec)
+	if rec.Code == http.StatusForbidden {
+		t.Errorf("W3 Inventur 2 MiB: HTTP 403 %q", strings.TrimSpace(rec.Body.String()))
+	}
+	padded := append(append([]byte(`{"title":"B5K Störung","description":"Förderband steht still","severity":"low","pad":"`), big...), []byte(`","infrastructure_id":"`+e.presse+`"}`)...)
+	expect("W3 X Störung mit Anlage hinter 2 MiB", send(root, x, "/api/v1/faults", "application/json", padded), http.StatusForbidden, msgConstructionLocked)
+	huge := append(append([]byte(`{"title":"B5K Störung","pad":"`), bytes.Repeat([]byte("a"), 5<<20)...), []byte(`","infrastructure_id":"`+e.presse+`"}`)...)
+	expect("W3 X Störung über der Lesegrenze", send(root, x, "/api/v1/faults", "application/json", huge), http.StatusForbidden, "")
+	var n int
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM faults WHERE infrastructure_id = $1::uuid`, e.presse).Scan(&n))
+	if n != 0 {
+		t.Errorf("W3: %d Störung(en) an der Presse angelegt", n)
 	}
 }
