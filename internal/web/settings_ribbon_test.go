@@ -54,6 +54,13 @@ func TestSettingsBandSave(t *testing.T) {
 			t.Errorf("%s ohne Formular: Grund %q", it.Key, it.Why)
 		}
 	}
+	// ein Reiter der Server-Einstellungen mit nur Aktionen (ESPPDH): nichts zu speichern, nicht „eigene Knöpfe“
+	b = settingsBase("server-config", "srv:esppdh", false)
+	for _, it := range settingsBand(b, "Abschnitt") {
+		if it.Why != settingsWhyNoForm {
+			t.Errorf("%s bei srv:esppdh: Grund %q", it.Key, it.Why)
+		}
+	}
 	// eigene Seiten speichern noch über ihre Knöpfe
 	for _, leaf := range []string{"nav:backup", "page:pki"} {
 		b = settingsBase("backup", leaf, false)
@@ -87,7 +94,7 @@ func TestSettingsLeafHasForm(t *testing.T) {
 	for _, g := range envGroups {
 		want = append(want, "srv:"+g.Key)
 	}
-	want = append(want, "srv:passwords", "srv:branding", "srv:dr", "srv:vpn")
+	want = append(want, "srv:passwords", "srv:branding", "srv:dr", "srv:vpn", "srv:unifi", "srv:omada", "srv:snmp")
 	for _, k := range coreSectionKeys {
 		if k != "vorgaben" && k != "betriebssystem" {
 			want = append(want, "core:"+k)
@@ -98,7 +105,7 @@ func TestSettingsLeafHasForm(t *testing.T) {
 			t.Errorf("%s hat ein Einstellformular", leaf)
 		}
 	}
-	for _, leaf := range []string{"core:vorgaben", "core:betriebssystem", "srv:esppdh", "srv:unifi", "srv:omada", "srv:snmp", "core:unbekannt", "srv:unbekannt", "nav:backup", "page:pki", ""} {
+	for _, leaf := range []string{"core:vorgaben", "core:betriebssystem", "srv:esppdh", "core:unbekannt", "srv:unbekannt", "nav:backup", "page:pki", ""} {
 		if settingsLeafHasForm(leaf) {
 			t.Errorf("%s hat kein Einstellformular", leaf)
 		}

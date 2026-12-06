@@ -58,6 +58,8 @@ type certPanel struct {
 	// Hinweise des IPv6-Laufs zu Namen an der UDM Pro, die kein Zertifikat haben (nur aus den
 	// Einstellungen – das Zeichnen fragt nie die UDM Pro).
 	Extra6 []lan6Extra
+
+	NewFrame bool // neuer Rahmen: das Formular „E-Mail, Testumgebung“ speichert über das Menüband, kein Knopf „Speichern“
 }
 
 // Running: läuft ein Auftrag? Dann fragt die Karte alle 5 Sekunden nach.
@@ -107,7 +109,7 @@ func (h *Handler) certCanManage(r *http.Request) bool {
 // DNS des Servers – nie Let's Encrypt oder Cloudflare. Ein Fehler hier bricht nie die
 // Cloudflare-Karte.
 func (h *Handler) certPanelFor(ctx context.Context, r *http.Request, msg string, perr error) (p certPanel) {
-	p = certPanel{CanManage: h.certCanManage(r), Msg: msg}
+	p = certPanel{CanManage: h.certCanManage(r), Msg: msg, NewFrame: h.newFrameFor(r)}
 	if perr != nil {
 		p.Err = certSafeText(perr.Error())
 	}
@@ -233,7 +235,7 @@ type certActDeps struct {
 	// Namen im Haus (UniFi, optional): nil oder errUnifiOff = nicht eingerichtet, keine Anfrage.
 	lan         func(ctx context.Context) (certLANClient, error)
 	lanTarget   func(ctx context.Context) (string, error)
-	lan6        func(ctx context.Context) lan6Target // IPv6 für „Überschreiben“; nil = ohne IPv6
+	lan6        func(ctx context.Context) lan6Target                   // IPv6 für „Überschreiben“; nil = ohne IPv6
 	fingerprint func(ctx context.Context, base string) (string, error) // nur TLS, ohne Schlüssel
 	seal        func(plain string) (string, error)                     // Schlüssel verschlüsseln
 }

@@ -47,6 +47,16 @@ func (h *Handler) frameFor(ctx context.Context, userFrame string) bool {
 	return h.firmUIFrame(ctx) == "new"
 }
 
+// newFrameFor: zeigt der neue Rahmen diese Anfrage? Für Antworten auf htmx-Anfragen, die nur ein
+// Bruchstück zeichnen (keine BaseData): wie baseData – eigene Wahl, am Terminal die Firmenvorgabe.
+func (h *Handler) newFrameFor(r *http.Request) bool {
+	u := getUser(r)
+	if u.ID == "" || u.IsSystemUser {
+		return h.frameFor(r.Context(), "")
+	}
+	return h.frameFor(r.Context(), h.userUIFrame(r.Context(), u.ID))
+}
+
 // firmUIFrame: Firmenvorgabe „classic“ oder „new“ (aus dem Zwischenspeicher der Vorgaben).
 func (h *Handler) firmUIFrame(ctx context.Context) string {
 	if h.db == nil { // nur Tests ohne Datenbank

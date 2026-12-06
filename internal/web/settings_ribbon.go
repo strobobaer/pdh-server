@@ -37,8 +37,8 @@ func settingsLeafHasForm(leaf string) bool {
 			}
 		}
 		switch tab {
-		// esppdh, unifi, omada und snmp speichern über eigene Knöpfe (htmx, kein Seitenwechsel): keine Sammelaktion
-		case "passwords", "branding", "dr", "vpn":
+		// unifi, omada und snmp speichern per htmx über das Band (die Seite bleibt stehen); „esppdh“ hat nur Aktionen
+		case "passwords", "branding", "dr", "vpn", "unifi", "omada", "snmp":
 			return true
 		}
 	}
@@ -59,7 +59,7 @@ func settingsBandGroups(b *BaseData) []ribbonGroup {
 		Tip: l("Eingaben in diesem Abschnitt zurücknehmen")}
 	if !f.Form {
 		why := l(settingsWhyNoForm)
-		if f.Sel.Leaf != "" && !strings.HasPrefix(f.Sel.Leaf, "core:") {
+		if f.Sel.Leaf != "" && !strings.HasPrefix(f.Sel.Leaf, "core:") && !strings.HasPrefix(f.Sel.Leaf, "srv:") {
 			why = l(settingsWhyOwnSave)
 		}
 		save.Why, reset.Why = why, why

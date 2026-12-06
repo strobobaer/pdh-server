@@ -105,6 +105,7 @@ type snmpTab struct {
 	New        snmpProfileForm // Formular „Neues Profil“
 	AuthProtos []snmpProtoOpt
 	PrivProtos []snmpProtoOpt
+	NewFrame   bool // neuer Rahmen: „Ändern“ speichert über das Menüband (data-settings-form), kein Knopf „Speichern“
 }
 
 func snmpProtoOpts(list []snmp.Proto) []snmpProtoOpt {
@@ -117,7 +118,7 @@ func snmpProtoOpts(list []snmp.Proto) []snmpProtoOpt {
 
 // snmpTabFor liest nur die Datenbank – es geht keine Anfrage an ein Gerät.
 func (h *Handler) snmpTabFor(ctx context.Context, r *http.Request) snmpTab {
-	t := snmpTab{Can: h.snmpCanManage(r)}
+	t := snmpTab{Can: h.snmpCanManage(r), NewFrame: h.newFrameFor(r)}
 	if !t.Can {
 		return t
 	}

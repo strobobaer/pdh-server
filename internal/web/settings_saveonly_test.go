@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"fmt"
 	"regexp"
 	"sort"
@@ -110,6 +111,8 @@ func saveServerData(tab string, newFrame bool, v saveVariant) ServerConfigData {
 	d := frameTestData(newFrame)
 	d.Page, d.Tab, d.Groups, d.Policy = "server-config", tab, groups, &users.PasswordPolicy{}
 	d.Unifi.Can, d.Omada.Can, d.SNMP.Can = true, true, true
+	d.Unifi.NewFrame, d.Omada.NewFrame, d.SNMP.NewFrame = newFrame, newFrame, newFrame        // im Betrieb setzt sie der Handler (newFrameFor)
+	d.SNMP.Profiles = []snmpProfileRow{{SNMPProfile: SNMPProfile{ID: "p1", Name: "Drucker"}}} // mit Profil: das Formular „Ändern“ ist da
 	d.VPN.Admin, d.VPN.NewFrame, d.DR.NewFrame, d.VPN.Base = true, newFrame, newFrame, "/vpn"
 	v.set(&d, newFrame)
 	return d
@@ -208,12 +211,12 @@ func TestSettingsSaveOnlyInBand(t *testing.T) {
 	marked := 0
 	for _, v := range saveViews(t) {
 		for _, f := range formsFull(v.new) {
-			if !strings.Contains(formShape.FindString(f), "data-settings-form=") {
-				continue
+			if strings.Contains(formShape.FindString(f), "data-settings-form=") {
+				marked++
 			}
-			marked++
+			// auch unmarkierte Formulare in überwachten Bereichen (UniFi, Omada, SNMP): kein Knopf „Speichern“
 			if n := buttonLabels(f)["Speichern"]; n > 0 {
-				t.Errorf("%s: Einstellformular %q hat noch einen Knopf „Speichern“", v.where, formTarget(f))
+				t.Errorf("%s: Formular %q hat noch einen Knopf „Speichern“", v.where, formTarget(f))
 			}
 		}
 		cl, nl := buttonLabels(v.classic), buttonLabels(v.new)
@@ -236,14 +239,11 @@ func TestSettingsSaveOnlyInBand(t *testing.T) {
 }
 
 // Jedes Formular, das im klassischen Rahmen einen Knopf „Speichern“ hat, trägt im neuen Rahmen
-// data-settings-form – sonst bliebe es ohne Speichern-Weg. Ausnahme: Bereiche mit data-settings-watch
-// (eigene Knöpfe, htmx).
+// data-settings-form – sonst bliebe es ohne Speichern-Weg. Auch in den überwachten Bereichen (UniFi, Omada,
+// SNMP, Cloudflare): sie speichern per htmx über das Band, nicht über eigene Knöpfe.
 func TestSettingsMarkedEverywhere(t *testing.T) {
 	checked := 0
 	for _, v := range saveViews(t) {
-		if v.watchPane {
-			continue
-		}
 		want := map[string]int{}
 		for _, f := range formsFull(v.classic) {
 			if buttonLabels(f)["Speichern"] > 0 {
@@ -265,6 +265,65 @@ func TestSettingsMarkedEverywhere(t *testing.T) {
 	}
 	if checked < 25 {
 		t.Errorf("nur %d Formulare mit „Speichern“ geprüft", checked)
+	}
+}
+
+// Die nachgeladenen Karten des Cloudflare-Reiters (Zertifikate, Tunnel/DNS/Verschlüsselung) kommen als
+// htmx-Bruchstück und stehen nicht in der Seite: hier einzeln gerendert, in beiden Rahmen.
+// Ausnahme mit Grund: „Verschlüsselung der Domain“ (…/cloudflare/zone) behält ihren Knopf „Speichern“ –
+// sie fragt vorher ausdrücklich nach (hx-confirm) und gilt für die ganze Domain; das Band speichert sie nicht.
+func TestSettingsCloudflareFragments(t *testing.T) {
+	tmpl := loadTestTemplates(t)
+	render := func(name string, data any) string {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+			t.Fatal(err)
+		}
+		return buf.String()
+	}
+	cert := func(nf bool) string {
+		return render("cert-panel", certPanel{CanManage: true, AgentOK: true, NginxOK: true, Zone: "firma.de", Email: "it@firma.de", NewFrame: nf,
+			Lines: []certLine{{Name: "nc.firma.de", State: certStateGueltig, ValidUntil: "09.02.2027", LAN: "direkt", CanRemove: true}}, Suggested: []string{"neu.firma.de"}})
+	}
+	cf := func() string {
+		return render("cf-panel", cfPanel{Zone: "firma.de", Types: cfRecordTypes, SSL: "strict",
+			Targets: []cfTarget{{Label: "Nextcloud", Host: "nc.firma.de", Service: "http://localhost:80", TunnelNote: "fehlt", DNSNote: "fehlt"}}})
+	}
+	c, n := cert(false), cert(true)
+	// klassisch: Knopf da, keine Markierung
+	if strings.Contains(c, "data-settings-form") || buttonLabels(c)["Speichern"] != 1 {
+		t.Errorf("klassisch: Zertifikatskarte mit einem Knopf „Speichern“ und ohne Markierung erwartet (Knöpfe: %v)", buttonLabels(c))
+	}
+	// neu: markiert, kein Knopf; die Aktionen (Eintragen, Erneuern, Entfernen …) bleiben
+	found := false
+	for _, f := range formsFull(n) {
+		if formTarget(f) == "/admin/server-config/certs/settings" {
+			found = true
+			if !strings.Contains(formShape.FindString(f), `data-settings-form="`) || buttonLabels(f)["Speichern"] != 0 {
+				t.Errorf("neu: Formular der Zertifikatseinstellungen ohne Markierung oder mit Knopf „Speichern“: %s", f)
+			}
+		}
+	}
+	if !found {
+		t.Error("neu: Formular /admin/server-config/certs/settings fehlt")
+	}
+	if d := labelDiff(buttonLabels(c), buttonLabels(n)); d != "" {
+		t.Errorf("Zertifikatskarte: Aktionsknöpfe weichen ab: %s", d)
+	}
+	// Tunnel/DNS/Verschlüsselung: die Domain-Verschlüsselung behält ihren Knopf, in beiden Rahmen gleich
+	z := cf()
+	zoneSeen := false
+	for _, f := range formsFull(z) {
+		if formTarget(f) == "/admin/server-config/cloudflare/zone" {
+			zoneSeen = true
+			if buttonLabels(f)["Speichern"] != 1 || strings.Contains(formShape.FindString(f), "data-settings-form") {
+				t.Errorf("Verschlüsselung der Domain: Knopf „Speichern“ ohne Markierung erwartet: %s", f)
+			}
+		}
+	}
+	if !zoneSeen {
+		t.Error("Formular …/cloudflare/zone fehlt")
 	}
 }
 

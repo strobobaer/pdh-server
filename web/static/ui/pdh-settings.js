@@ -3,9 +3,11 @@
 // settings-reset) wirken auf das geänderte Einstellformular (data-settings-form) der Seite; wer mit
 // ungespeicherten Änderungen weggeht, wird von pdh-edit.js gefragt. Formulare ohne diese Markierung
 // sind Aktionen (Testen, Prüfen, Hinzufügen …): ihre Eingaben zählen nicht als Änderung.
-// Formulare in einem Bereich mit data-settings-watch speichern über eigene Knöpfe (htmx): das Menüband
-// speichert dort nicht, aber ihre Eingaben werden überwacht (Nachfrage beim Wechsel, Hinweis beim
-// Verlassen); nach erfolgreichem Speichern gelten sie wieder als sauber, nach einem Fehler nicht.
+// Einstellformulare mit hx-post (UniFi, Omada, SNMP, Zertifikate) speichern per htmx: die Seite bleibt
+// stehen, die Antwort entscheidet (nach Erfolg gilt das Formular wieder als sauber, nach einem Fehler nicht).
+// Formulare in einem Bereich mit data-settings-watch, die nicht markiert sind (Eintragen, Prüfen …), sind
+// Aktionen mit eigenem Knopf: ihre Eingaben werden überwacht (Nachfrage beim Wechsel, Hinweis beim Verlassen,
+// kein Abruf ersetzt sie still), das Band sichert sie nur, wenn sonst nichts geändert ist.
 (function () {
   'use strict';
   var T = function (k) { return typeof window.pdhT === 'function' ? window.pdhT(k) : k; };
@@ -35,7 +37,9 @@
   function main() { return document.querySelector('.wt-main') || document.body; }
   // Einheit = Einstellformular (data-settings-form) oder Formular in einem Überwachungsbereich
   function isUnit(f) { return !!f && (f.hasAttribute('data-settings-form') || !!f.closest('[data-settings-watch]')); }
-  function isWatch(f) { return !f.hasAttribute('data-settings-form'); }
+  function isMarked(f) { return f.hasAttribute('data-settings-form'); }
+  // sendet per htmx (die Seite bleibt stehen, die Antwort entscheidet) – sonst wechselt die Seite mit der Antwort
+  function isWatch(f) { return f.hasAttribute('hx-post'); }
   function unitOf(el) { var f = el && el.closest ? el.closest('form') : null; return isUnit(f) ? f : null; }
   // Einheiten der Seite; in den Server-Einstellungen nur die des gezeigten Reiters
   function forms() {
@@ -58,9 +62,23 @@
   function snap(f) { if (f._pdhSig === undefined) f._pdhSig = sig(f); }
   function changed() { return forms().filter(function (f) { snap(f); return sig(f) !== f._pdhSig; }); }
 
-  var last = null, sending = null, sendRes = null, submitUnit = null, lastSent = null;
-  // das Formular mit dem Fokus, sonst das zuletzt geänderte
+  var last = null, sending = null, sendRes = null, submitUnit = null, lastSent = null, confirmed = null;
+  // Eingaben anderer Teile, die dieses Senden mitnimmt: bei htmx die im Ziel der Antwort, sonst (Seitenwechsel) alle
+  function lost(f, list) {
+    var others = list.filter(function (x) { return x !== f; });
+    if (!isWatch(f)) return others;
+    var sel = f.getAttribute('hx-target'), t = null;
+    if (sel && sel !== 'this') { try { t = document.querySelector(sel); } catch (err) { t = null; } }
+    return t ? others.filter(function (x) { return t.contains(x); }) : [];
+  }
+  function askLost(f, gone) {
+    if (!gone.length || typeof window.confirm !== 'function') return true;
+    return window.confirm(sub(T('‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?'), [title(f), gone.map(title).join(', ')]));
+  }
+  // das Formular mit dem Fokus, sonst das zuletzt geänderte; Einstellformulare (markiert) vor Aktionsformularen
   function pick(list) {
+    var marked = list.filter(isMarked);
+    if (marked.length) list = marked;
     var a = document.activeElement;
     for (var i = 0; i < list.length; i++) if (a && list[i].contains(a)) return list[i];
     return last && list.indexOf(last) >= 0 ? last : list[list.length - 1];
@@ -81,14 +99,17 @@
     var fs = forms().filter(function (f) { return f.hasAttribute('data-settings-form'); });
     var why = fs.length && fs.every(function (f) { return f.hasAttribute('data-settings-why'); }) ? fs[0].getAttribute('data-settings-why') : '';
     if (why && !btn._pdhWhy) {
-      btn._pdhWhy = { title: btn.getAttribute('title') || '' };
+      var label = btn.getAttribute('aria-label');
+      btn._pdhWhy = { title: btn.getAttribute('title') || '', label: label };
       btn.setAttribute('aria-disabled', 'true');
       btn.classList.add('off');
       btn.title = why;
+      btn.setAttribute('aria-label', (label || (btn.textContent || '')).trim() + ' – ' + why); // wie die Taste ohne Recht: „Name – Grund“
     } else if (!why && btn._pdhWhy) {
       btn.removeAttribute('aria-disabled');
       btn.classList.remove('off');
       btn.title = btn._pdhWhy.title;
+      if (btn._pdhWhy.label === null || btn._pdhWhy.label === undefined) btn.removeAttribute('aria-label'); else btn.setAttribute('aria-label', btn._pdhWhy.label);
       btn._pdhWhy = null;
     }
   }
@@ -106,11 +127,9 @@
     var why = f.getAttribute('data-settings-why');
     if (why) { status('warn', why); return false; } // Speichern gesperrt (z. B. Einstellungsdatei nicht beschreibbar)
     if (typeof f.reportValidity === 'function' && !f.reportValidity()) return false;
-    // zwei Teile geändert: gespeichert wird nur dieser; die Rückfrage nennt, was sonst verloren geht
-    if (list.length > 1 && typeof window.confirm === 'function') {
-      var others = list.filter(function (x) { return x !== f; }).map(title).join(', ');
-      if (!window.confirm(sub(T('‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?'), [title(f), others]))) return false;
-    }
+    // zwei Teile geändert: gespeichert wird nur dieser; die Rückfrage nennt, was dabei verloren geht
+    if (!askLost(f, lost(f, list))) return false;
+    confirmed = f; // bestätigt: weder der Absende-Wächter noch die Abruf-Sperre fragen oder stoppen noch einmal
     if (window.pdhEdit) window.pdhEdit.commit();
     var timer;
     if (isWatch(f)) {
@@ -128,10 +147,11 @@
     if (timer && timer.unref) timer.unref();
     var p = sending;
     if (typeof f.requestSubmit === 'function') f.requestSubmit(); else f.submit();
+    confirmed = null;
     return p;
   }
   function doDiscard() {
-    forms().forEach(function (f) { if (typeof f.reset === 'function') f.reset(); f._pdhSig = sig(f); f._pdhWarn = false; });
+    forms().forEach(function (f) { if (typeof f.reset === 'function') f.reset(); f._pdhSig = sig(f); f._pdhWarn = false; f._pdhPoll = false; });
   }
   // das Formular, das nach dem Austausch an die Stelle von f getreten ist (gleiche hx-post-Adresse)
   function replacement(f) {
@@ -178,7 +198,7 @@
     if (!f) return;
     last = f;
     var list = changed();
-    if (list.indexOf(f) < 0) { f._pdhWarn = false; return; }
+    if (list.indexOf(f) < 0) { f._pdhWarn = false; f._pdhPoll = false; return; }
     if (list.length > 1 && !f._pdhWarn) {
       f._pdhWarn = true;
       status('warn', sub(T('Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.'), [title(f)]));
@@ -197,22 +217,31 @@
     var el = e.target;
     if (!el || el.tagName !== 'INPUT' || /^(button|submit|reset|image|checkbox|radio|file)$/.test(el.type || 'text')) return;
     var f = el.closest ? el.closest('form') : null;
-    if (!f || !f.hasAttribute('data-settings-form')) return;
+    if (!f || !isMarked(f)) return;
     e.preventDefault();
     last = f;
+    // Enter in einem unveränderten Formular sichert nie ein anderes, geändertes still mit
+    if (changed().indexOf(f) < 0) { if (!changed().length) status('ok', T('Keine Änderungen zu speichern.')); return; }
     doSave();
   }, true);
   // Ein Abruf, der ein Formular mit ungespeicherten Eingaben ersetzen würde (z. B. die Zertifikatskarte, die
-  // sich alle 5 Sekunden neu lädt): nicht ausführen. Der eigene Absende-Weg des Formulars ist ausgenommen.
+  // sich alle 5 Sekunden neu lädt): nicht ausführen. Das eigene, von der Person ausgelöste oder in der
+  // Rückfrage bestätigte Senden ist ausgenommen (es wird nie gestoppt – sonst wäre kein Formular mehr zu speichern,
+  // solange im selben Ziel ein zweites geändert ist); der Absende-Weg hat dort schon gefragt.
   document.addEventListener('htmx:beforeRequest', function (e) {
     var d = e.detail || {}, el = d.elt, tgt = d.target;
     if (!el || !tgt || typeof tgt.contains !== 'function') return;
+    if ((lastSent && same(el, lastSent)) || (confirmed && same(el, confirmed))) return;
     var own = unitOf(el);
     var hit = changed().filter(function (f) { return f !== own && tgt.contains(f); });
     if (!hit.length) return;
     e.preventDefault();
     var poll = typeof el.getAttribute === 'function' && /every/.test(el.getAttribute('hx-trigger') || '');
     if (!poll) status('warn', sub(T('‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.'), [title(hit[0])]));
+    else if (!hit[0]._pdhPoll) { // der Stand einer laufenden Anzeige bleibt stehen: einmal sagen, warum
+      hit[0]._pdhPoll = true;
+      status('warn', sub(T('Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.'), [title(hit[0])]));
+    }
   });
   // Nur die Antwort auf die eigene Anfrage zählt (andere htmx-Abrufe laufen nebenher). Ein Fehler zeigt sich
   // an Status oder an der Kopfzeile X-PDH-Error: die Handler antworten mit 200 und Fehlertext im Bereich.
@@ -237,6 +266,13 @@
     window.addEventListener('submit', function (e) {
       var f = e.target;
       if (f && f.matches && f.matches('form') && isUnit(f)) {
+        // eigener Knopf eines Aktionsformulars (Eintragen, Prüfen …) per htmx: ersetzt die Antwort ein anderes,
+        // geändertes Formular, fragt es vorher – außer das Band hat schon gefragt
+        if (isWatch(f) && confirmed !== f && !askLost(f, lost(f, changed()))) {
+          e.preventDefault();
+          if (typeof e.stopPropagation === 'function') e.stopPropagation();
+          return;
+        }
         if (window.pdhEdit) window.pdhEdit.commit();
         if (isWatch(f)) {
           lastSent = f;

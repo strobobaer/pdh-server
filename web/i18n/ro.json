@@ -2409,5 +2409,7 @@
  "Öffnet in einem neuen Tab – nur Administratoren": "Se deschide într-o filă nouă – doar administratori",
  "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "Și ‘%s’ are modificări nesalvate – salvarea păstrează întotdeauna doar o parte.",
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ va fi salvat. Modificările din ‘%s’ se vor pierde. Continuați?",
- "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ are modificări nesalvate – salvați sau renunțați mai întâi."
+ "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ are modificări nesalvate – salvați sau renunțați mai întâi.",
+ "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "Afișarea se actualizează abia după ce ‘%s’ a fost salvat sau s-a renunțat la el.",
+ "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "Fișierul de setări nu poate fi scris de serviciul PDH."
 }

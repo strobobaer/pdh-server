@@ -18,7 +18,7 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Geändert
 - Wandbildschirme und Terminals mit Systembenutzer melden sich nicht mehr mit einer eigenen Karte auf der Anmeldeseite an.
-- In den Einstellseiten der neuen Oberfläche steht „Speichern“ nur noch im Menüband (oder mit der Eingabetaste im Textfeld); Aktionen wie „Testen“ bleiben im Abschnitt, bei zwei geänderten Teilen kommt ein Hinweis, und eine Karte, die sich von selbst neu lädt, überschreibt keine ungespeicherten Eingaben.
+- In den Einstellseiten der neuen Oberfläche steht „Speichern“ nur noch im Menüband (oder mit der Eingabetaste im Textfeld); Aktionen wie „Testen“ bleiben im Abschnitt, bei zwei geänderten Teilen kommt ein Hinweis, und eine Karte, die sich von selbst neu lädt, überschreibt keine ungespeicherten Eingaben. Das gilt auch für UniFi, Omada, SNMP und die Zertifikatseinstellungen im Reiter Cloudflare-Tunnel; ein „Speichern“, das du selbst auslöst oder bestätigst, blockiert dort kein anderes geändertes Teil mehr.
 
 ### Sicherheit
 - Nach mehreren falschen Passwörtern muss man warten; Versuche von außen halten Kolleginnen und Kollegen innen nicht auf.

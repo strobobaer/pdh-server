@@ -2409,5 +2409,7 @@
  "Öffnet in einem neuen Tab – nur Administratoren": "Yeni sekmede açılır – yalnızca yöneticiler",
  "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "‘%s’ de kaydedilmemiş değişikliklere sahip – kaydetme her zaman yalnızca bir bölümü korur.",
  "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ kaydedilecek. ‘%s’ içindeki değişiklikler kaybolacak. Devam edilsin mi?",
- "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ kaydedilmemiş değişikliklere sahip – önce kaydedin veya vazgeçin."
+ "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ kaydedilmemiş değişikliklere sahip – önce kaydedin veya vazgeçin.",
+ "Die Anzeige wird erst aktualisiert, wenn ‚%s‘ gespeichert oder verworfen ist.": "Görünüm, ‘%s’ kaydedilene veya vazgeçilene kadar güncellenmez.",
+ "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar.": "Ayar dosyası PDH hizmeti tarafından yazılamıyor."
 }

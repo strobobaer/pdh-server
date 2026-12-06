@@ -82,7 +82,7 @@
   </div>
   {{if and .CanRemove $.AgentReady}}<form method="post" action="/admin/server-config/env-remove" onsubmit="return confirm('Diese Einträge in .env.docker auskommentieren? Die Werte bleiben verschlüsselt in der Datenbank.')"><input type="hidden" name="group" value="{{.Key}}"><button class="btn" type="submit"><i class="ti ti-eraser"></i> Aus .env.docker entfernen</button></form>{{end}}
 </div>{{end}}
-<form class="card" method="post" action="/admin/server-config/save"{{if and $.NewFrame (not $.FileWritable)}} data-settings-why="Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar."{{end}} id="sc-{{.Key}}" autocomplete="off"{{if $.NewFrame}} data-settings-form="{{.Label}}"{{end}}>
+<form class="card" method="post" action="/admin/server-config/save"{{if and $.NewFrame (not $.FileWritable)}} data-settings-why="{{t "Die Einstellungsdatei ist für den PDH-Dienst nicht beschreibbar."}}"{{end}} id="sc-{{.Key}}" autocomplete="off"{{if $.NewFrame}} data-settings-form="{{.Label}}"{{end}}>
   <input type="hidden" name="group" value="{{.Key}}">
   <div class="card-title"><span><i class="ti {{.Icon}}"></i> {{.Label}}</span><span class="sc-sub">{{.Intro}}</span></div>
   {{if .External}}<div class="sc-sub" style="margin-bottom:10px"><span class="sc-src env">Umgebung</span> {{.External}} Wert(e) kommen von außen (Docker <code>.env.docker</code>, systemd oder Shell) und haben Vorrang.{{if .TakeOver}} Mit „In die Datenbank übernehmen“ (oben) werden sie hier bearbeitbar.{{else}} {{range $i, $k := .EnvStays}}{{if $i}}, {{end}}<code>{{$k}}</code>{{end}} {{if .EnvStays}}braucht Docker selbst und bleibt{{end}} in <code>.env.docker</code>.{{end}}</div>{{end}}

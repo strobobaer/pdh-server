@@ -26,7 +26,9 @@ const PAGE = '<div class="wt-main">' +
   '<input id="a" name="a" value="1" type="text"><input id="c" name="c" type="checkbox" checked><button type="submit">Speichern</button></form>' +
   '<form id="f2" method="POST" action="/core/settings/setup-web" data-settings-form="Rüstzeiten"><input id="b" name="b" value="x" required></form>' +
   '<form id="act" method="POST" action="/core/settings/test"><input id="probe" name="probe" value="p"><button id="testen" type="button" hx-post="/t">Testen</button></form>' +
-  '<div data-settings-watch="UniFi"><form id="w1" hx-post="/admin/server-config/unifi"><input id="u" name="u" value="a" type="text"><button id="wb" type="submit">Speichern</button></form></div>' +
+  '<div id="uni" data-settings-watch="UniFi"><form id="w1" hx-post="/admin/server-config/unifi" hx-target="#uni"><input id="u" name="u" value="a" type="text"><button id="wb" type="submit">Speichern</button></form>' +
+  '<form id="w2" hx-post="/admin/server-config/unifi/check" hx-target="#uni"><input id="v" name="v" value="1" type="text"></form>' +
+  '<form id="h1" hx-post="/admin/server-config/certs/settings" hx-target="#uni" data-settings-form="Zertifikate"><input id="hm" name="hm" value="e" type="text"></form></div>' +
   '<a id="lnk" href="/tickets">Weg</a></div>' +
   '<button id="band" type="button" data-ribbon-action="settings-save" title="Änderungen speichern"><span>Speichern</span></button>';
 
@@ -44,7 +46,7 @@ function load(loc, tweak) {
   const commit = window.pdhEdit.commit; window.pdhEdit.commit = () => { p.commits++; commit(); };
   run(settingsJS);
   const id = x => document.getElementById(x);
-  ['f1', 'f2', 'act', 'w1'].forEach(i => {
+  ['f1', 'f2', 'act', 'w1', 'w2', 'h1'].forEach(i => {
     const f = id(i);
     f.requestSubmit = () => { p.sent.push(i); };
     f.reportValidity = () => (i === 'f2' ? p.valid : true);
@@ -269,14 +271,15 @@ Object.assign(cases, {
     eq('Hinweis', p.log.filter(x => x.startsWith('warn: ')).pop(), 'warn: ‚UniFi‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.');
     const n = p.log.length;
     p.id('lnk').setAttribute('hx-trigger', 'every 5s');
-    e = before(p, p.id('lnk'), wrap); eq('Abruf im Takt: gestoppt', e.prevented, true); eq('Abruf im Takt: still', p.log.length, n);
+    e = before(p, p.id('lnk'), wrap); eq('Abruf im Takt: gestoppt', e.prevented, true); eq('Abruf im Takt: nur ein Hinweis, einmal', p.log.length, n + 1);
+    before(p, p.id('lnk'), wrap); eq('Abruf im Takt: danach still', p.log.length, n + 1);
     e = before(p, p.id('w1'), wrap); eq('eigenes Absenden: läuft', e.prevented, undefined);
     e = before(p, p.id('lnk'), p.id('f1')); eq('anderes Ziel: läuft', e.prevented, undefined);
   },
   // gesperrtes Speichern (Einstellungsdatei nicht beschreibbar): Taste im Band grau mit Grund, Speichern sendet nichts
   'gesperrtes Speichern': async () => {
     const why = 'Die Einstellungsdatei ist nicht beschreibbar.';
-    const lock = s => s.replace('id="f1"', 'id="f1" data-settings-why="' + why + '"').replace('id="f2"', 'id="f2" data-settings-why="' + why + '"');
+    const lock = s => ['f1', 'f2', 'h1'].reduce((t, i) => t.replace('id="' + i + '"', 'id="' + i + '" data-settings-why="' + why + '"'), s);
     let p = load({}, lock);
     const band = p.id('band');
     eq('Band grau', band.getAttribute('aria-disabled'), 'true'); eq('Grund im Titel', band.title, why); eq('Klasse', band.classList.contains('off'), true);
@@ -288,13 +291,89 @@ Object.assign(cases, {
     // nur ein Formular gesperrt: das Band bleibt frei
     p = load({}, s => s.replace('id="f1"', 'id="f1" data-settings-why="x"'));
     eq('nicht alle gesperrt: Band frei', p.id('band').getAttribute('aria-disabled'), null);
+    // die Taste meldet den Grund auch für Hilfstechnik
+    p = load({}, lock);
+    eq('aria-label mit Grund', p.id('band').getAttribute('aria-label'), 'Speichern – ' + why);
+  },
+});
+
+// Korrekturrunde 1: htmx-Einstellformular im Band, Abruf-Sperre ohne Sackgasse, Enter, Hinweis beim Takt
+Object.assign(cases, {
+  // W1: ein markiertes Formular mit hx-post speichert per htmx; die Seite bleibt, die Antwort entscheidet
+  'htmx-Einstellformular im Band': async () => {
+    const done = (p, ok) => p.id('h1').fire('htmx:afterRequest', { detail: { successful: ok, elt: p.id('h1') } });
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(e); return e.prevented === true && e.returnValue === ''; };
+    let p = load();
+    p.edit('hm', 'x');
+    const r = p.window.pdhSettings.save();
+    eq('sendet das Formular', p.sent.join(), 'h1'); eq('Versprechen', typeof r.then, 'function'); eq('commit', p.commits, 1);
+    eq('noch ungespeichert bis zur Antwort', ask(p), true);
+    done(p, true); eq('Antwort ok: Ergebnis', await r, true); eq('danach sauber', ask(p), false);
+    p = load(); p.edit('hm', 'x'); const r2 = p.window.pdhSettings.save(); done(p, false);
+    eq('Fehler: Ergebnis', await r2, false); eq('Fehler: bleibt ungespeichert', ask(p), true);
+    // Enter im Feld: dasselbe wie Speichern im Band
+    p = load(); p.edit('hm', 'x'); const e = p.id('hm').fire('keydown', { key: 'Enter' });
+    eq('Enter abgefangen', e.prevented, true); eq('Enter sendet', p.sent.join(), 'h1');
+  },
+  // W2: das bestätigte oder eigene Senden bricht die Abruf-Sperre nie ab, auch wenn im selben Ziel ein zweites Formular geändert ist
+  'Sperre bricht das eigene Senden nicht ab': async () => {
+    const before = (p, elt) => p.body.fire('htmx:beforeRequest', { detail: { elt, target: p.id('uni') } });
+    // über das Band, nach „OK“ in der Rückfrage
+    let p = load(); p.edit('hm', 'x'); p.edit('v', '2');
+    p.window.pdhSettings.save();
+    eq('Rückfrage nennt das zweite Formular', p.asked.join('|'), '‚Zertifikate‘ wird gespeichert. Die Änderungen in ‚UniFi‘ gehen dabei verloren. Weiter?');
+    eq('gesendet', p.sent.join(), 'h1');
+    let e = before(p, p.id('h1')); eq('Band: Anfrage läuft', e.prevented, undefined);
+    // über den eigenen Knopf (Enter im Textfeld eines Aktionsformulars)
+    p = load(); p.edit('u', 'b'); p.edit('v', '2');
+    e = p.submit('w1'); eq('eigener Knopf: Absenden nicht gestoppt', e.prevented, undefined);
+    eq('eigener Knopf: gefragt, weil die Antwort das andere ersetzt', p.asked.length, 1);
+    e = before(p, p.id('w1')); eq('eigener Knopf: Anfrage läuft', e.prevented, undefined);
+    p.id('w1').fire('htmx:afterRequest', { detail: { successful: true, elt: p.id('w1') } });
+    const stay = { preventDefault() { this.prevented = true; } }; p.on.beforeunload(stay);
+    eq('das andere Formular bleibt als ungespeichert gemerkt', stay.prevented === true && stay.returnValue === '', true);
+    // abgelehnt: nichts geht ab
+    p = load(); p.answer = false; p.edit('u', 'b'); p.edit('v', '2');
+    e = p.submit('w1'); eq('abgelehnt: Absenden gestoppt', e.prevented, true);
+    // eine fremde Anfrage (Neu laden) wird weiter gestoppt
+    p = load(); p.edit('v', '2');
+    e = before(p, p.id('lnk')); eq('fremder Abruf: gestoppt', e.prevented, true);
+    // ein Formular, dessen Antwort kein anderes ersetzt: keine Rückfrage
+    p = load(); p.edit('u', 'b'); p.submit('w1'); eq('nichts anderes geändert: keine Frage', p.asked.length, 0);
+  },
+  // Q2 und K3: Enter in einem unveränderten Einstellformular sichert kein anderes still mit
+  'Enter im unveränderten Formular': async () => {
+    const p = load();
+    p.edit('b', 'y');
+    p.id('a').focus();
+    const e = p.id('a').fire('keydown', { key: 'Enter' });
+    eq('abgefangen', e.prevented, true); eq('nichts gesendet', p.sent.length, 0); eq('keine Rückfrage', p.asked.length, 0);
+    const q = load(); q.id('a').focus(); q.id('a').fire('keydown', { key: 'Enter' });
+    eq('nichts geändert: Hinweis', q.log.pop(), 'ok: Keine Änderungen zu speichern.'); eq('nichts gesendet', q.sent.length, 0);
+  },
+  // K2: ein Abruf im Takt, der wegen ungespeicherter Eingaben ausfällt, sagt es einmal
+  'Abruf im Takt: einmal ein Hinweis': async () => {
+    const before = p => { const t = p.body.querySelector('#uni'); p.id('lnk').setAttribute('hx-trigger', 'every 5s'); return p.body.fire('htmx:beforeRequest', { detail: { elt: p.id('lnk'), target: t } }); };
+    const warns = p => p.log.filter(x => x.startsWith('warn: ')).filter(x => x.indexOf('aktualisiert') >= 0);
+    const p = load(); p.edit('u', 'b');
+    const w0 = p.log.filter(x => x.startsWith('warn: ')).length;
+    before(p); before(p); before(p);
+    eq('einmal', warns(p).join('|'), 'warn: Die Anzeige wird erst aktualisiert, wenn ‚UniFi‘ gespeichert oder verworfen ist.');
+    eq('sonst nichts', p.log.filter(x => x.startsWith('warn: ')).length - w0, 1);
+    p.window.pdhSettings.reset(); p.edit('u', 'c'); before(p);
+    eq('nach Verwerfen wieder', warns(p).length, 2);
   },
 });
 
 (async () => {
   for (const k of Object.keys(cases)) {
     name = k;
-    try { await cases[k](); } catch (e) { fails.push(k + ': ' + (e && e.stack || e)); }
+    // ein nie erfülltes Versprechen darf den Lauf nicht stumm beenden (Node endet sonst mit 0 und ohne Ausgabe)
+    let timer;
+    try {
+      await Promise.race([cases[k](), new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('Zeitüberschreitung: ein Versprechen wurde nie erfüllt')), 3000); })]);
+    } catch (e) { fails.push(k + ': ' + (e && e.stack || e)); }
+    clearTimeout(timer);
   }
   if (fails.length) { console.error(fails.join('\n')); process.exit(1); }
   console.log('ok ' + Object.keys(cases).length);
