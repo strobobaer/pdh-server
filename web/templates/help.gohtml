@@ -1255,8 +1255,8 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   <p>Störung, Ticket, Stillstand und Rüsten laufen am Terminal als <b>Assistent</b>: ein Bildschirm, <b>eine Frage</b> je Schritt, große Tasten, kein Scrollen. Du tippst die Antwort an und kommst zum nächsten Schritt.</p>
   {{template "hb-fig-terminal-assistent"}}
   <ul>
-    <li><b>Kopf:</b> Titel und gewählte Anlage, die Schritte als Punkte, rechts die Person und die Uhr. Mit Karte steht dort die Person (mit <b>Abmelden</b>), ohne Anmeldung die Taste <b>Anmelden</b>. Wechselt die Karte, lädt die Seite nicht neu – deine Eingaben bleiben stehen.</li>
-    <li><b>Fuß:</b> <b>Abbrechen</b> fragt „Alles verwerfen?“, <b>Zurück</b> geht einen Schritt zurück und behält deine Wahl, <b>Weiter</b> geht zum nächsten Schritt. Gibt es mehr Tasten, als auf den kleinen Bildschirm passen, blätterst du mit den Pfeilen („1 / n“).</li>
+    <li><b>Kopf:</b> Titel und gewählte Anlage, die Schritte als Punkte, rechts die Person und die Uhr. Mit Karte steht dort die Person (mit <b>Abmelden</b>), ohne Anmeldung die Taste <b>Anmelden</b> – sie erscheint nur, wenn am Terminal die Anmeldung von Hand erlaubt ist, sonst steht dort „Karte vorhalten“. Wechselt die Karte, lädt die Seite nicht neu – deine Eingaben bleiben stehen.</li>
+    <li><b>Fuß:</b> <b>Abbrechen</b> fragt nach („Alles verwerfen?“ – <b>Verwerfen</b> oder <b>Weitermachen</b>), wenn schon etwas gewählt oder eingegeben ist, sonst geht es gleich zurück, <b>Zurück</b> geht einen Schritt zurück und behält deine Wahl, <b>Weiter</b> geht zum nächsten Schritt. Gibt es mehr Tasten, als auf den kleinen Bildschirm passen, blätterst du mit den Pfeilen („1 / n“).</li>
     <li><b>Noch da?</b> Tippst du eine Weile nichts an, fragt das Terminal 20 Sekunden vor der Rückkehr zur Startseite „Noch da?“. <b>Weitermachen</b> tippen, dann bleibt alles stehen.</li>
     <li><b>Keine Verbindung:</b> Bricht das Netz kurz weg, steht eine Meldung da; deine Eingaben bleiben. Die Taste heißt dann <b>Nochmal</b>. Auch wenn du mehrmals tippst, wird nichts doppelt gemeldet.</li>
   </ul>
@@ -1332,7 +1332,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Auf der Seite <b>Neu</b> die Kachel <b>Störung</b> oder <b>Ticket</b> antippen. Es öffnet sich der Assistent (siehe „Der Assistent am Terminal“); er braucht keinen Easy-Modus.</li>
       <li><b>Anlage wählen:</b> Es erscheinen nur die Anlage des Terminals und ihre direkten Unteranlagen. Eine Anlage mit Unteranlagen öffnet beim Antippen ihre Ebene (oben der Weg zurück); mit <b>… wählen</b> nimmst du die angezeigte Anlage selbst, auf jeder Ebene. Hat das Terminal nur eine Anlage, entfällt dieser Schritt.</li>
-      <li><b>Meldetext antippen</b> (einschließlich der geerbten, siehe Easy-Modus) oder <b>Eigener Text</b> wählen und selbst schreiben. Der Text braucht mindestens 3 Zeichen.</li>
+      <li><b>Meldetext antippen</b> (einschließlich der geerbten, siehe Easy-Modus) oder <b>Eigener Text</b> wählen und selbst schreiben. Ein eigener Text braucht mindestens 3 Zeichen. Nach einem Meldetext fragt der Assistent noch <b>Noch etwas dazu?</b>: Dort kannst du freiwillig eine Ergänzung schreiben oder gleich weitertippen. Gibt es für die Anlage keine Meldetexte, kommt gleich das Textfeld.</li>
       <li><b>Elektrisch oder mechanisch</b> antippen (entfällt, wenn der Meldetext die Art schon festlegt) und danach <b>Anlage läuft</b> oder <b>Anlage steht</b> (bei „Anlage steht“ löst PDH den Alarm wie sonst aus).</li>
       <li>Foto machen, wenn du magst (bis zu drei), oder <b>Ohne Foto weiter</b>.</li>
       <li>Unter <b>Alles richtig?</b> die Zusammenfassung prüfen und <b>Melden</b> antippen. Ein Dankeschön bestätigt die Meldung, dann kehrt das Terminal zur Startseite zurück.</li>

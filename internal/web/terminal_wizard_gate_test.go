@@ -2,6 +2,8 @@ package web
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -17,6 +19,33 @@ var terminalWizardWritePaths = []string{
 	"/terminal/rusten/start",
 	"/terminal/rusten/finish",
 	"/terminal/rusten/add",
+}
+
+// Die Liste stimmt mit den Schreibwegen überein, die das Skript des Assistenten wirklich anspricht – ein neuer Weg
+// im Skript fällt hier auf, bevor er ungeprüft bleibt.
+func TestTerminalWizardWritePathsMatchScript(t *testing.T) {
+	src, err := os.ReadFile("../../web/static/terminal-wizard.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, m := range regexp.MustCompile(`'(/terminal/(?:stoerung|ticket|stillstand|rusten)[a-z/]*)'`).FindAllStringSubmatch(string(src), -1) {
+		found[m[1]] = true
+	}
+	want := map[string]bool{}
+	for _, p := range terminalWizardWritePaths {
+		want[p] = true
+	}
+	for p := range found {
+		if !want[p] {
+			t.Errorf("das Skript sendet an %s – der Weg fehlt in terminalWizardWritePaths", p)
+		}
+	}
+	for p := range want {
+		if !found[p] {
+			t.Errorf("%s steht in terminalWizardWritePaths, das Skript nutzt ihn nicht mehr", p)
+		}
+	}
 }
 
 func TestTerminalWizardWritesRefusedAtMirror(t *testing.T) {

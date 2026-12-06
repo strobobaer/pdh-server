@@ -493,7 +493,7 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
 .tw-loginwin{z-index:8;font-size:1em}
 .tw-loginwin .t-login{width:min(94vw,40em)}
 .tw-kb .tw-head{display:none}
-@media (orientation:portrait){
+@media (orientation:portrait),(max-width:520px){
   .tw-head{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"title clock" "dots who"}
   .tw-title{grid-area:title}
   .tw-clock{grid-area:clock}
@@ -505,6 +505,12 @@ body[data-mode="assistent"]{height:var(--tw-h,100vh);padding:max(1vh,8px) max(1.
   .tw-cancel{grid-area:cancel}
   .tw-pager{grid-area:pager}
 }
+/* Bildschirmtastatur offen: Fuß einzeilig und schmal (ohne Blätterleiste), damit Abbrechen, Zurück und Weiter ganz im Bild bleiben */
+.tw-kb .tw-foot{grid-template-columns:auto 1fr;grid-template-areas:none;gap:8px}
+.tw-kb .tw-cancel,.tw-kb .tw-nav{grid-area:auto}
+.tw-kb .tw-pager{display:none}
+.tw-kb .tw-nav{justify-content:flex-end;gap:8px;min-width:0}
+.tw-kb .tw-foot .t-btn{min-height:64px;padding-left:.7em;padding-right:.7em}
 /* tw: Ende */
 </style>
 </head>

@@ -70,6 +70,19 @@ async function measure(page) {
       head: cut,
       scroll: [over(h) && 'html', over(mid) && '.tw-mid', over(grid) && '.tw-grid', over(document.body) && 'body'].filter(Boolean),
       footIn: f.bottom <= window.innerHeight + 1 && f.top >= 0,
+      // Fuß und jede sichtbare Taste darin liegen seitlich ganz im Bild und werden nicht gekürzt
+      footSide: (() => {
+        const bad = [];
+        if (f.right > window.innerWidth + 1 || f.left < -1) bad.push('Fuß');
+        if (foot.scrollWidth - foot.clientWidth > 1) bad.push('Fuß läuft über');
+        for (const b of foot.querySelectorAll('button')) {
+          if (b.offsetParent === null) continue;
+          const r = b.getBoundingClientRect();
+          if (r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1)) bad.push(b.textContent.trim() + ' ragt aus dem Bild');
+          else if (r.width > 0 && b.scrollWidth - b.clientWidth > 1) bad.push(b.textContent.trim() + ' gekürzt');
+        }
+        return bad;
+      })(),
       done: !document.querySelector('[data-tw-done]').hidden,
       q: (document.querySelector('[data-tw-q]') || {}).textContent,
     };
@@ -77,7 +90,25 @@ async function measure(page) {
 }
 
 // ein Schritt weiter: Taste (Blatt vor Unteranlagen) oder Text füllen, dann „Weiter“
-async function advance(page) {
+// Kachel mit genau diesem Text antippen, bei Bedarf seitenweise blättern
+async function tapByText(page, text) {
+  for (let k = 0; k < 30; k++) {
+    const hd = await page.evaluateHandle(t => [...document.querySelectorAll('.tw-tile')].find(x => x.textContent.trim() === t) || null, text);
+    const el = hd.asElement();
+    if (el) { await el.click(); return true; }
+    const nb = await page.$('[data-tw-nextpage]:not(:disabled)');
+    if (!nb) return false;
+    await nb.click(); await page.waitForTimeout(450);
+  }
+  return false;
+}
+
+// Modus „nachtragen“ (Rüsten): im ersten Schritt nach „Wo?“ gezielt die Kachel „Nachtragen“ antippen
+async function advance(page, mode) {
+  if (mode === 'nachtragen') {
+    const q = await page.$eval('[data-tw-q]', e => e.textContent);
+    if (/gerüstet/.test(q) && (await tapByText(page, 'Nachtragen'))) return;
+  }
   const tiles = await page.$$('.tw-tile');
   if (tiles.length) {
     const leaf = [];
@@ -100,6 +131,7 @@ async function advance(page) {
     const variants = files.filter(f => f.startsWith(fn + '-') && f.endsWith('.html')).map(f => f.slice(fn.length + 1, -5));
     for (const variant of variants) {
       const html = fs.readFileSync(path.join(prevDir, fn + '-' + variant + '.html'), 'utf8');
+      for (const mode of fn === 'rusten' ? ['', 'nachtragen'] : [''])
       for (const [w, h] of SIZES) {
         const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true });
         const page = await ctx.newPage();
@@ -111,18 +143,73 @@ async function advance(page) {
         if (fn === 'probe') await page.addInitScript(() => { window.TW_MANUAL = true; });
         await page.goto('http://tw.test/terminal/assistent/' + fn, { waitUntil: 'load' });
         if (fn === 'probe') await page.evaluate(PROBE);
-        const tag = fn + '-' + variant + '-' + w + 'x' + h;
+        const tag = fn + (mode ? '-' + mode : '') + '-' + variant + '-' + w + 'x' + h;
+        let sawAdd = false;
         for (let i = 0; i < 14; i++) {
           await page.waitForTimeout(450); // länger als die Sperre nach einem Schritt vorwärts (400 ms)
           const m = await measure(page);
           steps++;
+          if (/nachgetragen/.test(m.q || '')) sawAdd = true;
           if (m.head.length) problem(tag + ' Schritt ' + i + ' (' + m.q + '): Kopf ' + m.head.join('; '));
           if (m.scroll.length) problem(tag + ' Schritt ' + i + ' (' + m.q + '): scrollt ' + m.scroll.join(','));
           if (!m.footIn) problem(tag + ' Schritt ' + i + ' (' + m.q + '): Fuß nicht ganz im Bild');
+          if (m.footSide.length) problem(tag + ' Schritt ' + i + ' (' + m.q + '): Fuß seitlich ' + m.footSide.join('; '));
           await page.screenshot({ path: path.join(shotDir, tag + '-' + String(i).padStart(2, '0') + '.png') });
           if (m.done) break;
-          await advance(page);
+          await advance(page, mode);
         }
+        if (mode === 'nachtragen' && !sawAdd && fns.includes('rusten')) problem(tag + ': Weg „Nachtragen“ nicht erreicht');
+        errs.forEach(e => problem(tag + ' Konsole: ' + e));
+        await ctx.close();
+      }
+    }
+  }
+  // Bildschirmtastatur bei 480 px Breite: Textschritt von Störung und Ticket mit (a) verkleinertem Fenster 480x240 und (b) hochkant
+  // 480x800 mit nur auf 240 px verkleinerter sichtbarer Fläche (visualViewport, wie Chrome auf Android). Fuß ganz im sichtbaren
+  // Bereich (auch seitlich) und das Textfeld zeigt mindestens eine Zeile.
+  for (const fn of fns.filter(f => f === 'stoerung' || f === 'ticket')) {
+    for (const variant of ['ohne-hell', 'karte-dunkel', 'einzeln-dunkel']) {
+      if (!fs.existsSync(path.join(prevDir, fn + '-' + variant + '.html'))) continue;
+      const html = fs.readFileSync(path.join(prevDir, fn + '-' + variant + '.html'), 'utf8');
+      const anlage = fs.readFileSync(path.join(prevDir, fn + '-anlage.json'), 'utf8');
+      for (const kb of ['fenster', 'visualviewport']) {
+        const ctx = await browser.newContext({ viewport: { width: 480, height: 800 }, hasTouch: true });
+        const page = await ctx.newPage();
+        page.setDefaultTimeout(8000);
+        const errs = [];
+        page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+        page.on('pageerror', e => errs.push('PE ' + e.message));
+        await route(page, fn, html, anlage);
+        // eigene visualViewport-Attrappe, deren Höhe der Test steuert
+        if (kb === 'visualviewport') await page.addInitScript(() => {
+          const l = [];
+          window.__vv = { height: window.innerHeight, width: window.innerWidth, addEventListener: (t, f) => { if (t === 'resize') l.push(f); }, set: h => { window.__vv.height = h; l.forEach(f => f()); } };
+          Object.defineProperty(window, 'visualViewport', { value: window.__vv, configurable: true });
+        });
+        await page.goto('http://tw.test/terminal/assistent/' + fn, { waitUntil: 'load' });
+        await page.waitForTimeout(500);
+        const tag = 'kb-' + fn + '-' + variant + '-480-' + kb;
+        for (let k = 0; k < 8 && !(await page.$('.tw-field textarea, .tw-field input')); k++) {
+          const own = page.locator('.tw-tile', { hasText: 'Eigener Text' });
+          if (await own.count()) await own.first().click(); else await page.locator('.tw-tile').first().click();
+          await page.waitForTimeout(500);
+        }
+        if (kb === 'fenster') await page.setViewportSize({ width: 480, height: 240 });
+        else await page.evaluate(() => window.__vv.set(240));
+        await page.waitForTimeout(600);
+        const visH = 240;
+        const m = await page.evaluate(vh => {
+          const foot = document.querySelector('.tw-foot'), f = document.querySelector('.tw-field textarea, .tw-field input');
+          const inV = r => r.top >= -1 && r.bottom <= vh + 1 && r.left >= -1 && r.right <= window.innerWidth + 1;
+          const bad = [];
+          for (const b of foot.querySelectorAll('button')) { if (b.offsetParent === null) continue; const r = b.getBoundingClientRect(); if (r.width > 0 && !inV(r)) bad.push(b.textContent.trim() + ' nicht ganz im sichtbaren Bereich'); else if (r.width > 0 && b.scrollWidth - b.clientWidth > 1) bad.push(b.textContent.trim() + ' gekürzt'); }
+          const fr = f.getBoundingClientRect(), top = Math.max(fr.top, 0), bottom = Math.min(fr.bottom, foot.getBoundingClientRect().top, vh);
+          return { bad, fieldVisible: Math.round(bottom - top), kb: document.body.classList.contains('tw-kb'), h: document.body.style.getPropertyValue('--tw-h') };
+        }, visH);
+        steps++;
+        await page.screenshot({ path: path.join(shotDir, tag + '.png') });
+        m.bad.forEach(b => problem(tag + ': ' + b));
+        if (m.fieldVisible < 28) problem(tag + ': Textfeld zeigt nur ' + m.fieldVisible + ' px (mindestens eine Zeile erwartet)');
         errs.forEach(e => problem(tag + ' Konsole: ' + e));
         await ctx.close();
       }
