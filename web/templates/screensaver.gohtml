@@ -1,0 +1,153 @@
+{{/* Bildschirmschoner (/schoner, Aufgabe 11): eigener Kopf wie die Anmeldeseite, kein Rahmen. Folienschau über den
+gemeinsamen Player (pdh-slides.js), Uhr und Logo ohne Ausweis bzw. ohne Folien, Sperrdialog für die gesperrte Person.
+Die Seite erfährt nur, was in pdh-boot steht – nie den Ausweis, keine Kennung der Person, keine Rechte. Logik in
+web/static/ui/pdh-schoner.js; Farben nur über die Gestaltungswerte (tokens.css), feste Werte nur für die Jahresfolie. */}}
+{{define "screensaver"}}<!DOCTYPE html>
+<html lang="{{lang}}" data-style="{{.Style}}" data-palette="{{.Brand.ThemeID}}"{{with .Theme}} data-theme="{{.}}"{{end}}>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>{{if .Brand.AppName}}{{.Brand.AppName}}{{else}}PDH{{end}} · {{t "Bildschirmschoner"}}</title>
+{{if .Brand.AppLogo}}<link rel="icon" href="{{.Brand.AppLogo}}">{{else}}<link rel="icon" href="/favicon.svg" type="image/svg+xml">{{end}}
+<script id="pdh-boot" type="application/json">{{dict
+    "locked" .Locked
+    "lockName" .LockName
+    "lockUntil" .LockUntil
+    "pass" .Pass
+    "layer" .Layer
+    "wake" .Wake
+    "card" .Card
+    "t" (dict
+      "Aufgaben" (t "Aufgaben")
+      "Dashboard" (t "Dashboard")
+      "Keine Einträge" (t "Keine Einträge")
+      "Keine Folien eingerichtet" (t "Keine Folien eingerichtet")
+      "Keine Projekte" (t "Keine Projekte")
+      "Keine Verbindung zu PDH" (t "Keine Verbindung zu PDH")
+      "Keine offenen Aufgaben" (t "Keine offenen Aufgaben")
+      "Keine offenen Störungen" (t "Keine offenen Störungen")
+      "Keine offenen Tickets" (t "Keine offenen Tickets")
+      "Offene Störungen" (t "Offene Störungen")
+      "Offene Tickets" (t "Offene Tickets")
+      "Planung" (t "Planung")
+      "Projekte" (t "Projekte")
+      "Website" (t "Website")
+      "Überfällig" (t "Überfällig")
+      "überfällig" (t "überfällig")
+      "PDH wird gerade aktualisiert …" (t "PDH wird gerade aktualisiert …")
+      "Entsperren ist gerade nicht möglich." (t "Entsperren ist gerade nicht möglich.")
+      "Wird geprüft …" (t "Wird geprüft …")
+      "Bitte Kennwort eingeben." (t "Bitte Kennwort eingeben.")
+      "Keine Karte erkannt." (t "Keine Karte erkannt.")
+      "Mit Karte" (t "Mit Karte")
+      "Mit Kennwort" (t "Mit Kennwort")
+    )
+}}</script>
+<script>
+window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
+window.pdhT = function(k){ var t = window.PDH_BOOT.t || {}; return t[k] != null ? t[k] : k; };
+window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'})[document.documentElement.lang] || 'de-DE';
+(function(){
+  var d = document.documentElement;
+  d.dataset.style = {{.Style}} || 'fluent';
+  if (!d.dataset.theme) { // wie im übrigen PDH: Wahl im Browser, sonst wie das Gerät
+    var mode = 'system';
+    try { mode = localStorage.getItem('pdh_theme') || 'system'; } catch (e) {}
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    d.dataset.theme = mode === 'system' ? (dark ? 'dark' : 'light') : mode;
+  }
+})();
+</script>
+<link rel="stylesheet" href="{{uiURL "tokens.css"}}">
+<style>{{.Brand.ThemeCSS}}</style>
+{{with .Brand.DefaultLook.FontHref}}<link rel="stylesheet" href="{{.}}">{{end}}
+<style>{{.Brand.DefaultLook.CSS}}</style>
+<link rel="stylesheet" href="{{uiURL "pdh-slides.css"}}">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font)}
+body{cursor:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+/* Jahresfolie: die einzigen festen Farben der Seite (wie terminal.gohtml) */
+:root{--tile-yr-bg:#8a94a6;--tile-yr-fg:#fff}
+html[data-theme="light"]{--tile-yr-bg:#d5dbe6;--tile-yr-fg:#1f2937}
+.g-stage{font-size:clamp(18px,1.6vw,28px)}
+.sv-idle{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-4);padding:var(--sp-6);text-align:center;background:var(--bg)}
+.sv-brand{display:flex;align-items:center;gap:var(--sp-3);color:var(--muted);font-size:var(--fs-xl);max-width:100%;overflow-wrap:anywhere}
+.sv-brand img{display:block;max-height:56px;max-width:min(240px,60vw);object-fit:contain}
+.sv-logo{display:inline-flex;align-items:center;justify-content:center;min-width:48px;height:48px;padding:0 var(--sp-2);border-radius:var(--r-m);background:var(--accent);color:var(--on-accent);font-weight:700;font-size:var(--fs-xl)}
+.sv-clock{font-size:clamp(56px,18vw,168px);font-weight:300;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.sv-date{font-size:clamp(16px,3.2vw,28px);color:var(--muted)}
+.sv-hint{font-size:var(--fs-md);color:var(--muted)}
+.sv-status{position:fixed;left:var(--sp-4);bottom:var(--sp-4);z-index:5;max-width:calc(100vw - 2 * var(--sp-4));padding:var(--sp-2) var(--sp-3);border:1px solid var(--warn);border-radius:var(--r-s);background:var(--bg2);color:var(--text);font-size:var(--fs-sm)}
+/* Sperrdialog */
+dialog.sv-dlg{margin:auto;width:min(440px,calc(100vw - 2 * var(--sp-4)));max-height:calc(100dvh - 2 * var(--sp-4));overflow:auto;padding:var(--sp-6);border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg2);color:var(--text);box-shadow:var(--shadow-flyout);cursor:auto;-webkit-user-select:text;user-select:text}
+dialog.sv-dlg::backdrop{background:color-mix(in srgb,var(--bg) 72%,transparent)}
+.sv-title{font-size:var(--fs-xl);font-weight:600;line-height:1.3;margin-bottom:var(--sp-4);overflow-wrap:anywhere}
+.sv-field{display:flex;flex-direction:column;gap:var(--sp-1);margin-bottom:var(--sp-3)}
+.sv-field label{font-size:var(--fs-sm);color:var(--muted)}
+.sv-field input{width:100%;min-height:44px;padding:var(--sp-2) var(--sp-3);border:1px solid var(--field-border,var(--border));border-radius:var(--r-s);background:var(--bg3);color:var(--text);font:inherit;font-size:var(--fs-lg)}
+.sv-field input:focus-visible,.sv-btn:focus-visible,.sv-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sv-msg{min-height:1.4em;margin-bottom:var(--sp-3);font-size:var(--fs-sm);color:var(--muted);overflow-wrap:anywhere}
+.sv-msg.err{padding:var(--sp-2) var(--sp-3);border:1px solid var(--err);border-radius:var(--r-s);background:var(--err-soft);color:var(--text)}
+.sv-row{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.sv-row .sv-btn{flex:1 1 140px}
+.sv-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:var(--sp-2) var(--sp-4);border:1px solid var(--btn-border,var(--border));border-radius:var(--r-s);background:var(--bg3);color:var(--text);font:inherit;font-size:var(--fs-md);font-weight:600;cursor:pointer}
+/* Akzentknopf: große, fette Schrift (Kontrast von --on-accent auf --accent gilt dann als großer Text) */
+.sv-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-size:var(--fs-xl);font-weight:700}
+.sv-btn:hover{background:var(--fill-hover)}
+.sv-btn.primary:hover{background:var(--accent);opacity:.92}
+.sv-btn:disabled{opacity:.55;cursor:default}
+.sv-foot{justify-content:space-between;margin-top:var(--sp-3)}
+.sv-link{min-height:44px;padding:var(--sp-2) 0;border:0;background:none;color:var(--text);font:inherit;font-size:var(--fs-sm);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.sv-confirm{margin-top:var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--border)}
+.sv-confirm p{margin-bottom:var(--sp-3);font-size:var(--fs-md);overflow-wrap:anywhere}
+/* Fiori (Horizon): Karte ohne Rand mit Schatten, Knöpfe mit 8 px Ecke, Nebenknöpfe hell mit Akzentschrift */
+html[data-style="fiori"] dialog.sv-dlg{border:0;box-shadow:var(--shadow-flyout)}
+html[data-style="fiori"] .sv-btn{border-radius:var(--r-m);background:var(--bg2);color:var(--accent)}
+html[data-style="fiori"] .sv-btn.primary{background:var(--accent);color:var(--on-accent)}
+html[data-style="fiori"] .sv-btn:hover{background:var(--fill-hover)}
+html[data-style="fiori"] .sv-btn.primary:hover{background:var(--accent)}
+html[data-style="fiori"] .sv-field input{border-radius:var(--r-m);background:var(--bg2)}
+html[data-style="fiori"] .sv-logo{border-radius:var(--r-m)}
+@media (max-width:420px){dialog.sv-dlg{padding:var(--sp-4)}.sv-foot{flex-direction:column;align-items:flex-start;gap:0}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="g-stage" id="g-stage" data-name="{{.Brand.AppName}}" data-frame-csp="{{.FrameCSP}}" aria-live="off" hidden></div>
+<main class="sv-idle" id="sv-idle" aria-label="{{t "Bildschirmschoner"}}">
+  <div class="sv-brand">{{if .Brand.AppLogo}}<img src="{{.Brand.AppLogo}}" alt="{{.Brand.AppName}}">{{else}}<span class="sv-logo" aria-hidden="true">PDH</span>{{with .Brand.AppName}}{{if ne . "PDH"}}<span>{{.}}</span>{{end}}{{end}}{{end}}</div>
+  <div class="sv-clock" id="sv-clock"></div>
+  <div class="sv-date" id="sv-date"></div>
+  <p class="sv-hint">{{t "Zum Fortfahren tippen oder eine Taste drücken"}}</p>
+</main>
+<div class="sv-status" id="sv-status" role="status" hidden></div>
+{{if .Locked}}
+<dialog class="sv-dlg" id="sv-dlg" aria-labelledby="sv-title">
+<form id="sv-form" method="post" action="/schoner/entsperren" novalidate>
+  <h1 class="sv-title" id="sv-title">{{if .LockName}}{{t "Gesperrt – %s" .LockName}}{{else}}{{t "Gesperrt"}}{{end}}</h1>
+  <div class="sv-field" id="sv-pw-row"><label for="sv-pw">{{t "Kennwort"}}</label><input type="password" id="sv-pw" autocomplete="current-password" autocapitalize="off" spellcheck="false" enterkeyhint="go"></div>
+  <div class="sv-field" id="sv-card-row" hidden><label for="sv-card">{{t "Karte an den Leser halten"}}</label><input type="password" id="sv-card" autocomplete="off" spellcheck="false" inputmode="none"></div>
+  <p class="sv-msg" id="sv-msg" aria-live="polite"></p>
+  <div class="sv-row"><button type="submit" class="sv-btn primary" id="sv-submit">{{t "Entsperren"}}</button>{{if .Card}}<button type="button" class="sv-btn" id="sv-mode">{{t "Mit Karte"}}</button>{{end}}</div>
+  <div class="sv-row sv-foot"><button type="button" class="sv-link" id="sv-other">{{t "Als andere Person anmelden"}}</button><button type="button" class="sv-link" id="sv-close">{{t "Zurück zur Anzeige"}}</button></div>
+  <div class="sv-confirm" id="sv-confirm" hidden>
+    <p>{{if .LockName}}{{t "Nicht gespeicherte Eingaben von %s werden verworfen." .LockName}}{{else}}{{t "Nicht gespeicherte Eingaben werden verworfen."}}{{end}}</p>
+    <div class="sv-row"><button type="button" class="sv-btn primary" id="sv-other-yes">{{t "Zur Anmeldung"}}</button><button type="button" class="sv-btn" id="sv-other-no">{{t "Abbrechen"}}</button></div>
+  </div>
+  <div class="sv-confirm" id="sv-relogin" hidden><div class="sv-row"><button type="button" class="sv-btn primary" id="sv-relogin-btn">{{t "Zur Anmeldung"}}</button></div></div>
+</form>
+</dialog>
+{{end}}
+<script src="{{uiURL "pdh-slides.js"}}"></script>
+<script src="{{uiURL "pdh-schoner.js"}}"></script>
+</body>
+</html>
+{{end}}
+{{/* Nur für die Seitentests (renderPage führt "base.gohtml" aus): In der Kopie, in die diese Datei geladen wird, zeigt
+"base.gohtml" auf den Schoner. Der Server führt "screensaver" aus (SaverPage) und lädt die Datei nur in eine eigene
+Kopie der gemeinsamen Vorlagen – das gemeinsame "base.gohtml" bleibt unberührt. */}}
+{{define "base.gohtml"}}{{template "screensaver" .}}{{end}}

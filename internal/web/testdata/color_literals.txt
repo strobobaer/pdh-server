@@ -59,6 +59,7 @@ web/templates/purchase_report.gohtml 3
 web/templates/purchases.gohtml 3
 web/templates/push_alert.gohtml 16
 web/templates/roles.gohtml 1
+web/templates/screensaver.gohtml 4
 web/templates/server_config.gohtml 41
 web/templates/server_logs.gohtml 9
 web/templates/setup.gohtml 22

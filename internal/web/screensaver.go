@@ -16,14 +16,17 @@ package web
 // /schoner/geraet (Gerät zuordnen, screensaver_device.go) bleibt hinter der Sitzungsprüfung.
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"html/template"
 	"io"
 	"mime"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -219,23 +222,96 @@ func (h *Handler) saverDoc(ctx context.Context, p saverProfile, zone string) (sa
 
 // ── Wege ──
 
-// SaverPage: GET /schoner – der Rahmen des Schoners (eigener Kopf wie die Anmeldeseite, Aufgabe 11). Ohne gültigen
-// Ausweis nur der Rahmen (Uhr und Logo); die Folien holt die Seite aus slides.json. Setzt nie ein Cookie.
+// saverPageData: Inhalt der Schoner-Seite (web/templates/screensaver.gohtml, eigener Kopf wie die Anmeldeseite).
+// Nur was die Seite wissen muss – nie der Ausweis selbst, keine Kennung der Person, keine Rechte.
+type saverPageData struct {
+	Style     string   // Design-Stil der Firma (fiori/fluent)
+	Theme     string   // "dark"/"light"; "" = wie im Browser eingestellt bzw. wie das Gerät
+	Locked    bool     // eine Person ist gesperrt: Aufwecken zeigt den Sperrdialog
+	LockName  string   // Name der gesperrten Person (nur Anzeige, in der Vorlage maskiert)
+	LockUntil int64    // Ende der Sperrfrist (Unix-Sekunden)
+	Pass      bool     // gültiger Ausweis und Schoner eingeschaltet: Folienschau aus slides.json
+	Layer     bool     // Ebene über einem PDH-Fenster (/schoner?ebene=1): Ergebnis per postMessage an die Elternseite
+	Wake      bool     // Bildschirm wach halten (Firmeneinstellung, nur mit Folienschau)
+	Lang      string   // Sprache der Seite
+	Card      bool     // Entsperren mit Karte ist an dieser Stelle erlaubt (cardPlaceOK)
+	Brand     Branding // Farbschema, Logo, Name
+	FrameCSP  string   // frame-src-Regel des Kopfs; der Player vergleicht sie mit frame_csp aus slides.json
+}
+
+// saverPageTemplate: Vorlage der Schoner-Seite – Kopie der gemeinsamen Vorlagen (nie h.tmpl selbst ausführen).
+func (h *Handler) saverPageTemplate(lang string) (*template.Template, error) {
+	var t *template.Template
+	if h.tmpl != nil {
+		c, err := h.tmpl.Clone()
+		if err != nil {
+			return nil, err
+		}
+		t = bindLang(c, lang)
+	} else {
+		t = bindLang(template.New("screensaver.gohtml").Funcs(TemplateFuncs()), lang)
+	}
+	for _, p := range []string{"web/templates/screensaver.gohtml", "../../web/templates/screensaver.gohtml"} {
+		if _, err := os.Stat(p); err == nil {
+			return t.ParseFiles(p)
+		}
+	}
+	return nil, errors.New("vorlage screensaver.gohtml nicht gefunden")
+}
+
+// SaverPage: GET /schoner – die Seite des Schoners (Aufgabe 11): Folienschau aus slides.json, Uhr und Logo ohne
+// Ausweis bzw. ohne Folien, Sperrdialog für die gesperrte Person. Die Seite liest weder Ausweis noch Cookies; was sie
+// wissen muss, steht in pdh-boot. Setzt nie ein Cookie; einbetten nur von der eigenen Herkunft (frame-ancestors).
 func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
-	csp := "frame-src 'self'"
-	if pass, ok := h.saverPassFrom(r); ok && h.currentSaverSettings(r.Context()).On {
-		if p, _, err := h.saverProfileForDevice(r.Context(), pass.Device); err == nil {
-			if e, err := h.saverDoc(r.Context(), p, h.requestOrigin(r).Zone()); err == nil && e.frameCSP != "" {
-				csp = e.frameCSP
+	ctx := r.Context()
+	lang := h.requestLang(r)
+	br := h.branding()
+	d := saverPageData{Style: br.StyleID(), Lang: lang, Brand: br, Layer: r.URL.Query().Get("ebene") == "1", FrameCSP: "frame-src 'self'"}
+	if pass, ok := h.saverPassFrom(r); ok {
+		if s := h.currentSaverSettings(ctx); s.On {
+			d.Pass, d.Wake = true, s.Wake
+			if p, _, err := h.saverProfileForDevice(ctx, pass.Device); err == nil {
+				if e, err := h.saverDoc(ctx, p, h.requestOrigin(r).Zone()); err == nil && e.frameCSP != "" {
+					d.FrameCSP = e.frameCSP
+				}
+			}
+		}
+		// Die Sperre gilt auch bei ausgeschaltetem Schoner: Entsperren lehnt der Server dann nicht ab, und die
+		// Eingaben der Person sollen nicht verloren gehen. Unbekannte, inaktive Person: wie abgemeldet.
+		if pass.Locked(time.Now()) {
+			u, err := h.userByID(ctx, pass.LockUser)
+			switch {
+			case err != nil && !isNoRows(err):
+				componentLog("schoner").Error().Err(err).Msg("seite: gesperrte person laden")
+				d.Locked, d.LockUntil = true, pass.LockUntil.Unix() // im Zweifel gesperrt lassen (ohne Namen)
+			case err == nil && u != nil && u.Active && !u.IsSystemUser:
+				d.Locked, d.LockUntil = true, pass.LockUntil.Unix()
+				if d.LockName = strings.TrimSpace(u.FirstName + " " + u.LastName); d.LockName == "" {
+					d.LockName = u.Username
+				}
+			}
+			if d.Locked {
+				d.Card, _ = h.cardPlaceOK(r)
 			}
 		}
 	}
 	hd := w.Header()
-	hd.Set("Content-Security-Policy", "frame-ancestors 'self'; "+csp)
+	hd.Set("Content-Security-Policy", "frame-ancestors 'self'; "+d.FrameCSP)
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("X-Content-Type-Options", "nosniff")
 	hd.Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = io.WriteString(w, `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Bildschirmschoner</title></head><body><p>Bildschirmschoner</p></body></html>`)
+	var buf bytes.Buffer
+	t, err := h.saverPageTemplate(lang)
+	if err == nil {
+		err = t.ExecuteTemplate(&buf, "screensaver", d)
+	}
+	if err != nil {
+		componentLog("schoner").Error().Err(err).Msg("seite des schoners")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>PDH</title></head><body><p>PDH</p></body></html>`)
+		return
+	}
+	_, _ = w.Write(buf.Bytes())
 }
 
 // saverStartBody: Inhalt von POST /schoner/start.

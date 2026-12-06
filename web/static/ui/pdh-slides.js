@@ -9,6 +9,13 @@
 //   onData(doc)  die geladene Folienliste (nach dem Zeichnen), z. B. für einen Zwischenspeicher
 //   onOffline(f) Ergebnis jeder Abfrage der Folienliste: f = true bei Netzfehler, false wenn PDH geantwortet hat
 //   isOffline()  zusätzliche Offline-Auskunft des Hosts (z. B. Ereignisstrom ohne Verbindung)
+//   onResponse(r) (frei) jede Antwort der Folienliste vor der Auswertung; gibt der Host true zurück, hat er sie
+//                erledigt: der Player wertet sie nicht aus (Bildschirmschoner: 401, 409, 503 …). Mit onResponse lädt
+//                der Player nie selbst neu; eine umgeleitete Antwort wertet er auch bei false nicht aus.
+//                Ohne onResponse wie bisher (Terminal): 403 oder Umleitung laden die Seite neu, andere Fehler lassen
+//                den alten Stand stehen.
+//   onReload(why) (frei) statt location.reload(), wenn die frame-src-Regel der Folien nicht zur Seite passt ('csp').
+// Ohne url fragt der Player nichts ab. Nach stop() wirkt auch eine noch laufende Abfrage nicht mehr.
 // Die Seite zeichnet nur über textContent bzw. DOM-Methoden, nie HTML aus den Daten.
 (function () {
   'use strict';
@@ -641,21 +648,29 @@
 
     // Folienliste laden. keep: die laufende Folie bleibt stehen (Timer unberührt), nur ihr Inhalt wird erneuert.
     var load = function (keep) {
-      if (stopped) return;
+      if (stopped || !opts.url) return;
       fetch(opts.url, { cache: 'no-store', credentials: 'same-origin' })
         .then(function (r) {
+          if (stopped) return null;
           loadFails = 0; // PDH hat geantwortet
           if (opts.onOffline) opts.onOffline(false);
           if (opts.onStatus) opts.onStatus('');
-          // Kein globales Terminal mehr (403) oder Sitzung weg: Seite neu laden, sie wird zum normalen Terminal
-          if (r.status === 403 || r.redirected) { location.reload(); return null; }
+          if (opts.onResponse) { // der Host entscheidet; der Player lädt nie selbst neu
+            if (opts.onResponse(r) === true || r.redirected) return null;
+          } else if (r.status === 403 || r.redirected) { // Kein globales Terminal mehr (403) oder Sitzung weg: Seite neu laden, sie wird zum normalen Terminal
+            location.reload();
+            return null;
+          }
           if (!r.ok) return null; // vorübergehender Fehler: alter Stand bleibt
           return r.json();
         })
         .then(function (d) {
           if (stopped || !d || !Array.isArray(d.slides)) return;
           // Die Seite trägt ihre frame-src-Regel im Kopf; kommt für die Folien eine andere, neu laden.
-          if (typeof d.frame_csp === 'string' && stage && stage.dataset.frameCsp && d.frame_csp !== stage.dataset.frameCsp) { location.reload(); return; }
+          if (typeof d.frame_csp === 'string' && stage && stage.dataset.frameCsp && d.frame_csp !== stage.dataset.frameCsp) {
+            if (opts.onReload) opts.onReload('csp'); else location.reload();
+            return;
+          }
           var same = d.version === version;
           var curId = cur >= 0 && slides[cur] ? slides[cur].id : null;
           slides = d.slides; version = d.version;
@@ -670,6 +685,7 @@
           if (opts.onData) opts.onData(d);
         })
         .catch(function () { // offline: alter Stand bleibt, der Host entscheidet nach mehreren Fehlern in Folge (onOffline)
+          if (stopped) return;
           loadFails = loadFails > 0 ? loadFails + 1 : 1;
           if (opts.onOffline) opts.onOffline(true);
           if (opts.onStatus) opts.onStatus(T('Keine Verbindung zu PDH'));
