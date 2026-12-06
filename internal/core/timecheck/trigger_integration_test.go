@@ -217,9 +217,10 @@ func TestTriggerLegacyRowUntouched(t *testing.T) {
 func TestTriggerOvernightText(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("zt-on")
-	start := e.day(1, 22, 0)
+	// vorgestern 22:00 bis gestern 02:00 – liegt immer ganz in der Vergangenheit, auch zwischen 0 und 2 Uhr
+	start := e.day(2, 22, 0)
 	e.must(e.add(u, start, tp(start.Add(4*time.Hour))))
-	rf := refusal(t, e.add(u, e.day(1, 23, 0), tp(e.day(1, 23, 30))))
+	rf := refusal(t, e.add(u, e.day(2, 23, 0), tp(e.day(2, 23, 30))))
 	re := regexp.MustCompile(`von (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 22:00 bis (Mo|Di|Mi|Do|Fr|Sa|So) \d\d\.\d\d\. 02:00`)
 	if !re.MatchString(rf.Msg) {
 		t.Errorf("Text nennt nicht beide Tage: %q", rf.Msg)
