@@ -147,6 +147,7 @@ func (h *Handler) snmpRender(w http.ResponseWriter, t snmpTab) {
 		err = tm.ExecuteTemplate(w, "snmp-panel", t)
 	}
 	if err != nil {
+		setErrHead(w, "Die Anzeige ist fehlgeschlagen.") // 200 mit Fehlertext im Bereich: die Seite erkennt es an der Kopfzeile
 		fmt.Fprintf(w, `<div id="snmp-panel" class="sc-sub" style="color:var(--red)">SNMP: %s</div>`, esc(err.Error()))
 	}
 }

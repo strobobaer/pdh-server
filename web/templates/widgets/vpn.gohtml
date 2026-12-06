@@ -208,7 +208,7 @@ html[data-theme="dark"] .ha-mirror-acts .btn-primary,html[data-theme="dark"] .ha
     <div><label class="form-label">UDP-Port</label><input class="form-input" name="port" type="number" min="1" max="65535" value="{{.Settings.Port}}"></div>
     <div><label class="form-label">VPN-Netz</label><input class="form-input" name="subnet" value="{{.Settings.Subnet}}"></div>
     <div><label class="form-label">DNS für Geräte (optional)</label><input class="form-input" name="dns" value="{{.Settings.DNS}}" placeholder="192.168.10.1"></div>
-    <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not .NewFrame}}<div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <p class="vp-hint" style="margin-top:10px">Das VPN-Netz und die Netze hinter Gateways und Tunneln dürfen sich nicht mit dem Netz des Servers überschneiden (LAN, Docker) – der Dienst prüft das und startet sonst nicht. Öffentlicher Schlüssel des Servers: <span class="vp-key">{{.Settings.ServerPublicKey}}</span></p>
 </div>

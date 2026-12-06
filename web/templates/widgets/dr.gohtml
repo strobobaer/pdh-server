@@ -56,7 +56,7 @@
     <div><label class="form-label">Aufbewahrung (Tage)</label><input class="form-input" type="number" name="keep_days" min="1" max="365" value="{{if .Status.Config.KeepDays}}{{.Status.Config.KeepDays}}{{else}}14{{end}}"></div>
     <div><label class="form-label">Dateiabgleich alle (Minuten)</label><input class="form-input" type="number" name="file_sync_minutes" min="5" max="1440" value="{{if .Status.Config.FileSyncMinutes}}{{.Status.Config.FileSyncMinutes}}{{else}}60{{end}}"></div>
     <div><label class="form-label">Datenbank-Änderungen spätestens alle (Minuten)</label><input class="form-input" type="number" name="wal_max_minutes" min="1" max="60" value="{{if .Status.Config.WALMaxMinutes}}{{.Status.Config.WALMaxMinutes}}{{else}}5{{end}}"></div>
-    <div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not .NewFrame}}<div><button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
   <p class="vp-hint">Beim ersten Einschalten startet Postgres einmal neu – das PDH ist wenige Sekunden nicht erreichbar.</p>
 </div>
@@ -80,7 +80,7 @@
     <div><label class="form-label">Letzte VM-Sicherung</label><input class="form-input" type="date" name="vm_last" value="{{.VMLast}}"></div>
     <div><label class="form-label">oder Zeitstempel-Datei (auf dem Laufwerk)</label><input class="form-input" name="vm_stamp" value="{{.VMStamp}}" placeholder="z. B. VM-Sicherung/letzter-lauf.txt"></div>
     <div><label class="form-label">Warnen nach (Tagen)</label><input class="form-input" type="number" name="vm_max_days" min="1" max="90" value="{{if .VMMaxDays}}{{.VMMaxDays}}{{else}}7{{end}}"></div>
-    <div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>
+    {{if not .NewFrame}}<div><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button></div>{{end}}
   </form>
 </div>
 {{end}}

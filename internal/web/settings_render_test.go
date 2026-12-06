@@ -15,34 +15,34 @@ import (
 // Jedes andere Formular muss data-settings-form (Speichern im Band) oder – in einem Bereich mit
 // data-settings-watch – die Überwachung tragen, sonst gehen Eingaben still verloren (W1/N1).
 var settingsFormExceptions = map[string]string{
-	"/core/settings/defaults":                "Standards für alle: Aktion („Auf Vorgabe setzen“), keine Eingaben",
-	"/core/settings/check-update":            "Update prüfen: Aktion",
-	"/core/settings/install-update":          "Update einspielen: Aktion",
-	"/core/settings/nextcloud/check":         "Nextcloud-Update prüfen: Aktion",
-	"/core/settings/nextcloud/update":        "Nextcloud-Update einspielen: Aktion",
-	"/core/settings/os-update/":              "Betriebssystem: Prüfen, Einspielen und der Haken (speichert sofort beim Anklicken)",
-	"/admin/branding/ha-import":              "Erscheinungsbild: Import legt beim Absenden Vorlagen an",
-	"/admin/branding/gallery/":               "Erscheinungsbild: Galerie – ein Klick wendet die Vorlage an",
-	"/admin/branding/upload":                 "Erscheinungsbild: Logo hochladen (Datei, eigener Knopf)",
-	"/admin/branding/app/upload":             "Erscheinungsbild: App-Symbol hochladen (Datei, eigener Knopf)",
-	"/admin/branding/export/upload":          "Erscheinungsbild: Exportlogo hochladen (Datei, eigener Knopf)",
-	"/admin/branding/print/upload":           "Erscheinungsbild: Druckkopf hochladen (Datei, eigener Knopf)",
-	"/admin/server-config/ha/setup":          "Ausfallschutz: Einrichtung des Verbunds, eigener Knopf",
-	"/admin/server-config/ha/join-code":      "Ausfallschutz: Beitrittscode erzeugen, Aktion",
-	"/admin/server-config/ha/maintenance":    "Ausfallschutz: Automatik an/aus, Aktion ohne Eingaben",
-	"/admin/server-config/ha/command":        "Ausfallschutz: Rollen tauschen bzw. Übernahme erzwingen (mit Bestätigung), Aktion",
-	"/admin/server-config/ha/remove":         "Ausfallschutz: Knoten entfernen, Aktion",
-	"/admin/server-config/ha/faulty-allow":   "Ausfallschutz: fehlerhaften Stand wieder zulassen, Aktion",
-	"/admin/server-config/update-window":     "Update-Fenster des Einzelservers: nur „Wieder zulassen“ ist unmarkiert (das Fensterformular trägt data-settings-form)",
-	"/admin/server-config/ha/vip-test":       "Ausfallschutz: Adresse testen (Prüfung, speichert nichts)",
-	"/admin/server-config/ha/hooks-run":      "Ausfallschutz: Skripte jetzt ausführen, Aktion",
+	"/core/settings/defaults":                 "Standards für alle: Aktion („Auf Vorgabe setzen“), keine Eingaben",
+	"/core/settings/check-update":             "Update prüfen: Aktion",
+	"/core/settings/install-update":           "Update einspielen: Aktion",
+	"/core/settings/nextcloud/check":          "Nextcloud-Update prüfen: Aktion",
+	"/core/settings/nextcloud/update":         "Nextcloud-Update einspielen: Aktion",
+	"/core/settings/os-update/":               "Betriebssystem: Prüfen, Einspielen und der Haken (speichert sofort beim Anklicken)",
+	"/admin/branding/ha-import":               "Erscheinungsbild: Import legt beim Absenden Vorlagen an",
+	"/admin/branding/gallery/":                "Erscheinungsbild: Galerie – ein Klick wendet die Vorlage an",
+	"/admin/branding/upload":                  "Erscheinungsbild: Logo hochladen (Datei, eigener Knopf)",
+	"/admin/branding/app/upload":              "Erscheinungsbild: App-Symbol hochladen (Datei, eigener Knopf)",
+	"/admin/branding/export/upload":           "Erscheinungsbild: Exportlogo hochladen (Datei, eigener Knopf)",
+	"/admin/branding/print/upload":            "Erscheinungsbild: Druckkopf hochladen (Datei, eigener Knopf)",
+	"/admin/server-config/ha/setup":           "Ausfallschutz: Einrichtung des Verbunds, eigener Knopf",
+	"/admin/server-config/ha/join-code":       "Ausfallschutz: Beitrittscode erzeugen, Aktion",
+	"/admin/server-config/ha/maintenance":     "Ausfallschutz: Automatik an/aus, Aktion ohne Eingaben",
+	"/admin/server-config/ha/command":         "Ausfallschutz: Rollen tauschen bzw. Übernahme erzwingen (mit Bestätigung), Aktion",
+	"/admin/server-config/ha/remove":          "Ausfallschutz: Knoten entfernen, Aktion",
+	"/admin/server-config/ha/faulty-allow":    "Ausfallschutz: fehlerhaften Stand wieder zulassen, Aktion",
+	"/admin/server-config/update-window":      "Update-Fenster des Einzelservers: nur „Wieder zulassen“ ist unmarkiert (das Fensterformular trägt data-settings-form)",
+	"/admin/server-config/ha/vip-test":        "Ausfallschutz: Adresse testen (Prüfung, speichert nichts)",
+	"/admin/server-config/ha/hooks-run":       "Ausfallschutz: Skripte jetzt ausführen, Aktion",
 	"/admin/server-config/ha/diverged-delete": "Ausfallschutz: abgezweigte Daten löschen (mit Bestätigung), Aktion",
-	"/admin/server-config/ha/mirror-":        "Ausfallschutz: Dateispiegelung – Abgleichen, Bestätigen, Papierkorb leeren, Aktionen",
-	"/wartung/":                              "Update-Fortschritt: Durchführen bzw. Absagen, Aktion",
-	"/peers":                                 "VPN: legt Zugänge an bzw. sperrt/löscht sie, eigener Knopf",
-	"/bulk":                                  "VPN: legt Zugänge für mehrere Personen an, eigener Knopf",
-	"/admin/server-config/nextcloud/":        "Nextcloud: Konto einrichten/abgleichen bzw. Mailversand, eigener Knopf",
-	"/admin/server-config/nextcloud-theming": "Nextcloud: Erscheinungsbild übertragen, eigener Knopf",
+	"/admin/server-config/ha/mirror-":         "Ausfallschutz: Dateispiegelung – Abgleichen, Bestätigen, Papierkorb leeren, Aktionen",
+	"/wartung/":                               "Update-Fortschritt: Durchführen bzw. Absagen, Aktion",
+	"/vpn/peers":                              "VPN: legt Zugänge an bzw. sperrt/löscht sie, eigener Knopf",
+	"/vpn/bulk":                               "VPN: legt Zugänge für mehrere Personen an, eigener Knopf",
+	"/admin/server-config/nextcloud/":         "Nextcloud: Konto einrichten/abgleichen bzw. Mailversand, eigener Knopf",
+	"/admin/server-config/nextcloud-theming":  "Nextcloud: Erscheinungsbild übertragen, eigener Knopf",
 }
 
 var formOpenRe = regexp.MustCompile(`(?s)<form\b[^>]*>`)
@@ -125,7 +125,7 @@ func TestSettingsFormRendered(t *testing.T) {
 		d.Groups = groups
 		d.Policy = &users.PasswordPolicy{}
 		d.Unifi.Can, d.Omada.Can, d.SNMP.Can = true, true, true
-		d.VPN.Admin, d.VPN.NewFrame, d.DR.NewFrame = true, true, true
+		d.VPN.Admin, d.VPN.NewFrame, d.DR.NewFrame, d.VPN.Base = true, true, true, "/vpn" // im Betrieb ist Base „/vpn“
 		out := renderFrameForTest(t, "server_config", d)
 		marker := `data-pane="` + tab + `"`
 		i := strings.Index(out, marker)
@@ -174,8 +174,8 @@ func haFilledViews() []haView {
 		Window: win, Faulty: []string{"abc123"}, Update: ha.UpdateView{Active: true, Phase: "nachfrage", AskUntil: now.Add(time.Hour), ToVersion: "1.0.0"},
 		CanConfirmUpdate: true, CanAbortUpdate: true, MirrorCan: true, MirrorAdmin: true, WitnessStale: "Zeuge veraltet", WitnessCmd: "cmd"}
 	a.Status = haStatus{Configured: true, Mode: "duo", CAHolder: true, Observe: true,
-		Self:  haNode{ID: "pdh", Kind: "node", Role: "aktiv", Commit: "abc"},
-		Peers: []haNode{{ID: "pdh-server", Kind: "node", Role: "passiv", PG: "standby", Diverged: []haDiverged{{ID: "d1", At: now, Tables: []haTableChange{{Table: "t", Insert: 1}}}}}},
+		Self:   haNode{ID: "pdh", Kind: "node", Role: "aktiv", Commit: "abc"},
+		Peers:  []haNode{{ID: "pdh-server", Kind: "node", Role: "passiv", PG: "standby", Diverged: []haDiverged{{ID: "d1", At: now, Tables: []haTableChange{{Table: "t", Insert: 1}}}}}},
 		Mirror: &haMirror{On: true}}
 	a.Status.Access.VIP, a.Status.Access.VIPOn = "10.77.1.50/24", true
 	a.Status.Access.Hooks.Names = []string{"skript"}

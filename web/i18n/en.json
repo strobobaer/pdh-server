@@ -2408,5 +2408,6 @@
  "VS Code im Browser mit dem PDH-Quellcode – öffnet in einem neuen Tab": "VS Code in the browser with the PDH source code – opens in a new tab",
  "Öffnet in einem neuen Tab – nur Administratoren": "Opens in a new tab – administrators only",
  "Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.": "‘%s’ also has unsaved changes – saving always secures only one part.",
- "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ will be saved. The changes in ‘%s’ will be lost. Continue?"
+ "‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?": "‘%s’ will be saved. The changes in ‘%s’ will be lost. Continue?",
+ "‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.": "‘%s’ has unsaved changes – please save or discard first."
 }

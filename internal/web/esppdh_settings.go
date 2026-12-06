@@ -171,6 +171,7 @@ func (h *Handler) esppdhRender(ctx context.Context, w http.ResponseWriter, msg s
 		e = tm.ExecuteTemplate(w, "esppdh-panel", p)
 	}
 	if e != nil {
+		setErrHead(w, "Die Anzeige ist fehlgeschlagen.") // 200 mit Fehlertext im Bereich: die Seite erkennt es an der Kopfzeile
 		fmt.Fprintf(w, `<div id="esppdh-panel" class="card" style="color:var(--red)">ESPPDH: %s</div>`, esc(e.Error()))
 	}
 }

@@ -53,6 +53,8 @@
       return el.name + '\u0001' + (el.type === 'checkbox' || el.type === 'radio' ? (el.checked ? '1' : '0') : el.value);
     }).join('\u0002');
   }
+  // %s der Reihe nach ersetzen (ohne Sonderzeichen des Ersatztexts auszuwerten)
+  function sub(s, vals) { var i = 0; return String(s).replace(/%s/g, function () { return i < vals.length ? vals[i++] : ''; }); }
   function snap(f) { if (f._pdhSig === undefined) f._pdhSig = sig(f); }
   function changed() { return forms().filter(function (f) { snap(f); return sig(f) !== f._pdhSig; }); }
 
@@ -72,6 +74,25 @@
     forms().forEach(snap);
   }
 
+  // Sind alle Einstellformulare des Reiters gesperrt (data-settings-why), steht „Speichern“ im Menüband grau mit dem Grund
+  function bandWhy() {
+    var btn = document.querySelector('[data-ribbon-action="settings-save"]');
+    if (!btn) return;
+    var fs = forms().filter(function (f) { return f.hasAttribute('data-settings-form'); });
+    var why = fs.length && fs.every(function (f) { return f.hasAttribute('data-settings-why'); }) ? fs[0].getAttribute('data-settings-why') : '';
+    if (why && !btn._pdhWhy) {
+      btn._pdhWhy = { title: btn.getAttribute('title') || '' };
+      btn.setAttribute('aria-disabled', 'true');
+      btn.classList.add('off');
+      btn.title = why;
+    } else if (!why && btn._pdhWhy) {
+      btn.removeAttribute('aria-disabled');
+      btn.classList.remove('off');
+      btn.title = btn._pdhWhy.title;
+      btn._pdhWhy = null;
+    }
+  }
+
   function begin() {
     var fs = forms();
     if (!window.pdhEdit || !fs.length) return;
@@ -82,7 +103,14 @@
     var list = changed();
     if (!list.length) { status('ok', T('Keine Änderungen zu speichern.')); return true; }
     var f = pick(list);
+    var why = f.getAttribute('data-settings-why');
+    if (why) { status('warn', why); return false; } // Speichern gesperrt (z. B. Einstellungsdatei nicht beschreibbar)
     if (typeof f.reportValidity === 'function' && !f.reportValidity()) return false;
+    // zwei Teile geändert: gespeichert wird nur dieser; die Rückfrage nennt, was sonst verloren geht
+    if (list.length > 1 && typeof window.confirm === 'function') {
+      var others = list.filter(function (x) { return x !== f; }).map(title).join(', ');
+      if (!window.confirm(sub(T('‚%s‘ wird gespeichert. Die Änderungen in ‚%s‘ gehen dabei verloren. Weiter?'), [title(f), others]))) return false;
+    }
     if (window.pdhEdit) window.pdhEdit.commit();
     var timer;
     if (isWatch(f)) {
@@ -103,7 +131,7 @@
     return p;
   }
   function doDiscard() {
-    forms().forEach(function (f) { if (typeof f.reset === 'function') f.reset(); f._pdhSig = sig(f); });
+    forms().forEach(function (f) { if (typeof f.reset === 'function') f.reset(); f._pdhSig = sig(f); f._pdhWarn = false; });
   }
   // das Formular, das nach dem Austausch an die Stelle von f getreten ist (gleiche hx-post-Adresse)
   function replacement(f) {
@@ -144,9 +172,17 @@
     }
   };
 
+  // Zweites geändertes Formular auf der Seite: Hinweis, dass Speichern immer nur einen Teil sichert
   function touched(e) {
     var f = unitOf(e.target);
-    if (f) last = f;
+    if (!f) return;
+    last = f;
+    var list = changed();
+    if (list.indexOf(f) < 0) { f._pdhWarn = false; return; }
+    if (list.length > 1 && !f._pdhWarn) {
+      f._pdhWarn = true;
+      status('warn', sub(T('Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.'), [title(f)]));
+    }
   }
   document.addEventListener('focusin', function (e) {
     var f = unitOf(e.target);
@@ -154,7 +190,30 @@
   }, true);
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
-  document.addEventListener('htmx:afterSettle', markFree);
+  document.addEventListener('htmx:afterSettle', function () { markFree(); bandWhy(); });
+  // Enter in einem Textfeld eines Einstellformulars wirkt wie „Speichern“ im Menüband (ein Weg, eine Rückfrage)
+  document.addEventListener('keydown', function (e) {
+    if (!e || e.key !== 'Enter' || e.defaultPrevented || e.isComposing || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
+    var el = e.target;
+    if (!el || el.tagName !== 'INPUT' || /^(button|submit|reset|image|checkbox|radio|file)$/.test(el.type || 'text')) return;
+    var f = el.closest ? el.closest('form') : null;
+    if (!f || !f.hasAttribute('data-settings-form')) return;
+    e.preventDefault();
+    last = f;
+    doSave();
+  }, true);
+  // Ein Abruf, der ein Formular mit ungespeicherten Eingaben ersetzen würde (z. B. die Zertifikatskarte, die
+  // sich alle 5 Sekunden neu lädt): nicht ausführen. Der eigene Absende-Weg des Formulars ist ausgenommen.
+  document.addEventListener('htmx:beforeRequest', function (e) {
+    var d = e.detail || {}, el = d.elt, tgt = d.target;
+    if (!el || !tgt || typeof tgt.contains !== 'function') return;
+    var own = unitOf(el);
+    var hit = changed().filter(function (f) { return f !== own && tgt.contains(f); });
+    if (!hit.length) return;
+    e.preventDefault();
+    var poll = typeof el.getAttribute === 'function' && /every/.test(el.getAttribute('hx-trigger') || '');
+    if (!poll) status('warn', sub(T('‚%s‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.'), [title(hit[0])]));
+  });
   // Nur die Antwort auf die eigene Anfrage zählt (andere htmx-Abrufe laufen nebenher). Ein Fehler zeigt sich
   // an Status oder an der Kopfzeile X-PDH-Error: die Handler antworten mit 200 und Fehlertext im Bereich.
   document.addEventListener('htmx:afterRequest', function (e) {
@@ -207,5 +266,6 @@
   }
 
   markFree();
+  bandWhy();
   begin();
 })();

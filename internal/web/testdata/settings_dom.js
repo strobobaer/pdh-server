@@ -27,15 +27,17 @@ const PAGE = '<div class="wt-main">' +
   '<form id="f2" method="POST" action="/core/settings/setup-web" data-settings-form="Rüstzeiten"><input id="b" name="b" value="x" required></form>' +
   '<form id="act" method="POST" action="/core/settings/test"><input id="probe" name="probe" value="p"><button id="testen" type="button" hx-post="/t">Testen</button></form>' +
   '<div data-settings-watch="UniFi"><form id="w1" hx-post="/admin/server-config/unifi"><input id="u" name="u" value="a" type="text"><button id="wb" type="submit">Speichern</button></form></div>' +
-  '<a id="lnk" href="/tickets">Weg</a></div>';
+  '<a id="lnk" href="/tickets">Weg</a></div>' +
+  '<button id="band" type="button" data-ribbon-action="settings-save" title="Änderungen speichern"><span>Speichern</span></button>';
 
-function load(loc) {
-  const p = { log: [], sent: [], commits: 0, valid: true, on: {} }, { body, document } = dom.open(PAGE);
+// tweak: Seite vor dem Laden abwandeln (z. B. gesperrte Formulare)
+function load(loc, tweak) {
+  const p = { log: [], sent: [], commits: 0, valid: true, on: {}, asked: [], answer: true }, { body, document } = dom.open(tweak ? tweak(PAGE) : PAGE);
   document.addEventListener = (t, f) => body.addEventListener(t, f);
   document.removeEventListener = () => {};
   document.querySelectorAll = s => body.querySelectorAll(s);
   p.loc = Object.assign({ pathname: '/core/settings', hash: '', search: '', href: '', replaced: '', replace(u) { this.replaced = u; } }, loc);
-  const window = { setGlobalStatus: (k, m) => p.log.push(k + ': ' + m), addEventListener: (t, f) => { p.on[t] = f; } };
+  const window = { setGlobalStatus: (k, m) => p.log.push(k + ': ' + m), addEventListener: (t, f) => { p.on[t] = f; }, confirm: m => { p.asked.push(m); return p.answer; } };
   p.window = window; p.body = body; p.document = document;
   const run = s => new Function('window', 'document', 'location', 'Event', s)(window, document, p.loc, Event);
   run(editJS);
@@ -215,6 +217,79 @@ const cases = {
     r.window.pdhSettings.save(); eq('zuletzt geändert', r.sent.join(), 'f1');
   },
 };
+
+// Aufgabe 10: Speichern nur im Menüband
+Object.assign(cases, {
+  // (i) zwei geänderte Teile: Hinweis beim zweiten (einmal), Rückfrage beim Speichern, Abbrechen sendet nichts
+  'zwei Teile: Hinweis und Rückfrage': async () => {
+    const warns = p => p.log.filter(x => x.startsWith('warn: '));
+    let p = load();
+    p.edit('a', '2'); eq('erster Teil: kein Hinweis', warns(p).length, 0);
+    p.edit('b', 'y');
+    eq('Hinweis beim zweiten', warns(p).join('|'), 'warn: Auch ‚Rüstzeiten‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.');
+    p.edit('b', 'yz'); eq('nicht noch einmal', warns(p).length, 1);
+    p.window.pdhSettings.save();
+    eq('Rückfrage', p.asked.join('|'), '‚Rüstzeiten‘ wird gespeichert. Die Änderungen in ‚Standard-Fälligkeiten‘ gehen dabei verloren. Weiter?');
+    eq('OK sendet das Formular mit dem Fokus', p.sent.join(), 'f2');
+    p = load(); p.answer = false;
+    p.edit('a', '2'); p.edit('b', 'y');
+    eq('Abbrechen: Ergebnis', p.window.pdhSettings.save(), false); eq('Abbrechen: nichts gesendet', p.sent.length, 0); eq('Abbrechen: kein commit', p.commits, 0);
+    p = load(); p.edit('a', '2');
+    p.window.pdhSettings.save(); eq('ein Teil: keine Rückfrage', p.asked.length, 0); eq('ein Teil: gesendet', p.sent.join(), 'f1');
+    // ein Einstellformular und ein überwachtes (eigene Knöpfe) zugleich: auch das meldet sich
+    p = load(); p.edit('a', '2'); p.edit('u', 'b');
+    eq('Hinweis mit überwachtem Formular', warns(p).join('|'), 'warn: Auch ‚UniFi‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.');
+    // nach Verwerfen beginnt es von vorn
+    p.window.pdhSettings.reset(); p.edit('a', '3'); p.edit('b', 'q'); eq('nach Verwerfen wieder ein Hinweis', warns(p).length, 2);
+  },
+  // (j) Enter in einem Textfeld eines Einstellformulars = Speichern im Band; nicht in Knöpfen, Haken und überwachten Formularen
+  'Enter im Textfeld': async () => {
+    let p = load();
+    p.edit('a', '2');
+    let e = p.id('a').fire('keydown', { key: 'Enter' });
+    eq('abgefangen', e.prevented, true); eq('gesendet wie Speichern', p.sent.join(), 'f1'); eq('commit', p.commits, 1);
+    p = load(); p.edit('a', '2');
+    e = p.id('c').fire('keydown', { key: 'Enter' }); eq('Haken: nicht abgefangen', e.prevented, undefined);
+    e = p.id('a').fire('keydown', { key: 'Enter', shiftKey: true }); eq('mit Umschalttaste nicht', e.prevented, undefined);
+    e = p.id('a').fire('keydown', { key: 'Tab' }); eq('andere Taste nicht', e.prevented, undefined);
+    e = p.id('probe').fire('keydown', { key: 'Enter' }); eq('Aktionsformular: nicht abgefangen', e.prevented, undefined);
+    e = p.id('u').fire('keydown', { key: 'Enter' }); eq('überwachtes Formular: nicht abgefangen', e.prevented, undefined); eq('nichts gesendet', p.sent.length, 0);
+    // mit zwei geänderten Teilen läuft derselbe Weg: Rückfrage
+    p = load(); p.edit('a', '2'); p.edit('b', 'y'); p.id('b').fire('keydown', { key: 'Enter' });
+    eq('Enter fragt wie Speichern', p.asked.length, 1); eq('Enter sendet das mit dem Fokus', p.sent.join(), 'f2');
+  },
+  // Q3: ein Abruf, der ein Formular mit ungespeicherten Eingaben ersetzen würde, wird nicht ausgeführt
+  'Abruf ersetzt geänderte Eingaben': async () => {
+    const before = (p, elt, target) => p.body.fire('htmx:beforeRequest', { detail: { elt, target } });
+    let p = load();
+    const wrap = p.body.querySelector('[data-settings-watch]');
+    let e = before(p, p.id('lnk'), wrap); eq('ohne Änderung: läuft', e.prevented, undefined);
+    p.edit('u', 'b');
+    e = before(p, p.id('lnk'), wrap); eq('mit Änderung: gestoppt', e.prevented, true);
+    eq('Hinweis', p.log.filter(x => x.startsWith('warn: ')).pop(), 'warn: ‚UniFi‘ hat ungespeicherte Änderungen – bitte erst speichern oder verwerfen.');
+    const n = p.log.length;
+    p.id('lnk').setAttribute('hx-trigger', 'every 5s');
+    e = before(p, p.id('lnk'), wrap); eq('Abruf im Takt: gestoppt', e.prevented, true); eq('Abruf im Takt: still', p.log.length, n);
+    e = before(p, p.id('w1'), wrap); eq('eigenes Absenden: läuft', e.prevented, undefined);
+    e = before(p, p.id('lnk'), p.id('f1')); eq('anderes Ziel: läuft', e.prevented, undefined);
+  },
+  // gesperrtes Speichern (Einstellungsdatei nicht beschreibbar): Taste im Band grau mit Grund, Speichern sendet nichts
+  'gesperrtes Speichern': async () => {
+    const why = 'Die Einstellungsdatei ist nicht beschreibbar.';
+    const lock = s => s.replace('id="f1"', 'id="f1" data-settings-why="' + why + '"').replace('id="f2"', 'id="f2" data-settings-why="' + why + '"');
+    let p = load({}, lock);
+    const band = p.id('band');
+    eq('Band grau', band.getAttribute('aria-disabled'), 'true'); eq('Grund im Titel', band.title, why); eq('Klasse', band.classList.contains('off'), true);
+    p.edit('a', '2');
+    eq('Speichern abgelehnt', p.window.pdhSettings.save(), false); eq('nichts gesendet', p.sent.length, 0);
+    eq('Grund gemeldet', p.log.filter(x => x.startsWith('warn: ')).pop(), 'warn: ' + why);
+    p = load();
+    eq('ohne Sperre: Band frei', p.id('band').getAttribute('aria-disabled'), null); eq('Titel unverändert', p.id('band').title, 'Änderungen speichern');
+    // nur ein Formular gesperrt: das Band bleibt frei
+    p = load({}, s => s.replace('id="f1"', 'id="f1" data-settings-why="x"'));
+    eq('nicht alle gesperrt: Band frei', p.id('band').getAttribute('aria-disabled'), null);
+  },
+});
 
 (async () => {
   for (const k of Object.keys(cases)) {
