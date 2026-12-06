@@ -225,18 +225,18 @@ func (h *Handler) saverDoc(ctx context.Context, p saverProfile, zone string) (sa
 // saverPageData: Inhalt der Schoner-Seite (web/templates/screensaver.gohtml, eigener Kopf wie die Anmeldeseite).
 // Nur was die Seite wissen muss – nie der Ausweis selbst, keine Kennung der Person, keine Rechte.
 type saverPageData struct {
-	Style     string   // Design-Stil der Firma (fiori/fluent)
-	Theme     string   // "dark"/"light"; "" = wie im Browser eingestellt bzw. wie das Gerät
-	Locked    bool     // eine Person ist gesperrt: Aufwecken zeigt den Sperrdialog
-	LockName  string   // Name der gesperrten Person (nur Anzeige, in der Vorlage maskiert)
-	LockUntil int64    // Ende der Sperrfrist (Unix-Sekunden)
-	Pass      bool     // gültiger Ausweis und Schoner eingeschaltet: Folienschau aus slides.json
-	Layer     bool     // Ebene über einem PDH-Fenster (/schoner?ebene=1): Ergebnis per postMessage an die Elternseite
-	Wake      bool     // Bildschirm wach halten (Firmeneinstellung, nur mit Folienschau)
-	Lang      string   // Sprache der Seite
-	Card      bool     // Entsperren mit Karte ist an dieser Stelle erlaubt (cardPlaceOK)
-	Brand     Branding // Farbschema, Logo, Name
-	FrameCSP  string   // frame-src-Regel des Kopfs; der Player vergleicht sie mit frame_csp aus slides.json
+	Style    string   // Design-Stil der Firma (fiori/fluent)
+	Theme    string   // "dark"/"light"; "" = wie im Browser eingestellt bzw. wie das Gerät
+	Locked   bool     // eine Person ist gesperrt: Aufwecken zeigt den Sperrdialog
+	LockName string   // Name der gesperrten Person (nur Anzeige, in der Vorlage maskiert)
+	LockLeft int64    // Restdauer der Sperrfrist in Sekunden, vom Server gerechnet (die Seite zählt monoton weiter)
+	Pass     bool     // gültiger Ausweis und Schoner eingeschaltet: Folienschau aus slides.json
+	Layer    bool     // Ebene über einem PDH-Fenster (/schoner?ebene=1): Ergebnis per postMessage an die Elternseite
+	Wake     bool     // Bildschirm wach halten (Firmeneinstellung, nur mit Folienschau)
+	Lang     string   // Sprache der Seite
+	Card     bool     // Entsperren mit Karte ist an dieser Stelle erlaubt (cardPlaceOK)
+	Brand    Branding // Farbschema, Logo, Name
+	FrameCSP string   // frame-src-Regel des Kopfs; der Player vergleicht sie mit frame_csp aus slides.json
 }
 
 // saverPageTemplate: Vorlage der Schoner-Seite – Kopie der gemeinsamen Vorlagen (nie h.tmpl selbst ausführen).
@@ -278,14 +278,16 @@ func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
 		}
 		// Die Sperre gilt auch bei ausgeschaltetem Schoner: Entsperren lehnt der Server dann nicht ab, und die
 		// Eingaben der Person sollen nicht verloren gehen. Unbekannte, inaktive Person: wie abgemeldet.
-		if pass.Locked(time.Now()) {
+		if now := time.Now(); pass.Locked(now) {
+			// Restdauer statt Zeitpunkt: Eine falsch gehende Uhr des Geräts darf die Frist nicht verkürzen (K1).
+			left := max(int64(pass.LockUntil.Sub(now)/time.Second), 1)
 			u, err := h.userByID(ctx, pass.LockUser)
 			switch {
 			case err != nil && !isNoRows(err):
 				componentLog("schoner").Error().Err(err).Msg("seite: gesperrte person laden")
-				d.Locked, d.LockUntil = true, pass.LockUntil.Unix() // im Zweifel gesperrt lassen (ohne Namen)
+				d.Locked, d.LockLeft = true, left // im Zweifel gesperrt lassen (ohne Namen)
 			case err == nil && u != nil && u.Active && !u.IsSystemUser:
-				d.Locked, d.LockUntil = true, pass.LockUntil.Unix()
+				d.Locked, d.LockLeft = true, left
 				if d.LockName = strings.TrimSpace(u.FirstName + " " + u.LastName); d.LockName == "" {
 					d.LockName = u.Username
 				}

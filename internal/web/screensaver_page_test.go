@@ -42,6 +42,28 @@ if (out.length) console.log(out.join('\n'));`
 	runNode(t, harness)
 }
 
+// K1: Die Sperrfrist zählt mit einer monotonen Uhr ab dem Laden der Seite (Restdauer vom Server); eine falsch
+// gehende Uhr des Geräts verkürzt sie nicht.
+func TestSaverLockLeftMonotonic(t *testing.T) {
+	src := []byte(readStatic(t, "../../web/static/ui/pdh-schoner.js"))
+	harness := extractJSFuncs(t, src, "lockLeftMs") + `
+const out = [];
+const eq = (got, want, what) => { if (got !== want) out.push(what + ': ' + got + ' statt ' + want); };
+eq(lockLeftMs(1800, 500, 500), 1800000, 'gleich nach dem Laden');
+eq(lockLeftMs(1800, 500, 500 + 600000), 1200000, 'nach 10 Minuten');
+eq(lockLeftMs(1800, 500, 500 + 1800000), 0, 'Frist vorbei');
+eq(lockLeftMs(1800, 500, 500 + 9999999), 0, 'nie negativ');
+eq(lockLeftMs(1800, 500, 400), 1800000, 'Uhr läuft nie rückwärts');
+eq(lockLeftMs('x', 0, 0), 0, 'Unsinn: keine Frist');
+eq(lockLeftMs(-5, 0, 0), 0, 'negative Restdauer: keine Frist');
+if (out.length) console.log(out.join('\n'));`
+	runNode(t, harness)
+	js := readStatic(t, "../../web/static/ui/pdh-schoner.js")
+	if strings.Contains(js, "lockUntil") || !strings.Contains(js, "performance.now()") {
+		t.Error("pdh-schoner.js: Sperrfrist aus lockLeft mit performance.now() rechnen, nicht aus lockUntil")
+	}
+}
+
 func TestSaverPageRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	out := renderPage(t, tmpl, "screensaver", saverPageData{Style: "fiori", Theme: "dark", Locked: true, LockName: "<b>Prüfperson</b>", Layer: true})
@@ -296,8 +318,12 @@ func TestSaverPageHandler(t *testing.T) {
 	if b["pass"] != true || b["locked"] != true || b["layer"] != true || b["wake"] != true || b["lockName"] != "<i>Anna Prüf" || b["card"] != false {
 		t.Errorf("gesperrt: %v", b)
 	}
-	if lu, _ := b["lockUntil"].(float64); int64(lu) != now.Add(30*time.Minute).Unix() {
-		t.Errorf("lockUntil = %v", b["lockUntil"])
+	// K1: Restdauer vom Server gerechnet (Sekunden), kein Zeitpunkt – die Uhr des Geräts zählt nicht
+	if ll, ok := b["lockLeft"].(float64); !ok || ll < 30*60-5 || ll > 30*60 {
+		t.Errorf("lockLeft = %v", b["lockLeft"])
+	}
+	if _, ok := b["lockUntil"]; ok {
+		t.Error("pdh-boot nennt noch den Zeitpunkt lockUntil")
 	}
 	if !strings.Contains(body, "&lt;i&gt;Anna Prüf") || strings.Contains(body, "<i>Anna") {
 		t.Error("Name nicht maskiert")

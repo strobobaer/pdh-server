@@ -1,5 +1,5 @@
 // Bildschirmschoner (Seite /schoner): Folienschau über den gemeinsamen Player (pdh-slides.js), Aufwecken und
-// Sperrdialog. Zustand nur aus pdh-boot {locked, lockName, lockUntil, pass, layer, wake, card, t}; die Seite liest
+// Sperrdialog. Zustand nur aus pdh-boot {locked, lockName, lockLeft, pass, layer, wake, card, t}; die Seite liest
 // weder Cookies noch den Ausweis. Das Kennwort steht nur im Feld und in der einen Anfrage an /schoner/entsperren –
 // nie im Speicher, in der Konsole, in der Adresse oder in einer Nachricht an die Elternseite; das Feld wird nach
 // jedem Versuch geleert. Nachrichten an die Elternseite (nur als Ebene, /schoner?ebene=1) gehen ausschließlich an
@@ -76,6 +76,17 @@
     var early = now - s.since < 400;
     var confirmKey = (t === 'keydown' || t === 'keypress' || t === 'keyup') && (key === 'Enter' || key === ' ' || key === 'Spacebar');
     return { state: s, swallow: early && (isAct || confirmKey) };
+  }
+
+  // Restdauer der Sperrfrist in ms: leftSec kommt vom Server (beim Laden der Seite), gezählt wird mit einer monotonen
+  // Uhr (performance.now) ab startMono – die Uhrzeit des Geräts spielt keine Rolle (K1). Unsinn: keine Frist (0).
+  function lockLeftMs(leftSec, startMono, nowMono) {
+    var left = Number(leftSec);
+    if (!isFinite(left) || left <= 0) {
+      return 0;
+    }
+    var gone = Math.max(0, Number(nowMono) - Number(startMono)) || 0;
+    return Math.max(0, left * 1000 - gone);
   }
 
   // Antwort von /schoner/entsperren → {kind: 'ok'|'verwerfen'|'anmeldung'|'warten'|'fehler', msg, wait}.
@@ -390,14 +401,16 @@
   }
 
   // Sperrfrist: danach gilt die Sperre nicht mehr (als Ebene: Elternseite verwirft und geht zur Anmeldung)
+  var mono = function () { return window.performance && typeof performance.now === 'function' ? performance.now() : 0; };
+  var lockStart = mono();
   function lockExpired() {
-    var left = Number(boot.lockUntil) * 1000 - Date.now();
+    var left = lockLeftMs(boot.lockLeft, lockStart, mono());
     if (left > 1000) { lockTimer = setTimeout(lockExpired, Math.min(left, 2000000000)); return; }
     locked = false;
     if (layer) { toLogin(); return; }
     closeDialog();
   }
-  if (locked && Number(boot.lockUntil) > 0) lockExpired();
+  if (locked && Number(boot.lockLeft) > 0) lockExpired();
 
   // Eingaben in der Einfangphase: die erste weckt nur
   var moveFrom = null;
