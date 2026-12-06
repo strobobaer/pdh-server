@@ -227,6 +227,8 @@ type TaskStep struct {
 	InRange         *bool            `json:"in_range"`
 	CheckedAt       *time.Time       `json:"checked_at,omitempty"`
 	CheckedBy       string           `json:"checked_by,omitempty"` // Name
+	Version         int              `json:"version"`              // Stand des Werts: jeder andere Wert zählt hoch, Fotos nicht (StepConflict)
+	UpdatedBy       string           `json:"updated_by,omitempty"` // Name der Person, die zuletzt gespeichert hat (auch Zurücksetzen)
 	RefImages       []ChecklistImage `json:"ref_images"`
 	DocImages       []ChecklistImage `json:"doc_images"`
 }

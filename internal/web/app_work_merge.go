@@ -91,7 +91,8 @@ const (
 )
 
 // appResultStepSkipped: result_type in app_steps, wenn ein Prüfpunkt an einem
-// geschlossenen Vorgang nicht gespeichert wurde (result_id = Kennung des Punkts).
+// geschlossenen Vorgang nicht gespeichert wurde (result_id = Kennung des Punkts; bei einer
+// Vorschau-Kennung die des Vorgangs).
 const appResultStepSkipped = "step_skipped"
 
 // appMergeHistoryWrite schreibt Verlaufseinträge (action appHintHistoryAction) in einer
@@ -231,7 +232,13 @@ func (h *Handler) appWorkMerge(w http.ResponseWriter, r *http.Request, op, kind,
 		return true
 	}
 	if op == appOpStep { // nichts schreiben, nur Hinweis; das Auslassen merkt sich app_steps
-		appSetResult(r, appResultStepSkipped, chi.URLParam(r, "stepID"))
+		// result_id ist eine UUID: Eine Vorschau-Kennung (StepRef) trägt stattdessen die Kennung des
+		// Vorgangs – beim Replay zählt nur der Typ.
+		skipped := chi.URLParam(r, "stepID")
+		if !bareUUIDRe.MatchString(skipped) {
+			skipped = id
+		}
+		appSetResult(r, appResultStepSkipped, skipped)
 		h.appWorkRespondHint(w, r, kind, id, p, fmt.Sprintf(appHintClosedStep, title))
 		return true
 	}

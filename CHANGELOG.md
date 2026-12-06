@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.115] – 2026-12-06
+
+### Neu
+- Wurde ein Prüfpunkt einer Wartung inzwischen anders gespeichert, zeigt das PDH den gespeicherten Wert und fragt, welcher gilt.
+
+### Geändert
+- Eine geänderte Checkliste im Wartungsplan gilt sofort für alle noch nicht abgeschlossenen Aufträge, an denen noch nichts erfasst ist – eine neu dazugekommene Pflicht-Checkliste muss dort vor „Fertig“ ausgefüllt werden.
+
+### Behoben
+- Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
+- Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
+- Wird ein Wartungsplan deaktiviert, bleibt ein Auftrag erhalten, an dem schon ein Foto oder gerade ein erster Wert gespeichert wurde.
+- Scheitert das Speichern eines Wartungsplans, bleibt auch keine Teiländerung (Name, Termin, Besetzung) zurück.
+
 ## [0.82.114] – 2026-12-05
 
 ### Behoben
