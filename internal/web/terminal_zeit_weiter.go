@@ -302,6 +302,9 @@ func (h *Handler) zeitAskExpireDue(ctx context.Context, termUID string) string {
 			componentLog("terminal").Warn().Err(err).Msg("nachfrage ablaufen lassen")
 			continue
 		}
+		if tag.RowsAffected() == 1 && !r.OK {
+			componentLog("terminal").Warn().Str("key", r.Key).Msg("nachfrage nicht lesbar – ohne Antwort gelöscht")
+		}
 		if tag.RowsAffected() != 1 || !r.OK { // schon beantwortet, ersetzt oder von einem anderen Lauf abgelaufen
 			continue
 		}

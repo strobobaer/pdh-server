@@ -686,12 +686,12 @@ var zeitNotices = map[string]string{
 	// Zeit 1: Arbeit nur in der freien Lücke (_kurz) oder ohne Buchung (_ohne); Start beendet die laufende Zeit
 	"stop_kurz":            "Arbeit beendet – gebucht wurde nur die freie Zeit, davor war schon gebucht.",
 	"stop_ohne":            "Arbeit beendet – ohne Zeitbuchung, die Zeit war schon anders gebucht.",
-	"gehen_kurz":           "Gehen gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.",
-	"gehen_ohne":           "Gehen gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.",
-	"pause_kurz":           "Pause Beginn gebucht – die laufende Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.",
-	"pause_ohne":           "Pause Beginn gebucht – die laufende Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.",
-	"wechsel_kurz":         "Arbeit begonnen – die vorherige Arbeit wurde beendet, gebucht wurde nur die freie Zeit, davor war schon gebucht.",
-	"wechsel_ohne":         "Arbeit begonnen – die vorherige Arbeit wurde beendet, ohne Zeitbuchung, die Zeit war schon anders gebucht.",
+	"gehen_kurz":           "Gehen gebucht. Die Arbeit ist beendet – gebucht ist nur die freie Zeit, davor war schon gebucht.",
+	"gehen_ohne":           "Gehen gebucht. Die Arbeit ist beendet – ohne Zeitbuchung, die Zeit war schon gebucht.",
+	"pause_kurz":           "Pause Beginn gebucht. Die Arbeit ist beendet – gebucht ist nur die freie Zeit, davor war schon gebucht.",
+	"pause_ohne":           "Pause Beginn gebucht. Die Arbeit ist beendet – ohne Zeitbuchung, die Zeit war schon gebucht.",
+	"wechsel_kurz":         "Arbeit begonnen. Die vorherige Arbeit ist beendet – gebucht ist nur die freie Zeit, davor war schon gebucht.",
+	"wechsel_ohne":         "Arbeit begonnen. Die vorherige Arbeit ist beendet – ohne Zeitbuchung, die Zeit war schon gebucht.",
 	"start_zeit":           "Arbeit begonnen – die laufende Zeit in der Zeiterfassung wurde beendet.",
 	"start_zeit_vergessen": "Arbeit begonnen – die vergessene Zeit in der Zeiterfassung wurde nur bis zur Regelarbeitszeit gebucht. Bitte das Ende im PDH nachtragen.",
 	// Zeit 1 (7a): Gehen und Pause beenden die laufende Zeit, Nachfrage „Macht jemand weiter?“

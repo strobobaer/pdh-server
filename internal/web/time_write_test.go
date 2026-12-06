@@ -33,15 +33,15 @@ func TestTimeNote(t *testing.T) {
 			"Die Zeit „Montage“ lief seit Di 01.12. 07:00 und war vergessen – gebucht wurden nur 7:30 h bis zur Regelarbeitszeit. Bitte das Ende nachtragen."},
 		{"vergessene Zeit ohne Lücke", timecheck.Result{Stopped: []timecheck.Stopped{{Title: "Montage", Stale: true, Skipped: true, StartedAt: berlin(1, 7, 0), Regular: 480}}},
 			"Die Zeit „Montage“ lief seit Di 01.12. 07:00 und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen."},
-		{"gekürzt", timecheck.Result{Shortened: true, Minutes: 12}, "Gebucht wurden nur 12 Minuten – davor war die Zeit schon gebucht."},
+		{"gekürzt", timecheck.Result{Shortened: true, Minutes: 12}, "Gebucht wurden nur 12 Minuten – der Rest war schon gebucht."},
 		{"nichts gebucht", timecheck.Result{Skipped: true}, "Keine Zeit gebucht – die Zeit war schon anders gebucht."},
 		{"läuft schon", timecheck.Result{Running: true}, "Die Zeit läuft schon."},
 		{"beendete Zeit gekürzt", timecheck.Result{Stopped: []timecheck.Stopped{{Title: "A", Shortened: true, Minutes: 5}}},
-			"Die laufende Zeit „A“ wurde beendet. Gebucht wurden nur 5 Minuten – davor war die Zeit schon gebucht."},
+			"Die laufende Zeit „A“ wurde beendet. Gebucht wurden nur 5 Minuten – der Rest war schon gebucht."},
 		{"beendete Zeit mit 0 Minuten", timecheck.Result{Stopped: []timecheck.Stopped{{Title: "A", Skipped: true}}},
 			"Die laufende Zeit „A“ wurde beendet. Keine Zeit gebucht – die Zeit war schon anders gebucht."},
 		{"mehrere", timecheck.Result{Stopped: []timecheck.Stopped{{Title: "A", Minutes: 3}, {Title: "B", Minutes: 4}}, Shortened: true, Minutes: 7},
-			"Die laufende Zeit „A“ wurde beendet. Die laufende Zeit „B“ wurde beendet. Gebucht wurden nur 7 Minuten – davor war die Zeit schon gebucht."},
+			"Die laufende Zeit „A“ wurde beendet. Die laufende Zeit „B“ wurde beendet. Gebucht wurden nur 7 Minuten – der Rest war schon gebucht."},
 		{"ohne Titel", timecheck.Result{Stopped: []timecheck.Stopped{{Minutes: 3}}}, "Die laufende Zeit „…“ wurde beendet."},
 	} {
 		if got := timeNote("de", c.res); got != c.want {
