@@ -614,8 +614,8 @@ var gateRules = []gateRule{
 	// ── Rüstzeiten: anlegen, bearbeiten und beenden mit setup.edit (für den Datensatz in seiner Abteilung) ──
 	gr(wPost, permSetupEdit, "", false, `^/setup/?$`),
 	gr(wPost, permSetupEdit, setupRef, false, `^/setup`+gID+`/(?:edit|finish)-web$`),
-	gr(wPost, permSetupEdit, "", false, `^/core/settings/setup-web$`),       // maximale Rüstzeit und Karenzzeit
-	gr(wPost, permDowntimeEdit, "", false, `^/core/settings/downtime-web$`), // Stillstände: Tage bis zum Archivieren
+	gr(wPost, permSetupEdit, "", false, `^/core/settings/setup-web$`),            // maximale Rüstzeit und Karenzzeit
+	gr(wPost, permDowntimeEdit, "", false, `^/core/settings/downtime-web$`),      // Stillstände: Tage bis zum Archivieren
 	gr(wPost, permTimeAdmin, gateEverywhere, false, `^/core/settings/time-web$`), // Zeiterfassung: Regelarbeitszeit
 	// Katalog der Gründe und Rüsttasten (Stamm)
 	// (pflegen mit setup.edit, löschen nur setup.admin; Grund löschen = action=delete auf reasons-web, prüft der Handler)
