@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -64,6 +66,7 @@ func TestConstructionForgetPath(t *testing.T) {
 		"/infrastructure/" + id + "/construction/off", "/api/v1/infrastructure/" + id, "/projects/" + id + "/members",
 		"/api/v1/projects/" + id + "/edit", "/records/project/" + id + "/people", "/records/project/" + id + "/group",
 		"/admin/groups", "/admin/groups/" + id + "/delete", "/users/" + id + "/groups", "/api/v1/users/" + id,
+		"/ki-vorschlag/" + id + "/uebernehmen", // KI-Vorschlag legt Unteranlagen an (Aufgabe 10, klein 7)
 	}
 	for _, p := range yes {
 		if !constructionForgetPath("POST", p) {
@@ -80,5 +83,26 @@ func TestConstructionForgetPath(t *testing.T) {
 	}
 	if !constructionForgetPath("DELETE", "/infrastructure/"+id) || !constructionForgetPath("PUT", "/records/project/"+id+"/group") {
 		t.Error("DELETE/PUT verwerfen den Stand nicht")
+	}
+}
+
+// TestConstructionForgetOnlyOnSuccess: Eine abgelehnte oder gescheiterte Anfrage (Status 400 und
+// höher) ändert nichts und verwirft den Stand nicht – sonst erzwänge jede beliebige abgewiesene
+// Anfrage ein Neuladen (Aufgabe 10, klein 8).
+func TestConstructionForgetOnlyOnSuccess(t *testing.T) {
+	const id = "0190a000-0000-7000-8000-0000000000d1"
+	for _, c := range []struct {
+		status    int
+		wantStale bool
+	}{{http.StatusOK, true}, {http.StatusSeeOther, true}, {http.StatusForbidden, false}, {http.StatusInternalServerError, false}} {
+		h := &Handler{construction: &constructionCache{}}
+		mw := h.ConstructionForgetMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(c.status) }))
+		mw.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/infrastructure/"+id+"/move", nil))
+		h.construction.mu.Lock()
+		got := h.construction.stale
+		h.construction.mu.Unlock()
+		if got != c.wantStale {
+			t.Errorf("Status %d: Stand verworfen %v, erwartet %v", c.status, got, c.wantStale)
+		}
 	}
 }

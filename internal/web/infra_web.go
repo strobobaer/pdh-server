@@ -318,6 +318,7 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 	// übergeordneten Element (oberste Ebene: überall) und Sicht auf das Projekt; ohne Schalter zählt er nicht
 	construction, projectID, status, msg := h.constructionCreateArg(r, parentID)
 	if status == http.StatusForbidden {
+		setErrHead(w, msg)
 		http.Error(w, msg, status)
 		return
 	} else if status != 0 {
@@ -410,24 +411,24 @@ type InfraDetailData struct {
 	Partners         []partnerOption      // Auswahl „Lieferant“ im Pflichtenheft (nur wenn eine Art bearbeitet werden darf)
 	ObligationCount  int                  // sichtbare, nicht ersetzte Einträge (Zähler am Reiter)
 	ObligationDue    int                  // davon überfällig oder im Vorlauf
-	HMIBar           SortBar             // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
-	ObligationBar    SortBar             // Sortierung der Nachweise
-	ObligationHasLog bool                // mindestens ein Nachweis vorhanden (Leiste zeigen)
-	Users            []UserOption        // Verantwortliche
-	Today            string              // JJJJ-MM-TT (Formular „erledigt am“)
-	EasyTexts        []easyText          // Reiter „Meldetexte“ (easy_texts.go)
-	EasyTextCount    int                 // davon an dieser Anlage wirksam
-	SetupTab         setupInfraTab       // Reiter „Rüsttasten“ und Höchstdauer (setup_catalog.go)
-	DowntimeTab      downtimeInfraTab    // Reiter „Stillstandsgründe“ (downtime_catalog.go)
-	RecordKinds      map[string]bool     // Arten im Reiter „Vorgänge“ (Ansichtsrecht)
-	WorkTab          workInfraTab        // Reiter „Arbeitszeiten“ (work_times_web.go)
-	SetupState       string              // Kennzeichen "running" / "fault" / "" (setup_easy.go)
-	Chamber          []chamberGroup      // Trockenkammer: Reiter „Bauteile“ (chamber.go)
-	ChamberNOK       int                 // davon NOK
-	ChamberParts     []chamberPartOption // Vorschlagsliste „Typ (Ersatzteil)“
-	ESPPDHTab        bool                // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
-	ConstructionCard constructionCard    // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
-	CompanyTab       bool                // Reiter „Firma“: oberster Knoten (company_web.go)
+	HMIBar           SortBar              // Sortierung „Letzte Zugriffe“ am HMI (Vorlage, das Skript lädt neu)
+	ObligationBar    SortBar              // Sortierung der Nachweise
+	ObligationHasLog bool                 // mindestens ein Nachweis vorhanden (Leiste zeigen)
+	Users            []UserOption         // Verantwortliche
+	Today            string               // JJJJ-MM-TT (Formular „erledigt am“)
+	EasyTexts        []easyText           // Reiter „Meldetexte“ (easy_texts.go)
+	EasyTextCount    int                  // davon an dieser Anlage wirksam
+	SetupTab         setupInfraTab        // Reiter „Rüsttasten“ und Höchstdauer (setup_catalog.go)
+	DowntimeTab      downtimeInfraTab     // Reiter „Stillstandsgründe“ (downtime_catalog.go)
+	RecordKinds      map[string]bool      // Arten im Reiter „Vorgänge“ (Ansichtsrecht)
+	WorkTab          workInfraTab         // Reiter „Arbeitszeiten“ (work_times_web.go)
+	SetupState       string               // Kennzeichen "running" / "fault" / "" (setup_easy.go)
+	Chamber          []chamberGroup       // Trockenkammer: Reiter „Bauteile“ (chamber.go)
+	ChamberNOK       int                  // davon NOK
+	ChamberParts     []chamberPartOption  // Vorschlagsliste „Typ (Ersatzteil)“
+	ESPPDHTab        bool                 // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
+	ConstructionCard constructionCard     // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
+	CompanyTab       bool                 // Reiter „Firma“: oberster Knoten (company_web.go)
 }
 
 func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
@@ -659,7 +660,7 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback(ctx) // nach Commit ohne Wirkung
+	defer tx.Rollback(ctx)                            // nach Commit ohne Wirkung
 	if err := lockConstruction(ctx, tx); err != nil { // Umhängen und Einschalten nacheinander (Migration 259)
 		return err
 	}

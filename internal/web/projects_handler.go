@@ -2,11 +2,11 @@ package web
 
 import (
 	"context"
-	"regexp"
 	"errors"
 	"fmt"
 	"html"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -83,6 +83,9 @@ func (h *Handler) projectTaskStats(ctx context.Context, cs constructionSight, vi
 		ids = append(ids, v.ID)
 	}
 	lock, largs := projectTaskLock(cs, 1)
+	for i := range views { // scheitert die Abfrage, bleibt keine Zahl aus dem Modul stehen (sie zählt verborgene Aufgaben mit)
+		views[i].TaskCount = 0
+	}
 	rows, err := h.db.Query(ctx, `
 		SELECT project_id::text, COUNT(*)::int,
 		       COUNT(*) FILTER (WHERE status IN ('resolved','closed') OR archived_at IS NOT NULL)::int,

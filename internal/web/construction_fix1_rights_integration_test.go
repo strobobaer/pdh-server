@@ -230,3 +230,69 @@ func TestConstructionFix1RightsAddMember(t *testing.T) {
 		t.Error("Einschalten mit inaktiver Person als Handelnder nicht abgelehnt")
 	}
 }
+
+// Kleinbefunde der Prüfung von Aufgabe 10: ein abgeschlossenes Projekt ist auch von Hand nicht
+// wählbar (klein 10), und jede Ablehnung nennt ihren Grund in der Kopfzeile X-PDH-Error, weil htmx
+// Antworten mit Fehlerstatus nicht einsetzt (klein 1).
+func TestConstructionFix1RightsSmall(t *testing.T) {
+	b := newB10Rights(t)
+	e := b.e
+	s := e.user("b10s", b.role, false)
+	e.grant(s, "infrastructure.construction", e.deptA, true)
+	for _, p := range []string{"infrastructure.view", "infrastructure.edit", "projects.view", "projects.edit"} {
+		e.grant(s, p, "", true)
+	}
+	e.warm()
+	done := e.otherProject()
+	e.exec(`UPDATE projects SET status = 'completed' WHERE id = $1::uuid`, done)
+	pf := url.Values{"project_id": {done}}
+	for what, rec := range map[string]*httptest.ResponseRecorder{
+		"Vorschau":    b.do(s, "", http.MethodGet, "/infrastructure/"+e.halle+"/construction/preview", pf),
+		"Einschalten": b.do(s, "", http.MethodPost, "/infrastructure/"+e.halle+"/construction", pf),
+		"Anlegen": b.do(s, "", http.MethodPost, "/infrastructure", url.Values{"name": {"B10 Neu S " + e.sfx}, "type": {"plant"},
+			"parent_id": {e.halle}, "construction": {"1"}, "construction_project_id": {done}}),
+	} {
+		if rec.Code != http.StatusForbidden || b.mark(e.halle) != "" {
+			t.Errorf("abgeschlossenes Projekt, %s: HTTP %d, Kennzeichen %q", what, rec.Code, b.mark(e.halle))
+		}
+		if rec.Header().Get("X-PDH-Error") == "" {
+			t.Errorf("%s: Ablehnung ohne Grund in X-PDH-Error", what)
+		}
+	}
+	// ohne Sonderrecht an der Anlage: Grund ebenfalls in der Kopfzeile
+	n := e.user("b10n", b.role, false)
+	e.grant(n, "infrastructure.view", "", true)
+	e.warm()
+	if rec := b.do(n, "", http.MethodGet, "/infrastructure/"+e.halle+"/construction/preview", url.Values{"project_id": {e.project}}); rec.Code != http.StatusForbidden || rec.Header().Get("X-PDH-Error") == "" {
+		t.Errorf("Vorschau ohne Sonderrecht: HTTP %d, X-PDH-Error %q", rec.Code, rec.Header().Get("X-PDH-Error"))
+	}
+	// Zählabfrage der Projektliste scheitert: keine Zahl aus dem Modul stehen lassen (A9 K-N1)
+	views := []ProjectView{{ID: e.project, TaskCount: 99}}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	b.h.projectTaskStats(ctx, constructionSight{}, views)
+	if views[0].TaskCount != 0 {
+		t.Errorf("Zählabfrage gescheitert: TaskCount %d statt 0", views[0].TaskCount)
+	}
+}
+
+// Beteiligte über eine zugewiesene Gruppe stehen in der Liste „aufnehmen“ der Vorschau (klein 3).
+func TestConstructionFix1RightsGroupOutsiders(t *testing.T) {
+	b := newB10Rights(t)
+	e := b.e
+	admin := e.user("b10ad", "admin", false)
+	gm := e.user("b10gm", b.role, false)
+	group := e.id(`INSERT INTO user_groups (name) VALUES ($1) RETURNING id::text`, "B10 Gruppe "+e.sfx)
+	e.exec(`INSERT INTO user_group_members (group_id, user_id) VALUES ($1::uuid, $2::uuid)`, group, gm)
+	tk := e.id(`INSERT INTO tickets (title, infrastructure_id, created_by, assigned_group_id) VALUES ('B10 Gruppe', $1::uuid, $2::uuid, $3::uuid) RETURNING id::text`, e.linie, e.creator, group)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM user_groups WHERE id = $1::uuid`, group)
+	})
+	e.warm()
+	rec := b.do(admin, "admin", http.MethodGet, "/infrastructure/"+e.halle+"/construction/preview", url.Values{"project_id": {e.otherProject()}})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `value="`+gm+`"`) {
+		t.Errorf("Gruppenmitglied fehlt in der Vorschau: HTTP %d %.500s", rec.Code, rec.Body.String())
+	}
+}

@@ -97,6 +97,11 @@ func constructionOutsidersSQL() string {
 		src = append(src, `SELECT assigned_to AS uid FROM `+t+` WHERE `+constructionOpenCond(k),
 			`SELECT responsible_to FROM `+t+` WHERE `+constructionOpenCond(k))
 	}
+	// Beteiligte über die zugewiesene Gruppe (Rüstzeiten haben keine)
+	for _, k := range []string{"fault", "ticket", "maintenance_task", "task"} {
+		src = append(src, `SELECT gm.user_id FROM user_group_members gm WHERE gm.group_id IN (SELECT assigned_group_id FROM `+
+			archive.Kinds[k].Table+` WHERE assigned_group_id IS NOT NULL AND `+constructionOpenCond(k)+`)`)
+	}
 	src = append(src, `SELECT responsible_to FROM tasks WHERE `+constructionOpenCond("task"),
 		`SELECT ta.user_id FROM task_assignees ta JOIN tasks ON tasks.id = ta.task_id WHERE `+constructionOpenCond("task"))
 	return constructionSubtree + `, people AS (` + strings.Join(src, " UNION ") + `)
@@ -164,6 +169,7 @@ func (h *Handler) constructionGate(w http.ResponseWriter, r *http.Request, id st
 		return false
 	}
 	if !h.constructionMayIn(r, id) {
+		setErrHead(w, msgConstructionNoRight)
 		http.Error(w, msgConstructionNoRight, http.StatusForbidden)
 		return false
 	}
@@ -181,6 +187,13 @@ func (h *Handler) constructionJoinOK(ctx context.Context, r *http.Request, q row
 	return !has || (r != nil && h.mayManageMembers(r, projectID))
 }
 
+// constructionProjectOpen: das Projekt gibt es und es ist nicht abgeschlossen (wie die Auswahlliste,
+// constructionProjects – auch eine von Hand gesetzte Kennung darf kein abgeschlossenes wählen).
+func (h *Handler) constructionProjectOpen(ctx context.Context, projectID string) bool {
+	var ok bool
+	return h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid AND status <> 'completed')`, projectID).Scan(&ok) == nil && ok
+}
+
 // constructionProjectArg: gewähltes Projekt (sichtbar) oder Name eines neuen (mayCreateProject).
 func (h *Handler) constructionProjectArg(r *http.Request) (projectID, newName string, status int, msg string) {
 	projectID = strings.TrimSpace(r.FormValue("project_id"))
@@ -190,8 +203,7 @@ func (h *Handler) constructionProjectArg(r *http.Request) (projectID, newName st
 		if !bareUUIDRe.MatchString(projectID) || !h.canViewRec(r, "project", projectID) {
 			return "", "", http.StatusForbidden, msgConstructionNoProj
 		}
-		var ok bool
-		if err := h.db.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM projects WHERE id = $1::uuid)`, projectID).Scan(&ok); err != nil || !ok {
+		if !h.constructionProjectOpen(r.Context(), projectID) {
 			return "", "", http.StatusForbidden, msgConstructionNoProj
 		}
 		if !h.constructionJoinOK(r.Context(), r, h.db, projectID) {
@@ -219,6 +231,7 @@ func (h *Handler) InfraConstructionPreviewWeb(w http.ResponseWriter, r *http.Req
 	}
 	projectID, _, status, msg := h.constructionProjectArg(r)
 	if status != 0 {
+		setErrHead(w, msg)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
 		fmt.Fprintf(w, `<p class="rec-sub" role="alert">%s</p>`, esc(msg))
@@ -227,6 +240,7 @@ func (h *Handler) InfraConstructionPreviewWeb(w http.ResponseWriter, r *http.Req
 	u := getUser(r)
 	p, err := h.constructionPreviewFor(r.Context(), id, projectID, u.ID)
 	if err != nil {
+		setErrHead(w, database.UserError(err).Error())
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusInternalServerError)
 		fmt.Fprintf(w, `<p class="rec-sub" role="alert">%s</p>`, esc(database.UserError(err).Error()))
@@ -245,6 +259,7 @@ func (h *Handler) InfraConstructionOnWeb(w http.ResponseWriter, r *http.Request)
 	back := "/infrastructure/" + id + "?tab=master"
 	projectID, newName, status, msg := h.constructionProjectArg(r)
 	if status == http.StatusForbidden {
+		setErrHead(w, msg)
 		http.Error(w, msg, status)
 		return
 	} else if status != 0 {
@@ -570,7 +585,7 @@ func (h *Handler) constructionCreateArg(r *http.Request, parentID string) (on bo
 	if projectID == "" {
 		return false, "", http.StatusBadRequest, "Bitte ein Projekt für die Anlage im Bau wählen."
 	}
-	if !bareUUIDRe.MatchString(projectID) || !h.canViewRec(r, "project", projectID) {
+	if !bareUUIDRe.MatchString(projectID) || !h.canViewRec(r, "project", projectID) || !h.constructionProjectOpen(r.Context(), projectID) {
 		return false, "", http.StatusForbidden, msgConstructionNoProj
 	}
 	if !h.constructionJoinOK(r.Context(), r, h.db, projectID) {
@@ -588,6 +603,7 @@ var constructionForgetPaths = regexp.MustCompile(`^(?:` +
 	`|/records/(?:project|infrastructure)/[^/]+/.*` +
 	`|/admin/(?:groups|departments)(?:/.*)?` +
 	`|/users/[^/]+/groups` +
+	`|/ki-vorschlag/[^/]+/uebernehmen` + // legt Unteranlagen an (KI-Vorschlag für Zuordnungslisten)
 	`|/api/v1/users(?:/.*)?` +
 	`)$`)
 
@@ -606,8 +622,14 @@ func constructionForgetPath(method, path string) bool {
 // seinen Stand spätestens nach constructionTTL neu.
 func (h *Handler) ConstructionForgetMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(w, r)
-		if constructionForgetPath(r.Method, r.URL.Path) {
+		if !constructionForgetPath(r.Method, r.URL.Path) {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := &statusRecorder{ResponseWriter: w}
+		next.ServeHTTP(rec, r)
+		// abgelehnt oder gescheitert (400 und höher): nichts hat sich geändert, kein Neuladen erzwingen
+		if rec.status < http.StatusBadRequest {
 			h.forgetConstruction()
 		}
 	})
