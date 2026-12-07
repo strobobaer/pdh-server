@@ -559,7 +559,7 @@ func TestCfdRestartRunningFromProcess(t *testing.T) {
 		s := restartSc(t)
 		s.a.cfdPorts = []int{cfdClosedPort(t)}
 		_, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRestart, By: "admin", Source: srcButton, Force: true})
-		if err == nil || err.Error() != "Die laufende Version von cloudflared lässt sich nicht lesen" {
+		if err == nil || err.Error() != cfdRunUnknownMsg || !strings.Contains(err.Error(), "sudo systemctl restart cloudflared") {
 			t.Fatalf("%v", err)
 		}
 		cfdNothingCreated(t, s.a)
@@ -761,5 +761,24 @@ func TestCfdRollbackKindFailureFallsBack(t *testing.T) {
 	}
 	if u := s.units(); u[len(u)-1] != back {
 		t.Errorf("Einheiten: %q", u)
+	}
+}
+
+// Prüfung Aufgabe 6: kann die installierte Version im Neustartschritt nicht gelesen werden, sagt die Meldung das
+// (und nicht „hat sich geändert“).
+func TestCfdRestartDetectErrorHonestMessage(t *testing.T) {
+	s := restartSc(t)
+	if _, err := s.startKind(cfdKindRestart, true); err != nil {
+		t.Fatal(err)
+	}
+	s.f.mu.Lock()
+	s.f.err[s.usr+" --version"] = errors.New("exit status 1")
+	s.f.mu.Unlock()
+	j := s.run(10, 6*time.Second)
+	if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "ließ sich nicht lesen") || strings.Contains(j.Result, "hat sich geändert") {
+		t.Fatalf("%+v", j)
+	}
+	if s.called("systemctl try-restart") != 0 {
+		t.Error("Neustart trotz unlesbarer Version")
 	}
 }
