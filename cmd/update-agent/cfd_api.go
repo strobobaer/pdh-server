@@ -321,11 +321,15 @@ type cfdStartBody struct {
 }
 
 func cfdCleanBy(by string) string {
-	var b strings.Builder
-	for _, c := range cfdRedact(strings.TrimSpace(by)) { // „von“ steht in Karte und Protokoll: nie ein Token
+	var clean strings.Builder
+	for _, c := range strings.TrimSpace(by) { // erst die Steuerzeichen weg (sie könnten ein Token zerteilen) …
 		if c >= ' ' && c != 0x7f {
-			b.WriteRune(c)
+			clean.WriteRune(c)
 		}
+	}
+	var b strings.Builder
+	for _, c := range cfdRedact(clean.String()) { // … dann schwärzen: „von“ steht in Karte und Protokoll, nie ein Token
+		b.WriteRune(c)
 		if b.Len() >= cfdByMax {
 			break
 		}

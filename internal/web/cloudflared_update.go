@@ -25,12 +25,14 @@ var cfdVersionRe = regexp.MustCompile(`^20[0-9]{2}\.(1[0-2]|[1-9])\.[0-9]{1,3}$`
 // wenn der Agent eines durchlässt.
 var (
 	cfdWebJWTRe       = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
+	cfdWebTokenRestRe = regexp.MustCompile(`(?im)(--token(?:\s+|=)).*?(\s--|$)`)
 	cfdWebTokenQuotRe = regexp.MustCompile(`(?i)(--token(?:\s+|=))(?:"[^"]*"|'[^']*')`)
 	cfdWebTokenRe     = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
 )
 
 func cfdWebRedact(s string) string {
 	s = cfdWebJWTRe.ReplaceAllString(s, "***")
+	s = cfdWebTokenRestRe.ReplaceAllString(s, "${1}***${2}")
 	s = cfdWebTokenQuotRe.ReplaceAllString(s, "${1}***")
 	return cfdWebTokenRe.ReplaceAllString(s, "${1}***")
 }
@@ -303,7 +305,7 @@ func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
 			v.LatestDays = d
 		}
 	}
-	v.CheckedAt, v.CheckErr, v.Previous = cfdShowTime(st.CheckedAt, "02.01.2006 15:04"), st.CheckErr, st.Previous
+	v.CheckedAt, v.CheckErr, v.Previous = cfdShowTime(st.CheckedAt, "02.01.2006 15:04"), cfdWebRedact(st.CheckErr), st.Previous
 	v.Broken, v.ConsoleCmd = st.Broken, cfdWebRedact(st.ConsoleCmd)
 	if v.SelfUpdate {
 		v.TimerMsg, v.TimerCmd = cfdTimerMsg, cfdTimerCmd
@@ -332,7 +334,7 @@ func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
 		if !j.StartedAt.IsZero() {
 			since = cfdShowTime(j.StartedAt, "15:04")
 		}
-		v.Job = &cfdJobViewWeb{Kind: j.Kind, StepText: j.StepText, From: j.From, To: j.To, Since: since, Abortable: j.Abortable}
+		v.Job = &cfdJobViewWeb{Kind: j.Kind, StepText: cfdWebRedact(j.StepText), From: j.From, To: j.To, Since: since, Abortable: j.Abortable}
 	}
 	if lr := st.LastRun; lr != nil && !lr.At.IsZero() {
 		v.LastRun = &cfdLastRunView{Outcome: lr.Outcome, Message: cfdWebRedact(lr.Message), Journal: cfdWebRedact(lr.Journal), At: cfdShowTime(lr.At, "02.01.2006 15:04"), OK: lr.OK}
@@ -452,7 +454,7 @@ func (h *Handler) cfdCall(w http.ResponseWriter, r *http.Request, path string, b
 
 func cfdAgentError(code int, rep cfdAgentReply) string {
 	if s := strings.TrimSpace(rep.Error); s != "" {
-		return s
+		return cfdWebRedact(s)
 	}
 	return "Der Update-Agent hat die Anfrage abgelehnt (HTTP " + strconv.Itoa(code) + ")."
 }
@@ -478,7 +480,7 @@ func (h *Handler) CloudflaredCheckWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	var st cfdAgentStatus
 	_ = json.Unmarshal(raw, &st)
-	if hint := strings.TrimSpace(st.Hint); hint != "" {
+	if hint := cfdWebRedact(strings.TrimSpace(st.Hint)); hint != "" {
 		h.cfdRender(w, r, hint, "warn")
 		return
 	}

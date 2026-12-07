@@ -197,7 +197,7 @@ func (h *Handler) cfdLogRun(ctx context.Context, lr *cfdAgentLastRun, failed []c
 	case cfdOutBroken, cfdOutUnclear:
 		ev = l.Error()
 	}
-	ev.Str("art", lr.Kind).Str("von", lr.From).Str("nach", lr.To).Str("ausgang", lr.Outcome).Str("meldung", lr.Message).Msg("cloudflared: Lauf beendet")
+	ev.Str("art", lr.Kind).Str("von", lr.From).Str("nach", lr.To).Str("ausgang", lr.Outcome).Str("meldung", cfdWebRedact(lr.Message)).Msg("cloudflared: Lauf beendet")
 
 	switch lr.Outcome {
 	case cfdOutBack:

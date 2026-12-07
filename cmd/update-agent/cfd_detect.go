@@ -268,6 +268,7 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 
 var (
 	cfdJWTRe       = regexp.MustCompile(`eyJ[A-Za-z0-9+/_=-]{16,}`)
+	cfdTokenRestRe = regexp.MustCompile(`(?im)(--token(?:\s+|=)).*?(\s--|$)`) // alles bis zum nächsten " --" oder Zeilenende
 	cfdTokenQuotRe = regexp.MustCompile(`(?i)(--token(?:\s+|=))(?:"[^"]*"|'[^']*')`)
 	cfdTokenRe     = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
 )
@@ -276,6 +277,7 @@ var (
 // TUNNEL_TOKEN=) durch ***.
 func cfdRedact(s string) string {
 	s = cfdJWTRe.ReplaceAllString(s, "***")
+	s = cfdTokenRestRe.ReplaceAllString(s, "${1}***${2}")
 	s = cfdTokenQuotRe.ReplaceAllString(s, "${1}***")
 	return cfdTokenRe.ReplaceAllString(s, "${1}***")
 }

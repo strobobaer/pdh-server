@@ -115,3 +115,21 @@ func TestCfdRollbackHandlerNeedsVersion(t *testing.T) {
 		t.Fatalf("richtige Version: %d %+v", code, m)
 	}
 }
+
+// C3: Steuerzeichen zuerst entfernen, dann schwärzen; maskierte Anführungszeichen im Wert.
+func TestCfdCleanByRedactsAfterStripping(t *testing.T) {
+	for _, in := range []string{
+		"Anna --tok\x01en geheim123",
+		"Anna --token\x02 geheim123",
+		"Anna eyJhIjoiYWJjZGVm\x03Z2hpamts+bW5vcHFy/c3R1dnd4=",
+		"Anna --token \"ab\\\"cd geheim123\" x",
+	} {
+		got := cfdCleanBy(in)
+		if strings.Contains(got, "geheim123") || strings.Contains(got, "Z2hpamts") || strings.Contains(got, "cd") && strings.Contains(got, "--token") {
+			t.Errorf("%q -> %q", in, got)
+		}
+	}
+	if got := cfdRedact(`run --token "ab\"cd geheim123" --no-autoupdate`); strings.Contains(got, "geheim123") || strings.Contains(got, "cd") || !strings.Contains(got, "--no-autoupdate") {
+		t.Errorf("maskiertes Anführungszeichen: %q", got)
+	}
+}
