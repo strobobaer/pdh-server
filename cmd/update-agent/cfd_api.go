@@ -97,13 +97,28 @@ func cfdJobViewOf(j cfdJob) *cfdJobView {
 		Abortable: j.Step == cfdStepFetch && j.AbortedBy == "", StartedAt: j.StartedAt, StepAt: j.StepAt}
 }
 
-// cfdBrokenNow: der letzte Lauf endete „gestört“ oder „unklar“ und der Tunnel ist jetzt nicht wieder in Ordnung
-// (Dienst aktiv, bereit, mindestens eine Verbindung).
+// cfdBrokenNow: der letzte Lauf endete „gestört“ oder „unklar“ und der Tunnel ist jetzt nicht wieder in Ordnung.
+// Ist der Tunnel nicht auswertbar (Stand unbekannt oder nicht eindeutig), genügt ein aktiver Dienst (wie
+// ServiceOnly beim Auftrag); sonst müssen Dienst aktiv, Tunnel bereit und mindestens eine Verbindung da sein.
 func cfdBrokenNow(lr *cfdLastRun, svc cfdService, t cfdTunnel) bool {
 	if lr == nil || (lr.Outcome != cfdOutBroken && lr.Outcome != cfdOutUnclear) {
 		return false
 	}
+	if !t.Known || t.Ambiguous {
+		return !svc.Active
+	}
 	return !(svc.Active && t.Ready && t.Connections >= 1)
+}
+
+// cfdBrokenEval bewertet „gestört“ und merkt den Wert. Scheitert die Abfrage des Dienstes selbst (svcErr), bleibt
+// es beim letzten bekannten Wert (ohne Vorwert false): kein Fehlalarm bei einem Hänger von systemctl.
+func (a *updateAgent) cfdBrokenEval(lr *cfdLastRun, svc cfdService, svcErr bool, t cfdTunnel) bool {
+	if svcErr {
+		return a.cfd.lastBroken.Load()
+	}
+	b := cfdBrokenNow(lr, svc, t)
+	a.cfd.lastBroken.Store(b)
+	return b
 }
 
 // cfdStat: gemeinsamer Stand von Erkennung, Dienst und Tunnel (höchstens alle cfdStatCacheTTL neu).
@@ -113,6 +128,7 @@ type cfdStat struct {
 	Svc     cfdService
 	Tunnel  cfdTunnel
 	Foreign bool
+	SvcErr  bool // der Dienst ließ sich nicht abfragen
 }
 
 func (a *updateAgent) cfdStatRefresh(ctx context.Context, fresh bool) cfdStat {
@@ -125,6 +141,8 @@ func (a *updateAgent) cfdStatRefresh(ctx context.Context, fresh bool) cfdStat {
 	s := cfdStat{At: now, Inst: a.cfdDetect(ctx)}
 	if svc, err := a.cfdServiceState(ctx); err == nil {
 		s.Svc = svc
+	} else {
+		s.SvcErr = true
 	}
 	if s.Svc.Active || s.Svc.Activating {
 		s.Tunnel = a.cfdProbeTunnel(ctx, s.Svc)
@@ -170,14 +188,17 @@ func (a *updateAgent) cfdBuildStatus(ctx context.Context, short bool) cfdStatusR
 	if short {
 		if bad {
 			var svc cfdService
+			svcErr := false
 			var tn cfdTunnel
 			if s, err := a.cfdServiceState(ctx); err == nil {
 				svc = s
 				if s.Active || s.Activating {
 					tn = a.cfdProbeTunnel(ctx, s)
 				}
+			} else {
+				svcErr = true
 			}
-			r.Broken = cfdBrokenNow(st.LastRun, svc, tn)
+			r.Broken = a.cfdBrokenEval(st.LastRun, svc, svcErr, tn)
 		}
 		return r
 	}
@@ -212,7 +233,7 @@ func (a *updateAgent) cfdBuildStatus(ctx context.Context, short bool) cfdStatusR
 		r.Newer = inst.Version != "" && cfdValidVersion(r.Latest) && a.cfdLess(ctx, inst.Version, r.Latest)
 	}
 	r.Previous, r.PreviousEmergency = cfdPreviousFor(inst, st)
-	r.Broken = cfdBrokenNow(st.LastRun, s.Svc, s.Tunnel)
+	r.Broken = a.cfdBrokenEval(st.LastRun, s.Svc, s.SvcErr, s.Tunnel)
 	return r
 }
 

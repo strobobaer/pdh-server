@@ -150,6 +150,7 @@ type cfdRuntime struct {
 	statMu, checkMu     sync.Mutex         // statMu: Zwischenspeicher des Stands (cfd_api.go); checkMu: Abfrage bei GitHub
 	stat                cfdStat            // statMu
 	checkAt             time.Time          // letzte Abfrage bei GitHub; checkMu
+	lastBroken          atomic.Bool        // letzter Wert von „gestört“ im Stand (cfd_api.go)
 }
 
 func cfdJobFile() string   { return filepath.Join(drStateDir(), "cloudflared-job.json") }

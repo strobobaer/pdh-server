@@ -222,6 +222,9 @@ func TestCfdBrokenNow(t *testing.T) {
 		{"gestört, Dienst aus", &cfdLastRun{Outcome: cfdOutBroken}, cfdService{}, good, true},
 		{"gestört, nicht bereit", &cfdLastRun{Outcome: cfdOutBroken}, on, cfdTunnel{Known: true, Connections: 4}, true},
 		{"unklar, keine Verbindung", &cfdLastRun{Outcome: cfdOutUnclear}, on, cfdTunnel{Known: true, Ready: true}, true},
+		{"gestört, Tunnel nicht lesbar, Dienst aktiv", &cfdLastRun{Outcome: cfdOutBroken}, on, cfdTunnel{}, false},
+		{"gestört, Tunnel nicht eindeutig, Dienst aktiv", &cfdLastRun{Outcome: cfdOutBroken}, on, cfdTunnel{Ambiguous: true}, false},
+		{"gestört, Tunnel nicht lesbar, Dienst aus", &cfdLastRun{Outcome: cfdOutBroken}, cfdService{}, cfdTunnel{}, true},
 	}
 	for _, c := range cases {
 		if got := cfdBrokenNow(c.lr, c.svc, c.tn); got != c.want {
@@ -575,5 +578,35 @@ func TestCfdAPIStatusFreshAfterJobEnds(t *testing.T) {
 	_, m := c.do("GET", "/v1/cloudflared/status", "")
 	if tn, _ := m["tunnel"].(map[string]any); m["job"] != nil || tn["connections"] != float64(4) {
 		t.Fatalf("veralteter Stand nach dem Ende: %+v", m)
+	}
+}
+
+// Korrektur 1, W2: scheitert systemctl selbst, wird „gestört“ nicht neu bewertet (letzter Wert, ohne Vorwert false).
+func TestCfdAPIBrokenKeepsLastOnServiceError(t *testing.T) {
+	const showKey = "systemctl show -p LoadState -p ActiveState -p UnitFileState -p MainPID -p NRestarts cloudflared"
+	for _, kurz := range []string{"?kurz=1", ""} {
+		c := newCfdAPI(t)
+		c.a.cfdStateUpdate(func(s *cfdState) { s.LastRun = &cfdLastRun{ID: "x", Kind: cfdKindUpdate, Outcome: cfdOutBroken} })
+		c.f.mu.Lock()
+		c.f.err[showKey] = errors.New("Zeitlimit")
+		c.f.mu.Unlock()
+		if _, m := c.do("GET", "/v1/cloudflared/status"+kurz, ""); m["broken"] != false {
+			t.Fatalf("%q ohne Vorwert: %+v", kurz, m)
+		}
+		c.f.mu.Lock()
+		delete(c.f.err, showKey)
+		c.f.mu.Unlock()
+		c.tunnel("2026.11.2", "0", 503)
+		c.fresh()
+		if _, m := c.do("GET", "/v1/cloudflared/status"+kurz, ""); m["broken"] != true {
+			t.Fatalf("%q ohne Verbindung: %+v", kurz, m)
+		}
+		c.f.mu.Lock()
+		c.f.err[showKey] = errors.New("Zeitlimit")
+		c.f.mu.Unlock()
+		c.fresh()
+		if _, m := c.do("GET", "/v1/cloudflared/status"+kurz, ""); m["broken"] != true {
+			t.Fatalf("%q letzter Wert: %+v", kurz, m)
+		}
 	}
 }
