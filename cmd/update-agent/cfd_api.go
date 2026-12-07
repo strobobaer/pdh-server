@@ -374,7 +374,14 @@ func (a *updateAgent) cfdAbortHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.abortCfdJob(cfdCleanBy(body.By)); err != nil {
-		cfdRefuse(w, http.StatusBadRequest, err.Error())
+		reason := ""
+		switch {
+		case errors.Is(err, errCfdNoJob):
+			reason = "kein_auftrag"
+		case errors.Is(err, errCfdAbortLate):
+			reason = "zu_spaet"
+		}
+		writeUpdateJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error(), "reason": reason})
 		return
 	}
 	j, _ := a.cfdSnapshot()

@@ -61,6 +61,11 @@ const (
 	cfdHAMsg          = "pdh-ha antwortet nicht – bitte später erneut"
 )
 
+var (
+	errCfdNoJob     = errors.New("Kein cloudflared-Auftrag aktiv")
+	errCfdAbortLate = errors.New(cfdAbortLate)
+)
+
 // cfdLockedStep: hält der Auftrag in diesem Schritt die gemeinsame Sperre?
 func cfdLockedStep(step string) bool { return step != cfdStepFetch }
 
@@ -589,10 +594,10 @@ func (a *updateAgent) abortCfdJob(by string) error {
 	switch {
 	case !j.open():
 		a.cfd.mu.Unlock()
-		return errors.New("Kein cloudflared-Auftrag aktiv")
+		return errCfdNoJob
 	case j.Step != cfdStepFetch:
 		a.cfd.mu.Unlock()
-		return errors.New(cfdAbortLate)
+		return errCfdAbortLate
 	case j.AbortedBy != "":
 		a.cfd.mu.Unlock()
 		return nil

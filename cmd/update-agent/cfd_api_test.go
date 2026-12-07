@@ -625,3 +625,17 @@ c.setReleases() // keine GitHub-Abfrage nötig: nur die Fakes laufen
 	}
 	cfdNothingCreated(t, c.a)
 }
+
+// Korrektur 1, K-c: der Abbruch nennt den Grund auch maschinenlesbar.
+func TestCfdAPIAbortReason(t *testing.T) {
+	c := newCfdAPI(t)
+	code, m := c.do("POST", "/v1/cloudflared/job/abort", `{"by":"admin"}`)
+	if code != 400 || m["reason"] != "kein_auftrag" || m["error"] == "" {
+		t.Fatalf("ohne Auftrag: %d %+v", code, m)
+	}
+	c.start("2026.12.0", false) // Schritt „einspielen“: Abbruch zu spät
+	code, m = c.do("POST", "/v1/cloudflared/job/abort", `{"by":"admin"}`)
+	if code != 400 || m["reason"] != "zu_spaet" || m["error"] != cfdAbortLate {
+		t.Fatalf("zu spät: %d %+v", code, m)
+	}
+}
