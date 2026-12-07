@@ -603,3 +603,23 @@ func TestCfdRestartLockLostBeforeRestartFailsQuietly(t *testing.T) {
 		t.Error("try-restart ohne Sperre")
 	}
 }
+
+// Prüfung Aufgabe 6, K1: ändert sich die installierte Version zwischen Start und Neustart, wird nicht neu gestartet.
+func TestCfdRestartInstalledVersionChanged(t *testing.T) {
+	s := restartSc(t)
+	if _, err := s.startKind(cfdKindRestart, true); err != nil {
+		t.Fatal(err)
+	}
+	s.setVersion("2026.12.5") // z. B. von unattended-upgrades
+	j := s.run(10, 6*time.Second)
+	_, st := s.a.cfdSnapshot()
+	if j.Outcome != cfdOutFailed || !strings.Contains(j.Result, "Version hat sich geändert") || len(st.Failed) != 0 {
+		t.Fatalf("%+v %+v", j, st.Failed)
+	}
+	if s.called("systemctl try-restart") != 0 || len(s.units()) != 0 {
+		t.Error("Neustart oder Rückfall trotz geänderter Version")
+	}
+	if s.a.lockHolder() != "" {
+		t.Error("Sperre gehalten")
+	}
+}

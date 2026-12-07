@@ -426,6 +426,12 @@ func (a *updateAgent) cfdRestartStep(ctx context.Context, j *cfdJob, persist fun
 		}
 		return
 	}
+	if !rollback && j.Kind == cfdKindRestart { // Wettlauf: die installierte Version hat sich seit dem Start geändert
+		if inst := a.cfdDetect(ctx); inst.Err != "" || inst.Version != j.To {
+			a.cfdFinish(j, cfdOutFailed, "Die installierte Version hat sich geändert – nichts neu gestartet, bitte erneut versuchen")
+			return
+		}
+	}
 	_ = persist()
 	rctx, cancel := context.WithTimeout(ctx, cfdRestartWait)
 	_, err := a.cfdExecT(rctx, cfdRestartWait, "systemctl", "try-restart", "cloudflared")
