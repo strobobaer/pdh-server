@@ -24,7 +24,7 @@ import (
 // ── Datensatz-Links ──────────────────────────────────────────
 
 type chatLinkType struct {
-	path, refType, table, titleExpr, label, icon string
+	path, refType, table, titleExpr, label, icon string // icon fest nur für Nicht-Vorgangsarten (Icon())
 }
 
 // In Nachrichten erkannte PDH-Pfade -> Datensatz-Karte (Titel wird beim
@@ -1109,4 +1109,12 @@ func (h *Handler) chatPost(ctx context.Context, convID, userID, body string) err
 		h.chat().send(members, chatEvent{Type: "message", Data: msgs[0]})
 	}
 	return nil
+}
+
+// Icon: Vorgangsarten zeigen ihr Symbol aus dem Register (recordIcon), die übrigen Karten das feste.
+func (t chatLinkType) Icon() string {
+	if _, ok := recordKindDefOf(t.refType); ok {
+		return recordIcon(t.refType)
+	}
+	return t.icon
 }

@@ -27,7 +27,7 @@ import (
 type infraHistoryModule struct {
 	Key   string
 	Label string
-	Icon  string
+	icon  string // fest nur für Module ohne Vorgangsart (Icon() nimmt sonst das Register)
 	Dot   string
 }
 
@@ -41,6 +41,14 @@ var infraHistoryModules = []infraHistoryModule{
 	{"action", "Maßnahmen", "ti-list-check", "d-blue"},
 	{"part", "Ersatzteile", "ti-package", "d-amber"},
 	{"comment", "Kommentare", "ti-message", "d-blue"},
+}
+
+// Icon: Vorgangsarten zeigen ihr Symbol aus dem Register (recordIcon), die übrigen Module das feste.
+func (m infraHistoryModule) Icon() string {
+	if _, ok := recordKindDefOf(m.Key); ok {
+		return recordIcon(m.Key)
+	}
+	return m.icon
 }
 
 func infraHistoryModuleByKey(key string) (infraHistoryModule, bool) {
@@ -709,7 +717,7 @@ func (h *Handler) loadInfraHistoryFor(ctx context.Context, r *http.Request, infr
 		}
 		e.AuthorID = authorID
 		if mod, ok := infraHistoryModuleByKey(e.Module); ok {
-			e.ModuleLabel, e.Icon, e.Dot = mod.Label, mod.Icon, mod.Dot
+			e.ModuleLabel, e.Icon, e.Dot = mod.Label, mod.Icon(), mod.Dot
 		}
 		e.Body = strings.TrimSpace(e.Body)
 		if status != "" {

@@ -890,13 +890,13 @@ func loadQuickActions(_ *Handler, ctx context.Context, _ string, _ WidgetInstanc
 		perm string
 	}{
 		{quickAction{"Neu anlegen", "ti-square-rounded-plus", "/assignments/new", "accent", "any"}, ""},
-		{quickAction{"Störung melden", "ti-alert-triangle", "/faults?create=fault", "red", "fault"}, "faults.view"},
-		{quickAction{"Ticket anlegen", "ti-ticket", "/tickets?create=ticket", "blue", "ticket"}, "tickets.view"},
-		{quickAction{"Idee einreichen", "ti-bulb", "/kvp?tab=ideas&create=1", "green", ""}, ""},
-		{quickAction{"Rüstzeit erfassen", "ti-arrows-exchange-2", "/setup/new", "amber", ""}, permSetupEdit},
+		{quickAction{"Störung melden", recordIcon("fault"), "/faults?create=fault", "red", "fault"}, "faults.view"},
+		{quickAction{"Ticket anlegen", recordIcon("ticket"), "/tickets?create=ticket", "blue", "ticket"}, "tickets.view"},
+		{quickAction{"Idee einreichen", recordIcon("kvp"), "/kvp?tab=ideas&create=1", "green", ""}, ""},
+		{quickAction{"Rüstzeit erfassen", recordIcon("setup"), "/setup/new", "amber", ""}, permSetupEdit},
 		{quickAction{"Zeit erfassen", "ti-clock-play", "/time", "green", ""}, ""},
 		{quickAction{"Ersatzteil suchen", "ti-package", "/inventory", "amber", ""}, "inventory.view"},
-		{quickAction{"Wartung", "ti-tool", "/maintenance", "amber", ""}, "maintenance.view"},
+		{quickAction{"Wartung", recordIcon("maintenance_task"), "/maintenance", "amber", ""}, "maintenance.view"},
 		{quickAction{"Chat", "ti-messages", "/chat", "blue", ""}, "chat.use"},
 		{quickAction{"Handbuch", "ti-book", "/help", "muted", ""}, ""},
 	}

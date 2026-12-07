@@ -110,7 +110,7 @@ func (h *Handler) brokerUnassigned(ctx context.Context, r *http.Request, userID 
 			continue
 		}
 		scope := h.scopeAllowedIDs(r, def.ref)
-		g := unassignedGroup{Kind: def.kind, Ref: def.ref, Label: def.label, Icon: def.icon, ListURL: def.list, CanAssign: flags[k] || admin}
+		g := unassignedGroup{Kind: def.kind, Ref: def.ref, Label: def.label, Icon: unassignedIcon(def.kind, def.icon), ListURL: def.list, CanAssign: flags[k] || admin}
 		if !g.CanAssign {
 			g.Brokers = strings.Join(h.chatNames(ctx, h.brokerIDs(ctx, def.ref)), ", ")
 		}
@@ -189,4 +189,13 @@ func (h *Handler) AssignmentNewPage(w http.ResponseWriter, r *http.Request) {
 		data.Back = b
 	}
 	h.render(w, "assignment_new", data)
+}
+
+// unassignedIcon: Symbol einer Art im Kopf der Zuweisung – das der Vorgangsart aus dem Register
+// (recordIcon), für andere Arten das feste.
+func unassignedIcon(kind, fixed string) string {
+	if _, ok := recordKindDefOf(kind); ok {
+		return recordIcon(kind)
+	}
+	return fixed
 }

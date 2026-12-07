@@ -36,7 +36,7 @@ func TestPrioritySymbolsDistinct(t *testing.T) {
 	}
 }
 
-var openedKindIconRe = regexp.MustCompile(`{ re: .*icon: '(ti-[a-z0-9-]+)'`)
+var openedKindRe = regexp.MustCompile(`{ re: .*kind: '([a-z_]+)'`)
 
 func TestRecordKindDefsComplete(t *testing.T) {
 	defs := map[string]recordKindDef{}
@@ -60,17 +60,13 @@ func TestRecordKindDefsComplete(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	icons := map[string]bool{}
-	for _, d := range recordKindDefs {
-		icons[recordIcon(d.Module)] = true
-	}
-	opened := openedKindIconRe.FindAllStringSubmatch(string(b), -1)
+	opened := openedKindRe.FindAllStringSubmatch(string(b), -1)
 	if len(opened) < 7 {
-		t.Fatalf("OPENED_KINDS: nur %d Symbole gefunden", len(opened))
+		t.Fatalf("OPENED_KINDS: nur %d Arten gefunden", len(opened))
 	}
 	for _, m := range opened {
-		if !icons[m[1]] {
-			t.Errorf("OPENED_KINDS: Symbol %s gehört zu keiner Art in recordKindDefs", m[1])
+		if _, ok := defs[m[1]]; !ok {
+			t.Errorf("OPENED_KINDS: Art %s steht nicht in recordKindDefs", m[1])
 		}
 	}
 	for _, d := range recordKindDefs {
