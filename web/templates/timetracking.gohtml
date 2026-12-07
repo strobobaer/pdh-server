@@ -193,8 +193,8 @@
 </div>
 
 <!-- ── Start Modal ── -->
-<div id="start-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+<div id="start-modal" class="te-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
+  <div class="te-modal-box" style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
     <div style="font-size:15px;font-weight:600;margin-bottom:4px">Zeit starten</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Aufgabe auswählen</div>
     <form id="start-form">
@@ -228,7 +228,7 @@
       <div id="start-cc-grp">{{template "infra-tree-picker" (dict "TargetID" "start-infra-id" "SelectedLabelID" "start-infra-selected" "Label" "Kostenstelle (optional)")}}</div>
       <div id="start-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:12px"></div>
       {{template "icon-button-toolbar" (dict
-        "Class" "end"
+        "Class" "end te-modal-bar"
         "Label" "Formularaktionen"
         "Style" "width:100%;justify-content:flex-end"
         "Items" (list
@@ -241,8 +241,8 @@
 </div>
 
 <!-- ── Manuell Modal ── -->
-<div id="manual-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+<div id="manual-modal" class="te-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
+  <div class="te-modal-box" style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
     <div style="font-size:15px;font-weight:600;margin-bottom:4px">Manuell erfassen</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:18px">Zurückliegende Zeit eintragen</div>
     <form id="manual-form">
@@ -281,7 +281,7 @@
       <div id="manual-duration" style="font-size:12px;text-align:right;margin-top:-8px;margin-bottom:12px"></div>
       <div id="manual-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:12px"></div>
       {{template "icon-button-toolbar" (dict
-        "Class" "end"
+        "Class" "end te-modal-bar"
         "Label" "Formularaktionen"
         "Style" "width:100%;justify-content:flex-end"
         "Items" (list
@@ -293,8 +293,8 @@
   </div>
 </div>
 <!-- ── Bearbeiten Modal ── -->
-<div id="edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
-  <div style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+<div id="edit-modal" class="te-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:200;align-items:center;justify-content:center">
+  <div class="te-modal-box" style="background:var(--bg2);border:1px solid var(--border);border-radius:14px;padding:24px;width:100%;max-width:460px;margin:20px;box-shadow:0 20px 60px rgba(0,0,0,.4)">
     <div style="font-size:15px;font-weight:600;margin-bottom:18px">Eintrag bearbeiten</div>
     <form id="edit-form">
       <input type="hidden" id="edit-id">
@@ -321,7 +321,7 @@
         <textarea id="edit-reason" class="form-input" rows="2" maxlength="1000"></textarea>
       </div>
       <div id="edit-error" style="display:none;color:var(--red);font-size:12px;padding:8px;background:rgba(239,68,68,.1);border-radius:6px;margin-bottom:12px"></div>
-      <div style="display:flex;gap:8px;justify-content:flex-end">
+      <div class="te-modal-bar" style="display:flex;gap:8px;justify-content:flex-end">
         <button type="button" class="btn" onclick="closeEditEntry()">Abbrechen</button>
         <button type="submit" class="btn btn-primary"><i class="ti ti-device-floppy"></i> Speichern</button>
       </div>

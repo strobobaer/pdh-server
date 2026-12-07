@@ -55,3 +55,32 @@ for(const k of ['clock-hour','clock-minute','clock-second']) if(/NaN/.test(els[k
 		t.Fatalf("Timer: %v\n%s", err, b)
 	}
 }
+
+// Die Fenster der Seite Zeitbuchungen (Starten, Manuell, Bearbeiten) sind nie höher als der
+// sichtbare Bereich: Inhalt rollt, die Knopfzeile bleibt unten sichtbar (390 px, Handy).
+func TestTimeModalsFitScreen(t *testing.T) {
+	tpl, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "timetracking.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"start-modal", "manual-modal", "edit-modal"} {
+		i := strings.Index(string(tpl), `<div id="`+id+`"`)
+		if i < 0 {
+			t.Fatalf("%s fehlt", id)
+		}
+		head := string(tpl)[i : i+400]
+		if !strings.Contains(head, `class="te-modal"`) || !strings.Contains(head, `class="te-modal-box"`) {
+			t.Errorf("%s ohne Bausteinklassen te-modal/te-modal-box", id)
+		}
+	}
+	css, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "pdh.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(css)
+	for _, want := range []string{".te-modal-box{", "100dvh", "overflow-y:auto", ".te-modal-bar{", "position:sticky"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("pdh.css ohne %q", want)
+		}
+	}
+}
