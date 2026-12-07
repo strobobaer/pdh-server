@@ -395,7 +395,7 @@
   function openedStore(list) { var k = openedKey(); if (k) try { localStorage.setItem(k, JSON.stringify(list.slice(0, OPENED_MAX))); } catch (e) {} }
   // Symbol und Bezeichnung je Art kommen aus dem Register (PDH_BOOT.kinds, record_symbols.go) – kein Ton (F6)
   function openedKindInfo(kind) {
-    var k = ((window.PDH_BOOT || {}).kinds || {})[kind   function openedKind(path) {  function openedKind(path) { kind.kind] || {};
+    var k = ((window.PDH_BOOT || {}).kinds || {})[kind && kind.kind] || {};
     return { icon: k.icon || 'ti-file', label: k.label || '' };
   }
   function openedKind(path) { for (var i = 0; i < OPENED_KINDS.length; i++) if (OPENED_KINDS[i].re.test(path)) return OPENED_KINDS[i]; return null; }

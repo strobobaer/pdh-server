@@ -1,6 +1,9 @@
 package web
 
 import (
+	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -69,37 +72,6 @@ func TestInfraRecordsKindSymbol(t *testing.T) {
 	}
 }
 
-// TestOpenedKindsFromBoot: „Geöffnet“ kennt keine eigenen Symbolnamen mehr – Symbol und
-// Bezeichnung je Art kommen aus PDH_BOOT.kinds (Register, recordKindDefs).
-func TestOpenedKindsFromBoot(t *testing.T) {
-	js := baseWithUI(t)
-	i := strings.Index(js, "OPENED_KINDS = [")
-	if i < 0 {
-		t.Fatal("OPENED_KINDS fehlt")
-	}
-	block := js[i : i+strings.Index(js[i:], "];")]
-	if strings.Contains(block, "ti-") || strings.Contains(block, "icon:") || strings.Contains(block, "label:") {
-		t.Errorf("OPENED_KINDS enthält noch Symbolnamen oder Bezeichnungen: %s", block)
-	}
-	if !strings.Contains(js, "PDH_BOOT.kinds") && !strings.Contains(js, "PDH_BOOT || {}).kinds") {
-		t.Error("das Skript liest PDH_BOOT.kinds nicht")
-	}
-	frame := readTemplate(t, "widgets/frame_shared.gohtml")
-	if !strings.Contains(frame, `"kinds"`) {
-		t.Error("pdh-boot enthält kinds nicht")
-	}
-	got := kindsBoot()
-	if len(got) != len(recordKindDefs) {
-		t.Fatalf("kinds: %d Einträge, erwartet %d", len(got), len(recordKindDefs))
-	}
-	for _, d := range recordKindDefs {
-		k, ok := got[d.Module]
-		if !ok || k["icon"] != recordIcon(d.Module) || k["label"] == "" {
-			t.Errorf("kinds[%s] = %v", d.Module, k)
-		}
-	}
-}
-
 // TestTimeListKindSymbol: im neuen Rahmen steht vor dem Vorgangstitel das Art-Symbol
 // gedämpft; Buchungen ohne Vorgang haben keines; klassisch ist die Zeile unverändert.
 func TestTimeListKindSymbol(t *testing.T) {
@@ -138,5 +110,77 @@ func TestTimeListKindSymbol(t *testing.T) {
 	}
 	if got := timeKindModule("production", "plant"); got != "" {
 		t.Errorf("Ziel ohne Vorgang hat keine Art: %q", got)
+	}
+}
+
+// TestOpenedKindsFromBoot: „Geöffnet“ nimmt Symbol und Bezeichnung je Art aus PDH_BOOT.kinds
+// (Register) – das Skript läuft in Node mit einer Attrappe des DOM. Ein Eintrag mit bekannter
+// Adresse zeigt das Symbol der Art; fehlt die Art im Datenblock, bleibt der Eintrag mit dem
+// neutralen ti-file sichtbar; eine fremde Adresse zeigt „Geöffnet“ nie (Sicherheitsfilter).
+func TestOpenedKindsFromBoot(t *testing.T) {
+	js := uiFile(t, "pdh-frame.js")
+	if strings.Contains(js, "icon: 'ti-") {
+		t.Error("pdh-frame.js enthält noch feste Art-Symbole")
+	}
+	frame := readTemplate(t, "widgets/frame_shared.gohtml")
+	if !strings.Contains(frame, `"kinds" kindsBoot`) {
+		t.Error("pdh-boot enthält kinds nicht")
+	}
+	got := kindsBoot()
+	if len(got) != len(recordKindDefs) {
+		t.Fatalf("kinds: %d Einträge, erwartet %d", len(got), len(recordKindDefs))
+	}
+	for _, d := range recordKindDefs {
+		if k, ok := got[d.Module]; !ok || k["icon"] != recordIcon(d.Module) || k["label"] == "" {
+			t.Errorf("kinds[%s] = %v", d.Module, k)
+		}
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht vorhanden")
+	}
+	i := strings.Index(js, "var OPENED_KINDS = [")
+	if i < 0 {
+		t.Fatal("OPENED_KINDS fehlt")
+	}
+	kinds := js[i : i+strings.Index(js[i:], "];")+2]
+	script := kinds + "\n" + jsFunc(t, js, "openedKey") + jsFunc(t, js, "openedLoad") + jsFunc(t, js, "openedKindInfo") +
+		jsFunc(t, js, "openedKind") + jsFunc(t, js, "openedRender") + `
+const id = '0123abcd-0123-0123-0123-0123456789ab';
+const mk = tag => ({ tag, kids: [], dataset: {}, attrs: {}, set innerHTML(v) { this.html = v; }, setAttribute(k, v) { this.attrs[k] = v; },
+  appendChild(n) { this.kids.push(n); return n; } });
+global.document = { createElement: mk, createTextNode: s => ({ text: s }) };
+const T = s => s, $ = (s, r) => r.menu;
+function render(boot, list) {
+  global.window = { PDH_BOOT: Object.assign({ userKey: 'u1' }, boot) };
+  global.localStorage = { getItem: () => JSON.stringify(list) };
+  const dd = { menu: mk('div') };
+  dd.menu.textContent = '';
+  openedRender(dd);
+  return dd.menu.kids.filter(r => r.className === 'opened-row').map(r => { const a = r.kids[0]; return a.href + ' ' + a.kids[0].className + ' ' + a.title; });
+}
+const out = [];
+const boot = { kinds: { ticket: { icon: 'ti-test-ticket', label: 'Ticket' }, fault: { icon: 'ti-test-fault', label: 'Störung' } } };
+out.push(render(boot, [{ h: '/tickets/' + id, t: 'A' }, { h: '/faults/' + id, t: 'B' }]).join('|'));
+out.push(render({ kinds: {} }, [{ h: '/tickets/' + id, t: 'Alt' }]).join('|'));
+out.push(render({}, [{ h: '/tickets/' + id, t: 'Ohne' }, { h: 'https://fremd.example/x', t: 'Fremd' }, { t: 'kaputt' }]).join('|'));
+console.log(out.join('\n'));
+`
+	f := filepath.Join(t.TempDir(), "opened.js")
+	if err := os.WriteFile(f, []byte(script), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, err := exec.Command(node, f).CombinedOutput()
+	if err != nil {
+		t.Fatalf("node: %v\n%s", err, b)
+	}
+	id := "0123abcd-0123-0123-0123-0123456789ab"
+	want := strings.Join([]string{
+		"/tickets/" + id + " ti ti-test-ticket Ticket: A|/faults/" + id + " ti ti-test-fault Störung: B",
+		"/tickets/" + id + " ti ti-file : Alt",
+		"/tickets/" + id + " ti ti-file : Ohne",
+	}, "\n")
+	if got := strings.TrimSpace(string(b)); got != want {
+		t.Errorf("Geöffnet:\n%s\nerwartet:\n%s", got, want)
 	}
 }
