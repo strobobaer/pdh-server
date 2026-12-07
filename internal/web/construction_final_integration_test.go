@@ -340,6 +340,53 @@ func TestConstructionFinalMaintNotify(t *testing.T) {
 	}
 }
 
+// W5: Der Outlook-Abgleich exportiert zugewiesene Vorgänge an Anlagen im Bau nur, wenn die Person sie
+// sehen darf.
+func TestConstructionFinalCalendarExport(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem5", "viewer", false)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	mark := "FinalW5 " + e.sfx
+	insert := func(uid string) {
+		e.exec(`INSERT INTO tasks (title, status, infrastructure_id, created_by, due_date) VALUES ($1, 'open', $2::uuid, $3::uuid, now() + interval '2 days')`, mark+" T", e.presse, e.creator)
+		tid := e.id(`SELECT id::text FROM tasks WHERE title = $1 ORDER BY created_at DESC LIMIT 1`, mark+" T")
+		e.exec(`INSERT INTO task_assignees (task_id, user_id) VALUES ($1::uuid, $2::uuid)`, tid, uid)
+		e.exec(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by, assigned_to) VALUES ($1, $2::uuid, 'low', 'open', now() + interval '2 days', $3::uuid, $4::uuid)`, mark+" M", e.presse, e.creator, uid)
+		e.exec(`INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id, due_date, assigned_to) VALUES ($1, '', 'medium', 'open', $2::uuid, $3::uuid, now() + interval '2 days', $4::uuid)`, mark+" K", e.creator, e.presse, uid)
+		e.exec(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by, due_date, assigned_to) VALUES ($1, '', 'low', 'detected', $2::uuid, $3::uuid, now() + interval '2 days', $4::uuid)`, mark+" S", e.presse, e.creator, uid)
+	}
+	insert(out)
+	insert(mem)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM task_assignees WHERE task_id IN (SELECT id FROM tasks WHERE title LIKE $1)`, mark+"%")
+		_, _ = e.pool.Exec(bg, `DELETE FROM tasks WHERE title LIKE $1`, mark+"%")
+		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE title LIKE $1`, mark+"%")
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE title LIKE $1`, mark+"%")
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE title LIKE $1`, mark+"%")
+	})
+	prefs := microsoftCalendarPreferences{Tasks: true, Maintenance: true, TicketsFaults: true}
+	count := func(uid string) int {
+		src, err := h.microsoftCalendarSources(e.ctx, uid, prefs)
+		e.must(err)
+		n := 0
+		for _, s := range src {
+			if strings.Contains(s.Title, mark) {
+				n++
+			}
+		}
+		return n
+	}
+	if n := count(out); n != 0 {
+		t.Errorf("Nicht-Mitglied: %d Vorgänge im Bau exportiert (erwartet 0)", n)
+	}
+	if n := count(mem); n != 4 {
+		t.Errorf("Mitglied: %d Vorgänge im Bau exportiert (erwartet 4)", n)
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {

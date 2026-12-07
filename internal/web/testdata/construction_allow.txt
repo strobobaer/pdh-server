@@ -15,7 +15,6 @@
 
 
 # Aufgabe 11: Benachrichtigungen nur an Mitglieder
-microsoft_calendar.go	Aufgabe 11	Outlook-Abgleich exportiert zugewiesene Vorgänge (Titel, Anlage) – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
 broker.go	Aufgabe 11	Empfänger der Broker-Meldung zu einer neuen Aufgabe
 maintenance_notify.go	Aufgabe 11	Empfänger und Titel der Wartungs-Erinnerung
 maintenance_protocol.go	Aufgabe 11	Empfänger und Inhalt des Wartungsprotokolls per Mail – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
