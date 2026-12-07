@@ -2440,6 +2440,8 @@
  "Zur Anmeldung": "Girişe git",
  "Live-Anzeige nach Neuladen wieder aktiv": "Canlı görünüm yeniden yüklendikten sonra tekrar etkin",
  "PDH nicht erreichbar – gesperrt": "PDH'ye ulaşılamıyor – kilitli",
+ "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.": "Bu oturum için ekran koruyucu kullanılamıyor. Lütfen yeniden oturum açın.",
+ "Neu anmelden": "Yeniden oturum aç",
  "Dienste und Bereitschaft": "Görevler ve nöbet",
  "+%d weitere": "+%d tane daha",
  "Seite %d von %d": "Sayfa %d / %d"

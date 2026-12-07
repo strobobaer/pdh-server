@@ -2440,6 +2440,8 @@
  "Zur Anmeldung": "Go to sign-in",
  "Live-Anzeige nach Neuladen wieder aktiv": "Live view active again after reloading",
  "PDH nicht erreichbar – gesperrt": "PDH not reachable – locked",
+ "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.": "For this sign-in no screen saver is possible. Please sign in again.",
+ "Neu anmelden": "Sign in again",
  "Dienste und Bereitschaft": "Duties and on-call",
  "+%d weitere": "+%d more",
  "Seite %d von %d": "Page %d of %d"

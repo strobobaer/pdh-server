@@ -213,7 +213,9 @@
   var deciding = false, myQ = '', answers = [];
   // Start gescheitert (Netz, 5xx, Frist): Zahl in Folge und Zeit des ersten Fehlers. Drei in Folge oder 60 s → die
   // Ebene lokal (ohne Server), weiter versuchen. localLock: lokale Ebene liegt; localGesperrt: Entscheidung dazu.
-  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true, localAt = 0, lockSeq = 0;
+  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true, localMono = null, lockSeq = 0;
+  // starting: Eine Startanfrage dieses Fensters läuft – es läuft nie mehr als eine.
+  var starting = false;
   var FETCH_MS = 15000;
   var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false, titleBack = '';
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
@@ -424,8 +426,12 @@
     }
     active = true;
     lockSeq++; // jede Sperre hat ihre Nummer: verspätete Prüfungen früherer Sperren lösen nichts
-    deciding = false;
-    myQ = '';
+    if (!starting) {
+      // Läuft noch eine Startanfrage dieses Fensters, bleibt `deciding` bis zu ihrem Ende (sonst startet der Fristpfad
+      // der lokalen Ebene sofort einen zweiten Start).
+      deciding = false;
+      myQ = '';
+    }
     for (var i = 0; i < streams.length; i++) {
       var es = streams[i];
       if (es.readyState !== 2) {
@@ -468,7 +474,7 @@
     if (local) {
       localLock = true;
       localGesperrt = gesperrt;
-      localAt = Date.now();
+      localMono = mono(); // Beginn der lokalen Sperre auf der gleichmäßigen Uhr (nie Date.now: die Systemuhr kann springen)
       layer = document.createElement('div');
       layer.className = 'pdh-saver-layer pdh-saver-local';
       layer.tabIndex = -1;
@@ -499,6 +505,7 @@
 
   // Lokale Ebene → Ebene des Servers (Start gelungen bzw. 401): Seite bleibt inert, Titel und Druck wie gehabt.
   function serverLayer(gesperrt) {
+    lockSeq++; // jeder Wechsel der Ebene ist eine neue Sperrnummer: Prüfungen der lokalen Ebene lösen diese nie
     localLock = false;
     resetFails();
     if (layer && layer.parentNode) { layer.parentNode.removeChild(layer); }
@@ -513,6 +520,7 @@
     layer = null;
     frame = null;
     localLock = false;
+    lockSeq++;
     for (var i = 0; i < inerted.length; i++) { inerted[i].inert = false; }
     inerted = [];
     for (var h = 0; h < hidden.length; h++) { hidden[h][0].style.visibility = hidden[h][1]; }
@@ -635,13 +643,15 @@
   }
 
   function start(gesperrt, since) {
-    var failed = function () { fail(gesperrt, since); };
+    var failed = function () { starting = false; fail(gesperrt, since); };
+    starting = true;
     if (!tryFirst) { tryFirst = Date.now(); }
     tryGesperrt = gesperrt;
     timedFetch('/schoner/start', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store', pdhQuiet: true,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gesperrt: gesperrt })
     }, true).then(function (r) {
+      starting = false;
       deciding = false; // in jedem Ausgang: auch wenn show() nichts mehr tut (schon aktiv)
       myQ = '';
       if (r.status === 200) {
@@ -663,11 +673,35 @@
         // Kein Schoner für diese Anmeldung (403) oder inzwischen ausgeschaltet (409): Der Auto-Logout von
         // pdh-app.js ist auf dieser Seite aus – deshalb hier wie er nach seiner Wartezeit abmelden.
         stopped = true;
+        if (localLock) { giveUp(); }
         legacyLogout();
       } else {
         failed();
       }
     }, failed);
+  }
+
+  // Die lokale Ebene hört auf, Starts zu versuchen (403/409): Ausweg „Neu anmelden“ (über /logout zur Anmeldung) und die
+  // Führung geben wir ab – ein anderes Fenster kann den Server weiter fragen und die Ebene des Servers zeigen.
+  function giveUp() {
+    send({ t: 'weg', id: myId });
+    if (!layer || !layer.appendChild) {
+      return;
+    }
+    var msg = document.createElement('p');
+    msg.textContent = T('Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.');
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn btn-primary';
+    btn.textContent = T('Neu anmelden');
+    btn.addEventListener('click', function () {
+      leaving = true;
+      window.onbeforeunload = null;
+      window.location.assign('/logout');
+    });
+    layer.appendChild(msg);
+    layer.appendChild(btn);
+    try { btn.focus(); } catch (e) { /* ohne Fokus */ }
   }
 
   // Ersatz für den Auto-Logout (pdh-boot idleMinutes), wenn der Schoner nicht starten darf: abmelden nach der
@@ -700,9 +734,13 @@
   // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt). Die Antwort
   // nennt den Schlüssel der angemeldeten Person (wie userKey in pdh-boot): s = 'ok' nur für dieselbe Person,
   // 'andere' für eine andere, sonst 'nein' (keine Sitzung, Fehler, Antwort ohne Person). fresh: die Sitzung wurde
-  // nach dem Beginn der lokalen Sperre ausgestellt (Beginn der Sitzung und Serverzeit aus der Antwort) – nur dann
-  // ist neu angemeldet bzw. entsperrt worden und nicht bloß die alte Sitzung noch gültig.
+  // in Serverzeit nach dem Beginn der lokalen Sperre ausgestellt – nur dann ist neu angemeldet bzw. entsperrt worden
+  // und nicht bloß die alte Sitzung noch gültig. Der Sperrbeginn in Serverzeit ist die Serverzeit der Antwort minus
+  // die gleichmäßige Zeit zwischen Sperrbeginn und dem Absenden der Probe (nie die Systemuhr des Geräts, nie die
+  // Ankunft der Antwort: eine verspätete Antwort macht eine alte Sitzung nicht frisch). Streng größer, ohne Zuschlag:
+  // die gleiche Sekunde zählt als nicht frisch – dann entsperrt die Person noch einmal.
   function sessionCheck() {
+    var sentMono = mono();
     return timedFetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true }, true)
       .then(function (r) {
         if (r.status !== 200 || r.redirected) {
@@ -714,7 +752,8 @@
           return { s: 'nein', fresh: false };
         }
         var since = Number(d.since), serverNow = Number(d.now);
-        var fresh = since > 0 && serverNow > 0 && since * 1000 - (serverNow - Date.now()) + 1000 > localAt;
+        var fresh = since > 0 && serverNow > 0 && localMono !== null &&
+          since > Math.floor((serverNow - (sentMono - localMono)) / 1000);
         return { s: who === boot.userKey ? 'ok' : 'andere', fresh: fresh };
       }).then(null, function () { return { s: 'nein', fresh: false }; });
   }
@@ -774,8 +813,8 @@
     if (localLock) {
       // Lokale Ebene: weiter melden (Anführer bleibt bekannt) und im Abstand 5–60 s erneut starten – nur das
       // Fenster mit der kleinsten Kennung; fällt es aus, nach einer Minute das nächste.
-      if (now - lastSent >= 5000) { beat(now); }
-      if (!stopped && !deciding && now >= retryAt && saverLeader(livePeers(now), myId)) {
+      if (!stopped && now - lastSent >= 5000) { beat(now); }
+      if (!stopped && !deciding && !starting && now >= retryAt && saverLeader(livePeers(now), myId)) {
         deciding = true;
         start(localGesperrt);
       }
@@ -795,7 +834,7 @@
       goLocal(tryGesperrt);
       return;
     }
-    if (deciding || now < retryAt || now - lastActive < idleMs || now - frageSeen < 10000) {
+    if (deciding || starting || now < retryAt || now - lastActive < idleMs || now - frageSeen < 10000) {
       return;
     }
     // Fällt der Anführer aus (geschlossen, eingefroren), entscheidet nach einer Minute ein anderes Fenster.

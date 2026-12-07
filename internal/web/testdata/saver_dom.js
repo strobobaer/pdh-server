@@ -27,6 +27,8 @@ function el(tag, w) {
     appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
     removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; return c; },
     setAttribute(k, v) { this['attr:' + k] = v; }, textContent: '',
+    addEventListener(t, f) { this.ls = this.ls || {}; this.ls[t] = f; },
+    click() { if (this.ls && this.ls.click) this.ls.click({}); },
     focus() { w.doc.activeElement = this; },
   };
 }
@@ -117,9 +119,15 @@ function open(name, o) {
     }
     return Promise.resolve({ status, ok: status < 400, redirected, json: async () => { if (json === null) throw new Error('HTML'); return json; } });
   };
-  // o.holdSession: Antworten der Probe der Sitzung werden zurückgehalten, bis w.release() sie nacheinander freigibt
-  const fetch = (url, opt) => (url === '/api/admin-tools/active' && o.holdSession
-    ? new Promise(res => { w.held.push(() => res(fetchNow(url, opt))); }) : fetchNow(url, opt));
+  // o.holdSession: Antworten der Probe der Sitzung (zum Zeitpunkt der Anfrage erzeugt, Serverzeit inbegriffen) werden
+  // zurückgehalten, bis w.release() sie nacheinander freigibt
+  const fetch = (url, opt) => {
+    if (url === '/api/admin-tools/active' && o.holdSession) {
+      const p = fetchNow(url, opt);
+      return new Promise(res => { w.held.push(() => res(p)); });
+    }
+    return fetchNow(url, opt);
+  };
   function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; }
   wins.push(w);
   new Function('window', 'document', 'location', 'fetch', 'BroadcastChannel', 'CustomEvent', 'Date', script)(
@@ -635,7 +643,7 @@ const cases = {
       b = open('B', { start: 503, userKey: 'p2', sessionUser: () => who }), c = open('C', { start: 503, userKey: 'p2', sessionUser: () => who });
     a.type(field(), 'x');
     await until(a, 130000, () => a.local());
-    await step(300);
+    await step(2000); // eine neue Anmeldung kommt nie in derselben Sekunde wie die Sperre
     eq('alle lokal', a.local() + '/' + b.local() + '/' + c.local(), 'true/true/true');
     c.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
     await step(500);
@@ -661,6 +669,64 @@ const cases = {
     await a.release(); // die verspätete zweite Prüfung gehört zur früheren Sperre
     await step(300);
     eq('neue Sperre bleibt', !!a.layer() && a.main.inert, true);
+  },
+  // J3: Je Fenster läuft höchstens ein Start – auch die Meldung eines anderen Fensters (lokal) startet keinen zweiten
+  'offener Start, dann Meldung "lokal" eines anderen Fensters: kein zweiter Start': async () => {
+    const a = open('A', { start: 'hang' }), b = open('B');
+    await until(a, 70000);
+    eq('ein Start offen', a.starts().length, 1);
+    b.chans[0].postMessage({ t: 'lokal', gesperrt: true });
+    await step(8000);
+    eq('lokale Ebene', a.local(), true);
+    eq('kein zweiter Start, solange der erste offen ist', a.starts().length, 1);
+  },
+  // J4: Stoppt die lokale Ebene die Startversuche (403/409), bietet sie "Neu anmelden" an und gibt die Führung ab
+  'lokale Ebene, dann 403: Knopf Neu anmelden, andere Fenster führen weiter': async () => {
+    let status = 503;
+    const a = open('A', { start: () => status }), b = open('B');
+    await until(a, 130000, () => a.local() && b.local());
+    status = 403;
+    await until(a, 90000, () => a.layer() && a.layer().children.some(c => c.tagName === 'BUTTON'));
+    const btn = a.layer().children.find(c => c.tagName === 'BUTTON');
+    eq('Knopf', btn && btn.textContent, 'Neu anmelden');
+    eq('Satz', a.layer().children.some(c => c.tagName === 'P' && /Bitte neu anmelden/.test(c.textContent)), true);
+    if (btn) btn.click();
+    eq('Anmeldung über Abmelden', a.assigned, '/logout');
+    const n = a.starts().length;
+    await step(120000);
+    eq('A startet nicht mehr', a.starts().length, n);
+    eq('B übernimmt die Führung', b.starts().length >= 1, true);
+    eq('A wechselt auf die Ebene des Servers, wenn B durchkommt', a.layer() && a.layer().children[0].src, '/schoner?ebene=1');
+  },
+  // J5: Frisch ist eine Sitzung nur, wenn sie in Serverzeit nach dem Sperrbeginn ausgestellt wurde – auch bei verspäteter Probe
+  'lokale Ebene und ende/entsperrt: Sitzung 5 s vor der Sperre, verspätete Probe: bleibt gesperrt': async () => {
+    let since = 0;
+    const a = open('A', { start: 503, holdSession: true, sessionSince: () => since }), b = open('B', { start: 503 });
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local());
+    since = Math.floor(clock / 1000) - 5;
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(300);
+    eq('Probe unterwegs', a.held.length, 1);
+    await step(10000);
+    await a.release();
+    await step(300);
+    eq('bleibt gesperrt', a.local() && a.main.inert, true);
+  },
+  // J6: Jeder Wechsel der Ebene ist eine neue Sperrnummer – eine Prüfung der lokalen Ebene löst die Ebene des Servers nie
+  'verspätete Prüfung der lokalen Ebene löst die Ebene des Servers nicht': async () => {
+    const a = open('A', { start: 503, holdSession: true }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 130000, () => a.local());
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(300);
+    eq('Probe unterwegs', a.held.length, 1);
+    b.chans[0].postMessage({ t: 'start', gesperrt: true });
+    await step(300);
+    eq('Ebene des Servers', a.layer() && a.layer().children[0].src, '/schoner?ebene=1');
+    await a.release();
+    await step(300);
+    eq('bleibt gesperrt', !!a.layer() && a.main.inert, true);
   },
   'ende/anmeldung: gesperrte Fenster verwerfen': async () => {
     const a = open('A'), b = open('B');

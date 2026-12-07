@@ -2440,6 +2440,8 @@
  "Zur Anmeldung": "Кон најавата",
  "Live-Anzeige nach Neuladen wieder aktiv": "Приказот во живо повторно е активен по повторно вчитување",
  "PDH nicht erreichbar – gesperrt": "PDH не е достапен – заклучено",
+ "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.": "За оваа најава не е возможен заштитник на екранот. Најавете се повторно.",
+ "Neu anmelden": "Најави се повторно",
  "Dienste und Bereitschaft": "Дежурства и подготвеност",
  "+%d weitere": "+%d уште",
  "Seite %d von %d": "Страница %d од %d"

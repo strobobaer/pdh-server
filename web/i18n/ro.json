@@ -2440,6 +2440,8 @@
  "Zur Anmeldung": "Spre autentificare",
  "Live-Anzeige nach Neuladen wieder aktiv": "Afișarea live este din nou activă după reîncărcare",
  "PDH nicht erreichbar – gesperrt": "PDH nu este accesibil – blocat",
+ "Für diese Anmeldung ist kein Bildschirmschoner möglich. Bitte neu anmelden.": "Pentru această autentificare nu este posibil un economizor de ecran. Autentifică-te din nou.",
+ "Neu anmelden": "Autentifică-te din nou",
  "Dienste und Bereitschaft": "Servicii și permanență",
  "+%d weitere": "+%d în plus",
  "Seite %d von %d": "Pagina %d din %d"
