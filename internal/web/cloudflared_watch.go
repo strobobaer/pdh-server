@@ -197,6 +197,7 @@ const (
 
 func (h *Handler) cfdSend(ctx context.Context, body string) {
 	ids := h.cfdRecipients(ctx)
+	body = cfdWebRedact(body) // nie ein Token in der Nachricht
 	if h.cfdNotify != nil {
 		h.cfdNotify(ctx, ids, body)
 		return
@@ -204,7 +205,8 @@ func (h *Handler) cfdSend(ctx context.Context, body string) {
 	h.systemNotify(ctx, ids, body)
 }
 
-// cfdRecipients: alle Administratoren und alle mit dem Recht „Cloudflare verwalten“ überall.
+// cfdRecipients: Administratoren und alle mit dem Recht „Cloudflare verwalten“, aber nur wer die Karte auch
+// öffnen kann: das Recht überall und den Zugang zu den Server-Einstellungen (wie canServerConfig).
 func (h *Handler) cfdRecipients(ctx context.Context) []string {
 	var ids []string
 	if h.cfdAdminIDs != nil {
@@ -221,8 +223,29 @@ func (h *Handler) cfdRecipients(ctx context.Context) []string {
 			return h.usersWithPerm(ctx, permCloudflare, "") // höchstens 200
 		}
 	}
-	ids = append(ids, h.cfdFilterEverywhere(ctx, cand(ctx))...)
-	return uniqueStrings(ids)
+	ids = append(ids, cand(ctx)...)
+	var out []string
+	for _, id := range h.cfdFilterEverywhere(ctx, uniqueStrings(ids)) {
+		if h.cfdMayOpenServerConfig(ctx, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// cfdMayOpenServerConfig: wie canServerConfig, aber für eine Person ohne Anfrage.
+func (h *Handler) cfdMayOpenServerConfig(ctx context.Context, id string) bool {
+	if h.cfdServerCfg != nil {
+		return h.cfdServerCfg(ctx, id)
+	}
+	if h.rbac == nil || h.db == nil {
+		return false
+	}
+	u, err := h.userByID(ctx, id)
+	if err != nil || u == nil {
+		return false // im Zweifel nicht aufnehmen
+	}
+	return u.Role == users.RoleAdmin && h.rbac.HasPermissionForUser(u.ID, string(u.Role), "system.server_config")
 }
 
 // cfdFilterEverywhere: nur wer das Recht überall hat, nicht nur in einer Abteilung.

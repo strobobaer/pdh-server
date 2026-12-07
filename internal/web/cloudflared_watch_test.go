@@ -52,7 +52,8 @@ func cfdWatchHandler(t *testing.T, over map[string]any) (*Handler, *mwAgent, *cf
 	h.cfdNotify = n.fn
 	h.cfdAdminIDs = func(context.Context) []string { return []string{"A"} }
 	h.cfdCandidates = func(context.Context) []string { return nil }
-	h.cfdScopeAll = func(context.Context, string) bool { return false }
+	h.cfdScopeAll = func(_ context.Context, id string) bool { return id == "A" }
+	h.cfdServerCfg = func(context.Context, string) bool { return true }
 	return h, a, n
 }
 
@@ -159,6 +160,7 @@ func TestCloudflaredWatchRecipientsEverywhere(t *testing.T) {
 	h.cfdAdminIDs = func(context.Context) []string { return []string{"A"} }
 	h.cfdCandidates = func(context.Context) []string { return []string{"A", "B", "C"} }
 	h.cfdScopeAll = func(_ context.Context, id string) bool { return id != "C" } // C nur in einer Abteilung
+	h.cfdServerCfg = func(context.Context, string) bool { return true }
 	got := h.cfdRecipients(ctx)
 	if len(got) != 2 || got[0] != "A" || got[1] != "B" {
 		t.Errorf("Empfänger %v, erwartet [A B]", got)
@@ -668,5 +670,19 @@ func TestCloudflaredWatchOpenRunThenFailed(t *testing.T) {
 	}
 	if h.cfdLogRun(ctx, done, nil) || n.count() != 1 {
 		t.Errorf("zweimal gemeldet: %d", n.count())
+	}
+}
+
+// K10: Empfänger sind nur Personen, die die Karte öffnen können: Recht überall und Zugang zu den Server-Einstellungen.
+func TestCloudflaredWatchRecipientsNeedServerConfig(t *testing.T) {
+	ctx := context.Background()
+	h := mwHandler()
+	h.cfdAdminIDs = func(context.Context) []string { return []string{"A", "D"} }
+	h.cfdCandidates = func(context.Context) []string { return []string{"B", "C"} }
+	h.cfdScopeAll = func(_ context.Context, id string) bool { return id != "C" }     // C nur in einer Abteilung
+	h.cfdServerCfg = func(_ context.Context, id string) bool { return id != "B" }    // B ohne Server-Einstellungen
+	got := h.cfdRecipients(ctx)
+	if len(got) != 2 || got[0] != "A" || got[1] != "D" {
+		t.Errorf("Empfänger %v, erwartet [A D]", got)
 	}
 }

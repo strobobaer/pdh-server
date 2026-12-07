@@ -403,6 +403,7 @@ type Handler struct {
 	cfdAdminIDs   func(ctx context.Context) []string                   // nur Tests: statt adminIDs
 	cfdCandidates func(ctx context.Context) []string                   // nur Tests: statt usersWithPerm(system.cloudflare)
 	cfdScopeAll   func(ctx context.Context, userID string) bool        // nur Tests: Recht überall?
+	cfdServerCfg  func(ctx context.Context, userID string) bool        // nur Tests: Zugang zu den Server-Einstellungen?
 	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
 	cfdSetSetting func(ctx context.Context, key, value string) error  // nur Tests: statt setUpdateSetting
