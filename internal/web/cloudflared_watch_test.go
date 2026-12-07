@@ -391,7 +391,7 @@ function run(opts) {
   const ctx = { document: doc, pdhT: s => s, confirm: () => true, console, Date,
     CustomEvent: function () {}, location: {},
     setTimeout: (f, ms) => { timers.push(f); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
-    setGlobalStatus: (...a) => { calls.push(a); text.textContent = a[1]; },
+    setGlobalStatus: (...a) => { calls.push(a); text.textContent = a[1]; footer._c.clear(); footer._c.add(a[0]); },
     fetch: async () => ({ json: async () => opts.v, headers: { get: () => '' } }) };
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
@@ -516,8 +516,10 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 	if r := get("fremd"); len(r.Calls) != 1 {
 		t.Errorf("fremder Text überschrieben: %+v", r.Calls)
 	}
-	if r := get("eigen"); len(r.Calls) != 2 {
-		t.Errorf("eigener Text nicht erneuert: %+v", r.Calls)
+	// K9: zeigt die Fußleiste genau diesen Text schon als Warnung, wird nicht erneut gemeldet (sonst zählt
+	// pdhStatus.said hoch und verschluckt eine gleichzeitige Ablehnungsmeldung)
+	if r := get("eigen"); len(r.Calls) != 1 {
+		t.Errorf("eigener Text unnötig erneuert: %+v", r.Calls)
 	}
 	var fe struct {
 		Calls [][]any `json:"calls"`

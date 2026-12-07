@@ -96,7 +96,9 @@
         if(cur !== 'Bereit' && cur !== cfdSeen){ cfdSeen = cur; return; }
       }
       cfdSeen = '';
-      setGlobalStatus('warn', w, 0, w);
+      // steht genau dieser Text schon als Warnung da, nichts erneut melden (pdhStatus.said würde hochzählen
+      // und eine gleichzeitige Ablehnungsmeldung verschlucken)
+      if(t.textContent !== w || !f.classList.contains('warn')) setGlobalStatus('warn', w, 0, w);
       cfdShown = w;
     } else if(cfdShown){
       if(t.textContent === cfdShown) setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');
