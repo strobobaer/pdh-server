@@ -665,6 +665,13 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 	if err := lockConstruction(ctx, tx); err != nil { // Umhängen und Einschalten nacheinander (Migration 259)
 		return err
 	}
+	// Bau-Zustand unter der Sperre erneut prüfen: war er bei der Prüfung oben noch anders (das Ziel
+	// wurde inzwischen zur Anlage im Bau), gilt jetzt dieselbe Regel wie beim Verschieben
+	if parentID != seenParent {
+		if err := h.infraConstructionMoveAllowed(r, tx, id, parentID); err != nil {
+			return err
+		}
+	}
 	// Typ, Übergeordnet, Datum nur, wenn das Übergeordnete seit der Prüfung gleich geblieben
 	// ist. Die Sperre (withTreeLock in InfraUpdate) schützt nur diesen Server; die Bedingung
 	// schützt auch gegen andere Schreibwege und den zweiten Server. Das UPDATE sperrt die Zeile
