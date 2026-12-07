@@ -225,12 +225,15 @@ type constructionSight struct {
 	Broken  bool              // Stand nicht ladbar: alles gesperrt
 }
 
-// Locked: ist die Anlage gesperrt? Ohne Anlage nie; bei einem Fehler jede.
+// Locked: ist die Anlage gesperrt? Ohne Anlage nie; bei einem Fehler jede. Die Kennung darf in
+// jeder Schreibweise stehen, die PostgreSQL als uuid annimmt (Großbuchstaben, Klammern, ohne
+// Bindestriche, urn:uuid:) – sie wird hier in die Normalform gebracht, die Blocked führt, damit
+// eine Anfrage mit anderer Schreibweise die Sperre nicht umgeht.
 func (c constructionSight) Locked(infraID string) bool {
 	if infraID == "" {
 		return false
 	}
-	return c.Broken || c.Blocked[infraID]
+	return c.Broken || c.Blocked[infraID] || c.Blocked[constructionUUID(infraID)]
 }
 
 // Active: gibt es für die Person überhaupt etwas zu sperren?
