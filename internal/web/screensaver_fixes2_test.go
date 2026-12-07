@@ -10,6 +10,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"pdh/internal/core/rbac"
 	"pdh/internal/core/users"
 )
 
@@ -52,5 +53,22 @@ func TestAdminToolsActiveNamesSessionStart(t *testing.T) {
 	}
 	if _, ok := ask("kein-token")["since"]; ok {
 		t.Error("mit ungültigem Token ein Beginn der Sitzung")
+	}
+}
+
+// G7 (Codex F12): mayGrantIn – die Prüfung unter der Zeilensperre des Profils – liest nur den RBAC-Zwischenspeicher
+// im Speicher und belegt nie eine Verbindung: Handler ohne Datenbank und RBAC ohne Repository (jeder Zugriff
+// darauf stürzte ab) beantworten sie – auch bei leerem Zwischenspeicher.
+func TestMayGrantInNeedsNoConnection(t *testing.T) {
+	h := &Handler{rbac: rbac.NewService(nil)}
+	u := &users.User{ID: "u-1", Role: users.RoleManager}
+	req := httptest.NewRequest(http.MethodPost, "/", nil)
+	req = req.WithContext(context.WithValue(req.Context(), "user", u))
+	if h.mayGrantIn(req, "dashboard.view", "d-1") {
+		t.Error("leerer Zwischenspeicher: Recht darf nicht gelten")
+	}
+	admin := req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: "u-2", Role: users.RoleAdmin}))
+	if !h.mayGrantIn(admin, "dashboard.view", "d-1") {
+		t.Error("Administrator darf immer")
 	}
 }
