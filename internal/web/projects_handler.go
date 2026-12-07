@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"regexp"
 	"errors"
 	"fmt"
 	"html"
@@ -394,6 +395,40 @@ func (h *Handler) projectKeepsDepartment(ctx context.Context, id string) bool {
 // Bearbeiter aller Abteilungen offen – das darf nur, wer projects.edit überall hat.
 // MayClearProjectAsset: dieselbe Regel für die Schnittstelle /api/v1/projects/{id}/edit
 // (projects.Handler.ClearAllowed, gesetzt in cmd/server/main.go).
+// msgProjectPeopleLocked: Ablehnung, wenn jemand ohne Leitung und Sonderrecht Leitung, Zuständige
+// oder Gruppe eines Projekts mit Anlagen im Bau ändern will.
+const msgProjectPeopleLocked = "Keine Berechtigung: Bei einem Projekt mit Anlagen im Bau ändern nur die Projektleitung und wer das Sonderrecht „Anlagen im Bau“ hat Leitung, Zuständige und Gruppe."
+
+// projectPeopleRouteRe: Web-Wege, die nur Leitung, Zuständige oder Gruppe eines Projekts ändern.
+var projectPeopleRouteRe = regexp.MustCompile(`^/records/project/` + uuidRe + `/(?:people|group)$`)
+
+func projectPeopleRoute(path string) bool { return projectPeopleRouteRe.MatchString(path) }
+
+// projectHasBuild: trägt eine Anlage das Projekt als „im Bau“? Jeder Fehler: ja (sperrt).
+func (h *Handler) projectHasBuild(ctx context.Context, projectID string) bool {
+	if h.db == nil || !bareUUIDRe.MatchString(projectID) {
+		return true
+	}
+	var has bool
+	if err := h.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM infrastructure WHERE construction_project_id = $1::uuid)`, projectID).Scan(&has); err != nil {
+		return true
+	}
+	return has
+}
+
+// projectPeopleLocked: Hat das Projekt Anlagen im Bau und darf die Person Mitglieder nicht pflegen
+// (mayManageMembers: Projektleitung oder Sonderrecht), dann ändert sie dort Leitung, Zuständige und
+// Gruppe nicht. Projekte ohne Bau: nie gesperrt.
+func (h *Handler) projectPeopleLocked(r *http.Request, projectID string) bool {
+	return h.projectHasBuild(r.Context(), projectID) && !h.mayManageMembers(r, projectID)
+}
+
+// MayChangeProjectPeople: Schnittstelle /api/v1/projects/{id}/edit, wenn sich die Leitung ändert
+// (projects.Handler.PeopleAllowed, gesetzt in cmd/server/main.go).
+func (h *Handler) MayChangeProjectPeople(r *http.Request, id string) bool {
+	return !h.projectPeopleLocked(r, id)
+}
+
 func (h *Handler) MayClearProjectAsset(r *http.Request, id string) bool {
 	return h.mayClearProjectInfra(r, id)
 }

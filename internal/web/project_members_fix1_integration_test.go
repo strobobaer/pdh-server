@@ -121,7 +121,15 @@ func TestProjectMembersFix1(t *testing.T) {
 	expectGate("Mitglied ohne projects.edit", m, http.StatusForbidden)
 	// Leitung und Zuständige: wie vor dem Paket beteiligt
 	expectGate("Projektleitung", lead, http.StatusOK)
-	expectGate("Zuständige (auch Mitglied)", assignee, http.StatusOK)
+	// Zuständige: Leitung, Zuständige und Gruppe ändern am Projekt mit Anlage im Bau nur Projektleitung
+	// und Sonderrecht (A9 N1, perm_gate.go) – die Schnittstelle fragt beim Speichern der Leitung
+	// selbst nach (TestProjectPeopleFix1), das Tor lässt sie durch
+	if rec := gated(assignee, peoplePath); rec.Code != http.StatusForbidden {
+		t.Errorf("Zuständige (auch Mitglied) %s: HTTP %d %q, erwartet 403", peoplePath, rec.Code, strings.TrimSpace(rec.Body.String()))
+	}
+	if rec := gated(assignee, apiEdit); rec.Code != http.StatusOK {
+		t.Errorf("Zuständige (auch Mitglied) %s: HTTP %d %q, erwartet 200", apiEdit, rec.Code, strings.TrimSpace(rec.Body.String()))
+	}
 
 	// Sonderrecht nimmt sich selbst auf – danach weiter kein Bearbeiten des Projekts
 	router := chi.NewRouter()

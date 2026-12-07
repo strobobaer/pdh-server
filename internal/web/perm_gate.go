@@ -730,6 +730,14 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 			gateDeny(w, r, "Keine Berechtigung: Recht "+perm+" fehlt", "Keine Berechtigung: dafür brauchst du das Recht „"+h.permLabel(r, perm)+"“")
 			return
 		}
+		// Leitung, Zuständige und Gruppe eines Projekts mit Anlagen im Bau: zusätzlich nur Projekt-
+		// leitung und Sonderrecht (mayManageMembers) – Beteiligt-Sein allein genügt dort nicht
+		// (Projektmodus B1, Aufgabe 9 N1), sonst verteilte jede beteiligte Person den Zugang zum Bau.
+		if refType == "project" && id != "" && projectPeopleRoute(r.URL.Path) && h.projectPeopleLocked(r.WithContext(context.WithValue(r.Context(), "user", u)), id) {
+			componentLog("rechte").Info().Str("user", u.ID).Str("pfad", r.URL.Path).Msg("projektbeteiligte an projekt mit anlagen im bau abgelehnt")
+			gateDeny(w, r, msgProjectPeopleLocked, msgProjectPeopleLocked)
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
 }

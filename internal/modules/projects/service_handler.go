@@ -84,6 +84,9 @@ type Handler struct {
 	AssetAllowed func(r *http.Request, infraID string) bool
 	// ClearAllowed: darf die Person die Anlage des Projekts entfernen (nil = keine Prüfung)
 	ClearAllowed func(r *http.Request, id string) bool
+	// PeopleAllowed: darf die Person Leitung und Zuständige dieses Projekts ändern? Wird nur gefragt,
+	// wenn sich die Leitung ändert (nil = keine Prüfung).
+	PeopleAllowed func(r *http.Request, id string) bool
 }
 
 // assetDenied: neue Anlage angegeben, aber nicht erlaubt?
@@ -178,6 +181,25 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		response.Error(w, 400, "ungültige eingabe")
 		return
+	}
+	// Ändert sich die Leitung (auch durch ein fehlendes Feld – es setzt sie leer), fragt der
+	// Aufrufer nach: Bei Anlagen im Bau ändern sie nur Projektleitung und Sonderrecht.
+	if h.PeopleAllowed != nil {
+		cur, err := h.svc.GetByID(r.Context(), chi.URLParam(r, "id"))
+		if err != nil {
+			response.Error(w, 404, "projekt nicht gefunden")
+			return
+		}
+		norm := func(p *string) string {
+			if p == nil {
+				return ""
+			}
+			return strings.ToLower(strings.TrimSpace(*p))
+		}
+		if norm(cur.ResponsibleTo) != norm(in.ResponsibleTo) && !h.PeopleAllowed(r, chi.URLParam(r, "id")) {
+			response.Error(w, 403, "Bei einem Projekt mit Anlagen im Bau ändern nur die Projektleitung und wer das Sonderrecht „Anlagen im Bau“ hat die Leitung.")
+			return
+		}
 	}
 	// Anlage nur prüfen, wenn sie angegeben ist – ohne Feld bleibt die bisherige.
 	// Neue Anlage nur mit Recht für deren Abteilung; die bisherige bleibt erlaubt.
