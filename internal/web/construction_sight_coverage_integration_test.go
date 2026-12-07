@@ -97,7 +97,8 @@ func (p covPerson) user() *users.User { return &users.User{ID: p.uid, Role: user
 type covExpect struct {
 	code, notCode int
 	has, lacks    []string
-	loc           string // erwartetes Location (nur mit gesetztem Wert)
+	loc           string   // erwartetes Location (nur mit gesetztem Wert)
+	echo          []string // Text, den die Seite nur zurückspielt (Formularfeld mit der aufgerufenen Kennung): vor „lacks“ entfernt
 }
 
 func (a *covApp) do(p covPerson, method, path string, body string, ctype string) *httptest.ResponseRecorder {
@@ -127,6 +128,9 @@ func (a *covApp) do(p covPerson, method, path string, body string, ctype string)
 func covCheck(rec *httptest.ResponseRecorder, w covExpect) string {
 	var bad []string
 	b := rec.Body.String()
+	for _, e := range w.echo {
+		b = strings.ReplaceAll(b, e, "")
+	}
 	if w.code != 0 && rec.Code != w.code {
 		bad = append(bad, fmt.Sprintf("HTTP %d statt %d", rec.Code, w.code))
 	}
@@ -284,6 +288,13 @@ func TestConstructionSightCoverage(t *testing.T) {
 			want: inOut(covExpect{code: 200}, locked)},
 		{name: "/a/labels?infra=Halle&sub=1", method: "GET", path: "/a/labels?infra=" + e.halle + "&sub=1",
 			want: inOut(covExpect{code: 200, has: []string{presseN}}, covExpect{code: 200, lacks: []string{presseN}})},
+		// Etiketten direkt aufgerufen: Nicht-Mitglied bekommt weder Namen noch Kennung der Anlage im Bau
+		{name: "/a/labels?infra=Presse", method: "GET", path: "/a/labels?infra=" + e.presse,
+			want: inOut(covExpect{}, covExpect{lacks: []string{presseN, e.presse}, echo: []string{`value="` + e.presse + `"`}})},
+		{name: "/a/labels?infra=Linie", method: "GET", path: "/a/labels?infra=" + e.linie,
+			want: inOut(covExpect{}, covExpect{lacks: []string{presseN, e.presse}, echo: []string{`value="` + e.linie + `"`}})},
+		{name: "/a/labels?it=Gerät an der Presse", method: "GET", path: "/a/labels?it=" + g,
+			want: inOut(covExpect{}, covExpect{lacks: []string{presseN, e.presse}, echo: []string{`value="` + g + `"`}})},
 		{name: "/api/v1/infrastructure/tree", method: "GET", path: "/api/v1/infrastructure/tree",
 			want: inOut(covExpect{code: 200, has: []string{presseN}}, covExpect{code: 200, lacks: []string{presseN}})},
 		{name: "/api/palette?q=Linie", method: "GET", path: "/api/palette?q=" + url.QueryEscape("B5 Linie "+e.sfx),
