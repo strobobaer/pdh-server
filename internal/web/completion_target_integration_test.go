@@ -35,6 +35,10 @@ func TestCompletionTargetMove(t *testing.T) {
 		t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM `+table+` WHERE id = $1::uuid`, id) })
 	}
 
+	// Zeit 1: Dieselbe Person darf sich nicht überschneiden – jede gebuchte Zeit bekommt ihre eigene Stunde
+	// gestern (vorher alle „jetzt“ und damit überlappend; der Assistent lehnt das zu Recht ab).
+	at := func(hour int) string { return yesterdayAt(hour, 0).Format("2006-01-02T15:04") }
+
 	// eigener Vorgang (zugewiesen): ohne work.board_move nur so in offene Spalten
 	assign := func(table, id string) {
 		if _, err := e.pool.Exec(e.ctx, `UPDATE `+table+` SET assigned_to = $2::uuid WHERE id = $1::uuid`, id, e.uid); err != nil {
@@ -46,7 +50,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	tk := e.ticket(false)
 	cleanup("tickets", tk)
 	assign("tickets", tk)
-	if code, body := post("ticket", tk, `{"comment":"Auf Teile gewartet","minutes":15,"target":"pending"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
+	if code, body := post("ticket", tk, `{"comment":"Auf Teile gewartet","minutes":15,"start":"`+at(8)+`","target":"pending"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
 		t.Fatalf("Ticket nach Wartet: %d %s", code, body)
 	}
 	if s := status("tickets", tk); s != "pending" {
@@ -96,7 +100,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	if code, body := post("ticket", tk2, `{"comment":"Erledigt","minutes":5,"target":"done"}`); code != http.StatusBadRequest || !strings.Contains(body, "Material") {
 		t.Fatalf("Erledigt ohne Material: %d %s", code, body)
 	}
-	if code, body := post("ticket", tk2, `{"comment":"Erledigt","minutes":5,"no_parts":true,"target":"done"}`); code != http.StatusOK || !strings.Contains(body, `"closed":true`) {
+	if code, body := post("ticket", tk2, `{"comment":"Erledigt","minutes":5,"start":"`+at(9)+`","no_parts":true,"target":"done"}`); code != http.StatusOK || !strings.Contains(body, `"closed":true`) {
 		t.Fatalf("Erledigt: %d %s", code, body)
 	}
 	t.Cleanup(func() {
@@ -135,7 +139,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE ref_id = $1::uuid`, fid)
 	})
-	if code, body := post("fault", fid, `{"comment":"Ursache wird gesucht","minutes":10,"target":"analyzing"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
+	if code, body := post("fault", fid, `{"comment":"Ursache wird gesucht","minutes":10,"start":"`+at(10)+`","target":"analyzing"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
 		t.Fatalf("Störung nach Analysiert: %d %s", code, body)
 	}
 	if s := status("faults", fid); s != "analyzing" {
@@ -151,7 +155,7 @@ func TestCompletionTargetMove(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM time_entries WHERE ref_id = $1::uuid`, tid)
 	})
-	if code, body := post("task", tid, `{"comment":"blockiert","minutes":10,"target":"pending"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
+	if code, body := post("task", tid, `{"comment":"blockiert","minutes":10,"start":"`+at(11)+`","target":"pending"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
 		t.Fatalf("Aufgabe nach Wartet: %d %s", code, body)
 	}
 	if n := e.count(`SELECT COUNT(*)::int FROM record_history WHERE ref_type = 'task' AND ref_id = $1::uuid AND action = 'status' AND old_value = 'open' AND new_value = 'pending'`, tid); n != 1 {
@@ -175,7 +179,7 @@ func TestCompletionTargetMove(t *testing.T) {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mid)
 	})
 	assign("maintenance_tasks", mid)
-	if code, body := post("maintenance", mid, `{"comment":"begonnen","minutes":10,"target":"in_progress"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
+	if code, body := post("maintenance", mid, `{"comment":"begonnen","minutes":10,"start":"`+at(12)+`","target":"in_progress"}`); code != http.StatusOK || !strings.Contains(body, `"moved":true`) {
 		t.Fatalf("Wartung nach In Arbeit: %d %s", code, body)
 	}
 	var started bool

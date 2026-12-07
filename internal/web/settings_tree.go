@@ -18,11 +18,12 @@ import (
 
 // settingsCan: was die Person darf – einmal je Anfrage berechnet (Aufgabe 4).
 // ManageRoles = Rollenverwaltung (Unterseiten Microsoft, Grafana, Netzlaufwerke); CoreRoles,
-// ManageUsers, Defaults, SetupEdit, DowntimeEdit = Rechte der Core-Abschnitte, nur überall (coreMay).
+// ManageUsers, Defaults, SetupEdit, DowntimeEdit = Rechte der Core-Abschnitte, nur überall (coreMay);
+// TimeAdmin = timetracking.admin überall (timeAdminEverywhere, wie /core/settings/time-web).
 type settingsCan struct {
 	ManageRoles, CoreRoles, ManageUsers, ServerConfig, PKI bool
 	FieldSets                                              bool
-	Defaults, SetupEdit, DowntimeEdit                      bool
+	Defaults, SetupEdit, DowntimeEdit, TimeAdmin           bool
 	Unifi, Omada, SNMP                                     bool                     // Bedingungen der Reiter
 	Nav                                                    func(navKey string) bool // navDef.show(b) des Eintrags
 }
@@ -41,7 +42,7 @@ type settingsGroupDef struct {
 // coreSectionKeys: Abschnitte der Core-Einstellungen (?abschnitt=…).
 var coreSectionKeys = []string{"vorgaben", "faelligkeiten", "verantwortliche", "abschluss",
 	"easy", "abmelden", "push", "updates", "betriebssystem", "nextcloud", "ruestzeiten",
-	"stillstaende", "terminal", "leitstand"}
+	"stillstaende", "zeiterfassung", "terminal", "leitstand"}
 
 // coreSectionAllowed: darf die Person den Abschnitt sehen? Eine Quelle für Baum, Seite,
 // Karte und Cockpit. Ein unbekannter Schlüssel ist nie erlaubt.
@@ -56,6 +57,8 @@ func coreSectionAllowed(key string, c settingsCan) bool {
 		return c.SetupEdit
 	case "stillstaende":
 		return c.DowntimeEdit
+	case "zeiterfassung":
+		return c.TimeAdmin
 	case "terminal":
 		return c.ManageUsers
 	}
@@ -156,6 +159,7 @@ var settingsGroups = []settingsGroupDef{
 	{"g:betrieb", "Betrieb & Geräte", "ti-building-factory-2", []settingsLeafDef{
 		coreLeaf("ruestzeiten", "Rüstzeiten", "ti-arrows-exchange-2"),
 		coreLeaf("stillstaende", "Stillstände", "ti-player-pause"),
+		coreLeaf("zeiterfassung", "Zeiterfassung", "ti-clock"),
 		coreLeaf("terminal", "Anlagenterminal", "ti-device-desktop"),
 		coreLeaf("leitstand", "Leitstand: Wer führt aus?", "ti-layout-dashboard"),
 		srvLeaf("faults", "Störungen (Abläufe)", "ti-alert-triangle", nil),

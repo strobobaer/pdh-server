@@ -358,6 +358,39 @@
   </div>
   
 
+  
+  <div class="card" id="time">
+    <div class="card-title">Zeiterfassung: Regelarbeitszeit</div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Gilt für alle. Läuft eine Zeit länger als 18 Stunden und wird durch den Start einer neuen Zeit beendet, wird sie nur bis zur Regelarbeitszeit gebucht und bekommt einen Vermerk.</p>
+    <form method="POST" action="/core/settings/time-web">
+      <div class="grid2" style="gap:10px">
+        <div class="form-group">
+          <label class="form-label">Regelarbeitszeit je Tag (Stunden, z. B. 8:00 oder 7,5)</label>
+          <input type="text" inputmode="decimal" name="regular_day" class="form-input" value="8:00" required>
+        </div>
+      </div>
+      
+
+<button type="submit"  class="btn btn-primary btn-icon btn-icon-labeled " style="" aria-label="Speichern" title="Speichern"
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   
+   >
+  <i class="ti ti-device-floppy" aria-hidden="true"></i><span class="btn-icon-label">Speichern</span>
+</button>
+
+    </form>
+  </div>
+  
+
   <div class="card">
     <div class="card-title">Easy-Mode: Melden per QR-Code ohne Anmeldung</div>
     <p style="font-size:12px;color:var(--muted);margin:0 0 12px">Wer den QR-Code einer Anlage scannt und nicht angemeldet ist, kommt auf eine einfache Meldeseite in der Sprache seines Handys: die letzten 5 Meldungen der Anlage und „Störung +“ / „Ticket +“. Die Meldung wird automatisch ins Deutsche übersetzt (Copilot). Ausgeschaltet führen QR-Codes zur Anmeldung.</p>

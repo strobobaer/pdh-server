@@ -31,7 +31,7 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 	tmpl := loadTestTemplates(t)
 	base := func(section string) CoreSettingsPageData {
 		d := CoreSettingsPageData{Origin: "Störungen", Notice: "Gespeichert-Hinweis", Section: section,
-			CanSetupEdit: true, CanDowntimeEdit: true, CanTerminalSettings: true}
+			CanSetupEdit: true, CanDowntimeEdit: true, CanTimeAdmin: true, CanTerminalSettings: true}
 		d.NewFrame = true
 		return d
 	}
@@ -100,6 +100,7 @@ func TestCoreSettingsEachSection(t *testing.T) {
 		"nextcloud":       {"Nextcloud-Updates"},
 		"ruestzeiten":     {"Rüstzeiten: Höchstdauer und Karenzzeit"},
 		"stillstaende":    {"Stillstände: automatisch archivieren"},
+		"zeiterfassung":   {"Zeiterfassung: Regelarbeitszeit"},
 		"terminal":        {"Anlagenterminal: Rückkehrzeit"},
 		"leitstand":       {"Leitstand: Wer führt aus?"},
 	}
@@ -113,7 +114,7 @@ func TestCoreSettingsEachSection(t *testing.T) {
 	}
 	tmpl := loadTestTemplates(t)
 	for _, k := range coreSectionKeys {
-		d := CoreSettingsPageData{Section: k, CanSetupEdit: true, CanDowntimeEdit: true, CanTerminalSettings: true,
+		d := CoreSettingsPageData{Section: k, CanSetupEdit: true, CanDowntimeEdit: true, CanTimeAdmin: true, CanTerminalSettings: true,
 			Defaults: DefaultsView{Allowed: true}, OS: &osView{}, NC: &ncUpdateView{}}
 		d.NewFrame = true
 		page := renderPage(t, tmpl, "core_settings", d)

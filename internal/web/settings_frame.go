@@ -26,6 +26,7 @@ func (h *Handler) settingsCanFor(r *http.Request, b *BaseData) settingsCan {
 		Defaults:     h.canSetDefaults(r),
 		SetupEdit:    h.coreMay(r, permSetupEdit),
 		DowntimeEdit: h.coreMay(r, permDowntimeEdit),
+		TimeAdmin:    h.coreTimeAdmin(r),
 		Unifi:        h.hasPerm(r, permUnifi), // wie unifiTabFor (Unifi.Can)
 		Omada:        h.hasPerm(r, permOmada), // wie omadaTabFrom (Omada.Can)
 		SNMP:         h.snmpCanManage(r),      // wie snmpTabFor (SNMP.Can)
@@ -69,6 +70,18 @@ const (
 // Nur für die Core-Einstellungen; canManageRoles bleibt für alle übrigen Seiten wie es ist.
 func (h *Handler) coreMay(r *http.Request, perm string) bool {
 	return coreOpen(r) && h.maintMayWindow(r, perm)
+}
+
+// coreTimeAdmin: Abschnitt „Zeiterfassung“ – dieselbe Prüfung wie TimeSettingsWeb
+// (timetracking.admin überall, timeAdminEverywhere); in Tests über hasPermHook.
+func (h *Handler) coreTimeAdmin(r *http.Request) bool {
+	if !coreOpen(r) {
+		return false
+	}
+	if h.hasPermHook != nil {
+		return h.hasPermHook(r, permTimeAdmin)
+	}
+	return h.timeAdminEverywhere(r)
 }
 
 // coreOpen: angemeldete Person (kein Gast, kein Systembenutzer am Terminal) außerhalb der

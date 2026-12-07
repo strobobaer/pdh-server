@@ -57,8 +57,8 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 	for _, k := range []string{"branding", "passwords", "vpn", "unifi", "omada", "snmp", "esppdh", "dr"} {
 		want["srv:"+k] = true
 	}
-	if len(coreSectionKeys) != 14 {
-		t.Errorf("coreSectionKeys: %d statt 14", len(coreSectionKeys))
+	if len(coreSectionKeys) != 15 {
+		t.Errorf("coreSectionKeys: %d statt 15", len(coreSectionKeys))
 	}
 	for _, k := range coreSectionKeys {
 		want["core:"+k] = true
@@ -190,7 +190,7 @@ func TestCoreSectionRights(t *testing.T) {
 	}
 	rest := []string{"faelligkeiten", "verantwortliche", "abschluss", "easy", "abmelden", "push", "updates", "betriebssystem", "nextcloud", "leitstand"}
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true,
 		Nav: func(string) bool { return true }}
 	cases := []struct {
 		name string
@@ -201,6 +201,7 @@ func TestCoreSectionRights(t *testing.T) {
 		{"Defaults", settingsCan{Defaults: true}, []string{"vorgaben"}},
 		{"SetupEdit", settingsCan{SetupEdit: true}, []string{"ruestzeiten"}},
 		{"DowntimeEdit", settingsCan{DowntimeEdit: true}, []string{"stillstaende"}},
+		{"TimeAdmin", settingsCan{TimeAdmin: true}, []string{"zeiterfassung"}},
 		{"ManageUsers", settingsCan{ManageUsers: true}, []string{"terminal"}},
 		{"CoreRoles", settingsCan{CoreRoles: true}, rest},
 		// Rollenverwaltung nur in einer Abteilung (ManageRoles ohne CoreRoles): kein Core-Abschnitt
@@ -319,7 +320,7 @@ func TestSettingsTreeRights(t *testing.T) {
 		t.Errorf("nur Nav(backup): %v", nt)
 	}
 	noNav := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true}
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true}
 	for _, ls := range visibleSettingsLeaves(t, buildSettingsTree(noNav, settingsSel{}, "de")) {
 		for _, k := range ls {
 			if strings.HasPrefix(k, "nav:") {
@@ -386,7 +387,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 		{"g:netzwerk", "Netzwerk & Fernzugang", []string{"nav:network", "srv:vpn", "srv:cloudflare", "srv:unifi", "srv:omada", "srv:snmp"}},
 		{"g:anbindungen", "Anbindungen", []string{"srv:microsoft", "page:microsoft", "srv:nextcloud", "srv:copilot", "srv:translate", "page:grafana", "page:drives", "srv:esppdh", "nav:services-admin"}},
 		{"g:updates", "Updates & Sicherung", []string{"core:updates", "core:betriebssystem", "core:nextcloud", "srv:system", "nav:backup", "nav:cleanup"}},
-		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:appdevices", "nav:printers"}},
+		{"g:betrieb", "Betrieb & Geräte", []string{"core:ruestzeiten", "core:stillstaende", "core:zeiterfassung", "core:terminal", "core:leitstand", "srv:faults", "nav:leitstaende", "nav:terminal-slides", "nav:kiosk", "nav:appdevices", "nav:printers"}},
 		{"g:stammdaten", "Stammdaten & Gestaltung", []string{"nav:costcenters", "nav:categories", "page:fieldsets", "nav:icons", "nav:ui-catalog", "nav:ui-layout"}},
 	}
 	if len(settingsGroups) != len(want) {
@@ -404,7 +405,7 @@ func TestSettingsTreeGroupsLiteral(t *testing.T) {
 	}
 	// Der aufgebaute Baum mit allen Rechten zeigt dieselbe Ordnung.
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true,
 		Nav: func(string) bool { return true }}
 	v := buildSettingsTree(all, settingsSel{}, "de")
 	tree := visibleSettingsLeaves(t, v)
@@ -441,7 +442,7 @@ func TestSettingsTreeSingleRightsPKIFieldSets(t *testing.T) {
 	}
 	// umgekehrt: alle Rechte außer PKI bzw. FieldSets → das Blatt fehlt
 	all := settingsCan{ManageRoles: true, CoreRoles: true, ManageUsers: true, ServerConfig: true, PKI: true, FieldSets: true,
-		Defaults: true, SetupEdit: true, DowntimeEdit: true, Unifi: true, Omada: true, SNMP: true,
+		Defaults: true, SetupEdit: true, DowntimeEdit: true, TimeAdmin: true, Unifi: true, Omada: true, SNMP: true,
 		Nav: func(string) bool { return true }}
 	noPKI, noFS := all, all
 	noPKI.PKI, noFS.FieldSets = false, false

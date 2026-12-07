@@ -24,7 +24,7 @@ import (
 )
 
 // coreAllPerms: die Rechte, an denen Core-Abschnitte und ihre Schreibwege hängen.
-var coreAllPerms = []string{permManageRoles, permManageUsers, permDefaults, permSetupEdit, permDowntimeEdit, permOSUpdate}
+var coreAllPerms = []string{permManageRoles, permManageUsers, permDefaults, permSetupEdit, permDowntimeEdit, permOSUpdate, permTimeAdmin}
 
 func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 	e := newSREnv(t)
@@ -41,6 +41,7 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 	}{
 		{"nur Rüstzeiten", e.person("cssetup", permSetupEdit), "ruestzeiten", "/core/settings?abschnitt=ruestzeiten"},
 		{"nur Stillstände", e.person("csdown", permDowntimeEdit), "stillstaende", "/core/settings?abschnitt=stillstaende"},
+		{"nur Zeiterfassung", e.person("cstime", permTimeAdmin), "zeiterfassung", "/core/settings?abschnitt=zeiterfassung"},
 		{"nur Benutzer verwalten", e.person("csusers", "system.manage_users"), "terminal", "/core/settings?abschnitt=terminal"},
 		{"nur Standards für alle", e.person("csdef", permDefaults), "vorgaben", "/core/settings?abschnitt=vorgaben"},
 		{"anderes Recht", e.person("csother", "system.backup", "fieldsets.manage"), "-", ""},
@@ -356,6 +357,7 @@ var coreWriteRoutes = map[string]coreWrite{
 	"POST /core/settings/defaults":                  {permDefaults, "", url.Values{"what": {"nav"}, "action": {"reset"}}},
 	"POST /core/settings/setup-web":                 {permSetupEdit, "", url.Values{"max_minutes": {"77"}, "grace_minutes": {"3"}, "archive_days": {"33"}}},
 	"POST /core/settings/downtime-web":              {permDowntimeEdit, "", url.Values{"archive_days": {"33"}}},
+	"POST /core/settings/time-web":                  {permTimeAdmin, "", url.Values{"regular_day": {"7:15"}}},
 	"POST /core/settings/os-update/check":           {permOSUpdate, "", url.Values{}},
 	"POST /core/settings/os-update/install":         {permOSUpdate, "", url.Values{}},
 	"POST /core/settings/os-update/config":          {permOSUpdate, "", url.Values{"with_pdh_update": {"on"}}},
@@ -501,6 +503,7 @@ func TestCoreSectionsDeptScopeIntegration(t *testing.T) {
 	}{
 		{permSetupEdit, "ruestzeiten", permDowntimeEdit, "/core/settings/setup-web", url.Values{"max_minutes": {"78"}, "grace_minutes": {"4"}}},
 		{permDowntimeEdit, "stillstaende", permSetupEdit, "/core/settings/downtime-web", url.Values{"archive_days": {"34"}}},
+		{permTimeAdmin, "zeiterfassung", permSetupEdit, "/core/settings/time-web", url.Values{"regular_day": {"7:30"}}},
 		{permDefaults, "vorgaben", permSetupEdit, "/core/settings/defaults", url.Values{"what": {"nav"}, "action": {"reset"}}},
 		{permManageUsers, "terminal", permSetupEdit, "/core/settings/terminal", url.Values{"idle_seconds": {"223"}}},
 		{permManageRoles, "faelligkeiten", permSetupEdit, "/core/settings/due-dates", url.Values{"due_days_fault": {"12"}, "due_days_ticket": {"12"}, "due_days_task": {"12"}, "due_days_maintenance": {"12"}}},

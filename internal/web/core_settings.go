@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"pdh"
+	"pdh/internal/core/timecheck"
 	"pdh/pkg/appsettings"
 )
 
@@ -79,6 +80,8 @@ type CoreSettingsPageData struct {
 	SetupGraceMinutes     int          // Karenzzeit (Minuten)
 	SetupArchiveDays      int          // Rüstzeiten: Tage bis zum automatischen Archivieren (0 = nie)
 	CanDowntimeEdit       bool         // Karte „Stillstände“ (downtime.edit)
+	CanTimeAdmin          bool         // Karte „Zeiterfassung“ (timetracking.admin überall)
+	TimeRegularDay        string       // Regelarbeitszeit je Tag, formatiert (z. B. 8:00)
 	DowntimeArchiveDays   int          // Stillstände: Tage bis zum automatischen Archivieren (0 = nie)
 	EasyMode              bool         // QR-Meldung ohne Anmeldung (easy_mode.go)
 	TerminalIdle          int          // globale Rückkehrzeit des Anlagenterminals (terminal_settings.go)
@@ -129,6 +132,10 @@ func (d CoreSettingsPageData) SecEmpty() bool {
 			}
 		case "stillstaende":
 			if d.CanDowntimeEdit {
+				return false
+			}
+		case "zeiterfassung":
+			if d.CanTimeAdmin {
 				return false
 			}
 		case "terminal":
@@ -298,6 +305,13 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.CanDowntimeEdit = secOK["stillstaende"]; data.CanDowntimeEdit {
 		data.DowntimeArchiveDays = h.archiveDays(ctx, "downtime")
+	}
+	if data.CanTimeAdmin = secOK["zeiterfassung"]; data.CanTimeAdmin {
+		n, err := timecheck.RegularDayMinutes(ctx, h.db, "", time.Now())
+		if err != nil {
+			n = appsettings.DefaultTimeRegularDayMinutes
+		}
+		data.TimeRegularDay = fmtRegularDay(n)
 	}
 	if secOK["abschluss"] { // Abteilungsliste nur für den Abschluss-Assistenten
 		data.CompletionDepartments = strings.Join(h.completionDepartments(ctx), ", ")

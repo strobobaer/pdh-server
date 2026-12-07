@@ -87,6 +87,11 @@ var polyRefs = []polyRef{
 	{"record_change_queue", "module", "record_id", otherQueue, false, "ausstehende Hinweise der alten Kennung werden gelöscht"},
 }
 
+// personLocked: Tabellen aus polyRefs mit Zeilen je Person, die nur unter der Sperre der Person
+// (timecheck.Lock) geschrieben werden (Zeit 1). Convert sperrt die Personen dieser Zeilen, bevor es
+// etwas umhängt (lockPeople) – dieselbe Reihenfolge wie jede Schreibstelle der Zeiterfassung.
+var personLocked = map[string]bool{"time_entries": true, "work_sessions": true}
+
 // Excluded: Spalten, die keinen Vorgang bezeichnen oder anders mitziehen.
 var Excluded = map[string]string{
 	"sync_comment_imports.comment_id":      "Kommentare behalten ihre Kennung (Kommentar bzw. Verlaufseintrag); target wird bei Rüstzeit, Ordnung & Sauberkeit und Stillstand „comment“",

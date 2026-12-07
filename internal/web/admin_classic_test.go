@@ -85,7 +85,7 @@ func classicAdminCases(t *testing.T) map[string][]classicCase {
 	full := CoreSettingsPageData{
 		CompletionDepartments: "Instandhaltung, Elektro",
 		DepartmentOptions:     []string{"Instandhaltung", "Elektro", "Mechanik"},
-		CanCode:               true, CanPKI: true, CanSetupEdit: true, CanDowntimeEdit: true,
+		CanCode:               true, CanPKI: true, CanSetupEdit: true, CanDowntimeEdit: true, CanTimeAdmin: true, TimeRegularDay: "8:00",
 		CanTerminalSettings: true, CanKioskTerminals: true, CanManageUsers: true, CanManageRoles: true,
 		AdminTools: []adminTool{
 			{Key: "n8n", Label: "n8n (Automatisierung)", Icon: "ti-route", Prefix: "/n8n"},

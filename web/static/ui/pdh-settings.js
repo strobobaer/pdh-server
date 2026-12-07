@@ -18,6 +18,7 @@
     'defaults': 'vorgaben',
     'setup': 'ruestzeiten',
     'downtime': 'stillstaende',
+    'time': 'zeiterfassung',
     'terminal-idle': 'terminal',
     'autologout': 'abmelden',
     'push': 'push',

@@ -35,6 +35,7 @@ var coreSectionMarks = map[string]string{
 	"nextcloud":       `id="nextcloud-updates"`,
 	"ruestzeiten":     `action="/core/settings/setup-web"`,
 	"stillstaende":    `action="/core/settings/downtime-web"`,
+	"zeiterfassung":   `action="/core/settings/time-web"`,
 	"terminal":        `action="/core/settings/terminal"`,
 	"leitstand":       `action="/core/settings/board-pick"`,
 }

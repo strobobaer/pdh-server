@@ -8,6 +8,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"pdh/internal/core/timecheck"
 )
 
 // Zwischen Lesen und Abschluss hat jemand anders den Vorgang abgeschlossen (normaler
@@ -77,8 +79,8 @@ func TestWorkMoveFinishChangedMeanwhile(t *testing.T) {
 func TestWorkMoveTimeFailureReported(t *testing.T) {
 	e := newWorkMoveEnv(t)
 	old := workMoveBookTimeHook
-	workMoveBookTimeHook = func(*Handler, context.Context, workKind, string, string, string, string, int) error {
-		return errors.New("Testsperre Zeit")
+	workMoveBookTimeHook = func(*Handler, context.Context, workKind, string, string, string, string, int) (timecheck.Result, error) {
+		return timecheck.Result{}, errors.New("Testsperre Zeit")
 	}
 	t.Cleanup(func() { workMoveBookTimeHook = old })
 

@@ -25,6 +25,35 @@ im Kapitel „Versionen & Updates“ an.
 ### Sicherheit
 - Firmenweite Core-Einstellungen sehen und ändern nur Personen, die das Recht ohne Abteilungsgrenze haben; am Terminal und in der Kurzsitzung am Leitstand gibt es keine Core-Einstellungen. Update-Stand und Abteilungsliste bleiben der Verwaltung vorbehalten.
 
+## [0.82.117] – 2026-12-07
+
+### Neu
+- Zeitbuchungen werden beim Speichern geprüft: keine Überschneidung mit eigenen Buchungen, kein Ende vor dem Beginn, nicht mehr als 5 Minuten in der Zukunft; die Meldung nennt die andere Buchung.
+- In den Core-Einstellungen gibt es die Einstellung „Regelarbeitszeit je Tag“ (Vorgabe 8 Stunden).
+- Gehen und Pause am Terminal beenden die laufende Arbeit und die laufende Zeit im PDH; arbeitet noch niemand weiter, fragt das Terminal „Macht jemand weiter?“ (Karte vorhalten und „übernimmt“, sonst „Nein“; ohne Antwort gilt nach 5 Minuten „Nein“).
+- Wer eine Zeitbuchung korrigiert, die sich überschneiden würde, bekommt sie in die längste freie Strecke eingepasst; der Hinweis und der Verlauf nennen die gebuchte Zeit.
+
+### Geändert
+- „Zeit starten“ beendet die laufende Zeit, auch die Arbeit am Terminal – und umgekehrt; ein Hinweis in der Statusleiste sagt, was beendet wurde.
+- Eine vergessene Zeit (über 18 Stunden), die ein neuer Start beendet, wird nur bis zur Regelarbeitszeit gebucht und bekommt den Vermerk „vergessen – nur bis zur Regelarbeitszeit gebucht, Ende bitte nachtragen“.
+- Zweimal „Zeit starten“ auf denselben Vorgang lässt die Zeit weiterlaufen („Die Zeit läuft schon.“); ein zweites „Stopp“ meldet „Die Zeit läuft nicht mehr.“
+- Board und Terminal buchen nur die freie Zeit und sagen es; die Terminal-Meldungen dazu sind kürzer.
+- Der Fertigstellen-Assistent nennt die Person, deren Zeit sich überschneidet; eigene Minuten bei laufender Uhr an einem anderen Vorgang werden abgelehnt.
+- Schnittstelle `/api/v1/time`: Start beendet die laufende Zeit, derselbe Start noch einmal antwortet 200 mit Hinweis, ein zweiter Stopp 409, eine fremde oder ungültige Kennung 404, Ablehnungen 409 mit einem Satz.
+- Ein Stopp über die Schnittstelle mit unlesbarem Inhalt (auch mit Zeichen hinter den Angaben) wird mit 400 abgewiesen, die Zeit läuft dann weiter; ohne Inhalt stoppt er wie bisher sofort.
+- Fehlermeldungen beim Speichern von Zeiten sind Sätze statt „Speichern nicht möglich“ und erscheinen in der Statusleiste.
+
+### Behoben
+- „Stopp“ meldete einen Fehler nicht.
+- Über die Schnittstelle ließ sich eine Zeit mit Ende vor dem Beginn buchen.
+- Fehlermeldungen beim Starten einer Zeit zeigten Datenbanktext.
+- Der Hinweis beim Kürzen einer Buchung sagte „davor“, auch wenn die belegte Zeit danach lag.
+- „Zeit starten“ und „Manuell buchen“ meldeten einen Fehler, obwohl die Zeit gebucht war, wenn danach die Tätigkeit nicht gespeichert werden konnte; ein zweiter Start mit Tätigkeit setzt sie jetzt an der laufenden Zeit nach.
+
+### Sicherheit
+- Neues Recht „Zeiterfassung verwalten“ (Regelarbeitszeit) für alle, die Rollen verwalten dürfen; es schließt „Zeiten aller sehen“ ein.
+- Das Fenster „Macht jemand weiter?“ am Terminal zeigt den Vorgang und den Namen der gehenden Person nur einer Karte, die den Vorgang sehen darf.
+
 ## [0.82.116] – 2026-12-07
 
 ### Geändert
