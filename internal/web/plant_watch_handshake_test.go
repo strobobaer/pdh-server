@@ -123,7 +123,7 @@ func TestWatchSubtrees(t *testing.T) {
 	t.Cleanup(func() {
 		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infrastructure WHERE id = $1::uuid`, grand)
 	})
-	m, err := e.h.watchSubtrees(ctx, []string{e.infra, kid})
+	m, err := e.h.watchSubtrees(ctx, []string{e.infra, kid}, constructionSight{})
 	if err != nil {
 		t.Fatal(err)
 	}

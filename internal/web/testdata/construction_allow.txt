@@ -29,7 +29,7 @@ sync_mapentries.go	B2	Abgleich: Zuordnungslisten an Anlagen
 terminal_*.go	B2	Terminals: Abteilung, Vorgänge und Kennzahlen am Terminal
 leitstand_boards.go	B2	Leitstand: Tafeln mit Vorgängen
 global_dashboard_actions.go	B2	Leitstand: Zustand eines Vorgangs nach Kennung
-plant_watch.go	B2	Schnellübersicht: der Baum läuft seit W11 über die Bau-Sicht der Person (watchBody, cs); die Kennzahlen zählen offene Störungen und Wartungen nur der dann sichtbaren Anlagen; dieselbe Abfrage speist das Startseiten-Widget loadPlantWatch
+plant_watch.go	B2	Schnellübersicht: der Baum läuft seit W11 über die Bau-Sicht der Person (watchBody, cs); die Kennzahlen zählen offene Störungen und Wartungen nur der dann sichtbaren Anlagen; dieselbe Abfrage speist das Startseiten-Widget loadPlantWatch; Summen, Energiewerte und Handshakes laufen seit R5 ohne die gesperrten Unteranlagen (cs in watchStatsFor, watchEnergyFor, watchSubtrees)
 setup_easy.go	B2	Terminal und Easy-Modus: Störung einer Rüstzeit bzw. offene Störung der Anlage; die Web-Wege InfraSetupStartWeb/FinishWeb an der Anlage deckt das Schreibnetz von Aufgabe 5
 esppdh_store.go	B2	Speicherschicht der ESPPDH-Geräte (gesperrter Typ, Festlegung 14): die Web-Liste filtert esppdh.go mit scopeAllowedIDs, ein Gerät prüft hasPermRec; Teilbaum-Wege über Schnellübersicht und Terminal
 infra_esppdh.go	B2	ESPPDH-Geräte an Anlagen: der Web-Reiter fragt nur die eine Anlage ab (geschützt über die Pfad-Sperren, Aufgaben 4 und 5); Teilbäume kommen aus Schnellübersicht (plant_watch_handshake.go) und Terminal (terminal_sensors.go)

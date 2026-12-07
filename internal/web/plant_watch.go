@@ -173,8 +173,9 @@ func walkInfra(nodes []InfraNodeView, prefix string, fn func(n InfraNodeView, pa
 	}
 }
 
-// watchStatsFor: Kennzahlen je Anlage über ihren ganzen Ast.
-func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]watchStats {
+// watchStatsFor: Kennzahlen je Anlage über ihren ganzen Ast – ohne die Unteranlagen im Bau, die die
+// Person nicht sehen darf (cs): sie zählen weder mit noch färben sie die Karte.
+func (h *Handler) watchStatsFor(ctx context.Context, ids []string, cs constructionSight) map[string]watchStats {
 	out := map[string]watchStats{}
 	if len(ids) == 0 || h.db == nil {
 		return out
@@ -182,7 +183,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]wa
 	rows, err := h.db.Query(ctx, `WITH RECURSIVE sub AS (
 			SELECT id AS root, id FROM infrastructure WHERE id = ANY($1::text[]::uuid[])
 			UNION ALL
-			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active
+			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active AND i.id <> ALL($2::uuid[])
 		)
 		SELECT s.root::text, COALESCE(SUM(f.n), 0), COALESCE(SUM(f.crit), 0), COALESCE(SUM(m.n), 0), COALESCE(SUM(o.n), 0), COALESCE(SUM(c.n), 0)
 		FROM sub s
@@ -192,7 +193,7 @@ func (h *Handler) watchStatsFor(ctx context.Context, ids []string) map[string]wa
 			WHERE status::text IN ('open','in_progress','pending') AND archived_at IS NULL AND due_date::date < CURRENT_DATE GROUP BY 1) m ON m.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_obligations WHERE next_due < CURRENT_DATE AND kind <> 'cybersecurity' AND status <> 'superseded' GROUP BY 1) o ON o.infrastructure_id = s.id
 		LEFT JOIN (SELECT infrastructure_id, COUNT(*) n FROM infra_components WHERE nok GROUP BY 1) c ON c.infrastructure_id = s.id
-		GROUP BY s.root`, ids)
+		GROUP BY s.root`, ids, cs.blockedIDs())
 	if err != nil {
 		componentLog("schnelluebersicht").Warn().Err(err).Msg("kennzahlen")
 		return out
@@ -213,8 +214,9 @@ const watchEnergyRe = `energ|kwh|mwh|leistung|strom|verbrauch|gas|w(ä|ae)rme|po
 
 const watchMaxEnergy = 8
 
-// watchEnergyFor: Energiewerte je Anlage (samt Unteranlagen), neueste Messung zuerst.
-func (h *Handler) watchEnergyFor(ctx context.Context, ids []string) map[string][]watchEnergy {
+// watchEnergyFor: Energiewerte je Anlage (samt Unteranlagen ohne die im Bau, die die Person nicht
+// sehen darf), neueste Messung zuerst.
+func (h *Handler) watchEnergyFor(ctx context.Context, ids []string, cs constructionSight) map[string][]watchEnergy {
 	out := map[string][]watchEnergy{}
 	if len(ids) == 0 || h.db == nil {
 		return out
@@ -222,12 +224,12 @@ func (h *Handler) watchEnergyFor(ctx context.Context, ids []string) map[string][
 	rows, err := h.db.Query(ctx, `WITH RECURSIVE sub AS (
 			SELECT id AS root, id FROM infrastructure WHERE id = ANY($1::text[]::uuid[])
 			UNION ALL
-			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active
+			SELECT s.root, i.id FROM sub s JOIN infrastructure i ON i.parent_id = s.id WHERE i.active AND i.id <> ALL($3::uuid[])
 		)
 		SELECT s.root::text, m.name, COALESCE(m.last_value, ''), CASE WHEN m.infrastructure_id = s.root THEN '' ELSE i.name END, m.last_received_at
 		FROM sub s JOIN import_mappings m ON m.infrastructure_id = s.id JOIN infrastructure i ON i.id = m.infrastructure_id
 		WHERE m.last_value IS NOT NULL AND m.last_value <> '' AND (m.name ~* $2 OR m.note ~* $2)
-		ORDER BY s.root, m.last_received_at DESC NULLS LAST, lower(m.name)`, ids, watchEnergyRe)
+		ORDER BY s.root, m.last_received_at DESC NULLS LAST, lower(m.name)`, ids, watchEnergyRe, cs.blockedIDs())
 	if err != nil {
 		componentLog("schnelluebersicht").Warn().Err(err).Msg("energiewerte")
 		return out
@@ -280,14 +282,14 @@ func (h *Handler) watchBody(ctx context.Context, b *watchBoard, only bool, lang 
 		}
 		cards = append(cards, c)
 	})
-	stats := h.watchStatsFor(ctx, ids)
+	stats := h.watchStatsFor(ctx, ids, cs)
 	cardIDs := make([]string, 0, len(cards))
 	for _, c := range cards {
 		cardIDs = append(cardIDs, c.ID)
 	}
-	energy := h.watchEnergyFor(ctx, cardIDs)
+	energy := h.watchEnergyFor(ctx, cardIDs, cs)
 	setupStates := h.setupPlantStates(ctx, cardIDs)
-	handshakes := h.watchHandshakesFor(ctx, cardIDs) // gebündelt für alle Karten (plant_watch_handshake.go)
+	handshakes := h.watchHandshakesFor(ctx, cardIDs, cs) // gebündelt für alle Karten (plant_watch_handshake.go)
 	for _, c := range cards {
 		c.watchStats = stats[c.ID]
 		c.Energy = energy[c.ID]

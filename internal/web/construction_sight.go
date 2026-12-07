@@ -247,6 +247,19 @@ func (c constructionSight) Locked(infraID string) bool {
 // Active: gibt es für die Person überhaupt etwas zu sperren?
 func (c constructionSight) Active() bool { return c.Broken || len(c.Blocked) > 0 }
 
+// blockedIDs: die gesperrten Anlagen als Liste für „id <> ALL($n::uuid[])“ – nie nil (ein nil-Argument
+// wäre in SQL NULL und ließe jede Zeile fallen). Bei Broken (Stand nicht ladbar) sind alle gesperrt;
+// wer so filtert, hat dann ohnehin keine Anlage als Wurzel (Locked).
+func (c constructionSight) blockedIDs() []string {
+	out := make([]string, 0, len(c.Blocked))
+	for id, blocked := range c.Blocked {
+		if blocked {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // constructionSightFrom leitet die Sicht rein aus Stand, Person und Rechteprüfung ab.
 // may(perm, dept): hat die Person das Recht in der Abteilung ("" = irgendwo)?
 func constructionSightFrom(snap *constructionSnapshot, uid string, may func(perm, dept string) bool) constructionSight {
