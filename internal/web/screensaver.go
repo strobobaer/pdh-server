@@ -349,6 +349,7 @@ type saverStartState struct {
 	exp    time.Time
 	lock   time.Time // zero = keine Sperre
 	first  bool      // nur saverStartStore: diese Anfrage hat den Rückzug angelegt (xmax = 0)
+	done   bool      // schon entsperrt (saver_unlocked_at): kein Start stuft die Sperre wieder hoch (L2)
 }
 
 // saverStartStore schreibt den Rückzug des Tokens und den Stand des Ausweises in einer Anweisung (gemeinsam für beide
@@ -356,7 +357,11 @@ type saverStartState struct {
 // Sperre wird nur hochgestuft (später, nie früher) – gleich, in welcher Reihenfolge Starts ankommen. first meldet in
 // derselben Anweisung, ob diese Anfrage die Zeile angelegt hat: Nur sie löscht die Sitzungs-Cookies (L1) – zwei
 // gleichzeitig angenommene Starts können sonst beide eine inzwischen neue Anmeldung im Browser löschen.
-func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp time.Time, dev string, now, passExp, lock time.Time) (saverStartState, error) {
+// Ist die Sitzung schon entsperrt (saver_unlocked_at), bleibt die Sperre aufgehoben – auch für einen Start, der vor
+// dem Entsperren angenommen wurde und erst danach schreibt (L2). prevFP: Fingerabdruck aus dem vorhandenen Ausweis des
+// Browsers; eine geltende Sperre derselben Person in dieser Zeile wird übernommen – gelesen aus der Datenbank (nie aus
+// dem Cookie), unter Lesesperre, nicht aus einer schon entsperrten Zeile.
+func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp time.Time, dev string, now, passExp, lock time.Time, prevFP string) (saverStartState, error) {
 	var lockArg any
 	if !lock.IsZero() {
 		lockArg = lock
@@ -366,18 +371,27 @@ func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp ti
 	var st saverStartState
 	var user *string
 	var lk *time.Time
-	err := h.db.QueryRow(ctx, `INSERT INTO session_revocations
+	err := h.db.QueryRow(ctx, `WITH prev AS (
+			SELECT saver_lock_until AS lk FROM session_revocations
+			WHERE $8::text <> '' AND token_hash = $8::text AND token_hash <> $1
+			  AND user_id = NULLIF($2, '')::uuid AND saver_unlocked_at IS NULL AND saver_lock_until > now()
+			FOR SHARE
+		)
+		INSERT INTO session_revocations
 			(token_hash, user_id, expires_at, saver_device, saver_issued_at, saver_exp, saver_lock_until)
-		VALUES ($1, NULLIF($2, '')::uuid, GREATEST($3::timestamptz, $6::timestamptz), $4, $5, $6, $7)
+		SELECT $1, NULLIF($2, '')::uuid, GREATEST($3::timestamptz, $6::timestamptz), $4, $5, $6,
+			CASE WHEN x.v IS NULL THEN NULL ELSE LEAST(x.v, $6::timestamptz) END
+		FROM (SELECT GREATEST($7::timestamptz, (SELECT max(lk) FROM prev)) AS v) x
 		ON CONFLICT (token_hash) DO UPDATE SET
 			user_id = COALESCE(session_revocations.user_id, EXCLUDED.user_id),
 			saver_device = CASE WHEN session_revocations.saver_issued_at IS NULL THEN EXCLUDED.saver_device ELSE session_revocations.saver_device END,
 			saver_exp = CASE WHEN session_revocations.saver_issued_at IS NULL THEN EXCLUDED.saver_exp ELSE session_revocations.saver_exp END,
-			saver_lock_until = GREATEST(session_revocations.saver_lock_until, EXCLUDED.saver_lock_until),
+			saver_lock_until = CASE WHEN session_revocations.saver_unlocked_at IS NOT NULL THEN session_revocations.saver_lock_until
+				ELSE GREATEST(session_revocations.saver_lock_until, EXCLUDED.saver_lock_until) END,
 			expires_at = GREATEST(session_revocations.expires_at, EXCLUDED.expires_at),
 			saver_issued_at = COALESCE(session_revocations.saver_issued_at, EXCLUDED.saver_issued_at)
-		RETURNING user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until, (xmax = 0)`,
-		fp, uid, tokExp, dev, now, passExp, lockArg).Scan(&user, &st.device, &st.iat, &st.exp, &lk, &st.first)
+		RETURNING user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until, (xmax = 0), saver_unlocked_at IS NOT NULL`,
+		fp, uid, tokExp, dev, now, passExp, lockArg, prevFP).Scan(&user, &st.device, &st.iat, &st.exp, &lk, &st.first, &st.done)
 	if err != nil {
 		return saverStartState{}, err
 	}
@@ -389,6 +403,41 @@ func (h *Handler) saverStartStore(ctx context.Context, fp, uid string, tokExp ti
 	}
 	_, _ = h.db.Exec(ctx, `DELETE FROM session_revocations WHERE expires_at < now()`)
 	return st, nil
+}
+
+// saverStartRepeat: Start mit einem Token, das ein früherer Start dieser Sitzung schon zurückgezogen hat. Prüfen und
+// (bei lock) Hochstufen in einer Anweisung unter der Zeilensperre: Eine schon entsperrte Sitzung (saver_unlocked_at)
+// findet keine Zeile – auch wenn das Entsperren erst während dieser Anfrage festgeschrieben wird (L2).
+// false = kein Start dieser Sitzung oder schon entsperrt.
+func (h *Handler) saverStartRepeat(ctx context.Context, fp string, lock time.Time) (saverStartState, bool, error) {
+	var lockArg any
+	if !lock.IsZero() {
+		lockArg = lock
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	var st saverStartState
+	var user *string
+	var lk *time.Time
+	err := h.db.QueryRow(ctx, `UPDATE session_revocations SET saver_lock_until = CASE
+			WHEN $2::timestamptz IS NULL OR user_id IS NULL THEN saver_lock_until
+			ELSE GREATEST(saver_lock_until, LEAST($2::timestamptz, saver_exp)) END
+		WHERE token_hash = $1 AND saver_issued_at IS NOT NULL AND saver_exp > now() AND saver_unlocked_at IS NULL
+		RETURNING user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until`,
+		fp, lockArg).Scan(&user, &st.device, &st.iat, &st.exp, &lk)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return saverStartState{}, false, nil
+	}
+	if err != nil {
+		return saverStartState{}, false, err
+	}
+	if user != nil {
+		st.user = *user
+	}
+	if lk != nil {
+		st.lock = *lk
+	}
+	return st, true, nil
 }
 
 // saverStartLoad liest den Stand eines früheren Starts dieser Sitzung (false = es gab keinen).
@@ -441,26 +490,31 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		// Ein Start, dessen Token ein früherer Start dieser Sitzung schon zurückgezogen hat (zweites Fenster, späte
 		// Wiederholung), bekommt denselben Ausweis – bei Bedarf mit Sperre – und nie ein Sitzungs-Cookie: eine
 		// inzwischen neu angemeldete Sitzung bleibt unberührt.
+		// Eine schon entsperrte Sitzung bekommt 401 ohne jedes Cookie (L2).
 		if ck, err := r.Cookie("pdh_token"); dbPath && err == nil && ck.Value != "" {
 			if tok := h.parseSessionToken(ck.Value); tok.problem == "" {
 				fp := tokenFingerprint(ck.Value)
-				if st, ok := h.saverStartLoad(ctx, fp); ok {
-					var body saverStartBody
-					if json.NewDecoder(io.LimitReader(r.Body, saverStartMaxLen)).Decode(&body) != nil {
+				var body saverStartBody
+				if json.NewDecoder(io.LimitReader(r.Body, saverStartMaxLen)).Decode(&body) != nil {
+					if _, ok := h.saverStartLoad(ctx, fp); ok {
 						saverFail(w, http.StatusBadRequest, "Die Anfrage konnte nicht gelesen werden.")
 						return
 					}
-					if body.Gesperrt && st.user != "" {
-						now := time.Now()
-						lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
-						var err error
-						st, err = h.saverStartStore(ctx, fp, st.user, st.exp, st.device, now, st.exp, minTime(now.Add(min(lock, saverLockMaxLife)), st.exp))
-						if err != nil {
-							componentLog("schoner").Error().Err(err).Msg("start: sperre nicht gespeichert")
-							saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
-							return
-						}
-					}
+					saverFail(w, http.StatusUnauthorized, "Nicht angemeldet.")
+					return
+				}
+				var lockAt time.Time
+				if body.Gesperrt {
+					lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
+					lockAt = time.Now().Add(min(lock, saverLockMaxLife))
+				}
+				st, ok, err := h.saverStartRepeat(ctx, fp, lockAt)
+				if err != nil {
+					componentLog("schoner").Error().Err(err).Msg("start: sperre nicht gespeichert")
+					saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
+					return
+				}
+				if ok {
 					h.saverStartAnswer(w, r, fp, st)
 					return
 				}
@@ -505,17 +559,29 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 			lockAt = minTime(now.Add(min(lock, saverLockMaxLife)), passExp)
 		}
 		// Ein gültiger Sperr-Ausweis derselben Person (anderes Fenster, andere Sitzung) bleibt gesperrt: nie durch einen
-		// ohne Sperre ersetzen – die nicht gespeicherten Eingaben dort gingen sonst verloren.
-		if old, ok := h.saverPassFrom(r); ok && old.Locked(now) && old.LockUser == u.ID {
-			lockAt = minTime(maxTime(lockAt, old.LockUntil), passExp)
+		// ohne Sperre ersetzen – die nicht gespeicherten Eingaben dort gingen sonst verloren. Die Sperre liest
+		// saverStartStore aus der Datenbank (Zeile des vorhandenen Ausweises), nie aus dem Cookie.
+		var prevFP string
+		if c, err := r.Cookie(saverPassCookie); err == nil {
+			if old, ok := h.parseSaverPass(c.Value); ok {
+				prevFP = old.SessionFP
+				if prevFP == "" {
+					prevFP = old.LockFP
+				}
+			}
 		}
-		st, err := h.saverStartStore(ctx, fp, u.ID, tokExp, dev, now.Truncate(time.Second), passExp, lockAt)
+		st, err := h.saverStartStore(ctx, fp, u.ID, tokExp, dev, now.Truncate(time.Second), passExp, lockAt, prevFP)
 		if err != nil {
 			componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
 			saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
 			return
 		}
 		h.sessRev.set(fp, true, tokExp, now)
+		if st.done {
+			// vor dem Entsperren angenommen, erst danach geschrieben: wie eine Wiederholung nach dem Entsperren (L2)
+			saverFail(w, http.StatusUnauthorized, "Nicht angemeldet.")
+			return
+		}
 		if !st.first {
 			// Ein zweiter, gleichzeitig angenommener Start derselben Sitzung: wie eine Wiederholung – derselbe Ausweis,
 			// kein Sitzungs-Cookie (der erste hat es gelöscht; eine inzwischen neue Anmeldung bleibt).

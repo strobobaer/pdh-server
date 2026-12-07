@@ -6,6 +6,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -96,5 +97,88 @@ func TestSaverStartConcurrentClearsSessionOnce(t *testing.T) {
 	}
 	if cleared != 1 {
 		t.Fatalf("%d Antworten löschen das Sitzungs-Cookie, want genau 1", cleared)
+	}
+}
+
+// saverDBLock: Sperre der Sitzungszeile in der Datenbank (nil = keine).
+func (e *atEnv) saverDBLock(fp string) *time.Time {
+	e.t.Helper()
+	var lk *time.Time
+	e.must(e.pool.QueryRow(e.ctx, `SELECT saver_lock_until FROM session_revocations WHERE token_hash = $1`, fp).Scan(&lk))
+	return lk
+}
+
+// L2 (Codex W2, Claude K1): Nach dem Entsperren sperrt eine verspätete Wiederholung mit dem alten Token nicht wieder –
+// 401 ohne jede Set-Cookie-Zeile, die Sperre bleibt aufgehoben, eine neue Sitzung übernimmt keine Sperre.
+// L4: Entsperren hebt die Sperre in der Datenbank auf.
+func TestSaverStartLateRepeatAfterUnlock(t *testing.T) {
+	e := newATEnv(t)
+	h, a := e.saverUnlockH()
+	e.setting("screensaver.on", "true")
+	uid := e.saverPerson("ssLate", "Richtig-123")
+	tok, pass := e.saverLocked(h, uid)
+	fp := tokenFingerprint(tok)
+	if lk := e.saverDBLock(fp); lk == nil {
+		t.Fatal("Sperre nicht in der Datenbank")
+	}
+	if w := saverUnlockFrom(h, a.inR(1), `{"art":"passwort","kennwort":"Richtig-123"}`, pass); w.Code != http.StatusOK {
+		t.Fatalf("Entsperren: %d %s", w.Code, w.Body)
+	}
+	if lk := e.saverDBLock(fp); lk != nil {
+		t.Fatalf("Sperre nach dem Entsperren noch in der Datenbank: %v", lk)
+	}
+	w := httptest.NewRecorder()
+	h.SaverStart(w, saverHTTP("POST", "/schoner/start", `{"gesperrt":true}`, tokCookie(tok), pass))
+	if w.Code != http.StatusUnauthorized {
+		t.Errorf("verspätete Wiederholung: %d %s, want 401", w.Code, w.Body)
+	}
+	if n := len(w.Result().Cookies()); n != 0 {
+		t.Errorf("verspätete Wiederholung setzt %d Cookies, want keine", n)
+	}
+	if lk := e.saverDBLock(fp); lk != nil {
+		t.Fatalf("verspätete Wiederholung sperrt wieder: %v", lk)
+	}
+	// eine neue Sitzung mit dem alten Ausweis im Browser übernimmt keine Sperre
+	w2 := httptest.NewRecorder()
+	h.SaverStart(w2, saverHTTP("POST", "/schoner/start", `{"gesperrt":false}`, tokCookie(e.saverLogin(h, uid)), pass))
+	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), `"gesperrt":false`) {
+		t.Errorf("neue Sitzung nach dem Entsperren: %d %s, want ohne Sperre", w2.Code, w2.Body)
+	}
+}
+
+// L2, Wettlauf: Ein Start, den der Server vor dem Entsperren als gültige Sitzung angenommen hat (hier am anderen Server
+// des Verbunds, dessen Zwischenspeicher das Token noch für gültig hält), schreibt erst nach dem Entsperren. Er stuft die
+// Sperre nicht wieder hoch und setzt kein Cookie.
+func TestSaverStartAcceptedBeforeUnlockWritesAfter(t *testing.T) {
+	e := newATEnv(t)
+	h, a := e.saverUnlockH()
+	other := e.saverH() // anderer Server, eigener Zwischenspeicher
+	e.setting("screensaver.on", "true")
+	uid := e.saverPerson("ssBefore", "Richtig-123")
+	tok := e.saverLogin(h, uid)
+	fp := tokenFingerprint(tok)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM session_revocations WHERE token_hash = $1`, fp)
+	})
+	// der andere Server nimmt die Sitzung an (vor dem Sperren)
+	if u := other.sessionUser(saverHTTP("GET", "/", "", tokCookie(tok))); u == nil {
+		t.Fatal("Sitzung am anderen Server nicht angenommen")
+	}
+	w := httptest.NewRecorder()
+	h.SaverStart(w, saverHTTP("POST", "/schoner/start", `{"gesperrt":true}`, tokCookie(tok)))
+	pass := cookieOf(w, "pdh_saver")
+	if w.Code != http.StatusOK || pass == nil {
+		t.Fatalf("sperren: %d %s", w.Code, w.Body)
+	}
+	if w := saverUnlockFrom(h, a.inR(1), `{"art":"passwort","kennwort":"Richtig-123"}`, pass); w.Code != http.StatusOK {
+		t.Fatalf("Entsperren: %d %s", w.Code, w.Body)
+	}
+	late := httptest.NewRecorder()
+	other.SaverStart(late, saverHTTP("POST", "/schoner/start", `{"gesperrt":true}`, tokCookie(tok)))
+	if lk := e.saverDBLock(fp); lk != nil {
+		t.Fatalf("Start nach dem Entsperren sperrt wieder: %v", lk)
+	}
+	if late.Code != http.StatusUnauthorized || len(late.Result().Cookies()) != 0 {
+		t.Errorf("Start nach dem Entsperren: %d, %d Cookies, want 401 ohne Cookies", late.Code, len(late.Result().Cookies()))
 	}
 }
