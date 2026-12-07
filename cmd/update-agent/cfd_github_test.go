@@ -1,0 +1,338 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func cfdSHA(b []byte) string { h := sha256.Sum256(b); return hex.EncodeToString(h[:]) }
+
+type cfdJA struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest,omitempty"`
+}
+
+func cfdRel(tag string, draft, pre bool, published, body string, assets ...cfdJA) map[string]any {
+	return map[string]any{"tag_name": tag, "draft": draft, "prerelease": pre, "published_at": published, "body": body, "assets": assets}
+}
+
+func cfdTestAgent(t *testing.T, h http.Handler) (*updateAgent, *httptest.Server) {
+	t.Helper()
+	srv := httptest.NewTLSServer(h)
+	t.Cleanup(srv.Close)
+	a := &updateAgent{cfdAPIBase: srv.URL + "/api", cfdDLBase: srv.URL + "/dl", cfdHTTP: srv.Client(),
+		cfdAllowHost: func(h string) bool { return h == "127.0.0.1" }, cfdCacheDir: filepath.Join(t.TempDir(), "cache")}
+	a.freeSpace = func(string) (int64, bool) { return 1 << 40, true }
+	return a, srv
+}
+
+func cfdCacheEmpty(t *testing.T, a *updateAgent) {
+	t.Helper()
+	es, _ := os.ReadDir(a.cfdCacheDir)
+	if len(es) != 0 {
+		t.Errorf("Zwischenspeicher nicht leer: %v", es)
+	}
+}
+
+func TestCfdParseReleasesFilters(t *testing.T) {
+	sum := strings.Repeat("ab", 32)
+	body := "Notes\n### SHA256 Checksums:\ncloudflared-linux-amd64.deb: " + sum + "\ncloudflared-linux-arm64.deb: " + strings.Repeat("cd", 32) + "\n"
+	list := []map[string]any{
+		cfdRel("2026.12.0", false, false, "2026-12-03T10:00:00Z", body, cfdJA{"cloudflared-linux-amd64.deb", 100, "sha256:" + sum}),
+		cfdRel("2026.12.1", true, false, "2026-12-04T10:00:00Z", "", cfdJA{Name: "cloudflared-linux-amd64.deb"}),
+		cfdRel("2026.12.2", false, true, "2026-12-05T10:00:00Z", "", cfdJA{Name: "cloudflared-linux-amd64.deb"}),
+		cfdRel("v2026.11.0", false, false, "2026-11-01T10:00:00Z", "", cfdJA{Name: "cloudflared-linux-amd64.deb"}),
+		cfdRel("2026.11.2", false, false, "2026-11-02T10:00:00Z", "", cfdJA{Name: "cloudflared-linux-arm64.deb"}),
+	}
+	b, _ := json.Marshal(list)
+	rels := cfdParseReleases(b)
+	if len(rels) != 2 || rels[0].Version != "2026.12.0" || rels[1].Version != "2026.11.2" {
+		t.Fatalf("gefiltert/sortiert: %+v", rels)
+	}
+	got := cfdWithAsset(rels, "cloudflared-linux-amd64.deb")
+	if len(got) != 1 || got[0].Version != "2026.12.0" {
+		t.Fatalf("%+v", got)
+	}
+	as, _ := got[0].asset("cloudflared-linux-amd64.deb")
+	if as.Digest != sum || as.BodySum != sum || as.Size != 100 {
+		t.Errorf("%+v", as)
+	}
+	one, _ := json.Marshal(list[0])
+	if r := cfdParseReleases(one); len(r) != 1 || r[0].Version != "2026.12.0" {
+		t.Errorf("Einzelobjekt: %+v", r)
+	}
+	if len(cfdParseReleases([]byte("kein json"))) != 0 {
+		t.Error("kaputt")
+	}
+}
+
+func TestCfdChecksumRules(t *testing.T) {
+	data := []byte("paketinhalt")
+	good, other := cfdSHA(data), strings.Repeat("0", 64)
+	name := "cloudflared-linux-amd64.deb"
+	cases := []struct {
+		label, digest, bodySum string
+		want                   error
+	}{
+		{"beide gleich", good, good, nil},
+		{"nur digest", good, "", nil},
+		{"nur Block", "", good, nil},
+		{"digest gegen Block", good, other, errCfdChecksum},
+		{"beide fehlen", "", "", errCfdNoChecksum},
+		{"digest falsch", other, "", errCfdChecksum},
+		{"Block falsch", "", other, errCfdChecksum},
+	}
+	for _, c := range cases {
+		t.Run(c.label, func(t *testing.T) {
+			a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(data) }))
+			rel := cfdRelease{Version: "2026.12.0", Assets: []cfdAsset{{Name: name, Size: int64(len(data)), Digest: c.digest, BodySum: c.bodySum}}}
+			f, err := a.cfdDownload(t.Context(), rel, name, "amd64", "deb")
+			if !errors.Is(err, c.want) && !(c.want == nil && err == nil) {
+				t.Fatalf("Fehler %v statt %v", err, c.want)
+			}
+			if c.want != nil {
+				cfdCacheEmpty(t, a)
+				return
+			}
+			if !f.ok() || filepath.Base(f.Path) != "cloudflared-2026.12.0-amd64.deb" || f.Emergency {
+				t.Errorf("%+v", f)
+			}
+		})
+	}
+}
+
+func TestCfdDownloadOnlyFromGitHubPath(t *testing.T) {
+	data := []byte("inhalt")
+	name := "cloudflared-linux-amd64.deb"
+	rel := cfdRelease{Version: "2026.12.0", Assets: []cfdAsset{{Name: name, Size: int64(len(data)), Digest: cfdSHA(data)}}}
+	var path atomic.Value
+	a, srv := cfdTestAgent(t, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/dl/", func(w http.ResponseWriter, r *http.Request) { path.Store(r.URL.Path); _, _ = w.Write(data) })
+	mux.HandleFunc("/toothers", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "https://localhost:"+strings.Split(srv.URL, ":")[2]+"/x", http.StatusFound)
+	})
+	mux.HandleFunc("/tohttp", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://127.0.0.1:1/x", http.StatusFound)
+	})
+	mux.HandleFunc("/chain/", func(w http.ResponseWriter, r *http.Request) {
+		var n int
+		_, _ = fmt.Sscanf(r.URL.Path, "/chain/%d", &n)
+		if n >= 6 {
+			_, _ = w.Write(data)
+			return
+		}
+		http.Redirect(w, r, fmt.Sprintf("/chain/%d", n+1), http.StatusFound)
+	})
+	mux.HandleFunc("/big", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, 4096)) })
+	mux.HandleFunc("/bigchunk", func(w http.ResponseWriter, r *http.Request) {
+		w.(http.Flusher).Flush()
+		_, _ = w.Write(make([]byte, 4096))
+	})
+	srv.Config.Handler = mux
+
+	f, err := a.cfdDownload(t.Context(), rel, name, "amd64", "deb")
+	if err != nil || path.Load() != "/dl/2026.12.0/"+name {
+		t.Fatalf("%v, Pfad %v", err, path.Load())
+	}
+	if fi, _ := os.Stat(f.Path); fi == nil || (os.PathSeparator == '/' && fi.Mode().Perm() != 0o600) {
+		t.Errorf("deb 0600: %v", fi)
+	}
+	_, _ = a.cfdCache()
+	a.cfdCacheKeep()
+
+	for _, base := range []string{"/toothers", "/tohttp"} {
+		a.cfdDLBase = srv.URL + base
+		if _, err := a.cfdDownload(t.Context(), rel, name, "amd64", "deb"); !errors.Is(err, errCfdDownload) {
+			t.Errorf("%s: %v", base, err)
+		}
+	}
+	// 6 Weiterleitungen: zu viele
+	a.cfdDLBase = srv.URL + "/chain"
+	rel6 := rel
+	rel6.Version = "2026.12.0"
+	// Pfad /chain/2026.12.0/<name> hat kein %d – eigene Kette über den Anfang
+	mux.HandleFunc("/chain/2026.12.0/", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/chain/1", http.StatusFound) })
+	if _, err := a.cfdDownload(t.Context(), rel6, name, "amd64", "deb"); !errors.Is(err, errCfdDownload) {
+		t.Errorf("Kette: %v", err)
+	}
+	cfdCacheEmpty(t, a)
+
+	// Größe: mit und ohne Content-Length
+	a.cfdMaxBytes = 1024
+	for _, base := range []string{"/big", "/bigchunk"} {
+		a.cfdDLBase = srv.URL + base
+		mux.HandleFunc(base+"/2026.12.0/"+name, func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, "/bigchunk") {
+				w.(http.Flusher).Flush()
+			}
+			_, _ = w.Write(make([]byte, 4096))
+		})
+		relSmall := cfdRelease{Version: "2026.12.0", Assets: []cfdAsset{{Name: name, Size: 10, Digest: cfdSHA(make([]byte, 4096))}}}
+		if _, err := a.cfdDownload(t.Context(), relSmall, name, "amd64", "deb"); !errors.Is(err, errCfdDownload) {
+			t.Errorf("%s: %v", base, err)
+		}
+	}
+	cfdCacheEmpty(t, a)
+}
+
+func TestCfdAPINoRedirect(t *testing.T) {
+	var hits atomic.Int32
+	a, srv := cfdTestAgent(t, nil)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/releases", func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/other", http.StatusFound) })
+	mux.HandleFunc("/other", func(w http.ResponseWriter, r *http.Request) { hits.Add(1); _, _ = w.Write([]byte("[]")) })
+	mux.HandleFunc("/big/releases", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(make([]byte, 5<<20+10)) })
+	srv.Config.Handler = mux
+	if _, err := a.cfdFetchReleases(t.Context()); !errors.Is(err, errCfdGitHub) || hits.Load() != 0 {
+		t.Errorf("Weiterleitung: %v, Treffer %d", err, hits.Load())
+	}
+	a.cfdAPIBase = srv.URL + "/big"
+	if _, err := a.cfdFetchReleases(t.Context()); !errors.Is(err, errCfdGitHub) {
+		t.Errorf("zu groß: %v", err)
+	}
+}
+
+func TestCfdDownloadDiskFull(t *testing.T) {
+	var hits atomic.Int32
+	a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	a.freeSpace = func(string) (int64, bool) { return 10 << 20, true }
+	name := "cloudflared-linux-amd64.deb"
+	rel := cfdRelease{Version: "2026.12.0", Assets: []cfdAsset{{Name: name, Size: 30 << 20, Digest: strings.Repeat("a", 64)}}}
+	if _, err := a.cfdDownload(t.Context(), rel, name, "amd64", "deb"); !errors.Is(err, errCfdSpace) || hits.Load() != 0 {
+		t.Errorf("%v, Anfragen %d", err, hits.Load())
+	}
+}
+
+func TestCfdFetchReleasesGitHubDown(t *testing.T) {
+	a, srv := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "geheimer Wortlaut von GitHub", http.StatusServiceUnavailable)
+	}))
+	_, err := a.cfdFetchReleases(t.Context())
+	if !errors.Is(err, errCfdGitHub) || strings.Contains(err.Error(), "geheimer") {
+		t.Errorf("503: %v", err)
+	}
+	srv.Close()
+	if _, err := a.cfdFetchReleases(t.Context()); !errors.Is(err, errCfdGitHub) {
+		t.Errorf("geschlossen: %v", err)
+	}
+}
+
+func TestCfdFetchReleaseByTag(t *testing.T) {
+	var path atomic.Value
+	one, _ := json.Marshal(cfdRel("2026.12.0", false, false, "2026-12-03T10:00:00Z", "", cfdJA{Name: "x"}))
+	a, _ := cfdTestAgent(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { path.Store(r.URL.Path); _, _ = w.Write(one) }))
+	r, err := a.cfdFetchRelease(t.Context(), "2026.12.0")
+	if err != nil || r.Version != "2026.12.0" || path.Load() != "/api/releases/tags/2026.12.0" {
+		t.Errorf("%v %+v %v", err, r, path.Load())
+	}
+	if _, err := a.cfdFetchRelease(t.Context(), "../x"); err == nil {
+		t.Error("ungültiger Name")
+	}
+}
+
+func TestCfdVerifyDeb(t *testing.T) {
+	f := newCfdFake()
+	a := &updateAgent{cfdCmd: f.run, cfdCacheDir: t.TempDir()}
+	p, _ := a.cfdCachePath("cloudflared-2026.12.0-amd64.deb")
+	file := cfdFile{Version: "2026.12.0", Path: p, Kind: "deb"}
+	key := "dpkg-deb -f " + p + " Package Version Architecture"
+	f.out[key] = "Package: cloudflared\nVersion: 2026.12.0\nArchitecture: amd64\n"
+	if err := a.cfdVerifyDeb(t.Context(), file, "amd64"); err != nil {
+		t.Errorf("gültig: %v", err)
+	}
+	for _, bad := range []string{
+		"Package: cloudflared-fips\nVersion: 2026.12.0\nArchitecture: amd64\n",
+		"Package: cloudflared\nVersion: 2026.11.2\nArchitecture: amd64\n",
+		"Package: cloudflared\nVersion: 2026.12.0\nArchitecture: arm64\n",
+	} {
+		f.out[key] = bad
+		if err := a.cfdVerifyDeb(t.Context(), file, "amd64"); !errors.Is(err, errCfdPackage) {
+			t.Errorf("%q: %v", bad, err)
+		}
+	}
+	if err := a.cfdVerifyDeb(t.Context(), cfdFile{Version: "2026.12.0", Path: "/tmp/x.deb"}, "amd64"); !errors.Is(err, errCfdPackage) {
+		t.Error("Pfad außerhalb des Zwischenspeichers")
+	}
+}
+
+func TestCfdVerifyBinary(t *testing.T) {
+	f := newCfdFake()
+	a := &updateAgent{cfdCmd: f.run, cfdCacheDir: t.TempDir()}
+	p, _ := a.cfdCachePath("cloudflared-2026.12.0-amd64.notfall")
+	file := cfdFile{Version: "2026.12.0", Path: p, Kind: "notfall"}
+	f.out[p+" --version"] = cfdVer("2026.12.0")
+	if err := a.cfdVerifyBinary(t.Context(), file); err != nil {
+		t.Error(err)
+	}
+	f.out[p+" --version"] = cfdVer("2026.11.2")
+	if err := a.cfdVerifyBinary(t.Context(), file); !errors.Is(err, errCfdPackage) {
+		t.Error("falsche Version")
+	}
+}
+
+func TestCfdCachePathRejects(t *testing.T) {
+	a := &updateAgent{cfdCacheDir: t.TempDir()}
+	if _, ok := a.cfdCachePath("cloudflared-2026.12.0-amd64.deb"); !ok {
+		t.Error("gültig")
+	}
+	for _, n := range []string{"../x.deb", "x.deb", "cloudflared-2026.12.0-amd64.deb; rm -rf /", "/etc/passwd", "a/cloudflared-2026.12.0-amd64.deb", ""} {
+		if _, ok := a.cfdCachePath(n); ok {
+			t.Errorf("%q angenommen", n)
+		}
+	}
+}
+
+func TestCfdCacheKeep(t *testing.T) {
+	a := &updateAgent{cfdCacheDir: t.TempDir()}
+	names := []string{"cloudflared-2026.12.0-amd64.deb", "cloudflared-2026.11.2-amd64.deb", "cloudflared-2026.12.0-amd64.bin", "fremd.txt", "x.part"}
+	for _, n := range names {
+		if err := os.WriteFile(filepath.Join(a.cfdCacheDir, n), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ka := cfdFile{Path: filepath.Join(a.cfdCacheDir, names[0])}
+	kb := cfdFile{Path: filepath.Join(a.cfdCacheDir, names[2])}
+	a.cfdCacheKeep(ka, kb)
+	for n, want := range map[string]bool{names[0]: true, names[1]: false, names[2]: true, "fremd.txt": true, "x.part": false} {
+		if _, err := os.Stat(filepath.Join(a.cfdCacheDir, n)); (err == nil) != want {
+			t.Errorf("%s: da=%v", n, err == nil)
+		}
+	}
+}
+
+func TestCfdCacheDirCreated(t *testing.T) {
+	a := &updateAgent{cfdCacheDir: filepath.Join(t.TempDir(), "c", "cloudflared")}
+	dir, err := a.cfdCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Error("Ordner fehlt")
+	}
+}
+
+func TestCfdNoEnvOverride(t *testing.T) {
+	for _, k := range []string{"PDH_CFD_API_BASE", "PDH_CFD_DL_BASE", "PDH_CFD_API", "PDH_CFD_DOWNLOAD", "CFD_API_BASE", "CFD_DL_BASE"} {
+		t.Setenv(k, "http://evil.example/x")
+	}
+	a := &updateAgent{}
+	if a.cfdAPIBaseURL() != "https://api.github.com/repos/cloudflare/cloudflared" ||
+		a.cfdDLBaseURL() != "https://github.com/cloudflare/cloudflared/releases/download" {
+		t.Errorf("%s %s", a.cfdAPIBaseURL(), a.cfdDLBaseURL())
+	}
+	if !a.cfdHostAllowed("github.com") || !a.cfdHostAllowed("objects.githubusercontent.com") || !a.cfdHostAllowed("release-assets.githubusercontent.com") || a.cfdHostAllowed("evil.example") {
+		t.Error("Hostliste")
+	}
+}

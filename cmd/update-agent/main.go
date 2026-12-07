@@ -84,13 +84,19 @@ type updateAgent struct {
 	stateWrite      func(path string, v any) error                           // nil = writeStateJSON; Test-Haken
 
 	// cloudflared-Update (cfd_*.go): Nähte und Pfade, alle leer = Betrieb
-	cfdCmd     func(ctx context.Context, name string, args ...string) ([]byte, error) // nil = exec.CommandContext (LC_ALL=C, 30 s)
-	cfdUnit    func(ctx context.Context, c unitCall) ([]byte, error)                  // nil = execUnit
-	cfdUsrBin  string                                                                 // "" = /usr/bin/cloudflared
-	cfdBinDir  string                                                                 // "" = /usr/local/bin
-	cfdGoArch  string                                                                 // "" = runtime.GOARCH
-	cfdOutDir  string                                                                 // "" = /run/pdh-cfd
-	cfdUnitSeq atomic.Int64                                                           // Zähler für Einheitsnamen, getrennt von osNewUnit
+	cfdCmd       func(ctx context.Context, name string, args ...string) ([]byte, error) // nil = exec.CommandContext (LC_ALL=C, 30 s)
+	cfdUnit      func(ctx context.Context, c unitCall) ([]byte, error)                  // nil = execUnit
+	cfdUsrBin    string                                                                 // "" = /usr/bin/cloudflared
+	cfdBinDir    string                                                                 // "" = /usr/local/bin
+	cfdGoArch    string                                                                 // "" = runtime.GOARCH
+	cfdOutDir    string                                                                 // "" = /run/pdh-cfd
+	cfdUnitSeq   atomic.Int64                                                           // Zähler für Einheitsnamen, getrennt von osNewUnit
+	cfdAPIBase   string                                                                 // "" = https://api.github.com/repos/cloudflare/cloudflared; nur im Code gesetzt
+	cfdDLBase    string                                                                 // "" = https://github.com/cloudflare/cloudflared/releases/download
+	cfdHTTP      *http.Client                                                           // nil = eigener Client (Abfrage 20 s, Herunterladen 10 min)
+	cfdAllowHost func(host string) bool                                                 // nil = github.com und deren Ablage; gilt nur fürs Herunterladen
+	cfdCacheDir  string                                                                 // "" = /var/cache/pdh-updater/cloudflared
+	cfdMaxBytes  int64                                                                  // 0 = 100 MB
 }
 
 type limitedBuffer struct {
