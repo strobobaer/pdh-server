@@ -274,6 +274,17 @@
     if (ownOrigin && u.origin === ownOrigin) return '';
     return u.href;
   }
+  // Adresse einer Grafana-Folie für den Rahmen (zweite Linie hinter der Prüfung am Server): ein Pfad unter /grafana/
+  // auf dem PDH, eine https-Adresse oder http nur für localhost – geprüft mit new URL, nie mit Benutzerangabe. Sonst ''.
+  function grafanaFrameUrl(url, ownOrigin) {
+    if (typeof url !== 'string' || url.length > 2048 || !/^(https:\/\/|\/grafana\/|http:\/\/(localhost|127\.0\.0\.1)([:\/]|$))/.test(url)) return '';
+    var u;
+    try { u = new URL(url, ownOrigin); } catch (e) { return ''; }
+    if (u.username || u.password) return '';
+    if (url.charAt(0) === '/') return u.origin === ownOrigin && u.pathname.indexOf('/grafana/') === 0 ? u.href : '';
+    if (u.protocol === 'https:') return u.href;
+    return u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1') ? u.href : '';
+  }
   // Erste zeigbare Folie ab Index i (reihum). Website- und Planungsfolien (plan_*) entfallen ohne Verbindung
   // (offline); -1 = keine.
   function showableIndex(slides, i, offline) {
@@ -573,11 +584,12 @@
         if (s.image_url) { var img = el('img', 'g-img'); img.alt = ''; img.src = s.image_url; stage.appendChild(img); }
         if (s.title) stage.appendChild(el('div', 'g-cap', s.title));
       } else if (s.kind === 'grafana') {
-        if (typeof s.url === 'string' && /^(https:\/\/|\/grafana\/|http:\/\/(localhost|127\.0\.0\.1)([:\/]|$))/.test(s.url)) {
+        var gu = grafanaFrameUrl(s.url, location.origin);
+        if (gu) {
           var fr = el('iframe', 'g-frame');
           fr.title = s.title || T('Dashboard');
           fr.setAttribute('referrerpolicy', 'no-referrer');
-          fr.src = s.url;
+          fr.src = gu;
           stage.appendChild(fr);
         }
         if (s.title) stage.appendChild(el('div', 'g-cap', s.title));

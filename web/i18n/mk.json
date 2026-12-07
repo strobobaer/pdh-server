@@ -2366,6 +2366,7 @@
  "freigegeben": "одобрено",
  "nicht freigegeben": "неодобрено",
  "Keine Folie ist für den Bildschirmschoner freigegeben – er zeigt nur Uhr und Logo.": "Ниту еден слајд не е одобрен за чуварот на екранот – прикажува само часовник и лого.",
+ "Grafana-Folien zeigt der Bildschirmschoner nicht.": "Чуварот на екранот не прикажува Grafana-слајдови.",
  "Die Folie wurde inzwischen geändert – bitte neu laden und noch einmal ansehen.": "Слајдот е во меѓувреме променет – вчитајте повторно и погледнете го уште еднаш.",
  "Wird ein angemeldeter Bildschirm eine Weile nicht bedient, zeigt der Schoner die freigegebenen Folien des Infobildschirms. Welche Folien das sind, legt der Infobildschirm fest.": "Ако пријавен екран не се користи некое време, чуварот на екранот ги прикажува одобрените слајдови од инфо екранот. Кои слајдови се тоа, се одредува на инфо екранот.",
  "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen.": "Поставката моментално не може да се прочита – отворете ја повторно подоцна.",

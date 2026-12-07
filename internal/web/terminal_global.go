@@ -392,8 +392,9 @@ func (h *Handler) buildSlidesDoc(ctx context.Context, v slideViewer) (terminalSl
 			js.Duration = js.Year.Seconds
 		}
 		if s.Kind == slideKindGrafana {
-			// Grafana kennt keine Anlagen: beim Schoner nur, wenn das Profil Statistik in seiner Abteilung sehen darf.
-			if v.Saver && (len(v.DeptLimit) == 0 || h.rbac == nil || !h.rbac.HasPermissionInDepartment(v.UserID, v.Role, "statistics.view", v.DeptLimit)) {
+			// Nie im Schoner (Weg 1): Er läuft ohne Sitzung – /grafana/… führte zum Leitstand –, und Grafana kennt
+			// weder Anlagen noch Abteilungen (auch externe Dashboards nicht). Eine alte Freigabe wirkt nicht.
+			if v.Saver {
 				continue
 			}
 			js.URL = slideGrafanaSrc(s.URL)

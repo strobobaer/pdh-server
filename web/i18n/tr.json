@@ -2366,6 +2366,7 @@
  "freigegeben": "onaylandı",
  "nicht freigegeben": "onaylanmadı",
  "Keine Folie ist für den Bildschirmschoner freigegeben – er zeigt nur Uhr und Logo.": "Ekran koruyucu için onaylı slayt yok – yalnızca saat ve logo görünür.",
+ "Grafana-Folien zeigt der Bildschirmschoner nicht.": "Ekran koruyucu Grafana slaytlarını göstermez.",
  "Die Folie wurde inzwischen geändert – bitte neu laden und noch einmal ansehen.": "Slayt bu arada değiştirildi – lütfen sayfayı yenileyip tekrar bakın.",
  "Wird ein angemeldeter Bildschirm eine Weile nicht bedient, zeigt der Schoner die freigegebenen Folien des Infobildschirms. Welche Folien das sind, legt der Infobildschirm fest.": "Oturum açılmış bir ekran bir süre kullanılmazsa ekran koruyucu bilgi ekranının onaylı slaytlarını gösterir. Hangi slaytların gösterileceği bilgi ekranında belirlenir.",
  "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen.": "Ayar şu anda okunamıyor – lütfen daha sonra tekrar açın.",

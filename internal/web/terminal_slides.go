@@ -39,7 +39,9 @@ import (
 const (
 	permTerminalSlides = "terminal.slides.edit"
 	permSaverRelease   = "screensaver.release" // Folien für den Bildschirmschoner freigeben
-	slideMaxInfra      = 200
+	// Grafana-Folien zeigt der Schoner nie (buildSlidesDoc): Er läuft ohne Sitzung, Grafana kennt keine Abteilung.
+	msgSaverNoGrafana = "Grafana-Folien zeigt der Bildschirmschoner nicht."
+	slideMaxInfra     = 200
 	// Obergrenze der Anfrage: Bild plus Formularfelder.
 	slideMaxRequest = slideMaxImageBytes + 1<<20
 )
@@ -665,8 +667,9 @@ func (h *Handler) TerminalSlideSaverWeb(w http.ResponseWriter, r *http.Request) 
 	err := h.db.QueryRow(r.Context(), `
 		UPDATE terminal_slides SET screensaver_release = $2, updated_at = NOW()
 		FROM (SELECT screensaver_release AS was FROM terminal_slides WHERE id = $1::uuid FOR UPDATE) prev
-		WHERE id = $1::uuid AND screensaver_release IS DISTINCT FROM $2 AND ($2::boolean = false OR updated_at = $3::timestamptz)
-		RETURNING prev.was`, id, on, seen).Scan(&was)
+		WHERE id = $1::uuid AND screensaver_release IS DISTINCT FROM $2
+		  AND ($2::boolean = false OR (updated_at = $3::timestamptz AND kind <> $4))
+		RETURNING prev.was`, id, on, seen, slideKindGrafana).Scan(&was)
 	switch {
 	case err == nil:
 		h.addHistory(r.Context(), "terminal_slide", id, "update", "screensaver_release",
@@ -682,6 +685,10 @@ func (h *Handler) TerminalSlideSaverWeb(w http.ResponseWriter, r *http.Request) 
 		case rerr != nil:
 			componentLog("terminal").Error().Err(rerr).Msg("folie lesen")
 			http.Error(w, "Die Folie konnte nicht gelesen werden", http.StatusInternalServerError)
+			return
+		case on && cur.Kind == slideKindGrafana:
+			setErrHead(w, msgSaverNoGrafana)
+			http.Error(w, msgSaverNoGrafana, http.StatusConflict)
 			return
 		case cur.SaverRelease != on:
 			const msg = "Die Folie wurde inzwischen geändert – bitte neu laden und noch einmal ansehen."

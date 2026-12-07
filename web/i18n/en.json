@@ -2366,6 +2366,7 @@
  "freigegeben": "approved",
  "nicht freigegeben": "not approved",
  "Keine Folie ist für den Bildschirmschoner freigegeben – er zeigt nur Uhr und Logo.": "No slide is approved for the screen saver – it shows only the clock and logo.",
+ "Grafana-Folien zeigt der Bildschirmschoner nicht.": "The screen saver does not show Grafana slides.",
  "Die Folie wurde inzwischen geändert – bitte neu laden und noch einmal ansehen.": "The slide has been changed in the meantime – please reload and look at it again.",
  "Wird ein angemeldeter Bildschirm eine Weile nicht bedient, zeigt der Schoner die freigegebenen Folien des Infobildschirms. Welche Folien das sind, legt der Infobildschirm fest.": "If a signed-in screen is not used for a while, the screen saver shows the approved slides of the info screen. Which slides those are is set on the info screen.",
  "Die Einstellung ist gerade nicht lesbar – bitte später noch einmal öffnen.": "The setting cannot be read right now – please open it again later.",

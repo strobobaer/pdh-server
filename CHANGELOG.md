@@ -23,6 +23,7 @@ im Kapitel „Versionen & Updates“ an.
 - Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre überall.
 - Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
 - Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
+- Grafana-Folien zeigt der Bildschirmschoner nie, weil er ohne Anmeldung läuft und Grafana keine Abteilungen kennt; sie lassen sich für ihn nicht freigeben.
 - Neue Rechte „Folien für den Bildschirmschoner freigeben“ und „Browser einem Bildschirmschoner-Profil zuordnen“, vergeben an die Rollen, die Folien bzw. die Gestaltung schon bearbeiten durften.
 
 ## [0.82.112] – 2026-12-05

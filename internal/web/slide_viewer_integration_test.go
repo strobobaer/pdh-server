@@ -4,8 +4,74 @@ package web
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
+	"time"
 )
+
+// F1 (Schlussprüfung W1): Der Schoner läuft ohne Sitzung – /grafana/… leitete auf den Leitstand um, externe
+// Dashboards kennen keine Abteilung. Grafana-Folien gibt es deshalb im Schoner nie, auch freigegeben und mit
+// statistics.view; am Terminal und am Leitstand bleiben sie. Freigeben lässt sich eine Grafana-Folie nicht mehr.
+func TestSaverGrafanaNeverShown(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	e.setting("screensaver.on", "true")
+	admin := e.user("sgAdm", "admin", false)
+	d := e.dept("SGDept")
+	p, err := h.createSaverProfile(e.ctx, "SG "+e.sfx, d, admin)
+	e.must(err)
+	e.saverCleanup(p)
+	e.warm()
+	grafana := func(u string) string {
+		id := e.id(`INSERT INTO terminal_slides (position, kind, title, body, active, duration_seconds, screensaver_release, url)
+			VALUES ((SELECT COALESCE(MAX(position), 0) + 1 FROM terminal_slides), $1, 'G', '', true, 10, true, $2) RETURNING id::text`, slideKindGrafana, u)
+		t.Cleanup(func() {
+			e.exec(`DELETE FROM record_history WHERE ref_type = 'terminal_slide' AND ref_id = $1::uuid`, id)
+			e.exec(`DELETE FROM terminal_slides WHERE id = $1::uuid`, id)
+		})
+		return id
+	}
+	own, ext := grafana("/grafana/d/sg"+e.sfx), grafana("https://grafana-sg.example.com/d/x")
+	text := e.saverSlide(slideKindText, true, "")
+	secret := "geheim" + e.sfx + "0123456789abcdef"
+	dev := e.id(`INSERT INTO screensaver_devices (profile_id, name, secret_hash) VALUES ($1::uuid, $2, $3) RETURNING id::text`,
+		p.ID, "PC "+e.sfx, saverDeviceHash(secret))
+	raw, err := h.issueSaverPass(saverPass{Device: dev, Exp: time.Now().Add(time.Hour)})
+	e.must(err)
+	h.saverSlidesChanged()
+	w := httptest.NewRecorder()
+	h.SaverSlidesJSON(w, saverHTTP("GET", "/schoner/slides.json", "", &http.Cookie{Name: "pdh_saver", Value: raw}))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), text) {
+		t.Fatalf("slides.json: %d, Textfolie da=%v", w.Code, strings.Contains(w.Body.String(), text))
+	}
+	if b := w.Body.String(); strings.Contains(b, own) || strings.Contains(b, ext) || strings.Contains(b, "grafana-sg.example.com") {
+		t.Fatalf("Grafana-Folie im Schoner: %s", b)
+	}
+	// Terminal und Leitstand (Betrachter Terminal) zeigen beide weiter
+	tv, err := h.terminalViewer(e.ctx, e.user("sgTerm", "terminal", true))
+	e.must(err)
+	tdoc, err := h.buildSlidesDoc(e.ctx, tv)
+	e.must(err)
+	if slideByID(tdoc, own) == nil || slideByID(tdoc, ext) == nil {
+		t.Fatal("Terminal: Grafana-Folie fehlt")
+	}
+	// Freigeben einer Grafana-Folie wird abgelehnt; eine alte Freigabe lässt sich zurücknehmen
+	rel := e.user("sgRel", "viewer", false)
+	e.grant(rel, "terminal.slides.edit", "", true)
+	e.grant(rel, "screensaver.release", "", true)
+	e.warm()
+	e.exec(`UPDATE terminal_slides SET screensaver_release = false WHERE id = $1::uuid`, own)
+	c, _ := srPost(e, h, rel, own, "/terminal-slides/"+own+"/schoner", url.Values{"on": {"1"}, "v": {srVersion(e, h, own)}})
+	if c != http.StatusConflict || srReleased(e, own) {
+		t.Fatalf("Grafana freigeben: %d, freigegeben=%v – want 409, nein", c, srReleased(e, own))
+	}
+	if c, _ := srPost(e, h, rel, ext, "/terminal-slides/"+ext+"/schoner", url.Values{"on": {"0"}}); c >= 400 || srReleased(e, ext) {
+		t.Fatalf("alte Freigabe zurücknehmen: %d", c)
+	}
+}
 
 // saverSlide legt eine aktive Folie an (released = Haken „Für den Bildschirmschoner freigegeben“).
 func (e *atEnv) saverSlide(kind string, released bool, infra string) string {
@@ -111,8 +177,8 @@ func TestSaverViewerEmptyDepartments(t *testing.T) {
 	if slideByID(doc, fol) != nil {
 		t.Fatal("Anlage ohne Abteilung gezeigt")
 	}
-	if slideByID(doc, graf) == nil {
-		t.Fatal("Grafana mit statistics.view in der Abteilung fehlt")
+	if slideByID(doc, graf) != nil {
+		t.Fatal("Grafana-Folie im Schoner (auch mit statistics.view in der Abteilung nie)")
 	}
 	// Profil ohne Abteilung: nur Text, kein Grafana
 	e.must(h.updateSaverProfile(e.ctx, p.ID, p.Name, "", admin))
