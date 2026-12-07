@@ -84,3 +84,34 @@ func TestCfdBrokenFromOldStateFile(t *testing.T) {
 	s.a.cfdFinish(&j, cfdOutFailed, "Download fehlgeschlagen")
 	s.wantBroken(true, "alte Zustandsdatei")
 }
+
+// C2: „Zurück zu …“ verlangt am Agenten die gezeigte Version.
+func TestCfdRollbackHandlerNeedsVersion(t *testing.T) {
+	c := newCfdAPI(t)
+	// kein Ziel bekannt
+	code, m := c.do("POST", "/v1/cloudflared/rollback", `{"by":"admin","version":"2026.11.2"}`)
+	if code != 409 || m["error"] != cfdNoPrevHandlerMsg {
+		t.Fatalf("kein Ziel: %d %+v", code, m)
+	}
+	code, m = c.do("POST", "/v1/cloudflared/rollback", `{"by":"admin"}`)
+	if code != 409 || m["error"] != cfdNoPrevHandlerMsg {
+		t.Fatalf("kein Ziel ohne Version: %d %+v", code, m)
+	}
+	c = newCfdAPI(t)
+	c.afterUpdate()
+	c.fresh()
+	for _, body := range []string{`{"by":"admin"}`, `{"by":"admin","version":""}`, `{"by":"admin","version":"2026.9.9"}`} {
+		code, m = c.do("POST", "/v1/cloudflared/rollback", body)
+		if code != 409 || m["error"] != errCfdRbTarget.Error() {
+			t.Fatalf("%s: %d %+v", body, code, m)
+		}
+	}
+	if j, _ := c.a.cfdSnapshot(); j.open() {
+		t.Fatalf("Auftrag trotz Ablehnung: %+v", j)
+	}
+	code, m = c.do("POST", "/v1/cloudflared/rollback", `{"by":"admin","version":"2026.11.2"}`)
+	job, _ := m["job"].(map[string]any)
+	if code != 200 || job["kind"] != "zurueck" {
+		t.Fatalf("richtige Version: %d %+v", code, m)
+	}
+}

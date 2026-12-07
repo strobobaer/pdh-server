@@ -50,15 +50,17 @@ const (
 )
 
 const (
-	cfdPoll           = 3 * time.Second
-	cfdClusterMsg     = "Im Verbund kommt das cloudflared-Update mit einer späteren Version"
-	cfdNoPrevMsg      = "Es gibt keine passende vorige Version"
-	cfdRunsAlreadyMsg = "cloudflared läuft schon mit der installierten Version"
-	cfdRunUnknownMsg  = "Die laufende Version von cloudflared lässt sich nicht lesen. Ausweg an der Konsole: sudo systemctl restart cloudflared"
-	cfdTimerMsg       = "cloudflared aktualisiert sich hier selbst (cloudflared-update.timer). Solange der Zeitgeber aktiv ist, aktualisiert das PDH nicht. Abschalten an der Konsole: sudo systemctl disable --now cloudflared-update.timer"
-	cfdAbortLate      = "Das Einspielen läuft bereits – Abbruch nicht mehr möglich"
-	cfdRunningMsg     = "Ein cloudflared-Auftrag läuft bereits"
-	cfdHAMsg          = "pdh-ha antwortet nicht – bitte später erneut"
+	cfdPoll       = 3 * time.Second
+	cfdClusterMsg = "Im Verbund kommt das cloudflared-Update mit einer späteren Version"
+	cfdNoPrevMsg  = "Es gibt keine passende vorige Version"
+	// cfdNoPrevHandlerMsg: der Agent kennt gar keine Vorgängerversion (Antwort 409 am Handler)
+	cfdNoPrevHandlerMsg = "Keine Vorgängerversion bekannt"
+	cfdRunsAlreadyMsg   = "cloudflared läuft schon mit der installierten Version"
+	cfdRunUnknownMsg    = "Die laufende Version von cloudflared lässt sich nicht lesen. Ausweg an der Konsole: sudo systemctl restart cloudflared"
+	cfdTimerMsg         = "cloudflared aktualisiert sich hier selbst (cloudflared-update.timer). Solange der Zeitgeber aktiv ist, aktualisiert das PDH nicht. Abschalten an der Konsole: sudo systemctl disable --now cloudflared-update.timer"
+	cfdAbortLate        = "Das Einspielen läuft bereits – Abbruch nicht mehr möglich"
+	cfdRunningMsg       = "Ein cloudflared-Auftrag läuft bereits"
+	cfdHAMsg            = "pdh-ha antwortet nicht – bitte später erneut"
 )
 
 var (

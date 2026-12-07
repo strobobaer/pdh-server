@@ -353,6 +353,18 @@ func (a *updateAgent) cfdStart(w http.ResponseWriter, r *http.Request, kind stri
 	defer cancel()
 	by := cfdCleanBy(body.By)
 	log.Printf("cloudflared: Anfrage %s von %s", kind, cfdRedact(by))
+	if kind == cfdKindRollback {
+		// Das Ziel muss die Karte gezeigt haben: ohne Version nimmt der Agent keines an
+		_, st := a.cfdSnapshot()
+		switch {
+		case st.Previous.Version == "":
+			cfdRefuse(w, http.StatusConflict, cfdNoPrevHandlerMsg)
+			return
+		case strings.TrimSpace(body.Version) == "":
+			cfdRefuse(w, http.StatusConflict, errCfdRbTarget.Error())
+			return
+		}
+	}
 	j, err := a.startCfdJob(ctx, cfdStartReq{Kind: kind, Version: strings.TrimSpace(body.Version), By: by, Source: srcButton, Force: body.Force})
 	var nc *cfdNeedConfirm
 	var lb *lockBusyError

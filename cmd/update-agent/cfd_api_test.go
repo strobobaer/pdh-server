@@ -294,7 +294,7 @@ func TestCfdAPIStartCodes(t *testing.T) {
 	t.Run("Zurück ohne vorige Version", func(t *testing.T) {
 		c := newCfdAPI(t)
 		code, m := c.do("POST", "/v1/cloudflared/rollback", `{"by":"admin"}`)
-		if code != 400 || m["error"] != cfdNoPrevMsg {
+		if code != 409 || m["error"] != cfdNoPrevHandlerMsg {
 			t.Fatalf("%d %+v", code, m)
 		}
 	})
@@ -306,7 +306,7 @@ func TestCfdAPIStartCodes(t *testing.T) {
 		if m["previous"] != "2026.11.2" || m["previous_emergency"] != false {
 			t.Fatalf("previous: %+v", m)
 		}
-		code, m := c.do("POST", "/v1/cloudflared/rollback", `{"by":"admin"}`)
+		code, m := c.do("POST", "/v1/cloudflared/rollback", `{"by":"admin","version":"2026.11.2"}`)
 		job, _ := m["job"].(map[string]any)
 		if code != 200 || job["kind"] != "zurueck" || job["to"] != "2026.11.2" {
 			t.Fatalf("%d %+v", code, m)
