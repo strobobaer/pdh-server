@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -76,5 +78,23 @@ func TestConstructionFinalOpenScope(t *testing.T) {
 	// ohne „Investitionen“ gilt für jedes Recht die Abteilung
 	if recordPermDecideFor(constructionSight{}, "anlage", "fault", "faults.edit", []string{"abt-a"}, nil, has) {
 		t.Error("ohne „Investitionen“ darf die Abteilungsgrenze nicht fallen")
+	}
+}
+
+// Klein: die Ablehnung einer Anlage im Bau erscheint in der Sprache der Person.
+func TestConstructionFinalGateDenyTranslated(t *testing.T) {
+	i18nDir = filepath.Join("..", "..", "web", "i18n")
+	r := httptest.NewRequest("GET", "/infrastructure/x", nil)
+	r.Header.Set("Accept-Language", "en")
+	w := httptest.NewRecorder()
+	gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+	if got := w.Body.String(); !strings.Contains(got, "under construction") || strings.Contains(got, "ist im Bau") {
+		t.Errorf("Ablehnung nicht übersetzt: %q", got)
+	}
+	r = httptest.NewRequest("GET", "/infrastructure/x", nil)
+	w = httptest.NewRecorder()
+	gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+	if !strings.Contains(w.Body.String(), "ist im Bau") {
+		t.Errorf("deutsch ist der Rückfall: %q", w.Body.String())
 	}
 }

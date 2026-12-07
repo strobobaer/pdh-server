@@ -2444,5 +2444,20 @@
  "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
  "Punkt nicht gefunden": "Madde bulunamadı",
- "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Bu varlık için bu QR kodu üzerinden bildirim şu anda kullanılamıyor."
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Bu varlık için bu QR kodu üzerinden bildirim şu anda kullanılamıyor.",
+ "Mitglieder": "Üyeler",
+ "Die Mitglieder ließen sich nicht laden.": "Üyeler yüklenemedi.",
+ "Mitglied": "Üye",
+ "Projektleitung": "Proje yönetimi",
+ "Aus der Mitgliederliste entfernen": "Üye listesinden çıkar",
+ "%s aus der Mitgliederliste entfernen": "%s kişisini üye listesinden çıkar",
+ "%s aus der Mitgliederliste entfernen? Offene Vorgänge bleiben der Person zugewiesen.": "%s üye listesinden çıkarılsın mı? Açık işler kişiye atanmış olarak kalır.",
+ "Noch niemand.": "Henüz kimse yok.",
+ "Person in die Mitgliederliste aufnehmen": "Kişiyi üye listesine ekle",
+ "Person wählen …": "Kişi seç …",
+ "Aufnehmen": "Ekle",
+ "Anlagen im Bau": "Yapım aşamasındaki varlıklar",
+ "Zugang zu diesen Anlagen haben nur die Personen des Projekts.": "Bu varlıklara yalnızca projedeki kişiler erişebilir.",
+ "%s – im Bau, kein Zugang": "%s – yapım aşamasında, erişim yok",
+ "Kein Zugriff: Die Anlage ist im Bau – Zugang nur für Projektmitglieder.": "Erişim yok: Varlık yapım aşamasında – yalnızca proje üyeleri erişebilir."
 }

@@ -769,6 +769,8 @@ func (h *Handler) PermissionGateMiddleware(next http.Handler) http.Handler {
 // gateDeny: Ablehnung der Rechte-Sperre (403) – als JSON für Schnittstelle, htmx und fetch,
 // sonst als Text.
 func gateDeny(w http.ResponseWriter, r *http.Request, jsonMsg, textMsg string) {
+	lang := gateLang(r)
+	jsonMsg, textMsg = tr(lang, jsonMsg), tr(lang, textMsg) // bekannte Texte (z. B. die Bau-Sperre) in der Sprache der Person
 	if strings.HasPrefix(r.URL.Path, "/api/") || r.Header.Get("HX-Request") == "true" || strings.Contains(r.Header.Get("Accept"), "json") {
 		b, _ := json.Marshal(struct {
 			Success bool   `json:"success"`

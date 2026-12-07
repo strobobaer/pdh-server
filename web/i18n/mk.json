@@ -2444,5 +2444,20 @@
  "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
  "Punkt nicht gefunden": "Точката не е пронајдена",
- "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Пријавувањето преку овој QR-код моментално не е достапно за оваа опрема."
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Пријавувањето преку овој QR-код моментално не е достапно за оваа опрема.",
+ "Mitglieder": "Членови",
+ "Die Mitglieder ließen sich nicht laden.": "Членовите не може да се вчитаат.",
+ "Mitglied": "Член",
+ "Projektleitung": "Раководство на проектот",
+ "Aus der Mitgliederliste entfernen": "Отстрани од списокот на членови",
+ "%s aus der Mitgliederliste entfernen": "Отстрани го %s од списокот на членови",
+ "%s aus der Mitgliederliste entfernen? Offene Vorgänge bleiben der Person zugewiesen.": "Да се отстрани %s од списокот на членови? Отворените предмети остануваат доделени на лицето.",
+ "Noch niemand.": "Сè уште никој.",
+ "Person in die Mitgliederliste aufnehmen": "Додај лице во списокот на членови",
+ "Person wählen …": "Избери лице …",
+ "Aufnehmen": "Додај",
+ "Anlagen im Bau": "Опрема во изградба",
+ "Zugang zu diesen Anlagen haben nur die Personen des Projekts.": "Пристап до оваа опрема имаат само лицата од проектот.",
+ "%s – im Bau, kein Zugang": "%s – во изградба, без пристап",
+ "Kein Zugriff: Die Anlage ist im Bau – Zugang nur für Projektmitglieder.": "Нема пристап: опремата е во изградба – пристап само за членови на проектот."
 }

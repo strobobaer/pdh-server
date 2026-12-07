@@ -460,6 +460,7 @@
         li.id = o.id + i; li.setAttribute('role', 'option');
         li.className = 'fp-item fp-' + it.kind + (it.locked ? ' infra-locked' : '') + (i === palSel ? ' on' : '');
         li.setAttribute('aria-selected', i === palSel ? 'true' : 'false');
+        if (it.locked) li.setAttribute('aria-label', T('%s – im Bau, kein Zugang').replace('%s', it.label));
         var l = document.createElement('span'); l.className = 'fp-label'; l.textContent = it.label; li.appendChild(l);
         // Anlage im Bau: Schild; gesperrt (Nicht-Mitglied) ausgegraut, der Verweis führt zur Hinweisseite
         if (it.badge) { var b = document.createElement('span'); b.className = 'im-bau-badge' + (it.locked ? '' : ' im-bau-member'); b.textContent = it.badge; li.appendChild(b); }

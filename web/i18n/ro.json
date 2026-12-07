@@ -2444,5 +2444,20 @@
  "Inzwischen zurückgesetzt (%s).": "Între timp resetat (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Lista de verificare a fost modificată între timp – reîncărcați pagina.",
  "Punkt nicht gefunden": "Punctul nu a fost găsit",
- "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Raportarea prin acest cod QR nu este disponibilă momentan pentru această instalație."
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Raportarea prin acest cod QR nu este disponibilă momentan pentru această instalație.",
+ "Mitglieder": "Membri",
+ "Die Mitglieder ließen sich nicht laden.": "Membrii nu au putut fi încărcați.",
+ "Mitglied": "Membru",
+ "Projektleitung": "Conducerea proiectului",
+ "Aus der Mitgliederliste entfernen": "Elimină din lista de membri",
+ "%s aus der Mitgliederliste entfernen": "Elimină %s din lista de membri",
+ "%s aus der Mitgliederliste entfernen? Offene Vorgänge bleiben der Person zugewiesen.": "Elimini %s din lista de membri? Sarcinile deschise rămân atribuite persoanei.",
+ "Noch niemand.": "Încă nimeni.",
+ "Person in die Mitgliederliste aufnehmen": "Adaugă o persoană în lista de membri",
+ "Person wählen …": "Alege o persoană …",
+ "Aufnehmen": "Adaugă",
+ "Anlagen im Bau": "Instalații în construcție",
+ "Zugang zu diesen Anlagen haben nur die Personen des Projekts.": "Doar persoanele din proiect au acces la aceste instalații.",
+ "%s – im Bau, kein Zugang": "%s – în construcție, fără acces",
+ "Kein Zugriff: Die Anlage ist im Bau – Zugang nur für Projektmitglieder.": "Fără acces: instalația este în construcție – acces doar pentru membrii proiectului."
 }

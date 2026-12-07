@@ -2444,5 +2444,20 @@
  "Inzwischen zurückgesetzt (%s).": "Meanwhile reset (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "The checklist has changed in the meantime – please reload.",
  "Punkt nicht gefunden": "Item not found",
- "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Reporting via this QR code is currently not available for this asset."
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Reporting via this QR code is currently not available for this asset.",
+ "Mitglieder": "Members",
+ "Die Mitglieder ließen sich nicht laden.": "The members could not be loaded.",
+ "Mitglied": "Member",
+ "Projektleitung": "Project lead",
+ "Aus der Mitgliederliste entfernen": "Remove from the member list",
+ "%s aus der Mitgliederliste entfernen": "Remove %s from the member list",
+ "%s aus der Mitgliederliste entfernen? Offene Vorgänge bleiben der Person zugewiesen.": "Remove %s from the member list? Open items stay assigned to the person.",
+ "Noch niemand.": "Nobody yet.",
+ "Person in die Mitgliederliste aufnehmen": "Add a person to the member list",
+ "Person wählen …": "Choose a person …",
+ "Aufnehmen": "Add",
+ "Anlagen im Bau": "Assets under construction",
+ "Zugang zu diesen Anlagen haben nur die Personen des Projekts.": "Only the people of the project have access to these assets.",
+ "%s – im Bau, kein Zugang": "%s – under construction, no access",
+ "Kein Zugriff: Die Anlage ist im Bau – Zugang nur für Projektmitglieder.": "No access: the asset is under construction – access for project members only."
 }
