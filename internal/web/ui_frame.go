@@ -13,7 +13,7 @@ import (
 
 const keyDefaultUIFrame = "defaults.ui_frame"
 
-// uiFrameChoice: Formularwert des Schalters → gespeicherter Wert (” = wie Firma).
+// uiFrameChoice: Formularwert des Schalters → gespeicherter Wert (leer = wie Firma).
 func uiFrameChoice(v string) (string, bool) {
 	switch v {
 	case "", "default":
@@ -68,7 +68,7 @@ func (h *Handler) firmUIFrame(ctx context.Context) string {
 	return defaultsCache.uiFrame
 }
 
-// userUIFrame: eigene Wahl des Benutzers (” = wie Firma).
+// userUIFrame: eigene Wahl des Benutzers (leer = wie Firma).
 func (h *Handler) userUIFrame(ctx context.Context, uid string) string {
 	if uid == "" {
 		return ""
