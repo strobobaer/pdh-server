@@ -396,12 +396,23 @@ async function loadMonthlyCharts() {
   document.getElementById('export-csv-link').href = `/api/v1/time/export.csv?year=${chartYear}&month=${chartMonth}`;
 
   const h = {'Authorization':'Bearer '+tok()};
-  const [daysRes, catsRes] = await Promise.all([
-    fetch(`/api/v1/time/monthly/days?year=${chartYear}&month=${chartMonth}`, {headers:h, pdhQuiet:true}),
-    fetch(`/api/v1/time/monthly/categories?year=${chartYear}&month=${chartMonth}`, {headers:h, pdhQuiet:true}),
-  ]);
-  const days = (await daysRes.json()).data || [];
-  const cats = (await catsRes.json()).data || [];
+  let days, cats;
+  try {
+    const [daysRes, catsRes] = await Promise.all([
+      fetch(`/api/v1/time/monthly/days?year=${chartYear}&month=${chartMonth}`, {headers:h, pdhQuiet:true}),
+      fetch(`/api/v1/time/monthly/categories?year=${chartYear}&month=${chartMonth}`, {headers:h, pdhQuiet:true}),
+    ]);
+    if (!daysRes.ok || !catsRes.ok) throw new Error('HTTP ' + (daysRes.ok ? catsRes.status : daysRes.status));
+    days = (await daysRes.json()).data || [];
+    cats = (await catsRes.json()).data || [];
+  } catch (err) {
+    // leise geladen, aber ein echter Fehler wird gemeldet; das Diagramm zeigt „nicht geladen“ statt eines leeren Monats
+    if (monthBarChart) { monthBarChart.destroy(); monthBarChart = null; }
+    if (monthPieChart) { monthPieChart.destroy(); monthPieChart = null; }
+    document.getElementById('month-label').textContent += ' – nicht geladen';
+    if (typeof showGlobalError === 'function') showGlobalError('Diagramme nicht geladen', (err && err.message) || String(err));
+    return;
+  }
 
   const daysInMonth = new Date(chartYear, chartMonth, 0).getDate();
   const dayLabels = [], dayHours = [];
@@ -726,7 +737,7 @@ else document.addEventListener('DOMContentLoaded', renderTimeGantt);
   const secondHand = document.getElementById('clock-second');
   const start = new Date(+el.dataset.started);
   const tick = () => {
-    const s = Math.floor((Date.now()-start)/1000);
+    const s = Math.max(0, Math.floor((Date.now()-start)/1000));
     const h = Math.floor(s/3600), m = Math.floor(s%3600/60), sec = s%60;
     el.textContent = h>0 ? `${h}h ${String(m).padStart(2,'0')}min` : `${m}min ${String(sec).padStart(2,'0')}s`;
     if(hourHand){

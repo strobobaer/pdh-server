@@ -158,3 +158,79 @@ func TestTimePageLoadFetchesQuiet(t *testing.T) {
 		}
 	}
 }
+
+// Ein Beginn in der Zukunft (Uhren weichen ab) zeigt 0, nie negative Werte.
+func TestRunningTimerNeverNegative(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	tpls := loadTestTemplates(t)
+	start := time.Now().Add(2 * time.Minute)
+	v := timeEntryView(&timetracking.TimeEntry{ID: "e1", StartedAt: start})
+	out := renderPage(t, tpls, "timetracking", TimePageData{BaseData: BaseData{Lang: "de", Page: "time"}, Running: &v})
+	i := strings.Index(out, "const el = document.getElementById('live-timer')")
+	j := strings.Index(out, "tick(); setInterval(tick, 1000);")
+	if i < 0 || j < i {
+		t.Fatal("Live-Timer-Abschnitt nicht gefunden")
+	}
+	js := `const els={}; const mk=id=>els[id]||(els[id]={id,textContent:'',attrs:{},dataset:{},setAttribute(k,v){this.attrs[k]=v}});
+mk('live-timer').dataset.started='` + strconv.FormatInt(start.UnixMilli(), 10) + `';
+['clock-hour','clock-minute','clock-second'].forEach(mk);
+const document={getElementById:mk}; setInterval=()=>1;
+(function(){` + out[i:j] + `tick();})();
+const t=els['live-timer'].textContent; if(t!=='0min 00s'){console.log('FALSCH: '+t);process.exit(1)}
+for(const k of ['clock-hour','clock-minute','clock-second']) if(/-\d/.test(els[k].attrs.transform||'')){console.log('negativ in '+k+': '+els[k].attrs.transform);process.exit(1)}
+`
+	f := filepath.Join(t.TempDir(), "timer0.js")
+	if err := os.WriteFile(f, []byte(js), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := exec.Command(node, f).CombinedOutput(); err != nil {
+		t.Fatalf("Timer: %v\n%s", err, b)
+	}
+}
+
+// Die leise geladenen Monatsdiagramme melden einen echten Fehler (HTTP-Fehler oder Netzfehler) in der
+// Statusleiste, und das Diagramm zeigt „nicht geladen“ statt eines leeren Monats.
+func TestMonthlyChartsReportFailure(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	tpl, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "timetracking.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := strings.ReplaceAll(string(tpl), "\r\n", "\n")
+	i := strings.Index(src, "async function loadMonthlyCharts() {")
+	j := strings.Index(src, "\n}\n\n(function initMonthlyCharts")
+	if i < 0 || j < i {
+		t.Fatal("loadMonthlyCharts nicht gefunden")
+	}
+	js := `let chartYear=2026, chartMonth=12, monthBarChart=null, monthPieChart=null, charts=0, errors=[];
+const MONTH_NAMES=Array(12).fill('Monat'); const els={};
+const document={getElementById:id=>els[id]||(els[id]={textContent:'',href:''})};
+const tok=()=>'t'; function showGlobalError(a,b){errors.push(a+'|'+b)}
+function Chart(){charts++; this.destroy=()=>{}}
+const cases={http:()=>Promise.resolve({ok:false,status:500,json:async()=>({})}), net:()=>Promise.reject(new Error('offline'))};
+` + src[i:j] + `
+}
+(async()=>{
+  for (const [name, f] of Object.entries(cases)) {
+    errors=[]; charts=0; fetch=f; await loadMonthlyCharts();
+    if (errors.length!==1 || charts!==0 || !/nicht geladen/.test(els['month-label'].textContent)) { console.log(name+': '+JSON.stringify({errors,charts,label:els['month-label'].textContent})); process.exit(1) }
+    els['month-label'].textContent='';
+  }
+  errors=[]; fetch=()=>Promise.resolve({ok:true,status:200,json:async()=>({data:[]})}); await loadMonthlyCharts();
+  if (errors.length||charts!==2) { console.log('Erfolg: '+JSON.stringify({errors,charts})); process.exit(1) }
+})();
+`
+	f := filepath.Join(t.TempDir(), "charts.js")
+	if err := os.WriteFile(f, []byte(js), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := exec.Command(node, f).CombinedOutput(); err != nil {
+		t.Fatalf("Diagramme: %v\n%s", err, b)
+	}
+}
