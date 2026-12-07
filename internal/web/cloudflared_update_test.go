@@ -14,7 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"pdh/internal/core/users"
+	"pdh/internal/ha"
 )
 
 // Karte „cloudflared auf diesem Server“ (cloudflared_update.go): Attrappe des Update-Agenten und der
@@ -437,20 +440,46 @@ func TestCloudflaredInstallRefusedInCluster(t *testing.T) {
 }
 
 func TestCloudflaredRefusedInMaintenance(t *testing.T) {
-	// Die Sperre der Wartung liegt vor allen Routen (MaintLockMiddleware): der Handler läuft nicht, der Agent
-	// wird nicht gerufen.
-	h, _ := maintTestHandler(t, lockedView())
-	hd, calls := maintPlain(h)
-	a := &mwAgent{replies: map[string]fakeReply{}}
-	startMWAgent(t, h, a)
-	for _, p := range []string{"install", "rollback", "restart", "check", "abort"} {
-		rec := maintDo(hd, maintReq{method: "POST", path: "/admin/server-config/cloudflared/" + p, body: "version=2026.12.0", hdr: map[string]string{"HX-Request": "true"}})
-		if rec.Code == http.StatusOK {
-			t.Errorf("%s in der Wartung: %d", p, rec.Code)
+	// Die echten Routen hinter der Sperre der Wartung: ohne Sperre erreichen die Aufrufe den Agenten (Beleg, dass
+	// die Routen verdrahtet sind), mit Sperre nie – dann läuft weder ein Handler noch ein Aufruf am Agenten.
+	posts := map[string]string{"check": "/v1/cloudflared/check", "install": "/v1/cloudflared/job/start",
+		"rollback": "/v1/cloudflared/rollback", "restart": "/v1/cloudflared/restart"}
+	for _, locked := range []bool{false, true} {
+		view := ha.UpdateView{}
+		if locked {
+			view = lockedView()
 		}
-	}
-	if *calls != 0 || len(a.callList()) != 0 {
-		t.Errorf("Handler oder Agent in der Wartung gerufen: %d %v", *calls, a.callList())
+		h, _ := maintTestHandler(t, view)
+		h.tmpl = loadTestTemplates(t)
+		h.hasPermHook = func(*http.Request, string) bool { return true }
+		h.osAllHook = func(*http.Request, string) bool { return true }
+		a := &mwAgent{replies: map[string]fakeReply{"GET /v1/cloudflared/status": {200, cfdStatus(nil)}}}
+		startMWAgent(t, h, a)
+		r := chi.NewRouter()
+		r.Post("/admin/server-config/cloudflared/check", h.CloudflaredCheckWeb)
+		r.Post("/admin/server-config/cloudflared/install", h.CloudflaredInstallWeb)
+		r.Post("/admin/server-config/cloudflared/rollback", h.CloudflaredRollbackWeb)
+		r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
+		r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
+		withUser := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: "admin", Role: users.RoleAdmin}))
+			r.ServeHTTP(w, req)
+		})
+		hd := h.MaintLockMiddleware(withUser)
+		for name, agentCall := range posts {
+			rec := maintDo(hd, maintReq{method: "POST", path: "/admin/server-config/cloudflared/" + name, body: "version=2026.12.0", hdr: map[string]string{"HX-Request": "true"}})
+			_, called := a.called("POST " + agentCall)
+			switch {
+			case !locked && (rec.Code != http.StatusOK || !called):
+				t.Errorf("%s ohne Sperre: %d, Agent gerufen %v", name, rec.Code, called)
+			case locked && (rec.Code == http.StatusOK || called):
+				t.Errorf("%s in der Wartung: %d, Agent gerufen %v", name, rec.Code, called)
+			}
+		}
+		rec := maintDo(hd, maintReq{method: "POST", path: "/admin/server-config/cloudflared/abort", hdr: map[string]string{"HX-Request": "true"}})
+		if _, called := a.called("POST /v1/cloudflared/job/abort"); locked && (called || rec.Code == http.StatusOK) {
+			t.Errorf("abort in der Wartung: %d, Agent gerufen %v", rec.Code, called)
+		}
 	}
 }
 
@@ -604,4 +633,29 @@ func TestCloudflaredLiveRegionAndFocusIds(t *testing.T) {
 	cfdHas(t, "Live-Region", live, `role="status"`, `aria-live="polite"`, `class="sr-only"`)
 	ph := regexp.MustCompile(`<div[^>]*id="cfd-card"[^>]*>`).FindString(string(page))
 	cfdHas(t, "Platzhalter", ph, `data-cfd-ph`, `data-cfd-fail="`)
+}
+
+// K5: keine gespeicherte Rückfrage während eines Auftrags; Zeitpunkt und Protokoll der gescheiterten Version.
+func TestCloudflaredAskHiddenDuringJobAndFailedDetails(t *testing.T) {
+	cfdAskPut("a1", "Unklar. Trotzdem?", "install", "2026.12.0")
+	job := map[string]any{"id": "j", "kind": "update", "step": "einspielen", "step_text": "Einspielen", "from": "2026.11.2", "to": "2026.12.0"}
+	h, _ := cfdTestHandler(t, cfdStatus(map[string]any{"job": job}))
+	cfdAskPut("a1", "Unklar. Trotzdem?", "install", "2026.12.0")
+	cfdHasNot(t, "Rückfrage im Auftrag", cfdRender(t, h), "Unklar. Trotzdem?", `name="force"`)
+	h, _ = cfdTestHandler(t, cfdStatus(nil))
+	cfdAskPut("a1", "Unklar. Trotzdem?", "install", "2026.12.0")
+	cfdHas(t, "Rückfrage ohne Auftrag", cfdRender(t, h), "Unklar. Trotzdem?")
+	cfdAskConsume("a1", "install", "2026.12.0", func() string { a, _ := updateAskGet("cfd:a1"); return a.Token }())
+
+	// Scheitern: Zeitpunkt im Satz, Protokoll der Version auch ohne „nicht ok“-Lauf
+	over := map[string]any{"newer": true, "latest": "2026.12.0",
+		"failed":   []any{map[string]any{"version": "2026.12.0", "reason": "Tunnel ohne Verbindung", "at": "2026-12-07T02:04:00+01:00"}},
+		"last_run": map[string]any{"kind": "update", "from": "2026.11.2", "to": "2026.12.0", "outcome": "zurueck", "message": "zurück", "journal": "Zeile des Protokolls", "at": cfdTestAt, "ok": true}}
+	h, _ = cfdTestHandler(t, cfdStatus(over))
+	out := cfdRender(t, h)
+	at, _ := time.Parse(time.RFC3339, "2026-12-07T02:04:00+01:00")
+	cfdHas(t, "gescheitert", out, "2026.12.0 gescheitert ("+at.Local().Format("02.01.2006 15:04")+"): Tunnel ohne Verbindung", "Zeile des Protokolls")
+	if n := strings.Count(out, "Zeile des Protokolls"); n != 1 {
+		t.Errorf("Protokoll %d-mal", n)
+	}
 }

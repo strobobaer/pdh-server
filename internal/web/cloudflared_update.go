@@ -148,7 +148,7 @@ type cfdAgentStatus struct {
 
 // ── Ansichtsdaten ─────────────────────────────────────────────────────────
 
-type cfdFailedView struct{ Version, Reason, At string }
+type cfdFailedView struct{ Version, Reason, At, Journal string }
 
 type cfdJobViewWeb struct {
 	Kind, StepText, From, To, Since string
@@ -255,7 +255,7 @@ func (h *Handler) cloudflaredViewFor(ctx context.Context, r *http.Request) *cfdV
 	} else {
 		cfdJobSeen.Store(0)
 	}
-	if uid := getUser(r).ID; uid != "" {
+	if uid := getUser(r).ID; uid != "" && v.Job == nil { // während eines Auftrags gibt es nichts zu bestätigen
 		if a, ok := updateAskGet(cfdAskPrefix + uid); ok && len(a.Hints) == 2 {
 			v.Ask, v.AskToken, v.AskAction, v.AskVersion = a.Reason, a.Token, a.Hints[0], a.Hints[1]
 		}
@@ -306,6 +306,9 @@ func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
 	for _, f := range st.Failed {
 		if f.Version == st.Latest {
 			v.Failed = &cfdFailedView{Version: f.Version, Reason: f.Reason, At: cfdShowTime(f.At, "02.01.2006 15:04")}
+			if lr := st.LastRun; lr != nil && lr.To == f.Version {
+				v.Failed.Journal = lr.Journal // das Protokoll gehört zu dieser Version
+			}
 			break
 		}
 	}
@@ -354,7 +357,11 @@ func cfdCardState(v *cfdView) (state, text string) {
 	case v.Broken:
 		return "gestoert", "Tunnel gestört – er hat keine Verbindung."
 	case v.Failed != nil && v.Newer:
-		return "gescheitert", v.Failed.Version + " gescheitert: " + v.Failed.Reason
+		when := ""
+		if v.Failed.At != "" {
+			when = " (" + v.Failed.At + ")"
+		}
+		return "gescheitert", v.Failed.Version + " gescheitert" + when + ": " + v.Failed.Reason
 	case v.Newer:
 		return "neu", v.Latest + " verfügbar"
 	case v.CheckedAt == "":
