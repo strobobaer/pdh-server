@@ -140,13 +140,14 @@
   }
 
   // Neue Anmeldung in diesem Tab (login.gohtml merkt sich das Absenden): alle gesperrten Fenster verwerfen ihre
-  // Eingaben – auch wenn auf dieser Seite selbst kein Schoner läuft.
+  // Eingaben – auch wenn auf dieser Seite selbst kein Schoner läuft. Nur auf einer Seite mit angemeldeter Person:
+  // Enter ohne echte Anmeldung (leeres Feld, danach eine Seite ohne Anmeldung) verwirft nichts.
   if (!embedded) {
     try {
       var sent = Number(window.sessionStorage.getItem(LOGIN_KEY));
       if (sent) {
         window.sessionStorage.removeItem(LOGIN_KEY);
-        if (Date.now() - sent < 120000) { send({ t: 'ende', grund: 'anmeldung' }); }
+        if (boot.userKey && Date.now() - sent < 120000) { send({ t: 'ende', grund: 'anmeldung' }); }
       }
     } catch (e) { /* kein sessionStorage */ }
   }
@@ -188,7 +189,7 @@
   var peers = {};
   var PEER_MS = 70000; // Fenster im Hintergrund melden sich gedrosselt höchstens einmal je Minute
   var deciding = false, myQ = '', answers = [];
-  var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false;
+  var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false, titleBack = '';
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
 
   // Ungespeicherte Arbeit hinterlegt jedes Fenster dauerhaft im gemeinsamen Speicher des Browsers (ein Schlüssel je
@@ -405,6 +406,10 @@
     }
     document.dispatchEvent(new CustomEvent('pdh:saver', { detail: { t: 'start' } }));
     focusBack = document.activeElement;
+    // Fenstertitel und Druck verraten die Seite darunter nicht (pdh.css: html.pdh-saver-on druckt nichts).
+    titleBack = document.title;
+    document.title = T('Bildschirmschoner');
+    try { document.documentElement.classList.add('pdh-saver-on'); } catch (e) { /* ohne classList */ }
     var kids = document.body ? document.body.children : [];
     inerted = [];
     for (var k = 0; k < kids.length; k++) {
@@ -461,6 +466,8 @@
       }
     }
     reopen = [];
+    document.title = titleBack;
+    try { document.documentElement.classList.remove('pdh-saver-on'); } catch (e) { /* ohne classList */ }
     active = false;
     swallow = true;
     lastActive = Date.now();
@@ -546,6 +553,12 @@
       }
       window.location.assign('/logout'); // wie der bisherige Auto-Logout
     });
+  }
+
+  // Leise Probe der Sitzung: ohne Anmeldung leitet authMiddleware zur Anmeldeseite um (fetch folgt).
+  function sessionOK() {
+    return fetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
+      .then(function (r) { return r.status === 200 && !r.redirected; }, function () { return false; });
   }
 
   function adminToolsBusy() {
@@ -641,7 +654,8 @@
         show(m.gesperrt !== false);
       } else if (m.t === 'ende') {
         if (active && m.grund === 'entsperrt') {
-          unlock(false);
+          // Nur mit gültiger Sitzung (die Sperre hat sie zurückgezogen, erst das Entsperren gibt eine neue).
+          sessionOK().then(function (ok) { if (ok) { unlock(false); } });
         } else if (active && m.grund === 'anmeldung') {
           discard('/login');
         } else if (!active) {

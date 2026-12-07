@@ -53,6 +53,10 @@ if (out.length) console.log(out.join('\n'));`
 	if strings.Contains(term, "function nextSlideIndex") || !strings.Contains(term, "pdhSlides.mount(") {
 		t.Fatal("terminal.js hat den Player noch selbst")
 	}
+	// Terminal-K1: fehlt der Player, lädt das Terminal nach einer Minute neu (vor dem Aufruf geprüft).
+	if g, m := strings.Index(term, "typeof window.pdhSlides.mount !== 'function'"), strings.Index(term, "pdhSlides.mount(stage"); g < 0 || m < g {
+		t.Error("terminal.js prüft den Player nicht vor dem Aufruf")
+	}
 	page := readStatic(t, "../../web/templates/terminal.gohtml")
 	if !strings.Contains(page, `uiURL "pdh-slides.js"`) || !strings.Contains(page, `uiURL "pdh-slides.css"`) {
 		t.Fatal("Terminal bindet den Player nicht ein")

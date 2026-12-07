@@ -39,7 +39,8 @@ function field(f, init) {
     closest: () => null, getAttribute: () => null }, init);
 }
 
-// Fenster öffnen. o: { idle (s), idleMinutes, isAdmin, start (Status von /schoner/start), adminBusy (() => bool), noBody }
+// Fenster öffnen. o: { idle (s), idleMinutes, isAdmin, start (Status von /schoner/start), adminBusy (() => bool), noBody,
+//   session (Sitzung gültig: bool oder () => bool, Vorgabe ja), guest (Seite ohne Anmeldung), loginMark (Zeit im sessionStorage) }
 function open(name, o) {
   o = Object.assign({ idle: 60, idleMinutes: 30, start: 200 }, o);
   const n = ++seq;
@@ -50,7 +51,8 @@ function open(name, o) {
   w.main = main;
   w.body = body;
   w.doc = {
-    body: o.noBody ? null : body, activeElement: main, fullscreenElement: null,
+    body: o.noBody ? null : body, activeElement: main, fullscreenElement: null, title: 'Tickets',
+    documentElement: { classList: (() => { const c = new Set(); return { add: x => c.add(x), remove: x => c.delete(x), contains: x => c.has(x) }; })() },
     addEventListener: (t, f) => { (w.docL[t] = w.docL[t] || []).push(f); },
     removeEventListener: () => {},
     dispatchEvent: ev => { w.events.push(ev.detail && ev.detail.t); return true; },
@@ -61,9 +63,9 @@ function open(name, o) {
   const timer = (every) => (f, ms) => { const t = { at: clock + (ms || 0), f, every: every ? Math.max(ms || 0, 1) : 0 }; w.timers.push(t); return t; };
   const location = { origin: 'http://pdh.test', pathname: '/tickets', replace: u => { w.replaced = u; }, assign: u => { w.assigned = u; } };
   const win = w.win = {
-    PDH_BOOT: { saver: { on: true, idle: o.idle, wake: 'egal', lock: 600 }, idleMinutes: o.idleMinutes, isAdmin: !!o.isAdmin },
+    PDH_BOOT: { saver: { on: !o.guest, idle: o.idle, wake: 'egal', lock: 600 }, idleMinutes: o.idleMinutes, isAdmin: !!o.isAdmin, userKey: o.guest ? '' : 'u' + n },
     crypto: { getRandomValues: a => { a[0] = 50000000 + n * 100000 + (cnt++); a[1] = 0; return a; } },
-    localStorage: storage(local), sessionStorage: storage(new Map()), location,
+    localStorage: storage(local), sessionStorage: storage(new Map(o.loginMark ? [['pdh-saver-anmeldung', String(o.loginMark)]] : [])), location,
     setTimeout: timer(false), setInterval: timer(true),
     clearTimeout: t => { w.timers = w.timers.filter(x => x !== t); }, clearInterval: t => { w.timers = w.timers.filter(x => x !== t); },
     addEventListener: (t, f) => { (w.winL[t] = w.winL[t] || []).push(f); },
@@ -84,10 +86,14 @@ function open(name, o) {
   const fetch = (url, opt) => {
     const body = opt && opt.body ? JSON.parse(opt.body) : null;
     w.calls.push({ url, at: clock, body });
-    let status = 200, json = {};
+    let status = 200, json = {}, redirected = false;
     if (url === '/schoner/start') status = typeof o.start === 'function' ? o.start() : o.start;
-    if (url === '/api/admin-tools/active') json = { active: o.adminBusy ? !!o.adminBusy() : false };
-    return Promise.resolve({ status, ok: status < 400, json: async () => json });
+    if (url === '/api/admin-tools/active') {
+      json = { active: o.adminBusy ? !!o.adminBusy() : false };
+      const ok = o.session === undefined ? true : (typeof o.session === 'function' ? o.session() : o.session);
+      if (!ok) { redirected = true; json = null; } // ohne Sitzung leitet authMiddleware zur Anmeldeseite um (200, HTML)
+    }
+    return Promise.resolve({ status, ok: status < 400, redirected, json: async () => { if (json === null) throw new Error('HTML'); return json; } });
   };
   function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; }
   wins.push(w);
@@ -322,6 +328,52 @@ const cases = {
     eq('Skript-Klick läuft durch', !!a.fire('click', { isTrusted: false }).stopped, false);
     a.fire('pointerdown');
     eq('neue Eingabe läuft durch', !!a.fire('click').stopped, false);
+  },
+  // K1: Entsperren über den Kanal nur mit gültiger Sitzung (geprüft wird leise am Server)
+  'ende/entsperrt ohne Sitzung: bleibt gesperrt': async () => {
+    let session = true;
+    const a = open('A', { session: () => session }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('A gesperrt', !!a.layer(), true);
+    session = false;
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('Sitzung geprüft', a.calls.some(c => c.url === '/api/admin-tools/active'), true);
+    eq('A bleibt gesperrt', !!a.layer(), true);
+    eq('A noch inert', a.main.inert, true);
+    session = true;
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('mit Sitzung entsperrt', !!a.layer(), false);
+  },
+  // K6: Fenstertitel während des Schoners, danach wieder der alte; K4: Drucken zeigt die Seite darunter nicht
+  'Titel und Druck während der Sperre': async () => {
+    const a = open('A'), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('Titel gesperrt', a.doc.title, 'Bildschirmschoner');
+    eq('Druck-Kennzeichen', a.doc.documentElement.classList.contains('pdh-saver-on'), true);
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(500);
+    eq('Titel zurück', a.doc.title, 'Tickets');
+    eq('Druck-Kennzeichen weg', a.doc.documentElement.classList.contains('pdh-saver-on'), false);
+  },
+  // K5: Die Marke der Anmeldeseite zählt nur auf einer Seite mit angemeldeter Person
+  'Anmeldemarke ohne Anmeldung: nichts verworfen': async () => {
+    const a = open('A');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    open('Gast', { guest: true, loginMark: clock - 1000 });
+    await step(500);
+    eq('kein ende/anmeldung', sent.some(s => s.from === 'Gast' && s.m.t === 'ende'), false);
+    eq('A nicht verworfen', a.replaced, null);
+    open('C', { loginMark: clock - 1000 });
+    await step(500);
+    eq('mit Anmeldung verworfen', a.replaced, '/login');
   },
   'ende/anmeldung: gesperrte Fenster verwerfen': async () => {
     const a = open('A'), b = open('B');

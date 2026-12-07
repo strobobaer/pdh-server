@@ -818,7 +818,12 @@
     };
     // Eingabe: Tippen auf freie Fläche oder Wischen nach links blättert weiter (Player), ein Vorgang öffnet seine Ansicht.
     // Schoner: nur ein Vorgang öffnet seine Ansicht, jede andere Berührung weckt das Terminal.
-    player = pdhSlides.mount(stage, {
+    // Fehlt der Player (Seitenaufruf genau beim Rollentausch), nach einer Minute neu laden statt stehen zu bleiben.
+    if (!window.pdhSlides || typeof window.pdhSlides.mount !== 'function') {
+      setTimeout(function () { location.reload(); }, 60000);
+      return;
+    }
+    player = window.pdhSlides.mount(stage, {
       url: '/terminal/slides.json',
       interactive: !saver,
       onTap: function (item) {
