@@ -46,6 +46,10 @@ func validate(s time.Time, e *time.Time, now time.Time) error {
 	return nil
 }
 
+// Validate prüft eine Eingabe mit denselben Regeln wie der Auslöser (Ende vor Beginn, mehr als 5 Minuten
+// Zukunft) – für Wege, die vor dem Schreiben schon antworten (z. B. „die Zeit läuft schon“).
+func Validate(s time.Time, e *time.Time) error { return validate(s, e, time.Now()) }
+
 // readBusy liest die belegten Strecken der Person im Bereich [s, e) (e nil = offen) genau wie der
 // Auslöser pdh_time_hard_rules: eigene Zeile ausgenommen, leere und negative Zeilen ausgenommen,
 // Terminal-Arbeit nur jünger als StaleAfter. Mit skipRunning (Create mit StopRunning) zählen die

@@ -364,3 +364,31 @@ func TestServiceWorkStopper(t *testing.T) {
 }
 
 func ptr(t time.Time) *time.Time { return &t }
+
+// F9: Ein Start mit einem Beginn mehr als 5 Minuten in der Zukunft wird abgelehnt – auch wenn auf demselben
+// Vorgang schon eine Zeit läuft (vorher kam die laufende Zeit ohne Prüfung der Eingabe zurück).
+func TestServiceStartFutureRefusedWhileRunning(t *testing.T) {
+	e := newSvcEnv(t)
+	u := e.user("ts-fut")
+	ref := e.uuid()
+	run := e.add(u, ref, time.Now().Add(-time.Hour), nil, "läuft")
+	in := startIn(ref)
+	in.StartedAt = time.Now().Add(time.Hour)
+	_, res, err := e.svc.StartWith(e.ctx, in, u, timecheck.Opts{})
+	var ref2 *database.Refusal
+	if !errors.As(err, &ref2) || !strings.Contains(err.Error(), "Zukunft") {
+		t.Fatalf("Beginn in der Zukunft: err %v, Result %+v – erwartet Ablehnung", err, res)
+	}
+	if r := e.row(run); r.end != nil {
+		t.Errorf("laufende Zeit beendet: %+v", r)
+	}
+	// ohne Vorgang mit laufender Zeit: ebenso abgelehnt, nichts angelegt
+	in2 := startIn(e.uuid())
+	in2.StartedAt = time.Now().Add(time.Hour)
+	if _, _, err := e.svc.StartWith(e.ctx, in2, u, timecheck.Opts{}); !errors.As(err, &ref2) {
+		t.Fatalf("ohne laufende Zeit: err %v, erwartet Ablehnung", err)
+	}
+	if e.running(u) != 1 {
+		t.Errorf("laufend %d, erwartet 1 (die alte)", e.running(u))
+	}
+}

@@ -540,6 +540,11 @@ func (s *Service) StartWith(ctx context.Context, in *CreateEntryInput, userID st
 	if startNow {
 		ent.StartedAt = time.Now()
 	}
+	// Eingabe zuerst prüfen – auch der Zweig „die Zeit läuft schon“ darf eine unzulässige Eingabe nicht
+	// stillschweigend übergehen.
+	if err := timecheck.Validate(ent.StartedAt, ent.EndedAt); err != nil {
+		return nil, timecheck.Result{}, err
+	}
 	o.StopRunning = false // beendet wird hier selbst (StopRunning jetzt, dann WorkStopper)
 	var (
 		out   *TimeEntry
