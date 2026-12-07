@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -146,68 +145,9 @@ func (h *Handler) userWidgets(ctx context.Context, uid string) []WidgetInstance 
 	return layoutWidgets(list)
 }
 
-// sanitizeWidgets prueft eine vom Browser gesendete Zusammenstellung.
+// sanitizeWidgets prueft eine vom Browser gesendete Zusammenstellung der Startseite.
 func sanitizeWidgets(in []WidgetInstance) ([]WidgetInstance, error) {
-	if len(in) > maxWidgets {
-		return nil, fmt.Errorf("höchstens %d Widgets", maxWidgets)
-	}
-	seen, single := map[string]bool{}, map[string]bool{}
-	var out []WidgetInstance
-	for i, w := range in {
-		d, ok := widgetDef(w.Type)
-		if !ok || (d.Single && single[d.Type]) {
-			continue
-		}
-		single[d.Type] = true
-		if w.ID == "" || len(w.ID) > 40 || seen[w.ID] {
-			w.ID = fmt.Sprintf("w%d%d", time.Now().UnixNano()%1e9, i)
-		}
-		seen[w.ID] = true
-		if w.Size < 1 || w.Size > 4 {
-			w.Size = d.Size
-		}
-		cfg := map[string]string{}
-		switch d.Config {
-		case "links":
-			cfg["links"] = cleanLinks(w.Config["links"])
-		case "note":
-			note := w.Config["note"]
-			if len([]rune(note)) > 2000 {
-				note = string([]rune(note)[:2000])
-			}
-			cfg["note"] = note
-		case "docs":
-			cleanDocConfig(w.Config, cfg)
-		case "qarea":
-			if a := strings.TrimSpace(w.Config["area"]); quickAreaKnown(a) {
-				cfg["area"] = a
-			}
-		case "watch":
-			if b := strings.TrimSpace(w.Config["board"]); b != "" && len(b) <= 40 && strings.Trim(b, "0123456789abcdef-") == "" {
-				cfg["board"] = b
-			}
-			if w.Config["only"] == "1" {
-				cfg["only"] = "1"
-			}
-		}
-		if t := strings.TrimSpace(w.Config["title"]); t != "" {
-			if len([]rune(t)) > 40 {
-				t = string([]rune(t)[:40])
-			}
-			cfg["title"] = t
-		}
-		if bg := w.Config["bg"]; widgetBgOK(bg) {
-			cfg["bg"] = bg
-		}
-		if len(cfg) > 0 {
-			w.Config = cfg
-		} else {
-			w.Config = nil
-		}
-		out = append(out, w)
-	}
-	// Lage im Zwölf-Spalten-Raster: prüfen, einrasten, Lücken schließen.
-	return layoutWidgets(out), nil
+	return sanitizeWidgetsFor(startBoard, in)
 }
 
 // widgetLink: ein Eintrag aus "Eigene Links".
@@ -303,37 +243,7 @@ func (h *Handler) canFn(r *http.Request) func(string) bool {
 }
 
 func (h *Handler) dashboardWidgetViews(r *http.Request) ([]DashboardWidgetView, []WidgetCatalogGroup, string) {
-	can := h.canFn(r)
-	var views []DashboardWidgetView
-	for _, w := range h.userWidgets(r.Context(), getUser(r).ID) {
-		d, ok := widgetDef(w.Type)
-		if !ok || !can(d.Perm) {
-			continue
-		}
-		lang := h.requestLang(r)
-		d.Name, d.Desc = tr(lang, d.Name), tr(lang, d.Desc)
-		title := d.Name
-		if t := w.Config["title"]; t != "" {
-			title = t
-		}
-		views = append(views, DashboardWidgetView{WidgetInstance: w, Def: d, Title: title})
-	}
-	var cat []WidgetCatalogGroup
-	for _, c := range widgetCategories {
-		lang := h.requestLang(r)
-		g := WidgetCatalogGroup{Name: tr(lang, c)}
-		for _, d := range widgetDefs {
-			if d.Category == c && can(d.Perm) {
-				d.Name, d.Desc = tr(lang, d.Name), tr(lang, d.Desc)
-				g.Items = append(g.Items, d)
-			}
-		}
-		if len(g.Items) > 0 {
-			cat = append(cat, g)
-		}
-	}
-	data, _ := json.Marshal(views)
-	return views, cat, string(data)
+	return h.widgetViewsFor(r, startBoard, h.canFn(r))
 }
 
 // widgetBody: Daten fuer das Fragment eines Widgets.
@@ -349,90 +259,12 @@ func (b widgetBody) Language() string { return b.Lang }
 
 // DashboardWidgetWeb: GET /dashboard/w/{id} – Inhalt eines Widgets.
 func (h *Handler) DashboardWidgetWeb(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	uid := getUser(r).ID
-	can := h.canFn(r)
-	var inst *WidgetInstance
-	for _, x := range h.userWidgets(r.Context(), uid) {
-		if x.ID == id {
-			x := x
-			inst = &x
-			break
-		}
-	}
-	// Vorschau aus dem Katalog: /dashboard/w/new?type=…
-	if inst == nil && id == "new" {
-		if d, ok := widgetDef(r.URL.Query().Get("type")); ok {
-			inst = &WidgetInstance{ID: "new", Type: d.Type, Size: d.Size}
-		}
-	}
-	if inst == nil {
-		h.renderFragment(w, "dw-body", widgetBody{Err: tr(h.requestLang(r), "Widget nicht gefunden – bitte Seite neu laden."), Lang: h.requestLang(r)})
-		return
-	}
-	d, _ := widgetDef(inst.Type)
-	if !can(d.Perm) {
-		h.renderFragment(w, "dw-body", widgetBody{Def: d, Err: tr(h.requestLang(r), "Keine Berechtigung."), Lang: h.requestLang(r)})
-		return
-	}
-	ctx := r.Context()
-	if inst.Type == "quickstart" { // Kacheln sehen wie das Menü: mit allen Merkmalen des Rahmens (quickstart.go)
-		base := h.baseData(r, "dashboard", "", "")
-		ctx = context.WithValue(ctx, quickBaseKey{}, &base)
-	}
-	data, err := d.load(h, ctx, uid, *inst, can)
-	b := widgetBody{Def: d, Inst: *inst, Data: data, Lang: h.requestLang(r)}
-	if err != nil {
-		b.Err = tr(b.Lang, "Konnte nicht geladen werden.")
-		componentLog("system").Warn().Err(err).Str("widget", inst.Type).Msg("dashboard-widget")
-	}
-	h.renderFragment(w, "dw-body", b)
+	h.widgetFragment(w, r, startBoard, h.canFn(r))
 }
 
 // DashboardWidgetsSaveWeb: POST /dashboard/widgets (JSON-Liste; leer = Standard)
 func (h *Handler) DashboardWidgetsSaveWeb(w http.ResponseWriter, r *http.Request) {
-	uid := getUser(r).ID
-	w.Header().Set("Content-Type", "application/json")
-	fail := func(err error) {
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"success": false, "error": err.Error()})
-	}
-	if uid == "" {
-		fail(errors.New("nicht angemeldet"))
-		return
-	}
-	body, err := io.ReadAll(io.LimitReader(r.Body, 256<<10))
-	if err != nil {
-		fail(err)
-		return
-	}
-	var req struct {
-		Reset   bool             `json:"reset"`
-		Widgets []WidgetInstance `json:"widgets"`
-	}
-	if err := json.Unmarshal(body, &req); err != nil {
-		fail(errors.New("ungültige Daten"))
-		return
-	}
-	if req.Reset {
-		_, err = h.db.Exec(r.Context(), `UPDATE users SET dashboard_widgets = NULL WHERE id = $1::uuid`, uid)
-	} else {
-		list, e := sanitizeWidgets(req.Widgets)
-		if e != nil {
-			fail(e)
-			return
-		}
-		if list == nil {
-			list = []WidgetInstance{}
-		}
-		data, _ := json.Marshal(list)
-		_, err = h.db.Exec(r.Context(), `UPDATE users SET dashboard_widgets = $1::jsonb WHERE id = $2::uuid`, string(data), uid)
-	}
-	if err != nil {
-		fail(err)
-		return
-	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"success": true})
+	h.widgetsSave(w, r, startBoard)
 }
 
 // DashboardNoteSaveWeb: POST /dashboard/w/{id}/note – Text eines Notizzettels

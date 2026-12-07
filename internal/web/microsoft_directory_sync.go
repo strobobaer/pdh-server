@@ -66,7 +66,7 @@ func ncRedirectURI(agentOutput string) string {
 // richtet in Nextcloud „Mit Microsoft anmelden“ ein, mit Tenant, Client-ID und
 // Secret aus den Server-Einstellungen (Update-Agent, occ user_oidc).
 func (h *Handler) MicrosoftNextcloudLoginWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -162,7 +162,7 @@ type microsoftDirectoryPage struct {
 }
 
 func (h *Handler) MicrosoftAdminPage(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -216,7 +216,7 @@ func (h *Handler) MicrosoftAdminPage(w http.ResponseWriter, r *http.Request) {
 // Kalendersync, der weiterhin die eigene Verknuepfung unter "Mein Konto"
 // voraussetzt.
 func (h *Handler) MicrosoftDirectoryAssignWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -256,7 +256,7 @@ func (h *Handler) MicrosoftDirectoryAssignWeb(w http.ResponseWriter, r *http.Req
 }
 
 func (h *Handler) MicrosoftDirectoryUnassignWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -272,7 +272,7 @@ func (h *Handler) MicrosoftDirectoryUnassignWeb(w http.ResponseWriter, r *http.R
 // MicrosoftNextcloudProvisionWeb schaltet das Anlegen von Nextcloud-Konten
 // beim Abgleich ein oder aus.
 func (h *Handler) MicrosoftNextcloudProvisionWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}
@@ -287,7 +287,7 @@ func (h *Handler) MicrosoftNextcloudProvisionWeb(w http.ResponseWriter, r *http.
 }
 
 func (h *Handler) MicrosoftDirectorySyncWeb(w http.ResponseWriter, r *http.Request) {
-	if !h.canManageRoles(r) {
+	if !h.coreMay(r, permManageRoles) {
 		http.Error(w, "keine berechtigung", http.StatusForbidden)
 		return
 	}

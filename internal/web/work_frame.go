@@ -123,6 +123,7 @@ func (h *Handler) attachWorkTree(r *http.Request, b *BaseData, kindKey string, s
 		f.Tabs = workDetailTabs[k.Key]
 	}
 	b.Work = f
+	b.Settings = nil        // nie zwei Bäume (settings_frame.go)
 	b.Ribbon = ribbonFor(b) // baseData hat das Band schon ohne Work gebaut
 }
 

@@ -250,7 +250,7 @@ neue Version auf `main` und dem Testverbund geprüft ist.
    installieren“. Der Agent baut, zählt herunter, startet neu, prüft und
    setzt bei einem Fehler selbst zurück.
 4. Prüfen: `/health` meldet die neue Version und den Commit von `main`;
-   `ssh michael@10.10.0.202 'journalctl -u pdh --since "-15 min" --no-pager | grep -E " (ERR|FTL) "'`
+   `ssh michael@10.10.0.202 "journalctl -u pdh --since '-15 min' --no-pager | grep -E ' (ERR|FTL) |\"level\":\"(error|fatal|panic)\"'"`
    zeigt keine neuen Fehler.
 
 Zugang von hier: SSH als `michael` geht, `sudo -n` verlangt dort ein
@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 07.12.2026, 0.82.117 auf main)
+### Offene Punkte (Stand 07.12.2026, 0.82.119 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2440,7 +2440,73 @@ und 3 drückt bis auf Weiteres der Anwender.
       passt.
     Offen: Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher die Lesebefehle oben),
     Anwender-Antworten zu F1–F5.
-63. **Bäume auf allen Seiten, Teil 1 = 0.82.120 (vorläufig)** (Anwender 07.12.2026; Plan
+63. **0.82.118 Zeit 1 – Nacharbeit aus der Abnahme** (Branch `fix/zeit1-nacharbeit`, keine Migration, kein neues Recht;
+    Abnahme von 0.82.117 am Testverbund 07.12.2026 bestanden, Bericht im Scratchpad `abnahme117/bericht.md`):
+    Laufzeit-Anzeige auf /time rechnet aus `data-started` (Unix-Millisekunden) statt „NaN“, nie negativ; Fenster
+    Starten/Manuell/Bearbeiten der Seite /time passen auf kleine Bildschirme (`te-modal` in `pdh.css`, `100dvh`,
+    Knopfzeile bleibt sichtbar); „Ende vor Beginn“ meldet in der Oberfläche 409 „Das Ende liegt vor dem Beginn.“ wie
+    die Schnittstelle; „1 Minute“ in der Einzahl; Monatsdiagramme laden leise und melden echte Fehler („Diagramme
+    nicht geladen“); Handbuch: Board bucht die späteste freie Lücke ab 1 Minute. Prüfregel für das Server-Protokoll
+    findet jetzt auch das JSON-Format (`"level":"error"`). Schlussprüfung Claude und Codex grün. Offen: Browserprüfung
+    am Testverbund (Fenster bei 390 px, Laufzeit-Anzeige), 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Ein Hinweis
+    steht nach dem Neuladen zweimal in „Letzte Meldungen“. **Auf `main`** (07.12.2026, Merge `7861440e`, Dauerfreigabe)
+    und dem Testverbund (beide Server 0.82.118, aktiv jetzt `pdh` 10.10.0.14); im Browser abgenommen (Fenster bei 390 px
+    rollbar mit sichtbarem Speichern, Laufzeit ohne NaN, 409-Meldung, Einzahl, Diagramme, 32 Ansichten ohne Befund;
+    Testdaten entfernt, Prüfkonto gesperrt). Offen: 10.10.0.202 (Anwender, mit Sicherung).
+
+64. **Baum und Detail Paket 3a Verwaltung = 0.82.119** (Plan
+    `docs/superpowers/plans/2026-12-05-baum-detail-paket3-verwaltung.md`, Ledger
+    `.superpowers/sdd/2026-12-05-baum-detail-paket3-verwaltung/`, Branch
+    `feature/baum-detail-verwaltung`, Arbeitsordner `D:\pdh-verwaltung`; Migration 258
+    `258_user_widget_layouts`, kein neues Recht): Im neuen Rahmen stehen die Einstellungen der
+    Verwaltung links in einem Einstellbaum mit Gruppen (`settings_tree.go`, `settings_frame.go`), die
+    Mitte zeigt die Seite; Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln;
+    Speichern und Verwerfen nur im Menüband (`settings_ribbon.go`, `pdh-settings.js`, Nachfrage bei
+    ungespeicherten Änderungen); Core-Einstellungen ohne Auswahl zeigen ein Cockpit aus Widgets auf
+    dem Raster der Startseite (`cockpit.go`, `user_widget_layouts`, Firmenvorgabe mit
+    `system.ui_defaults`); Personen mit Einzelrechten sehen genau ihre Abschnitte
+    (`coreSectionAllowed`), firmenweite Werte nur mit Recht überall; ohne Cockpit-Widget führt
+    `/core/settings` aufs erste sichtbare Blatt (Hinweis, Fehler und `baum=1` bleiben erhalten);
+    Strg+K findet Einstellseiten; Handbuch mit Skizze `hb-fig-settingstree`. Klassischer Rahmen
+    unverändert (Goldens, `TestClassicTopbarUnchanged`; einzige Änderung der Goldens beim Merge: die
+    Karte „Zeiterfassung: Regelarbeitszeit“ von 0.82.117). Beim Merge mit 0.82.117 bekam diese Karte
+    den Abschnitt `zeiterfassung` (Einstellbaum › Betrieb & Geräte › Zeiterfassung, Recht
+    `timetracking.admin` überall über `coreTimeAdmin`, Speichern im Band, Rücksprung
+    `?abschnitt=zeiterfassung`; der Schreibweg lehnt jetzt auch am Terminal und in der Kurzsitzung am
+    Leitstand ab). Korrekturrunde nach der Schlussprüfung (Ledger `final-fixes.md`,
+    `final-fix-report.md`): F1 „Speichern“ im Band sendet nie ein Aktionsformular (nur markierte
+    Einstellformulare, sonst Hinweis „‚…‘ hat einen eigenen Knopf.“); F2 der Abruf der
+    Betriebssystem-Karte behält den Abschnitt; F3 ein veralteter oder nicht erlaubter `?abschnitt=`
+    führt aufs erste eigene Blatt; F4 ein Lesefehler setzt im Cockpit nie die Programmvorgabe als
+    Firmenvorgabe („Nicht gespeichert.“); F5 ein zweites geändertes Formular bleibt nach dem Speichern
+    „ungespeichert“ (Nachfrage mit dem PDH-Dialog, Rückgängig); F6 während eine Speicher-Anfrage läuft,
+    sendet kein zweites Formular („Speichern läuft …“, Antworten der eigenen Anfrage zugeordnet); F7 der
+    Abruf (`every`) ersetzt keine getippten Eingaben; F8 Vorlagenfehler in SNMP und ESPPDH setzen
+    `X-PDH-Error` vor dem ersten Byte (`writePanel`); F9 Kommentar in `ui_frame.go`, K5 über den Handler
+    getestet, Skizzen-Test prüft alle Feldnamen und die Überschrift. Wächter
+    `TestSettingsScriptTextsInBoot` (alle Texte von `pdh-settings.js` in `pdh-boot` und den Katalogen).
+    Bekannte Grenzen: N4 `/core/settings` ohne jeden eigenen Abschnitt führt im neuen Rahmen auf
+    „Kategorien“ (nur über eine eingetippte Adresse); C-A1b/C-A2b Rechte „nur überall“ auch im
+    klassischen Rahmen (Menüeintrag Core-Einstellungen, Standards für alle) – gewollt, Entscheidung des
+    Anwenders; Bestand, nicht aus diesem Paket: C-A1c Datenbanktext im Hinweis von
+    `CompletionSettingsWeb`, C-A2a `widgetsSave` gibt auf der Startseite den Datenbankfehler aus, C-Bb
+    `SaveCoreSettings`, `SaveDueDateSettings`, `SetupSettingsWeb` schreiben ohne Transaktion; die Texte
+    von `pdh-edit.js` (z. B. „Gespeichert“, „Änderungen speichern?“) sind seit 0.82.68 nur deutsch, ebenso
+    „Die Anzeige ist fehlgeschlagen.“; widerlegt: C-Cc, C-D1a, C-D1b. Befunde im Bestand: R1 Sackgasse
+    „Startseite-Vorgaben“ behoben; R2 `canManageUsers`/`canManageRoles` lassen das Recht in irgendeiner
+    Abteilung genügen (gehört zu 3b, mit Frage an den Anwender); R3 Server-Einstellungen nur Rolle
+    admin (so gewollt); R4 Kategorien lesen ohne Recht (so gewollt); R5 Schreibwege der Benutzer einzeln
+    prüfen (3b Aufgabe 17). Restliste für Paket 5: die übrigen Einstellseiten haben noch eine eigene
+    `<h1>` und eigene Knöpfe (Seitenvorlagen); kleine Befunde aus den Prüfungen stehen in `progress.md`
+    („minor“). Browserprüfung lokal mit echtem htmx: siehe `task-14-report.md` (vor der Korrekturrunde);
+    am Testverbund noch nicht geprüft. Lokale Browserprüfung nach der Korrekturrunde (`browser-local.md`) fand W1:
+    „Speichern“ im Band schlug bei UniFi, Omada, Zertifikaten und SNMP-Profil fehl (Formular verwies mit
+    `hx-disabled-elt="find button"` auf den im neuen Rahmen fehlenden Knopf); behoben in den Vorlagen (Attribut nur
+    unter `{{if not .NewFrame}}`, Wächter `hx_relative_test.go`), ein zuerst gebauter globaler htmx-Wächter wurde auf
+    Einwand von Codex zurückgenommen. Offen: Merge, Testverbund, Browserprüfung von F1–F7 und der
+    Karte Zeiterfassung im Einstellbaum, 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
+    (Benutzer, Rollen, Abteilungen, Rechte).
+65. **Bäume auf allen Seiten, Teil 1 = 0.82.120 (vorläufig)** (Anwender 07.12.2026; Plan
     `docs/superpowers/plans/` laut Ledger `.superpowers/sdd/2026-12-07-baeume-alle-seiten/`,
     Branch `feature/baum-detail-bereiche`; keine Migration, kein neues Recht; vorläufige Nummer, die
     endgültige setzt der Koordinator beim Merge, 0.82.118/0.82.119 sind anderen Paketen vorgemerkt).

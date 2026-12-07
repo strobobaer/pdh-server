@@ -57,6 +57,7 @@ type omadaTab struct {
 	Can      bool // system.omada
 	Msg, Err string
 	Omada    omadaPanel
+	NewFrame bool // neuer Rahmen: das Formular speichert über das Menüband (data-settings-form), kein Knopf „Speichern“
 }
 
 // omadaResult: was die Aktionen dem Reiter zusätzlich zeigen.
@@ -292,7 +293,7 @@ func (h *Handler) omadaTabFor(ctx context.Context, r *http.Request) omadaTab {
 }
 
 func (h *Handler) omadaTabFrom(r *http.Request, get func(key string) string) omadaTab {
-	t := omadaTab{Can: h.hasPerm(r, permOmada)}
+	t := omadaTab{Can: h.hasPerm(r, permOmada), NewFrame: h.newFrameFor(r)}
 	if t.Can {
 		t.Omada = omadaPanelFrom(get)
 	}
@@ -338,6 +339,7 @@ func (h *Handler) omadaAct(w http.ResponseWriter, r *http.Request, d omadaDeps, 
 	t.Msg = msg
 	if err != nil {
 		t.Err = certSafeText(err.Error())
+		setErrHead(w, certSafeText(plainErr(err))) // der Bereich kommt mit 200: die Seite erkennt den Fehler an der Kopfzeile
 	}
 	t.Omada.SeenPin = res.Seen
 	if res.Warn != "" {

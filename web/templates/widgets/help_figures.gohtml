@@ -849,6 +849,45 @@
 </figure>
 {{end}}
 
+{{define "hb-fig-settingstree"}}
+<figure class="hb-fig">
+<svg viewBox="0 0 640 260" role="img" aria-label="Einstellungen in der neuen Oberfläche: oben das Menüband mit Speichern und Verwerfen, links der Einstellbaum mit den Gruppen Allgemein, Anmeldung und Sicherheit, Server und Updates und Sicherung, in der Mitte ein Formular mit zwei Feldern ohne eigenen Speichern-Knopf; rechts unten klein das Cockpit mit drei Kacheln">
+  <rect class="win" x="1" y="1" width="638" height="258" rx="8"/>
+  <rect class="bg" x="10" y="10" width="620" height="54" rx="6"/>
+  <g font-size="8.5" class="t-c">
+    <text x="30" y="32">&#9724;</text><text x="30" y="46" class="t-b">Speichern</text>
+    <text x="110" y="32">&#8630;</text><text x="110" y="46">Verwerfen</text>
+  </g>
+  <g font-size="8" class="t-m"><text x="70" y="60" text-anchor="middle">Abschnitt</text></g>
+  <line class="ln" x1="160" y1="16" x2="160" y2="58" stroke-width="0.6"/>
+  <rect class="bg3" x="10" y="72" width="190" height="178" rx="6"/>
+  <rect class="ctl" x="18" y="78" width="174" height="16" rx="4"/><text x="24" y="90" class="t-m" font-size="8.5">Einstellung suchen …</text>
+  <g font-size="9" class="t-m">
+    <text x="20" y="114">▸ Allgemein</text>
+    <text x="20" y="134">▾ Anmeldung &amp; Sicherheit</text>
+    <rect class="sel" x="30" y="140" width="162" height="16" rx="3"/><text x="38" y="152" class="t-b">● Automatisch abmelden</text>
+    <text x="38" y="170">● Kennwortregeln</text>
+    <text x="20" y="192">▸ Server</text>
+    <text x="20" y="212">▸ Updates &amp; Sicherung</text>
+  </g>
+  <line class="ln" x1="206" y1="76" x2="206" y2="244" stroke-width="2"/>
+  <path class="lay" d="M212,76 a6,6 0 0 1 6,-6 H630 V250 H212 Z"/>
+  <text x="226" y="94" class="t-b" font-size="10">Automatisch abmelden</text>
+  <text x="226" y="116" class="t-m" font-size="9">Inaktivität bis Auto-Logout (Minuten)</text>
+  <rect class="ctl" x="226" y="122" width="160" height="18" rx="4"/><text x="234" y="135" class="t-m" font-size="9">30</text>
+  <text x="226" y="160" class="t-m" font-size="9">Override-Sitzung: Rücksprung nach (Minuten)</text>
+  <rect class="ctl" x="226" y="166" width="160" height="18" rx="4"/><text x="234" y="179" class="t-m" font-size="9">5</text>
+  <text x="226" y="208" class="t-m" font-size="8.5">Kein Speichern-Knopf im Formular –</text><text x="226" y="220" class="t-m" font-size="8.5">gespeichert wird im Menüband.</text>
+  <rect class="bg" x="410" y="100" width="212" height="140" rx="8"/><text x="420" y="116" class="t-b" font-size="8.5">Zweite Ansicht, ohne Auswahl: Cockpit</text>
+  <rect class="ctl" x="420" y="124" width="62" height="40" rx="4"/><text x="426" y="138" class="t-m" font-size="8">Version</text>
+  <rect class="ctl" x="488" y="124" width="62" height="40" rx="4"/><text x="494" y="138" class="t-m" font-size="8">Sicherung</text>
+  <rect class="ctl" x="556" y="124" width="58" height="40" rx="4"/><text x="562" y="138" class="t-m" font-size="8">Warnungen</text>
+  <g class="t-m" font-size="10"><text x="4" y="38">①</text><text x="4" y="102">②</text><text x="212" y="88">③</text><text x="392" y="110">④</text></g>
+</svg>
+<figcaption>① Menüband: Speichern und Verwerfen gelten für den gezeigten Abschnitt · ② Einstellbaum mit den Gruppen, nur Seiten, die du öffnen darfst · ③ der Abschnitt in der Mitte – ohne eigenen Speichern-Knopf · ④ ohne gewählten Eintrag zeigt die Mitte das Cockpit aus Kacheln</figcaption>
+</figure>
+{{end}}
+
 {{define "hb-fig-ausfallschutz"}}
 <figure class="hb-fig">
 <svg viewBox="0 0 640 180" role="img" aria-label="Ausfallschutz: Server sichert laufend aufs Netzlaufwerk, pdh-restore.sh baut daraus einen neuen Server auf">

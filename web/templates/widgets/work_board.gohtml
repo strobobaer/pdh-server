@@ -305,7 +305,7 @@ function waToggleGroup(btn){
     </form>
     {{else}}<p style="font-size:13px">Standard-Frist: <b>{{.DueDays}} Tage</b> nach Anlage.</p>
     {{if not $k.NoArchive}}<p style="font-size:13px">{{t "Erledigte nach … Tagen archivieren (0 = nie)"}}: <b>{{.ArchiveDays}}</b></p>{{end}}{{end}}
-    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“.{{if not $k.NoArchive}} Erledigte {{$k.Plural}} wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.{{end}}</p>
+    <p class="rec-sub" style="margin-top:8px">Gilt, wenn beim Anlegen kein Termin angegeben wird. Ändern dürfen alle mit dem Recht „Rollen &amp; Rechte verwalten“. Der Wert gilt für die ganze Firma, darum muss das Recht überall gelten, nicht nur in einer Abteilung.{{if not $k.NoArchive}} Erledigte {{$k.Plural}} wandern nach der eingestellten Zahl von Tagen automatisch ins Archiv und lassen sich dort mit dem Recht „aus dem Archiv zurückholen“ wieder öffnen.{{end}}</p>
     {{end}}
     {{if not $k.NoBroker}}
     <div class="card-title" style="margin-top:14px"><span><i class="ti ti-inbox"></i> Broker für {{$k.Plural}}</span></div>

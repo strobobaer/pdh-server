@@ -201,6 +201,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.DowntimeEdit = h.setupCan(r, permDowntimeEdit, "")
 		data.DowntimeAdmin = h.setupCan(r, permDowntimeAdmin, "")
 		data.DowntimeCatalog = h.downtimeCatalog(ctx)
+		data.DowntimeCatalog.Archive = h.coreMay(r, permDowntimeEdit) // wie /core/settings/downtime-web
 	}
 	h.render(w, "infrastructure", data)
 }

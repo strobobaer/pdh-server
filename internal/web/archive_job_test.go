@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/archive"
+	"pdh/internal/core/users"
 	"pdh/pkg/appsettings"
 )
 
@@ -20,6 +21,8 @@ func archiveForm(h http.HandlerFunc, pattern, path string, form url.Values) *htt
 	rt.Post(pattern, h)
 	req := httptest.NewRequest("POST", path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// angemeldete Person (Core-Einstellungen nie für Gäste, coreMay)
+	req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: "a1", Role: users.RoleAdmin}))
 	w := httptest.NewRecorder()
 	rt.ServeHTTP(w, req)
 	return w
