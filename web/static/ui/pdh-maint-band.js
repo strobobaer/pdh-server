@@ -88,7 +88,8 @@
     if(!f || !t || typeof setGlobalStatus !== 'function') return;
     const w = v && v.cfd_warn ? String(v.cfd_warn) : '';
     if(w){
-      if(f.classList.contains('busy') || f.classList.contains('error')) return;
+      // nur im Ruhezustand oder wenn schon dieser Text steht – eine fremde Meldung bleibt
+      if(t.textContent !== cfdShown && !(f.classList.contains('ok') && t.textContent === 'Bereit')) return;
       setGlobalStatus('warn', w, 0, w);
       cfdShown = w;
     } else if(cfdShown){

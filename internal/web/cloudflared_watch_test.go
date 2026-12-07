@@ -310,9 +310,9 @@ const fs = require('fs'), vm = require('vm');
 const src = fs.readFileSync(process.argv[2], 'utf8');
 function run(opts) {
   const timers = [];
-  const footer = { _c: new Set(opts.footer || []), classList: null };
+  const footer = { _c: new Set(opts.footer || ['ok']), classList: null };
   footer.classList = { contains: c => footer._c.has(c), add() {}, remove() {}, toggle() {} };
-  const text = { textContent: opts.text || '' };
+  const text = { textContent: opts.text === undefined ? 'Bereit' : opts.text };
   const act = { textContent: '' };
   const band = { hidden: true, classList: { add() {}, remove() {}, toggle() {} }, querySelector: () => act };
   const calls = [];
@@ -348,6 +348,9 @@ function run(opts) {
   await poll('warn', { v: { locked: false, active: false, cfd_warn: 'Tunnel gestört: X' } });
   await poll('busy', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['busy'] });
   await poll('error', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'] });
+  await poll('fremdErfolg', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, text: 'Gespeichert' });
+  await poll('fremdWarn', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['warn'], text: 'Etwas anderes' });
+  { const r = run({ v: {} }); await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' }); await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' }); out.eigen = { calls: r.calls }; }
   await poll('frame', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, frameWarn: true });
   await poll('leer-fremd', { v: { locked: false }, text: 'anderer Text' });
   // Warnung gesetzt, danach leer: der eigene Text wird zurückgenommen
@@ -376,7 +379,7 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 		t.Fatal("cfdWarnFooter fehlt")
 	}
 	fn := s[i : i+strings.Index(s[i:], "\n  document.addEventListener")]
-	for _, want := range []string{"setGlobalStatus('warn'", "getElementById('frame-warn')", "'busy'", "'error'", "setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler')"} {
+	for _, want := range []string{"setGlobalStatus('warn'", "getElementById('frame-warn')", "classList.contains('ok')", "t.textContent === 'Bereit'", "setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler')"} {
 		if !strings.Contains(fn, want) {
 			t.Errorf("cfdWarnFooter ohne %s", want)
 		}
@@ -419,7 +422,10 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 	if r := get("fremd"); len(r.Calls) != 1 {
 		t.Errorf("fremder Text überschrieben: %+v", r.Calls)
 	}
-	for _, k := range []string{"busy", "error", "frame", "leer-fremd"} {
+	if r := get("eigen"); len(r.Calls) != 2 {
+		t.Errorf("eigener Text nicht erneuert: %+v", r.Calls)
+	}
+	for _, k := range []string{"busy", "error", "frame", "leer-fremd", "fremdErfolg", "fremdWarn"} {
 		if r := get(k); len(r.Calls) != 0 {
 			t.Errorf("%s: Fußleiste verändert: %+v", k, r.Calls)
 		}
