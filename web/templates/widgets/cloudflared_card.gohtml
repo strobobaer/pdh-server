@@ -9,11 +9,11 @@
 {{- if eq .State "aktuell"}}{{$k = "ok"}}{{else if or (eq .State "gestoert") (eq .State "gescheitert")}}{{$k = "err"}}{{else if eq .State "laeuft"}}{{$k = "info"}}{{end -}}
 {{- $lk := "ok" -}}
 {{- with .LastRun}}{{if not .OK}}{{if or (eq .Outcome "gestoert") (eq .Outcome "unklar")}}{{$lk = "error"}}{{else}}{{$lk = "warn"}}{{end}}{{end}}{{end -}}
-<div class="card cfd-card" id="cfd-card" data-cfd-card data-cfd-state="{{.State}}"
+<div class="card cfd-card" id="cfd-card" data-cfd-card data-cfd-state="{{.State}}" data-cfd-text="{{.StateText}}" data-cfd-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
   data-cfd-label="{{with .Job}}cloudflared: {{.StepText}}{{end}}"
   {{- if .Notice}} data-cfd-done="{{.Notice}}" data-cfd-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}
   {{- with .LastRun}} data-cfd-last="{{.Message}}" data-cfd-last-kind="{{$lk}}"{{end}}
-  {{- if .Job}} hx-get="/admin/server-config/cloudflared/card" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
+  {{- if .Polling}} data-cfd-poll hx-get="/admin/server-config/cloudflared/card" hx-trigger="every 5s" hx-swap="outerHTML"{{end}}>
   <style>
     .cfd-card{margin-top:var(--sp-3)}
     .cfd-card .cfd-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;overflow-wrap:anywhere}

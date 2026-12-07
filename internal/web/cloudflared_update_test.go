@@ -43,6 +43,7 @@ func cfdStatus(over map[string]any) string {
 
 func cfdTestHandler(t *testing.T, status string, deny ...string) (*Handler, *mwAgent) {
 	t.Helper()
+	cfdJobSeen.Store(0)
 	h := mwHandler(deny...)
 	h.tmpl = loadTestTemplates(t)
 	h.osAllHook = func(r *http.Request, perm string) bool { return h.hasPerm(r, perm) }
@@ -178,6 +179,7 @@ func TestCloudflaredCardStates(t *testing.T) {
 		}
 	}
 	// Agent: nicht eingerichtet, antwortet nicht, zu alt
+	cfdJobSeen.Store(0)
 	h := mwHandler()
 	h.osAllHook = func(r *http.Request, perm string) bool { return true }
 	out := renderFragment(t, loadTestTemplates(t), "cloudflared-card", h.cloudflaredViewFor(context.Background(), mwReq("/", nil)))
@@ -503,5 +505,30 @@ func TestCloudflaredScriptStatus(t *testing.T) {
 	}
 	if out, err := exec.Command(node, filepath.Join("testdata", "cfd_dom.js"), js).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
+	}
+}
+
+// W1: Fällt die Statusabfrage mitten im Auftrag aus, fragt die Karte weiter ab (kein Hängen auf „arbeitet“).
+func TestCloudflaredStatusFailsDuringJob(t *testing.T) {
+	cfdJobSeen.Store(0)
+	job := map[string]any{"id": "j", "kind": "update", "step": "neustart", "step_text": "Tunnel startet neu", "from": "2026.11.2", "to": "2026.12.0"}
+	h, a := cfdTestHandler(t, cfdStatus(map[string]any{"job": job}))
+	if out := cfdRender(t, h); !strings.Contains(out, `hx-trigger="every 5s"`) {
+		t.Fatal("Auftrag ohne Abfrage alle 5 s")
+	}
+	for name, rep := range map[string]fakeReply{"Fehler 500": {500, "kaputt"}, "unlesbar": {200, "<html>"}} {
+		a.replies["GET /v1/cloudflared/status"] = rep
+		out := cfdRender(t, h)
+		cfdHas(t, name, out, `hx-trigger="every 5s"`, "Stand gerade nicht lesbar", `data-cfd-poll`, `data-cfd-text="Stand gerade nicht lesbar – wird nachgeladen."`, `data-cfd-state-kind="warn"`)
+	}
+	// Endet der Auftrag, hört die Abfrage auf; danach ein Fehler lässt sie nicht wieder anlaufen
+	a.replies["GET /v1/cloudflared/status"] = fakeReply{200, cfdStatus(nil)}
+	if out := cfdRender(t, h); strings.Contains(out, "every 5s") {
+		t.Error("Abfrage läuft ohne Auftrag weiter")
+	}
+	a.replies["GET /v1/cloudflared/status"] = fakeReply{500, "kaputt"}
+	out := cfdRender(t, h)
+	if strings.Contains(out, "every 5s") || strings.Contains(out, "Stand gerade nicht lesbar") || !strings.Contains(out, "Der Update-Agent antwortet nicht.") {
+		t.Error("Fehler ohne Auftrag zeigt Abfrage oder falschen Text")
 	}
 }

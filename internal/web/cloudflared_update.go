@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -27,7 +28,19 @@ var (
 	cfdActionTimeout = 105 * time.Second
 )
 
+// cfdJobSeen: wann die Karte zuletzt einen laufenden Auftrag gesehen hat (Unix-Sekunden, 0 = keinen). Fällt
+// die Statusabfrage kurz danach aus (der Tunnel startet neu, der Agent auch), fragt die Karte weiter ab.
+var cfdJobSeen atomic.Int64
+
+const cfdJobSeenTTL = 15 * time.Minute
+
+func cfdJobRecent() bool {
+	t := cfdJobSeen.Load()
+	return t > 0 && time.Since(time.Unix(t, 0)) < cfdJobSeenTTL
+}
+
 const (
+	cfdStaleMsg    = "Stand gerade nicht lesbar – wird nachgeladen."
 	cfdAskPrefix   = "cfd:"
 	cfdKarenzDays  = 3
 	cfdNoAgentMsg  = "Der Update-Agent ist nicht eingerichtet."
@@ -163,6 +176,8 @@ type cfdView struct {
 	// Rückfrage des Agenten („Trotzdem fortfahren?“), gemerkt je Benutzer
 	Ask, AskToken, AskAction, AskVersion string
 
+	Polling bool // die Karte fragt alle 5 s neu ab (Auftrag läuft oder Stand fiel währenddessen aus)
+
 	errKind string // kein-agent | agent-weg | agent-alt
 }
 
@@ -217,6 +232,7 @@ func (h *Handler) cloudflaredViewFor(ctx context.Context, r *http.Request) *cfdV
 	if err != nil {
 		componentLog("cloudflared").Warn().Err(err).Msg("update-agent antwortet nicht (status)")
 		v.Err, v.errKind = cfdAgentGone, "agent-weg"
+		v.stale()
 		return v
 	}
 	if code == http.StatusNotFound {
@@ -227,15 +243,29 @@ func (h *Handler) cloudflaredViewFor(ctx context.Context, r *http.Request) *cfdV
 	if code != http.StatusOK || json.Unmarshal(body, &st) != nil {
 		componentLog("cloudflared").Warn().Int("status", code).Msg("update-agent: status nicht lesbar")
 		v.Err, v.errKind = cfdAgentGone, "agent-weg"
+		v.stale()
 		return v
 	}
 	h.cfdFill(v, &st)
+	if v.Job != nil {
+		cfdJobSeen.Store(time.Now().Unix())
+		v.Polling = true
+	} else {
+		cfdJobSeen.Store(0)
+	}
 	if uid := getUser(r).ID; uid != "" {
 		if a, ok := updateAskGet(cfdAskPrefix + uid); ok && len(a.Hints) == 2 {
 			v.Ask, v.AskToken, v.AskAction, v.AskVersion = a.Reason, a.Token, a.Hints[0], a.Hints[1]
 		}
 	}
 	return v
+}
+
+// stale: kein Stand, aber kurz zuvor lief ein Auftrag – weiter abfragen, statt auf „arbeitet“ zu hängen.
+func (v *cfdView) stale() {
+	if cfdJobRecent() {
+		v.Err, v.Polling = cfdStaleMsg, true
+	}
 }
 
 func (h *Handler) cfdFill(v *cfdView, st *cfdAgentStatus) {
