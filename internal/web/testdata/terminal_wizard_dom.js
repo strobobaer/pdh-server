@@ -756,10 +756,11 @@ const cases = {
     eq('Foto', p.q(), 'Foto dazu?');
     const pic = n => ({ type: 'image/jpeg', name: 'f' + n + '.jpg' });
     const other = [{ type: 'application/pdf', name: 'a.pdf' }, { type: '', name: 'b' }, { type: 'text/plain', name: 'c.txt' }];
-    // andere Dateien werden still verworfen
+    // andere Dateien werden verworfen – mit Hinweis (G6), nie still
     let file = p.one('input[type="file"]');
-    file.files = other; file.fire('change'); await tick();
+    file.files = other; file.fire('change'); await tick(); await tick();
     eq('keine Datei außer Bildern', p.all('.tw-photo').length, 0);
+    eq('Hinweis zu den verworfenen Dateien', p.note(), 'Dieses Bildformat kann das Terminal nicht verarbeiten.');
     eq('Weiter wie ohne Foto', p.next().textContent, 'Ohne Foto weiter');
     // gemischt: nur die Bilder zählen (die Nicht-Bilder verbrauchen keinen Platz)
     file = p.one('input[type="file"]');
@@ -1459,7 +1460,7 @@ const cases = {
     eq('ohne Netzfehler', r.next().textContent, 'Fertig');
   },
 
-  'P4 Melden: nach verlorener Antwort geändert – „Schon gemeldet – mit der ersten Fassung.“': async () => {
+  'P4/G2 Melden: nach verlorener Antwort geändert – neutraler Hinweis „Schon gespeichert – vielleicht mit einer früheren Eingabe …“': async () => {
     const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
     await faultToPruefen(p);
     p.post = async () => { throw new Error('offline'); };
@@ -1470,7 +1471,7 @@ const cases = {
     await p.advance(400);
     p.next().fire('click'); await tick(); await tick();
     eq('dieselbe Kennung', p.onceOf(p.posts()[1]), p.onceOf(p.posts()[0]));
-    eq('Hinweis', p.text('[data-tw-donemsg]'), 'Schon gemeldet – mit der ersten Fassung.');
+    eq('Hinweis', p.text('[data-tw-donemsg]'), T_EARLIER_TEST);
     await p.advance(3000);
     eq('steht länger (6 s)', p.replaced.length, 0);
     await p.advance(3000);
@@ -1485,7 +1486,185 @@ const cases = {
     q.next().fire('click'); await tick(); await tick();
     eq('unverändert', q.text('[data-tw-donemsg]'), 'Störung gemeldet – danke.');
   },
+
+  // ---- Korrekturrunde 2 ----
+
+  'G1 „unklar“ bleibt „unklar“, auch mit geänderten Eingaben': async () => {
+    const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await faultToPruefen(p);
+    p.post = async () => { throw new Error('offline'); };
+    p.next().fire('click'); await tick(); await tick();
+    const inp = p.one('.tw-field input'); inp.value = 'XY'; inp.fire('input');
+    const unclear = 'Ob das angekommen ist, ist unklar – bitte in der Liste nachsehen.';
+    p.post = async () => resp(200, JSON.stringify({ ok: true, again: true, unclear: true, message: unclear }));
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    eq('Unklar-Text', p.text('[data-tw-donemsg]'), unclear);
+    await p.advance(3000);
+    eq('steht 6 s', p.replaced.length, 0);
+    await p.advance(3000);
+    eq('dann zurück', p.replaced.length, 1);
+  },
+
+  'G2 A verloren, B unter derselben Kennung gespeichert (Antwort verloren), B nochmal: neutraler Hinweis': async () => {
+    const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await faultToPruefen(p);
+    p.post = async () => { throw new Error('offline'); };
+    p.next().fire('click'); await tick(); await tick(); // A: kam nie an
+    const inp = p.one('.tw-field input'); inp.value = 'B'; inp.fire('input');
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick(); // B: gespeichert, Antwort verloren
+    eq('B mit derselben Kennung', p.onceOf(p.posts()[1]), p.onceOf(p.posts()[0]));
+    p.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Störung gemeldet – danke.' }));
+    await p.advance(400);
+    p.next().fire('click'); await tick(); await tick(); // B unverändert nochmal
+    eq('drei Versuche, eine Kennung', p.onceOf(p.posts()[2]), p.onceOf(p.posts()[0]));
+    eq('kein Behaupten einer Fassung', p.text('[data-tw-donemsg]'), T_EARLIER_TEST);
+  },
+
+  'G2 A angekommen (Antwort verloren), B gesendet – und zurück zu A: neutraler Hinweis': async () => {
+    const run = async back => {
+      const p = load({ fault: 'pick', canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+      await faultToPruefen(p);
+      p.post = async () => { throw new Error('offline'); };
+      p.next().fire('click'); await tick(); await tick(); // A: gespeichert, Antwort verloren
+      const inp = p.one('.tw-field input');
+      inp.value = 'B'; inp.fire('input');
+      if (back) { // B ebenfalls verloren, dann wieder A
+        await p.advance(400);
+        p.next().fire('click'); await tick(); await tick();
+        p.one('.tw-field input').value = ''; p.one('.tw-field input').fire('input');
+      }
+      p.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Störung gemeldet – danke.' }));
+      await p.advance(400);
+      p.next().fire('click'); await tick(); await tick();
+      return p.text('[data-tw-donemsg]');
+    };
+    eq('A angekommen, B gesendet', await run(false), T_EARLIER_TEST);
+    eq('A, B, wieder A', await run(true), T_EARLIER_TEST);
+  },
+
+  'G5 Leerlauf: „Keine Verbindung“ hält höchstens 10 Minuten nach der letzten Berührung an': async () => {
+    const p = load();
+    p.dispatched = [];
+    p.win.CustomEvent = class { constructor(t) { this.type = t; } };
+    p.document.dispatchEvent = e => { p.dispatched.push(e.type); return true; };
+    await toPruefen(p);
+    p.post = async () => { throw new Error('offline'); };
+    p.next().fire('click'); await tick(); await tick();
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    eq('angehalten', p.body.dataset.idleHold, '1');
+    await p.advance(300000);
+    p.document.emit('pointerdown'); // Berührung nach 5 min: die 10 Minuten zählen neu
+    // Rückkehrzeit des Terminals 120 s (data-idle): Halt löst 600 − 120 = 480 s nach der Berührung, „Noch da?“ 20 s vor der Rückkehr
+    await p.advance(479000);
+    eq('nach 479 s weiter angehalten', p.body.dataset.idleHold, '1');
+    eq('noch kein Zähler-Neustart', p.dispatched.indexOf('pdh-idle-reset'), -1);
+    await p.advance(1000);
+    eq('nach 480 s gelöst', p.body.dataset.idleHold || '', '');
+    eq('Zähler neu gestartet', p.dispatched.indexOf('pdh-idle-reset') >= 0, true);
+    await p.advance(99000);
+    eq('noch kein „Noch da?“', p.idleShown(), false);
+    await p.advance(1000);
+    eq('„Noch da?“ 20 s vor den 10 Minuten', p.idleShown(), true);
+  },
+
+  'G5 Leerlauf: während wirklich gesendet wird, läuft die Obergrenze nicht': async () => {
+    const p = load();
+    p.win.CustomEvent = class { constructor(t) { this.type = t; } };
+    p.document.dispatchEvent = () => true;
+    await toPruefen(p);
+    p.post = async () => { throw new Error('offline'); };
+    p.next().fire('click'); await tick(); await tick();
+    await p.advance(470000); // kurz vor der Obergrenze (480 s)
+    p.post = () => new Promise(() => {}); // „Nochmal“: keine Antwort, nach 20 s wieder „Keine Verbindung“
+    p.next().fire('click'); await tick();
+    await p.advance(15000);
+    eq('beim Senden angehalten', p.body.dataset.idleHold, '1');
+    await p.advance(5000); await tick();
+    eq('wieder Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    await p.advance(479000);
+    eq('Obergrenze zählt ab dem neuen Ausgang', p.body.dataset.idleHold, '1');
+    await p.advance(1000);
+    eq('dann gelöst', p.body.dataset.idleHold || '', '');
+  },
+
+  'G6 Foto: Format, das das Terminal nicht verarbeiten kann, wird mit Hinweis abgelehnt': async () => {
+    const toFoto = async opts => {
+      const p = load(Object.assign({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } }, opts || {}));
+      await tick();
+      await p.tap('Lager klemmt'); await p.advance(400);
+      p.next().fire('click'); await tick(); await p.advance(400);
+      await p.tap('Anlage steht');
+      await p.advance(400);
+      return p;
+    };
+    const pick = async (p, files) => { const f = p.one('input[type="file"]'); f.files = files; f.fire('change'); await tick(); await tick(); await tick(); };
+    // HEIC: der Browser kann es nicht lesen, der Server nimmt es nicht an
+    let p = await toFoto();
+    p.win.createImageBitmap = () => Promise.reject(new Error('kein Bild'));
+    await pick(p, [{ type: 'image/heic', name: 'a.heic', size: 10 }]);
+    eq('HEIC: kein Foto', p.all('.tw-photo').length, 0);
+    eq('HEIC: Hinweis', p.note(), 'Dieses Bildformat kann das Terminal nicht verarbeiten.');
+    eq('HEIC: Weiter frei', p.next().disabled, false);
+    // ohne MIME-Typ und ohne Verkleinern: abgelehnt, nicht still verloren
+    p = await toFoto();
+    await pick(p, [{ type: '', name: 'b', size: 10 }]);
+    eq('ohne Typ: kein Foto', p.all('.tw-photo').length, 0);
+    eq('ohne Typ: Hinweis', p.note(), 'Dieses Bildformat kann das Terminal nicht verarbeiten.');
+    // PNG, das der Browser nicht verkleinern kann: der Server nimmt es an – unverändert senden, Name .png
+    p = await toFoto();
+    p.win.createImageBitmap = () => Promise.reject(new Error('kaputt'));
+    const png = { type: 'image/png', name: 'c.png', size: 10 };
+    await pick(p, [png]);
+    eq('PNG übernommen', p.all('.tw-photo').length, 1);
+    eq('PNG: kein Hinweis', p.note(), '');
+    p.next().fire('click'); await tick(); await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    const sent = p.posts()[0].o.body.parts.filter(x => x[0] === 'files');
+    eq('PNG gesendet', sent.length === 1 && sent[0][1] === png, true);
+    eq('PNG Name', sent[0][2], 'foto1.png');
+    // PNG über der Grenze je Foto (15 MiB), nicht verkleinerbar: Hinweis „zu groß“
+    p = await toFoto();
+    p.win.createImageBitmap = () => Promise.reject(new Error('kaputt'));
+    await pick(p, [{ type: 'image/png', name: 'd.png', size: (15 << 20) + 1 }]);
+    eq('zu groß: kein Foto', p.all('.tw-photo').length, 0);
+    eq('zu groß: Hinweis', p.note(), 'Dieses Foto ist zu groß.');
+    // eines gut, eines nicht: das gute bleibt, Hinweis zum anderen
+    p = await toFoto();
+    await pick(p, [{ type: 'image/jpeg', name: 'e.jpg', size: 10 }, { type: 'image/tiff', name: 'f.tif', size: 10 }]);
+    eq('gemischt: ein Foto', p.all('.tw-photo').length, 1);
+    eq('gemischt: Hinweis', p.note(), 'Dieses Bildformat kann das Terminal nicht verarbeiten.');
+  },
+
+  'G6/G7 Foto ohne MIME-Typ wird verkleinert; gesendet wird genau das Bild der Vorschau': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    await p.advance(400);
+    const small = { type: 'image/jpeg', size: 1234, tag: 'verkleinert' };
+    const shown = [];
+    p.win.URL.createObjectURL = b => { shown.push(b); return 'blob:v' + shown.length; };
+    p.win.createImageBitmap = async () => ({ width: 3200, height: 2400 });
+    const orig = p.document.createElement.bind(p.document);
+    p.document.createElement = tag => tag !== 'canvas' ? orig(tag) : {
+      width: 0, height: 0, getContext: () => ({ drawImage() {} }), toBlob(cb, type) { cb(type === 'image/jpeg' ? small : null); },
+    };
+    const f = p.one('input[type="file"]');
+    f.files = [{ type: '', name: 'IMG_0001', size: 9000000 }]; f.fire('change');
+    await tick(); await tick(); await tick();
+    eq('Vorschau', p.all('.tw-photo').length, 1);
+    eq('Vorschau zeigt das verkleinerte Bild', shown[0] === small, true);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    const sent = p.posts()[0].o.body.parts.filter(x => x[0] === 'files');
+    eq('gesendet: dasselbe Bild', sent.length === 1 && sent[0][1] === small, true);
+    eq('Name nach Format', sent[0][2], 'foto1.jpg');
+  },
 };
+const T_EARLIER_TEST = 'Schon gespeichert – vielleicht mit einer früheren Eingabe. Bitte in der Liste nachsehen.';
 const REASONS = [{ id: 'r1', name: 'Material fehlt' }, { id: 'r2', name: 'Wartung' }];
 const BUTTONS = [{ id: 'b1', name: 'Formatwechsel', current: false }, { id: 'b2', name: 'Werkzeugwechsel', current: false }];
 

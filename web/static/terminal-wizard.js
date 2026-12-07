@@ -15,7 +15,17 @@
   var T_OFFLINE = 'Keine Verbindung – die Eingaben stehen noch da. Bitte nochmal versuchen.';
   var T_PLANT_NOPERM = 'Keine Berechtigung für diese Anlage';
   var T_PREP = 'Foto wird vorbereitet …';
-  var T_FIRST = 'Schon gemeldet – mit der ersten Fassung.'; // „Nochmal“ mit geänderten Eingaben: der Server hat die erste behalten
+  // „Nochmal“, nachdem unter derselben Kennung verschiedene Eingaben gesendet wurden: welche angekommen ist, weiß das Skript
+  // nicht – der Hinweis nennt keine bestimmte (passt für Melden, Rüsten und Stillstand)
+  var T_EARLIER = 'Schon gespeichert – vielleicht mit einer früheren Eingabe. Bitte in der Liste nachsehen.';
+  var T_FORMAT = 'Dieses Bildformat kann das Terminal nicht verarbeiten.';
+  var T_PHOTO_BIG = 'Dieses Foto ist zu groß.';
+  // Fotos, die nicht verkleinert werden können, gehen nur unverändert, wenn der Server sie annimmt (attachments.Upload:
+  // .jpg .png .gif .webp) und sie die Grenze je Foto einhalten (recordPhotoMaxSize, TestTerminalWizardPhotoLimits)
+  var PHOTO_TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1 };
+  var PHOTO_MAX = 15 * 1024 * 1024;
+  // Obergrenze des Anhaltens bei ungeklärtem Ausgang: so lange nach der letzten Berührung kehrt das Terminal zurück (ms)
+  var HOLD_MAX = 10 * 60 * 1000;
 
   // ---- reine Hilfsfunktionen ----
 
@@ -168,7 +178,9 @@
     var s = {
       step: '', infra: '', infraName: '', nav: data.root, plant: {}, once: '', onceUrl: '', sending: false, touched: false,
       person: data.person || '', loginOn: false, retry: false, pages: {}, done: false,
-      shrinking: 0, onceFp: '' // Fotos, die gerade verkleinert werden; was mit der jetzigen Kennung zuerst gesendet wurde
+      // Fotos, die gerade verkleinert werden; Fingerabdrücke aller unter der jetzigen Kennung gesendeten Eingaben;
+      // Hinweis zu abgelehnten Fotos (bis zur nächsten Auswahl)
+      shrinking: 0, onceFps: [], photoNote: ''
     };
     var plantP = {}; // laufende und fertige Abfragen der Leseroute je Anlage
     var pagerGo = null, relayout = null, nextOff = false, nextLabel = '', loadErr = false;
@@ -323,23 +335,33 @@
         file.setAttribute('capture', 'environment');
         file.hidden = true;
         file.addEventListener('change', function () {
-          // nur Bilder (alles andere still verworfen); sie zählen erst danach gegen das Höchstmaß
-          var picked = Array.prototype.slice.call(file.files || [], 0).filter(function (f) {
-            return !!f && typeof f.type === 'string' && f.type.indexOf('image/') === 0;
-          }).slice(0, Math.max(0, max - s.photos.length));
+          // was nicht verarbeitet werden kann, fällt mit Hinweis weg (nie still): Dateien mit einem Typ, der kein Bild ist, gleich;
+          // Bilder und Dateien ohne Typ gehen durch shrink und zählen gegen das Höchstmaß
+          var all = Array.prototype.slice.call(file.files || [], 0).filter(function (f) { return !!f; });
+          var notImg = function (f) { var t = String(f.type || ''); return t !== '' && t.indexOf('image/') !== 0; };
+          var picked = all.filter(function (f) { return !notImg(f); }).slice(0, Math.max(0, max - s.photos.length));
           file.value = '';
-          if (!picked.length) return;
+          if (!all.length) return;
           s.touched = true;
+          s.photoNote = all.some(notImg) ? T_FORMAT : '';
+          if (!picked.length) { ui.note(s.photoNote); return; }
           // bis die Bilder verkleinert sind: Weiter gesperrt, Hinweis – gesendet wird nur, was Vorschau und „Prüfen“ zeigen
           s.shrinking++;
           ui.note(T_PREP);
           syncButtons();
           var ready = function (list) {
             s.shrinking--;
-            if (list) s.photos = s.photos.concat(list).slice(0, max);
+            if (list) {
+              var ok = [];
+              list.forEach(function (x) {
+                if (x && x.blob) ok.push(x.blob);
+                else if (x && !s.photoNote) s.photoNote = x.why;
+              });
+              s.photos = s.photos.concat(ok).slice(0, max);
+            }
             if (s.done) return;
             if (s.step === step && !s.sending) { render(); return; }
-            if (!s.shrinking && el.note.textContent === T_PREP) ui.note('');
+            if (!s.shrinking && el.note.textContent === T_PREP) ui.note(s.photoNote);
             syncButtons();
           };
           Promise.all(picked.map(shrink)).then(ready, function () { ready(null); });
@@ -358,6 +380,7 @@
             x.setAttribute('aria-label', 'Foto ' + (i + 1) + ' entfernen');
             x.addEventListener('click', function () {
               if (busy()) return;
+              s.photoNote = '';
               s.photos.splice(i, 1);
               freePhoto(ph);
               render();
@@ -373,19 +396,28 @@
         }
         ui.nextLabel(s.photos.length ? '' : 'Ohne Foto weiter');
         if (s.shrinking) ui.note(T_PREP);
+        else if (s.photoNote) ui.note(s.photoNote);
       }
     };
-    // Foto verkleinern wie im Easy-Modus (easy.gohtml, shrink): lange Seite höchstens 1600 px, JPEG; sonst unverändert
+    // Foto verkleinern wie im Easy-Modus (easy.gohtml, shrink): lange Seite höchstens 1600 px, JPEG. Ergebnis {blob} oder
+    // {why: Hinweis}: kann der Browser das Bild nicht lesen (HEIC, TIFF, ohne Typ …), geht es nur unverändert, wenn der Server
+    // das Format annimmt und es die Grenze je Foto einhält (PHOTO_TYPES, PHOTO_MAX); GIF bleibt unverändert (Bewegung).
+    var original = function (f) {
+      if (!PHOTO_TYPES[String(f.type || '').toLowerCase()]) return { why: T_FORMAT };
+      if ((f.size || 0) > PHOTO_MAX) return { why: T_PHOTO_BIG };
+      return { blob: f };
+    };
     var shrink = function (f) {
-      if (!f || !f.type || f.type.indexOf('image/') !== 0 || f.type === 'image/gif' || !win.createImageBitmap) return Promise.resolve(f);
+      var t = String(f.type || '').toLowerCase();
+      if (t === 'image/gif' || !win.createImageBitmap || (t && t.indexOf('image/') !== 0)) return Promise.resolve(original(f));
       return win.createImageBitmap(f).then(function (bmp) {
         var k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
         var c = doc.createElement('canvas');
         c.width = Math.round(bmp.width * k);
         c.height = Math.round(bmp.height * k);
         c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-        return new Promise(function (res) { c.toBlob(function (b) { res(b || f); }, 'image/jpeg', 0.85); });
-      }).then(null, function () { return f; });
+        return new Promise(function (res) { c.toBlob(function (b) { res(b ? { blob: b } : original(f)); }, 'image/jpeg', 0.85); });
+      }).then(null, function () { return original(f); });
     };
     var freePhoto = function (ph) {
       if (ph && ph.twUrl && win.URL && win.URL.revokeObjectURL) { try { win.URL.revokeObjectURL(ph.twUrl); } catch (e) { /* schon frei */ } }
@@ -592,8 +624,10 @@
     };
     var handle = function (rep, fp) {
       s.sending = false;
-      // ungeklärt (keine Antwort, oder der erste Versuch läuft am Server noch): das Terminal kehrt nicht von selbst zurück
+      // ungeklärt (keine Antwort, oder der erste Versuch läuft am Server noch): das Terminal kehrt erst nach der Obergrenze
+      // (HOLD_MAX ab der letzten Berührung) von selbst zurück
       holdIdle(rep.offline || rep.busy === true);
+      capArm();
       if (rep.offline) {
         s.retry = true;
         render();
@@ -601,8 +635,9 @@
         return;
       }
       if (rep.ok) {
-        // „Nochmal“ nach verlorener Antwort mit geänderten Eingaben: angelegt ist die erste Fassung (Schutz vor Doppelmeldung)
-        if (rep.again && fp !== s.onceFp) { rep.text = T_FIRST; rep.first = true; }
+        // „Nochmal“ nach verlorener Antwort: wurden unter dieser Kennung verschiedene Eingaben gesendet, ist offen, welche
+        // gespeichert ist – neutraler Hinweis. „Unklar“ bleibt immer „unklar“ (der Server weiß nicht, ob etwas ankam).
+        if (rep.again && !rep.unclear && s.onceFps.some(function (x) { return x !== fp; })) { rep.text = T_EARLIER; rep.first = true; }
         finish(rep);
         return;
       }
@@ -639,13 +674,15 @@
       var sub = def.submit(s);
       s.sending = true;
       holdIdle(true);
+      capArm(); // solange gesendet wird, läuft die Obergrenze nicht
       // eine Einmal-Kennung gilt für eine Adresse und eine Anlage (und, wenn die Funktion es angibt, eine Wahl, sub.sig – z. B. die
       // Rüsttaste): wechselt eines davon nach einem Netzfehler, entsteht eine neue Kennung, sonst meldet der Server „again“ für etwas,
       // das dort nie angelegt wurde
       var sig = sub.url + '|' + s.infra + '|' + (sub.sig || '');
       // Fingerabdruck der Eingaben (Felder, Fotos nach Größe und Art): zeigt bei „again“, ob inzwischen etwas geändert wurde
       var fp = JSON.stringify(sub.fields || []) + '|' + (sub.files || []).map(function (b) { return (b && b.size || 0) + ':' + (b && b.type || ''); }).join(',');
-      if (!s.once || s.onceUrl !== sig) { s.once = TW.newOnce(win.crypto); s.onceUrl = sig; s.onceFp = fp; }
+      if (!s.once || s.onceUrl !== sig) { s.once = TW.newOnce(win.crypto); s.onceUrl = sig; s.onceFps = []; }
+      if (s.onceFps.indexOf(fp) < 0) s.onceFps.push(fp);
       syncButtons();
       ui.note('');
       var fd = new win.FormData();
@@ -669,7 +706,7 @@
     }
 
     // ----- Leerlauf: 20 s vor der Rückkehr „Noch da?“ -----
-    var idleT = null, idleHeld = false;
+    var idleT = null, idleHeld = false, capT = null;
     var idleArm = function () {
       if (idleT) win.clearTimeout(idleT);
       idleT = null;
@@ -689,10 +726,23 @@
         el.idle.hidden = true;
         return;
       }
+      capArm();
       try { if (doc.dispatchEvent && win.CustomEvent) doc.dispatchEvent(new win.CustomEvent('pdh-idle-reset')); } catch (e) { /* ohne Ereignis startet die nächste Berührung neu */ }
       idleArm();
     }
-    var onTouch = function () { if (el.idle.hidden) idleArm(); };
+    // Obergrenze des Anhaltens (Anwender 07.12.2026: 10 Minuten): ist der Ausgang ungeklärt und wird nichts gesendet, löst sich
+    // der Halt so, dass das Terminal HOLD_MAX nach der letzten Berührung zurückkehrt (vorher wie immer „Noch da?“); Eingaben
+    // und Kürzel gehen dabei verloren. Ohne Halt oder während des Sendens läuft sie nicht.
+    function capArm() {
+      if (capT) { win.clearTimeout(capT); capT = null; }
+      if (!idleHeld || s.sending || s.done) return;
+      var ms = Math.max(0, HOLD_MAX - (parseInt(body.dataset.idle, 10) || 0) * 1000);
+      capT = win.setTimeout(function () { capT = null; if (!s.sending) holdIdle(false); }, ms);
+    }
+    var onTouch = function () {
+      if (idleHeld) { capArm(); return; }
+      if (el.idle.hidden) idleArm();
+    };
 
     // ----- Bildschirmtastatur: sichtbare Höhe folgt visualViewport -----
     var vv = win.visualViewport;

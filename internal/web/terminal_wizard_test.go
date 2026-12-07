@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -471,6 +472,27 @@ func TestTerminalScriptWizardHooks(t *testing.T) {
 	}
 	if !strings.Contains(js, "body.dataset.idle = String(d.idle)") {
 		t.Error("neue Rückkehrzeit steht nicht in body.dataset.idle")
+	}
+}
+
+// G6: Ein Foto, das das Skript nicht verkleinern kann, geht nur unverändert, wenn der Server es annimmt – die Grenze je Foto
+// (PHOTO_MAX) ist recordPhotoMaxSize, die Formate (PHOTO_TYPES) sind die Bildformate von attachments.Upload.
+func TestTerminalWizardPhotoLimits(t *testing.T) {
+	b, err := os.ReadFile(wizScriptPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(b)
+	m := regexp.MustCompile(`var PHOTO_MAX = (\d+) \* 1024 \* 1024;`).FindStringSubmatch(js)
+	if m == nil {
+		t.Fatal("PHOTO_MAX fehlt")
+	}
+	if mb, _ := strconv.Atoi(m[1]); mb<<20 != recordPhotoMaxSize {
+		t.Errorf("PHOTO_MAX = %s MiB, recordPhotoMaxSize = %d", m[1], recordPhotoMaxSize)
+	}
+	want := `var PHOTO_TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1 };`
+	if !strings.Contains(js, want) {
+		t.Errorf("PHOTO_TYPES weicht ab, erwartet %s (Bildformate in attachments.Upload: .jpg .png .gif .webp)", want)
 	}
 }
 

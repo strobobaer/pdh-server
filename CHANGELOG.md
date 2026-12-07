@@ -21,7 +21,8 @@ im Kapitel „Versionen & Updates“ an.
 
 ### Behoben
 - Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
-- „Nochmal“ nach einer Netzstörung meldet nichts doppelt.
+- „Nochmal“ nach einer Netzstörung meldet nichts doppelt; solange „Keine Verbindung“ dasteht, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zur Startseite zurück.
+- Fotos in einem Format, das das Terminal nicht verarbeiten kann, gehen nicht mehr still verloren: Der Assistent nimmt sie nicht an und sagt es.
 
 ## [0.82.112] – 2026-12-05
 
