@@ -345,21 +345,19 @@ func TestCompletionColleagueCheckUsesShortenedClock(t *testing.T) {
 	mate := e.tcMate("Kai", "Kürzer")
 	now := time.Now()
 	e.tcBooked(e.uid, now.Add(-2*time.Hour), now.Add(-time.Hour))
-	// Die Uhr ab vor 3 h widerspricht der Buchung oben – nur als Altzeile anlegbar (Auslöser in der eigenen Transaktion aus).
+	// Die Uhr ab vor 3 h widerspricht der Buchung oben – nur als Altzeile anlegbar (Auslöser nur in der eigenen
+	// Transaktion aus: session_replication_role = replica).
 	tx, err := e.pool.Begin(e.ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(e.ctx) //nolint:errcheck
 	var runID string
-	if _, err := tx.Exec(e.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`); err != nil {
+	if _, err := tx.Exec(e.ctx, `SET LOCAL session_replication_role = replica`); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.QueryRow(e.ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at)
 		VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', $2::uuid, 'Uhr', $3) RETURNING id::text`, e.uid, tk, now.Add(-3*time.Hour)).Scan(&runID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := tx.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(e.ctx); err != nil {

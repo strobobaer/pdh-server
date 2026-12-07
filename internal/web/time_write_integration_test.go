@@ -96,19 +96,17 @@ func (w *twEnv) entry(uid, desc string, start time.Time, end *time.Time) string 
 }
 
 // legacy: Altzeile, die der Auslöser heute ablehnt – Auslöser nur innerhalb der eigenen Transaktion aus
-// (andere Sitzungen sehen ihn nie abgeschaltet).
+// (SET LOCAL session_replication_role = replica, P4: keine Tabellensperre, andere Sitzungen sehen ihn nie aus).
 func (w *twEnv) legacy(uid, desc string, start time.Time, end *time.Time) string {
 	w.t.Helper()
 	tx, err := w.pool.Begin(w.ctx)
 	w.must(err)
 	defer tx.Rollback(w.ctx) //nolint:errcheck
-	_, err = tx.Exec(w.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`)
+	_, err = tx.Exec(w.ctx, `SET LOCAL session_replication_role = replica`)
 	w.must(err)
 	var id string
 	w.must(tx.QueryRow(w.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
 		VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, $4, CASE WHEN $4::timestamptz IS NULL THEN NULL ELSE 0 END) RETURNING id::text`, uid, desc, start, end).Scan(&id))
-	_, err = tx.Exec(w.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
-	w.must(err)
 	w.must(tx.Commit(w.ctx))
 	return id
 }

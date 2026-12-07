@@ -15,6 +15,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/pkg/database"
@@ -26,6 +27,7 @@ type env struct {
 	pool *pgxpool.Pool
 	sfx  string
 	loc  *time.Location
+	old  pgx.Tx // während legacy: die Transaktion ohne Auslöser (add schreibt dort hinein)
 }
 
 func newEnv(t *testing.T) *env {
@@ -80,7 +82,13 @@ func (e *env) day(offset, h, m int) time.Time {
 
 // add legt eine Buchung an; ended darf nil sein (laufend).
 func (e *env) add(uid string, started time.Time, ended *time.Time) error {
-	_, err := e.pool.Exec(e.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
+	var q interface {
+		Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+	} = e.pool
+	if e.old != nil {
+		q = e.old
+	}
+	_, err := q.Exec(e.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
 		VALUES ($1::uuid, 'ticket', gen_random_uuid(), $2, $3, 0)`, uid, started, ended)
 	return err
 }
@@ -188,16 +196,11 @@ func TestTriggerLegacyRowUntouched(t *testing.T) {
 	e := newEnv(t)
 	u := e.user("zt-lg")
 	e.must(e.add(u, e.day(2, 9, 0), tp(e.day(2, 10, 0)))) // Platzhalter, damit der Test nicht leer startet
-	_, err := e.pool.Exec(e.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`)
-	e.must(err)
-	e.t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
+	e.legacy(func() {
+		e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))   // A
+		e.must(e.add(u, e.day(1, 10, 30), tp(e.day(1, 11, 30)))) // B überschneidet A
+		e.must(e.add(u, e.day(1, 15, 0), tp(e.day(1, 14, 0))))   // C Ende vor Beginn
 	})
-	e.must(e.add(u, e.day(1, 10, 0), tp(e.day(1, 11, 0))))   // A
-	e.must(e.add(u, e.day(1, 10, 30), tp(e.day(1, 11, 30)))) // B überschneidet A
-	e.must(e.add(u, e.day(1, 15, 0), tp(e.day(1, 14, 0))))   // C Ende vor Beginn
-	_, err = e.pool.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
-	e.must(err)
 
 	for _, set := range []string{
 		`description = 'x'`,
@@ -210,7 +213,7 @@ func TestTriggerLegacyRowUntouched(t *testing.T) {
 			t.Errorf("Altzeilen: %s muss gehen: %v", set, err)
 		}
 	}
-	_, err = e.pool.Exec(e.ctx, `UPDATE time_entries SET ended_at = ended_at + interval '1 minute'
+	_, err := e.pool.Exec(e.ctx, `UPDATE time_entries SET ended_at = ended_at + interval '1 minute'
 		WHERE user_id = $1::uuid AND started_at = $2`, u, e.day(1, 10, 30))
 	refusal(t, err)
 }

@@ -49,17 +49,21 @@ func (e *env) row(id string) dbRow {
 	return r
 }
 
-// legacy schaltet den Auslöser für die Dauer von f aus (Altdaten aufbauen).
+// legacy legt Altdaten an, die der Auslöser heute ablehnt: e.add schreibt in f in EINE Transaktion mit
+// SET LOCAL session_replication_role = replica – der Auslöser ist nur dort aus, andere Testprozesse sehen ihn nie
+// abgeschaltet (P4; der Labor-Benutzer ist Superuser). Nur gültige Bezüge schreiben: auch Fremdschlüssel prüft
+// PostgreSQL in dieser Rolle nicht.
 func (e *env) legacy(f func()) {
 	e.t.Helper()
-	_, err := e.pool.Exec(e.ctx, `ALTER TABLE time_entries DISABLE TRIGGER trg_time_hard_rules`)
+	tx, err := e.pool.Begin(e.ctx)
 	e.must(err)
-	e.t.Cleanup(func() {
-		_, _ = e.pool.Exec(context.Background(), `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
-	})
+	defer tx.Rollback(e.ctx) //nolint:errcheck
+	_, err = tx.Exec(e.ctx, `SET LOCAL session_replication_role = replica`)
+	e.must(err)
+	e.old = tx
+	defer func() { e.old = nil }()
 	f()
-	_, err = e.pool.Exec(e.ctx, `ALTER TABLE time_entries ENABLE TRIGGER trg_time_hard_rules`)
-	e.must(err)
+	e.must(tx.Commit(e.ctx))
 }
 
 func (e *env) writer() *Writer { return New(e.pool) }
