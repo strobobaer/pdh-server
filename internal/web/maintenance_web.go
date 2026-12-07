@@ -217,6 +217,8 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 		plans, _ := repo.ListPlans(ctx, "", data.ShowInactive)
 		today := time.Now()
 		var openIDs []string
+		cs := h.constructionSight(r)
+		neutral := tr(h.requestLang(r), constructionNeutralName)
 		for _, p := range plans {
 			if !planScope.OK(p.ID) {
 				continue
@@ -225,6 +227,7 @@ func (h *Handler) MaintenancePage(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			lists, _ := repo.PlanChecklists(ctx, p.ID)
+			maintNeutralStations(lists, cs, neutral)
 			var names, stations []string
 			for _, c := range lists {
 				name := c.TemplateName + " (" + intervalLabel(c.RhythmUnit, c.RhythmCount) + ")"
@@ -525,6 +528,7 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		plan = p
+		maintNeutralStations(plan.Checklists, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		data.Title = p.Name
 		data.CanEdit = h.hasPermRec(r, "maintenance.edit", "maintenance_plan", p.ID)
 		data.VisitCount, data.YearPlanDone = p.VisitCount, p.YearPlanAt != nil
@@ -565,6 +569,17 @@ func (h *Handler) MaintenancePlanPage(w http.ResponseWriter, r *http.Request) {
 	data.Templates = template.JS(b)
 	data.GroupOptions = template.HTML(h.groupOptionsHTML(ctx, derefOr(plan.AssignedGroupID, "")))
 	h.render(w, "maintenance_plan", data)
+}
+
+// maintNeutralStations: Stationen an einer für die Person gesperrten Anlage im Bau heißen neutral
+// (kein Name, kein Pfad); die Kennung bleibt, damit der Editor die Station unverändert zurückschickt
+// (constructionKeep). Ist der Stand nicht ladbar, sind alle gesperrt.
+func maintNeutralStations(lists []*maintenance.PlanChecklist, cs constructionSight, neutral string) {
+	for _, c := range lists {
+		if c != nil && c.InfrastructureID != "" && cs.Locked(c.InfrastructureID) {
+			c.InfraName = neutral
+		}
+	}
 }
 
 type maintInfraOpt struct {

@@ -20,6 +20,9 @@ const (
 	permInvest       = "infrastructure.invest"       // Mitglieder bearbeiten abteilungsübergreifend
 
 	msgConstructionLocked = "Kein Zugriff: Die Anlage ist im Bau – Zugang nur für Projektmitglieder."
+	// constructionNeutralName: Name einer für die Person gesperrten Anlage im Bau in Listen, die
+	// sie sonst beim Namen nennen würden (wie der Titel der Hinweisseite)
+	constructionNeutralName = "Anlage im Bau"
 
 	// constructionTTL: so lange gilt der Schnappschuss. Am eigenen Server wirkt eine Änderung
 	// sofort (forgetConstruction), am anderen Server spätestens danach.

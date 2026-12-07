@@ -443,7 +443,9 @@ func TestConstructionRequestValues(t *testing.T) {
 	want("JSON als Formular ausgegeben", read(jsonReq("/api/v1/faults", "application/x-www-form-urlencoded", `{"infrastructure_id":"`+a+`"}`)), a)
 	want("JSON-Liste von Objekten", read(jsonReq("/api/v1/x", "application/json", `[{"infrastructure_id":"`+a+`"},{"station_infra_id":"`+b+`"}]`)), a, b)
 	want("JSON-Liste von Kennungen", read(jsonReq("/api/v1/x", "application/json", `{"infra_ids":["`+a+`","`+b+`"]}`)), a, b)
-	// A1 (Prüfung von Aufgabe 6): Anlagenfelder in jeder Tiefe – Rundgang-Stationen
+	// A1 (Prüfung von Aufgabe 6): Anlagenfelder in jeder Tiefe – Rundgang-Stationen. Bekannte Grenze
+	// (N4): ein Objekt als Wert eines Anlagenfelds ({"infrastructure":{"id":"…"}}) gilt nicht als
+	// Anlage – kein Handler nimmt diese Form an; kommt eine solche Form dazu, hier einen Fall ergänzen.
 	want("JSON verschachtelt (Rundgang-Stationen)", read(jsonReq("/api/v1/maintenance/plans", "application/json",
 		`{"name":"R","infrastructure_id":"`+a+`","checklists":[{"template_id":"t","infrastructure_id":"`+b+`"}]}`)), a, b)
 	want("JSON tief verschachtelt", read(jsonReq("/api/v1/x", "application/json", `{"a":{"b":[[{"c":{"infraId":"`+c+`"}}]]}}`)), c)

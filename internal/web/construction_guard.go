@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Projektmodus B1, Aufgabe 5: die Anlage im Bau selbst.
@@ -123,7 +124,7 @@ func (h *Handler) renderConstructionHint(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	data := InfraConstructionData{
-		BaseData: h.baseData(r, "infrastructure", name, "Anlage im Bau"),
+		BaseData: h.baseData(r, "infrastructure", name, constructionNeutralName),
 		Name:     name,
 		Path:     h.infraPath(ctx, rootID),
 	}
@@ -235,6 +236,9 @@ const constructionGuardMaxBody = 4 << 20
 
 const msgConstructionBodyTooLarge = "Kein Zugriff: Die Anfrage ist zu groß für die Prüfung der Anlagen im Bau."
 
+// msgConstructionTooDeep: JSON tiefer verschachtelt als constructionJSONMaxDepth (N3).
+const msgConstructionTooDeep = "Kein Zugriff: Die Anfrage ist zu tief verschachtelt für die Prüfung der Anlagen im Bau."
+
 // constructionProxyPrefixes: durchgereichte Dienste (n8n samt Webhooks, pgAdmin, Grafana,
 // VS Code). Sie kennen keine Anlagenfelder des PDH – das Schreibnetz lässt sie unberührt.
 // TestConstructionProxyPrefixesComplete gleicht die Liste mit den Proxy-Wegen in main.go und
@@ -253,8 +257,9 @@ func constructionProxyPath(path string) bool {
 
 // constructionKeepRoute: Wege ausgenommener oder sichtbar bleibender Datensätze (IT-Geräte,
 // Messstellen, KVP …), die beim Speichern ihre Anlage mitschicken. Ein gesperrter Wert ist dort
-// erlaubt, wenn er gleich der gespeicherten Anlage ist (Speichern ohne Anlagenwechsel); ein Wechsel
-// auf eine gesperrte Anlage nicht. Die Kennung des Datensatzes kommt aus derselben Quelle wie im
+// erlaubt, wenn er gleich einer gespeicherten Anlage des Datensatzes ist (Speichern ohne
+// Anlagenwechsel; Query darf mehrere Zeilen liefern, z. B. die Stationen eines Rundgangs); ein
+// Wechsel auf eine gesperrte Anlage nicht. Die Kennung des Datensatzes kommt aus derselben Quelle wie im
 // Handler: aus dem Pfad oder – mit IDField – nur aus dem obersten Objekt des JSON-Körpers (nie aus
 // Abfrage-Teil oder Formular); mehrere Schlüssel dafür (auch in anderer Schreibweise) gelten als
 // unbestimmt und sperren.
@@ -272,6 +277,11 @@ var constructionKeep = []constructionKeepRoute{
 	{regexp.MustCompile(`^/inventory/` + uuidRe + `/master$`), "", "SELECT infrastructure_id::text FROM spare_parts WHERE id = $1::uuid"},
 	{regexp.MustCompile(`^/users/` + uuidRe + `/master$`), "", "SELECT terminal_infrastructure_id::text FROM users WHERE id = $1::uuid"},
 	{regexp.MustCompile(`^/projects/` + uuidRe + `/infrastructure$`), "", "SELECT infrastructure_id::text FROM projects WHERE id = $1::uuid"},
+	// Wartungsplan (Editor, PUT): Bereich und Stationen eines Rundgangs – eine schon gespeicherte
+	// Station an einer gesperrten Anlage darf unverändert mitkommen (N2 der Nachprüfung von Aufgabe 6);
+	// neu zuordnen und umhängen nicht, eine Kennung aus einem anderen Plan auch nicht
+	{regexp.MustCompile(`^/api/v1/maintenance/plans/` + uuidRe + `$`), "",
+		"SELECT infrastructure_id::text FROM maintenance_plans WHERE id = $1::uuid UNION ALL SELECT infrastructure_id::text FROM maintenance_plan_checklists WHERE plan_id = $1::uuid"},
 }
 
 // constructionKeepFor: Keep-Weg und Kennung aus dem Pfad ("" = aus IDField bzw. neu).
@@ -441,8 +451,11 @@ func (in *constructionInput) fromJSON(raw []byte, fields []string, idField strin
 }
 
 // constructionJSONMaxDepth: so tief liest das Schreibnetz verschachteltes JSON. Tiefer verschachtelte
-// Körper (kein Formular des PDH schickt so etwas) gelten als nicht lesbar und werden wie ein zu großer
-// Körper abgelehnt, sobald es für die Person etwas zu sperren gibt (constructionInput.tooDeep).
+// Körper (kein Formular des PDH schickt so etwas) gelten als nicht lesbar und werden mit eigenem Satz
+// abgelehnt, sobald es für die Person etwas zu sperren gibt (constructionInput.tooDeep,
+// msgConstructionTooDeep). Bekannte Grenze (N4): Ein Objekt als Wert eines Anlagenfelds
+// ({"infrastructure":{"id":"…"}}) liest das Netz nicht als Anlage – nur Text und Listen von Text;
+// kein Handler nimmt diese Form heute an.
 const constructionJSONMaxDepth = 32
 
 // constructionRequestValues liest die geprüften Felder aus Abfrage-Teil und Körper (urlencoded,
@@ -539,7 +552,7 @@ func (h *Handler) constructionValuesDenied(ctx context.Context, path string, sig
 	if keep != nil && recID == "" && !in.recAmbiguous {
 		recID = in.recID
 	}
-	loaded, stored, loadErr := false, "", error(nil)
+	loaded, stored, loadErr := false, map[string]bool{}, error(nil)
 	for _, id := range in.ids {
 		if !sight.Locked(id) {
 			continue
@@ -549,19 +562,44 @@ func (h *Handler) constructionValuesDenied(ctx context.Context, path string, sig
 		}
 		if !loaded {
 			loaded = true
-			var s *string
-			if loadErr = h.db.QueryRow(ctx, keep.Query, recID).Scan(&s); loadErr == nil && s != nil {
-				stored = *s
-			}
-			if loadErr != nil && !errors.Is(loadErr, pgx.ErrNoRows) {
+			if stored, loadErr = constructionKeepStored(ctx, h.db, keep.Query, recID); loadErr != nil {
 				componentLog("rechte").Error().Err(loadErr).Msg("anlage im bau: gespeicherte anlage laden")
 			}
 		}
-		if !constructionKeepDecide(true, id, stored, loadErr) {
+		match := ""
+		if stored[constructionUUID(id)] {
+			match = id
+		}
+		if !constructionKeepDecide(true, id, match, loadErr) {
 			return true
 		}
 	}
 	return false
+}
+
+// constructionKeepStored: gespeicherte Anlagen eines Datensatzes (Normalform, leere ausgelassen).
+func constructionKeepStored(ctx context.Context, db *pgxpool.Pool, query, recID string) (map[string]bool, error) {
+	out := map[string]bool{}
+	rows, err := db.Query(ctx, query, recID)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s *string
+		if err := rows.Scan(&s); err != nil {
+			return map[string]bool{}, err
+		}
+		if s != nil {
+			if id := constructionUUID(*s); id != "" {
+				out[id] = true
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return map[string]bool{}, err
+	}
+	return out, nil
 }
 
 // ConstructionWriteGuard: Schreibnetz im Wurzel-Router (nach dem PermissionGate). Nur schreibende
@@ -596,7 +634,11 @@ func (h *Handler) ConstructionWriteGuard(next http.Handler) http.Handler {
 			componentLog("rechte").Warn().Str("pfad", r.URL.Path).Msg("anlage im bau: stand nicht ladbar – schreibzugriff mit anlagenfeld abgelehnt")
 		}
 		if !ok {
-			gateDeny(w, r, msgConstructionBodyTooLarge, msgConstructionBodyTooLarge)
+			msg := msgConstructionBodyTooLarge
+			if in.tooDeep {
+				msg = msgConstructionTooDeep
+			}
+			gateDeny(w, r, msg, msg)
 			return
 		}
 		if h.constructionValuesDenied(r.Context(), r.URL.Path, sight, in) {
