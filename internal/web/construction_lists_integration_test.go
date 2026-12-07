@@ -39,6 +39,12 @@ func TestConstructionLists(t *testing.T) {
 		VALUES ($1::uuid, 'inspection', $2, '', CURRENT_DATE, 30) RETURNING id::text`, e.presse, "Prüfpflicht "+mark)
 	mt := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by)
 		VALUES ($1, $2::uuid, 'low', 'open', date_trunc('day', now()) + interval '12 hours', $3::uuid) RETURNING id::text`, "Wartung "+mark, e.presse, e.creator)
+	// Liste „Wartung“ zeigt nur die 6 frühesten fälligen Aufträge (ORDER BY due_date LIMIT 6): ältere
+	// offene Aufträge in der Labor-Datenbank verdrängten „Wartung …“ (heute 12:00). Für diese Liste
+	// deshalb ein eigener Auftrag, der garantiert als erster fällig ist.
+	ml := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by)
+		VALUES ($1, $2::uuid, 'low', 'open', LEAST(timestamptz '2000-01-01', COALESCE((SELECT min(due_date) FROM maintenance_tasks), 'infinity') - interval '1 day'), $3::uuid)
+		RETURNING id::text`, "Wartungsliste "+mark, e.presse, e.creator)
 	tk := e.id(`INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id, due_date)
 		VALUES ($1, '', 'medium', 'open', $2::uuid, $3::uuid, date_trunc('day', now()) + interval '12 hours') RETURNING id::text`, "Ticket "+mark, e.creator, e.presse)
 	ta := e.id(`INSERT INTO tasks (title, status, infrastructure_id, created_by, due_date)
@@ -49,7 +55,8 @@ func TestConstructionLists(t *testing.T) {
 		bg := context.Background()
 		_, _ = e.pool.Exec(bg, `DELETE FROM infra_obligations WHERE id = $1::uuid`, ob)
 		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = ANY($1::text[])`, []string{mt, tk, ta, plan, e.presse})
-		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mt)
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, ml)
+		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE id = ANY($1::uuid[])`, []string{mt, ml})
 		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
 		_, _ = e.pool.Exec(bg, `DELETE FROM tasks WHERE id = $1::uuid`, ta)
 		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_visits WHERE plan_id = $1::uuid`, plan)
@@ -132,7 +139,7 @@ func TestConstructionLists(t *testing.T) {
 				out = append(out, it.Title, it.Sub)
 			}
 			return out
-		}, []string{"Wartung"}},
+		}, []string{"Wartungsliste"}},
 	}
 	// Zähler „Meine Aufgaben“ (nur eigene) und „Wartung fällig“ (alle fälligen, Vergleich mit dem Mitglied)
 	myTasks := func(u *users.User) int {
