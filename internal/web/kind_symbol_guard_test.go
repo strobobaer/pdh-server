@@ -70,9 +70,39 @@ func TestNavIconOverrideWins(t *testing.T) {
 	}
 }
 
-// kindSymbolLiteral: Vorgabesymbole der Vorgangsarten (und frühere Varianten), die in Quelltext
-// nur noch stehen dürfen, wo sie etwas anderes bedeuten (Warnung, Taste, Zustand, Register).
-var kindSymbolLiteral = regexp.MustCompile(`ti-(alert-triangle|ticket|list-check|tool|calendar-check|arrows-exchange-2|player-pause|bulb|timeline|briefcase|checkbox)\b`)
+// kindSymbolExtra: frühere Vorgabesymbole der Arten, die ebenfalls nicht fest in der Oberfläche stehen sollen.
+var kindSymbolExtra = []string{"ti-calendar-check", "ti-timeline", "ti-checkbox"}
+
+// kindSymbolLiteral: Suchmuster aus dem Register (Vorgabe jeder Vorgangsart in recordKindDefs) plus
+// kindSymbolExtra; eine neue Art oder ein geändertes Vorgabesymbol wird so von selbst gesucht.
+func kindSymbolLiteral() *regexp.Regexp {
+	seen := map[string]bool{}
+	var alt []string
+	for _, d := range recordKindDefs {
+		if s := iconDefault(d.IconKey); s != "" && !seen[s] {
+			seen[s] = true
+			alt = append(alt, regexp.QuoteMeta(s))
+		}
+	}
+	for _, s := range kindSymbolExtra {
+		if !seen[s] {
+			seen[s] = true
+			alt = append(alt, regexp.QuoteMeta(s))
+		}
+	}
+	return regexp.MustCompile(`(?:` + strings.Join(alt, "|") + `)\b`)
+}
+
+// TestKindSymbolPatternCoversRegister: jede Vorgabe des Registers steht im Suchmuster des Wächters.
+func TestKindSymbolPatternCoversRegister(t *testing.T) {
+	re := kindSymbolLiteral()
+	for _, d := range recordKindDefs {
+		def := iconDefault(d.IconKey)
+		if def == "" || !re.MatchString(`class="ti `+def+`"`) {
+			t.Errorf("Vorgabe %q der Art %s fehlt im Suchmuster", def, d.Module)
+		}
+	}
+}
 
 type kindException struct {
 	File, Snippet, Why string
@@ -111,6 +141,7 @@ func loadKindExceptions(t *testing.T) []kindException {
 // (oder mit anderer Anzahl) lässt den Test fehlschlagen.
 func TestNoFixedKindSymbolsInSources(t *testing.T) {
 	exc := loadKindExceptions(t)
+	litRe := kindSymbolLiteral()
 	root := filepath.Join("..", "..")
 	used := make([]int, len(exc))
 	for _, d := range []string{"internal", "web/templates", "web/static/ui", "web/static"} {
@@ -135,7 +166,7 @@ func TestNoFixedKindSymbolsInSources(t *testing.T) {
 			}
 			b, _ := os.ReadFile(p)
 			src := strings.ReplaceAll(string(b), "\r", "")
-			for _, m := range kindSymbolLiteral.FindAllStringIndex(src, -1) {
+			for _, m := range litRe.FindAllStringIndex(src, -1) {
 				rest := src[m[0]:]
 				best := -1 // die längste passende Ausnahme gilt
 				for i, e := range exc {

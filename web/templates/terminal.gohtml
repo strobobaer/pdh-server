@@ -525,7 +525,7 @@ body[data-mode="zeit"]{--accent-rgb:168,85,247}
   {{else}}
   {{if .Setup.Running}}<div class="t-rzrun"><b>{{.Setup.Text}}</b>{{if .Setup.Overrun}}<span><i class="ti ti-alert-triangle" aria-hidden="true"></i> Höchstdauer überschritten</span>{{end}}
     <form method="post" action="/terminal/rusten/finish"><input type="hidden" name="infra" value="{{.Pick.Sel}}"><button type="submit" class="t-btn primary big"><i class="ti ti-check" aria-hidden="true"></i> Fertig</button></form></div>
-  {{else if .Setup.Fault}}<div class="t-rzrun fault"><b><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Setup.Text}}</b></div>{{end}}
+  {{else if .Setup.Fault}}<div class="t-rzrun fault"><b><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> {{.Setup.Text}}</b></div>{{end}}
   {{if .Setup.Buttons}}
   <form class="t-rzadd" method="post" action="/terminal/rusten/start">
     <input type="hidden" name="infra" value="{{.Pick.Sel}}">
@@ -856,7 +856,7 @@ connect();
   {{if .Fn.Stoerung}}<a class="t-tilebtn fault" href="/terminal/stoerung"><i class="ti {{kindIcon "fault"}}" aria-hidden="true"></i> Störung</a>{{end}}
   {{if .Fn.Ticket}}<a class="t-tilebtn ticket" href="/terminal/ticket"><i class="ti {{kindIcon "ticket"}}" aria-hidden="true"></i> Ticket</a>{{end}}
   {{if or .Setup.Show .HMITile .MaintTile .VorgTile .PlanTile .ZeitTile .MaterialTile}}<div class="t-xrow">{{end}}
-  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti ti-tool" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
+  {{if .Setup.Show}}{{if .SetupCan}}<a class="t-tilebtn t-rzlink" href="/terminal/rusten"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten{{if .Setup.Running}}<small>{{.Setup.Text}}</small>{{else if .Setup.Fault}}<small>{{.Setup.Text}}</small>{{end}}</span></a>{{else}}<span class="t-tilebtn t-rzlink off" aria-disabled="true"><i class="ti {{kindIcon "setup"}}" aria-hidden="true"></i><span>Rüsten<small>Keine Berechtigung zum Rüsten</small></span></span>{{end}}{{end}}
   {{if .HMITile}}<a class="t-tilebtn t-rzlink t-hmilink" href="/terminal/hmi"><i class="ti ti-device-desktop-analytics" aria-hidden="true"></i><span>HMI</span></a>{{end}}
   {{if .MaintTile}}<a class="t-tilebtn t-rzlink t-mlink" href="/terminal/wartung"><i class="ti {{kindIcon "maintenance_task"}}" aria-hidden="true"></i><span>Wartungen</span></a>{{end}}
   {{if .VorgTile}}<a class="t-tilebtn t-rzlink t-vlink" href="/terminal/vorgaenge"><i class="ti ti-list-check" aria-hidden="true"></i><span>Vorgänge</span></a>{{end}}

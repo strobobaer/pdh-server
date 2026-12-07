@@ -295,7 +295,7 @@ func iconMapAll() map[string]string {
 }
 
 // recordIcon: Symbol einer Vorgangsart bzw. eines Datensatz-Moduls
-// ("maintenance" = Wartungsauftrag); unbekannte Module behalten ihr festes Symbol.
+// ("maintenance" = Wartungsauftrag); unbekannte Module: Symbol aus recordModules, sonst ti-point.
 func recordIcon(module string) string {
 	if module == "maintenance" {
 		module = "maintenance_task"

@@ -39,12 +39,11 @@ internal/web/projects_handler.go|1|ti-alert-triangle"></i> %s</sp|Warn- oder Feh
 internal/web/projects_handler.go|1|ti-alert-triangle"},|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/projects_handler.go|1|ti-player-pause"}, {"completed|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 internal/web/projects_handler.go|1|ti-tool"},|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
-internal/web/server_config.go|1|ti-alert-triangle", "Abläufe r|Einstellungsgruppe der Server-Einstellungen, keine Vorgangsart
 internal/web/server_config.go|1|ti-alert-triangle", "var(--amb|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/stock_ribbon.go|1|ti-list-check",|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 internal/web/stock_stocktake.go|1|ti-list-check", Href: "/invent|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
-internal/web/work_board.go|1|ti-alert-triangle", "frisch ge|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
-internal/web/work_board.go|1|ti-arrows-exchange-2", "läuft"|Zustand „Rüsten läuft“ in der Statusleiste der Rüstzeit-Liste, ein Zustand und keine Art
+internal/web/work_board.go|1|ti-alert-triangle", "frisch ge|Status „Erkannt“ der Störung: Zustand mit eigener Bedeutung (frisch gemeldet), bewusst nicht an das Symbol der Art gebunden
+internal/web/work_board.go|1|ti-arrows-exchange-2", "läuft"|Status „Rüsten läuft“: nur ein Zustand der Rüstzeit-Liste (Symbol bleibt, damit das klassische Golden gleich bleibt); folgt bewusst nicht dem Register
 internal/web/work_board.go|1|ti-tool", "Checkliste läuft"},|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
 internal/web/work_board.go|1|ti-tool", "wird bearbeitet"},|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
 internal/web/work_board.go|1|ti-tool", "wird behoben"}, {"p|Status der Spalte (In Arbeit/Erkannt), ein Zustand und keine Art
@@ -67,7 +66,6 @@ web/templates/connection_detail.gohtml|1|ti-alert-triangle"></i> {{.War|Warn- od
 web/templates/connection_detail.gohtml|1|ti-alert-triangle{{else if eq |Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/connection_detail.gohtml|1|ti-alert-triangle{{else}}ti-al|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/connection_detail.gohtml|1|ti-tool"></i> Werkzeuge</a>|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
-web/templates/core_costcenters.gohtml|1|ti-alert-triangle"></i> Offene|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/core_costcenters.gohtml|1|ti-alert-triangle"></i> {{$c.O|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/core_costcenters.gohtml|1|ti-tool"></i> Stunden je Tätig|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
 web/templates/core_costcenters.gohtml|1|ti-tool"></i> Tätigkeiten <b>{|Aktion, Tätigkeit, Wartungsmodus oder Werkzeug-Reiter; nicht die Art Wartung
@@ -78,7 +76,6 @@ web/templates/core_settings.gohtml|1|ti-alert-triangle" style="colo|Warn- oder F
 web/templates/core_settings.gohtml|1|ti-alert-triangle"></i> Push f|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/datanet.gohtml|1|ti-alert-triangle"></i> andere|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/directory.gohtml|1|ti-alert-triangle"></i> {{end}|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
-web/templates/directory.gohtml|1|ti-briefcase"></i>{{.RecordCou|Sammelsymbol Vorgänge/Zuständigkeiten/Geschäftlich; nicht die Art Projekt
 web/templates/esppdh.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/esppdh_device.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/esppdh_device.gohtml|1|ti-list-check" aria-hidden="tr|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
@@ -117,7 +114,6 @@ web/templates/help.gohtml|1|ti-list-check"></i> So übernim|Handbuch: Beschreibu
 web/templates/help.gohtml|1|ti-player-pause"></i> So aktiv|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-ticket"></i> Tickets</h2>|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-timeline"></i> Erscheinungs|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
-web/templates/help.gohtml|1|ti-timeline"></i> So arbeitest|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-timeline"></i> So stellst d|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-tool"></i> <b>Tätigkeit</b>|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
 web/templates/help.gohtml|1|ti-tool"></i> Rechte für Updat|Handbuch: Beschreibung oder Skizze nennt das Standardsymbol der Oberfläche
@@ -184,11 +180,11 @@ web/templates/server_config.gohtml|1|ti-alert-triangle"></i> steht |Warn- oder F
 web/templates/server_config.gohtml|1|ti-player-pause"></i> Ausschal|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/server_config.gohtml|1|ti-timeline"></i> Zeitstrahl</|Zeitstrahl bzw. Historie, keine Vorgangsart
 web/templates/task_detail.gohtml|1|ti-tool"></i> Maßnahmen & Ersa|Reiter „Maßnahmen & Ersatzteile“, kein Vorgangsart-Symbol
-web/templates/terminal.gohtml|2|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+web/templates/terminal.gohtml|1|ti-alert-triangle" aria-hidden|Hinweis „Höchstdauer überschritten“ (Zeile 526): reine Warnung, keine Vorgangsart
 web/templates/terminal.gohtml|1|ti-arrows-exchange-2" aria-hid|Material buchen/Umbuchen, keine Vorgangsart
 web/templates/terminal.gohtml|2|ti-list-check" aria-hidden="tr|Checkliste, Inventur, Vorschläge oder Sammelliste „Vorgänge“; nicht die Art Aufgabe
 web/templates/terminal.gohtml|5|ti-player-pause" aria-hidden="|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
-web/templates/terminal.gohtml|3|ti-tool" aria-hidden="true"></|„Arbeitet an“, „Läuft:“ und Rüst-Zeile zeigen Tätigkeit/Werkzeug, nicht die Art Wartung
+web/templates/terminal.gohtml|2|ti-tool" aria-hidden="true"></|„Arbeitet an“ und „Läuft:“ in der Zeitliste zeigen die Tätigkeit des Mitarbeiters, nicht die Art Wartung
 web/templates/terminal_slide_form.gohtml|1|ti-alert-triangle" aria-hidden|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/terminal_slides.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/ticket_detail.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
@@ -242,7 +238,6 @@ web/templates/widgets/network_parts.gohtml|2|ti-alert-triangle" aria-hidden|Warn
 web/templates/widgets/omada.gohtml|1|ti-alert-triangle"></i> Finger|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/omada.gohtml|1|ti-alert-triangle"></i> {{.Oma|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/os_update_card.gohtml|1|ti-alert-triangle" style="colo|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
-web/templates/widgets/setup_buttons.gohtml|1|ti-alert-triangle"></i> {{.Tex|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/setup_buttons.gohtml|1|ti-alert-triangle"></i> {{t "H|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 web/templates/widgets/snmp.gohtml|1|ti-player-pause{{else}}ti-play|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/widgets/sync_comments.gohtml|1|ti-alert-triangle"></i> <span>|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
