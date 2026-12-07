@@ -2477,11 +2477,11 @@ und 3 drückt bis auf Weiteres der Anwender.
     `#construction` und Skizze folgen mit B2. **Offene Fragen an den Anwender:** (1) Ruling 1 aus dem Ledger:
     „Investitionen“ hebt die Abteilungsgrenze an **IT-Gerät und Messstelle nicht** auf (Fachrecht plus Abteilung wie ohne
     Bau; der Entwurf schweigt dazu) – soll es das tun? (2) Bestand: `POST /api/v1/faults` prüft beim Anlegen die
-    Abteilung des Ziels nicht (auch ohne Bau; die Sperre des Baus greift) – so lassen oder schließen? **Merge-Hinweis:**
-    `origin/main` (0.82.118) ist eingearbeitet; die neue Anlagen-Historie von main (`infra_history.go`) nimmt dabei die
-    Abteilungsgrenze ohne Bau-Sperre (`scopeCond` für Projekte, `recScopeAt`/CTE `free`), der Reiter „Vorgänge“ behält die
-    Sicht samt Sperre – die Historie liegt unter einer geprüften Anlage, die Unteranlagen im Bau eines sichtbaren Elternknotens
-    zeigt sie aber womöglich mit; **vor dem Merge von der Schlussprüfung prüfen lassen**. Die Nummer 0.82.119 ist
+    Abteilung des Ziels nicht (auch ohne Bau; die Sperre des Baus greift) – so lassen oder schließen? **Merge-Hinweis:** `origin/main` (0.82.118) ist eingearbeitet; die neue Anlagen-Historie von main (`infra_history.go`) nimmt
+    jetzt dieselbe Sicht samt Bau-Sperre wie der Reiter „Vorgänge“ (`infraSightSets`: sichtbare und nicht gesperrte Anlagen
+    einmal je Aufruf aus `sightInfraCond`/`sightLockCond`, `recScopeAt`/`histInlineCond`; Platzhalter jetzt vier statt drei,
+    `$7–$10`); `scopeCond` und `scopeFreeCTE` entfallen. Test `TestConstructionTimeEntryAccess` an die harten Zeitregeln
+    von main (Migration 257, keine Überschneidung) angepasst. Die Nummer 0.82.119 ist
     vorläufig (0.82.119 Verwaltung und 0.82.120 Bäume sollen vorher kommen, dann beim Merge umnummerieren; Migrationen
     258/259 sind auf main frei). **Offen:** Browserprüfung, Testverbund mit Vorschau (beide Server, danach Vorschau-Variable
     entfernen und 404 prüfen), Schlussprüfung, Teil B2 (Schalter sichtbar, Wartungspläne ruhen, Übergabe), Teil C.

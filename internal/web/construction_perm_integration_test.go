@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -260,15 +261,20 @@ func TestConstructionTimeEntryAccess(t *testing.T) {
 	e.warm()
 
 	// Buchung aus dem Fertigstellen-Assistenten: Vorgang, keine eigene Anlage
+	// Jede Buchung bekommt ihr eigenes Fenster: die Datenbank lehnt Überschneidungen derselben Person ab (257).
+	slot := 0
+	next := func() int { slot++; return slot * 100 }
 	viaRec := func(rec string, running, pending bool) string {
+		o := next()
 		return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, pending)
-			VALUES ($1::uuid, 'fault', $2::uuid, 'Assistent', NOW() - interval '2 hours',
-			        CASE WHEN $3 THEN NULL ELSE NOW() - interval '1 hour' END, CASE WHEN $3 THEN NULL ELSE 60 END, $4) RETURNING id::text`, owner, rec, running, pending)
+			VALUES ($1::uuid, 'fault', $2::uuid, 'Assistent', CASE WHEN $3 THEN NOW() - interval '1 minute' ELSE NOW() - ($5 || ' hours')::interval - interval '2 hours' END,
+			        CASE WHEN $3 THEN NULL ELSE NOW() - ($5 || ' hours')::interval - interval '1 hour' END, CASE WHEN $3 THEN NULL ELSE 60 END, $4) RETURNING id::text`, owner, rec, running, pending, strconv.Itoa(o))
 	}
 	// Buchung auf die Anlage selbst (ohne Vorgang)
 	onPlant := func() string {
+		o := next()
 		return e.id(`INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, infrastructure_id, target_kind)
-			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Anlage', NOW() - interval '2 hours', NOW() - interval '1 hour', 60, $2::uuid, 'plant') RETURNING id::text`, owner, presse)
+			VALUES ($1::uuid, 'production', gen_random_uuid(), 'Anlage', NOW() - ($3 || ' hours')::interval - interval '2 hours', NOW() - ($3 || ' hours')::interval - interval '1 hour', 60, $2::uuid, 'plant') RETURNING id::text`, owner, presse, strconv.Itoa(o))
 	}
 	session := func(rec string) string {
 		return e.id(`INSERT INTO work_sessions (user_id, ref_type, ref_id, title, started_at, ended_at)
