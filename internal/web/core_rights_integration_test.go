@@ -635,7 +635,9 @@ func TestCoreCertificateWritesDeptScopeIntegration(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `INSERT INTO pki_certificates (kind, serial, common_name, user_id, not_before, not_after, cert_pem)
 		VALUES ('client', $1, 'cpk-test', $2::uuid, NOW(), NOW() + interval '1 day', 'x') RETURNING id::text`,
 		"cpk"+owner[:8], owner).Scan(&id))
-	e.t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM pki_certificates WHERE id = $1::uuid`, id) })
+	e.t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM pki_certificates WHERE id = $1::uuid`, id)
+	})
 	for _, p := range []struct{ method, path string }{
 		{"GET", "/certificates/" + id + "/password"},
 		{"GET", "/certificates/" + id + "/p12"},

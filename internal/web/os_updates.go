@@ -45,7 +45,7 @@ type osView struct {
 	Available, Docker, Cluster, ScriptOutdated, CanAct, WithPDHUpdate, RebootRequired bool
 	Reason, System, Kernel, CheckedAt                                                 string
 	PackageCount, SecurityCount, HeldCount                                            int
-	Packages                                                                         []osPackageView
+	Packages                                                                          []osPackageView
 	RebootPkgs                                                                        []string
 	LastRun                                                                           *osLastRunView
 	Job                                                                               *ha.UpdateView
@@ -69,7 +69,7 @@ type osAgentStatus struct {
 	PackageCount   int    `json:"package_count"`
 	SecurityCount  int    `json:"security_count"`
 	HeldCount      int    `json:"held_count"`
-	Packages      []struct {
+	Packages       []struct {
 		Name     string `json:"name"`
 		Old      string `json:"old"`
 		New      string `json:"new"`

@@ -23,12 +23,12 @@ import (
 // (eigenes Zertifikat für die Nextcloud-App, wenn Selbstbedienung an ist).
 
 const pkiSelfServiceSetting = "pki.self_service" // "1" = Mitarbeitende stellen sich ihr Zertifikat selbst aus
-const pkiSelfMax = 5                              // aktive eigene Zertifikate je Person
+const pkiSelfMax = 5                             // aktive eigene Zertifikate je Person
 
 type pkiCertRow struct {
 	ID, Kind, KindLabel, CommonName, Label, UserID, UserName, Hostnames, Serial string
-	NotAfter, Created, RevokedAt, Password                                  string
-	Revoked, Expired                                                        bool
+	NotAfter, Created, RevokedAt, Password                                      string
+	Revoked, Expired                                                            bool
 }
 
 func (c pkiCertRow) Status() (label, class string) {

@@ -226,7 +226,7 @@ func TestRibbonForBasics(t *testing.T) {
 		t.Errorf("Favorit für die aktuelle Seite: %q", it.Arg)
 	}
 	// „Startseite anpassen“ steht seit 0.82.67 immer unter Ansicht › Anpassen (Vorschau 26.11.2026)
-	b2 :=&BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permUIDefaults }}
+	b2 := &BaseData{Page: "dashboard", navCan: func(p string) bool { return p == permUIDefaults }}
 	b2.Look.Allow = true
 	items = ribbonActionsOf(ribbonFor(b2))
 	for _, k := range []string{"style-fiori", "style-fluent", "areas-firm", "dashboard-edit", "mode-system", "density-touch"} {

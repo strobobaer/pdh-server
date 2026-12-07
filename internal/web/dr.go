@@ -81,7 +81,7 @@ type drStatus struct {
 }
 
 type drView struct {
-	NewFrame bool // neuer Rahmen: Formulare als Einstellformulare markieren (pdh-settings.js)
+	NewFrame  bool // neuer Rahmen: Formulare als Einstellformulare markieren (pdh-settings.js)
 	Status    drStatus
 	AgentErr  string
 	Drives    []networkDrive
