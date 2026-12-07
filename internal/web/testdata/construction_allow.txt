@@ -2,28 +2,15 @@
 # Eintragen muss sich jede Datei in internal/web (ohne _test.go), die infrastructure_department
 # abfragt oder eine Vorgangstabelle mit Anlage (scopeTables ohne constructionExempt) liest und
 # dabei weder sightSQL, sightCond, sightInfraCond, sightLockCond, sightLockExpr, idSight,
-# scopeAllowedIDs noch recordInScope… benutzt. Veraltete Einträge und Einträge ohne Datei sind Fehler.
+# scopeAllowedIDs, recordInScope noch constructionRecipients (Empfänger von Hinweisen) benutzt.
+# Veraltete Einträge und Einträge ohne Datei sind Fehler.
 #
 # Format: datei.go<TAB>Ziel<TAB>Grund (Muster wie terminal_*.go erlaubt)
-# Ziel:   „Aufgabe N“    = wird in Aufgabe N des Plans umgestellt bzw. geklärt
-#         „B2“           = kommt mit Paket B2 des Projektmodus
+# Ziel:   „B2“           = kommt mit Paket B2 des Projektmodus
 #         „kein Vorgang“ = darf bleiben: die Datei liefert höchstens eine Kennung oder ein Ja/Nein,
 #                          deren Ziel selbst gesperrt ist – keinen Titel, keinen Inhalt, keinen
 #                          Anlagennamen (dazu die Quelle der Sperre und vom Anwender ausgenommene Typen)
-# Aufgabe 12 prüft, dass danach nur „B2“ und „kein Vorgang“ übrig sind.
-
-
-
-# Aufgabe 11: Benachrichtigungen nur an Mitglieder
-broker.go	Aufgabe 11	Empfänger der Broker-Meldung zu einer neuen Aufgabe
-maintenance_notify.go	Aufgabe 11	Empfänger und Titel der Wartungs-Erinnerung
-maintenance_protocol.go	Aufgabe 11	Empfänger und Inhalt des Wartungsprotokolls per Mail – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
-pdh_system.go	Aufgabe 11	Empfänger von PDH-System-Nachrichten zu einer Aufgabe
-push.go	Aufgabe 11	Push-Nachrichten mit Titel und Anlage von Störungen und Tickets
-record_created.go	Aufgabe 11	Anlegen-Hinweis an Ersteller, Zuständige und Broker (Titel, Anlage) – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
-
-# Aufgabe 12: Abdeckung aller Wege
-easy_mode.go	Aufgabe 12	letzte Störungen und Tickets an den Anlagen des Easy-Modus
+# Es sind nur „B2“ und „kein Vorgang“ erlaubt (der Wächter lehnt jedes andere Ziel ab).
 
 # B2: kommt mit Paket B2 des Projektmodus
 app_assets.go	B2	B2: App – Anlagenliste, Abteilung über deptList (Entwurf Abschnitt 5 legt die App in B2)

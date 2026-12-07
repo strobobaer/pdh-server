@@ -209,12 +209,12 @@ func TestIDSight(t *testing.T) {
 
 // allowEntry: eine Zeile aus testdata/construction_allow.txt.
 type allowEntry struct {
-	target string // „Aufgabe N“, „B2“ oder „kein Vorgang“
+	target string // „B2“ oder „kein Vorgang“
 	why    string
 }
 
-// allowTargetRe: erlaubte Zielangaben. Aufgabe 12 prüft später, dass nur „B2“ und „kein Vorgang“ bleiben.
-var allowTargetRe = regexp.MustCompile(`^(Aufgabe ([1-9]|1[0-3])|B2|kein Vorgang)$`)
+// allowTargetRe: erlaubte Zielangaben – nur „B2“ und „kein Vorgang“ (die Ziele „Aufgabe N“ sind abgearbeitet).
+var allowTargetRe = regexp.MustCompile(`^(B2|kein Vorgang)$`)
 
 // parseConstructionAllow: „datei.go<TAB>Ziel<TAB>Grund“ je Zeile, Muster wie terminal_*.go erlaubt,
 // Leerzeilen und #-Zeilen übersprungen. Fehler: falsche Spaltenzahl, unbekanntes Ziel, leerer
@@ -236,7 +236,7 @@ func parseConstructionAllow(src string) (map[string]allowEntry, []string) {
 		case !strings.HasSuffix(name, ".go"):
 			errs = append(errs, fmt.Sprintf("Zeile %d: %q ist keine .go-Datei", i+1, name))
 		case !allowTargetRe.MatchString(target):
-			errs = append(errs, fmt.Sprintf("Zeile %d: %s: Ziel %q – erlaubt „Aufgabe N“, „B2“, „kein Vorgang“", i+1, name, target))
+			errs = append(errs, fmt.Sprintf("Zeile %d: %s: Ziel %q – erlaubt „B2“, „kein Vorgang“", i+1, name, target))
 		case why == "":
 			errs = append(errs, fmt.Sprintf("Zeile %d: %s ohne Grund", i+1, name))
 		default:
@@ -291,7 +291,7 @@ func sightRecordTables() []string {
 // Freigaben: Wer eine davon benutzt, hält sich an die zentrale Sichtregel.
 var (
 	sightInfraOK  = []string{"sightSQL(", "sightCond(", "sightLockCond(", "sightLockExpr(", "sightInfraCond("}
-	sightRecordOK = append(append([]string{}, sightInfraOK...), "idSight", "scopeAllowedIDs(", "recordInScope")
+	sightRecordOK = append(append([]string{}, sightInfraOK...), "idSight", "scopeAllowedIDs(", "recordInScope", "constructionRecipients")
 )
 
 // stripLineComments: Quelltext ohne reine Kommentarzeilen.
@@ -665,7 +665,7 @@ func ok(x struct{ Departments []string }) { _ = x.Departments }
 
 	// Ausnahmeliste: Format, Ziele, veraltete und unbekannte Einträge
 	allow, errs := parseConstructionAllow("# Kopf\n\n" +
-		"a.go\tAufgabe 12\tListe\n" +
+		"a.go\tkein Vorgang\tListe\n" +
 		"b_*.go\tB2\tTerminals\n" +
 		"c.go\tkein Vorgang\tQuelle\n" +
 		"d.go  Aufgabe 4  alt mit Leerzeichen\n" +
@@ -675,7 +675,7 @@ func ok(x struct{ Departments []string }) { _ = x.Departments }
 		"a.go\tB2\tdoppelt\n" +
 		"h.txt\tB2\tkeine Go-Datei\n" +
 		"[.go\tB2\tkaputtes Muster\n")
-	if len(allow) != 3 || allow["a.go"] != (allowEntry{"Aufgabe 12", "Liste"}) || allow["b_*.go"].target != "B2" || allow["c.go"].target != "kein Vorgang" {
+	if len(allow) != 3 || allow["a.go"] != (allowEntry{"kein Vorgang", "Liste"}) || allow["b_*.go"].target != "B2" || allow["c.go"].target != "kein Vorgang" {
 		t.Errorf("gelesen: %v", allow)
 	}
 	if len(errs) != 7 {

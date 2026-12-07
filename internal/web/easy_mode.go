@@ -148,11 +148,22 @@ func (h *Handler) easyOpenIDs(ctx context.Context, ids []string) []string {
 // easyRecent: die letzten 5 Störungen/Tickets der Anlage (samt Unteranlagen) –
 // nur Titel, Zeitpunkt und Status, keine Namen.
 func (h *Handler) easyRecent(ctx context.Context, lang string, ids []string) []easyRecent {
+	// zusätzlich zur Auswahl der Anlagen (easyOpenIDs) die Bau-Sperre der leeren Person in der Abfrage
+	sc := h.deptScopeFor(ctx, "", "")
+	fl, fa := sightLockCond(sc, "f", 1)
+	tl, ta := sightLockCond(sc, "t", 1+len(fa))
+	if fl != "" {
+		fl = " AND " + fl
+	}
+	if tl != "" {
+		tl = " AND " + tl
+	}
+	args := append(append([]any{ids}, fa...), ta...)
 	rows, err := h.db.Query(ctx, `
-		SELECT 'fault', title, created_at, status::text FROM faults WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL
+		SELECT 'fault', f.title, f.created_at, f.status::text FROM faults f WHERE f.infrastructure_id = ANY($1::uuid[]) AND f.archived_at IS NULL`+fl+`
 		UNION ALL
-		SELECT 'ticket', title, created_at, status::text FROM tickets WHERE infrastructure_id = ANY($1::uuid[]) AND archived_at IS NULL
-		ORDER BY 3 DESC LIMIT 5`, ids)
+		SELECT 'ticket', t.title, t.created_at, t.status::text FROM tickets t WHERE t.infrastructure_id = ANY($1::uuid[]) AND t.archived_at IS NULL`+tl+`
+		ORDER BY 3 DESC LIMIT 5`, args...)
 	if err != nil {
 		componentLog("easy").Warn().Err(err).Msg("letzte meldungen")
 		return nil
