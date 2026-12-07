@@ -319,7 +319,9 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if secOK["betriebssystem"] {
 		if data.OS = h.osUpdateViewFor(r.Context(), r); data.OS != nil {
-			data.OS.Framed = data.Settings != nil
+			// Im neuen Rahmen tragen Abruf und „Abbrechen“ den Abschnitt – auch im Abruf alle 5 s,
+			// der als htmx-Anfrage keinen Einstellbaum bekommt (Settings ist dann leer).
+			data.OS.Framed = data.Settings != nil || (data.NewFrame && r.URL.Query().Get("abschnitt") == "betriebssystem")
 		}
 	}
 	if data.CanManageRoles { // Kachel-Karte „Verwaltung“ (klassisch)
