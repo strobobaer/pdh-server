@@ -441,7 +441,9 @@ func TestTerminalWeiterTakerOwnRunningEnds(t *testing.T) {
 		t.Error("Auswahl der übernehmenden Person falsch (Berta fehlt oder Anna steht drin)")
 	}
 	rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}})
-	if rec.Code != http.StatusSeeOther || (tcNotice(rec) != "start_zeit" && !strings.HasPrefix(tcNotice(rec), "wechsel")) {
+	// G5: Meldung der Übernahme, der Hinweis auf die beendete eigene Zeit kommt als zweiter dazu (n2)
+	loc, _ := url.Parse(rec.Header().Get("Location"))
+	if n2 := loc.Query().Get("n2"); rec.Code != http.StatusSeeOther || tcNotice(rec) != "weiter_ok" || (n2 != "start_zeit" && !strings.HasPrefix(n2, "wechsel")) {
 		t.Fatalf("übernehmen: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
 	if n := z.count(`time_entries WHERE id = $1::uuid AND ended_at IS NULL`, own); n != "0" {
@@ -974,4 +976,57 @@ func TestTerminalWeiterDeadlinePassesWhileLocked(t *testing.T) {
 func oneSeeOtherOneConflict(codes []int) bool {
 	return len(codes) == 2 && ((codes[0] == http.StatusSeeOther && codes[1] == http.StatusConflict) ||
 		(codes[0] == http.StatusConflict && codes[1] == http.StatusSeeOther))
+}
+
+// G5: Endet beim Übernehmen zusätzlich die eigene laufende Zeit der übernehmenden Person, nennt die Meldung beides –
+// den Namen der Übernahme und was beendet wurde.
+func TestTerminalWeiterTakerOwnRunningKeepsName(t *testing.T) {
+	z := newWeiterEnv(t)
+	z.tcEntry(z.berta, "eigene Uhr", time.Now().Add(-20*time.Minute), nil)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}, "who": {z.berta}})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("übernehmen: %d %s", rec.Code, rec.Body.String())
+	}
+	note := zeitNoteOf(z.req("GET", rec.Header().Get("Location"), nil, z.devCookie, nil).Body.String())
+	head := "Berta VGTest hat übernommen – die Arbeit läuft."
+	i := strings.Index(note, head)
+	if i < 0 || !strings.Contains(note[i+len(head):], "beendet") {
+		t.Errorf("Meldung nennt nicht beides (Name und beendete Zeit): %s", note)
+	}
+}
+
+// G5: „Am Vorgang arbeitet noch …“ nennt die Person der tatsächlichen Buchung, auch wenn sie nicht in der Auswahl des
+// Terminals steht – aber nur, wenn die anfragende Seite den Vorgang sehen darf. Eine gebastelte Adresse mit einer
+// Person, die dort nicht bucht, bleibt ohne Namen.
+func TestTerminalGehenOtherNameFromBooking(t *testing.T) {
+	z := newWeiterEnv(t)
+	z.e.exec(`UPDATE faults SET status = 'in_progress' WHERE id = $1::uuid`, z.fault)
+	z.runTime(z.anna, "fault", z.fault, 30*time.Minute)
+	z.runTime(z.carla, "fault", z.fault, 10*time.Minute) // Carla: andere Abteilung, nicht in der Auswahl des Terminals
+	z.buchen("kommen", z.anna, z.devCookie)
+	rec := z.buchen("gehen", z.anna, z.devCookie)
+	if rec.Code != http.StatusSeeOther || tcNotice(rec) != "gehen_andere" {
+		t.Fatalf("gehen: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	loc := rec.Header().Get("Location")
+	named := "Am Vorgang arbeitet noch Carla VGTest – er läuft weiter."
+	nameless := "Am Vorgang arbeitet noch jemand – er läuft weiter."
+	if note := zeitNoteOf(z.req("GET", loc, nil, z.devCookie, nil).Body.String()); !strings.Contains(note, named) {
+		t.Errorf("Meldung ohne den Namen der Buchung: %s", note)
+	}
+	// gebastelt: Berta steht in der Auswahl, bucht aber nicht am Vorgang
+	crafted := "/terminal/zeit?n=gehen_andere&nw=" + z.berta + "&nr=" + url.QueryEscape("fault:"+z.fault)
+	if note := zeitNoteOf(z.req("GET", crafted, nil, z.devCookie, nil).Body.String()); !strings.Contains(note, nameless) || strings.Contains(note, "Berta") {
+		t.Errorf("gebastelte Adresse nennt einen Namen: %s", note)
+	}
+	// Karte ohne Recht am Vorgang: ohne Namen
+	noRight := z.e.user("vgohne", "keinerolle"+z.e.sfx, false)
+	t.Cleanup(func() {
+		z.e.pool.Exec(context.Background(), `DELETE FROM work_sessions WHERE user_id = $1::uuid`, noRight)
+	})
+	z.pdhEnv.card(noRight)
+	if note := zeitNoteOf(z.req("GET", loc, nil, z.devCookie, nil).Body.String()); !strings.Contains(note, nameless) || strings.Contains(note, "Carla") {
+		t.Errorf("Karte ohne Recht sieht den Namen: %s", note)
+	}
 }

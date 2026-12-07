@@ -700,11 +700,13 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 	h.vorgHistory(context.WithoutCancel(ctx), historyRef(item.Type), item.ID, "time", "Arbeit", a.FromName, taker.Name,
 		fmt.Sprintf("Übernommen von %s (von %s %s) – %s (%s)", taker.Name, a.FromName, zeitAskWhen(a.Kind), c.TermName, vorgViaLabel[c.via()]),
 		c.actorID(), c.via(), c.TermName, []string{a.From, taker.ID})
-	code, who := "weiter_ok", taker.ID // F6: „<Name> hat übernommen – die Arbeit läuft.“
-	if got != "start" {                // die eigene laufende Zeit oder Arbeit der übernehmenden Person endete – das ist wichtiger
-		code, who = got, ""
+	// F6: „<Name> hat übernommen – die Arbeit läuft.“; G5: endete dabei eigene Zeit oder Arbeit der übernehmenden
+	// Person, kommt dieser Hinweis dazu (n2). Den Namen löst die Seite über die Arbeit am übernommenen Vorgang auf.
+	also := ""
+	if got != "start" {
+		also = got
 	}
-	zeitBack(w, r, code, who)
+	zeitBackRef(w, r, "weiter_ok", taker.ID, item.Sel(), also)
 }
 
 // zeitAskNo: Antwort „Nein“ (der Schlüssel ist schon gelöscht) für alle Vorgänge der Nachfrage. Gehen: „wartet“,
