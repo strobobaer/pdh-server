@@ -700,19 +700,63 @@ func obligationReminderText(o obligationView, base string) string {
 	return text + "\n" + base + "/infrastructure/" + o.InfraID + "?tab=checks"
 }
 
+// pendingObligationReminders: welche der fälligen Einträge werden jetzt erinnert (Stufe noch nicht
+// verschickt)? Eine Abfrage für alle.
+func (h *Handler) pendingObligationReminders(ctx context.Context, list []obligationView) (map[string]bool, error) {
+	var due, overdue []string
+	for _, o := range list {
+		if o.State == "overdue" {
+			overdue = append(overdue, o.ID)
+		} else {
+			due = append(due, o.ID)
+		}
+	}
+	out := map[string]bool{}
+	if len(list) == 0 {
+		return out, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT id::text FROM infra_obligations
+		WHERE next_due IS NOT NULL AND ((id::text = ANY($1::text[]) AND reminded_due IS DISTINCT FROM next_due)
+		   OR (id::text = ANY($2::text[]) AND overdue_reminded_due IS DISTINCT FROM next_due))`, due, overdue)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
 // runObligationReminders: einmal je Fälligkeit zu Beginn des Vorlaufs, einmal bei Überfälligkeit.
 func (h *Handler) runObligationReminders(ctx context.Context) (int, error) {
 	list := h.dueObligations(ctx)
 	base := strings.TrimRight(strings.TrimSpace(h.mailConfig().PublicURL), "/") // ohne Eintrag: relativer Link
+	pending, err := h.pendingObligationReminders(ctx, list)
+	if err != nil {
+		return 0, err
+	}
 	sent := 0
+	var admins []string
+	adminsLoaded := false
 	for _, o := range list {
+		if !pending[o.ID] {
+			continue // schon erinnert: keine Empfänger ermitteln
+		}
 		// Empfänger zuerst: erst wenn sie feststehen, gilt die Erinnerung als verschickt. Ist der Stand
 		// der Anlagen im Bau nicht lesbar, bleibt sie offen und kommt im nächsten Lauf.
 		to := []string{o.ResponsibleID}
 		if o.ResponsibleID == "" {
-			to = h.adminIDs(ctx)
+			if !adminsLoaded {
+				admins, adminsLoaded = h.adminIDs(ctx), true // höchstens einmal je Lauf
+			}
+			to = admins
 		}
-		to, rerr := h.constructionRecipientsErr(ctx, "infrastructure", o.InfraID, to) // Anlage im Bau: nur Projektmitglieder
+		to, rerr := h.constructionRecipientsErr(ctx, "infrastructure", o.InfraID, to) // Anlage im Bau: nur wer sie sehen darf
 		if rerr != nil {
 			componentLog("benachrichtigung").Warn().Err(rerr).Str("pflicht", o.ID).Msg("erinnerung zurückgestellt - empfänger nicht ermittelbar")
 			continue
