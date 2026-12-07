@@ -33,27 +33,42 @@ var cockpitBoard = widgetBoard{
 	Store:      cockpitStore,
 }
 
-// cockpitLoad: eigene Zusammenstellung → Firmenvorgabe → Vorgabe im Programm.
+// cockpitLoad: eigene Zusammenstellung → Firmenvorgabe → Vorgabe im Programm. Zum Anzeigen: ein
+// Lesefehler steht im Protokoll, die Seite zeigt dann die Vorgabe im Programm.
 func cockpitLoad(h *Handler, ctx context.Context, uid string) []WidgetInstance {
+	list, err := cockpitLoadErr(h, ctx, uid)
+	if err != nil {
+		componentLog("system").Warn().Err(err).Msg("cockpit laden")
+		return layoutWidgets(defaultCockpitWidgets())
+	}
+	return list
+}
+
+// cockpitLoadErr: wie cockpitLoad, aber ein Lesefehler kommt zurück – für Wege, die das Gelesene
+// speichern („Als Standard für alle“): dort darf nie die Vorgabe im Programm still an die Stelle der
+// eigenen Zusammenstellung treten.
+func cockpitLoadErr(h *Handler, ctx context.Context, uid string) ([]WidgetInstance, error) {
 	if h.db != nil && uid != "" {
 		var own []byte
 		var firm *string
 		err := h.db.QueryRow(ctx, `SELECT (SELECT widgets FROM user_widget_layouts WHERE user_id = $1::uuid AND page = 'cockpit'),
 			(SELECT value FROM app_settings WHERE key = $2)`, uid, keyDefaultCockpit).Scan(&own, &firm)
+		if err == nil && h.cockpitReadHook != nil {
+			err = h.cockpitReadHook()
+		}
 		if err != nil {
-			componentLog("system").Warn().Err(err).Msg("cockpit laden")
-		} else {
-			var list []WidgetInstance
-			if len(own) > 0 && json.Unmarshal(own, &list) == nil {
-				return layoutWidgets(list)
-			}
-			list = nil
-			if firm != nil && strings.TrimSpace(*firm) != "" && json.Unmarshal([]byte(*firm), &list) == nil {
-				return layoutWidgets(list)
-			}
+			return nil, err
+		}
+		var list []WidgetInstance
+		if len(own) > 0 && json.Unmarshal(own, &list) == nil {
+			return layoutWidgets(list), nil
+		}
+		list = nil
+		if firm != nil && strings.TrimSpace(*firm) != "" && json.Unmarshal([]byte(*firm), &list) == nil {
+			return layoutWidgets(list), nil
 		}
 	}
-	return layoutWidgets(defaultCockpitWidgets())
+	return layoutWidgets(defaultCockpitWidgets()), nil
 }
 
 // cockpitStore: eigene Zusammenstellung speichern; nil = zurücksetzen (Zeile löschen).
@@ -171,7 +186,13 @@ func (h *Handler) CockpitDefaultWeb(w http.ResponseWriter, r *http.Request) {
 	u := getUser(r)
 	value, info := "", ""
 	if action == "set" {
-		data, _ := json.Marshal(cockpitBoard.Load(h, ctx, u.ID))
+		list, err := cockpitLoadErr(h, ctx, u.ID)
+		if err != nil { // nie die Vorgabe im Programm als Firmenvorgabe speichern
+			componentLog("konfiguration").Error().Err(err).Str("aktion", action).Msg("cockpit-vorgabe lesen")
+			http.Error(w, tr(lang, "Nicht gespeichert."), http.StatusInternalServerError)
+			return
+		}
+		data, _ := json.Marshal(list)
 		value = string(data)
 		info = time.Now().Format("02.01.2006 15:04") + " von " + strings.TrimSpace(u.FirstName+" "+u.LastName)
 	}

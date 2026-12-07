@@ -9,6 +9,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -190,6 +191,61 @@ func TestCockpitStoreIntegration(t *testing.T) {
 	e.exec(`DELETE FROM users WHERE id = $1::uuid`, backup)
 	if n, _ := rows(backup); n != 0 {
 		t.Errorf("Zeile nach dem Löschen der Person: %d", n)
+	}
+}
+
+// F4 (Korrekturrunde der Schlussprüfung): Scheitert beim „Als Standard für alle“ das Lesen der eigenen
+// Zusammenstellung, wird nie die Vorgabe des Programms zur Firmenvorgabe: nichts geschrieben, die eigene
+// Zeile bleibt, Antwort „Nicht gespeichert“ ohne Wortlaut der Datenbank.
+func TestCockpitDefaultReadErrorIntegration(t *testing.T) {
+	e := newSREnv(t)
+	bg := context.Background()
+	var oldDefault *string
+	_ = e.pool.QueryRow(bg, `SELECT value FROM app_settings WHERE key = $1`, keyDefaultCockpit).Scan(&oldDefault)
+	t.Cleanup(func() {
+		if oldDefault == nil {
+			_, _ = e.pool.Exec(bg, `DELETE FROM app_settings WHERE key = $1`, keyDefaultCockpit)
+		} else {
+			_, _ = e.pool.Exec(bg, `UPDATE app_settings SET value = $2 WHERE key = $1`, keyDefaultCockpit, *oldDefault)
+		}
+	})
+	e.exec(`INSERT INTO app_settings (key, value, updated_at) VALUES ($1, 'unverändert', NOW())
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, keyDefaultCockpit)
+	firm := e.newFrameUser("ckrerr", permManageRoles, permUIDefaults)
+	e.exec(`INSERT INTO user_widget_layouts (user_id, page, widgets) VALUES ($1::uuid, 'cockpit', '[{"id":"m1","type":"cockpit_mail","size":2}]'::jsonb)`, firm)
+	e.warm()
+	e.inRepoRoot()
+
+	e.h.cockpitReadHook = func() error { return errors.New("lesefehler-db-wortlaut") }
+	t.Cleanup(func() { e.h.cockpitReadHook = nil })
+	w := httptest.NewRecorder()
+	e.h.CockpitDefaultWeb(w, e.req("POST", "/core/settings/cockpit/default", firm, url.Values{"action": {"set"}}))
+	if w.Code == http.StatusSeeOther || w.Code < 400 {
+		t.Errorf("Lesefehler: HTTP %d, erwartet eine Fehlerantwort", w.Code)
+	}
+	if strings.Contains(w.Body.String(), "lesefehler") || !strings.Contains(w.Body.String(), "Nicht gespeichert") {
+		t.Errorf("Antwort: %q", w.Body.String())
+	}
+	var v string
+	e.must(e.pool.QueryRow(bg, `SELECT value FROM app_settings WHERE key = $1`, keyDefaultCockpit).Scan(&v))
+	if v != "unverändert" {
+		t.Errorf("Firmenvorgabe trotz Lesefehler geschrieben: %q", v)
+	}
+	var n int
+	e.must(e.pool.QueryRow(bg, `SELECT count(*) FROM user_widget_layouts WHERE user_id = $1::uuid AND page = 'cockpit'`, firm).Scan(&n))
+	if n != 1 {
+		t.Errorf("eigene Zeile trotz Lesefehler gelöscht: %d", n)
+	}
+	// ohne Fehler geht es weiter wie bisher
+	e.h.cockpitReadHook = nil
+	w = httptest.NewRecorder()
+	e.h.CockpitDefaultWeb(w, e.req("POST", "/core/settings/cockpit/default", firm, url.Values{"action": {"set"}}))
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("ohne Fehler: HTTP %d %s", w.Code, w.Body.String())
+	}
+	e.must(e.pool.QueryRow(bg, `SELECT value FROM app_settings WHERE key = $1`, keyDefaultCockpit).Scan(&v))
+	if !strings.Contains(v, "cockpit_mail") {
+		t.Errorf("Firmenvorgabe ohne Fehler: %q", v)
 	}
 }
 
