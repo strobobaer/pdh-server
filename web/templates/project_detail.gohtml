@@ -63,6 +63,7 @@
       <i class="ti ti-user" aria-hidden="true"></i>
       <span style="flex:1;min-width:0;overflow-wrap:anywhere">{{.Name}}</span>
       <span class="badge b-gray">{{.Source}}</span>
+      {{if and .Removable (ne .Source "Mitglied")}}<span class="badge b-gray">Mitglied</span>{{end}}
       {{if and $.CanManageMembers .Removable}}
       <button type="button" class="btn btn-icon" title="Aus der Mitgliederliste entfernen" aria-label="{{.Name}} aus der Mitgliederliste entfernen"
               hx-post="/projects/{{$.Project.ID}}/members/{{.UserID}}/delete" hx-target="#project-members-result" hx-swap="innerHTML"

@@ -53,7 +53,25 @@ func (s *deptScope) deptList() []string {
 
 type scopeTable struct {
 	table  string
-	people string // SQL: Beteiligung von $1 (Benutzer-ID) an r
+	people string // SQL: Beteiligung von $1 (Benutzer-ID) an r – Sicht und Beteiligten-Ausnahme der Rechte-Sperre
+}
+
+// scopeView: je Tabelle weitere Personen, die r nur sehen (keine Beteiligung, kein Bearbeiten).
+// Projekte: die Mitgliederliste (Projektmodus B1, project_members.go) – people ∪ view ist dieselbe
+// Menge wie die Sicht project_people.
+var scopeView = map[string]string{
+	"projects": `EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = r.id AND pm.user_id = $1::uuid)`,
+}
+
+// sight: Bedingung „$1 sieht r als Person“ – Beteiligte (people) und die nur Sehenden (scopeView).
+// recordInvolvedErr (Beteiligten-Ausnahme der Rechte-Sperre) nimmt nur people: Projektmodus B1,
+// Korrektur A9 W1 – „Mitgliedschaft gibt Sicht, keine Rechte“.
+func (st scopeTable) sight() string {
+	v := scopeView[st.table]
+	if v == "" || st.people == "" {
+		return st.people
+	}
+	return st.people + " OR " + v
 }
 
 const groupPeople = ` OR r.assigned_group_id IN (SELECT gm.group_id FROM user_group_members gm WHERE gm.user_id = $1::uuid)`
@@ -65,10 +83,9 @@ var scopeTables = map[string]scopeTable{
 	"maintenance_plan": {"maintenance_plans", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
 	"task": {"tasks", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid` + groupPeople +
 		` OR EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = r.id AND ta.user_id = $1::uuid)`},
-	// Projekte: dazu die Mitgliederliste (Projektmodus B1, project_members.go) – dieselbe Menge wie
-	// die Sicht project_people; involvedSource (view_rights.go) nutzt genau diese Bedingung
-	"project": {"projects", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople +
-		` OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = r.id AND pm.user_id = $1::uuid)`},
+	// Projekte: die Mitgliederliste gibt nur Sicht (scopeView); involvedSource (view_rights.go) und
+	// die Abteilungssicht nutzen sight(), die Rechte-Sperre (recordInvolvedErr) nur people
+	"project":  {"projects", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid` + groupPeople},
 	"it_asset": {"it_assets", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
 	// Rüstzeiten: keine Gruppe; beteiligt sind Ersteller, Anlagenverantwortlicher und Schichtführer
 	setupRef: {"setup_times", `r.created_by = $1::uuid OR r.responsible_to = $1::uuid OR r.assigned_to = $1::uuid`},
@@ -184,9 +201,10 @@ func sightCondTable(s *deptScope, st scopeTable, exempt bool, alias string, n in
 	return strings.Join(parts, " AND "), args
 }
 
-// scopePeople: Bedingung „an diesem Vorgang beteiligt“ für den Alias ($pUser = Benutzer).
+// scopePeople: Bedingung „sieht diesen Vorgang als Person“ (Beteiligte samt scopeView) für den
+// Alias ($pUser = Benutzer) – für die Sicht, nicht für die Rechte-Sperre (recordInvolvedErr).
 func scopePeople(st scopeTable, alias string, pUser int) string {
-	return strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.people)
+	return strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.sight())
 }
 
 // scopeForUserID: Einschraenkung fuer eine Benutzer-ID (Rolle aus der Datenbank). Ist die Rolle

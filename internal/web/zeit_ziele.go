@@ -194,9 +194,11 @@ func (h *Handler) TimeITAssets(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	// Anlagen im Bau (Festlegung 13): Anlage nur als „… – Im Bau“; ein Treffer allein über den
-	// verborgenen Namen der Anlage fällt weg (sonst verriete die Suche ihn).
+	// Namen der Anlage bleibt nur, wenn dieser Name ohnehin in der Anzeige steht (oberster Knoten) –
+	// sonst verriete die Suche, welche Geräte unter einer verborgenen Unteranlage mit diesem Wortteil
+	// hängen, auch wenn das Wort zufällig im sichtbaren Pfad vorkommt (Korrektur A9 K8).
 	infraLabel := h.constructionLabeler(r)
-	lq := strings.ToLower(q)
+
 	out := []timeAssetOption{}
 	for rows.Next() {
 		var o timeAssetOption
@@ -207,7 +209,7 @@ func (h *Handler) TimeITAssets(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		label, locked := infraLabel(infraID, o.Infra)
-		if locked && !own && !strings.Contains(strings.ToLower(label), lq) {
+		if locked && !own && (o.Infra == "" || !strings.Contains(strings.ToLower(label), strings.ToLower(o.Infra))) {
 			continue
 		}
 		o.Infra = label

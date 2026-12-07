@@ -105,6 +105,10 @@ var constructionLabelSites = map[string]map[string]string{
 // („Datei Funktion“ → Grund).
 var constructionLabelSQLExempt = map[string]string{
 	"assignment_new.go AssignmentNewPage": "liest vom IT-Gerät nur den Namen; die Anlagen-Joins gehören zu Vorgängen (sightSQL, Aufgabe 3)",
+	"perm_gate.go recordDeptQuery":        "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
+	"perm_gate.go recordDepartmentsBatch": "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
+	"view_rights.go viewDepartments":      "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
+	"view_rights.go allRecordDepartments": "nur Abteilungen über die Anlage für die Rechteprüfung (Abfragen aus recordDeptQuery), keine Ausgabe einer Anlage",
 }
 
 // constructionLabelOutside: Ausgaben außerhalb der geprüften Dateien (Grund).
@@ -179,20 +183,65 @@ func TestConstructionLabelSites(t *testing.T) {
 // („JOIN infrastructure“ oder assetPathExpr), ruft den Labeler auf, steht in constructionLabelSites
 // oder mit Grund in constructionLabelSQLExempt. So fällt jede neue Ausgabe einer Anlage auf – auch
 // außerhalb der Dateien von TestConstructionLabelSites (z. B. ein JSON-Feld wie in TimeITAssets).
+//
+// Erkannt werden (Korrekturrunde 1 zu Aufgabe 9, K9): Text-Literale der Funktion samt der
+// Zeichenketten-Konstanten und -Variablen des Pakets, die sie beim Namen nennt; die Anlage über
+// „JOIN infrastructure“, eine Teilabfrage nach dem Namen („name FROM infrastructure“),
+// assetPathExpr oder infraPath.
+// Grenzen (nicht erkannt, Sache der Schlussprüfung bzw. von Aufgabe 12): SQL in anderen Paketen
+// (z. B. energie/store.go, Modul it), zusammengesetzte Namen über Hilfsfunktionen, die selbst kein
+// SQL-Literal enthalten, und Abfragen über Sichten mit anderem Namen. „calls“ heißt nur, dass der
+// Labeler in der Funktion vorkommt – nicht, dass jede Ausgabe ihn nutzt.
 func TestConstructionLabelSQLSites(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
+	// Zeichenketten-Konstanten und -Variablen des Pakets (Name -> Text, klein)
+	pkgStr := map[string]string{}
+	parsed := map[string]*ast.File{}
 	for _, file := range files {
 		if strings.HasSuffix(file, "_test.go") {
 			continue
 		}
-		fset := token.NewFileSet()
-		f, err := parser.ParseFile(fset, file, nil, 0)
+		f, err := parser.ParseFile(token.NewFileSet(), file, nil, 0)
 		if err != nil {
 			t.Fatal(err)
+		}
+		parsed[file] = f
+		for _, d := range f.Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || (gd.Tok != token.CONST && gd.Tok != token.VAR) {
+				continue
+			}
+			for _, sp := range gd.Specs {
+				vs, ok := sp.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, name := range vs.Names {
+					if i >= len(vs.Values) {
+						continue
+					}
+					var b strings.Builder
+					ast.Inspect(vs.Values[i], func(n ast.Node) bool {
+						if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+							b.WriteString(strings.ToLower(lit.Value) + " ")
+						}
+						return true
+					})
+					if b.Len() > 0 {
+						pkgStr[name.Name] = b.String()
+					}
+				}
+			}
+		}
+	}
+	for _, file := range files {
+		f := parsed[file]
+		if f == nil {
+			continue
 		}
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
@@ -207,20 +256,27 @@ func TestConstructionLabelSQLSites(t *testing.T) {
 					if x.Kind == token.STRING {
 						lits.WriteString(strings.ToLower(x.Value) + " ")
 					}
+				case *ast.Ident:
+					if v, ok := pkgStr[x.Name]; ok {
+						lits.WriteString(v)
+					}
 				case *ast.CallExpr:
 					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "assetPathExpr" {
 						path = true
 					}
 				case *ast.SelectorExpr:
-					if x.Sel.Name == "constructionInfraLabel" || x.Sel.Name == "constructionLabeler" {
+					switch x.Sel.Name {
+					case "constructionInfraLabel", "constructionLabeler":
 						calls = true
+					case "infraPath":
+						path = true
 					}
 				}
 				return true
 			})
 			sql := lits.String()
 			if !(strings.Contains(sql, "it_assets") || strings.Contains(sql, "energy_meters")) ||
-				!(path || strings.Contains(sql, "join infrastructure")) {
+				!(path || strings.Contains(sql, "join infrastructure") || strings.Contains(sql, "name from infrastructure")) {
 				continue
 			}
 			key := file + " " + fn.Name.Name

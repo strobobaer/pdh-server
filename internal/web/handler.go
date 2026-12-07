@@ -52,6 +52,7 @@ import (
 	"pdh/internal/modules/tickets"
 	"pdh/internal/modules/timetracking"
 	"pdh/pkg/config"
+	"pdh/pkg/database"
 )
 
 // ── Template-Daten ───────────────────────────────────────────
@@ -2092,8 +2093,13 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		UPDATE %s SET assigned_to=$1, responsible_to=$2, updated_at=NOW() WHERE id=$3`, table),
 		nullID(assigned), nullID(responsible), id)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
+	}
+	if refType == "project" {
+		// Leitung und Zuständige gehören zu den Personen der Anlagen im Bau: Sicht sofort neu
+		// (vor allem „entfernt → sieht nichts mehr“; der zweite Server nach constructionTTL)
+		h.forgetConstruction()
 	}
 	if old.AssignedID != assigned {
 		h.addHistory(r.Context(), refType, id, "people", "assigned_to", old.AssignedID, assigned, "Zugewiesener Mitarbeiter geändert", u.ID)
@@ -2102,7 +2108,7 @@ func (h *Handler) RecordPeopleWeb(w http.ResponseWriter, r *http.Request) {
 		h.addHistory(r.Context(), refType, id, "people", "responsible_to", old.ResponsibleID, responsible, "Verantwortlicher Mitarbeiter geändert", u.ID)
 	}
 	if err := h.setRecordGroup(r, refType, id); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, database.UserError(err).Error(), http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

@@ -2,14 +2,12 @@ package web
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"sort"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
 
-	"pdh/internal/core/archive"
 	"pdh/pkg/database"
 )
 
@@ -32,9 +30,12 @@ const (
 
 	msgMembersNoRight  = "Keine Berechtigung: Mitglieder pflegt die Projektleitung oder wer das Sonderrecht „Anlagen im Bau“ hat."
 	msgMemberNotInList = "Diese Person steht nicht in der Mitgliederliste. Projektleitung, Zuständige und Gruppe änderst du unter „Beteiligte“."
+	// Systembenutzer (Terminals, Fremdprogramme) und Bots sind keine Mitglieder (Entwurf 4.3)
+	msgMemberNotEligible = "Diese Person kann nicht Mitglied werden: Es gibt sie nicht, sie ist nicht aktiv oder sie ist ein Systembenutzer (Terminal, Fremdprogramm)."
 )
 
-// projectPerson: eine Person des Projekts mit ihrer stärksten Quelle. Removable: nur „Mitglied“.
+// projectPerson: eine Person des Projekts mit ihrer stärksten Quelle. Removable: steht in der
+// Mitgliederliste (auch wenn eine stärkere Quelle angezeigt wird – dann mit Schild „Mitglied“).
 type projectPerson struct {
 	UserID, Name, Source string
 	Removable            bool
@@ -60,10 +61,12 @@ func projectSourceRank(source string) int {
 	return 5
 }
 
-// sortProjectPeople: nach Quelle, dann Name; setzt Removable (nur „Mitglied“).
+// sortProjectPeople: nach Quelle, dann Name; Quelle „Mitglied“ ist immer entfernbar.
 func sortProjectPeople(in []projectPerson) []projectPerson {
 	for i := range in {
-		in[i].Removable = in[i].Source == projectSourceMember
+		if in[i].Source == projectSourceMember {
+			in[i].Removable = true
+		}
 	}
 	sort.SliceStable(in, func(a, b int) bool {
 		ra, rb := projectSourceRank(in[a].Source), projectSourceRank(in[b].Source)
@@ -76,8 +79,9 @@ func sortProjectPeople(in []projectPerson) []projectPerson {
 }
 
 // projectPeople: alle Personen des Projekts, je Person einmal mit ihrer stärksten Quelle. Steht
-// jemand zusätzlich in der Mitgliederliste, zeigt die Karte die stärkere Quelle (Entfernen würde an
-// der Sicht nichts ändern).
+// jemand zusätzlich in der Mitgliederliste, zeigt die Karte die stärkere Quelle und das Schild
+// „Mitglied“ samt Entfernen (Korrektur A9 K2: sonst bliebe die Zeile nach dem Entzug der
+// Zuständigkeit unsichtbar bestehen). Deaktivierte Personen tragen „(inaktiv)“ am Namen.
 func (h *Handler) projectPeople(ctx context.Context, projectID string) ([]projectPerson, error) {
 	if h.db == nil {
 		return nil, errViewNoDB
@@ -93,7 +97,10 @@ func (h *Handler) projectPeople(ctx context.Context, projectID string) ([]projec
 			UNION ALL SELECT pm.user_id, 5, $5::text FROM project_members pm WHERE pm.project_id = $1::uuid
 		)
 		SELECT DISTINCT ON (s.uid) s.uid::text,
-		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), u.username), s.source
+		       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), u.username)
+		         || CASE WHEN u.active THEN '' ELSE ' (inaktiv)' END,
+		       s.source,
+		       EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = $1::uuid AND pm.user_id = s.uid)
 		  FROM src s JOIN users u ON u.id = s.uid
 		 ORDER BY s.uid, s.rank`,
 		projectID, projectSourceLead, projectSourceAssigned, projectSourceCreated, projectSourceMember)
@@ -104,7 +111,7 @@ func (h *Handler) projectPeople(ctx context.Context, projectID string) ([]projec
 	var out []projectPerson
 	for rows.Next() {
 		var p projectPerson
-		if err := rows.Scan(&p.UserID, &p.Name, &p.Source); err != nil {
+		if err := rows.Scan(&p.UserID, &p.Name, &p.Source, &p.Removable); err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -169,17 +176,47 @@ func (h *Handler) fillProjectMembers(r *http.Request, projectID string, data *Pr
 	for _, p := range people { // wer schon dazugehört, steht nicht zur Auswahl
 		known[strings.ToLower(p.UserID)] = true
 	}
-	for _, o := range data.Users {
+	opts, err := h.memberCandidates(ctx)
+	if err != nil {
+		componentLog("projekte").Error().Err(err).Str("projekt", projectID).Msg("personen zur auswahl laden")
+		return
+	}
+	for _, o := range opts {
 		if !known[strings.ToLower(o.ID)] {
 			data.MemberOptions = append(data.MemberOptions, o)
 		}
 	}
 }
 
+// memberEligibleSQL: wer Mitglied werden kann – aktive Personen, keine Bots und keine
+// Systembenutzer (Terminals, Fremdprogramme; Entwurf 4.3, Korrektur A9 W2). Alias u.
+const memberEligibleSQL = `u.active AND NOT u.is_bot AND NOT u.is_system_user`
+
+// memberCandidates: Personen zur Auswahl „Aufnehmen“ (memberEligibleSQL), nach Name.
+func (h *Handler) memberCandidates(ctx context.Context) ([]UserOption, error) {
+	rows, err := h.db.Query(ctx, `SELECT u.id::text,
+	       COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), u.username) AS n
+	  FROM users u WHERE `+memberEligibleSQL+` ORDER BY lower(COALESCE(NULLIF(TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''), u.username)), u.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []UserOption
+	for rows.Next() {
+		var o UserOption
+		if err := rows.Scan(&o.ID, &o.Name); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
 // mayManageMembers: darf die angemeldete Person die Mitgliederliste des Projekts pflegen? Die
 // Projektleitung (responsible_to) oder wer das Sonderrecht für eine Anlage im Bau des Projekts hat
-// (am Datensatz, hasPermRec); hat das Projekt keine Anlage im Bau, zählt seine Anlage, ohne Anlage
-// das Sonderrecht überall. Jeder Fehler: nein.
+// (am Datensatz, hasPermRec) und das Projekt sehen darf (canViewRec, wie beim Einschalten –
+// Korrektur A9 K7); hat das Projekt keine Anlage im Bau, zählt seine Anlage, ohne Anlage das
+// Sonderrecht überall. Jeder Fehler: nein.
 func (h *Handler) mayManageMembers(r *http.Request, projectID string) bool {
 	u := getUser(r)
 	if u == nil || u.ID == "" || h.db == nil || !bareUUIDRe.MatchString(projectID) {
@@ -196,7 +233,7 @@ func (h *Handler) mayManageMembers(r *http.Request, projectID string) bool {
 	if lead != "" && strings.EqualFold(lead, u.ID) {
 		return true
 	}
-	if h.rbac == nil || !h.hasPerm(r, permConstruction) {
+	if h.rbac == nil || !h.hasPerm(r, permConstruction) || !h.canViewRec(r, "project", projectID) {
 		return false
 	}
 	switch {
@@ -259,14 +296,14 @@ func (h *Handler) memberHistory(ctx context.Context, projectID, oldV, newV, msg,
 	}
 }
 
-// memberName: Anzeigename einer Person. active: nur aktive Personen (ohne Bots); ok = false: gibt
-// es nicht (bzw. nicht aktiv).
+// memberName: Anzeigename einer Person. active: nur Personen, die Mitglied werden können
+// (memberEligibleSQL: aktiv, kein Bot, kein Systembenutzer); ok = false: gibt es nicht (bzw. nicht so).
 func (h *Handler) memberName(ctx context.Context, uid string, active bool) (name string, ok bool) {
 	if !bareUUIDRe.MatchString(uid) || h.db == nil {
 		return "", false
 	}
 	err := h.db.QueryRow(ctx, `SELECT COALESCE(NULLIF(TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')), ''), username)
-		  FROM users WHERE id = $1::uuid AND (NOT $2 OR (active AND NOT is_bot))`, uid, active).Scan(&name)
+		  FROM users u WHERE u.id = $1::uuid AND (NOT $2 OR (`+memberEligibleSQL+`))`, uid, active).Scan(&name)
 	return name, err == nil
 }
 
@@ -280,7 +317,7 @@ func (h *Handler) ProjectMemberAddWeb(w http.ResponseWriter, r *http.Request) {
 	uid := strings.TrimSpace(r.FormValue("user_id"))
 	name, ok := h.memberName(r.Context(), uid, true)
 	if !ok {
-		projectInfraMsg(w, r, http.StatusBadRequest, false, "Diese Person gibt es nicht oder sie ist nicht aktiv.")
+		projectInfraMsg(w, r, http.StatusBadRequest, false, msgMemberNotEligible)
 		return
 	}
 	actor := getUser(r).ID
@@ -332,40 +369,4 @@ func (h *Handler) ProjectMemberRemoveWeb(w http.ResponseWriter, r *http.Request)
 	h.memberHistory(r.Context(), id, name, "", "Mitglied „"+name+"“ entfernt", actor)
 	h.memberRemovedHint(r.Context(), id, uid, name)
 	memberDone(w, r, id, name+" entfernt")
-}
-
-// memberOpenAssignedSQL: offene, nicht archivierte Vorgänge an den Anlagen im Bau eines Projekts
-// ($1), die der Person ($2) zugewiesen sind – Störungen, Tickets, Wartung, Rüstzeiten (assigned_to)
-// und Aufgaben (task_assignees). „Offen“ wie im Archiv (archive.Kinds).
-func memberOpenAssignedSQL() string {
-	in := `infrastructure_id IN (SELECT infrastructure_id FROM infrastructure_construction WHERE project_id = $1::uuid)`
-	open := func(kind string) string {
-		return `archived_at IS NULL AND NOT (` + archive.Kinds[kind].DoneCond + `) AND ` + in
-	}
-	var parts []string
-	for _, k := range []string{"fault", "ticket", "maintenance_task", "setup"} {
-		parts = append(parts, `(SELECT count(*) FROM `+archive.Kinds[k].Table+` WHERE assigned_to = $2::uuid AND `+open(k)+`)`)
-	}
-	parts = append(parts, `(SELECT count(*) FROM tasks WHERE `+open("task")+
-		` AND EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = tasks.id AND ta.user_id = $2::uuid))`)
-	return `SELECT ` + strings.Join(parts, " + ") + `,
-	       EXISTS (SELECT 1 FROM project_people WHERE project_id = $1::uuid AND user_id = $2::uuid),
-	       (SELECT name FROM projects WHERE id = $1::uuid),
-	       (SELECT COALESCE(COALESCE(responsible_to, created_by)::text, '') FROM projects WHERE id = $1::uuid)`
-}
-
-// memberRemovedHint: Hinweis an die Projektleitung, wenn der entfernten Person noch offene Vorgänge
-// an den Anlagen im Bau zugewiesen sind, die sie jetzt nicht mehr sieht.
-func (h *Handler) memberRemovedHint(ctx context.Context, projectID, uid, name string) {
-	var n int
-	var still bool
-	var project, lead string
-	if err := h.db.QueryRow(ctx, memberOpenAssignedSQL(), projectID, uid).Scan(&n, &still, &project, &lead); err != nil {
-		componentLog("projekte").Error().Err(err).Str("projekt", projectID).Msg("offene vorgänge des entfernten mitglieds")
-		return
-	}
-	if n == 0 || still || lead == "" {
-		return
-	}
-	h.systemNotify(ctx, []string{lead}, fmt.Sprintf("%s ist nicht mehr Mitglied im Projekt „%s“. %d offene Vorgänge an Anlagen im Bau sind der Person weiter zugewiesen – sie sieht sie aber nicht mehr. Bitte neu zuweisen.", name, project, n))
 }

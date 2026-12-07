@@ -41,6 +41,11 @@ func TestConstructionExemptLabels(t *testing.T) {
 
 	g := e.id(`INSERT INTO it_assets (name, type, status, created_by, infrastructure_id) VALUES ($1, 'server', 'active', $2::uuid, $3::uuid) RETURNING id::text`,
 		"B8 IT "+e.sfx, e.creator, e.presse)
+	// Korrektur A9 K8: Gerät an der verborgenen Presse ohne die Kennung im eigenen Namen – die Suche
+	// nach der Kennung trifft es nur über den Namen der Presse, die Kennung steht aber auch im
+	// sichtbaren Pfad „B5 Halle … › B5 Linie … – Im Bau“
+	g2 := e.id(`INSERT INTO it_assets (name, type, status, created_by, infrastructure_id) VALUES ($1, 'server', 'active', $2::uuid, $3::uuid) RETURNING id::text`,
+		"K8 Gerät", e.creator, e.presse)
 	meter := e.id(`INSERT INTO energy_meters (meter_key, name, infrastructure_id, kind, unit) VALUES ($1, $2, $3::uuid, 'counter', 'kWh') RETURNING id::text`,
 		"B8M-"+e.sfx, "B8 Zähler "+e.sfx, e.presse)
 	_ = e.id(`INSERT INTO energy_meters (meter_key, name, infrastructure_id, kind, unit) VALUES ($1, $2, $3::uuid, 'counter', 'kWh') RETURNING id::text`,
@@ -64,7 +69,7 @@ func TestConstructionExemptLabels(t *testing.T) {
 		_, _ = e.pool.Exec(bg, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, esp)
 		_, _ = e.pool.Exec(bg, `DELETE FROM import_export_connections WHERE id = $1::uuid`, conn)
 		_, _ = e.pool.Exec(bg, `DELETE FROM energy_meters WHERE infrastructure_id = ANY($1::uuid[])`, []string{e.halle, e.linie, e.presse})
-		_, _ = e.pool.Exec(bg, `DELETE FROM it_assets WHERE id = $1::uuid`, g)
+		_, _ = e.pool.Exec(bg, `DELETE FROM it_assets WHERE id = ANY($1::uuid[])`, []string{g, g2})
 	})
 	e.member(m)
 	e.build()
@@ -192,6 +197,13 @@ func TestConstructionExemptLabels(t *testing.T) {
 	}
 	if body := get(m, "/time/it-assets?q="+url.QueryEscape(presseName)).Body.String(); !strings.Contains(body, g) || !strings.Contains(body, presseName) {
 		t.Errorf("M IT-Assets der Zeiterfassung: Suche nach der Presse: %.400s", body)
+	}
+	// K8: Wortteil im verborgenen Namen UND im sichtbaren Pfad – das Gerät bleibt verborgen
+	if body := get(x, "/time/it-assets?q="+url.QueryEscape(e.sfx)).Body.String(); strings.Contains(body, g2) {
+		t.Errorf("X IT-Assets der Zeiterfassung: Suche nach einem Wortteil des sichtbaren Pfads findet das Gerät der Presse: %.400s", body)
+	}
+	if body := get(m, "/time/it-assets?q="+url.QueryEscape(e.sfx)).Body.String(); !strings.Contains(body, g2) {
+		t.Errorf("M IT-Assets der Zeiterfassung: Mitglied findet das Gerät der Presse nicht: %.400s", body)
 	}
 
 	// Quellen der Messstellen: Zuordnungen an der Presse weder anbieten noch neu binden lassen
