@@ -222,6 +222,11 @@ func (h *Handler) forgetConstruction() {
 	c.mu.Lock()
 	c.stale, c.failed = true, false
 	c.mu.Unlock()
+	// Der Vorschlagsindex gilt für alle Personen und enthält nur Texte ohne gesperrte Anlagen: neu lernen
+	suggestions.mu.Lock()
+	clear(suggestions.idx)
+	clear(suggestions.built)
+	suggestions.mu.Unlock()
 }
 
 // constructionSight: was eine Person an Anlagen im Bau darf.

@@ -58,6 +58,9 @@ func suggestSQL(sql string, s *deptScope) (string, []any) {
 	if cond == "" {
 		return suggestMark.ReplaceAllString(sql, ""), nil
 	}
+	if !suggestMark.MatchString(sql) {
+		return sql, nil // keine Marke, kein Platzhalter: Argumente ohne $n lehnt PostgreSQL ab
+	}
 	return suggestMark.ReplaceAllStringFunc(sql, func(m string) string {
 		alias := suggestMark.FindStringSubmatch(m)[1]
 		c, _ := sightLockCond(s, alias, 0)
