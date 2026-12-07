@@ -138,3 +138,67 @@ func TestHelpSettingsTreeFigure(t *testing.T) {
 		t.Error("help_figures.gohtml definiert hb-fig-settingstree nicht")
 	}
 }
+
+// Die Skizze darf nur Namen zeigen, die es in der Oberfläche gibt: Gruppen und
+// Blätter aus settingsGroups, Feldnamen aus core_settings.gohtml, Menüband
+// nur Speichern und Verwerfen.
+func TestHelpSettingsTreeFigureNames(t *testing.T) {
+	root := filepath.Join("..", "..", "web", "templates")
+	figsRaw, err := os.ReadFile(filepath.Join(root, "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	core, err := os.ReadFile(filepath.Join(root, "core_settings.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	figs := string(figsRaw)
+	a := strings.Index(figs, `{{define "hb-fig-settingstree"}}`)
+	if a < 0 {
+		t.Fatal("hb-fig-settingstree fehlt")
+	}
+	fig := figs[a:]
+	if b := strings.Index(fig, `{{end}}`); b > 0 {
+		fig = fig[:b]
+	}
+	fig = strings.ReplaceAll(fig, "&amp;", "&")
+	// Gruppen und Blätter: jede Zeile der Skizze mit ▾/▸/● muss in der Tabelle stehen.
+	groups := map[string]bool{}
+	leaves := map[string]map[string]bool{} // Gruppe -> Blattnamen
+	for _, g := range settingsGroups {
+		groups[g.Label] = true
+		leaves[g.Label] = map[string]bool{}
+		for _, l := range g.Leaves {
+			leaves[g.Label][l.Label] = true
+		}
+	}
+	group := ""
+	n := 0
+	for _, m := range regexp.MustCompile(`>([▾▸●]) ([^<]+)<`).FindAllStringSubmatch(fig, -1) {
+		name := strings.TrimSpace(m[2])
+		n++
+		if m[1] != "●" {
+			group = name
+			if !groups[name] {
+				t.Errorf("Skizze nennt die Gruppe %q – gibt es im Einstellbaum nicht", name)
+			}
+			continue
+		}
+		if !leaves[group][name] {
+			t.Errorf("Skizze zeigt %q unter %q – gibt es dort im Einstellbaum nicht", name, group)
+		}
+	}
+	if n < 4 {
+		t.Errorf("zu wenige Baumzeilen gefunden: %d", n)
+	}
+	// Feldnamen: font-size 9, vor einem Eingabefeld.
+	for _, m := range regexp.MustCompile(`class="t-m" font-size="9">([^<]+\(Minuten\))<`).FindAllStringSubmatch(fig, -1) {
+		if !strings.Contains(string(core), ">"+m[1]+"<") {
+			t.Errorf("Feldname %q steht nicht in core_settings.gohtml", m[1])
+		}
+	}
+	// Menüband: nur Speichern und Verwerfen.
+	if strings.Contains(fig, "Update prüfen") {
+		t.Error("Skizze zeigt „Update prüfen“ im Menüband")
+	}
+}
