@@ -212,6 +212,10 @@ func (a *updateAgent) cfdPut(j cfdJob) error {
 	err := a.writeState(cfdJobFile(), j)
 	if err != nil {
 		log.Printf("cloudflared: cloudflared-job.json nicht gespeichert: %v", err)
+		// nicht gespeichert = nicht geschehen: der Speicher kehrt zum vorigen Stand zurück (wie cfdBeginInstall)
+		a.cfd.mu.Lock()
+		a.cfd.job = cur
+		a.cfd.mu.Unlock()
 	}
 	return err
 }

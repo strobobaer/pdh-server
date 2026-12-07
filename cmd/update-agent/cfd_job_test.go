@@ -817,3 +817,28 @@ func TestCfdLoadEndedJobUnitStillRunningHoldsLock(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// W1 (Prüfung Aufgabe 4): scheitert das Speichern beim Anlegen, steht der Auftrag nicht im Speicher.
+func TestCfdPutWriteFailureRollsBack(t *testing.T) {
+	a, f, _ := cfdJobAgent(t)
+	cfdFakeDeb(a, f, "2026.12.0")
+	cfdFakeDeb(a, f, "2026.11.2")
+	var fail atomic.Bool
+	fail.Store(true)
+	a.stateWrite = func(path string, v any) error {
+		if fail.Load() {
+			return errors.New("Platte voll")
+		}
+		return writeStateJSON(path, v)
+	}
+	if _, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err == nil {
+		t.Fatal("Start trotz Schreibfehler")
+	}
+	if j, _ := a.cfdSnapshot(); j.open() || j.ID != "" {
+		t.Fatalf("Auftrag steht im Speicher: %+v", j)
+	}
+	fail.Store(false)
+	if _, err := a.startCfdJob(t.Context(), cfdUpdateReq("2026.12.0")); err != nil {
+		t.Fatalf("zweiter Start: %v", err)
+	}
+}
