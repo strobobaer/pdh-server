@@ -284,6 +284,14 @@ func (h *Handler) InfraConstructionOnWeb(w http.ResponseWriter, r *http.Request)
 	infraRedirect(w, r, back, "Projektmodus eingeschaltet – die Anlage und alle Unteranlagen sehen jetzt nur noch die Personen des Projekts.", nil)
 }
 
+// lockConstruction: Sperre für alle Änderungen, die Kennzeichen „im Bau“ setzen oder Anlagen
+// umhängen (bis zum Ende der Transaktion; dieselbe nimmt der Auslöser, Migration 259). Als Erstes in
+// der Transaktion nehmen, vor Sperren auf Zeilen – so bleibt die Reihenfolge überall gleich.
+func lockConstruction(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext('pdh_infra_construction'))`)
+	return err
+}
+
 // constructionUserErr: fachliche Ablehnungen mit ihrem Satz, Auslöser mit dessen Satz, sonst allgemein.
 func constructionUserErr(err error) error {
 	var ue *errConstructionUser
@@ -299,6 +307,9 @@ func constructionUserErr(err error) error {
 // setzen, wenn leer; Historie an Anlage(n) und Projekt. Danach muss der Aufrufer nach dem Commit
 // forgetConstruction() rufen. Verschachteln lehnt der Auslöser ab (database.Refusal).
 func (h *Handler) setConstruction(ctx context.Context, tx pgx.Tx, infraID, projectID, uid string, addMembers []string) error {
+	if err := lockConstruction(ctx, tx); err != nil {
+		return err
+	}
 	var cur, projectName string
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(construction_project_id::text, '') FROM infrastructure WHERE id = $1::uuid FOR UPDATE`, infraID).Scan(&cur); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -403,6 +414,10 @@ func (h *Handler) InfraConstructionOffWeb(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := lockConstruction(ctx, tx); err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
 	var projectID, projectName string
 	err = tx.QueryRow(ctx, `SELECT i.construction_project_id::text, COALESCE(p.name, '') FROM infrastructure i
 		LEFT JOIN projects p ON p.id = i.construction_project_id

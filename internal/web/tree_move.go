@@ -101,6 +101,9 @@ func (h *Handler) infraMove(r *http.Request, id, parent, from string) (string, e
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := lockConstruction(ctx, tx); err != nil { // vor den Zeilen: Einschalten und Verschieben nacheinander
+		return "", err
+	}
 	var cur, name string
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(parent_id::text, ''), name FROM infrastructure WHERE id::text = $1 FOR UPDATE`, id).Scan(&cur, &name); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

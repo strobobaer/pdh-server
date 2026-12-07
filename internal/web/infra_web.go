@@ -660,6 +660,9 @@ func (h *Handler) saveInfraMaster(ctx context.Context, r *http.Request, id strin
 		return err
 	}
 	defer tx.Rollback(ctx) // nach Commit ohne Wirkung
+	if err := lockConstruction(ctx, tx); err != nil { // Umhängen und Einschalten nacheinander (Migration 259)
+		return err
+	}
 	// Typ, Übergeordnet, Datum nur, wenn das Übergeordnete seit der Prüfung gleich geblieben
 	// ist. Die Sperre (withTreeLock in InfraUpdate) schützt nur diesen Server; die Bedingung
 	// schützt auch gegen andere Schreibwege und den zweiten Server. Das UPDATE sperrt die Zeile
