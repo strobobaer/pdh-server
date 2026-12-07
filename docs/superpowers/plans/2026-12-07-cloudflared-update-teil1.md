@@ -169,6 +169,7 @@ Fünf Fälle, die der Entwurf nahelegt und die leicht ungetestet bleiben – je 
 - `widgets/frame_shared.gohtml:438-446`: `ui-scripts`, gilt für beide Rahmen.
 - `web/static/ui/pdh-sync-rules.js:59-94`: Statusleiste aus der Karte.
 - `web/static/ui/pdh-frame.js:668-682`: Hörer `pdh:maint` füllt `#frame-warn`, nur im neuen Rahmen.
+- `web/static/ui/pdh-maint-band.js:57-60`: ruft alle 15 s `/wartung/status` ab und sendet `pdh:maint` – läuft in beiden Rahmen (`frame_shared.gohtml:466`). Im klassischen Rahmen hört niemand zu; dort gibt `setGlobalStatus` (`pdh-app.js:719`) die Fußleiste `global-status-footer` aus.
 
 **Handbuch**
 - `help.gohtml` mit `#server` (Kasten Tunnel 2753), `#versions` (2849) und `#admin` (`system.cloudflare` 3011).
@@ -192,7 +193,7 @@ Fünf Fälle, die der Entwurf nahelegt und die leicht ungetestet bleiben – je 
 | `web/templates/widgets/cloudflared_card.gohtml` | 8 | Karte |
 | `web/static/ui/pdh-cfd.js` | 8 | Fortschritt und Ergebnis in der Statusleiste |
 | `internal/web/cloudflared_watch.go` (+`_test`) | 9 | Server-Protokoll, Benachrichtigung, Warnung „Tunnel gestört“ |
-| `internal/web/maint_lock.go`, `web/static/ui/pdh-frame.js` | 9 | `cfd_warn` in `/wartung/status`, Anzeige in `#frame-warn` |
+| `internal/web/maint_lock.go`, `web/static/ui/pdh-frame.js`, `web/static/ui/pdh-maint-band.js` | 9 | `cfd_warn` in `/wartung/status` (beide Zweige), Anzeige in `#frame-warn` (neuer Rahmen) und in der Fußleiste über `setGlobalStatus` (klassischer Rahmen) |
 | `help.gohtml`, Notizen in `docs/superpowers/notes/` | 10 | Handbuch, Änderungsprotokoll-Text, AGENTS-Punkt |
 
 ---
@@ -212,13 +213,14 @@ Fünf Fälle, die der Entwurf nahelegt und die leicht ungetestet bleiben – je 
     - `func unitArgv(c unitCall) []string` (rein) → `["--wait","--collect","--quiet","--unit="+Unit, "--setenv="+e …, "-p","StandardOutput=append:"+OutFile, "-p","StandardError=inherit", Argv…]`
     - `func (a *updateAgent) execUnit(ctx context.Context, c unitCall) ([]byte, error)`: Rumpf aus `osExecUnit` – Ordner 0700, keine Pipe, `WaitDelay`, Zeitende bei laufender Einheit → `*osUnitRunning{Unit, Action: Label}`.
     - `func (a *updateAgent) cleanOutDir(dir, prefix string)` und `func (a *updateAgent) waitUnit(unit, outFile string, release func())`.
-    - `osExecUnit`, `osCleanOutDir`, `osWaitUnit` werden dünne Hüllen. `Env` ist beim Betriebssystem leer, dessen Aufruf bleibt Wort für Wort gleich (`TestOSExecUnitBuildsNoPipeCall` unverändert grün).
+    - `osExecUnit`, `osCleanOutDir`, `osWaitUnit` werden dünne Hüllen: Nur der Rumpf wandert in den Kern; die Aktionsprüfung `osActions`, die Zeitgrenzen je Aktion und die Naht `osRun` bleiben in `osExecUnit` und werden dort in `unitCall{Timeout, Argv}` übersetzt. `Env` ist beim Betriebssystem leer, dessen Aufruf bleibt Wort für Wort gleich (`TestOSExecUnitBuildsNoPipeCall` unverändert grün).
   - **Nähte** (neue Felder am `updateAgent`):
     - `cfdCmd func(ctx context.Context, name string, args ...string) ([]byte, error)`: nil = `exec.CommandContext`, Umgebung `LC_ALL=C`, `CombinedOutput`, Frist 30 s.
+    - `func (a *updateAgent) cfdExec(ctx context.Context, name string, args ...string) ([]byte, error)`: der einzige Aufrufer der Naht `cfdCmd` (nil → Standard); alle kurzen Befehle (`systemctl show`, `dpkg-query`, `apt-mark`, `journalctl`, `--version`) laufen darüber.
     - `cfdUnit func(ctx context.Context, c unitCall) ([]byte, error)`: nil = `execUnit`.
     - Pfade und Architektur: `cfdUsrBin` ("" = `/usr/bin/cloudflared`), `cfdBinDir` ("" = `/usr/local/bin`), `cfdGoArch` ("" = `runtime.GOARCH`), `cfdOutDir` ("" = `/run/pdh-cfd`).
   - `func (a *updateAgent) cfdUnitCall(unit string, argv []string) unitCall`: Env fest `LC_ALL=C`, `DEBIAN_FRONTEND=noninteractive`; OutFile `<cfdOutDir>/<unit>.out`; Label `"cloudflared"`; Timeout `cfdInstallTimeout = 10 * time.Minute`.
-  - `func (a *updateAgent) cfdExecUnit(ctx context.Context, unit string, argv []string) ([]byte, error)`, `func (a *updateAgent) cfdNewUnit(what string) string` → `pdh-cfd-<what>-<unix>-<n>` (Zähler wie `osNewUnit`).
+  - `func (a *updateAgent) cfdExecUnit(ctx context.Context, unit string, argv []string) ([]byte, error)`, `func (a *updateAgent) cfdNewUnit(what string) string` → `pdh-cfd-<what>-<unix>-<n>` (eigener Zähler `a.cfdUnitSeq atomic.Int64`, getrennt von `osNewUnit`).
   - **Arten:** `cfdArtPackage = "paket"`, `cfdArtRepo = "paketquelle"`, `cfdArtBinary = "programm"`, `cfdArtRPM = "rpm"`, `cfdArtMissing = "fehlt"`, `cfdArtNoApt = "ohne-apt"`.
   - **Versionen:**
     - `func cfdValidVersion(v string) bool`, `func cfdVersionIn(out string) string` (erste Fundstelle, "" = keine).
@@ -455,7 +457,8 @@ git commit -m "cloudflared: Veröffentlichungen von GitHub, Prüfsummen und Heru
     - `func (a *updateAgent) cfdProbeTunnel(ctx context.Context, svc cfdService) cfdTunnel`
     - `func (a *updateAgent) cfdHasNoAutoupdate(pid int) (known, set bool)`: `cmdline` in einen Puffer von höchstens 64 KB, Argumente an `\x00` getrennt, nur `== "--no-autoupdate"` vergleichen, Puffer verwerfen.
   - **Programm des Dienstes:**
-    - `func (a *updateAgent) cfdExePath(pid int) string`: Ziel von `<procRoot>/<pid>/exe` ohne „ (deleted)“, nur für Anzeige und Abgleich.
+    - Naht `cfdExeOf func(pid int) string` (neues Feld am `updateAgent`; nil = `os.Readlink(<procRoot>/<pid>/exe)`, damit der Test unter Windows nicht `/proc` auflösen muss).
+    - `func (a *updateAgent) cfdExePath(pid int) string`: Ergebnis von `cfdExeOf` ohne „ (deleted)“, nur für Anzeige und Abgleich.
     - `func (a *updateAgent) cfdServiceUsesKnownBinary(svc cfdService, inst cfdInstall) (known, ok bool)`: `ok` = Pfad lesbar; `known` = gleich `EvalSymlinks(cfdUsrBin)` (Paket) bzw. `<cfdBinDir>/cloudflared` (Programm).
     - `func (a *updateAgent) cfdCopyRunning(pid int, version, arch string) (cfdFile, error)`: öffnet `<procRoot>/<pid>/exe` **selbst**, sodass auch eine schon ersetzte Datei gelesen wird, und kopiert nach `cloudflared-<version>-<arch>.notfall` (0700). Danach `cfdVerifyBinary`.
   - `func (a *updateAgent) cfdJournalTail(ctx context.Context, n int) string`: `journalctl -u cloudflared -n <n> --no-pager -o cat`, durch `cfdRedact`, höchstens 2 KB.
@@ -502,7 +505,7 @@ func TestCfdNoAutoupdateFromCmdline(t *testing.T) {
 }
 
 func TestCfdServiceBinary(t *testing.T) {
-	// <root>/812/exe als Datei nicht prüfbar unter Windows → Naht über cfdExePath-Ergebnis:
+	// <root>/812/exe als Datei nicht prüfbar unter Windows → Naht cfdExeOf (Produces Aufgabe 3):
 	// Pfad == cfdUsrBin → known; "/opt/x/cloudflared" → ok, !known; leer → !ok
 }
 
@@ -745,7 +748,7 @@ git commit -m "cloudflared: Auftrag, Zustand, gemeinsame Sperre, Laden und Abbru
     - `func cfdDpkgLocked(out string) bool` erkennt „Could not get lock“, „dpkg frontend lock“, „dpkg database lock“, „lock-frontend“, „locked by another process“, „Unable to acquire“.
     - `func cfdHoldFailed(out string) bool` erkennt „PDH-CFD: hold-fehlgeschlagen“.
   - **Programm tauschen:** `func (a *updateAgent) cfdSwapBinary(f cfdFile) error`: kopiert nach `<cfdBinDir>/.cloudflared.pdh-neu`, setzt 0755 und benennt um (`os.Rename`). Nur Quellen aus dem Zwischenspeicher.
-  - **Einspielen:** `func (a *updateAgent) cfdInstallFile(ctx context.Context, j *cfdJob, f cfdFile, rollback bool) (pending bool, out []byte, err error)` ist der **einzige Verteiler** für `einspielen` und `rueck-einspielen`:
+  - **Einspielen:** `func (a *updateAgent) cfdInstallFile(ctx context.Context, j *cfdJob, f cfdFile, rollback bool) (pending bool, out []byte, err error)` (`pending` = die Einheit läuft noch bzw. wurde gerade gestartet, das Ergebnis kommt erst beim nächsten Schritt; bei `programm` immer `false`) ist der **einzige Verteiler** für `einspielen` und `rueck-einspielen`:
     - Art `programm`: `cfdSwapBinary` direkt; das Ziel liegt in `/usr/local/bin`, schreibbar.
     - Paket ohne `Emergency`: `cfdDebArgv(f.Path, unhold, rollback && j.Art == cfdArtRepo)`.
     - Paket mit `Emergency`: `cfdEmergencyArgv`.
@@ -766,12 +769,12 @@ Ablauf (`cfdAdvance`). Jeder Schrittwechsel läuft über `cfdSetStep`.
   - Läuft `j.Unit` noch, wird gewartet: höchstens `cfdInstallTimeout + 5 min` ab `StepAt`, danach `cfdFinish(unklar, „Einspielen dauert zu lange – Stand unklar, bitte an der Konsole prüfen“)` samt `ConsoleCmd`; die Sperre bleibt bis zum Ende der Einheit.
   - Ist `j.Unit` gesetzt und beendet: `cfdDetect`. Version = Ziel → `neustart`, sonst ein neuer Versuch.
   - Neuer Versuch:
-    1. `Tries` ≥ `cfdMaxTries` → wie „anderer Fehler“.
+    1. `Tries` ≥ `cfdMaxTries` → wie „anderer Fehler“. `Tries` zählt nur Versuche, die eine Einheit ohne Sperrmeldung beendet hat, und Wiederaufnahmen nach Neustart des Agenten ohne Ergebnis; Wiederholungen wegen belegter Paketverwaltung zählen **nicht** (siehe „Paketverwaltung belegt“).
     2. `AbortedBy` gesetzt und `Unit` leer → `abgebrochen`, keine Einheit.
-    3. `Tries++`, `Unit = cfdNewUnit("einspielen")`, `persist()`. Schlägt das Speichern fehl → `fehlgeschlagen` mit `osNotSavedMsg`.
+    3. `Unit = cfdNewUnit("einspielen")`, `persist()`; `Tries++` nur, wenn der vorige Lauf nicht an der Sperre endete (`LockSince` leer oder Neustart ohne Ergebnis). Eine Wiederholung nach Sperrmeldung lässt `Tries` unverändert. Schlägt das Speichern fehl → `fehlgeschlagen` mit `osNotSavedMsg`.
     4. `cfdInstallFile(…, rollback=false)`.
   - Auswertung:
-    - **Paketverwaltung belegt** (`cfdDpkgLocked`): `LockSince` setzen; ab `cfdLockMax` → `fehlgeschlagen` „Paketverwaltung belegt – später erneut“. Sonst `PollAt = now + cfdLockRetry`, `Unit` leeren.
+    - **Paketverwaltung belegt** (`cfdDpkgLocked`): `LockSince` beim ersten Treffer setzen (die Sperr-Wartezeit hat **eigene Frist**, unabhängig von `Tries`); ab `cfdLockMax` (5 min) → `fehlgeschlagen` „Paketverwaltung belegt – später erneut“. Sonst `PollAt = now + cfdLockRetry`, `Unit` leeren; `Tries` bleibt, `LockSince` bleibt. Ein späterer Lauf ohne Sperrmeldung leert `LockSince`.
     - **Anderer Fehler:** Ausgabe ins Protokoll. Steht die Version noch auf `From` und meldet der Paketstatus `Installed` (nichts verändert) → `fehlgeschlagen` „Einspielen fehlgeschlagen – nichts geändert“, ohne Rückfall und ohne Eintrag in `Failed`. Sonst `Reason = „Einspielen fehlgeschlagen“` und `rueck-einspielen`.
     - **Erfolg:** `--version` muss das Ziel melden, sonst Rückfall mit „Das Programm meldet nach dem Einspielen eine andere Version“. `state.Held` aus `cfdDetect().Held` und dem Wissen, ob das PDH festgehalten hat.
 - **`neustart`**
@@ -796,9 +799,9 @@ Ablauf (`cfdAdvance`). Jeder Schrittwechsel läuft über `cfdSetStep`.
   - Die Einheit `pdh-cfd-rueck-…` wird **immer** gestartet, auch wenn `--version` schon die Rückweg-Version meldet. Mit `hold = (Art == paketquelle)`.
   - Läuft `j.Unit`, wird gewartet. Ist sie beendet, wird mit `j.Fallback.Version` verglichen.
   - Scheitert `persist()` vor der Einheit, wird trotzdem eingespielt.
-  - Paketverwaltung belegt: alle 10 s neu, Frist ab dem ersten Treffer **in diesem Schritt**; ab `cfdLockMaxBack` → `gestoert`.
+  - Paketverwaltung belegt: alle 10 s neu, Frist ab dem ersten Treffer **in diesem Schritt** (`LockSince` im Rückfall, eigene Frist, getrennt vom Zähler); ab `cfdLockMaxBack` (2 min) → `gestoert`. Diese Wiederholungen zählen **nicht** in `RbTries`.
   - Jeder andere Fehler, Frist der Einheit überschritten oder falsche Version → `gestoert`.
-  - Wiederaufnahme: höchstens `cfdMaxRbTries` Einheiten.
+  - Wiederaufnahme: höchstens `cfdMaxRbTries` Einheiten; `RbTries` zählt nur Einheiten, die ohne Sperrmeldung endeten oder nach einem Neustart des Agenten ohne Ergebnis wieder aufgenommen wurden.
   - Danach `--version` = Rückweg. `state.Held` aus dem System; `cfdHoldFailed` → Zusatzsatz „(festhalten nicht möglich)“, Lauf geht normal weiter.
 - **`rueck-neustart` / `rueck-pruefen`**
   - Wie oben, verglichen wird mit `Fallback.Version`.
@@ -845,7 +848,14 @@ func TestCfdCheckServiceOnly(t *testing.T) {
 func TestCfdDpkgLockRetry(t *testing.T) {
 	// Einheit liefert "dpkg: error: dpkg frontend lock was locked by another process with pid 1234": Step bleibt, nächster Versuch nach 10 s,
 	// nach 5 min fehlgeschlagen „Paketverwaltung belegt – später erneut“, kein Rückfall, Failed leer, Sperre frei
+	// belegt für die ganze Zeit: über 30 Wiederholungen (mehr als cfdMaxTries) laufen, Tries bleibt ≤ 1, Ende erst bei 5 min mit „Paketverwaltung belegt – später erneut“ (nicht „anderer Fehler“)
+	// nach 4 min Sperre, dann Erfolg → neustart, Tries unverändert
 	// nicht erkannter Fehlertext, Version unverändert und Status installed → fehlgeschlagen ohne Rückfall, Failed leer
+}
+
+func TestCfdRollbackDpkgLockRetry(t *testing.T) {
+	// rueck-einspielen: Sperre 10 s, Wiederholung alle 10 s, mehr als cfdMaxRbTries (2) Wiederholungen laufen, RbTries bleibt ≤ 1;
+	// nach 2 min (cfdLockMaxBack) Ergebnis gestoert mit ConsoleCmd; Sperre 90 s, dann Erfolg → rueck-neustart
 }
 
 func TestCfdInstallErrorRollsBackWithDpkg(t *testing.T) {
@@ -885,7 +895,7 @@ func TestCfdResumeEachStep(t *testing.T) {
 }
 
 func TestCfdResumeAfterReboot(t *testing.T)     { /* pruefen, andere BootID, Frist längst vorbei, NRestarts 0 → neue Frist, kein sofortiger Rückfall */ }
-func TestCfdResumeInstallMaxTries(t *testing.T) { /* dreimal Neustart des Agenten mit beendeter Einheit ohne Ergebnis → kein viertes dpkg, Rückfall */ }
+func TestCfdResumeInstallMaxTries(t *testing.T) { /* dreimal Neustart des Agenten mit beendeter Einheit ohne Ergebnis (ohne Sperrmeldung) → kein viertes dpkg, Rückfall; Sperrwiederholungen dazwischen zählen nicht mit */ }
 ```
 
 - [ ] **Schritt 2: Rot sehen** – `go test ./cmd/update-agent -run 'TestCfd(DebScript|DpkgLock|UpdateSuccess|ManualHold|ServiceStopped|NoConnection|CheckRunning|CrashLoop|CheckServiceOnly|InstallError|LockAfterUnhold|RepoHold|UpdateAfterHeld|Rollback|ConsoleCmd|EmergencyArgv|DebArgv|PersistFail|InstallTooLong|Resume)' -count=1` → FAIL.
@@ -919,7 +929,7 @@ git commit -m "cloudflared: Einspielen, Neustart, Prüfung und Rückfall mit Wie
     - Art `paketquelle`: die Einheit hält das Paket danach fest (`cfdDebArgv(…, unhold, true)`, `state.Held` aus dem System).
   - **`neustart`** (Entwurf Antwort 7: Misserfolg wie beim Update):
     - Verlangt einen laufenden Dienst, `Tunnel.Running != ""` und `Running != installiert`, sonst „cloudflared läuft schon mit der installierten Version“.
-    - `From = Running`, `To = installiert`, `File` leer: der Schritt `einspielen` wird über `cfdSetStep` zu `neustart` übersprungen.
+    - `From = Running`, `To = installiert`, `File` leer: `cfdBeginInstall` setzt für die Art `neustart` den Schritt **direkt** auf `neustart` (aus `laden` ist dieser Wechsel nur über `cfdBeginInstall` erlaubt, Aufgabe 4); `einspielen` wird nie betreten.
     - Rückweg: Datei der laufenden Version von GitHub, sonst `cfdCopyRunning(MainPID)`.
     - Klappt die Prüfung nicht, folgt derselbe Rückfall wie beim Update: Die bisher laufende Version wird eingespielt, bei der Art „Paketquelle“ festgehalten, die installierte Version gilt als gescheitert.
     - Gibt es keinen Rückweg, kommt eine Rückfrage „Ohne Rückweg: Klappt es nicht, bleibt der Tunnel gestört“; mit `force` ohne Rückfall-Zweig (Misserfolg → `gestoert` mit Konsolenbefehl für die installierte Datei).
@@ -1005,6 +1015,7 @@ git commit -m "cloudflared: Programmdatei, Zurück zur vorigen Version und Tunne
     }
     ```
 
+    - **JSON-Namen** (snake_case, per Tag; die `cfdAgentStatus` im PDH verwendet dieselben): `cfdStatusResp`: `ok, available, cluster, docker, reason, art, art_text, installed, running, held, held_by_pdh, self_update, no_autoupdate, foreign_binary, service, tunnel, releases, latest, latest_at, newer, checked_at, check_err, previous, previous_emergency, failed, job, last_run, broken, console_cmd`. `cfdService`: `loaded, active, activating, failed, enabled, main_pid, n_restarts, update_timer`. `cfdTunnel`: `known, ambiguous, ready, port, connections, running, no_autoupdate`. `cfdReleaseView`: `version, published`. `cfdJobView`: `id, kind, step, step_text, from, to, abortable, started_at, step_at`. Ein Test (`TestCfdStatusJSONNames`) kodiert eine gefüllte `cfdStatusResp` und prüft alle Schlüssel gegen diese Liste.
     - `type cfdReleaseView struct { Version string; Published time.Time }`, höchstens 5.
     - `Broken` heißt: `LastRun.Outcome` ist `gestoert` oder `unklar` **und** nicht (Dienst aktiv, Tunnel `Ready`, Connections ≥ 1).
     - `ConsoleCmd` kommt aus `LastRun`.
@@ -1193,7 +1204,7 @@ git commit -m "cloudflared: Karte im Reiter Cloudflare-Tunnel mit Prüfen, Aktua
 
 **Files:**
 - Create: `internal/web/cloudflared_watch.go`, `internal/web/cloudflared_watch_test.go`
-- Modify: `internal/web/handler.go` (Felder der Nähte, Feld `cfdWarn atomic.Value`), `internal/web/maint_lock.go:505-520` (`cfd_warn` in `maintStatus`), `web/static/ui/pdh-frame.js:668-682` (`cfd_warn` in `#frame-warn`), `cmd/server/main.go:372` (`webHandler.StartCloudflaredWatch(context.Background())` hinter `StartBackupSystem`)
+- Modify: `internal/web/handler.go` (Felder der Nähte, Feld `cfdWarn atomic.Value`), `internal/web/maint_lock.go:505-520` (`cfd_warn` in `maintStatus`), `web/static/ui/pdh-frame.js:668-682` (`cfd_warn` in `#frame-warn`), `web/static/ui/pdh-maint-band.js` (`cfd_warn` in der Fußleiste des klassischen Rahmens), `cmd/server/main.go:372` (`webHandler.StartCloudflaredWatch(context.Background())` hinter `StartBackupSystem`)
 
 **Interfaces:**
 - Consumes: `cfdAgentStatus` (Aufgabe 8), `agentRaw`, `getUpdateSetting`/`setUpdateSetting` (ohne Datenbank über `h.memSettings`), `systemNotify`, `adminIDs`, `usersWithPerm`, `h.rbac`, `h.Mirror()`, `componentLog`, `canServerConfig`.
@@ -1206,14 +1217,16 @@ git commit -m "cloudflared: Karte im Reiter Cloudflare-Tunnel mit Prüfen, Aktua
   - `func cfdWarnText(st *cfdAgentStatus) string`: bei `Broken` „Tunnel gestört: cloudflared läuft nicht richtig – Server-Einstellungen › Cloudflare-Tunnel“, sonst "". Die Regel ist dieselbe wie Kartenzustand `gestoert` (`cfdBrokenNow` im Agenten).
   - **Ende der Warnung:** Der nächste Lauf mit `ok`/`zurueck` oder ein Dienst, der läuft und wieder verbunden ist, löscht sie (das berechnet der Agent in `Broken`). Damit endet sie auch nach einer Reparatur an der Konsole.
   - `func (h *Handler) cfdWarnFor(r *http.Request) string`: liefert den Text nur mit `canServerConfig(r)`, sonst "".
-  - `maintStatus`: im Zweig „nicht gesperrt“ `out["cfd_warn"] = h.cfdWarnFor(r)`, wenn nicht leer.
-  - `pdh-frame.js`: Der `pdh:maint`-Hörer hängt `v.cfd_warn` an `parts` an. Der Text kommt fertig vom Server, ohne `pdhT`. Nur im neuen Rahmen; der klassische Rahmen bleibt unverändert (`TestClassicTopbarUnchanged`).
+  - `maintStatus`: `cfd_warn` steht in **beiden** Zweigen, im gesperrten (`json.Encode(v)`) wie im nicht gesperrten: `out["cfd_warn"] = h.cfdWarnFor(r)`, wenn nicht leer (nur mit `canServerConfig`). Gerade während eines Updates mit Sperre soll die Warnung nicht verschwinden.
+  - **Neuer Rahmen** (`pdh-frame.js`): Der `pdh:maint`-Hörer hängt `v.cfd_warn` an `parts` an. Der Text kommt fertig vom Server, ohne `pdhT`.
+  - **Klassischer Rahmen** (Entscheidung des Steuernden 07.12.2026: die Warnung erscheint in beiden Rahmen in der vorhandenen Statusleiste): In `pdh-maint-band.js` hängt hinter dem `dispatchEvent` eine kleine Funktion `cfdWarnFooter(v)`, die nur arbeitet, wenn es **kein** `#frame-warn` gibt (also im klassischen Rahmen) und `global-status-footer` da ist. Hat `v.cfd_warn` Text und zeigt die Fußleiste weder `busy` noch `error`, ruft sie `setGlobalStatus('warn', text, 0, text)` auf (alle 15 s erneut, damit die Warnung nach einer anderen Meldung wieder erscheint; der Text steht als `textContent`, nie als HTML). Ist `v.cfd_warn` leer und steht in der Fußleiste noch genau dieser Text (`footer-status-text`), setzt sie `setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler')`. Die Kopfleiste bleibt unberührt: `TestClassicTopbarUnchanged` bleibt grün und läuft in Schritt 4 mit.
   - `func (h *Handler) cfdLogLastRun(ctx context.Context, lr *cfdAgentLastRun) bool`:
     - Einmal je Lauf. Das Setting wird **vor** der Meldung geschrieben; scheitert das, gibt es keine Zeile und keine Nachricht.
     - Stufen: `ok` → Info, `zurueck`/`fehlgeschlagen` → Warn, `gestoert`/`unklar` → Error.
     - Benachrichtigung bei `zurueck`, `gestoert`, `unklar`. Den Grund nimmt sie aus `Failed[]` mit `Version == To`.
   - **Empfänger:**
-    - `func (h *Handler) cfdRecipients(ctx context.Context) []string` = `adminIDs` ∪ `cfdFilterEverywhere(cfdCandidates(ctx))`.
+    - `func (h *Handler) cfdRecipients(ctx context.Context) []string` = `adminIDs` ∪ `cfdFilterEverywhere(ctx, cfdCandidates(ctx))`.
+    - `func (h *Handler) cfdFilterEverywhere(ctx context.Context, ids []string) []string`: behält nur Kennungen, für die `cfdScopeAll(ctx, id)` wahr ist (Recht `system.cloudflare` gilt überall, nicht nur in einer Abteilung).
     - Nähte: `cfdCandidates func(ctx) []string` (nil = `usersWithPerm(ctx, permCloudflare, "")`; bei `h.db == nil` leer statt Panik; Hinweis: höchstens 200) und `cfdScopeAll func(ctx, userID string) bool` (nil = Rolle laden + `h.rbac.Scope`; im Zweifel nicht aufnehmen).
     - Naht `cfdNotify func(ctx, ids []string, body string)` (nil = `systemNotify`).
   - **Texte der Benachrichtigung:**
@@ -1240,18 +1253,26 @@ func TestCloudflaredWarnState(t *testing.T) {
 func TestMaintStatusCfdWarn(t *testing.T) {
 	// /wartung/status mit canServerConfig → "cfd_warn" im JSON; ohne Zugang bzw. ohne Anmeldung → Feld fehlt
 }
+func TestMaintStatusCfdWarnLocked(t *testing.T) {
+	// gesperrter Zweig (Sperre gesetzt) + canServerConfig → "cfd_warn" im JSON; ohne Zugang fehlt es
+}
 func TestFrameScriptShowsCfdWarn(t *testing.T) {
-	// pdh-frame.js enthält die Auswertung von cfd_warn im pdh:maint-Hörer (Text, kein innerHTML)
+	// neuer Rahmen: pdh-frame.js (baseWithUI/withUIScripts) enthält die Auswertung von cfd_warn im pdh:maint-Hörer (Text, kein innerHTML)
+}
+func TestClassicFooterShowsCfdWarn(t *testing.T) {
+	// klassischer Rahmen: pdh-maint-band.js enthält cfdWarnFooter mit setGlobalStatus('warn', …) und die Bedingung „kein #frame-warn“;
+	// textContent statt innerHTML; Node-Lauf (wie TestStocktakeScriptBehaviour): mit v.cfd_warn → Fußleiste 'warn' mit dem Text, bei busy/error unverändert,
+	// leeres cfd_warn löscht nur den eigenen Text; mit vorhandenem #frame-warn tut die Funktion nichts
 }
 ```
 
-- [ ] **Schritt 2: Rot sehen** – `go test ./internal/web -run 'TestCloudflaredWatch|TestCloudflaredWarnState|TestMaintStatusCfdWarn|TestFrameScriptShowsCfdWarn' -count=1` → FAIL.
+- [ ] **Schritt 2: Rot sehen** – `go test ./internal/web -run 'TestCloudflaredWatch|TestCloudflaredWarnState|TestMaintStatusCfdWarn|TestFrameScriptShowsCfdWarn|TestClassicFooterShowsCfdWarn' -count=1` → FAIL.
 - [ ] **Schritt 3: Bauen** wie oben.
 - [ ] **Schritt 4: Grün** – gleicher Befehl und `go test ./internal/web -run 'TestClassicTopbarUnchanged|TestUIFilesNoTemplateSyntax|TestMaint' -count=1` → PASS; `go build ./cmd/server`.
 - [ ] **Schritt 5: Commit**
 
 ```bash
-git add internal/web/cloudflared_watch.go internal/web/cloudflared_watch_test.go internal/web/handler.go internal/web/maint_lock.go web/static/ui/pdh-frame.js cmd/server/main.go
+git add internal/web/cloudflared_watch.go internal/web/cloudflared_watch_test.go internal/web/handler.go internal/web/maint_lock.go web/static/ui/pdh-frame.js web/static/ui/pdh-maint-band.js cmd/server/main.go
 git commit -m "cloudflared: Server-Protokoll, Nachricht und dauerhafte Warnung bei gestörtem Tunnel"
 ```
 
@@ -1342,7 +1363,7 @@ git commit -m "cloudflared: Handbuch, Text fürs Änderungsprotokoll und Vorscha
 1. **Von Hand festgehaltenes Paket:** Das PDH hebt das Festhalten nicht ungefragt auf. Die Karte zeigt „festgehalten“, der Knopf fragt vorher nach (Aufgabe 4: `cfdNeedConfirm`, `ManualHold`; Aufgabe 5: `unhold` nur mit `state.Held` oder `ManualHold`). Ein vom PDH selbst gesetztes Festhalten gibt das nächste Update ohne Nachfrage frei (Entwurf Antwort 4).
 2. **Aktiver `cloudflared-update.timer` bei der Art „Programmdatei“:** Aktualisieren und „Zurück“ werden abgelehnt, solange er aktiv ist. Die Meldung nennt den Befehl zum Abschalten. Der Agent schaltet ihn nie selbst ab (Aufgabe 6: `cfdTimerMsg`).
 3. **„Tunnel neu starten“ scheitert:** Das PDH spielt die bisher laufende Version wieder ein und hält sie fest, wie beim Update – bei der Art „Paketquelle“ mit `apt-mark hold` (Aufgabe 6).
-4. **Dauerhafte Warnung „Tunnel gestört“ in der Statusleiste** gehört zu Teil 1 (Aufgabe 9).
+4. **Dauerhafte Warnung „Tunnel gestört“ in der Statusleiste** gehört zu Teil 1 (Aufgabe 9), in beiden Rahmen (neuer: `#frame-warn`, klassischer: Fußleiste).
 5. **Kartentexte nur deutsch**, wie der ganze Reiter (Aufgabe 8).
 
 ### Abweichungen (bewusst so geplant)
@@ -1366,7 +1387,7 @@ git commit -m "cloudflared: Handbuch, Text fürs Änderungsprotokoll und Vorscha
 4. **Zusätzliche Routen:** im Agenten `POST /v1/cloudflared/restart` und `GET …/status?kurz=1`, im PDH `…/restart` und `…/abort`. `POST /v1/cloudflared/config` und PDH `…/auto` kommen mit Teil 2.
 5. **Verbund in Teil 1:** nur Anzeige und „Jetzt prüfen“, auch kein „Tunnel neu starten“. „Jetzt prüfen“ ist am Spiegel erlaubt (`mirrorAllowedWrite`); es schreibt nur den Zustand des Agenten.
 6. **Doppelte Meldungen werden über die Update-Einstellungen vermieden** (`setUpdateSetting`, Schlüssel `cloudflared.last_logged`) – wie `os_update_last_logged`. Keine Migration, kein neues Feld.
-7. **Wo die Warnung „Tunnel gestört“ erscheint:** im neuen Rahmen über `/wartung/status` und `#frame-warn`, sichtbar nur für Personen mit Zugang zu den Server-Einstellungen (`canServerConfig`) – Unberechtigte erfahren davon nichts, wie im Vorschlag der Prüfung. Der klassische Rahmen bleibt Byte für Byte gleich (`TestClassicTopbarUnchanged`); dort warnen Karte, Nachricht und Protokoll.
+7. **Wo die Warnung „Tunnel gestört“ erscheint:** in **beiden Rahmen** in der vorhandenen Statusleiste (Entscheidung des Steuernden 07.12.2026), über `/wartung/status` (`cfd_warn`, auch im gesperrten Zweig): im neuen Rahmen in `#frame-warn`, im klassischen Rahmen in der Fußleiste über `setGlobalStatus('warn', …)` (`pdh-maint-band.js`). Sichtbar nur für Personen mit Zugang zu den Server-Einstellungen (`canServerConfig`) – Unberechtigte erfahren davon nichts. Die klassische Kopfleiste bleibt unverändert (`TestClassicTopbarUnchanged` bleibt grün, läuft in Aufgabe 9 mit); dazu warnen Karte, Nachricht und Protokoll.
 8. **Rückfall:**
    - Ein Fehler beim Einspielen führt zum Rückfall, sobald die Einheit etwas verändert hat. Belegte Paketverwaltung und „nichts verändert“ (Version noch die alte, Paket ganz installiert) enden ohne Rückfall als „fehlgeschlagen“.
    - Der Rückfall führt `dpkg -i` bzw. `install` immer aus, auch wenn die Version schon passt.
@@ -1382,6 +1403,7 @@ git commit -m "cloudflared: Handbuch, Text fürs Änderungsprotokoll und Vorscha
 17. **Gemeinsamer Einheiten-Kern:** `osExecUnit` wird in `execUnit` zerlegt, damit Betriebssystem und cloudflared denselben Aufruf nutzen. Der Aufruf des Betriebssystem-Updates bleibt Wort für Wort gleich.
 18. **Version:** `VERSION` und `CHANGELOG.md` bleiben auf dem Branch unverändert; der Eintrag liegt als Notiz bereit, die Nummer vergibt der Steuernde beim Merge.
 19. **Festhalten nach einem bestätigten Update eines von Hand festgehaltenen Pakets:** Das Festhalten bleibt danach aufgehoben, so wie die Rückfrage es ankündigt. Ein erneutes `hold` setzt das PDH nur nach einem Rückfall (Art „Paketquelle“).
+    - **Bekannte Grenze:** Ein von Hand gesetztes `hold` ist bei der Art „paket“ nach einem bestätigten Update und anschließendem Rückfall weg; das PDH setzt danach sein eigenes Festhalten (nur bei Art „Paketquelle“). Im Handbuch erwähnen.
 
 ### Zurückgestellt (kleine Befunde der Planprüfung, nicht in Teil 1)
 
