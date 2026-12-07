@@ -204,7 +204,33 @@ func sightCondTable(s *deptScope, st scopeTable, exempt bool, alias string, n in
 // scopePeople: Bedingung „sieht diesen Vorgang als Person“ (Beteiligte samt scopeView) für den
 // Alias ($pUser = Benutzer) – für die Sicht, nicht für die Rechte-Sperre (recordInvolvedErr).
 func scopePeople(st scopeTable, alias string, pUser int) string {
+	if scopeInnerAlias(st, alias) {
+		// Programmierfehler: der Alias der Tabelle ist in der Beteiligtenklausel schon vergeben
+		// (z. B. „ta“ = task_assignees) – aus „ta.task_id = r.id“ würde „ta.task_id = ta.id“
+		panic("scopePeople: Alias " + alias + " kollidiert mit einem Alias in der Beteiligtenklausel von " + st.table)
+	}
 	return strings.NewReplacer("r.", alias+".", "$1", fmt.Sprintf("$%d", pUser)).Replace(st.sight())
+}
+
+var scopeInnerAliasRe = regexp.MustCompile(`(?i)\b(?:FROM|JOIN)\s+\w+\s+(?:AS\s+)?(\w+)`)
+
+// scopeInnerAliases: die Aliase, die die Beteiligtenklausel einer Tabelle selbst vergibt.
+func scopeInnerAliases(st scopeTable) []string {
+	var out []string
+	for _, m := range scopeInnerAliasRe.FindAllStringSubmatch(st.sight(), -1) {
+		out = append(out, m[1])
+	}
+	return out
+}
+
+// scopeInnerAlias: vergibt die Beteiligtenklausel dieser Tabelle den Alias selbst?
+func scopeInnerAlias(st scopeTable, alias string) bool {
+	for _, a := range scopeInnerAliases(st) {
+		if strings.EqualFold(a, alias) {
+			return true
+		}
+	}
+	return false
 }
 
 // scopeForUserID: Einschraenkung fuer eine Benutzer-ID (Rolle aus der Datenbank). Ist die Rolle
