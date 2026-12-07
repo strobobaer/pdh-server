@@ -553,3 +553,27 @@ func TestCfdRunUnknownMsgNamesConsoleCmd(t *testing.T) {
 		t.Error(cfdRunUnknownMsg)
 	}
 }
+
+// Korrektur 1, W1: nach dem Ende eines Auftrags zeigt der Stand sofort die Wirklichkeit (kein Rest aus dem
+// Zwischenspeicher mitten im Auftrag).
+func TestCfdAPIStatusFreshAfterJobEnds(t *testing.T) {
+	c := newCfdAPI(t)
+	c.onUnit(c.key("2026.12.0", false, false), "2026.12.0", "", nil)
+	c.tunnel("2026.12.0", "2", 200)
+	c.start("2026.12.0", false)
+	for i := 0; i < 600; i++ {
+		if c.a.cfdStep(t.Context()) {
+			break
+		}
+		c.do("GET", "/v1/cloudflared/status", "") // füllt den Zwischenspeicher mitten im Auftrag
+		c.clk.add(time.Second)
+	}
+	if j, _ := c.a.cfdSnapshot(); j.Outcome != cfdOutOK {
+		t.Fatalf("Auftrag: %+v", j)
+	}
+	c.tunnel("2026.12.0", "4", 200) // inzwischen vier Verbindungen
+	_, m := c.do("GET", "/v1/cloudflared/status", "")
+	if tn, _ := m["tunnel"].(map[string]any); m["job"] != nil || tn["connections"] != float64(4) {
+		t.Fatalf("veralteter Stand nach dem Ende: %+v", m)
+	}
+}
