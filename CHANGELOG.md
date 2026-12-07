@@ -25,6 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 - Board und Terminal buchen nur die freie Zeit und sagen es; die Terminal-Meldungen dazu sind kürzer.
 - Der Fertigstellen-Assistent nennt die Person, deren Zeit sich überschneidet; eigene Minuten bei laufender Uhr an einem anderen Vorgang werden abgelehnt.
 - Schnittstelle `/api/v1/time`: Start beendet die laufende Zeit, derselbe Start noch einmal antwortet 200 mit Hinweis, ein zweiter Stopp 409, eine fremde oder ungültige Kennung 404, Ablehnungen 409 mit einem Satz.
+- Ein Stopp über die Schnittstelle mit unlesbarem Inhalt (auch mit Zeichen hinter den Angaben) wird mit 400 abgewiesen, die Zeit läuft dann weiter; ohne Inhalt stoppt er wie bisher sofort.
 - Fehlermeldungen beim Speichern von Zeiten sind Sätze statt „Speichern nicht möglich“ und erscheinen in der Statusleiste.
 
 ### Behoben
