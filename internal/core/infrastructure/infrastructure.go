@@ -298,6 +298,9 @@ type Handler struct {
 	// ParentAllowed: darf die Person unter diesem Element anlegen (leer = oberste Ebene)? status 0 = ja.
 	// Gesetzt von internal/web (dieselbe Regel wie auf der Seite „Infrastruktur“); ohne Prüfer wird abgelehnt.
 	ParentAllowed func(r *http.Request, parentID string) (status int, msg string)
+	// LockParent: nimmt die Schreibsperre für das Anlegen unter diesem Element und prüft unter der Sperre
+	// erneut (gesetzt von internal/web); release gibt sie wieder frei. Ohne Hook keine Sperre.
+	LockParent func(r *http.Request, parentID string) (release func(), status int, msg string)
 	// TreeFor: Baum für die anfragende Person (Anlagen im Bau, gesetzt von internal/web); ohne
 	// Hook unverändert.
 	TreeFor func(r *http.Request, tree []*Infrastructure) []*Infrastructure
@@ -347,6 +350,14 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	if parent == "" {
 		in.ParentID = nil
+	}
+	if h.LockParent != nil {
+		release, code, msg := h.LockParent(r, parent)
+		if code != 0 {
+			response.Error(w, code, msg)
+			return
+		}
+		defer release()
 	}
 	item, err := h.svc.Create(r.Context(), &in)
 	if err != nil {

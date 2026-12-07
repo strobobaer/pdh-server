@@ -71,7 +71,7 @@ func newCovApp(t *testing.T, e *b5Env) *covApp {
 		e.rb, cpSecret)
 	t.Cleanup(h.closeStreams)
 	infraH := infrastructure.NewHandler(infrastructure.NewService(infrastructure.NewRepository(pool)))
-	infraH.ParentAllowed, infraH.TreeFor = h.apiInfraParent, h.InfraAPITree // wie GuardAPI (api_guard.go)
+	infraH.ParentAllowed, infraH.LockParent, infraH.TreeFor = h.apiInfraParent, h.apiInfraLock, h.InfraAPITree // wie GuardAPI (api_guard.go)
 	r := chi.NewRouter()
 	r.Use(chimw.Recoverer, NonCanonicalUUIDPathMiddleware, h.PermissionGateMiddleware, h.ConstructionWriteGuard,
 		h.ConstructionForgetMiddleware, h.ArchivedWriteGuard)
