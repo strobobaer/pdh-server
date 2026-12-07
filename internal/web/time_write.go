@@ -125,7 +125,7 @@ func timeNote(lang string, res timecheck.Result) string {
 			} else if st.Skipped {
 				out = append(out, tr(lang, "Keine Zeit gebucht – die Zeit war schon anders gebucht."))
 			} else if st.Shortened {
-				out = append(out, tr(lang, "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.", st.Minutes))
+				out = append(out, bookedOnlyText(lang, st.Minutes))
 			}
 		case st.Stale && st.Skipped:
 			out = append(out, tr(lang, "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.",
@@ -139,7 +139,7 @@ func timeNote(lang string, res timecheck.Result) string {
 			if st.Skipped {
 				out = append(out, tr(lang, "Keine Zeit gebucht – die Zeit war schon anders gebucht."))
 			} else if st.Shortened {
-				out = append(out, tr(lang, "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.", st.Minutes))
+				out = append(out, bookedOnlyText(lang, st.Minutes))
 			}
 		}
 	}
@@ -149,7 +149,7 @@ func timeNote(lang string, res timecheck.Result) string {
 	case res.Skipped:
 		out = append(out, tr(lang, "Keine Zeit gebucht – die Zeit war schon anders gebucht."))
 	case res.Shortened:
-		out = append(out, tr(lang, "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.", res.Minutes))
+		out = append(out, bookedOnlyText(lang, res.Minutes))
 	}
 	return strings.Join(out, " ")
 }
@@ -271,4 +271,12 @@ func (h *Handler) timeTitles(ctx context.Context, res *timecheck.Result) {
 func (h *Handler) timeNoteFor(r *http.Request, res *timecheck.Result) string {
 	h.timeTitles(r.Context(), res)
 	return timeNote(h.requestLang(r), *res)
+}
+
+// bookedOnlyText: „Gebucht wurden nur n Minuten …“ – bei einer Minute in der Einzahl.
+func bookedOnlyText(lang string, minutes int) string {
+	if minutes == 1 {
+		return tr(lang, "Gebucht wurde nur 1 Minute – der Rest war schon gebucht.")
+	}
+	return tr(lang, "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.", minutes)
 }

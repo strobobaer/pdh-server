@@ -2584,6 +2584,7 @@ type TimeEntryView struct {
 	StartedStr   string
 	EndedStr     string
 	StartedISO   string
+	StartedMs    int64 // Beginn als Unix-Millisekunden (Live-Timer)
 	EndedISO     string
 	DurationStr  string
 	Running      bool
@@ -2666,6 +2667,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		RefTypeDot:   timeRefDot(e.RefType),
 		StartedStr:   startedLocal.Format("15:04 02.01."),
 		StartedISO:   startedLocal.Format("2006-01-02T15:04"),
+		StartedMs:    e.StartedAt.UnixMilli(),
 		Running:      e.EndedAt == nil,
 		InfraName:    e.InfraName,
 		InfraID:      derefStr(e.InfrastructureID),
@@ -4891,6 +4893,14 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	endedAt, err := parseDateTimeLocal(r.FormValue("ended_at"))
+	if err == nil && !endedAt.IsZero() && endedAt.Before(startedAt) {
+		// derselbe Satz und Status wie die Schnittstelle (eine Quelle: timecheck)
+		if verr := timecheck.Validate(startedAt, &endedAt); verr != nil {
+			code, msg := h.timeFail(r, verr)
+			http.Error(w, msg, code)
+			return
+		}
+	}
 	if err != nil || endedAt.IsZero() || !endedAt.After(startedAt) {
 		http.Error(w, "Endzeit ist ungültig", http.StatusBadRequest)
 		return

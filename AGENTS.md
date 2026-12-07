@@ -250,7 +250,7 @@ neue Version auf `main` und dem Testverbund geprüft ist.
    installieren“. Der Agent baut, zählt herunter, startet neu, prüft und
    setzt bei einem Fehler selbst zurück.
 4. Prüfen: `/health` meldet die neue Version und den Commit von `main`;
-   `ssh michael@10.10.0.202 'journalctl -u pdh --since "-15 min" --no-pager | grep -E " (ERR|FTL) "'`
+   `ssh michael@10.10.0.202 "journalctl -u pdh --since '-15 min' --no-pager | grep -E ' (ERR|FTL) |\"level\":\"(error|fatal|panic)\"'"`
    zeigt keine neuen Fehler.
 
 Zugang von hier: SSH als `michael` geht, `sudo -n` verlangt dort ein
@@ -316,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 07.12.2026, 0.82.117 auf main)
+### Offene Punkte (Stand 07.12.2026, 0.82.119 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -2440,7 +2440,18 @@ und 3 drückt bis auf Weiteres der Anwender.
       passt.
     Offen: Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher die Lesebefehle oben),
     Anwender-Antworten zu F1–F5.
-63. **Baum und Detail Paket 3a Verwaltung = 0.82.118** (Plan
+63. **0.82.118 Zeit 1 – Nacharbeit aus der Abnahme** (Branch `fix/zeit1-nacharbeit`, keine Migration, kein neues Recht;
+    Abnahme von 0.82.117 am Testverbund 07.12.2026 bestanden, Bericht im Scratchpad `abnahme117/bericht.md`):
+    Laufzeit-Anzeige auf /time rechnet aus `data-started` (Unix-Millisekunden) statt „NaN“, nie negativ; Fenster
+    Starten/Manuell/Bearbeiten der Seite /time passen auf kleine Bildschirme (`te-modal` in `pdh.css`, `100dvh`,
+    Knopfzeile bleibt sichtbar); „Ende vor Beginn“ meldet in der Oberfläche 409 „Das Ende liegt vor dem Beginn.“ wie
+    die Schnittstelle; „1 Minute“ in der Einzahl; Monatsdiagramme laden leise und melden echte Fehler („Diagramme
+    nicht geladen“); Handbuch: Board bucht die späteste freie Lücke ab 1 Minute. Prüfregel für das Server-Protokoll
+    findet jetzt auch das JSON-Format (`"level":"error"`). Schlussprüfung Claude und Codex grün. Offen: Browserprüfung
+    am Testverbund (Fenster bei 390 px, Laufzeit-Anzeige), 10.10.0.202 (Anwender, mit Sicherung). Bekannt: Ein Hinweis
+    steht nach dem Neuladen zweimal in „Letzte Meldungen“.
+
+64. **Baum und Detail Paket 3a Verwaltung = 0.82.119** (Plan
     `docs/superpowers/plans/2026-12-05-baum-detail-paket3-verwaltung.md`, Ledger
     `.superpowers/sdd/2026-12-05-baum-detail-paket3-verwaltung/`, Branch
     `feature/baum-detail-verwaltung`, Arbeitsordner `D:\pdh-verwaltung`; Migration 258

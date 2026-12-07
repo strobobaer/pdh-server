@@ -1060,3 +1060,7 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .ck-warns .ti{flex:none;color:var(--warn)}
 .ck-warns li.err .ti{color:var(--err)}
 .ck-none{color:var(--muted);font-size:var(--fs-sm)}
+/* Fenster der Seite Zeitbuchungen (Starten, Manuell, Bearbeiten): nie höher als der sichtbare Bereich, Inhalt rollt, Knopfzeile bleibt unten */
+.te-modal{overflow-y:auto;overscroll-behavior:contain}
+.te-modal-box{box-sizing:border-box;max-height:calc(100vh - 2 * var(--sp-6));max-height:calc(100dvh - 2 * var(--sp-6));overflow-y:auto}
+.te-modal-bar{position:sticky;bottom:calc(-1 * var(--sp-6));padding:var(--sp-2) 0 var(--sp-6);margin-bottom:calc(-1 * var(--sp-6));background:var(--bg2)}
