@@ -563,3 +563,50 @@ func TestTimeEditWebArchivedHistoryFitted(t *testing.T) {
 		t.Errorf("Dauer: %d", dur)
 	}
 }
+
+// F11: Nach dem Festschreiben der Buchung nie 500. Ein erneuter Start auf dieselbe laufende Zeit setzt die Tätigkeit
+// nach; scheitert das Setzen der Tätigkeit, kommt Erfolg mit dem Hinweis „Tätigkeit nicht gespeichert“.
+func TestTimeStartWebActivityAfterCommit(t *testing.T) {
+	w := newTWEnv(t)
+	u := w.person("twact")
+	act := w.id(`INSERT INTO cost_activities (number, name, created_by) VALUES ('F11', 'Nachsetzen', $1::uuid) RETURNING id::text`, u)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = w.pool.Exec(bg, `DELETE FROM time_entries WHERE user_id = $1::uuid`, u)
+		_, _ = w.pool.Exec(bg, `DELETE FROM cost_activities WHERE id = $1::uuid`, act)
+	})
+	ref := newRefUUID()
+	form := url.Values{"ref_type": {"ticket"}, "ref_id": {ref}}
+	if rec := w.req(u, "POST", "/time/start-web", form); rec.Code != http.StatusNoContent {
+		t.Fatalf("erster Start: %d %s", rec.Code, rec.Body.String())
+	}
+	form.Set("activity_id", act)
+	rec := w.req(u, "POST", "/time/start-web", form)
+	if rec.Code != http.StatusNoContent || notice(t, rec) != "Die Zeit läuft schon." {
+		t.Fatalf("zweiter Start mit Tätigkeit: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid AND ended_at IS NULL AND activity_id = $2::uuid`, u, act); n != 1 {
+		t.Errorf("Tätigkeit an der laufenden Zeit nicht nachgesetzt (%d)", n)
+	}
+
+	// Setzen der Tätigkeit scheitert nach dem Festschreiben: Erfolg mit Hinweis, Buchung bleibt
+	old := setTimeActivityAfter
+	setTimeActivityAfter = func(*Handler, context.Context, string, string) error { return errors.New("kaputt intern") }
+	t.Cleanup(func() { setTimeActivityAfter = old })
+	b := twBase()
+	man := url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "activity_id": {act},
+		"started_at": {b.Add(-5 * time.Hour).Format("2006-01-02T15:04")}, "ended_at": {b.Add(-4 * time.Hour).Format("2006-01-02T15:04")}}
+	rec = w.req(u, "POST", "/time/manual-web", man)
+	if rec.Code != http.StatusNoContent || !strings.Contains(notice(t, rec), "Tätigkeit nicht gespeichert") ||
+		strings.Contains(rec.Body.String()+notice(t, rec), "kaputt intern") {
+		t.Errorf("manuell, Tätigkeit scheitert: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+	if n := w.n(`time_entries WHERE user_id = $1::uuid AND ended_at IS NOT NULL AND ref_id = $2::uuid`, u, man.Get("ref_id")); n != 1 {
+		t.Errorf("manuelle Buchung fehlt (%d)", n)
+	}
+	rec = w.req(u, "POST", "/time/start-web", url.Values{"ref_type": {"ticket"}, "ref_id": {newRefUUID()}, "activity_id": {act}})
+	if rec.Code != http.StatusNoContent || !strings.Contains(notice(t, rec), "Tätigkeit nicht gespeichert") ||
+		!strings.Contains(notice(t, rec), "wurde beendet") {
+		t.Errorf("Start, Tätigkeit scheitert: %d %q %s", rec.Code, notice(t, rec), rec.Body.String())
+	}
+}

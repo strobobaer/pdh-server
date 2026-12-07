@@ -4796,10 +4796,9 @@ func (h *Handler) TimeStartWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, code)
 		return
 	}
-	if !res.Running && !h.timeAfterStart(w, r, e, in) { // läuft schon: auch die Tätigkeit bleibt
-		return
-	}
-	setNoticeHead(w, h.timeNoteFor(r, &res))
+	// Die Buchung ist festgeschrieben: ab hier nie 500. Läuft dieselbe Zeit schon, setzt eine mitgegebene
+	// Tätigkeit sie nach (ohne Tätigkeit bleibt die bisherige).
+	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, res.Running)))
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -4832,18 +4831,35 @@ func (h *Handler) timeTargetInput(w http.ResponseWriter, r *http.Request, in *ti
 	return true
 }
 
-// timeAfterStart setzt die Tätigkeit der neuen Buchung. Bei Zielen ohne Vorgang auch ohne Tätigkeit: die
-// Kostenstelle kommt dann von der Anlage.
-func (h *Handler) timeAfterStart(w http.ResponseWriter, r *http.Request, e *timetracking.TimeEntry, in *timetracking.CreateEntryInput) bool {
+// setTimeActivityAfter setzt die Tätigkeit nach dem Festschreiben (Tests stellen hier einen Fehler nach).
+var setTimeActivityAfter = func(h *Handler, ctx context.Context, id, activityID string) error {
+	return h.setTimeActivity(ctx, id, activityID)
+}
+
+// timeAfterStart setzt die Tätigkeit der Buchung. Bei Zielen ohne Vorgang auch ohne Tätigkeit: die Kostenstelle
+// kommt dann von der Anlage. Bei einer schon laufenden Zeit nur mit mitgegebener Tätigkeit. Die Buchung ist da schon
+// festgeschrieben: Scheitert das Setzen, kommt kein Fehler, sondern ein Hinweis (der Fehler steht im Protokoll).
+func (h *Handler) timeAfterStart(r *http.Request, e *timetracking.TimeEntry, in *timetracking.CreateEntryInput, running bool) string {
 	a := r.FormValue("activity_id")
-	if e == nil || (a == "" && in.TargetKind == "") {
-		return true
+	if e == nil || (a == "" && (in.TargetKind == "" || running)) {
+		return ""
 	}
-	if err := h.setTimeActivity(r.Context(), e.ID, a); err != nil {
-		http.Error(w, h.errText(r, err), http.StatusInternalServerError)
-		return false
+	if err := setTimeActivityAfter(h, r.Context(), e.ID, a); err != nil {
+		componentLog("zeit").Error().Err(err).Str("eintrag", e.ID).Msg("Tätigkeit nach dem Buchen nicht gespeichert")
+		return tr(h.requestLang(r), "Tätigkeit nicht gespeichert – die Zeit ist gebucht, bitte die Tätigkeit in der Buchung nachtragen.")
 	}
-	return true
+	return ""
+}
+
+// joinNotes hängt Hinweise mit Leerzeichen aneinander (leere fallen weg).
+func joinNotes(notes ...string) string {
+	out := make([]string, 0, len(notes))
+	for _, n := range notes {
+		if n = strings.TrimSpace(n); n != "" {
+			out = append(out, n)
+		}
+	}
+	return strings.Join(out, " ")
 }
 
 func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
@@ -4879,10 +4895,8 @@ func (h *Handler) TimeManualWeb(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, msg, code)
 		return
 	}
-	if !h.timeAfterStart(w, r, e, in) {
-		return
-	}
-	setNoticeHead(w, h.timeNoteFor(r, &res))
+	// festgeschrieben: ab hier nie 500 (Tätigkeit nicht gespeichert → Hinweis)
+	setNoticeHead(w, joinNotes(h.timeNoteFor(r, &res), h.timeAfterStart(r, e, in, false)))
 	w.WriteHeader(http.StatusNoContent)
 }
 
