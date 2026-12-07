@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -55,55 +56,6 @@ func TestKindIconsRenderedFollowRegister(t *testing.T) {
 	}
 }
 
-// Quelltext-Wächter (W3): feste Art-Symbole in Vorlagen und Go-Code nur an gelisteten Stellen.
-// Gesucht wird ein Art-Symbol zusammen mit dem Namen der Art in derselben Zeile.
-var kindLiteralAllowed = map[string]string{
-	"internal/web/icons.go":                      "Register: hier stehen die Vorgaben der Symbole",
-	"internal/web/nav.go":                        "Menü-Vorgabe; navIcon nimmt das Register, solange nav.<Schlüssel> nicht gesetzt ist",
-	"internal/web/partner_links.go":              "Ticketsystem eines Partners: externes System, keine Vorgangsart",
-	"internal/web/server_config.go":              "Einstellungsgruppe Störungen: Abschnitt der Server-Einstellungen, keine Art",
-	"internal/web/work_board.go":                 "Status „Rüsten“ (läuft) der Rüstzeit-Leiste, ein Zustand und keine Art",
-	"web/templates/fault_detail.gohtml":          "Taste „Beheben“ (Aktion, nicht Art)",
-	"web/templates/it.gohtml":                    "Taste „Wartung“ am IT-Asset: Zustand des Geräts, keine Wartungsart",
-	"web/templates/help.gohtml":                  "Handbuch-Text und Skizzen",
-	"web/templates/server_config.gohtml":         "Abschnitt „Zeitstrahl“ der Server-Einstellungen",
-	"web/templates/mcp_syncmap.gohtml":           "Warnsymbol, keine Art",
-	"web/templates/widgets/ha.gohtml":            "Wartungsmodus des Verbunds, keine Art",
-	"web/templates/widgets/sync_feedback.gohtml": "Glühbirne für Hinweis „Vorschlag“, keine Art",
-	"web/templates/widgets/sync_maps.gohtml":     "Glühbirne für Hinweis „Vorschlag“, keine Art",
-	"web/templates/asset_info.gohtml":            "Zeile der Infoseite: Anlagen-Zustand, Art kommt über kindIcon",
-	"web/templates/ticket_detail.gohtml":         "Warnhinweis Ursache, keine Art",
-}
-
-func TestNoFixedKindSymbolsInSources(t *testing.T) {
-	lit := regexp.MustCompile(`ti-(alert-triangle|ticket|list-check|tool|calendar-check|arrows-exchange-2|player-pause|bulb|timeline|briefcase|checkbox)\b`)
-	art := regexp.MustCompile(`Störung|Ticket|Aufgabe|Wartung|Rüst|Stillstand|KVP|Projekt|Vorschlag|Idee`)
-	root := ".." + string(filepath.Separator) + ".."
-	var dirs = []string{"internal/web", "web/templates"}
-	for _, d := range dirs {
-		_ = filepath.Walk(filepath.Join(root, d), func(p string, fi os.FileInfo, err error) error {
-			if err != nil || fi.IsDir() {
-				return nil
-			}
-			if !strings.HasSuffix(p, ".go") && !strings.HasSuffix(p, ".gohtml") || strings.HasSuffix(p, "_test.go") {
-				return nil
-			}
-			rel, _ := filepath.Rel(root, p)
-			rel = filepath.ToSlash(rel)
-			if _, ok := kindLiteralAllowed[rel]; ok {
-				return nil
-			}
-			b, _ := os.ReadFile(p)
-			for i, line := range strings.Split(string(b), "\n") {
-				if lit.MatchString(line) && art.MatchString(line) && !strings.Contains(line, "kindIcon") {
-					t.Errorf("%s:%d: festes Art-Symbol – recordIcon/kindIcon verwenden oder in kindLiteralAllowed begründen: %s", rel, i+1, strings.TrimSpace(line)[:min(120, len(strings.TrimSpace(line)))])
-				}
-			}
-			return nil
-		})
-	}
-}
-
 // Ein ausdrücklich gesetztes nav.<Schlüssel> gewinnt gegen das Register; ohne Eintrag folgt das Menü der Art.
 func TestNavIconOverrideWins(t *testing.T) {
 	probeKindIcons(t)
@@ -115,5 +67,96 @@ func TestNavIconOverrideWins(t *testing.T) {
 	iconMu.Unlock()
 	if got := navIcon("tickets"); got != "ti-probe-nav" {
 		t.Errorf("gesetztes nav.tickets verloren: %q", got)
+	}
+}
+
+// kindSymbolLiteral: Vorgabesymbole der Vorgangsarten (und frühere Varianten), die in Quelltext
+// nur noch stehen dürfen, wo sie etwas anderes bedeuten (Warnung, Taste, Zustand, Register).
+var kindSymbolLiteral = regexp.MustCompile(`ti-(alert-triangle|ticket|list-check|tool|calendar-check|arrows-exchange-2|player-pause|bulb|timeline|briefcase|checkbox)\b`)
+
+type kindException struct {
+	File, Snippet, Why string
+	Count              int
+}
+
+// loadKindExceptions liest testdata/kind_symbol_exceptions.txt: je Fundstelle eine Zeile
+// „Datei|Anzahl|Ausschnitt ab dem Symbol|Begründung“.
+func loadKindExceptions(t *testing.T) []kindException {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "kind_symbol_exceptions.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []kindException
+	for i, line := range strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n") {
+		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		p := strings.SplitN(line, "|", 4)
+		if len(p) != 4 || strings.TrimSpace(p[3]) == "" {
+			t.Fatalf("kind_symbol_exceptions.txt:%d: Datei|Anzahl|Ausschnitt|Begründung erwartet", i+1)
+		}
+		n, err := strconv.Atoi(p[1])
+		if err != nil || n < 1 {
+			t.Fatalf("kind_symbol_exceptions.txt:%d: Anzahl ungültig", i+1)
+		}
+		out = append(out, kindException{File: p[0], Count: n, Snippet: p[2], Why: p[3]})
+	}
+	return out
+}
+
+// TestNoFixedKindSymbolsInSources (W2): jede Fundstelle eines Vorgabesymbols einer Vorgangsart in
+// Vorlagen, Go-Dateien und Skripten ist umgestellt (recordIcon/kindIcon) oder steht mit Begründung
+// in testdata/kind_symbol_exceptions.txt – je Fundstelle, nicht je Datei. Eine Ausnahme ohne Fundstelle
+// (oder mit anderer Anzahl) lässt den Test fehlschlagen.
+func TestNoFixedKindSymbolsInSources(t *testing.T) {
+	exc := loadKindExceptions(t)
+	root := filepath.Join("..", "..")
+	used := make([]int, len(exc))
+	for _, d := range []string{"internal", "web/templates", "web/static/ui", "web/static"} {
+		_ = filepath.Walk(filepath.Join(root, filepath.FromSlash(d)), func(p string, fi os.FileInfo, err error) error {
+			if err != nil {
+				return nil
+			}
+			rel, _ := filepath.Rel(root, p)
+			rel = filepath.ToSlash(rel)
+			if fi.IsDir() {
+				if strings.HasPrefix(rel, "web/static/vendor") || strings.HasSuffix(rel, "/testdata") {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			ext := filepath.Ext(p)
+			if ext != ".go" && ext != ".gohtml" && ext != ".js" || strings.HasSuffix(p, "_test.go") {
+				return nil
+			}
+			if d == "web/static" && strings.Contains(rel, "/ui/") {
+				return nil // schon über web/static/ui gelesen
+			}
+			b, _ := os.ReadFile(p)
+			src := strings.ReplaceAll(string(b), "\r", "")
+			for _, m := range kindSymbolLiteral.FindAllStringIndex(src, -1) {
+				rest := src[m[0]:]
+				best := -1 // die längste passende Ausnahme gilt
+				for i, e := range exc {
+					if e.File == rel && strings.HasPrefix(rest, e.Snippet) && (best < 0 || len(e.Snippet) > len(exc[best].Snippet)) {
+						best = i
+					}
+				}
+				if best >= 0 {
+					used[best]++
+				} else {
+					line := strings.Count(src[:m[0]], "\n") + 1
+					end := min(len(rest), 60)
+					t.Errorf("%s:%d: festes Art-Symbol %q – recordIcon/kindIcon verwenden oder in testdata/kind_symbol_exceptions.txt begründen", rel, line, strings.SplitN(rest[:end], "\n", 2)[0])
+				}
+			}
+			return nil
+		})
+	}
+	for i, e := range exc {
+		if used[i] != e.Count {
+			t.Errorf("Ausnahme %s|%q: %d Fundstelle(n), erwartet %d (tote oder veraltete Ausnahme)", e.File, e.Snippet, used[i], e.Count)
+		}
 	}
 }
