@@ -521,6 +521,7 @@ func TestAttendanceLockOrder(t *testing.T) {
 		wid := z.e.id(`SELECT id::text FROM work_sessions WHERE user_id = $1::uuid AND ended_at IS NULL`, z.anna)
 		hold, err := z.e.pool.Begin(ctx)
 		z.e.must(err)
+		defer hold.Rollback(ctx) //nolint:errcheck // ein Abbruch lässt keine Sperre stehen (nach Commit wirkungslos)
 		if _, err := hold.Exec(ctx, `SELECT 1 FROM work_sessions WHERE id = $1::uuid FOR UPDATE`, wid); err != nil {
 			t.Fatal(err)
 		}

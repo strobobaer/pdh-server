@@ -59,6 +59,7 @@ func TestRecmoveLocksPeople(t *testing.T) {
 		// zweite Transaktion: hält die Sperre der Person und bucht dabei eine Zeit mit der alten Kennung
 		hold, err := pool.Begin(ctx)
 		must(t, err)
+		defer hold.Rollback(ctx) //nolint:errcheck // ein Abbruch lässt keine Sperre stehen (nach Commit wirkungslos)
 		must(t, timecheck.Lock(ctx, hold, held))
 		_, err = hold.Exec(ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, started_at, ended_at, duration_min)
 			VALUES ($1::uuid, 'fault', $2::uuid, $3::timestamptz, $3::timestamptz + interval '30 minutes', 30)`, held, fid, day.Add(10*time.Hour))

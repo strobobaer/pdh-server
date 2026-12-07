@@ -281,6 +281,7 @@ func (z *zeitEnv) lockOrderRound(t *testing.T, i int, ref string, a func() *http
 		VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', $2::uuid, 'Uhr', now() - interval '20 minutes') RETURNING id::text`, z.anna, ref)
 	hold, err := z.e.pool.Begin(ctx)
 	z.e.must(err)
+	defer hold.Rollback(ctx) //nolint:errcheck // ein Abbruch lässt keine Sperre stehen (nach Commit wirkungslos)
 	if _, err := hold.Exec(ctx, `SELECT 1 FROM time_entries WHERE id = $1::uuid FOR UPDATE`, runID); err != nil {
 		t.Fatal(err)
 	}
