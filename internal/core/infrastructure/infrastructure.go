@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
@@ -106,8 +107,17 @@ func scanItem(row interface{ Scan(...interface{}) error }) (*Infrastructure, err
 	return i, err
 }
 
+// Querier: Pool oder Transaktion (CreateTx).
+type Querier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 func (r *Repository) Create(ctx context.Context, i *Infrastructure) error {
-	return r.db.QueryRow(ctx,
+	return createWith(ctx, r.db, i)
+}
+
+func createWith(ctx context.Context, q Querier, i *Infrastructure) error {
+	return q.QueryRow(ctx,
 		`INSERT INTO infrastructure
 		 (id, parent_id, name, type, description, location, serial_no, manufacturer, manufacturer_id, model, cost_center_id, installed_at)
 		 VALUES (pdh_uuid_v7(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
@@ -252,6 +262,15 @@ func (s *Service) Create(ctx context.Context, in *CreateInput) (*Infrastructure,
 		SerialNo: in.SerialNo, Manufacturer: in.Manufacturer, ManufacturerID: in.ManufacturerID,
 		Model: in.Model, CostCenterID: in.CostCenterID, InstalledAt: in.InstalledAt}
 	return i, s.repo.Create(ctx, i)
+}
+
+// CreateTx: wie Create, aber in der Transaktion des Aufrufers (Anlegen als Anlage im Bau, web).
+func (s *Service) CreateTx(ctx context.Context, q Querier, in *CreateInput) (*Infrastructure, error) {
+	i := &Infrastructure{ParentID: in.ParentID, Name: in.Name, Type: in.Type,
+		Description: in.Description, Location: in.Location,
+		SerialNo: in.SerialNo, Manufacturer: in.Manufacturer, ManufacturerID: in.ManufacturerID,
+		Model: in.Model, CostCenterID: in.CostCenterID, InstalledAt: in.InstalledAt}
+	return i, createWith(ctx, q, i)
 }
 func (s *Service) GetByID(ctx context.Context, id string) (*Infrastructure, error) {
 	return s.repo.GetByID(ctx, id)

@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -554,6 +555,8 @@ func NewHandler(
 		importPoll:  scheduler.NewIntervalManager(),
 	}
 	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	// Projektmodus schalten: bis zur Freigabe (B2) nur mit PDH_CONSTRUCTION_PREVIEW=1 (Prüfung am Testverbund)
+	h.constructionSwitch = os.Getenv("PDH_CONSTRUCTION_PREVIEW") == "1"
 	h.mirrorActiveURL = func(r *http.Request) string { return mirrorActiveLink(r, h.mirrorPeerState(r.Context())) }
 	if tt != nil { // archivierte Vorgänge nehmen keine neuen Zeitbuchungen an (archive_guard.go)
 		tt.SetRecordGuard(h.recordWritable)
@@ -785,6 +788,10 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/infrastructure/bulk", h.InfraBulkWeb)
 	r.Post("/infrastructure/{id}/copy", h.InfraCopyWeb)
 	r.Post("/infrastructure/{id}/move", h.InfraMoveWeb) // per Ziehen umhängen (tree_move.go)
+	// Projektmodus schalten (construction_switch.go): ohne PDH_CONSTRUCTION_PREVIEW=1 alle drei 404
+	r.Get("/infrastructure/{id}/construction/preview", h.InfraConstructionPreviewWeb)
+	r.Post("/infrastructure/{id}/construction", h.InfraConstructionOnWeb)
+	r.Post("/infrastructure/{id}/construction/off", h.InfraConstructionOffWeb)
 	// Easy-Mode-Meldetexte: Katalog und Zuordnung je Anlage (easy_texts.go)
 	r.Post("/infrastructure/easy-texts", h.EasyTextCreateWeb)
 	r.Post("/infrastructure/easy-texts/{tid}", h.EasyTextUpdateWeb)

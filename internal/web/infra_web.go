@@ -37,6 +37,14 @@ type InfraPageData struct {
 	DowntimeView    bool                // Katalog der Stillstandsgründe sichtbar (downtime.view)
 	DowntimeEdit    bool
 	DowntimeAdmin   bool
+	// Haken „als Anlage im Bau anlegen“ (construction_switch.go; nur mit Schalter und Sonderrecht)
+	ConstructionCreate constructionCreateView
+}
+
+// constructionCreateView: Haken beim Anlegen (Vorlage „construction-create“).
+type constructionCreateView struct {
+	Show     bool
+	Projects []constructionProjectOption
 }
 
 type InfraNodeView struct {
@@ -212,6 +220,7 @@ func (h *Handler) Infrastructure(w http.ResponseWriter, r *http.Request) {
 		data.DowntimeAdmin = h.setupCan(r, permDowntimeAdmin, "")
 		data.DowntimeCatalog = h.downtimeCatalog(ctx)
 	}
+	data.ConstructionCreate.Show, data.ConstructionCreate.Projects = h.constructionCreateOptions(r)
 	h.render(w, "infrastructure", data)
 }
 
@@ -305,6 +314,24 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 		infraRedirect(w, r, back, "", err)
 		return
 	}
+	// Haken „als Anlage im Bau anlegen“ (Projektmodus, construction_switch.go): Sonderrecht am
+	// übergeordneten Element (oberste Ebene: überall) und Sicht auf das Projekt; ohne Schalter zählt er nicht
+	construction, projectID, status, msg := h.constructionCreateArg(r, parentID)
+	if status == http.StatusForbidden {
+		http.Error(w, msg, status)
+		return
+	} else if status != 0 {
+		infraRedirect(w, r, back, "", errors.New(msg))
+		return
+	}
+	if construction {
+		if h.Mirror().On {
+			h.mirrorRefuse(w, r)
+			return
+		}
+		h.infraCreateConstruction(w, r, in, projectID, t.Label, back)
+		return
+	}
 	node, err := h.infra.Create(ctx, in)
 	if err != nil {
 		componentLog("infrastruktur").Error().Err(err).Msg("anlegen")
@@ -314,6 +341,40 @@ func (h *Handler) InfraCreate(w http.ResponseWriter, r *http.Request) {
 	h.addHistory(ctx, "infrastructure", node.ID, "create", "", "", name, t.Label+" angelegt", getUser(r).ID)
 	infraRedirect(w, r, "/infrastructure/"+node.ID+"?tab=master",
 		t.Label+" „"+name+"“ angelegt – jetzt die weiteren Stammdaten ergänzen und speichern.", nil)
+}
+
+// infraCreateConstruction: Anlage anlegen und in derselben Transaktion als Anlage im Bau
+// kennzeichnen (setConstruction); danach gilt der Stand der Anlagen im Bau als verworfen.
+func (h *Handler) infraCreateConstruction(w http.ResponseWriter, r *http.Request, in *infrastructure.CreateInput, projectID, typeLabel, back string) {
+	ctx := r.Context()
+	uid := getUser(r).ID
+	tx, err := h.db.Begin(ctx)
+	if err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	node, err := h.infra.CreateTx(ctx, tx, in)
+	if err != nil {
+		componentLog("infrastruktur").Error().Err(err).Msg("anlegen im bau")
+		infraRedirect(w, r, back, "", database.Refused(err))
+		return
+	}
+	if err := historyTx(ctx, tx, "infrastructure", node.ID, "create", "", "", in.Name, typeLabel+" angelegt", uid); err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	if err := h.setConstruction(ctx, tx, node.ID, projectID, uid, nil); err != nil {
+		infraRedirect(w, r, back, "", constructionUserErr(err))
+		return
+	}
+	if err := tx.Commit(ctx); err != nil {
+		infraRedirect(w, r, back, "", err)
+		return
+	}
+	h.forgetConstruction()
+	infraRedirect(w, r, "/infrastructure/"+node.ID+"?tab=master",
+		typeLabel+" „"+in.Name+"“ als Anlage im Bau angelegt – jetzt die weiteren Stammdaten ergänzen und speichern.", nil)
 }
 
 type InfraDetailData struct {
@@ -365,6 +426,7 @@ type InfraDetailData struct {
 	ChamberNOK       int                 // davon NOK
 	ChamberParts     []chamberPartOption // Vorschlagsliste „Typ (Ersatzteil)“
 	ESPPDHTab        bool                // Reiter „ESPPDH“: Gerät hier und Recht dafür (infra_esppdh.go)
+	ConstructionCard constructionCard    // Karte „Projektmodus“ im Reiter Stammdaten (construction_switch.go)
 	CompanyTab       bool                // Reiter „Firma“: oberster Knoten (company_web.go)
 }
 
@@ -409,6 +471,7 @@ func (h *Handler) InfraDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	data.HMI.Kiosk = h.kioskPerm(r, permHMIKiosk, id) // Reiter „HMI“ und Knöpfe: Recht für diese Anlage
 	data.ESPPDHTab = h.infraESPPDHTab(r, id)
+	data.ConstructionCard = h.constructionCardFor(r, id)
 	data.CompanyTab = companyTabFor(data.Node.ParentID, h.canViewInfra(r))
 	data.Today = time.Now().Format("2006-01-02")
 	data.EasyTexts = h.infraEasyTexts(ctx, id)

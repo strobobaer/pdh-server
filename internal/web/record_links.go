@@ -207,7 +207,7 @@ var historyFieldLabels = map[string]string{
 	"mail_notifications": "Mail-Benachrichtigungen", "certificate": "Zertifikat",
 	"archived_at": "Archiviert am", "status": "Status (System)", "category": "Kategorie", "broker": "Vermittler",
 	"push": "Benachrichtigung", "reason_id": "Grund", "started_at": "Beginn", "ended_at": "Ende", "note": "Notiz",
-	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar", "members": "Mitglieder",
+	"kind": "Art", "fault_id": "Störmeldung", "comment": "Kommentar", "members": "Mitglieder", "construction": "Projektmodus",
 }
 
 // historyFieldLabel: Beschriftung eines Felds (auch „external_<Rolle>“ der externen Stellen).

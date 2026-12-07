@@ -219,6 +219,7 @@
       <button class="btn btn-primary" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>
     </div>
   </form>
+  {{template "construction-card" .ConstructionCard}}
   {{template "setup-infra-max" (dict "T" .SetupTab "ID" $n.ID)}}
 </div>
 {{end}}

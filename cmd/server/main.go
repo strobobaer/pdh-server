@@ -462,6 +462,9 @@ func main() {
 	r.Use(webHandler.PermissionGateMiddleware)
 	// Anlagen im Bau: nur Projektmitglieder hängen etwas an sie (Web und /api/v1, construction_guard.go)
 	r.Use(webHandler.ConstructionWriteGuard)
+	// Anlagen im Bau: nach schreibenden Aufrufen an Anlagen, Projekten, Gruppen und Benutzern gilt der
+	// Stand dieses Servers als verworfen (construction_switch.go) – die Sicht stimmt sofort
+	r.Use(webHandler.ConstructionForgetMiddleware)
 	// Archivierte Vorgänge sind schreibgeschützt (Web und /api/v1, archive_guard.go)
 	r.Use(webHandler.ArchivedWriteGuard)
 	r.Use(webHandler.ChangeTrackingMiddleware)
