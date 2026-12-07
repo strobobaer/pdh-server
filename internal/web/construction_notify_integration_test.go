@@ -225,7 +225,9 @@ func TestConstructionNotifyObligationsOnce(t *testing.T) {
 			free, "CO"+e.sfx+string(rune('A'+i)), m, marked)
 		ids = append(ids, id)
 	}
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE id = ANY($1::uuid[])`, ids) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE id = ANY($1::uuid[])`, ids)
+	})
 	loads := 0
 	clock := time.Now()
 	h.construction = &constructionCache{
