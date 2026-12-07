@@ -78,7 +78,7 @@ Nachgelesen am 07.12.2026 (Quellen am Ende):
 |---|---|---|
 | **Paket von GitHub** (Normalfall, Skript des PDH, `pdh-ha-join.sh --voll`) | `dpkg-query -W cloudflared` liefert eine Version, keine Paketquelle für cloudflared in apt | `.deb`, wie unten beschrieben |
 | **Programmdatei unter `/usr/local/bin`** (Rückfallweg des Skripts ohne dpkg/rpm) | kein Paket, `/usr/local/bin/cloudflared` ist eine echte Datei | **Festlegung von Claude: unterstützt.** Gleicher Ablauf mit der Datei `cloudflared-linux-<arch>` (eigene Prüfsumme). Der Agent darf `/usr/local/bin` beschreiben (`ReadWritePaths`): neue Datei daneben ablegen, `chmod 0755`, umbenennen (ein Schritt); die alte wird zur Rückfalldatei. Kostet wenig Code, dieselben Prüfungen. |
-| **Paketquelle von Cloudflare** (`pkg.cloudflare.com` eingetragen – so auf 10.10.0.202) | `apt-cache policy cloudflared` nennt eine Quelle | **Siehe Frage 4.** Empfehlung (Weg B): derselbe Ablauf mit dem `.deb` von GitHub wie im Normalfall. Die Paketquelle bleibt; spielt das Betriebssystem-Update dieselbe oder eine neuere Version ein, ist das kein Schaden. Nach einem **Rückfall** hält der Agent das Paket fest (`apt-mark hold cloudflared`), damit das Betriebssystem-Update die gescheiterte Version nicht wieder einspielt (das Skript `pdh-os-update` zählt festgehaltene Pakete seit 0.82.60 getrennt und lässt sie aus); vor **jedem** eigenen Einspielen gibt er es in derselben Einheit wieder frei (`apt-mark unhold cloudflared`, sonst verweigert `dpkg -i` das festgehaltene Paket) und hält es nur nach einem Rückfall erneut fest. Der Vermerk „gescheitert“ des PDH ist davon getrennt – hebt jemand das Festhalten von Hand auf, bleibt die Version in der Karte gescheitert. Weg A wäre: nur Anzeige und „Tunnel neu starten“. |
+| **Paketquelle von Cloudflare** (`pkg.cloudflare.com` eingetragen – so auf 10.10.0.202) | `apt-cache policy cloudflared` nennt eine Quelle | **Entschieden (Anwender 07.12.2026): Weg B** – derselbe Ablauf mit dem `.deb` von GitHub wie im Normalfall. Die Paketquelle bleibt; spielt das Betriebssystem-Update dieselbe oder eine neuere Version ein, ist das kein Schaden. Nach einem **Rückfall** hält der Agent das Paket fest (`apt-mark hold cloudflared`), damit das Betriebssystem-Update die gescheiterte Version nicht wieder einspielt (das Skript `pdh-os-update` zählt festgehaltene Pakete seit 0.82.60 getrennt und lässt sie aus); vor **jedem** eigenen Einspielen gibt er es in derselben Einheit wieder frei (`apt-mark unhold cloudflared`, sonst verweigert `dpkg -i` das festgehaltene Paket) und hält es nur nach einem Rückfall erneut fest. Der Vermerk „gescheitert“ des PDH ist davon getrennt – hebt jemand das Festhalten von Hand auf, bleibt die Version in der Karte gescheitert. |
 | `.rpm`, nicht gefunden | – | „nicht unterstützt“ bzw. „cloudflared ist nicht installiert – Einrichtung siehe Anleitung unten“ |
 
 Die installierte Version liest der Agent mit `cloudflared --version` (Programm aus der Dienstdatei bzw. `/usr/bin/cloudflared`). Das prüft zugleich, dass das Programm startet. Die Ausgabe lautet `cloudflared version 2026.12.0 (built …)` (an den Servern gelesen); der Agent sucht die erste Zeichenfolge im Versionsmuster.
@@ -237,31 +237,33 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 
 ## Schnitt in Teilpakete
 
-1. **Teil 1 – Einzelserver:** Agent (installierte und laufende Version lesen, GitHub prüfen, Auftrag mit Herunterladen, Prüfen, Einspielen, Neustart, Prüfung, Rückfall, Zurück, Wiederaufnahme), Karte mit Knopf und Rückfrage, „Tunnel neu starten“, Rechte, Handbuch. Im Verbund nur Anzeige und Hinweis. Nützt auf 10.10.0.202 nur mit Weg B aus Frage 4 (sonst dort nur Anzeige und „Tunnel neu starten“).
+1. **Teil 1 – Einzelserver:** Agent (installierte und laufende Version lesen, GitHub prüfen, Auftrag mit Herunterladen, Prüfen, Einspielen, Neustart, Prüfung, Rückfall, Zurück, Wiederaufnahme), Karte mit Knopf und Rückfrage, „Tunnel neu starten“, Rechte, Handbuch. Im Verbund nur Anzeige und Hinweis. Auf 10.10.0.202 arbeitet er nach Weg B (Antwort 4).
 2. **Teil 2 – Automatik:** Schalter, tägliche Prüfung, Karenz, Wartungsfenster, gescheiterte Versionen, Meldungen, Altershinweis.
 3. **Teil 3 – Verbund:** aktiv zuerst, Freigabe über die Datenbank, Spiegel zieht nach, Sperren gegen Rollentausch/Verbund-Update/Wartung, Anzeige des anderen Servers über pdh-ha.
 
 **Bis zur Vorstellung am 12.12.2026 realistisch:** Teil 1 samt Schlussprüfung und Testverbund. Teil 2 nur, wenn Teil 1 bis Mittwoch gemergt ist. Teil 3 danach.
 
-## Festlegungen von Claude (bitte prüfen)
+## Festlegungen von Claude (vom Anwender am 07.12.2026 mit „passt“ bestätigt)
 
 - Karte im Reiter „Cloudflare-Tunnel“, tägliche Prüfung; Recht `system.cloudflare` überall plus Zugang zu den Server-Einstellungen; kein neues Recht, keine Migration.
 - Weg 2 (`.deb` von GitHub, Rückfall, Prüfung); kein neues Hilfsskript, feste Befehle über `systemd-run`.
 - Prüfsummen von GitHub (`digest`) und aus dem Text der Veröffentlichung; ohne beide kein Einspielen.
 - `systemctl try-restart` statt `restart`/`start` – startet nie einen gestoppten Tunnel.
-- Programmdatei unter `/usr/local/bin` wird unterstützt; `.rpm` nur Anzeige; Paketquelle von Cloudflare siehe Frage 4.
+- Programmdatei unter `/usr/local/bin` wird unterstützt; `.rpm` nur Anzeige; Paketquelle von Cloudflare: Weg B (Antwort 4).
 - Die Karte zeigt auch die laufende Version und bietet „Tunnel neu starten“, wenn sie von der installierten abweicht.
 - Knopf „Zurück zur vorigen Version“; zurückgenommene Version gilt als gescheitert.
 - Knopf ohne Karenz (mit Hinweis); Automatik mit 72 h.
-- Im Verbund aktiver Server zuerst (Frage 3), Spiegel nimmt nur freigegebene Versionen.
+- Im Verbund aktiver Server zuerst (Antwort 3), Spiegel nimmt nur freigegebene Versionen.
 - Altershinweis ab 10 bzw. 12 Monaten, ohne Mail.
 
-## Offene Fragen an den Anwender
+## Antworten des Anwenders (07.12.2026, „passt“ zu allen vier Empfehlungen)
 
-1. **Vorgabe des Schalters „automatisch aktuell halten“: aus oder an?** Empfehlung: **aus**. Mit „an“ würde nach dem Update auf jedem Server mit eingestelltem Wartungsfenster nachts der Zugang von außen kurz unterbrochen, ohne dass es jemand eingeschaltet hat. Die Karte warnt, wenn die Version alt wird.
-2. **Was soll die Automatik tun, wenn kein Wartungsfenster eingestellt ist (ab Werk „aus“)?** Empfehlung: **nichts einspielen, nur in der Karte darauf hinweisen**. Eine eigene Uhrzeit nur für cloudflared wäre ein zweites Fenster neben dem vorhandenen.
-3. **Reihenfolge im Verbund: erst der aktive Server, dann der Spiegel?** Empfehlung: **ja, aktiv zuerst** (Begründung oben: nur dort lässt sich die neue Version echt prüfen; der Spiegel bekommt nur eine geprüfte Version). Vorgeschlagen war ursprünglich „Spiegel zuerst“.
-4. **Auf 10.10.0.202 kommt cloudflared aus der Paketquelle von Cloudflare und wird heute schon mit dem Betriebssystem-Update gehoben (ohne Neustart des Tunnels, ohne Prüfung, ohne Rückfall). Was soll die neue Funktion dort tun?** Weg A: nur anzeigen und „Tunnel neu starten“ anbieten. Weg B: Knopf und Automatik arbeiten dort genauso wie überall (Datei von GitHub, Prüfung, Rückfall); nach einem Rückfall hält das PDH das Paket fest, bis eine neuere Version klappt. Empfehlung: **B** – sonst täte die Funktion auf dem einzigen Server mit echtem Tunnel nichts, und ein Update über das Betriebssystem bliebe ungeprüft.
+1. **Schalter „automatisch aktuell halten“: Vorgabe aus.** Die Karte warnt, wenn die Version alt wird.
+2. **Ohne eingestelltes Wartungsfenster spielt die Automatik nichts ein**; die Karte weist darauf hin. Kein eigenes Fenster für cloudflared.
+3. **Im Verbund erst der aktive Server, dann der Spiegel** (nur dort lässt sich die neue Version echt prüfen; der Spiegel bekommt nur eine geprüfte Version).
+4. **Paketquelle von Cloudflare (10.10.0.202): Weg B.** Knopf und Automatik arbeiten dort wie überall (Datei von GitHub, Prüfung, Rückfall); nach einem Rückfall hält das PDH das Paket fest (`apt-mark hold`), bis eine neuere Version klappt; vor jedem eigenen Einspielen gibt es das Paket wieder frei.
+
+Damit ist der Entwurf bestätigt. Gebaut wird in drei Teilen (siehe „Schnitt in Teilpakete“), zuerst Teil 1.
 
 ## Nicht geklärt / Annahmen
 
