@@ -10,6 +10,20 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.116] – 2026-12-07
+
+### Geändert
+- Störung, Ticket, Stillstand und Rüsten am Anlagenterminal laufen als Assistent auf einem Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen; mit „Zurück“ gehst du einen Schritt zurück und deine Eingaben bleiben.
+- Beim Wechsel der Karte lädt das Terminal die Seite nicht mehr neu, deine Eingaben bleiben stehen.
+- 20 Sekunden vor der Rückkehr zur Startseite fragt das Terminal „Noch da?“.
+- Rüstzeit nachtragen geht im Assistenten mit fester Auswahl für Beginn und Dauer; die alte Seite nimmt nur noch Werte aus diesen Listen an.
+- Den Fotoschritt bietet der Assistent nur an Geräten mit Kamera an (Handy, Tablet, Terminal mit Kamera); an einem PC oder Terminal ohne Kamera kannst du am Terminal keine Fotos mehr anhängen, vorher gab es dort immer eine Dateiauswahl. Ein fest montiertes Terminal mit Kamera bekommt den Fotoschritt nur, wenn es das PDH über https aufruft.
+
+### Behoben
+- Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
+- „Nochmal“ nach einer Netzstörung meldet nichts doppelt; solange „Keine Verbindung“ dasteht, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zur Startseite zurück.
+- Fotos in einem Format, das das Terminal nicht verarbeiten kann, gehen nicht mehr still verloren: Der Assistent nimmt sie nicht an und sagt es.
+
 ## [0.82.115] – 2026-12-06
 
 ### Neu
