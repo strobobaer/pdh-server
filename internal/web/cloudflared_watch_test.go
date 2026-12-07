@@ -408,14 +408,21 @@ function run(opts) {
   await poll('warn', { v: { locked: false, active: false, cfd_warn: 'Tunnel gestört: X' } });
   await poll('busy', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['busy'] });
   await poll('error', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'] });
-  await poll('fremdErfolg', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, text: 'Gespeichert' }); // ok-Zustand: ersetzt
+  { // frische Erfolgsmeldung bleibt beim ersten Abruf, beim zweiten (gleicher Text) wird sie ersetzt
+    const r = run({ v: {}, text: 'Gespeichert' });
+    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+    const erst = r.calls.length;
+    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+    out.fremdErfolg = { calls: r.calls, erst };
+  }
   await poll('fremdFehler', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'], text: 'Fehler' });
   { // fremde Warnung bleibt; ist sie weg (ok), erscheint die Warnung beim nächsten Takt
     const r = run({ v: {}, footer: ['warn'], text: 'Etwas anderes' });
     await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
     const vorher = r.calls.length;
     r.footer._c.clear(); r.footer._c.add('ok');
-    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' }); // Text ist jetzt ok, aber neu: bleibt
+    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' }); // beim nächsten Abruf ersetzt
     out.wieder = { calls: r.calls, vorher };
   }
   await poll('fremdWarn', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['warn'], text: 'Etwas anderes' });
@@ -494,8 +501,13 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 	if r := get("eigen"); len(r.Calls) != 2 {
 		t.Errorf("eigener Text nicht erneuert: %+v", r.Calls)
 	}
-	if r := get("fremdErfolg"); len(r.Calls) != 1 || r.Calls[0][0] != "warn" {
-		t.Errorf("fremder Erfolgstext nicht ersetzt: %+v", r.Calls)
+	var fe struct {
+		Calls [][]any `json:"calls"`
+		Erst  int     `json:"erst"`
+	}
+	_ = json.Unmarshal(out["fremdErfolg"], &fe)
+	if fe.Erst != 0 || len(fe.Calls) != 1 || fe.Calls[0][0] != "warn" {
+		t.Errorf("Erfolgstext: erster Abruf lässt stehen, zweiter ersetzt: %+v", fe)
 	}
 	var wd struct {
 		Calls  [][]any `json:"calls"`

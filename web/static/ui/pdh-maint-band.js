@@ -13,7 +13,7 @@
     stop: pdhT("Abbrechen"), stopQ: pdhT("Update abbrechen und zurücksetzen?"),
     err: pdhT("Aktion nicht möglich")
   };
-  let cfdShown = '', until = 0, skew = 0, tick = null, timer = null, mode = '', ver = '', note = '', acts = '';
+  let cfdShown = '', cfdSeen = '', until = 0, skew = 0, tick = null, timer = null, mode = '', ver = '', note = '', acts = '';
   const fmt = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   function hide(){ until = 0; mode = ''; acts = ''; act.textContent = ''; band.classList.remove('soon'); if(tick){ clearInterval(tick); tick = null; }
     if(note){ band.hidden = false; txt.textContent = note; return; } // Rückmeldung einer Aktion bleibt sichtbar
@@ -88,9 +88,14 @@
     if(!f || !t || typeof setGlobalStatus !== 'function') return;
     const w = v && v.cfd_warn ? String(v.cfd_warn) : '';
     if(w){
-      // im Zustand ok (Ruhe, auch ein alter Erfolgstext wie „Fertig“) oder bei diesem Text ersetzen; ein laufender
-      // Vorgang, eine fremde Warnung oder ein Fehler bleibt stehen
-      if(t.textContent !== cfdShown && !f.classList.contains('ok')) return;
+      // bei diesem Text oder in Ruhe („Bereit“) ersetzen; ein Erfolgstext wie „Gespeichert“ erst, wenn er schon beim
+      // vorigen Abruf stand (frische Meldung bleibt sichtbar); laufender Vorgang, fremde Warnung, Fehler bleiben stehen
+      if(t.textContent !== cfdShown){
+        const cur = t.textContent;
+        if(!f.classList.contains('ok')){ cfdSeen = ''; return; }
+        if(cur !== 'Bereit' && cur !== cfdSeen){ cfdSeen = cur; return; }
+      }
+      cfdSeen = '';
       setGlobalStatus('warn', w, 0, w);
       cfdShown = w;
     } else if(cfdShown){
