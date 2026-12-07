@@ -219,3 +219,35 @@ func TestCfdLessWithoutDpkg(t *testing.T) {
 		t.Error("dpkg ok = kleiner")
 	}
 }
+
+func TestCfdRedactForms(t *testing.T) {
+	for in, bad := range map[string]string{
+		`{"token":"geheim123","a":1}`: "geheim123",
+		`--token=geheim123 x`:         "geheim123",
+		`--token geheim123 x`:         "geheim123",
+		`TUNNEL_TOKEN=geheim123`:      "geheim123",
+		`Token: geheim123`:            "geheim123",
+		`map[token:geheim123 a:b]`:    "geheim123",
+	} {
+		if out := cfdRedact(in); strings.Contains(out, bad) || !strings.Contains(out, "***") {
+			t.Errorf("%q -> %q", in, out)
+		}
+	}
+	if got := cfdRedact("the token is valid, no-autoupdate:true"); got != "the token is valid, no-autoupdate:true" {
+		t.Errorf("zu viel geschwärzt: %q", got)
+	}
+}
+
+func TestCfdDetectKeepsFirstError(t *testing.T) {
+	f := newCfdFake()
+	a := cfdDetectAgent(t, f)
+	f.version = "2026.10.6"
+	f.out["apt-cache policy cloudflared"] = "cloudflared:\n *** 2026.10.6 100\n        100 /var/lib/dpkg/status\n"
+	delete(f.out, "dpkg --print-architecture")
+	f.err["dpkg --print-architecture"] = errors.New("kaputt")
+	f.err["/usr/bin/cloudflared --version"] = errors.New("exit status 1")
+	d := a.cfdDetect(t.Context())
+	if d.Asset != "" || d.Err != "Die Prozessorart dieses Servers konnte nicht gelesen werden" {
+		t.Errorf("%+v", d)
+	}
+}

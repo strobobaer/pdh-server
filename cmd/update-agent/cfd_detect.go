@@ -222,6 +222,8 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 				} else {
 					d.Err = "Diese Prozessorart wird nicht unterstützt"
 				}
+			} else {
+				d.Err = "Die Prozessorart dieses Servers konnte nicht gelesen werden"
 			}
 		}
 	}
@@ -248,7 +250,10 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 	if d.Art != cfdArtMissing {
 		out, err := a.cfdExec(ctx, d.Binary, "--version")
 		if d.Version = cfdVersionIn(string(out)); err != nil || d.Version == "" {
-			d.Version, d.Err = "", cfdVersionErr
+			d.Version = ""
+			if d.Err == "" { // der erste Fehler bleibt stehen
+				d.Err = cfdVersionErr
+			}
 		}
 	}
 	return d
@@ -258,7 +263,7 @@ func (a *updateAgent) cfdDetect(ctx context.Context) cfdInstall {
 
 var (
 	cfdJWTRe   = regexp.MustCompile(`eyJ[A-Za-z0-9_-]{16,}`)
-	cfdTokenRe = regexp.MustCompile(`(?i)((?:--token|TUNNEL_TOKEN|token)[ :=]\s*)[^\s\]]+`)
+	cfdTokenRe = regexp.MustCompile(`(?i)(--token(?:\s+|=)|"?(?:TUNNEL_TOKEN|token)"?\s*[:=]\s*"?)[^\s\]",}]+`)
 )
 
 // cfdRedact ersetzt Tunnel-Token (JWT-Form und Werte nach --token, token:, token=, TUNNEL_TOKEN=) durch ***.
