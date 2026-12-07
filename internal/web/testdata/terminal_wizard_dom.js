@@ -1716,6 +1716,24 @@ const cases = {
     eq('das JPEG gesendet', sent.length === 3 && sent[2][1] === good, true);
   },
 
+  'J4 Foto: gemischte Auswahl bei einem freien Platz nennt Format und Höchstzahl': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    await p.advance(400);
+    const pick = async files => { const f = p.one('input[type="file"]'); f.files = files; f.fire('change'); for (let i = 0; i < 4; i++) await tick(); };
+    await pick([{ type: 'image/jpeg', name: 'a.jpg', size: 10 }, { type: 'image/jpeg', name: 'b.jpg', size: 11 }]);
+    eq('zwei Fotos', p.all('.tw-photo').length, 2);
+    p.win.createImageBitmap = () => Promise.reject(new Error('kein Bild'));
+    await pick([{ type: 'application/pdf', name: 'x.pdf', size: 10 }, { type: 'image/jpeg', name: 'c.jpg', size: 12 }, { type: 'image/jpeg', name: 'd.jpg', size: 13 }]);
+    eq('nur ein Foto übernommen', p.all('.tw-photo').length, 3);
+    const n = p.note();
+    eq('Hinweis nennt das Format', n.indexOf('Dieses Bildformat kann das Terminal nicht verarbeiten.') >= 0, true);
+    eq('Hinweis nennt die Höchstzahl', n.indexOf('Höchstens 3 Fotos – die übrigen sind nicht übernommen.') >= 0, true);
+  },
+
   'J1 Foto: zweite Auswahl, während die erste noch verarbeitet wird – nacheinander, nichts verloren': async () => {
     const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
     await tick();

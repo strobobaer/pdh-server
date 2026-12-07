@@ -417,7 +417,8 @@
         // jedes angenommene Foto bekommt eine eigene Kennung (Fingerabdruck beim Senden: getauschtes Foto = geänderte Eingabe)
         ok.forEach(function (b) { try { b.twId = ++photoSeq; } catch (e) { /* ohne Kennung zählt Größe und Art */ } });
         s.photos = s.photos.concat(ok).slice(0, max);
-        if (over && !s.photoNote) s.photoNote = T_PHOTO_FULL(max);
+        // Höchstzahl immer nennen, auch neben einem Formathinweis (beide zusammen)
+        if (over) s.photoNote = s.photoNote ? s.photoNote + ' ' + T_PHOTO_FULL(max) : T_PHOTO_FULL(max);
         if (s.done) return;
         if (s.step === step && !s.sending) { render(); return; }
         if (!s.shrinking && el.note.textContent === T_PREP) ui.note(s.photoNote);
