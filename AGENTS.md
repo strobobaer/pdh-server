@@ -250,7 +250,7 @@ neue Version auf `main` und dem Testverbund geprüft ist.
    installieren“. Der Agent baut, zählt herunter, startet neu, prüft und
    setzt bei einem Fehler selbst zurück.
 4. Prüfen: `/health` meldet die neue Version und den Commit von `main`;
-   `ssh michael@10.10.0.202 'journalctl -u pdh --since "-15 min" --no-pager | grep -E " (ERR|FTL) "'`
+   `ssh michael@10.10.0.202 "journalctl -u pdh --since '-15 min' --no-pager | grep -E ' (ERR|FTL) |\"level\":\"(error|fatal|panic)\"'"`
    zeigt keine neuen Fehler.
 
 Zugang von hier: SSH als `michael` geht, `sudo -n` verlangt dort ein
