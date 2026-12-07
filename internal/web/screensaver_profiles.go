@@ -153,8 +153,9 @@ func (h *Handler) updateSaverProfile(ctx context.Context, id, name, deptID, by s
 
 // updateSaverProfileChecked: wie updateSaverProfile; bekommt das Profil eine andere Abteilung, entscheidet allow
 // unter der Zeilensperre, ob das erlaubt ist (Rechte nur weitergeben, die man selbst hat). Lehnt allow ab, bleibt
-// alles unverändert.
-func (h *Handler) updateSaverProfileChecked(ctx context.Context, id, name, deptID, by string, allow func(dept string) error) error {
+// alles unverändert. allow liest über die Transaktion (q) – keine zweite Verbindung unter der Sperre; die Rechte
+// kommen aus dem RBAC-Zwischenspeicher, den ein Aufruf vor der Transaktion schon füllt.
+func (h *Handler) updateSaverProfileChecked(ctx context.Context, id, name, deptID, by string, allow func(q saverRowQuerier, dept string) error) error {
 	name, err := saverCleanName(name)
 	if err != nil {
 		return err
@@ -165,6 +166,12 @@ func (h *Handler) updateSaverProfileChecked(ctx context.Context, id, name, deptI
 	}
 	if old.IsDefault && deptID != "" {
 		return errSaverDefaultDept
+	}
+	if allow != nil && deptID != "" && deptID != old.DepartmentID {
+		// vorab ohne Sperre: lehnt früh ab und füllt den Zwischenspeicher der Rechte
+		if err := allow(h.db, deptID); err != nil {
+			return err
+		}
 	}
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
@@ -177,7 +184,7 @@ func (h *Handler) updateSaverProfileChecked(ctx context.Context, id, name, deptI
 		return err
 	}
 	if allow != nil && deptID != "" && deptID != old.DepartmentID {
-		if err := allow(deptID); err != nil {
+		if err := allow(tx, deptID); err != nil {
 			return err
 		}
 	}

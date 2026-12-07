@@ -7,12 +7,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"pdh/pkg/middleware"
 )
@@ -185,5 +187,36 @@ func TestSaverSettingsSaveRereadsAfterCommit(t *testing.T) {
 	}
 	if got := h.currentSaverSettings(e.ctx); got.IdleMin != 33 || reads != 1 {
 		t.Fatalf("nach dem Speichern: Wartezeit %d (gelesen %d×), want 33 aus der Datenbank", got.IdleMin, reads)
+	}
+}
+
+// F12 (N9, C-B3): Beim Umhängen eines Profils liest die Prüfung der Abteilung über dieselbe Transaktion – keine
+// zweite Verbindung, solange die Zeile gesperrt ist. Mit nur einer Verbindung im Pool hinge sie sonst bis zur Frist.
+func TestSaverProfileMoveSingleConnection(t *testing.T) {
+	e := newATEnv(t)
+	cfg, err := pgxpool.ParseConfig(os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	cfg.MaxConns = 1
+	one, err := pgxpool.NewWithConfig(e.ctx, cfg)
+	e.must(err)
+	t.Cleanup(one.Close)
+	h := e.saverH()
+	admin := e.user("ssMoveAdm", "admin", false)
+	saverProfilesCleanup(e) // läuft vor dem Löschen der Person (Verlauf des Profils)
+	e.warm()
+	p, err := h.createSaverProfile(e.ctx, "Umhängen "+e.sfx, "", admin)
+	e.must(err)
+	d := e.dept("ssMoveDept")
+	u, err := h.users.GetByID(e.ctx, admin)
+	e.must(err)
+	h.db = one // ab hier nur eine Verbindung (RBAC bleibt am großen Pool)
+	ctx, cancel := context.WithTimeout(e.ctx, 5*time.Second)
+	defer cancel()
+	r := withUser(httptest.NewRequest("POST", "/admin/gestaltung/schoner/profil", nil).WithContext(ctx), u)
+	if err := h.updateSaverProfileChecked(ctx, p.ID, p.Name, d, admin, h.saverDeptAllowed(r)); err != nil {
+		t.Fatalf("Umhängen mit einer Verbindung: %v", err)
+	}
+	if got := e.id(`SELECT COALESCE(department_id::text, '') FROM screensaver_profiles WHERE id = $1::uuid`, p.ID); got != d {
+		t.Fatalf("Abteilung %q, want %q", got, d)
 	}
 }

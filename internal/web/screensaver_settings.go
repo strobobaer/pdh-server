@@ -166,6 +166,11 @@ type saverQuerier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
+// saverRowQuerier: Pool oder Transaktion (Rechteprüfung beim Umhängen eines Profils unter der Zeilensperre).
+type saverRowQuerier interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
 // readSaverSettings: die gespeicherte Einstellung (fehlende Einträge = Vorgabe); Fehler werden gemeldet, nie als Vorgabe.
 func readSaverSettings(ctx context.Context, q saverQuerier) (saverSettings, error) {
 	rows, err := q.Query(ctx, `SELECT key, value FROM app_settings WHERE key = ANY($1)`, saverSettingKeys)
@@ -460,10 +465,10 @@ var (
 // Ansichtsrecht, das der Schoner-Benutzer dort bekommt (saverViewPerms), selbst dort vergeben dürfen – wie in
 // „Rollen & Rechte“ (mayGrantIn; Administratoren immer). Ein Profil ohne Abteilung bekommt keine Rechte und braucht
 // die Prüfung nicht.
-func (h *Handler) saverDeptAllowed(r *http.Request) func(dept string) error {
-	return func(dept string) error {
+func (h *Handler) saverDeptAllowed(r *http.Request) func(q saverRowQuerier, dept string) error {
+	return func(q saverRowQuerier, dept string) error {
 		var active bool
-		err := h.db.QueryRow(r.Context(), `SELECT active FROM departments WHERE id = $1::uuid`, dept).Scan(&active)
+		err := q.QueryRow(r.Context(), `SELECT active FROM departments WHERE id = $1::uuid`, dept).Scan(&active)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errSaverDept
 		} else if err != nil {
@@ -505,7 +510,7 @@ func (h *Handler) SaverProfileSave(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if id := strings.TrimSpace(r.PostFormValue("id")); id == "" {
 		if dept != "" {
-			err = allow(dept)
+			err = allow(h.db, dept)
 		}
 		if err == nil {
 			_, err = h.createSaverProfile(r.Context(), name, dept, uid)
