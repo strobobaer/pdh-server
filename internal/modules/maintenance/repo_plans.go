@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -208,25 +209,57 @@ func (r *Repository) CreatePlan(ctx context.Context, in *PlanInput, userID strin
 
 // UpdatePlan aendert alle Felder eines Plans samt Checklisten. Ein neuer
 // naechster Termin wird auf den noch nicht begonnenen Auftrag uebertragen.
+// Alles in einer Transaktion: Scheitert ein Teil (z. B. die Checklisten an einem Altbestand), bleibt nichts
+// gespeichert. Sperren: erst der Plan, dann seine nicht abgeschlossenen Aufträge (nach Kennung), dann Zeilen.
 func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) error {
 	if err := normalizePlan(in); err != nil {
 		return err
 	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockPlan(ctx, tx, id); err != nil {
+		return err
+	}
+	if err := r.updatePlanTx(ctx, tx, id, in); err != nil {
+		return doubleChecklistErr(err, "Checklisten nicht gespeichert")
+	}
+	return tx.Commit(ctx)
+}
+
+// updatePlanTx: UpdatePlan in der Transaktion des Aufrufers (hält lockPlan).
+func (r *Repository) updatePlanTx(ctx context.Context, tx pgx.Tx, id string, in *PlanInput) error {
 	iv, days := LegacyInterval(in.IntervalUnit, in.IntervalCount)
 	var next *time.Time
 	if d, err := time.ParseInLocation("2006-01-02", in.NextDueAt, time.Local); err == nil {
 		next = &d
+	}
+	// alle nicht abgeschlossenen Aufträge des Plans sperren, bevor irgendeine Zeile geändert wird
+	ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status IN `+openStatuses+` ORDER BY id`, id)
+	if err != nil {
+		return err
+	}
+	live, untouched, err := lockTasksTx(ctx, tx, ids)
+	if err != nil {
+		return err
 	}
 	// alter Stand: Rhythmus und Besetzung, um geplante Termine nachzuziehen
 	var oldUnit, oldMode string
 	var oldCount int
 	var oldNext time.Time
 	var oldAssignee, oldGroup *string
-	var yearPlan bool
-	_ = r.db.QueryRow(ctx, `SELECT interval_unit, interval_count, schedule_mode, next_due_at, assigned_to::text, assigned_group_id::text,
-		year_plan_at IS NOT NULL FROM maintenance_plans WHERE id = $1::uuid`, id).
-		Scan(&oldUnit, &oldCount, &oldMode, &oldNext, &oldAssignee, &oldGroup, &yearPlan)
-	tag, err := r.db.Exec(ctx, `
+	var yearPlan, active bool
+	if err := tx.QueryRow(ctx, `SELECT interval_unit, interval_count, schedule_mode, next_due_at, assigned_to::text, assigned_group_id::text,
+		year_plan_at IS NOT NULL, active FROM maintenance_plans WHERE id = $1::uuid`, id).
+		Scan(&oldUnit, &oldCount, &oldMode, &oldNext, &oldAssignee, &oldGroup, &yearPlan, &active); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return inputErr("Wartungsplan nicht gefunden")
+		}
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
 		UPDATE maintenance_plans SET name=$2, description=$3, type=$4::maintenance_type, infrastructure_id=$5::uuid,
 			interval_type=$6::maintenance_interval, interval_days=$7, interval_unit=$8, interval_count=$9,
 			schedule_mode=$10, lead_workdays=$11, estimated_min=$12, priority=$13::maintenance_priority,
@@ -252,7 +285,7 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 	if next != nil {
 		nextDay = next.Format("2006-01-02") // Kalendertag in Ortszeit, nicht ::date in der Zone der DB-Sitzung
 	}
-	if _, err := r.db.Exec(ctx, `UPDATE maintenance_tasks mt SET title = mp.name, description = COALESCE(mp.description,''),
+	if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks mt SET title = mp.name, description = COALESCE(mp.description,''),
 			type = mp.type, infrastructure_id = mp.infrastructure_id, priority = mp.priority,
 			assigned_to = CASE WHEN $2 AND NOT mt.staff_manual THEN mp.assigned_to ELSE mt.assigned_to END,
 			assigned_group_id = CASE WHEN $2 AND NOT mt.staff_manual THEN mp.assigned_group_id ELSE mt.assigned_group_id END,
@@ -264,15 +297,15 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 		return err
 	}
 	// geplante Termine: neuer Rhythmus → neu rechnen; nur neue Besetzung → übernehmen, wo nicht von Hand besetzt
-	if yearPlan {
+	if yearPlan && active { // wie RecalcVisits: nur bei erzeugtem Jahresplan eines aktiven Plans
 		rhythm := oldUnit != in.IntervalUnit || oldCount != in.IntervalCount || oldMode != in.ScheduleMode || dueChanged
 		switch {
 		case rhythm:
-			if err := r.RecalcVisits(ctx, id, time.Now()); err != nil {
+			if err := r.recalcVisits(ctx, tx, id, time.Now()); err != nil {
 				return err
 			}
 		case staffChanged:
-			if _, err := r.db.Exec(ctx, `UPDATE maintenance_visits SET assigned_to = $2::uuid, assigned_group_id = $3::uuid, updated_at = NOW()
+			if _, err := tx.Exec(ctx, `UPDATE maintenance_visits SET assigned_to = $2::uuid, assigned_group_id = $3::uuid, updated_at = NOW()
 				WHERE plan_id = $1::uuid AND state = 'planned' AND NOT staff_manual`, id, nullID(in.AssignedTo), nullID(in.AssignedGroupID)); err != nil {
 				return err
 			}
@@ -280,44 +313,44 @@ func (r *Repository) UpdatePlan(ctx context.Context, id string, in *PlanInput) e
 	}
 	if dueChanged { // „anstehend ab“ zum neuen Tag
 		var taskID string
-		if r.db.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT due_manual LIMIT 1`, id).Scan(&taskID) == nil {
-			var lead *int
-			_ = r.db.QueryRow(ctx, `SELECT lead_workdays FROM maintenance_plans WHERE id = $1::uuid`, id).Scan(&lead)
-			if _, err := r.db.Exec(ctx, `UPDATE maintenance_tasks SET upcoming_from = $2::date WHERE id = $1::uuid`,
-				taskID, r.OrderDay(ctx, dayStart(*next), lead).Format("2006-01-02")); err != nil {
+		err := tx.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id = $1::uuid AND status = 'open' AND NOT due_manual LIMIT 1`, id).Scan(&taskID)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows): // kein offener Auftrag mit Termin vom Plan
+		case err != nil:
+			return err
+		default:
+			// Vorlauf wie eben gespeichert; Einstellungen und Feiertage über diese Transaktion – unter den
+			// gehaltenen Sperren nie eine zweite Verbindung aus dem Pool.
+			// Ein Lesefehler kommt mit seiner Ursache zurück, nicht erst als Folgefehler der abgebrochenen Transaktion.
+			order, err := orderDayQ(ctx, tx, dayStart(*next), in.LeadWorkdays)
+			if err != nil {
+				return fmt.Errorf("Vorlauf und Feiertage lesen: %w", err)
+			}
+			if _, err := tx.Exec(ctx, `UPDATE maintenance_tasks SET upcoming_from = $2::date WHERE id = $1::uuid`,
+				taskID, order.Format("2006-01-02")); err != nil {
 				return err
 			}
 		}
 	}
-	if err := r.SetPlanChecklists(ctx, id, in.Checklists); err != nil {
+	// Checklisten setzen und alle nicht abgeschlossenen Aufträge des Plans abgleichen (oben gesperrt)
+	if err := setPlanChecklistsTx(ctx, tx, id, in.Checklists, untouched); err != nil {
 		return err
 	}
-	// noch unberuehrte Schritte des offenen Auftrags an die neuen Checklisten anpassen
-	var taskID string
-	if r.db.QueryRow(ctx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status='open' LIMIT 1`, id).Scan(&taskID) == nil {
-		_, err = r.BuildSteps(ctx, taskID, true)
+	for _, taskID := range live {
+		if err := r.EnsureStepsTx(ctx, tx, taskID); err != nil {
+			return err
+		}
 	}
-	return err
+	return nil
 }
 
 // SetPlanActive: Plan aktivieren/deaktivieren. Beim Deaktivieren wird der
 // offene, noch nicht begonnene Auftrag entfernt (der Plan ruht).
 func (r *Repository) SetPlanActive(ctx context.Context, id string, active bool) error {
-	if _, err := r.db.Exec(ctx, `UPDATE maintenance_plans SET active=$2 WHERE id=$1::uuid`, id, active); err != nil {
-		return err
-	}
 	if !active {
-		_, err := r.db.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.plan_id=$1::uuid AND mt.status='open'
-			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND (s.done OR s.value <> ''))
-			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
-			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)`, id)
-		if err != nil {
-			return err
-		}
-		// ruhender Plan: keine geplanten Termine; beauftragte mit noch vorhandenem Auftrag und
-		// entfallene bleiben. Termine, deren Auftrag eben entfernt wurde, entstehen beim Aktivieren neu.
-		_, err = r.db.Exec(ctx, `DELETE FROM maintenance_visits WHERE plan_id = $1::uuid
-			AND (state = 'planned' OR (state = 'ordered' AND task_id IS NULL))`, id)
+		return r.deactivatePlan(ctx, id)
+	}
+	if _, err := r.db.Exec(ctx, `UPDATE maintenance_plans SET active=$2 WHERE id=$1::uuid`, id, active); err != nil {
 		return err
 	}
 	// wieder eingeschaltet: ein früher erzeugter Jahresplan entsteht von selbst neu
@@ -330,6 +363,46 @@ func (r *Repository) SetPlanActive(ctx context.Context, id string, active bool) 
 	}
 	_, err := r.ensureTaskForPlan(ctx, id, "", time.Now())
 	return err
+}
+
+// deactivatePlan: Plan ruht. Der offene Auftrag wird nur entfernt, wenn an ihm wirklich nichts erfasst ist
+// (kein Wert, kein Haken, kein Foto, kein Material, keine Maßnahme) – geprüft unter der Sperre des Auftrags,
+// sodass ein gleichzeitig gespeicherter erster Wert zählt. Sperren: erst der Plan, dann die Aufträge.
+func (r *Repository) deactivatePlan(ctx context.Context, id string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := lockPlan(ctx, tx, id); err != nil {
+		return err
+	}
+	ids, err := queryIDs(ctx, tx, `SELECT id::text FROM maintenance_tasks WHERE plan_id=$1::uuid AND status='open' ORDER BY id`, id)
+	if err != nil {
+		return err
+	}
+	_, untouched, err := lockTasksTx(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE maintenance_plans SET active=false WHERE id=$1::uuid`, id); err != nil {
+		return err
+	}
+	if len(untouched) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_tasks mt WHERE mt.id = ANY($1::uuid[]) AND mt.status='open'
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_steps s WHERE s.task_id = mt.id AND `+touchedOf("s")+`)
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_pending_parts p WHERE p.task_id = mt.id)
+			AND NOT EXISTS (SELECT 1 FROM maintenance_task_actions a WHERE a.task_id = mt.id)`, untouched); err != nil {
+			return err
+		}
+	}
+	// ruhender Plan: keine geplanten Termine; beauftragte mit noch vorhandenem Auftrag und
+	// entfallene bleiben. Termine, deren Auftrag eben entfernt wurde, entstehen beim Aktivieren neu.
+	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_visits WHERE plan_id = $1::uuid
+		AND (state = 'planned' OR (state = 'ordered' AND task_id IS NULL))`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // sameID: beide nil oder gleiche Kennung.
@@ -360,7 +433,12 @@ func (r *Repository) DuplicatePlan(ctx context.Context, id, userID string) (stri
 
 // PlanChecklists: Checklisten eines Plans mit Takt und „wieder faellig ab“.
 func (r *Repository) PlanChecklists(ctx context.Context, planID string) ([]*PlanChecklist, error) {
-	rows, err := r.db.Query(ctx, `SELECT pc.id::text, pc.plan_id::text, pc.template_id::text, t.name, pc.sort_order,
+	return planChecklists(ctx, r.db, planID)
+}
+
+// planChecklists: wie PlanChecklists, gelesen über q (Pool oder Transaktion).
+func planChecklists(ctx context.Context, q rowsQuerier, planID string) ([]*PlanChecklist, error) {
+	rows, err := q.Query(ctx, `SELECT pc.id::text, pc.plan_id::text, pc.template_id::text, t.name, pc.sort_order,
 			pc.rhythm_unit, pc.rhythm_count, pc.last_done_at,
 			(SELECT COUNT(*) FROM maintenance_checklist_template_items i WHERE i.template_id = t.id AND i.active),
 			COALESCE(pc.infrastructure_id::text,''), COALESCE(inf.name,'')
@@ -396,6 +474,17 @@ func (r *Repository) SetPlanChecklists(ctx context.Context, planID string, list 
 		return err
 	}
 	defer tx.Rollback(ctx)
+	if err := setPlanChecklistsTx(ctx, tx, planID, list, nil); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// setPlanChecklistsTx: SetPlanChecklists in der Transaktion des Aufrufers. untouchedTasks: offene,
+// gesperrte (lockTasksTx) und noch unberührte Aufträge des Plans – ihre Punkte an entfallenden
+// Plan-Checklisten werden vorher entfernt. Sonst blieben sie nach dem Löschen der Plan-Checkliste
+// (plan_checklist_id ON DELETE SET NULL) als scheinbare Zusatz-Checkliste stehen.
+func setPlanChecklistsTx(ctx context.Context, tx pgx.Tx, planID string, list []PlanChecklistInput, untouchedTasks []string) error {
 	keep := []string{}
 	seen := map[string]bool{}
 	for i, c := range list {
@@ -416,9 +505,15 @@ func (r *Repository) SetPlanChecklists(ctx context.Context, planID string, list 
 			return err
 		}
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
-		AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2))`, planID, keep); err != nil {
-		return err
+	if len(untouchedTasks) > 0 {
+		if _, err := tx.Exec(ctx, `DELETE FROM maintenance_task_steps s WHERE s.task_id = ANY($3::uuid[]) `+untouchedStep+`
+			AND s.plan_checklist_id IN (
+				SELECT id FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
+				AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2)))`, planID, keep, untouchedTasks); err != nil {
+			return err
+		}
 	}
-	return tx.Commit(ctx)
+	_, err := tx.Exec(ctx, `DELETE FROM maintenance_plan_checklists WHERE plan_id=$1::uuid
+		AND NOT (template_id::text || ':' || COALESCE(infrastructure_id::text,'') = ANY($2))`, planID, keep)
+	return err
 }

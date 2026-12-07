@@ -2360,5 +2360,12 @@
  "Bitte eine Person aus Instandhaltung oder IT auswählen": "Te rugăm să selectezi o persoană din mentenanță sau IT",
  "RFID-Karte gehört keinem aktiven Mitarbeiter aus Instandhaltung oder IT": "Cardul RFID nu aparține unui angajat activ din mentenanță sau IT",
  "Bitte auswählen, wer die Aktion ausführt": "Te rugăm să selectezi cine execută acțiunea",
- "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare"
+ "Bitte RFID-Karte zur Bestätigung scannen": "Te rugăm să scanezi cardul RFID pentru confirmare",
+ "Meinen Wert speichern": "Salvează valoarea mea",
+ "Inzwischen von %s erfasst: %s (%s).": "Între timp înregistrat de %s: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Între timp înregistrat: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Între timp resetat de %s (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Între timp resetat (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Lista de verificare a fost modificată între timp – reîncărcați pagina.",
+ "Punkt nicht gefunden": "Punctul nu a fost găsit"
 }

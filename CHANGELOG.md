@@ -10,7 +10,7 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
-## [0.82.116] – 2026-12-06
+## [0.82.116] – 2026-12-07
 
 ### Geändert
 - Störung, Ticket, Stillstand und Rüsten am Anlagenterminal laufen als Assistent auf einem Bildschirm: eine Frage je Schritt, große Tasten, kein Scrollen; mit „Zurück“ gehst du einen Schritt zurück und deine Eingaben bleiben.
@@ -23,6 +23,42 @@ im Kapitel „Versionen & Updates“ an.
 - Eingaben am Terminal gehen bei einer Fehlermeldung, beim Kartenwechsel und bei einer kurzen Netzstörung nicht mehr verloren.
 - „Nochmal“ nach einer Netzstörung meldet nichts doppelt; solange „Keine Verbindung“ dasteht, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zur Startseite zurück.
 - Fotos in einem Format, das das Terminal nicht verarbeiten kann, gehen nicht mehr still verloren: Der Assistent nimmt sie nicht an und sagt es.
+
+## [0.82.115] – 2026-12-06
+
+### Neu
+- Wurde ein Prüfpunkt einer Wartung inzwischen anders gespeichert, zeigt das PDH den gespeicherten Wert und fragt, welcher gilt.
+
+### Geändert
+- Eine geänderte Checkliste im Wartungsplan gilt sofort für alle noch nicht abgeschlossenen Aufträge, an denen noch nichts erfasst ist – eine neu dazugekommene Pflicht-Checkliste muss dort vor „Fertig“ ausgefüllt werden.
+
+### Behoben
+- Öffnen zwei Geräte dieselbe Wartung, entstehen keine doppelten Prüfpunkte mehr, und gespeicherte Werte gehen nicht mehr verloren.
+- Das bloße Ansehen einer Wartung ändert nichts mehr (auch nicht am Spiegel).
+- Wird ein Wartungsplan deaktiviert, bleibt ein Auftrag erhalten, an dem schon ein Foto oder gerade ein erster Wert gespeichert wurde.
+- Scheitert das Speichern eines Wartungsplans, bleibt auch keine Teiländerung (Name, Termin, Besetzung) zurück.
+
+## [0.82.114] – 2026-12-05
+
+### Behoben
+- Kann ein Kommentar an einer Anlage nicht gespeichert werden, erscheint eine Meldung, und dein Text bleibt im Feld stehen.
+
+### Sicherheit
+- Bei einer Aufgabe in der Anlagen-Historie steht der Name ihres Projekts nur noch, wenn du das Projekt ansehen darfst – auch in Suche und Export.
+- Kommentare an einer Anlage, die dir deren Historie nicht zeigt – etwa weil sie auf einen Vorgang zeigen, den du nicht ansehen darfst –, kannst du weder bearbeiten noch anheften noch löschen, auch nicht als Verfasser.
+- Die Auswahl „Bezug zu einem Vorgang“ beim Kommentieren an einer Anlage nennt nur noch Vorgänge, die du ansehen darfst; einen Bezug auf einen anderen Vorgang lehnt das PDH beim Speichern ab.
+- Die Filter der Anlagen-Historie zeigen nur noch Arten, die du ansehen darfst.
+- Filter und Zähler „Projekte“ der Anlagen-Historie siehst du nur noch mit dem Recht, Projekte anzusehen, oder wenn an der Anlage ein Projekt liegt, an dem du beteiligt bist.
+- Ist deine Rolle auf eine Abteilung begrenzt, zeigt die Anlagen-Historie keine Titel und Nummern von Vorgängen anderer Abteilungen mehr – auch nicht über gebuchte Ersatzteile, Maßnahmen, Kommentare, die Suche, die Zähler oder den Export.
+- Wird ein Bezug beim Kommentieren abgelehnt, lautet die Meldung immer gleich, und Fehler der Datenbank erscheinen in der Anlagen-Historie nur noch als allgemeiner Hinweis.
+
+## [0.82.113] – 2026-12-05
+
+### Behoben
+- Tickets, Störungen und Wartungsaufträge lassen sich im Kalender wieder per Ziehen auf einen anderen Tag legen.
+
+### Sicherheit
+- Die Historie einer Anlage zeigt Vorgänge, Maßnahmen, Kommentare und Teile nur noch, wenn die Person die Art (Störungen, Tickets, Aufgaben, Wartung, Rüstzeiten, Stillstände) ansehen darf; Filter für Arten ohne Recht werden nicht angezeigt.
 
 ## [0.82.112] – 2026-12-05
 

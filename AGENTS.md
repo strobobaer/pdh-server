@@ -276,7 +276,11 @@ und 3 drückt bis auf Weiteres der Anwender.
 - Prüfen in Fiori und Fluent, hell und dunkel, bei den in diesem Dokument
   genannten Breiten. Testdaten, die dabei entstehen, danach entfernen.
 - Danach das Konto **wieder sperren** (alten Sperrwert zurückschreiben,
-  `active = false`).
+  `active = false`) und die Sperre an **beiden** Servern selbst nachprüfen.
+- Der Nextcloud-Abgleich legt für Testbenutzer Konten in Nextcloud an und
+  löscht sie nie. Nach jeder Abnahme am aktiven Server nachsehen
+  (`sudo -n -u www-data php /var/www/nextcloud/occ user:list | grep -i zz`)
+  und Reste mit `occ user:delete <name>` entfernen.
 
 ## Arbeitsweise und offene Punkte
 
@@ -312,7 +316,7 @@ und 3 drückt bis auf Weiteres der Anwender.
   Übernahmesperre weg ist), dann der aktive (Pakete, Neustart → der
   andere übernimmt) – vorher `pdh-ha update status`.
 
-### Offene Punkte (Stand 05.12.2026, 0.82.111 auf main)
+### Offene Punkte (Stand 07.12.2026, 0.82.116 auf main)
 
 1. **Netz-Abgleich im Browser mit zwei Quellen:** 0.80.25 ist auf `main`
    und dem Testverbund; die Vorschlagsliste mit zwei eingeschalteten
@@ -1189,7 +1193,7 @@ und 3 drückt bis auf Weiteres der Anwender.
     Sicherheitsupdates `zstd`, `libzstd1`; Docker-Pakete starten Container neu).
     **Tests:** `TestITNetRunOnceNotConfigured` und
     `TestTerminalGlobalSlidesJSON` sind auf `main` rot (auch einzeln, gegen die
-    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – noch nicht untersucht.
+    Labor-Datenbank `pdh_test`; vermutlich Testdaten) – mit 0.82.113 unabhängig von Resten in der Labor-Datenbank.
     `TestITNetRecipientsFallback` ist im vollen Lauf ab und zu rot (einzeln
     grün; parallele Tests legen `it.admin`-Benutzer in `pdh_test` an).
     Labor-Datenbank: Am 25.11.2026 stand dort eine alte `223_ui_defaults_permission`
@@ -1283,7 +1287,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jedem Öffnen neu angelegt (zweites Gerät, Spiegel), keine Sperre (letzter
     Schreiber gewinnt), Zeit an drei Stellen (Timer, `work_sessions`, App).
     Entschieden (Anwender 26.11.2026): **jeder darf weitermachen**, nicht nur
-    dieselbe Person (Schichtwechsel). Nächster Schritt: Entwurf.
+    dieselbe Person (Schichtwechsel). Entwurf und Teil 1 (0.82.115): siehe
+    Punkt 60.
 31. **0.82.66 Abmelden zieht das Token am Server zurück** (Anwender 25.11.2026:
     „2 ok“; bei der Abnahme von 0.82.65 gefunden: `/logout` löschte nur die
     Cookies, ein kopiertes Token galt bis zum Ablauf). Fingerabdruck (SHA-256
@@ -1844,8 +1849,8 @@ und 3 drückt bis auf Weiteres der Anwender.
     jetzt untereinander, nichts mehr abgeschnitten. Nicht im Browser gesehen: Nachtlauf 02:30,
     Zurückholen bei den übrigen Arten, Rolle ohne Zurückhol-Recht. Offen: 202 (Anwender,
     mit Sicherung). Bestand, nicht aus diesem Paket:
-    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883);
-    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art; die Schnittstellen
+    Kalender-Verschieben von Tickets, Störungen und Wartung scheitert (Postgres 42883; mit 0.82.113 behoben);
+    die Anlagen-Historie zeigt Vorgänge ohne Ansichtsrecht der Art (mit 0.82.113 behoben); die Schnittstellen
     `/api/v1/attachments/{id}` und `/api/v1/time/{id}` prüfen die Abteilung des Vorgangs
     nicht (auch bei offenen Vorgängen). Frage an den Anwender: einmalige Nachtragsfrist
     für Vorgänge, die in den 10 Tagen vor dem Update erledigt wurden (Empfehlung ja)?
@@ -2229,6 +2234,114 @@ und 3 drückt bis auf Weiteres der Anwender.
     (Anwender, mit Sicherung).
     **Teile 2–7 des KI-Connectors sind nicht begonnen** (Entwurf, Abschnitte nach Paket 0a).
     Zurückgestellte Kleinpunkte stehen in `progress.md` („minor (deferred)“).
+59. **0.82.113 Reste** (05.12.2026, Branch `fix/reste-0114`; keine Migration, kein neues
+    Recht): Kalender-Verschieben von Tickets, Störungen und Wartung rechnet die Tage mit
+    Intervall (vorher Postgres 42883); die Historie einer Anlage zeigt Vorgänge, Maßnahmen,
+    Kommentare und Teile nur mit dem Ansichtsrecht der Art (Art jeder Zeile aus der
+    SQL-Quelle, `infraHistoryAllowedKinds`, Filter vor Zählung und Seitengrenze; Kommentare
+    an Rüstzeit und Stillstand mit `setup.view` bzw. `downtime.view`); zwei Tests laufen
+    unabhängig von Resten in der Labor-Datenbank. Schlussprüfung Claude und Codex (drei
+    Runden). **Sichtmodell (Bestand, am Code belegt):** Für Störungen, Tickets, Aufgaben,
+    Wartung und Rüstzeiten zählt beim Ansehen in der Oberfläche das Recht „irgendwo“ plus die
+    Abteilung der ROLLE (`requestScope`, `deptScopeFor`); die Abteilungsebene eines einzelnen
+    Ansichtsrechts gilt nur bei Projekten und KVP (`viewRights`). Der Anwender hat dazu am
+    05.12.2026 ein eigenes Paket beauftragt („1 ja“): Entwurf
+    `docs/superpowers/specs/2026-12-05-ansichtsrechte-abteilung-design.md` mit Bestandsaufnahme
+    `docs/superpowers/notes/2026-12-05-ansichtsrechte-bestandsaufnahme.md` (Branch
+    `docs/ansichtsrechte-abteilung`, Arbeitsordner `D:/pdh-ansicht`, lokal) – sechs Fragen an
+    den Anwender offen, Bau erst nach Bestätigung. Voller Testlauf: rot nur die bekannten
+    `TestUUIDv7Policy` und `TestSetupAndCleanupLab`.
+    Am Testverbund abgenommen (05.12.2026; beide Server und Zeuge 0.82.113, aktiv
+    `pdh-server` 10.10.0.17): Kalender-Verschieben von Ticket, Störung und Wartung per Anfrage
+    geprüft (nicht per Maus – der Kalender zeigt Vorgänge nur in Personenzeilen), Historie und
+    CSV mit einer Rolle ohne `faults.view`/`maintenance.view` ohne deren Vorgänge; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt.
+    **0.82.114** (Branch `fix/historie-bezug`): Auswahlfeld „Bezug zu einem Vorgang“ und
+    Filter-Haken der Anlagen-Historie folgen derselben Regel; Projekte-Zähler nur mit Sicht; die
+    Abteilungsgrenze der Rolle wirkt in der Abfrage der Anlagen-Historie (auch Ersatzteile,
+    Maßnahmen, Kommentare mit Bezug, Zähler, Suche, CSV) statt in einem Nachfilter; abgelehnte
+    Bezüge haben eine einheitliche Meldung und nehmen denselben Weg wie unbekannte
+    (`infraCommentRefCheckSQL`, eine Abfrage). Projektname einer Aufgabe nur mit Projektsicht
+    (Bedingung in der Verknüpfung Aufgabe → Projekt); Bearbeiten, Anheften und Löschen eines
+    Kommentars prüfen Verfasser bzw. `system.manage_users` und die Sicht in der Schreib-Abfrage
+    (`infraCommentModerate`, auch für den Verfasser; unbekannt, nicht sichtbar und Fehler
+    antworten gleich); Speichern meldet Datenbankfehler; Lesefehler bei angehefteten Kommentaren
+    und der Ersatzteil-Auswertung brechen ab. Entschieden (Ledger): Beteiligung lockert die
+    Abteilungsgrenze auch innerhalb des Anlagenbaums (Regel aus `scopeCond`).
+    Korrekturrunde 3: Ein Kommentar ist als Verfasser bzw. mit Moderationsrecht genau dann
+    änderbar, wenn ihn die Historie dieser Anlage der Person zeigt – Liste, angeheftete Kommentare
+    und Ändern nutzen dieselbe Bedingung `infraCommentVisibleSQL` (NULL-fest, freie Kommentare
+    bleiben änderbar).
+    Frage an den Anwender: Das Kennzeichen „Rüsten“/„Störung durch Rüsten“ im Kopf der
+    Anlagenseite erscheint auch ohne `setup.view` (Zustand der Anlage) – so lassen oder an das
+    Recht binden? Bestand, offen: Detailseiten der Vorgänge prüfen kein Ansichtsrecht (Paket
+    „Ansichtsrechte mit Abteilungsebene“, Entwurf wartet auf Antworten); Rechte, die per SQL
+    gesetzt werden, greifen erst nach einer Rechteänderung über die Oberfläche
+    (Zwischenspeicher).
+    **0.82.114 auf `main`** (05.12.2026, Merge `1744d758`) und dem Testverbund (beide
+    Server und Zeuge 0.82.114, aktiv `pdh` 10.10.0.14); im Browser abgenommen (Bezug,
+    Filter, Kommentare ändern/anheften/löschen, Fall mit Abteilungsgrenze; 32 Ansichten
+    ohne Überlauf und Konsolenfehler; Testdaten entfernt, Prüfkonto gesperrt, neun
+    Nextcloud-Testkonten gelöscht). Befunde dabei (Bestand): Ohne `faults.view` zeigt
+    `/faults` im neuen Rahmen Titel, und `/faults/{id}` sowie
+    `/maintenance/tasks/{id}` antworten 200 (gehört zum Paket „Ansichtsrechte“); ein
+    Benutzer mit Abteilungsgrenze öffnet die Seite einer Unteranlage fremder Abteilung;
+    die Statusleiste meldet „Keine Fehler“ bei einem abgelehnten Kommentar. Offen:
+    10.10.0.202 (Anwender, mit Sicherung).
+
+60. **0.82.115 Wartung und Rundgang: Prüfpunkte stabil (Rundgang pausieren, Teil 1)**
+    (Punkt 29; Anwender 05.12.2026: „Rundgang und Wartung unterbrechen gleich mitbauen“;
+    Entwurf `docs/superpowers/specs/2026-12-05-rundgang-pausieren-design.md`, Plan
+    `docs/superpowers/plans/2026-12-05-rundgang-pausieren-teil1-2.md`, Ledger
+    `.superpowers/sdd/2026-12-05-rundgang-pausieren-teil1-2/`, Branch
+    `feature/rundgang-pausieren`; **Migration 256** `256_maintenance_steps_stable`
+    (gebaut als 260), kein neues Recht). Ansehen einer Wartung schreibt nichts mehr
+    (Vorschau-Kennungen, auch am Spiegel); der Aufbau der Prüfpunkte gleicht mit dem Plan
+    ab statt zu löschen und neu anzulegen, unter einer Sperre je Auftrag
+    (`maintenance.LockTask`, in der Transaktion; **Sperrreihenfolge Plan → Auftrag →
+    Punkt**, nie eine Plansperre unter der Auftragssperre); Punkte sind je Auftrag
+    eindeutig (Index; die Migration räumt Doppel auf, behält Wert und Foto, weggefallene
+    Kennungen bleiben über eine Alias-Tabelle auflösbar); jeder Punkt hat eine Version,
+    ein veralteter Stand mit anderem Wert gibt 409 mit dem gespeicherten Wert, wer und
+    wann (gleicher Wert nie ein Konflikt; ein leerer Punkt nie; ohne Version – ältere App,
+    REST – berichtigt man nur den eigenen Wert, der Assistent der Oberfläche ist streng).
+    „Plan deaktivieren“ und das Entfernen einer Zusatz-Checkliste löschen nichts, an dem
+    ein Wert, Foto oder Anhang hängt; `UpdatePlan` speichert in einer Transaktion
+    (`updatePlanTx`, liest Vorlauf und Feiertage über dieselbe Transaktion –
+    `workdays.Querier`, Varianten mit `Q`); ein archivierter Auftrag antwortet der App mit
+    423 `app_archived`. Schlussprüfung Claude und Codex mit drei Korrekturwellen, beide
+    geben frei. Festlegungen (Ledger): Folgeplanung erst nach dem Commit; Punkte mit Foto
+    oder Messwert werden nie still gelöscht. Zurückgestellt (klein, Ledger): Die App kennt
+    `app_archived` noch nicht (zeigt den allgemeinen Fehler); eine geänderte Prüfanweisung
+    zwischen Ansehen und erstem Speichern (Wert kann unter geänderter Einheit landen);
+    „12,4“ und „12.4“ gelten als verschieden; ein neuer Auftrag genau zwischen Lesen und
+    Löschen in `UpdatePlan` (verwaiste Pflichtpunkte, kein Datenverlust); kein Test mit
+    echten gleichzeitigen Anfragen. **Teil 2 (Unterbrechen mit Abschnitten, Übergabe,
+    Weitermachen an einem anderen Gerät) ist geplant und nicht begonnen** – er hängt an
+    der Zeitbuchung (Paket „Zeit 1“, Sperrreihenfolge dann Plan → Auftrag → Person; die
+    Pause-Regel im Entwurf ist durch die Entscheidungen zu Zeit 1 überholt).
+    **Auf `main`** (06.12.2026, Merge `2c3a175c`, Dauerfreigabe) und dem Testverbund (beide
+    Server und Zeuge 0.82.115, Migration 256, aktiv jetzt `pdh-server` 10.10.0.17, Spiegelung
+    läuft, keine Fehler im Protokoll). Am Testverbund im Browser abgenommen (06.12.2026,
+    Bericht im Scratchpad `abnahme115/bericht.md`): Ansehen schreibt nichts (auch am Spiegel
+    gelesen), zwei und drei Geräte gleichzeitig ohne doppelte Punkte, Konflikt 409 mit Dialog
+    „Übernehmen / Meinen Wert speichern“ (beide Wege, gleicher Wert ohne Dialog), Checkliste
+    im Plan ergänzt → leerer Auftrag zeigt und verlangt sie sofort, Plan ruhen lassen → leerer
+    Auftrag weg, Auftrag mit Wert oder nur mit Foto bleibt; Abschluss über den Assistenten;
+    rund 140 Ansichten (beide Rahmen, Fiori/Fluent, hell/dunkel, 320–1366 px) ohne Überlauf
+    und Konsolenfehler; Testdaten entfernt, Prüfkonto an beiden Servern gesperrt
+    (nachgeprüft). Kleinbefunde (mit Teil 2 beheben): Handbuch nennt nicht, dass eine
+    geänderte Plan-Checkliste sofort für noch leere offene Aufträge gilt; Rückfrage und
+    Handbuchsatz zum Ruhenlassen sagen nicht, dass begonnene Aufträge bleiben; bei einem
+    Konflikt zeigt die Statusleiste zusätzlich rot „Nicht ausgeführt“ (wirkt wie ein Fehler).
+    Bestand: Menüband im neuen Rahmen bei 320 px am Rand abgeschnitten. Nicht gesehen:
+    Wettlauf Deaktivieren gegen erstes Speichern, gescheitertes Speichern eines Plans (nur
+    automatisch getestet), echte Geräte. Rest am Testverbund: Die Nextcloud-Kopie eines
+    Testfotos (`maint_check_result/…/zz-a115.png`, 70 Byte) liegt noch im Nextcloud-Datenordner
+    – das PDH räumt gespiegelte Anhänge dort nicht ab, wenn der Anhang per SQL gelöscht wird.
+    Offen: 10.10.0.202 (Anwender, mit Sicherung). Teil 2 hängt an Zeit 1.
+
+61. **0.82.116 Terminal-Assistent Paket 1** (Wunsch des Anwenders 05.12.2026, Entscheidungen im Entwurf Abschnitt 11, bestätigt „Passt, Plan und Bau“; Entwurf `docs/superpowers/specs/2026-12-05-terminal-assistent-design.md`, Plan `docs/superpowers/plans/2026-12-05-terminal-assistent-paket1.md`, Ledger `.superpowers/sdd/2026-12-05-terminal-assistent-paket1/`; Branch `feature/terminal-assistent`; geplant als 0.82.114 (die Nummer stand nie in einem Commit), vorläufig 0.82.116, weil 0.82.115 an den Rundgang ging; **keine Migration, kein neues Recht**): Störung, Ticket, Stillstand, Rüsten und Rüstzeit nachtragen am Anlagenterminal als Assistent auf einem Bildschirm – eine Frage je Schritt, große Tasten (mindestens 64 px), kein Scrollen (lange Listen blättern „1 / n“), Kopf mit Anlage, Schrittpunkten, Person (Karte, Abmelden, Anmelden) und Uhr, Fuß mit Abbrechen (fragt „Alles verwerfen?“ – Verwerfen/Weitermachen – nur, wenn schon etwas gewählt oder eingegeben ist), Zurück, Weiter; bei bis 520 px Breite und im Hochformat steht der Fuß zweizeilig, mit offener Bildschirmtastatur (Klasse `tw-kb`) einzeilig ohne Blätterleiste; „Anmelden“ im Kopf nur, wenn die Anmeldung von Hand erlaubt ist, sonst „Karte vorhalten“. Adressen `/terminal/assistent/stoerung|ticket|stillstand|rusten` mit Leseroute `…/anlage` (je am Schalter `fn_*` der Funktion, Tor und Rechte wie die Altwege), Skript `web/static/terminal-wizard.js`, Server `terminal_wizard.go`; die Schreibwege der Altseiten antworten bei `Accept: application/json` mit Schritt und Text (`terminalReportFail`, `terminalDowntimeReply`, `terminalSetupReply`), ohne Accept unverändert mit Weiterleitung. Einmal-Kennung `once` je Adresse, Anlage und Taste bzw. Stillstandsgrund (`terminal_once.go`; der Server speichert sie je Route und Anlage, ohne gültige Kennung lehnt der JSON-Weg mit 400 ab; wartet bis 10 s auf einen laufenden ersten Versuch), „Nochmal“ nach einer Netzstörung meldet nichts doppelt, Eingaben bleiben bei Fehler, Kartenwechsel (kein Neuladen; es zählt die Person beim Absenden) und Netzstörung stehen; „Noch da?“ 20 s vor der Rückkehr; Foto-Schritt (bis 3, verkleinert) nur mit erkennbarer Kamera, an Handy und Tablet auch ohne Schnittstelle; Rüsten: Tippen auf eine Rüsttaste startet sofort, eine andere beendet die laufende, „Fertig“; Nachtragen (letzte Kachel hinter den Rüsttasten) mit fester Auswahl für Beginn (vor 15 min bis vor 8 h) und Dauer, der Server prüft Listenwerte und Dauer ≤ Beginn (auch die Altseite `/terminal/rusten` nimmt nur noch Werte aus den Listen); Stillstand: Grund antippen startet, „Ende“ beendet. Handbuch (Kapitel „Anlagenterminal“, Skizze `hb-fig-terminal-assistent`) und Änderungsprotokoll nachgezogen; Test `TestTerminalWizardWritesRefusedAtMirror`/`…InMaintenance` belegt, dass die JSON-Schreibwege am Spiegel und in der Wartung abgewiesen werden. Jede Aufgabe von Claude geprüft, Korrekturrunden bis „clean“; Aufgabe 7 endete bei der Nachprüfung mit „Needs fixes“ (gofmt, veralteter Kommentar), behoben mit der Nacharbeit `4aac95a5`, vom Controller mechanisch nachgeprüft. Aufgabe 8: Prüfung fand den Überlauf des Fußes bei 480 px und 240 px sichtbarer Höhe (behoben, Korrekturrunde 1). Schlussprüfung (Claude: 0 kritisch, 1 wichtig, 9 klein; Codex: 0 kritisch, 11 wichtig, 4 klein) mit einer Korrekturwelle (Ledger `final-fixes.md`, `final-fix-report.md`): Kennung beim Stillstand je Grund, am Server an Route und Anlage gebunden, ohne Kennung 400, Festhalten nur des eigenen Eintrags mit Fristen, Panik vor dem Speichern gibt die Kennung frei; Weiter/Melden gesperrt, solange ein Foto vorbereitet wird; kein Rücksprung zur Startseite, solange gesendet wird; steht „Keine Verbindung“ an, kehrt das Terminal erst 10 Minuten nach der letzten Berührung zurück (Anwender 07.12.2026: „10 minuten obergrenze passt“); „Nochmal“ beim Rüsten wiederholt auch einen Tastenwechsel; Nachtragen nennt Beginn bzw. Dauer; Dateiname der Fotos nach Format. Korrekturrunde 2 nach der Nachprüfung (Ledger `final-fixes-2.md`, Bericht `final-fix-report.md` Abschnitt „Runde 2“): „unklar“ bleibt unklar; wurde unter einer Kennung mit anderen Eingaben gesendet, heißt es neutral „Schon gespeichert – vielleicht mit einer früheren Eingabe. Bitte in der Liste nachsehen.“; ohne gültige Kennung 400 vor allen Fachprüfungen; Rüsten und Stillstand geben die Kennung bei einer Panik vor dem ersten Speichern frei; Fotos, die das Terminal nicht lesen kann (HEIC, TIFF, ohne Bildtyp), lehnt der Assistent mit „Dieses Bildformat kann das Terminal nicht verarbeiten.“ ab, statt sie still zu verlieren. Korrekturrunde 3 (Ledger `final-fixes-3.md`): Bei „Keine Verbindung“ kehrt das Terminal genau 10 Minuten nach der letzten Berührung zurück (jede Berührung, auch „Weitermachen“, startet die Frist neu und hält wieder an; das Zeitlimit des Sendens verschiebt sie nicht; eine längere Rückkehrzeit gilt, ausgeschaltet keine Rückkehr); die Schreibmarke steht unmittelbar vor dem schreibenden Speicheraufruf (Wächter `TestTerminalOnceWritingMark`); freie Fotoplätze nur mit angenommenen Fotos; ein getauschtes Foto zählt als geänderte Eingabe. Bleibt bewusst: Anlagenbaum mit Unteranlagen ohne Recht (wie das alte Formular, Leseroute `can:false`), Personenprüfung über den Anzeigenamen und „Ende“/„Fertig“ gelten dem laufenden Vorgang (Paket 2), Anspruch, Fachänderung und Erfolgsvermerk nicht in einer Transaktion. Der Fotoschritt entfällt an Geräten ohne Kamera (Entwurf Festlegung 4, am Bau verfeinert: ohne Kamera-Schnittstelle gibt es ihn an Handy und Tablet, nie an fest montierten Terminals). Browserprüfung lokal (Edge, gerenderte Seiten, 1020 + 434 Schritte in 7 Größen hell/dunkel mit und ohne Karte, dazu Foto-Vorschau und Textschritt bei 240 px Höhe): kein Scrollen, keine Konsolenfehler. **Offen:** Abnahme am echten Gerät (Tastatur, Kartenleser, Berührung, Kamera – Anwender); Terminals über http statt https und ihre Kameras (nur das Handy/Tablet-Muster ist belegt – Frage an den Anwender, welche Terminals welche Adresse nutzen); die **Altseiten** `/terminal/rusten` und `/terminal/stillstand` (und die Formularwege von Störung/Ticket) bleiben als Rückweg, sind nicht mehr verlinkt und entfallen mit der nächsten Nebenversion; Paket 2 (Vorgänge, Vorgangsleiste, Fertigstellen-Assistent im Rahmen, Wartungen starten und fertig melden, Zeiterfassung, HMI-Auswahl, Schichtplan); **Ausblick:** eigener kurzer Assistent „Entnahme für diese Anlage“ für Material. Zurückgestellt (klein): Schritt „foto“ auch bei Status 400; urlencoded-Formulare bis 46 MiB; nach 409 mit Person zieht die Kartenleiste nicht sofort nach; feste px-Werte im Stilblock des Terminals; fast quadratische Querformat-Fenster von 650 bis 740 px mit rund 12 px Überlauf im Fotoschritt; `:has()` in einer Medienregel (alte Browser: nur kein Platzgewinn); „Höchstdauer überschritten“ nur als Fließtext im Kasten; „Ende“ eines Stillstands nicht an den angezeigten Stillstand gebunden (Bestand); kein eigener Text für den Lesebetrieb am Spiegel (die Meldung heißt dort allgemein „Das hat nicht geklappt“); Nachtragen nach einer Netzstörung verschiebt den Beginn um die Wartezeit; bei 320×568 eine Kachel je Seite (Idee: Kacheln mit `here` fest auf jeder Seite); die Grenze 30 Vorgänge je 10 min zählt jeder Server für sich; am Textschritt mit 240 px Höhe ist das Feld nur teilweise sichtbar (Fuß bleibt ganz).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
