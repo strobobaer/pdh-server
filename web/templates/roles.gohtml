@@ -55,7 +55,7 @@
 <div class="card" style="margin-bottom:14px">
   <div class="card-title"><span><i class="ti ti-shield-lock"></i> Rollen</span><span class="sc-sub" style="font-weight:400;font-size:11.5px;color:var(--muted)">Höherer Rang = mehr Befugnis; du verwaltest nur Rollen mit niedrigerem Rang als deinem.</span></div>
   <div style="overflow-x:auto">
-  <table class="rl-table">
+  <table class="rl-table" data-saver-ignore>
     <thead><tr><th>Rolle</th><th title="Rangstufe in der Hierarchie">Rang</th><th title="Wer diese Rolle hat, sieht nur Vorgänge dieser Abteilung (und ihrer Unterabteilungen) – leer oder übergeordnete Abteilung = alles">Abteilung (Sichtbarkeit)</th><th>Pflichtschulungen</th><th>Benutzer</th><th></th></tr></thead>
     <tbody>
     {{range .Roles}}{{$rdep := index $.RoleDepartments .ID}}
@@ -95,7 +95,7 @@
     <span class="pm-legend"><span>Häkchen in der Gruppenzeile = ganze Gruppe für die Rolle</span><span><i class="ti ti-lock"></i> = kannst du nicht vergeben (hast es selbst nicht)</span><span>grau = Rang zu niedrig</span></span>
   </div>
   <div class="pm-wrap">
-  <table class="pm" id="pm">
+  <table class="pm" id="pm" data-saver-ignore>
     <thead><tr>
       <th class="pm-first">Recht</th>
       {{range .Roles}}<th title="{{.Label}} – Rang {{.Level}}">{{.Label}}<small>Rang {{.Level}}</small></th>{{end}}

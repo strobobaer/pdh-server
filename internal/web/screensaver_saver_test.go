@@ -238,3 +238,19 @@ func TestSlidesComposedTextsTranslated(t *testing.T) {
 		}
 	}
 }
+
+// Ansichts-Einstellungen, die eine Seite beim Laden per Skript setzt und sofort im Browser merkt, sind keine
+// offene Arbeit (Browserprüfung Aufgabe 13: /planner und /admin/roles galten sonst nach dem Laden als „nicht gespeichert“).
+func TestSaverViewSettingsIgnored(t *testing.T) {
+	for _, c := range []struct{ file, id string }{
+		{"../../web/templates/planner.gohtml", `id="pl-height"`},
+		// Rollen und Rechte-Matrix speichern jede Änderung sofort; die Gruppenhaken setzt das Skript beim Laden.
+		{"../../web/templates/roles.gohtml", `<table class="rl-table"`},
+		{"../../web/templates/roles.gohtml", `<table class="pm" id="pm"`},
+	} {
+		src := readStatic(t, c.file)
+		if !regexp.MustCompile(regexp.QuoteMeta(c.id) + `[^>]*data-saver-ignore`).MatchString(src) {
+			t.Errorf("%s: %s ohne data-saver-ignore", filepath.Base(c.file), c.id)
+		}
+	}
+}

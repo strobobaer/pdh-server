@@ -151,7 +151,7 @@
     </div>
     <div class="rec-sub" style="margin-top:6px;display:flex;gap:12px;flex-wrap:wrap;align-items:center">
       {{if or .CanPlan .CanDuties}}<span><i class="ti ti-hand-click"></i> Feld anklicken = einteilen · Name ziehen = verschieben (Strg = kopieren) · am rechten Rand ziehen = über weitere Tage</span>
-      <label style="display:inline-flex;gap:6px;align-items:center">Feldhöhe <select class="form-input" id="pl-height" style="width:auto;padding:4px 6px;font-size:12px" aria-label="Höhe der Namensfelder"><option value="44">Klein</option><option value="62">Normal</option><option value="96">Groß</option><option value="140">Sehr groß</option><option value="auto">Automatisch</option></select></label>
+      <label style="display:inline-flex;gap:6px;align-items:center">Feldhöhe <select class="form-input" id="pl-height" data-saver-ignore style="width:auto;padding:4px 6px;font-size:12px" aria-label="Höhe der Namensfelder"><option value="44">Klein</option><option value="62">Normal</option><option value="96">Groß</option><option value="140">Sehr groß</option><option value="auto">Automatisch</option></select></label>
       <button type="button" class="btn btn-small" id="pl-copy" aria-pressed="false" title="Ziehen kopiert statt zu verschieben (für Tablet ohne Strg-Taste)"><i class="ti ti-copy"></i> Kopieren</button>{{end}}
       <span><span class="sw" style="box-shadow:inset 0 0 0 2px var(--red)"></span>Mindestbesetzung unterschritten</span>
       {{if .DraftCount}}<span><span class="pl-chip draft" style="display:inline-block;margin:0">Entwurf</span> {{.DraftCount}} Einteilung(en) aus unveröffentlichten Plänen – nur für Planende sichtbar</span>{{end}}
