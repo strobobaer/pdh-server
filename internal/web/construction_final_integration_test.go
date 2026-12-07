@@ -307,6 +307,39 @@ func TestConstructionFinalSetupReport(t *testing.T) {
 	}
 }
 
+// W4: Wartungsprotokoll-Rückmeldung und Zuweisung im Planer gehen bei einer Anlage im Bau nur an
+// Personen, die den Auftrag sehen dürfen.
+func TestConstructionFinalMaintNotify(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem4", "viewer", false)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	mark := "FinalW4 " + e.sfx
+	mt := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by, responsible_to, assigned_to)
+		VALUES ($1, $2::uuid, 'low', 'open', now(), $3::uuid, $4::uuid, $5::uuid) RETURNING id::text`, mark, e.presse, e.creator, out, mem)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, mt)
+		_, _ = e.pool.Exec(bg, `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, mt)
+	})
+	got := func(uid string) int {
+		var n int
+		e.must(e.pool.QueryRow(e.ctx, `SELECT COUNT(*) FROM chat_messages m JOIN chat_members c ON c.conversation_id = m.conversation_id
+			WHERE c.user_id = $1::uuid AND m.body LIKE '%'||$2||'%'`, uid, mark).Scan(&n))
+		return n
+	}
+	h.notifyMaintenanceDone(e.ctx, &maintProtocol{Title: mark, CompletedAt: time.Now()}, mt, "", "")
+	if got(out) != 0 || got(mem) != 1 {
+		t.Errorf("Rückmeldung Wartung: Nicht-Mitglied %d, Mitglied %d Nachrichten (erwartet 0 und 1)", got(out), got(mem))
+	}
+	h.notifyMaintAssigned(e.ctx, out, mark, time.Now(), mt)
+	h.notifyMaintAssigned(e.ctx, mem, mark, time.Now(), mt)
+	if got(out) != 0 || got(mem) != 2 {
+		t.Errorf("Zuweisung im Planer: Nicht-Mitglied %d, Mitglied %d Nachrichten (erwartet 0 und 2)", got(out), got(mem))
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {

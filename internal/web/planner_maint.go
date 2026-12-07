@@ -297,7 +297,7 @@ func (h *Handler) PlannerMaintSaveWeb(w http.ResponseWriter, r *http.Request) {
 	if assignee != "" {
 		h.addHistory(ctx, "maintenance_task", id, "update", "Zugewiesen", h.staffText(ctx, current, ""), h.staffText(ctx, assignee, ""), "Im Planer zugewiesen", uid)
 		if assignee != "-" && assignee != uid {
-			h.systemNotify(ctx, []string{assignee}, maintAssignedText(title, due, id))
+			h.notifyMaintAssigned(ctx, assignee, title, due, id)
 		}
 	}
 	back(fmt.Sprintf("„%s“ auf %s geplant", title, due.Format("02.01.2006")), nil)

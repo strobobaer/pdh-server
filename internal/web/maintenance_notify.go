@@ -36,6 +36,16 @@ func maintAssignedText(title string, due time.Time, taskID string) string {
 	return fmt.Sprintf("🔧 Dir wurde die Wartung **%s** am %s zugewiesen. [Öffnen](/maintenance/tasks/%s)", title, due.Format("02.01.2006"), taskID)
 }
 
+// notifyMaintAssigned: Hinweis „Wartung zugewiesen“ an eine Person (Planer); an einer Anlage im Bau
+// nur, wenn sie den Auftrag sehen darf (Projektmodus B1, W4).
+func (h *Handler) notifyMaintAssigned(ctx context.Context, assignee, title string, due time.Time, taskID string) {
+	to := h.constructionRecipients(ctx, "maintenance_task", taskID, []string{assignee})
+	if len(to) == 0 {
+		return
+	}
+	h.systemNotify(ctx, to, maintAssignedText(title, due, taskID))
+}
+
 // planTaskRecipients: zugewiesene Person und Mitglieder der zugewiesenen
 // Gruppe (aktiv, kein Bot, kein Systembenutzer), ohne den Auslöser.
 func (h *Handler) planTaskRecipients(ctx context.Context, taskID, actorID string) []string {
