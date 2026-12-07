@@ -165,6 +165,71 @@ collect:
 	}
 }
 
+// W1: Partnerseite – Anlagen, Störungen, Zuweisungen und die Auswahl der Vorgänge nennen für ein
+// Nicht-Mitglied nichts aus dem Bau; das Mitglied sieht alles.
+func TestConstructionFinalPartner(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem", "viewer", false)
+	for _, p := range []string{"infrastructure.view", "tickets.view", "faults.view", "directory.view"} {
+		e.grant(mem, p, "", true)
+	}
+	e.grant(out, "directory.view", "", true)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	partner := e.id(`INSERT INTO business_partners (name, kind) VALUES ($1, 'manufacturer') RETURNING id::text`, "FinalW1 Partner "+e.sfx)
+	e.exec(`UPDATE infrastructure SET manufacturer_id = $1::uuid WHERE id = ANY($2::uuid[])`, partner, []string{e.linie, e.presse})
+	ftitle, ttitle := "FinalW1 Stoerung "+e.sfx, "FinalW1 Ticket "+e.sfx
+	e.exec(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by) VALUES ($1, '', 'low', 'detected', $2::uuid, $3::uuid)`, ftitle, e.presse, e.creator)
+	tk := e.id(`INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id) VALUES ($1, '', 'medium', 'open', $2::uuid, $3::uuid) RETURNING id::text`, ttitle, e.creator, e.presse)
+	e.exec(`INSERT INTO record_external_parties (ref_type, ref_id, role, kind, name, partner_id) VALUES ('ticket', $1::uuid, 'assigned', 'company', 'X', $2::uuid)`, tk, partner)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_external_parties WHERE partner_id = $1::uuid`, partner)
+		_, _ = e.pool.Exec(bg, `UPDATE infrastructure SET manufacturer_id = NULL WHERE id = ANY($1::uuid[])`, []string{e.linie, e.presse})
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE title = $1`, ftitle)
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM business_partners WHERE id = $1::uuid`, partner)
+	})
+	presseName := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, e.presse)
+	linieName := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, e.linie)
+	dump := func(uid string) string {
+		u, err := h.users.GetByID(e.ctx, uid)
+		e.must(err)
+		r := withUser(httptest.NewRequest("GET", "/directory/"+partner, nil), u)
+		ctx := r.Context()
+		var sb strings.Builder
+		for _, row := range h.partnerInfra(ctx, partner) {
+			sb.WriteString(row.Name + "|")
+		}
+		for _, row := range h.partnerRecords(r, partner) {
+			sb.WriteString(row.Title + "|")
+		}
+		for _, row := range h.partnerInfraFaults(ctx, partner) {
+			sb.WriteString(row.Title + "|" + row.RoleLabel + "|")
+		}
+		for _, g := range h.partnerRecordOptions(r) {
+			for _, o := range g.Options {
+				sb.WriteString(o.Label + "|")
+			}
+		}
+		return sb.String()
+	}
+	got := dump(out)
+	for _, s := range []string{presseName, linieName, ftitle, ttitle} {
+		if strings.Contains(got, s) {
+			t.Errorf("Nicht-Mitglied sieht %q auf der Partnerseite", s)
+		}
+	}
+	got = dump(mem)
+	for _, s := range []string{presseName, linieName, ftitle, ttitle} {
+		if !strings.Contains(got, s) {
+			t.Errorf("Mitglied sieht %q nicht auf der Partnerseite", s)
+		}
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {
