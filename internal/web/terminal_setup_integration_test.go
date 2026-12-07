@@ -94,7 +94,9 @@ func TestTerminalSetupInheritedButtons(t *testing.T) {
 	}
 	e.exec(`DELETE FROM setup_times WHERE infrastructure_id = $1::uuid`, plant)
 	e.exec(`INSERT INTO terminal_card_sessions (terminal_user_id, person_id) VALUES ($1::uuid, $2::uuid)`, term, person)
-	e.t.Cleanup(func() { e.pool.Exec(context.Background(), `DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term) })
+	e.t.Cleanup(func() {
+		e.pool.Exec(context.Background(), `DELETE FROM terminal_card_sessions WHERE terminal_user_id = $1::uuid`, term)
+	})
 
 	// Neu: Kachel „Rüsten“ unterhalb von Störung/Ticket
 	if body := do(tu, "GET", "/terminal/neu", nil).Body.String(); !strings.Contains(body, `href="/terminal/assistent/rusten"`) {

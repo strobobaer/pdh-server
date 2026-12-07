@@ -80,7 +80,9 @@ func TestTerminalOnceSettleOwnClaim(t *testing.T) {
 	key := onceTestKey(e, "own")
 	path := terminalOnceSlot("/terminal/assistent/stoerung", "a")
 	token := pageOnceToken("terminal", uid, key)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token)
+	})
 	ctx := context.Background()
 	st, first, err := h.terminalOnceClaim(ctx, uid, path, key)
 	if err != nil || st != onceNew {
@@ -118,7 +120,9 @@ func TestTerminalOnceDBTimeBounded(t *testing.T) {
 	// Wartephase: eine andere Transaktion hat dieselbe Kennung eingetragen, aber noch nicht abgeschlossen – das INSERT wartet
 	key := onceTestKey(e, "db1")
 	token := pageOnceToken("terminal", uid, key)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token)
+	})
 	tx, err := e.pool.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +141,9 @@ func TestTerminalOnceDBTimeBounded(t *testing.T) {
 	// Festhalten: der Eintrag ist von einer anderen Transaktion gesperrt
 	key2 := onceTestKey(e, "db2")
 	token2 := pageOnceToken("terminal", uid, key2)
-	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token2) })
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM request_once WHERE token = $1::uuid`, token2)
+	})
 	st, at, err := h.terminalOnceClaim(ctx, uid, path, key2)
 	if err != nil || st != onceNew {
 		t.Fatalf("Anspruch: %s %v", st, err)
