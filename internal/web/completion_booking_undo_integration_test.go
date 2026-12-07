@@ -164,3 +164,54 @@ func TestCompletionTargetRefusesUpcomingMaintenance(t *testing.T) {
 		t.Fatalf("fällige Wartung: %d %s", w.Code, w.Body.String())
 	}
 }
+
+// F8 (Schlussprüfung): Die Rücknahme läuft mit eigenem, begrenztem Kontext – auch wenn die Anfrage schon
+// abgebrochen ist. Eine Buchung, die der Mitwirkende inzwischen bestätigt hat (oder die sich geändert hat), bleibt
+// stehen; ihr Name kommt zurück für den Fehlertext.
+func TestCompletionUndoBookingCanceledAndConfirmed(t *testing.T) {
+	e := rcWebSetup(t)
+	tk := e.ticket(false)
+	var mate string
+	if err := e.pool.QueryRow(e.ctx, `INSERT INTO users (username, email, password_hash, first_name, last_name, role)
+		VALUES ($1::text, $1::text || '@x', 'x', 'Mia', 'Mit', 'technician') RETURNING id::text`, "rcmate8"+e.sfx).Scan(&mate); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM time_entries WHERE ref_id = $1::uuid`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM users WHERE id = $1::uuid`, mate)
+	})
+	end := time.Now().Add(-time.Minute).Truncate(time.Second)
+	start := end.Add(-30 * time.Minute)
+	var b completionBooking
+	own, err := e.h.insertTimeEntryID(e.ctx, e.uid, "ticket", tk, "eigene", start, end, "", e.uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.add(e.uid, own, false, start, end)
+	theirs, err := e.h.insertTimeEntryID(e.ctx, mate, "ticket", tk, "mitwirkend", start, end, e.uid, e.uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.add(mate, theirs, true, start, end)
+	// der Mitwirkende bestätigt, bevor die Rücknahme kommt
+	if _, err := e.pool.Exec(e.ctx, `UPDATE time_entries SET pending = false WHERE id = $1::uuid`, theirs); err != nil {
+		t.Fatal(err)
+	}
+	gone, cancel := context.WithCancel(e.ctx)
+	cancel() // die Anfrage ist abgebrochen
+	kept := e.h.completionUndoBooking(gone, &b, "ticket", tk)
+	if n := e.count(`SELECT COUNT(*)::int FROM time_entries WHERE id = $1::uuid`, own); n != 0 {
+		t.Error("eigene Buchung nicht zurückgenommen (abgebrochener Kontext?)")
+	}
+	if n := e.count(`SELECT COUNT(*)::int FROM time_entries WHERE id = $1::uuid`, theirs); n != 1 {
+		t.Error("bestätigte Buchung des Mitwirkenden gelöscht")
+	}
+	if len(kept) != 1 || kept[0] != "Mia Mit" {
+		t.Errorf("stehen gelassen: %v, erwartet [Mia Mit]", kept)
+	}
+	if len(b.entries) != 0 || b.stoppedRun != "" {
+		t.Error("booking nach der Rücknahme nicht leer")
+	}
+}

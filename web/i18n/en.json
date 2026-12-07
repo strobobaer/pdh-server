@@ -2405,6 +2405,7 @@
  "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert).": "Nobody continues – the status stays (no permission or the record has changed).",
  "Niemand macht weiter – der Vorgang bleibt in Arbeit.": "Nobody continues – the record stays in progress.",
  "Übernommen – die Arbeit läuft.": "Taken over – work is running.",
+ "Nicht zurückgenommen (inzwischen bestätigt oder geändert): Zeit von %s.": "Not undone (confirmed or changed in the meantime): time of %s.",
  "%s hat übernommen – die Arbeit läuft.": "%s has taken over – work is running.",
  "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Clock-out booked – the running time was stopped. %s is still working on the record – it keeps running.",
  "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Break start booked – the running time was stopped. %s is still working on the record – it keeps running.",

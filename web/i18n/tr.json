@@ -2405,6 +2405,7 @@
  "Niemand macht weiter – der Status bleibt (keine Berechtigung oder der Vorgang hat sich geändert).": "Kimse devam etmiyor – durum aynı kalıyor (yetki yok veya kayıt değişti).",
  "Niemand macht weiter – der Vorgang bleibt in Arbeit.": "Kimse devam etmiyor – kayıt işlemde kalıyor.",
  "Übernommen – die Arbeit läuft.": "Devralındı – çalışma sürüyor.",
+ "Nicht zurückgenommen (inzwischen bestätigt oder geändert): Zeit von %s.": "Geri alınmadı (bu arada onaylandı veya değiştirildi): %s kişisinin süresi.",
  "%s hat übernommen – die Arbeit läuft.": "%s devraldı – çalışma sürüyor.",
  "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Çıkış kaydedildi – devam eden süre durduruldu. Kayıt üzerinde hâlâ %s çalışıyor – devam ediyor.",
  "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.": "Mola başlangıcı kaydedildi – devam eden süre durduruldu. Kayıt üzerinde hâlâ %s çalışıyor – devam ediyor.",
