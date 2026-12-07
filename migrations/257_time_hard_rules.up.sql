@@ -8,7 +8,9 @@
 --     laufende Buchung belegt ab ihrem Beginn) und mit einer laufenden Arbeit am Terminal
 --     (work_sessions ohne Ende, höchstens 18 Stunden alt – älter gilt als vergessen).
 -- Gleichzeitige Buchungen derselben Person laufen nacheinander: gleiche Sperre je Person wie
--- timecheck.Lock (Paket internal/core/timecheck) und das Terminal ('zeit:' || user_id).
+-- timecheck.Lock (Paket internal/core/timecheck) und das Terminal ('zeit:' || user_id). Das wirkt nur unter
+-- READ COMMITTED (jede Anweisung nach der Sperre sieht den neuesten Stand); unter REPEATABLE READ oder
+-- SERIALIZABLE sähe die Prüfung nach dem Warten einen alten Stand. Der Auslöser lehnt geänderte Zeiten dort ab.
 -- Ablehnungen kommen im Programm als database.Refusal an (P0001, wie Migration 250).
 --
 -- Geprüft wird nur Neues und Geändertes: die Migration prüft keine vorhandene Zeile und ändert oder
@@ -42,6 +44,10 @@ BEGIN
        AND NEW.ended_at   IS NOT DISTINCT FROM OLD.ended_at
        AND NEW.user_id = OLD.user_id THEN
         RETURN NEW;                                   -- Altzeile: nur Text, Anlage, Tätigkeit …
+    END IF;
+    IF current_setting('transaction_isolation') <> 'read committed' THEN
+        RAISE EXCEPTION 'Zeitbuchungen lassen sich nur unter READ COMMITTED schreiben – sonst ist die Prüfung auf Überschneidungen nicht sicher.'
+            USING ERRCODE = 'P0001';
     END IF;
     IF NEW.ended_at IS NOT NULL AND NEW.ended_at < NEW.started_at THEN
         RAISE EXCEPTION 'Das Ende liegt vor dem Beginn.' USING ERRCODE = 'P0001';

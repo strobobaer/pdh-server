@@ -293,3 +293,46 @@ func TestTimeAdminPermission(t *testing.T) {
 		t.Error("Rolle admin hat system.manage_roles überall, aber nicht timetracking.admin")
 	}
 }
+
+// F7 (Schlussprüfung): Unter REPEATABLE READ oder SERIALIZABLE prüfte der Auslöser nach dem Warten auf die Sperre
+// der Person gegen den alten Schnappschuss – eine gleichzeitige Buchung bliebe unsichtbar. Er lehnt deshalb jede
+// Änderung der Zeiten ab, die nicht unter READ COMMITTED läuft; nur Text, Anlage oder Tätigkeit bleiben frei.
+func TestTriggerOnlyReadCommitted(t *testing.T) {
+	e := newEnv(t)
+	u := e.user("zt-iso")
+	ins := func(iso pgx.TxIsoLevel, from time.Time) error {
+		tx, err := e.pool.BeginTx(e.ctx, pgx.TxOptions{IsoLevel: iso})
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(context.Background())
+		if _, err := tx.Exec(e.ctx, `INSERT INTO time_entries (user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
+			VALUES ($1::uuid, 'ticket', gen_random_uuid(), 'iso', $2, $3, 0)`, u, from, from.Add(10*time.Minute)); err != nil {
+			return err
+		}
+		return tx.Commit(e.ctx)
+	}
+	base := e.day(1, 8, 0)
+	for i, iso := range []pgx.TxIsoLevel{pgx.RepeatableRead, pgx.Serializable} {
+		rf := refusal(t, ins(iso, base.Add(time.Duration(i)*time.Hour)))
+		if !strings.Contains(rf.Msg, "READ COMMITTED") {
+			t.Errorf("%s: Text %q", iso, rf.Msg)
+		}
+	}
+	e.must(ins(pgx.ReadCommitted, base.Add(3*time.Hour)))
+	// Text einer Buchung ändern geht unter jeder Stufe; die Zeit ändern nur unter READ COMMITTED
+	upd := func(iso pgx.TxIsoLevel, q string) error {
+		tx, err := e.pool.BeginTx(e.ctx, pgx.TxOptions{IsoLevel: iso})
+		if err != nil {
+			return err
+		}
+		defer tx.Rollback(context.Background())
+		if _, err := tx.Exec(e.ctx, q, u); err != nil {
+			return err
+		}
+		return tx.Commit(e.ctx)
+	}
+	e.must(upd(pgx.RepeatableRead, `UPDATE time_entries SET description = 'neu' WHERE user_id = $1::uuid`))
+	refusal(t, upd(pgx.RepeatableRead, `UPDATE time_entries SET ended_at = ended_at - interval '1 minute' WHERE user_id = $1::uuid`))
+	e.must(upd(pgx.ReadCommitted, `UPDATE time_entries SET ended_at = ended_at - interval '1 minute' WHERE user_id = $1::uuid`))
+}
