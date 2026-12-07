@@ -238,6 +238,10 @@ func TestTerminalGehenOtherStillWorks(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || tcNotice(rec) != "gehen_andere" {
 		t.Fatalf("gehen: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
+	// F6 (Entwurf 13.4): die Meldung nennt, wer noch arbeitet
+	if b := z.req("GET", rec.Header().Get("Location"), nil, z.devCookie, nil).Body.String(); !strings.Contains(b, "Am Vorgang arbeitet noch Berta VGTest – er läuft weiter.") {
+		t.Errorf("Meldung ohne Namen: %s", zeitNoteOf(b))
+	}
 	if a, ok := z.ask(); ok {
 		t.Errorf("Nachfrage, obwohl Berta weiterarbeitet: %+v", a)
 	}
@@ -340,6 +344,10 @@ func TestTerminalWeiterUebernehmenCard(t *testing.T) {
 	rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}})
 	if rec.Code != http.StatusSeeOther || tcNotice(rec) != "weiter_ok" {
 		t.Fatalf("übernehmen: %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	// F6 (Entwurf 13.2): „Eva Huber hat übernommen – die Arbeit läuft.“
+	if b := z.req("GET", rec.Header().Get("Location"), nil, z.devCookie, nil).Body.String(); !strings.Contains(b, "Karla VGKarte hat übernommen – die Arbeit läuft.") {
+		t.Errorf("Meldung ohne Namen: %s", zeitNoteOf(b))
 	}
 	if n := z.count(`work_sessions WHERE user_id = $1::uuid AND ref_type = 'fault' AND ref_id = $2::uuid AND ended_at IS NULL`, z.vgEnv.card, z.fault); n != "1" {
 		t.Errorf("Arbeit der Kartenperson: %s", n)
@@ -721,6 +729,30 @@ func TestTerminalWeiterUebernehmenWho(t *testing.T) {
 	if h := z.lastHistory("fault", z.fault); !strings.Contains(h.Msg, "Übernommen von Berta VGTest (von Anna VGTest beim Gehen)") || h.Via != vorgViaGewaehlt || h.By != z.term {
 		t.Errorf("Verlauf: %+v", h)
 	}
+	loc := rec.Header().Get("Location")
+	if b := z.req("GET", loc, nil, z.devCookie, nil).Body.String(); !strings.Contains(b, "Berta VGTest hat übernommen – die Arbeit läuft.") {
+		t.Errorf("Meldung ohne Namen: %s", zeitNoteOf(b))
+	}
+	// Der Name kommt nie aus der Adresse: eine Person außerhalb der Auswahl (oder Unsinn) ergibt den Satz ohne Namen.
+	for _, nw := range []string{z.carla, "kein-uuid", "<b>x</b>"} {
+		b := z.req("GET", "/terminal/zeit?n=weiter_ok&nw="+url.QueryEscape(nw), nil, z.devCookie, nil).Body.String()
+		if note := zeitNoteOf(b); !strings.Contains(note, ">Übernommen – die Arbeit läuft.<") {
+			t.Errorf("nw=%q: %s", nw, note)
+		}
+	}
+}
+
+// zeitNoteOf: die Meldungszeile der Zeit-Seite (für Fehlermeldungen der Tests).
+func zeitNoteOf(body string) string {
+	i := strings.Index(body, `id="z-note"`)
+	if i < 0 {
+		return "(keine Meldung)"
+	}
+	j := strings.Index(body[i:], "</div>")
+	if j < 0 {
+		return body[i:]
+	}
+	return body[i : i+j+len("</div>")]
 }
 
 // weiterParallel schickt die Antworten gleichzeitig ab und liefert die Statuscodes in derselben Reihenfolge.

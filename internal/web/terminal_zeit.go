@@ -441,21 +441,21 @@ func (h *Handler) zeitWho(ctx context.Context, c *zeitCtx, ids []string) ([]term
 // Lief etwas an einem Vorgang des Anlagenbaums, an dem sonst niemand arbeitet, merkt sich das Terminal die
 // Nachfrage „Macht jemand weiter?“ (Zeit 1, 7a). Alles in einer Transaktion nach der Sperre der Person; Status
 // und Verlauf erst nach dem Commit, ohne Personensperre. Liefert den Meldungscode (zeitNotices).
-func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, kind string, now time.Time) (string, *zeitErr) {
+func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, kind string, now time.Time) (string, string, *zeitErr) {
 	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+		return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	defer tx.Rollback(ctx)
 	if err := timecheck.Lock(ctx, tx, p.ID); err != nil {
-		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+		return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	cur, err := attStateNow(ctx, tx, p.ID, now)
 	if err != nil {
-		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+		return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	if _, msg := attNext(cur, kind); msg != "" {
-		return "", &zeitErr{http.StatusConflict, msg}
+		return "", "", &zeitErr{http.StatusConflict, msg}
 	}
 	var stopped *zeitStopped
 	var times []timecheck.Stopped
@@ -466,35 +466,35 @@ func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, ki
 		// 1. laufende Vorgänge lesen (vor dem Beenden), 2. Zeiten beenden, 3. Arbeit beenden
 		if ask, other, err = h.zeitRunningVorg(ctx, tx, c, p.ID); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("laufende vorgänge lesen")
-			return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+			return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 		}
 		if times, err = h.timeWriter().StopRunning(ctx, tx, p.ID, now); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("laufende zeit beenden")
-			return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+			return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 		}
 		if stopped, err = h.workStopTx(ctx, tx, p.ID, now); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("arbeit beenden")
-			return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+			return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 		}
 	}
 	// 4. Anwesenheit
 	if _, err := tx.Exec(ctx, `INSERT INTO attendance_events (user_id, kind, at, terminal_user_id, origin_via, created_by) VALUES ($1::uuid, $2, $3, $4::uuid, $5, $6::uuid)`,
 		p.ID, kind, now, c.Act.TermUID, c.via(), c.Act.TermUID); err != nil {
 		componentLog("terminal").Error().Err(err).Msg("anwesenheit buchen")
-		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+		return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	// 5. Nachfrage merken (ersetzt eine offene Nachfrage dieses Terminals)
 	if len(ask) > 0 && zeitAskFor(kind) {
 		if replaced, err = h.zeitAskStore(ctx, tx, c, p, kind, ask, now); err != nil {
 			componentLog("terminal").Error().Err(err).Msg("nachfrage merken")
-			return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+			return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
+		return "", "", &zeitErr{http.StatusInternalServerError, "Daten nicht verfügbar"}
 	}
 	if !leaving {
-		return kind, nil
+		return kind, "", nil
 	}
 	// nach dem Commit: Verlauf (ohne Personensperre); eine ersetzte Nachfrage gilt als nicht beantwortet
 	stem := zeitStem(kind)
@@ -523,7 +523,11 @@ func (h *Handler) zeitBook(ctx context.Context, c *zeitCtx, p terminalPerson, ki
 	if replaced != nil {
 		h.zeitAskLapse(context.WithoutCancel(ctx), *replaced)
 	}
-	return code, nil
+	who := ""
+	if code == stem+"_andere" { // die Meldung nennt, wer noch am Vorgang arbeitet (Entwurf 13.4)
+		who = other[0].Who
+	}
+	return code, who, nil
 }
 
 // zeitStem: Stamm der Meldungscodes einer Buchung (gehen, pause).
@@ -707,6 +711,37 @@ var zeitNotices = map[string]string{
 	"weiter_arbeitet":      "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.",
 	"weiter_ok":            "Übernommen – die Arbeit läuft.",
 	"weiter_abgelaufen":    "Niemand hat übernommen – der Vorgang wartet.",
+}
+
+// zeitNoticesWho: dieselben Meldungen mit dem Namen der Person (F6, Entwurf 13.2/13.4). In der Adresse steht nur
+// ihre Kennung (nw); den Namen nennt die Seite nur für die Person der Karte oder eine aus der Personenauswahl des
+// Terminals (die zeigt der Stand ohnehin) – sonst gilt der Satz ohne Namen aus zeitNotices.
+var zeitNoticesWho = map[string]string{
+	"weiter_ok":    "%s hat übernommen – die Arbeit läuft.",
+	"gehen_andere": "Gehen gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.",
+	"pause_andere": "Pause Beginn gebucht – die laufende Zeit wurde beendet. Am Vorgang arbeitet noch %s – er läuft weiter.",
+}
+
+// zeitNoticeName: Name zur Kennung nw einer Meldung – nur die Kartenperson oder eine Person der Auswahl dieses
+// Terminals; sonst "".
+func (h *Handler) zeitNoticeName(ctx context.Context, c *zeitCtx, id string) string {
+	if !isUUIDString(id) {
+		return ""
+	}
+	if c.Act.Card != nil && strings.EqualFold(c.Act.Card.ID, id) {
+		return strings.TrimSpace(c.Act.Card.FirstName + " " + c.Act.Card.LastName)
+	}
+	people, err := h.terminalPickPeople(ctx, c.Act.TermUID)
+	if err != nil {
+		componentLog("terminal").Warn().Err(err).Msg("name für die meldung")
+		return ""
+	}
+	for _, p := range people {
+		if strings.EqualFold(p.ID, id) {
+			return p.Name
+		}
+	}
+	return ""
 }
 
 func zeitStateLabel(s attState) string {
@@ -939,8 +974,15 @@ func (h *Handler) zeitRender(w http.ResponseWriter, r *http.Request, c *zeitCtx,
 		http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
 		return
 	}
-	if n, okN := zeitNotices[r.URL.Query().Get("n")]; okN && notice == "" {
-		notice = n
+	if code := r.URL.Query().Get("n"); notice == "" {
+		if n, okN := zeitNotices[code]; okN {
+			notice = n
+			if f, okW := zeitNoticesWho[code]; okW {
+				if name := h.zeitNoticeName(r.Context(), c, r.URL.Query().Get("nw")); name != "" {
+					notice = fmt.Sprintf(f, name)
+				}
+			}
+		}
 	}
 	if notice != "" {
 		v.Notice, v.NoticeBad = notice, bad
@@ -961,7 +1003,9 @@ func (h *Handler) zeitRender(w http.ResponseWriter, r *http.Request, c *zeitCtx,
 
 func zeitBack(w http.ResponseWriter, r *http.Request, code, who string) {
 	dst := "/terminal/zeit?n=" + url.QueryEscape(code)
-	_ = who
+	if isUUIDString(who) { // nur die Kennung; den Namen löst die Seite selbst auf (zeitNoticeName)
+		dst += "&nw=" + who
+	}
 	http.Redirect(w, r, dst, http.StatusSeeOther)
 }
 
@@ -987,12 +1031,12 @@ func (h *Handler) TerminalZeitBuchen(w http.ResponseWriter, r *http.Request) {
 		h.zeitFail(w, r, c, e)
 		return
 	}
-	code, e := h.zeitBook(r.Context(), c, people[0], kind, time.Now())
+	code, who, e := h.zeitBook(r.Context(), c, people[0], kind, time.Now())
 	if e != nil {
 		h.zeitFail(w, r, c, e)
 		return
 	}
-	zeitBack(w, r, code, "")
+	zeitBack(w, r, code, who)
 }
 
 // zeitFail: Meldung als Seite (eine Weiterleitung würde den deutschen Text in die Adresse legen).

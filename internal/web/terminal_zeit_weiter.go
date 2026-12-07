@@ -68,6 +68,7 @@ type zeitAskItem struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
 	Path  string `json:"path"`
+	Who   string `json:"-"` // nur bei „arbeitet noch jemand“ (zeitRunningVorg, other): wer – für die Meldung
 }
 
 // Label: Art in Klartext (Störung, Ticket …).
@@ -188,14 +189,19 @@ func (h *Handler) zeitRunningVorg(ctx context.Context, tx pgx.Tx, c *zeitCtx, ui
 		if !found { // [F5] Vorgang außerhalb des Anlagenbaums (oder nicht mehr offen): keine Nachfrage
 			continue
 		}
-		var busy bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM time_entries WHERE ref_type::text = $1 AND ref_id = $2::uuid AND user_id <> $3::uuid AND ended_at IS NULL AND started_at > $4)
-			OR EXISTS (SELECT 1 FROM work_sessions WHERE ref_type = $1 AND ref_id = $2::uuid AND user_id <> $3::uuid AND ended_at IS NULL AND started_at > $4)`,
-			x.typ, x.id, uid, fresh).Scan(&busy); err != nil {
+		var who string // wer sonst am Vorgang arbeitet (am längsten dabei) – "" = niemand
+		err = tx.QueryRow(ctx, `SELECT user_id::text FROM (
+				SELECT user_id, started_at FROM time_entries WHERE ref_type::text = $1 AND ref_id = $2::uuid AND user_id <> $3::uuid AND ended_at IS NULL AND started_at > $4
+				UNION ALL
+				SELECT user_id, started_at FROM work_sessions WHERE ref_type = $1 AND ref_id = $2::uuid AND user_id <> $3::uuid AND ended_at IS NULL AND started_at > $4) b
+			ORDER BY started_at, user_id LIMIT 1`,
+			x.typ, x.id, uid, fresh).Scan(&who)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil, err
 		}
 		item := zeitAskItem{Type: it.Type, ID: it.ID, Title: it.Title, Path: it.Path}
-		if busy {
+		if who != "" {
+			item.Who = who
 			other = append(other, item)
 		} else {
 			ask = append(ask, item)
@@ -653,11 +659,11 @@ func (h *Handler) TerminalZeitWeiter(w http.ResponseWriter, r *http.Request) {
 	h.vorgHistory(context.WithoutCancel(ctx), historyRef(item.Type), item.ID, "time", "Arbeit", a.FromName, taker.Name,
 		fmt.Sprintf("Übernommen von %s (von %s %s) – %s (%s)", taker.Name, a.FromName, zeitAskWhen(a.Kind), c.TermName, vorgViaLabel[c.via()]),
 		c.actorID(), c.via(), c.TermName, []string{a.From, taker.ID})
-	code := "weiter_ok"
-	if got != "start" { // die eigene laufende Zeit oder Arbeit der übernehmenden Person endete – das ist wichtiger
-		code = got
+	code, who := "weiter_ok", taker.ID // F6: „<Name> hat übernommen – die Arbeit läuft.“
+	if got != "start" {                // die eigene laufende Zeit oder Arbeit der übernehmenden Person endete – das ist wichtiger
+		code, who = got, ""
 	}
-	zeitBack(w, r, code, "")
+	zeitBack(w, r, code, who)
 }
 
 // zeitAskNo: Antwort „Nein“ (der Schlüssel ist schon gelöscht) für alle Vorgänge der Nachfrage. Gehen: „wartet“,
