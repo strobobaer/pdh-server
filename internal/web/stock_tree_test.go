@@ -85,8 +85,8 @@ func TestBuildStockTreeTwoPlaces(t *testing.T) {
 	if f1 == nil || f2 == nil || len(f1.Leaves) != 1 || len(f2.Leaves) != 1 {
 		t.Fatalf("zwei Blätter erwartet: %+v %+v", f1, f2)
 	}
-	if f1.Leaves[0].Note != "A-1 · 2 Stk" || f2.Leaves[0].Note != "A-1 · 3 Stk" {
-		t.Errorf("Note: %q %q", f1.Leaves[0].Note, f2.Leaves[0].Note)
+	if f1.Leaves[0].Note != "A-1" || f2.Leaves[0].Note != "A-1" || f1.Leaves[0].Qty != "2 Stk" || f2.Leaves[0].Qty != "3 Stk" {
+		t.Errorf("Note/Menge: %+v %+v", f1.Leaves[0], f2.Leaves[0])
 	}
 	if f1.Leaves[0].StatusLabel != "" {
 		t.Errorf("Status OK ohne Schild: %+v", f1.Leaves[0])
@@ -123,8 +123,8 @@ func TestBuildStockTreeNoLocationLast(t *testing.T) {
 	if u, _ := url.Parse(no.URL); u == nil || u.Query().Get("lagerort") != "ohne" {
 		t.Errorf("Adresse „Ohne Lagerort“: %q", no.URL)
 	}
-	if no.Leaves[0].Note != "A-9 · 4 Stk" {
-		t.Errorf("Menge ohne Lagerort = Gesamtbestand: %q", no.Leaves[0].Note)
+	if no.Leaves[0].Note != "A-9" || no.Leaves[0].Qty != "4 Stk" {
+		t.Errorf("Menge ohne Lagerort = Gesamtbestand: %q / %q", no.Leaves[0].Note, no.Leaves[0].Qty)
 	}
 	if v.Total != 3 {
 		t.Errorf("Total = %d", v.Total)
@@ -447,5 +447,45 @@ func TestStockStatusChip(t *testing.T) {
 		if got := stockStatusChip(c.r); got != c.want {
 			t.Errorf("%+v: %q, erwartet %q", c.r, got, c.want)
 		}
+	}
+}
+
+// Aufgabe 1.6: Symbol, Nummer, Menge und Status-Pille am Blatt eines Teils; Ebene der Orte.
+func TestStockLeafSymbols(t *testing.T) {
+	base := stockLeafRow{PartID: "P", Name: "Kugellager", Number: "A-1002", Unit: "Stk", Qty: 3, Stock: 3, Min: 1, Crit: 0, HasSupplier: true}
+	cases := []struct {
+		name        string
+		mut         func(*stockLeafRow)
+		label, tone string
+		low         bool
+	}{
+		{"ok", func(r *stockLeafRow) {}, "", "", false},
+		{"niedrig", func(r *stockLeafRow) { r.Stock, r.Min = 2, 3 }, "Niedrig", "warn", true},
+		{"kritisch", func(r *stockLeafRow) { r.Stock, r.Min, r.Crit = 1, 3, 1 }, "Kritisch", "err", true},
+		{"leer", func(r *stockLeafRow) { r.Stock, r.Min = 0, 1 }, "Leer", "err", true},
+		{"gesperrt", func(r *stockLeafRow) { r.Locked = true }, "Gesperrt", "", false},
+	}
+	for _, c := range cases {
+		r := base
+		c.mut(&r)
+		l := stockLeaf("de", r, "N1", r.Qty, nil)
+		if l.Icon != recordIcon("part") || l.IconTone != "muted" || l.Note != "A-1002" || l.Qty != "3 Stk" ||
+			l.StatusLabel != c.label || l.StatusTone != c.tone || l.QtyLow != c.low || l.Title != "Kugellager" {
+			t.Errorf("%s: %+v", c.name, l)
+		}
+	}
+}
+
+func TestStockNodeTier(t *testing.T) {
+	tiers := map[string]int{}
+	for _, n := range stockTestFlat() {
+		tiers[n.ID] = n.Tier
+	}
+	if tiers["L1"] != 1 || tiers["L2"] != 1 || tiers["R1"] != 2 || tiers["F1"] != 0 || tiers["F2"] != 0 {
+		t.Errorf("Ebenen: %v", tiers)
+	}
+	v := buildStockTree(stockTreeInput{Nodes: stockTestFlat(), Page: "storage", Lang: "de"})
+	if n := findStockNode(v.Nodes, "L1"); n == nil || n.Tier != 1 {
+		t.Errorf("Hauptlager im Baum: %+v", n)
 	}
 }

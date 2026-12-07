@@ -163,7 +163,7 @@ func visibleStockNodes(all []stockNode, sc stockScope, inAny func(string, []stri
 		if path != "" {
 			p = path + " › " + n.Name
 		}
-		out = append(out, treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: p, Icon: stockNodeIcon(n.Type)})
+		out = append(out, treeFlat{ID: n.ID, ParentID: parent[n.ID], Name: n.Name, Path: p, Icon: stockNodeIcon(n.Type), Tier: nodeTier("storage", n.Type)})
 		ks := kids[n.ID]
 		less(ks)
 		for _, k := range ks {
@@ -311,12 +311,12 @@ func stockStatusChip(r stockLeafRow) string {
 	return "ok"
 }
 
-// stockStatusBadges: Schild je Status (Text, Klasse).
-var stockStatusBadges = map[string][2]string{
-	"locked":   {"Gesperrt", "b-gray"},
-	"empty":    {"Leer", "b-red"},
-	"critical": {"Kritisch", "b-red"},
-	"low":      {"Niedrig", "b-amber"},
+// stockStatusPills: Pille am Blatt je Status (Text, Ton aus tokens.css; "" = neutral, F10).
+var stockStatusPills = map[string][2]string{
+	"locked":   {"Gesperrt", ""},
+	"empty":    {"Leer", "err"},
+	"critical": {"Kritisch", "err"},
+	"low":      {"Niedrig", "warn"},
 }
 
 // stockChipDefs: Auswahl nach Status im Baumkopf – dieselben Werte wie ?status= der Liste
@@ -504,15 +504,6 @@ func stockChips(in stockTreeInput) []workChip {
 	return out
 }
 
-// stockLeafNote: zweite Angabe am Blatt – „Nummer · Menge Einheit“.
-func stockLeafNote(number string, qty float64, unit string) string {
-	m := strings.TrimSpace(formatQty(qty) + " " + unit)
-	if number == "" {
-		return m
-	}
-	return number + " · " + m
-}
-
 // buildStockTree: der Lager-Baum aus Orten und Zeilen, ohne Datenbank.
 //   - Ersatzteile, Ersatzteil, Lagerbewegungen: Teile als Blätter je Ort (nach Name), Status
 //     als Schild (nicht bei OK), höchstens workTreeLeafLimit je Knoten; Teile ohne Bestand an
@@ -629,13 +620,17 @@ func buildStockTree(in stockTreeInput) treeView {
 
 // stockLeaf: Blatt eines Teils an einem Ort (bzw. "ohne").
 func stockLeaf(lang string, r stockLeafRow, node string, qty float64, leafURL func(node, part string) string) treeLeaf {
-	l := treeLeaf{ID: r.PartID, Title: r.Name, Note: stockLeafNote(r.Number, qty, r.Unit)}
+	l := treeLeaf{ID: r.PartID, Title: r.Name, Icon: recordIcon("part"), IconTone: "muted", Note: r.Number,
+		Qty: strings.TrimSpace(formatQty(qty) + " " + r.Unit)}
 	if leafURL != nil {
 		l.URL = leafURL(node, r.PartID)
 	}
-	if b, ok := stockStatusBadges[stockStatusChip(r)]; ok {
-		l.StatusLabel = tr(lang, b[0])
+	st := stockStatusChip(r)
+	if b, ok := stockStatusPills[st]; ok {
+		l.StatusLabel, l.StatusTone = tr(lang, b[0]), b[1]
 	}
+	// Menge in Fehlerfarbe, wenn der Bestand leer, kritisch oder niedrig ist (nicht bei „gesperrt“).
+	l.QtyLow = st == "empty" || st == "critical" || st == "low"
 	return l
 }
 
