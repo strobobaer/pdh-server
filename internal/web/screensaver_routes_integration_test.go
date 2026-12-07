@@ -133,7 +133,7 @@ func TestSaverStartRefusesSpecialSessions(t *testing.T) {
 	e.setting("screensaver.on", "true")
 	uid := e.user("ssSpecial", "viewer", false)
 	for name, extra := range map[string]*http.Cookie{
-		"Kurzsitzung am Terminal": {Name: "pdh_return_token", Value: "x"},
+		"Kurzsitzung am Terminal":  {Name: "pdh_return_token", Value: "x"},
 		"Besuch aus dem Leitstand": {Name: boardVisitCookie, Value: "1"},
 	} {
 		tok := e.saverLogin(h, uid)

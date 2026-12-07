@@ -261,7 +261,6 @@ func (h *Handler) saverPassFrom(r *http.Request) (saverPass, bool) {
 	return p, true
 }
 
-
 // saverPassSecure: Secure, wenn die Anfrage verschlüsselt ankam – am Server oder am Proxy davor
 // (dieselbe Bedingung wie beim Sitzungs-Cookie der Nextcloud-Anmeldung, nextcloud_sso.go).
 func saverPassSecure(r *http.Request) bool {
