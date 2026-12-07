@@ -104,6 +104,23 @@ document.getElementById('hmi-full').addEventListener('click', () => {
 const cad = document.getElementById('hmi-cad');
 if(cad) cad.addEventListener('click', () => { if(rfb) rfb.sendCtrlAltDel(); });
 window.addEventListener('beforeunload', () => { if(rfb) rfb.disconnect(); });
+// Bildschirmschoner (pdh-saver.js): beim Anspringen trennen – die Anlage soll nicht hinter der Sperre weiter zu
+// sehen oder zu bedienen sein –, nach dem Entsperren neu verbinden.
+let saverPaused = false;
+document.addEventListener('pdh:saver', ev => {
+  const t = ev.detail && ev.detail.t;
+  if(t === 'start'){
+    saverPaused = true;
+    if(mouse){ mouse.destroy(); mouse = null; }
+    const r = rfb;
+    rfb = null; // der späte disconnect-Zuhörer überschreibt den Status nicht
+    if(r){ try{ r.disconnect(); }catch(e){} }
+    setStatus('Getrennt');
+  } else if(t === 'ende' && saverPaused){
+    saverPaused = false;
+    connect();
+  }
+});
 connect();
 </script>
 {{end}}

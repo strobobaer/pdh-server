@@ -100,3 +100,49 @@ func TestAdminToolsActiveNamesOwnUserKey(t *testing.T) {
 		t.Error("ohne Anmeldung ein Schlüssel")
 	}
 }
+
+// F7 (N5): Die HMI-Anzeige trennt beim Anspringen des Schoners die Verbindung zur Anlage (sie liefe sonst hinter
+// der Sperre weiter) und verbindet nach dem Entsperren neu (Entwurf 5.4 Punkt 3). Das Modul-Skript der Seite läuft
+// mit einer Attrappe von noVNC (RFB) und der Maus-Leiste.
+func TestHMIViewerDisconnectsOnSaver(t *testing.T) {
+	tpl := readStatic(t, "../../web/templates/hmi_viewer.gohtml")
+	code := jsPart(t, tpl, `<script type="module">`, "</script>")
+	code = strings.TrimPrefix(code, `<script type="module">`)
+	code = strings.Replace(code, "import { RFB } from '/vendor/novnc/rfb.min.js';", "", 1)
+	code = strings.NewReplacer("{{.HMI.InfraID}}", "infra-1", "{{.HMI.ID}}", "hmi-1", "{{.Mode}}", "control").Replace(code)
+	if strings.Contains(code, "{{") || strings.Contains(code, "import ") {
+		t.Fatalf("Modul-Skript nicht ausführbar herausgelöst:\n%s", code)
+	}
+	runNode(t, `const code = `+jsLit(code)+`;
+const out = [];
+const eq = (got, want, what) => { if (String(got) !== String(want)) out.push(what + ': ' + got + ' statt ' + want); };
+const el = () => ({ l: {}, addEventListener(t, f) { (this.l[t] = this.l[t] || []).push(f); }, replaceChildren() {}, setAttribute() {}, textContent: '', className: '' });
+const els = {};
+const docL = {};
+const document = { getElementById: id => (els[id] = els[id] || el()), addEventListener: (t, f) => { (docL[t] = docL[t] || []).push(f); }, fullscreenElement: null };
+const conns = [], mice = [];
+class RFB {
+  constructor(screen, url) { this.url = url; this.l = {}; this.closed = false; conns.push(this); }
+  addEventListener(t, f) { (this.l[t] = this.l[t] || []).push(f); }
+  disconnect() { if (this.closed) return; this.closed = true; (this.l.disconnect || []).forEach(f => f({ detail: { clean: true } })); }
+  focus() {}
+}
+const window = { PdhHmiMouse: { attach: () => { const m = { destroyed: false, destroy() { this.destroyed = true; } }; mice.push(m); return m; } }, addEventListener() {} };
+const saver = t => (docL['pdh:saver'] || []).forEach(f => f({ detail: { t } }));
+new Function('RFB', 'document', 'window', 'location', 'fetch', 'PdhHmiMouse', code)(
+  RFB, document, window, { protocol: 'http:', host: 'pdh.test' }, () => Promise.reject(new Error('kein Netz')), window.PdhHmiMouse);
+(async () => {
+  eq(conns.length, 1, 'verbunden');
+  saver('start');
+  await new Promise(r => setImmediate(r));
+  eq(conns[0].closed, true, 'Schoner springt an: Verbindung getrennt');
+  eq(mice[0] && mice[0].destroyed, true, 'Schoner springt an: Maus-Leiste weg');
+  eq(conns.length, 1, 'während des Schoners keine neue Verbindung');
+  saver('ende');
+  eq(conns.length, 2, 'nach dem Entsperren neu verbunden');
+  eq(conns[1] && conns[1].closed, false, 'neue Verbindung offen');
+  saver('ende');
+  eq(conns.length, 2, 'zweites ende ohne start: keine weitere Verbindung');
+  if (out.length) console.log(out.join('\n'));
+})();`)
+}

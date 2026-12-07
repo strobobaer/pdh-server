@@ -22,6 +22,7 @@ im Kapitel „Versionen & Updates“ an.
 - Das gesperrte Fenster öffnet nur dieselbe Person mit ihrem Kennwort, mit Karte nur dort, wo Karten erlaubt sind; am Gerät steht nur ihr Name, und nach mehreren falschen Versuchen muss man warten.
 - Hat irgendein PDH-Fenster desselben Browsers nicht gespeicherte Eingaben – auch eines im Hintergrund oder ein schlafender Tab –, werden alle gesperrt statt abgemeldet; eine neue Anmeldung in einem anderen Fenster verwirft die Sperre überall.
 - Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
+- Springt der Bildschirmschoner an, trennt der HMI-Viewer die Verbindung zur Anlage; nach dem Entsperren verbindet er neu.
 - Ist das PDH beim Anspringen des Bildschirmschoners nicht erreichbar, sperrt er die Fenster trotzdem („PDH nicht erreichbar – gesperrt“) und versucht es weiter, bis der Server wieder antwortet.
 - Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
 - Grafana-Folien zeigt der Bildschirmschoner nie, weil er ohne Anmeldung läuft und Grafana keine Abteilungen kennt; sie lassen sich für ihn nicht freigeben.
