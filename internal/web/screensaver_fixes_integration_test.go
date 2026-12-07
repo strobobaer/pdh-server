@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // Korrekturrunde nach der Schlussprüfung (Bildschirmschoner Weg 1): Integrationstests.
@@ -78,4 +79,43 @@ func TestSaverStartNeedsStoredRevocation(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("Rückzug nicht gespeichert: %d", n)
 	}
+}
+
+// F5 (C-A2): Ein Sperr-Ausweis wird nie durch einen ohne Sperre ersetzt. Zwei Fenster starten fast gleichzeitig
+// (beide mit noch gültiger Sitzung): Was immer zuerst ankommt – am Ende gilt die Sperre.
+func TestSaverStartNeverDropsLock(t *testing.T) {
+	e := newATEnv(t)
+	h := e.saverH()
+	e.setting("screensaver.on", "true")
+	uid := e.user("ssKeepLock", "viewer", false)
+	start := func(body string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.SaverStart(w, saverHTTP("POST", "/schoner/start", body, append([]*http.Cookie{{Name: "pdh_token", Value: e.saverLogin(h, uid)}}, cookies...)...))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", body, w.Code, w.Body)
+		}
+		return w
+	}
+	locked := func(what string, w *httptest.ResponseRecorder, prev *http.Cookie) {
+		t.Helper()
+		if !strings.Contains(w.Body.String(), `"gesperrt":true`) {
+			t.Errorf("%s: Antwort %s, want gesperrt", what, w.Body)
+		}
+		c := cookieOf(w, "pdh_saver")
+		if c == nil {
+			c = prev // Ausweis unverändert
+		}
+		if p, ok := h.parseSaverPass(c.Value); !ok || p.LockUser != uid || !p.Locked(time.Now()) {
+			t.Errorf("%s: Ausweis ohne Sperre: %+v", what, p)
+		}
+	}
+	// erst sperren, dann (anderes Fenster, Sitzung noch gültig) abmelden
+	w1 := start(`{"gesperrt":true}`)
+	lockPass := cookieOf(w1, "pdh_saver")
+	w2 := start(`{"gesperrt":false}`, lockPass)
+	locked("sperren, dann abmelden", w2, lockPass)
+	// erst abmelden, dann sperren
+	w3 := start(`{"gesperrt":false}`)
+	w4 := start(`{"gesperrt":true}`, cookieOf(w3, "pdh_saver"))
+	locked("abmelden, dann sperren", w4, nil)
 }

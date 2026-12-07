@@ -626,8 +626,14 @@
         failDelay = 0;
         failN = 0;
         failFirst = 0;
-        send({ t: 'start', gesperrt: gesperrt });
-        show(gesperrt);
+        // Der Server behält eine schon bestehende Sperre (zweites Fenster war schneller) und sagt das: dann sperren,
+        // auch wenn hier „abmelden“ entschieden war. Unlesbare Antwort: die eigene Entscheidung.
+        var go = function (g) {
+          send({ t: 'start', gesperrt: g });
+          show(g);
+        };
+        Promise.resolve().then(function () { return r.json(); })
+          .then(function (d) { go(gesperrt || !!(d && d.gesperrt === true)); }, function () { go(gesperrt); });
       } else if (r.status === 401) {
         failDelay = 0;
         failN = 0;

@@ -91,7 +91,10 @@ function open(name, o) {
     const body = opt && opt.body ? JSON.parse(opt.body) : null;
     w.calls.push({ url, at: clock, body });
     let status = 200, json = {}, redirected = false;
-    if (url === '/schoner/start') status = typeof o.start === 'function' ? o.start() : o.start;
+    if (url === '/schoner/start') {
+      status = typeof o.start === 'function' ? o.start() : o.start;
+      json = o.startJson ? o.startJson(body) : { ok: true, gesperrt: !!(body && body.gesperrt) };
+    }
     if (url === '/api/admin-tools/active' && o.adminHang) status = 'hang';
     if (status === 'hang') {
       return new Promise((res, rej) => { if (opt && opt.signal) opt.signal.addEventListener('abort', () => rej(new Error('abgebrochen'))); });
@@ -323,6 +326,23 @@ const cases = {
     await until(a, 90000, () => a.replaced !== null);
     await step(200);
     eq('klappt dann', a.replaced, '/schoner');
+  },
+  // F5: Liegt am Server schon eine Sperre (zweites Fenster war schneller), sperrt auch dieses – trotz „abmelden“
+  'start 200 meldet gesperrt: Sperre statt abmelden': async () => {
+    const a = open('A', { startJson: () => ({ ok: true, gesperrt: true }) }), b = open('B');
+    await until(a, 70000);
+    await step(500);
+    eq('entschieden: abmelden', a.starts()[0].body.gesperrt, false);
+    eq('A gesperrt, nicht verworfen', !!a.layer() + '/' + a.replaced, 'true/null');
+    eq('B gesperrt, nicht verworfen', !!b.layer() + '/' + b.replaced, 'true/null');
+    eq('Kanal sagt gesperrt', sent.filter(s => s.m.t === 'start').map(s => s.m.gesperrt).join(), 'true');
+  },
+  'start 200 ohne lesbare Antwort: eigene Entscheidung': async () => {
+    const a = open('A', { startJson: () => null });
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('gesperrt', !!a.layer() + '/' + a.replaced, 'true/null');
   },
   // F3: Frist 15 s – eine hängende Anfrage hält den Schoner nicht auf
   'start hängt: nach 15 s abgebrochen, neuer Versuch': async () => {

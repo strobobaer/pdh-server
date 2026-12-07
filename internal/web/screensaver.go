@@ -337,6 +337,9 @@ func saverJSONRequest(r *http.Request) bool {
 // Bei „gesperrt“ nennt er die Person, den Fingerabdruck ihres Tokens und die Sperrfrist.
 // Ablehnungen ändern keine Cookies: 415 ohne JSON, 409 ausgeschaltet, 401 ohne gültige Sitzung (ein zweites
 // Fenster nach dem ersten – der vorhandene Sperr-Ausweis bleibt), 403 Systembenutzer, Kurz- und Gerätesitzung.
+// msgSaverStartRetry: Rückzug der Sitzung nicht gespeichert (503) – pdh-saver.js versucht es erneut.
+const msgSaverStartRetry = "Der Bildschirmschoner konnte gerade nicht starten. Es wird gleich noch einmal versucht."
+
 func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	if !saverJSONRequest(r) {
 		saverFail(w, http.StatusUnsupportedMediaType, "Erwartet wird JSON.")
@@ -374,6 +377,19 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	}
 	_, dev := h.saverProfileFor(r)
 	now := time.Now()
+	// Ein gültiger Sperr-Ausweis derselben Person bleibt (ein zweites Fenster war schneller): nie durch einen ohne
+	// Sperre ersetzen – die nicht gespeicherten Eingaben dort gingen sonst verloren. Die Antwort sagt „gesperrt“.
+	if old, ok := h.saverPassFrom(r); ok && old.Locked(now) && old.LockUser == u.ID {
+		if err := h.revokeRequestSessionStored(r); err != nil {
+			componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
+			saverFail(w, http.StatusServiceUnavailable, msgSaverStartRetry)
+			return
+		}
+		clearSessionCookies(w)
+		authLog(r, true, "schoner-start", "", u.ID, strings.TrimSpace(u.FirstName+" "+u.LastName), "gesperrt")
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "gesperrt": true})
+		return
+	}
 	pass := saverPass{Device: dev, Exp: now.Add(min(time.Duration(min(max(s.PassHours, saverPassLimit.min), saverPassLimit.max))*time.Hour, saverPassMaxLife))}
 	if body.Gesperrt {
 		lock := time.Duration(min(max(s.LockMin, saverLockLimit.min), saverLockLimit.max)) * time.Minute
@@ -390,7 +406,7 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 	// erneut bzw. sperrt lokal (pdh-saver.js).
 	if err := h.revokeRequestSessionStored(r); err != nil {
 		componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
-		saverFail(w, http.StatusServiceUnavailable, "Der Bildschirmschoner konnte gerade nicht starten. Es wird gleich noch einmal versucht.")
+		saverFail(w, http.StatusServiceUnavailable, msgSaverStartRetry)
 		return
 	}
 	clearSessionCookies(w)
