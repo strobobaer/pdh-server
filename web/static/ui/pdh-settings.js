@@ -183,8 +183,22 @@
     if (r) {
       r(ok);
       // pdh-edit.js beendet die Bearbeitung nach dem Speichern – die Seite bleibt aber stehen
-      if (ok) setTimeout(function () { if (window.pdhEdit && !window.pdhEdit.active()) begin(); }, 0);
-    }
+      if (ok) setTimeout(function () { if (window.pdhEdit && !window.pdhEdit.active()) begin(); restep(); }, 0);
+    } else if (ok) restep();
+  }
+  // Nach erfolgreichem Speichern: Vor dem Senden hat commit() alle Schritte geleert. Ist ein anderes
+  // überwachtes Formular weiter geändert, wird es wieder ein Schritt – Baumwechsel, Strg+K und „Zurück“
+  // fragen dann weiter mit dem PDH-Dialog. Rückgängig setzt dieses Formular auf den Stand der Seite zurück.
+  function restep() {
+    if (!window.pdhEdit || !window.pdhEdit.step) return;
+    var rest = changed();
+    if (!rest.length) return;
+    if (!window.pdhEdit.active()) begin();
+    if (window.pdhEdit.dirty()) return;
+    rest.forEach(function (g) {
+      window.pdhEdit.step(T('Eingabe geändert'), function () { if (typeof g.reset === 'function') g.reset(); g._pdhSig = sig(g); });
+    });
+    status('warn', sub(T('Auch ‚%s‘ hat ungespeicherte Änderungen – Speichern sichert immer nur einen Teil.'), [rest.map(title).join(', ')]));
   }
 
   window.pdhSettings = {

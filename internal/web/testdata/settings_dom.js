@@ -424,6 +424,28 @@ Object.assign(cases, {
     p.window.pdhSettings.save();
     eq('htmx: nur das Einstellformular geht', p.sent.join(), 'h1');
   },
+  // F5: zwei Formulare geändert, eines gespeichert – das andere bleibt „geändert“ für die PDH-Nachfrage
+  'F5 zweites Formular bleibt geändert': async () => {
+    const ok = (p, id) => p.id(id).fire('htmx:afterRequest', { detail: { successful: true, elt: p.id(id) } });
+    // über das Band: h1 (htmx) gespeichert, f1 bleibt geändert
+    let p = load(); p.edit('a', '2'); p.edit('hm', 'x'); p.id('hm').focus();
+    const r = p.window.pdhSettings.save(); eq('Band: gesendet', p.sent.join(), 'h1');
+    ok(p, 'h1'); eq('Band: Ergebnis', await r, true); await tick(); await tick();
+    eq('Band: Bearbeitung aktiv', p.window.pdhEdit.active(), true);
+    eq('Band: noch ungespeichert', p.window.pdhEdit.dirty(), true);
+    p.click('lnk'); eq('Band: Wechsel fragt mit dem PDH-Dialog', !!p.dialog(), true); eq('Band: noch hier', p.loc.href, '');
+    p = load(); p.edit('a', '2'); p.edit('hm', 'x'); p.id('hm').focus();
+    const r1 = p.window.pdhSettings.save(); ok(p, 'h1'); await r1; await tick(); await tick();
+    p.window.pdhEdit.undo(); eq('Rückgängig: Feld wieder wie gespeichert', p.id('a').value, '1'); eq('Rückgängig: sauber', p.window.pdhEdit.dirty(), false);
+    // über den eigenen Knopf eines überwachten Formulars (w1): f1 bleibt geändert
+    p = load(); p.edit('a', '2'); p.edit('u', 'b');
+    p.submit('w1'); ok(p, 'w1'); await tick();
+    eq('eigener Knopf: noch ungespeichert', p.window.pdhEdit.dirty(), true);
+    p.click('lnk'); eq('eigener Knopf: Wechsel fragt mit dem PDH-Dialog', !!p.dialog(), true);
+    // nichts anderes geändert: danach sauber, keine Nachfrage
+    p = load(); p.edit('hm', 'x'); const r2 = p.window.pdhSettings.save(); ok(p, 'h1'); await r2; await tick(); await tick();
+    eq('allein: sauber', p.window.pdhEdit.dirty(), false); p.click('lnk'); eq('allein: keine Nachfrage', !!p.dialog(), false);
+  },
 });
 
 (async () => {
