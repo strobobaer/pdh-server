@@ -606,6 +606,10 @@ func (h *Handler) APIDepartmentScope(next http.Handler) http.Handler {
 			apiDenyJSON(w, msgConstructionLocked)
 			return
 		}
+		// Stationen im Bau in Antworten des Wartungsmoduls: Name neutral (construction_guard.go)
+		if constructionNamesAPIRe.MatchString(path) {
+			next = h.constructionNamesAPI(next)
+		}
 		if isWriteMethod(r.Method) && pendingPartsPathRe.MatchString(path) {
 			next.ServeHTTP(w, r)
 			return

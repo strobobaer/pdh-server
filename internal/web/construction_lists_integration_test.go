@@ -9,10 +9,13 @@ package web
 
 import (
 	"context"
+	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 
 	"pdh/internal/core/users"
 	"pdh/internal/modules/maintenance"
@@ -184,5 +187,116 @@ func TestConstructionLists(t *testing.T) {
 	// zählen für beide gleich – beide haben Rechte überall)
 	if a, b := dueMaint(mem), dueMaint(out); a-b < 1 {
 		t.Errorf("Zähler „Wartung fällig“: Mitglied %d, Nicht-Mitglied %d – der Auftrag im Bau zählt für das Nicht-Mitglied mit", a, b)
+	}
+}
+
+// Stationen im Bau an einem Wartungsauftrag (Rundgang): Nicht-Mitglieder lesen statt des Namens
+// „Anlage im Bau“ – Auftragsseite, Fertigstellen-Assistent (Laden und Punkt speichern) und
+// Schnittstelle (Schritte); Mitglieder lesen den Namen. Die Kennung der Station bleibt.
+func TestConstructionTaskStationNames(t *testing.T) {
+	e := newB6RoundEnv(t)
+	presse := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, e.presse)
+	task := e.id(`INSERT INTO maintenance_tasks (title, infrastructure_id, priority, status, due_date, created_by)
+		VALUES ($1, $2::uuid, 'low', 'open', now(), $3::uuid) RETURNING id::text`, "B6 Auftrag "+e.sfx, e.halle, e.creator)
+	t.Cleanup(func() {
+		_, _ = e.pool.Exec(context.Background(), `DELETE FROM maintenance_tasks WHERE id = $1::uuid`, task)
+	})
+	step := e.id(`INSERT INTO maintenance_task_steps (task_id, checklist_name, station_infra_id, station_name, sort_order, label, item_type)
+		VALUES ($1::uuid, 'Sicht', $2::uuid, $3, 1, 'Schutzgitter', 'checkbox') RETURNING id::text`, task, e.presse, presse)
+	e.exec(`INSERT INTO maintenance_task_steps (task_id, checklist_name, station_infra_id, station_name, sort_order, label, item_type)
+		VALUES ($1::uuid, 'Sicht', $2::uuid, 'Halle', 2, 'Boden', 'checkbox')`, task, e.halle)
+
+	e.h.tmpl = loadTestTemplates(t)
+	t.Chdir("../..") // render liest web/templates relativ zum Arbeitsordner
+	web := chi.NewRouter()
+	web.Get("/maintenance/tasks/{id}", e.h.MaintenanceTaskDetail)
+	web.Get("/complete/{type}/{id}", e.h.CompletionInfoWeb)
+	web.Post("/complete/{type}/{id}/steps/{stepID}", e.h.CompletionStepWeb)
+	api := chi.NewRouter()
+	api.Mount("/maintenance", maintenance.NewHandler(e.svc).Routes(cpSecret))
+	apiRoot := e.h.PermissionGateMiddleware(e.h.ConstructionWriteGuard(e.h.APIDepartmentScope(http.StripPrefix("/api/v1", api))))
+
+	type way struct {
+		name, method, path, body string
+		api                      bool
+	}
+	ways := []way{
+		{"Auftragsseite", http.MethodGet, "/maintenance/tasks/" + task, "", false},
+		{"Assistent laden", http.MethodGet, "/complete/maintenance/" + task, "", false},
+		{"Assistent Punkt speichern", http.MethodPost, "/complete/maintenance/" + task + "/steps/" + step, `{"value":"","done":true}`, false},
+		{"Schnittstelle Schritte", http.MethodGet, "/api/v1/maintenance/tasks/" + task + "/steps", "", true},
+		{"Schnittstelle Punkt speichern", http.MethodPost, "/api/v1/maintenance/tasks/" + task + "/steps/" + step, `{"value":"","done":false}`, true},
+	}
+	run := func(uid string, w way) string {
+		t.Helper()
+		req := httptest.NewRequest(w.method, w.path, strings.NewReader(w.body))
+		if w.body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		rec := httptest.NewRecorder()
+		if w.api {
+			req.Header.Set("Authorization", "Bearer "+e.token(uid))
+			apiRoot.ServeHTTP(rec, req)
+		} else {
+			web.ServeHTTP(rec, withUser(req, &users.User{ID: uid, Role: users.Role(e.role)}))
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: HTTP %d %.300s", w.name, rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	for _, w := range ways {
+		b := run(e.x, w)
+		if strings.Contains(b, presse) {
+			t.Errorf("%s: Nicht-Mitglied liest den Namen der Station im Bau", w.name)
+		}
+		if !strings.Contains(b, "Anlage im Bau") {
+			t.Errorf("%s: neutraler Text fehlt", w.name)
+		}
+		if b := run(e.m, w); !strings.Contains(b, presse) {
+			t.Errorf("%s: Mitglied liest den Namen der Station nicht", w.name)
+		}
+	}
+}
+
+// Schnittstelle der Wartungspläne: Name einer Station im Bau für Nicht-Mitglieder neutral (Plan
+// lesen und Antwort beim Speichern), die Kennung bleibt; Mitglieder lesen den Namen.
+func TestConstructionPlanAPINames(t *testing.T) {
+	e := newB6RoundEnv(t)
+	presse := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, e.presse)
+	plan := e.round("API", e.presse, e.halle)
+	api := chi.NewRouter()
+	api.Mount("/maintenance", maintenance.NewHandler(e.svc).Routes(cpSecret))
+	root := e.h.PermissionGateMiddleware(e.h.ConstructionWriteGuard(e.h.APIDepartmentScope(http.StripPrefix("/api/v1", api))))
+	send := func(uid, method, path, body string) string {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+e.token(uid))
+		rec := httptest.NewRecorder()
+		root.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s: HTTP %d %.300s", method, path, rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	for _, c := range []struct{ name, method, path, body string }{
+		{"Plan lesen", http.MethodGet, "/api/v1/maintenance/plans/" + plan, ""},
+		{"Plan speichern", http.MethodPut, "/api/v1/maintenance/plans/" + plan, e.planBody("API", e.presse, e.halle)},
+		{"Liste der Pläne", http.MethodGet, "/api/v1/maintenance/plans", ""},
+	} {
+		b := send(e.x, c.method, c.path, c.body)
+		if strings.Contains(b, presse) {
+			t.Errorf("%s: Nicht-Mitglied liest den Namen der Station im Bau", c.name)
+		}
+		if c.name == "Liste der Pläne" {
+			continue // die Liste nennt nur den Bereich des Plans
+		}
+		if !strings.Contains(b, "Anlage im Bau") || !strings.Contains(b, e.presse) {
+			t.Errorf("%s: neutraler Text oder Kennung fehlt: %.400s", c.name, b)
+		}
+		if b := send(e.m, c.method, c.path, c.body); !strings.Contains(b, presse) {
+			t.Errorf("%s: Mitglied liest den Namen der Station nicht", c.name)
+		}
 	}
 }

@@ -584,6 +584,16 @@ func maintNeutralStations(lists []*maintenance.PlanChecklist, cs constructionSig
 	}
 }
 
+// maintNeutralSteps: dieselbe Regel für die Schritte eines Auftrags – die Station eines Rundgangs an
+// einer für die Person gesperrten Anlage im Bau heißt neutral (Überschrift „Station · Checkliste“).
+func maintNeutralSteps(steps []*maintenance.TaskStep, cs constructionSight, neutral string) {
+	for _, s := range steps {
+		if s != nil && s.StationInfraID != "" && cs.Locked(s.StationInfraID) {
+			s.StationName = neutral
+		}
+	}
+}
+
 type maintInfraOpt struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -736,6 +746,7 @@ func (h *Handler) MaintenanceTaskDetail(w http.ResponseWriter, r *http.Request) 
 		Users:    h.userOptions(ctx),
 	}
 	steps, _ := h.maint.Steps(ctx, id)
+	maintNeutralSteps(steps, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	for _, s := range steps {
 		if len(data.StepGroups) == 0 || data.StepGroups[len(data.StepGroups)-1].Name != s.GroupName() {
 			data.StepGroups = append(data.StepGroups, maintStepGroup{Name: s.GroupName(), Station: s.StationName != ""})

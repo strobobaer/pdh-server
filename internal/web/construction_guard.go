@@ -771,17 +771,8 @@ func (h *Handler) constructionAPIDenied(r *http.Request, path string) bool {
 	if infraID == "" && attID == "" {
 		return false
 	}
-	uid, valid := h.apiTokenUser(r)
-	if !valid {
-		return false
-	}
-	sight := h.constructionSightFor(r.Context(), "", "") // ohne bestimmbare Person: alles im Bau gesperrt
-	if uid != "" && h.users != nil {
-		if u, err := h.users.GetByID(r.Context(), uid); err == nil && u != nil {
-			sight = h.constructionSightFor(r.Context(), u.ID, string(u.Role))
-		}
-	}
-	if !sight.Active() {
+	sight, valid := h.constructionAPISight(r)
+	if !valid || !sight.Active() {
 		return false
 	}
 	if attID != "" {
@@ -799,4 +790,94 @@ func (h *Handler) constructionAPIDenied(r *http.Request, path string) bool {
 		infraID = refID
 	}
 	return sight.Locked(strings.ToLower(infraID))
+}
+
+// constructionAPISight: Sicht der Person einer Anfrage an die Schnittstelle, Token gelesen wie in
+// middleware.Auth. valid = false: kein gültiges Token (dann antwortet die Anmeldung der Route
+// selbst). Ist keine Person bestimmbar, ist alles im Bau gesperrt.
+func (h *Handler) constructionAPISight(r *http.Request) (constructionSight, bool) {
+	uid, valid := h.apiTokenUser(r)
+	if !valid {
+		return constructionSight{}, false
+	}
+	if uid != "" && h.users != nil {
+		if u, err := h.users.GetByID(r.Context(), uid); err == nil && u != nil {
+			return h.constructionSightFor(r.Context(), u.ID, string(u.Role)), true
+		}
+	}
+	return h.constructionSightFor(r.Context(), "", ""), true
+}
+
+// constructionNamesAPIRe: Antworten der Schnittstelle (Pfad ohne /api/v1), die Stationen eines
+// Rundgangs beim Namen nennen – Pläne (lesen, anlegen, speichern) und Schritte eines Auftrags (lesen,
+// Punkt speichern). Das Wartungsmodul kennt die Sicht nicht; die Namen werden an der Grenze ersetzt.
+var constructionNamesAPIRe = regexp.MustCompile(`^/maintenance/(?:plans(?:/[^/]+)?|tasks/[^/]+/steps(?:/[^/]+)?)/?$`)
+
+// constructionNamesAPI: ersetzt in der Antwort den Namen jeder für die Person gesperrten Anlage im
+// Bau (Station oder Bereich) durch „Anlage im Bau“; die Kennung bleibt (Zurückschicken unverändert,
+// constructionPlanDenied). Gibt es für die Person nichts zu sperren, geht die Antwort unverändert durch.
+func (h *Handler) constructionNamesAPI(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		sight, valid := h.constructionAPISight(r)
+		if !valid || !sight.Active() {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := &bufferWriter{header: http.Header{}, status: http.StatusOK}
+		next.ServeHTTP(rec, r)
+		body := rec.buf.Bytes()
+		if rec.status < 300 {
+			body = constructionNeutralJSON(body, sight, tr(h.requestLang(r), constructionNeutralName))
+		}
+		for k, v := range rec.header {
+			w.Header()[k] = v
+		}
+		w.Header().Del("Content-Length")
+		w.WriteHeader(rec.status)
+		_, _ = w.Write(body)
+	})
+}
+
+// constructionNamePairs: Kennung -> Name in den JSON-Objekten des Wartungsmoduls.
+var constructionNamePairs = [][2]string{{"infrastructure_id", "infra_name"}, {"station_infra_id", "station_name"}}
+
+// constructionNeutralJSON: in jedem Objekt (jede Tiefe) mit gesperrter Anlage den Namen neutral.
+// Unverändert, wenn nichts zu ersetzen ist oder der Körper kein JSON ist; Zahlen bleiben genau.
+func constructionNeutralJSON(body []byte, sight constructionSight, neutral string) []byte {
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var v any
+	if dec.Decode(&v) != nil {
+		return body
+	}
+	changed := false
+	var walk func(x any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case map[string]any:
+			for _, p := range constructionNamePairs {
+				id, _ := t[p[0]].(string)
+				if _, has := t[p[1]]; has && sight.Locked(constructionUUID(id)) {
+					t[p[1]] = neutral
+					changed = true
+				}
+			}
+			for _, e := range t {
+				walk(e)
+			}
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	if !changed {
+		return body
+	}
+	var buf bytes.Buffer
+	if json.NewEncoder(&buf).Encode(v) != nil {
+		return body
+	}
+	return buf.Bytes()
 }

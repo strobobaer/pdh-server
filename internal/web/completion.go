@@ -230,6 +230,7 @@ func (h *Handler) CompletionInfoWeb(w http.ResponseWriter, r *http.Request) {
 	if k.Type == "maintenance" && h.maint != nil {
 		// Schritte aus den faelligen Checklisten des Plans (zusammengefuehrt)
 		info.Checklist, _ = h.maint.Steps(ctx, id)
+		maintNeutralSteps(info.Checklist, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 		info.DefaultMin = h.maint.Repo().PlannedMinutes(ctx, id)
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": info})
@@ -762,6 +763,7 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
+	maintNeutralSteps([]*maintenance.TaskStep{step}, h.constructionSight(r), tr(h.requestLang(r), constructionNeutralName))
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})
 }
 
