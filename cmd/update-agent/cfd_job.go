@@ -523,6 +523,9 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 		return cfdJob{}, &cfdNeedConfirm{Reason: text}
 	}
 
+	if ctx.Err() != nil { // die Anfrage ist weg: die Vorprüfung kann unvollständig sein
+		return cfdJob{}, errors.New("Die Anfrage wurde abgebrochen – nichts begonnen")
+	}
 	now := a.now()
 	j := cfdJob{
 		ID:   "cfd-" + now.UTC().Format("20060102T150405Z") + "-" + fmt.Sprint(a.cfd.jobSeq.Add(1)),
