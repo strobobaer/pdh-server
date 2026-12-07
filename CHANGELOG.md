@@ -10,6 +10,21 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.118] – 2026-12-07
+
+### Neu
+- Neue Oberfläche: Die Einstellungen der Verwaltung stehen links in einem Einstellbaum mit Gruppen; ein Klick zeigt die Seite in der Mitte.
+- Core-Einstellungen zeigen ohne Auswahl ein Cockpit aus Widgets, das man sich zusammenstellen kann.
+- Strg+K findet auch Einstellseiten.
+
+### Geändert
+- Neue Oberfläche: Speichern und Verwerfen stehen nur noch im Menüband; wer mit ungespeicherten Änderungen weggeht, wird gefragt.
+- Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln; nach dem Speichern bleibt der Abschnitt offen.
+- Wer nur einzelne Rechte hat, sieht in den Core-Einstellungen genau seine Abschnitte.
+
+### Sicherheit
+- Firmenweite Core-Einstellungen sehen und ändern nur Personen, die das Recht ohne Abteilungsgrenze haben; am Terminal und in der Kurzsitzung am Leitstand gibt es keine Core-Einstellungen. Update-Stand und Abteilungsliste bleiben der Verwaltung vorbehalten.
+
 ## [0.82.116] – 2026-12-07
 
 ### Geändert
