@@ -114,6 +114,10 @@ func cfdBrokenNow(lr *cfdLastRun, svc cfdService, t cfdTunnel) bool {
 // cfdBrokenEval bewertet „gestört“ und merkt den Wert. Scheitert die Abfrage des Dienstes selbst (svcErr), bleibt
 // es beim letzten bekannten Wert (ohne Vorwert false): kein Fehlalarm bei einem Hänger von systemctl.
 func (a *updateAgent) cfdBrokenEval(lr *cfdLastRun, svc cfdService, svcErr bool, t cfdTunnel) bool {
+	if lr == nil || (lr.Outcome != cfdOutBroken && lr.Outcome != cfdOutUnclear) {
+		a.cfd.lastBroken.Store(false)
+		return false
+	}
 	if svcErr {
 		return a.cfd.lastBroken.Load()
 	}

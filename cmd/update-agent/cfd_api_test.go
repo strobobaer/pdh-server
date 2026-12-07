@@ -683,3 +683,23 @@ func (c *cfdAPI) callList() []string {
 	defer c.f.mu.Unlock()
 	return append([]string(nil), c.f.calls...)
 }
+
+func TestCfdBrokenEvalSvcErrAfterGoodRun(t *testing.T) {
+	c := newCfdAPI(t)
+	c.a.cfd.lastBroken.Store(true) // Vorwert aus einem früheren, gestörten Lauf
+	// der letzte Lauf war ok, systemctl hängt: nie „gestört“
+	for _, lr := range []*cfdLastRun{nil, {Outcome: cfdOutOK}, {Outcome: cfdOutBack}} {
+		c.a.cfd.lastBroken.Store(true)
+		if c.a.cfdBrokenEval(lr, cfdService{}, true, cfdTunnel{}) {
+			t.Errorf("Lauf %+v: Broken trotz gutem Lauf", lr)
+		}
+		if c.a.cfd.lastBroken.Load() {
+			t.Errorf("Lauf %+v: Vorwert nicht zurückgesetzt", lr)
+		}
+	}
+	// gestörter Lauf und Hänger: letzter Wert bleibt
+	c.a.cfd.lastBroken.Store(true)
+	if !c.a.cfdBrokenEval(&cfdLastRun{Outcome: cfdOutBroken}, cfdService{}, true, cfdTunnel{}) {
+		t.Error("gestörter Lauf, Hänger: Vorwert true muss bleiben")
+	}
+}
