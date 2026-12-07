@@ -493,6 +493,8 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 		switch req.Kind {
 		case cfdKindRestart:
 			parts = append(parts, "cloudflared ist von Hand festgehalten (apt-mark hold). Klappt der Neustart nicht, hebt das PDH das Festhalten für den Rückfall auf.")
+		case cfdKindRollback:
+			parts = append(parts, "cloudflared ist von Hand festgehalten (apt-mark hold). Für die Rücknahme hebt das PDH das Festhalten auf.")
 		default:
 			parts = append(parts, "cloudflared ist von Hand festgehalten (apt-mark hold). Für das Update hebt das PDH das Festhalten auf.")
 		}
