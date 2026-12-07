@@ -25,6 +25,7 @@ im Kapitel „Versionen & Updates“ an.
 - Eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht sehen darfst, öffnet deinen ersten Eintrag im Einstellbaum.
 
 ### Behoben
+- Das Speichern über das Menüband funktioniert bei UniFi, Omada, den Zertifikat-Einstellungen und den SNMP-Profilen wieder (der Knopf „Speichern“ fehlt dort im neuen Rahmen, das Formular verwies aber noch auf ihn).
 - „Speichern“ im Menüband speichert nur Einstellungen; hast du nur etwas mit eigenem Knopf geändert (z. B. „Eintrag anlegen“), sagt die Statusleiste das, statt es auszulösen.
 - Die Karte „Betriebssystem“ bleibt beim Aktualisieren und bei „Abbrechen“ beim gewählten Eintrag im Einstellbaum.
 - Cockpit: Kann das PDH deine Zusammenstellung nicht lesen, setzt „Als Standard für alle setzen“ nichts und meldet „Nicht gespeichert.“

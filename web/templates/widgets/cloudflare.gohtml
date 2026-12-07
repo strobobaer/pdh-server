@@ -112,7 +112,7 @@
 {{if .Staging}}<p class="sc-sub" style="color:var(--amber)"><i class="ti ti-flask"></i> Testumgebung: Zertifikate sind nicht vertrauenswürdig, Browser zeigen eine Warnung. Für echte Zertifikate den Haken „Testumgebung“ entfernen, speichern, den Namen entfernen und neu eintragen.</p>{{end}}
 
 {{if not .Hint}}
-<form hx-post="/admin/server-config/certs/settings" hx-target="#cert-panel" hx-swap="outerHTML" hx-disabled-elt="find button" class="cert-form"{{if .NewFrame}} data-settings-form="Zertifikate: E-Mail und Testumgebung"{{end}}>
+<form hx-post="/admin/server-config/certs/settings" hx-target="#cert-panel" hx-swap="outerHTML"{{if not .NewFrame}} hx-disabled-elt="find button"{{end}} class="cert-form"{{if .NewFrame}} data-settings-form="Zertifikate: E-Mail und Testumgebung"{{end}}>
   <div class="form-group" style="margin:0"><label class="form-label">E-Mail für Let's Encrypt</label><input class="form-input" type="email" name="email" value="{{.Email}}" placeholder="it@{{.Zone}}"></div>
   <label class="sc-sub"><input type="checkbox" name="staging" {{if .Staging}}checked{{end}}> Testumgebung (zum Ausprobieren)</label>
   {{if not .NewFrame}}<button class="btn btn-small" type="submit"><i class="ti ti-device-floppy"></i> Speichern</button>{{end}}
