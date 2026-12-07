@@ -48,8 +48,19 @@ func TestConstructionExemptLabels(t *testing.T) {
 	conn := e.id(`INSERT INTO import_export_connections (direction, kind, name, config, enabled) VALUES ('import', 'mqtt', $1, '{}', true) RETURNING id::text`, "B8 Conn "+e.sfx)
 	esp := e.id(`INSERT INTO esppdh_devices (slug, name, infrastructure_id, connection_id, board_key, mqtt_password_enc)
 		VALUES ($1, $1, $2::uuid, $3::uuid, 'esp32dev', 'x') RETURNING id::text`, "b8-"+e.sfx, e.presse, conn)
+	// Import-Zuordnungen als Quellen der Messstellen: eine an der Presse (gesperrt), eine an der Halle
+	mapP, mapH := "B8 QuelleP "+e.sfx, "B8 QuelleH "+e.sfx
+	srcP := e.id(`INSERT INTO import_mappings (connection_id, source_ref, infrastructure_id, name, created_by) VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid) RETURNING id::text`,
+		conn, "b8/p/"+e.sfx, e.presse, mapP, e.creator)
+	srcH := e.id(`INSERT INTO import_mappings (connection_id, source_ref, infrastructure_id, name, created_by) VALUES ($1::uuid, $2, $3::uuid, $4, $5::uuid) RETURNING id::text`,
+		conn, "b8/h/"+e.sfx, e.halle, mapH, e.creator)
+	// Messstelle an der Halle, schon vor dem Projektmodus an die Quelle der Presse gebunden
+	bound := e.id(`INSERT INTO energy_meters (meter_key, name, infrastructure_id, kind, unit, import_mapping_id) VALUES ($1, $2, $3::uuid, 'counter', 'kWh', $4::uuid) RETURNING id::text`,
+		"B8B-"+e.sfx, "B8 Zähler gebunden "+e.sfx, e.halle, srcP)
 	t.Cleanup(func() {
 		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM energy_meters WHERE meter_key LIKE $1`, "B8%-"+e.sfx)
+		_, _ = e.pool.Exec(bg, `DELETE FROM import_mappings WHERE id = ANY($1::uuid[])`, []string{srcP, srcH})
 		_, _ = e.pool.Exec(bg, `DELETE FROM esppdh_devices WHERE id = $1::uuid`, esp)
 		_, _ = e.pool.Exec(bg, `DELETE FROM import_export_connections WHERE id = $1::uuid`, conn)
 		_, _ = e.pool.Exec(bg, `DELETE FROM energy_meters WHERE infrastructure_id = ANY($1::uuid[])`, []string{e.halle, e.linie, e.presse})
@@ -72,6 +83,7 @@ func TestConstructionExemptLabels(t *testing.T) {
 	web.Get("/a/{id}", h.AssetInfoPage)
 	web.Get("/energy/meters", h.EnergyMetersPage)
 	web.Post("/energy/meters/save-web", h.EnergyMeterSaveWeb)
+	web.Get("/time/it-assets", h.TimeITAssets)
 	webScoped := h.DepartmentScopeMiddleware(h.ConstructionInfraMiddleware(web))
 	root := h.PermissionGateMiddleware(h.ConstructionWriteGuard(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		uid, _ := h.requestCredentials(r)
@@ -168,6 +180,61 @@ func TestConstructionExemptLabels(t *testing.T) {
 	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM energy_meters WHERE meter_key = $1`, "B8N-"+e.sfx).Scan(&n))
 	if n != 0 {
 		t.Error("X neue Messstelle an der Presse angelegt")
+	}
+
+	// Zeiterfassung, Auswahl „IT-Asset“ (JSON): Anlage nur als „… – Im Bau“, keine Suche über den Namen der Presse
+	if rec := get(x, "/time/it-assets?q="+url.QueryEscape("B8 IT neu "+e.sfx)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), g) ||
+		!strings.Contains(rec.Body.String(), label) || strings.Contains(rec.Body.String(), presseName) {
+		t.Errorf("X IT-Assets der Zeiterfassung: HTTP %d %.400s", rec.Code, rec.Body.String())
+	}
+	if body := get(x, "/time/it-assets?q="+url.QueryEscape(presseName)).Body.String(); strings.Contains(body, g) || strings.Contains(body, presseName) {
+		t.Errorf("X IT-Assets der Zeiterfassung: Suche nach dem Namen der Presse findet das Gerät: %.400s", body)
+	}
+	if body := get(m, "/time/it-assets?q="+url.QueryEscape(presseName)).Body.String(); !strings.Contains(body, g) || !strings.Contains(body, presseName) {
+		t.Errorf("M IT-Assets der Zeiterfassung: Suche nach der Presse: %.400s", body)
+	}
+
+	// Quellen der Messstellen: Zuordnungen an der Presse weder anbieten noch neu binden lassen
+	mbody := get(x, "/energy/meters").Body.String()
+	if strings.Contains(mbody, mapP) {
+		t.Error("X Messstellen: Quelle an der Presse wird mit Namen angeboten bzw. gezeigt")
+	}
+	if !strings.Contains(mbody, mapH) {
+		t.Error("X Messstellen: Quelle an der Halle fehlt in der Auswahl")
+	}
+	if !strings.Contains(mbody, `value="`+srcP+`"`) || !strings.Contains(mbody, "Quelle an einer Anlage im Bau") {
+		t.Error("X Messstellen: gebundene Quelle der Presse fehlt neutral in der Auswahl (Speichern ohne Änderung)")
+	}
+	if body := get(x, "/energy/meters?q="+url.QueryEscape(mapP)).Body.String(); strings.Contains(body, "B8B-"+e.sfx) {
+		t.Error("X Messstellen-Suche nach dem Namen der Quelle an der Presse findet die Messstelle")
+	}
+	srcBody := func(id, key, infra, src string) []byte {
+		return []byte(`{"id":"` + id + `","key":"` + key + `","name":"B8 Zähler Quelle","infrastructure_id":"` + infra + `","source_id":"` + src + `","unit":"kWh","kind":"counter","factor":1,"export":false,"active":true}`)
+	}
+	if rec := do(x, http.MethodPost, "/energy/meters/save-web", "application/json", srcBody("", "B8Q-"+e.sfx, e.halle, srcP)); rec.Code != http.StatusForbidden {
+		t.Errorf("X neue Messstelle mit Quelle an der Presse (Kennung von Hand): HTTP %d statt 403 %.200s", rec.Code, rec.Body.String())
+	}
+	e.must(e.pool.QueryRow(e.ctx, `SELECT count(*) FROM energy_meters WHERE meter_key = $1`, "B8Q-"+e.sfx).Scan(&n))
+	if n != 0 {
+		t.Error("X Messstelle mit Quelle an der Presse angelegt")
+	}
+	if rec := do(x, http.MethodPost, "/energy/meters/save-web", "application/json", srcBody(meter, "B8M-"+e.sfx, e.presse, srcP)); rec.Code != http.StatusForbidden {
+		t.Errorf("X Messstelle auf die Quelle an der Presse umstellen: HTTP %d statt 403", rec.Code)
+	}
+	if rec := do(x, http.MethodPost, "/energy/meters/save-web", "application/json", srcBody(bound, "B8B-"+e.sfx, e.halle, srcP)); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ok"`) {
+		t.Errorf("X gebundene Messstelle ohne Änderung der Quelle speichern: HTTP %d %.300s", rec.Code, rec.Body.String())
+	}
+	if rec := do(x, http.MethodPost, "/energy/meters/save-web", "application/json", srcBody(bound, "B8B-"+e.sfx, e.halle, srcH)); rec.Code != http.StatusOK {
+		t.Errorf("X gebundene Messstelle auf die Quelle der Halle umstellen: HTTP %d %.300s", rec.Code, rec.Body.String())
+	}
+	if got := e.id(`SELECT COALESCE(import_mapping_id::text, '') FROM energy_meters WHERE id = $1::uuid`, bound); got != srcH {
+		t.Errorf("X gebundene Messstelle: Quelle %s statt der Halle", got)
+	}
+	if rec := do(m, http.MethodPost, "/energy/meters/save-web", "application/json", srcBody(bound, "B8B-"+e.sfx, e.halle, srcP)); rec.Code != http.StatusOK {
+		t.Errorf("M Messstelle an die Quelle der Presse binden: HTTP %d %.300s", rec.Code, rec.Body.String())
+	}
+	if body := get(m, "/energy/meters").Body.String(); !strings.Contains(body, mapP) {
+		t.Error("M Messstellen: Quelle an der Presse fehlt")
 	}
 
 	// ESPPDH-Gerät an der Presse: die Ausnahme greift nicht zu weit

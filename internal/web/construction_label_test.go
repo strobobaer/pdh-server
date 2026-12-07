@@ -95,6 +95,16 @@ var constructionLabelSites = map[string]map[string]string{
 		"newMeterRow":       "roh; EnergyMetersPage setzt InfraPath vorher über den Labeler",
 		"meterQueryMatches": "liest die schon ersetzte Anzeige (EnergyMetersPage), gibt nichts aus",
 	},
+	"zeit_ziele.go": {
+		"TimeITAssets": "",
+	},
+}
+
+// constructionLabelSQLExempt: Funktionen, deren SQL IT-Geräte bzw. Messstellen und die Tabelle
+// infrastructure zusammen liest, ohne die Anlage eines IT-Geräts oder einer Messstelle auszugeben
+// („Datei Funktion“ → Grund).
+var constructionLabelSQLExempt = map[string]string{
+	"assignment_new.go AssignmentNewPage": "liest vom IT-Gerät nur den Namen; die Anlagen-Joins gehören zu Vorgängen (sightSQL, Aufgabe 3)",
 }
 
 // constructionLabelOutside: Ausgaben außerhalb der geprüften Dateien (Grund).
@@ -160,6 +170,71 @@ func TestConstructionLabelSites(t *testing.T) {
 			if !found[name] {
 				t.Errorf("%s: %s aus constructionLabelSites gibt es nicht", file, name)
 			}
+		}
+	}
+}
+
+// TestConstructionLabelSQLSites (Wächter): Jede Funktion in internal/web, deren SQL IT-Geräte
+// (it_assets) oder Messstellen (energy_meters) zusammen mit der Tabelle infrastructure liest
+// („JOIN infrastructure“ oder assetPathExpr), ruft den Labeler auf, steht in constructionLabelSites
+// oder mit Grund in constructionLabelSQLExempt. So fällt jede neue Ausgabe einer Anlage auf – auch
+// außerhalb der Dateien von TestConstructionLabelSites (z. B. ein JSON-Feld wie in TimeITAssets).
+func TestConstructionLabelSQLSites(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, file := range files {
+		if strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, file, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			var lits strings.Builder
+			path, calls := false, false
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.BasicLit:
+					if x.Kind == token.STRING {
+						lits.WriteString(strings.ToLower(x.Value) + " ")
+					}
+				case *ast.CallExpr:
+					if id, ok := x.Fun.(*ast.Ident); ok && id.Name == "assetPathExpr" {
+						path = true
+					}
+				case *ast.SelectorExpr:
+					if x.Sel.Name == "constructionInfraLabel" || x.Sel.Name == "constructionLabeler" {
+						calls = true
+					}
+				}
+				return true
+			})
+			sql := lits.String()
+			if !(strings.Contains(sql, "it_assets") || strings.Contains(sql, "energy_meters")) ||
+				!(path || strings.Contains(sql, "join infrastructure")) {
+				continue
+			}
+			key := file + " " + fn.Name.Name
+			seen[key] = true
+			siteWhy := constructionLabelSites[file][fn.Name.Name] // mit Grund: gibt roh aus, ein anderer setzt die Anzeige
+			why := constructionLabelSQLExempt[key]
+			if !calls && strings.TrimSpace(siteWhy) == "" && strings.TrimSpace(why) == "" {
+				t.Errorf("%s: liest die Anlage eines IT-Geräts bzw. einer Messstelle – Ausgabe über constructionLabeler oder mit Grund in constructionLabelSQLExempt", key)
+			}
+		}
+	}
+	for key := range constructionLabelSQLExempt {
+		if !seen[key] {
+			t.Errorf("%s aus constructionLabelSQLExempt liest keine Anlage (mehr) – Eintrag entfernen", key)
 		}
 	}
 }

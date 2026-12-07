@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/energie"
 )
@@ -81,6 +83,7 @@ type MeterFilterView struct {
 	Unit, Kind, Conn, Q                        string
 	Stale                                      bool
 	Alarm                                      bool
+	Locked                                     bool // Filter nach einer gesperrten Anlage im Bau: „Neu“ belegt die Anlage nicht vor
 }
 
 // MeterSourceOption: ein importierter Wert, der als Quelle gewählt werden kann.
@@ -218,6 +221,7 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 			}
 			d.Filter.Infra = f.InfraID
 			d.Filter.InfraLabel, _ = infraLabel(lid, "")
+			d.Filter.Locked = true
 		}
 	}
 
@@ -229,11 +233,26 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	if d.Units, err = st.Units(ctx); err != nil {
 		componentLog("energiedaten").Error().Err(err).Msg("einheiten laden")
 	}
+	// Quellen an einer gesperrten Anlage im Bau (Import-Zuordnungen bleiben gesperrt): nicht anbieten;
+	// die schon gebundene Quelle einer Messstelle bleibt neutral wählbar (Speichern ohne Änderung).
+	bound, lockedSrc := map[string]bool{}, map[string]bool{}
+	for _, m := range list {
+		if m.SourceID != "" {
+			bound[strings.ToLower(m.SourceID)] = true
+		}
+	}
 	if sources, err := h.availableExportSources(ctx); err != nil {
 		componentLog("energiedaten").Error().Err(err).Msg("quellen laden")
 	} else {
 		seen := map[string]bool{}
 		for _, s := range sources {
+			if cs.Locked(constructionUUID(s.InfrastructureID)) {
+				lockedSrc[strings.ToLower(s.ID)] = true
+				if bound[strings.ToLower(s.ID)] {
+					d.Sources = append(d.Sources, MeterSourceOption{ID: s.ID, Label: constructionSourceLabel})
+				}
+				continue
+			}
 			label := s.Name
 			if s.ConnectionName != "" {
 				label = s.ConnectionName + " · " + s.Name
@@ -263,8 +282,12 @@ func (h *Handler) EnergyMetersPage(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	for _, m := range list {
 		var locked bool
-		if m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath); locked && !meterQueryMatches(m, f.Query) {
-			continue // die Suche traf nur den verborgenen Pfad
+		srcLocked := lockedSrc[strings.ToLower(m.SourceID)]
+		if srcLocked {
+			m.SourceLabel = constructionSourceLabel
+		}
+		if m.InfraPath, locked = infraLabel(m.InfraID, m.InfraPath); (locked || srcLocked) && !meterQueryMatches(m, f.Query) {
+			continue // die Suche traf nur den verborgenen Pfad bzw. den Namen der gesperrten Quelle
 		}
 		row := newMeterRow(m, now)
 		row.Stale = m.LastAt == nil || now.Sub(*m.LastAt) > d.Set.StaleAfter()
@@ -302,6 +325,46 @@ func meterQueryMatches(m energie.Meter, q string) bool {
 		}
 	}
 	return false
+}
+
+// constructionSourceLabel: Anzeige einer Quelle (Import-Zuordnung) an einer Anlage im Bau, die die
+// Person nicht sieht – ohne Namen der Zuordnung und der Anlage.
+const constructionSourceLabel = "Quelle an einer Anlage im Bau"
+
+// meterSourceOK: darf die Messstelle meterID ("" = neu) die Quelle sourceID binden? Eine Quelle an
+// einer für die Person gesperrten Anlage im Bau nur, wenn sie schon die gespeicherte Quelle dieser
+// Messstelle ist (Speichern ohne Änderung). Eine unbekannte Quelle meldet der Speicher selbst.
+func (h *Handler) meterSourceOK(r *http.Request, meterID, sourceID string) (bool, error) {
+	if sourceID == "" || h.db == nil {
+		return true, nil
+	}
+	cs := h.constructionSight(r)
+	if !cs.Active() {
+		return true, nil
+	}
+	var infra string
+	err := h.db.QueryRow(r.Context(), `SELECT COALESCE(infrastructure_id::text, '') FROM import_mappings WHERE id = $1::uuid`, sourceID).Scan(&infra)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !cs.Locked(constructionUUID(infra)) {
+		return true, nil
+	}
+	if meterID == "" {
+		return false, nil
+	}
+	var cur string
+	err = h.db.QueryRow(r.Context(), `SELECT COALESCE(import_mapping_id::text, '') FROM energy_meters WHERE id = $1::uuid`, meterID).Scan(&cur)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return strings.EqualFold(cur, sourceID), nil
 }
 
 // energyMeterInfraOK: Recht an der gewählten Anlage. Bleibt eine Messstelle an ihrer gespeicherten
@@ -373,6 +436,14 @@ func (h *Handler) EnergyMeterSaveWeb(w http.ResponseWriter, r *http.Request) {
 	}
 	if !h.energyMeterInfraOK(r, in.ID, in.InfraID) || (in.ID != "" && !h.energyCan(r, permEnergyEdit, in.ID)) {
 		energyDenied(w, r)
+		return
+	}
+	if ok, err := h.meterSourceOK(r, in.ID, in.SourceID); err != nil {
+		componentLog("energiedaten").Error().Err(err).Msg("quelle der messstelle prüfen")
+		writeGlobalBoardError(w, http.StatusInternalServerError, "Die Quelle konnte nicht geprüft werden.")
+		return
+	} else if !ok {
+		writeGlobalBoardError(w, http.StatusForbidden, msgConstructionLocked)
 		return
 	}
 	if utf8.RuneCountInString(in.Name) > 150 {
