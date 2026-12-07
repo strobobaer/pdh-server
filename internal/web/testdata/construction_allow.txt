@@ -26,7 +26,6 @@ record_created.go	Aufgabe 11	Anlegen-Hinweis an Ersteller, Zuständige und Broke
 # Aufgabe 12: Abdeckung aller Wege
 user_detail.go	Aufgabe 12	offene Vorgänge einer Person auf der Benutzerseite
 record_links.go	Aufgabe 12	verknüpfte Vorgänge auf der Detailseite eines Vorgangs
-partners.go	Aufgabe 12	offene Störungen je Anlage eines Partners und Vorgänge mit Partner
 suggest.go	Aufgabe 12	Textvorschläge aus Titeln, Beschreibungen und Ursachen aller Vorgänge
 setup_report.go	Aufgabe 12	Rüstzeit-Auswertung
 easy_mode.go	Aufgabe 12	letzte Störungen und Tickets an den Anlagen des Easy-Modus
