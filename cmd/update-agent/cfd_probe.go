@@ -77,9 +77,11 @@ func (a *updateAgent) cfdServiceState(ctx context.Context) (cfdService, error) {
 		return cfdService{}, fmt.Errorf("systemctl show cloudflared: %w", err)
 	}
 	s := cfdParseShow(string(out))
-	if tout, terr := a.cfdExec(ctx, "systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "-p", "UnitFileState", "cloudflared-update.timer"); terr == nil {
-		s.UpdateTimer = cfdParseTimer(string(tout))
+	tout, terr := a.cfdExec(ctx, "systemctl", "show", "-p", "LoadState", "-p", "ActiveState", "-p", "UnitFileState", "cloudflared-update.timer")
+	if terr != nil {
+		return cfdService{}, fmt.Errorf("systemctl show cloudflared-update.timer: %w", terr)
 	}
+	s.UpdateTimer = cfdParseTimer(string(tout))
 	return s, nil
 }
 

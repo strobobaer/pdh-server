@@ -273,3 +273,14 @@ func TestCfdPreState(t *testing.T) {
 		}
 	}
 }
+
+func TestCfdServiceStateTimerQueryError(t *testing.T) {
+	f := newCfdFake()
+	a := &updateAgent{cfdCmd: f.run}
+	f.out["systemctl show -p LoadState -p ActiveState -p UnitFileState -p MainPID -p NRestarts cloudflared"] = "LoadState=loaded\nActiveState=active\nMainPID=5\n"
+	f.err["systemctl show -p LoadState -p ActiveState -p UnitFileState cloudflared-update.timer"] = errors.New("Zeitlimit")
+	_, err := a.cfdServiceState(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "cloudflared-update.timer") {
+		t.Errorf("Fehler der Timer-Abfrage muss durchgereicht werden: %v", err)
+	}
+}
