@@ -17,6 +17,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"pdh/internal/core/infrastructure"
+	"pdh/internal/core/textmatch"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/faults"
 	"pdh/internal/modules/maintenance"
@@ -418,6 +419,56 @@ func TestConstructionFinalDueAPI(t *testing.T) {
 	}
 	if b := call(mem); !strings.Contains(b, mt) {
 		t.Errorf("Mitglied: fälliger Auftrag im Bau fehlt: %s", b)
+	}
+}
+
+func TestConstructionFinalLinksSuggest(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem7", "viewer", false)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	mark := "FinalW7" + strings.ReplaceAll(e.sfx, "-", "")
+	ta := e.id(`INSERT INTO tasks (title, status, infrastructure_id, project_id, created_by, due_date) VALUES ($1, 'open', $2::uuid, $3::uuid, $4::uuid, now() + interval '2 days') RETURNING id::text`,
+		mark+" Aufgabe", e.presse, e.project, e.creator)
+	tk := e.id(`INSERT INTO tickets (title, description, priority, status, created_by, infrastructure_id, tags) VALUES ($1, '', 'medium', 'open', $2::uuid, $3::uuid, to_jsonb(ARRAY[$4::text])) RETURNING id::text`,
+		mark+" Ticket", e.creator, e.presse, mark+"tag")
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id IN ($1, $2)`, ta, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tasks WHERE id = $1::uuid`, ta)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
+	})
+	ctx := context.Background()
+	has := func(g linkGroup) bool {
+		for _, li := range g.Items {
+			if strings.Contains(li.Label, mark) {
+				return true
+			}
+		}
+		return false
+	}
+	if has(h.linkRecordsScoped(ctx, h.scopeForUserID(ctx, out), "project", e.project)) {
+		t.Errorf("Nicht-Mitglied: Aufgabe im Bau unter „Aufgaben im Projekt“")
+	}
+	if !has(h.linkRecordsScoped(ctx, h.scopeForUserID(ctx, mem), "project", e.project)) {
+		t.Errorf("Mitglied: Aufgabe im Bau fehlt unter „Aufgaben im Projekt“")
+	}
+	suggestions.mu.Lock()
+	suggestions.idx, suggestions.built = map[string]*textmatch.Suggester{}, map[string]time.Time{}
+	suggestions.mu.Unlock()
+	if s := h.suggester(ctx, "title"); s != nil {
+		suggestions.mu.Lock()
+		res := s.Suggest(mark, 6)
+		suggestions.mu.Unlock()
+		if len(res.Items) > 0 {
+			t.Errorf("Textvorschläge enthalten Titel aus dem Bau: %v", res.Items)
+		}
+	}
+	for _, tag := range h.thresholdTags(ctx) {
+		if strings.Contains(tag, mark) {
+			t.Errorf("Schlagwort eines Tickets im Bau in den Vorschlägen: %s", tag)
+		}
 	}
 }
 

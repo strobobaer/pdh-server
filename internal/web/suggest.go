@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -22,23 +23,46 @@ type suggestKind struct {
 
 const suggestLimitRows = ` LIMIT 20000`
 
+// Marke /*L:<alias>*/ in den Abfragen: wird durch die Bau-Sperre der leeren Person für die
+// Anlage des Alias ersetzt (der Index gilt für alle Personen, also darf nichts aus gesperrten
+// Anlagen darin stehen).
 var suggestKinds = map[string]suggestKind{
-	"title": {sql: `SELECT title, created_at FROM faults UNION ALL SELECT title, created_at FROM tickets
-		UNION ALL SELECT title, created_at FROM tasks UNION ALL SELECT title, created_at FROM maintenance_tasks WHERE plan_id IS NULL`},
-	"description": {sql: `SELECT description, created_at FROM faults WHERE COALESCE(description, '') <> ''
-		UNION ALL SELECT description, created_at FROM tickets WHERE COALESCE(description, '') <> ''
-		UNION ALL SELECT description, created_at FROM tasks WHERE COALESCE(description, '') <> ''`},
-	"action": {sql: `SELECT description, created_at FROM fault_actions UNION ALL SELECT description, created_at FROM ticket_actions
-		UNION ALL SELECT description, created_at FROM maintenance_task_actions UNION ALL SELECT description, created_at FROM task_actions`},
-	"cause": {sql: `SELECT root_cause, updated_at FROM faults WHERE COALESCE(root_cause, '') <> ''
-		UNION ALL SELECT root_cause, updated_at FROM tickets WHERE COALESCE(root_cause, '') <> ''
-		UNION ALL SELECT root_cause, updated_at FROM tasks WHERE COALESCE(root_cause, '') <> ''`},
-	"resolution": {sql: `SELECT resolution, updated_at FROM faults WHERE COALESCE(resolution, '') <> ''
-		UNION ALL SELECT resolution, updated_at FROM tickets WHERE COALESCE(resolution, '') <> ''
-		UNION ALL SELECT resolution, updated_at FROM tasks WHERE COALESCE(resolution, '') <> ''`},
-	"comment":  {sql: `SELECT text, created_at FROM ticket_comments UNION ALL SELECT text, created_at FROM infrastructure_comments`},
+	"title": {sql: `SELECT f.title, f.created_at FROM faults f WHERE true /*L:f*/ UNION ALL SELECT t.title, t.created_at FROM tickets t WHERE true /*L:t*/
+		UNION ALL SELECT a.title, a.created_at FROM tasks a WHERE true /*L:a*/ UNION ALL SELECT m.title, m.created_at FROM maintenance_tasks m WHERE m.plan_id IS NULL /*L:m*/`},
+	"description": {sql: `SELECT f.description, f.created_at FROM faults f WHERE COALESCE(f.description, '') <> '' /*L:f*/
+		UNION ALL SELECT t.description, t.created_at FROM tickets t WHERE COALESCE(t.description, '') <> '' /*L:t*/
+		UNION ALL SELECT a.description, a.created_at FROM tasks a WHERE COALESCE(a.description, '') <> '' /*L:a*/`},
+	"action": {sql: `SELECT x.description, x.created_at FROM fault_actions x WHERE x.fault_id IN (SELECT f.id FROM faults f WHERE true /*L:f*/)
+		UNION ALL SELECT x.description, x.created_at FROM ticket_actions x WHERE x.ticket_id IN (SELECT t.id FROM tickets t WHERE true /*L:t*/)
+		UNION ALL SELECT x.description, x.created_at FROM maintenance_task_actions x WHERE x.task_id IN (SELECT m.id FROM maintenance_tasks m WHERE true /*L:m*/)
+		UNION ALL SELECT x.description, x.created_at FROM task_actions x WHERE x.task_id IN (SELECT a.id FROM tasks a WHERE true /*L:a*/)`},
+	"cause": {sql: `SELECT f.root_cause, f.updated_at FROM faults f WHERE COALESCE(f.root_cause, '') <> '' /*L:f*/
+		UNION ALL SELECT t.root_cause, t.updated_at FROM tickets t WHERE COALESCE(t.root_cause, '') <> '' /*L:t*/
+		UNION ALL SELECT a.root_cause, a.updated_at FROM tasks a WHERE COALESCE(a.root_cause, '') <> '' /*L:a*/`},
+	"resolution": {sql: `SELECT f.resolution, f.updated_at FROM faults f WHERE COALESCE(f.resolution, '') <> '' /*L:f*/
+		UNION ALL SELECT t.resolution, t.updated_at FROM tickets t WHERE COALESCE(t.resolution, '') <> '' /*L:t*/
+		UNION ALL SELECT a.resolution, a.updated_at FROM tasks a WHERE COALESCE(a.resolution, '') <> '' /*L:a*/`},
+	"comment": {sql: `SELECT c.text, c.created_at FROM ticket_comments c WHERE c.ticket_id IN (SELECT t.id FROM tickets t WHERE true /*L:t*/)
+		UNION ALL SELECT c.text, c.created_at FROM infrastructure_comments c WHERE true /*L:c*/`},
 	"training": {sql: `SELECT content, created_at FROM training_sessions WHERE content <> ''`, lines: true},
-	"check":    {sql: `SELECT s.value, s.updated_at FROM maintenance_task_steps s WHERE s.item_type = 'text' AND s.value <> ''`},
+	"check": {sql: `SELECT s.value, s.updated_at FROM maintenance_task_steps s WHERE s.item_type = 'text' AND s.value <> ''
+		AND s.task_id IN (SELECT m.id FROM maintenance_tasks m WHERE true /*L:m*/)`},
+}
+
+var suggestMark = regexp.MustCompile(`/\*L:(\w+)\*/`)
+
+// suggestSQL ersetzt die Marken durch die Bau-Sperre der leeren Person (alles im Bau gesperrt);
+// zweiter Wert: die Argumente dazu.
+func suggestSQL(sql string, s *deptScope) (string, []any) {
+	cond, args := sightLockCond(s, "x", 0)
+	if cond == "" {
+		return suggestMark.ReplaceAllString(sql, ""), nil
+	}
+	return suggestMark.ReplaceAllStringFunc(sql, func(m string) string {
+		alias := suggestMark.FindStringSubmatch(m)[1]
+		c, _ := sightLockCond(s, alias, 0)
+		return " AND " + c
+	}), args
 }
 
 const suggestTTL = 10 * time.Minute
@@ -63,7 +87,8 @@ func (h *Handler) suggester(ctx context.Context, kind string) *textmatch.Suggest
 		return s
 	}
 	var samples []textmatch.Sample
-	rows, err := h.db.Query(ctx, `SELECT x.t, x.at FROM (`+k.sql+`) AS x(t, at) ORDER BY x.at DESC NULLS LAST`+suggestLimitRows)
+	qsql, qargs := suggestSQL(k.sql, h.deptScopeFor(ctx, "", ""))
+	rows, err := h.db.Query(ctx, `SELECT x.t, x.at FROM (`+qsql+`) AS x(t, at) ORDER BY x.at DESC NULLS LAST`+suggestLimitRows, qargs...)
 	if err != nil {
 		componentLog("vorschlaege").Error().Err(err).Str("art", kind).Msg("texte laden")
 		return suggestions.idx[kind]
