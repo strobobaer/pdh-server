@@ -31,13 +31,16 @@ func TestHelpCloudflaredUpdate(t *testing.T) {
 		return rest
 	}
 	server := chapter("server")
-	for _, want := range []string{"So hältst du cloudflared aktuell", "cloudflared-update.timer", "Statusleiste", "festgehalten", "Jetzt prüfen", "Jetzt aktualisieren", "Tunnel neu starten"} {
-		if !strings.Contains(server, want) {
-			t.Errorf("Kapitel Server ohne %q", want)
+	_, box, ok := strings.Cut(server, "So hältst du cloudflared aktuell")
+	if !ok {
+		t.Fatal("Kapitel Server ohne „So hältst du cloudflared aktuell“")
+	}
+	box, _, _ = strings.Cut(box, "<ul>") // Kasten samt hb-note dahinter
+	for _, want := range []string{"cloudflared-update.timer", "Statusleiste", "festgehalten", "Jetzt prüfen", "Jetzt aktualisieren", "Tunnel neu starten", "Bei „gescheitert“", "Bei „Tunnel gestört“", "Rückfrage"} {
+		if !strings.Contains(box, want) {
+			t.Errorf("Kasten „So hältst du cloudflared aktuell“ ohne %q", want)
 		}
 	}
-	_, box, _ := strings.Cut(server, "So hältst du cloudflared aktuell")
-	box, _, _ = strings.Cut(box, "<ul>")
 	if strings.Contains(box, "try-restart") {
 		t.Error("Handbuch nennt try-restart (die Befehle nennt die Karte)")
 	}
