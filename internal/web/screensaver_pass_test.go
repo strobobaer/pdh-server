@@ -348,7 +348,7 @@ func TestSaverPassCookie(t *testing.T) {
 	// saverPassFrom liest allein das Cookie pdh_saver
 	req := httptest.NewRequest("GET", "/schoner", nil)
 	req.AddCookie(&http.Cookie{Name: saverPassCookie, Value: raw})
-	if p, ok := h.saverPassFrom(req); !ok || p.Device != "d1" {
+	if p, ok, _ := h.saverPassFrom(req); !ok || p.Device != "d1" {
 		t.Fatalf("saverPassFrom: %+v ok=%v", p, ok)
 	}
 	for name, r := range map[string]*http.Request{
@@ -370,7 +370,7 @@ func TestSaverPassCookie(t *testing.T) {
 			return r
 		}(),
 	} {
-		if p, ok := h.saverPassFrom(r); ok {
+		if p, ok, _ := h.saverPassFrom(r); ok {
 			t.Errorf("saverPassFrom %s: %+v", name, p)
 		}
 	}

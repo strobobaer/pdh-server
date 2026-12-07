@@ -6,10 +6,13 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // saverWaitBlocked wartet, bis n Anfragen am Schreiben in session_revocations auf eine Sperre warten.
@@ -143,6 +146,47 @@ func TestSaverStartLateRepeatAfterUnlock(t *testing.T) {
 	h.SaverStart(w2, saverHTTP("POST", "/schoner/start", `{"gesperrt":false}`, tokCookie(e.saverLogin(h, uid)), pass))
 	if w2.Code != http.StatusOK || !strings.Contains(w2.Body.String(), `"gesperrt":false`) {
 		t.Errorf("neue Sitzung nach dem Entsperren: %d %s, want ohne Sperre", w2.Code, w2.Body)
+	}
+}
+
+// L3 (Claude K2): Ein Datenbankfehler ist nicht „kein Ausweis“. Der Ausweis einer gesperrten Sitzung wird nicht
+// verworfen (Entsperren 503), die Seite bleibt gesperrt, Folien 503, die Übernahme der Sperre beim Start scheitert mit
+// 503 statt still. Der Fehler kommt von einem geschlossenen Verbindungspool (die Personen lesen weiter).
+func TestSaverDBErrorIsNotNotFound(t *testing.T) {
+	e := newATEnv(t)
+	h, a := e.saverUnlockH()
+	e.setting("screensaver.on", "true")
+	uid := e.saverPerson("ssDBErr", "Richtig-123")
+	_, pass := e.saverLocked(h, uid)
+	bad, err := pgxpool.New(e.ctx, os.Getenv("PDH_TEST_DSN"))
+	e.must(err)
+	bad.Close()
+	hb := e.saverH()
+	hb.db = bad
+	hb.authNetsFn = h.authNetsFn
+	s := h.currentSaverSettings(e.ctx)
+	hb.saverReadFn = func(context.Context) (saverSettings, error) { return s, nil }
+
+	if _, ok, err := hb.saverPassFrom(saverHTTP("GET", "/schoner", "", pass)); ok || err == nil {
+		t.Errorf("saverPassFrom bei Datenbankfehler: ok=%v err=%v, want Fehler", ok, err)
+	}
+	if w := saverUnlockFrom(hb, a.inR(1), `{"art":"passwort","kennwort":"Richtig-123"}`, pass); w.Code != http.StatusServiceUnavailable || len(w.Result().Cookies()) != 0 {
+		t.Errorf("Entsperren bei Datenbankfehler: %d %s, %d Cookies, want 503 ohne Cookies", w.Code, w.Body, len(w.Result().Cookies()))
+	}
+	pw := httptest.NewRecorder()
+	hb.SaverPage(pw, saverHTTP("GET", "/schoner", "", pass))
+	if b := bootOf(t, pw.Body.String()); b["locked"] != true {
+		t.Errorf("Seite bei Datenbankfehler nicht gesperrt: %v", b)
+	}
+	sw := httptest.NewRecorder()
+	hb.SaverSlidesJSON(sw, saverHTTP("GET", "/schoner/slides.json", "", pass))
+	if sw.Code != http.StatusServiceUnavailable {
+		t.Errorf("Folien bei Datenbankfehler: %d, want 503", sw.Code)
+	}
+	st := httptest.NewRecorder()
+	hb.SaverStart(st, saverHTTP("POST", "/schoner/start", `{"gesperrt":false}`, tokCookie(e.saverLogin(h, uid)), pass))
+	if st.Code != http.StatusServiceUnavailable || len(st.Result().Cookies()) != 0 {
+		t.Errorf("Übernahme bei Datenbankfehler: %d %s, %d Cookies, want 503 ohne Cookies", st.Code, st.Body, len(st.Result().Cookies()))
 	}
 }
 

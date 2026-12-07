@@ -273,7 +273,15 @@ func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	br := h.branding()
 	d := saverPageData{Style: br.StyleID(), Lang: lang, Brand: br, Layer: r.URL.Query().Get("ebene") == "1", FrameCSP: "frame-src 'self'"}
-	if pass, ok := h.saverPassFrom(r); ok {
+	pass, ok, perr := h.saverPassFrom(r)
+	if perr != nil {
+		// Datenbankfehler (L3): Ob und wie lange gesperrt ist, steht dort – im Zweifel gesperrt lassen (ohne Namen).
+		componentLog("schoner").Error().Err(perr).Msg("seite: ausweis nicht prüfbar")
+		d.Locked = true
+		d.LockLeft = max(int64(min(time.Until(pass.Exp), saverLockMaxLife)/time.Second), 1)
+		d.Card, _ = h.cardPlaceOK(r)
+	}
+	if ok {
 		if s := h.currentSaverSettings(ctx); s.On {
 			d.Pass, d.Wake = true, s.Wake
 			if p, _, err := h.saverProfileForDevice(ctx, pass.Device); err == nil {
@@ -440,15 +448,22 @@ func (h *Handler) saverStartRepeat(ctx context.Context, fp string, lock time.Tim
 	return st, true, nil
 }
 
-// saverStartLoad liest den Stand eines früheren Starts dieser Sitzung (false = es gab keinen).
-func (h *Handler) saverStartLoad(ctx context.Context, fp string) (saverStartState, bool) {
+// saverStartLoad liest den Stand eines früheren Starts dieser Sitzung (false = es gab keinen). Ein Datenbankfehler
+// ist nicht „keiner“ (L3): Er kommt als Fehler zurück, die Aufrufer lassen im Zweifel gesperrt.
+func (h *Handler) saverStartLoad(ctx context.Context, fp string) (saverStartState, bool, error) {
 	var st saverStartState
 	var user *string
 	var iat, exp, lk *time.Time
 	err := h.db.QueryRow(ctx, `SELECT user_id::text, saver_device, saver_issued_at, saver_exp, saver_lock_until
 		FROM session_revocations WHERE token_hash = $1 AND saver_issued_at IS NOT NULL AND saver_exp > now()`, fp).Scan(&user, &st.device, &iat, &exp, &lk)
-	if err != nil || iat == nil || exp == nil {
-		return saverStartState{}, false
+	if errors.Is(err, pgx.ErrNoRows) {
+		return saverStartState{}, false, nil
+	}
+	if err != nil {
+		return saverStartState{}, false, err
+	}
+	if iat == nil || exp == nil {
+		return saverStartState{}, false, nil
 	}
 	st.iat, st.exp = *iat, *exp
 	if user != nil {
@@ -457,7 +472,7 @@ func (h *Handler) saverStartLoad(ctx context.Context, fp string) (saverStartStat
 	if lk != nil {
 		st.lock = *lk
 	}
-	return st, true
+	return st, true, nil
 }
 
 // saverStartAnswer setzt den Ausweis der Sitzung (immer derselbe Wert) und antwortet. Nie ein Sitzungs-Cookie.
@@ -496,7 +511,7 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 				fp := tokenFingerprint(ck.Value)
 				var body saverStartBody
 				if json.NewDecoder(io.LimitReader(r.Body, saverStartMaxLen)).Decode(&body) != nil {
-					if _, ok := h.saverStartLoad(ctx, fp); ok {
+					if _, ok, _ := h.saverStartLoad(ctx, fp); ok {
 						saverFail(w, http.StatusBadRequest, "Die Anfrage konnte nicht gelesen werden.")
 						return
 					}
@@ -600,7 +615,14 @@ func (h *Handler) SaverStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Spiegel (nur lesen) und ohne Datenbank: Rückzug nur im Speicher, Ausweis mit eigener Kennung.
-	if old, ok := h.saverPassFrom(r); ok && old.Locked(now) && old.LockUser == u.ID {
+	old, ok, perr := h.saverPassFrom(r)
+	if perr != nil {
+		// die Sperre eines vorhandenen Ausweises ist nicht lesbar: nicht still verlieren (L3)
+		componentLog("schoner").Error().Err(perr).Msg("start: vorhandener ausweis nicht prüfbar")
+		saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
+		return
+	}
+	if ok && old.Locked(now) && old.LockUser == u.ID {
 		if err := h.revokeRequestSessionStored(r); err != nil {
 			componentLog("schoner").Error().Err(err).Msg("start: rückzug der sitzung nicht gespeichert")
 			saverFail(w, http.StatusServiceUnavailable, msgSaverStartFail)
@@ -646,7 +668,12 @@ func minTime(a, b time.Time) time.Time {
 // SaverSlidesJSON: GET /schoner/slides.json – freigegebene Folien des Profils aus dem Ausweis; ohne gültigen
 // Ausweis 401, ausgeschaltet 409. Version im ETag (304 bei gleichem Inhalt), nie zwischengespeichert, nie ein Cookie.
 func (h *Handler) SaverSlidesJSON(w http.ResponseWriter, r *http.Request) {
-	pass, ok := h.saverPassFrom(r)
+	pass, ok, perr := h.saverPassFrom(r)
+	if perr != nil {
+		componentLog("schoner").Error().Err(perr).Msg("folien: ausweis nicht prüfbar")
+		saverFail(w, http.StatusServiceUnavailable, "Die Folien sind gerade nicht erreichbar.")
+		return
+	}
 	if !ok {
 		saverFail(w, http.StatusUnauthorized, "Kein gültiger Ausweis des Bildschirmschoners.")
 		return
@@ -683,7 +710,13 @@ func (h *Handler) SaverSlidesJSON(w http.ResponseWriter, r *http.Request) {
 // (sonst 401), sonst 404. Die Freigabe wird bei jedem Abruf in derselben Abfrage geprüft (kein Zwischenspeicher am
 // Server, im Browser nur mit erneuter Nachfrage). Nie ein Cookie, kein Durchgriff auf /uploads.
 func (h *Handler) SaverSlideImage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.saverPassFrom(r); !ok {
+	_, ok, perr := h.saverPassFrom(r)
+	if perr != nil {
+		componentLog("schoner").Error().Err(perr).Msg("folienbild: ausweis nicht prüfbar")
+		saverFail(w, http.StatusServiceUnavailable, "Die Folien sind gerade nicht erreichbar.")
+		return
+	}
+	if !ok {
 		saverFail(w, http.StatusUnauthorized, "Kein gültiger Ausweis des Bildschirmschoners.")
 		return
 	}

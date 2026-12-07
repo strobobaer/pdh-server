@@ -52,7 +52,13 @@ func (h *Handler) SaverUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	lang := h.requestLang(r)
-	p, ok := h.saverPassFrom(r)
+	p, ok, perr := h.saverPassFrom(r)
+	if perr != nil {
+		// Datenbankfehler (L3): der Ausweis bleibt, die Seite versucht es später erneut
+		componentLog("schoner").Error().Err(perr).Msg("entsperren: ausweis nicht prüfbar")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"msg": tr(lang, msgAuthDown)})
+		return
+	}
 	if !ok || !p.Locked(time.Now()) || !slideUUIDRe.MatchString(p.LockUser) {
 		saverDiscard(w)
 		return

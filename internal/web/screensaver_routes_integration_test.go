@@ -63,7 +63,7 @@ func TestSaverStartRevokesAndIssuesPass(t *testing.T) {
 	if pc == nil {
 		t.Fatal("kein Ausweis")
 	}
-	p, ok := h.saverPassFrom(saverHTTP("GET", "/schoner", "", pc))
+	p, ok, _ := h.saverPassFrom(saverHTTP("GET", "/schoner", "", pc))
 	if !ok || p.LockUser != uid || p.LockFP != tokenFingerprint(tok) || !p.Locked(time.Now()) {
 		t.Fatalf("Ausweis: %+v", p)
 	}

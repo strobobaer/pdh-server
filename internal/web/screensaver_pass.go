@@ -237,28 +237,33 @@ func (h *Handler) parseSaverPass(raw string) (saverPass, bool) {
 }
 
 // saverPassFrom: Ausweis aus dem Cookie pdh_saver – nie aus pdh_token, einem Kopf oder der Adresse.
-func (h *Handler) saverPassFrom(r *http.Request) (saverPass, bool) {
+// err ≠ nil: Die Datenbank war nicht lesbar (L3) – ok ist dann false, der Ausweis (ohne Sperre aus der Datenbank) kommt
+// trotzdem zurück; die Aufrufer verwerfen ihn nicht, sondern antworten 503 bzw. lassen gesperrt.
+func (h *Handler) saverPassFrom(r *http.Request) (saverPass, bool, error) {
 	c, err := r.Cookie(saverPassCookie)
 	if err != nil {
-		return saverPass{}, false
+		return saverPass{}, false, nil
 	}
 	p, ok := h.parseSaverPass(c.Value)
 	if !ok || p.SessionFP == "" {
-		return p, ok
+		return p, ok, nil
 	}
 	// Ausweis einer Sitzung: die Sperre steht in der Datenbank (beide Server) und wird nur hochgestuft.
 	if h.db == nil {
-		return saverPass{}, false
+		return saverPass{}, false, nil
 	}
-	st, found := h.saverStartLoad(r.Context(), p.SessionFP)
+	st, found, err := h.saverStartLoad(r.Context(), p.SessionFP)
+	if err != nil {
+		return p, false, err
+	}
 	if !found {
-		return saverPass{}, false
+		return saverPass{}, false, nil
 	}
 	p.Exp = minTime(p.Exp, st.exp)
 	if !st.lock.IsZero() && st.user != "" {
 		p.LockUser, p.LockFP, p.LockUntil = st.user, p.SessionFP, minTime(st.lock, p.Exp)
 	}
-	return p, true
+	return p, true, nil
 }
 
 // saverPassSecure: Secure, wenn die Anfrage verschlüsselt ankam – am Server oder am Proxy davor

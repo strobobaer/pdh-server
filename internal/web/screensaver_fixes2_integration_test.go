@@ -41,7 +41,7 @@ func TestSaverStartPassIsOrderIndependent(t *testing.T) {
 	}
 	// der Browser verarbeitet A zuletzt: der gültige Cookie ist der von A – er zeigt trotzdem die Sperre
 	r := saverHTTP("GET", "/schoner", "", &http.Cookie{Name: "pdh_saver", Value: ca.Value})
-	p, ok := h.saverPassFrom(r)
+	p, ok, _ := h.saverPassFrom(r)
 	if !ok || !p.Locked(time.Now()) || p.LockUser != uid {
 		t.Fatalf("Ausweis von A zeigt keine Sperre: %+v ok=%v", p, ok)
 	}
