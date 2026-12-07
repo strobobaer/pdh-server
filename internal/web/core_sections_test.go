@@ -41,10 +41,14 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 	if !strings.Contains(one, "Push-Benachrichtigungen aufs Handy") {
 		t.Error("Abschnitt push: Karte fehlt")
 	}
-	for _, no := range []string{"Standard-Fälligkeiten", tile, "<h1"} {
+	// W2 (Aufgabe 12, Korrekturrunde 1): keine zweite Überschrift, die Karte in voller Breite
+	for _, no := range []string{"Standard-Fälligkeiten", tile, "<h1", "Systemweite Einstellungen und Updates", "grid-template-columns:1fr 1fr;gap:14px"} {
 		if strings.Contains(one, no) {
 			t.Errorf("Abschnitt push: %q darf nicht vorkommen", no)
 		}
+	}
+	if !strings.Contains(one, `class="grid2" style="grid-template-columns:1fr;gap:14px"`) {
+		t.Error("Abschnitt push: Karte nicht in voller Breite")
 	}
 	if !strings.Contains(one, "Gespeichert-Hinweis") {
 		t.Error("Abschnitt push: Hinweis (Notice) fehlt")
@@ -53,8 +57,13 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 		t.Error("Abschnitt push: Herkunftshinweis fehlt")
 	}
 
+	// Ohne gültigen Abschnitt (nur noch über ein nicht erlaubtes ?abschnitt= – sonst Cockpit bzw.
+	// erstes Blatt, Ruling W1) zeigt der neue Rahmen alle eigenen Karten zweispaltig.
 	all := renderPage(t, tmpl, "core_settings", base(""))
-	for _, no := range []string{tile, "<h1"} {
+	if !strings.Contains(all, "grid-template-columns:1fr 1fr;gap:14px") {
+		t.Error("ohne Abschnitt: nicht zweispaltig")
+	}
+	for _, no := range []string{tile, "<h1", "Systemweite Einstellungen und Updates"} {
 		if strings.Contains(all, no) {
 			t.Errorf("ohne Abschnitt: %q darf nicht vorkommen", no)
 		}
@@ -70,7 +79,8 @@ func TestCoreSettingsSectionRender(t *testing.T) {
 	cl := base("push")
 	cl.NewFrame, cl.CanManageRoles = false, true
 	classic := renderPage(t, tmpl, "core_settings", cl)
-	if !strings.Contains(classic, tile) || !strings.Contains(classic, "<h1") {
+	if !strings.Contains(classic, tile) || !strings.Contains(classic, "<h1") || !strings.Contains(classic, "Systemweite Einstellungen und Updates") ||
+		!strings.Contains(classic, "grid-template-columns:1fr 1fr;gap:14px") {
 		t.Error("klassischer Rahmen: Kachel-Karte oder Überschrift fehlt")
 	}
 }

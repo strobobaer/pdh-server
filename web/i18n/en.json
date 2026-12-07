@@ -2466,5 +2466,8 @@
  "nie": "never",
  "noch keines": "none yet",
  "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma": "The current cockpit layout becomes the company default",
- "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "The current cockpit layout becomes the company default. Anyone who has already customised their cockpit keeps it until they press “Reset to default”."
+ "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "The current cockpit layout becomes the company default. Anyone who has already customised their cockpit keeps it until they press “Reset to default”.",
+ "Speichern fehlgeschlagen": "Saving failed",
+ "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?": "Discard your own layout and show the default widgets?",
+ "Stand nicht lesbar": "Status not readable"
 }

@@ -17,6 +17,9 @@ type settingsFrame struct {
 	Cockpit bool   // Mitte zeigt das Cockpit (cockpit.go, nur ohne gültigen Abschnitt)
 	// CockpitFirm: „Als Standard für alle“ im Cockpit – Oberflächen-Vorgaben überall (coreMay)
 	CockpitFirm bool
+	// First: /core/settings ohne Abschnitt und ohne Cockpit-Widget – Adresse des ersten sichtbaren
+	// Blatts (Reihenfolge des Baums); CoreSettingsPage leitet dorthin statt auf „/“ (Ruling W1).
+	First string
 	// Seitenweite Aktionen im Menüband (settings_ribbon.go, Gruppe „Seite“)
 	CanRestart bool        // Server-Einstellungen: Neustart eingerichtet
 	CanLogs    bool        // Protokoll ansehen erlaubt

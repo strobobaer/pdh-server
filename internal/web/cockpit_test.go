@@ -83,7 +83,7 @@ func TestCockpitDefs(t *testing.T) {
 		}
 		// jedes Widget führt in seinen Abschnitt – bei Blättern genau dessen Adresse
 		href := cockpitSectionHref(d.Type)
-		if href == "" {
+		if href == "" && d.Type != "cockpit_warnings" { // Warnungen verweisen einzeln (K3)
 			t.Errorf("%s: kein Verweis auf den Abschnitt", d.Type)
 		}
 		for _, alt := range strings.Split(d.Perm, "|") {
@@ -104,7 +104,7 @@ func TestCockpitDefs(t *testing.T) {
 	if cockpitSectionHref("cockpit_certs") != settingsLeafIndex["page:pki"].Href {
 		t.Errorf("cockpit_certs: Verweis %q", cockpitSectionHref("cockpit_certs"))
 	}
-	if cockpitSectionHref("cockpit_warnings") != "/core/settings" {
+	if cockpitSectionHref("cockpit_warnings") != "" { // kein Verweis auf das Cockpit selbst
 		t.Errorf("cockpit_warnings: Verweis %q", cockpitSectionHref("cockpit_warnings"))
 	}
 	// eine Kachel aus fremdem Katalog (Startseite) gibt es im Cockpit nicht
@@ -377,5 +377,63 @@ func TestCockpitBand(t *testing.T) {
 	}
 	if !strings.Contains(js, "/core/settings/cockpit/default") || !strings.Contains(js, "window.dwEdit(true)") {
 		t.Error("pdh-frame.js: Firmenvorgabe oder Bearbeiten des Rasters fehlt")
+	}
+}
+
+// W1 (Korrekturrunde 1): Ohne Cockpit-Widget führt /core/settings ohne Abschnitt im neuen Rahmen
+// auf das erste sichtbare Blatt (Reihenfolge des Baums) – nie stumm auf „/“. Mit Cockpit-Widget
+// bleibt das Cockpit; klassisch gibt es keinen Baum und kein Ziel.
+func TestCockpitFirstLeaf(t *testing.T) {
+	cases := []struct {
+		name    string
+		perms   []string
+		cockpit bool
+		first   string
+	}{
+		{"nur Kategorien", []string{"tickets.view"}, false, settingsLeafIndex["nav:categories"].Href},
+		{"nur Rüstzeiten", []string{permSetupEdit}, false, settingsLeafIndex["core:ruestzeiten"].Href},
+		{"Datensicherung", []string{"system.backup"}, true, ""},
+	}
+	for _, c := range cases {
+		h := sfHandler(c.perms...)
+		r := sfReq("/core/settings")
+		b := sfBase(h, r)
+		b.CanBackup = h.hasPerm(r, "system.backup")
+		h.attachSettingsTree(r, b)
+		if b.Settings == nil {
+			t.Fatalf("%s: kein Einstellbaum", c.name)
+		}
+		if b.Settings.Cockpit != c.cockpit || b.Settings.First != c.first {
+			t.Errorf("%s: Cockpit %v, erstes Blatt %q – erwartet %v, %q", c.name, b.Settings.Cockpit, b.Settings.First, c.cockpit, c.first)
+		}
+	}
+	// mit gewähltem Abschnitt kein Ziel
+	h := sfHandler(permSetupEdit)
+	r := sfReq("/core/settings?abschnitt=ruestzeiten")
+	b := sfBase(h, r)
+	h.attachSettingsTree(r, b)
+	if b.Settings == nil || b.Settings.Section != "ruestzeiten" || b.Settings.First != "" {
+		t.Errorf("Abschnitt gewählt: %+v", b.Settings)
+	}
+	// Seite: Weiterleitung auf das Ziel, klassisch weiterhin keine
+	if got := settingsFirstLeaf(h.settingsCanFor(r, b)); got != settingsLeafIndex["core:ruestzeiten"].Href {
+		t.Errorf("settingsFirstLeaf: %q", got)
+	}
+}
+
+// K2 (Korrekturrunde 1): Zertifikate der Nextcloud – bei einem Lesefehler neutral „Stand nicht
+// lesbar“, nie grün „0 gültig“.
+func TestCockpitPKILine(t *testing.T) {
+	l, w := cockpitPKILine("de", 0, 0, context.DeadlineExceeded)
+	if l.Value != "Stand nicht lesbar" || l.Tone != "" || w != nil {
+		t.Errorf("Fehler: %+v %+v", l, w)
+	}
+	l, w = cockpitPKILine("de", 3, 0, nil)
+	if l.Value != "3 gültig" || l.Tone != "ok" || w != nil {
+		t.Errorf("ohne Ablauf: %+v %+v", l, w)
+	}
+	l, w = cockpitPKILine("de", 3, 2, nil)
+	if l.Tone != "warn" || w == nil || !strings.Contains(w.Text, "2 Zertifikate") || w.Href != settingsLeafIndex["page:pki"].Href {
+		t.Errorf("bald ablaufend: %+v %+v", l, w)
 	}
 }

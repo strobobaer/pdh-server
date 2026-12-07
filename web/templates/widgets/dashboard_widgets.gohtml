@@ -306,7 +306,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     if(el.dataset.saved !== '1'){ if(st) st.textContent = 'Wird mit „Fertig“ gespeichert'; return; }
     if(st) st.textContent = 'Speichert…';
     fetch('/dashboard/w/' + encodeURIComponent(el.dataset.id) + '/note', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({note: ta.value}), credentials: 'same-origin'})
-      .then(r => r.json().then(j => { if(!r.ok || !j.success) throw new Error(j.error || 'Speichern fehlgeschlagen'); }))
+      .then(r => r.json().then(j => { if(!r.ok || !j.success) throw new Error(j.error || {{t "Speichern fehlgeschlagen"}}); }))
       .then(() => { if(st) st.textContent = 'Gespeichert'; })
       .catch(err => { if(st) st.textContent = '⚠ ' + err.message; });
   }
@@ -521,7 +521,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   async function post(payload){
     const res = await fetch(dwBase + '/widgets', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload), credentials: 'same-origin'});
     const json = await res.json().catch(() => ({}));
-    if(!res.ok || !json.success) throw new Error(json.error || 'Speichern fehlgeschlagen');
+    if(!res.ok || !json.success) throw new Error(json.error || {{t "Speichern fehlgeschlagen"}});
   }
   // Bearbeitungsschritt für Rückgängig im Menüband (neuer Rahmen, pdh-edit.js)
   function dwStep(label, undo){ if(window.pdhEdit) window.pdhEdit.step(label, undo); }
@@ -535,7 +535,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
     catch(e){ alert(e.message); return false; }
   };
   window.dwReset = async function(){
-    if(!confirm('Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?')) return;
+    if(!confirm({{t "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?"}})) return;
     try { await post({reset: true}); location.reload(); }
     catch(e){ alert(e.message); }
   };

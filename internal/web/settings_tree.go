@@ -204,6 +204,18 @@ func settingsAny(c settingsCan) bool {
 	return false
 }
 
+// settingsFirstLeaf: Adresse des ersten sichtbaren Blatts in Reihenfolge des Baums ("" = keins).
+func settingsFirstLeaf(c settingsCan) string {
+	for _, g := range settingsGroups {
+		for _, l := range g.Leaves {
+			if l.Show(c) {
+				return l.Href
+			}
+		}
+	}
+	return ""
+}
+
 // settingsLeafFor: zu welchem Blatt gehört die Adresse? ok = die Seite gehört zum
 // Einstellbaum; leaf "" = Core-Einstellungen ohne (gültigen) Abschnitt (Cockpit).
 //   - /core/settings (genau): Abschnitt aus ?abschnitt=, sonst "".

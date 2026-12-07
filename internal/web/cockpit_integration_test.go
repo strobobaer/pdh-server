@@ -1,7 +1,7 @@
 //go:build integration
 
 // Cockpit der Core-Einstellungen gegen die Labor-Datenbank (Baum und Detail Paket 3a, Aufgabe 12):
-// Zusammenstellung je Person in user_widget_layouts (Migration 258), Firmenvorgabe nur mit
+// Zusammenstellung je Person in user_widget_layouts (Migration `user_widget_layouts`), Firmenvorgabe nur mit
 // system.ui_defaults überall, Startseite unberührt.
 // Aufruf: PDH_TEST_DSN=postgres://... go test -tags integration -run 'Cockpit' ./internal/web/
 package web
@@ -39,6 +39,25 @@ func TestCockpitStoreIntegration(t *testing.T) {
 	e.exec(`UPDATE users SET dashboard_widgets = '[{"id":"s1","type":"note","size":1}]'::jsonb WHERE id = $1::uuid`, backup)
 	e.warm()
 	e.inRepoRoot()
+
+	// K1: die schlanken Kopfdaten der Cockpit-Routen (cockpitBase) entscheiden je Widget genau wie
+	// das volle baseData der Seite – auch für Rechte nur in einer Abteilung und am Leitstand.
+	for _, uid := range []string{backup, firm, firmDept, none} {
+		for _, visit := range []bool{false, true} {
+			r := e.req("GET", "/core/settings/cockpit/w/c1", uid, nil)
+			if visit {
+				r.AddCookie(&http.Cookie{Name: boardVisitCookie, Value: "1"})
+			}
+			full := e.h.baseData(r, "core-settings", "", "")
+			slim := e.h.cockpitBase(r)
+			cf, cs := e.h.cockpitCan(r, &full), e.h.cockpitCan(r, &slim)
+			for _, d := range cockpitDefs {
+				if cf(d.Perm) != cs(d.Perm) {
+					t.Errorf("%s (Leitstand %v), %s: schlank %v, voll %v", uid, visit, d.Type, cs(d.Perm), cf(d.Perm))
+				}
+			}
+		}
+	}
 
 	post := func(uid, path string, body string, form url.Values) *httptest.ResponseRecorder {
 		var r *http.Request
@@ -155,7 +174,7 @@ func TestCockpitStoreIntegration(t *testing.T) {
 		t.Errorf("nach der Werksvorgabe: %q", got)
 	}
 
-	// ohne ein einziges Blatt im Einstellbaum: weder Speichern noch Fragment
+	// ohne Cockpit-Widget (none sieht nur das Blatt „Kategorien“, das jede Person sieht): weder Speichern noch Fragment
 	if w := post(none, "/core/settings/cockpit/widgets", `{"widgets":[]}`, nil); w.Code != http.StatusForbidden {
 		t.Errorf("Speichern ohne Recht: HTTP %d", w.Code)
 	}

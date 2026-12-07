@@ -35,13 +35,17 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 	people := []struct {
 		name, uid string
 		only      string // "" = alle Abschnitte; "-" = keiner
+		// first: Ziel im neuen Rahmen ohne Abschnitt und ohne Cockpit-Widget – das erste sichtbare
+		// Blatt des Baums (Ruling Korrekturrunde 1, W1); "" = Cockpit
+		first string
 	}{
-		{"nur Rüstzeiten", e.person("cssetup", permSetupEdit), "ruestzeiten"},
-		{"nur Stillstände", e.person("csdown", permDowntimeEdit), "stillstaende"},
-		{"nur Benutzer verwalten", e.person("csusers", "system.manage_users"), "terminal"},
-		{"nur Standards für alle", e.person("csdef", permDefaults), "vorgaben"},
-		{"anderes Recht", e.person("csother", "system.backup", "fieldsets.manage"), "-"},
-		{"alle Rechte", e.person("csall", coreAllPerms...), ""},
+		{"nur Rüstzeiten", e.person("cssetup", permSetupEdit), "ruestzeiten", "/core/settings?abschnitt=ruestzeiten"},
+		{"nur Stillstände", e.person("csdown", permDowntimeEdit), "stillstaende", "/core/settings?abschnitt=stillstaende"},
+		{"nur Benutzer verwalten", e.person("csusers", "system.manage_users"), "terminal", "/core/settings?abschnitt=terminal"},
+		{"nur Standards für alle", e.person("csdef", permDefaults), "vorgaben", "/core/settings?abschnitt=vorgaben"},
+		{"anderes Recht", e.person("csother", "system.backup", "fieldsets.manage"), "-", ""},
+		{"nur Kategorien", e.person("cscat", "tickets.view"), "-", settingsLeafIndex["nav:categories"].Href},
+		{"alle Rechte", e.person("csall", coreAllPerms...), "", ""},
 	}
 	term := e.user("csterm", e.role, true) // Systembenutzer mit Rüstzeiten-Recht: kein Core-Zugang
 	e.grant(term, permSetupEdit, "", true)
@@ -63,7 +67,17 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 		for _, p := range people {
 			e.exec(`UPDATE users SET ui_frame = $2 WHERE id = $1::uuid`, p.uid, frame)
 			code, loc, body := get(p.uid, "")
-			if frame == "new" && (p.only == "" || p.only == "-") {
+			if frame == "new" && p.first != "" {
+				// W1: ohne Cockpit-Widget nie stumm auf „/“, sondern auf das erste sichtbare Blatt
+				if code != http.StatusFound || loc != p.first {
+					t.Errorf("%s/%s: %d %q statt Weiterleitung auf %q", frame, p.name, code, loc, p.first)
+				}
+				if p.only == "-" {
+					continue
+				}
+				code, loc, body = get(p.uid, "?abschnitt="+p.only) // dort weiter wie klassisch ohne Abschnitt
+			}
+			if frame == "new" && p.first == "" && (p.only == "" || p.only == "-") {
 				// Aufgabe 12: Ohne Abschnitt zeigt der neue Rahmen das Cockpit aus Widgets, sobald
 				// die Person ein Cockpit-Widget sehen darf (hier: Version bzw. Datensicherung) –
 				// keine Karte eines Abschnitts. Jeder erlaubte Abschnitt bleibt über ?abschnitt= offen.
@@ -78,6 +92,20 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 						if c, _, b := get(p.uid, "?abschnitt="+k); c != http.StatusOK || !strings.Contains(b, mark) || strings.Contains(b, `id="dw-root"`) {
 							t.Errorf("%s/%s: ?abschnitt=%s zeigt die Karte nicht (%d)", frame, p.name, k, c)
 						}
+					}
+				}
+				// Daten der Abschnitte nie im Cockpit; mit Recht unter ihrem Abschnitt (K4)
+				for _, s := range []string{"Installierter Commit", "Vorhandene Abteilungen", secretDept} {
+					if strings.Contains(body, s) {
+						t.Errorf("%s/%s: %q im Cockpit", frame, p.name, s)
+					}
+				}
+				if p.only == "" {
+					if _, _, b := get(p.uid, "?abschnitt=updates"); !strings.Contains(b, "Installierter Commit") {
+						t.Errorf("%s/%s: Update-Stand fehlt unter ?abschnitt=updates", frame, p.name)
+					}
+					if _, _, b := get(p.uid, "?abschnitt=abschluss"); !strings.Contains(b, "Vorhandene Abteilungen") || !strings.Contains(b, secretDept) {
+						t.Errorf("%s/%s: Abteilungsliste fehlt unter ?abschnitt=abschluss", frame, p.name)
 					}
 				}
 				continue

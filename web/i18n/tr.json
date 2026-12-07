@@ -2466,5 +2466,8 @@
  "nie": "hiç",
  "noch keines": "henüz yok",
  "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma": "Kokpitin mevcut düzeni şirket varsayılanı olur",
- "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Kokpitin mevcut düzeni şirket varsayılanı olur. Kokpitini zaten uyarlamış olan, „Varsayılana sıfırla“ düğmesine basana kadar kendi düzenini korur."
+ "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Kokpitin mevcut düzeni şirket varsayılanı olur. Kokpitini zaten uyarlamış olan, „Varsayılana sıfırla“ düğmesine basana kadar kendi düzenini korur.",
+ "Speichern fehlgeschlagen": "Kaydetme başarısız",
+ "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?": "Kendi düzeninizi atıp varsayılan widget'ları göstermek istiyor musunuz?",
+ "Stand nicht lesbar": "Durum okunamıyor"
 }

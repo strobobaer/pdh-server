@@ -72,12 +72,9 @@ var cockpitLeafOf = map[string]string{
 	"cockpit_certs":   "page:pki",
 }
 
-// cockpitSectionHref: Adresse des Abschnitts eines Widgets; „Offene Warnungen“ hat keinen
-// eigenen und führt auf die Core-Einstellungen.
+// cockpitSectionHref: Adresse des Abschnitts eines Widgets. „Offene Warnungen“ hat keinen
+// eigenen ("" – das wäre das Cockpit selbst); dort verweist jede Warnung auf ihren Abschnitt.
 func cockpitSectionHref(typ string) string {
-	if typ == "cockpit_warnings" {
-		return "/core/settings"
-	}
 	if l, ok := settingsLeafIndex[cockpitLeafOf[typ]]; ok {
 		return l.Href
 	}
@@ -145,9 +142,8 @@ func cockpitWidget(fn func(*Handler, context.Context, string, func(string) bool)
 }
 
 func loadCockpitWarnings(h *Handler, ctx context.Context, uid string, _ WidgetInstance, can func(string) bool) (any, error) {
-	d := h.cockpitWarningsFrom(ctx, uid, can, cockpitSources())
-	d.Href = cockpitSectionHref("cockpit_warnings")
-	return d, nil
+	// ohne „Zum Abschnitt“: jede Warnung verweist selbst auf die Stelle, an der sie behoben wird
+	return h.cockpitWarningsFrom(ctx, uid, can, cockpitSources()), nil
 }
 
 // cockpitWarningsFrom: Warnungen aller Quellen, die die Person sehen darf. Eine Quelle ohne Recht
@@ -343,6 +339,21 @@ func cockpitLoadMail(h *Handler, ctx context.Context, _ string, _ func(string) b
 // cockpitCertSoon: so früh warnt das Cockpit vor ablaufenden Zertifikaten der Nextcloud.
 const cockpitCertSoon = 30 * 24 * time.Hour
 
+// cockpitPKILine: Zeile (und Warnung) der Nextcloud-Zertifikate. Bei einem Lesefehler neutral
+// „Stand nicht lesbar“ – nie grün „0 gültig“.
+func cockpitPKILine(lang string, active, soon int, err error) (cockpitLine, *cockpitWarn) {
+	label := tr(lang, "Zertifikate (Nextcloud)")
+	if err != nil {
+		return cockpitLine{Label: label, Value: tr(lang, "Stand nicht lesbar")}, nil
+	}
+	if soon > 0 {
+		return cockpitLine{Label: label, Value: tr(lang, "%d gültig", active), Tone: "warn"},
+			&cockpitWarn{Text: tr(lang, "%d Zertifikate (Nextcloud) laufen in den nächsten 30 Tagen ab.", soon), Tone: "warn",
+				Href: cockpitSectionHref("cockpit_certs")}
+	}
+	return cockpitLine{Label: label, Value: tr(lang, "%d gültig", active), Tone: "ok"}, nil
+}
+
 // cockpitLoadCerts: Zertifikate je Quelle mit eigenem Recht – Nextcloud (pki_web.go) und
 // Let's Encrypt der Server-Einstellungen (certs_store.go, Warnung wie der Zertifikats-Alarm).
 func cockpitLoadCerts(h *Handler, ctx context.Context, _ string, can func(string) bool) (cockpitData, error) {
@@ -352,23 +363,20 @@ func cockpitLoadCerts(h *Handler, ctx context.Context, _ string, can func(string
 	lang := ctxLang(ctx)
 	var d cockpitData
 	if can(cockpitPermPKI) {
-		active, soon := 0, 0
-		for _, c := range h.pkiList(ctx, "") {
-			if !c.Active() {
-				continue
-			}
-			active++
-			if t, err := time.ParseInLocation("02.01.2006", c.NotAfter, time.Local); err == nil && time.Until(t) < cockpitCertSoon {
-				soon++
-			}
+		// eigene Zählung mit Fehlerrückgabe (pkiList schluckt Fehler und endet bei 500 Zeilen);
+		// gültig wie pkiCertRow.Active: nicht zurückgezogen, nicht abgelaufen
+		var active, soon int
+		err := h.db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE revoked_at IS NULL AND not_after >= now()),
+			count(*) FILTER (WHERE revoked_at IS NULL AND not_after >= now() AND not_after < now() + $1::interval)
+			FROM pki_certificates`, fmt.Sprintf("%d hours", int(cockpitCertSoon.Hours()))).Scan(&active, &soon)
+		if err != nil {
+			componentLog("zertifikate").Warn().Err(err).Msg("cockpit-zertifikate")
 		}
-		tone := "ok"
-		if soon > 0 {
-			tone = "warn"
-			d.Warnings = append(d.Warnings, cockpitWarn{Text: tr(lang, "%d Zertifikate (Nextcloud) laufen in den nächsten 30 Tagen ab.", soon), Tone: "warn",
-				Href: cockpitSectionHref("cockpit_certs")})
+		line, warn := cockpitPKILine(lang, active, soon, err)
+		d.Lines = append(d.Lines, line)
+		if warn != nil {
+			d.Warnings = append(d.Warnings, *warn)
 		}
-		d.Lines = append(d.Lines, cockpitLine{Label: tr(lang, "Zertifikate (Nextcloud)"), Value: tr(lang, "%d gültig", active), Tone: tone})
 	}
 	if can(cockpitPermLE) {
 		le := settingsLeafIndex["srv:cloudflare"].Href

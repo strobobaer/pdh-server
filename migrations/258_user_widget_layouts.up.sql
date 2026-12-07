@@ -1,4 +1,4 @@
--- 258_user_widget_layouts.up.sql – Widget-Raster je Person und Seite (Baum und Detail Paket 3a,
+-- Migration user_widget_layouts – Widget-Raster je Person und Seite (Baum und Detail Paket 3a,
 -- Aufgabe 12): das Cockpit der Core-Einstellungen (page = 'cockpit') speichert hier, welche
 -- Widgets eine Person in welcher Lage sehen will. Keine Zeile = Vorgabe der Firma
 -- (app_settings 'defaults.widgets.cockpit'), sonst die Vorgabe im Programm. Die Startseite

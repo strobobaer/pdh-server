@@ -2,7 +2,7 @@
 {{define "content"}}
 <div style="margin-bottom:18px">
   {{if not .NewFrame}}<h1 style="font-size:19px;font-weight:600">Core-Einstellungen</h1>{{end}}
-  <p style="font-size:12px;color:var(--muted);margin-top:3px">Systemweite Einstellungen und Updates</p>
+  {{if not .NewFrame}}<p style="font-size:12px;color:var(--muted);margin-top:3px">Systemweite Einstellungen und Updates</p>{{end}}
   {{template "origin_hint" .Origin}}
 </div>
 
@@ -77,7 +77,7 @@
 </style>{{end}}
 {{end}}{{end}}
 
-<div class="grid2" style="grid-template-columns:1fr 1fr;gap:14px">
+<div class="grid2" style="grid-template-columns:{{if and .NewFrame .Section}}1fr{{else}}1fr 1fr{{end}};gap:14px">
   {{if $.Sec "updates"}}<div class="card">
     <div class="card-title">{{t "GitHub-Updates"}}</div>
     <p style="font-size:13px;color:var(--muted);margin:0 0 12px">Repository: strobobaer/pdh-server · Branch: {{.UpdateBranch}}</p>

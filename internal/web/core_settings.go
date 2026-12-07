@@ -219,6 +219,11 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	// mindestens einem Blatt im Einstellbaum – auch ohne einen Core-Abschnitt (z. B. nur
 	// Datensicherung). Klassisch bleibt es bei den Abschnitten.
 	cockpit := base.Settings != nil && base.Settings.Cockpit
+	if base.Settings != nil && base.Settings.First != "" {
+		// Ruling W1: neuer Rahmen, kein Abschnitt, kein Cockpit-Widget → erstes sichtbares Blatt
+		http.Redirect(w, r, base.Settings.First, http.StatusFound)
+		return
+	}
 	if !coreSectionsAny(secOK) && !cockpit {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return

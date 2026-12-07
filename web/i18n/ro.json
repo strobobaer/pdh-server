@@ -2466,5 +2466,8 @@
  "nie": "niciodată",
  "noch keines": "încă niciunul",
  "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma": "Configurația actuală a cockpitului devine setarea implicită a firmei",
- "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Configurația actuală a cockpitului devine setarea implicită a firmei. Cine și-a adaptat deja cockpitul îl păstrează până apasă „Resetare la implicit”."
+ "Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.": "Configurația actuală a cockpitului devine setarea implicită a firmei. Cine și-a adaptat deja cockpitul îl păstrează până apasă „Resetare la implicit”.",
+ "Speichern fehlgeschlagen": "Salvarea a eșuat",
+ "Eigene Zusammenstellung verwerfen und die Standard-Widgets anzeigen?": "Renunți la configurația proprie și afișezi widgeturile implicite?",
+ "Stand nicht lesbar": "Starea nu poate fi citită"
 }

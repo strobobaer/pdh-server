@@ -13,7 +13,7 @@ import (
 // Cockpit der Core-Einstellungen (Baum und Detail Paket 3a, Aufgabe 12; Entscheidung des
 // Anwenders: „frei aus Widgets“). Im neuen Rahmen zeigen die Core-Einstellungen ohne Auswahl im
 // Baum ein Widget-Raster wie die Startseite (widget_board.go). Die Zusammenstellung steht je
-// Person in user_widget_layouts (Migration 258, page = 'cockpit'); ohne eigene gilt die
+// Person in user_widget_layouts (Migration `user_widget_layouts`, page = 'cockpit'); ohne eigene gilt die
 // Firmenvorgabe (app_settings keyDefaultCockpit), sonst die Vorgabe im Programm. Jedes Widget
 // ist nur sichtbar, wenn die Person seinen Abschnitt öffnen darf (cockpitCan); die Startseite
 // (users.dashboard_widgets) bleibt unberührt.
@@ -117,14 +117,13 @@ func (h *Handler) cockpitAccess(r *http.Request) (func(string) bool, bool) {
 	return can, true
 }
 
-// cockpitBase: Kopfdaten für die Rechteprüfung der Cockpit-Routen – über baseData; ohne
-// Rechteverwaltung (nur Tests mit hasPermHook) nur die Teile, die cockpitCan liest.
+// cockpitBase: schlanke Kopfdaten für die Rechteprüfung der Cockpit-Routen – nur die Teile, die
+// cockpitCan liest (Sprache, Systembenutzer, Kurzsitzung am Leitstand, Datensicherung für das
+// Blatt nav:backup, Navigationsrecht). Das volle baseData (Firma, Navigation, Bereiche …) kostete
+// je Widget-Abruf rund 20 Abfragen; TestCockpitStoreIntegration vergleicht beide.
 func (h *Handler) cockpitBase(r *http.Request) BaseData {
-	if h.rbac != nil {
-		return h.baseData(r, "core-settings", "", "")
-	}
 	u := getUser(r)
-	b := BaseData{Lang: h.requestLang(r), IsSystemUser: u.IsSystemUser, CanBackup: h.canBackup(r)}
+	b := BaseData{Lang: h.requestLang(r), IsSystemUser: u.IsSystemUser, IsBoardVisit: isBoardVisit(r), CanBackup: h.canBackup(r)}
 	b.navCan = func(p string) bool { return h.hasPerm(r, p) }
 	return b
 }
