@@ -226,6 +226,8 @@ func TestConstructionTaskStationNames(t *testing.T) {
 		{"Assistent Punkt speichern", http.MethodPost, "/complete/maintenance/" + task + "/steps/" + step, `{"value":"","done":true}`, false},
 		{"Schnittstelle Schritte", http.MethodGet, "/api/v1/maintenance/tasks/" + task + "/steps", "", true},
 		{"Schnittstelle Punkt speichern", http.MethodPost, "/api/v1/maintenance/tasks/" + task + "/steps/" + step, `{"value":"","done":false}`, true},
+		// W1 der Prüfung von Aufgabe 7: Checkliste hinzufügen/entfernen antwortet mit allen Schritten
+		{"Schnittstelle Checkliste entfernen", http.MethodPost, "/api/v1/maintenance/tasks/" + task + "/checklists", `{"template_id":"` + e.tpl + `","remove":true}`, true},
 	}
 	run := func(uid string, w way) string {
 		t.Helper()

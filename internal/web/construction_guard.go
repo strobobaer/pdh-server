@@ -809,9 +809,12 @@ func (h *Handler) constructionAPISight(r *http.Request) (constructionSight, bool
 }
 
 // constructionNamesAPIRe: Antworten der Schnittstelle (Pfad ohne /api/v1), die Stationen eines
-// Rundgangs beim Namen nennen – Pläne (lesen, anlegen, speichern) und Schritte eines Auftrags (lesen,
-// Punkt speichern). Das Wartungsmodul kennt die Sicht nicht; die Namen werden an der Grenze ersetzt.
-var constructionNamesAPIRe = regexp.MustCompile(`^/maintenance/(?:plans(?:/[^/]+)?|tasks/[^/]+/steps(?:/[^/]+)?)/?$`)
+// Rundgangs beim Namen nennen können – das ganze Wartungsmodul (Pläne, Aufträge samt Schritten,
+// Checklisten eines Auftrags …), nicht einzelne Wege: Ein neuer Weg, der Schritte zurückgibt (W1 der
+// Prüfung von Aufgabe 7: POST tasks/{id}/checklists), ist so von selbst erfasst. Das Modul liefert nur
+// JSON (keine Dateien); ersetzt wird nur in Paaren aus Kennung und Name (constructionNamePairs). Das
+// Wartungsmodul kennt die Sicht nicht; die Namen werden an der Grenze ersetzt.
+var constructionNamesAPIRe = regexp.MustCompile(`^/maintenance(?:/.*)?$`)
 
 // constructionNamesAPI: ersetzt in der Antwort den Namen jeder für die Person gesperrten Anlage im
 // Bau (Station oder Bereich) durch „Anlage im Bau“; die Kennung bleibt (Zurückschicken unverändert,
