@@ -248,6 +248,18 @@ func recordPermDecide(cs constructionSight, infraID, refType string, depts []str
 	return has(depts)
 }
 
+// recordPermDecideFor: recordPermDecide für ein bestimmtes Recht. „Investitionen“ (Open) hebt nur die
+// Abteilungsgrenze der üblichen Bearbeiten-Rechte auf (Entwurf 4.2: „die Rechte der Rolle, z. B.
+// faults.edit, infrastructure.edit“); das Sonderrecht, „Investitionen“ selbst und die
+// Bereichsadministration (.admin) bleiben an die Abteilung der Anlage gebunden – sonst reichte
+// „Investitionen“ plus ein Sonderrecht in einer Abteilung, um Mitglieder überall zu pflegen.
+func recordPermDecideFor(cs constructionSight, infraID, refType, perm string, depts []string, scopeErr error, has func(depts []string) bool) bool {
+	if perm == permConstruction || perm == permInvest || strings.HasSuffix(perm, ".admin") {
+		cs.Open = nil
+	}
+	return recordPermDecide(cs, infraID, refType, depts, scopeErr, has)
+}
+
 // recordPermCheck: Sicht und Abteilungen eines Datensatzes einmal laden; check(perm) entscheidet wie
 // recordPermFor (für mehrere Rechte am selben Datensatz). depts: Abteilungen des Datensatzes (nil
 // bei einem Fehler). err: Abteilungen oder Anlage nicht lesbar – check sagt dann nein, außer ohne
@@ -272,7 +284,7 @@ func (h *Handler) recordPermCheck(ctx context.Context, uid, role, refType, id st
 	}
 	d, infraID, err := h.recordScopeErr(ctx, refType, id)
 	return func(perm string) bool {
-		return recordPermDecide(cs, infraID, refType, d, err, func(x []string) bool { return has(perm, x) })
+		return recordPermDecideFor(cs, infraID, refType, perm, d, err, func(x []string) bool { return has(perm, x) })
 	}, d, err
 }
 
@@ -301,7 +313,7 @@ func (h *Handler) recordPermBatch(ctx context.Context, uid, role, refType string
 		return nil, false
 	}
 	return func(id, perm string) bool {
-		return recordPermDecide(cs, infra[id], refType, depts[id], nil, func(x []string) bool { return has(perm, x) })
+		return recordPermDecideFor(cs, infra[id], refType, perm, depts[id], nil, func(x []string) bool { return has(perm, x) })
 	}, true
 }
 

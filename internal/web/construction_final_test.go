@@ -49,3 +49,32 @@ func TestConstructionFinalDegradedSnapshot(t *testing.T) {
 		}
 	}
 }
+
+// W15: „Investitionen“ (Open) hebt nur die Abteilungsgrenze der üblichen Bearbeiten-Rechte auf – das
+// Sonderrecht, „Investitionen“ selbst und die Bereichsadministration (Entwurf 4.2) bleiben an die
+// Abteilung der Anlage gebunden, auch für ein Mitglied mit „Investitionen“.
+func TestConstructionFinalOpenScope(t *testing.T) {
+	cs := constructionSight{
+		Blocked: map[string]bool{},
+		Open:    map[string]bool{"anlage": true},
+	}
+	// die Rolle hat das Recht nur in einer fremden Abteilung: „irgendwo“ (nil) ja, in der Abteilung der Anlage nein
+	has := func(depts []string) bool { return len(depts) == 0 }
+	for perm, want := range map[string]bool{
+		"faults.edit":          true,
+		"infrastructure.edit":  true,
+		permConstruction:       false,
+		permInvest:             false,
+		"infrastructure.admin": false,
+		"faults.admin":         false,
+	} {
+		got := recordPermDecideFor(cs, "anlage", "fault", perm, []string{"abt-a"}, nil, has)
+		if got != want {
+			t.Errorf("%s: mit „Investitionen“ %v, erwartet %v", perm, got, want)
+		}
+	}
+	// ohne „Investitionen“ gilt für jedes Recht die Abteilung
+	if recordPermDecideFor(constructionSight{}, "anlage", "fault", "faults.edit", []string{"abt-a"}, nil, has) {
+		t.Error("ohne „Investitionen“ darf die Abteilungsgrenze nicht fallen")
+	}
+}
