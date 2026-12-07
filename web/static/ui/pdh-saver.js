@@ -4,14 +4,17 @@
 // pdh-boot und htmx) vor allen übrigen Skripten, weil es die Hülle um EventSource anlegt (window.__pdhStreams) –
 // auch Seiten-Skripte mitten im Inhalt öffnen Ströme –, damit beim Anspringen alle Live-Verbindungen zugehen.
 // Beim Laden gibt es noch kein <body>: document.body erst beim Anspringen.
-// Nachrichten im Kanal: {t:'aktiv', id, at} | {t:'frage', id, q} | {t:'antwort', q, dirty} | {t:'start', gesperrt} |
+// Nachrichten im Kanal: {t:'aktiv', id, at} | {t:'frage', id, q} | {t:'antwort', q, id, dirty} | {t:'start', gesperrt} |
 // {t:'ende', grund} | {t:'weg', id} (Fenster geschlossen). Nie ein Cookie, nie Anmeldedaten: Entsperren geschieht
 // allein in der Ebene (/schoner?ebene=1); von ihr kommen nur die drei Werte entsperrt, andere, verwerfen.
 (function () {
   'use strict';
 
-  // Feld weicht vom geladenen Stand ab. Nicht gezählt: gesperrte Felder, Knöpfe, Suchfelder, Filter (Formular mit
-  // GET bzw. Feld mit hx-get) und alles mit data-saver-ignore. Auswahlfelder mit data-initial vergleichen damit.
+  // Feld weicht vom geladenen Stand ab. Nicht gezählt: gesperrte Felder, Knöpfe, Suchfelder, alles mit
+  // data-saver-ignore und Filter – aber nur ausdrückliche: Feld mit hx-get, Formular oder Bereich mit role="search",
+  // Formular mit dem Attribut method="get" bzw. hx-get und ohne schreibendes hx-post/put/patch/delete. Ein Formular
+  // ohne method zählt als Arbeit (form.method meldet dort im Browser „get“ – deshalb nur das Attribut lesen).
+  // Auswahlfelder mit data-initial vergleichen damit.
   function saverFieldDirty(el) {
     if (!el || el.disabled) {
       return false;
@@ -20,7 +23,7 @@
     if (/^(search|submit|button|reset|image)$/.test(type)) {
       return false;
     }
-    if ((el.dataset && el.dataset.saverIgnore !== undefined) || (el.closest && el.closest('[data-saver-ignore]'))) {
+    if ((el.dataset && el.dataset.saverIgnore !== undefined) || (el.closest && el.closest('[data-saver-ignore], [role="search"]'))) {
       return false;
     }
     var attr = function (node, name) { return node && node.getAttribute ? node.getAttribute(name) : null; };
@@ -29,9 +32,12 @@
     }
     var form = el.form;
     if (form) {
-      var hx = attr(form, 'hx-post') !== null || attr(form, 'hx-put') !== null || attr(form, 'hx-patch') !== null || attr(form, 'hx-delete') !== null;
-      var method = String(form.method || attr(form, 'method') || 'get').toLowerCase();
-      if (!hx && method === 'get') {
+      if (String(attr(form, 'role') || '').toLowerCase() === 'search') {
+        return false;
+      }
+      var writes = attr(form, 'hx-post') !== null || attr(form, 'hx-put') !== null || attr(form, 'hx-patch') !== null || attr(form, 'hx-delete') !== null;
+      var method = String(attr(form, 'method') || '').toLowerCase();
+      if (!writes && (method === 'get' || attr(form, 'hx-get') !== null)) {
         return false;
       }
     }
@@ -59,17 +65,24 @@
     return String(el.value == null ? '' : el.value) !== String(el.defaultValue == null ? '' : el.defaultValue);
   }
 
-  // Abmelden nur, wenn alle erwarteten Fenster „gespeichert“ melden; ein „nicht gespeichert“ sperrt sofort, eine
-  // fehlende Antwort nach 2 s auch (im Zweifel sperren). '' = noch warten.
-  function saverDecide(answers, waitedMs, expected) {
-    var list = answers || [];
-    for (var i = 0; i < list.length; i++) {
+  // answers: [{id, dirty}] – die eigene Antwort und die der anderen Fenster. Ein „nicht gespeichert“ sperrt sofort.
+  // Abmelden erst nach den vollen 2 s und nur, wenn jedes erwartete Fenster (expectIds: zuletzt gehört) und jedes
+  // Fenster mit hinterlegter ungespeicherter Arbeit (dirtyIds, auch schlafende und abgestürzte) „gespeichert“
+  // gemeldet hat; sonst sperren (im Zweifel sperren). '' = noch warten.
+  function saverDecide(answers, waitedMs, expectIds, dirtyIds) {
+    var list = answers || [], clean = {}, i;
+    for (i = 0; i < list.length; i++) {
       if (!list[i] || list[i].dirty !== false) { return 'sperren'; }
+      if (typeof list[i].id === 'string') { clean[list[i].id] = true; }
     }
-    if (list.length >= expected) {
-      return 'abmelden';
+    if (!(waitedMs >= 2000)) {
+      return '';
     }
-    return waitedMs >= 2000 ? 'sperren' : '';
+    var need = (expectIds || []).concat(dirtyIds || []);
+    for (i = 0; i < need.length; i++) {
+      if (!Object.prototype.hasOwnProperty.call(clean, need[i])) { return 'sperren'; }
+    }
+    return 'abmelden';
   }
 
   // Die kleinste Kennung führt.
@@ -171,12 +184,64 @@
     return a[0].toString(36) + a[1].toString(36);
   };
   var myId = rnd();
-  var lastActive = Date.now(), lastSent = 0, retryAt = 0, frageSeen = 0;
+  var lastActive = Date.now(), lastSent = 0, retryAt = 0, failDelay = 0, frageSeen = 0;
   var peers = {};
   var PEER_MS = 70000; // Fenster im Hintergrund melden sich gedrosselt höchstens einmal je Minute
   var deciding = false, myQ = '', answers = [];
-  var active = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false;
+  var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false;
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
+
+  // Ungespeicherte Arbeit hinterlegt jedes Fenster dauerhaft im gemeinsamen Speicher des Browsers (ein Schlüssel je
+  // Fenster, Wert = letzte Bestätigung). Ein schlafendes, gedrosseltes oder abgestürztes Fenster antwortet nicht –
+  // sein Eintrag sorgt trotzdem für „sperren“. Weg ist er, sobald das Fenster gespeichert bzw. verworfen hat oder
+  // geschlossen wird (pagehide); nach DIRTY_MAX_MS ohne Bestätigung (länger als eine Anmeldung gilt) verfällt er.
+  var DIRTY_KEY = 'pdh-saver-dirty:', DIRTY_MAX_MS = 24 * 3600000, DIRTY_RENEW_MS = 60000;
+  var dirtyNoted = 0, dirtyCheckedAt = 0;
+  function store() {
+    try { return window.localStorage || null; } catch (e) { return null; }
+  }
+  function noteDirty(dirty, now) {
+    var s = store();
+    if (!s) {
+      return;
+    }
+    try {
+      if (dirty && (!dirtyNoted || now - dirtyNoted >= DIRTY_RENEW_MS)) {
+        s.setItem(DIRTY_KEY + myId, String(now));
+        dirtyNoted = now;
+      } else if (!dirty && dirtyNoted) {
+        s.removeItem(DIRTY_KEY + myId);
+        dirtyNoted = 0;
+      }
+    } catch (e) { /* Speicher voll oder gesperrt */ }
+  }
+  // Eigenen Stand prüfen und hinterlegen; liefert ihn zurück.
+  function checkDirty(now) {
+    var d = window.pdhSaverDirty();
+    dirtyCheckedAt = now;
+    noteDirty(d, now);
+    return d;
+  }
+  function dirtyIds(now) {
+    var s = store(), ids = [];
+    if (!s) {
+      return ids;
+    }
+    try {
+      for (var i = s.length - 1; i >= 0; i--) {
+        var k = s.key(i);
+        if (k && k.indexOf(DIRTY_KEY) === 0) {
+          var at = Number(s.getItem(k));
+          if (!(at > 0) || now - at > DIRTY_MAX_MS) {
+            s.removeItem(k);
+          } else {
+            ids.push(k.slice(DIRTY_KEY.length));
+          }
+        }
+      }
+    } catch (e) { /* Speicher gesperrt */ }
+    return ids;
+  }
 
   function livePeers(now) {
     var ids = [];
@@ -215,15 +280,25 @@
     return false;
   }
 
-  // Bedienung im PDH: Zeiger über 10 px, Tippen, Taste, Mausrad, Bildlauf, Eingabe; Fokus in einem eingebetteten
-  // Dienst (das PDH sieht dort keine Eingaben).
+  // Bedienung im PDH – nur echte Eingaben der Person (isTrusted): Zeiger über 10 px, Tippen, Taste, Mausrad,
+  // Eingabe; Fokus in einem eingebetteten Dienst (das PDH sieht dort keine Eingaben). Kein Bildlauf: Chat, Bau-
+  // Protokoll und wachsender Live-Inhalt rollen selbst; Bildlauf durch Menschen kommt mit Rad, Taste oder Zeiger.
+  // Eine Eingabe in ein Feld hinterlegt den Stand sofort (danach kann das Fenster einschlafen).
   var px = -1, py = -1;
-  var onInput = function () { markActive(); };
-  ['pointerdown', 'keydown', 'wheel', 'input'].forEach(function (t) {
+  var onInput = function (ev) {
+    if (!ev || ev.isTrusted !== true) {
+      return;
+    }
+    markActive();
+    if ((ev.type === 'input' || ev.type === 'change') && saverFieldDirty(ev.target)) { noteDirty(true, Date.now()); }
+  };
+  ['pointerdown', 'keydown', 'wheel', 'input', 'change'].forEach(function (t) {
     window.addEventListener(t, onInput, { capture: true, passive: true });
   });
-  document.addEventListener('scroll', onInput, { capture: true, passive: true });
   window.addEventListener('pointermove', function (ev) {
+    if (ev.isTrusted !== true) {
+      return;
+    }
     if (px < 0 || Math.abs(ev.clientX - px) > 10 || Math.abs(ev.clientY - py) > 10) {
       px = ev.clientX;
       py = ev.clientY;
@@ -231,25 +306,36 @@
     }
   }, { capture: true, passive: true });
   document.addEventListener('focusin', function (ev) {
-    if (ev.target && ev.target.tagName === 'IFRAME') { markActive(); }
+    if (ev.isTrusted === true && ev.target && ev.target.tagName === 'IFRAME') { markActive(); }
   }, true);
-  window.addEventListener('blur', function () {
+  window.addEventListener('blur', function (ev) {
+    if (!ev || ev.isTrusted !== true) {
+      return;
+    }
     window.setTimeout(function () {
       var a = document.activeElement;
       if (a && a.tagName === 'IFRAME' && a !== frame) { markActive(); }
     }, 0);
   });
-  document.addEventListener('dragstart', function () { dragging = true; markActive(); }, true);
-  document.addEventListener('dragend', function () { dragging = false; markActive(); }, true);
-  document.addEventListener('drop', function () { dragging = false; markActive(); }, true);
+  var onDrag = function (on) {
+    return function (ev) {
+      if (ev.isTrusted === true) {
+        dragging = on;
+        markActive();
+      }
+    };
+  };
+  document.addEventListener('dragstart', onDrag(true), true);
+  document.addEventListener('dragend', onDrag(false), true);
+  document.addEventListener('drop', onDrag(false), true);
   window.addEventListener('beforeprint', function () { printing = true; markActive(); });
   window.addEventListener('afterprint', function () { printing = false; markActive(); });
 
   // Nach dem Entsperren zählt erst eine neue Eingabe: Wiederholungen der Taste, Loslassen und Klick der Eingabe,
   // mit der entsperrt wurde, werden verschluckt, bis eine Taste neu gedrückt oder der Zeiger neu angesetzt wird.
   var swallowEv = function (ev) {
-    if (!swallow) {
-      return;
+    if (!swallow || ev.isTrusted !== true) {
+      return; // Klicks aus Skripten (el.click()) laufen durch
     }
     if ((ev.type === 'keydown' && !ev.repeat) || ev.type === 'pointerdown') {
       swallow = false;
@@ -292,6 +378,19 @@
 
   function show(gesperrt) {
     if (active) {
+      return;
+    }
+    if (!document.body) {
+      // Seite lädt noch (start kam beim Neuladen): verwerfen geht sofort, die Ebene erst mit dem <body>.
+      if (!gesperrt) {
+        discard('/schoner');
+      } else if (!pendingShow) {
+        pendingShow = true;
+        document.addEventListener('DOMContentLoaded', function () {
+          pendingShow = false;
+          show(true);
+        });
+      }
       return;
     }
     active = true;
@@ -395,10 +494,12 @@
     }
   });
 
+  // Gescheitert (Netz nach dem Aufwachen noch weg, 503): erneut nach 5 s, dann steigend bis 60 s.
   function fail() {
     deciding = false;
     myQ = '';
-    retryAt = Date.now() + 60000;
+    failDelay = failDelay ? Math.min(failDelay * 2, 60000) : 5000;
+    retryAt = Date.now() + failDelay;
   }
 
   function start(gesperrt) {
@@ -407,9 +508,11 @@
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gesperrt: gesperrt })
     }).then(function (r) {
       if (r.status === 200) {
+        failDelay = 0;
         send({ t: 'start', gesperrt: gesperrt });
         show(gesperrt);
       } else if (r.status === 401) {
+        failDelay = 0;
         show(true); // schon abgemeldet (anderes Fenster oder Ablauf): nur die Ebene, nichts verwerfen
       } else if (r.status === 403 || r.status === 409) {
         // Kein Schoner für diese Anmeldung (403) oder inzwischen ausgeschaltet (409): Der Auto-Logout von
@@ -471,8 +574,8 @@
         return;
       }
       myQ = rnd();
-      answers = [{ dirty: window.pdhSaverDirty() }];
-      var expected = livePeers(Date.now()).length + 1, t0 = Date.now(), q = myQ;
+      var t0 = Date.now(), q = myQ;
+      answers = [{ id: myId, dirty: checkDirty(t0) }];
       send({ t: 'frage', id: myId, q: q });
       var wait = function () {
         if (!deciding || myQ !== q) {
@@ -483,7 +586,8 @@
           myQ = '';
           return;
         }
-        var d = saverDecide(answers, Date.now() - t0, expected);
+        var now = Date.now();
+        var d = saverDecide(answers, now - t0, livePeers(now).concat([myId]), dirtyIds(now));
         if (!d) {
           window.setTimeout(wait, 100);
           return;
@@ -496,11 +600,12 @@
 
   function tick() {
     var now = Date.now();
-    if (active || stopped) {
+    if (active || stopped || pendingShow) {
       return;
     }
     if (busyHere()) { markActive(); }
     if (now - lastSent >= 5000) { beat(now); }
+    if (now - dirtyCheckedAt >= 5000) { checkDirty(now); }
     if (deciding || now < retryAt || now - lastActive < idleMs || now - frageSeen < 10000) {
       return;
     }
@@ -527,9 +632,11 @@
           deciding = false; // ein Fenster mit kleinerer Kennung entscheidet
           myQ = '';
         }
-        send({ t: 'antwort', q: m.q, dirty: window.pdhSaverDirty() });
+        send({ t: 'antwort', q: m.q, id: myId, dirty: checkDirty(now) });
       } else if (m.t === 'antwort') {
-        if (deciding && myQ && m.q === myQ) { answers.push({ dirty: m.dirty === false ? false : true }); }
+        if (deciding && myQ && m.q === myQ) {
+          answers.push({ id: typeof m.id === 'string' ? m.id : '', dirty: m.dirty === false ? false : true });
+        }
       } else if (m.t === 'start') {
         show(m.gesperrt !== false);
       } else if (m.t === 'ende') {
@@ -543,9 +650,15 @@
       }
     };
   }
-  window.addEventListener('pagehide', function () { send({ t: 'weg', id: myId }); });
+  window.addEventListener('pagehide', function () {
+    send({ t: 'weg', id: myId });
+    noteDirty(false, Date.now()); // Fenster zu bzw. Seite verlassen: der Eintrag geht mit
+  });
   window.addEventListener('pageshow', function (ev) {
-    if (ev.persisted) { beat(Date.now()); }
+    if (ev.persisted) {
+      beat(Date.now());
+      checkDirty(Date.now()); // aus dem Zwischenspeicher zurück: Eingaben wieder hinterlegen
+    }
   });
   beat(Date.now());
   window.setInterval(tick, 1000);

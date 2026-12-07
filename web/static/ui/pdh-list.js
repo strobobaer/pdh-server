@@ -42,6 +42,7 @@
     var pop = document.createElement('div');
     pop.id = 'lb-cols-pop';
     pop.className = 'lb-cols-pop';
+    pop.setAttribute('data-saver-ignore', ''); // Spalten werden sofort gemerkt, keine offene Arbeit
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', T('Spalten'));
     var h = document.createElement('div');

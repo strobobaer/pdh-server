@@ -404,6 +404,7 @@ func TestTerminalLoginPanelCollapsed(t *testing.T) {
 
 // pieHarness: ein kleiner DOM-Ersatz, damit drawPie/drawPieSet ohne Browser laufen.
 const pieHarness = `
+var T = (s) => s; // Übersetzung (pdhT) im Test: Schlüssel unverändert
 let ids = 0;
 function node(tag) {
   const n = { tag, attrs: {}, children: [], style: {}, listeners: {}, _text: '' };

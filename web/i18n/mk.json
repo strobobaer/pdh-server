@@ -2438,5 +2438,7 @@
  "Nicht gespeicherte Eingaben werden verworfen.": "Незачуваните внесувања ќе бидат отфрлени.",
  "Zur Anmeldung": "Кон најавата",
  "Live-Anzeige nach Neuladen wieder aktiv": "Приказот во живо повторно е активен по повторно вчитување",
- "Dienste und Bereitschaft": "Дежурства и подготвеност"
+ "Dienste und Bereitschaft": "Дежурства и подготвеност",
+ "+%d weitere": "+%d уште",
+ "Seite %d von %d": "Страница %d од %d"
 }

@@ -169,7 +169,7 @@
     });
     if (shown < entries.length) {
       var more = document.createElement('li');
-      more.textContent = '+' + (entries.length - shown) + ' weitere';
+      more.textContent = T('+%d weitere').replace('%d', entries.length - shown);
       ul.appendChild(more);
     }
     box.appendChild(ul);
@@ -322,7 +322,7 @@
       if (items.length) tile.appendChild(ul);
       else tile.appendChild(el('div', 't-empty', kind === 'fault' ? T('Keine offenen Störungen') : T('Keine offenen Tickets')));
       var rest = Math.max(0, total - items.length);
-      if (rest) tile.appendChild(el('div', 't-more', '… und ' + rest + ' weitere'));
+      if (rest) tile.appendChild(el('div', 't-more', T('… und %d weitere').replace('%d', rest)));
     };
     var tileFor = function (kind, items, total) {
       var t = el('section', 't-tile ' + (kind === 'fault' ? 'faults' : 'tickets'));
@@ -421,7 +421,7 @@
           if (typeof g.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(g.color)) gh.style.borderLeftColor = g.color;
           gr.appendChild(gh);
           (Array.isArray(g.items) ? g.items : []).forEach(function (it) { gr.appendChild(el('div', 'g-plan-item', String(it))); });
-          if (g.more > 0) gr.appendChild(el('div', 'g-plan-item more', '+ ' + g.more + ' weitere'));
+          if (g.more > 0) gr.appendChild(el('div', 'g-plan-item more', T('+%d weitere').replace('%d', g.more)));
           col.appendChild(gr);
         });
         grid.appendChild(col);
@@ -462,7 +462,7 @@
         var ob = el('section', 'g-tk-block late');
         ob.appendChild(el('h2', null, T('Überfällig')));
         overdue.forEach(function (it) { ob.appendChild(item(it, true)); });
-        if (tk.overdue_more > 0) ob.appendChild(el('div', 'g-tk-meta', '+ ' + tk.overdue_more + ' weitere'));
+        if (tk.overdue_more > 0) ob.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', tk.overdue_more)));
         cols.appendChild(ob);
       }
       weeks.forEach(function (w) {
@@ -474,7 +474,7 @@
         });
         cols.appendChild(wb);
       });
-      if (tk.more > 0) cols.appendChild(el('div', 'g-tk-meta', '+ ' + tk.more + ' weitere'));
+      if (tk.more > 0) cols.appendChild(el('div', 'g-tk-meta', T('+%d weitere').replace('%d', tk.more)));
       box.appendChild(cols);
       return box;
     };
@@ -550,7 +550,7 @@
           if (typeof l.color === 'string' && /^#[0-9a-fA-F]{6}$/.test(l.color)) k.style.setProperty('--k', l.color);
           info.appendChild(k);
         });
-        if (pages.length > 1) info.appendChild(el('span', 'pg', 'Seite ' + ((yearState.page % pages.length) + 1) + ' von ' + pages.length));
+        if (pages.length > 1) info.appendChild(el('span', 'pg', T('Seite %d von %d').replace('%d', (yearState.page % pages.length) + 1).replace('%d', pages.length)));
       };
       paint();
       if (pages.length > 1) {

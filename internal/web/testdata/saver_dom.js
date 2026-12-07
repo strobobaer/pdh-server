@@ -1,0 +1,356 @@
+// Verhalten von pdh-saver.js gegen eine kleine Attrappe von Fenstern, Kanal, Speicher und Uhr
+// (TestSaverScriptBehaviour). Aufruf: node saver_dom.js <pdh-saver.js>.
+// Jedes Fenster läuft im selben Prozess; die Uhr steht still, bis step() sie weiterdreht. Schlafende Fenster
+// bekommen weder Zeitgeber noch Nachrichten (wie Edge „schlafende Tabs“ bzw. eingefrorene Hintergrund-Tabs).
+'use strict';
+const fs = require('fs');
+const script = fs.readFileSync(process.argv[2], 'utf8');
+
+let clock, wins, local, seq, sent;
+function reset() {
+  clock = 1e12; wins = []; local = new Map(); seq = 0; sent = [];
+}
+const FakeDate = { now: () => clock };
+const storage = map => ({
+  get length() { return map.size; },
+  key: i => [...map.keys()][i] === undefined ? null : [...map.keys()][i],
+  getItem: k => (map.has(k) ? map.get(k) : null),
+  setItem: (k, v) => { map.set(k, String(v)); },
+  removeItem: k => { map.delete(k); },
+});
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise(r => setImmediate(r)); };
+
+function el(tag, w) {
+  return {
+    tagName: tag.toUpperCase(), children: [], style: {}, inert: false, title: '', src: '', className: '', contentWindow: {},
+    appendChild(c) { this.children.push(c); c.parentNode = this; return c; },
+    removeChild(c) { this.children.splice(this.children.indexOf(c), 1); c.parentNode = null; return c; },
+    focus() { w.doc.activeElement = this; },
+  };
+}
+
+// Feld wie im Browser: form.method meldet ohne Attribut „get“ (IDL), getAttribute dagegen null.
+function form(attrs) {
+  const a = attrs || {};
+  return { method: (a.method || 'get').toLowerCase(), getAttribute: n => (n in a ? a[n] : null) };
+}
+function field(f, init) {
+  return Object.assign({ type: 'text', value: '', defaultValue: '', form: f === undefined ? form({ method: 'post' }) : f, dataset: {}, disabled: false,
+    closest: () => null, getAttribute: () => null }, init);
+}
+
+// Fenster öffnen. o: { idle (s), idleMinutes, isAdmin, start (Status von /schoner/start), adminBusy (() => bool), noBody }
+function open(name, o) {
+  o = Object.assign({ idle: 60, idleMinutes: 30, start: 200 }, o);
+  const n = ++seq;
+  let cnt = 0;
+  const w = { name, o, asleep: false, timers: [], inbox: [], chans: [], calls: [], events: [], fields: [], winL: {}, docL: {}, replaced: null, assigned: null };
+  const body = el('body', w), main = el('main', w);
+  body.appendChild(main);
+  w.main = main;
+  w.body = body;
+  w.doc = {
+    body: o.noBody ? null : body, activeElement: main, fullscreenElement: null,
+    addEventListener: (t, f) => { (w.docL[t] = w.docL[t] || []).push(f); },
+    removeEventListener: () => {},
+    dispatchEvent: ev => { w.events.push(ev.detail && ev.detail.t); return true; },
+    querySelectorAll: sel => (sel === 'input, select, textarea' ? w.fields : []),
+    createElement: t => el(t, w),
+    contains: () => true,
+  };
+  const timer = (every) => (f, ms) => { const t = { at: clock + (ms || 0), f, every: every ? Math.max(ms || 0, 1) : 0 }; w.timers.push(t); return t; };
+  const location = { origin: 'http://pdh.test', pathname: '/tickets', replace: u => { w.replaced = u; }, assign: u => { w.assigned = u; } };
+  const win = w.win = {
+    PDH_BOOT: { saver: { on: true, idle: o.idle, wake: 'egal', lock: 600 }, idleMinutes: o.idleMinutes, isAdmin: !!o.isAdmin },
+    crypto: { getRandomValues: a => { a[0] = 50000000 + n * 100000 + (cnt++); a[1] = 0; return a; } },
+    localStorage: storage(local), sessionStorage: storage(new Map()), location,
+    setTimeout: timer(false), setInterval: timer(true),
+    clearTimeout: t => { w.timers = w.timers.filter(x => x !== t); }, clearInterval: t => { w.timers = w.timers.filter(x => x !== t); },
+    addEventListener: (t, f) => { (w.winL[t] = w.winL[t] || []).push(f); },
+    removeEventListener: () => {},
+    EventSource: function () {},
+    onbeforeunload: null,
+  };
+  win.top = win;
+  class Chan {
+    constructor() { w.chans.push(this); this.onmessage = null; }
+    postMessage(m) {
+      const data = JSON.parse(JSON.stringify(m));
+      sent.push({ from: name, at: clock, m: data });
+      wins.forEach(x => { if (x !== w) x.chans.forEach(c => x.inbox.push([c, data])); });
+    }
+    close() {}
+  }
+  const fetch = (url, opt) => {
+    const body = opt && opt.body ? JSON.parse(opt.body) : null;
+    w.calls.push({ url, at: clock, body });
+    let status = 200, json = {};
+    if (url === '/schoner/start') status = typeof o.start === 'function' ? o.start() : o.start;
+    if (url === '/api/admin-tools/active') json = { active: o.adminBusy ? !!o.adminBusy() : false };
+    return Promise.resolve({ status, ok: status < 400, json: async () => json });
+  };
+  function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; }
+  wins.push(w);
+  new Function('window', 'document', 'location', 'fetch', 'BroadcastChannel', 'CustomEvent', 'Date', script)(
+    win, w.doc, location, fetch, Chan, CustomEvent, FakeDate);
+  // Ereignis an Fenster bzw. Dokument; isTrusted wie bei echter Bedienung, sonst ausdrücklich false
+  const mk = (type, extra) => Object.assign({ type, isTrusted: true, target: w.main, clientX: 0, clientY: 0,
+    preventDefault() { this.prevented = true; }, stopImmediatePropagation() { this.stopped = true; }, stopPropagation() {} }, extra);
+  w.fire = (type, extra) => { const e = mk(type, extra); (w.winL[type] || []).forEach(f => f(e)); return e; };
+  w.fireDoc = (type, extra) => { const e = mk(type, extra); (w.docL[type] || []).forEach(f => f(e)); return e; };
+  w.layer = () => body.children.find(c => c.className === 'pdh-saver-layer') || null;
+  w.starts = () => w.calls.filter(c => c.url === '/schoner/start');
+  w.type = (f, v) => { if (!w.fields.includes(f)) w.fields.push(f); f.value = v; w.fire('input', { target: f }); };
+  w.dirtyKeys = () => [...local.keys()].filter(k => k.startsWith('pdh-saver-dirty:'));
+  return w;
+}
+
+// Uhr weiterdrehen (in 100-ms-Schritten): Nachrichten zustellen, fällige Zeitgeber laufen lassen, Versprechen abwarten.
+async function step(ms) {
+  const end = clock + ms;
+  while (clock < end) {
+    clock += 100;
+    for (const w of wins) {
+      if (w.asleep) continue;
+      while (w.inbox.length) { const [c, data] = w.inbox.shift(); if (c.onmessage) c.onmessage({ data }); }
+      for (const t of w.timers.slice()) {
+        if (t.at <= clock && w.timers.includes(t)) {
+          if (t.every) t.at = clock + t.every; else w.timers.splice(w.timers.indexOf(t), 1);
+          t.f();
+        }
+      }
+    }
+    await flush();
+  }
+}
+// bis zur ersten Anfrage /schoner/start eines Fensters (höchstens ms)
+async function until(w, ms, pred) {
+  const end = clock + ms;
+  while (clock < end && !(pred ? pred() : w.starts().length)) await step(100);
+}
+
+const fails = [];
+let name = '';
+const eq = (what, got, want) => { if (String(got) !== String(want)) fails.push(name + ', ' + what + ': ' + got + ' – erwartet: ' + want); };
+const frageAt = from => { const f = sent.filter(s => s.from === from && s.m.t === 'frage').pop(); return f ? f.at : NaN; };
+
+const cases = {
+  // W1: auch „abmelden“ wartet die 2 s auf Antworten
+  'allein, alles gespeichert: abmelden nach 2 s': async () => {
+    const a = open('A');
+    await step(59000);
+    eq('vor Ablauf', a.starts().length, 0);
+    await until(a, 10000);
+    eq('Abmelden', JSON.stringify(a.starts()[0] && a.starts()[0].body), '{"gesperrt":false}');
+    eq('wartet 2 s', a.starts()[0].at - frageAt('A') >= 2000, true);
+    await step(200);
+    eq('Seite verworfen', a.replaced, '/schoner');
+  },
+  'zwei Fenster gespeichert: beide abgemeldet, nach 2 s': async () => {
+    const a = open('A'), b = open('B');
+    await until(a, 70000);
+    eq('Anführer A', a.starts().length + '/' + b.starts().length, '1/0');
+    eq('Abmelden', a.starts()[0].body.gesperrt, false);
+    eq('wartet 2 s', a.starts()[0].at - frageAt('A') >= 2000, true);
+    await step(500);
+    eq('A verworfen', a.replaced, '/schoner');
+    eq('B verworfen', b.replaced, '/schoner');
+  },
+  // W1: schlafender Reiter mit Eingabe (Herzschlag länger als 70 s her) → sperren
+  'schlafendes Fenster mit Eingabe: sperren': async () => {
+    const a = open('A', { idle: 300 }), b = open('B', { idle: 300 });
+    await step(1000);
+    b.type(field(), 'halb getippt');
+    await step(1000);
+    b.asleep = true;
+    await until(a, 400000);
+    eq('Sperren', a.starts()[0] && a.starts()[0].body.gesperrt, true);
+    await step(500);
+    eq('A nicht verworfen', a.replaced, null);
+    eq('A Ebene', !!a.layer(), true);
+    b.asleep = false;
+    await step(500);
+    eq('B nicht verworfen', b.replaced, null);
+    eq('B Ebene', !!b.layer(), true);
+  },
+  'Eintrag ohne lebendes Fenster: sperren': async () => {
+    local.set('pdh-saver-dirty:abgestuerzt', String(clock - 3600000));
+    const a = open('A');
+    await until(a, 70000);
+    eq('Sperren', a.starts()[0] && a.starts()[0].body.gesperrt, true);
+  },
+  'Eintrag älter als eine Anmeldung: verfällt': async () => {
+    local.set('pdh-saver-dirty:uralt', String(clock - 25 * 3600000));
+    const a = open('A');
+    await until(a, 70000);
+    eq('Abmelden', a.starts()[0] && a.starts()[0].body.gesperrt, false);
+    eq('Eintrag weg', local.has('pdh-saver-dirty:uralt'), false);
+  },
+  'Eintrag kommt und geht mit der Eingabe': async () => {
+    const a = open('A');
+    const f = field();
+    a.type(f, 'x');
+    eq('nach Eingabe', a.dirtyKeys().length, 1);
+    f.value = '';
+    await step(6000);
+    eq('gespeichert', a.dirtyKeys().length, 0);
+    a.type(f, 'y');
+    a.fire('pagehide');
+    eq('Fenster zu', a.dirtyKeys().length, 0);
+  },
+  'zwei Fenster, eines mit Eingabe wach: sperren, beide': async () => {
+    const a = open('A'), b = open('B');
+    await step(1000);
+    b.type(field(), 'x');
+    await until(a, 70000);
+    eq('Sperren', a.starts()[0].body.gesperrt, true);
+    await step(500);
+    eq('Ebenen', !!a.layer() + '/' + !!b.layer(), 'true/true');
+    eq('nichts verworfen', a.replaced + '/' + b.replaced, 'null/null');
+  },
+  // W3: Formular ohne method zählt als Arbeit
+  'Formular ohne method: sperren statt abmelden': async () => {
+    const a = open('A');
+    a.type(field(form({})), 'Benutzername');
+    await until(a, 70000);
+    eq('Sperren', a.starts()[0] && a.starts()[0].body.gesperrt, true);
+  },
+  'Filter (method=get, hx-get, role=search): abmelden': async () => {
+    const a = open('A');
+    a.type(field(form({ method: 'GET' })), 'pumpe');
+    a.type(field(form({ 'hx-get': '/x' })), 'pumpe');
+    a.type(field(form({ role: 'search' })), 'pumpe');
+    a.type(field(null, { closest: s => (s.indexOf('role="search"') >= 0 ? {} : null) }), 'pumpe');
+    await until(a, 70000);
+    eq('Abmelden', a.starts()[0] && a.starts()[0].body.gesperrt, false);
+  },
+  // W2: Bildlauf und Ereignisse aus Skripten halten die Anmeldung nicht am Leben
+  'Bildlauf aus Skripten: Leerlauf läuft ab': async () => {
+    const a = open('A');
+    for (let i = 0; i < 7; i++) {
+      await step(10000);
+      a.fireDoc('scroll');
+      a.fire('wheel', { isTrusted: false });
+      a.fire('keydown', { isTrusted: false });
+      a.fire('pointermove', { isTrusted: false, clientX: 500 * i, clientY: 500 * i });
+    }
+    eq('Schoner trotzdem', a.starts().length, 1);
+  },
+  'echte Bedienung verschiebt den Ablauf': async () => {
+    const a = open('A');
+    await step(50000);
+    a.fire('wheel');
+    await step(55000);
+    eq('noch nicht', a.starts().length, 0);
+    await until(a, 10000);
+    eq('dann doch', a.starts().length, 1);
+  },
+  // Antworten von /schoner/start
+  'start 200 gesperrt: Ebene, Seite inert, nichts verworfen': async () => {
+    const a = open('A');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(200);
+    eq('Ebene', a.layer() && a.layer().children[0].src, '/schoner?ebene=1');
+    eq('inert', a.main.inert, true);
+    eq('verworfen', a.replaced, null);
+    eq('Ereignis', a.events.join(','), 'start');
+  },
+  'start 401: nur Ebene, andere Fenster nicht gesperrt': async () => {
+    const a = open('A', { start: 401 }), b = open('B');
+    await until(a, 70000);
+    await step(500);
+    eq('Ebene A', !!a.layer(), true);
+    eq('A verworfen', a.replaced, null);
+    eq('B ohne Ebene', !!b.layer(), false);
+    eq('kein start im Kanal', sent.filter(s => s.m.t === 'start').length, 0);
+  },
+  'start 403: kein Schoner, Abmelden nach der alten Wartezeit': async () => {
+    const a = open('A', { start: 403, idleMinutes: 30 });
+    await until(a, 70000);
+    await step(500);
+    eq('keine Ebene', !!a.layer(), false);
+    await step(27 * 60000);
+    eq('vor 30 min', a.assigned, null);
+    await step(3 * 60000 + 2000);
+    eq('nach 30 min', a.assigned, '/logout');
+    eq('nur ein Versuch', a.starts().length, 1);
+  },
+  'start 409 mit Administrator-Werkzeugen: wartet, dann ab': async () => {
+    let busy = true;
+    const a = open('A', { start: 409, idleMinutes: 5, isAdmin: true, adminBusy: () => busy });
+    // Leerlauf 60 s, aber Werkzeuge offen: kein Start
+    await step(3 * 60000);
+    eq('Werkzeuge offen', a.starts().length, 0);
+    busy = false;
+    await until(a, 3 * 60000);
+    eq('Start', a.starts().length, 1);
+    busy = true;
+    await step(10 * 60000);
+    eq('Werkzeuge offen: bleibt', a.assigned, null);
+    busy = false;
+    await step(6 * 60000);
+    eq('danach ab', a.assigned, '/logout');
+  },
+  'start 503: erneut nach 5 s, dann steigend': async () => {
+    let status = 503;
+    const a = open('A', { start: () => status });
+    await until(a, 70000);
+    const t1 = a.starts()[0].at;
+    await until(a, 30000, () => a.starts().length >= 2);
+    eq('zweiter Versuch nach höchstens 8 s', a.starts()[1].at - t1 <= 8000, true);
+    await until(a, 60000, () => a.starts().length >= 3);
+    eq('dritter später', a.starts()[2].at - a.starts()[1].at > a.starts()[1].at - t1, true);
+    eq('keine Ebene', !!a.layer(), false);
+    status = 200;
+    await until(a, 60000, () => !!a.layer());
+    await step(200);
+    eq('klappt dann', a.replaced, '/schoner');
+  },
+  // Kanal: Entsperren, neue Anmeldung, K2, K3
+  'ende/entsperrt: Ebene weg, Klick verschluckt, Skript-Klick nicht': async () => {
+    const a = open('A'), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('B gesperrt', !!b.layer(), true);
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(200);
+    eq('A Ebene weg', !!a.layer(), false);
+    eq('A nicht inert', a.main.inert, false);
+    eq('Klick der Entsperr-Eingabe verschluckt', !!a.fire('click').stopped, true);
+    eq('Skript-Klick läuft durch', !!a.fire('click', { isTrusted: false }).stopped, false);
+    a.fire('pointerdown');
+    eq('neue Eingabe läuft durch', !!a.fire('click').stopped, false);
+  },
+  'ende/anmeldung: gesperrte Fenster verwerfen': async () => {
+    const a = open('A'), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    b.chans[0].postMessage({ t: 'ende', grund: 'anmeldung' });
+    await step(200);
+    eq('A verworfen', a.replaced, '/login');
+  },
+  'start beim Laden (ohne body): Ebene nach DOMContentLoaded': async () => {
+    const a = open('A'), b = open('B', { noBody: true });
+    a.type(field(), 'x');
+    let err = '';
+    try { await until(a, 70000); await step(500); } catch (e) { err = e.message; }
+    eq('kein Fehler', err, '');
+    eq('noch keine Ebene', !!b.layer(), false);
+    b.doc.body = b.body;
+    (b.docL.DOMContentLoaded || []).forEach(f => f({ type: 'DOMContentLoaded' }));
+    eq('Ebene', !!b.layer(), true);
+    eq('nicht verworfen', b.replaced, null);
+  },
+};
+
+(async () => {
+  for (const [n, f] of Object.entries(cases)) {
+    name = n;
+    reset();
+    try { await f(); } catch (e) { fails.push(n + ': ' + (e && e.stack || e)); }
+  }
+  if (fails.length) { console.log(fails.join('\n')); process.exit(1); }
+})();

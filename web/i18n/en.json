@@ -2438,5 +2438,7 @@
  "Nicht gespeicherte Eingaben werden verworfen.": "Unsaved entries will be discarded.",
  "Zur Anmeldung": "Go to sign-in",
  "Live-Anzeige nach Neuladen wieder aktiv": "Live view active again after reloading",
- "Dienste und Bereitschaft": "Duties and on-call"
+ "Dienste und Bereitschaft": "Duties and on-call",
+ "+%d weitere": "+%d more",
+ "Seite %d von %d": "Page %d of %d"
 }

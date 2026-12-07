@@ -1,6 +1,7 @@
 package web
 
 import (
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,12 +15,19 @@ func TestSaverDecideAndDirty(t *testing.T) {
 	harness := extractJSFuncs(t, src, "saverFieldDirty", "saverDecide", "saverLeader") + `
 const out = [];
 const eq = (got, want, what) => { if (got !== want) out.push(what + ': ' + got + ' statt ' + want); };
-const f = (o) => Object.assign({type:'text', value:'', defaultValue:'', form:{method:'post'}, dataset:{}, closest:()=>null}, o);
+// Formular wie im Browser: form.method meldet ohne Attribut „get“, getAttribute dagegen null.
+const form = (a) => ({method: String((a || {}).method || 'get').toLowerCase(), getAttribute: (n) => (a && n in a ? a[n] : null)});
+const f = (o) => Object.assign({type:'text', value:'', defaultValue:'', form:form({method:'post'}), dataset:{}, closest:()=>null}, o);
 eq(saverFieldDirty(f({value:'neu'})), true, 'geändertes Textfeld');
 eq(saverFieldDirty(f({value:'x', defaultValue:'x'})), false, 'unverändert');
 eq(saverFieldDirty(f({type:'search', value:'neu'})), false, 'Suchfeld');
-eq(saverFieldDirty(f({value:'neu', form:{method:'get'}})), false, 'Filterformular (GET)');
-eq(saverFieldDirty(f({value:'neu', form:{getAttribute:()=>null}})), false, 'Formular ohne method (GET)');
+eq(saverFieldDirty(f({value:'neu', form:form({method:'get'})})), false, 'Filterformular (method="get")');
+eq(saverFieldDirty(f({value:'neu', form:form({method:'GET'})})), false, 'Filterformular (method="GET")');
+eq(saverFieldDirty(f({value:'neu', form:form({})})), true, 'Formular ohne method zählt als Arbeit');
+eq(saverFieldDirty(f({value:'neu', form:form({'hx-get':'/x'})})), false, 'Filterformular (hx-get)');
+eq(saverFieldDirty(f({value:'neu', form:form({method:'get', 'hx-post':'/x'})})), true, 'method="get" mit hx-post schreibt');
+eq(saverFieldDirty(f({value:'neu', form:form({role:'search'})})), false, 'Formular role="search"');
+eq(saverFieldDirty(f({value:'neu', form:null, closest:(s)=> s.indexOf('role="search"') >= 0 ? {} : null})), false, 'Bereich role="search"');
 eq(saverFieldDirty(f({value:'neu', dataset:{saverIgnore:''}})), false, 'data-saver-ignore');
 eq(saverFieldDirty(f({value:'neu', closest:(s)=> s.indexOf('data-saver-ignore') >= 0 ? {} : null})), false, 'data-saver-ignore am Vorfahren');
 eq(saverFieldDirty(f({type:'checkbox', checked:true, defaultChecked:false})), true, 'Haken');
@@ -33,17 +41,37 @@ eq(saverFieldDirty(f({tagName:'SELECT', type:'select-one', options:[{selected:tr
 eq(saverFieldDirty(f({tagName:'SELECT', type:'select-one', options:[{selected:true, defaultSelected:true}]})), false, 'Auswahlliste unverändert');
 eq(saverFieldDirty(f({tagName:'SELECT', type:'select-one', options:[{selected:true, defaultSelected:false}]})), false, 'Auswahlliste ohne Vorauswahl, erste gewählt');
 eq(saverFieldDirty(f({value:'neu', form:null})), true, 'Feld ohne Formular');
-eq(saverDecide([{dirty:false},{dirty:false}], 2000, 2), 'abmelden', 'alle gespeichert');
-eq(saverDecide([{dirty:false},{dirty:true}], 500, 2), 'sperren', 'ein Fenster ungespeichert');
-eq(saverDecide([{dirty:false}], 2000, 2), 'sperren', 'ein Fenster antwortet nicht binnen 2 s');
-eq(saverDecide([{dirty:false}], 500, 2), '', 'noch warten');
-eq(saverDecide([{dirty:false}], 0, 1), 'abmelden', 'nur dieses Fenster, gespeichert');
-eq(saverDecide([{}], 0, 1), 'sperren', 'Antwort ohne Angabe');
+eq(saverDecide([{id:'a',dirty:false},{id:'b',dirty:false}], 2000, ['a','b'], []), 'abmelden', 'alle gespeichert, nach 2 s');
+eq(saverDecide([{id:'a',dirty:false},{id:'b',dirty:false}], 1900, ['a','b'], []), '', 'alle gespeichert: abmelden wartet die 2 s');
+eq(saverDecide([{id:'a',dirty:false},{id:'b',dirty:true}], 500, ['a','b'], []), 'sperren', 'ein Fenster ungespeichert: sofort');
+eq(saverDecide([{id:'a',dirty:false}], 2000, ['a','b'], []), 'sperren', 'ein Fenster antwortet nicht binnen 2 s');
+eq(saverDecide([{id:'a',dirty:false}], 500, ['a','b'], []), '', 'noch warten');
+eq(saverDecide([{id:'a',dirty:false}], 0, ['a'], []), '', 'nur dieses Fenster: auch abmelden wartet');
+eq(saverDecide([{id:'a',dirty:false}], 2000, ['a'], []), 'abmelden', 'nur dieses Fenster, gespeichert, nach 2 s');
+eq(saverDecide([{id:'a',dirty:false}], 2000, ['a'], ['s']), 'sperren', 'schlafendes Fenster mit Eingabe');
+eq(saverDecide([{id:'a',dirty:false}], 60000, ['a'], ['tot']), 'sperren', 'Eintrag ohne lebendes Fenster');
+eq(saverDecide([{id:'a',dirty:false},{id:'s',dirty:false}], 2000, ['a'], ['s']), 'abmelden', 'Fenster mit Eintrag meldet gespeichert');
+eq(saverDecide([{dirty:false}], 2000, ['a'], []), 'sperren', 'Antwort ohne Kennung zählt für kein Fenster');
+eq(saverDecide([{}], 0, ['a'], []), 'sperren', 'Antwort ohne Angabe');
 eq(saverLeader(['b','a','c'], 'a'), true, 'kleinste Kennung führt');
 eq(saverLeader(['b','a'], 'b'), false, 'andere folgt');
 eq(saverLeader([], 'b'), true, 'allein');
 if (out.length) console.log(out.join('\n'));`
 	runNode(t, harness)
+}
+
+// Verhalten von pdh-saver.js (testdata/saver_dom.js): Kanal zwischen Fenstern (schlafendes Fenster mit Eingabe,
+// Eintrag ohne lebendes Fenster), Antworten von /schoner/start (200/401/403/409/503), Ersatz-Abmelden mit
+// Administrator-Werkzeugen, Bildlauf und Ereignisse aus Skripten, Formular ohne method, Entsperren und Anmeldung.
+func TestSaverScriptBehaviour(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	js := filepath.Join("..", "..", "web", "static", "ui", "pdh-saver.js")
+	if out, err := exec.Command(node, filepath.Join("testdata", "saver_dom.js"), js).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
 }
 
 // Merker, die der Wächter findet, die aber keine nicht gespeicherte Arbeit bedeuten – mit Grund.
@@ -187,5 +215,20 @@ func TestSaverFallbackAndUnload(t *testing.T) {
 	up := readStatic(t, "../../web/static/ui/pdh-upload.js")
 	if strings.Contains(up, "input.value = ''") || !strings.Contains(up, "input.dataset.saverIgnore = ''") {
 		t.Error("pdh-upload.js: das Feld bleibt wie bisher, nur der Schoner übersieht es nach dem Hochladen")
+	}
+}
+
+// K5 aus Aufgabe 10: Zusammengesetzte Texte des Players gehen über pdhT (Platzhalter %d), und die Folienschau
+// trägt die Schlüssel in pdh-boot.
+func TestSlidesComposedTextsTranslated(t *testing.T) {
+	src := readStatic(t, "../../web/static/ui/pdh-slides.js")
+	if regexp.MustCompile(`' weitere'|'Seite '|' von '`).MatchString(src) {
+		t.Error("pdh-slides.js setzt „weitere“ bzw. „Seite x von y“ ohne T zusammen")
+	}
+	page := readStatic(t, "../../web/templates/screensaver.gohtml")
+	for _, k := range []string{"+%d weitere", "… und %d weitere", "Seite %d von %d"} {
+		if !strings.Contains(src, "T('"+k+"')") || !strings.Contains(page, `"`+k+`" (t "`+k+`")`) {
+			t.Errorf("Text %q: nicht über T bzw. nicht in pdh-boot der Folienschau", k)
+		}
 	}
 }
