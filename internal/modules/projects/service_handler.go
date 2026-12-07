@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"pdh/pkg/database"
 	"pdh/pkg/middleware"
 	"pdh/pkg/response"
 )
@@ -212,7 +213,11 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	if err := h.svc.Delete(r.Context(), chi.URLParam(r, "id")); err != nil {
-		response.Error(w, 500, err.Error())
+		if errors.Is(err, ErrHasConstruction) { // Anlagen im Bau (Projektmodus): Projekt bleibt
+			response.Error(w, http.StatusConflict, ErrHasConstruction.Error())
+			return
+		}
+		response.Error(w, 500, database.UserError(err).Error())
 		return
 	}
 	response.JSON(w, 200, map[string]string{"status": "gelöscht"})

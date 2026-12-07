@@ -54,7 +54,7 @@ const msgRecordNotVisible = "Keine Berechtigung: Diesen Vorgang darfst du nicht 
 // involvedSource: Tabelle und Beteiligungs-Bedingung eines Typs mit Ansichtsrecht.
 func involvedSource(refType string) (table, cond string, ok bool) {
 	switch refAlias(refType) {
-	case "project":
+	case "project": // samt Mitgliederliste (project_members), dieselbe Bedingung wie die Abteilungssicht
 		return scopeTables["project"].table, scopeTables["project"].people, true
 	case "kvp":
 		return "kvp_ideas", kvpPeopleCond, true

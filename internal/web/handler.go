@@ -710,6 +710,9 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/projects/{id}/infrastructure", h.ProjectInfraWeb) // nur die Anlage des Projekts (projects_handler.go)
 	h.maintenanceRoutes(r)                                     // Wartung (maintenance_web.go)
 	r.Get("/shifts", h.Shifts)                                 // → Planer
+	// Mitgliederliste der Projekte (project_members.go)
+	r.Post("/projects/{id}/members", h.ProjectMemberAddWeb)
+	r.Post("/projects/{id}/members/{uid}/delete", h.ProjectMemberRemoveWeb)
 	// Planer: Schichtplan, Urlaub & Abwesenheit, Wartungsplanung, Modelle & Vorlagen (planner*.go)
 	r.Get("/planner", h.PlannerPage)
 	r.Get("/calendar", h.CalendarPage) // Kalender-Dashboard (calendar_board.go)

@@ -234,6 +234,14 @@ type ProjectDetailData struct {
 	Users   []UserOption
 	// CanEdit: Anlage des Projekts ändern (projects.edit für die Abteilung des Projekts)
 	CanEdit bool
+	// Karte „Mitglieder“ (project_members.go): Personen des Projekts mit Quelle; MemberOptions =
+	// Personen, die noch aufgenommen werden können; CanManageMembers = mayManageMembers.
+	Members          []projectPerson
+	MembersErr       bool
+	MemberOptions    []UserOption
+	CanManageMembers bool
+	// Construction: Anlagen im Bau des Projekts (Karte nur, wenn es welche gibt)
+	Construction []projectConstruction
 }
 
 func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
@@ -257,6 +265,7 @@ func (h *Handler) ProjectDetail(w http.ResponseWriter, r *http.Request) {
 		Users:    h.userOptions(ctx),
 		CanEdit:  h.hasPermRec(r, "projects.edit", "project", id),
 	}
+	h.fillProjectMembers(r, id, &data)
 
 	if tl, err := h.tasks.List(ctx, "", id, false); err == nil {
 		for _, t := range tl {
@@ -351,7 +360,9 @@ func (h *Handler) projectKeepsDepartment(ctx context.Context, id string) bool {
 // Bearbeiter aller Abteilungen offen – das darf nur, wer projects.edit überall hat.
 // MayClearProjectAsset: dieselbe Regel für die Schnittstelle /api/v1/projects/{id}/edit
 // (projects.Handler.ClearAllowed, gesetzt in cmd/server/main.go).
-func (h *Handler) MayClearProjectAsset(r *http.Request, id string) bool { return h.mayClearProjectInfra(r, id) }
+func (h *Handler) MayClearProjectAsset(r *http.Request, id string) bool {
+	return h.mayClearProjectInfra(r, id)
+}
 
 func (h *Handler) mayClearProjectInfra(r *http.Request, id string) bool {
 	if h.rbac == nil {
