@@ -555,3 +555,22 @@ func TestCloudflaredActionTimeout(t *testing.T) {
 	cfdHas(t, "Zeitlimit", out, "läuft noch – Stand wird nachgeladen", `hx-trigger="every 5s"`)
 	cfdHasNot(t, "Zeitlimit", out, "Der Update-Agent antwortet nicht")
 }
+
+// K1: Ist der Tunnel gestört, steht die Warnung samt Konsolenbefehl auch dann da, wenn ein Hinweis den Zustand bestimmt.
+func TestCloudflaredBrokenShownInHintStates(t *testing.T) {
+	cmd := "sudo systemctl restart cloudflared"
+	for name, over := range map[string]map[string]any{
+		"Verbund":      {"cluster": true, "available": false, "reason": "Im Verbund kommt das cloudflared-Update mit einer späteren Version"},
+		"Timer":        {"art": "programm", "self_update": true, "available": false},
+		"fremd":        {"art": "programm", "foreign_binary": true},
+		"nicht bereit": {"available": false, "reason": "Das Paket lässt sich nicht aktualisieren"},
+		"gestört":      {},
+	} {
+		over["broken"], over["console_cmd"] = true, cmd
+		h, _ := cfdTestHandler(t, cfdStatus(over))
+		out := cfdRender(t, h)
+		cfdHas(t, name, out, "Tunnel gestört", "<code>"+cmd+"</code>")
+	}
+	h, _ := cfdTestHandler(t, cfdStatus(nil))
+	cfdHasNot(t, "ohne Störung", cfdRender(t, h), "Tunnel gestört")
+}

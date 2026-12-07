@@ -69,7 +69,8 @@
   {{if .TimerCmd}}<p class="cfd-note"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>Abschalten an der Konsole:</span></p><div class="cfd-cmd"><code>{{.TimerCmd}}</code></div>{{end}}
   {{if and .ServiceActive (not .TunnelKnown) (not .TunnelAmbiguous)}}<p class="cfd-note cfd-warn"><i class="ti ti-help-circle" aria-hidden="true"></i> <span>Tunnel: Stand nicht lesbar</span></p>{{end}}
   {{if .TunnelAmbiguous}}<p class="cfd-note cfd-warn"><i class="ti ti-help-circle" aria-hidden="true"></i> <span>Tunnel: Stand nicht eindeutig (mehrere Tunnel auf diesem Server)</span></p>{{end}}
-  {{if and (eq .State "gestoert") .ConsoleCmd}}<p class="cfd-note cfd-warn"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>Befehl für die Konsole:</span></p><div class="cfd-cmd"><code>{{.ConsoleCmd}}</code></div>{{end}}
+  {{if and .Broken (ne .State "gestoert")}}<p class="cfd-note cfd-warn"><i class="ti ti-alert-circle" aria-hidden="true"></i> <span>Tunnel gestört – er hat keine Verbindung.</span></p>{{end}}
+  {{if and .Broken .ConsoleCmd}}<p class="cfd-note cfd-warn"><i class="ti ti-terminal-2" aria-hidden="true"></i> <span>Befehl für die Konsole:</span></p><div class="cfd-cmd"><code>{{.ConsoleCmd}}</code></div>{{end}}
   {{with .LastRun}}{{if and (not .OK) .Journal}}<details class="cfd-journal"><summary>Protokoll des letzten Laufs</summary><pre>{{.Journal}}</pre></details>{{end}}{{end}}
 
   {{if not .CanAct}}

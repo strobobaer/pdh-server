@@ -352,7 +352,7 @@ func cfdCardState(v *cfdView) (state, text string) {
 	case !v.Available:
 		return "hinweis", firstNonEmpty(v.Reason, "Das PDH kann cloudflared hier nicht aktualisieren.")
 	case v.Broken:
-		return "gestoert", "Der Tunnel ist gestört – er hat keine Verbindung."
+		return "gestoert", "Tunnel gestört – er hat keine Verbindung."
 	case v.Failed != nil && v.Newer:
 		return "gescheitert", v.Failed.Version + " gescheitert: " + v.Failed.Reason
 	case v.Newer:
