@@ -571,12 +571,19 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
     <ol class="hb-steps">
       <li>Oben im Baum die <b>Ansicht</b> wählen, z. B. <b>Alle offenen</b>, <b>Meine</b> oder <b>Überfällig</b>. Die Zahl dahinter sagt, wie viele es sind.</li>
       <li>Einen Knoten (Halle, Linie, Anlage) mit dem Pfeil aufklappen. Die Zahl am Knoten zählt alle Vorgänge darunter. Ein Klick auf den Namen zeigt in der Mitte die Liste nur dieser Anlage samt Unteranlagen.</li>
-      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, der Punkt zeigt die Priorität.</li>
+      <li>Einen Vorgang antippen – im Baum oder in der Liste. Unter seiner Zeile in der Liste klappt die <b>Kurzansicht</b> auf: Status, Anlage, Zuständig, Termin, Beschreibung und die letzten Maßnahmen. Nochmal antippen klappt sie zu. Überfälliges ist rot, das Symbol vorn zeigt die Priorität.</li>
       <li>Die volle Detailseite mit allen Reitern öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
       <li>Ins Feld <b>In der Liste suchen</b> tippen, um den Baum einzugrenzen. <b>Enter</b> sucht in der ganzen Liste.</li>
       <li>Mit der Tastatur: Pfeil hoch/runter wandert durch den Baum, Pfeil rechts klappt auf, Pfeil links zu, <b>Enter</b> öffnet.</li>
     </ol>
     Der Baum zeigt nur Anlagen, an denen etwas offen ist. Ketten mit nur einem Ast stehen in einer Zeile (z. B. „Halle 1 › Linie 2“). Vorgänge ohne Anlage stehen ganz unten unter <b>ohne Anlage</b>. Was du zuklappst, merkt sich der Browser bis zum Schließen. Im Menüband unter <b>Ansicht › Baum</b> wählst du <b>Vollständig</b> (Gebäude, Linien, Anlagen, Geräte) oder <b>Nur Anlagen</b> (Geräte hängen an ihrer Anlage, der Pfad steht grau darunter). Diese Wahl merkt sich das PDH für dich, auch an anderen Geräten. Am Terminal gilt immer „Vollständig“.</div>
+  <div class="hb-howto"><b><i class="ti ti-eye"></i> So erkennst du Art, Priorität und Stand im Baum</b>
+    <ul>
+      <li><b>Das Symbol vorn</b> zeigt die Priorität: <b>Kritisch</b> (Achteck mit Ausrufezeichen), <b>Hoch</b> (Dreieck), <b>Mittel</b> (Strich), <b>Niedrig</b> (Pfeil nach unten). Ein Bildschirmleser liest das Wort mit. Rüstzeiten haben keine Priorität und zeigen das Symbol ihrer Art.</li>
+      <li><b>Die zweite Zeile</b> nennt, wer zuständig ist (oder „Ohne Zuweisung“), und wann der Vorgang fällig ist – oder „überfällig seit …“. Dahinter steht der Status als kleine Marke.</li>
+      <li>In Listen, die mehrere Arten mischen (Reiter <b>Vorgänge</b> an der Anlage, Auswahl <b>Geöffnet</b>, Zeitbuchungen), steht vor dem Eintrag das <b>Symbol der Art</b>: Störung, Ticket, Aufgabe, Wartung, Rüstzeit, Stillstand, Projekt oder KVP. Es ist überall dasselbe und ändert sich mit <b>Verwaltung › Symbole</b> an allen Stellen zugleich.</li>
+      <li>Über dem Baum klappen <b>Alle aufklappen</b> und <b>Alle zuklappen</b> (zwei Symbolknöpfe) alle Knoten auf einmal auf bzw. zu. Die Suche im Baum findet auch Wörter der zweiten Zeile, z. B. einen Namen oder „überfällig“.</li>
+    </ul></div>
   <div class="hb-howto"><b><i class="ti ti-edit"></i> So arbeitest du am Vorgang</b>
     <ol class="hb-steps">
       <li>Vorgang in der Liste oder im Baum aufklappen. Die Knöpfe stehen nicht in der Kurzansicht, sondern im Menüband in der Gruppe <b>Bearbeiten</b> – sie gelten für den aufgeklappten Vorgang: <b>Öffnen</b>, <b>Beheben</b>, <b>Abschließen</b>, <b>Erledigen</b> oder <b>Durchführen</b> (öffnet den <a href="#completion">Abschluss-Assistenten</a>), <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Zeit starten</b>, <b>Material buchen</b> und <b>Drucken</b>. <b>Bearbeiten</b>, <b>Zuweisen</b>, <b>Drucken</b> und die Reiter öffnen dafür die Detailseite.</li>
@@ -1549,7 +1556,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
   {{template "hb-fig-stocktree"}}
   <div class="hb-howto"><b><i class="ti ti-binary-tree"></i> So findest du ein Ersatzteil im Lagerortbaum</b>
     <ol class="hb-steps">
-      <li>Oben im Baum die Ansicht wählen. Einen Lagerort, ein Regal oder Fach mit dem Pfeil aufklappen. Ein Klick auf den Namen zeigt in der Mitte nur die Teile dieses Orts samt Unterorten.</li>
+      <li>Oben im Baum die Ansicht wählen. Einen Lagerort, ein Regal oder Fach mit dem Pfeil aufklappen. Ein Klick auf den Namen zeigt in der Mitte nur die Teile dieses Orts samt Unterorten. Vor jedem Teil steht das Symbol der Art, dahinter Nummer und Menge; „Niedrig“, „Kritisch“, „Leer“ oder „Gesperrt“ steht als Marke dabei. <b>Alle aufklappen/zuklappen</b> über dem Baum öffnet bzw. schließt alle Orte.</li>
       <li>Ein Teil antippen – im Baum oder in der Liste. Unter der Zeile klappt die <b>Kurzansicht</b> auf: Bestand je Lagerort, Mindest- und kritischer Bestand, reserviert, Hauptlieferant und die letzten fünf Bewegungen. Lagerorte einer anderen Abteilung erscheinen nur als Menge mit dem Zusatz „Lagerort einer anderen Abteilung“.</li>
       <li>Die volle Teileseite öffnet ein <b>Doppelklick</b> auf die Zeile oder <b>Öffnen</b> im Menüband.</li>
     </ol>
