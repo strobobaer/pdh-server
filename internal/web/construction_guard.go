@@ -277,11 +277,89 @@ var constructionKeep = []constructionKeepRoute{
 	{regexp.MustCompile(`^/inventory/` + uuidRe + `/master$`), "", "SELECT infrastructure_id::text FROM spare_parts WHERE id = $1::uuid"},
 	{regexp.MustCompile(`^/users/` + uuidRe + `/master$`), "", "SELECT terminal_infrastructure_id::text FROM users WHERE id = $1::uuid"},
 	{regexp.MustCompile(`^/projects/` + uuidRe + `/infrastructure$`), "", "SELECT infrastructure_id::text FROM projects WHERE id = $1::uuid"},
-	// Wartungsplan (Editor, PUT): Bereich und Stationen eines Rundgangs – eine schon gespeicherte
-	// Station an einer gesperrten Anlage darf unverändert mitkommen (N2 der Nachprüfung von Aufgabe 6);
-	// neu zuordnen und umhängen nicht, eine Kennung aus einem anderen Plan auch nicht
-	{regexp.MustCompile(`^/api/v1/maintenance/plans/` + uuidRe + `$`), "",
-		"SELECT infrastructure_id::text FROM maintenance_plans WHERE id = $1::uuid UNION ALL SELECT infrastructure_id::text FROM maintenance_plan_checklists WHERE plan_id = $1::uuid"},
+	// Wartungsplan (Editor, PUT): eigener Vergleich nach Stelle, constructionPlanDenied
+}
+
+// constructionPlanPathRe: Plan-Editor (PUT /api/v1/maintenance/plans/{id}). Bereich und Stationen
+// werden nach Stelle verglichen (W1 der Nachprüfung 2 von Aufgabe 6): ein gesperrter Bereich nur,
+// wenn er genau der gespeicherte Bereich ist; eine Station an einer gesperrten Anlage nur, wenn genau
+// dieses Paar aus Vorlage und Anlage an diesem Plan gespeichert ist. Neu zuordnen, umhängen, den Plan
+// in den Bau verlegen und eine Kennung aus einem anderen Plan gehen nicht.
+var constructionPlanPathRe = regexp.MustCompile(`^/api/v1/maintenance/plans/` + uuidRe + `$`)
+
+// constructionPlanBody: die Felder des Plan-Editors mit Anlage – gelesen wie im Handler
+// (maintenance.PlanInput, json.NewDecoder(…).Decode: gleiche Namen, gleiche Zuordnung).
+type constructionPlanBody struct {
+	InfrastructureID string `json:"infrastructure_id"`
+	Checklists       []struct {
+		TemplateID       string `json:"template_id"`
+		InfrastructureID string `json:"infrastructure_id"`
+	} `json:"checklists"`
+}
+
+// constructionPlanDenied: Entscheidung für den Plan-Editor. Jede gesperrte Anlage des Körpers muss an
+// einer erlaubten Stelle stehen; steht sie woanders (anderes Feld), ist der Körper nicht lesbar oder
+// der gespeicherte Plan nicht ladbar: gesperrt.
+func (h *Handler) constructionPlanDenied(ctx context.Context, planID string, sight constructionSight, in constructionInput) bool {
+	var locked []string
+	for _, id := range in.ids {
+		if sight.Locked(id) {
+			locked = append(locked, id)
+		}
+	}
+	if len(locked) == 0 {
+		return false
+	}
+	var body constructionPlanBody
+	if planID == "" || in.raw == nil || json.NewDecoder(bytes.NewReader(in.raw)).Decode(&body) != nil {
+		return true
+	}
+	var area string
+	pairs := map[string]bool{}
+	err := h.db.QueryRow(ctx, `SELECT COALESCE(infrastructure_id::text, '') FROM maintenance_plans WHERE id = $1::uuid`, planID).Scan(&area)
+	if err == nil {
+		var rows pgx.Rows
+		if rows, err = h.db.Query(ctx, `SELECT template_id::text, COALESCE(infrastructure_id::text, '') FROM maintenance_plan_checklists WHERE plan_id = $1::uuid`, planID); err == nil {
+			for rows.Next() {
+				var tpl, infra string
+				if err = rows.Scan(&tpl, &infra); err != nil {
+					break
+				}
+				pairs[constructionUUID(tpl)+":"+constructionUUID(infra)] = true
+			}
+			rows.Close()
+			if err == nil {
+				err = rows.Err()
+			}
+		}
+	}
+	if err != nil {
+		componentLog("rechte").Error().Err(err).Msg("anlage im bau: gespeicherten wartungsplan laden")
+		return true
+	}
+	placed := map[string]bool{}
+	if a := constructionUUID(body.InfrastructureID); a != "" {
+		placed[a] = true
+		if sight.Locked(a) && a != constructionUUID(area) {
+			return true // Plan in den Bau verlegen
+		}
+	}
+	for _, c := range body.Checklists {
+		st := constructionUUID(c.InfrastructureID)
+		if st == "" {
+			continue
+		}
+		placed[st] = true
+		if sight.Locked(st) && !pairs[constructionUUID(c.TemplateID)+":"+st] {
+			return true // neue oder umgehängte Station im Bau
+		}
+	}
+	for _, id := range locked {
+		if !placed[id] {
+			return true // gesperrte Anlage in einem anderen Feld
+		}
+	}
+	return false
 }
 
 // constructionKeepFor: Keep-Weg und Kennung aus dem Pfad ("" = aus IDField bzw. neu).
@@ -353,7 +431,8 @@ func constructionFieldsFor(path string) []string {
 // constructionInput: Anlagen-Kennungen aus den geprüften Feldern (Normalform, ohne Doppelte) und
 // die Kennung des Datensatzes aus dem Feld eines Keep-Wegs (recAmbiguous: mehrere Schlüssel dafür).
 type constructionInput struct {
-	tooDeep      bool // JSON tiefer verschachtelt als constructionJSONMaxDepth: nicht lesbar
+	tooDeep      bool   // JSON tiefer verschachtelt als constructionJSONMaxDepth: nicht lesbar
+	raw          []byte // gelesener JSON-Körper (für den Vergleich nach Stelle, constructionPlanDenied)
 	ids          []string
 	recID        string
 	recAmbiguous bool
@@ -387,6 +466,7 @@ func (in *constructionInput) fromValues(v url.Values, fields []string) {
 // Handlern (json.NewDecoder(…).Decode): der erste Wert, Folgendes zählt nicht. encoding/json
 // ordnet Schlüssel ohne Rücksicht auf Groß-/Kleinschreibung zu (bytes.EqualFold) – hier ebenso.
 func (in *constructionInput) fromJSON(raw []byte, fields []string, idField string) {
+	in.raw = raw
 	var v any
 	if json.NewDecoder(bytes.NewReader(raw)).Decode(&v) != nil {
 		return
@@ -548,6 +628,9 @@ func (h *Handler) constructionSightRequest(r *http.Request) constructionSight {
 // constructionValuesDenied: nennt die Anfrage eine für die Person gesperrte Anlage, die nicht nach
 // constructionKeep erlaubt ist? Ladefehler sperren.
 func (h *Handler) constructionValuesDenied(ctx context.Context, path string, sight constructionSight, in constructionInput) bool {
+	if m := constructionPlanPathRe.FindStringSubmatch(path); m != nil {
+		return h.constructionPlanDenied(ctx, constructionUUID(m[1]), sight, in)
+	}
 	keep, recID := constructionKeepFor(path)
 	if keep != nil && recID == "" && !in.recAmbiguous {
 		recID = in.recID

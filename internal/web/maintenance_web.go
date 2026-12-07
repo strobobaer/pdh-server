@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 
 	"pdh/internal/modules/maintenance"
 )
@@ -620,12 +622,42 @@ func (h *Handler) maintInfraList(r *http.Request) []maintInfraOpt {
 }
 
 func (h *Handler) MaintenancePlanDuplicateWeb(w http.ResponseWriter, r *http.Request) {
-	id, err := h.maint.DuplicatePlan(r.Context(), chi.URLParam(r, "id"), getUser(r).ID)
+	src := chi.URLParam(r, "id")
+	p, err := h.maint.GetPlan(r.Context(), src)
 	if err != nil {
-		http.Error(w, "Wartungsplan konnte nicht kopiert werden: "+err.Error(), http.StatusInternalServerError)
+		if errors.Is(err, pgx.ErrNoRows) {
+			http.Error(w, "Wartungsplan nicht gefunden", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "Wartungsplan konnte nicht kopiert werden: "+plainErr(err), http.StatusInternalServerError)
+		return
+	}
+	// Anlagen im Bau: Die Kopie ordnet Bereich und Stationen neu zu – das dürfen nur Mitglieder
+	// (bzw. das Sonderrecht), wie beim Anlegen eines Plans (Schreibnetz).
+	if cs := h.constructionSight(r); cs.Active() && maintPlanInConstruction(p, cs) {
+		gateDeny(w, r, msgConstructionLocked, msgConstructionLocked)
+		return
+	}
+	id, err := h.maint.DuplicatePlan(r.Context(), src, getUser(r).ID)
+	if err != nil {
+		http.Error(w, "Wartungsplan konnte nicht kopiert werden: "+plainErr(err), refusedCode(err, http.StatusInternalServerError))
 		return
 	}
 	http.Redirect(w, r, "/maintenance/plans/"+id, http.StatusSeeOther)
+}
+
+// maintPlanInConstruction: liegt der Bereich oder eine Station des Plans an einer für die Person
+// gesperrten Anlage im Bau?
+func maintPlanInConstruction(p *maintenance.MaintenancePlan, cs constructionSight) bool {
+	if cs.Locked(p.InfrastructureID) {
+		return true
+	}
+	for _, c := range p.Checklists {
+		if c != nil && cs.Locked(c.InfrastructureID) {
+			return true
+		}
+	}
+	return false
 }
 
 // ── Auftrag ──────────────────────────────────────────────────
