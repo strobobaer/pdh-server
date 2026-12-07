@@ -97,6 +97,11 @@ type updateAgent struct {
 	cfdAllowHost func(host string) bool                                                 // nil = github.com und deren Ablage; gilt nur fürs Herunterladen
 	cfdCacheDir  string                                                                 // "" = /var/cache/pdh-updater/cloudflared
 	cfdMaxBytes  int64                                                                  // 0 = 100 MB
+	cfdPorts     []int                                                                  // Ports von /ready; nil = 20241–20245
+	cfdHost      string                                                                 // "" = 127.0.0.1
+	cfdPortsOf   func(pid int) ([]int, error)                                           // nil = über /proc (fd, net/tcp, tcp6)
+	cfdProcRoot  string                                                                 // "" = /proc
+	cfdExeOf     func(pid int) string                                                   // nil = Readlink(<procRoot>/<pid>/exe)
 }
 
 type limitedBuffer struct {
