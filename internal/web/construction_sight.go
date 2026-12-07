@@ -60,6 +60,9 @@ type constructionSnapshot struct {
 	People map[string]map[string]bool  // Projekt -> Personen (Sicht project_people)
 	Lead   map[string]string           // Projekt -> Ansprechperson (verantwortlich, sonst angelegt)
 	Name   map[string]string           // Projekt -> Name
+	// Degraded: Rückfallstand nach einem Ladefehler (älter als constructionTTL) – dient nur noch der
+	// Sperre: keine Mitgliedschaft, kein Sonderrecht (W14)
+	Degraded bool
 }
 
 // constructionCache: Zwischenspeicher je Server.
@@ -195,7 +198,12 @@ func (h *Handler) constructionSnap(ctx context.Context) (*constructionSnapshot, 
 // fallback (unter mu): der frühere Stand, solange er nicht verworfen und nicht zu alt ist.
 func (c *constructionCache) fallback(now time.Time) (*constructionSnapshot, error) {
 	if c.snap != nil && !c.stale && now.Sub(c.loadedAt) < constructionMaxStale {
-		return c.snap, nil
+		// Rückfall nach einem Ladefehler: der alte Stand dient nur der Sperre. Mitgliedschaften und
+		// das Sonderrecht aus ihm gelten nicht mehr – er kann veraltet sein (wer inzwischen aus dem
+		// Projekt entfernt wurde, bliebe sonst bis zu zwei Minuten drin). Im Zweifel gesperrt.
+		d := *c.snap
+		d.Degraded, d.People = true, map[string]map[string]bool{}
+		return &d, nil
 	}
 	if c.lastErr != nil {
 		return nil, c.lastErr
@@ -254,6 +262,10 @@ func constructionSightFrom(snap *constructionSnapshot, uid string, may func(perm
 	}
 	for id, in := range snap.Infra {
 		out.Root[id] = in.RootID
+		if snap.Degraded { // Rückfallstand: nur die Sperre, keine Freigaben
+			out.Blocked[id] = true
+			continue
+		}
 		if uid != "" && snap.People[in.ProjectID][uid] {
 			out.Member[id] = true
 			if may(permInvest, in.DeptID) {
@@ -271,6 +283,9 @@ func constructionSightFrom(snap *constructionSnapshot, uid string, may func(perm
 // des Sonderrechts in der Abteilung der Anlage. Eine Regel für die Sicht (constructionSightFrom)
 // und für die Empfänger von Hinweisen (constructionRecipientsErr).
 func constructionSees(snap *constructionSnapshot, in constructionInfo, uid string, may func(perm, dept string) bool) bool {
+	if snap.Degraded {
+		return false
+	}
 	if uid != "" && snap.People[in.ProjectID][uid] {
 		return true
 	}

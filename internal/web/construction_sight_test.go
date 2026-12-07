@@ -118,15 +118,16 @@ func TestConstructionFailsClosed(t *testing.T) {
 	}
 	n := calls
 
-	// Ladefehler mit früherem Stand: der frühere Stand gilt
+	// Ladefehler mit früherem Stand: der frühere Stand dient weiter, aber ohne Freigaben –
+	// Mitgliedschaft und Sonderrecht gelten nicht mehr, die Sperre bleibt (W14)
 	failing = true
 	*clock = clock.Add(constructionTTL + time.Second)
 	s = h.constructionSightFor(ctx, "mitglied", "admin")
 	if calls != n+1 {
 		t.Fatalf("Ablauf sollte neu laden: %d -> %d", n, calls)
 	}
-	if s.Broken || !s.Member["Presse"] {
-		t.Fatalf("früherer Stand gilt nicht: %+v", s)
+	if s.Broken || s.Member["Presse"] || s.Open["Presse"] || !s.Locked("Presse") || !s.Locked("Linie") {
+		t.Fatalf("früherer Stand ohne Freigaben erwartet (Sperre bleibt, kein Mitglied): %+v", s)
 	}
 	// nicht bei jedem Aufruf neu hämmern
 	h.constructionSightFor(ctx, "mitglied", "admin")
