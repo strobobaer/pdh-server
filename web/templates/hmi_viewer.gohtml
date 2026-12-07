@@ -106,8 +106,13 @@ if(cad) cad.addEventListener('click', () => { if(rfb) rfb.sendCtrlAltDel(); });
 window.addEventListener('beforeunload', () => { if(rfb) rfb.disconnect(); });
 // Bildschirmschoner (pdh-saver.js): beim Anspringen trennen – die Anlage soll nicht hinter der Sperre weiter zu
 // sehen oder zu bedienen sein –, nach dem Entsperren neu verbinden.
+// Im Rahmen eingebettet läuft der Schoner im obersten Fenster (dort feuert auch das Ereignis); ist die Sperre schon
+// aktiv, bevor dieses Modul läuft (das Laden von noVNC dauert), wird gar nicht erst verbunden.
+let saverWin = window;
+try{ if(window.top && window.top !== window && window.top.document) saverWin = window.top; }catch(e){}
+const saverDoc = saverWin === window ? document : saverWin.document;
 let saverPaused = false;
-document.addEventListener('pdh:saver', ev => {
+saverDoc.addEventListener('pdh:saver', ev => {
   const t = ev.detail && ev.detail.t;
   if(t === 'start'){
     saverPaused = true;
@@ -121,6 +126,11 @@ document.addEventListener('pdh:saver', ev => {
     connect();
   }
 });
-connect();
+if(typeof saverWin.pdhSaverLocked === 'function' && saverWin.pdhSaverLocked()){
+  saverPaused = true;
+  setStatus('Getrennt');
+} else {
+  connect();
+}
 </script>
 {{end}}

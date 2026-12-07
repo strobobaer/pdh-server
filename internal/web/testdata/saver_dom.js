@@ -676,6 +676,15 @@ const cases = {
     eq('gestartet', typeof open('A').win.pdhSaverActive, 'function');
     eq('ohne Schoner', typeof open('G', { guest: true }).win.pdhSaverActive, 'undefined');
   },
+  // G6: Seiten mit eigenen Verbindungen (HMI) fragen, ob die Sperre jetzt liegt
+  'pdhSaverLocked: wahr nur während der Sperre': async () => {
+    const a = open('A');
+    eq('vorher', a.win.pdhSaverLocked(), false);
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('gesperrt', a.win.pdhSaverLocked(), true);
+  },
   'start beim Laden (ohne body): Ebene nach DOMContentLoaded': async () => {
     const a = open('A'), b = open('B', { noBody: true });
     a.type(field(), 'x');

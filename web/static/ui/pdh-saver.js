@@ -869,4 +869,6 @@
   window.setInterval(tick, 1000);
   // Erst jetzt, voll gestartet: pdh-app.js schaltet daran den alten Auto-Logout ab (pdhSaverOn).
   window.pdhSaverActive = function () { return active || deciding || Date.now() - frageSeen < 10000; };
+  // Liegt die Sperre jetzt? (Seiten mit eigenen Verbindungen, die nicht hinter der Sperre laufen dürfen, z. B. HMI)
+  window.pdhSaverLocked = function () { return active; };
 })();

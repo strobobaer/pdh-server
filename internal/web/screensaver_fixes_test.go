@@ -151,6 +151,56 @@ new Function('RFB', 'document', 'window', 'location', 'fetch', 'PdhHmiMouse', co
 })();`)
 }
 
+// G6 (Codex F7, Claude K5): Der Viewer verpasst kein frühes start (Sperre schon aktiv, bevor das Modul läuft –
+// dann gar nicht verbinden) und hört im Rahmen auf das oberste Fenster (dort läuft der Schoner).
+func TestHMIViewerEarlyAndEmbeddedSaver(t *testing.T) {
+	tpl := readStatic(t, "../../web/templates/hmi_viewer.gohtml")
+	code := jsPart(t, tpl, `<script type="module">`, "</script>")
+	code = strings.TrimPrefix(code, `<script type="module">`)
+	code = strings.Replace(code, "import { RFB } from '/vendor/novnc/rfb.min.js';", "", 1)
+	code = strings.NewReplacer("{{.HMI.InfraID}}", "infra-1", "{{.HMI.ID}}", "hmi-1", "{{.Mode}}", "control").Replace(code)
+	runNode(t, `const code = `+jsLit(code)+`;
+const out = [];
+const eq = (got, want, what) => { if (String(got) !== String(want)) out.push(what + ': ' + got + ' statt ' + want); };
+const el = () => ({ l: {}, addEventListener(t, f) { (this.l[t] = this.l[t] || []).push(f); }, replaceChildren() {}, setAttribute() {}, textContent: '', className: '' });
+function run(opts) {
+  const els = {}, conns = [];
+  const mkDoc = () => { const d = { l: {}, fullscreenElement: null, getElementById: id => (els[id] = els[id] || el()), addEventListener: (t, f) => { (d.l[t] = d.l[t] || []).push(f); } }; d.fire = t => (d.l['pdh:saver'] || []).forEach(f => f({ detail: { t } })); return d; };
+  const doc = mkDoc(), topDoc = opts.embedded ? mkDoc() : doc;
+  class RFB {
+    constructor() { this.l = {}; this.closed = false; conns.push(this); }
+    addEventListener(t, f) { (this.l[t] = this.l[t] || []).push(f); }
+    disconnect() { if (this.closed) return; this.closed = true; (this.l.disconnect || []).forEach(f => f({ detail: { clean: true } })); }
+    focus() {}
+  }
+  const win = { addEventListener() {} };
+  const top = opts.embedded ? { document: topDoc } : win;
+  if (opts.locked) top.pdhSaverLocked = () => true;
+  win.top = top;
+  new Function('RFB', 'document', 'window', 'location', 'fetch', code)(RFB, doc, win, { protocol: 'http:', host: 'pdh.test' }, () => Promise.reject(new Error('kein Netz')));
+  return { conns, doc, topDoc, top };
+}
+(async () => {
+  // Sperre schon aktiv, bevor das Modul läuft: keine Verbindung hinter der Sperre
+  let r = run({ locked: true });
+  eq(r.conns.length, 0, 'Sperre schon aktiv: nicht verbinden');
+  r.top.pdhSaverLocked = () => false;
+  r.doc.fire('ende');
+  eq(r.conns.length, 1, 'nach dem Entsperren verbunden');
+  // eingebettet: das oberste Fenster entscheidet
+  r = run({ embedded: true });
+  eq(r.conns.length, 1, 'eingebettet verbunden');
+  r.topDoc.fire('start');
+  await new Promise(x => setImmediate(x));
+  eq(r.conns[0].closed, true, 'eingebettet: Schoner oben trennt');
+  r.topDoc.fire('ende');
+  eq(r.conns.length, 2, 'eingebettet: nach dem Entsperren neu verbunden');
+  r = run({ embedded: true, locked: true });
+  eq(r.conns.length, 0, 'eingebettet, oben schon gesperrt: nicht verbinden');
+  if (out.length) console.log(out.join('\n'));
+})();`)
+}
+
 // F8 (N10, C-D1): Fehlt am Terminal der Player (pdh-slides.js beim Rollentausch nicht geladen), lädt die Seite nach
 // einer Minute neu – im Schoner weckt bis dahin jede Berührung und jede Taste das Terminal wie sonst.
 func TestTerminalWithoutPlayerWakes(t *testing.T) {
