@@ -111,7 +111,7 @@ func TestWorkTreeTemplateAria(t *testing.T) {
 		`data-wt-node="none"`, `data-wt-toggle`, `data-wt-chip`, `data-wt-filter`, `class="wt-more"`, "weitere 4 in der Liste",
 		`<option value="/faults?tab=items&amp;chip=open" selected>Alle offenen (3)</option>`, "Alle Anlagen", "3 offen",
 		`<input type="hidden" name="tab" value="items">`, `<input type="hidden" name="chip" value="open">`, `action="/faults"`,
-		`<i class="ti ti-alert-triangle wt-ic tone-err" aria-hidden="true"></i><span class="sr-only">Priorität: Hoch</span>`,
+		`<i class="ti ti-alert-triangle wt-ic tone-err" aria-hidden="true"></i><span class="sr-only">Priorität: Hoch. </span>`,
 		`wt-lt wt-late`, `<span class="wt-pill tone-accent">In Bearbeitung</span>`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Baum ohne %q", want)
@@ -255,5 +255,22 @@ func TestWorktreeCSSTokensOnly(t *testing.T) {
 				t.Errorf("worktree.css: %q nicht aus tokens.css", m)
 			}
 		}
+	}
+}
+
+// W1 (Prüfung 1.1–1.4): der unsichtbare Prioritätstext steht mit Trenner vor dem Titel –
+// Vorleser und der Filter im Baum (textContent) sehen Priorität und Titel getrennt.
+func TestWorkTreeLeafNameSeparated(t *testing.T) {
+	out := renderWorkTreeOnly(t, workTreeRenderView())
+	m := regexp.MustCompile(`(?s)<a class="wt-row[^"]*"[^>]*href="/faults/f1[^"]*"[^>]*>(.*?)</a>`).FindStringSubmatch(out)
+	if m == nil {
+		t.Fatal("Blatt f1 nicht gefunden")
+	}
+	text := regexp.MustCompile(`<[^>]*>`).ReplaceAllString(m[1], "")
+	if strings.Contains(strings.ToLower(text), "hochpresse") {
+		t.Errorf("Priorität und Titel ohne Trenner: %q", text)
+	}
+	if !strings.Contains(text, "Priorität: Hoch. Presse steht") {
+		t.Errorf("Name des Verweises: %q", text)
 	}
 }

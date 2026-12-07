@@ -343,7 +343,7 @@ func TestWorkTreeTemplateDefaults(t *testing.T) {
 	for _, want := range []string{`<input type="hidden" name="status" value="low"><input type="hidden" name="lagerort" value="r1">`,
 		`<i class="ti ti-building-warehouse" aria-hidden="true"></i><span class="wt-name"><span>Alle Lagerorte</span>`,
 		`<ul class="wt-root" role="tree" aria-label="Lager" aria-multiselectable="true">`, `data-wt-filter="nodes"`,
-		`<span class="wt-lt">Kugellager</span><span class="wt-l2"><small class="wt-note">A-1002</small><small class="wt-qty">3 Stk</small>`, `action="/inventory"`} {
+		`<span class="wt-lt">Kugellager</span> <span class="wt-l2"><small class="wt-note">A-1002</small> <small class="wt-qty">3 Stk</small> `, `action="/inventory"`} {
 		if !strings.Contains(s, want) {
 			t.Errorf("Lager-Baum ohne %q", want)
 		}
