@@ -174,7 +174,9 @@
 
   var idleMs = Number(cfg.idle) * 1000;
   if (cfg.on !== true || embedded || !(idleMs > 0)) {
-    window.pdhSaverActive = function () { return false; };
+    // Eingebettet zählt das oberste Fenster. Sonst läuft hier kein Schoner: pdhSaverActive bleibt ungesetzt, damit
+    // der Auto-Logout von pdh-app.js an bleibt (pdhSaverOn).
+    if (embedded) { window.pdhSaverActive = function () { return false; }; }
     return;
   }
 
@@ -394,8 +396,6 @@
       ev.stopPropagation();
     }
   }, true);
-
-  window.pdhSaverActive = function () { return active || deciding || Date.now() - frageSeen < 10000; };
 
   function show(gesperrt) {
     if (active) {
@@ -702,4 +702,6 @@
   });
   beat(Date.now());
   window.setInterval(tick, 1000);
+  // Erst jetzt, voll gestartet: pdh-app.js schaltet daran den alten Auto-Logout ab (pdhSaverOn).
+  window.pdhSaverActive = function () { return active || deciding || Date.now() - frageSeen < 10000; };
 })();

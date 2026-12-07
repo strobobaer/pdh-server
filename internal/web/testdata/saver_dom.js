@@ -395,6 +395,11 @@ const cases = {
     await step(200);
     eq('A verworfen', a.replaced, '/login');
   },
+  // F2: Nur ein gestartetes Skript meldet sich (pdhSaverActive) – daran schaltet pdh-app.js den Auto-Logout ab.
+  'gestartet: pdhSaverActive gesetzt, ohne Schoner nicht': async () => {
+    eq('gestartet', typeof open('A').win.pdhSaverActive, 'function');
+    eq('ohne Schoner', typeof open('G', { guest: true }).win.pdhSaverActive, 'undefined');
+  },
   'start beim Laden (ohne body): Ebene nach DOMContentLoaded': async () => {
     const a = open('A'), b = open('B', { noBody: true });
     a.type(field(), 'x');

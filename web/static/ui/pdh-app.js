@@ -816,8 +816,9 @@ function pdhLoggedOut(url) {
 // gelungen ist: Sie sperrt nicht, verschiebt die Probe nicht und wird nicht gemeldet.
 // Rückgabe: true = diese Abmeldung gilt (dann melden).
 let pdhAuthGone = false, pdhReqSeq = 0, pdhGoneSeq = 0, pdhOkSeq = 0, pdhProbeAt = 0;
-// Bildschirmschoner eingeschaltet (pdh-boot saver.on)? Dann zählt pdh-saver.js den Leerlauf.
-function pdhSaverOn() { return !!(window.PDH_BOOT && PDH_BOOT.saver && PDH_BOOT.saver.on); }
+// Bildschirmschoner eingeschaltet (pdh-boot saver.on) und pdh-saver.js geladen und gestartet (setzt pdhSaverActive
+// erst am Ende)? Dann zählt es den Leerlauf. Fehlt das Skript oder bricht es ab, bleibt der Auto-Logout an.
+function pdhSaverOn() { return !!(window.PDH_BOOT && PDH_BOOT.saver && PDH_BOOT.saver.on) && typeof window.pdhSaverActive === 'function'; }
 // Der Schoner springt gerade an oder läuft: Die Sitzung ist absichtlich weg – kein „Anmeldung abgelaufen“.
 function pdhSaverQuiet() { return pdhSaverOn() && typeof window.pdhSaverActive === 'function' && window.pdhSaverActive(); }
 function pdhAuthSeen(seq, gone, ok) {
