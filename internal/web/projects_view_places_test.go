@@ -452,7 +452,7 @@ func TestPartnerListCountsVisibleRecords(t *testing.T) {
 	listCount := func(u *users.User) string {
 		t.Helper()
 		body := p.do(p.h.DirectoryPage, "GET", "/directory?q="+url.QueryEscape("PLZaehl"+p.sfx), u, nil, nil).Body.String()
-		m := regexp.MustCompile(`title="Vorgänge"><i class="ti ti-briefcase"></i>(\d+)`).FindStringSubmatch(body)
+		m := regexp.MustCompile(`title="Vorgänge"><i class="ti ti-list-details"></i>(\d+)`).FindStringSubmatch(body)
 		if m == nil {
 			t.Fatalf("Zahl der Vorgänge nicht gefunden")
 		}
