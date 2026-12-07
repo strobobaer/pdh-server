@@ -7,13 +7,14 @@ INSERT INTO permissions (key, label, category) VALUES
     ('screensaver.assign',  'Browser einem Bildschirmschoner-Profil zuordnen', 'Leitstand & Dashboards')
 ON CONFLICT (key) DO NOTHING;
 
--- Weitergabe mit Abteilungsebene, "überall" gewinnt (Muster Migration 254)
+-- Folien freigeben geht nur mit dem Recht überall: nur Rollen mit "Infobildschirm bearbeiten" überall
 INSERT INTO role_permissions (role_id, permission_id, department_id)
-SELECT rp.role_id, p.id, rp.department_id FROM role_permissions rp
+SELECT rp.role_id, p.id, NULL FROM role_permissions rp
   JOIN permissions o ON o.id = rp.permission_id AND o.key = 'terminal.slides.edit'
-  CROSS JOIN permissions p WHERE p.key = 'screensaver.release'
+  CROSS JOIN permissions p WHERE p.key = 'screensaver.release' AND rp.department_id IS NULL
 ON CONFLICT (role_id, permission_id) DO UPDATE SET department_id = NULL WHERE EXCLUDED.department_id IS NULL;
 
+-- Weitergabe mit Abteilungsebene, "überall" gewinnt (Muster Migration 254)
 INSERT INTO role_permissions (role_id, permission_id, department_id)
 SELECT rp.role_id, p.id, rp.department_id FROM role_permissions rp
   JOIN permissions o ON o.id = rp.permission_id AND o.key = 'system.ui_defaults'
