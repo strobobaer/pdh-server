@@ -33,8 +33,11 @@ func (z *zeitEnv) startZiel(who string, f url.Values) *httptest.ResponseRecorder
 	return z.req("POST", "/terminal/zeit/arbeit/start", f, z.devCookie, nil)
 }
 
-// stopAfter beendet die laufende Arbeit der Person nach der angegebenen Dauer.
+// stopAfter beendet die laufende Arbeit der Person nach der angegebenen Dauer. Zeit 1: Die schon gebuchten Zeiten
+// der Person rücken vorher zwei Tage zurück – sonst läge die zurückdatierte Arbeit auf ihnen, und die Arbeit
+// bekäme nur die freie Lücke (die Testdaten wären in sich widersprüchlich).
 func (z *zeitEnv) stopAfter(who, ago string) *httptest.ResponseRecorder {
+	z.e.exec(`UPDATE time_entries SET started_at = started_at - interval '2 days', ended_at = ended_at - interval '2 days' WHERE user_id = $1::uuid AND ended_at IS NOT NULL`, who)
 	z.e.exec(`UPDATE work_sessions SET started_at = now() - $2::interval WHERE user_id = $1::uuid AND ended_at IS NULL`, who, ago)
 	return z.req("POST", "/terminal/zeit/arbeit/stop", url.Values{"who": {who}}, z.devCookie, nil)
 }
@@ -71,9 +74,11 @@ func TestMigration225ZeitOhneVorgang(t *testing.T) {
 		t.Error("work_sessions.ref_type 'quatsch' angenommen")
 	}
 	z.e.exec(`DELETE FROM work_sessions WHERE user_id = $1::uuid`, z.berta)
+	slot := 0 // je Buchung eigene zwei Stunden: Zeiten derselben Person dürfen sich nicht überschneiden (Zeit 1)
 	te := func(kind any) error {
+		slot++
 		_, err := z.e.pool.Exec(ctx, `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min, target_kind)
-			VALUES (pdh_uuid_v7(), $1::uuid, 'production', pdh_uuid_v7(), 'x', now() - interval '2 hours', now() - interval '1 hour', 60, $2)`, z.berta, kind)
+			VALUES (pdh_uuid_v7(), $1::uuid, 'production', pdh_uuid_v7(), 'x', now() - $3::int * interval '2 hours', now() - $3::int * interval '2 hours' + interval '1 hour', 60, $2)`, z.berta, kind, slot)
 		return err
 	}
 	for _, ok := range []any{nil, "plant", "it_asset", "other"} {
@@ -408,9 +413,11 @@ func TestZeitZielePDHStartUndManuell(t *testing.T) {
 	})
 	post := func(path string, f url.Values) *httptest.ResponseRecorder { return z.timeReq(mux, "POST", path, f, c) }
 	last := func() zeitEntryRow { return z.lastEntry(admin) }
+	slot := 0 // je manuelle Buchung eigene zwei Stunden: Zeiten derselben Person dürfen sich nicht überschneiden (Zeit 1)
 	manual := func(f url.Values) *httptest.ResponseRecorder {
-		f.Set("started_at", time.Now().Add(-2*time.Hour).Format("2006-01-02T15:04"))
-		f.Set("ended_at", time.Now().Add(-1*time.Hour).Format("2006-01-02T15:04"))
+		slot++
+		f.Set("started_at", time.Now().Add(-time.Duration(2*slot)*time.Hour).Format("2006-01-02T15:04"))
+		f.Set("ended_at", time.Now().Add(-time.Duration(2*slot-1)*time.Hour).Format("2006-01-02T15:04"))
 		return post("/time/manual-web", f)
 	}
 
@@ -577,9 +584,16 @@ func TestZeitZieleRESTStartUndCSV(t *testing.T) {
 		t.Errorf("Asset ohne Recht: %d", rec.Code)
 	}
 	// CSV: Typ und Beschreibung mit dem Ziel; alte Einträge unverändert
-	z.e.exec(`UPDATE time_entries SET ended_at = started_at + interval '30 minutes', duration_min = 30 WHERE user_id = $1::uuid`, admin)
-	now := time.Now()
-	rec = call(api.ExportCSV, "GET", "/export.csv?year="+now.Format("2006")+"&month="+now.Format("1"), "", admin, "admin")
+	// alle beenden, je eine eigene Minute in der Vergangenheit: Zeiten derselben Person dürfen sich
+	// nicht überschneiden und nicht in der Zukunft liegen (Zeit 1). F15 (C7.w3): alle in der Mitte des
+	// Vormonats – so liegen sie im selben Monat wie der Export, auch kurz nach einem Monatswechsel.
+	var base time.Time
+	z.e.must(z.e.pool.QueryRow(z.e.ctx, `SELECT date_trunc('month', now()) - interval '15 days'`).Scan(&base))
+	z.e.exec(`UPDATE time_entries t SET started_at = x.s, ended_at = x.s + interval '1 minute', duration_min = 1
+		FROM (SELECT id, $2::timestamptz + (2 * row_number() OVER (ORDER BY started_at DESC, id DESC)) * interval '1 minute' AS s
+		      FROM time_entries WHERE user_id = $1::uuid) x WHERE t.id = x.id`, admin, base)
+	month := base.In(time.Local)
+	rec = call(api.ExportCSV, "GET", "/export.csv?year="+month.Format("2006")+"&month="+month.Format("1"), "", admin, "admin")
 	body := rec.Body.String()
 	for _, want := range []string{";Anlage;", ";IT-Asset;", ";Sonstiges;", "Anlage: ", "IT-Asset: REST-Gerät", "Sonstiges: Schulung"} {
 		if !strings.Contains(strings.ReplaceAll(body, ",", ";"), want) {

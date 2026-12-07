@@ -135,6 +135,7 @@ ti-clock
 ti-clock-bolt
 ti-clock-check
 ti-clock-cog
+ti-clock-edit
 ti-clock-exclamation
 ti-clock-hour-4
 ti-clock-off
@@ -367,6 +368,7 @@ ti-rosette-discount-check
 ti-route
 ti-route-2
 ti-router
+ti-ruler-2
 ti-scale
 ti-scan
 ti-school
