@@ -111,6 +111,7 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 				continue
 			}
 			if p.only == "-" {
+				// K5: klassisch ohne Core-Abschnitt auf „/“ (der neue Rahmen nimmt oben das erste Blatt)
 				if code != http.StatusFound || loc != "/" {
 					t.Errorf("%s/%s: %d %q statt Weiterleitung auf /", frame, p.name, code, loc)
 				}

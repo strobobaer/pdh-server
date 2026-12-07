@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"sort"
 	"strings"
 	"testing"
@@ -473,14 +472,8 @@ func TestCockpitFirstLeafRedirect(t *testing.T) {
 			t.Errorf("%s: mit baum=1 Ansicht %q statt tree", c.leaf, b.Settings.Tree.View)
 		}
 	}
-	// klassischer Rahmen (K5): ohne Core-Abschnitt führt /core/settings auf „/“ – so belassen
-	src, err := os.ReadFile("core_settings.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(src), `!coreSectionsAny(secOK) && !cockpit {`) || !strings.Contains(string(src), `http.Redirect(w, r, "/", http.StatusFound)`) {
-		t.Error("klassisch: ohne Core-Abschnitt soll /core/settings auf / führen")
-	}
+	// Klassischer Rahmen (K5): ohne Core-Abschnitt führt /core/settings auf „/“ – das prüft der Handler
+	// selbst in TestCoreSettingsSingleRightsIntegration (Personen „anderes Recht“ und „nur Kategorien“).
 }
 
 // K2 (Korrekturrunde 1): Zertifikate der Nextcloud – bei einem Lesefehler neutral „Stand nicht

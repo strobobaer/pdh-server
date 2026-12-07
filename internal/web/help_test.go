@@ -161,6 +161,10 @@ func TestHelpSettingsTreeFigureNames(t *testing.T) {
 	if b := strings.Index(fig, `{{end}}`); b > 0 {
 		fig = fig[:b]
 	}
+	// Das erste {{end}} beendet die Skizze nur, solange sie keine eigenen Vorlagen-Aktionen hat
+	if strings.Count(fig, "{{") != 1 || !strings.Contains(fig, "</svg>") {
+		t.Fatal("hb-fig-settingstree: Ende der Skizze nicht sicher bestimmbar (Vorlagen-Aktion in der Skizze?)")
+	}
 	fig = strings.ReplaceAll(fig, "&amp;", "&")
 	// Gruppen und Blätter: jede Zeile der Skizze mit ▾/▸/● muss in der Tabelle stehen.
 	groups := map[string]bool{}
@@ -172,17 +176,20 @@ func TestHelpSettingsTreeFigureNames(t *testing.T) {
 			leaves[g.Label][l.Label] = true
 		}
 	}
-	group := ""
+	group, chosen := "", ""
 	n := 0
-	for _, m := range regexp.MustCompile(`>([▾▸●]) ([^<]+)<`).FindAllStringSubmatch(fig, -1) {
-		name := strings.TrimSpace(m[2])
+	for _, m := range regexp.MustCompile(`(class="t-b")?>([▾▸●]) ([^<]+)<`).FindAllStringSubmatch(fig, -1) {
+		bold, mark, name := m[1] != "", m[2], strings.TrimSpace(m[3])
 		n++
-		if m[1] != "●" {
+		if mark != "●" {
 			group = name
 			if !groups[name] {
 				t.Errorf("Skizze nennt die Gruppe %q – gibt es im Einstellbaum nicht", name)
 			}
 			continue
+		}
+		if bold {
+			chosen = name // hervorgehobenes Blatt = gewähltes Blatt
 		}
 		if !leaves[group][name] {
 			t.Errorf("Skizze zeigt %q unter %q – gibt es dort im Einstellbaum nicht", name, group)
@@ -191,11 +198,24 @@ func TestHelpSettingsTreeFigureNames(t *testing.T) {
 	if n < 4 {
 		t.Errorf("zu wenige Baumzeilen gefunden: %d", n)
 	}
-	// Feldnamen: font-size 9, vor einem Eingabefeld.
-	for _, m := range regexp.MustCompile(`class="t-m" font-size="9">([^<]+\(Minuten\))<`).FindAllStringSubmatch(fig, -1) {
+	// Überschrift der Mitte (font-size 10) = das hervorgehobene Blatt im Baum
+	head := regexp.MustCompile(`class="t-b" font-size="10">([^<]+)<`).FindStringSubmatch(fig)
+	if chosen == "" || head == nil || head[1] != chosen {
+		t.Errorf("Überschrift der Mitte %v passt nicht zum gewählten Blatt %q", head, chosen)
+	}
+	// Feldnamen: jeder Text in font-size 9, der kein Wert ist (Zahlen stehen in den Eingabefeldern)
+	fields := 0
+	for _, m := range regexp.MustCompile(`class="t-m" font-size="9">([^<]+)<`).FindAllStringSubmatch(fig, -1) {
+		if regexp.MustCompile(`^[\d\s.,]+$`).MatchString(m[1]) {
+			continue
+		}
+		fields++
 		if !strings.Contains(string(core), ">"+m[1]+"<") {
 			t.Errorf("Feldname %q steht nicht in core_settings.gohtml", m[1])
 		}
+	}
+	if fields == 0 {
+		t.Error("keine Feldnamen in der Skizze gefunden – Muster passt nicht mehr")
 	}
 	// Menüband: nur Speichern und Verwerfen.
 	if strings.Contains(fig, "Update prüfen") {
