@@ -782,3 +782,30 @@ func TestCfdRestartDetectErrorHonestMessage(t *testing.T) {
 		t.Error("Neustart trotz unlesbarer Version")
 	}
 }
+
+// W3: Programmdatei – scheitert auch der Rückweg, endet der Auftrag gestört mit Konsolenbefehl (kein „ok“, kein „zurück“).
+func TestCfdBinaryRollbackFailsIsBroken(t *testing.T) {
+	cases := map[string]func(s *cfdSc, bin string){
+		"Rückweg-Datei kaputt": func(s *cfdSc, bin string) {
+			p, _ := s.a.cfdCachePath(cfdCacheName("2026.9.1", "amd64", "bin"))
+			_ = os.WriteFile(p, []byte("kaputt"), 0o700)
+		},
+		"Rückweg meldet andere Version": func(s *cfdSc, bin string) {
+			s.f.on[bin+" --version"] = func() {
+				s.f.mu.Lock()
+				s.f.out[bin+" --version"] = cfdVer("2026.10.0")
+				s.f.mu.Unlock()
+			}
+		},
+	}
+	for name, setup := range cases {
+		s := newCfdSc(t)
+		bin := s.binaryJob()
+		s.tunnel("2026.10.0", "0", 503)
+		setup(s, bin)
+		j := s.run(80, 6*time.Second)
+		if j.Outcome != cfdOutBroken || j.ConsoleCmd == "" {
+			t.Errorf("%s: %+v", name, j)
+		}
+	}
+}
