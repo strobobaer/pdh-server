@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -33,11 +34,12 @@ func TestKindIconsRenderedFollowRegister(t *testing.T) {
 	tm := loadTestTemplates(t)
 	for _, key := range []string{"fault", "ticket", "task", "setup"} {
 		k := workKinds[key]
-		k.Icon = recordIcon(k.Module)
-		out := renderPage(t, tm, "work_board", WorkBoardData{Area: workArea{Kind: k, Tab: "dashboard"}})
+		// Produktionspfad: das Symbol der Art setzt buildWorkAreaFrame (nicht der Test).
+		area := (&Handler{}).buildWorkAreaFrame(httptest.NewRequest("GET", "/", nil), k, "dashboard", false)
+		out := renderPage(t, tm, "work_board", WorkBoardData{Area: area})
 		want := probes[k.Module]
-		if !strings.Contains(out, `ti `+want+`"`) {
-			t.Errorf("work_board/%s: Probesymbol %s fehlt", key, want)
+		if !strings.Contains(out, `<h1><i class="ti `+want+`"></i> `+k.Title) {
+			t.Errorf("work_board/%s: Überschrift zeigt das Probesymbol %s nicht", key, want)
 		}
 		// Assistent „Neu anlegen“ gehört zur Seite: er zeigt alle Arten mit dem Register-Symbol.
 		for mod, p := range probes {
