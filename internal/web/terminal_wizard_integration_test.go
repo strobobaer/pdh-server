@@ -336,7 +336,7 @@ func terminalWizReportCase(t *testing.T, typ string) {
 
 	// Ablehnungen: nichts angelegt
 	before := count()
-	for _, c := range []struct {
+	for i, c := range []struct {
 		what   string
 		fields map[string]string
 		device bool
@@ -355,6 +355,9 @@ func terminalWizReportCase(t *testing.T, typ string) {
 		{"ohne Gerätesitzung", form(nil), false, 403, "pruefen", "Diese Seite ist nur für das Terminal selbst bestimmt.", false},
 		{"angezeigte Person, keine Karte", form(map[string]string{"tw_person": "Anna Alt", "once": "f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"}), true, 409, "pruefen", terminalWizPersonGone, false},
 	} {
+		if c.fields["once"] == "" { // die Kennung prüft der Server vor allen Fachprüfungen (G4): hier geht es um diese
+			c.fields["once"] = fmt.Sprintf("c%031x", i)
+		}
 		rec := post(c.fields, true, c.device)
 		rep := reply(rec)
 		if rec.Code != c.status || rep.Step != c.step || rep.Error != c.text || rep.Reload != c.reload || rep.OK {

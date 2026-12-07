@@ -255,6 +255,7 @@ func (h *Handler) setupStartFor(ctx context.Context, infraID, buttonID, userID, 
 	if !setupLimiter.allow("asset:"+infraID, setupLimitMax, setupLimitPer, time.Now()) {
 		return "rate"
 	}
+	terminalOnceWriting(ctx) // ab hier wird geschrieben (nur im Assistenten des Terminals wirksam)
 	e, err := st.StartBy(ctx, infraID, buttonID, userID, origin, operator)
 	switch {
 	case errors.Is(err, ruesten.ErrSameButton):
@@ -284,6 +285,7 @@ func (h *Handler) setupFinishFor(ctx context.Context, infraID, note, userID stri
 	if run == nil {
 		return "none"
 	}
+	terminalOnceWriting(ctx) // ab hier wird geschrieben
 	switch err := st.Finish(ctx, run.ID, userID, note); {
 	case errors.Is(err, ruesten.ErrNotRunning):
 		return "none"
@@ -391,6 +393,7 @@ func (h *Handler) setupAddFor(r *http.Request, infraID, userID, origin, operator
 	if !setupLimiter.allow("asset:"+infraID, setupLimitMax, setupLimitPer, now) {
 		return "rate"
 	}
+	terminalOnceWriting(ctx) // ab hier wird geschrieben
 	e, err := st.Create(ctx, ruesten.ManualInput{InfraID: infraID, ReasonID: btn.ReasonID, ButtonID: btn.ID, ButtonName: btn.Name,
 		Note: r.FormValue("note"), StartedAt: start, EndedAt: end, Origin: origin, Operator: operator}, userID)
 	if err != nil {

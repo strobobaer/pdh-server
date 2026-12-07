@@ -182,6 +182,7 @@ func (h *Handler) TerminalStillstandStart(w http.ResponseWriter, r *http.Request
 		if a.Card { // die Person der Karte steht in created_by, das Kürzel ist nur für den Terminal-Benutzer
 			name = ""
 		}
+		terminalOnceWriting(r.Context()) // ab hier wird geschrieben (Assistent: Kennung bleibt bei einer Panik offen)
 		_, err := h.downtimeStore().Start(r.Context(), infra, id, a.ID, name, stillstand.OriginTerminal)
 		switch {
 		case err == nil:
@@ -199,6 +200,7 @@ func (h *Handler) TerminalStillstandStart(w http.ResponseWriter, r *http.Request
 // TerminalStillstandFinish: POST /terminal/stillstand/finish (infra)
 func (h *Handler) TerminalStillstandFinish(w http.ResponseWriter, r *http.Request) {
 	h.terminalDowntimeAct(w, r, "finish", func(infra string, a setupActor) string {
+		terminalOnceWriting(r.Context()) // ab hier wird geschrieben
 		err := h.downtimeStore().Finish(r.Context(), infra, a.ID)
 		switch {
 		case err == nil:
@@ -233,8 +235,12 @@ func (h *Handler) terminalDowntimeActJSON(w http.ResponseWriter, r *http.Request
 	fail := func(status int, step, text string) {
 		terminalWizSend(w, status, terminalWizReply{Step: step, Error: text})
 	}
-	if _, err := terminalOnceKeyRead(w, r); err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
+	key, err := terminalOnceKeyRead(w, r)
+	if err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
 		fail(http.StatusBadRequest, "grund", downtimeNotice("error"))
+		return
+	}
+	if terminalWizNoKey(w, key) { // vor allen Fachprüfungen
 		return
 	}
 	if !h.terminalDeviceSession(r) && !h.terminalDowntimeActor(r, uid, p.InfraID).Card {
@@ -277,7 +283,7 @@ func (h *Handler) terminalDowntimeActJSON(w http.ResponseWriter, r *http.Request
 		if !a.Card {
 			a.Name = kurz
 		}
-		run.writing = true
+		// die Schreibgrenze setzt do selbst (terminalOnceWriting unmittelbar vor Start/Finish): eine Panik davor gibt frei
 		return terminalDowntimeReply(do(infra, a))
 	})
 }

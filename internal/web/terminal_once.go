@@ -45,6 +45,18 @@ const terminalOnceMissing = "Die Seite ist nicht mehr aktuell – bitte neu begi
 // („Nochmal“ legt dann an); eine Panik danach lässt sie offen (vielleicht ist schon gespeichert – später „unklar“).
 type terminalOnceRun struct{ writing bool }
 
+// terminalOnceRunKey: unter diesem Schlüssel steht der laufende Versuch im Kontext der Anfrage (terminalWizOnce).
+type terminalOnceRunKey struct{}
+
+// terminalOnceWriting vermerkt am laufenden Versuch, dass jetzt geschrieben wird. Die gemeinsamen Schreibwege (Rüsten,
+// Stillstand) rufen es unmittelbar vor dem ersten schreibenden Datenbankaufruf – Prüfungen und Aufbereitung davor geben
+// die Kennung bei einer Panik also frei. Ohne Versuch im Kontext (Formularwege, Easy-Modus, Anlagenseite) tut es nichts.
+func terminalOnceWriting(ctx context.Context) {
+	if run, ok := ctx.Value(terminalOnceRunKey{}).(*terminalOnceRun); ok && run != nil {
+		run.writing = true
+	}
+}
+
 const (
 	// terminalOnceStale: ein offener Eintrag, der älter ist, gilt als unklar.
 	terminalOnceStale = 2 * time.Minute
@@ -203,6 +215,16 @@ func terminalWizSend(w http.ResponseWriter, status int, rep terminalWizReply) {
 	terminalJSON(w, status, rep)
 }
 
+// terminalWizNoKey: ohne gültige Einmal-Kennung (key leer) antwortet der JSON-Weg mit 400 und true. Die Schreibwege rufen es
+// direkt nach dem Lesen des Formulars, vor allen Fachprüfungen: eine Anfrage ohne Kennung endet immer gleich.
+func terminalWizNoKey(w http.ResponseWriter, key string) bool {
+	if key != "" {
+		return false
+	}
+	terminalWizSend(w, http.StatusBadRequest, terminalWizReply{Step: "pruefen", Error: terminalOnceMissing})
+	return true
+}
+
 // terminalWizOnce führt do genau einmal je Einmal-Kennung, Route und Anlage (infra) aus und antwortet als JSON. Nur für
 // den JSON-Weg des Assistenten: ohne gültige Kennung wird nichts ausgeführt (400).
 func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, infra, doneMsg string, do func(run *terminalOnceRun) (int, terminalWizReply)) {
@@ -217,8 +239,7 @@ func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, i
 		terminalWizSend(w, status, terminalWizReply{Step: "foto", Error: msg})
 		return
 	}
-	if key == "" { // fehlt oder ungültig: zwei solche Abschlüsse legten sonst beide an
-		terminalWizSend(w, http.StatusBadRequest, terminalWizReply{Step: "pruefen", Error: terminalOnceMissing})
+	if terminalWizNoKey(w, key) { // fehlt oder ungültig: zwei solche Abschlüsse legten sonst beide an
 		return
 	}
 	path := terminalOnceSlot(r.URL.Path, infra)
@@ -242,6 +263,9 @@ func (h *Handler) terminalWizOnce(w http.ResponseWriter, r *http.Request, uid, i
 			Error: "Wird noch gespeichert – bitte gleich nochmal versuchen."})
 	default:
 		run := &terminalOnceRun{}
+		// der Versuch kommt in den Kontext derselben Anfrage (gleicher Zeiger): die Rückrufe der Routen lesen r.Context() erst
+		// beim Schreiben, terminalOnceWriting vermerkt dort die Schreibgrenze
+		*r = *r.WithContext(context.WithValue(r.Context(), terminalOnceRunKey{}, run))
 		returned := false
 		defer func() { // Panik in do(): die Panik geht weiter (kein recover)
 			if returned {

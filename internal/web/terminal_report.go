@@ -363,13 +363,17 @@ func (h *Handler) terminalReportSubmitJSON(w http.ResponseWriter, r *http.Reques
 		terminalWizSend(w, status, rep)
 	}
 	// Formular mit der Größengrenze der Einmal-Kennung lesen: nur „zu groß“ betrifft die Fotos, sonst unlesbar (am Schritt Prüfen)
-	if _, err := terminalOnceKeyRead(w, r); err != nil {
+	key, err := terminalOnceKeyRead(w, r)
+	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
 			fail("form", nil)
 		} else {
 			fail("badform", nil)
 		}
+		return
+	}
+	if terminalWizNoKey(w, key) { // vor allen Fachprüfungen
 		return
 	}
 	if r.MultipartForm != nil {

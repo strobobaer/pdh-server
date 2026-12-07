@@ -251,8 +251,12 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 	fail := func(status int, step, text string) {
 		terminalWizSend(w, status, terminalWizReply{Step: step, Error: text})
 	}
-	if _, err := terminalOnceKeyRead(w, r); err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
+	key, err := terminalOnceKeyRead(w, r)
+	if err != nil { // Körper zu groß oder unlesbar: nie ungeschützt ausführen
 		fail(http.StatusBadRequest, stay, setupNotice("de", "err"))
+		return
+	}
+	if terminalWizNoKey(w, key) { // vor allen Fachprüfungen
 		return
 	}
 	if !h.terminalDeviceSession(r) && !h.terminalSetupActor(r, uid, p.InfraID).Card {
@@ -292,7 +296,8 @@ func (h *Handler) terminalSetupActJSON(w http.ResponseWriter, r *http.Request, a
 		if !a.Card {
 			a.Name = kurz
 		}
-		run.writing = true
+		// die Schreibgrenze setzen setupStartFor/-FinishFor/-AddFor selbst (terminalOnceWriting unmittelbar vor dem Speichern):
+		// eine Panik in den Prüfungen davor (Taste, Bremse, Zeiten) gibt die Kennung frei
 		notice, _ := do(p, a)
 		return terminalSetupReply(act, notice)
 	})
