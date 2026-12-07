@@ -160,7 +160,9 @@ func infraHistoryTreeCTE(pDeps int) string {
 
 // histPeople: „an diesem Vorgang beteiligt“ für den Alias ($pUser = Benutzer; Mitglieder des Projekts
 // zählen mit, wie in der Sicht der Listen).
-func histPeople(kind, alias string, pUser int) string { return scopePeople(scopeTables[kind], alias, pUser) }
+func histPeople(kind, alias string, pUser int) string {
+	return scopePeople(scopeTables[kind], alias, pUser)
+}
 
 // histInlineCond: dieselbe Sicht für Abfragen, die ihre Platzhalter selbst vergeben: $pUser Benutzer,
 // $pUser+1 sichtbare Anlagen, $pUser+2 nicht gesperrte Anlagen (nur bei eingeschränkter Rolle).
