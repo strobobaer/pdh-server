@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -64,9 +66,51 @@ if (out.length) console.log(out.join('\n'));`
 	}
 }
 
+// renderSaverPage: führt "screensaver" aus wie der Server (SaverPage) – in einer eigenen Kopie der gemeinsamen
+// Vorlagen. screensaver.gohtml definiert dafür kein "base.gohtml" (K3).
+func renderSaverPage(t *testing.T, data saverPageData) string {
+	t.Helper()
+	c, err := loadTestTemplates(t).Clone()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.ParseFiles(filepath.Join("..", "..", "web", "templates", "screensaver.gohtml")); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := c.ExecuteTemplate(&buf, "screensaver", data); err != nil {
+		t.Fatalf("render: %v", err)
+	}
+	return buf.String()
+}
+
+// Wächter (K3): Die Schoner-Vorlage überschreibt keine gemeinsame Vorlage, wenn sie mit anderen geladen wird.
+func TestSaverTemplateDefinesOnlyOwn(t *testing.T) {
+	src := readStatic(t, "../../web/templates/screensaver.gohtml")
+	for _, m := range regexp.MustCompile(`\{\{-?\s*define\s+"([^"]+)"`).FindAllStringSubmatch(src, -1) {
+		if m[1] != "screensaver" {
+			t.Errorf("screensaver.gohtml definiert %q – nur \"screensaver\" erlaubt", m[1])
+		}
+	}
+}
+
+// K6: Im Sperrdialog nur Vor- und Nachname, ohne Namen nur „Gesperrt“ – nie der Benutzername.
+func TestSaverLockName(t *testing.T) {
+	for _, c := range []struct{ first, last, want string }{
+		{"Max", "Muster", "Max Muster"}, {" Max ", "", "Max"}, {"", "Muster", "Muster"}, {"", "", ""}, {"  ", " ", ""},
+	} {
+		if got := saverLockName(c.first, c.last); got != c.want {
+			t.Errorf("saverLockName(%q, %q) = %q, erwartet %q", c.first, c.last, got, c.want)
+		}
+	}
+	out := renderSaverPage(t, saverPageData{Style: "fluent", Theme: "light", Locked: true})
+	if !strings.Contains(out, `id="sv-title">Gesperrt</h1>`) {
+		t.Error("ohne Namen soll der Titel nur „Gesperrt“ lauten")
+	}
+}
+
 func TestSaverPageRender(t *testing.T) {
-	tmpl := loadTestTemplates(t)
-	out := renderPage(t, tmpl, "screensaver", saverPageData{Style: "fiori", Theme: "dark", Locked: true, LockName: "<b>Prüfperson</b>", Layer: true})
+	out := renderSaverPage(t, saverPageData{Style: "fiori", Theme: "dark", Locked: true, LockName: "<b>Prüfperson</b>", Layer: true})
 	for _, want := range []string{`data-style`, `id="g-stage"`, `pdh-slides.js`, `pdh-schoner.js`, `&lt;b&gt;Prüfperson&lt;/b&gt;`, `autocomplete="current-password"`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("fehlt: %s", want)

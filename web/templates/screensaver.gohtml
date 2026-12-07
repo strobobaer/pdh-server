@@ -1,7 +1,7 @@
 {{/* Bildschirmschoner (/schoner, Aufgabe 11): eigener Kopf wie die Anmeldeseite, kein Rahmen. Folienschau über den
 gemeinsamen Player (pdh-slides.js), Uhr und Logo ohne Ausweis bzw. ohne Folien, Sperrdialog für die gesperrte Person.
 Die Seite erfährt nur, was in pdh-boot steht – nie den Ausweis, keine Kennung der Person, keine Rechte. Logik in
-web/static/ui/pdh-schoner.js; Farben nur über die Gestaltungswerte (tokens.css), feste Werte nur für die Jahresfolie. */}}
+web/static/ui/pdh-schoner.js; Farben nur über die Gestaltungswerte (tokens.css). */}}
 {{define "screensaver"}}<!DOCTYPE html>
 <html lang="{{lang}}" data-style="{{.Style}}" data-palette="{{.Brand.ThemeID}}"{{with .Theme}} data-theme="{{.}}"{{end}}>
 <head>
@@ -32,6 +32,10 @@ web/static/ui/pdh-schoner.js; Farben nur über die Gestaltungswerte (tokens.css)
       "Offene Störungen" (t "Offene Störungen")
       "Offene Tickets" (t "Offene Tickets")
       "Planung" (t "Planung")
+      "Schichtplan" (t "Schichtplan")
+      "Abwesenheiten" (t "Abwesenheiten")
+      "Dienste und Bereitschaft" (t "Dienste und Bereitschaft")
+      "Wartungsplanung" (t "Wartungsplanung")
       "Projekte" (t "Projekte")
       "Website" (t "Website")
       "Überfällig" (t "Überfällig")
@@ -70,9 +74,8 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 [hidden]{display:none!important}
 html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:var(--font)}
 body{cursor:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-/* Jahresfolie: die einzigen festen Farben der Seite (wie terminal.gohtml) */
-:root{--tile-yr-bg:#8a94a6;--tile-yr-fg:#fff}
-html[data-theme="light"]{--tile-yr-bg:#d5dbe6;--tile-yr-fg:#1f2937}
+/* Jahresfolie: Balken in gedämpftem Grau aus den Gestaltungswerten (hell und dunkel, Schrift in Seitenfarbe) */
+:root{--tile-yr-bg:var(--muted);--tile-yr-fg:var(--bg)}
 .g-stage{font-size:clamp(18px,1.6vw,28px)}
 .sv-idle{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--sp-4);padding:var(--sp-6);text-align:center;background:var(--bg)}
 .sv-brand{display:flex;align-items:center;gap:var(--sp-3);color:var(--muted);font-size:var(--fs-xl);max-width:100%;overflow-wrap:anywhere}
@@ -136,7 +139,8 @@ html[data-style="fiori"] .sv-logo{border-radius:var(--r-m)}
   <div class="sv-row sv-foot"><button type="button" class="sv-link" id="sv-other">{{t "Als andere Person anmelden"}}</button><button type="button" class="sv-link" id="sv-close">{{t "Zurück zur Anzeige"}}</button></div>
   <div class="sv-confirm" id="sv-confirm" hidden>
     <p>{{if .LockName}}{{t "Nicht gespeicherte Eingaben von %s werden verworfen." .LockName}}{{else}}{{t "Nicht gespeicherte Eingaben werden verworfen."}}{{end}}</p>
-    <div class="sv-row"><button type="button" class="sv-btn primary" id="sv-other-yes">{{t "Zur Anmeldung"}}</button><button type="button" class="sv-btn" id="sv-other-no">{{t "Abbrechen"}}</button></div>
+    {{/* Verwerfen ist nie der Akzentknopf und nie vorgewählt: der Fokus steht auf „Abbrechen“ (pdh-schoner.js) */}}
+    <div class="sv-row"><button type="button" class="sv-btn primary" id="sv-other-no">{{t "Abbrechen"}}</button><button type="button" class="sv-btn" id="sv-other-yes">{{t "Zur Anmeldung"}}</button></div>
   </div>
   <div class="sv-confirm" id="sv-relogin" hidden><div class="sv-row"><button type="button" class="sv-btn primary" id="sv-relogin-btn">{{t "Zur Anmeldung"}}</button></div></div>
 </form>
@@ -147,7 +151,3 @@ html[data-style="fiori"] .sv-logo{border-radius:var(--r-m)}
 </body>
 </html>
 {{end}}
-{{/* Nur für die Seitentests (renderPage führt "base.gohtml" aus): In der Kopie, in die diese Datei geladen wird, zeigt
-"base.gohtml" auf den Schoner. Der Server führt "screensaver" aus (SaverPage) und lädt die Datei nur in eine eigene
-Kopie der gemeinsamen Vorlagen – das gemeinsame "base.gohtml" bleibt unberührt. */}}
-{{define "base.gohtml"}}{{template "screensaver" .}}{{end}}

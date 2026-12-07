@@ -380,7 +380,8 @@
     });
     if (modeBtn) modeBtn.addEventListener('click', function () { setMode(mode === 'karte' ? 'passwort' : 'karte'); showMsg(''); field().focus(); });
     $('sv-close').addEventListener('click', closeDialog);
-    $('sv-other').addEventListener('click', function () { confirmBox.hidden = false; $('sv-other-yes').focus(); });
+    // Verwerfen ist nie vorgewählt: ein versehentliches Enter bricht ab
+    $('sv-other').addEventListener('click', function () { confirmBox.hidden = false; $('sv-other-no').focus(); });
     $('sv-other-no').addEventListener('click', function () { confirmBox.hidden = true; field().focus(); });
     $('sv-other-yes').addEventListener('click', function () {
       stopAll();

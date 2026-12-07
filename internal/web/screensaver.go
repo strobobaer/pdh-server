@@ -259,6 +259,12 @@ func (h *Handler) saverPageTemplate(lang string) (*template.Template, error) {
 	return nil, errors.New("vorlage screensaver.gohtml nicht gefunden")
 }
 
+// saverLockName: Name im Sperrdialog – nur Vor- und Nachname, nie der Benutzername (der ist ein halbes
+// Anmeldedatum). Ohne Namen steht dort nur „Gesperrt“.
+func saverLockName(first, last string) string {
+	return strings.TrimSpace(strings.TrimSpace(first) + " " + strings.TrimSpace(last))
+}
+
 // SaverPage: GET /schoner – die Seite des Schoners (Aufgabe 11): Folienschau aus slides.json, Uhr und Logo ohne
 // Ausweis bzw. ohne Folien, Sperrdialog für die gesperrte Person. Die Seite liest weder Ausweis noch Cookies; was sie
 // wissen muss, steht in pdh-boot. Setzt nie ein Cookie; einbetten nur von der eigenen Herkunft (frame-ancestors).
@@ -288,9 +294,7 @@ func (h *Handler) SaverPage(w http.ResponseWriter, r *http.Request) {
 				d.Locked, d.LockLeft = true, left // im Zweifel gesperrt lassen (ohne Namen)
 			case err == nil && u != nil && u.Active && !u.IsSystemUser:
 				d.Locked, d.LockLeft = true, left
-				if d.LockName = strings.TrimSpace(u.FirstName + " " + u.LastName); d.LockName == "" {
-					d.LockName = u.Username
-				}
+				d.LockName = saverLockName(u.FirstName, u.LastName)
 			}
 			if d.Locked {
 				d.Card, _ = h.cardPlaceOK(r)
