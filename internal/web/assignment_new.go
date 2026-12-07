@@ -54,20 +54,20 @@ var unassignedKinds = []struct {
 	kind, column, ref, label, icon, href, list, query string
 }{
 	{"fault", "broker_faults", "fault", "Störungen", "", "/faults/", "/faults?unassigned=1",
-		`SELECT f.id::text, f.title, f.severity::text, COALESCE(i.name,''), f.created_at, `+unassignedCreator+` FROM faults f
+		`SELECT f.id::text, f.title, f.severity::text, COALESCE(i.name,''), f.created_at, ` + unassignedCreator + ` FROM faults f
 		LEFT JOIN infrastructure i ON i.id = f.infrastructure_id LEFT JOIN users cu ON cu.id = f.created_by
 		WHERE f.assigned_to IS NULL AND f.assigned_group_id IS NULL AND f.status NOT IN ('resolved','closed') AND f.archived_at IS NULL ORDER BY f.created_at DESC`},
 	{"ticket", "broker_tickets", "ticket", "Tickets", "", "/tickets/", "/tickets?unassigned=1",
-		`SELECT t.id::text, t.title, t.priority::text, COALESCE(i.name,''), t.created_at, `+unassignedCreator+` FROM tickets t
+		`SELECT t.id::text, t.title, t.priority::text, COALESCE(i.name,''), t.created_at, ` + unassignedCreator + ` FROM tickets t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users cu ON cu.id = t.created_by
 		WHERE t.assigned_to IS NULL AND t.assigned_group_id IS NULL AND t.status NOT IN ('resolved','closed') AND t.archived_at IS NULL ORDER BY t.created_at DESC`},
 	{"task", "broker_tasks", "task", "Aufgaben", "", "/tasks/", "/tasks",
-		`SELECT t.id::text, t.title, t.priority, COALESCE(i.name,''), t.created_at, `+unassignedCreator+` FROM tasks t
+		`SELECT t.id::text, t.title, t.priority, COALESCE(i.name,''), t.created_at, ` + unassignedCreator + ` FROM tasks t
 		LEFT JOIN infrastructure i ON i.id = t.infrastructure_id LEFT JOIN users cu ON cu.id = t.created_by
 		WHERE t.assigned_group_id IS NULL AND t.status NOT IN ('resolved','closed') AND t.archived_at IS NULL
 		AND NOT EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = t.id) ORDER BY t.created_at DESC`},
 	{"maintenance", "broker_maintenance", "maintenance_task", "Wartungen", "", "/maintenance/tasks/", "/maintenance",
-		`SELECT m.id::text, m.title, m.priority::text, COALESCE(i.name,''), m.created_at, `+unassignedCreator+` FROM maintenance_tasks m
+		`SELECT m.id::text, m.title, m.priority::text, COALESCE(i.name,''), m.created_at, ` + unassignedCreator + ` FROM maintenance_tasks m
 		LEFT JOIN infrastructure i ON i.id = m.infrastructure_id LEFT JOIN users cu ON cu.id = m.created_by
 		WHERE m.assigned_to IS NULL AND m.assigned_group_id IS NULL AND m.status IN ('open','in_progress','pending') AND m.archived_at IS NULL
 		AND COALESCE(m.upcoming_from, m.due_date::date) <= CURRENT_DATE
