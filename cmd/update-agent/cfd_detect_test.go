@@ -256,9 +256,9 @@ func TestCfdDetectKeepsFirstError(t *testing.T) {
 func TestCfdRedactQuotedAndBase64(t *testing.T) {
 	for in, bad := range map[string]string{
 		`x eyJhIjoiYWJjZGVm+Z2hpamts/bW5vcHFy=c3R1dnd4 y`: "Z2hpamts",
-		`cloudflared --token "geheim 123abc" run`:       "123abc",
-		`cloudflared --token 'geheim123' run`:           "geheim123",
-		`--token="geheim123"`:                           "geheim123",
+		`cloudflared --token "geheim 123abc" run`:         "123abc",
+		`cloudflared --token 'geheim123' run`:             "geheim123",
+		`--token="geheim123"`:                             "geheim123",
 	} {
 		if out := cfdRedact(in); strings.Contains(out, bad) || !strings.Contains(out, "***") {
 			t.Errorf("%q -> %q", in, out)

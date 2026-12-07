@@ -407,7 +407,7 @@ type Handler struct {
 	cfdServerCfg  func(ctx context.Context, userID string) bool        // nur Tests: Zugang zu den Server-Einstellungen?
 	cfdNotify     func(ctx context.Context, ids []string, body string) // nur Tests: statt systemNotify
 	cfdHost       func() string                                        // nur Tests: Rechnername dieses Servers
-	cfdSetSetting func(ctx context.Context, key, value string) error  // nur Tests: statt setUpdateSetting
+	cfdSetSetting func(ctx context.Context, key, value string) error   // nur Tests: statt setUpdateSetting
 	// Karte „Dieser Server“ (network_server.go)
 	netAgentHook func(ctx context.Context, method, path string, body, out any) error // nur Tests; nil = agentJSON
 	netHAHook    func(ctx context.Context) (haStatus, error)                         // nur Tests; nil = haStatusFetch (ohne Socket errNetNoHA)
@@ -933,7 +933,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
 	r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
 	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
-	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
+	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb)             // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
 	r.Post("/admin/server-config/cloudflare/tunnel", h.CloudflareTunnelWeb)

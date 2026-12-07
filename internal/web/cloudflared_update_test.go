@@ -716,7 +716,7 @@ func TestCloudflaredCardRedactsTokens(t *testing.T) {
 	jwt := "eyJhIjoiYWJjZGVmZ2hpamts+bW5vcHFy/c3R1dnd4eXo="
 	status := cfdStatus(map[string]any{
 		"newer": true, "latest": "2026.12.0",
-		"failed": []any{map[string]any{"version": "2026.12.0", "reason": "Fehler --token geheim123 " + jwt, "at": cfdTestAt}},
+		"failed":      []any{map[string]any{"version": "2026.12.0", "reason": "Fehler --token geheim123 " + jwt, "at": cfdTestAt}},
 		"console_cmd": "sudo cloudflared --token geheim123 run",
 		"last_run": map[string]any{"id": "x", "kind": "update", "from": "2026.11.2", "to": "2026.12.0", "outcome": "zurueck",
 			"message": "token: geheim123", "journal": "start --token \"geheim 123\" " + jwt, "console_cmd": "TUNNEL_TOKEN=geheim123", "at": cfdTestAt},
