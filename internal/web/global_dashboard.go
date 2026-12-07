@@ -433,7 +433,8 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 	if u := h.sessionUser(r); u != nil {
 		uid, role = u.ID, string(u.Role)
 	}
-	if sc := h.deptScopeFor(ctx, uid, role); sc != nil {
+	sc := h.deptScopeFor(ctx, uid, role)
+	if sc != nil {
 		scopeIDs = map[string]*idSight{
 			"fault": h.allowedIDsFor(ctx, sc, "fault"), "ticket": h.allowedIDsFor(ctx, sc, "ticket"),
 			"maintenance": h.allowedIDsFor(ctx, sc, "maintenance_task"), "task": h.allowedIDsFor(ctx, sc, "task"),
@@ -516,6 +517,11 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Anlagen im Bau, die die Person nicht sehen darf, fehlen samt Unteranlagen (Gäste: leere Person)
+	infraLock, infraArgs := sightLockExpr(sc, "tree.id", 0)
+	if infraLock != "" {
+		infraLock = " WHERE " + infraLock
+	}
 	infraRows, err := h.db.Query(ctx, `
 		WITH RECURSIVE tree AS (
 			SELECT id, name::text AS path
@@ -525,7 +531,7 @@ func (h *Handler) GlobalDashboardData(w http.ResponseWriter, r *http.Request) {
 			FROM infrastructure i JOIN tree ON i.parent_id = tree.id
 			WHERE i.active = true
 		)
-		SELECT id::text, path FROM tree ORDER BY path`)
+		SELECT id::text, path FROM tree`+infraLock+` ORDER BY path`, infraArgs...)
 	if err != nil {
 		http.Error(w, "Infrastruktur konnte nicht geladen werden", http.StatusInternalServerError)
 		return
