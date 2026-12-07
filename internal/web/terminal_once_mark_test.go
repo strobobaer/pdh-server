@@ -39,19 +39,40 @@ func onceMarkGaps(name, src string) ([]string, error) {
 		s, ok := c.Fun.(*ast.SelectorExpr)
 		return ok && (s.Sel.Name == "setupStore" || s.Sel.Name == "downtimeStore")
 	}
-	vars := map[string]bool{} // Namen, denen ein Speicher zugewiesen wird
-	ast.Inspect(f, func(n ast.Node) bool {
-		if a, ok := n.(*ast.AssignStmt); ok {
-			for i, rhs := range a.Rhs {
-				if isStore(rhs) && i < len(a.Lhs) {
-					if id, ok := a.Lhs[i].(*ast.Ident); ok {
-						vars[id.Name] = true
+	// Namen, denen ein Speicher zugewiesen wird – auch über andere Namen (alias := st, var zwei = alias); wiederholt, bis
+	// nichts mehr dazukommt
+	vars := map[string]bool{}
+	storeOrAlias := func(e ast.Expr) bool {
+		if id, ok := e.(*ast.Ident); ok {
+			return vars[id.Name]
+		}
+		return isStore(e)
+	}
+	for grown := true; grown; {
+		grown = false
+		add := func(lhs ast.Expr, rhs ast.Expr) {
+			if id, ok := lhs.(*ast.Ident); ok && id.Name != "_" && !vars[id.Name] && storeOrAlias(rhs) {
+				vars[id.Name], grown = true, true
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch a := n.(type) {
+			case *ast.AssignStmt:
+				for i, rhs := range a.Rhs {
+					if i < len(a.Lhs) {
+						add(a.Lhs[i], rhs)
+					}
+				}
+			case *ast.ValueSpec:
+				for i, rhs := range a.Values {
+					if i < len(a.Names) {
+						add(a.Names[i], rhs)
 					}
 				}
 			}
-		}
-		return true
-	})
+			return true
+		})
+	}
 	isMark := func(s ast.Stmt) bool {
 		es, ok := s.(*ast.ExprStmt)
 		if !ok {
@@ -148,7 +169,8 @@ func TestTerminalOnceWritingMark(t *testing.T) {
 	}
 }
 
-// Der Wächter greift: ein neuer Weg ohne Marke, mit Speicher nach der Marke oder mit einem Formularwert im Aufruf ist rot.
+// Der Wächter greift: ein neuer Weg ohne Marke, mit Speicher nach der Marke, mit einem Formularwert im Aufruf oder über
+// einen anderen Namen für den Speicher (alias := st, var zwei = alias) ist rot.
 func TestTerminalOnceWritingMarkCatches(t *testing.T) {
 	src := `package web
 func (h *Handler) neuOhneMarke(ctx context.Context) {
@@ -169,6 +191,15 @@ func (h *Handler) richtig(ctx context.Context) {
 	st := h.setupStore()
 	terminalOnceWriting(ctx)
 	_ = st.Finish(ctx, "a", "b", "c")
+}
+func (h *Handler) aliasOhneMarke(ctx context.Context) {
+	st := h.setupStore()
+	alias := st
+	var zwei = alias
+	_ = alias.Finish(ctx, "a", "b", "c")
+	terminalOnceWriting(ctx)
+	_, _ = zwei.Create(ctx, nil, "u")
+	_ = zwei.Delete(ctx, "x")
 }`
 	gaps, err := onceMarkGaps("probe.go", src)
 	if err != nil {
@@ -179,6 +210,8 @@ func (h *Handler) richtig(ctx context.Context) {
 		"probe.go:9 Start: Speicher erst nach der Marke aufgelöst",
 		"probe.go:9 Start: Argument wird erst nach der Marke berechnet",
 		"probe.go:14 Finish: Argument wird erst nach der Marke berechnet",
+		"probe.go:25 Finish: keine Marke terminalOnceWriting unmittelbar davor",
+		"probe.go:28 Delete: keine Marke terminalOnceWriting unmittelbar davor",
 	}
 	if strings.Join(gaps, "\n") != strings.Join(want, "\n") {
 		t.Errorf("Befunde:\n%s\nerwartet:\n%s", strings.Join(gaps, "\n"), strings.Join(want, "\n"))

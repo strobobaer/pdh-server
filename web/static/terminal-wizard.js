@@ -20,6 +20,7 @@
   var T_EARLIER = 'Schon gespeichert – vielleicht mit einer früheren Eingabe. Bitte in der Liste nachsehen.';
   var T_FORMAT = 'Dieses Bildformat kann das Terminal nicht verarbeiten.';
   var T_PHOTO_BIG = 'Dieses Foto ist zu groß.';
+  var T_PHOTO_FULL = function (max) { return 'Höchstens ' + max + ' Fotos – die übrigen sind nicht übernommen.'; };
   // Fotos, die nicht verkleinert werden können, gehen nur unverändert, wenn der Server sie annimmt (attachments.Upload:
   // .jpg .png .gif .webp) und sie die Grenze je Foto einhalten (recordPhotoMaxSize, TestTerminalWizardPhotoLimits)
   var PHOTO_TYPES = { 'image/jpeg': 1, 'image/png': 1, 'image/gif': 1, 'image/webp': 1 };
@@ -337,40 +338,17 @@
         file.addEventListener('change', function () {
           // was nicht verarbeitet werden kann, fällt mit Hinweis weg (nie still): Dateien mit einem Typ, der kein Bild ist, gleich;
           // Bilder und Dateien ohne Typ gehen der Reihe nach durch shrink, bis die freien Plätze mit angenommenen Fotos belegt
-          // sind (ein abgelehntes Bild nimmt keinem guten den Platz)
+          // sind (ein abgelehntes Bild nimmt keinem guten den Platz). Mehrere Auswahlen kommen in eine Warteschlange und
+          // werden in ihrer Reihenfolge abgearbeitet; die freien Plätze zählen erst beim Start einer Auswahl.
           var all = Array.prototype.slice.call(file.files || [], 0).filter(function (f) { return !!f; });
-          var notImg = function (f) { var t = String(f.type || ''); return t !== '' && t.indexOf('image/') !== 0; };
-          var picked = all.filter(function (f) { return !notImg(f); });
-          var free = Math.max(0, max - s.photos.length);
           file.value = '';
           if (!all.length) return;
           s.touched = true;
-          s.photoNote = all.some(notImg) ? T_FORMAT : '';
-          if (!picked.length || !free) { ui.note(s.photoNote); return; }
           // bis die Bilder verkleinert sind: Weiter gesperrt, Hinweis – gesendet wird nur, was Vorschau und „Prüfen“ zeigen
           s.shrinking++;
           ui.note(T_PREP);
           syncButtons();
-          var ok = [];
-          var ready = function () {
-            s.shrinking--;
-            // jedes angenommene Foto bekommt eine eigene Kennung (Fingerabdruck beim Senden: getauschtes Foto = geänderte Eingabe)
-            ok.forEach(function (b) { try { b.twId = ++photoSeq; } catch (e) { /* ohne Kennung zählt Größe und Art */ } });
-            s.photos = s.photos.concat(ok).slice(0, max);
-            if (s.done) return;
-            if (s.step === step && !s.sending) { render(); return; }
-            if (!s.shrinking && el.note.textContent === T_PREP) ui.note(s.photoNote);
-            syncButtons();
-          };
-          var each = function (i) {
-            if (i >= picked.length || ok.length >= free) return Promise.resolve();
-            return shrink(picked[i]).then(function (x) {
-              if (x && x.blob) ok.push(x.blob);
-              else if (x && !s.photoNote) s.photoNote = x.why;
-              return each(i + 1);
-            });
-          };
-          each(0).then(ready, ready);
+          photoQueue = photoQueue.then(function () { return takePhotos(all, max, step); }).then(null, function () { /* weiter mit der nächsten */ });
         });
         el.body.appendChild(file);
         if (s.photos.length) {
@@ -426,6 +404,36 @@
       }).then(null, function () { return original(f); });
     };
     var photoSeq = 0; // Zähler der angenommenen Fotos (Kennung je Foto, twId)
+    var photoQueue = Promise.resolve(); // Fotoauswahlen nacheinander, in der Reihenfolge der Auswahl
+    // takePhotos: eine Auswahl abarbeiten (s.shrinking ist schon erhöht und wird hier gesenkt); Hinweise in s.photoNote
+    var takePhotos = function (all, max, step) {
+      var notImg = function (f) { var t = String(f.type || ''); return t !== '' && t.indexOf('image/') !== 0; };
+      var picked = all.filter(function (f) { return !notImg(f); });
+      var free = Math.max(0, max - s.photos.length);
+      var ok = [], over = false;
+      s.photoNote = all.some(notImg) ? T_FORMAT : '';
+      var ready = function () {
+        s.shrinking--;
+        // jedes angenommene Foto bekommt eine eigene Kennung (Fingerabdruck beim Senden: getauschtes Foto = geänderte Eingabe)
+        ok.forEach(function (b) { try { b.twId = ++photoSeq; } catch (e) { /* ohne Kennung zählt Größe und Art */ } });
+        s.photos = s.photos.concat(ok).slice(0, max);
+        if (over && !s.photoNote) s.photoNote = T_PHOTO_FULL(max);
+        if (s.done) return;
+        if (s.step === step && !s.sending) { render(); return; }
+        if (!s.shrinking && el.note.textContent === T_PREP) ui.note(s.photoNote);
+        syncButtons();
+      };
+      var each = function (i) {
+        if (i >= picked.length) return Promise.resolve();
+        if (ok.length >= free) { over = true; return Promise.resolve(); } // voll: der Rest wird nicht übernommen (Hinweis)
+        return shrink(picked[i]).then(function (x) {
+          if (x && x.blob) ok.push(x.blob);
+          else if (x && !s.photoNote) s.photoNote = x.why;
+          return each(i + 1);
+        });
+      };
+      return each(0).then(ready, ready);
+    };
     var freePhoto = function (ph) {
       if (ph && ph.twUrl && win.URL && win.URL.revokeObjectURL) { try { win.URL.revokeObjectURL(ph.twUrl); } catch (e) { /* schon frei */ } }
       if (ph) ph.twUrl = '';

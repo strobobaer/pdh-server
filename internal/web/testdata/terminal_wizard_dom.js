@@ -95,6 +95,8 @@ function load(opts) {
   }
   // Uhr der Attrappe (Zeitstempel der letzten Berührung im Skript)
   win.Date = { now: () => p.now };
+  // storage: gemeinsamer Browser-Speicher über mehrere Seitenaufrufe (erneuter Einstieg nach der Rückkehr)
+  if (opts.storage) { win.sessionStorage = opts.storage; win.localStorage = opts.storage; }
   if (opts.before) opts.before(document, root);
   p.api = TW.start(document, win);
   // idle: dazu der echte Leerlauf-Block aus terminal.js (Rückkehr zur Startseite), mit Ereignissen über dieselbe Attrappe
@@ -1613,7 +1615,10 @@ const cases = {
   },
 
   'H1 Rückkehr: Berührung bei Minute 9 → zurück bei Minute 19, Eingaben und Name verworfen': async () => {
-    const p = load({ idle: true });
+    // Browser-Speicher, der über die Rückkehr hinweg bleibt (wie im echten Browser)
+    const mem = {};
+    const storage = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+    const p = load({ idle: true, storage });
     await toPruefen(p);
     const inp = p.one('.tw-field input'); inp.value = 'AB'; inp.fire('input');
     p.post = async () => { throw new Error('offline'); };
@@ -1630,10 +1635,18 @@ const cases = {
     await p.advance(t0 + 1139999 - p.now);
     eq('kurz vor Minute 19: nicht zurück', p.replaced.length, 0);
     await p.advance(1);
-    // zurück zur Startseite: die Seite wird verlassen – Eingaben und Kürzel gehen mit ihr (nichts wird gespeichert)
     eq('Minute 19: zurück', p.replaced.join(','), '/terminal');
     eq('pdh-idle', p.events.indexOf('pdh-idle') >= 0, true);
     eq('nichts gesendet außer dem einen Versuch', p.posts().length, 1);
+    // erneuter Einstieg (dieselbe Seite neu geladen, derselbe Browser-Speicher): nichts von vorher ist übrig
+    eq('nichts im Browser-Speicher', Object.keys(mem).join(','), '');
+    const q = load({ idle: true, storage });
+    eq('neu: Wo?', q.q(), 'Wo?');
+    eq('neu: keine Anlage', q.api.state.infra || '', '');
+    eq('neu: keine Kennung', q.api.state.once || '', '');
+    await toPruefen(q);
+    eq('neu: Kürzel-Feld leer', q.one('.tw-field input').value || '', '');
+    eq('neu: kein Kürzel', q.api.state.name || '', '');
   },
 
   'H1 Rückkehr: ohne Berührung genau 10 Minuten nach dem Absenden, nicht nach dem Zeitlimit': async () => {
@@ -1701,6 +1714,36 @@ const cases = {
     p.next().fire('click'); await tick(); await tick();
     const sent = p.posts()[0].o.body.parts.filter(x => x[0] === 'files');
     eq('das JPEG gesendet', sent.length === 3 && sent[2][1] === good, true);
+  },
+
+  'J1 Foto: zweite Auswahl, während die erste noch verarbeitet wird – nacheinander, nichts verloren': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    await p.advance(400);
+    // a hängt beim Lesen, bis der Test es freigibt; alles andere kann der Browser nicht lesen → unverändert (JPEG, klein)
+    let release;
+    const hang = new Promise((res, rej) => { release = () => rej(new Error('kein Bild')); });
+    p.win.createImageBitmap = f => (f.name === 'a.jpg' ? hang : Promise.reject(new Error('kein Bild')));
+    const file = n => ({ type: 'image/jpeg', name: n + '.jpg', size: 10 });
+    const a = file('a'), b = file('b'), c = file('c'), d = file('d');
+    const f1 = p.one('input[type="file"]'); f1.files = [a, b]; f1.fire('change'); await tick();
+    eq('erste Auswahl läuft', p.next().disabled, true);
+    const f2 = p.one('input[type="file"]'); f2.files = [c, d]; f2.fire('change');
+    for (let i = 0; i < 4; i++) await tick();
+    eq('zweite wartet auf die erste', p.all('.tw-photo').length, 0);
+    release();
+    for (let i = 0; i < 6; i++) await tick();
+    eq('höchstens drei Fotos', p.all('.tw-photo').length, 3);
+    eq('Hinweis: mehr als drei', p.note(), 'Höchstens 3 Fotos – die übrigen sind nicht übernommen.');
+    eq('Weiter frei', p.next().disabled, false);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    const sent = p.posts()[0].o.body.parts.filter(x => x[0] === 'files').map(x => x[1]);
+    eq('in Auswahlreihenfolge, nichts doppelt', sent.map(x => x.name).join(','), 'a.jpg,b.jpg,c.jpg');
+    eq('dieselben Fotos', sent[0] === a && sent[1] === b && sent[2] === c, true);
   },
 
   'H4 Foto: gegen ein gleich großes Foto getauscht zählt als geänderte Eingabe': async () => {
