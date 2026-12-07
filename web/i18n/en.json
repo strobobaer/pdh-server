@@ -2443,5 +2443,6 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Meanwhile reset by %s (%s).",
  "Inzwischen zurückgesetzt (%s).": "Meanwhile reset (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "The checklist has changed in the meantime – please reload.",
- "Punkt nicht gefunden": "Item not found"
+ "Punkt nicht gefunden": "Item not found",
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Reporting via this QR code is currently not available for this asset."
 }

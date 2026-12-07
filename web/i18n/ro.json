@@ -2443,5 +2443,6 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Între timp resetat de %s (%s).",
  "Inzwischen zurückgesetzt (%s).": "Între timp resetat (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Lista de verificare a fost modificată între timp – reîncărcați pagina.",
- "Punkt nicht gefunden": "Punctul nu a fost găsit"
+ "Punkt nicht gefunden": "Punctul nu a fost găsit",
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Raportarea prin acest cod QR nu este disponibilă momentan pentru această instalație."
 }

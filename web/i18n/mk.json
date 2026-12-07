@@ -2443,5 +2443,6 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Во меѓувреме поништено од %s (%s).",
  "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
- "Punkt nicht gefunden": "Точката не е пронајдена"
+ "Punkt nicht gefunden": "Точката не е пронајдена",
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Пријавувањето преку овој QR-код моментално не е достапно за оваа опрема."
 }

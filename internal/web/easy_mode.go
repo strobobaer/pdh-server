@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
@@ -70,6 +71,22 @@ func (h *Handler) easyAsset(ctx context.Context, id string) (name, path, typ str
 	return
 }
 
+// easyLocked: liegt die Anlage im Bau? Die Easy-Wege sind öffentlich, also gilt die leere Person
+// (alles im Bau gesperrt, bei einem Fehler im Zweifel jede Anlage).
+func (h *Handler) easyLocked(ctx context.Context, id string) bool {
+	return h.constructionSightFor(ctx, "", "").Locked(id)
+}
+
+// easyUnavailable: neutrale Hinweisseite für eine Anlage im Bau – ohne Namen, Pfad und Vorgänge.
+func (h *Handler) easyUnavailable(w http.ResponseWriter, r *http.Request) {
+	lang := h.requestLang(r)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(http.StatusForbidden)
+	_, _ = io.WriteString(w, `<!doctype html><html lang="`+lang+`"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PDH</title></head><body style="font-family:sans-serif;padding:2rem"><p>`+
+		html.EscapeString(tr(lang, "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar."))+`</p></body></html>`)
+}
+
 // EasyPage: GET /e/{id} – öffentliche Meldeseite einer Anlage.
 func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -84,6 +101,10 @@ func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, login, http.StatusFound)
 		return
 	}
+	if h.easyLocked(ctx, id) {
+		h.easyUnavailable(w, r)
+		return
+	}
 	name, path, typ := h.easyAsset(ctx, id)
 	if name == "" {
 		http.Error(w, "Zu diesem QR-Code gibt es keine Anlage (mehr).", http.StatusNotFound)
@@ -94,7 +115,7 @@ func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 	lang := h.requestLang(r)
 	d.Lang, d.Title, d.Page, d.Brand = lang, name, "easy", h.branding()
 	d.Look = h.appearance(r, d.Brand)
-	d.Recent = h.easyRecent(ctx, lang, h.infraSubtreeIDs(ctx, id))
+	d.Recent = h.easyRecent(ctx, lang, h.easyOpenIDs(ctx, h.infraSubtreeIDs(ctx, id)))
 	d.Texts = h.easyTextOptions(ctx, lang, h.easyTextsFor(ctx, id))
 	d.Setup = h.setupBarFor(ctx, lang, id, "/e/"+id+"/setup", "", test, r.URL.Query().Get("setup"))
 	d.Setup.Easy = true
@@ -110,6 +131,18 @@ func (h *Handler) EasyPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		componentLog("easy").Error().Err(err).Msg("seite")
 	}
+}
+
+// easyOpenIDs: die Anlagen ohne die im Bau.
+func (h *Handler) easyOpenIDs(ctx context.Context, ids []string) []string {
+	sight := h.constructionSightFor(ctx, "", "")
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if !sight.Locked(id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }
 
 // easyRecent: die letzten 5 Störungen/Tickets der Anlage (samt Unteranlagen) –
@@ -282,6 +315,10 @@ func (h *Handler) EasyReportWeb(w http.ResponseWriter, r *http.Request) {
 	// nur aus der eigenen Seite (Kopfzeile setzt das Skript) – einfache Hürde gegen Fremdformulare
 	if r.Header.Get("X-PDH-Easy") != "1" {
 		fail(http.StatusBadRequest, "bad request")
+		return
+	}
+	if h.easyLocked(ctx, id) { // Anlage im Bau: nicht melden (wie eine unbekannte Anlage)
+		fail(http.StatusNotFound, "not available")
 		return
 	}
 	var in easyReportIn

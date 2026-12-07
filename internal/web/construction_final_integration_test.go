@@ -472,6 +472,44 @@ func TestConstructionFinalLinksSuggest(t *testing.T) {
 	}
 }
 
+func TestConstructionFinalEasy(t *testing.T) {
+	e, h, _ := newFinalEnv(t)
+	mark := "FinalW8" + strings.ReplaceAll(e.sfx, "-", "")
+	ft := e.id(`INSERT INTO faults (title, description, severity, status, created_by, infrastructure_id) VALUES ($1, '', 'low', 'detected', $2::uuid, $3::uuid) RETURNING id::text`,
+		mark, e.creator, e.presse)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, ft)
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE id = $1::uuid`, ft)
+	})
+	ctx := context.Background()
+	call := func(method, path string, hdr map[string]string, fn http.HandlerFunc) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
+		for k, v := range hdr {
+			req.Header.Set(k, v)
+		}
+		rc := chi.NewRouteContext()
+		rc.URLParams.Add("id", e.presse)
+		req = req.WithContext(context.WithValue(req.Context(), chi.RouteCtxKey, rc))
+		rec := httptest.NewRecorder()
+		fn(rec, req)
+		return rec
+	}
+	rec := call(http.MethodGet, "/e/"+e.presse, nil, h.EasyPage)
+	if rec.Code != http.StatusForbidden || strings.Contains(rec.Body.String(), "Presse") || strings.Contains(rec.Body.String(), "Linie") {
+		t.Errorf("Anlage im Bau: neutrale Hinweisseite erwartet, bekam %d %q", rec.Code, rec.Body.String())
+	}
+	rec = call(http.MethodPost, "/e/"+e.presse+"/report", map[string]string{"X-PDH-Easy": "1", "Content-Type": "application/json"}, h.EasyReportWeb)
+	if !strings.Contains(rec.Body.String(), "not available") {
+		t.Errorf("Melden an eine Anlage im Bau muss abgelehnt werden: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, r := range h.easyRecent(ctx, "de", h.easyOpenIDs(ctx, h.infraSubtreeIDs(ctx, e.halle))) {
+		if strings.Contains(r.Title, mark) {
+			t.Errorf("letzte Meldungen zeigen eine Störung im Bau: %v", r)
+		}
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {

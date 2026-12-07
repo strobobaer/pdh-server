@@ -2443,5 +2443,6 @@
  "Inzwischen von %s zurückgesetzt (%s).": "Bu arada %s tarafından sıfırlandı (%s).",
  "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s).",
  "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
- "Punkt nicht gefunden": "Madde bulunamadı"
+ "Punkt nicht gefunden": "Madde bulunamadı",
+ "Für diese Anlage ist die Meldung über diesen QR-Code derzeit nicht verfügbar.": "Bu varlık için bu QR kodu üzerinden bildirim şu anda kullanılamıyor."
 }
