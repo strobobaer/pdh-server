@@ -1204,3 +1204,20 @@ func TestCfdInstallProgramBinary(t *testing.T) {
 		t.Error("Einheit für ein loses Programm")
 	}
 }
+
+// Prüfung Aufgabe 5, W1: wird die Ziel-.deb nach dem Laden verändert, startet keine Einheit.
+func TestCfdInstallRefusesChangedTargetFile(t *testing.T) {
+	s := newCfdSc(t)
+	j := s.start("2026.12.0", false)
+	if err := os.WriteFile(j.File.Path, []byte("verändert"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.a.cfdStep(t.Context())
+	j, _ = s.a.cfdSnapshot()
+	if j.Outcome != cfdOutFailed || len(s.units()) != 0 {
+		t.Fatalf("%+v", j)
+	}
+	if _, st := s.a.cfdSnapshot(); len(st.Failed) != 0 {
+		t.Errorf("Failed %+v", st.Failed)
+	}
+}
