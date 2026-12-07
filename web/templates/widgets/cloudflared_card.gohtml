@@ -16,10 +16,12 @@
   <style>
     .cfd-card{margin-top:var(--sp-3)}
     .cfd-card .cfd-state{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-size:var(--fs-md);font-weight:600;overflow-wrap:anywhere}
-    .cfd-card .cfd-s-ok{background:var(--ok-soft);color:var(--ok)}
-    .cfd-card .cfd-s-warn{background:var(--warn-soft);color:var(--warn)}
-    .cfd-card .cfd-s-err{background:var(--err-soft);color:var(--err)}
-    .cfd-card .cfd-s-info{background:var(--info-soft);color:var(--info)}
+    .cfd-card .cfd-state{color:var(--text)}
+    .cfd-card .cfd-state i{flex:none;margin-top:2px}
+    .cfd-card .cfd-s-ok{background:var(--ok-soft)}.cfd-card .cfd-s-ok i{color:var(--ok)}
+    .cfd-card .cfd-s-warn{background:var(--warn-soft)}.cfd-card .cfd-s-warn i{color:var(--warn)}
+    .cfd-card .cfd-s-err{background:var(--err-soft)}.cfd-card .cfd-s-err i{color:var(--err)}
+    .cfd-card .cfd-s-info{background:var(--info-soft)}.cfd-card .cfd-s-info i{color:var(--info)}
     .cfd-card dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--sp-2) var(--sp-3);font-size:var(--fs-sm);margin:0}
     .cfd-card dt{color:var(--muted)}
     .cfd-card dd{margin:0;min-width:0;overflow-wrap:anywhere}
