@@ -18,6 +18,7 @@ import (
 
 const (
 	cfdCheckMin     = 60 * time.Second // frühestens so lange nach der letzten GitHub-Abfrage wieder fragen
+	cfdCheckRetry   = 15 * time.Second // nach einem Fehler
 	cfdStatCacheTTL = 5 * time.Second  // Erkennung und Tunnel-Stand (außer während eines Auftrags)
 	cfdJustChecked  = "Gerade erst geprüft"
 	cfdByMax        = 64
@@ -244,11 +245,19 @@ func (a *updateAgent) cfdCheck(ctx context.Context) (note string, err error) {
 	defer a.cfd.checkMu.Unlock()
 	now := a.now()
 	if !a.cfd.checkAt.IsZero() && now.Sub(a.cfd.checkAt) >= 0 && now.Sub(a.cfd.checkAt) < cfdCheckMin {
+		if _, st := a.cfdSnapshot(); st.CheckErr != "" { // der Hinweis verschleiert keinen Fehler
+			return cfdJustChecked + " – die letzte Abfrage ist fehlgeschlagen", nil
+		}
 		return cfdJustChecked, nil
 	}
 	a.cfd.checkAt = now
 	rels, err := a.cfdFetchReleases(ctx)
 	if err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) { // vom Client abgebrochen: kein Fehler im Stand, keine Sperre
+			a.cfd.checkAt = time.Time{}
+			return "", err
+		}
+		a.cfd.checkAt = now.Add(-(cfdCheckMin - cfdCheckRetry)) // nach einem Fehler früher neu fragen
 		msg := err.Error()
 		a.cfdStateUpdate(func(s *cfdState) { s.CheckErr = msg })
 		return "", err

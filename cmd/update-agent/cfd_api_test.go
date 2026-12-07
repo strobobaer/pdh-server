@@ -175,8 +175,8 @@ func TestCfdAPIStatusShortRunsNoCommands(t *testing.T) {
 	})
 	reset()
 	code, m := c.do("GET", "/v1/cloudflared/status?kurz=1", "")
-	if code != 200 || len(c.f.calls) != 0 || m["broken"] != false || m["console_cmd"] != "sudo dpkg -i /x" {
-		t.Fatalf("ok: %d %v %+v", code, c.f.calls, m)
+	if code != 200 || len(c.callList()) != 0 || m["broken"] != false || m["console_cmd"] != "sudo dpkg -i /x" {
+		t.Fatalf("ok: %d %v %+v", code, c.callList(), m)
 	}
 	if _, has := m["installed"]; has && m["installed"] != "" {
 		t.Errorf("kurz liefert die Erkennung: %+v", m)
@@ -188,7 +188,7 @@ func TestCfdAPIStatusShortRunsNoCommands(t *testing.T) {
 	if m["broken"] != true {
 		t.Fatalf("keine Verbindung: %+v", m)
 	}
-	for _, call := range c.f.calls {
+	for _, call := range c.callList() {
 		if !strings.HasPrefix(call, "systemctl show") {
 			t.Errorf("Befehl im Wächter: %s", call)
 		}
@@ -343,7 +343,7 @@ func TestCfdAPICheck(t *testing.T) {
 	calls := c.gh.listCalls
 	c.gh.mu.Unlock()
 	code, m = c.do("POST", "/v1/cloudflared/check", "")
-	if code != 200 || m["hint"] != cfdJustChecked || m["check_err"] != errCfdGitHub.Error() {
+	if code != 200 || !strings.HasPrefix(m["hint"].(string), cfdJustChecked) || m["check_err"] != errCfdGitHub.Error() {
 		t.Fatalf("nach 10 s: %d %+v", code, m)
 	}
 	if c.gh.listCalls != calls {
@@ -638,4 +638,48 @@ func TestCfdAPIAbortReason(t *testing.T) {
 	if code != 400 || m["reason"] != "zu_spaet" || m["error"] != cfdAbortLate {
 		t.Fatalf("zu spät: %d %+v", code, m)
 	}
+}
+
+// Korrektur 1, K-b: nach einem Fehler ist schon nach 15 s eine neue Abfrage erlaubt, ein abgebrochener Abruf
+// sperrt gar nicht und hinterlässt keinen Fehler; der Hinweis verschleiert einen Fehler nicht.
+func TestCfdAPICheckRetryAfterFailure(t *testing.T) {
+	c := newCfdAPI(t)
+	listCalls := func() int { c.gh.mu.Lock(); defer c.gh.mu.Unlock(); return c.gh.listCalls }
+	c.gh.mu.Lock()
+	c.gh.listStatus = 503
+	c.gh.mu.Unlock()
+	c.do("POST", "/v1/cloudflared/check", "")
+	c.clk.add(10 * time.Second)
+	n := listCalls()
+	_, m := c.do("POST", "/v1/cloudflared/check", "")
+	if listCalls() != n || !strings.Contains(m["hint"].(string), cfdJustChecked) || !strings.Contains(m["hint"].(string), "fehlgeschlagen") {
+		t.Fatalf("nach 10 s: %d Abfragen, %+v", listCalls()-n, m["hint"])
+	}
+	c.clk.add(6 * time.Second) // 16 s nach dem Fehler
+	c.do("POST", "/v1/cloudflared/check", "")
+	if listCalls() != n+1 {
+		t.Fatalf("nach 16 s nicht neu gefragt: %d", listCalls()-n)
+	}
+
+	// vom Client abgebrochen: kein Fehler im Stand, keine Sperre
+	d := newCfdAPI(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := d.a.cfdCheck(ctx); err == nil {
+		t.Fatal("abgebrochener Abruf ohne Fehler")
+	}
+	if _, st := d.a.cfdSnapshot(); st.CheckErr != "" {
+		t.Errorf("check_err nach Abbruch: %q", st.CheckErr)
+	}
+	code, m := d.do("POST", "/v1/cloudflared/check", "")
+	if code != 200 || m["hint"] != nil || len(m["releases"].([]any)) != 2 {
+		t.Fatalf("nach Abbruch: %d %+v", code, m)
+	}
+}
+
+// callList: Kopie der Aufrufe der Attrappe, unter deren Sperre gelesen (Korrektur 1, K-d).
+func (c *cfdAPI) callList() []string {
+	c.f.mu.Lock()
+	defer c.f.mu.Unlock()
+	return append([]string(nil), c.f.calls...)
 }
