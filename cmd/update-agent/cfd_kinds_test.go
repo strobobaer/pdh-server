@@ -47,10 +47,6 @@ func (s *cfdSc) afterUpdate() {
 	if j := s.run(30, 6*time.Second); j.Outcome != cfdOutOK {
 		s.t.Fatalf("Update: %+v", j)
 	}
-	// die Attrappe wertet den Text des Skripts als „apt-mark hold“ – nach dem Update ist nichts festgehalten
-	s.f.mu.Lock()
-	s.f.status = "install ok installed"
-	s.f.mu.Unlock()
 }
 
 func TestCfdBinaryTimerRefused(t *testing.T) {

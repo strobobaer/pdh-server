@@ -65,10 +65,6 @@ func (f *cfdFake) unit(_ context.Context, c unitCall) ([]byte, error) {
 	f.mu.Lock()
 	n := len(c.Argv)
 	switch {
-	case strings.Contains(key, "apt-mark hold"):
-		f.status = "hold ok installed"
-	case strings.Contains(key, "apt-mark unhold"):
-		f.status = "install ok installed"
 	case n >= 7 && c.Argv[0] == "/bin/sh": // Skript: Datei, Parameter 2 (= 1: Festhalten vorher lösen), Parameter 3 (= 1: danach festhalten)
 		if c.Argv[n-2] == "1" {
 			f.status = "install ok installed"
@@ -76,6 +72,10 @@ func (f *cfdFake) unit(_ context.Context, c unitCall) ([]byte, error) {
 		if c.Argv[n-1] == "1" {
 			f.status = "hold ok installed"
 		}
+	case strings.Contains(key, "apt-mark hold"):
+		f.status = "hold ok installed"
+	case strings.Contains(key, "apt-mark unhold"):
+		f.status = "install ok installed"
 	}
 	f.mu.Unlock()
 	return f.answer(key)
