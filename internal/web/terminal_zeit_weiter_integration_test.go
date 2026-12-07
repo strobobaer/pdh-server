@@ -819,3 +819,59 @@ func TestTerminalWarteTasteUnchanged(t *testing.T) {
 		t.Errorf("zweimal: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }
+
+// zeitAskDialog: nur das Fenster „Macht jemand weiter?“ aus der Seite (der Rest der Seite nennt Personen ohnehin).
+func zeitAskDialog(body string) string {
+	i := strings.Index(body, `id="z-weiter"`)
+	if i < 0 {
+		return ""
+	}
+	rest := body[i:]
+	if j := strings.Index(rest, `name="antwort" value="niemand"`); j >= 0 {
+		return rest[:j]
+	}
+	return rest
+}
+
+// F12: Hält jemand ohne Recht am Vorgang die Karte vor, zeigt das Fenster weder die gehende Person noch Titel und Pfad
+// des Vorgangs und keine Übernehmen-Taste – nur eine neutrale Zeile. Die gehende Person selbst sieht alles.
+func TestTerminalWeiterCardWithoutRightNeutral(t *testing.T) {
+	z := newWeiterEnv(t)
+	a := z.gehtVomVorgang(z.anna, attGehen)
+	noRight := z.e.user("vgohne", "keinerolle"+z.e.sfx, false)
+	t.Cleanup(func() {
+		z.e.pool.Exec(context.Background(), `DELETE FROM work_sessions WHERE user_id = $1::uuid`, noRight)
+	})
+	z.pdhEnv.card(noRight)
+	dlg := zeitAskDialog(z.req("GET", "/terminal/zeit", nil, z.devCookie, nil).Body.String())
+	if dlg == "" {
+		t.Fatal("kein Fenster")
+	}
+	bad := []string{"VG-Störung", "Anna VGTest", `name="sel"`, "übernimmt", "Wer macht weiter?"}
+	if a.Items[0].Path != "" {
+		bad = append(bad, a.Items[0].Path)
+	}
+	for _, s := range bad {
+		if strings.Contains(dlg, s) {
+			t.Errorf("Fenster für eine Karte ohne Recht zeigt %q", s)
+		}
+	}
+	if !strings.Contains(dlg, "für diese Karte nicht sichtbar") {
+		t.Errorf("neutrale Zeile fehlt: %s", dlg)
+	}
+	// Übernehmen ohne Recht bleibt abgelehnt, die Nachfrage bleibt
+	if rec := z.weiter(url.Values{"jti": {a.Jti}, "antwort": {"uebernehmen"}, "sel": {"fault:" + z.fault}}); rec.Code != http.StatusForbidden {
+		t.Errorf("übernehmen ohne Recht: %d", rec.Code)
+	}
+	if _, ok := z.ask(); !ok {
+		t.Fatal("Nachfrage verloren")
+	}
+	// die gehende Person selbst (Karte vorgehalten) sieht alles
+	z.pdhEnv.card(z.anna)
+	dlg = zeitAskDialog(z.req("GET", "/terminal/zeit", nil, z.devCookie, nil).Body.String())
+	for _, s := range []string{"VG-Störung", "Anna VGTest"} {
+		if !strings.Contains(dlg, s) {
+			t.Errorf("gehende Person sieht %q nicht", s)
+		}
+	}
+}

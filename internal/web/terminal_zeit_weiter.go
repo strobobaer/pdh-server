@@ -104,7 +104,8 @@ type zeitAskRow struct {
 // Person; CardName = Name der angemeldeten Karte (das Skript lädt die Seite bei einem anderen Namen neu).
 type zeitAskView struct {
 	Jti, FromName, Kind string
-	Items               []zeitAskItem
+	Items               []zeitAskItem // nur die Vorgänge, die die Person an der Karte sehen darf
+	Hidden              int           // F12: Vorgänge, die sie nicht sehen darf (neutrale Zeile, ohne Übernehmen)
 	Until               int64
 	Taker               *terminalPerson
 	Pick                []terminalPerson
@@ -114,6 +115,14 @@ type zeitAskView struct {
 
 // Waits: setzt „Nein“ den Vorgang auf „wartet“?
 func (a zeitAskView) Waits() bool { return zeitAskWaits(a.Kind) }
+
+// HiddenText: die neutrale Zeile für Vorgänge, die die Person an der Karte nicht sehen darf.
+func (a zeitAskView) HiddenText() string {
+	if a.Hidden == 1 {
+		return "Ein Vorgang – für diese Karte nicht sichtbar."
+	}
+	return fmt.Sprintf("%d Vorgänge – für diese Karte nicht sichtbar.", a.Hidden)
+}
 
 // What: „Gehen“ bzw. „Pause“.
 func (a zeitAskView) What() string { return zeitAskWhat(a.Kind) }
@@ -514,16 +523,31 @@ func (h *Handler) zeitAskOpen(ctx context.Context, termUID string) ([]zeitAskRow
 
 // zeitAskFill: das Fenster „Macht jemand weiter?“ – nur in der Gerätesitzung; bei mehreren offenen Nachfragen
 // (zwei Personen gingen nacheinander) zuerst die älteste, nach deren Antwort die nächste.
-func (h *Handler) zeitAskFill(ctx context.Context, c *zeitCtx, v *terminalZeitPage, people []terminalPerson) error {
+//
+// F12: Name der gehenden Person, Titel und Pfad nur, wenn die Person an der Karte den Vorgang sehen darf (ohne Karte im
+// Modus „ohne Karte“: die Rolle des Terminals, wie die Vorgangsliste); sonst eine neutrale Zeile ohne Übernehmen. Die
+// gehende Person selbst sieht alles.
+func (h *Handler) zeitAskFill(r *http.Request, c *zeitCtx, v *terminalZeitPage, people []terminalPerson) error {
 	if !c.Device {
 		return nil
 	}
-	open, err := h.zeitAskOpen(ctx, c.Act.TermUID)
+	open, err := h.zeitAskOpen(r.Context(), c.Act.TermUID)
 	if err != nil || len(open) == 0 {
 		return err
 	}
 	a := open[0].Ask
-	av := &zeitAskView{Jti: a.Jti, FromName: a.FromName, Kind: a.Kind, Items: a.Items, Until: a.Until.Unix()}
+	av := &zeitAskView{Jti: a.Jti, Kind: a.Kind, Until: a.Until.Unix()}
+	self := c.Act.Card != nil && c.Act.Card.ID == a.From
+	for _, it := range a.Items {
+		if self || h.zeitAskMaySee(r, c, it) {
+			av.Items = append(av.Items, it)
+		} else {
+			av.Hidden++
+		}
+	}
+	if len(av.Items) > 0 {
+		av.FromName = a.FromName
+	}
 	if c.Act.Card != nil {
 		av.CardName = strings.TrimSpace(c.Act.Card.FirstName + " " + c.Act.Card.LastName)
 		if c.Act.Card.ID == a.From {
@@ -540,6 +564,23 @@ func (h *Handler) zeitAskFill(ctx context.Context, c *zeitCtx, v *terminalZeitPa
 	}
 	v.Ask = av
 	return nil
+}
+
+// zeitAskMaySee: darf die Person an der Karte (ohne Karte im Modus „ohne Karte“: die Rolle des Terminals) den Vorgang
+// sehen? Wie beim Übernehmen: Vorgang offen im Anlagenbaum des Terminals (vorgLoadOne), Recht über vorgCan – das
+// Ansichtsrecht der Art oder das Bearbeiten-Recht, das das Übernehmen verlangt (wer übernehmen darf, sieht den
+// Vorgang auch). Jeder Fehler heißt nein (verschließend).
+func (h *Handler) zeitAskMaySee(r *http.Request, c *zeitCtx, item zeitAskItem) bool {
+	k, ok := vorgKindOf(item.Type)
+	if !ok || h.db == nil {
+		return false
+	}
+	it, found, err := h.vorgLoadOne(r.Context(), c.Tree, item.Type, item.ID)
+	if err != nil {
+		componentLog("terminal").Warn().Err(err).Msg("nachfrage: vorgang lesen")
+		return false
+	}
+	return found && (h.vorgCan(r, c.Act, k.ViewPerm, it) || h.vorgCan(r, c.Act, k.EditPerm, it))
 }
 
 // actorID: wer handelt – die Kartenperson, sonst der Terminal-Benutzer (wie vorgCtx.actorID).
