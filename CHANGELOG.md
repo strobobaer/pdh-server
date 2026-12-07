@@ -24,7 +24,9 @@ im Kapitel „Versionen & Updates“ an.
 - Während der Sperre zeigen Fenstertitel und Druck nichts von der Seite darunter.
 - Springt der Bildschirmschoner an, trennt der HMI-Viewer die Verbindung zur Anlage; nach dem Entsperren verbindet er neu.
 - Ist das PDH beim Anspringen des Bildschirmschoners nicht erreichbar, sperrt er die Fenster trotzdem („PDH nicht erreichbar – gesperrt“) und versucht es weiter, bis der Server wieder antwortet.
-- Springt der Bildschirmschoner in mehreren Fenstern fast gleichzeitig an, gilt am Ende immer die Sperre – gleich, in welcher Reihenfolge die Antworten ankommen; eine spätere neue Anmeldung bleibt davon unberührt.
+- Springt der Bildschirmschoner in mehreren Fenstern fast gleichzeitig an, gilt am Ende immer die Sperre – gleich, in welcher Reihenfolge die Antworten ankommen; eine spätere neue Anmeldung bleibt davon unberührt, auch wenn beide Fenster gleichzeitig beim Server ankommen.
+- Nach dem Entsperren sperrt keine verspätete Anfrage eines anderen Fensters den Bildschirm wieder.
+- Ist die Datenbank kurz nicht erreichbar, bleibt ein gesperrtes Fenster gesperrt und behält seine Eingaben, statt sie zu verwerfen.
 - Erlaubt der Server für eine Anmeldung keinen Bildschirmschoner (mehr), bietet die Sperre ohne Server „Neu anmelden“ an und hört auf zu fragen; ein anderes Fenster kann weiter fragen.
 - Eine ältere, noch gültige Anmeldung entsperrt die Sperre ohne Server nur, wenn sie nach dem Sperrbeginn ausgestellt wurde – gemessen in der Zeit des Servers, auch bei verspäteter Antwort.
 - Der Bildschirmschoner zeigt nur freigegebene Folien der Abteilung seines Profils samt Unterabteilungen, außerhalb des Firmennetzes nur Folien ohne Daten.
