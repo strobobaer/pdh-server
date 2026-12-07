@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -145,4 +146,40 @@ new Function('RFB', 'document', 'window', 'location', 'fetch', 'PdhHmiMouse', co
   eq(conns.length, 2, 'zweites ende ohne start: keine weitere Verbindung');
   if (out.length) console.log(out.join('\n'));
 })();`)
+}
+
+// F8 (N10, C-D1): Fehlt am Terminal der Player (pdh-slides.js beim Rollentausch nicht geladen), lädt die Seite nach
+// einer Minute neu – im Schoner weckt bis dahin jede Berührung und jede Taste das Terminal wie sonst.
+func TestTerminalWithoutPlayerWakes(t *testing.T) {
+	src, err := os.ReadFile("../../web/static/terminal.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runNode(t, extractJSFuncs(t, src, "withoutPlayer")+`
+const out = [];
+const eq = (got, want, what) => { if (String(got) !== String(want)) out.push(what + ': ' + got + ' statt ' + want); };
+function env() {
+  const e = { timers: [], l: {}, replaced: null, reloaded: false };
+  e.win = { setTimeout: (f, ms) => { e.timers.push({ f, ms }); }, location: { reload: () => { e.reloaded = true; }, replace: u => { e.replaced = u; } } };
+  e.doc = { addEventListener: (t, f) => { (e.l[t] = e.l[t] || []).push(f); } };
+  e.fire = t => (e.l[t] || []).forEach(f => f({ type: t }));
+  return e;
+}
+let e = env();
+withoutPlayer(true, e.win, e.doc);
+e.fire('pointerup');
+eq(e.replaced, '/terminal/info', 'Schoner: Berührung weckt');
+e = env();
+withoutPlayer(true, e.win, e.doc);
+e.fire('keydown');
+eq(e.replaced, '/terminal/info', 'Schoner: Taste weckt');
+eq(e.timers.length === 1 && e.timers[0].ms, 60000, 'Schoner: neu laden nach einer Minute');
+e.timers[0].f();
+eq(e.reloaded, true, 'neu geladen');
+e = env();
+withoutPlayer(false, e.win, e.doc);
+e.fire('pointerup');
+eq(e.replaced, null, 'globales Terminal: Berührung bleibt');
+eq(e.timers.length, 1, 'globales Terminal: neu laden');
+if (out.length) console.log(out.join('\n'));`)
 }

@@ -7,6 +7,18 @@
   // Berührung außerhalb eines Vorgangs und jede Karte wecken das Terminal; kein Zwischenspeicher.
   var saver = mode === 'schoner' && body.dataset.saverSlides === '1' && !!document.getElementById('g-stage');
 
+  // Ohne Player (pdh-slides.js nicht geladen, z. B. Seitenaufruf genau beim Rollentausch): nach einer Minute neu
+  // laden. Im Schoner weckt bis dahin jede Berührung und jede Taste das Terminal wie sonst (Störungsinfo).
+  function withoutPlayer(isSaver, win, doc) {
+    win.setTimeout(function () { win.location.reload(); }, 60000);
+    if (!isSaver) {
+      return;
+    }
+    var wake = function () { win.location.replace('/terminal/info'); };
+    doc.addEventListener('pointerup', wake, true);
+    doc.addEventListener('keydown', wake, true);
+  }
+
   // Anmeldung ohne Kartenleser – reine Funktionen (keine DOM-/Netzzugriffe), unabhängig lesbar.
   // readerState: 'ok' | 'none' | 'error'; settings: {manual_login, password_button, idle}.
   // Rückgabe: 'card' (Leser ok: nur Karte) | 'card_pin' | 'password' | 'card_only' | 'none'.
@@ -820,7 +832,7 @@
     // Schoner: nur ein Vorgang öffnet seine Ansicht, jede andere Berührung weckt das Terminal.
     // Fehlt der Player (Seitenaufruf genau beim Rollentausch), nach einer Minute neu laden statt stehen zu bleiben.
     if (!window.pdhSlides || typeof window.pdhSlides.mount !== 'function') {
-      setTimeout(function () { location.reload(); }, 60000);
+      withoutPlayer(saver, window, document);
       return;
     }
     player = window.pdhSlides.mount(stage, {
