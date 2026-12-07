@@ -100,6 +100,9 @@
   // busy: eine Anfrage läuft (höchstens eine zugleich); locked: es wird gebucht oder abgebrochen,
   // die Seite nimmt nichts an; booking: „Buchen“ ist unterwegs (speichern, fragen, buchen)
   var busy = false, leaving = false, locked = false, booking = false, waiters = [], focusBack = null;
+  // Bildschirmschoner: nicht gespeicherte Zählungen, eine laufende Anfrage oder Buchung sperren statt abzumelden
+  // (die Zählfelder selbst tragen data-saver-ignore – nach dem Speichern weichen sie vom geladenen Stand ab)
+  (window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(function () { return busy || locked || booking || dirtyRows().length > 0; });
   // idle: wenn keine Anfrage mehr läuft und ihre Antwort übernommen ist (jede Funktion höchstens einmal)
   function idle(fn) { if (!busy) fn(); else if (waiters.indexOf(fn) < 0) waiters.push(fn); }
   function lock(on) {

@@ -120,6 +120,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Mit Karte</b> meldest du dich nur an erlaubten Stellen an (im Firmennetz bzw. in den Netzen, die der Administrator dafür freigegeben hat, und an gekoppelten Terminals). Von anderswo zeigt die Anmeldeseite statt des Kartenfeldes den Satz „Anmeldung mit Karte ist von hier nicht möglich – bitte mit Passwort anmelden.“ Kann das PDH seine Netz-Einstellungen gerade nicht lesen, geht keine Karte – auch nicht an gekoppelten Terminals: „Anmeldung mit Karte ist gerade gestört – bitte mit Passwort anmelden.“ Mit Passwort geht es dann wie gewohnt. Auch viele unbekannte Karten hintereinander von demselben Gerät führen zu einer Wartezeit. Eine Karte, die einem Systembenutzer (Wandbildschirm, Terminal) gehört, gilt nicht zum Anmelden – sie wird wie eine unbekannte Karte behandelt.</li>
       <li>Die Wartezeit trifft nur das Anmelden. Wer schon angemeldet ist, arbeitet weiter. Passwort vergessen? <b>Passwort vergessen?</b> unter dem Anmelden-Knopf schickt dir einen Link.</li>
     </ol></div>
+  <div class="hb-note"><i class="ti ti-moon"></i> <b>Bildschirmschoner:</b> {{if $.SaverMinutes}}Nach {{if eq $.SaverMinutes 1}}einer Minute{{else}}{{$.SaverMinutes}} Minuten{{end}} ohne Bedienung werden Sie abgemeldet{{else}}Ist der Bildschirmschoner eingeschaltet, werden Sie nach der eingestellten Zahl Minuten ohne Bedienung abgemeldet{{end}} – mit nicht gespeicherten Eingaben gesperrt; zurück nur mit Ihrer Anmeldung. Das gilt auch, wenn das PDH-Fenster im Hintergrund liegt und Sie in anderen Programmen arbeiten. Mehr unter <a href="#infobildschirm">Infobildschirm</a>.</div>
   <div class="hb-howto"><b><i class="ti ti-download"></i> So installierst du das PDH als App</b>
     <ol class="hb-steps">
       <li>Das PDH über seinen Namen mit <b>https://</b> öffnen (nicht über die Zahlenadresse – der Browser bietet die Installation nur mit gültigem Zertifikat an).</li>
@@ -1422,6 +1423,17 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li><b>Speichern</b>. Ungültige Zahlen lehnt PDH ab, gespeichert wird dann nichts. PDH hält jede Änderung mit Person und Zeit fest.</li>
     </ol>
     <p>Auf dem Server, an dem du speicherst, gilt die Einstellung beim nächsten Seitenaufruf; am anderen Server des Verbunds nach spätestens einer Minute. Nie erscheint der Schoner an Terminals und Systembenutzern, in einer Kurzsitzung, auf dem Leitstand und in Druckansichten.</p></div>
+  <div class="hb-note"><i class="ti ti-moon"></i> <b>Für alle:</b> {{if $.SaverMinutes}}Nach {{if eq $.SaverMinutes 1}}einer Minute{{else}}{{$.SaverMinutes}} Minuten{{end}} ohne Bedienung werden Sie abgemeldet{{else}}Ist der Bildschirmschoner eingeschaltet, werden Sie nach der eingestellten Zahl Minuten ohne Bedienung abgemeldet{{end}} – mit nicht gespeicherten Eingaben gesperrt; zurück nur mit Ihrer Anmeldung. Das gilt auch, wenn das PDH-Fenster im Hintergrund liegt und Sie in anderen Programmen arbeiten.</div>
+  {{template "hb-fig-saver"}}
+  <div class="hb-howto"><b><i class="ti ti-lock-open"></i> So geht's: Zurück an den Bildschirm</b>
+    <p>Als Bedienung zählt nur, was du im PDH tust: Maus bewegen, tippen, eine Taste, Mausrad, Bildlauf, eine Eingabe. Alle PDH-Fenster desselben Browsers zählen gemeinsam. Solange ein Video läuft, ein Fenster im Vollbild ist, du etwas ziehst oder das Druckfenster offen ist, erscheint der Schoner nicht.</p>
+    <ol class="hb-steps">
+      <li><b>Alles gespeichert:</b> Der Schoner meldet dich ab und zeigt die Folien. Tippe oder drücke eine Taste – du kommst zur Anmeldung. Die erste Taste löst dabei nichts aus.</li>
+      <li><b>Etwas nicht gespeichert</b> (ein geändertes Formular, ein offener Assistent, eine laufende Buchung oder ein Hochladen – in irgendeinem PDH-Fenster): Der Schoner sperrt. Tippe, dann erscheint „Gesperrt – dein Name“. Gib dein Passwort ein (oder halte deine Karte an, wo das erlaubt ist) und drücke <b>Entsperren</b>.</li>
+      <li>Alle PDH-Fenster sind wieder da, deine Eingaben stehen noch darin. Live-Anzeigen mancher Seiten laufen erst nach dem Neuladen weiter; die Statusleiste unten sagt das.</li>
+      <li>Jemand anderes will an den PC? <b>Als andere Person anmelden</b> und die Rückfrage bestätigen. Die nicht gespeicherten Eingaben werden dabei verworfen – in allen gesperrten Fenstern.</li>
+    </ol>
+    <p>Die Sperre hält höchstens so lange, wie die Firma eingestellt hat (Vorgabe 60 Minuten). Danach verwirft das Fenster die Eingaben, und du meldest dich neu an.</p></div>
   <div class="hb-howto"><b><i class="ti ti-device-desktop"></i> So geht's: Profil anlegen</b>
     <p>Ein Profil legt fest, welche Folien ein Bildschirm zeigt: die freigegebenen Folien seiner Abteilung. Das <b>Vorgabe-Profil</b> (nach dem Update heißt es „Allgemein“; in der Liste steht es mit dem Hinweis „Vorgabe“) gilt für alle Geräte ohne Profil. Es hat keine Abteilung und zeigt nur Folien ohne Daten (Bild, Text, Website); es lässt sich umbenennen, aber nicht löschen.</p>
     <ol class="hb-steps">

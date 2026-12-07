@@ -42,6 +42,7 @@ type HelpPageData struct {
 	SampleQR       template.HTML     // QR-Code fuer das Muster-Etikett
 	SampleURL      string
 	CalcFunctions  []formula.FuncInfo // Funktionen der Formeln (berechnete Werte) – direkt aus dem Rechenkern
+	SaverMinutes   int                // Wartezeit des Bildschirmschoners für den Leser in Minuten, 0 = bei ihm aus
 }
 
 // helpChapterIDs muss mit den section-IDs in help.gohtml uebereinstimmen
@@ -68,6 +69,9 @@ func (h *Handler) helpData(r *http.Request) HelpPageData {
 		FieldTypes:     fieldTypeOrder,
 		TypeLabels:     fieldTypeLabels,
 		CalcFunctions:  formula.Functions(),
+	}
+	if d.Saver.On && d.Saver.Idle > 0 {
+		d.SaverMinutes = (d.Saver.Idle + 59) / 60
 	}
 	d.Shots = map[string]string{}
 	for _, id := range helpChapterIDs {

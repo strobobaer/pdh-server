@@ -2,7 +2,7 @@
 {{define "content"}}
 {{/* Inventur, Zählliste (stock_stocktake.go, pdh-stocktake.js, 0.82.103): oben Scannen und Lagerort,
      darunter die Zeilen, unten Speichern, Buchen und Abbrechen. Geschlossen nur lesen. */}}
-<div class="mb st" id="st" data-id="{{.ID}}"{{if .View.Open}} data-open="1"{{end}}>
+<div class="mb st" id="st" data-id="{{.ID}}"{{if .View.Open}} data-open="1"{{end}} data-saver-ignore>
   <div class="mb-head">
     {{if not .NewFrame}}<h1><i class="ti ti-list-check" aria-hidden="true"></i> {{t "Inventur"}}</h1>{{end}}{{/* neuer Rahmen: Titel steht oben (ft-title) */}}
     <a class="btn btn-small" href="/inventory/stocktake"><i class="ti ti-arrow-left" aria-hidden="true"></i> {{t "Alle Inventuren"}}</a>

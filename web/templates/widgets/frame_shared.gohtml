@@ -216,6 +216,8 @@
       "Keine Ersatzteile verwendet" (t "Keine Ersatzteile verwendet")
       "Noch keine Ersatzteile reserviert" (t "Noch keine Ersatzteile reserviert")
       "Fehler beim Laden" (t "Fehler beim Laden")
+      "Bildschirmschoner" (t "Bildschirmschoner")
+      "Live-Anzeige nach Neuladen wieder aktiv" (t "Live-Anzeige nach Neuladen wieder aktiv")
     )}}</script>
 <script>
 window.PDH_BOOT = JSON.parse(document.getElementById('pdh-boot').textContent);
@@ -254,6 +256,7 @@ window.PDH_LOCALE = ({de:'de-DE', en:'en-GB', ro:'ro-RO', tr:'tr-TR', mk:'mk-MK'
 })();
 </script>
 <script src="{{vendorURL "htmx/htmx.min.js"}}"></script>
+{{/* Bildschirmschoner: im Kopf, damit die Hülle um EventSource auch Ströme der Seiten-Skripte erfasst */}}<script src="{{uiURL "pdh-saver.js"}}"></script>
 {{template "request-once-script"}}
 {{iconCSSLinks}}
 <link rel="stylesheet" href="{{uiURL "tokens.css"}}">

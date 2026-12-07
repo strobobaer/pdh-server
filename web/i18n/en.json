@@ -2436,5 +2436,7 @@
  "Zurück zur Anzeige": "Back to the display",
  "Nicht gespeicherte Eingaben von %s werden verworfen.": "Unsaved entries of %s will be discarded.",
  "Nicht gespeicherte Eingaben werden verworfen.": "Unsaved entries will be discarded.",
- "Zur Anmeldung": "Go to sign-in"
+ "Zur Anmeldung": "Go to sign-in",
+ "Live-Anzeige nach Neuladen wieder aktiv": "Live view active again after reloading",
+ "Dienste und Bereitschaft": "Duties and on-call"
 }

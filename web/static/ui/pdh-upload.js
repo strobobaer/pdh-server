@@ -1,14 +1,26 @@
+// Bildschirmschoner: Solange ein Hochladen läuft, sperrt der Schoner statt abzumelden.
+let pdhUploadsRunning = 0;
+(window.pdhDirtyChecks = window.pdhDirtyChecks || []).push(() => pdhUploadsRunning > 0);
+
 async function uploadFiles(input, refType, refId) {
   if(!input.files.length) return;
   const token = document.cookie.split(';').find(c=>c.trim().startsWith('pdh_token='))?.split('=')[1]||'';
   const fd = new FormData();
   for(const f of input.files) fd.append('files', f);
-  
-  const res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
-    method:'POST', headers:{'Authorization':'Bearer '+token}, body:fd
-  });
+
+  delete input.dataset.saverIgnore; // neue Wahl: zählt bis zum Erfolg als offene Eingabe
+  pdhUploadsRunning++;
+  let res;
+  try {
+    res = await fetch('/api/v1/attachments/'+refType+'/'+refId, {
+      method:'POST', headers:{'Authorization':'Bearer '+token}, body:fd
+    });
+  } finally {
+    pdhUploadsRunning--;
+  }
   const data = await res.json();
   if(data.data) {
+    input.dataset.saverIgnore = ''; // hochgeladen: für den Bildschirmschoner keine offene Eingabe mehr
     const container = document.getElementById('attachments-'+refId);
     if(container) {
       data.data.forEach(a => {

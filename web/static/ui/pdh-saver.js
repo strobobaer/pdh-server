@@ -1,0 +1,552 @@
+// Bildschirmschoner im Rahmen (Weg 1): Leerlauf zählen, alle PDH-Fenster desselben Browsers über den Kanal
+// BroadcastChannel('pdh-saver') abstimmen, beim Ablauf abmelden oder – mit nicht gespeicherter Arbeit – sperren.
+// Werte nur aus pdh-boot (saver: {on, idle, wake, lock}). Steht in beiden Rahmen im Kopf (ui-head, direkt nach
+// pdh-boot und htmx) vor allen übrigen Skripten, weil es die Hülle um EventSource anlegt (window.__pdhStreams) –
+// auch Seiten-Skripte mitten im Inhalt öffnen Ströme –, damit beim Anspringen alle Live-Verbindungen zugehen.
+// Beim Laden gibt es noch kein <body>: document.body erst beim Anspringen.
+// Nachrichten im Kanal: {t:'aktiv', id, at} | {t:'frage', id, q} | {t:'antwort', q, dirty} | {t:'start', gesperrt} |
+// {t:'ende', grund} | {t:'weg', id} (Fenster geschlossen). Nie ein Cookie, nie Anmeldedaten: Entsperren geschieht
+// allein in der Ebene (/schoner?ebene=1); von ihr kommen nur die drei Werte entsperrt, andere, verwerfen.
+(function () {
+  'use strict';
+
+  // Feld weicht vom geladenen Stand ab. Nicht gezählt: gesperrte Felder, Knöpfe, Suchfelder, Filter (Formular mit
+  // GET bzw. Feld mit hx-get) und alles mit data-saver-ignore. Auswahlfelder mit data-initial vergleichen damit.
+  function saverFieldDirty(el) {
+    if (!el || el.disabled) {
+      return false;
+    }
+    var type = String(el.type || '').toLowerCase();
+    if (/^(search|submit|button|reset|image)$/.test(type)) {
+      return false;
+    }
+    if ((el.dataset && el.dataset.saverIgnore !== undefined) || (el.closest && el.closest('[data-saver-ignore]'))) {
+      return false;
+    }
+    var attr = function (node, name) { return node && node.getAttribute ? node.getAttribute(name) : null; };
+    if (attr(el, 'hx-get') !== null) {
+      return false;
+    }
+    var form = el.form;
+    if (form) {
+      var hx = attr(form, 'hx-post') !== null || attr(form, 'hx-put') !== null || attr(form, 'hx-patch') !== null || attr(form, 'hx-delete') !== null;
+      var method = String(form.method || attr(form, 'method') || 'get').toLowerCase();
+      if (!hx && method === 'get') {
+        return false;
+      }
+    }
+    if (type === 'checkbox' || type === 'radio') {
+      return !!el.checked !== !!el.defaultChecked;
+    }
+    if (el.dataset && el.dataset.initial !== undefined) {
+      return String(el.value == null ? '' : el.value) !== String(el.dataset.initial);
+    }
+    if (type === 'hidden') {
+      return false;
+    }
+    if (el.options && /^select/.test(type)) {
+      var opts = el.options, preset = false, i;
+      for (i = 0; i < opts.length; i++) {
+        if (opts[i].defaultSelected) { preset = true; }
+      }
+      for (i = 0; i < opts.length; i++) {
+        if (preset ? !!opts[i].selected !== !!opts[i].defaultSelected : (opts[i].selected && (i > 0 || type === 'select-multiple'))) {
+          return true;
+        }
+      }
+      return false;
+    }
+    return String(el.value == null ? '' : el.value) !== String(el.defaultValue == null ? '' : el.defaultValue);
+  }
+
+  // Abmelden nur, wenn alle erwarteten Fenster „gespeichert“ melden; ein „nicht gespeichert“ sperrt sofort, eine
+  // fehlende Antwort nach 2 s auch (im Zweifel sperren). '' = noch warten.
+  function saverDecide(answers, waitedMs, expected) {
+    var list = answers || [];
+    for (var i = 0; i < list.length; i++) {
+      if (!list[i] || list[i].dirty !== false) { return 'sperren'; }
+    }
+    if (list.length >= expected) {
+      return 'abmelden';
+    }
+    return waitedMs >= 2000 ? 'sperren' : '';
+  }
+
+  // Die kleinste Kennung führt.
+  function saverLeader(ids, me) {
+    var list = ids || [];
+    for (var i = 0; i < list.length; i++) {
+      if (String(list[i]) < String(me)) { return false; }
+    }
+    return true;
+  }
+
+  window.pdhDirtyChecks = window.pdhDirtyChecks || [];
+  // Schreibende Anfragen von htmx (alles außer GET), die noch laufen, zählen als nicht gespeichert.
+  var writing = [];
+  document.addEventListener('htmx:beforeSend', function (ev) {
+    var d = ev.detail || {}, verb = d.requestConfig && d.requestConfig.verb;
+    if (d.xhr && verb && String(verb).toLowerCase() !== 'get') { writing.push(d.xhr); }
+  }, true);
+  window.pdhDirtyChecks.push(function () {
+    writing = writing.filter(function (x) { return x.readyState > 0 && x.readyState < 4; });
+    return writing.length > 0;
+  });
+  // Nicht gespeicherte Arbeit in diesem Fenster: Schritte im Menüband (pdh-edit.js), geänderte Formularfelder –
+  // auch in offenen Assistenten und Bearbeiten-Fenstern –, eigene Prüfungen der Seiten (pdhDirtyChecks).
+  // Jeder Fehler zählt als „ja“: eine Sperre schadet weniger als verlorene Eingaben.
+  window.pdhSaverDirty = function () {
+    try {
+      if (window.pdhEdit && typeof window.pdhEdit.dirty === 'function' && window.pdhEdit.dirty()) {
+        return true;
+      }
+      var fields = document.querySelectorAll('input, select, textarea');
+      for (var i = 0; i < fields.length; i++) {
+        if (saverFieldDirty(fields[i])) { return true; }
+      }
+      var checks = window.pdhDirtyChecks || [];
+      for (var j = 0; j < checks.length; j++) {
+        if (typeof checks[j] === 'function' && checks[j]()) { return true; }
+      }
+      return false;
+    } catch (e) {
+      return true;
+    }
+  };
+
+  var boot = window.PDH_BOOT || {};
+  var cfg = boot.saver || {};
+  var embedded = window.top !== window;
+  var LOGIN_KEY = 'pdh-saver-anmeldung';
+  var channel = null;
+  try { channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pdh-saver') : null; } catch (e) { channel = null; }
+  function send(msg) {
+    if (channel) {
+      try { channel.postMessage(msg); } catch (e) { /* Kanal zu */ }
+    }
+  }
+
+  // Neue Anmeldung in diesem Tab (login.gohtml merkt sich das Absenden): alle gesperrten Fenster verwerfen ihre
+  // Eingaben – auch wenn auf dieser Seite selbst kein Schoner läuft.
+  if (!embedded) {
+    try {
+      var sent = Number(window.sessionStorage.getItem(LOGIN_KEY));
+      if (sent) {
+        window.sessionStorage.removeItem(LOGIN_KEY);
+        if (Date.now() - sent < 120000) { send({ t: 'ende', grund: 'anmeldung' }); }
+      }
+    } catch (e) { /* kein sessionStorage */ }
+  }
+
+  var idleMs = Number(cfg.idle) * 1000;
+  if (cfg.on !== true || embedded || !(idleMs > 0)) {
+    window.pdhSaverActive = function () { return false; };
+    return;
+  }
+
+  // Hülle um EventSource: jede Live-Verbindung landet in window.__pdhStreams und geht beim Anspringen zu.
+  var streams = window.__pdhStreams = window.__pdhStreams || [];
+  var NativeES = window.EventSource;
+  if (typeof NativeES === 'function' && !NativeES.pdhWrapped) {
+    var Wrapped = function (url, opts) {
+      var es = new NativeES(url, opts);
+      for (var i = streams.length - 1; i >= 0; i--) {
+        if (streams[i].readyState === 2) { streams.splice(i, 1); }
+      }
+      streams.push(es);
+      return es;
+    };
+    Wrapped.prototype = NativeES.prototype;
+    Wrapped.CONNECTING = 0;
+    Wrapped.OPEN = 1;
+    Wrapped.CLOSED = 2;
+    Wrapped.pdhWrapped = true;
+    window.EventSource = Wrapped;
+  }
+
+  var T = function (s) { return typeof window.pdhT === 'function' ? window.pdhT(s) : s; };
+  var rnd = function () {
+    var a = new Uint32Array(2);
+    window.crypto.getRandomValues(a);
+    return a[0].toString(36) + a[1].toString(36);
+  };
+  var myId = rnd();
+  var lastActive = Date.now(), lastSent = 0, retryAt = 0, frageSeen = 0;
+  var peers = {};
+  var PEER_MS = 70000; // Fenster im Hintergrund melden sich gedrosselt höchstens einmal je Minute
+  var deciding = false, myQ = '', answers = [];
+  var active = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false;
+  var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
+
+  function livePeers(now) {
+    var ids = [];
+    for (var k in peers) {
+      if (Object.prototype.hasOwnProperty.call(peers, k)) {
+        if (now - peers[k] < PEER_MS) { ids.push(k); } else { delete peers[k]; }
+      }
+    }
+    return ids;
+  }
+
+  function beat(now) {
+    lastSent = now;
+    send({ t: 'aktiv', id: myId, at: lastActive });
+  }
+
+  function markActive() {
+    if (active) {
+      return;
+    }
+    var now = Date.now();
+    lastActive = now;
+    // höchstens alle 5 s – während ein Fenster gerade fragt, sofort (die Bedienung bricht den Start ab)
+    if (now - lastSent >= 5000 || now - frageSeen < 10000) { beat(now); }
+  }
+
+  // Video, Vollbild, Ziehen und Druck halten den Schoner auf wie eine Bedienung.
+  function busyHere() {
+    if (document.fullscreenElement || dragging || printing) {
+      return true;
+    }
+    var media = document.querySelectorAll('video, audio');
+    for (var i = 0; i < media.length; i++) {
+      if (!media[i].paused && !media[i].ended) { return true; }
+    }
+    return false;
+  }
+
+  // Bedienung im PDH: Zeiger über 10 px, Tippen, Taste, Mausrad, Bildlauf, Eingabe; Fokus in einem eingebetteten
+  // Dienst (das PDH sieht dort keine Eingaben).
+  var px = -1, py = -1;
+  var onInput = function () { markActive(); };
+  ['pointerdown', 'keydown', 'wheel', 'input'].forEach(function (t) {
+    window.addEventListener(t, onInput, { capture: true, passive: true });
+  });
+  document.addEventListener('scroll', onInput, { capture: true, passive: true });
+  window.addEventListener('pointermove', function (ev) {
+    if (px < 0 || Math.abs(ev.clientX - px) > 10 || Math.abs(ev.clientY - py) > 10) {
+      px = ev.clientX;
+      py = ev.clientY;
+      markActive();
+    }
+  }, { capture: true, passive: true });
+  document.addEventListener('focusin', function (ev) {
+    if (ev.target && ev.target.tagName === 'IFRAME') { markActive(); }
+  }, true);
+  window.addEventListener('blur', function () {
+    window.setTimeout(function () {
+      var a = document.activeElement;
+      if (a && a.tagName === 'IFRAME' && a !== frame) { markActive(); }
+    }, 0);
+  });
+  document.addEventListener('dragstart', function () { dragging = true; markActive(); }, true);
+  document.addEventListener('dragend', function () { dragging = false; markActive(); }, true);
+  document.addEventListener('drop', function () { dragging = false; markActive(); }, true);
+  window.addEventListener('beforeprint', function () { printing = true; markActive(); });
+  window.addEventListener('afterprint', function () { printing = false; markActive(); });
+
+  // Nach dem Entsperren zählt erst eine neue Eingabe: Wiederholungen der Taste, Loslassen und Klick der Eingabe,
+  // mit der entsperrt wurde, werden verschluckt, bis eine Taste neu gedrückt oder der Zeiger neu angesetzt wird.
+  var swallowEv = function (ev) {
+    if (!swallow) {
+      return;
+    }
+    if ((ev.type === 'keydown' && !ev.repeat) || ev.type === 'pointerdown') {
+      swallow = false;
+      return;
+    }
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  };
+  ['keydown', 'keyup', 'keypress', 'pointerup', 'mouseup', 'touchend', 'click', 'pointerdown'].forEach(function (t) {
+    window.addEventListener(t, swallowEv, true);
+  });
+
+  // Seite verwerfen: Nachfragen „Seite verlassen?“ anderer Skripte bleiben aus – die Eingaben sind ohnehin verloren.
+  // In der Einfangphase: Am Fenster selbst laufen solche Zuhörer vor allen ohne capture (auch vor Seiten-Skripten,
+  // die früher geladen wurden).
+  window.addEventListener('beforeunload', function (ev) {
+    if (leaving) { ev.stopImmediatePropagation(); }
+  }, true);
+  function discard(to) {
+    leaving = true;
+    window.onbeforeunload = null;
+    window.location.replace(to);
+  }
+
+  // „close“ der vom Schoner geschlossenen modalen Fenster erreicht die Seite nicht (siehe show).
+  window.addEventListener('close', function (ev) {
+    if (reopen.indexOf(ev.target) >= 0) { ev.stopImmediatePropagation(); }
+  }, true);
+
+  // Abfragen von htmx ruhen, solange der Schoner läuft (auch die Probe von pdh-app.js; deren Statusleiste soll
+  // die abgebrochene Abfrage nicht als „lädt“ zeigen).
+  document.addEventListener('htmx:beforeRequest', function (ev) {
+    if (active) {
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+  }, true);
+
+  window.pdhSaverActive = function () { return active || deciding || Date.now() - frageSeen < 10000; };
+
+  function show(gesperrt) {
+    if (active) {
+      return;
+    }
+    active = true;
+    deciding = false;
+    myQ = '';
+    for (var i = 0; i < streams.length; i++) {
+      var es = streams[i];
+      if (es.readyState !== 2) {
+        if (!es.pdhSelfRenew) { liveLost = true; }
+        es.close();
+      }
+    }
+    document.dispatchEvent(new CustomEvent('pdh:saver', { detail: { t: 'start' } }));
+    focusBack = document.activeElement;
+    var kids = document.body ? document.body.children : [];
+    inerted = [];
+    for (var k = 0; k < kids.length; k++) {
+      if (!kids[k].inert) {
+        kids[k].inert = true;
+        inerted.push(kids[k]);
+      }
+    }
+    // Modale Fenster liegen in der obersten Ebene und machen alles andere – auch die Ebene des Schoners – inert:
+    // schließen und nach dem Entsperren wieder öffnen. Ihr Ereignis „close“ bekommt die Seite nicht zu sehen
+    // (sonst setzt manche Seite ihr Formular zurück); die Eingaben bleiben im Fenster stehen. Popover nur
+    // ausblenden.
+    hidden = [];
+    reopen = [];
+    var tops = document.querySelectorAll('dialog[open], [popover]');
+    for (var h = 0; h < tops.length; h++) {
+      var el = tops[h], modal = false, pop = false;
+      try { modal = el.matches(':modal'); pop = el.matches(':popover-open'); } catch (e) { modal = el.tagName === 'DIALOG' && el.open; }
+      if (modal) {
+        reopen.push(el);
+        el.close();
+      } else if (pop) {
+        hidden.push([el, el.style.visibility]);
+        el.style.visibility = 'hidden';
+      }
+    }
+    layer = document.createElement('div');
+    layer.className = 'pdh-saver-layer';
+    frame = document.createElement('iframe');
+    frame.title = T('Bildschirmschoner');
+    frame.src = '/schoner?ebene=1';
+    layer.appendChild(frame);
+    document.body.appendChild(layer);
+    try { frame.focus(); } catch (e) { /* Fokus folgt beim Laden */ }
+    if (!gesperrt) {
+      window.setTimeout(function () { discard('/schoner'); }, 0);
+    }
+  }
+
+  function unlock(tellOthers) {
+    if (!active) {
+      return;
+    }
+    if (layer && layer.parentNode) { layer.parentNode.removeChild(layer); }
+    layer = null;
+    frame = null;
+    for (var i = 0; i < inerted.length; i++) { inerted[i].inert = false; }
+    inerted = [];
+    for (var h = 0; h < hidden.length; h++) { hidden[h][0].style.visibility = hidden[h][1]; }
+    hidden = [];
+    for (var r = 0; r < reopen.length; r++) {
+      if (document.contains(reopen[r]) && !reopen[r].open) {
+        try { reopen[r].showModal(); } catch (e) { /* Fenster nicht mehr zu öffnen */ }
+      }
+    }
+    reopen = [];
+    active = false;
+    swallow = true;
+    lastActive = Date.now();
+    lastSent = 0;
+    if (focusBack && focusBack.focus && document.contains(focusBack)) {
+      try { focusBack.focus({ preventScroll: true }); } catch (e) { /* Feld nicht mehr fokussierbar */ }
+    }
+    focusBack = null;
+    if (tellOthers) { send({ t: 'ende', grund: 'entsperrt' }); }
+    beat(Date.now());
+    document.dispatchEvent(new CustomEvent('pdh:saver', { detail: { t: 'ende' } }));
+    if (liveLost && typeof window.setGlobalStatus === 'function') {
+      window.setGlobalStatus('warn', T('Live-Anzeige nach Neuladen wieder aktiv'), 0, T('Live-Anzeige nach Neuladen wieder aktiv'));
+    }
+    liveLost = false;
+  }
+
+  // Nur die eigene Ebene (gleiche Herkunft, genau dieser Rahmen) und nur die drei bekannten Werte.
+  window.addEventListener('message', function (ev) {
+    if (!frame || ev.source !== frame.contentWindow) {
+      return;
+    }
+    if (ev.origin !== location.origin) {
+      return;
+    }
+    var kind = ev.data && typeof ev.data === 'object' ? ev.data.pdhSaver : '';
+    if (kind === 'entsperrt') {
+      unlock(true);
+    } else if (kind === 'andere' || kind === 'verwerfen') {
+      discard('/login');
+    }
+  });
+
+  function fail() {
+    deciding = false;
+    myQ = '';
+    retryAt = Date.now() + 60000;
+  }
+
+  function start(gesperrt) {
+    fetch('/schoner/start', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', pdhQuiet: true,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gesperrt: gesperrt })
+    }).then(function (r) {
+      if (r.status === 200) {
+        send({ t: 'start', gesperrt: gesperrt });
+        show(gesperrt);
+      } else if (r.status === 401) {
+        show(true); // schon abgemeldet (anderes Fenster oder Ablauf): nur die Ebene, nichts verwerfen
+      } else if (r.status === 403 || r.status === 409) {
+        // Kein Schoner für diese Anmeldung (403) oder inzwischen ausgeschaltet (409): Der Auto-Logout von
+        // pdh-app.js ist auf dieser Seite aus – deshalb hier wie er nach seiner Wartezeit abmelden.
+        stopped = true;
+        deciding = false;
+        legacyLogout();
+      } else {
+        fail();
+      }
+    }, fail);
+  }
+
+  // Ersatz für den Auto-Logout (pdh-boot idleMinutes), wenn der Schoner nicht starten darf: abmelden nach der
+  // Wartezeit ohne Bedienung in einem PDH-Fenster, nicht solange Werkzeuge der Administratoren offen sind.
+  function legacyLogout() {
+    var mins = Number(boot.idleMinutes);
+    if (!(mins > 0) || boot.isSystemUser) {
+      return;
+    }
+    var left = mins * 60000 - (Date.now() - lastActive);
+    if (left > 0) {
+      window.setTimeout(legacyLogout, Math.min(left, 60000));
+      return;
+    }
+    adminToolsBusy().then(function (busy) {
+      if (busy) {
+        lastActive = Date.now();
+        window.setTimeout(legacyLogout, 60000);
+        return;
+      }
+      window.location.assign('/logout'); // wie der bisherige Auto-Logout
+    });
+  }
+
+  function adminToolsBusy() {
+    if (!boot.isAdmin) {
+      return Promise.resolve(false);
+    }
+    return fetch('/api/admin-tools/active', { cache: 'no-store', credentials: 'same-origin', pdhQuiet: true })
+      .then(function (r) { return r.ok ? r.json() : {}; })
+      .then(function (d) { return !!(d && d.active); }, function () { return false; });
+  }
+
+  function decide() {
+    deciding = true;
+    var since = lastActive;
+    adminToolsBusy().then(function (busy) {
+      if (!deciding) {
+        return;
+      }
+      if (busy) {
+        deciding = false;
+        markActive();
+        return;
+      }
+      if (lastActive !== since || active) {
+        deciding = false;
+        return;
+      }
+      myQ = rnd();
+      answers = [{ dirty: window.pdhSaverDirty() }];
+      var expected = livePeers(Date.now()).length + 1, t0 = Date.now(), q = myQ;
+      send({ t: 'frage', id: myId, q: q });
+      var wait = function () {
+        if (!deciding || myQ !== q) {
+          return;
+        }
+        if (lastActive !== since) {
+          deciding = false;
+          myQ = '';
+          return;
+        }
+        var d = saverDecide(answers, Date.now() - t0, expected);
+        if (!d) {
+          window.setTimeout(wait, 100);
+          return;
+        }
+        start(d === 'sperren');
+      };
+      wait();
+    });
+  }
+
+  function tick() {
+    var now = Date.now();
+    if (active || stopped) {
+      return;
+    }
+    if (busyHere()) { markActive(); }
+    if (now - lastSent >= 5000) { beat(now); }
+    if (deciding || now < retryAt || now - lastActive < idleMs || now - frageSeen < 10000) {
+      return;
+    }
+    // Fällt der Anführer aus (geschlossen, eingefroren), entscheidet nach einer Minute ein anderes Fenster.
+    if (!saverLeader(livePeers(now), myId) && now - lastActive < idleMs + PEER_MS) {
+      return;
+    }
+    decide();
+  }
+
+  if (channel) {
+    channel.onmessage = function (ev) {
+      var m = ev.data || {}, now = Date.now();
+      if (m.t === 'aktiv' && typeof m.id === 'string') {
+        peers[m.id] = now;
+        var at = Number(m.at);
+        if (!active && at > lastActive) { lastActive = Math.min(at, now); }
+      } else if (m.t === 'weg' && typeof m.id === 'string') {
+        delete peers[m.id];
+      } else if (m.t === 'frage' && typeof m.id === 'string') {
+        peers[m.id] = now;
+        frageSeen = now;
+        if (deciding && myQ && m.id < myId) {
+          deciding = false; // ein Fenster mit kleinerer Kennung entscheidet
+          myQ = '';
+        }
+        send({ t: 'antwort', q: m.q, dirty: window.pdhSaverDirty() });
+      } else if (m.t === 'antwort') {
+        if (deciding && myQ && m.q === myQ) { answers.push({ dirty: m.dirty === false ? false : true }); }
+      } else if (m.t === 'start') {
+        show(m.gesperrt !== false);
+      } else if (m.t === 'ende') {
+        if (active && m.grund === 'entsperrt') {
+          unlock(false);
+        } else if (active && m.grund === 'anmeldung') {
+          discard('/login');
+        } else if (!active) {
+          lastActive = now;
+        }
+      }
+    };
+  }
+  window.addEventListener('pagehide', function () { send({ t: 'weg', id: myId }); });
+  window.addEventListener('pageshow', function (ev) {
+    if (ev.persisted) { beat(Date.now()); }
+  });
+  beat(Date.now());
+  window.setInterval(tick, 1000);
+})();
