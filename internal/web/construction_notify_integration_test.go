@@ -172,3 +172,69 @@ func TestConstructionNotifyLoadError(t *testing.T) {
 		t.Fatalf("Erinnerung nach dem Ladefehler nicht nachgeholt (%d)", n)
 	}
 }
+
+// TestConstructionNotifySight: Empfänger sind genau die, die den Bau sehen dürfen – Mitglieder und
+// Nichtmitglieder mit dem Sonderrecht in der Abteilung der Anlage; wer weder noch ist, bekommt nichts.
+func TestConstructionNotifySight(t *testing.T) {
+	e := newB5Env(t)
+	m := e.user("cs-m", "viewer", false)
+	xp := e.user("cs-x", "viewer", false) // Nichtmitglied mit Sonderrecht in der Abteilung
+	y := e.user("cs-y", "viewer", false)  // Nichtmitglied ohne das Recht
+	lead := e.user("cs-l", "viewer", false)
+	e.member(m)
+	e.exec(`UPDATE projects SET responsible_to = $1::uuid WHERE id = $2::uuid`, lead, e.project)
+	e.grant(xp, permConstruction, e.deptA, true)
+	e.build()
+	e.warm()
+	h := &Handler{db: e.pool, rbac: e.rb}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	ctx := context.Background()
+
+	r := h.constructionRecipients(ctx, "infrastructure", e.presse, []string{m, xp, y})
+	if len(r) != 2 || !((r[0] == m && r[1] == xp) || (r[0] == xp && r[1] == m)) {
+		t.Fatalf("Empfänger %v (erwartet Mitglied und Sonderrecht, nicht ohne Recht)", r)
+	}
+	if r := h.constructionRecipients(ctx, "infrastructure", e.presse, []string{y}); len(r) != 1 || r[0] != lead {
+		t.Fatalf("nur ohne Recht: %v (erwartet die Leitung)", r)
+	}
+	// Recht nur in einer fremden Abteilung zählt nicht
+	other := e.dept("CSB")
+	z := e.user("cs-z", "viewer", false)
+	e.grant(z, permConstruction, other, true)
+	e.warm()
+	if r := h.constructionRecipients(ctx, "infrastructure", e.presse, []string{z}); len(r) != 1 || r[0] != lead {
+		t.Fatalf("Recht in fremder Abteilung: %v (erwartet die Leitung)", r)
+	}
+}
+
+// TestConstructionNotifyObligationsOnce: Empfänger werden nur für Pflichten ermittelt, die jetzt
+// erinnert werden – nicht für schon erinnerte.
+func TestConstructionNotifyObligationsOnce(t *testing.T) {
+	e := newB5Env(t)
+	m := e.user("co-m", "viewer", false)
+	h := &Handler{db: e.pool, rbac: e.rb}
+	h.construction = &constructionCache{load: h.loadConstructionSnapshot}
+	ctx := context.Background()
+	_, err := h.runObligationReminders(ctx) // Bestand der Labor-Datenbank erledigen
+	e.must(err)
+	free := e.infra("CO Frei ", "", "")
+	var ids []string
+	for i, marked := range []bool{true, true, false} {
+		id := e.id(`INSERT INTO infra_obligations (infrastructure_id, kind, title, status, next_due, remind_days, responsible_to, reminded_due)
+			VALUES ($1::uuid, 'inspection', $2, '', CURRENT_DATE, 30, $3::uuid, CASE WHEN $4 THEN CURRENT_DATE END) RETURNING id::text`,
+			free, "CO"+e.sfx+string(rune('A'+i)), m, marked)
+		ids = append(ids, id)
+	}
+	t.Cleanup(func() { _, _ = e.pool.Exec(context.Background(), `DELETE FROM infra_obligations WHERE id = ANY($1::uuid[])`, ids) })
+	loads := 0
+	clock := time.Now()
+	h.construction = &constructionCache{
+		load: func(c context.Context) (*constructionSnapshot, error) { loads++; return h.loadConstructionSnapshot(c) },
+		now:  func() time.Time { clock = clock.Add(time.Minute); return clock }, // jeder Zugriff lädt neu
+	}
+	n, err := h.runObligationReminders(ctx)
+	e.must(err)
+	if n != 1 || loads != 1 {
+		t.Fatalf("erinnert %d, Empfänger-Ermittlungen %d (erwartet je 1)", n, loads)
+	}
+}
