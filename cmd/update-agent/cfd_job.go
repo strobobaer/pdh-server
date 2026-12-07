@@ -798,6 +798,9 @@ func (a *updateAgent) cfdFetch(pctx context.Context, j cfdJob) {
 			return
 		}
 	}
+	if fb.ok() {
+		j.NoFallback = false // ein Rückweg liegt vor: der Rückfall wird genutzt
+	}
 	if stopped() {
 		return
 	}

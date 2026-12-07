@@ -661,3 +661,105 @@ func TestCfdRestartUnreadableVersionIsNotSuccess(t *testing.T) {
 		}
 	})
 }
+
+// Prüfung Aufgabe 6, K3: findet „laden“ doch einen Rückweg, wird NoFallback zurückgenommen und der Rückfall genutzt.
+func TestCfdRestartNoFallbackClearedWhenWayBackFound(t *testing.T) {
+	s := restartSc(t)
+	s.gh.gone["2026.11.2"] = true // beim Start kein Rückweg
+	_, err := s.a.startCfdJob(t.Context(), cfdStartReq{Kind: cfdKindRestart, By: "admin", Source: srcButton, Force: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := s.a.cfdSnapshot(); !j.NoFallback {
+		t.Fatalf("NoFallback nicht gesetzt: %+v", j)
+	}
+	s.gh.mu.Lock()
+	delete(s.gh.gone, "2026.11.2") // GitHub antwortet jetzt
+	s.gh.mu.Unlock()
+	s.a.cfdStep(t.Context())
+	j, _ := s.a.cfdSnapshot()
+	if j.NoFallback || !j.Fallback.ok() || j.Step != cfdStepRestart {
+		t.Fatalf("%+v", j)
+	}
+	rb := s.key("2026.11.2", false, false)
+	s.onUnit(rb, "2026.11.2", "", nil)
+	s.f.on[rb] = func() { s.setVersion("2026.11.2"); s.tunnel("2026.11.2", "4", 200) }
+	s.f.out["journalctl -u cloudflared -n 15 --no-pager -o cat"] = ""
+	s.onRestart("2026.12.0", "0", 503)
+	j = s.run(80, 6*time.Second)
+	if j.Outcome != cfdOutBack {
+		t.Fatalf("%+v", j)
+	}
+}
+
+// ... und mit force und vorhandenem Rückweg bleibt NoFallback von Anfang an aus.
+func TestCfdRestartForceWithWayBackKeepsFallback(t *testing.T) {
+	s := restartSc(t)
+	j, err := s.startKind(cfdKindRestart, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if j.NoFallback || !j.Fallback.ok() {
+		t.Fatalf("%+v", j)
+	}
+}
+
+// Prüfung Aufgabe 6, K4: die Rückfrage bei festgehaltenem Paket nennt die richtige Aktion.
+func TestCfdManualHoldTextMatchesKind(t *testing.T) {
+	for kind, want := range map[string]string{cfdKindUpdate: "Für das Update", cfdKindRollback: "Für die Rücknahme", cfdKindRestart: "für den Rückfall"} {
+		t.Run(kind, func(t *testing.T) {
+			s := newCfdSc(t)
+			s.afterUpdate() // Current 2026.12.0, Previous 2026.11.2
+			s.f.mu.Lock()
+			s.f.status = "hold ok installed"
+			s.f.mu.Unlock()
+			s.tunnel("2026.12.0", "4", 200)
+			req := cfdStartReq{Kind: kind, By: "admin", Source: srcButton}
+			switch kind {
+			case cfdKindUpdate:
+				s.setVersion("2026.11.2")
+				s.f.mu.Lock()
+				s.f.status = "hold ok installed"
+				s.f.mu.Unlock()
+				req.Version = "2026.12.0"
+				s.a.cfdStateUpdate(func(st *cfdState) { st.Failed = nil })
+			case cfdKindRestart:
+				s.tunnel("2026.11.2", "4", 200)
+			}
+			_, err := s.a.startCfdJob(t.Context(), req)
+			var nc *cfdNeedConfirm
+			if !errors.As(err, &nc) || !strings.Contains(nc.Reason, "von Hand festgehalten") || !strings.Contains(nc.Reason, want) {
+				t.Fatalf("%v", err)
+			}
+		})
+	}
+}
+
+// Vorgabe Prüfung Aufgabe 6, Befund 4: ein gescheitertes „zurueck“ fällt auf Current zurück.
+func TestCfdRollbackKindFailureFallsBack(t *testing.T) {
+	s := newCfdSc(t)
+	s.afterUpdate()
+	rb := s.key("2026.11.2", false, false)
+	s.onUnit(rb, "2026.11.2", "", nil)
+	s.f.on[rb] = func() { s.setVersion("2026.11.2") }
+	back := s.key("2026.12.0", false, false)
+	s.onUnit(back, "2026.12.0", "", nil)
+	s.f.out["journalctl -u cloudflared -n 15 --no-pager -o cat"] = ""
+	s.tunnel("2026.12.0", "4", 200)
+	if _, err := s.startKind(cfdKindRollback, false); err != nil {
+		t.Fatal(err)
+	}
+	s.tunnel("2026.11.2", "0", 503) // die vorige Version bekommt keine Verbindung
+	s.f.on[back] = func() { s.setVersion("2026.12.0"); s.tunnel("2026.12.0", "4", 200) }
+	j := s.run(100, 6*time.Second)
+	if j.Outcome != cfdOutBack || !strings.Contains(j.Result, "zurück auf 2026.12.0") {
+		t.Fatalf("%+v", j)
+	}
+	_, st := s.a.cfdSnapshot()
+	if st.Current.Version != "2026.12.0" || st.Previous.Version != "2026.11.2" {
+		t.Errorf("Zustand: %+v / %+v", st.Current, st.Previous)
+	}
+	if u := s.units(); u[len(u)-1] != back {
+		t.Errorf("Einheiten: %q", u)
+	}
+}
