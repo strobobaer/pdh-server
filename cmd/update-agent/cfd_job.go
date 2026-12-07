@@ -470,6 +470,9 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 		WasRunning: wasRunning, ServiceOnly: serviceOnly, ManualHold: manualHold, ConnsBefore: conns, NRestarts: svc.NRestarts,
 		BootID: a.osBootID(), Step: cfdStepFetch, StepAt: now, StartedAt: now,
 	}
+	a.cfd.mu.Lock()
+	a.cfd.noLockAt = time.Time{} // ein neuer Auftrag erbt keine alte Frist
+	a.cfd.mu.Unlock()
 	if err := a.cfdPut(j); err != nil {
 		return cfdJob{}, errors.New(osNotSavedMsg + " – nichts begonnen")
 	}
@@ -608,6 +611,7 @@ func (a *updateAgent) cfdFinish(j *cfdJob, outcome, msg string) {
 	a.cfd.mu.Lock()
 	r := a.cfd.release
 	a.cfd.release = nil
+	a.cfd.noLockAt = time.Time{} // die Frist „Sperre fehlt“ gehört dem Auftrag
 	a.cfd.mu.Unlock()
 	if r != nil {
 		a.osReleaseAfterUnit(r, j.Unit)
