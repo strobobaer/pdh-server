@@ -288,7 +288,8 @@ func (a *updateAgent) cfdHaveLock(j *cfdJob) bool {
 		return false
 	}
 	log.Printf("cloudflared: Sperre gehört %s – Auftrag %s wird beendet", busy, j.ID)
-	if j.Step == cfdStepInstall && j.Unit == "" && j.Tries == 0 {
+	// noch nichts getan: vor dem ersten Einspielen bzw. vor dem Neustart eines Neustart-Auftrags
+	if (j.Step == cfdStepInstall && j.Unit == "" && j.Tries == 0) || (j.Kind == cfdKindRestart && j.Step == cfdStepRestart) {
 		a.cfdFinish(j, cfdOutFailed, "Der Server ist gerade mit einer anderen Aufgabe belegt – später erneut")
 		return false
 	}

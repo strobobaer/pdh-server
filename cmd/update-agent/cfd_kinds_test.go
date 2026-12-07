@@ -574,3 +574,32 @@ func TestCfdRestartRunningFromProcess(t *testing.T) {
 		}
 	})
 }
+
+// Prüfung Aufgabe 6, W2: ein Neustart-Auftrag im Schritt „neustart“, dem die Sperre fehlt, hat noch nichts getan.
+func TestCfdRestartLockLostBeforeRestartFailsQuietly(t *testing.T) {
+	s := restartSc(t)
+	if _, err := s.startKind(cfdKindRestart, true); err != nil {
+		t.Fatal(err)
+	}
+	s.clk.add(10 * time.Minute)
+	s.a.cfd.mu.Lock()
+	rel := s.a.cfd.release
+	s.a.cfd.release = nil
+	s.a.cfd.mu.Unlock()
+	rel()
+	hold, busy := s.a.lockTryExclusive(lockESPHome)
+	if busy != "" {
+		t.Fatal(busy)
+	}
+	defer hold()
+	s.a.cfdStep(t.Context())
+	s.clk.add(6 * time.Minute)
+	s.a.cfdStep(t.Context())
+	j, st := s.a.cfdSnapshot()
+	if j.Outcome != cfdOutFailed || len(st.Failed) != 0 || j.ConsoleCmd != "" {
+		t.Fatalf("%+v %+v", j, st.Failed)
+	}
+	if s.called("systemctl try-restart") != 0 {
+		t.Error("try-restart ohne Sperre")
+	}
+}
