@@ -8,7 +8,7 @@
 {{- if eq .State "aktuell"}}{{$k = "ok"}}{{else if or (eq .State "gestoert") (eq .State "gescheitert")}}{{$k = "err"}}{{else if eq .State "laeuft"}}{{$k = "info"}}{{end -}}
 {{- $lk := "ok" -}}
 {{- with .LastRun}}{{if not .OK}}{{if or (eq .Outcome "gestoert") (eq .Outcome "unklar")}}{{$lk = "error"}}{{else}}{{$lk = "warn"}}{{end}}{{end}}{{end -}}
-<div class="card cfd-card" id="cfd-card" data-cfd-card data-cfd-state="{{.State}}" data-cfd-text="{{.StateText}}" data-cfd-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
+<div class="card cfd-card" id="cfd-card" tabindex="-1" data-cfd-card data-cfd-state="{{.State}}" data-cfd-text="{{.StateText}}" data-cfd-state-kind="{{if eq $k "err"}}error{{else if eq $k "warn"}}warn{{else}}ok{{end}}"
   data-cfd-label="{{with .Job}}cloudflared: {{.StepText}}{{end}}"
   {{- if .Notice}} data-cfd-done="{{.Notice}}" data-cfd-kind="{{if eq .NoticeKind "ok"}}ok{{else if eq .NoticeKind "error"}}error{{else}}warn{{end}}"{{end}}
   {{- with .LastRun}} data-cfd-last="{{.Message}}" data-cfd-last-kind="{{$lk}}"{{end}}
@@ -44,9 +44,9 @@
   </style>
   <div class="card-title"><span><i class="ti ti-cloud-cog" aria-hidden="true"></i> cloudflared auf diesem Server</span>{{if .Art}}{{if .ArtText}}<span class="sc-sub">{{.ArtText}}</span>{{end}}{{end}}</div>
 
-  <p class="cfd-state cfd-s-{{$k}}" role="{{if eq $k "err"}}alert{{else}}status{{end}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-loader-2{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
+  <p class="cfd-state cfd-s-{{$k}}"><i class="ti {{if eq $k "ok"}}ti-circle-check{{else if eq $k "err"}}ti-alert-circle{{else if eq $k "info"}}ti-loader-2{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.StateText}}</span></p>
 
-  {{if .Notice}}<p class="cfd-note cfd-n-{{.NoticeKind}}" role="status"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
+  {{if .Notice}}<p class="cfd-note cfd-n-{{.NoticeKind}}"><i class="ti {{if eq .NoticeKind "ok"}}ti-circle-check{{else if eq .NoticeKind "error"}}ti-alert-circle{{else}}ti-info-circle{{end}}" aria-hidden="true"></i> <span>{{.Notice}}</span></p>{{end}}
 
   {{if and (not .Err) (not .Docker)}}
   <dl>
@@ -80,7 +80,7 @@
     <p><i class="ti ti-alert-triangle" aria-hidden="true"></i> {{.Ask}}</p>
     <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/{{.AskAction}}" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="{{.AskToken}}">{{if .AskVersion}}<input type="hidden" name="version" value="{{.AskVersion}}">{{end}}
-      <button class="btn btn-primary btn-small" type="submit">Trotzdem fortfahren</button>
+      <button class="btn btn-primary btn-small" type="submit" data-cfd-id="force">Trotzdem fortfahren</button>
       <button class="btn btn-small" type="button" onclick="this.closest('.cfd-ask2').remove()">Abbrechen</button>
     </form>
   </div>
@@ -88,22 +88,22 @@
 
   {{with .Job}}{{if and .Abortable $.CanAbort}}
   <div class="cfd-acts">
-    <form hx-post="/admin/server-config/cloudflared/abort" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-small" type="submit"><i class="ti ti-player-stop" aria-hidden="true"></i> Abbrechen</button></form>
+    <form hx-post="/admin/server-config/cloudflared/abort" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn btn-small" type="submit" data-cfd-id="abort"><i class="ti ti-player-stop" aria-hidden="true"></i> Abbrechen</button></form>
   </div>
   {{end}}{{end}}
 
   {{if not .Job}}
   <div class="cfd-acts">
-    <form hx-post="/admin/server-config/cloudflared/check" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit"><i class="ti ti-refresh" aria-hidden="true"></i> Jetzt prüfen</button></form>
+    <form hx-post="/admin/server-config/cloudflared/check" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button"><button class="btn" type="submit" data-cfd-id="check"><i class="ti ti-refresh" aria-hidden="true"></i> Jetzt prüfen</button></form>
 
     {{if or (eq .State "neu") (eq .State "gescheitert")}}
-    <details class="cfd-ask"><summary class="btn btn-primary"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;Jetzt aktualisieren</summary>
+    <details class="cfd-ask"><summary class="btn btn-primary" data-cfd-id="install-open"><i class="ti ti-download" aria-hidden="true"></i>&nbsp;Jetzt aktualisieren</summary>
       <div class="cfd-ask-body">
         <p>cloudflared auf {{.Latest}} aktualisieren? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist. Klappt es nicht, stellt das PDH die vorige Version selbst wieder her.</p>
         {{if .KarenzText}}<p>{{.KarenzText}}</p>{{end}}
         <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/install" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
           <input type="hidden" name="version" value="{{.Latest}}">
-          <button class="btn btn-primary btn-small" type="submit">Aktualisieren</button>
+          <button class="btn btn-primary btn-small" type="submit" data-cfd-id="install">Aktualisieren</button>
           <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
         </form>
       </div>
@@ -111,11 +111,11 @@
     {{end}}
 
     {{if and .Previous (or (eq .State "aktuell") (eq .State "neu") (eq .State "ungeprueft") (eq .State "gescheitert") (eq .State "gestoert"))}}
-    <details class="cfd-ask"><summary class="btn"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;Zurück zu {{.Previous}}</summary>
+    <details class="cfd-ask"><summary class="btn" data-cfd-id="rollback-open"><i class="ti ti-arrow-back-up" aria-hidden="true"></i>&nbsp;Zurück zu {{.Previous}}</summary>
       <div class="cfd-ask-body">
         <p>cloudflared auf {{.Previous}} zurücksetzen? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist. Die zurückgenommene Version spielt das PDH nicht von selbst wieder ein.</p>
         <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/rollback" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-          <button class="btn btn-primary btn-small" type="submit">Zurücksetzen</button>
+          <button class="btn btn-primary btn-small" type="submit" data-cfd-id="rollback">Zurücksetzen</button>
           <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
         </form>
       </div>
@@ -123,11 +123,11 @@
     {{end}}
 
     {{if or (eq .State "aktuell") (eq .State "neu") (eq .State "ungeprueft") (eq .State "gescheitert") (eq .State "gestoert") (and (eq .State "hinweis") .SelfUpdate)}}
-    <details class="cfd-ask"><summary class="btn"><i class="ti ti-player-play" aria-hidden="true"></i>&nbsp;Tunnel neu starten</summary>
+    <details class="cfd-ask"><summary class="btn" data-cfd-id="restart-open"><i class="ti ti-player-play" aria-hidden="true"></i>&nbsp;Tunnel neu starten</summary>
       <div class="cfd-ask-body">
         <p>Tunnel jetzt neu starten? Der Tunnel ist dabei einige Sekunden unterbrochen. Wer das PDH gerade über das Internet nutzt, verliert kurz die Verbindung – auch du, wenn du über den Tunnel angemeldet bist.{{if .RunningDiffers}} Danach läuft cloudflared mit {{.Installed}}.{{end}}</p>
         <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/restart" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
-          <button class="btn btn-primary btn-small" type="submit">Neu starten</button>
+          <button class="btn btn-primary btn-small" type="submit" data-cfd-id="restart">Neu starten</button>
           <button class="btn btn-small" type="button" onclick="this.closest('details').removeAttribute('open')">Abbrechen</button>
         </form>
       </div>

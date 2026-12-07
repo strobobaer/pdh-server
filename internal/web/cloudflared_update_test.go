@@ -587,3 +587,21 @@ func TestCloudflaredBrokenShownInHintStates(t *testing.T) {
 	h, _ := cfdTestHandler(t, cfdStatus(nil))
 	cfdHasNot(t, "ohne Störung", cfdRender(t, h), "Tunnel gestört")
 }
+
+// K4: Die Live-Region liegt dauerhaft außerhalb der ausgetauschten Karte; Tasten tragen eine Kennung für den Fokus.
+func TestCloudflaredLiveRegionAndFocusIds(t *testing.T) {
+	h, _ := cfdTestHandler(t, cfdStatus(map[string]any{"newer": true, "latest": "2026.12.0"}))
+	out := cfdRender(t, h)
+	if strings.Contains(out, `role="status"`) || strings.Contains(out, "aria-live") {
+		t.Error("Live-Region im ausgetauschten Teil")
+	}
+	cfdHas(t, "Karte", out, `tabindex="-1"`, `data-cfd-id="check"`, `data-cfd-id="install"`, `data-cfd-id="install-open"`, `data-cfd-id="restart"`)
+	page, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "server_config.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := regexp.MustCompile(`<div[^>]*id="cfd-live"[^>]*>`).FindString(string(page))
+	cfdHas(t, "Live-Region", live, `role="status"`, `aria-live="polite"`, `class="sr-only"`)
+	ph := regexp.MustCompile(`<div[^>]*id="cfd-card"[^>]*>`).FindString(string(page))
+	cfdHas(t, "Platzhalter", ph, `data-cfd-ph`, `data-cfd-fail="`)
+}
