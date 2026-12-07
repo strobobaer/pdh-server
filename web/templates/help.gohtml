@@ -2920,7 +2920,7 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Oben im Baum tippst du ein Stichwort ein. Der Baum zeigt dann nur passende Einträge.</li>
       <li>Klick auf einen Eintrag: Die Seite erscheint in der Mitte, der Eintrag bleibt im Baum markiert.</li>
       <li>Am Handy zeigen die Core-Einstellungen zuerst den Baum. Auf jeder Einstellseite führt <b>Zurück</b> zum Baum.</li>
-      <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Wer nur einzelne Rechte hat, sieht nur seine Abschnitte. Fehlt dir eine Seite, frag deinen Administrator.</li>
+      <li>Im Baum stehen nur Seiten, die du mit deinen Rechten öffnen darfst. Wer nur einzelne Rechte hat, sieht nur seine Abschnitte. Fehlt dir eine Seite, frag deinen Administrator. Öffnest du eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht (mehr) sehen darfst, zeigt das PDH deinen ersten Eintrag im Baum.</li>
       <li>Strg+K findet auch Einstellseiten: Tippe ein Stichwort wie „abmelden“ ein und wähle den Eintrag.</li>
     </ol></div>
   <div class="hb-howto" id="hb-cockpit"><b><i class="ti ti-layout-dashboard"></i> Das Cockpit der Einstellungen</b>
@@ -2930,14 +2930,16 @@ mark{background:rgba(245,158,11,.35);color:inherit;border-radius:3px}
       <li>Jede Kachel führt mit <b>Zum Abschnitt</b> dorthin, wo du etwas ändern kannst. In <b>Offene Warnungen</b> führt jede Warnung selbst in den Abschnitt, in dem du sie behebst.</li>
       <li>Zum Anpassen klickst du im Menüband (Gruppe <b>Cockpit</b>) auf <b>Bearbeiten</b>. Dann Kacheln verschieben, in der Breite ändern, entfernen oder über <b>Widget hinzufügen</b> neu dazunehmen. <b>Speichern</b> übernimmt, <b>Abbrechen</b> verwirft.</li>
       <li>Deine Zusammenstellung gilt nur für dich, auf allen Geräten. Deine Startseite bleibt davon unberührt. <b>Auf Vorgabe zurücksetzen</b> holt die Vorgabe der Firma zurück.</li>
-      <li>Mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ (überall) gibt es zusätzlich <b>Als Standard für alle setzen</b>: Deine Zusammenstellung wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er selbst zurücksetzt.</li>
+      <li>Mit dem Recht „Oberfläche: Vorgaben für Firma und Rollen“ (überall) gibt es zusätzlich <b>Als Standard für alle setzen</b>: Deine Zusammenstellung wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er selbst zurücksetzt. Kann das PDH deine Zusammenstellung gerade nicht lesen, ändert es nichts und meldet „Nicht gespeichert.“</li>
     </ol>
     <p>Darfst du keine der Kacheln sehen, öffnet sich statt des Cockpits deine erste Einstellseite aus dem Baum – auch über <b>Alle Einstellungen</b> oben im Baum. Im klassischen Rahmen gibt es das Cockpit nicht; dort öffnen die Kacheln der Core-Einstellungen und die Reiter der Server-Einstellungen wie bisher, und jeder Abschnitt hat seinen eigenen Speichern-Knopf.</p></div>
   <div class="hb-howto"><b><i class="ti ti-device-floppy"></i> So speicherst du Einstellungen</b>
     <ol class="hb-steps">
       <li>Ändere die Werte im gezeigten Abschnitt. Jede Eingabe zählt als Schritt; <b>Strg+Z</b> nimmt die letzte zurück.</li>
-      <li>Klick im Menüband in der Gruppe <b>Abschnitt</b> auf <b>Speichern</b> – oder drücke in einem Textfeld die Eingabetaste. Im Abschnitt selbst steht kein Speichern-Knopf mehr, nur Aktionen wie <b>Testen</b> oder <b>Update prüfen</b>. Gespeichert wird der Abschnitt, in dem du zuletzt gearbeitet hast.</li>
-      <li>Hast du in zwei Abschnitten geändert, erscheint ein Hinweis. <b>Speichern</b> sichert immer nur einen Abschnitt. Gehen dabei die Eingaben des anderen Abschnitts verloren (die Seite lädt neu), fragt PDH vorher. Bleiben sie stehen (UniFi, Omada, SNMP, Zertifikate – dort lädt die Seite nicht neu), speicherst oder verwirfst du sie danach selbst.</li>
+      <li>Klick im Menüband in der Gruppe <b>Abschnitt</b> auf <b>Speichern</b> – oder drücke in einem Textfeld die Eingabetaste. Im Abschnitt selbst steht kein Speichern-Knopf mehr, nur Aktionen wie <b>Testen</b> oder <b>Update prüfen</b>. Gespeichert wird der Abschnitt, in dem du zuletzt gearbeitet hast. Hast du nur etwas geändert, das einen eigenen Knopf hat (z. B. <b>Eintrag anlegen</b> im Reiter Cloudflare-Tunnel), speichert das Menüband nichts; die Statusleiste sagt, dass dieser Teil seinen eigenen Knopf hat.</li>
+      <li>Hast du in zwei Abschnitten geändert, erscheint ein Hinweis. <b>Speichern</b> sichert immer nur einen Abschnitt. Gehen dabei die Eingaben des anderen Abschnitts verloren (die Seite lädt neu), fragt PDH vorher. Bleiben sie stehen (UniFi, Omada, SNMP, Zertifikate – dort lädt die Seite nicht neu), speicherst oder verwirfst du sie danach selbst. Sie bleiben als ungespeichert markiert: Gehst du weiter, fragt das PDH, und <b>Strg+Z</b> nimmt sie zurück.</li>
+      <li>Während gespeichert wird, nimmt das PDH keinen zweiten Speichern-Klick an; die Statusleiste zeigt „Speichern läuft …“. Warte, bis „Gespeichert“ erscheint.</li>
+      <li>Karten, die sich selbst neu laden (z. B. im Reiter Cloudflare-Tunnel oder die Karte <b>Betriebssystem</b>), ersetzen keine Eingaben, die du gerade tippst, und bleiben beim gewählten Eintrag im Baum.</li>
       <li>Ist die Einstellungsdatei des Servers nicht beschreibbar, ist <b>Speichern</b> grau und nennt den Grund.</li>
       <li><b>Verwerfen</b> nimmt alle ungespeicherten Eingaben der Seite zurück.</li>
       <li>Gehst du mit ungespeicherten Änderungen weg, fragt das PDH, ob du speichern willst. „Verwerfen“ lässt die Eingaben fallen.</li>

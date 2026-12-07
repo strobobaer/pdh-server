@@ -21,9 +21,20 @@ im Kapitel „Versionen & Updates“ an.
 - Neue Oberfläche: Speichern und Verwerfen stehen nur noch im Menüband; wer mit ungespeicherten Änderungen weggeht, wird gefragt.
 - Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln; nach dem Speichern bleibt der Abschnitt offen.
 - Wer nur einzelne Rechte hat, sieht in den Core-Einstellungen genau seine Abschnitte.
+- Neue Oberfläche: Die Regelarbeitszeit steht im Einstellbaum unter Betrieb & Geräte › Zeiterfassung und wird im Menüband gespeichert.
+- Eine alte Adresse oder ein Lesezeichen auf einen Abschnitt, den du nicht sehen darfst, öffnet deinen ersten Eintrag im Einstellbaum.
+
+### Behoben
+- „Speichern“ im Menüband speichert nur Einstellungen; hast du nur etwas mit eigenem Knopf geändert (z. B. „Eintrag anlegen“), sagt die Statusleiste das, statt es auszulösen.
+- Die Karte „Betriebssystem“ bleibt beim Aktualisieren und bei „Abbrechen“ beim gewählten Eintrag im Einstellbaum.
+- Cockpit: Kann das PDH deine Zusammenstellung nicht lesen, setzt „Als Standard für alle setzen“ nichts und meldet „Nicht gespeichert.“
+- Haben zwei Teile ungespeicherte Änderungen und du speicherst einen, fragt das PDH beim Weggehen weiter nach dem anderen.
+- Während gespeichert wird, nimmt das PDH keinen zweiten Speichern-Klick an und zeigt „Speichern läuft …“.
+- Karten, die sich selbst neu laden (z. B. im Reiter Cloudflare-Tunnel), ersetzen keine Eingaben mehr, die du gerade tippst.
 
 ### Sicherheit
 - Firmenweite Core-Einstellungen sehen und ändern nur Personen, die das Recht ohne Abteilungsgrenze haben; am Terminal und in der Kurzsitzung am Leitstand gibt es keine Core-Einstellungen. Update-Stand und Abteilungsliste bleiben der Verwaltung vorbehalten.
+- Die Regelarbeitszeit lässt sich am Terminal und in der Kurzsitzung am Leitstand nicht mehr ändern, auch mit dem Recht „Zeiterfassung verwalten“.
 
 ## [0.82.117] – 2026-12-07
 
