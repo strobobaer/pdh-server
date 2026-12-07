@@ -6,10 +6,14 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"pdh/internal/modules/maintenance"
+	"pdh/internal/modules/timetracking"
 )
 
 // Scheitert das Speichern nach dem Buchen der Zeit (hier: die Maßnahme), nimmt
@@ -185,16 +189,16 @@ func TestCompletionUndoBookingCanceledAndConfirmed(t *testing.T) {
 	end := time.Now().Add(-time.Minute).Truncate(time.Second)
 	start := end.Add(-30 * time.Minute)
 	var b completionBooking
-	own, err := e.h.insertTimeEntryID(e.ctx, e.uid, "ticket", tk, "eigene", start, end, "", e.uid)
+	own, ownS, ownE, err := e.h.insertTimeEntryID(e.ctx, e.uid, "ticket", tk, "eigene", start, end, "", e.uid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.add(e.uid, own, false, start, end)
-	theirs, err := e.h.insertTimeEntryID(e.ctx, mate, "ticket", tk, "mitwirkend", start, end, e.uid, e.uid)
+	b.add(e.uid, own, false, ownS, ownE)
+	theirs, ts, te, err := e.h.insertTimeEntryID(e.ctx, mate, "ticket", tk, "mitwirkend", start, end, e.uid, e.uid)
 	if err != nil {
 		t.Fatal(err)
 	}
-	b.add(mate, theirs, true, start, end)
+	b.add(mate, theirs, true, ts, te)
 	// der Mitwirkende bestätigt, bevor die Rücknahme kommt
 	if _, err := e.pool.Exec(e.ctx, `UPDATE time_entries SET pending = false WHERE id = $1::uuid`, theirs); err != nil {
 		t.Fatal(err)
@@ -213,5 +217,44 @@ func TestCompletionUndoBookingCanceledAndConfirmed(t *testing.T) {
 	}
 	if len(b.entries) != 0 || b.stoppedRun != "" {
 		t.Error("booking nach der Rücknahme nicht leer")
+	}
+}
+
+// G1 (Korrekturrunde 2): Minuten ohne „Beginn“ – der Assistent nimmt time.Now() mit Nanosekunden, die Datenbank
+// speichert Mikrosekunden. Wird danach die Buchung der Mitwirkenden abgelehnt, muss die eigene Buchung trotzdem
+// zurückgenommen werden (die Rücknahme vergleicht mit den gespeicherten Werten der Schreibstelle), und die Antwort
+// nennt niemanden als „nicht zurückgenommen“. Drei Runden: unter Windows ist time.Now() in 100-ns-Schritten, eine
+// einzelne Runde träfe zufällig eine volle Mikrosekunde.
+func TestCompletionUndoOwnBookingWithoutStart(t *testing.T) {
+	e := rcWebSetup(t)
+	e.h.time = timetracking.NewService(timetracking.NewRepository(e.pool))
+	tk := e.tcTicket()
+	mate := e.tcMate("Gina", "Gleich")
+	var armed atomic.Bool
+	e.h.time.Writer().SetAfterWrite(func(_ context.Context, _ pgx.Tx, uid string, from, to time.Time) error {
+		if uid != e.uid || !armed.CompareAndSwap(true, false) {
+			return nil
+		}
+		// nach der Vorprüfung, vor der Buchung der Mitwirkenden: sie bucht dieselbe Strecke anderswo (zweite Verbindung)
+		_, err := e.pool.Exec(context.Background(), `INSERT INTO time_entries (id, user_id, ref_type, ref_id, description, started_at, ended_at, duration_min)
+			VALUES (pdh_uuid_v7(), $1::uuid, 'ticket', gen_random_uuid(), 'inzwischen gebucht', $2, $3, $4)`, mate, from, to, int(to.Sub(from).Minutes()))
+		return err
+	})
+	body := completionBody(map[string]any{"comment": "gemacht", "minutes": 20, "finish": false, "colleagues": []string{mate}})
+	for i := 0; i < 3; i++ {
+		armed.Store(true)
+		w := e.call(e.h.CompletionWeb, body, "application/json", map[string]string{"type": "ticket", "id": tk})
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Bei Gina Gleich überschneidet sich die Zeit") {
+			t.Fatalf("Runde %d: %d %s, erwartet 409 mit dem Satz zur Mitwirkenden", i, w.Code, w.Body.String())
+		}
+		if strings.Contains(w.Body.String(), "Nicht zurückgenommen") {
+			t.Errorf("Runde %d: Antwort nennt eine Buchung als nicht zurückgenommen: %s", i, w.Body.String())
+		}
+		if n := e.count(`SELECT COUNT(*)::int FROM time_entries WHERE ref_id = $1::uuid`, tk); n != 0 {
+			t.Fatalf("Runde %d: %d Buchungen am Vorgang nach der Ablehnung, erwartet 0 (eigene nicht zurückgenommen)", i, n)
+		}
+		if _, err := e.pool.Exec(e.ctx, `DELETE FROM time_entries WHERE user_id = $1::uuid`, mate); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

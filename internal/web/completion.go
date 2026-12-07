@@ -567,12 +567,12 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		h.timeTitles(ctx, &res)
 		note = timeNote(lang, res)
 	case in.Minutes > 0:
-		eid, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "", u.ID)
+		eid, bs, be, err := h.insertTimeEntryID(ctx, u.ID, k.RefType, id, desc, start, end, "", u.ID)
 		if err != nil {
 			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.add(u.ID, eid, false, start, end)
+		booking.add(u.ID, eid, false, bs, be) // gespeicherte Werte (Mikrosekunden), nicht die der Eingabe
 	}
 	sessionMin := 0
 	if !start.IsZero() {
@@ -588,12 +588,12 @@ func (h *Handler) CompletionWeb(w http.ResponseWriter, r *http.Request) {
 		shared = nil
 	}
 	for _, c := range shared {
-		eid, err := h.insertTimeEntryID(ctx, c, k.RefType, id, desc+" (eingetragen von "+me+")", start, end, u.ID, u.ID)
+		eid, bs, be, err := h.insertTimeEntryID(ctx, c, k.RefType, id, desc+" (eingetragen von "+me+")", start, end, u.ID, u.ID)
 		if err != nil {
 			fail(timeWriteStatus(err), err)
 			return
 		}
-		booking.add(c, eid, true, start, end)
+		booking.add(c, eid, true, bs, be)
 	}
 	withNote := func(msg string) string {
 		if note == "" {
@@ -695,19 +695,29 @@ func (h *Handler) completionValidColleagues(ctx context.Context, ids []string, s
 }
 
 // insertTimeEntryID legt über die Schreibstelle (timecheck, Strict) einen abgeschlossenen Zeiteintrag an und
-// liefert seine Kennung (der Assistent nimmt ihn zurück, wenn das Speichern danach scheitert). Überschneidet sich
-// die Zeit mit einer anderen Buchung der Person, kommt die Ablehnung mit dem Satz (actor ≠ userID: mit dem Namen).
-func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom, actor string) (string, error) {
+// liefert seine Kennung samt Beginn und Ende, wie die Schreibstelle sie gespeichert hat (Mikrosekunden – der
+// Assistent nimmt die Zeile zurück, wenn das Speichern danach scheitert, und vergleicht mit genau diesen Werten).
+// Überschneidet sich die Zeit mit einer anderen Buchung der Person, kommt die Ablehnung mit dem Satz (actor ≠
+// userID: mit dem Namen).
+func (h *Handler) insertTimeEntryID(ctx context.Context, userID, refType, refID, desc string, start, end time.Time, pendingFrom, actor string) (id string, savedStart, savedEnd time.Time, err error) {
 	tw := h.timeWriter()
-	var id string
-	err := tw.InTx(ctx, func(tx pgx.Tx) error {
+	err = tw.InTx(ctx, func(tx pgx.Tx) error {
 		res, err := tw.Create(ctx, tx, timecheck.Entry{UserID: userID, RefType: refType, RefID: refID, Description: desc,
 			StartedAt: start, EndedAt: &end, Pending: pendingFrom != "", PendingFrom: pendingFrom},
 			timecheck.Opts{Mode: timecheck.Strict, ActorID: actor})
-		id = res.ID
-		return err
+		if err != nil {
+			return err
+		}
+		id, savedStart = res.ID, res.StartedAt
+		if res.EndedAt != nil {
+			savedEnd = *res.EndedAt
+		}
+		return nil
 	})
-	return id, err
+	if err != nil {
+		return "", time.Time{}, time.Time{}, err
+	}
+	return id, savedStart, savedEnd, nil
 }
 
 // completionBooking: Zeit, die der Assistent in einer Anfrage gebucht hat –
