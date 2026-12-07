@@ -160,7 +160,7 @@ func TestCfdNoAutoupdateFromCmdline(t *testing.T) {
 	var logs bytes.Buffer
 	log.SetOutput(&logs)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-	write("/usr/bin/cloudflared\x00--no-autoupdate\x00tunnel\x00run\x00--token\x00eyJabcdefghijklmnopqrstuvwxyz\x00")
+	write("/usr/bin/cloudflared\x00--no-autoupdate\x00tunnel\x00run\x00--token\x00" + cfdTestToken + "\x00")
 	if known, set := a.cfdHasNoAutoupdate(812); !known || !set {
 		t.Error("mit Argument")
 	}
@@ -171,10 +171,39 @@ func TestCfdNoAutoupdateFromCmdline(t *testing.T) {
 	if known, _ := a.cfdHasNoAutoupdate(999); known {
 		t.Error("Datei fehlt")
 	}
-	if strings.Contains(logs.String(), "eyJ") {
+	if strings.Contains(logs.String(), cfdTestToken) {
 		t.Error("Token im Protokoll")
 	}
 }
+
+// Ein eingeschleuster Token-Wert (in der Befehlszeile und im Dienstprotokoll) darf nirgends
+// im Klartext auftauchen: weder im Protokoll des Agenten noch im geschwärzten Journal.
+func TestCfdTokenNeverLeaks(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "812"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cmd := "/usr/bin/cloudflared\x00tunnel\x00run\x00--token\x00" + cfdTestToken + "\x00"
+	if err := os.WriteFile(filepath.Join(root, "812", "cmdline"), []byte(cmd), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f := newCfdFake()
+	f.out["journalctl -u cloudflared -n 20 --no-pager -o cat"] = "start --token " + cfdTestToken + "\nSettings: map[token:" + cfdTestToken + "]\n"
+	a := &updateAgent{cfdProcRoot: root, cfdCmd: f.run, cfdPorts: []int{cfdClosedPort(t)}, cfdHost: "127.0.0.1", cfdPortsOf: func(int) ([]int, error) { return nil, errors.New("x") }}
+	var logs bytes.Buffer
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	a.cfdProbeTunnel(t.Context(), cfdService{Active: true, MainPID: 812})
+	j := a.cfdJournalTail(t.Context(), 20)
+	if strings.Contains(j, cfdTestToken) || strings.Contains(j, "eyJ") || !strings.Contains(j, "***") {
+		t.Errorf("Journal nicht geschwärzt: %q", j)
+	}
+	if strings.Contains(logs.String(), cfdTestToken) {
+		t.Error("Token im Protokoll")
+	}
+}
+
+const cfdTestToken = "eyJhIjoiYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXoiLCJ0IjoiMSJ9"
 
 func TestCfdServiceBinary(t *testing.T) {
 	a := &updateAgent{cfdUsrBin: "/usr/bin/cloudflared", cfdBinDir: "/usr/local/bin"}
