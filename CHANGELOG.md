@@ -10,6 +10,17 @@ Aufbau je Version: `## [x.y.z] – JJJJ-MM-TT`, darunter `### Neu`, `### Geände
 `### Behoben`, `### Sicherheit` mit Stichpunkten. Das Handbuch zeigt diese Datei
 im Kapitel „Versionen & Updates“ an.
 
+## [0.82.118] – 2026-12-07
+
+### Behoben
+
+- Bei laufender Zeit zeigt die Seite Zeitbuchungen wieder die richtige Dauer statt „NaNmin NaNs“.
+- Die Fenster „Zeit starten“, „Manuell erfassen“ und „Eintrag bearbeiten“ der Zeitbuchungen passen auf kleine Bildschirme, rollen bei Bedarf und lassen „Speichern“ erreichbar.
+- Liegt beim manuellen Erfassen das Ende vor dem Beginn, nennt die Oberfläche denselben Grund wie die Schnittstelle: „Das Ende liegt vor dem Beginn.“
+- Der Board-Hinweis sagt bei einer Minute „Gebucht wurde nur 1 Minute“ (auch in den übersetzten Sprachen).
+- Der Hinweis nach „Zeit starten“ („Die laufende Zeit … wurde beendet.“) bleibt im klassischen Rahmen stehen und wird nicht mehr von „Fertig“ überschrieben.
+- Das Handbuch erklärt genauer, welche Zeit das Board bucht, wenn nur ein Teil der Stunde frei ist.
+
 ## [0.82.117] – 2026-12-07
 
 ### Neu
