@@ -83,6 +83,8 @@ type cfdJob struct {
 	PollAt      time.Time `json:"poll_at"`
 	LockSince   time.Time `json:"lock_since"`
 	Unit        string    `json:"unit"`
+	UnitAt      time.Time `json:"unit_at"`
+	RbNote      string    `json:"rb_note"`
 	Tries       int       `json:"tries"`
 	RbTries     int       `json:"rb_tries"`
 	Reason      string    `json:"reason"`
@@ -212,10 +214,14 @@ func (a *updateAgent) cfdPut(j cfdJob) error {
 	err := a.writeState(cfdJobFile(), j)
 	if err != nil {
 		log.Printf("cloudflared: cloudflared-job.json nicht gespeichert: %v", err)
-		// nicht gespeichert = nicht geschehen: der Speicher kehrt zum vorigen Stand zurück (wie cfdBeginInstall)
-		a.cfd.mu.Lock()
-		a.cfd.job = cur
-		a.cfd.mu.Unlock()
+		// Ein neuer Auftrag, der nicht gespeichert werden konnte, gilt als nicht angelegt (wie bei
+		// cfdBeginInstall kehrt der Speicher zurück). Ein laufender Auftrag behält den Stand: die Arbeit des
+		// Schritts ist schon geschehen und darf nicht wiederholt werden.
+		if cur.ID != j.ID {
+			a.cfd.mu.Lock()
+			a.cfd.job = cur
+			a.cfd.mu.Unlock()
+		}
 	}
 	return err
 }
@@ -565,8 +571,8 @@ func (a *updateAgent) cfdKick() {
 	}()
 }
 
-// cfdStep führt den Auftrag einen Schritt weiter; true = beendet. In dieser Aufgabe läuft nur „laden“;
-// die gesperrten Schritte kommen mit Aufgabe 5.
+// cfdStep führt den Auftrag einen Schritt weiter; true = beendet. „laden“ läuft ohne Sperre, alle
+// anderen Schritte über cfdAdvance (cfd_steps.go).
 func (a *updateAgent) cfdStep(ctx context.Context) bool {
 	j, _ := a.cfdSnapshot()
 	if !j.open() {
@@ -574,6 +580,8 @@ func (a *updateAgent) cfdStep(ctx context.Context) bool {
 	}
 	if j.Step == cfdStepFetch {
 		a.cfdFetch(ctx, j)
+	} else if cfdLockedStep(j.Step) {
+		a.cfdAdvance(ctx, &j, func() error { return a.cfdPut(j) })
 	}
 	cur, _ := a.cfdSnapshot()
 	return !cur.open()

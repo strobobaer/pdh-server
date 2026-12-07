@@ -442,13 +442,6 @@ func TestCfdFetchStepDownloadsTargetAndFallback(t *testing.T) {
 	if j.Fallback.Version != "2026.11.2" || j.Fallback.Emergency || !j.Fallback.ok() {
 		t.Errorf("Rückweg %+v", j.Fallback)
 	}
-	before := len(f.calls)
-	if a.cfdStep(t.Context()); len(f.calls) != before {
-		t.Error("in „einspielen“ tut cfdStep in dieser Aufgabe nichts")
-	}
-	if s, _ := a.cfdSnapshot(); s.Step != cfdStepInstall {
-		t.Error(s.Step)
-	}
 	if cfdLockedStep(cfdStepFetch) || !cfdLockedStep(cfdStepInstall) || !cfdLockedStep(cfdStepRbCheck) {
 		t.Error("cfdLockedStep")
 	}
