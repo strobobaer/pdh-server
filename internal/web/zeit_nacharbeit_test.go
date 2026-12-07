@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"pdh/internal/core/timecheck"
 	"pdh/internal/core/users"
 	"pdh/internal/modules/timetracking"
 )
@@ -110,5 +111,30 @@ func TestTimeManualEndBeforeStartSameAsAPI(t *testing.T) {
 	w = post("2026-12-06T10:00", "kaputt")
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Endzeit ist ungültig") {
 		t.Errorf("unlesbares Ende: %d %q", w.Code, w.Body.String())
+	}
+}
+
+// Einzahl bei einer Minute, auch in den Übersetzungen.
+func TestBookedOnlySingular(t *testing.T) {
+	want := map[string]string{
+		"de": "Gebucht wurde nur 1 Minute – der Rest war schon gebucht.",
+		"en": "Only 1 minute was booked – the rest was already booked.",
+		"ro": "S-a înregistrat doar 1 minut – restul era deja înregistrat.",
+		"tr": "Yalnızca 1 dakika kaydedildi – geri kalanı zaten kaydedilmişti.",
+		"mk": "Книжена е само 1 минута – остатокот веќе беше книжен.",
+	}
+	for lang, w := range want {
+		if got := bookedOnlyText(lang, 1); got != w {
+			t.Errorf("%s: %q, erwartet %q", lang, got, w)
+		}
+		if lang != "de" && bookedOnlyText(lang, 2) == "Gebucht wurden nur 2 Minuten – der Rest war schon gebucht." {
+			t.Errorf("%s: Mehrzahl nicht übersetzt", lang)
+		}
+	}
+	if got := bookedOnlyText("de", 12); got != "Gebucht wurden nur 12 Minuten – der Rest war schon gebucht." {
+		t.Errorf("Mehrzahl: %q", got)
+	}
+	if got := timeNote("de", timecheck.Result{Shortened: true, Minutes: 1}); !strings.Contains(got, "nur 1 Minute –") {
+		t.Errorf("timeNote: %q", got)
 	}
 }

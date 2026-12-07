@@ -2371,6 +2371,7 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "Времето „%s“ течеше од %s и беше заборавено – книжени се само %s до редовното работно време. Ве молиме внесете го крајот.",
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "Времето „%s“ течеше од %s и беше заборавено – не е книжено време, времето веќе беше книжено поинаку. Ве молиме внесете го крајот.",
  "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.": "Книжени се само %d минути – остатокот веќе беше книжен.",
+ "Gebucht wurde nur 1 Minute – der Rest war schon gebucht.": "Книжена е само 1 минута – остатокот веќе беше книжен.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Не е книжено време – времето веќе беше книжено поинаку.",
  "Die Zeit läuft schon.": "Времето веќе тече.",
  "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen.": "Почетокот и крајот смеат да бидат најмногу 5 минути во иднина.",

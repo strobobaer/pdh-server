@@ -2371,6 +2371,7 @@
  "Die Zeit „%s“ lief seit %s und war vergessen – gebucht wurden nur %s bis zur Regelarbeitszeit. Bitte das Ende nachtragen.": "Timpul „%s” rula din %s și a fost uitat – s-au înregistrat doar %s până la timpul de lucru normal. Vă rugăm să completați sfârșitul.",
  "Die Zeit „%s“ lief seit %s und war vergessen – es wurde keine Zeit gebucht, die Zeit war schon anders gebucht. Bitte das Ende nachtragen.": "Timpul „%s” rula din %s și a fost uitat – nu s-a înregistrat timp, intervalul era deja înregistrat altfel. Vă rugăm să completați sfârșitul.",
  "Gebucht wurden nur %d Minuten – der Rest war schon gebucht.": "S-au înregistrat doar %d minute – restul era deja înregistrat.",
+ "Gebucht wurde nur 1 Minute – der Rest war schon gebucht.": "S-a înregistrat doar 1 minut – restul era deja înregistrat.",
  "Keine Zeit gebucht – die Zeit war schon anders gebucht.": "Nu s-a înregistrat timp – intervalul era deja înregistrat altfel.",
  "Die Zeit läuft schon.": "Timpul rulează deja.",
  "Beginn und Ende dürfen höchstens 5 Minuten in der Zukunft liegen.": "Începutul și sfârșitul pot fi cel mult 5 minute în viitor.",
