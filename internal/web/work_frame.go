@@ -51,7 +51,7 @@ var workNewRights = map[string][]struct{ Perm, Arg string }{
 func workExtraLinks(kind string) []workLink {
 	switch kind {
 	case "task":
-		return []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+		return []workLink{{"projects", "/projects", recordIcon("project"), "Projekte"}}
 	case "maintenance":
 		return []workLink{
 			{"year", "/maintenance?view=year", "ti-calendar-month", "Jahresplan"},

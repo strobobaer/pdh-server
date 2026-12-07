@@ -57,7 +57,7 @@ func (k workKind) src() string {
 
 var workKinds = map[string]workKind{
 	"ticket": {Key: "ticket", Module: "ticket", Table: "tickets", Base: "/tickets", Detail: "/tickets/", Page: "tickets",
-		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets", Icon: "ti-ticket",
+		Title: "Tickets", Context: "Kritische Tickets", Label: "Ticket", Plural: "Tickets", Items: "Tickets",
 		DoLabel: "Abschließen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTicket, BrokerColumn: "broker_tickets",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -72,7 +72,7 @@ var workKinds = map[string]workKind{
 			"<b>Abschließen über den Assistenten:</b> Lösung, Zeit, Material und wer dabei war.",
 		}},
 	"fault": {Key: "fault", Module: "fault", Table: "faults", Base: "/faults", Detail: "/faults/", Page: "faults",
-		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen", Icon: "ti-alert-triangle",
+		Title: "Störungen", Context: "Copilot-Analysen", Label: "Störung", Plural: "Störungen", Items: "Störungen",
 		DoLabel: "Beheben", DoIcon: "ti-tool", PrioExpr: "r.severity::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysFault, BrokerColumn: "broker_faults",
 		OpenStatuses: []string{"detected", "analyzing", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -87,7 +87,7 @@ var workKinds = map[string]workKind{
 			"<b>Wiederkehrende Störungen</b> werden zum KVP-Vorschlag oder zum Wartungsplan.",
 		}},
 	"task": {Key: "task", Module: "task", Table: "tasks", Base: "/tasks", Detail: "/tasks/", Page: "tasks",
-		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben", Icon: "ti-list-check",
+		Title: "Aufgaben", Context: "Aufgaben", Label: "Aufgabe", Plural: "Aufgaben", Items: "Aufgaben",
 		DoLabel: "Erledigen", DoIcon: "ti-circle-check", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.resolved_at, r.archived_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysTask, BrokerColumn: "broker_tasks",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"resolved", "closed"},
@@ -101,7 +101,7 @@ var workKinds = map[string]workKind{
 			"<b>Erledigen über den Assistenten:</b> Was wurde gemacht, wie lange, wer war dabei.",
 		}},
 	"maintenance": {Key: "maintenance", Module: "maintenance_task", Table: "maintenance_tasks", Base: "/maintenance", Detail: "/maintenance/tasks/", Page: "maintenance",
-		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge", Icon: "ti-tool",
+		Title: "Wartung", Context: "Anstehend", Label: "Wartung", Plural: "Wartungen", Items: "Aufträge",
 		DoLabel: "Durchführen", DoIcon: "ti-player-play", PrioExpr: "r.priority::text",
 		ClosedExpr: "COALESCE(r.completed_at, r.updated_at)", DueKey: appsettings.KeyDefaultDueDaysMaintenance, BrokerColumn: "broker_maintenance",
 		OpenStatuses: []string{"open", "in_progress", "pending"}, DoneStatuses: []string{"done"},
@@ -118,7 +118,7 @@ var workKinds = map[string]workKind{
 	// Rüstzeiten (internal/modules/ruesten): ohne Priorität, Termin, Broker und Abschluss-Assistent;
 	// beendet wird mit einem Knopf (DoPath), der Titel entsteht aus Nummer und Tastenname.
 	"setup": {Key: "setup", Module: "setup", Table: "setup_times", Base: "/setup", Detail: "/setup/", Page: "setup",
-		Title: "Rüstzeiten", Context: "Laufende Rüstzeiten", Label: "Rüstzeit", Plural: "Rüstzeiten", Items: "Rüstzeiten", Icon: "ti-arrows-exchange-2",
+		Title: "Rüstzeiten", Context: "Laufende Rüstzeiten", Label: "Rüstzeit", Plural: "Rüstzeiten", Items: "Rüstzeiten",
 		DoLabel: "Beenden", DoIcon: "ti-player-stop", DoPath: "/setup/{id}/finish-web", PrioExpr: `''`,
 		NoPrio: true, NoDue: true, NoBroker: true, NoCompletion: true,
 		TitleExpr: `'RZ-' || lpad(r.number::text, greatest(4, length(r.number::text)), '0') || ' · ' || COALESCE(NULLIF(r.button_name, ''), (SELECT sr.name FROM setup_reasons sr WHERE sr.id = r.reason_id), '')`, DescExpr: `r.note`, DueExpr: `NULL::timestamptz`,
@@ -343,7 +343,7 @@ func (h *Handler) WorkBoardPage(w http.ResponseWriter, r *http.Request, kindKey 
 	d.Area = h.buildWorkAreaFrame(r, k, "", d.BaseData.NewFrame)
 	d.NoNew = k.Key == setupRef && !h.setupCan(r, permSetupEdit, "")
 	if k.Key == "task" {
-		d.Area.Extra = []workLink{{"projects", "/projects", "ti-timeline", "Projekte"}}
+		d.Area.Extra = []workLink{{"projects", "/projects", recordIcon("project"), "Projekte"}}
 	}
 	if d.BaseData.NewFrame && workExportWanted(r, &d.Area) { // Liste als CSV (Menüband „Liste“, nur neuer Rahmen)
 		writeWorkCSV(w, k, d.Area.Items)

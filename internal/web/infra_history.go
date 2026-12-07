@@ -32,12 +32,12 @@ type infraHistoryModule struct {
 }
 
 var infraHistoryModules = []infraHistoryModule{
-	{"fault", "Störungen", "ti-alert-triangle", "d-red"},
-	{"ticket", "Tickets", "ti-ticket", "d-amber"},
-	{"task", "Aufgaben", "ti-checkbox", "d-blue"},
-	{"maintenance", "Wartung", "ti-tool", "d-green"},
-	{"project", "Projekte", "ti-briefcase", "d-blue"},
-	{setupRef, "Rüstzeiten", "ti-arrows-exchange-2", "d-blue"},
+	{"fault", "Störungen", "", "d-red"},
+	{"ticket", "Tickets", "", "d-amber"},
+	{"task", "Aufgaben", "", "d-blue"},
+	{"maintenance", "Wartung", "", "d-green"},
+	{"project", "Projekte", "", "d-blue"},
+	{setupRef, "Rüstzeiten", "", "d-blue"},
 	{"action", "Maßnahmen", "ti-list-check", "d-blue"},
 	{"part", "Ersatzteile", "ti-package", "d-amber"},
 	{"comment", "Kommentare", "ti-message", "d-blue"},

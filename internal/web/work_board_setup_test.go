@@ -75,6 +75,7 @@ func TestWorkKindsUnchanged(t *testing.T) {
 // workGoldenAreas: feste Daten je Reiter.
 func workGoldenAreas(key string) map[string]workArea {
 	k := workKinds[key]
+	k.Icon = recordIcon(k.Module)
 	card := workCard{ID: "c1", Title: "Presse steht", Description: "seit gestern", InfraName: "Presse 3", InfraID: "i1", Status: k.Flow[0].Key,
 		StatusLabel: "Offen", StatusClass: "b-amber", Due: "01.10.2026", Overdue: true, Priority: "high", PriorityLabel: "Hoch",
 		PriorityClass: "b-red", PriorityDot: "d-red", Who: "Tim Technik", CreatedAgo: "vor 2 Tagen"}

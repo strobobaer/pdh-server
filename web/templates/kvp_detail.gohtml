@@ -207,7 +207,7 @@
 
 {{template "record-meta-slot" (dict "Module" "kvp" "ID" $k.ID)}}
 <div class="rec-tabs" role="tablist">
-  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti ti-bulb"></i> Vorschlag</a>
+  <a class="rec-tab" data-tab="overview" href="?tab=overview"><i class="ti {{kindIcon "kvp"}}"></i> Vorschlag</a>
   <a class="rec-tab" data-tab="assess" href="?tab=assess"><i class="ti ti-scale"></i> Bewertung</a>
   <a class="rec-tab" data-tab="pdca" href="?tab=pdca"><i class="ti ti-refresh"></i> PDCA &amp; Maßnahmen <b>{{$k.ActionsDone}}/{{$k.ActionsTotal}}</b></a>
   <a class="rec-tab" data-tab="comments" href="?tab=comments"><i class="ti ti-message"></i> Kommentare <b>{{.CommentCount}}</b></a>
@@ -222,7 +222,7 @@
 <div class="grid2" style="grid-template-columns:1fr 320px;gap:14px;align-items:start">
   <div>
     <div class="card"><div class="card-title"><span><i class="ti ti-alert-circle" style="color:var(--red)"></i> Ist-Zustand</span></div><p class="kvp-text">{{$k.Problem}}</p></div>
-    <div class="card"><div class="card-title"><span><i class="ti ti-bulb" style="color:var(--amber)"></i> Vorschlag</span></div><p class="kvp-text">{{$k.Proposal}}</p></div>
+    <div class="card"><div class="card-title"><span><i class="ti {{kindIcon "kvp"}}" style="color:var(--amber)"></i> Vorschlag</span></div><p class="kvp-text">{{$k.Proposal}}</p></div>
     <div class="card"><div class="card-title"><span><i class="ti ti-trending-up" style="color:var(--green)"></i> Nutzen</span></div><p class="kvp-text">{{if $k.Benefit}}{{$k.Benefit}}{{else}}<span class="rec-sub">nicht angegeben</span>{{end}}</p></div>
     {{if .CanEdit}}
     <details class="card"><summary style="cursor:pointer;font-weight:600;font-size:12px"><i class="ti ti-edit"></i> Vorschlag bearbeiten</summary>

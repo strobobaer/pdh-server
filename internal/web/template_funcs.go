@@ -43,6 +43,8 @@ func TemplateFuncs() template.FuncMap {
 		"iconMap": iconMapAll,
 		// Symbol und Bezeichnung je Vorgangsart – für PDH_BOOT.kinds (record_symbols.go)
 		"kindsBoot": kindsBoot,
+		// Symbol einer Vorgangsart (Modul) aus dem Register – für Vorlagen (record_symbols.go)
+		"kindIcon": recordIcon,
 	}
 	for k, v := range i18nFuncs() { // t, lang, langs (Sprache wird je Ausgabe gebunden)
 		m[k] = v

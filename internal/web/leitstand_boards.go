@@ -64,8 +64,8 @@ var boardBlockDefs = []boardBlockDef{
 	{"vorgaenge", "Vorgänge", "ti-layout-grid", "Offene Vorgänge als Kacheln oder Tabelle – annehmen, fertig melden, öffnen", 4, true, ""},
 	{"zeitstrahl", "Zeitstrahl", "ti-timeline", "Offene Vorgänge mit Termin", 4, true, ""},
 	{"kennzahlen", "Kennzahlen", "ti-chart-bar", "Offen je Art, überfällig, ohne Zuständigen", 4, false, ""},
-	{"stoerungen", "Aktuelle Störungen", "ti-alert-octagon", "Die neuesten offenen Störungen", 2, false, ""},
-	{"wartung", "Fällige Wartung", "ti-tool", "Wartungen, die heute fällig oder überfällig sind", 2, false, ""},
+	{"stoerungen", "Aktuelle Störungen", "", "Die neuesten offenen Störungen", 2, false, ""},
+	{"wartung", "Fällige Wartung", "", "Wartungen, die heute fällig oder überfällig sind", 2, false, ""},
 	{"schichtplan", "Schichtplan", "ti-calendar-week", "Schichtplan wie im Planer: Schichten × Tage mit Namen, darunter Sonderdienste und Bereitschaft (mit Telefon) – Woche und Modell oben wählen", 4, false, ""},
 	{"kalender", "Kalender", "ti-calendar", "Kalender wie unter Übersicht → Kalender: Personen × Tage mit Schichten, Bereitschaft, Abwesenheit und fälligen Vorgängen, Auswahl oben im Baustein", 4, false, ""},
 	{"hinweis", "Hinweistext", "ti-info-circle", "Freier Text, z. B. Ansprechpartner, Schichtinfo oder Sicherheitshinweis", 2, false, "text"},
@@ -91,7 +91,7 @@ func boardEmbedURL(raw string) string {
 }
 
 func boardBlockDefFor(t string) (boardBlockDef, bool) {
-	for _, d := range boardBlockDefs {
+	for _, d := range boardBlockDefsIcons() {
 		if d.Type == t {
 			return d, true
 		}
@@ -474,7 +474,7 @@ func (h *Handler) LeitstaendePage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		d.Title = "Leitstand bearbeiten"
-		d.BlockDefs = boardBlockDefs
+		d.BlockDefs = boardBlockDefsIcons()
 		data, _ := json.Marshal(d.Edit.Blocks)
 		d.BlocksJSON = string(data)
 		d.Types = boardTypes
@@ -619,4 +619,19 @@ func (h *Handler) terminalLeitstandStart(r *http.Request) string {
 		return "/global/b/" + b.Slug
 	}
 	return ""
+}
+
+// boardBlockDefsIcons: der Katalog mit dem Symbol der Vorgangsart (Register) bei den Bausteinen,
+// die eine Art zeigen – gelesen wird er als JSON (LSM_DEFS), deshalb eine Kopie mit gesetztem Icon.
+func boardBlockDefsIcons() []boardBlockDef {
+	out := append([]boardBlockDef(nil), boardBlockDefs...)
+	for i := range out {
+		switch out[i].Type {
+		case "stoerungen":
+			out[i].Icon = recordIcon("fault")
+		case "wartung":
+			out[i].Icon = recordIcon("maintenance_task")
+		}
+	}
+	return out
 }

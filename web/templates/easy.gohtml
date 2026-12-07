@@ -145,8 +145,8 @@ main .rz-btn,main .rz-in{font-size:1.05em;min-height:64px}.rz-h{font-size:.9em}
       <div><h1>{{.AssetName}}</h1>{{if .AssetPath}}<div class="p">{{.AssetPath}}</div>{{end}}</div>
     </div>
     <div class="ez-actions">
-      <button type="button" class="ez-big f" data-start="fault"><i class="ti ti-alert-triangle"></i>{{t "Störung"}} +</button>
-      <button type="button" class="ez-big t" data-start="ticket"><i class="ti ti-ticket"></i>{{t "Ticket"}} +</button>
+      <button type="button" class="ez-big f" data-start="fault"><i class="ti {{kindIcon "fault"}}"></i>{{t "Störung"}} +</button>
+      <button type="button" class="ez-big t" data-start="ticket"><i class="ti {{kindIcon "ticket"}}"></i>{{t "Ticket"}} +</button>
     </div>
     {{template "setup-bar" .Setup}}
     <h2>{{t "Letzte Meldungen"}}</h2>

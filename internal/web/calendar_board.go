@@ -37,13 +37,13 @@ func (k calKind) Icon() string {
 var calKinds = []calKind{
 	{"absence", "Urlaub & Abwesenheit", "ti-beach", "#10B981"},
 	{"shift", "Schichten", "ti-calendar-time", "#3B82F6"},
-	{"maintenance", "Wartungen", "ti-tool", "#C99A3C"},
+	{"maintenance", "Wartungen", "", "#C99A3C"},
 	{"maintenance_planned", "Wartungstermine", "ti-calendar-repeat", "#C99A3C"}, // Jahresplan, noch kein Auftrag
 	{"obligation", "Prüfpflichten", "ti-clipboard-check", "#6366F1"},
-	{"ticket", "Tickets", "ti-ticket", "#0EA5E9"},
-	{"fault", "Störungen", "ti-alert-triangle", "#F97316"},
-	{"task", "Aufgaben", "ti-list-check", "#8B5CF6"},
-	{"project", "Projekte", "ti-briefcase", "#64748B"},
+	{"ticket", "Tickets", "", "#0EA5E9"},
+	{"fault", "Störungen", "", "#F97316"},
+	{"task", "Aufgaben", "", "#8B5CF6"},
+	{"project", "Projekte", "", "#64748B"},
 	{"duty", "Sonderdienste", "ti-star", "#F59E0B"},
 }
 
