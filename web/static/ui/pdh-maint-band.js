@@ -102,6 +102,7 @@
       if(t.textContent === cfdShown) setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler');
       cfdShown = '';
     }
+    if(!w) cfdSeen = '';
   }
   document.addEventListener('visibilitychange', () => { if(!document.hidden) poll(); });
   schedule(3000);

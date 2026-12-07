@@ -415,6 +415,24 @@ function run(opts) {
     await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
     out.fremdErfolg = { calls: r.calls, erst };
   }
+  { // Text A, dann B, dann B: B wird erst beim zweiten Abruf ersetzt
+    const r = run({ v: {}, text: 'A' });
+    const w = { locked: false, cfd_warn: 'Tunnel gestört: X' };
+    await r.step(w);
+    r.text.textContent = 'B';
+    await r.step(w);
+    const nachB1 = r.calls.length;
+    await r.step(w);
+    out.abb = { calls: r.calls, nachB1 };
+  }
+  { // Warnung endet zwischen den Abrufen: der gemerkte Text zählt nicht mehr
+    const r = run({ v: {}, text: 'A' });
+    const w = { locked: false, cfd_warn: 'Tunnel gestört: X' };
+    await r.step(w);
+    await r.step({ locked: false });
+    await r.step(w);
+    out.zuruecksetzen = { calls: r.calls };
+  }
   await poll('fremdFehler', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'], text: 'Fehler' });
   { // fremde Warnung bleibt; ist sie weg (ok), erscheint die Warnung beim nächsten Takt
     const r = run({ v: {}, footer: ['warn'], text: 'Etwas anderes' });
@@ -508,6 +526,17 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 	_ = json.Unmarshal(out["fremdErfolg"], &fe)
 	if fe.Erst != 0 || len(fe.Calls) != 1 || fe.Calls[0][0] != "warn" {
 		t.Errorf("Erfolgstext: erster Abruf lässt stehen, zweiter ersetzt: %+v", fe)
+	}
+	var ab struct {
+		Calls  [][]any `json:"calls"`
+		NachB1 int     `json:"nachB1"`
+	}
+	_ = json.Unmarshal(out["abb"], &ab)
+	if ab.NachB1 != 0 || len(ab.Calls) != 1 || ab.Calls[0][0] != "warn" {
+		t.Errorf("A, B, B: B erst beim zweiten Abruf ersetzt: %+v", ab)
+	}
+	if r := get("zuruecksetzen"); len(r.Calls) != 0 {
+		t.Errorf("nach Ende der Warnung gilt der gemerkte Text nicht mehr: %+v", r.Calls)
 	}
 	var wd struct {
 		Calls  [][]any `json:"calls"`
