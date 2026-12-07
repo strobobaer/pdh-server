@@ -190,6 +190,31 @@ func TestSaverDBErrorIsNotNotFound(t *testing.T) {
 	}
 }
 
+// L4 (Claude Vorgaben-K1): Ein Ausweis einer Sitzung (sfp), zu dem keine Zeile in session_revocations steht, gilt nicht
+// (fail closed) – kein Ausweis, Entsperren verwirft ihn, Folien 401. (Entsperren hebt die Sperre in der Datenbank auf:
+// TestSaverStartLateRepeatAfterUnlock.)
+func TestSaverSessionPassWithoutRowRefused(t *testing.T) {
+	e := newATEnv(t)
+	h, a := e.saverUnlockH()
+	e.setting("screensaver.on", "true")
+	fp := tokenFingerprint(e.saverLogin(h, e.saverPerson("ssNoRow", "Richtig-123")))
+	now := time.Now()
+	raw, err := h.issueSaverSessionPass(fp, "", now, now.Add(time.Hour))
+	e.must(err)
+	pass := &http.Cookie{Name: saverPassCookie, Value: raw}
+	if p, ok, err := h.saverPassFrom(saverHTTP("GET", "/schoner", "", pass)); ok || err != nil {
+		t.Errorf("Ausweis ohne Zeile: ok=%v err=%v %+v, want abgelehnt", ok, err, p)
+	}
+	if w := saverUnlockFrom(h, a.inR(1), `{"art":"passwort","kennwort":"Richtig-123"}`, pass); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"verwerfen":true`) {
+		t.Errorf("Entsperren mit Ausweis ohne Zeile: %d %s, want 409 verwerfen", w.Code, w.Body)
+	}
+	sw := httptest.NewRecorder()
+	h.SaverSlidesJSON(sw, saverHTTP("GET", "/schoner/slides.json", "", pass))
+	if sw.Code != http.StatusUnauthorized {
+		t.Errorf("Folien mit Ausweis ohne Zeile: %d, want 401", sw.Code)
+	}
+}
+
 // L2, Wettlauf: Ein Start, den der Server vor dem Entsperren als gültige Sitzung angenommen hat (hier am anderen Server
 // des Verbunds, dessen Zwischenspeicher das Token noch für gültig hält), schreibt erst nach dem Entsperren. Er stuft die
 // Sperre nicht wieder hoch und setzt kein Cookie.
