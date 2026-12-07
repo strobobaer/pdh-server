@@ -212,7 +212,7 @@ func TestTimeAPIStopBadBody(t *testing.T) {
 	f := newTimeAPIFx(t)
 	u := f.person("tapi-bad")
 	run := f.add(u, f.uuid(), time.Now().Add(-time.Hour), nil)
-	for _, body := range []string{`{"ended_at":`, `{"ended_at":"gestern"}`, `[]`} {
+	for _, body := range []string{`{"ended_at":`, `{"ended_at":"gestern"}`, `[]`, `{} ungültig`, `{}{}`} {
 		if code, out := f.do(u, "POST", "/"+run+"/stop", body); code != http.StatusBadRequest {
 			t.Errorf("Körper %q: %d %q, erwartet 400", body, code, out.Error)
 		}
@@ -222,7 +222,18 @@ func TestTimeAPIStopBadBody(t *testing.T) {
 	if !running {
 		t.Fatal("Zeit trotz unlesbarem Körper gestoppt")
 	}
+	before := time.Now()
 	if code, out := f.do(u, "POST", "/"+run+"/stop", ""); code != http.StatusOK {
 		t.Errorf("leerer Körper: %d %q, erwartet 200", code, out.Error)
+	}
+	after := time.Now()
+	// leerer Körper stoppt jetzt: das Ende liegt im Zeitfenster des Aufrufs (Datenbank speichert Mikrosekunden)
+	var ended *time.Time
+	f.e.must(f.e.pool.QueryRow(f.e.ctx, `SELECT ended_at FROM time_entries WHERE id = $1::uuid`, run).Scan(&ended))
+	if ended == nil {
+		t.Fatal("leerer Körper: Zeit läuft weiter")
+	}
+	if ended.Before(before.Truncate(time.Microsecond)) || ended.After(after) {
+		t.Errorf("leerer Körper: Ende %s außerhalb des Aufrufs [%s, %s]", ended.Format(time.RFC3339Nano), before.Format(time.RFC3339Nano), after.Format(time.RFC3339Nano))
 	}
 }

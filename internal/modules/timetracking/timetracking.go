@@ -878,8 +878,19 @@ func stoppedOut(list []timecheck.Stopped) []stoppedJSON {
 func (h *Handler) Stop(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
 	var in StopEntryInput
-	// leerer Körper: Stopp jetzt; ein Körper, der sich nicht lesen lässt, stoppt nichts
-	if err := json.NewDecoder(r.Body).Decode(&in); err != nil && !errors.Is(err, io.EOF) {
+	// leerer Körper: Stopp jetzt; ein Körper, der sich nicht lesen lässt (auch Reste hinter dem JSON-Wert),
+	// stoppt nichts
+	dec := json.NewDecoder(r.Body)
+	err := dec.Decode(&in)
+	if err == nil {
+		var rest json.RawMessage
+		if err = dec.Decode(&rest); errors.Is(err, io.EOF) {
+			err = nil
+		} else if err == nil {
+			err = errors.New("mehr als ein JSON-Wert")
+		}
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
 		response.Error(w, http.StatusBadRequest, "ungültige eingabe")
 		return
 	}
