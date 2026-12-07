@@ -467,6 +467,12 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 				ids = append(ids, id)
 			}
 		}
+		// Anlagen im Bau, die die Person nicht sehen darf, zählen nicht (Projektmodus B1, W3)
+		if ids, err = h.setupUnlocked(ctx, h.requestScope(r), ids); err != nil {
+			componentLog("rüstzeiten").Error().Err(err).Msg("anlagen im bau prüfen")
+			http.Error(w, "Die Daten konnten nicht geladen werden.", http.StatusInternalServerError)
+			return
+		}
 		sort.Strings(ids)
 		if len(ids) > 0 {
 			groups, err := h.setupGroupsFor(ctx, gi, ids, downtimeSince(d.Days, time.Now()), d.Art)
@@ -490,6 +496,30 @@ func (h *Handler) SetupReportPage(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.render(w, "setup_report", d)
+}
+
+// setupUnlocked: die Anlagen aus ids, die für die Person nicht im Bau gesperrt sind (Sperrteil der
+// zentralen Sichtregel, sightLockCond); ein Fehler liefert keine.
+func (h *Handler) setupUnlocked(ctx context.Context, sc *deptScope, ids []string) ([]string, error) {
+	cond, args := sightLockCond(sc, "x", 1)
+	if cond == "" || len(ids) == 0 {
+		return ids, nil
+	}
+	rows, err := h.db.Query(ctx, `SELECT x.infrastructure_id::text FROM (SELECT id AS infrastructure_id FROM infrastructure WHERE id = ANY($1::uuid[])) x WHERE `+cond,
+		append([]any{ids}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // setupReportRows bereitet die Gruppen für die Tabelle auf; Anteil (Pct) je Anlage, Summe 100.

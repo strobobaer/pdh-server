@@ -267,6 +267,46 @@ func TestConstructionFinalUserPage(t *testing.T) {
 	}
 }
 
+// W3: Auswertung Rüstzeit – Anlagen und Einzelzeiten im Bau nennt die Seite einem Nicht-Mitglied nicht.
+func TestConstructionFinalSetupReport(t *testing.T) {
+	tmpl := loadTestTemplates(t) // vor dem Wechsel des Arbeitsverzeichnisses
+	e, h, out := newFinalEnv(t)
+	h.tmpl = tmpl
+	t.Chdir("../..") // Vorlagen per ParseFiles wie im Betrieb
+	mem := e.user("fnmem3", "viewer", false)
+	for _, uid := range []string{out, mem} {
+		e.grant(uid, permSetupView, "", true)
+	}
+	e.grant(mem, "infrastructure.view", "", true)
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	st := e.id(`INSERT INTO setup_times (infrastructure_id, started_at, ended_at, reason_id, origin, status, max_minutes, grace_minutes, created_by)
+		VALUES ($1::uuid, now() - interval '2 hours', now() - interval '1 hour', (SELECT id FROM setup_reasons ORDER BY sort LIMIT 1), 'manual', 'done', 120, 15, $2::uuid) RETURNING id::text`, e.presse, e.creator)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, st)
+		_, _ = e.pool.Exec(bg, `DELETE FROM setup_times WHERE id = $1::uuid`, st)
+	})
+	presseName := e.id(`SELECT name FROM infrastructure WHERE id = $1::uuid`, e.presse)
+	page := func(uid string) string {
+		u, err := h.users.GetByID(e.ctx, uid)
+		e.must(err)
+		rec := httptest.NewRecorder()
+		h.SetupReportPage(rec, withUser(httptest.NewRequest("GET", "/setup/report?days=30", nil), u))
+		if rec.Code != 200 {
+			t.Fatalf("HTTP %d: %.200s", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	if b := page(out); strings.Contains(b, presseName) {
+		t.Errorf("Nicht-Mitglied sieht die Anlage im Bau in der Rüstzeit-Auswertung")
+	}
+	if b := page(mem); !strings.Contains(b, presseName) {
+		t.Errorf("Mitglied sieht die Anlage im Bau nicht in der Rüstzeit-Auswertung")
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {
