@@ -1,0 +1,57 @@
+package web
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"pdh/internal/modules/timetracking"
+)
+
+// Die laufende Zeit rechnet aus einem maschinenlesbaren Beginn, nicht aus dem Anzeigetext
+// („15:04 02.01.“ ergab „NaNmin NaNs“).
+func TestRunningTimerUsesMachineStart(t *testing.T) {
+	tpls := loadTestTemplates(t)
+	start := time.Now().Add(-90 * time.Second)
+	v := timeEntryView(&timetracking.TimeEntry{ID: "e1", StartedAt: start})
+	if v.StartedMs != start.UnixMilli() {
+		t.Fatalf("StartedMs = %d, erwartet %d", v.StartedMs, start.UnixMilli())
+	}
+	td := TimePageData{BaseData: BaseData{Lang: "de", Page: "time"}, Running: &v}
+	out := renderPage(t, tpls, "timetracking", td)
+	if !strings.Contains(out, `data-started="`+strconv.FormatInt(start.UnixMilli(), 10)+`"`) {
+		t.Fatal("Beginn der laufenden Zeit nicht maschinenlesbar in der Seite")
+	}
+	i := strings.Index(out, "const el = document.getElementById('live-timer')")
+	j := strings.Index(out, "tick(); setInterval(tick, 1000);")
+	if i < 0 || j < i {
+		t.Fatal("Live-Timer-Abschnitt nicht gefunden")
+	}
+	if strings.Contains(out[i:j], "split(':')") {
+		t.Error("Timer zerlegt noch den Anzeigetext")
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node nicht gefunden")
+	}
+	f := filepath.Join(t.TempDir(), "timer.js")
+	js := `const els={}; const mk=id=>els[id]||(els[id]={id,textContent:'',attrs:{},dataset:{},setAttribute(k,v){this.attrs[k]=v}});
+els['live-timer']=mk('live-timer'); els['live-timer'].dataset.started='` + strconv.FormatInt(start.UnixMilli(), 10) + `';
+['clock-hour','clock-minute','clock-second'].forEach(mk);
+const document={getElementById:mk};
+setInterval=()=>1;
+(function(){` + out[i:j] + `tick();})();
+const t=els['live-timer'].textContent; if(/NaN/.test(t)||!/^1min \d\ds$/.test(t)){console.log('FALSCH: '+t);process.exit(1)}
+for(const k of ['clock-hour','clock-minute','clock-second']) if(/NaN/.test(els[k].attrs.transform||'')){console.log('NaN in '+k);process.exit(1)}
+`
+	if err := os.WriteFile(f, []byte(js), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := exec.Command(node, f).CombinedOutput(); err != nil {
+		t.Fatalf("Timer: %v\n%s", err, b)
+	}
+}

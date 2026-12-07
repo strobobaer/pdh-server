@@ -76,7 +76,7 @@
   <div style="flex:1">
     <div style="font-weight:500;font-size:14px">{{.Running.Title}}</div>
     <div style="font-size:12px;color:var(--green);margin-top:2px">
-      Gestartet {{.Running.StartedStr}} · <span id="live-timer" style="font-weight:600">…</span>
+      Gestartet {{.Running.StartedStr}} · <span id="live-timer" data-started="{{.Running.StartedMs}}" style="font-weight:600">…</span>
     </div>
   </div>
   {{template "icon-button" (dict "Action" "stop" "ShowLabel" true "Style" "border-color:rgba(16,185,129,.5);color:var(--green)" "Label" "Stoppen" "OnClick" (printf "this.disabled=true;this.textContent='...';fetch('/time/%s/stop-web',{method:'POST'}).then(()=>location.reload())" .Running.ID))}}
@@ -724,10 +724,7 @@ else document.addEventListener('DOMContentLoaded', renderTimeGantt);
   const hourHand = document.getElementById('clock-hour');
   const minuteHand = document.getElementById('clock-minute');
   const secondHand = document.getElementById('clock-second');
-  const parts = '{{.Running.StartedStr}}'.split(':');
-  const start = new Date();
-  start.setHours(+parts[0], +parts[1], 0, 0);
-  if(start > new Date()) start.setDate(start.getDate()-1);
+  const start = new Date(+el.dataset.started);
   const tick = () => {
     const s = Math.floor((Date.now()-start)/1000);
     const h = Math.floor(s/3600), m = Math.floor(s%3600/60), sec = s%60;

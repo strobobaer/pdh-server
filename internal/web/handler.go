@@ -2564,6 +2564,7 @@ type TimeEntryView struct {
 	StartedStr   string
 	EndedStr     string
 	StartedISO   string
+	StartedMs    int64 // Beginn als Unix-Millisekunden (Live-Timer)
 	EndedISO     string
 	DurationStr  string
 	Running      bool
@@ -2646,6 +2647,7 @@ func timeEntryView(e *timetracking.TimeEntry) TimeEntryView {
 		RefTypeDot:   timeRefDot(e.RefType),
 		StartedStr:   startedLocal.Format("15:04 02.01."),
 		StartedISO:   startedLocal.Format("2006-01-02T15:04"),
+		StartedMs:    e.StartedAt.UnixMilli(),
 		Running:      e.EndedAt == nil,
 		InfraName:    e.InfraName,
 		InfraID:      derefStr(e.InfrastructureID),
