@@ -143,6 +143,7 @@ ti-clock-pause
 ti-clock-play
 ti-clock-up
 ti-cloud
+ti-cloud-cog
 ti-cloud-download
 ti-cloud-lock
 ti-cloud-plus

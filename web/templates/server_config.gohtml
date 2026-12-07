@@ -495,6 +495,7 @@
 {{end}}
 
 {{define "sc-cloudflare"}}
+<div class="card" id="cfd-card" hx-get="/admin/server-config/cloudflared/card" hx-trigger="intersect once" hx-swap="outerHTML" style="margin-top:12px"><p class="sc-sub" style="margin:0">cloudflared-Stand wird geladen …</p></div>
 <div class="card" style="margin-top:12px" id="cf-api">
   <div class="card-title"><span><i class="ti ti-world-cog"></i> DNS, Proxy und Tunnel-Ziele</span><span class="sc-sub">direkt bei Cloudflare</span></div>
   <p class="sc-sub" style="margin:0 0 10px">Mit dem <b>API-Token</b> oben pflegt das PDH DNS-Einträge, den Proxy je Eintrag, die Verschlüsselung der Domain und die Ziele im Tunnel. Es ändert nichts von selbst – jede Änderung ist ein Knopf, und alle Administratoren bekommen eine Nachricht.</p>
