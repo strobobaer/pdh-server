@@ -106,8 +106,8 @@ func TestSettingsTreeCoversAdminArea(t *testing.T) {
 			if l.Label == "" || l.Href == "" || !strings.HasPrefix(l.Href, "/") || l.Show == nil {
 				t.Errorf("Blatt unvollständig: %s", l.Key)
 			}
-			if !iconExists(l.Icon) {
-				t.Errorf("Blatt %s: Symbol %q gibt es nicht", l.Key, l.Icon)
+			if !iconExists(settingsLeafIcon(l)) {
+				t.Errorf("Blatt %s: Symbol %q gibt es nicht", l.Key, settingsLeafIcon(l))
 			}
 			switch {
 			case strings.HasPrefix(l.Key, "core:"):

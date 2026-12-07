@@ -2,6 +2,7 @@
 # Format: Datei|Anzahl|Ausschnitt ab dem Symbol|Begründung (ein Satz). Prüfung: TestNoFixedKindSymbolsInSources.
 internal/web/categories.go|1|ti-bulb", "ti-recycle", "ti-us|Auswahlliste frei wählbarer Symbole, keine Anzeige einer Art
 internal/web/cloudflare_tunnel.go|2|ti-alert-triangle", "var(--amb|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
+internal/web/cockpit_widgets.go|1|ti-alert-triangle", Category: catCockpitNotes|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/dashboard_widgets.go|1|ti-timeline", Category: catLis|Zeitstrahl bzw. Historie, keine Vorgangsart
 internal/web/esppdh.go|1|ti-alert-triangle"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
 internal/web/esppdh.go|1|ti-alert-triangle",|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart
@@ -267,3 +268,4 @@ web/templates/widgets/vpn.gohtml|1|ti-alert-triangle"></i> {{.Err|Warn- oder Feh
 web/templates/widgets/vpn.gohtml|1|ti-player-pause"></i> Deaktivi|Taste oder Zustand Pausieren/Ausschalten/Warten, keine Vorgangsart
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg);mask-im|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
 web/templates/widgets/work_board.gohtml|1|ti-alert-triangle.svg)}|Warn-Infoleiste der Seite (CSS-Maske), keine Vorgangsart
+web/templates/widgets/cockpit_widgets.gohtml|1|ti-alert-triangle{{end}}"|Warn- oder Fehlerhinweis, Zustand oder Überfälligkeit; keine Vorgangsart

@@ -26,7 +26,7 @@ import (
 func adminServerGroups() []envGroupView {
 	var out []envGroupView
 	for i, g := range envGroups {
-		gv := envGroupView{Key: g.Key, Label: g.Label, Icon: g.Icon, Intro: g.Intro}
+		gv := envGroupViewOf(g)
 		for j, f := range g.Fields {
 			v := envFieldView{envField: f}
 			switch (i + j) % 4 {
