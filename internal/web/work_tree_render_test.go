@@ -23,13 +23,13 @@ func workTreeRenderView() *workTreeView {
 			Children: []workTreeNode{{ID: "i1", Name: "Presse 3", Path: "Halle › Presse 3", Icon: "ti-building-factory-2",
 				URL: "/faults?tab=items&chip=open&infra=i1", Level: 2, Count: 2, Open: true, More: 4, MoreURL: "/faults?tab=items&chip=open&infra=i1",
 				Leaves: []workTreeLeaf{
-					{ID: "f1", Title: "Presse steht", URL: "/faults/f1?chip=open", Dot: "d-red", PrioLabel: "Hoch", StatusLabel: "In Bearbeitung", StatusClass: "b-blue", Active: true},
-					{ID: "f2", Title: "Öl tropft", URL: "/faults/f2?chip=open", Dot: "d-amber", PrioLabel: "Mittel", StatusLabel: "Offen", StatusClass: "b-amber", Overdue: true},
+					{ID: "f1", Title: "Presse steht", URL: "/faults/f1?chip=open", Icon: "ti-alert-triangle", IconTone: "err", IconLabel: "Priorität: Hoch", StatusLabel: "In Bearbeitung", StatusTone: "accent", Active: true},
+					{ID: "f2", Title: "Öl tropft", URL: "/faults/f2?chip=open", Icon: "ti-minus", IconTone: "warn", IconLabel: "Priorität: Mittel", StatusLabel: "Offen", Overdue: true},
 				}},
 				{ID: "i2", Name: "Leere Linie", Path: "Halle › Leere Linie", Level: 2, URL: "/faults?tab=items&infra=i2"}},
 		}},
 		NoInfra: &workTreeNode{ID: workTreeNoInfraID, Name: "Ohne Anlage", Path: "Ohne Anlage", Icon: "ti-building-off", Level: 1, Count: 1, Open: true,
-			Leaves: []workTreeLeaf{{ID: "f3", Title: "Ohne Ort", URL: "/faults/f3?chip=open", StatusLabel: "Offen", StatusClass: "b-amber"}}},
+			Leaves: []workTreeLeaf{{ID: "f3", Title: "Ohne Ort", URL: "/faults/f3?chip=open", StatusLabel: "Offen"}}},
 	}
 }
 

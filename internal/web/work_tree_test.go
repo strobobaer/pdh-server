@@ -399,7 +399,7 @@ func TestWorkTreeSetupNoPrio(t *testing.T) {
 	var ids []string
 	for _, l := range n.Leaves {
 		ids = append(ids, l.ID)
-		if l.Dot != "" || l.PrioLabel != "" {
+		if l.IconTone == "err" || l.IconTone == "warn" {
 			t.Errorf("Rüstzeit mit Priorität: %+v", l)
 		}
 		if l.StatusLabel != "Rüsten" || !strings.HasPrefix(l.Title, "RZ-") {
@@ -415,7 +415,7 @@ func TestWorkTreeLeafFields(t *testing.T) {
 	c := workCard{ID: "f1", Title: "Presse steht", InfraID: "P3", Priority: "high", PriorityLabel: "Hoch", PriorityDot: "d-red",
 		StatusLabel: "Erkannt", StatusClass: "b-amber"}
 	l := wtBuild([]workCard{c}, nil).Nodes[0].Leaves[0]
-	if l.Title != "Presse steht" || l.Dot != "d-red" || l.PrioLabel != "Hoch" || l.StatusLabel != "Erkannt" || l.StatusClass != "b-amber" || l.URL != "/faults/f1" {
+	if l.Title != "Presse steht" || l.Icon != "ti-alert-triangle" || l.IconTone != "err" || l.IconLabel != "Priorität: Hoch" || l.StatusLabel != "Erkannt" || l.StatusTone != "" || l.URL != "/faults/f1" {
 		t.Errorf("Blatt: %+v", l)
 	}
 }

@@ -232,8 +232,8 @@ func buildWorkTree(in workTreeInput) workTreeView {
 		cs = sortByPriority(cs)
 		out := make([]treeLeaf, 0, len(cs))
 		for _, c := range cs {
-			out = append(out, treeLeaf{ID: c.ID, Title: c.Title, URL: linkFor(in.LeafURL, c.ID), Dot: c.PriorityDot,
-				PrioLabel: c.PriorityLabel, StatusLabel: c.StatusLabel, StatusClass: c.StatusClass, Overdue: c.Overdue})
+			out = append(out, treeLeaf{ID: c.ID, Title: c.Title, URL: linkFor(in.LeafURL, c.ID),
+				StatusLabel: c.StatusLabel, Overdue: c.Overdue})
 		}
 		return out
 	}

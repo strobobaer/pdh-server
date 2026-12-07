@@ -634,7 +634,7 @@ func stockLeaf(lang string, r stockLeafRow, node string, qty float64, leafURL fu
 		l.URL = leafURL(node, r.PartID)
 	}
 	if b, ok := stockStatusBadges[stockStatusChip(r)]; ok {
-		l.StatusLabel, l.StatusClass = tr(lang, b[0]), b[1]
+		l.StatusLabel = tr(lang, b[0])
 	}
 	return l
 }

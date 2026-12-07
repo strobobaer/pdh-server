@@ -502,3 +502,25 @@ func TestTreeFilterLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestAssembleTreeCopiesTier(t *testing.T) {
+	flat := treeTestFlat()
+	flat[0].Tier, flat[1].Tier, flat[2].Tier = 1, 2, 0
+	leaves := map[string][]treeLeaf{"f1": treeLeaves("p1"), "f2": treeLeaves("p2")}
+	nodes, _, _ := assembleTree(treeAssembleInput{Nodes: flat, Leaves: leaves})
+	for id, want := range map[string]int{"l1": 1, "r1": 2, "f1": 0} {
+		if n := treeFind(nodes, id); n == nil || n.Tier != want {
+			t.Errorf("%s: %+v, erwartet Tier %d", id, n, want)
+		}
+	}
+	// Compress: Kette Lager › Regal ohne Blätter wird zusammengezogen; der verbleibende
+	// Knoten behält seinen eigenen Wert.
+	chain := []treeFlat{
+		{ID: "a", Name: "A", Path: "A", Tier: 1},
+		{ID: "b", ParentID: "a", Name: "B", Path: "A › B", Tier: 2},
+	}
+	nodes, _, _ = assembleTree(treeAssembleInput{Nodes: chain, Leaves: map[string][]treeLeaf{"b": treeLeaves("p1")}, Compress: true})
+	if len(nodes) != 1 || nodes[0].ID != "b" || nodes[0].Tier != 2 || nodes[0].Name != "A › B" {
+		t.Errorf("Compress: %+v, erwartet Knoten b mit Tier 2", nodes)
+	}
+}

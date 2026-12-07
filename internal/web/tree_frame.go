@@ -13,17 +13,24 @@ package web
 
 // treeLeaf: ein Blatt im Baum (Vorgang bzw. Ersatzteil).
 type treeLeaf struct {
-	ID, Title, URL, Dot, PrioLabel, StatusLabel, StatusClass string
-	// Note: zweite Angabe hinter dem Titel, z. B. „A-1002 · 3 Stk“ ("" = keine).
-	Note            string
-	Overdue, Active bool
-	Icon            string // Symbol vor dem Titel, z. B. "ti-mail" ("" = kein Symbol)
+	ID, Title, URL string
+	Icon           string // Symbol vor dem Titel, z. B. "ti-mail" ("" = kein Symbol)
+	IconTone       string // "", "err", "warn", "muted", "ok", "accent"
+	IconLabel      string // unsichtbarer Text für Bildschirmleser, z. B. „Priorität: Hoch“
+	// Note: zweite Zeile vorn: Nummer, Zuständig, Fälligkeit ("" = keine).
+	Note string
+	// Qty: zweite Zeile, Menge z. B. „3 Stk“; QtyLow: in Fehlerfarbe.
+	Qty                     string
+	QtyLow                  bool
+	StatusLabel, StatusTone string
+	Overdue, Active         bool
 }
 
 // treeNode: ein Knoten des Baums. Level 1 = oberste Ebene (aria-level),
 // Count = verschiedene sichtbare Blätter im Teilbaum (auch über der Blattgrenze).
 type treeNode struct {
 	ID, Name, Sub, Path, Icon, URL string
+	Tier                           int // Ebene für die Schriftstärke (nodeTier): 1 fett, 2 halbfett, 0 normal
 	// ParentID: echter Elternknoten ("" = oberste Ebene); nur mit Movable gesetzt
 	// (Markup zum Ziehen, pdh-tree-drag.js).
 	ParentID              string
@@ -72,7 +79,10 @@ type treeView struct {
 }
 
 // treeFlat: ein Knoten der flachen Eingabe von assembleTree.
-type treeFlat struct{ ID, ParentID, Name, Path, Sub, Icon string }
+type treeFlat struct {
+	ID, ParentID, Name, Path, Sub, Icon string
+	Tier                                int // Ebene für die Schriftstärke (nodeTier)
+}
 
 // treeAssembleInput: Eingaben des Kerns.
 //   - Nodes in Baumreihenfolge, ParentID schon umgehängt (z. B. Modus „Nur Anlagen“);
@@ -96,7 +106,7 @@ type treeAssembleInput struct {
 	Movable                         bool
 	LeafLimit                       int
 	NoCounts                        bool // setzt NoCount an allen Knoten
-	NodeURL                        func(id string) string
+	NodeURL                         func(id string) string
 }
 
 // assembleTree: der Kern des Baums. Zählt je Knoten die verschiedenen Blatt-Kennungen
@@ -238,7 +248,7 @@ func assembleTree(in treeAssembleInput) (nodes []treeNode, none *treeNode, total
 	build = func(id string) treeNode {
 		n := flat[pos[id]]
 		node := treeNode{ID: n.ID, Name: n.Name, Sub: n.Sub, Path: n.Path, Icon: n.Icon, URL: nodeURL(n.ID),
-			Count: sum[n.ID], Active: in.Mark[n.ID], NoCount: in.NoCounts}
+			Count: sum[n.ID], Active: in.Mark[n.ID], NoCount: in.NoCounts, Tier: n.Tier}
 		if in.Movable {
 			node.Movable, node.ParentID = true, parent[n.ID]
 		}
