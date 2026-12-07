@@ -43,12 +43,22 @@ func constructionGoFiles(t *testing.T) []string {
 	return files
 }
 
-// Jeder Feldname, der „infra“ enthält und aus Formular oder JSON gelesen wird, ist dem
-// Schreibnetz bekannt: geprüft, bewusst ausgenommen (mit Grund) oder parent_id.
-func TestConstructionWriteFieldsKnown(t *testing.T) {
-	re := regexp.MustCompile(`(?:FormValue\("([^"]*)"\)|PostFormValue\("([^"]*)"\)|Form\["([^"]*)"\]|json:"([^",]*)[,"])`)
-	known := map[string]bool{"parent_id": true}
+// constructionAnlageFieldRe: Feldnamen ohne „infra“, die eine Anlage nennen können (Übergeordnetes,
+// Ziel, Anlage/Asset/Maschine/Station) – K2 der Prüfung von Aufgabe 5.
+var constructionAnlageFieldRe = regexp.MustCompile(`(?i)(^|_)(parent|asset|anlage|plant|machine|maschine|station)(_|$)|^target_id$`)
+
+// constructionKnownFields: dem Schreibnetz bekannte Felder (geprüft, nur auf Wegen der
+// Infrastruktur geprüft, bewusst ausgenommen mit Grund).
+func constructionKnownFields(t *testing.T) map[string]bool {
+	t.Helper()
+	known := map[string]bool{}
 	for _, f := range constructionWriteFields {
+		known[f] = true
+	}
+	for _, f := range constructionParentFields {
+		if known[f] {
+			t.Errorf("%q steht in constructionWriteFields und constructionParentFields", f)
+		}
 		known[f] = true
 	}
 	for f, why := range constructionWriteFieldsIgnore {
@@ -60,6 +70,15 @@ func TestConstructionWriteFieldsKnown(t *testing.T) {
 		}
 		known[f] = true
 	}
+	return known
+}
+
+// Jeder Feldname, der „infra“ enthält oder nach einer Anlage klingt (constructionAnlageFieldRe) und
+// aus Formular oder JSON gelesen wird, ist dem Schreibnetz bekannt: geprüft, nur auf den Wegen der
+// Infrastruktur geprüft (constructionParentFields) oder bewusst ausgenommen (mit Grund).
+func TestConstructionWriteFieldsKnown(t *testing.T) {
+	re := regexp.MustCompile(`(?:FormValue\("([^"]*)"\)|PostFormValue\("([^"]*)"\)|Form\["([^"]*)"\]|json:"([^",]*)[,"])`)
+	known := constructionKnownFields(t)
 	unknown := map[string][]string{}
 	for _, p := range constructionGoFiles(t) {
 		b, err := os.ReadFile(p)
@@ -68,7 +87,7 @@ func TestConstructionWriteFieldsKnown(t *testing.T) {
 		}
 		for _, m := range re.FindAllStringSubmatch(string(b), -1) {
 			name := m[1] + m[2] + m[3] + m[4]
-			if !strings.Contains(strings.ToLower(name), "infra") || known[name] {
+			if known[name] || (!strings.Contains(strings.ToLower(name), "infra") && !constructionAnlageFieldRe.MatchString(name)) {
 				continue
 			}
 			unknown[name] = append(unknown[name], filepath.Base(p))
@@ -81,6 +100,132 @@ func TestConstructionWriteFieldsKnown(t *testing.T) {
 	sort.Strings(names)
 	for _, n := range names {
 		t.Errorf("Feld %q (%s) fehlt in constructionWriteFields oder constructionWriteFieldsIgnore", n, strings.Join(unknown[n], ", "))
+	}
+}
+
+// constructionAnlageCalls: Aufrufe, deren Argumente eine Anlage nennen (Recht am übergeordneten
+// Element, Verschieben, Stammdaten, Kopieren) – wie jeder Aufruf mit dem Typ "infrastructure".
+var constructionAnlageCalls = map[string]bool{"infraParentAllowed": true, "infraMove": true, "infraMasterAllowed": true,
+	"infraConstructionMoveAllowed": true, "infraCopyConstructionAllowed": true, "infraBulkReuseAllowed": true}
+
+// Feldwächter über den Fluss (K2): Wandert ein Formularfeld – gleich welchen Namens – in einer
+// Funktion in eine Prüfung oder Änderung an einer Anlage (Aufruf mit "infrastructure" oder aus
+// constructionAnlageCalls), muss das Schreibnetz es kennen. So fällt auch ein neues Anlagenfeld auf,
+// dessen Name nicht nach einer Anlage klingt.
+func TestConstructionFieldFlowKnown(t *testing.T) {
+	known := constructionKnownFields(t)
+	formField := func(e ast.Expr) string { // r.FormValue("x"), auch in strings.TrimSpace(…)
+		var name string
+		ast.Inspect(e, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok || name != "" {
+				return name == ""
+			}
+			if sel, ok := c.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "FormValue" || sel.Sel.Name == "PostFormValue") && len(c.Args) == 1 {
+				if lit, ok := c.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
+					name, _ = strconv.Unquote(lit.Value)
+				}
+			}
+			return name == ""
+		})
+		return name
+	}
+	var found []string
+	checked := 0
+	dir := "."
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, en := range entries {
+		if en.IsDir() || !strings.HasSuffix(en.Name(), ".go") || strings.HasSuffix(en.Name(), "_test.go") {
+			continue
+		}
+		fset := token.NewFileSet()
+		file, err := parser.ParseFile(fset, filepath.Join(dir, en.Name()), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range file.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			vars := map[string]string{} // Variable -> Formularfeld
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch s := n.(type) {
+				case *ast.AssignStmt:
+					if len(s.Lhs) == len(s.Rhs) {
+						for i, l := range s.Lhs {
+							if id, ok := l.(*ast.Ident); ok {
+								if f := formField(s.Rhs[i]); f != "" {
+									vars[id.Name] = f
+								}
+							}
+						}
+					}
+				case *ast.CallExpr:
+					anlage := false
+					if sel, ok := s.Fun.(*ast.SelectorExpr); ok && constructionAnlageCalls[sel.Sel.Name] {
+						anlage = true
+					}
+					for _, a := range s.Args {
+						if lit, ok := a.(*ast.BasicLit); ok && lit.Value == `"infrastructure"` {
+							anlage = true
+						}
+					}
+					if !anlage {
+						return true
+					}
+					checked++
+					for _, a := range s.Args {
+						f := formField(a)
+						if id, ok := a.(*ast.Ident); ok && f == "" {
+							f = vars[id.Name]
+						}
+						if f != "" && !known[f] {
+							found = append(found, en.Name()+":"+fn.Name.Name+": "+f)
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	if checked < 50 {
+		t.Fatalf("nur %d Aufrufe an Anlagen gefunden – Suche kaputt?", checked)
+	}
+	sort.Strings(found)
+	for _, f := range found {
+		t.Errorf("Formularfeld fließt in eine Anlage, ist dem Schreibnetz aber unbekannt (constructionWriteFields, constructionParentFields oder constructionWriteFieldsIgnore mit Grund): %s", f)
+	}
+}
+
+// Übergeordnetes beim Anlegen, Bearbeiten und Ziehen (parent_id, parent) prüft das Schreibnetz auf
+// den Wegen der Infrastruktur, nicht beim Lager (dort ist es ein Lagerort).
+func TestConstructionParentFieldsByPath(t *testing.T) {
+	const id = "01a24ee2-626a-7f37-a101-acad789ba20a"
+	has := func(path, f string) bool {
+		for _, x := range constructionFieldsFor(path) {
+			if x == f {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range []string{"/infrastructure", "/infrastructure/bulk", "/infrastructure/" + id + "/move", "/infrastructure/" + id + "/edit", "/api/v1/infrastructure"} {
+		for _, f := range []string{"parent", "parent_id", "target_id"} {
+			if !has(p, f) {
+				t.Errorf("%s: %s nicht geprüft", p, f)
+			}
+		}
+	}
+	for _, p := range []string{"/storage/" + id + "/move", "/storage", "/tickets"} {
+		for _, f := range []string{"parent", "parent_id"} {
+			if has(p, f) {
+				t.Errorf("%s: %s als Anlage geprüft", p, f)
+			}
+		}
 	}
 }
 
@@ -302,6 +447,12 @@ func TestConstructionRequestValues(t *testing.T) {
 	want("parent_id unter /infrastructure", read(form("/infrastructure", "parent_id="+a)), a)
 	want("parent_id unter /api/v1/infrastructure", read(jsonReq("/api/v1/infrastructure", "application/json", `{"parent_id":"`+a+`"}`)), a)
 	want("ausgenommene Felder", read(form("/faults", "infra_name="+a+"&clear_infrastructure=1")))
+	// Aufgabe 6 (K2): Anlagenfelder ohne „infra“ im Namen
+	want("parent beim Ziehen unter /infrastructure", read(form("/infrastructure/"+c+"/move", "parent="+a+"&from="+b)), a)
+	want("parent beim Ziehen im Lager", read(form("/storage/"+c+"/move", "parent="+a)))
+	want("Meldetext einer Anlage zuordnen", read(form("/infrastructure/easy-texts", "text=x&assign="+a)), a)
+	want("Störung aus der App", read(jsonReq("/api/app/v1/faults", "application/json", `{"asset_id":"`+a+`","title":"x"}`)), a)
+	want("Ziel beim Kopieren", read(form("/infrastructure/"+c+"/copy", "target_id="+a+"&children=1")), a)
 	want("JSON mit multipart-Kopf", read(jsonReq("/api/v1/faults", "multipart/form-data; boundary=x", `{"infrastructure_id":"`+a+`"}`)), a)
 
 	// kleiner multipart-Körper (FormData ohne Datei) wird gelesen

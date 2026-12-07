@@ -196,11 +196,33 @@ func (h *Handler) constructionHintCounts(r *http.Request, rootID string) (itCoun
 // nennt bei der Partner-Zuweisung (target=infra) und beim Kopieren unter /infrastructure eine
 // Anlage; bei anderen Zielen ist es die Kennung eines anderen Datensatzes (Teil, IT-Gerät,
 // Lagerort, „fault:<id>“), die nie die einer Anlage ist – darum ohne Bedingung geprüft.
+//
+// Aufgabe 6 (K2, Feldwächter TestConstructionWriteFieldsKnown und TestConstructionFieldFlowKnown):
+// assign (Easy-Modus-Meldetext einer Anlage zuordnen, easy_texts.go) und asset_id (Störung aus der
+// App, app_scan.go) nennen eine Anlage, ohne „infra“ im Namen. Andere Werte dieser Felder (Personen,
+// Gruppen) sind nie die Kennung einer Anlage.
 var constructionWriteFields = []string{"infrastructure_id", "infra", "infra_ids", "infraId", "station_infra_id", "infrastructure",
-	"sf_infra_pick", "terminal_infrastructure_id", "target_id"}
+	"sf_infra_pick", "terminal_infrastructure_id", "target_id", "assign", "asset_id"}
 
-// constructionWriteFieldsIgnore: Felder mit „infra“ im Namen, die keine Anlage zuordnen (Grund).
-var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein"}
+// constructionWriteFieldsIgnore: Felder, die nach einer Anlage klingen (mit „infra“ im Namen oder
+// nach constructionAnlageFieldRe im Wächter) bzw. in eine Prüfung an einer Anlage fließen, aber
+// keine Anlage zuordnen (Grund).
+var constructionWriteFieldsIgnore = map[string]string{"infra_name": "Text", "infrastructure_name": "Text", "infraPath": "Anzeige", "clear_infrastructure": "Ja/Nein",
+	"parent_from":     "Übergeordnetes beim Öffnen der Stammdaten – nur Vergleich, ob inzwischen verschoben (infraMasterParent), ordnet nichts zu",
+	"from":            "Übergeordnetes, das das Skript beim Ziehen gesehen hat – nur Vergleich (409 bei Abweichung), ordnet nichts zu",
+	"children":        "Ja/Nein (Kopieren mit Unteranlagen)",
+	"name":            "Text (Name der neuen Anlage)",
+	"anlage":          "Anlagenname in Antworten von Copilot und KI-Zugang (Ausgabe, keine Eingabe)",
+	"anlage_gefunden": "Ja/Nein in einer Antwort des KI-Zugangs (Ausgabe)",
+	"asset":           "Platz einer neuen Anlage im KI-Vorschlag (Zahl; Übernehmen prüft je Anlage hasPermRec, mcp_syncmap.go – Werkzeug-Argumente B2, K1)",
+	"parent_new":      "Platz einer neuen übergeordneten Anlage im KI-Vorschlag (Zahl)",
+	"asset_path":      "Anzeige (Pfad im Copilot-Vorschlag)",
+	"it_asset_id":     "IT-Gerät (constructionExempt: sichtbar mit Fachrecht), keine Anlage",
+	"plant":           "Anlagenname in einer Antwort des Terminals (Ausgabe)",
+	"plant_stopped":   "Ja/Nein („Anlage steht“)",
+	"same_asset":      "Ja/Nein (Copilot: gleiche Anlage)",
+	"station_name":    "Text (Name der Station in einem Wartungsplan, Ausgabe)",
+}
 
 // constructionGuardMaxBody: so viel eines Körpers liest das Schreibnetz (urlencoded, JSON und
 // kleine multipart-Körper) – so viel wie der großzügigste eigene Handler ohne multipart annimmt
@@ -304,10 +326,16 @@ func constructionUUID(s string) string {
 	return s[0:8] + "-" + s[8:12] + "-" + s[12:16] + "-" + s[16:20] + "-" + s[20:]
 }
 
-// constructionFieldsFor: geprüfte Felder eines Wegs (parent_id nur bei der Infrastruktur).
+// constructionParentFields: Übergeordnetes beim Anlegen, Sammelanlegen und Bearbeiten (parent_id)
+// und beim Ziehen (parent, tree_move.go) – nur auf den Wegen der Infrastruktur eine Anlage (beim
+// Lager ein Lagerort; im KI-Vorschlag mcp_syncmap.go ist „parent“ die Nummer des Fremdsystems,
+// Werkzeug-Argumente B2, K1).
+var constructionParentFields = []string{"parent_id", "parent"}
+
+// constructionFieldsFor: geprüfte Felder eines Wegs (constructionParentFields nur bei der Infrastruktur).
 func constructionFieldsFor(path string) []string {
 	if constructionParentPathRe.MatchString(path) {
-		return append(append([]string{}, constructionWriteFields...), "parent_id")
+		return append(append([]string{}, constructionWriteFields...), constructionParentFields...)
 	}
 	return constructionWriteFields
 }
