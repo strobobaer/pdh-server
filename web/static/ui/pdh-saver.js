@@ -213,7 +213,7 @@
   var deciding = false, myQ = '', answers = [];
   // Start gescheitert (Netz, 5xx, Frist): Zahl in Folge und Zeit des ersten Fehlers. Drei in Folge oder 60 s → die
   // Ebene lokal (ohne Server), weiter versuchen. localLock: lokale Ebene liegt; localGesperrt: Entscheidung dazu.
-  var failN = 0, failFirst = 0, localLock = false, localGesperrt = true;
+  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true;
   var FETCH_MS = 15000;
   var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false, titleBack = '';
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
@@ -498,8 +498,7 @@
   // Lokale Ebene → Ebene des Servers (Start gelungen bzw. 401): Seite bleibt inert, Titel und Druck wie gehabt.
   function serverLayer(gesperrt) {
     localLock = false;
-    failN = 0;
-    failFirst = 0;
+    resetFails();
     if (layer && layer.parentNode) { layer.parentNode.removeChild(layer); }
     frameLayer(gesperrt);
   }
@@ -599,6 +598,12 @@
     });
   }
 
+  function resetFails() {
+    failN = 0;
+    failFirst = 0;
+    tryFirst = 0;
+  }
+
   // Gescheitert (Netz weg, 5xx, Frist): erneut nach 5 s, dann steigend bis 60 s. Drei Fehler in Folge oder 60 s
   // seit dem ersten → im Zweifel sperren: die Ebene lokal auflegen (alle Fenster), weiter versuchen. Hat die Person
   // seit dem Beginn der Entscheidung etwas getan (since), sperrt nichts – die Eingabe bricht ab.
@@ -612,20 +617,25 @@
       return;
     }
     if (since === undefined || lastActive !== since) {
-      failN = 0;
-      failFirst = 0;
+      resetFails();
       return;
     }
     failN++;
     if (!failFirst) { failFirst = now; }
     if (failN >= 3 || now - failFirst >= 60000) {
-      send({ t: 'lokal', gesperrt: gesperrt });
-      show(gesperrt, true);
+      goLocal(gesperrt);
     }
+  }
+
+  function goLocal(gesperrt) {
+    send({ t: 'lokal', gesperrt: gesperrt });
+    show(gesperrt, true);
   }
 
   function start(gesperrt, since) {
     var failed = function () { fail(gesperrt, since); };
+    if (!tryFirst) { tryFirst = Date.now(); }
+    tryGesperrt = gesperrt;
     timedFetch('/schoner/start', {
       method: 'POST', credentials: 'same-origin', cache: 'no-store', pdhQuiet: true,
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ gesperrt: gesperrt })
@@ -634,8 +644,7 @@
       myQ = '';
       if (r.status === 200) {
         failDelay = 0;
-        failN = 0;
-        failFirst = 0;
+        resetFails();
         // Der Server behält eine schon bestehende Sperre (zweites Fenster war schneller) und sagt das: dann sperren,
         // auch wenn hier „abmelden“ entschieden war. Unlesbare Antwort: die eigene Entscheidung.
         var g = gesperrt || !!(r.data && r.data.gesperrt === true);
@@ -643,8 +652,7 @@
         show(g);
       } else if (r.status === 401) {
         failDelay = 0;
-        failN = 0;
-        failFirst = 0;
+        resetFails();
         show(true); // schon abgemeldet (anderes Fenster oder Ablauf): nur die Ebene, nichts verwerfen
       } else if (r.status === 403 || r.status === 409) {
         // Kein Schoner für diese Anmeldung (403) oder inzwischen ausgeschaltet (409): Der Auto-Logout von
@@ -758,7 +766,7 @@
       // Lokale Ebene: weiter melden (Anführer bleibt bekannt) und im Abstand 5–60 s erneut starten – nur das
       // Fenster mit der kleinsten Kennung; fällt es aus, nach einer Minute das nächste.
       if (now - lastSent >= 5000) { beat(now); }
-      if (!deciding && now >= retryAt && saverLeader(livePeers(now), myId)) {
+      if (!stopped && !deciding && now >= retryAt && saverLeader(livePeers(now), myId)) {
         deciding = true;
         start(localGesperrt);
       }
@@ -771,8 +779,12 @@
     if (now - lastSent >= 5000) { beat(now); }
     if (now - dirtyCheckedAt >= 5000) { checkDirty(now); }
     if (now - lastActive < idleMs) {
-      failN = 0; // Bedienung: die Fehler in Folge zählen neu
-      failFirst = 0;
+      resetFails(); // Bedienung: die Fehler in Folge zählen neu
+    }
+    // Eigener Auslöser der 60-s-Grenze: auch eine hängende Folgeanfrage hält die lokale Ebene nicht länger auf.
+    if (tryFirst && now - tryFirst >= 60000 && (deciding || failN > 0)) {
+      goLocal(tryGesperrt);
+      return;
     }
     if (deciding || now < retryAt || now - lastActive < idleMs || now - frageSeen < 10000) {
       return;

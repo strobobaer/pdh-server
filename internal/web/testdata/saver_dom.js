@@ -403,6 +403,28 @@ const cases = {
     await step(1000);
     eq('Tasten lösen nichts', a.local() + '/' + b.local(), 'true/true');
   },
+  // G2: Die 60-Sekunden-Grenze hat einen eigenen Ausloeser – auch eine haengende Folgeanfrage haelt die lokale Ebene
+  // nicht ueber 60 s nach dem ersten Versuch hinaus auf
+  'hängende Folgeanfragen: lokale Ebene spätestens 60 s nach dem ersten Versuch': async () => {
+    const a = open('A', { start: 'hang' });
+    await until(a, 70000);
+    const t1 = a.starts()[0].at;
+    await until(a, 120000, () => a.local());
+    eq('lokal', a.local(), true);
+    eq('spaetestens 62 s nach dem ersten Versuch', clock - t1 <= 62000, true);
+  },
+  // G2: Nach 403/409 aus der lokalen Ebene keine endlosen Startversuche mehr
+  'lokale Ebene, dann 403: keine weiteren Startversuche': async () => {
+    let status = 503;
+    const a = open('A', { start: () => status });
+    await until(a, 130000, () => a.local());
+    status = 403;
+    await step(70000);
+    const n = a.starts().length;
+    await step(10 * 60000);
+    eq('keine weiteren Versuche', a.starts().length - n <= 1, true);
+    eq('weiter lokal', a.local(), true);
+  },
   // F3: Versuche in der lokalen Ebene im Abstand 5–60 s, nur ein Fenster fragt
   'lokale Ebene: Versuche 5–60 s, nur der Anführer': async () => {
     const a = open('A', { start: 503 }), b = open('B', { start: 503 });
