@@ -350,9 +350,6 @@ func (a *updateAgent) osTakeOutput(path string) []byte {
 	return b
 }
 
-// osCleanOutDir entfernt alte Ausgabedateien des Betriebssystem-Updates.
-func (a *updateAgent) osCleanOutDir(dir string) { a.cleanOutDir(dir, "pdh-os-") }
-
 // osUnitRunning: der Aufruf wurde abgebrochen (Zeit, Abbruch), die Einheit läuft aber noch.
 // Wer die Sperre hält, gibt sie erst frei, wenn die Einheit beendet ist (osWaitUnit).
 type osUnitRunning struct{ Unit, Action string }
