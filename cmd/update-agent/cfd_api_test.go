@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -609,4 +610,18 @@ func TestCfdAPIBrokenKeepsLastOnServiceError(t *testing.T) {
 			t.Fatalf("%q letzter Wert: %+v", kurz, m)
 		}
 	}
+}
+
+// Korrektur 1, K-a: eine abgebrochene Anfrage legt keinen Auftrag mit unvollständiger Vorprüfung an.
+func TestCfdStartCancelledContextCreatesNothing(t *testing.T) {
+	c := newCfdAPI(t)
+	c.tunnel("2026.11.2", "0", 503)
+c.setReleases() // keine GitHub-Abfrage nötig: nur die Fakes laufen
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := c.a.startCfdJob(ctx, cfdStartReq{Kind: cfdKindUpdate, Version: "2026.12.0", By: "admin", Source: srcButton, Force: true})
+	if err == nil {
+		t.Fatal("Auftrag trotz abgebrochener Anfrage angelegt")
+	}
+	cfdNothingCreated(t, c.a)
 }

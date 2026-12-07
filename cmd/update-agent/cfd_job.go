@@ -189,6 +189,7 @@ func (a *updateAgent) cfdStateUpdate(fn func(*cfdState)) {
 
 // cfdMarkFailed merkt die Version als gescheitert (eine Zeile je Version).
 func (a *updateAgent) cfdMarkFailed(version, reason string) {
+if ctx.Err() != nil { // die Anfrage ist weg: die Vorprüfung kann unvollständig sein		return cfdJob{}, errors.New("Die Anfrage wurde abgebrochen – nichts begonnen")	}
 	now := a.now()
 	a.cfdStateUpdate(func(s *cfdState) {
 		for i := range s.Failed {
