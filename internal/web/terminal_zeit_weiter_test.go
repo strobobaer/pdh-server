@@ -104,3 +104,33 @@ func TestZeitShortNoticeNeutral(t *testing.T) {
 		t.Error("terminal_zeit.go: Verlauf sagt noch „davor war schon gebucht“")
 	}
 }
+
+// F4 (Schlussprüfung): Handbuch – Übernehmen mehrerer Vorgänge nicht als „jeden einzeln“ (eine Person hat höchstens
+// eine laufende Arbeit), Einpassen beim Korrigieren auch im Abschnitt Anwesenheit, und „nichts gebucht“ gilt nur
+// beim neuen Buchen.
+func TestZeitHelpWording(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "help.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(b)
+	if strings.Contains(src, "übernimmt sie jeden einzeln") {
+		t.Error("Handbuch: „übernimmt sie jeden einzeln“ steht noch")
+	}
+	i := strings.Index(src, `id="attendance-pdh"`)
+	if i < 0 {
+		t.Fatal("Abschnitt attendance-pdh fehlt")
+	}
+	sec := src[i:] // bis zur nächsten Überschrift bzw. zum Ende des Kapitels
+	for _, end := range []string{"<h3", "</section>"} {
+		if j := strings.Index(sec, end); j > 0 {
+			sec = sec[:j]
+		}
+	}
+	if !strings.Contains(sec, "eingepasst") {
+		t.Error("Abschnitt Anwesenheit nennt das Einpassen beim Korrigieren nicht")
+	}
+	if strings.Contains(src, "Es wird dann nichts gebucht.") {
+		t.Error("Regel „Keine Überschneidungen“ sagt allgemein „nichts gebucht“ – widerspricht dem Einpassen beim Korrigieren")
+	}
+}
