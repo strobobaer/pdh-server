@@ -171,7 +171,6 @@ func TestCfdLockOwnerShort(t *testing.T) {
 }
 
 func TestCfdStartRefusals(t *testing.T) {
-	const later = "Diese Aktion kommt mit einer späteren Version"
 	cases := []struct {
 		name  string
 		req   cfdStartReq
@@ -209,8 +208,6 @@ func TestCfdStartRefusals(t *testing.T) {
 		{"Version gleich", cfdUpdateReq("2026.11.2"), nil, "schon"},
 		{"Version älter", cfdUpdateReq("2026.10.0"), nil, "älter"},
 		{"Version unbekannt", cfdUpdateReq("2026.12.5"), nil, errCfdNotFound.Error()},
-		{"zurück", cfdStartReq{Kind: cfdKindRollback, By: "admin", Source: srcButton}, nil, later},
-		{"Neustart", cfdStartReq{Kind: cfdKindRestart, By: "admin", Source: srcButton}, nil, later},
 		{"aktiver Zeitgeber (Programmdatei)", cfdUpdateReq("2026.12.0"), func(t *testing.T, a *updateAgent, f *cfdFake, _ *cfdGH) {
 			f.err[cfdJobDq] = errors.New("kein Paket")
 			if err := os.WriteFile(filepath.Join(a.cfdBinDir, "cloudflared"), []byte("x"), 0o755); err != nil {

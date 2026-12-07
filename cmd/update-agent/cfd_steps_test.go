@@ -26,19 +26,20 @@ type cfdSc struct {
 	a    *updateAgent
 	f    *cfdFake
 	clk  *jobClock
+	gh   *cfdGH
 	usr  string
 	late func() // läuft nach dem Anlegen des Auftrags (der Tunnel soll beim Start noch verbunden sein)
 }
 
 func newCfdSc(t *testing.T) *cfdSc {
 	t.Helper()
-	a, f, _ := cfdJobAgent(t)
+	a, f, gh := cfdJobAgent(t)
 	cfdFakeDeb(a, f, "2026.12.0")
 	cfdFakeDeb(a, f, "2026.11.2")
 	clk := &jobClock{t: a.now()}
 	a.clock = clk.now
 	f.out["systemctl try-restart cloudflared"] = ""
-	return &cfdSc{t: t, a: a, f: f, clk: clk, usr: a.cfdUsrBin}
+	return &cfdSc{t: t, a: a, f: f, gh: gh, clk: clk, usr: a.cfdUsrBin}
 }
 
 func (s *cfdSc) path(v string) string {

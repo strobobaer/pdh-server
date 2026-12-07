@@ -104,6 +104,8 @@ func cfdHoldFailed(out string) bool { return strings.Contains(out, "PDH-CFD: hol
 func cfdConsoleCmd(art string, f cfdFile, usrBin, binDir string) string {
 	const restart = " && sudo systemctl restart cloudflared"
 	switch {
+	case f.Path == "": // kein Rückweg bekannt (Neustart ohne Rückweg)
+		return "sudo systemctl restart cloudflared"
 	case art == cfdArtBinary:
 		return "sudo install -m 0755 " + f.Path + " " + filepath.ToSlash(filepath.Join(binDir, "cloudflared")) + restart
 	case f.Emergency:
@@ -172,7 +174,8 @@ func (a *updateAgent) cfdInstallFile(ctx context.Context, j *cfdJob, f cfdFile, 
 	} else {
 		_, st := a.cfdSnapshot()
 		// aufgehoben wird nur, was das PDH selbst festgehalten hat oder was der Anwender bestätigt hat
-		argv = cfdDebArgv(f.Path, st.Held || j.ManualHold, rollback && j.Art == cfdArtRepo)
+		// bei der Paketquelle hält die Einheit das Paket nach einem Rückfall und nach „Zurück zur vorigen Version“ fest
+		argv = cfdDebArgv(f.Path, st.Held || j.ManualHold, (rollback || j.Kind == cfdKindRollback) && j.Art == cfdArtRepo)
 	}
 	if argv == nil || !a.cfdInCache(f.Path) {
 		return false, nil, errors.New("Die Datei liegt nicht im Zwischenspeicher")
@@ -320,7 +323,7 @@ func (a *updateAgent) cfdInstallStep(ctx context.Context, j *cfdJob, persist fun
 		out := a.cfdTakeOutput(j.Unit)
 		inst := a.cfdDetect(ctx)
 		if inst.Err == "" && inst.Version == j.To {
-			a.cfdInstalled(ctx, j, persist)
+			a.cfdInstalled(ctx, j, out, persist)
 			return
 		}
 		if cfdDpkgLocked(string(out)) {
@@ -356,7 +359,7 @@ func (a *updateAgent) cfdInstallStep(ctx context.Context, j *cfdJob, persist fun
 		return
 	case err == nil:
 		j.LockSince = time.Time{}
-		a.cfdInstalled(ctx, j, persist)
+		a.cfdInstalled(ctx, j, out, persist)
 	case cfdDpkgLocked(string(out)):
 		a.cfdInstallLocked(j, persist)
 	default:
@@ -392,14 +395,18 @@ func (a *updateAgent) cfdInstallFailed(ctx context.Context, j *cfdJob, out []byt
 }
 
 // cfdInstalled: das Einspielen ist durch; die Version muss stimmen.
-func (a *updateAgent) cfdInstalled(ctx context.Context, j *cfdJob, persist func() error) {
+func (a *updateAgent) cfdInstalled(ctx context.Context, j *cfdJob, out []byte, persist func() error) {
 	inst := a.cfdDetect(ctx)
 	if inst.Version != j.To {
 		a.cfdEnterRollback(ctx, j, "Das Programm meldet nach dem Einspielen eine andere Version", persist)
 		return
 	}
 	// das PDH hat das Festhalten aufgehoben (oder nie gesetzt): nichts bleibt „vom PDH festgehalten“
-	a.cfdStateUpdate(func(s *cfdState) { s.Held = false })
+	held := false
+	if j.Kind == cfdKindRollback && j.Art == cfdArtRepo { // die Einheit hat das Paket festgehalten: Stand aus dem System
+		held = inst.Held && !cfdHoldFailed(string(out))
+	}
+	a.cfdStateUpdate(func(s *cfdState) { s.Held = held })
 	a.cfdMove(j, cfdStepRestart, persist)
 }
 
@@ -410,7 +417,11 @@ func (a *updateAgent) cfdRestartStep(ctx context.Context, j *cfdJob, persist fun
 		if rollback {
 			a.cfdBackDone(j)
 		} else {
-			a.cfdSucceed(j, fmt.Sprintf("cloudflared %s → %s, der Dienst war aus und bleibt aus", j.From, j.To))
+			msg := fmt.Sprintf("cloudflared %s → %s, der Dienst war aus und bleibt aus", j.From, j.To)
+			if j.Kind == cfdKindRollback {
+				msg = fmt.Sprintf("cloudflared zurück auf %s, der Dienst war aus und bleibt aus", j.To)
+			}
+			a.cfdSucceed(j, msg)
 		}
 		return
 	}
@@ -467,17 +478,17 @@ func (a *updateAgent) cfdCheckStep(ctx context.Context, j *cfdJob, persist func(
 	var tn cfdTunnel
 	if serviceOnly {
 		if svcErr == nil && svc.Active && now.Sub(j.StepAt) >= cfdServiceOnlyWait {
-			a.cfdCheckOK(j, rollback, fmt.Sprintf("cloudflared %s → %s, Dienst läuft (Verbindung nicht geprüft)", j.From, j.To))
+			a.cfdCheckOK(j, rollback, cfdOKMsg(j, true, ""))
 			return
 		}
 	} else if svcErr == nil {
 		tn = a.cfdProbeTunnel(ctx, svc)
 		if tn.Known && !tn.Ambiguous && tn.Ready && tn.Connections >= 1 && (tn.Running == want || tn.Running == "") {
-			msg := fmt.Sprintf("cloudflared %s → %s, Tunnel verbunden (%d Verbindungen)", j.From, j.To, tn.Connections)
+			detail := fmt.Sprintf("%d Verbindungen", tn.Connections)
 			if tn.Running == "" {
-				msg = fmt.Sprintf("cloudflared %s → %s, Tunnel verbunden (%d Verbindungen; laufende Version nicht lesbar)", j.From, j.To, tn.Connections)
+				detail += "; laufende Version nicht lesbar"
 			}
-			a.cfdCheckOK(j, rollback, msg)
+			a.cfdCheckOK(j, rollback, cfdOKMsg(j, false, detail))
 			return
 		}
 	}
@@ -528,8 +539,11 @@ func (a *updateAgent) cfdSucceed(j *cfdJob, msg string) {
 		a.cfdCacheKeep(j.File, j.Fallback)
 	case cfdKindRestart:
 		// Current und Previous bleiben
-	default:
-		// „zurueck“: der Stand wird mit Aufgabe 6 nachgeführt
+	case cfdKindRollback:
+		// die vorige Version ist jetzt die aktuelle; die neuere gilt als von Hand zurückgenommen
+		a.cfdMarkFailed(j.From, "Von Hand zurückgenommen")
+		a.cfdStateUpdate(func(s *cfdState) { s.Current, s.Previous = j.File, cfdFile{} })
+		a.cfdCacheKeep(j.File)
 	}
 	a.cfdFinish(j, cfdOutOK, msg)
 }
@@ -558,6 +572,9 @@ func (a *updateAgent) cfdBroken(j *cfdJob, why string) {
 	j.ConsoleCmd = a.cfdConsole(*j, j.Fallback)
 	a.cfdMarkFailed(j.To, reason)
 	msg := fmt.Sprintf("Tunnel gestört: Rückfall auf %s gescheitert – bitte an der Konsole prüfen", j.Fallback.Version)
+	if j.NoFallback {
+		msg = fmt.Sprintf("Tunnel gestört: cloudflared %s läuft nicht (ohne Rückweg) – bitte an der Konsole prüfen", j.To)
+	}
 	log.Printf("cloudflared: ALARM: %s (%s)", msg, cfdRedact(why))
 	a.cfdFinish(j, cfdOutBroken, msg)
 }
@@ -567,6 +584,12 @@ func (a *updateAgent) cfdBroken(j *cfdJob, why string) {
 // cfdEnterRollback schaltet auf den Rückfall und geht ohne Pause in dessen ersten Schritt: auch wenn das
 // Speichern scheitert, wird die bisherige Version wieder eingespielt.
 func (a *updateAgent) cfdEnterRollback(ctx context.Context, j *cfdJob, reason string, persist func() error) {
+	if j.NoFallback { // Neustart ohne Rückweg: es gibt nichts, wohin zurückzugehen
+		j.Reason = reason
+		j.Journal = a.cfdJournalTail(ctx, 15)
+		a.cfdBroken(j, reason)
+		return
+	}
 	j.Reason = reason
 	log.Printf("cloudflared: %s – Rückfall auf %s", reason, j.Fallback.Version)
 	a.cfdMove(j, cfdStepRbInstall, persist)
@@ -656,4 +679,25 @@ func (a *updateAgent) cfdRbInstalled(ctx context.Context, j *cfdJob, out []byte,
 		}
 	}
 	a.cfdMove(j, cfdStepRbRestart, persist)
+}
+
+// cfdOKMsg: der Erfolgstext je Art des Auftrags. detail: „4 Verbindungen“ (ohne Dienstprüfung).
+func cfdOKMsg(j *cfdJob, serviceOnly bool, detail string) string {
+	const svcOnly = "Dienst läuft (Verbindung nicht geprüft)"
+	switch j.Kind {
+	case cfdKindRollback:
+		if serviceOnly {
+			return fmt.Sprintf("cloudflared zurück auf %s, %s", j.To, svcOnly)
+		}
+		return fmt.Sprintf("cloudflared zurück auf %s, Tunnel verbunden (%s)", j.To, detail)
+	case cfdKindRestart:
+		if serviceOnly {
+			return fmt.Sprintf("Tunnel neu gestartet: läuft jetzt mit %s (%s)", j.To, svcOnly)
+		}
+		return fmt.Sprintf("Tunnel neu gestartet: läuft jetzt mit %s (%s)", j.To, detail)
+	}
+	if serviceOnly {
+		return fmt.Sprintf("cloudflared %s → %s, %s", j.From, j.To, svcOnly)
+	}
+	return fmt.Sprintf("cloudflared %s → %s, Tunnel verbunden (%s)", j.From, j.To, detail)
 }

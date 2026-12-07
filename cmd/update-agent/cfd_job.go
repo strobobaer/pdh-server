@@ -50,12 +50,14 @@ const (
 )
 
 const (
-	cfdPoll       = 3 * time.Second
-	cfdClusterMsg = "Im Verbund kommt das cloudflared-Update mit einer späteren Version"
-	cfdLaterMsg   = "Diese Aktion kommt mit einer späteren Version"
-	cfdAbortLate  = "Das Einspielen läuft bereits – Abbruch nicht mehr möglich"
-	cfdRunningMsg = "Ein cloudflared-Auftrag läuft bereits"
-	cfdHAMsg      = "pdh-ha antwortet nicht – bitte später erneut"
+	cfdPoll           = 3 * time.Second
+	cfdClusterMsg     = "Im Verbund kommt das cloudflared-Update mit einer späteren Version"
+	cfdNoPrevMsg      = "Es gibt keine passende vorige Version"
+	cfdRunsAlreadyMsg = "cloudflared läuft schon mit der installierten Version"
+	cfdTimerMsg       = "cloudflared aktualisiert sich hier selbst (cloudflared-update.timer). Solange der Zeitgeber aktiv ist, aktualisiert das PDH nicht. Abschalten an der Konsole: sudo systemctl disable --now cloudflared-update.timer"
+	cfdAbortLate      = "Das Einspielen läuft bereits – Abbruch nicht mehr möglich"
+	cfdRunningMsg     = "Ein cloudflared-Auftrag läuft bereits"
+	cfdHAMsg          = "pdh-ha antwortet nicht – bitte später erneut"
 )
 
 // cfdLockedStep: hält der Auftrag in diesem Schritt die gemeinsame Sperre?
@@ -75,6 +77,7 @@ type cfdJob struct {
 	WasRunning  bool      `json:"was_running"`
 	ServiceOnly bool      `json:"service_only"`
 	ManualHold  bool      `json:"manual_hold"` // von Hand festgehalten, die Rückfrage wurde bestätigt
+	NoFallback  bool      `json:"no_fallback"` // Neustart ohne Rückweg, nach Rückfrage bestätigt
 	ConnsBefore int       `json:"conns_before"`
 	NRestarts   int       `json:"n_restarts"`
 	BootID      string    `json:"boot_id"`
@@ -355,9 +358,7 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 	a.cfd.startMu.Lock()
 	defer a.cfd.startMu.Unlock()
 	switch req.Kind {
-	case cfdKindUpdate:
-	case cfdKindRollback, cfdKindRestart:
-		return cfdJob{}, errors.New(cfdLaterMsg)
+	case cfdKindUpdate, cfdKindRollback, cfdKindRestart:
 	default:
 		return cfdJob{}, errors.New("Unbekannte Aktion")
 	}
@@ -386,22 +387,39 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 	if msg := cfdRefusal(inst); msg != "" {
 		return cfdJob{}, errors.New(msg)
 	}
-	switch {
-	case !cfdValidVersion(req.Version):
-		return cfdJob{}, errors.New("Ungültige Version")
-	case req.Version == inst.Version:
-		return cfdJob{}, fmt.Errorf("cloudflared ist schon auf Version %s", inst.Version)
-	case !a.cfdLess(ctx, inst.Version, req.Version):
-		return cfdJob{}, fmt.Errorf("Version %s ist älter als die installierte (%s)", req.Version, inst.Version)
+	_, st := a.cfdSnapshot()
+	toVersion, fromVersion := req.Version, inst.Version
+	var file cfdFile
+	switch req.Kind {
+	case cfdKindUpdate:
+		switch {
+		case !cfdValidVersion(req.Version):
+			return cfdJob{}, errors.New("Ungültige Version")
+		case req.Version == inst.Version:
+			return cfdJob{}, fmt.Errorf("cloudflared ist schon auf Version %s", inst.Version)
+		case !a.cfdLess(ctx, inst.Version, req.Version):
+			return cfdJob{}, fmt.Errorf("Version %s ist älter als die installierte (%s)", req.Version, inst.Version)
+		}
+	case cfdKindRollback:
+		_, fkind, _ := cfdAssetOf(inst.Art, inst.Arch)
+		prev := st.Previous
+		if !prev.ok() || !cfdValidVersion(prev.Version) || prev.Version == inst.Version || st.Current.Version != inst.Version ||
+			!(prev.Emergency || prev.Kind == fkind) {
+			return cfdJob{}, errors.New(cfdNoPrevMsg)
+		}
+		toVersion, file = prev.Version, prev
 	}
 	svc, err := a.cfdServiceState(ctx)
 	if err != nil {
 		return cfdJob{}, errors.New("Der Dienst cloudflared und der Zeitgeber cloudflared-update.timer ließen sich nicht abfragen – bitte später erneut versuchen")
 	}
-	if inst.Art == cfdArtBinary && svc.UpdateTimer {
-		return cfdJob{}, errors.New("Der Zeitgeber cloudflared-update.timer ist aktiv und würde das Programm selbst ersetzen – bitte zuerst abschalten: sudo systemctl disable --now cloudflared-update.timer")
+	if inst.Art == cfdArtBinary && svc.UpdateTimer && req.Kind != cfdKindRestart {
+		return cfdJob{}, errors.New(cfdTimerMsg)
 	}
 	wasRunning := svc.Active || svc.Activating
+	if req.Kind == cfdKindRestart && !wasRunning {
+		return cfdJob{}, errors.New("Der Dienst cloudflared läuft nicht – es gibt nichts neu zu starten")
+	}
 	var tn cfdTunnel
 	var parts []string
 	foreignUnread := false
@@ -418,25 +436,35 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 			}
 		}
 	}
-	_, st := a.cfdSnapshot()
 	asset, _, aok := cfdAssetOf(inst.Art, inst.Arch)
 	if !aok {
 		return cfdJob{}, errCfdNoAsset
 	}
-	rel, found := cfdRelease{}, false
-	for _, r := range st.Releases {
-		if r.Version == req.Version {
-			rel, found = r, true
-			break
+	noFallback := false
+	switch req.Kind {
+	case cfdKindUpdate:
+		rel, found := cfdRelease{}, false
+		for _, r := range st.Releases {
+			if r.Version == req.Version {
+				rel, found = r, true
+				break
+			}
 		}
-	}
-	if !found {
-		if rel, err = a.cfdFetchRelease(ctx, req.Version); err != nil {
-			return cfdJob{}, err
+		if !found {
+			if rel, err = a.cfdFetchRelease(ctx, req.Version); err != nil {
+				return cfdJob{}, err
+			}
 		}
-	}
-	if _, ok := rel.asset(asset); !ok {
-		return cfdJob{}, errCfdNoAsset
+		if _, ok := rel.asset(asset); !ok {
+			return cfdJob{}, errCfdNoAsset
+		}
+	case cfdKindRestart:
+		running := tn.Running
+		if running == "" || !cfdValidVersion(running) || running == inst.Version {
+			return cfdJob{}, errors.New(cfdRunsAlreadyMsg)
+		}
+		fromVersion, toVersion = running, inst.Version
+		noFallback = !a.cfdHasWayBack(ctx, st, svc, running, asset)
 	}
 
 	_, serviceOnly, conns, ask := cfdPreState(svc, tn)
@@ -446,17 +474,36 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 	if foreignUnread {
 		serviceOnly = true
 	}
-	for _, f := range st.Failed {
-		if f.Version == req.Version {
-			parts = append(parts, fmt.Sprintf("Version %s ist schon einmal gescheitert (%s).", f.Version, f.Reason))
+	if req.Kind == cfdKindUpdate {
+		for _, f := range st.Failed {
+			if f.Version == req.Version {
+				parts = append(parts, fmt.Sprintf("Version %s ist schon einmal gescheitert (%s).", f.Version, f.Reason))
+			}
 		}
 	}
 	manualHold := inst.Held && !st.Held
 	if manualHold {
-		parts = append(parts, "cloudflared ist von Hand festgehalten (apt-mark hold). Für das Update hebt das PDH das Festhalten auf.")
+		switch req.Kind {
+		case cfdKindRestart:
+			parts = append(parts, "cloudflared ist von Hand festgehalten (apt-mark hold). Klappt der Neustart nicht, hebt das PDH das Festhalten für den Rückfall auf.")
+		default:
+			parts = append(parts, "cloudflared ist von Hand festgehalten (apt-mark hold). Für das Update hebt das PDH das Festhalten auf.")
+		}
+	}
+	if req.Kind == cfdKindRestart {
+		if noFallback {
+			parts = append(parts, "Ohne Rückweg: Klappt es nicht, bleibt der Tunnel gestört.")
+		} else {
+			back := "Klappt es nicht, spielt das PDH " + fromVersion + " wieder ein"
+			if inst.Art == cfdArtRepo {
+				back += " und hält das Paket fest"
+			}
+			parts = append(parts, back+".")
+		}
 	}
 	if len(parts) > 0 && !req.Force {
-		text := strings.Join(parts, " ") + " Trotzdem aktualisieren?"
+		verb := map[string]string{cfdKindUpdate: "aktualisieren", cfdKindRollback: "zurückgehen", cfdKindRestart: "neu starten"}[req.Kind]
+		text := strings.Join(parts, " ") + " Trotzdem " + verb + "?"
 		if serviceOnly {
 			text += " Geprüft wird dann nur, ob der Dienst läuft."
 		}
@@ -466,8 +513,8 @@ func (a *updateAgent) startCfdJob(ctx context.Context, req cfdStartReq) (cfdJob,
 	now := a.now()
 	j := cfdJob{
 		ID:   "cfd-" + now.UTC().Format("20060102T150405Z") + "-" + fmt.Sprint(a.cfd.jobSeq.Add(1)),
-		Kind: req.Kind, Source: req.Source, By: req.By, Art: inst.Art, Arch: inst.Arch, From: inst.Version, To: req.Version,
-		WasRunning: wasRunning, ServiceOnly: serviceOnly, ManualHold: manualHold, ConnsBefore: conns, NRestarts: svc.NRestarts,
+		Kind: req.Kind, Source: req.Source, By: req.By, Art: inst.Art, Arch: inst.Arch, From: fromVersion, To: toVersion, File: file,
+		WasRunning: wasRunning, ServiceOnly: serviceOnly, ManualHold: manualHold, NoFallback: noFallback, ConnsBefore: conns, NRestarts: svc.NRestarts,
 		BootID: a.osBootID(), Step: cfdStepFetch, StepAt: now, StartedAt: now,
 	}
 	a.cfd.mu.Lock()
@@ -498,7 +545,11 @@ func (a *updateAgent) cfdBeginInstall(j *cfdJob) (abortedBy string, err error) {
 		j.AbortedBy = cur.AbortedBy
 		return cur.AbortedBy, nil
 	}
-	a.cfdApplyStep(j, cfdStepInstall)
+	step := cfdStepInstall
+	if j.Kind == cfdKindRestart {
+		step = cfdStepRestart // es wird nichts eingespielt
+	}
+	a.cfdApplyStep(j, step)
 	j.Seq = max(cur.Seq, j.Seq) + 1
 	a.cfd.job = *j
 	a.cfd.mu.Unlock()
@@ -700,10 +751,21 @@ func (a *updateAgent) cfdFetch(pctx context.Context, j cfdJob) {
 		return f, nil
 	}
 
-	target, err := fetch(j.To)
-	if err != nil {
-		fail(err.Error())
-		return
+	var target cfdFile
+	var err error
+	switch j.Kind {
+	case cfdKindRollback: // die vorige Version liegt schon im Zwischenspeicher
+		target = j.File
+		if !target.ok() {
+			fail("Die Datei der vorigen Version ist nicht mehr in Ordnung – nichts eingespielt")
+			return
+		}
+	case cfdKindRestart: // es gibt nichts zu laden, nur den Rückweg
+	default:
+		if target, err = fetch(j.To); err != nil {
+			fail(err.Error())
+			return
+		}
 	}
 	if stopped() {
 		return
@@ -717,11 +779,17 @@ func (a *updateAgent) cfdFetch(pctx context.Context, j cfdJob) {
 		fb = f
 	} else if !stopped() {
 		f, err := a.cfdEmergencyCopy(ctx, j)
-		if err != nil {
+		switch {
+		case err == nil:
+			fb = f
+		case j.NoFallback: // nach Rückfrage bestätigt: ohne Rückweg weiter
+		case j.Kind == cfdKindRestart:
+			fail("Kein Rückweg – nichts neu gestartet")
+			return
+		default:
 			fail("Kein Rückweg – nichts eingespielt")
 			return
 		}
-		fb = f
 	}
 	if stopped() {
 		return
@@ -773,4 +841,35 @@ func (a *updateAgent) cfdEmergencyCopy(ctx context.Context, j cfdJob) (cfdFile, 
 		src = filepath.Join(a.cfdBinDirPath(), "cloudflared")
 	}
 	return a.cfdCopyFrom(src, j.From, j.Arch)
+}
+
+// cfdHasWayBack: gibt es für den Neustart einen Rückweg auf die laufende Version? Die bekannte Datei, die
+// Version auf GitHub oder das laufende Programm selbst (lesbar über die Prozesskennung).
+func (a *updateAgent) cfdHasWayBack(ctx context.Context, st cfdState, svc cfdService, running, asset string) bool {
+	if st.Current.Version == running && st.Current.ok() {
+		return true
+	}
+	rel, found := cfdRelease{}, false
+	for _, r := range st.Releases {
+		if r.Version == running {
+			rel, found = r, true
+			break
+		}
+	}
+	if !found {
+		var err error
+		if rel, err = a.cfdFetchRelease(ctx, running); err != nil {
+			rel = cfdRelease{}
+		}
+	}
+	if _, ok := rel.asset(asset); ok && rel.Version == running {
+		return true
+	}
+	if svc.MainPID > 0 {
+		if f, err := os.Open(filepath.Join(a.cfdProcRootPath(), fmt.Sprint(svc.MainPID), "exe")); err == nil {
+			_ = f.Close()
+			return true
+		}
+	}
+	return false
 }
