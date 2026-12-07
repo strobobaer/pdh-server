@@ -17,9 +17,111 @@ var loadGlobalInfraAllowed = map[string]string{
 	"setup_report.go:setupSlidePies": "Folie des Terminals (B2): die Anlagen kommen aus terminal_stats.go, schon auf das Terminal-Recht begrenzt; nur Namen dieser Anlagen",
 }
 
+// rawInfraFindings: prüft eine Quelldatei auf Zugriffe auf den Rohstand der Anlagen (mit Anlagen im
+// Bau). Je Funktion (Name, bei Methoden ohne Empfänger) die Fundstelle:
+//   - loadGlobalInfra: das Ergebnis (gi) darf bis zum Aufruf von gi.withoutBlocked – als eigene
+//     Anweisung oder als gi = gi.withoutBlocked(…), im selben Block – nirgends benutzt werden
+//     (auch gi.nodes nicht), und der Aufruf muss auf gi zurückwirken (kein „_ =“, keine zweite
+//     Variable, nicht in einem inneren Block);
+//   - jeder andere Aufruf von loadGlobalInfra (z. B. im Kopf einer if-Anweisung) gilt als nicht prüfbar;
+//   - infraTreeRaw: nur in Dateien aus treeRawOK.
+//
+// loads nennt die Funktionen, die loadGlobalInfra aufrufen.
+func rawInfraFindings(af *ast.File, treeRawOK bool) (found map[string]string, loads map[string]bool) {
+	found, loads = map[string]string{}, map[string]bool{}
+	isSel := func(e ast.Node, name string) (*ast.SelectorExpr, bool) {
+		c, ok := e.(*ast.CallExpr)
+		if !ok {
+			return nil, false
+		}
+		s, ok := c.Fun.(*ast.SelectorExpr)
+		return s, ok && s.Sel.Name == name
+	}
+	refs := func(n ast.Node, name string) bool {
+		hit := false
+		ast.Inspect(n, func(x ast.Node) bool {
+			if id, ok := x.(*ast.Ident); ok && id.Name == name {
+				hit = true
+			}
+			return !hit
+		})
+		return hit
+	}
+	for _, d := range af.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Body == nil || fd.Name.Name == "loadGlobalInfra" || fd.Name.Name == "infraTreeRaw" {
+			continue
+		}
+		fn := fd.Name.Name
+		total, checked := 0, 0
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if _, ok := isSel(n, "loadGlobalInfra"); ok {
+				total++
+				loads[fn] = true
+			}
+			if _, ok := isSel(n, "infraTreeRaw"); ok && !treeRawOK {
+				found[fn] = "infraTreeRaw außerhalb der erlaubten Dateien – infraTreeFor(r) nehmen"
+			}
+			b, ok := n.(*ast.BlockStmt)
+			if !ok {
+				return true
+			}
+			for i, st := range b.List {
+				as, ok := st.(*ast.AssignStmt)
+				if !ok || len(as.Rhs) != 1 || len(as.Lhs) < 1 {
+					continue
+				}
+				if _, ok := isSel(as.Rhs[0], "loadGlobalInfra"); !ok {
+					continue
+				}
+				checked++
+				id, ok := as.Lhs[0].(*ast.Ident)
+				if !ok || id.Name == "_" {
+					found[fn] = "Ergebnis von loadGlobalInfra wird nicht in einer Variablen gehalten"
+					continue
+				}
+				done := false
+				for _, nx := range b.List[i+1:] {
+					if x, ok := nx.(*ast.ExprStmt); ok {
+						if s, ok := isSel(x.X, "withoutBlocked"); ok {
+							if r, ok := s.X.(*ast.Ident); ok && r.Name == id.Name {
+								done = true
+								break
+							}
+						}
+					}
+					if x, ok := nx.(*ast.AssignStmt); ok && len(x.Rhs) == 1 && len(x.Lhs) == 1 {
+						if s, ok := isSel(x.Rhs[0], "withoutBlocked"); ok {
+							l, lok := x.Lhs[0].(*ast.Ident)
+							r, rok := s.X.(*ast.Ident)
+							if lok && rok && l.Name == id.Name && r.Name == id.Name && x.Tok == token.ASSIGN {
+								done = true
+								break
+							}
+						}
+					}
+					if refs(nx, id.Name) {
+						found[fn] = id.Name + " wird vor withoutBlocked benutzt (Rohstand mit Anlagen im Bau)"
+						done = true
+						break
+					}
+				}
+				if !done && found[fn] == "" {
+					found[fn] = "loadGlobalInfra ohne withoutBlocked im selben Block (Rohstand mit Anlagen im Bau)"
+				}
+			}
+			return true
+		})
+		if total != checked && found[fn] == "" {
+			found[fn] = "loadGlobalInfra in einer nicht prüfbaren Form (nur „gi, err := h.loadGlobalInfra(…)“ als eigene Anweisung)"
+		}
+	}
+	return found, loads
+}
+
 // TestLoadGlobalInfraCallers: loadGlobalInfra liefert Namen und Pfade aller Anlagen samt denen im
-// Bau. Wer es für eine Seite nutzt, ruft in derselben Funktion withoutBlocked auf (oder steht mit Grund
-// in loadGlobalInfraAllowed).
+// Bau. Wer es für eine Seite nutzt, ruft in derselben Funktion zuerst gi.withoutBlocked auf (oder steht
+// mit Grund in loadGlobalInfraAllowed); gleiches für den rohen Anlagenbaum (infraTreeRaw).
 func TestLoadGlobalInfraCallers(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -35,42 +137,54 @@ func TestLoadGlobalInfraCallers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, d := range af.Decls {
-			fd, ok := d.(*ast.FuncDecl)
-			if !ok || fd.Body == nil || fd.Name.Name == "loadGlobalInfra" {
-				continue
-			}
-			loads, restricts := false, false
-			ast.Inspect(fd.Body, func(n ast.Node) bool {
-				if c, ok := n.(*ast.CallExpr); ok {
-					if s, ok := c.Fun.(*ast.SelectorExpr); ok {
-						switch s.Sel.Name {
-						case "loadGlobalInfra":
-							loads = true
-						case "withoutBlocked":
-							restricts = true
-						}
-					}
-				}
-				return true
-			})
-			if !loads || restricts {
-				continue
-			}
-			key := f + ":" + fd.Name.Name
+		_, treeOK := infraTreeRawAllowed[f]
+		found, _ := rawInfraFindings(af, treeOK)
+		for fn, msg := range found {
+			key := f + ":" + fn
 			switch {
 			case loadGlobalInfraAllowed[key] != "":
 				used[key] = true
 			case loadGlobalInfraAllowed[f+":"] != "":
 				used[f+":"] = true
 			default:
-				t.Errorf("%s: loadGlobalInfra ohne withoutBlocked – Anlagen im Bau stehen im Rohstand (Ausnahme nur mit Grund in loadGlobalInfraAllowed)", key)
+				t.Errorf("%s: %s (Ausnahme nur mit Grund in loadGlobalInfraAllowed)", key, msg)
 			}
 		}
 	}
 	for key, why := range loadGlobalInfraAllowed {
 		if why != "" && !used[key] {
 			t.Errorf("loadGlobalInfraAllowed: %s wird nicht mehr gebraucht", key)
+		}
+	}
+}
+
+// TestRawInfraFindingsNegative: der Wächter schlägt an, wenn der Rohstand ungeschützt benutzt wird.
+func TestRawInfraFindingsNegative(t *testing.T) {
+	const pre = "package web\nfunc (h *Handler) f() {\n"
+	cases := []struct {
+		name, body string
+		treeOK     bool
+		wantFound  bool
+	}{
+		{"richtig", "gi, err := h.loadGlobalInfra(ctx)\nif err != nil {\nreturn\n}\ngi.withoutBlocked(sc)\n_ = gi.nodes\n", false, false},
+		{"richtig, zurückgeschrieben", "gi, err := h.loadGlobalInfra(ctx)\n_ = err\ngi = gi.withoutBlocked(sc)\n_ = gi.nodes\n", false, false},
+		{"Ergebnis verworfen", "gi, _ := h.loadGlobalInfra(ctx)\n_ = gi.withoutBlocked(sc)\n_ = gi.nodes\n", false, true},
+		{"andere Variable", "gi, _ := h.loadGlobalInfra(ctx)\ng2 := gi.withoutBlocked(sc)\n_ = g2\n", false, true},
+		{"nach der ersten Benutzung", "gi, _ := h.loadGlobalInfra(ctx)\n_ = gi.nodes\ngi.withoutBlocked(sc)\n", false, true},
+		{"nur gi.nodes", "gi, _ := h.loadGlobalInfra(ctx)\nfor id := range gi.nodes {\n_ = id\n}\n", false, true},
+		{"im inneren Block", "gi, _ := h.loadGlobalInfra(ctx)\nif x {\ngi.withoutBlocked(sc)\n}\n_ = gi.nodes\n", false, true},
+		{"im if-Kopf", "var gi *globalInfra\nvar err error\nif gi, err = h.loadGlobalInfra(ctx); err != nil {\nreturn\n}\ngi.withoutBlocked(sc)\n", false, true},
+		{"infraTreeRaw ohne Erlaubnis", "t := h.infraTreeRaw(ctx)\n_ = t\n", false, true},
+		{"infraTreeRaw erlaubt", "t := h.infraTreeRaw(ctx)\n_ = t\n", true, false},
+	}
+	for _, c := range cases {
+		af, err := parser.ParseFile(token.NewFileSet(), "x.go", pre+c.body+"}\n", parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		found, _ := rawInfraFindings(af, c.treeOK)
+		if (len(found) > 0) != c.wantFound {
+			t.Errorf("%s: gefunden %v, erwartet %v", c.name, found, c.wantFound)
 		}
 	}
 }
