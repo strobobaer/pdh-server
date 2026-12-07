@@ -47,7 +47,7 @@ function open(name, o) {
   o = Object.assign({ idle: 60, idleMinutes: 30, start: 200 }, o);
   const n = ++seq;
   let cnt = 0;
-  const w = { name, o, asleep: false, timers: [], inbox: [], chans: [], calls: [], events: [], fields: [], winL: {}, docL: {}, replaced: null, assigned: null };
+  const w = { name, o, asleep: false, timers: [], inbox: [], chans: [], calls: [], events: [], fields: [], winL: {}, docL: {}, replaced: null, assigned: null, held: [] };
   const body = el('body', w), main = el('main', w);
   body.appendChild(main);
   w.main = main;
@@ -87,7 +87,7 @@ function open(name, o) {
     close() {}
   }
   // Status 'hang': Antwort bleibt aus, bis die Anfrage abgebrochen wird; 'netz': Netzfehler.
-  const fetch = (url, opt) => {
+  const fetchNow = (url, opt) => {
     const body = opt && opt.body ? JSON.parse(opt.body) : null;
     w.calls.push({ url, at: clock, body });
     let status = 200, json = {}, redirected = false;
@@ -117,6 +117,9 @@ function open(name, o) {
     }
     return Promise.resolve({ status, ok: status < 400, redirected, json: async () => { if (json === null) throw new Error('HTML'); return json; } });
   };
+  // o.holdSession: Antworten der Probe der Sitzung werden zurückgehalten, bis w.release() sie nacheinander freigibt
+  const fetch = (url, opt) => (url === '/api/admin-tools/active' && o.holdSession
+    ? new Promise(res => { w.held.push(() => res(fetchNow(url, opt))); }) : fetchNow(url, opt));
   function CustomEvent(type, init) { this.type = type; this.detail = init && init.detail; }
   wins.push(w);
   new Function('window', 'document', 'location', 'fetch', 'BroadcastChannel', 'CustomEvent', 'Date', script)(
@@ -128,6 +131,7 @@ function open(name, o) {
   w.fireDoc = (type, extra) => { const e = mk(type, extra); (w.docL[type] || []).forEach(f => f(e)); return e; };
   w.layer = () => body.children.find(c => /(^| )pdh-saver-layer( |$)/.test(c.className)) || null;
   w.local = () => { const l = w.layer(); return !!l && / pdh-saver-local/.test(l.className); };
+  w.release = async () => { const f = w.held.shift(); if (f) f(); await flush(); };
   w.starts = () => w.calls.filter(c => c.url === '/schoner/start');
   w.type = (f, v) => { if (!w.fields.includes(f)) w.fields.push(f); f.value = v; w.fire('input', { target: f }); };
   w.dirtyKeys = () => [...local.keys()].filter(k => k.startsWith('pdh-saver-dirty:'));
@@ -625,8 +629,10 @@ const cases = {
     eq('nicht verworfen', a.replaced, null);
   },
   'lokale Ebene und ende/entsperrt: nur mit Sitzung derselben Person': async () => {
-    let who = 'p2';
-    const a = open('A', { start: 503, sessionUser: () => who }), b = open('B', { start: 503 }), c = open('C', { start: 503 });
+    // Die Sitzung des Browsers gehört p2 (gemeinsam für alle Fenster); A wurde unter p1 geladen, B und C unter p2.
+    const who = 'p2';
+    const a = open('A', { start: 503, userKey: 'p1', sessionUser: () => who }),
+      b = open('B', { start: 503, userKey: 'p2', sessionUser: () => who }), c = open('C', { start: 503, userKey: 'p2', sessionUser: () => who });
     a.type(field(), 'x');
     await until(a, 130000, () => a.local());
     await step(300);
@@ -635,6 +641,26 @@ const cases = {
     await step(500);
     eq('andere Person: verworfen', a.replaced, '/login');
     eq('B (dieselbe Person) entsperrt', !!b.layer(), false);
+  },
+  // G5: Eine verspätete Antwort der Personenprüfung gehört zu der Sperre, für die sie begann – eine spätere löst sie nie
+  'verspätete Prüfung einer früheren Sperre löst die spätere nicht': async () => {
+    const a = open('A', { holdSession: true }), b = open('B');
+    a.type(field(), 'x');
+    await until(a, 70000);
+    await step(500);
+    eq('A gesperrt', !!a.layer(), true);
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    b.chans[0].postMessage({ t: 'ende', grund: 'entsperrt' });
+    await step(300);
+    eq('zwei Prüfungen unterwegs', a.held.length, 2);
+    await a.release(); // die erste entsperrt
+    eq('A entsperrt', !!a.layer(), false);
+    b.chans[0].postMessage({ t: 'start', gesperrt: true }); // neue Sperre
+    await step(300);
+    eq('A wieder gesperrt', !!a.layer(), true);
+    await a.release(); // die verspätete zweite Prüfung gehört zur früheren Sperre
+    await step(300);
+    eq('neue Sperre bleibt', !!a.layer() && a.main.inert, true);
   },
   'ende/anmeldung: gesperrte Fenster verwerfen': async () => {
     const a = open('A'), b = open('B');

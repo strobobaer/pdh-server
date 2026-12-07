@@ -213,7 +213,7 @@
   var deciding = false, myQ = '', answers = [];
   // Start gescheitert (Netz, 5xx, Frist): Zahl in Folge und Zeit des ersten Fehlers. Drei in Folge oder 60 s → die
   // Ebene lokal (ohne Server), weiter versuchen. localLock: lokale Ebene liegt; localGesperrt: Entscheidung dazu.
-  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true, localAt = 0;
+  var failN = 0, failFirst = 0, tryFirst = 0, tryGesperrt = true, localLock = false, localGesperrt = true, localAt = 0, lockSeq = 0;
   var FETCH_MS = 15000;
   var active = false, pendingShow = false, layer = null, frame = null, inerted = [], hidden = [], reopen = [], focusBack = null, liveLost = false, titleBack = '';
   var dragging = false, printing = false, leaving = false, swallow = false, stopped = false;
@@ -423,6 +423,7 @@
       return;
     }
     active = true;
+    lockSeq++; // jede Sperre hat ihre Nummer: verspätete Prüfungen früherer Sperren lösen nichts
     deciding = false;
     myQ = '';
     for (var i = 0; i < streams.length; i++) {
@@ -833,8 +834,9 @@
         if (active && m.grund === 'entsperrt') {
           // Nur mit gültiger Sitzung derselben Person (die Sperre hat sie zurückgezogen, erst das Entsperren gibt
           // eine neue). Hat sich eine andere Person angemeldet, gehört die Seite nicht mehr ihr: verwerfen.
+          var seq = lockSeq;
           sessionCheck().then(function (c) {
-            if (!active) {
+            if (!active || seq !== lockSeq) {
               return;
             }
             if (c.s === 'ok') {
