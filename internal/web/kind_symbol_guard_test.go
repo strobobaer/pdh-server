@@ -92,7 +92,8 @@ func kindSymbolLiteral() *regexp.Regexp {
 			alt = append(alt, regexp.QuoteMeta(s))
 		}
 	}
-	return regexp.MustCompile(`(?:` + strings.Join(alt, "|") + `)\b`)
+	// Grenze: kein Bindestrich dahinter (ti-tool ist nicht ti-tool-off)
+	return regexp.MustCompile(`(?:` + strings.Join(alt, "|") + `)(?:[^-\w]|$)`)
 }
 
 // TestKindSymbolPatternCoversRegister: jede Vorgabe des Registers steht im Suchmuster des Wächters.
@@ -226,5 +227,20 @@ func TestKindSymbolPatternFixedProbe(t *testing.T) {
 	}
 	if re.MatchString(`class="ti ti-list-details"`) {
 		t.Error("ti-list-details darf nicht gesucht werden")
+	}
+}
+
+// Gegenprobe (H6): ein längerer Klassenname mit Bindestrich ist keine Fundstelle des kürzeren Symbols.
+func TestKindSymbolPatternBoundary(t *testing.T) {
+	re := kindSymbolLiteral()
+	for _, bad := range []string{`class="ti ti-tool-off"`, `ti-tool-2`, `ti-ticket-x`} {
+		if re.MatchString(bad) {
+			t.Errorf("%s darf nicht als festes Art-Symbol gelten", bad)
+		}
+	}
+	for _, good := range []string{`class="ti ti-tool"`, `'ti-tool'`, `ti-tool `, `ti-tool`} {
+		if !re.MatchString(good) {
+			t.Errorf("%s muss gefunden werden", good)
+		}
 	}
 }
