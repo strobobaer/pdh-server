@@ -2440,6 +2440,54 @@ und 3 drückt bis auf Weiteres der Anwender.
       passt.
     Offen: Merge, Testverbund, 10.10.0.202 (Anwender, mit Sicherung; vorher die Lesebefehle oben),
     Anwender-Antworten zu F1–F5.
+63. **Baum und Detail Paket 3a Verwaltung = 0.82.118** (Plan
+    `docs/superpowers/plans/2026-12-05-baum-detail-paket3-verwaltung.md`, Ledger
+    `.superpowers/sdd/2026-12-05-baum-detail-paket3-verwaltung/`, Branch
+    `feature/baum-detail-verwaltung`, Arbeitsordner `D:\pdh-verwaltung`; Migration 258
+    `258_user_widget_layouts`, kein neues Recht): Im neuen Rahmen stehen die Einstellungen der
+    Verwaltung links in einem Einstellbaum mit Gruppen (`settings_tree.go`, `settings_frame.go`), die
+    Mitte zeigt die Seite; Server-Einstellungen ohne Reiterleiste, Core-Einstellungen ohne Kacheln;
+    Speichern und Verwerfen nur im Menüband (`settings_ribbon.go`, `pdh-settings.js`, Nachfrage bei
+    ungespeicherten Änderungen); Core-Einstellungen ohne Auswahl zeigen ein Cockpit aus Widgets auf
+    dem Raster der Startseite (`cockpit.go`, `user_widget_layouts`, Firmenvorgabe mit
+    `system.ui_defaults`); Personen mit Einzelrechten sehen genau ihre Abschnitte
+    (`coreSectionAllowed`), firmenweite Werte nur mit Recht überall; ohne Cockpit-Widget führt
+    `/core/settings` aufs erste sichtbare Blatt (Hinweis, Fehler und `baum=1` bleiben erhalten);
+    Strg+K findet Einstellseiten; Handbuch mit Skizze `hb-fig-settingstree`. Klassischer Rahmen
+    unverändert (Goldens, `TestClassicTopbarUnchanged`; einzige Änderung der Goldens beim Merge: die
+    Karte „Zeiterfassung: Regelarbeitszeit“ von 0.82.117). Beim Merge mit 0.82.117 bekam diese Karte
+    den Abschnitt `zeiterfassung` (Einstellbaum › Betrieb & Geräte › Zeiterfassung, Recht
+    `timetracking.admin` überall über `coreTimeAdmin`, Speichern im Band, Rücksprung
+    `?abschnitt=zeiterfassung`; der Schreibweg lehnt jetzt auch am Terminal und in der Kurzsitzung am
+    Leitstand ab). Korrekturrunde nach der Schlussprüfung (Ledger `final-fixes.md`,
+    `final-fix-report.md`): F1 „Speichern“ im Band sendet nie ein Aktionsformular (nur markierte
+    Einstellformulare, sonst Hinweis „‚…‘ hat einen eigenen Knopf.“); F2 der Abruf der
+    Betriebssystem-Karte behält den Abschnitt; F3 ein veralteter oder nicht erlaubter `?abschnitt=`
+    führt aufs erste eigene Blatt; F4 ein Lesefehler setzt im Cockpit nie die Programmvorgabe als
+    Firmenvorgabe („Nicht gespeichert.“); F5 ein zweites geändertes Formular bleibt nach dem Speichern
+    „ungespeichert“ (Nachfrage mit dem PDH-Dialog, Rückgängig); F6 während eine Speicher-Anfrage läuft,
+    sendet kein zweites Formular („Speichern läuft …“, Antworten der eigenen Anfrage zugeordnet); F7 der
+    Abruf (`every`) ersetzt keine getippten Eingaben; F8 Vorlagenfehler in SNMP und ESPPDH setzen
+    `X-PDH-Error` vor dem ersten Byte (`writePanel`); F9 Kommentar in `ui_frame.go`, K5 über den Handler
+    getestet, Skizzen-Test prüft alle Feldnamen und die Überschrift. Wächter
+    `TestSettingsScriptTextsInBoot` (alle Texte von `pdh-settings.js` in `pdh-boot` und den Katalogen).
+    Bekannte Grenzen: N4 `/core/settings` ohne jeden eigenen Abschnitt führt im neuen Rahmen auf
+    „Kategorien“ (nur über eine eingetippte Adresse); C-A1b/C-A2b Rechte „nur überall“ auch im
+    klassischen Rahmen (Menüeintrag Core-Einstellungen, Standards für alle) – gewollt, Entscheidung des
+    Anwenders; Bestand, nicht aus diesem Paket: C-A1c Datenbanktext im Hinweis von
+    `CompletionSettingsWeb`, C-A2a `widgetsSave` gibt auf der Startseite den Datenbankfehler aus, C-Bb
+    `SaveCoreSettings`, `SaveDueDateSettings`, `SetupSettingsWeb` schreiben ohne Transaktion; die Texte
+    von `pdh-edit.js` (z. B. „Gespeichert“, „Änderungen speichern?“) sind seit 0.82.68 nur deutsch, ebenso
+    „Die Anzeige ist fehlgeschlagen.“; widerlegt: C-Cc, C-D1a, C-D1b. Befunde im Bestand: R1 Sackgasse
+    „Startseite-Vorgaben“ behoben; R2 `canManageUsers`/`canManageRoles` lassen das Recht in irgendeiner
+    Abteilung genügen (gehört zu 3b, mit Frage an den Anwender); R3 Server-Einstellungen nur Rolle
+    admin (so gewollt); R4 Kategorien lesen ohne Recht (so gewollt); R5 Schreibwege der Benutzer einzeln
+    prüfen (3b Aufgabe 17). Restliste für Paket 5: die übrigen Einstellseiten haben noch eine eigene
+    `<h1>` und eigene Knöpfe (Seitenvorlagen); kleine Befunde aus den Prüfungen stehen in `progress.md`
+    („minor“). Browserprüfung lokal mit echtem htmx: siehe `task-14-report.md` (vor der Korrekturrunde);
+    am Testverbund noch nicht geprüft. Offen: Merge, Testverbund, Browserprüfung von F1–F7 und der
+    Karte Zeiterfassung im Einstellbaum, 10.10.0.202 (Anwender, mit Sicherung). Nächster Schritt: 3b
+    (Benutzer, Rollen, Abteilungen, Rechte).
 
 Docker Desktop startet nach einem Neustart des Windows-Rechners nicht von
 selbst – ohne ihn fehlen der Zeuge und die Labor-Datenbank für die Tests.
