@@ -138,3 +138,23 @@ func TestBookedOnlySingular(t *testing.T) {
 		t.Errorf("timeNote: %q", got)
 	}
 }
+
+// Die Hintergrundabfragen beim Laden der Seite (Monatsdiagramme) laufen leise: sonst setzt ihr „Fertig“
+// nach dem Neuladen den Hinweis des Servers (pdh_frame_note) in der Statusleiste zurück.
+func TestTimePageLoadFetchesQuiet(t *testing.T) {
+	tpl, err := os.ReadFile(filepath.Join("..", "..", "web", "templates", "timetracking.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"/api/v1/time/monthly/days", "/api/v1/time/monthly/categories"} {
+		i := strings.Index(string(tpl), "fetch(`"+p)
+		if i < 0 {
+			t.Fatalf("%s: Abfrage fehlt", p)
+		}
+		line := string(tpl)[i:]
+		line = line[:strings.Index(line, "\n")]
+		if !strings.Contains(line, "pdhQuiet:true") {
+			t.Errorf("%s ohne pdhQuiet: %s", p, line)
+		}
+	}
+}

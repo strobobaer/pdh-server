@@ -397,8 +397,8 @@ async function loadMonthlyCharts() {
 
   const h = {'Authorization':'Bearer '+tok()};
   const [daysRes, catsRes] = await Promise.all([
-    fetch(`/api/v1/time/monthly/days?year=${chartYear}&month=${chartMonth}`, {headers:h}),
-    fetch(`/api/v1/time/monthly/categories?year=${chartYear}&month=${chartMonth}`, {headers:h}),
+    fetch(`/api/v1/time/monthly/days?year=${chartYear}&month=${chartMonth}`, {headers:h, pdhQuiet:true}),
+    fetch(`/api/v1/time/monthly/categories?year=${chartYear}&month=${chartMonth}`, {headers:h, pdhQuiet:true}),
   ]);
   const days = (await daysRes.json()).data || [];
   const cats = (await catsRes.json()).data || [];
