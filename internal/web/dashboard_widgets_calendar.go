@@ -88,21 +88,24 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 		rs.Close()
 	}
 	// fällige Vorgänge, die mir zugewiesen sind (Aufgaben: alle Beteiligten)
-	type src struct{ kind, perm, table, open, url, mine string }
+	// Sichtregel wie in allen Listen (Abteilung und Anlagen im Bau, dept_scope.go)
+	scope := h.scopeForUserID(ctx, uid)
+	type src struct{ kind, ref, perm, table, open, url, mine string }
 	srcs := []src{
-		{"fault", "faults.view", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", "t.assigned_to = $1::uuid"},
-		{"ticket", "tickets.view", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", "t.assigned_to = $1::uuid"},
-		{"maintenance", "maintenance.view", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", "t.assigned_to = $1::uuid"},
-		{"task", "", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
+		{"fault", "fault", "faults.view", "faults", "t.status::text IN ('detected', 'analyzing', 'in_progress', 'pending')", "/faults/", "t.assigned_to = $1::uuid"},
+		{"ticket", "ticket", "tickets.view", "tickets", "t.status::text IN ('open', 'in_progress', 'pending')", "/tickets/", "t.assigned_to = $1::uuid"},
+		{"maintenance", "maintenance_task", "maintenance.view", "maintenance_tasks", "t.status::text IN ('open', 'in_progress', 'pending')", "/maintenance/tasks/", "t.assigned_to = $1::uuid"},
+		{"task", "task", "", "tasks", "t.status IN ('open', 'in_progress', 'pending')", "/tasks/",
 			"(EXISTS (SELECT 1 FROM task_assignees ta WHERE ta.task_id = t.id AND ta.user_id = $1::uuid) OR t.responsible_to = $1::uuid)"},
 	}
 	for _, s := range srcs {
 		if s.perm != "" && !can(s.perm) {
 			continue
 		}
+		sc, sa := sightSQL(scope, s.ref, "t", 2)
 		rs, err := h.db.Query(ctx, `SELECT t.id::text, t.title, t.due_date FROM `+s.table+` t
-			WHERE `+s.open+` AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date::date <= $2 AND `+s.mine+`
-			ORDER BY t.due_date LIMIT 50`, uid, to)
+			WHERE `+s.open+` AND t.archived_at IS NULL AND t.due_date IS NOT NULL AND t.due_date::date <= $2 AND `+s.mine+sc+`
+			ORDER BY t.due_date LIMIT 50`, append([]any{uid, to}, sa...)...)
 		if err != nil {
 			componentLog("dashboard").Warn().Err(err).Str("art", s.kind).Msg("kalender-widget")
 			continue
@@ -125,10 +128,11 @@ func loadMyCalendar(h *Handler, ctx context.Context, uid string, _ WidgetInstanc
 	}
 	// geplante Wartungstermine (Jahresplan, noch kein Auftrag), mir zugewiesen
 	if can("maintenance.view") {
+		sc, sa := sightSQL(scope, "maintenance_plan", "mp", 3)
 		if rs, err := h.db.Query(ctx, `SELECT v.plan_id::text, mp.name, v.day FROM maintenance_visits v
 			JOIN maintenance_plans mp ON mp.id = v.plan_id
-			WHERE mp.active AND v.state = 'planned' AND v.assigned_to = $1::uuid AND v.day BETWEEN $2::date AND $3::date
-			ORDER BY v.day LIMIT 50`, uid, today.Format(dayISO), to.Format(dayISO)); err == nil {
+			WHERE mp.active AND v.state = 'planned' AND v.assigned_to = $1::uuid AND v.day BETWEEN $2::date AND $3::date`+sc+`
+			ORDER BY v.day LIMIT 50`, append([]any{uid, today.Format(dayISO), to.Format(dayISO)}, sa...)...); err == nil {
 			k := calKindByKey("maintenance_planned")
 			for rs.Next() {
 				var planID, name string

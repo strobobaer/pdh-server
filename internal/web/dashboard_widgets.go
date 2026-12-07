@@ -566,7 +566,9 @@ const myTasksWhere = `(EXISTS (SELECT 1 FROM task_assignees a WHERE a.task_id = 
 
 func loadStatMyTasks(h *Handler, ctx context.Context, uid string, _ WidgetInstance, _ func(string) bool) (any, error) {
 	var open, overdue int
-	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE) FROM tasks t WHERE `+myTasksWhere, uid).Scan(&open, &overdue)
+	cond, args := sightSQL(h.scopeForUserID(ctx, uid), "task", "t", 1)
+	err := h.db.QueryRow(ctx, `SELECT COUNT(*), COUNT(*) FILTER (WHERE t.due_date < CURRENT_DATE) FROM tasks t WHERE `+myTasksWhere+cond,
+		append([]any{uid}, args...)...).Scan(&open, &overdue)
 	return statData{Value: fmt.Sprint(open), Sub: tr(ctxLang(ctx), "%d überfällig", overdue), Color: "accent", URL: "/tasks?tab=items&chip=mine", Alert: overdue > 0}, err
 }
 

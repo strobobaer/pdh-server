@@ -14,10 +14,6 @@
 
 
 
-# Aufgabe 7: Prüfpflichten, Kalender, Planer, Widgets
-infra_obligation_sight.go	Aufgabe 7	Sicht der Prüfpflichten über die Abteilung der Anlage
-dashboard_widgets_calendar.go	Aufgabe 7	Wartungstermine (maintenance_plans) im Kalender-Widget
-
 # Aufgabe 11: Benachrichtigungen nur an Mitglieder
 microsoft_calendar.go	Aufgabe 11	Outlook-Abgleich exportiert zugewiesene Vorgänge (Titel, Anlage) – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
 broker.go	Aufgabe 11	Empfänger der Broker-Meldung zu einer neuen Aufgabe
