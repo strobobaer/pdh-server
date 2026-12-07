@@ -867,7 +867,7 @@ func (h *Handler) completionChecklistDone(ctx context.Context, taskID string) er
 	if h.maint == nil {
 		return nil
 	}
-	if _, err := h.maint.Repo().BuildSteps(ctx, taskID, false); err != nil {
+	if err := h.maint.Repo().EnsureSteps(ctx, taskID); err != nil {
 		return err
 	}
 	missing, err := h.maint.Repo().MissingRequired(ctx, taskID)
@@ -893,19 +893,53 @@ func (h *Handler) CompletionStepWeb(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Value string `json:"value"`
-		Done  bool   `json:"done"`
+		Value   string `json:"value"`
+		Done    bool   `json:"done"`
+		Version *int   `json:"version"` // Stand, auf dem die Eingabe beruht (der Assistent schickt ihn immer mit)
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&in); err != nil {
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
 		return
 	}
-	step, err := h.maint.SaveStep(r.Context(), id, chi.URLParam(r, "stepID"), in.Value, in.Done, getUser(r).ID)
-	if err != nil {
+	// stepID: gespeicherte Kennung, Vorschau-Kennung oder Alias (der erste gespeicherte Punkt legt die Liste
+	// an); die Antwort trägt die echte Kennung und die neue Version, der Assistent merkt sich beides
+	step, err := h.maint.SaveStepWith(r.Context(), maintenance.StepSave{TaskID: id, StepRef: chi.URLParam(r, "stepID"),
+		Value: in.Value, Done: in.Done, UserID: getUser(r).ID, Version: in.Version,
+		Strict: true}) // ohne Version (vor dem Update geöffnete Seite): Wert einer anderen Person → 409
+	var conflict *maintenance.StepConflict
+	switch {
+	case errors.As(err, &conflict):
+		maintenance.WriteStepConflict(w, stepConflictText(lang, conflict), conflict)
+		return
+	case errors.Is(err, maintenance.ErrStepGone):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.closeErrText(r, err)})
+		return
+	case errors.Is(err, maintenance.ErrTaskArchived): // inzwischen archiviert (completionKind prüfte vorher)
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
+		return
+	case err != nil:
+		// Unbekannter Punkt bleibt 400 wie ein Eingabefehler: Der Assistent zeigt beides gleich an.
 		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": h.closeErrText(r, err)})
 		return
 	}
 	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": step})
+}
+
+// stepConflictText: der Satz von maintenance.StepConflict in der Sprache der Person.
+func stepConflictText(lang string, c *maintenance.StepConflict) string {
+	at, v := c.At.In(time.Local).Format("15:04"), c.Value()
+	if c.Current != nil && c.Current.ItemType == "checkbox" && c.Current.Done {
+		v = tr(lang, "erledigt")
+	}
+	switch {
+	case v == "" && c.By != "":
+		return tr(lang, "Inzwischen von %s zurückgesetzt (%s).", c.By, at)
+	case v == "":
+		return tr(lang, "Inzwischen zurückgesetzt (%s).", at)
+	case c.By != "":
+		return tr(lang, "Inzwischen von %s erfasst: %s (%s).", c.By, v, at)
+	}
+	return tr(lang, "Inzwischen erfasst: %s (%s).", v, at)
 }
 
 // CompletionStepPhotoWeb: POST /complete/maintenance/{id}/steps/{stepID}/photo
@@ -916,18 +950,71 @@ func (h *Handler) CompletionStepPhotoWeb(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	lang := ctxLang(r.Context())
-	stepID := chi.URLParam(r, "stepID")
-	if k.Type != "maintenance" || h.maint == nil || !h.maint.Repo().StepBelongsToTask(r.Context(), id, stepID) {
+	if k.Type != "maintenance" || h.maint == nil {
 		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
 		return
 	}
+	// Erst die Datei lesen (ohne Sperre), dann in EINER Transaktion: Sperre des Auftrags, nicht archiviert, Kennung
+	// auflösen (legt bei Bedarf die Liste an), Foto speichern. Scheitert das Foto, rollt auch das Anlegen der
+	// Liste zurück. Ein Foto ändert die Version des Punkts nicht.
+	ctx := r.Context()
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
-	saved, err := attachments.NewService(attachments.NewRepository(h.db)).Upload(r.Context(), maintenance.RefChecklistResultImage, stepID, getUser(r).ID, r)
+	parseErr := r.ParseMultipartForm(32 << 20) // gemeldet erst nach der Prüfung des Punkts (unbekannt → 404)
+	tx, err := h.db.Begin(ctx)
 	if err != nil {
-		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": err.Error()})
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
 		return
 	}
-	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": saved})
+	defer tx.Rollback(ctx) // nach dem Commit ohne Wirkung
+	xid, err := obligationXID(ctx, tx)
+	if err != nil {
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	}
+	stepID, err := h.maint.Repo().PhotoStepTx(ctx, tx, id, chi.URLParam(r, "stepID"))
+	switch {
+	case errors.Is(err, maintenance.ErrStepNotFound):
+		completionJSON(w, http.StatusNotFound, map[string]any{"success": false, "error": tr(lang, "unbekannter Vorgang")})
+		return
+	case errors.Is(err, maintenance.ErrStepGone):
+		completionJSON(w, http.StatusConflict, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	case errors.Is(err, maintenance.ErrTaskArchived):
+		completionJSON(w, http.StatusLocked, map[string]any{"success": false, "error": tr(lang, "Archiviert – zuerst aus dem Archiv zurückholen.")})
+		return
+	case err != nil:
+		completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+		return
+	case parseErr != nil: // Rollback (defer): die Liste entsteht nicht
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, "ungültige Daten")})
+		return
+	}
+	saved, err := attachments.NewService(attachments.NewRepositoryTx(tx)).Upload(ctx, maintenance.RefChecklistResultImage, stepID, getUser(r).ID, r)
+	commitFailed := false
+	if err == nil && len(saved) > 0 {
+		if err = obligationCommit(ctx, tx); err != nil {
+			commitFailed = true
+		}
+	}
+	if err != nil || len(saved) == 0 {
+		// Erst zurückrollen, dann die Dateien dieses Aufrufs entfernen: nie eine Zeile ohne Datei. Nach einem
+		// Fehler des Commits nur entfernen, wenn die Transaktion sicher abgebrochen ist.
+		_ = tx.Rollback(ctx)
+		if commitFailed {
+			h.removeObligationFilesAfterCommitErr(ctx, xid, saved)
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": h.errText(r, err)})
+			return
+		}
+		removeObligationFiles(obligationPaths(saved))
+		if err != nil {
+			componentLog("wartung").Warn().Err(err).Str("auftrag", id).Msg("foto am prüfpunkt: speichern")
+			completionJSON(w, http.StatusInternalServerError, map[string]any{"success": false, "error": tr(lang, "Nicht gespeichert – bitte später erneut versuchen.")})
+			return
+		}
+		completionJSON(w, http.StatusBadRequest, map[string]any{"success": false, "error": tr(lang, errObligationFileRejected.Error())})
+		return
+	}
+	completionJSON(w, http.StatusOK, map[string]any{"success": true, "data": saved, "step_id": stepID})
 }
 
 // canFinish: Abschluss-Recht der Person – oder Fertigmeldung per Karte am

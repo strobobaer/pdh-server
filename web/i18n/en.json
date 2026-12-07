@@ -2421,5 +2421,12 @@
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "You just booked clock-out – please present the card of the person who continues.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "You just booked a break – please present the card of the person who continues.",
  "Macht jemand weiter?": "Is anyone continuing?",
- "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Nobody continues – someone is now working on the record, the status stays."
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Nobody continues – someone is now working on the record, the status stays.",
+ "Meinen Wert speichern": "Save my value",
+ "Inzwischen von %s erfasst: %s (%s).": "Meanwhile recorded by %s: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Meanwhile recorded: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Meanwhile reset by %s (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Meanwhile reset (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "The checklist has changed in the meantime – please reload.",
+ "Punkt nicht gefunden": "Item not found"
 }

@@ -2421,5 +2421,12 @@
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Az önce çıkış kaydettiniz – lütfen devam eden kişinin kartını okutun.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Az önce mola kaydettiniz – lütfen devam eden kişinin kartını okutun.",
  "Macht jemand weiter?": "Devam eden var mı?",
- "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Kimse devam etmiyor – kayıt üzerinde artık biri çalışıyor, durum aynı kalıyor."
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Kimse devam etmiyor – kayıt üzerinde artık biri çalışıyor, durum aynı kalıyor.",
+ "Meinen Wert speichern": "Benim değerimi kaydet",
+ "Inzwischen von %s erfasst: %s (%s).": "Bu arada %s tarafından girildi: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Bu arada girildi: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Bu arada %s tarafından sıfırlandı (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Bu arada sıfırlandı (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Kontrol listesi bu arada değiştirildi – lütfen yeniden yükleyin.",
+ "Punkt nicht gefunden": "Madde bulunamadı"
 }

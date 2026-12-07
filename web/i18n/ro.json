@@ -2421,5 +2421,12 @@
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Tocmai ați înregistrat plecarea – vă rugăm prezentați cardul persoanei care continuă.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Tocmai ați înregistrat pauza – vă rugăm prezentați cardul persoanei care continuă.",
  "Macht jemand weiter?": "Continuă cineva?",
- "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Nimeni nu continuă – între timp cineva lucrează la sarcină, starea rămâne."
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Nimeni nu continuă – între timp cineva lucrează la sarcină, starea rămâne.",
+ "Meinen Wert speichern": "Salvează valoarea mea",
+ "Inzwischen von %s erfasst: %s (%s).": "Între timp înregistrat de %s: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Între timp înregistrat: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Între timp resetat de %s (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Între timp resetat (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Lista de verificare a fost modificată între timp – reîncărcați pagina.",
+ "Punkt nicht gefunden": "Punctul nu a fost găsit"
 }

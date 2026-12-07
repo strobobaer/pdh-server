@@ -2421,5 +2421,12 @@
  "Du hast eben Gehen gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Штотуку евидентиравте заминување – ве молиме приложете ја картичката на лицето што продолжува.",
  "Du hast eben Pause gebucht – bitte die Karte der Person vorhalten, die weitermacht.": "Штотуку евидентиравте пауза – ве молиме приложете ја картичката на лицето што продолжува.",
  "Macht jemand weiter?": "Дали некој продолжува?",
- "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Никој не продолжува – некој сега работи на налогот, статусот останува."
+ "Niemand macht weiter – am Vorgang arbeitet inzwischen jemand, der Status bleibt.": "Никој не продолжува – некој сега работи на налогот, статусот останува.",
+ "Meinen Wert speichern": "Зачувај ја мојата вредност",
+ "Inzwischen von %s erfasst: %s (%s).": "Во меѓувреме внесено од %s: %s (%s).",
+ "Inzwischen erfasst: %s (%s).": "Во меѓувреме внесено: %s (%s).",
+ "Inzwischen von %s zurückgesetzt (%s).": "Во меѓувреме поништено од %s (%s).",
+ "Inzwischen zurückgesetzt (%s).": "Во меѓувреме поништено (%s).",
+ "Die Checkliste wurde inzwischen geändert – bitte neu laden.": "Чек-листата во меѓувреме е променета – вчитајте повторно.",
+ "Punkt nicht gefunden": "Точката не е пронајдена"
 }
