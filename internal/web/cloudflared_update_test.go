@@ -461,6 +461,7 @@ func TestCloudflaredRefusedInMaintenance(t *testing.T) {
 		r.Post("/admin/server-config/cloudflared/rollback", h.CloudflaredRollbackWeb)
 		r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
 		r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
+		r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb)
 		withUser := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			req = req.WithContext(context.WithValue(req.Context(), "user", &users.User{ID: "admin", Role: users.RoleAdmin}))
 			r.ServeHTTP(w, req)
@@ -479,6 +480,10 @@ func TestCloudflaredRefusedInMaintenance(t *testing.T) {
 		rec := maintDo(hd, maintReq{method: "POST", path: "/admin/server-config/cloudflared/abort", hdr: map[string]string{"HX-Request": "true"}})
 		if _, called := a.called("POST /v1/cloudflared/job/abort"); locked && (called || rec.Code == http.StatusOK) {
 			t.Errorf("abort in der Wartung: %d, Agent gerufen %v", rec.Code, called)
+		}
+		rec = maintDo(hd, maintReq{method: "POST", path: "/admin/server-config/cloudflared/ask-cancel", body: "token=x", hdr: map[string]string{"HX-Request": "true"}})
+		if locked == (rec.Code == http.StatusOK) {
+			t.Errorf("ask-cancel (gesperrt %v): %d", locked, rec.Code)
 		}
 	}
 }
@@ -657,5 +662,51 @@ func TestCloudflaredAskHiddenDuringJobAndFailedDetails(t *testing.T) {
 	cfdHas(t, "gescheitert", out, "2026.12.0 gescheitert ("+at.Local().Format("02.01.2006 15:04")+"): Tunnel ohne Verbindung", "Zeile des Protokolls")
 	if n := strings.Count(out, "Zeile des Protokolls"); n != 1 {
 		t.Errorf("Protokoll %d-mal", n)
+	}
+}
+
+// Nachprüfung: „Abbrechen“ in der Rückfrage verwirft sie auch am Server, damit sie beim nächsten Laden
+// nicht wiederkommt. Gleiches Recht wie die übrigen Aktionen, am Spiegel und in der Wartung gesperrt.
+func TestCloudflaredAskCancel(t *testing.T) {
+	const path = "/admin/server-config/cloudflared/ask-cancel"
+	status := cfdStatus(map[string]any{"newer": true, "latest": "2026.12.0"})
+	h, a := cfdTestHandler(t, status)
+	cfdAskPut("a1", "Unklar. Trotzdem?", "install", "2026.12.0")
+	out := cfdRender(t, h)
+	cfdHas(t, "Rückfrage da", out, "Trotzdem fortfahren", `hx-post="/admin/server-config/cloudflared/ask-cancel"`)
+	cfdHasNot(t, "Abbrechen nur im Browser", out, `this.closest('.cfd-ask2').remove()`)
+	tok := cfdToken(out)
+	if tok == "" {
+		t.Fatal("kein Token in der Karte")
+	}
+	// falscher Token: die Rückfrage bleibt
+	_, out = cfdPost(h.CloudflaredAskCancelWeb, path, url.Values{"token": {"falsch"}})
+	cfdHas(t, "falscher Token", out, "Trotzdem fortfahren")
+	// richtiger Token: weg, auch beim nächsten Laden
+	rec, out := cfdPost(h.CloudflaredAskCancelWeb, path, url.Values{"token": {tok}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Status %d", rec.Code)
+	}
+	cfdHasNot(t, "nach Abbrechen", out, "Trotzdem fortfahren")
+	cfdHasNot(t, "beim nächsten Laden", cfdRender(t, h), "Trotzdem fortfahren")
+	if n := a.callsTo("POST"); n != 0 {
+		t.Errorf("Agent gerufen: %v", a.callList())
+	}
+	// ohne Recht: 403 und die Rückfrage bleibt
+	h, _ = cfdTestHandler(t, status, permCloudflare)
+	cfdAskPut("a1", "Unklar. Trotzdem?", "install", "2026.12.0")
+	if rec, _ := cfdPost(h.CloudflaredAskCancelWeb, path, url.Values{"token": {tok}}); rec.Code != http.StatusForbidden {
+		t.Errorf("ohne Recht: %d", rec.Code)
+	}
+	if _, ok := updateAskGet(cfdAskPrefix + "a1"); !ok {
+		t.Error("Rückfrage ohne Recht verworfen")
+	}
+	updateAskConsume(cfdAskPrefix+"a1", func() string { a, _ := updateAskGet(cfdAskPrefix + "a1"); return a.Token }())
+	// Gate und Spiegel
+	if _, perm, ref, _, ok := matchGate("POST", path); !ok || perm != permCloudflare || ref != gateEverywhere {
+		t.Errorf("Gate: perm=%q ref=%q ok=%v", perm, ref, ok)
+	}
+	if mirrorAllowedWrite(path) {
+		t.Error("ask-cancel am Spiegel erlaubt")
 	}
 }

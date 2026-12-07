@@ -526,6 +526,19 @@ func (h *Handler) CloudflaredRestartWeb(w http.ResponseWriter, r *http.Request) 
 	h.cfdAct(w, r, cfdActRestart, "/v1/cloudflared/restart", "Der Neustart des Tunnels wurde gestartet.")
 }
 
+// CloudflaredAskCancelWeb: POST /admin/server-config/cloudflared/ask-cancel (token) – „Abbrechen“ in der
+// Rückfrage verwirft sie auch hier, damit sie beim nächsten Laden der Karte nicht wiederkommt. Ein falscher
+// Token verwirft nichts.
+func (h *Handler) CloudflaredAskCancelWeb(w http.ResponseWriter, r *http.Request) {
+	if !h.cfdMayAct(r) {
+		h.cfdForbidden(w, r)
+		return
+	}
+	_ = r.ParseForm()
+	updateAskConsume(cfdAskPrefix+getUser(r).ID, r.FormValue("token"))
+	h.cfdRender(w, r, "", "")
+}
+
 // CloudflaredAbortWeb: POST /admin/server-config/cloudflared/abort
 func (h *Handler) CloudflaredAbortWeb(w http.ResponseWriter, r *http.Request) {
 	if !h.cfdMayAbort(r) {

@@ -82,7 +82,7 @@
     <form class="cfd-ask-btns" hx-post="/admin/server-config/cloudflared/{{.AskAction}}" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="find button">
       <input type="hidden" name="force" value="1"><input type="hidden" name="token" value="{{.AskToken}}">{{if .AskVersion}}<input type="hidden" name="version" value="{{.AskVersion}}">{{end}}
       <button class="btn btn-primary btn-small" type="submit" data-cfd-id="force">Trotzdem fortfahren</button>
-      <button class="btn btn-small" type="button" onclick="this.closest('.cfd-ask2').remove()">Abbrechen</button>
+      <button class="btn btn-small" type="button" hx-post="/admin/server-config/cloudflared/ask-cancel" hx-include="closest form" hx-target="closest .cfd-card" hx-swap="outerHTML" hx-disabled-elt="closest form button" data-cfd-id="ask-cancel">Abbrechen</button>
     </form>
   </div>
   {{end}}

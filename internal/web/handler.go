@@ -929,6 +929,7 @@ func (h *Handler) Routes() chi.Router {
 	r.Post("/admin/server-config/cloudflared/rollback", h.CloudflaredRollbackWeb)
 	r.Post("/admin/server-config/cloudflared/restart", h.CloudflaredRestartWeb)
 	r.Post("/admin/server-config/cloudflared/abort", h.CloudflaredAbortWeb)
+	r.Post("/admin/server-config/cloudflared/ask-cancel", h.CloudflaredAskCancelWeb) // Rückfrage verwerfen
 	r.Get("/admin/server-config/cloudflare/panel", h.CloudflarePanelWeb) // DNS, Proxy, Tunnel-Ziele (cloudflare_api.go)
 	r.Post("/admin/server-config/cloudflare/dns", h.CloudflareDNSWeb)
 	r.Post("/admin/server-config/cloudflare/zone", h.CloudflareZoneWeb)
