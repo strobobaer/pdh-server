@@ -106,3 +106,16 @@ func TestWorkTreeTonesBeatRowColor(t *testing.T) {
 		t.Errorf("ohne Ton: %q (%v), erwartet gedämpft", got, ok)
 	}
 }
+
+// TestWorkTreePillForcedColors (H7): im Kontrastmodus (forced-colors) hat die Status-Pille des
+// Baums einen Rahmen, weil ihre Hintergrundfarbe dort entfällt.
+func TestWorkTreePillForcedColors(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "web", "static", "ui", "worktree.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	re := regexp.MustCompile(`@media\s*\(forced-colors:\s*active\)\s*\{[^@]*\.wt-pill[^{]*\{[^}]*border:\s*1px solid`)
+	if !re.Match(b) {
+		t.Error("worktree.css: .wt-pill braucht im Kontrastmodus einen Rahmen")
+	}
+}

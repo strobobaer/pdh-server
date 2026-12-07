@@ -127,3 +127,4 @@ html.pdh-embedded .wt-main{overflow:visible;padding:var(--sp-3)}
 .wa-brief-hint{margin:0}
 .wa-brief-load{color:var(--muted);font-size:var(--fs-sm)}
 @media print{.wt tr.wa-brief-row{display:none}}
+@media (forced-colors:active){.wt-pill{border:1px solid CanvasText}}
