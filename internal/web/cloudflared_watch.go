@@ -151,7 +151,11 @@ func (h *Handler) cfdLogLastRun(ctx context.Context, lr *cfdAgentLastRun) bool {
 }
 
 func (h *Handler) cfdLogRun(ctx context.Context, lr *cfdAgentLastRun, failed []cfdAgentFailed) bool {
-	if lr == nil || lr.Outcome == "" {
+	if lr == nil {
+		return false
+	}
+	if lr.Outcome == "" { // läuft noch: diesen Server als übernommen markieren, der Abschluss wird später gemeldet
+		h.cfdAdopt(ctx, "-")
 		return false
 	}
 	id := cfdRunID(lr)

@@ -609,3 +609,21 @@ func TestCfdWarnForSessions(t *testing.T) {
 		t.Errorf("Protokoll bei ungültigem Token: %s", buf.String())
 	}
 }
+
+// Nachprüfung K2: Ein erster Lauf ohne Ausgang markiert diesen Server als übernommen; sein Abschluss wird
+// später gemeldet (nicht still übernommen).
+func TestCloudflaredWatchOpenRunThenFailed(t *testing.T) {
+	ctx := context.Background()
+	h, _, n := cfdWatchHandler(t, nil)
+	open := &cfdAgentLastRun{ID: "r1", From: "a", To: "b"}
+	if h.cfdLogRun(ctx, open, nil) || n.count() != 0 {
+		t.Fatal("Lauf ohne Ausgang gemeldet")
+	}
+	done := &cfdAgentLastRun{ID: "r1", From: "a", To: "b", Outcome: "gestoert", ConsoleCmd: "c"}
+	if !h.cfdLogRun(ctx, done, nil) || n.count() != 1 {
+		t.Fatalf("Abschluss nicht gemeldet: %d", n.count())
+	}
+	if h.cfdLogRun(ctx, done, nil) || n.count() != 1 {
+		t.Errorf("zweimal gemeldet: %d", n.count())
+	}
+}
