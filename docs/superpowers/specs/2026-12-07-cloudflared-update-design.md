@@ -266,6 +266,14 @@ PDH: `POST /admin/server-config/cloudflared/{check,install,rollback,auto}` und `
 
 Hinweis: Ein erstes „passt“ des Anwenders vom selben Tag hatte Claude als Zustimmung zu allen vier Empfehlungen gelesen; der Anwender hat die Fragen danach einzeln beantwortet – es gelten die Antworten oben. Teil 1 (Einzelserver) hängt nur von Antwort 4 ab und wird zuerst gebaut.
 
+### Nachtrag vom 07.12.2026 (Fragen aus der Planprüfung von Teil 1, Antwort „Passt alles“)
+
+5. **Von Hand mit `apt-mark hold` festgehaltenes cloudflared:** Das PDH hebt das Festhalten nicht ungefragt auf. Die Karte zeigt „festgehalten“ und fragt vor dem Einspielen nach. (Ergänzt Antwort 4: Ein Festhalten, das das PDH selbst nach einem Rückfall gesetzt hat, gibt es weiter ohne Nachfrage frei.)
+6. **Aktiver `cloudflared-update.timer` (Art „Programmdatei“):** Das PDH lehnt das Update ab, solange der Zeitgeber aktiv ist, und sagt, wie man ihn abschaltet.
+7. **„Tunnel neu starten“ scheitert:** Das PDH spielt die bisher laufende Version wieder ein und hält sie fest, wie beim Update.
+8. **Dauerhafte Warnung „Tunnel gestört“ in der Statusleiste** gehört zu Teil 1 (Ablauf Einzelserver, Schritt 9).
+9. **Texte der Karte „cloudflared auf diesem Server“** bleiben nur deutsch, wie der ganze Reiter „Cloudflare-Tunnel“.
+
 ## Nicht geklärt / Annahmen
 
 - Ob alle Dienstdateien `--no-autoupdate` tragen. Die von pdh-ha geschriebene trägt es (`cmd/pdh-ha/tunnel_setup.go:119-120`); offen bleibt die vom Einrichtungsskript am Einzelserver. Bei der Programmdatei unter `/usr/local/bin` ohne diesen Schalter könnte sich cloudflared selbst aktualisieren; die Karte soll das erkennen und darauf hinweisen (beim Bau klären).
