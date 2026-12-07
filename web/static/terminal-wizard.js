@@ -336,35 +336,41 @@
         file.hidden = true;
         file.addEventListener('change', function () {
           // was nicht verarbeitet werden kann, fällt mit Hinweis weg (nie still): Dateien mit einem Typ, der kein Bild ist, gleich;
-          // Bilder und Dateien ohne Typ gehen durch shrink und zählen gegen das Höchstmaß
+          // Bilder und Dateien ohne Typ gehen der Reihe nach durch shrink, bis die freien Plätze mit angenommenen Fotos belegt
+          // sind (ein abgelehntes Bild nimmt keinem guten den Platz)
           var all = Array.prototype.slice.call(file.files || [], 0).filter(function (f) { return !!f; });
           var notImg = function (f) { var t = String(f.type || ''); return t !== '' && t.indexOf('image/') !== 0; };
-          var picked = all.filter(function (f) { return !notImg(f); }).slice(0, Math.max(0, max - s.photos.length));
+          var picked = all.filter(function (f) { return !notImg(f); });
+          var free = Math.max(0, max - s.photos.length);
           file.value = '';
           if (!all.length) return;
           s.touched = true;
           s.photoNote = all.some(notImg) ? T_FORMAT : '';
-          if (!picked.length) { ui.note(s.photoNote); return; }
+          if (!picked.length || !free) { ui.note(s.photoNote); return; }
           // bis die Bilder verkleinert sind: Weiter gesperrt, Hinweis – gesendet wird nur, was Vorschau und „Prüfen“ zeigen
           s.shrinking++;
           ui.note(T_PREP);
           syncButtons();
-          var ready = function (list) {
+          var ok = [];
+          var ready = function () {
             s.shrinking--;
-            if (list) {
-              var ok = [];
-              list.forEach(function (x) {
-                if (x && x.blob) ok.push(x.blob);
-                else if (x && !s.photoNote) s.photoNote = x.why;
-              });
-              s.photos = s.photos.concat(ok).slice(0, max);
-            }
+            // jedes angenommene Foto bekommt eine eigene Kennung (Fingerabdruck beim Senden: getauschtes Foto = geänderte Eingabe)
+            ok.forEach(function (b) { try { b.twId = ++photoSeq; } catch (e) { /* ohne Kennung zählt Größe und Art */ } });
+            s.photos = s.photos.concat(ok).slice(0, max);
             if (s.done) return;
             if (s.step === step && !s.sending) { render(); return; }
             if (!s.shrinking && el.note.textContent === T_PREP) ui.note(s.photoNote);
             syncButtons();
           };
-          Promise.all(picked.map(shrink)).then(ready, function () { ready(null); });
+          var each = function (i) {
+            if (i >= picked.length || ok.length >= free) return Promise.resolve();
+            return shrink(picked[i]).then(function (x) {
+              if (x && x.blob) ok.push(x.blob);
+              else if (x && !s.photoNote) s.photoNote = x.why;
+              return each(i + 1);
+            });
+          };
+          each(0).then(ready, ready);
         });
         el.body.appendChild(file);
         if (s.photos.length) {
@@ -419,6 +425,7 @@
         return new Promise(function (res) { c.toBlob(function (b) { res(b ? { blob: b } : original(f)); }, 'image/jpeg', 0.85); });
       }).then(null, function () { return original(f); });
     };
+    var photoSeq = 0; // Zähler der angenommenen Fotos (Kennung je Foto, twId)
     var freePhoto = function (ph) {
       if (ph && ph.twUrl && win.URL && win.URL.revokeObjectURL) { try { win.URL.revokeObjectURL(ph.twUrl); } catch (e) { /* schon frei */ } }
       if (ph) ph.twUrl = '';
@@ -624,9 +631,10 @@
     };
     var handle = function (rep, fp) {
       s.sending = false;
-      // ungeklärt (keine Antwort, oder der erste Versuch läuft am Server noch): das Terminal kehrt erst nach der Obergrenze
-      // (HOLD_MAX ab der letzten Berührung) von selbst zurück
-      holdIdle(rep.offline || rep.busy === true);
+      // ungeklärt (keine Antwort, oder der erste Versuch läuft am Server noch): das Terminal kehrt erst HOLD_MAX nach der
+      // letzten Berührung von selbst zurück (capArm); geklärt: der Zähler läuft wieder wie sonst
+      unsettled = !!(rep.offline || rep.busy === true);
+      holdIdle(unsettled);
       capArm();
       if (rep.offline) {
         s.retry = true;
@@ -679,8 +687,11 @@
       // Rüsttaste): wechselt eines davon nach einem Netzfehler, entsteht eine neue Kennung, sonst meldet der Server „again“ für etwas,
       // das dort nie angelegt wurde
       var sig = sub.url + '|' + s.infra + '|' + (sub.sig || '');
-      // Fingerabdruck der Eingaben (Felder, Fotos nach Größe und Art): zeigt bei „again“, ob inzwischen etwas geändert wurde
-      var fp = JSON.stringify(sub.fields || []) + '|' + (sub.files || []).map(function (b) { return (b && b.size || 0) + ':' + (b && b.type || ''); }).join(',');
+      // Fingerabdruck der Eingaben (Felder; Fotos nach ihrer Kennung beim Hinzufügen, Größe und Art): zeigt bei „again“, ob
+      // inzwischen etwas geändert wurde – auch ein gegen ein gleich großes Bild getauschtes Foto
+      var fp = JSON.stringify(sub.fields || []) + '|' + (sub.files || []).map(function (b) {
+        return (b && b.twId ? '#' + b.twId + ':' : '') + (b && b.size || 0) + ':' + (b && b.type || '');
+      }).join(',');
       if (!s.once || s.onceUrl !== sig) { s.once = TW.newOnce(win.crypto); s.onceUrl = sig; s.onceFps = []; }
       if (s.onceFps.indexOf(fp) < 0) s.onceFps.push(fp);
       syncButtons();
@@ -706,17 +717,26 @@
     }
 
     // ----- Leerlauf: 20 s vor der Rückkehr „Noch da?“ -----
-    var idleT = null, idleHeld = false, capT = null;
-    var idleArm = function () {
+    // unsettled: der Ausgang des letzten Sendens ist ungeklärt („Keine Verbindung“ bzw. „wird noch gespeichert“);
+    // lastTouch: letzte Berührung; idleBase: letzter Neustart des Zeitgebers in terminal.js (Berührung oder „pdh-idle-reset“)
+    var clock = function () { return (win.Date || Date).now(); };
+    var idleT = null, idleHeld = false, capT = null, unsettled = false;
+    var lastTouch = clock(), idleBase = lastTouch;
+    var idleSec = function () { return parseInt(body.dataset.idle, 10) || 0; };
+    // base: Zeitpunkt, ab dem gezählt wird (Vorgabe jetzt) – „Noch da?“ steht dann TW.warnAt Sekunden danach
+    var idleArm = function (base) {
       if (idleT) win.clearTimeout(idleT);
       idleT = null;
       if (idleHeld) return;
-      var sec = TW.warnAt(parseInt(body.dataset.idle, 10) || 0);
-      if (sec > 0 && !s.done) idleT = win.setTimeout(function () { idleT = null; el.idle.hidden = false; }, sec * 1000);
+      var sec = TW.warnAt(idleSec());
+      if (sec <= 0 || s.done) return;
+      var ms = Math.max(0, (base === undefined ? clock() : base) + sec * 1000 - clock());
+      idleT = win.setTimeout(function () { idleT = null; el.idle.hidden = false; }, ms);
     };
-    // Anhalten, solange gesendet wird oder der Ausgang ungeklärt ist: data-idle-hold hält auch den Zeitgeber in terminal.js an;
-    // beim Freigeben starten beide Zähler neu („pdh-idle-reset“)
-    function holdIdle(on) {
+    // Anhalten, solange gesendet wird oder der Ausgang ungeklärt ist: data-idle-hold hält auch den Zeitgeber in terminal.js an.
+    // Beim Freigeben starten beide Zähler neu („pdh-idle-reset“) – außer keep: dann läuft der Zeitgeber in terminal.js ab
+    // idleBase weiter (er ist noch nicht abgelaufen) und „Noch da?“ zählt ab derselben Stelle.
+    function holdIdle(on, keep) {
       on = !!on;
       if (on === idleHeld) return;
       idleHeld = on;
@@ -727,19 +747,41 @@
         return;
       }
       capArm();
+      if (keep) { idleArm(idleBase); return; }
+      idleBase = clock();
       try { if (doc.dispatchEvent && win.CustomEvent) doc.dispatchEvent(new win.CustomEvent('pdh-idle-reset')); } catch (e) { /* ohne Ereignis startet die nächste Berührung neu */ }
       idleArm();
     }
-    // Obergrenze des Anhaltens (Anwender 07.12.2026: 10 Minuten): ist der Ausgang ungeklärt und wird nichts gesendet, löst sich
-    // der Halt so, dass das Terminal HOLD_MAX nach der letzten Berührung zurückkehrt (vorher wie immer „Noch da?“); Eingaben
-    // und Kürzel gehen dabei verloren. Ohne Halt oder während des Sendens läuft sie nicht.
+    // Obergrenze (Anwender 07.12.2026: 10 Minuten): Ist der Ausgang ungeklärt, kehrt das Terminal genau HOLD_MAX nach der
+    // letzten Berührung zurück – ist die Ruhezeit länger, nach der Ruhezeit (die Grenze verkürzt sie nie); vorher wie immer
+    // „Noch da?“. Eingaben und Kürzel gehen dabei mit der Seite verloren. Dafür löst sich der Halt Ruhezeit vor dieser Frist:
+    // terminal.js zählt dann die Ruhezeit und kehrt zurück. Das Zeitlimit des Sendens verschiebt die Frist nicht (sie hängt an
+    // der Berührung); während gesendet wird, löst sich der Halt nie. Ruhezeit aus (0): keine Rückkehr, wie sonst auch.
     function capArm() {
       if (capT) { win.clearTimeout(capT); capT = null; }
-      if (!idleHeld || s.sending || s.done) return;
-      var ms = Math.max(0, HOLD_MAX - (parseInt(body.dataset.idle, 10) || 0) * 1000);
-      capT = win.setTimeout(function () { capT = null; if (!s.sending) holdIdle(false); }, ms);
+      if (!idleHeld || !unsettled || s.sending || s.done) return;
+      var idle = idleSec() * 1000;
+      if (idle <= 0) return;
+      var due = lastTouch + Math.max(HOLD_MAX, idle); // Rückkehr
+      capT = win.setTimeout(function () {
+        capT = null;
+        if (s.sending) return;
+        // ist der Zeitgeber in terminal.js noch nicht abgelaufen und endet er genau zur Frist (lange Ruhezeit), läuft er weiter
+        holdIdle(false, idleBase + idle > clock() && idleBase + idle >= due);
+      }, Math.max(0, due - idle - clock()));
     }
+    // Berührung: bei ungeklärtem Ausgang hält das Terminal wieder an (auch nach der Freigabe durch die Grenze und nach
+    // „Weitermachen“), die Frist zählt neu ab jetzt
     var onTouch = function () {
+      lastTouch = idleBase = clock();
+      if (unsettled && !s.sending && !s.done) {
+        // „Noch da?“ bleibt bis zum Klick stehen (sonst träfe der Klick, was darunter liegt); der Klick blendet es aus
+        var shown = !el.idle.hidden;
+        holdIdle(true);
+        el.idle.hidden = !shown;
+        capArm();
+        return;
+      }
       if (idleHeld) { capArm(); return; }
       if (el.idle.hidden) idleArm();
     };
@@ -765,7 +807,13 @@
     el.askYes.addEventListener('click', function () { leave(data.back); });
     el.prev.addEventListener('click', function () { if (pagerGo) pagerGo(-1); });
     el.nextp.addEventListener('click', function () { if (pagerGo) pagerGo(1); });
-    el.idle.addEventListener('click', function () { el.idle.hidden = true; idleArm(); });
+    el.idle.addEventListener('click', function () {
+      el.idle.hidden = true;
+      // „Weitermachen“ bei ungeklärtem Ausgang: wieder anhalten, die Frist zählt ab jetzt (die Berührung davor hat es meist
+      // schon getan; ohne sie – z. B. Klick per Tastatur – hier)
+      if (unsettled && !s.sending && !s.done) { lastTouch = clock(); holdIdle(true); capArm(); return; }
+      idleArm();
+    });
     el.done.addEventListener('click', function () { leave(data.home); });
     if (el.loginBtn) el.loginBtn.addEventListener('click', function () { if (el.login) el.login.hidden = false; });
     if (el.loginClose) el.loginClose.addEventListener('click', function () { if (el.login) el.login.hidden = true; });

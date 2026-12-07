@@ -6,6 +6,15 @@ const fs = require('fs');
 const script = fs.readFileSync(process.argv[2], 'utf8');
 const fx = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const dom = require('./script_dom.js'), tick = dom.tick;
+// optional: terminal.js (4. Argument) – sein Leerlauf-Block bringt das Terminal wie im Betrieb zur Startseite zurück
+const IDLE_BLOCK = (() => {
+  if (!process.argv[4]) return '';
+  const src = fs.readFileSync(process.argv[4], 'utf8').replace(/\r\n/g, '\n');
+  const a = src.indexOf('  var idle = parseInt(body.dataset.idle, 10) || 0;');
+  const b = a < 0 ? -1 : src.indexOf('\n  }\n', a);
+  if (a < 0 || b < 0) throw new Error('Leerlauf-Block in terminal.js nicht gefunden');
+  return src.slice(a, b + 4);
+})();
 
 // Erweiterungen der Attrappe: style.setProperty und die Größe des Rasters (clientWidth/clientHeight)
 const T = { gw: 776, gh: 270 }; // freie Fläche für die Tasten bei 800 × 480
@@ -84,8 +93,20 @@ function load(opts) {
       submit,
     } : { read: true, steps: (s, env) => (env.pick ? ['pruefen'] : ['wo', 'pruefen']), submit });
   }
+  // Uhr der Attrappe (Zeitstempel der letzten Berührung im Skript)
+  win.Date = { now: () => p.now };
   if (opts.before) opts.before(document, root);
   p.api = TW.start(document, win);
+  // idle: dazu der echte Leerlauf-Block aus terminal.js (Rückkehr zur Startseite), mit Ereignissen über dieselbe Attrappe
+  if (opts.idle) {
+    if (!IDLE_BLOCK) throw new Error('terminal.js fehlt (4. Argument)');
+    p.events = [];
+    class CustomEvent { constructor(t) { this.type = t; } }
+    win.CustomEvent = CustomEvent;
+    document.dispatchEvent = e => { p.events.push(e.type); document.emit(e.type); return true; };
+    new Function('body', 'document', 'setTimeout', 'clearTimeout', 'location', 'CustomEvent', 'mode', 'leaveVorgang', IDLE_BLOCK)(
+      body, document, win.setTimeout, win.clearTimeout, { replace: u => p.replaced.push(u) }, CustomEvent, 'assistent', () => {});
+  }
   // Hilfen
   const one = sel => body.querySelector(sel), all = sel => body.querySelectorAll(sel);
   p.one = one; p.all = all;
@@ -1578,15 +1599,133 @@ const cases = {
     p.next().fire('click'); await tick(); await tick();
     await p.advance(470000); // kurz vor der Obergrenze (480 s)
     p.post = () => new Promise(() => {}); // „Nochmal“: keine Antwort, nach 20 s wieder „Keine Verbindung“
+    p.document.emit('pointerdown'); // die Berührung von „Nochmal“: ab ihr zählen die 10 Minuten (H1)
     p.next().fire('click'); await tick();
     await p.advance(15000);
     eq('beim Senden angehalten', p.body.dataset.idleHold, '1');
     await p.advance(5000); await tick();
     eq('wieder Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
-    await p.advance(479000);
-    eq('Obergrenze zählt ab dem neuen Ausgang', p.body.dataset.idleHold, '1');
+    // das Zeitlimit des Sendens (20 s) verschiebt die Frist nicht: Freigabe 480 s nach der Berührung
+    await p.advance(459000);
+    eq('479 s nach der Berührung angehalten', p.body.dataset.idleHold, '1');
     await p.advance(1000);
-    eq('dann gelöst', p.body.dataset.idleHold || '', '');
+    eq('480 s nach der Berührung gelöst', p.body.dataset.idleHold || '', '');
+  },
+
+  'H1 Rückkehr: Berührung bei Minute 9 → zurück bei Minute 19, Eingaben und Name verworfen': async () => {
+    const p = load({ idle: true });
+    await toPruefen(p);
+    const inp = p.one('.tw-field input'); inp.value = 'AB'; inp.fire('input');
+    p.post = async () => { throw new Error('offline'); };
+    const t0 = p.now;
+    p.document.emit('pointerdown'); p.next().fire('click'); await tick(); await tick();
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    await p.advance(t0 + 540000 - p.now);
+    p.document.emit('pointerdown'); // Minute 9
+    await p.advance(t0 + 660000 - p.now);
+    eq('Minute 11: nicht zurück', p.replaced.length, 0);
+    await p.advance(t0 + 1120000 - p.now);
+    eq('„Noch da?“ 20 s vorher', p.idleShown(), true);
+    eq('Eingaben stehen noch', p.api.state.name, 'AB');
+    await p.advance(t0 + 1139999 - p.now);
+    eq('kurz vor Minute 19: nicht zurück', p.replaced.length, 0);
+    await p.advance(1);
+    // zurück zur Startseite: die Seite wird verlassen – Eingaben und Kürzel gehen mit ihr (nichts wird gespeichert)
+    eq('Minute 19: zurück', p.replaced.join(','), '/terminal');
+    eq('pdh-idle', p.events.indexOf('pdh-idle') >= 0, true);
+    eq('nichts gesendet außer dem einen Versuch', p.posts().length, 1);
+  },
+
+  'H1 Rückkehr: ohne Berührung genau 10 Minuten nach dem Absenden, nicht nach dem Zeitlimit': async () => {
+    const p = load({ idle: true });
+    await toPruefen(p);
+    p.post = () => new Promise(() => {}); // keine Antwort: nach 20 s „Keine Verbindung“
+    const t0 = p.now;
+    p.document.emit('pointerdown'); p.next().fire('click'); await tick();
+    await p.advance(20000); await tick();
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    await p.advance(t0 + 599999 - p.now);
+    eq('kurz vor 10 Minuten: nicht zurück', p.replaced.length, 0);
+    await p.advance(1);
+    eq('10 Minuten: zurück', p.replaced.join(','), '/terminal');
+  },
+
+  'H1 Rückkehr: Ruhezeit 900 s – die Obergrenze verkürzt sie nicht': async () => {
+    const p = load({ idle: true, before: (d, root) => { root.querySelector('body').dataset.idle = '900'; } });
+    await toPruefen(p);
+    p.post = () => new Promise(() => {});
+    const t0 = p.now;
+    p.document.emit('pointerdown'); p.next().fire('click'); await tick();
+    await p.advance(20000); await tick();
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    await p.advance(t0 + 880000 - p.now);
+    eq('„Noch da?“ 20 s vorher', p.idleShown(), true);
+    await p.advance(t0 + 899999 - p.now);
+    eq('kurz vor 900 s: nicht zurück', p.replaced.length, 0);
+    await p.advance(1);
+    eq('900 s: zurück', p.replaced.join(','), '/terminal');
+  },
+
+  'H1 Rückkehr: „Weitermachen“ nach der Freigabe hält wieder an – zurück 10 Minuten danach': async () => {
+    const p = load({ idle: true });
+    await toPruefen(p);
+    p.post = async () => { throw new Error('offline'); };
+    const t0 = p.now;
+    p.document.emit('pointerdown'); p.next().fire('click'); await tick(); await tick();
+    await p.advance(t0 + 580000 - p.now);
+    eq('„Noch da?“', p.idleShown(), true);
+    p.document.emit('pointerdown'); await p.click('[data-tw-idle-ok]'); // Minute 9:40
+    eq('wieder angehalten', p.body.dataset.idleHold, '1');
+    await p.advance(t0 + 1179999 - p.now);
+    eq('kurz vor 10 Minuten nach „Weitermachen“: nicht zurück', p.replaced.length, 0);
+    await p.advance(1);
+    eq('10 Minuten nach „Weitermachen“: zurück', p.replaced.join(','), '/terminal');
+  },
+
+  'H3 Foto: freie Plätze zuerst mit angenommenen Fotos': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    await p.advance(400);
+    const pick = async files => { const f = p.one('input[type="file"]'); f.files = files; f.fire('change'); for (let i = 0; i < 4; i++) await tick(); };
+    await pick([{ type: 'image/jpeg', name: 'a.jpg', size: 10 }, { type: 'image/jpeg', name: 'b.jpg', size: 11 }]);
+    eq('zwei Fotos', p.all('.tw-photo').length, 2);
+    p.win.createImageBitmap = () => Promise.reject(new Error('kein Bild'));
+    const good = { type: 'image/jpeg', name: 'c.jpg', size: 12 };
+    await pick([{ type: 'image/heic', name: 'x.heic', size: 10 }, good]);
+    eq('ein Platz frei: das JPEG kommt hinein', p.all('.tw-photo').length, 3);
+    eq('Hinweis zum HEIC', p.note(), 'Dieses Bildformat kann das Terminal nicht verarbeiten.');
+    p.next().fire('click'); await tick(); await p.advance(400);
+    p.next().fire('click'); await tick(); await tick();
+    const sent = p.posts()[0].o.body.parts.filter(x => x[0] === 'files');
+    eq('das JPEG gesendet', sent.length === 3 && sent[2][1] === good, true);
+  },
+
+  'H4 Foto: gegen ein gleich großes Foto getauscht zählt als geänderte Eingabe': async () => {
+    const p = load({ fault: 'pick', camera: true, canMap: { [fx.ids.Wurzel]: { can: true, texts: FAULT_TEXTS } } });
+    await tick();
+    await p.tap('Lager klemmt'); await p.advance(400);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    await p.tap('Anlage steht');
+    await p.advance(400);
+    const pick = async files => { const f = p.one('input[type="file"]'); f.files = files; f.fire('change'); for (let i = 0; i < 4; i++) await tick(); };
+    await pick([{ type: 'image/jpeg', name: 'a.jpg', size: 10 }]);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    eq('Prüfen', p.q(), 'Alles richtig?');
+    p.post = async () => { throw new Error('offline'); }; // A gesendet, Antwort verloren
+    p.next().fire('click'); await tick(); await tick();
+    eq('Keine Verbindung', p.note().indexOf('Keine Verbindung') === 0, true);
+    await p.click('[data-tw-back]');
+    await p.advance(400);
+    p.one('.tw-photo button').fire('click'); await tick(); // A entfernen
+    await pick([{ type: 'image/jpeg', name: 'b.jpg', size: 10 }]); // B: gleicher Typ, gleiche Größe
+    eq('ein Foto', p.all('.tw-photo').length, 1);
+    p.next().fire('click'); await tick(); await p.advance(400);
+    p.post = async () => resp(200, JSON.stringify({ ok: true, again: true, message: 'Störung gemeldet – danke.' }));
+    p.next().fire('click'); await tick(); await tick();
+    eq('neutraler Hinweis', p.text('[data-tw-donemsg]'), T_EARLIER_TEST);
   },
 
   'G6 Foto: Format, das das Terminal nicht verarbeiten kann, wird mit Hinweis abgelehnt': async () => {

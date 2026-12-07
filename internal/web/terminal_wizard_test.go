@@ -537,7 +537,7 @@ func TestTerminalWizardScriptBehaviour(t *testing.T) {
 	if err := os.WriteFile(f, b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	wizNode(t, filepath.Join("testdata", "terminal_wizard_dom.js"), wizScriptPath(), f)
+	wizNode(t, filepath.Join("testdata", "terminal_wizard_dom.js"), wizScriptPath(), f, filepath.Join("..", "..", "web", "static", "terminal.js"))
 }
 
 // Vorschau für deploy/lab/terminal-assistent/pruefung.js: PDH_TW_PREVIEW=<Ordner> schreibt je Funktion die Seiten
