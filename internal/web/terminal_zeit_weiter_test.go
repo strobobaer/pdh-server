@@ -133,4 +133,14 @@ func TestZeitHelpWording(t *testing.T) {
 	if strings.Contains(src, "Es wird dann nichts gebucht.") {
 		t.Error("Regel „Keine Überschneidungen“ sagt allgemein „nichts gebucht“ – widerspricht dem Einpassen beim Korrigieren")
 	}
+	// G6: Zweimal Start lässt die Zeit unverändert weiterlaufen, eine mitgeschickte Tätigkeit wird aber gespeichert –
+	// „ändert nichts“ stimmt so nicht.
+	if strings.Contains(src, "denselben Vorgang</b> ändert nichts") {
+		t.Error("Handbuch: „Zweimal Start auf denselben Vorgang ändert nichts“ steht noch")
+	}
+	for _, want := range []string{"Die Zeit läuft unverändert weiter", "wird sie an der laufenden Zeit gespeichert"} {
+		if !strings.Contains(src, want) {
+			t.Errorf("Handbuch (Zweimal Start): %q fehlt", want)
+		}
+	}
 }
