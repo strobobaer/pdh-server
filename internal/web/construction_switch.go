@@ -351,7 +351,9 @@ func (h *Handler) holdConstruction(ctx context.Context) (func(), error) {
 }
 
 // HoldConstruction: holdConstruction für projects.Handler.LockPeople (cmd/server/main.go).
-func (h *Handler) HoldConstruction(ctx context.Context) (func(), error) { return h.holdConstruction(ctx) }
+func (h *Handler) HoldConstruction(ctx context.Context) (func(), error) {
+	return h.holdConstruction(ctx)
+}
 
 // constructionUserErr: fachliche Ablehnungen mit ihrem Satz, Auslöser mit dessen Satz, sonst allgemein.
 func constructionUserErr(err error) error {
