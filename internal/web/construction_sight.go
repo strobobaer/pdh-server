@@ -251,14 +251,13 @@ func constructionSightFrom(snap *constructionSnapshot, uid string, may func(perm
 	}
 	for id, in := range snap.Infra {
 		out.Root[id] = in.RootID
-		member := uid != "" && snap.People[in.ProjectID][uid]
-		switch {
-		case member:
+		if uid != "" && snap.People[in.ProjectID][uid] {
 			out.Member[id] = true
 			if may(permInvest, in.DeptID) {
 				out.Open[id] = true
 			}
-		case !may(permConstruction, in.DeptID):
+		}
+		if !constructionSees(snap, in, uid, may) {
 			out.Blocked[id] = true
 		}
 	}
