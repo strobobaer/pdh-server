@@ -395,7 +395,7 @@ function run(opts) {
     fetch: async () => ({ json: async () => opts.v, headers: { get: () => '' } }) };
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
-  return { timers, calls, text, opts, async step(v) { opts.v = v; await timers[timers.length - 1](); } };
+  return { timers, calls, text, opts, footer, async step(v) { opts.v = v; await timers[timers.length - 1](); } };
 }
 (async () => {
   const out = {};
@@ -408,7 +408,16 @@ function run(opts) {
   await poll('warn', { v: { locked: false, active: false, cfd_warn: 'Tunnel gestört: X' } });
   await poll('busy', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['busy'] });
   await poll('error', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'] });
-  await poll('fremdErfolg', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, text: 'Gespeichert' });
+  await poll('fremdErfolg', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, text: 'Gespeichert' }); // ok-Zustand: ersetzt
+  await poll('fremdFehler', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['error'], text: 'Fehler' });
+  { // fremde Warnung bleibt; ist sie weg (ok), erscheint die Warnung beim nächsten Takt
+    const r = run({ v: {}, footer: ['warn'], text: 'Etwas anderes' });
+    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+    const vorher = r.calls.length;
+    r.footer._c.clear(); r.footer._c.add('ok');
+    await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' });
+    out.wieder = { calls: r.calls, vorher };
+  }
   await poll('fremdWarn', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, footer: ['warn'], text: 'Etwas anderes' });
   { const r = run({ v: {} }); await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' }); await r.step({ locked: false, cfd_warn: 'Tunnel gestört: X' }); out.eigen = { calls: r.calls }; }
   await poll('frame', { v: { locked: false, cfd_warn: 'Tunnel gestört: X' }, frameWarn: true });
@@ -439,7 +448,7 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 		t.Fatal("cfdWarnFooter fehlt")
 	}
 	fn := s[i : i+strings.Index(s[i:], "\n  document.addEventListener")]
-	for _, want := range []string{"setGlobalStatus('warn'", "getElementById('frame-warn')", "classList.contains('ok')", "t.textContent === 'Bereit'", "setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler')"} {
+	for _, want := range []string{"setGlobalStatus('warn'", "getElementById('frame-warn')", "classList.contains('ok')", "setGlobalStatus('ok', 'Bereit', 100, 'Keine Fehler')"} {
 		if !strings.Contains(fn, want) {
 			t.Errorf("cfdWarnFooter ohne %s", want)
 		}
@@ -485,7 +494,18 @@ func TestClassicFooterShowsCfdWarn(t *testing.T) {
 	if r := get("eigen"); len(r.Calls) != 2 {
 		t.Errorf("eigener Text nicht erneuert: %+v", r.Calls)
 	}
-	for _, k := range []string{"busy", "error", "frame", "leer-fremd", "fremdErfolg", "fremdWarn"} {
+	if r := get("fremdErfolg"); len(r.Calls) != 1 || r.Calls[0][0] != "warn" {
+		t.Errorf("fremder Erfolgstext nicht ersetzt: %+v", r.Calls)
+	}
+	var wd struct {
+		Calls  [][]any `json:"calls"`
+		Vorher int     `json:"vorher"`
+	}
+	_ = json.Unmarshal(out["wieder"], &wd)
+	if wd.Vorher != 0 || len(wd.Calls) != 1 || wd.Calls[0][0] != "warn" {
+		t.Errorf("fremde Warnung bleibt, danach erscheint die Warnung: %+v", wd)
+	}
+	for _, k := range []string{"busy", "error", "frame", "leer-fremd", "fremdWarn", "fremdFehler"} {
 		if r := get(k); len(r.Calls) != 0 {
 			t.Errorf("%s: Fußleiste verändert: %+v", k, r.Calls)
 		}
