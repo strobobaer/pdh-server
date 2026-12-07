@@ -183,7 +183,7 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   </div>
 
   <div class="dw-grid" id="dw-grid">
-    {{range .Widgets}}{{template "dw-card" .}}{{else}}<div class="dw-empty" id="dw-empty">{{th "Noch keine Widgets. Über <b>Dashboard anpassen</b> stellst du dir dein Dashboard zusammen."}}</div>{{end}}
+    {{range .Widgets}}{{template "dw-card" .}}{{else}}<div class="dw-empty" id="dw-empty">{{if .WidgetBase}}{{th "Noch keine Widgets. Über <b>Bearbeiten</b> im Menüband stellst du dir dein Cockpit zusammen."}}{{else}}{{th "Noch keine Widgets. Über <b>Dashboard anpassen</b> stellst du dir dein Dashboard zusammen."}}{{end}}</div>{{end}}
   </div>
 </div>
 
@@ -280,7 +280,8 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
       }});
     document.querySelectorAll('[data-dw-catalog]').forEach(list => sortCats.push(Sortable.create(list, {group: {name: 'dw', pull: 'clone', put: false}, sort: false, animation: 150, delay: 180, delayOnTouchOnly: true, filter: '.add', preventOnFilter: false})));
   };
-  if(new URLSearchParams(location.search).get('dwedit') === '1'){
+  // ?dwedit=1 („Dashboard anpassen“) gilt nur für die Startseite, nie für ein anderes Board (Cockpit)
+  if(!root.dataset.dwBase && new URLSearchParams(location.search).get('dwedit') === '1'){
     history.replaceState(null, '', location.pathname);
     window.addEventListener('load', () => window.dwEdit(true)); // erst wenn pdh-edit.js geladen ist
   }
@@ -655,5 +656,6 @@ html[data-theme="light"] .dw-stat.c-blue .v{color:#2563eb}
   <a class="dw-more" href="/planner?tab=shifts">{{t "Zum Schichtplan"}} →</a>{{else}}<div class="dw-empty">{{t "Keine Kolleginnen und Kollegen in deiner Abteilung."}}</div>{{end}}
 {{else if eq .Def.Type "my_shifts"}}
   <div class="dw-shifts">{{range .Data}}<div class="d{{if .Today}} today{{end}}"><div>{{.Day}} {{.Date}}</div><div class="sh" {{if .Color}}style="color:{{css .Color}}"{{end}} title="{{.Name}}">{{if .Short}}{{.Short}}{{else}}–{{end}}</div><div class="tm">{{if .Time}}{{.Time}}{{else}}{{t "frei"}}{{end}}</div></div>{{end}}</div>
+{{else if hasPrefix .Def.Type "cockpit_"}}{{template "cockpit-body" .}}
 {{end}}
 {{end}}

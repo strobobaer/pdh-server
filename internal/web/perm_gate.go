@@ -270,6 +270,8 @@ var gateRules = []gateRule{
 	gr(wPost, permOSUpdate, gateEverywhere, false, `^/core/settings/os-update/(?:check|install|config)$`),
 	// Seite „Gestaltung“: Firmenvorgaben des neuen Rahmens (ui_frame.go, nav_areas.go)
 	gr(wPost, permUIDefaults, "", false, `^/admin/gestaltung/(?:frame|areas|zuordnen|zuordnen/reset|startseite-rolle)$`),
+	// Cockpit der Core-Einstellungen: Firmenvorgabe nur mit Oberflächen-Vorgaben überall (cockpit.go)
+	gr(wPost, permUIDefaults, gateEverywhere, false, `^/core/settings/cockpit/default$`),
 	// Infobildschirm: Folien anlegen, ändern, verschieben, löschen mit terminal.slides.edit
 	gr(wPost, permTerminalSlides, "", false, `^/terminal-slides(?:`+gID+`(?:/delete|/move)?)?/?$`),
 	// Karte „Dieser Server“: Adresse fest einstellen, DNS ändern, bestätigen nur mit system.server_config

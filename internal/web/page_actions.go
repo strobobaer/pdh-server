@@ -63,6 +63,24 @@ func pageActionsByPage(b *BaseData) pageActs {
 			a.Band = append(a.Band, ribbonGroup{Label: l("Firma"), Items: firm})
 		}
 		return a
+	case "core-settings": // Cockpit der Core-Einstellungen (cockpit.go): Raster wie die Startseite
+		if b.Settings == nil || !b.Settings.Cockpit {
+			return pageActs{}
+		}
+		save := it("save-edit", "Speichern", "ti-device-floppy", "editing")
+		save.Primary = true
+		items := []ribbonItem{
+			it("grid-edit", "Bearbeiten", "ti-edit", "idle"),
+			it("addw", "Widget hinzufügen", "ti-plus", "editing"),
+			save,
+			it("cancel-edit", "Abbrechen", "ti-x", "editing"),
+			{Key: "dash-reset", Label: l("Auf Vorgabe zurücksetzen"), Icon: "ti-restore", Action: "dash-reset", When: "idle"},
+		}
+		if b.Settings.CockpitFirm { // schreibt über /core/settings/cockpit/default (Oberflächen-Vorgaben überall)
+			items = append(items, ribbonItem{Key: "cockpit-standard", Label: l("Als Standard für alle setzen"), Icon: "ti-users", Action: "cockpit-standard", When: "idle",
+				Tip: l("Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma")})
+		}
+		return pageActs{Band: []ribbonGroup{{Label: l("Cockpit"), Items: items}}}
 	case "ui-layout": // Seitenaufbau (ui_layout.go): Vorlage öffnen, ihre Seiten, Ansichten
 		base := "/admin/gestaltung/seitenaufbau"
 		sel := "" // gewählte Vorlage bleibt erhalten (nur bekannte Schlüssel)

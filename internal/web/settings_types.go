@@ -14,7 +14,9 @@ type settingsFrame struct {
 	Sel     settingsSel
 	Section string // Abschnitt der Core-Einstellungen ("" = Cockpit) – nur auf /core/settings
 	Form    bool   // gezeigter Abschnitt/Reiter hat mindestens ein Einstellformular
-	Cockpit bool   // Mitte zeigt das Cockpit (ab Aufgabe 12)
+	Cockpit bool   // Mitte zeigt das Cockpit (cockpit.go, nur ohne gültigen Abschnitt)
+	// CockpitFirm: „Als Standard für alle“ im Cockpit – Oberflächen-Vorgaben überall (coreMay)
+	CockpitFirm bool
 	// Seitenweite Aktionen im Menüband (settings_ribbon.go, Gruppe „Seite“)
 	CanRestart bool        // Server-Einstellungen: Neustart eingerichtet
 	CanLogs    bool        // Protokoll ansehen erlaubt

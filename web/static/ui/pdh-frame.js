@@ -135,6 +135,10 @@
     'service-reload': function () { var f = document.getElementById('svc-frame'); if (f) f.src = f.src; },
     'service-open': function () { var f = document.getElementById('svc-frame'); var u = f ? f.dataset.url : ''; if (u) window.open(u, '_blank', 'noopener'); },
     'dash-reset': function () { if (typeof window.dwReset === 'function') window.dwReset(); },
+    // Cockpit der Core-Einstellungen (cockpit.go): das Raster der Seite selbst bearbeiten
+    // (nie auf die Startseite wechseln wie „Startseite anpassen“), Firmenvorgabe mit Rückfrage
+    'grid-edit': function () { if (typeof window.dwEdit === 'function') window.dwEdit(true); },
+    'cockpit-standard': function () { confirmPost('/core/settings/cockpit/default', { action: 'set' }, T('Die jetzige Zusammenstellung des Cockpits wird die Vorgabe der Firma. Wer sein Cockpit schon angepasst hat, behält es, bis er „Auf Vorgabe zurücksetzen“ drückt.'), T('Als Standard für alle gesetzt.')); },
     // Baustein Liste (pdh-list.js): Spalten wählen, Liste drucken
     'list-cols': function () { if (window.pdhList) window.pdhList.cols(); },
     'list-print': function () { window.print(); },

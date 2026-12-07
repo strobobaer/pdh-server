@@ -91,7 +91,16 @@ type CoreSettingsPageData struct {
 
 	Section string          // gewählter Abschnitt (?abschnitt=, geprüft); "" = alle Karten
 	secOK   map[string]bool // Rechte je Abschnitt (Aufgabe 8); nil = alle erlaubt
+
+	// Cockpit (cockpit.go): im neuen Rahmen ohne Abschnitt das Raster der Startseite (dw-grid)
+	Widgets       []DashboardWidgetView
+	WidgetCatalog []WidgetCatalogGroup
+	WatchBoards   []watchBoard // bleibt leer – das Cockpit hat kein Widget „Anlagen-Schnellübersicht“
+	WidgetBase    string       // cockpitBoard.Base
 }
+
+// Cockpit: Die Mitte zeigt das Cockpit statt der Karten (neuer Rahmen, kein gültiger Abschnitt).
+func (d CoreSettingsPageData) Cockpit() bool { return d.Settings != nil && d.Settings.Cockpit }
 
 // Sec: Karte des Abschnitts zeigen? Der Abschnitt passt ("" = alle) und das Recht ist da.
 func (d CoreSettingsPageData) Sec(key string) bool {
@@ -102,6 +111,9 @@ func (d CoreSettingsPageData) Sec(key string) bool {
 // Karte mit eigener Bedingung (z. B. Rüstzeiten nur mit „Rüstzeiten bearbeiten“) hat nichts
 // zu zeigen. Dann steht ein Hinweis statt einer leeren Seite.
 func (d CoreSettingsPageData) SecEmpty() bool {
+	if d.Cockpit() { // das Cockpit zeigt Widgets statt Karten
+		return false
+	}
 	for _, k := range coreSectionKeys {
 		if !d.Sec(k) {
 			continue
@@ -203,7 +215,11 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	// Abschnitte nach Einzelrecht (Aufgabe 8): eine Quelle mit Navigation und Einstellbaum.
 	// Was ein Abschnitt nicht erlaubt, wird weder geladen noch gezeigt.
 	secOK := h.coreSectionsFor(r, &base)
-	if !coreSectionsAny(secOK) {
+	// Cockpit (cockpit.go): attachSettingsTree setzt es nur im neuen Rahmen für Personen mit
+	// mindestens einem Blatt im Einstellbaum – auch ohne einen Core-Abschnitt (z. B. nur
+	// Datensicherung). Klassisch bleibt es bei den Abschnitten.
+	cockpit := base.Settings != nil && base.Settings.Cockpit
+	if !coreSectionsAny(secOK) && !cockpit {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}
@@ -217,6 +233,13 @@ func (h *Handler) CoreSettingsPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if data.Settings != nil {
 		data.Section = data.Settings.Section
+	}
+	if cockpit { // nur das Raster – die Karten und ihre Daten (Update-Agent, Abfragen) entfallen
+		data.Widgets, data.WidgetCatalog, _ = h.widgetViewsFor(r, cockpitBoard, h.cockpitCan(r, &base))
+		data.WidgetBase = cockpitBoard.Base
+		data.Origin = h.requestOrigin(r).Label(h.requestLang(r))
+		h.render(w, "core_settings", data)
+		return
 	}
 	if secOK["faelligkeiten"] {
 		data.DefaultDueDaysFault = appsettings.GetInt(ctx, h.db, appsettings.KeyDefaultDueDaysFault, appsettings.DefaultDueDaysFallback)

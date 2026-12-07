@@ -63,6 +63,25 @@ func TestCoreSettingsSingleRightsIntegration(t *testing.T) {
 		for _, p := range people {
 			e.exec(`UPDATE users SET ui_frame = $2 WHERE id = $1::uuid`, p.uid, frame)
 			code, loc, body := get(p.uid, "")
+			if frame == "new" && (p.only == "" || p.only == "-") {
+				// Aufgabe 12: Ohne Abschnitt zeigt der neue Rahmen das Cockpit aus Widgets, sobald
+				// die Person ein Cockpit-Widget sehen darf (hier: Version bzw. Datensicherung) –
+				// keine Karte eines Abschnitts. Jeder erlaubte Abschnitt bleibt über ?abschnitt= offen.
+				if code != http.StatusOK || !strings.Contains(body, `id="dw-root"`) {
+					t.Errorf("%s/%s: %d %q statt Cockpit", frame, p.name, code, loc)
+				}
+				for k, mark := range coreSectionMarks {
+					if strings.Contains(body, mark) {
+						t.Errorf("%s/%s: Karte %q im Cockpit", frame, p.name, k)
+					}
+					if p.only == "" {
+						if c, _, b := get(p.uid, "?abschnitt="+k); c != http.StatusOK || !strings.Contains(b, mark) || strings.Contains(b, `id="dw-root"`) {
+							t.Errorf("%s/%s: ?abschnitt=%s zeigt die Karte nicht (%d)", frame, p.name, k, c)
+						}
+					}
+				}
+				continue
+			}
 			if p.only == "-" {
 				if code != http.StatusFound || loc != "/" {
 					t.Errorf("%s/%s: %d %q statt Weiterleitung auf /", frame, p.name, code, loc)
@@ -319,6 +338,10 @@ var coreWriteOther = map[string]string{
 	"POST /core/settings/kiosk-terminals":              "Kiosk-Terminals",
 	"POST /core/settings/kiosk-terminals/{tid}/delete": "Kiosk-Terminals",
 	"POST /core/settings/kiosk-terminals/{tid}/check":  "Kiosk-Terminals",
+	// Cockpit (cockpit.go): eigene Zusammenstellung je Person (mindestens ein Cockpit-Widget) und
+	// Firmenvorgabe nur mit system.ui_defaults überall – geprüft in TestCockpitStoreIntegration.
+	"POST /core/settings/cockpit/widgets": "Cockpit",
+	"POST /core/settings/cockpit/default": "Cockpit",
 }
 
 // M4: Alle Schreibwege (POST/PUT/PATCH/DELETE) unter /core/settings und /admin/settings stehen

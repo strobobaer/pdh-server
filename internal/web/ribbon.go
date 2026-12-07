@@ -57,7 +57,9 @@ var ribbonActions = []string{"create", "toggle-right", "toggle-narrow", "fullscr
 	// Lagerseiten (Baum und Detail Paket 2, stock_ribbon.go): Element zeigen, Lagerort verschieben
 	"show", "tree-move",
 	// Einstellseiten (settings_ribbon.go, pdh-settings.js)
-	"settings-save", "settings-reset"}
+	"settings-save", "settings-reset",
+	// Cockpit der Core-Einstellungen (cockpit.go): Raster bearbeiten, Firmenvorgabe
+	"grid-edit", "cockpit-standard"}
 
 // navKeyForPage: Menüeintrag der Seite (für „Als Favorit anheften“).
 func navKeyForPage(page string) string {

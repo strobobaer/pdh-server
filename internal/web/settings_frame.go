@@ -153,6 +153,13 @@ func (h *Handler) attachSettingsTree(r *http.Request, b *BaseData) {
 			f.Section = k
 		}
 	}
+	if r.URL.Path == "/core/settings" && f.Section == "" && h.cockpitCan(r, b)(cockpitPermWarnings) {
+		// Ohne gültigen Abschnitt zeigt die Mitte das Cockpit (cockpit.go) – nur wer mindestens
+		// ein Widget sehen darf (wie cockpitAccess); sonst bleibt die Seite wie bisher. Hier statt
+		// in CoreSettingsPage, weil baseData das Menüband gleich danach baut.
+		f.Cockpit = true
+		f.CockpitFirm = h.coreMay(r, permUIDefaults)
+	}
 	f.Form = settingsLeafHasForm(f.Sel.Leaf)
 	switch r.URL.Path {
 	case "/admin/server-config":

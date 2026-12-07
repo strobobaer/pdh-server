@@ -1045,3 +1045,18 @@ body:not(:has([data-tree-move])) .tree-move-btn{display:none}
 .rr-msg{min-height:1em;margin:0 0 var(--sp-2);color:var(--err);font-size:var(--fs-sm)}
 .rr-msg:empty{display:none}
 .rr-bar{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--sp-2)}
+/* Cockpit der Core-Einstellungen (cockpit_widgets.gohtml): Zeilen Name – Wert, Warnungen als Verweise */
+.ck-lines{display:grid;grid-template-columns:auto 1fr;gap:var(--sp-1) var(--sp-3);margin:0;font-size:var(--fs-sm)}
+.ck-lines dt{color:var(--muted)}
+.ck-lines dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.ck-lines dd.ok{color:var(--ok)}
+.ck-lines dd.warn{color:var(--warn)}
+.ck-lines dd.err{color:var(--err)}
+.ck-warns{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-sm)}
+.ck-warns li{display:flex;gap:var(--sp-2);align-items:flex-start;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-s);background:var(--warn-soft)}
+.ck-warns li.err{background:var(--err-soft)}
+.ck-warns a{color:var(--text);text-decoration:none;min-width:0;overflow-wrap:anywhere}
+.ck-warns a:hover,.ck-warns a:focus-visible{text-decoration:underline}
+.ck-warns .ti{flex:none;color:var(--warn)}
+.ck-warns li.err .ti{color:var(--err)}
+.ck-none{color:var(--muted);font-size:var(--fs-sm)}

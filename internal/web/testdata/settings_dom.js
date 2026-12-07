@@ -48,6 +48,7 @@ function load(loc, tweak) {
   const id = x => document.getElementById(x);
   ['f1', 'f2', 'act', 'w1', 'w2', 'h1'].forEach(i => {
     const f = id(i);
+    if (!f) return; // abgewandelte Seite ohne dieses Formular (Cockpit)
     f.requestSubmit = () => { p.sent.push(i); };
     f.reportValidity = () => (i === 'f2' ? p.valid : true);
     f.reset = () => f.querySelectorAll('input').forEach(el => { el._v = undefined; el._c = undefined; });
@@ -362,6 +363,36 @@ Object.assign(cases, {
     eq('sonst nichts', p.log.filter(x => x.startsWith('warn: ')).length - w0, 1);
     p.window.pdhSettings.reset(); p.edit('u', 'c'); before(p);
     eq('nach Verwerfen wieder', warns(p).length, 2);
+  },
+});
+
+// Aufgabe 12 (A12): Cockpit der Core-Einstellungen – Widget-Raster ohne Einstellformular. pdh-settings.js
+// darf die Bearbeitung des Rasters (pdhEdit.begin in dwEdit) nicht belegen, die Abrufe der Widgets nicht
+// stoppen und beim Verlassen nicht fragen.
+const COCKPIT = '<div class="wt-main"><div id="dw-root" data-dw-base="/core/settings/cockpit"><div class="dw-grid" id="dw-grid">' +
+  '<div class="dw" id="k1"><div class="dw-cfg"><input id="kt" name="title" value="Letzte Sicherung" type="text"></div>' +
+  '<div class="dw-body" id="kb" hx-get="/core/settings/cockpit/w/k1" hx-trigger="load, every 60s"></div></div>' +
+  '</div></div><a id="lnk" href="/tickets">Weg</a></div>' +
+  '<button id="band" type="button" data-ribbon-action="settings-save" title="Änderungen speichern"><span>Speichern</span></button>';
+Object.assign(cases, {
+  'Cockpit ohne Einstellformular': async () => {
+    const ask = p => { const e = { preventDefault() { this.prevented = true; } }; if (p.on.beforeunload) p.on.beforeunload(e); return e.prevented === true; };
+    const before = p => p.body.fire('htmx:beforeRequest', { detail: { elt: p.id('kb'), target: p.id('kb') } });
+    const p = load({}, () => COCKPIT);
+    eq('keine Bearbeitung nach dem Laden', p.window.pdhEdit.active(), false);
+    eq('Abruf eines Widgets läuft', before(p).prevented, undefined);
+    // Eingabe im Raster (Einstellungen eines Widgets) belegt nichts
+    p.edit('kt', 'Sicherung'); eq('Eingabe im Raster: keine Bearbeitung', p.window.pdhEdit.active(), false);
+    // Bearbeiten im Menüband: das Raster beginnt wie in dwEdit
+    let saved = 0;
+    if (!p.window.pdhEdit.active()) p.window.pdhEdit.begin({ name: 'Dashboard', save: () => { saved++; return true; }, discard: () => {} });
+    eq('Raster bearbeitet', p.window.pdhEdit.active(), true);
+    p.edit('kt', 'Sicherung 2');
+    eq('Abruf während der Bearbeitung läuft', before(p).prevented, undefined);
+    eq('Verlassen: pdh-settings fragt nicht', p.log.filter(x => x.startsWith('warn: ')).length, 0);
+    await p.window.pdhEdit.save();
+    eq('Speichern ruft das Raster', saved, 1); eq('nichts aus Einstellformularen gesendet', p.sent.length, 0);
+    eq('danach keine Rückfrage beim Verlassen', ask(p), false);
   },
 });
 

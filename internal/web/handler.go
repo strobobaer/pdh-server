@@ -1209,6 +1209,11 @@ func (h *Handler) Routes() chi.Router {
 	r.Get("/admin/roles", h.RolesPage)
 	r.Get("/admin/orgchart", h.OrgChartPage)
 	r.Get("/core/settings", h.CoreSettingsPage)
+	// Cockpit der Core-Einstellungen (cockpit.go): Widget-Fragmente, eigene Zusammenstellung,
+	// Firmenvorgabe (Gate-Regel: Oberflächen-Vorgaben überall)
+	r.Get("/core/settings/cockpit/w/{id}", h.CockpitWidgetWeb)
+	r.Post("/core/settings/cockpit/widgets", h.CockpitWidgetsSaveWeb)
+	r.Post("/core/settings/cockpit/default", h.CockpitDefaultWeb)
 	// Symbole (icons.go)
 	r.Get("/admin/icons", h.IconsPage)
 	r.Get("/admin/gestaltung", h.UICatalogPage)                             // Bausteinkatalog (ui_catalog.go)

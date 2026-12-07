@@ -64,7 +64,10 @@ func settingsBandGroups(b *BaseData) []ribbonGroup {
 		}
 		save.Why, reset.Why = why, why
 	}
-	groups := []ribbonGroup{{Label: l("Abschnitt"), Items: []ribbonItem{save, reset}}}
+	var groups []ribbonGroup
+	if !f.Cockpit { // das Cockpit speichert über sein Raster (Gruppe „Cockpit“, page_actions.go)
+		groups = append(groups, ribbonGroup{Label: l("Abschnitt"), Items: []ribbonItem{save, reset}})
+	}
 
 	var page []ribbonItem
 	switch b.Page {
