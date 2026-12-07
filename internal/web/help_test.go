@@ -110,3 +110,31 @@ func TestHelpPageRenders(t *testing.T) {
 		t.Error("Upload ohne Berechtigung angeboten")
 	}
 }
+
+func TestHelpSettingsTreeFigure(t *testing.T) {
+	root := filepath.Join("..", "..", "web", "templates")
+	help, err := os.ReadFile(filepath.Join(root, "help.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	figs, err := os.ReadFile(filepath.Join(root, "widgets", "help_figures.gohtml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Die Skizze gehört in das Kapitel „Administration“.
+	i := strings.Index(string(help), `<section class="hb-ch" id="admin"`)
+	if i < 0 {
+		t.Fatal("Kapitel admin fehlt")
+	}
+	rest := string(help)[i+10:]
+	end := strings.Index(rest, `<section class="hb-ch"`)
+	if end < 0 {
+		end = len(rest)
+	}
+	if !strings.Contains(rest[:end], `{{template "hb-fig-settingstree" .}}`) {
+		t.Error("Kapitel admin bindet hb-fig-settingstree nicht ein")
+	}
+	if !strings.Contains(string(figs), `{{define "hb-fig-settingstree"}}`) {
+		t.Error("help_figures.gohtml definiert hb-fig-settingstree nicht")
+	}
+}
