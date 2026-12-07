@@ -303,7 +303,10 @@ func recordIcon(module string) string {
 	if iconDefault("record."+module) != "" {
 		return iconClass("record." + module)
 	}
-	return recordModules[module].Icon
+	if ic := recordModules[module].Icon; ic != "" {
+		return ic
+	}
+	return "ti-point" // unbekanntes Modul: nie ein leeres Symbol
 }
 
 // linkRecordKey: Datensatz-Modul zu einem Verweis (/faults/…, /inventory/… …).
