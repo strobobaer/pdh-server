@@ -230,6 +230,43 @@ func TestConstructionFinalPartner(t *testing.T) {
 	}
 }
 
+// W2: Benutzerseite – offene Zuständigkeiten einer Person an Anlagen im Bau nennt ein Nicht-Mitglied nicht.
+func TestConstructionFinalUserPage(t *testing.T) {
+	e, h, out := newFinalEnv(t)
+	mem := e.user("fnmem2", "viewer", false)
+	for _, p := range []string{"infrastructure.view", "tickets.view", "faults.view", "tasks.view"} {
+		e.grant(mem, p, "", true)
+	}
+	e.member(mem)
+	e.warm()
+	h.forgetConstruction()
+	ftitle, ttitle := "FinalW2 Stoerung "+e.sfx, "FinalW2 Ticket "+e.sfx
+	e.exec(`INSERT INTO faults (title, description, severity, status, infrastructure_id, created_by, assigned_to) VALUES ($1, '', 'low', 'detected', $2::uuid, $3::uuid, $3::uuid)`, ftitle, e.presse, e.creator)
+	tk := e.id(`INSERT INTO tickets (title, description, priority, status, created_by, assigned_to, infrastructure_id) VALUES ($1, '', 'medium', 'open', $2::uuid, $2::uuid, $3::uuid) RETURNING id::text`, ttitle, e.creator, e.presse)
+	t.Cleanup(func() {
+		bg := context.Background()
+		_, _ = e.pool.Exec(bg, `DELETE FROM faults WHERE title = $1`, ftitle)
+		_, _ = e.pool.Exec(bg, `DELETE FROM record_history WHERE ref_id = $1`, tk)
+		_, _ = e.pool.Exec(bg, `DELETE FROM tickets WHERE id = $1::uuid`, tk)
+	})
+	titles := func(uid string) string {
+		u, err := h.users.GetByID(e.ctx, uid)
+		e.must(err)
+		r := withUser(httptest.NewRequest("GET", "/users/"+e.creator, nil), u)
+		var sb strings.Builder
+		for _, row := range h.userResponsibilities(r, e.creator) {
+			sb.WriteString(row.Title + "|")
+		}
+		return sb.String()
+	}
+	if got := titles(out); strings.Contains(got, ftitle) || strings.Contains(got, ttitle) {
+		t.Errorf("Nicht-Mitglied sieht Zuständigkeiten im Bau")
+	}
+	if got := titles(mem); !strings.Contains(got, ftitle) || !strings.Contains(got, ttitle) {
+		t.Errorf("Mitglied sieht die Zuständigkeiten im Bau nicht")
+	}
+}
+
 // C2: die öffentliche Tafel (ohne Anmeldung) zeigt keinen Vorgang an einer Anlage im Bau – weder in
 // der Liste noch im Zeitstrahl.
 func TestConstructionFinalPublicBoard(t *testing.T) {

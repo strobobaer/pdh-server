@@ -24,7 +24,6 @@ push.go	Aufgabe 11	Push-Nachrichten mit Titel und Anlage von Störungen und Tick
 record_created.go	Aufgabe 11	Anlegen-Hinweis an Ersteller, Zuständige und Broker (Titel, Anlage) – nicht in der Funktionsliste des Plans, im Dispatch von Aufgabe 11 ergänzt
 
 # Aufgabe 12: Abdeckung aller Wege
-user_detail.go	Aufgabe 12	offene Vorgänge einer Person auf der Benutzerseite
 record_links.go	Aufgabe 12	verknüpfte Vorgänge auf der Detailseite eines Vorgangs
 suggest.go	Aufgabe 12	Textvorschläge aus Titeln, Beschreibungen und Ursachen aller Vorgänge
 setup_report.go	Aufgabe 12	Rüstzeit-Auswertung
