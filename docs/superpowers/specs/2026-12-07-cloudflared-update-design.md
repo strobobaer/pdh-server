@@ -24,7 +24,7 @@ Ebenfalls dem Anwender genannt und nicht widersprochen (unten als „Festlegung 
 - `cloudflared --version` gibt `cloudflared version 2026.12.0 (built 2026-12-03-14:52 UTC)` aus – die Annahme unten stimmt.
 - Die **laufende** Version steht unabhängig davon in `http://127.0.0.1:2024x/metrics` (`build_info{…,version="2026.12.0"}`).
 - Auf 202 hat das Betriebssystem-Update cloudflared am 04.12.2026 von 2026.11.2 auf 2026.12.0 gehoben. Das Paket startet den Dienst dabei **nicht** neu: Der Tunnel läuft mit dem alten Programm weiter, bis er neu gestartet wird (dort zufällig durch einen Neustart am 07.12.).
-- Folge: Mit der Regel „Paketquelle = nur Anzeige“ täte die neue Funktion auf 202, dem einzigen Server mit echtem Tunnel nach außen, nichts. Deshalb Frage 4.
+- Folge: Mit der Regel „Paketquelle = nur Anzeige“ täte die neue Funktion auf 202, dem einzigen Server mit echtem Tunnel nach außen, nichts. Deshalb Weg B (Antwort 4 des Anwenders).
 
 ## Ziele
 
@@ -153,7 +153,7 @@ Bis Teil 3 gebaut ist, zeigt die Karte im Verbund die Versionen und den Hinweis 
 - **Tägliche Prüfung** im Agenten (unabhängig vom Schalter): erste 10 Minuten nach dem Start, dann alle 24 h; „Jetzt prüfen“ in der Karte. Nur Abfrage bei GitHub, nichts wird geladen.
 - **Kandidat der Automatik:** die neueste Version, die **mindestens 72 Stunden** veröffentlicht, neuer als die installierte und nicht als gescheitert vermerkt ist. Ist die neueste noch in der Karenz, kann eine ältere neue Version Kandidat sein.
 - **Wann:** im Wartungsfenster (`cmd/update-agent/window.go`). Heute steht das Fenster ab Werk auf **aus** (`ha.DefaultWindow()`, `internal/ha/window.go:38-43`); eingestellt wird es in den Core-Einstellungen (täglich oder wöchentlich, Uhrzeit bzw. nach der Sicherung, „spätestens beginnen bis“). Ist das Fenster fällig (`ha.WindowDue`), führt der Agent den cloudflared-Schritt **als Erstes** aus – vor PDH-Update bzw. Betriebssystem-Update und vor der Übergabe an pdh-ha. Ein Fehlschlag hält das PDH-Update nicht auf. Das Ergebnis kommt mit in „Letztes Wartungsfenster“.
-- **Ohne eingestelltes Fenster** spielt die Automatik nichts ein; die Karte sagt „wartet auf das Wartungsfenster (ausgeschaltet) – unter Core-Einstellungen einstellen“. Siehe Frage 2.
+- **Ohne eingestelltes Fenster** spielt die Automatik nichts ein; die Karte sagt „wartet auf das Wartungsfenster (ausgeschaltet) – unter Core-Einstellungen einstellen“. Siehe Antwort 2.
 - **Gescheiterte Versionen** (`cloudflared.failed`, mit Grund und Datum) versucht die Automatik nie wieder. Der Knopf darf sie mit Rückfrage erneut versuchen. Sobald eine neuere Version erfolgreich läuft, werden ältere Vermerke gelöscht.
 - **Meldungen:** Fehlschlag (mit Rückfall) → Nachricht einmal je Version an alle mit `system.cloudflare` überall, Warnung in der Statusleiste, Server-Protokoll. Erfolg → nur Server-Protokoll und Karte.
 - **Hinweis ohne Schalter:** Ist die installierte Version älter als 10 Monate, zeigt die Karte gelb „wird bald nicht mehr von Cloudflare unterstützt“, ab 12 Monaten rot (Festlegung von Claude; keine Mail).
