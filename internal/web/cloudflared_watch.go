@@ -108,21 +108,42 @@ func (h *Handler) cfdWatchOnce(ctx context.Context) {
 	defer cancel()
 	code, body, err := h.agentRaw(cctx, http.MethodGet, "/v1/cloudflared/status?kurz=1", nil)
 	if err != nil {
+		h.cfdSilent()
 		return
 	}
 	if code == http.StatusNotFound {
+		h.cfdOKAt.Store(time.Now().UnixNano())
 		h.cfdWarn.Store("")
 		return
 	}
 	var st cfdAgentStatus
 	if code != http.StatusOK || json.Unmarshal(body, &st) != nil {
+		h.cfdSilent()
 		return
 	}
+	h.cfdOKAt.Store(time.Now().UnixNano())
 	h.cfdWarn.Store(cfdWarnText(&st))
 	if st.LastRun != nil {
 		h.cfdLogRun(ctx, st.LastRun, st.Failed)
 	} else {
 		h.cfdAdopt(ctx, "-")
+	}
+}
+
+// cfdSilentAfter: so lange bleibt eine Warnung ohne Antwort des Agenten stehen (er startet nur neu).
+const cfdSilentAfter = 10 * time.Minute
+
+const cfdSilentText = "Stand von cloudflared unbekannt – Update-Agent antwortet nicht"
+
+// cfdSilent: der Agent hat nicht gültig geantwortet. Eine bestehende Warnung bleibt zunächst stehen; schweigt der
+// Agent länger als cfdSilentAfter, ersetzt sie der Hinweis „Stand unbekannt“ (nie ein Alarm ohne vorherige Warnung).
+func (h *Handler) cfdSilent() {
+	if h.cfdWarnGet() == "" {
+		return
+	}
+	at := h.cfdOKAt.Load()
+	if at != 0 && time.Since(time.Unix(0, at)) > cfdSilentAfter {
+		h.cfdWarn.Store(cfdSilentText)
 	}
 }
 

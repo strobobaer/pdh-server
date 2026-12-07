@@ -686,3 +686,44 @@ func TestCloudflaredWatchRecipientsNeedServerConfig(t *testing.T) {
 		t.Errorf("Empfänger %v, erwartet [A D]", got)
 	}
 }
+
+// K11: Antwortet der Agent dauerhaft nicht, bleibt die Warnung nicht für immer stehen: nach 10 Minuten ohne
+// Antwort steht dort „Stand unbekannt“.
+func TestCloudflaredWatchSilentAgent(t *testing.T) {
+	ctx := context.Background()
+	h, a, _ := cfdWatchHandler(t, map[string]any{"broken": true, "last_run": cfdLastRunMap("gestoert")})
+	h.cfdWatchOnce(ctx)
+	if !strings.HasPrefix(h.cfdWarnGet(), "Tunnel gestört") {
+		t.Fatalf("Warnung %q", h.cfdWarnGet())
+	}
+	a.mu.Lock()
+	a.replies["GET /v1/cloudflared/status"] = fakeReply{500, "kaputt"}
+	a.mu.Unlock()
+	h.cfdWatchOnce(ctx) // gerade erst keine gültige Antwort: die Warnung bleibt
+	if !strings.HasPrefix(h.cfdWarnGet(), "Tunnel gestört") {
+		t.Errorf("nach einem Fehler: %q", h.cfdWarnGet())
+	}
+	h.cfdOKAt.Store(time.Now().Add(-11 * time.Minute).UnixNano())
+	h.cfdWatchOnce(ctx)
+	if got := h.cfdWarnGet(); got != "Stand von cloudflared unbekannt – Update-Agent antwortet nicht" {
+		t.Errorf("nach 10 Minuten: %q", got)
+	}
+	// ohne vorherige Warnung gibt es keinen Alarm wegen Schweigens
+	h2, a2, _ := cfdWatchHandler(t, map[string]any{})
+	a2.mu.Lock()
+	a2.replies["GET /v1/cloudflared/status"] = fakeReply{500, "kaputt"}
+	a2.mu.Unlock()
+	h2.cfdOKAt.Store(time.Now().Add(-time.Hour).UnixNano())
+	h2.cfdWatchOnce(ctx)
+	if got := h2.cfdWarnGet(); got != "" {
+		t.Errorf("ohne Warnung: %q", got)
+	}
+	// eine gültige Antwort setzt alles zurück
+	a.mu.Lock()
+	a.replies["GET /v1/cloudflared/status"] = fakeReply{200, cfdStatus(map[string]any{})}
+	a.mu.Unlock()
+	h.cfdWatchOnce(ctx)
+	if got := h.cfdWarnGet(); got != "" {
+		t.Errorf("nach gültiger Antwort: %q", got)
+	}
+}
